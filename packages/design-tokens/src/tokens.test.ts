@@ -328,10 +328,20 @@ test("web：半透明 fill-2 叠 card 后，次要文字仍达到 4.5:1", () => 
 });
 
 test("web 圆角、布局与密度 token 固定", () => {
-  assert.deepEqual(WEB_RADIUS, { mark: 5, control: 6, container: 10, surface: 12, full: 999 });
+  // row / group / panel 取自 DeskShellMac 试样（决策 0055）：行 10、分组 12、浮起面板 16。
+  assert.deepEqual(WEB_RADIUS, {
+    mark: 5,
+    control: 6,
+    row: 10,
+    container: 10,
+    group: 12,
+    surface: 12,
+    panel: 16,
+    full: 999,
+  });
   assert.deepEqual(
     webRadiusDeclarations().map(({ name }) => name),
-    ["mark", "control", "container", "surface", "overlay-item"],
+    ["mark", "control", "row", "container", "group", "surface", "panel", "overlay-item"],
   );
   assert.equal(WEB_LAYOUT.row, 36);
   assert.ok(WEB_LAYOUT["row-dense"] < WEB_LAYOUT.row);

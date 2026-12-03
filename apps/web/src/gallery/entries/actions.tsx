@@ -72,8 +72,8 @@ function ButtonGallery() {
             <PlusIcon aria-hidden="true" />
           </Button>
         ))}
-        <Button radius="full" variant="outline">
-          胶囊
+        <Button radius="control" variant="outline">
+          小方角
         </Button>
       </GalleryState>
       <GalleryState title="禁用与加载">

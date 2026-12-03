@@ -11,6 +11,8 @@ import {
   AlertTitle,
   AspectRatio,
   AutoHeight,
+  Avatar,
+  AvatarFallback,
   Badge,
   Breadcrumb,
   BreadcrumbEllipsis,
@@ -32,6 +34,7 @@ import {
   CarouselItem,
   CarouselNext,
   CarouselPrevious,
+  ChatThread,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -69,7 +72,6 @@ import {
   PaginationNext,
   PaginationPrevious,
   PaginationRoot,
-  ChatThread,
   PaneCard,
   ResizableHandle,
   ResizablePanel,
@@ -91,6 +93,7 @@ import {
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuLines,
   SidebarMenuSkeleton,
   SidebarMenuSub,
   SidebarMenuSubButton,
@@ -618,61 +621,121 @@ function ScrollAreaGallery() {
 
 function SidebarGallery() {
   return (
-    <GalleryState title="不折叠侧栏 + 内容区">
-      <div className="h-96 w-full overflow-hidden rounded-container border border-line">
-        <SidebarProvider className="min-h-0">
-          <Sidebar collapsible="none">
+    <>
+      <GalleryState title="不折叠侧栏 + 内容区">
+        <div className="h-96 w-full overflow-hidden rounded-container border border-line">
+          <SidebarProvider className="min-h-0">
+            <Sidebar collapsible="none">
+              <SidebarHeader>
+                <SidebarInput placeholder="搜索" aria-label="搜索终端" />
+              </SidebarHeader>
+              <SidebarSeparator />
+              <SidebarContent>
+                <SidebarGroup>
+                  <SidebarGroupLabel>Spaces</SidebarGroupLabel>
+                  <SidebarGroupAction aria-label="新建 Space">
+                    <PlusIcon aria-hidden="true" />
+                  </SidebarGroupAction>
+                  <SidebarGroupContent>
+                    <SidebarMenu>
+                      {GALLERY_SPACES.map((name, index) => (
+                        <SidebarMenuItem key={name}>
+                          <SidebarMenuButton isActive={index === 0}>
+                            <SpaceTile name={name} />
+                            <span>{name}</span>
+                          </SidebarMenuButton>
+                          <SidebarMenuBadge>{index + 1}</SidebarMenuBadge>
+                        </SidebarMenuItem>
+                      ))}
+                      <SidebarMenuItem>
+                        <SidebarMenuButton>
+                          <StatusDot status="attention" />
+                          <span>claude · sigo</span>
+                        </SidebarMenuButton>
+                        <SidebarMenuAction aria-label="更多">
+                          <PlusIcon aria-hidden="true" />
+                        </SidebarMenuAction>
+                        <SidebarMenuSub>
+                          <SidebarMenuSubItem>
+                            <SidebarMenuSubButton href="#worktree" isActive>
+                              worktree · 主分支
+                            </SidebarMenuSubButton>
+                          </SidebarMenuSubItem>
+                        </SidebarMenuSub>
+                      </SidebarMenuItem>
+                      <SidebarMenuItem>
+                        <SidebarMenuSkeleton showIcon />
+                      </SidebarMenuItem>
+                    </SidebarMenu>
+                  </SidebarGroupContent>
+                </SidebarGroup>
+              </SidebarContent>
+              <SidebarFooter>
+                <SidebarMenuButton>设置</SidebarMenuButton>
+              </SidebarFooter>
+              <SidebarRail />
+            </Sidebar>
+            <SidebarInset className="p-3">
+              <SidebarTrigger />
+              <p>内容区</p>
+            </SidebarInset>
+          </SidebarProvider>
+        </div>
+      </GalleryState>
+      <FloatingSidebarGallery />
+    </>
+  );
+}
+
+// 决策 0055 的浮起侧栏：半透明圆角面板 + 两行 Bot 行（头像 32、名字 + 最后一句话），选中是圆角 10 的浅灰底。
+const GALLERY_BOT_ROWS = [
+  { name: "Iris", last: "#43 护栏等你批准", time: "刚刚", waiting: 2 },
+  { name: "Sentry 值班", last: "在查 Sentry #88213", time: "2 分钟", waiting: 0 },
+  { name: "PR 验收", last: "MacBook 离线 · 排队 2", time: "1 小时", waiting: 0 },
+] as const;
+
+function FloatingSidebarGallery() {
+  return (
+    <GalleryState title="浮起面板 + 两行行" code='variant="floating" size="two-line"'>
+      <div className="flex h-96 w-full overflow-hidden rounded-container bg-surface-ground p-2">
+        <SidebarProvider className="h-full min-h-0">
+          <Sidebar collapsible="none" variant="floating">
             <SidebarHeader>
-              <SidebarInput placeholder="搜索" aria-label="搜索终端" />
+              <SidebarInput placeholder="搜索" aria-label="搜索 Bot" />
             </SidebarHeader>
-            <SidebarSeparator />
             <SidebarContent>
               <SidebarGroup>
-                <SidebarGroupLabel>Spaces</SidebarGroupLabel>
-                <SidebarGroupAction aria-label="新建 Space">
-                  <PlusIcon aria-hidden="true" />
-                </SidebarGroupAction>
+                <SidebarGroupLabel>我的 Bot</SidebarGroupLabel>
                 <SidebarGroupContent>
                   <SidebarMenu>
-                    {GALLERY_SPACES.map((name, index) => (
-                      <SidebarMenuItem key={name}>
-                        <SidebarMenuButton isActive={index === 0}>
-                          <SpaceTile name={name} />
-                          <span>{name}</span>
+                    {GALLERY_BOT_ROWS.map((bot, index) => (
+                      <SidebarMenuItem key={bot.name}>
+                        <SidebarMenuButton size="two-line" isActive={index === 0}>
+                          <Avatar>
+                            <AvatarFallback>{bot.name.slice(0, 1)}</AvatarFallback>
+                          </Avatar>
+                          <SidebarMenuLines
+                            title={bot.name}
+                            description={bot.last}
+                            meta={bot.time}
+                            badge={
+                              bot.waiting > 0 ? (
+                                <Badge color="orange" rounded="full">
+                                  {bot.waiting}
+                                  <span className="sr-only">个等你处理</span>
+                                </Badge>
+                              ) : undefined
+                            }
+                          />
                         </SidebarMenuButton>
-                        <SidebarMenuBadge>{index + 1}</SidebarMenuBadge>
                       </SidebarMenuItem>
                     ))}
-                    <SidebarMenuItem>
-                      <SidebarMenuButton>
-                        <StatusDot status="attention" />
-                        <span>claude · sigo</span>
-                      </SidebarMenuButton>
-                      <SidebarMenuAction aria-label="更多">
-                        <PlusIcon aria-hidden="true" />
-                      </SidebarMenuAction>
-                      <SidebarMenuSub>
-                        <SidebarMenuSubItem>
-                          <SidebarMenuSubButton href="#worktree" isActive>
-                            worktree · 主分支
-                          </SidebarMenuSubButton>
-                        </SidebarMenuSubItem>
-                      </SidebarMenuSub>
-                    </SidebarMenuItem>
-                    <SidebarMenuItem>
-                      <SidebarMenuSkeleton showIcon />
-                    </SidebarMenuItem>
                   </SidebarMenu>
                 </SidebarGroupContent>
               </SidebarGroup>
             </SidebarContent>
-            <SidebarFooter>
-              <SidebarMenuButton>设置</SidebarMenuButton>
-            </SidebarFooter>
-            <SidebarRail />
           </Sidebar>
-          <SidebarInset className="p-3">
-            <SidebarTrigger />
+          <SidebarInset className="bg-transparent p-3">
             <p>内容区</p>
           </SidebarInset>
         </SidebarProvider>
@@ -867,6 +930,7 @@ export const layoutEntries = {
       SidebarMenuBadge,
       SidebarMenuButton,
       SidebarMenuItem,
+      SidebarMenuLines,
       SidebarMenuSkeleton,
       SidebarMenuSub,
       SidebarMenuSubButton,

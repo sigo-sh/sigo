@@ -19,6 +19,13 @@ const SIDEBAR_WIDTH_MOBILE = "18rem";
 const SIDEBAR_WIDTH_ICON = "3rem";
 const SIDEBAR_MENU_SKELETON_WIDTH = "70%";
 
+// floating：浮在窗口内的半透明圆角面板（决策 0055）。不支持 backdrop-filter 时退回 surface-sidebar 不透明底；
+// macOS 桌面由原生 vibrancy 透出系统材质，不走这里的 CSS 模糊。
+const FLOATING_PANEL =
+  "rounded-panel shadow-sidebar supports-backdrop-filter:bg-surface-vibrancy supports-backdrop-filter:backdrop-blur-2xl supports-backdrop-filter:backdrop-saturate-180";
+const FLOATING_PANEL_IN_GROUP =
+  "group-data-[variant=floating]:rounded-panel group-data-[variant=floating]:shadow-sidebar group-data-[variant=floating]:supports-backdrop-filter:bg-surface-vibrancy group-data-[variant=floating]:supports-backdrop-filter:backdrop-blur-2xl group-data-[variant=floating]:supports-backdrop-filter:backdrop-saturate-180";
+
 // 侧栏私有视口判断；不导出，避免与后续通用 use-mobile 重复。
 const MOBILE_QUERY = "(max-width: 767px)";
 
@@ -157,8 +164,10 @@ function Sidebar({
     return (
       <div
         data-slot="sidebar"
+        data-variant={variant}
         className={cn(
           "flex h-full w-(--sidebar-width) flex-col bg-surface-sidebar text-fg",
+          variant === "floating" && FLOATING_PANEL,
           className,
         )}
         {...props}
@@ -231,7 +240,7 @@ function Sidebar({
         <div
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
-          className="flex h-full w-full flex-col bg-surface-sidebar group-data-[variant=floating]:rounded-control group-data-[variant=floating]:border group-data-[variant=floating]:border-line-hair group-data-[variant=floating]:shadow-sm"
+          className={cn("flex h-full w-full flex-col bg-surface-sidebar", FLOATING_PANEL_IN_GROUP)}
         >
           {children}
         </div>
@@ -448,7 +457,7 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 }
 
 const sidebarMenuButtonVariants = cva(
-  "peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-control p-2 text-left text-body ring-line-focus outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! hover:bg-fill-hover hover:text-fg focus-visible:ring-2 active:bg-fill-selected active:text-fg disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-fill-selected data-[active=true]:font-medium data-[active=true]:text-fg data-[state=open]:hover:bg-fill-hover data-[state=open]:hover:text-fg [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0",
+  "peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-row p-2 text-left text-body ring-line-focus outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! hover:bg-fill-hover hover:text-fg focus-visible:ring-2 active:bg-fill-selected active:text-fg disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-fill-selected data-[active=true]:font-medium data-[active=true]:text-fg data-[state=open]:hover:bg-fill-hover data-[state=open]:hover:text-fg [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -460,6 +469,8 @@ const sidebarMenuButtonVariants = cva(
         default: "h-8 text-body",
         sm: "h-7 text-label",
         lg: "h-12 text-body group-data-[collapsible=icon]:p-0!",
+        // 两行行（决策 0055）：头像 32 + 名字 / 最后一句话，行高 50，配 SidebarMenuLines。
+        "two-line": "h-12.5 gap-2.5 px-2 py-2 group-data-[collapsible=icon]:p-0!",
       },
     },
     defaultVariants: {
@@ -517,6 +528,48 @@ function SidebarMenuButton({
         {...tooltipProps}
       />
     </Tooltip>
+  );
+}
+
+/**
+ * 两行行的文字块：第一行名字 + 右侧时间，第二行最后一句话 + 右侧徽标（如等你处理计数）。
+ * 放在 `SidebarMenuButton size="two-line"` 的最后，前面是 32 的头像。
+ */
+function SidebarMenuLines({
+  title,
+  description,
+  meta,
+  badge,
+  className,
+  ...props
+}: Omit<React.ComponentProps<"span">, "title" | "children"> & {
+  title: React.ReactNode;
+  description?: React.ReactNode;
+  meta?: React.ReactNode;
+  badge?: React.ReactNode;
+}) {
+  return (
+    <span
+      data-slot="sidebar-menu-lines"
+      data-sidebar="menu-lines"
+      className={cn("flex min-w-0 flex-1 flex-col gap-px", className)}
+      {...props}
+    >
+      <span className="flex items-baseline gap-1.5">
+        <span className="min-w-0 flex-1 truncate text-body leading-[18px] font-semibold text-fg">
+          {title}
+        </span>
+        {meta && <span className="flex-none text-caption text-fg-subtle">{meta}</span>}
+      </span>
+      {(description || badge) && (
+        <span className="flex items-center gap-1.5">
+          <span className="min-w-0 flex-1 truncate text-label leading-[18px] text-fg-muted">
+            {description}
+          </span>
+          {badge && <span className="flex flex-none">{badge}</span>}
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -678,6 +731,7 @@ export {
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuLines,
   SidebarMenuSkeleton,
   SidebarMenuSub,
   SidebarMenuSubButton,

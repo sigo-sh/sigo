@@ -3,7 +3,7 @@
 # Desktop · macOS 风格试样（DeskShellMac）
 
 - 源码：[DeskShellMac.dc.html](../DeskShellMac.dc.html)
-- 源码哈希：`sha256:89b6a807ac63d6b0`
+- 源码哈希：`sha256:e693d7f3e6716b85`
 - 页面标题：Desktop · macOS 风格试样
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -43,9 +43,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-lift`、`--elevation-rest`、`--elevation-sidebar`、`--fg`、`--fg-bot-1`、`--fg-bot-2`、`--fg-bot-3`、`--fg-bot-4`、`--fg-bot-5`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tile-`、`--fg-on-tile-1`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-pill`、`--fill-regular`、`--fill-selected`、`--fill-sidebar-selected`、`--fill-strong`、`--line`、`--line-hair`、`--status-active`、`--status-attention`、`--status-attention-ring`、`--status-done`、`--status-idle`、`--surface-canvas`、`--surface-card`、`--surface-float`、`--surface-sidebar`、`--surface-terminal`、`--surface-vibrancy`、`--tile-`、`--tile-1`
+`--accent`、`--elevation-lift`、`--elevation-rest`、`--elevation-sidebar`、`--fg`、`--fg-bot-1`、`--fg-bot-2`、`--fg-bot-3`、`--fg-bot-4`、`--fg-bot-5`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tile-`、`--fg-on-tile-1`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-pill`、`--fill-regular`、`--fill-selected`、`--fill-sidebar-selected`、`--fill-strong`、`--line`、`--line-hair`、`--status-active`、`--status-attention`、`--status-attention-ring`、`--status-done`、`--status-idle`、`--surface-canvas`、`--surface-card`、`--surface-float`、`--surface-terminal`、`--surface-vibrancy`、`--tile-`、`--tile-1`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--elevation-sidebar`、`--fill-pill`、`--fill-sidebar-selected`、`--surface-vibrancy`
+画板内自己定义的变量（应迁进 design-tokens）：`--fill-pill`、`--fill-sidebar-selected`
 
 ## 结构
 

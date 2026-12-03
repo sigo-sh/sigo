@@ -1,4 +1,4 @@
-import { ChatThread, RequestCard } from "../../ui/index.ts";
+import { ChatThread, MessageComposer, RequestCard } from "../../ui/index.ts";
 import type { GalleryGroup } from "../entry.ts";
 import { GALLERY_CHAT_ENTRIES, GALLERY_REQUEST, GALLERY_REQUEST_OPTIONS } from "../fixtures.ts";
 import { GalleryState } from "../gallery-frame.tsx";
@@ -62,7 +62,44 @@ function RequestCardGallery() {
   );
 }
 
+// 胶囊消息输入框（决策 0055）：Bot 对话底部，宽度取 DeskShellMac 主区正文最宽 680。
+function MessageComposerGallery() {
+  return (
+    <>
+      <GalleryState title="完整：附件、语音、发送" code="onAttach onVoice">
+        <div className="w-170 bg-surface-ground p-4">
+          <MessageComposer
+            label="给 Iris 发消息"
+            placeholder="给 Iris 发消息"
+            onSend={noop}
+            onAttach={noop}
+            onVoice={noop}
+          />
+        </div>
+      </GalleryState>
+      <GalleryState title="只有发送" code="onSend">
+        <div className="w-170 bg-surface-ground p-4">
+          <MessageComposer label="给 Iris 发消息" placeholder="给 Iris 发消息" onSend={noop} />
+        </div>
+      </GalleryState>
+      <GalleryState title="禁用" code="disabled">
+        <div className="w-170 bg-surface-ground p-4">
+          <MessageComposer
+            label="给 Iris 发消息"
+            placeholder="Iris 已暂停"
+            onSend={noop}
+            onAttach={noop}
+            onVoice={noop}
+            disabled
+          />
+        </div>
+      </GalleryState>
+    </>
+  );
+}
+
 export const chatEntries = {
   "chat-thread": { covers: [ChatThread], render: ChatThreadGallery },
+  "message-composer": { covers: [MessageComposer], render: MessageComposerGallery },
   "request-card": { covers: [RequestCard], render: RequestCardGallery },
 } satisfies GalleryGroup;

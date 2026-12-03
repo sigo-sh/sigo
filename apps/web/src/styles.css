@@ -13,7 +13,8 @@
     font:
       15px/1.5 system-ui,
       sans-serif;
-    font-family: "Inter Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    /* 界面字体栈来自 design-tokens 的 --font-sans：系统字体（SF Pro / 苹方），回退 Inter（决策 0055）。 */
+    font-family: var(--font-sans);
     background: var(--surface-canvas);
     color: var(--fg);
   }

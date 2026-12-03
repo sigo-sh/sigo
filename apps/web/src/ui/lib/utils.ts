@@ -15,8 +15,11 @@ const twMerge = extendTailwindMerge({
         "overlay-item",
         "mark",
         "control",
+        "row",
         "container",
+        "group",
         "surface",
+        "panel",
       ],
       text: [
         "caption",

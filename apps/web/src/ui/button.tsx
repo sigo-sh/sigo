@@ -21,9 +21,10 @@ const VARIANT_CLASS = {
 } satisfies Record<ButtonVariant, string>;
 
 const SIZE_CLASS = {
-  small: "h-6.5 gap-1 px-1.5 py-1 text-label leading-[18px] [&_svg:not([class*='size-'])]:size-4",
-  regular: "h-8.5 gap-1 px-2 py-1.5 text-label leading-[18px] [&_svg:not([class*='size-'])]:size-4",
-  large: "h-10 gap-2 px-3 text-body leading-[22px] [&_svg:not([class*='size-'])]:size-5",
+  small: "h-6.5 gap-1 px-2.5 py-1 text-label leading-[18px] [&_svg:not([class*='size-'])]:size-4",
+  regular:
+    "h-8.5 gap-1 px-3.5 py-1.5 text-label leading-[18px] [&_svg:not([class*='size-'])]:size-4",
+  large: "h-10 gap-2 px-4.5 text-body leading-[22px] [&_svg:not([class*='size-'])]:size-5",
 } satisfies Record<ButtonSize, string>;
 
 const ICON_ONLY_CLASS = {
@@ -39,9 +40,11 @@ const buttonVariants = cva(
       variant: VARIANT_CLASS,
       size: SIZE_CLASS,
       iconOnly: { true: "", false: "" },
+      // 决策 0055：按钮统一胶囊形；`control` 只留给密排工具条里的小方角按钮。
       radius: {
-        default: "rounded-control",
+        default: "rounded-full",
         full: "rounded-full",
+        control: "rounded-control",
       },
     },
     compoundVariants: (["small", "regular", "large"] as const satisfies readonly ButtonSize[]).map(

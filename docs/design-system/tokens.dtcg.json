@@ -132,6 +132,19 @@
         },
         "$description": "Sidebar surface (desktop panel, iPad sidebar)."
       },
+      "surface-vibrancy": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.0588,
+            0.0588,
+            0.0706
+          ],
+          "alpha": 0.78,
+          "hex": "#0f0f12"
+        },
+        "$description": "Translucent material of floating panels (desktop sidebar, home panel): surface-sidebar at 78% under a CSS backdrop blur. macOS desktop lets native vibrancy show through instead (decision 0055)."
+      },
       "fg-muted": {
         "$value": {
           "colorSpace": "srgb",
@@ -1146,6 +1159,124 @@
           }
         ],
         "$description": "Unfocused pane card and grouped settings cards: a neutral 1px ring, no drop shadow."
+      },
+      "sidebar": {
+        "$value": [
+          {
+            "color": {
+              "colorSpace": "srgb",
+              "components": [
+                1,
+                1,
+                1
+              ],
+              "alpha": 0.05,
+              "hex": "#ffffff"
+            },
+            "offsetX": {
+              "value": 0,
+              "unit": "px"
+            },
+            "offsetY": {
+              "value": 1,
+              "unit": "px"
+            },
+            "blur": {
+              "value": 0,
+              "unit": "px"
+            },
+            "spread": {
+              "value": 0,
+              "unit": "px"
+            },
+            "inset": true
+          },
+          {
+            "color": {
+              "colorSpace": "srgb",
+              "components": [
+                1,
+                1,
+                1
+              ],
+              "alpha": 0.07,
+              "hex": "#ffffff"
+            },
+            "offsetX": {
+              "value": 0,
+              "unit": "px"
+            },
+            "offsetY": {
+              "value": 0,
+              "unit": "px"
+            },
+            "blur": {
+              "value": 0,
+              "unit": "px"
+            },
+            "spread": {
+              "value": 0.5,
+              "unit": "px"
+            }
+          },
+          {
+            "color": {
+              "colorSpace": "srgb",
+              "components": [
+                1,
+                1,
+                1
+              ],
+              "alpha": 0.1,
+              "hex": "#ffffff"
+            },
+            "offsetX": {
+              "value": 0,
+              "unit": "px"
+            },
+            "offsetY": {
+              "value": 0,
+              "unit": "px"
+            },
+            "blur": {
+              "value": 0,
+              "unit": "px"
+            },
+            "spread": {
+              "value": 1,
+              "unit": "px"
+            }
+          },
+          {
+            "color": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0,
+                0
+              ],
+              "alpha": 0.55,
+              "hex": "#000000"
+            },
+            "offsetX": {
+              "value": 0,
+              "unit": "px"
+            },
+            "offsetY": {
+              "value": 10,
+              "unit": "px"
+            },
+            "blur": {
+              "value": 28,
+              "unit": "px"
+            },
+            "spread": {
+              "value": 0,
+              "unit": "px"
+            }
+          }
+        ],
+        "$description": "Floating panel inside the window (desktop sidebar, home panel): a line-hair 0.5px edge plus the lift shadow (decision 0055)."
       }
     }
   },
@@ -1280,6 +1411,19 @@
           "hex": "#f7f7f8"
         },
         "$description": "Sidebar surface (desktop panel, iPad sidebar)."
+      },
+      "surface-vibrancy": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.9686,
+            0.9686,
+            0.9725
+          ],
+          "alpha": 0.78,
+          "hex": "#f7f7f8"
+        },
+        "$description": "Translucent material of floating panels (desktop sidebar, home panel): surface-sidebar at 78% under a CSS backdrop blur. macOS desktop lets native vibrancy show through instead (decision 0055)."
       },
       "fg-muted": {
         "$value": {
@@ -2286,6 +2430,123 @@
           }
         ],
         "$description": "Unfocused pane card and grouped settings cards: a neutral 1px ring, no drop shadow."
+      },
+      "sidebar": {
+        "$value": [
+          {
+            "color": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0,
+                0
+              ],
+              "alpha": 0.07,
+              "hex": "#000000"
+            },
+            "offsetX": {
+              "value": 0,
+              "unit": "px"
+            },
+            "offsetY": {
+              "value": 0,
+              "unit": "px"
+            },
+            "blur": {
+              "value": 0,
+              "unit": "px"
+            },
+            "spread": {
+              "value": 0.5,
+              "unit": "px"
+            }
+          },
+          {
+            "color": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0,
+                0
+              ],
+              "alpha": 0.06,
+              "hex": "#000000"
+            },
+            "offsetX": {
+              "value": 0,
+              "unit": "px"
+            },
+            "offsetY": {
+              "value": 0,
+              "unit": "px"
+            },
+            "blur": {
+              "value": 0,
+              "unit": "px"
+            },
+            "spread": {
+              "value": 1,
+              "unit": "px"
+            }
+          },
+          {
+            "color": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0,
+                0
+              ],
+              "alpha": 0.05,
+              "hex": "#000000"
+            },
+            "offsetX": {
+              "value": 0,
+              "unit": "px"
+            },
+            "offsetY": {
+              "value": 1,
+              "unit": "px"
+            },
+            "blur": {
+              "value": 2,
+              "unit": "px"
+            },
+            "spread": {
+              "value": 0,
+              "unit": "px"
+            }
+          },
+          {
+            "color": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0,
+                0
+              ],
+              "alpha": 0.08,
+              "hex": "#000000"
+            },
+            "offsetX": {
+              "value": 0,
+              "unit": "px"
+            },
+            "offsetY": {
+              "value": 8,
+              "unit": "px"
+            },
+            "blur": {
+              "value": 24,
+              "unit": "px"
+            },
+            "spread": {
+              "value": 0,
+              "unit": "px"
+            }
+          }
+        ],
+        "$description": "Floating panel inside the window (desktop sidebar, home panel): a line-hair 0.5px edge plus the lift shadow (decision 0055)."
       }
     }
   },
@@ -2296,8 +2557,10 @@
         "absent": {
           "surface-popover": "mobile 没有这个 UI 面（桌面专用）",
           "fg-on-popover": "mobile 没有这个 UI 面（桌面专用）",
+          "surface-vibrancy": "mobile 没有这个 UI 面（桌面专用）",
           "fill-hover": "mobile 没有这个 UI 面（桌面专用）",
-          "elevation-card-hover": "mobile 无 hover"
+          "elevation-card-hover": "mobile 无 hover",
+          "elevation-sidebar": "iPad 侧栏贴边，不浮起"
         }
       }
     },
@@ -3443,8 +3706,10 @@
         "absent": {
           "surface-popover": "mobile 没有这个 UI 面（桌面专用）",
           "fg-on-popover": "mobile 没有这个 UI 面（桌面专用）",
+          "surface-vibrancy": "mobile 没有这个 UI 面（桌面专用）",
           "fill-hover": "mobile 没有这个 UI 面（桌面专用）",
-          "elevation-card-hover": "mobile 无 hover"
+          "elevation-card-hover": "mobile 无 hover",
+          "elevation-sidebar": "iPad 侧栏贴边，不浮起"
         }
       }
     },
@@ -4610,6 +4875,7 @@
           "surface-popover": "mobile 没有这个 UI 面（桌面专用）",
           "fg-on-popover": "mobile 没有这个 UI 面（桌面专用）",
           "surface-sidebar": "Android 画板没有这个面；M3 用 surface-container / state layer",
+          "surface-vibrancy": "mobile 没有这个 UI 面（桌面专用）",
           "fill-selected": "Android 画板没有这个面；M3 用 surface-container / state layer",
           "fill-hover": "mobile 没有这个 UI 面（桌面专用）",
           "fill-badge": "Android 画板没有这个面；M3 用 surface-container / state layer",
@@ -4617,6 +4883,7 @@
           "line-glass": "Android 画板没有这个面；M3 用 surface-container / state layer",
           "line-glass-highlight": "Android 画板没有这个面；M3 用 surface-container / state layer",
           "elevation-card-hover": "mobile 无 hover",
+          "elevation-sidebar": "Android 没有浮起侧栏",
           "elevation-floating": "Android 标签栏贴底（M3 NavigationBar），不悬浮"
         }
       }
@@ -5626,6 +5893,7 @@
           "surface-popover": "mobile 没有这个 UI 面（桌面专用）",
           "fg-on-popover": "mobile 没有这个 UI 面（桌面专用）",
           "surface-sidebar": "Android 画板没有这个面；M3 用 surface-container / state layer",
+          "surface-vibrancy": "mobile 没有这个 UI 面（桌面专用）",
           "fill-selected": "Android 画板没有这个面；M3 用 surface-container / state layer",
           "fill-hover": "mobile 没有这个 UI 面（桌面专用）",
           "fill-badge": "Android 画板没有这个面；M3 用 surface-container / state layer",
@@ -5633,6 +5901,7 @@
           "line-glass": "Android 画板没有这个面；M3 用 surface-container / state layer",
           "line-glass-highlight": "Android 画板没有这个面；M3 用 surface-container / state layer",
           "elevation-card-hover": "mobile 无 hover",
+          "elevation-sidebar": "Android 没有浮起侧栏",
           "elevation-floating": "Android 标签栏贴底（M3 NavigationBar），不悬浮"
         }
       }

@@ -151,6 +151,7 @@ export type ColorTokenName =
   | "fg-on-popover"
   | "surface-modal"
   | "surface-sidebar"
+  | "surface-vibrancy"
   | "fill-primary"
   | "fg-on-primary"
   | "fill-primary-dim"
@@ -308,6 +309,17 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
       [WEB.dark.sidebar, WEB.light.sidebar],
       [IOS.dark.sidebar, IOS.light.sidebar],
       [NOT_ON_ANDROID, NOT_ON_ANDROID],
+    ),
+  },
+
+  "surface-vibrancy": {
+    usage:
+      "Translucent material of floating panels (desktop sidebar, home panel): surface-sidebar at 78% under a CSS backdrop blur. macOS desktop lets native vibrancy show through instead (decision 0055).",
+    avoid:
+      "Not for the main area or pane cards, which stay opaque (decision 0021); not for text-bearing overlays without a blur fallback.",
+    values: webOnly(
+      mix("transparent", ref("surface-sidebar"), 78),
+      mix("transparent", ref("surface-sidebar"), 78),
     ),
   },
 

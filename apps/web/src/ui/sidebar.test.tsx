@@ -5,6 +5,8 @@ import { describe, expect, test } from "vitest";
 import {
   Sidebar,
   SidebarContent,
+  SidebarMenuButton,
+  SidebarMenuLines,
   SidebarMenuSkeleton,
   SidebarProvider,
   SidebarTrigger,
@@ -43,5 +45,29 @@ describe("SidebarMenuSkeleton", () => {
 
     rerender(<SidebarMenuSkeleton showIcon />);
     expect(container.querySelector('[data-sidebar="menu-skeleton-icon"]')).not.toBeNull();
+  });
+
+  test("两行行：名字、时间、最后一句话和徽标都在按钮的可读名里；选中态带 data-active", () => {
+    render(
+      <SidebarProvider>
+        <SidebarMenuButton size="two-line" isActive>
+          <SidebarMenuLines title="Iris" description="#43 护栏等你批准" meta="刚刚" badge="2" />
+        </SidebarMenuButton>
+      </SidebarProvider>,
+    );
+    const row = screen.getByRole("button", { name: /Iris.*刚刚.*#43 护栏等你批准.*2/ });
+    expect(row).toHaveAttribute("data-size", "two-line");
+    expect(row).toHaveAttribute("data-active", "true");
+  });
+
+  test("不折叠的 floating 侧栏标上 data-variant，取浮起面板材质", () => {
+    render(
+      <SidebarProvider>
+        <Sidebar collapsible="none" variant="floating" />
+      </SidebarProvider>,
+    );
+    const panel = document.querySelector('[data-slot="sidebar"]');
+    expect(panel).toHaveAttribute("data-variant", "floating");
+    expect(panel?.className).toContain("rounded-panel");
   });
 });

@@ -56,6 +56,7 @@ export const GALLERY_ENTRIES = [
   { id: "kbd", title: "Kbd" },
   { id: "label", title: "Label" },
   { id: "menubar", title: "Menubar" },
+  { id: "message-composer", title: "MessageComposer" },
   { id: "native-select", title: "NativeSelect" },
   { id: "navigation-menu", title: "NavigationMenu" },
   { id: "number-field", title: "NumberField" },

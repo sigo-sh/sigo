@@ -47,23 +47,31 @@ export function concentricRadius(outer: number, inset: number): number {
 }
 
 /**
- * web 圆角五档，生成 `rounded-mark` / `rounded-control` / `rounded-container` / `rounded-surface`；
+ * web 圆角档，生成 `rounded-mark` / `rounded-control` / `rounded-row` / `rounded-container` /
+ * `rounded-group` / `rounded-surface` / `rounded-panel`；
  * `full` 沿用 Tailwind 默认 `rounded-full`，只做登记不产出声明。
  */
 export const WEB_RADIUS = {
   mark: 5,
   control: 6,
+  row: 10,
   container: 10,
+  group: 12,
   surface: 12,
+  panel: 16,
   full: 999,
 } as const;
 
 export const WEB_RADIUS_USAGE: Readonly<Record<keyof typeof WEB_RADIUS, string>> = {
   mark: "Space initial squares and other small marks.",
-  control: "Buttons, inputs, chips, segmented tracks, tags.",
+  control: "Small inline containers: chips, tags, tool-call rows, compact icon buttons.",
+  row: "Selectable sidebar and list rows: the light-grey selected fill (decision 0055).",
   container: "Cards, grouped cards inside a panel, menu and select overlays.",
+  group:
+    "Inset grouped list backgrounds in floating panels, system-settings style (decision 0055).",
   surface: "Dialogs, panel-sized overlays, the AppShell inset content panel.",
-  full: "Capsules: avatars, status dots, pill tabs (Tailwind rounded-full).",
+  panel: "Floating panels inside the window: sidebar and home panel (decision 0055).",
+  full: "Capsules: buttons, segmented controls, inputs, message composer, avatars, status dots (Tailwind rounded-full; decision 0055).",
 } as const satisfies Readonly<Record<keyof typeof WEB_RADIUS, string>>;
 
 /** 菜单行在菜单浮层里的同心内边距（菜单行 7 = 10 − 3）。 */
@@ -75,16 +83,18 @@ export interface WebRadiusDeclaration {
   readonly usage: string;
 }
 
-/** web 壳产出的圆角声明（px 字面量）：四档 + 同心派生的菜单行。 */
+/** web 壳产出的圆角声明（px 字面量）：具名档 + 同心派生的菜单行；`full` 用 Tailwind 默认。 */
 const px = (value: number) => `${value}px`;
 
 export function webRadiusDeclarations(): WebRadiusDeclaration[] {
   return [
-    ...(["mark", "control", "container", "surface"] as const).map((name) => ({
-      name,
-      value: px(WEB_RADIUS[name]),
-      usage: WEB_RADIUS_USAGE[name],
-    })),
+    ...(["mark", "control", "row", "container", "group", "surface", "panel"] as const).map(
+      (name) => ({
+        name,
+        value: px(WEB_RADIUS[name]),
+        usage: WEB_RADIUS_USAGE[name],
+      }),
+    ),
     {
       name: "overlay-item",
       value: px(concentricRadius(WEB_RADIUS.container, OVERLAY_ROW_INSET)),
@@ -572,6 +582,14 @@ export const ELEVATION: {
     readonly "android-dark": "0 0 0 1px rgba(255, 255, 255, 0.06)";
     readonly "android-light": "0 0 0 1px rgba(0, 0, 0, 0.06)";
   };
+  readonly sidebar: {
+    readonly "web-dark": "inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 0.5px rgba(255, 255, 255, 0.07), 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 28px rgba(0, 0, 0, 0.55)";
+    readonly "web-light": "0 0 0 0.5px rgba(0, 0, 0, 0.07), 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.08)";
+    readonly "ios-dark": Absent;
+    readonly "ios-light": Absent;
+    readonly "android-dark": Absent;
+    readonly "android-light": Absent;
+  };
   readonly floating: {
     readonly "web-dark": Absent;
     readonly "web-light": Absent;
@@ -627,6 +645,16 @@ export const ELEVATION: {
     "android-dark": "0 0 0 1px rgba(255, 255, 255, 0.06)",
     "android-light": "0 0 0 1px rgba(0, 0, 0, 0.06)",
   },
+  sidebar: {
+    "web-dark":
+      "inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 0.5px rgba(255, 255, 255, 0.07), 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 28px rgba(0, 0, 0, 0.55)",
+    "web-light":
+      "0 0 0 0.5px rgba(0, 0, 0, 0.07), 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.08)",
+    "ios-dark": absent("iPad 侧栏贴边，不浮起"),
+    "ios-light": absent("iPad 侧栏贴边，不浮起"),
+    "android-dark": absent("Android 没有浮起侧栏"),
+    "android-light": absent("Android 没有浮起侧栏"),
+  },
   floating: {
     "web-dark": absent("web 没有悬浮玻璃件"),
     "web-light": absent("web 没有悬浮玻璃件"),
@@ -643,5 +671,7 @@ export const ELEVATION_USAGE: Readonly<Record<keyof typeof ELEVATION, string>> =
   "card-hover": "Card hover. Web dark relies on the card-hover surface lift instead.",
   lift: "Focused pane card: brighter card surface lifted above the others (dark adds a top inner highlight).",
   rest: "Unfocused pane card and grouped settings cards: a neutral 1px ring, no drop shadow.",
+  sidebar:
+    "Floating panel inside the window (desktop sidebar, home panel): a line-hair 0.5px edge plus the lift shadow (decision 0055).",
   floating: "Floating glass that hovers over content: the iOS floating tab bar (IOSInbox).",
 } as const satisfies Readonly<Record<keyof typeof ELEVATION, string>>;

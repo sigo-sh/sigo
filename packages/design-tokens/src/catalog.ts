@@ -57,6 +57,7 @@ const ELEVATION_AVOID: Readonly<Record<keyof typeof ELEVATION, string>> = {
   "card-hover": "Not for focus or selection; it only answers pointer hover.",
   lift: "Not for unfocused cards; use elevation-rest.",
   rest: "Not for the focused pane card; use elevation-lift.",
+  sidebar: "Not for pane cards or the main area; only for panels floating inside the window.",
   floating: "Not for in-flow cards or sheets; only for glass floating over content.",
 };
 

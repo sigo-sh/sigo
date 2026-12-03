@@ -39,81 +39,81 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 
 来源：`berth/packages/uikit/src`。下表按源文件逐项列出生产组件；`*.card.tsx` 是 Storybook / Gallery 展示卡，不是组件，统一排除。
 
-| 组件                   | 层  | 成熟度       | 归属     | 依赖 / 平台差异                       | 结果                                                                       |
-| ---------------------- | --- | ------------ | -------- | ------------------------------------- | -------------------------------------------------------------------------- |
-| accordion              | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
-| alert                  | ui  | stable       | 通用     | CVA                                   | 已迁入                                                                     |
-| alert-dialog           | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
-| aspect-ratio           | ui  | stable       | 通用     | Radix                                 | 已迁入（接口）                                                             |
-| asset-avatar           | ui  | stable       | 业务     | 资产符号与涨跌配色                    | 排除                                                                       |
-| auto-height            | ui  | stable       | 通用     | React 测量                            | 已迁入（接口）                                                             |
-| avatar                 | ui  | stable       | 通用     | Radix                                 | 已迁入（接口）                                                             |
-| badge                  | ui  | stable       | 通用     | CVA                                   | 已迁入                                                                     |
-| breadcrumb             | ui  | stable       | 通用     | Radix Slot                            | 已迁入                                                                     |
-| button                 | ui  | stable       | 通用     | CVA、token 词表                       | 已迁入；SIGO-86 加 web 专用 `accent` 变体                                  |
-| button-group           | ui  | stable       | 通用     | CVA、Slot                             | 已迁入                                                                     |
-| buy-sell-button        | ui  | stable       | 业务     | 涨跌色与交易动作                      | 排除                                                                       |
-| calendar               | ui  | stable       | 通用     | react-day-picker                      | 已迁入                                                                     |
-| card                   | ui  | stable       | 通用     | Radix Slot（`asChild`）               | 已迁入                                                                     |
-| carousel               | ui  | stable       | 通用     | embla-carousel                        | 已迁入（接口）                                                             |
-| chart                  | ui  | stable       | 通用     | recharts 容器                         | 已移除（SIGO-91）：图表件无壳层消费者                                      |
-| checkbox               | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
-| collapsible            | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
-| command                | ui  | stable       | 通用     | cmdk、Dialog                          | 已迁入                                                                     |
-| context-menu           | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
-| date-picker            | ui  | stable       | 通用     | Calendar + Radix Popover（内置）      | 已迁入；含完整 Popover 公开 API                                            |
-| dialog                 | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
-| direction              | ui  | app-specific | 应用装配 | Radix DirectionProvider               | 已迁入（接口）；通用 `DirectionProvider` / `useDirection`，暂无 RTL 消费面 |
-| drawer                 | ui  | stable       | 通用     | vaul                                  | 已迁入                                                                     |
-| dropdown-menu          | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
-| empty                  | ui  | stable       | 通用     | 纯展示                                | 已迁入（接口）                                                             |
-| field                  | ui  | stable       | 通用     | 表单组合件                            | 已迁入                                                                     |
-| flat                   | ui  | legacy       | 通用     | 旧版扁平静排封装                      | 已迁入；除买卖按钮外的全部封装，见 `flat.test.tsx`                         |
-| form                   | ui  | stable       | 通用     | react-hook-form                       | 已迁入                                                                     |
-| hold-button            | ui  | stable       | 业务耦合 | 依赖 `@sigla/trade-settings` 长按确认 | 排除；通用长按交互已在 mobile 重写                                         |
-| hover-card             | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
-| icon                   | ui  | stable       | 通用     | lucide                                | 已迁入（接口）                                                             |
-| input                  | ui  | stable       | 通用     | CVA、输入井 token                     | 已迁入                                                                     |
-| input-group            | ui  | stable       | 通用     | 输入组合件                            | 已迁入                                                                     |
-| input-otp              | ui  | stable       | 通用     | input-otp                             | 已迁入                                                                     |
-| item                   | ui  | stable       | 通用     | 纯展示                                | 已迁入（接口）                                                             |
-| kbd                    | ui  | stable       | 通用     | 纯展示                                | 已迁入                                                                     |
-| label                  | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
-| locale-provider        | ui  | app-specific | 应用装配 | i18n 文案注入                         | 排除                                                                       |
-| logo-loading           | ui  | app-specific | 品牌     | Sigla Depth Bars 动画                 | 排除；Sigo 需要自己的品牌加载件                                            |
-| menubar                | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
-| native-select          | ui  | stable       | 通用     | 原生 select 封装                      | 已迁入；替换工作台的原生选择器                                             |
-| navigation-menu        | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
-| number-field           | ui  | stable       | 通用     | 数字输入、步进                        | 已迁入；labelTooltip 暂用 title                                            |
-| pagination             | ui  | stable       | 通用     | 导航组合件                            | 已迁入                                                                     |
-| pane-card              | ui  | stable       | 通用     | 卡片表面、`elevation-*` 槽            | 已迁入（SIGO-86）；SIGO-140 按卡片方案重做并改名                           |
-| popover                | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
-| portal-container       | ui  | stable       | 通用     | 浮层挂载点                            | 已迁入                                                                     |
-| progress               | ui  | stable       | 通用     | Radix                                 | 已迁入（接口，修正 aria-valuenow）                                         |
-| radio-group            | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
-| resizable              | ui  | stable       | 通用     | react-resizable-panels                | 已迁入（接口）                                                             |
-| scroll-area            | ui  | stable       | 通用     | Radix                                 | 已迁入（接口）                                                             |
-| segmented-toggle-group | ui  | stable       | 通用     | 分段选择                              | 已迁入                                                                     |
-| select                 | ui  | stable       | 通用     | Radix                                 | 已迁入；移动端 sheet 变体未在 Sigo web 迁入                                |
-| separator              | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
-| sheet                  | ui  | stable       | 通用     | Radix Dialog                          | 已迁入                                                                     |
-| side-badge             | ui  | business     | 业务     | BUY / SELL / LONG / SHORT             | 排除                                                                       |
-| sidebar                | ui  | stable       | 通用     | 导航组合件                            | 已迁入；SIGO-86 改用 `fill-selected` / `fill-hover` 槽                     |
-| space-tile             | ui  | stable       | 通用     | `tile-1..4` 槽                        | 已迁入（SIGO-86）；工作台侧栏 Spaces                                       |
-| split-sidebar          | ui  | stable       | 通用     | Radix Collapsible                     | 已迁入（SIGO-86）；工作台侧栏 Inbox / Spaces                               |
-| status-badge           | ui  | stable       | 通用     | `status-*` 槽                         | 已迁入（SIGO-86）；侧栏 Inbox 状态图形与分组名                             |
-| skeleton               | ui  | stable       | 通用     | 纯展示                                | 已迁入                                                                     |
-| slider                 | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
-| sonner                 | ui  | stable       | 通用     | sonner                                | 已迁入                                                                     |
-| spinner                | ui  | stable       | 通用     | lucide `Loader2Icon`                  | 已迁入                                                                     |
-| submit-toast           | ui  | stable       | 通用     | sonner 生命周期原语                   | 已迁入                                                                     |
-| switch                 | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
-| tabs                   | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
-| textarea               | ui  | stable       | 通用     | 输入井 token                          | 已迁入                                                                     |
-| toggle                 | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
-| toggle-group           | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
-| tooltip                | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
-| unread-title           | ui  | stable       | 通用     | 纯展示                                | 已迁入（SIGO-86）；侧栏 Inbox 标题                                         |
+| 组件                   | 层  | 成熟度       | 归属     | 依赖 / 平台差异                       | 结果                                                                                                                            |
+| ---------------------- | --- | ------------ | -------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| accordion              | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                                                                          |
+| alert                  | ui  | stable       | 通用     | CVA                                   | 已迁入                                                                                                                          |
+| alert-dialog           | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                                                                          |
+| aspect-ratio           | ui  | stable       | 通用     | Radix                                 | 已迁入（接口）                                                                                                                  |
+| asset-avatar           | ui  | stable       | 业务     | 资产符号与涨跌配色                    | 排除                                                                                                                            |
+| auto-height            | ui  | stable       | 通用     | React 测量                            | 已迁入（接口）                                                                                                                  |
+| avatar                 | ui  | stable       | 通用     | Radix                                 | 已迁入（接口）                                                                                                                  |
+| badge                  | ui  | stable       | 通用     | CVA                                   | 已迁入                                                                                                                          |
+| breadcrumb             | ui  | stable       | 通用     | Radix Slot                            | 已迁入                                                                                                                          |
+| button                 | ui  | stable       | 通用     | CVA、token 词表                       | 已迁入；SIGO-86 加 web 专用 `accent` 变体；决策 0055 默认胶囊形（`radius="control"` 留小方角）                                  |
+| button-group           | ui  | stable       | 通用     | CVA、Slot                             | 已迁入                                                                                                                          |
+| buy-sell-button        | ui  | stable       | 业务     | 涨跌色与交易动作                      | 排除                                                                                                                            |
+| calendar               | ui  | stable       | 通用     | react-day-picker                      | 已迁入                                                                                                                          |
+| card                   | ui  | stable       | 通用     | Radix Slot（`asChild`）               | 已迁入                                                                                                                          |
+| carousel               | ui  | stable       | 通用     | embla-carousel                        | 已迁入（接口）                                                                                                                  |
+| chart                  | ui  | stable       | 通用     | recharts 容器                         | 已移除（SIGO-91）：图表件无壳层消费者                                                                                           |
+| checkbox               | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                                                                          |
+| collapsible            | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                                                                          |
+| command                | ui  | stable       | 通用     | cmdk、Dialog                          | 已迁入                                                                                                                          |
+| context-menu           | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                                                                          |
+| date-picker            | ui  | stable       | 通用     | Calendar + Radix Popover（内置）      | 已迁入；含完整 Popover 公开 API                                                                                                 |
+| dialog                 | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                                                                          |
+| direction              | ui  | app-specific | 应用装配 | Radix DirectionProvider               | 已迁入（接口）；通用 `DirectionProvider` / `useDirection`，暂无 RTL 消费面                                                      |
+| drawer                 | ui  | stable       | 通用     | vaul                                  | 已迁入                                                                                                                          |
+| dropdown-menu          | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                                                                          |
+| empty                  | ui  | stable       | 通用     | 纯展示                                | 已迁入（接口）                                                                                                                  |
+| field                  | ui  | stable       | 通用     | 表单组合件                            | 已迁入                                                                                                                          |
+| flat                   | ui  | legacy       | 通用     | 旧版扁平静排封装                      | 已迁入；除买卖按钮外的全部封装，见 `flat.test.tsx`                                                                              |
+| form                   | ui  | stable       | 通用     | react-hook-form                       | 已迁入                                                                                                                          |
+| hold-button            | ui  | stable       | 业务耦合 | 依赖 `@sigla/trade-settings` 长按确认 | 排除；通用长按交互已在 mobile 重写                                                                                              |
+| hover-card             | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                                                                          |
+| icon                   | ui  | stable       | 通用     | lucide                                | 已迁入（接口）                                                                                                                  |
+| input                  | ui  | stable       | 通用     | CVA、输入井 token                     | 已迁入                                                                                                                          |
+| input-group            | ui  | stable       | 通用     | 输入组合件                            | 已迁入                                                                                                                          |
+| input-otp              | ui  | stable       | 通用     | input-otp                             | 已迁入                                                                                                                          |
+| item                   | ui  | stable       | 通用     | 纯展示                                | 已迁入（接口）                                                                                                                  |
+| kbd                    | ui  | stable       | 通用     | 纯展示                                | 已迁入                                                                                                                          |
+| label                  | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                                                                          |
+| locale-provider        | ui  | app-specific | 应用装配 | i18n 文案注入                         | 排除                                                                                                                            |
+| logo-loading           | ui  | app-specific | 品牌     | Sigla Depth Bars 动画                 | 排除；Sigo 需要自己的品牌加载件                                                                                                 |
+| menubar                | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                                                                          |
+| native-select          | ui  | stable       | 通用     | 原生 select 封装                      | 已迁入；替换工作台的原生选择器                                                                                                  |
+| navigation-menu        | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                                                                          |
+| number-field           | ui  | stable       | 通用     | 数字输入、步进                        | 已迁入；labelTooltip 暂用 title                                                                                                 |
+| pagination             | ui  | stable       | 通用     | 导航组合件                            | 已迁入                                                                                                                          |
+| pane-card              | ui  | stable       | 通用     | 卡片表面、`elevation-*` 槽            | 已迁入（SIGO-86）；SIGO-140 按卡片方案重做并改名                                                                                |
+| popover                | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                                                                          |
+| portal-container       | ui  | stable       | 通用     | 浮层挂载点                            | 已迁入                                                                                                                          |
+| progress               | ui  | stable       | 通用     | Radix                                 | 已迁入（接口，修正 aria-valuenow）                                                                                              |
+| radio-group            | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                                                                          |
+| resizable              | ui  | stable       | 通用     | react-resizable-panels                | 已迁入（接口）                                                                                                                  |
+| scroll-area            | ui  | stable       | 通用     | Radix                                 | 已迁入（接口）                                                                                                                  |
+| segmented-toggle-group | ui  | stable       | 通用     | 分段选择                              | 已迁入；决策 0055 改浅底胶囊 + 白滑块                                                                                           |
+| select                 | ui  | stable       | 通用     | Radix                                 | 已迁入；移动端 sheet 变体未在 Sigo web 迁入                                                                                     |
+| separator              | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                                                                          |
+| sheet                  | ui  | stable       | 通用     | Radix Dialog                          | 已迁入                                                                                                                          |
+| side-badge             | ui  | business     | 业务     | BUY / SELL / LONG / SHORT             | 排除                                                                                                                            |
+| sidebar                | ui  | stable       | 通用     | 导航组合件                            | 已迁入；SIGO-86 改用 `fill-selected` / `fill-hover` 槽；决策 0055 加 floating 浮起面板、`size="two-line"` 与 `SidebarMenuLines` |
+| space-tile             | ui  | stable       | 通用     | `tile-1..4` 槽                        | 已迁入（SIGO-86）；工作台侧栏 Spaces                                                                                            |
+| split-sidebar          | ui  | stable       | 通用     | Radix Collapsible                     | 已迁入（SIGO-86）；工作台侧栏 Inbox / Spaces                                                                                    |
+| status-badge           | ui  | stable       | 通用     | `status-*` 槽                         | 已迁入（SIGO-86）；侧栏 Inbox 状态图形与分组名                                                                                  |
+| skeleton               | ui  | stable       | 通用     | 纯展示                                | 已迁入                                                                                                                          |
+| slider                 | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                                                                          |
+| sonner                 | ui  | stable       | 通用     | sonner                                | 已迁入                                                                                                                          |
+| spinner                | ui  | stable       | 通用     | lucide `Loader2Icon`                  | 已迁入                                                                                                                          |
+| submit-toast           | ui  | stable       | 通用     | sonner 生命周期原语                   | 已迁入                                                                                                                          |
+| switch                 | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                                                                          |
+| tabs                   | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                                                                          |
+| textarea               | ui  | stable       | 通用     | 输入井 token                          | 已迁入                                                                                                                          |
+| toggle                 | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                                                                          |
+| toggle-group           | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                                                                          |
+| tooltip                | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                                                                          |
+| unread-title           | ui  | stable       | 通用     | 纯展示                                | 已迁入（SIGO-86）；侧栏 Inbox 标题                                                                                              |
 
 ### web patterns
 

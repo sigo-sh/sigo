@@ -66,6 +66,13 @@ const FONT_MONO =
   '"JetBrains Mono", "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace';
 
 /**
+ * 界面字体：macOS 系统字体（SF Pro / 苹方），其他平台回退 Inter（决策 0055）。
+ * 代码与终端仍用 `FONT_MONO`。
+ */
+const FONT_SANS =
+  '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif';
+
+/**
  * 非 inline 的 `@theme`：utility 引用 `var(--…)`，作用域覆写才生效。
  * 布局 spacing 放这里，`[data-density]` 才能改 `min-h-row` 等的实际值。
  */
@@ -77,7 +84,7 @@ function themeVariables(): string[] {
     `  --text-${name}: ${webRem(step.size)};`,
     `  --text-${name}--line-height: ${webRem(step.lineHeight)};`,
   ]);
-  return [`  --font-mono: ${FONT_MONO};`, ...spacing, ...type];
+  return [`  --font-sans: ${FONT_SANS};`, `  --font-mono: ${FONT_MONO};`, ...spacing, ...type];
 }
 
 function densityScopes(): string[] {

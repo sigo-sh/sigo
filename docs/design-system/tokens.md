@@ -2,11 +2,11 @@
 
 # Sigo token 参考
 
-语义 token 共 92 个，web、mobile、画板同名（CSS 变量 `--<token>`；web Tailwind 工具类 `bg-<token>` / `text-<token>` / `shadow-<档>`；mobile 调色板键为 camelCase）。web 档同时服务 desktop。
+语义 token 共 94 个，web、mobile、画板同名（CSS 变量 `--<token>`；web Tailwind 工具类 `bg-<token>` / `text-<token>` / `shadow-<档>`；mobile 调色板键为 camelCase）。web 档同时服务 desktop。
 
 值列：`→ x` 引用同档的 token `x`；`—` 表示该档 absent（这个端没有这个槽，原因写在 `packages/design-tokens/src`）。命名规则见 `packages/design-tokens/src/semantic.ts` 头注释。DTCG 互通产物见 [tokens.dtcg.json](./tokens.dtcg.json)。
 
-## 面 `surface-*`（13）
+## 面 `surface-*`（14）
 
 | token | web 深 | web 浅 | iOS 深 | iOS 浅 | Android 深 | Android 浅 | 用途 | 何时不用 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -19,6 +19,7 @@
 | `surface-popover` | `#17171C` | `#FFFFFF` | — | — | — | — | Overlay surface: dropdown, select, popover, context menu, command palette. | Not for text, borders or small fills; pick the surface of the layer you are on. |
 | `surface-modal` | `#1B1B20` | `#F1F1F3` | `#1C1C1E` | `#FFFFFF` | `#292A30` | `#E4E1EA` | Raised surface for dialogs and sheets (web --raised, iOS sheet, Android surface-container-high). | Not for text, borders or small fills; pick the surface of the layer you are on. |
 | `surface-sidebar` | `#0F0F12` | `#F7F7F8` | `#111113` | `#F2F2F7` | — | — | Sidebar surface (desktop panel, iPad sidebar). | Not for text, borders or small fills; pick the surface of the layer you are on. |
+| `surface-vibrancy` | `color-mix(in oklch, transparent, var(--surface-sidebar) 78%)` | `color-mix(in oklch, transparent, var(--surface-sidebar) 78%)` | — | — | — | — | Translucent material of floating panels (desktop sidebar, home panel): surface-sidebar at 78% under a CSS backdrop blur. macOS desktop lets native vibrancy show through instead (decision 0055). | Not for the main area or pane cards, which stay opaque (decision 0021); not for text-bearing overlays without a blur fallback. |
 | `surface-glass` | — | — | `rgba(38,38,42,0.66)` | `rgba(250,250,252,0.78)` | — | — | Translucent fallback for floating bars below iOS 26 (iOS 26+ uses the native glassEffect). | Not for text, borders or small fills; pick the surface of the layer you are on. |
 | `surface-terminal` | `#0B0B0D` | `#FCFCFD` | `#0B0B0D` | `#FCFCFD` | `#0B0B0D` | `#FCFCFD` | Terminal canvas. Follows the theme. | Not for text, borders or small fills; pick the surface of the layer you are on. |
 | `surface-tooltip` | → `surface-popover` | `#18181B` | → `surface-modal` | → `surface-modal` | → `surface-modal` | → `surface-modal` | Tooltip surface: web dark follows surface-popover, web light is an inverted dark chip. | Not for text, borders or small fills; pick the surface of the layer you are on. |
@@ -117,7 +118,7 @@
 | `tile-3` | `rgba(232,121,169,0.16)` | `rgba(190,24,93,0.1)` | `rgba(255,55,95,0.18)` | `rgba(215,0,72,0.1)` | `#5B1134` | `#FFD9E3` | Space initial square fill, pink. | Not outside Space initial squares. |
 | `tile-4` | `rgba(242,163,58,0.16)` | `rgba(180,83,9,0.12)` | `rgba(255,159,10,0.18)` | `rgba(194,65,12,0.12)` | `#40300F` | `#FFDDB7` | Space initial square fill, amber. | Not outside Space initial squares. |
 
-## 阴影 `elevation-*`（6）
+## 阴影 `elevation-*`（7）
 
 | token | web 深 | web 浅 | iOS 深 | iOS 浅 | Android 深 | Android 浅 | 用途 | 何时不用 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -126,4 +127,5 @@
 | `elevation-card-hover` | `none` | `0 6px 18px rgba(20, 40, 35, 0.1)` | — | — | — | — | Card hover. Web dark relies on the card-hover surface lift instead. | Not for focus or selection; it only answers pointer hover. |
 | `elevation-lift` | `inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 28px rgba(0, 0, 0, 0.55)` | `0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.08)` | `inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 28px rgba(0, 0, 0, 0.55)` | `0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.08)` | `inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 28px rgba(0, 0, 0, 0.55)` | `0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.08)` | Focused pane card: brighter card surface lifted above the others (dark adds a top inner highlight). | Not for unfocused cards; use elevation-rest. |
 | `elevation-rest` | `0 0 0 1px rgba(255, 255, 255, 0.06)` | `0 0 0 1px rgba(0, 0, 0, 0.06)` | `0 0 0 1px rgba(255, 255, 255, 0.06)` | `0 0 0 1px rgba(0, 0, 0, 0.06)` | `0 0 0 1px rgba(255, 255, 255, 0.06)` | `0 0 0 1px rgba(0, 0, 0, 0.06)` | Unfocused pane card and grouped settings cards: a neutral 1px ring, no drop shadow. | Not for the focused pane card; use elevation-lift. |
+| `elevation-sidebar` | `inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 0.5px rgba(255, 255, 255, 0.07), 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 28px rgba(0, 0, 0, 0.55)` | `0 0 0 0.5px rgba(0, 0, 0, 0.07), 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.08)` | — | — | — | — | Floating panel inside the window (desktop sidebar, home panel): a line-hair 0.5px edge plus the lift shadow (decision 0055). | Not for pane cards or the main area; only for panels floating inside the window. |
 | `elevation-floating` | — | — | `0px 8px 30px rgba(0,0,0,0.25)` | `0px 8px 30px rgba(0,0,0,0.25)` | — | — | Floating glass that hovers over content: the iOS floating tab bar (IOSInbox). | Not for in-flow cards or sheets; only for glass floating over content. |
