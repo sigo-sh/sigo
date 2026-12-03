@@ -137,3 +137,39 @@ export async function holdCorePut(
     },
   };
 }
+
+/** 扣住一次真实 core 文件分片的处理，其他连接和后续 abort 照常转发。 */
+export async function pauseCoreChunk(socket: string, actual: string, held: () => void) {
+  const clients = new Set<Socket>();
+  let paused: Socket | undefined;
+  const server = createServer((client) => {
+    const upstream = createConnection(actual);
+    clients.add(client);
+    client.on("data", (data: Buffer) => {
+      // 扣住之后这条连接上的后续字节一并扣下（一片可能跨几次 data），core 只是等不到这一片，不会读到半条请求。
+      if (paused === client) return;
+      if (!paused && data.includes('"method":"terminal.put_chunk"')) {
+        paused = client;
+        held();
+      } else upstream.write(data);
+    });
+    upstream.pipe(client);
+    client.on("error", () => upstream.destroy());
+    upstream.on("error", () => client.destroy());
+    client.once("close", () => {
+      clients.delete(client);
+      upstream.destroy();
+    });
+  });
+  server.listen(socket);
+  await once(server, "listening");
+  return {
+    socket,
+    async stop() {
+      const closed = once(server, "close");
+      server.close();
+      for (const client of clients) client.destroy();
+      await closed;
+    },
+  };
+}
