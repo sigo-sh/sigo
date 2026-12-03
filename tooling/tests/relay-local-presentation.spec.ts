@@ -393,14 +393,16 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
         timeout: 30_000,
       })
       .toBe(true);
+    // 回甲时停在上次的标签甲三（bash，不在 SCENES 色块里）：等它的提示符画出来。
     await spaceRow(page, "甲").click();
-    await expect.poll(() => shownScene(page)).toBe("a1");
+    await expect
+      .poll(async () => (await paneText(page, "a3"))?.includes("$ "), { timeout: 10_000 })
+      .toBe(true);
     await page.waitForTimeout(1500);
     const capped = await remoteMounts(page, environmentId);
     report.afterBudget = capped;
     expect(has(capped?.mounted, flood)).toBe(true);
     expect(has(capped?.mounted, "t7") && has(capped?.mounted, shell)).toBe(true);
-    await tabOf(page, "甲三").click();
     const floodEcho: number[] = [];
     typed = "";
     await page.keyboard.press("Control+U");
@@ -453,11 +455,16 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
     const listed = runDevices(linked.env);
     const device = /^\s*([0-9a-f]{12})\s/m.exec(listed.output)?.[1];
     expect(device, listed.output).toBeTruthy();
-    const revokedAt = Date.now();
+    const commandAt = Date.now();
     const revoked = runDevices(linked.env, "revoke", device!);
+    // 命令行进程启动要几百毫秒；撤销在它退出前已提交，从退出时刻量起才是 Companion 推送到清屏的耗时。
+    const revokedAt = Date.now();
     expect(revoked.code, revoked.output).toBe(0);
-    await expect.poll(async () => (await paneText(page, "a1")) ?? "", { timeout: 15_000 }).toBe("");
+    await expect
+      .poll(async () => (await paneText(page, "a1")) ?? "", { intervals: [5], timeout: 15_000 })
+      .toBe("");
     report.revokeClearMs = Date.now() - revokedAt;
+    report.revokeCommandMs = revokedAt - commandAt;
     expect(await shownScene(page)).toBeUndefined();
 
     console.info("SIGO-293 读数", JSON.stringify(report));
