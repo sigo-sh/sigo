@@ -25,7 +25,7 @@ manifest 记录（`docs/design/manifest.json`）：
 | mode=auto / overview | desktop | not-started | 0 |
 | mode=auto / overview | web | not-started | 0 |
 
-状态截图（`docs/design/export/MainOverview/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
+状态截图（运行 `pnpm design:render MainOverview` 生成到 `docs/design/export/MainOverview/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |

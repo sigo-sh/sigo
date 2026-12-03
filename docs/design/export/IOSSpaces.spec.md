@@ -23,7 +23,7 @@ manifest 记录（`docs/design/manifest.json`）：
 | --- | --- | --- | --- |
 | — | ios | partial | 5 |
 
-状态截图（`docs/design/export/IOSSpaces/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
+状态截图（运行 `pnpm design:render IOSSpaces` 生成到 `docs/design/export/IOSSpaces/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |

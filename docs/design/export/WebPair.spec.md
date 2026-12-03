@@ -23,7 +23,7 @@ manifest 记录（`docs/design/manifest.json`）：
 | --- | --- | --- | --- |
 | — | web | implemented | 0 |
 
-状态截图（`docs/design/export/WebPair/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
+状态截图（运行 `pnpm design:render WebPair` 生成到 `docs/design/export/WebPair/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |

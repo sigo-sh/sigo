@@ -26,7 +26,7 @@ manifest 记录（`docs/design/manifest.json`）：
 | page=general / appearance / account，platform=desktop | desktop | implemented | 3 |
 | page=appearance / account，platform=web | web | implemented | 3 |
 
-状态截图（`docs/design/export/DeskSettingsNav/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
+状态截图（运行 `pnpm design:render DeskSettingsNav` 生成到 `docs/design/export/DeskSettingsNav/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |

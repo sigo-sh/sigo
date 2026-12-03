@@ -1,15 +1,15 @@
 ---
 name: design-board
-description: 出新画板或改 `docs/design/*.dc.html` 画板时使用：画板结构约定、状态矩阵（data-props）、复用共享组件、更新 manifest、`pnpm design:generate` 导出 spec.md、发布到画布并截状态 PNG、同步 token 样式表。改 token 或组件库走 design-system，按画板实现界面走 coding-standards「设计稿优先」，交付前对照走 design-review。
+description: 出新画板或改 `docs/design/*.dc.html` 画板时使用：画板结构约定、状态矩阵（data-props）、复用共享组件、更新 manifest、`pnpm design:generate` 导出 spec.md、`pnpm design:render` 本地渲染状态 PNG 自查、发布到画布与同步 token 样式表、校准本地渲染。改 token 或组件库走 design-system，按画板实现界面走 coding-standards「设计稿优先」，交付前对照走 design-review。
 ---
 
 # 画板：出画板与改画板
 
-画板是 L3「画面」层的来源：仓库里的 `docs/design/<Board>.dc.html`。它离开画布不渲染，所以每次改完都要导出两样给仓库和 agent 读的东西：`pnpm design:generate` 生成的 `docs/design/export/<Board>.spec.md`，以及在画布里截的每组状态 PNG。画板 × 状态 × 平台到代码的对应只记在 `docs/design/manifest.json`。
+画板是 L3「画面」层的来源：仓库里的 `docs/design/<Board>.dc.html`，画布（Claude Design）的模板。仓库里有两样从它导出的东西：`pnpm design:generate` 生成并提交的 `docs/design/export/<Board>.spec.md`，以及 `pnpm design:render` 在本地无头渲染、不提交的每组状态 PNG。两样都不依赖画布，任何 agent 都能重建；画布只用来给大佬看和改。画板 × 状态 × 平台到代码的对应只记在 `docs/design/manifest.json`。
 
 ## 1. 定位
 
-- 在 [设计稿索引](../../../docs/design/README.md) 和 manifest 里找现有画板；改画板就先读它的 `export/<Board>.spec.md`（状态表、共享组件、token、结构、文案）和已有 PNG。
+- 在 [设计稿索引](../../../docs/design/README.md) 和 manifest 里找现有画板；改画板就先读它的 `export/<Board>.spec.md`（状态表、共享组件、token、结构、文案），并 `pnpm design:render <Board>` 看现状。
 - 读 [设计准则](../../../docs/design/principles.md) 和 [决策目录](../../../docs/design/decisions/README.md) 里相关的决策；README「共享组件与画板约定」记着各批画板的结构约定（浮层、设置页、居中卡片等），同类画板照它写。
 - 产品层面的取舍（范围、流程、文案口径）问大佬；视觉取舍按准则和决策直接定。新的设计决策写成 `docs/design/decisions/NNNN-*.md`，在决策目录登记。
 
@@ -34,31 +34,40 @@ description: 出新画板或改 `docs/design/*.dc.html` 画板时使用：画板
    - `fixture` 是单个字符串，按前缀区分落点：`gallery:<GalleryId>`（Web Gallery 页，id 取自 `apps/web/src/gallery/catalog.ts`）、`mobile-gallery:<组件名>`（mobile Gallery 已登记的组件）、`e2e:<仓库相对 spec 路径>#<用例标题>`（标题必须原样出现在文件里）、`manual:<skill>`（只能真机 / 模拟器实测的，skill 名在 `.agents/skills/` 下）。
    - `implemented` / `partial` 必须写 `fixture`；`not-started` 不能写。一组状态取值（`a|b`）用一个 fixture 覆盖全部展开状态，Gallery 页里具体截哪一块由 `tooling/design/src/fixture-plan.ts` 的选择器决定，不在 manifest 里编码。
 2. `pnpm design:generate`：重写 `export/<Board>.spec.md` 和 README 的画板索引、偏差两节。
-3. `pnpm design:check`：要求 0 个 error。PNG 缺失或过期此时是 warning（pending），下一步补。
+3. `pnpm design:check`：要求 0 个 error。`render` 项会逐状态展开模板，脚本出错、`<dc-import>` 找不到、模板洞的名字拼错都在这里报。
 
 完成标准：每组状态都有 manifest 记录，`design:check` 通过，`git diff` 里 spec.md 的变化和这次改动一一对应。
 
-## 4. 发布到画布
+## 4. 本地渲染并看图
 
-画布是大佬账号下的 claude.ai artifact（地址在设计稿 README），只有登录了大佬账号的内置浏览器能打开。改动发布到画布后才能渲染和截图。
+```sh
+pnpm design:render <Board>                                  # spec.md「状态截图」表里的全部状态 × 主题
+pnpm design:render <Board> --state <轴>=<值> --theme light   # 表外单个状态
+```
 
-- 发布会改大佬的画布，需要大佬先把会话切到允许发布的权限模式；agent 不自己切，也不替大佬批准权限提示。没切时停在这里请大佬切，或把这张画板的 PNG 记为 pending 交付。
-- 做法（2026-11-27 实跑）：先用 Artifact 工具 `read` 画布（`paths` 读要改的 `project/<Board>.dc.html`，保存在 scratchpad 的画布文件夹）；把仓库版拷进该文件夹的 `project/`，再以画布 `url`、`root` = 该文件夹、`file_path` = 其中一张的绝对路径、`files` = 其余 `project/<Board>.dc.html` 发布。删画板：`files` 里该路径写 `null`，并从 `project/canvas.json` 的 `boards` 和 `order` 去掉后一起发。
-- **同步 token 样式表**：`pnpm tokens:generate` 改了 `sigo-desk.css` / `sigo-ios.css` / `sigo-android.css` 时，用 Artifact 工具以画布 `url` 加 `asset: true`、`file_paths` 上传变了的样式表（仓库内路径，一次调用），拿回 `/_blob/…` 地址，用拿到的新地址替换所有画板 `<head>` 里的旧 `/_blob/…`，仓库里的 `.dc.html` 同步改；再更新 `docs/design/canvas-stylesheets.json`：该样式表的 `uploaded` 写上传那份文件的哈希（`pnpm design:check --verbose` 的 `canvas-stylesheets` 提示里的「当前」值），`blob` 写新地址；最后 `pnpm design:generate`。记录没跟上时 `design:check` 一直报 pending。画布上的画板若与仓库不同，先比对：和仓库某个历史提交一字不差就是没人手改，可直接用仓库版覆盖；否则先把画布改动同步回仓库。
+PNG 落在 `docs/design/export/<Board>/`（gitignore），2×，尺寸取 `canvas.json` 的 `w × h`。逐张看：结构、文案、状态差异、深浅主题都对。渲染器只画首帧，菜单展开、拖拽悬停这类交互态要做成状态轴才看得到（也才能被实现方对照）。渲染原理和限制见 [`docs/design/export/README.md`](../../../docs/design/export/README.md)「状态截图」。
+
+完成标准：这张画板每张 PNG 都看过，深浅主题无错位、无溢出、无未解析的 `{{…}}`。
+
+## 5. 发布到画布
+
+画布是大佬账号下的 claude.ai artifact（地址在设计稿 README），只有登录了大佬账号的内置浏览器能打开，所以这一步只有 Claude 桌面 app 能做；其他 agent 跳过并在报告里写「未发布到画布」。发布只是让大佬在画布里看和改，不影响仓库导出物。
+
+- 发布会改大佬的画布，需要大佬先把会话切到允许发布的权限模式；agent 不自己切，也不替大佬批准权限提示。
+- 做法（2026-11-27 实跑）：先用 Artifact 工具 `read` 画布（不带 paths 读一次最新版本；要比对时 `paths` 读 `project/<Board>.dc.html`，保存在 scratchpad 的画布文件夹）；把仓库版拷进该文件夹的 `project/`，再以画布 `url`、`root` = 该文件夹、`file_path` = 其中一张的绝对路径、`files` = 其余 `project/<Board>.dc.html` 发布。删画板：`files` 里该路径写 `null`，并从 `project/canvas.json` 的 `boards` 和 `order` 去掉后一起发。
+- 画布上的画板若与仓库不同，先比对：和仓库某个历史提交一字不差就是没人手改，可直接用仓库版覆盖；否则先把画布改动同步回仓库。
+- **同步 token 样式表**：`pnpm tokens:generate` 改了 `sigo-desk.css` / `sigo-ios.css` / `sigo-android.css` 时，用 Artifact 工具以画布 `url` 加 `asset: true`、`file_paths` 上传变了的样式表（仓库内路径，一次调用），拿回 `/_blob/…` 地址，替换所有画板 `<head>` 里的旧地址，仓库里的 `.dc.html` 同步改；再更新 `docs/design/canvas-stylesheets.json`：`uploaded` 写上传那份文件的哈希（`pnpm design:check --verbose` 的 `canvas-stylesheets` 提示里的「当前」值），`blob` 写新地址；最后 `pnpm design:generate`。本地渲染按这份记录把 `/_blob/…` 换回仓库样式表，所以地址没登记时 `design:render` 直接报错。
 
 完成标准：内置浏览器打开画布，这张画板按新源码渲染，深浅主题都对。
 
-## 5. 截状态 PNG
+## 6. 校准本地渲染（改渲染器或画板用了新写法时）
 
-目录、文件名、尺寸和每组状态的算法以 [`docs/design/export/README.md`](../../../docs/design/export/README.md)「状态截图」为准，应截哪些以 `spec.md` 的「状态截图」表为准。
+本地渲染以画布为准。改了 `tooling/design/src/render.ts`，或画板第一次用某种模板写法时，拿画布导出图对一次：
 
-1. `pnpm design:check --verbose` 列出这张画板待截和过期的图。
-2. 在内置浏览器里逐行设属性、截画板框（只截画板，不截画布 UI），尺寸 = `canvas.json` 的 `w × h`，设备像素比 2，存到 `docs/design/export/<Board>/<状态>.<主题>.png`。
-   「从内置浏览器把画板框存成文件」还没实跑过。首次实跑时确认一种能稳定得到画板框原尺寸 PNG 的办法（画布自带的导出、浏览器工具截图落盘，或请大佬在画布里导出到指定文件名），写回本步骤。确认之前不要拿缩放过或带画布 UI 的截图充数。
-3. `pnpm design:shots <Board>` 登记 `shots.json`。
-4. `pnpm design:check --strict`，这张画板不再有提示。
-
-完成标准：`--strict` 对这张画板无提示，PNG 与 `shots.json` 一起提交；截不了时报告里逐张列出 pending 的文件名和缺什么。
+1. 画布里选中画板、设好状态，下载按钮选「PNG 2×」，得到 2880 × 1800（桌面）一类的 `~/Downloads/<画板标题>@2x.png`。下载会弹权限框，要大佬点 Save；agent 不替大佬点。
+2. `pnpm design:render <Board> --state … --theme … --out .scratch/calibrate`。
+3. `node .agents/skills/design-review/side-by-side.mjs --impl <画布导出.png> --board .scratch/calibrate/<Board>/<文件> --out .scratch/calibrate/<Board>.compare.png`，看差异栏。字体边缘的细线可以接受；成块差异是渲染器的缺陷，修 `render.ts`，加单测。
+4. 对过的画板和状态追加进 `docs/design/export/README.md`「和画布的一致性」。
 
 ## 收尾
 

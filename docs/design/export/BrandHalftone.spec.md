@@ -24,7 +24,7 @@ manifest 记录（`docs/design/manifest.json`）：
 | — | ios | implemented | 0 |
 | — | android | implemented | 0 |
 
-状态截图（`docs/design/export/BrandHalftone/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
+状态截图（运行 `pnpm design:render BrandHalftone` 生成到 `docs/design/export/BrandHalftone/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |

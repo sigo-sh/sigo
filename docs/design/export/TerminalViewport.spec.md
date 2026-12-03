@@ -25,7 +25,7 @@ manifest 记录（`docs/design/manifest.json`）：
 | state=latest / history / fit / original / fullscreen | desktop | partial | 7 |
 | state=latest / history / fit / original / fullscreen | web | partial | 7 |
 
-状态截图（`docs/design/export/TerminalViewport/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
+状态截图（运行 `pnpm design:render TerminalViewport` 生成到 `docs/design/export/TerminalViewport/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |

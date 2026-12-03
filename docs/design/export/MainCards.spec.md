@@ -29,7 +29,7 @@ manifest 记录（`docs/design/manifest.json`）：
 | claudeView=chat | desktop | not-started | 0 |
 | claudeView=chat | web | not-started | 0 |
 
-状态截图（`docs/design/export/MainCards/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
+状态截图（运行 `pnpm design:render MainCards` 生成到 `docs/design/export/MainCards/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |

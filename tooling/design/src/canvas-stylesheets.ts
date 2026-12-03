@@ -43,6 +43,13 @@ function readRecord(root: string): SheetsRead {
   return { ok: true, sheets: read.data.sheets };
 }
 
+/** 渲染画板时把 `/_blob/…` 换回仓库里的样式表；记录读不出时抛错。 */
+export function readCanvasStylesheets(root: string): { path: string; blob: string }[] {
+  const read = readRecord(root);
+  if (!read.ok) throw new Error(read.problems.join("\n"));
+  return read.sheets;
+}
+
 /** 记录能读、记的样式表都存在。能离线修，所以是 error。 */
 export const canvasStylesheetsRecorded: DesignCheck = {
   name: "canvas-stylesheets-record",

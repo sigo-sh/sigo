@@ -26,7 +26,7 @@ manifest 记录（`docs/design/manifest.json`）：
 | step=chat / terminal / done，requestMode=keys / options | desktop | not-started | 0 |
 | step=chat / terminal / done，requestMode=keys / options | web | not-started | 0 |
 
-状态截图（`docs/design/export/DeskQueue/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
+状态截图（运行 `pnpm design:render DeskQueue` 生成到 `docs/design/export/DeskQueue/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |

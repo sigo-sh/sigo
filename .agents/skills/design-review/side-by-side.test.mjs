@@ -79,14 +79,14 @@ describe("side-by-side 对照页", () => {
     expect(html).toContain("PaneCard status=attention · dark");
   });
 
-  it("画板 PNG 缺失时右栏写 pending，不放图", () => {
+  it("画板 PNG 缺失时右栏提示先渲染，不放图", () => {
     const html = comparisonHtml({
       title: "<x>",
       impl: { name: "impl.png", src: "data:image/png;base64,AA" },
       board: undefined,
     });
     expect(html.match(/<img /g)).toHaveLength(1);
-    expect(html).toContain("pending");
+    expect(html).toContain("pnpm design:render");
     expect(html).toContain("&lt;x&gt;");
   });
 });

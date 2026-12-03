@@ -31,7 +31,7 @@ manifest 记录（`docs/design/manifest.json`）：
 | state=largeResults | desktop | partial | 1 |
 | state=pageLoading / pageError / waitingForScreen / refreshed / refreshError | desktop | partial | 1 |
 
-状态截图（`docs/design/export/TerminalSearch/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
+状态截图（运行 `pnpm design:render TerminalSearch` 生成到 `docs/design/export/TerminalSearch/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |

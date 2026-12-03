@@ -1,6 +1,11 @@
 # 画板导出物
 
-画板源码 `.dc.html` 离开画布不渲染。这个目录放给仓库和 agent 读的两样导出物：每张画板一份结构化规格 `<Board>.spec.md`，以及每组状态一张 PNG。两样都记录导出时的画板源码哈希，`pnpm design:check` 按哈希判断是否过期。
+画板源码 `.dc.html` 是画布（Claude Design）的模板，浏览器直接打开不渲染。这个目录放给仓库和 agent 读的两样导出物：
+
+- `<Board>.spec.md`：结构化规格，`pnpm design:generate` 生成，提交。
+- `<Board>/<状态>.<主题>.png`：状态截图，`pnpm design:render` 在本地用无头 Chromium 渲染，2×，不提交（gitignore）。
+
+两样都只从仓库里的画板源码生成，任何 agent、worktree、CI 都能重建，不依赖画布或大佬的账号。
 
 ## 目录与命名
 
@@ -8,14 +13,13 @@
 docs/design/export/
   README.md                  本文件（手写）
   <Board>.spec.md            规格，pnpm design:generate 生成
-  <Board>/
-    <状态>.<主题>.png         状态截图，在画布里截
-    shots.json               截图登记，pnpm design:shots <Board> 生成
+  <Board>/                   pnpm design:render 生成，gitignore
+    <状态>.<主题>.png
 ```
 
 - `<Board>` 是画板文件名去掉 `.dc.html`，如 `PaneCard`。
-- `<状态>`：按画板 `data-props` 的属性顺序写 `属性-取值`，多个属性用 `__` 连接，如 `status-attention__focused-true__view-terminal__chatAvailable-false`。非字母数字字符换成 `-`。manifest 记录不带状态时写 `default`。
-- `<主题>`：画板 `theme` 属性的取值（`dark`、`light`）。画板没有 `theme` 属性（Foundations、MainCardsLight、IOSLockScreen、IOSStateEmpty、IOSStateOffline 等）时只截一张，写 `fixed`。
+- `<状态>`：按画板 `data-props` 的属性顺序写 `属性-取值`，多个属性用 `__` 连接，如 `status-attention__focused-true__view-terminal__chatAvailable-false`。非字母数字字符换成 `-`。manifest 记录不带状态、或画板没有 manifest 记录时写 `default`。
+- `<主题>`：画板 `theme` 属性的取值（`dark`、`light`）。画板没有 `theme` 属性（Foundations、MainCardsLight、IOSLockScreen 等）时只出一张，写 `fixed`。
 - 应有哪些截图以每份 `spec.md` 的「状态截图」表为准，表里给出每张的状态、主题和文件名。
 
 ## 「每组状态」怎么算
@@ -42,32 +46,30 @@ docs/design/export/
 
 ## 状态截图
 
-### 前置条件
+### 渲染
 
-- 大佬账号下的 claude.ai 画布：<https://claude.ai/artifact/6s9XUTmvkKJuTuhHq6Vora>，仅所有者可见。agent 自己的环境、headless 浏览器、未登录的浏览器都打不开。
-- 内置浏览器：Claude 桌面 app 的 Browser pane，已登录大佬账号。截图和读页面都在这里做。
-- 画布里的 token 样式表是当前生成版本。`pnpm tokens:generate` 改了 `sigo-desk.css` / `sigo-ios.css` 后，要在画布里重新上传，并替换各画板 `<head>` 里的 `/_blob/…` 地址（见 [设计稿 README](../README.md)「共享组件与画板约定」）。SIGO-130 改名后还没重新上传，在那之前截的图颜色不对，不要提交。
-- 画布里的画板源码和仓库一致：在画布里改了画板，先同步回仓库，再运行 `pnpm design:generate`，确认 `pnpm design:check` 没有 error。
+```bash
+pnpm design:render                       # 全部画板 × spec.md 表里的全部状态
+pnpm design:render PaneCard MainChanges  # 指定画板
+pnpm design:render PaneCard --state changesState=failed --theme light   # 表外的单个状态
+pnpm design:render MainChanges --out .scratch/boards                     # 换输出目录
+```
 
-### 步骤
+渲染器（[`tooling/design/src/render.ts`](../../../tooling/design/src/render.ts)）在 node 里按画布的模板语义把画板展开成静态 HTML：跑 `renderVals()`（脚本在 vm 沙箱里，只给 `DCLogic`），`{{ 路径 }}` 点号查找，`sc-if` / `sc-for`，`<dc-import>` 递归挂载子画板。`/_blob/…` 样式表按 [`canvas-stylesheets.json`](../canvas-stylesheets.json) 换回仓库里的生成样式表，字体照画板 `<helmet>` 从 Google Fonts 加载。然后 Playwright 按 `canvas.json` 的 `w × h`、设备像素比 2 截图。全库约 400 张，几十秒。
 
-1. 运行 `pnpm design:check --verbose`，列出待截图和已过期的画板。逐张打开 `<Board>.spec.md` 的「状态截图」表。
-2. 在内置浏览器打开画布，选中这张画板。在属性编辑器里把 `theme` 和表里这一行的属性设成对应取值，表里没写的属性保持默认。
-3. 只截画板本身，不截画布 UI。尺寸取画板在 `canvas.json` 里的 `w × h`，没有时取 `data-props.$preview`。设备像素比取 2，图片像素是画板尺寸的 2 倍。PNG 存到 `docs/design/export/<Board>/<文件名>`，文件名照抄表里那一列。
-4. 截完一张画板的全部状态后，运行 `pnpm design:shots <Board>`，生成 `shots.json` 登记每张图的 PNG 哈希和截图时的画板源码哈希。不带参数时登记全部画板。PNG 没变的保留原来的源码哈希，只有新放入或替换过的 PNG 记为当前源码。
-5. 运行 `pnpm design:check --strict`，确认这张画板不再有提示。PNG 和 `shots.json` 一起提交。
+只渲染首帧：事件、`setState`、动画不执行。要看交互后的样子，就把它做成画板的一个状态（`data-props` 的 enum / boolean 轴）。
 
-截图怎么从内置浏览器落成文件、怎么只截画板框，还没有实跑过（见下节）；第一次实跑时确认，写进 [`design-board` skill](../../../.agents/skills/design-board/SKILL.md)「截状态 PNG」。发布画板到画布、同步 token 样式表也在那里。
+### 和画布的一致性
 
-### 缺截图时 `design:check` 怎么处理
+本地渲染以画布为准。渲染器只复现画布模板语义里画板实际用到的部分；画板用到了渲染器不认识的写法，`design:check` 的 `render` 项会报 error，而不是悄悄画错。和画布逐张对照过的范围记在下面，扩大范围时追加：
 
-截图缺失、没登记或早于当前源码，都只报 warning（pending），不让 `pnpm check` 失败。`pnpm design:check --strict` 会把这些 warning 当失败。
+- 待校准：还没有拿画布「PNG 2×」导出的图逐像素对照。校准方法见 [`design-board` skill](../../../.agents/skills/design-board/SKILL.md)「校准本地渲染」。
 
-理由：PNG 只能在大佬账号的画布里截，agent 的 worktree 和 CI 都补不出来。报 error 的话，任何改画板的票都会卡在 `pnpm check` 上，只能把 PNG 检查整个关掉。规格 `spec.md` 可以离线重新生成，所以它过期或被手改时报 error。防漏靠两处：出画板流程（design-board skill）要求跑 `--strict`；每次 `pnpm check` 的输出都会列出待截的画板。
+### `design:check` 的 `render` 项
 
-能离线修的截图问题仍报 error：`shots.json` 写坏了、目录里有 manifest 状态之外的 PNG、有不对应任何画板的目录。
+不开浏览器，只展开模板：每张画板的每个应有状态都要能展开——脚本能跑、`renderVals()` 返回对象、`<dc-import>` 的画板存在、模板洞的首段在作用域里（拼错名字或 `renderVals()` 漏返回会被抓到）。全库不到一秒，报 error。
 
-当前状态：画布里的样式表还是 SIGO-130 改名前的旧版，全部画板都处于 pending，未验证。
+PNG 不提交，所以没有「截图过期」这回事：要看图就现渲染。
 
 ## 字面色值
 
