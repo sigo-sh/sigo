@@ -9,9 +9,7 @@ import {
   RELAY_PROTOCOL,
   responseFrame,
   TUNNEL_IDLE_MS,
-  tunnelFollowUpSchema,
   TUNNEL_TIMEOUT_MS,
-  type TunnelFollowUp,
   type TunnelRequest,
   type TunnelResponseHead,
   splitRecordsMessage,
@@ -41,11 +39,6 @@ export interface RelayTunnelResponse {
   head: TunnelResponseHead;
   /** 依次产出响应体分块；读完、出错或调用方提前结束时关闭隧道。 */
   body: AsyncGenerator<Uint8Array<ArrayBuffer>, void, undefined>;
-  /**
-   * 在同一条隧道上发后续请求（SIGO-189，见 `TunnelFollowUp`）：按调用顺序加密发出，不等回复。
-   * 路径不在允许列表或请求体超限时抛错；隧道已关时抛错。
-   */
-  send(followUp: TunnelFollowUp, beforeSend?: () => void): Promise<void>;
   close(): void;
 }
 
@@ -152,19 +145,9 @@ export async function requestThroughRelay(
   beforeSend?: () => void,
 ): Promise<RelayTunnelResponse> {
   const { tunnel, channel, head } = await openTunnel(target, request, signal, beforeSend);
-  const serial = serialSender();
-  function send(followUp: TunnelFollowUp, beforeSend?: () => void) {
-    if (!tunnelFollowUpSchema.safeParse(followUp).success)
-      return Promise.reject(new Error("Invalid tunnel follow-up."));
-    return serial(async () => {
-      const sealed = await channel.seal(encoder.encode(JSON.stringify(followUp)));
-      await tunnel.send(sealed, signal, beforeSend);
-    });
-  }
   return {
     head,
     body: readBody(tunnel, channel.decrypt, signal),
-    send,
     close: () => tunnel.close(),
   };
 }

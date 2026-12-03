@@ -3,8 +3,6 @@ import { z } from "zod";
 export const RELAY_PROTOCOL = "sigo-v1";
 export const MAX_TUNNELS = 64;
 export const MAX_RELAY_REQUEST_BODY = 4096;
-export const RELAY_IMAGE_STREAM_PATH = "/api/terminal/image-paste/stream";
-export const MAX_RELAY_IMAGE_COMMAND_BYTES: number = 48 * 1024;
 export { MAX_TUNNEL_FRAME, TUNNEL_TIMEOUT_MS } from "@sigo/relay-tunnel/limits";
 export {
   MAX_RECORDS_PIECE,
@@ -30,33 +28,6 @@ export interface TunnelRequest {
   body: string;
   session: string | null;
 }
-
-/**
- * 隧道里的后续请求（SIGO-189）：响应头到了之后，浏览器可在同一条隧道上继续发请求（用 `seal` 加密），
- * Companion 按序转给本机接口、沿用首个请求的会话，不回响应（结果在首个请求的响应流里体现）。
- * 屏幕通道用它发送订阅和输入，图片通道按块上传并在响应流里接收确认。
- */
-/** 允许作后续请求的路径；其余一律关隧道。 */
-export const TUNNEL_FOLLOW_UP_PATHS: readonly string[] = [
-  "/api/terminal/screen/update",
-  RELAY_IMAGE_STREAM_PATH,
-];
-
-const utf8 = new TextEncoder();
-
-/** 后续请求解密后按路径检查请求体长度。图片命令在本机桥接中一行一条。 */
-export const tunnelFollowUpSchema: z.ZodType<{ path: string; body: string }> = z
-  .object({
-    path: z.string().refine((path) => TUNNEL_FOLLOW_UP_PATHS.includes(path)),
-    body: z.string(),
-  })
-  .refine(({ path, body }) =>
-    path === RELAY_IMAGE_STREAM_PATH
-      ? !/[\r\n]/u.test(body) && utf8.encode(body).length <= MAX_RELAY_IMAGE_COMMAND_BYTES
-      : utf8.encode(body).length <= MAX_RELAY_REQUEST_BODY,
-  );
-
-export type TunnelFollowUp = z.infer<typeof tunnelFollowUpSchema>;
 
 export interface TunnelResponseHead {
   status: number;
@@ -359,4 +330,3 @@ export const bootstrapGrantClaimsSchema: z.ZodObject<{
   cnf: z.object({ jkt: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }),
 });
 export type BootstrapGrantClaims = z.infer<typeof bootstrapGrantClaimsSchema>;
-export { readRelayJsonLines } from "./json-lines.ts";
