@@ -449,10 +449,8 @@ function CoreWorkspace({
   // React 按选中态重渲染与地址更新都跟在后面。目标不在本工作台或已删除时交回完整交接。
   const remoteMounts = client.target.via === "relay";
   useRemoteSpaceMounts(remoteMounts, environmentId, core.coreId, space);
-  /** 第一屏已到、正在当帧切过去：这次不再等。 */
-  const remoteReady = useRef(false);
-  /** 本机终端已按新尺寸重画完（或到上限）、正在当帧切过去：这次不再等（SIGO-299）。 */
-  const redrawReady = useRef(false);
+  /** 等待已结束（远程第一屏已到，或本机终端已按新尺寸重画完、到上限，SIGO-299）、正在当帧切过去：这次不再等。 */
+  const waitSettled = useRef(false);
   const presentFocus = useRef<
     { spaceId: string; tabId: string | undefined; focus: "output" | undefined } | undefined
   >(undefined);
@@ -476,52 +474,31 @@ function CoreWorkspace({
       if (target.tabId && !nextTab) return undefined;
       if (target.paneId && !(nextTab && containsPane(nextTab.root, target.paneId)))
         return undefined;
-      // 远程电脑（SIGO-293）：目标标签里还有终端没有第一屏时，先挂上、主区保留旧画面，第一屏到了再当帧切过去。
-      if (
-        remoteMounts &&
-        !remoteReady.current &&
-        awaitRemoteTab(environmentId, core.coreId, nextTab?.root, () => {
-          // 经登记的就地呈现再切一次（这时第一屏已到，当帧切过去）。
-          remoteReady.current = true;
-          try {
-            windowScene.selection.present(target, focus);
-          } finally {
-            remoteReady.current = false;
-          }
-        })
-      ) {
-        // 地址先跟上，画面留在当前选择上，直到第一屏到了。
-        if (space && !windowScene.selection.choice())
-          windowScene.selection.choose({
-            environmentId,
-            coreId: core.coreId,
-            spaceId: space.id,
-            tabId: tab?.id,
-          });
-        return { ...target, ...(nextTab && { tabId: nextTab.id }) };
-      }
-      // 本机电脑（SIGO-299 兜底）：目标标签里有终端的 PTY 尺寸还不是窗格尺寸（别的客户端收回过、刚挂上未及预定）
-      // 时先按窗格尺寸改，主区与侧栏保留旧画面，程序重画完（≤150 ms）再当帧切过去，主区只变一次。
+      // 等到了再经窗口交接开一次（这时已就绪，就地呈现当帧切过去），地址随后跟上。
+      const openWhenReady = () => {
+        waitSettled.current = true;
+        try {
+          openWorkspace(target, undefined, focus);
+        } finally {
+          waitSettled.current = false;
+        }
+      };
       const waitStage = stage;
-      if (
-        !remoteMounts &&
-        waitStage &&
-        nextTab &&
-        !redrawReady.current &&
-        (nextSpace.id !== space?.id || nextTab.id !== tab?.id) &&
-        awaitTabRedraw(
-          (signal) => waitStage.prepare(tabKey(nextSpace.id, nextTab.id), signal),
-          () => {
-            // 经窗口交接再开一次（这时尺寸已一致，就地呈现当帧切过去），地址随后跟上。
-            redrawReady.current = true;
-            try {
-              openWorkspace(target, undefined, focus);
-            } finally {
-              redrawReady.current = false;
-            }
-          },
-        )
-      ) {
+      const waiting =
+        !waitSettled.current &&
+        (remoteMounts
+          ? // 远程电脑（SIGO-293）：目标标签里还有终端没有第一屏时，先挂上、主区保留旧画面，第一屏到了再当帧切过去。
+            awaitRemoteTab(environmentId, core.coreId, nextTab?.root, openWhenReady)
+          : // 本机电脑（SIGO-299 兜底）：目标标签里有终端的 PTY 尺寸还不是窗格尺寸（别的客户端收回过、刚挂上未及预定）
+            // 时先按窗格尺寸改，主区与侧栏保留旧画面，程序重画完（≤150 ms）再当帧切过去，主区只变一次。
+            !!waitStage &&
+            !!nextTab &&
+            (nextSpace.id !== space?.id || nextTab.id !== tab?.id) &&
+            awaitTabRedraw(
+              (signal) => waitStage.prepare(tabKey(nextSpace.id, nextTab.id), signal),
+              openWhenReady,
+            ));
+      if (waiting) {
         if (space && !windowScene.selection.choice())
           windowScene.selection.choose({
             environmentId,
@@ -538,7 +515,7 @@ function CoreWorkspace({
               spaceId: space.id,
               ...(tab && { tabId: tab.id }),
             }
-          : { ...target, tabId: nextTab.id };
+          : { ...target, ...(nextTab && { tabId: nextTab.id }) };
       }
       // 新场景的焦点窗格（与渲染时的取法一致）：Inbox 行这一帧就按它高亮。
       const nextPane =
