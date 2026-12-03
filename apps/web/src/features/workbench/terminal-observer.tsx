@@ -222,8 +222,9 @@ export function TerminalObserver({
   });
 
   // 远端电脑失联：终端流断了但画面还在，调暗后在底部说明（DeskStatePanes）；恢复后由上层换 key 重连。
+  // 断线期间数据通道自己按退避重挂、状态不变（ADR-0028），所以只看电脑是否失联，不看流的状态。
   const computer = coreLink.computer;
-  const lostFrame = Boolean(computer) && (status === "error" || status === "closed");
+  const lostFrame = Boolean(computer) && status !== "unavailable";
   // 别的设备刚输入过：提示 10 秒后收起；本机再输入也会立刻收起。
   useEffect(() => {
     if (!notice) return;

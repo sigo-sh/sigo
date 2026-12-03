@@ -52,6 +52,8 @@ export interface RemoteVtPorts {
   readonly policy: RemoteMountPolicy;
   /** 这台电脑的传输材料（每次开通道调用一次）。 */
   readonly link: RecordLinkSource;
+  /** 传输断了（不是撤权）：画面留着自动重挂，同时让工作台重读这台电脑，读不到就显示失联条。 */
+  readonly dropped: () => void;
 }
 
 /** 开始观察：挂上数据通道，屏幕与尺寸都到了再挂视图。返回释放渲染器的回调。 */

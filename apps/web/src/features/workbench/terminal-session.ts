@@ -162,6 +162,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
           ? {
               policy: remoteMountPolicy(reference.environmentId),
               link: () => relayRecordsOffer(client),
+              dropped: () => ports.onConnectionEnd(),
             }
           : undefined,
     });

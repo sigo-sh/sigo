@@ -245,7 +245,10 @@ export class LocalVtStream {
       return;
     }
     // 远程电脑断线、Companion 重启、换 core：自动恢复，重挂后重新显示最新画面。
-    if (ports.remote) return this.#reconnectLater();
+    if (ports.remote) {
+      ports.remote.dropped();
+      return this.#reconnectLater();
+    }
     if (!ports.viewer.visible) ports.expireHidden();
     ports.setStatus("closed");
     ports.viewer.disconnect();
