@@ -663,4 +663,90 @@ describe("CoreRpcSession", () => {
       sharedSession.close();
     }
   });
+
+  test("画面流的 credit 按一轮攒起来归还：一次到达的多帧只回少数几条 CREDIT，字节总数不差（SIGO-296）", async () => {
+    const path = join(root, "core-observe-credit.sock");
+    const FRAMES = 50;
+    const SIZE = 1000;
+    const credits: number[] = [];
+    const server = createServer((socket) => {
+      activeSockets.add(socket);
+      socket.on("error", () => socket.destroy());
+      socket.once("close", () => activeSockets.delete(socket));
+      let framed = false;
+      let buf: Buffer = Buffer.alloc(0);
+      socket.on("data", (chunk: Buffer) => {
+        buf = Buffer.concat([buf, chunk]);
+        while (buf.length > 0) {
+          let payload: Buffer;
+          if (framed) {
+            if (buf.length < 9) return;
+            const kind = buf.readUInt8(4);
+            const length = buf.readUInt32LE(5);
+            if (buf.length < 9 + length) return;
+            payload = buf.subarray(9, 9 + length);
+            buf = buf.subarray(9 + length);
+            if (kind === FRAME_KIND.CREDIT) credits.push(payload.readUInt32LE(0));
+            if (kind !== FRAME_KIND.DATA) continue;
+          } else {
+            const nl = buf.indexOf(10);
+            if (nl < 0) return;
+            payload = buf.subarray(0, nl);
+            buf = buf.subarray(nl + 1);
+          }
+          const req = JSON.parse(payload.toString()) as FramedRequest;
+          const send = (reply: object) => {
+            const json = Buffer.from(JSON.stringify(reply));
+            if (framed) socket.write(encodeFrame(0, FRAME_KIND.DATA, json));
+            else socket.write(Buffer.concat([json, Buffer.from("\n")]));
+          };
+          if (req.method === "hello") {
+            send({
+              jsonrpc: "2.0",
+              id: req.id,
+              result: { generation: 1, framed: true, core: { id: "core-credit", name: "mac" } },
+            });
+            framed = true;
+            continue;
+          }
+          if (req.method === "terminal.attach") {
+            send({
+              jsonrpc: "2.0",
+              id: req.id,
+              result: {
+                channel: 1,
+                resize_notifications: true,
+                terminal: { address: "m/t1", cols: 80, rows: 24 },
+              },
+            });
+            // 刷屏：一次写出很多帧（core 按 PTY 读的粒度一帧帧发，常常一起到）。
+            socket.write(encodeFrame(1, FRAME_KIND.RESIZE, Buffer.from([80, 0, 24, 0])));
+            socket.write(
+              Buffer.concat(
+                Array.from({ length: FRAMES }, () =>
+                  encodeFrame(1, FRAME_KIND.DATA, Buffer.alloc(SIZE, 120)),
+                ),
+              ),
+            );
+          }
+        }
+      });
+    });
+    server.listen(path);
+    await once(server, "listening");
+    servers.push(server);
+
+    const abort = new AbortController();
+    let received = 0;
+    const reading = (async () => {
+      for await (const event of observeCore(path, "core-credit", "m/t1", abort.signal))
+        if (event.kind === "data") received += event.data.length;
+    })().catch(() => undefined);
+    await expect.poll(() => received).toBe(FRAMES * SIZE);
+    await expect.poll(() => credits.reduce((sum, bytes) => sum + bytes, 0)).toBe(FRAMES * SIZE);
+    // 逐帧归还是 50 条；按轮攒，条数只随数据跨了几轮宏任务（socket 读块）走。
+    expect(credits.length).toBeLessThanOrEqual(FRAMES / 5);
+    abort.abort();
+    await reading;
+  });
 });

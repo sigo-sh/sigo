@@ -573,7 +573,28 @@ async function* readViewer(
       }
     }
 
+    // 下游接收后才归还 credit，同一轮里接收的帧攒成一条归还（SIGO-296）：刷屏时 core 一帧几 KB、一秒几千帧，
+    // 逐帧回一条 CREDIT 就是几千次小写入。攒到这一轮的宏任务结束再写，限流语义不变（只晚一轮）。
+    let owed = 0;
+    let returning: ReturnType<typeof setImmediate> | undefined;
+    const returnCredit = () => {
+      returning = undefined;
+      if (!owed || socket.destroyed) return;
+      const credit = Buffer.allocUnsafe(4);
+      credit.writeUInt32LE(owed);
+      owed = 0;
+      socket.write(encodeFrame(channel, CREDIT, credit));
+    };
+
     async function* frameEvents(): AsyncGenerator<CoreObserveEvent> {
+      try {
+        yield* receivedFrames();
+      } finally {
+        if (returning) clearImmediate(returning);
+      }
+    }
+
+    async function* receivedFrames(): AsyncGenerator<CoreObserveEvent> {
       for (let message = await reader.frame(); message; message = await reader.frame()) {
         if (message.channel !== channel) throw new CoreProtocolError("Unexpected core channel.");
         if (message.kind === CLOSE) return;
@@ -589,11 +610,8 @@ async function* readViewer(
           clearTimeout(timeout);
           yield { kind: "data", data: message.data };
           // 下游接收这一帧后才归还 credit，限制慢连接的缓存。
-          if (message.data.length && !socket.destroyed) {
-            const credit = Buffer.allocUnsafe(4);
-            credit.writeUInt32LE(message.data.length);
-            socket.write(encodeFrame(channel, CREDIT, credit));
-          }
+          owed += message.data.length;
+          returning ??= setImmediate(returnCredit);
         } else {
           throw new CoreProtocolError("Unsupported core viewer frame.");
         }
