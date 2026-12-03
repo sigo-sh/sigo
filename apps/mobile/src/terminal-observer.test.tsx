@@ -238,9 +238,11 @@ function Harness({
 }
 
 function environment() {
+  const post = vi.fn() as unknown as EnvironmentConnection["post"];
   return {
     id: "env",
-    post: vi.fn() as unknown as EnvironmentConnection["post"],
+    post,
+    lease: () => ({ post }),
     device: vi.fn() as unknown as EnvironmentConnection["device"],
     join: vi.fn().mockResolvedValue(undefined),
   };

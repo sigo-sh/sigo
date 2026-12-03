@@ -18,9 +18,9 @@ import {
 
 import {
   EnvironmentError,
-  type DeviceSigner,
   type EnvironmentConnection,
   type RecordsTunnel,
+  type SessionLease,
 } from "./environment/connection.ts";
 import { proveDevice } from "./environment/join.ts";
 
@@ -126,22 +126,19 @@ function unmountedError(reason: Extract<DownstreamRecord, { kind: "unmounted" }>
   return new EnvironmentError(503);
 }
 
-/** 接不上本机数据通道时最多试几次（含接入后的重试）。 */
-const OPEN_ATTEMPTS = 3;
-
 /**
  * 打开记录隧道：带 observe 持钥证明。没有 AccessSession（首次打开、冷启动、会话过期）时挑战返回 401 或 Companion
- * 接不上本机数据通道，先接入环境再重试；撤权等真正被拒的情况在接入时以 401 / `AccessRefused` 抛出。
- * 挑战绑定签发时的会话：冷启动时别的请求也在接入、会话刚被换掉，证明会落空，所以接入后再多试一次。
+ * 接不上本机数据通道，先接入环境再重试一次；撤权等真正被拒的情况在接入时以 401 / `AccessRefused` 抛出。
+ * 取挑战与打开隧道走同一个会话租约（挑战绑定签发时的会话），冷启动时别处同时接入也不会让证明落空。
  */
 async function openTunnel(environment: EnvironmentConnection, signal: AbortSignal) {
-  const open = environment.openRecords;
-  if (!open) throw new EnvironmentError(501);
   const device = await environment.device();
   if (!device) throw new EnvironmentError(401);
-  const attempt = async (signer: DeviceSigner): Promise<RecordsTunnel | number> => {
+  const attempt = async (lease: SessionLease): Promise<RecordsTunnel | number> => {
+    const open = lease.openRecords;
+    if (!open) throw new EnvironmentError(501);
     try {
-      const proof = await proveDevice(environment.post, signer, "observe", signal);
+      const proof = await proveDevice(lease.post, device, "observe", signal);
       const tunnel = await open(JSON.stringify(proof), signal);
       if (tunnel.head.status === 200) return tunnel;
       tunnel.close();
@@ -151,12 +148,13 @@ async function openTunnel(environment: EnvironmentConnection, signal: AbortSigna
       throw error;
     }
   };
-  for (let tries = 1; ; tries += 1) {
-    const result = await attempt(device);
-    if (typeof result !== "number") return result;
-    if (tries === OPEN_ATTEMPTS) throw new EnvironmentError(result);
-    if (tries === 1) await environment.join(signal);
-  }
+  const first = environment.lease();
+  const opened = await attempt(first);
+  if (typeof opened !== "number") return opened;
+  await environment.join(signal, first);
+  const retried = await attempt(environment.lease());
+  if (typeof retried !== "number") return retried;
+  throw new EnvironmentError(retried);
 }
 
 export async function openTerminalChannel(

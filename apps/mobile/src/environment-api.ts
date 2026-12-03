@@ -29,6 +29,7 @@ import {
   expectOk,
   readJson,
   type EnvironmentConnection,
+  type SessionLease,
 } from "./environment/connection.ts";
 import { proveDevice } from "./environment/join.ts";
 
@@ -46,6 +47,7 @@ async function post(
 
 /**
  * 带持钥证明的请求。没有 AccessSession（首次打开、冷启动或会话过期）时先接入环境再重试一次。
+ * 取挑战与出示证明走同一个会话租约：挑战绑定签发时的会话，别处同时接入换了会话也不会让证明落空。
  */
 async function postWithDevice(
   environment: EnvironmentConnection,
@@ -61,21 +63,24 @@ async function postWithDevice(
   checkConnection();
   const device = await environment.device();
   if (!device) throw new EnvironmentError(401);
-  async function attempt() {
+  async function attempt(lease: SessionLease) {
     if (!device) throw new EnvironmentError(401);
     checkConnection();
-    const proof = await proveDevice(environment.post, device, purpose, signal);
+    const proof = await proveDevice(lease.post, device, purpose, signal);
     checkConnection();
-    return post(environment, path, { ...body, ...proof }, signal, canSend && checkConnection);
+    return expectOk(
+      await lease.post(path, { ...body, ...proof }, signal, canSend && checkConnection),
+    );
   }
+  const first = environment.lease();
   try {
-    return await attempt();
+    return await attempt(first);
   } catch (error) {
     if (!(error instanceof EnvironmentError) || error.status !== 401) throw error;
   }
   checkConnection();
-  await environment.join(signal);
-  return attempt();
+  await environment.join(signal, first);
+  return attempt(environment.lease());
 }
 
 /** 环境的终端目录（按 core 分组）。 */
