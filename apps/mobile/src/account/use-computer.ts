@@ -1,57 +1,65 @@
+import type { EnvironmentProjectionState } from "@sigo/environment/contract";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { decideApproval, listDevices } from "../environment-api.ts";
+import {
+  resolveComputerBanner,
+  type ComputerConnectionBanner,
+} from "../environment/connection-scope.ts";
 import type { EnvironmentConnection } from "../environment/connection.ts";
-import { openComputer, type ComputerAccess } from "../environment/open-computer.ts";
+import { useEnvironmentProjection } from "../environment/environment-projection.ts";
+import type { ComputerAccess } from "../environment/open-computer.ts";
 
-/** 等待批准时多久查一次状态：批准后要「自动打开」。 */
-const APPROVAL_POLL_MS = 2_000;
-/** 受信设备多久重读一次批准请求和电脑目录：另一端的终端与 Space 变化不用手动刷新。 */
-const REQUESTS_REFRESH_MS = 5_000;
+/** 受信设备多久重读一次等待批准请求列表（非目录轮询）。 */
+const APPROVAL_REQUESTS_REFRESH_MS = 5_000;
 
 export type ComputerState = ComputerAccess | { kind: "loading" } | { kind: "failed" };
 
+export interface ComputerAccessSnapshot {
+  readonly state: ComputerState;
+  readonly projection: EnvironmentProjectionState | undefined;
+  readonly banner: ComputerConnectionBanner | undefined;
+  readonly readAt: number;
+  readonly recoveries: number;
+  readonly reconnecting: boolean;
+  readonly retry: () => void;
+}
+
 /**
- * 打开一台电脑：已受信直接列终端；要批准时显示核对码并轮询，批准后自动打开、过期换码、拒绝后停住。
- * 打开后每隔几秒重读目录，断线恢复后也继续轮询，另一端的终端变化能自动出现（SIGO-201）。
- * `attempt` 变化即重试（新的 query key，回到加载中）。
+ * 打开一台电脑（SIGO-263）：
+ * - 已受信设备订阅 Companion 统一环境投影流 `POST /api/environment/stream`（快照 + 增量），
+ *   消除稳态每 5 秒轮询 `/api/terminals`。
+ * - 电脑开启「新设备需批准」时停在等待批准页，仅在等待态按 2 秒轮询 `/api/approval`。
+ * - 前后台切换（`enabled`）时自动停流省电，回前台或网络恢复（`networkEpoch`）立即重连收新快照。
+ * - 设备授权被撤销时立即停流、清空受保护目录并进入 `refused` 状态。
  */
 export function useComputerAccess(
   connection: EnvironmentConnection,
-  attempt: number,
   enabled = true,
-) {
-  const access = useQuery({
-    queryKey: ["computer-access", connection.id, attempt],
-    enabled,
-    // 等待中时带上一次的等待状态：先查批准状态，不重新请求（重新请求会换码）。
-    queryFn: ({ signal, client, queryKey }) => {
-      const previous = client.getQueryData<ComputerAccess>(queryKey);
-      return openComputer(
-        connection,
-        signal,
-        previous?.kind === "waiting" ? previous.waiting : undefined,
-      );
-    },
-    refetchInterval: ({ state }) =>
-      state.data?.kind === "waiting"
-        ? APPROVAL_POLL_MS
-        : state.data?.kind === "ready"
-          ? REQUESTS_REFRESH_MS
-          : false,
-    // 网络或环境故障：显示「连不上」，由用户重试；每次进入都重新打开，不复用上次的结果。
-    retry: false,
-    gcTime: 0,
-  });
+  networkEpoch = 0,
+): ComputerAccessSnapshot {
+  const { state: storeState, retry } = useEnvironmentProjection(connection, enabled, networkEpoch);
+
   let state: ComputerState = { kind: "loading" };
-  // 已经读到过目录时后台重读失败只表示连接中断：保留上次的 Space 列表并显示正在重连，
-  // 下一次轮询恢复后换到最新布局；首次就失败才显示「连不上」。
-  if (access.data) state = access.data;
-  else if (access.isError) state = { kind: "failed" };
+  if (storeState.phase === "ready" && storeState.projection) {
+    state = { kind: "ready", directory: storeState.projection.directory };
+  } else if (storeState.phase === "waiting" && storeState.waiting) {
+    state = { kind: "waiting", waiting: storeState.waiting };
+  } else if (storeState.phase === "refused" && storeState.refusal) {
+    state = { kind: "refused", reason: storeState.refusal };
+  } else if (storeState.phase === "failed") {
+    state = { kind: "failed" };
+  }
+
   return {
     state,
-    readAt: access.dataUpdatedAt,
-    reconnecting: access.isError || access.isRefetchError,
+    projection: storeState.projection,
+    banner: resolveComputerBanner(storeState),
+    readAt: storeState.updatedAt,
+    recoveries: storeState.recoveries,
+    reconnecting:
+      storeState.transport === "reconnecting" || storeState.transport === "relay_disconnected",
+    retry,
   };
 }
 
@@ -62,7 +70,7 @@ export function useApprovalRequests(connection: EnvironmentConnection, enabled: 
     queryFn: ({ signal }) => listDevices(connection, signal),
     select: ({ approvals }) => approvals,
     enabled,
-    refetchInterval: enabled ? REQUESTS_REFRESH_MS : false,
+    refetchInterval: enabled ? APPROVAL_REQUESTS_REFRESH_MS : false,
     // 读取失败时保留上次的请求；下一轮再试。
     retry: false,
   });

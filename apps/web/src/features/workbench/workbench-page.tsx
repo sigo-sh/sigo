@@ -3,6 +3,7 @@ import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useMatch, useRouter } from "@tanstack/react-router";
 import {
   use,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -24,7 +25,7 @@ import {
 } from "../../ui/index.ts";
 import { DesktopCoreLost, DesktopCoreLostFooter } from "../desktop/desktop-core-lost.tsx";
 import { DesktopWelcome } from "../desktop/desktop-welcome.tsx";
-import { useCompanionRestarts } from "../desktop/use-companion-restarts.ts";
+import { useCompanionPresence } from "../desktop/use-companion-restarts.ts";
 import { useDesktopEnvironments } from "../desktop/use-desktop.ts";
 import { ApprovalRequests, WaitingForApproval } from "../devices/approval-views.tsx";
 import { useDeviceNoticeCount } from "../devices/desktop-devices.tsx";
@@ -43,6 +44,8 @@ import { StandaloneNewTerminal } from "../terminals/standalone-new-terminal.tsx"
 import { TERMINAL_ROUTE, terminalFromParams } from "../terminals/terminal-links.ts";
 import { TerminalView, TerminalPageHostContext } from "../terminals/terminal-page.tsx";
 import { computerSpaces } from "./computer-spaces.ts";
+import { RemoteCoreLostBanner, TransportLostBanner } from "./connection-banners.tsx";
+import { resolveConnectionScopes } from "./connection-scopes.ts";
 import { CoreLinkContext, useComputerLoss, useCoreReconnect } from "./core-link.ts";
 import { DeskShell } from "./desk-shell.tsx";
 import { clearFocusedTerminal, publishFocusedTerminal } from "./focused-terminal.ts";
@@ -152,19 +155,26 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   // 读不到电脑时环境查询保留上次的数据（失联、本机 core 断开），所以「读到过目录」与主区显示的目录一致。
   const data = environment.data;
   const directory = data?.kind === "directory" ? data.directory : undefined;
+  const companionPresence = useCompanionPresence();
+  const frameScopes = resolveConnectionScopes({
+    local,
+    desktop,
+    companionServing: companionPresence.serving,
+    transportScope: environment.transportScope,
+    coreUnavailable: environment.coreUnavailable,
+    directory,
+  });
+  const directoryOffline =
+    frameScopes.transportLost || frameScopes.localCoreLost || frameScopes.remoteCoreLost;
   const requestedSpace =
     !current.page && search.space && search.core
       ? { coreId: search.core, spaceId: search.space }
       : undefined;
-  const resolved = useSelectedSpace(requestedSpace, directory, !environment.isError);
+  const resolved = useSelectedSpace(requestedSpace, directory, !directoryOffline);
   // 地址里没选 Space 时的默认项只算一次：侧栏高亮和主区显示同一个归组后的 Space（SIGO-195 review A7）。
   const defaultLayouts = useQueries({
     queries: (directory?.cores ?? []).map((core) =>
-      layoutQuery(
-        client,
-        core.coreId,
-        !environment.isError && layoutReadable("online", core.machine),
-      ),
+      layoutQuery(client, core.coreId, !directoryOffline && layoutReadable("online", core.machine)),
     ),
   });
   const defaultSpace = defaultSpaceSelection(
@@ -246,13 +256,12 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   const webNoticeCount = newDevices.data
     ? newDevices.data.approvals.length + newDevices.data.devices.length
     : 0;
-  const coreLost = local && environment.isError;
   // Main 画板：受信后工作台左侧是 Inbox 与 Spaces 侧栏（目录页和终端页都有）。
   // 桌面连不上本机 core（或读不到主区那台电脑）时也保留侧栏和底栏，账号、设置和别的电脑才有入口。
   const sidebar = (directory || desktop) && (
     <WorkbenchSidebar
       directory={directory}
-      directoryError={environment.isError}
+      directoryError={directoryOffline}
       current={current.reference}
       sidebarCollapsed={sidebarCollapsed}
       selectedSpace={
@@ -274,7 +283,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   ) : null;
   // 有没有侧栏都渲染同一个外层元素，主区在树里的位置不变，侧栏出现时不重新挂载。
   return (
-    <DeskShell sidebar={sidebar} sidebarCollapsed={sidebarCollapsed} dimMain={coreLost}>
+    <DeskShell sidebar={sidebar} sidebarCollapsed={sidebarCollapsed} dimMain={frameScopes.dimMain}>
       {mounted.map((id) => {
         const client = computerClient(workbench, id);
         const front = id === shownEnvironmentId;
@@ -451,27 +460,65 @@ function ComputerMain({
   // 桌面连不上本机 core 时也保留上次读到的目录：工作台调暗留在原处，横幅压在上面（DeskStateCoreLost）。
   // Web 读不到远端电脑但之前读到过目录：工作台留在原处，窗格保留最后一帧并调暗，底部写失联多久（DeskStatePanes）。
   // 桌面主区看账号下另一台电脑（SIGO-112）时同样处理：那台电脑失联不是本机 core 断开。
+  const companionPresence = useCompanionPresence();
+  const existingDirectory =
+    environment.data?.kind === "directory" ? environment.data.directory : undefined;
+  const scopes = resolveConnectionScopes({
+    local,
+    desktop,
+    companionServing: companionPresence.serving,
+    transportScope: environment.transportScope,
+    coreUnavailable: environment.coreUnavailable,
+    directory: existingDirectory,
+  });
   const remoteComputer = !local;
   const computer = useComputerLoss(
-    remoteComputer && environment.isError && environment.data?.kind === "directory",
-    environment.errorUpdatedAt,
+    remoteComputer &&
+      (scopes.transport === "relay_disconnected" || scopes.remoteCoreLost) &&
+      environment.data?.kind === "directory",
+    environment.disconnectedAt || environment.errorUpdatedAt,
   );
   const localCore = local;
-  // 桌面主区看账号下另一台电脑（SIGO-112）。
   const desktopComputer = desktop && !local;
   const result =
-    !environment.isError || terminalPage || localCore || computer.lost
+    !environment.isError || terminalPage || localCore || computer.lost || scopes.remoteCoreLost
       ? environment.data
       : undefined;
-  const coreLost = localCore && environment.isError;
+  const coreLost = scopes.localCoreLost;
+  const remoteCoreLost = scopes.remoteCoreLost;
+  const anyCoreLost = coreLost || remoteCoreLost;
+  const lastFrameAtRef = useRef<number | null>(null);
+  const [lostFrameAt, setLostFrameAt] = useState<number | null>(null);
+  const directorySyncedAt =
+    result?.kind === "directory" ? (result.directory.coreStatus?.lastSyncedAt ?? null) : null;
+  useEffect(() => {
+    if (anyCoreLost) {
+      setLostFrameAt(
+        lastFrameAtRef.current ?? directorySyncedAt ?? (environment.dataUpdatedAt || null),
+      );
+    } else {
+      setLostFrameAt(null);
+    }
+  }, [anyCoreLost, directorySyncedAt, environment.dataUpdatedAt]);
+  function reportFrame(at: number) {
+    lastFrameAtRef.current = at;
+  }
   // 桌面看另一台电脑时，失联条写账号「我的电脑」里的名字（与侧栏组头一致），不写那台电脑报的主机名。
   const listed = useDesktopEnvironments(desktopComputer).data?.environments;
   const listedName = listed?.find(({ id }) => id === environmentId)?.name;
-  const reconnect = useCoreReconnect(environment);
-  // 桌面本机 Companion 重启后，本机窗格重新连上终端流（另一台电脑经中继，不受影响）。
-  const companionRestarts = useCompanionRestarts();
+  const activeCoreStatus = result?.kind === "directory" ? result.directory.coreStatus : undefined;
+  const reconnect = useCoreReconnect({
+    lost: anyCoreLost,
+    coreStatus: activeCoreStatus,
+    fallbackAttempt: environment.retryAttempt,
+    fallbackNextRetryAt: environment.nextRetryAt,
+    onRetry: environment.refetch,
+  });
+  // 终端数据通道经 Companion（ADR-0028）：Companion 重启后本机窗格（桌面与本机浏览器）都递增 recoveries 重新附着。
   const recoveries =
-    reconnect.snapshot.recoveries + computer.recoveries + (localCore ? companionRestarts : 0);
+    reconnect.snapshot.recoveries +
+    computer.recoveries +
+    (localCore ? companionPresence.restarts : 0);
   const isTrusted = result?.kind === "directory" || result?.kind === "devices";
   const refusal = authorize.isError ? remoteRefusal(authorize.error) : undefined;
 
@@ -581,7 +628,7 @@ function ComputerMain({
             directory: result.directory,
             recoveries,
             refreshTerminals: environment.refetch,
-            onConnectionEnd: environment.refetch,
+            onConnectionEnd: environment.probe,
             onViewers: setPageViewers,
           }}
         >
@@ -653,14 +700,41 @@ function ComputerMain({
     </main>
   );
 
-  // 横幅在主区顶部、说明和连接日志在主区底部，中间是调暗的最后一帧（窗格区是纵向 flex，底部一行靠 order 排到最后）。
+  const computerDisplayName =
+    listedName || (result?.kind === "directory" ? result.directory.name : "") || "这台电脑";
+  // 横幅按四范围精准区分：环境传输中断（Companion/中继）vs 本机 core 失联 vs 远端电脑宿主 core 失联。
   const notices = (
     <>
+      {scopes.transportLost &&
+        (scopes.transport === "companion_unavailable" ||
+          scopes.transport === "relay_disconnected") &&
+        (localCore || result) && (
+          <TransportLostBanner
+            transport={scopes.transport}
+            desktop={desktop}
+            computerName={computerDisplayName}
+            retries={environment.retryAttempt}
+            nextRetryAt={environment.nextRetryAt}
+            retrying={environment.isFetching}
+            onRetry={() => void environment.refetch()}
+          />
+        )}
       {coreLost && (
         <DesktopCoreLost
           reconnect={reconnect.snapshot}
           retrying={environment.isFetching}
           hasFrame={Boolean(result)}
+          lastFrameAt={lostFrameAt}
+          onRetry={reconnect.retryNow}
+        />
+      )}
+      {remoteCoreLost && result && (
+        <RemoteCoreLostBanner
+          computerName={computerDisplayName}
+          coreStatus={activeCoreStatus}
+          reconnect={reconnect.snapshot}
+          lastFrameAt={lostFrameAt}
+          retrying={environment.isFetching}
           onRetry={reconnect.retryNow}
         />
       )}
@@ -674,15 +748,24 @@ function ComputerMain({
   return (
     <CoreLinkContext
       value={{
-        lost: coreLost || computer.lost,
+        lost: scopes.pausesPanes,
         recoveries,
+        reportFrame,
+        probeEnvironment: environment.probe,
         computer:
           computer.lost && result?.kind === "directory"
             ? {
-                name: listedName || result.directory.name || "这台电脑",
+                name: computerDisplayName,
                 since: computer.since,
                 retrying: environment.isFetching,
                 retry: () => void environment.refetch(),
+                scope: remoteCoreLost ? "local_core" : "client_transport",
+                state: remoteCoreLost
+                  ? (activeCoreStatus?.state ?? "unreachable")
+                  : scopes.transport,
+                ...(remoteCoreLost && {
+                  message: `${computerDisplayName} 上的 core 失联 · 这是失联前的画面`,
+                }),
               }
             : undefined,
       }}

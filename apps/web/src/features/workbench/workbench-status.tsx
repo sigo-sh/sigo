@@ -5,6 +5,7 @@ import { StatusDot } from "../../ui/index.ts";
 import { devInstance } from "../environment/dev-instance.ts";
 import { useComputers } from "./computers.ts";
 import { useCoreLink } from "./core-link.ts";
+import { isDirectoryStale } from "./directory-freshness.ts";
 import { useShortcutHint } from "./shortcuts.ts";
 import { onlineLabel, viewersLabel } from "./viewer-presence.ts";
 import { useWorkbench } from "./workbench-context.ts";
@@ -39,6 +40,16 @@ export function WorkbenchStatusBar({
         <StatusDot status={online ? "done" : "idle"} variant="dot" />
         {onlineLabel(online)}
       </span>
+      {isDirectoryStale(directory) && (
+        <span
+          role="status"
+          data-slot="status-directory-freshness"
+          data-freshness={directory?.freshness}
+          className="flex-none text-fg-muted"
+        >
+          目录待同步
+        </span>
+      )}
       {branch && (
         <span data-slot="status-branch" className="min-w-0 truncate">
           {branch}

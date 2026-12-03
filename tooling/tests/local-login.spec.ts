@@ -155,8 +155,8 @@ test("本机页面登录账号、经中继打开另一台电脑并接管，本�
     await expect.poll(async () => (await remote.probe()).keys).toBe("42");
     expect((await local.probe()).keys).toBe("");
 
-    // 6. 网络核对：本机电脑的目录经同源 `/api` 读；中继 WebSocket 只开向另一台电脑。
-    expect(localApi).toContain(`${url.origin}/api/terminals`);
+    // 6. 网络核对：本机电脑的目录经同源 `/api/environment/stream` 同步；中继 WebSocket 只开向另一台电脑。
+    expect(localApi).toContain(`${url.origin}/api/environment/stream`);
     expect(sockets.length).toBeGreaterThan(0);
     for (const socket of sockets) {
       expect(new URL(socket).origin.replace(/^ws/, "http")).toBe(service.origin);

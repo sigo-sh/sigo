@@ -3,6 +3,11 @@ import {
   trustedDevicesSchema,
   type ProofPurpose,
 } from "@sigo/access/contract";
+import {
+  ENVIRONMENT_STREAM_PATH,
+  readEnvironmentStreamEvents,
+  type EnvironmentStreamEvent,
+} from "@sigo/environment/contract";
 import { parseLayoutView, type LayoutView } from "@sigo/layout/client";
 import {
   inboxOpenResponseSchema,
@@ -87,6 +92,24 @@ async function postWithDevice(
 export async function listTerminals(environment: EnvironmentConnection, signal: AbortSignal) {
   const reply = await postWithDevice(environment, "/api/terminals", "directory", {}, signal);
   return terminalDirectorySchema.parse(await readJson(reply));
+}
+
+/**
+ * 订阅统一环境投影流（`POST /api/environment/stream`，NDJSON）：
+ * 首帧下发带 `(generation, revision)` 的全量快照，随后按序下发 `delta` / `status` / `heartbeat`。
+ * 复用 Access `directory` 证明；设备授权被撤销时服务端主动关闭流或返回 401/403。
+ */
+export async function* subscribeEnvironment(
+  environment: EnvironmentConnection,
+  signal: AbortSignal,
+): AsyncGenerator<EnvironmentStreamEvent> {
+  const reply = await postWithDevice(environment, ENVIRONMENT_STREAM_PATH, "directory", {}, signal);
+  async function* text() {
+    const decoder = new TextDecoder();
+    for await (const chunk of reply.chunks()) yield decoder.decode(chunk, { stream: true });
+    yield decoder.decode();
+  }
+  yield* readEnvironmentStreamEvents(text());
 }
 
 /** 一个 core 的共享布局和仓库投影；旧版 Companion 的旧投影逐条丢弃（SIGO-201）。 */

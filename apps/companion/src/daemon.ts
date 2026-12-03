@@ -31,6 +31,7 @@ import {
   AgentProjection,
   HandoffTracker,
   listTerminals,
+  loadProgramResolver,
   readTerminalTail,
   TerminalControl,
   type TerminalTarget,
@@ -190,7 +191,16 @@ async function runCompanion(
     fixedSockets
       ? Promise.resolve({ kind: "explicit", sockets: fixedSockets })
       : resolveCoreSource(stateDirectory);
-  const coreSessions = new CoreSessions(fixedSockets ?? coreSocketSource(stateDirectory));
+  // 本机环境的运行状态与结构化诊断日志（SIGO-165 / SIGO-257）：直接接收本机 core 会话状态机的阶段诊断事件。
+  const coreLog = new CoreLog();
+  const resolveProgram = await loadProgramResolver();
+  const coreSessions = new CoreSessions(fixedSockets ?? coreSocketSource(stateDirectory), {
+    persistent: true,
+    environmentId,
+    projection: { resolveProgram },
+    onDiagnostic: (event) => coreLog.record(event),
+    onIdentityChanged: () => abortCoreStreams(),
+  });
   const identity = await loadRelayIdentity(stateDirectory);
   // BootstrapGrant 只认环境此刻所链接的服务和账号；账号解除后不再接受任何 grant（桌面退出登录只清登录会话，不解除链接）。
   const access = new Access(
@@ -230,7 +240,9 @@ async function runCompanion(
           sign: (message) => signEnvironmentMessage(identity.signingKey, message),
         },
   });
-  const layoutWatches = new LayoutWatchHub();
+  const sharedProjection = coreSessions.projection;
+  if (!sharedProjection) throw new Error("Companion requires shared EnvironmentProjection.");
+  const layoutWatches = new LayoutWatchHub(sharedProjection, coreSessions);
   const agents = new AgentProjection(coreSessions, environmentId, (core, signal) =>
     layoutWatches.placements(core, signal),
   );
@@ -323,13 +335,13 @@ async function runCompanion(
     for (const controller of coreStreams) controller.abort();
     coreStreams.clear();
   }
-  /** 换了 core 选择：中止连向旧 core 的流，Agent 投影按新来源重连。 */
+  /** 换了 core 选择：中止连向旧 core 的流，重置受管控制会话，Agent 投影按新来源重连。 */
   function switchCore() {
     abortCoreStreams();
+    coreSessions.reset();
     agents.refresh();
   }
   // 本机环境的运行状态（SIGO-165）：经本机主人 API 给桌面窗口与本机浏览器。
-  const coreLog = new CoreLog();
   const localRuntime: LocalRuntime = {
     core: new CoreChoice({
       stateDirectory,
@@ -507,10 +519,11 @@ async function runCompanion(
   function stop() {
     if (!shutdown.signal.aborted) {
       shutdown.abort();
-      // 不等 core 回复：进行中的观察、文档读写立即中止，存储和锁随后按时释放。
+      // 不等 core 回复：进行中的观察、文档读写和受管控制会话立即中止，存储和锁随后按时释放。
       abortCoreStreams();
       // 升级后的连接不归 HTTP 服务器管，closeAllConnections 关不到，单独结束。
       dataChannels.closeAll("shutdown");
+      coreSessions.close();
       server.close();
       server.closeAllConnections();
     }

@@ -114,7 +114,6 @@ function fakeCore(outputs: Record<string, Uint8Array[]>, openImageLanding?: Open
       };
     },
     documents: unused,
-    follow: unused,
     terminal: unused,
     run: unused,
     kill: unused,

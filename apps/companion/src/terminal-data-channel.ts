@@ -325,7 +325,16 @@ class DataChannel implements OpenChannel {
     if (result === "accepted")
       this.#send({ kind: "input_receipt", mountId: mount.id, seq: record.seq, result: "accepted" });
     // conflict：租约已不在本端或已挂起（转到后台、别处接管后代次还没传到这里）。
-    else this.#rejectInput(record, result === "conflict" ? "not_held" : "unavailable");
+    // unknown：字节已交给 core 但回执丢失（SIGO-260），客户端提示结果未知、不重放。
+    else
+      this.#rejectInput(
+        record,
+        result === "conflict"
+          ? "not_held"
+          : result === "unknown"
+            ? "outcome_unknown"
+            : "unavailable",
+      );
   }
 
   /**

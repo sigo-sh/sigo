@@ -1,3 +1,4 @@
+import type { EnvironmentProjectionState, LocalCoreStatus } from "@sigo/environment/contract";
 import { terminalImageNotice } from "@sigo/terminals/client";
 import { act, useRef, useState, type ReactNode } from "react";
 import { createRoot, type Root, type TestInstance } from "test-renderer";
@@ -5,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EnvironmentError } from "./environment-api.ts";
 import type { EnvironmentConnection } from "./environment/connection.ts";
+import type { MobileEnvironmentProjectionState } from "./environment/environment-projection.ts";
 import { AccessRefused, type AccessRefusal } from "./environment/join.ts";
 import {
   openTerminalChannel,
@@ -178,32 +180,39 @@ async function flush() {
 
 interface HarnessProps {
   environment: EnvironmentConnection;
+  environmentState?: MobileEnvironmentProjectionState;
+  active?: boolean;
+  coreId?: string;
   onAccessRequired: (reason?: AccessRefusal) => void;
   reconnectToken?: number;
   initialDraft?: string;
+  initialUnconfirmed?: boolean;
   tablet?: boolean;
-  active?: boolean;
   visible?: boolean;
+  keyboardInput?: boolean;
   onInbox?: () => void;
   onSpaces?: () => void;
 }
 
 function Harness({
   environment,
+  environmentState,
+  active = true,
+  coreId = "core",
   onAccessRequired,
   reconnectToken = 0,
   initialDraft = "kept draft",
+  initialUnconfirmed = false,
   tablet = false,
-  active = true,
   visible = true,
+  keyboardInput = false,
   onInbox,
   onSpaces,
 }: HarnessProps) {
   const [draft, setDraft] = useState(initialDraft);
-  const [replyUnconfirmed, setReplyUnconfirmed] = useState(false);
+  const [replyUnconfirmed, setReplyUnconfirmed] = useState(initialUnconfirmed);
   const latestPaste = useRef<TerminalClipboardOperation | undefined>(undefined);
   const [pasteNotice, setPasteNotice] = useState("");
-  if (!active) return null;
   return (
     <TerminalObserver
       clipboardFeedback={{
@@ -217,10 +226,12 @@ function Harness({
       link={{
         service: new URL("https://example.test"),
         environmentId: "env",
-        reference: { environmentId: "env", coreId: "core", address: "t1" },
-        href: "sigo://remote?environment=env&core=core&terminal=t1",
+        reference: { environmentId: "env", coreId, address: "t1" },
+        href: `sigo://remote?environment=env&core=${coreId}&terminal=t1`,
       }}
       environment={environment}
+      environmentState={environmentState}
+      active={active}
       title="demo"
       draft={draft}
       setDraft={setDraft}
@@ -231,6 +242,7 @@ function Harness({
       reconnectToken={reconnectToken}
       tablet={tablet}
       visible={visible}
+      keyboardInput={keyboardInput}
       {...(onInbox && { onInbox })}
       {...(onSpaces && { onSpaces })}
     />
@@ -689,6 +701,512 @@ describe("TerminalObserver 断线保帧", () => {
     expect(header(tablet).props.layout).toBe("tablet");
     expect(header(tablet).props.onBack).toBeUndefined();
     act(() => tablet.unmount());
+  });
+});
+
+const LOCAL_CORE_OK: LocalCoreStatus = {
+  state: "connected",
+  generation: 1,
+  freshness: "fresh",
+  lastSyncedAt: 1_000,
+};
+
+function makeEnvState(
+  overrides: Partial<MobileEnvironmentProjectionState> = {},
+  projectionOverrides: Partial<EnvironmentProjectionState> = {},
+): MobileEnvironmentProjectionState {
+  const localCore = projectionOverrides.localCore ?? LOCAL_CORE_OK;
+  const projection: EnvironmentProjectionState = {
+    revision: 1,
+    generation: 1,
+    localCore,
+    machines: [],
+    directory: {
+      environmentId: "env",
+      name: "MacBook Pro",
+      freshness: localCore.freshness,
+      coreStatus: localCore,
+      cores: [{ coreId: "core", name: "默认 core", freshness: localCore.freshness, terminals: [] }],
+    },
+    ...projectionOverrides,
+  };
+  return {
+    phase: "ready",
+    projection,
+    waiting: undefined,
+    refusal: undefined,
+    transport: "connected",
+    coreUnavailable: false,
+    updatedAt: 1_000,
+    disconnectedAt: undefined,
+    recoveries: 0,
+    ...overrides,
+  };
+}
+
+describe("TerminalObserver SIGO-263 四范围故障与首帧/旧代次门控", () => {
+  beforeEach(() => {
+    mounts.count = 0;
+    for (const fn of Object.values(channel)) fn.mockClear();
+    channel.take.mockReset();
+    vi.mocked(openTerminalChannel).mockReset();
+  });
+
+  it("重连后新首帧到达前阻止输入，首帧就绪后按隐式接管在新通道恢复发送", async () => {
+    const first = new TerminalStream();
+    const second = new TerminalStream();
+    let calls = 0;
+    vi.mocked(openTerminalChannel).mockImplementation(() => {
+      calls += 1;
+      return openWith(() => (calls === 1 ? first : second).events())();
+    });
+    channel.take.mockImplementation(async () => {
+      const taken = controlEvent("self", 3);
+      second.push(taken);
+      return taken;
+    });
+
+    const renderer = createRoot({ textComponentTypes: ["Text"] });
+    const env = environment();
+    act(() =>
+      renderer.render(
+        <Harness
+          environment={env}
+          environmentState={makeEnvState()}
+          onAccessRequired={vi.fn()}
+          initialDraft="echo recovered"
+          initialUnconfirmed
+        />,
+      ),
+    );
+    await openTerminal(renderer);
+    layoutTerminal(renderer);
+
+    // 第一代次正常观察
+    act(() => {
+      first.push(controlEvent("other"));
+      first.push(resizeEvent);
+      first.push(dataEvent);
+    });
+    await flush();
+    expect(byTestID(renderer, "terminal-reply-unconfirmed")).toBeDefined();
+
+    // 断流
+    act(() => first.end());
+    await flush();
+
+    // 重连但尚未收到新首帧 data（只收到 control 和 resize）
+    act(() =>
+      renderer.render(
+        <Harness
+          environment={env}
+          environmentState={makeEnvState({ recoveries: 1 })}
+          onAccessRequired={vi.fn()}
+          reconnectToken={1}
+          initialDraft="echo recovered"
+          initialUnconfirmed
+        />,
+      ),
+    );
+    await flush();
+    act(() => {
+      second.push(controlEvent("other", 2));
+      second.push(resizeEvent);
+    });
+    await flush();
+
+    // 首帧未就绪：仍阻止发送且原生终端未重挂、replyUnconfirmed 仍保留且未自动重放
+    expect(mounts.count).toBe(1);
+    const composerBeforeFrame = byTestID(renderer, "terminal-composer");
+    expect(composerBeforeFrame.props.ready).toBe(false);
+    act(() => (composerBeforeFrame.props.onSend as () => void)());
+    await flush();
+    expect(channel.take).not.toHaveBeenCalled();
+    expect(channel.input).not.toHaveBeenCalled();
+
+    // 新代次首帧到达
+    act(() => second.push({ kind: "data", data: new TextEncoder().encode("fresh-frame") }));
+    await flush();
+    expect(channel.input).not.toHaveBeenCalled(); // 绝不自动重放
+
+    // 首帧就绪后手动发送草稿：隐式接管落在新通道上，输入带新 epoch
+    const composerReady = byTestID(renderer, "terminal-composer");
+    expect(composerReady.props.ready).toBe(true);
+    act(() => (composerReady.props.onSend as () => void)());
+    await flush();
+
+    expect(channel.take).toHaveBeenCalledTimes(1);
+    expect(channel.input).toHaveBeenCalledTimes(1);
+    expect(channel.input.mock.calls[0]?.[0]).toBe(3);
+    act(() => renderer.unmount());
+  });
+
+  it("目录滞后（freshness: stale）时已打开终端继续正常查看和输入", async () => {
+    const stream = new TerminalStream();
+    vi.mocked(openTerminalChannel).mockImplementation(openWith(() => stream.events()));
+    channel.take.mockImplementation(async () => {
+      const taken = controlEvent("self", 2);
+      stream.push(taken);
+      return taken;
+    });
+
+    const staleState = makeEnvState({}, { localCore: { ...LOCAL_CORE_OK, freshness: "stale" } });
+    const renderer = createRoot({ textComponentTypes: ["Text"] });
+    act(() =>
+      renderer.render(
+        <Harness
+          environment={environment()}
+          environmentState={staleState}
+          onAccessRequired={vi.fn()}
+          initialDraft="still-working"
+        />,
+      ),
+    );
+    await openTerminal(renderer);
+    layoutTerminal(renderer);
+    act(() => {
+      stream.push(controlEvent("other"));
+      stream.push(resizeEvent);
+      stream.push(dataEvent);
+    });
+    await flush();
+
+    expect(
+      renderer.container.queryAll((el) => el.props.testID === "terminal-connection-banner"),
+    ).toHaveLength(0);
+    act(() => (byTestID(renderer, "terminal-composer").props.onSend as () => void)());
+    await flush();
+    expect(channel.input).toHaveBeenCalledTimes(1);
+    act(() => renderer.unmount());
+  });
+
+  it("机器目标掉线只影响该机器窗格，不影响本机或其他在线机器；恢复后自动重连并等首帧", async () => {
+    const first = new TerminalStream();
+    const second = new TerminalStream();
+    let calls = 0;
+    vi.mocked(openTerminalChannel).mockImplementation(() => {
+      calls += 1;
+      return openWith(() => (calls === 1 ? first : second).events())();
+    });
+    const env = environment();
+    const machineAUp = {
+      id: "machine-a",
+      name: "alpha",
+      sourceCoreId: "core",
+      state: "connected" as const,
+      freshness: "fresh" as const,
+      since: null,
+      why: null,
+      host: "alpha",
+      version: "0.1.22",
+    };
+    const machineBDown = {
+      id: "machine-b",
+      name: "beta",
+      sourceCoreId: "core",
+      state: "unreachable" as const,
+      freshness: "stale" as const,
+      since: 2_000,
+      why: "ssh closed",
+      host: "beta",
+      version: "0.1.22",
+    };
+
+    const renderer = createRoot({ textComponentTypes: ["Text"] });
+    // 打开的是 machine-a，同时 machine-b 已经掉线：machine-a 应完全正常
+    act(() =>
+      renderer.render(
+        <Harness
+          environment={env}
+          coreId="machine-a"
+          environmentState={makeEnvState({}, { machines: [machineAUp, machineBDown] })}
+          onAccessRequired={vi.fn()}
+        />,
+      ),
+    );
+    await openTerminal(renderer);
+    layoutTerminal(renderer);
+    act(() => {
+      first.push(controlEvent("other"));
+      first.push(resizeEvent);
+      first.push(dataEvent);
+    });
+    await flush();
+
+    expect(
+      renderer.container.queryAll((el) => el.props.testID === "terminal-connection-banner"),
+    ).toHaveLength(0);
+
+    // 现在 machine-a 也掉线：显示机器目标横幅并阻止输入
+    act(() =>
+      renderer.render(
+        <Harness
+          environment={env}
+          coreId="machine-a"
+          environmentState={makeEnvState(
+            {},
+            { machines: [{ ...machineAUp, state: "unreachable" }, machineBDown] },
+          )}
+          onAccessRequired={vi.fn()}
+        />,
+      ),
+    );
+    await flush();
+
+    expect(textOf(byTestID(renderer, "terminal-connection-banner"))).toContain(
+      "机器目标已断开，正在重连",
+    );
+    expect(byTestID(renderer, "terminal-composer").props.ready).toBe(false);
+
+    // machine-a 恢复在线：自动重连并等待新首帧
+    act(() =>
+      renderer.render(
+        <Harness
+          environment={env}
+          coreId="machine-a"
+          environmentState={makeEnvState({}, { machines: [machineAUp, machineBDown] })}
+          onAccessRequired={vi.fn()}
+        />,
+      ),
+    );
+    await flush();
+    expect(openTerminalChannel).toHaveBeenCalledTimes(2);
+    expect(mounts.count).toBe(1);
+
+    act(() => {
+      second.push(controlEvent("other"));
+      second.push(resizeEvent);
+      second.push(dataEvent);
+    });
+    await flush();
+    expect(
+      renderer.container.queryAll((el) => el.props.testID === "terminal-connection-banner"),
+    ).toHaveLength(0);
+    act(() => renderer.unmount());
+  });
+
+  it("前后台切换（active false -> true）保持原生终端挂载与最后画面，回前台重连且设备撤销立即退出", async () => {
+    const first = new TerminalStream();
+    const second = new TerminalStream();
+    let calls = 0;
+    vi.mocked(openTerminalChannel).mockImplementation(() => {
+      calls += 1;
+      return openWith(() => (calls === 1 ? first : second).events())();
+    });
+    const env = environment();
+    const onAccessRequired = vi.fn();
+    const renderer = createRoot({ textComponentTypes: ["Text"] });
+    act(() =>
+      renderer.render(
+        <Harness
+          environment={env}
+          environmentState={makeEnvState()}
+          active
+          onAccessRequired={onAccessRequired}
+        />,
+      ),
+    );
+    await openTerminal(renderer);
+    act(() => {
+      first.push(controlEvent());
+      first.push(resizeEvent);
+      first.push(dataEvent);
+    });
+    await flush();
+    expect(mounts.count).toBe(1);
+
+    // 进后台：不卸载原生终端，安全中止流
+    act(() =>
+      renderer.render(
+        <Harness
+          environment={env}
+          environmentState={makeEnvState()}
+          active={false}
+          onAccessRequired={onAccessRequired}
+        />,
+      ),
+    );
+    await flush();
+    expect(mounts.count).toBe(1);
+
+    // 回前台：自动重建观察流
+    act(() =>
+      renderer.render(
+        <Harness
+          environment={env}
+          environmentState={makeEnvState()}
+          active
+          onAccessRequired={onAccessRequired}
+        />,
+      ),
+    );
+    await flush();
+    expect(openTerminalChannel).toHaveBeenCalledTimes(2);
+    expect(mounts.count).toBe(1);
+
+    // 设备授权被撤销：立即交由拒绝页
+    act(() =>
+      renderer.render(
+        <Harness
+          environment={env}
+          environmentState={{
+            ...makeEnvState(),
+            phase: "refused",
+            refusal: "device_revoked",
+            transport: "unauthorized",
+            projection: undefined,
+          }}
+          active
+          onAccessRequired={onAccessRequired}
+        />,
+      ),
+    );
+    await flush();
+    expect(onAccessRequired).toHaveBeenCalledWith("device_revoked");
+    act(() => renderer.unmount());
+  });
+
+  it("机器目标身份失配时显示身份变化横幅、锁定只读草稿且不自动重连", async () => {
+    const stream = new TerminalStream();
+    vi.mocked(openTerminalChannel).mockImplementation(openWith(() => stream.events()));
+    const env = environment();
+    const renderer = createRoot({ textComponentTypes: ["Text"] });
+
+    act(() =>
+      renderer.render(
+        <Harness
+          environment={env}
+          coreId="machine-a"
+          environmentState={makeEnvState(
+            {},
+            {
+              machines: [
+                {
+                  id: "machine-a",
+                  name: "alpha",
+                  sourceCoreId: "core",
+                  state: "connected",
+                  freshness: "fresh",
+                  since: null,
+                  why: null,
+                  host: "alpha",
+                  version: "0.1.22",
+                },
+              ],
+            },
+          )}
+          onAccessRequired={vi.fn()}
+          onSpaces={vi.fn()}
+        />,
+      ),
+    );
+    await openTerminal(renderer);
+    act(() => {
+      stream.push(controlEvent("other"));
+      stream.push(resizeEvent);
+      stream.push(dataEvent);
+    });
+    await flush();
+
+    act(() =>
+      renderer.render(
+        <Harness
+          environment={env}
+          coreId="machine-a"
+          environmentState={makeEnvState(
+            {},
+            {
+              machines: [
+                {
+                  id: "machine-a",
+                  name: "alpha",
+                  sourceCoreId: "core",
+                  state: "identity_mismatch",
+                  freshness: "stale",
+                  since: 5_000,
+                  why: "identity changed",
+                  host: "alpha",
+                  version: "0.1.22",
+                  expectedId: "machine-a",
+                  actualId: "machine-a-new",
+                },
+              ],
+            },
+          )}
+          onAccessRequired={vi.fn()}
+          onSpaces={vi.fn()}
+        />,
+      ),
+    );
+    await flush();
+
+    expect(textOf(byTestID(renderer, "terminal-connection-banner"))).toContain(
+      "机器目标身份已变化",
+    );
+    expect(byTestID(renderer, "terminal-composer").props.readOnly).toBe(true);
+    expect(openTerminalChannel).toHaveBeenCalledTimes(1);
+    act(() => renderer.unmount());
+  });
+
+  it("本机 core 失联时显示本机 core 横幅并阻止输入，恢复后自动重附着", async () => {
+    const first = new TerminalStream();
+    const second = new TerminalStream();
+    let calls = 0;
+    vi.mocked(openTerminalChannel).mockImplementation(() => {
+      calls += 1;
+      return openWith(() => (calls === 1 ? first : second).events())();
+    });
+    const env = environment();
+    const renderer = createRoot({ textComponentTypes: ["Text"] });
+    act(() =>
+      renderer.render(
+        <Harness environment={env} environmentState={makeEnvState()} onAccessRequired={vi.fn()} />,
+      ),
+    );
+    await openTerminal(renderer);
+    act(() => {
+      first.push(controlEvent("other"));
+      first.push(resizeEvent);
+      first.push(dataEvent);
+    });
+    await flush();
+
+    // 本机 core 失联
+    act(() =>
+      renderer.render(
+        <Harness
+          environment={env}
+          environmentState={makeEnvState(
+            {},
+            { localCore: { ...LOCAL_CORE_OK, state: "reconnecting", freshness: "stale" } },
+          )}
+          onAccessRequired={vi.fn()}
+        />,
+      ),
+    );
+    await flush();
+    expect(textOf(byTestID(renderer, "terminal-connection-banner"))).toContain(
+      "本机 core 失联，正在重连",
+    );
+    expect(byTestID(renderer, "terminal-composer").props.ready).toBe(false);
+
+    // 本机 core 恢复
+    act(() =>
+      renderer.render(
+        <Harness
+          environment={env}
+          environmentState={makeEnvState(
+            { recoveries: 1 },
+            { localCore: { ...LOCAL_CORE_OK, generation: 2 } },
+          )}
+          onAccessRequired={vi.fn()}
+        />,
+      ),
+    );
+    await flush();
+    expect(openTerminalChannel).toHaveBeenCalledTimes(2);
+    expect(mounts.count).toBe(1);
+    act(() => renderer.unmount());
   });
 });
 

@@ -65,6 +65,9 @@ async function quickReply(
         ? await previewRequest(context, preview.data.request, signal)
         : undefined;
     if (!result) return reject(response, 400, "invalid_request");
+    if (result === "outcome_unknown") {
+      return send(response, 504, { error: "outcome_unknown", outcomeUnknown: true });
+    }
     // 回复可能已经发出：会话此刻失效时不回 401，免得客户端按「先接入再重试」把同一输入再发一次。
     if (!device.active())
       return reply

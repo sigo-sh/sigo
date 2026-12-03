@@ -45,11 +45,18 @@ import {
   EndTargetChanged,
   LayoutPreviewChanged,
   layoutQuery,
+  LayoutWriteOutcomeUnknown,
+  LayoutWriteUnsent,
   useLayout,
   useLayoutPushAvailable,
 } from "./layout-api.ts";
 import { layoutReadable, showsLayoutError } from "./layout-status.ts";
 import { containsPane, findPane, focusedDivider } from "./layout-tree.tsx";
+import {
+  isMachineTargetOffline,
+  machineTargetBannerText,
+  useMachineTargetRecovery,
+} from "./machine-target-status.ts";
 import { dialogComputers } from "./new-terminal.ts";
 import { NewTerminalDialog, type CreatedTerminal } from "./new-terminal.tsx";
 import { PaneInbox, PaneInboxContext } from "./pane-inbox.ts";
@@ -250,6 +257,8 @@ function CoreWorkspace({
   );
   // 本机 core 断开时由工作台横幅说明，布局读不到的提示不再重复。
   const coreLink = useCoreLink();
+  const machineOffline = isMachineTargetOffline(core.machine);
+  const machineRecoveries = useMachineTargetRecovery(core.coreId, core.machine);
   // 电脑或机器不可达时不轮询布局，恢复后由 coreLink 和 machine.state 重新启用（SIGO-195 review A5）。
   const {
     layout,
@@ -594,6 +603,16 @@ function CoreWorkspace({
         },
         onError: (error) => {
           if (directSplit) {
+            if (error instanceof LayoutWriteOutcomeUnknown) {
+              toast.error("拆分结果未知，请先核对共享目录与当前布局，请勿重复拆分。");
+              refreshTerminals();
+              refreshLayout();
+              return;
+            }
+            if (error instanceof LayoutWriteUnsent) {
+              toast.error("拆分请求未发出，请检查连接后重试。");
+              return;
+            }
             const status = error instanceof HTTPError ? error.response.status : undefined;
             toast.error(
               status === 400
@@ -606,7 +625,10 @@ function CoreWorkspace({
           }
           if (previewVersion === undefined) return;
           if (error instanceof LayoutPreviewChanged) toast.error(error.message);
-          else if (error instanceof HTTPError && error.response.status === 400)
+          else if (error instanceof LayoutWriteOutcomeUnknown) {
+            toast.error("无法确认布局是否已保存，请先核对当前布局。");
+            refreshLayout();
+          } else if (error instanceof HTTPError && error.response.status === 400)
             toast.error("布局改动无效，未保存。", { description: "请重新开始调整。" });
           else
             toast.error("无法确认布局是否已保存，请检查当前布局。", {
@@ -644,8 +666,8 @@ function CoreWorkspace({
     .join(" ");
   const refreshDirectory = useEffectEvent(refreshTerminals);
   useEffect(() => {
-    if (unknownTerminals) refreshDirectory();
-  }, [unknownTerminals]);
+    if (unknownTerminals && !machineOffline) refreshDirectory();
+  }, [unknownTerminals, machineOffline]);
 
   /** 取消新建：焦点还给打开前的元素；它已不在（例如从 ⌘K 打开）时交还焦点窗格的终端。 */
   function cancelCreating() {
@@ -1174,10 +1196,13 @@ function CoreWorkspace({
         />
       )}
       {core.machine && core.machine.state !== "connected" && (
-        <Alert variant="destructive" data-slot="machine-disconnected">
-          <AlertDescription>
-            {core.machine.name} 连接中断，正在重连；恢复后自动补读最新布局。
-          </AlertDescription>
+        <Alert
+          variant="destructive"
+          data-slot="machine-disconnected"
+          data-target={core.machine.name}
+          data-state={core.machine.state}
+        >
+          <AlertDescription>{machineTargetBannerText(core.machine)}</AlertDescription>
         </Alert>
       )}
       {layout.isPending && (
@@ -1259,7 +1284,7 @@ function CoreWorkspace({
                   stage={stage}
                   layoutVersion={layout.data?.version}
                   visible={visible}
-                  live={visible && pageVisible && !coreLink.lost}
+                  live={visible && pageVisible && !coreLink.lost && !machineOffline}
                   focused={visible ? focused : undefined}
                   expanded={panelExpanded}
                   canZoom={visible && canZoom}
@@ -1269,6 +1294,8 @@ function CoreWorkspace({
                   terminals={core.terminals}
                   repository={layout.data?.repositories?.[item.id]}
                   recoveries={coreLink.recoveries}
+                  machine={core.machine}
+                  machineRecoveries={machineRecoveries}
                   actions={paneActions}
                 />
               );

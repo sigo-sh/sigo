@@ -1,3 +1,4 @@
+import type { DirectoryFreshness, LocalCoreStatus } from "@sigo/environment/contract";
 import {
   environmentName,
   type CoreObservationRoute,
@@ -38,7 +39,7 @@ const coreTerminalListSchema = z.object({
 });
 
 function projectCoreDirectory(
-  { coreId, name, machine, directory }: CoreSession,
+  { coreId, name, machine, status, directory }: CoreSession,
   programOf?: ProgramResolver,
 ) {
   const listed = coreTerminalListSchema.safeParse(directory);
@@ -60,6 +61,9 @@ function projectCoreDirectory(
         },
       )
     : undefined;
+  const targetStatus = machine?.targetStatus;
+  const machineFreshness =
+    targetStatus?.freshness ?? (machine && machine.state !== "connected" ? "stale" : undefined);
   return coreDirectorySchema.parse({
     coreId,
     name,
@@ -67,31 +71,69 @@ function projectCoreDirectory(
       machine: {
         id: machine.id,
         name: machine.name,
-        state: machine.state,
-        since: machine.since_ms,
-        why: machine.why,
-        host: machine.host,
-        version: machine.version,
+        state: targetStatus?.state === "identity_mismatch" ? "identity_mismatch" : machine.state,
+        ...(targetStatus?.rawState !== undefined && { rawState: targetStatus.rawState }),
+        since: targetStatus?.since ?? machine.since_ms,
+        why: targetStatus?.why ?? machine.why,
+        host: targetStatus?.host ?? machine.host,
+        version: targetStatus?.version ?? machine.version,
+        ...(targetStatus?.generation !== undefined && { generation: targetStatus.generation }),
+        ...(targetStatus?.lastSyncedAt !== undefined && {
+          lastSyncedAt: targetStatus.lastSyncedAt,
+        }),
+        ...(targetStatus?.expectedId !== undefined && { expectedId: targetStatus.expectedId }),
+        ...(targetStatus?.actualId !== undefined && { actualId: targetStatus.actualId }),
       },
+    }),
+    ...((machineFreshness ?? status?.freshness) && {
+      freshness: machineFreshness ?? status?.freshness,
     }),
     terminals,
   });
 }
 
+function aggregateCoreStatus(sessions: readonly CoreSession[]): {
+  freshness?: DirectoryFreshness;
+  coreStatus?: LocalCoreStatus;
+} {
+  const localStatuses = sessions.flatMap((session) =>
+    !session.machine && session.status ? [session.status] : [],
+  );
+  if (localStatuses.length === 0) return {};
+  const stale = localStatuses.find((status) => status.freshness === "stale");
+  const syncing = localStatuses.find((status) => status.freshness === "syncing");
+  const chosen = stale ?? syncing ?? localStatuses[0];
+  if (!chosen) return {};
+  const freshness: DirectoryFreshness = stale ? "stale" : syncing ? "syncing" : "fresh";
+  return {
+    freshness,
+    coreStatus: { ...chosen, freshness },
+  };
+}
+
 export async function listTerminals(
   coreSessions: CoreSessions,
   environmentId: string,
+  signal?: AbortSignal,
+  options?: { refresh?: boolean },
 ): Promise<TerminalDirectory> {
   const [sessions, programOf] = await Promise.all([
-    coreSessions.list(undefined, { finished: true }),
+    coreSessions.list(signal, {
+      finished: true,
+      ...(options?.refresh && { refresh: true }),
+    }),
     loadProgramResolver(),
   ]);
+  const summary = aggregateCoreStatus(sessions);
   return {
     environmentId,
     name: environmentName(),
+    ...summary,
     cores: sessions.map((session) => projectCoreDirectory(session, programOf)),
   };
 }
+
+const liveTerminalStateSchema = z.object({ state: z.enum(["live", "finished"]) });
 
 export async function findLiveTerminal(
   coreSessions: CoreSessions,
@@ -102,11 +144,32 @@ export async function findLiveTerminal(
   if (reference.environmentId !== environmentId) throw new TerminalUnavailable();
   const core = await coreSessions.find(reference.coreId, signal);
   if (!core) throw new TerminalUnavailable();
-  const { terminals } = projectCoreDirectory(core);
-  if (!terminals.some(({ address, state }) => address === reference.address && state === "live"))
+  // 机器目标离线或永久身份失配时直接拒绝附着，绝不向同址新 core 发起连接。
+  if (
+    core.machine &&
+    (core.machine.state !== "connected" || core.machine.targetStatus?.state === "identity_mismatch")
+  ) {
     throw new TerminalUnavailable();
-
-  return core;
+  }
+  const { terminals } = projectCoreDirectory(core);
+  const candidate = terminals.find(({ address }) => address === reference.address);
+  if (candidate?.state === "live") {
+    // 共享投影处于待同步时，先向 core 核验目标仍为 live，避免过期投影放行已结束/已删除的终端。
+    if (core.status && core.status.freshness !== "fresh") {
+      const facts = liveTerminalStateSchema.safeParse(
+        await core.terminal(reference.address, signal),
+      );
+      if (facts.success && facts.data.state === "live") return core;
+      throw new TerminalUnavailable();
+    }
+    return core;
+  }
+  if (core.status) {
+    // 共享投影可能尚未收到刚创建终端的事件；单终端 terminal.get 直接由 core 核验身份与最新状态，不触发全量 terminal.list。
+    const facts = liveTerminalStateSchema.safeParse(await core.terminal(reference.address, signal));
+    if (facts.success && facts.data.state === "live") return core;
+  }
+  throw new TerminalUnavailable();
 }
 
 /** `terminal.get` 里重新运行要沿用的字段。 */

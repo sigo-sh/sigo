@@ -5,9 +5,14 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
 import {
+  applyEnvironmentStreamEvent,
   companionStatusSchema,
   coreLogSchema,
   coreStateSchema,
+  ENVIRONMENT_STREAM_PATH,
+  environmentStreamEventSchema,
+  type EnvironmentProjectionState,
+  type EnvironmentStreamEvent,
 } from "../../../contexts/environment/src/contract.ts";
 import {
   layoutEditSchema,
@@ -134,6 +139,83 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
     },
   },
   {
+    id: "environment-stream",
+    title: "统一环境投影流：首帧带版本快照、增量推送创建/退出、重连收新快照并校验权限",
+    async run({ setupClient: client, core, coreId, proofRequired }) {
+      // 受信设备不带 directory 证明被拒（403）；本机主人不带证明照常建立。
+      if (proofRequired) expect(await client.probe(ENVIRONMENT_STREAM_PATH)).toBe(403);
+
+      const stream = await client.stream(ENVIRONMENT_STREAM_PATH);
+      expect(stream.status, JSON.stringify(stream.body)).toBe(200);
+      const first = environmentStreamEventSchema.parse(await stream.next());
+      expect(first.kind).toBe("snapshot");
+      let projected: EnvironmentProjectionState | undefined = applyEnvironmentStreamEvent(
+        undefined,
+        first,
+      ).state;
+      expect(projected?.revision).toBeGreaterThanOrEqual(1);
+      expect(projected?.generation).toBeGreaterThanOrEqual(1);
+      expect(projected?.localCore.state).toBe("connected");
+      expect(
+        projected?.directory.cores.find((each) => each.coreId === coreId)?.terminals,
+      ).toContainEqual(expect.objectContaining({ address: "t7", state: "live" }));
+
+      // 创建并随后结束一个临时终端：流按顺序推送创建与退出状态。
+      const createdAddress = await createTerminal(
+        client,
+        coreId,
+        `流推送-${randomUUID().slice(0, 6)}`,
+      );
+      const waitProjection = async (
+        match: (state: EnvironmentProjectionState) => boolean,
+        timeoutMs = 10_000,
+      ) => {
+        const deadline = Date.now() + timeoutMs;
+        while (!projected || !match(projected)) {
+          const raw = await stream.next(Math.max(1, deadline - Date.now()));
+          if (raw === undefined) throw new Error("环境投影流提前结束。");
+          const ev: EnvironmentStreamEvent = environmentStreamEventSchema.parse(raw);
+          const applied = applyEnvironmentStreamEvent(projected, ev);
+          expect(applied.resyncRequired).toBe(false);
+          projected = applied.state;
+        }
+        return projected;
+      };
+
+      const afterCreate = await waitProjection((state) =>
+        Boolean(
+          state.directory.cores
+            .find((each) => each.coreId === coreId)
+            ?.terminals.some((t) => t.address === createdAddress && t.state === "live"),
+        ),
+      );
+      expect(afterCreate.revision).toBeGreaterThan(first.revision);
+
+      const killed = await coreRpc(core.socketPath, "terminal.kill", { terminal: createdAddress });
+      expect(killed.error).toBeUndefined();
+      await waitProjection((state) =>
+        Boolean(
+          state.directory.cores
+            .find((each) => each.coreId === coreId)
+            ?.terminals.some((t) => t.address === createdAddress && t.state === "finished"),
+        ),
+      );
+      await stream.close();
+
+      // 重连后首帧立即收到最新快照。
+      const reconnected = await client.stream(ENVIRONMENT_STREAM_PATH);
+      expect(reconnected.status, JSON.stringify(reconnected.body)).toBe(200);
+      const reconnectedFirst = environmentStreamEventSchema.parse(await reconnected.next());
+      expect(reconnectedFirst.kind).toBe("snapshot");
+      if (reconnectedFirst.kind === "snapshot") {
+        expect(
+          reconnectedFirst.directory.cores.find((each) => each.coreId === coreId)?.terminals,
+        ).toContainEqual(expect.objectContaining({ address: createdAddress, state: "finished" }));
+      }
+      await reconnected.close();
+    },
+  },
+  {
     id: "inbox-stream-mark",
     title: "Inbox 流与标记：先给快照，确认已完成轮次后流里这一条归入空闲",
     fixtureOnly: "真实 core 的探针不上报 Agent 状态，Inbox 里没有可标记的条目",
@@ -213,8 +295,9 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
       // 受信设备不带证明会被拒；本机主人由传输层证明身份，不带证明也照常进入。
       if (proofRequired) expect(await client.probe("/api/layout/watch", { coreId })).toBe(403);
 
-      // Companion 的 Inbox 持有一条布局订阅，供 Agent 投影判断窗格归属。
-      if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
+      // Companion 的 Inbox 持有一条布局订阅，供 Agent 投影判断窗格归属（真实 core 无法在服务端计数，仅协议夹具断言）。
+      const canCountSubscribers = core.documentSubscribers?.() !== undefined;
+      if (canCountSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
 
       // 同一个 core 开两条并发流，继续共用 Inbox 已建立的 core 订阅。
       const [firstStream, secondStream] = await Promise.all([
@@ -236,7 +319,7 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
       expect(second.snapshot).toEqual(current);
 
       // 多订阅者共用一条上游：不是每个 HTTP 流各开一条。
-      if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
+      if (canCountSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
 
       // 外部客户端（Herdr App / rodeo）直接写 core 的文档：两条流都收到同一新版本。
       await layoutRpc(core.socketPath, "doc.set", {
@@ -257,9 +340,9 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
 
       // HTTP 流都关闭后 Inbox 仍需要这条共享订阅，最后一位订阅者释放由 hub 单测覆盖。
       await firstStream.close();
-      if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
+      if (canCountSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
       await secondStream.close();
-      if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
+      if (canCountSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
 
       const missing = await client.request("/api/layout/watch", { coreId: "missing-core" });
       expect(missing.status).toBe(404);

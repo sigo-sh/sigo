@@ -18,6 +18,10 @@ export interface TerminalConnectionOptions {
   connection: RefObject<ViewerConnection | null>;
   visible: boolean;
   preparing: boolean;
+  /** 依赖的 core 或机器目标失联（SIGO-257/259）：保留最后一帧、暂停输入。 */
+  coreLost: boolean;
+  /** 这次挂载是失联恢复后的自动重附着：沿用接管仲裁，不抢别的设备持有的输入权（SIGO-257）。 */
+  recovery: boolean;
   fontSize: number;
   fontFamily: string;
   exited: boolean;
@@ -27,7 +31,11 @@ export interface TerminalConnectionOptions {
   setGrid: (grid: TerminalGrid | undefined) => void;
   setError: Dispatch<SetStateAction<string>>;
   setNotice: Dispatch<SetStateAction<TakeoverNotice | undefined>>;
+  /** 恢复门控（SIGO-257）：新首帧与本次输入权就绪前为 true。 */
+  setRecoveryGated?: ((gated: boolean) => void) | undefined;
   reportViewers: (viewers: readonly ControlHolder[]) => void;
+  /** 每画出一屏新画面上报时间（失联横幅展示最后一帧的时间）。 */
+  onFrame?: ((at: number) => void) | undefined;
   attachViewport: AttachTerminalViewport;
   onConnectionEnd: () => void;
 }
@@ -43,6 +51,8 @@ export function useTerminalConnection(
     connection,
     visible,
     preparing,
+    coreLost,
+    recovery,
     fontSize,
     fontFamily,
     exited,
@@ -52,7 +62,9 @@ export function useTerminalConnection(
     setGrid,
     setError,
     setNotice,
+    setRecoveryGated,
     reportViewers,
+    onFrame,
     attachViewport,
     onConnectionEnd,
   } = options;
@@ -62,6 +74,10 @@ export function useTerminalConnection(
 
   const preparationAtMount = useEffectEvent(() => preparing);
   const visibilityAtMount = useEffectEvent(() => visible);
+  const coreLostNow = useEffectEvent(() => coreLost);
+  const recoveryAtMount = useEffectEvent(() => recovery);
+  const recoveryGatedNow = useEffectEvent((gated: boolean) => setRecoveryGated?.(gated));
+  const onFrameNow = useEffectEvent((at: number) => onFrame?.(at));
   const fontSizeAtMount = useEffectEvent(() => fontSize);
   const fontFamilyAtMount = useEffectEvent(() => fontFamily);
   const exitedAtMount = useEffectEvent(() => exited);
@@ -78,6 +94,8 @@ export function useTerminalConnection(
       connection,
       visible: () => visibilityAtMount(),
       preparing: () => preparationAtMount(),
+      coreLost: () => coreLostNow(),
+      recovery: recoveryAtMount(),
       fontSize: () => fontSizeAtMount(),
       fontFamily: () => fontFamilyAtMount(),
       setAttempt,
@@ -85,7 +103,9 @@ export function useTerminalConnection(
       setGrid,
       setError,
       setNotice,
+      setRecoveryGated: (gated) => recoveryGatedNow(gated),
       reportViewers,
+      onFrame: (at) => onFrameNow(at),
       attachViewport,
       onConnectionEnd,
     });
@@ -119,6 +139,12 @@ export function useTerminalConnection(
   useLayoutEffect(() => {
     applyVisibility();
   }, [visible, preparing]);
+
+  // core 或机器目标失联：撤掉焦点与未提交的输入（恢复后由上层换 key 重新附着）。
+  const applyCoreLost = useEffectEvent(() => session.current?.applyCoreLost());
+  useEffect(() => {
+    applyCoreLost();
+  }, [coreLost]);
 
   return session;
 }

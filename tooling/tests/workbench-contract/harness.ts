@@ -76,6 +76,7 @@ export interface TransportContext {
 /** 契约用例的 id：传输适配器按 id 标注偏差。 */
 export type ContractCaseId =
   | "directory"
+  | "environment-stream"
   | "inbox-stream-mark"
   | "inbox-snapshot"
   | "layout-conflict"
@@ -233,6 +234,7 @@ export function localOwnerClient(wire: WorkbenchWire, holder: ControlHolder): Wo
 /** 工作台各接口要的设备证明用途（与 Web 的 `workbenchProof` 一致）；不在表里的接口不带证明。 */
 const PROOF_PURPOSES: Readonly<Record<string, string>> = {
   "/api/terminals": "directory",
+  "/api/environment/stream": "directory",
   "/api/layout": "layout-read",
   "/api/layout/watch": "layout-read",
   "/api/layout/edit": "layout-edit",

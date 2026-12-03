@@ -146,8 +146,10 @@ export const fromChannelSchema = z.discriminatedUnion("t", [
    * 回执到后按原顺序重发；接管不了时回 `dropUnsent`。
    */
   z.strictObject({ t: z.literal("retake"), mountId }),
-  /** 输入没能发出（接管被拒、挂载结束、重发后仍被拒、写不进终端）。 */
+  /** 输入没能发出（接管被拒、重发后仍被拒、写不进终端）。 */
   z.strictObject({ t: z.literal("unsent"), mountId, bytes: z.number().int().min(0) }),
+  /** 输入已发出但回执丢失（挂载结束时还在途、Companion 报回执丢失）：结果未知，不重放（SIGO-260）。 */
+  z.strictObject({ t: z.literal("unknown"), mountId, bytes: z.number().int().min(0) }),
   z.strictObject({ t: z.literal("unmounted"), mountId, reason: z.enum(UNMOUNT_REASONS) }),
   z.strictObject({ t: z.literal("clipboard"), mountId, text: z.string() }),
   /** 图片粘贴的结果（Companion 的 paste 记录；排队时就被拒的由 worker 直接回 rejected）。 */
@@ -155,7 +157,8 @@ export const fromChannelSchema = z.discriminatedUnion("t", [
     t: z.literal("paste"),
     mountId,
     pasteId: mountId,
-    result: z.enum(PASTE_RESULTS),
+    /** `unknown`：分片已发出、挂载结束前没等到结果（SIGO-260），只在 worker 与主线程之间。 */
+    result: z.enum([...PASTE_RESULTS, "unknown"]),
   }),
   /** 本地历史读取的结果（打包格式同屏幕 SAB）。 */
   z.strictObject({

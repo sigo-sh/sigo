@@ -9,8 +9,11 @@ import {
   dialogComputers,
   parseWorktreeDraft,
   presetOf,
+  reconcileTerminalCreation,
+  shouldAcceptCreateReceipt,
   terminalTargets,
   worktreeFailure,
+  type PendingTerminalCreation,
 } from "./new-terminal.ts";
 
 const spaces: ComputerSpace[] = [
@@ -280,5 +283,113 @@ describe("可选的电脑", () => {
     ]);
     // Web 没有电脑列表时用目录里的名字。
     expect(dialogComputers(current, []).map(({ name }) => name)).toEqual(["host"]);
+  });
+});
+
+describe("创建终端结果未知核对与旧回执拦截（SIGO-260）", () => {
+  const basePending: PendingTerminalCreation = {
+    requestSeq: 1,
+    startedGeneration: 1,
+    knownAddresses: ["t7"],
+    environmentId: "env-home",
+    coreId: "core",
+    spaceId: "sp-sigo",
+    tabId: "tb-new",
+    paneId: "p-new",
+    name: "新建任务",
+    layoutVersion: 1,
+  };
+
+  test("恢复后布局中出现目标 paneId 时确认已在布局建成", () => {
+    const result = reconcileTerminalCreation(basePending, {
+      directoryCore: {
+        coreId: "core",
+        name: "default",
+        terminals: [
+          { address: "t7", name: null, title: "", state: "live" },
+          { address: "t8", name: null, title: "新建任务", state: "live" },
+        ],
+      },
+      layout: {
+        version: 2,
+        value: {
+          spaces: [
+            {
+              id: "sp-sigo",
+              tabs: [
+                {
+                  id: "tb-new",
+                  root: { id: "p-new", type: "block", content: { terminal: "t8" } },
+                },
+              ],
+            },
+          ],
+        },
+      },
+      coreStatus: { state: "connected", generation: 2, freshness: "fresh", lastSyncedAt: 200 },
+      directorySyncedAfterUnknown: true,
+    });
+    expect(result).toEqual({
+      status: "found_in_layout",
+      paneId: "p-new",
+      tabId: "tb-new",
+      address: "t8",
+    });
+  });
+
+  test("terminal.run 成功但 doc.set 未执行时，经恢复后的共享目录发现新增终端并阻止重复创建", () => {
+    const result = reconcileTerminalCreation(basePending, {
+      directoryCore: {
+        coreId: "core",
+        name: "default",
+        terminals: [
+          { address: "t7", name: null, title: "", state: "live" },
+          { address: "t8", name: null, title: "新建任务", state: "live" },
+        ],
+      },
+      layout: { version: 1, value: { spaces: [{ id: "sp-sigo", tabs: [] }] } },
+      coreStatus: { state: "connected", generation: 2, freshness: "fresh", lastSyncedAt: 200 },
+      directorySyncedAfterUnknown: true,
+    });
+    expect(result).toEqual({
+      status: "found_in_directory",
+      address: "t8",
+      title: "新建任务",
+    });
+  });
+
+  test("仍在重连或尚未收到恢复后新目录快照时保持 checking；恢复并同步新目录后未发现才返回 not_found", () => {
+    expect(
+      reconcileTerminalCreation(basePending, {
+        directoryCore: {
+          coreId: "core",
+          name: "default",
+          terminals: [{ address: "t7", name: null, title: "", state: "live" }],
+        },
+        layout: { version: 1, value: { spaces: [] } },
+        coreStatus: { state: "reconnecting", generation: 1, freshness: "stale", lastSyncedAt: 100 },
+        directorySyncedAfterUnknown: false,
+      }),
+    ).toEqual({ status: "checking" });
+
+    expect(
+      reconcileTerminalCreation(basePending, {
+        directoryCore: {
+          coreId: "core",
+          name: "default",
+          terminals: [{ address: "t7", name: null, title: "", state: "live" }],
+        },
+        layout: { version: 1, value: { spaces: [] } },
+        coreStatus: { state: "connected", generation: 2, freshness: "fresh", lastSyncedAt: 200 },
+        directorySyncedAfterUnknown: true,
+      }),
+    ).toEqual({ status: "not_found" });
+  });
+
+  test("迟到的旧回执拦截：请求序号不匹配、已进入结果未知、或会话代次推进时一律忽略", () => {
+    expect(shouldAcceptCreateReceipt(1, 1, 1, 1, false)).toBe(true);
+    expect(shouldAcceptCreateReceipt(2, 1, 1, 1, false)).toBe(false);
+    expect(shouldAcceptCreateReceipt(1, 1, 1, 1, true)).toBe(false);
+    expect(shouldAcceptCreateReceipt(1, 1, 2, 1, false)).toBe(false);
   });
 });

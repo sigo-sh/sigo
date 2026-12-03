@@ -35,6 +35,10 @@ export interface TerminalSessionPorts {
   connection: { current: ViewerConnection | null };
   visible(): boolean;
   preparing(): boolean;
+  /** 依赖的 core 或机器目标此刻失联（SIGO-257/259）：暂停输入，画面留着最后一帧。 */
+  coreLost(): boolean;
+  /** 失联恢复后的自动重附着（SIGO-257）：沿用接管仲裁，不抢别的设备持有的输入权。 */
+  recovery: boolean;
   fontSize(): number;
   fontFamily(): string;
   setAttempt: Dispatch<SetStateAction<number>>;
@@ -42,13 +46,19 @@ export interface TerminalSessionPorts {
   setGrid(grid: TerminalGrid | undefined): void;
   setError: Dispatch<SetStateAction<string>>;
   setNotice: Dispatch<SetStateAction<TakeoverNotice | undefined>>;
+  /** 恢复门控（SIGO-257）：新首帧与本次输入权就绪前为 true。 */
+  setRecoveryGated?: ((gated: boolean) => void) | undefined;
   reportViewers(viewers: readonly ControlHolder[]): void;
+  /** 每画出一屏新画面时上报（core 失联横幅显示最后一帧的时间）。 */
+  onFrame?: ((at: number) => void) | undefined;
   onConnectionEnd(): void;
 }
 
-/** 活着的连接：可见性与字体变更由窗格驱动，卸载时 dispose。 */
+/** 活着的连接：可见性、失联暂停与字体变更由窗格驱动，卸载时 dispose。 */
 export interface TerminalSession {
   applyVisibility(): void;
+  /** core 或机器目标失联：撤掉焦点与未提交的输入（输入层按 `coreLost` 暂停）。 */
+  applyCoreLost(): void;
   applyFont(): void;
   /** 让终端程序整屏重画；没有输入权时返回 false。 */
   redraw(): boolean;
@@ -63,6 +73,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   if (!hostElement || !inputViewport)
     return {
       applyVisibility() {},
+      applyCoreLost() {},
       applyFont() {},
       redraw: () => false,
       canRedraw: () => false,
@@ -156,6 +167,10 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       setError: (update) => ports.setError(update),
       setNotice: (update) => ports.setNotice(update),
       reportViewers: (viewers) => ports.reportViewers(viewers),
+      inputPaused: () => ports.coreLost(),
+      recovery: ports.recovery,
+      setRecoveryGated: (gated) => ports.setRecoveryGated?.(gated),
+      onFrame: (at) => ports.onFrame?.(at),
       expireHidden,
       remote:
         client.target.via === "relay"
@@ -193,6 +208,13 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     if (!visible) ports.reportViewers([]);
   }
 
+  function applyCoreLost() {
+    if (connection.current !== viewer || !ports.coreLost()) return;
+    viewer.terminal?.cancelComposition();
+    viewer.terminal?.blur();
+    discardInput();
+  }
+
   /** 字体和字号就地改视图；行列由舞台按新字宽重排（布局引擎 onGrid）。 */
   function applyFont() {
     if (connection.current !== viewer) return;
@@ -217,6 +239,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
 
   return {
     applyVisibility,
+    applyCoreLost,
     applyFont,
     redraw: () => viewer.localVt?.redraw() ?? false,
     canRedraw: () => viewer.localVt?.canRedraw() ?? false,

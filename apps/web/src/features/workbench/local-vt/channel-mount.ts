@@ -216,8 +216,10 @@ export class ChannelMount {
     const retry = answer.reason === "stale_epoch" || answer.reason === "not_held";
     if (!retry) {
       // 写不进、挂载已不在：只这一次算没发出（同一张图的其余分片随之撤回），之后的各等各的回执。
+      // 回执丢失（outcome_unknown，SIGO-260）：可能已写进终端，报结果未知，不重放。
       this.#uplink.forget(answer.token);
-      this.#reportUnsent(answer.token);
+      if (answer.reason === "outcome_unknown") this.#reportUnknown(answer.token);
+      else this.#reportUnsent(answer.token);
       return;
     }
     // 同一代次上之后发出的也会被拒：一起取回（同一张图的其余分片随之撤回）。
@@ -253,9 +255,12 @@ export class ChannelMount {
     this.#reportUnsent(...queued);
   }
 
-  /** 挂载结束：排队的与还没回执的都算没发出。 */
+  /**
+   * 挂载结束：排队的算没发出；已经发出、还没回执的结果未知（可能已写进终端，SIGO-260），
+   * 报 `unknown` 且不重放。
+   */
   end() {
-    this.#reportUnsent(...this.#uplink.takeInflight());
+    this.#reportUnknown(...this.#uplink.takeInflight());
     this.discard();
   }
 
@@ -297,6 +302,21 @@ export class ChannelMount {
       if (item.kind === "input") bytes += item.data.byteLength;
       else this.#rejectPaste(item.image.pasteId);
     if (bytes) this.#ports.post({ t: "unsent", mountId: this.id, bytes });
+  }
+
+  /** 已发出、回执丢失的输入合并成一条 `unknown`；图片各回一条粘贴结果未知。 */
+  #reportUnknown(...items: Sending[]) {
+    let bytes = 0;
+    for (const item of items)
+      if (item.kind === "input") bytes += item.data.byteLength;
+      else
+        this.#ports.post({
+          t: "paste",
+          mountId: this.id,
+          pasteId: item.image.pasteId,
+          result: "unknown",
+        });
+    if (bytes) this.#ports.post({ t: "unknown", mountId: this.id, bytes });
   }
 
   #rejectPaste(pasteId: number) {

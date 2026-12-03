@@ -60,6 +60,8 @@ export interface DesktopWorkbench {
    * Companion 的状态本身（由谁运行）经本机 API `/api/companion` 读。
    */
   onCompanionChange(listener: (serving: unknown) => void): () => void;
+  /** 主进程托管的 Companion 与终端 Host 退出/重启脱敏诊断日志（经 IPC 获取，供连接日志对话框合并展示）。 */
+  processLog?: () => Promise<unknown>;
   /** 「开机时在后台启动 Sigo」：读写系统登录项。 */
   loginItem: { state(): Promise<unknown>; set(openAtLogin: boolean): Promise<unknown> };
   /** 开机启动开关随账号自动改变时回调；返回取消订阅。 */

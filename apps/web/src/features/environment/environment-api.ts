@@ -127,7 +127,7 @@ export async function proveDevice(
 /** 工作台请求的持钥证明：本机主人不需要，经中继用本设备在这台电脑上的密钥签。 */
 export async function workbenchProof(
   client: EnvironmentClient,
-  purpose: "layout-read" | "layout-edit" | "observe" | "inbox",
+  purpose: "directory" | "layout-read" | "layout-edit" | "observe" | "inbox",
   signal?: AbortSignal,
 ) {
   if (client.target.via !== "relay") return {};

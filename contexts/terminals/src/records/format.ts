@@ -34,7 +34,8 @@ import type { TerminalReference } from "../reference.ts";
 //                    6 目标机返回的路径无法粘贴）
 //   0x48 end         reason u8 —— 通道结束原因，之后 Companion 关闭连接
 //   0x49 input_receipt mountId u32, seq u32, result u8（1 已写入、2 被拒）, reason u8（已写入为 0；被拒 1 代次过期、
-//                    2 本端未持有输入权、3 写不进终端、4 挂载已不在）—— 每条 input 与 image 分片恰好一条（SIGO-300）
+//                    2 本端未持有输入权、3 写不进终端、4 挂载已不在、5 写已发出但结果未知）—— 每条 input 与 image 分片
+//                    恰好一条（SIGO-300、SIGO-260）
 
 export const TERMINAL_RECORDS_VERSION = 1;
 /** WebSocket 子协议：版本不对时握手失败（426），不靠记录里协商。 */
@@ -110,10 +111,17 @@ export type PasteResult = (typeof PASTE_RESULTS)[number];
 
 /**
  * 输入被拒的原因（SIGO-300）：`stale_epoch` 记录的代次不是本挂载当前的租约代次（别处接管过）；`not_held` 本端
- * 没有输入权（未接管、租约挂起）；`unavailable` 写不进终端（core 连接断了）；`unmounted` 挂载已结束。
+ * 没有输入权（未接管、租约挂起）；`unavailable` 写不进终端（core 连接断了）；`unmounted` 挂载已结束；
+ * `outcome_unknown` 字节已交给 core 但回执丢失（SIGO-260），可能已经写进终端，客户端提示结果未知、不得重放。
  * 前两种客户端可以重新接管后重发。新原因只追加在末尾。
  */
-export const INPUT_REJECTIONS = ["stale_epoch", "not_held", "unavailable", "unmounted"] as const;
+export const INPUT_REJECTIONS = [
+  "stale_epoch",
+  "not_held",
+  "unavailable",
+  "unmounted",
+  "outcome_unknown",
+] as const;
 export type InputRejection = (typeof INPUT_REJECTIONS)[number];
 
 /** 一条输入记录的回执。 */

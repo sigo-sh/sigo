@@ -40,6 +40,14 @@ export interface LocalVtPorts {
   readonly setError: Dispatch<SetStateAction<string>>;
   readonly setNotice: Dispatch<SetStateAction<TakeoverNotice | undefined>>;
   readonly reportViewers: (viewers: readonly ControlHolder[]) => void;
+  /** 依赖的 core 或机器目标失联（SIGO-257/259）：输入暂停，画面留着最后一帧。 */
+  readonly inputPaused?: (() => boolean) | undefined;
+  /** 失联恢复后的自动重附着（SIGO-257）：首次接管沿用接管仲裁，别的设备持有时不抢。 */
+  readonly recovery?: boolean | undefined;
+  /** 恢复门控：新首帧与本次输入权就绪前为 true。 */
+  readonly setRecoveryGated?: ((gated: boolean) => void) | undefined;
+  /** 每画出一屏新画面时上报。 */
+  readonly onFrame?: ((at: number) => void) | undefined;
   readonly expireHidden: () => void;
   /**
    * 经中继的远程电脑（SIGO-293）：数据流按挂载策略挂卸（当前 Space 全挂、最近访问 8 个、每台电脑 2 MB/s），
@@ -82,6 +90,7 @@ export async function observeLocalVt(
     mount: () => stream.mount,
     model: () => stream.model,
     setError: ports.setError,
+    paused: () => ports.inputPaused?.() ?? false,
   });
   stream.connect(attention, input);
   const stopAttention = listenForAttention(ports, attention);

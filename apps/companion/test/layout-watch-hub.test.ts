@@ -1,40 +1,29 @@
-import type { CoreSession } from "@sigo/environment/server";
+import type { CoreSession, DocInvalidatedEvent } from "@sigo/environment/server";
 import type { LayoutDocument } from "@sigo/layout/contract";
 import { expect, test } from "vitest";
 
-import { LayoutWatchHub } from "../src/layout-watch.ts";
+import { LayoutWatchHub, type SharedDocInvalidationSource } from "../src/layout-watch.ts";
 
-// 布局推送 hub（SIGO-196 review F6）：多个窗口/标签页订同一个 core 时共用一条 core 订阅；
-// 逐个关闭消费方，最后一个离开才中止上游并允许下一次重新订阅。
+// 布局推送 hub（SIGO-196 review F6 / SIGO-264）：多个窗口/标签页订同一个 core 时共用一条共享事件监听；
+// 逐个关闭消费方，最后一个离开才卸载监听并允许下一次重新订阅。
 
-function fakeCore() {
+function fakeSharedSource() {
   let version = 1;
   let opens = 0;
   let aborts = 0;
-  const waiting = new Set<() => void>();
-  function wake() {
-    for (const resolve of waiting) resolve();
-  }
+  const listeners = new Set<(event: DocInvalidatedEvent) => void>();
+  const sharedEvents: SharedDocInvalidationSource = {
+    onDocInvalidated(listener) {
+      opens += 1;
+      listeners.add(listener);
+      return () => {
+        if (listeners.delete(listener)) aborts += 1;
+      };
+    },
+  };
   const documents = {
     read: async () => ({ version, value: { spaces: [] } as LayoutDocument }),
     write: async () => ({ kind: "conflict" as const }),
-    async *watch(_name: string, signal: AbortSignal) {
-      opens += 1;
-      try {
-        yield;
-        while (!signal.aborted) {
-          await new Promise<void>((resolve) => {
-            waiting.add(resolve);
-            signal.addEventListener("abort", () => resolve(), { once: true });
-          });
-          waiting.delete(resolveOf(waiting));
-          if (signal.aborted) return;
-          yield;
-        }
-      } finally {
-        aborts += 1;
-      }
-    },
   };
   const core = {
     coreId: "core-1",
@@ -53,6 +42,9 @@ function fakeCore() {
     kill: () => {
       throw new Error("unused");
     },
+    label: () => {
+      throw new Error("unused");
+    },
     screen: () => {
       throw new Error("unused");
     },
@@ -65,17 +57,21 @@ function fakeCore() {
   } as unknown as CoreSession;
   return {
     core,
+    sharedEvents,
     counts: () => ({ opens, aborts }),
-    /** 外部客户端写一版并通知订阅。 */
+    /** 外部客户端写一版并通过共享事件源发出 doc 失效信号。 */
     async write() {
       version += 1;
-      wake();
+      for (const listener of listeners) {
+        listener({
+          coreId: "core-1",
+          docName: "herdr-app",
+          version,
+          reason: "event",
+        });
+      }
     },
   };
-}
-
-function resolveOf(waiting: Set<() => void>) {
-  return waiting.values().next().value ?? (() => undefined);
 }
 
 async function nextWithin<T>(generator: AsyncGenerator<T>, ms = 2000) {
@@ -87,9 +83,9 @@ async function nextWithin<T>(generator: AsyncGenerator<T>, ms = 2000) {
   ]);
 }
 
-test("两个订阅者共用一条 core 订阅，逐个释放后上游才关闭", async () => {
-  const fake = fakeCore();
-  const hub = new LayoutWatchHub();
+test("两个订阅者共用一条共享失效监听，逐个释放后上游才卸载", async () => {
+  const fake = fakeSharedSource();
+  const hub = new LayoutWatchHub(fake.sharedEvents);
   const abortA = new AbortController();
   const abortB = new AbortController();
   const a = await hub.subscribe(fake.core, abortA.signal);
@@ -111,7 +107,7 @@ test("两个订阅者共用一条 core 订阅，逐个释放后上游才关闭",
   b.close();
   await expect.poll(() => fake.counts().aborts).toBe(1);
 
-  // 全部离开后重新订阅会新建上游。
+  // 全部离开后重新订阅会重新挂接共享监听。
   const abortC = new AbortController();
   const c = await hub.subscribe(fake.core, abortC.signal);
   expect((await nextWithin(c.snapshots)).value).toMatchObject({ version: 3 });

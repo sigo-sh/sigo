@@ -1,23 +1,22 @@
 import { isRelayId } from "@sigo/relay/contract";
-import {
-  terminalDirectorySchema,
-  type InboxEntry,
-  type TerminalDirectory,
-  type TerminalInbox,
-} from "@sigo/terminals/contract";
-import { skipToken, useQueries, useQuery } from "@tanstack/react-query";
+import type { InboxEntry, TerminalDirectory, TerminalInbox } from "@sigo/terminals/contract";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { accountEnvironmentsQuery, accountSessionQuery } from "../account/account-session.ts";
 import { useDesktopAccount, useDesktopEnvironments } from "../desktop/use-desktop.ts";
-import { computerClient, type EnvironmentClient } from "../environment/environment-api.ts";
-import { readRemoteEnvironment } from "../environment/use-environment.ts";
+import { computerClient } from "../environment/environment-api.ts";
+import {
+  useEnvironmentProjection,
+  useEnvironmentProjections,
+  type EnvironmentProjectionStoreState,
+} from "../environment/environment-projection.ts";
 import type { InboxState } from "../inbox/inbox-api.ts";
 import { useWorkbench } from "./workbench-context.ts";
 
-// 侧栏按电脑汇总（路线文档「电脑与 core」、SIGO-112）：登录账号后桌面和本机浏览器列出账号下所有电脑，
-// 本机直连，其他电脑经 Web 的中继客户端读目录、布局（含仓库投影）和 Inbox（桌面与本机浏览器同一套，
-// SIGO-163、SIGO-167）；未登录时只有本机，不显示筛选。托管 Web 一页只打开一台电脑，就是这一台。
+// 侧栏按电脑汇总（路线文档「电脑与 core」、SIGO-112 / SIGO-262）：登录账号后桌面和本机浏览器列出账号下所有电脑，
+// 本机与账号下其他电脑统一共享 `/api/environment/stream` 投影流（与主区共用同一份模块级 store，不再做周期性
+// `/api/terminals` 轮询）。托管 Web 一页只打开一台电脑，就是这一台。
 
 export type ComputerStatus =
   /** 读得到目录。 */
@@ -72,29 +71,23 @@ export function computerStatus(
   return loaded || listedOnline ? "online" : "offline";
 }
 
-/** 另一台电脑的目录多久读一次：经中继，在线点和 Space 列表都靠它。 */
-const REMOTE_DIRECTORY_POLL_MS = 10_000;
-/** 主区看另一台电脑时，本机目录多久读一次。 */
-const LOCAL_DIRECTORY_POLL_MS = 5_000;
-
-/** 主区在看别的电脑时读本机目录：桌面经协议、本机浏览器经同源 `/api`，都是本机 Companion 的本机主人接口。 */
-async function readLocalDirectory(client: EnvironmentClient, signal: AbortSignal) {
-  return terminalDirectorySchema.parse(
-    await client.api.post("/api/terminals", { json: {}, signal }).json(),
-  );
-}
-
-/**
- * 经中继读账号下另一台电脑的目录（桌面与本机浏览器同一套）：与主区打开电脑同一套接入（设备钥在 IndexedDB，
- * 首次经 grant），等待批准、被拒归成组头的失败原因。
- */
-async function readRelayDirectory(client: EnvironmentClient, signal: AbortSignal) {
-  const state = await readRemoteEnvironment(client, "terminals", signal);
-  if (state.kind === "directory") return state.directory;
-  if (state.kind === "approval")
-    throw new ComputerUnavailable("approval_pending", state.waiting.code);
-  if (state.kind === "refused") throw new ComputerUnavailable(state.reason);
-  throw new ComputerUnavailable("unavailable");
+function projectionComputerStatus(
+  stream: EnvironmentProjectionStoreState | undefined,
+  listedOnline: boolean,
+): ComputerStatus {
+  if (!stream) return listedOnline ? "online" : "offline";
+  if (stream.status === "approval") return "approval";
+  if (stream.status === "refused" || stream.status === "disconnected") return "refused";
+  if (
+    stream.status === "error" ||
+    stream.streamDisconnected ||
+    stream.coreUnavailable ||
+    stream.projection?.localCore.state === "unreachable" ||
+    stream.projection?.localCore.state === "reconnecting"
+  ) {
+    return "offline";
+  }
+  return stream.projection || listedOnline ? "online" : "offline";
 }
 
 /**
@@ -135,44 +128,36 @@ export function useComputers(
 } {
   const workbench = useWorkbench();
   const { host, local: currentIsLocal, environmentId, localEnvironmentId } = workbench;
-  // 本机浏览器（有本机环境连接、没有 Host）：账号下的其他电脑经 Web 的中继客户端读。
   const localBrowser = !host && localEnvironmentId !== undefined;
   const browser = useBrowserAccountComputers(localBrowser ? workbench.service : undefined);
   const desktopSignedIn = useDesktopAccount().data?.kind === "signed_in";
   const desktopListed = useDesktopEnvironments(desktopSignedIn).data?.environments ?? [];
   const signedIn = host ? desktopSignedIn : browser.signedIn;
-  // 主区正在看的另一台电脑；主区是本机（或在托管 Web 上）时为 undefined。
   const remoteInMain = (host || localBrowser) && !currentIsLocal ? environmentId : undefined;
   const remotes = !signedIn
     ? []
     : host
       ? desktopListed.filter(({ self }) => !self)
       : browser.listed.filter(({ id }) => id !== localEnvironmentId);
-  const local = useQuery({
-    queryKey: ["computer-directory", "local"],
-    queryFn: ({ signal }) => {
-      if (localEnvironmentId === undefined) throw new Error("No local environment.");
-      return readLocalDirectory(computerClient(workbench, localEnvironmentId), signal);
-    },
-    enabled: Boolean(remoteInMain),
-    retry: false,
-    refetchInterval: LOCAL_DIRECTORY_POLL_MS,
-  });
-  const directories = useQueries({
-    queries: remotes.map(({ id }) => ({
-      queryKey: ["computer-directory", id],
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        readRelayDirectory(computerClient(workbench, id), signal),
-      // 本机浏览器主区那台由工作台自己读，侧栏不再并行接入一次；桌面侧栏照读，组头据此显示失联。
+
+  const localClient =
+    localEnvironmentId !== undefined ? computerClient(workbench, localEnvironmentId) : undefined;
+  const subscribeLocalSidebar = Boolean(remoteInMain && localClient);
+  const localProjection = useEnvironmentProjection(
+    localClient ?? workbench.client,
+    host,
+    subscribeLocalSidebar,
+  );
+
+  // 所有远端电脑与主区共享同一份 `/api/environment/stream` store，零周期性 `/api/terminals` 轮询。
+  const remoteStreams = useEnvironmentProjections(
+    remotes.map(({ id }) => ({
+      client: computerClient(workbench, id),
+      host,
       enabled: host || id !== remoteInMain,
-      retry: false,
-      // 被拒（撤销、拒绝批准、账号里没有）后不再自己轮询：等用户在组头点「重试」再接入一次。
-      refetchInterval: ({ state }: { state: { error: unknown } }) =>
-        state.error instanceof ComputerUnavailable && REFUSALS.has(state.error.reason)
-          ? false
-          : REMOTE_DIRECTORY_POLL_MS,
     })),
-  });
+  );
+
   // 托管 Web：一页只列主区这台电脑。
   if (!host && !localBrowser)
     return {
@@ -191,7 +176,14 @@ export function useComputers(
           ]
         : [],
     };
-  const localDirectory = remoteInMain ? local.data : current;
+
+  const localDirectory = remoteInMain ? localProjection.projection?.directory : current;
+  const localSidebarError =
+    localProjection.status === "error" ||
+    localProjection.streamDisconnected ||
+    localProjection.coreUnavailable ||
+    localProjection.projection?.localCore.state === "unreachable" ||
+    localProjection.projection?.localCore.state === "reconnecting";
   const self = desktopListed.find(({ self }) => self);
   const computers: Computer[] = [];
   if (localDirectory || !remoteInMain)
@@ -200,15 +192,16 @@ export function useComputers(
       name: localDirectory?.name || "这台电脑",
       local: true,
       current: !remoteInMain,
-      status: (remoteInMain ? local.isError : currentError) ? "offline" : "online",
+      status: (remoteInMain ? localSidebarError : currentError) ? "offline" : "online",
       approvalCode: undefined,
       directory: localDirectory,
     });
   remotes.forEach(({ id, name, online }, index) => {
-    const query = directories[index];
+    const stream = remoteStreams[index];
     const inMain = id === remoteInMain;
     const directory =
-      query?.data ?? (inMain && current?.environmentId === id ? current : undefined);
+      stream?.projection?.directory ??
+      (inMain && current?.environmentId === id ? current : undefined);
     computers.push({
       environmentId: id,
       name,
@@ -219,8 +212,8 @@ export function useComputers(
           ? "offline"
           : inMain && !host && current
             ? "online"
-            : computerStatus(query?.error, online, Boolean(query?.data)),
-      approvalCode: query?.error instanceof ComputerUnavailable ? query.error.code : undefined,
+            : projectionComputerStatus(stream, online),
+      approvalCode: stream?.approval?.waiting.code,
       directory,
     });
   });
@@ -272,7 +265,6 @@ export function mergeInboxes(
   const inbox: TerminalInbox | undefined = inboxes.length
     ? {
         entries,
-        // 降级说明（没有 agent 上报）只在所有电脑都没有 Inbox 条目时显示。
         fallback: entries.length === 0 && fallbacks.length ? fallbacks : null,
         ...(handoff && { handoff }),
       }

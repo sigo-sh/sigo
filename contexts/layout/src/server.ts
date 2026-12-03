@@ -1,4 +1,4 @@
-import { CoreIdentityChangedError } from "@sigo/environment/server";
+import { isWriteOutcomeUnknown } from "@sigo/environment/server";
 import { HERDR_SEEN_LABEL } from "@sigo/terminals/contract";
 
 import {
@@ -22,11 +22,6 @@ export interface CoreDocuments {
     version: number,
     value: LayoutDocument,
   ): Promise<{ kind: "result"; value: unknown } | { kind: "conflict" }>;
-  /**
-   * 文档变化通知：订阅和 core 补发快照时先给一次，之后每次写入再给一次；不带内容。
-   * 没有这一项的环境（旧版 Companion）不支持推送，调用方退回轮询。
-   */
-  watch?(name: string, signal: AbortSignal): AsyncGenerator<void>;
 }
 
 export type EditResult =
@@ -35,57 +30,6 @@ export type EditResult =
 
 export async function readLayout(documents: CoreDocuments): Promise<LayoutSnapshot> {
   return layoutSnapshotSchema.parse(await documents.read(DOCUMENT));
-}
-
-/** 断线后重连的间隔：先快后慢，最多 5 秒一次。 */
-const WATCH_RETRY_MIN_MS = 250;
-const WATCH_RETRY_MAX_MS = 5000;
-
-function waitFor(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted) return resolve();
-    const timer = setTimeout(done, ms);
-    function done() {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", done);
-      resolve();
-    }
-    signal.addEventListener("abort", done, { once: true });
-  });
-}
-
-/**
- * 布局推送：先读当前快照，之后 core 的文档通知一到就重读并给出新快照。
- * 版本没变（重复通知、自己写入后的回执）不重复给；断线或重连时按最新文档补读，
- * 重连前发生过变化也能补上。环境不支持文档通知时什么都不给，调用方退回轮询。
- */
-export async function* watchLayout(
-  documents: CoreDocuments,
-  signal: AbortSignal,
-): AsyncGenerator<LayoutSnapshot> {
-  if (!documents.watch) return;
-  let last = -1;
-  let delay = WATCH_RETRY_MIN_MS;
-  while (!signal.aborted) {
-    try {
-      // 每次订阅（包括重连）core 都会先给一次通知，正好用来补读断开期间的变化。
-      for await (const _ of documents.watch(DOCUMENT, signal)) {
-        const snapshot = await readLayout(documents);
-        delay = WATCH_RETRY_MIN_MS;
-        if (snapshot.version === last) continue;
-        last = snapshot.version;
-        yield snapshot;
-      }
-    } catch (error) {
-      if (signal.aborted) return;
-      // 连上的 core 换了身份：重连到旧 socket 也不会再给出这个 core 的文档，结束生成器让 hub 标 done、
-      // 客户端退回查询轮询并按目录换到新 core（SIGO-195 review C5）。
-      if (error instanceof CoreIdentityChangedError) return;
-    }
-    if (signal.aborted) return;
-    await waitFor(delay, signal);
-    delay = Math.min(delay * 2, WATCH_RETRY_MAX_MS);
-  }
 }
 
 export async function editLayout(
@@ -491,7 +435,8 @@ export async function createTerminal(
   try {
     placed = await placeWithRetry(documents, intent, started.address, started.cwd, snapshot);
   } catch (error) {
-    await reclaim(launcher, started.address);
+    // 写布局（doc.set）已发出但回执丢失时，布局可能已经落盘，不能误杀刚开的终端。
+    if (!isWriteOutcomeUnknown(error)) await reclaim(launcher, started.address);
     throw error;
   }
   if (!placed.placed) await reclaim(launcher, started.address);

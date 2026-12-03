@@ -229,13 +229,33 @@ test("主线程接管不了（窗格已不可见）：等重发的输入丢弃�
   expect(inputs()).toEqual(["1:a", "2:d"]);
 });
 
-test("挂载结束时还没回执的输入算没发出", () => {
-  const { mount, posted, control } = setup();
+test("挂载结束时已发出未回执的输入结果未知（SIGO-260）：报 unknown、不报没发出，也不重放", () => {
+  const { mount, posted, control, inputs } = setup();
   mount.size(80, 24);
   control("self", 1);
   mount.input(bytes("ab"));
   mount.end();
-  expect(posted).toContainEqual({ t: "unsent", mountId: 7, bytes: 2 });
+  expect(posted).toContainEqual({ t: "unknown", mountId: 7, bytes: 2 });
+  expect(posted.some((message) => message.t === "unsent")).toBe(false);
+  expect(inputs()).toEqual(["1:ab"]);
+});
+
+test("Companion 回执写入结果未知（outcome_unknown）：报 unknown，不重新接管也不重发", () => {
+  const { mount, sent, posted, control, inputs } = setup();
+  mount.size(80, 24);
+  control("self", 1);
+  mount.input(bytes("abc"));
+  mount.receipt({
+    kind: "input_receipt",
+    mountId: 7,
+    seq: 1,
+    result: "rejected",
+    reason: "outcome_unknown",
+  });
+  expect(posted).toContainEqual({ t: "unknown", mountId: 7, bytes: 3 });
+  expect(posted.some((message) => message.t === "retake" || message.t === "unsent")).toBe(false);
+  expect(inputs()).toEqual(["1:abc"]);
+  expect(sent.filter((record) => record.kind === "take")).toEqual([]);
 });
 
 const png = (size: number) => ({

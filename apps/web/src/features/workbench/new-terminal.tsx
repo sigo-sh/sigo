@@ -1,7 +1,7 @@
 import { layoutIds } from "@sigo/layout/contract";
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
-import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import {
   Alert,
@@ -17,10 +17,15 @@ import {
   SegmentedToggleGroup,
   SegmentedToggleGroupItem,
 } from "../../ui/index.ts";
-import { computerClient } from "../environment/environment-api.ts";
+import { computerClient, environmentKey } from "../environment/environment-api.ts";
 import { computerSpaces } from "./computer-spaces.ts";
 import { keepCloseFocus } from "./focus-return.ts";
-import { layoutQuery, useLayout } from "./layout-api.ts";
+import {
+  layoutQuery,
+  LayoutWriteOutcomeUnknown,
+  LayoutWriteUnsent,
+  useLayout,
+} from "./layout-api.ts";
 import {
   canSplit,
   createTerminalIntent,
@@ -28,10 +33,13 @@ import {
   isRunPresetId,
   parseWorktreeDraft,
   presetOf,
+  reconcileTerminalCreation,
   RUN_PRESETS,
+  shouldAcceptCreateReceipt,
   terminalTargets,
   type CurrentPlace,
   type FocusedPane,
+  type PendingTerminalCreation,
   type PlacementChoice,
   type RunPresetId,
   type DialogComputer,
@@ -138,23 +146,110 @@ export function NewTerminalDialog({
   const [placement, setPlacement] = useState<PlacementChoice>(initialPlacement);
   const splittable = canSplit(target, focused);
   const where: PlacementChoice = splittable ? placement : "tab";
-  // 每次打开弹窗用一个 id：同一次的重试不会开出第二个终端（环境按 id 去重）。
-  const [id] = useState(() => crypto.randomUUID());
+  // 每次打开弹窗用一个 id：同一次的重试不会开出第二个终端（环境按 id 去重）；
+  // 核对确认未创建后由用户手动发起新一次提交时，重置为新 id。
+  const [id, setId] = useState(() => crypto.randomUUID());
+  const queryClient = useQueryClient();
   const layoutComputer = target?.environmentId ?? computers[0]?.environmentId;
-  const { layout, edit } = useLayout(
-    layoutComputer ? computerClient(workbench, layoutComputer) : undefined,
-    target?.coreId ?? "",
-  );
+  const activeComputerClient = layoutComputer
+    ? computerClient(workbench, layoutComputer)
+    : undefined;
+  const {
+    layout,
+    edit,
+    refresh: refreshLayout,
+  } = useLayout(activeComputerClient, target?.coreId ?? "");
   const checked = presetOf(command);
   const [worktreeDraft, setWorktreeDraft] = useState<WorktreeDraft>();
   // 落点换到没有仓库的 Space（主目录）时，新建 worktree 不再适用。
   const drafting = target?.worktree ? worktreeDraft : undefined;
   const [draftProblem, setDraftProblem] = useState("");
   const [rejection, setRejection] = useState<string>();
+  const [pendingUnknown, setPendingUnknown] = useState<PendingTerminalCreation>();
+  const [manualRecheckDone, setManualRecheckDone] = useState(false);
+
+  const requestSeqRef = useRef(0);
+  const activeGenerationRef = useRef<number | undefined>(undefined);
+  const hasPendingUnknownRef = useRef(false);
+
+  const pendingComputer = pendingUnknown
+    ? computers.find(({ environmentId }) => environmentId === pendingUnknown.environmentId)
+    : target
+      ? computers.find(({ environmentId }) => environmentId === target.environmentId)
+      : computers[0];
+  const activeCoreStatus = pendingComputer?.coreStatus;
+  const activeGeneration = activeCoreStatus?.generation;
+  const hasPendingUnknown = pendingUnknown !== undefined;
+
+  useEffect(() => {
+    activeGenerationRef.current = activeGeneration;
+    hasPendingUnknownRef.current = hasPendingUnknown;
+  }, [activeGeneration, hasPendingUnknown]);
+
+  const pendingDirectoryCore = pendingUnknown
+    ? pendingComputer?.cores.find(({ coreId }) => coreId === pendingUnknown.coreId)
+    : undefined;
+  const pendingSyncedAt = activeCoreStatus?.lastSyncedAt ?? undefined;
+  const syncedByStatus =
+    pendingUnknown !== undefined &&
+    activeCoreStatus !== undefined &&
+    activeCoreStatus.state === "connected" &&
+    activeCoreStatus.freshness === "fresh" &&
+    ((pendingUnknown.startedGeneration !== undefined &&
+      activeCoreStatus.generation > pendingUnknown.startedGeneration) ||
+      (pendingSyncedAt !== undefined &&
+        pendingUnknown.baselineSyncedAt !== undefined &&
+        pendingSyncedAt > pendingUnknown.baselineSyncedAt));
+
+  // 进入结果未知态后，主动触发一次只读目录与布局核对（绝不重发创建请求）。
+  useEffect(() => {
+    if (!pendingUnknown || !activeComputerClient) return;
+    let cancelled = false;
+    const targetClient = activeComputerClient;
+    const identity = environmentKey(targetClient.target);
+    refreshLayout();
+    void queryClient
+      .invalidateQueries({ queryKey: ["environment", "terminals", identity] })
+      .then(async () => {
+        if (cancelled) return;
+        // 触发一次显式只读目录核对，处理单次 RPC 超时但控制连接未断的场景。
+        if (targetClient.target.via === "local") {
+          await targetClient.api
+            .post("/api/terminals", { json: { refresh: true } })
+            .json()
+            .catch(() => undefined);
+        }
+        if (!cancelled) {
+          refreshLayout();
+          setManualRecheckDone(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pendingUnknown, activeComputerClient, queryClient, refreshLayout]);
+
+  const reconciliation = pendingUnknown
+    ? reconcileTerminalCreation(pendingUnknown, {
+        directoryCore: pendingDirectoryCore,
+        layout: layout.data,
+        coreStatus: activeCoreStatus,
+        directorySyncedAfterUnknown: syncedByStatus || manualRecheckDone,
+      })
+    : undefined;
 
   function submit(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
     if (!target || !layout.data || edit.isPending) return;
+    // 结果未知尚未核对完成，或已从目录/布局确认终端存在时，禁止重复提交创建。
+    if (
+      pendingUnknown &&
+      reconciliation &&
+      (reconciliation.status === "checking" ||
+        reconciliation.status === "found_in_layout" ||
+        reconciliation.status === "found_in_directory")
+    )
+      return;
     let newWorktree;
     if (drafting) {
       const parsed = parseWorktreeDraft(drafting);
@@ -163,33 +258,96 @@ export function NewTerminalDialog({
     }
     setDraftProblem("");
     setRejection(undefined);
+    const nextId =
+      pendingUnknown && reconciliation?.status === "not_found" ? crypto.randomUUID() : id;
+    if (nextId !== id) setId(nextId);
+    setPendingUnknown(undefined);
+    setManualRecheckDone(false);
+
     const name = event ? new FormData(event.currentTarget).get("name") : undefined;
+    const taskName = typeof name === "string" ? name.trim() : "";
     const intent = createTerminalIntent({
-      id,
+      id: nextId,
       target,
       placement: where,
       focused,
       command,
-      name: typeof name === "string" ? name : "",
+      name: taskName,
       newWorktree,
     });
     if (!intent) return;
+
+    const requestSeq = ++requestSeqRef.current;
+    const targetComputer = computers.find(
+      ({ environmentId }) => environmentId === target.environmentId,
+    );
+    const startedGeneration = targetComputer?.coreStatus?.generation;
+    const baselineSyncedAt = targetComputer?.coreStatus?.lastSyncedAt ?? undefined;
+    const targetCore = targetComputer?.cores.find(({ coreId }) => coreId === target.coreId);
+    const knownAddresses = (targetCore?.terminals ?? []).map(({ address }) => address);
+    const { tabId, paneId } = layoutIds(intent);
+    const pendingCandidate: PendingTerminalCreation = {
+      requestSeq,
+      startedGeneration,
+      baselineSyncedAt,
+      knownAddresses,
+      environmentId: target.environmentId,
+      coreId: target.coreId,
+      spaceId: target.spaceId,
+      tabId: intent.placement.kind === "tab" ? tabId : focused?.tabId,
+      paneId,
+      name: taskName || undefined,
+      layoutVersion: layout.data.version,
+    };
+
     saveLastRun(checked);
     edit.mutate(
       { version: layout.data.version, intent },
       {
         onSuccess: ({ obsolete }) => {
+          if (
+            !shouldAcceptCreateReceipt(
+              requestSeqRef.current,
+              requestSeq,
+              activeGenerationRef.current,
+              startedGeneration,
+              hasPendingUnknownRef.current,
+            )
+          ) {
+            return;
+          }
           if (obsolete) return;
-          const { tabId, paneId } = layoutIds(intent);
           onCreated({
             environmentId: target.environmentId,
             coreId: target.coreId,
             spaceId: target.spaceId,
-            tabId: intent.placement.kind === "tab" ? tabId : focused?.tabId,
+            tabId: pendingCandidate.tabId,
             paneId,
           });
         },
         onError: async (error) => {
+          if (requestSeq !== requestSeqRef.current || hasPendingUnknownRef.current) return;
+          // 断链重连可能先于 504 outcome_unknown 回执推进代次；只要仍是当前请求，结果未知必须进入目录核对。
+          if (error instanceof LayoutWriteOutcomeUnknown) {
+            setManualRecheckDone(false);
+            setPendingUnknown(pendingCandidate);
+            return;
+          }
+          if (
+            !shouldAcceptCreateReceipt(
+              requestSeqRef.current,
+              requestSeq,
+              activeGenerationRef.current,
+              startedGeneration,
+              hasPendingUnknownRef.current,
+            )
+          ) {
+            return;
+          }
+          if (error instanceof LayoutWriteUnsent) {
+            setRejection("创建请求未发出，请检查连接后重试。");
+            return;
+          }
           if (!(error instanceof HTTPError)) return;
           const body: unknown = await error.response
             .clone()
@@ -203,12 +361,53 @@ export function NewTerminalDialog({
   }
 
   let problem = "";
-  if (!targets.length && layouts.every(({ data }) => data))
+  let outcomeBanner:
+    | {
+        readonly tone: "default" | "destructive";
+        readonly text: string;
+        readonly openCreated?: CreatedTerminal;
+      }
+    | undefined;
+  if (pendingUnknown && reconciliation) {
+    if (reconciliation.status === "checking") {
+      outcomeBanner = {
+        tone: "default",
+        text: "创建结果未知，正在从共享目录核对，请勿重复创建。",
+      };
+    } else if (reconciliation.status === "found_in_layout") {
+      outcomeBanner = {
+        tone: "default",
+        text: "已在共享目录与布局中确认终端已创建。",
+        openCreated: {
+          environmentId: pendingUnknown.environmentId,
+          coreId: pendingUnknown.coreId,
+          spaceId: pendingUnknown.spaceId,
+          tabId: reconciliation.tabId ?? pendingUnknown.tabId,
+          paneId: reconciliation.paneId,
+        },
+      };
+    } else if (reconciliation.status === "found_in_directory") {
+      outcomeBanner = {
+        tone: "default",
+        text: `已在共享目录中发现新建终端（${reconciliation.address}），请勿重复创建。`,
+      };
+    } else {
+      outcomeBanner = {
+        tone: "destructive",
+        text: "连接恢复后已从共享目录核对，未发现新建终端；如需创建可重新提交。",
+      };
+    }
+  } else if (!targets.length && layouts.every(({ data }) => data))
     problem = "这台电脑上还没有 Space，先在侧栏新建一个。";
   else if (draftProblem) problem = draftProblem;
   else if (layout.isError) problem = "读不到这个 Space 的布局，稍后重试。";
   else if (edit.error) problem = rejection ?? "没有建成，请重试。";
   else if (edit.data?.obsolete) problem = "要拆分的窗格已经不在了，请重新选择放在哪。";
+
+  const submitBlockedByUnknown =
+    pendingUnknown !== undefined &&
+    reconciliation !== undefined &&
+    reconciliation.status !== "not_found";
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -331,6 +530,15 @@ export function NewTerminalDialog({
               </SegmentedToggleGroup>
             </div>
 
+            {outcomeBanner && (
+              <Alert
+                variant={outcomeBanner.tone}
+                data-slot="create-outcome-banner"
+                data-outcome={reconciliation?.status ?? "unknown"}
+              >
+                <AlertDescription>{outcomeBanner.text}</AlertDescription>
+              </Alert>
+            )}
             {problem && (
               <Alert variant="destructive">
                 <AlertDescription>{problem}</AlertDescription>
@@ -343,19 +551,29 @@ export function NewTerminalDialog({
               终端跑在 core 里，关掉窗口也不会停
             </span>
             <Button type="button" variant="secondary" onClick={onClose}>
-              取消
+              {reconciliation?.status === "found_in_directory" ? "关闭" : "取消"}
             </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={!target || !layout.data || edit.isPending}
-              loading={edit.isPending}
-            >
-              创建{" "}
-              <Kbd className="bg-transparent text-current opacity-70">
-                {isApple ? "⌘↵" : "Ctrl+↵"}
-              </Kbd>
-            </Button>
+            {outcomeBanner?.openCreated ? (
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => onCreated(outcomeBanner.openCreated!)}
+              >
+                打开新终端
+              </Button>
+            ) : (
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={!target || !layout.data || edit.isPending || submitBlockedByUnknown}
+                loading={edit.isPending || reconciliation?.status === "checking"}
+              >
+                {reconciliation?.status === "not_found" ? "重新创建" : "创建"}{" "}
+                <Kbd className="bg-transparent text-current opacity-70">
+                  {isApple ? "⌘↵" : "Ctrl+↵"}
+                </Kbd>
+              </Button>
+            )}
           </div>
         </form>
       </DialogContent>

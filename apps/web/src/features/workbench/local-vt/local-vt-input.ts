@@ -2,7 +2,12 @@
 // 编码后直接写进数据通道；没有输入权时先接管，之后的字节在通道 worker 里排到回执之后（ADR-0016 修订）。
 // 鼠标上报只在本端持有时编码（SIGO-288）；图片粘贴整张交给数据通道，Companion 落盘后按代次写路径（ADR-0027）。
 import type { TerminalInput } from "@sigo/terminal-view";
-import { checkTerminalImageSize, terminalImagePasteResult } from "@sigo/terminals/client";
+import {
+  checkTerminalImageSize,
+  ImagePasteFailure,
+  terminalImageNotice,
+  terminalImagePasteResult,
+} from "@sigo/terminals/client";
 import { terminalImageTypeSchema, type PasteResult } from "@sigo/terminals/contract";
 import type { Dispatch, SetStateAction } from "react";
 
@@ -32,12 +37,14 @@ export interface InputPorts {
   readonly mount: () => LocalMount | undefined;
   readonly model: () => ScreenModel | undefined;
   readonly setError: Dispatch<SetStateAction<string>>;
+  /** 依赖的 core 或机器目标失联（SIGO-257/259）：除松开外的输入都不送、不接管。 */
+  readonly paused: () => boolean;
 }
 
 export class LocalVtInput {
   readonly #ports: InputPorts;
   /** 等 Companion 回结果的图片粘贴。 */
-  readonly #pastes = new Map<number, (result: PasteResult) => void>();
+  readonly #pastes = new Map<number, (result: PasteResult | "unknown") => void>();
 
   constructor(ports: InputPorts) {
     this.#ports = ports;
@@ -48,7 +55,11 @@ export class LocalVtInput {
     const model = this.#ports.model();
     const { kind, key } = input;
     // 窗格藏起来（切到别的标签）之后只放行松开：已送达的按下要在原终端收到一次松开。
-    if (!model || (key?.action !== "release" && this.#ports.element.closest("[inert], [hidden]")))
+    if (
+      !model ||
+      (key?.action !== "release" &&
+        (this.#ports.paused() || this.#ports.element.closest("[inert], [hidden]")))
+    )
       return;
     if (kind === "mouse") return this.#mouse(input, model);
     const { attention } = this.#ports;
@@ -105,10 +116,10 @@ export class LocalVtInput {
     const data = new Uint8Array(await image.arrayBuffer());
     signal.throwIfAborted();
     const target = this.#ports.mount();
-    if (!target) return terminalImagePasteResult("rejected");
+    if (!target || this.#ports.paused()) return terminalImagePasteResult("rejected");
     this.#ports.attention.takeForInput();
     const pasteId = target.pasteImage(type.data, bracketed, data);
-    const result = await new Promise<PasteResult>((resolve) => {
+    const result = await new Promise<PasteResult | "unknown">((resolve) => {
       this.#pastes.set(pasteId, resolve);
       signal.addEventListener(
         "abort",
@@ -118,11 +129,13 @@ export class LocalVtInput {
         { once: true },
       );
     });
+    // 路径可能已写进终端（SIGO-260）：报结果未知，不重发。
+    if (result === "unknown") throw new ImagePasteFailure(terminalImageNotice.unknown);
     return terminalImagePasteResult(result);
   };
 
   /** Companion 回了一次图片粘贴的结果。 */
-  pasted(pasteId: number, result: PasteResult): void {
+  pasted(pasteId: number, result: PasteResult | "unknown"): void {
     this.#pastes.get(pasteId)?.(result);
     this.#pastes.delete(pasteId);
   }

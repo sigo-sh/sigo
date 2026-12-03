@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { isCoreFailure, type CoreSessions } from "@sigo/environment/server";
+import { isCoreFailure, isWriteOutcomeUnknown, type CoreSessions } from "@sigo/environment/server";
 
 import {
   MAX_VIEWERS,
@@ -300,7 +300,7 @@ export class TerminalControl {
     session: string,
     reference: ControlVersion & ControlReceipt,
     grid: TerminalGrid,
-  ): "accepted" | "conflict" | "unavailable" {
+  ): "accepted" | "conflict" | "unavailable" | "unknown" {
     return this.#send(session, reference, { kind: "resize", ...grid });
   }
 
@@ -332,7 +332,7 @@ export class TerminalControl {
     session: string,
     reference: ControlVersion & ControlReceipt,
     data: Uint8Array,
-  ): "accepted" | "conflict" | "unavailable" {
+  ): "accepted" | "conflict" | "unavailable" | "unknown" {
     return this.#send(session, reference, { kind: "data", data });
   }
 
@@ -340,11 +340,17 @@ export class TerminalControl {
     session: string,
     reference: ControlVersion & ControlReceipt,
     command: { kind: "data"; data: Uint8Array } | ({ kind: "resize" } & TerminalGrid),
-  ): "accepted" | "conflict" | "unavailable" {
+  ): "accepted" | "conflict" | "unavailable" | "unknown" {
     const held = this.#heldLease(session, reference);
     if (!held) return "conflict";
     const { group, lease, active } = held;
-    if (!active.send(command)) return "unavailable";
+    try {
+      if (!active.send(command)) return "unavailable";
+    } catch (error) {
+      // 写已发出但回执丢失（SIGO-260）：结果未知，调用方不得自动重放。
+      if (isWriteOutcomeUnknown(error)) return "unknown";
+      return "unavailable";
+    }
     if (command.kind === "data")
       this.#record(group.key, { holder: lease.holder, at: Date.now(), input: null });
     return "accepted";
@@ -380,11 +386,12 @@ export class TerminalControl {
     holder: ControlHolder,
     input: QuickReplyInput,
     signal: AbortSignal,
-  ): Promise<"sent" | "unavailable"> {
+  ): Promise<"sent" | "unavailable" | "unknown"> {
     try {
       const core = await findLiveTerminal(this.coreSessions, this.environmentId, reference, signal);
       await core.input(reference.address, coreInputOf(input), signal);
     } catch (error) {
+      if (isWriteOutcomeUnknown(error)) return "unknown";
       if (!isTerminalUnavailable(error)) throw error;
       return "unavailable";
     }

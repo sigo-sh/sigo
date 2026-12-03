@@ -4,6 +4,7 @@ import { GitBranch, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { Button, SpaceTile, StatusDot, toast } from "../../ui/index.ts";
+import { reconnectEnvironmentProjection } from "../environment/environment-projection.ts";
 import { clearWaitingApproval } from "../environment/remote-access.ts";
 import {
   computerSpaces,
@@ -13,6 +14,7 @@ import {
 } from "./computer-spaces.ts";
 import type { Computer, ComputerStatus } from "./computers.ts";
 import { creationIdFor, spaceCreationFailure, useCreateSpace } from "./create-space.ts";
+import { isDirectoryStale } from "./directory-freshness.ts";
 import { useFocusReturn } from "./focus-return.ts";
 import { useFocusedTerminal, useFocusedTerminalCwd } from "./focused-terminal.ts";
 import { layoutQuery } from "./layout-api.ts";
@@ -78,6 +80,7 @@ export function ComputerSpaces({
   // 被拒后组头不再自己轮询；用户在这里重试时忘掉等待中的批准（被拒绝的那次），重新读这台电脑的目录、重新接入。
   async function retry() {
     if (client.target.via === "relay") clearWaitingApproval(client.target);
+    await reconnectEnvironmentProjection(client, { force: true });
     await queryClient.invalidateQueries({ queryKey: ["computer-directory", environmentId] });
   }
   const spaces = computerSpaces(
@@ -224,6 +227,16 @@ export function ComputerSpaces({
         <StatusDot status={header.dot} variant="dot" title={header.label} />
         <span className="sr-only">{header.label}</span>
         <span className="min-w-0 flex-1 truncate">{name}</span>
+        {isDirectoryStale(directory) && (
+          <span
+            role="status"
+            data-slot="directory-freshness"
+            data-freshness={directory?.freshness}
+            className="flex-none text-caption text-fg-muted"
+          >
+            待同步
+          </span>
+        )}
         {canCreate && (
           <button
             type="button"

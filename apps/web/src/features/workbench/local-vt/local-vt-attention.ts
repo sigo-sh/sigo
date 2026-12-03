@@ -33,6 +33,10 @@ export interface AttentionPorts {
   readonly setError: Dispatch<SetStateAction<string>>;
   readonly setNotice: Dispatch<SetStateAction<TakeoverNotice | undefined>>;
   readonly reportViewers: (viewers: readonly ControlHolder[]) => void;
+  /** 失联恢复后的自动重附着（SIGO-257）：首次获得注意时别的设备持有就不接管。 */
+  readonly recovery?: boolean | undefined;
+  /** 恢复门控：新首帧与本次输入权就绪前为 true。 */
+  readonly setRecoveryGated?: ((gated: boolean) => void) | undefined;
   /** 此刻的数据流挂载（远程电脑卸下、断线重挂期间没有）。 */
   readonly mount: () => LocalMount | undefined;
   /** core 回报的 PTY 尺寸。 */
@@ -73,9 +77,26 @@ export class LocalVtAttention {
   #preparing = false;
   /** 点击兜底：等程序按新尺寸重画完（通道 worker 回 `redrawn`）。 */
   readonly #redraws = new Set<() => void>();
+  /**
+   * 恢复门控（SIGO-257）：失联恢复后的自动重附着，新首帧、控制状态与本次输入权都就绪前为 true。
+   * 期间首次获得注意沿用接管仲裁：别的设备持有就不接管（只有用户再输入才接管）。
+   */
+  #recovering: boolean;
+  /** 这次挂载已收到过控制状态。 */
+  #controlled = false;
 
   constructor(ports: AttentionPorts) {
     this.#ports = ports;
+    this.#recovering = ports.recovery === true;
+    if (this.#recovering) ports.setRecoveryGated?.(true);
+  }
+
+  /** 恢复门控：画面已出来、控制状态已知、没有接管在途时解除。 */
+  #settleRecovery() {
+    if (!this.#recovering) return;
+    if (!this.#ports.viewer.painted || !this.#controlled || this.#takingId !== undefined) return;
+    this.#recovering = false;
+    this.#ports.setRecoveryGated?.(false);
   }
 
   get presented(): boolean {
@@ -125,6 +146,7 @@ export class LocalVtAttention {
   reset(): void {
     this.#takingId = undefined;
     this.#owner = "none";
+    this.#controlled = false;
     this.#preparing = false;
     this.#presizeId = undefined;
     this.#settlePresize?.();
@@ -170,6 +192,8 @@ export class LocalVtAttention {
   /** 控制状态变了（含接管与预定尺寸的回执）。 */
   control(event: ControlEvent): void {
     this.#owner = event.owner;
+    const firstControl = !this.#controlled;
+    this.#controlled = true;
     if (event.takeId !== 0 && event.takeId === this.#presizeId) this.#presizeAnswered(event);
     if (event.takeId !== 0 && event.takeId === this.#takingId) this.#takeAnswered(event);
     const { setNotice, viewer, reportViewers } = this.#ports;
@@ -186,6 +210,9 @@ export class LocalVtAttention {
       this.#presized = false;
     }
     if (viewer.visible) reportViewers(event.viewers);
+    // 恢复期间第一份控制状态到了：之前留着的获得注意按仲裁兑现。
+    if (firstControl && this.#recovering && this.#attending) this.claim(true);
+    this.#settleRecovery();
   }
 
   #presizeAnswered(event: ControlEvent) {
@@ -315,9 +342,22 @@ export class LocalVtAttention {
   claim(force = false): void {
     if (!this.#shown() || !hasAttention()) {
       this.#attending = false;
+      this.#settleRecovery();
       return;
     }
     if (this.#takingId !== undefined) return;
+    if (this.#recovering) {
+      // 恢复期间先等第一份控制状态；别的设备持有时不抢（SIGO-257），用户再输入才接管。
+      if (!this.#controlled) {
+        if (force) this.#attending = true;
+        return;
+      }
+      if (this.#owner === "other") {
+        this.#attending = false;
+        this.#settleRecovery();
+        return;
+      }
+    }
     if (this.#unbanner !== undefined) {
       // 正等提示条撤掉：这期间的尺寸变化不按旧高度接管。
       if (force) this.#attending = true;
@@ -337,6 +377,7 @@ export class LocalVtAttention {
     }
     this.#attending = false;
     this.#claimGrid(force, this.#laidOut ?? preferredGrid(container, view));
+    this.#settleRecovery();
   }
 
   #claimGrid(force: boolean, target: TerminalGrid) {

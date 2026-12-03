@@ -1,5 +1,6 @@
 import type { InboxTarget } from "@sigo/notifications/contract";
 import type { InboxRequest } from "@sigo/terminals/contract";
+import * as Network from "expo-network";
 import {
   addNotificationResponseReceivedListener,
   clearLastNotificationResponse,
@@ -7,7 +8,7 @@ import {
   getLastNotificationResponse,
   type NotificationResponse,
 } from "expo-notifications";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AppState, Keyboard } from "react-native";
 
 import { flushPendingMarks, OPEN_QUICK_REPLY } from "./notification-actions.ts";
@@ -46,6 +47,48 @@ export function useForeground(): { active: boolean; resume: number } {
     return () => subscription.remove();
   }, []);
   return foreground;
+}
+
+/** 网络恢复信号：断网后重新连通时递增 `reconnectEpoch`，驱动环境投影流和终端立即重连对齐快照。 */
+export function useNetworkReconnect(): { online: boolean; reconnectEpoch: number } {
+  const [state, setState] = useState({ online: true, reconnectEpoch: 0 });
+  const wasOffline = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    const apply = (next: {
+      isConnected?: boolean | null;
+      isInternetReachable?: boolean | null;
+    }) => {
+      if (!active) return;
+      const online = next.isConnected !== false && next.isInternetReachable !== false;
+      const recovered = online && wasOffline.current;
+      wasOffline.current = !online;
+      setState((current) => {
+        if (current.online === online && !recovered) return current;
+        return {
+          online,
+          reconnectEpoch: recovered ? current.reconnectEpoch + 1 : current.reconnectEpoch,
+        };
+      });
+    };
+
+    if (typeof Network.getNetworkStateAsync === "function") {
+      void Network.getNetworkStateAsync()
+        .then(apply)
+        .catch(() => undefined);
+    }
+    const subscription =
+      typeof Network.addNetworkStateListener === "function"
+        ? Network.addNetworkStateListener(apply)
+        : undefined;
+    return () => {
+      active = false;
+      subscription?.remove();
+    };
+  }, []);
+
+  return state;
 }
 
 export interface PushInbox {

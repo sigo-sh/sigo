@@ -191,6 +191,8 @@ export class LocalVtStream {
       }
       case "unsent":
         return this.#parts.ports.setError("输入没有发出。");
+      case "unknown":
+        return this.#parts.ports.setError("输入结果未知，请先核对终端。");
       case "paste":
         return this.#input.pasted(event.pasteId, event.result);
       case "clipboard":
@@ -305,6 +307,7 @@ export class LocalVtStream {
     if (this.#parts.ports.signal.aborted) return;
     if (this.#model?.sync()) {
       this.#parts.ports.viewer.terminal?.refresh();
+      this.#parts.ports.onFrame?.(Date.now());
       this.#detachViewport?.historySynced();
       const restore = this.#restoreReflow;
       if (restore && (restore.run() || performance.now() > restore.until))

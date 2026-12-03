@@ -16,13 +16,19 @@ import {
   type SplitPreview,
   type SplitResize,
 } from "./layout-tree.tsx";
+import {
+  isMachineTargetIdentityMismatch,
+  isMachineTargetOffline,
+  machineTargetPaneBarText,
+} from "./machine-target-status.ts";
 import { PaneAttentionBar, PaneExitBar } from "./pane-chrome.tsx";
 import { usePaneInbox } from "./pane-inbox.ts";
 import { PaneContextMenu, PaneMenuButton, type PaneMenuProps } from "./pane-menu.tsx";
 import { agentLabel } from "./pane-status.ts";
 import { paneTerminals } from "./tab-status.ts";
-import { TerminalObserver, type TerminalChrome } from "./terminal-observer.tsx";
+import { TerminalObserver, type TargetLoss, type TerminalChrome } from "./terminal-observer.tsx";
 import { countPanelCommit } from "./terminal-test-hooks.ts";
+import { useNow } from "./use-now.ts";
 import { usePaneFontSize } from "./use-pane-font-size.ts";
 import { useComputerClient } from "./workbench-context.ts";
 import type { PanePosition } from "./workspace-position.ts";
@@ -34,6 +40,7 @@ import { worktreeNameAt } from "./worktree-rows.ts";
 // 日常 core 实测 `.scratch/sigo-282/real-core-bench`），React Compiler 只记忆组件内部，挡不住父组件对每个标签重建元素。
 
 type Terminal = TerminalDirectory["cores"][number]["terminals"][number];
+type Machine = NonNullable<TerminalDirectory["cores"][number]["machine"]>;
 
 /** 窗格对工作区的操作：工作区每次提交后换上最新实现，引用本身不变（标签面板的 memo 才不会因回调失效）。 */
 export interface PaneActionHandlers {
@@ -115,6 +122,10 @@ export interface TabPanelProps {
   repository: RepositoryProjection | undefined;
   /** 本机 core 断开后恢复的次数：换 key 重新挂载窗格。 */
   recoveries: number;
+  /** 这个 core 是 `hc machine` 目标时的目标状态：单目标掉线只暂停这些窗格（SIGO-259）。 */
+  machine: Machine | undefined;
+  /** 该机器目标断开后恢复的次数：只换这些窗格的 key 重新附着。 */
+  machineRecoveries: number;
   actions: PaneActions;
 }
 
@@ -136,6 +147,8 @@ export const WorkspaceTabPanel = memo(function WorkspaceTabPanel({
   terminals,
   repository,
   recoveries,
+  machine,
+  machineRecoveries,
   actions,
 }: TabPanelProps) {
   const host = useRef<HTMLDivElement>(null);
@@ -180,12 +193,13 @@ export const WorkspaceTabPanel = memo(function WorkspaceTabPanel({
           const viewportKey = `sigo:viewport:${JSON.stringify([environmentId, coreId, tab.id, node.id, address])}`;
           return (
             <WorkspacePane
-              // 本机 core 断开后恢复：换 key 重新挂载，窗格重新连上终端流。
-              key={`${viewportKey}:${recoveries}`}
+              // 本机 core 或该机器目标断开后恢复：换 key 重新挂载，窗格重新连上终端流。
+              key={`${viewportKey}:${recoveries}:${machineRecoveries}`}
               viewportKey={viewportKey}
               node={node}
               reference={{ environmentId, coreId, address: address ?? "" }}
               entry={terminals.find((item) => item.address === address)}
+              machineTarget={machine && { machine, recoveries: machineRecoveries }}
               repository={repository}
               focused={focused === node.id}
               pane={{ spaceId, tabId: tab.id, paneId: node.id }}
@@ -221,6 +235,7 @@ function WorkspacePane({
   node,
   reference,
   entry,
+  machineTarget,
   repository,
   focused,
   visible,
@@ -241,6 +256,8 @@ function WorkspacePane({
   node: LayoutNode;
   reference: { environmentId: string; coreId: string; address: string };
   entry: Terminal | undefined;
+  /** 仅当窗格属于 `hc machine` 目标时传入，用于单目标断线隔离与独立恢复重附着。 */
+  machineTarget: { machine: Machine; recoveries: number } | undefined;
   /** 当前 Space 所在仓库的投影；副标题的 worktree 和后续 F5 数据从这里取。 */
   repository: RepositoryProjection | undefined;
   focused: boolean;
@@ -266,7 +283,21 @@ function WorkspacePane({
   // 进程已退出（DeskStatePanes）：保留画面，底部给退出码、「重新运行」和「关闭窗格」。
   const exited = entry?.state === "finished" && !!address;
   const coreLink = useCoreLink();
-  const lost = Boolean(coreLink.computer);
+  const now = useNow();
+  const machine = machineTarget?.machine;
+  const targetLoss: TargetLoss | undefined =
+    machine && isMachineTargetOffline(machine)
+      ? {
+          scope: "machine_target",
+          name: machine.name,
+          state: machine.state,
+          since: machine.since,
+          message: machineTargetPaneBarText(machine, now),
+          allowRetry: !isMachineTargetIdentityMismatch(machine),
+          retry: refreshTerminals,
+        }
+      : undefined;
+  const lost = Boolean(coreLink.computer) || Boolean(targetLoss);
   const client = useComputerClient(reference.environmentId);
   const rerun = useMutation({
     mutationFn: () => rerunTerminal(client, reference),
@@ -313,7 +344,7 @@ function WorkspacePane({
           title={title}
           meta={
             offline
-              ? (coreLink.computer?.name ?? "")
+              ? (targetLoss?.name ?? coreLink.computer?.name ?? "")
               : [agentLabel(reported?.agent ?? null), worktree]
                   .filter((part): part is string => Boolean(part))
                   .join(" · ")
@@ -362,13 +393,15 @@ function WorkspacePane({
       reference={reference}
       title={title}
       inboxEntry={reported}
-      onConnectionEnd={refreshTerminals}
+      onConnectionEnd={coreLink.probeEnvironment ?? refreshTerminals}
       frame={frame}
       cardFocused={focused}
       visible={visible}
       exited={exited}
       pane={pane}
       onViewers={onViewers}
+      targetLoss={targetLoss}
+      recovered={(machineTarget?.recoveries ?? 0) > 0}
     />
   ) : (
     frame(undefined, <p role="status">{address ? `终端已不可用（${address}）` : "窗格没有内容"}</p>)

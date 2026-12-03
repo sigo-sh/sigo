@@ -10,6 +10,7 @@ import { accountApi } from "../account/account-api.ts";
 import type { EnvironmentConnection } from "./connection.ts";
 import { loadOrCreateDevice } from "./device-key.ts";
 import { mobileDeviceLabel } from "./device-label.ts";
+import { resetEnvironmentProjectionStores } from "./environment-projection.ts";
 import { AccessRefused, joinEnvironment } from "./join.ts";
 import { countRelayTraffic } from "./relay-traffic.ts";
 import { sessionConnection } from "./session-connection.ts";
@@ -145,7 +146,8 @@ export function pinnedRelayConnection(
   return connection;
 }
 
-/** 退出账号后丢掉缓存的连接（AccessSession、账号 JWT）。设备钥保留，下次登录仍是同一台受信设备。 */
+/** 退出账号后丢掉缓存的连接（AccessSession、账号 JWT）与共享环境投影流。设备钥保留，下次登录仍是同一台受信设备。 */
 export function forgetRelayConnections(): void {
+  resetEnvironmentProjectionStores();
   connections.clear();
 }

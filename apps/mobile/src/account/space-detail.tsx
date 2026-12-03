@@ -3,6 +3,10 @@ import type { TerminalDirectory, TerminalReference } from "@sigo/terminals/contr
 import { useEffect } from "react";
 import { BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
 
+import type {
+  ComputerConnectionBanner,
+  SpaceMachineIssue,
+} from "../environment/connection-scope.ts";
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
 import type { TerminalPlace } from "../terminal-link.ts";
 import {
@@ -26,6 +30,8 @@ export function SpaceDetail({
   layout,
   loading,
   failed,
+  banner,
+  machineIssue,
   active,
   onRetry,
   onBack,
@@ -36,6 +42,10 @@ export function SpaceDetail({
   layout: LayoutView | undefined;
   loading: boolean;
   failed: boolean;
+  /** 环境级连接/目录同步横幅（环境传输中断、本机 core 失联、目录滞后）。 */
+  banner?: ComputerConnectionBanner | undefined;
+  /** 当前 Space 所属机器目标故障（仅影响本机器目标，不波及本机与其他目标）。 */
+  machineIssue?: SpaceMachineIssue | undefined;
   /** Spaces 可见且在前台；终端页盖住它时不抢 Android 返回。 */
   active: boolean;
   onRetry: () => void;
@@ -91,11 +101,32 @@ export function SpaceDetail({
           className="gap-2"
         />
       )}
-      {failed && (
-        <Callout tone="neutral" action={{ label: "重试", onPress: onRetry }} testID="space-retry">
-          布局暂时读不到，正在重连。恢复后会自动显示最新布局。
+      {banner && (
+        <Callout
+          tone={banner.tone}
+          alert={banner.scope === "transport" || banner.scope === "local_core"}
+          testID={`space-banner-${banner.scope}`}
+        >
+          {`${banner.title}。${banner.detail}`}
         </Callout>
       )}
+      {machineIssue && (
+        <Callout
+          tone={machineIssue.state === "identity_mismatch" ? "destructive" : "warning"}
+          alert
+          testID="space-machine-issue"
+        >
+          {`${machineIssue.title}。${machineIssue.detail}`}
+        </Callout>
+      )}
+      {failed &&
+        !machineIssue &&
+        banner?.scope !== "transport" &&
+        banner?.scope !== "local_core" && (
+          <Callout tone="neutral" action={{ label: "重试", onPress: onRetry }} testID="space-retry">
+            布局暂时读不到，正在重连。恢复后会自动显示最新布局。
+          </Callout>
+        )}
       {tabs.map((tab) => (
         <TabSection
           key={tab.id}

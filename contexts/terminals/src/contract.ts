@@ -1,9 +1,16 @@
+import {
+  directoryFreshnessSchema,
+  localCoreStatusSchema,
+  type DirectoryFreshness,
+  type LocalCoreStatus,
+} from "@sigo/environment/contract";
 import { z } from "zod";
 
 import { controlHolderSchema } from "./control-holder.ts";
 import { terminalProgramSchema } from "./programs.ts";
 import { referencePart, terminalReferenceSchema, type TerminalReference } from "./reference.ts";
 
+export type { DirectoryFreshness, LocalCoreStatus };
 export { terminalProgramSchema, type TerminalProgram } from "./programs.ts";
 export { shownTitle, tabLabel, type TabLabelTerminal } from "./tab-label.ts";
 
@@ -61,18 +68,28 @@ export const coreMachineSchema: z.ZodObject<{
   id: z.ZodString;
   name: z.ZodString;
   state: z.ZodString;
+  rawState: z.ZodOptional<z.ZodNullable<z.ZodString>>;
   since: z.ZodNullable<z.ZodNumber>;
   why: z.ZodNullable<z.ZodString>;
   host: z.ZodNullable<z.ZodString>;
   version: z.ZodNullable<z.ZodString>;
+  generation: z.ZodOptional<z.ZodNumber>;
+  lastSyncedAt: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+  expectedId: z.ZodOptional<z.ZodString>;
+  actualId: z.ZodOptional<z.ZodString>;
 }> = z.object({
   id: referencePart,
   name: z.string().min(1).max(256),
   state: z.string().min(1).max(32),
+  rawState: z.string().min(1).max(32).nullable().optional(),
   since: z.number().int().nonnegative().nullable(),
   why: z.string().max(4096).nullable(),
   host: z.string().max(256).nullable(),
   version: z.string().max(64).nullable(),
+  generation: z.number().int().nonnegative().optional(),
+  lastSyncedAt: z.number().int().nonnegative().nullable().optional(),
+  expectedId: referencePart.optional(),
+  actualId: referencePart.optional(),
 });
 export type TerminalMachine = z.infer<typeof coreMachineSchema>;
 
@@ -80,6 +97,7 @@ export const coreDirectorySchema: z.ZodObject<{
   coreId: z.ZodString;
   name: z.ZodDefault<z.ZodString>;
   machine: z.ZodOptional<typeof coreMachineSchema>;
+  freshness: z.ZodOptional<typeof directoryFreshnessSchema>;
   terminals: z.ZodArray<typeof terminalSchema>;
 }> = z.object({
   coreId: referencePart,
@@ -87,17 +105,25 @@ export const coreDirectorySchema: z.ZodObject<{
   name: z.string().max(256).default(""),
   /** 远端 `hc machine` 目标；本机 core 不带。 */
   machine: coreMachineSchema.optional(),
+  /** 该目标目录的新鲜度；单次目录读取超时但 core 会话仍活时为 `stale`。 */
+  freshness: directoryFreshnessSchema.optional(),
   terminals: z.array(terminalSchema),
 });
 
 export const terminalDirectorySchema: z.ZodObject<{
   environmentId: z.ZodString;
   name: z.ZodDefault<z.ZodString>;
+  freshness: z.ZodOptional<typeof directoryFreshnessSchema>;
+  coreStatus: z.ZodOptional<typeof localCoreStatusSchema>;
   cores: z.ZodArray<typeof coreDirectorySchema>;
 }> = z.object({
   environmentId: referencePart,
   /** 电脑名（环境的主机名，与挂账号时同一来源），侧栏 Spaces 分组头显示它。 */
   name: z.string().max(64).default(""),
+  /** 本环境目录投影的整体新鲜度；任一本机 core 正在待同步时为 `stale` 或 `syncing`。 */
+  freshness: directoryFreshnessSchema.optional(),
+  /** 本机 core 共享控制会话状态；供工作台区分目录待同步与 core 真失联。 */
+  coreStatus: localCoreStatusSchema.optional(),
   cores: z.array(coreDirectorySchema),
 });
 

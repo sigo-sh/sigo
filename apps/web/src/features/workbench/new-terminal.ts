@@ -1,6 +1,9 @@
+import type { LocalCoreStatus } from "@sigo/environment/contract";
+import type { LayoutView } from "@sigo/layout/client";
 import {
   newWorktreeSchema,
   type LayoutIntent,
+  type LayoutNode,
   type NewWorktree,
   type TerminalPlacement,
 } from "@sigo/layout/contract";
@@ -18,9 +21,10 @@ export interface TargetComputer {
   name: string;
 }
 
-/** 弹窗里可选的一台电脑：电脑名和它的 core 列表。 */
+/** 弹窗里可选的一台电脑：电脑名、core 列表，以及可选的本机 core 会话状态（用于结果未知后的核对）。 */
 export interface DialogComputer extends TargetComputer {
   cores: TerminalDirectory["cores"];
+  coreStatus?: LocalCoreStatus | undefined;
 }
 
 /**
@@ -34,7 +38,14 @@ export function dialogComputers(
   const listed = computers.find(({ environmentId }) => environmentId === current.environmentId);
   const others = computers.flatMap(({ environmentId, name, status, directory }) =>
     environmentId !== current.environmentId && status === "online" && directory?.cores.length
-      ? [{ environmentId, name, cores: directory.cores }]
+      ? [
+          {
+            environmentId,
+            name,
+            cores: directory.cores,
+            ...(directory.coreStatus && { coreStatus: directory.coreStatus }),
+          },
+        ]
       : [],
   );
   return [
@@ -42,6 +53,7 @@ export function dialogComputers(
       environmentId: current.environmentId,
       name: listed?.name || current.name || "这台电脑",
       cores: current.cores,
+      ...(current.coreStatus && { coreStatus: current.coreStatus }),
     },
     ...others,
   ];
@@ -262,4 +274,129 @@ export function createFailure(code: unknown): string | undefined {
     worktreeFailure(code) ??
     (Object.hasOwn(ACCESS_FAILURES, code) ? ACCESS_FAILURES[code] : undefined)
   );
+}
+
+/** 写操作发出后丢失回执时保留的待核对创建意图（SIGO-260）。 */
+export interface PendingTerminalCreation {
+  readonly requestSeq: number;
+  readonly startedGeneration: number | undefined;
+  readonly baselineSyncedAt?: number | undefined;
+  readonly knownAddresses: readonly string[];
+  readonly environmentId: string;
+  readonly coreId: string;
+  readonly spaceId: string;
+  readonly tabId: string | undefined;
+  readonly paneId: string;
+  readonly name: string | undefined;
+  readonly layoutVersion: number;
+}
+
+export type TerminalCreationReconciliation =
+  | { readonly status: "checking" }
+  | {
+      readonly status: "found_in_layout";
+      readonly paneId: string;
+      readonly tabId: string | undefined;
+      readonly address: string | undefined;
+    }
+  | {
+      readonly status: "found_in_directory";
+      readonly address: string;
+      readonly title: string;
+    }
+  | { readonly status: "not_found" };
+
+function findPaneInNode(node: LayoutNode, paneId: string): LayoutNode | undefined {
+  if (node.type === "block") return node.id === paneId ? node : undefined;
+  if (node.type !== "row" && node.type !== "column") return undefined;
+  for (const child of node.children ?? []) {
+    const matched = findPaneInNode(child, paneId);
+    if (matched) return matched;
+  }
+  return undefined;
+}
+
+/**
+ * 结合恢复后的共享目录与共享布局核对结果未知的创建终端请求（SIGO-260）：
+ * 1. 目标 `paneId` 已出现在共享布局中 -> `found_in_layout`（可直接打开，不再重发）；
+ * 2. 目标 `core` 共享目录中出现发起前不存在的新终端 -> `found_in_directory`（`terminal.run` 已生效，阻止重复创建）；
+ * 3. 连接尚未恢复或未拿到进入结果未知后的新鲜目录快照 -> `checking`；
+ * 4. 恢复并同步新目录快照后仍无匹配 -> `not_found`（由用户决定是否重试）。
+ */
+export function reconcileTerminalCreation(
+  pending: PendingTerminalCreation,
+  input: {
+    directoryCore: TerminalDirectory["cores"][number] | undefined;
+    layout: LayoutView | undefined;
+    coreStatus: LocalCoreStatus | undefined;
+    directorySyncedAfterUnknown: boolean;
+  },
+): TerminalCreationReconciliation {
+  for (const space of input.layout?.value?.spaces ?? []) {
+    if (space.id !== pending.spaceId) continue;
+    for (const tab of space.tabs) {
+      const pane = findPaneInNode(tab.root, pending.paneId);
+      if (pane) {
+        return {
+          status: "found_in_layout",
+          paneId: pending.paneId,
+          tabId: tab.id,
+          address: pane.content?.terminal,
+        };
+      }
+    }
+  }
+
+  const known = new Set(pending.knownAddresses);
+  const added = (input.directoryCore?.terminals ?? []).filter(
+    (terminal) => !known.has(terminal.address),
+  );
+  if (added.length > 0) {
+    const matched =
+      (pending.name
+        ? added.find(
+            (terminal) => terminal.title === pending.name || terminal.name === pending.name,
+          )
+        : undefined) ??
+      added.find((terminal) => terminal.state === "live") ??
+      added[0];
+    if (matched) {
+      return {
+        status: "found_in_directory",
+        address: matched.address,
+        title: matched.title || matched.name || matched.address,
+      };
+    }
+  }
+
+  const connected = !input.coreStatus || input.coreStatus.state === "connected";
+  const fresh =
+    (!input.coreStatus || input.coreStatus.freshness === "fresh") &&
+    (!input.directoryCore?.freshness || input.directoryCore.freshness === "fresh");
+  if (!connected || !fresh || !input.directorySyncedAfterUnknown) {
+    return { status: "checking" };
+  }
+  return { status: "not_found" };
+}
+
+/**
+ * 拦截迟到的旧创建回执：只有当前仍是同一请求、未转入结果未知核对且会话代次未推进时才接受回执。
+ */
+export function shouldAcceptCreateReceipt(
+  activeRequestSeq: number,
+  receiptRequestSeq: number,
+  activeGeneration: number | undefined,
+  startedGeneration: number | undefined,
+  hasPendingUnknown: boolean,
+): boolean {
+  if (receiptRequestSeq !== activeRequestSeq) return false;
+  if (hasPendingUnknown) return false;
+  if (
+    startedGeneration !== undefined &&
+    activeGeneration !== undefined &&
+    activeGeneration !== startedGeneration
+  ) {
+    return false;
+  }
+  return true;
 }

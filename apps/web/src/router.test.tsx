@@ -1,10 +1,12 @@
 import type { AccountSession } from "@sigo/accounts/contract";
+import { ENVIRONMENT_STREAM_PATH } from "@sigo/environment/contract";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { DesktopWorkbench } from "./features/desktop/desktop-workbench.ts";
+import { resetEnvironmentProjectionStores } from "./features/environment/environment-projection.ts";
 import { createAppRouter, detectRouterContext, type RouterContext } from "./router.tsx";
 
 // 路由工厂：注入假的 router context（壳、预置会话的 QueryClient），用 memory history 导航，不起浏览器。
@@ -457,8 +459,9 @@ describe("本机环境连接 × Host 两个维度（ADR-0014）", () => {
     const history = createMemoryHistory({ initialEntries: [`/computers/${LOCAL}`] });
     render(<RouterProvider router={createAppRouter(localBrowser(), history)} />);
     expect(await screen.findByRole("heading", { name: "需要重新打开本机工作台" })).toBeVisible();
-    expect(calls).toContainEqual({ url: "/api/terminals", body: "{}" });
+    expect(calls).toContainEqual({ url: ENVIRONMENT_STREAM_PATH, body: "{}" });
     expect(calls.some(({ url }) => url === "/api/challenge")).toBe(false);
+    resetEnvironmentProjectionStores();
   });
 });
 

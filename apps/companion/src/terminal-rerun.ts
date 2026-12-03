@@ -1,4 +1,8 @@
-import type { CoreSession, CoreSessions } from "@sigo/environment/server";
+import {
+  isWriteOutcomeUnknown,
+  type CoreSession,
+  type CoreSessions,
+} from "@sigo/environment/server";
 import { layoutShowsTerminal, readLayout, replaceTerminal } from "@sigo/layout/server";
 import type { TerminalReference } from "@sigo/terminals/contract";
 import { rerunTerminal, TerminalUnavailable } from "@sigo/terminals/server";
@@ -55,7 +59,7 @@ async function rerunInLayout(
   try {
     replaced = await replaceTerminal(core.documents(signal), reference.address, address);
   } catch (error) {
-    await removeTerminal(core, address);
+    if (!isWriteOutcomeUnknown(error)) await removeTerminal(core, address);
     throw error;
   }
   if (!replaced) {

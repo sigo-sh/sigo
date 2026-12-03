@@ -32,7 +32,12 @@ import {
 import { fromByteArray } from "react-native-quick-base64";
 
 import { EnvironmentError } from "./environment-api.ts";
+import {
+  findMachineForCore,
+  resolveTerminalConnectionIssue,
+} from "./environment/connection-scope.ts";
 import type { EnvironmentConnection } from "./environment/connection.ts";
+import type { MobileEnvironmentProjectionState } from "./environment/environment-projection.ts";
 import { AccessRefused, type AccessRefusal } from "./environment/join.ts";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
 import { TerminalDetailHeader } from "./split/terminal-detail-header.tsx";
@@ -91,7 +96,10 @@ type Operation = "take" | "resize" | "send";
 type ChannelCommand = { kind: "data"; bytes: Uint8Array } | ({ kind: "resize" } & TerminalGrid);
 
 interface Viewer {
+  attemptId: number;
   signal: AbortSignal;
+  streamId?: string;
+  firstFrameReceived: boolean;
   cancelClipboard?: () => void;
   /** 这个终端页的数据通道（ADR-0028），打开后才有。 */
   channel?: TerminalChannel;
@@ -116,6 +124,7 @@ interface Viewer {
 function writable(viewer: Viewer) {
   return (
     !viewer.signal.aborted &&
+    viewer.firstFrameReceived &&
     viewer.control?.owner === "self" &&
     viewer.control.epoch === viewer.heldEpoch
   );
@@ -152,6 +161,8 @@ function fitsGrid(current: TerminalGrid | undefined, grid: TerminalGrid) {
 export function TerminalObserver({
   link,
   environment,
+  environmentState,
+  active = true,
   title,
   place,
   hint,
@@ -173,6 +184,10 @@ export function TerminalObserver({
 }: {
   link: TerminalLink;
   environment: EnvironmentConnection;
+  /** 来自共享环境投影流的连接与四范围状态；未传时仅按单窗格观察流判定。 */
+  environmentState?: MobileEnvironmentProjectionState | undefined;
+  /** 当前页面是否在前台可见；为 false 时安全中止观察流省电，保持原生视图挂载并保留最后画面。 */
+  active?: boolean | undefined;
   /** 已知的终端标题；没有时页面用地址兜底。 */
   title: string;
   /** 真实工作目录和电脑名；没有时副标题回落地址 · core。 */
@@ -213,6 +228,7 @@ export function TerminalObserver({
 }) {
   const terminal = useRef<TerminalSurface>(null);
   const viewer = useRef<Viewer | undefined>(undefined);
+  const attemptSeq = useRef(0);
   const clipboard = useRef<TerminalClipboardOperation | undefined>(undefined);
   const { pasteNotice, setPasteNotice, isCurrentPaste, rememberPaste } = clipboardFeedback;
   const draftSelection = useRef<DraftSelection | undefined>(undefined);
@@ -228,6 +244,7 @@ export function TerminalObserver({
   const [viewport, setViewport] = useState(initialViewport);
   const [observedGrid, setObservedGrid] = useState<GridMetrics>();
   const [status, setStatus] = useState<keyof typeof statusLabels>("connecting");
+  const [autoReconnect, setAutoReconnect] = useState(0);
   const [control, setControl] = useState<{
     owner: ChannelControl["owner"];
     holder?: ControlHolder | undefined;
@@ -256,18 +273,63 @@ export function TerminalObserver({
   const [retryExhausted, setRetryExhausted] = useState(false);
   const failed = status !== "connecting" && status !== "observing";
   const reconnecting = status === "connecting" && lastFrameAt !== undefined;
+  const machineStatus = findMachineForCore(environmentState?.projection, link.reference.coreId);
+  const connectionIssue = resolveTerminalConnectionIssue({
+    transport: environmentState?.transport,
+    localCore: environmentState?.projection?.localCore,
+    machine: machineStatus,
+    paneStatus: status,
+  });
+  const upstreamBlocked =
+    connectionIssue !== undefined &&
+    (connectionIssue.scope === "machine_target" || connectionIssue.scope === "local_core");
+  const identityMismatch = Boolean(connectionIssue?.identityMismatch);
+  const inputBlocked =
+    status !== "observing" || connectionProbe || Boolean(connectionIssue?.blocking);
   const [screenText, setScreenText] = useState<string>();
   const accessRequired = useEffectEvent(onAccessRequired);
+  const prevUpstreamBlocked = useRef(false);
+  const lastEnvRecoveries = useRef(environmentState?.recoveries ?? 0);
+
+  // 上游故障进入阻塞态时冻结最后一帧到达时间，供横幅显示真实 HH:MM。
+  useEffect(() => {
+    if (upstreamBlocked && lastFrameAtRef.current !== undefined) {
+      setLastFrameAt(lastFrameAtRef.current);
+    }
+  }, [upstreamBlocked]);
+
+  // 设备授权被撤销时立即交由拒绝页并终止观察，不允许继续操作或读取。
+  useEffect(() => {
+    if (environmentState?.phase !== "refused") return;
+    const reason =
+      environmentState.refusal === "approval_denied" ? "grant_rejected" : environmentState.refusal;
+    accessRequired(reason);
+  }, [environmentState?.phase, environmentState?.refusal]);
+
+  // 上游故障（本机 core 失联、机器目标掉线或环境传输中断）恢复时，保持原生视图不重挂并自动重附着。
+  useEffect(() => {
+    const wasBlocked = prevUpstreamBlocked.current;
+    prevUpstreamBlocked.current = upstreamBlocked;
+    const nextRecoveries = environmentState?.recoveries ?? 0;
+    const envRecovered = nextRecoveries !== lastEnvRecoveries.current;
+    lastEnvRecoveries.current = nextRecoveries;
+
+    if (!active || identityMismatch || status === "unavailable") return;
+    if ((wasBlocked && !upstreamBlocked) || (envRecovered && status !== "observing")) {
+      setAutoReconnect((current) => current + 1);
+    }
+  }, [active, environmentState?.recoveries, identityMismatch, status, upstreamBlocked]);
+
   // 断线 / 失效后仍保留最后一帧：已打开的文字面板不强制收起，菜单也还能读取（SIGO-202 A6）。
   const readingText = screenText !== undefined;
-  const viewing = status === "observing" && !readingText;
+  const viewing = status === "observing" && !inputBlocked && !readingText;
   const reportViewing = useEffectEvent((value: boolean) => onViewing?.(value));
   useEffect(() => {
     reportViewing(viewing);
     return () => reportViewing(false);
   }, [viewing]);
   const canRead = status === "observing" || lastFrameAt !== undefined;
-  const controlling = status === "observing" && control?.writable;
+  const controlling = status === "observing" && !inputBlocked && control?.writable;
   const colors = useThemeColors();
   const subtitle = terminalPlaceSubtitle(place, link.reference.address, link.reference.coreId);
 
@@ -301,6 +363,8 @@ export function TerminalObserver({
   }
 
   function receiveControl(connection: Viewer, event: ChannelControl) {
+    // 拒绝已换掉或已中止的观察的迟到控制消息（SIGO-257）。
+    if (viewer.current !== connection || connection.signal.aborted) return;
     const previous = connection.control;
     const hadInput =
       connection.inputHeld === true ||
@@ -333,13 +397,22 @@ export function TerminalObserver({
       delete connection.targetGrid;
     }
     syncControl(connection);
-    continueReply(connection);
+    if (connection.firstFrameReceived && !inputBlocked) {
+      continueReply(connection);
+    }
   }
 
   /** 有等待发送的草稿就发出去；没输入权时先隐式接管。发送期间只留一份，最新草稿覆盖旧的。 */
   function continueReply(connection: Viewer) {
     const reply = connection.resend;
-    if (reply === undefined || connection.pending || connection.signal.aborted) return;
+    if (
+      reply === undefined ||
+      connection.pending ||
+      connection.signal.aborted ||
+      !connection.firstFrameReceived ||
+      inputBlocked
+    )
+      return;
     if (!writable(connection)) {
       void takeControl().then((taken) => {
         if (taken) {
@@ -367,10 +440,17 @@ export function TerminalObserver({
     delete connection.resend;
   }
 
-  /** 发送草稿：只在正常观察时手动触发；断线 / 重连期间不发送，也不自动重放。 */
+  /** 发送草稿：只在正常观察且新首帧已就绪时手动触发；断线 / 重连 / 上游故障期间不发送，也不自动重放。 */
   function sendDraft() {
     const connection = viewer.current;
-    if (status !== "observing" || !connection || !draft || connection.signal.aborted) return;
+    if (
+      inputBlocked ||
+      !connection ||
+      !connection.firstFrameReceived ||
+      !draft ||
+      connection.signal.aborted
+    )
+      return;
     setLost(undefined);
     setOtherInput(undefined);
     setDraftRejected(false);
@@ -383,7 +463,14 @@ export function TerminalObserver({
   /** 隐式接管：接管与 RESIZE 合成一条记录，等回执（按 takeId 对账）；回执前按下的键和草稿在本页排队。 */
   async function takeControl(showOperation = true): Promise<boolean> {
     const connection = viewer.current;
-    if (!connection || connection.signal.aborted || writable(connection) || connection.pending)
+    if (
+      !connection ||
+      connection.signal.aborted ||
+      !connection.firstFrameReceived ||
+      inputBlocked ||
+      writable(connection) ||
+      connection.pending
+    )
       return false;
     if (!connection.control || !connection.channel) {
       setOperationError("终端还没连上，请稍后再试。");
@@ -399,7 +486,7 @@ export function TerminalObserver({
     setOperationError("");
     try {
       const control = await connection.channel.take(preferredGrid);
-      if (connection.signal.aborted) return false;
+      if (viewer.current !== connection || connection.signal.aborted) return false;
       connection.control = control;
       connection.heldEpoch = control.epoch;
       connection.targetGrid = preferredGrid;
@@ -407,7 +494,7 @@ export function TerminalObserver({
       syncControl(connection);
       return true;
     } catch (error) {
-      if (connection.signal.aborted) return false;
+      if (viewer.current !== connection || connection.signal.aborted) return false;
       setOperationError(
         error instanceof TakeRefused && error.result === "conflict"
           ? "输入权刚被别的设备占用了，请再发送一次。"
@@ -416,7 +503,8 @@ export function TerminalObserver({
       return false;
     } finally {
       delete connection.pending;
-      if (!connection.signal.aborted && showOperation) setOperation(undefined);
+      if (viewer.current === connection && !connection.signal.aborted && showOperation)
+        setOperation(undefined);
     }
   }
 
@@ -428,6 +516,8 @@ export function TerminalObserver({
       !connection ||
       !channel ||
       epoch === undefined ||
+      !connection.firstFrameReceived ||
+      inputBlocked ||
       !writable(connection) ||
       connection.pending
     )
@@ -444,7 +534,7 @@ export function TerminalObserver({
       // 输入等 Companion 的回执（SIGO-300）：写进终端才算发出；代次过期等被拒时字节没写，走下面的 InputRejected。
       if (command.kind === "data") await channel.input(epoch, command.bytes);
       else await channel.resize(epoch, command);
-      if (connection.signal.aborted) return;
+      if (viewer.current !== connection || connection.signal.aborted) return;
       if (command.kind === "data")
         connection.meter?.sent(
           submittedDraft === undefined ? startedAt : (connection.draftAt ?? startedAt),
@@ -455,10 +545,11 @@ export function TerminalObserver({
       }
       if (command.kind === "resize") connection.targetGrid = command;
     } catch (error) {
-      if (connection.signal.aborted) return;
+      if (viewer.current !== connection || connection.signal.aborted) return;
       delete connection.heldEpoch;
       syncControl(connection);
-      if (error instanceof InputRejected) {
+      // outcome_unknown（SIGO-260）：字节可能已写进终端，按下面「结果未知」处理，不当作没发出。
+      if (error instanceof InputRejected && error.reason !== "outcome_unknown") {
         // 确定没写进终端：回复草稿留着（被清空了就放回去），标「未发送」给重试；按键丢掉队列让用户重按。
         if (submittedDraft !== undefined) {
           setReplyUnconfirmed(false);
@@ -482,7 +573,7 @@ export function TerminalObserver({
       }
     } finally {
       delete connection.pending;
-      if (!connection.signal.aborted) {
+      if (viewer.current === connection && !connection.signal.aborted) {
         if (!fromKeys) setOperation(undefined);
         // 发送期间按下的键接着发；没有输入权时先接管。按键发完再发排队的草稿。
         continueKeys(connection);
@@ -534,21 +625,33 @@ export function TerminalObserver({
   /** 原生终端视图收到的按键字节：排队按序发出；第一次按键即隐式接管，回执到了再送。 */
   function sendKeys(base64: string) {
     const connection = viewer.current;
-    // 断线 / 重连期间旧画面只用来核对，不接受输入，也不缓存到恢复后重放。
-    if (status !== "observing" || !connection) return;
+    // 断线 / 重连 / 首帧未就绪 / 上游故障期间旧画面只用来核对，不接受输入，也不缓存到恢复后重放。
+    if (inputBlocked || !connection || !connection.firstFrameReceived) return;
     const bytes = legacyControlKeys(Array.from(atob(base64), (char) => char.charCodeAt(0)));
     enqueueKeys(connection, bytes);
   }
 
-  /** 可展开按键栏的字节：只在本机看着终端时入队；断线、后台或失败态直接丢弃，不缓存重放。 */
+  /** 可展开按键栏的字节：只在本机看着终端且首帧就绪时入队；断线、后台或失败态直接丢弃，不缓存重放。 */
   function sendPanelKeys(bytes: readonly number[]) {
     const connection = viewer.current;
-    if (!connection || status !== "observing" || AppState.currentState !== "active") return;
+    if (
+      !connection ||
+      !connection.firstFrameReceived ||
+      inputBlocked ||
+      AppState.currentState !== "active"
+    )
+      return;
     enqueueKeys(connection, bytes);
   }
 
   function enqueueKeys(connection: Viewer, bytes: readonly number[]) {
-    if (!bytes.length || connection.signal.aborted) return;
+    if (
+      !bytes.length ||
+      connection.signal.aborted ||
+      !connection.firstFrameReceived ||
+      inputBlocked
+    )
+      return;
     clipboard.current?.cancel();
     const queued = [...(connection.keys ?? []), ...bytes];
     // 单次请求上限；持续按住也不会无限攒着。
@@ -561,7 +664,7 @@ export function TerminalObserver({
   /** 有输入权就按序发；没有则先接管，接管成功后接着发。失败即丢弃队列，不自动重放。 */
   function continueKeys(connection: Viewer) {
     if (!connection.keys?.length || connection.pending) return;
-    if (connection.signal.aborted) {
+    if (connection.signal.aborted || !connection.firstFrameReceived || inputBlocked) {
       delete connection.keys;
       return;
     }
@@ -607,16 +710,24 @@ export function TerminalObserver({
   }, [readingText]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !active || environmentState?.phase === "refused" || identityMismatch) {
+      if (viewer.current) {
+        delete viewer.current.keys;
+        delete viewer.current.resend;
+      }
+      return;
+    }
     const controller = new AbortController();
     const { signal } = controller;
-    const connection: Viewer = { signal };
+    const attemptId = ++attemptSeq.current;
+    const connection: Viewer = { attemptId, signal, firstFrameReceived: false };
     measureGridForConnection(connection);
     viewer.current = connection;
     const appState = AppState.addEventListener("change", (state) => {
       if (state !== "active") {
         // 失焦 / 后台：停止发送，丢掉还没送出的按键，不缓存到回前台再重放。
         delete connection.keys;
+        delete connection.resend;
         setKeysExpanded(false);
         controller.abort();
       }
@@ -683,11 +794,15 @@ export function TerminalObserver({
             if (!surface) return;
             // 保持字节顺序，单次跨桥写入最多 48 KiB。
             for (let offset = 0; offset < data.length; offset += 65536) {
-              if (signal.aborted) return;
+              if (signal.aborted || viewer.current !== connection) return;
               await surface.write(data.slice(offset, offset + 65536));
             }
             meter.output();
+            if (signal.aborted || viewer.current !== connection) return;
+            const isFirstFrame = !connection.firstFrameReceived;
+            connection.firstFrameReceived = true;
             lastFrameAtRef.current = Date.now();
+            if (isFirstFrame) setLastFrameAt(lastFrameAtRef.current);
             if (unavailableTries.current > 0) {
               unavailableTries.current = 0;
               setRetryExhausted(false);
@@ -695,9 +810,10 @@ export function TerminalObserver({
             setStatus("observing");
           }
         }
-        if (signal.aborted) return;
+        if (signal.aborted || viewer.current !== connection) return;
         connection.cancelClipboard?.();
         delete connection.keys;
+        delete connection.resend;
         setKeysExpanded(false);
         setControl(undefined);
         setOperation(undefined);
@@ -708,7 +824,7 @@ export function TerminalObserver({
         try {
           await environment.join(AbortSignal.any([signal, AbortSignal.timeout(4_000)]));
         } catch (cause) {
-          if (signal.aborted) return;
+          if (signal.aborted || viewer.current !== connection) return;
           if (cause instanceof EnvironmentError && cause.status === 401) {
             accessRequired();
             return;
@@ -719,12 +835,13 @@ export function TerminalObserver({
           }
           // 网络类失败仍是断线，保持 disconnected 状态。
         } finally {
-          if (!signal.aborted) setConnectionProbe(false);
+          if (!signal.aborted && viewer.current === connection) setConnectionProbe(false);
         }
       } catch (cause) {
-        if (signal.aborted) return;
+        if (signal.aborted || viewer.current !== connection) return;
         connection.cancelClipboard?.();
         delete connection.keys;
+        delete connection.resend;
         setKeysExpanded(false);
         setControl(undefined);
         setOperation(undefined);
@@ -758,9 +875,18 @@ export function TerminalObserver({
     return () => {
       controller.abort();
       appState.remove();
-      viewer.current = undefined;
+      if (viewer.current === connection) viewer.current = undefined;
     };
-  }, [environment, link.href, ready, reconnectToken]);
+  }, [
+    active,
+    autoReconnect,
+    environment,
+    environmentState?.phase,
+    identityMismatch,
+    link.href,
+    ready,
+    reconnectToken,
+  ]);
 
   function startPaste() {
     const connection = viewer.current;
@@ -838,22 +964,31 @@ export function TerminalObserver({
     }
   }
 
-  const sendDisabled = status !== "observing" || connectionProbe;
+  const sendDisabled = inputBlocked;
   // 可编辑输入栏只在正常观察、重连中有草稿时才出现；终端失效时不再摆一个能编辑的输入框
   // （SIGO-202 A7）。有草稿就把草稿留成只读，说明不会重放。
   const unavailable = status === "unavailable";
-  const composerVisible = status === "observing" || reconnecting || draft !== "";
-  const composerReadOnly = unavailable && draft !== "";
-  const draftNotice = !connectionProbe && (failed || reconnecting) && draft !== "" && (
-    <View testID="terminal-draft-notice" className="gap-1 px-4 pb-1">
-      <Tag tone="warning">未发送</Tag>
-      <Text className="text-label text-fg-muted">
-        {status === "unavailable"
-          ? "草稿保留在这里。这个终端已失效，回 Spaces 重新打开后再核对画面；草稿不会自动重放。"
-          : "草稿已保留。重连后先看最新画面，确认后再按发送，没送达的按键不会自动重放。"}
-      </Text>
-    </View>
-  );
+  const bannerVisible =
+    !connectionProbe && (failed || reconnecting || Boolean(connectionIssue?.blocking));
+  const composerVisible =
+    (!unavailable &&
+      (status === "observing" || reconnecting || Boolean(connectionIssue?.blocking))) ||
+    draft !== "";
+  const composerReadOnly = (unavailable || identityMismatch) && draft !== "";
+  const draftNotice = !connectionProbe &&
+    (failed || reconnecting || Boolean(connectionIssue?.blocking)) &&
+    draft !== "" && (
+      <View testID="terminal-draft-notice" className="gap-1 px-4 pb-1">
+        <Tag tone="warning">未发送</Tag>
+        <Text className="text-label text-fg-muted">
+          {status === "unavailable"
+            ? "草稿保留在这里。这个终端已失效，回 Spaces 重新打开后再核对画面；草稿不会自动重放。"
+            : identityMismatch
+              ? "草稿保留在这里。这台机器目标的身份已变化，请回到 Spaces 核对目标后再操作；草稿不会自动重放。"
+              : "草稿已保留。重连后先看最新画面，确认后再按发送，没送达的按键不会自动重放。"}
+        </Text>
+      </View>
+    );
   // 回复被拒（SIGO-300）：确定没写进终端，草稿留着，重试即重新接管后发送。
   const rejectedNotice = !draftNotice && draftRejected && draft !== "" && (
     <View testID="terminal-draft-rejected" className="gap-1 px-4 pb-1">
@@ -871,7 +1006,7 @@ export function TerminalObserver({
     </View>
   );
   const keyBar =
-    !tablet && status === "observing" && keysExpanded ? (
+    !tablet && status === "observing" && !sendDisabled && keysExpanded ? (
       <TerminalKeyBar
         disabled={control === undefined || (!controlling && preferredGrid === undefined)}
         modes={terminalModes}
@@ -954,17 +1089,20 @@ export function TerminalObserver({
             <Text style={{ color: colors.fgMuted }}>正在确认连接…</Text>
           </View>
         )}
-        {!connectionProbe && (failed || reconnecting) && (
+        {bannerVisible && (
           <TerminalConnectionBanner
-            kind={
-              status === "failed"
-                ? "failed"
-                : status === "unavailable"
-                  ? "unavailable"
-                  : "disconnected"
+            issue={
+              connectionIssue ?? {
+                kind:
+                  status === "failed"
+                    ? "failed"
+                    : status === "unavailable"
+                      ? "unavailable"
+                      : "disconnected",
+              }
             }
             lastFrameAt={lastFrameAt}
-            reconnecting={reconnecting}
+            reconnecting={reconnecting && !upstreamBlocked}
             retryExhausted={retryExhausted}
             onRetry={onRetry}
             onSpaces={tablet ? undefined : onSpaces}

@@ -72,6 +72,8 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
     electron.ipcRenderer.on("companion-changed", notify);
     return () => electron.ipcRenderer.off("companion-changed", notify);
   },
+  // Companion 与终端 Host 子进程的脱敏诊断日志（与 `/api/core/log` 在连接日志对话框中合并展示）。
+  processLog: (): Promise<unknown> => electron.ipcRenderer.invoke("desktop-process-log"),
   // 开机启动开关：主进程读写系统登录项。
   loginItem: {
     state: (): Promise<unknown> => electron.ipcRenderer.invoke("login-item-state"),
