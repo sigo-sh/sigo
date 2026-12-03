@@ -75,3 +75,11 @@ git checkout 8f27c97d -- packages/terminal-native-canvas
 - 重新评估的条件：P0 的按键到像素在同一刷新率下显示 WebGPU 版比 Ghostty 慢至少一帧，或 Chromium / Electron 的合成路径变化让 Worker 画布多出一帧。复测直接用原型入口和 `key-to-pixel run --pid`。
 - 原型的按键编码是自带的 xterm 传统编码；SIGO-186 起按键在 Host 编码（`observation.key()`，[ADR-0017](./0017-terminal-host-owns-terminal-state.md)「键鼠编码在 Host」），如果以后取回原型、重启原生路线，应改为发语义按键。
 - 测量的限制：各轮在不同时间跑，机器上同时有其他 worktree 的构建和测试（load average 9–33）；ProMotion 屏的 p95/p99 波动大；Ghostty 120Hz 那轮的窗口被系统压到 1200×252；WebGPU 60Hz 有效样本 88 个，不足 100；没有手机慢动作校准。结论依据的是 p50 的方向和逐段拆解，没有依赖小于一帧的差值。
+
+## 2026-12-03 修订说明（SIGO-318）
+
+[ADR-0028](./0028-local-terminal-presentation.md) 已将终端架构由「终端 Host + Worker/OffscreenCanvas 提交」改为「解析 worker 跑 wasm `libghostty-vt` + 屏幕 SharedArrayBuffer + 主线程单画布 WebGPU 提交」。SIGO-318 在同机安静环境（Mac14,6，JetBrains Mono 14，1200×800 pt，每组 120/120 有效样本）下重新对比 Ghostty 1.4.0 与当前 Sigo 桌面，完整数据与分段瓶颈定位见 [当前架构下终端渲染与 Ghostty 同机对比](../research/terminal-renderer-vs-ghostty.md)：
+
+- **120Hz 结论得到加强并消除原尾部缺陷**：当前 Sigo 桌面 120Hz 为 **30.8 / 39.6 / 40.8 ms**（p50 / p95 / p99），全面快于同机 Ghostty 1.4.0（**31.3 / 47.1 / 51.2 ms**），彻底解决了旧 Worker 版 120Hz p95/p99 117.2 / 202.8 ms 的尾部抖动。
+- **60Hz 结论被部分推翻（触及原重评线）**：当前 Sigo 桌面 60Hz 为 **57.2 / 63.7 / 64.9 ms**，比同机 Ghostty 1.4.0（**40.9 / 48.0 / 57.0 ms**）慢约 **1 个 60Hz 显示帧（p50 +16.3 ms）**，也慢于旧 Worker 版（35.5 / 49.4 / 57.1 ms）。分段实测证实，主线程解析、提交与 GPU 完成总计仅 **10.74 ms**（与 120Hz 的 10.32 ms 一致），多出的整整一帧落在主线程 WebGPU 提交进入 Chromium `BeginMainFrame` → Commit → Viz → WindowServer 的合成路径。
+- **决策维持**：仍**不重启 macOS 原生画布**——120Hz 已全面胜出、4+1 多窗格 60Hz 也不慢于 Ghostty（218.3 vs 256.3 ms），原生画布的网页浮层/焦点/快捷键/读屏代价依然不划算。60Hz 合成帧差距、50 MiB SGR+CJK 吞吐（37.4 vs 46.8 MiB/s）与刷屏 CPU 开销已按候选清单沉淀在 [SIGO-318 研究报告](../research/terminal-renderer-vs-ghostty.md) 中后续定向优化。

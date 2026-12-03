@@ -358,7 +358,14 @@ struct Capture {
         fail("目标应用不在最前，已停止（第 \(index) 次退格前）")
       }
       let erasedAt = nowNs()
+      let beforeEraseFrames = sink.snapshot().frameCount
       postKey(o.eraseKeyCode)
+      // 等退格真正出至少一帧（最长 450ms，覆盖高负载多窗格 ~260ms 延迟），避免 waitQuiet
+      // 把上一轮静止期误判为退格已完成而导致退格与下一轮按键串扰。
+      let eraseDeadline = nowNs() + 450_000_000
+      while nowNs() < eraseDeadline && sink.snapshot().frameCount == beforeEraseFrames {
+        await sleepMs(10)
+      }
       await waitQuiet(sink, settleMs: o.settleMs, since: erasedAt)
     }
     try? await stream.stopCapture()
