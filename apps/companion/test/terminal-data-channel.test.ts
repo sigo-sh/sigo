@@ -69,7 +69,12 @@ function fakeLanding(path = "/tmp/core 终端/sigo-clipboard.png") {
 }
 
 /** 一个 core 替身：t1、t2 两个运行中终端，各自先给尺寸再给 `outputs` 里的字节；接管后记下写入的命令。 */
-function fakeCore(outputs: Record<string, Uint8Array[]>, openImageLanding?: OpenImageLanding) {
+function fakeCore(
+  outputs: Record<string, Uint8Array[]>,
+  openImageLanding?: OpenImageLanding,
+  /** 给出时这些终端的查看流发完字节就结束，`terminal.get` 回这里的状态（流断但终端仍在 vs 终端结束）。 */
+  streamEnds?: Record<string, "live" | "finished">,
+) {
   /** 按地址扣住 core 的 openActive（模拟真实 core 上 230–280 ms 的接管），`release` 放行。 */
   const held = new Map<string, Promise<void>>();
   const releases = new Map<string, () => void>();
@@ -89,6 +94,7 @@ function fakeCore(outputs: Record<string, Uint8Array[]>, openImageLanding?: Open
         onRoute?.({ socket: "/core.sock", coreId: "core-1", address, pid: 41, createdMs: 7 });
         yield { kind: "resize", cols: 80, rows: 24 };
         for (const data of outputs[address] ?? []) yield { kind: "data", data };
+        if (streamEnds?.[address]) return;
         await new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true }));
       } finally {
         released.push(address);
@@ -114,7 +120,9 @@ function fakeCore(outputs: Record<string, Uint8Array[]>, openImageLanding?: Open
       };
     },
     documents: unused,
-    terminal: unused,
+    terminal: streamEnds
+      ? async (address) => ({ address, state: streamEnds[address] ?? "finished" })
+      : unused,
     run: unused,
     kill: unused,
     label: unused,
@@ -572,6 +580,32 @@ test("不存在的终端：unmounted terminal_unavailable，通道照常", async
     mountId: 1,
     reason: "terminal_unavailable",
   });
+  expect(client.ended).toEqual([]);
+});
+
+test("core 那头的查看流断了但终端还在：unmounted core_unavailable（可重连）；终端真结束才是 terminal_ended", async () => {
+  const { channels } = fakeCore(
+    { t1: [Uint8Array.of(0x41)], t2: [Uint8Array.of(0x42)] },
+    undefined,
+    { t1: "live", t2: "finished" },
+  );
+  const client = peer();
+  const channel = channels.open(ownerAccess(), client.transport);
+  send(
+    channel,
+    { kind: "mount", mountId: 1, visible: true, reference: reference("t1") },
+    { kind: "mount", mountId: 2, visible: true, reference: reference("t2") },
+  );
+  await expect
+    .poll(() =>
+      client.records
+        .filter((record) => record.kind === "unmounted")
+        .sort((a, b) => a.mountId - b.mountId),
+    )
+    .toEqual([
+      { kind: "unmounted", mountId: 1, reason: "core_unavailable" },
+      { kind: "unmounted", mountId: 2, reason: "terminal_ended" },
+    ]);
   expect(client.ended).toEqual([]);
 });
 

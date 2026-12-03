@@ -57,7 +57,7 @@ export function TransportLostBanner({
   const detail =
     transport === "companion_unavailable"
       ? desktop
-        ? "已打开的本机终端继续工作，目录与布局将在 Companion 恢复后自动同步。"
+        ? "已打开的终端暂停输入，Companion 恢复后自动重连并同步目录与布局。"
         : "正在等待本机 Companion 恢复，恢复后自动重新同步目录。"
       : "中继或目标电脑的 Companion 暂时不可达，恢复后自动重连。";
 

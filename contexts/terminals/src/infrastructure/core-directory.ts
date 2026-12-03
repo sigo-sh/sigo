@@ -18,6 +18,14 @@ import { loadProgramResolver } from "./program-table.ts";
 
 export class TerminalUnavailable extends Error {}
 
+/** 观察流断了但终端仍在运行（core 连接或单窗格流中断）：调用方按连接断开处理、可重连，不当作终端结束。 */
+export class TerminalStreamLost extends Error {
+  constructor() {
+    super("终端观察流中断");
+    this.name = "TerminalStreamLost";
+  }
+}
+
 /** core `terminal.list` 的终端记录里本层用得上的字段；其余字段 coreDirectorySchema 会丢掉。 */
 const coreTerminalSchema = z.object({
   address: z.string(),
@@ -228,6 +236,13 @@ export async function* observeTerminal(
     yield event;
   }
   if (!attached) throw new TerminalUnavailable();
+  if (signal.aborted) return;
+  // 流在没有终端结束的情况下断了（core 那头的观察通道被切断，SIGO-262）：终端还活着就报流中断，
+  // 让窗格显示断流并可重连，而不是「终端链接已失效」。
+  const facts = liveTerminalStateSchema.safeParse(
+    await core.terminal(reference.address, signal).catch(() => undefined),
+  );
+  if (facts.success && facts.data.state === "live") throw new TerminalStreamLost();
 }
 
 /**

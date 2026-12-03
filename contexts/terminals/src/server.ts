@@ -3,6 +3,7 @@ export {
   observeTerminal,
   readTerminalTail,
   rerunTerminal,
+  TerminalStreamLost,
   TerminalUnavailable,
 } from "./infrastructure/core-directory.ts";
 export {
