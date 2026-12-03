@@ -48,6 +48,8 @@ export interface ViewerConnection {
      * 不等回执；后台挂着（`false`）不接管、不改别人持有的 PTY 尺寸。常挂与切换（SIGO-290）在窗格真正上屏时调。
      */
     visibilityChanged(visible: boolean): void;
+    /** 字号或字体变了：字格变了、窗格尺寸没变，按新字格重排行列（持有输入权时随之改 PTY）。 */
+    cellChanged(): void;
     /** 持有输入权且可见时能重绘。 */
     canRedraw(): boolean;
     /** 让程序整屏重画（PTY 行数临时减一再改回）；没发时返回 false。 */

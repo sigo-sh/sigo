@@ -198,6 +198,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     const terminal = viewer.terminal;
     if ((!ports.visible() && !ports.preparing()) || !terminal) return;
     terminal.setAppearance({ fontSize: ports.fontSize(), fontFamily: ports.fontFamily() });
+    viewer.localVt?.cellChanged();
   }
 
   void observe(hostElement).catch((error: unknown) => {

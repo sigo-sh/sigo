@@ -92,6 +92,11 @@ export async function observeLocalVt(
       // 窗格变为可见就是获得注意：按本窗格尺寸接管（不等回执）。
       if (visible) attention.claim(true);
     },
+    cellChanged() {
+      // 窗格尺寸没变，ResizeObserver 不会触发：舞台按新字格重排（followLayout 给行列），单终端页按视口重量。
+      if (ports.stage) ports.stage.relayout();
+      else attention.resized();
+    },
     canRedraw: () => attention.canRedraw(),
     redraw: () => attention.redraw(),
   };
