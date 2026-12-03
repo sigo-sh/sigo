@@ -31,9 +31,8 @@ import type { WorkbenchAccess } from "./workbench.ts";
 // 客户端按 takeId 对账。
 
 /**
- * 挂载时请 core 先重放的主屏历史行数（SIGO-287）。客户端本地 VT 给可见终端留 10000 行（ADR-0028「本地历史」）；
- * 这里少重放一截，留出余量：挂上后新输出先填满余量才开始裁最旧的行，补拉的更早历史与本地最旧一行在这段时间里
- * 保持首尾相接。
+ * 挂载时请 core 先重放的主屏历史行数。实测 herdr-core 只保留约 2630 行（`hc read --lines` 传更大值也只回这些），
+ * 这个值已超过 core 能给的全部，本地历史因此覆盖 core 保留的全部输出（SIGO-301 删除了更早历史补拉）。
  */
 export const LOCAL_ATTACH_HISTORY_LINES = 8000;
 

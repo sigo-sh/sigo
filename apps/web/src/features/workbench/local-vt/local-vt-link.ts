@@ -10,7 +10,6 @@
 // 图片粘贴经数据通道交给 Companion 落盘再写路径（ADR-0027）。尚未接入：预测回显。
 import type { TerminalRenderer } from "@sigo/terminal-renderer/client";
 import { mountTerminalView, type TerminalInput, type TerminalView } from "@sigo/terminal-view";
-import { CELL_WORDS, decodeExtras, EXTRA_WORDS, rowText } from "@sigo/terminal-vt/layout";
 import { checkTerminalImageSize, terminalImagePasteResult } from "@sigo/terminals/client";
 import {
   terminalImageTypeSchema,
@@ -39,7 +38,6 @@ import {
   localChannel,
   LocalQueryFailed,
   type LocalChannel,
-  type LocalHistory,
   type LocalMount,
   type LocalMountEvent,
   type RecordLinkSource,
@@ -91,21 +89,6 @@ const encoder = new TextEncoder();
 
 /** 重新获得注意时最多等提示条撤掉这么多帧，之后照常接管。 */
 const BANNER_WAIT_FRAMES = 6;
-
-/** 解析 worker 读回的一页历史 → 每行文字（去行尾空白）。 */
-function historyText(page: LocalHistory): string[] {
-  const lines: string[] = [];
-  for (let row = 0; row < page.rows; row += 1)
-    lines.push(
-      rowText(
-        page.cells,
-        page.cols,
-        decodeExtras(page.extras, row * EXTRA_WORDS),
-        row * page.cols * CELL_WORDS,
-      ),
-    );
-  return lines;
-}
 
 /** 开始观察：挂上数据通道，屏幕与尺寸都到了再挂视图。返回释放渲染器的回调。 */
 export async function observeLocalVt(
@@ -689,17 +672,6 @@ export async function observeLocalVt(
         mount.resize(current.cols, current.rows);
       }, REDRAW_RESTORE_MS);
       return true;
-    },
-    async oldestLines(count) {
-      if (!model) return undefined;
-      model.catchUp();
-      if (model.isAlternateScreen()) return undefined;
-      const screen = model.screenText();
-      const scrollback = model.getScrollbackLength();
-      if (scrollback === 0)
-        return { lines: screen.slice(0, count), scrollback, rows: screen.length };
-      const page = await history(0, Math.min(count, scrollback));
-      return { lines: historyText(page), scrollback: page.scrollback, rows: screen.length };
     },
   };
   signal.addEventListener(

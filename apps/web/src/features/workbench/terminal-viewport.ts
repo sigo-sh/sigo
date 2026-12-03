@@ -1,4 +1,5 @@
 import type { TerminalHistoryScrollBlock, TerminalView } from "@sigo/terminal-view";
+import { RECENT_SCROLLBACK_LINES } from "@sigo/terminal-vt/vt";
 
 export type TerminalViewportMode = "fit" | "original";
 export type HistoryScrollAction =
@@ -52,9 +53,14 @@ export interface TerminalViewportState {
   canScrollDown: boolean;
   /**
    * 已在本地历史最顶上（SIGO-287）：有历史时滚到了顶；没有历史时在顶上又往上滚了一下。
-   * 本地 VT 路径据此补拉更早历史。
+   * 本地 VT 路径据此显示历史顶端的边界提示（SIGO-301）。
    */
   atHistoryTop: boolean;
+  /**
+   * 本地历史已满上限（SIGO-301）：引擎只在超过上限时裁最旧的行，行数没到上限就一行没裁过，
+   * 顶端是挂载时 core 给的最早一行；到了上限，更早的输出可能已被裁掉。
+   */
+  historyTrimmed: boolean;
 }
 
 /**
@@ -382,6 +388,7 @@ export class TerminalViewport {
         !this.#historyScrollBlocked &&
         viewport.scrollTop < 1 &&
         (this.#pulledTop || (this.#history > 0 && !this.#following)),
+      historyTrimmed: this.#history >= RECENT_SCROLLBACK_LINES,
     };
     const key = JSON.stringify(state);
     if (key === this.#state) return;
