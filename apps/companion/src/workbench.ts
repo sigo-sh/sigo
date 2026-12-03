@@ -30,10 +30,8 @@ import {
 import type { InboxSource } from "@sigo/notifications/server";
 import {
   diffInbox,
-  terminalHistoryRequestSchema,
   terminalReferenceSchema,
   type ControlHolder,
-  type TerminalHistoryReply,
   type TerminalRerunReceipt,
 } from "@sigo/terminals/contract";
 import { listTerminals, type TerminalControl, TerminalUnavailable } from "@sigo/terminals/server";
@@ -44,7 +42,7 @@ import type { TerminalReruns } from "./terminal-rerun.ts";
 
 export { TerminalReruns } from "./terminal-rerun.ts";
 
-// 工作台接口（终端目录、布局、新建终端、更早历史、重跑、Inbox 流和标记；终端画面与输入走数据通道，ADR-0028）：输入是一条已解析出路径的请求，
+// 工作台接口（终端目录、布局、新建终端、重跑、Inbox 流和标记；终端画面与输入走数据通道，ADR-0028）：输入是一条已解析出路径的请求，
 // 输出是 Web `Response`，流式回复带 `ReadableStream`。Companion 的 HTTP 服务把它写回 Node 响应，
 // 桌面主进程在自定义协议 handler 里直接返回它，不经本机监听（ADR-0011）。
 
@@ -378,8 +376,6 @@ export async function handleWorkbenchApi(
       return watchLayoutStream(request, options, access);
     case "/api/terminal/rerun":
       return rerun(request, options, access);
-    case "/api/terminal/history":
-      return earlierHistory(request, options, access);
     default:
       return reject(404, "not_found");
   }
@@ -664,40 +660,6 @@ async function watchLayoutStream(
 }
 
 /** 重新运行已退出的程序：起新终端并让布局里显示旧终端的窗格改显示它，属于布局改动，用 layout-edit 证明。 */
-/**
- * 补拉更早历史（SIGO-287）：本地 VT 滚到顶后，按观察权限用 core 的 `terminal.read lines=N` 读出纯文本。
- * core 没有按偏移分页，读的是屏幕之上 N 行加当前屏幕；客户端按内容与本地历史对齐。
- */
-async function earlierHistory(
-  request: WorkbenchRequest,
-  { coreSessions, environmentId }: WorkbenchOptions,
-  access: WorkbenchAccess,
-): Promise<Response> {
-  if (!access.active()) return reject(401, "session_required");
-  const body = await request.json();
-  const error = access.authorize("observe", body);
-  if (error) return reject(error === "invalid_request" ? 400 : 403, error);
-  const parsed = terminalHistoryRequestSchema.safeParse(body);
-  if (!parsed.success) return reject(400, "invalid_request");
-  const { reference, lines } = parsed.data;
-  if (reference.environmentId !== environmentId) return reject(404, "terminal_unavailable");
-  const controller = new AbortController();
-  const unwatch = access.watch(controller);
-  try {
-    const core = await coreSessions.find(reference.coreId, controller.signal);
-    if (!core) return reject(503, "core_unavailable");
-    const text = await core.screen(reference.address, controller.signal, lines);
-    if (!access.active()) return reject(401, "session_required");
-    if (text === undefined) return reject(404, "terminal_unavailable");
-    return send(200, { text } satisfies TerminalHistoryReply);
-  } catch {
-    if (!access.active()) return reject(401, "session_required");
-    return reject(503, "core_unavailable");
-  } finally {
-    unwatch();
-  }
-}
-
 async function rerun(
   request: WorkbenchRequest,
   options: WorkbenchOptions,

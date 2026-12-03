@@ -107,28 +107,6 @@ export const terminalRerunReceiptSchema: z.ZodObject<{ address: z.ZodString }> =
 });
 export type TerminalRerunReceipt = z.infer<typeof terminalRerunReceiptSchema>;
 
-/** 一次补拉更早历史最多要这么多行（core 没有按偏移分页，只能从底部往上整段读）。 */
-export const MAX_TERMINAL_HISTORY_LINES = 50_000;
-
-/**
- * `/api/terminal/history` 的请求（SIGO-287）：要 core 用 `terminal.read lines=N` 读出屏幕之上 `lines` 行历史加当前屏幕的
- * 纯文本。本地 VT 滚到顶后补拉更早输出用。
- */
-export const terminalHistoryRequestSchema: z.ZodObject<{
-  reference: typeof terminalReferenceSchema;
-  lines: z.ZodNumber;
-}> = z.object({
-  reference: terminalReferenceSchema,
-  lines: z.number().int().min(1).max(MAX_TERMINAL_HISTORY_LINES),
-});
-export type TerminalHistoryRequest = z.infer<typeof terminalHistoryRequestSchema>;
-
-/** `/api/terminal/history` 的回复：core 读出的纯文本（最旧在前，行以 `\n` 分隔，末尾是当前屏幕）。 */
-export const terminalHistoryReplySchema: z.ZodObject<{ text: z.ZodString }> = z.object({
-  text: z.string().max(64 * 1024 * 1024),
-});
-export type TerminalHistoryReply = z.infer<typeof terminalHistoryReplySchema>;
-
 const gridSchema: z.ZodObject<{
   cols: z.ZodNumber;
   rows: z.ZodNumber;

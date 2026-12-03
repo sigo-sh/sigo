@@ -48,13 +48,6 @@ export interface ViewerConnection {
      * 不等回执；后台挂着（`false`）不接管、不改别人持有的 PTY 尺寸。常挂与切换（SIGO-290）在窗格真正上屏时调。
      */
     visibilityChanged(visible: boolean): void;
-    /**
-     * 补拉更早历史用的锚（SIGO-287）：本地最旧的几行文字（历史为空时是屏幕顶部几行）与本地历史行数、屏幕行数。
-     * 备用屏没有可回看的主屏历史，为 undefined。
-     */
-    oldestLines(
-      count: number,
-    ): Promise<{ lines: string[]; scrollback: number; rows: number } | undefined>;
     /** 持有输入权且可见时能重绘。 */
     canRedraw(): boolean;
     /** 让程序整屏重画（PTY 行数临时减一再改回）；没发时返回 false。 */

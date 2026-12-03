@@ -52,7 +52,7 @@ export interface TerminalViewportState {
   canScrollDown: boolean;
   /**
    * 已在本地历史最顶上（SIGO-287）：有历史时滚到了顶；没有历史时在顶上又往上滚了一下。
-   * 本地 VT 路径据此补拉更早历史。
+   * 本地 VT 路径据此显示历史顶端的边界提示（SIGO-301）。
    */
   atHistoryTop: boolean;
 }
