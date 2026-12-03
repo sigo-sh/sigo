@@ -24,6 +24,7 @@
     "test:desktop:switch": "pnpm test:e2e --project=desktop desktop-tui-continuity.spec.ts scene-prewarm.spec.ts terminal-scene-continuity.spec.ts",
     "gallery:linux": "node tooling/tests/gallery-linux.mjs",
     "check": "node tooling/ticket/quick-check.mjs",
+    "perf": "pnpm --filter @sigo/terminal-vt bench && SIGO_PERF=1 vitest run --project terminal-renderer packages/terminal-renderer/src/perf.test.ts",
     "check:run": "pnpm format:check && pnpm lint && pnpm types:check && pnpm rust:check && pnpm test:unit",
     "rust:check": "pnpm --filter @sigo/terminal-renderer rust:check",
     "check:full": "node tooling/ticket/cli.mjs check",

@@ -11,7 +11,8 @@
 // - 回看平滑滚动（SIGO-192）：240×70、带几百行历史，像素滚轮每次滚 0.37 行（多数帧停在两行之间、隔几帧跨一行），
 //   每帧从视图推图层到 GPU 做完的耗时与 Worker CPU；只改亚行平移的帧不重建格子。
 // 换算成本机标尺倍数后与 perf/<浏览器>-<平台>.json 比，方法同 SIGO-154：2.5 倍阈值、1ms 余量、超阈值重测一次。
-// 更新基线（仓库根目录）：SIGO_PERF_UPDATE=1 pnpm exec vitest run --project terminal-renderer packages/terminal-renderer/src/perf.test.ts
+// 墙钟读数随负载波动，不进 `pnpm check`；在仓库根目录 `pnpm perf` 跑（同时跑本地终端引擎的吞吐基准）。
+// 更新基线（仓库根目录）：SIGO_PERF=1 SIGO_PERF_UPDATE=1 pnpm exec vitest run --project terminal-renderer packages/terminal-renderer/src/perf.test.ts
 import { afterEach, beforeAll, describe, expect, inject, test } from "vitest";
 import { commands, page, server } from "vitest/browser";
 import { z } from "zod";
