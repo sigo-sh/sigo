@@ -21,7 +21,7 @@ const cleanups: (() => void)[] = [];
 
 beforeAll(async () => {
   await page.viewport(800, 400);
-  skip = (await prerequisites()) ?? (crossOriginIsolated ? undefined : "页面没有跨源隔离");
+  skip = await prerequisites();
   await loadProbeFonts();
 });
 
@@ -75,6 +75,8 @@ function look(background: number): TerminalRendererLook {
 }
 
 const RED = 0x802020;
+/** 等画面上屏的最长时间。 */
+const PAINT = { timeout: 5000 } as const;
 const BLUE = 0x203080;
 
 function host(thread: "worker" | "main", backend: "auto" | "webgl2"): TerminalRendererHost {
@@ -167,13 +169,18 @@ describe.each(CONFIGS)("单画布（$thread 提交，$backend）", ({ thread, ba
         { renderer: b.renderer, clip: clipB, origin },
       ],
     });
-    await expect.poll(() => a.renderer.readText()).toBe("pane A\nsingle");
-    await expect.poll(() => b.renderer.readText()).toBe("pane B\nsingle");
+    // 整个文件和别的浏览器测试一起跑时，WebKit 建画面、上屏都可能慢过默认的 1 秒。
+    await expect.poll(() => a.renderer.readText(), PAINT).toBe("pane A\nsingle");
+    await expect.poll(() => b.renderer.readText(), PAINT).toBe("pane B\nsingle");
     await surface.whenPresented(seq);
     expect(await gpu.backend).toMatch(backend === "auto" ? /^(webgpu|webgl2)$/ : /^webgl2$/);
     // 只有一块画布：两个窗格的容器里只是透明占位。
     expect(container.querySelectorAll("canvas[data-terminal-surface]")).toHaveLength(1);
 
+    // WebKit：Worker 里转出去的画布，GPU 做完后何时上屏不定（新画布第一次截图常是空的）：等到画面上屏再断言。
+    await expect
+      .poll(async () => near(rgbAt(await shoot(container), 210, 110, container), RED), PAINT)
+      .toBe(true);
     let shot = await shoot(container);
     // 裁剪区右下角（格子之外的留白）是窗格底色；两个窗格之间、裁剪区之外是页面白底。
     expect(near(rgbAt(shot, 210, 110, container), RED)).toBe(true);

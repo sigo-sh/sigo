@@ -46,7 +46,7 @@ test.each([0x0b, 0x03])("Kitty %s 对原生 Option 字符保留对称的按下�
   expect(await terminal.encodeKeys()).toEqual(["\x1b[111;3u", "\x1b[111;3:3u"]);
 });
 
-test("键盘模式未知时保留 Option 修饰及布局文字供 Host 协商", async () => {
+test("键盘模式未知时保留 Option 修饰及布局文字供宿主协商", async () => {
   const { terminal, key } = await focused();
   terminal.expectModeSnapshot();
   key("keydown", optionO);
@@ -147,7 +147,7 @@ test.each([
   ]);
 });
 
-test("镜像模式待同步或启用增强协议时保留原始 Option 方向键", async () => {
+test("模型模式待同步或启用增强协议时保留原始 Option 方向键", async () => {
   const { terminal, key } = await focused({ legacyEdit: () => "word-left" });
   terminal.expectModeSnapshot();
   key("keydown", leftArrow);

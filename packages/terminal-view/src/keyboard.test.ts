@@ -16,7 +16,7 @@ async function focused(options: Parameters<typeof mountForTest>[0] = {}) {
   return mounted;
 }
 
-// 按键的字节编码在终端 Host（SIGO-186，期望见 packages/terminal-host/src/input.test.ts）；这里测视图这一侧：
+// 按键的字节编码在宿主（SIGO-186，期望见 packages/terminal-vt/src/input.test.ts）；这里测视图这一侧：
 // 打出的字、时间戳、焦点、宿主拦截与粘贴。语义化字段见 input-events.test.ts。
 
 /** 按下事件里打出的字（功能键、Ctrl 组合为空串）。 */

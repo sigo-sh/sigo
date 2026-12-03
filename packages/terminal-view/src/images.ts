@@ -1,4 +1,4 @@
-// kitty 图片图层（SIGO-193）：Host 解析图片与放置，镜像收下像素与放置（ADR-0017 放置帧 / 图片帧），这里按视图自己的
+// kitty 图片图层（SIGO-193）：屏幕模型提供图片像素与放置（`TerminalModel.images`；本地呈现路径暂不提供），这里按视图自己的
 // 格子把每处放置摆成一块画布，叠在渲染器画布上方。不进 Worker 渲染器：图片很少变，DOM 画布由浏览器合成，
 // 不占终端每帧的绘制预算；代价是 z < 0（文字下方）的放置也画在文字上方（见 SIGO-193 偏差）。
 import type { TerminalImage, TerminalImages } from "./model.ts";

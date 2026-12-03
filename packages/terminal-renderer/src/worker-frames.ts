@@ -1,5 +1,5 @@
-// 渲染 Worker 的帧节拍：差分帧与交互图层先攒在窗格里，在下一个绘制批次里应用并绘制；同一批次里有新内容的
-// 窗格一起画、一起提交，等 GPU 做完后逐个报耗时。
+// 渲染模块的帧节拍：交互图层先攒在窗格里，屏幕 SAB 的新帧只记一个脏标记，都在下一个绘制批次里读进来并绘制；
+// 同一批次里有新内容的窗格一起画、一起提交，等 GPU 做完后逐个报耗时。
 import type { WebRenderer } from "#wasm";
 
 import type { RendererOverlay } from "./contract.ts";
@@ -67,47 +67,40 @@ function applyOverlay(target: WebRenderer, overlay: RendererOverlay) {
   );
 }
 
-/** 按收到的顺序应用窗格攒下的差分帧与交互图层。 */
-export function applyPending(pane: Pane, target: WebRenderer): void {
-  const begin = performance.now();
-  for (let item = pane.pending.shift(); item; item = pane.pending.shift()) {
-    if (!(item instanceof ArrayBuffer)) {
-      applyOverlay(target, item);
-      continue;
-    }
-    target.applyFrame(new Uint8Array(item));
-    pane.applied += 1;
-  }
-  pane.applyMs += performance.now() - begin;
-}
-
 interface Drawn {
   readonly pane: Pane;
-  readonly target: WebRenderer;
   readonly seq: number;
+  readonly screen: number;
   readonly frames: number;
   readonly applyMs: number;
   readonly renderMs: number;
 }
 
-/** 应用攒下的差分帧与图层，读屏幕 SAB 里变了的行。 */
+/** 读屏幕 SAB 里变了的行，再按收到的顺序应用攒下的图层（图层要配合同一时刻的网格尺寸）。 */
 function pullContent(pane: Pane, target: WebRenderer) {
-  applyPending(pane, target);
   const screen = pane.screen;
-  if (screen && screenChanged(screen) && !pullScreen(screen, target)) {
-    // 写者正写到一半：这一帧先画旧内容，下一帧重读。
-    nextFrame(() => {
-      if (panes.get(pane.id) === pane) markDirty(pane);
-    });
+  if (screen && screenChanged(screen)) {
+    const begin = performance.now();
+    if (pullScreen(screen, target)) {
+      pane.applied += 1;
+      pane.applyMs += performance.now() - begin;
+    } else {
+      // 写者正写到一半：这一帧先画旧内容，下一帧重读。
+      nextFrame(() => {
+        if (panes.get(pane.id) === pane) markDirty(pane);
+      });
+    }
   }
+  for (let item = pane.pending.shift(); item; item = pane.pending.shift())
+    applyOverlay(target, item);
 }
 
 /** 这一帧画完了：记下回执要的数，清零累计。 */
-function drawnItem(pane: Pane, target: WebRenderer, renderMs: number): Drawn {
+function drawnItem(pane: Pane, renderMs: number): Drawn {
   const drawn = {
     pane,
-    target,
     seq: pane.received,
+    screen: pane.screen?.applied ?? -1,
     frames: pane.applied,
     applyMs: pane.applyMs,
     renderMs,
@@ -115,37 +108,6 @@ function drawnItem(pane: Pane, target: WebRenderer, renderMs: number): Drawn {
   pane.applied = 0;
   pane.applyMs = 0;
   return drawn;
-}
-
-/** 画一个窗格；失败时这个窗格报错，不影响其余窗格。 */
-function drawPane(pane: Pane): Drawn | undefined {
-  const target = pane.renderer;
-  if (!target || pane.failed || pane.released) return undefined;
-  try {
-    pullContent(pane, target);
-    const begin = performance.now();
-    if (!target.render()) {
-      nextFrame(() => {
-        if (panes.get(pane.id) === pane && !pane.released) markDirty(pane);
-      });
-      return undefined;
-    }
-    const generation = pane.capture;
-    if (generation !== undefined) {
-      pane.capture = undefined;
-      // 在本次 draw 的任务内取得像素。即使后面已有同尺寸的新一代，回执仍只属于此帧。
-      void createImageBitmap(pane.canvas)
-        .then((bitmap) => {
-          if (panes.get(pane.id) !== pane || pane.released) bitmap.close();
-          else post({ kind: "captured", pane: pane.id, generation, bitmap }, [bitmap]);
-        })
-        .catch((error: unknown) => fail(pane, error));
-    }
-    return drawnItem(pane, target, performance.now() - begin);
-  } catch (error) {
-    fail(pane, error);
-    return undefined;
-  }
 }
 
 /** 回读文字请求：网格就是刚画上的那份（有待画内容时 drawAll 画完再回）。 */
@@ -220,12 +182,12 @@ function drawSurface(surface: Surface, dirtyPanes: readonly Pane[], drawn: Drawn
   }
   const renderMs = performance.now() - begin;
   for (const pane of prepared) {
-    if (pane.renderer && !pane.failed) drawn.push(drawnItem(pane, pane.renderer, renderMs));
+    if (pane.renderer && !pane.failed) drawn.push(drawnItem(pane, renderMs));
   }
   post({ kind: "presented", surface: surface.id, seq: surface.seq, drawMs: renderMs });
 }
 
-/** 一个绘制批次：画全部有新内容的窗格与单画布，等 GPU 做完后逐个报耗时。 */
+/** 一个绘制批次：画全部有新内容的单画布，等 GPU 做完后逐个报耗时。 */
 function drawAll() {
   scheduled = false;
   const begin = performance.now();
@@ -236,16 +198,10 @@ function drawAll() {
   for (const pane of panes.values()) {
     if (!pane.dirty) continue;
     pane.dirty = false;
-    if (pane.surface !== undefined) {
-      const list = onSurfaces.get(pane.surface) ?? [];
-      list.push(pane);
-      onSurfaces.set(pane.surface, list);
-      answered.push(pane);
-      continue;
-    }
-    const result = drawPane(pane);
-    if (result) drawn.push(result);
-    answerReads(pane);
+    const list = onSurfaces.get(pane.surface) ?? [];
+    list.push(pane);
+    onSurfaces.set(pane.surface, list);
+    answered.push(pane);
   }
   for (const surface of surfaces.values()) {
     const dirtyPanes = onSurfaces.get(surface.id) ?? [];
@@ -271,15 +227,15 @@ export function drawNow(): void {
 
 async function settleBatch(drawn: readonly Drawn[], begin: number) {
   const shared = await sharedDevice()?.catch(() => undefined);
-  // WebGPU 窗格共用一个设备，等一次就够；WebGL2 窗格各自一个设备（提交即同步，等待立即兑现）。
+  // WebGPU 窗格共用一个设备，等一次就够；WebGL2 窗格按所在单画布的 GL 设备等（提交即同步，等待立即兑现）。
   if (shared) await shared.gpuIdle();
-  else await Promise.all(drawn.map(({ target }) => target.gpuIdle()));
+  else await Promise.all(drawn.map(({ pane }) => pane.renderer?.gpuIdle() ?? Promise.resolve()));
   const gpuMs = performance.now() - begin;
   const deviceError = shared?.takeError();
   for (const item of drawn) {
-    const { pane, target } = item;
+    const { pane } = item;
     if (!panes.has(pane.id)) continue;
-    const error = deviceError ?? (shared ? undefined : target.takeError());
+    const error = deviceError ?? (shared ? undefined : pane.renderer?.takeError());
     if (error) {
       fail(pane, new Error(`GPU 报错：${error}`));
       continue;
@@ -289,6 +245,7 @@ async function settleBatch(drawn: readonly Drawn[], begin: number) {
       kind: "rendered",
       pane: pane.id,
       seq: item.seq,
+      screen: item.screen,
       frames: item.frames,
       applyMs: item.applyMs,
       renderMs: item.renderMs,

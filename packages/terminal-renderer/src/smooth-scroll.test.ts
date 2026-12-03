@@ -6,14 +6,7 @@ import { page } from "vitest/browser";
 
 import { cellPixels, distance, ground, hexToRgb, settle } from "./testing/interaction.ts";
 import type { Rgb } from "./testing/interaction.ts";
-import {
-  PROBE_THEME,
-  mountPane,
-  nextFrames,
-  prerequisites,
-  record,
-  shoot,
-} from "./testing/panes.ts";
+import { PROBE_THEME, mountPane, nextFrames, prerequisites, shoot } from "./testing/panes.ts";
 import type { Pane, Pixels } from "./testing/panes.ts";
 
 const GRID = { cols: 30, rows: 6 } as const;
@@ -40,16 +33,11 @@ const SCREEN = [
 ].join("\r\n");
 
 let skip: string | undefined;
-let frames: ArrayBuffer[] = [];
 const panes: Pane[] = [];
 
 beforeAll(async () => {
   await page.viewport(1000, 600);
   skip = await prerequisites();
-  if (skip) return;
-  const recorded = await record([SCREEN], GRID.cols, GRID.rows);
-  if (typeof recorded === "string") throw new Error(recorded);
-  frames = recorded.flat();
 });
 
 afterEach(() => {
@@ -62,7 +50,7 @@ async function mount(): Promise<Pane> {
     appearance: { fontFamily: "monospace", fontSize: 16, theme: PROBE_THEME },
   });
   panes.push(pane);
-  for (const frame of frames) pane.push(frame);
+  pane.write(SCREEN);
   await settle(pane);
   await snapAt(pane, SCREEN_MARKER, 0.5);
   return pane;
@@ -169,7 +157,7 @@ describe("搜索高亮", () => {
   test("匹配格铺 Ghostty 默认的搜索底色（#FFE082）", async (context) => {
     if (skip) return context.skip(skip);
     const pane = await mount();
-    // 渲染器测试没有 Host：直接推一份带匹配的交互图层（视口第 5 行第 0–1 格）。
+    // 不经视图的搜索：直接推一份带匹配的交互图层（视口第 5 行第 0–1 格）。
     pane.renderer.overlay({
       history: null,
       selection: null,

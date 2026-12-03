@@ -2,7 +2,7 @@ use super::*;
 use crate::atlas::{Bitmap, GlyphStyle};
 use crate::glyphs::{GlyphInstance, glyph_flags};
 use crate::overlay::{FIXED_LAYER_INSTANCES as LAYER, Overlay};
-use crate::test_frames::{Bytes, DEFAULT};
+use crate::test_screen::{DEFAULT, Screen};
 
 /// 测试平台光栅器：记下被画的字素簇与给的位图尺寸；`彩` 出彩色位图，其余出覆盖度。
 /// 墨迹只占左边 2/3 宽（场景多给一格宽，裁掉右边空列后应正好是字符自己的格子）。
@@ -50,8 +50,8 @@ const METRICS: Metrics = Metrics {
 
 fn grid() -> Grid {
     let mut grid = Grid::new(1, 1);
-    let bytes = Bytes::header(1, 3, 2)
-        .screen((1, 0, 0b011), 0, None, 2)
+    let screen = Screen::new(3, 2)
+        .cursor((1, 0, 0b011), 0)
         .line(
             0,
             &[(
@@ -64,20 +64,18 @@ fn grid() -> Grid {
         .line(
             1,
             &[(0, DEFAULT, &[2, 9, 8, 7], &[(2, "中"), (0, ""), (1, "")])],
-        )
-        .0;
-    grid.apply(&bytes).unwrap();
+        );
+    screen.apply(&mut grid);
     grid
 }
 
 /// 一行文字的网格（默认色）。
 fn text_grid(text: &[(u8, &str)]) -> Grid {
     let mut grid = Grid::new(1, 1);
-    let bytes = Bytes::header(1, text.len() as u16, 1)
-        .screen((0, 0, 0), 0, None, 1)
-        .line(0, &[(0, DEFAULT, DEFAULT, text)])
-        .0;
-    grid.apply(&bytes).unwrap();
+    let screen = Screen::new(text.len() as u16, 1)
+        .cursor((0, 0, 0), 0)
+        .line(0, &[(0, DEFAULT, DEFAULT, text)]);
+    screen.apply(&mut grid);
     grid
 }
 
@@ -265,16 +263,15 @@ fn later_updates_only_touch_dirty_rows_and_the_cursor() {
     let mut fixture = Fixture::new();
     let mut scene = Scene::default();
     update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
-    let delta = Bytes::header(2, 3, 2)
-        .screen((1, 0, 0b011), 0, None, 1)
-        .line(1, &[(0, DEFAULT, DEFAULT, &[(1, "x"), (1, ""), (1, "")])])
-        .0;
-    grid.apply(&delta).unwrap();
+    let delta = Screen::new(3, 2)
+        .cursor((1, 0, 0b011), 0)
+        .line(1, &[(0, DEFAULT, DEFAULT, &[(1, "x"), (1, ""), (1, "")])]);
+    delta.apply(&mut grid);
     let result = update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
     assert!(!result.resized);
     assert!(result.glyphs);
-    // 第 0 行是光标所在行（光标行总会标脏），第 1 行有内容变化，再加光标与图层实例、视口之上那一行：整段相连。
-    assert_eq!(result.ranges, vec![0..10 + LAYER + 3]);
+    // 光标没动，第 0 行不脏；第 1 行有内容变化，再加光标与图层实例、视口之上那一行：整段相连。
+    assert_eq!(result.ranges, vec![3..10 + LAYER + 3]);
     let idle = update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
     assert_eq!(idle.ranges, vec![6..10 + LAYER]);
     assert!(!idle.glyphs, "只有光标变了，字形不重传");
@@ -320,11 +317,10 @@ fn cursor_styles_match_the_canvas_renderer_geometry() {
 #[test]
 fn hidden_cursor_draws_nothing() {
     let mut grid = Grid::new(1, 1);
-    let bytes = Bytes::header(1, 1, 1)
-        .screen((0, 0, 0b010), 0, None, 1)
-        .line(0, &[(0, DEFAULT, DEFAULT, &[(1, "")])])
-        .0;
-    grid.apply(&bytes).unwrap();
+    let screen = Screen::new(1, 1)
+        .cursor((0, 0, 0b010), 0)
+        .line(0, &[(0, DEFAULT, DEFAULT, &[(1, "")])]);
+    screen.apply(&mut grid);
     let mut fixture = Fixture::new();
     let mut scene = Scene::default();
     update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
@@ -355,12 +351,12 @@ fn bench_full_rebuild_240x70() {
         .map(|index| (1, ((b'!' + (index % 90) as u8) as char).to_string()))
         .collect();
     let cells: Vec<(u8, &str)> = line.iter().map(|(w, t)| (*w, t.as_str())).collect();
-    let mut bytes = Bytes::header(1, 240, 70).screen((0, 0, 0), 0, None, 70);
+    let mut screen = Screen::new(240, 70).cursor((0, 0, 0), 0);
     for y in 0..70 {
-        bytes = bytes.line(y, &[(0, &[1, 2], DEFAULT, &cells)]);
+        screen = screen.line(y, &[(0, &[1, 2], DEFAULT, &cells)]);
     }
     let mut grid = Grid::new(1, 1);
-    grid.apply(&bytes.0).unwrap();
+    screen.apply(&mut grid);
     let mut fixture = Fixture::new();
     let mut scene = Scene::default();
     update(&mut scene, &mut grid, &mut fixture, CursorLook::default());

@@ -1,26 +1,20 @@
-// 主线程一侧（React-free）：在视图给的容器里建画布并交给渲染 Worker，转交外观与 Host 的差分帧。主线程不参与绘制。
-// 一个页面一个渲染宿主（一个 Worker、一个 GPU 设备），每个窗格从它开一个渲染器（SIGO-187）。渲染器的形状满足
-// @sigo/terminal-view 的 `ExternalTerminalRenderer`（attach / configure / overlay / release），由使用方交给终端视图。
+// 主线程一侧（React-free）：渲染宿主管一个渲染模块（渲染 Worker，或主线程里同一套模块，SIGO-286）与它的通道；
+// 主区全部窗格画在宿主开出的单画布上（surface.ts），每个窗格的渲染器满足 @sigo/terminal-view 的
+// `ExternalTerminalRenderer`（attach / configure / overlay / release），由使用方交给终端视图。窗格内容直接读解析
+// worker 的屏幕 SAB（ADR-0028）。
 //
-// WebGPU 下画布像素尺寸由主线程在转交前定好，Worker 从不改它：WebKit 里 Worker 改 OffscreenCanvas 尺寸后 WebGPU
-// 画面不再上屏（实测 Playwright WebKit 27.2，改尺寸前后重新 configure 都不行）。尺寸变了就换一块新画布。
-// 回退到 WebGL2 时 GL 上下文跟画布绑定，换尺寸改由 Worker 设定画布宽高。
-//
-// 本文件管渲染宿主（宿主与 Worker 之间的通道）；单个窗格的渲染器见 pane.ts，环境探测见 support.ts，
-// DPR 跟踪见 dpr.ts，公开类型见 client-types.ts。
+// 本文件管渲染宿主；单画布与窗格见 surface.ts，DPR 跟踪见 dpr.ts，按元素读屏幕文字见 attached.ts，
+// 公开类型见 client-types.ts。
+import type { PaneSink } from "./attached.ts";
 import type {
   RendererCore,
-  TerminalRenderer,
   TerminalRendererHost,
   TerminalRendererHostOptions,
-  TerminalRendererOptions,
 } from "./client-types.ts";
 import { rendererEventSchema } from "./contract.ts";
 import type { RendererBackend, RendererRequest } from "./contract.ts";
 import type { RendererEvent } from "./contract.ts";
 import { readLocalFonts } from "./local-fonts.ts";
-import { openPane } from "./pane.ts";
-import type { PaneSink } from "./pane.ts";
 import { openSurface } from "./surface.ts";
 
 export type {
@@ -49,8 +43,7 @@ export type {
   TerminalRendererStatus,
 } from "./client-types.ts";
 export { watchDevicePixelRatio } from "./dpr.ts";
-export { readTerminalRendererText } from "./pane.ts";
-export { terminalRendererSupported } from "./support.ts";
+export { readTerminalRendererText } from "./attached.ts";
 
 function defaultCore(): Promise<RendererCore> {
   return import("./worker-core.ts");
@@ -67,14 +60,6 @@ function defaultWorker(): Worker {
     type: "module",
     name: "sigo-terminal-renderer",
   });
-}
-
-let pageHost: TerminalRendererHost | undefined;
-
-/** 页面共用的渲染宿主（第一次用时建，之后一直留着：设备与管线建一次，冷切换不再付这笔）。 */
-function defaultHost(): TerminalRendererHost {
-  pageHost ??= createTerminalRendererHost();
-  return pageHost;
 }
 
 export function createTerminalRendererHost(
@@ -99,22 +84,7 @@ export function createTerminalRendererHost(
 
   const onMessage = (event: MessageEvent<unknown>) => {
     const parsed = rendererEventSchema.safeParse(event.data);
-    if (!parsed.success) {
-      const data = event.data;
-      if (typeof data === "object" && data && "kind" in data && data.kind === "captured") {
-        if (
-          "bitmap" in data &&
-          typeof ImageBitmap !== "undefined" &&
-          data.bitmap instanceof ImageBitmap
-        )
-          data.bitmap.close();
-        if ("pane" in data && typeof data.pane === "number")
-          sinks
-            .get(data.pane)
-            ?.onEvent({ kind: "error", pane: data.pane, message: "网格交接位图回执无效" });
-      }
-      return;
-    }
+    if (!parsed.success) return;
     const message = parsed.data;
     if (message.kind === "presented") {
       presentedListeners.get(message.surface)?.(message);
@@ -129,11 +99,7 @@ export function createTerminalRendererHost(
       for (const sink of sinks.values()) sink.onEvent(message);
       return;
     }
-    if (message.pane !== undefined) {
-      const sink = sinks.get(message.pane);
-      if (sink) sink.onEvent(message);
-      else if (message.kind === "captured") message.bitmap.close();
-    }
+    if (message.pane !== undefined) sinks.get(message.pane)?.onEvent(message);
   };
 
   const failAll = (reason: string) => {
@@ -237,22 +203,6 @@ export function createTerminalRendererHost(
         onPresented: (listener) => presentedListeners.set(surface, listener),
       });
     },
-    createRenderer(rendererOptions = {}) {
-      if (disposed) throw new Error("渲染宿主已释放");
-      const pane = nextPane;
-      nextPane += 1;
-      // Worker 一建就选后端（建设备）；窗格等后端定了再建画布。
-      ensureWorker();
-      return openPane({
-        pane,
-        options: rendererOptions,
-        backend,
-        post,
-        loadLocalFonts,
-        register: (sink) => sinks.set(pane, sink),
-        unregister: () => sinks.delete(pane),
-      });
-    },
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -262,7 +212,6 @@ export function createTerminalRendererHost(
       worker?.terminate();
       worker = undefined;
       settleBackend(undefined);
-      if (pageHost === host) pageHost = undefined;
     },
   };
   return host;
@@ -270,9 +219,3 @@ export function createTerminalRendererHost(
 
 /** backend 兑现之前的占位（Promise 构造函数会同步换成真正的 resolve）。 */
 function ignoreBackend(_backend: RendererBackend | undefined) {}
-
-/** 在宿主上开一个窗格的渲染器；不给宿主时用页面共用的那个（一个 Worker、一个 GPU 设备画全部窗格）。 */
-export function createTerminalRenderer(options: TerminalRendererOptions = {}): TerminalRenderer {
-  const { host, ...rest } = options;
-  return (host ?? defaultHost()).createRenderer(rest);
-}

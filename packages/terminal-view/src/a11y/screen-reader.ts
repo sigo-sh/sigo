@@ -97,7 +97,7 @@ export class ScreenReaderLayer {
   /** 内容、滚动位置或尺寸变了：节流后同步一次。 */
   invalidate(frame?: "snapshot"): void {
     if (!this.#visible) return;
-    // Host 的尺寸帧会先清空网格。完整快照到达时即记住重排后的文字，下一个差分仍须播报。
+    // 改尺寸时网格会先清空。完整快照到达时即记住重排后的文字，下一个差分仍须播报。
     if (frame === "snapshot" && (!this.#baseline || this.#needsSnapshot)) {
       this.#baseline = this.#screen();
       this.#needsSnapshot = false;

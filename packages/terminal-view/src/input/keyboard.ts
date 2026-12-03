@@ -1,6 +1,6 @@
 import type { TerminalKeyEvent, TerminalOptionKey } from "../view-api.ts";
 
-// 非组合按键 → 语义化按键，交给终端 Host 编码（SIGO-186，ADR-0013）。
+// 非组合按键 → 语义化按键，交给宿主编码（SIGO-186，ADR-0013）。
 
 /** 视图认的物理键（KeyboardEvent.code → Ghostty Key 的数值，同 libghostty-vt key/event.h 的顺序；只用来判断认不认这个键）。 */
 const KEY_BY_CODE: Readonly<Record<string, number>> = {
@@ -154,7 +154,7 @@ const SEMANTIC_MODS = { capsLock: 16, numLock: 32 } as const;
 
 export function terminalKeyMods(event: KeyboardEvent, textChord: boolean): number {
   let mods = shortcutMods(event);
-  // Shift 也可能参与 AltGr 或原生 Option 产字。清掉产字用的修饰，让 Host 继续编码文字。
+  // Shift 也可能参与 AltGr 或原生 Option 产字。清掉产字用的修饰，让编码器继续编码文字。
   if (textChord) mods &= ~(MODS.shift | MODS.ctrl | MODS.alt);
   if (event.getModifierState("CapsLock")) mods |= SEMANTIC_MODS.capsLock;
   if (event.getModifierState("NumLock")) mods |= SEMANTIC_MODS.numLock;
@@ -197,7 +197,7 @@ function singleCodepoint(key: string): number | undefined {
 
 /**
  * 不按 Shift 时这个键的码点（kitty 协议用）。只在从 `key` 看得出时给：没按 Alt（macOS 的 Option 会改字），
- * 且没按 Shift 或是字母（Shift 后的大写取小写）。其余（如 Shift+1 的 `!`）交给 Host 按美式布局补。
+ * 且没按 Shift 或是字母（Shift 后的大写取小写）。其余（如 Shift+1 的 `!`）交给编码器按美式布局补。
  */
 function unshiftedOf(event: KeyboardEvent): number | undefined {
   if (event.altKey) return undefined;
@@ -209,7 +209,7 @@ function unshiftedOf(event: KeyboardEvent): number | undefined {
 }
 
 /**
- * 把一次 keydown 换成语义化按键（SIGO-186，由终端 Host 编码）；视图不处理时返回 null。
+ * 把一次 keydown 换成语义化按键（SIGO-186，由宿主编码）；视图不处理时返回 null。
  * ⌘ 组合与 Ctrl+V 留给宿主；可打印字符和产生文字的组合键保留实际字形。
  */
 export function keyEventOf(
@@ -231,7 +231,7 @@ export function keyEventOf(
   else if (event.key.length === 1 && event.key.charCodeAt(0) < 128) text = event.key;
   const unshifted = textChord
     ? singleCodepoint(event.key)
-    : // 物理 KeyV 可能是布局中的其他字符。保留实际码点，免得 Host 按美式位置把它当成 V。
+    : // 物理 KeyV 可能是布局中的其他字符。保留实际码点，免得编码器按美式位置把它当成 V。
       text === undefined && !allowHostKey && !(event.ctrlKey && code === "KeyV")
       ? undefined
       : unshiftedOf(event);

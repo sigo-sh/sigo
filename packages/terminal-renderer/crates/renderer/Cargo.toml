@@ -1,6 +1,6 @@
 [package]
 name = "sigo-terminal-renderer"
-description = "Sigo 终端渲染器：wgpu 画屏幕差分镜像；编成 wasm 在 Worker 里用 WebGPU 画 OffscreenCanvas（SIGO-182，ADR-0018）"
+description = "Sigo 终端渲染器：wgpu 画屏幕 SAB 里的格子；编成 wasm 在 Worker 里用 WebGPU（或 WebGL2）画单画布（SIGO-182，ADR-0018/0028）"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -1,5 +1,5 @@
 // 输入层接线（ADR-0013、SIGO-151 / SIGO-186 / SIGO-193）：按键、松开、粘贴、输入法组合与焦点上报都经唯一
-// 隐藏输入框收发；视图只说按了什么（语义化事件），字节由终端 Host 编码。
+// 隐藏输入框收发；视图只说按了什么（语义化事件），字节由宿主编码。
 import type { Preedit, CreateInputBackend, InputBackend } from "./input/backend.ts";
 import {
   isNativeOptionText,
@@ -291,7 +291,7 @@ export class ViewInput {
     this.#backend.dispose();
   }
 
-  /** 异步剪贴板读取后，把原按键作为一次完整的按下与松开交给 Host。 */
+  /** 异步剪贴板读取后，把原按键作为一次完整的按下与松开交给宿主。 */
   tapKey(event: KeyboardEvent): void {
     if (!this.#active || !this.hasFocus() || this.isComposing()) return;
     const key = keyEventOf(event, "press", true, false);
@@ -300,7 +300,7 @@ export class ViewInput {
     this.#emitRelease(key, key.mods);
   }
 
-  /** 按键（SIGO-186）：只说按了什么，`data` 是这次按键打出的字（供提示），字节由终端 Host 编码。 */
+  /** 按键（SIGO-186）：只说按了什么，`data` 是这次按键打出的字（供提示），字节由宿主编码。 */
   #handleKey(event: KeyboardEvent): boolean {
     if (!this.#active) return false;
     const side = optionSide(event);
@@ -391,7 +391,7 @@ export class ViewInput {
     this.#host.emitInput({ kind: "key", data, key, at: event.timeStamp });
   }
 
-  /** 松开已发出 press 的按键：补一次 release（Host 只在程序要求报事件类型时编码出字节）。 */
+  /** 松开已发出 press 的按键：补一次 release（宿主只在程序要求报事件类型时编码出字节）。 */
   #handleKeyUp(event: KeyboardEvent) {
     const side = optionSide(event);
     if (side) {

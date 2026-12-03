@@ -37,10 +37,8 @@ export class Selection {
   readonly #dirtyRows = new Set<number>();
   #anchor: CellPoint | null = null;
   #head: CellPoint | null = null;
-  /** 矩形选区（SIGO-192，Host 的手势给出）。 */
+  /** 矩形选区（SIGO-192）。 */
   #rectangle = false;
-  /** Host 按 Ghostty 的写法给的复制文字（软换行接回）；选区一变就作废，退回按镜像读。 */
-  #hostText: string | undefined;
 
   readonly renderTarget: SelectionRenderTarget = {
     hasSelection: () => this.hasSelection(),
@@ -58,7 +56,6 @@ export class Selection {
   }
 
   text(): string {
-    if (this.#hostText !== undefined && this.hasSelection()) return this.#hostText;
     const range = this.#range();
     if (!range) return "";
     const terminal = this.#viewport.terminal();
@@ -69,11 +66,6 @@ export class Selection {
     for (let row = range.start.row; row <= range.end.row; row++)
       lines.push(readText(terminal, { row, col: left }, { row, col: right }));
     return lines.join("\n");
-  }
-
-  /** 记下 Host 给的复制文字（与当前选区对应，SIGO-192）。 */
-  setHostText(text: string): void {
-    this.#hostText = text;
   }
 
   /** 视口行列转绝对位置。 */
@@ -87,7 +79,6 @@ export class Selection {
     this.#anchor = anchor;
     this.#head = head;
     this.#rectangle = rectangle;
-    this.#hostText = undefined;
     this.#markDirty();
   }
 
@@ -128,7 +119,6 @@ export class Selection {
     this.#anchor = null;
     this.#head = null;
     this.#rectangle = false;
-    this.#hostText = undefined;
   }
 
   #range(): { start: CellPoint; end: CellPoint } | null {

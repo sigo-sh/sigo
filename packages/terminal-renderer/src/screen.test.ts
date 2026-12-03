@@ -11,7 +11,7 @@ const hosts: { dispose(): void }[] = [];
 const panes: Pane[] = [];
 
 beforeAll(async () => {
-  skip = (await prerequisites()) ?? (crossOriginIsolated ? undefined : "页面没有跨源隔离");
+  skip = await prerequisites();
 });
 
 afterEach(() => {
@@ -97,6 +97,12 @@ for (const backend of ["auto", "webgl2"] as const)
     await pane.settle();
 
     const viewport = pane.host.querySelector("canvas") ?? pane.host;
+    // WebKit：Worker 里转出去的画布，GPU 做完后何时上屏不定（新画布第一次截图常是空的）：等到有下划线再量。
+    const inked = (image: Awaited<ReturnType<typeof shoot>>) =>
+      image.data.some(
+        (value, at) => at % 4 < 3 && Math.abs(value - (image.data[at % 4] ?? 0)) > 40,
+      );
+    await expect.poll(async () => inked(await shoot(viewport)), { timeout: 5000 }).toBe(true);
     const shot = await shoot(viewport);
     const background = shot.data.slice(0, 3);
     const ink = (x: number, y: number) => {

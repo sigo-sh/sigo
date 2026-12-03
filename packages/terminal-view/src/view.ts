@@ -13,7 +13,6 @@ import {
   type TerminalHistoryScrollBlock,
   type TerminalScroll,
   type TerminalSearchState,
-  type TerminalSelectGesture,
   type TerminalView,
   type TerminalViewEvents,
   type TerminalViewSearchOptions,
@@ -30,7 +29,7 @@ import { ViewRenderer } from "./view-renderer.ts";
 import { ScrollPosition } from "./view-scroll.ts";
 import { ViewSearch } from "./view-search.ts";
 
-// 终端视图（ADR-0013 / ADR-0018）：终端状态读终端 Host 的屏幕镜像，画面交给 Worker 里的 Rust 渲染器；视图只管
+// 终端视图（ADR-0013 / ADR-0018）：终端状态读宿主给的屏幕模型（ADR-0028），画面交给 Worker 里的 Rust 渲染器；视图只管
 // 输入、指针、读屏三层，把外观与交互图层推给渲染器（SIGO-187 起没有本地 VT 解析与主线程画布）。
 // 职责见 view-input / view-scroll / view-search / view-look / view-renderer / view-layers / view-gestures / view-loop。
 
@@ -50,7 +49,7 @@ class View implements TerminalView {
   /** 上一次看到的滚动范围和不可回看原因，仅在变化时通知宿主。 */
   #lastScrollback = 0;
   #lastHistoryScrollBlock: TerminalHistoryScrollBlock | undefined;
-  /** 屏幕镜像（终端 Host 的差分帧驱动）。 */
+  /** 屏幕模型（本地呈现路径读屏幕 SAB）。 */
   readonly #terminal: ExternalTerminalModel;
   readonly #renderer: ViewRenderer;
   readonly #look: ViewAppearance;
@@ -147,12 +146,6 @@ class View implements TerminalView {
       requestRender: () => this.#loop.request(),
     });
 
-    // 选区手势只在 Host 提供时交给它算；只提供搜索的宿主（本地 VT，SIGO-287）按本地规则选。
-    const viewHost = this.#host;
-    const gestures = viewHost?.select && {
-      select: (gesture: TerminalSelectGesture) =>
-        viewHost.select?.(gesture) ?? Promise.resolve(null),
-    };
     this.#pointer = new PointerController({
       root: this.#root,
       canvas: this.#screen,
@@ -171,7 +164,6 @@ class View implements TerminalView {
       requestRender: () => this.#loop.request(),
       emitSelection: (text) => this.#events.emit("selection", text),
       emitMouse: (mouse) => this.#events.emit("input", { kind: "mouse", data: "", mouse }),
-      gestures: () => gestures,
       externalScroll: this.#externalScroll,
     });
 
@@ -283,7 +275,7 @@ class View implements TerminalView {
     if (search && this.#search.active) this.#search.scheduleRefresh();
     this.#reader.invalidate(frame);
     if (this.#loop.visible) {
-      // 渲染器收到同一份差分帧后自己画：输入框与图层当场跟上（与帧同一任务发出），不等下一帧。
+      // 渲染器读同一块屏幕 SAB 自己画：输入框与图层当场跟上（与帧同一任务发出），不等下一帧。
       const layers = this.#layerFrame();
       this.#placeCaret();
       this.#layers.publish(layers, frame === "snapshot");
@@ -408,7 +400,7 @@ class View implements TerminalView {
   setPrediction(prediction: TerminalPrediction | null): void {
     this.#assertOpen();
     this.#layers.setPrediction(prediction);
-    // 与差分帧同一任务推出：确认回显的那一帧里预测同时撤下，不闪。
+    // 与新帧同一任务推出：确认回显的那一帧里预测同时撤下，不闪。
     if (this.#loop.visible) this.#layers.publish(this.#layerFrame());
   }
 

@@ -1,8 +1,8 @@
-import { ScreenMirror } from "@sigo/terminal-host/client";
 import { afterEach, describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import type { TerminalScroll } from "./index.ts";
+import { FakeMirror } from "./testing/fake-mirror.ts";
 import { mountForTest, nextFrame } from "./testing/fixture.ts";
 import type { Mounted } from "./testing/fixture.ts";
 import { canvasOf } from "./testing/pointer.ts";
@@ -44,27 +44,9 @@ function wheelKeys(mounted: Mounted) {
 }
 
 describe("滚动历史", () => {
-  test("帧没有键盘模式时，主屏仍可本地回看并接收普通终端输入", async () => {
-    const mirror = new ScreenMirror(20, 5);
-    mirror.apply({
-      kind: "history",
-      cols: 20,
-      rows: 5,
-      first: 0,
-      oldest: 0,
-      end: 1,
-      reset: true,
-      page: false,
-      lines: [[]],
-    });
-    mirror.apply({
-      kind: "snapshot",
-      cols: 20,
-      rows: 5,
-      cursor: { x: 0, y: 0, visible: true, style: "block" },
-      modes: 0,
-      lines: [],
-    });
+  test("键盘模式未知时，主屏仍可本地回看并接收普通终端输入", async () => {
+    // 键盘模式未知（kitty 标志为 undefined）的模型，有一行历史。
+    const mirror = Object.assign(new FakeMirror(), { kittyKeyboardFlags: undefined, history: 1 });
     mounted = await mountForTest({ externalScroll: true, model: mirror, cols: 20, rows: 5 });
     expect(mounted.view.historyScrollBlocked).toBeUndefined();
     expect(mounted.view.getScroll()).toEqual({ offset: 0, scrollbackLength: 1 });
@@ -120,7 +102,7 @@ describe("滚动历史", () => {
     expect(wheel(mounted, -1).defaultPrevented).toBe(true);
     expect(mounted.rawInputs).toEqual([]);
 
-    // 模拟延迟的 Host 快照到达：当前主屏是传统模式，可把滚轮交给本地视口。
+    // 模拟延迟的模式快照到达：当前主屏是传统模式，可把滚轮交给本地视口。
     await mounted.resize(21, 5);
     expect(mounted.view.historyScrollBlocked).toBeUndefined();
     expect(wheel(mounted, -1).defaultPrevented).toBe(false);

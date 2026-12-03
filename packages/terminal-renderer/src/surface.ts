@@ -4,8 +4,12 @@
 //   画布从不改尺寸，不会出现 CSS 尺寸与像素尺寸对不上的拉伸帧。
 // - 布局：调用方（工作台的布局引擎）每次重排整份给出这一帧要画的窗格与位置，渲染模块收到即画；不在其中的窗格照常
 //   收内容、不画。
-// - 窗格：每个窗格一个渲染器，形状同独立画布的渲染器（满足 @sigo/terminal-view 的 ExternalTerminalRenderer），
-//   只是 attach 时不建画布，只在容器里放一块透明的占位画布（与格子同尺寸，供页面按元素找窗格、截图裁切）。
+// - 窗格：每个窗格一个渲染器（满足 @sigo/terminal-view 的 ExternalTerminalRenderer），attach 时不建画布，只在容器里
+//   放一块透明的占位画布（与格子同尺寸，供页面按元素找窗格、截图裁切）。内容直接读屏幕 SAB（ADR-0028）。
+import { HEADER } from "@sigo/terminal-vt/screen";
+
+import { registerAttached } from "./attached.ts";
+import type { PaneSink } from "./attached.ts";
 import type {
   RenderedEvent,
   TerminalRenderer,
@@ -23,8 +27,6 @@ import type {
 } from "./contract.ts";
 import { watchDevicePixelRatio } from "./dpr.ts";
 import { pageFontFaces } from "./fonts.ts";
-import { registerAttached } from "./pane.ts";
-import type { PaneSink } from "./pane.ts";
 
 /** CSS 像素矩形（相对单画布的容器）。 */
 export interface SurfaceRect {
@@ -52,7 +54,7 @@ export interface TerminalRendererSurface {
   /** 画布放进容器（容器要是定位元素）。只能调一次。 */
   attach(container: HTMLElement): void;
   /** 在这块画面上开一个窗格的渲染器。 */
-  createRenderer(options?: Omit<TerminalRendererOptions, "host" | "allowCanvas">): TerminalRenderer;
+  createRenderer(options?: TerminalRendererOptions): TerminalRenderer;
   /** 整份给出这一帧要画的窗格与位置，渲染模块收到即画；返回这次布局的序号。 */
   layout(frame: SurfaceLayout): number;
   /** 画面画完序号 ≥ seq 的布局时兑现（带这一帧的绘制耗时）；画面释放时拒绝。 */
@@ -264,7 +266,7 @@ function ignoreStatus(_status: TerminalRendererStatus) {}
 interface SurfacePaneWiring {
   readonly pane: number;
   readonly surface: number;
-  readonly options: Omit<TerminalRendererOptions, "host" | "allowCanvas">;
+  readonly options: TerminalRendererOptions;
   readonly backend: Promise<RendererBackend | undefined>;
   send(request: RendererRequest, transfer?: Transferable[]): void;
   loadLocalFonts(family: string): Promise<void>;
@@ -272,7 +274,7 @@ interface SurfacePaneWiring {
   unregister(): void;
 }
 
-/** 单画布上的一个窗格：没有自己的画布，外观、内容与独立画布的窗格同一套消息。 */
+/** 单画布上的一个窗格：没有自己的画布，外观、图层与屏幕 SAB 都带窗格号交给渲染模块。 */
 function openSurfacePane(wiring: SurfacePaneWiring): TerminalRenderer {
   const { pane, options } = wiring;
   let container: HTMLElement | undefined;
@@ -284,11 +286,15 @@ function openSurfacePane(wiring: SurfacePaneWiring): TerminalRenderer {
   let disposed = false;
   let failure: Error | undefined;
   let sent = 0;
+  /** 挂着的屏幕 SAB（读帧号用：whenRendered 要等到这一帧画上）。 */
+  let screenWords: Int32Array | undefined;
   let lastRendered: RenderedEvent | undefined;
   let nextRead = 0;
   const reads = new Map<number, (text: string) => void>();
   const waiters: {
     target: number;
+    /** 要画上的屏幕 SAB 帧号；没挂屏幕时 -1。 */
+    screen: number;
     detach(): void;
     resolve(event: RenderedEvent): void;
     reject(error: Error): void;
@@ -310,7 +316,12 @@ function openSurfacePane(wiring: SurfacePaneWiring): TerminalRenderer {
       const waiter = waiters[index];
       if (!waiter) continue;
       if (failure) waiter.reject(failure);
-      else if (lastRendered && lastRendered.seq >= waiter.target) waiter.resolve(lastRendered);
+      else if (
+        lastRendered &&
+        lastRendered.seq >= waiter.target &&
+        lastRendered.screen >= waiter.screen
+      )
+        waiter.resolve(lastRendered);
       else continue;
       waiter.detach();
       waiters.splice(index, 1);
@@ -393,16 +404,12 @@ function openSurfacePane(wiring: SurfacePaneWiring): TerminalRenderer {
       if (lastLook) configure(lastLook);
     },
     configure,
-    prepareGrid: () => false,
-    cancelGrid() {},
     overlay(state) {
       send({ kind: "overlay", pane, overlay: state });
     },
     release() {},
-    pushFrame(frame) {
-      send({ kind: "frame", pane, frame }, [frame]);
-    },
     attachScreen(buffer) {
+      screenWords = buffer ? new Int32Array(buffer) : undefined;
       send({ kind: "screen", pane, buffer });
     },
     get appearance() {
@@ -417,6 +424,7 @@ function openSurfacePane(wiring: SurfacePaneWiring): TerminalRenderer {
         if (signal?.aborted) return reject(signal.reason);
         const waiter = {
           target: sent,
+          screen: screenWords ? Atomics.load(screenWords, HEADER.frame) : -1,
           resolve,
           reject,
           detach: () => signal?.removeEventListener("abort", abort),

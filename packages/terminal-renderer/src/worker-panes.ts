@@ -20,31 +20,25 @@ export const scope = globalThis as unknown as WorkerScope;
 export interface Pane {
   readonly id: number;
   readonly report: boolean;
-  canvas: OffscreenCanvas;
-  capture?: number | undefined;
   renderer: WebRenderer | undefined;
-  /** 渲染器还没建好时换来的画布或尺寸：建好后再用上。 */
-  pendingCanvas: OffscreenCanvas | undefined;
-  pendingSize: { width: number; height: number } | undefined;
   look: RendererLook | undefined;
-  /** 待应用的差分帧与交互图层，按收到的顺序（图层要配合同一时刻的网格尺寸）。 */
-  readonly pending: (ArrayBuffer | RendererOverlay)[];
-  /** 收到的窗格更新数，含 open，跳过文字回读；随 rendered 报回。 */
+  /** 待应用的交互图层，按收到的顺序。 */
+  readonly pending: RendererOverlay[];
+  /** 收到的窗格更新数，含 openOnSurface，跳过文字回读；随 rendered 报回。 */
   received: number;
+  /** 上次报回之后从屏幕 SAB 拉了几次、花了多久。 */
   applied: number;
   applyMs: number;
   dirty: boolean;
-  /** 隐藏时释放了画布像素：换回画布（或改回尺寸）之前不画。 */
-  released: boolean;
   failed: boolean;
   blinkTimer: ReturnType<typeof setInterval> | undefined;
   blinkOn: boolean;
-  /** 屏幕 SAB 输入（SIGO-285）：挂了就从它读格子，不收差分帧。 */
+  /** 屏幕 SAB 输入（SIGO-285）：格子从它读。 */
   screen: PaneScreen | undefined;
   /** 等这一帧画完再回的读文字请求。 */
   readonly reads: number[];
-  /** 开在哪块单画布上（SIGO-286）；undefined 是自己一块画布。 */
-  surface?: number | undefined;
+  /** 开在哪块单画布上（SIGO-286）。 */
+  readonly surface: number;
 }
 
 /** 一块单画布（SIGO-286）：主区全部窗格画在它上面。 */

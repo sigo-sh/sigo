@@ -1,6 +1,6 @@
 // 主线程按键编码（ADR-0028，SIGO-285）：输入层在主线程把语义化按键编码成写给程序的字节，模式从屏幕 SAB 读
 // （光标键、小键盘应用模式、kitty 键盘标志），不跨线程等待。编码器是 libghostty-vt 的 key encoder（同一份 wasm，
-// 主线程另起一个小实例，不挂终端），与终端 Host 原先的编码规则一致（packages/terminal-host 的 input.rs）。
+// 主线程另起一个小实例，不挂终端），沿用原终端 Host 的编码规则（SIGO-295 已删除）。
 // React-free，只用 WebAssembly。
 
 import { MOUSE_FUNCTIONS, mouseEncoderFor, type MouseEncoder, type MouseExports } from "./mouse.ts";

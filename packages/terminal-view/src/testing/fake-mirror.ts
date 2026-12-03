@@ -1,4 +1,4 @@
-// 外部屏幕镜像的最小替身（SIGO-179 / 182 的视图测试共用）。
+// 外部屏幕模型的最小替身（SIGO-179 / 182 的视图测试共用）。
 import type { ExternalTerminalModel, TerminalCell, TerminalModelColors } from "../index.ts";
 
 /** 最小替身：一屏格子，`R` 用调色板 1（红），记下收到的主题色。 */
@@ -8,9 +8,9 @@ export class FakeMirror implements ExternalTerminalModel {
   applicationCursor: boolean = false;
   #dirty = true;
   readonly cols: number = 20;
-  readonly kittyKeyboardFlags = 0;
+  kittyKeyboardFlags: number | undefined = 0;
   history: number = 0;
-  /** 光标位置（测试可改，模拟 Host 帧移动光标）。 */
+  /** 光标位置（测试可改，模拟新一帧移动光标）。 */
   cursor: { x: number; y: number; visible: boolean } = { x: 0, y: 4, visible: false };
 
   setColors(colors: TerminalModelColors): void {
@@ -36,7 +36,7 @@ export class FakeMirror implements ExternalTerminalModel {
   }
 
   write(): void {
-    throw new Error("镜像不解析 VT");
+    throw new Error("模型不解析 VT");
   }
   resize(): void {}
   free(): void {}

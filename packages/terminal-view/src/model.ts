@@ -1,6 +1,6 @@
 /**
  * 一格：颜色是已解析的 RGB，默认底色为 0,0,0（渲染器不画底）；`width` 0 是宽字符尾格；`grapheme_len > 0`
- * 时完整文字经 `getGraphemeString` 取。`flags` 是样式位（ADR-0017 差分帧同值：粗 1、斜 2、下划线 4、删除线 8、
+ * 时完整文字经 `getGraphemeString` 取。`flags` 是样式位（与 @sigo/terminal-vt 打包格子的低 8 位同值：粗 1、斜 2、下划线 4、删除线 8、
  * 反显 16、隐藏 32、暗淡 128）。
  */
 export interface TerminalCell {
@@ -18,7 +18,7 @@ export interface TerminalCell {
 }
 
 /**
- * 视图读的终端状态：屏幕镜像（终端 Host 的差分帧驱动，SIGO-179）。只列视图、指针层与读屏层实际用到的成员。
+ * 视图读的终端状态：屏幕模型（本地呈现路径读 @sigo/terminal-vt 的屏幕 SAB，ADR-0028）。只列视图、指针层与读屏层实际用到的成员。
  */
 export interface TerminalModel {
   readonly cols: number;
@@ -47,7 +47,7 @@ export interface TerminalModel {
 }
 
 /**
- * 一张 kitty 图片的像素（RGBA）。`sourceWidth`/`sourceHeight` 是原图尺寸：像素可能被 Host 抽样缩小过，
+ * 一张 kitty 图片的像素（RGBA）。`sourceWidth`/`sourceHeight` 是原图尺寸：像素可能被模型抽样缩小过，
  * 放置的源矩形按原图给。
  */
 export interface TerminalImage {
@@ -60,7 +60,7 @@ export interface TerminalImage {
 }
 
 /**
- * 当前屏幕的图片放置（SIGO-193）：位置是屏幕格（行可为负 = 顶部滚出），偏移与尺寸按 Host 的格子像素
+ * 当前屏幕的图片放置（SIGO-193）：位置是屏幕格（行可为负 = 顶部滚出），偏移与尺寸按模型的格子像素
  * （`cellWidth`×`cellHeight`），视图按自己的格子等比换算。`version` 变了才需要重摆。
  */
 export interface TerminalImages {
@@ -92,7 +92,7 @@ export interface TerminalModelColors {
 }
 
 /**
- * 外部持有的终端状态（屏幕镜像）：视图不解析 VT、不重建它，换主题时只把主题色交给它；内容变化后由
+ * 外部持有的终端状态（屏幕模型）：视图不解析 VT、不重建它，换主题时只把主题色交给它；内容变化后由
  * 持有方调 `TerminalView.refresh()` 请求重画。
  */
 export interface ExternalTerminalModel extends TerminalModel {
@@ -129,7 +129,7 @@ export interface ExternalRendererLook {
  * 交给外部渲染器的交互图层（SIGO-185）：状态都归视图（指针层、输入层、滚动位置），每次变化整份推过去。
  * 坐标一律是视口格坐标（0 起）或视口内 CSS 像素；没有某一项时为 null。
  *
- * - `history`：回看时视口顶部 `rows` 行的历史（主线程镜像里取，颜色已按主题解析）。每格 3 个字
+ * - `history`：回看时视口顶部 `rows` 行的历史（主线程从屏幕模型取，颜色已按主题解析）。每格 3 个字
  *   `[前景 0xRRGGBB, 底色 0xRRGGBB, 样式位 | 宽度 << 8 | 字数 << 16]`，各格文字按码点依次拼在 `text` 里。
  *   屏幕行随之下移 `rows` 行；有历史时不画光标（与 CanvasRenderer 一致）。
  * - `selection`：选区（闭区间，起点在前）。`link`：悬停链接所在行与列段（闭区间）。
@@ -192,12 +192,12 @@ export interface TerminalPrediction {
 /**
  * 渲染器（Rust + wgpu 渲染器，在 Worker 里画，ADR-0018）：视图给它一个按网格尺寸铺好的容器，画布由它在
  * 容器里自己建（尺寸变化时可能换画布），视图不绘制，只在外观、尺寸、焦点变化时推一次外观。画面内容由持有方
- * 直接喂给渲染器（与镜像同一份差分帧）。渲染器归调用方所有：视图销毁时不释放它。
+ * 直接交给渲染器（与模型读同一块屏幕 SAB）。渲染器归调用方所有：视图销毁时不释放它。
  */
 export interface ExternalTerminalRenderer {
   attach(container: HTMLElement): void;
   configure(look: ExternalRendererLook): void;
-  /** 交互图层变了（SIGO-185）：与差分帧走同一条通道，按发送顺序生效。 */
+  /** 交互图层变了（SIGO-185）：与画面内容走同一条通道，按发送顺序生效。 */
   overlay(state: ExternalRendererOverlay): void;
   /**
    * 视图隐藏且不保留画布时调用（SIGO-187）：释放画布像素，网格状态留着。视图显示时会再推一次外观，渲染器据此

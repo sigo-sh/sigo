@@ -1,6 +1,5 @@
 // wasm 版 libghostty-vt 的工具链：锁定的 Ghostty 源码、SIGO-239 搜索补丁、Sigo 的 wasm 扩展、Zig 0.16。
-// 只在构建里用，不进运行时。源码下载与校验照搬终端 Host 的做法（packages/terminal-host/scripts/toolchain.ts），
-// 两边共用 ~/.cache/sigo/ghostty/<commit> 缓存；Host 删除后这里是唯一一份。
+// 只在构建里用，不进运行时。锁定的 Ghostty 源码缓存在 ~/.cache/sigo/ghostty/<commit>。
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {

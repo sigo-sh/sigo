@@ -21,11 +21,6 @@ export interface DesktopWorkbench {
   /** `inset`：macOS 窗口没有系统标题栏，红绿灯压在页面左上角，页面要留位置并给出拖动区。 */
   titleBar: "inset" | "native";
   /**
-   * 终端 Host（ADR-0017）：`connect` 向主进程要一条 Host 端口，端口随后以 `{sigo: "terminal-host-port"}` 消息投到
-   * window（contextBridge 传不了 MessagePort）。见 `terminal-host.ts`。
-   */
-  terminalHost: { connect(): void };
-  /**
    * 终端数据通道（ADR-0028，SIGO-289）：`connect` 向主进程要一条，回复随后以 `{sigo: "terminal-records-link"}` 消息
    * 投到 window（托管 Companion 时带 MessagePort）。见 `terminal-records.ts`。
    */

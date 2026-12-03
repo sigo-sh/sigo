@@ -10,7 +10,6 @@ import {
   mountPane,
   nextFrames,
   prerequisites,
-  record,
   shoot,
 } from "./testing/panes.ts";
 import type { Pane, Pixels } from "./testing/panes.ts";
@@ -28,7 +27,7 @@ const PRESENTATION_MARKER = {
 } as const;
 
 let skip: string | undefined;
-let frames: ArrayBuffer[] = [];
+let screen = "";
 const panes: Pane[] = [];
 
 beforeAll(async () => {
@@ -37,9 +36,7 @@ beforeAll(async () => {
   if (skip) return;
   const { col, row, color } = PRESENTATION_MARKER;
   const marker = `\x1b[${row + 1};${col + 1}H\x1b[48;2;${color.join(";")}m  \x1b[0m`;
-  const recorded = await record([fontSampleScreen() + marker], SAMPLE_COLS, SAMPLE_ROWS);
-  if (typeof recorded === "string") throw new Error(recorded);
-  frames = recorded.flat();
+  screen = fontSampleScreen() + marker;
 });
 
 afterEach(() => {
@@ -62,11 +59,11 @@ function inked(image: Pixels, x: number, y: number): boolean {
 /**
  * WebKit 在 GPU 回执后可能还没上屏。等同一份样本里独立的底色标记，避免把旧画面或未完整合成的像素当作样本。
  */
-async function shootPresented(canvas: HTMLCanvasElement): Promise<Pixels> {
+async function shootPresented(viewport: Element): Promise<Pixels> {
   const { col, row, color } = PRESENTATION_MARKER;
   for (let attempt = 0; attempt < 10; attempt += 1) {
     await nextFrames(2);
-    const image = await shoot(canvas);
+    const image = await shoot(viewport);
     const { x0, x1, y0, y1 } = cellBox(image, col, row);
     const center = pixel(image, (x0 + x1) / 2, (y0 + y1) / 2);
     if (distance(center, color) <= 8) return image;
@@ -87,12 +84,12 @@ async function sample(dpr: number) {
     };
     const pane = await mountPane({ cols: SAMPLE_COLS, rows: SAMPLE_ROWS, appearance });
     panes.push(pane);
-    for (const frame of frames) pane.push(frame);
+    pane.write(screen);
     await pane.settle();
-    const canvas = pane.host.querySelector("canvas");
-    if (!canvas) throw new Error("视图里没有画布");
-    const image = await shootPresented(canvas);
-    return { pane, canvas, image };
+    const viewport = pane.host.querySelector("canvas");
+    if (!viewport) throw new Error("视图里没有占位画布");
+    const image = await shootPresented(viewport);
+    return { pane, canvas: pane.surfaceCanvas(), image };
   } finally {
     if (own) Object.defineProperty(window, "devicePixelRatio", own);
     else Reflect.deleteProperty(window, "devicePixelRatio");
@@ -126,7 +123,7 @@ describe("新渲染器字体栈", () => {
     test(`${dpr}x DPR：方框线跨格不断、线宽按 DPR`, async (context) => {
       if (skip) return context.skip(skip);
       const { canvas, image } = await sample(dpr);
-      // 画布按 DPR 定像素尺寸（截图按页面真实像素比取，2x 画布在 1x 页面上会被缩小显示，线宽在 Rust 单测里验）。
+      // 单画布按 DPR 定像素尺寸（截图按页面真实像素比取，2x 画布在 1x 页面上会被缩小显示，线宽在 Rust 单测里验）。
       expect(
         Math.abs(canvas.width - Number.parseFloat(canvas.style.width) * dpr),
       ).toBeLessThanOrEqual(1);
@@ -201,7 +198,7 @@ describe("新渲染器字体栈", () => {
     expect(joined).toBe(true);
   });
 
-  test("DPR 变化（窗口跨屏）后画布按新 DPR 重定像素尺寸", async (context) => {
+  test("DPR 变化（窗口跨屏）后单画布按新 DPR 重定像素尺寸", async (context) => {
     if (skip) return context.skip(skip);
     // 媒体查询换成可手动触发的替身（挂视图之前换上，渲染器的跟踪用的就是它）：模拟窗口拖到 2x 屏。
     const original = window.matchMedia;
@@ -218,8 +215,7 @@ describe("新渲染器字体栈", () => {
       Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () => 2 });
       for (const query of queries.splice(0)) query.dispatchEvent(new Event("change"));
       await pane.settle();
-      const after = pane.host.querySelector("canvas");
-      expect(after?.width).toBe(Math.round(before * 2));
+      expect(pane.surfaceCanvas().width).toBe(Math.round(before * 2));
       // 换了查询（2dppx），再变回 1x 也能收到。
       expect(queries.length).toBeGreaterThan(0);
     } finally {

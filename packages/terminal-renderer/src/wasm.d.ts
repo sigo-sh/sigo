@@ -4,13 +4,11 @@
 /** 加载并实例化 wasm；默认按胶水旁边的 `_bg.wasm` 地址取。 */
 export default function init(input?: { module_or_path?: string | URL }): Promise<unknown>;
 
-/** 一个 Worker 的 WebGPU 设备：全部窗格共用设备、队列与管线（SIGO-187）。 */
+/** 一个渲染模块的 WebGPU 设备：全部单画布与窗格共用设备、队列与管线（SIGO-187）。 */
 export class WebDevice {
   private constructor();
   /** 建 WebGPU 设备与管线；没有适配器时拒绝（调用方回退 WebGL2）。 */
   static create(): Promise<WebDevice>;
-  /** 在这个设备上给一块画布建窗格渲染器。 */
-  pane(canvas: OffscreenCanvas): WebRenderer;
   /** 单画布（SIGO-286）：在这个设备上给一块画布建共用画面（窗格之外透明）。 */
   surface(canvas: OffscreenCanvas | HTMLCanvasElement): WebSurface;
   /** 取走设备报上来的错误（校验错误、设备丢失），归全部窗格。 */
@@ -25,12 +23,9 @@ export class LocalFont {
   free(): void;
 }
 
+/** 单画布上的一个窗格（由 {@link WebSurface.pane} 开出）：网格、场景与图层；画由所在的画面统一画。 */
 export class WebRenderer {
   private constructor();
-  /** WebGL2 回退：在这块画布上建自己的 GL 设备与管线。 */
-  static createWebgl2(canvas: OffscreenCanvas): Promise<WebRenderer>;
-  /** `webgpu` 或 `webgl2`。 */
-  backend(): string;
   setMetrics(
     cellWidth: number,
     cellHeight: number,
@@ -45,10 +40,6 @@ export class WebRenderer {
   addFont(font: LocalFont): void;
   /** 去掉全部本机字体。 */
   clearFonts(): void;
-  /** 换一块按新尺寸建好的画布（WebGPU）。 */
-  setCanvas(canvas: OffscreenCanvas): void;
-  /** 改画布像素尺寸（WebGL2）。 */
-  resize(width: number, height: number): void;
   /** 0 实心块、1 竖线、2 下划线。 */
   setCursor(style: number, focused: boolean): void;
   setSelectionColors(background: number, foreground: number): void;
@@ -71,8 +62,6 @@ export class WebRenderer {
   setMatches(spans: Uint32Array, active: number): void;
   /** 预测回显（SIGO-191）：格子编码同预编辑，`cursor` 为 `[列, 行]` 或空；不合规时抛错。 */
   setPrediction(cells: Uint32Array, text: string, cursor: Uint32Array): void;
-  /** 返回帧类型：1 快照、2 增量、3 尺寸；坏帧抛错。 */
-  applyFrame(bytes: Uint8Array): number;
   /** 屏幕 SAB 的头部（SIGO-285）：网格尺寸、光标（flags：2 可见；style：0 竖线、1 块、2 下划线、3 空心）与模式位。 */
   setScreen(
     cols: number,
@@ -89,12 +78,11 @@ export class WebRenderer {
   /** 视口上画的文字（回看时顶部是历史行；每行去尾空白、去末尾空行）。 */
   text(): string;
   rows(): number;
-  render(): boolean;
   /** 建这一帧的场景并上传（不画）；单画布上的窗格先全部 prepare，再由画面统一画。 */
   prepare(): void;
   /** 建场景之后共用图集又被清空过：要再 prepare 一次。 */
   glyphsStale(): boolean;
-  /** 取走这个窗格所在设备报上来的错误（WebGL2 窗格各自一个设备）。 */
+  /** 取走这个窗格所在设备报上来的错误（WebGL2 时是所在单画布的 GL 设备）。 */
   takeError(): string | undefined;
   gpuIdle(): Promise<unknown>;
   free(): void;

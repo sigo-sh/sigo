@@ -23,7 +23,7 @@ import {
   settle,
 } from "./testing/interaction.ts";
 import type { Rgb } from "./testing/interaction.ts";
-import { PROBE_THEME, mountPane, prerequisites, record, shoot } from "./testing/panes.ts";
+import { PROBE_THEME, mountPane, prerequisites, shoot } from "./testing/panes.ts";
 import type { Pane } from "./testing/panes.ts";
 
 const GRID = { cols: 40, rows: 6 } as const;
@@ -51,16 +51,11 @@ const CURSOR_COLOR = hexToRgb(PROBE_THEME.cursor);
 const GROUND_LIMIT = 2;
 
 let skip: string | undefined;
-let frames: ArrayBuffer[] = [];
 const panes: Pane[] = [];
 
 beforeAll(async () => {
   await page.viewport(1200, 800);
   skip = await prerequisites();
-  if (skip) return;
-  const recorded = await record([SCREEN], GRID.cols, GRID.rows);
-  if (typeof recorded === "string") throw new Error(recorded);
-  frames = recorded.flat();
 });
 
 afterEach(() => {
@@ -74,7 +69,7 @@ async function mount(cursorBlink = false): Promise<Pane> {
     appearance: { fontFamily: "monospace", fontSize: 16, cursorBlink, theme: PROBE_THEME },
   });
   panes.push(pane);
-  for (const frame of frames) pane.push(frame);
+  pane.write(SCREEN);
   await settle(pane);
   // Playwright WebKit：新建的 WebGPU 画布在页面第一次截图里恒为白（之后的截图正常），先空截一张。
   await shoot(canvasOf(pane));
@@ -379,7 +374,7 @@ describe("中文输入法验收（新渲染器）", () => {
     if (skip) return context.skip(skip);
     const gpu = await mount();
     const inputs: { kind: string; data: string }[] = [];
-    // 松开按键的 release 事件不带字节（Host 只在程序要求报事件类型时编码），不算。
+    // 松开按键的 release 事件不带字节（编码器只在程序要求报事件类型时编码），不算。
     gpu.view.on("input", (input) => {
       if (input.key?.action !== "release") inputs.push({ kind: input.kind, data: input.data });
     });

@@ -1,4 +1,5 @@
-// 渲染器客户端的公开类型：窗格渲染器、渲染宿主与它们的选项、事件。由 client.ts 原样导出。
+// 渲染器客户端的公开类型：窗格渲染器、渲染宿主与它们的选项、事件。由 client.ts 原样导出。窗格都开在单画布上
+// （SIGO-286），见 surface.ts。
 import type {
   RendererBackend,
   RendererBackendPreference,
@@ -11,7 +12,7 @@ import type { TerminalRendererSurface } from "./surface.ts";
 /** 一帧的耗时报告。 */
 export type RenderedEvent = Omit<Extract<RendererEvent, { kind: "rendered" }>, "pane">;
 
-/** 交给窗格使用方的事件（窗格号已去掉；Worker 级的 backend 不在其中）。 */
+/** 交给窗格使用方的事件（窗格号已去掉；模块级的 backend 不在其中）。 */
 export type TerminalRendererEvent =
   | { readonly kind: "ready" }
   | { readonly kind: "unavailable"; readonly reason: string }
@@ -31,17 +32,8 @@ export type TerminalRendererStatus =
 export interface TerminalRendererOptions {
   /** 每画一帧报一次耗时（`rendered` 事件）；性能门禁与测试用，默认关。 */
   readonly report?: boolean;
-  /** 调用方可在建立或扩大画布之前预留新像素。拒绝时保留上一块画布。 */
-  readonly allowCanvas?: (
-    width: number,
-    height: number,
-    retry: () => void,
-    peakPixels?: number,
-  ) => boolean;
   /** 这个窗格的每个事件（已校验）。 */
   readonly onEvent?: (event: TerminalRendererEvent) => void;
-  /** 开在哪个渲染宿主上；默认页面共用的那个。 */
-  readonly host?: TerminalRendererHost;
 }
 
 export interface TerminalRendererHostOptions {
@@ -67,35 +59,23 @@ export interface RendererCore {
 }
 
 export interface TerminalRenderer {
-  /** 在容器里建画布（转成 OffscreenCanvas 交给 Worker）；画布在第一次 configure 时按尺寸建出。只能调一次。 */
+  /** 在容器里放一块透明的占位画布（与格子同尺寸）；画面画在单画布上。只能调一次。 */
   attach(container: HTMLElement): void;
   configure(look: TerminalRendererLook): void;
-  /** 保留原画面，用完整快照准备新网格；新像素就绪时在同一任务内提交命中几何。 */
-  prepareGrid(
-    cols: number,
-    rows: number,
-    snapshot: ArrayBuffer,
-    commit: () => void,
-    overlay?: RendererOverlay,
-  ): boolean | "blocked";
-  /** 取消待呈现的快照，仍显示上一次已提交的像素。 */
-  cancelGrid(): void;
-  /** 交互图层（SIGO-185）：与差分帧按发送顺序应用（结构化克隆，调用方可以继续持有）。 */
+  /** 交互图层（SIGO-185）：在下一次绘制前应用（结构化克隆，调用方可以继续持有）。 */
   overlay(state: RendererOverlay): void;
-  /** 隐藏且不保留画布：释放画布像素；下一次 configure 再建回来（网格留在 Worker 里，整屏重画）。 */
+  /** 视图隐藏且不保留画布时调：单画布上的窗格没有自己的画布，画不画由 layout 决定，这里什么都不做。 */
   release(): void;
-  /** 转交一份差分帧（ArrayBuffer 被转移，调用方之后不能再用它）。 */
-  pushFrame(frame: ArrayBuffer): void;
   /**
-   * 改为直接读解析 worker 的屏幕 SAB（SIGO-285，ADR-0028）：之后不再需要 pushFrame，帧号一变 Worker 自己画；
-   * 屏幕换了一块 SAB 时再调一次，null 卸下。
+   * 直接读解析 worker 的屏幕 SAB（SIGO-285，ADR-0028）：帧号一变渲染模块自己画；屏幕换了一块 SAB 时再调一次，
+   * null 卸下。
    */
   attachScreen(buffer: SharedArrayBuffer | null): void;
-  /** Worker 建好这个窗格后兑现 ready；没有 WebGPU 也没有 WebGL2、或 wasm 未构建时兑现 unavailable。 */
+  /** 渲染模块在单画布上建好这个窗格后兑现 ready；没有 WebGPU 也没有 WebGL2、或 wasm 未构建时兑现 unavailable。 */
   readonly status: Promise<TerminalRendererStatus>;
   /**
-   * 到目前为止发出的外观、画布与差分帧全都画上（GPU 做完）时兑现这一帧的耗时报告；渲染器报错时拒绝。
-   * 要 `report: true`（测试、性能门禁用）。
+   * 到目前为止发出的外观、图层与屏幕 SAB 里已发布的内容全都画上（GPU 做完）时兑现这一帧的耗时报告；渲染器报错
+   * 时拒绝。要 `report: true`（测试、性能门禁用）。窗格要在单画布的 layout 里才会画。
    */
   whenRendered(signal?: AbortSignal): Promise<RenderedEvent>;
   /** 最近一次提交的绘制外观，包含画布实际采用的 DPR 和网格。 */
@@ -105,11 +85,9 @@ export interface TerminalRenderer {
   dispose(): void;
 }
 
-/** 一个渲染宿主：一个 Worker、一个 GPU 设备，画开在它上面的全部窗格。 */
+/** 一个渲染宿主：一个渲染模块（Worker 或主线程）、一个 GPU 设备，画开在它上面的全部单画布。 */
 export interface TerminalRendererHost {
-  /** 在这个宿主上开一个窗格的渲染器。 */
-  createRenderer(options?: Omit<TerminalRendererOptions, "host">): TerminalRenderer;
-  /** Worker 选定的后端（第一个窗格开出来时选；都不可用时兑现 undefined）。 */
+  /** 渲染模块选定的后端（第一块单画布开出来时选；都不可用时兑现 undefined）。 */
   readonly backend: Promise<RendererBackend | undefined>;
   /** 开着的窗格数。 */
   readonly panes: number;

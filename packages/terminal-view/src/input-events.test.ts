@@ -7,7 +7,7 @@ import type { Mounted } from "./testing/fixture.ts";
 import { canvasOf, cellPoint, click, mouseAt } from "./testing/pointer.ts";
 
 // 语义化输入（SIGO-186）：视图不自己编码，按键与鼠标只说「按了什么」，
-// 由终端 Host 按终端此刻的模式编码。期望值按 W3C KeyboardEvent.code 与修饰键位（shift 1、ctrl 2、alt 4）写。
+// 由宿主按终端此刻的模式编码。期望值按 W3C KeyboardEvent.code 与修饰键位（shift 1、ctrl 2、alt 4）写。
 
 let mounted: Mounted | undefined;
 afterEach(() => {
@@ -259,7 +259,7 @@ describe("语义化按键", () => {
     }
   });
 
-  test("report all 下 Shift、Ctrl 和 Alt 单按单放各经 Host 编码一次", async () => {
+  test("report all 下 Shift、Ctrl 和 Alt 单按单放各经编码器编码一次", async () => {
     const m = await focused();
     const input = document.activeElement;
     if (!input) throw new Error("找不到终端输入框");

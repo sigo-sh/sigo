@@ -1,6 +1,6 @@
 // 主线程鼠标上报编码（ADR-0028，SIGO-288）：与按键编码共用主线程那份 wasm 实例，用 libghostty-vt 的
 // mouse encoder。终端此刻的上报模式与格式从屏幕 SAB 的模式位读（调用方换算成 `MouseModes`），不跨线程等待。
-// 像素换算与原终端 Host（packages/terminal-host 的 input.rs）一致：格子尺寸取整，位置按「第几格 + 格内比例」换算。
+// 像素换算沿用原终端 Host 的规则（SIGO-295 已删除）：格子尺寸取整，位置按「第几格 + 格内比例」换算。
 // React-free，只用 WebAssembly。
 
 /** 一次鼠标事件（语义化）：位置是相对网格左上角的 CSS 像素，连同渲染端当时的格子尺寸。 */

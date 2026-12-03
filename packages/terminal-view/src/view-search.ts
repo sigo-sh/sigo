@@ -1,4 +1,4 @@
-// 视图的回看搜索（SIGO-192）：关键词交给终端 Host 搜，视图只记匹配、当前项，把当前项滚进视口，
+// 视图的回看搜索（SIGO-192）：关键词交给宿主搜（本地呈现路径是 libghostty-vt 的 search），视图只记匹配、当前项，把当前项滚进视口，
 // 并把落在视口里的匹配换成渲染器图层用的视口坐标。
 import type {
   TerminalRange,
@@ -327,7 +327,7 @@ export class ViewSearch {
     if (search) void this.search(search.query, search.options);
   }
 
-  /** 视图销毁：清理 Host 缓存，释放查询回执和待发重搜。 */
+  /** 视图销毁：清理宿主缓存，释放查询回执和待发重搜。 */
   dispose(): void {
     this.#reset(false);
   }

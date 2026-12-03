@@ -4,7 +4,7 @@ import { mountForTest, nextFrame } from "./testing/fixture.ts";
 import type { Mounted } from "./testing/fixture.ts";
 import type { TerminalSearchOutcome, TerminalSearchState } from "./view-api.ts";
 
-// SIGO-192：回看搜索在终端 Host 里执行（libghostty-vt 的 search），结果高亮交给渲染器。5 行终端写 30 行
+// SIGO-192：回看搜索交给宿主执行（测试里是同一线程的 libghostty-vt search），结果高亮交给渲染器。5 行终端写 30 行
 // （line-00..line-29），line-00..line-24 进历史（25 行），屏幕是 line-25..29。
 
 let mounted: Mounted | undefined;
@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 async function filled() {
-  const m = await mountForTest({ cols: 20, rows: 5, withHost: true });
+  const m = await mountForTest({ cols: 20, rows: 5, withSearch: true });
   mounted = m;
   await m.write(
     Array.from({ length: 30 }, (_, index) => `line-${String(index).padStart(2, "0")}`).join("\r\n"),
@@ -87,7 +87,6 @@ describe("回看搜索", () => {
     const calls: AbortSignal[] = [];
     const m = await mountForTest({
       host: {
-        select: () => Promise.resolve(null),
         search(query, _options, signal) {
           if (signal) calls.push(signal);
           if (!query) return Promise.resolve(null);
@@ -121,7 +120,7 @@ describe("回看搜索", () => {
     ]);
   });
 
-  test("视图把大小写选项交给真实 Host，并在继续输出时保留选项", async () => {
+  test("视图把大小写选项交给真实 libghostty-vt，并在继续输出时保留选项", async () => {
     const m = await filled();
     expect((await m.view.search("LINE-2", { caseSensitive: true })).total).toBe(0);
     await m.write("\r\nLINE-2\r\nline-2");
@@ -129,7 +128,7 @@ describe("回看搜索", () => {
     expect(m.view.searchStep(1)).toMatchObject({ total: 1, index: 0 });
   });
 
-  test("Host 端口更换立即撤掉旧高亮和选中，恢复能力后按原词重搜", async () => {
+  test("搜索宿主更换立即撤掉旧高亮和选中，恢复能力后按原词重搜", async () => {
     let available = true;
     let replacement = false;
     const recent = {
@@ -145,7 +144,6 @@ describe("回看搜索", () => {
     const calls: [string, boolean | undefined][] = [];
     const m = await mountForTest({
       host: {
-        select: () => Promise.resolve(null),
         searchAvailable: () => available,
         search(query, options) {
           calls.push([query, options?.caseSensitive]);
@@ -194,7 +192,6 @@ describe("回看搜索", () => {
     let failPage = () => {};
     const m = await mountForTest({
       host: {
-        select: () => Promise.resolve(null),
         search(_query, _options, _signal, page) {
           if (!page) return Promise.resolve(first);
           expect(page.snapshot).toBe(first.snapshot);
@@ -250,7 +247,6 @@ describe("回看搜索", () => {
     const states: TerminalSearchState[] = [];
     const m = await mountForTest({
       host: {
-        select: () => Promise.resolve(null),
         search(_query, _options, _signal, page) {
           if (page) {
             if (moved) return Promise.resolve({ status: "stale", total: 0, matches: [] });
@@ -290,7 +286,6 @@ describe("回看搜索", () => {
       [];
     const m = await mountForTest({
       host: {
-        select: () => Promise.resolve(null),
         search(query, _options, _signal, page) {
           if (!query) return Promise.resolve(null);
           return new Promise<TerminalSearchOutcome>((reply) =>
@@ -337,7 +332,6 @@ describe("回看搜索", () => {
     const calls: { index: number; reply(outcome: TerminalSearchOutcome): void }[] = [];
     const m = await mountForTest({
       host: {
-        select: () => Promise.resolve(null),
         search(query, _options, _signal, page) {
           if (!query) return Promise.resolve(null);
           return new Promise<TerminalSearchOutcome>((reply) =>
@@ -383,7 +377,6 @@ describe("回看搜索", () => {
     let outputChanged = false;
     const m = await mountForTest({
       host: {
-        select: () => Promise.resolve(null),
         search() {
           return Promise.resolve(
             outputChanged
@@ -413,7 +406,6 @@ describe("回看搜索", () => {
     let waiting = false;
     const m = await mountForTest({
       host: {
-        select: () => Promise.resolve(null),
         search(_query, options, _signal, page) {
           if (page) {
             waiting = true;

@@ -1,12 +1,25 @@
 //! 屏幕 SAB 的输入（ADR-0028，SIGO-285）：解析 worker 按行打包的格子（`@sigo/terminal-vt/screen`，格式见该包
-//! `layout.ts`）直接写进 [`Grid`]，不经差分帧。每格 4 个 u32：码位、前景、背景、样式；颜色 bit 24–25 是来源
+//! `layout.ts`）直接写进 [`Grid`]。每格 4 个 u32：码位、前景、背景、样式；颜色 bit 24–25 是来源
 //! （0 默认、1 调色板、2 真彩色）；样式低 8 位与 [`crate::grid::attrs`] 同值，bit 8–9 是宽度（0 窄、1 宽、
 //! 2 宽字尾格、3 行尾占位），bit 11 表示行附加区有这一格的附加码位。
 //!
-//! 行是外部输入（另一个线程写的共享内存）：长度与行号逐一核对，不合规返回 [`FrameError`]。
+//! 行是外部输入（另一个线程写的共享内存）：长度与行号逐一核对，不合规返回 [`RowError`]。
 
-use crate::frame::FrameError;
+use std::fmt;
+
 use crate::grid::{Cell, Color, Cursor, CursorShape, Grid, UnderlineStyle};
+
+/// 打包行不合规。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RowError(String);
+
+impl fmt::Display for RowError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "屏幕行不合规：{}", self.0)
+    }
+}
+
+impl std::error::Error for RowError {}
 
 const CELL_WORDS: usize = 4;
 const EXTRA_WORDS: usize = 256;
@@ -86,13 +99,13 @@ pub fn apply_packed_row(
     y: u16,
     cells: &[u32],
     extras: &[u32],
-) -> Result<(), FrameError> {
+) -> Result<(), RowError> {
     let cols = usize::from(grid.cols());
     if y >= grid.rows() {
-        return Err(FrameError::new(format!("行号 {y} 超出 {} 行", grid.rows())));
+        return Err(RowError(format!("行号 {y} 超出 {} 行", grid.rows())));
     }
     if cells.len() != cols * CELL_WORDS {
-        return Err(FrameError::new(format!(
+        return Err(RowError(format!(
             "第 {y} 行有 {} 个字，应为 {}",
             cells.len(),
             cols * CELL_WORDS

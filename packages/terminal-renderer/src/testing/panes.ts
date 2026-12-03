@@ -1,30 +1,21 @@
-// 浏览器测试夹具：录差分帧、挂终端视图（画面交给本包的渲染器）、截图读像素。
+// 浏览器测试夹具：挂终端视图（画面交给本包单画布上的渲染器）、截图读像素。终端状态来自同一线程里的 wasm
+// libghostty-vt（@sigo/terminal-view/testing 的 VtTestTerminal），写进屏幕 SAB，渲染器直接读同一块 SAB（ADR-0028）。
 // 只经公开接口：@sigo/terminal-view 的 mountTerminalView（model / renderer 选项）与本包 client。
-import { ScreenMirror } from "@sigo/terminal-host/client";
-import { decodeHostFrame } from "@sigo/terminal-host/contract";
 import { mountTerminalView } from "@sigo/terminal-view";
 import type { TerminalAppearanceUpdate, TerminalView } from "@sigo/terminal-view";
+import { VtTestTerminal } from "@sigo/terminal-view/testing";
 import { inject } from "vitest";
 import { commands, page } from "vitest/browser";
 
-import { createTerminalRendererHost, terminalRendererSupported } from "../client.ts";
+import { createTerminalRendererHost } from "../client.ts";
 import type {
   RenderedEvent,
   RendererBackendPreference,
   TerminalRenderer,
   TerminalRendererHost,
+  TerminalRendererSurface,
 } from "../client.ts";
-import type { RecordedFrames } from "./commands.ts";
-
-declare module "vitest/browser" {
-  interface BrowserCommands {
-    recordScreenFrames(
-      chunks: readonly string[],
-      cols: number,
-      rows: number,
-    ): Promise<RecordedFrames>;
-  }
-}
+import { loadVt } from "./vt.ts";
 
 declare module "vitest" {
   export interface ProvidedContext {
@@ -104,40 +95,37 @@ function decodeBase64(text: string): ArrayBuffer {
   return bytes.buffer;
 }
 
-/** 用原生差分器把每段 VT 文本录成一批差分帧；没有原生模块时返回原因。 */
-export async function record(
-  chunks: readonly string[],
-  cols: number,
-  rows: number,
-): Promise<ArrayBuffer[][] | string> {
-  const result = await commands.recordScreenFrames(chunks, cols, rows);
-  if (result.kind === "unavailable") return result.reason;
-  return result.batches.map((batch) => batch.map(decodeBase64));
-}
-
 /**
- * 跑这组测试的前提：原生 Host 模块（录帧）与新渲染器可用（WebGPU 适配器，或回退的 WebGL2，SIGO-187）。
- * 返回不满足的原因（调用方跳过）。CI 上 Host 模块一定编过，缺了直接失败；没有 GPU 的 CI 机器上 WebGPU
- * 拿不到适配器时走 WebGL2（软件光栅）照常跑。
+ * 跑这组测试的前提：页面跨源隔离（屏幕 SAB）、新渲染器可用（WebGPU 适配器，或回退的 WebGL2，SIGO-187）。
+ * 返回不满足的原因（调用方跳过）。CI 上没有跨源隔离直接失败；没有 GPU 的 CI 机器上 WebGPU 拿不到适配器时走
+ * WebGL2（软件光栅）照常跑。
  */
 export async function prerequisites(): Promise<string | undefined> {
-  const probe = await record([""], 2, 1);
-  if (typeof probe === "string") {
-    const reason = `没有终端 Host 原生模块：${probe}`;
+  if (!crossOriginIsolated) {
+    const reason = "页面没有跨源隔离，用不了屏幕 SAB";
     if (inject("ci")) throw new Error(`CI 上渲染器测试的前提不满足：${reason}`);
     return reason;
   }
-  return (await terminalRendererSupported()) ? undefined : "没有 WebGPU 适配器，也没有 WebGL2";
+  const host = testHost();
+  const probe = host.createSurface();
+  const backend = await host.backend;
+  probe.dispose();
+  return backend ? undefined : "没有 WebGPU 适配器，也没有 WebGL2";
 }
 
 export interface Pane {
+  /** 终端视图的容器（里面是窗格的占位画布，与格子同尺寸，截图按它裁）。 */
   readonly host: HTMLElement;
   readonly view: TerminalView;
-  readonly mirror: ScreenMirror;
+  readonly terminal: VtTestTerminal;
   readonly renderer: TerminalRenderer;
-  /** 喂一份 Host 帧（镜像拿全部；屏幕帧另拷一份给渲染器）。 */
-  push(frame: ArrayBuffer): void;
-  /** 等渲染器画完下一帧（GPU 做完），返回这一帧的耗时报告。 */
+  /** 这个窗格所在的单画布（一个窗格一块）。 */
+  readonly surface: TerminalRendererSurface;
+  /** 单画布当前的 `<canvas>`（像素尺寸按 DPR，变大或 DPR 变了会换一块）。 */
+  surfaceCanvas(): HTMLCanvasElement;
+  /** 写一段 VT 输出：解析、发布到屏幕 SAB 并 refresh 视图（与工作台收到新帧一样）。 */
+  write(text: string): void;
+  /** 等渲染器画完下一帧（GPU 做完），返回这一帧的耗时报告。窗格位置变了先重排单画布。 */
   settle(): Promise<RenderedEvent>;
   cleanup(): void;
 }
@@ -163,49 +151,96 @@ export function testHost(): TerminalRendererHost {
   return sharedTestHost;
 }
 
-/** 挂一个终端视图，画面交给渲染器（Worker 里 WebGPU，或回退 WebGL2）。 */
+/**
+ * 挂一个终端视图，画面交给渲染器（Worker 里 WebGPU，或回退 WebGL2）。每个窗格开一块自己的单画布，铺在外层
+ * 容器左上角（外层裁掉画布超出的部分）；裁剪区就是视图里占位画布的位置。
+ */
 export async function mountPane(options: {
   cols: number;
   rows: number;
   appearance?: TerminalAppearanceUpdate;
   /** 开在哪个渲染宿主上；默认测试共用的那个（一个 Worker、一个 GPU 设备）。 */
   host?: TerminalRendererHost;
+  /** 挂上之前先写进去的 VT 文本。 */
+  initial?: string;
 }): Promise<Pane> {
   await loadProbeFonts();
+  const vt = await loadVt();
+  const frame = document.createElement("div");
+  Object.assign(frame.style, {
+    position: "relative",
+    display: "inline-block",
+    margin: "4px",
+    overflow: "hidden",
+    verticalAlign: "top",
+  } satisfies Partial<CSSStyleDeclaration>);
   const host = document.createElement("div");
-  host.style.display = "inline-block";
-  host.style.margin = "4px";
-  document.body.append(host);
-  const mirror = new ScreenMirror();
-  const renderer = (options.host ?? testHost()).createRenderer({ report: true });
+  frame.append(host);
+  document.body.append(frame);
+  const terminal = new VtTestTerminal(vt.runtime, options.cols, options.rows);
+  if (options.initial) terminal.write(options.initial);
+  const surface = (options.host ?? testHost()).createSurface();
+  surface.attach(frame);
+  const renderer = surface.createRenderer({ report: true });
+  renderer.attachScreen(terminal.buffer);
+  terminal.onReplace = (buffer) => renderer.attachScreen(buffer);
   const view = mountTerminalView(host, {
     cols: options.cols,
     rows: options.rows,
     appearance: options.appearance ?? PROBE_APPEARANCE,
-    model: mirror,
+    model: terminal.model,
     renderer,
   });
+  let placed = "";
+  /** 按占位画布当前的位置重排单画布（没变就不发）。 */
+  const place = () => {
+    const marker = host.querySelector("canvas[data-surface-pane]");
+    if (!marker) return;
+    const outer = frame.getBoundingClientRect();
+    const inner = marker.getBoundingClientRect();
+    const clip = {
+      x: inner.left - outer.left,
+      y: inner.top - outer.top,
+      width: inner.width,
+      height: inner.height,
+    };
+    const key = `${clip.x},${clip.y},${clip.width},${clip.height},${window.devicePixelRatio}`;
+    if (key === placed) return;
+    placed = key;
+    surface.layout({
+      width: outer.width,
+      height: outer.height,
+      panes: [{ renderer, clip, origin: { x: 0, y: 0 } }],
+    });
+  };
+  place();
   const status = await renderer.status;
   if (status.kind !== "ready") throw new Error(`渲染器不可用：${status.reason}`);
   return {
     host,
     view,
-    mirror,
+    terminal,
     renderer,
-    push(bytes) {
-      const frame = decodeHostFrame(bytes);
-      mirror.apply(frame);
-      // 历史帧只进镜像（回看用）；渲染器只吃屏幕帧，与工作台 Host 路径一致。
-      if (frame.kind !== "history") renderer.pushFrame(bytes.slice(0));
+    surface,
+    surfaceCanvas() {
+      const canvas = frame.querySelector<HTMLCanvasElement>("canvas[data-terminal-surface]");
+      if (!canvas) throw new Error("单画布还没有画布");
+      return canvas;
+    },
+    write(text) {
+      terminal.write(text);
       view.refresh();
     },
     settle() {
+      place();
       return renderer.whenRendered();
     },
     cleanup() {
       view.dispose();
       renderer.dispose();
-      host.remove();
+      surface.dispose();
+      terminal.free();
+      frame.remove();
     },
   };
 }

@@ -356,48 +356,6 @@ impl GpuRenderer {
         self.glyphs.draw(pass, Layer::Overlay);
     }
 
-    /// 画一帧到 `target`（画面纹理，格式须是建管线时的 `format`）：清成主题底色，实例化绘制格子、字形、光标，
-    /// 提交。上屏由各形态负责（WebGPU 画布在任务结束时自动上屏）。
-    pub fn draw(&mut self, target: &wgpu::Texture, background: Rgb, metrics: &Metrics) {
-        self.write_uniforms(
-            [target.width() as f32, target.height() as f32],
-            [0.0; 2],
-            metrics,
-        );
-        let view = target.create_view(&wgpu::TextureViewDescriptor::default());
-        let mut encoder =
-            self.shared
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("terminal"),
-                });
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("terminal"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: f64::from(background.0) / 255.0,
-                            g: f64::from(background.1) / 255.0,
-                            b: f64::from(background.2) / 255.0,
-                            a: 1.0,
-                        }),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            self.record(&mut pass);
-        }
-        self.shared.queue.submit([encoder.finish()]);
-    }
-
     /// 单画布（SIGO-286）：把这个窗格画进共用画面的一块裁剪区。`clip` 是裁剪区 `[x, y, 宽, 高]`（设备像素，
     /// 已落在画面内），`origin` 是格子原点相对裁剪区的位置（设备像素）。先铺底色，再画格子、字形与图层；
     /// 由调用方统一提交。

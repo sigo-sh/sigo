@@ -126,7 +126,7 @@ describe("外部渲染器", () => {
 // 交互图层（SIGO-185）：选区、链接、滚动条、预编辑与回看历史的状态仍归视图（指针层、输入层），画面交给外部
 // 渲染器；视图每次变化后把整份图层推给它。期望值来自操作的格子坐标与测试字面量。
 describe("外部渲染器的交互图层", () => {
-  test("Host 帧移动光标后，refresh 当场把输入框挪到新光标格（不等下一帧）", async () => {
+  test("新一帧移动光标后，refresh 当场把输入框挪到新光标格（不等下一帧）", async () => {
     const { model, mounted: view } = await mountWithRenderer();
     view.view.focus();
     model.cursor = { x: 7, y: 2, visible: true };

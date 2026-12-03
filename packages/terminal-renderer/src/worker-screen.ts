@@ -1,6 +1,6 @@
 import { HEADER, ScreenReader } from "@sigo/terminal-vt/screen";
 
-// 屏幕 SAB 输入（ADR-0028，SIGO-285）：窗格直接读解析 worker 写的共享屏幕，不再收差分帧。
+// 屏幕 SAB 输入（ADR-0028，SIGO-285）：窗格直接读解析 worker 写的共享屏幕。
 // 写者每发布一帧就在帧号上 `Atomics.notify`；这里用 `Atomics.waitAsync` 等帧号变化后把窗格排进下一个绘制批次，
 // 没有 waitAsync 的浏览器退回每个动画帧看一次帧号。绘制时只把帧号变了的行交给 wasm（`setScreen` + `applyRow`）。
 import type { WebRenderer } from "#wasm";

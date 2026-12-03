@@ -1,4 +1,3 @@
-import type { ScreenMirror } from "@sigo/terminal-host/client";
 import type { TerminalHistoryScrollBlock, TerminalView } from "@sigo/terminal-view";
 
 export type TerminalViewportMode = "fit" | "original";
@@ -7,10 +6,13 @@ export type HistoryScrollAction =
   | "scroll-page-down"
   | "scroll-top"
   | "scroll-bottom";
-type HistoryRows = Pick<
-  ScreenMirror,
-  "sequenceOfRow" | "rowOfSequence" | "scrollbackText" | "findCachedHistoryRow"
->;
+/** 本地屏幕（`attachScreen`）提供的历史行定位：行号与稳定序号互换、读历史行文字、在缓存历史里找一段文字。 */
+interface HistoryRows {
+  sequenceOfRow(row: number): number;
+  rowOfSequence(sequence: number): number;
+  scrollbackText(offset: number): string | undefined;
+  findCachedHistoryRow(fragment: string): number | undefined;
+}
 export type AttachTerminalViewport = (
   view: TerminalView,
   historyRows: HistoryRows,

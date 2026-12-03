@@ -1,16 +1,15 @@
-// 渲染 Worker 的后端选择：一个 Worker 一个 WebGPU 设备（全部窗格共用）；拿不到适配器（或强制）时回退 WebGL2。
-// GL 上下文跟画布绑定：单画布（SIGO-286/292）一块画布一个 GL 上下文，主区全部窗格与共用图集都在上面；独立画布的
-// 窗格（Host 路径的桌面与中继、单个终端页）仍各自一个 GL 设备，随 Host 路径在 SIGO-295 收口。
-import init, { WebDevice, WebRenderer, WebSurface } from "#wasm";
+// 渲染模块的后端选择：一个模块一个 WebGPU 设备（全部单画布共用）；拿不到适配器（或强制）时回退 WebGL2。
+// GL 上下文跟画布绑定：单画布（SIGO-286/292）一块画布一个 GL 上下文，主区全部窗格与共用图集都在上面。
+import init, { WebDevice, WebSurface } from "#wasm";
 
 import type { RendererBackendPreference } from "./contract.ts";
 import { messageOf, post } from "./worker-panes.ts";
 
 let preference: RendererBackendPreference = "auto";
-/** Worker 的后端：WebGPU 时兑现共用设备；WebGL2 时兑现 undefined（窗格各建各的）；都不行时拒绝。 */
+/** 模块的后端：WebGPU 时兑现共用设备；WebGL2 时兑现 undefined（每块单画布自建 GL 设备）；都不行时拒绝。 */
 let device: Promise<WebDevice | undefined> | undefined;
 
-/** 第一次开窗格时选后端：先试 WebGPU（除非强制 WebGL2），拿不到适配器回退 WebGL2。 */
+/** 第一次开单画布时选后端：先试 WebGPU（除非强制 WebGL2），拿不到适配器回退 WebGL2。 */
 function ensureDevice(): Promise<WebDevice | undefined> {
   device ??= (async () => {
     await init();
@@ -56,12 +55,6 @@ export function startDevice(chosen: RendererBackendPreference): Promise<WebDevic
 /** 已经在选（或选定）的共用设备；还没开始选时为 undefined。 */
 export function sharedDevice(): Promise<WebDevice | undefined> | undefined {
   return device;
-}
-
-/** 给一块独立画布建窗格渲染器：WebGPU 时开在共用设备上，WebGL2 时自建 GL 设备（只剩独立画布用，见文件头）。 */
-export async function createPaneRenderer(canvas: OffscreenCanvas): Promise<WebRenderer> {
-  const shared = await ensureDevice();
-  return shared ? shared.pane(canvas) : WebRenderer.createWebgl2(canvas);
 }
 
 /** 单画布（SIGO-286）：WebGPU 时开在共用设备上；WebGL2 时这块画布自建一个 GL 设备，全部窗格共用这一个上下文。 */

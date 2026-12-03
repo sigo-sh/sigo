@@ -75,7 +75,7 @@ function packHistory(input: OverlayInput): ExternalRendererOverlay["history"] {
       const index = (row * cols + col) * 3;
       const cell = source?.[col];
       if (!cell) {
-        // 缺的行（镜像还在拉取）与列数对不上的尾巴画空白格。
+        // 缺的行（模型还在拉取）与列数对不上的尾巴画空白格。
         cells[index + 2] = 1 << 8;
         continue;
       }
@@ -180,7 +180,7 @@ function sameFields<T extends object>(a: T | null, b: T | null): boolean {
   return (Object.keys(a) as (keyof T)[]).every((key) => a[key] === b[key]);
 }
 
-/** 两份图层画出来是否一样（没变就不发，免得每个差分帧多一条消息）。 */
+/** 两份图层画出来是否一样（没变就不发，免得每帧多一条消息）。 */
 export function sameOverlay(a: ExternalRendererOverlay, b: ExternalRendererOverlay): boolean {
   return (
     a.history?.rows === b.history?.rows &&
