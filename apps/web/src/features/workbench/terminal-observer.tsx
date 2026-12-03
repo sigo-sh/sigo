@@ -125,6 +125,7 @@ export function TerminalObserver({
     attach,
     controls: viewportControls,
     atHistoryTop,
+    historyTrimmed,
   } = useTerminalViewport(activeTerminal, actionTarget);
   const keyboard = useTerminalKeyboardAccess(connection, viewport, visible && !exited, viewing);
   const search = useTerminalSearch({
@@ -344,7 +345,9 @@ export function TerminalObserver({
             </div>
           </div>
         </div>
-        {viewing && visible && !exited && <TerminalHistoryBoundary atTop={atHistoryTop} />}
+        {viewing && visible && !exited && (
+          <TerminalHistoryBoundary atTop={atHistoryTop} trimmed={historyTrimmed} />
+        )}
         {activeTerminal && !search.opened && (
           <Button
             type="button"
