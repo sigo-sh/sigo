@@ -407,6 +407,8 @@ function CoreWorkspace({
   // 单画布（ADR-0028，SIGO-286）：主区一块画布、布局由客户端布局引擎算。
   const [stageElement, setStageElement] = useState<HTMLDivElement | null>(null);
   const stage = useCanvasStage(stageElement);
+  // 这层藏在单终端页或别的 core 后面时，布局不是这台设备看到的：不按它预定后台终端尺寸（SIGO-299）。
+  useEffect(() => stage?.setActive(windowRole !== "hidden"), [stage, windowRole]);
   const pageVisible = usePageVisible();
   // 本机 core 的全部标签常挂（ADR-0028），只有选中的标签在前台。
   const panels = spaces.flatMap((item) =>

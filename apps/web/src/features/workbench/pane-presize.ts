@@ -40,6 +40,8 @@ export class PresizePlanner<K> {
   #cancel: (() => void) | undefined;
   /** 每次几何变化加一：进行中的一轮看到它变了就停下，等新一轮。 */
   #generation = 0;
+  /** 工作台露在前面：藏起来的那层（单终端页下面常挂的工作台）布局不是这台设备看到的，不预定。 */
+  #active = true;
 
   constructor(ports: PresizePlannerPorts<K>) {
     this.#ports = ports;
@@ -47,6 +49,7 @@ export class PresizePlanner<K> {
 
   /** 布局引擎给出某个窗格的行列（每次重排都给）。 */
   note(key: K, grid: TerminalGrid, run: PresizeRun): void {
+    if (!this.#active) return;
     if (same(this.#dispatched.get(key), grid)) {
       this.#pending.delete(key);
       return;
@@ -69,6 +72,13 @@ export class PresizePlanner<K> {
   forget(key: K): void {
     this.#pending.delete(key);
     this.#dispatched.delete(key);
+  }
+
+  /** 工作台藏起或露出。藏起时撤掉还没发的预定；露出后由下一次重排重新给行列。 */
+  setActive(active: boolean): void {
+    if (this.#active === active) return;
+    this.#active = active;
+    if (!active) this.dispose();
   }
 
   dispose(): void {

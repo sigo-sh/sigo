@@ -292,6 +292,12 @@ export class CanvasStage {
     if (this.#tabs.delete(key)) this.relayout();
   }
 
+  /** 舞台所在的工作台层藏起来（单终端页、别的 core 在前）或露出：藏起时不预定后台终端尺寸。露出时重排一次。 */
+  setActive(active: boolean): void {
+    this.#presize.setActive(active);
+    if (active) this.relayout();
+  }
+
   /** 拖动分隔线的草稿：同步重排（卡片、画布与行列在同一个 pointermove 里改）。 */
   setDraft(tab: TabKey, splitId: string, weights: readonly number[]): void {
     const state = this.#tabs.get(tab);

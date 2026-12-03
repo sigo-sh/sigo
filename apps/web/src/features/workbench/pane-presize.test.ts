@@ -103,3 +103,17 @@ test("一批还没回时几何又变了：剩下的不按旧尺寸发，稳定�
   await vi.advanceTimersByTimeAsync(0);
   expect(runs).toEqual(["a 80x24", "a 60x24", "b 60x24"]);
 });
+
+test("工作台藏起来（单终端页下面常挂的那层）时不预定：藏起时的布局不是这台设备看到的布局；露出后按新行列预定", () => {
+  const { plan, runs, run } = planner();
+  plan.note("a", { cols: 80, rows: 24 }, run("a"));
+  plan.setActive(false);
+  vi.advanceTimersByTime(5000);
+  plan.note("a", { cols: 54, rows: 10 }, run("a"));
+  vi.advanceTimersByTime(5000);
+  expect(runs).toEqual([]);
+  plan.setActive(true);
+  plan.note("a", { cols: 100, rows: 39 }, run("a"));
+  vi.advanceTimersByTime(1000);
+  expect(runs).toEqual(["a 100x39"]);
+});
