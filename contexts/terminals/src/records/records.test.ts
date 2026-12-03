@@ -12,7 +12,7 @@ import {
   decodeDownstreamRecord,
   type DownstreamRecord,
   type UpstreamRecord,
-} from "./records.ts";
+} from "../contract.ts";
 
 // 二进制记录契约（ADR-0028）：每条记录 = u32 LE 长度（其后字节数）+ u8 类型 + 字段（整数一律小端）。
 // 期望字节按 docs 里的格式手写（十六进制字面量），不用编码器反推。
