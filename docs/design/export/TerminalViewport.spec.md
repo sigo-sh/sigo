@@ -1,33 +1,33 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# 组件 · 终端视口（TerminalViewport）
+# Component · Terminal viewport (TerminalViewport)
 
-- 源码：[TerminalViewport.dc.html](../TerminalViewport.dc.html)
-- 源码哈希：`sha256:28a08c871b799f77`
-- 页面标题：组件 · 终端视口
-- 分组：共享组件
-- 预览尺寸：720 × 360
-- 主题：dark / light
+- Source: [TerminalViewport.dc.html](../TerminalViewport.dc.html)
+- Source hash: `sha256:66c9c334d9ac111c`
+- Page title: Component · Terminal viewport
+- Group: Shared components
+- Preview size: 720 × 360
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
-| `state` | 枚举 | latest / history / fit / original / fullscreen | "history" |
+| `theme` | enum | dark / light | "dark" |
+| `state` | enum | latest / history / fit / original / fullscreen | "history" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | state=latest / history / fit / original / fullscreen | desktop | partial | 9 |
 | state=latest / history / fit / original / fullscreen | web | partial | 9 |
 
-状态截图（运行 `pnpm design:render TerminalViewport` 生成到 `docs/design/export/TerminalViewport/`，2×，不提交）：
+State screenshots (run `pnpm design:render TerminalViewport` into `docs/design/export/TerminalViewport/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
 | state=latest | dark | `TerminalViewport/state-latest.dark.png` |
 | state=latest | light | `TerminalViewport/state-latest.light.png` |
@@ -40,37 +40,37 @@ manifest 记录（`docs/design/manifest.json`）：
 | state=fullscreen | dark | `TerminalViewport/state-fullscreen.dark.png` |
 | state=fullscreen | light | `TerminalViewport/state-fullscreen.light.png` |
 
-## 共享组件
+## Shared components
 
-不引用共享组件。
+Does not reference shared components.
 
 ## Token
 
-`--elevation-rest`、`--fg`、`--fg-subtle`、`--fg-terminal`、`--font-mono`、`--font-sans`、`--line-hair`、`--radius-capsule`、`--surface-card`、`--surface-float`、`--surface-terminal`
+`--elevation-rest`, `--fg`, `--fg-subtle`, `--fg-terminal`, `--font-mono`, `--font-sans`, `--line-hair`, `--radius-capsule`, `--surface-card`, `--surface-float`, `--surface-terminal`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- section aria-label=“终端视口”
-  - div role=“region” aria-label=“终端画面”
+- section aria-label=“Terminal viewport”
+  - div role=“region” aria-label=“Terminal screen”
     - pre “{{screen}}”
-  - 若 `{{reviewing}}`
-    - button type=“button” “回到最新”
-  - 若 `{{showMode}}`
-    - button aria-pressed=“{{original}}” type=“button” title=“只调整本地显示，不改变终端尺寸；Shift＋滚轮平移画面” “{{modeLabel}}”
+  - if `{{reviewing}}`
+    - button type=“button” “Back to latest”
+  - if `{{showMode}}`
+    - button aria-pressed=“{{original}}” type=“button” title=“Adjusts local display only and does not change terminal size; Shift + scroll wheel pans the screen” “{{modeLabel}}”
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-- “终端视口”
-- “终端画面”
-- “回到最新”
-- “只调整本地显示，不改变终端尺寸；Shift＋滚轮平移画面”
+- “Terminal viewport”
+- “Terminal screen”
+- “Back to latest”
+- “Adjusts local display only and does not change terminal size; Shift + scroll wheel pans the screen”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
 - “HISTORY-”
-- “完整画面”
-- “原字号”
+- “Full view”
+- “Original size”

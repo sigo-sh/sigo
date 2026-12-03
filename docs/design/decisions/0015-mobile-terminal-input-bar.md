@@ -5,24 +5,24 @@ group: 回复与接管
 date: 2026-11
 ---
 
-# 0015 手机终端页底部输入框
+# 0015 Input bar at the bottom of the phone terminal page
 
-## 背景
+## Context
 
-手机终端页要做到输入即接管，同时不常驻状态标签。
+The phone terminal page must achieve input-means-take-control while not permanently showing status tags.
 
-## 决定
+## Decision
 
-手机终端页底部始终是输入框；点键盘按钮展开按键栏，按下按键即送达。顶部不显示「只读」「你在操作」，只在别的设备刚输入过时显示「<设备名> 刚输入过 · 按对方尺寸」。
+The bottom of the phone terminal page is always an input bar; tapping the keyboard button expands the key bar, and pressing a key delivers it. The top does not show "Read-only" or "You are operating"; it only shows "<device name> just typed · uses the other side's size" when another device has just typed.
 
-## 理由
+## Rationale
 
-原 README 未单列理由。
+The original README did not list a rationale separately.
 
-## 被替代的旧决定
+## Superseded decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending checks: no automated check yet; relies on design review.

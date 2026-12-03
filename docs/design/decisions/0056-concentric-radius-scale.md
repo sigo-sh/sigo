@@ -5,53 +5,53 @@ group: 视觉
 date: 2026-12
 ---
 
-# 0056 桌面圆角收成同心档位
+# 0056 Desktop corner radii consolidated into concentric tiers
 
-> 2026-12-03 大佬定：按 Apple 风格系统性统一圆角，不保留旧档位。
+> 2026-12-03, decided by the owner: corner radii are unified systematically in the Apple style, and the old tiers are not kept.
 
-## 背景
+## Background
 
-[0055](./0055-desktop-macos-native-style.md) 改成 macOS 风格后，web 圆角有 9 档（mark 5、control 6、overlay-item 7、row 10、container 10、group 12、surface 12、pane 14、panel 16），有几处不统一：
+After [0055](./0055-desktop-macos-native-style.md) moved to the macOS style, the web had 9 radius tiers (mark 5, control 6, overlay-item 7, row 10, container 10, group 12, surface 12, pane 14, panel 16), and several places were inconsistent:
 
-- 有重复档：row 和 container 都是 10，group 和 surface 都是 12。
-- 同类元素圆角不同：弹窗在画板里是 16、在代码里是 12；卡片有 16、14、12、10 四种；侧栏是 16，旁边并排的终端卡片却是 14。
-- 方块标记不分大小，都是 6：20px 和 32px 的方块用同一个圆角，大方块看起来偏方。
-- 画板里 `999px`、`20px`、`24px` 等直接写数值，检查拦不住。代码里 `rounded-control`（6）同时用在按钮、输入框、行和方块上，0055 要求的胶囊控件只做了一部分。
+- Duplicate tiers: row and container are both 10, and group and surface are both 12.
+- Same-kind elements have different radii: dialogs are 16 on the board but 12 in code; cards come in four sizes (16, 14, 12, 10); the sidebar is 16, while the terminal card beside it is 14.
+- Block markers do not vary by size and all use 6. A 20px tile and a 32px tile share the same radius, so the large tile looks too square.
+- On the boards, values such as `999px`, `20px`, and `24px` are written directly, and the checks cannot catch them. In code, `rounded-control` (6) is used on buttons, input boxes, rows, and tiles alike. The capsule controls required by 0055 were only partly applied.
 
-## 决定
+## Decision
 
-Desktop / Web 只保留下面 7 档，代码和画板都写 token：
+Desktop / Web keeps only the following 7 tiers. Code and boards both use the tokens:
 
-| 档位      | 值    | 用在哪                                                                    |
-| --------- | ----- | ------------------------------------------------------------------------- |
-| `panel`   | 16    | 窗口里浮起的表面：侧栏、主页面板、终端卡片、弹窗、sheet、命令面板         |
-| `card`    | 12    | 表面里的卡片和分组：内容卡片、inset grouped、菜单、下拉、浮层、toast      |
-| `row`     | 10    | 面板里的行（panel − 6）：侧栏行、列表行、选中浅灰底                       |
-| `inner`   | 6     | 卡片里的块（card − 6）：菜单行、代码块、缩略图、键帽、行内代码            |
-| `bubble`  | 24    | 消息气泡和消息输入框：单行时浏览器把圆角限到 h/2，就是胶囊；换行后保持 24 |
-| `tile`    | 22.5% | 方块标记：Space 方块、图标底、复选框、验证码格，按边长取比例              |
-| `capsule` | h/2   | 固定高度的控件和圆形标记：按钮、分段、输入框、下拉、角标、头像、状态点    |
+| Tier      | Value | Used for                                                                                                                                          |
+| --------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `panel`   | 16    | Floating surfaces in the window: sidebar, main home panel, terminal card, dialog, sheet, command palette                                          |
+| `card`    | 12    | Cards and groups within surfaces: content cards, inset grouped, menus, dropdowns, overlays, toast                                                 |
+| `row`     | 10    | Rows inside a panel (panel − 6): sidebar rows, list rows, selected light-gray background                                                          |
+| `inner`   | 6     | Blocks inside a card (card − 6): menu rows, code blocks, thumbnails, keycaps, inline code                                                         |
+| `bubble`  | 24    | Message bubbles and the message input box. For a single line, the browser caps the radius at h/2, making it a capsule; it stays 24 after wrapping |
+| `tile`    | 22.5% | Tile markers: Space tiles, icon backgrounds, checkboxes, verification code cells; a ratio of the side length                                      |
+| `capsule` | h/2   | Fixed-height controls and round markers: buttons, segmented controls, input boxes, dropdowns, badges, avatars, status dots                        |
 
-规则：
+Rules:
 
-1. **同心**：从外层到内层，圆角减去内边距，统一取 6。菜单和列表分组的内边距也定为 6，菜单行的圆角就是 12 − 6 = 6。
-2. **同级同档**：并排或叠在一起的同级表面用同一档，所以终端卡片改成 16，和侧栏一样。内容卡片（Bot 决策卡、暂停卡）是表面里的卡片，从 16 降到 12。
-3. **固定高度就用胶囊**：按钮不再提供圆角变体（删掉 Button 的 `radius` 和 Badge 的 `rounded`），输入框、下拉、标签页、分段、开关、分页、日历日期格都用胶囊。只有多行文本框（Textarea）用 `card`。
-4. **只用 token**：主题里先清空 Tailwind 默认的圆角档（`--radius-*: initial`），`rounded-lg`、`rounded`、`rounded-full` 都不生效，只能用上表的名字。`tokens.test.ts` 扫描 `apps/web/src`，出现不在表里的圆角类就报错。Desk 样式表的画板由 `design:check` 的 `literal-radii` 检查，写字面圆角就报错。
+1. **Concentric**: from the outer layer to the inner layer, the radius minus the padding, uniformly 6. The padding of menus and list groups is also set to 6, so a menu row's radius is 12 − 6 = 6.
+2. **Same level, same tier**: peer surfaces that sit side by side or stacked use the same tier, so the terminal card changes to 16, the same as the sidebar. Content cards (Bot decision cards, pause cards) are cards within a surface, so they drop from 16 to 12.
+3. **Fixed-height controls use capsules**: buttons no longer offer radius variants (remove Button's `radius` and Badge's `rounded`). Input boxes, dropdowns, tabs, segmented controls, switches, pagination, and calendar date cells all use capsules. Only multi-line text areas (Textarea) use `card`.
+4. **Tokens only**: in the theme, first clear Tailwind's default radius tiers (`--radius-*: initial`), so `rounded-lg`, `rounded`, and `rounded-full` have no effect, and only the names in the table above work. `tokens.test.ts` scans `apps/web/src` and reports an error for any radius class not in the table. Desk style boards are checked by the `literal-radii` check of `design:check`, which reports an error for any literal radius written there.
 
-## 理由
+## Rationale
 
-- Apple 的圆角体系就是同心圆角加胶囊控件。macOS 和 iOS 的嵌套容器按「外圆角 − 内边距」逐层递减，控件高度固定就用胶囊。照这个规则，每档都能从结构推出来，不用每次凭感觉挑数值。
-- 方块标记按 22.5% 取圆角，和 App 图标的比例一样，大小方块看起来是同一个形状。百分比圆角放在正方形上就是正圆角，一个 token 覆盖所有尺寸。
-- 名字写的是层级（panel、card、row、inner），不是组件名，新组件对照层级就能选档。
+- Apple's radius system is concentric radii plus capsule controls. On macOS and iOS, nested containers step down layer by layer as "outer radius − inner padding", and controls with a fixed height become capsules. Following this rule, every tier can be derived from structure, rather than picking values by feel each time.
+- Tile markers use 22.5% as their radius, the same ratio as app icons, so large and small squares look like the same shape. A percentage radius on a square becomes a true circular corner, so one token covers all sizes.
+- The names describe the hierarchy (panel, card, row, inner), not component names, so new components can pick a tier by looking at the hierarchy.
 
-## 影响
+## Impact
 
-- token 源：`packages/design-tokens/src/rules.ts` 的 `WEB_RADIUS`、`TILE_RADIUS`、`CAPSULE_RADIUS`、`CONCENTRIC_INSET`。删掉 `OVERLAY_ROW_INSET`。
-- 组件库：全部 `rounded-*` 按上表迁移；Button、Badge 删掉圆角变体；浮层 `panel` 变体改成 `card`。
-- 画板：全部 Desk / Web 画板换成新 token。基础规范画板的圆角节和 Desktop / Web 规则同步更新。菜单内边距从 4 / 5 改为 6。TerminalViewport、TerminalKeyboardAccess 的终端区按 0055 修订改成贴边。
-- iOS / Android 圆角（`RADIUS`、`IOS_METRICS`）不在本决策范围内。共享组件画板 RequestCard 的 iOS 分支暂时保留系统数值，登记在 `tooling/design/src/literal-radii.ts` 的 `IOS_BRANCH_LITERALS`，等 iOS 圆角 token 化后删除。
+- Token sources: `WEB_RADIUS`, `TILE_RADIUS`, `CAPSULE_RADIUS`, and `CONCENTRIC_INSET` in `packages/design-tokens/src/rules.ts`. `OVERLAY_ROW_INSET` is removed.
+- Component library: migrate all `rounded-*` usages per the table above. Remove the radius variants from Button and Badge. The overlay `panel` variant changes to `card`.
+- Boards: all Desk / Web boards switch to the new tokens. The radius section of the base specification board and the Desktop / Web rules are updated in sync. Menu padding changes from 4 / 5 to 6. The terminal area of TerminalViewport and TerminalKeyboardAccess becomes flush to the edges, per the 0055 revision.
+- iOS / Android radii (`RADIUS`, `IOS_METRICS`) are outside the scope of this decision. The iOS branch of the shared component board RequestCard temporarily keeps system values, registered as `IOS_BRANCH_LITERALS` in `tooling/design/src/literal-radii.ts`, and will be removed once iOS radii are tokenized.
 
-## 修订
+## Revision
 
-（无）
+(None)

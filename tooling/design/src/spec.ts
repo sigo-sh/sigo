@@ -15,14 +15,14 @@ import { stateValues, type BoardEntry } from "./manifest.ts";
 import { renderStates, shotsDir } from "./shots.ts";
 
 /**
- * `<Board>.spec.md`：给 agent 读的画板规格，从 `.dc.html` 源码全量生成。
- * 内容随源码哈希和 manifest 变；画面本身看同目录的状态截图。
+ * `<Board>.spec.md`: the board spec for agents to read, fully generated from the `.dc.html` source.
+ * Content changes with the source hash and the manifest; for the visuals themselves, see the state screenshots in the same directory.
  */
 export const SPEC_NOTICE =
-  "<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->";
+  "<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->";
 
-/** spec.md 里记录源码哈希的那一行，design:check 按它判断是否过期。 */
-export const HASH_LINE = /^- 源码哈希：`(sha256:[0-9a-f]+)`$/m;
+/** The line in spec.md that records the source hash; design:check uses it to decide whether the spec is stale. */
+export const HASH_LINE = /^- Source hash: `(sha256:[0-9a-f]+)`$/m;
 
 const COPY_ATTRIBUTES = [
   "aria-label",
@@ -34,7 +34,7 @@ const COPY_ATTRIBUTES = [
   "label",
 ];
 
-/** 结构树里保留的元素；其余（div、span 等纯布局元素）透明，只展开子节点。 */
+/** Elements kept in the structure tree; the rest (pure layout elements such as div and span) are transparent, and only their children are expanded. */
 const STRUCTURAL = new Set([
   "section",
   "header",
@@ -91,11 +91,11 @@ const quote = (text: string) => `“${text.replaceAll("|", "\\|")}”`;
 
 function describe(element: Element): string {
   const tag = element.tagName;
-  if (tag === "sc-if") return `若 \`${attr(element, "value") ?? ""}\``;
+  if (tag === "sc-if") return `if \`${attr(element, "value") ?? ""}\``;
   if (tag === "sc-for") {
-    return `逐项 \`${attr(element, "list") ?? ""}\` 为 \`${attr(element, "as") ?? ""}\``;
+    return `each \`${attr(element, "list") ?? ""}\` as \`${attr(element, "as") ?? ""}\``;
   }
-  if (tag === "dc-import") return `组件 **${attr(element, "name") ?? "?"}**`;
+  if (tag === "dc-import") return `component **${attr(element, "name") ?? "?"}**`;
   const parts = [tag];
   for (const name of SEMANTIC_ATTRIBUTES) {
     const value = attr(element, name);
@@ -137,7 +137,7 @@ function renderTree(nodes: ChildNode[], depth: number, lines: string[]) {
     }
     const children: string[] = [];
     renderTree(childrenOf(node), depth + 1, children);
-    // 只有一段文字的元素写在同一行，如「button “终端”」。
+    // Elements with only one text node are written on one line, e.g. button "Terminal".
     const only = children.length === 1 ? /^\s*- (“.*”)$/.exec(children[0]!) : null;
     if (only) {
       lines.push(`${"  ".repeat(depth)}- ${describe(node)} ${only[1]}`);
@@ -166,17 +166,17 @@ function templateCopy(nodes: ChildNode[], out: string[]) {
 }
 
 const CJK = /[㐀-鿿]/;
-// 样式片段：引用 token、以「属性:」开头或结尾、含「; 属性:」、以分号结尾、以数值开头。
+// Style fragments: reference a token, start or end with "property:", contain "; property:", end with a semicolon, or start with a number.
 const STYLE_FRAGMENT = /var\(--|;\s*[a-z-]+\s*:|[a-z-]+\s*:\s*$/;
 const CSS_LIKE = new RegExp(
   `${STYLE_FRAGMENT.source}|^\\s*[;,)]?\\s*[a-z-]+\\s*:\\s|;\\s*$|^\\s*[\\d.]+(?:px|%|em|rem|ch|ms|s|deg)?\\b|\\d(?:px|pt|ch|rem)\\b|sans-serif|monospace|system-ui`,
 );
-// 小写标识符（枚举值、键名）、驼峰标识符、文件名。
+// Lowercase identifiers (enum values, key names), camelCase identifiers, and file names.
 const IDENTIFIER_LIKE = /^[a-z0-9_$./#-]*$|^[a-z]+[A-Z][\w$]*$|^[\w./-]+\.(?:html|js|css|png|svg)$/;
 
 /**
- * 脚本里的字符串是不是文案：含中日韩字符的算；其余排除样式片段、小写标识符（枚举值、键名）
- * 和文件名，剩下的（如「Inbox」「pnpm check」这类英文界面文字）算文案。
+ * Whether a string in a script is copy: strings containing CJK characters count; the rest excludes style fragments, lowercase identifiers (enum values, key names),
+ * and file names; what remains (such as UI text like "Inbox" or "pnpm check") counts as copy.
  */
 export function isScriptCopy(text: string): boolean {
   const trimmed = text.trim();
@@ -204,7 +204,7 @@ function propsTable(html: string): string {
     const parsed = z.record(z.string(), z.unknown()).safeParse(readDataProps(html));
     if (parsed.success) props = parsed.data;
   } catch {
-    // data-props 不合法时 design:check 的 boards 检查会报告，这里只是不出表。
+    // Invalid data-props are reported by the boards check of design:check; here the table is simply left out.
   }
   const rows = Object.entries(props)
     .filter(([name]) => !name.startsWith("$"))
@@ -213,12 +213,12 @@ function propsTable(html: string): string {
       const editor = prop.success ? prop.data.editor : undefined;
       const kind =
         editor === "enum"
-          ? "枚举"
+          ? "enum"
           : editor === "boolean"
-            ? "开关"
+            ? "boolean"
             : typeof editor === "string"
               ? editor
-              : "数据";
+              : "data";
       const options =
         editor === "boolean"
           ? "true / false"
@@ -227,8 +227,10 @@ function propsTable(html: string): string {
         prop.success && prop.data.default !== undefined ? JSON.stringify(prop.data.default) : "—";
       return `| \`${name}\` | ${kind} | ${options} | ${fallback.replaceAll("|", "\\|")} |`;
     });
-  if (rows.length === 0) return "画板没有属性。";
-  return ["| 属性 | 类型 | 取值 | 默认 |", "| --- | --- | --- | --- |", ...rows].join("\n");
+  if (rows.length === 0) return "The board has no attributes.";
+  return ["| Attribute | Type | Values | Default |", "| --- | --- | --- | --- |", ...rows].join(
+    "\n",
+  );
 }
 
 function previewSize(html: string): string | undefined {
@@ -262,27 +264,27 @@ export function renderBoardSpec(board: Board, source: BoardSource, entries: Boar
   const header = [
     SPEC_NOTICE,
     "",
-    `# ${board.title}（${board.name}）`,
+    `# ${board.title} (${board.name})`,
     "",
-    `- 源码：[${board.file}](../${board.file})`,
-    `- 源码哈希：\`${source.hash}\``,
-    ...(pageTitle ? [`- 页面标题：${pageTitle}`] : []),
-    ...(board.group ? [`- 分组：${board.group}`] : []),
-    ...(size ? [`- 预览尺寸：${size}`] : []),
-    `- 主题：${board.themes.length > 0 ? board.themes.join(" / ") : "固定外观（画板没有 theme 属性）"}`,
+    `- Source: [${board.file}](../${board.file})`,
+    `- Source hash: \`${source.hash}\``,
+    ...(pageTitle ? [`- Page title: ${pageTitle}`] : []),
+    ...(board.group ? [`- Group: ${board.group}`] : []),
+    ...(size ? [`- Preview size: ${size}`] : []),
+    `- Theme: ${board.themes.length > 0 ? board.themes.join(" / ") : "fixed appearance (the board has no theme attribute)"}`,
   ].join("\n");
 
   const records = own.map((entry) => {
     const state = Object.entries(entry.state)
       .map(([axis, value]) => `${axis}=${stateValues(value).join(" / ")}`)
-      .join("，");
+      .join(", ");
     return `| ${state || "—"} | ${entry.platform} | ${entry.status} | ${entry.deviations.length} |`;
   });
   const shots = renderStates(board, entries).map((shot) => {
     const state = Object.entries(shot.state)
       .map(([axis, value]) => `${axis}=${value}`)
-      .join("，");
-    return `| ${state || "默认"} | ${shot.theme} | \`${board.name}/${shot.file}\` |`;
+      .join(", ");
+    return `| ${state || "default"} | ${shot.theme} | \`${board.name}/${shot.file}\` |`;
   });
 
   const imports = source.elements
@@ -291,7 +293,7 @@ export function renderBoardSpec(board: Board, source: BoardSource, entries: Boar
       const props = element.attrs
         .filter((attribute) => !["name", "hint-size"].includes(attribute.name))
         .map((attribute) => `${attribute.name}=${attribute.value}`);
-      return `**${attr(element, "name") ?? "?"}**${props.length > 0 ? `（${props.join("，")}）` : ""}`;
+      return `**${attr(element, "name") ?? "?"}**${props.length > 0 ? ` (${props.join(", ")})` : ""}`;
     });
 
   const tokens = unique(
@@ -314,39 +316,45 @@ export function renderBoardSpec(board: Board, source: BoardSource, entries: Boar
   return (
     [
       header,
-      "## 状态表",
-      "画板属性（画布属性编辑器里的 `data-props`）：",
+      "## State table",
+      "Board attributes (`data-props` in the canvas attribute editor):",
       propsTable(source.html),
-      `manifest 记录（\`docs/design/manifest.json\`）：`,
+      `Manifest records (\`docs/design/manifest.json\`):`,
       records.length > 0
-        ? ["| 状态 | 平台 | 实现 | 偏差 |", "| --- | --- | --- | --- |", ...records].join("\n")
-        : "manifest 里没有这张画板的记录。",
-      `状态截图（运行 \`pnpm design:render ${board.name}\` 生成到 \`${shotsDir(board.name)}/\`，2×，不提交）：`,
+        ? [
+            "| State | Platform | Implementation | Deviations |",
+            "| --- | --- | --- | --- |",
+            ...records,
+          ].join("\n")
+        : "The manifest has no record for this board.",
+      `State screenshots (run \`pnpm design:render ${board.name}\` into \`${shotsDir(board.name)}/\`, 2×, not committed):`,
       shots.length > 0
-        ? ["| 状态 | 主题 | 文件 |", "| --- | --- | --- |", ...shots].join("\n")
-        : `manifest 无记录；\`pnpm design:render ${board.name}\` 渲染默认状态。`,
-      "## 共享组件",
-      list(imports, "不引用共享组件。"),
+        ? ["| State | Theme | File |", "| --- | --- | --- |", ...shots].join("\n")
+        : `The manifest has no record; \`pnpm design:render ${board.name}\` renders the default state.`,
+      "## Shared components",
+      list(imports, "Does not reference shared components."),
       "## Token",
-      tokens.length > 0 ? tokens.map((token) => `\`${token}\``).join("、") : "不引用 token。",
+      tokens.length > 0
+        ? tokens.map((token) => `\`${token}\``).join(", ")
+        : "Does not reference tokens.",
       ...(locals.length > 0
         ? [
-            `画板内自己定义的变量（应迁进 design-tokens）：${locals.map((token) => `\`${token}\``).join("、")}`,
+            `Variables defined in the board itself (should move into design-tokens): ${locals.map((token) => `\`${token}\``).join(", ")}`,
           ]
         : []),
-      "## 结构",
-      "只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。",
-      tree.length > 0 ? tree.join("\n") : "模板为空。",
-      "## 文案",
-      "### 模板",
-      list(unique(template).map(quote), "模板里没有文案。"),
-      "### 脚本（默认数据与按状态切换的文案）",
-      list(script.map(quote), "脚本里没有文案。"),
+      "## Structure",
+      "Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.",
+      tree.length > 0 ? tree.join("\n") : "The template is empty.",
+      "## Copy",
+      "### Template",
+      list(unique(template).map(quote), "The template has no copy."),
+      "### Script (default data and state-switched copy)",
+      list(script.map(quote), "The script has no copy."),
     ].join("\n\n") + "\n"
   );
 }
 
-/** 读出 spec.md 记录的源码哈希。 */
+/** Reads the source hash recorded in spec.md. */
 export function recordedHash(spec: string): string | undefined {
   return HASH_LINE.exec(spec)?.[1];
 }

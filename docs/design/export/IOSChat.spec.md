@@ -1,67 +1,67 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# iOS · 对话视图（IOSChat）
+# iOS · Chat view (IOSChat)
 
-- 源码：[IOSChat.dc.html](../IOSChat.dc.html)
-- 源码哈希：`sha256:62bbedf401d0c55a`
-- 页面标题：Sigo iOS 对话视图
-- 分组：iOS
-- 预览尺寸：390 × 844
-- 主题：dark / light
+- Source: [IOSChat.dc.html](../IOSChat.dc.html)
+- Source hash: `sha256:57f2f0f80e46123a`
+- Page title: Sigo iOS chat view
+- Group: iOS
+- Preview size: 390 × 844
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
-| `requestMode` | 枚举 | options / terminal | "options" |
+| `theme` | enum | dark / light | "dark" |
+| `requestMode` | enum | options / terminal | "options" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | requestMode=options / terminal | ios | partial | 2 |
 
-状态截图（运行 `pnpm design:render IOSChat` 生成到 `docs/design/export/IOSChat/`，2×，不提交）：
+State screenshots (run `pnpm design:render IOSChat` into `docs/design/export/IOSChat/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
 | requestMode=options | dark | `IOSChat/requestMode-options.dark.png` |
 | requestMode=options | light | `IOSChat/requestMode-options.light.png` |
 | requestMode=terminal | dark | `IOSChat/requestMode-terminal.dark.png` |
 | requestMode=terminal | light | `IOSChat/requestMode-terminal.light.png` |
 
-## 共享组件
+## Shared components
 
-- **RequestCard**（platform=ios，theme={{theme}}，request-mode={{requestMode}}）
+- **RequestCard** (platform=ios, theme={{theme}}, request-mode={{requestMode}})
 
 ## Token
 
-`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-key`、`--fill-key-active`、`--fill-selected`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-attention`、`--status-done`、`--surface-canvas`、`--surface-card-plain`、`--surface-glass`
+`--accent`, `--fg`, `--fg-muted`, `--fg-on-accent`, `--fg-subtle`, `--fill-key`, `--fill-key-active`, `--fill-selected`, `--line-glass`, `--line-glass-highlight`, `--line-hair`, `--status-attention`, `--status-done`, `--surface-canvas`, `--surface-card-plain`, `--surface-glass`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- a aria-label=“返回 Inbox” → IOSInbox
+- a aria-label=“Back to Inbox” → IOSInbox
   - svg
-- “SIGO-13 收尾”
+- “SIGO-13 wrap-up”
 - “claude · sigo-13”
-- span aria-label=“第 1 个窗格，共 3 个”
-- a aria-label=“标签内的窗格：3 个，当前是左侧” → IOSPaneMap
-- button aria-label=“更多” type=“button”
+- span aria-label=“Pane 1 of 3”
+- a aria-label=“Panes in tab: 3, current is left” → IOSPaneMap
+- button aria-label=“More” type=“button”
   - svg
-- div role=“group” aria-label=“视图”
-  - a → IOSTerminal “终端”
-  - “对话”
-- div role=“separator” aria-label=“新对话” “新对话 · 10:12”
-- “把 SIGO-13 收尾：合入剩下的子票，跑 check，然后在 Multica 勾验收。”
+- div role=“group” aria-label=“View”
+  - a → IOSTerminal “Terminal”
+  - “Chat”
+- div role=“separator” aria-label=“New conversation” “New conversation · 10:12”
+- “Wrap up SIGO-13: merge the remaining sub-tickets, run check, then tick acceptance in Multica.”
 - p
-  - “SIGO-22 已合入集成分支”
+  - “SIGO-22 merged into the integration branch”
   - code “5a993123”
-  - “，两路 review 并行中。”
+  - “, two reviews running in parallel.”
 - button aria-expanded=“false” type=“button”
   - svg
   - svg
@@ -70,53 +70,53 @@ manifest 记录（`docs/design/manifest.json`）：
 - button aria-expanded=“false” type=“button”
   - svg
   - svg
-  - “读取”
+  - “Read”
   - “acceptance.md”
 - button aria-expanded=“false” type=“button”
   - svg
   - svg
-  - “思考 · 12 秒”
-- p “四张子票都已完成。准备在 Multica 勾选 SIGO-13 验收；Android 只验到配对页，只读 / 接管 / 输入未在真机实测。”
-- 组件 **RequestCard**
-- button aria-label=“附加图片或粘贴截图” type=“button”
+  - “Thinking · 12 s”
+- p “All four sub-tickets are done. Ready to tick SIGO-13 acceptance in Multica. Android verified only up to the pairing page; read-only, take control and input not tested on a real device.”
+- component **RequestCard**
+- button aria-label=“Attach image or paste screenshot” type=“button”
   - svg
-- label “给 claude 发消息”
-- input type=“text” placeholder=“给 claude 发消息”
-- button aria-label=“听写” type=“button”
+- label “Message claude”
+- input type=“text” placeholder=“Message claude”
+- button aria-label=“Dictate” type=“button”
   - svg
-- button aria-label=“发送” type=“button”
+- button aria-label=“Send” type=“button”
   - svg
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-- “返回 Inbox”
-- “SIGO-13 收尾”
+- “Back to Inbox”
+- “SIGO-13 wrap-up”
 - “claude · sigo-13”
-- “第 1 个窗格，共 3 个”
-- “标签内的窗格：3 个，当前是左侧”
-- “更多”
-- “视图”
-- “终端”
-- “对话”
-- “新对话”
-- “新对话 · 10:12”
-- “把 SIGO-13 收尾：合入剩下的子票，跑 check，然后在 Multica 勾验收。”
-- “SIGO-22 已合入集成分支”
+- “Pane 1 of 3”
+- “Panes in tab: 3, current is left”
+- “More”
+- “View”
+- “Terminal”
+- “Chat”
+- “New conversation”
+- “New conversation · 10:12”
+- “Wrap up SIGO-13: merge the remaining sub-tickets, run check, then tick acceptance in Multica.”
+- “SIGO-22 merged into the integration branch”
 - “5a993123”
-- “，两路 review 并行中。”
+- “, two reviews running in parallel.”
 - “pnpm check”
 - “412 passed · 0 failed”
-- “读取”
+- “Read”
 - “acceptance.md”
-- “思考 · 12 秒”
-- “四张子票都已完成。准备在 Multica 勾选 SIGO-13 验收；Android 只验到配对页，只读 / 接管 / 输入未在真机实测。”
-- “附加图片或粘贴截图”
-- “给 claude 发消息”
-- “听写”
-- “发送”
+- “Thinking · 12 s”
+- “All four sub-tickets are done. Ready to tick SIGO-13 acceptance in Multica. Android verified only up to the pairing page; read-only, take control and input not tested on a real device.”
+- “Attach image or paste screenshot”
+- “Message claude”
+- “Dictate”
+- “Send”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-脚本里没有文案。
+The script has no copy.

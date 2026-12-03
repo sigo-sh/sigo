@@ -5,24 +5,24 @@ group: 连接与账号
 date: 2026-11
 ---
 
-# 0004 数据通道：端到端加密 relay，能直连就直连
+# 0004 Data channel: end-to-end encrypted relay, direct connection when possible
 
-## 背景
+## Context
 
-终端数据要跨网络送达，relay 不应看到明文。
+Terminal data has to cross the network, and the relay should not see plaintext.
 
-## 决定
+## Decision
 
-Companion 出站连接 relay，端到端加密，relay 只转发密文；能打通时自动升级为直连，对用户透明。
+The Companion connects outbound to the relay with end-to-end encryption; the relay forwards only ciphertext. When a direct connection can be established, it is upgraded automatically, transparently to the user.
 
-## 理由
+## Rationale
 
-原 README 未单列理由。
+The original README did not list a rationale separately.
 
-## 被替代的旧决定
+## Superseded decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending checks: no automated check yet; relies on design review.

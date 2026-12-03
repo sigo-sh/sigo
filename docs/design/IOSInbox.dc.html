@@ -21,14 +21,14 @@ a{color:var(--accent)}a:hover{opacity:.8}
   <div style="height: 54px"></div>
   <div style="height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px">
     <button type="button" style="{{glassPill}}">
-      全部机器
+      All machines
       <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6l4 4 4-4"></path></svg>
     </button>
     <div style="{{glassGroup}}">
-      <button type="button" aria-label="新建终端" style="width: 48px; height: 44px; border: 0; background: transparent; color: var(--fg); display: grid; place-items: center">
+      <button type="button" aria-label="New terminal" style="width: 48px; height: 44px; border: 0; background: transparent; color: var(--fg); display: grid; place-items: center">
         <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
       </button>
-      <button type="button" aria-label="设置" style="width: 48px; height: 44px; border: 0; background: transparent; color: var(--fg); display: grid; place-items: center">
+      <button type="button" aria-label="Settings" style="width: 48px; height: 44px; border: 0; background: transparent; color: var(--fg); display: grid; place-items: center">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
       </button>
     </div>
@@ -43,10 +43,10 @@ a{color:var(--accent)}a:hover{opacity:.8}
           <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="3" width="11" height="7.5" rx="1.2"></rect><path d="M1 13h14"></path></svg>
         </span>
         <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
-          <span style="font-size: 13px; line-height: 17px; color: var(--fg-muted)">刚离开 MacBook Pro</span>
-          <span style="font-size: 16px; line-height: 21px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">接着看 SIGO-13 收尾</span>
+          <span style="font-size: 13px; line-height: 17px; color: var(--fg-muted)">Just left MacBook Pro</span>
+          <span style="font-size: 16px; line-height: 21px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Pick up SIGO-13 wrap-up</span>
         </span>
-        <span style="height: 34px; display: flex; align-items: center; padding: 0 14px; border-radius: 999px; background: var(--accent); color: var(--fg-on-accent); font-size: 15px; font-weight: 600">打开</span>
+        <span style="height: 34px; display: flex; align-items: center; padding: 0 14px; border-radius: 999px; background: var(--accent); color: var(--fg-on-accent); font-size: 15px; font-weight: 600">Open</span>
       </a>
     </sc-if>
 
@@ -63,13 +63,13 @@ a{color:var(--accent)}a:hover{opacity:.8}
             <sc-if value="{{a.swiped}}" hint-placeholder-val="{{ false }}">
               <div style="position: absolute; top: 0; right: 0; bottom: 0; display: flex; gap: 8px; align-items: center">
                 <sc-if value="{{a.swipePin}}" hint-placeholder-val="{{ false }}">
-                  <button type="button" aria-label="置顶" style="width: 68px; height: 100%; border-radius: 20px; border: 0; background: var(--fill-strong); color: var(--fg); font: inherit; font-size: 13px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px">
+                  <button type="button" aria-label="Pin" style="width: 68px; height: 100%; border-radius: 20px; border: 0; background: var(--fill-strong); color: var(--fg); font: inherit; font-size: 13px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>
-                    置顶
+                    Pin
                   </button>
                 </sc-if>
-                <button type="button" style="width: 68px; height: 100%; border-radius: 20px; border: 0; background: var(--fill-strong); color: var(--fg); font: inherit; font-size: 13px; font-weight: 600">已读</button>
-                <button type="button" style="width: 68px; height: 100%; border-radius: 20px; border: 0; background: var(--accent); color: var(--fg-on-accent); font: inherit; font-size: 13px; font-weight: 600">1 小时后</button>
+                <button type="button" style="width: 68px; height: 100%; border-radius: 20px; border: 0; background: var(--fill-strong); color: var(--fg); font: inherit; font-size: 13px; font-weight: 600">Mark read</button>
+                <button type="button" style="width: 68px; height: 100%; border-radius: 20px; border: 0; background: var(--accent); color: var(--fg-on-accent); font: inherit; font-size: 13px; font-weight: 600">In 1 hr</button>
               </div>
             </sc-if>
             <article aria-label="{{a.label}}" style="{{a.cardStyle}}">
@@ -80,9 +80,9 @@ a{color:var(--accent)}a:hover{opacity:.8}
                     <span style="{{a.titleStyle}}">{{a.title}}</span>
                     <span style="font-size: 13px; line-height: 17px; color: var(--fg-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis"><sc-if value="{{a.pinned}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="{{a.dotStyle}}"></span></sc-if>{{a.meta}}</span>
                   </span>
-                  <sc-if value="{{a.unread}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">未读</span></sc-if>
+                  <sc-if value="{{a.unread}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Unread</span></sc-if>
                   <sc-if value="{{a.pinned}}" hint-placeholder-val="{{ false }}">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--fg-subtle)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="已置顶" style="flex: none; align-self: flex-start; margin-top: 5px"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--fg-subtle)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Pinned" style="flex: none; align-self: flex-start; margin-top: 5px"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>
                   </sc-if>
                   <span style="{{a.elapsedStyle}}">{{a.elapsed}}</span>
                 </span>
@@ -97,25 +97,25 @@ a{color:var(--accent)}a:hover{opacity:.8}
 
   </div>
 
-  <nav aria-label="主导航" style="position: absolute; left: 0; right: 0; bottom: 30px; display: flex; gap: 12px; align-items: center; justify-content: center; padding: 0 16px">
+  <nav aria-label="Main navigation" style="position: absolute; left: 0; right: 0; bottom: 30px; display: flex; gap: 12px; align-items: center; justify-content: center; padding: 0 16px">
     <div style="{{tabBar}}">
       <a href="#" aria-current="page" style="position: relative; width: 104px; height: 54px; border-radius: 999px; background: var(--fill-selected); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-decoration: none; color: var(--accent); font-size: 10px; font-weight: 600">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 13.5l2.6-7.2A2 2 0 0 1 8 5h8a2 2 0 0 1 1.9 1.3l2.6 7.2V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z"></path><path d="M3.5 13.5H8l1.5 2.5h5l1.5-2.5h4.5"></path></svg>
         Inbox
-        <span aria-label="2 个等你处理" style="position: absolute; top: 4px; left: 60px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: var(--fill-badge); color: var(--fg-on-danger); font-size: 12px; line-height: 18px; font-weight: 600; text-align: center">2</span>
+        <span aria-label="2 items need you" style="position: absolute; top: 4px; left: 60px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: var(--fill-badge); color: var(--fg-on-danger); font-size: 12px; line-height: 18px; font-weight: 600; text-align: center">2</span>
       </a>
       <a href="IOSSpaces.dc.html" style="width: 104px; height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-decoration: none; color: var(--fg); font-size: 10px; font-weight: 500">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"></rect><path d="M12 4.5v15M12 12h8.5"></path></svg>
         Spaces
       </a>
     </div>
-    <button type="button" aria-label="跳转到终端" style="{{searchBtn}}">
+    <button type="button" aria-label="Go to terminal" style="{{searchBtn}}">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5L20 20"></path></svg>
     </button>
   </nav>
 
   <sc-if value="{{showMenu}}" hint-placeholder-val="{{ false }}">
-    <!-- 长按一行：系统上下文菜单，背后模糊加 fill-scrim，被按的卡片浮起，菜单在卡片下方 -->
+    <!-- Long-press a row: system context menu, background blurred with fill-scrim, the pressed card lifts, menu sits below the card -->
     <div style="position: absolute; inset: 0; z-index: 5; background: var(--fill-scrim); backdrop-filter: blur(14px)">
       <div style="position: absolute; left: 16px; right: 16px; top: 466px; display: flex; flex-direction: column; gap: 10px">
         <article aria-label="{{menuCard.label}}" style="padding: 14px; border-radius: 20px; background: var(--surface-card); box-shadow: var(--elevation-overlay)">
@@ -125,7 +125,7 @@ a{color:var(--accent)}a:hover{opacity:.8}
               <span style="{{menuCard.titleStyle}}">{{menuCard.title}}</span>
               <span style="font-size: 13px; line-height: 17px; color: var(--fg-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis"><span aria-hidden="true" style="{{menuCard.dotStyle}}"></span>{{menuCard.meta}}</span>
             </span>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--fg-subtle)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="已置顶" style="flex: none; align-self: flex-start; margin-top: 5px"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--fg-subtle)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Pinned" style="flex: none; align-self: flex-start; margin-top: 5px"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>
             <span style="{{menuCard.elapsedStyle}}">{{menuCard.elapsed}}</span>
           </span>
           <span style="{{menuCard.bodyStyle}}">{{menuCard.text}}</span>
@@ -147,58 +147,58 @@ a{color:var(--accent)}a:hover{opacity:.8}
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
-    // 每行是摘要卡（决策 0036）：字段同桌面摘要卡 0035；等你处理的卡片直接带按键，不高亮选项（0013）
+    // Each row is a summary card (decision 0036): fields match the desktop summary card 0035; needs-you cards carry their keys directly without highlighting options (0013)
     const TILE = { h: 1, e: 2, b: 3, s: 4 };
     const tile = (k) => 'width: 36px; height: 36px; flex: none; border-radius: 10px; display: grid; place-items: center; font-size: 16px; font-weight: 600; background: var(--tile-' + TILE[k] + '); color: var(--fg-on-tile-' + TILE[k] + ');';
-    // 置顶（pins）：none = 原画面；pinned = 顶部「置顶」分区放 2 个条目，其中一个等你处理；menu = 在 pinned 上长按一行打开菜单
+    // Pins: none = original screen; pinned = the top “Pinned” section holds 2 items, one of them needs you; menu = long-press a row on pinned to open the menu
     const pins = this.props.pins ?? 'none';
     const pinOn = pins !== 'none';
     const DOT = { needs: 'var(--status-attention)', done: 'var(--status-done)', work: 'var(--status-active)', idle: 'var(--status-idle)' };
-    const KIND = { needs: '等你处理', done: '已完成', idle: '空闲', work: '进行中' };
+    const KIND = { needs: 'Needs you', done: 'Done', idle: 'Idle', work: 'In progress' };
     const card = (o) => {
       const needs = o.kind === 'needs';
       const swiped = !!o.swiped && pins !== 'menu';
-      // 左滑托盘：置顶后多一个「置顶」，仍只放无害操作（0014）
+      // Swipe-left tray: after pinning, pinned rows get one extra “Unpin”; still only harmless actions (0014)
       const shift = pinOn ? 228 : 152;
       return {
         letter: o.letter, title: o.title, meta: o.meta, elapsed: o.elapsed, text: o.text,
         isNeeds: needs, unread: !!o.unread, swiped, pinned: !!o.pinned, swipePin: pinOn && !o.pinned,
-        label: o.title + '，' + KIND[o.kind] + (o.pinned ? '，已置顶' : ''),
-        // 置顶条目离开了状态分组，靠说明行前的状态点保留实时状态
+        label: o.title + ', ' + KIND[o.kind] + (o.pinned ? ', Pinned' : ''),
+        // Pinned rows leave their status group; the status dot before the detail line keeps live status
         dotStyle: 'display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 999px; vertical-align: 1px; background: ' + DOT[o.kind] + ';',
         tileStyle: tile(o.tile),
         titleStyle: 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 17px; line-height: 22px;' + (o.unread ? ' font-weight: 700;' : ' font-weight: 500; color: var(--fg-muted);'),
         elapsedStyle: 'flex: none; align-self: flex-start; font-size: 13px; line-height: 22px; white-space: nowrap; ' + (needs ? 'color: var(--status-attention); font-weight: 600;' : 'color: var(--fg-subtle);'),
         textStyle: 'font-size: ' + (needs ? '16px; line-height: 21px; color: var(--fg);' : '15px; line-height: 20px; color: var(--fg-muted);') + ' display: -webkit-box; -webkit-line-clamp: ' + (needs ? 3 : 2) + '; -webkit-box-orient: vertical; overflow: hidden;',
-        // 等你处理 = 琥珀细环（0024）；卡片 = surface-card、圆角 20
+        // Needs you = thin amber ring (0024); card = surface-card, radius 20
         cardStyle: 'position: relative; padding: 14px; border-radius: 20px; background: var(--surface-card);' + (needs ? ' box-shadow: 0 0 0 1px var(--status-attention-ring);' : '') + (swiped ? ' transform: translateX(-' + shift + 'px);' : '')
       };
     };
-    const sigo13 = { kind: 'needs', tile: 'h', letter: 'H', title: 'SIGO-13 收尾', meta: 'claude · sigo-13 · MacBook Pro', elapsed: '4 分钟', unread: true,
-      text: '把 Android 只读、接管、输入记为「未验证项」，并推进 done 吗？' };
-    const metrics = { kind: 'work', tile: 's', letter: 'S', title: '指标接口', meta: 'claude · service-api · vps-tokyo', elapsed: '23 分钟',
-      text: 'go test ./metrics/... 通过，正在给 /v1/metrics 补分页参数。' };
-    // 已看过的已完成条目：菜单里「标为未读」可用
-    const relay = { kind: 'done', tile: 'b', letter: 'B', title: '发布 Relay Worker', meta: 'claude · sigo · MacBook Pro', elapsed: '2 小时',
-      text: 'Worker 已发布，健康检查通过。' };
-    const pinnedGroup = { label: '置顶', count: 2, items: [card({ ...sigo13, pinned: true }), card({ ...relay, pinned: true })] };
+    const sigo13 = { kind: 'needs', tile: 'h', letter: 'H', title: 'SIGO-13 wrap-up', meta: 'claude · sigo-13 · MacBook Pro', elapsed: '4 min', unread: true,
+      text: 'Mark Android read-only, take control and input as “unverified” and move to done?' };
+    const metrics = { kind: 'work', tile: 's', letter: 'S', title: 'Metrics API', meta: 'claude · service-api · vps-tokyo', elapsed: '23 min',
+      text: 'go test ./metrics/... passing; adding pagination params to /v1/metrics.' };
+    // Viewed done items: “Mark as unread” is available in the menu
+    const relay = { kind: 'done', tile: 'b', letter: 'B', title: 'Publish Relay Worker', meta: 'claude · sigo · MacBook Pro', elapsed: '2 hr',
+      text: 'Worker published, health check passed.' };
+    const pinnedGroup = { label: 'Pinned', count: 2, items: [card({ ...sigo13, pinned: true }), card({ ...relay, pinned: true })] };
     const groups = [
       ...(pinOn ? [pinnedGroup] : []),
-      { label: '等你处理', count: pinOn ? 1 : 2, items: [
+      { label: 'Needs you', count: pinOn ? 1 : 2, items: [
         ...(pinOn ? [] : [card(sigo13)]),
-        card({ kind: 'needs', tile: 'h', letter: 'H', title: '电脑卡顿排查', meta: 'claude · sigo · MacBook Pro', elapsed: '12 分钟', unread: true,
-          text: '读取 powermetrics 需要 sudo，要继续吗？' })
+        card({ kind: 'needs', tile: 'h', letter: 'H', title: 'Computer slowdown triage', meta: 'claude · sigo · MacBook Pro', elapsed: '12 min', unread: true,
+          text: 'Reading powermetrics needs sudo. Continue?' })
       ]},
-      { label: '已完成', count: 1, items: [
-        card({ kind: 'done', tile: 'h', letter: 'S', title: '盘点终端快捷键', meta: 'sigo · MacBook Pro', elapsed: '1 小时', unread: true, text: '已整理常用快捷键。' })
+      { label: 'Done', count: 1, items: [
+        card({ kind: 'done', tile: 'h', letter: 'S', title: 'Audit terminal shortcuts', meta: 'sigo · MacBook Pro', elapsed: '1 hr', unread: true, text: 'Common shortcuts organized.' })
       ]},
-      { label: '进行中', count: 3, items: [
-        card({ kind: 'work', tile: 'e', letter: 'E', title: '审查 MR 769', meta: 'codex · edgex-web · MacBook Pro', elapsed: '6 分钟', swiped: true,
-          text: '正在看 src/auth/session.ts 的过期判断，已经发现 2 处可疑写法。' }),
+      { label: 'In progress', count: 3, items: [
+        card({ kind: 'work', tile: 'e', letter: 'E', title: 'MR 769 review', meta: 'codex · edgex-web · MacBook Pro', elapsed: '6 min', swiped: true,
+          text: 'Reviewing expiry checks in src/auth/session.ts; found 2 suspicious spots.' }),
         card(metrics)
       ]},
-      { label: '空闲', count: 1, items: [
-        card({ kind: 'idle', tile: 's', letter: 'S', title: '检查 GitHub Runner', meta: 'sigla · MacBook Pro', elapsed: '1 小时', text: '等待下一项任务。' })
+      { label: 'Idle', count: 1, items: [
+        card({ kind: 'idle', tile: 's', letter: 'S', title: 'Check GitHub Runner', meta: 'sigla · MacBook Pro', elapsed: '1 hr', text: 'Waiting for next task.' })
       ]}
     ].map((group) => {
       const closed = this.state.closedInboxGroups ?? {};
@@ -207,21 +207,21 @@ class Component extends DCLogic {
         chevron: expanded ? '' : 'transform: rotate(-90deg)',
         toggle: () => this.setState({ closedInboxGroups: { ...closed, [group.label]: expanded } }) };
     });
-    // 长按「发布 Relay Worker」（已置顶、已看过）：置顶与静音、稍后提醒互不影响
+    // Long-press “Publish Relay Worker” (pinned, viewed): pin, mute and remind-later do not affect each other
     const menuCard = { ...card({ ...relay, pinned: true }), bodyStyle: 'display: block; margin-top: 8px; font-size: 15px; line-height: 20px; color: var(--fg-muted);' };
     const PIN = 'M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1zM3 3l18 18';
     const menuItem = (label, icon, i) => ({ label, icon,
       style: 'width: 100%; min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 17px;' + (i ? ' border-top: 0.5px solid var(--line-hair);' : '') });
     const menuItems = [
-      menuItem('取消置顶', PIN, 0),
-      menuItem('标为未读', 'M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10z', 1),
-      menuItem('1 小时后提醒', 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM12 7v5l3 2', 2),
-      menuItem('静音', 'M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7M10.3 21a1.94 1.94 0 0 0 3.4 0M2 2l20 20', 3)
+      menuItem('Unpin', PIN, 0),
+      menuItem('Mark as unread', 'M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10z', 1),
+      menuItem('Remind in 1 hr', 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM12 7v5l3 2', 2),
+      menuItem('Mute', 'M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7M10.3 21a1.94 1.94 0 0 0 3.4 0M2 2l20 20', 3)
     ];
     const glass = 'border: 0.5px solid var(--line-glass); background: var(--surface-glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--line-glass-highlight)';
     return {
       themeClass: theme === 'light' ? 'si-light' : 'si-dark', groups,
-      showMenu: pins === 'menu', menuCard, menuItems, menuLabel: '发布 Relay Worker 的操作',
+      showMenu: pins === 'menu', menuCard, menuItems, menuLabel: 'Actions for Publish Relay Worker',
       showHandoff: this.props.handoff ?? true,
       glassPill: 'height: 44px; padding: 0 16px; border-radius: 999px; ' + glass + '; color: var(--fg); font: inherit; font-size: 15px; font-weight: 500; display: flex; align-items: center; gap: 6px;',
       glassGroup: 'height: 44px; display: flex; border-radius: 999px; ' + glass + ';',

@@ -5,28 +5,28 @@ group: Inbox（2026-12-03 定）
 date: 2026-12-03
 ---
 
-# 0043 Inbox 置顶与标为未读
+# 0043 Inbox pinning and marking as unread
 
-## 背景
+## Background
 
-SIGO-276 对比 Herdr App 后确认 Agent 行需要置顶；SIGO-279 对比 Rex 后补了「标为未读」。用户换设备后要能快速找回正在跟进的几个 Agent。core 没有置顶概念，已有的 Inbox 标记（已读、稍后提醒、静音）存在环境侧，所有受信设备读同一份。
+SIGO-276 confirmed, after comparing with Herdr App, that Agent rows need pinning. SIGO-279 added "mark as unread" after comparing with Rex. After switching devices, users need to quickly find the few Agents they are following. Core has no concept of pinning. The existing Inbox markers (read, remind later, mute) live on the environment side, and all trusted devices read the same copy.
 
-## 决定
+## Decision
 
-- 置顶是第四种 Inbox 标记，存在环境侧，所有受信设备看到同一个结果。它不写进 core 的终端标签，所以 Herdr App 看不到 Sigo 的置顶。
-- Inbox 最上方是「置顶」分区。置顶条目照常显示实时状态点和问题摘要，时间旁有图钉，不在下方的状态分组里重复出现。
-- 行菜单（桌面右键或 `⋯`，iOS 和 Android 长按）有四项：置顶/取消置顶、标为未读、1 小时后提醒、静音，四项互不影响。iOS 左滑托盘仍只放无害操作（决策 0014）：已读、1 小时后，再加「置顶」。
-- 标为未读就是撤掉已读，Agent 回到「已完成」并加粗；还没看过的条目这一项置灰，注明「还没看过」。
-- 终端结束后，置顶记录跟着清掉。
+- Pinning is a fourth Inbox marker, stored on the environment side, so all trusted devices see the same result. It is not written into core's terminal tags, so Herdr App does not see Sigo's pins.
+- The top of the Inbox is a "Pinned" section. Pinned items still show the live status dot and the question summary, with a pin icon beside the time, and do not appear again in the status groups below.
+- The row menu (desktop right-click or `⋯`, long-press on iOS and Android) has four items: pin / unpin, mark as unread, remind in 1 hour, and mute. The four are independent of one another. The iOS left-swipe tray still holds only harmless actions (decision 0014): mark read, 1 hour, plus "Pin".
+- Marking as unread revokes the read state. The Agent returns to "Completed" in bold. For items that have not been viewed yet, this item is grayed out and labeled "Not viewed yet".
+- When the terminal ends, its pin record is cleared as well.
 
-## 理由
+## Rationale
 
-复用环境侧的标记存储，跨设备一致不需要新建通道。单独分区加上实时状态点，换设备后第一眼就能看到要跟进的 Agent，又不丢状态信息。
+Reusing the environment-side marker storage keeps devices consistent without a new channel. A dedicated section plus the live status dot means that after switching devices, the user sees at a glance which Agents to follow up on, without losing status information.
 
-## 被替代的旧决定
+## Superseded old decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。画板：MainInboxPins、IOSInbox、AndroidInbox。
+Pending check: no automated check yet; relies on design review. Boards: MainInboxPins, IOSInbox, AndroidInbox.

@@ -8,17 +8,17 @@ import { DESIGN_DIR } from "./boards.ts";
 import { readJsonFile } from "./json-file.ts";
 
 /**
- * 画板里的字面色值。只看样式位置：style / fill / stroke 等颜色属性、`data-props`、`<style>` 正文、
- * 脚本里的字符串（画板在脚本里拼样式）。模板文案不看，避免把「PR #128」当成颜色。
+ * Literal colors in boards. Only style positions are checked: color attributes such as style / fill / stroke, `data-props`, and the `<style>` body,
+ * and strings in scripts (boards assemble styles in scripts). Template copy is not checked, so that "PR #128" is not mistaken for a color.
  */
 export type LiteralColor = { value: string; line: number };
 
-/** 已有的字面色值基线：画板 → 值 → 处数。只许变少，不许变多。 */
+/** Baseline of existing literal colors: board → value → count. It may only shrink, never grow. */
 export const LITERAL_BASELINE_PATH = `${DESIGN_DIR}/literal-colors.baseline.json`;
 
 const COLOR_ATTRIBUTES = new Set(["style", "fill", "stroke", "data-props", "bgcolor"]);
 
-// CSS 具名颜色（不含 transparent、currentcolor、inherit 这类非字面值）。
+// CSS named colors (excluding non-literal values such as transparent, currentcolor, and inherit).
 const NAMED = (
   "aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown " +
   "burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan " +
@@ -39,7 +39,7 @@ const NAMED = (
 
 const COLOR_PATTERN = new RegExp(
   [
-    // #rgb / #rgba / #rrggbb / #rrggbbaa；前面不能是 url( 片段引用或实体、标识符。
+    // #rgb / #rgba / #rrggbb / #rrggbbaa; must not be preceded by a url( fragment reference, an entity, or an identifier.
     String.raw`(?<![\w&]|url\()#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])`,
     String.raw`(?<![\w-])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^)]*\)`,
     String.raw`(?<![\w$.#-])(?:${NAMED.join("|")})(?![\w(-])`,
@@ -47,7 +47,7 @@ const COLOR_PATTERN = new RegExp(
   "gi",
 );
 
-/** 文本里是否含字面色值。 */
+/** Whether the text contains a literal color. */
 export function hasLiteralColor(text: string): boolean {
   return [...text.matchAll(COLOR_PATTERN)].length > 0;
 }
@@ -66,7 +66,7 @@ function scan(snippet: Snippet): LiteralColor[] {
   return found;
 }
 
-/** 找出画板里的全部字面色值，按行号排序。 */
+/** Finds all literal colors in the board, sorted by line number. */
 export function findLiteralColors(source: BoardSource): LiteralColor[] {
   const snippets: Snippet[] = [...source.styles, ...source.scriptStrings];
   for (const element of source.elements) {
@@ -104,11 +104,11 @@ export function readLiteralBaseline(root: string): BaselineRead {
 }
 
 const BASELINE_COMMENT =
-  "SIGO-135 起画板不许写字面色值。这里记的是当时已有的存量，只许变少：清掉后运行 pnpm design:baseline 收紧，不要手加条目。";
+  "Since SIGO-135, boards must not contain literal colors. What is recorded here is the legacy stock at that time, and it may only shrink: once entries are cleared, run pnpm design:baseline to tighten it; do not add entries by hand.";
 
 /**
- * 按当前画板收紧基线：每个值取「基线处数」与「现有处数」的较小值，清零的删掉。
- * 永远不会放宽，新写的字面色值只能改成 token。
+ * Tightens the baseline against the current boards: each value takes the smaller of the baseline count and the current count; entries that reach zero are removed.
+ * It never loosens; newly written literal colors can only be changed to tokens.
  */
 export function shrinkLiteralBaseline(
   root: string,
@@ -132,7 +132,7 @@ export function shrinkLiteralBaseline(
   return baseline;
 }
 
-/** 只用于首次建立基线（SIGO-135 迁移）：把当前存量原样写入。 */
+/** Only used to establish the baseline the first time (SIGO-135 migration): writes the current stock as-is. */
 export function writeLiteralBaseline(
   root: string,
   current: Record<string, Record<string, number>>,

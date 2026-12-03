@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>组件 · 窗格卡片</title>
+<title>Component · Pane card</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
@@ -33,12 +33,12 @@ body{margin:0}
       <span style="{{titleStyle}}">{{title}}</span>
       <span style="color: var(--fg-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{meta}}</span>
       <sc-if value="{{hasDiffStat}}" hint-placeholder-val="{{ false }}">
-        <span title="相对 HEAD 未提交的改动" style="flex: none; font-family: var(--font-mono); font-size: 11px; white-space: nowrap"><span style="color: var(--fg-diff-added)">+{{diffAdded}}</span> <span style="color: var(--fg-diff-removed)">−{{diffRemoved}}</span></span>
+        <span title="Uncommitted changes relative to HEAD" style="flex: none; font-family: var(--font-mono); font-size: 11px; white-space: nowrap"><span style="color: var(--fg-diff-added)">+{{diffAdded}}</span> <span style="color: var(--fg-diff-removed)">−{{diffRemoved}}</span></span>
       </sc-if>
     </button>
     <span style="flex: 1"></span>
     <sc-if value="{{hasViewSwitch}}" hint-placeholder-val="{{ false }}">
-      <div role="tablist" aria-label="视图" style="flex: none; display: flex; padding: 2px; border-radius: var(--radius-capsule); background: var(--fill-regular)">
+      <div role="tablist" aria-label="View" style="flex: none; display: flex; padding: 2px; border-radius: var(--radius-capsule); background: var(--fill-regular)">
         <sc-for list="{{viewTabs}}" as="vt" hint-placeholder-count="2">
           <button type="button" role="tab" aria-selected="{{vt.selected}}" onClick="{{vt.select}}" style="{{vt.style}}">{{vt.label}}</button>
         </sc-for>
@@ -47,11 +47,11 @@ body{margin:0}
     <sc-if value="{{hasNote}}" hint-placeholder-val="{{ false }}">
       <span style="flex: none; font-size: 11px; color: var(--fg-subtle); white-space: nowrap">{{note}}</span>
     </sc-if>
-    <button type="button" aria-label="窗格菜单" aria-haspopup="menu" aria-expanded="{{menuExpanded}}" style="{{menuBtnStyle}}"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.2"></circle><circle cx="8" cy="8" r="1.2"></circle><circle cx="12.5" cy="8" r="1.2"></circle></svg></button>
+    <button type="button" aria-label="Pane menu" aria-haspopup="menu" aria-expanded="{{menuExpanded}}" style="{{menuBtnStyle}}"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.2"></circle><circle cx="8" cy="8" r="1.2"></circle><circle cx="12.5" cy="8" r="1.2"></circle></svg></button>
   </div>
 
   <sc-if value="{{hasMenu}}" hint-placeholder-val="{{ false }}">
-    <div role="menu" aria-label="窗格菜单" style="position: absolute; z-index: 3; top: 30px; right: 8px; width: 248px; padding: 6px; border-radius: var(--radius-card); background: var(--surface-popover); box-shadow: var(--elevation-overlay), 0 0 0 1px var(--line-overlay); color: var(--fg-on-popover); font-size: 13px">
+    <div role="menu" aria-label="Pane menu" style="position: absolute; z-index: 3; top: 30px; right: 8px; width: 248px; padding: 6px; border-radius: var(--radius-card); background: var(--surface-popover); box-shadow: var(--elevation-overlay), 0 0 0 1px var(--line-overlay); color: var(--fg-on-popover); font-size: 13px">
       <sc-for list="{{menuItems}}" as="mi" hint-placeholder-count="6">
         <sc-if value="{{mi.divider}}" hint-placeholder-val="{{ false }}">
           <div role="separator" style="height: 1px; margin: 4px 6px; background: var(--line-overlay-divider)"></div>
@@ -117,15 +117,15 @@ body{margin:0}
       <span style="font-weight: 500">{{changesMsg.title}}</span>
       <span style="font-size: 12px; line-height: 18px; color: var(--fg-muted)">{{changesMsg.detail}}</span>
       <sc-if value="{{changesMsg.retry}}" hint-placeholder-val="{{ false }}">
-        <button type="button" style="margin-top: 6px; height: 26px; padding: 0 12px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 12px; font-weight: 500; background: var(--fill-regular); color: var(--fg)">重试</button>
+        <button type="button" style="margin-top: 6px; height: 26px; padding: 0 12px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 12px; font-weight: 500; background: var(--fill-regular); color: var(--fg)">Retry</button>
       </sc-if>
     </div>
   </sc-if>
   <sc-if value="{{isChangesList}}" hint-placeholder-val="{{ false }}">
     <div style="flex: 1; min-height: 0; display: flex; background: var(--surface-terminal); overflow: hidden">
-      <nav aria-label="改动的文件" style="width: 232px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--line-hair)">
+      <nav aria-label="Changed files" style="width: 232px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--line-hair)">
         <div style="height: 30px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px; font-size: 11px; color: var(--fg-subtle)">
-          <span style="flex: 1">{{fileCount}} 个文件 · 相对 HEAD</span>
+          <span style="flex: 1">{{fileCount}} files · relative to HEAD</span>
           <span style="font-family: var(--font-mono)"><span style="color: var(--fg-diff-added)">+{{diffAdded}}</span> <span style="color: var(--fg-diff-removed)">−{{diffRemoved}}</span></span>
         </div>
         <sc-for list="{{files}}" as="f" hint-placeholder-count="4">
@@ -141,15 +141,15 @@ body{margin:0}
           </button>
         </sc-for>
         <span style="flex: 1"></span>
-        <p style="margin: 0; padding: 10px 12px; font-size: 11px; line-height: 16px; color: var(--fg-subtle)">只读。改代码交给 agent 或终端。</p>
+        <p style="margin: 0; padding: 10px 12px; font-size: 11px; line-height: 16px; color: var(--fg-subtle)">Read-only. Make code changes with the agent or in the terminal.</p>
       </nav>
-      <section aria-label="{{diffPath}} 的改动" style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+      <section aria-label="{{diffPath}} changes" style="flex: 1; min-width: 0; display: flex; flex-direction: column">
         <div style="height: 30px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--line-hair)">
           <span style="flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{diffPath}}</span>
-          <button type="button" style="height: 22px; padding: 0 10px; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg-muted); font: inherit; font-size: 11px">在编辑器打开</button>
+          <button type="button" style="height: 22px; padding: 0 10px; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg-muted); font: inherit; font-size: 11px">Open in editor</button>
         </div>
         <sc-if value="{{diffReadable}}" hint-placeholder-val="{{ true }}">
-        <div role="table" aria-label="统一 diff" style="flex: 1; min-height: 0; overflow: hidden; padding: 6px 0; font-family: var(--font-mono); font-size: 12px; line-height: 19px; color: var(--fg-terminal)">
+        <div role="table" aria-label="Unified diff" style="flex: 1; min-height: 0; overflow: hidden; padding: 6px 0; font-family: var(--font-mono); font-size: 12px; line-height: 19px; color: var(--fg-terminal)">
           <sc-for list="{{diffLines}}" as="d" hint-placeholder-count="12">
             <div role="row" style="{{d.rowStyle}}">
               <span style="width: 36px; flex: none; text-align: right; color: var(--fg-subtle)">{{d.old}}</span>
@@ -182,7 +182,7 @@ body{margin:0}
         </sc-for>
       </div>
       <sc-if value="{{hasMarks}}" hint-placeholder-val="{{ false }}">
-        <div aria-label="命令位置" role="group" style="position: absolute; top: 6px; bottom: 6px; right: 2px; width: 8px; border-radius: var(--radius-capsule); background: var(--fill-faint)">
+        <div aria-label="Command positions" role="group" style="position: absolute; top: 6px; bottom: 6px; right: 2px; width: 8px; border-radius: var(--radius-capsule); background: var(--fill-faint)">
           <sc-for list="{{markTicks}}" as="mk" hint-placeholder-count="5">
             <span style="{{mk.style}}"></span>
           </sc-for>
@@ -195,7 +195,7 @@ body{margin:0}
         </div>
       </sc-if>
       <sc-if value="{{hasDrop}}" hint-placeholder-val="{{ false }}">
-        <div role="region" aria-label="松手送出文件" style="position: absolute; inset: 8px; border-radius: var(--radius-row); border: 1.5px dashed var(--accent); background: var(--accent-dim); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center">
+        <div role="region" aria-label="Release to send file" style="position: absolute; inset: 8px; border-radius: var(--radius-row); border: 1.5px dashed var(--accent); background: var(--accent-dim); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center">
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v4h16v-4"></path></svg>
           <span style="font-weight: 600; color: var(--fg)">{{drop.title}}</span>
           <span style="font-size: 12px; line-height: 18px; color: var(--fg-muted)">{{drop.detail}}</span>
@@ -208,7 +208,7 @@ body{margin:0}
         <span style="flex: 1"></span>
         <sc-if value="{{hasFooterMore}}" hint-placeholder-val="{{ true }}">
           <span style="color: var(--fg-muted); font-weight: 400">{{footerMore}}</span>
-          <kbd style="height: 22px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: var(--radius-capsule); background: var(--fill-regular); font-family: var(--font-sans); font-size: 11px; color: var(--fg-muted)">⌘J 下一个</kbd>
+          <kbd style="height: 22px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: var(--radius-capsule); background: var(--fill-regular); font-family: var(--font-sans); font-size: 11px; color: var(--fg-muted)">⌘J Next</kbd>
         </sc-if>
       </div>
     </sc-if>
@@ -217,8 +217,8 @@ body{margin:0}
   <sc-if value="{{hasExit}}" hint-placeholder-val="{{ false }}">
     <div style="{{barStyle}}">
       <span style="flex: 1; min-width: 0; font-size: 12px; color: var(--fg)">{{exit}}</span>
-      <button type="button" style="{{barBtn}}">重新运行</button>
-      <button type="button" style="{{barBtnQuiet}}">关闭窗格</button>
+      <button type="button" style="{{barBtn}}">Rerun</button>
+      <button type="button" style="{{barBtnQuiet}}">Close pane</button>
     </div>
   </sc-if>
   <sc-if value="{{hasInterrupted}}" hint-placeholder-val="{{ false }}">
@@ -235,13 +235,13 @@ body{margin:0}
       <sc-if value="{{hasInterruptedSecondary}}" hint-placeholder-val="{{ false }}">
         <button type="button" style="{{barBtn}}">{{interrupted.secondary}}</button>
       </sc-if>
-      <button type="button" style="{{barBtnQuiet}}">关闭窗格</button>
+      <button type="button" style="{{barBtnQuiet}}">Close pane</button>
     </div>
   </sc-if>
   <sc-if value="{{hasOffline}}" hint-placeholder-val="{{ false }}">
     <div role="status" style="{{barStyle}}">
       <span style="flex: 1; min-width: 0; font-size: 12px; color: var(--fg)">{{offline}}</span>
-      <button type="button" style="{{barBtn}}">重试</button>
+      <button type="button" style="{{barBtn}}">Retry</button>
     </div>
   </sc-if>
 </section>
@@ -253,13 +253,13 @@ class Component extends DCLogic {
     const status = this.props.status ?? 'attention';
     const focused = this.props.focused ?? true;
     const chatAvailable = this.props.chatAvailable ?? true;
-    // view 由宿主控制；独立预览时用自己的 state
+    // view is controlled by the host; standalone preview uses its own state
     const view = this.props.onView ? (this.props.view ?? 'terminal') : (this.state.view ?? this.props.view ?? 'terminal');
-    // summary：卡片太小（< 60 列或 < 8 行）或 ⌘- 概览时，主体换成摘要（决策 0035）
+    // summary: when the card is too small (< 60 columns or < 8 rows) or in the ⌘- overview, the body switches to a summary (decision 0035)
     const isSummary = view === 'summary';
-    // changes：只读变更视图（决策 0038）；diffStat 有值时头部和摘要常驻 +N −M
+    // changes: read-only changes view (decision 0038); when diffStat has a value, the header and summary stay visible with +N −M
     const isChanges = view === 'changes';
-    // 对话视图里「回到终端」（ChatThread on-terminal）
+    // "Back to terminal" in the chat view (ChatThread on-terminal)
     const setView = (v) => { if (this.props.onView) this.props.onView(v); else this.setState({ view: v }); };
     const isChat = !isSummary && !isChanges && chatAvailable && view === 'chat';
     const diffStat = this.props.diffStat ?? null;
@@ -290,62 +290,62 @@ class Component extends DCLogic {
         [' ', 50, 53, '      ))}']
       ]
     };
-    const sum = this.props.summary ?? { text: '把它们记为「未验证项」并推进 done 吗？', elapsed: '等你回复 · 4 分钟', worktree: 'sigo-13' };
+    const sum = this.props.summary ?? { text: 'Mark them as "unverified items" and advance to done?', elapsed: 'Awaiting your reply · 4 min', worktree: 'sigo-13' };
     const attention = status === 'attention';
     const exited = status === 'exited';
 
-    // 异常态插槽，默认都关，保持今天的样子
-    const note = this.props.note ?? '';           // 标题栏右侧次要色，如「iPhone 刚输入过」
-    const ptySize = this.props.ptySize ?? '';     // 按对方尺寸时的 PTY 列×行，如「46×31」
-    const notice = this.props.notice ?? null;     // 被别的设备输入后的提示条 { title, missed, body }
-    const fitCols = this.props.fitCols ?? 0;      // 按对方列数排版，两侧留边
-    const exit = this.props.exit ?? '';           // 进程已退出条
-    const offline = this.props.offline ?? '';     // 电脑失联条（只在 Web），主体调暗去色
-    // 以下插槽默认都关，保持今天的样子
-    // changesState：ready / empty / noRepo / unpreviewable / failed（决策 0038 补状态，SIGO-277）
+    // Exception-state slots, all off by default to keep today's look
+    const note = this.props.note ?? '';           // Secondary color on the right of the title bar, e.g. "iPhone just typed"
+    const ptySize = this.props.ptySize ?? '';     // PTY columns×rows when following the peer's size, e.g. "46×31"
+    const notice = this.props.notice ?? null;     // Notice bar after input from another device { title, missed, body }
+    const fitCols = this.props.fitCols ?? 0;      // Lay out to the peer's column count, leaving margins on both sides
+    const exit = this.props.exit ?? '';           // Process-exited bar
+    const offline = this.props.offline ?? '';     // Machine offline bar (Web only); body dimmed and desaturated
+    // Slots below are all off by default to keep today's look
+    // changesState: ready / empty / noRepo / unpreviewable / failed (decision 0038 added states, SIGO-277)
     const changesState = this.props.changesState ?? 'ready';
-    // menu：窗格菜单展开，值为高亮的菜单项 key（如 'insertFile'）；true 表示展开不高亮
+    // menu: pane menu expanded; value is the highlighted item key (e.g. 'insertFile'); true means expanded without a highlight
     const menu = this.props.menu ?? null;
-    // drop：拖文件进窗格的接收态 { title, detail }（SIGO-281）
+    // drop: receiving state when a file is dragged into the pane { title, detail } (SIGO-281)
     const drop = this.props.drop ?? null;
-    // transfer：插入文件的反馈条 { state: uploading|done|failed|unknown, title, meta, progress, detail }（SIGO-281）
+    // transfer: feedback bar for an inserted file { state: uploading|done|failed|unknown, title, meta, progress, detail } (SIGO-281)
     const transfer = this.props.transfer ?? null;
-    // marks：命令位置 { ticks: [0..1], current: 行号, hint, hintKbd }；unavailable 时只显示提示（SIGO-279 提示符跳转）
+    // marks: command positions { ticks: [0..1], current: line number, hint, hintKbd }; when unavailable only the hint is shown (SIGO-279 prompt jump)
     const marks = this.props.marks ?? null;
-    // interrupted：电脑重启或宿主丢失后的已中断卡 { title, detail, note, primary, secondary }（SIGO-279 重启续接）
+    // interrupted: interrupted card after machine restart or host loss { title, detail, note, primary, secondary } (SIGO-279 restart resume)
     const interrupted = this.props.interrupted ?? null;
     const muted = exited || !!offline || !!interrupted;
 
-    // 焦点靠表面和阴影；琥珀描边只表示等你处理（Foundations 第 5 节）
-    // 决策 0055：圆角 pane 14、细描边加柔和阴影；等你处理换成 1.5px 琥珀描边（0024）
+    // Focus is shown by surface and shadow; the amber stroke only marks items awaiting your action (Foundations section 5)
+    // Decision 0055: pane corner radius 14, thin stroke with soft shadow; awaiting action switches to a 1.5px amber stroke (0024)
     const shadow = (attention ? '0 0 0 1.5px var(--status-attention-ring)' : '0 0 0 .5px var(--line-hair)') + ', ' + (focused ? 'var(--elevation-lift)' : 'var(--elevation-rest)');
     const surface = focused ? 'var(--surface-card)' : 'var(--surface-card-dim)';
     const cardStyle = 'height: 100%; box-sizing: border-box; position: relative; display: flex; flex-direction: column; min-height: 0; border-radius: var(--radius-panel); overflow: hidden; background: ' + surface + '; box-shadow: ' + shadow + '; z-index: ' + (focused ? '1' : '0') + '; color: var(--fg); font-family: var(--font-sans); font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased;';
-    // 头部对齐 Herdr App（SIGO-297）：视图切换、拆分、放大、关闭都收进窗格菜单，头部只留 ⋯，焦点与否都在；PTY 列×行只给读屏
+    // Header aligned with Herdr App (SIGO-297): view switch, split, zoom and close all move into the pane menu, and the header keeps only ⋯ whether focused or not; PTY columns×rows are for screen readers only
 
     const TONE = { fg: 'var(--fg)', dim: 'var(--fg-terminal-dim)', accent: 'var(--accent)', done: 'var(--status-done)', attention: 'var(--status-attention)', active: 'var(--status-active)', destructive: 'var(--danger)' };
     const segStyle = (tone) => tone === 'cursor'
       ? 'display: inline-block; width: 7px; height: 14px; vertical-align: -2px; background: var(--fg-terminal);'
       : (TONE[tone] ? 'color: ' + TONE[tone] + ';' : '');
     const lines = (this.props.lines ?? [
-      [['SIGO-22 已合入集成分支 '], ['5a993123', 'accent'], ['。']],
-      [['Standards 与 Spec 两路 review 并行中。']],
+      [['SIGO-22 merged into integration branch '], ['5a993123', 'accent'], ['.']],
+      [['Standards and Spec reviews running in parallel.']],
       [],
       [['●', 'done'], [' pnpm check']],
       [['  lint ✓   types ✓   boundaries ✓', 'dim']],
       [],
-      [['?', 'attention'], [' 把它们记为「未验证项」并推进 done 吗？']],
+      [['?', 'attention'], [' Mark them as "unverified items" and advance to done?']],
       [],
-      [['  ❯ 1  记为未验证，推进 done', 'fg']],
-      [['    2  先等我在 Android 上测完', 'dim']]
+      [['  ❯ 1  Mark as unverified, advance to done', 'fg']],
+      [['    2  Wait for me to finish testing on Android', 'dim']]
     ]).map((l, i) => ({ segs: l.map((g) => ({ t: g[0], style: segStyle(g[1]) })),
-      // 跳到的命令行短暂高亮：accent 弱底色，左侧 2px accent 条
+      // Command line briefly highlighted after jumping to it: weak accent background, 2px accent bar on the left
       style: 'min-height: 19px; white-space: pre-wrap;' + (marks && marks.current === i ? ' margin: 0 -16px; padding: 0 14px; background: var(--accent-dim); box-shadow: inset 2px 0 0 var(--accent);' : '') }));
 
-    // 失联：画面调暗去色、不接受指针（README · 窗格异常态）；已中断保留最后一帧并调暗
+    // Offline: screen dimmed and desaturated, no pointer input (README · pane exception states); interrupted keeps the last frame, dimmed
     const dim = offline ? ' opacity: .4; filter: saturate(0); pointer-events: none;' : (interrupted ? ' opacity: .5;' : '');
     const termFont = "font-family: var(--font-mono); font-size: 12px; line-height: 19px; color: var(--fg-terminal);";
-    // 终端区贴边铺满卡片，和标题栏之间只隔一条 hairline，不再内嵌圆角终端底（决策 0055 修订）
+    // Terminal area fills the card edge to edge, separated from the title bar by one hairline; no longer embeds a rounded terminal background (decision 0055 revision)
     const termOuterStyle = 'flex: 1; min-height: 0; position: relative; display: flex; overflow: hidden; background: '
       + (fitCols ? 'repeating-linear-gradient(135deg, var(--fill-hover) 0 6px, transparent 6px 12px), var(--surface-terminal)' : 'var(--surface-terminal)') + ';' + dim;
     const termInnerStyle = (fitCols
@@ -354,65 +354,65 @@ class Component extends DCLogic {
 
     const keySeg = 'font-family: var(--font-mono); color: var(--fg); padding: 0 6px; border-radius: var(--radius-capsule); background: var(--fill-regular);';
     const noticeSegs = notice
-      ? (notice.missed ? [{ t: '你最后按的 ', style: '' }, { t: notice.missed, style: keySeg }, { t: ' 没有送达。', style: '' }] : []).concat([{ t: notice.body ?? '', style: '' }])
+      ? (notice.missed ? [{ t: 'Your last keypress ', style: '' }, { t: notice.missed, style: keySeg }, { t: ' was not delivered.', style: '' }] : []).concat([{ t: notice.body ?? '', style: '' }])
       : [];
 
-    const footer = this.props.footer ?? (attention ? '等你回复 · 4 分钟' : '');
+    const footer = this.props.footer ?? (attention ? 'Awaiting your reply · 4 min' : '');
     const barBase = 'height: 26px; padding: 0 12px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 12px; flex: none;';
-    const title = this.props.title ?? 'SIGO-13 收尾';
+    const title = this.props.title ?? 'SIGO-13 wrap-up';
 
-    // 窗格菜单：插入文件排在拆分之后、关闭之前；关闭分「保留运行」与「结束」（ADR-0021）
+    // Pane menu: Insert file comes after split and before close; close splits into "Keep running" and "End" (ADR-0021)
     const menuKey = menu === true ? '' : (menu ?? '');
     const menuItem = (key, label, kbd, tone) => ({ isItem: true, divider: false, label, kbd: kbd || '',
       style: 'width: 100%; height: 28px; display: flex; align-items: center; gap: 12px; padding: 0 8px; border: 0; border-radius: var(--radius-inner); font: inherit; text-align: left; color: ' + (tone === 'danger' ? 'var(--danger)' : 'inherit') + '; background: ' + (menuKey === key ? 'var(--fill-selected)' : 'transparent') + ';' });
-    // 与 apps/web/src/features/workbench/pane-menu.tsx 的现有菜单项对齐，只新增「插入文件…」
+    // Aligned with existing menu items in apps/web/src/features/workbench/pane-menu.tsx; only "Insert file…" is new
     const menuItems = [
-      // 「视图」单选：终端 / 对话 / 变更（SIGO-297 把分段收进菜单后，变更视图也从这里进）
-      menuItem('view', '视图', '终端 · 对话 · 变更'),
+      // "View" radio: Terminal / Chat / Changes (after SIGO-297 moved the segments into the menu, the changes view is also opened from here)
+      menuItem('view', 'View', 'Terminal · Chat · Changes'),
       { isItem: false, divider: true, label: '', kbd: '', style: '' },
-      menuItem('zoom', '放大窗格'),
-      menuItem('resize', '调整窗格大小'),
-      menuItem('font', '字号'),
+      menuItem('zoom', 'Zoom pane'),
+      menuItem('resize', 'Resize pane'),
+      menuItem('font', 'Font size'),
       { isItem: false, divider: true, label: '', kbd: '', style: '' },
-      menuItem('insertFile', '插入文件…', '⌘⇧O'),
+      menuItem('insertFile', 'Insert file…', '⌘⇧O'),
       { isItem: false, divider: true, label: '', kbd: '', style: '' },
-      menuItem('close', '关闭窗格（保留运行）', '⌘W'),
-      menuItem('end', '结束终端', '', 'danger')
+      menuItem('close', 'Close pane (keep running)', '⌘W'),
+      menuItem('end', 'End terminal', '', 'danger')
     ];
 
     const btnBase = 'height: 24px; padding: 0 12px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 12px; flex: none;';
     const tState = transfer ? transfer.state : '';
     const transferActions = !transfer ? [] : (
-      tState === 'uploading' ? [{ label: '取消', style: btnBase + ' background: transparent; color: var(--fg-muted);' }]
-      : tState === 'failed' ? [{ label: '重新选择…', style: btnBase + ' font-weight: 500; background: var(--surface-float); box-shadow: var(--elevation-rest); color: var(--fg);' }, { label: '关闭', style: btnBase + ' background: transparent; color: var(--fg-muted);' }]
-      : tState === 'unknown' ? [{ label: '查看终端', style: btnBase + ' font-weight: 500; background: var(--surface-float); box-shadow: var(--elevation-rest); color: var(--fg);' }, { label: '关闭', style: btnBase + ' background: transparent; color: var(--fg-muted);' }]
-      : [{ label: '关闭', style: btnBase + ' background: transparent; color: var(--fg-muted);' }]);
+      tState === 'uploading' ? [{ label: 'Cancel', style: btnBase + ' background: transparent; color: var(--fg-muted);' }]
+      : tState === 'failed' ? [{ label: 'Choose again…', style: btnBase + ' font-weight: 500; background: var(--surface-float); box-shadow: var(--elevation-rest); color: var(--fg);' }, { label: 'Close', style: btnBase + ' background: transparent; color: var(--fg-muted);' }]
+      : tState === 'unknown' ? [{ label: 'View terminal', style: btnBase + ' font-weight: 500; background: var(--surface-float); box-shadow: var(--elevation-rest); color: var(--fg);' }, { label: 'Close', style: btnBase + ' background: transparent; color: var(--fg-muted);' }]
+      : [{ label: 'Close', style: btnBase + ' background: transparent; color: var(--fg-muted);' }]);
 
     const changesMsgs = {
-      empty: { title: '没有未提交的改动', detail: '相对 HEAD · feat/sigo-13', iconColor: 'var(--fg-subtle)', retry: false },
-      noRepo: { title: '这个终端不在 git 仓库里', detail: '当前目录 ~/Downloads，进入仓库后这里会显示改动', iconColor: 'var(--fg-subtle)', retry: false },
-      failed: { title: '读取改动超时', detail: 'git 超过 2 秒没有返回，终端不受影响', iconColor: 'var(--danger)', retry: true }
+      empty: { title: 'No uncommitted changes', detail: 'Relative to HEAD · feat/sigo-13', iconColor: 'var(--fg-subtle)', retry: false },
+      noRepo: { title: 'This terminal is not in a git repository', detail: 'Current directory ~/Downloads; changes will appear here after you enter a repository', iconColor: 'var(--fg-subtle)', retry: false },
+      failed: { title: 'Reading changes timed out', detail: 'git did not respond within 2 seconds; the terminal is unaffected', iconColor: 'var(--danger)', retry: true }
     };
     const changesMsg = changesMsgs[changesState] ?? { title: '', detail: '', iconColor: 'var(--fg-subtle)', retry: false };
     const unpreviewable = changesState === 'unpreviewable';
-    const unreadable = ch.unreadable ?? { title: '二进制文件，不预览', detail: 'docs/design/export/MainCards/default.dark.png · 只显示改动行数' };
+    const unreadable = ch.unreadable ?? { title: 'Binary file, no preview', detail: 'docs/design/export/MainCards/default.dark.png · Shows changed line count only' };
 
     return {
       theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark',
       requestMode: this.props.requestMode ?? 'options',
       title,
       meta: this.props.meta ?? 'claude · sigo-13 · feat/sigo-13',
-      ariaLabel: title + ' 终端' + (ptySize ? '，' + ptySize : '') + (exited ? '，进程已退出' : '') + (interrupted ? '，已中断' : '') + (offline ? '，电脑失联' : '') + (note ? '，' + note : ''),
+      ariaLabel: title + ' terminal' + (ptySize ? ', ' + ptySize : '') + (exited ? ', process exited' : '') + (interrupted ? ', interrupted' : '') + (offline ? ', machine offline' : '') + (note ? ', ' + note : ''),
       titleStyle: 'font-weight: 600; white-space: nowrap; color: ' + (muted ? 'var(--fg-muted)' : 'var(--fg)') + ';',
       isAttention: attention, isActive: status === 'active', isIdle: status === 'idle', isExited: exited,
       focused, pressed: focused ? 'true' : 'false',
       focus: this.props.onFocus ?? (() => {}),
       cardStyle,
-      // 标题栏和内容之间一条 hairline；摘要卡没有内容区，不画
+      // One hairline between the title bar and content; summary cards have no content area, so none is drawn
       headStyle: 'height: 32px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px;' + (isSummary ? '' : ' box-shadow: inset 0 -1px 0 var(--line-hair);'),
-      // 标题栏胶囊分段「终端 / 对话」（决策 0055）：有对话视图、且当前是终端或对话时出现；变更视图仍从窗格菜单进
+      // Title bar capsule segments "Terminal / Chat" (decision 0055): shown when a chat view exists and the current view is terminal or chat; the changes view is still opened from the pane menu
       hasViewSwitch: chatAvailable && !isSummary && !isChanges,
-      viewTabs: [['terminal', '终端'], ['chat', '对话']].map(([v, label]) => {
+      viewTabs: [['terminal', 'Terminal'], ['chat', 'Chat']].map(([v, label]) => {
         const sel = v === 'chat' ? isChat : !isChat;
         return { label, selected: sel ? 'true' : 'false', select: () => setView(v),
           style: 'height: 22px; padding: 0 10px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 11.5px; line-height: 22px; ' + (sel ? 'font-weight: 600; color: var(--fg); background: var(--surface-float); box-shadow: var(--elevation-rest);' : 'color: var(--fg-muted); background: transparent;') };
@@ -461,7 +461,7 @@ class Component extends DCLogic {
       sumElapsedStyle: 'flex: none; white-space: nowrap; ' + (attention ? 'color: var(--status-attention); font-weight: 500;' : 'color: var(--fg-muted);'),
       chatBodyStyle: 'flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr);' + dim,
       termOuterStyle, termInnerStyle,
-      footerMore: this.props.footerMore ?? '还有 1 个在等你', hasFooterMore: (this.props.footerMore ?? '还有 1 个在等你') !== '',
+      footerMore: this.props.footerMore ?? '1 more awaiting you', hasFooterMore: (this.props.footerMore ?? '1 more awaiting you') !== '',
       lines, footer, hasFooter: !!footer && !exit && !offline && !interrupted,
       note, hasNote: !!note,
       hasNotice: !!notice, noticeTitle: notice ? notice.title : '', noticeSegs,

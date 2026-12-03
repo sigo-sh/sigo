@@ -12,8 +12,8 @@ import { generateDesign } from "./generate.ts";
 import { shrinkLiteralBaseline, writeLiteralBaseline } from "./literal-colors.ts";
 import { boardLoader, renderBoard } from "./render.ts";
 
-// 每个用例在临时目录里搭一份最小仓库：两张画板、canvas.json、一个组件源文件、manifest、
-// 生成的 README 和 spec.md。
+// Each case builds a minimal repo in a temp directory: two boards, canvas.json, one component source file, the manifest,
+// the generated README and spec.md.
 const roots: string[] = [];
 
 afterEach(() => {
@@ -22,12 +22,12 @@ afterEach(() => {
 
 const props = (value: object) => `data-props='${JSON.stringify(value)}'`;
 
-const README = `# 设计稿
+const README = `# Design
 
 <!-- design:boards:start -->
 <!-- design:boards:end -->
 
-## 实现与画板的偏差
+## Deviations from the boards
 
 <!-- design:deviations:start -->
 <!-- design:deviations:end -->
@@ -52,9 +52,9 @@ function validManifest(): Manifest {
         state: { mode: "b", open: "true|false" },
         platform: "web",
         target: { component: "apps/web/src/thing.tsx#OtherThing" },
-        fixture: "e2e:tooling/tests/thing.spec.ts#Thing 用例",
+        fixture: "e2e:tooling/tests/thing.spec.ts#Thing case",
         status: "partial",
-        deviations: [{ what: "没有动画", why: "等动效 token", ticket: "SIGO-7" }],
+        deviations: [{ what: "no animation", why: "waiting on motion token", ticket: "SIGO-7" }],
       },
       {
         board: "IOSPlain",
@@ -73,18 +73,18 @@ function write(root: string, path: string, content: string) {
   writeFileSync(join(root, path), content);
 }
 
-/** 画板源码：模板（含文案、token、共享组件、控制流）+ 画布脚本。 */
+/** Board source: template (with copy, tokens, shared components, control flow) + canvas script. */
 function deskThing(thing: object) {
   return `<!doctype html>
-<html><head><title>东西</title></head><body>
+<html><head><title>Thing</title></head><body>
 <x-dc>
 <helmet><style>.t-dark{--local-bg:var(--surface-card)}</style></helmet>
-<section aria-label="东西面板" class="{{themeClass}}" style="background: var(--surface-card); color: var(--fg)">
-  <h1>标题文字</h1>
-  <p>见 PR #128 的讨论</p>
+<section aria-label="Thing panel" class="{{themeClass}}" style="background: var(--surface-card); color: var(--fg)">
+  <h1>Title text</h1>
+  <p>See PR #128 discussion</p>
   <svg width="8" height="8"><circle fill="url(#fade)" r="4"></circle></svg>
   <sc-if value="{{open}}">
-    <button type="button" aria-label="关闭面板">关</button>
+    <button type="button" aria-label="Close panel">Close</button>
   </sc-if>
   <sc-for list="{{rows}}" as="r"><span>{{r.label}}</span></sc-for>
   <dc-import name="IOSPlain" theme="{{theme}}"></dc-import>
@@ -94,25 +94,25 @@ function deskThing(thing: object) {
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme;
-    return { note: '脚本里的提示', label: 'Inbox', style: 'color: var(--fg-muted);', mode: 'keys',
-      theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark', open: this.props.open, rows: [{ label: '一行' }] };
+    return { note: 'Hint in script', label: 'Inbox', style: 'color: var(--fg-muted);', mode: 'keys',
+      theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark', open: this.props.open, rows: [{ label: 'One row' }] };
   }
 }
 </script>
 </body></html>`;
 }
 
-/** 朴素画板：没有状态轴；DeskThing 经 `<dc-import>` 把它当子画板挂载并传 theme。 */
+/** Plain board: no state axes; DeskThing mounts it as a child board via `<dc-import>` and passes theme. */
 const IOS_PLAIN = `<x-dc><article class="{{cls}}">{{title}}</article></x-dc>
 <script type="text/x-dc" data-dc-script ${props({ $preview: {} })}>
 class Component extends DCLogic {
   renderVals() {
-    return { cls: 'card ' + (this.props.theme || 'fixed'), title: '卡片' };
+    return { cls: 'card ' + (this.props.theme || 'fixed'), title: 'Card' };
   }
 }
 </script>`;
 
-/** 搭一份通过检查的仓库；`edit` 在生成 README 之前改输入。 */
+/** Builds a repo that passes the checks; `edit` changes the inputs before the README is generated. */
 function repo(edit: (manifest: Manifest) => void = () => {}) {
   const root = mkdtempSync(join(tmpdir(), "design-check-"));
   roots.push(root);
@@ -130,8 +130,8 @@ function repo(edit: (manifest: Manifest) => void = () => {}) {
     "docs/design/canvas.json",
     JSON.stringify({
       boards: {
-        "DeskThing.dc.html": { title: "Desktop · 东西" },
-        "IOSPlain.dc.html": { title: "iOS · 朴素" },
+        "DeskThing.dc.html": { title: "Desktop · Thing" },
+        "IOSPlain.dc.html": { title: "iOS · Plain" },
       },
     }),
   );
@@ -141,7 +141,7 @@ function repo(edit: (manifest: Manifest) => void = () => {}) {
     "export function Thing() {}\nfunction OtherThing() {}\nexport { OtherThing };\n",
   );
   write(root, "apps/web/src/gallery/catalog.ts", 'export const ENTRIES = [{ id: "thing" }];\n');
-  write(root, "tooling/tests/thing.spec.ts", 'test("Thing 用例", async () => {});\n');
+  write(root, "tooling/tests/thing.spec.ts", 'test("Thing case", async () => {});\n');
   write(
     root,
     "apps/mobile/src/dev/gallery/entries/chat.tsx",
@@ -165,32 +165,34 @@ function stylesheetRecord(uploaded: string, path = "docs/design/sigo-desk.css") 
   return JSON.stringify({ sheets: [{ path, uploaded, blob: DESK_BLOB }] });
 }
 
-/** 让 design:check 失败的问题。 */
+/** Problems that make design:check fail. */
 const messages = (root: string) =>
   checkDesign(root)
     .filter((problem) => problem.level === "error")
     .map((problem) => problem.message);
 
 describe("design:check", () => {
-  test("完整且一致的输入通过", () => {
+  test("complete and consistent input passes", () => {
     expect(messages(repo())).toEqual([]);
   });
 
-  test("画板没有记录时失败", () => {
+  test("fails when a board has no record", () => {
     const root = repo((manifest) => {
       manifest.entries.pop();
     });
-    expect(messages(root)).toContain("画板 IOSPlain.dc.html 在 manifest 里没有记录");
+    expect(messages(root)).toContain("board IOSPlain.dc.html has no record in the manifest");
   });
 
-  test("画板的某个状态取值没有记录时失败", () => {
+  test("fails when a state value of a board has no record", () => {
     const root = repo((manifest) => {
       manifest.entries[1]!.state = { mode: "a", open: "true|false" };
     });
-    expect(messages(root)).toContain("画板 DeskThing.dc.html 的状态 mode=b 在 manifest 里没有记录");
+    expect(messages(root)).toContain(
+      "board DeskThing.dc.html state mode=b has no record in the manifest",
+    );
   });
 
-  test("记录引用不存在的画板、属性或取值时失败", () => {
+  test("fails when a record references a missing board, attribute, or value", () => {
     const root = repo((manifest) => {
       manifest.entries.push({ ...manifest.entries[0]!, board: "Ghost" });
       manifest.entries[0]!.state = { mode: "a", size: "lg" };
@@ -198,36 +200,36 @@ describe("design:check", () => {
     });
     expect(messages(root)).toEqual(
       expect.arrayContaining([
-        "entries[3]（Ghost · desktop）：画板 Ghost.dc.html 不存在",
-        "entries[0]（DeskThing · desktop）：state.size 不是画板的状态属性（可选：mode、open）",
-        "entries[1]（DeskThing · web）：state.mode=c 不在画板取值里（a / b）",
+        "entries[3] (Ghost · desktop): board Ghost.dc.html does not exist",
+        "entries[0] (DeskThing · desktop): state.size is not a state attribute of the board (options: mode, open)",
+        "entries[1] (DeskThing · web): state.mode=c is not a value of the board (a / b)",
       ]),
     );
   });
 
-  test("目标组件文件或导出不存在时失败", () => {
+  test("fails when the target component file or export does not exist", () => {
     const root = repo((manifest) => {
       manifest.entries[0]!.target = { component: "apps/web/src/missing.tsx#Thing" };
       manifest.entries[1]!.target = { component: "apps/web/src/thing.tsx#Nope" };
     });
     expect(messages(root)).toEqual([
-      "entries[0]（DeskThing · desktop）：组件文件 apps/web/src/missing.tsx 不存在",
-      "entries[1]（DeskThing · web）：apps/web/src/thing.tsx 没有导出 Nope",
+      "entries[0] (DeskThing · desktop): component file apps/web/src/missing.tsx does not exist",
+      "entries[1] (DeskThing · web): apps/web/src/thing.tsx does not export Nope",
     ]);
   });
 
-  test("已实现的记录没有目标、或路由不存在时失败", () => {
+  test("fails when an implemented record has no target or its route does not exist", () => {
     const root = repo((manifest) => {
       manifest.entries[0]!.target = {};
       manifest.entries[1]!.target = { route: "/settings/appearance" };
     });
     expect(messages(root)).toEqual([
-      "entries[0]（DeskThing · desktop）：状态为 implemented，target 要写 component 或 route",
-      "entries[1]（DeskThing · web）：路由 /settings/appearance 没有出现在任何 apps/*/src 源码里",
+      "entries[0] (DeskThing · desktop): status is implemented, target must set component or route",
+      "entries[1] (DeskThing · web): route /settings/appearance does not appear in any apps/*/src source",
     ]);
     write(root, "apps/web/src/routes.ts", 'export const appearance = "/settings/appearance";\n');
     expect(messages(root)).toEqual([
-      "entries[0]（DeskThing · desktop）：状态为 implemented，target 要写 component 或 route",
+      "entries[0] (DeskThing · desktop): status is implemented, target must set component or route",
     ]);
   });
 
@@ -236,7 +238,7 @@ describe("design:check", () => {
       .filter((problem) => problem.check === "fixtures")
       .map((problem) => problem.message);
 
-  test("fixture 四种前缀都指向真实落点时通过", () => {
+  test("passes when all four fixture prefixes point at real sources", () => {
     const root = repo((manifest) => {
       manifest.entries[0]!.fixture = "mobile-gallery:RequestCard";
       manifest.entries[1]!.fixture = "manual:verify-mobile";
@@ -244,19 +246,19 @@ describe("design:check", () => {
     expect(fixtureMessages(root)).toEqual([]);
   });
 
-  test("implemented / partial 缺 fixture、not-started 写了 fixture 时失败", () => {
+  test("fails when implemented / partial has no fixture or not-started has one", () => {
     const root = repo();
     const manifest = JSON.parse(readFileSync(join(root, "docs/design/manifest.json"), "utf8"));
     delete manifest.entries[0].fixture;
     manifest.entries[2].fixture = "gallery:thing";
     write(root, "docs/design/manifest.json", JSON.stringify(manifest));
     expect(fixtureMessages(root)).toEqual([
-      "entries[0]（DeskThing · desktop）：状态为 implemented，fixture 要指向实现截图来源（gallery: / mobile-gallery: / e2e: / manual:）",
-      "entries[2]（IOSPlain · ios）：状态为 not-started，不能写 fixture（gallery:thing）；实现后再指过去",
+      "entries[0] (DeskThing · desktop): status is implemented, fixture must point to an implementation screenshot source (gallery: / mobile-gallery: / e2e: / manual:)",
+      "entries[2] (IOSPlain · ios): status is not-started, fixture must not be set (gallery:thing); point it at the implementation once it exists",
     ]);
   });
 
-  test("fixture 格式不对或落点不存在时指出是哪条记录", () => {
+  test("reports which record has a malformed fixture or a missing source", () => {
     const root = repo();
     const path = join(root, "docs/design/manifest.json");
     const setFixture = (value: string) => {
@@ -266,49 +268,49 @@ describe("design:check", () => {
       return fixtureMessages(root);
     };
     expect(setFixture("gallery")).toEqual([
-      "entries[0]（DeskThing · desktop）：fixture 要写成 <gallery|mobile-gallery|e2e|manual>:<取值>（收到 gallery）",
+      "entries[0] (DeskThing · desktop): fixture must be written as <gallery|mobile-gallery|e2e|manual>:<value> (got gallery)",
     ]);
     expect(setFixture("storefront:thing")).toEqual([
-      "entries[0]（DeskThing · desktop）：未知 fixture 前缀 storefront（可用：gallery、mobile-gallery、e2e、manual）（收到 storefront:thing）",
+      "entries[0] (DeskThing · desktop): unknown fixture prefix storefront (available: gallery, mobile-gallery, e2e, manual) (got storefront:thing)",
     ]);
     expect(setFixture("gallery:ghost")).toEqual([
       expect.stringMatching(
-        /^entries\[0\]（DeskThing · desktop）：Web Gallery 没有 id 为 ghost 的页（apps\/web\/src\/gallery\/catalog\.ts；可用：thing）$/,
+        /^entries\[0\] \(DeskThing · desktop\): Web Gallery has no page with id ghost \(apps\/web\/src\/gallery\/catalog\.ts; available: thing\)$/,
       ),
     ]);
     expect(setFixture("mobile-gallery:Nope")).toEqual([
       expect.stringMatching(
-        /^entries\[0\]（DeskThing · desktop）：mobile Gallery 没有组件 Nope（apps\/mobile\/src\/dev\/gallery\/entries/,
+        /^entries\[0\] \(DeskThing · desktop\): mobile Gallery has no component Nope \(apps\/mobile\/src\/dev\/gallery\/entries/,
       ),
     ]);
-    expect(setFixture("e2e:tooling/tests/ghost.spec.ts#Thing 用例")).toEqual([
-      "entries[0]（DeskThing · desktop）：Playwright 用例文件 tooling/tests/ghost.spec.ts 不存在",
+    expect(setFixture("e2e:tooling/tests/ghost.spec.ts#Thing case")).toEqual([
+      "entries[0] (DeskThing · desktop): Playwright case file tooling/tests/ghost.spec.ts does not exist",
     ]);
-    expect(setFixture("e2e:tooling/tests/thing.spec.ts#不存在的用例")).toEqual([
-      "entries[0]（DeskThing · desktop）：tooling/tests/thing.spec.ts 里找不到用例标题「不存在的用例」",
+    expect(setFixture("e2e:tooling/tests/thing.spec.ts#missing case")).toEqual([
+      'entries[0] (DeskThing · desktop): tooling/tests/thing.spec.ts has no case titled "missing case"',
     ]);
     expect(setFixture("manual:ghost")).toEqual([
       expect.stringMatching(
-        /^entries\[0\]（DeskThing · desktop）：skill ghost 不存在（\.agents\/skills/,
+        /^entries\[0\] \(DeskThing · desktop\): skill ghost does not exist \(\.agents\/skills/,
       ),
     ]);
   });
 
-  test("偏差缺票号或票号格式不对时失败", () => {
+  test("fails when a deviation lacks a ticket or the ticket format is wrong", () => {
     const root = repo();
     const manifest = JSON.parse(readFileSync(join(root, "docs/design/manifest.json"), "utf8"));
     manifest.entries[1].deviations = [
-      { what: "没有动画", why: "等动效 token" },
-      { what: "没有阴影", why: "等 token", ticket: "#12" },
+      { what: "no animation", why: "waiting on motion token" },
+      { what: "no shadow", why: "waiting on token", ticket: "#12" },
     ];
     write(root, "docs/design/manifest.json", JSON.stringify(manifest));
     expect(messages(root)).toEqual([
-      "docs/design/manifest.json entries[1].deviations[0].ticket：每条偏差都要带票号 ticket",
-      "docs/design/manifest.json entries[1].deviations[1].ticket：票号写成 SIGO-<n>",
+      "docs/design/manifest.json entries[1].deviations[0].ticket: every deviation must carry a ticket",
+      "docs/design/manifest.json entries[1].deviations[1].ticket: the ticket must be written as SIGO-<n>",
     ]);
   });
 
-  test("manifest 不符合 schema 时给出字段路径", () => {
+  test("reports field paths when the manifest does not match the schema", () => {
     const root = repo();
     const manifest = JSON.parse(readFileSync(join(root, "docs/design/manifest.json"), "utf8"));
     manifest.entries[0].platform = "watch";
@@ -317,24 +319,24 @@ describe("design:check", () => {
     write(root, "docs/design/manifest.json", JSON.stringify(manifest));
     const found = messages(root);
     expect(found).toHaveLength(3);
-    expect(found[0]).toMatch(/^docs\/design\/manifest\.json entries\[0\]\.platform：/);
-    expect(found[1]).toMatch(/^docs\/design\/manifest\.json entries\[2\]\.status：/);
-    expect(found[2]).toMatch(/^docs\/design\/manifest\.json entries\[2\]：.*extra/);
+    expect(found[0]).toMatch(/^docs\/design\/manifest\.json entries\[0\]\.platform: /);
+    expect(found[1]).toMatch(/^docs\/design\/manifest\.json entries\[2\]\.status: /);
+    expect(found[2]).toMatch(/^docs\/design\/manifest\.json entries\[2\]: .*extra/);
 
     write(root, "docs/design/manifest.json", "{ not json");
-    expect(messages(root)[0]).toMatch(/^docs\/design\/manifest\.json 不是合法 JSON/);
+    expect(messages(root)[0]).toMatch(/^docs\/design\/manifest\.json is not valid JSON/);
   });
 
-  test("canvas.json 不是合法 JSON 时记成问题而不是抛错", () => {
+  test("records invalid canvas.json as a problem instead of throwing", () => {
     const root = repo();
     write(root, "docs/design/canvas.json", "{ not json");
     expect(() => readBoards(root)).not.toThrow();
     expect(messages(root)).toContainEqual(
-      expect.stringMatching(/^docs\/design\/canvas\.json 不是合法 JSON/),
+      expect.stringMatching(/^docs\/design\/canvas\.json is not valid JSON/),
     );
   });
 
-  test("画布样式表与上传记录一致时不提示；生成样式表变了、画板引用旧地址只提示 pending", () => {
+  test("no notice when canvas stylesheets match the upload record; a changed generated stylesheet or a board referencing an old address only shows pending", () => {
     const root = repo();
     const sheetWarnings = () =>
       checkDesign(root)
@@ -352,25 +354,25 @@ describe("design:check", () => {
         '<link rel="stylesheet" href="/_blob/ffffffffffffffffffffffffffffffff"><title>',
       ),
     );
-    expect(messages(root).filter((message) => message.includes("样式表"))).toEqual([]);
+    expect(messages(root).filter((message) => message.includes("stylesheet"))).toEqual([]);
     expect(sheetWarnings()).toEqual([
       expect.stringMatching(
-        /^warning docs\/design\/sigo-desk\.css 与画布里上传的版本不一致（pending）.*重新上传.*canvas-stylesheets\.json/,
+        /^warning docs\/design\/sigo-desk\.css differs from the version uploaded to the canvas \(pending\).*re-upload.*canvas-stylesheets\.json/,
       ),
       expect.stringMatching(
-        /^warning DeskThing\.dc\.html 引用的 \/_blob\/f{32} 不是记录里任何样式表的当前地址/,
+        /^warning DeskThing\.dc\.html references \/_blob\/f{32}, which is not the current address of any stylesheet/,
       ),
     ]);
   });
 
-  test("样式表上传记录缺失、写坏或指向不存在的样式表时失败", () => {
+  test("fails when the stylesheet upload record is missing, malformed, or points at a missing stylesheet", () => {
     const root = repo();
     rmSync(join(root, CANVAS_STYLESHEETS_PATH));
-    expect(messages(root)).toContain(`缺少 ${CANVAS_STYLESHEETS_PATH}`);
+    expect(messages(root)).toContain(`Missing ${CANVAS_STYLESHEETS_PATH}`);
 
     write(root, CANVAS_STYLESHEETS_PATH, JSON.stringify({ sheets: [{ path: "x" }] }));
     expect(messages(root)).toContainEqual(
-      expect.stringMatching(/^docs\/design\/canvas-stylesheets\.json sheets\[0\]\.uploaded：/),
+      expect.stringMatching(/^docs\/design\/canvas-stylesheets\.json sheets\[0\]\.uploaded: /),
     );
 
     write(
@@ -379,28 +381,28 @@ describe("design:check", () => {
       stylesheetRecord(hashSource(DESK_SHEET), "docs/design/gone.css"),
     );
     expect(messages(root)).toContain(
-      `${CANVAS_STYLESHEETS_PATH} 记录的样式表 docs/design/gone.css 不存在`,
+      `${CANVAS_STYLESHEETS_PATH} records stylesheet docs/design/gone.css, which does not exist`,
     );
   });
 
-  test("手改生成的索引或偏差节后失败，重新生成后通过", () => {
+  test("fails after hand-editing the generated index or deviations section, passes after regenerating", () => {
     const root = repo();
     const path = join(root, "docs/design/README.md");
     const generated = readFileSync(path, "utf8");
-    expect(generated).toContain("| [Desktop · 东西](./DeskThing.dc.html) | mode=a | Desktop |");
+    expect(generated).toContain("| [Desktop · Thing](./DeskThing.dc.html) | mode=a | Desktop |");
     expect(generated).toContain(
-      "- 没有动画。理由：等动效 token（SIGO-7 · Web mode=b，open=true / false）",
+      "- no animation. Reason: waiting on motion token (SIGO-7 · Web mode=b, open=true / false)",
     );
 
-    writeFileSync(path, generated.replace("没有动画", "没有过渡"));
+    writeFileSync(path, generated.replace("no animation", "no transition"));
     expect(messages(root)).toEqual([
-      "docs/design/README.md 的 deviations 区块与 manifest 不一致，运行 pnpm design:generate（不要手改）",
+      "docs/design/README.md section deviations is out of sync with the manifest; run pnpm design:generate (do not edit by hand)",
     ]);
-    writeFileSync(path, generated.replace("| 部分", "| 已实现"));
+    writeFileSync(path, generated.replace("| partial", "| implemented"));
     expect(messages(root)).toEqual([
-      "docs/design/README.md 的 boards 区块与 manifest 不一致，运行 pnpm design:generate（不要手改）",
+      "docs/design/README.md section boards is out of sync with the manifest; run pnpm design:generate (do not edit by hand)",
     ]);
-    // 只改表格对齐空白不算手改，对齐交给 oxfmt。
+    // Changing only table alignment whitespace does not count as a hand edit; alignment is left to oxfmt.
     writeFileSync(path, generated.replaceAll(" | ", "   |   "));
     expect(messages(root)).toEqual([]);
 
@@ -408,81 +410,90 @@ describe("design:check", () => {
     expect(messages(root)).toEqual([]);
   });
 
-  test("检查项可追加：自定义检查的问题带上检查名", () => {
+  test("checks can be appended: custom check problems carry the check name", () => {
     const root = repo();
-    const extra = { name: "extra", run: () => ["画板含字面色值 #fff"] };
+    const extra = { name: "extra", run: () => ["board contains literal color #fff"] };
     expect(
       checkDesign(root, [...DESIGN_CHECKS, extra]).filter((problem) => problem.level === "error"),
-    ).toEqual([{ check: "extra", message: "画板含字面色值 #fff", level: "error" }]);
+    ).toEqual([{ check: "extra", message: "board contains literal color #fff", level: "error" }]);
   });
 
-  test("每张画板导出 spec.md：哈希、状态、组件、token、结构和全部文案", () => {
+  test("each board exports spec.md: hash, states, component, tokens, structure and all copy", () => {
     const root = repo();
     const spec = readFileSync(join(root, "docs/design/export/DeskThing.spec.md"), "utf8");
-    expect(spec).toMatch(/^- 源码哈希：`sha256:[0-9a-f]{16}`$/m);
-    expect(spec).toContain('| `mode` | 枚举 | a / b | "a" |');
-    expect(spec).toContain("| mode=b，open=true / false | web | partial | 1 |");
+    expect(spec).toMatch(/^- Source hash: `sha256:[0-9a-f]{16}`$/m);
+    expect(spec).toContain('| `mode` | enum | a / b | "a" |');
+    expect(spec).toContain("| mode=b, open=true / false | web | partial | 1 |");
     expect(spec).toContain(
-      "| mode=b，open=false | light | `DeskThing/mode-b__open-false.light.png` |",
+      "| mode=b, open=false | light | `DeskThing/mode-b__open-false.light.png` |",
     );
-    expect(spec).toContain("- **IOSPlain**（theme={{theme}}）");
-    expect(spec).toContain("`--fg`、`--fg-muted`、`--surface-card`");
-    expect(spec).toContain("画板内自己定义的变量（应迁进 design-tokens）：`--local-bg`");
+    expect(spec).toContain("- **IOSPlain** (theme={{theme}})");
+    expect(spec).toContain("`--fg`, `--fg-muted`, `--surface-card`");
+    expect(spec).toContain(
+      "Variables defined in the board itself (should move into design-tokens): `--local-bg`",
+    );
     expect(spec).toContain(
       [
-        "- section aria-label=“东西面板”",
-        "  - h1 “标题文字”",
-        "  - p “见 PR #128 的讨论”",
+        "- section aria-label=“Thing panel”",
+        "  - h1 “Title text”",
+        "  - p “See PR #128 discussion”",
         "  - svg",
-        "  - 若 `{{open}}`",
-        "    - button aria-label=“关闭面板” type=“button” “关”",
-        "  - 逐项 `{{rows}}` 为 `r` “{{r.label}}”",
-        "  - 组件 **IOSPlain**",
+        "  - if `{{open}}`",
+        "    - button aria-label=“Close panel” type=“button” “Close”",
+        "  - each `{{rows}}` as `r` “{{r.label}}”",
+        "  - component **IOSPlain**",
       ].join("\n"),
     );
-    for (const copy of ["东西面板", "标题文字", "关闭面板", "关", "脚本里的提示", "Inbox"]) {
+    for (const copy of [
+      "Thing panel",
+      "Title text",
+      "Close panel",
+      "Close",
+      "Hint in script",
+      "Inbox",
+    ]) {
       expect(spec).toContain(`- “${copy}”`);
     }
     for (const notCopy of ["color: var(--fg-muted);", "keys", "{{r.label}}"]) {
-      expect(spec.split("## 文案")[1]).not.toContain(`- “${notCopy}”`);
+      expect(spec.split("## Copy")[1]).not.toContain(`- “${notCopy}”`);
     }
     const plain = readFileSync(join(root, "docs/design/export/IOSPlain.spec.md"), "utf8");
-    expect(plain).toContain("- 主题：固定外观（画板没有 theme 属性）");
-    expect(plain).toContain("| 默认 | fixed | `IOSPlain/default.fixed.png` |");
+    expect(plain).toContain("- Theme: fixed appearance (the board has no theme attribute)");
+    expect(plain).toContain("| default | fixed | `IOSPlain/default.fixed.png` |");
   });
 
-  test("改了画板源码不重新导出时失败，重新导出后通过", () => {
+  test("fails when the board source changes without re-exporting, passes after re-exporting", () => {
     const root = repo();
     const path = join(root, "docs/design/DeskThing.dc.html");
-    writeFileSync(path, readFileSync(path, "utf8").replace("标题文字", "新标题"));
+    writeFileSync(path, readFileSync(path, "utf8").replace("Title text", "New title"));
     expect(messages(root)).toEqual([
       expect.stringMatching(
-        /^docs\/design\/export\/DeskThing\.spec\.md 记录的源码哈希 sha256:\w+ 与 DeskThing\.dc\.html 当前的 sha256:\w+ 不一致：画板改了但没重新导出/,
+        /^docs\/design\/export\/DeskThing\.spec\.md records source hash sha256:\w+, which does not match the current sha256:\w+ of DeskThing\.dc\.html: the board changed without re-exporting/,
       ),
     ]);
     generateDesign(root);
     expect(messages(root)).toEqual([]);
     expect(readFileSync(join(root, "docs/design/export/DeskThing.spec.md"), "utf8")).toContain(
-      "- h1 “新标题”",
+      "- h1 “New title”",
     );
   });
 
-  test("手改 spec.md、缺 spec.md 或留着没有画板的 spec.md 时失败", () => {
+  test("fails when spec.md is hand-edited, missing, or left over for a removed board", () => {
     const root = repo();
     const path = join(root, "docs/design/export/DeskThing.spec.md");
-    writeFileSync(path, readFileSync(path, "utf8").replace("标题文字", "手改"));
+    writeFileSync(path, readFileSync(path, "utf8").replace("Title text", "hand-edit"));
     rmSync(join(root, "docs/design/export/IOSPlain.spec.md"));
-    write(root, "docs/design/export/Ghost.spec.md", "# 旧画板\n");
+    write(root, "docs/design/export/Ghost.spec.md", "# old board\n");
     expect(messages(root)).toEqual([
-      "docs/design/export/DeskThing.spec.md 与画板源码或 manifest 生成的结果不一致（手改过，或 manifest 变了），运行 pnpm design:generate 重新导出（不要手改）",
-      "缺少 docs/design/export/IOSPlain.spec.md，运行 pnpm design:generate 重新导出",
-      "docs/design/export/Ghost.spec.md 对应的画板不存在，运行 pnpm design:generate 重新导出",
+      "docs/design/export/DeskThing.spec.md does not match the result generated from the board source or manifest (hand-edited, or the manifest changed); run pnpm design:generate to re-export (do not edit by hand)",
+      "Missing docs/design/export/IOSPlain.spec.md, run pnpm design:generate to re-export",
+      "docs/design/export/Ghost.spec.md has no matching board; run pnpm design:generate to re-export",
     ]);
     generateDesign(root);
     expect(messages(root)).toEqual([]);
   });
 
-  test("画板写字面色值时失败；文案里的 #128 和 url(#fade) 不算", () => {
+  test("fails when a board writes literal colors; #128 in copy and url(#fade) do not count", () => {
     const root = repo();
     const path = join(root, "docs/design/DeskThing.dc.html");
     const source = readFileSync(path, "utf8");
@@ -497,13 +508,13 @@ describe("design:check", () => {
     );
     generateDesign(root);
     expect(messages(root)).toEqual([
-      "DeskThing.dc.html 写了字面色值 #fff（第 14 行）：改用 design-tokens 生成的 var(--…)",
-      "DeskThing.dc.html 写了字面色值 rgba(0,0,0,.1)（第 14 行）：改用 design-tokens 生成的 var(--…)",
-      "DeskThing.dc.html 写了字面色值 white（第 21 行）：改用 design-tokens 生成的 var(--…)",
+      "DeskThing.dc.html uses literal color #fff (line 14): use the var(--…) generated by design-tokens",
+      "DeskThing.dc.html uses literal color rgba(0,0,0,.1) (line 14): use the var(--…) generated by design-tokens",
+      "DeskThing.dc.html uses literal color white (line 21): use the var(--…) generated by design-tokens",
     ]);
   });
 
-  test("Desk 画板写字面圆角时失败；var(--radius-*) 和 0 不算，iOS 画板不查", () => {
+  test("fails when a Desk board writes literal radii; var(--radius-*) and 0 do not count, iOS boards are not checked", () => {
     const root = repo();
     const path = join(root, "docs/design/DeskThing.dc.html");
     const source = readFileSync(path, "utf8");
@@ -526,20 +537,20 @@ describe("design:check", () => {
     );
     generateDesign(root);
     expect(messages(root)).toEqual([
-      "DeskThing.dc.html 第 14 行写了字面圆角 6px：改用 var(--radius-panel|card|row|inner|bubble|tile|capsule)",
-      "DeskThing.dc.html 第 21 行写了字面圆角 999px：改用 var(--radius-panel|card|row|inner|bubble|tile|capsule)",
+      "DeskThing.dc.html line 14 uses literal radius 6px: use var(--radius-panel|card|row|inner|bubble|tile|capsule)",
+      "DeskThing.dc.html line 21 uses literal radius 999px: use var(--radius-panel|card|row|inner|bubble|tile|capsule)",
     ]);
   });
 
-  test("品牌画板画的是标识本身，固定色值不按主题 token 检查", () => {
+  test("Brand boards draw the mark itself; fixed colors are not checked against theme tokens", () => {
     const root = repo();
     write(
       root,
       "docs/design/BrandMark.dc.html",
-      `<section aria-label="标识" style="background: #000000"><svg><path fill="#5B63F0" d="M0 0"/></svg></section>\n<script type="text/x-dc" data-dc-script ${props({ $preview: {} })}></script>`,
+      `<section aria-label="Mark" style="background: #000000"><svg><path fill="#5B63F0" d="M0 0"/></svg></section>\n<script type="text/x-dc" data-dc-script ${props({ $preview: {} })}></script>`,
     );
     const canvas = JSON.parse(readFileSync(join(root, "docs/design/canvas.json"), "utf8"));
-    canvas.boards["BrandMark.dc.html"] = { title: "品牌 · 标识" };
+    canvas.boards["BrandMark.dc.html"] = { title: "Brand · Mark" };
     write(root, "docs/design/canvas.json", JSON.stringify(canvas));
     const manifest = JSON.parse(readFileSync(join(root, "docs/design/manifest.json"), "utf8"));
     manifest.entries.push({
@@ -555,7 +566,7 @@ describe("design:check", () => {
     expect(messages(root)).toEqual([]);
   });
 
-  test("存量字面色值记在基线里只许变少：超出基线失败，清掉后要收紧基线", () => {
+  test("legacy literal colors in the baseline may only shrink: exceeding the baseline fails, and after clearing, the baseline must be tightened", () => {
     const root = repo();
     const path = join(root, "docs/design/DeskThing.dc.html");
     const source = readFileSync(path, "utf8");
@@ -564,15 +575,15 @@ describe("design:check", () => {
     generateDesign(root);
     writeLiteralBaseline(root, { DeskThing: { "#fff": 1 } });
     expect(messages(root)).toEqual([
-      "DeskThing.dc.html 写了字面色值 #fff（第 14、15 行，基线只允许 1 处）：改用 design-tokens 生成的 var(--…)",
+      "DeskThing.dc.html uses literal color #fff (line 14, 15, baseline allows only 1): use the var(--…) generated by design-tokens",
     ]);
 
     writeFileSync(path, source);
     generateDesign(root);
     expect(messages(root)).toEqual([
-      "DeskThing.dc.html 的字面色值 #fff 已减少到 0 处，基线还记着 1 处：运行 pnpm design:baseline 收紧 docs/design/literal-colors.baseline.json",
+      "DeskThing.dc.html literal color #fff is down to 0, but the baseline still records 1: run pnpm design:baseline to tighten docs/design/literal-colors.baseline.json",
     ]);
-    // 收紧只会变少：即使当前画板又多写了，也不会被收进基线。
+    // Tightening only shrinks: even if the current boards added more, they are not pulled into the baseline.
     expect(shrinkLiteralBaseline(root, { DeskThing: { "#fff": 3, "#000": 1 } }).boards).toEqual({
       DeskThing: { "#fff": 1 },
     });
@@ -580,7 +591,7 @@ describe("design:check", () => {
     expect(messages(root)).toEqual([]);
   });
 
-  test("每张画板的每个应有状态都能在本地展开", () => {
+  test("every expected state of every board can be expanded locally", () => {
     const root = repo();
     expect(messages(root)).toEqual([]);
     const html = renderBoard(boardLoader(root), "DeskThing", {
@@ -589,25 +600,25 @@ describe("design:check", () => {
       theme: "light",
     });
     expect(html.body).toContain('class="sd-light"');
-    expect(html.body).toContain('aria-label="关闭面板"');
-    expect(html.body).toContain("<span>一行</span>");
+    expect(html.body).toContain('aria-label="Close panel"');
+    expect(html.body).toContain("<span>One row</span>");
     expect(html.body).toContain(
-      '<dc-import data-name="IOSPlain"><article class="card light">卡片</article></dc-import>',
+      '<dc-import data-name="IOSPlain"><article class="card light">Card</article></dc-import>',
     );
     expect(html.missing).toEqual([]);
     expect(renderBoard(boardLoader(root), "DeskThing", { open: "false" }).body).not.toContain(
-      "关闭面板",
+      "Close panel",
     );
   });
 
-  test("模板引用作用域里没有的名字、脚本出错或引用不存在的画板时失败", () => {
+  test("fails when a template references names not in scope, the script errors, or a missing board is referenced", () => {
     const root = repo();
     const path = join(root, "docs/design/DeskThing.dc.html");
     const source = readFileSync(path, "utf8");
     writeFileSync(path, source.replace("{{r.label}}", "{{r.label}}{{lable}}"));
     generateDesign(root);
     expect(messages(root)).toEqual([
-      "DeskThing.dc.html 的模板引用了作用域里没有的名字：DeskThing:lable；检查拼写，或在 renderVals() 里返回它",
+      "DeskThing.dc.html template references names not in scope: DeskThing:lable; check the spelling, or return it from renderVals()",
     ]);
     writeFileSync(
       path,
@@ -616,19 +627,19 @@ describe("design:check", () => {
     generateDesign(root);
     expect(messages(root)).toEqual([
       expect.stringMatching(
-        /^DeskThing\.dc\.html（mode-a\.dark\.png）渲染失败：DeskThing\.dc\.html 的 renderVals\(\) 出错：/,
+        /^DeskThing\.dc\.html \(mode-a\.dark\.png\) failed to render: DeskThing\.dc\.html renderVals\(\) failed: /,
       ),
     ]);
-    // 画布只调 renderVals()，写成 render() 的画板在画布里是空白
+    // The canvas only calls renderVals(); a board written with render() is blank on the canvas
     writeFileSync(path, source.replace("renderVals() {", "render() {"));
     generateDesign(root);
     expect(messages(root)).toEqual([
-      "DeskThing.dc.html（mode-a.dark.png）渲染失败：DeskThing.dc.html 把模板输入写在 render() 里，画布只认 renderVals()：改名",
+      "DeskThing.dc.html (mode-a.dark.png) failed to render: DeskThing.dc.html puts its template inputs in render(), but the canvas only accepts renderVals(): rename it",
     ]);
     writeFileSync(path, source.replace('name="IOSPlain"', 'name="Ghost"'));
     generateDesign(root);
     expect(messages(root)).toContain(
-      'DeskThing.dc.html（mode-a.dark.png）渲染失败：<dc-import name="Ghost"> 找不到 Ghost.dc.html',
+      'DeskThing.dc.html (mode-a.dark.png) failed to render: <dc-import name="Ghost"> cannot find Ghost.dc.html',
     );
   });
 });

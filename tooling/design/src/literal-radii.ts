@@ -2,11 +2,11 @@ import { attrLine, type BoardSource, type Snippet } from "./board-source.ts";
 import type { Board } from "./boards.ts";
 
 /**
- * Desktop / Web 画板里的字面圆角（决策 0056）。圆角一律写 `var(--radius-*)`，
- * 档位和用法见 packages/design-tokens 的 `WEB_RADIUS_USAGE`。
+ * Literal radii in Desktop / Web boards (decision 0056). Radii are always written as `var(--radius-*)`;
+ * see `WEB_RADIUS_USAGE` in packages/design-tokens for the tiers and their usage.
  *
- * 只看 Desk 样式表的画板（根元素用 `sd-dark` / `sd-light`）：iOS、Android 画板走各自的圆角档，
- * 「品牌」「基础规范」画的是资产和档位样张本身。
+ * Only boards that use the Desk stylesheet are checked (root element uses `sd-dark` / `sd-light`): iOS and Android boards use their own radius tiers,
+ * and the Brand and Foundations boards draw the assets and the tier samples themselves.
  */
 export type LiteralRadius = { value: string; line: number };
 
@@ -15,11 +15,11 @@ const DECLARATION =
 
 const DESK_THEME = /\bsd-(?:dark|light)\b/;
 
-const EXEMPT_GROUPS = new Set(["品牌", "基础规范"]);
+const EXEMPT_GROUPS = new Set(["Brand", "Foundations"]);
 
 /**
- * 共享组件画板里 iOS 分支的圆角：iOS 档还没进画板样式表，暂按 iOS 系统值写。
- * iOS 圆角 token 化（sigo-ios.css 产出 `--radius-*`）后清空并删掉这张表。
+ * Radii for the iOS branch inside shared-component boards: the iOS tier is not yet in the board stylesheet, so iOS system values are written for now.
+ * Once iOS radius tokens exist (sigo-ios.css produces `--radius-*`), empty this and delete the table.
  */
 export const IOS_BRANCH_LITERALS: Readonly<Record<string, readonly string[]>> = {
   RequestCard: ["22px", "12px"],
@@ -47,7 +47,7 @@ export function checksRadii(board: Board, source: BoardSource): boolean {
   return DESK_THEME.test(source.html);
 }
 
-/** 画板里不在 iOS 分支豁免表里的字面圆角，按行号排序。 */
+/** Literal radii in a board that are not in the iOS-branch exemption table, sorted by line. */
 export function findLiteralRadii(board: Board, source: BoardSource): LiteralRadius[] {
   const snippets: Snippet[] = [...source.styles, ...source.scriptStrings];
   for (const element of source.elements) {

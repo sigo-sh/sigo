@@ -1,13 +1,13 @@
-# SIGO-244 快捷键试按状态
+# SIGO-244 Shortcut trial-press states
 
-诊断卡位于快捷键设置的备份卡和动作列表之间；命令面板现有「快捷键设置」入口进入同一页面。沿用 Card、Button、表单控件和现有 token，控件有可访问名称及可见焦点。
+The diagnostic card sits between the backup card and the action list in shortcut settings. The existing 「快捷键设置」 (Shortcut settings) entry in the command palette opens the same page. It reuses Card, Button, form controls, and existing tokens; controls have accessible names and a visible focus.
 
-| 状态       | 内容与交互                                                                                                             |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------- |
-| 收起       | 说明试按只用于当前检查，按钮主动打开。                                                                                 |
-| 等待且聚焦 | 独立试按区域接收一次组合，说明未收到可能由系统或浏览器处理；可选择预览工作台、终端输出或终端输入上下文。               |
-| 收到       | 仅显示当前一次组合、预览上下文、应用／终端／宿主归属及当前可执行性；未知布局或不可执行明确说明。下次试按替换当前结果。 |
-| 未收到     | 只提示「未收到，可能由系统或浏览器处理」，不推断具体拦截方或可用性。                                                   |
-| 失焦或退出 | 立即清空结果并停止试按，重新聚焦或再次打开不恢复历史。                                                                 |
+| State            | Content and interaction                                                                                                                                                                                                                                                 |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Collapsed        | Explains that trial presses are used only for this check; the button opens it explicitly.                                                                                                                                                                               |
+| Waiting, focused | The standalone trial area receives one key combination. It explains that if nothing is received, the system or browser may have handled it. The user can choose the context to preview: workbench, terminal output, or terminal input.                                  |
+| Received         | Shows only the current combination, the preview context, which layer owns it (app / terminal / host), and whether it is currently executable. An unknown layout or a non-executable combination is stated explicitly. The next trial press replaces the current result. |
+| Not received     | Only shows 「未收到，可能由系统或浏览器处理」 (Not received; the system or browser may have handled it). It does not infer which layer intercepted the key or whether it is available.                                                                                  |
+| Blur or exit     | Clears the result and stops trial presses immediately; refocusing or reopening does not restore history.                                                                                                                                                                |
 
-Web 解释具体终端焦点内可取消的宿主覆盖与焦点外保留类别；重绑之前在现有编辑器展示影响。诊断不执行动作、不传终端、不保存或记录输入；明确保存的绑定仍通过原编辑器完成。原画板没有试按状态，参考图缺失，交付时记录偏差与未完成的视觉对照。
+On Web, the diagnostic explains which host overrides can be cancelled inside terminal focus and which categories are kept outside focus; before rebinding, the existing editor shows the impact. The diagnostic does not run actions, does not pass keys to the terminal, and does not save or log input; explicitly saved bindings still go through the original editor. The original board has no trial-press state and no reference image exists, so at delivery, record the deviations and the visual comparison that was not completed.

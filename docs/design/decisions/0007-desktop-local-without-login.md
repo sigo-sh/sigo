@@ -5,24 +5,24 @@ group: 连接与账号
 date: 2026-11
 ---
 
-# 0007 桌面不登录也能看本机，跨设备一律走账号
+# 0007 Desktop can observe the local machine without login; cross-device always goes through the account
 
-## 背景
+## Context
 
-桌面经本机 Companion 看本机 core（本机主人身份，[ADR-0014](../../adr/0014-one-environment-service-per-computer.md)），不依赖网络服务；跨设备需要账号。
+Desktop observes the local core through the local Companion (local owner identity, [ADR-0014](../../adr/0014-one-environment-service-per-computer.md)), without depending on a network service; cross-device access requires an account.
 
-## 决定
+## Decision
 
-桌面不登录也能查看本机终端；跨设备一律走账号加 relay，不再有邀请码和局域网配对界面。
+Desktop can observe local terminals without logging in; cross-device access always goes through account plus relay, with no more invite codes or LAN pairing UI.
 
-## 理由
+## Rationale
 
-原 README 未单列理由。
+The original README did not list a rationale separately.
 
-## 被替代的旧决定
+## Superseded decisions
 
-被替代：邀请码和局域网配对界面。
+Superseded: invite codes and the LAN pairing UI.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending checks: no automated check yet; relies on design review.

@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>快捷键编辑器</title>
+<title>Shortcut editor</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
@@ -11,7 +11,7 @@
 <helmet>
 <style>
 body{margin:0}
-/* 决策 0055：macOS 系统设置风格。动作列表是 inset grouped（fill-regular 底、圆角 card 12、无阴影，行间 0.5px line-hair）；按钮、输入框、下拉胶囊形 */
+/* Decision 0055: macOS System Settings style. The action list is inset grouped (fill-regular background, card radius 12, no shadow, 0.5px line-hair between rows); buttons, inputs and dropdowns are capsules */
 .keyboard-settings{box-sizing:border-box;display:grid;align-content:start;gap:12px;min-height:680px;padding:24px 32px;background:var(--surface-card);color:var(--fg);font:13px/18px var(--font-sans);-webkit-font-smoothing:antialiased}
 .keyboard-settings p,.keyboard-settings h2{margin:0}
 .keyboard-settings h2{font-size:14px;line-height:20px;font-weight:600}
@@ -38,69 +38,69 @@ body{margin:0}
 .binding-editor .binding-actions{justify-content:flex-end}
 </style>
 </helmet>
-<section class="keyboard-settings {{themeClass}}" aria-label="快捷键一览">
-  <label for="keyboard-search">搜索动作、按键或作用域</label>
+<section class="keyboard-settings {{themeClass}}" aria-label="Shortcuts overview">
+  <label for="keyboard-search">Search actions, keys or scope</label>
   <input type="search" id="keyboard-search">
-  <ul class="binding-list" aria-label="应用动作">
+  <ul class="binding-list" aria-label="App actions">
     <li>
       <div>
-        <strong>收起侧栏</strong>
-        <p>{{scopeLabel}} · 当前工作台</p>
-        <p>需要有侧栏</p>
+        <strong>Collapse sidebar</strong>
+        <p>{{scopeLabel}} · current workbench</p>
+        <p>Requires sidebar</p>
       </div>
       <div class="binding-value">
         <sc-if value="{{hasExample}}"><kbd>{{exampleKey}}</kbd></sc-if>
-        <sc-if value="{{isDisabled}}"><span>已禁用 · 无键</span></sc-if>
-        <sc-if value="{{isTerminal}}"><span>交给终端 · 无应用键</span></sc-if>
-        <sc-if value="{{layoutConflict}}"><span>当前布局下有重叠绑定，已停用。</span></sc-if>
-        <button type="button" aria-label="编辑收起侧栏的快捷键" aria-expanded="{{expanded}}">编辑</button>
+        <sc-if value="{{isDisabled}}"><span>Disabled · no key</span></sc-if>
+        <sc-if value="{{isTerminal}}"><span>Passed to terminal · no app key</span></sc-if>
+        <sc-if value="{{layoutConflict}}"><span>Overlapping binding in the current layout; disabled.</span></sc-if>
+        <button type="button" aria-label="Edit the Collapse sidebar shortcut" aria-expanded="{{expanded}}">Edit</button>
       </div>
     </li>
     <sc-if value="{{showEditor}}">
       <li>
-        <section class="binding-editor" aria-label="编辑收起侧栏的快捷键">
+        <section class="binding-editor" aria-label="Edit the Collapse sidebar shortcut">
           <div class="binding-fields">
           <sc-if value="{{isDesktop}}">
             <div class="binding-field">
-              <label for="binding-use">录制用途</label>
-              <select id="binding-use"><option>替换主绑定</option><option>添加别名</option></select>
+              <label for="binding-use">Recording use</label>
+              <select id="binding-use"><option>Replace primary binding</option><option>Add alias</option></select>
             </div>
           </sc-if>
           <fieldset>
-            <legend>录制模式</legend>
+            <legend>Recording mode</legend>
             <div class="binding-options">
-              <label><input type="radio" name="mode" checked="{{characterChecked}}"> 字符</label>
-              <label><input type="radio" name="mode" checked="{{positionChecked}}"> 物理位置</label>
+              <label><input type="radio" name="mode" checked="{{characterChecked}}"> Character</label>
+              <label><input type="radio" name="mode" checked="{{positionChecked}}"> Physical position</label>
             </div>
           </fieldset>
           <div class="binding-field">
-            <label for="binding-scope">作用域</label>
+            <label for="binding-scope">Scope</label>
             <select id="binding-scope">
-              <option>终端输入</option>
-              <sc-if value="{{isDesktop}}"><option>工作台</option></sc-if>
+              <option>Terminal input</option>
+              <sc-if value="{{isDesktop}}"><option>Workbench</option></sc-if>
             </select>
           </div>
           </div>
-          <p id="capture-help">录制一个组合。Tab 移出录制区，Escape 取消录制。</p>
-          <button type="button" class="capture {{captureFocus}}" aria-describedby="capture-help">录制组合</button>
+          <p id="capture-help">Record a combination. Tab moves out of the recorder; Escape cancels recording.</p>
+          <button type="button" class="capture {{captureFocus}}" aria-describedby="capture-help">Record combination</button>
           <p role="status">{{captureStatus}}</p>
           <sc-if value="{{showConflict}}">
             <div class="detail">
               <p>{{conflictDetail}}</p>
-              <label><input type="checkbox"> 解除冲突动作的绑定</label>
+              <label><input type="checkbox"> Unbind the conflicting action</label>
             </div>
           </sc-if>
           <sc-if value="{{showProtected}}">
             <div class="detail">
-              <p>此键原本会交给终端程序。保存后，在此作用域内可执行的应用动作将优先。</p>
-              <label><input type="checkbox"> 我确认覆盖程序输入</label>
+              <p>This key would otherwise go to the terminal program. After saving, app actions available in this scope take priority.</p>
+              <label><input type="checkbox"> I confirm overriding program input</label>
             </div>
           </sc-if>
           <div class="binding-actions">
-            <button type="button">移除绑定</button>
-            <button type="button">禁用快捷键</button>
-            <button type="button">交给终端</button>
-            <button type="button">取消</button>
+            <button type="button">Remove binding</button>
+            <button type="button">Disable shortcut</button>
+            <button type="button">Pass to terminal</button>
+            <button type="button">Cancel</button>
             <button type="button" class="primary" disabled="{{pending}}">{{saveLabel}}</button>
           </div>
         </section>
@@ -108,19 +108,19 @@ body{margin:0}
     </sc-if>
     <li>
       <div>
-        <strong>返回输出区</strong>
-        <p>终端输入 · 当前终端</p>
+        <strong>Back to output area</strong>
+        <p>Terminal input · current terminal</p>
         <p>{{exitProtection}}</p>
       </div>
       <div class="binding-value"><kbd>{{exitKey}}</kbd></div>
     </li>
     <sc-if value="{{isDesktop}}"><li>
       <div>
-        <strong>增大终端字号</strong>
-        <p>终端输入 · 当前窗格</p>
+        <strong>Increase terminal font size</strong>
+        <p>Terminal input · current pane</p>
       </div>
       <div class="binding-value">
-        <kbd>{{zoomKey}}</kbd><span>别名</span><kbd>{{zoomAlias}}</kbd>
+        <kbd>{{zoomKey}}</kbd><span>alias</span><kbd>{{zoomAlias}}</kbd>
       </div>
     </li></sc-if>
   </ul>
@@ -137,11 +137,11 @@ class Component extends DCLogic {
     const layoutConflict = state === 'layoutConflict';
     const showEditor = !['list', 'disabled', 'terminal', 'layoutConflict'].includes(state);
     const status = {
-      recording: '等待在录制区按一个组合。',
-      position: '已录制物理位置 Ctrl+Shift+KeyM。',
-      conflict: '已录制字符 ⌘J，保存前请先解决冲突。',
-      protected: '已录制字符 Ctrl+C，需要确认覆盖程序输入。',
-      unavailable: '当前键由宿主保留。请选择其他组合。'
+      recording: 'Waiting for a combination in the recorder.',
+      position: 'Recorded physical position Ctrl+Shift+KeyM.',
+      conflict: 'Recorded character ⌘J; resolve the conflict before saving.',
+      protected: 'Recorded character Ctrl+C; confirm overriding program input.',
+      unavailable: 'This key is reserved by the host. Choose another combination.'
     };
     return {
       themeClass: theme === 'light' ? 'sd-light' : 'sd-dark',
@@ -152,17 +152,17 @@ class Component extends DCLogic {
       captureFocus: state === 'recording' ? 'capture-focus' : '',
       hasExample: isDesktop && !isDisabled && !isTerminal && !layoutConflict,
       exampleKey: '⌘B',
-      scopeLabel: isDesktop ? '工作台' : '终端输入',
+      scopeLabel: isDesktop ? 'Workbench' : 'Terminal input',
       showConflict: state === 'conflict' || state === 'terminalConflict',
       conflictDetail: state === 'terminalConflict'
-        ? '交给终端会使「命令面板」无键。请确认解除冲突动作的绑定。'
-        : '此键与「下一个等你处理」在终端输入中重叠。替换后该动作无键。',
+        ? 'Passing to terminal leaves Command palette without a key. Confirm unbinding the conflicting action.'
+        : 'This key overlaps with ‘Next waiting for you’ in terminal input. After replacing, that action has no key.',
       showProtected: state === 'protected',
       captureStatus: status[state] ?? '',
       pending: state !== 'position',
-      saveLabel: state === 'terminalConflict' ? '确认交给终端' : '保存绑定',
+      saveLabel: state === 'terminalConflict' ? 'Confirm pass to terminal' : 'Save binding',
       exitKey: isDesktop ? 'Shift + Escape' : 'Ctrl + Shift + F9',
-      exitProtection: isDesktop ? '固定退出路径，始终可用。' : '已校准。替换前先在终端工具栏试按新组合。',
+      exitProtection: isDesktop ? 'Fixed exit path, always available.' : 'Calibrated. Before replacing, try the new combination in the terminal toolbar.',
       zoomKey: isDesktop ? '⌘+' : 'Ctrl+Shift++',
       zoomAlias: isDesktop ? '⌘=' : 'Ctrl+Shift+='
     };

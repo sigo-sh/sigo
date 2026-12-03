@@ -1,93 +1,93 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# Desktop · 首次启动（DeskCoreMissing）
+# Desktop · First launch (DeskCoreMissing)
 
-- 源码：[DeskCoreMissing.dc.html](../DeskCoreMissing.dc.html)
-- 源码哈希：`sha256:cf0d2e0fb4c8b0b5`
-- 页面标题：Sigo 桌面首次启动
-- 分组：Desktop / Web
-- 预览尺寸：1440 × 900
-- 主题：dark / light
+- Source: [DeskCoreMissing.dc.html](../DeskCoreMissing.dc.html)
+- Source hash: `sha256:3a385418d0c674b4`
+- Page title: Sigo · Desktop first run
+- Group: Desktop / Web
+- Preview size: 1440 × 900
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
+| `theme` | enum | dark / light | "dark" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | — | desktop | implemented | 5 |
 
-状态截图（运行 `pnpm design:render DeskCoreMissing` 生成到 `docs/design/export/DeskCoreMissing/`，2×，不提交）：
+State screenshots (run `pnpm design:render DeskCoreMissing` into `docs/design/export/DeskCoreMissing/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| 默认 | dark | `DeskCoreMissing/default.dark.png` |
-| 默认 | light | `DeskCoreMissing/default.light.png` |
+| default | dark | `DeskCoreMissing/default.dark.png` |
+| default | light | `DeskCoreMissing/default.light.png` |
 
-## 共享组件
+## Shared components
 
-不引用共享组件。
+Does not reference shared components.
 
 ## Token
 
-`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-regular`、`--font-sans`、`--line`、`--line-hair`、`--radius-capsule`、`--radius-card`、`--radius-panel`、`--status-done`、`--surface-card`、`--surface-ground`
+`--accent`, `--elevation-rest`, `--fg`, `--fg-muted`, `--fg-on-accent`, `--fg-subtle`, `--fill-regular`, `--font-sans`, `--line`, `--line-hair`, `--radius-capsule`, `--radius-card`, `--radius-panel`, `--status-done`, `--surface-card`, `--surface-ground`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
 - main
   - svg
-  - h1 “欢迎使用 Sigo”
-  - p “在这台电脑上看终端，离开时用手机接着回。”
+  - h1 “Welcome to Sigo”
+  - p “View terminals on this computer, and pick up from your phone when you leave.”
   - ol
     - li
       - svg
-      - “已连上本机 herdr-core”
-      - “默认 core”
-      - “hc 0.1.21 · 12 个终端”
-      - a “更改”
+      - “Connected to local herdr-core”
+      - “Default core”
+      - “hc 0.1.21 · 12 terminals”
+      - a “Change”
     - li
       - “2”
-      - “登录，让手机也能用”
-      - “登录后这台电脑会出现在你所有设备上。不用开端口，也不用配 VPN。”
+      - “Sign in to use it on your phone too”
+      - “After signing in, this computer appears on all your devices. No open ports or VPN setup needed.”
       - button type=“button”
         - svg
-        - “使用 GitHub 继续”
+        - “Continue with GitHub”
       - button type=“button”
         - svg
-        - “使用 Google 继续”
+        - “Continue with Google”
       - svg
-      - “终端内容端到端加密，中继只转发密文。”
-  - a → MainCards “暂不登录，只在这台电脑上用”
-  - “服务器 · 官方”
-  - a “更改”
+      - “Terminal content is end-to-end encrypted; the Relay only forwards ciphertext.”
+  - a → MainCards “Not now, use on this computer only”
+  - “Server · Official”
+  - a “Change”
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-- “欢迎使用 Sigo”
-- “在这台电脑上看终端，离开时用手机接着回。”
-- “已连上本机 herdr-core”
-- “默认 core”
-- “hc 0.1.21 · 12 个终端”
-- “更改”
+- “Welcome to Sigo”
+- “View terminals on this computer, and pick up from your phone when you leave.”
+- “Connected to local herdr-core”
+- “Default core”
+- “hc 0.1.21 · 12 terminals”
+- “Change”
 - “2”
-- “登录，让手机也能用”
-- “登录后这台电脑会出现在你所有设备上。不用开端口，也不用配 VPN。”
-- “使用 GitHub 继续”
-- “使用 Google 继续”
-- “终端内容端到端加密，中继只转发密文。”
-- “暂不登录，只在这台电脑上用”
-- “服务器 · 官方”
+- “Sign in to use it on your phone too”
+- “After signing in, this computer appears on all your devices. No open ports or VPN setup needed.”
+- “Continue with GitHub”
+- “Continue with Google”
+- “Terminal content is end-to-end encrypted; the Relay only forwards ciphertext.”
+- “Not now, use on this computer only”
+- “Server · Official”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-脚本里没有文案。
+The script has no copy.

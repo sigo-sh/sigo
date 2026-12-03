@@ -5,24 +5,24 @@ group: 信息结构
 date: 2026-11
 ---
 
-# 0011 接力：手机 Inbox 顶部「接着看」
+# 0011 Handoff: "Continue watching" at the top of the phone Inbox
 
-## 背景
+## Context
 
-用户离开电脑后希望接着看刚才在看的终端。
+After leaving the computer, users want to pick up the terminal they were watching.
 
-## 决定
+## Decision
 
-「接力」：离开电脑后，手机 Inbox 顶部出现「接着看」刚才在电脑上看的终端。
+"Handoff": after leaving the computer, the top of the phone Inbox shows "Continue watching", the terminal that was being watched on the computer.
 
-## 理由
+## Rationale
 
-原 README 未单列理由。
+The original README did not list a rationale separately.
 
-## 被替代的旧决定
+## Superseded decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending checks: no automated check yet; relies on design review.

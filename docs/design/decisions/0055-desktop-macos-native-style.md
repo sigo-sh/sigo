@@ -5,81 +5,81 @@ group: 视觉
 date: 2026-12
 ---
 
-# 0055 桌面对齐 macOS 原生风格
+# 0055 Desktop aligned with the native macOS style
 
-> 2026-12-03 大佬定稿：设计稿走 Apple 风格，实现时改造现有组件库，侧栏用原生 vibrancy，不引入 glisse。
+> 2026-12-03, finalized by the owner: the design follows the Apple style. During implementation, the existing component library is reworked, the sidebar uses native vibrancy, and glisse is not introduced.
 
-## 背景
+## Background
 
-[0018](./0018-platform-visual-style.md) 定桌面 / Web 外壳「走 Linear 式克制风格」。Bots 画板出完后，大佬希望桌面改成 Apple 风格，参照 macOS 的 App Store、系统设置，以及 Grok 桌面版里的 Bot 界面。
+[0018](./0018-platform-visual-style.md) decided that the desktop / Web shell "follows a restrained Linear-style look". After the Bots boards were drawn, the owner wanted the desktop changed to the Apple style, referencing macOS's App Store and System Settings, as well as the Bot interface in the Grok desktop app.
 
-同时评估过直接用 [glisse](https://github.com/0kzh/glisse)（React 液态玻璃组件库，MIT）替换组件库，并在 Electron 里做了试点（分支 `claude/quizzical-galileo-15c21e`，commit `13fce4b1`，报告 `glisse-pilot-report.md`，不合并），结论见「理由」。
+We also evaluated replacing the component library directly with [glisse](https://github.com/0kzh/glisse) (a React liquid-glass component library, MIT) and ran a pilot in Electron (branch `claude/quizzical-galileo-15c21e`, commit `13fce4b1`, report `glisse-pilot-report.md`, not merged). The conclusion is in "Rationale".
 
-## 决定
+## Decision
 
-桌面 / Web 外壳改为对齐 macOS 原生应用的观感，品牌强调色（[0017](./0017-brand-accent-indigo.md)）、状态色（[0008](./0008-agent-status-colors.md)）和图标规则（[0019](./0019-icons-inline-svg-no-emoji.md)）不变。
+The desktop / Web shell changes to match the look of native macOS apps. The brand accent color ([0017](./0017-brand-accent-indigo.md)), the status colors ([0008](./0008-agent-status-colors.md)), and the icon rules ([0019](./0019-icons-inline-svg-no-emoji.md)) stay unchanged.
 
-- **侧栏**：浮在窗口内的圆角面板（圆角 16、四周留 8），半透明材质（见「材质」），不画分隔线，靠材质和阴影跟主区分开。顶部是红绿灯、收起、新建，下面一个圆角搜索框（⌘K）。
-- **分组**：分组标题是小号灰色粗体（12 / 600），去掉常驻的折叠箭头（悬停时再出现）。分组之间靠留白分开，不画横线。
-- **行**：
-  - Bot 行改成两行（名字 + 最后一句话），头像 32，行高约 50，和「信息」、Grok 的会话列表一致。
-  - Space 行高 34，前面是 22 的圆角方块字母图标，像 App 图标。
-  - 选中态是圆角 10 的浅灰底，不用强调色底。
-  - 等你处理的计数改成实心琥珀胶囊。
-- **账号**：侧栏底部一行，头像、名字、设置齿轮。
-- **主区**：不再有包边卡片，内容直接铺在画布上。工具栏按钮浮在内容上：中间是名字胶囊，右边是圆形图标按钮，都用浮层表面加细描边。正文最宽 680，字号 15、行高 23。
-- **控件**：
-  - 按钮、分段控件、输入框统一改成胶囊形（全圆角）。
-  - 分段控件改成浅底胶囊里套一个白色滑块。
-  - 消息输入框改成浮起的大胶囊：左边「+」，右边麦克风，再右边实心圆形发送按钮。
-- **右侧主页面板**：和侧栏同一种浮起的圆角面板。列表改成 inset grouped（圆角 12 的分组底，行间细线），和系统设置一样。
-- **字体**：界面文字用系统字体（SF Pro / 苹方），回退到 Inter；代码和终端仍用 JetBrains Mono。
-- **材质**：
-  - macOS 桌面的侧栏用 Electron 原生 vibrancy（`BrowserWindow` 的 `vibrancy: "sidebar"`，即 NSVisualEffectView）。网页里的侧栏背景透明，让系统材质透出来。原生 vibrancy 模糊的是窗口后面的桌面，不是页面内容。
-  - Web 和 Windows 退回 CSS `backdrop-filter` 加 `surface-vibrancy`，不支持时用不透明底。
-  - 其他浮层（右侧主页面板、弹出菜单）用 CSS 模糊或不透明底。主区和终端卡片保持不透明（[0021](./0021-pane-card-shell.md)）。
-  - 不用液态玻璃的折射效果。
-- **组件库**：不引入 glisse。胶囊按钮、白滑块分段控件、胶囊输入框都在 `apps/web/src/ui` 现有组件上改，走 `design-system`；token 在 `packages/design-tokens` 里补。
+- **Sidebar**: a rounded panel floating inside the window (corner radius 16, inset 8 on all sides), with a semi-transparent material (see "Materials"). No divider lines; the material and shadow separate it from the main area. The top holds the traffic lights, the collapse button, and the new button, with a rounded search box (⌘K) below.
+- **Groups**: group titles are small gray bold text (12 / 600), and the always-visible collapse arrow is removed (it appears on hover). Groups are separated by whitespace, not horizontal rules.
+- **Rows**:
+  - Bot rows change to two lines (name + last sentence), with a 32px avatar and a row height of about 50, consistent with Messages and Grok's conversation list.
+  - Space rows are 34 high, with a 22px rounded-square letter icon in front, like an app icon.
+  - The selected state is a light gray background with radius 10, not an accent-colored background.
+  - The waiting-on-you count becomes a solid amber capsule.
+- **Account**: a row at the bottom of the sidebar, with the avatar, name, and settings gear.
+- **Main area**: no more bordered cards; content spreads directly on the canvas. Toolbar buttons float over the content: a name capsule in the middle, round icon buttons on the right, all using a floating surface with a thin outline. Body text is at most 680 wide, font size 15, line height 23.
+- **Controls**:
+  - Buttons, segmented controls, and input boxes all become capsule-shaped (fully rounded).
+  - A segmented control becomes a white sliding thumb inside a light-background capsule.
+  - The message input becomes a floating large capsule: a "+" on the left, a microphone on the right, and then a solid round send button.
+- **Right home panel**: the same floating rounded panel as the sidebar. Lists become inset grouped (group background with radius 12 and thin lines between rows), as in System Settings.
+- **Font**: UI text uses the system font (SF Pro / PingFang), falling back to Inter. Code and the terminal still use JetBrains Mono.
+- **Materials**:
+  - The macOS desktop sidebar uses Electron's native vibrancy (`vibrancy: "sidebar"` on `BrowserWindow`, that is, NSVisualEffectView). In the web page, the sidebar background is transparent so the system material shows through. Native vibrancy blurs the desktop behind the window, not the page content.
+  - Web and Windows fall back to CSS `backdrop-filter` with `surface-vibrancy`; where that is not supported, an opaque background is used.
+  - Other overlays (the right home panel, popup menus) use CSS blur or an opaque background. The main area and terminal cards stay opaque ([0021](./0021-pane-card-shell.md)).
+  - The refraction effect of liquid glass is not used.
+- **Component library**: glisse is not introduced. Capsule buttons, white-thumb segmented controls, and capsule input boxes are all changed on the existing components in `apps/web/src/ui`, going through `design-system`. Tokens are added in `packages/design-tokens`.
 
-画板：[`DeskShell`](../DeskShell.dc.html)（侧栏、顶栏、胶囊标签页）与 [`PaneCard`](../PaneCard.dc.html)（终端卡片）。最初的试样画板 DeskShellMac（含 `view=bot` 的 Bot 主区和主页面板）已并入 DeskShell 后删除，原稿见提交 `ce74a748`；Bot 主区和主页面板按这套风格重画在 [`DeskBotChat`](../DeskBotChat.dc.html) 里进行。终端卡片按同一套风格：圆角 14、标题栏放胶囊分段「终端 / 对话」、终端区贴边铺满卡片、和标题栏之间只隔一条 hairline（2026-12-03 修订，原为内嵌一块四周留 6 的圆角 10 终端底），等你处理仍是琥珀描边（[0024](./0024-pane-needs-attention-ring.md)）。
+Boards: [`DeskShell`](../DeskShell.dc.html) (sidebar, top bar, capsule tabs) and [`PaneCard`](../PaneCard.dc.html) (terminal card). The initial trial board, DeskShellMac (which included the Bot main area with `view=bot` and the home panel), was merged into DeskShell and then deleted. The original is in commit `ce74a748`. The Bot main area and home panel are redrawn in this style in [`DeskBotChat`](../DeskBotChat.dc.html). Terminal cards follow the same style: radius 14, a capsule segmented control "Terminal / Chat" in the title bar, the terminal area flush to the card edges and separated from the title bar by a single hairline only (2026-12-03 revision; originally an embedded rounded terminal background of radius 10 inset 6 on all sides). Cards waiting on you still use the amber outline ([0024](./0024-pane-needs-attention-ring.md)).
 
-### 需要的 token
+### Tokens needed
 
-试样里的本地变量都由现有 token 拼出，没有写死色值。改组件库时按下表进 `packages/design-tokens`：
+The local variables in the samples are all built from existing tokens, with no hard-coded color values. When changing the component library, add the following to `packages/design-tokens`:
 
-| 名字                    | 用途                                | 试样暂用                              | 落地                                                              |
-| ----------------------- | ----------------------------------- | ------------------------------------- | ----------------------------------------------------------------- |
-| `surface-vibrancy`      | 侧栏、右侧面板的半透明材质          | `surface-sidebar` 调到 78% 不透明     | 新增 token                                                        |
-| `fill-sidebar-selected` | 侧栏选中行底色                      | `fill-selected`                       | 复用，不新增                                                      |
-| `fill-pill`             | 搜索框、胶囊按钮、消息气泡、分组底  | `fill-regular`                        | 复用，不新增                                                      |
-| `elevation-sidebar`     | 浮起面板的细描边加柔阴影            | `line-hair` 细描边 + `elevation-lift` | 新增 token                                                        |
-| 圆角档位                | 面板 16、行 10、分组 12、控件全圆角 | 画板直接写数值                        | 补档，后由 [0056](./0056-concentric-radius-scale.md) 收成同心档位 |
+| Name                    | Purpose                                                        | Used in sample for now                      | Implementation                                                                                   |
+| ----------------------- | -------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `surface-vibrancy`      | Translucent material for the sidebar and right panel           | `surface-sidebar` tuned to 78% opacity      | New token                                                                                        |
+| `fill-sidebar-selected` | Sidebar selected-row background                                | `fill-selected`                             | Reuse, no new token                                                                              |
+| `fill-pill`             | Search box, capsule buttons, message bubbles, group background | `fill-regular`                              | Reuse, no new token                                                                              |
+| `elevation-sidebar`     | Floating panel's thin outline and soft shadow                  | `line-hair` thin outline + `elevation-lift` | New token                                                                                        |
+| Radius tiers            | Panel 16, row 10, group 12, controls fully rounded             | Sample writes values directly               | Add tiers; later consolidated into concentric tiers by [0056](./0056-concentric-radius-scale.md) |
 
-另外：系统字体栈（SF Pro / 苹方，回退 Inter）要进字体 token；红绿灯在画板里仍是灰点，真实窗口由系统绘制。
+Also: the system font stack (SF Pro / PingFang, falling back to Inter) goes into the font tokens. The traffic lights are still gray dots in the sample; in the real window they are drawn by the system.
 
-## 理由
+## Rationale
 
-- 大佬在用的参照（App Store、系统设置、Grok Bot）都是这一套：浮起的半透明侧栏、两行列表、胶囊控件、inset grouped。（侧栏 Bot 行和 Inbox 行后来改回单行，见下方修订。）Bots 以对话为中心，比 Linear 式的密集工具外观更合适。
-- 苹果观感主要来自布局、圆角、材质和字体，不靠液态玻璃折射，用自己的 token 和组件就能做到。
-- 不引入 glisse 的原因（试点实测，M2 Pro、120 Hz、Electron 45）：
-  - 默认设置下小控件常驻折射，终端持续输出时帧率从 120 降到约 80，GPU 占用从约 30% 升到约 77%。
-  - 我们的玻璃底下大多是纯色，折射几乎看不出来，收益很小。
-  - 它的边光和位移图是 `data:` 图片，要用就得给桌面 CSP 加 `img-src 'self' data:`。
-  - 它只有 28 个组件，我们的组件库有六十多个（radix-ui + Tailwind），引入会变成两套体系并存；`Sidebar` 等组件和现有侧栏、快捷键逻辑重叠。
-- 侧栏用原生 vibrancy 的原因：试点里即使只开 CSS 模糊，终端输出时 GPU 占用也会翻倍（约 30% 到约 64%）。原生材质由系统合成，不跟着页面内容重绘。
+- The references the owner uses (App Store, System Settings, Grok Bot) all follow this style: a floating translucent sidebar, two-line lists, capsule controls, and inset grouped lists. (Sidebar Bot rows and Inbox rows were later changed back to single lines; see the revision below.) Bots center on conversation, so this is a better fit than Linear's dense tool look.
+- The Apple look mostly comes from layout, corner radii, materials, and typography, not from liquid-glass refraction. It can be achieved with our own tokens and components.
+- Reasons for not introducing glisse (measured in the pilot on an M2 Pro, 120 Hz, Electron 45):
+  - Under default settings, small controls refract constantly. During continuous terminal output, the frame rate dropped from 120 to about 80, and GPU usage rose from about 30% to about 77%.
+  - Behind our glass is mostly solid color, so refraction is barely visible and the benefit is small.
+  - Its edge light and displacement map are `data:` images. Using it would require adding `img-src 'self' data:` to the desktop CSP.
+  - It has only 28 components, while our component library has over sixty (radix-ui + Tailwind). Introducing it would mean two coexisting systems, and components such as `Sidebar` would overlap with the existing sidebar and shortcut logic.
+- Reason for using native vibrancy on the sidebar: in the pilot, even with only CSS blur enabled, GPU usage doubled during terminal output (from about 30% to about 64%). Native materials are composited by the system and do not repaint with page content.
 
-## 被替代的旧决定
+## Superseded old decisions
 
-替代 [0018](./0018-platform-visual-style.md) 里桌面 / Web「走 Linear 式克制风格」一句；iOS、Android 部分不变。窗格卡片各决策（0021–0027）的几何和焦点规则保留，圆角和描边按新档位复核。
+This replaces the sentence in [0018](./0018-platform-visual-style.md) saying the desktop / Web "follows a restrained Linear-style look". The iOS and Android parts are unchanged. The geometry and focus rules of the pane card decisions (0021–0027) are kept, and their radii and outlines are rechecked against the new tiers.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无，靠设计评审。先改 token 和组件库（走 `design-system`），再逐块改桌面画板，Gallery 基线随之更新。
+Pending check: none yet; relies on design review. First change the tokens and component library (going through `design-system`), then rework the desktop boards block by block. Gallery baselines are updated along the way.
 
-## 修订
+## Revision
 
-- 2026-12-03：终端卡片去掉内嵌终端底。卡片里再套一层圆角框是双层容器，四周 6px 还吃掉终端行列；改为终端区贴边铺满，标题栏下画一条 `line-hair` 分隔，文字内边距留在终端内部（10 × 12）。异常条、传输条、退出条四周留 6，等你处理的页脚上方一条 hairline。实际 app 本来就是贴边，不需要偏差。
-- 2026-12-03：卡片标题栏从 40 降到 32（窗格菜单按钮 24），落在 8 的网格上，把高度让给终端；实现同步改为 32。
-- 2026-12-03：工作台顶栏精简。① 顶栏不再写 Space 名，侧栏高亮已经标出当前 Space；侧栏收起时顶栏最左依次是红绿灯（桌面）、展开侧栏按钮、Space 方块图标和名字（DeskShell `sidebarCollapsed`）。② 标签页左对齐，「+」紧跟最后一个标签，右侧留空给以后的全局操作，和 iTerm、Ghostty、Terminal.app 的习惯一致。③ 去掉标签栏的浅底胶囊：未选中标签无底色、次要色常规字重，选中标签是浮起的白滑块加 `line-hair` 细描边、主色粗体，拉开选中与未选中的对比。④「正在查看」从顶栏挪到底栏在线计数后面，只是背景信息；别的设备真正输入时由窗格标题栏的 `note`（如「iPhone 刚输入过」）和被输入提示条提醒。实现见 SIGO-316 偏差。
-- 2026-12-03：侧栏 Bot 行和 Inbox 行改回单行。侧栏高度紧张，两行列表让同样高度只放得下一半条目；副标题内容另有去处（Bot 的最后一句话在会话里，Inbox 的问题在窗格底部的等你回复条），改进悬停提示和读屏。规则见 [0051](./0051-bot-home-and-sidebar.md) 修订，实现见 SIGO-316 偏差。
-- 2026-12-03：圆角档位按 [0056](./0056-concentric-radius-scale.md) 收成同心档位（panel 16 / card 12 / row 10 / inner 6 / bubble 24 / tile / capsule）。终端卡片从 14 改成 16，和侧栏同级；弹窗统一为 16；表面里的内容卡片统一为 12。上文写的 14、container 10 以 0056 为准。
+- 2026-12-03: terminal cards drop the embedded terminal background. A rounded box inside a card is a double container, and its 6px all-around inset also eats terminal rows and columns. Now the terminal area is flush to the card edges, with a `line-hair` divider under the title bar, and text padding kept inside the terminal (10 × 12). Anomaly bars, transfer bars, and exit bars keep 6px all around, with a hairline above the reply-needed footer. The actual app was already flush to the edges, so no deviation is needed.
+- 2026-12-03: the card title bar is reduced from 40 to 32 (the pane menu button is 24). This lands on the 8px grid and gives the height to the terminal. The implementation is synced to 32.
+- 2026-12-03: the workbench top bar is streamlined. (1) The top bar no longer shows the Space name, since the sidebar highlight already marks the current Space. When the sidebar is collapsed, the top bar's leftmost items are, in order, the traffic lights (desktop), the expand-sidebar button, and the Space tile icon and name (DeskShell `sidebarCollapsed`). (2) Tabs are left-aligned, with "+" right after the last tab, and the right side is left empty for future global actions, consistent with iTerm, Ghostty, and Terminal.app. (3) The light-background capsule is removed from the tab bar. Unselected tabs have no background and use the secondary color with regular weight. The selected tab is a floating white thumb with a `line-hair` thin outline, in the primary color and bold, which increases the contrast between selected and unselected. (4) "Being viewed" moves from the top bar to after the online count in the bottom bar, as background information only. When another device actually types, the pane title bar's `note` (such as "iPhone just typed") and the typed-into hint bar remind the user. Implementation is in the SIGO-316 deviation.
+- 2026-12-03: sidebar Bot rows and Inbox rows change back to single lines. The sidebar height is tight, and two-line lists fit only half as many items at the same height. The subtitle content has other homes: a Bot's last sentence is in the session, and an Inbox question is in the reply-needed bar at the bottom of the pane. Hover tooltips and screen-reader labels cover the rest. The rules are in the [0051](./0051-bot-home-and-sidebar.md) revision, and the implementation is in the SIGO-316 deviation.
+- 2026-12-03: corner radii are consolidated into concentric tiers per [0056](./0056-concentric-radius-scale.md) (panel 16 / card 12 / row 10 / inner 6 / bubble 24 / tile / capsule). Terminal cards change from 14 to 16, on the same level as the sidebar. Dialogs are unified at 16, and content cards inside surfaces are unified at 12. The 14 and container-10 values written above are superseded by 0056.

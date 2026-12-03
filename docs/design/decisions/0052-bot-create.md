@@ -5,38 +5,38 @@ group: Bots（2026-12-03 定）
 date: 2026-12-03
 ---
 
-# 0052 新建 Bot：一屏弹窗，其余在对话里补全
+# 0052 Create a Bot: a single-screen dialog, the rest completed in conversation
 
-## 背景
+## Background
 
-PRD 原方案把新建 Bot 做成一张大表单，一次配齐身份、仓库、运行环境、触发器和护栏。本决定的目标是：起个名字就能开始对话。
+The PRD's original plan made Bot creation one large form that set up identity, repositories, runtime environment, triggers, and guardrails all at once. The goal of this decision is that you can start a conversation as soon as you have given it a name.
 
-## 决定
+## Decision
 
-- **入口**：Bots 段头的 `+`、`⌘K`「新建 Bot」、手机 Bots 页右上角的 `+`。
-- **一屏弹窗，不分步骤**，包含以下内容：
-  - 模板按钮：Issue → PR、Sentry 救火、PR 验收、空白。点一下会自动填好名字和职责。不另做模板库。
-  - 名字和头像：头像自动生成，可以点 ↻ 换一个。
-  - 「它负责什么」：可选。
-  - 运行在：本机 / 云环境（细则见 [0054](./0054-cloud-environment-quota.md)）。
-  - Agent：默认用本机检测到的 agent，收成一行，点「更改」才展开。
-  - 角落放一个「从文件导入」链接，可导入 `SOUL.md`、`MEMORY.md`、`AGENTS.md`。
-- **弹窗里不放**仓库、触发器、护栏和代答档位。
-- **创建后进入会话**，Bot 的第一条消息负责引导配置：
-  - 用设置卡逐项引导。仓库默认推荐当前 Space 所在的仓库；模板决定先问哪些连接服务。
-  - 用一行文字说明「默认开启 3 条护栏 · 查看」。这 3 条是：禁止无人审批合并主分支、遇到登录或 2FA 时暂停、单次运行有时长上限。
-  - 配置完成后，在对话里问用户要不要先试跑一次。
-- **头像**：借用品牌标识的网点语言，每个 Bot 生成一个独特的网点圆，配一种点缀色。这只用于 Bot 头像，品牌标识（[0042](./0042-brand-mark-halftone-s.md)）本身保持不变。不用卡通形象（[0019](./0019-icons-inline-svg-no-emoji.md)）。
+- **Entry points**: the `+` in the Bots section header, `⌘K` "New Bot", and the `+` in the top-right of the phone's Bots page.
+- **A single-screen dialog with no steps**, containing:
+  - Template buttons: Issue → PR, Sentry hotfix, PR acceptance, blank. One tap auto-fills the name and responsibilities. No separate template library.
+  - Name and avatar: the avatar is generated automatically and can be swapped with ↻.
+  - "What it is responsible for": optional.
+  - Runs on: local machine / cloud environment (details in [0054](./0054-cloud-environment-quota.md)).
+  - Agent: defaults to the agent detected on the local machine, collapsed into one line, and expands only when "Change" is clicked.
+  - A "Import from file" link in the corner, which can import `SOUL.md`, `MEMORY.md`, and `AGENTS.md`.
+- **The dialog does not include** repositories, triggers, guardrails, or the proxy-answer level.
+- **After creation, the user enters the session.** The Bot's first message guides configuration:
+  - Items are configured one by one through settings cards. The repository defaults to the repo where the current Space lives; the template decides which connected services to ask about first.
+  - One line of text states "3 guardrails enabled by default · View". These 3 are: forbidding merges to the main branch without human approval, pausing when login or 2FA is required, and a maximum duration for a single run.
+  - Once configuration is complete, the conversation asks whether the user wants to do a trial run first.
+- **Avatar**: borrows the halftone language of the brand mark. Each Bot gets a unique halftone circle with one accent color. This applies only to Bot avatars; the brand mark ([0042](./0042-brand-mark-halftone-s.md)) itself is unchanged. No cartoon characters ([0019](./0019-icons-inline-svg-no-emoji.md)).
 
-## 理由
+## Rationale
 
-- 创建门槛低，配置的人也有上下文：Bot 知道自己的职责，由它来问缺什么，比用户对着表单猜要填什么更容易。
-- 网点头像和品牌一脉相承，又能区分不同的 Bot，不会走向花哨的 AI 风格。
+- The creation barrier is low, and the configuration itself has context: the Bot knows its own responsibilities and asks for what is missing. This is easier than users guessing what to fill in on a form.
+- Halftone avatars share lineage with the brand, while still distinguishing different Bots, and avoid drifting into a flashy AI aesthetic.
 
-## 被替代的旧决定
+## Superseded old decisions
 
-无。SIGO-309 PRD 中的 `DeskBotEditor` 单屏大表单，以及「24 个模板列表」的思路，由本决定取代。
+None. The single-screen large form `DeskBotEditor` and the "list of 24 templates" idea in the SIGO-309 PRD are replaced by this decision.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无，靠设计评审。画板：[`DeskBotNew`](../DeskBotNew.dc.html)。
+Pending check: none yet; relies on design review. Board: [`DeskBotNew`](../DeskBotNew.dc.html).

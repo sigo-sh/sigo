@@ -5,24 +5,24 @@ group: 窗格卡片（2026-11-27 定）
 date: 2026-11-27
 ---
 
-# 0021 窗格卡片：外壳放在 ground 上，窗口不透明
+# 0021 Pane cards: shell sits on ground, window is opaque
 
-## 背景
+## Context
 
-Sigo 定位为 ADE，每个窗格是一个 agent 会话对象（2026-11-27 定）。所以 Desktop / Web 的窗格从 1px 细线网格改成卡片。画板是 [MainCards](../MainCards.dc.html)（深色，焦点在等你处理的卡片上）和 [MainCardsLight](../MainCardsLight.dc.html)（浅色，焦点在 zsh 卡片上）。原来的细线网格画板 Main 已删除。
+Sigo positions itself as an ADE, where each pane is an agent session object (decided 2026-11-27). So Desktop / Web panes changed from a 1px hairline grid to cards. The boards are [MainCards](../MainCards.dc.html) (dark, focus on the card waiting for you) and [MainCardsLight](../MainCardsLight.dc.html) (light, focus on the zsh card). The original hairline-grid board Main has been deleted.
 
-## 决定
+## Decision
 
-**外壳**：侧栏、标签栏、底栏直接放在 `ground` 底色上，侧栏右边和顶栏下方不画分隔线。窗口不透明，不用壁纸或半透明材质。
+**Shell**: the sidebar, tab bar and bottom bar sit directly on the `ground` background; no divider lines to the right of the sidebar or below the top bar. The window is opaque, with no wallpaper or translucent material.
 
-## 理由
+## Rationale
 
-Web 做不到桌面那样的窗口透视，半透明还会让终端文字的对比度随背景变化。
+Web cannot achieve the see-through window effect of desktop, and translucency would make terminal text contrast change with the background.
 
-## 被替代的旧决定
+## Superseded decisions
 
-被替代：照搬 Rex 的 vibrancy 半透明；外壳分隔线。
+Superseded: copying Rex's vibrancy translucency; shell divider lines.
 
-## 对应检查规则
+## Corresponding check rules
 
-`tokens:check` 的「废弃引用」检查（SIGO-157），实现在 `packages/design-tokens/src/checks.ts` 的 `checkDeprecatedReferences`，单测在同目录 `checks.test.ts`，随 `pnpm check` 运行。检查「外壳不再用单独的底色」：Web 已废弃的 `surface-canvas`、`surface-sidebar`（`catalog.ts` 的 `DEPRECATED_WEB_TOKENS`）在 web / desktop 壳（ts、tsx、css、index.html）里的引用处数不超过 `docs/design/deprecated-token-references.baseline.json`，存量只许变少。外壳不画分隔线还没有自动检查，靠设计评审。
+The "deprecated references" check of `tokens:check` (SIGO-157), implemented as `checkDeprecatedReferences` in `packages/design-tokens/src/checks.ts`, with unit tests in `checks.test.ts` in the same directory, runs with `pnpm check`. Checks "the shell no longer uses a separate background color": references to the Web-deprecated `surface-canvas` and `surface-sidebar` (`DEPRECATED_WEB_TOKENS` in `catalog.ts`) in the web / desktop shell (ts, tsx, css, index.html) must not exceed the counts in `docs/design/deprecated-token-references.baseline.json`; the existing count may only shrink. No automated check yet for the shell not drawing divider lines; it relies on design review.

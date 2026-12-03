@@ -15,24 +15,24 @@ import {
 import { DESIGN_DIR, readDataProps } from "./boards.ts";
 
 /**
- * 画板的本地渲染：在 node 里把 `.dc.html` 展开成静态 HTML，交给浏览器截图。
+ * Local rendering of boards: expands `.dc.html` into static HTML in node, then hands it to the browser to capture.
  *
- * 画布运行时（Claude Design）的模板语义很小：`{{ 路径 }}` 只做点号查找；`<sc-if value>` 分支；
- * `<sc-for list as>` 循环（`$index` 可用）；`<dc-import name>` 挂载同目录的另一张画板，其余属性
- * kebab 转 camel 后作为子画板的 props；`<helmet>` 的内容进 `<head>`。脚本是
- * `class Component extends DCLogic`，`renderVals()` 返回模板的输入。截图只需要首帧，事件、
- * state 更新和生命周期都不执行。
+ * The template semantics of the canvas runtime (Claude Design) are small: `{{ path }}` only does dot lookups; `<sc-if value>` branches;
+ * `<sc-for list as>` loops (`$index` is available); `<dc-import name>` mounts another board in the same directory, and the other attributes
+ * are passed as the child board's props after kebab-to-camel conversion; the content of `<helmet>` goes into `<head>`. The script is
+ * `class Component extends DCLogic`, and `renderVals()` returns the template's input. Screenshots only need the first frame, so events,
+ * state updates and lifecycle hooks are not executed.
  */
 
 type Scope = Record<string, unknown>[];
 type Props = Record<string, unknown>;
 
 export type RenderedBoard = {
-  /** `<head>` 里要放的 HTML：画板和子画板 `<head>` 的样式表链接、`<helmet>` 的内容，去重。 */
+  /** HTML to place in `<head>`: stylesheet links from the board's and child boards' `<head>`, and the `<helmet>` content, deduplicated. */
   head: string[];
-  /** `<x-dc>` 模板展开后的 HTML。 */
+  /** HTML of the `<x-dc>` template after expansion. */
   body: string;
-  /** 找不到的模板名，`画板:名字`。 */
+  /** Template names that cannot be found, as `board:name`. */
   missing: string[];
   lang: string;
 };
@@ -56,7 +56,7 @@ const VOID = new Set([
   "track",
   "wbr",
 ]);
-/** 值为 true 时写成无值属性、为 false 时省略的 HTML 布尔属性。 */
+/** HTML boolean attributes: written as a valueless attribute when true, omitted when false. */
 const BOOLEAN_ATTRS = new Set([
   "disabled",
   "hidden",
@@ -87,7 +87,7 @@ function literal(path: string): { ok: true; value: unknown } | { ok: false } {
   return { ok: false };
 }
 
-/** `{{ a.b.c }}` 的点号查找：从最内层作用域找首段，找不到时为 undefined（画布同样静默）。 */
+/** Dot lookup for `{{ a.b.c }}`: finds the first segment from the innermost scope; undefined when not found (the canvas is silent too). */
 export function lookup(scope: Scope, path: string, missing?: Set<string>): unknown {
   const fixed = literal(path);
   if (fixed.ok) return fixed.value;
@@ -110,7 +110,7 @@ export function lookup(scope: Scope, path: string, missing?: Set<string>): unkno
   return value;
 }
 
-/** 像 React 一样把模板值变成文本：原始值照写，数组逐项拼接，null / undefined / 布尔 / 对象不出字。 */
+/** Turns template values into text as React does: primitive values are written as-is, arrays are concatenated item by item, and null / undefined / booleans / objects produce no text. */
 function stringOf(value: unknown): string {
   if (typeof value === "string") return value;
   if (typeof value === "number" || typeof value === "bigint") return String(value);
@@ -121,12 +121,12 @@ function stringOf(value: unknown): string {
 const interpolate = (text: string, scope: Scope, missing?: Set<string>) =>
   text.replace(HOLE, (_, path: string) => stringOf(lookup(scope, path, missing)));
 
-/** 画板目录里一张画板的解析结果与脚本组件类，同一次渲染里只读一次。 */
+/** Parse result and script component class for one board in the board directory; read only once per render. */
 type LoadedBoard = { source: BoardSource; component: new (props: Props) => unknown; lang: string };
 
 export type BoardLoader = (name: string) => LoadedBoard;
 
-/** 跑画板脚本，拿到 `Component` 类。脚本在独立的 vm 上下文里求值，只给它 `DCLogic`。 */
+/** Runs the board script to get the `Component` class. The script is evaluated in an isolated vm context, and is given only `DCLogic`. */
 export function loadComponent(script: string, label: string): new (props: Props) => unknown {
   class DCLogic {
     props: Props;
@@ -146,11 +146,12 @@ export function loadComponent(script: string, label: string): new (props: Props)
         timeout: 1000,
       },
     );
-    if (typeof component !== "function") throw new RenderError(`${label} 的脚本没有定义 Component`);
+    if (typeof component !== "function")
+      throw new RenderError(`${label} script does not define Component`);
     return component as new (props: Props) => unknown;
   } catch (error) {
     if (error instanceof RenderError) throw error;
-    throw new RenderError(`${label} 的脚本不能执行：${(error as Error).message}`);
+    throw new RenderError(`${label} script cannot run: ${(error as Error).message}`);
   }
 }
 
@@ -161,7 +162,7 @@ export function boardLoader(root: string): BoardLoader {
     if (cached) return cached;
     const file = join(root, DESIGN_DIR, `${name}.dc.html`);
     if (!existsSync(file))
-      throw new RenderError(`<dc-import name="${name}"> 找不到 ${name}.dc.html`);
+      throw new RenderError(`<dc-import name="${name}"> cannot find ${name}.dc.html`);
     const source = parseBoard(readFileSync(file, "utf8"));
     const script = source.elements.find(
       (element) => element.tagName === "script" && attr(element, "type") === "text/x-dc",
@@ -186,30 +187,32 @@ export function boardLoader(root: string): BoardLoader {
   };
 }
 
-/** 跑 `renderVals()`，返回模板作用域的根。 */
+/** Runs `renderVals()` and returns the root of the template scope. */
 export function renderVals(board: LoadedBoard, props: Props, label: string): Props {
   try {
     const instance = new board.component(props) as {
       renderVals?: () => unknown;
       render?: () => unknown;
     };
-    // 画布只调 renderVals()；写成 render() 的画板在画布里是空白（2026-12-03 校准发现）
+    // The canvas only calls renderVals(); boards written with render() come out blank on the canvas (found during calibration on 2026-12-03)
     if (!instance.renderVals && instance.render) {
-      throw new RenderError(`${label} 把模板输入写在 render() 里，画布只认 renderVals()：改名`);
+      throw new RenderError(
+        `${label} puts its template inputs in render(), but the canvas only accepts renderVals(): rename it`,
+      );
     }
     const vals = instance.renderVals?.() ?? {};
     if (typeof vals !== "object" || vals === null)
-      throw new RenderError(`${label} 的 renderVals() 没有返回对象`);
+      throw new RenderError(`${label} renderVals() did not return an object`);
     return vals as Props;
   } catch (error) {
     if (error instanceof RenderError) throw error;
-    throw new RenderError(`${label} 的 renderVals() 出错：${(error as Error).message}`);
+    throw new RenderError(`${label} renderVals() failed: ${(error as Error).message}`);
   }
 }
 
 /**
- * 画布里打开一张画板时传入的 props：属性编辑器的默认值，再覆盖指定状态。enum / boolean 轴的
- * 取值按字符串传入（如 `focused=false`），boolean 轴转回布尔。
+ * Props passed when a board is opened in the canvas: the attribute editor defaults, overridden by the given state. The values of enum / boolean axes
+ * are passed as strings (e.g. `focused=false`), and boolean axes are converted back to booleans.
  */
 export function boardProps(html: string, state: Record<string, string>): Props {
   const definitions = readDataProps(html) as Record<
@@ -232,7 +235,7 @@ type Context = {
   load: BoardLoader;
   head: Set<string>;
   depth: number;
-  /** 模板洞里在任何作用域都找不到首段的名字，带画板名；多半是拼错或 renderVals 漏返回。 */
+  /** Names in template holes whose first segment is not found in any scope, with the board name; usually a typo or a renderVals return that was left out. */
   missing: Set<string>;
   board: string;
 };
@@ -250,7 +253,7 @@ function headOf(source: BoardSource): string[] {
   return out;
 }
 
-/** 不含模板洞的元素（`<head>`、`<helmet>` 里的 link / style）原样写回。 */
+/** Elements without template holes (link / style inside `<head>` and `<helmet>`) are written back as-is. */
 function serializeStatic(element: Element): string {
   const attrs = element.attrs.map((item) => ` ${item.name}="${escapeAttr(item.value)}"`).join("");
   if (VOID.has(element.tagName)) return `<${element.tagName}${attrs}>`;
@@ -283,7 +286,7 @@ function renderAttrs(element: Element, scope: Scope, missing: Set<string>): stri
       out += ` ${name}="${escapeAttr(String(raw))}"`;
       continue;
     }
-    // 字面量的布尔属性（disabled="false" 这类）照 React 语义：非空字符串为真
+    // Literal boolean attributes (such as disabled="false") follow React semantics: a non-empty string is true
     out += ` ${name}="${escapeAttr(interpolate(value, scope, missing))}"`;
   }
   return out;
@@ -329,8 +332,8 @@ function renderNode(node: ChildNode, scope: Scope, context: Context): string {
 
 function renderImport(element: Element, scope: Scope, context: Context): string {
   const name = attr(element, "name");
-  if (!name) throw new RenderError("<dc-import> 缺少 name");
-  if (context.depth > 8) throw new RenderError(`<dc-import name="${name}"> 嵌套过深`);
+  if (!name) throw new RenderError("<dc-import> is missing name");
+  if (context.depth > 8) throw new RenderError(`<dc-import name="${name}"> is nested too deeply`);
   const props: Props = {};
   for (const { name: key, value } of element.attrs) {
     if (key === "name" || key.startsWith("hint-")) continue;
@@ -350,11 +353,11 @@ function renderImport(element: Element, scope: Scope, context: Context): string 
     board: name,
   });
   for (const hole of nested) context.missing.add(hole.includes(":") ? hole : `${name}:${hole}`);
-  // 画布给子画板一个宿主元素；网格里它被拉伸，子画板根节点的 height: 100% 才能撑满格子
+  // The canvas gives child boards a host element; in the grid it is stretched, so the child board root's height: 100% can fill the cell
   return `<dc-import data-name="${escapeAttr(name)}">${inner}</dc-import>`;
 }
 
-/** 按指定状态展开一张画板。 */
+/** Expands one board with the given state. */
 export function renderBoard(
   load: BoardLoader,
   name: string,

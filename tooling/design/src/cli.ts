@@ -19,7 +19,7 @@ import { readManifest } from "./manifest.ts";
 import { renderShots } from "./render-shots.ts";
 import { FIXED_THEME, customShot, renderStates } from "./shots.ts";
 
-// pnpm design:* 的入口：仓库根固定为本文件往上三级。
+// Entry point for pnpm design:*: the repo root is fixed three levels above this file.
 const root = dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url)))));
 const [command, ...args] = process.argv.slice(2);
 
@@ -31,7 +31,7 @@ function fail(message: string): never {
 if (command === "generate") {
   generateDesign(root, { format: join(root, "node_modules/.bin/oxfmt") });
   console.log(
-    "已从 docs/design/manifest.json 重写 docs/design/README.md 的生成区块，并从画板源码重新导出 docs/design/export/*.spec.md。",
+    "Rewrote the generated sections of docs/design/README.md from docs/design/manifest.json, and re-exported docs/design/export/*.spec.md from the board sources.",
   );
 } else if (command === "check") {
   const strict = args.includes("--strict");
@@ -41,23 +41,23 @@ if (command === "generate") {
   const warnings = problems.filter((problem) => problem.level === "warning");
   if (warnings.length > 0) {
     console.warn(
-      `design:check 有 ${warnings.length} 条提示${strict ? "（--strict 下算失败）" : "（pending，不算失败）"}：`,
+      `design:check has ${warnings.length} notice(s)${strict ? " (they fail under --strict)" : " (pending, not a failure)"}:`,
     );
     const shown = verbose ? warnings : warnings.slice(0, 3);
     for (const problem of shown) console.warn(`  [${problem.check}] ${problem.message}`);
     if (shown.length < warnings.length) {
-      console.warn(`  … 另有 ${warnings.length - shown.length} 条，加 --verbose 查看全部`);
+      console.warn(`  … ${warnings.length - shown.length} more, add --verbose to see them all`);
     }
   }
   if (errors.length > 0) {
-    console.error(`design:check 发现 ${errors.length} 个问题：`);
+    console.error(`design:check found ${errors.length} problem(s):`);
     for (const problem of errors) console.error(`  [${problem.check}] ${problem.message}`);
   }
   if (errors.length > 0 || (strict && warnings.length > 0)) process.exit(1);
-  console.log(`design:check 通过（${DESIGN_CHECKS.map((check) => check.name).join("、")}）。`);
+  console.log(`design:check passed (${DESIGN_CHECKS.map((check) => check.name).join(", ")}).`);
 } else if (command === "render") {
   const usage =
-    "用法：render [画板…] [--state 轴=值]… [--theme 主题] [--out 目录]。不带 --state 时渲染 manifest 记录的全部状态。";
+    "Usage: render [board…] [--state axis=value]… [--theme theme] [--out dir]. Without --state, renders all states recorded in the manifest.";
   const positional: string[] = [];
   const state: Record<string, string> = {};
   let theme: string | undefined;
@@ -69,32 +69,34 @@ if (command === "generate") {
       continue;
     }
     const value = args[index + 1];
-    if (value === undefined || value.startsWith("--")) fail(`${arg} 缺少取值。${usage}`);
+    if (value === undefined || value.startsWith("--")) fail(`${arg} is missing a value. ${usage}`);
     index += 1;
     if (arg === "--state") {
       const [axis, ...rest] = value.split("=");
-      if (!axis || rest.length === 0) fail(`--state 写成 轴=值：${value}`);
+      if (!axis || rest.length === 0) fail(`--state must be written as axis=value: ${value}`);
       state[axis] = rest.join("=");
     } else if (arg === "--theme") theme = value;
     else if (arg === "--out") out = value;
-    else fail(`未知参数 ${arg}。${usage}`);
+    else fail(`Unknown argument ${arg}. ${usage}`);
   }
   const read = readManifest(root);
   if (!read.ok) fail(read.problems.join("\n"));
   const { boards } = readBoards(root);
   const unknown = positional.filter((name) => !boards.some((board) => board.name === name));
-  if (unknown.length > 0) fail(`没有这些画板：${unknown.join("、")}`);
+  if (unknown.length > 0) fail(`No such boards: ${unknown.join(", ")}`);
   const chosen =
     positional.length > 0 ? boards.filter((board) => positional.includes(board.name)) : boards;
   const custom = Object.keys(state).length > 0;
-  if (custom && chosen.length !== 1) fail("--state 只能配一张画板");
+  if (custom && chosen.length !== 1) fail("--state can only be used with one board");
   const targets = chosen.flatMap((board) => {
     for (const axis of Object.keys(state)) {
       const known = board.axes.find((item) => item.name === axis);
       if (!known)
-        fail(`${board.name} 没有状态轴 ${axis}：${board.axes.map((item) => item.name).join("、")}`);
+        fail(
+          `${board.name} has no state axis ${axis}: ${board.axes.map((item) => item.name).join(", ")}`,
+        );
       if (!known.options.includes(state[axis]!))
-        fail(`${board.name} 的 ${axis} 没有取值 ${state[axis]}：${known.options.join("、")}`);
+        fail(`${board.name} ${axis} has no value ${state[axis]}: ${known.options.join(", ")}`);
     }
     const themes = theme ? [theme] : board.themes.length > 0 ? board.themes : [FIXED_THEME];
     const shots = custom
@@ -102,7 +104,7 @@ if (command === "generate") {
       : renderStates(board, read.manifest.entries).filter((shot) => !theme || shot.theme === theme);
     return shots.map((shot) => ({ board, shot }));
   });
-  // 绝对路径原样使用，相对路径按仓库根解析
+  // Absolute paths are used as-is; relative paths are resolved against the repo root.
   const outDir = out === undefined ? undefined : resolve(root, out);
   const written = await renderShots(
     root,
@@ -114,7 +116,7 @@ if (command === "generate") {
   const shown = (dir: string) => (relative(root, dir).startsWith("..") ? dir : relative(root, dir));
   const dirs = [...new Set(written.map((file) => shown(dirname(file))))];
   console.log(
-    `已渲染 ${written.length} 张（2×）到 ${dirs.length === 1 ? dirs[0] : `${dirs.length} 个目录（${dirname(dirs[0] ?? "")}/<画板>/）`}`,
+    `Rendered ${written.length} image(s) (2×) to ${dirs.length === 1 ? dirs[0] : `${dirs.length} directories (${dirname(dirs[0] ?? "")}/<board>/)`}`,
   );
 } else if (command === "fixtures") {
   const dryRun = args.includes("--dry-run");
@@ -127,10 +129,10 @@ if (command === "generate") {
       const name = arg.slice(2);
       if (!["out", "gallery-origin"].includes(name))
         fail(
-          `未知参数 ${arg}。用法：fixtures [画板…] [--out 目录] [--gallery-origin URL] [--dry-run]`,
+          `Unknown argument ${arg}. Usage: fixtures [board…] [--out dir] [--gallery-origin URL] [--dry-run]`,
         );
       const value = args[index + 1];
-      if (value === undefined || value.startsWith("--")) fail(`${arg} 缺少取值`);
+      if (value === undefined || value.startsWith("--")) fail(`${arg} is missing a value`);
       options.set(name, value);
       index += 1;
     } else {
@@ -141,7 +143,7 @@ if (command === "generate") {
   if (!read.ok) fail(read.problems.join("\n"));
   const { boards } = readBoards(root);
   const unknown = positional.filter((name) => !boards.some((board) => board.name === name));
-  if (unknown.length > 0) fail(`没有这些画板：${unknown.join("、")}`);
+  if (unknown.length > 0) fail(`No such boards: ${unknown.join(", ")}`);
   const galleryOrigin = options.get("gallery-origin");
   const rows = planFixtures(boards, read.manifest.entries, {
     boardNames: positional,
@@ -152,16 +154,16 @@ if (command === "generate") {
   mkdirSync(absoluteOut, { recursive: true });
   const sideBySide = join(root, ".agents/skills/design-review/side-by-side.mjs");
   const lines = [
-    "# 设计对照清单",
+    "# Design comparison checklist",
     "",
-    `由 manifest 的 fixture 生成：${rows.filter((row) => row.kind === "auto").length} 行可自动对照，${rows.filter((row) => row.kind === "manual").length} 行需手动取图。`,
+    `Generated from manifest fixtures: ${rows.filter((row) => row.kind === "auto").length} row(s) can be compared automatically, ${rows.filter((row) => row.kind === "manual").length} row(s) need manual capture.`,
     "",
   ];
   const auto: string[] = [];
   const manual: string[] = [];
   let failed = 0;
   if (!dryRun) {
-    // 画板 PNG 是构建产物：先按对照行渲染，保证右栏是当前源码
+    // Board PNGs are build outputs: render them for the comparison rows first, so the right column reflects the current source.
     const seen = new Set<string>();
     const targets = rows.flatMap((row) => {
       const board = boards.find((candidate) => candidate.name === row.board);
@@ -177,14 +179,14 @@ if (command === "generate") {
     const label = `${row.board} · ${
       Object.entries(row.state)
         .map(([axis, value]) => `${axis}=${value}`)
-        .join("，") || "默认"
+        .join(", ") || "default"
     } · ${row.theme} · ${row.platform}`;
     if (row.kind === "auto") {
       const board = boards.find((candidate) => candidate.name === row.board);
       const output = compareOutput(absoluteOut, row);
       const relativeOutput = relative(root, output);
       if (dryRun) {
-        auto.push(`- [ ] ${label}：待自动对照（${row.url} → ${relativeOutput}）`);
+        auto.push(`- [ ] ${label}: pending automatic comparison (${row.url} → ${relativeOutput})`);
         continue;
       }
       const command = [
@@ -208,32 +210,32 @@ if (command === "generate") {
       try {
         const output = execFileSync(process.execPath, command, { cwd: root, encoding: "utf8" });
         process.stdout.write(output);
-        const diff = /^差异：(.+)$/m.exec(output)?.[1] ?? "未计算";
-        auto.push(`- [x] ${label}：${relativeOutput}（差异 ${diff}）`);
+        const diff = /^差异：(.+)$/m.exec(output)?.[1] ?? "not computed";
+        auto.push(`- [x] ${label}: ${relativeOutput} (diff ${diff})`);
       } catch (error) {
         failed += 1;
         auto.push(
-          `- [ ] ${label}：对照失败（${error instanceof Error ? error.message : String(error)}）`,
+          `- [ ] ${label}: comparison failed (${error instanceof Error ? error.message : String(error)})`,
         );
       }
     } else {
       manual.push(
-        `- [ ] ${label}：${row.note}${row.command === undefined ? "" : `；\`${row.command}\``}`,
+        `- [ ] ${label}: ${row.note}${row.command === undefined ? "" : `; \`${row.command}\``}`,
       );
     }
   }
   lines.push(
-    "## 自动对照",
-    auto.length > 0 ? auto.join("\n") : "没有可自动对照的行。",
+    "## Automatic comparison",
+    auto.length > 0 ? auto.join("\n") : "No rows can be compared automatically.",
     "",
-    "## 需手动取图",
-    manual.length > 0 ? manual.join("\n") : "没有。",
+    "## Manual capture needed",
+    manual.length > 0 ? manual.join("\n") : "None.",
     "",
   );
   const planPath = join(absoluteOut, "plan.md");
   writeFileSync(planPath, `${lines.join("\n")}\n`);
-  console.log(`对照清单：${planPath.slice(root.length + 1)}`);
-  if (failed > 0) fail(`${failed} 行自动对照失败，见 ${planPath}`);
+  console.log(`Comparison checklist: ${planPath.slice(root.length + 1)}`);
+  if (failed > 0) fail(`${failed} automatic comparison row(s) failed, see ${planPath}`);
 } else if (command === "baseline") {
   const { boards } = readBoards(root);
   const current = Object.fromEntries(
@@ -246,10 +248,10 @@ if (command === "generate") {
   const total = Object.values(baseline.boards)
     .flatMap((counts) => Object.values(counts))
     .reduce((sum, count) => sum + count, 0);
-  console.log(`已收紧 ${LITERAL_BASELINE_PATH}：剩 ${total} 处存量字面色值。`);
+  console.log(`Tightened ${LITERAL_BASELINE_PATH}: ${total} legacy literal color(s) remain.`);
 } else {
   console.error(
-    "用法：node tooling/design/src/cli.ts check [--verbose|--strict]|generate|render [画板…] [--state 轴=值]… [--theme 主题] [--out 目录]|baseline|fixtures [画板…] [--out 目录] [--gallery-origin URL] [--dry-run]",
+    "Usage: node tooling/design/src/cli.ts check [--verbose|--strict]|generate|render [board…] [--state axis=value]… [--theme theme] [--out dir]|baseline|fixtures [board…] [--out dir] [--gallery-origin URL] [--dry-run]",
   );
   process.exit(2);
 }

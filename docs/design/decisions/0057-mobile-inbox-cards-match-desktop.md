@@ -5,34 +5,34 @@ group: ADE 体验
 date: 2026-12
 ---
 
-# 0057 回复按键只出现在看得到选项的地方
+# 0057 Reply keys appear only where the options are visible
 
-> 2026-12-03 大佬定：iPad 与手机的 Inbox 卡片和桌面保持一致；`1 2 3` 这类按键全端按同一条规则处理。
+> 2026-12-03, decided by the owner: Inbox cards on iPad and phone match the desktop, and key sequences such as `1 2 3` are handled by one rule across all platforms.
 
-## 背景
+## Background
 
-[0036](./0036-mobile-inbox-summary-cards.md) 让「等你处理」的摘要卡直接带 `1`–`3`、`⏎`、`esc`，对话页和逐个处理的请求卡（`RequestCard` 按键态）也是同一排按键。按键只是按键：这些地方只显示问题句，看不到 1、2、3 各自对应哪个选项，要决定怎么答还得去终端看上下文，按错又会直接送进终端。等你处理的摘要卡也因此高出约六成，手机一屏只放得下两张。
+[0036](./0036-mobile-inbox-summary-cards.md) let "waiting on you" summary cards carry `1`–`3`, `⏎`, and `esc` directly. The chat page and the request cards in queue mode (the key state of `RequestCard`) show the same row of keys. Keys alone are just keys. These places show only the question sentence, not which option 1, 2, or 3 corresponds to. To decide how to answer, users have to check the context in the terminal, and a wrong press sends input straight to the terminal. As a result, the "waiting on you" summary cards are about 60% taller, and a phone screen fits only two of them.
 
-## 决定
+## Decision
 
-按「按键旁边能不能看到选项正文」分三类：
+Divided into three categories, by whether the option text can be seen next to the key:
 
-- **列表**：iOS、Android、iPad 侧栏的 Inbox 卡片与桌面摘要卡（[0035](./0035-summary-card.md)）一致：状态、标题、问题文本或最后一句话、耗时、worktree，不带回复按键。「等你处理」仍用 `?` 前缀的问题文本和状态色描边标出。iPad 点侧栏卡片，在右栏打开对应终端。
-- **请求卡**（对话页、逐个处理、桌面 ChatThread / PaneCard 对话视图）：`RequestCard` 只有两态。
-  - 选项态（默认）：每个选项一行按钮，写编号和选项正文，按下发送对应的键。
-  - 终端态：读不到选项正文时，只说明选项在终端里，给「在终端处理」入口；不出光秃按键。
-  - 两态都保留「在终端处理」。
-- **看得到终端的地方保留按键**：终端页底部键条（`esc ctrl tab ↑ ↓ ⏎`）、长按快速回复（显示终端末尾）不变。锁屏通知虽带终端末尾，通知操作按系统习惯写选项正文。
+- **List**: the iOS, Android, and iPad sidebar Inbox cards match the desktop summary card ([0035](./0035-summary-card.md)): status, title, question text or last sentence, elapsed time, and worktree, with no reply keys. "Waiting on you" is still marked by the question text with a `?` prefix and a status-colored outline. On iPad, tapping a sidebar card opens the corresponding terminal in the right column.
+- **Request card** (chat page, queue mode, and the desktop ChatThread / PaneCard chat view): `RequestCard` has only two states.
+  - Option state (default): one button per option, showing the number and the option text. Pressing sends the corresponding key.
+  - Terminal state: when the option text cannot be read, only state that the options are in the terminal, and provide a "Handle in terminal" entry. Do not show bare keys.
+  - Both states keep "Handle in terminal".
+- **Keys stay where the terminal is visible**: the key bar at the bottom of the terminal page (`esc ctrl tab ↑ ↓ ⏎`) and the long-press quick reply (which shows the end of the terminal) are unchanged. Lock-screen notifications carry the end of the terminal, but their actions follow the system convention and write out the option text.
 
-## 理由
+## Rationale
 
-选项要配上下文才知道怎么答，按键放在看得到选项的地方，误发的风险更小。三端共用一套卡片结构，画板和实现少一组状态，也符合「功能强、UI 简」的方向。选项态依赖从终端解析出选项正文；解析做好之前，实现先落终端态。
+Options need context to know how to answer. Placing keys where the options are visible reduces the risk of accidental sends. With one card structure shared across the three platforms, there are fewer states to draw and implement, which also matches the direction of "powerful features, simple UI". The option state depends on parsing option text out of the terminal. Until that parsing is done, implementation starts with the terminal state.
 
-## 被替代的旧决定
+## Superseded old decisions
 
-- [0036](./0036-mobile-inbox-summary-cards.md) 中「等你处理的摘要卡直接带回复按键」。0036 其余部分（摘要卡字段、长按、详情分段控件）不变。
-- `RequestCard` 的按键态（`1`–`3`、`⏎`、`esc` 一排）：由终端态替代。
+- In [0036](./0036-mobile-inbox-summary-cards.md), "summary cards for items waiting on you carry reply keys directly". The rest of 0036 (summary card fields, long press, the detail segmented control) is unchanged.
+- The key state of `RequestCard` (a row of `1`–`3`, `⏎`, `esc`) is replaced by the terminal state.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending check: no automated check yet; relies on design review.

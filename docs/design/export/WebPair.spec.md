@@ -1,83 +1,83 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# Web · 登录（WebPair）
+# Web · Sign in (WebPair)
 
-- 源码：[WebPair.dc.html](../WebPair.dc.html)
-- 源码哈希：`sha256:6f16ba831ea4da95`
-- 页面标题：Sigo 登录
-- 分组：Desktop / Web
-- 预览尺寸：1440 × 900
-- 主题：dark / light
+- Source: [WebPair.dc.html](../WebPair.dc.html)
+- Source hash: `sha256:50bc9e261d7976b3`
+- Page title: Sign in to Sigo
+- Group: Desktop / Web
+- Preview size: 1440 × 900
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
+| `theme` | enum | dark / light | "dark" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | — | web | implemented | 1 |
 
-状态截图（运行 `pnpm design:render WebPair` 生成到 `docs/design/export/WebPair/`，2×，不提交）：
+State screenshots (run `pnpm design:render WebPair` into `docs/design/export/WebPair/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| 默认 | dark | `WebPair/default.dark.png` |
-| 默认 | light | `WebPair/default.light.png` |
+| default | dark | `WebPair/default.dark.png` |
+| default | light | `WebPair/default.light.png` |
 
-## 共享组件
+## Shared components
 
-不引用共享组件。
+Does not reference shared components.
 
 ## Token
 
-`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-regular`、`--font-sans`、`--line-hair`、`--radius-capsule`、`--radius-panel`、`--surface-card`、`--surface-ground`
+`--accent`, `--elevation-rest`, `--fg`, `--fg-muted`, `--fg-on-accent`, `--fg-subtle`, `--fill-regular`, `--font-sans`, `--line-hair`, `--radius-capsule`, `--radius-panel`, `--surface-card`, `--surface-ground`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
 - header
   - svg
   - “Sigo”
-- h1 “登录 Sigo”
-- p “登录后能看到你账号里的所有电脑，打开终端接着干活。”
+- h1 “Sign in to Sigo”
+- p “After signing in, you can see every machine on your account and open a terminal to keep working.”
 - button type=“button”
   - svg
-  - “使用 GitHub 继续”
+  - “Continue with GitHub”
 - button type=“button”
   - svg
-  - “使用 Google 继续”
+  - “Continue with Google”
 - ul
   - li
     - svg
-    - “终端内容端到端加密，中继和我们都看不到。”
+    - “Terminal content is end-to-end encrypted; the Relay and we cannot see it.”
   - li
     - svg
-    - “还没有电脑？在电脑上装 Sigo 并登录同一账号。”
+    - “No machine yet? Install Sigo on a machine and sign in with the same account.”
 - footer
-  - “服务器 · 官方”
-  - a “使用自建服务器”
+  - “Server · Official”
+  - a “Use self-hosted server”
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
 - “Sigo”
-- “登录 Sigo”
-- “登录后能看到你账号里的所有电脑，打开终端接着干活。”
-- “使用 GitHub 继续”
-- “使用 Google 继续”
-- “终端内容端到端加密，中继和我们都看不到。”
-- “还没有电脑？在电脑上装 Sigo 并登录同一账号。”
-- “服务器 · 官方”
-- “使用自建服务器”
+- “Sign in to Sigo”
+- “After signing in, you can see every machine on your account and open a terminal to keep working.”
+- “Continue with GitHub”
+- “Continue with Google”
+- “Terminal content is end-to-end encrypted; the Relay and we cannot see it.”
+- “No machine yet? Install Sigo on a machine and sign in with the same account.”
+- “Server · Official”
+- “Use self-hosted server”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-脚本里没有文案。
+The script has no copy.

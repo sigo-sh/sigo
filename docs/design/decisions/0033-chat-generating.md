@@ -5,24 +5,24 @@ group: 对话视图（2026-11-27 初稿）
 date: 2026-11-27
 ---
 
-# 0033 对话视图：生成中不做逐字打字
+# 0033 Chat view: no character-by-character typing while generating
 
-## 背景
+## Background
 
-画板 [MainChat](../MainChat.dc.html)：claude 卡片切到「对话」，内容和终端视图是同一段对话，数据来源和边界见 [ADR-0012](../../adr/0012-chat-view-from-agent-transcripts.md)。卡片头部的 `终端 | 对话` 在 MainCards 里也能点。
+Board [MainChat](../MainChat.dc.html): when the claude card switches to chat, it shows the same conversation as the terminal view. The data source and boundaries are in [ADR-0012](../../adr/0012-chat-view-from-agent-transcripts.md). The `终端 | 对话` switch in the card header is also clickable in MainCards.
 
-## 决定
+## Decision
 
-**生成中**：不做逐字打字效果。状态图标显示进行中，最后一条 assistant 消息按块追加。
+**While generating**: no character-by-character typing effect. The status icon shows in progress, and the last assistant message is appended in blocks.
 
-## 理由
+## Rationale
 
-原 README 未单列理由。
+The original README did not list a rationale separately.
 
-## 被替代的旧决定
+## Superseded old decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending check: no automated check yet; relies on design review.

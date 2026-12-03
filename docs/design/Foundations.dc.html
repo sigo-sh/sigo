@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Sigo 基础规范</title>
+<title>Sigo Foundations</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -20,24 +20,24 @@ a{color:#4F57D9}a:hover{color:#3E45B8}
 
   <header style="display: flex; flex-direction: column; gap: 12px">
     <span style="font-size: 12px; font-weight: 600; letter-spacing: .06em; color: #5F5F69">SIGO · FOUNDATIONS</span>
-    <h1 style="margin: 0; font-size: 36px; line-height: 44px; font-weight: 700; letter-spacing: -0.01em">基础规范</h1>
-    <p style="margin: 0; max-width: 760px; font-size: 15px; line-height: 24px; color: #52525B">所有画板和代码共用一份规则，来源是 <code style="font-family: 'JetBrains Mono', monospace; font-size: 13px">packages/design-tokens</code>（<code style="font-family: 'JetBrains Mono', monospace; font-size: 13px">rules.ts</code>、<code style="font-family: 'JetBrains Mono', monospace; font-size: 13px">primitives.ts</code>）。标了状态的项来自 2026-11-27 定的窗格卡片方案，代码还没落地，这张画板就是 token 变更的清单。画板里出现这里没有的值，算漂移。</p>
+    <h1 style="margin: 0; font-size: 36px; line-height: 44px; font-weight: 700; letter-spacing: -0.01em">Foundations</h1>
+    <p style="margin: 0; max-width: 760px; font-size: 15px; line-height: 24px; color: #52525B">All boards and code share one set of rules, sourced from <code style="font-family: 'JetBrains Mono', monospace; font-size: 13px">packages/design-tokens</code>(<code style="font-family: 'JetBrains Mono', monospace; font-size: 13px">rules.ts</code>, <code style="font-family: 'JetBrains Mono', monospace; font-size: 13px">primitives.ts</code>). Items with a status come from the 2026-11-27 pane-card plan. The code has not landed yet, so this board is the token change list. Any value on a board that is not listed here counts as drift.</p>
     <div style="display: flex; gap: 8px; flex-wrap: wrap; padding-top: 4px">
-      <span style="{{chip.now}}">现有</span>
-      <span style="{{chip.add}}">新增</span>
-      <span style="{{chip.change}}">调整</span>
-      <span style="{{chip.drop}}">废弃</span>
+      <span style="{{chip.now}}">Existing</span>
+      <span style="{{chip.add}}">New</span>
+      <span style="{{chip.change}}">Changed</span>
+      <span style="{{chip.drop}}">Removed</span>
     </div>
   </header>
 
   <section style="display: flex; flex-direction: column; gap: 16px">
     <div style="display: flex; flex-direction: column; gap: 4px">
-      <h2 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">1 · 颜色 · Desktop / Web</h2>
-      <p style="margin: 0; color: #52525B">按语义命名，不按色相。蓝只表示「进行中」，琥珀只表示「等你处理」，靛蓝留给品牌和交互。</p>
+      <h2 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">1 · Color · Desktop / Web</h2>
+      <p style="margin: 0; color: #52525B">Named by meaning, not hue. Blue means “in progress” only, amber means “needs you” only, and indigo is reserved for brand and interaction.</p>
     </div>
     <div style="border-radius: 12px; background: #FFFFFF; box-shadow: 0 0 0 1px rgba(0,0,0,.06); overflow: hidden">
       <div style="{{tableHead}}">
-        <span style="width: 170px">Token</span><span style="width: 170px">深色</span><span style="width: 170px">浅色</span><span style="flex: 1">用途</span><span style="width: 64px">状态</span>
+        <span style="width: 170px">Token</span><span style="width: 170px">Dark</span><span style="width: 170px">Light</span><span style="flex: 1">Usage</span><span style="width: 64px">Status</span>
       </div>
       <sc-for list="{{webColors}}" as="c" hint-placeholder-count="8">
         <div style="{{tableRow}}">
@@ -53,12 +53,12 @@ a{color:#4F57D9}a:hover{color:#3E45B8}
 
   <section style="display: flex; flex-direction: column; gap: 16px">
     <div style="display: flex; flex-direction: column; gap: 4px">
-      <h2 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">2 · 颜色 · iOS</h2>
-      <p style="margin: 0; color: #52525B">语义和桌面同名，色值取 iOS 系统色（所以琥珀、绿、蓝和桌面不完全相同，这是有意的平台映射，不是漂移）。玻璃只用在浮在内容上方的控件。</p>
+      <h2 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">2 · Color · iOS</h2>
+      <p style="margin: 0; color: #52525B">Semantics match desktop. Values come from iOS system colors, so amber, green and blue differ slightly from desktop. This is a deliberate platform mapping, not drift. Glass is only used on controls floating above content.</p>
     </div>
     <div style="border-radius: 12px; background: #FFFFFF; box-shadow: 0 0 0 1px rgba(0,0,0,.06); overflow: hidden">
       <div style="{{tableHead}}">
-        <span style="width: 170px">Token</span><span style="width: 210px">深色</span><span style="width: 210px">浅色</span><span style="flex: 1">用途</span>
+        <span style="width: 170px">Token</span><span style="width: 210px">Dark</span><span style="width: 210px">Light</span><span style="flex: 1">Usage</span>
       </div>
       <sc-for list="{{iosColors}}" as="c" hint-placeholder-count="8">
         <div style="{{tableRow}}">
@@ -73,8 +73,8 @@ a{color:#4F57D9}a:hover{color:#3E45B8}
 
   <section style="display: flex; flex-direction: column; gap: 16px">
     <div style="display: flex; flex-direction: column; gap: 4px">
-      <h2 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">3 · 字阶</h2>
-      <p style="margin: 0; color: #52525B">桌面最小 11px，10px 不再出现。iOS 按 Dynamic Type 文字样式取值，10pt 只给标签栏文字，14pt 只给终端键帽（等宽）。</p>
+      <h2 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">3 · Type scale</h2>
+      <p style="margin: 0; color: #52525B">Desktop minimum is 11px; 10px no longer appears. iOS values follow Dynamic Type text styles: 10pt only for tab bar labels, 14pt only for terminal keycaps (monospace).</p>
     </div>
     <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
       <div style="border-radius: 12px; background: #FFFFFF; box-shadow: 0 0 0 1px rgba(0,0,0,.06); padding: 8px 0">
@@ -83,17 +83,17 @@ a{color:#4F57D9}a:hover{color:#3E45B8}
           <div style="display: flex; align-items: baseline; gap: 16px; padding: 8px 20px; border-top: 1px solid rgba(0,0,0,.05)">
             <span style="width: 92px; flex: none; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #52525B">{{t.name}}</span>
             <span style="width: 56px; flex: none; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #5F5F69">{{t.spec}}</span>
-            <span style="{{t.sample}}">终端在电脑上持续运行</span>
+            <span style="{{t.sample}}">Terminal keeps running on the computer</span>
           </div>
         </sc-for>
       </div>
       <div style="border-radius: 12px; background: #FFFFFF; box-shadow: 0 0 0 1px rgba(0,0,0,.06); padding: 8px 0">
-        <div style="padding: 8px 20px 12px; font-size: 12px; font-weight: 600; color: #5F5F69">iOS · SF Pro（文字样式）</div>
+        <div style="padding: 8px 20px 12px; font-size: 12px; font-weight: 600; color: #5F5F69">iOS · SF Pro (text styles)</div>
         <sc-for list="{{iosType}}" as="t" hint-placeholder-count="6">
           <div style="display: flex; align-items: baseline; gap: 16px; padding: 8px 20px; border-top: 1px solid rgba(0,0,0,.05)">
             <span style="width: 92px; flex: none; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #52525B">{{t.name}}</span>
             <span style="width: 56px; flex: none; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #5F5F69">{{t.spec}}</span>
-            <span style="{{t.sample}}">终端在电脑上持续运行</span>
+            <span style="{{t.sample}}">Terminal keeps running on the computer</span>
           </div>
         </sc-for>
       </div>
@@ -102,8 +102,8 @@ a{color:#4F57D9}a:hover{color:#3E45B8}
 
   <section style="display: flex; flex-direction: column; gap: 16px">
     <div style="display: flex; flex-direction: column; gap: 4px">
-      <h2 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">4 · 圆角</h2>
-      <p style="margin: 0; color: #52525B">只用下面的档位，画板与代码一律写 token（Desktop / Web 是 var(--radius-*)），不写字面量。固定高度控件用胶囊；嵌套的内圆角用 外圆角 − 内边距（同心）。</p>
+      <h2 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">4 · Corner radius</h2>
+      <p style="margin: 0; color: #52525B">Use only the steps below. Boards and code always reference tokens (Desktop / Web use var(--radius-*)), never literals. Fixed-height controls use capsules; nested inner radius = outer radius − padding (concentric).</p>
     </div>
     <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
       <div style="border-radius: 12px; background: #FFFFFF; box-shadow: 0 0 0 1px rgba(0,0,0,.06); padding: 20px; display: flex; flex-direction: column; gap: 16px">
@@ -135,24 +135,24 @@ a{color:#4F57D9}a:hover{color:#3E45B8}
 
   <section style="display: flex; flex-direction: column; gap: 16px">
     <div style="display: flex; flex-direction: column; gap: 4px">
-      <h2 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">5 · 层级</h2>
-      <p style="margin: 0; color: #52525B">桌面焦点靠表面明度和阴影，不靠描边。描边只有两种：中性细线（所有卡片）和琥珀（等你处理）。深色下投影看不太出来，所以靠 ground → card-dim → card 的明度阶梯。</p>
+      <h2 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">5 · Elevation</h2>
+      <p style="margin: 0; color: #52525B">On desktop, focus comes from surface lightness and shadow, not strokes. Strokes come in only two kinds: neutral hairline (all cards) and amber (needs you). Shadows barely show in dark mode, so rely on the lightness ladder ground → card-dim → card.</p>
     </div>
     <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
       <sc-for list="{{elevDemos}}" as="d" hint-placeholder-count="2">
         <div style="{{d.frame}}">
           <span style="{{d.label}}">{{d.title}}</span>
           <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; height: 150px">
-            <div style="{{d.rest}}"><span style="{{d.cap}}">elevation-rest</span><span style="{{d.sub}}">非焦点卡片</span></div>
-            <div style="{{d.focus}}"><span style="{{d.cap}}">elevation-lift</span><span style="{{d.sub}}">焦点卡片</span></div>
-            <div style="{{d.needs}}"><span style="{{d.cap}}">status-attention-ring</span><span style="{{d.sub}}">等你处理</span></div>
+            <div style="{{d.rest}}"><span style="{{d.cap}}">elevation-rest</span><span style="{{d.sub}}">Unfocused card</span></div>
+            <div style="{{d.focus}}"><span style="{{d.cap}}">elevation-lift</span><span style="{{d.sub}}">Focused card</span></div>
+            <div style="{{d.needs}}"><span style="{{d.cap}}">status-attention-ring</span><span style="{{d.sub}}">Needs you</span></div>
           </div>
         </div>
       </sc-for>
     </div>
     <div style="border-radius: 12px; background: #FFFFFF; box-shadow: 0 0 0 1px rgba(0,0,0,.06); overflow: hidden">
       <div style="{{tableHead}}">
-        <span style="width: 170px">Token</span><span style="flex: 1">值（深色 / 浅色）</span><span style="width: 260px">用途</span><span style="width: 64px">状态</span>
+        <span style="width: 170px">Token</span><span style="flex: 1">Value (dark / light)</span><span style="width: 260px">Usage</span><span style="width: 64px">Status</span>
       </div>
       <sc-for list="{{elevations}}" as="e" hint-placeholder-count="5">
         <div style="{{tableRow}}">
@@ -167,12 +167,12 @@ a{color:#4F57D9}a:hover{color:#3E45B8}
 
   <section style="display: flex; flex-direction: column; gap: 16px">
     <div style="display: flex; flex-direction: column; gap: 4px">
-      <h2 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">6 · 间距与尺寸</h2>
-      <p style="margin: 0; color: #52525B">4px 网格。下面是会被画板直接用到的布局值和控件尺寸。</p>
+      <h2 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">6 · Spacing and sizing</h2>
+      <p style="margin: 0; color: #52525B">4px grid. Below are the layout values and control sizes used directly by boards.</p>
     </div>
     <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
       <div style="border-radius: 12px; background: #FFFFFF; box-shadow: 0 0 0 1px rgba(0,0,0,.06); overflow: hidden">
-        <div style="{{tableHead}}"><span style="width: 150px">Desktop / Web</span><span style="width: 70px">值</span><span style="flex: 1">用途</span><span style="width: 64px">状态</span></div>
+        <div style="{{tableHead}}"><span style="width: 150px">Desktop / Web</span><span style="width: 70px">Value</span><span style="flex: 1">Usage</span><span style="width: 64px">Status</span></div>
         <sc-for list="{{webLayout}}" as="l" hint-placeholder-count="6">
           <div style="{{tableRow}}">
             <span style="width: 150px; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 500">{{l.name}}</span>
@@ -183,7 +183,7 @@ a{color:#4F57D9}a:hover{color:#3E45B8}
         </sc-for>
       </div>
       <div style="border-radius: 12px; background: #FFFFFF; box-shadow: 0 0 0 1px rgba(0,0,0,.06); overflow: hidden">
-        <div style="{{tableHead}}"><span style="width: 150px">iOS</span><span style="width: 70px">值</span><span style="flex: 1">用途</span></div>
+        <div style="{{tableHead}}"><span style="width: 150px">iOS</span><span style="width: 70px">Value</span><span style="flex: 1">Usage</span></div>
         <sc-for list="{{iosLayout}}" as="l" hint-placeholder-count="6">
           <div style="{{tableRow}}">
             <span style="width: 150px; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 500">{{l.name}}</span>
@@ -196,7 +196,7 @@ a{color:#4F57D9}a:hover{color:#3E45B8}
   </section>
 
   <section style="display: flex; flex-direction: column; gap: 16px">
-    <h2 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">7 · 使用规则</h2>
+    <h2 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">7 · Usage rules</h2>
     <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
       <sc-for list="{{rules}}" as="g" hint-placeholder-count="2">
         <div style="border-radius: 12px; background: #FFFFFF; box-shadow: 0 0 0 1px rgba(0,0,0,.06); padding: 20px; display: flex; flex-direction: column; gap: 10px">
@@ -219,51 +219,51 @@ class Component extends DCLogic {
   renderVals() {
     const chipBase = 'display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600;';
     const CHIP = {
-      现有: chipBase + ' background: rgba(0,0,0,.05); color: #52525B;',
-      新增: chipBase + ' background: rgba(21,128,61,.1); color: #166534;',
-      调整: chipBase + ' background: rgba(79,87,217,.1); color: #3E45B8;',
-      废弃: chipBase + ' background: rgba(185,28,28,.08); color: #991B1B; text-decoration: line-through;'
+      Existing: chipBase + ' background: rgba(0,0,0,.05); color: #52525B;',
+      New: chipBase + ' background: rgba(21,128,61,.1); color: #166534;',
+      Changed: chipBase + ' background: rgba(79,87,217,.1); color: #3E45B8;',
+      Removed: chipBase + ' background: rgba(185,28,28,.08); color: #991B1B; text-decoration: line-through;'
     };
-    const chip = { now: CHIP['现有'], add: CHIP['新增'], change: CHIP['调整'], drop: CHIP['废弃'] };
+    const chip = { now: CHIP['Existing'], add: CHIP['New'], change: CHIP['Changed'], drop: CHIP['Removed'] };
     const sw = (v) => 'width: 28px; height: 28px; flex: none; border-radius: 6px; background: ' + v + '; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08), 0 0 0 1px rgba(255,255,255,.6);';
     const color = (name, dark, light, usage, status) => ({
-      name, dark, light, usage, status: status || '现有', chip: CHIP[status || '现有'],
+      name, dark, light, usage, status: status || 'Existing', chip: CHIP[status || 'Existing'],
       darkSw: sw(dark === '—' ? 'transparent' : dark), lightSw: sw(light === '—' ? 'transparent' : light)
     });
 
     const webColors = [
-      color('surface-ground', '#0A0A0C', '#EDEDF0', '窗口底色：侧栏、标签栏、底栏和卡片之间的缝隙都直接落在它上面。', '新增'),
-      color('surface-card-dim', '#16161B', '#F6F6F8', '非焦点卡片表面。', '新增'),
-      color('surface-card', '#1D1D23', '#FFFFFF', '焦点卡片、对话框、浮层表面（深色原 #141418）。', '调整'),
-      color('surface-canvas', '#0B0B0D', '#FFFFFF', '并入 surface-ground，页面不再有单独的底色。', '废弃'),
-      color('surface-sidebar', '#0F0F12', '#F7F7F8', '侧栏不再有自己的底色，直接用 surface-ground。', '废弃'),
-      color('fg', '#EDEDEF', '#18181B', '主文字。'),
-      color('fg-muted', '#A1A1AA', '#52525B', '次要文字、说明。'),
-      color('fg-subtle', '#8B8B95', '#5F5F69', '第三级文字、元信息；在 surface-card 和 surface-ground 上保持 4.5:1（原 #83838D / #6B6B75）。', '调整'),
-      color('line-hair', 'rgba(255,255,255,.07)', 'rgba(0,0,0,.07)', '卡片内部的分隔线（卡片头部底边）。'),
-      color('line', 'rgba(255,255,255,.11)', 'rgba(0,0,0,.10)', '控件描边、键帽。'),
-      color('accent', '#8B93FF', '#4F57D9', '品牌与交互：链接、主按钮、选中的控件。'),
-      color('status-attention', '#F2A33A', '#B45309', '等你处理：状态图标、「等你回复」条。'),
-      color('status-attention-ring', 'rgba(242,163,58,.45)', 'rgba(180,83,9,.32)', '等你处理的卡片描边，焦点卡片也加。', '新增'),
-      color('status-active', '#6EA0FF', '#2563EB', '进行中。蓝色只表示这一种含义。'),
-      color('status-done', '#45C07F', '#15803D', '已完成。'),
-      color('danger', '#F87171', '#DC2626', '删除、出错。')
+      color('surface-ground', '#0A0A0C', '#EDEDF0', 'Window base: sidebar, tab bar, bottom bar and gaps between cards sit directly on it.', 'New'),
+      color('surface-card-dim', '#16161B', '#F6F6F8', 'Unfocused card surface.', 'New'),
+      color('surface-card', '#1D1D23', '#FFFFFF', 'Focused card, dialog and overlay surface (dark was #141418).', 'Changed'),
+      color('surface-canvas', '#0B0B0D', '#FFFFFF', 'Merged into surface-ground; pages no longer have their own base color.', 'Removed'),
+      color('surface-sidebar', '#0F0F12', '#F7F7F8', 'Sidebar no longer has its own base color; it uses surface-ground directly.', 'Removed'),
+      color('fg', '#EDEDEF', '#18181B', 'Primary text.'),
+      color('fg-muted', '#A1A1AA', '#52525B', 'Secondary text and captions.'),
+      color('fg-subtle', '#8B8B95', '#5F5F69', 'Tertiary text and metadata; keep 4.5:1 on surface-card and surface-ground (was #83838D / #6B6B75).', 'Changed'),
+      color('line-hair', 'rgba(255,255,255,.07)', 'rgba(0,0,0,.07)', 'Dividers inside cards (bottom edge of the card header).'),
+      color('line', 'rgba(255,255,255,.11)', 'rgba(0,0,0,.10)', 'Control strokes and keycaps.'),
+      color('accent', '#8B93FF', '#4F57D9', 'Brand and interaction: links, primary buttons, selected controls.'),
+      color('status-attention', '#F2A33A', '#B45309', 'Needs you: status icons and the “waiting on your reply” bar.'),
+      color('status-attention-ring', 'rgba(242,163,58,.45)', 'rgba(180,83,9,.32)', 'Stroke for needs-you cards; focused cards get it too.', 'New'),
+      color('status-active', '#6EA0FF', '#2563EB', 'In progress. The active hue only ever means this.'),
+      color('status-done', '#45C07F', '#15803D', 'Done.'),
+      color('danger', '#F87171', '#DC2626', 'Delete and error.')
     ];
 
     const iosColors = [
-      color('surface-canvas', '#000000', '#FFFFFF', '页面底色、终端页和对话视图底色。'),
-      color('surface-grouped', '#000000', '#F2F2F7', 'inset grouped 列表和卡片组的底色。'),
-      color('surface-card', '#1C1C1E', '#FFFFFF', '卡片、分组行、对话气泡（用户消息）。'),
-      color('fg', '#FFFFFF', '#000000', '主文字。'),
-      color('fg-muted', 'rgba(235,235,245,.62)', 'rgba(60,60,67,.72)', '次要文字。'),
-      color('fg-subtle', 'rgba(235,235,245,.48)', 'rgba(60,60,67,.62)', '第三级文字。'),
-      color('line-hair', 'rgba(84,84,88,.55)', 'rgba(60,60,67,.22)', '0.5pt 分隔线，只用在分组卡片内部。'),
-      color('accent', '#8B93FF', '#4F57D9', '品牌与交互，和桌面一致。'),
-      color('status-attention', '#FF9F0A', '#C2410C', '等你处理（iOS 系统橙）。'),
-      color('status-active', '#0A84FF', '#007AFF', '进行中（iOS 系统蓝）。'),
-      color('status-done', '#30D158', '#248A3D', '已完成（iOS 系统绿）。'),
-      color('surface-glass', 'rgba(38,38,42,.66)', 'rgba(250,250,252,.78)', '浮在内容上方的控件：导航栏按钮、标签栏、输入框、分段控件。'),
-      color('line-glass', 'rgba(255,255,255,.16)', 'rgba(0,0,0,.08)', '玻璃的 0.5pt 边。')
+      color('surface-canvas', '#000000', '#FFFFFF', 'Page base, terminal page and chat view base.'),
+      color('surface-grouped', '#000000', '#F2F2F7', 'Base for inset grouped lists and card groups.'),
+      color('surface-card', '#1C1C1E', '#FFFFFF', 'Cards, grouped rows, chat bubbles (user messages).'),
+      color('fg', '#FFFFFF', '#000000', 'Primary text.'),
+      color('fg-muted', 'rgba(235,235,245,.62)', 'rgba(60,60,67,.72)', 'Secondary text.'),
+      color('fg-subtle', 'rgba(235,235,245,.48)', 'rgba(60,60,67,.62)', 'Tertiary text.'),
+      color('line-hair', 'rgba(84,84,88,.55)', 'rgba(60,60,67,.22)', '0.5pt divider, used only inside grouped cards.'),
+      color('accent', '#8B93FF', '#4F57D9', 'Brand and interaction, same as desktop.'),
+      color('status-attention', '#FF9F0A', '#C2410C', 'Needs you (iOS system amber).'),
+      color('status-active', '#0A84FF', '#007AFF', 'In progress (iOS system tint).'),
+      color('status-done', '#30D158', '#248A3D', 'Done (iOS system success hue).'),
+      color('surface-glass', 'rgba(38,38,42,.66)', 'rgba(250,250,252,.78)', 'Controls floating above content: nav bar buttons, tab bar, inputs, segmented controls.'),
+      color('line-glass', 'rgba(255,255,255,.16)', 'rgba(0,0,0,.08)', '0.5pt glass edge.')
     ];
 
     const sample = (size, lh, weight, family) => 'flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: ' + size + 'px; line-height: ' + lh + 'px; font-weight: ' + (weight || 400) + ';' + (family ? ' font-family: ' + family + ';' : '');
@@ -282,22 +282,22 @@ class Component extends DCLogic {
     ];
 
     const tile = (r, w, h) => 'display: block; width: ' + (w || 88) + 'px; height: ' + (h || 64) + 'px; border-radius: ' + (typeof r === 'number' ? r + 'px' : r) + '; background: #EEF0FF; box-shadow: inset 0 0 0 1.5px #4F57D9;';
-    // 决策 0056：外层 → 内层一律减 6（同心）；同级表面同一档；固定高度控件一律胶囊。
+    // Decision 0056: outer to inner always minus 6 (concentric); sibling surfaces share one step; fixed-height controls are always capsules.
     const webRadius = [
-      { name: 'panel', value: '16', usage: '窗口里浮起的表面：侧栏、主页面板、终端卡片、弹窗、命令面板。', tile: tile(16) },
-      { name: 'card', value: '12', usage: '表面里的卡片与分组：内容卡片、inset grouped、菜单、浮层、toast。', tile: tile(12) },
-      { name: 'row', value: '10', usage: 'panel − 6：侧栏与列表行、选中浅灰底。', tile: tile(10, 88, 34) },
-      { name: 'inner', value: '6', usage: 'card − 6：菜单行、卡内代码块、缩略图、键帽、行内代码。', tile: tile(6, 88, 34) },
-      { name: 'bubble', value: '24', usage: '消息气泡与消息输入框：单行即胶囊，换行后保持 24。', tile: tile(24, 88, 64) },
-      { name: 'tile', value: '22.5%', usage: '方块标记：Space 方块、图标底、复选框，按边长取比例。', tile: tile('22.5%', 40, 40) },
-      { name: 'capsule', value: 'h/2', usage: '按钮、分段控件、输入框、下拉、角标、头像、状态点。', tile: tile(17, 88, 34) }
+      { name: 'panel', value: '16', usage: 'Surfaces floating in the window: sidebar, main panel, terminal card, popups, command palette.', tile: tile(16) },
+      { name: 'card', value: '12', usage: 'Cards and groups inside surfaces: content cards, inset grouped, menus, overlays, toasts.', tile: tile(12) },
+      { name: 'row', value: '10', usage: 'panel − 6: sidebar and list rows, selected light-gray fill.', tile: tile(10, 88, 34) },
+      { name: 'inner', value: '6', usage: 'card − 6: menu rows, code blocks inside cards, thumbnails, keycaps, inline code.', tile: tile(6, 88, 34) },
+      { name: 'bubble', value: '24', usage: 'Message bubbles and message input: a single line is a capsule; stays 24 when wrapping.', tile: tile(24, 88, 64) },
+      { name: 'tile', value: '22.5%', usage: 'Square marks: Space tiles, icon backgrounds, checkboxes; proportional to side length.', tile: tile('22.5%', 40, 40) },
+      { name: 'capsule', value: 'h/2', usage: 'Buttons, segmented controls, inputs, dropdowns, badges, avatars, status dots.', tile: tile(17, 88, 34) }
     ];
     const iosRadius = [
-      { name: 'capsule', value: 'h/2', usage: '按钮、分段控件、玻璃控件。', tile: tile(22, 88, 44) },
-      { name: 'card', value: '14', usage: '卡内的小卡片、输入框外壳。', tile: tile(14) },
-      { name: 'grouped', value: '22', usage: 'inset grouped、状态卡片、请求卡片。', tile: tile(22) },
-      { name: 'sheet', value: '38', usage: 'sheet 顶部圆角。', tile: tile(38, 88, 76) },
-      { name: 'concentric', value: '外−内', usage: '卡内控件 = 22 − 内边距。', tile: tile(12) }
+      { name: 'capsule', value: 'h/2', usage: 'Buttons, segmented controls, glass controls.', tile: tile(22, 88, 44) },
+      { name: 'card', value: '14', usage: 'Small cards inside cards, input shells.', tile: tile(14) },
+      { name: 'grouped', value: '22', usage: 'Inset grouped, status cards, request cards.', tile: tile(22) },
+      { name: 'sheet', value: '38', usage: 'Sheet top corner radius.', tile: tile(38, 88, 76) },
+      { name: 'concentric', value: 'outer−inner', usage: 'Control inside a card = 22 − padding.', tile: tile(12) }
     ];
 
     const demo = (dark) => {
@@ -311,7 +311,7 @@ class Component extends DCLogic {
       const fg3 = dark ? '#8B8B95' : '#5F5F69';
       const box = (bg, sh) => 'border-radius: 10px; background: ' + bg + '; box-shadow: ' + sh + '; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px;';
       return {
-        title: dark ? '深色（elevation medium）' : '浅色',
+        title: dark ? 'Dark (elevation medium)' : 'Light',
         frame: 'border-radius: 12px; background: ' + g + '; padding: 16px 16px 20px; display: flex; flex-direction: column; gap: 12px;',
         label: 'font-size: 12px; font-weight: 600; color: ' + fg3 + ';',
         cap: 'font-family: \'JetBrains Mono\', monospace; font-size: 12px; font-weight: 500; color: ' + fg + ';',
@@ -320,62 +320,62 @@ class Component extends DCLogic {
       };
     };
     const elevDemos = [demo(true), demo(false)];
-    const elev = (name, value, usage, status) => ({ name, value, usage, status: status || '现有', chip: CHIP[status || '现有'] });
+    const elev = (name, value, usage, status) => ({ name, value, usage, status: status || 'Existing', chip: CHIP[status || 'Existing'] });
     const elevations = [
-      elev('elevation-rest', '0 0 0 1px rgba(255,255,255,.06)\n0 0 0 1px rgba(0,0,0,.06)', '非焦点卡片：只有中性细线。', '新增'),
-      elev('elevation-lift', 'inset 0 1px 0 rgba(255,255,255,.05), 0 0 0 1px rgba(255,255,255,.10), 0 10px 28px rgba(0,0,0,.55)\n0 0 0 1px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.05), 0 8px 24px rgba(0,0,0,.08)', '焦点卡片。', '新增'),
-      elev('elevation-overlay', '0 10px 30px -6px rgba(0,0,0,.6), 0 4px 10px -2px rgba(0,0,0,.45)\n0 8px 24px -6px rgba(0,0,0,.14), 0 2px 6px -2px rgba(0,0,0,.1)', '菜单、下拉、提示、toast。'),
-      elev('elevation-modal', '0 24px 70px -12px rgba(0,0,0,.55), 0 8px 22px -8px rgba(0,0,0,.4)\n0 24px 70px -18px rgba(0,0,0,.22)', '对话框、命令面板。'),
-      elev('elevation-floating（iOS）', '0 8px 30px rgba(0,0,0,.25)', '悬浮玻璃件：标签栏。')
+      elev('elevation-rest', '0 0 0 1px rgba(255,255,255,.06)\n0 0 0 1px rgba(0,0,0,.06)', 'Unfocused card: neutral hairline only.', 'New'),
+      elev('elevation-lift', 'inset 0 1px 0 rgba(255,255,255,.05), 0 0 0 1px rgba(255,255,255,.10), 0 10px 28px rgba(0,0,0,.55)\n0 0 0 1px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.05), 0 8px 24px rgba(0,0,0,.08)', 'Focused card.', 'New'),
+      elev('elevation-overlay', '0 10px 30px -6px rgba(0,0,0,.6), 0 4px 10px -2px rgba(0,0,0,.45)\n0 8px 24px -6px rgba(0,0,0,.14), 0 2px 6px -2px rgba(0,0,0,.1)', 'Menus, dropdowns, tooltips, toasts.'),
+      elev('elevation-modal', '0 24px 70px -12px rgba(0,0,0,.55), 0 8px 22px -8px rgba(0,0,0,.4)\n0 24px 70px -18px rgba(0,0,0,.22)', 'Dialogs, command palette.'),
+      elev('elevation-floating(iOS)', '0 8px 30px rgba(0,0,0,.25)', 'Floating glass piece: tab bar.')
     ];
 
-    const lay = (name, value, usage, status) => ({ name, value, usage, status: status || '现有', chip: CHIP[status || '现有'] });
+    const lay = (name, value, usage, status) => ({ name, value, usage, status: status || 'Existing', chip: CHIP[status || 'Existing'] });
     const webLayout = [
-      lay('pane-gap', '6 / 4', '卡片之间的间距；超过 4 个窗格时收到 4。', '新增'),
-      lay('shell-gap', '8', '工作区和窗口边、侧栏之间的间距（原来也管窗格间距）。', '调整'),
-      lay('page-x', '24', '页面内容的左右内边距。'),
-      lay('panel-p', '16', '分组卡片的内边距。'),
-      lay('row', '36', '列表和菜单行最小高度。'),
-      lay('row-comfy', '44', '带描述的设置行。'),
-      lay('pane-head', '34', '卡片头部高度。', '新增'),
-      lay('control', '26 / 34 / 40 / 48', '按钮高度 sm / default / lg / xl。')
+      lay('pane-gap', '6 / 4', 'Gap between cards; drops to 4 when there are more than 4 panes.', 'New'),
+      lay('shell-gap', '8', 'Gap between the workspace and the window edge, and the sidebar (this used to also govern pane gap).', 'Changed'),
+      lay('page-x', '24', 'Left and right padding of page content.'),
+      lay('panel-p', '16', 'Padding of grouped cards.'),
+      lay('row', '36', 'Minimum height of list and menu rows.'),
+      lay('row-comfy', '44', 'Settings rows with descriptions.'),
+      lay('pane-head', '34', 'Card header height.', 'New'),
+      lay('control', '26 / 34 / 40 / 48', 'Button heights sm / default / lg / xl.')
     ];
     const iosLayout = [
-      lay('hit-target', '44', '最小可点区域。'),
-      lay('gutter', '16', '列表和分区的屏幕边距。'),
-      lay('bar-height', '54', '导航栏高度（行内标题）。'),
-      lay('bar-button', '44', '导航栏玻璃圆按钮直径。'),
-      lay('segmented', '32 / 28', '分段控件轨道 / 滑块高度。'),
-      lay('grouped-radius', '22', '分组卡片圆角。'),
-      lay('tab-bar', '62', '悬浮标签栏高度。'),
-      lay('sheet-radius', '38', 'sheet 顶部圆角。')
+      lay('hit-target', '44', 'Minimum tap area.'),
+      lay('gutter', '16', 'Screen margin for lists and sections.'),
+      lay('bar-height', '54', 'Nav bar height (inline title).'),
+      lay('bar-button', '44', 'Diameter of round glass nav bar buttons.'),
+      lay('segmented', '32 / 28', 'Segmented control track / thumb height.'),
+      lay('grouped-radius', '22', 'Grouped card corner radius.'),
+      lay('tab-bar', '62', 'Floating tab bar height.'),
+      lay('sheet-radius', '38', 'Sheet top corner radius.')
     ];
 
     const rules = [
       { title: 'Desktop / Web', items: [
-        '侧栏、主页面板浮在窗口内（圆角 panel 16、四周留 8），半透明材质加细描边；主区内容直接铺在画布上（决策 0055）。',
-        '窗格是卡片：圆角 panel 16（与侧栏同级），间距 pane-gap 6，只有一个窗格时也是卡片。',
-        '焦点 = surface-card + elevation-lift；非焦点 = surface-card-dim + elevation-rest，内容不降不透明度。',
-        '对话框、命令面板 = surface-card + 圆角 panel 16 + elevation-modal，背后加 fill-scrim。',
-        '设置分组是 inset grouped：fill-regular 底、圆角 card 12，行间 0.5px 细线（决策 0055）。'
+        'Sidebar and main panel float inside the window (panel radius 16, 8 margin on all sides), with a semi-transparent material and a thin stroke. Main content sits directly on the canvas (decision 0055).',
+        'Panes are cards: panel radius 16 (same level as the sidebar), pane-gap 6; a single pane is also a card.',
+        'Focused = surface-card + elevation-lift; unfocused = surface-card-dim + elevation-rest; content does not lose opacity.',
+        'Dialogs and command palette = surface-card + panel radius 16 + elevation-modal, with fill-scrim behind.',
+        'Settings groups are inset grouped: fill-regular base, card radius 12, 0.5px hairlines between rows (decision 0055).'
       ]},
       { title: 'iOS', items: [
-        '玻璃只用在浮在内容上方的控件；内容本身用不透明卡片。',
-        '列表用 inset grouped（grouped 22）；需要你处理的条目单独成卡片。',
-        '终端页铺满屏幕，不做卡片；对话视图正文用 callout 16 以上。',
-        '所有可点元素至少 44pt；按键、选项按钮都按 44 做。',
-        '字号只取第 3 节的文字样式，并检查辅助功能大字号下的排版。'
+        'Glass is only used on controls floating above content; content itself uses opaque cards.',
+        'Lists use inset grouped (grouped 22); items that need you get their own card.',
+        'Terminal page fills the screen, no card; chat view body uses callout 16 or larger.',
+        'All tappable elements are at least 44pt; keys and option buttons are also sized at 44.',
+        'Font sizes come only from the section 3 text styles; check layout at accessibility large sizes.'
       ]},
-      { title: '颜色含义（全平台）', items: [
-        '琥珀 = 等你处理；蓝 = 进行中；绿 = 已完成；灰 = 空闲。',
-        '靛蓝只给品牌和交互，不表示状态。',
-        '未读用加粗标题，不用彩色圆点。',
-        '描边只有中性细线和琥珀两种。'
+      { title: 'Color meaning (all platforms)', items: [
+        'Amber = needs you; active hue = in progress; success hue = done; neutral = idle.',
+        'The brand accent is only for brand and interaction, never status.',
+        'Unread uses bold titles, not colored dots.',
+        'Strokes come in only two kinds: neutral hairline and amber.'
       ]},
-      { title: '流程', items: [
-        '画板只用本页的值；新值先改 design-tokens，再进画板。',
-        '状态为新增 / 调整 / 废弃的 token 要开票落地到 packages/design-tokens。',
-        '平台差异（如琥珀 #F2A33A 对 #FF9F0A）只在映射表里出现。'
+      { title: 'Process', items: [
+        'Boards use only values from this page; change design-tokens first for new values, then the board.',
+        'Tokens marked New / Changed / Removed need a ticket to land in packages/design-tokens.',
+        'Platform differences (e.g. amber #F2A33A vs #FF9F0A) appear only in the mapping table.'
       ]}
     ];
 

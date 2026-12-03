@@ -1,110 +1,110 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# iOS · 快速回复（IOSQuickReply）
+# iOS · Quick reply (IOSQuickReply)
 
-- 源码：[IOSQuickReply.dc.html](../IOSQuickReply.dc.html)
-- 源码哈希：`sha256:4ad4b637b5a14336`
-- 页面标题：Sigo iOS 快速回复
-- 分组：iOS
-- 预览尺寸：390 × 844
-- 主题：dark / light
+- Source: [IOSQuickReply.dc.html](../IOSQuickReply.dc.html)
+- Source hash: `sha256:327aee78018f755a`
+- Page title: Sigo iOS Quick reply
+- Group: iOS
+- Preview size: 390 × 844
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
+| `theme` | enum | dark / light | "dark" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | — | ios | implemented | 0 |
 
-状态截图（运行 `pnpm design:render IOSQuickReply` 生成到 `docs/design/export/IOSQuickReply/`，2×，不提交）：
+State screenshots (run `pnpm design:render IOSQuickReply` into `docs/design/export/IOSQuickReply/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| 默认 | dark | `IOSQuickReply/default.dark.png` |
-| 默认 | light | `IOSQuickReply/default.light.png` |
+| default | dark | `IOSQuickReply/default.dark.png` |
+| default | light | `IOSQuickReply/default.light.png` |
 
-## 共享组件
+## Shared components
 
-不引用共享组件。
+Does not reference shared components.
 
 ## Token
 
-`--accent`、`--fg`、`--fg-on-accent`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-key`、`--line-glass`、`--line-hair`、`--status-attention`、`--surface-canvas`、`--surface-card`、`--surface-menu`、`--surface-terminal`
+`--accent`, `--fg`, `--fg-on-accent`, `--fg-subtle`, `--fg-terminal`, `--fg-terminal-dim`, `--fill-key`, `--line-glass`, `--line-hair`, `--status-attention`, `--surface-canvas`, `--surface-card`, `--surface-menu`, `--surface-terminal`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-key`、`--fill-key-active`、`--line-glass`、`--line-hair`、`--status-attention`、`--status-done`、`--surface-canvas`、`--surface-card`、`--surface-menu`、`--surface-terminal`
+Variables defined in the board itself (should move into design-tokens): `--accent`, `--fg`, `--fg-muted`, `--fg-on-accent`, `--fg-subtle`, `--fg-terminal`, `--fg-terminal-dim`, `--fill-key`, `--fill-key-active`, `--line-glass`, `--line-hair`, `--status-attention`, `--status-done`, `--surface-canvas`, `--surface-card`, `--surface-menu`, `--surface-terminal`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
 - “Inbox”
-- section aria-label=“快速回复 SIGO-13 收尾”
+- section aria-label=“Quick reply SIGO-13 wrap-up”
   - header
-    - “SIGO-13 收尾”
-    - “MacBook Pro · 等了 4 分钟”
-    - a → IOSTerminal “完整终端”
+    - “SIGO-13 wrap-up”
+    - “MacBook Pro · waited 4 min”
+    - a → IOSTerminal “Full terminal”
   - pre
-    - “准备在 Multica 勾选 SIGO-13 验收。Android 只验到配对页，只读 / 接管 / 输入未在真机实测。”
+    - “Ready to tick SIGO-13 in Multica for acceptance. Android only verified to the pairing page, read-only / take control / input untested on device.”
     - “?”
-    - “把它们记为「未验证项」并推进 done 吗？”
-    - “❯ 1 记为未验证，推进 done”
-    - “2 先等我在 Android 上测完”
-    - “3 其他回复…”
-  - div role=“toolbar” aria-label=“发送按键”
-    - 逐项 `{{keys}}` 为 `k`
+    - “Mark them as unverified and move to done?”
+    - “❯ 1 Mark as unverified, move to done”
+    - “2 Wait for me to finish Android testing”
+    - “3 Other reply…”
+  - div role=“toolbar” aria-label=“Send keys”
+    - each `{{keys}}` as `k`
       - button aria-label=“{{k.label}}” type=“button” “{{k.glyph}}”
-  - label “回复”
-  - input type=“text” placeholder=“或者写一句回复…”
-  - button aria-label=“发送” type=“button”
+  - label “Reply”
+  - input type=“text” placeholder=“Or type a reply…”
+  - button aria-label=“Send” type=“button”
     - svg
-  - p “按下即从这台 iPhone 送达。MacBook Pro 上会显示是谁回复的。”
-- nav aria-label=“更多操作”
-  - 逐项 `{{menu}}` 为 `m`
+  - p “Sent from this iPhone on tap. MacBook Pro shows who replied.”
+- nav aria-label=“More actions”
+  - each `{{menu}}` as `m`
     - button type=“button”
       - “{{m.label}}”
       - svg
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
 - “Inbox”
-- “快速回复 SIGO-13 收尾”
-- “SIGO-13 收尾”
-- “MacBook Pro · 等了 4 分钟”
-- “完整终端”
-- “准备在 Multica 勾选 SIGO-13 验收。Android 只验到配对页，只读 / 接管 / 输入未在真机实测。”
+- “Quick reply SIGO-13 wrap-up”
+- “SIGO-13 wrap-up”
+- “MacBook Pro · waited 4 min”
+- “Full terminal”
+- “Ready to tick SIGO-13 in Multica for acceptance. Android only verified to the pairing page, read-only / take control / input untested on device.”
 - “?”
-- “把它们记为「未验证项」并推进 done 吗？”
-- “❯ 1 记为未验证，推进 done”
-- “2 先等我在 Android 上测完”
-- “3 其他回复…”
-- “发送按键”
-- “回复”
-- “或者写一句回复…”
-- “发送”
-- “按下即从这台 iPhone 送达。MacBook Pro 上会显示是谁回复的。”
-- “更多操作”
+- “Mark them as unverified and move to done?”
+- “❯ 1 Mark as unverified, move to done”
+- “2 Wait for me to finish Android testing”
+- “3 Other reply…”
+- “Send keys”
+- “Reply”
+- “Or type a reply…”
+- “Send”
+- “Sent from this iPhone on tap. MacBook Pro shows who replied.”
+- “More actions”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-- “按 1”
-- “按 2”
-- “按 3”
-- “回车”
+- “Press 1”
+- “Press 2”
+- “Press 3”
+- “Enter”
 - “Esc”
-- “标记已读”
+- “Mark as read”
 - “M4 12.5l5 5L20 6.5”
-- “1 小时后提醒”
+- “Remind in 1 hour”
 - “M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z”
-- “在 Space 中显示”
+- “Show in Space”
 - “M3.5 4.5h17v15h-17zM12 4.5v15M12 12h8.5”
-- “静音这个终端”
+- “Mute this terminal”
 - “M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM4 4l16 16”

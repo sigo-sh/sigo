@@ -5,43 +5,43 @@ group: 视觉
 date: 2026-12
 ---
 
-# 0042 品牌标识是网点圆 S，黑白为主版
+# 0042 The brand mark is a halftone-dot circle S, with black-and-white as the primary version
 
-## 背景
+## Background
 
-Sigo 一直没有正式标识：桌面用 Electron 默认图标，托盘是代码里画的圆环占位，Web 没有 favicon，手机没配 App 图标。2026-12-02 在设计画布上经二十多轮探索定稿。
+Sigo never had an official mark. The desktop used the Electron default icon, the tray used a placeholder ring drawn in code, the Web had no favicon, and the phone had no app icon. On 2026-12-02 the mark was finalized on the design canvas after more than twenty rounds of exploration.
 
-## 决定
+## Decision
 
-标识是「网点圆 S」：一个圆形网点阵，点大小按离 S 的远近柔和渐变，S 从网点里浮出来。定稿画板是 [`BrandHalftone.dc.html`](../BrandHalftone.dc.html)（品牌 · Sigo 标识（定稿）），彩色版画板是 [`BrandColor.dc.html`](../BrandColor.dc.html)（品牌 · 标识星云彩色版）。参数以画板源码为准，代码里唯一的实现是 `packages/brand`，各端资产由 `pnpm brand:generate` 从它导出。
+The mark is the "halftone-dot circle S": a circular grid of halftone dots, where the dot size fades softly with distance from the S, and the S floats out of the dots. The finalized board is [`BrandHalftone.dc.html`](../BrandHalftone.dc.html) (Brand · Sigo mark (final)). The color version board is [`BrandColor.dc.html`](../BrandColor.dc.html) (Brand · mark nebula color version). Parameters follow the board source. The only implementation in code is `packages/brand`, and per-platform assets are exported from it by `pnpm brand:generate`.
 
-定稿参数（24 × 24 单位画布，圆心 (12, 12)）：
+Finalized parameters (24 × 24 unit canvas, center at (12, 12)):
 
-- 几何 S：上下两个半径 3.9 的圆各走 270°，圆心 (12, 8.1) 与 (12, 15.9)。
-- 13 × 13 方格网点，格距 20 / 12。
-- 对比 0.55：`fall = 3.8 − 1.5c`、`gamma = 0.95 + 1.1c`、点半径下限 `lo = 0.12 − 0.06c`、上限 `hi = 0.46 + 0.05c`（乘格距）；`k = (1 − dS / fall)^gamma`。
-- 旋臂 0.12：S 两头沿同一方向外绕（−45° 起 115°，半径 5.5 → 8.9，中心对称两条），`k = max(k, 0.12 · (1 − dArm / 2.4)^gamma)`。
-- 所有点都在半径 10.5 的圆内（点中心到圆心距离 + 点半径 ≤ 10.5）；背景点靠边按 `smoothstep((10.5 − dc) / 3.2)` 渐隐，S 上的点基本不受影响。主版共 97 个点。
-- 小尺寸版（32px 及以下）：六边形格距 2.6，只留离 S 不到 1.5 的点（半径 1.05，共 21 个），加半径 10.5 上 20 个外环点（半径 0.75）。外环点圆心在 10.5 上，点伸到 11.25，是「所有点在半径 10.5 的圆内」唯一的例外：小尺寸下外环本身就是那个圆，仍不出 24 单位画布。
-- 字标：大写 `SIGO`，JetBrains Mono 600，字距 0.32em。
+- Geometric S: two circles of radius 3.9 each sweep 270°, with centers at (12, 8.1) and (12, 15.9).
+- A 13 × 13 square grid of dots, with grid spacing 20 / 12.
+- Contrast 0.55: `fall = 3.8 − 1.5c`, `gamma = 0.95 + 1.1c`, dot radius lower bound `lo = 0.12 − 0.06c`, upper bound `hi = 0.46 + 0.05c` (multiplied by grid spacing); `k = (1 − dS / fall)^gamma`.
+- Swirl arms 0.12: the two ends of the S wrap outward in the same direction (from −45° to 115°, radius 5.5 → 8.9, two centrally symmetric arms), `k = max(k, 0.12 · (1 − dArm / 2.4)^gamma)`.
+- All dots lie inside a circle of radius 10.5 (distance from dot center to circle center + dot radius ≤ 10.5). Background dots near the edge fade out with `smoothstep((10.5 − dc) / 3.2)`, and dots on the S are essentially unaffected. The main version has 97 dots in total.
+- Small-size version (32px and below): hexagonal grid spacing 2.6, keeping only dots within 1.5 of the S (radius 1.05, 21 in total), plus 20 outer-ring dots (radius 0.75) on the 10.5 circle. The outer-ring dot centers lie on 10.5 and extend to 11.25. This is the only exception to "all dots inside the radius-10.5 circle": at small sizes the outer ring is that circle itself, and it still stays within the 24-unit canvas.
+- Wordmark: uppercase `SIGO`, JetBrains Mono 600, letter-spacing 0.32em.
 
-使用场景：
+Usage:
 
-- **黑白主版是默认**：浅底黑点、深底白点。菜单栏托盘必须用黑白模板图（macOS 由系统按菜单栏深浅着色），favicon 用小尺寸版单色并跟随标签栏深浅。
-- **星云彩色版**只用于深色场景：应用图标（macOS、iOS、Android）、apple-touch-icon、启动画面、官网首屏。按点相对圆心的方位取色，从左上起绕一圈 `#5B63F0 → #8B5CF6 → #EC4899 → #22D3EE → #5B63F0`；深底向白提亮 `k · 0.55`，浅底向 `#111113` 压 `k · 0.35`；小尺寸版用单色 `#B9A6FF`。
+- **The black-and-white primary version is the default**: black dots on light backgrounds, white dots on dark backgrounds. The menu-bar tray must use a black-and-white template image (macOS tints it to match the menu bar's light or dark appearance). The favicon uses the single-color small-size version and follows the light or dark tab bar.
+- **The nebula color version** is used only in dark contexts: app icons (macOS, iOS, Android), apple-touch-icon, launch screens, and the hero section of the official site. Colors are chosen by each dot's direction from the center, going around clockwise from the upper left: `#5B63F0 → #8B5CF6 → #EC4899 → #22D3EE → #5B63F0`. On dark backgrounds, brighten toward white by `k · 0.55`; on light backgrounds, darken toward `#111113` by `k · 0.35`. The small-size version uses the single color `#B9A6FF`.
 
-品牌画板画的是标识本身，配色是资产固定色，不跟深浅主题走，所以「品牌 ·」分组不受 `design:check` 字面色值检查约束。
+The brand board depicts the mark itself. Its colors are fixed asset colors that do not follow the light or dark theme, so the "Brand ·" group is not subject to the `design:check` literal color-value check.
 
-## 理由
+## Rationale
 
-网点阵对应终端字符格，S 从点里浮出来对应「从一堆终端里认出要接续的那个」。单色在菜单栏、favicon、深浅两种界面里都成立；彩色只在深底上加辨识度。
+The dot grid corresponds to terminal character cells. The S floating out of the dots corresponds to "recognizing the one to pick up among many terminals". The single color works in the menu bar, as a favicon, and in both light and dark interfaces. Color only adds recognizability on dark backgrounds.
 
-被否掉的方向：吉祥物、玻璃质感、积木多色、给 S 加眼睛、强对比（太硬）、过度渐变（S 认不出）、点散出圆外或圆边有孤点、缺口。
+Rejected directions: a mascot, glass texture, multi-color blocks, adding eyes to the S, strong contrast (too harsh), excessive gradients (the S becomes unrecognizable), dots scattering outside the circle or stray dots on the edge, and gaps.
 
-## 被替代的旧决定
+## Superseded old decisions
 
-无。托盘原先的「圆环加中心点」是占位图形，不是决策。
+None. The tray's earlier "ring with a center dot" was a placeholder graphic, not a decision.
 
-## 对应检查规则
+## Corresponding check rules
 
-`packages/brand` 单测：主版 97 点且全部在半径 10.5 的圆内、小尺寸版 21 + 20 点、网点路径和星云色与定稿画板逐字一致。
+`packages/brand` unit tests: the main version has 97 dots, all inside the radius-10.5 circle; the small-size version has 21 + 20 dots; and dot paths and nebula colors match the finalized board character for character.

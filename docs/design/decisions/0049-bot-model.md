@@ -5,66 +5,66 @@ group: Bots（2026-12-03 定）
 date: 2026-12-03
 ---
 
-# 0049 Bot 模型：一种 Bot、单会话、任务与 Run 两层
+# 0049 Bot model: one kind of Bot, a single session, and two layers of tasks and Runs
 
-## 背景
+## Background
 
-SIGO-309 的 PRD 提出 Sigo Bots：一种常驻的 agent，能接外部事件、派 agent 干活，并交回可验收的结果。参考产品有两类：
+The PRD in SIGO-309 proposes Sigo Bots: a resident agent that receives external events, dispatches agents to do work, and hands back verifiable results. There are two kinds of reference products:
 
-- Orca 的 Bot 跟着一台电脑走，一个 Bot 可以有多个会话；
-- Grok Bot 是在线的聊天对象，一个 Bot 只有一个会话。
+- Orca's Bot follows a computer, and one Bot can have multiple sessions;
+- Grok Bot is an always-on chat partner, and one Bot has only one session.
 
-开画板之前，需要先定下 Bot 的分类、会话结构和工作单元。
+Before drawing the boards, we first need to settle the Bot's classification, session structure, and unit of work.
 
-## 决定
+## Decision
 
-- **只有一种 Bot。**运行环境是 Bot 的一个属性：本机或云环境。不分「本地 Bot」和「云 Bot」两类。云环境在模型上就是一个环境（Environment）。
-- **Bot 的大脑跟着运行环境走。**大脑负责对话、记忆、接收触发和派活。
-  - 本机 Bot 的大脑在用户电脑上，由 Companion 托管；
-  - 云 Bot 的大脑在用户自己的云环境里。
-  - 对话和代码上下文都不经过 Sigo 后端。本机离线时，外部事件由中继排队。
-- **一个 Bot 只有一个会话**，学 Grok，不做多个侧对话。
-- **工作单元分两层：**
-  - **任务**：用户能看到。带编号（`#41`），字段有标题、来源、验收标准、状态、待你回答的问题、交付证据和 PR。
-  - **Run**：一个 Agent 会话，也就是现有的「工作树 + 终端 + agent」，生命周期归 core。
-  - 一个任务可以挂多个 Run，用于重试、并行尝试、复现和修复分开做。界面上不出现「Run」这个词；一个任务只有一个 Run 时，不展示 Run 这一层。
-- **任务状态：**计划中、进行中、等待中、等你处理、已完成、已取消。
-  - 等待中指等外部条件，包括 CI、review、本机上线、额度。
-  - 等你处理分三种类型：提问、护栏审批、待验收。
-  - 不设「出错」状态。Run 失败先由 Bot 重试；重试解决不了，再升级为等你处理。
-- **代答：**Run 卡住提问时，先交给 Bot，由 Bot 在授权档位内回答。
-  - 档位：「只读，什么都问我」「常规问题替我答」（默认）「除护栏外全替我答」。
-  - Bot 答不了或超出授权时，才升级给用户。护栏审批一律由用户处理。
-- **Bot 的工作以任务为单位进入 Inbox。**一个任务一行，带 Bot 头像，下面的 Run 不单独成行。
+- **There is only one kind of Bot.** The runtime environment is an attribute of the Bot: local machine or cloud environment. There is no split into "local Bot" and "cloud Bot". In the model, a cloud environment is just an environment (Environment).
+- **The Bot's brain follows its runtime environment.** The brain handles conversation, memory, receiving triggers, and dispatching work.
+  - A local Bot's brain runs on the user's computer, hosted by Companion;
+  - A cloud Bot's brain runs in the user's own cloud environment.
+  - Conversation and code context never pass through the Sigo backend. When the local machine is offline, external events are queued by the relay.
+- **A Bot has only one session.** This follows Grok, with no side conversations.
+- **The unit of work has two layers:**
+  - **Task**: visible to the user. It has a number (`#41`) and fields for title, source, acceptance criteria, status, questions waiting for your answer, delivery evidence, and PR.
+  - **Run**: one Agent session, that is, the existing "worktree + terminal + agent". Its lifecycle belongs to core.
+  - A task can attach multiple Runs, for retries, parallel attempts, and keeping reproduction and fixes separate. The word "Run" does not appear in the UI. When a task has only one Run, that layer is not shown.
+- **Task statuses:** planned, in progress, waiting, waiting on you, completed, cancelled.
+  - Waiting means waiting on an external condition, including CI, review, local release, and quota.
+  - Waiting on you has three types: a question, a guardrail approval, and acceptance pending.
+  - There is no "error" status. When a Run fails, the Bot retries first. Only if retrying cannot resolve it does it escalate to waiting on you.
+- **Proxy answers:** when a Run stops to ask a question, the question goes to the Bot first, and the Bot answers within the authorized level.
+  - Levels: "read-only, ask me about everything", "answer routine questions for me" (default), and "answer for me except guardrails".
+  - Only when the Bot cannot answer or the answer exceeds its authorization is the question escalated to the user. Guardrail approvals are always handled by the user.
+- **The Bot's work enters the Inbox per task.** One task is one row, with the Bot's avatar. Runs under it do not get their own rows.
 
-| 任务状态       | Inbox 分组 |
-| -------------- | ---------- |
-| 等你处理       | 等你处理   |
-| 进行中、等待中 | 进行中     |
-| 已完成（未读） | 已完成     |
-| 计划中、已取消 | 不进入     |
+| Task status          | Inbox group    |
+| -------------------- | -------------- |
+| Waiting on you       | Waiting on you |
+| In progress, waiting | In progress    |
+| Completed (unread)   | Completed      |
+| Planned, cancelled   | Not shown      |
 
-- **Bot 跑出来的 Space 默认不进 Spaces 列表。**入口是会话里的卡片和 Bot 主页里的任务。
+- **Spaces created by a Bot do not appear in the Spaces list by default.** The entry points are the cards in the session and the tasks on the Bot's home page.
 
-## 理由
+## Rationale
 
-- **只有一种 Bot：**从本机免费升级到云环境时，只需迁移整个 Bot，不用重建。这也是付费入口。
-- **大脑跟着环境走：**守住端到端加密的边界。代价是本机 Bot 离线时没法即时对话，这个代价在界面上说清楚，同时它也是付费点。
-- **单会话：**用户开口前不用先挑「在哪个对话里说」。每个任务各自的上下文已经在对应的 Run 里，所以不需要侧对话。
-- **两层模型：**它满足同类系统需要拆层的四个条件：
-  1. 一个任务对应多次执行；
-  2. 任务在执行开始前就存在；
-  3. 任务在执行结束后还要继续存在；
-  4. 验收和拍板是针对任务的，不是针对某一次执行。
+- **Only one kind of Bot:** moving from local to cloud only requires migrating the whole Bot, not rebuilding it. This is also the paid entry point.
+- **The brain follows the environment:** this keeps the end-to-end encryption boundary intact. The cost is that a local Bot cannot chat in real time while offline. The interface states this cost clearly, and it is also a paid feature.
+- **Single session:** users do not have to choose "which conversation to speak in" before they start. Each task's context already lives in its own Run, so side conversations are not needed.
+- **Two-layer model:** it meets the four conditions that call for splitting a layer in systems like this:
+  1. one task corresponds to multiple executions;
+  2. the task exists before execution starts;
+  3. the task must keep existing after execution ends;
+  4. acceptance and sign-off apply to the task, not to a single execution.
 
-  这样拆也和「core 持有终端生命周期」的边界对齐。
+  This split also aligns with the boundary that "core owns the terminal lifecycle".
 
-- **代答：**Bot 替用户挡掉大部分打断，「拍板」只留给真正需要人的事。
+- **Proxy answers:** the Bot absorbs most interruptions for the user, so "sign-off" is left only for things that truly need a human.
 
-## 被替代的旧决定
+## Superseded old decisions
 
-无。SIGO-309 PRD 中的「Run 详情加『决策 / 证据』分段」，由 [0050](./0050-bot-chat-and-cards.md) 取代。
+None. The "Decisions / Evidence" segment added to the Run details in the SIGO-309 PRD is replaced by [0050](./0050-bot-chat-and-cards.md).
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无，靠设计评审。讨论记录见 SIGO-309 的「界面讨论定稿」评论。
+Pending check: none yet; relies on design review. The discussion record is in the "interface discussion final" comment on SIGO-309.

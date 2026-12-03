@@ -5,24 +5,24 @@ group: 连接与账号
 date: 2026-11
 ---
 
-# 0001 账号登录方式
+# 0001 Account login providers
 
-## 背景
+## Context
 
-Sigo 的跨设备访问要有账号。
+Cross-device access in Sigo requires an account.
 
-## 决定
+## Decision
 
-用户用 better-auth 账号登录：Desktop 和 Web 提供 GitHub、Google；iOS 另加 Sign in with Apple。
+Users sign in to their account with better-auth: Desktop and Web offer GitHub and Google; iOS adds Sign in with Apple.
 
-## 理由
+## Rationale
 
-iOS 另加 Sign in with Apple，依据是 App Store 审核指南 4.8。
+iOS adds Sign in with Apple, based on App Store Review Guideline 4.8.
 
-## 被替代的旧决定
+## Superseded decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending checks: no automated check yet; relies on design review.

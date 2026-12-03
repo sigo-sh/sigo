@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Desktop · Bot 会话</title>
+<title>Desktop · Bot session</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
@@ -16,13 +16,13 @@ body{margin:0}
 </style>
 </helmet>
 <div class="{{themeClass}}" style="position: relative; width: 100%; height: 900px; overflow: hidden; background: var(--surface-ground); color: var(--fg); font-family: var(--font-sans); font-size: 13px; line-height: 20px; -webkit-font-smoothing: antialiased">
-  <!-- 侧栏沿用 DeskShell 的 Bots 段；主区换成 Bot 会话，盖住外壳的窗格区 -->
+  <!-- Sidebar reuses DeskShell's Bots section; main area swaps in the Bot session, covering the shell's pane area -->
   <div style="position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); isolation: isolate">
     <dc-import name="DeskShell" theme="{{theme}}" platform="{{platform}}" bots="{{shellBots}}" bot-selected="Iris" hint-size="100%,900px"></dc-import>
   </div>
 
-  <!-- 主区按决策 0055：无包边卡片，工具栏浮在内容上（名字胶囊 + 圆形工具按钮），正文最宽 680，输入框是浮起胶囊（MessageComposer） -->
-  <main aria-label="Iris 的会话" style="position: absolute; top: 0; right: 0; bottom: 0; left: 288px; display: flex; background: var(--surface-canvas)">
+  <!-- Main area per decision 0055: no framed card; toolbar floats over content (name capsule + round tool buttons); body max width 680; input is a floating capsule (MessageComposer) -->
+  <main aria-label="Iris session" style="position: absolute; top: 0; right: 0; bottom: 0; left: 288px; display: flex; background: var(--surface-canvas)">
     <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
       <header style="height: 52px; flex: none; display: flex; align-items: center; justify-content: center; position: relative; padding: 0 16px">
         <button type="button" aria-expanded="{{panelOpen}}" aria-controls="bot-home" style="{{pillStyle}}">
@@ -31,7 +31,7 @@ body{margin:0}
           <span style="font-size: 12px; font-weight: 400; color: var(--fg-subtle)">{{pillNote}}</span>
         </button>
         <span style="position: absolute; right: 16px; display: flex; gap: 8px">
-          <button type="button" aria-label="主页" aria-pressed="{{panelOpen}}" aria-controls="bot-home" style="{{toolBtn}}">
+          <button type="button" aria-label="Home" aria-pressed="{{panelOpen}}" aria-controls="bot-home" style="{{toolBtn}}">
             <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2"></rect><path d="M10 3v10"></path></svg>
           </button>
         </span>
@@ -39,15 +39,15 @@ body{margin:0}
 
       <div style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end">
         <div style="width: 100%; max-width: 680px; margin: 0 auto; box-sizing: border-box; padding: 0 32px 16px; display: flex; flex-direction: column; gap: 16px; font-size: 15px; line-height: 23px">
-          <div style="align-self: flex-end; max-width: 78%; padding: 9px 15px; border-radius: var(--radius-bubble); background: var(--fill-regular)">Linear 上 ENG-212：Safari 里支付按钮点了没反应，修一下。</div>
-          <p style="margin: 0">收到，建成任务 <span style="font-family: var(--font-mono); font-size: 13px; color: var(--fg-muted)">#41</span>。先复现，再修，修完把证据一起给你。</p>
-          <p style="margin: 0">修好了。根因是 Safari 对 click 的延迟合成，改成 pointerup 触发。VoiceOver 那条没有自动化，要你看一眼。</p>
+          <div style="align-self: flex-end; max-width: 78%; padding: 9px 15px; border-radius: var(--radius-bubble); background: var(--fill-regular)">Linear ENG-212: the pay button in Safari does nothing when clicked; please fix.</div>
+          <p style="margin: 0">Got it, created task <span style="font-family: var(--font-mono); font-size: 13px; color: var(--fg-muted)">#41</span>. Reproducing first, then fixing, and I will send the evidence with the fix.</p>
+          <p style="margin: 0">Fixed. Root cause: Safari click delay; switched to pointerup. The VoiceOver check has no automation, so please take a look.</p>
           <dc-import name="BotDecisionCard" theme="{{theme}}" platform="desk" kind="delivery" state="open" preview="ready" hint-size="100%,560px"></dc-import>
           <button type="button" aria-expanded="false" style="align-self: flex-start; height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg-muted); font: inherit; font-size: 13px; line-height: 18px">
-            工作了 6m
+            Worked 6m
             <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"></path></svg>
           </button>
-          <p style="margin: 0">另外 <span style="font-family: var(--font-mono); font-size: 13px; color: var(--fg-muted)">#43</span> 的索引迁移要动生产库，按护栏得你批准：</p>
+          <p style="margin: 0">Also, <span style="font-family: var(--font-mono); font-size: 13px; color: var(--fg-muted)">#43</span> index migration touches the production database, so your approval is needed under the guardrail:</p>
           <dc-import name="BotDecisionCard" theme="{{theme}}" platform="desk" kind="guardrail" state="open" hint-size="100%,220px"></dc-import>
         </div>
       </div>
@@ -56,40 +56,40 @@ body{margin:0}
         <sc-if value="{{isOffline}}" hint-placeholder-val="{{ false }}">
           <div role="status" style="height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 16px; border-radius: var(--radius-capsule); background: var(--fill-regular); font-size: 13px; color: var(--fg-muted)">
             <span aria-hidden="true" style="width: 7px; height: 7px; flex: none; border-radius: var(--radius-capsule); border: 1.5px solid var(--fg-subtle); box-sizing: border-box"></span>
-            <span style="flex: 1">MacBook 离线 · 2 个事件排队，上线后接着干</span>
-            <button type="button" style="height: 28px; padding: 0 14px; border: 0; border-radius: var(--radius-capsule); background: var(--surface-float); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair); color: var(--fg); font: inherit; font-size: 12px; font-weight: 600">移到云环境</button>
+            <span style="flex: 1">MacBook offline · 2 events queued; resumes when back online</span>
+            <button type="button" style="height: 28px; padding: 0 14px; border: 0; border-radius: var(--radius-capsule); background: var(--surface-float); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair); color: var(--fg); font: inherit; font-size: 12px; font-weight: 600">Move to cloud</button>
           </div>
         </sc-if>
         <sc-if value="{{isLocked}}" hint-placeholder-val="{{ false }}">
-          <section aria-label="Iris 已暂停" style="display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: var(--radius-card); background: var(--surface-float); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair)">
+          <section aria-label="Iris paused" style="display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: var(--radius-card); background: var(--surface-float); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair)">
             <div style="display: flex; align-items: flex-start; gap: 12px">
               <span aria-hidden="true" style="width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg-muted)">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="7" width="10" height="7" rx="1.5"></rect><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"></path></svg>
               </span>
               <span style="flex: 1; display: flex; flex-direction: column; gap: 2px">
-                <span style="font-size: 14px; font-weight: 600">本月云时长用完，Iris 已暂停</span>
-                <span style="font-size: 13px; line-height: 19px; color: var(--fg-muted)">新事件会排队，1 月 1 日恢复。历史、任务、交付证据和终端照常能看。</span>
+                <span style="font-size: 14px; font-weight: 600">Monthly cloud time used up; Iris paused</span>
+                <span style="font-size: 13px; line-height: 19px; color: var(--fg-muted)">New events are queued and resume on Jan 1. History, tasks, delivery evidence and terminals stay viewable.</span>
               </span>
             </div>
             <div style="display: flex; justify-content: flex-end; gap: 8px">
-              <button type="button" style="height: 30px; padding: 0 16px; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg); font: inherit; font-size: 13px; font-weight: 500">查看套餐</button>
-              <button type="button" style="height: 30px; padding: 0 16px; border: 0; border-radius: var(--radius-capsule); background: var(--accent); color: var(--fg-on-accent); font: inherit; font-size: 13px; font-weight: 600">移回本机</button>
+              <button type="button" style="height: 30px; padding: 0 16px; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg); font: inherit; font-size: 13px; font-weight: 500">View plan</button>
+              <button type="button" style="height: 30px; padding: 0 16px; border: 0; border-radius: var(--radius-capsule); background: var(--accent); color: var(--fg-on-accent); font: inherit; font-size: 13px; font-weight: 600">Move back to local</button>
             </div>
           </section>
         </sc-if>
         <sc-if value="{{hasInput}}" hint-placeholder-val="{{ true }}">
           <div style="min-height: 48px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border-radius: var(--radius-capsule); background: var(--surface-float); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair)">
-            <button type="button" aria-label="添加附件" style="{{roundBtn}}">
+            <button type="button" aria-label="Add attachment" style="{{roundBtn}}">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
             </button>
             <label style="flex: 1; min-width: 0; display: flex">
-              <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">给 Iris 发消息</span>
-              <textarea rows="1" placeholder="给 Iris 派活、追问或说一句改设置" style="flex: 1; height: 23px; resize: none; border: 0; outline: none; padding: 0; background: transparent; color: var(--fg); font: inherit; font-size: 15px; line-height: 23px"></textarea>
+              <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Message Iris</span>
+              <textarea rows="1" placeholder="Assign work, ask a follow-up, or say a settings change" style="flex: 1; height: 23px; resize: none; border: 0; outline: none; padding: 0; background: transparent; color: var(--fg); font: inherit; font-size: 15px; line-height: 23px"></textarea>
             </label>
-            <button type="button" aria-label="按住说话" style="{{roundBtn}}">
+            <button type="button" aria-label="Hold to talk" style="{{roundBtn}}">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5"></rect><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"></path></svg>
             </button>
-            <button type="button" aria-label="发送" style="width: 36px; height: 36px; flex: none; display: grid; place-items: center; border: 0; border-radius: var(--radius-capsule); background: var(--fill-primary); color: var(--fg-on-primary)">
+            <button type="button" aria-label="Send" style="width: 36px; height: 36px; flex: none; display: grid; place-items: center; border: 0; border-radius: var(--radius-capsule); background: var(--fill-primary); color: var(--fg-on-primary)">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"></path></svg>
             </button>
           </div>
@@ -98,13 +98,13 @@ body{margin:0}
     </div>
 
     <sc-if value="{{hasPanel}}" hint-placeholder-val="{{ true }}">
-      <!-- 主页面板：和侧栏同一种浮起圆角面板（surface-vibrancy + elevation-sidebar），列表 inset grouped -->
-      <aside id="bot-home" aria-label="Iris 主页" style="width: 340px; flex: none; margin: 8px 8px 8px 0; display: flex; flex-direction: column; border-radius: var(--radius-panel); background: var(--surface-vibrancy); backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%); box-shadow: var(--elevation-sidebar); overflow: hidden">
+      <!-- Home panel: same floating rounded panel as the sidebar (surface-vibrancy + elevation-sidebar); lists are inset grouped -->
+      <aside id="bot-home" aria-label="Iris home" style="width: 340px; flex: none; margin: 8px 8px 8px 0; display: flex; flex-direction: column; border-radius: var(--radius-panel); background: var(--surface-vibrancy); backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%); box-shadow: var(--elevation-sidebar); overflow: hidden">
         <div style="display: flex; justify-content: flex-end; gap: 4px; padding: 10px 10px 0">
-          <button type="button" aria-label="Bot 设置" style="{{iconBtn}}">
+          <button type="button" aria-label="Bot settings" style="{{iconBtn}}">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg>
           </button>
-          <button type="button" aria-label="收起主页" style="{{iconBtn}}">
+          <button type="button" aria-label="Collapse home" style="{{iconBtn}}">
             <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
           </button>
         </div>
@@ -113,9 +113,9 @@ body{margin:0}
           <h2 style="margin: 2px 0 0; font-size: 20px; line-height: 25px; font-weight: 700">Iris</h2>
           <span style="font-size: 13px; color: var(--fg-muted)">{{homeStatus}}</span>
           <sc-if value="{{hasUsageHint}}" hint-placeholder-val="{{ false }}">
-            <span style="font-size: 12px; color: var(--fg-subtle)">云时长本月剩 20%</span>
+            <span style="font-size: 12px; color: var(--fg-subtle)">20% cloud time left this month</span>
           </sc-if>
-          <div role="tablist" aria-label="主页" style="margin-top: 8px; display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-capsule); background: var(--fill-regular)">
+          <div role="tablist" aria-label="Home" style="margin-top: 8px; display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-capsule); background: var(--fill-regular)">
             <sc-for list="{{tabs}}" as="t" hint-placeholder-count="2">
               <button type="button" role="tab" aria-selected="{{t.selected}}" style="{{t.style}}">{{t.label}}</button>
             </sc-for>
@@ -148,14 +148,14 @@ body{margin:0}
             <div style="{{groupBox}}">
               <a href="#" style="height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 12px; text-decoration: none; color: var(--fg-muted); font-size: 13px">
                 <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="var(--status-done)"></circle><path d="M5.3 8.2l1.8 1.8 3.6-3.8" fill="none" stroke="var(--surface-canvas)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-                <span style="flex: 1">已完成 12</span>
+                <span style="flex: 1">Done 12</span>
                 <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"></path></svg>
               </a>
             </div>
           </sc-if>
           <sc-if value="{{isLibrary}}" hint-placeholder-val="{{ false }}">
-            <section aria-label="交付物" style="display: flex; flex-direction: column; gap: 6px">
-              <h3 style="{{groupHead}}">交付物</h3>
+            <section aria-label="Deliverables" style="display: flex; flex-direction: column; gap: 6px">
+              <h3 style="{{groupHead}}">Deliverables</h3>
               <div style="{{groupBox}}">
                 <sc-for list="{{deliverables}}" as="d" hint-placeholder-count="4">
                   <a href="#" style="{{d.rowStyle}}">
@@ -172,8 +172,8 @@ body{margin:0}
                 </sc-for>
               </div>
             </section>
-            <section aria-label="规则与记忆" style="display: flex; flex-direction: column; gap: 6px">
-              <h3 style="{{groupHead}}">规则与记忆</h3>
+            <section aria-label="Rules and memory" style="display: flex; flex-direction: column; gap: 6px">
+              <h3 style="{{groupHead}}">Rules and memory</h3>
               <div style="{{groupBox}}">
                 <sc-for list="{{docs}}" as="f" hint-placeholder-count="2">
                   <a href="#" style="{{f.rowStyle}}">
@@ -199,7 +199,7 @@ class Component extends DCLogic {
     const theme = this.props.theme ?? 'dark';
     const panel = this.props.panel ?? 'closed';
     const env = this.props.env ?? 'online';
-    // Bot 头像：网点圆，与 DeskShell 同一算法（种子 1 = Iris，点缀色 fg-bot-1）
+    // Bot avatar: halftone circle, same algorithm as DeskShell (seed 1 = Iris, accent color fg-bot-1)
     const botDots = (seed, n) => {
       const R = 10, N = n || 7, st = (2 * R) / (N - 1), f = (v) => v.toFixed(2), out = [];
       const a = seed * 2.39996, fx = Math.cos(a), fy = Math.sin(a);
@@ -217,20 +217,20 @@ class Component extends DCLogic {
     const open = panel !== 'closed';
     const tab = (id, label) => ({ label, selected: panel === id ? 'true' : 'false',
       style: 'height: 28px; padding: 0 16px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 13px; ' + (panel === id ? 'font-weight: 600; color: var(--fg); background: var(--surface-float); box-shadow: var(--elevation-rest);' : 'color: var(--fg-muted); background: transparent;') });
-    // inset grouped 行：首行不画线，其余顶部 0.5px line-hair
+    // inset grouped row: first row draws no line; others get a 0.5px line-hair on top
     const row = (h, first) => 'height: ' + h + 'px; display: flex; align-items: center; gap: 10px; padding: 0 12px; text-decoration: none; color: var(--fg); font-size: 13px;' + (first ? '' : ' border-top: .5px solid var(--line-hair);');
     const rows = (list, h) => list.map((x, i) => Object.assign(x, { rowStyle: row(h, i === 0) }));
     const task = (k, id, title, tag) => ({ id, title, tag: tag || '', hasTag: !!tag, needs: k === 'needs', work: k === 'work', wait: k === 'wait', plan: k === 'plan' });
-    const homeStatus = env === 'localOffline' ? 'MacBook 离线 · 2 个事件排队'
-      : env === 'quotaExhausted' ? '已暂停 · 云时长用完'
-      : '1 个任务进行中 · 云环境';
+    const homeStatus = env === 'localOffline' ? 'MacBook offline · 2 events queued'
+      : env === 'quotaExhausted' ? 'Paused · cloud time used up'
+      : '1 task in progress · cloud environment';
     return {
       theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark',
       platform: this.props.platform ?? 'desktop',
       shellBots: env === 'online' ? 'populated' : env,
       avatarSmall: botDots(1), avatarLarge: botDots(1, 11),
       panelOpen: open ? 'true' : 'false', hasPanel: open,
-      pillNote: env === 'localOffline' ? '本机 · 离线' : env === 'quotaExhausted' ? '云环境 · 已暂停' : '云环境',
+      pillNote: env === 'localOffline' ? 'Local · offline' : env === 'quotaExhausted' ? 'Cloud environment · paused' : 'Cloud environment',
       pillStyle: 'height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 14px 0 8px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 14px; color: var(--fg); background: var(--surface-float); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair);',
       toolBtn: 'width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: var(--radius-capsule); color: ' + (open ? 'var(--fg)' : 'var(--fg-muted)') + '; background: ' + (open ? 'var(--fill-strong)' : 'var(--surface-float)') + '; box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair);',
       roundBtn: 'width: 36px; height: 36px; flex: none; display: grid; place-items: center; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg-muted);',
@@ -239,22 +239,22 @@ class Component extends DCLogic {
       groupBox: 'border-radius: var(--radius-card); background: var(--fill-regular); overflow: hidden;',
       isOffline: env === 'localOffline', isLocked: env === 'quotaExhausted', hasInput: env !== 'quotaExhausted',
       homeStatus, hasUsageHint: env === 'online',
-      tabs: [tab('tasks', '任务'), tab('library', '资料')],
+      tabs: [tab('tasks', 'Tasks'), tab('library', 'Library')],
       isTasks: panel === 'tasks', isLibrary: panel === 'library',
       taskGroups: [
-        { label: '等你处理', count: 2, items: rows([task('needs', '#41', 'Safari 支付按钮点击无响应', '待验收'), task('needs', '#43', '给 orders 表补索引', '护栏')], 40) },
-        { label: '进行中', count: 2, items: rows([task('work', '#45', '结账页首屏慢 1.2s'), task('wait', '#40', '优惠券叠加规则', '等 CI')], 40) },
-        { label: '计划中', count: 1, items: rows([task('plan', '#46', '下线旧版支付 SDK')], 40) }
+        { label: 'Needs you', count: 2, items: rows([task('needs', '#41', 'Safari pay button unresponsive to clicks', 'To review'), task('needs', '#43', 'Add index to orders table', 'Guardrail')], 40) },
+        { label: 'In progress', count: 2, items: rows([task('work', '#45', 'Checkout page first paint slow, 1.2s'), task('wait', '#40', 'Coupon stacking rules', 'Waiting CI')], 40) },
+        { label: 'Planned', count: 1, items: rows([task('plan', '#46', 'Retire legacy payment SDK')], 40) }
       ],
       deliverables: rows([
-        { title: 'PR #10812 修复 Safari 支付点击', meta: '#41 · 18 分钟前', isPr: true, isShot: false, isPreview: false },
-        { title: '实时预览 pay-41', meta: '#41 · 云环境', isPr: false, isShot: false, isPreview: true },
-        { title: 'QA 截图 3 张、录屏 1 段', meta: '#41 · 18 分钟前', isPr: false, isShot: true, isPreview: false },
-        { title: 'PR #10806 优惠券叠加', meta: '#40 · 昨天', isPr: true, isShot: false, isPreview: false }
+        { title: 'PR #10812 fixes Safari pay click', meta: '#41 · 18 min ago', isPr: true, isShot: false, isPreview: false },
+        { title: 'Live preview pay-41', meta: '#41 · cloud environment', isPr: false, isShot: false, isPreview: true },
+        { title: 'QA screenshots (3), recording (1)', meta: '#41 · 18 min ago', isPr: false, isShot: true, isPreview: false },
+        { title: 'PR #10806 coupon stacking', meta: '#40 · yesterday', isPr: true, isShot: false, isPreview: false }
       ], 48),
       docs: rows([
-        { name: 'SOUL.md', meta: '职责与规则 · 你 3 天前改过' },
-        { name: 'MEMORY.md', meta: '记忆 · Iris 今天记了 2 条' }
+        { name: 'SOUL.md', meta: 'Role and rules · you edited 3 days ago' },
+        { name: 'MEMORY.md', meta: 'Memory · Iris saved 2 notes today' }
       ], 48)
     };
   }

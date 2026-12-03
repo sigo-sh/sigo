@@ -5,24 +5,24 @@ group: 回复与接管
 date: 2026-11
 ---
 
-# 0016 别的设备输入后保留本机草稿
+# 0016 Keep the local draft after another device's input
 
-## 背景
+## Context
 
-别的设备输入后，本机可能还有没发出去的草稿。
+After another device types, this device may still have an unsent draft.
 
-## 决定
+## Decision
 
-别的设备输入后，本机没发出去的草稿留在输入框，再次发送即切回本机尺寸；没有「继续只读 / 接回来」二选一。
+After another device types, an unsent draft on this device stays in the input box; sending it again switches back to this device's size. There is no either-or choice between "keep read-only" and "take back".
 
-## 理由
+## Rationale
 
-原 README 未单列理由。
+The original README did not list a rationale separately.
 
-## 被替代的旧决定
+## Superseded decisions
 
-被替代：「继续只读 / 接回来」二选一。
+Superseded: the either-or choice between "keep read-only" and "take back".
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending checks: no automated check yet; relies on design review.

@@ -5,26 +5,26 @@ group: 回复与接管
 date: 2026-11
 ---
 
-# 0012 隐式接管
+# 0012 Implicit take control
 
-## 背景
+## Context
 
-多端同时查看同一终端，需要决定谁的输入、谁的尺寸生效。
+When multiple devices observe the same terminal, it has to be decided whose input and whose size take effect.
 
-## 决定
+## Decision
 
-隐式接管，没有「接管」按钮、只读模式和「接管前确认」开关：在哪台设备按键、粘贴或发送，输入就从哪台设备送达，PTY 按这台设备的可见区域重排。打开、聚焦、滚动、旋转都不算输入，不改 PTY 尺寸。（Web 与桌面已由 ADR-0016 修订：窗口获得焦点、窗格挂上来时按本端尺寸接管。）
+Implicit take control: there is no "Take control" button, no read-only mode, and no "confirm before taking control" toggle. Whichever device a key press, paste or send comes from, the input is delivered from that device, and the PTY is reflowed to that device's visible area. Opening, focusing, scrolling and rotating do not count as input and do not change the PTY size. (Web and desktop have been revised by ADR-0016: when the window gains focus or a pane is attached, control is taken at this device's size.)
 
-没在输入的设备照常实时看画面；尺寸和本机不同时按本机可视区域缩放或留边，不改 PTY。只在别的设备刚输入过时，窗格标题栏用次要色写「<设备名> 刚输入过」，不弹确认。
+Devices that are not typing keep watching the live picture as usual; when their size differs from this device, the picture is scaled or letterboxed to this device's visible area, without changing the PTY. Only when another device has just typed does the pane title bar show "<device name> just typed" in a secondary color, without a confirmation popup.
 
-## 理由
+## Rationale
 
-原 README 未单列理由。
+The original README did not list a rationale separately.
 
-## 被替代的旧决定
+## Superseded decisions
 
-被替代：「接管」按钮、只读模式、「接管前确认」开关（SIGO-116 落地）。
+Superseded: the "Take control" button, read-only mode, and the "confirm before taking control" toggle (landed in SIGO-116).
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending checks: no automated check yet; relies on design review.

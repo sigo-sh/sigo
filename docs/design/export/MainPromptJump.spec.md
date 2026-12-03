@@ -1,73 +1,73 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# Desktop · 工作台 · 命令跳转（MainPromptJump）
+# Desktop · Workbench · Command jump (MainPromptJump)
 
-- 源码：[MainPromptJump.dc.html](../MainPromptJump.dc.html)
-- 源码哈希：`sha256:7aa0127b5711e4ed`
-- 页面标题：Sigo 工作台 · 命令跳转
-- 分组：Desktop / Web
-- 预览尺寸：1440 × 900
-- 主题：dark / light
+- Source: [MainPromptJump.dc.html](../MainPromptJump.dc.html)
+- Source hash: `sha256:5707812aafd7d687`
+- Page title: Sigo Workbench · Command jump
+- Group: Desktop / Web
+- Preview size: 1440 × 900
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
-| `marks` | 枚举 | jump / unavailable | "jump" |
+| `theme` | enum | dark / light | "dark" |
+| `marks` | enum | jump / unavailable | "jump" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | marks=jump / unavailable | desktop | not-started | 0 |
 | marks=jump / unavailable | web | not-started | 0 |
 
-状态截图（运行 `pnpm design:render MainPromptJump` 生成到 `docs/design/export/MainPromptJump/`，2×，不提交）：
+State screenshots (run `pnpm design:render MainPromptJump` into `docs/design/export/MainPromptJump/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
 | marks=jump | dark | `MainPromptJump/marks-jump.dark.png` |
 | marks=jump | light | `MainPromptJump/marks-jump.light.png` |
 | marks=unavailable | dark | `MainPromptJump/marks-unavailable.dark.png` |
 | marks=unavailable | light | `MainPromptJump/marks-unavailable.light.png` |
 
-## 共享组件
+## Shared components
 
-- **DeskShell**（theme={{theme}}，focus=zsh，claude-view=terminal，pane-props={{paneProps}}，grid={{grid}}）
+- **DeskShell** (theme={{theme}}, focus=zsh, claude-view=terminal, pane-props={{paneProps}}, grid={{grid}})
 
 ## Token
 
-不引用 token。
+Does not reference tokens.
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- 组件 **DeskShell**
+- component **DeskShell**
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-模板里没有文案。
+The template has no copy.
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
 - “git:(feat/sigo-13) pnpm check”
 - “lint ✓ types ✓ boundaries ✓”
 - “tests 412 passed · 0 failed”
 - “git:(feat/sigo-13) pnpm test:e2e --grep pane”
 - “Running 18 tests using 4 workers”
-- “✘ pane-chrome.spec.ts:41 窗格标题栏显示状态”
-- “Expected: "等你回复"”
+- “✘ pane-chrome.spec.ts:41 pane title bar shows status”
+- “Expected: "Waiting for you"”
 - “Received: ""”
 - “git:(feat/sigo-13) git log --oneline -3”
 - “Merge SIGO-22 into integration”
 - “feat(design-system): audit”
 - “git:(feat/sigo-13)”
-- “第 4 / 6 条命令”
-- “这个 shell 没有上报命令位置”
+- “Command 4 / 6”
+- “This shell reports no command positions”
 - “minmax(0, 1fr) minmax(0, 1.4fr)”

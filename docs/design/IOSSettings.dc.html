@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Sigo iOS 设置</title>
+<title>Sigo iOS Settings</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -20,9 +20,9 @@ a{color:var(--accent)}a:hover{opacity:.8}
 <div class="{{themeClass}}" style="position: relative; width: 390px; height: 844px; overflow: hidden; background: var(--surface-canvas); color: var(--fg); font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased">
   <div style="height: 54px"></div>
   <div style="height: 52px; display: flex; align-items: center; justify-content: flex-end; padding: 0 16px">
-    <button type="button" style="height: 44px; padding: 0 18px; border-radius: 999px; border: 0.5px solid var(--line-glass); background: var(--surface-glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--line-glass-highlight); color: var(--accent); font: inherit; font-size: 17px; font-weight: 600">完成</button>
+    <button type="button" style="height: 44px; padding: 0 18px; border-radius: 999px; border: 0.5px solid var(--line-glass); background: var(--surface-glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--line-glass-highlight); color: var(--accent); font: inherit; font-size: 17px; font-weight: 600">Done</button>
   </div>
-  <h1 style="margin: 0; padding: 6px 20px 2px; font-size: 34px; line-height: 41px; font-weight: 700">设置</h1>
+  <h1 style="margin: 0; padding: 6px 20px 2px; font-size: 34px; line-height: 41px; font-weight: 700">Settings</h1>
 
   <sc-for list="{{groups}}" as="g" hint-placeholder-count="4">
     <section style="padding: 0 16px">
@@ -95,21 +95,21 @@ class Component extends DCLogic {
     });
     const seps = (rows) => rows.map((r, i) => Object.assign(r, { sep: i === rows.length - 1 ? '0' : '0.5px solid var(--line-hair)' }));
     const groups = [
-      { label: '账号', hasFoot: false, foot: '', rows: seps([
-        row({ label: 'alex-chen', sub: 'GitHub 登录 · 官方服务器', isDot: true, leadStyle: 'width: 30px; height: 30px; flex: none; border-radius: 999px; display: grid; place-items: center; background: var(--accent-dim);', dotStyle: 'width: 12px; height: 12px; border-radius: 999px; background: var(--accent);' })
+      { label: 'Account', hasFoot: false, foot: '', rows: seps([
+        row({ label: 'alex-chen', sub: 'GitHub sign-in · official server', isDot: true, leadStyle: 'width: 30px; height: 30px; flex: none; border-radius: 999px; display: grid; place-items: center; background: var(--accent-dim);', dotStyle: 'width: 12px; height: 12px; border-radius: 999px; background: var(--accent);' })
       ])},
-      { label: '电脑', hasFoot: true, foot: '在电脑上装 Sigo 并登录同一账号即可添加。和电脑在同一网络时自动直连，更快。', rows: seps([
-        machine('MacBook Pro', '在线 · 局域网直连 · 14 个终端', 'var(--status-done)'),
-        machine('vps-tokyo', '在线 · 中继 · 端到端加密', 'var(--status-done)'),
-        machine('home-mini', '离线 3 天', 'var(--fg-subtle)')
+      { label: 'Machines', hasFoot: true, foot: 'Install Sigo on a computer and sign in with the same account to add it. Connects directly when on the same network, which is faster.', rows: seps([
+        machine('MacBook Pro', 'Online · LAN direct · 14 terminals', 'var(--status-done)'),
+        machine('vps-tokyo', 'Online · Relay · end-to-end encrypted', 'var(--status-done)'),
+        machine('home-mini', 'Offline 3 days', 'var(--fg-subtle)')
       ])},
-      { label: '通知', hasFoot: false, foot: '', rows: seps([
-        sw('bell', '#FF9500', '等你处理', '锁屏显示问题摘要', true),
-        sw('check', '#34C759', '完成', '只在离开电脑时提醒', true)
+      { label: 'Notifications', hasFoot: false, foot: '', rows: seps([
+        sw('bell', '#FF9500', 'Needs you', 'Show issue summary on lock screen', true),
+        sw('check', '#34C759', 'Done', 'Notify only when away from computer', true)
       ])},
-      { label: '输入', hasFoot: false, foot: '', rows: seps([
-        icon('keys', '#5E5CE6', '按键栏', '3 页 · 18 键'),
-        icon('mic', '#FF3B30', '听写', 'Apple 本机')
+      { label: 'Input', hasFoot: false, foot: '', rows: seps([
+        icon('keys', '#5E5CE6', 'Key bar', '3 pages · 18 keys'),
+        icon('mic', '#FF3B30', 'Dictation', 'Apple on-device')
       ])}
     ];
     return { themeClass: theme === 'light' ? 't-light' : 't-dark', groups };

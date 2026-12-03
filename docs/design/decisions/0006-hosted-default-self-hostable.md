@@ -5,24 +5,24 @@ group: 连接与账号
 date: 2026-11
 ---
 
-# 0006 官方托管为默认，可自建
+# 0006 Official hosting by default, self-hosting supported
 
-## 背景
+## Context
 
-用户可能不想使用官方托管服务。
+Users may not want to use the official hosted service.
 
-## 决定
+## Decision
 
-官方托管为默认；自建 relay 与账号服务打成一体包，App 登录页可切换服务器。
+Official hosting is the default; a self-hosted relay and account service ship as one bundled package, and the App sign-in page can switch servers.
 
-## 理由
+## Rationale
 
-原 README 未单列理由。
+The original README did not list a rationale separately.
 
-## 被替代的旧决定
+## Superseded decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending checks: no automated check yet; relies on design review.

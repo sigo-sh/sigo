@@ -5,24 +5,24 @@ group: 对话视图（2026-11-27 初稿）
 date: 2026-11-27
 ---
 
-# 0031 对话视图：请求卡片
+# 0031 Chat view: request card
 
-## 背景
+## Background
 
-画板 [MainChat](../MainChat.dc.html)：claude 卡片切到「对话」，内容和终端视图是同一段对话，数据来源和边界见 [ADR-0012](../../adr/0012-chat-view-from-agent-transcripts.md)。卡片头部的 `终端 | 对话` 在 MainCards 里也能点。
+Board [MainChat](../MainChat.dc.html): when the claude card switches to chat, it shows the same conversation as the terminal view. The data source and boundaries are in [ADR-0012](../../adr/0012-chat-view-from-agent-transcripts.md). The `终端 | 对话` switch in the card header is also clickable in MainCards.
 
-## 决定
+## Decision
 
-**请求卡片**：终端处于 blocked 时，输入框上方固定一张琥珀卡片，内容是等待时长、问题文本（`status.msg`）和「还有 N 个在等你 ⌘J」。core 现在不给选项列表，所以卡片只给按键 `1`–`3`、`⏎`、`esc`，不高亮任何选项，另加「在终端中处理」，点了切回终端视图（画板 `requestMode=keys`）。core 提供请求选项以后，改成整行选项按钮（`requestMode=options`），仍然不高亮。
+**Request card**: when the terminal is blocked, a fixed amber card sits above the input box. It shows how long it has been waiting, the question text (`status.msg`), and "N more waiting on you ⌘J". Core does not provide an option list yet, so the card only offers the keys `1`–`3`, `⏎`, `esc`, highlights no option, and adds "Handle in terminal", which switches back to the terminal view (board `requestMode=keys`). Once core provides request options, switch to a full-row option button per option (`requestMode=options`), still without highlighting.
 
-## 理由
+## Rationale
 
-core 现在不给选项列表，所以不能推断或高亮选项（与「快速回复」一致）。
+Core does not give an option list, so options cannot be inferred or highlighted (consistent with "quick reply").
 
-## 被替代的旧决定
+## Superseded old decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending check: no automated check yet; relies on design review.

@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Sigo 工作台 · 命令跳转</title>
+<title>Sigo Workbench · Command jump</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
@@ -22,9 +22,9 @@ body{margin:0}
 <script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"marks":{"editor":"enum","options":["jump","unavailable"],"default":"jump"},"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
   renderVals() {
-    // 前后命令提示符跳转（SIGO-279 候选）：⌘↑ / ⌘↓ 跳到上一条 / 下一条命令，滚动条旁细刻度标出每条命令位置，
-    // 跳到的那一行短暂高亮。数据来自 shell 上报的命令位置（OSC 133），需先确认能经过 core、历史和重连保留
-    // unavailable：shell 没有上报命令位置时按 ⌘↑ 只出提示，不滚动
+    // Prompt jump (SIGO-279 candidate): ⌘↑ / ⌘↓ jump to the previous / next command; thin ticks beside the scrollbar mark each command's position,
+    // the jumped-to line briefly highlights. Data comes from command positions reported by the shell (OSC 133); first confirm they survive core, history and reconnect
+    // unavailable: when the shell reports no command positions, ⌘↑ only shows a hint and does not scroll
     const marks = this.props.marks ?? 'jump';
     const lines = [
       [['➜', 'done'], [' '], ['sigo', 'accent'], [' git:(feat/sigo-13) pnpm check']],
@@ -32,8 +32,8 @@ class Component extends DCLogic {
       [['  tests   412 passed · 0 failed', 'dim']],
       [['➜', 'done'], [' '], ['sigo', 'accent'], [' git:(feat/sigo-13) pnpm test:e2e --grep pane']],
       [['  Running 18 tests using 4 workers', 'dim']],
-      [['  ✘ pane-chrome.spec.ts:41 窗格标题栏显示状态', 'destructive']],
-      [['    Expected: "等你回复"', 'dim']],
+      [['  ✘ pane-chrome.spec.ts:41 pane title bar shows status', 'destructive']],
+      [['    Expected: "Waiting for you"', 'dim']],
       [['    Received: ""', 'dim']],
       [['  17 passed · 1 failed', 'dim']],
       [['➜', 'done'], [' '], ['sigo', 'accent'], [' git:(feat/sigo-13) git log --oneline -3']],
@@ -43,11 +43,11 @@ class Component extends DCLogic {
     ];
     const zsh = { lines, title: 'zsh', meta: 'sigo-13' };
     zsh.marks = marks === 'jump'
-      ? { ticks: [0.08, 0.22, 0.31, 0.55, 0.74, 0.96], currentTick: 3, current: 3, hint: '第 4 / 6 条命令', hintKbd: '⌘↑ ⌘↓' }
-      : { ticks: [], hint: '这个 shell 没有上报命令位置', hintKbd: '' };
+      ? { ticks: [0.08, 0.22, 0.31, 0.55, 0.74, 0.96], currentTick: 3, current: 3, hint: 'Command 4 / 6', hintKbd: '⌘↑ ⌘↓' }
+      : { ticks: [], hint: 'This shell reports no command positions', hintKbd: '' };
     return {
       theme: this.props.theme ?? 'dark',
-      // zsh 窗格放大成主格，便于看清刻度与高亮
+      // zsh pane enlarged to the main cell so ticks and highlight are easy to see
       grid: { cols: 'minmax(0, 1fr) minmax(0, 1.4fr)' },
       paneProps: { zsh: { ...zsh, span: true } , dev: {} }
     };

@@ -5,28 +5,28 @@ group: 回复与接管
 date: 2026-11
 ---
 
-# 0013 快速回复
+# 0013 Quick reply
 
-## 背景
+## Context
 
-手机上要能不进终端就回复 agent 的请求。
+On a phone, users must be able to reply to an agent's request without entering the terminal.
 
-## 决定
+## Decision
 
-快速回复：Inbox 长按或锁屏通知展开，直接看终端末尾几行并发送按键或文本。按键不高亮任何选项，不做 TUI 选项语义推断。
+Quick reply: long-press in Inbox or a lock-screen notification expands it, showing the last few lines of the terminal and letting you send keys or text directly. Keys do not highlight any option; no TUI option semantics are inferred.
 
-## 理由
+## Rationale
 
-原 README 未单列理由。
+The original README did not list a rationale separately.
 
-## 后续修订
+## Follow-up revisions
 
-[0036](./0036-mobile-inbox-summary-cards.md)：Inbox 里等你处理的摘要卡直接带按键，长按只用来看终端末尾；锁屏通知不变。
+[0036](./0036-mobile-inbox-summary-cards.md): In Inbox, the summary cards for items waiting for you carry the keys directly; long-press is used only to view the end of the terminal. Lock-screen notifications are unchanged.
 
-## 被替代的旧决定
+## Superseded decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending checks: no automated check yet; relies on design review.

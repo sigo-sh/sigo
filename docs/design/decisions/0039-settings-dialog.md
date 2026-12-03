@@ -5,31 +5,31 @@ group: 设置（2026-11-29 定）
 date: 2026-11-29
 ---
 
-# 0039 设置是叠在工作台上的弹窗
+# 0039 Settings is a dialog stacked over the workbench
 
-## 背景
+## Background
 
-设置原来是整页：左侧导航加「返回工作台」，右侧内容。打开设置就离开了工作台，终端和 agent 都看不见；改主题、字号时也看不到效果落在工作台上的样子。对标的 ADE 和终端（Kero、Herdr、Claude 桌面端）都把设置做成叠在主界面上的大弹窗。
+Settings used to be a full page: a left navigation with a "Back to workbench" link, and content on the right. Opening settings took you away from the workbench, so terminals and agents were out of sight. Changing the theme or font size also meant you could not see how it looked on the workbench. The reference ADEs and terminals (Kero, Herdr, the Claude desktop app) all present settings as a large dialog stacked over the main UI.
 
-## 决定
+## Decision
 
-- 桌面和 Web 的设置是叠在工作台上的弹窗：960 × 680（不超过视口高减 64），圆角 12，`elevation-modal`，背后 `fill-scrim`。
-- 弹窗底色用 `surface-ground`，不用 `surface-card`：内容区沿用设置页的分组卡片（`surface-card`），卡片要落在 ground 上才分得出层次。
-- 左栏宽 208：上方标题「设置」，下面是 DeskSettingsNav；右边一条 `line-hair`。右栏顶部一行是分区名加关闭按钮，下边一条 `line-hair`；内容区单独滚动，最大宽 720。
-- 没有「返回工作台」链接。关闭方式：Esc、点遮罩、关闭按钮、浏览器后退。
-- 地址用 `?settings=<分区>` 表达，路径不变：刷新和深链回到同一个分区，关掉回到原页面。在弹窗里切分区不新增历史记录。
-- 改动即时生效，没有保存按钮。
-- 窄屏（< sm）撑满视口，左栏改成顶部一行：标题在上，导航横排。手机端仍是原生设置页（IOSSettings），不受这条影响。
-- 弹窗里不再开弹窗，二级内容在右栏里展开。
+- Desktop and Web settings is a dialog stacked over the workbench: 960 × 680 (no taller than the viewport minus 64), corner radius 12, `elevation-modal`, with `fill-scrim` behind it.
+- The dialog background uses `surface-ground`, not `surface-card`. The content area keeps the settings page's grouped cards (`surface-card`), and those cards need to sit on the ground to stand out.
+- Left column is 208 wide: the title "Settings" at the top, with DeskSettingsNav below it and a `line-hair` on the right edge. The right column's top row holds the section name and a close button, with a `line-hair` below. The content area scrolls on its own, with a maximum width of 720.
+- No "Back to workbench" link. Ways to close: Esc, clicking the scrim, the close button, or browser back.
+- The address uses `?settings=<section>`, with the path unchanged. Refresh and deep links return to the same section; closing returns to the original page. Switching sections inside the dialog does not add history entries.
+- Changes take effect immediately. There is no save button.
+- On narrow screens (< sm), the dialog fills the viewport and the left column becomes a single top row: the title above, with the navigation laid out horizontally. On the phone, settings stays the native settings page (IOSSettings) and is not affected by this decision.
+- No dialog opens another dialog; secondary content expands within the right column.
 
-## 理由
+## Rationale
 
-设置是临时动作。叠在工作台上，用户不离开现场，关掉就回原处。外观类改动立刻作用在背后的工作台上，等于实时预览。地址能直接打开某个分区，命令面板、底栏和报错提示都能深链过来。
+Settings is a temporary action. Stacked over the workbench, the user does not leave where they are, and closing returns them to where they were. Appearance changes apply immediately to the workbench behind, which works as a live preview. An address can open a section directly, so the command palette, bottom bar, and error prompts can all deep-link into it.
 
-## 被替代的旧决定
+## Superseded old decisions
 
-设置整页（README「共享组件与画板约定」原来的设置画板一节：左侧 DeskSettingsNav 加返回链接，右侧内容区放在 `surface-ground` 上）。
+The full-page settings (the README's "shared components and board conventions" section originally described the settings board: a left DeskSettingsNav with a back link, and the right content area on `surface-ground`).
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending check: no automated check yet; relies on design review.

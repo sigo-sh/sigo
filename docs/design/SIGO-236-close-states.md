@@ -1,11 +1,11 @@
-# SIGO-236 关闭与结束状态
+# SIGO-236 Close and end states
 
-适用于 Desktop 和 Web 工作台，沿用 DeskShell、DeskPalette、现有菜单、确认对话框与提示组件。现有画板没有这些状态，参考图缺失；实现与画板的偏差登记在 manifest。
+Applies to the Desktop and Web workbenches. It reuses DeskShell, DeskPalette, the existing menus, confirmation dialogs, and toast components. No existing board has these states and no reference image exists; deviations between the implementation and the board are recorded in the manifest.
 
-- 关闭窗格：菜单和命令面板写「关闭窗格（保留运行）」，立即从共享布局移除窗格，终端继续运行。
-- 关闭标签：菜单和命令面板写「关闭标签（保留运行）」，移除整个标签，终端继续运行；无默认快捷键。
-- 结束终端：菜单和命令面板进入确认对话框，标题「结束终端？」，说明「终端将停止运行，其他查看者也将断开连接。」；按钮「取消」和危险操作「结束终端」。取消或 Escape 不改变布局或进程。
-- 无目标、布局不可编辑或保存中：对应动作不可执行，面板说明原因；快捷键放行。结束确认期间禁止重复提交。
-- 布局保存失败或结果未知：显示错误并提示核对布局和终端状态，不重放操作。布局已保存但清除共享标签或结束失败时，说明布局已更新、终端状态需核对；不自动重试。
-- 确认结束时遇到布局版本冲突：显示最新布局，提示重新选择终端并确认结束。布局保存后若终端仍出现在共享布局中，说明该终端未结束；若无法核实结果，提示核对终端状态。
-- Web 浏览器窗口及标签快捷键由宿主处理，应用操作从菜单或面板到达；桌面关闭窗格的副作用不响应按键连发。
+- Close pane: the menu and command palette read 「关闭窗格（保留运行）」 (Close pane (keep running)). The pane is removed from the shared layout immediately; the terminal keeps running.
+- Close tab: the menu and command palette read 「关闭标签（保留运行）」 (Close tab (keep running)). The whole tab is removed; the terminal keeps running. There is no default shortcut.
+- End terminal: the menu and command palette open a confirmation dialog titled 「结束终端？」 (End terminal?), with the text 「终端将停止运行，其他查看者也将断开连接。」 (The terminal will stop running, and other viewers will be disconnected.). The buttons are 「取消」 (Cancel) and the destructive 「结束终端」 (End terminal). Cancel or Escape changes neither the layout nor the process.
+- No target, layout not editable, or save in progress: the action cannot run and the panel explains why; shortcuts are passed through. Repeat submission is blocked while the end confirmation is open.
+- Layout save failed or result unknown: show the error and prompt the user to check the layout and terminal state; do not replay the operation. If the layout was saved but clearing the shared tab or ending the terminal failed, state that the layout has been updated and the terminal state must be checked; do not retry automatically.
+- Layout version conflict when confirming an end: show the latest layout and prompt the user to reselect the terminal and confirm the end again. If the terminal still appears in the shared layout after the layout is saved, state that the terminal was not ended. If the result cannot be verified, prompt the user to check the terminal state.
+- Browser window and tab shortcuts on Web are handled by the host; app actions arrive from the menu or palette. On desktop, the side effect of closing a pane does not respond to key auto-repeat.

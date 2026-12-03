@@ -11,21 +11,21 @@ export type Element = DefaultTreeAdapterTypes.Element;
 export type ChildNode = DefaultTreeAdapterTypes.ChildNode;
 export type TextNode = DefaultTreeAdapterTypes.TextNode;
 
-/** 一段带起始行号的源码片段：`<style>` 正文、脚本里的字符串字面量或属性值。 */
+/** A source snippet with its starting line number: the `<style>` body, string literals in scripts, or attribute values. */
 export type Snippet = { text: string; line: number };
 
-/** 解析后的画板源码。画板是画布运行时（Claude Design）的模板：`<x-dc>` 模板 + `text/x-dc` 脚本。 */
+/** Parsed board source. A board is a template for the canvas runtime (Claude Design): an `<x-dc>` template plus a `text/x-dc` script. */
 export type BoardSource = {
   html: string;
-  /** `sha256:` + 源码字节 sha256 的前 16 位十六进制，导出物用它判断是否过期。 */
+  /** `sha256:` + the first 16 hex digits of the source bytes' sha256; exports use it to detect staleness. */
   hash: string;
-  /** `<x-dc>` 里除 `<helmet>` 以外的模板根节点。 */
+  /** Template root nodes inside `<x-dc>`, except `<helmet>`. */
   template: ChildNode[];
-  /** `<style>` 正文（含 `<helmet>` 里的）。 */
+  /** `<style>` body (including the one inside `<helmet>`). */
   styles: Snippet[];
-  /** 内联脚本里的字符串与模板字符串片段，按出现顺序。 */
+  /** String and template-string fragments in inline scripts, in order of appearance. */
   scriptStrings: Snippet[];
-  /** 全部元素，文档顺序。 */
+  /** All elements, in document order. */
   elements: Element[];
 };
 
@@ -45,7 +45,7 @@ export function attr(element: Element, name: string): string | undefined {
   return element.attrs.find((attribute) => attribute.name === name)?.value;
 }
 
-/** 属性值所在行；parse5 只给属性起始行，值里的换行由调用方自己加。 */
+/** Line where an attribute value starts; parse5 only gives the attribute's start line, so the caller adds newlines inside the value. */
 export function attrLine(element: Element, name: string): number {
   return (
     element.sourceCodeLocation?.attrs?.[name]?.startLine ??
@@ -56,7 +56,7 @@ export function attrLine(element: Element, name: string): number {
 
 export function childrenOf(node: ChildNode): ChildNode[] {
   if (!isElement(node)) return [];
-  // `<template>` 的子节点挂在 content 上。
+  // Children of a `<template>` hang off its `content`.
   return "content" in node && node.content ? node.content.childNodes : node.childNodes;
 }
 
@@ -77,19 +77,19 @@ function textOf(element: Element): Snippet {
   return { text, line };
 }
 
-/** 脚本里的字符串字面量和模板字符串片段；脚本读不懂时返回空，由检查项照常报告其余问题。 */
+/** String literals and template-string fragments in the script; returns empty when the script cannot be parsed, and the other checks still report the rest. */
 function scriptStrings(script: Snippet): Snippet[] {
   const strings: Snippet[] = [];
   try {
     for (const token of tokenizer(script.text, { ecmaVersion: "latest", locations: true })) {
       if (token.type !== tokTypes.string && token.type !== tokTypes.template) continue;
-      // acorn 的类型声明没写 Token.value，字符串与模板片段的值是解码后的文本。
+      // acorn's type declarations do not declare Token.value; the values of strings and template fragments are the decoded text.
       const value: unknown = Reflect.get(token, "value");
       if (typeof value !== "string" || value === "") continue;
       strings.push({ text: value, line: script.line + (token.loc?.start.line ?? 1) - 1 });
     }
   } catch {
-    // 脚本有语法错误时画布本身也跑不起来；这里不重复报告，只是不再提取字符串。
+    // If the script has a syntax error the canvas cannot run either; it is not reported again here, we just stop extracting strings.
   }
   return strings;
 }

@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Sigo 环境目录</title>
+<title>Sigo environments</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
@@ -26,16 +26,16 @@ body{margin:0}
       <span style="width: 24px; height: 24px; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg); display: grid; place-items: center; font-size: 11px; font-weight: 600">A</span>
       alex-chen
     </span>
-    <button type="button" style="height: 26px; padding: 0 12px; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg); font: inherit; font-size: 12px">退出登录</button>
+    <button type="button" style="height: 26px; padding: 0 12px; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg); font: inherit; font-size: 12px">Sign out</button>
   </header>
 
   <main style="max-width: 880px; margin: 0 auto; padding: 48px 24px; display: flex; flex-direction: column; gap: 24px">
     <div style="display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap">
       <div style="flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 6px">
-        <h1 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">我的电脑</h1>
-        <p style="margin: 0; color: var(--fg-muted)">通过中继连接，内容端到端加密，中继看不到终端里的字。</p>
+        <h1 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">My machines</h1>
+        <p style="margin: 0; color: var(--fg-muted)">Connected through the Relay. Content is end-to-end encrypted; the Relay cannot see terminal text.</p>
       </div>
-      <a href="#" style="height: 32px; display: flex; align-items: center; padding: 0 16px; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg); text-decoration: none; font-weight: 500">添加电脑</a>
+      <a href="#" style="height: 32px; display: flex; align-items: center; padding: 0 16px; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg); text-decoration: none; font-weight: 500">Add machine</a>
     </div>
 
     <div style="display: flex; flex-direction: column; border-radius: var(--radius-card); background: var(--surface-card); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair); overflow: hidden">
@@ -60,7 +60,7 @@ body{margin:0}
       </sc-for>
     </div>
 
-    <p style="margin: 0; font-size: 12px; line-height: 18px; color: var(--fg-subtle)">在电脑上装 Sigo 并登录 alex-chen，它会自动出现在这里。没有图形界面的服务器运行 <code style="font-family: var(--font-mono); color: var(--fg-muted)">sigo login</code>。</p>
+    <p style="margin: 0; font-size: 12px; line-height: 18px; color: var(--fg-subtle)">Install Sigo on a machine and sign in as alex-chen; it will appear here automatically. On servers without a GUI, run <code style="font-family: var(--font-mono); color: var(--fg-muted)">sigo login</code>.</p>
   </main>
 </div>
 </x-dc>
@@ -78,10 +78,10 @@ class Component extends DCLogic {
       };
     };
     const envs = [
-      env('MacBook Pro', '在线 · 42 ms', '2 个 core · 14 个终端 · 上次使用 刚刚', 'var(--status-done)', '2 个等你处理', '打开 →', { first: true, href: 'MainCards.dc.html' }),
-      env('vps-tokyo', '在线 · 118 ms', '1 个 core · 3 个终端 · 上次使用 2 小时前', 'var(--status-done)', '', '打开 →'),
-      env('home-mini', '离线 3 天', '电脑关机或 Sigo 没在运行 · 上次在线 11 月 21 日', 'var(--fg-subtle)', '', '', { hollow: true, dim: true }),
-      env('studio-linux', '等待批准', '这台电脑开了新设备批准 · 在电脑上核对 K7QM-2XFD', 'var(--status-attention)', '', '', { hollow: true })
+      env('MacBook Pro', 'Online · 42 ms', '2 cores · 14 terminals · last used just now', 'var(--status-done)', '2 awaiting you', 'Open →', { first: true, href: 'MainCards.dc.html' }),
+      env('vps-tokyo', 'Online · 118 ms', '1 core · 3 terminals · last used 2 hours ago', 'var(--status-done)', '', 'Open →'),
+      env('home-mini', 'Offline 3 days', 'Machine off or Sigo not running · last online Nov 21', 'var(--fg-subtle)', '', '', { hollow: true, dim: true }),
+      env('studio-linux', 'Awaiting approval', 'This machine has new-device approval on · verify code K7QM-2XFD on the machine', 'var(--status-attention)', '', '', { hollow: true })
     ];
     return { themeClass: theme === 'light' ? 'sd-light' : 'sd-dark', envs };
   }

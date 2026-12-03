@@ -1,32 +1,32 @@
-# 工作树入口：从电脑组头打开当前仓库的检出
+# Worktree entrance: open the current repo's checkouts from the machine group header
 
-## 背景
+## Background
 
-SIGO-198 之后侧栏只列共享布局里的真实 Space，并按 Space 实际所在的检出归组；磁盘上没有 Space 的工作树不再画成子行。用户仍需要「打开已有工作树」和「创建新工作树」的入口，而且入口必须落在当前 Space 的仓库上，不能猜仓库或开放任意目录。
+After SIGO-198 the sidebar lists only the real Spaces in the shared layout, grouped by the checkout where each Space actually lives. Worktrees on disk that have no Space are no longer drawn as child rows. Users still need entries for "open an existing worktree" and "create a new worktree", and these entries must be anchored to the current Space's repo. They must not guess the repo or open arbitrary directories.
 
-## 决定
+## Decision
 
-- 每个电脑组头在「＋」旁有一个分支图标按钮；可访问名「打开或新建工作树」。Web 与 Electron 打开同一个弹窗。
-- 弹窗主体是按 `git worktree list` 顺序排列的检出行：目录名、分支（分离 HEAD 用短提交号）、绝对路径；主检出标「主检出」。已有 Space 的行在右侧显示「已打开 · Space 名」。
-- 点已有 Space 的行：直接进入那个 Space，焦点交给它第一个标签的第一个窗格，不新开 shell。
-- 点没有 Space 的行：以该检出目录一步新建 Space，登录 shell 的实际 cwd 就是这个目录。
-- 弹窗底部的「新建工作树」展开与新建终端相同的名字/分支表单，说明从当前检出 HEAD 创建、放在仓库旁的 `.worktrees` 目录；提交按钮「新建并打开」。建好后直接进入新 Space。
-- 当前 Space 不在 Git 仓库里时，弹窗只显示原因，不给检出列表。加载中或没有 Space 时组头按钮不可用。
-- 错误统一显示在弹窗内的破坏性 Alert：非法名字/分支、同名目录或分支、git 失败、shell 启动失败；保留输入以便重试。
+- Each machine group header has a branch icon button beside "＋", with the accessible name "Open or create worktree". Web and Electron open the same dialog.
+- The dialog body is a list of checkout rows in the order of `git worktree list`: directory name, branch (a detached HEAD uses the short commit id), and absolute path. The main checkout is marked "Main checkout". Rows that already have a Space show "Open · Space name" on the right.
+- Clicking a row for an existing Space goes straight into that Space, and focus goes to the first pane of its first tab. No new shell is opened.
+- Clicking a row without a Space creates a Space in one step for that checkout directory. The login shell's actual cwd is this directory.
+- "Create new worktree" at the bottom of the dialog expands to the same name/branch form as creating a terminal. It explains that the worktree is created from the current checkout's HEAD in a `.worktrees` directory next to the repo. The submit button reads "Create and open". Once created, go straight into the new Space.
+- When the current Space is not inside a Git repository, the dialog shows only the reason and no checkout list. While loading, or when there is no Space, the group header button is disabled.
+- Errors are shown uniformly in a destructive Alert inside the dialog: invalid name or branch, a directory or branch with the same name, a git failure, or a shell startup failure. Input is kept so the user can retry.
 
-## 理由
+## Rationale
 
-- 入口贴着电脑组，目标仓库和 core 由当前 Space 决定，不需要额外的路径选择器。
-- 「已有 Space 直接进入」复用共享布局和侧栏导航，不产生第二个 shell；「没有 Space 以该目录新建」让磁盘上的真实检出可以直接接续。
-- 新建工作树复用 ADR-0008 的生成路径和共享归组，新 Space 立刻按检出缩进，Herdr App / rodeo 打开同一份文档。
+- The entry sits right on the machine group. The target repo and core are determined by the current Space, so no extra path picker is needed.
+- "An existing Space opens directly" reuses the shared layout and sidebar navigation without creating a second shell. "No Space creates one for this directory" lets real checkouts on disk be picked up directly.
+- Creating a worktree reuses the generation path and shared grouping from ADR-0008, so the new Space is immediately indented by its checkout. Herdr App / rodeo open the same document.
 
-## 被替代的旧决定
+## Superseded old decisions
 
-- 侧栏 Space 行下的磁盘工作树子行（SIGO-198 已移除，ADR-0022）：子行可能没有 Space、点不开；改为显式入口。
+- The on-disk worktree child rows under a sidebar Space row (removed by SIGO-198, ADR-0022): those rows might have no Space and could not be opened. They are replaced by an explicit entry.
 
-## 检查规则
+## Check rules
 
-- 工作树弹窗必须只列当前 Space 仓库投影里的 `worktrees`，不为任意目录造条目。
-- 已有 Space 的检出点击后不发出 `create-terminal`；测试用 core 的终端数量和 `runs` 核对。
-- 新建工作树的请求必须带当前检出的 `folder` / `worktree` 基准；失败重试复用同一 creation id，成功后只有一个目标 Space 和一个首个 shell。
-- 进入已有 Space 时先切到目标窗格所在的标签再聚焦，聚焦请求兑现后必须撤掉；`prunable` 的检出不得出现在列表里，已删目录被选中时只报错、不新建 Space。
+- The worktree dialog must list only the `worktrees` in the current Space's repo projection. It must not create entries for arbitrary directories.
+- Clicking a checkout that already has a Space must not send `create-terminal`. Verify with the test core's terminal count and `runs`.
+- The create-worktree request must carry the current checkout's `folder` / `worktree` base. A retry reuses the same creation id. On success there is exactly one target Space and one first shell.
+- When entering an existing Space, first switch to the tab that contains the target pane, then focus it. The focus request must be cleared once it is fulfilled. `prunable` checkouts must not appear in the list. If a deleted directory is selected, only report an error and do not create a Space.

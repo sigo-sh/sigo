@@ -5,24 +5,24 @@ group: 连接与账号
 date: 2026-11
 ---
 
-# 0005 扫码只做加速
+# 0005 QR scanning is only an accelerator
 
-## 背景
+## Context
 
-手机登录和设备信任需要一条最短路径。
+Phone login and device trust need a shortest path.
 
-## 决定
+## Decision
 
-扫码只做加速：桌面「添加手机」二维码，扫一下同时完成登录和设备信任。
+QR scanning is only an accelerator: the desktop "Add phone" QR code, when scanned, completes both login and device trust at once.
 
-## 理由
+## Rationale
 
-原 README 未单列理由。
+The original README did not list a rationale separately.
 
-## 被替代的旧决定
+## Superseded decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending checks: no automated check yet; relies on design review.

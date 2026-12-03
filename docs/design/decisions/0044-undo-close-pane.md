@@ -5,28 +5,28 @@ group: 窗格卡片（2026-12-03 定）
 date: 2026-12-03
 ---
 
-# 0044 关闭窗格后可撤销
+# 0044 Undo closing a pane
 
-## 背景
+## Background
 
-ADR-0021 把「关闭窗格（保留运行）」和「结束终端」分开了。误关之后终端还在运行，但用户得自己找回终端，再重新排分屏（SIGO-280）。
+ADR-0021 separated "close pane (keep running)" from "end terminal". After an accidental close, the terminal is still running, but users have to find it again and rebuild the split layout themselves (SIGO-280).
 
-## 决定
+## Decision
 
-- 「关闭窗格（保留运行）」成功后，窗格区底部居中出现一条提示，显示约 8 秒：「已关闭窗格「名字」，终端仍在运行」，带「撤销 ⌘⇧T」。
-- 只记当前窗口最近一次关闭，不跨设备，也没有多级栈。提示消失后 `⌘⇧T` 仍然有效，直到下一次关闭。
-- 撤销时把同一个终端放回原 Space、原标签、原分屏位置，不会新建进程。
-- 原位置已被其他客户端改掉时，在原 Space 新开一个标签放回去，提示里说明原因。终端已退出或权限失效时，提示放不回去的原因，当前布局保持不变。
-- 「结束终端」不能撤销。
+- After "Close pane (keep running)" succeeds, a notice appears centered at the bottom of the pane area for about 8 seconds: "Closed pane 'name', the terminal is still running", with an "Undo ⌘⇧T" action.
+- Only the most recent close in the current window is recorded. It does not span devices, and there is no multi-level stack. After the notice disappears, `⌘⇧T` remains valid until the next close.
+- Undo puts the same terminal back into its original Space, original tab, and original split position. No new process is created.
+- If the original position has been changed by another client, open a new tab in the original Space and put the terminal there, and explain why in the notice. If the terminal has exited or its permission has lapsed, the notice explains why it cannot be restored, and the current layout stays unchanged.
+- "End terminal" cannot be undone.
 
-## 理由
+## Rationale
 
-撤销只做一级，又只在当前窗口生效，语义简单，也不会和跨设备的布局同步冲突。原位置放不回去时退回新标签，用户总能找回终端。
+Undo is limited to one level and applies only within the current window. The semantics stay simple and do not conflict with cross-device layout sync. When the original position cannot be restored, falling back to a new tab means users can always find the terminal.
 
-## 被替代的旧决定
+## Superseded old decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无。画板：MainUndoClose。
+Pending check: none yet. Board: MainUndoClose.

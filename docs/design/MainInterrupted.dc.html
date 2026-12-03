@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Sigo 工作台 · 已中断续接</title>
+<title>Sigo Workbench · Interrupted resume</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
@@ -22,13 +22,13 @@ body{margin:0}
 <script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"resume":{"editor":"enum","options":["agent","shellOnly"],"default":"agent"},"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
   renderVals() {
-    // 重启后续接（SIGO-279 候选，依赖 SIGO-255）：终端因电脑重启或宿主进程丢失而停下时，窗格不消失，
-    // 画面保留最后一帧并调暗，底部换成「已中断」卡。续接在原目录、原窗格位置新开终端，运行该 agent 的 resume。
-    // 首版认 Claude Code 与 Codex；认不出 agent 或拿不到会话时只给「在原目录打开 shell」。Inbox「等你处理」里同步列出
+    // Resume after restart (SIGO-279 candidate, depends on SIGO-255): when a terminal stops because the machine restarted or its host process was lost, the pane stays,
+    // keeps the last frame dimmed, and the bottom switches to an "Interrupted" card. Resume opens a new terminal in the original directory and pane position, running that agent's resume.
+    // The first version supports Claude Code and Codex; if the agent is unrecognized or the session is unavailable, only offer "Open shell in original directory". Inbox "Needs you" lists it too
     const resume = this.props.resume ?? 'agent';
     const interrupted = resume === 'agent'
-      ? { title: '已中断 · 电脑重启', detail: '今天 09:12 · ~/repos/sigo/.worktrees/sigo-13', note: '对话记录还在，续接会让 Claude 接着上一轮', primary: '续接 Claude 对话', secondary: '在原目录打开 shell' }
-      : { title: '已中断 · 宿主进程丢失', detail: '今天 09:12 · ~/repos/sigo/.worktrees/sigo-13', note: '没找到可续接的对话', primary: '在原目录打开 shell', secondary: '' };
+      ? { title: 'Interrupted · machine restarted', detail: 'Today 09:12 · ~/repos/sigo/.worktrees/sigo-13', note: 'Conversation history is intact; resume makes Claude pick up the last turn', primary: 'Resume Claude conversation', secondary: 'Open shell in original directory' }
+      : { title: 'Interrupted · host process lost', detail: 'Today 09:12 · ~/repos/sigo/.worktrees/sigo-13', note: 'No resumable conversation found', primary: 'Open shell in original directory', secondary: '' };
     return {
       theme: this.props.theme ?? 'dark',
       paneProps: { claude: { status: 'idle', footer: '', interrupted } }

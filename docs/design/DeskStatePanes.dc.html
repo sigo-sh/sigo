@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Sigo 窗格异常状态</title>
+<title>Sigo · Pane error states</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
@@ -16,30 +16,30 @@ body{margin:0}
 </style>
 </helmet>
 <div style="width: 100%; height: 900px">
-  <dc-import name="DeskShell" theme="{{theme}}" platform="{{platform}}" focus="claude" panes="{{panes}}" offline-machine="{{offlineMachine}}" offline-for="失联 3 分钟" hint-size="100%,900px"></dc-import>
+  <dc-import name="DeskShell" theme="{{theme}}" platform="{{platform}}" focus="claude" panes="{{panes}}" offline-machine="{{offlineMachine}}" offline-for="unreachable for 3 min" hint-size="100%,900px"></dc-import>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"platform":{"editor":"enum","options":["web","desktop"],"default":"web"},"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
   renderVals() {
     const platform = this.props.platform ?? 'web';
-    // 电脑失联只在 Web 出现；桌面只连本机 core，断开走 DeskStateCoreLost 横幅
+    // Unreachable computers only appear on Web; desktop connects only to the local core, and disconnects use the DeskStateCoreLost banner
     const web = platform === 'web';
 
-    // 别的设备刚输入过：PTY 按对方 46 列排版，本机两侧留边
+    // Another device just typed here: the PTY lays out at the other device’s 46 columns, with margins on both sides locally
     const claudeLines = [
-      [['准备在 Multica 勾选 SIGO-13']],
-      [['验收。Android 只验到配对页，只读']],
-      [['/ 接管 / 输入未在真机实测。']],
+      [['About to tick SIGO-13 in Multica']],
+      [['acceptance. Android verified only up to the pairing page, read-only']],
+      [['/ take control / input not tested on a real device.']],
       [],
-      [['?', 'attention'], [' 把它们记为「未验证项」并推进']],
-      [['  done 吗？']],
+      [['?', 'attention'], [' record them as ‘unverified items’ and move on']],
+      [['  done?']],
       [],
-      [['    1  记为未验证，推进 done', 'dim']],
-      [['  ❯ 2  先等我在 Android 上测完', 'fg']],
-      [['    3  其他回复…', 'dim']]
+      [['    1  Record as unverified, move to done', 'dim']],
+      [['  ❯ 2  Wait for me to finish testing on Android', 'fg']],
+      [['    3  Other reply…', 'dim']]
     ];
-    // 进程已退出：保留最后一帧
+    // Process exited: keep last frame
     const testLines = [
       [['Running 24 tests using 4 workers', 'dim']],
       [['  '], ['✓', 'done'], [' pairing › invite once only']],
@@ -51,17 +51,17 @@ class Component extends DCLogic {
       [['●', 'done'], [' go test ./metrics/...']],
       [['  ok   metrics/collector  0.42s', 'dim']],
       [['  ok   metrics/export     1.08s', 'dim']],
-      [['●', 'active'], [' 正在补 /v1/metrics 的分页参数…']]
+      [['●', 'active'], [' Adding pagination params to /v1/metrics…']]
     ];
     const panes = [
-      { id: 'claude', title: 'SIGO-13 收尾', meta: 'claude · sigo-13 · feat/sigo-13', status: 'attention', chatAvailable: true, span: true,
-        lines: claudeLines, footer: '等你回复 · 4 分钟',
-        note: 'iPhone 刚输入过', ptySize: '46×31', fitCols: 46,
-        notice: { title: 'iPhone 17 Pro 刚在这个终端输入', missed: 'y', body: '画面现在按对方的尺寸排版，在这里继续输入就切回本机尺寸。' } },
+      { id: 'claude', title: 'SIGO-13 wrap-up', meta: 'claude · sigo-13 · feat/sigo-13', status: 'attention', chatAvailable: true, span: true,
+        lines: claudeLines, footer: 'Waiting for your reply · 4 min',
+        note: 'iPhone just typed', ptySize: '46×31', fitCols: 46,
+        notice: { title: 'iPhone 17 Pro just typed in this terminal', missed: 'y', body: 'The view now lays out at the other device’s size; type here to switch back to this computer’s size.' } },
       { id: 'test', title: 'pnpm test:e2e', meta: 'sigo-13', status: 'exited', chatAvailable: false, span: false,
-        lines: testLines, exit: '进程已退出 · 代码 1 · 2 分钟前' },
-      { id: 'metrics', title: '指标接口', meta: 'claude · service-api · vps-tokyo', status: web ? 'idle' : 'active', chatAvailable: true, span: false,
-        lines: metricsLines, offline: web ? 'vps-tokyo 失联 3 分钟 · 这是失联前的画面，agent 照常在跑' : '' }
+        lines: testLines, exit: 'Process exited · code 1 · 2 min ago' },
+      { id: 'metrics', title: 'Metrics API', meta: 'claude · service-api · vps-tokyo', status: web ? 'idle' : 'active', chatAvailable: true, span: false,
+        lines: metricsLines, offline: web ? 'vps-tokyo unreachable for 3 min · this is the view from before it went offline; the agent keeps running' : '' }
     ];
     return {
       theme: this.props.theme ?? 'dark',

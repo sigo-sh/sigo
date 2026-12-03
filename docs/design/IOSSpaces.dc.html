@@ -21,7 +21,7 @@ a{color:var(--accent)}a:hover{opacity:.8}
   <div style="height: 54px"></div>
   <div style="height: 52px; display: flex; align-items: center; justify-content: flex-end; padding: 0 16px">
     <div style="height: 44px; display: flex; border-radius: 999px; border: 0.5px solid var(--line-glass); background: var(--surface-glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--line-glass-highlight)">
-      <button type="button" aria-label="设置" style="width: 48px; height: 44px; border: 0; background: transparent; color: var(--fg); display: grid; place-items: center">
+      <button type="button" aria-label="Settings" style="width: 48px; height: 44px; border: 0; background: transparent; color: var(--fg); display: grid; place-items: center">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
       </button>
     </div>
@@ -73,19 +73,19 @@ a{color:var(--accent)}a:hover{opacity:.8}
     </section>
   </sc-for>
 
-  <nav aria-label="主导航" style="position: absolute; left: 0; right: 0; bottom: 30px; display: flex; gap: 12px; align-items: center; justify-content: center; padding: 0 16px">
+  <nav aria-label="Main navigation" style="position: absolute; left: 0; right: 0; bottom: 30px; display: flex; gap: 12px; align-items: center; justify-content: center; padding: 0 16px">
     <div style="height: 62px; display: flex; align-items: center; padding: 4px; border-radius: 999px; border: 0.5px solid var(--line-glass); background: var(--surface-glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--line-glass-highlight), 0 8px 30px rgba(0,0,0,.25); box-sizing: border-box">
       <a href="IOSInbox.dc.html" style="position: relative; width: 104px; height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-decoration: none; color: var(--fg); font-size: 10px; font-weight: 500">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 13.5l2.6-7.2A2 2 0 0 1 8 5h8a2 2 0 0 1 1.9 1.3l2.6 7.2V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z"></path><path d="M3.5 13.5H8l1.5 2.5h5l1.5-2.5h4.5"></path></svg>
         Inbox
-        <span aria-label="2 个等你处理" style="position: absolute; top: 4px; left: 60px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: var(--fill-badge); color: #fff; font-size: 12px; line-height: 18px; font-weight: 600; text-align: center">2</span>
+        <span aria-label="2 waiting for you" style="position: absolute; top: 4px; left: 60px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: var(--fill-badge); color: #fff; font-size: 12px; line-height: 18px; font-weight: 600; text-align: center">2</span>
       </a>
       <a href="#" aria-current="page" style="width: 104px; height: 54px; border-radius: 999px; background: var(--fill-selected); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-decoration: none; color: var(--accent); font-size: 10px; font-weight: 600">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"></rect><path d="M12 4.5v15M12 12h8.5"></path></svg>
         Spaces
       </a>
     </div>
-    <button type="button" aria-label="跳转到终端" style="width: 62px; height: 62px; flex: none; border-radius: 999px; border: 0.5px solid var(--line-glass); background: var(--surface-glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--line-glass-highlight), 0 8px 30px rgba(0,0,0,.25); color: var(--fg); display: grid; place-items: center">
+    <button type="button" aria-label="Jump to terminal" style="width: 62px; height: 62px; flex: none; border-radius: 999px; border: 0.5px solid var(--line-glass); background: var(--surface-glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--line-glass-highlight), 0 8px 30px rgba(0,0,0,.25); color: var(--fg); display: grid; place-items: center">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5L20 20"></path></svg>
     </button>
   </nav>
@@ -100,20 +100,20 @@ class Component extends DCLogic {
     const cell = (c, span) => ({ style: 'border-radius: 2px; background: ' + c + ';' + (span ? ' grid-row: span 2;' : '') });
     const map = (cols, cells) => ({ mapStyle: 'width: 30px; height: 22px; display: grid; grid-template-columns: ' + cols + '; grid-template-rows: 1fr 1fr; gap: 2px;', cells });
     const N = 'var(--status-attention)', W = 'var(--status-active)', I = 'var(--fill-map-cell)', D = 'var(--status-done)';
-    const wt = (name, branch, tabs) => ({ name, branch, tabs, tabsLabel: tabs.length + ' 个标签' });
+    const wt = (name, branch, tabs) => ({ name, branch, tabs, tabsLabel: tabs.length + ' tabs' });
     const space = (k, letter, name, branch, sync, worktrees) => ({ letter, name, branch, sync: sync || '', hasSync: !!sync, tileStyle: tile(k), worktrees });
     const machines = [
-      { name: 'MacBook Pro', via: '本机直连', dotStyle: dot('var(--status-done)'), spaces: [
+      { name: 'MacBook Pro', via: 'local direct', dotStyle: dot('var(--status-done)'), spaces: [
         space('h', 'H', 'sigo', 'main', '', [
           wt('sigo-13', 'feat/sigo-13-component-library', [map('1.4fr 1fr', [cell(N, true), cell(I), cell(W)]), map('1fr', [cell(W, true)])]),
           wt('desktop-fix', 'fix/desktop-white-screen', [map('1fr 1fr', [cell(N, true), cell(I, true)])])
         ]),
         space('e', 'E', 'edgex-web', 'main', '↓4', [
-          wt('安全优化', 'feat/15498481-private-key-storage', [map('1fr 1fr', [cell(W, true), cell(D, true)])]),
-          wt('跟单', 'feat/15479560-copy-trading', [map('1fr', [cell(I, true)])])
+          wt('security-hardening', 'feat/15498481-private-key-storage', [map('1fr 1fr', [cell(W, true), cell(D, true)])]),
+          wt('copy-trading', 'feat/15479560-copy-trading', [map('1fr', [cell(I, true)])])
         ])
       ]},
-      { name: 'vps-tokyo', via: '跨网中继', dotStyle: dot('var(--status-done)'), spaces: [
+      { name: 'vps-tokyo', via: 'cross-network relay', dotStyle: dot('var(--status-done)'), spaces: [
         space('s', 'S', 'service-api', 'main', '', [
           wt('metrics', 'feat/metrics-endpoint', [map('1fr', [cell(W, true)])])
         ])

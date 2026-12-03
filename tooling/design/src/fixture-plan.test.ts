@@ -7,8 +7,8 @@ import type { BoardEntry } from "./manifest.ts";
 const board: Board = {
   name: "ChatThread",
   file: "ChatThread.dc.html",
-  title: "组件 · 对话",
-  group: "共享组件",
+  title: "Component · Chat",
+  group: "Shared components",
   axes: [{ name: "requestMode", options: ["keys", "options"] }],
   themes: ["dark", "light"],
   size: { width: 640, height: 620 },
@@ -24,8 +24,8 @@ const entry = (fixture: string): BoardEntry => ({
   deviations: [],
 });
 
-describe("fixture 对照清单", () => {
-  test("gallery 记录按状态 × 主题展开成自动对照行", () => {
+describe("fixture comparison checklist", () => {
+  test("gallery records expand by state × theme into automatic comparison rows", () => {
     const rows = planFixtures([board], [entry("gallery:chat-thread")], {
       galleryOrigin: "http://127.0.0.1:4321/",
     });
@@ -41,21 +41,21 @@ describe("fixture 对照清单", () => {
     );
   });
 
-  test("Gallery 服务器地址和用例类记录列成手动清单", () => {
-    const rows = planFixtures([board], [entry("e2e:tooling/tests/chat.spec.ts#对话")]);
+  test("Gallery server address and case-type records are listed as a manual checklist", () => {
+    const rows = planFixtures([board], [entry("e2e:tooling/tests/chat.spec.ts#Chat")]);
     expect(rows[0]).toEqual(
       expect.objectContaining({
         kind: "manual",
-        note: "Playwright 用例「对话」跑通后截图",
+        note: 'Take a screenshot after Playwright case "Chat" passes',
         command:
-          "pnpm exec playwright test --config tooling/tests/playwright.config.ts 'tooling/tests/chat.spec.ts' -g '对话'",
+          "pnpm exec playwright test --config tooling/tests/playwright.config.ts 'tooling/tests/chat.spec.ts' -g 'Chat'",
       }),
     );
     const gallery = planFixtures([board], [entry("gallery:chat-thread")]);
     expect(gallery[0]).toEqual(
       expect.objectContaining({
         kind: "manual",
-        note: "Gallery 页 chat-thread 需要先启动 Gallery 服务器（--gallery-origin）",
+        note: "Gallery page chat-thread needs the Gallery server started first (--gallery-origin)",
       }),
     );
   });

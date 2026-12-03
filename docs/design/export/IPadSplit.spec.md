@@ -1,166 +1,162 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# iPad · 双栏（IPadSplit）
+# iPad · Split view (IPadSplit)
 
-- 源码：[IPadSplit.dc.html](../IPadSplit.dc.html)
-- 源码哈希：`sha256:1277e73b9dddec4a`
-- 页面标题：Sigo iPad 双栏
-- 分组：iPad / Android
-- 预览尺寸：1180 × 820
-- 主题：dark / light
+- Source: [IPadSplit.dc.html](../IPadSplit.dc.html)
+- Source hash: `sha256:f61c7b466f13ba04`
+- Page title: Sigo iPad split view
+- Group: iPad / Android
+- Preview size: 1180 × 820
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
+| `theme` | enum | dark / light | "dark" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | — | ipad | partial | 11 |
 
-状态截图（运行 `pnpm design:render IPadSplit` 生成到 `docs/design/export/IPadSplit/`，2×，不提交）：
+State screenshots (run `pnpm design:render IPadSplit` into `docs/design/export/IPadSplit/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| 默认 | dark | `IPadSplit/default.dark.png` |
-| 默认 | light | `IPadSplit/default.light.png` |
+| default | dark | `IPadSplit/default.dark.png` |
+| default | light | `IPadSplit/default.light.png` |
 
-## 共享组件
+## Shared components
 
-不引用共享组件。
+Does not reference shared components.
 
 ## Token
 
-`--accent`、`--accent-dim`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tile-`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-key`、`--line-glass`、`--line-hair`、`--status-active`、`--status-attention`、`--status-attention-ring`、`--status-done`、`--surface-canvas`、`--surface-card`、`--surface-glass`、`--surface-sidebar`、`--surface-terminal`、`--tile-`
+`--accent`, `--accent-dim`, `--fg`, `--fg-muted`, `--fg-on-accent`, `--fg-on-tile-`, `--fg-subtle`, `--fg-terminal`, `--fg-terminal-dim`, `--fill-key`, `--line-glass`, `--line-hair`, `--status-active`, `--status-attention`, `--status-attention-ring`, `--status-done`, `--surface-canvas`, `--surface-card`, `--surface-glass`, `--surface-sidebar`, `--surface-terminal`, `--tile-`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
 - aside
   - h2 “Spaces”
-  - button aria-label=“跳转到终端或 Space” type=“button”
+  - button aria-label=“Jump to terminal or Space” type=“button”
     - svg
-  - 逐项 `{{spaces}}` 为 `s`
+  - each `{{spaces}}` as `s`
     - a
       - “{{s.letter}}”
       - “{{s.name}}”
       - “{{s.meta}}”
   - h2 “Inbox”
-  - 逐项 `{{groups}}` 为 `g`
+  - each `{{groups}}` as `g`
     - button aria-expanded=“{{g.expanded}}” type=“button”
       - “{{g.label}}”
       - svg
-    - 逐项 `{{g.items}}` 为 `a`
+    - each `{{g.items}}` as `a`
       - article aria-label=“{{a.label}}” aria-current=“{{a.current}}”
         - a
           - “{{a.letter}}”
           - “{{a.title}}”
           - “{{a.meta}}”
           - “{{a.elapsed}}”
-          - 若 `{{a.isNeeds}}` “?”
+          - if `{{a.isNeeds}}` “?”
           - “{{a.text}}”
 - main
   - header
-    - “SIGO-13 收尾”
+    - “SIGO-13 wrap-up”
     - “sigo · sigo-13 · MacBook Pro”
-    - div role=“tablist” aria-label=“窗格”
+    - div role=“tablist” aria-label=“Panes”
       - button role=“tab” aria-selected=“true” type=“button” “claude”
       - button role=“tab” aria-selected=“false” type=“button” “zsh”
       - button role=“tab” aria-selected=“false” type=“button” “dev:web”
-    - “MacBook Pro 刚输入过”
+    - “MacBook Pro typed recently”
   - pre
-    - “SIGO-22 已合入集成分支”
+    - “SIGO-22 merged into the integration branch”
     - “5a993123”
-    - “，Standards 与 Spec 两路 review 并行中。”
+    - “, Standards and Spec reviews running in parallel.”
     - “●”
     - “pnpm check”
     - “lint ✓ types ✓ boundaries ✓ tests 412 passed · 0 failed”
     - “●”
-    - “子票状态”
+    - “Sub-ticket status”
     - “SIGO-19 mobile forms done merged 9ff0c9f7 SIGO-20 mobile overlays done merged bdadb3f1 SIGO-21 mobile display done merged abca62a0 SIGO-22 completeness done merged 5d1375e7”
-    - “准备在 Multica 勾选 SIGO-13 验收。Android 只验到配对页，只读 / 接管 / 输入未在真机实测。”
+    - “Ready to tick SIGO-13 acceptance in Multica. Android only verified up to the pairing page; read-only / take control / input not tested on a real device.”
     - “?”
-    - “把它们记为「未验证项」并推进 done 吗？”
-    - “❯ 1 记为未验证，推进 done”
-    - “2 先等我在 Android 上测完 3 其他回复…”
-  - div role=“toolbar” aria-label=“终端按键”
-    - 逐项 `{{keys}}` 为 `k`
+    - “Record them as "unverified" and move to done?”
+    - “❯ 1 Record as unverified, move to done”
+    - “2 Wait until I finish testing on Android 3 Other reply…”
+  - div role=“toolbar” aria-label=“Terminal keys”
+    - each `{{keys}}` as `k`
       - button type=“button” “{{k}}”
-  - label “回复”
-  - input type=“text” placeholder=“回复，⏎ 发送”
-  - button aria-label=“发送” type=“button”
+  - label “Reply”
+  - input type=“text” placeholder=“Reply, ⏎ to send”
+  - button aria-label=“Send” type=“button”
     - svg
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
 - “Spaces”
-- “跳转到终端或 Space”
+- “Jump to terminal or Space”
 - “Inbox”
 - “?”
-- “SIGO-13 收尾”
+- “SIGO-13 wrap-up”
 - “sigo · sigo-13 · MacBook Pro”
-- “窗格”
+- “Panes”
 - “claude”
 - “zsh”
 - “dev:web”
-- “MacBook Pro 刚输入过”
-- “SIGO-22 已合入集成分支”
+- “MacBook Pro typed recently”
+- “SIGO-22 merged into the integration branch”
 - “5a993123”
-- “，Standards 与 Spec 两路 review 并行中。”
+- “, Standards and Spec reviews running in parallel.”
 - “●”
 - “pnpm check”
 - “lint ✓ types ✓ boundaries ✓ tests 412 passed · 0 failed”
-- “子票状态”
+- “Sub-ticket status”
 - “SIGO-19 mobile forms done merged 9ff0c9f7 SIGO-20 mobile overlays done merged bdadb3f1 SIGO-21 mobile display done merged abca62a0 SIGO-22 completeness done merged 5d1375e7”
-- “准备在 Multica 勾选 SIGO-13 验收。Android 只验到配对页，只读 / 接管 / 输入未在真机实测。”
-- “把它们记为「未验证项」并推进 done 吗？”
-- “❯ 1 记为未验证，推进 done”
-- “2 先等我在 Android 上测完 3 其他回复…”
-- “终端按键”
-- “回复”
-- “回复，⏎ 发送”
-- “发送”
+- “Ready to tick SIGO-13 acceptance in Multica. Android only verified up to the pairing page; read-only / take control / input not tested on a real device.”
+- “Record them as "unverified" and move to done?”
+- “❯ 1 Record as unverified, move to done”
+- “2 Wait until I finish testing on Android 3 Other reply…”
+- “Terminal keys”
+- “Reply”
+- “Reply, ⏎ to send”
+- “Send”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-- “等你处理”
-- “已完成”
-- “空闲”
-- “进行中”
-- “等你处理 2”
+- “Needs you”
+- “Done”
+- “Idle”
+- “Working”
+- “Needs you 2”
 - “H”
-- “SIGO-13 收尾”
+- “SIGO-13 wrap-up”
 - “claude · sigo-13 · MacBook Pro”
-- “4 分钟”
-- “把 Android 只读、接管、输入记为「未验证项」，并推进 done 吗？”
-- “电脑卡顿排查”
+- “Record Android read-only, take control and input as "unverified" and move to done?”
+- “Machine lag investigation”
 - “claude · sigo · MacBook Pro”
-- “12 分钟”
-- “读取 powermetrics 需要 sudo，要继续吗？”
-- “已完成 1”
+- “Reading powermetrics needs sudo, continue?”
+- “Done 1”
 - “S”
-- “盘点终端快捷键”
+- “Audit terminal shortcuts”
 - “sigo · MacBook Pro”
-- “1 小时”
-- “已整理常用快捷键。”
-- “进行中 3”
+- “Common shortcuts compiled.”
+- “Working 3”
 - “E”
-- “审查 MR 769”
+- “Review MR 769”
 - “codex · edgex-web · MacBook Pro”
-- “6 分钟”
-- “正在看 src/auth/session.ts 的过期判断，已经发现 2 处可疑写法。”
-- “空闲 1”
-- “检查 GitHub Runner”
+- “Checking expiry logic in src/auth/session.ts, found 2 suspicious spots.”
+- “Idle 1”
+- “Check GitHub Runner”
 - “sigla · MacBook Pro”
-- “等待下一项任务。”
+- “Waiting for the next task.”
 - “MacBook Pro · sigo-13, desktop-fix”
-- “MacBook Pro · 2 个 worktree · ↓4”
+- “MacBook Pro · 2 worktrees · ↓4”
 - “vps-tokyo · metrics”

@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Sigo 工作台 · 插入文件</title>
+<title>Sigo Workbench · Insert file</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
@@ -22,18 +22,18 @@ body{margin:0}
 <script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"step":{"editor":"enum","options":["menu","drop","uploading","done","failed","unknown"],"default":"menu"},"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
   renderVals() {
-    // 插入文件（SIGO-281）：选一个普通文件送到终端实际运行的机器，完整落盘后只插入一次路径，由用户继续编辑和提交。
-    // 入口：窗格菜单「插入文件…」⌘⇧O、命令面板同名命令、把文件拖进窗格。复用图片粘贴的目标绑定、授权、取消与回执（ADR-0027）
-    // 反馈在窗格顶部的反馈条；终端在上传期间照常可用，用户后来的输入优先
+    // Insert file (SIGO-281): pick a regular file and send it to the machine where the terminal actually runs; after it is fully written to disk, the path is inserted once, and the user keeps editing and committing.
+    // Entry points: pane menu "Insert file…" ⌘⇧O, same-named command in the command palette, drag a file into the pane. Reuses image-paste target binding, authorization, cancel and receipt (ADR-0027)
+    // Feedback shows in the strip at the top of the pane; the terminal stays usable during upload, and the user's later input takes priority
     const step = this.props.step ?? 'menu';
     const zsh = {};
     if (step === 'menu') zsh.menu = 'insertFile';
-    if (step === 'drop') zsh.drop = { title: '松手把 crash report.log 送到 vps-tokyo', detail: '放在终端旁边的目录，完成后插入路径，不会自动回车' };
+    if (step === 'drop') zsh.drop = { title: 'Release to send crash report.log to vps-tokyo', detail: 'Saved to the directory next to the terminal; the path is inserted when done, without auto-Enter' };
     const t = {
-      uploading: { state: 'uploading', title: '正在送出 crash report.log', meta: '1.8 / 4.2 MB · vps-tokyo', progress: 43 },
-      done: { state: 'done', title: '已插入路径', meta: 'crash report.log · 4.2 MB', detail: "~/.local/state/herdr/files/t7/'crash report.log' 已写在命令行，回车前可以继续编辑" },
-      failed: { state: 'failed', title: '没能送出 crash report.log', meta: '4.2 MB', detail: '到 vps-tokyo 的连接中断了，文件没有落盘，也没有写入路径。超过目标机允许的大小时，也在这里说明上限' },
-      unknown: { state: 'unknown', title: '路径可能已写入', meta: 'crash report.log', detail: '连接在确认前断开了。先看一眼终端命令行，再决定要不要重新插入' }
+      uploading: { state: 'uploading', title: 'Sending crash report.log', meta: '1.8 / 4.2 MB · vps-tokyo', progress: 43 },
+      done: { state: 'done', title: 'Path inserted', meta: 'crash report.log · 4.2 MB', detail: "~/.local/state/herdr/files/t7/'crash report.log' written to the command line; you can keep editing before pressing Enter" },
+      failed: { state: 'failed', title: 'Could not send crash report.log', meta: '4.2 MB', detail: 'Connection to vps-tokyo dropped; the file was not saved and no path was written. If it exceeds the target machine’s size limit, the limit is explained here too' },
+      unknown: { state: 'unknown', title: 'Path may have been inserted', meta: 'crash report.log', detail: 'Connection dropped before confirmation. Check the terminal command line first, then decide whether to insert again' }
     }[step];
     if (t) zsh.transfer = t;
     if (step === 'done') zsh.lines = [

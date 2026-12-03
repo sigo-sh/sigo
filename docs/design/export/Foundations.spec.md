@@ -1,296 +1,289 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# 基础规范（Foundations）
+# Foundations (Foundations)
 
-- 源码：[Foundations.dc.html](../Foundations.dc.html)
-- 源码哈希：`sha256:ce420652bcb87d69`
-- 页面标题：Sigo 基础规范
-- 分组：基础规范
-- 预览尺寸：1440 × 3000
-- 主题：固定外观（画板没有 theme 属性）
+- Source: [Foundations.dc.html](../Foundations.dc.html)
+- Source hash: `sha256:71ddeb842f5dc83e`
+- Page title: Sigo Foundations
+- Group: Foundations
+- Preview size: 1440 × 3000
+- Theme: fixed appearance (the board has no theme attribute)
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-画板没有属性。
+The board has no attributes.
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | — | desktop | partial | 0 |
 | — | web | partial | 0 |
 | — | ios | implemented | 0 |
 | — | android | implemented | 0 |
 
-状态截图（运行 `pnpm design:render Foundations` 生成到 `docs/design/export/Foundations/`，2×，不提交）：
+State screenshots (run `pnpm design:render Foundations` into `docs/design/export/Foundations/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| 默认 | fixed | `Foundations/default.fixed.png` |
+| default | fixed | `Foundations/default.fixed.png` |
 
-## 共享组件
+## Shared components
 
-不引用共享组件。
+Does not reference shared components.
 
 ## Token
 
 `--radius-`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
 - header
   - “SIGO · FOUNDATIONS”
-  - h1 “基础规范”
+  - h1 “Foundations”
   - p
-    - “所有画板和代码共用一份规则，来源是”
+    - “All boards and code share one set of rules, sourced from”
     - code “packages/design-tokens”
-    - “（”
+    - “(”
     - code “rules.ts”
-    - “、”
+    - “,”
     - code “primitives.ts”
-    - “）。标了状态的项来自 2026-11-27 定的窗格卡片方案，代码还没落地，这张画板就是 token 变更的清单。画板里出现这里没有的值，算漂移。”
-  - “现有”
-  - “新增”
-  - “调整”
-  - “废弃”
+    - “). Items with a status come from the 2026-11-27 pane-card plan. The code has not landed yet, so this board is the token change list. Any value on a board that is not listed here counts as drift.”
+  - “Existing”
+  - “New”
+  - “Changed”
+  - “Removed”
 - section
-  - h2 “1 · 颜色 · Desktop / Web”
-  - p “按语义命名，不按色相。蓝只表示「进行中」，琥珀只表示「等你处理」，靛蓝留给品牌和交互。”
+  - h2 “1 · Color · Desktop / Web”
+  - p “Named by meaning, not hue. Blue means “in progress” only, amber means “needs you” only, and indigo is reserved for brand and interaction.”
   - “Token”
-  - “深色”
-  - “浅色”
-  - “用途”
-  - “状态”
-  - 逐项 `{{webColors}}` 为 `c`
+  - “Dark”
+  - “Light”
+  - “Usage”
+  - “Status”
+  - each `{{webColors}}` as `c`
     - “{{c.name}}”
     - “{{c.dark}}”
     - “{{c.light}}”
     - “{{c.usage}}”
     - “{{c.status}}”
 - section
-  - h2 “2 · 颜色 · iOS”
-  - p “语义和桌面同名，色值取 iOS 系统色（所以琥珀、绿、蓝和桌面不完全相同，这是有意的平台映射，不是漂移）。玻璃只用在浮在内容上方的控件。”
+  - h2 “2 · Color · iOS”
+  - p “Semantics match desktop. Values come from iOS system colors, so amber, green and blue differ slightly from desktop. This is a deliberate platform mapping, not drift. Glass is only used on controls floating above content.”
   - “Token”
-  - “深色”
-  - “浅色”
-  - “用途”
-  - 逐项 `{{iosColors}}` 为 `c`
+  - “Dark”
+  - “Light”
+  - “Usage”
+  - each `{{iosColors}}` as `c`
     - “{{c.name}}”
     - “{{c.dark}}”
     - “{{c.light}}”
     - “{{c.usage}}”
 - section
-  - h2 “3 · 字阶”
-  - p “桌面最小 11px，10px 不再出现。iOS 按 Dynamic Type 文字样式取值，10pt 只给标签栏文字，14pt 只给终端键帽（等宽）。”
+  - h2 “3 · Type scale”
+  - p “Desktop minimum is 11px; 10px no longer appears. iOS values follow Dynamic Type text styles: 10pt only for tab bar labels, 14pt only for terminal keycaps (monospace).”
   - “Desktop / Web · Inter”
-  - 逐项 `{{webType}}` 为 `t`
+  - each `{{webType}}` as `t`
     - “{{t.name}}”
     - “{{t.spec}}”
-    - “终端在电脑上持续运行”
-  - “iOS · SF Pro（文字样式）”
-  - 逐项 `{{iosType}}` 为 `t`
+    - “Terminal keeps running on the computer”
+  - “iOS · SF Pro (text styles)”
+  - each `{{iosType}}` as `t`
     - “{{t.name}}”
     - “{{t.spec}}”
-    - “终端在电脑上持续运行”
+    - “Terminal keeps running on the computer”
 - section
-  - h2 “4 · 圆角”
-  - p “只用下面的档位，画板与代码一律写 token（Desktop / Web 是 var(--radius-*)），不写字面量。固定高度控件用胶囊；嵌套的内圆角用 外圆角 − 内边距（同心）。”
+  - h2 “4 · Corner radius”
+  - p “Use only the steps below. Boards and code always reference tokens (Desktop / Web use var(--radius-*)), never literals. Fixed-height controls use capsules; nested inner radius = outer radius − padding (concentric).”
   - “Desktop / Web”
-  - 逐项 `{{webRadius}}` 为 `r`
+  - each `{{webRadius}}` as `r`
     - “{{r.name}} · {{r.value}}”
     - “{{r.usage}}”
   - “iOS”
-  - 逐项 `{{iosRadius}}` 为 `r`
+  - each `{{iosRadius}}` as `r`
     - “{{r.name}} · {{r.value}}”
     - “{{r.usage}}”
 - section
-  - h2 “5 · 层级”
-  - p “桌面焦点靠表面明度和阴影，不靠描边。描边只有两种：中性细线（所有卡片）和琥珀（等你处理）。深色下投影看不太出来，所以靠 ground → card-dim → card 的明度阶梯。”
-  - 逐项 `{{elevDemos}}` 为 `d`
+  - h2 “5 · Elevation”
+  - p “On desktop, focus comes from surface lightness and shadow, not strokes. Strokes come in only two kinds: neutral hairline (all cards) and amber (needs you). Shadows barely show in dark mode, so rely on the lightness ladder ground → card-dim → card.”
+  - each `{{elevDemos}}` as `d`
     - “{{d.title}}”
     - “elevation-rest”
-    - “非焦点卡片”
+    - “Unfocused card”
     - “elevation-lift”
-    - “焦点卡片”
+    - “Focused card”
     - “status-attention-ring”
-    - “等你处理”
+    - “Needs you”
   - “Token”
-  - “值（深色 / 浅色）”
-  - “用途”
-  - “状态”
-  - 逐项 `{{elevations}}` 为 `e`
+  - “Value (dark / light)”
+  - “Usage”
+  - “Status”
+  - each `{{elevations}}` as `e`
     - “{{e.name}}”
     - “{{e.value}}”
     - “{{e.usage}}”
     - “{{e.status}}”
 - section
-  - h2 “6 · 间距与尺寸”
-  - p “4px 网格。下面是会被画板直接用到的布局值和控件尺寸。”
+  - h2 “6 · Spacing and sizing”
+  - p “4px grid. Below are the layout values and control sizes used directly by boards.”
   - “Desktop / Web”
-  - “值”
-  - “用途”
-  - “状态”
-  - 逐项 `{{webLayout}}` 为 `l`
+  - “Value”
+  - “Usage”
+  - “Status”
+  - each `{{webLayout}}` as `l`
     - “{{l.name}}”
     - “{{l.value}}”
     - “{{l.usage}}”
     - “{{l.status}}”
   - “iOS”
-  - “值”
-  - “用途”
-  - 逐项 `{{iosLayout}}` 为 `l`
+  - “Value”
+  - “Usage”
+  - each `{{iosLayout}}` as `l`
     - “{{l.name}}”
     - “{{l.value}}”
     - “{{l.usage}}”
 - section
-  - h2 “7 · 使用规则”
-  - 逐项 `{{rules}}` 为 `g`
+  - h2 “7 · Usage rules”
+  - each `{{rules}}` as `g`
     - “{{g.title}}”
     - ul
-      - 逐项 `{{g.items}}` 为 `i`
+      - each `{{g.items}}` as `i`
         - li “{{i}}”
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
 - “SIGO · FOUNDATIONS”
-- “基础规范”
-- “所有画板和代码共用一份规则，来源是”
+- “Foundations”
+- “All boards and code share one set of rules, sourced from”
 - “packages/design-tokens”
-- “（”
+- “(”
 - “rules.ts”
-- “、”
+- “,”
 - “primitives.ts”
-- “）。标了状态的项来自 2026-11-27 定的窗格卡片方案，代码还没落地，这张画板就是 token 变更的清单。画板里出现这里没有的值，算漂移。”
-- “现有”
-- “新增”
-- “调整”
-- “废弃”
-- “1 · 颜色 · Desktop / Web”
-- “按语义命名，不按色相。蓝只表示「进行中」，琥珀只表示「等你处理」，靛蓝留给品牌和交互。”
+- “). Items with a status come from the 2026-11-27 pane-card plan. The code has not landed yet, so this board is the token change list. Any value on a board that is not listed here counts as drift.”
+- “Existing”
+- “New”
+- “Changed”
+- “Removed”
+- “1 · Color · Desktop / Web”
+- “Named by meaning, not hue. Blue means “in progress” only, amber means “needs you” only, and indigo is reserved for brand and interaction.”
 - “Token”
-- “深色”
-- “浅色”
-- “用途”
-- “状态”
-- “2 · 颜色 · iOS”
-- “语义和桌面同名，色值取 iOS 系统色（所以琥珀、绿、蓝和桌面不完全相同，这是有意的平台映射，不是漂移）。玻璃只用在浮在内容上方的控件。”
-- “3 · 字阶”
-- “桌面最小 11px，10px 不再出现。iOS 按 Dynamic Type 文字样式取值，10pt 只给标签栏文字，14pt 只给终端键帽（等宽）。”
+- “Dark”
+- “Light”
+- “Usage”
+- “Status”
+- “2 · Color · iOS”
+- “Semantics match desktop. Values come from iOS system colors, so amber, green and blue differ slightly from desktop. This is a deliberate platform mapping, not drift. Glass is only used on controls floating above content.”
+- “3 · Type scale”
+- “Desktop minimum is 11px; 10px no longer appears. iOS values follow Dynamic Type text styles: 10pt only for tab bar labels, 14pt only for terminal keycaps (monospace).”
 - “Desktop / Web · Inter”
-- “终端在电脑上持续运行”
-- “iOS · SF Pro（文字样式）”
-- “4 · 圆角”
-- “只用下面的档位，画板与代码一律写 token（Desktop / Web 是 var(--radius-*)），不写字面量。固定高度控件用胶囊；嵌套的内圆角用 外圆角 − 内边距（同心）。”
+- “Terminal keeps running on the computer”
+- “iOS · SF Pro (text styles)”
+- “4 · Corner radius”
+- “Use only the steps below. Boards and code always reference tokens (Desktop / Web use var(--radius-*)), never literals. Fixed-height controls use capsules; nested inner radius = outer radius − padding (concentric).”
 - “Desktop / Web”
 - “{{r.name}} · {{r.value}}”
 - “iOS”
-- “5 · 层级”
-- “桌面焦点靠表面明度和阴影，不靠描边。描边只有两种：中性细线（所有卡片）和琥珀（等你处理）。深色下投影看不太出来，所以靠 ground → card-dim → card 的明度阶梯。”
+- “5 · Elevation”
+- “On desktop, focus comes from surface lightness and shadow, not strokes. Strokes come in only two kinds: neutral hairline (all cards) and amber (needs you). Shadows barely show in dark mode, so rely on the lightness ladder ground → card-dim → card.”
 - “elevation-rest”
-- “非焦点卡片”
+- “Unfocused card”
 - “elevation-lift”
-- “焦点卡片”
+- “Focused card”
 - “status-attention-ring”
-- “等你处理”
-- “值（深色 / 浅色）”
-- “6 · 间距与尺寸”
-- “4px 网格。下面是会被画板直接用到的布局值和控件尺寸。”
-- “值”
-- “7 · 使用规则”
+- “Needs you”
+- “Value (dark / light)”
+- “6 · Spacing and sizing”
+- “4px grid. Below are the layout values and control sizes used directly by boards.”
+- “Value”
+- “7 · Usage rules”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-- “现有”
-- “新增”
-- “调整”
-- “废弃”
-- “窗口底色：侧栏、标签栏、底栏和卡片之间的缝隙都直接落在它上面。”
-- “非焦点卡片表面。”
-- “焦点卡片、对话框、浮层表面（深色原 #141418）。”
-- “并入 surface-ground，页面不再有单独的底色。”
-- “侧栏不再有自己的底色，直接用 surface-ground。”
-- “主文字。”
-- “次要文字、说明。”
-- “第三级文字、元信息；在 surface-card 和 surface-ground 上保持 4.5:1（原 #83838D / #6B6B75）。”
-- “卡片内部的分隔线（卡片头部底边）。”
-- “控件描边、键帽。”
-- “品牌与交互：链接、主按钮、选中的控件。”
-- “等你处理：状态图标、「等你回复」条。”
-- “等你处理的卡片描边，焦点卡片也加。”
-- “进行中。蓝色只表示这一种含义。”
-- “已完成。”
-- “删除、出错。”
-- “页面底色、终端页和对话视图底色。”
-- “inset grouped 列表和卡片组的底色。”
-- “卡片、分组行、对话气泡（用户消息）。”
-- “次要文字。”
-- “第三级文字。”
-- “0.5pt 分隔线，只用在分组卡片内部。”
-- “品牌与交互，和桌面一致。”
-- “等你处理（iOS 系统橙）。”
-- “进行中（iOS 系统蓝）。”
-- “已完成（iOS 系统绿）。”
-- “浮在内容上方的控件：导航栏按钮、标签栏、输入框、分段控件。”
-- “玻璃的 0.5pt 边。”
-- “窗口里浮起的表面：侧栏、主页面板、终端卡片、弹窗、命令面板。”
-- “表面里的卡片与分组：内容卡片、inset grouped、菜单、浮层、toast。”
-- “panel − 6：侧栏与列表行、选中浅灰底。”
-- “card − 6：菜单行、卡内代码块、缩略图、键帽、行内代码。”
-- “消息气泡与消息输入框：单行即胶囊，换行后保持 24。”
-- “方块标记：Space 方块、图标底、复选框，按边长取比例。”
-- “按钮、分段控件、输入框、下拉、角标、头像、状态点。”
-- “按钮、分段控件、玻璃控件。”
-- “卡内的小卡片、输入框外壳。”
-- “inset grouped、状态卡片、请求卡片。”
-- “sheet 顶部圆角。”
-- “外−内”
-- “卡内控件 = 22 − 内边距。”
-- “深色（elevation medium）”
-- “浅色”
-- “非焦点卡片：只有中性细线。”
-- “焦点卡片。”
-- “菜单、下拉、提示、toast。”
-- “对话框、命令面板。”
-- “elevation-floating（iOS）”
-- “悬浮玻璃件：标签栏。”
-- “卡片之间的间距；超过 4 个窗格时收到 4。”
-- “工作区和窗口边、侧栏之间的间距（原来也管窗格间距）。”
-- “页面内容的左右内边距。”
-- “分组卡片的内边距。”
-- “列表和菜单行最小高度。”
-- “带描述的设置行。”
-- “卡片头部高度。”
-- “按钮高度 sm / default / lg / xl。”
-- “最小可点区域。”
-- “列表和分区的屏幕边距。”
-- “导航栏高度（行内标题）。”
-- “导航栏玻璃圆按钮直径。”
-- “分段控件轨道 / 滑块高度。”
-- “分组卡片圆角。”
-- “悬浮标签栏高度。”
+- “Existing”
+- “New”
+- “Changed”
+- “Removed”
+- “Window base: sidebar, tab bar, bottom bar and gaps between cards sit directly on it.”
+- “Unfocused card surface.”
+- “Merged into surface-ground; pages no longer have their own base color.”
+- “Sidebar no longer has its own base color; it uses surface-ground directly.”
+- “Primary text.”
+- “Secondary text and captions.”
+- “Dividers inside cards (bottom edge of the card header).”
+- “Control strokes and keycaps.”
+- “Brand and interaction: links, primary buttons, selected controls.”
+- “Needs you: status icons and the “waiting on your reply” bar.”
+- “Stroke for needs-you cards; focused cards get it too.”
+- “In progress. The active hue only ever means this.”
+- “Done.”
+- “Delete and error.”
+- “Page base, terminal page and chat view base.”
+- “Base for inset grouped lists and card groups.”
+- “Cards, grouped rows, chat bubbles (user messages).”
+- “Secondary text.”
+- “Tertiary text.”
+- “Brand and interaction, same as desktop.”
+- “Needs you (iOS system amber).”
+- “In progress (iOS system tint).”
+- “Done (iOS system success hue).”
+- “Controls floating above content: nav bar buttons, tab bar, inputs, segmented controls.”
+- “Surfaces floating in the window: sidebar, main panel, terminal card, popups, command palette.”
+- “Cards and groups inside surfaces: content cards, inset grouped, menus, overlays, toasts.”
+- “panel − 6: sidebar and list rows, selected light-gray fill.”
+- “card − 6: menu rows, code blocks inside cards, thumbnails, keycaps, inline code.”
+- “Message bubbles and message input: a single line is a capsule; stays 24 when wrapping.”
+- “Square marks: Space tiles, icon backgrounds, checkboxes; proportional to side length.”
+- “Buttons, segmented controls, inputs, dropdowns, badges, avatars, status dots.”
+- “Buttons, segmented controls, glass controls.”
+- “Small cards inside cards, input shells.”
+- “Inset grouped, status cards, request cards.”
+- “Sheet top corner radius.”
+- “outer−inner”
+- “Control inside a card = 22 − padding.”
+- “Dark (elevation medium)”
+- “Light”
+- “Unfocused card: neutral hairline only.”
+- “Focused card.”
+- “Menus, dropdowns, tooltips, toasts.”
+- “Dialogs, command palette.”
+- “elevation-floating(iOS)”
+- “Floating glass piece: tab bar.”
+- “Gap between cards; drops to 4 when there are more than 4 panes.”
+- “Gap between the workspace and the window edge, and the sidebar (this used to also govern pane gap).”
+- “Left and right padding of page content.”
+- “Padding of grouped cards.”
+- “Minimum height of list and menu rows.”
+- “Settings rows with descriptions.”
+- “Card header height.”
+- “Button heights sm / default / lg / xl.”
+- “Minimum tap area.”
+- “Screen margin for lists and sections.”
+- “Nav bar height (inline title).”
+- “Diameter of round glass nav bar buttons.”
+- “Segmented control track / thumb height.”
+- “Grouped card corner radius.”
+- “Floating tab bar height.”
 - “Desktop / Web”
-- “侧栏、主页面板浮在窗口内（圆角 panel 16、四周留 8），半透明材质加细描边；主区内容直接铺在画布上（决策 0055）。”
-- “窗格是卡片：圆角 panel 16（与侧栏同级），间距 pane-gap 6，只有一个窗格时也是卡片。”
-- “焦点 = surface-card + elevation-lift；非焦点 = surface-card-dim + elevation-rest，内容不降不透明度。”
-- “对话框、命令面板 = surface-card + 圆角 panel 16 + elevation-modal，背后加 fill-scrim。”
-- “设置分组是 inset grouped：fill-regular 底、圆角 card 12，行间 0.5px 细线（决策 0055）。”
-- “玻璃只用在浮在内容上方的控件；内容本身用不透明卡片。”
-- “列表用 inset grouped（grouped 22）；需要你处理的条目单独成卡片。”
-- “终端页铺满屏幕，不做卡片；对话视图正文用 callout 16 以上。”
-- “所有可点元素至少 44pt；按键、选项按钮都按 44 做。”
-- “字号只取第 3 节的文字样式，并检查辅助功能大字号下的排版。”
-- “颜色含义（全平台）”
-- “琥珀 = 等你处理；蓝 = 进行中；绿 = 已完成；灰 = 空闲。”
-- “靛蓝只给品牌和交互，不表示状态。”
-- “未读用加粗标题，不用彩色圆点。”
-- “描边只有中性细线和琥珀两种。”
-- “流程”
-- “画板只用本页的值；新值先改 design-tokens，再进画板。”
-- “状态为新增 / 调整 / 废弃的 token 要开票落地到 packages/design-tokens。”
-- “平台差异（如琥珀 #F2A33A 对 #FF9F0A）只在映射表里出现。”
+- “Sidebar and main panel float inside the window (panel radius 16, 8 margin on all sides), with a semi-transparent material and a thin stroke. Main content sits directly on the canvas (decision 0055).”
+- “Panes are cards: panel radius 16 (same level as the sidebar), pane-gap 6; a single pane is also a card.”
+- “Focused = surface-card + elevation-lift; unfocused = surface-card-dim + elevation-rest; content does not lose opacity.”
+- “Dialogs and command palette = surface-card + panel radius 16 + elevation-modal, with fill-scrim behind.”
+- “Glass is only used on controls floating above content; content itself uses opaque cards.”
+- “Lists use inset grouped (grouped 22); items that need you get their own card.”
+- “Terminal page fills the screen, no card; chat view body uses callout 16 or larger.”
+- “Font sizes come only from the section 3 text styles; check layout at accessibility large sizes.”
+- “Color meaning (all platforms)”
+- “Amber = needs you; active hue = in progress; success hue = done; neutral = idle.”
+- “The brand accent is only for brand and interaction, never status.”
+- “Unread uses bold titles, not colored dots.”
+- “Strokes come in only two kinds: neutral hairline and amber.”
+- “Process”
+- “Boards use only values from this page; change design-tokens first for new values, then the board.”
+- “Tokens marked New / Changed / Removed need a ticket to land in packages/design-tokens.”

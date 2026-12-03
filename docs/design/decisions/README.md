@@ -1,63 +1,63 @@
-# 设计决策目录
+# Design decisions directory
 
-每条已定的设计决策一个文件：背景、决定、理由、被替代的旧决定、对应检查规则。原则见 [设计准则](../principles.md)；本目录由原设计稿索引的「已定的设计决策」各节拆出，文字保持原意。新增决策取下一个编号。
+One file per settled design decision: background, decision, rationale, superseded old decisions, and corresponding check rules. For principles, see [Design principles](../principles.md). This directory was split out from the "settled design decisions" sections of the original design board index, and the wording keeps the original meaning. New decisions take the next number.
 
-| 编号 | 决策                                                                                  | 分组                        |
-| ---- | ------------------------------------------------------------------------------------- | --------------------------- |
-| 0001 | [账号登录方式](./0001-account-login-providers.md)                                     | 连接与账号                  |
-| 0002 | [登录后电脑自动挂到账号](./0002-account-auto-attach-machine.md)                       | 连接与账号                  |
-| 0003 | [新设备信任策略](./0003-new-device-trust.md)                                          | 连接与账号                  |
-| 0004 | [数据通道：端到端加密 relay，能直连就直连](./0004-e2e-relay-data-channel.md)          | 连接与账号                  |
-| 0005 | [扫码只做加速](./0005-qr-scan-accelerator.md)                                         | 连接与账号                  |
-| 0006 | [官方托管为默认，可自建](./0006-hosted-default-self-hostable.md)                      | 连接与账号                  |
-| 0007 | [桌面不登录也能看本机，跨设备一律走账号](./0007-desktop-local-without-login.md)       | 连接与账号                  |
-| 0008 | [Agent 状态颜色语义](./0008-agent-status-colors.md)                                   | 信息结构                    |
-| 0009 | [未读用标题加粗，不用彩色圆点](./0009-unread-bold-no-dot.md)                          | 信息结构                    |
-| 0010 | [侧栏：Spaces 在上、Inbox 在下](./0010-sidebar-inbox-spaces.md)                       | 信息结构                    |
-| 0011 | [接力：手机 Inbox 顶部「接着看」](./0011-handoff-continue-watching.md)                | 信息结构                    |
-| 0012 | [隐式接管](./0012-implicit-take-control.md)                                           | 回复与接管                  |
-| 0013 | [快速回复](./0013-quick-reply.md)                                                     | 回复与接管                  |
-| 0014 | [左滑只放无害操作](./0014-swipe-harmless-actions-only.md)                             | 回复与接管                  |
-| 0015 | [手机终端页底部输入框](./0015-mobile-terminal-input-bar.md)                           | 回复与接管                  |
-| 0016 | [别的设备输入后保留本机草稿](./0016-draft-kept-after-other-input.md)                  | 回复与接管                  |
-| 0017 | [品牌强调色为靛蓝](./0017-brand-accent-indigo.md)                                     | 视觉                        |
-| 0018 | [各端视觉风格](./0018-platform-visual-style.md)                                       | 视觉                        |
-| 0019 | [图标用内联描边 SVG，不用 emoji](./0019-icons-inline-svg-no-emoji.md)                 | 视觉                        |
-| 0020 | [画板不标注动效，按 token 落地](./0020-motion-by-tokens.md)                           | 视觉                        |
-| 0021 | [窗格卡片：外壳放在 ground 上，窗口不透明](./0021-pane-card-shell.md)                 | 窗格卡片（2026-11-27 定）   |
-| 0022 | [窗格卡片几何](./0022-pane-card-geometry.md)                                          | 窗格卡片（2026-11-27 定）   |
-| 0023 | [焦点靠表面和阴影，不靠描边；非焦点内容不降不透明度](./0023-pane-focus-by-surface.md) | 窗格卡片（2026-11-27 定）   |
-| 0024 | [等你处理的卡片加琥珀描边](./0024-pane-needs-attention-ring.md)                       | 窗格卡片（2026-11-27 定）   |
-| 0025 | [卡片头部](./0025-pane-card-header.md)                                                | 窗格卡片（2026-11-27 定）   |
-| 0026 | [卡片主体内边距](./0026-pane-card-body.md)                                            | 窗格卡片（2026-11-27 定）   |
-| 0027 | [窗格卡片新 token](./0027-pane-card-tokens.md)                                        | 窗格卡片（2026-11-27 定）   |
-| 0028 | [对话视图：外壳不变](./0028-chat-shell-unchanged.md)                                  | 对话视图（2026-11-27 初稿） |
-| 0029 | [对话视图：消息样式](./0029-chat-messages.md)                                         | 对话视图（2026-11-27 初稿） |
-| 0030 | [对话视图：工具调用和思考折叠成一行](./0030-chat-tool-calls-and-thinking.md)          | 对话视图（2026-11-27 初稿） |
-| 0031 | [对话视图：请求卡片](./0031-chat-request-card.md)                                     | 对话视图（2026-11-27 初稿） |
-| 0032 | [对话视图：输入框](./0032-chat-input-box.md)                                          | 对话视图（2026-11-27 初稿） |
-| 0033 | [对话视图：生成中不做逐字打字](./0033-chat-generating.md)                             | 对话视图（2026-11-27 初稿） |
-| 0034 | [iOS 对话视图](./0034-chat-ios.md)                                                    | 对话视图（2026-11-27 初稿） |
-| 0035 | [摘要卡：卡片太小就从 TUI 换成摘要](./0035-summary-card.md)                           | ADE 体验（2026-11-27 定）   |
-| 0036 | [移动端 Inbox 每行是摘要卡](./0036-mobile-inbox-summary-cards.md)                     | ADE 体验（2026-11-27 定）   |
-| 0037 | [队列模式：逐个清掉等你处理](./0037-queue-mode.md)                                    | ADE 体验（2026-11-27 定）   |
-| 0038 | [变更视图：卡片主体加「变更」](./0038-changes-view.md)                                | ADE 体验（2026-11-27 定）   |
-| 0039 | [设置是叠在工作台上的弹窗](./0039-settings-dialog.md)                                 | 设置（2026-11-29 定）       |
-| 0040 | [终端卡片的尺寸归属与查看适配](./0040-terminal-card-viewport.md)                      | 窗格卡片（2026-11-29 定）   |
-| 0041 | [工作树入口：从电脑组头打开当前仓库的检出](./0041-worktree-entrance.md)               | Spaces（2026-11-29 定）     |
-| 0042 | [品牌标识是网点圆 S，黑白为主版](./0042-brand-mark-halftone-s.md)                     | 视觉（2026-12-02 定）       |
-| 0043 | [Inbox 置顶与标为未读](./0043-inbox-pin-and-unread.md)                                | Inbox（2026-12-03 定）      |
-| 0044 | [关闭窗格后可撤销](./0044-undo-close-pane.md)                                         | 窗格卡片（2026-12-03 定）   |
-| 0045 | [插入文件：送到终端所在机器并插入路径](./0045-insert-file.md)                         | 窗格卡片（2026-12-03 定）   |
-| 0046 | [前后命令提示符跳转](./0046-prompt-jump.md)                                           | 窗格卡片（2026-12-03 定）   |
-| 0047 | [已中断终端与续接](./0047-interrupted-terminal-resume.md)                             | 窗格卡片（2026-12-03 定）   |
-| 0048 | [桌面添加机器](./0048-add-machine.md)                                                 | Spaces（2026-12-03 定）     |
-| 0049 | [Bot 模型：一种 Bot、单会话、任务与 Run 两层](./0049-bot-model.md)                    | Bots（2026-12-03 定）       |
-| 0050 | [Bot 会话：正文加一种决策卡](./0050-bot-chat-and-cards.md)                            | Bots（2026-12-03 定）       |
-| 0051 | [Bot 在侧栏和主页：扁平列表、两个标签](./0051-bot-home-and-sidebar.md)                | Bots（2026-12-03 定）       |
-| 0052 | [新建 Bot：一屏弹窗，其余在对话里补全](./0052-bot-create.md)                          | Bots（2026-12-03 定）       |
-| 0053 | [手机端 Bots：第三个标签，聊天列表](./0053-mobile-bots.md)                            | Bots（2026-12-03 定）       |
-| 0054 | [云环境：用量藏在账号里，额度用完只锁继续干活](./0054-cloud-environment-quota.md)     | Bots（2026-12-03 定）       |
-| 0055 | [桌面对齐 macOS 原生风格](./0055-desktop-macos-native-style.md)                       | 视觉（2026-12-03 定）       |
-| 0056 | [桌面圆角收成同心档位](./0056-concentric-radius-scale.md)                             | 视觉（2026-12-03 定）       |
-| 0057 | [回复按键只出现在看得到选项的地方](./0057-mobile-inbox-cards-match-desktop.md)        | ADE 体验（2026-12-03 定）   |
+| No.  | Decision                                                                                                                                | Group                               |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| 0001 | [Account login methods](./0001-account-login-providers.md)                                                                              | Connection and account              |
+| 0002 | [Machines attach to the account automatically after login](./0002-account-auto-attach-machine.md)                                       | Connection and account              |
+| 0003 | [New-device trust policy](./0003-new-device-trust.md)                                                                                   | Connection and account              |
+| 0004 | [Data channel: end-to-end encrypted relay, direct when reachable](./0004-e2e-relay-data-channel.md)                                     | Connection and account              |
+| 0005 | [QR scan is only an accelerator](./0005-qr-scan-accelerator.md)                                                                         | Connection and account              |
+| 0006 | [Official hosting by default, self-hostable](./0006-hosted-default-self-hostable.md)                                                    | Connection and account              |
+| 0007 | [Desktop can view the local machine without login; cross-device always goes through the account](./0007-desktop-local-without-login.md) | Connection and account              |
+| 0008 | [Agent status color semantics](./0008-agent-status-colors.md)                                                                           | Information structure               |
+| 0009 | [Unread is shown by bold title, not a colored dot](./0009-unread-bold-no-dot.md)                                                        | Information structure               |
+| 0010 | [Sidebar: Spaces on top, Inbox below](./0010-sidebar-inbox-spaces.md)                                                                   | Information structure               |
+| 0011 | [Handoff: "Continue watching" at the top of the phone Inbox](./0011-handoff-continue-watching.md)                                       | Information structure               |
+| 0012 | [Implicit take-control](./0012-implicit-take-control.md)                                                                                | Reply and take-control              |
+| 0013 | [Quick reply](./0013-quick-reply.md)                                                                                                    | Reply and take-control              |
+| 0014 | [Swipe only for harmless actions](./0014-swipe-harmless-actions-only.md)                                                                | Reply and take-control              |
+| 0015 | [Input bar at the bottom of the mobile terminal page](./0015-mobile-terminal-input-bar.md)                                              | Reply and take-control              |
+| 0016 | [Keep the local draft after input from another device](./0016-draft-kept-after-other-input.md)                                          | Reply and take-control              |
+| 0017 | [Brand accent color is indigo](./0017-brand-accent-indigo.md)                                                                           | Visual                              |
+| 0018 | [Visual style per platform](./0018-platform-visual-style.md)                                                                            | Visual                              |
+| 0019 | [Icons are inline stroke SVG, not emoji](./0019-icons-inline-svg-no-emoji.md)                                                           | Visual                              |
+| 0020 | [Boards do not annotate motion; implemented by tokens](./0020-motion-by-tokens.md)                                                      | Visual                              |
+| 0021 | [Pane card: the shell sits on the ground, the window is opaque](./0021-pane-card-shell.md)                                              | Pane card (decided 2026-11-27)      |
+| 0022 | [Pane card geometry](./0022-pane-card-geometry.md)                                                                                      | Pane card (decided 2026-11-27)      |
+| 0023 | [Focus is shown by surface and shadow, not outline; unfocused content does not lower opacity](./0023-pane-focus-by-surface.md)          | Pane card (decided 2026-11-27)      |
+| 0024 | [Amber outline on cards waiting on you](./0024-pane-needs-attention-ring.md)                                                            | Pane card (decided 2026-11-27)      |
+| 0025 | [Card header](./0025-pane-card-header.md)                                                                                               | Pane card (decided 2026-11-27)      |
+| 0026 | [Card body padding](./0026-pane-card-body.md)                                                                                           | Pane card (decided 2026-11-27)      |
+| 0027 | [New pane card tokens](./0027-pane-card-tokens.md)                                                                                      | Pane card (decided 2026-11-27)      |
+| 0028 | [Chat view: shell unchanged](./0028-chat-shell-unchanged.md)                                                                            | Chat view (draft 2026-11-27)        |
+| 0029 | [Chat view: message style](./0029-chat-messages.md)                                                                                     | Chat view (draft 2026-11-27)        |
+| 0030 | [Chat view: tool calls and thinking collapse to one line](./0030-chat-tool-calls-and-thinking.md)                                       | Chat view (draft 2026-11-27)        |
+| 0031 | [Chat view: request card](./0031-chat-request-card.md)                                                                                  | Chat view (draft 2026-11-27)        |
+| 0032 | [Chat view: input box](./0032-chat-input-box.md)                                                                                        | Chat view (draft 2026-11-27)        |
+| 0033 | [Chat view: no character-by-character typing while generating](./0033-chat-generating.md)                                               | Chat view (draft 2026-11-27)        |
+| 0034 | [iOS chat view](./0034-chat-ios.md)                                                                                                     | Chat view (draft 2026-11-27)        |
+| 0035 | [Summary card: when a card is too small, swap the TUI for a summary](./0035-summary-card.md)                                            | ADE experience (decided 2026-11-27) |
+| 0036 | [Each row in the mobile Inbox is a summary card](./0036-mobile-inbox-summary-cards.md)                                                  | ADE experience (decided 2026-11-27) |
+| 0037 | [Queue mode: clear the items waiting on you one by one](./0037-queue-mode.md)                                                           | ADE experience (decided 2026-11-27) |
+| 0038 | [Changes view: add "Changes" to the card body](./0038-changes-view.md)                                                                  | ADE experience (decided 2026-11-27) |
+| 0039 | [Settings is a dialog stacked over the workbench](./0039-settings-dialog.md)                                                            | Settings (decided 2026-11-29)       |
+| 0040 | [Size ownership and viewing adaptation for terminal cards](./0040-terminal-card-viewport.md)                                            | Pane card (decided 2026-11-29)      |
+| 0041 | [Worktree entrance: open the current repo's checkouts from the machine group header](./0041-worktree-entrance.md)                       | Spaces (decided 2026-11-29)         |
+| 0042 | [The brand mark is a halftone-dot circle S, black-and-white primary version](./0042-brand-mark-halftone-s.md)                           | Visual (decided 2026-12-02)         |
+| 0043 | [Inbox pinning and marking as unread](./0043-inbox-pin-and-unread.md)                                                                   | Inbox (decided 2026-12-03)          |
+| 0044 | [Undo after closing a pane](./0044-undo-close-pane.md)                                                                                  | Pane card (decided 2026-12-03)      |
+| 0045 | [Insert file: send to the terminal's machine and insert the path](./0045-insert-file.md)                                                | Pane card (decided 2026-12-03)      |
+| 0046 | [Jump between previous and next command prompts](./0046-prompt-jump.md)                                                                 | Pane card (decided 2026-12-03)      |
+| 0047 | [Interrupted terminals and resume](./0047-interrupted-terminal-resume.md)                                                               | Pane card (decided 2026-12-03)      |
+| 0048 | [Add a machine from the desktop](./0048-add-machine.md)                                                                                 | Spaces (decided 2026-12-03)         |
+| 0049 | [Bot model: one kind of Bot, a single session, and two layers of task and Run](./0049-bot-model.md)                                     | Bots (decided 2026-12-03)           |
+| 0050 | [Bot chat: body text plus one kind of decision card](./0050-bot-chat-and-cards.md)                                                      | Bots (decided 2026-12-03)           |
+| 0051 | [Bots in the sidebar and home page: flat list, two tabs](./0051-bot-home-and-sidebar.md)                                                | Bots (decided 2026-12-03)           |
+| 0052 | [Create a Bot: single-screen dialog, the rest completed in conversation](./0052-bot-create.md)                                          | Bots (decided 2026-12-03)           |
+| 0053 | [Mobile Bots: third tab, chat list](./0053-mobile-bots.md)                                                                              | Bots (decided 2026-12-03)           |
+| 0054 | [Cloud environments: usage kept in the account; when quota runs out, only continued work is locked](./0054-cloud-environment-quota.md)  | Bots (decided 2026-12-03)           |
+| 0055 | [Desktop aligned with the native macOS style](./0055-desktop-macos-native-style.md)                                                     | Visual (decided 2026-12-03)         |
+| 0056 | [Desktop corner radii consolidated into concentric tiers](./0056-concentric-radius-scale.md)                                            | Visual (decided 2026-12-03)         |
+| 0057 | [Reply keys appear only where the options are visible](./0057-mobile-inbox-cards-match-desktop.md)                                      | ADE experience (decided 2026-12-03) |

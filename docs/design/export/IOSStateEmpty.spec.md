@@ -1,63 +1,63 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# 状态 · 欢迎与登录（IOSStateEmpty）
+# State · Welcome and sign-in (IOSStateEmpty)
 
-- 源码：[IOSStateEmpty.dc.html](../IOSStateEmpty.dc.html)
-- 源码哈希：`sha256:d9c62aef9c1f7058`
-- 页面标题：Sigo iOS 首次启动
-- 分组：iOS 状态
-- 预览尺寸：390 × 844
-- 主题：dark / light
+- Source: [IOSStateEmpty.dc.html](../IOSStateEmpty.dc.html)
+- Source hash: `sha256:5cc56f272db559ad`
+- Page title: Sigo iOS First launch
+- Group: iOS states
+- Preview size: 390 × 844
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "light" |
+| `theme` | enum | dark / light | "light" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | — | ios | partial | 2 |
 
-状态截图（运行 `pnpm design:render IOSStateEmpty` 生成到 `docs/design/export/IOSStateEmpty/`，2×，不提交）：
+State screenshots (run `pnpm design:render IOSStateEmpty` into `docs/design/export/IOSStateEmpty/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| 默认 | dark | `IOSStateEmpty/default.dark.png` |
-| 默认 | light | `IOSStateEmpty/default.light.png` |
+| default | dark | `IOSStateEmpty/default.dark.png` |
+| default | light | `IOSStateEmpty/default.light.png` |
 
-## 共享组件
+## Shared components
 
-不引用共享组件。
+Does not reference shared components.
 
 ## Token
 
-`--accent`、`--fg`、`--fg-muted`、`--fg-on-apple`、`--fg-subtle`、`--fill-apple`、`--fill-key`、`--line-hair`、`--status-active`、`--status-attention`、`--surface-canvas`、`--surface-card`
+`--accent`, `--fg`, `--fg-muted`, `--fg-on-apple`, `--fg-subtle`, `--fill-apple`, `--fill-key`, `--line-hair`, `--status-active`, `--status-attention`, `--surface-canvas`, `--surface-card`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-on-apple`、`--fg-subtle`、`--fill-apple`、`--fill-key`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--surface-canvas`、`--surface-card`
+Variables defined in the board itself (should move into design-tokens): `--accent`, `--fg`, `--fg-muted`, `--fg-on-apple`, `--fg-subtle`, `--fill-apple`, `--fill-key`, `--line-hair`, `--status-active`, `--status-attention`, `--status-done`, `--surface-canvas`, `--surface-card`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
 - svg
 - h1
-  - “离开电脑，”
-  - “也能接着干活”
-- p “看哪个 agent 在等你，打开它的真实终端回复。”
+  - “Away from your computer,”
+  - “keep working”
+- p “See which agent is waiting for you and reply in its real terminal.”
 - “claude · sigo”
-- “推进 done 吗？”
+- “Move to done?”
 - “MacBook Pro”
 - “codex · edgex-web”
-- “跑测试中 · 3 分钟”
+- “running tests · 3 min”
 - “vps-tokyo”
 - button type=“button”
   - svg
-  - “通过 Apple 登录”
+  - “Sign in with Apple”
 - button type=“button”
   - svg
   - “GitHub”
@@ -66,30 +66,30 @@ manifest 记录（`docs/design/manifest.json`）：
   - “Google”
 - a → IOSPair
   - svg
-  - “扫描电脑上的二维码”
-- a “先看演示”
-- “服务器 · 官方”
+  - “Scan the QR code on your computer”
+- a “See demo”
+- “Server · official”
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-- “离开电脑，”
-- “也能接着干活”
-- “看哪个 agent 在等你，打开它的真实终端回复。”
+- “Away from your computer,”
+- “keep working”
+- “See which agent is waiting for you and reply in its real terminal.”
 - “claude · sigo”
-- “推进 done 吗？”
+- “Move to done?”
 - “MacBook Pro”
 - “codex · edgex-web”
-- “跑测试中 · 3 分钟”
+- “running tests · 3 min”
 - “vps-tokyo”
-- “通过 Apple 登录”
+- “Sign in with Apple”
 - “GitHub”
 - “Google”
-- “扫描电脑上的二维码”
-- “先看演示”
-- “服务器 · 官方”
+- “Scan the QR code on your computer”
+- “See demo”
+- “Server · official”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-脚本里没有文案。
+The script has no copy.

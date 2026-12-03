@@ -5,24 +5,24 @@ group: 窗格卡片（2026-11-27 定）
 date: 2026-11
 ---
 
-# 0024 等你处理的卡片加琥珀描边
+# 0024 Amber outline on cards waiting for you
 
-## 背景
+## Context
 
-Sigo 定位为 ADE，每个窗格是一个 agent 会话对象（2026-11-27 定）。所以 Desktop / Web 的窗格从 1px 细线网格改成卡片。画板是 [MainCards](../MainCards.dc.html)（深色，焦点在等你处理的卡片上）和 [MainCardsLight](../MainCardsLight.dc.html)（浅色，焦点在 zsh 卡片上）。原来的细线网格画板 Main 已删除。
+Sigo positions itself as an ADE, where each pane is an agent session object (decided 2026-11-27). So Desktop / Web panes changed from a 1px hairline grid to cards. The boards are [MainCards](../MainCards.dc.html) (dark, focus on the card waiting for you) and [MainCardsLight](../MainCardsLight.dc.html) (light, focus on the zsh card). The original hairline-grid board Main has been deleted.
 
-## 决定
+## Decision
 
-**等你处理**：等你处理的卡片加一圈琥珀描边（`needs-ring`），焦点卡片也加。焦点不再占用描边，两者不会冲突。琥珀描边保持低饱和，主要信号仍是状态图标和底部的「等你回复」条。
+**Waiting for you**: a card waiting for you gets an amber outline ring (`needs-ring`), and the focused card also gets one. Focus no longer occupies the outline, so the two do not conflict. The amber outline stays low-saturation; the primary signal is still the status icon and the "Waiting for your reply" bar at the bottom.
 
-## 理由
+## Rationale
 
-焦点不再占用描边，所以琥珀描边可以专用于「等你处理」，焦点卡片也能加。
+Focus no longer occupies the outline, so the amber outline can be reserved exclusively for "waiting for you", and focused cards can have one too.
 
-## 被替代的旧决定
+## Superseded decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：琥珀只表示等你处理（与「Agent 状态颜色语义」同一类规则）。
+Pending check: amber only means waiting for you (same kind of rule as "Agent status color semantics").

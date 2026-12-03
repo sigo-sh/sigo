@@ -5,43 +5,43 @@ group: Bots（2026-12-03 定）
 date: 2026-12-03
 ---
 
-# 0051 Bot 在侧栏和主页：扁平列表、两个标签
+# 0051 Bots in the sidebar and home page: a flat list and two tabs
 
-## 背景
+## Background
 
-Bot 需要一个入口、一个会话，以及一个能看任务和资料的地方。Orca 的做法是侧栏多层树，加一个多分区的主页。界面哲学学 Grok Bot：侧栏扁平，右栏两个标签。
+Bots need an entry point, a session, and a place to see tasks and materials. Orca's approach is a multi-level tree in the sidebar plus a home page with multiple sections. The interface philosophy follows Grok Bot: a flat sidebar and two tabs in the right column.
 
-## 决定
+## Decision
 
-- **侧栏（桌面 / Web / iPad）**
-  - 从上到下：头部的搜索按钮、**Bots 分段**、Spaces、Inbox。Spaces 和 Inbox 沿用 [0010](./0010-sidebar-inbox-spaces.md) 的规则。
-  - Bots 分段可以折叠，段头悬停时出现 `+`。
-  - 每个 Bot 占单行（行高 34）：22 的网点头像（[0052](./0052-bot-create.md)）、名字，右侧是时间；有事等你时琥珀计数替换时间。不写副标题，最后一句话只进悬停提示和读屏。
-  - 状态靠图标和变灰：本机离线时头像去色、名字次要色，名字后加空心点，悬停提示「MacBook 离线 · 排队 N」；暂停（含云时长用完）时同样变灰，名字后加暂停图标。
-  - 手动暂停且没有待办的 Bot 默认折成段尾一行「已暂停 N」，点开才列出；正在打开的 Bot 不折。
-  - Bot 下面不挂 Run 或子对话。列表是账号级汇总，不按电脑分组。
-  - 一个 Bot 都没有时，只显示段头和一行灰字「新建 Bot」。段头右键可以「从侧栏隐藏」。
-- **主区**是 Bot 会话（[0050](./0050-bot-chat-and-cards.md)）。顶部居中是 Bot 名字胶囊，点击后打开或收起右栏。
-- **右栏：Bot 主页**，默认收起。
-  - 头部：大头像、名字，加一行状态，例如「3 个任务进行中 · 云环境」。
-  - 标签「任务」：一个列表，按等你处理、进行中、计划中分组，空分组不显示，「已完成 N」收成一行。每行只有状态图标、编号、标题，最多再带一个类型标签。点击后，会话滚动到这个任务最近的一张卡片。没有单独的任务详情页。
-  - 标签「资料」：交付物（PR、截图、预览，按时间倒序）、规则 `SOUL.md`、记忆 `MEMORY.md`。
-  - 头部的齿轮打开 Bot 设置，作为兜底入口。分区依次是：运行环境、触发器与自动化、连接服务、护栏与代答档位、删除 Bot。
+- **Sidebar (desktop / Web / iPad)**
+  - From top to bottom: the search button in the header, the **Bots section**, Spaces, and Inbox. Spaces and Inbox follow the rules in [0010](./0010-sidebar-inbox-spaces.md).
+  - The Bots section can be collapsed, and a `+` appears when hovering over the section header.
+  - Each Bot takes one line (line height 34): a 22px halftone avatar ([0052](./0052-bot-create.md)), the name, and the time on the right. When something is waiting on the user, an amber count replaces the time. There is no subtitle. The last sentence appears only in the hover tooltip and to screen readers.
+  - Status is shown by icons and graying out: when the local machine is offline, the avatar is desaturated, the name uses the secondary color, a hollow dot follows the name, and the hover tooltip reads "MacBook offline · N queued". Paused states (including when cloud time runs out) are also grayed out, with a pause icon after the name.
+  - A Bot that is manually paused with nothing pending is folded by default into a single line at the end of the section, "Paused N". It is listed only when opened. A Bot that is currently open is never folded.
+  - Bots do not have Runs or child conversations below them. The list is an account-level summary and is not grouped by computer.
+  - When there are no Bots, only the section header and one gray line, "New Bot", are shown. Right-clicking the section header offers "Hide from sidebar".
+- **Main area** is the Bot session ([0050](./0050-bot-chat-and-cards.md)). At the top center is the Bot name capsule; clicking it opens or closes the right column.
+- **Right column: Bot home page**, collapsed by default.
+  - Header: large avatar, name, and a status line, for example "3 tasks in progress · cloud environment".
+  - "Tasks" tab: a single list grouped into waiting on you, in progress, and planned. Empty groups are not shown, and "Completed N" is folded into one line. Each row shows only a status icon, number, and title, with at most one type tag. Clicking a row scrolls the session to the most recent card for that task. There is no separate task detail page.
+  - "Materials" tab: deliverables (PRs, screenshots, previews, in reverse chronological order), the rules file `SOUL.md`, and the memory file `MEMORY.md`.
+  - The gear in the header opens Bot settings as a fallback entry point. Its sections, in order: runtime environment, triggers and automations, connected services, guardrails and proxy-answer level, and delete Bot.
 
-## 理由
+## Rationale
 
-- 侧栏扁平，Bot 再多也不会把 Spaces 和 Inbox 挤下去。任务和 Run 从会话或主页进入，不需要在侧栏常驻。
-- 主页只有两个标签。看任务和看资料是两种不同的心态，再拆更细只会增加切换。
-- 配置平时用不到。配置优先在对话里完成，设置页只负责核对和修改。
+- A flat sidebar means that even with many Bots, Spaces and Inbox are not pushed out of view. Tasks and Runs are entered from the session or the home page, so they do not need to live permanently in the sidebar.
+- The home page has only two tabs. Looking at tasks and looking at materials are two different mindsets, and splitting further would only add switching.
+- Configuration is rarely needed day to day. Configuration is done in the conversation first, and the settings page is only for review and changes.
 
-## 被替代的旧决定
+## Superseded old decisions
 
-- 两行 Bot 行（头像 32，第二行写最后一句话，本机离线时副标题改成「MacBook 离线 · 排队 N」）（2026-12-03 原稿）：改为单行，理由见下方修订。SIGO-309 PRD 中的 `DeskBotsList` 和 `DeskBotDetail`（含 4 个标签）由本决定取代。
+- Two-line Bot rows (32px avatar, with the last sentence on the second line and the subtitle changed to "MacBook offline · N queued" when the local machine is offline) (original draft of 2026-12-03): changed to single-line rows; reasons are in the revision below. The `DeskBotsList` and `DeskBotDetail` (with 4 tabs) in the SIGO-309 PRD are replaced by this decision.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无，靠设计评审。画板：[`DeskShell`](../DeskShell.dc.html)（`bots` 轴）、[`DeskBotChat`](../DeskBotChat.dc.html)。
+Pending check: none yet; relies on design review. Boards: [`DeskShell`](../DeskShell.dc.html) (`bots` axis), [`DeskBotChat`](../DeskBotChat.dc.html).
 
-## 修订
+## Revision
 
-- 2026-12-03：侧栏高度修订。侧栏高度是最紧的资源，两行行让 Bots 和 Inbox 同样高度只放得下一半条目。① Bot 行改单行，状态改用图标和变灰表达，最后一句话进悬停提示。② 侧栏 Inbox 行同样改单行：等你处理的问题不再占第二行，打开条目后窗格底部的等你回复条有全文。③ Inbox 段头不再重复计数：`⌘J` 提示从「等你处理」组头挪到段头右侧，段头琥珀角标只在 Inbox 折叠时显示（展开时「等你处理 N」已给出同一个数）。④ 工作树子行只写一个名字，另一个进悬停提示。Inbox 仍按 [0010](./0010-sidebar-inbox-spaces.md) 在 Spaces 之下，没有上移：位置固定的理由不变，单行后 Inbox 在同样高度能露出的条目已经翻倍。
+- 2026-12-03: sidebar height revision. Sidebar height is the tightest resource, and two-line rows mean the Bots and Inbox sections together fit only half as many items at the same height. (1) Bot rows become single-line, with status expressed by icons and graying, and the last sentence moves into the hover tooltip. (2) Sidebar Inbox rows are also single-line: a question waiting on the user no longer takes a second line, and the full text appears in the reply-needed bar at the bottom of the pane after the item is opened. (3) The Inbox section header no longer repeats the count: the `⌘J` hint moves from the "Waiting on you" group header to the right side of the section header, and the amber badge on the section header appears only when the Inbox is collapsed (when expanded, "Waiting on you N" already gives the same number). (4) Worktree child rows show only one name, and the other goes into the hover tooltip. The Inbox remains below Spaces per [0010](./0010-sidebar-inbox-spaces.md) and was not moved up: the reason for the fixed position is unchanged, and after switching to single-line rows, the Inbox entries visible at the same height have doubled.

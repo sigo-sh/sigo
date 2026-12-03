@@ -5,24 +5,24 @@ group: 连接与账号
 date: 2026-11
 ---
 
-# 0002 登录后电脑自动挂到账号
+# 0002 Computers attach to the account automatically after login
 
-## 背景
+## Context
 
-跨设备连接需要把电脑和手机放进同一个账号下，同时保持信任边界清楚。
+Cross-device connections need the computer and phone placed under the same account, while keeping the trust boundary clear.
 
-## 决定
+## Decision
 
-登录后电脑自动挂到账号上，手机登录即可看到「我的电脑」。relay 代签一次性凭据代替邀请码，账号与环境会话仍是两个信任域（见 [领域模型](../../domain-model.md)）。
+After login, the computer attaches to the account automatically, and signing in on a phone shows "My computers". The relay co-signs a one-time credential in place of an invite code; the account and environment sessions remain two trust domains (see [domain model](../../domain-model.md)).
 
-## 理由
+## Rationale
 
-原 README 未单列理由。
+The original README did not list a rationale separately.
 
-## 被替代的旧决定
+## Superseded decisions
 
-被替代：邀请码。
+Superseded: invite codes.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending checks: no automated check yet; relies on design review.

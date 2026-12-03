@@ -1,8 +1,8 @@
-# 设计准则
+# Design principles
 
-只写原则，不写色值、尺寸等具体值。值在 [基础规范](./Foundations.dc.html)（画的是 `packages/design-tokens` 的规则）和各条[设计决策](./decisions/README.md)里。
+Principles only. This file does not list concrete values such as colors or sizes. Those live in the [Foundations](./Foundations.dc.html) board (which draws the rules of `packages/design-tokens`) and in each [design decision](./decisions/README.md).
 
-- 追求极致的用户体验和视觉体验，界面要现代。
-- Desktop / Web：卡片风格，尽量简洁，外壳走 Linear 式克制风格。
-- Mobile：结合卡片风格，尽量遵守 iOS 27 规范（Android 按 Material 3）。
-- 所有画板只用基础规范里的值（颜色、字阶、圆角、层级、间距）。新值先进 design-tokens，再进画板。基础规范里标了「新增 / 调整 / 废弃」的 token 来自窗格卡片方案，还没落地到代码。
+- Pursue an excellent user experience and visual experience; the interface should feel modern.
+- Desktop / Web: card style, kept as simple as possible; the shell follows Linear's restrained style.
+- Mobile: combine card style with iOS 27 guidelines as closely as possible (Android follows Material 3).
+- All boards use only values from the Foundations board (colors, type scale, corner radii, elevation, spacing). New values go into design-tokens first, then into the boards. Tokens marked 「新增 / 调整 / 废弃」 (added / adjusted / deprecated) in the Foundations board come from the pane-card proposal and have not yet landed in code.

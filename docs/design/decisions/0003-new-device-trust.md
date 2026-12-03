@@ -5,24 +5,24 @@ group: 连接与账号
 date: 2026-11
 ---
 
-# 0003 新设备信任策略
+# 0003 New-device trust policy
 
-## 背景
+## Context
 
-同账号下会不断出现新设备（手机、Web）。
+New devices (phones, Web) keep appearing under the same account.
 
-## 决定
+## Decision
 
-新设备默认同账号直接信任，电脑端提示「新设备已连接」并可一键撤销；设置里可开启「新设备需批准」，核对短码。
+New devices are trusted directly by default within the same account; the computer shows a "New device connected" notice with a one-click revoke. Settings can turn on "New devices require approval", which checks a verification code.
 
-## 理由
+## Rationale
 
-原 README 未单列理由。
+The original README did not list a rationale separately.
 
-## 被替代的旧决定
+## Superseded decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending checks: no automated check yet; relies on design review.

@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Sigo 工作台 · 变更视图</title>
+<title>Sigo Workbench · Changes view</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
@@ -22,9 +22,9 @@ body{margin:0}
 <script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"changes":{"editor":"enum","options":["ready","empty","noRepo","unpreviewable","failed"],"default":"ready"},"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
   renderVals() {
-    // 只读变更视图（决策 0038）：claude 卡片切到「变更」，左列改动文件，右侧选中文件的统一 diff；
-    // 有改动的卡片头部常驻 +N −M。数据前提：先修订 ADR-0009（只为可见卡片按需计算）
-    // changes：ready 有改动 / empty 无改动 / noRepo 不在仓库 / unpreviewable 选中二进制或过大文件 / failed 读取超时（SIGO-277）
+    // Read-only changes view (decision 0038): the claude card switches to "Changes"; left column lists changed files, right side shows the unified diff of the selected file;
+    // Cards with changes keep +N −M in the header. Data prerequisite: revise ADR-0009 first (compute on demand only for visible cards)
+    // changes: ready = has changes / empty = no changes / noRepo = not in a repo / unpreviewable = selected binary or oversized file / failed = read timed out (SIGO-277)
     const state = this.props.changes ?? 'ready';
     const stat = { ready: { added: 46, removed: 12 }, unpreviewable: { added: 46, removed: 12 } }[state] ?? null;
     const claude = { changesState: state };
@@ -33,11 +33,11 @@ class Component extends DCLogic {
       files: [
         ['apps/web/src/features/workbench/workspace-layout.tsx', 18, 4],
         ['apps/web/src/ui/pane-frame.tsx', 21, 6],
-        ['docs/design/export/MainCards/default.dark.png', null, null, true, '二进制'],
-        ['tooling/fixtures/core-history.log', 7, 2, false, '过大']
+        ['docs/design/export/MainCards/default.dark.png', null, null, true, 'binary'],
+        ['tooling/fixtures/core-history.log', 7, 2, false, 'oversized']
       ],
       lines: [],
-      unreadable: { title: '二进制文件，不预览', detail: 'git 不给二进制文件行数，只列出它被改动；过大的文本文件（超过 512 KB）保留行数、不预览' }
+      unreadable: { title: 'Binary file, no preview', detail: 'git gives no line counts for binary files, only lists them as changed; oversized text files (over 512 KB) keep their line counts, no preview' }
     };
     return {
       theme: this.props.theme ?? 'dark',

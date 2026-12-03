@@ -5,24 +5,24 @@ group: 视觉
 date: 2026-11
 ---
 
-# 0017 品牌强调色为靛蓝
+# 0017 Brand accent color is indigo
 
-## 背景
+## Context
 
-三端需要统一的品牌强调色。
+The three platforms need a unified brand accent color.
 
-## 决定
+## Decision
 
-品牌强调色为靛蓝，三端统一：深色 `#8B93FF`（填充按钮上用深色文字），浅色 `#4F57D9`。
+The brand accent color is indigo, unified across all three platforms: dark `#8B93FF` (dark text on filled buttons), light `#4F57D9`.
 
-## 理由
+## Rationale
 
-原 README 未单列理由。
+The original README did not list a rationale separately.
 
-## 被替代的旧决定
+## Superseded decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：色值由 `packages/design-tokens` 持有，`tokens:check` 已覆盖值漂移（SIGO-130）。
+Pending checks: the color values are owned by `packages/design-tokens`; `tokens:check` already covers value drift (SIGO-130).

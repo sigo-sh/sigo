@@ -496,7 +496,8 @@ test("画板样式表由 token 生成：Desk / Web 取 web 档，iOS 取 ios 档
   assert.ok(android.includes("--surface-canvas: #121318;"));
   const desk = sheets.get("docs/design/sigo-desk.css") ?? "";
   const ios = sheets.get("docs/design/sigo-ios.css") ?? "";
-  for (const sheet of [desk, ios]) assert.ok(sheet.startsWith("/* 生成产物，勿手改。"), sheet);
+  for (const sheet of [desk, ios])
+    assert.ok(sheet.startsWith("/* Generated, do not edit by hand."), sheet);
 
   const block = (css: string, selector: string) => {
     const start = css.indexOf(`${selector} {`);
