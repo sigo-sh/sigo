@@ -29,6 +29,31 @@ export function encodeFrame(channel: number, kind: number, data: Buffer): Buffer
   return message;
 }
 
+/**
+ * framed 事件通道上的字节流按行切成消息：hc 在事件通道上写的是按行的 JSON（每条以换行结尾），突发时一帧里攒多条，
+ * 按字节信用切帧时一条也可能跨帧，所以帧边界不是消息边界（控制通道 0 才是一帧一条）。
+ */
+export class JsonLines {
+  #rest: Buffer = Buffer.alloc(0);
+
+  /** 收下一帧，返回其中已完整的各行（不含换行、跳过空行）；没收完的留到下一帧。 */
+  push(chunk: Buffer): Buffer[] {
+    const data = this.#rest.length > 0 ? Buffer.concat([this.#rest, chunk]) : chunk;
+    const lines: Buffer[] = [];
+    let start = 0;
+    for (let newline = data.indexOf(10); newline >= 0; newline = data.indexOf(10, start)) {
+      const line = data.subarray(start, newline);
+      if (line.length > MAX_MESSAGE_BYTES) throw new CoreProtocolError("Core line exceeds limit.");
+      if (line.some((byte) => byte !== 32 && byte !== 9 && byte !== 13)) lines.push(line);
+      start = newline + 1;
+    }
+    this.#rest = data.subarray(start);
+    if (this.#rest.length > MAX_MESSAGE_BYTES)
+      throw new CoreProtocolError("Core line exceeds limit.");
+    return lines;
+  }
+}
+
 export function encodeJsonRpcRequest(id: number, method: string, params: object): string {
   return JSON.stringify({ jsonrpc: "2.0", id, method, params });
 }

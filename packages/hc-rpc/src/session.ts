@@ -13,6 +13,7 @@ import {
   encodeJsonRpcRequest,
   FRAME_KIND,
   HEADER_BYTES,
+  JsonLines,
   MAX_MESSAGE_BYTES,
   parseHandshakeResult,
   parseJsonRpcMessage,
@@ -405,6 +406,8 @@ export class CoreRpcSession {
       for (const listener of eventListeners) listener(notification);
     };
 
+    // 事件通道是按行的字节流（一帧多条、一条跨帧），按行切开再逐条解析（SIGO-296）。
+    const lines = new JsonLines();
     const active: ActiveEventChannel = {
       channel: null,
       handleNotification: (method, rawParams) => {
@@ -427,19 +430,22 @@ export class CoreRpcSession {
       handlePayload: (payload) => {
         if (subState !== "open") return;
         try {
-          const message = parseJsonRpcMessage(payload);
-          if (message.kind !== "notification") {
-            throw new CoreProtocolError("Expected JSON-RPC notification on event channel.");
+          for (const line of lines.push(payload)) {
+            if (subState !== "open") return;
+            const message = parseJsonRpcMessage(line);
+            if (message.kind !== "notification") {
+              throw new CoreProtocolError("Expected JSON-RPC notification on event channel.");
+            }
+            for (const listener of this.#notificationListeners) {
+              listener({
+                method: message.method,
+                params: message.params,
+                generation: this.generation,
+                ...(active.channel !== null && { channel: active.channel }),
+              });
+            }
+            active.handleNotification(message.method, message.params);
           }
-          for (const listener of this.#notificationListeners) {
-            listener({
-              method: message.method,
-              params: message.params,
-              generation: this.generation,
-              ...(active.channel !== null && { channel: active.channel }),
-            });
-          }
-          active.handleNotification(message.method, message.params);
         } catch (error) {
           active.closeInternal(
             new CoreSessionError("stream", "protocol_error", {

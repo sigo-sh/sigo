@@ -40,10 +40,12 @@ async function startFramedEventCore(socketPath: string) {
   let coalesceCloseAfterFirstEvent = false;
   let useNullChannel = false;
 
+  // 与真实 hc 一致：控制通道（0）一帧一条 JSON；事件通道是按行的 JSON 字节流，每条以换行结尾。
   const sendFramed = (socket: Socket, framed: boolean, channel: number, payload: object) => {
     const json = Buffer.from(JSON.stringify(payload));
-    if (framed) socket.write(encodeFrame(channel, FRAME_KIND.DATA, json));
-    else socket.write(Buffer.concat([json, Buffer.from("\n")]));
+    const line = Buffer.concat([json, Buffer.from("\n")]);
+    if (framed) socket.write(encodeFrame(channel, FRAME_KIND.DATA, channel === 0 ? json : line));
+    else socket.write(line);
   };
 
   server = createServer((socket) => {
@@ -120,7 +122,7 @@ async function startFramedEventCore(socketPath: string) {
       );
       if (coalesceFirstEvent && framed && channel !== null) {
         const eventPayload = Buffer.from(
-          JSON.stringify({
+          `${JSON.stringify({
             jsonrpc: "2.0",
             method: "event",
             params: {
@@ -129,7 +131,7 @@ async function startFramedEventCore(socketPath: string) {
               terminal: "t1",
               data: { title: "same-chunk-title" },
             },
-          }),
+          })}\n`,
         );
         const frames = [
           encodeFrame(0, FRAME_KIND.DATA, replyPayload),
@@ -178,6 +180,11 @@ async function startFramedEventCore(socketPath: string) {
     sendInvalidCredit(channel: number) {
       if (!activeSocket) throw new Error("No active socket");
       activeSocket.write(encodeFrame(channel, FRAME_KIND.CREDIT, Buffer.from([1, 2])));
+    },
+    /** 事件通道上直接写一帧原始字节（真实 hc 突发时一帧里攒多条，按信用切帧时一条也可能跨帧）。 */
+    sendRawOnChannel(channel: number, bytes: Buffer) {
+      if (!activeSocket) throw new Error("No active socket");
+      activeSocket.write(encodeFrame(channel, FRAME_KIND.DATA, bytes));
     },
     sendOnChannel(channel: number, message: object) {
       if (!activeSocket) throw new Error("No active socket");
@@ -246,6 +253,37 @@ describe("CoreRpcSession framed events.subscribe", () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(core.stats().closedByClient).toEqual([1]);
       // 收到服务端 CLOSE 回显后控制会话仍保持打开。
+      expect(session.state).toBe("open");
+    } finally {
+      session.close();
+    }
+  });
+
+  test("事件通道是按行的字节流：一帧里多条、一条跨帧都完整收到，订阅与会话不断", async () => {
+    const socketPath = join(root, "core-ev-ndjson.sock");
+    const core = await startFramedEventCore(socketPath);
+    const session = await CoreRpcSession.connect(socketPath);
+    try {
+      const received: CoreEventNotification[] = [];
+      const sub = await session.subscribeEvents({ onEvent: (event) => received.push(event) });
+      const line = (seq: number) =>
+        `${JSON.stringify({
+          jsonrpc: "2.0",
+          method: "event",
+          params: { seq, type: "size", terminal: "t1", data: { cols: 80, rows: seq } },
+        })}\n`;
+      // 突发时 hc 把多条事件攒进一帧（实测 resize 风暴一帧多达 33 条）。
+      core.sendRawOnChannel(1, Buffer.from(line(11) + line(12)));
+      // 按字节信用切帧时，一条事件可能跨两帧。
+      const split = line(13) + line(14);
+      core.sendRawOnChannel(1, Buffer.from(split.slice(0, 30)));
+      core.sendRawOnChannel(1, Buffer.from(split.slice(30)));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+
+      expect(received.map((event) => (event.kind === "event" ? event.seq : -1))).toEqual([
+        11, 12, 13, 14,
+      ]);
+      expect(sub.state).toBe("open");
       expect(session.state).toBe("open");
     } finally {
       session.close();
