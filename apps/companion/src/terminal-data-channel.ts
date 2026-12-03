@@ -140,7 +140,11 @@ class DataChannel implements OpenChannel {
   readonly #lifetime = new AbortController();
   readonly #mounts = new Map<number, Mount>();
   readonly #release: () => void;
-  #queue: Promise<void> = Promise.resolve();
+  /**
+   * 按挂载各自排队（SIGO-298）：同一终端的接管、输入、尺寸按到达顺序（接管完成前后面的输入不越过它）；
+   * 一个终端等 core 接管（openActive 数百毫秒）时不挡别的终端。
+   */
+  readonly #queues = new Map<number, Promise<void>>();
   #ended = false;
   #cleanup: (() => void) | undefined;
 
@@ -185,9 +189,20 @@ class DataChannel implements OpenChannel {
       if (error instanceof TerminalRecordError) return this.end("protocol_error");
       throw error;
     }
-    // 按到达顺序逐条处理：接管完成之前，后面的输入不越过它（字节顺序）。
-    for (const record of records)
-      this.#queue = this.#queue.then(() => (this.#ended ? undefined : this.#handle(record)));
+    for (const record of records) this.#enqueue(record);
+  }
+
+  /** 排进该挂载自己的队列；队列空了就移出表。 */
+  #enqueue(record: UpstreamRecord) {
+    const { mountId } = record;
+    const tail = (this.#queues.get(mountId) ?? Promise.resolve()).then(() =>
+      this.#ended ? undefined : this.#handle(record),
+    );
+    this.#queues.set(mountId, tail);
+    const settle = () => {
+      if (this.#queues.get(mountId) === tail) this.#queues.delete(mountId);
+    };
+    void tail.then(settle, settle);
   }
 
   /** 对端已断开：收掉全部挂载，不再发送。 */

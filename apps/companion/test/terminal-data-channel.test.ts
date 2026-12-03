@@ -70,6 +70,9 @@ function fakeLanding(path = "/tmp/core 终端/sigo-clipboard.png") {
 
 /** 一个 core 替身：t1、t2 两个运行中终端，各自先给尺寸再给 `outputs` 里的字节；接管后记下写入的命令。 */
 function fakeCore(outputs: Record<string, Uint8Array[]>, openImageLanding?: OpenImageLanding) {
+  /** 按地址扣住 core 的 openActive（模拟真实 core 上 230–280 ms 的接管），`release` 放行。 */
+  const held = new Map<string, Promise<void>>();
+  const releases = new Map<string, () => void>();
   const written: { address: string; command: string }[] = [];
   const released: string[] = [];
   /** 每次查看要的历史行数（没要历史为 undefined）。 */
@@ -92,6 +95,7 @@ function fakeCore(outputs: Record<string, Uint8Array[]>, openImageLanding?: Open
       }
     },
     async openActive(address, grid, signal) {
+      await held.get(address);
       written.push({ address, command: `resize ${grid.cols}x${grid.rows}` });
       return {
         send(command) {
@@ -129,6 +133,10 @@ function fakeCore(outputs: Record<string, Uint8Array[]>, openImageLanding?: Open
     written,
     released,
     history,
+    hold(address: string) {
+      held.set(address, new Promise((resolve) => releases.set(address, resolve)));
+    },
+    release: (address: string) => releases.get(address)?.(),
     channels: new TerminalDataChannels({
       coreSessions,
       environmentId: ENVIRONMENT,
@@ -255,6 +263,53 @@ test("接管+RESIZE 一条记录：回执带 takeId 与新代次，之后的输�
   await expect
     .poll(() => written.map(({ command }) => command))
     .toEqual(["resize 100x30", "data 61", "data 620d", "resize 90x20"]);
+});
+
+test("接管按挂载各自排队：一个终端等 core 接管时，别的终端的接管、尺寸与输入不被挡住；同一终端仍按顺序", async () => {
+  const { channels, written, hold, release } = fakeCore({ t1: [], t2: [] });
+  const client = peer();
+  const channel = channels.open(ownerAccess(), client.transport);
+  send(
+    channel,
+    { kind: "mount", mountId: 1, visible: true, reference: reference("t1") },
+    { kind: "mount", mountId: 2, visible: true, reference: reference("t2") },
+  );
+  await expect
+    .poll(() => client.records.filter((record) => record.kind === "control").length)
+    .toBe(2);
+  hold("t1");
+  send(
+    channel,
+    { kind: "take", mountId: 1, takeId: 1, cols: 100, rows: 30 },
+    { kind: "input", mountId: 1, epoch: 2, data: Uint8Array.of(0x61) },
+    { kind: "take", mountId: 2, takeId: 1, cols: 50, rows: 30 },
+  );
+  // t1 的接管还卡在 core，t2 的接管已回执。
+  await expect
+    .poll(() =>
+      client.records.find(
+        (record) => record.kind === "control" && record.mountId === 2 && record.takeId === 1,
+      ),
+    )
+    .toMatchObject({ take: "taken", owner: "self" });
+  expect(
+    client.records.some(
+      (record) => record.kind === "control" && record.mountId === 1 && record.takeId === 1,
+    ),
+  ).toBe(false);
+  const taken2 = client.records.find(
+    (record) => record.kind === "control" && record.mountId === 2 && record.takeId === 1,
+  );
+  if (taken2?.kind !== "control") throw new Error("没有 t2 的接管回执。");
+  send(channel, { kind: "input", mountId: 2, epoch: taken2.epoch, data: Uint8Array.of(0x62) });
+  await expect
+    .poll(() => written.map(({ address, command }) => `${address} ${command}`))
+    .toEqual(["t2 resize 50x30", "t2 data 62"]);
+  // 放行 t1：它的输入排在自己的接管之后写进去。
+  release("t1");
+  await expect
+    .poll(() => written.map(({ address, command }) => `${address} ${command}`))
+    .toEqual(["t2 resize 50x30", "t2 data 62", "t1 resize 100x30", "t1 data 61"]);
 });
 
 test("本机持有的终端转到后台（ADR-0016 修订）：输入挂起，PTY 仍按这台设备的窗格尺寸 resize；别人接管后不再跟", async () => {
