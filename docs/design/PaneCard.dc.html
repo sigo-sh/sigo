@@ -18,16 +18,16 @@ body{margin:0}
 <section aria-label="{{ariaLabel}}" class="{{themeClass}}" style="{{cardStyle}}">
   <div style="{{headStyle}}">
     <sc-if value="{{isAttention}}" hint-placeholder-val="{{ true }}">
-      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--status-attention)" stroke-width="1.8"></circle><circle cx="8" cy="8" r="2.6" fill="var(--status-attention)"></circle></svg>
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--status-attention)" stroke-width="1.8"></circle><circle cx="8" cy="8" r="2.6" fill="var(--status-attention)"></circle></svg>
     </sc-if>
     <sc-if value="{{isActive}}" hint-placeholder-val="{{ false }}">
-      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--line-hair)" stroke-width="1.8"></circle><path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="var(--status-active)" stroke-width="1.8" stroke-linecap="round"></path></svg>
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--line-hair)" stroke-width="1.8"></circle><path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="var(--status-active)" stroke-width="1.8" stroke-linecap="round"></path></svg>
     </sc-if>
     <sc-if value="{{isIdle}}" hint-placeholder-val="{{ false }}">
-      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="5.5" fill="none" stroke="var(--fg-subtle)" stroke-width="1.6"></circle></svg>
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="5.5" fill="none" stroke="var(--fg-subtle)" stroke-width="1.6"></circle></svg>
     </sc-if>
     <sc-if value="{{isExited}}" hint-placeholder-val="{{ false }}">
-      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6.5" fill="var(--danger)"></circle><path d="M5.5 5.5l5 5M10.5 5.5l-5 5" stroke="var(--surface-ground)" stroke-width="1.6" stroke-linecap="round"></path></svg>
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6.5" fill="var(--danger)"></circle><path d="M5.5 5.5l5 5M10.5 5.5l-5 5" stroke="var(--surface-ground)" stroke-width="1.6" stroke-linecap="round"></path></svg>
     </sc-if>
     <button type="button" aria-pressed="{{pressed}}" onClick="{{focus}}" style="min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 0; border: 0; background: transparent; font: inherit; color: inherit; text-align: left">
       <span style="{{titleStyle}}">{{title}}</span>
@@ -37,30 +37,10 @@ body{margin:0}
       </sc-if>
     </button>
     <span style="flex: 1"></span>
-    <sc-if value="{{hasPtySize}}" hint-placeholder-val="{{ false }}">
-      <span title="PTY 现在的列×行" style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--fg-subtle)">{{ptySize}}</span>
-    </sc-if>
     <sc-if value="{{hasNote}}" hint-placeholder-val="{{ false }}">
       <span style="flex: none; font-size: 11px; color: var(--fg-subtle); white-space: nowrap">{{note}}</span>
     </sc-if>
-    <sc-if value="{{showSeg}}" hint-placeholder-val="{{ true }}">
-    <div role="group" aria-label="视图" title="{{segTitle}}" style="height: 22px; display: flex; padding: 2px; gap: 2px; border-radius: 6px; background: var(--fill-segment); flex: none">
-      <button type="button" aria-pressed="{{termPressed}}" onClick="{{toTerminal}}" style="{{termStyle}}">终端</button>
-      <button type="button" aria-pressed="{{chatPressed}}" onClick="{{toChat}}" disabled="{{chatDisabled}}" style="{{chatStyle}}">对话</button>
-      <sc-if value="{{hasChangesSeg}}" hint-placeholder-val="{{ false }}">
-        <button type="button" aria-pressed="{{changesPressed}}" onClick="{{toChanges}}" style="{{changesStyle}}">变更</button>
-      </sc-if>
-    </div>
-    </sc-if>
-    <sc-if value="{{focused}}" hint-placeholder-val="{{ false }}">
-      <div style="display: flex; align-items: center; gap: 2px; flex: none">
-        <button type="button" aria-label="向右拆分" style="{{iconBtn}}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"></rect><path d="M8 3v10"></path></svg></button>
-        <button type="button" aria-label="向下拆分" style="{{iconBtn}}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"></rect><path d="M2 8h12"></path></svg></button>
-        <button type="button" aria-label="放大" style="{{iconBtn}}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-4.5 4.5M2.5 13.5L7 9"></path></svg></button>
-        <button type="button" aria-label="窗格菜单" aria-haspopup="menu" aria-expanded="{{menuExpanded}}" style="{{menuBtnStyle}}"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.2"></circle><circle cx="8" cy="8" r="1.2"></circle><circle cx="12.5" cy="8" r="1.2"></circle></svg></button>
-        <button type="button" aria-label="关闭窗格" style="{{iconBtn}}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg></button>
-      </div>
-    </sc-if>
+    <button type="button" aria-label="窗格菜单" aria-haspopup="menu" aria-expanded="{{menuExpanded}}" style="{{menuBtnStyle}}"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.2"></circle><circle cx="8" cy="8" r="1.2"></circle><circle cx="12.5" cy="8" r="1.2"></circle></svg></button>
   </div>
 
   <sc-if value="{{hasMenu}}" hint-placeholder-val="{{ false }}">
@@ -268,11 +248,12 @@ class Component extends DCLogic {
     const chatAvailable = this.props.chatAvailable ?? true;
     // view 由宿主控制；独立预览时用自己的 state
     const view = this.props.onView ? (this.props.view ?? 'terminal') : (this.state.view ?? this.props.view ?? 'terminal');
-    const setView = (v) => { if (this.props.onView) this.props.onView(v); else this.setState({ view: v }); };
     // summary：卡片太小（< 60 列或 < 8 行）或 ⌘- 概览时，主体换成摘要（决策 0035）
     const isSummary = view === 'summary';
     // changes：只读变更视图（决策 0038）；diffStat 有值时头部和摘要常驻 +N −M
     const isChanges = view === 'changes';
+    // 对话视图里「回到终端」（ChatThread on-terminal）
+    const setView = (v) => { if (this.props.onView) this.props.onView(v); else this.setState({ view: v }); };
     const isChat = !isSummary && !isChanges && chatAvailable && view === 'chat';
     const diffStat = this.props.diffStat ?? null;
     const ch = this.props.changes ?? {
@@ -332,7 +313,7 @@ class Component extends DCLogic {
     const shadow = (focused ? 'var(--elevation-lift)' : 'var(--elevation-rest)') + (attention ? ', 0 0 0 1px var(--status-attention-ring)' : '');
     const surface = focused ? 'var(--surface-card)' : 'var(--surface-card-dim)';
     const cardStyle = 'height: 100%; box-sizing: border-box; position: relative; display: flex; flex-direction: column; min-height: 0; border-radius: 10px; overflow: hidden; background: ' + surface + '; box-shadow: ' + shadow + '; z-index: ' + (focused ? '1' : '0') + '; color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px;';
-    const seg = (on, disabled) => 'height: 18px; padding: 0 8px; border: 0; border-radius: 4px; font: inherit; font-size: 11px; font-weight: 500; ' + (on ? 'background: var(--fill-segment-on); box-shadow: 0 0 0 1px var(--line-hair); color: var(--fg);' : 'background: transparent; color: ' + (disabled ? 'var(--fg-subtle); opacity: .6;' : 'var(--fg-muted);'));
+    // 头部对齐 Herdr App（SIGO-297）：视图切换、拆分、放大、关闭都收进窗格菜单，头部只留 ⋯，焦点与否都在；PTY 列×行只给读屏
 
     const TONE = { fg: 'var(--fg)', dim: 'var(--fg-terminal-dim)', accent: 'var(--accent)', done: 'var(--status-done)', attention: 'var(--status-attention)', active: 'var(--status-active)', destructive: 'var(--danger)' };
     const segStyle = (tone) => tone === 'cursor'
@@ -412,20 +393,15 @@ class Component extends DCLogic {
       requestMode: this.props.requestMode ?? 'keys',
       title,
       meta: this.props.meta ?? 'claude · sigo-13 · feat/sigo-13',
-      ariaLabel: title + ' 终端' + (exited ? '，进程已退出' : '') + (interrupted ? '，已中断' : '') + (offline ? '，电脑失联' : '') + (note ? '，' + note : ''),
+      ariaLabel: title + ' 终端' + (ptySize ? '，' + ptySize : '') + (exited ? '，进程已退出' : '') + (interrupted ? '，已中断' : '') + (offline ? '，电脑失联' : '') + (note ? '，' + note : ''),
       titleStyle: 'font-weight: 500; white-space: nowrap; color: ' + (muted ? 'var(--fg-muted)' : 'var(--fg)') + ';',
       isAttention: attention, isActive: status === 'active', isIdle: status === 'idle', isExited: exited,
       focused, pressed: focused ? 'true' : 'false',
       focus: this.props.onFocus ?? (() => {}),
       cardStyle,
       headStyle: 'height: 34px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--line-hair);',
-      segTitle: chatAvailable ? '' : '普通终端没有对话记录',
-      termPressed: !isChat && !isChanges ? 'true' : 'false', chatPressed: isChat ? 'true' : 'false',
-      termStyle: seg(!isChat && !isChanges, false), chatStyle: seg(isChat, !chatAvailable),
-      chatDisabled: !chatAvailable,
       toTerminal: () => setView('terminal'),
-      toChat: () => { if (chatAvailable) setView('chat'); },
-      isChat, isSummary, isChanges, isTerminalView: !isChat && !isSummary && !isChanges, showSeg: !isSummary,
+      isChat, isSummary, isChanges, isTerminalView: !isChat && !isSummary && !isChanges,
       isChangesList: isChanges && (changesState === 'ready' || unpreviewable),
       isChangesMessage: isChanges && !!changesMsgs[changesState], changesMsg,
       diffReadable: !unpreviewable, diffUnreadable: unpreviewable,
@@ -447,8 +423,6 @@ class Component extends DCLogic {
       hasInterruptedNote: !!(interrupted && interrupted.note), hasInterruptedSecondary: !!(interrupted && interrupted.secondary),
       barBtnPrimary: barBase + ' font-weight: 600; background: var(--accent); color: var(--fg-on-accent);',
       hasDiffStat: !!diffStat, diffAdded: diffStat ? diffStat.added : 0, diffRemoved: diffStat ? diffStat.removed : 0,
-      hasChangesSeg: !!diffStat || isChanges, changesPressed: isChanges ? 'true' : 'false',
-      changesStyle: seg(isChanges, false), toChanges: () => setView('changes'),
       fileCount: ch.files.length, diffPath: ch.path,
       files: ch.files.map((f) => {
         const i = f[0].lastIndexOf('/');
@@ -472,13 +446,12 @@ class Component extends DCLogic {
       termOuterStyle, termInnerStyle,
       footerMore: this.props.footerMore ?? '还有 1 个在等你', hasFooterMore: (this.props.footerMore ?? '还有 1 个在等你') !== '',
       lines, footer, hasFooter: !!footer && !exit && !offline && !interrupted,
-      note, hasNote: !!note, ptySize, hasPtySize: !!ptySize,
+      note, hasNote: !!note,
       hasNotice: !!notice, noticeTitle: notice ? notice.title : '', noticeSegs,
       exit, hasExit: !!exit, offline, hasOffline: !!offline,
       barStyle: 'height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; border-top: 1px solid var(--line-hair); background: var(--fill-segment);',
       barBtn: barBase + ' font-weight: 500; background: var(--fill-segment-on); box-shadow: 0 0 0 1px var(--line); color: var(--fg);',
       barBtnQuiet: barBase + ' background: transparent; color: var(--fg-muted);',
-      iconBtn: 'width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--fg-subtle);'
     };
   }
 }

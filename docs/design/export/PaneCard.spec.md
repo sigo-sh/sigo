@@ -3,7 +3,7 @@
 # 组件 · PaneCard 窗格卡片（PaneCard）
 
 - 源码：[PaneCard.dc.html](../PaneCard.dc.html)
-- 源码哈希：`sha256:90946a7bd55875d9`
+- 源码哈希：`sha256:96863b72ac81a1ce`
 - 页面标题：组件 · 窗格卡片
 - 分组：共享组件
 - 预览尺寸：720 × 240
@@ -48,9 +48,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | desktop | partial | 5 |
+| status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | desktop | partial | 3 |
 | view=chat，chatAvailable=true，requestMode=keys / options | desktop | implemented | 0 |
-| status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | web | partial | 5 |
+| status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | web | partial | 3 |
 | view=chat，chatAvailable=true，requestMode=keys / options | web | implemented | 0 |
 | status=attention / active / idle / exited，focused=true / false，view=summary | desktop | not-started | 0 |
 | status=attention / active / idle / exited，focused=true / false，view=summary | web | not-started | 0 |
@@ -127,25 +127,9 @@ manifest 记录（`docs/design/manifest.json`）：
     - 若 `{{hasDiffStat}}`
       - “+{{diffAdded}}”
       - “−{{diffRemoved}}”
-  - 若 `{{hasPtySize}}` “{{ptySize}}”
   - 若 `{{hasNote}}` “{{note}}”
-  - 若 `{{showSeg}}`
-    - div role=“group” aria-label=“视图” title=“{{segTitle}}”
-      - button aria-pressed=“{{termPressed}}” type=“button” “终端”
-      - button aria-pressed=“{{chatPressed}}” type=“button” “对话”
-      - 若 `{{hasChangesSeg}}`
-        - button aria-pressed=“{{changesPressed}}” type=“button” “变更”
-  - 若 `{{focused}}`
-    - button aria-label=“向右拆分” type=“button”
-      - svg
-    - button aria-label=“向下拆分” type=“button”
-      - svg
-    - button aria-label=“放大” type=“button”
-      - svg
-    - button aria-label=“窗格菜单” aria-expanded=“{{menuExpanded}}” type=“button”
-      - svg
-    - button aria-label=“关闭窗格” type=“button”
-      - svg
+  - button aria-label=“窗格菜单” aria-expanded=“{{menuExpanded}}” type=“button”
+    - svg
   - 若 `{{hasMenu}}`
     - div role=“menu” aria-label=“窗格菜单”
       - 逐项 `{{menuItems}}` 为 `mi`
@@ -264,16 +248,7 @@ manifest 记录（`docs/design/manifest.json`）：
 - “相对 HEAD 未提交的改动”
 - “+{{diffAdded}}”
 - “−{{diffRemoved}}”
-- “PTY 现在的列×行”
-- “视图”
-- “终端”
-- “对话”
-- “变更”
-- “向右拆分”
-- “向下拆分”
-- “放大”
 - “窗格菜单”
-- “关闭窗格”
 - “?”
 - “·”
 - “重试”
@@ -287,6 +262,7 @@ manifest 记录（`docs/design/manifest.json`）：
 - “松手送出文件”
 - “⌘J 下一个”
 - “重新运行”
+- “关闭窗格”
 
 ### 脚本（默认数据与按状态切换的文案）
 
@@ -337,5 +313,4 @@ manifest 记录（`docs/design/manifest.json`）：
 - “，进程已退出”
 - “，已中断”
 - “，电脑失联”
-- “普通终端没有对话记录”
 - “还有 1 个在等你”
