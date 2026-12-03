@@ -14,6 +14,7 @@ import { startCoreFaultProxy, type CoreFaultProxy } from "./core-fault-fixture.t
 import { cleanUp, coreRpc, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { openRecordsChannel } from "./records-channel.ts";
 
 // SIGO-258：桌面目录改用事件推送端到端验收：
 // 1. 每条本机 core 共享会话维持唯一一条逻辑事件订阅，桌面首帧收带版本快照并按序收增量，稳态无周期性 terminal.list。
@@ -228,12 +229,20 @@ test("协议夹具 + 故障代理：事件流单独中断不断终端、missed �
       )
       .toEqual({ hasEphemeral: false, t7Title: "fresh-concurrent-title" });
 
-    // 3. 寻址走投影但实际操作由 core 校验状态：已不存在的终端 observe 必须由 core 返回 404。
-    const missingObserve = await owner("/api/observe", {
-      reference: { environmentId: env.environmentId, coreId, address: "t9999" },
-      output: false,
+    // 3. 寻址走投影但实际操作由 core 校验状态：数据通道挂已不存在的终端，core 核验后回 terminal_unavailable。
+    const records = await openRecordsChannel(env.origin, owner.cookie);
+    records.send({
+      kind: "mount",
+      mountId: 1,
+      visible: true,
+      reference: { environmentId: env.environmentId, coreId: coreId!, address: "t9999" },
     });
-    expect(missingObserve.status).toBe(404);
+    await expect
+      .poll(() => records.records.find((record) => record.kind === "unmounted"), {
+        timeout: 10_000,
+      })
+      .toEqual({ kind: "unmounted", mountId: 1, reason: "terminal_unavailable" });
+    records.close();
 
     await reader.cancel().catch(() => undefined);
   } finally {

@@ -85,11 +85,14 @@ export async function signInLocalOwner(
 }
 
 /** Node 侧本机主人的请求：`POST <path>`，JSON 请求体（默认 `{}`），回 Web `Response`（流体原样）。 */
-export type LocalOwnerFetch = (
+export type LocalOwnerFetch = ((
   path: string,
   body?: unknown,
   signal?: AbortSignal,
-) => Promise<Response>;
+) => Promise<Response>) & {
+  /** 这个会话的 cookie（打开数据通道 `/api/terminal/records` 时带上）。 */
+  readonly cookie: string;
+};
 
 /**
  * Node 侧的本机主人客户端：像 `sigo open` 一样读本机凭据签一次性 token，换成 cookie 后直接打本机监听
@@ -109,13 +112,14 @@ export async function localOwnerFetch(
   if (redeemed.status !== 200) throw new Error(`本机 token 兑换失败：${redeemed.status}`);
   const cookie = redeemed.headers.getSetCookie()[0]?.split(";")[0];
   if (!cookie) throw new Error("兑换没有下发 cookie。");
-  return (path, body = {}, signal) =>
+  const post = (path: string, body: unknown = {}, signal?: AbortSignal) =>
     fetch(new URL(path, origin), {
       method: "POST",
       headers: { Origin: origin, "Content-Type": "application/json", Cookie: cookie },
       body: JSON.stringify(body),
       ...(signal && { signal }),
     });
+  return Object.assign(post, { cookie });
 }
 
 /** 本机页面 SPA 壳里标记的本机环境 id（`<meta name="sigo-local-environment">`）。 */

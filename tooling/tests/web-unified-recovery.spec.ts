@@ -116,6 +116,14 @@ async function readProbePid(core: Awaited<ReturnType<typeof startCore>>) {
   return (await core.probe()).pid;
 }
 
+/**
+ * 全部 core 常挂成叠层（ADR-0028，电脑层里再按 core 分层）：只看不在任何后台层里的元素，
+ * 后台层里其他目标的失联标记不算本页显示的。
+ */
+function shown(page: Page, selector: string) {
+  return page.locator(`${selector}:not([data-layer-hidden] *)`);
+}
+
 test("本机浏览器：统一环境投影流无周期轮询、目录落后窗格仍可用、单窗格断流隔离与恢复输入门控", async ({
   page,
 }) => {
@@ -218,24 +226,17 @@ test("本机浏览器：统一环境投影流无周期轮询、目录落后窗�
     // 环境流未被单窗格断流打断。
     expect((await probe.requests(ENVIRONMENT_STREAM_PATH)).length).toBe(envStreamBeforePaneDrop);
 
-    // 5. 单窗格恢复输入门控验证：扣住重连后的 /api/terminal/control（取得输入权），验证门控前输入被拦，放行后输入送达。
-    await probe.hold("/api/terminal/control");
-    await primaryPane.getByRole("button", { name: "重新连接终端" }).click();
-    await expect.poll(() => probe.held(), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
-
-    // 此时尚未取得本次输入权，窗格保持恢复门控，尝试向恢复窗格键入绝不能进入探针。
-    await expect(primaryViewport).toHaveAttribute("data-recovery-gated", "true", {
-      timeout: 10_000,
-    });
+    // 5. 单窗格恢复输入门控验证（数据通道，ADR-0028）：断流期间键入绝不进入探针；点「重新连接终端」后
+    // 等新首帧与输入权就绪、门控解除再输入，探针恰好收到一份。接管回执期间的门控由 local-vt-attention 单测覆盖
+    // （数据通道是 WebSocket 记录流，这里不再扣 HTTP 接管请求）。
+    // 断流时画面盖着断流层（点不进去），焦点仍在原窗格：直接键入。
     const keysBeforeGate = await readProbeKeys(core);
-    await primaryViewport.click();
-    await primaryViewport.press("Enter");
     await page.keyboard.type("GATEBLOCK");
     await page.waitForTimeout(300);
     expect(await readProbeKeys(core)).toBe(keysBeforeGate);
+    await primaryPane.getByRole("button", { name: "重新连接终端" }).click();
 
-    // 放行 /api/terminal/control，等待新首帧与输入权均就绪、门控解除后再输入：探针恰好收到一份。
-    await probe.release();
+    // 等待新首帧与输入权均就绪、门控解除后再输入：探针恰好收到一份。
     await expect(primaryPane.locator('[data-slot="pane-stream-lost"]')).toHaveCount(0, {
       timeout: 10_000,
     });
@@ -253,6 +254,8 @@ test("本机浏览器：统一环境投影流无周期轮询、目录落后窗�
         timeout: 10_000,
       })
       .toBe(1);
+    // 断流期间的键入不会在重连后被重放。
+    expect(countOccurrences(await readProbeKeys(core), hex("GATEBLOCK"))).toBe(0);
     expect(await readProbePid(core)).toBe(beforePid);
   } finally {
     await cleanUp(
@@ -511,7 +514,7 @@ test("经中继受信 Web：机器目标掉线仅隔离该目标，本机与另�
       await expect(pageA.locator('[data-slot="transport-lost-banner"]')).toHaveCount(0);
       await expect(pageA.locator('[data-slot="remote-core-lost-banner"]')).toHaveCount(0);
 
-      await expect(pageB.locator('[data-slot="pane-lost-bar"]')).toHaveCount(0);
+      await expect(shown(pageB, '[data-slot="pane-lost-bar"]')).toHaveCount(0);
       expect(core.writeTargetOutput?.("beta/t1", "\r\nRELAY_BETA_OK\r\n")).toBeGreaterThanOrEqual(
         1,
       );
@@ -534,18 +537,18 @@ test("经中继受信 Web：机器目标掉线仅隔离该目标，本机与另�
       await expect(pageA.locator('[data-slot="pane-lost-bar"]')).toHaveCount(0, {
         timeout: 15_000,
       });
-      await expect
-        .poll(() => core!.writeTargetOutput?.("alpha/t1", "\r\nRELAY_ALPHA_BACK\r\n") ?? 0, {
-          timeout: 15_000,
-        })
-        .toBeGreaterThanOrEqual(1);
+      // 窗格按恢复代次重挂（ADR-0028 数据通道）：写给旧挂载的输出不会出现在新画面上，边写边等新画面画出来。
       await pageA.bringToFront();
-      await waitForScene(pageA, {
-        until: "painted",
-        target: paneA,
-        read: screenA,
-        text: "RELAY_ALPHA_BACK",
-      });
+      const canvasA = paneA.getByRole("region", { name: "终端画面" }).locator("canvas");
+      await expect
+        .poll(
+          async () => {
+            core!.writeTargetOutput?.("alpha/t1", "\r\nRELAY_ALPHA_BACK\r\n");
+            return screenA(canvasA);
+          },
+          { timeout: 15_000 },
+        )
+        .toContain("RELAY_ALPHA_BACK");
       const viewportA = pageA.getByRole("region", { name: "终端画面" });
       await viewportA.click();
       // 等待经中继的 takeScreen 完成、本次输入权就绪并解除恢复门控后再验证恰好一份输入送达。

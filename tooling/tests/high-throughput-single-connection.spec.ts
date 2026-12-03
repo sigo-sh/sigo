@@ -17,10 +17,11 @@ import {
   type LocalEnvironment,
   type LocalOwnerFetch,
 } from "./local-environment.ts";
+import { openRecordsChannel } from "./records-channel.ts";
 
 // SIGO-264：高吞吐多客户端并发单连接与稳态零全量目录读取验收：
 // 1. 启动隔离 core（含真实 probe.py 探针 + 双刷屏终端 512 KiB/s）+ 协议计数代理 + 真实 Companion；
-// 2. 6 个并发客户端同时订阅 /api/environment/stream，期间并发执行多路读写操作（布局读写、控制观测、终端输入）；
+// 2. 6 个并发客户端同时订阅 /api/environment/stream，期间并发执行多路读写操作（布局读写、数据通道接管与终端输入）；
 // 3. 严格断言：每个已选择的本机 core 仅维持 1 条共享控制连接（activeControlConnections === 1）与
 //    1 条逻辑事件订阅（activeEventChannels === 1），稳态期间周期性全量 terminal.list 计数增量为 0；
 // 4. 在高吞吐刷屏下测量 30 次顺序按键输入到真实探针的端到端延迟（p50 / p95）与真实 Companion 进程 RSS 内存，
@@ -158,51 +159,19 @@ test("高吞吐多客户端并发：单共享控制连接、单事件订阅、�
     });
 
     // 3. 接管探针并在高吞吐刷屏并发下测量 30 次顺序单键输入→探针确认延迟。
-    const observeAbort = new AbortController();
-    const observeResponse = await primaryOwner(
-      "/api/observe",
-      {
-        reference: { environmentId: snapshot!.directory.environmentId, coreId, address: "t7" },
-        output: false,
-      },
-      observeAbort.signal,
-    );
-    expect(observeResponse.status).toBe(200);
-    const observeReader = observeResponse.body!.pipeThrough(new TextDecoderStream()).getReader();
-    let observeBuf = "";
-    let controlEvent: { streamId: string; generation: string } | undefined;
-    while (!controlEvent) {
-      const { done, value } = await observeReader.read();
-      if (done) break;
-      observeBuf += value;
-      for (let nl = observeBuf.indexOf("\n"); nl !== -1; nl = observeBuf.indexOf("\n")) {
-        const line = observeBuf.slice(0, nl).trim();
-        observeBuf = observeBuf.slice(nl + 1);
-        if (!line) continue;
-        const parsed = JSON.parse(line) as {
-          kind?: string;
-          streamId?: string;
-          generation?: string;
-        };
-        if (parsed.kind === "control" && parsed.streamId && parsed.generation) {
-          controlEvent = { streamId: parsed.streamId, generation: parsed.generation };
-          break;
-        }
-      }
-    }
-    expect(controlEvent).toBeDefined();
-
-    const takeRes = await primaryOwner("/api/terminal/control", {
-      streamId: controlEvent!.streamId,
-      generation: controlEvent!.generation,
-      grid: { cols: 80, rows: 24 },
+    // 接管与输入走数据通道（ADR-0028，`/api/terminal/records`），与 Web 同一条路径；不挂画面输出以外的投影。
+    const records = await openRecordsChannel(env.origin, primaryOwner.cookie);
+    const mountId = 1;
+    records.send({
+      kind: "mount",
+      mountId,
+      visible: true,
+      reference: { environmentId: snapshot!.directory.environmentId, coreId, address: "t7" },
     });
-    expect(takeRes.status).toBe(200);
-    const receipt = (await takeRes.json()) as {
-      streamId: string;
-      receipt: string;
-      generation: string;
-    };
+    records.send({ kind: "take", mountId, takeId: 1, cols: 80, rows: 24 });
+    const taken = await records.control(mountId, 1);
+    expect(taken).toMatchObject({ take: "taken", owner: "self" });
+    let seq = 0;
 
     const latenciesMs: number[] = [];
     const alphabet = "abcdefghijklmnopqrstuvwxyz0123";
@@ -211,13 +180,8 @@ test("高吞吐多客户端并发：单共享控制连接、单事件订阅、�
     for (const ch of alphabet) {
       expectedHex += hex(ch);
       const started = performance.now();
-      const inputRes = await primaryOwner("/api/terminal/input", {
-        streamId: controlEvent!.streamId,
-        receipt: receipt.receipt,
-        generation: receipt.generation,
-        command: { kind: "data", data: Buffer.from(ch).toString("base64") },
-      });
-      expect(inputRes.status).toBe(200);
+      seq += 1;
+      records.send({ kind: "input", mountId, epoch: taken.epoch, seq, data: Buffer.from(ch) });
       await expect
         .poll(async () => (await core!.probe()).keys, { timeout: 5_000, intervals: [5, 10, 20] })
         .toBe(expectedHex);
@@ -267,9 +231,16 @@ test("高吞吐多客户端并发：单共享控制连接、单事件订阅、�
     };
     writeFileSync(join(evidence, "high-throughput-metrics.json"), JSON.stringify(metrics, null, 2));
 
-    observeAbort.abort();
-    await observeReader.cancel().catch(() => undefined);
-    observeReader.releaseLock();
+    // 每次输入都有 Companion 的接受回执（写进了 core）。
+    expect(
+      records.records.filter(
+        (record) =>
+          record.kind === "input_receipt" &&
+          record.mountId === mountId &&
+          record.result === "accepted",
+      ),
+    ).toHaveLength(alphabet.length);
+    records.close();
   } finally {
     streamAbort.abort();
     await cleanUp(

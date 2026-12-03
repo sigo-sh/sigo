@@ -103,6 +103,14 @@ async function openEnvironmentStreamCollector(
   };
 }
 
+/**
+ * 全部 core 常挂成叠层（ADR-0028，电脑层里再按 core 分层）：只看不在任何后台层里的元素，
+ * 后台层里其他目标的失联标记不算本页显示的。
+ */
+function shown(page: Page, selector: string) {
+  return page.locator(`${selector}:not([data-layer-hidden] *)`);
+}
+
 test("隔离多目标场景：切断机器 A 只隔离自身，本机与机器 B 继续更新画面和探针输入；恢复后对齐快照并自动重附着原终端", async ({
   browser,
 }) => {
@@ -239,8 +247,8 @@ test("隔离多目标场景：切断机器 A 只隔离自身，本机与机器 B
 
     // 3. 本机页全程在线、无全局失联横幅、不调暗，继续更新画面并接收探针输入。
     await expect(pageLocal.locator('[data-slot="desktop-core-lost"]')).toHaveCount(0);
-    await expect(pageLocal.locator('[data-slot="machine-disconnected"]')).toHaveCount(0);
-    await expect(pageLocal.locator('.terminal-viewport[data-lost="true"]')).toHaveCount(0);
+    await expect(shown(pageLocal, '[data-slot="machine-disconnected"]')).toHaveCount(0);
+    await expect(shown(pageLocal, '.terminal-viewport[data-lost="true"]')).toHaveCount(0);
     expect(core.writeTargetOutput?.("t7", "\r\nLOCAL_LIVE_TICK\r\n")).toBeGreaterThanOrEqual(1);
     await waitForScene(pageLocal, {
       until: "painted",
@@ -258,8 +266,8 @@ test("隔离多目标场景：切断机器 A 只隔离自身，本机与机器 B
 
     // 4. 机器 B 页全程在线、无失联横幅、不调暗，继续更新画面并接收探针输入。
     await expect(pageB.locator('[data-slot="desktop-core-lost"]')).toHaveCount(0);
-    await expect(pageB.locator('[data-slot="machine-disconnected"]')).toHaveCount(0);
-    await expect(pageB.locator('.terminal-viewport[data-lost="true"]')).toHaveCount(0);
+    await expect(shown(pageB, '[data-slot="machine-disconnected"]')).toHaveCount(0);
+    await expect(shown(pageB, '.terminal-viewport[data-lost="true"]')).toHaveCount(0);
     expect(core.writeTargetOutput?.("beta/t1", "\r\nBETA_LIVE_TICK\r\n")).toBeGreaterThanOrEqual(1);
     await waitForScene(pageB, {
       until: "painted",
