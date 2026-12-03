@@ -249,7 +249,7 @@ DeskBotChat（决策 0055，对齐原试样 DeskShellMac 的 `view=bot`）：主
 
 ### 组件 · ChatThread 桌面对话（ChatThread）
 
-- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观（SIGO-309 · Desktop requestMode=keys / options、Web requestMode=keys / options）
+- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观（SIGO-315 · Desktop requestMode=keys / options、Web requestMode=keys / options）
 
 ### 组件 · DeskShell 桌面外壳（DeskShell）
 
@@ -264,7 +264,7 @@ DeskBotChat（决策 0055，对齐原试样 DeskShellMac 的 `view=bot`）：主
 - 窗格放大、布局草稿、取消、冲突和标签重命名见 docs/design/SIGO-238-layout-states.md。理由：画板缺少局部布局模式和焦点状态，参考 PNG 缺失（SIGO-238 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web）
 - 侧栏仍是 Inbox 在上、Spaces 停靠底部（最多 45%）；画板已改为 Spaces 在上（最多 45%）、Inbox 在下占满剩余高度。理由：设计决策 0010 改序，实现待 SIGO-302（SIGO-302 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web）
 - 侧栏顶部仍是整行「跳转到终端或 Space ⌘K」输入框；画板已改为侧栏头部放大镜图标按钮（收起侧栏按钮左侧，提示带 ⌘K）。理由：设计决策 0010「跳转入口」：⌘K 是主入口，图标只做兜底，省出的一行给 Spaces；实现随 SIGO-302 侧栏改序一起做（SIGO-302 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web）
-- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观（SIGO-309 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web）
+- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观（SIGO-316 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web）
 - 一步新建 Space 遇到明确拒绝或结果未知时分别显示提示，结果未知时提示先检查侧栏。理由：画板未覆盖一步创建的失败与结果未知状态，沿用现有提示组件（SIGO-235 · Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web）
 
 ### 组件 · PaneCard 窗格卡片（PaneCard）
@@ -272,11 +272,11 @@ DeskBotChat（决策 0055，对齐原试样 DeskShellMac 的 `view=bot`）：主
 - 终端窗格菜单的「字号」子菜单支持增大、减小和跟随外观，显示当前有效键位及别名；字号为 10 或 20 时禁用对应边界动作，单选区标出当前覆盖或外观默认。。理由：SIGO-240 沿用窗格卡片菜单与 10–20 字号范围。画板只展示菜单入口，未绘出子菜单与字号边界状态。（SIGO-240 · Desktop status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Web status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false）
 - PaneCard 的 status、focused、title、meta 与画板同名；ptySize、note 放在 actions 插槽，notice 是节点（TakeoverBanner），footer 是节点（等你回复条 / 退出条 / 失联条三选一，exit 不单列），offline 是布尔值；status 多一个 done。对应关系见 apps/web/src/ui/pane-card.spec.md。理由：这几块带计时、重试、重新运行等行为，归 workbench 功能层；组件库只管卡片外观（SIGO-140 · Desktop status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Web status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false）
 - 终端主体的内边距沿用终端画布现有留白，没有按字符格取 14 / 16；fitCols 的斜纹留边未实现；键盘切窗格时没有一次性的 :focus-visible 焦点环。终端主体的默认底色已跟卡片表面（焦点时整卡变亮）。理由：主体内边距和画布排版会改 PTY 尺寸计算，本票不动终端尺寸；焦点环要另做短暂显示的逻辑（SIGO-140 · Desktop status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Web status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false）
-- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观（SIGO-309 · Desktop status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Desktop view=chat，chatAvailable=true，requestMode=keys / options、Web status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Web view=chat，chatAvailable=true，requestMode=keys / options）
+- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观（SIGO-312 · Desktop status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Desktop view=chat，chatAvailable=true，requestMode=keys / options、Web status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Web view=chat，chatAvailable=true，requestMode=keys / options）
 
 ### 组件 · RequestCard 请求卡片（RequestCard）
 
-- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观（SIGO-309 · Desktop platform=desk，requestMode=keys / options）
+- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观（SIGO-315 · Desktop platform=desk，requestMode=keys / options）
 
 ### 组件 · DeskSettingsNav 设置导航（DeskSettingsNav）
 
@@ -284,7 +284,7 @@ DeskBotChat（决策 0055，对齐原试样 DeskShellMac 的 `view=bot`）：主
 - 快捷键是实际可深链分区，含搜索、绑定及别名、作用域和禁用状态。导航提供回到命令面板的按钮。理由：既有导航状态只提供占位，浅深主题实测参考 SIGO-231 证据（SIGO-231 · Desktop page=general / appearance / account，platform=desktop、Web page=appearance / account，platform=web）
 - 快捷键页在动作列表上方有「选中即复制」开关和本机设置保存失败提示。。理由：沿用 DeskAppearance 设置分组样式。既有导航画板未包含剪贴板设置状态。（SIGO-233 · Desktop page=general / appearance / account，platform=desktop、Web page=appearance / account，platform=web）
 - 画板导航新增「套餐与用量」分区（page=plan），代码还没有该页。理由：决策 0054：用量入口在账号行和设置弹窗，页面待实现（SIGO-309 · Desktop page=general / appearance / account，platform=desktop、Web page=appearance / account，platform=web）
-- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观（SIGO-309 · Desktop page=general / appearance / account，platform=desktop、Web page=appearance / account，platform=web）
+- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观（SIGO-313 · Desktop page=general / appearance / account，platform=desktop、Web page=appearance / account，platform=web）
 
 ### Desktop · 工作台 · 卡片（深色）（MainCards）
 
@@ -292,22 +292,22 @@ DeskBotChat（决策 0055，对齐原试样 DeskShellMac 的 `view=bot`）：主
 - 侧栏电脑组头增加工作树入口：弹窗列出当前 Space 实际仓库的检出，已有 Space 的直接进入不动终端，没有 Space 的以该检出目录新建 Space；也可以从当前检出新建工作树后直接进入。理由：侧栏不再画磁盘工作树子行（ADR-0022）；入口沿用现有按钮、弹窗、Badge 和 Alert 组件，画板未预先画出该入口（ADR-0023、设计决策 0041）（SIGO-199 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options）
 - 侧栏 Space 行标出所属 hc machine 目标名；目标断线时在电脑组下列出机器和连接状态，在线但还没有 Space 的机器有组内入口和新建按钮；主区显示连接中断条。理由：hc machine 是经本机 core 接续的另一台机器，需要让用户分清目标断线和 Space 被删除、并在恢复后补读最新布局（SIGO-200）（SIGO-200 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options）
 - 切换工作台场景时，窗口右下角显示「正在打开…」。失败时在同一位置显示原因和「重试」按钮。。理由：目标整组窗格准备期间保留来源画面，独立状态区让用户知道选择已经生效，也能在失败后重试（ADR-0025）。（SIGO-247 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options）
-- 0055 新外观未实现。理由：画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签、内嵌终端块），代码仍是旧外观（SIGO-309 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options）
+- 0055 新外观未实现。理由：画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签、内嵌终端块），代码仍是旧外观（SIGO-317 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options）
 
 ### Desktop · 工作台 · 卡片（浅色）（MainCardsLight）
 
 - 侧栏 Space 行不再显示「N 个 worktree」，当前 Space 也不再展开磁盘上的 worktree 子行；改为按检出归组，关联工作树的 Space 缩进在该仓库第一个主检出 Space 下。理由：侧栏只列真实、可打开的 Space；工作树由工作树入口打开或新建（ADR-0022）（SIGO-198 · Desktop、Web）
 - 侧栏电脑组头增加工作树入口：弹窗列出当前 Space 实际仓库的检出，已有 Space 的直接进入不动终端，没有 Space 的以该检出目录新建 Space；也可以从当前检出新建工作树后直接进入。理由：侧栏不再画磁盘工作树子行（ADR-0022）；入口沿用现有按钮、弹窗、Badge 和 Alert 组件，画板未预先画出该入口（ADR-0023、设计决策 0041）（SIGO-199 · Desktop、Web）
 - 侧栏 Space 行标出所属 hc machine 目标名；目标断线时在电脑组下列出机器和连接状态，在线但还没有 Space 的机器有组内入口和新建按钮；主区显示连接中断条。理由：hc machine 是经本机 core 接续的另一台机器，需要让用户分清目标断线和 Space 被删除、并在恢复后补读最新布局（SIGO-200）（SIGO-200 · Desktop、Web）
-- 0055 新外观未实现。理由：画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签、内嵌终端块），代码仍是旧外观（SIGO-309 · Desktop、Web）
+- 0055 新外观未实现。理由：画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签、内嵌终端块），代码仍是旧外观（SIGO-317 · Desktop、Web）
 
 ### Web · 登录（WebPair）
 
-- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-309 · Web）
+- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-315 · Web）
 
 ### Web · 我的电脑（WebEnvironments）
 
-- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-309 · Web）
+- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-315 · Web）
 
 ### Desktop · 首次启动（DeskCoreMissing）
 
@@ -315,16 +315,16 @@ DeskBotChat（决策 0055，对齐原试样 DeskShellMac 的 `view=bot`）：主
 - 没找到 core 时第 1 步写「还没找到本机 herdr-core」和「重新查找」，可以先进工作台。理由：不让缺 core 挡住账号与设置入口（SIGO-108 · Desktop）
 - 登录按钮沿用设置页的横排样式，不是画板的整宽竖排；页脚「服务器 · 官方」只在登录后显示，没有「更改」。理由：桌面的账号服务由 SIGO_SERVICE_ORIGIN 决定，界面不能切换（SIGO-108 · Desktop）
 - 本机浏览器也显示这页；第 2 步没有 GitHub / Google 按钮，是一个「登录」按钮去登录页，登录后在这一步把这台电脑挂到账号（设备码，同「账号与设备」）。理由：完成标记在环境状态目录，桌面与本机浏览器共用；浏览器登录走所选服务的登录页与 OAuth 跳转，挂账号是本机 Companion 的设备码流程（SIGO-165 · Desktop）
-- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-309 · Desktop）
+- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-314 · Desktop）
 
 ### Desktop · 添加手机（DeskAddPhone）
 
-- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-309 · Desktop state=waiting / connected）
+- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-314 · Desktop state=waiting / connected）
 
 ### Desktop · 账号与设备（DeskDevices）
 
 - 设备框里多一块「已撤销或拒绝」列表与「解除撤销」按钮（画板没有），本机浏览器「账号与设备」也用这一节。理由：本机主人要能在页面里完成 sigo devices restore；撤销后设备记录已删除，只显示标识前 12 位与撤销日期（SIGO-166 · Desktop platform=desktop，requireApproval=true、Desktop platform=desktop，requireApproval=false）
-- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-309 · Desktop platform=desktop，requireApproval=true、Desktop platform=desktop，requireApproval=false、Web platform=web，requireApproval=true、Web platform=web，requireApproval=false）
+- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-313 · Desktop platform=desktop，requireApproval=true、Desktop platform=desktop，requireApproval=false、Web platform=web，requireApproval=true、Web platform=web，requireApproval=false）
 
 ### Desktop · ⌘K 命令面板（DeskPalette）
 
@@ -333,12 +333,12 @@ DeskBotChat（决策 0055，对齐原试样 DeskShellMac 的 `view=bot`）：主
 - 关闭窗格和标签保留运行、结束确认、无目标及失败反馈状态见 docs/design/SIGO-236-close-states.md。理由：现有画板未覆盖关闭与结束流程，参考状态 PNG 缺失（SIGO-236 · Desktop、Web）
 - 标签、窗格、Inbox 导航提示及无目标状态见 docs/design/SIGO-237-navigation-states.md。理由：现有画板缺少导航动作、目标可用状态与对应参考 PNG（SIGO-237 · Desktop、Web）
 - 窗格放大、布局草稿、取消、冲突和标签重命名见 docs/design/SIGO-238-layout-states.md。理由：画板缺少局部布局模式和焦点状态，参考 PNG 缺失（SIGO-238 · Desktop、Web）
-- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-309 · Desktop、Web）
+- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-314 · Desktop、Web）
 
 ### Desktop · 新建终端（DeskNewTerminal）
 
 - 新建标签快捷键打开弹窗，创建失败时在弹窗显示原因并保留输入。工具栏和快捷键直接拆分，在源终端目录开登录 shell，成功后焦点移到新窗格。理由：画板只描述默认状态，未画出快捷键入口和失败状态（SIGO-235 · Desktop）
-- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-309 · Desktop、Web）
+- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-314 · Desktop、Web）
 - 工具栏和终端输入中的快捷键直接拆分，在源终端目录开登录 shell，成功后焦点移到新窗格。用弹窗自选命令与工作树时，创建失败会在弹窗显示原因并保留输入。理由：画板只描述默认状态，未画出快捷键入口和失败状态（SIGO-235 · Web）
 
 ### Desktop · 外观设置（DeskAppearance）
@@ -350,7 +350,7 @@ DeskBotChat（决策 0055，对齐原试样 DeskShellMac 的 `view=bot`）：主
 - 本机持有输入时改配色不重建终端，输入权转到别处或重新打开时换色；字体、字号即时生效。理由：重建终端会丢输入权（SIGO-94 · Desktop platform=desktop、Web platform=web）
 - 桌面从侧栏底栏齿轮或 ⌘, 打开设置弹窗，有「通用」「外观」「账号与设备」；Web 是同一个弹窗，只显示「外观」和「账号与设备」，从齿轮或 ⌘K 打开。理由：core 选择只属于桌面；⌘, 由浏览器保留（SIGO-94 · Desktop platform=desktop、Web platform=web）
 - 布局窗格的「Font size」下拉可单独设字号（10–20），默认「跟随外观」。理由：画板没有画单窗格字号，外观页的终端字号作为默认值（SIGO-94 · Desktop platform=desktop、Web platform=web）
-- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-309 · Desktop platform=desktop、Web platform=web）
+- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-313 · Desktop platform=desktop、Web platform=web）
 
 ### Desktop · 窗格异常（DeskStatePanes）
 
@@ -358,7 +358,7 @@ DeskBotChat（决策 0055，对齐原试样 DeskShellMac 的 `view=bot`）：主
 - 没有接管按钮、只读标签、⌘⇧T、「接回来」和「接管前确认」；标题栏在别的设备刚输入过的 10 秒内用次要色写「<设备名> 刚输入过」。理由：隐式接管：输入即接管（SIGO-116 · Desktop platform=desktop、Web platform=web）
 - 提示条只在本窗格持有输入时被别的设备输入后出现，第二行固定写「画面现在按对方的尺寸排版，在这里继续输入就切回本机尺寸。」，有没送达的可见短输入时前面加「你最后按的 y 没有送达。」；本机再输入或停留 10 秒后收起。理由：不判断对方是不是手机，只描述尺寸变化和丢失的输入（SIGO-116 · Desktop platform=desktop、Web platform=web）
 - 进程已退出：标题栏状态图标换成红色叉，不显示控制提示；底部写「进程已退出 · 代码 N · N 分钟前」（被信号结束时不写代码），给「重新运行」和「关闭窗格」；打开时就已退出的终端只显示一行说明和退出条。理由：重新运行沿用原命令、目录、名字和标签起新终端并替换布局里的旧终端；看着退出时保留最后一帧，事先退出的没有画面可留（SIGO-110 · Desktop platform=desktop、Web platform=web）
-- 0055 新外观未实现。理由：画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签、内嵌终端块），代码仍是旧外观（SIGO-309 · Desktop platform=desktop、Web platform=web、iOS）
+- 0055 新外观未实现。理由：画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签、内嵌终端块），代码仍是旧外观（SIGO-317 · Desktop platform=desktop、Web platform=web、iOS）
 - 电脑失联只在 Web 出现：画面调暗去色（40%）、不接受指针，底部写「<电脑名> 失联 N 分钟 · 这是失联前的画面，agent 照常在跑」和「重试」；单个终端页同样适用。理由：桌面只连本机 core，断开走 DeskStateCoreLost 横幅；画板 platform=desktop 时失联卡片照常在线、侧栏没有失联电脑（SIGO-110 · Web platform=web）
 - 手机顶部只在别的设备刚输入过的 10 秒内显示「<设备名> 刚输入过 · 按对方尺寸」，不常驻；被别的设备输入后的提示条 10 秒或本机再发送后收起，草稿始终留在输入框。理由：隐式接管：手机与桌面同一套提示规则（SIGO-116 · iOS）
 
@@ -368,7 +368,7 @@ DeskBotChat（决策 0055，对齐原试样 DeskShellMac 的 `view=bot`）：主
 - 倒计时单独一行：「已重试 N 次，下次 N 秒后」，第一次重试前写「N 秒后重连」，正在重读时写「正在重连…」。理由：指数退避 1 → 2 → 4 → 8 → 16 → 30 秒封顶，让用户知道什么时候再试（SIGO-108 · Desktop）
 - 来源是本机扫描且 socket 文件已不在时，写「本机没有找到 herdr-core」和启动命令，不写 socket 路径。理由：这种情况是 core 正常停止，给出能做的下一步（SIGO-108 · Desktop）
 - 「查看连接日志」打开应用内对话框，列出这次启动以来连上、连不上和改选 core 的记录。理由：只在内存里，不落盘（SIGO-108 · Desktop）
-- 0055 新外观未实现。理由：画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签、内嵌终端块），代码仍是旧外观（SIGO-309 · Desktop）
+- 0055 新外观未实现。理由：画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签、内嵌终端块），代码仍是旧外观（SIGO-317 · Desktop）
 
 ### iOS · Inbox（IOSInbox）
 
@@ -458,7 +458,7 @@ DeskBotChat（决策 0055，对齐原试样 DeskShellMac 的 `view=bot`）：主
 - 放大窗格和恢复拆分的状态见 docs/design/SIGO-238-layout-states.md。理由：现有全屏状态未覆盖保留工作台外壳的本地放大，参考 PNG 缺失（SIGO-238 · Desktop state=latest / history / fit / original / fullscreen、Web state=latest / history / fit / original / fullscreen）
 - 默认显示设定字号。完整画面的比例保持到下次显式适配，适配后并列显示「完整画面」和「原字号」。。理由：设计决策 0040 已更新，原画板只展示切换按钮。（SIGO-272 · Desktop state=latest / history / fit / original / fullscreen、Web state=latest / history / fit / original / fullscreen）
 - 本地 VT 滚到历史顶端时，窗格顶部居中显示一行只读提示「已是 core 保留的最早输出」，离开顶端即收起，没有补拉入口。。理由：herdr-core 只保留约 2630 行，挂载时本地已重放更多，没有更早输出可取（ADR-0028）；画板没有这个状态，先用 surface-card 与 label 文字样式做提示，待补画板。（SIGO-301 · Desktop state=latest / history / fit / original / fullscreen、Web state=latest / history / fit / original / fullscreen）
-- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观（SIGO-309 · Desktop state=latest / history / fit / original / fullscreen、Web state=latest / history / fit / original / fullscreen）
+- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观（SIGO-312 · Desktop state=latest / history / fit / original / fullscreen、Web state=latest / history / fit / original / fullscreen）
 
 ### Web · 终端键盘入口与退出（TerminalKeyboardAccess）
 
@@ -466,14 +466,14 @@ DeskBotChat（决策 0055，对齐原试样 DeskShellMac 的 `view=bot`）：主
 - 试按收到组合后可立即「试按另一个组合」，界面显示当前候选；保存失败提示站点存储错误。。理由：宿主可能在事件送达时同时触发操作，允许原位重试并清空已收到状态。（SIGO-229 · Web platform=web，state=uncalibrated / testing / notReceived / received / ready / input / output / menu）
 - Web 输出区可用 Shift+Enter 聚焦窗格菜单。Safari 提示 Tab 导航范围取决于浏览器设置。。理由：画板按默认 Tab 次序描述工具栏。WebKit 默认导航可能跳过按钮，输出区提供显式入口并保留浏览器的自然 Tab 次序。（SIGO-228 · Web platform=web，state=uncalibrated / testing / notReceived / received / ready / input / output / menu）
 - 不再有终端下方的键盘说明条和「进入终端输入 / 返回输出区 / 校准退出键」按钮；未校准也能点一下终端直接输入。退出键校准入口移到快捷键设置（Web 与桌面同一入口），校准后输入时按它回到输出区。。理由：说明条在窄窗格里折成多行挤掉终端高度；大佬 2026-12-02 决定与 Herdr App 对齐，点一下就输入。（SIGO-297 · Web platform=web，state=uncalibrated / testing / notReceived / received / ready / input / output / menu、Desktop platform=desktop，state=ready / input / output / menu）
-- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-309 · Web platform=web，state=uncalibrated / testing / notReceived / received / ready / input / output / menu、Desktop platform=desktop，state=ready / input / output / menu）
+- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-312 · Web platform=web，state=uncalibrated / testing / notReceived / received / ready / input / output / menu、Desktop platform=desktop，state=ready / input / output / menu）
 - 桌面提示展示当前有效退出组合，校准后可以显示 Ctrl+Shift+F12 或 Ctrl+Shift+F9。。理由：画板展示默认 Shift+Escape，界面在设置确认保存后用同一提示位置展示本机组合。（SIGO-228 · Desktop platform=desktop，state=ready / input / output / menu）
 
 ### Web · 终端搜索（TerminalSearch）
 
 - 搜索栏浮在当前终端右上，导航与关闭用具名图标按钮。。理由：浮层固定终端网格测量区域，打开搜索时保持 PTY 尺寸。图标按钮保留可访问名称。（SIGO-239 · Web state=empty / loading / matches / caseSensitive / noMatch / error / unavailable / truncated / returned、Desktop state=matches）
 - 本地 VT 一次给全匹配（上限 1 万），不出现 truncated 分页态，画板没有这一块。。理由：本地搜索在 worker 的 libghostty-vt 上跑，结果小而快不需要分页。（SIGO-287 · Web state=empty / loading / matches / caseSensitive / noMatch / error / unavailable / truncated / returned）
-- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-309 · Web state=empty / loading / matches / caseSensitive / noMatch / error / unavailable / truncated / returned、Desktop state=matches、Desktop state=empty / loading / caseSensitive / noMatch / error / unavailable / truncated / returned、Web state=largeResults / pageLoading / pageError、Web state=waitingForScreen / refreshed、Web state=refreshError、Desktop state=largeResults、Desktop state=pageLoading / pageError / waitingForScreen / refreshed / refreshError）
+- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-312 · Web state=empty / loading / matches / caseSensitive / noMatch / error / unavailable / truncated / returned、Desktop state=matches、Desktop state=empty / loading / caseSensitive / noMatch / error / unavailable / truncated / returned、Web state=largeResults / pageLoading / pageError、Web state=waitingForScreen / refreshed、Web state=refreshError、Desktop state=largeResults、Desktop state=pageLoading / pageError / waitingForScreen / refreshed / refreshError）
 - 桌面对应状态的实现截图与画板参考 PNG 待补。理由：现有桌面截图只验证匹配状态，快捷键旅程另验证取消后焦点返回。（SIGO-228 · Desktop state=empty / loading / caseSensitive / noMatch / error / unavailable / truncated / returned）
 - 分页状态的画板参考 PNG 待导出。理由：已有 Web 大结果截图，以及协议夹具里的跨页加载和错误截图。（SIGO-228 · Web state=largeResults / pageLoading / pageError）
 - 同步状态的画板参考 PNG 待导出。理由：已在真实隔离 Web 分别核对等待画面、重新定位的文案与终端状态，并保存截图。（SIGO-228 · Web state=waitingForScreen / refreshed）
@@ -487,12 +487,12 @@ DeskBotChat（决策 0055，对齐原试样 DeskShellMac 的 `view=bot`）：主
 - 快捷键设置加入备份与恢复卡、导入预览、冲突与停用项、恢复确认和损坏反馈，编辑器加入单动作恢复。理由：沿用同一设置路由和编辑器。画板缺少文件读写、逐项排除冲突和设备范围确认的状态，使用现有卡片和对话框呈现。（SIGO-243 · Desktop platform=desktop，state=list / recording / position / conflict / terminalConflict / protected / unavailable / disabled / terminal / layoutConflict）
 - 快捷键设置增加主动试按区域，展示当前组合、上下文和归属，失焦或退出清空。。理由：画板没有诊断状态；沿用设置卡片与现有组件，状态见 docs/design/SIGO-244-shortcut-diagnostic.md。（SIGO-244 · Desktop platform=desktop，state=list / recording / position / conflict / terminalConflict / protected / unavailable / disabled / terminal / layoutConflict、Web platform=web，state=list / recording / position / conflict / protected / unavailable / disabled / terminal / layoutConflict）
 - 「返回输出区」动作提供重新校准入口，复用终端键盘画板的试按、未收到及已收到状态，并提示当前组合与冲突。。理由：桌面画板未包含退出键校准；须在试按区收到新组合并确认保存，已有退出键才会被替换。（SIGO-228 · Desktop platform=desktop，state=list / recording / position / conflict / terminalConflict / protected / unavailable / disabled / terminal / layoutConflict）
-- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-309 · Desktop platform=desktop，state=list / recording / position / conflict / terminalConflict / protected / unavailable / disabled / terminal / layoutConflict、Web platform=web，state=list / recording / position / conflict / protected / unavailable / disabled / terminal / layoutConflict）
+- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-313 · Desktop platform=desktop，state=list / recording / position / conflict / terminalConflict / protected / unavailable / disabled / terminal / layoutConflict、Web platform=web，state=list / recording / position / conflict / protected / unavailable / disabled / terminal / layoutConflict）
 - 快捷键设置加入备份与恢复卡、导入预览、冲突与停用项、恢复确认和损坏反馈，编辑器加入单动作恢复。理由：沿用同一设置路由和编辑器，明确保留本机试按过的退出键。画板缺少文件读写、逐项排除冲突和设备范围确认的状态。（SIGO-243 · Web platform=web，state=list / recording / position / conflict / protected / unavailable / disabled / terminal / layoutConflict）
 
 ### Desktop · 终端 Option 设置（TerminalOptionSettings）
 
-- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-309 · Desktop state=native / leftAlt / rightAlt / bothAlt / limited / limitedWithSavedSide、Web state=native / leftAlt / rightAlt / bothAlt / limited / limitedWithSavedSide）
+- 0055 新外观未实现。理由：画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观（SIGO-313 · Desktop state=native / leftAlt / rightAlt / bothAlt / limited / limitedWithSavedSide、Web state=native / leftAlt / rightAlt / bothAlt / limited / limitedWithSavedSide）
 
 <!-- design:deviations:end -->
 
