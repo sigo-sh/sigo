@@ -3,7 +3,7 @@
 # iPad · 双栏（IPadSplit）
 
 - 源码：[IPadSplit.dc.html](../IPadSplit.dc.html)
-- 源码哈希：`sha256:afe43bb97a4c1532`
+- 源码哈希：`sha256:f290903d3971f7b8`
 - 页面标题：Sigo iPad 双栏
 - 分组：iPad / Android
 - 预览尺寸：1180 × 820
@@ -21,7 +21,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| — | ipad | partial | 9 |
+| — | ipad | partial | 10 |
 
 状态截图（运行 `pnpm design:render IPadSplit` 生成到 `docs/design/export/IPadSplit/`，2×，不提交）：
 
@@ -43,10 +43,9 @@ manifest 记录（`docs/design/manifest.json`）：
 只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
 
 - aside
-  - button type=“button”
-    - svg
-    - “跳转到终端或 Space”
   - h2 “Spaces”
+  - button aria-label=“跳转到终端或 Space” type=“button”
+    - svg
   - 逐项 `{{spaces}}` 为 `s`
     - a
       - “{{s.letter}}”
@@ -106,8 +105,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ### 模板
 
-- “跳转到终端或 Space”
 - “Spaces”
+- “跳转到终端或 Space”
 - “Inbox”
 - “?”
 - “回复按键”

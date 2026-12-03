@@ -3,7 +3,7 @@
 # 组件 · DeskShell 桌面外壳（DeskShell）
 
 - 源码：[DeskShell.dc.html](../DeskShell.dc.html)
-- 源码哈希：`sha256:85210168560d68a3`
+- 源码哈希：`sha256:40330c06f332146c`
 - 页面标题：组件 · 桌面外壳
 - 分组：共享组件
 - 预览尺寸：1440 × 900
@@ -36,9 +36,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop | desktop | partial | 10 |
+| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop | desktop | partial | 11 |
 | claudeView=chat，platform=desktop | desktop | not-started | 0 |
-| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web | web | partial | 10 |
+| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web | web | partial | 11 |
 | claudeView=chat，platform=web | web | not-started | 0 |
 | claudeView=changes，platform=desktop | desktop | not-started | 0 |
 | claudeView=changes，platform=web | web | not-started | 0 |
@@ -86,7 +86,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--danger`、`--elevation-lift`、`--elevation-overlay`、`--fg`、`--fg-disabled`、`--fg-muted`、`--fg-on-accent`、`--fg-on-popover`、`--fg-on-tile-`、`--fg-on-tile-1`、`--fg-subtle`、`--fill-segment`、`--fill-segment-on`、`--fill-selected`、`--line`、`--line-hair`、`--line-overlay`、`--status-active`、`--status-attention`、`--status-done`、`--status-idle`、`--surface-card`、`--surface-card-dim`、`--surface-ground`、`--surface-popover`、`--tile-`、`--tile-1`
+`--accent`、`--danger`、`--elevation-lift`、`--elevation-overlay`、`--fg`、`--fg-disabled`、`--fg-muted`、`--fg-on-accent`、`--fg-on-popover`、`--fg-on-tile-`、`--fg-on-tile-1`、`--fg-subtle`、`--fill-segment`、`--fill-segment-on`、`--fill-selected`、`--line`、`--line-hair`、`--line-overlay`、`--status-active`、`--status-attention`、`--status-done`、`--status-idle`、`--surface-card`、`--surface-ground`、`--surface-popover`、`--tile-`、`--tile-1`
 
 ## 结构
 
@@ -94,12 +94,10 @@ manifest 记录（`docs/design/manifest.json`）：
 
 - aside
   - 若 `{{isDesktop}}`
+  - button aria-label=“跳转到终端或 Space” type=“button” title=“跳转到终端或 Space ⌘K”
+    - svg
   - button aria-label=“收起侧栏” type=“button”
     - svg
-  - button type=“button”
-    - svg
-    - “跳转到终端或 Space”
-    - kbd “⌘K”
   - nav aria-label=“Inbox 与 Spaces”
     - button aria-expanded=“{{spacesSec.expanded}}” type=“button”
       - svg
@@ -218,9 +216,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ### 模板
 
-- “收起侧栏”
 - “跳转到终端或 Space”
-- “⌘K”
+- “跳转到终端或 Space ⌘K”
+- “收起侧栏”
 - “Inbox 与 Spaces”
 - “Spaces”
 - “按电脑筛选”

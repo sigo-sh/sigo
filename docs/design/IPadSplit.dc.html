@@ -19,13 +19,12 @@ a{color:var(--accent)}a:hover{opacity:.8}
 <div class="{{themeClass}}" style="position: relative; width: 1180px; height: 820px; overflow: hidden; display: flex; background: var(--surface-canvas); color: var(--fg); font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased">
 
   <aside style="width: 340px; flex: none; background: var(--surface-sidebar); display: flex; flex-direction: column; padding: 24px 0 0; box-sizing: border-box; border-right: 0.5px solid var(--line-hair)">
-    <div style="display: flex; align-items: center; gap: 8px; padding: 0 16px">
-      <button type="button" style="flex: 1; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--fill-key); color: var(--fg-subtle); font: inherit; font-size: 15px; text-align: left">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5L20 20"></path></svg>
-        跳转到终端或 Space
+    <div style="display: flex; align-items: center; padding: 0 8px 6px 20px">
+      <h2 style="flex: 1; margin: 0; font-size: 22px; line-height: 28px; font-weight: 700">Spaces</h2>
+      <button type="button" aria-label="跳转到终端或 Space" aria-keyshortcuts="Meta+K" style="width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--accent)">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5L20 20"></path></svg>
       </button>
     </div>
-    <h2 style="margin: 0; padding: 16px 20px 6px; font-size: 22px; line-height: 28px; font-weight: 700">Spaces</h2>
     <div style="flex: none; max-height: 45%; overflow: auto; display: flex; flex-direction: column">
       <sc-for list="{{spaces}}" as="s" hint-placeholder-count="3">
         <a href="#" style="margin: 0 8px; min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 12px; text-decoration: none; color: var(--fg)">
