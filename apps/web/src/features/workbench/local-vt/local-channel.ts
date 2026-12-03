@@ -118,7 +118,7 @@ async function createLocalChannel(): Promise<LocalChannel> {
   const mountRoutes = new Map<number, string>();
   const sources = new Map<string, RecordLinkSource>();
   // 验收埋点（只在开发服务器与测试构建里）：本页经数据通道发出的接管，按发出顺序（终端地址与行列）。
-  // Host 路径的接管看 /api/terminal/control 请求；本路径的接管在 worker 的 WebSocket 里，页面探针看不到。
+  // 接管记录在 worker 的 WebSocket 里，页面探针看不到。
   const takes: { address: string; cols: number; rows: number }[] = [];
   if (import.meta.env.DEV || import.meta.env.VITE_SIGO_TEST_HOOKS === "1")
     Reflect.set(globalThis, "sigoLocalTakes", takes);

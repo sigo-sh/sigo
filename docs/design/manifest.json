@@ -1851,7 +1851,7 @@
           "ticket": "SIGO-239"
         },
         {
-          "what": "本地 VT 路径（sigo:local-presentation）一次给全匹配（上限 1 万），不出现 truncated 分页态；窗格滚到本地历史顶端时出现「更早历史」只读纯文本覆盖层（读取中、失败重试、读取更多、已到最早处、未能对齐），画板没有这一块。",
+          "what": "本地 VT 一次给全匹配（上限 1 万），不出现 truncated 分页态；窗格滚到本地历史顶端时出现「更早历史」只读纯文本覆盖层（读取中、失败重试、读取更多、已到最早处、未能对齐），画板没有这一块。",
           "why": "本地搜索在 worker 的 libghostty-vt 上跑，结果小而快不需要分页；更早历史是 ADR-0028「本地历史」新增的补拉入口，先用组件库 Button 与 surface-card 做覆盖层，待补画板。",
           "ticket": "SIGO-287"
         }
@@ -1904,7 +1904,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
       },
-      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#浏览器在 1004 个匹配中跨页并首尾循环",
+      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#本地 VT：1004 个匹配一次给全，首尾循环并把当前项滚进视口（本地历史）",
       "status": "partial",
       "deviations": [
         {
@@ -1923,7 +1923,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
       },
-      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#真实终端的同步改写与持续输出不会把旧页用到新画面",
+      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#本地 VT：持续输出保持当前项，同步输出期间等画面跟上，清屏后按新画面重搜",
       "status": "partial",
       "deviations": [
         {

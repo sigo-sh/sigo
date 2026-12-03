@@ -147,28 +147,6 @@ const controlVersionSchema: z.ZodObject<{
 export type ControlVersion = z.infer<typeof controlVersionSchema>;
 export type TerminalGrid = z.infer<typeof gridSchema>;
 
-export const terminalVisibilitySchema: z.ZodObject<{
-  streamId: z.ZodUUID;
-  revision: z.ZodNumber;
-  visible: z.ZodBoolean;
-}> = z.object({ streamId: z.uuid(), revision: z.int().positive(), visible: z.boolean() });
-
-/**
- * 接管请求。`delegated`（SIGO-180 本机主人；SIGO-189 起受信设备经远程 Host 通道）：输入与尺寸由桌面的终端 Host 在它自己的 core 连接上执行，
- * Companion 照常仲裁（推进代次、记接管者、推在场投影、收回别处的持有），只是不开 active 流。
- */
-export const takeControlSchema: z.ZodObject<{
-  streamId: z.ZodUUID;
-  generation: z.ZodUUID;
-  grid: z.ZodObject<{
-    cols: z.ZodNumber;
-    rows: z.ZodNumber;
-  }>;
-  delegated: z.ZodOptional<z.ZodBoolean>;
-}> = controlVersionSchema.extend({
-  grid: gridSchema,
-  delegated: z.boolean().optional(),
-});
 export const controlReceiptSchema: z.ZodObject<{
   generation: z.ZodUUID;
   receipt: z.ZodUUID;
@@ -208,26 +186,6 @@ export const terminalControlEventSchema: z.ZodObject<{
   imagePaste: z.literal(true).optional(),
 });
 export type TerminalControlEvent = z.infer<typeof terminalControlEventSchema>;
-
-export const terminalObserveEventSchema: z.ZodDiscriminatedUnion<
-  [
-    z.ZodObject<{
-      cols: z.ZodNumber;
-      rows: z.ZodNumber;
-      kind: z.ZodLiteral<"resize">;
-    }>,
-    typeof terminalControlEventSchema,
-    z.ZodObject<{
-      kind: z.ZodLiteral<"data">;
-      data: z.ZodBase64;
-    }>,
-  ],
-  "kind"
-> = z.discriminatedUnion("kind", [
-  gridSchema.extend({ kind: z.literal("resize") }),
-  terminalControlEventSchema,
-  z.object({ kind: z.literal("data"), data: z.base64() }),
-]);
 
 export function terminalHref(reference: TerminalReference): string {
   const query = new URLSearchParams({
@@ -270,37 +228,6 @@ export function readTerminalLink(search: string):
   return parsed.success
     ? ({ kind: "terminal", reference: parsed.data } as const)
     : ({ kind: "invalid" } as const);
-}
-
-const MAX_EVENT_LENGTH = 6 * 1024 * 1024;
-
-export async function* readTerminalEvents(chunks: AsyncIterable<string>): AsyncGenerator<
-  | TerminalControlEvent
-  | {
-      cols: number;
-      rows: number;
-      kind: "resize";
-    }
-  | {
-      kind: "data";
-      data: string;
-    },
-  void,
-  unknown
-> {
-  let pending = "";
-  for await (const chunk of chunks) {
-    pending += chunk;
-    let start = 0;
-    for (let end = pending.indexOf("\n"); end !== -1; end = pending.indexOf("\n", start)) {
-      if (end - start > MAX_EVENT_LENGTH) throw new Error("Terminal event exceeds limit.");
-      yield terminalObserveEventSchema.parse(JSON.parse(pending.slice(start, end)));
-      start = end + 1;
-    }
-    pending = pending.slice(start);
-    if (pending.length > MAX_EVENT_LENGTH) throw new Error("Terminal event exceeds limit.");
-  }
-  if (pending) throw new Error("Incomplete terminal event.");
 }
 
 export * from "./image-paste-contract.ts";
