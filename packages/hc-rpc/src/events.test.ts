@@ -39,6 +39,7 @@ async function startFramedEventCore(socketPath: string) {
   let coalesceFirstEvent = false;
   let coalesceCloseAfterFirstEvent = false;
   let useNullChannel = false;
+  let eventBeforeCloseEcho = false;
 
   // 与真实 hc 一致：控制通道（0）一帧一条 JSON；事件通道是按行的 JSON 字节流，每条以换行结尾。
   const sendFramed = (socket: Socket, framed: boolean, channel: number, payload: object) => {
@@ -70,6 +71,17 @@ async function startFramedEventCore(socketPath: string) {
           buf = buf.subarray(9 + length);
           if (kind === FRAME_KIND.CLOSE) {
             closedByClient.push(channel);
+            // 真实 hc 收到 CLOSE 前已排进发送队列的事件照发，随后才回显 CLOSE。
+            if (eventBeforeCloseEcho)
+              socket.write(
+                encodeFrame(
+                  channel,
+                  FRAME_KIND.DATA,
+                  Buffer.from(
+                    `${JSON.stringify({ jsonrpc: "2.0", method: "heartbeat", params: {} })}\n`,
+                  ),
+                ),
+              );
             // Echo CLOSE back just like real hc does.
             socket.write(encodeFrame(channel, FRAME_KIND.CLOSE, Buffer.alloc(0)));
             continue;
@@ -167,6 +179,9 @@ async function startFramedEventCore(socketPath: string) {
     },
     setCoalesceCloseAfterFirstEvent(value: boolean) {
       coalesceCloseAfterFirstEvent = value;
+    },
+    setEventBeforeCloseEcho(value: boolean) {
+      eventBeforeCloseEcho = value;
     },
     setUseNullChannel(value: boolean) {
       useNullChannel = value;
@@ -285,6 +300,26 @@ describe("CoreRpcSession framed events.subscribe", () => {
       ]);
       expect(sub.state).toBe("open");
       expect(session.state).toBe("open");
+    } finally {
+      session.close();
+    }
+  });
+
+  test("客户端关掉事件通道后，CLOSE 回显前在途的事件帧丢弃，控制会话不断", async () => {
+    const socketPath = join(root, "core-ev-inflight.sock");
+    const core = await startFramedEventCore(socketPath);
+    core.setEventBeforeCloseEcho(true);
+    const session = await CoreRpcSession.connect(socketPath);
+    try {
+      const sub = await session.subscribeEvents();
+      sub.close();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(core.stats().closedByClient).toEqual([1]);
+      expect(session.state).toBe("open");
+      // 回显之后通道号作废：再来的数据帧仍按协议错误处理。
+      core.sendOnChannel(1, { jsonrpc: "2.0", method: "heartbeat", params: {} });
+      const closed = await session.closed;
+      expect(closed.code).toBe("protocol_error");
     } finally {
       session.close();
     }

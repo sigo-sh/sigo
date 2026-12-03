@@ -203,6 +203,8 @@ export class CoreRpcSession {
   readonly #pending = new Map<number, PendingRpc>();
   readonly #writeQueue: QueuedRpc[] = [];
   readonly #eventChannels = new Map<number, ActiveEventChannel>();
+  /** 本端已发 CLOSE、还没等到回显的事件通道：期间在途的帧丢弃，回显后通道号作废。 */
+  readonly #closingChannels = new Set<number>();
   readonly #notificationListeners = new Set<CoreSessionNotificationListener>();
   readonly #heartbeatListeners = new Set<CoreSessionHeartbeatListener>();
   readonly #creditListeners = new Set<CoreSessionCreditListener>();
@@ -476,6 +478,7 @@ export class CoreRpcSession {
         ) {
           try {
             this.#socket.write(encodeFrame(active.channel, FRAME_KIND.CLOSE, Buffer.alloc(0)));
+            this.#closingChannels.add(active.channel);
           } catch {
             // 连接写失败由底层 socket 事件统一收口。
           }
@@ -962,6 +965,11 @@ export class CoreRpcSession {
                   true,
                 );
               }
+              continue;
+            }
+            if (this.#closingChannels.has(channel)) {
+              // 本端关掉的通道：core 收到 CLOSE 前已发出的帧照常到达，丢弃；等到回显 CLOSE 才作废通道号。
+              if (kind === FRAME_KIND.CLOSE) this.#closingChannels.delete(channel);
               continue;
             }
             if (kind === FRAME_KIND.CLOSE || kind === FRAME_KIND.CREDIT) {
