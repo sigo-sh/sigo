@@ -1,15 +1,22 @@
 import { MOBILE_APP_ORIGIN } from "@sigo/accounts/contract";
-import { requestThroughRelay } from "@sigo/relay/client";
-import { RELAY_IMAGE_STREAM_PATH } from "@sigo/relay/contract";
-import { relayImageUpload } from "@sigo/terminals/client";
+import {
+  openRecordsThroughRelay,
+  requestThroughRelay,
+  type RelayTunnelTarget,
+} from "@sigo/relay/client";
+import { RELAY_RECORDS_PATH } from "@sigo/relay/contract";
 
 import { accountApi } from "../account/account-api.ts";
-import type { EnvironmentConnection, EnvironmentReply } from "./connection.ts";
+import type { EnvironmentConnection } from "./connection.ts";
 import { loadOrCreateDevice } from "./device-key.ts";
 import { mobileDeviceLabel } from "./device-label.ts";
+import { resetEnvironmentProjectionStores } from "./environment-projection.ts";
 import { AccessRefused, joinEnvironment } from "./join.ts";
+import { countRelayTraffic } from "./relay-traffic.ts";
+import { sessionConnection } from "./session-connection.ts";
 
-// 经中继连接账号下的电脑：每个 `/api/*` 请求一条端到端加密隧道（与 Web 共用 @sigo/relay/client）。
+// 经中继连接账号下的电脑：每个 `/api/*` 请求一条端到端加密隧道，终端数据通道是一条长隧道（与 Web 共用
+// @sigo/relay/client）。
 // 环境公钥（pin）和账号 JWT 来自账号服务；默认模式下 App 信任服务给出的 pin（ADR-0002「后果」）。
 
 /** 账号 JWT 15 分钟过期；提前换新，避免握手时恰好过期。 */
@@ -40,8 +47,6 @@ export function relayConnection(
   let pin: Promise<string> | undefined =
     knownPin === undefined ? undefined : Promise.resolve(knownPin);
   let credential: { value: Promise<string>; issuedAt: number } | undefined;
-  /** 环境在加密响应头里下发的 AccessSession，只留在内存；冷启动后凭设备钥重新连接。 */
-  let session: string | null = null;
   const scope = `relay:${service.origin}|${environmentId}`;
   const account = accountApi(service);
 
@@ -69,37 +74,42 @@ export function relayConnection(
     return credential.value;
   }
 
-  async function open(path: string, body: object, signal: AbortSignal, beforeSend?: () => void) {
+  async function target(path: string, signal: AbortSignal): Promise<RelayTunnelTarget> {
     const [environmentPin, token] = await Promise.all([readPin(signal), readCredential(signal)]);
-    const response = await requestThroughRelay(
-      { service, environmentId, pin: environmentPin, credential: token, openSocket },
-      { path, body: JSON.stringify(body), session },
-      signal,
-      beforeSend,
-    );
-    if (response.head.session !== undefined) session = response.head.session;
-    return response;
+    return {
+      service,
+      environmentId,
+      pin: environmentPin,
+      credential: token,
+      openSocket: countRelayTraffic(path, openSocket),
+    };
   }
 
-  const connection: EnvironmentConnection = {
+  return sessionConnection({
     id: scope,
-    async openImageUpload(signal) {
-      return relayImageUpload(await open(RELAY_IMAGE_STREAM_PATH, {}, signal));
-    },
-    async post(path, body, signal, beforeSend) {
-      const response = await open(path, body, signal, beforeSend);
-      const reply: EnvironmentReply = {
-        status: response.head.status,
-        chunks: () => response.body,
-        discard: async () => response.close(),
-      };
-      return reply;
+    transport: {
+      async request(path, body, session, signal, beforeSend) {
+        const response = await requestThroughRelay(
+          await target(path, signal),
+          { path, body: JSON.stringify(body), session },
+          signal,
+          beforeSend,
+        );
+        return { ...response, status: response.head.status, session: response.head.session };
+      },
+      async openRecords(proof, session, signal) {
+        return openRecordsThroughRelay(
+          await target(RELAY_RECORDS_PATH, signal),
+          { proof, session },
+          signal,
+        );
+      },
     },
     device: () => loadOrCreateDevice(scope),
-    async join(signal) {
+    async join(post, signal) {
       const device = await loadOrCreateDevice(scope);
       await joinEnvironment(
-        connection.post,
+        post,
         device,
         (key, grantSignal) => account.requestBootstrapGrant(environmentId, key, grantSignal),
         signal,
@@ -107,8 +117,7 @@ export function relayConnection(
         { pin: readPin },
       );
     },
-  };
-  return connection;
+  });
 }
 
 const connections = new Map<string, EnvironmentConnection>();
@@ -137,7 +146,8 @@ export function pinnedRelayConnection(
   return connection;
 }
 
-/** 退出账号后丢掉缓存的连接（AccessSession、账号 JWT）。设备钥保留，下次登录仍是同一台受信设备。 */
+/** 退出账号后丢掉缓存的连接（AccessSession、账号 JWT）与共享环境投影流。设备钥保留，下次登录仍是同一台受信设备。 */
 export function forgetRelayConnections(): void {
+  resetEnvironmentProjectionStores();
   connections.clear();
 }

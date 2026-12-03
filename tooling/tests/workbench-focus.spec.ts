@@ -160,7 +160,6 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     await local.signIn(page);
     await page.setViewportSize({ width: 1400, height: 900 });
     // 此用例验证弹窗和窗格焦点，独立于 Space 场景缓存的交接。
-    await page.addInitScript(() => localStorage.setItem("sigo:debug:space-switch", "off"));
     await page.goto(local.href);
     const leftPane = paneByTitle(page, "focus-left");
     const rightPane = paneByTitle(page, "focus-right");
@@ -308,10 +307,14 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     const [spacePane] = blocks(madeSpace!.tabs[0]!.root);
     expect(spacePane?.content?.terminal).toMatch(/^t\d+$/);
 
-    // B3：单个终端页（从命令面板打开 focus-left）也能新建终端，建好后回到它所在的 Space、新标签选中并有焦点。
-    await paletteTrigger.press("Enter");
-    await palette.getByPlaceholder("搜索终端、Space 或命令").fill("focus-left");
-    await palette.getByRole("option", { name: /^focus-left/ }).click();
+    // B3：单个终端页（直达 focus-left 的终端链接）也能新建终端，建好后回到它所在的 Space、新标签选中并有焦点。
+    // 命令面板选终端自 SIGO-298 起与 Inbox 同路：布局里有它就切到它的窗格，不再进单终端页，所以这里直接打开链接。
+    const workbenchUrl = new URL(page.url());
+    const core = workbenchUrl.searchParams.get("core");
+    expect(core).toBeTruthy();
+    await page.goto(
+      new URL(`${workbenchUrl.pathname}/terminals/${core}/${left}`, workbenchUrl).href,
+    );
     await expect(page).toHaveURL(/\/terminals\/[^/]+\/[^/?]+(\?|$)/, { timeout: 20_000 });
     await expect(page.getByRole("heading", { name: "focus-left" })).toBeVisible({
       timeout: 20_000,

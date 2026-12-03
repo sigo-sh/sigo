@@ -46,17 +46,6 @@ test.each([0x0b, 0x03])("Kitty %s 对原生 Option 字符保留对称的按下�
   expect(await terminal.encodeKeys()).toEqual(["\x1b[111;3u", "\x1b[111;3:3u"]);
 });
 
-test("键盘模式未知时保留 Option 修饰及布局文字供 Host 协商", async () => {
-  const { terminal, key } = await focused();
-  terminal.expectModeSnapshot();
-  key("keydown", optionO);
-  key("keyup", optionO);
-  expect(terminal.rawInputs.map(({ key }) => key)).toEqual([
-    { action: "press", code: "KeyO", mods: 4, text: "œ" },
-    { action: "release", code: "KeyO", mods: 4 },
-  ]);
-});
-
 test("单侧只用独立 Option 的侧别，隐藏后旧侧别失效", async () => {
   const { terminal, key } = await focused({
     optionMode: () => "rightAlt",
@@ -147,14 +136,8 @@ test.each([
   ]);
 });
 
-test("镜像模式待同步或启用增强协议时保留原始 Option 方向键", async () => {
+test("启用增强协议时保留原始 Option 方向键", async () => {
   const { terminal, key } = await focused({ legacyEdit: () => "word-left" });
-  terminal.expectModeSnapshot();
-  key("keydown", leftArrow);
-  key("keyup", leftArrow);
-  expect(terminal.rawInputs.map(({ key }) => key?.legacyEdit)).toEqual([undefined, undefined]);
-  terminal.rawInputs.length = 0;
-  await terminal.resize(21, 5);
   await terminal.write("\x1b[>11u");
   key("keydown", leftArrow);
   key("keydown", { ...leftArrow, repeat: true });

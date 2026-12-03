@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { z } from "zod";
 
-import { installApiProbe } from "./api-probe.ts";
 import { cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
@@ -152,8 +151,6 @@ for (const [platform, deviceScaleFactor] of [
         }
         await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
         await page.addInitScript(markClick);
-        await page.addInitScript(() => localStorage.setItem("sigo:debug:tab-retention", "recent"));
-        const api = desktop ? undefined : await installApiProbe(page);
         if (local) await page.goto(local.href);
         else await page.reload();
         await expect(
@@ -161,23 +158,7 @@ for (const [platform, deviceScaleFactor] of [
         ).toHaveCount(1);
         expect((await probe()).grid).toEqual([200, 120]);
         const historyBefore = await page.evaluate(() => history.length);
-        // 扣住接管回执，目标必须在旧场景之后按最终网格一次发布。
-        await api?.hold("/api/terminal/control");
-        const first = await measureTarget(page, async () => {
-          if (api) {
-            await expect.poll(api.held).toBe(1);
-            await expect(page.getByRole("tab", { name: "源" })).toHaveAttribute(
-              "aria-selected",
-              "true",
-            );
-            await expect(page.getByRole("tab", { name: "目标" })).toHaveAttribute(
-              "aria-selected",
-              "false",
-            );
-            expect(await page.evaluate(() => history.length)).toBe(historyBefore);
-          }
-          await api?.release();
-        }).finally(() => api?.release());
+        const first = await measureTarget(page);
         expect(await page.evaluate(() => [history.length, history.state.tabId])).toEqual([
           historyBefore + 1,
           "tab-1",
@@ -190,19 +171,18 @@ for (const [platform, deviceScaleFactor] of [
           "true",
         );
         await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
-        expect(await page.evaluate(() => [history.length, history.state.tabId])).toEqual([
-          historyBefore + 2,
-          "tab-0",
-        ]);
+        // ADR-0028：地址跟在新画面上屏之后写，不与选中态同帧。
+        await expect
+          .poll(() => page.evaluate(() => [history.length, history.state.tabId]))
+          .toEqual([historyBefore + 2, "tab-0"]);
         const returned = await measureTarget(page);
         expect((await probe()).grid).toEqual(settledGrid);
         await page.keyboard.type("z");
         await expect.poll(async () => (await probe()).keys).toBe("7a");
         await page.getByRole("tab", { name: "目标" }).click();
-        expect(await page.evaluate(() => [history.length, history.state.tabId])).toEqual([
-          historyBefore + 3,
-          "tab-1",
-        ]);
+        await expect
+          .poll(() => page.evaluate(() => [history.length, history.state.tabId]))
+          .toEqual([historyBefore + 3, "tab-1"]);
         await page.goBack();
         await expect(page.getByRole("tab", { name: "源" })).toHaveAttribute(
           "aria-selected",

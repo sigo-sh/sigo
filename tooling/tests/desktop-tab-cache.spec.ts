@@ -66,7 +66,6 @@ test("三个已访问的标签改变切换顺序仍复用各自的实时画布 @
     await expect(page.getByRole("tab", { name: "AAAA-tab", exact: true })).toBeVisible();
     await expect(page.locator(".workspace-tree:not([hidden]) canvas")).toHaveCount(4);
     await page.evaluate(() => document.fonts.ready);
-    expect(await page.evaluate(() => localStorage.getItem("sigo:debug:space-switch"))).toBeNull();
     const records: { target: string; published: number; interactive: number }[] = [];
     const traces: unknown[] = [];
     // 只清空同一数组，保留已预热的工作台与真实订阅。

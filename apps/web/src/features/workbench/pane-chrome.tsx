@@ -66,11 +66,7 @@ export function PaneControl({
   if (!otherInput) return null;
   const label = otherInputLabel(holderName(otherInput.holder, onThisComputer));
   return (
-    <span
-      data-slot="pane-other-input"
-      title={label}
-      className="text-caption text-fg-subtle @max-xs/scene-mirror:max-w-8 @max-xs/scene-mirror:truncate"
-    >
+    <span data-slot="pane-other-input" title={label} className="text-caption text-fg-subtle">
       {label}
     </span>
   );
@@ -105,7 +101,7 @@ export function TakeoverBanner({
 }: {
   holder: ControlHolder | undefined;
   /** 被接管时没送达的那次输入；没有时不写这一句。 */
-  undelivered: string | undefined;
+  undelivered?: string | undefined;
 }) {
   const name = holderName(holder, useWorkbench().localEnvironmentId !== undefined);
   return (
@@ -134,17 +130,26 @@ export function TakeoverBanner({
 function PaneStateBar({
   slot,
   role,
+  scope,
+  target,
+  state,
   children,
   actions,
 }: {
   slot: string;
   role?: "status";
+  scope?: string | undefined;
+  target?: string | undefined;
+  state?: string | undefined;
   children: ReactNode;
   actions: ReactNode;
 }) {
   return (
     <div
       data-slot={slot}
+      data-scope={scope}
+      data-target={target}
+      data-state={state}
       {...(role && { role })}
       className="flex h-10 flex-none items-center gap-2 border-t border-line-hair bg-fill-segment pr-2 pl-3.5"
     >
@@ -209,37 +214,54 @@ export function PaneExitBar({
   );
 }
 
-/** 失联条（DeskStatePanes「vps-tokyo 失联 3 分钟 · 这是失联前的画面」）：画面留着并调暗，「重试」重读电脑。 */
+/** 失联条（DeskStatePanes「vps-tokyo 失联 3 分钟 · 这是失联前的画面」）：画面留着并调暗，「重试」重读目标。 */
 export function PaneLostBar({
   computer,
   since,
   retrying,
   onRetry,
+  message,
+  allowRetry = true,
+  scope,
+  target,
+  state,
 }: {
   computer: string;
   since: number;
   retrying: boolean;
   onRetry: () => void;
+  /** 机器目标单点故障时覆写明确范围文案（区分机器目标掉线与身份变化）。 */
+  message?: string | undefined;
+  /** 身份变化等拒绝静默绑定的场景下隐藏重试按钮。 */
+  allowRetry?: boolean | undefined;
+  scope?: string | undefined;
+  target?: string | undefined;
+  state?: string | undefined;
 }) {
   const now = useNow();
   return (
     <PaneStateBar
       slot="pane-lost-bar"
       role="status"
+      scope={scope}
+      target={target}
+      state={state}
       actions={
-        <Button
-          type="button"
-          variant="outline"
-          size="small"
-          onClick={onRetry}
-          disabled={retrying}
-          loading={retrying}
-        >
-          重试
-        </Button>
+        allowRetry ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="small"
+            onClick={onRetry}
+            disabled={retrying}
+            loading={retrying}
+          >
+            重试
+          </Button>
+        ) : null
       }
     >
-      {lostLabel(computer, since, now)}
+      {message ?? lostLabel(computer, since, now)}
     </PaneStateBar>
   );
 }

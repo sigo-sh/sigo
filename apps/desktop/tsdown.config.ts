@@ -11,10 +11,10 @@ const shared = {
 } as const;
 
 export default defineConfig([
-  // Companion 与终端 Host 各在一个 utility process 里，单独加载 companion-process.js / terminal-host-process.js。
+  // 托管的 Companion 在 utility process 里，单独加载 companion-process.js。
   {
     ...shared,
-    entry: ["src/main.ts", "src/companion-process.ts", "src/terminal-host-process.ts"],
+    entry: ["src/main.ts", "src/companion-process.ts"],
     format: "esm",
     clean: true,
   },

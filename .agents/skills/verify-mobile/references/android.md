@@ -45,7 +45,7 @@ Chrome 首次条款由大佬确认。仅缺系统浏览器初始配置时记录�
 
 文本面板内用 `pnpm exec agent-device back --session "$DEVICE_SESSION" --settle`，确认面板关闭、终端仍在且探针没有新增输入。后续返回按当前导航层级逐层检查，不预设“再按一次必定退出”；到根页面时才验系统退出行为。
 
-根页面返回退出 App 后，用 `adb -s <serial> shell monkey -p sh.sigo.app -c android.intent.category.LAUNCHER 1` 重开，核对登录状态、上次终端链接、只读状态和未发送草稿都恢复。恢复后不预设已获得输入权，输入和尺寸仍以探针为准。
+根页面返回退出 App 后，用 `adb -s <serial> shell monkey -p sh.sigo.app -c android.intent.category.LAUNCHER 1` 重开，核对登录状态、上次终端链接、终端画面和未发送草稿都恢复。恢复后不预设已获得输入权，输入和尺寸仍以探针为准。
 
 只有验收项涉及导航模式或边缘手势时才切换模式。先记录当前 overlay、`navigation_mode` 和旋转设置，结束恢复原值。模式切换会重建 Activity；只改 `navigation_mode` 不足以切换系统导航栏：
 

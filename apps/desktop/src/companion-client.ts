@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { Agent, request as httpRequest } from "node:http";
 import { Readable } from "node:stream";
 
@@ -168,7 +167,6 @@ export class CompanionClient {
 
 /** 一个本机主人会话：持有 cookie，按需兑换，转发请求。 */
 export class OwnerSession {
-  #attachmentScope: string | undefined;
   readonly #client: CompanionClient;
   /** 本会话的 cookie 与它对应的凭据；凭据换了 cookie 随之作废。 */
   #cookie: { credential: LocalCredential; value: string } | undefined;
@@ -177,10 +175,23 @@ export class OwnerSession {
     this.#client = client;
   }
 
-  /** 每次交接新的 Host 端口都换一个绑定，旧端口凭据不再经此窗口转发。 */
-  newHostAttachmentScope(): string {
-    this.#attachmentScope = `desktop:${randomUUID()}`;
-    return this.#attachmentScope;
+  /**
+   * 本会话此刻的 cookie（`名=值`）与 Companion 的 origin：数据通道不经主进程转发（SIGO-289），托管时把 cookie
+   * 随 MessagePort 交给 Companion，未托管时在 worker 的回环 WebSocket 握手里补上，接管范围与本窗口的 HTTP 请求一致。
+   * Companion 重启（凭据或端口已换）时按新凭据重兑一次。
+   */
+  async owner(signal: AbortSignal): Promise<{ cookie: string; origin: URL }> {
+    for (let attempt = 0; ; attempt++) {
+      const credential = await this.#client.credential(signal, attempt > 0);
+      try {
+        const cookie = await this.#redeem(credential, signal, attempt > 0 ? false : loopbackAgent);
+        return { cookie, origin: credential.origin };
+      } catch (error: unknown) {
+        if (signal.aborted) throw error;
+        if (attempt === 0) continue;
+        throw error instanceof CompanionUnavailable ? error : new CompanionUnavailable(error);
+      }
+    }
   }
 
   /**
@@ -226,8 +237,6 @@ export class OwnerSession {
     const origin = credential.origin.origin;
     const headers: Record<string, string> = { Origin: origin, Cookie: cookie };
     if (request.contentType) headers["Content-Type"] = request.contentType;
-    if (request.path === "/api/terminal/image-paste" && this.#attachmentScope)
-      headers["X-Sigo-Host-Attachment-Scope"] = this.#attachmentScope;
     return loopbackFetch(
       new URL(request.path, origin),
       {

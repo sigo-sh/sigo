@@ -1,18 +1,12 @@
-import { CoreSessions, type CoreSession } from "@sigo/environment/server";
 import type { InboxEntry, TerminalInbox } from "@sigo/terminals/contract";
-import { TerminalControl } from "@sigo/terminals/server";
 import { expect, test, vi } from "vitest";
 
-import {
-  handleWorkbenchApi,
-  streamInbox,
-  TerminalReruns,
-  type WorkbenchAccess,
-} from "../src/workbench.ts";
+import { streamInbox } from "../src/workbench.ts";
 
 // 工作台流的生命周期（SIGO-121）：桌面主进程不再经本机监听转发，协议 handler 直接返回这里的 `Response`。
 // 它把工作台窗口的 lifetime 接到 `access.watch`（写法与 apps/desktop/src/local-workbench.ts 相同）：窗口关闭即 lifetime 中止，
-// 进行中的终端流和 Inbox 流都要在服务端结束、放掉 core 订阅；消费方取消（渲染进程放弃读取）同样放掉。
+// 进行中的 Inbox 流要在服务端结束、放掉投影订阅；消费方取消（渲染进程放弃读取）同样放掉。终端画面走数据通道
+// （ADR-0028），见 terminal-data-channel.test.ts。
 
 /** 与桌面主进程同样的窗口生命周期接线。 */
 function workbenchWindow() {
@@ -36,84 +30,6 @@ function workbenchWindow() {
   };
 }
 
-function unused(): never {
-  throw new Error("这个测试只查看终端。");
-}
-
-/** 一个只有运行中终端 t1 的 core：查看流先给尺寸和一段输出，之后一直等到被中止或被收尾。 */
-function fakeCore() {
-  const observers = { open: 0, released: 0 };
-  const core: CoreSession = {
-    coreId: "core-1",
-    name: "core",
-    directory: { terminals: [{ address: "t1", state: "live" }] },
-    async *observe(_address, signal, onRoute) {
-      onRoute?.({
-        socket: "/test/core.sock",
-        coreId: "core-1",
-        address: "t1",
-        pid: 1,
-        createdMs: 42,
-      });
-      observers.open++;
-      try {
-        yield { kind: "resize", cols: 80, rows: 24 };
-        yield { kind: "data", data: new TextEncoder().encode("hi") };
-        await new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true }));
-      } finally {
-        observers.released++;
-      }
-    },
-    documents: unused,
-    follow: unused,
-    terminal: unused,
-    run: unused,
-    kill: unused,
-    label: unused,
-    screen: unused,
-    openActive: unused,
-    input: unused,
-  };
-  class OneCore extends CoreSessions {
-    override async find(coreId: string) {
-      return coreId === core.coreId ? core : undefined;
-    }
-  }
-  const coreSessions = new OneCore([]);
-  return {
-    observers,
-    options: {
-      coreSessions,
-      environmentId: "env-1",
-      terminalControl: new TerminalControl(coreSessions, "env-1"),
-      reruns: new TerminalReruns(coreSessions, "env-1"),
-    },
-  };
-}
-
-async function observe(
-  options: Parameters<typeof handleWorkbenchApi>[1],
-  access: WorkbenchAccess,
-  extra: { output?: boolean; imagePaste?: boolean } = {},
-) {
-  const response = await handleWorkbenchApi(
-    {
-      method: "POST",
-      path: "/api/observe",
-      json: async () => ({
-        reference: { environmentId: "env-1", coreId: "core-1", address: "t1" },
-        ...extra,
-      }),
-    },
-    options,
-    access,
-  );
-  expect(response.status).toBe(200);
-  expect(response.headers.get("content-type")).toBe("application/x-ndjson");
-  if (!response.body) throw new Error("终端流没有响应体。");
-  return response.body.pipeThrough(new TextDecoderStream()).getReader();
-}
-
 async function readLines(reader: ReadableStreamDefaultReader<string>, count: number) {
   let text = "";
   while (text.split("\n").length <= count) {
@@ -126,88 +42,6 @@ async function readLines(reader: ReadableStreamDefaultReader<string>, count: num
     .slice(0, count)
     .map((line): unknown => JSON.parse(line));
 }
-
-test.each([false, true])("经中继的查看能力跟随 Host 图片校验能力 %s", async (available) => {
-  const { options } = fakeCore();
-  const { access } = workbenchWindow();
-  const reader = await observe(
-    { ...options, imagePasteAvailable: () => available },
-    { ...access, relay: true },
-    { imagePaste: true },
-  );
-  try {
-    const [, control] = await readLines(reader, 2);
-    expect(control).toMatchObject({ kind: "control" });
-    expect(typeof control === "object" && control && "imagePaste" in control).toBe(available);
-  } finally {
-    await reader.cancel();
-  }
-});
-
-test("关闭工作台窗口：进行中的终端流在服务端结束，core 查看流被放掉", async () => {
-  const { observers, options } = fakeCore();
-  const window = workbenchWindow();
-  const reader = await observe(options, window.access);
-  // 第一条事件定下 200 后挂上控制权投影，它的快照紧跟尺寸插入。
-  expect(await readLines(reader, 3)).toEqual([
-    { kind: "resize", cols: 80, rows: 24 },
-    expect.objectContaining({ kind: "control", owner: "none" }),
-    { kind: "data", data: Buffer.from("hi").toString("base64") },
-  ]);
-  expect(observers).toEqual({ open: 1, released: 0 });
-
-  window.close();
-  await expect(reader.read()).resolves.toEqual({ done: true, value: undefined });
-  await expect.poll(() => observers.released).toBe(1);
-});
-
-test("不带输出的终端流（画面由终端 Host 取）：只送尺寸与控制事件，终端输出字节不进回复", async () => {
-  const { observers, options } = fakeCore();
-  const window = workbenchWindow();
-  const reader = await observe(options, window.access, { output: false });
-  expect(await readLines(reader, 2)).toEqual([
-    { kind: "resize", cols: 80, rows: 24 },
-    expect.objectContaining({ kind: "control", owner: "none" }),
-  ]);
-  // core 那边已经给出 "hi"，回复里却没有下一条：输出被留在 Companion。
-  const next = await Promise.race([
-    reader.read().then(({ value }) => value ?? "done"),
-    new Promise((resolve) => setTimeout(resolve, 50, "nothing")),
-  ]);
-  expect(next).toBe("nothing");
-  window.close();
-  await expect.poll(() => observers.released).toBe(1);
-});
-
-test("渲染进程放弃读取：终端流取消后 core 查看流被放掉", async () => {
-  const { observers, options } = fakeCore();
-  const reader = await observe(options, workbenchWindow().access);
-  await readLines(reader, 1);
-  await reader.cancel();
-  await expect.poll(() => observers.released).toBe(1);
-});
-
-test("窗口已关闭时打开终端流：401 session_required，不连 core", async () => {
-  const { observers, options } = fakeCore();
-  const window = workbenchWindow();
-  window.close();
-  const response = await handleWorkbenchApi(
-    {
-      method: "POST",
-      path: "/api/observe",
-      json: async () => ({
-        reference: { environmentId: "env-1", coreId: "core-1", address: "t1" },
-      }),
-    },
-    options,
-    window.access,
-  );
-  expect({ status: response.status, body: await response.json() }).toEqual({
-    status: 401,
-    body: { error: "session_required" },
-  });
-  expect(observers.open).toBe(0);
-});
 
 /** Inbox 投影替身：记着当前订阅数，`publish` 换一份 Inbox 并通知订阅者。 */
 function fakeInbox() {
@@ -318,41 +152,4 @@ test("请求方中止（渲染进程放弃 fetch，没走 cancel）：Inbox 流�
   request.abort();
   expect(agents.listeners.size).toBe(0);
   await expect(reader.read()).resolves.toEqual({ done: true, value: undefined });
-});
-
-test("挂控制权投影失败：终端流建不起来，会话关注和 core 查看流都被放掉", async () => {
-  const { observers, options } = fakeCore();
-  class BrokenControl extends TerminalControl {
-    override watch(): never {
-      throw new Error("control projection unavailable");
-    }
-  }
-  const window = workbenchWindow();
-  let watching = 0;
-  const access = {
-    ...window.access,
-    watch(controller: AbortController) {
-      watching++;
-      const unwatch = window.access.watch(controller);
-      return () => {
-        watching--;
-        unwatch();
-      };
-    },
-  };
-  await expect(
-    handleWorkbenchApi(
-      {
-        method: "POST",
-        path: "/api/observe",
-        json: async () => ({
-          reference: { environmentId: "env-1", coreId: "core-1", address: "t1" },
-        }),
-      },
-      { ...options, terminalControl: new BrokenControl(options.coreSessions, "env-1") },
-      access,
-    ),
-  ).rejects.toThrow("control projection unavailable");
-  expect(watching).toBe(0);
-  await expect.poll(() => observers.released).toBe(1);
 });

@@ -12,6 +12,26 @@ import { seedTerminalKeyboardCalibration } from "./terminal-keyboard-fixture.ts"
 // 观察、接管、Spaces、Inbox、命令面板、窗格、布局这类以浏览器为主的场景默认用它；
 // 账号、中继、受信设备的场景用 `linked-environment.ts`。
 
+/** 本页经数据通道发出的接管（测试构建的埋点 `sigoLocalTakes`），按发出顺序。 */
+export async function localTakes(
+  page: Page,
+): Promise<{ address: string; cols: number; rows: number }[]> {
+  return page.evaluate(() => {
+    const takes: unknown = Reflect.get(globalThis, "sigoLocalTakes");
+    return Array.isArray(takes) ? structuredClone(takes) : [];
+  });
+}
+
+/** 本页预定尺寸（SIGO-299，后台挂载的接管）的埋点 `sigoLocalPresizes`，按发出顺序。 */
+export async function localPresizes(
+  page: Page,
+): Promise<{ address: string; cols: number; rows: number }[]> {
+  return page.evaluate(() => {
+    const presizes: unknown = Reflect.get(globalThis, "sigoLocalPresizes");
+    return Array.isArray(presizes) ? structuredClone(presizes) : [];
+  });
+}
+
 export interface LocalEnvironmentOptions {
   /** 测试根目录：Companion 状态放在 `<root>/state`，HOME 指到这里。 */
   root: string;
@@ -65,11 +85,14 @@ export async function signInLocalOwner(
 }
 
 /** Node 侧本机主人的请求：`POST <path>`，JSON 请求体（默认 `{}`），回 Web `Response`（流体原样）。 */
-export type LocalOwnerFetch = (
+export type LocalOwnerFetch = ((
   path: string,
   body?: unknown,
   signal?: AbortSignal,
-) => Promise<Response>;
+) => Promise<Response>) & {
+  /** 这个会话的 cookie（打开数据通道 `/api/terminal/records` 时带上）。 */
+  readonly cookie: string;
+};
 
 /**
  * Node 侧的本机主人客户端：像 `sigo open` 一样读本机凭据签一次性 token，换成 cookie 后直接打本机监听
@@ -89,13 +112,14 @@ export async function localOwnerFetch(
   if (redeemed.status !== 200) throw new Error(`本机 token 兑换失败：${redeemed.status}`);
   const cookie = redeemed.headers.getSetCookie()[0]?.split(";")[0];
   if (!cookie) throw new Error("兑换没有下发 cookie。");
-  return (path, body = {}, signal) =>
+  const post = (path: string, body: unknown = {}, signal?: AbortSignal) =>
     fetch(new URL(path, origin), {
       method: "POST",
       headers: { Origin: origin, "Content-Type": "application/json", Cookie: cookie },
       body: JSON.stringify(body),
       ...(signal && { signal }),
     });
+  return Object.assign(post, { cookie });
 }
 
 /** 本机页面 SPA 壳里标记的本机环境 id（`<meta name="sigo-local-environment">`）。 */

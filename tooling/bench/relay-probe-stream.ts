@@ -1,6 +1,11 @@
 import { EventEmitter, once } from "node:events";
 
-import { readTerminalEvents, type TerminalControlEvent } from "@sigo/terminals/contract";
+import {
+  decodeDownstreamRecord,
+  TerminalRecordReader,
+  type ControlRecord,
+  type DownstreamRecord,
+} from "@sigo/terminals/contract";
 
 export const recordBytes = 4096;
 export const recordCount = (50 * 1024 * 1024) / recordBytes;
@@ -27,7 +32,10 @@ const token = new RegExp(
 
 export class ProbeStream {
   firstFrameAt?: number;
-  control?: TerminalControlEvent;
+  control?: ControlRecord;
+  /** 接管回执：按 takeId 记下的 control 记录。 */
+  readonly takes = new Map<number, ControlRecord>();
+  readonly mountId: number;
   readonly echoes = new Map<number, { at: number; loaded: boolean }>();
   readonly output = { B: outputState(), L: outputState() };
   readonly #updates = new EventEmitter();
@@ -36,7 +44,9 @@ export class ProbeStream {
   #closed?: { error: unknown };
   readonly done: Promise<void>;
 
-  constructor(chunks: AsyncIterable<string>) {
+  /** `chunks` 是数据通道的下行字节（不按记录对齐）；只看 `mountId` 这一个挂载。 */
+  constructor(chunks: AsyncIterable<Uint8Array>, mountId: number) {
+    this.mountId = mountId;
     this.done = this.#consume(chunks).then(
       () => this.#finish(new Error("终端画面流已结束。")),
       (error: unknown) => this.#finish(error),
@@ -52,18 +62,29 @@ export class ProbeStream {
     }
   }
 
-  async #consume(chunks: AsyncIterable<string>) {
-    for await (const event of readTerminalEvents(chunks)) {
+  async #consume(chunks: AsyncIterable<Uint8Array>) {
+    const reader = new TerminalRecordReader<DownstreamRecord>(decodeDownstreamRecord);
+    for await (const chunk of chunks) {
       const at = performance.now();
-      if (event.kind === "data" && event.data.length) {
-        this.firstFrameAt ??= at;
-        this.#read(Buffer.from(event.data, "base64").toString("latin1"), at);
-      } else if (event.kind === "control") {
-        this.control = event;
-      } else if (event.kind === "resize" && this.#phase) {
-        this.#phase.resizes++;
-      }
+      for (const record of reader.push(chunk)) this.#record(record, at);
       this.#updates.emit("update");
+    }
+    reader.finish();
+  }
+
+  #record(record: DownstreamRecord, at: number) {
+    if (record.kind === "end") throw new Error(`数据通道结束：${record.reason}。`);
+    if (!("mountId" in record) || record.mountId !== this.mountId) return;
+    if (record.kind === "output") {
+      this.firstFrameAt ??= at;
+      this.#read(Buffer.from(record.data).toString("latin1"), at);
+    } else if (record.kind === "control") {
+      this.control = record;
+      if (record.takeId) this.takes.set(record.takeId, record);
+    } else if (record.kind === "size" && this.#phase) {
+      this.#phase.resizes++;
+    } else if (record.kind === "unmounted") {
+      throw new Error(`终端挂载结束：${record.reason}。`);
     }
   }
 

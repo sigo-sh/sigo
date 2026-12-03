@@ -45,6 +45,9 @@ export interface RevocationCascade {
 
 const IDENTIFIER = /^[a-z_]+$/;
 
+/** 状态目录里的访问库文件名（WAL、journal 等附属文件以它开头）。 */
+export const ACCESS_DATABASE_FILE = "access.sqlite";
+
 /** 打开（必要时创建并迁移）状态目录里的 access.sqlite，并附加撤销要联动的库。 */
 export function openAccessDatabase(
   directory: string,
@@ -54,7 +57,7 @@ export function openAccessDatabase(
   if ((statSync(directory).mode & 0o077) !== 0) {
     throw new Error("The Sigo state directory must be private (mode 0700).");
   }
-  const db = new DatabaseSync(join(directory, "access.sqlite"));
+  const db = new DatabaseSync(join(directory, ACCESS_DATABASE_FILE));
   db.exec(`
     PRAGMA busy_timeout = 5000;
     PRAGMA foreign_keys = ON;

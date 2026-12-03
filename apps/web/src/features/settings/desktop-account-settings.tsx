@@ -1,6 +1,4 @@
 import type { AccountProvider } from "@sigo/accounts/contract";
-import { terminalDirectorySchema } from "@sigo/terminals/contract";
-import { useQuery } from "@tanstack/react-query";
 
 import { Alert, AlertDescription, Button, cn, Skeleton } from "../../ui/index.ts";
 import { officialService } from "../account/service-choice.ts";
@@ -11,6 +9,7 @@ import {
   useDesktopEnvironments,
   useDesktopSignOut,
 } from "../desktop/use-desktop.ts";
+import { useEnvironmentProjection } from "../environment/environment-projection.ts";
 import { useLocalClient } from "../environment/use-local-environment.ts";
 
 // 桌面设置「账号与设备」分区的账号与「我的电脑」两节：DeskDevices 画板。账号与「我的电脑」来自账号服务（主进程持 Bearer），
@@ -36,20 +35,13 @@ function offlineFor(since: Date, now: number) {
   return `离线 ${Math.floor(hours / 24)} 天`;
 }
 
-/** 这台电脑的本机规模：「2 个 core · 14 个终端」。 */
+/** 这台电脑的本机规模：「2 个 core · 14 个终端」（复用共享环境投影，零额外 `/api/terminals` 请求）。 */
 function useLocalScale() {
   const client = useLocalClient();
-  const directory = useQuery({
-    queryKey: ["local-directory-scale", client?.target.environmentId],
-    queryFn: async ({ signal }) =>
-      terminalDirectorySchema.parse(
-        await client?.api.post("/api/terminals", { json: {}, signal }).json(),
-      ),
-    enabled: Boolean(client),
-    retry: false,
-  });
-  if (!directory.data) return undefined;
-  const { cores } = directory.data;
+  const stream = useEnvironmentProjection(client, true, Boolean(client));
+  const directory = stream.projection?.directory;
+  if (!directory) return undefined;
+  const { cores } = directory;
   // 目录里也有已结束的终端（窗格显示退出码用），规模只数运行中的。
   const terminals = cores.reduce(
     (sum, core) => sum + core.terminals.filter(({ state }) => state === "live").length,

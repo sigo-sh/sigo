@@ -6,6 +6,6 @@ interface ImportMetaEnv {
   readonly VITE_SIGO_DEV_INSTANCE?: string;
   readonly VITE_SIGO_DEV_BRANCH?: string;
   readonly VITE_SIGO_DEV_LOCAL_ENVIRONMENT?: string;
-  /** `pnpm build:test` 设为 "1"：测试构建才暴露的验收埋点（如 `window.sigoTerminalHost.screenText`）。正式构建不设。 */
+  /** `pnpm build:test` 设为 "1"：测试构建才暴露的验收埋点（如 `window.sigoTerminalScreen.screenText`）。正式构建不设。 */
   readonly VITE_SIGO_TEST_HOOKS?: string;
 }

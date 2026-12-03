@@ -1,4 +1,0 @@
-# cargo 构建目录。
-target/
-# 下载的预编译包（按 prebuilds.json 校验）；二进制不入库，见 ADR-0017 与 README。
-prebuilds/

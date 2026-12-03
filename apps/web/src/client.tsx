@@ -3,10 +3,10 @@ import { startTransition } from "react";
 import { hydrateRoot } from "react-dom/client";
 
 import { readDesktopBridge } from "./features/desktop/desktop-workbench.ts";
-import { connectTerminalHost } from "./features/desktop/terminal-host.ts";
 import { startDevHud } from "./features/dev-hud/dev-hud-runtime.ts";
 import { redeemLocalToken } from "./features/environment/local-session.ts";
 import { startAppearance } from "./features/settings/appearance.ts";
+import { startFontWarmup } from "./features/workbench/font-warmup.ts";
 import { startShortcuts } from "./features/workbench/shortcuts.ts";
 
 const desktop = readDesktopBridge();
@@ -18,8 +18,6 @@ if (desktop?.titleBar === "inset") document.documentElement.dataset.titlebar = "
 startShortcuts(desktop);
 // 开发悬浮面板（按键延迟追踪、长帧）：`localStorage["sigo:dev-hud"] = "1"` 时才启用，默认关闭。
 startDevHud();
-// 终端 Host 端口（ADR-0017）：只有桌面壳有；握手结果打到开发者工具控制台。
-if (desktop) void connectTerminalHost(desktop);
 
 // 本机工作台：先把地址里的一次性 token 换成 cookie 并清出地址栏，再启动路由（守卫与首个请求都已带上 cookie）。
 await redeemLocalToken();
@@ -27,3 +25,5 @@ await redeemLocalToken();
 startTransition(() => {
   hydrateRoot(document, <StartClient />);
 });
+// 中文字面预热（SIGO-290）：空闲时让回退字体与整形缓存先就位，首次切到带中文底栏的窗格不在点击里付。
+startFontWarmup();

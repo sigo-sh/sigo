@@ -118,118 +118,137 @@ async function environmentStatuses(env: Env, ids: string[]) {
   return Promise.all(ids.map((id) => env.ENVIRONMENT_RELAY.getByName(id).status()));
 }
 
+async function route(request: Request, env: Env): Promise<Response> {
+  // 账号服务与中继同一个 Worker、同一个 D1（ADR-0002/0003）；accounts 拥有的路径先交给它。
+  const accountConfig = readAccountServiceConfig(env);
+  const url = new URL(request.url);
+  const db = openDatabase(env.DB);
+  const accounts = accountConfig
+    ? createAccountService(db, accountConfig, {
+        beforeDeleteAccount: async (accountId) => {
+          await forgetLiveActivityAccount(db, accountId);
+          await unlinkAccountEnvironments(db, accountId);
+        },
+      })
+    : undefined;
+  if (accountConfig && accounts) {
+    const accountResponse = accounts.handle(request);
+    if (accountResponse) return accountResponse;
+    const cors = new WebCors(accountConfig.webOrigin);
+    if (url.pathname === ACCOUNT_ENVIRONMENTS_PATH)
+      return (
+        (await rateLimited(request, accounts, cors, ENVIRONMENTS_RATE_LIMIT)) ??
+        handleAccountEnvironments(
+          request,
+          accounts,
+          accountConfig,
+          db,
+          (ids) => environmentStatuses(env, ids),
+          readEnvironmentQuota(env),
+        )
+      );
+    const grantFor = readBootstrapGrantPath(url.pathname);
+    if (grantFor)
+      return (
+        (await rateLimited(request, accounts, cors, GRANT_RATE_LIMIT)) ??
+        handleBootstrapGrant(request, grantFor, accounts, accountConfig, db)
+      );
+    if (url.pathname === ENVIRONMENT_LINK_STATUS_PATH)
+      return handleEnvironmentLinkStatus(request, db);
+    const installation = readLiveActivityInstallationPath(url.pathname);
+    if (installation)
+      return (
+        (await rateLimited(request, accounts, cors, ENVIRONMENTS_RATE_LIMIT)) ??
+        handleLiveActivityInstallationRequest(request, installation, accounts, {
+          db,
+          apns: readApns(env),
+        })
+      );
+  }
+
+  // 推送网关：Companion 用环境私钥签名直接调用，不依赖账号会话。
+  const pushRoute = readPushGatewayPath(url.pathname);
+  if (pushRoute)
+    return handlePushGatewayRequest(
+      request,
+      pushRoute,
+      db,
+      accounts,
+      env.EXPO_ACCESS_TOKEN,
+      readApns(env),
+    );
+
+  // 自建服务经官方网关（SIGO-83）：手机用安装密钥领凭据，Companion 拿凭据转发；都不依赖账号会话。
+  const gatewayOptions = () => ({
+    db,
+    expoAccessToken: env.EXPO_ACCESS_TOKEN,
+    apns: readApns(env),
+  });
+  const installationRoute = readPushInstallationPath(url.pathname);
+  if (installationRoute)
+    return handlePushInstallationRequest(request, installationRoute, gatewayOptions(), accounts);
+  const credentialAction = readPushCredentialPath(url.pathname);
+  if (credentialAction)
+    return handlePushCredentialRequest(request, credentialAction, gatewayOptions(), accounts);
+
+  const route = matchRoute(url);
+  if (!route) return new Response(null, { status: 404 });
+  const webOrigin = env.SIGO_WEB_ORIGIN;
+
+  const protocols = webSocketProtocols(request);
+  if (!protocols) return new Response(null, { status: 426 });
+  const relay = env.ENVIRONMENT_RELAY.getByName(route.id);
+
+  if (route.role === "browser") {
+    // 浏览器只认独立托管的 Web 与回环来源的本机工作台页面；手机 App 以自己的 scheme、桌面工作台渲染进程以
+    // 工作台协议页面的 origin 为来源（网页带不出这两个 Origin）。
+    const origin = request.headers.get("Origin");
+    if (
+      !isAllowedWebOrigin(webOrigin, origin) &&
+      origin !== MOBILE_APP_ORIGIN &&
+      origin !== DESKTOP_WORKBENCH_ORIGIN
+    )
+      return new Response(null, { status: 403 });
+    if (protocols.length !== 2) return new Response(null, { status: 426 });
+    const account = await browserAccount(protocols[1], accounts);
+    if (!account) return new Response(null, { status: 401 });
+    const link = await findEnvironmentLink(db, route.id);
+    if (link?.accountId !== account) return new Response(null, { status: 403 });
+    return relay.fetch(request);
+  }
+
+  // Companion 与它开的隧道不带共享密钥：Companion 用登记的环境密钥应答挑战，隧道 id 只发给通过挑战的连接。
+  if (protocols.length !== 1) return new Response(null, { status: 426 });
+  if (route.role === "tunnel") return relay.fetch(request);
+
+  const publicKey = url.searchParams.get("key");
+  if (!isEnvironmentKey(publicKey)) return new Response(null, { status: 400 });
+  const link = await findEnvironmentLink(db, route.id);
+  if (!link) return new Response(null, { status: 404 });
+  if (link.publicKey !== publicKey) return new Response(null, { status: 409 });
+  const headers = new Headers(request.headers);
+  headers.set(ENVIRONMENT_KEY_HEADER, link.publicKey);
+  return relay.fetch(new Request(request, { headers }));
+}
+
+/**
+ * 跨源隔离的托管 Web 页（COEP require-corp，ADR-0028）会拦没有 CORP 的跨源 no-cors 资源。中继回的东西都可能被
+ * 页面直接引用，统一标 `Cross-Origin-Resource-Policy: cross-origin`；WebSocket 升级（101）原样返回。
+ */
+function withResourcePolicy(response: Response): Response {
+  if (response.status === 101 || response.webSocket) return response;
+  const headers = new Headers(response.headers);
+  headers.set("Cross-Origin-Resource-Policy", "cross-origin");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 export default {
   async fetch(request, env) {
-    // 账号服务与中继同一个 Worker、同一个 D1（ADR-0002/0003）；accounts 拥有的路径先交给它。
-    const accountConfig = readAccountServiceConfig(env);
-    const url = new URL(request.url);
-    const db = openDatabase(env.DB);
-    const accounts = accountConfig
-      ? createAccountService(db, accountConfig, {
-          beforeDeleteAccount: async (accountId) => {
-            await forgetLiveActivityAccount(db, accountId);
-            await unlinkAccountEnvironments(db, accountId);
-          },
-        })
-      : undefined;
-    if (accountConfig && accounts) {
-      const accountResponse = accounts.handle(request);
-      if (accountResponse) return accountResponse;
-      const cors = new WebCors(accountConfig.webOrigin);
-      if (url.pathname === ACCOUNT_ENVIRONMENTS_PATH)
-        return (
-          (await rateLimited(request, accounts, cors, ENVIRONMENTS_RATE_LIMIT)) ??
-          handleAccountEnvironments(
-            request,
-            accounts,
-            accountConfig,
-            db,
-            (ids) => environmentStatuses(env, ids),
-            readEnvironmentQuota(env),
-          )
-        );
-      const grantFor = readBootstrapGrantPath(url.pathname);
-      if (grantFor)
-        return (
-          (await rateLimited(request, accounts, cors, GRANT_RATE_LIMIT)) ??
-          handleBootstrapGrant(request, grantFor, accounts, accountConfig, db)
-        );
-      if (url.pathname === ENVIRONMENT_LINK_STATUS_PATH)
-        return handleEnvironmentLinkStatus(request, db);
-      const installation = readLiveActivityInstallationPath(url.pathname);
-      if (installation)
-        return (
-          (await rateLimited(request, accounts, cors, ENVIRONMENTS_RATE_LIMIT)) ??
-          handleLiveActivityInstallationRequest(request, installation, accounts, {
-            db,
-            apns: readApns(env),
-          })
-        );
-    }
-
-    // 推送网关：Companion 用环境私钥签名直接调用，不依赖账号会话。
-    const pushRoute = readPushGatewayPath(url.pathname);
-    if (pushRoute)
-      return handlePushGatewayRequest(
-        request,
-        pushRoute,
-        db,
-        accounts,
-        env.EXPO_ACCESS_TOKEN,
-        readApns(env),
-      );
-
-    // 自建服务经官方网关（SIGO-83）：手机用安装密钥领凭据，Companion 拿凭据转发；都不依赖账号会话。
-    const gatewayOptions = () => ({
-      db,
-      expoAccessToken: env.EXPO_ACCESS_TOKEN,
-      apns: readApns(env),
-    });
-    const installationRoute = readPushInstallationPath(url.pathname);
-    if (installationRoute)
-      return handlePushInstallationRequest(request, installationRoute, gatewayOptions(), accounts);
-    const credentialAction = readPushCredentialPath(url.pathname);
-    if (credentialAction)
-      return handlePushCredentialRequest(request, credentialAction, gatewayOptions(), accounts);
-
-    const route = matchRoute(url);
-    if (!route) return new Response(null, { status: 404 });
-    const webOrigin = env.SIGO_WEB_ORIGIN;
-
-    const protocols = webSocketProtocols(request);
-    if (!protocols) return new Response(null, { status: 426 });
-    const relay = env.ENVIRONMENT_RELAY.getByName(route.id);
-
-    if (route.role === "browser") {
-      // 浏览器只认独立托管的 Web 与回环来源的本机工作台页面；手机 App 以自己的 scheme、桌面工作台渲染进程以
-      // 工作台协议页面的 origin 为来源（网页带不出这两个 Origin）。
-      const origin = request.headers.get("Origin");
-      if (
-        !isAllowedWebOrigin(webOrigin, origin) &&
-        origin !== MOBILE_APP_ORIGIN &&
-        origin !== DESKTOP_WORKBENCH_ORIGIN
-      )
-        return new Response(null, { status: 403 });
-      if (protocols.length !== 2) return new Response(null, { status: 426 });
-      const account = await browserAccount(protocols[1], accounts);
-      if (!account) return new Response(null, { status: 401 });
-      const link = await findEnvironmentLink(db, route.id);
-      if (link?.accountId !== account) return new Response(null, { status: 403 });
-      return relay.fetch(request);
-    }
-
-    // Companion 与它开的隧道不带共享密钥：Companion 用登记的环境密钥应答挑战，隧道 id 只发给通过挑战的连接。
-    if (protocols.length !== 1) return new Response(null, { status: 426 });
-    if (route.role === "tunnel") return relay.fetch(request);
-
-    const publicKey = url.searchParams.get("key");
-    if (!isEnvironmentKey(publicKey)) return new Response(null, { status: 400 });
-    const link = await findEnvironmentLink(db, route.id);
-    if (!link) return new Response(null, { status: 404 });
-    if (link.publicKey !== publicKey) return new Response(null, { status: 409 });
-    const headers = new Headers(request.headers);
-    headers.set(ENVIRONMENT_KEY_HEADER, link.publicKey);
-    return relay.fetch(new Request(request, { headers }));
+    return withResourcePolicy(await route(request, env));
   },
 
   /** 定时清扫实时活动：归零 30 分钟结束、8 小时到期、过期上报都不会自己产生请求。 */

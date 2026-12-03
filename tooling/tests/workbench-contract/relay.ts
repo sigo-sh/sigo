@@ -10,10 +10,7 @@ export const relayDevice: WorkbenchTransport = {
   identity: "受信设备",
   proofRequired: true,
   multiClient: true,
-  deviations: {
-    "input-core-stamp":
-      "中继隧道只转发状态码与内容类型，输入回执不带 core 时间戳；经中继的按键追踪先只记总延迟（SIGO-189 改传差分时再定）",
-  },
+  deviations: {},
   async start({ root, core, browser }) {
     const linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
     const { target } = linked;

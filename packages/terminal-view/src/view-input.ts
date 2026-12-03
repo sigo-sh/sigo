@@ -1,5 +1,5 @@
 // 输入层接线（ADR-0013、SIGO-151 / SIGO-186 / SIGO-193）：按键、松开、粘贴、输入法组合与焦点上报都经唯一
-// 隐藏输入框收发；视图只说按了什么（语义化事件），字节由终端 Host 编码。
+// 隐藏输入框收发；视图只说按了什么（语义化事件），字节由宿主编码。
 import type { Preedit, CreateInputBackend, InputBackend } from "./input/backend.ts";
 import {
   isNativeOptionText,
@@ -49,7 +49,7 @@ export interface InputHost {
   readonly optionSideObserved: TerminalViewOptions["optionSideObserved"];
   legacyEditingAvailable(): boolean;
   /** 终端是否开了 bracketed paste。 */
-  bracketedPaste(): boolean | undefined;
+  bracketedPaste(): boolean;
   reportsAllKeys(): boolean;
   /** 是否停在回看历史里（组合开始前要回到底部）。 */
   scrolledBack(): boolean;
@@ -154,26 +154,21 @@ export class ViewInput {
   }
 
   get pasteBlocked(): TerminalPasteBlock | undefined {
-    return this.#pasteBlock(this.pasteMode);
-  }
-
-  #pasteBlock(mode: TerminalPasteMode | undefined): TerminalPasteBlock | undefined {
     if (!this.#active) return "inactive";
     if (this.isComposing()) return "composing";
-    if (mode === undefined) return "mode-sync";
+    return undefined;
   }
 
-  get pasteMode(): TerminalPasteMode | undefined {
-    const bracketed = this.#host.bracketedPaste();
-    return bracketed === undefined ? undefined : bracketed ? "bracketed" : "plain";
+  get pasteMode(): TerminalPasteMode {
+    return this.#host.bracketedPaste() ? "bracketed" : "plain";
   }
 
   /** 以用户粘贴的方式送出文本，按终端模式决定是否加 bracketed paste。 */
   paste(text: string): "submitted" | TerminalPasteFailure {
     const mode = this.pasteMode;
-    const blocked = this.#pasteBlock(mode);
-    if (blocked || mode === undefined || !text) {
-      const reason = blocked ?? (mode === undefined ? "mode-sync" : "empty");
+    const blocked = this.pasteBlocked;
+    if (blocked || !text) {
+      const reason = blocked ?? "empty";
       this.#host.rejectPaste(reason);
       return reason;
     }
@@ -291,7 +286,7 @@ export class ViewInput {
     this.#backend.dispose();
   }
 
-  /** 异步剪贴板读取后，把原按键作为一次完整的按下与松开交给 Host。 */
+  /** 异步剪贴板读取后，把原按键作为一次完整的按下与松开交给宿主。 */
   tapKey(event: KeyboardEvent): void {
     if (!this.#active || !this.hasFocus() || this.isComposing()) return;
     const key = keyEventOf(event, "press", true, false);
@@ -300,7 +295,7 @@ export class ViewInput {
     this.#emitRelease(key, key.mods);
   }
 
-  /** 按键（SIGO-186）：只说按了什么，`data` 是这次按键打出的字（供提示），字节由终端 Host 编码。 */
+  /** 按键（SIGO-186）：只说按了什么，`data` 是这次按键打出的字（供提示），字节由宿主编码。 */
   #handleKey(event: KeyboardEvent): boolean {
     if (!this.#active) return false;
     const side = optionSide(event);
@@ -391,7 +386,7 @@ export class ViewInput {
     this.#host.emitInput({ kind: "key", data, key, at: event.timeStamp });
   }
 
-  /** 松开已发出 press 的按键：补一次 release（Host 只在程序要求报事件类型时编码出字节）。 */
+  /** 松开已发出 press 的按键：补一次 release（宿主只在程序要求报事件类型时编码出字节）。 */
   #handleKeyUp(event: KeyboardEvent) {
     const side = optionSide(event);
     if (side) {

@@ -1,13 +1,25 @@
 import { LOCAL_FONT_MAX_BYTES } from "./contract.ts";
 import type { RendererLocalFont } from "./contract.ts";
-import { fontFamilies } from "./fonts.ts";
 
-// 本机字体（SIGO-184）：渲染器的字体栈在 Worker 里用 Rust 整形、光栅，要拿到字体文件的字节。Chromium 的
+// 本机字体（SIGO-184）：渲染器的字体栈用 Rust 整形、光栅，要拿到字体文件的字节。Chromium 的
 // `queryLocalFonts` 能读本机字体，但要「本地字体」权限：这里只在权限已经是 granted 时读，不主动弹授权框；
-// 读不到（WebKit 没有这个接口、没授权）时，Worker 用内置 JetBrains Mono，用户选的本机字体交给浏览器字体栈画。
+// 读不到（WebKit 没有这个接口、没授权）时，渲染模块用内置 JetBrains Mono，用户选的本机字体交给浏览器字体栈画。
 //
 // 读哪些：CSS 字体族列表里第一个族（用户选的字体，随包 / 通用族名除外）的各个样式，加一套 Nerd Font 图标
 // 字体（优先 Symbols Nerd Font Mono）当回退。中日韩与 emoji 字体动辄几十上百 MB，不读，交给浏览器字体栈。
+
+/** 把 CSS font-family 列表拆成族名（去引号、去空白、小写比较）。 */
+export function fontFamilies(fontFamily: string): string[] {
+  return fontFamily
+    .split(",")
+    .map((name) =>
+      name
+        .trim()
+        .replace(/^["']|["']$/g, "")
+        .toLowerCase(),
+    )
+    .filter(Boolean);
+}
 
 /** `queryLocalFonts` 返回的一项里用到的部分。 */
 export interface LocalFontCandidate {
@@ -17,7 +29,7 @@ export interface LocalFontCandidate {
   blob(): Promise<Blob>;
 }
 
-/** Worker 内置字体（或通用族名）能画的族：不用去读本机字体。 */
+/** 内置字体（或通用族名）能画的族：不用去读本机字体。 */
 const BUILTIN_FAMILIES = new Set([
   "jetbrains mono",
   "jetbrains mono variable",
@@ -31,7 +43,7 @@ const BUILTIN_FAMILIES = new Set([
 
 /** 一套字体最多读这么多个样式（常规、粗、斜、粗斜）。 */
 const STYLES_PER_FAMILY = 4;
-/** 一次交给 Worker 的字节总量上限。 */
+/** 一次交给渲染模块的字节总量上限。 */
 const TOTAL_MAX_BYTES = 64 * 1024 * 1024;
 
 /** 样式名（"Bold Italic"、"SemiBold"、"Oblique"…）换成 1 粗体、2 斜体位；Light / Thin 这类细体返回 undefined（不用）。 */
@@ -92,7 +104,7 @@ async function permitted(): Promise<boolean> {
   }
 }
 
-/** 读本机字体文件；没有接口、没有授权或读失败时返回空数组（Worker 照常用内置字体）。 */
+/** 读本机字体文件；没有接口、没有授权或读失败时返回空数组（渲染模块照常用内置字体）。 */
 export async function readLocalFonts(fontFamily: string): Promise<RendererLocalFont[]> {
   const query = (window as unknown as LocalFontsWindow).queryLocalFonts;
   if (typeof query !== "function" || !(await permitted())) return [];

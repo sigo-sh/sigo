@@ -1736,6 +1736,11 @@
           "what": "默认显示设定字号。完整画面的比例保持到下次显式适配，适配后并列显示「完整画面」和「原字号」。",
           "why": "设计决策 0040 已更新，原画板只展示切换按钮。",
           "ticket": "SIGO-272"
+        },
+        {
+          "what": "本地 VT 滚到历史顶端时，窗格顶部居中显示一行只读提示「已是 core 保留的最早输出」，离开顶端即收起，没有补拉入口。",
+          "why": "herdr-core 只保留约 2630 行，挂载时本地已重放更多，没有更早输出可取（ADR-0028）；画板没有这个状态，先用 surface-card 与 label 文字样式做提示，待补画板。",
+          "ticket": "SIGO-301"
         }
       ]
     },
@@ -1785,6 +1790,11 @@
           "what": "默认显示设定字号。完整画面的比例保持到下次显式适配，适配后并列显示「完整画面」和「原字号」。",
           "why": "设计决策 0040 已更新，原画板只展示切换按钮。",
           "ticket": "SIGO-272"
+        },
+        {
+          "what": "本地 VT 滚到历史顶端时，窗格顶部居中显示一行只读提示「已是 core 保留的最早输出」，离开顶端即收起，没有补拉入口。",
+          "why": "herdr-core 只保留约 2630 行，挂载时本地已重放更多，没有更早输出可取（ADR-0028）；画板没有这个状态，先用 surface-card 与 label 文字样式做提示，待补画板。",
+          "ticket": "SIGO-301"
         }
       ]
     },
@@ -1869,6 +1879,11 @@
           "what": "搜索栏浮在当前终端右上，导航与关闭用具名图标按钮。",
           "why": "浮层固定终端网格测量区域，打开搜索时保持 PTY 尺寸。图标按钮保留可访问名称。",
           "ticket": "SIGO-239"
+        },
+        {
+          "what": "本地 VT 一次给全匹配（上限 1 万），不出现 truncated 分页态，画板没有这一块。",
+          "why": "本地搜索在 worker 的 libghostty-vt 上跑，结果小而快不需要分页。",
+          "ticket": "SIGO-287"
         }
       ]
     },
@@ -1919,7 +1934,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
       },
-      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#浏览器在 1004 个匹配中跨页并首尾循环",
+      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#本地 VT：1004 个匹配一次给全，首尾循环并把当前项滚进视口（本地历史）",
       "status": "partial",
       "deviations": [
         {
@@ -1938,7 +1953,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
       },
-      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#真实终端的同步改写与持续输出不会把旧页用到新画面",
+      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#本地 VT：持续输出保持当前项，同步输出期间等画面跟上，清屏后按新画面重搜",
       "status": "partial",
       "deviations": [
         {

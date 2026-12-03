@@ -63,6 +63,15 @@ describe("服务元数据校验", () => {
     });
   });
 
+  test("中继回复带 CORP cross-origin：跨源隔离（COEP require-corp）的页面能直接引用（SIGO-295）", async () => {
+    service = await startService({ webOrigin: "https://workbench.example.com" });
+    for (const path of ["/.well-known/sigo", "/api/auth/jwks", "/no-such-route"]) {
+      const response = await service.fetch(path);
+      await response.body?.cancel();
+      assert.equal(response.headers.get("cross-origin-resource-policy"), "cross-origin", path);
+    }
+  });
+
   test("地址、JWKS 与 Web origin 都对得上时可用", async () => {
     service = await startService({ webOrigin: "https://workbench.example.com" });
     const result = checkServiceMetadata(

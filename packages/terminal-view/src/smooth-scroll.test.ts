@@ -70,13 +70,14 @@ describe("平滑滚动", () => {
     expect(m.renderer.layer?.scroll).toBe(0);
   });
 
-  test("按行的滚轮缓动过去：途中停在两行之间，最后落到整行", async () => {
+  // 途中停在两行之间由 view-scroll.test.ts 按时间戳验（不看真实帧间隔）；这里只验视图接上缓动后的终态。
+  test("按行的滚轮缓动过去，最后落到整行", async () => {
     const m = await filled();
     wheel(m, -3, WheelEvent.DOM_DELTA_LINE);
-    await nextFrame();
-    const midway = m.view.getScroll().offset;
-    expect(midway).toBeLessThan(3);
-    await expect.poll(() => m.view.getScroll().offset).toBe(3);
+    // 按帧数等（60Hz 下约 15 帧走完），不按墙钟：负载高时帧变慢、每帧走得更远，帧数只会更少。
+    for (let frame = 0; frame < 120 && m.view.getScroll().offset !== 3; frame += 1)
+      await nextFrame();
+    expect(m.view.getScroll().offset).toBe(3);
     await nextFrame();
     expect(m.renderer.layer?.scroll).toBe(0);
     expect(m.renderer.layer?.history?.text).toBe("L22L23L24");

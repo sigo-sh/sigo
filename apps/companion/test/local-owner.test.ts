@@ -8,6 +8,7 @@ import {
   LOCAL_TOKEN_TTL_MS,
   readLocalCredential,
 } from "@sigo/access/server";
+import { decodeTerminalRecords } from "@sigo/terminals/contract";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
 import { startCompanion, type Companion } from "../src/daemon.ts";
@@ -301,4 +302,29 @@ test("companion.localWorkbenchUrl() 给出带新 token 的地址，token 可兑�
   const token = url.searchParams.get("token") ?? "";
   expect((await redeem(origin, token)).status).toBe(200);
   expect((await redeem(origin, token)).status).toBe(403);
+});
+
+test("进程内数据通道（桌面托管经 MessagePort）：本机主人 cookie 才能打开，先收到 hello；假 cookie 与停止后不打开", async () => {
+  const { companion, origin, stateDirectory } = await start();
+  const sent: Uint8Array[] = [];
+  const transport = {
+    send: (bytes: Uint8Array) => {
+      sent.push(bytes);
+      return 0;
+    },
+    drained: () => Promise.resolve(),
+    close: () => undefined,
+  };
+  expect(companion.openLocalRecords("sigo_local=forged", transport)).toBeUndefined();
+  expect(sent).toEqual([]);
+
+  const cookie = await ownerCookie(origin, stateDirectory);
+  const channel = companion.openLocalRecords(cookie, transport);
+  expect(channel).toBeDefined();
+  const [hello] = decodeTerminalRecords(sent[0] ?? new Uint8Array(), "down");
+  expect(hello).toMatchObject({ kind: "hello", version: 1 });
+  channel?.close();
+
+  await companion.stop();
+  expect(companion.openLocalRecords(cookie, transport)).toBeUndefined();
 });

@@ -18,11 +18,11 @@ import { terminalLink } from "../terminals/terminal-links.ts";
 import { useFocusedTerminal } from "../workbench/focused-terminal.ts";
 import { waitingEntries } from "../workbench/pane-status.ts";
 import { inboxRowSelected, usePendingChoice } from "../workbench/pending-choice.ts";
-import { useInboxSceneHint } from "../workbench/scene-hints.ts";
 import { useShortcutHint, useShortcut } from "../workbench/shortcuts.ts";
 import { terminalSpaceKey } from "../workbench/terminal-spaces.ts";
 import { useNow } from "../workbench/use-now.ts";
 import { useOpenScene } from "../workbench/use-open-scene.ts";
+import { useTerminalChosen } from "../workbench/use-workbench-selection.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 import type { InboxState } from "./inbox-api.ts";
 import { applyMark, InboxEntryMenu, MutedBadge } from "./inbox-entry-menu.tsx";
@@ -75,10 +75,14 @@ function currentMarker(current: CurrentInboxItem | undefined, reference: Termina
     : undefined;
 }
 
-/** 读屏用已提交的场景；底色在点击后的下一帧跟随准备中的选择（ADR-0025 修订）。 */
+/**
+ * 读屏用已提交的场景；底色在点击后的下一帧跟随准备中的选择（ADR-0025 修订）。本地呈现就地切换时每行只订阅
+ * 「自己是不是将获得焦点的终端」（SIGO-290），点击这一帧就换过去，工作区登记焦点后跟随焦点终端。
+ */
 function useRowCurrent(current: CurrentInboxItem | undefined, reference: TerminalReference) {
   const marker = currentMarker(current, reference);
-  const selected = inboxRowSelected(usePendingChoice(), reference, marker !== undefined);
+  const chosen = useTerminalChosen(reference, marker !== undefined);
+  const selected = inboxRowSelected(usePendingChoice(), reference, chosen);
   return { "aria-current": marker, "data-selected": selected || undefined };
 }
 
@@ -97,17 +101,12 @@ function EntryRow({ entry, current, now, onMark, onOpen, spaceNames }: RowProps)
     terminalSpaceKey(entry.reference.coreId, entry.reference.address),
   );
   const message = entry.group === "attention" ? entry.message : null;
-  const hint = useInboxSceneHint(
-    { kind: "terminal", reference: entry.reference },
-    entry.group === "attention" || entry.group === "done",
-  );
   const unread = !entry.mark.read;
   const selection = useRowCurrent(current, entry.reference);
   return (
     <div className="group flex items-start gap-0.5">
       <Link
         {...terminalLink(entry.reference)}
-        {...hint}
         data-slot="inbox-row"
         data-inbox-entry={entryKey(entry)}
         data-group={entry.group}
@@ -149,16 +148,11 @@ function HelperRow({
   now: number;
   onOpen: OpenEntry;
 }) {
-  const hint = useInboxSceneHint(
-    { kind: "terminal", reference: entry.reference },
-    entry.group === "attention" || entry.group === "done",
-  );
   const unread = !entry.mark.read;
   const selection = useRowCurrent(current, entry.reference);
   return (
     <Link
       {...terminalLink(entry.reference)}
-      {...hint}
       data-slot="inbox-helper"
       data-inbox-entry={entryKey(entry)}
       data-group={entry.group}

@@ -58,6 +58,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      # 只给终端引擎 wasm 用（桌面包没有原生模块，SIGO-295）；terminal-vt 的 wasm 发布（wasm.json 的 release）
+      # 上线后可改设 SIGO_TERMINAL_VT_PREBUILT=1 并去掉这一步。
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
         with:
           version: 0.16.0
@@ -84,7 +86,7 @@ jobs:
             unset APPLE_API_KEY_BASE64
           fi
           pnpm --filter @sigo/desktop package:mac "$VERSION"
-      - name: 从 DMG 启动工作台并验证终端 Host
+      - name: 从 DMG 启动工作台并验证托管与跨源隔离
         env:
           ARCH: ${{ matrix.arch }}
         run: |

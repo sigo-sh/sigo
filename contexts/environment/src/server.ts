@@ -2,19 +2,53 @@ export { environmentName, loadEnvironmentId } from "./infrastructure/environment
 export {
   CoreIdentityChangedError,
   CoreInputUnavailable,
+  CoreProtocolError,
+  CoreRpcError,
+  CoreSessionError,
   CoreSessions,
+  isCoreFailure,
+  isWriteOutcomeUnknown,
 } from "./infrastructure/core-sessions.ts";
 export type {
   CoreDocuments,
-  CoreFeed,
   CoreGrid,
   CoreMachineTarget,
   CoreObservationRoute,
+  CoreObserveOptions,
   CoreRunRequest,
   CoreSession,
-  CoreSubscriptionMessage,
+  CoreSessionsOptions,
 } from "./infrastructure/core-sessions.ts";
+export {
+  LocalCoreSessionManager,
+  type CoreIdentityChangedEvent,
+  type LocalCoreManagerOptions,
+  type LocalCoreSessionOpenedEvent,
+  type LocalCoreStatusChangedEvent,
+  type ManagedDirectorySnapshot,
+} from "./infrastructure/local-core-manager.ts";
+export {
+  EnvironmentProjection,
+  type CoreRawTerminal,
+  type DocInvalidatedEvent,
+  type EnvironmentDeltaOrigin,
+  type EnvironmentProjectionOptions,
+  type EnvironmentProjectionSnapshot,
+  type EnvironmentTerminalDelta,
+  type HostSyncTriggerEvent,
+  type ProjectedLocalCoreView,
+  type ProjectedTerminalCandidate,
+  type UpdateMachinesOptions,
+} from "./infrastructure/environment-projection.ts";
+export {
+  DEFAULT_MACHINE_RECHECK_MS,
+  MachineTargetProjection,
+  type MachineIdentityMismatchEvent,
+  type MachineSyncReason,
+  type MachineTargetProjectionOptions,
+} from "./infrastructure/machine-target-projection.ts";
 export { runRelayConnector } from "./infrastructure/relay-connector.ts";
+export { bridgeRecords, type RecordsBridgeOptions } from "./infrastructure/relay-records-bridge.ts";
 export { loadRelayIdentity } from "./infrastructure/relay-identity.ts";
 export { scanLocalCoreSockets } from "./infrastructure/local-core-sockets.ts";
 export {
@@ -28,7 +62,7 @@ export {
 } from "./infrastructure/core-source.ts";
 export type { CoreCandidate, CoreReport, CoreSource } from "./contract.ts";
 export { CoreChoice, type CoreChoiceOptions } from "./infrastructure/core-choice.ts";
-export { CoreLog } from "./infrastructure/core-log.ts";
+export { CoreLog, type CoreLogRecordInput } from "./infrastructure/core-log.ts";
 export {
   linkEnvironmentToAccount,
   loginEnvironment,

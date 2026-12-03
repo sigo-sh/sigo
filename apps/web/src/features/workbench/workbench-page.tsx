@@ -1,9 +1,9 @@
 import type { ControlHolder, TerminalDirectory } from "@sigo/terminals/contract";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Outlet, useMatch } from "@tanstack/react-router";
+import { Link, Outlet, useMatch, useRouter } from "@tanstack/react-router";
 import {
   use,
-  useEffectEvent,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -25,7 +25,7 @@ import {
 } from "../../ui/index.ts";
 import { DesktopCoreLost, DesktopCoreLostFooter } from "../desktop/desktop-core-lost.tsx";
 import { DesktopWelcome } from "../desktop/desktop-welcome.tsx";
-import { useCompanionRestarts } from "../desktop/use-companion-restarts.ts";
+import { useCompanionPresence } from "../desktop/use-companion-restarts.ts";
 import { useDesktopEnvironments } from "../desktop/use-desktop.ts";
 import { ApprovalRequests, WaitingForApproval } from "../devices/approval-views.tsx";
 import { useDeviceNoticeCount } from "../devices/desktop-devices.tsx";
@@ -34,7 +34,6 @@ import { useDeviceActions, useNewDevices } from "../devices/use-devices.ts";
 import { browserDeviceLabel } from "../environment/device-label.ts";
 import { computerClient, environmentKey } from "../environment/environment-api.ts";
 import { remoteRefusal, type RemoteRefusal } from "../environment/remote-access.ts";
-import { retryScreenPort } from "../environment/screen-channel.ts";
 import {
   environmentQuery,
   useEnvironmentActions,
@@ -45,28 +44,24 @@ import { StandaloneNewTerminal } from "../terminals/standalone-new-terminal.tsx"
 import { TERMINAL_ROUTE, terminalFromParams } from "../terminals/terminal-links.ts";
 import { TerminalView, TerminalPageHostContext } from "../terminals/terminal-page.tsx";
 import { computerSpaces } from "./computer-spaces.ts";
+import { RemoteCoreLostBanner, TransportLostBanner } from "./connection-banners.tsx";
+import { resolveConnectionScopes } from "./connection-scopes.ts";
 import { CoreLinkContext, useComputerLoss, useCoreReconnect } from "./core-link.ts";
 import { DeskShell } from "./desk-shell.tsx";
 import { clearFocusedTerminal, publishFocusedTerminal } from "./focused-terminal.ts";
 import { layoutQuery } from "./layout-api.ts";
 import { layoutReadable } from "./layout-status.ts";
-import { PausedSceneObservation, ScenePriority, SceneHintsContext } from "./scene-hints.ts";
 import { useShortcut } from "./shortcuts.ts";
 import {
   defaultSpaceSelection,
   resolveSpaceSelection,
   type SpaceSelection,
 } from "./space-selection.ts";
-import { focusScene } from "./use-scene-publication.ts";
-import { useWorkbenchSwitch, useScopedSwitch, SpaceSwitchContext } from "./use-space-switch.ts";
-import { useWindowPrewarm } from "./use-window-prewarm.ts";
-import { useWindowPublication } from "./use-window-publication.ts";
 import { viewerNames } from "./viewer-presence.ts";
 import {
-  useWindowScene,
+  focusScene,
   sceneLocation,
-  WindowCandidate,
-  WindowPane,
+  useWindowScene,
   WindowSceneRole,
   type WindowSceneRequest,
   type WindowSceneTarget,
@@ -77,11 +72,10 @@ import {
   useSidebarCollapsed,
 } from "./workbench-chrome.tsx";
 import { WorkbenchContext, useWorkbench } from "./workbench-context.ts";
-import type { WorkbenchSearch } from "./workbench-links.ts";
+import { workbenchLink, workbenchSearchSchema, type WorkbenchSearch } from "./workbench-links.ts";
 import { WorkbenchSidebar } from "./workbench-sidebar.tsx";
 import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
-import { Workspace } from "./workspace-layout.tsx";
-import { useDisplayedPosition, workspacePosition } from "./workspace-position.ts";
+import { Workspace, WorkbenchLayer } from "./workspace-layout.tsx";
 
 const REFUSALS: Record<RemoteRefusal, string> = {
   not_in_account: "账号里没有这台电脑，或它已从账号解除。回到「我的电脑」看看。",
@@ -122,12 +116,29 @@ function useSelectedSpace(
 
 /**
  * 工作台外框：侧栏、键位和侧栏收起状态。换电脑（Inbox、⌘K、⌘J、前进后退）时外框不重新挂载，
- * 侧栏的段落折叠、Inbox 焦点和各电脑的 Inbox 流都保留；只有主区按电脑换 key（各电脑的连接状态互不串）。
+ * 侧栏的段落折叠、Inbox 焦点和各电脑的 Inbox 流都保留；主区按电脑各挂一层（各电脑的连接状态互不串）。
  * 环境查询按环境身份缓存，外框读到的目录与主区是同一份。
  */
 interface WorkbenchPageProps {
   search: WorkbenchSearch;
   initial: WindowSceneTarget | undefined;
+}
+
+/** 地址里的 Space 已失效（删掉了、core 没了）：换成只指这台电脑的地址（replace，不留历史记录）。 */
+function useInvalidSpaceRedirect(
+  environmentId: string,
+  requested: string | undefined,
+  invalid: boolean,
+) {
+  const router = useRouter();
+  useLayoutEffect(() => {
+    if (!invalid) return;
+    const link = workbenchLink(environmentId);
+    const location = router.parseLocation(router.history.location);
+    if (location.pathname !== router.buildLocation(link).pathname) return;
+    if (workbenchSearchSchema.parse(location.search).space !== requested) return;
+    void router.navigate({ ...link, replace: true });
+  }, [router, environmentId, requested, invalid]);
 }
 
 function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
@@ -139,26 +150,31 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   const windowScene = useWindowScene();
   const state = useSyncExternalStore(windowScene.subscribe, windowScene.snapshot);
   const request = state.request;
-  const displayed = state.displayed;
-  const current = useCurrentTerminal(displayed);
+  const current = useCurrentTerminal();
   const workbench = useWorkbench();
-  const opening = state.phase === "opening" ? request?.target : undefined;
   // 读不到电脑时环境查询保留上次的数据（失联、本机 core 断开），所以「读到过目录」与主区显示的目录一致。
   const data = environment.data;
   const directory = data?.kind === "directory" ? data.directory : undefined;
+  const companionPresence = useCompanionPresence();
+  const frameScopes = resolveConnectionScopes({
+    local,
+    desktop,
+    companionServing: companionPresence.serving,
+    transportScope: environment.transportScope,
+    coreUnavailable: environment.coreUnavailable,
+    directory,
+  });
+  const directoryOffline =
+    frameScopes.transportLost || frameScopes.localCoreLost || frameScopes.remoteCoreLost;
   const requestedSpace =
     !current.page && search.space && search.core
       ? { coreId: search.core, spaceId: search.space }
       : undefined;
-  const resolved = useSelectedSpace(requestedSpace, directory, !environment.isError);
+  const resolved = useSelectedSpace(requestedSpace, directory, !directoryOffline);
   // 地址里没选 Space 时的默认项只算一次：侧栏高亮和主区显示同一个归组后的 Space（SIGO-195 review A7）。
   const defaultLayouts = useQueries({
     queries: (directory?.cores ?? []).map((core) =>
-      layoutQuery(
-        client,
-        core.coreId,
-        !environment.isError && layoutReadable("online", core.machine),
-      ),
+      layoutQuery(client, core.coreId, !directoryOffline && layoutReadable("online", core.machine)),
     ),
   });
   const defaultSpace = defaultSpaceSelection(
@@ -168,41 +184,32 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
     ),
     directory?.cores[0]?.coreId,
   );
-  // 地址晚于场景提交时，槽身份仍沿用已经显示的目标。
-  const committed = state.phase === "idle" ? undefined : displayed;
-  const shownEnvironmentId = committed ? sceneLocation(committed).environmentId : environmentId;
-  const shownClient = computerClient(workbench, shownEnvironmentId);
-  const selectedSpace =
-    committed?.kind === "workspace" ? committed : (resolved.space ?? defaultSpace);
-  // 新窗口没有可保留的画面。直达目标通过同一观察槽准备；失效地址及授权页交给各自的路由状态。
+  const selectedSpace = resolved.space ?? defaultSpace;
+  useInvalidSpaceRedirect(
+    environmentId,
+    requestedSpace?.spaceId,
+    resolved.invalid && state.phase === "idle",
+  );
+  // 新窗口直达的目标（共享链接、修饰键打开的新标签）也经窗口交接打开一次：焦点交给目标终端，标签按链接选好。
   const entered = useRef(false);
   const cache = useQueryClient();
   const initialCore =
     initial && directory?.cores.find((core) => core.coreId === sceneLocation(initial).coreId);
-  const initialWorkspace =
-    initial?.kind === "workspace" &&
-    requestedSpace?.spaceId === initial.spaceId &&
-    requestedSpace.coreId === initial.coreId;
   const initialLive =
     initial?.kind === "terminal"
       ? initialCore?.terminals.some(
           (terminal) =>
             terminal.address === initial.reference.address && terminal.state !== "finished",
         )
-      : initialWorkspace && initialCore && resolved.layoutKnown && !resolved.invalid;
-  const initialPending = Boolean(
-    initial &&
-    !displayed &&
-    (state.phase === "opening" ||
-      state.phase === "failed" ||
-      (state.phase === "idle" &&
-        (environment.isPending ||
-          initialLive ||
-          (initialWorkspace && initialCore && !resolved.layoutKnown && !resolved.invalid)))),
-  );
+      : initial?.kind === "workspace" &&
+        requestedSpace?.spaceId === initial.spaceId &&
+        requestedSpace.coreId === initial.coreId &&
+        !!initialCore &&
+        resolved.layoutKnown &&
+        !resolved.invalid;
   useLayoutEffect(() => {
-    if (!initial || !initialLive || entered.current || state.phase !== "idle" || displayed) return;
-    // 修饰键打开的新标签可能留在后台。等合成器可以给出首帧时才开始计算准备期限。
+    if (!initial || !initialLive || entered.current || state.phase !== "idle") return;
+    // 修饰键打开的新标签可能留在后台：等页面可见时再交焦点。
     function start() {
       if (!initial || document.hidden || entered.current) return;
       entered.current = true;
@@ -210,8 +217,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
       void windowScene.open({
         resolve(signal, retry) {
           if (!retry) return target;
-          return retryScreenPort(client).then(async () => {
-            await cache.fetchQuery(environmentQuery(client, host, "terminals"));
+          return cache.fetchQuery(environmentQuery(client, host, "terminals")).then(() => {
             signal.throwIfAborted();
             return target;
           });
@@ -222,107 +228,25 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
     start();
     document.addEventListener("visibilitychange", start);
     return () => document.removeEventListener("visibilitychange", start);
-  }, [initial, initialLive, displayed, state.phase, windowScene, client, cache, host]);
-  const activeSlot = state.slot % 2;
-  const activeScope =
-    !current.page && selectedSpace
-      ? JSON.stringify([environmentKey(shownClient.target), selectedSpace.coreId])
-      : undefined;
-  const {
-    hints,
-    candidate: priority,
-    explicit,
-    quiet,
-    enabled,
-  } = useWindowPrewarm(selectedSpace?.coreId);
-  const idleTarget =
-    !initialPending &&
-    state.phase === "idle" &&
-    priority &&
-    (current.page ||
-      priority.environmentId !== shownEnvironmentId ||
-      priority.coreId !== selectedSpace?.coreId)
-      ? priority
-      : undefined;
-  // 源槽在目标校尺期间继续保留；空闲时也能作为最近一次返回的准备槽。
-  const retained =
-    state.phase === "published" || (state.phase === "idle" && enabled) ? state.recent : undefined;
-  const candidateTarget =
-    opening ?? (explicit && idleTarget ? idleTarget : (retained ?? idleTarget));
-  const candidateLocation = candidateTarget && sceneLocation(candidateTarget);
-  const candidateClient =
-    candidateLocation && computerClient(workbench, candidateLocation.environmentId);
-  const candidateScope =
-    candidateTarget?.kind === "workspace" && candidateClient
-      ? JSON.stringify([environmentKey(candidateClient.target), candidateTarget.coreId])
-      : undefined;
-  const candidateSpace =
-    candidateTarget?.kind === "workspace" ? candidateTarget.spaceId : undefined;
-  const first = useScopedSwitch(
-    activeSlot === 0 ? activeScope : candidateScope,
-    activeSlot === 0 ? selectedSpace?.spaceId : candidateSpace,
+  }, [initial, initialLive, state.phase, windowScene, client, cache, host]);
+  // 就地呈现到哪台电脑（选中态 store）；没有时按地址。只订阅电脑，换 Space、换标签不重渲染外框。
+  const { selection } = windowScene;
+  const chosenEnvironment = useSyncExternalStore(
+    selection.subscribe,
+    () => selection.choice()?.environmentId,
   );
-  const second = useScopedSwitch(
-    activeSlot === 1 ? activeScope : candidateScope,
-    activeSlot === 1 ? selectedSpace?.spaceId : candidateSpace,
+  const shownEnvironmentId = chosenEnvironment ?? environmentId;
+  // 正在打开、等目标电脑挂上的工作区目标（别的电脑第一次打开）。
+  const openingEnvironment =
+    state.phase !== "idle" && request?.target?.kind === "workspace"
+      ? request.target.environmentId
+      : undefined;
+  // 主区常挂（ADR-0028）：看过的电脑都留着一层，再回去是就地呈现；远程电脑的流量由挂载策略管。
+  const [mounted, setMounted] = useState<readonly string[]>(() => [environmentId]);
+  const wanted = [environmentId, shownEnvironmentId, openingEnvironment].filter(
+    (id): id is string => !!id && !mounted.includes(id),
   );
-  const activeScene = activeSlot === 0 ? first : second;
-  const nextScene = activeSlot === 0 ? second : first;
-  const position = useDisplayedPosition(opening?.kind === "workspace" && !!opening.paneId);
-  const sameCore =
-    !initialPending &&
-    opening?.kind === "workspace" &&
-    activeScene &&
-    activeScope === candidateScope;
-  const currentTab =
-    sameCore &&
-    opening?.kind === "workspace" &&
-    opening.paneId &&
-    position?.spaceId === opening.spaceId &&
-    position.tabId === opening.tabId;
-  // 已展开单个窗格时，原面板必须继续显示。另一个槽在完整分屏几何下观察目标。
-  const currentPanel = currentTab && !position?.expanded;
-  const sameWorkspace = sameCore && !currentTab;
-  const pending = sameWorkspace || currentPanel ? undefined : candidateTarget;
-  const coreIndex =
-    directory?.cores.findIndex((core) => core.coreId === selectedSpace?.coreId) ?? -1;
-  useWorkbenchSwitch({
-    scene: activeScene,
-    environmentId,
-    selected: selectedSpace?.spaceId,
-    requested: requestedSpace?.spaceId,
-    invalid: resolved.invalid && state.phase === "idle",
-    spaces: defaultLayouts[coreIndex]?.data?.value?.spaces,
-  });
-  // 已挂载的工作区在收到窗口意图的同一任务内开始准备，省去一次仅用来转交请求的 React 提交。
-  const openInWorkspace = useEffectEvent(() => {
-    const state = windowScene.snapshot();
-    const ticket = state.request;
-    const target = ticket?.target;
-    const local = activeScene?.snapshot();
-    if (local?.phase === "preparing" && local.request?.window.ticket !== ticket)
-      activeScene?.reset(local.displayed);
-    if (
-      !activeScene ||
-      initialPending ||
-      current.page ||
-      state.phase !== "opening" ||
-      !ticket ||
-      target?.kind !== "workspace" ||
-      target.environmentId !== shownEnvironmentId ||
-      target.coreId !== selectedSpace?.coreId ||
-      activeScene.snapshot().request?.window.ticket === ticket
-    )
-      return;
-    const position = workspacePosition();
-    if (target.paneId && position?.spaceId === target.spaceId && position.tabId === target.tabId)
-      return;
-    activeScene.openWindow(windowScene, ticket, target);
-  });
-  useLayoutEffect(() => {
-    openInWorkspace();
-    return windowScene.subscribe(() => openInWorkspace());
-  }, [activeScene, windowScene]);
+  if (wanted.length > 0) setMounted([...mounted, ...new Set(wanted)]);
   const isTrusted = data?.kind === "directory" || data?.kind === "devices";
   // 受信设备（经中继）在工作台各页都能看到「新设备已连接」；本机主人与桌面不经设备证明，不读这一项。
   const newDevices = useNewDevices(isTrusted && client.target.via === "relay");
@@ -332,19 +256,16 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   const webNoticeCount = newDevices.data
     ? newDevices.data.approvals.length + newDevices.data.devices.length
     : 0;
-  const coreLost = local && environment.isError;
   // Main 画板：受信后工作台左侧是 Inbox 与 Spaces 侧栏（目录页和终端页都有）。
   // 桌面连不上本机 core（或读不到主区那台电脑）时也保留侧栏和底栏，账号、设置和别的电脑才有入口。
   const sidebar = (directory || desktop) && (
     <WorkbenchSidebar
       directory={directory}
-      directoryError={environment.isError}
+      directoryError={directoryOffline}
       current={current.reference}
       sidebarCollapsed={sidebarCollapsed}
       selectedSpace={
-        !current.page && selectedSpace
-          ? { ...selectedSpace, environmentId: shownEnvironmentId }
-          : undefined
+        !current.page && selectedSpace ? { ...selectedSpace, environmentId } : undefined
       }
       chrome={{
         noticeCount: client.target.via === "relay" ? webNoticeCount : deviceNotices,
@@ -361,17 +282,14 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
     </>
   ) : null;
   // 有没有侧栏都渲染同一个外层元素，主区在树里的位置不变，侧栏出现时不重新挂载。
-  const shell = (
-    <DeskShell sidebar={sidebar} sidebarCollapsed={sidebarCollapsed} dimMain={coreLost}>
-      {[...(initialPending ? [] : [undefined]), ...(pending ? [pending] : [])].map((target) => {
-        const id = target ? sceneLocation(target).environmentId : shownEnvironmentId;
+  return (
+    <DeskShell sidebar={sidebar} sidebarCollapsed={sidebarCollapsed} dimMain={frameScopes.dimMain}>
+      {mounted.map((id) => {
         const client = computerClient(workbench, id);
+        const front = id === shownEnvironmentId;
         return (
           <WorkbenchContext
-            key={JSON.stringify([
-              environmentKey(client.target),
-              target ? 1 - activeSlot : activeSlot,
-            ])}
+            key={environmentKey(client.target)}
             value={{
               ...workbench,
               environmentId: id,
@@ -379,55 +297,23 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
               client,
             }}
           >
-            <SpaceSwitchContext value={target ? nextScene : activeScene}>
-              <ComputerSlot
-                target={target ?? displayed}
-                speculative={!!target && !opening && state.phase === "idle"}
-                quiet={quiet}
-                request={
-                  (
-                    target
-                      ? target === opening
-                      : currentPanel ||
-                        (state.phase === "published" && state.publication !== "retained")
-                  )
-                    ? request
-                    : undefined
-                }
-                role={
-                  target
-                    ? "target"
-                    : windowScene.blocksInput() && !sameWorkspace
-                      ? "source"
-                      : "active"
-                }
-                sidebar={Boolean(sidebar)}
-                selectedSpace={
-                  target
-                    ? target.kind === "workspace"
-                      ? {
-                          coreId: target.coreId,
-                          spaceId: target.spaceId,
-                        }
-                      : undefined
-                    : selectedSpace
-                }
-                leading={leading}
-              />
-            </SpaceSwitchContext>
+            <ComputerSlot
+              request={
+                request?.target && sceneLocation(request.target).environmentId === id
+                  ? request
+                  : undefined
+              }
+              role={front ? (windowScene.blocksInput() ? "source" : "active") : "hidden"}
+              sidebar={Boolean(sidebar)}
+              routed={id === environmentId}
+              terminal={id === environmentId ? current : NO_TERMINAL}
+              selectedSpace={id === environmentId ? selectedSpace : undefined}
+              leading={front ? leading : null}
+            />
           </WorkbenchContext>
         );
       })}
-      {initialPending && state.phase !== "failed" && (
-        <div
-          role="status"
-          className="relative z-2 grid place-items-center bg-surface-ground text-body text-fg-muted"
-          style={{ gridArea: "tabs-start / panes-start / status-end / panes-end" }}
-        >
-          正在打开…
-        </div>
-      )}
-      {!initialPending && state.phase === "opening" && (
+      {state.phase === "opening" && (
         <div
           className="fixed right-3 bottom-1 z-10 bg-surface-ground px-2 text-label text-fg"
           role="status"
@@ -448,46 +334,37 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
       )}
     </DeskShell>
   );
-  return (
-    <SceneHintsContext value={hints}>
-      <ScenePriority value={opening?.kind === "workspace" ? opening : priority}>
-        <SpaceSwitchContext value={local ? activeScene : undefined}>{shell}</SpaceSwitchContext>
-      </ScenePriority>
-    </SceneHintsContext>
-  );
 }
 
-/** 当前打开的终端（嵌套的终端路由）；不在终端页时 page 为 false。 */
-function useCurrentTerminal(target?: WindowSceneTarget) {
+type CurrentTerminal = ReturnType<typeof useCurrentTerminal>;
+const NO_TERMINAL: CurrentTerminal = { page: false, reference: undefined };
+
+/** 地址里打开的终端（嵌套的终端路由）；不在终端页时 page 为 false。 */
+function useCurrentTerminal() {
   const terminalMatch = useMatch({ from: TERMINAL_ROUTE, shouldThrow: false });
-  if (target)
-    return {
-      page: target.kind === "terminal",
-      reference: target.kind === "terminal" ? target.reference : undefined,
-    };
   return {
     page: terminalMatch !== undefined,
     reference: terminalMatch ? terminalFromParams(terminalMatch.params) : undefined,
   };
 }
 
-/** 两个环境的主区占用同一组网格轨道。仅目标整组绘制完成才交接可见性。 */
+/** 一台电脑的主区一层。显示着的在上面；后台的照常挂着（ADR-0028），打开它时就地换到前台。 */
 function ComputerSlot({
-  speculative,
-  quiet,
-  target,
   request,
   role,
   sidebar,
+  routed,
+  terminal,
   selectedSpace,
   leading,
 }: {
-  target: WindowSceneTarget | undefined;
-  speculative: boolean;
-  quiet: boolean;
+  /** 正在打开、目标在这台电脑上的意图：这台电脑拒绝或连不上时由这里判失败。 */
   request: WindowSceneRequest | undefined;
-  role: "source" | "target" | "active";
+  role: "source" | "active" | "hidden";
   sidebar: boolean;
+  /** 地址指的就是这台电脑。 */
+  routed: boolean;
+  terminal: CurrentTerminal;
   selectedSpace: SpaceSelection | undefined;
   leading: ReactNode;
 }) {
@@ -504,53 +381,40 @@ function ComputerSlot({
     !!directory &&
     !directory.cores.some((core) => core.coreId === sceneLocation(request.target!).coreId);
   useLayoutEffect(() => {
-    if (!request || !scene.revalidate(request)) return;
+    if (!request || !scene.isCurrent(request)) return;
     if (refused || (environment.isError && !environment.isFetching))
       scene.fail(request, refused ? "已失去目标电脑的访问权限。" : "连不上目标电脑，请重试。");
     else if (missingCore && !environment.isFetching)
       scene.fail(request, "目标 core 已离线，请重试。");
   }, [request, refused, missingCore, environment.isError, environment.isFetching, scene]);
-  const paused = useWindowPublication(
-    root,
-    scene,
-    request,
-    !!directory && !refused && !missingCore,
-    speculative ? target : undefined,
-    quiet,
-  );
+  // 打开别处没成（取消、失败）回到这一层时，焦点还给它的终端。
   const lastRole = useRef(role);
   useLayoutEffect(() => {
-    if (lastRole.current !== "active" && role === "active" && root.current)
-      focusScene(root.current, request?.intent.focus);
+    if (lastRole.current === "source" && role === "active" && root.current)
+      focusScene(root.current);
     lastRole.current = role;
-  }, [request?.intent.focus, role]);
+  }, [role]);
   return (
-    <PausedSceneObservation value={speculative && (paused || !quiet)}>
-      <WindowSceneRole value={role}>
-        <div
-          ref={root}
-          className="window-scene-slot"
-          data-scene-role={role}
-          data-scene-handoff={!!request || undefined}
-          data-scene-speculative={speculative || undefined}
-          inert={role === "target"}
-          aria-hidden={role === "target" || undefined}
-        >
-          <WindowCandidate value={request}>
-            <WindowPane value={target?.kind === "workspace" ? target : undefined}>
-              <ComputerMain
-                environment={environment}
-                sidebar={sidebar}
-                selectedSpace={selectedSpace}
-                newDevices={newDevices}
-                leading={leading}
-                target={target}
-              />
-            </WindowPane>
-          </WindowCandidate>
-        </div>
-      </WindowSceneRole>
-    </PausedSceneObservation>
+    <WindowSceneRole value={role}>
+      <div
+        ref={root}
+        className="window-scene-slot"
+        data-scene-role={role}
+        data-scene-handoff={!!request || undefined}
+        inert={role === "hidden"}
+        aria-hidden={role === "hidden" || undefined}
+      >
+        <ComputerMain
+          environment={environment}
+          sidebar={sidebar}
+          routed={routed}
+          terminal={terminal}
+          selectedSpace={selectedSpace}
+          newDevices={newDevices}
+          leading={leading}
+        />
+      </div>
+    </WindowSceneRole>
   );
 }
 
@@ -558,15 +422,19 @@ function ComputerSlot({
 function ComputerMain({
   environment,
   sidebar: hasSidebar,
-  target,
+  routed,
+  terminal,
   selectedSpace,
   newDevices,
   leading,
 }: {
   environment: ReturnType<typeof useEnvironmentQuery>;
-  target: WindowSceneTarget | undefined;
   /** 外框是否画了侧栏：有侧栏时主区按 Main 画板分成标签栏、窗格区和状态栏。 */
   sidebar: boolean;
+  /** 地址指的就是这台电脑。 */
+  routed: boolean;
+  /** 地址里打开的单个终端（只对地址所在的电脑）。 */
+  terminal: CurrentTerminal;
   selectedSpace: { coreId: string; spaceId: string } | undefined;
   newDevices: ReturnType<typeof useNewDevices>;
   /** 标签栏最左侧（侧栏收起时的展开按钮）。 */
@@ -578,34 +446,79 @@ function ComputerMain({
   const { confirm, revoke, approve, deny } = useDeviceActions();
   // 工作台内导航（Inbox、⌘J、侧栏 Space）经 router 改地址，不整页重载：选中的空间在 search 里，
   // 单个终端是嵌套的终端路由（`/terminals/$coreId/$terminalId`），由下面的 Outlet 渲染。
-  const { page: terminalPage, reference: current } = useCurrentTerminal(target);
+  // 就地呈现到这台电脑的工作区时（地址随后跟上），单终端页先让给工作区。
+  const { selection } = useWindowScene();
+  const chosenHere = useSyncExternalStore(
+    selection.subscribe,
+    () => selection.choice()?.environmentId === environmentId,
+  );
+  const terminalPage = routed && terminal.page && !chosenHere;
+  const current = terminalPage ? terminal.reference : undefined;
   // 单个终端页的在场投影（SIGO-115）：标签栏右侧写「iPhone 正在查看」。
   const [pageViewers, setPageViewers] = useState<readonly ControlHolder[]>([]);
   // 终端断线时保留已打开的视图，访问会话恢复期间画面留在当前页面。
   // 桌面连不上本机 core 时也保留上次读到的目录：工作台调暗留在原处，横幅压在上面（DeskStateCoreLost）。
   // Web 读不到远端电脑但之前读到过目录：工作台留在原处，窗格保留最后一帧并调暗，底部写失联多久（DeskStatePanes）。
   // 桌面主区看账号下另一台电脑（SIGO-112）时同样处理：那台电脑失联不是本机 core 断开。
+  const companionPresence = useCompanionPresence();
+  const existingDirectory =
+    environment.data?.kind === "directory" ? environment.data.directory : undefined;
+  const scopes = resolveConnectionScopes({
+    local,
+    desktop,
+    companionServing: companionPresence.serving,
+    transportScope: environment.transportScope,
+    coreUnavailable: environment.coreUnavailable,
+    directory: existingDirectory,
+  });
   const remoteComputer = !local;
   const computer = useComputerLoss(
-    remoteComputer && environment.isError && environment.data?.kind === "directory",
-    environment.errorUpdatedAt,
+    remoteComputer &&
+      (scopes.transport === "relay_disconnected" || scopes.remoteCoreLost) &&
+      environment.data?.kind === "directory",
+    environment.disconnectedAt || environment.errorUpdatedAt,
   );
   const localCore = local;
-  // 桌面主区看账号下另一台电脑（SIGO-112）。
   const desktopComputer = desktop && !local;
   const result =
-    !environment.isError || terminalPage || localCore || computer.lost
+    !environment.isError || terminalPage || localCore || computer.lost || scopes.remoteCoreLost
       ? environment.data
       : undefined;
-  const coreLost = localCore && environment.isError;
+  const coreLost = scopes.localCoreLost;
+  const remoteCoreLost = scopes.remoteCoreLost;
+  const anyCoreLost = coreLost || remoteCoreLost;
+  const lastFrameAtRef = useRef<number | null>(null);
+  const [lostFrameAt, setLostFrameAt] = useState<number | null>(null);
+  const directorySyncedAt =
+    result?.kind === "directory" ? (result.directory.coreStatus?.lastSyncedAt ?? null) : null;
+  useEffect(() => {
+    if (anyCoreLost) {
+      setLostFrameAt(
+        lastFrameAtRef.current ?? directorySyncedAt ?? (environment.dataUpdatedAt || null),
+      );
+    } else {
+      setLostFrameAt(null);
+    }
+  }, [anyCoreLost, directorySyncedAt, environment.dataUpdatedAt]);
+  function reportFrame(at: number) {
+    lastFrameAtRef.current = at;
+  }
   // 桌面看另一台电脑时，失联条写账号「我的电脑」里的名字（与侧栏组头一致），不写那台电脑报的主机名。
   const listed = useDesktopEnvironments(desktopComputer).data?.environments;
   const listedName = listed?.find(({ id }) => id === environmentId)?.name;
-  const reconnect = useCoreReconnect(environment);
-  // 桌面本机 Companion 重启后，本机窗格重新连上终端流（另一台电脑经中继，不受影响）。
-  const companionRestarts = useCompanionRestarts();
+  const activeCoreStatus = result?.kind === "directory" ? result.directory.coreStatus : undefined;
+  const reconnect = useCoreReconnect({
+    lost: anyCoreLost,
+    coreStatus: activeCoreStatus,
+    fallbackAttempt: environment.retryAttempt,
+    fallbackNextRetryAt: environment.nextRetryAt,
+    onRetry: environment.refetch,
+  });
+  // 终端数据通道经 Companion（ADR-0028）：Companion 重启后本机窗格（桌面与本机浏览器）都递增 recoveries 重新附着。
   const recoveries =
-    reconnect.snapshot.recoveries + computer.recoveries + (localCore ? companionRestarts : 0);
+    reconnect.snapshot.recoveries +
+    computer.recoveries +
+    (localCore ? companionPresence.restarts : 0);
   const isTrusted = result?.kind === "directory" || result?.kind === "devices";
   const refusal = authorize.isError ? remoteRefusal(authorize.error) : undefined;
 
@@ -622,7 +535,7 @@ function ComputerMain({
   const pageCwd = pageTerminal?.cwd ?? null;
   const role = use(WindowSceneRole);
   useLayoutEffect(() => {
-    if (role === "target" || !terminalPage || !pageEnvironment || !pageCore || !pageAddress) return;
+    if (role === "hidden" || !terminalPage || !pageEnvironment || !pageCore || !pageAddress) return;
     publishFocusedTerminal({
       environmentId: pageEnvironment,
       coreId: pageCore,
@@ -715,7 +628,7 @@ function ComputerMain({
             directory: result.directory,
             recoveries,
             refreshTerminals: environment.refetch,
-            onConnectionEnd: environment.refetch,
+            onConnectionEnd: environment.probe,
             onViewers: setPageViewers,
           }}
         >
@@ -787,14 +700,41 @@ function ComputerMain({
     </main>
   );
 
-  // 横幅在主区顶部、说明和连接日志在主区底部，中间是调暗的最后一帧（窗格区是纵向 flex，底部一行靠 order 排到最后）。
+  const computerDisplayName =
+    listedName || (result?.kind === "directory" ? result.directory.name : "") || "这台电脑";
+  // 横幅按四范围精准区分：环境传输中断（Companion/中继）vs 本机 core 失联 vs 远端电脑宿主 core 失联。
   const notices = (
     <>
+      {scopes.transportLost &&
+        (scopes.transport === "companion_unavailable" ||
+          scopes.transport === "relay_disconnected") &&
+        (localCore || result) && (
+          <TransportLostBanner
+            transport={scopes.transport}
+            desktop={desktop}
+            computerName={computerDisplayName}
+            retries={environment.retryAttempt}
+            nextRetryAt={environment.nextRetryAt}
+            retrying={environment.isFetching}
+            onRetry={() => void environment.refetch()}
+          />
+        )}
       {coreLost && (
         <DesktopCoreLost
           reconnect={reconnect.snapshot}
           retrying={environment.isFetching}
           hasFrame={Boolean(result)}
+          lastFrameAt={lostFrameAt}
+          onRetry={reconnect.retryNow}
+        />
+      )}
+      {remoteCoreLost && result && (
+        <RemoteCoreLostBanner
+          computerName={computerDisplayName}
+          coreStatus={activeCoreStatus}
+          reconnect={reconnect.snapshot}
+          lastFrameAt={lostFrameAt}
+          retrying={environment.isFetching}
           onRetry={reconnect.retryNow}
         />
       )}
@@ -808,28 +748,43 @@ function ComputerMain({
   return (
     <CoreLinkContext
       value={{
-        lost: coreLost || computer.lost,
+        lost: scopes.pausesPanes,
         recoveries,
+        reportFrame,
+        probeEnvironment: environment.probe,
         computer:
           computer.lost && result?.kind === "directory"
             ? {
-                name: listedName || result.directory.name || "这台电脑",
+                name: computerDisplayName,
                 since: computer.since,
                 retrying: environment.isFetching,
                 retry: () => void environment.refetch(),
+                scope: remoteCoreLost ? "local_core" : "client_transport",
+                state: remoteCoreLost
+                  ? (activeCoreStatus?.state ?? "unreachable")
+                  : scopes.transport,
+                ...(remoteCoreLost && {
+                  message: `${computerDisplayName} 上的 core 失联 · 这是失联前的画面`,
+                }),
               }
             : undefined,
       }}
     >
-      {workspacePage ? (
-        <Workspace
-          directory={result.directory}
-          selectedSpace={selectedSpace}
-          refreshTerminals={environment.refetch}
-          leading={leading}
-          notices={notices}
-        />
-      ) : (
+      {/* 单终端页下面工作区照常挂着（ADR-0028：终端常挂），从这一页点回 Space、标签也是就地呈现。 */}
+      {result?.kind === "directory" && (
+        <WorkbenchLayer hidden={!workspacePage}>
+          <WindowSceneRole value={workspacePage ? role : "hidden"}>
+            <Workspace
+              directory={result.directory}
+              selectedSpace={selectedSpace}
+              refreshTerminals={environment.refetch}
+              leading={workspacePage ? leading : null}
+              notices={workspacePage ? notices : null}
+            />
+          </WindowSceneRole>
+        </WorkbenchLayer>
+      )}
+      {!workspacePage && (
         <>
           <section className="workbench-tabs" aria-label="标签栏">
             {leading}

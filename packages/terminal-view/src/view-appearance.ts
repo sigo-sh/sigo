@@ -74,18 +74,15 @@ export class ViewAppearance {
     return true;
   }
 
-  /** 把外观推给渲染器，并按格子度量铺好容器的 CSS 尺寸。`resuming`：显示时重建被释放的画布。 */
-  configure(cols: number, rows: number, focused: boolean, resuming = false): void {
-    this.#renderer.configure(
-      {
-        cols,
-        rows,
-        cell: this.#cell,
-        appearance: this.#appearance,
-        surface: this.#surface,
-        focused,
-      },
-      resuming,
-    );
+  /** 把外观推给渲染器，并按格子度量铺好容器的 CSS 尺寸。 */
+  configure(cols: number, rows: number, focused: boolean): void {
+    this.#renderer.configure({
+      cols,
+      rows,
+      cell: this.#cell,
+      appearance: this.#appearance,
+      surface: this.#surface,
+      focused,
+    });
   }
 }

@@ -312,9 +312,34 @@ export type LocalEnvironment = z.infer<typeof localEnvironmentSchema>;
 export const CORE_STATE_PATH = "/api/core";
 export const CORE_SELECT_PATH = "/api/core/select";
 export const CORE_LOG_PATH = "/api/core/log";
+export const CORE_POWER_PATH = "/api/core/power";
 export const COMPANION_STATUS_PATH = "/api/companion";
 export const ONBOARDING_PATH = "/api/onboarding";
 export const ONBOARDING_COMPLETE_PATH = "/api/onboarding/complete";
+
+/** 桌面主进程上报给 Companion 的系统睡眠/唤醒事件（SIGO-257）。 */
+export const corePowerEventKindSchema: z.ZodEnum<{ suspend: "suspend"; resume: "resume" }> = z.enum(
+  ["suspend", "resume"],
+);
+export type CorePowerEventKind = z.infer<typeof corePowerEventKindSchema>;
+
+export const corePowerEventSchema: z.ZodObject<{
+  event: typeof corePowerEventKindSchema;
+  at: z.ZodNumber;
+}> = z.object({
+  event: corePowerEventKindSchema,
+  at: z.number().int().nonnegative(),
+});
+export type CorePowerEvent = z.infer<typeof corePowerEventSchema>;
+
+export const corePowerReplySchema: z.ZodObject<{
+  ok: z.ZodLiteral<true>;
+  state: z.ZodEnum<{ suspended: "suspended"; probing: "probing"; idle: "idle" }>;
+}> = z.object({
+  ok: z.literal(true),
+  state: z.enum(["suspended", "probing", "idle"]),
+});
+export type CorePowerReply = z.infer<typeof corePowerReplySchema>;
 
 /** `POST /api/core`：当前来源能否连上，以及本机扫描到的候选。 */
 export const coreStateSchema: z.ZodObject<{
@@ -345,15 +370,85 @@ export type CoreSelectOutcome = z.infer<typeof coreSelectOutcomeSchema>;
 export const coreSelectReplySchema: z.ZodObject<{ outcome: typeof coreSelectOutcomeSchema }> =
   z.object({ outcome: coreSelectOutcomeSchema });
 
-/** 连接日志的一条：读目录连上（写终端数）、连不上（写原因）、改选 core（写新的 socket）。 */
+/** 连接日志的故障范围：区分本机 core、Companion、终端 Host、机器目标与单窗格。 */
+export const coreLogScopeSchema: z.ZodEnum<{
+  local_core: "local_core";
+  companion: "companion";
+  terminal_host: "terminal_host";
+  machine_target: "machine_target";
+  pane: "pane";
+}> = z.enum(["local_core", "companion", "terminal_host", "machine_target", "pane"]);
+export type CoreLogScope = z.infer<typeof coreLogScopeSchema>;
+
+/** 连接日志的阶段：区分建连、握手、单次 RPC、心跳探测、连接关闭、身份核对与改选。 */
+export const coreLogStageSchema: z.ZodEnum<{
+  connect: "connect";
+  handshake: "handshake";
+  rpc: "rpc";
+  heartbeat: "heartbeat";
+  close: "close";
+  identity: "identity";
+  select: "select";
+}> = z.enum(["connect", "handshake", "rpc", "heartbeat", "close", "identity", "select"]);
+export type CoreLogStage = z.infer<typeof coreLogStageSchema>;
+
+/** 连接日志条目类型。 */
+export const coreLogKindSchema: z.ZodEnum<{
+  connected: "connected";
+  unreachable: "unreachable";
+  selected: "selected";
+  reconnecting: "reconnecting";
+  degraded: "degraded";
+}> = z.enum(["connected", "unreachable", "selected", "reconnecting", "degraded"]);
+export type CoreLogKind = z.infer<typeof coreLogKindSchema>;
+
+/** 连接日志的恢复/诊断结果。 */
+export const coreLogOutcomeSchema: z.ZodEnum<{
+  ok: "ok";
+  recovered: "recovered";
+  failed: "failed";
+  reconnecting: "reconnecting";
+  stale: "stale";
+  suspended: "suspended";
+  probing: "probing";
+  identity_changed: "identity_changed";
+  selected: "selected";
+}> = z.enum([
+  "ok",
+  "recovered",
+  "failed",
+  "reconnecting",
+  "stale",
+  "suspended",
+  "probing",
+  "identity_changed",
+  "selected",
+]);
+export type CoreLogOutcome = z.infer<typeof coreLogOutcomeSchema>;
+
+/** 连接日志的一条：结构化记录范围、阶段、稳定错误码、耗时、重连次数与恢复结果，排除凭据/终端内容/输入。 */
 export const coreLogEntrySchema: z.ZodObject<{
   at: z.ZodNumber;
-  kind: z.ZodEnum<{ connected: "connected"; unreachable: "unreachable"; selected: "selected" }>;
+  kind: typeof coreLogKindSchema;
   detail: z.ZodString;
+  scope: z.ZodOptional<typeof coreLogScopeSchema>;
+  stage: z.ZodOptional<typeof coreLogStageSchema>;
+  code: z.ZodOptional<z.ZodString>;
+  durationMs: z.ZodOptional<z.ZodNumber>;
+  attempt: z.ZodOptional<z.ZodNumber>;
+  generation: z.ZodOptional<z.ZodNumber>;
+  outcome: z.ZodOptional<typeof coreLogOutcomeSchema>;
 }> = z.object({
   at: z.number().int(),
-  kind: z.enum(["connected", "unreachable", "selected"]),
-  detail: z.string(),
+  kind: coreLogKindSchema,
+  detail: z.string().max(512),
+  scope: coreLogScopeSchema.optional(),
+  stage: coreLogStageSchema.optional(),
+  code: z.string().max(64).optional(),
+  durationMs: z.number().int().nonnegative().optional(),
+  attempt: z.number().int().nonnegative().optional(),
+  generation: z.number().int().nonnegative().optional(),
+  outcome: coreLogOutcomeSchema.optional(),
 });
 export type CoreLogEntry = z.infer<typeof coreLogEntrySchema>;
 
@@ -370,3 +465,42 @@ export const onboardingStateSchema: z.ZodObject<{ pending: z.ZodBoolean }> = z.o
   pending: z.boolean(),
 });
 export type OnboardingState = z.infer<typeof onboardingStateSchema>;
+
+export {
+  applyEnvironmentStreamEvent,
+  clientTransportScopeSchema,
+  coreSessionStageSchema,
+  directoryFreshnessSchema,
+  ENVIRONMENT_STREAM_PATH,
+  environmentDirectorySchema,
+  environmentSnapshotReasonSchema,
+  environmentStreamEventSchema,
+  localCoreConnectionStateSchema,
+  localCoreStatusSchema,
+  machineTargetConnectionStateSchema,
+  machineTargetStatusSchema,
+  normalizeMachineTargetState,
+  paneStreamScopeSchema,
+  projectedCoreDirectorySchema,
+  projectedMachineSchema,
+  projectedTerminalProgramSchema,
+  projectedTerminalSchema,
+  readEnvironmentStreamEvents,
+  type ApplyEnvironmentStreamResult,
+  type ClientTransportScope,
+  type CoreSessionStage,
+  type DirectoryFreshness,
+  type EnvironmentDirectory,
+  type EnvironmentProjectionState,
+  type EnvironmentSnapshotReason,
+  type EnvironmentStreamEvent,
+  type LocalCoreConnectionState,
+  type LocalCoreStatus,
+  type MachineTargetConnectionState,
+  type MachineTargetStatus,
+  type PaneStreamScope,
+  type ProjectedCoreDirectory,
+  type ProjectedMachine,
+  type ProjectedTerminal,
+  type ProjectedTerminalProgram,
+} from "./environment-stream-contract.ts";

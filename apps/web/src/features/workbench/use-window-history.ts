@@ -4,7 +4,6 @@ import { useLayoutEffect, useState } from "react";
 
 import type { RouterContext, createAppRouter } from "../../router.tsx";
 import { selectedService } from "../account/service-choice.ts";
-import { retryScreenPort } from "../environment/screen-channel.ts";
 import { environmentQuery } from "../environment/use-environment.ts";
 import { TERMINAL_ROUTE, terminalFromParams } from "../terminals/terminal-links.ts";
 import { computerSpaces } from "./computer-spaces.ts";
@@ -61,7 +60,6 @@ async function resolveAddress(
   const cache = context.queryClient;
   const query = environmentQuery(workbench.client, workbench.host, "terminals");
   if (retry) {
-    await retryScreenPort(workbench.client);
     await cache.fetchQuery(query);
   }
   signal.throwIfAborted();
@@ -103,10 +101,12 @@ export function useWindowHistory(scene: WindowSceneHandoff) {
         return;
       }
       if (restoring) return;
-      const { displayed, phase } = scene.snapshot();
+      const { phase } = scene.snapshot();
+      const displayed = scene.displayed();
       const target = next.target;
+      // 就地呈现（ADR-0028）后写的地址：画面已经是它，不再按地址打开一次。
       if (
-        phase === "published" &&
+        phase === "idle" &&
         displayed &&
         action.type === "PUSH" &&
         router.buildLocation(sceneLink(displayed)).href === location.href
@@ -122,11 +122,16 @@ export function useWindowHistory(scene: WindowSceneHandoff) {
           : previous.target === target);
       if (
         samePlace &&
-        (phase !== "published" ||
+        (phase !== "idle" ||
           previous.settings !== next.settings ||
-          (displayed && target && sameTarget(displayed, target)))
+          !displayed ||
+          !target ||
+          sameTarget(displayed, target))
       ) {
-        if (previous.settings === next.settings && (phase === "opening" || phase === "failed"))
+        if (
+          previous.settings === next.settings &&
+          (phase === "opening" || phase === "holding" || phase === "failed")
+        )
           scene.cancel();
         committed = location;
         return;
@@ -158,7 +163,6 @@ export function useWindowHistory(scene: WindowSceneHandoff) {
         committed = location;
         return;
       }
-      scene.remember(source);
       const restore = (address: Location) => {
         if (sameAddress(router.history.location, address)) return;
         restoring = true;

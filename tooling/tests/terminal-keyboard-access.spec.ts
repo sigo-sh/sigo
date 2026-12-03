@@ -1,15 +1,13 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { deflateRawSync } from "node:zlib";
 
 import { expect, test, type Page } from "@playwright/test";
-import { takeControlSchema } from "@sigo/terminals/contract";
 
-import { installApiProbe, takeControlFromOtherViewer } from "./api-probe.ts";
 import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
-import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { localTakes, startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { takeFromOtherViewer } from "./records-channel.ts";
 import { openTerminalScene, waitForScene } from "./scene-fixture.ts";
 import {
   calibratedExitKey,
@@ -465,20 +463,16 @@ test("切到另一个标签时，已送达的按键在旧终端收到且只收�
     await setKeyboardTabs(core.socketPath, next);
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     await local.signIn(page);
-    const api = await installApiProbe(page);
-    const controlRequests = () => api.requests("/api/terminal/control");
     await page.goto(local.href);
     const output = page.getByRole("region", { name: "终端画面" });
     await output.press("Enter");
     await expect(page.getByRole("textbox", { name: "终端输入" })).toBeFocused();
     await page.keyboard.down("a");
     await expect.poll(async () => (await probe()).keys).toBe("1b5b393775");
-    await expect.poll(async () => (await controlRequests()).length).toBeGreaterThan(0);
-    const oldStream = takeControlSchema.parse((await controlRequests())[0]?.body).streamId;
+    // 接管走数据通道（ADR-0028），读测试构建的埋点，按终端地址认旧终端。
+    await expect.poll(async () => (await localTakes(page)).length).toBeGreaterThan(0);
     const oldTakes = async () =>
-      (await controlRequests()).filter(
-        ({ body }) => takeControlSchema.parse(body).streamId === oldStream,
-      ).length;
+      (await localTakes(page)).filter(({ address }) => address === "t7").length;
     const beforeTakes = await oldTakes();
     // 等主键仍按住时，用标签的公开点击入口切场景，不先靠指针按下把焦点移出终端。
     const nextTab = page.getByRole("tab", { name: "新终端" });
@@ -508,78 +502,17 @@ test("切到另一个标签时，已送达的按键在旧终端收到且只收�
   }
 });
 
-test("旧标签在接管已回复、active attach 仍在排队时关闭整组输入", async ({ page }) => {
-  test.skip(Boolean(process.env.SIGO_TEST_HC), "用隔离协议夹具卡住原生 Host 的 active attach 回复");
-  const root = mkdtempSync("/tmp/sigo-keyboard-delayed-");
-  let openGate = () => {};
-  const gate = new Promise<void>((resolve) => {
-    openGate = resolve;
-  });
-  let held = false;
-  let retired = false;
-  let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let local: LocalEnvironment | undefined;
-  try {
-    core = await startCore(join(root, "core"), "delayed-attach", undefined, {
-      mode: "keyboard-events",
-      extraTerminals: ["next-probe"],
-      delayActiveAttach(address, closed) {
-        if (address !== "t7") return;
-        held = true;
-        void closed.then(() => {
-          retired = true;
-        });
-        return gate;
-      },
-    });
-    const { probe } = core;
-    await setKeyboardTabs(core.socketPath, core.extraAddresses[0]);
-    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
-    await local.signIn(page);
-    const companionTake = page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname === "/api/terminal/control" && response.status() === 200,
-    );
-    await page.goto(local.href);
-    const output = page.getByRole("region", { name: "终端画面" });
-    await output.press("Enter");
-    await expect(page.getByRole("textbox", { name: "终端输入" })).toBeFocused();
-    await page.keyboard.down("a");
-    await (await companionTake).finished();
-    await expect.poll(() => held).toBe(true);
-    expect((await probe()).keys).toBe("");
-    const nextTab = page.getByRole("tab", { name: "新终端" });
-    await nextTab.dispatchEvent("click");
-    await expect(nextTab).toHaveAttribute("aria-selected", "true");
-    await page.keyboard.up("a");
-    openGate();
-    await expect
-      .poll(async () => ({ retired, keys: (await probe()).keys }))
-      .toEqual({
-        retired: true,
-        keys: "",
-      });
-  } finally {
-    openGate();
-    await cleanUp(
-      () => local?.dispose(),
-      () => core?.stop(),
-      () => rmSync(root, { recursive: true, force: true }),
-    );
-  }
-});
-
 test("DOM 仍聚焦时别处取得输入权，旧按键连发不重新接管", async ({ page }) => {
-  test.skip(!process.env.SIGO_TEST_HC, "用两个独立观察流和真实隔离 PTY 核对代次");
-  const api = await installApiProbe(page);
+  test.skip(!process.env.SIGO_TEST_HC, "用另一条数据通道和真实隔离 PTY 核对代次");
   await withKeyboardPane(
     page,
     async (probe) => {
       const input = page.getByRole("textbox", { name: "终端输入" });
-      const takes = () => api.requests("/api/terminal/control");
+      const takes = () => localTakes(page);
       await page.keyboard.down("a");
       await expect.poll(async () => (await probe()).keys).toBe("1b5b393775");
-      expect(await takeControlFromOtherViewer(page, "t7")).toBe(200);
+      const other = await takeFromOtherViewer(page, "t7");
+      expect(other.control.take).toBe("taken");
       const lost = page.locator('[data-slot="pane-takeover"]');
       await expect(lost).toBeVisible();
       await expect(input).toBeFocused();
@@ -592,72 +525,10 @@ test("DOM 仍聚焦时别处取得输入权，旧按键连发不重新接管", a
       await expect
         .poll(async () => (await probe()).keys)
         .toBe("1b5b3937751b5b3938751b5b39383b313a3375");
+      other.channel.close();
     },
     "keyboard-events",
   );
-});
-
-test("混合 Host 端口版本显示失败且保持 PTY 无输入", async ({ page }) => {
-  const root = mkdtempSync("/tmp/sigo-keyboard-version-");
-  let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let local: LocalEnvironment | undefined;
-  try {
-    core = await startCore(join(root, "core"), "screen-version", undefined, {
-      extraTerminals: ["next-probe"],
-    });
-    const { probe } = core;
-    await setKeyboardTabs(core.socketPath, core.extraAddresses[0]);
-    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
-    const owner = await local.owner();
-    const oldOpen = await owner("/api/terminal/screen", { channel: crypto.randomUUID() });
-    expect(oldOpen.status).toBe(426);
-    expect(await oldOpen.json()).toEqual({ error: "terminal_host_protocol_mismatch" });
-
-    // 保留旧 Companion 的二进制记录和 HTTP 200 行为，以实际浏览器 Worker 读取。
-    const oldHello = Buffer.from(
-      JSON.stringify({
-        kind: "hello",
-        protocol: 1,
-        host: {
-          version: "0.1.0",
-          ghostty: {
-            version: "1",
-            commit: "c".repeat(40),
-            libVersion: "1",
-            optimize: "ReleaseFast",
-          },
-        },
-      }),
-    );
-    // 远端记录是 u32 LE 长度、类型 0、JSON。
-    const header = Buffer.alloc(5);
-    header.writeUInt32LE(oldHello.length + 1);
-    const versions: unknown[] = [];
-    await page.context().route("**/api/terminal/screen", async (route) => {
-      versions.push(route.request().postDataJSON()?.protocol);
-      await route.fulfill({
-        status: 200,
-        contentType: "application/octet-stream",
-        body: deflateRawSync(Buffer.concat([header, oldHello])),
-      });
-    });
-    const api = await installApiProbe(page);
-    await local.signIn(page);
-    await page.goto(local.href);
-    await expect(
-      page.getByText("终端 Host 协议版本不匹配。请刷新工作台或更新 Companion。"),
-    ).toBeVisible();
-    expect(versions).toEqual([2]);
-    await expect(page.getByRole("textbox", { name: "终端输入" })).toHaveCount(0);
-    expect(await api.requests("/api/terminal/control")).toEqual([]);
-    expect((await probe()).keys).toBe("");
-  } finally {
-    await cleanUp(
-      () => local?.dispose(),
-      () => core?.stop(),
-      () => rmSync(root, { recursive: true, force: true }),
-    );
-  }
 });
 
 async function setKeyboardTabs(socketPath: string, next: string | undefined) {

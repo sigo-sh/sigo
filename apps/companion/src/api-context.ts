@@ -9,7 +9,6 @@ import type { TerminalTarget } from "@sigo/terminals/server";
 import type { AccountLinker } from "./account-link.ts";
 import type { Onboarding } from "./onboarding.ts";
 import type { OwnerAccessOptions } from "./owner-access.ts";
-import type { TerminalImagePastes } from "./terminal-image-paste.ts";
 import type { WorkbenchAccess, WorkbenchOptions } from "./workbench.ts";
 
 // Companion API 的装配参数、已认证的调用方，以及路由表的形状（ADR-0014）。
@@ -25,7 +24,6 @@ export interface LocalRuntime {
 
 export interface ApiOptions extends WorkbenchOptions {
   access: Access;
-  imagePastes?: TerminalImagePastes;
   origin: URL;
   notifications: Notifications;
   /** 套上 Inbox 标记的 Agent 投影：Inbox 列表与 Inbox 流都读它。 */
@@ -97,7 +95,10 @@ export interface ApiRoute {
 }
 
 /** 本机主人的工作台访问：不要设备证明，接管显示「这台电脑」，会话失效（Companion 停止）或换 core 时结束流。 */
-export function ownerAccess(caller: OwnerCaller, options: ApiOptions): WorkbenchAccess {
+export function ownerAccess(
+  caller: OwnerCaller,
+  options: Pick<ApiOptions, "watchCore">,
+): WorkbenchAccess {
   return {
     // 每次兑换是一个会话：不同标签页、不同窗口各自接管，互相看到对方是「这台电脑」。
     controlScopeId: `owner:${caller.session}`,

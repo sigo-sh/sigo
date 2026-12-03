@@ -5,9 +5,14 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
 import {
+  applyEnvironmentStreamEvent,
   companionStatusSchema,
   coreLogSchema,
   coreStateSchema,
+  ENVIRONMENT_STREAM_PATH,
+  environmentStreamEventSchema,
+  type EnvironmentProjectionState,
+  type EnvironmentStreamEvent,
 } from "../../../contexts/environment/src/contract.ts";
 import {
   layoutEditSchema,
@@ -17,14 +22,11 @@ import {
 } from "../../../contexts/layout/src/contract.ts";
 import {
   applyInboxEvent,
-  controlReceiptSchema,
   HERDR_SEEN_LABEL,
   inboxEntryIdentity,
   inboxEventSchema,
   terminalDirectorySchema,
   terminalInboxSchema,
-  terminalObserveEventSchema,
-  type TerminalControlEvent,
   type TerminalInbox,
   type TerminalReference,
 } from "../../../contexts/terminals/src/contract.ts";
@@ -61,8 +63,6 @@ export interface Context {
   /** 第一次读目录得到的 core id（夹具是探针名，真实 core 由 core 生成）。 */
   coreId: string;
   reference: (address: string) => TerminalReference;
-  /** 传输不转发终端字节（桌面协议）：查看流带 `output: false`，只要尺寸与控制事件。 */
-  controlOnly: boolean;
 }
 
 export interface ContractCase {
@@ -70,63 +70,9 @@ export interface ContractCase {
   title: string;
   /** 需要同时保持两个独立客户端。 */
   multiClient?: boolean;
-  /** 要经 HTTP 收发终端字节（画面字节或输入）；传输不转发终端字节时跳过。 */
-  terminalBytes?: true;
   /** 只能在协议夹具上跑的原因（真实 core 下跳过）。 */
   fixtureOnly?: string;
   run(context: Context): Promise<void>;
-}
-
-const hex = (text: string) => Buffer.from(text).toString("hex");
-const base64 = (text: string) => Buffer.from(text).toString("base64");
-
-function isControl(event: unknown): event is TerminalControlEvent {
-  const parsed = terminalObserveEventSchema.safeParse(event);
-  return parsed.success && parsed.data.kind === "control";
-}
-
-function controlOf(owner: TerminalControlEvent["owner"]) {
-  return (event: unknown): event is TerminalControlEvent =>
-    isControl(event) && event.owner === owner;
-}
-
-/** 打开 t7 的查看流，读到第一条控制事件（拿到接管要用的 streamId 与代次）。 */
-async function observe(client: WorkbenchClient, context: Context, address = "t7") {
-  const stream = await client.stream("/api/observe", {
-    reference: context.reference(address),
-    ...(context.controlOnly && { output: false }),
-  });
-  expect(stream.status, JSON.stringify(stream.body)).toBe(200);
-  const control = await stream.until(isControl);
-  return { stream, control };
-}
-
-async function take(
-  client: WorkbenchClient,
-  control: TerminalControlEvent,
-  grid: { cols: number; rows: number },
-) {
-  const reply = await client.request("/api/terminal/control", {
-    streamId: control.streamId,
-    generation: control.generation,
-    grid,
-  });
-  expect(reply.status, JSON.stringify(reply.body)).toBe(200);
-  return controlReceiptSchema.parse(reply.body);
-}
-
-function input(
-  client: WorkbenchClient,
-  control: TerminalControlEvent,
-  receipt: { generation: string; receipt: string },
-  command: object,
-) {
-  return client.request("/api/terminal/input", {
-    streamId: control.streamId,
-    generation: receipt.generation,
-    receipt: receipt.receipt,
-    command,
-  });
 }
 
 async function readLayout(client: WorkbenchClient, coreId: string) {
@@ -193,160 +139,80 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
     },
   },
   {
-    id: "observe",
-    title: "画面流：先给 PTY 尺寸，再给控制状态和画面字节",
-    terminalBytes: true,
-    async run(context) {
-      const client = await context.env.client("contract-observe");
-      const stream = await client.stream("/api/observe", { reference: context.reference("t7") });
-      expect(stream.status).toBe(200);
-      const first = terminalObserveEventSchema.parse(await stream.next());
-      expect(first.kind).toBe("resize");
-      const seen = [first];
-      let painted = "";
-      while (!painted.includes("KEYS[") || !seen.some(isControl)) {
-        const event = terminalObserveEventSchema.parse(await stream.next());
-        seen.push(event);
-        if (event.kind === "data") painted += Buffer.from(event.data, "base64").toString();
+    id: "environment-stream",
+    title: "统一环境投影流：首帧带版本快照、增量推送创建/退出、重连收新快照并校验权限",
+    async run({ setupClient: client, core, coreId, proofRequired }) {
+      // 受信设备不带 directory 证明被拒（403）；本机主人不带证明照常建立。
+      if (proofRequired) expect(await client.probe(ENVIRONMENT_STREAM_PATH)).toBe(403);
+
+      const stream = await client.stream(ENVIRONMENT_STREAM_PATH);
+      expect(stream.status, JSON.stringify(stream.body)).toBe(200);
+      const first = environmentStreamEventSchema.parse(await stream.next());
+      expect(first.kind).toBe("snapshot");
+      let projected: EnvironmentProjectionState | undefined = applyEnvironmentStreamEvent(
+        undefined,
+        first,
+      ).state;
+      expect(projected?.revision).toBeGreaterThanOrEqual(1);
+      expect(projected?.generation).toBeGreaterThanOrEqual(1);
+      expect(projected?.localCore.state).toBe("connected");
+      expect(
+        projected?.directory.cores.find((each) => each.coreId === coreId)?.terminals,
+      ).toContainEqual(expect.objectContaining({ address: "t7", state: "live" }));
+
+      // 创建并随后结束一个临时终端：流按顺序推送创建与退出状态。
+      const createdAddress = await createTerminal(
+        client,
+        coreId,
+        `流推送-${randomUUID().slice(0, 6)}`,
+      );
+      const waitProjection = async (
+        match: (state: EnvironmentProjectionState) => boolean,
+        timeoutMs = 10_000,
+      ) => {
+        const deadline = Date.now() + timeoutMs;
+        while (!projected || !match(projected)) {
+          const raw = await stream.next(Math.max(1, deadline - Date.now()));
+          if (raw === undefined) throw new Error("环境投影流提前结束。");
+          const ev: EnvironmentStreamEvent = environmentStreamEventSchema.parse(raw);
+          const applied = applyEnvironmentStreamEvent(projected, ev);
+          expect(applied.resyncRequired).toBe(false);
+          projected = applied.state;
+        }
+        return projected;
+      };
+
+      const afterCreate = await waitProjection((state) =>
+        Boolean(
+          state.directory.cores
+            .find((each) => each.coreId === coreId)
+            ?.terminals.some((t) => t.address === createdAddress && t.state === "live"),
+        ),
+      );
+      expect(afterCreate.revision).toBeGreaterThan(first.revision);
+
+      const killed = await coreRpc(core.socketPath, "terminal.kill", { terminal: createdAddress });
+      expect(killed.error).toBeUndefined();
+      await waitProjection((state) =>
+        Boolean(
+          state.directory.cores
+            .find((each) => each.coreId === coreId)
+            ?.terminals.some((t) => t.address === createdAddress && t.state === "finished"),
+        ),
+      );
+      await stream.close();
+
+      // 重连后首帧立即收到最新快照。
+      const reconnected = await client.stream(ENVIRONMENT_STREAM_PATH);
+      expect(reconnected.status, JSON.stringify(reconnected.body)).toBe(200);
+      const reconnectedFirst = environmentStreamEventSchema.parse(await reconnected.next());
+      expect(reconnectedFirst.kind).toBe("snapshot");
+      if (reconnectedFirst.kind === "snapshot") {
+        expect(
+          reconnectedFirst.directory.cores.find((each) => each.coreId === coreId)?.terminals,
+        ).toContainEqual(expect.objectContaining({ address: createdAddress, state: "finished" }));
       }
-      await stream.close();
-    },
-  },
-  {
-    id: "observe-missing",
-    title: "查看不存在的终端：404 terminal_unavailable",
-    async run(context) {
-      const client = await context.env.client("contract-missing");
-      const stream = await client.stream("/api/observe", {
-        reference: context.reference("t999"),
-        ...(context.controlOnly && { output: false }),
-      });
-      expect({ status: stream.status, body: stream.body }).toEqual({
-        status: 404,
-        body: { error: "terminal_unavailable" },
-      });
-    },
-  },
-  {
-    id: "terminal-bytes",
-    title:
-      "不带输出的查看流只给尺寸与控制事件；不转发终端字节的传输拒绝 HTTP 输入与带输出的查看流（404）",
-    async run(context) {
-      // 复用 take-and-input 的客户端名：中继按 IP 限制授权次数，这条用例不再多授权一台设备。
-      const client = await context.env.client("contract-input");
-      const stream = await client.stream("/api/observe", {
-        reference: context.reference("t7"),
-        output: false,
-      });
-      expect(stream.status).toBe(200);
-      const first = terminalObserveEventSchema.parse(await stream.next());
-      expect(first.kind).toBe("resize");
-      const control = await stream.until(isControl);
-      // 换个尺寸让探针重画：带输出的流此时必然收到画面字节，不带输出的流只收到新的尺寸。
-      const receipt = await take(client, control, { cols: 83, rows: 27 });
-      await expect.poll(async () => (await context.core.probe()).grid).toEqual([83, 27]);
-      const resized = await stream.until(
-        (event): event is { kind: "resize"; cols: number; rows: number } => {
-          const parsed = terminalObserveEventSchema.safeParse(event);
-          expect(parsed.success && parsed.data.kind).not.toBe("data");
-          return parsed.success && parsed.data.kind === "resize" && parsed.data.cols === 83;
-        },
-      );
-      expect(resized.rows).toBe(27);
-      await stream.close();
-      if (!context.controlOnly) return;
-      const bare = await client.stream("/api/observe", { reference: context.reference("t7") });
-      expect(bare.status).toBe(404);
-      await bare.close().catch(() => undefined);
-      const typed = await input(client, control, receipt, { kind: "data", data: base64("x") });
-      expect(typed.status).toBe(404);
-      expect((await context.core.probe()).keys).not.toContain(hex("x"));
-    },
-  },
-  {
-    id: "take-and-input",
-    title: "首次输入即接管：接管带 PTY 尺寸，输入和改尺寸落到探针",
-    terminalBytes: true,
-    async run(context) {
-      const client = await context.env.client("contract-input");
-      const before = await context.core.probe();
-      const { stream, control } = await observe(client, context);
-      const receipt = await take(client, control, { cols: 97, rows: 31 });
-      await expect.poll(async () => (await context.core.probe()).grid).toEqual([97, 31]);
-      await stream.until(controlOf("self"));
-
-      const token = `in-${randomUUID().slice(0, 8)}`;
-      const sent = await input(client, control, receipt, { kind: "data", data: base64(token) });
-      expect({ status: sent.status, body: sent.body }).toEqual({
-        status: 200,
-        body: { accepted: true },
-      });
-      await expect.poll(async () => (await context.core.probe()).keys).toContain(hex(token));
-
-      const resized = await input(client, control, receipt, { kind: "resize", cols: 88, rows: 22 });
-      expect(resized.status).toBe(200);
-      await expect.poll(async () => (await context.core.probe()).grid).toEqual([88, 22]);
-      // 接管和输入落在同一个程序上（真实 core 的探针 pid 不变；夹具没有 pid）。
-      expect((await context.core.probe()).pid).toBe(before.pid);
-      await stream.close();
-    },
-  },
-  {
-    id: "input-core-stamp",
-    title: "输入回执带 core 收到输入的时间戳（按键延迟追踪的 core 点位，SIGO-176）",
-    terminalBytes: true,
-    async run(context) {
-      // 复用 take-and-input 的客户端名：中继按 IP 限制授权次数，这条用例不再多授权一台设备。
-      const client = await context.env.client("contract-input");
-      const { stream, control } = await observe(client, context);
-      const receipt = await take(client, control, { cols: 90, rows: 30 });
-      await stream.until(controlOf("self"));
-      const before = Date.now();
-      const sent = await input(client, control, receipt, { kind: "data", data: base64("t") });
-      const after = Date.now();
-      expect(sent.status).toBe(200);
-      // 墙钟毫秒（带小数）：落在这次请求发出与回复到达之间，渲染端据此换算到自己的时基。
-      // 容差 2ms：stamp 是别的进程取的亚毫秒墙钟，Date.now 取整到毫秒，两边各差不到 1ms（1ms 容差实测偶发超 0.1–0.3ms）。
-      const stamp = Number(sent.headers.get("x-sigo-core-at"));
-      expect(stamp).toBeGreaterThanOrEqual(before - 2);
-      expect(stamp).toBeLessThanOrEqual(after + 2);
-      await stream.close();
-    },
-  },
-  {
-    id: "contention",
-    title: "多客户端争抢：后接管的一方拿到输入权，先接管的一方输入 409 并看到接手者",
-    terminalBytes: true,
-    multiClient: true,
-    async run(context) {
-      const a = await context.env.client("contract-a");
-      const b = await context.env.client("contract-b");
-      const left = await observe(a, context);
-      const right = await observe(b, context);
-      const first = await take(a, left.control, { cols: 90, rows: 30 });
-      const seenByB = await right.stream.until(controlOf("other"));
-      expect(seenByB.holder).toEqual(a.holder);
-
-      // b 用自己流上最新的代次接管。
-      const second = await take(b, seenByB, { cols: 70, rows: 20 });
-      await expect.poll(async () => (await context.core.probe()).grid).toEqual([70, 20]);
-      const seenByA = await left.stream.until(
-        (event): event is TerminalControlEvent =>
-          controlOf("other")(event) && JSON.stringify(event.holder) === JSON.stringify(b.holder),
-      );
-      expect(seenByA.holder).toEqual(b.holder);
-
-      const stale = await input(a, left.control, first, { kind: "data", data: base64("lost") });
-      expect({ status: stale.status, body: stale.body }).toEqual({
-        status: 409,
-        body: { error: "control_changed" },
-      });
-      const token = `b-${randomUUID().slice(0, 8)}`;
-      const sent = await input(b, seenByB, second, { kind: "data", data: base64(token) });
-      expect(sent.status).toBe(200);
-      await expect.poll(async () => (await context.core.probe()).keys).toContain(hex(token));
-      await left.stream.close();
-      await right.stream.close();
+      await reconnected.close();
     },
   },
   {
@@ -429,8 +295,9 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
       // 受信设备不带证明会被拒；本机主人由传输层证明身份，不带证明也照常进入。
       if (proofRequired) expect(await client.probe("/api/layout/watch", { coreId })).toBe(403);
 
-      // Companion 的 Inbox 持有一条布局订阅，供 Agent 投影判断窗格归属。
-      if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
+      // Companion 的 Inbox 持有一条布局订阅，供 Agent 投影判断窗格归属（真实 core 无法在服务端计数，仅协议夹具断言）。
+      const canCountSubscribers = core.documentSubscribers?.() !== undefined;
+      if (canCountSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
 
       // 同一个 core 开两条并发流，继续共用 Inbox 已建立的 core 订阅。
       const [firstStream, secondStream] = await Promise.all([
@@ -452,7 +319,7 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
       expect(second.snapshot).toEqual(current);
 
       // 多订阅者共用一条上游：不是每个 HTTP 流各开一条。
-      if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
+      if (canCountSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
 
       // 外部客户端（Herdr App / rodeo）直接写 core 的文档：两条流都收到同一新版本。
       await layoutRpc(core.socketPath, "doc.set", {
@@ -473,9 +340,9 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
 
       // HTTP 流都关闭后 Inbox 仍需要这条共享订阅，最后一位订阅者释放由 hub 单测覆盖。
       await firstStream.close();
-      if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
+      if (canCountSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
       await secondStream.close();
-      if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
+      if (canCountSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
 
       const missing = await client.request("/api/layout/watch", { coreId: "missing-core" });
       expect(missing.status).toBe(404);
@@ -698,7 +565,6 @@ export function defineWorkbenchContract(transport: WorkbenchTransport): void {
         core,
         coreId,
         reference: (address) => ({ environmentId: env.environmentId, coreId, address }),
-        controlOnly: transport.terminalBytes !== undefined,
       };
     });
 
@@ -720,8 +586,6 @@ export function defineWorkbenchContract(transport: WorkbenchTransport): void {
         if (contract.multiClient && transport.multiClient !== true)
           test.skip(true, transport.multiClient);
         if (contract.fixtureOnly) test.skip(!!hc, contract.fixtureOnly);
-        if (contract.terminalBytes && transport.terminalBytes)
-          test.skip(true, transport.terminalBytes);
         const deviation = transport.deviations[contract.id];
         if (deviation) {
           test.info().annotations.push({ type: "偏差", description: deviation });

@@ -15,28 +15,16 @@ import {
   readCell,
 } from "./testing/cells.ts";
 import type { CellReading, Rgb } from "./testing/cells.ts";
-import {
-  PROBE_FONT,
-  PROBE_THEME,
-  mountPane,
-  prerequisites,
-  record,
-  shoot,
-} from "./testing/panes.ts";
+import { PROBE_FONT, PROBE_THEME, mountPane, prerequisites, shoot } from "./testing/panes.ts";
 import type { Pane, Pixels } from "./testing/panes.ts";
 
 let skip: string | undefined;
-let frames: ArrayBuffer[] = [];
 const panes: Pane[] = [];
 
 beforeAll(async () => {
   // 探针 48 列约 480 CSS 像素：视口放宽，截图不被测试 iframe 裁掉。
   await page.viewport(1200, 800);
   skip = await prerequisites();
-  if (skip) return;
-  const recorded = await record([probeScreen()], COLS, ROWS);
-  if (typeof recorded === "string") throw new Error(recorded);
-  frames = recorded.flat();
 });
 
 afterEach(() => {
@@ -147,7 +135,7 @@ async function mountProbe(cursorStyle: "block" | "bar" | "underline", focused: b
     },
   });
   panes.push(pane);
-  for (const frame of frames) pane.push(frame);
+  pane.write(probeScreen());
   await pane.settle();
   if (focused) {
     pane.view.focus();

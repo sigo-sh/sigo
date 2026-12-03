@@ -33,8 +33,6 @@ export type {
   TerminalScroll,
   TerminalSearchOutcome,
   TerminalSearchState,
-  TerminalSelectGesture,
-  TerminalSelectOutcome,
   TerminalView,
   TerminalViewEvents,
   TerminalViewHost,

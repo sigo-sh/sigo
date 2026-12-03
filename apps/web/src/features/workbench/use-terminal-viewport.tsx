@@ -23,6 +23,8 @@ export function useTerminalViewport(registered: boolean, target: string) {
     historyScrollBlocked: undefined,
     canScrollUp: false,
     canScrollDown: false,
+    atHistoryTop: false,
+    historyTrimmed: false,
   });
 
   function scroll(action: HistoryScrollAction) {
@@ -67,10 +69,12 @@ export function useTerminalViewport(registered: boolean, target: string) {
     manager.current = current;
     return {
       rememberReflow: (cols) => current.rememberReflow(cols),
+      historySynced: () => current.historySynced(),
       commitGrid(original) {
         if (original) fittedScale.current = current.setMode("original");
         else current.commitGrid();
       },
+      reveal: () => current.reveal(),
       dispose() {
         current.dispose();
         if (manager.current === current) manager.current = null;
@@ -82,21 +86,10 @@ export function useTerminalViewport(registered: boolean, target: string) {
     fittedScale.current = manager.current?.setMode(mode);
   }
 
-  const reason = state.historyScrollBlocked;
-  const historyNotice =
-    reason === "mode-sync" ? "正在同步终端模式，暂不能回看历史或粘贴。" : undefined;
   const controls = (
     <div
       className={`pointer-events-none absolute inset-x-0 bottom-2 z-10 flex justify-end gap-2 px-4`}
     >
-      {historyNotice && (
-        <p
-          role="status"
-          className="self-center rounded-control bg-surface-card px-2 text-body-sm text-fg-muted"
-        >
-          {historyNotice}
-        </p>
-      )}
       {state.reviewing && (
         <Button
           className="pointer-events-auto"
@@ -124,5 +117,12 @@ export function useTerminalViewport(registered: boolean, target: string) {
       )}
     </div>
   );
-  return { host, viewport, attach, controls };
+  return {
+    host,
+    viewport,
+    attach,
+    controls,
+    atHistoryTop: state.atHistoryTop,
+    historyTrimmed: state.historyTrimmed,
+  };
 }

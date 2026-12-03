@@ -20,6 +20,11 @@ test("包边界拦截私有路径、反向依赖和领域层 React", () => {
   assert.equal(checkBoundary(root, web, "@sigo/access/contract"), null);
 });
 
+test("Vite 资源后缀（?url）按去掉后缀的导出路径检查", () => {
+  assert.equal(checkBoundary(root, web, "@sigo/terminal-vt/ghostty-vt.wasm?url"), null);
+  assert.ok(checkBoundary(root, web, "@sigo/terminal-vt/dist/ghostty-vt.wasm?url"));
+});
+
 test("包边界按包名区分同名部署目录和 context 目录", () => {
   const connector = resolve(root, "contexts/environment/src/infrastructure/relay-connector.ts");
   assert.equal(checkBoundary(root, connector, "@sigo/relay/contract"), null);
@@ -46,11 +51,6 @@ test("桌面主进程不依赖环境服务端入口，只有托管 Companion 的
   assert.equal(checkBoundary(root, main, "@sigo/terminals/contract"), null);
   assert.equal(checkBoundary(root, main, "@sigo/environment/contract"), null);
   assert.equal(checkBoundary(root, hosted, "@sigo/companion/daemon"), null);
-  // 终端 Host 进程只读 core 来源（SIGO-179），其余环境服务照样不行。
-  const terminalHost = resolve(root, "apps/desktop/src/terminal-host-process.ts");
-  assert.equal(checkBoundary(root, terminalHost, "@sigo/environment/server"), null);
-  for (const specifier of ["@sigo/companion/daemon", "@sigo/terminals/server"])
-    assert.ok(checkBoundary(root, terminalHost, specifier), specifier);
 });
 
 test("桌面主进程不持设备钥、不开中继连接：设备侧接入与中继客户端入口只在渲染进程（SIGO-167）", () => {

@@ -4,7 +4,7 @@ import type { Locator, Page } from "@playwright/test";
 export async function requireScreenText(page: Page) {
   const host = await page.waitForFunction(
     () => {
-      const value: unknown = Reflect.get(window, "sigoTerminalHost");
+      const value: unknown = Reflect.get(window, "sigoTerminalScreen");
       if (!value || typeof value !== "object") return null;
       return { screenText: typeof Reflect.get(value, "screenText") === "function" };
     },
@@ -96,7 +96,7 @@ export async function markRowZero(page: Page) {
     // 往返，性能用例在桌面上的回显耗时因此偏大一点（见 SIGO-187 证据偏差）。
     const remote = new WeakMap<HTMLCanvasElement, string>();
     const screenText = (canvas: HTMLCanvasElement) => {
-      const host: unknown = Reflect.get(window, "sigoTerminalHost");
+      const host: unknown = Reflect.get(window, "sigoTerminalScreen");
       const read = host && typeof host === "object" ? Reflect.get(host, "screenText") : undefined;
       if (typeof read !== "function") return "";
       void (read(canvas) as Promise<string | undefined>).then((text) => {

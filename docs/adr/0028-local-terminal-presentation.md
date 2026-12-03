@@ -10,15 +10,15 @@ status: accepted
 
 ## 决定
 
-- **删除终端 Host。** `packages/terminal-host`（Rust napi、差分器、镜像、差分帧 v1/v2、`remote-serve`、`remote-pacer`、预编译工作流）与 Electron 的 Host 进程一并删除。Web 与桌面在**解析 worker** 里跑 wasm 版 libghostty-vt（Host 锁定的同一 Ghostty 提交，`-Demit-lib-vt -Dtarget=wasm32-freestanding`，ReleaseSmall）；移动端继续用原生 `expo-libghostty`，它本来就在本地解析原始字节。SIGO-239 的搜索扩展以同一补丁编进 wasm。模式位、kitty 键盘标志、超链接、OSC 52、标题都从本地 VT 直接读。wasm 内需要一个按行打包导出码位与颜色的接口，避免逐格跨边界调用。
+- **删除终端 Host。** `packages/terminal-host`（Rust napi、差分器、镜像、差分帧 v1/v2、`remote-serve`、`remote-pacer`、预编译工作流）与 Electron 的 Host 进程一并删除。Web 与桌面在**解析 worker** 里跑 wasm 版 libghostty-vt（Host 锁定的同一 Ghostty 提交，`-Demit-lib-vt -Dtarget=wasm32-freestanding`，ReleaseSmall）；移动端继续用原生 `expo-libghostty`，它本来就在本地解析原始字节。SIGO-239 的搜索扩展以同一补丁编进 wasm。模式位、kitty 键盘标志、超链接、OSC 52 都从本地 VT 直接读。2026-12-03 修订（SIGO-282 review）：标题不读本地 VT，用 core 元数据（终端目录的 `title`，侧栏、Tab 栏与窗格标题栏本来就靠它，未挂载的远程终端也有），本地 VT 的标题事件不接；响铃（BEL）也不接，界面没有响铃的呈现，需要提醒的状态已由 Inbox 的「等你处理」走事件流给出，将来要做响铃提示再接。wasm 内需要一个按行打包导出码位与颜色的接口，避免逐格跨边界调用。
 - **一种二进制记录，三端通用。** 终端字节、尺寸、控制与接管事件用同一种二进制记录格式，不经 JSON 或 base64。浏览器经 Companion 的二进制 WebSocket，由解析 worker 直接收，主线程不经手；桌面由托管的 Companion 进程给一条 MessagePort 直达 worker（Companion 未托管、由命令行先起时同浏览器走回环 WebSocket），仍是 [ADR-0014](./0014-one-environment-service-per-computer.md) 的唯一环境服务；中继端到端加密地转发同一种记录；移动端也切到这套记录。
-- **挂载策略。** 本机 core（桌面、回环页面）的终端全部常挂。经中继的电脑：当前 Space 的终端全挂，另按最近访问留 8 个，每台电脑总流量上限 2 MB/s，超出先断最久没看的。Inbox 的状态与摘要仍走事件流，不依赖挂载。点到未挂载的远程终端是全系统唯一的等待：主区保持旧画面，第一屏完整画面到了才当帧切换。
-- **本地历史。** 后台终端保留 2000 行，可见与最近访问的保留 10000 行；必须像 Host 那样去掉 libghostty 默认的字节上限。解析 worker 2–4 个分摊终端，各有内存上限；wasm 内存只增不减，超限时重建该 worker 并重新挂流。滚到本地顶端后用 core 的 `terminal.read lines=N` 补拉，显示为只读的纯文本更早历史（core 不提供按偏移分页）。
-- **尺寸本地先定。** 布局引擎在 TS 本地，为窗口内所有标签算窗格尺寸。这台设备持有输入权的终端，标签在后台也保持其窗格尺寸，所以本机来回切换不 resize。切到别人持有的终端时，当帧本地 reflow 画出，接管与 RESIZE 合成一条记录随已挂的流发出，不等回执；接管代次由服务端单调分配，客户端按 `takeId` 对账，代次确认前输入排队以保字节顺序。程序收到 SIGWINCH 后的重画按普通增量画上。`REPAINT_WAIT`、`/api/terminal/control` 的点击路径调用与场景发布闸门删除。接管语义见 [ADR-0016](./0016-size-follows-attention.md) 的修订。
+- **挂载策略。** 本机 core（桌面、回环页面）的终端全部常挂。经中继的电脑：当前 Space 的终端全挂，另按最近访问留 8 个，每台电脑总流量上限 2 MB/s：客户端开通道时用一条 `budget` 记录声明，Companion 按令牌桶在整条通道上执行，超出时各挂载的输出按到达顺序延后发送，不丢字节、不断流、不卸挂载；当前 Space 单独就超过上限时，画面完整但更新变慢，等流量回落自然追上（不改成断最久没看的，因为断了要重放历史，反而更占带宽）。2026-12-03 修订（SIGO-282 review）：原「超出先断最久没看的」由客户端统计、自行卸载，统计不准且挂卸来回抖，改为上述服务端节流。Inbox 的状态与摘要仍走事件流，不依赖挂载。主区的等待只有两种，都保持旧画面、新画面完整了才当帧切换：点到未挂载的远程终端，等第一屏完整画面；点开本机尺寸仍不一致的终端，等程序按新尺寸重画（SIGO-299 的兜底，≤150 ms，见下文「尺寸本地先定」）。
+- **本地历史。** 后台终端保留 2000 行，可见与最近访问的保留 10000 行；必须像 Host 那样去掉 libghostty 默认的字节上限。解析 worker 2–4 个分摊终端，各有内存上限；wasm 内存只增不减，超限时重建该 worker 并重新挂流。herdr-core 实测只保留约 2630 行（`hc read --lines` 传更大值也只回这些），挂载时按档位重放（可见挂载 10000 行、后台挂载 2000 行，与本地档位同一常量 `TERMINAL_HISTORY_LINES`），可见挂载已覆盖其全部，本地历史就是 core 能给的全部；滚到本地顶端只显示「已是 core 保留的最早输出」，不补拉（SIGO-301 删除了 SIGO-287 的补拉）。core 将来提供更长留存或分页再另行设计。
+- **尺寸本地先定。** 布局引擎在 TS 本地，为窗口内所有标签算窗格尺寸。这台设备持有输入权的终端，标签在后台也保持其窗格尺寸，所以本机来回切换不 resize。2026-12-03 修订（SIGO-299）：本机 core 的常挂终端在窗口几何稳定约 1 s 后按本设备布局预定尺寸（他设备持有的除外），与 herdr-app 的 `fit_hidden_tabs` 同构，首次点开即是新尺寸的完整画面；点开时尺寸仍不一致的保留旧画面等程序重画（≤150 ms）再切，细则见 [ADR-0016](./0016-size-follows-attention.md) 2026-12-03 修订。切到别人持有的终端时，当帧本地 reflow 画出，接管与 RESIZE 合成一条记录随已挂的流发出，不等回执；接管代次由服务端单调分配，客户端按 `takeId` 对账，代次确认前输入排队以保字节顺序。程序收到 SIGWINCH 后的重画按普通增量画上。`REPAINT_WAIT`、`/api/terminal/control` 的点击路径调用与场景发布闸门删除。接管语义见 [ADR-0016](./0016-size-follows-attention.md) 的修订。
 - **React 只管外壳。** 侧栏、Inbox、Tab 栏、窗格标题栏与菜单、对话框、设置留在 React。选中态放在 React 之外的同步 store，每行只订阅「自己是否选中」（原型写入 p50 0.6 ms）。主区的终端内容、光标、选区、滚动、命中测试与输入层不走 React。一次点击在处理函数里同步写 store 并命令画布切场景，React 重渲染跟在后面。
-- **一块画布。** 渲染器沿用 [ADR-0018](./0018-rust-wgpu-terminal-renderer.md) 的 Rust + wgpu crate，输入从差分帧改为直接读解析 worker 共享的 SharedArrayBuffer（行脏位、码位、颜色）。所有窗格画在同一个 OffscreenCanvas、同一个 GPU 上下文、共用字形图集；WebGPU 优先，WebGL2 回退也是单上下文。每窗格一个 WebGL2 设备的旧回退删除。渲染模块不绑线程：先在渲染 worker 提交，若实测侧栏与主区不同帧，改由主线程提交，解析仍留在 worker。
+- **一块画布。** 渲染器沿用 [ADR-0018](./0018-rust-wgpu-terminal-renderer.md) 的 Rust + wgpu crate，输入从差分帧改为直接读解析 worker 共享的 SharedArrayBuffer（行脏位、码位、颜色）。所有窗格画在同一个 OffscreenCanvas、同一个 GPU 上下文、共用字形图集；WebGPU 优先，WebGL2 回退也是单上下文。每窗格一个 WebGL2 设备的旧回退删除。渲染模块不绑线程：先在渲染 worker 提交，若实测侧栏与主区不同帧，改由主线程提交，解析仍留在 worker。2026-12-03 修订：SIGO-290 实测（ScreenCaptureKit 与 CDP 两把尺）worker 提交时画布先于 React 写入选中态独立提交，领先侧栏与 Tab 栏 1–4 帧，主线程提交 12/12 同帧，故**默认改为主线程提交**，worker 提交留作配置项（`sigo:render-thread=worker`）；最终定档以 SIGO-296 的同机 clickbench 为准。2026-12-03 再修订（SIGO-282 review）：worker 提交与 `sigo:render-thread` 已删除，主线程提交是唯一路径；`sigo:debug:render-backend=webgl2` 只作测试与排障入口（e2e 的强制 WebGL2 变体），不是用户设置。
 - **输入。** 按键在主线程编码，模式从 SharedArrayBuffer 读，不跨线程等待；编码后直接写进数据通道。写入按 ≤64 KB 切片，避免同一 worker 内的大写入让其他终端的回显排队。
-- **跨源隔离。** SharedArrayBuffer 需要跨源隔离：Companion 回环页面、静态 Web 站与 Electron 都加 `Cross-Origin-Opener-Policy: same-origin` 与 `Cross-Origin-Embedder-Policy: credentialless`。工作台没有弹窗式登录，不受影响。
+- **跨源隔离。** SharedArrayBuffer 需要跨源隔离：Companion 回环页面、静态 Web 站与 Electron 都加 `Cross-Origin-Opener-Policy: same-origin` 与 `Cross-Origin-Embedder-Policy: require-corp`，自身资源标 `Cross-Origin-Resource-Policy: same-origin`，中继回复标 `cross-origin`。原用 `credentialless`，Safari/WebKit 不支持，SIGO-295 统一改为 require-corp（页面资源全同源，没有需要无凭据加载的跨源资源）。工作台没有弹窗式登录，不受影响。
 
 ## 验收门槛
 
@@ -39,6 +39,7 @@ status: accepted
 
 - 本决定取代 ADR-0017 全文、[ADR-0015](./0015-bounded-terminal-views-across-tabs.md) 全文、ADR-0025 的「点击与呈现」及其发布闸门、[ADR-0026](./0026-relay-screen-takeover.md) 的屏幕隧道（接管改随数据通道），修订 ADR-0018 的输入来源与回退、[ADR-0013](./0013-web-terminal-view-owns-input.md) 中「键鼠编码在 Host」、[ADR-0027](./0027-terminal-image-paste.md) 中「由终端 Host 粘贴路径」（改由客户端经数据通道粘贴）。
 - 「同帧完整呈现」与「不出现新旧混合帧」不再靠发布闸门保证：本机终端已在本地，切换当帧即完整画面；唯一例外是未挂载的远程终端，按上文在旧画面上等待。
-- 客户端内存随终端数增长，预算由历史上限与 worker 重建控制；远程电脑的带宽由挂载策略控制。
+- 客户端内存随终端数增长，预算由历史上限与 worker 重建控制；远程电脑的带宽由挂载策略与 Companion 的通道节流控制。
+- 访问撤销与会话到期由 Companion 推进数据通道（`WorkbenchAccess.watch`），不轮询；通道收到后立即结束，客户端清掉该电脑的画面。
 - 移动端要改传输层，从 JSON 事件流换到二进制记录。
 - 部署要给静态站和 Companion 加跨源隔离头；以后任何跨源嵌入资源都要满足 COEP。

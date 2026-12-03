@@ -14,12 +14,11 @@ case "$(uname -m)" in
   *) echo "当前机器的架构无法用于 macOS 打包。" >&2; exit 1 ;;
 esac
 
-native="../../packages/terminal-host/dist/native/darwin-$arch/terminal-host.node"
-if [[ ! -s "$native" || ! -s ../web/dist/index.html ]]; then
-  echo "缺少终端 Host 或 Web 构建产物，请先使用 Zig 和 Rust 构建桌面依赖。" >&2
+# 桌面没有原生模块（ADR-0028 删除终端 Host 后），只需要 Web 构建产物（含 wasm 版 libghostty-vt 与 wgpu 渲染器）。
+if [[ ! -s ../web/dist/index.html ]]; then
+  echo "缺少 Web 构建产物，请先构建桌面依赖（pnpm exec turbo run build --filter=@sigo/desktop...）。" >&2
   exit 1
 fi
-lipo "$native" -verify_arch "$(uname -m)"
 
 options=()
 case "${SIGO_DESKTOP_SIGNED:-false}" in

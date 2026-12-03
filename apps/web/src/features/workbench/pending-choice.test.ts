@@ -24,7 +24,6 @@ function intent(choice?: WindowSceneTarget): WindowSceneIntent {
 function opening(choice: WindowSceneTarget | undefined, target?: WindowSceneTarget) {
   return pendingChoice({
     phase: "opening",
-    slot: 0,
     request: {
       intent: intent(choice),
       signal: new AbortController().signal,
@@ -36,9 +35,8 @@ function opening(choice: WindowSceneTarget | undefined, target?: WindowSceneTarg
 describe("pendingChoice", () => {
   it("只在准备中返回选择", () => {
     const request = { intent: intent(workspace), signal: new AbortController().signal };
-    expect(pendingChoice({ phase: "published", slot: 0, request })).toBeUndefined();
-    expect(pendingChoice({ phase: "failed", slot: 0, request })).toBeUndefined();
-    expect(pendingChoice({ phase: "idle", slot: 0 })).toBeUndefined();
+    expect(pendingChoice({ phase: "failed", request })).toBeUndefined();
+    expect(pendingChoice({ phase: "idle" })).toBeUndefined();
   });
 
   it("入口没带选择时用解析后的目标；都没有时没有选择", () => {

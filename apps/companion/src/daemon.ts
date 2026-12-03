@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { dirname } from "node:path";
+import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 import { environmentKeyFingerprint, type IssuedTicket } from "@sigo/access/contract";
@@ -25,22 +26,19 @@ import {
   type CoreSource,
 } from "@sigo/environment/server";
 import { InboxMarks, Notifications, PUSH_REGISTRATION_CASCADE } from "@sigo/notifications/server";
-import { readRelayOrigin, RELAY_IMAGE_STREAM_PATH } from "@sigo/relay/contract";
-import {
-  loadTerminalHost,
-  sealHostAttachment,
-  type LoadedTerminalHost,
-} from "@sigo/terminal-host/node";
+import { readRelayOrigin } from "@sigo/relay/contract";
 import {
   AgentProjection,
   HandoffTracker,
   listTerminals,
+  loadProgramResolver,
   readTerminalTail,
   TerminalControl,
   type TerminalTarget,
 } from "@sigo/terminals/server";
 
 import { AccountLinker } from "./account-link.ts";
+import { ownerAccess } from "./api-context.ts";
 import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
 import { handleApi, handleLocalSession, type ApiCaller, type LocalRuntime } from "./http.ts";
 import { acquireInstanceLock, type InstanceLock } from "./instance-lock.ts";
@@ -54,11 +52,13 @@ import {
   TUNNEL_HEADER,
 } from "./loopback.ts";
 import { Onboarding } from "./onboarding.ts";
-import { TerminalImagePastes } from "./terminal-image-paste.ts";
-import { RELAY_IMAGE_REQUEST_TIMEOUT_MS } from "./terminal-image-routes.ts";
-import { TerminalObservationChannels } from "./terminal-observation-channel.ts";
+import {
+  TerminalDataChannels,
+  type OpenChannel,
+  type RecordTransport,
+} from "./terminal-data-channel.ts";
+import { handleRecordsUpgrade } from "./terminal-records-socket.ts";
 import { TerminalReruns } from "./terminal-rerun.ts";
-import { TerminalScreenChannels } from "./terminal-screen-channel.ts";
 import { markLocalEnvironment, WebAssets } from "./web-assets.ts";
 import type { WorkbenchTarget } from "./workbench.ts";
 
@@ -106,6 +106,12 @@ export interface Companion {
   core(signal?: AbortSignal): Promise<CoreReport>;
   /** 这台电脑的环境 id。 */
   environmentId: string;
+  /**
+   * 以本机主人身份在一个进程内传输上打开终端数据通道（SIGO-289：桌面托管时经 MessagePort 直达客户端的数据通道 worker）。
+   * `cookie` 是本机主人会话的 cookie（`名=值`，与这个窗口经 loopback 转发 HTTP 时用的同一个，接管范围一致）；
+   * 不是有效的本机主人会话或正在停止时返回 undefined，调用方关掉传输。
+   */
+  openLocalRecords(cookie: string, transport: RecordTransport): OpenChannel | undefined;
   /** 停止监听和中继连接，中止等待 core 的请求；已开始的 API 收尾后关闭本地存储。 */
   stop(): Promise<void>;
 }
@@ -185,7 +191,16 @@ async function runCompanion(
     fixedSockets
       ? Promise.resolve({ kind: "explicit", sockets: fixedSockets })
       : resolveCoreSource(stateDirectory);
-  const coreSessions = new CoreSessions(fixedSockets ?? coreSocketSource(stateDirectory));
+  // 本机环境的运行状态与结构化诊断日志（SIGO-165 / SIGO-257）：直接接收本机 core 会话状态机的阶段诊断事件。
+  const coreLog = new CoreLog();
+  const resolveProgram = await loadProgramResolver();
+  const coreSessions = new CoreSessions(fixedSockets ?? coreSocketSource(stateDirectory), {
+    persistent: true,
+    environmentId,
+    projection: { resolveProgram },
+    onDiagnostic: (event) => coreLog.record(event),
+    onIdentityChanged: () => abortCoreStreams(),
+  });
   const identity = await loadRelayIdentity(stateDirectory);
   // BootstrapGrant 只认环境此刻所链接的服务和账号；账号解除后不再接受任何 grant（桌面退出登录只清登录会话，不解除链接）。
   const access = new Access(
@@ -225,7 +240,9 @@ async function runCompanion(
           sign: (message) => signEnvironmentMessage(identity.signingKey, message),
         },
   });
-  const layoutWatches = new LayoutWatchHub();
+  const sharedProjection = coreSessions.projection;
+  if (!sharedProjection) throw new Error("Companion requires shared EnvironmentProjection.");
+  const layoutWatches = new LayoutWatchHub(sharedProjection, coreSessions);
   const agents = new AgentProjection(coreSessions, environmentId, (core, signal) =>
     layoutWatches.placements(core, signal),
   );
@@ -273,26 +290,12 @@ async function runCompanion(
     },
   });
   const reruns = new TerminalReruns(coreSessions, environmentId);
-  const observationChannels = new TerminalObservationChannels();
-  // 远程 Host 通道（SIGO-189）：第一次有设备或本机浏览器要屏幕差分时加载内嵌的终端 Host（与桌面同一个原生模块），
-  // 之后复用；加载不了时通道回 503，远端窗格报「终端 Host 不可用」（SIGO-187 起没有带输出的终端流可退）。
-  let terminalHost: LoadedTerminalHost | undefined;
-  function screenHost() {
-    if (!terminalHost) {
-      terminalHost = loadTerminalHost();
-      if (terminalHost.kind === "loaded")
-        console.log(`终端 Host ${terminalHost.info.version} 已加载（${terminalHost.source}）`);
-      else console.warn(`终端 Host 不可用：${terminalHost.reason}`);
-    }
-    return terminalHost;
-  }
-  const screens = new TerminalScreenChannels({
+  // 终端数据通道（SIGO-284，ADR-0028）：本机监听上的二进制 WebSocket，一条通道挂多个终端。
+  const dataChannels = new TerminalDataChannels({
+    coreSessions,
+    environmentId,
     terminalControl,
-    host: screenHost,
-    sealAttachment: (route, scope) =>
-      sealHostAttachment(route, localOwner.credential.secret, scope),
-    sockets: () => coreSessions.sockets(),
-    mayWrite: (scope, terminal) => terminalControl.holdsInput(scope, terminal),
+    shuttingDown: () => shutdown.signal.aborted,
   });
   /** 本机主人（桌面）最近一次报告的离开状态；undefined 是没人报告过（命令行宿主），按离开处理。 */
   let desktopAway: boolean | undefined;
@@ -332,13 +335,13 @@ async function runCompanion(
     for (const controller of coreStreams) controller.abort();
     coreStreams.clear();
   }
-  /** 换了 core 选择：中止连向旧 core 的流，Agent 投影按新来源重连。 */
+  /** 换了 core 选择：中止连向旧 core 的流，重置受管控制会话，Agent 投影按新来源重连。 */
   function switchCore() {
     abortCoreStreams();
+    coreSessions.reset();
     agents.refresh();
   }
   // 本机环境的运行状态（SIGO-165）：经本机主人 API 给桌面窗口与本机浏览器。
-  const coreLog = new CoreLog();
   const localRuntime: LocalRuntime = {
     core: new CoreChoice({
       stateDirectory,
@@ -366,7 +369,6 @@ async function runCompanion(
   let origin = new URL(`http://127.0.0.1:${options.port}`);
   // 本机主人（ADR-0014）：本轮凭据在监听起来后写进状态目录；中继隧道转入的请求凭内存里的隧道密钥识别。
   const localOwner = new LocalOwnerAuth(stateDirectory, options.localSecret);
-  const imagePastes = new TerminalImagePastes(screenHost, () => localOwner.credential.secret);
   const tunnelKey = randomBytes(32).toString("base64url");
   const pageOrigins = readPageOrigins(options.pageOrigins);
   const assetsDirectory =
@@ -387,8 +389,14 @@ async function runCompanion(
 
   /** 本机直连（不是中继隧道）的 API 调用方：只认本实例的本机主人 cookie。 */
   function localCaller(request: IncomingMessage): ApiCaller | undefined {
-    const session = localOwner.session(request.headers.cookie);
-    return session ? { kind: "owner", session, active: () => localOwner.has(session) } : undefined;
+    return localOwnerCaller(request.headers.cookie);
+  }
+
+  function localOwnerCaller(cookie: string | undefined) {
+    const session = localOwner.session(cookie);
+    return session
+      ? { kind: "owner" as const, session, active: () => localOwner.has(session) }
+      : undefined;
   }
 
   function track(handled: Promise<void>, response: ServerResponse) {
@@ -401,15 +409,13 @@ async function runCompanion(
     void guarded.then(() => pendingApi.delete(guarded));
   }
 
-  function serve(request: IncomingMessage, response: ServerResponse, imageStream = false) {
+  function serve(request: IncomingMessage, response: ServerResponse) {
     const refusal = loopbackRefusal(
       { method: request.method, host: request.headers.host, origin: request.headers.origin },
       port,
       pageOrigins,
     );
     const path = request.url ?? "/";
-    if (imageStream !== (path === RELAY_IMAGE_STREAM_PATH))
-      return refuse(response, 404, "not_found");
     if (!path.startsWith("/api/")) {
       if (refusal) {
         for (const [name, value] of Object.entries(API_HEADERS)) response.setHeader(name, value);
@@ -435,7 +441,6 @@ async function runCompanion(
     if (refusal) return refuse(response, 403, refusal);
     let caller: ApiCaller | undefined;
     if (isTunnelRequest(request.headers[TUNNEL_HEADER], tunnelKey)) caller = { kind: "device" };
-    else if (imageStream) return refuse(response, 403, "control_denied");
     else if (path === "/api/local/session") {
       track(handleLocalSession(request, response, localOwner), response);
       return;
@@ -453,11 +458,7 @@ async function runCompanion(
         marks,
         coreSessions,
         terminalControl,
-        observationChannels,
-        screens,
         reruns,
-        imagePastes,
-        imagePasteAvailable: () => imagePastes.available(),
         layoutWatches,
         environmentId,
         repositories,
@@ -473,10 +474,22 @@ async function runCompanion(
     );
   }
   const server = createServer({ requestTimeout: 10_000, headersTimeout: 5_000 }, serve);
-  // Node 的请求体时限按监听器设置。图片流单独监听，仍走同一套中继身份校验和 API。
-  const imageServer = createServer(
-    { requestTimeout: RELAY_IMAGE_REQUEST_TIMEOUT_MS, headersTimeout: 5_000 },
-    (request, response) => serve(request, response, true),
+  server.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) =>
+    handleRecordsUpgrade(request, socket, head, {
+      channels: dataChannels,
+      api: { access, watchCore, origin },
+      refusal: (upgrade) =>
+        loopbackRefusal(
+          // 升级请求按非 GET 核对 Origin：跨站页面不能借本机 cookie 打开数据通道。
+          { method: "UPGRADE", host: upgrade.headers.host, origin: upgrade.headers.origin },
+          port,
+          pageOrigins,
+        ),
+      caller: (upgrade) =>
+        isTunnelRequest(upgrade.headers[TUNNEL_HEADER], tunnelKey)
+          ? { kind: "device" }
+          : localCaller(upgrade),
+    }),
   );
   const projecting = agents.run(shutdown.signal);
   const marking = marks.run(agents, shutdown.signal);
@@ -491,11 +504,7 @@ async function runCompanion(
     },
     shutdown.signal,
   );
-  const closed = Promise.all(
-    [server, imageServer].map(
-      (listener) => new Promise<void>((resolve) => listener.once("close", resolve)),
-    ),
-  ).then(async () => {
+  const closed = new Promise<void>((resolve) => server.once("close", resolve)).then(async () => {
     // 套接字关闭后，已开始的 API 仍可能需要检查访问会话。
     await Promise.allSettled([...pendingApi, notifying, marking, projecting]);
     notifications.close();
@@ -510,20 +519,19 @@ async function runCompanion(
   function stop() {
     if (!shutdown.signal.aborted) {
       shutdown.abort();
-      // 不等 core 回复：进行中的观察、文档读写立即中止，存储和锁随后按时释放。
+      // 不等 core 回复：进行中的观察、文档读写和受管控制会话立即中止，存储和锁随后按时释放。
       abortCoreStreams();
-      imageServer.close();
-      imageServer.closeAllConnections();
+      // 升级后的连接不归 HTTP 服务器管，closeAllConnections 关不到，单独结束。
+      dataChannels.closeAll("shutdown");
+      coreSessions.close();
       server.close();
       server.closeAllConnections();
     }
     return closed;
   }
 
-  let imagePort: number;
   try {
     port = await listenLoopback(server, options.port);
-    imagePort = await listenLoopback(imageServer, 0);
   } catch (error) {
     await stop().catch(() => undefined);
     throw error;
@@ -550,7 +558,7 @@ async function runCompanion(
     relay = current;
     const signal = AbortSignal.any([shutdown.signal, current.signal]);
     void runRelayConnector(
-      { relay: target, environmentId, identity, local: { port, imagePort, origin, tunnelKey } },
+      { relay: target, environmentId, identity, local: { port, origin, tunnelKey } },
       signal,
     ).catch((error: unknown) => {
       if (!signal.aborted) console.error(error);
@@ -586,6 +594,16 @@ async function runCompanion(
     localWorkbenchUrl: () => localWorkbenchUrl(credential, localOwner.issueToken()),
     core: async (signal) => reportCores(await coreSource(), signal),
     environmentId,
+    openLocalRecords(cookie, transport) {
+      if (shutdown.signal.aborted) return undefined;
+      const caller = localOwnerCaller(cookie);
+      if (!caller) return undefined;
+      const owner = ownerAccess(caller, { watchCore });
+      if (dataChannels.authorize(owner, undefined)) return undefined;
+      return dataChannels.open(owner, transport);
+    },
     stop,
   };
 }
+
+export type { OpenChannel, RecordTransport } from "./terminal-data-channel.ts";

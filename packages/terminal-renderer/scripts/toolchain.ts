@@ -1,6 +1,5 @@
 // 渲染器 wasm 构建的工具链：cargo、wasm32-unknown-unknown 目标、与 Cargo.lock 同版本的 wasm-bindgen。
-// 只在构建与 Rust 质量门里用，不进运行时。缺工具链时的本地行为与终端 Host（ADR-0017）一致：
-// 本机跳过并说明（渲染器不可用，终端照常用现有渲染器），CI 一律失败。
+// 只在构建与 Rust 质量门里用，不进运行时。缺工具链时本机跳过并说明（渲染器不可用），CI 一律失败。
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";

@@ -3,7 +3,6 @@ import { useRouter } from "@tanstack/react-router";
 import type { MouseEvent } from "react";
 
 import { computerClient } from "../environment/environment-api.ts";
-import { retryScreenPort } from "../environment/screen-channel.ts";
 import { environmentQuery } from "../environment/use-environment.ts";
 import {
   sameTarget,
@@ -46,7 +45,8 @@ export function useSceneNavigation() {
 
 /** 重选前台目标时沿用实时画面；若另一次切换正在准备，取消它。 */
 export function keepDisplayedScene(scene: WindowSceneHandoff, target: WindowSceneTarget) {
-  const { displayed, phase, request } = scene.snapshot();
+  const { phase, request } = scene.snapshot();
+  const displayed = scene.displayed();
   const current = workspacePosition();
   const alreadyShown =
     target.kind === "workspace"
@@ -56,7 +56,7 @@ export function keepDisplayedScene(scene: WindowSceneHandoff, target: WindowScen
         (!target.tabId || current.tabId === target.tabId) &&
         (!target.paneId || (!current.expanded && current.paneId === target.paneId))
       : !!displayed && sameTarget(displayed, target);
-  if (alreadyShown && (phase === "opening" || phase === "failed")) {
+  if (alreadyShown && (phase === "opening" || phase === "holding" || phase === "failed")) {
     scene.cancel();
     request?.intent.restoreAddress?.();
   }
@@ -79,8 +79,8 @@ export function useOpenScene() {
       resolve(_signal, retry) {
         if (!retry) return target;
         const client = computerClient(workbench, sceneLocation(target).environmentId);
-        return retryScreenPort(client)
-          .then(() => cache.fetchQuery(environmentQuery(client, workbench.host, "terminals")))
+        return cache
+          .fetchQuery(environmentQuery(client, workbench.host, "terminals"))
           .then(() => target);
       },
       async navigate(target) {

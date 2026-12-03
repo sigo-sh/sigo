@@ -7,7 +7,7 @@ use crate::color::{Rgb, Theme};
 use crate::font::FontStack;
 use crate::grid::{Grid, attrs};
 use crate::scene::{CURSOR_INSTANCES, CursorLook, Inputs, Instance, Metrics, Scene, flags, pack};
-use crate::test_frames::{Bytes, DEFAULT};
+use crate::test_screen::{DEFAULT, Screen};
 
 struct Solid;
 
@@ -43,12 +43,11 @@ const METRICS: Metrics = Metrics {
 /// 3 列 2 行：第 0 行「abc」，第 1 行空；光标在 (1, 1)。
 fn grid() -> Grid {
     let mut grid = Grid::new(1, 1);
-    let bytes = Bytes::header(1, 3, 2)
-        .screen((1, 1, 0b011), 0, None, 2)
+    let screen = Screen::new(3, 2)
+        .cursor((1, 1, 0b011), 0)
         .line(0, &[(0, DEFAULT, DEFAULT, &[(1, "a"), (1, "b"), (1, "c")])])
-        .line(1, &[(0, DEFAULT, DEFAULT, &[(1, ""), (1, ""), (1, "")])])
-        .0;
-    grid.apply(&bytes).unwrap();
+        .line(1, &[(0, DEFAULT, DEFAULT, &[(1, ""), (1, ""), (1, "")])]);
+    screen.apply(&mut grid);
     grid
 }
 

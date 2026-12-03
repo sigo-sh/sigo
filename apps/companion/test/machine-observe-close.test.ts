@@ -1,19 +1,21 @@
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createServer, type Server } from "node:net";
+import { createConnection, createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { observeCore } from "@sigo/hc-rpc";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 // SIGO-200 review M4：机器观察流用轮询跟踪尺寸；画面流先关闭时必须立刻停掉轮询，
-// 不能再等一秒或开第二条连接。
+// 不能再等一秒或开第二条连接。计时器换成假时钟、不推进：流能结束就说明没有等轮询间隔；
+// 结束后不留计时器、推进时钟也不开新连接，就说明轮询已停。不看墙钟，负载高时结论不变。
 
 let server: Server | undefined;
 let root: string | undefined;
 
 afterEach(() => {
+  vi.useRealTimers();
   server?.close();
   server = undefined;
   if (root) rmSync(root, { recursive: true, force: true });
@@ -28,7 +30,7 @@ function frame(channel: number, kind: number, data: Buffer): Buffer {
   return Buffer.concat([header, data]);
 }
 
-test("attach 后马上 CLOSE：观察流在 100ms 内结束，不再开轮询连接", async () => {
+test("attach 后马上 CLOSE：观察流不等轮询间隔就结束，不再开轮询连接", async () => {
   root = mkdtempSync(join(tmpdir(), "sigo-observe-close-"));
   const socketPath = join(root, "core.sock");
   let connections = 0;
@@ -86,7 +88,7 @@ test("attach 后马上 CLOSE：观察流在 100ms 内结束，不再开轮询连
   server.listen(socketPath);
   await once(server, "listening");
 
-  const started = Date.now();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
   const events: string[] = [];
   for await (const event of observeCore(
     socketPath,
@@ -95,8 +97,15 @@ test("attach 后马上 CLOSE：观察流在 100ms 内结束，不再开轮询连
     new AbortController().signal,
   ))
     events.push(event.kind);
-  expect(Date.now() - started).toBeLessThan(100);
   expect(events).toEqual(["resize"]);
-  await new Promise((resolve) => setTimeout(resolve, 150));
-  expect(connections).toBe(1);
+  expect(vi.getTimerCount()).toBe(0);
+
+  // 推进过最长轮询间隔后，再开一条探针连接：若轮询还在，会先于探针连上。
+  await vi.advanceTimersByTimeAsync(10_000);
+  vi.useRealTimers();
+  const probe = createConnection(socketPath);
+  await once(probe, "connect");
+  probe.destroy();
+  await vi.waitFor(() => expect(connections).toBe(2));
+  expect(connections).toBe(2);
 });

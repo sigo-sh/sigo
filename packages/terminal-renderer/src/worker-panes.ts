@@ -1,49 +1,66 @@
-// 渲染 Worker 的共用底座：Worker 全局、发回主线程的消息，以及每个窗格在 Worker 里的状态表。
-import type { WebRenderer } from "#wasm";
+// 渲染模块的共用底座：发回窗格使用方的消息，以及每个窗格、每块单画布的状态表。渲染模块跑在主线程（ADR-0028），
+// 消息经 setOutlet 直接回给 client。
+import type { WebRenderer, WebSurface } from "#wasm";
 
-import type { RendererEvent, RendererLook, RendererOverlay } from "./contract.ts";
+import type { RendererEvent, RendererLook, RendererOverlay, SurfacePlacement } from "./contract.ts";
+import type { PaneScreen } from "./worker-screen.ts";
 
-/** Worker 全局里用到的部分（包按 DOM lib 编译，不引入 WebWorker lib 以免两套全局类型冲突）。 */
-interface WorkerScope {
-  addEventListener(type: "message", listener: (event: MessageEvent<unknown>) => void): void;
-  postMessage(message: RendererEvent, transfer?: Transferable[]): void;
-  requestAnimationFrame?: (callback: () => void) => number;
-  fonts?: FontFaceSet;
-}
-
-export const scope = globalThis as unknown as WorkerScope;
-
-/** 一个窗格在 Worker 里的状态。 */
+/** 一个窗格在渲染模块里的状态。 */
 export interface Pane {
   readonly id: number;
   readonly report: boolean;
-  canvas: OffscreenCanvas;
-  capture?: number | undefined;
   renderer: WebRenderer | undefined;
-  /** 渲染器还没建好时换来的画布或尺寸：建好后再用上。 */
-  pendingCanvas: OffscreenCanvas | undefined;
-  pendingSize: { width: number; height: number } | undefined;
   look: RendererLook | undefined;
-  /** 待应用的差分帧与交互图层，按收到的顺序（图层要配合同一时刻的网格尺寸）。 */
-  readonly pending: (ArrayBuffer | RendererOverlay)[];
-  /** 收到的窗格更新数，含 open，跳过文字回读；随 rendered 报回。 */
+  /** 待应用的交互图层，按收到的顺序。 */
+  readonly pending: RendererOverlay[];
+  /** 收到的窗格更新数，含 openOnSurface，跳过文字回读；随 rendered 报回。 */
   received: number;
+  /** 上次报回之后从屏幕 SAB 拉了几次、花了多久。 */
   applied: number;
   applyMs: number;
   dirty: boolean;
-  /** 隐藏时释放了画布像素：换回画布（或改回尺寸）之前不画。 */
-  released: boolean;
   failed: boolean;
   blinkTimer: ReturnType<typeof setInterval> | undefined;
   blinkOn: boolean;
+  /** 屏幕 SAB 输入（SIGO-285）：格子从它读。 */
+  screen: PaneScreen | undefined;
   /** 等这一帧画完再回的读文字请求。 */
   readonly reads: number[];
+  /** 开在哪块单画布上（SIGO-286）。 */
+  readonly surface: number;
+}
+
+/** 一块单画布（SIGO-286）：主区全部窗格画在它上面。 */
+export interface Surface {
+  readonly id: number;
+  target: WebSurface | undefined;
+  /** 画面还没建好时换来的画布或尺寸。 */
+  pendingCanvas: HTMLCanvasElement | undefined;
+  pendingSize: { width: number; height: number } | undefined;
+  /** 这一帧要画的窗格，按 layout 给的顺序。 */
+  placements: readonly SurfacePlacement[];
+  /** 最近一次 layout 的序号（presented 回报它）。 */
+  seq: number;
+  /** 布局变了，要整块重画。 */
+  dirty: boolean;
+  failed: boolean;
 }
 
 export const panes: Map<number, Pane> = new Map();
+export const surfaces: Map<number, Surface> = new Map();
 
-export function post(event: RendererEvent, transfer?: Transferable[]): void {
-  scope.postMessage(event, transfer);
+type Outlet = (event: RendererEvent) => void;
+
+/** client 接上之前没有收消息的一方（client 先 setOutlet 再发消息，这里不会丢事件）。 */
+let outlet: Outlet | undefined;
+
+/** client 接上事件的去处。 */
+export function setOutlet(next: Outlet): void {
+  outlet = next;
+}
+
+export function post(event: RendererEvent): void {
+  outlet?.(event);
 }
 
 export function messageOf(error: unknown): string {

@@ -50,6 +50,10 @@ export interface ProbeReading {
   keys: string;
   tick?: number;
   resizeRedraws?: number;
+  /** 探针收到的 SIGWINCH 次数（真实 core）。 */
+  winches?: number;
+  /** 最近 16 次 SIGWINCH 时的 PTY 行列（`列x行`）。 */
+  winchGrids?: string[];
 }
 
 /** 夹具 t7 上报的 Agent 状态（OSC 7501 的线上事实），让 Inbox 出现一条可标记的条目；真实 core 不支持。 */
@@ -260,7 +264,13 @@ export async function startCore(
         disconnect: () => run("server", "restart"),
         /** 真实 core 看不到订阅连接数；只有协议夹具能给出。 */
         documentSubscribers: () => undefined,
+        dedicatedDocumentSubscribers: () => undefined,
+        reportAgent: undefined,
         setMachineState: undefined,
+        setMachineIdentity: undefined,
+        addMachineTerminal: undefined,
+        targetProbe: undefined,
+        writeTargetOutput: undefined,
         machineAddresses: undefined,
         writeMachineDocument: undefined,
         resizeTerminal: undefined,
@@ -275,9 +285,11 @@ export async function startCore(
   }
 
   let keys = "";
+  const targetKeys = new Map<string, string>();
   let document = { version: 0, value: null as unknown };
   // 订阅了共享文档的连接（SIGO-196）：doc.set 之后给它们发 `event`（只带名字和版本，和 core 一致）。
-  const docSubscribers = new Map<Socket, readonly string[]>();
+  type EventSub = { framed: boolean; channel: number | null };
+  const docSubscribers = new Map<Socket, EventSub & { docs: readonly string[] }>();
   let seq = 0;
   function docMatches(name: string, pattern: string) {
     return pattern.endsWith("*") ? name.startsWith(pattern.slice(0, -1)) : name === pattern;
@@ -293,6 +305,8 @@ export async function startCore(
     title?: string;
     cols?: number;
     rows?: number;
+    exitCode?: number | null;
+    finishedAt?: number | null;
   };
   const extra = extraTerminals.map((terminal, index): FixtureTerminal => ({
     address: `t${index + 8}`,
@@ -304,15 +318,31 @@ export async function startCore(
   }));
   const probeTerminal: FixtureTerminal = { address: "t7", name, state: "live" };
   const terminals: FixtureTerminal[] = [probeTerminal, ...extra];
-  const probeFacts = {
-    foreground: { cwd: "/" },
-    ...(agent && {
+  const agentFacts = new Map<
+    string,
+    {
+      reported: true;
+      status: { state: string; app?: string; kind?: string; msg?: string; title?: string } | null;
+      created_ms: number;
+      status_ms: number | null;
+      turn: number;
+    }
+  >();
+  if (agent) {
+    agentFacts.set("t7", {
       reported: true,
       status: { state: agent.state, app: "fixture", title: name },
       created_ms: agent.createdMs,
       status_ms: agent.statusMs,
       turn: agent.turn,
-    }),
+    });
+  }
+  const terminalAgentFacts = (terminal: FixtureTerminal) => {
+    const facts = agentFacts.get(terminal.address);
+    return {
+      ...(terminal === probeTerminal || facts ? { foreground: { cwd: terminal.cwd ?? "/" } } : {}),
+      ...facts,
+    };
   };
   const runs: FixtureTerminal[] = [];
   // 地址单调递增：rm 之后不复用旧地址，免得新终端顶替刚回收的那个，掩盖回收断言。
@@ -375,7 +405,7 @@ export async function startCore(
   let failures = failRuns;
   let size = { cols: 80, rows: 24 };
   // 每条连接上收画面的那个通道：observe 通道；只开了接管通道的连接（Companion 的 active 流）收在接管通道上。
-  // 终端 Host 在同一条连接上先开 observe 通道、接管时再开 active 通道（SIGO-180），通道号按连接递增。
+  // 客户端在同一条连接上先开 observe 通道、接管时再开 active 通道（SIGO-180），通道号按连接递增。
   const viewers = new Map<Socket, number>();
   function resizeViewers(grid: typeof size) {
     size = grid;
@@ -388,9 +418,73 @@ export async function startCore(
     }
   }
   const sockets = new Set<Socket>();
-  const terminalSubscribers = new Set<Socket>();
-  // 经机器前缀 attach 的连接：目标机断线时要一起断开，客户端的窗格才会显示「终端连接已断开」并停止收输入。
+  const terminalSubscribers = new Map<Socket, EventSub>();
+  function sendEventNotification(socket: Socket, sub: EventSub, payload: object) {
+    if (socket.destroyed) return;
+    const json = JSON.stringify(payload);
+    socket.write(sub.framed ? fixtureFrame(sub.channel ?? 0, 0, Buffer.from(json)) : json + "\n");
+  }
+  function snapshotTerminals() {
+    return [
+      ...terminals.map((terminal) => ({
+        ...terminal,
+        ...terminalAgentFacts(terminal),
+        ...(terminal.state === "finished" && {
+          exit_code: terminal.exitCode ?? 0,
+          ...(terminal.finishedAt != null && { finished_ms: terminal.finishedAt }),
+        }),
+      })),
+      // `hc machine` 的终端也经本机 core 的订阅下发，地址带机器前缀（SIGO-200）；
+      // 远端 core 断开时不列。
+      ...machineState.flatMap((machine) =>
+        machine.state === "connected"
+          ? machine.terminals.map((terminal) => ({
+              address: `${machine.name}/${terminal.address}`,
+              name: terminal.name,
+              state: terminal.state,
+              ...(terminal.cwd && { foreground: { cwd: terminal.cwd } }),
+              ...(terminal.title && { title: terminal.title }),
+              ...(terminal.state === "finished" && {
+                exit_code: terminal.exitCode ?? 0,
+                ...(terminal.finishedAt != null && { finished_ms: terminal.finishedAt }),
+              }),
+            }))
+          : [],
+      ),
+    ];
+  }
+  function broadcastTerminalEvent(type: string, terminal: string, data: unknown) {
+    const payload = {
+      jsonrpc: "2.0",
+      method: "event",
+      params: { seq: ++seq, type, terminal, data },
+    };
+    for (const [subscriber, sub] of terminalSubscribers) {
+      sendEventNotification(subscriber, sub, payload);
+    }
+  }
+  // 经机器前缀 attach 的连接：目标机断线时要一起断开，客户端的窗格才会显示断线并停止收输入。
   const machineViewers = new Map<Socket, string>();
+  /** 每条 viewer socket 对应的完整终端地址（本机如 `t7`，机器如 `alpha/t1`），用于定向输出刷新。 */
+  const viewerAddress = new Map<Socket, string>();
+  function formatMachines() {
+    return machineState.map((machine) => ({
+      name: machine.name,
+      id: machine.id,
+      state: machine.state,
+      since_ms: machine.since,
+      why: machine.why,
+      host: "fixture-machine",
+      // 夹具不代表任何真实 hc 版本：不要写死当前版本，免得升级 hc 后这条事实跟着漂移。
+      version: "0.0.0-fixture",
+      target: "fixture",
+      session: null,
+      temporary: false,
+      via: false,
+      keeps_running_after_logout: null,
+      logout_linger_user: null,
+    }));
+  }
   function paint(socket: Socket) {
     socket.write(
       fixtureFrame(
@@ -412,11 +506,13 @@ export async function startCore(
       docSubscribers.delete(socket);
       terminalSubscribers.delete(socket);
       machineViewers.delete(socket);
+      viewerAddress.delete(socket);
     });
     let framed = false;
     let nextChannel = 1;
     const observeChannels = new Set<number>();
     const activeChannels = new Set<number>();
+    const channelAddress = new Map<number, string>();
     const activeCloses = new Map<number, () => void>();
     let pending = Buffer.alloc(0);
     socket.on("data", async (chunk) => {
@@ -436,7 +532,10 @@ export async function startCore(
         pending = pending.subarray(length + (framed ? 9 : 1));
         if (channel !== 0) {
           if (activeChannels.has(channel) && kind === 0) {
-            keys += payload.toString();
+            const text = payload.toString();
+            keys += text;
+            const addr = channelAddress.get(channel);
+            if (addr) targetKeys.set(addr, (targetKeys.get(addr) ?? "") + text);
             for (const viewer of viewers.keys()) paint(viewer);
           } else if (activeChannels.has(channel) && kind === 3) {
             resizeViewers({
@@ -447,8 +546,19 @@ export async function startCore(
             // 客户端关通道（放开接管、退订）。
             activeChannels.delete(channel);
             observeChannels.delete(channel);
+            channelAddress.delete(channel);
             activeCloses.get(channel)?.();
             activeCloses.delete(channel);
+            const termSub = terminalSubscribers.get(socket);
+            if (termSub?.channel === channel) {
+              terminalSubscribers.delete(socket);
+              socket.write(fixtureFrame(channel, 2, Buffer.alloc(0)));
+            }
+            const docSub = docSubscribers.get(socket);
+            if (docSub?.channel === channel) {
+              docSubscribers.delete(socket);
+              socket.write(fixtureFrame(channel, 2, Buffer.alloc(0)));
+            }
           } else if (activeChannels.has(channel)) {
             // 接管通道上的 credit、焦点、显示信息（FACTS，SIGO-193 格子像素）与自动应答：夹具不处理。
             expect([1, 4, 5, 6]).toContain(kind);
@@ -486,7 +596,13 @@ export async function startCore(
             ...(terminal.cwd ? { cwd: terminal.cwd } : {}),
             ...(terminal.title ? { title: terminal.title } : {}),
             ...(terminal.argv ? { argv: terminal.argv } : {}),
-            ...(terminal === probeTerminal && agent ? { status: probeFacts.status } : {}),
+            ...(terminal.state === "finished" && {
+              exit_code: terminal.exitCode ?? 0,
+              ...(terminal.finishedAt != null && { finished_ms: terminal.finishedAt }),
+            }),
+            ...(!remote && agentFacts.get(terminal.address)?.status
+              ? { status: agentFacts.get(terminal.address)?.status }
+              : {}),
           });
           reply({
             terminals: [
@@ -501,33 +617,14 @@ export async function startCore(
                   : [],
               ),
             ],
-            machines: machineState.map((machine) => ({
-              name: machine.name,
-              id: machine.id,
-              state: machine.state,
-              since_ms: machine.since,
-              why: machine.why,
-              host: "fixture-machine",
-              // 夹具不代表任何真实 hc 版本：不要写死当前版本，免得升级 hc 后这条事实跟着漂移。
-              version: "0.0.0-fixture",
-              target: "fixture",
-              session: null,
-              temporary: false,
-              via: false,
-              keeps_running_after_logout: null,
-              logout_linger_user: null,
-            })),
+            machines: formatMachines(),
           });
+        } else if (method === "machine.list") {
+          reply({ machines: formatMachines() });
         } else if (method === "terminal.run") {
           if (failures > 0) {
             failures -= 1;
-            socket.write(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id,
-                error: { code: -32000, data: { kind: "failed" } },
-              }) + "\n",
-            );
+            fail("failed");
             continue;
           }
           const targetMachine =
@@ -538,13 +635,7 @@ export async function startCore(
             typeof params.on === "string" &&
             (!targetMachine || targetMachine.state !== "connected")
           ) {
-            socket.write(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id,
-                error: { code: -32000, data: { kind: "unavailable" } },
-              }) + "\n",
-            );
+            fail("unavailable");
             continue;
           }
           const terminal: FixtureTerminal = {
@@ -557,8 +648,17 @@ export async function startCore(
           };
           (targetMachine?.terminals ?? terminals).push(terminal);
           if (!targetMachine) runs.push(terminal);
-          reply({
-            address: targetMachine ? `${targetMachine.name}/${terminal.address}` : terminal.address,
+          const fullAddress = targetMachine
+            ? `${targetMachine.name}/${terminal.address}`
+            : terminal.address;
+          reply({ address: fullAddress });
+          broadcastTerminalEvent("created", fullAddress, {
+            address: fullAddress,
+            name: terminal.name,
+            state: terminal.state,
+            ...(terminal.cwd ? { cwd: terminal.cwd } : {}),
+            ...(terminal.title ? { title: terminal.title } : {}),
+            labels: terminal.labels ?? {},
           });
         } else if (method === "terminal.kill" || method === "terminal.rm") {
           const located = locate(params.terminal);
@@ -568,18 +668,26 @@ export async function startCore(
           );
           const terminal = pool[index];
           if (!terminal) {
-            socket.write(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id,
-                error: { code: -32000, data: { kind: "not_found" } },
-              }) + "\n",
-            );
+            fail("not_found");
             continue;
           }
-          if (method === "terminal.kill") terminal.state = "finished";
-          else pool.splice(index, 1);
-          reply(method === "terminal.kill" ? terminal : { removed: terminal.address });
+          const fullAddress = located?.address ?? terminal.address;
+          if (method === "terminal.kill") {
+            terminal.state = "finished";
+            terminal.exitCode = 0;
+            terminal.finishedAt = Date.now();
+            reply(terminal);
+            broadcastTerminalEvent("finished", fullAddress, {
+              exit_code: terminal.exitCode,
+              finished_ms: terminal.finishedAt,
+              reason: "killed",
+              signal: "SIGKILL",
+            });
+          } else {
+            pool.splice(index, 1);
+            reply({ removed: terminal.address });
+            broadcastTerminalEvent("removed", fullAddress, null);
+          }
         } else if (method === "terminal.label") {
           // 停放窗格清共享标签（SIGO-197）：`key=` 移除，其余设置。
           const located = locate(params.terminal);
@@ -591,13 +699,7 @@ export async function startCore(
             ({ address }) => address === (located?.local ?? params.terminal),
           );
           if (!terminal) {
-            socket.write(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id,
-                error: { code: -32000, data: { kind: "not_found" } },
-              }) + "\n",
-            );
+            fail("not_found");
             continue;
           }
           const labels = { ...terminal.labels };
@@ -607,45 +709,19 @@ export async function startCore(
           }
           terminal.labels = labels;
           reply({ address: terminal.address, state: terminal.state, labels });
-          const event = JSON.stringify({
-            jsonrpc: "2.0",
-            method: "event",
-            params: {
-              seq: ++seq,
-              type: "labels",
-              terminal: located?.address ?? terminal.address,
-              data: { labels },
-            },
-          });
-          for (const subscriber of terminalSubscribers) subscriber.write(event + "\n");
+          broadcastTerminalEvent("labels", located?.address ?? terminal.address, { labels });
         } else if (method === "events.subscribe") {
-          // Companion 的 Agent 投影订阅：先给快照，之后转发标签变化。没给 `agent` 时夹具终端不上报状态，
-          // 带前台进程的 live 终端进 Inbox 降级列表（侧栏里打开终端的入口）；给了就作为一条 Agent 条目进 Inbox。
+          // Companion 的共享实时投影与 Agent 投影订阅：支持 framed 独立事件通道（channel >= 1）与 plain 回退。
           // 只订共享文档的订阅（SIGO-196）按 core 的规则给空终端快照，之后每次 doc.set 再发一条 doc 事件。
           const docs = Array.isArray(params.docs) ? (params.docs as string[]) : [];
           const documentOnly = docs.length > 0;
-          if (documentOnly) docSubscribers.set(socket, docs);
-          else terminalSubscribers.add(socket);
+          const eventChannel = framed ? nextChannel++ : null;
+          if (documentOnly) docSubscribers.set(socket, { framed, channel: eventChannel, docs });
+          else terminalSubscribers.set(socket, { framed, channel: eventChannel });
           reply({
-            channel: null,
+            channel: eventChannel,
             seq,
-            terminals: documentOnly
-              ? []
-              : [
-                  { ...probeTerminal, ...probeFacts },
-                  // `hc machine` 的终端也经本机 core 的订阅下发，地址带机器前缀（SIGO-200）；
-                  // 远端 core 断开时不列。
-                  ...machineState.flatMap((machine) =>
-                    machine.state === "connected"
-                      ? machine.terminals.map((terminal) => ({
-                          address: `${machine.name}/${terminal.address}`,
-                          name: terminal.name,
-                          state: terminal.state,
-                          ...(terminal.cwd && { foreground: { cwd: terminal.cwd } }),
-                        }))
-                      : [],
-                  ),
-                ],
+            terminals: documentOnly ? [] : snapshotTerminals(),
           });
         } else if (method === "terminal.get") {
           // 单个终端的事实（重新运行沿用已结束终端的 argv、cwd、名字和 labels）。
@@ -658,13 +734,7 @@ export async function startCore(
             ({ address }) => address === (located?.local ?? params.terminal),
           );
           if (!terminal) {
-            socket.write(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id,
-                error: { code: -32000, data: { kind: "not_found" } },
-              }) + "\n",
-            );
+            fail("not_found");
             continue;
           }
           reply({
@@ -679,7 +749,11 @@ export async function startCore(
             rows: terminal.rows ?? size.rows,
             labels: terminal.labels ?? {},
             keep: false,
-            ...(terminal === probeTerminal && probeFacts),
+            ...(!located?.machine ? terminalAgentFacts(terminal) : {}),
+            ...(terminal.state === "finished" && {
+              exit_code: terminal.exitCode ?? 0,
+              ...(terminal.finishedAt != null && { finished_ms: terminal.finishedAt }),
+            }),
           });
         } else if (method === "machine.exec") {
           const machine =
@@ -687,13 +761,7 @@ export async function startCore(
               ? machineState.find(({ name: label }) => label === params.on)
               : undefined;
           if (typeof params.on === "string" && (!machine || machine.state !== "connected")) {
-            socket.write(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id,
-                error: { code: -32000, data: { kind: "machine_unknown" } },
-              }) + "\n",
-            );
+            fail("machine_unknown");
             continue;
           }
           const result = machine?.exec
@@ -713,13 +781,7 @@ export async function startCore(
               ? machineState.find(({ name: label }) => label === params.on)
               : undefined;
           if (typeof params.on === "string" && (!machine || machine.state !== "connected")) {
-            socket.write(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id,
-                error: { code: -32000, data: { kind: "unavailable" } },
-              }) + "\n",
-            );
+            fail("unavailable");
             continue;
           }
           reply(machine ? (machine.document ?? { version: 0, value: null }) : document);
@@ -730,25 +792,13 @@ export async function startCore(
               ? machineState.find(({ name: label }) => label === params.on)
               : undefined;
           if (typeof params.on === "string" && (!machine || machine.state !== "connected")) {
-            socket.write(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id,
-                error: { code: -32000, data: { kind: "unavailable" } },
-              }) + "\n",
-            );
+            fail("unavailable");
             continue;
           }
           if (machine) {
             const current = machine.document ?? { version: 0, value: null };
             if (params.version !== current.version) {
-              socket.write(
-                JSON.stringify({
-                  jsonrpc: "2.0",
-                  id,
-                  error: { code: -32000, data: { kind: "conflict" } },
-                }) + "\n",
-              );
+              fail("conflict");
               continue;
             }
             machine.document = { version: current.version + 1, value: params.value };
@@ -756,18 +806,12 @@ export async function startCore(
             continue;
           }
           if (params.version !== document.version) {
-            socket.write(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id,
-                error: { code: -32000, data: { kind: "conflict" } },
-              }) + "\n",
-            );
+            fail("conflict");
           } else {
             document = { version: document.version + 1, value: params.value };
             reply({ version: document.version });
             seq += 1;
-            const event = JSON.stringify({
+            const docPayload = {
               jsonrpc: "2.0",
               method: "event",
               params: {
@@ -776,11 +820,49 @@ export async function startCore(
                 terminal: "",
                 data: { name: "herdr-app", version: document.version },
               },
-            });
-            for (const [subscriber, patterns] of docSubscribers)
-              if (patterns.some((pattern) => docMatches("herdr-app", pattern)))
-                subscriber.write(event + "\n");
+            };
+            for (const [subscriber, sub] of docSubscribers)
+              if (sub.docs.some((pattern) => docMatches("herdr-app", pattern)))
+                sendEventNotification(subscriber, sub, docPayload);
+            for (const [subscriber, sub] of terminalSubscribers)
+              sendEventNotification(subscriber, sub, docPayload);
           }
+        } else if (method === "terminal.keys" || method === "terminal.send") {
+          const target = terminals.find(({ address }) => address === params.terminal);
+          if (!target) {
+            fail("not_found");
+            continue;
+          }
+          if (target.state !== "live") {
+            fail("finished");
+            continue;
+          }
+          if (method === "terminal.keys") {
+            const list: unknown = params.keys;
+            if (Array.isArray(list)) {
+              for (const item of list) {
+                if (typeof item === "string") keys += item === "enter" ? "\r" : item;
+              }
+            }
+          } else if (typeof params.text === "string") {
+            keys += `${params.text}\r`;
+          }
+          for (const viewer of viewers.keys()) paint(viewer);
+          reply({ status: null, turn: 0 });
+        } else if (method === "terminal.read") {
+          const located = locate(params.terminal);
+          if (located?.machine && located.machine.state !== "connected") {
+            fail("unavailable");
+            continue;
+          }
+          const terminal = (located?.machine ? located.machine.terminals : terminals).find(
+            ({ address }) => address === (located?.local ?? params.terminal),
+          );
+          if (!terminal) {
+            fail("not_found");
+            continue;
+          }
+          reply({ text: "" });
         } else {
           expect(method).toBe("terminal.attach");
           const attached = locate(params.terminal);
@@ -803,7 +885,7 @@ export async function startCore(
           // 经机器转发时远端 core 不理解 resize 通知：回 false、不主动发 RESIZE，观察方自己跟踪尺寸。
           const remote = Boolean(attached?.machine);
           const notifications = remote ? false : params.observe;
-          // 只有 observe 通道协商尺寸通知；终端 Host 的接管通道（SIGO-180）不带这个字段，等同 false。
+          // 只有 observe 通道协商尺寸通知；接管通道（SIGO-180）不带这个字段，等同 false。
           expect(remote || (params.resize_notifications ?? false) === notifications).toBe(true);
           const channel = nextChannel++;
           if (!params.observe && delayActiveAttach) {
@@ -828,10 +910,14 @@ export async function startCore(
             },
           });
           const grid = Buffer.alloc(4);
+          channelAddress.set(channel, params.terminal);
           if (params.observe) observeChannels.add(channel);
           else activeChannels.add(channel);
           // 收画面的通道：有 observe 通道就用它，否则用这条接管通道（Companion 的 active 流）。
-          if (params.observe || !viewers.has(socket)) viewers.set(socket, channel);
+          if (params.observe || !viewers.has(socket)) {
+            viewers.set(socket, channel);
+            viewerAddress.set(socket, params.terminal);
+          }
           if (!params.observe) resizeViewers({ cols: params.cols, rows: params.rows });
           grid.writeUInt16LE(size.cols);
           grid.writeUInt16LE(size.rows, 2);
@@ -859,9 +945,44 @@ export async function startCore(
     disconnect() {
       for (const subscriber of docSubscribers.keys()) subscriber.destroy();
       docSubscribers.clear();
+      // 通知全量事件订阅方重同步机器目标与终端列表。
+      seq += 1;
+      const missedPayload = {
+        jsonrpc: "2.0",
+        method: "missed",
+        params: { seq, terminals: snapshotTerminals() },
+      };
+      for (const [subscriber, sub] of terminalSubscribers) {
+        sendEventNotification(subscriber, sub, missedPayload);
+      }
     },
-    /** 当前到 core 的文档订阅连接数（断言 HTTP 流关闭后 core 订阅不残留）。 */
-    documentSubscribers: () => docSubscribers.size,
+    /** 当前到 core 的可接收文档事件的订阅数（共享全量事件订阅与独立文档订阅之和）。 */
+    documentSubscribers: () => docSubscribers.size + terminalSubscribers.size,
+    /** 仅统计独立 `events.subscribe({ docs })` 连接数（SIGO-261 接入共享事件源后应为 0）。 */
+    dedicatedDocumentSubscribers: () => docSubscribers.size,
+    /** 更新协议夹具终端的 Agent 状态；`notify !== false` 时同步推送 core 的 `status` 事件（不含 status_ms）。 */
+    reportAgent(
+      address: string,
+      status: { state: string; app?: string; kind?: string; msg?: string; title?: string } | null,
+      options: { turn?: number; statusMs?: number; createdMs?: number; notify?: boolean } = {},
+    ) {
+      const existing = agentFacts.get(address);
+      const next = {
+        reported: true as const,
+        status,
+        created_ms: options.createdMs ?? existing?.created_ms ?? 1_000,
+        status_ms: options.statusMs ?? Date.now(),
+        turn: options.turn ?? (existing?.turn ?? 0) + 1,
+      };
+      agentFacts.set(address, next);
+      if (options.notify !== false) {
+        broadcastTerminalEvent("status", address, {
+          records: {},
+          reported: true,
+          status,
+        });
+      }
+    },
     writeOutput(value: string) {
       for (const [viewer, channel] of viewers)
         viewer.write(fixtureFrame(channel, 0, Buffer.from(value)));
@@ -878,6 +999,16 @@ export async function startCore(
       machine.since = since;
       for (const subscriber of docSubscribers.keys()) subscriber.destroy();
       docSubscribers.clear();
+      // 通知全量事件订阅方重同步机器目标与终端列表。
+      seq += 1;
+      const missedPayload = {
+        jsonrpc: "2.0",
+        method: "missed",
+        params: { seq, terminals: snapshotTerminals() },
+      };
+      for (const [subscriber, sub] of terminalSubscribers) {
+        sendEventNotification(subscriber, sub, missedPayload);
+      }
       // 真实 core 的机器断线会结束转发连接；夹具同样断开该机器的 attach，窗格才会显示断线并停止收输入。
       if (state !== "connected") {
         for (const [viewer, target] of machineViewers) {
@@ -886,6 +1017,61 @@ export async function startCore(
           viewer.destroy();
         }
       }
+    },
+    /** 变更同址/同名机器目标的永久 id（SIGO-259）：验证身份变化不会把旧目标绑定到同址新 core。 */
+    setMachineIdentity(
+      name: string,
+      id: string,
+      options?: {
+        state?: string;
+        since?: number | null;
+        why?: string | null;
+        terminals?: readonly { address: string; name?: string; cwd?: string }[];
+      },
+    ) {
+      const machine = machineState.find((candidate) => candidate.name === name);
+      if (!machine) throw new Error(`Unknown fixture machine: ${name}`);
+      machine.id = id;
+      if (options?.state !== undefined) machine.state = options.state;
+      if (options?.since !== undefined) machine.since = options.since;
+      if (options?.why !== undefined) machine.why = options.why;
+      if (options?.terminals) {
+        machine.terminals = options.terminals.map(machineTerminal);
+      }
+      for (const [viewer, target] of machineViewers) {
+        if (target !== name) continue;
+        machineViewers.delete(viewer);
+        viewer.destroy();
+      }
+      seq += 1;
+      const missedPayload = {
+        jsonrpc: "2.0",
+        method: "missed",
+        params: { seq, terminals: snapshotTerminals() },
+      };
+      for (const [subscriber, sub] of terminalSubscribers) {
+        sendEventNotification(subscriber, sub, missedPayload);
+      }
+    },
+    /** 在夹具机器上新增一个终端（用于模拟断线期间远端变化，恢复后对齐快照）。 */
+    addMachineTerminal(name: string, terminal: { address: string; name?: string; cwd?: string }) {
+      const machine = machineState.find((candidate) => candidate.name === name);
+      if (!machine) throw new Error(`Unknown fixture machine: ${name}`);
+      machine.terminals.push(machineTerminal(terminal));
+    },
+    /** 定向读取某个终端地址（如 `t7`、`alpha/t1`、`beta/t1`）收到的按键 hex。 */
+    targetProbe(address: string): { keys: string } {
+      return { keys: Buffer.from(targetKeys.get(address) ?? "").toString("hex") };
+    },
+    /** 只向附着了指定终端地址的 viewer 推送新画面输出。 */
+    writeTargetOutput(address: string, value: string): number {
+      let sent = 0;
+      for (const [viewer, channel] of viewers) {
+        if (viewerAddress.get(viewer) !== address) continue;
+        viewer.write(fixtureFrame(channel, 0, Buffer.from(value)));
+        sent += 1;
+      }
+      return sent;
     },
     /** 改一个终端的行列：本机终端照 core 的 RESIZE 通知，机器终端只改事实（观察方要自己轮询）。 */
     resizeTerminal(address: string, cols: number, rows: number) {
@@ -1035,6 +1221,12 @@ export async function coreRpc(socketPath: string, method: string, params: object
   }
 }
 
+/**
+ * Playwright 定位用：只选露在前面的元素。工作台按电脑、core 分层常挂（ADR-0028），藏起来的层只用 clip-path
+ * 裁掉、照常排版，`:visible` 仍算它可见；层里后台的 Space、标签则是 `hidden`。接在选择器后面两样都排除。
+ */
+export const SHOWN = ":not([data-layer-hidden] *):visible";
+
 export async function captureScreen(page: Page) {
   await page.addInitScript(() => {
     // 按坐标记下画到 canvas 上的每个字；渲染器清行（整行 fillRect 背景）、清屏（整画布 fillRect）
@@ -1108,12 +1300,13 @@ export async function captureScreen(page: Page) {
       erase(this.canvas, x, y, w, h);
     };
   });
-  return (canvas = page.locator("canvas")) =>
+  // 单画布（ADR-0028）下页面有舞台画布和每窗格的占位画布：默认读露在前面的唯一那个窗格的占位画布。
+  return (canvas = page.locator(`.terminal-viewport canvas${SHOWN}`)) =>
     canvas
       .evaluate(
         async (canvas) => {
           // Rust 渲染器（SIGO-187 起桌面默认）在 Worker 里画，拦不到 fillText：改读它画上的视口文字（常驻开发埋点）。
-          const host: unknown = Reflect.get(window, "sigoTerminalHost");
+          const host: unknown = Reflect.get(window, "sigoTerminalScreen");
           const screenText =
             host && typeof host === "object" ? Reflect.get(host, "screenText") : undefined;
           if (canvas.dataset.painted === undefined && typeof screenText === "function") {

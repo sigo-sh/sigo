@@ -1,4 +1,4 @@
-// 终端观察窗格的连接副作用（SIGO-179 / SIGO-181）：一个 effect 建会话，另两个跟随可见性与画布保留策略。
+// 终端观察窗格的连接副作用：一个 effect 建会话，另一个跟随可见性。
 // 组件只拿会话引用，业务在 terminal-session.ts。
 import type { ControlHolder, TerminalGrid, TerminalReference } from "@sigo/terminals/contract";
 import type { Dispatch, RefObject, SetStateAction } from "react";
@@ -8,7 +8,6 @@ import type { EnvironmentClient } from "../environment/environment-api.ts";
 import type { TakeoverNotice, ViewerConnection, ViewStatus } from "./terminal-session-types.ts";
 import { startTerminalSession, type TerminalSession } from "./terminal-session.ts";
 import type { AttachTerminalViewport } from "./terminal-viewport.ts";
-import { SpaceSwitchContext } from "./use-space-switch.ts";
 import { WindowSceneContext } from "./window-scene.ts";
 
 export interface TerminalConnectionOptions {
@@ -19,23 +18,26 @@ export interface TerminalConnectionOptions {
   connection: RefObject<ViewerConnection | null>;
   visible: boolean;
   preparing: boolean;
-  retainCanvas: boolean;
+  /** 依赖的 core 或机器目标失联（SIGO-257/259）：保留最后一帧、暂停输入。 */
+  coreLost: boolean;
+  /** 这次挂载是失联恢复后的自动重附着：沿用接管仲裁，不抢别的设备持有的输入权（SIGO-257）。 */
+  recovery: boolean;
   fontSize: number;
   fontFamily: string;
   exited: boolean;
   attempt: number;
-  historyKey: string | undefined;
-  viewportKey: string | undefined;
   setAttempt: Dispatch<SetStateAction<number>>;
   setStatus: (status: ViewStatus) => void;
   setGrid: (grid: TerminalGrid | undefined) => void;
   setError: Dispatch<SetStateAction<string>>;
-  setUndelivered: Dispatch<SetStateAction<string | undefined>>;
   setNotice: Dispatch<SetStateAction<TakeoverNotice | undefined>>;
+  /** 恢复门控（SIGO-257）：新首帧与本次输入权就绪前为 true。 */
+  setRecoveryGated?: ((gated: boolean) => void) | undefined;
   reportViewers: (viewers: readonly ControlHolder[]) => void;
+  /** 每画出一屏新画面上报时间（失联横幅展示最后一帧的时间）。 */
+  onFrame?: ((at: number) => void) | undefined;
   attachViewport: AttachTerminalViewport;
   onConnectionEnd: () => void;
-  discardHidden: (() => void) | undefined;
 }
 
 export function useTerminalConnection(
@@ -49,68 +51,63 @@ export function useTerminalConnection(
     connection,
     visible,
     preparing,
-    retainCanvas,
+    coreLost,
+    recovery,
     fontSize,
     fontFamily,
     exited,
     attempt,
-    historyKey,
-    viewportKey,
     setAttempt,
     setStatus,
     setGrid,
     setError,
-    setUndelivered,
     setNotice,
+    setRecoveryGated,
     reportViewers,
+    onFrame,
     attachViewport,
     onConnectionEnd,
-    discardHidden,
   } = options;
   const { environmentId, coreId, address } = reference;
-  const scene = useContext(SpaceSwitchContext);
   const windowScene = useContext(WindowSceneContext);
   const session = useRef<TerminalSession | null>(null);
 
   const preparationAtMount = useEffectEvent(() => preparing);
   const visibilityAtMount = useEffectEvent(() => visible);
-  const retainCanvasAtMount = useEffectEvent(() => retainCanvas);
+  const coreLostNow = useEffectEvent(() => coreLost);
+  const recoveryAtMount = useEffectEvent(() => recovery);
+  const recoveryGatedNow = useEffectEvent((gated: boolean) => setRecoveryGated?.(gated));
+  const onFrameNow = useEffectEvent((at: number) => onFrame?.(at));
   const fontSizeAtMount = useEffectEvent(() => fontSize);
   const fontFamilyAtMount = useEffectEvent(() => fontFamily);
   const exitedAtMount = useEffectEvent(() => exited);
-  const discardHiddenNow = useEffectEvent(() => discardHidden);
-  useEffect(() => {
-    connection.current?.terminal?.setRetainCanvas(retainCanvas);
-  }, [connection, retainCanvas]);
 
-  // 连接与输入（SIGO-179 / SIGO-180）：建连接对象、挂视图、订阅 Host 与 Companion 的控制事件。
+  // 连接与输入：建连接对象、挂视图、挂上数据通道（ADR-0028）。
   useEffect(() => {
     if (!host.current || exitedAtMount()) return;
     const current = startTerminalSession({
       client,
-      scene,
       windowScene,
       reference: { environmentId, coreId, address },
-      viewportKey,
-      historyKey,
       host: () => host.current,
       viewport: () => viewport.current,
       connection,
       visible: () => visibilityAtMount(),
       preparing: () => preparationAtMount(),
-      retainCanvas: () => retainCanvasAtMount(),
+      coreLost: () => coreLostNow(),
+      recovery: recoveryAtMount(),
       fontSize: () => fontSizeAtMount(),
       fontFamily: () => fontFamilyAtMount(),
       setAttempt,
       setStatus,
       setGrid,
       setError,
-      setUndelivered,
       setNotice,
+      setRecoveryGated: (gated) => recoveryGatedNow(gated),
       reportViewers,
+      onFrame: (at) => onFrameNow(at),
       attachViewport,
       onConnectionEnd,
-      ...(discardHiddenNow() && { discardHidden: () => discardHiddenNow() }),
     });
     session.current = current;
     return () => {
@@ -121,15 +118,12 @@ export function useTerminalConnection(
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reportViewers 是 Effect Event，不参与重跑
   }, [
     client,
-    scene,
     windowScene,
     environmentId,
     coreId,
     address,
     attempt,
     onConnectionEnd,
-    historyKey,
-    viewportKey,
     host,
     viewport,
     connection,
@@ -137,15 +131,20 @@ export function useTerminalConnection(
     setStatus,
     setGrid,
     setError,
-    setUndelivered,
     setNotice,
   ]);
 
-  // 可见性：隐藏时暂停推帧、退出输入；显示时恢复（会话自己同步到 Companion）。
+  // 可见性：隐藏时退出输入；显示时获得注意（会话经数据通道接管）。
   const applyVisibility = useEffectEvent(() => session.current?.applyVisibility());
   useLayoutEffect(() => {
     applyVisibility();
   }, [visible, preparing]);
+
+  // core 或机器目标失联：撤掉焦点与未提交的输入（恢复后由上层换 key 重新附着）。
+  const applyCoreLost = useEffectEvent(() => session.current?.applyCoreLost());
+  useEffect(() => {
+    applyCoreLost();
+  }, [coreLost]);
 
   return session;
 }

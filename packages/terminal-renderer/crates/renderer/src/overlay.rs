@@ -155,7 +155,7 @@ const ACTIVE_MATCH_COLORS: SelectionColors = SelectionColors {
     background: Rgb(0xf2, 0xa5, 0x7e),
     foreground: Rgb(0, 0, 0),
 };
-/// 一次最多画的搜索匹配（Host 一次最多回 1000 个，视口里的只是其中一部分）。
+/// 一次最多画的搜索匹配（搜索一次最多回 1000 个，视口里的只是其中一部分）。
 const MAX_MATCHES: usize = 4096;
 
 /// 固定的图层实例：链接 1 条、滚动条 3 块（擦底、轨道、滑块）。预测回显与预编辑每个字另占 2 个（字格、下划线）。
@@ -313,6 +313,7 @@ impl Overlay {
                 attrs: (meta & 0xff) as u8,
                 fg: rgb(fg),
                 bg: rgb(bg),
+                ..Cell::BLANK
             });
         }
         records.finish()?;

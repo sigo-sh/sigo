@@ -4,15 +4,8 @@ import { useRef, useState, type RefObject } from "react";
 
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { readTerminalAutoCopy } from "../settings/terminal-keyboard-preferences.ts";
-import {
-  canRunShortcut,
-  consumeNativePaste,
-  isForwardedHostKey,
-  isShortcutTarget,
-  useShortcut,
-} from "./shortcuts.ts";
-import { pasteTerminalImage } from "./terminal-image-paste.ts";
-import { preferredGrid, type ViewerConnection } from "./terminal-session-types.ts";
+import { canRunShortcut, consumeNativePaste, isShortcutTarget, useShortcut } from "./shortcuts.ts";
+import type { ViewerConnection } from "./terminal-session-types.ts";
 import {
   clipboardEventImage,
   clipboardFailure,
@@ -22,7 +15,6 @@ import {
 const pasteReason: Record<TerminalPasteFailure, string> = {
   inactive: "请先进入当前终端的输入区。",
   composing: "请先结束输入法组字。",
-  "mode-sync": "终端模式正在同步，请稍后再粘贴。",
   empty: "剪贴板中没有可粘贴的纯文本。",
   "unsafe-paste": "未能粘贴。内容含无法安全清理的终端标记，请移除后重试。",
 };
@@ -46,7 +38,6 @@ export function useTerminalClipboard(
 ) {
   const desktop = useDesktopBridge();
   const [hasSelection, setHasSelection] = useState(false);
-  const [modePending, setModePending] = useState(false);
   const clipboard = userTerminalClipboard(desktop);
   const latestPaste = useRef<AbortController | undefined>(undefined);
 
@@ -85,8 +76,7 @@ export function useTerminalClipboard(
     const { signal } = operation;
     const cancel = () => operation.abort();
     viewer.cancelClipboard = cancel;
-    const { terminal, visibilityRevision, inputRevision, control } = viewer;
-    const attachment = viewer.hostFeed?.attachmentProof?.();
+    const { terminal, visibilityRevision, inputRevision } = viewer;
     const originFocus = document.activeElement;
     const originViewport = viewport.current;
     const listen = { signal };
@@ -122,7 +112,6 @@ export function useTerminalClipboard(
         viewer.terminal === terminal &&
         viewer.visibilityRevision === visibilityRevision &&
         viewer.inputRevision === inputRevision &&
-        viewer.inputMode?.() !== "blocked" &&
         isShortcutTarget("paste", target) &&
         (focus === originFocus || focus === document.body || !!viewport.current?.contains(focus))
       );
@@ -149,56 +138,23 @@ export function useTerminalClipboard(
       if (typeof content === "string") {
         release();
         if (!forwardIfText) terminal.paste(content);
-        else if (
-          viewer.hostFeed?.attachmentProof?.() === attachment &&
-          viewer.control?.generation === control?.generation
-        )
-          terminal.tapKey(forwardIfText);
+        else terminal.tapKey(forwardIfText);
         return;
       }
       image = true;
-      if (!attachment || !control) {
+      const local = viewer.localVt;
+      if (!local) {
         reportImage(terminalImageNotice.unavailable);
         return;
       }
-      function prepare() {
-        const element = viewport.current;
-        if (
-          !element ||
-          !current() ||
-          viewer.hostFeed?.attachmentProof?.() !== attachment ||
-          viewer.control?.generation !== control?.generation ||
-          viewer.sceneInput ||
-          viewer.inputMode?.() === "queue" ||
-          terminal.pasteBlocked ||
-          !terminal.pasteMode
-        )
-          return;
-        return {
-          bracketed: terminal.pasteMode === "bracketed",
-          grid: preferredGrid(element, terminal),
-        };
-      }
-      if (!prepare()) {
+      if (!viewport.current || !current() || terminal.pasteBlocked) {
         reportImage(terminalImageNotice.changed);
         return;
       }
-      const result = await pasteTerminalImage(
-        viewer.client,
-        {
-          streamId: control.streamId,
-          generation: control.generation,
-          visibilityRevision,
-          attachment,
-        },
-        content,
-        prepare,
-        signal,
-      );
+      // 图片经数据通道交给 Companion 落盘，路径按输入权代次写入（SIGO-288，ADR-0027）。
+      const result = await local.pasteImage(content, terminal.pasteMode === "bracketed", signal);
       if (!ownsFeedback()) return;
-      // 完成命令发出后断线可能也会中止当前操作，仍要报告其未知结果。
       if (result === "written") reportImage("");
-      else if (result === "unknown") reportImage(terminalImageNotice.unknown);
       else if (!signal.aborted) reportImage(terminalImageNotice.unsent);
     } catch (error) {
       if (signal.aborted || !ownsFeedback()) return;
@@ -210,11 +166,7 @@ export function useTerminalClipboard(
     }
   }
 
-  const pasteBlock: TerminalPasteBlock | undefined = !inputEnabled
-    ? "inactive"
-    : modePending
-      ? "mode-sync"
-      : undefined;
+  const pasteBlock: TerminalPasteBlock | undefined = !inputEnabled ? "inactive" : undefined;
   useShortcut(
     "copy",
     () => {
@@ -235,8 +187,7 @@ export function useTerminalClipboard(
     "paste",
     () => {
       const viewer = connection.current;
-      if (!usable(viewer) || viewer.inputMode?.() === "blocked" || viewer.terminal.pasteBlocked)
-        return false;
+      if (!usable(viewer) || viewer.terminal.pasteBlocked) return false;
       if (!clipboard) {
         report(clipboardFailure("paste", !!desktop, "unavailable"));
         return;
@@ -253,8 +204,6 @@ export function useTerminalClipboard(
 
   function attach(view: TerminalView) {
     setHasSelection(!!view.getSelection());
-    setModePending(view.pasteModePending);
-    const stopMode = view.on("pasteModePending", setModePending);
     const stopPaste = view.on("pasteRejected", (reason) => report(pasteReason[reason]));
     const stopSelection = view.on("selection", (text) => {
       setHasSelection(!!text);
@@ -271,7 +220,7 @@ export function useTerminalClipboard(
     const events = new AbortController();
     const listen = { capture: true, signal: events.signal };
     // Windows 的普通 Ctrl+V 保留文本语义。显式终端粘贴键和菜单仍可选图片。
-    let ctrlPasteKey: "text" | "terminal" | "handled" | undefined;
+    let ctrlPasteKey: "handled" | undefined;
     if (desktop) {
       const windows = /Windows/.test(navigator.userAgent);
       element?.addEventListener(
@@ -294,16 +243,10 @@ export function useTerminalClipboard(
             !canRunShortcut(event)
           )
             return;
-          const local =
-            viewer.client.target.via === "local" && viewer.hostFeed?.isDirect?.() === true;
-          if (local) {
-            ctrlPasteKey = windows ? "text" : isForwardedHostKey(event) ? "terminal" : undefined;
-            return;
-          }
           ctrlPasteKey = "handled";
           event.preventDefault();
           event.stopPropagation();
-          if (event.repeat || viewer.inputMode?.() === "blocked") return;
+          if (event.repeat) return;
           if (!clipboard) return report(clipboardFailure("paste", true, "unavailable"));
           void paste(viewer, () => clipboard.read(), windows ? undefined : event);
         },
@@ -322,15 +265,15 @@ export function useTerminalClipboard(
         if (!usable(viewer) || viewer.terminal !== view || !view.hasFocus()) return;
         const key = ctrlPasteKey;
         ctrlPasteKey = undefined;
-        if (desktop && (consumeNativePaste(event) || key === "terminal" || key === "handled")) {
+        if (desktop && (consumeNativePaste(event) || key === "handled")) {
           event.preventDefault();
           event.stopPropagation();
           return;
         }
         const text = event.clipboardData?.getData("text/plain") ?? "";
-        const image = key === "text" ? undefined : clipboardEventImage(event.clipboardData);
+        const image = clipboardEventImage(event.clipboardData);
         // 桌面原生事件可能只有文本，复制的文件引用由 Electron 的系统剪贴板读取。
-        const readNative = !!desktop && !!clipboard && event.isTrusted && key !== "text" && !image;
+        const readNative = !!desktop && !!clipboard && event.isTrusted && !image;
         if (!image && !readNative) return;
         event.preventDefault();
         event.stopPropagation();
@@ -345,7 +288,6 @@ export function useTerminalClipboard(
       events.abort();
       const viewer = connection.current;
       if (viewer?.terminal === view) viewer.cancelClipboard?.();
-      stopMode();
       stopPaste();
       stopSelection();
     };

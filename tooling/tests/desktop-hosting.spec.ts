@@ -11,8 +11,11 @@ import { launchDesktop } from "./desktop-fixture.ts";
 // 期望值来自独立来源：CSP 原文抄自改动前的私有监听，产物目录外的文件取 `apps/web/package.json` 的真实内容。
 
 const workbench = "sigo-local://workbench/";
-const csp =
+const apiCsp =
   "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; frame-ancestors 'none'; frame-src 'none'; form-action 'self'";
+// SIGO-289：页面与静态文件另放行数据通道的回环 WebSocket（Companion 不由桌面托管时 worker 直连它），并跨源隔离；
+// `/api/` 回复仍是原来的安全头。
+const csp = `${apiCsp}; connect-src 'self' ws://127.0.0.1:*;`;
 // 产物目录（apps/web/dist）的上一级文件：穿越成功就会读到它。
 const outside = readFileSync(
   fileURLToPath(new URL("../../apps/web/package.json", import.meta.url)),
@@ -102,6 +105,8 @@ test("桌面协议直接托管产物：深层路径重新载入仍是工作台�
   expect(home?.status()).toBe(200);
   expect(await home?.headerValue("content-security-policy")).toBe(csp);
   expect(await home?.headerValue("x-content-type-options")).toBe("nosniff");
+  expect(await home?.headerValue("cross-origin-opener-policy")).toBe("same-origin");
+  expect(await home?.headerValue("cross-origin-embedder-policy")).toBe("require-corp");
   await expect(page.getByRole("complementary", { name: "侧栏" })).toBeVisible({ timeout: 20_000 });
 
   // 主进程不监听任何本机 TCP 端口：工作台 API 由协议 handler 转给 utility process 里 Companion 的 loopback 监听（ADR-0014）。
@@ -189,7 +194,7 @@ test("桌面协议直接托管产物：深层路径重新载入仍是工作台�
     expect(reply.status, `${method} ${path}`).toBeLessThan(500);
     expect(reply.type, `${method} ${path}`).not.toMatch(/html/);
     expect(reply.body, `${method} ${path}`).not.toMatch(/<html|<!doctype/i);
-    expect(reply.csp, `${method} ${path}`).toBe(csp);
+    expect(reply.csp, `${method} ${path}`).toBe(apiCsp);
     expect(reply.nosniff, `${method} ${path}`).toBe("nosniff");
   }
 

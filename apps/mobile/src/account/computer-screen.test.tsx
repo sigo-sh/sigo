@@ -1,0 +1,376 @@
+import type { EnvironmentStreamEvent, LocalCoreStatus } from "@sigo/environment/contract";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, type ReactNode } from "react";
+import { createRoot, type Root, type TestInstance } from "test-renderer";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { subscribeMock, listTerminalsMock, listLayoutMock, listDevicesMock } = vi.hoisted(() => ({
+  subscribeMock: vi.fn(),
+  listTerminalsMock: vi.fn(),
+  listLayoutMock: vi.fn(),
+  listDevicesMock: vi.fn(),
+}));
+
+vi.mock("react-native", () => ({
+  BackHandler: { addEventListener: () => ({ remove: () => undefined }) },
+  Pressable: "Pressable",
+  StyleSheet: { create: (styles: object) => styles, hairlineWidth: 1 },
+  Text: "Text",
+  View: "View",
+}));
+
+vi.mock("../platform/theme/useThemeColors.ts", () => ({
+  useThemeColors: () => ({
+    accent: "#000",
+    fg: "#000",
+    fgSubtle: "#000",
+    lineHair: "#000",
+    fillStrong: "#000",
+  }),
+}));
+
+vi.mock("../environment/device-label.ts", () => ({
+  mobileDeviceLabel: () => ({ name: "iPhone", kind: "phone" }),
+}));
+
+const fakeConn = vi.hoisted(() => ({
+  id: "relay:https://example.test|env-1",
+  post: vi.fn(),
+  device: vi.fn(),
+  join: vi.fn(),
+}));
+
+vi.mock("../environment/relay.ts", () => ({
+  relayConnectionFor: () => fakeConn,
+}));
+
+vi.mock("../environment-api.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../environment-api.ts")>();
+  return {
+    ...actual,
+    subscribeEnvironment: subscribeMock,
+    listTerminals: listTerminalsMock,
+    listLayout: listLayoutMock,
+    listDevices: listDevicesMock,
+  };
+});
+
+vi.mock("./terminal-tile.tsx", () => ({ TerminalTile: () => null }));
+
+vi.mock("../ui/index.ts", async () => {
+  const { createElement } = await import("react");
+  return {
+    Callout: ({
+      children,
+      testID,
+      tone,
+    }: {
+      children?: ReactNode;
+      testID?: string;
+      tone?: string;
+    }) => createElement("Text", { testID, tone }, children),
+    Card: "Card",
+    EmptyState: "EmptyState",
+    FormScrollView: "FormScrollView",
+    Icon: "Icon",
+    SettingsGroup: ({ children, caption }: { children?: ReactNode; caption?: string }) =>
+      createElement("View", { caption }, children),
+    SettingsRow: ({ label, sub, testID }: { label?: string; sub?: string; testID?: string }) =>
+      createElement("Text", { testID }, `${label ?? ""} ${sub ?? ""}`),
+    SkeletonList: "SkeletonList",
+  };
+});
+
+import { resetEnvironmentProjectionStores } from "../environment/environment-projection.ts";
+import { AccessRefused } from "../environment/join.ts";
+import { ComputerScreen } from "./computer-screen.tsx";
+
+const LOCAL_OK: LocalCoreStatus = {
+  state: "connected",
+  generation: 1,
+  freshness: "fresh",
+  lastSyncedAt: 1_000,
+};
+
+class StreamDriver {
+  readonly #queue: EnvironmentStreamEvent[] = [];
+  #ended = false;
+  #error: unknown;
+  #wake: (() => void) | undefined;
+
+  push(event: EnvironmentStreamEvent): void {
+    this.#queue.push(event);
+    this.#wake?.();
+  }
+
+  end(): void {
+    this.#ended = true;
+    this.#wake?.();
+  }
+
+  fail(error: unknown): void {
+    this.#error = error;
+    this.#ended = true;
+    this.#wake?.();
+  }
+
+  async *events(signal: AbortSignal): AsyncGenerator<EnvironmentStreamEvent> {
+    const onAbort = () => this.#wake?.();
+    signal.addEventListener("abort", onAbort, { once: true });
+    try {
+      for (;;) {
+        const next = this.#queue.shift();
+        if (next !== undefined) {
+          yield next;
+          continue;
+        }
+        if (signal.aborted) return;
+        if (this.#ended) {
+          if (this.#error !== undefined) throw this.#error;
+          return;
+        }
+        await new Promise<void>((resolve) => {
+          this.#wake = resolve;
+        });
+        this.#wake = undefined;
+      }
+    } finally {
+      signal.removeEventListener("abort", onAbort);
+    }
+  }
+}
+
+function byTestID(renderer: Root, testID: string): TestInstance {
+  const matches = renderer.container.queryAll((el) => el.props.testID === testID);
+  expect(matches).toHaveLength(1);
+  return matches[0] as TestInstance;
+}
+
+function textOf(node: TestInstance): string {
+  return node.children.map((child) => (typeof child === "string" ? child : textOf(child))).join("");
+}
+
+async function flush(turns = 5): Promise<void> {
+  for (let i = 0; i < turns; i += 1) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
+}
+
+describe("ComputerScreen 统一环境投影流与四范围展示", () => {
+  let queryClient: QueryClient;
+
+  beforeEach(() => {
+    resetEnvironmentProjectionStores();
+    subscribeMock.mockReset();
+    listTerminalsMock.mockReset();
+    listLayoutMock.mockReset();
+    listDevicesMock.mockReset();
+    fakeConn.join.mockReset().mockResolvedValue(undefined);
+    listLayoutMock.mockResolvedValue({ version: 1, value: { spaces: [] } });
+    listDevicesMock.mockResolvedValue({
+      policy: { requireApproval: false },
+      devices: [],
+      approvals: [],
+    });
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  });
+
+  afterEach(() => {
+    resetEnvironmentProjectionStores();
+    queryClient.clear();
+  });
+
+  it("消费快照与增量更新目录、区分四范围故障，且稳态绝不轮询 /api/terminals", async () => {
+    const stream = new StreamDriver();
+    subscribeMock.mockImplementation((_conn: unknown, signal: AbortSignal) =>
+      stream.events(signal),
+    );
+
+    const renderer = createRoot({ textComponentTypes: ["Text"] });
+    act(() =>
+      renderer.render(
+        <QueryClientProvider client={queryClient}>
+          <ComputerScreen
+            service={new URL("https://example.test")}
+            environmentId="env-1"
+            computerName="MacBook Pro"
+            active
+            onOpenTerminal={vi.fn()}
+            onLeave={vi.fn()}
+          />
+        </QueryClientProvider>,
+      ),
+    );
+    await flush();
+
+    // 首帧快照：含本机与一台掉线机器目标 alpha
+    stream.push({
+      kind: "snapshot",
+      revision: 1,
+      generation: 1,
+      reason: "initial",
+      localCore: LOCAL_OK,
+      machines: [
+        {
+          id: "machine-a",
+          name: "alpha",
+          sourceCoreId: "core-local",
+          state: "unreachable",
+          freshness: "stale",
+          since: 1_000,
+          why: "ssh closed",
+          host: "alpha",
+          version: "0.1.22",
+        },
+      ],
+      directory: {
+        environmentId: "env-1",
+        name: "MacBook Pro",
+        freshness: "fresh",
+        coreStatus: LOCAL_OK,
+        cores: [
+          {
+            coreId: "core-local",
+            name: "默认 core",
+            freshness: "fresh",
+            terminals: [{ address: "t1", name: "shell", title: "zsh", state: "live" }],
+          },
+          {
+            coreId: "machine-a",
+            name: "alpha",
+            freshness: "stale",
+            machine: {
+              id: "machine-a",
+              name: "alpha",
+              state: "unreachable",
+              since: 1_000,
+              why: "ssh closed",
+              host: "alpha",
+              version: "0.1.22",
+            },
+            terminals: [],
+          },
+        ],
+      },
+    });
+    await flush();
+
+    // 不调用旧的 listTerminals；本机正常、只有 alpha 机器状态行，不挂整台电脑横幅
+    expect(listTerminalsMock).not.toHaveBeenCalled();
+    expect(byTestID(renderer, "space-machine-alpha")).toBeDefined();
+    expect(byTestID(renderer, "unplaced-terminal-core-local-t1")).toBeDefined();
+    expect(
+      renderer.container.queryAll((el) =>
+        String(el.props.testID ?? "").startsWith("computer-banner-"),
+      ),
+    ).toHaveLength(0);
+
+    // 增量添加终端 t2
+    stream.push({
+      kind: "delta",
+      revision: 2,
+      generation: 1,
+      coreId: "core-local",
+      upserts: [{ address: "t2", name: "worker", title: "node", state: "live" }],
+    });
+    await flush();
+    expect(byTestID(renderer, "unplaced-terminal-core-local-t2")).toBeDefined();
+
+    // 目录滞后：显示目录正在同步中性条，保留已有终端列表
+    stream.push({
+      kind: "status",
+      revision: 3,
+      generation: 1,
+      localCore: { ...LOCAL_OK, freshness: "stale" },
+      freshness: "stale",
+    });
+    await flush();
+    expect(textOf(byTestID(renderer, "computer-banner-directory_stale"))).toContain("目录正在同步");
+    expect(byTestID(renderer, "unplaced-terminal-core-local-t1")).toBeDefined();
+
+    // 本机 core 失联：明确切到 local_core 横幅，仍保留目录
+    stream.push({
+      kind: "status",
+      revision: 4,
+      generation: 1,
+      localCore: { ...LOCAL_OK, state: "reconnecting", freshness: "stale" },
+      freshness: "stale",
+    });
+    await flush();
+    expect(textOf(byTestID(renderer, "computer-banner-local_core"))).toContain("本机 core 失联");
+    expect(byTestID(renderer, "unplaced-terminal-core-local-t1")).toBeDefined();
+
+    // 环境传输中断：明确切到 transport 横幅，仍保留目录
+    stream.fail(new Error("relay closed"));
+    await flush();
+    expect(textOf(byTestID(renderer, "computer-banner-transport"))).toContain("环境连接中断");
+    expect(byTestID(renderer, "unplaced-terminal-core-local-t1")).toBeDefined();
+    expect(listTerminalsMock).not.toHaveBeenCalled();
+
+    act(() => renderer.unmount());
+  });
+
+  it("设备授权被撤销后立即停止订阅、清除受保护目录并展示拒绝视图", async () => {
+    const stream = new StreamDriver();
+    subscribeMock.mockImplementation((_conn: unknown, signal: AbortSignal) =>
+      stream.events(signal),
+    );
+    fakeConn.join.mockRejectedValue(new AccessRefused("device_revoked"));
+
+    const renderer = createRoot({ textComponentTypes: ["Text"] });
+    act(() =>
+      renderer.render(
+        <QueryClientProvider client={queryClient}>
+          <ComputerScreen
+            service={new URL("https://example.test")}
+            environmentId="env-1"
+            computerName="MacBook Pro"
+            active
+            onOpenTerminal={vi.fn()}
+            onLeave={vi.fn()}
+          />
+        </QueryClientProvider>,
+      ),
+    );
+    await flush();
+
+    stream.push({
+      kind: "snapshot",
+      revision: 1,
+      generation: 1,
+      reason: "initial",
+      localCore: LOCAL_OK,
+      machines: [],
+      directory: {
+        environmentId: "env-1",
+        name: "MacBook Pro",
+        freshness: "fresh",
+        coreStatus: LOCAL_OK,
+        cores: [
+          {
+            coreId: "core-local",
+            name: "默认 core",
+            freshness: "fresh",
+            terminals: [{ address: "t1", name: "secret-term", title: "", state: "live" }],
+          },
+        ],
+      },
+    });
+    await flush();
+    expect(byTestID(renderer, "unplaced-terminal-core-local-t1")).toBeDefined();
+
+    // 服务端撤销会话后主动关闭流
+    stream.end();
+    await flush(8);
+
+    expect(textOf(byTestID(renderer, "computer-refused"))).toContain("这台手机已在电脑上被撤销");
+    expect(
+      renderer.container.queryAll((el) => el.props.testID === "unplaced-terminal-core-local-t1"),
+    ).toHaveLength(0);
+    expect(subscribeMock).toHaveBeenCalledTimes(1);
+
+    act(() => renderer.unmount());
+  });
+});

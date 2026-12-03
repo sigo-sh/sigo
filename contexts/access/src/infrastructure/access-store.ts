@@ -1,3 +1,4 @@
+import { watch } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 
 import {
@@ -12,6 +13,7 @@ import {
   type PendingApproval,
 } from "../contract.ts";
 import {
+  ACCESS_DATABASE_FILE,
   createSession,
   digest,
   newToken,
@@ -77,9 +79,11 @@ export type GrantRedemptionResult =
 export class AccessStore {
   readonly #db: DatabaseSync;
   readonly #cascades: readonly RevocationCascade[];
+  readonly #directory: string;
   readonly tickets: AddDeviceTickets;
 
   constructor(directory: string, cascades: readonly RevocationCascade[] = []) {
+    this.#directory = directory;
     this.#db = openAccessDatabase(directory, cascades);
     this.#cascades = cascades;
     this.tickets = new AddDeviceTickets(this.#db);
@@ -300,11 +304,31 @@ export class AccessStore {
     });
   }
 
+  /**
+   * 库文件被改动时回调（含别的进程，例如 `sigo devices revoke` 在命令行里打开同一个库撤销）。文件系统通知，
+   * 不轮询；回调可能多发，调用方按库里的现状重新核对。
+   */
+  watchChanges(onChange: () => void): () => void {
+    const watcher = watch(this.#directory, (_event, name) => {
+      if (name?.startsWith(ACCESS_DATABASE_FILE)) onChange();
+    });
+    watcher.unref();
+    return () => watcher.close();
+  }
+
   sessionDevice(session: string): string | undefined {
     const deviceId = this.#db
       .prepare("SELECT device_id FROM sessions WHERE digest = ? AND expires_at > ?")
       .get(digest(session), Date.now())?.device_id;
     return typeof deviceId === "string" ? deviceId : undefined;
+  }
+
+  /** 会话的到期时刻（毫秒）；会话无效时为 undefined。 */
+  sessionExpiresAt(session: string): number | undefined {
+    const expiresAt = this.#db
+      .prepare("SELECT expires_at FROM sessions WHERE digest = ? AND expires_at > ?")
+      .get(digest(session), Date.now())?.expires_at;
+    return typeof expiresAt === "number" ? expiresAt : undefined;
   }
 
   /** 退出：删会话；等待批准的设备取消时一并撤回它的请求。 */

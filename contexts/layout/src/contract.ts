@@ -349,6 +349,10 @@ export function isUnsupportedIntent(body: unknown): boolean {
 export const layoutTargetSchema: z.ZodObject<{
   coreId: z.ZodString;
 }> = z.object({ coreId: id });
+/** `/api/layout/watch` 订阅目标：兼容单 core（`coreId`）与多 core 复用单条连接（`coreIds`）。 */
+export const layoutWatchTargetSchema: z.ZodUnion<
+  readonly [z.ZodObject<{ coreId: z.ZodString }>, z.ZodObject<{ coreIds: z.ZodArray<z.ZodString> }>]
+> = z.union([layoutTargetSchema, z.object({ coreIds: z.array(id).min(1).max(64) })]);
 export const layoutEditSchema: z.ZodObject<{
   coreId: z.ZodString;
   version: z.ZodNumber;
@@ -423,12 +427,14 @@ export const layoutReceiptSchema: z.ZodObject<{
  */
 type LayoutStreamEventSchema = z.ZodObject<{
   kind: z.ZodLiteral<"snapshot">;
+  coreId: z.ZodOptional<z.ZodString>;
   snapshot: typeof layoutSnapshotSchema;
   places: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;
   home: z.ZodOptional<z.ZodString>;
 }>;
 export const layoutStreamEventSchema: LayoutStreamEventSchema = z.object({
   kind: z.literal("snapshot"),
+  coreId: id.optional(),
   snapshot: layoutSnapshotSchema,
   places: z.record(z.string(), z.string().max(4096)).optional(),
   home: z.string().max(4096).optional(),

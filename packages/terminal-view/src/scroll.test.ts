@@ -1,4 +1,3 @@
-import { ScreenMirror } from "@sigo/terminal-host/client";
 import { afterEach, describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 
@@ -44,37 +43,6 @@ function wheelKeys(mounted: Mounted) {
 }
 
 describe("滚动历史", () => {
-  test("帧没有键盘模式时，主屏仍可本地回看并接收普通终端输入", async () => {
-    const mirror = new ScreenMirror(20, 5);
-    mirror.apply({
-      kind: "history",
-      cols: 20,
-      rows: 5,
-      first: 0,
-      oldest: 0,
-      end: 1,
-      reset: true,
-      page: false,
-      lines: [[]],
-    });
-    mirror.apply({
-      kind: "snapshot",
-      cols: 20,
-      rows: 5,
-      cursor: { x: 0, y: 0, visible: true, style: "block" },
-      modes: 0,
-      lines: [],
-    });
-    mounted = await mountForTest({ externalScroll: true, model: mirror, cols: 20, rows: 5 });
-    expect(mounted.view.historyScrollBlocked).toBeUndefined();
-    expect(mounted.view.getScroll()).toEqual({ offset: 0, scrollbackLength: 1 });
-    expect(wheel(mounted, -2).defaultPrevented).toBe(false);
-    expect(mounted.rawInputs).toEqual([]);
-    mounted.view.focus();
-    await userEvent.keyboard("a");
-    expect(mounted.inputs).toEqual([{ kind: "key", data: "a" }]);
-  });
-
   test("主屏开启 Kitty 键盘增强后仍保留历史位置，滚轮交给本地视口", async () => {
     mounted = await mountForTest({ externalScroll: true });
     await fillHistory(mounted);
@@ -103,27 +71,6 @@ describe("滚动历史", () => {
       ["wheel", "repeat"],
       ["key", "release"],
     ]);
-  });
-
-  test("恢复保留视图时扣住快照，旧备用屏和迟到增量均不能决定滚轮路由", async () => {
-    mounted = await mountForTest({ externalScroll: true, initial: "\x1b[?1049h\x1b[>11u" });
-    expect(mounted.view.alternateScreen).toBe(true);
-    mounted.view.setVisible(false);
-    mounted.expectModeSnapshot();
-    mounted.view.setVisible(true);
-    expect(mounted.view.historyScrollBlocked).toBe("mode-sync");
-    expect(wheel(mounted, -1).defaultPrevented).toBe(true);
-    expect(mounted.rawInputs).toEqual([]);
-
-    await mounted.write("\x1b[?1049l");
-    expect(mounted.view.historyScrollBlocked).toBe("mode-sync");
-    expect(wheel(mounted, -1).defaultPrevented).toBe(true);
-    expect(mounted.rawInputs).toEqual([]);
-
-    // 模拟延迟的 Host 快照到达：当前主屏是传统模式，可把滚轮交给本地视口。
-    await mounted.resize(21, 5);
-    expect(mounted.view.historyScrollBlocked).toBeUndefined();
-    expect(wheel(mounted, -1).defaultPrevented).toBe(false);
   });
 
   test("外部滚动区域接管历史滚轮，新增历史仍通知宿主更新滚动范围", async () => {

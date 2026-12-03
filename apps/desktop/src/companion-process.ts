@@ -5,6 +5,7 @@ import { startCompanion } from "@sigo/companion/daemon";
 import { readRelayOrigin } from "@sigo/relay/contract";
 
 import { hostMessageSchema } from "./companion-messages.ts";
+import { serveRecordPort } from "./record-port.ts";
 
 // 桌面托管的 Companion：在 Electron utility process 里运行，关窗后继续在线，退出 App 时由主进程要求停止。
 // core 每次连接前按「HC_SOCKET → 保存的选择 → 本机扫描」重新取；改选经本机主人 API（`/api/core/select`）。
@@ -29,12 +30,23 @@ const started = await startCompanion({
 const companion = started.kind === "started" ? started.companion : undefined;
 if (started.kind === "already_running") post({ kind: "already-running", holder: started.holder });
 
-process.parentPort.on("message", ({ data }: { data: unknown }) => {
+process.parentPort.on("message", ({ data, ports }) => {
   const message = hostMessageSchema.safeParse(data);
-  if (!message.success) return;
-  if (message.data === "stop")
-    void (companion?.stop() ?? Promise.resolve()).then(() => {
-      process.exit(0);
-    });
+  const [port] = ports;
+  if (!message.success) {
+    for (const extra of ports) extra.close();
+    return;
+  }
+  // 数据通道端口（SIGO-289）：终端记录在这条端口与窗口的数据通道 worker 之间直达，主进程不经手。
+  if (message.data !== "stop") {
+    if (!port) return;
+    const { cookie } = message.data;
+    if (!companion) port.close();
+    else serveRecordPort(port, (transport) => companion.openLocalRecords(cookie, transport));
+    return;
+  }
+  void (companion?.stop() ?? Promise.resolve()).then(() => {
+    process.exit(0);
+  });
 });
 if (companion) post("ready");

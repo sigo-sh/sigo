@@ -4,17 +4,21 @@ import {
   CORE_LOG_PATH,
   CORE_SELECT_PATH,
   CORE_STATE_PATH,
+  coreLogEntrySchema,
   coreLogSchema,
   coreSelectReplySchema,
   coreStateSchema,
   ONBOARDING_COMPLETE_PATH,
   ONBOARDING_PATH,
   onboardingStateSchema,
+  type CoreLogEntry,
 } from "@sigo/environment/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { use } from "react";
+import { z } from "zod";
 
 import { reloadPage } from "../account/page-location.ts";
+import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { WorkbenchContext } from "../workbench/workbench-context.ts";
 import { computerClient, type EnvironmentClient } from "./environment-api.ts";
 
@@ -87,14 +91,46 @@ export function useSelectCore() {
   });
 }
 
-/** 连接日志：对话框打开时读，开着时每秒重读，跟上自动重连的结果。 */
+const processLogSchema = z.array(coreLogEntrySchema);
+
+/** 按时间戳升序合并 Companion `/api/core/log` 与桌面主进程（Companion/TerminalHost）诊断日志。 */
+export function mergeDiagnosticLogs(
+  companionEntries: readonly CoreLogEntry[],
+  processEntries: readonly CoreLogEntry[],
+): CoreLogEntry[] {
+  if (!processEntries.length) return [...companionEntries];
+  if (!companionEntries.length) return [...processEntries];
+  return [...companionEntries, ...processEntries].sort((a, b) => a.at - b.at);
+}
+
+/** 连接日志：对话框打开时读，开着时每秒重读，跟上自动重连的结果；桌面壳额外合并 Companion/TerminalHost 主进程日志。 */
 export function useCoreLog(open: boolean) {
   const client = useLocalClient();
+  const bridge = useDesktopBridge();
+  const readProcessLog = bridge?.processLog;
   return useQuery({
     queryKey: localKey(client, "core-log"),
-    queryFn: async ({ signal }) =>
-      coreLogSchema.parse(await post(client, CORE_LOG_PATH, signal)).entries,
-    enabled: open && Boolean(client),
+    queryFn: async ({ signal }) => {
+      const [companionResult, processResult] = await Promise.allSettled([
+        client
+          ? post(client, CORE_LOG_PATH, signal).then((body) => coreLogSchema.parse(body).entries)
+          : Promise.resolve<CoreLogEntry[]>([]),
+        readProcessLog
+          ? readProcessLog().then((raw) => {
+              const parsed = processLogSchema.safeParse(raw);
+              return parsed.success ? parsed.data : [];
+            })
+          : Promise.resolve<CoreLogEntry[]>([]),
+      ]);
+      const companionEntries = companionResult.status === "fulfilled" ? companionResult.value : [];
+      const processEntries = processResult.status === "fulfilled" ? processResult.value : [];
+      // Companion 不可达时若桌面主进程已有退出/重启诊断日志仍正常展示；两者都失败才报错。
+      if (companionResult.status === "rejected" && processEntries.length === 0) {
+        throw companionResult.reason;
+      }
+      return mergeDiagnosticLogs(companionEntries, processEntries);
+    },
+    enabled: open && Boolean(client || readProcessLog),
     retry: false,
     gcTime: 0,
     refetchInterval: 1_000,

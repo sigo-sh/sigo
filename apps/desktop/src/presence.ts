@@ -1,3 +1,4 @@
+import type { CorePowerEventKind } from "@sigo/environment/contract";
 import type { HandoffPresence } from "@sigo/terminals/contract";
 
 /** 系统空闲状态（与 Electron `powerMonitor.getSystemIdleState` 同值）。 */
@@ -23,10 +24,12 @@ function awayIn(state: IdleState) {
  * 为 idle / locked 算离开、恢复 active 算回来。空闲状态只在它自己变化时生效，不会盖掉锁屏 / 解锁事件的结论。
  * 唤醒时按当时的空闲状态重新核对：没设锁屏的睡眠唤醒后不会有解锁事件，空闲状态也一直是 active。
  * 起步时按当时的空闲状态报一次（启动时电脑可能已空闲或锁屏），之后只在离开状态翻转时回调。
+ * 可选的 `onPower` 每次收到系统 `suspend` / `resume` 都会通知，供 Companion 暂停心跳并在唤醒后主动复核本机 core。
  */
 export function trackPresence(
   onChange: (presence: HandoffPresence) => void,
   idleState: () => IdleState,
+  onPower?: (event: CorePowerEventKind, at: number) => void,
 ): Presence {
   let idle = idleState();
   // 查不到空闲状态（unknown）时按在场起步：工作台刚打开，通常有人在用。
@@ -43,9 +46,13 @@ export function trackPresence(
   };
   return {
     lockScreen: () => report(true),
-    suspend: () => report(true),
+    suspend: () => {
+      onPower?.("suspend", Date.now());
+      report(true);
+    },
     unlockScreen: () => report(false),
     resume: () => {
+      onPower?.("resume", Date.now());
       idle = idleState();
       apply(idle);
     },

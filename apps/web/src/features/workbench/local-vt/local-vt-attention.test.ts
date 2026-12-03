@@ -1,0 +1,107 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ViewerConnection } from "../terminal-session-types.ts";
+import type { LocalMount, LocalMountEvent } from "./local-channel.ts";
+import { LocalVtAttention } from "./local-vt-attention.ts";
+
+type ControlEvent = Extract<LocalMountEvent, { t: "control" }>;
+
+function control(owner: ControlEvent["owner"], takeId = 0, take: ControlEvent["take"] = "none") {
+  return {
+    t: "control",
+    mountId: 1,
+    epoch: 1,
+    takeId,
+    take,
+    owner,
+    ...(owner === "other" && { holder: { kind: "computer" as const } }),
+    viewers: [],
+  } as ControlEvent;
+}
+
+/** 一个可见、已排好版的窗格：接管只看 `mount.take` 有没有被调用。 */
+function setup(recovery: boolean) {
+  let nextTake = 0;
+  const mount = {
+    take: vi.fn(() => (nextTake += 1)),
+    setVisible: vi.fn(),
+    resize: vi.fn(),
+  } as unknown as LocalMount & { take: ReturnType<typeof vi.fn> };
+  const viewport = document.createElement("div");
+  Object.defineProperty(viewport, "clientWidth", { value: 800 });
+  const viewer = {
+    visible: true,
+    painted: false,
+    terminal: { cellSize: { width: 8, height: 16 }, cols: 80, rows: 24, setVisible: vi.fn() },
+  } as unknown as ViewerConnection;
+  const gated: boolean[] = [];
+  const attention = new LocalVtAttention({
+    viewer,
+    signal: new AbortController().signal,
+    viewport: () => viewport,
+    host: () => null,
+    setError: vi.fn(),
+    setNotice: vi.fn(),
+    reportViewers: vi.fn(),
+    recovery,
+    setRecoveryGated: (value) => gated.push(value),
+    mount: () => mount,
+    pty: () => ({ cols: 80, rows: 24 }),
+    drawn: () => ({ cols: 80, rows: 24 }),
+    reportReady: vi.fn(),
+  });
+  attention.followLayout({ cols: 100, rows: 30 });
+  return { attention, mount, viewer, gated };
+}
+
+describe("LocalVtAttention 恢复门控（SIGO-257，移植到数据通道）", () => {
+  beforeEach(() => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("非恢复挂载获得注意即接管", () => {
+    const { attention, mount, gated } = setup(false);
+    attention.claim(true);
+    expect(mount.take).toHaveBeenCalledExactlyOnceWith(100, 30);
+    expect(gated).toEqual([]);
+  });
+
+  it("恢复期间别的设备持有输入权时不抢，画面与控制状态到齐后解除门控", () => {
+    const { attention, mount, viewer, gated } = setup(true);
+    expect(gated).toEqual([true]);
+    // 控制状态未到：获得注意先留着，不接管。
+    attention.claim(true);
+    expect(mount.take).not.toHaveBeenCalled();
+
+    attention.control(control("other"));
+    expect(mount.take).not.toHaveBeenCalled();
+    // 首帧未画出：门控仍在。
+    expect(gated).toEqual([true]);
+
+    viewer.painted = true;
+    attention.claim(true);
+    expect(mount.take).not.toHaveBeenCalled();
+    expect(gated).toEqual([true, false]);
+
+    // 门控解除后用户再输入才接管。
+    attention.takeForInput();
+    expect(mount.take).toHaveBeenCalledTimes(1);
+  });
+
+  it("恢复期间无人持有时，第一份控制状态到达后兑现留着的接管，回执后解除门控", () => {
+    const { attention, mount, viewer, gated } = setup(true);
+    viewer.painted = true;
+    attention.claim(true);
+    expect(mount.take).not.toHaveBeenCalled();
+
+    attention.control(control("none"));
+    expect(mount.take).toHaveBeenCalledExactlyOnceWith(100, 30);
+    // 接管在途：门控不解除。
+    expect(gated).toEqual([true]);
+
+    attention.control(control("self", 1, "taken"));
+    expect(attention.ownsInput()).toBe(true);
+    expect(gated).toEqual([true, false]);
+  });
+});

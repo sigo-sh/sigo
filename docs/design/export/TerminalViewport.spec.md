@@ -22,8 +22,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| state=latest / history / fit / original / fullscreen | desktop | partial | 7 |
-| state=latest / history / fit / original / fullscreen | web | partial | 7 |
+| state=latest / history / fit / original / fullscreen | desktop | partial | 8 |
+| state=latest / history / fit / original / fullscreen | web | partial | 8 |
 
 状态截图（运行 `pnpm design:render TerminalViewport` 生成到 `docs/design/export/TerminalViewport/`，2×，不提交）：
 

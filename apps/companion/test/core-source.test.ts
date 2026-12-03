@@ -220,18 +220,34 @@ test("本机主人经 API 改选 core：保存选择，目录改读新 core，�
   expect((after.body as { cores: { coreId: string }[] }).cores.map(({ coreId }) => coreId)).toEqual(
     ["second-core"],
   );
-  expect((await api("/api/core/log")).body).toEqual({
-    entries: [
-      {
-        at: expect.any(Number) as unknown,
+  const logBody = (await api("/api/core/log")).body as {
+    entries: {
+      at: number;
+      kind: string;
+      detail: string;
+      scope?: string;
+      stage?: string;
+      outcome?: string;
+    }[];
+  };
+  expect(logBody.entries.some((entry) => entry.kind === "unreachable")).toBe(false);
+  const selectedIndex = logBody.entries.findIndex(
+    (entry) => entry.kind === "selected" && entry.detail === second,
+  );
+  expect(selectedIndex).toBeGreaterThan(0);
+  expect(logBody.entries.slice(0, selectedIndex).some((entry) => entry.kind === "connected")).toBe(
+    true,
+  );
+  // 改选后再读目录：连上新 core 另记一条结构化连接记录。
+  expect(logBody.entries.slice(selectedIndex + 1)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
         kind: "connected",
-        detail: expect.stringContaining("2 个终端") as unknown,
-      },
-      { at: expect.any(Number) as unknown, kind: "selected", detail: second },
-      // 改选后再读目录：连上新 core 另记一条。
-      { at: expect.any(Number) as unknown, kind: "connected", detail: `${second} · 1 个终端` },
-    ],
-  });
+        scope: "local_core",
+        detail: expect.stringContaining(second) as unknown,
+      }),
+    ]),
+  );
 });
 
 test("HC_SOCKET 指定 core 时改选被拒（explicit），不写选择", async () => {

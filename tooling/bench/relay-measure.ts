@@ -1,7 +1,6 @@
-import { expectOk, readJson, type EnvironmentReply } from "@sigo/access/client";
-import { controlReceiptSchema } from "@sigo/terminals/contract";
+import { encodeTerminalRecord } from "@sigo/terminals/contract";
 
-import { findProbe, type Connection } from "./relay-connection.ts";
+import { findProbe, type Connection, type RecordsLink } from "./relay-connection.ts";
 import { ProbeStream, recordBytes, recordCount, type OutputPhase } from "./relay-probe-stream.ts";
 
 const echoCount = 200;
@@ -22,11 +21,8 @@ function statistics(samples: readonly number[]) {
   };
 }
 
-async function* textChunks(reply: EnvironmentReply) {
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  for await (const chunk of reply.chunks()) yield decoder.decode(chunk, { stream: true });
-  yield decoder.decode();
-}
+/** 每条数据通道只挂这一个终端。 */
+const MOUNT_ID = 1;
 
 async function openTerminal(open: OpenClient, name: string, first: boolean, signal: AbortSignal) {
   const startedAt = performance.now();
@@ -38,16 +34,24 @@ async function openTerminal(open: OpenClient, name: string, first: boolean, sign
   try {
     const connection = await open(active, first);
     const reference = await findProbe(connection, name, active);
-    const proof = await connection.proof("observe", active);
-    const reply = await expectOk(
-      await connection.post("/api/observe", { ...proof, reference }, active),
+    // 终端数据通道（ADR-0028）：挂载只要当前屏幕（不带 core 历史），与原观察流的首屏一致。
+    const link = await connection.records(active);
+    active.addEventListener("abort", () => link.close(), { once: true });
+    stream = new ProbeStream(link.chunks, MOUNT_ID);
+    await link.send(
+      encodeTerminalRecord({
+        kind: "mount",
+        mountId: MOUNT_ID,
+        visible: true,
+        reference,
+        screenOnly: true,
+      }),
     );
-    stream = new ProbeStream(textChunks(reply));
     const firstFrame = await stream.wait(() => stream?.firstFrameAt, active);
     const opened = stream;
     return {
       stream,
-      connection,
+      link,
       firstFrameMs: firstFrame - startedAt,
       async stop() {
         close.abort();
@@ -63,25 +67,28 @@ async function openTerminal(open: OpenClient, name: string, first: boolean, sign
   }
 }
 
-async function takeControl(connection: Connection, stream: ProbeStream, signal: AbortSignal) {
-  const { streamId, generation } = await stream.wait(() => stream.control, signal);
-  const receipt = controlReceiptSchema.parse(
-    await readJson(
-      await expectOk(
-        await connection.post(
-          "/api/terminal/control",
-          { streamId, generation, grid: { cols: 80, rows: 24 } },
-          signal,
-        ),
-      ),
-    ),
+/** 接管加 RESIZE 合成一条 take 记录；回执带上新的 epoch，之后按它写输入记录。 */
+async function takeControl(link: RecordsLink, stream: ProbeStream, signal: AbortSignal) {
+  await stream.wait(() => stream.control, signal);
+  const takeId = 1;
+  await link.send(
+    encodeTerminalRecord({ kind: "take", mountId: MOUNT_ID, takeId, cols: 80, rows: 24 }),
   );
+  const receipt = await stream.wait(() => stream.takes.get(takeId), signal);
+  if (receipt.take !== "taken") throw new Error(`接管失败：${receipt.take}。`);
+  const { epoch } = receipt;
+  let seq = 1;
   return async (key: string, inputSignal: AbortSignal) => {
-    const command = { kind: "data", data: Buffer.from(key, "ascii").toString("base64") };
-    const reply = await expectOk(
-      await connection.post("/api/terminal/input", { streamId, ...receipt, command }, inputSignal),
+    inputSignal.throwIfAborted();
+    await link.send(
+      encodeTerminalRecord({
+        kind: "input",
+        mountId: MOUNT_ID,
+        epoch,
+        seq: seq++,
+        data: Buffer.from(key, "ascii"),
+      }),
     );
-    await reply.discard();
   };
 }
 
@@ -179,9 +186,9 @@ export async function measureRelay(open: OpenClient, name: string, signal: Abort
   await first.stop();
   const live = await openTerminal(open, name, false, signal);
   try {
-    const { connection, stream } = live;
+    const { link, stream } = live;
     const send = await takeControl(
-      connection,
+      link,
       stream,
       AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
     );

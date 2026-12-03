@@ -26,8 +26,11 @@ hdiutil detach "$mount"
 attached=false
 
 lipo "$app/Contents/MacOS/Sigo" -verify_arch "$(uname -m)"
-host="$app/Contents/Resources/app.asar.unpacked/node_modules/@sigo/terminal-host"
-lipo "$host/dist/native/darwin-$(node -p 'process.arch')/terminal-host.node" -verify_arch "$(uname -m)"
+# 不应再有解包的原生模块：终端 Host 已删除（ADR-0028）。
+if [[ -e "$app/Contents/Resources/app.asar.unpacked" ]]; then
+  echo "DMG 里不应再有 app.asar.unpacked（原生模块）。" >&2
+  exit 1
+fi
 codesign --verify --deep --strict "$app"
 if [[ "${SIGO_DESKTOP_SIGNED:-false}" == true ]]; then
   xcrun stapler validate "$app"
@@ -36,4 +39,4 @@ fi
 
 SIGO_TEST_DESKTOP=1 SIGO_TEST_DESKTOP_EXECUTABLE="$app/Contents/MacOS/Sigo" \
   pnpm exec playwright test --config tooling/tests/playwright.config.ts --project=desktop \
-  tooling/tests/desktop-terminal-host.spec.ts -g '渲染端经端口收到 Host'
+  tooling/tests/desktop-hosting.spec.ts -g '桌面协议直接托管产物'

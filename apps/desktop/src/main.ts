@@ -7,6 +7,7 @@ import {
   DESKTOP_WORKBENCH_HOST,
   DESKTOP_WORKBENCH_SCHEME,
 } from "@sigo/accounts/contract";
+import { CORE_POWER_PATH, type CorePowerEventKind } from "@sigo/environment/contract";
 import { readRelayOrigin } from "@sigo/relay/contract";
 import type { HandoffPresence } from "@sigo/terminals/contract";
 import {
@@ -31,10 +32,11 @@ import { watchPresence } from "./desktop-presence.ts";
 import { readDevWorkbench, serveDevPage } from "./dev-workbench.ts";
 import { externalLinkTarget } from "./external-links.ts";
 import { launchedAtLogin, LoginItem } from "./login-item.ts";
+import { DesktopProcessLog } from "./process-log.ts";
 import { QuitGuard } from "./quit-guard.ts";
 import { forgetLegacyDeviceKeys, issueRelayGrant, readRelayCredential } from "./relay-account.ts";
 import { createDesktopShortcutMenu, shortcutChannels } from "./shortcuts.ts";
-import { TerminalHostProcess, terminalHostChannels } from "./terminal-host.ts";
+import { TerminalRecords, terminalRecordsChannels } from "./terminal-records.ts";
 import { SigoTray, trayStatus } from "./tray.ts";
 import { WorkbenchAssets } from "./workbench-assets.ts";
 import { isApiPath } from "./workbench-paths.ts";
@@ -133,8 +135,17 @@ if (!app.requestSingleInstanceLock()) {
     });
 }
 
+function testRestartDelay(envName: string): number | undefined {
+  if (app.isPackaged) return undefined;
+  const raw = process.env[envName];
+  if (!raw) return undefined;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed > 0 && parsed <= 30_000 ? parsed : undefined;
+}
+
 async function start() {
   const stateDirectory = process.env.SIGO_STATE_DIR || join(homedir(), ".sigo");
+  const companionRestartDelayMs = testRestartDelay("SIGO_TEST_COMPANION_RESTART_MS");
 
   // 当前工作台窗口；托管状态等回调可能在窗口打开前同步触发，先声明。
   let window:
@@ -154,6 +165,9 @@ async function start() {
       console.error(error);
     }
   }
+  // 桌面主进程结构化诊断日志：记录 Companion 退出与重启恢复，经 IPC 与 Companion 日志合并展示。
+  const processLog = new DesktopProcessLog();
+
   // Companion 在 utility process 里常驻：关窗后仍在线，退出 App 时先让它优雅停止。
   const companion = new CompanionHost(
     fileURLToPath(new URL("./companion-process.js", import.meta.url)),
@@ -164,8 +178,10 @@ async function start() {
         // Companion 重启或换了宿主后不记得桌面的离开状态：按最近一次重新报告（窗口自己补报焦点）。
         if (companion.serving && presence) reportPresence(presence);
       },
+      onDiagnostic: (event) => processLog.recordCompanion(event),
       // 命令行的 Companion 先在运行：经状态目录里的本机凭据确认，直接连它，不起子进程抢锁。
       probe: (signal) => findServingCompanion(stateDirectory, signal),
+      ...(companionRestartDelayMs !== undefined && { restartDelayMs: companionRestartDelayMs }),
     },
   );
   // 一台电脑一个环境服务（ADR-0014）：工作台窗口与主进程都是 Companion 的本机主人客户端，主进程不持有环境状态。
@@ -200,20 +216,17 @@ async function start() {
     presence = report;
     hostRequest("/api/handoff/presence", report).catch((error: unknown) => console.error(error));
   }
+  /** 通知 Companion 系统睡眠/唤醒，暂停心跳并在唤醒后立即复核本机 core 会话（SIGO-257）。 */
+  function reportCorePower(event: CorePowerEventKind, at: number) {
+    hostRequest(CORE_POWER_PATH, { event, at }).catch((error: unknown) => console.error(error));
+  }
   // 开发模式不托管第二个 Companion：它会和开发入口的 Companion 抢状态目录（开发 Companion 重启的间隙）。
   if (!dev) void companion.launch();
-  // 终端 Host（ADR-0017）：独立的 utility process，开发模式也启动；主进程只在开窗时交接端口。
-  const terminalHost = new TerminalHostProcess(
-    fileURLToPath(new URL("./terminal-host-process.js", import.meta.url)),
-    (target) =>
-      window?.view.webContents === target ? window.companion.newHostAttachmentScope() : undefined,
-  );
   // 所有退出路径（托盘、应用菜单、Dock、Cmd+Q）：在线时先确认，再停掉 Companion 放行。
   const quitGuard = new QuitGuard({
     needsConfirmation: () => tray?.status.kind === "online",
     beforeExit: () => companion.stop(),
   });
-  app.once("will-quit", () => terminalHost.stop());
 
   // 开机启动开关：用户没改过时随账号走，登录开、退出关。
   const loginItem = new LoginItem({
@@ -264,6 +277,18 @@ async function start() {
   desktopSession.setPermissionCheckHandler((_contents, permission, origin) =>
     grantsWorkbenchPermission(permission, origin, isWorkbench),
   );
+  // 终端数据通道（ADR-0028，SIGO-289）：托管时经 MessagePort 直达 Companion，未托管时 worker 直连回环 WebSocket；
+  // 主进程只交接端口或补握手 cookie，不经手终端字节。
+  const records = new TerminalRecords({
+    openHosted: (port, cookie) => companion.openRecords(port, cookie),
+    window: () =>
+      window && {
+        contents: window.view.webContents,
+        owner: window.companion,
+        lifetime: window.lifetime.signal,
+      },
+  });
+  records.install(desktopSession);
   desktopSession.protocol.handle(scheme, async (request) => {
     const current = window;
     const url = new URL(request.url);
@@ -312,15 +337,19 @@ async function start() {
     if (!window?.view.isFocused()) throw new Error("工作台未获得焦点。");
     return clipboard.writeText(z.string().parse(value));
   });
-  // 页面加载或重载时要一条终端 Host 端口：新建一对，一头给 Host，一头经 preload 交给页面，主进程之后不经手数据。
-  ipcMain.on(terminalHostChannels.connect, (event) => {
+  ipcMain.on(terminalRecordsChannels.connect, (event) => {
     try {
       assertWorkbench(event);
     } catch (error: unknown) {
       console.error(error);
       return;
     }
-    terminalHost.connect(event.sender);
+    if (!window) return;
+    void records.connect({
+      contents: window.view.webContents,
+      owner: window.companion,
+      lifetime: window.lifetime.signal,
+    });
   });
   ipcMain.handle(accountChannels.state, (event) => {
     assertWorkbench(event);
@@ -375,8 +404,12 @@ async function start() {
   // 接力：窗口自己经 API 报告最后聚焦的终端；电脑离开状态来自 powerMonitor，由主进程经 API 报告。
   // watchPresence 起步时按实际空闲 / 锁屏状态报一次，之后只报翻转。Companion 据此区分「有桌面且在场」与
   // 「命令行宿主、没人看」，决定已完成要不要推（只在离开电脑时提醒）。
-  const stopPresence = watchPresence(reportPresence);
+  const stopPresence = watchPresence(reportPresence, reportCorePower);
 
+  ipcMain.handle("desktop-process-log", (event) => {
+    assertWorkbench(event);
+    return processLog.entries();
+  });
   ipcMain.handle(loginItemChannels.state, (event) => {
     assertWorkbench(event);
     return loginItem.state();

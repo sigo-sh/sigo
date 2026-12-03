@@ -1,0 +1,94 @@
+// 外部屏幕模型的最小替身（SIGO-179 / 182 的视图测试共用）。
+import type { ExternalTerminalModel, TerminalCell, TerminalModelColors } from "../index.ts";
+
+/** 最小替身：一屏格子，`R` 用调色板 1（红），记下收到的主题色。 */
+export class FakeScreenModel implements ExternalTerminalModel {
+  colors: TerminalModelColors[] = [];
+  text: string[] = ["R", "", "", "", ""];
+  applicationCursor: boolean = false;
+  #dirty = true;
+  readonly cols: number = 20;
+  kittyKeyboardFlags: number = 0;
+  history: number = 0;
+  /** 光标位置（测试可改，模拟新一帧移动光标）。 */
+  cursor: { x: number; y: number; visible: boolean } = { x: 0, y: 4, visible: false };
+
+  setColors(colors: TerminalModelColors): void {
+    this.colors.push(colors);
+    this.#dirty = true;
+  }
+
+  #cell(char: string | undefined): TerminalCell {
+    const red = this.colors.at(-1)?.palette?.[1] ?? 0;
+    return {
+      codepoint: char ? (char.codePointAt(0) ?? 0) : 0,
+      fg_r: (red >> 16) & 0xff,
+      fg_g: (red >> 8) & 0xff,
+      fg_b: red & 0xff,
+      bg_r: 0,
+      bg_g: 0,
+      bg_b: 0,
+      flags: 0,
+      width: 1,
+      hyperlink_id: 0,
+      grapheme_len: 0,
+    };
+  }
+
+  write(): void {
+    throw new Error("模型不解析 VT");
+  }
+  resize(): void {}
+  free(): void {}
+  update(): void {}
+  getLine(y: number): TerminalCell[] | null {
+    const row = this.text[y];
+    if (row === undefined) return null;
+    return Array.from({ length: 20 }, (_, x) => this.#cell(row[x]));
+  }
+  getViewport(): TerminalCell[] {
+    return this.text.flatMap((_, y) => this.getLine(y) ?? []);
+  }
+  getCursor(): { x: number; y: number; visible: boolean } {
+    return this.cursor;
+  }
+  getDimensions(): { cols: number; rows: number } {
+    return { cols: 20, rows: 5 };
+  }
+  isRowDirty(): boolean {
+    return this.#dirty;
+  }
+  needsFullRedraw(): boolean {
+    return this.#dirty;
+  }
+  clearDirty(): void {
+    this.#dirty = false;
+  }
+  markDirty(): void {
+    this.#dirty = true;
+  }
+  getGraphemeString(row: number, col: number): string {
+    return this.text[row]?.[col] ?? "";
+  }
+  getScrollbackLength(): number {
+    return this.history;
+  }
+  getScrollbackLine(offset: number): TerminalCell[] | null {
+    return offset < this.history ? (this.getLine(0) ?? null) : null;
+  }
+  getScrollbackGraphemeString(): string {
+    return "";
+  }
+  isAlternateScreen(): boolean {
+    return false;
+  }
+  hasBracketedPaste(): boolean {
+    return false;
+  }
+  getMode(mode: number): boolean {
+    return mode === 1 && this.applicationCursor;
+  }
+  readResponse(): null {
+    return null;
+  }
+}

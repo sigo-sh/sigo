@@ -1,25 +1,14 @@
 import { challengeResponseSchema, type ProofPurpose } from "@sigo/access/contract";
-import {
-  controlReceiptSchema,
-  readTerminalEvents,
-  terminalControlEventSchema,
-  terminalRerunReceiptSchema,
-  type ControlReceipt,
-  type ControlVersion,
-  type TerminalCommand,
-  type TerminalGrid,
-  type TerminalReference,
-} from "@sigo/terminals/contract";
+import { terminalRerunReceiptSchema, type TerminalReference } from "@sigo/terminals/contract";
 import ky, { type KyInstance } from "ky";
 
 import { loadDeviceKey, signChallenge } from "./device-key.ts";
 import { remoteConnection, type RelayAccount, type RemoteConnection } from "./remote-connection.ts";
-import { observeOnChannel } from "./terminal-observation-channel.ts";
 
 /**
  * 工作台要打开的那台电脑，以及怎么连过去（ADR-0014）：
  * - `local`：本机，经同源 `/api` 连本机 Companion，以本机主人身份，不带设备证明。本机浏览器凭 cookie 直连
- *   loopback；桌面窗口的同源请求由工作台协议（`sigo-local://`）转给 Companion，Host 不参与；
+ *   loopback；桌面窗口的同源请求由工作台协议（`sigo-local://`）转给 Companion；
  * - `relay`：经所选服务的中继，以受信设备身份；账号材料由 `account` 提供（浏览器直接请求账号服务，
  *   桌面由主进程代办，SIGO-167）。
  * 由路由参数和 router context 求出，不从地址栏读常量。
@@ -138,7 +127,7 @@ export async function proveDevice(
 /** 工作台请求的持钥证明：本机主人不需要，经中继用本设备在这台电脑上的密钥签。 */
 export async function workbenchProof(
   client: EnvironmentClient,
-  purpose: "layout-read" | "layout-edit" | "observe" | "inbox",
+  purpose: "directory" | "layout-read" | "layout-edit" | "observe" | "inbox",
   signal?: AbortSignal,
 ) {
   if (client.target.via !== "relay") return {};
@@ -158,112 +147,4 @@ export async function rerunTerminal(
     .post("/api/terminal/rerun", { json: { ...proof, reference }, ...(signal && { signal }) })
     .json();
   return terminalRerunReceiptSchema.parse(reply).address;
-}
-
-/**
- * 终端事件流。`output: false`：只要尺寸与控制事件，不要终端输出——画面由桌面终端 Host 直接从 core 取
- * （SIGO-179），输出字节不经 Companion 回复、也就不经桌面主进程。
- */
-export async function* terminalEvents(
-  client: EnvironmentClient,
-  reference: TerminalReference,
-  signal: AbortSignal,
-  workspace = false,
-  { output = true }: { output?: boolean } = {},
-) {
-  if (workspace && client.target.via === "local") {
-    yield* observeOnChannel(client.api, reference, signal, output);
-    return;
-  }
-  const proof = await workbenchProof(client, "observe", signal);
-  const response = await client.api.post("/api/observe", {
-    json: {
-      ...proof,
-      reference,
-      ...(workspace && { background: true }),
-      ...(!output && { output }),
-    },
-    signal,
-  });
-  if (!response.body) throw new Error("Missing terminal stream.");
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  async function* chunks() {
-    try {
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) return;
-        yield value;
-      }
-    } finally {
-      await reader.cancel().catch(() => undefined);
-      reader.releaseLock();
-    }
-  }
-  yield* readTerminalEvents(chunks());
-}
-
-export async function setTerminalVisibility(
-  client: EnvironmentClient,
-  streamId: string,
-  revision: number,
-  visible: boolean,
-  signal: AbortSignal,
-) {
-  const result = await client.api
-    .post("/api/terminal/visibility", { json: { streamId, revision, visible }, signal })
-    .json();
-  return terminalControlEventSchema.parse(result);
-}
-
-/**
- * 接管。`delegated`（SIGO-180）：输入与尺寸由桌面终端 Host 执行，Companion 只仲裁（只在本机工作台用）。
- */
-export async function takeTerminalControl(
-  client: EnvironmentClient,
-  version: ControlVersion,
-  grid: TerminalGrid,
-  signal: AbortSignal,
-  { delegated = false }: { delegated?: boolean } = {},
-) {
-  const reply = await client.api
-    .post("/api/terminal/control", {
-      json: {
-        streamId: version.streamId,
-        generation: version.generation,
-        grid,
-        ...(delegated && { delegated }),
-      },
-      signal,
-    })
-    .json();
-  return controlReceiptSchema.parse(reply);
-}
-
-/** 委托接管期间经 Sigo 的输入（SIGO-180）：只让 Companion 更新接管记录，字节已由终端 Host 写出。 */
-export async function noteTerminalActivity(
-  client: EnvironmentClient,
-  version: ControlVersion & ControlReceipt,
-  signal: AbortSignal,
-): Promise<void> {
-  await client.api.post("/api/terminal/activity", {
-    json: { streamId: version.streamId, generation: version.generation, receipt: version.receipt },
-    signal,
-  });
-}
-
-export function sendTerminalCommand(
-  client: EnvironmentClient,
-  version: ControlVersion & ControlReceipt,
-  command: TerminalCommand,
-  signal: AbortSignal,
-) {
-  return client.api.post("/api/terminal/input", {
-    json: {
-      streamId: version.streamId,
-      generation: version.generation,
-      receipt: version.receipt,
-      command,
-    },
-    signal,
-  });
 }

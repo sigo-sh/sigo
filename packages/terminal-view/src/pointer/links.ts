@@ -1,4 +1,4 @@
-// 链接：OSC 8 超链接（差分帧带的链接目标，SIGO-193）与文本里的普通 URL。
+// 链接：OSC 8 超链接（模型给的链接目标，SIGO-193）与文本里的普通 URL。
 import type { TerminalCell, TerminalModel } from "../model.ts";
 import { lineAt } from "./cells.ts";
 import type { CellPoint } from "./cells.ts";
@@ -69,7 +69,7 @@ function hyperlinkInLine(terminal: TerminalModel, cells: readonly TerminalCell[]
 }
 
 /**
- * 某格上的可打开链接：OSC 8 超链接优先（目标来自差分帧的链接区段，SIGO-193），否则是文本里的 URL。
+ * 某格上的可打开链接：OSC 8 超链接优先（目标来自模型的 hyperlinkUri，SIGO-193），否则是文本里的 URL。
  * 两种都只认 {@link isOpenableUri} 放行的协议。
  */
 export function linkAt(terminal: TerminalModel, point: CellPoint): Link | null {

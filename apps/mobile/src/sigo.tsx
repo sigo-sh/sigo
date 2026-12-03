@@ -26,9 +26,11 @@ import { useServiceChoice } from "./account/use-service-choice.ts";
 import {
   useForeground,
   useKeyboardVisible,
+  useNetworkReconnect,
   usePushResponses,
   type PushInbox,
 } from "./app-signals.ts";
+import { useEnvironmentProjection } from "./environment/environment-projection.ts";
 import type { AccessRefusal } from "./environment/join.ts";
 import { relayConnectionFor } from "./environment/relay.ts";
 import type { HomeTab } from "./home-tabs.tsx";
@@ -39,7 +41,6 @@ import { QuickReply } from "./inbox/quick-reply.tsx";
 import { useMobileBack } from "./mobile-back.ts";
 import { useAppFonts } from "./platform/theme/fonts.ts";
 import { ThemeProvider } from "./platform/theme/ThemeProvider.tsx";
-import { useThemeColors } from "./platform/theme/useThemeColors.ts";
 import { SplitShell } from "./split/split-shell.tsx";
 import { NoTerminalSelected, TerminalDetailHeader } from "./split/terminal-detail-header.tsx";
 import { useSplitLayout } from "./split/use-split-layout.ts";
@@ -61,6 +62,7 @@ function TerminalScreen({
   place,
   active,
   resume,
+  networkEpoch,
   fromInbox,
   tablet,
   headerHidden,
@@ -75,6 +77,7 @@ function TerminalScreen({
   place: TerminalPlace | undefined;
   active: boolean;
   resume: number;
+  networkEpoch: number;
   fromInbox: boolean;
   /** iPad 双栏：页头左对齐、没有返回键。 */
   tablet: boolean;
@@ -91,10 +94,11 @@ function TerminalScreen({
   const [refusal, setRefusal] = useState<AccessRefusal>();
   const [draft, setDraft] = useState("");
   const [replyUnconfirmed, setReplyUnconfirmed] = useState(false);
-  // 终端页按链接挂载，观察器在后台会卸载。操作和提示留在终端页。
+  const environment = relayConnectionFor(link.service, link.environmentId);
+  const projection = useEnvironmentProjection(environment, active && !refusal, networkEpoch);
+  // 终端页按链接挂载；粘贴操作和提示留在终端页，跨断线与前后台切回保留反馈。
   const latestPaste = useRef<TerminalClipboardOperation | undefined>(undefined);
   const [pasteNotice, setPasteNotice] = useState("");
-  const colors = useThemeColors();
 
   if (refusal)
     return (
@@ -114,19 +118,27 @@ function TerminalScreen({
               {pasteNotice}
             </Callout>
           )}
-          <Button variant="ghost" onPress={() => setRefusal(undefined)}>
+          <Button
+            variant="ghost"
+            onPress={() => {
+              setRefusal(undefined);
+              projection.retry();
+              setAttempt((current) => current + 1);
+            }}
+          >
             重新连接
           </Button>
         </FormScrollView>
       </View>
     );
 
-  return active ? (
+  return (
     <TerminalObserver
-      // 重连不换 key：保留原生终端里的最后一帧；attempt 只作为重新建立观察流的口令。
-      key={resume}
+      // 进后台和重连都不换 key、不卸载：保留原生终端里的最后一帧，直到新代次首帧就绪。
+      active={active}
       link={link}
-      environment={relayConnectionFor(link.service, link.environmentId)}
+      environment={environment}
+      environmentState={projection.state}
       title={title}
       place={place}
       hint={fromInbox ? "请在终端核对请求，再发送回复。" : undefined}
@@ -150,14 +162,13 @@ function TerminalScreen({
       visible={visible}
       // 电脑由账号代签接入；被拒时说明原因。
       onAccessRequired={(reason) => setRefusal(reason ?? "grant_rejected")}
-      onRetry={() => setAttempt((current) => current + 1)}
-      reconnectToken={attempt}
+      onRetry={() => {
+        projection.reconnectNow();
+        setAttempt((current) => current + 1);
+      }}
+      reconnectToken={attempt + resume + networkEpoch}
       keyboardInput={keyboardInput}
     />
-  ) : (
-    <View style={styles.form}>
-      <Text style={{ color: colors.fgMuted }}>返回应用后恢复终端画面。</Text>
-    </View>
   );
 }
 
@@ -205,6 +216,7 @@ function MobileScreen() {
   const layout = signedIn ? windowLayout : ({ split: false } as const);
   const keyboardVisible = useKeyboardVisible();
   const foreground = useForeground();
+  const network = useNetworkReconnect();
   // RN 没有浏览器的 visibilitychange；把前后台信号交给 React Query，后台不跑 focus 触发的重读（reviewer N7）。
   useEffect(() => {
     focusManager.setFocused(foreground.active);
@@ -379,6 +391,7 @@ function MobileScreen() {
         onInlineReply={layout.split ? setInlineReply : undefined}
         active={foreground.active}
         spacesActive={spacesActive}
+        networkEpoch={network.reconnectEpoch}
         spacesOpen={spacesOpen}
         onSpacesOpen={setSpacesOpen}
         tab={tab}
@@ -456,6 +469,7 @@ function MobileScreen() {
                     place={linkPlace}
                     active={foreground.active && terminalActive && !push.pending}
                     resume={foreground.resume}
+                    networkEpoch={network.reconnectEpoch}
                     fromInbox={fromInbox}
                     onViewing={(viewing) =>
                       setViewed((previous) =>

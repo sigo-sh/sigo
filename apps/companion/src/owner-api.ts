@@ -5,8 +5,10 @@ import {
   accountLinkRequestSchema,
   COMPANION_STATUS_PATH,
   CORE_LOG_PATH,
+  CORE_POWER_PATH,
   CORE_SELECT_PATH,
   CORE_STATE_PATH,
+  corePowerEventSchema,
   coreSelectRequestSchema,
   LOCAL_ENVIRONMENT_PATH,
   ONBOARDING_COMPLETE_PATH,
@@ -75,6 +77,14 @@ const reportPresence: OwnerHandler = async ({ request, response, options }) => {
   return send(response, 200, { reported: true });
 };
 
+/** 桌面主进程上报的系统睡眠/唤醒事件（SIGO-257）：睡眠不计连续失败，唤醒立即复核本机 core 会话。 */
+const reportCorePower: OwnerHandler = async ({ request, response, options }) => {
+  const parsed = corePowerEventSchema.safeParse(await readJson(request));
+  if (!parsed.success) return reject(response, 400, "invalid_request");
+  const state = await options.coreSessions.notifyPower(parsed.data.event, parsed.data.at);
+  return send(response, 200, { ok: true, state });
+};
+
 /** 设备管理与「添加手机」（`/api/access/*`）：语义在 owner-access.ts。 */
 const ownerAccessApi: OwnerHandler = async ({ request, response, options, path }) => {
   const reply = await handleOwnerAccess(path, await readJson(request), options);
@@ -94,6 +104,7 @@ export const OWNER_ROUTES: Readonly<Record<string, ApiRoute>> = {
   [CORE_LOG_PATH]: {
     owner: read(({ options }) => ({ entries: options.localRuntime.coreLog.entries() })),
   },
+  [CORE_POWER_PATH]: { owner: reportCorePower },
   [COMPANION_STATUS_PATH]: { owner: read(({ options }) => options.localRuntime.companion) },
   [ONBOARDING_PATH]: { owner: read(({ options }) => options.localRuntime.onboarding.state()) },
   [ONBOARDING_COMPLETE_PATH]: {

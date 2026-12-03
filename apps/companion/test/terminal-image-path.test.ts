@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { terminalImagePathArgument } from "../src/terminal-image-write.ts";
+import { terminalImagePathArgument } from "../src/terminal-image-path.ts";
 
 describe("图片路径按目标机路径格式引用", () => {
   it.each([

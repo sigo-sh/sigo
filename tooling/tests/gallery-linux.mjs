@@ -44,7 +44,6 @@ mkdir -p /work
 tar -C /src --exclude=node_modules --exclude='*/node_modules' --exclude=.git \
   --exclude=.turbo --exclude='*/.turbo' --exclude=test-results --exclude=.worktrees \
   --exclude=.scratch --exclude='./apps/mobile/android' --exclude='./apps/mobile/ios' \
-  --exclude='./packages/terminal-host/target' \
   --exclude='./packages/terminal-renderer/target' -cf - . \
   | tar -C /work -xf -
 cd /work

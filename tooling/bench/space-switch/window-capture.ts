@@ -52,8 +52,11 @@ export function startWindowCapture(
   pid: number,
   windowID: number,
   directory: string,
+  options: { srgb?: boolean } = {},
 ) {
-  const child = spawn(binary, ["--capture", String(pid), String(windowID), directory], {
+  const args = ["--capture", String(pid), String(windowID), directory];
+  if (options.srgb) args.push("--srgb");
+  const child = spawn(binary, args, {
     stdio: ["pipe", "pipe", "inherit"],
   });
   const frames: WindowFrame[] = [];

@@ -25,6 +25,7 @@ import {
 import { useStopAddPhone } from "../devices/add-phone.ts";
 import { AddPhoneDialog } from "../devices/desktop-add-phone.tsx";
 import { computerClient } from "../environment/environment-api.ts";
+import { useTerminalNavigation } from "../inbox/use-inbox-navigation.ts";
 import {
   filterPaletteRows,
   highlightMatch,
@@ -172,6 +173,7 @@ export function CommandPalette({
   const pendingUnknown = useRef(false);
   const workbench = useWorkbench();
   const openScene = useOpenScene();
+  const openTerminal = useTerminalNavigation();
   const { forgetFocus, ownsFocus, restoreFocus } = useWorkbenchOverlays();
   const closeAction = useRef<
     | {
@@ -270,7 +272,8 @@ export function CommandPalette({
 
   function chooseTerminal(row: PaletteTerminal) {
     closeForNavigation();
-    openScene({ kind: "terminal", reference: row.reference });
+    // 与 Inbox 行同一条路（SIGO-298）：布局里有它就切到它的窗格（本机就地呈现，无中间帧），否则进单终端页。
+    void openTerminal(row.reference);
   }
 
   function chooseSpace(row: PaletteSpace) {

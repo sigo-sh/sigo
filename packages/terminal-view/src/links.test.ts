@@ -90,7 +90,7 @@ describe("普通 URL", () => {
   });
 });
 
-// OSC 8 超链接（SIGO-193）：差分帧带上链接目标（ADR-0017 链接区段），视图按镜像的 hyperlink_id 认出整段链接。
+// OSC 8 超链接（SIGO-193）：屏幕 SAB 的行附加区带链接目标，视图按模型的 hyperlink_id 认出整段链接。
 describe("OSC 8 超链接", () => {
   const link = (uri: string, text: string) => `\x1b]8;;${uri}\x1b\\${text}\x1b]8;;\x1b\\`;
 

@@ -7,14 +7,14 @@ function readArgument(prefix: string) {
   return process.argv.find((argument) => argument.startsWith(prefix))?.slice(prefix.length);
 }
 
-// 终端 Host 端口（ADR-0017）：contextBridge 传不了 MessagePort，主进程发来的端口经 window.postMessage 转进页面
-// （同一个窗口，Electron 文档里隔离上下文的做法）。页面按 `sigo` 标记认领。
-// preload 的类型环境没有 DOM，这里只声明用到的 window.postMessage。
+// 终端数据通道（ADR-0028，SIGO-289）：contextBridge 传不了 MessagePort，主进程回的通道（端口或回环地址，未校验）
+// 经 window.postMessage 转进页面（同一个窗口，Electron 文档里隔离上下文的做法），页面再交给数据通道 worker。
+// 按 `sigo` 标记认领。preload 的类型环境没有 DOM，这里只声明用到的 window.postMessage。
 const page = globalThis as typeof globalThis & {
   postMessage(message: unknown, targetOrigin: string, transfer: readonly unknown[]): void;
 };
-electron.ipcRenderer.on("terminal-host-port", (event) => {
-  page.postMessage({ sigo: "terminal-host-port" }, "*", [...event.ports]);
+electron.ipcRenderer.on("terminal-records-link", (event, link: unknown) => {
+  page.postMessage({ sigo: "terminal-records-link", link }, "*", [...event.ports]);
 });
 
 electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
@@ -43,9 +43,9 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
     writeText: (text: string): Promise<void> =>
       electron.ipcRenderer.invoke("workbench-clipboard-write-text", text),
   },
-  // 终端 Host：向主进程要一条端口，端口随后以 `{sigo: "terminal-host-port"}` 消息投到 window（见上）。
-  terminalHost: {
-    connect: (): void => electron.ipcRenderer.send("terminal-host-connect"),
+  // 终端数据通道：向主进程要一条，回复随后以 `{sigo: "terminal-records-link"}` 消息投到 window（见上）。
+  terminalRecords: {
+    connect: (): void => electron.ipcRenderer.send("terminal-records-connect"),
   },
   // 账号：渲染进程只拿到展示状态，会话 token 留在主进程。
   account: (): Promise<unknown> => electron.ipcRenderer.invoke("account-state"),
@@ -72,6 +72,8 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
     electron.ipcRenderer.on("companion-changed", notify);
     return () => electron.ipcRenderer.off("companion-changed", notify);
   },
+  // Companion 与终端 Host 子进程的脱敏诊断日志（与 `/api/core/log` 在连接日志对话框中合并展示）。
+  processLog: (): Promise<unknown> => electron.ipcRenderer.invoke("desktop-process-log"),
   // 开机启动开关：主进程读写系统登录项。
   loginItem: {
     state: (): Promise<unknown> => electron.ipcRenderer.invoke("login-item-state"),

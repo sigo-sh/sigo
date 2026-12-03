@@ -1,5 +1,5 @@
-import type { ScreenMirror } from "@sigo/terminal-host/client";
 import type { TerminalHistoryScrollBlock, TerminalView } from "@sigo/terminal-view";
+import { RECENT_SCROLLBACK_LINES } from "@sigo/terminal-vt/vt";
 
 export type TerminalViewportMode = "fit" | "original";
 export type HistoryScrollAction =
@@ -7,18 +7,29 @@ export type HistoryScrollAction =
   | "scroll-page-down"
   | "scroll-top"
   | "scroll-bottom";
-type HistoryRows = Pick<
-  ScreenMirror,
-  "sequenceOfRow" | "rowOfSequence" | "scrollbackText" | "findCachedHistoryRow"
->;
+/** 本地屏幕（`attachScreen`）提供的历史行定位：行号与稳定序号互换、读历史行文字、在缓存历史里找一段文字。 */
+interface HistoryRows {
+  sequenceOfRow(row: number): number;
+  rowOfSequence(sequence: number): number;
+  scrollbackText(offset: number): string | undefined;
+  findCachedHistoryRow(fragment: string): number | undefined;
+}
 export type AttachTerminalViewport = (
   view: TerminalView,
   historyRows: HistoryRows,
   ownsGrid: () => boolean,
 ) =>
   | {
-      rememberReflow(cols: number): (() => void) | undefined;
+      /**
+       * 列数要变（重排）前调：记住正在读的历史文字，返回的回调在新宽度的历史页到了之后把它放回原来的视口行。
+       * 回调返回 true 表示已放回或不必再试（回到最新、用户自己滚开了）；false 表示页还没到，下一帧再试。
+       */
+      rememberReflow(cols: number): (() => boolean) | undefined;
       commitGrid(original: boolean): void;
+      /** 本地画面跟上了一帧（含历史页到达）：回看中还没记下正在读的文字时补记。 */
+      historySynced(): void;
+      /** 窗格刚从隐藏变为可见：同步排版并定位（同一任务里画布就按它的位置画）。 */
+      reveal(): void;
       dispose(): void;
     }
   | undefined;
@@ -46,6 +57,16 @@ export interface TerminalViewportState {
   historyScrollBlocked: TerminalHistoryScrollBlock | undefined;
   canScrollUp: boolean;
   canScrollDown: boolean;
+  /**
+   * 已在本地历史最顶上（SIGO-287）：有历史时滚到了顶；没有历史时在顶上又往上滚了一下。
+   * 本地 VT 路径据此显示历史顶端的边界提示（SIGO-301）。
+   */
+  atHistoryTop: boolean;
+  /**
+   * 本地历史已满上限（SIGO-301）：引擎只在超过上限时裁最旧的行，行数没到上限就一行没裁过，
+   * 顶端是挂载时 core 给的最早一行；到了上限，更早的输出可能已被裁掉。
+   */
+  historyTrimmed: boolean;
 }
 
 /**
@@ -76,6 +97,15 @@ export class TerminalViewport {
   #targetTop = 0;
   #pendingHistoryPosition = false;
   #pendingHistoryAnchor: { sequence: number; fraction: number } | undefined;
+  /** 在顶上还往上滚过（没有可滚的历史时也算到顶）。往下滚或回到最新时清掉。 */
+  #pulledTop = false;
+  /** 最近一次排版给滚动内容定的高度。 */
+  #contentHeight = 0;
+  /**
+   * 上次定位时正在读的第一行历史文字（只在回看时记）。重排的通知可能晚于画面换成新宽度（缓存那时已作废），
+   * 所以在旧宽度下随时记好，重排时直接用。
+   */
+  #reading: { text: string; index: number; top: number; cols: number } | undefined;
 
   constructor(
     viewport: HTMLElement,
@@ -117,37 +147,68 @@ export class TerminalViewport {
   }
 
   /** 重排前记住可见历史文字。新页已到且能唯一匹配时把文字放回原来的视口行。 */
-  rememberReflow(cols: number): (() => void) | undefined {
-    if (this.#following || this.#terminal.cols === cols) return;
-    const top = this.#viewport.scrollTop / this.#lineHeight();
+  rememberReflow(cols: number): (() => boolean) | undefined {
+    const reading = this.#reading;
+    if (this.#following || cols === reading?.cols || reading?.cols !== this.#terminal.cols) return;
+    const { text, index, top } = reading;
+    const first = Math.floor(top);
+    const fragment = Array.from(text).slice(0, Math.min(cols, 32)).join("");
+    return () => {
+      if (this.#following || Math.abs(this.#viewport.scrollTop / this.#lineHeight() - top) > 1)
+        return true;
+      const matched = this.#historyRows.findCachedHistoryRow(fragment);
+      if (matched === undefined) return false;
+      const row = Math.max(0, matched - index);
+      this.#pendingHistoryPosition = true;
+      this.#pendingHistoryAnchor = {
+        sequence: this.#historyRows.sequenceOfRow(row),
+        fraction: top - first,
+      };
+      this.#layout();
+      return true;
+    };
+  }
+
+  /** 回看时记下视口里第一行有字的历史（文字、在视口里的行、滚动位置），供重排后放回。 */
+  #rememberReading(): void {
+    if (this.#following) {
+      this.#reading = undefined;
+      return;
+    }
+    const line = this.#lineHeight();
+    const top = this.#viewport.scrollTop / line;
     const first = Math.floor(top);
     const count = Math.min(
       this.#terminal.rows,
-      Math.ceil(this.#viewport.clientHeight / this.#lineHeight()),
+      Math.ceil(this.#viewport.clientHeight / line),
       this.#history - first,
     );
     for (let index = 0; index < count; index++) {
       const text = this.#historyRows.scrollbackText(first + index)?.trim();
       if (!text) continue;
-      const fragment = Array.from(text).slice(0, Math.min(cols, 32)).join("");
-      return () => {
-        if (this.#following || Math.abs(this.#viewport.scrollTop / this.#lineHeight() - top) > 1)
-          return;
-        const matched = this.#historyRows.findCachedHistoryRow(fragment);
-        if (matched === undefined) return;
-        const row = Math.max(0, matched - index);
-        this.#pendingHistoryPosition = true;
-        this.#pendingHistoryAnchor = {
-          sequence: this.#historyRows.sequenceOfRow(row),
-          fraction: top - first,
-        };
-        this.#layout();
-      };
+      this.#reading = { text, index, top, cols: this.#terminal.cols };
+      return;
     }
+    // 这一屏的历史页还没到：留着上一次记的（同一宽度下仍可用）。
+    if (this.#reading && this.#reading.cols !== this.#terminal.cols) this.#reading = undefined;
   }
 
   commitGrid(): void {
     this.#layout();
+  }
+
+  historySynced(): void {
+    if (!this.#following && this.#reading?.cols !== this.#terminal.cols) this.#rememberReading();
+  }
+
+  /**
+   * 窗格刚从隐藏变为可见（就地切场景，SIGO-290）：隐藏时没排过版，滚动位置也被浏览器归零；这里在同一个任务里
+   * 排版并定位，不等下一帧，画布这一帧量到的画面原点就是对的。
+   */
+  reveal(): void {
+    if (this.#frame !== undefined) cancelAnimationFrame(this.#frame);
+    this.#frame = undefined;
+    this.#layout(true);
   }
 
   #fitScale(): number {
@@ -162,6 +223,7 @@ export class TerminalViewport {
   }
 
   latest(): void {
+    this.#pulledTop = false;
     this.#pendingHistoryPosition = false;
     this.#pendingHistoryAnchor = undefined;
     this.#following = true;
@@ -180,7 +242,7 @@ export class TerminalViewport {
     // 模式帧已经更新了历史，即使浏览器还没提交位置，下一帧也用刚算出的阅读点。
     if (this.#frame !== undefined) {
       this.#targetTop = next;
-      this.#following = this.#viewport.scrollHeight - this.#viewport.clientHeight - next < 1;
+      this.#following = this.#bottom() - next < 1;
       this.#pendingHistoryPosition = true;
       const position = next / this.#lineHeight();
       const row = Math.floor(position);
@@ -200,7 +262,7 @@ export class TerminalViewport {
     if (terminal.historyScrollBlocked || terminal.getScroll().scrollbackLength === 0) return;
     const viewport = this.#viewport;
     if (!viewport.clientWidth || !viewport.clientHeight) return;
-    const bottom = viewport.scrollHeight - viewport.clientHeight;
+    const bottom = this.#bottom();
     const top =
       this.#frame === undefined ? viewport.scrollTop : Math.min(this.#pendingTop(), bottom);
     const line = this.#lineHeight();
@@ -234,6 +296,14 @@ export class TerminalViewport {
     this.#viewport.removeEventListener("wheel", this.#onWheel);
   }
 
+  /**
+   * 最底的滚动位置，按排版定的内容高度算，不读 scrollHeight：拆分、拖分隔线时窗格先变小，画布宿主要等舞台
+   * 这一帧稍后重排才跟上，这期间 scrollHeight 还按旧尺寸撑着，用它会把停在最底的视口误判成回看。
+   */
+  #bottom(): number {
+    return Math.max(0, this.#contentHeight - this.#viewport.clientHeight);
+  }
+
   #lineHeight(): number {
     return this.#terminal.cellSize.height * this.#scale;
   }
@@ -242,14 +312,13 @@ export class TerminalViewport {
     return Number.parseFloat(getComputedStyle(this.#content).paddingLeft) || 0;
   }
 
-  #layout(): void {
+  #layout(immediate = false): void {
     const viewport = this.#viewport;
     if (!viewport.clientWidth || !viewport.clientHeight) return;
     const terminal = this.#terminal;
     const padding = this.#padding();
     const width = terminal.cols * terminal.cellSize.width;
     const height = terminal.rows * terminal.cellSize.height;
-    this.#canFit = this.#fitScale() < 1;
     const previousLine = this.#lastLineHeight || this.#lineHeight();
     // display:none 的保留标签可能由浏览器把 scrollTop 临时归零；使用上次确认过的阅读位置。
     const previousTop = this.#targetTop;
@@ -268,12 +337,15 @@ export class TerminalViewport {
     const line = this.#lineHeight();
     this.#lastLineHeight = line;
     const historyHeight = this.#history * line;
-    // 本端持有网格时，待重排的旧画面从原点裁切；多出的像素不计入“跟随最新”的原生滚动距离。
+    // 本端持有网格（或接管已发出）时，待重排的旧画面从原点裁切；多出的像素不计入“跟随最新”的原生滚动距离。
+    // 网格马上会跟窗格一样大，这时不提供「完整画面」（接管 reflow 前一刻的大网格不算放不下）。
     const clipScreen = this.#original && this.#following && this.#ownsGrid();
+    this.#canFit = !clipScreen && this.#fitScale() < 1;
     const screenHeight = clipScreen
       ? viewport.clientHeight
       : Math.max(viewport.clientHeight, height * this.#scale + padding * 2);
-    this.#content.style.height = `${historyHeight + screenHeight}px`;
+    this.#contentHeight = historyHeight + screenHeight;
+    this.#content.style.height = `${this.#contentHeight}px`;
     const screenWidth = clipScreen
       ? viewport.clientWidth
       : Math.max(viewport.clientWidth, width * this.#scale + padding * 2);
@@ -302,9 +374,17 @@ export class TerminalViewport {
     );
     // 先提交虚拟内容高度，再在下一帧定位；不能拿旧的 scrollHeight 夹断新历史的目标位置。
     if (this.#frame !== undefined) return;
+    const { clientWidth: laidWidth, clientHeight: laidHeight } = viewport;
     const commit = () => {
       if (!viewport.clientWidth || !viewport.clientHeight) {
         this.#frame = undefined;
+        return;
+      }
+      // 排版之后、这一帧之前窗格又变了大小（拆分、拖分隔线；rAF 先于 ResizeObserver 回调）：目标位置是按旧尺寸
+      // 算的，直接写会把「跟随最新」误判成回看。按新尺寸重排并当场定位。
+      if (viewport.clientWidth !== laidWidth || viewport.clientHeight !== laidHeight) {
+        this.#frame = undefined;
+        this.#layout(true);
         return;
       }
       // 浏览器可能尚未提交新内容的布局；此时写 scrollTop 会被旧范围夹到 0，不能据此改历史偏移。
@@ -316,7 +396,7 @@ export class TerminalViewport {
       viewport.scrollTop = this.#pendingTop();
       this.#updateFrame();
     };
-    if (clipScreen && previousHistory > this.#history) {
+    if (immediate || (clipScreen && previousHistory > this.#history)) {
       // 重排会一次删掉数千像素的历史。在同一轮布局把滚动范围与跟随位置一起交给合成器。
       commit();
     } else this.#frame = requestAnimationFrame(commit);
@@ -337,7 +417,8 @@ export class TerminalViewport {
       Math.min(this.#history, Math.round((historyHeight - viewport.scrollTop) / line)),
     );
     this.#offset = offset;
-    this.#following = viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop < 1;
+    this.#following = this.#bottom() - viewport.scrollTop < 1;
+    this.#rememberReading();
     const pinned = this.#following && this.#original && this.#ownsGrid();
     this.#host.style.top = pinned
       ? "0px"
@@ -355,6 +436,11 @@ export class TerminalViewport {
       historyScrollBlocked: this.#historyScrollBlocked,
       canScrollUp: !this.#historyScrollBlocked && this.#history > 0 && viewport.scrollTop >= 1,
       canScrollDown: !this.#historyScrollBlocked && this.#history > 0 && !this.#following,
+      atHistoryTop:
+        !this.#historyScrollBlocked &&
+        viewport.scrollTop < 1 &&
+        (this.#pulledTop || (this.#history > 0 && !this.#following)),
+      historyTrimmed: this.#history >= RECENT_SCROLLBACK_LINES,
     };
     const key = JSON.stringify(state);
     if (key === this.#state) return;
@@ -371,6 +457,14 @@ export class TerminalViewport {
     // 程序已处理的滚轮绝不再移动本地视口。Shift 始终留给本地平移，不在边界换职责。
     if (event.defaultPrevented || event.ctrlKey) return;
     const viewport = this.#viewport;
+    if (!event.shiftKey && !this.#historyScrollBlocked) {
+      const pulled =
+        event.deltaY < 0 && viewport.scrollTop < 1 ? true : event.deltaY > 0 ? false : undefined;
+      if (pulled !== undefined && pulled !== this.#pulledTop) {
+        this.#pulledTop = pulled;
+        this.#updateFrame();
+      }
+    }
     const factor =
       event.deltaMode === WheelEvent.DOM_DELTA_LINE
         ? this.#lineHeight()

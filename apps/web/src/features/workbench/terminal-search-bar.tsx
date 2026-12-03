@@ -1,10 +1,12 @@
-import { MAX_TERMINAL_SEARCH_QUERY } from "@sigo/terminal-host/contract";
 import type { TerminalSearchState } from "@sigo/terminal-view";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { useId, useLayoutEffect, useRef, type KeyboardEvent } from "react";
 
 import { Button, Input } from "../../ui/index.ts";
 import { consumeFocusKey, isApple, runShortcut } from "./shortcuts.ts";
+
+/** 搜索词上限（字符）：本地终端引擎逐屏扫描，过长的搜索词没有意义。 */
+const MAX_TERMINAL_SEARCH_QUERY = 1024;
 
 interface SearchBarProps {
   readonly query: string;

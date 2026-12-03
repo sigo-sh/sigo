@@ -196,13 +196,13 @@
   flex-direction: column;
   gap: 8px;
 }
-/* 终端页：单个终端和布局树里的单窗格一样，是放在 ground 上的焦点卡片（决策 0022），外圈留 pane-gap。 */
-.workbench:has(> .terminal-view) {
+/* 终端页：单个终端和布局树里的单窗格一样，是放在 ground 上的焦点卡片（决策 0022），外圈 pane-gap 由舞台的布局引擎留出
+   （single-terminal-stage.tsx，与主区同一块单画布）。 */
+.workbench:has(> .terminal-page-stage) {
   flex: 1 1 0;
   min-height: 0;
-  padding: var(--spacing-pane-gap);
 }
-.workbench > .terminal-view {
+.terminal-page-stage .terminal-view {
   padding: 12px 14px 0;
   gap: 8px;
   overflow: hidden;
@@ -210,13 +210,13 @@
   border-radius: var(--radius-container);
   box-shadow: var(--elevation-lift);
 }
-.workbench > .terminal-view .terminal-presentation {
+.terminal-page-stage .terminal-view .terminal-presentation {
   flex: 1 1 0;
   min-height: 0;
   max-height: none;
   margin: 0 -14px;
 }
-.workbench > .terminal-view .terminal-viewport {
+.terminal-page-stage .terminal-view .terminal-viewport {
   flex: 1 1 0;
   min-height: 0;
   max-height: none;
@@ -317,6 +317,28 @@
 }
 .layout-divider[aria-disabled="true"]::after {
   opacity: 0;
+}
+/* 单画布（SIGO-286）：卡片与分隔线的位置由布局引擎算好写在元素上（含外圈留边），分支元素不占盒子；
+   窗格画面在主区一块画布上，画布盖在卡片之上（窗格之外透明、不接指针）。 */
+.workspace-stage[data-canvas-stage] {
+  overflow: clip;
+}
+.workspace-tree[data-engine-layout] {
+  padding: 0;
+}
+.workspace-tree[data-engine-layout]:not([hidden]) {
+  display: block;
+}
+.workspace-tree[data-engine-layout] .layout-branch:not([hidden]) {
+  display: contents;
+}
+.workspace-tree[data-engine-layout] :is(.layout-leaf, .layout-divider) {
+  position: absolute;
+}
+/* 画布（z-index 1，主区第一个子元素）要盖在卡片底色之上、卡片里带 z-index 的浮层（搜索条、历史边界提示、
+   回到底部）之下：卡片不能自成层叠上下文，聚焦卡片的 z-1 在这里不生效（卡片之间不重叠，只差阴影先后）。 */
+.workspace-tree[data-engine-layout] [data-slot="pane-card"] {
+  z-index: auto;
 }
 /* 卡片外观（表面、阴影、头部、焦点态）由 PaneCard 给出；终端铺满卡片主体，不限高。 */
 .layout-pane {
@@ -425,11 +447,25 @@
   min-height: 0;
   min-width: 0;
 }
-.window-scene-slot[data-scene-role="source"] {
+/* 常挂的主区层（ADR-0028）：别的电脑、别的 core、单终端页下面的工作区都挂着，叠在同一格里；显示着的在上面，
+   后台的照常排版（窗格尺寸、预定尺寸不变），只是裁掉看不见、不收指针。 */
+.workbench-layer {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
+  grid-template-areas: "tabs" "panes" "status";
+  min-height: 0;
+  min-width: 0;
+}
+.window-scene-slot[data-scene-role="active"],
+.window-scene-slot[data-scene-role="source"],
+.workbench-layer:not([data-layer-hidden]) {
   z-index: 1;
   background: var(--surface-ground);
 }
-.window-scene-slot[data-scene-role="target"] {
+.window-scene-slot[data-scene-role="hidden"],
+.workbench-layer[data-layer-hidden] {
   clip-path: inset(100%);
   z-index: 0;
   pointer-events: none;
@@ -492,7 +528,7 @@
   margin-top: auto;
 }
 .workbench-shell[data-core="lost"] {
-  & :is(.workspace-tree, .workbench > .terminal-view, .workbench-tabs > :not(button)) {
+  & :is(.workspace-tree, .workbench-tabs > :not(button)) {
     opacity: 0.45;
     filter: saturate(0);
     pointer-events: none;
@@ -546,7 +582,8 @@
   /* Electron 仍会登记被裁剪的后台标签栏，其拖拽区会覆盖前台按钮。 */
   &
     :is(.workbench-titlebar, .workbench-tabs, body > #root > header, .window-drag):not(
-      [data-scene-role="target"] *
+      [data-scene-role="hidden"] *,
+      [data-layer-hidden] *
     ) {
     -webkit-app-region: drag;
 
@@ -576,24 +613,4 @@
   min-height: 0;
   position: relative;
   isolation: isolate;
-}
-.workspace-tree[data-preparing] {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  clip-path: inset(100%);
-  pointer-events: none;
-}
-/* Tailwind Preflight 用 !important 隐藏 [hidden]，预热时只恢复这棵树的布局。 */
-@layer base {
-  .workspace-tree[hidden][data-scene-prewarm] {
-    display: flex !important;
-  }
-}
-.workspace-tree[hidden][data-scene-prewarm] {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  clip-path: inset(100%);
-  pointer-events: none;
 }

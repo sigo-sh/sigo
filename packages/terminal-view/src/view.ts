@@ -2,7 +2,6 @@ import { ScreenReaderLayer } from "./a11y/screen-reader.ts";
 import type { TerminalAppearanceUpdate } from "./appearance.ts";
 import { Emitter } from "./emitter.ts";
 import { buildOverlay } from "./external-overlay.ts";
-import { ImageLayer } from "./images.ts";
 import type { CreateInputBackend } from "./input/backend.ts";
 import { createTextareaBackend } from "./input/textarea-backend.ts";
 import type { ExternalTerminalModel, TerminalPrediction } from "./model.ts";
@@ -29,7 +28,7 @@ import { ViewRenderer } from "./view-renderer.ts";
 import { ScrollPosition } from "./view-scroll.ts";
 import { ViewSearch } from "./view-search.ts";
 
-// 终端视图（ADR-0013 / ADR-0018）：终端状态读终端 Host 的屏幕镜像，画面交给 Worker 里的 Rust 渲染器；视图只管
+// 终端视图（ADR-0013 / ADR-0018）：终端状态读宿主给的屏幕模型（ADR-0028），画面交给 Worker 里的 Rust 渲染器；视图只管
 // 输入、指针、读屏三层，把外观与交互图层推给渲染器（SIGO-187 起没有本地 VT 解析与主线程画布）。
 // 职责见 view-input / view-scroll / view-search / view-look / view-renderer / view-layers / view-gestures / view-loop。
 
@@ -49,7 +48,7 @@ class View implements TerminalView {
   /** 上一次看到的滚动范围和不可回看原因，仅在变化时通知宿主。 */
   #lastScrollback = 0;
   #lastHistoryScrollBlock: TerminalHistoryScrollBlock | undefined;
-  /** 屏幕镜像（终端 Host 的差分帧驱动）。 */
+  /** 屏幕模型（本地呈现路径读屏幕 SAB）。 */
   readonly #terminal: ExternalTerminalModel;
   readonly #renderer: ViewRenderer;
   readonly #look: ViewAppearance;
@@ -64,8 +63,6 @@ class View implements TerminalView {
   #disposed = false;
   /** 读屏层（SIGO-188）：可见行的隐藏 DOM 镜像与新输出播报，节流更新，不进绘制。 */
   readonly #reader: ScreenReaderLayer;
-  /** kitty 图片图层（SIGO-193）：画布上方按格子摆放的图片。 */
-  readonly #images: ImageLayer;
 
   constructor(host: HTMLElement, options: TerminalViewOptions, createInput: CreateInputBackend) {
     assertTerminalGrid(options.cols, options.rows);
@@ -87,7 +84,6 @@ class View implements TerminalView {
     this.#screen = document.createElement("div");
     this.#screen.style.display = "block";
     this.#root.append(this.#screen);
-    this.#images = new ImageLayer(this.#root, options.allowImagePixels);
     host.append(this.#root);
 
     this.#input = new ViewInput(
@@ -95,14 +91,12 @@ class View implements TerminalView {
         shouldHandleKey: options.shouldHandleKey,
         allowHostKey: options.allowHostKey,
         legacyEdit: options.legacyEdit,
-        legacyEditingAvailable: () =>
-          !this.#terminal.screenModesPending && this.#terminal.kittyKeyboardFlags === 0,
+        legacyEditingAvailable: () => this.#terminal.kittyKeyboardFlags === 0,
         optionMode: options.optionMode,
         optionKey: options.optionKey,
         optionSideObserved: options.optionSideObserved,
-        bracketedPaste: () =>
-          this.#terminal.screenModesPending ? undefined : this.#terminal.hasBracketedPaste(),
-        reportsAllKeys: () => ((this.#terminal.kittyKeyboardFlags ?? 0) & 8) !== 0,
+        bracketedPaste: () => this.#terminal.hasBracketedPaste(),
+        reportsAllKeys: () => (this.#terminal.kittyKeyboardFlags & 8) !== 0,
         scrolledBack: () => this.#scroll.scrolledBack,
         returnToBottom: () => {
           this.#scroll.stop();
@@ -164,11 +158,10 @@ class View implements TerminalView {
       requestRender: () => this.#loop.request(),
       emitSelection: (text) => this.#events.emit("selection", text),
       emitMouse: (mouse) => this.#events.emit("input", { kind: "mouse", data: "", mouse }),
-      gestures: () => this.#host,
       externalScroll: this.#externalScroll,
     });
 
-    this.#layers = new ViewLayers(options.renderer, this.#images);
+    this.#layers = new ViewLayers(options.renderer);
     this.#search = new ViewSearch({
       host: this.#host,
       disposed: () => this.#disposed,
@@ -212,10 +205,7 @@ class View implements TerminalView {
       disposed: () => this.#disposed,
       step: (now) => this.#scroll.step(now),
       draw: () => this.#draw(),
-      configure: () => this.#syncRenderer(true),
       setReaderVisible: (visible) => this.#reader.setVisible(visible),
-      releaseCanvas: () => this.#renderer.release(),
-      canvasReleased: () => this.#renderer.released,
     });
     this.#loop.request();
   }
@@ -233,17 +223,7 @@ class View implements TerminalView {
   }
 
   get historyScrollBlocked(): TerminalHistoryScrollBlock | undefined {
-    if (this.#terminal.screenModesPending) return "mode-sync";
-    if (this.alternateScreen) return "alternate-screen";
-    return undefined;
-  }
-
-  get imageSet(): string {
-    return this.#images.imageSet;
-  }
-
-  get imageVersion(): number | undefined {
-    return this.#images.readyVersion;
+    return this.alternateScreen ? "alternate-screen" : undefined;
   }
 
   get cellSize(): { readonly width: number; readonly height: number } {
@@ -254,9 +234,6 @@ class View implements TerminalView {
   refresh(options?: "snapshot" | { readonly frame?: "snapshot"; readonly search?: boolean }): void {
     const { frame, search = true } = options === "snapshot" ? { frame: options } : (options ?? {});
     this.#assertOpen();
-    const modePending = this.pasteModePending;
-    if (modePending !== (this.#lastHistoryScrollBlock === "mode-sync"))
-      this.#events.emit("pasteModePending", modePending);
     const block = this.historyScrollBlocked;
     if ((block === "alternate-screen") !== (this.#lastHistoryScrollBlock === "alternate-screen"))
       this.#search.resetForScreen();
@@ -276,11 +253,10 @@ class View implements TerminalView {
     if (search && this.#search.active) this.#search.scheduleRefresh();
     this.#reader.invalidate(frame);
     if (this.#loop.visible) {
-      // 渲染器收到同一份差分帧后自己画：输入框与图层当场跟上（与帧同一任务发出），不等下一帧。
+      // 渲染器读同一块屏幕 SAB 自己画：输入框与图层当场跟上（与帧同一任务发出），不等下一帧。
       const layers = this.#layerFrame();
       this.#placeCaret();
       this.#layers.publish(layers, frame === "snapshot");
-      this.#layers.syncImages(layers);
     }
     this.#loop.request();
   }
@@ -319,10 +295,6 @@ class View implements TerminalView {
 
   get pasteBlocked() {
     return this.#input.pasteBlocked;
-  }
-
-  get pasteModePending(): boolean {
-    return this.#terminal.screenModesPending === true;
   }
 
   get pasteMode() {
@@ -377,11 +349,6 @@ class View implements TerminalView {
     this.#loop.setVisible(visible);
   }
 
-  setRetainCanvas(retain: boolean): void {
-    this.#assertOpen();
-    this.#loop.setRetainCanvas(retain);
-  }
-
   setAppearance(input: TerminalAppearanceUpdate): void {
     this.#assertOpen();
     const change = this.#look.update(input);
@@ -401,7 +368,7 @@ class View implements TerminalView {
   setPrediction(prediction: TerminalPrediction | null): void {
     this.#assertOpen();
     this.#layers.setPrediction(prediction);
-    // 与差分帧同一任务推出：确认回显的那一帧里预测同时撤下，不闪。
+    // 与新帧同一任务推出：确认回显的那一帧里预测同时撤下，不闪。
     if (this.#loop.visible) this.#layers.publish(this.#layerFrame());
   }
 
@@ -468,7 +435,6 @@ class View implements TerminalView {
     this.#search.dispose();
     this.#loop.cancel();
     this.#gestures.dispose();
-    this.#images.dispose();
     this.#pointer.dispose();
     this.#reader.dispose();
     this.#input.dispose();
@@ -484,9 +450,9 @@ class View implements TerminalView {
     return this.#disposed || this.historyScrollBlocked ? 0 : this.#terminal.getScrollbackLength();
   }
 
-  /** 把外观推给渲染器，并按格子度量铺好容器的 CSS 尺寸。`resuming`：显示时重建被释放的画布。 */
-  #syncRenderer(resuming = false) {
-    this.#look.configure(this.#cols, this.#rows, this.#input.focused, resuming);
+  /** 把外观推给渲染器，并按格子度量铺好容器的 CSS 尺寸。 */
+  #syncRenderer() {
+    this.#look.configure(this.#cols, this.#rows, this.#input.focused);
   }
 
   /** 一帧的图层状态。 */
@@ -513,7 +479,6 @@ class View implements TerminalView {
     const frame = this.#layerFrame();
     this.#placeCaret();
     this.#layers.publish(frame);
-    this.#layers.syncImages(frame);
   }
 
   /** 输入框跟随真实光标（程序隐藏光标时也一样）；预编辑串由渲染器画在光标格（图层）。 */

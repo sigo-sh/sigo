@@ -1,6 +1,5 @@
 import type { Page } from "@playwright/test";
 import { responseFrame } from "@sigo/relay/contract";
-import { readTerminalEvents, terminalDirectorySchema } from "@sigo/terminals/contract";
 
 // 页面发往环境的 `/api/*` 请求，两种传输同一套观察与干预：
 // - 经中继：在浏览器的加密边界观察 `{path, body, session}`，并按密文认证标签找到对应的 WebSocket。
@@ -303,71 +302,4 @@ export function pageAccessSession(page: Page) {
     () =>
       Object.entries(sessionStorage).find(([key]) => key.startsWith("sigo-relay-session:"))?.[1],
   );
-}
-
-/** 第二条独立查看流取得同一终端的控制权，用于验证前台失权。 */
-export async function takeControlFromOtherViewer(page: Page, address: string) {
-  return (await claimOtherViewerControl(page, address, false)).status;
-}
-
-/** 在原同源 fetch 中消费控制回执，给会话范围验收使用。 */
-export function takeControlReceiptFromOtherViewer(page: Page, address: string) {
-  return claimOtherViewerControl(page, address, true);
-}
-
-async function claimOtherViewerControl(page: Page, address: string, readReceipt: boolean) {
-  const body: unknown = await page.evaluate(async () => {
-    const response = await fetch("/api/terminals", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{}",
-    });
-    if (!response.ok) throw new Error("读取终端目录失败 " + response.status);
-    return response.json();
-  });
-  const directory = terminalDirectorySchema.parse(body);
-  const core = directory.cores.find((candidate) =>
-    candidate.terminals.some((item) => item.address === address),
-  );
-  if (!core) throw new Error("隔离 core 中找不到目标终端");
-  const reference = { environmentId: directory.environmentId, coreId: core.coreId, address };
-  const reader = await page.evaluateHandle(async (reference) => {
-    const controller = new AbortController();
-    Reflect.set(window, "stopCompetingViewer", () => controller.abort());
-    const response = await fetch("/api/observe", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reference, output: false }),
-      signal: controller.signal,
-    });
-    if (!response.ok || !response.body) throw new Error("独立查看流失败 " + response.status);
-    return response.body.pipeThrough(new TextDecoderStream()).getReader();
-  }, reference);
-  async function* chunks() {
-    while (true) {
-      const chunk = await reader.evaluate((source) => source.read());
-      if (chunk.done) return;
-      yield chunk.value;
-    }
-  }
-  try {
-    for await (const event of readTerminalEvents(chunks())) {
-      if (event.kind !== "control") continue;
-      return await page.evaluate(
-        async ({ streamId, generation, readReceipt }) => {
-          const result = await fetch("/api/terminal/control", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ streamId, generation, grid: { cols: 75, rows: 23 } }),
-          });
-          const receipt: unknown = readReceipt && result.ok ? await result.json() : undefined;
-          return { streamId, status: result.status, receipt };
-        },
-        { streamId: event.streamId, generation: event.generation, readReceipt },
-      );
-    }
-    throw new Error("独立查看流提前结束");
-  } finally {
-    await reader.dispose();
-  }
 }

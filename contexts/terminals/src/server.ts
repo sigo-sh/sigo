@@ -3,6 +3,7 @@ export {
   observeTerminal,
   readTerminalTail,
   rerunTerminal,
+  TerminalStreamLost,
   TerminalUnavailable,
 } from "./infrastructure/core-directory.ts";
 export {
@@ -17,7 +18,12 @@ export {
   type ResolveHandoffTitle,
 } from "./application/handoff-tracker.ts";
 export { AgentProjection } from "./infrastructure/agent-projection.ts";
-export { markAgentSeen, readInbox, type ProjectedInbox } from "./infrastructure/core-inbox.ts";
+export {
+  markAgentSeen,
+  readInbox,
+  type InboxProjectionOrigin,
+  type ProjectedInbox,
+} from "./infrastructure/core-inbox.ts";
 export {
   previewRequest,
   QUICK_REPLY_TAIL_LINES,

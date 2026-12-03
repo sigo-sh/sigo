@@ -3,6 +3,11 @@ import {
   trustedDevicesSchema,
   type ProofPurpose,
 } from "@sigo/access/contract";
+import {
+  ENVIRONMENT_STREAM_PATH,
+  readEnvironmentStreamEvents,
+  type EnvironmentStreamEvent,
+} from "@sigo/environment/contract";
 import { parseLayoutView, type LayoutView } from "@sigo/layout/client";
 import {
   inboxOpenResponseSchema,
@@ -11,23 +16,16 @@ import {
 } from "@sigo/notifications/contract";
 import {
   applyInboxEvent,
-  controlReceiptSchema,
   inboxEntryIdentity,
   inboxPreviewSchema,
   inboxReplyResultSchema,
   readInboxEvents,
-  readTerminalEvents,
   terminalDirectorySchema,
   type InboxEntryIdentity,
   type InboxMarkAction,
   type InboxRequest,
   type QuickReplyInput,
   type TerminalInbox,
-  type ControlReceipt,
-  type ControlVersion,
-  type TerminalCommand,
-  type TerminalGrid,
-  type TerminalReference,
 } from "@sigo/terminals/contract";
 
 import {
@@ -36,6 +34,7 @@ import {
   expectOk,
   readJson,
   type EnvironmentConnection,
+  type SessionLease,
 } from "./environment/connection.ts";
 import { proveDevice } from "./environment/join.ts";
 
@@ -53,6 +52,7 @@ async function post(
 
 /**
  * 带持钥证明的请求。没有 AccessSession（首次打开、冷启动或会话过期）时先接入环境再重试一次。
+ * 取挑战与出示证明走同一个会话租约：挑战绑定签发时的会话，别处同时接入换了会话也不会让证明落空。
  */
 async function postWithDevice(
   environment: EnvironmentConnection,
@@ -68,27 +68,48 @@ async function postWithDevice(
   checkConnection();
   const device = await environment.device();
   if (!device) throw new EnvironmentError(401);
-  async function attempt() {
+  async function attempt(lease: SessionLease) {
     if (!device) throw new EnvironmentError(401);
     checkConnection();
-    const proof = await proveDevice(environment.post, device, purpose, signal);
+    const proof = await proveDevice(lease.post, device, purpose, signal);
     checkConnection();
-    return post(environment, path, { ...body, ...proof }, signal, canSend && checkConnection);
+    return expectOk(
+      await lease.post(path, { ...body, ...proof }, signal, canSend && checkConnection),
+    );
   }
+  const first = environment.lease();
   try {
-    return await attempt();
+    return await attempt(first);
   } catch (error) {
     if (!(error instanceof EnvironmentError) || error.status !== 401) throw error;
   }
   checkConnection();
-  await environment.join(signal);
-  return attempt();
+  await environment.join(signal, first);
+  return attempt(environment.lease());
 }
 
 /** 环境的终端目录（按 core 分组）。 */
 export async function listTerminals(environment: EnvironmentConnection, signal: AbortSignal) {
   const reply = await postWithDevice(environment, "/api/terminals", "directory", {}, signal);
   return terminalDirectorySchema.parse(await readJson(reply));
+}
+
+/**
+ * 订阅统一环境投影流（`POST /api/environment/stream`，NDJSON）：
+ * 首帧下发带 `(generation, revision)` 的全量快照，随后按序下发 `delta` / `status` / `heartbeat`。
+ * 复用 Access `directory` 证明；设备授权被撤销时服务端主动关闭流或返回 401/403。
+ */
+export async function* subscribeEnvironment(
+  environment: EnvironmentConnection,
+  signal: AbortSignal,
+): AsyncGenerator<EnvironmentStreamEvent> {
+  const reply = await postWithDevice(environment, ENVIRONMENT_STREAM_PATH, "directory", {}, signal);
+  async function* text() {
+    const decoder = new TextDecoder();
+    for await (const chunk of reply.chunks()) yield decoder.decode(chunk, { stream: true });
+    yield decoder.decode();
+  }
+  yield* readEnvironmentStreamEvents(text());
 }
 
 /** 一个 core 的共享布局和仓库投影；旧版 Companion 的旧投影逐条丢弃（SIGO-201）。 */
@@ -232,56 +253,6 @@ export async function registerPush(
     "/api/push/register",
     "push-register",
     registration,
-    signal,
-  );
-  await reply.discard();
-}
-
-export async function* observeTerminal(
-  environment: EnvironmentConnection,
-  reference: TerminalReference,
-  signal: AbortSignal,
-) {
-  const reply = await postWithDevice(
-    environment,
-    "/api/observe",
-    "observe",
-    { reference, imagePaste: true },
-    signal,
-  );
-  async function* text() {
-    const decoder = new TextDecoder();
-    for await (const chunk of reply.chunks()) yield decoder.decode(chunk, { stream: true });
-    yield decoder.decode();
-  }
-  yield* readTerminalEvents(text());
-}
-
-export async function takeTerminalControl(
-  environment: EnvironmentConnection,
-  { streamId, generation }: ControlVersion,
-  grid: TerminalGrid,
-  signal: AbortSignal,
-) {
-  const reply = await post(
-    environment,
-    "/api/terminal/control",
-    { streamId, generation, grid },
-    signal,
-  );
-  return controlReceiptSchema.parse(await readJson(reply));
-}
-
-export async function sendTerminalCommand(
-  environment: EnvironmentConnection,
-  { streamId, generation, receipt }: ControlVersion & ControlReceipt,
-  command: TerminalCommand,
-  signal: AbortSignal,
-) {
-  const reply = await post(
-    environment,
-    "/api/terminal/input",
-    { streamId, generation, receipt, command },
     signal,
   );
   await reply.discard();
