@@ -85,21 +85,10 @@ export function useTerminalViewport(registered: boolean, target: string) {
     fittedScale.current = manager.current?.setMode(mode);
   }
 
-  const reason = state.historyScrollBlocked;
-  const historyNotice =
-    reason === "mode-sync" ? "正在同步终端模式，暂不能回看历史或粘贴。" : undefined;
   const controls = (
     <div
       className={`pointer-events-none absolute inset-x-0 bottom-2 z-10 flex justify-end gap-2 px-4`}
     >
-      {historyNotice && (
-        <p
-          role="status"
-          className="self-center rounded-control bg-surface-card px-2 text-body-sm text-fg-muted"
-        >
-          {historyNotice}
-        </p>
-      )}
       {state.reviewing && (
         <Button
           className="pointer-events-auto"

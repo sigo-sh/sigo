@@ -8,7 +8,7 @@ export class FakeMirror implements ExternalTerminalModel {
   applicationCursor: boolean = false;
   #dirty = true;
   readonly cols: number = 20;
-  kittyKeyboardFlags: number | undefined = 0;
+  kittyKeyboardFlags: number = 0;
   history: number = 0;
   /** 光标位置（测试可改，模拟新一帧移动光标）。 */
   cursor: { x: number; y: number; visible: boolean } = { x: 0, y: 4, visible: false };

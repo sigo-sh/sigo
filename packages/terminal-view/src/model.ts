@@ -22,10 +22,8 @@ export interface TerminalCell {
  */
 export interface TerminalModel {
   readonly cols: number;
-  /** 活动屏 kitty 键盘标志；尚未收到可信值时为 undefined。 */
-  readonly kittyKeyboardFlags?: number | undefined;
-  /** 订阅恢复时，活动屏模式等新快照重新确认。 */
-  readonly screenModesPending?: boolean;
+  /** 活动屏 kitty 键盘标志。 */
+  readonly kittyKeyboardFlags: number;
   getViewport(): TerminalCell[];
   getLine(y: number): TerminalCell[] | null;
   getCursor(): { x: number; y: number; visible: boolean };

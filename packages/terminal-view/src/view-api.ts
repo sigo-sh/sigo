@@ -72,7 +72,7 @@ export interface TerminalInput {
    * 供提示用），指针输入为空串。按键和指针输入由宿主按 `key` / `mouse` 编码。
    */
   readonly data: string;
-  /** 粘贴使用的 DEC 2004 状态。排队后发送前需核对当前活动屏。 */
+  /** 粘贴使用的 DEC 2004 状态（`kind` 为 `paste` 时带）。 */
   readonly pasteMode?: TerminalPasteMode;
   /** 语义化按键（`kind` 为 `key` 或 `wheel` 时带）。 */
   readonly key?: TerminalKeyEvent;
@@ -89,9 +89,9 @@ export interface TerminalScroll {
 }
 
 /** 视口当前不能回看本地历史的原因。 */
-export type TerminalHistoryScrollBlock = "mode-sync" | "alternate-screen";
+export type TerminalHistoryScrollBlock = "alternate-screen";
 
-export type TerminalPasteBlock = "inactive" | "composing" | "mode-sync";
+export type TerminalPasteBlock = "inactive" | "composing";
 export type TerminalPasteFailure = TerminalPasteBlock | "empty" | "unsafe-paste";
 export type TerminalPasteMode = "plain" | "bracketed";
 
@@ -99,8 +99,6 @@ export interface TerminalViewEvents {
   input: TerminalInput;
   /** 一次粘贴在提交输入前被拒绝，无需查询写入回执。 */
   pasteRejected: TerminalPasteFailure;
-  /** 屏幕模型的粘贴模式开始等待快照，或已经恢复。 */
-  pasteModePending: boolean;
   scroll: TerminalScroll;
   /** 选区变化（拖选结束、双击选词、清除）；内容为选中文本，清除时为空串。 */
   selection: string;
@@ -234,8 +232,7 @@ export interface TerminalView {
     alternate: boolean,
   ): ExternalRendererOverlay;
   readonly pasteBlocked: TerminalPasteBlock | undefined;
-  readonly pasteModePending: boolean;
-  readonly pasteMode: TerminalPasteMode | undefined;
+  readonly pasteMode: TerminalPasteMode;
   /** 按终端模式构造一次粘贴输入，submitted 表示交给订阅者处理。 */
   paste(text: string): "submitted" | TerminalPasteFailure;
   /** 异步剪贴板读取结束后补发一次按下与松开，由宿主按当前模式编码。 */

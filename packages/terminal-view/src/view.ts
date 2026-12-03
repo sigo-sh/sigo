@@ -91,14 +91,12 @@ class View implements TerminalView {
         shouldHandleKey: options.shouldHandleKey,
         allowHostKey: options.allowHostKey,
         legacyEdit: options.legacyEdit,
-        legacyEditingAvailable: () =>
-          !this.#terminal.screenModesPending && this.#terminal.kittyKeyboardFlags === 0,
+        legacyEditingAvailable: () => this.#terminal.kittyKeyboardFlags === 0,
         optionMode: options.optionMode,
         optionKey: options.optionKey,
         optionSideObserved: options.optionSideObserved,
-        bracketedPaste: () =>
-          this.#terminal.screenModesPending ? undefined : this.#terminal.hasBracketedPaste(),
-        reportsAllKeys: () => ((this.#terminal.kittyKeyboardFlags ?? 0) & 8) !== 0,
+        bracketedPaste: () => this.#terminal.hasBracketedPaste(),
+        reportsAllKeys: () => (this.#terminal.kittyKeyboardFlags & 8) !== 0,
         scrolledBack: () => this.#scroll.scrolledBack,
         returnToBottom: () => {
           this.#scroll.stop();
@@ -225,9 +223,7 @@ class View implements TerminalView {
   }
 
   get historyScrollBlocked(): TerminalHistoryScrollBlock | undefined {
-    if (this.#terminal.screenModesPending) return "mode-sync";
-    if (this.alternateScreen) return "alternate-screen";
-    return undefined;
+    return this.alternateScreen ? "alternate-screen" : undefined;
   }
 
   get cellSize(): { readonly width: number; readonly height: number } {
@@ -238,9 +234,6 @@ class View implements TerminalView {
   refresh(options?: "snapshot" | { readonly frame?: "snapshot"; readonly search?: boolean }): void {
     const { frame, search = true } = options === "snapshot" ? { frame: options } : (options ?? {});
     this.#assertOpen();
-    const modePending = this.pasteModePending;
-    if (modePending !== (this.#lastHistoryScrollBlock === "mode-sync"))
-      this.#events.emit("pasteModePending", modePending);
     const block = this.historyScrollBlocked;
     if ((block === "alternate-screen") !== (this.#lastHistoryScrollBlock === "alternate-screen"))
       this.#search.resetForScreen();
@@ -302,10 +295,6 @@ class View implements TerminalView {
 
   get pasteBlocked() {
     return this.#input.pasteBlocked;
-  }
-
-  get pasteModePending(): boolean {
-    return this.#terminal.screenModesPending === true;
   }
 
   get pasteMode() {

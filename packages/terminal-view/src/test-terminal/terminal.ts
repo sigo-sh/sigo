@@ -60,11 +60,10 @@ export class VtTestTerminal {
     this.model.sync();
   }
 
-  /** 像 PTY 改尺寸；之后整屏发布，等同新快照（模式位重新确认）。 */
+  /** 像 PTY 改尺寸；之后整屏发布。 */
   resize(cols: number, rows: number): void {
     this.#terminal.resize(cols, rows);
     this.#publish(true);
-    this.model.resolveScreenModes();
     this.model.sync();
   }
 

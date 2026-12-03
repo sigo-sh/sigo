@@ -15,7 +15,6 @@ import {
 const pasteReason: Record<TerminalPasteFailure, string> = {
   inactive: "请先进入当前终端的输入区。",
   composing: "请先结束输入法组字。",
-  "mode-sync": "终端模式正在同步，请稍后再粘贴。",
   empty: "剪贴板中没有可粘贴的纯文本。",
   "unsafe-paste": "未能粘贴。内容含无法安全清理的终端标记，请移除后重试。",
 };
@@ -39,7 +38,6 @@ export function useTerminalClipboard(
 ) {
   const desktop = useDesktopBridge();
   const [hasSelection, setHasSelection] = useState(false);
-  const [modePending, setModePending] = useState(false);
   const clipboard = userTerminalClipboard(desktop);
   const latestPaste = useRef<AbortController | undefined>(undefined);
 
@@ -149,7 +147,7 @@ export function useTerminalClipboard(
         reportImage(terminalImageNotice.unavailable);
         return;
       }
-      if (!viewport.current || !current() || terminal.pasteBlocked || !terminal.pasteMode) {
+      if (!viewport.current || !current() || terminal.pasteBlocked) {
         reportImage(terminalImageNotice.changed);
         return;
       }
@@ -168,11 +166,7 @@ export function useTerminalClipboard(
     }
   }
 
-  const pasteBlock: TerminalPasteBlock | undefined = !inputEnabled
-    ? "inactive"
-    : modePending
-      ? "mode-sync"
-      : undefined;
+  const pasteBlock: TerminalPasteBlock | undefined = !inputEnabled ? "inactive" : undefined;
   useShortcut(
     "copy",
     () => {
@@ -210,8 +204,6 @@ export function useTerminalClipboard(
 
   function attach(view: TerminalView) {
     setHasSelection(!!view.getSelection());
-    setModePending(view.pasteModePending);
-    const stopMode = view.on("pasteModePending", setModePending);
     const stopPaste = view.on("pasteRejected", (reason) => report(pasteReason[reason]));
     const stopSelection = view.on("selection", (text) => {
       setHasSelection(!!text);
@@ -296,7 +288,6 @@ export function useTerminalClipboard(
       events.abort();
       const viewer = connection.current;
       if (viewer?.terminal === view) viewer.cancelClipboard?.();
-      stopMode();
       stopPaste();
       stopSelection();
     };
