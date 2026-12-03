@@ -30,7 +30,7 @@ test("工作台发往当前 Companion 数据通道的握手：补上本机主人
 test("别的端口、别的路径、带查询或账号、不是工作台发起的：不补，交给调用方拒绝", () => {
   for (const [url, headers] of [
     ["ws://127.0.0.1:4101/api/terminal/records", page],
-    ["ws://127.0.0.1:4100/api/terminal/screen", page],
+    ["ws://127.0.0.1:4100/api/terminal/other", page],
     ["ws://127.0.0.1:4100/api/terminal/records?proof=x", page],
     ["ws://user@127.0.0.1:4100/api/terminal/records", page],
     ["ws://localhost:4100/api/terminal/records", page],
