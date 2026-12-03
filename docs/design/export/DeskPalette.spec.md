@@ -21,8 +21,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| — | desktop | implemented | 6 |
-| — | web | implemented | 5 |
+| — | desktop | implemented | 7 |
+| — | web | implemented | 6 |
 
 状态截图（运行 `pnpm design:render DeskPalette` 生成到 `docs/design/export/DeskPalette/`，2×，不提交）：
 

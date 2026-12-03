@@ -23,10 +23,10 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| platform=desktop，requireApproval=true | desktop | implemented | 2 |
-| platform=desktop，requireApproval=false | desktop | implemented | 2 |
-| platform=web，requireApproval=true | web | implemented | 1 |
-| platform=web，requireApproval=false | web | implemented | 1 |
+| platform=desktop，requireApproval=true | desktop | implemented | 3 |
+| platform=desktop，requireApproval=false | desktop | implemented | 3 |
+| platform=web，requireApproval=true | web | implemented | 2 |
+| platform=web，requireApproval=false | web | implemented | 2 |
 
 状态截图（运行 `pnpm design:render DeskDevices` 生成到 `docs/design/export/DeskDevices/`，2×，不提交）：
 

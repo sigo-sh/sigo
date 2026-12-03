@@ -21,8 +21,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| — | desktop | implemented | 2 |
-| — | web | implemented | 2 |
+| — | desktop | implemented | 3 |
+| — | web | implemented | 3 |
 
 状态截图（运行 `pnpm design:render DeskNewTerminal` 生成到 `docs/design/export/DeskNewTerminal/`，2×，不提交）：
 

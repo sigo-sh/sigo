@@ -22,7 +22,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| state=waiting / connected | desktop | implemented | 1 |
+| state=waiting / connected | desktop | implemented | 2 |
 
 状态截图（运行 `pnpm design:render DeskAddPhone` 生成到 `docs/design/export/DeskAddPhone/`，2×，不提交）：
 

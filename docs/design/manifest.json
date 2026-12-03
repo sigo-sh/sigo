@@ -89,6 +89,7 @@
         "focus": "claude|zsh|dev",
         "claudeView": "terminal",
         "requestMode": "keys|options",
+        "bots": "off",
         "platform": "desktop"
       },
       "platform": "desktop",
@@ -177,6 +178,7 @@
         "focus": "claude|zsh|dev",
         "claudeView": "terminal",
         "requestMode": "keys|options",
+        "bots": "off",
         "platform": "web"
       },
       "platform": "web",
@@ -593,6 +595,11 @@
           "what": "0055 新外观未实现",
           "why": "画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签、内嵌终端块），代码仍是旧外观",
           "ticket": "SIGO-317"
+        },
+        {
+          "what": "侧栏 Bots 段、Inbox 里的 Bot 任务行和左下账号行未实现",
+          "why": "嵌入的 DeskShell 默认改为 bots=populated（设计稿默认展示 Bot），代码还没有 Bots 功能",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -634,6 +641,11 @@
           "what": "0055 新外观未实现",
           "why": "画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签、内嵌终端块），代码仍是旧外观",
           "ticket": "SIGO-317"
+        },
+        {
+          "what": "侧栏 Bots 段、Inbox 里的 Bot 任务行和左下账号行未实现",
+          "why": "嵌入的 DeskShell 默认改为 bots=populated（设计稿默认展示 Bot），代码还没有 Bots 功能",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -890,6 +902,11 @@
           "what": "0055 新外观未实现",
           "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
           "ticket": "SIGO-314"
+        },
+        {
+          "what": "侧栏 Bots 段、Inbox 里的 Bot 任务行和左下账号行未实现",
+          "why": "嵌入的 DeskShell 默认改为 bots=populated（设计稿默认展示 Bot），代码还没有 Bots 功能",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -915,6 +932,11 @@
           "what": "0055 新外观未实现",
           "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
           "ticket": "SIGO-313"
+        },
+        {
+          "what": "侧栏 Bots 段、Inbox 里的 Bot 任务行和左下账号行未实现",
+          "why": "嵌入的 DeskShell 默认改为 bots=populated（设计稿默认展示 Bot），代码还没有 Bots 功能",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -940,6 +962,11 @@
           "what": "0055 新外观未实现",
           "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
           "ticket": "SIGO-313"
+        },
+        {
+          "what": "侧栏 Bots 段、Inbox 里的 Bot 任务行和左下账号行未实现",
+          "why": "嵌入的 DeskShell 默认改为 bots=populated（设计稿默认展示 Bot），代码还没有 Bots 功能",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -960,6 +987,11 @@
           "what": "0055 新外观未实现",
           "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
           "ticket": "SIGO-313"
+        },
+        {
+          "what": "侧栏 Bots 段、Inbox 里的 Bot 任务行和左下账号行未实现",
+          "why": "嵌入的 DeskShell 默认改为 bots=populated（设计稿默认展示 Bot），代码还没有 Bots 功能",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -980,6 +1012,11 @@
           "what": "0055 新外观未实现",
           "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
           "ticket": "SIGO-313"
+        },
+        {
+          "what": "侧栏 Bots 段、Inbox 里的 Bot 任务行和左下账号行未实现",
+          "why": "嵌入的 DeskShell 默认改为 bots=populated（设计稿默认展示 Bot），代码还没有 Bots 功能",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -1022,6 +1059,11 @@
           "what": "0055 新外观未实现",
           "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
           "ticket": "SIGO-314"
+        },
+        {
+          "what": "侧栏 Bots 段、Inbox 里的 Bot 任务行和左下账号行未实现",
+          "why": "嵌入的 DeskShell 默认改为 bots=populated（设计稿默认展示 Bot），代码还没有 Bots 功能",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -1059,6 +1101,11 @@
           "what": "0055 新外观未实现",
           "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
           "ticket": "SIGO-314"
+        },
+        {
+          "what": "侧栏 Bots 段、Inbox 里的 Bot 任务行和左下账号行未实现",
+          "why": "嵌入的 DeskShell 默认改为 bots=populated（设计稿默认展示 Bot），代码还没有 Bots 功能",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -1081,6 +1128,11 @@
           "what": "0055 新外观未实现",
           "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
           "ticket": "SIGO-314"
+        },
+        {
+          "what": "侧栏 Bots 段、Inbox 里的 Bot 任务行和左下账号行未实现",
+          "why": "嵌入的 DeskShell 默认改为 bots=populated（设计稿默认展示 Bot），代码还没有 Bots 功能",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -1103,6 +1155,11 @@
           "what": "0055 新外观未实现",
           "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
           "ticket": "SIGO-314"
+        },
+        {
+          "what": "侧栏 Bots 段、Inbox 里的 Bot 任务行和左下账号行未实现",
+          "why": "嵌入的 DeskShell 默认改为 bots=populated（设计稿默认展示 Bot），代码还没有 Bots 功能",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -1157,6 +1214,11 @@
           "what": "0055 新外观未实现",
           "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
           "ticket": "SIGO-313"
+        },
+        {
+          "what": "侧栏 Bots 段、Inbox 里的 Bot 任务行和左下账号行未实现",
+          "why": "嵌入的 DeskShell 默认改为 bots=populated（设计稿默认展示 Bot），代码还没有 Bots 功能",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -1211,6 +1273,11 @@
           "what": "0055 新外观未实现",
           "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
           "ticket": "SIGO-313"
+        },
+        {
+          "what": "侧栏 Bots 段、Inbox 里的 Bot 任务行和左下账号行未实现",
+          "why": "嵌入的 DeskShell 默认改为 bots=populated（设计稿默认展示 Bot），代码还没有 Bots 功能",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -1250,6 +1317,11 @@
           "what": "0055 新外观未实现",
           "why": "画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签、内嵌终端块），代码仍是旧外观",
           "ticket": "SIGO-317"
+        },
+        {
+          "what": "侧栏 Bots 段、Inbox 里的 Bot 任务行和左下账号行未实现",
+          "why": "嵌入的 DeskShell 默认改为 bots=populated（设计稿默认展示 Bot），代码还没有 Bots 功能",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -1294,6 +1366,11 @@
           "what": "0055 新外观未实现",
           "why": "画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签、内嵌终端块），代码仍是旧外观",
           "ticket": "SIGO-317"
+        },
+        {
+          "what": "侧栏 Bots 段、Inbox 里的 Bot 任务行和左下账号行未实现",
+          "why": "嵌入的 DeskShell 默认改为 bots=populated（设计稿默认展示 Bot），代码还没有 Bots 功能",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -1353,6 +1430,11 @@
           "what": "0055 新外观未实现",
           "why": "画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签、内嵌终端块），代码仍是旧外观",
           "ticket": "SIGO-317"
+        },
+        {
+          "what": "侧栏 Bots 段、Inbox 里的 Bot 任务行和左下账号行未实现",
+          "why": "嵌入的 DeskShell 默认改为 bots=populated（设计稿默认展示 Bot），代码还没有 Bots 功能",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -2041,6 +2123,11 @@
           "what": "0055 新外观未实现",
           "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
           "ticket": "SIGO-312"
+        },
+        {
+          "what": "侧栏 Bots 段、Inbox 里的 Bot 任务行和左下账号行未实现",
+          "why": "嵌入的 DeskShell 默认改为 bots=populated（设计稿默认展示 Bot），代码还没有 Bots 功能",
+          "ticket": "SIGO-309"
         }
       ],
       "fixture": "manual:verify-web"
@@ -2076,6 +2163,11 @@
           "what": "0055 新外观未实现",
           "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
           "ticket": "SIGO-312"
+        },
+        {
+          "what": "侧栏 Bots 段、Inbox 里的 Bot 任务行和左下账号行未实现",
+          "why": "嵌入的 DeskShell 默认改为 bots=populated（设计稿默认展示 Bot），代码还没有 Bots 功能",
+          "ticket": "SIGO-309"
         }
       ],
       "fixture": "manual:verify-desktop"
@@ -2733,7 +2825,7 @@
     {
       "board": "DeskShell",
       "state": {
-        "bots": "off|empty|populated|localOffline|quotaExhausted",
+        "bots": "empty|populated|localOffline|quotaExhausted",
         "platform": "desktop"
       },
       "platform": "desktop",

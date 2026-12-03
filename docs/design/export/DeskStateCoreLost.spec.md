@@ -21,7 +21,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| — | desktop | implemented | 5 |
+| — | desktop | implemented | 6 |
 
 状态截图（运行 `pnpm design:render DeskStateCoreLost` 生成到 `docs/design/export/DeskStateCoreLost/`，2×，不提交）：
 

@@ -22,8 +22,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| platform=desktop | desktop | implemented | 8 |
-| platform=web | web | implemented | 8 |
+| platform=desktop | desktop | implemented | 9 |
+| platform=web | web | implemented | 9 |
 
 状态截图（运行 `pnpm design:render DeskAppearance` 生成到 `docs/design/export/DeskAppearance/`，2×，不提交）：
 

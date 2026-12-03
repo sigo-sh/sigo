@@ -323,7 +323,7 @@ body{margin:0}
   </main>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"focus":{"editor":"enum","options":["claude","zsh","dev"],"default":"claude"},"claudeView":{"editor":"enum","options":["terminal","chat","changes"],"default":"terminal"},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"bots":{"editor":"enum","options":["off","empty","populated","localOffline","quotaExhausted"],"default":"off"},"botSelected":{"editor":null},"botAdd":{"editor":null},"plan":{"editor":null},"panes":{"editor":null},"viewer":{"editor":null},"offlineMachine":{"editor":null},"offlineFor":{"editor":null},"dimMain":{"editor":null},"workNotice":{"editor":null},"grid":{"editor":null},"diffStats":{"editor":null},"inbox":{"editor":null},"paneProps":{"editor":null},"toast":{"editor":null},"$preview":{"width":1440,"height":900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"focus":{"editor":"enum","options":["claude","zsh","dev"],"default":"claude"},"claudeView":{"editor":"enum","options":["terminal","chat","changes"],"default":"terminal"},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"bots":{"editor":"enum","options":["off","empty","populated","localOffline","quotaExhausted"],"default":"populated"},"botSelected":{"editor":null},"botAdd":{"editor":null},"plan":{"editor":null},"panes":{"editor":null},"viewer":{"editor":null},"offlineMachine":{"editor":null},"offlineFor":{"editor":null},"dimMain":{"editor":null},"workNotice":{"editor":null},"grid":{"editor":null},"diffStats":{"editor":null},"inbox":{"editor":null},"paneProps":{"editor":null},"toast":{"editor":null},"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
@@ -336,7 +336,8 @@ class Component extends DCLogic {
     // 置顶条目移到最上方「置顶」分区，仍显示实时状态；不在下方状态分组重复
     const inbox = this.props.inbox ?? {};
     // Bots 段（决策 0051 / 0054）：off = 未开通 Bots 的现状外壳；其余四档画侧栏 Bots 段、Inbox 任务行和左下账号行
-    const botsMode = this.props.bots ?? 'off';
+    // 默认 populated：设计稿默认展示 Bot（2026-12-03 大佬要求）；嵌入 DeskShell 的画板不传 bots 时同样带 Bots 段
+    const botsMode = this.props.bots ?? 'populated';
     const hasBots = botsMode !== 'off';
     // Bot 头像：网点圆（借品牌标识的网点语言，决策 0052），每个 Bot 一个种子出独特图案，配一种 fg-bot-N 点缀色
     const botDots = (seed, n) => {
