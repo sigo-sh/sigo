@@ -335,7 +335,7 @@
 .workspace-tree[data-engine-layout] :is(.layout-leaf, .layout-divider) {
   position: absolute;
 }
-/* 画布（z-index 1，主区第一个子元素）要盖在卡片底色之上、卡片里带 z-index 的浮层（搜索条、更早历史、
+/* 画布（z-index 1，主区第一个子元素）要盖在卡片底色之上、卡片里带 z-index 的浮层（搜索条、历史边界提示、
    回到底部）之下：卡片不能自成层叠上下文，聚焦卡片的 z-1 在这里不生效（卡片之间不重叠，只差阴影先后）。 */
 .workspace-tree[data-engine-layout] [data-slot="pane-card"] {
   z-index: auto;

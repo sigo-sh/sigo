@@ -24,6 +24,7 @@ export function useTerminalViewport(registered: boolean, target: string) {
     canScrollUp: false,
     canScrollDown: false,
     atHistoryTop: false,
+    historyTrimmed: false,
   });
 
   function scroll(action: HistoryScrollAction) {
@@ -126,5 +127,12 @@ export function useTerminalViewport(registered: boolean, target: string) {
       )}
     </div>
   );
-  return { host, viewport, attach, controls, atHistoryTop: state.atHistoryTop };
+  return {
+    host,
+    viewport,
+    attach,
+    controls,
+    atHistoryTop: state.atHistoryTop,
+    historyTrimmed: state.historyTrimmed,
+  };
 }
