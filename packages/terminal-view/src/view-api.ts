@@ -187,8 +187,6 @@ export interface TerminalViewOptions {
   inputTabIndex?: -1 | 0;
   /** 宿主提供统一的原生滚动区域时，关闭引擎滚动条和普通历史滚轮；程序鼠标上报仍保留。 */
   externalScroll?: boolean;
-  /** 新图片图层一次占用的 backing 像素；预算不足时保留当前完整图层。 */
-  allowImagePixels?: (pixels: number) => boolean;
   /**
    * 宿主先看按键：返回 false 时视图不处理这次按键，事件照常冒泡给宿主
    * （例如工作台的 Shift+Esc 退回视口）。
@@ -223,10 +221,6 @@ export interface TerminalView {
   /** 全屏程序使用独立屏幕，没有可回看的主屏历史。 */
   readonly alternateScreen: boolean;
   readonly historyScrollBlocked: TerminalHistoryScrollBlock | undefined;
-  /** 全组图片已应用的放置版本；未收完整、待分配或绘制失败时为空。 */
-  readonly imageVersion: number | undefined;
-  /** 可见屏幕内这一组图片及逻辑放置的标识，和本地缩放、回看位置无关。 */
-  readonly imageSet: string;
   /** 当前格子尺寸（CSS 像素），随字体与字号变化。 */
   readonly cellSize: { readonly width: number; readonly height: number };
   /** 模型变化后同步交互图层。完整快照可建立读屏基线，纯光标或标题更新可跳过搜索。 */

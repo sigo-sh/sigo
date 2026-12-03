@@ -4,7 +4,7 @@ export interface LoopHooks {
   disposed(): boolean;
   /** 每帧推进滚动缓动。 */
   step(now: number): void;
-  /** 每帧把输入框、交互图层与图片推到渲染器。 */
+  /** 每帧把输入框与交互图层推到渲染器。 */
   draw(): void;
   setReaderVisible(visible: boolean): void;
 }
