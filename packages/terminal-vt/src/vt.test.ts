@@ -11,13 +11,13 @@ import {
   decodeColor,
   decodeExtras,
 } from "./layout.ts";
+import { frameMode } from "./modes.ts";
 import { loadVtModule, vtWasmPath } from "./node.ts";
 import {
   BACKGROUND_SCROLLBACK_LINES,
   RECENT_SCROLLBACK_LINES,
   createVtRuntime,
   frameCursor,
-  frameMode,
   packedLines,
   type VtRuntime,
   type VtTerminal,
