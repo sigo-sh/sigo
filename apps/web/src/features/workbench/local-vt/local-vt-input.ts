@@ -57,10 +57,6 @@ export class LocalVtInput {
     if ((kind === "key" && key?.action !== "release") || kind === "text" || kind === "paste")
       this.#ports.viewer.cancelClipboard?.();
     if (key) return this.#key(key, model);
-    if (kind === "paste" && input.pasteMode === undefined) {
-      this.#ports.setError("未能粘贴。终端模式正在同步，请稍后再试。");
-      return;
-    }
     // 粘贴（已按 DEC 2004 带好括号）与输入法确认的文字：UTF-8 原样写。
     this.write(encoder.encode(input.data));
   };
