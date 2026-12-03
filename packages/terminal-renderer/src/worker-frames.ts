@@ -118,19 +118,26 @@ export function answerReads(pane: Pane): void {
 /**
  * 画一块单画布（SIGO-286）：先给画面上的窗格建场景（有新内容的、以及这一帧要画的），共用图集在这期间被清空过的
  * 再建一次；然后清成透明，按 layout 把要画的窗格画进各自的裁剪区，一次提交。不在 layout 里的窗格照常收内容、
- * 建场景（准备槽、后台标签），只是不画。
+ * 建场景（准备槽、后台标签），只是不画。layout 没变、画着的窗格也都没有新内容时（只有后台窗格在刷屏）不重画、
+ * 不提交（SIGO-296）：画布上是同一幅画面，重画只白占 GPU 与合成。
  */
-function drawSurface(surface: Surface, dirtyPanes: readonly Pane[], drawn: Drawn[]) {
+function drawSurface(
+  surface: Surface,
+  dirtyPanes: readonly Pane[],
+  drawn: Drawn[],
+  layoutChanged: boolean,
+) {
   const target = surface.target;
   if (!target || surface.failed) return;
   const begin = performance.now();
   const placed = new Set(surface.placements.map((placement) => placement.pane));
+  const repaint = layoutChanged || dirtyPanes.some((pane) => placed.has(pane.id));
   const members = [...panes.values()].filter(
     (pane) =>
       pane.surface === surface.id &&
       pane.renderer &&
       !pane.failed &&
-      (placed.has(pane.id) || dirtyPanes.includes(pane)),
+      ((repaint && placed.has(pane.id)) || dirtyPanes.includes(pane)),
   );
   const prepared: Pane[] = [];
   for (const pane of members) {
@@ -150,6 +157,13 @@ function drawSurface(surface: Surface, dirtyPanes: readonly Pane[], drawn: Drawn
     } catch (error) {
       fail(pane, error);
     }
+  }
+  if (!repaint) {
+    const renderMs = performance.now() - begin;
+    for (const pane of prepared) {
+      if (pane.renderer && !pane.failed) drawn.push(drawnItem(pane, renderMs));
+    }
+    return;
   }
   try {
     if (!target.begin()) {
@@ -204,8 +218,9 @@ function drawAll() {
   for (const surface of surfaces.values()) {
     const dirtyPanes = onSurfaces.get(surface.id) ?? [];
     if (!surface.dirty && !dirtyPanes.length) continue;
+    const layoutChanged = surface.dirty;
     surface.dirty = false;
-    drawSurface(surface, dirtyPanes, drawn);
+    drawSurface(surface, dirtyPanes, drawn, layoutChanged);
   }
   for (const pane of answered) answerReads(pane);
   if (!drawn.length) return;

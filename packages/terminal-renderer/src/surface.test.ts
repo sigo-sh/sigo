@@ -148,6 +148,29 @@ async function mountSurface(backend: "auto" | "webgl2") {
 
 const CONFIGS = [{ backend: "auto" }, { backend: "webgl2" }] as const;
 
+/** 数画布提交：WebGPU 数 `queue.submit`，WebGL2 数绘制调用。 */
+function countDraws() {
+  const counter = { count: 0, restore: () => undefined as void };
+  const restores: (() => void)[] = [];
+  const wrap = (proto: object | undefined, name: string) => {
+    if (!proto) return;
+    const original = Reflect.get(proto, name) as unknown;
+    if (typeof original !== "function") return;
+    Reflect.set(proto, name, function (this: unknown, ...args: unknown[]) {
+      counter.count += 1;
+      return Reflect.apply(original, this, args);
+    });
+    restores.push(() => Reflect.set(proto, name, original));
+  };
+  wrap(globalThis.GPUQueue?.prototype, "submit");
+  for (const name of ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced"])
+    wrap(globalThis.WebGL2RenderingContext?.prototype, name);
+  counter.restore = () => {
+    for (const restore of restores) restore();
+  };
+  return counter;
+}
+
 test("渲染宿主在主线程提交：开单画布、开窗格都不起 Worker（SIGO-282 A8）", async (context) => {
   if (skip) return context.skip(skip);
   const Original = globalThis.Worker;
@@ -230,8 +253,20 @@ describe.each(CONFIGS)("单画布（$backend）", ({ backend }) => {
     expect(near(rgbAt(shot, 490, 110, container), 0xffffff)).toBe(true);
     expect(near(rgbAt(shot, 210, 250, container), BLUE)).toBe(true);
 
-    // 不在 layout 里的窗格照常收内容：再发布一帧，读到的是新文字。
-    a.writer.publish(frame(["pane A2", "hidden"]), "");
-    await expect.poll(() => a.renderer.readText()).toBe("pane A2\nhidden");
+    // 不在 layout 里的窗格照常收内容：再发布一帧，读到的是新文字。画上的窗格都没变，画布不重画、不提交
+    // （SIGO-296：后台刷屏的终端每帧都有新行，整块画布跟着重画、上屏）。
+    const draws = countDraws();
+    try {
+      a.writer.publish(frame(["pane A2", "hidden"]), "");
+      await expect.poll(() => a.renderer.readText()).toBe("pane A2\nhidden");
+      await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 50)));
+      expect(draws.count).toBe(0);
+      // 画着的窗格有新内容时照常重画。
+      b.writer.publish(frame(["pane B2", "shown"]), "");
+      await expect.poll(() => b.renderer.readText()).toBe("pane B2\nshown");
+      expect(draws.count).toBeGreaterThan(0);
+    } finally {
+      draws.restore();
+    }
   });
 });
