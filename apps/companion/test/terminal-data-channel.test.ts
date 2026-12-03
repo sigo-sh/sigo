@@ -74,7 +74,14 @@ function fakeCore(
   openImageLanding?: OpenImageLanding,
   /** 给出时这些终端的查看流发完字节就结束，`terminal.get` 回这里的状态（流断但终端仍在 vs 终端结束）。 */
   streamEnds?: Record<string, "live" | "finished">,
+  /** 给出时每段字节之间等它（模拟 core 套接字一段段读到，每段一轮事件循环）。 */
+  between?: () => Promise<void>,
+  /** 为真时接管后写进的输入字节原样作为该终端的输出回来（回显）。 */
+  echoes = false,
 ) {
+  /** 回显：按地址把字节塞回查看流。 */
+  const echoed = new Map<string, Uint8Array[]>();
+  const wake = new Map<string, () => void>();
   /** 按地址扣住 core 的 openActive（模拟真实 core 上 230–280 ms 的接管），`release` 放行。 */
   const held = new Map<string, Promise<void>>();
   const releases = new Map<string, () => void>();
@@ -93,9 +100,18 @@ function fakeCore(
       try {
         onRoute?.({ socket: "/core.sock", coreId: "core-1", address, pid: 41, createdMs: 7 });
         yield { kind: "resize", cols: 80, rows: 24 };
-        for (const data of outputs[address] ?? []) yield { kind: "data", data };
+        for (const data of outputs[address] ?? []) {
+          yield { kind: "data", data };
+          await between?.();
+        }
         if (streamEnds?.[address]) return;
-        await new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true }));
+        const aborted = new Promise<void>((resolve) =>
+          signal.addEventListener("abort", () => resolve(), { once: true }),
+        );
+        while (!signal.aborted) {
+          for (const data of echoed.get(address)?.splice(0) ?? []) yield { kind: "data", data };
+          await Promise.race([aborted, new Promise<void>((resolve) => wake.set(address, resolve))]);
+        }
       } finally {
         released.push(address);
       }
@@ -105,6 +121,11 @@ function fakeCore(
       written.push({ address, command: `resize ${grid.cols}x${grid.rows}` });
       return {
         send(command) {
+          if (echoes && command.kind === "data") {
+            echoed.set(address, [...(echoed.get(address) ?? []), command.data]);
+            // 回显隔两轮事件循环才回来（真实 core 要经 PTY 与程序），不和这次输入的回执同一批发出。
+            setImmediate(() => setImmediate(() => wake.get(address)?.()));
+          }
           written.push({
             address,
             command:
@@ -276,12 +297,17 @@ test("客户端声明流量上限后，Companion 按上限延后转发输出：�
         (total, record) => total + (record.kind === "output" ? record.data.length : 0),
         0,
       );
-    await vi.advanceTimersByTimeAsync(10);
+    // 下行记录在本轮事件循环末尾合批发出（setImmediate 不受假时钟控制）：推进时钟后再等一轮。
+    const advance = async (ms: number) => {
+      await vi.advanceTimersByTimeAsync(ms);
+      await new Promise((resolve) => setImmediate(resolve));
+    };
+    await advance(10);
     // 第一秒的额度：1000 字节。
     expect(delivered()).toBe(1000);
-    await vi.advanceTimersByTimeAsync(1000);
+    await advance(1000);
     expect(delivered()).toBe(2000);
-    await vi.advanceTimersByTimeAsync(2000);
+    await advance(2000);
     expect(delivered()).toBe(4000);
     expect(client.output(1)).toBe(
       Buffer.concat([chunk(0x61), chunk(0x62), chunk(0x63)]).toString("hex"),
@@ -290,6 +316,90 @@ test("客户端声明流量上限后，Companion 按上限延后转发输出：�
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("下行记录按间隔合批成少数几条传输消息：刷屏时 core 一段段给的字节不逐段过端口（SIGO-296）", async () => {
+  const pieces = Array.from({ length: 50 }, (_, index) => new Uint8Array(4096).fill(index));
+  // 每段之间隔一轮事件循环：只按轮合批仍是逐段一条。
+  const { channels } = fakeCore(
+    { t1: pieces },
+    undefined,
+    undefined,
+    () => new Promise((resolve) => setImmediate(resolve)),
+  );
+  const client = peer();
+  const messages: number[] = [];
+  const channel = channels.open(ownerAccess(), {
+    ...client.transport,
+    send(bytes: Uint8Array) {
+      messages.push(bytes.length);
+      return client.transport.send(bytes);
+    },
+  });
+  send(channel, { kind: "mount", mountId: 1, visible: true, reference: reference("t1") });
+  await expect.poll(() => client.output(1).length).toBe(50 * 4096 * 2);
+  expect(client.output(1)).toBe(Buffer.concat(pieces).toString("hex"));
+  // 逐段发是 50 多条；按 2 ms 间隔与 64 KB 上限合批后只剩十几条（200 KB 至少 4 条满的）。
+  expect(messages.length).toBeLessThanOrEqual(20);
+});
+
+test("有输入的终端的回显不等合批间隔：别的终端刷屏的输出在等间隔时，回显本轮末尾就发出（SIGO-296）", async () => {
+  // 冻住时钟与合批间隔的定时器（setImmediate 照常）：刷屏输出只能攒满 64 KB 才走，回显不能跟着等。
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  try {
+    const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
+    const until = async (check: () => boolean) => {
+      for (let index = 0; index < 500 && !check(); index += 1) await turn();
+      return check();
+    };
+    const flood = Array.from({ length: 200 }, () => new Uint8Array(100).fill(0x2e));
+    const { channels } = fakeCore({ t1: [], t2: flood }, undefined, undefined, turn, true);
+    const client = peer();
+    const channel = channels.open(ownerAccess(), client.transport);
+    send(
+      channel,
+      { kind: "mount", mountId: 1, visible: true, reference: reference("t1") },
+      { kind: "mount", mountId: 2, visible: true, reference: reference("t2") },
+    );
+    expect(await until(() => client.records.some((record) => record.kind === "control"))).toBe(
+      true,
+    );
+    send(channel, { kind: "take", mountId: 1, takeId: 1, cols: 80, rows: 24 });
+    const taken = () =>
+      client.records.find((record) => record.kind === "control" && record.takeId === 1);
+    expect(await until(() => taken() !== undefined)).toBe(true);
+    const record = taken();
+    if (record?.kind !== "control") throw new Error("没有接管回执。");
+    send(channel, {
+      kind: "input",
+      mountId: 1,
+      epoch: record.epoch,
+      seq: 1,
+      data: Uint8Array.of(0x61),
+    });
+    expect(await until(() => client.output(1) === "61")).toBe(true);
+    // 刷屏的输出还攒着（不到 64 KB、间隔定时器被冻住），说明回显没有跟着等。
+    expect(client.output(2).length).toBeLessThan(flood.length * 200);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("合批不越过结束：通道结束前攒着的记录先发出，end 记录在最后", async () => {
+  const { channels } = fakeCore({ t1: [Uint8Array.of(0x41)] });
+  const client = peer();
+  const access = ownerAccess();
+  const channel = channels.open(access, client.transport);
+  send(channel, { kind: "mount", mountId: 1, visible: true, reference: reference("t1") });
+  await expect.poll(() => client.output(1)).toBe("41");
+  send(channel, { kind: "unmount", mountId: 1 });
+  // 卸下在挂载队列的微任务里处理，回复攒进本轮合批；本轮还没结束通道就结束了。
+  for (let tick = 0; tick < 5; tick += 1) await Promise.resolve();
+  access.end();
+  expect(client.records.slice(-2)).toEqual([
+    { kind: "unmounted", mountId: 1, reason: "unmounted" },
+    { kind: "end", reason: client.ended[0] },
+  ]);
 });
 
 test("没有声明流量上限（本机）：输出照常立即转发", async () => {
@@ -508,10 +618,12 @@ test("后台挂载的接管是预定尺寸（SIGO-299）：PTY 按本设备尺�
     .poll(() => written.map(({ command }) => command))
     .toEqual(["resize 100x30", "resize 90x30", "resize 90x30", "data 62"]);
   // 挂起租约上的输入被拒（not_held，客户端可重新接管后重发），可见接管后的输入已写入（SIGO-300）。
-  expect(client.records.filter((record) => record.kind === "input_receipt")).toEqual([
-    { kind: "input_receipt", mountId: 1, seq: 1, result: "rejected", reason: "not_held" },
-    { kind: "input_receipt", mountId: 1, seq: 2, result: "accepted" },
-  ]);
+  await expect
+    .poll(() => client.records.filter((record) => record.kind === "input_receipt"))
+    .toEqual([
+      { kind: "input_receipt", mountId: 1, seq: 1, result: "rejected", reason: "not_held" },
+      { kind: "input_receipt", mountId: 1, seq: 2, result: "accepted" },
+    ]);
 });
 
 test("后台预定尺寸不抢别的设备持有的终端（SIGO-299）：回 conflict，PTY 尺寸与持有方不变", async () => {
@@ -559,7 +671,9 @@ test("卸载与断开：卸载放掉该终端的 core 查看流；对端断开�
   await expect.poll(() => client.records.filter(({ kind }) => kind === "size").length).toBe(2);
   send(channel, { kind: "unmount", mountId: 1 });
   await expect.poll(() => released).toEqual(["t1"]);
-  expect(client.records).toContainEqual({ kind: "unmounted", mountId: 1, reason: "unmounted" });
+  await expect
+    .poll(() => client.records)
+    .toContainEqual({ kind: "unmounted", mountId: 1, reason: "unmounted" });
   channel.close();
   await expect.poll(() => released.toSorted()).toEqual(["t1", "t2"]);
   expect(channels.size).toBe(0);

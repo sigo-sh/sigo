@@ -38,6 +38,20 @@ const MAX_MOUNTS = 512;
 const HIGH_WATER_BYTES = 1024 * 1024;
 /** 待写字节超过这个值（控制记录不受背压，仍可能堆积）：以 backlog 结束，客户端重连后重新挂载。 */
 const MAX_BACKLOG_BYTES = 16 * 1024 * 1024;
+/**
+ * 下行记录合批（SIGO-296）：同一轮事件循环里的记录拼成一条传输消息，单条消息不超过一条记录的上限（与合批前
+ * 最大的消息一样大，传输与中继不必另设上限）。刷屏时 core 按 PTY 读的粒度（几 KB）一段段给字节，逐条发会让
+ * 端口、客户端的数据通道 worker 与确认回路每秒处理上万条消息。
+ */
+const BATCH_BYTES = MAX_TERMINAL_RECORD_BYTES;
+/**
+ * 终端输出在两条传输消息之间至少隔这么久（攒满 BATCH_BYTES 的除外）。core 的套接字每读到一段（几 KB）就是一轮
+ * 事件循环，只按轮合批仍是每秒数千条；距上次发出已超过间隔时本轮末尾立即发出（安静后的第一段不多等）。
+ * 控制类记录（接管回执、输入回执、尺寸等）与回显不等间隔，见 ECHO_WINDOW_MS。
+ */
+const BATCH_INTERVAL_MS = 2;
+/** 终端收到输入后这么久之内的输出算回显：本轮末尾立即发出，不排在别的终端刷屏的合批间隔后面。 */
+const ECHO_WINDOW_MS = 1000;
 
 /** 通道的对端：传输层实现。 */
 export interface RecordTransport {
@@ -92,6 +106,8 @@ interface Mount {
   lease?: Lease;
   /** 正在查看的 core 实例（图片落盘要核对同一实例）。 */
   route?: CoreObservationRoute;
+  /** 最近一次写进输入的时刻（performance.now）；之后 ECHO_WINDOW_MS 内的输出按回显立即发出。 */
+  inputAt: number;
   images?: MountImages;
   /** 控制投影就绪（第一条控制事件到达）或挂载已结束时兑现：早于它到的接管等它（review B8）。 */
   watching: Promise<void>;
@@ -150,6 +166,14 @@ class DataChannel implements OpenChannel {
   #cleanup: (() => void) | undefined;
   /** 客户端声明的输出流量上限（经中继的电脑）；没有声明时不限。 */
   #budget: OutputBudget | undefined;
+  /** 还没交给传输的已编码记录（见 BATCH_BYTES），本轮事件循环结束时发出。 */
+  readonly #batch: Uint8Array[] = [];
+  #batchBytes = 0;
+  #flushing: { readonly immediate: boolean; cancel(): void } | undefined;
+  /** 最近一次交给传输的时刻（performance.now）。 */
+  #flushedAt = Number.NEGATIVE_INFINITY;
+  /** 最近一次交给传输后的待写字节数。 */
+  #pending = 0;
 
   constructor(
     options: TerminalDataChannelOptions,
@@ -169,6 +193,8 @@ class DataChannel implements OpenChannel {
       version: TERMINAL_RECORDS_VERSION,
       maxRecordBytes: MAX_TERMINAL_RECORD_BYTES,
     });
+    // hello 立即发出：对端据此确认通道已打开，不等本轮合批。
+    this.#flush();
     // 撤权、退出登录、会话到期、换 core、Companion 停止都由 access.watch 推过来、当场中止 lifetime（不轮询）。
     this.#cleanup = this.#access.watch(this.#lifetime);
     const lost = () => this.end(this.#lostReason());
@@ -225,6 +251,7 @@ class DataChannel implements OpenChannel {
     this.#lifetime.abort();
     this.#release();
     if (reason) {
+      this.#flush();
       this.#transport.send(encodeTerminalRecord({ kind: "end", reason }));
       this.#transport.close(reason);
     }
@@ -236,12 +263,47 @@ class DataChannel implements OpenChannel {
     return "core_changed";
   }
 
-  /** 发一条下行记录，返回待写字节数；积压超限时结束通道。 */
-  #send(record: DownstreamRecord): number {
+  /**
+   * 发一条下行记录（合批，见 BATCH_BYTES），返回待写字节数（含攒着的）；积压超限时结束通道。`deferrable` 的
+   * （没有输入的终端的输出）可以等到合批间隔末尾，其余本轮末尾就发。
+   */
+  #send(record: DownstreamRecord, deferrable = false): number {
     if (this.#ended) return 0;
-    const pending = this.#transport.send(encodeTerminalRecord(record));
+    const bytes = encodeTerminalRecord(record);
+    if (this.#batchBytes + bytes.length > BATCH_BYTES) this.#flush();
+    this.#batch.push(bytes);
+    this.#batchBytes += bytes.length;
+    if (!deferrable && this.#flushing && !this.#flushing.immediate) {
+      this.#flushing.cancel();
+      this.#flushing = undefined;
+    }
+    this.#flushing ??= this.#scheduleFlush(!deferrable);
+    const pending = this.#pending + this.#batchBytes;
     if (pending > MAX_BACKLOG_BYTES) this.end("backlog");
     return pending;
+  }
+
+  /** 本轮事件循环末尾发出；可等的且离上次发出不到 BATCH_INTERVAL_MS 时等到间隔末尾。 */
+  #scheduleFlush(urgent: boolean): { readonly immediate: boolean; cancel(): void } {
+    const wait = this.#flushedAt + BATCH_INTERVAL_MS - performance.now();
+    if (urgent || wait <= 0) {
+      const immediate = setImmediate(() => this.#flush());
+      return { immediate: true, cancel: () => clearImmediate(immediate) };
+    }
+    const timer = setTimeout(() => this.#flush(), wait);
+    return { immediate: false, cancel: () => clearTimeout(timer) };
+  }
+
+  /** 攒着的记录拼成一条消息交给传输。 */
+  #flush() {
+    this.#flushing?.cancel();
+    this.#flushing = undefined;
+    if (!this.#batch.length) return;
+    this.#flushedAt = performance.now();
+    const parts = this.#batch.splice(0);
+    const message = parts.length === 1 ? parts[0] : Buffer.concat(parts, this.#batchBytes);
+    this.#batchBytes = 0;
+    if (message) this.#pending = this.#transport.send(message);
   }
 
   async #handle(record: MountRecord): Promise<void> {
@@ -317,6 +379,7 @@ class DataChannel implements OpenChannel {
     const { lease, streamId } = mount;
     if (!lease || !streamId) return this.#rejectInput(record, "not_held");
     if (lease.epoch !== record.epoch) return this.#rejectInput(record, "stale_epoch");
+    mount.inputAt = performance.now();
     const result = this.#options.terminalControl.input(
       this.#access.controlScopeId,
       { streamId, ...lease },
@@ -418,6 +481,7 @@ class DataChannel implements OpenChannel {
       visible,
       screenOnly,
       visibilityRevision: 0,
+      inputAt: Number.NEGATIVE_INFINITY,
       epoch: 0,
       ...pendingWatch(),
     };
@@ -466,7 +530,7 @@ class DataChannel implements OpenChannel {
         const event = next.value;
         if (event.kind === "resize")
           this.#send({ kind: "size", mountId: mount.id, cols: event.cols, rows: event.rows });
-        else await this.#output(mount.id, event.data, signal);
+        else await this.#output(mount, event.data, signal);
         next = await events.next();
       }
     } catch (error) {
@@ -483,12 +547,18 @@ class DataChannel implements OpenChannel {
   }
 
   /** 终端字节按单条上限切片转发；超出声明的流量上限或待写过多时等（只拖慢输出，不丢字节）。 */
-  async #output(mountId: number, data: Uint8Array, signal: AbortSignal) {
+  async #output(mount: Mount, data: Uint8Array, signal: AbortSignal) {
+    const mountId = mount.id;
     for (let offset = 0; offset < data.length; offset += MAX_TERMINAL_OUTPUT_CHUNK_BYTES) {
       const chunk = data.subarray(offset, offset + MAX_TERMINAL_OUTPUT_CHUNK_BYTES);
       await this.#budget?.take(chunk.length, signal);
-      if (this.#send({ kind: "output", mountId, data: chunk }) > HIGH_WATER_BYTES)
+      const echo = performance.now() - mount.inputAt < ECHO_WINDOW_MS;
+      if (this.#send({ kind: "output", mountId, data: chunk }, !echo) > HIGH_WATER_BYTES) {
+        this.#flush();
         await this.#transport.drained();
+        // 排空的那一刻待写为 0（之后的发送会再更新）。
+        this.#pending = 0;
+      }
     }
   }
 
