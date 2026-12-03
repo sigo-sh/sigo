@@ -9,6 +9,27 @@ export class CoreIdentityChangedError extends Error {
   }
 }
 
+/** core 回的东西不合协议（帧不完整、回复缺字段、握手不认识）：对调用方而言这台 core 此刻不可用。 */
+export class CoreProtocolError extends Error {
+  override name = "CoreProtocolError";
+}
+
+/**
+ * 这个异常是不是「core 此刻不可用」：协议错误、core 拒绝、身份变了、终端不能输入、连接层系统错误
+ * （ECONNREFUSED、ENOENT、EPIPE…）、中止或超时。其余（TypeError 等）是调用方自己的缺陷，应继续抛出。
+ */
+export function isCoreFailure(error: unknown): boolean {
+  if (
+    error instanceof CoreProtocolError ||
+    error instanceof CoreIdentityChangedError ||
+    error instanceof CoreInputUnavailable
+  )
+    return true;
+  if (!(error instanceof Error)) return false;
+  if (error.name === "AbortError" || error.name === "TimeoutError") return true;
+  return "code" in error && typeof error.code === "string" && error.code.startsWith("E");
+}
+
 const MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
 const RPC_TIMEOUT_MS = 3000;
 const HEADER_BYTES = 9;
@@ -38,7 +59,7 @@ class CoreReader {
     const buffer = Buffer.allocUnsafe(length);
     let offset = 0;
     while (offset < length) {
-      if (!(await this.#fill())) throw new Error("Incomplete core frame.");
+      if (!(await this.#fill())) throw new CoreProtocolError("Incomplete core frame.");
       const count = this.#chunk.copy(buffer, offset);
       this.#chunk = this.#chunk.subarray(count);
       offset += count;
@@ -54,18 +75,18 @@ class CoreReader {
       const count = newline < 0 ? this.#chunk.length : newline;
       parts.push(this.#chunk.subarray(0, count));
       length += count;
-      if (length > MAX_MESSAGE_BYTES) throw new Error("Core line exceeds limit.");
+      if (length > MAX_MESSAGE_BYTES) throw new CoreProtocolError("Core line exceeds limit.");
       this.#chunk = this.#chunk.subarray(count + (newline < 0 ? 0 : 1));
       if (newline >= 0) return Buffer.concat(parts, length);
     }
-    throw new Error("Incomplete core reply.");
+    throw new CoreProtocolError("Incomplete core reply.");
   }
 
   async frame() {
     if (!(await this.#fill())) return undefined;
     const header = await this.#take(HEADER_BYTES);
     const length = header.readUInt32LE(5);
-    if (length > MAX_MESSAGE_BYTES) throw new Error("Core frame exceeds limit.");
+    if (length > MAX_MESSAGE_BYTES) throw new CoreProtocolError("Core frame exceeds limit.");
     return {
       channel: header.readUInt32LE(),
       kind: header.readUInt8(4),
@@ -87,7 +108,7 @@ function request(id: number, method: string, params: object): string {
   return JSON.stringify({ jsonrpc: "2.0", id, method, params });
 }
 
-class CoreRpcError extends Error {
+class CoreRpcError extends CoreProtocolError {
   readonly kind: unknown;
 
   constructor(kind: unknown) {
@@ -106,7 +127,7 @@ function readReply(message: Buffer, id: number): unknown {
     !("id" in reply) ||
     reply.id !== id
   ) {
-    throw new Error("Invalid core RPC reply.");
+    throw new CoreProtocolError("Invalid core RPC reply.");
   }
   if ("error" in reply) {
     const error = reply.error;
@@ -115,7 +136,7 @@ function readReply(message: Buffer, id: number): unknown {
       typeof data === "object" && data && "kind" in data ? data.kind : undefined,
     );
   }
-  if (!("result" in reply)) throw new Error("Missing core RPC result.");
+  if (!("result" in reply)) throw new CoreProtocolError("Missing core RPC result.");
   return reply.result;
 }
 
@@ -135,7 +156,7 @@ async function helloIdentity(socket: Socket, reader: CoreReader, framed: boolean
     typeof result.core.id !== "string" ||
     !result.core.id
   ) {
-    throw new Error("Unsupported core handshake.");
+    throw new CoreProtocolError("Unsupported core handshake.");
   }
   const name =
     "name" in result.core && typeof result.core.name === "string" ? result.core.name : null;
@@ -196,11 +217,12 @@ export async function openCoreFileTransfer(
   socket.setTimeout(RPC_TIMEOUT_MS, () => socket.destroy());
   async function call(method: string, params: object) {
     signal.throwIfAborted();
-    if (closed) throw new Error("Core file transfer is closed.");
+    if (closed) throw new CoreProtocolError("Core file transfer is closed.");
     const requestId = ++id;
     socket.write(frame(0, DATA, Buffer.from(request(requestId, method, params))));
     const reply = await reader.frame();
-    if (reply?.channel !== 0 || reply.kind !== DATA) throw new Error("Missing core file reply.");
+    if (reply?.channel !== 0 || reply.kind !== DATA)
+      throw new CoreProtocolError("Missing core file reply.");
     signal.throwIfAborted();
     return readReply(reply.data, requestId);
   }
@@ -216,7 +238,7 @@ export async function openCoreFileTransfer(
       !("pid" in value) ||
       value.pid !== expected.pid
     )
-      throw new Error("Terminal is unavailable for file transfer.");
+      throw new CoreProtocolError("Terminal is unavailable for file transfer.");
     return terminalForeground("foreground" in value ? value.foreground : undefined);
   }
   try {
@@ -230,7 +252,7 @@ export async function openCoreFileTransfer(
       !("transfer" in reply) ||
       reply.transfer !== transfer
     )
-      throw new Error("Invalid core file begin reply.");
+      throw new CoreProtocolError("Invalid core file begin reply.");
     socket.setTimeout(0);
     return {
       async chunk(offset: number, data: Buffer) {
@@ -246,7 +268,7 @@ export async function openCoreFileTransfer(
           !("bytes" in reply) ||
           reply.bytes !== offset + data.byteLength
         )
-          throw new Error("Invalid core file chunk reply.");
+          throw new CoreProtocolError("Invalid core file chunk reply.");
         socket.setTimeout(0);
       },
       async finish() {
@@ -262,7 +284,7 @@ export async function openCoreFileTransfer(
           !("path" in reply) ||
           typeof reply.path !== "string"
         )
-          throw new Error("Invalid core file finish reply.");
+          throw new CoreProtocolError("Invalid core file finish reply.");
         return { path: reply.path, foreground: await instance() };
       },
       close,
@@ -297,7 +319,8 @@ export async function putMachineTerminalFile(
     signal.throwIfAborted();
     socket.write(frame(0, DATA, Buffer.from(request(id, method, params))));
     const reply = await reader.frame();
-    if (reply?.channel !== 0 || reply.kind !== DATA) throw new Error("Missing core file reply.");
+    if (reply?.channel !== 0 || reply.kind !== DATA)
+      throw new CoreProtocolError("Missing core file reply.");
     signal.throwIfAborted();
     return readReply(reply.data, id);
   }
@@ -341,7 +364,7 @@ export async function putMachineTerminalFile(
       !("path" in reply) ||
       typeof reply.path !== "string"
     )
-      throw new Error("Invalid core file reply.");
+      throw new CoreProtocolError("Invalid core file reply.");
     socket.setTimeout(RPC_TIMEOUT_MS);
     const instance = await matchingInstance(4);
     if (instance) return { path: reply.path, ...instance };
@@ -398,9 +421,10 @@ const EXEC_TIMEOUT_MS = 70_000;
 const MAX_EXEC_STDOUT_BYTES = 8 * 1024 * 1024;
 
 function decodeBase64(value: unknown): Buffer {
-  if (typeof value !== "string") throw new Error("Invalid machine.exec reply.");
+  if (typeof value !== "string") throw new CoreProtocolError("Invalid machine.exec reply.");
   const buffer = Buffer.from(value, "base64");
-  if (buffer.length > MAX_EXEC_STDOUT_BYTES) throw new Error("machine.exec output exceeds limit.");
+  if (buffer.length > MAX_EXEC_STDOUT_BYTES)
+    throw new CoreProtocolError("machine.exec output exceeds limit.");
   return buffer;
 }
 
@@ -432,10 +456,11 @@ export async function execCoreProgram(
     );
     const result: unknown = readReply(await reader.line(), 2);
     if (typeof result !== "object" || result === null || !("code" in result)) {
-      throw new Error("Invalid machine.exec reply.");
+      throw new CoreProtocolError("Invalid machine.exec reply.");
     }
     const { code, stdout, stderr, timed_out, truncated } = result as Record<string, unknown>;
-    if (code !== null && typeof code !== "number") throw new Error("Invalid machine.exec reply.");
+    if (code !== null && typeof code !== "number")
+      throw new CoreProtocolError("Invalid machine.exec reply.");
     return {
       code: code ?? null,
       timedOut: timed_out === true,
@@ -538,7 +563,7 @@ export async function runCoreTerminal(
       typeof result.address !== "string" ||
       !result.address
     )
-      throw new Error("Invalid terminal run reply.");
+      throw new CoreProtocolError("Invalid terminal run reply.");
     return result.address;
   } finally {
     socket.destroy();
@@ -631,8 +656,9 @@ export async function readCoreScreen(
       throw error;
     }
     if (typeof result !== "object" || result === null || !("text" in result))
-      throw new Error("Invalid terminal read reply.");
-    if (typeof result.text !== "string") throw new Error("Invalid terminal read reply.");
+      throw new CoreProtocolError("Invalid terminal read reply.");
+    if (typeof result.text !== "string")
+      throw new CoreProtocolError("Invalid terminal read reply.");
     return result.text;
   } finally {
     socket.destroy();
@@ -753,12 +779,13 @@ export async function subscribeCore(
         touch();
         const message: unknown = JSON.parse(line.toString());
         if (typeof message !== "object" || message === null || !("method" in message)) {
-          throw new Error("Invalid core notification.");
+          throw new CoreProtocolError("Invalid core notification.");
         }
         const params = "params" in message ? message.params : undefined;
         if (message.method === "missed") yield readSnapshot(params);
         else if (message.method === "event") yield readEvent(params);
-        else if (message.method !== "heartbeat") throw new Error("Unknown core notification.");
+        else if (message.method !== "heartbeat")
+          throw new CoreProtocolError("Unknown core notification.");
       }
     } finally {
       close();
@@ -769,11 +796,11 @@ export async function subscribeCore(
 
 function readSeq(value: unknown): number {
   if (typeof value !== "object" || value === null || !("seq" in value)) {
-    throw new Error("Missing core event sequence.");
+    throw new CoreProtocolError("Missing core event sequence.");
   }
   const { seq } = value;
   if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 0) {
-    throw new Error("Invalid core event sequence.");
+    throw new CoreProtocolError("Invalid core event sequence.");
   }
   return seq;
 }
@@ -781,7 +808,7 @@ function readSeq(value: unknown): number {
 function readSnapshot(value: unknown): CoreSubscriptionMessage {
   const seq = readSeq(value);
   if (typeof value !== "object" || value === null || !("terminals" in value)) {
-    throw new Error("Missing core snapshot.");
+    throw new CoreProtocolError("Missing core snapshot.");
   }
   return { kind: "snapshot", seq, terminals: value.terminals };
 }
@@ -794,7 +821,7 @@ function readEvent(value: unknown): CoreSubscriptionMessage {
     !("type" in value) ||
     typeof value.type !== "string"
   ) {
-    throw new Error("Invalid core event.");
+    throw new CoreProtocolError("Invalid core event.");
   }
   const terminal = "terminal" in value && typeof value.terminal === "string" ? value.terminal : "";
   return {
@@ -921,7 +948,7 @@ export async function openActiveCore(
     },
   });
   const first = await viewer.next();
-  if (first.done || !send) throw new Error("Active viewer closed before attach.");
+  if (first.done || !send) throw new CoreProtocolError("Active viewer closed before attach.");
 
   // 画面仍由查看流转发。读取 active 流以归还 credit 并检测关闭。
   const closed = (async () => {
@@ -1017,7 +1044,7 @@ async function* readViewer(
     );
     const reply = await reader.frame();
     if (!reply || reply.channel !== 0 || reply.kind !== DATA) {
-      throw new Error("Missing core attach reply.");
+      throw new CoreProtocolError("Missing core attach reply.");
     }
     let result: unknown;
     try {
@@ -1043,7 +1070,7 @@ async function* readViewer(
       result.terminal === null ||
       !("address" in result.terminal)
     ) {
-      throw new Error("Unsupported core attach response.");
+      throw new CoreProtocolError("Unsupported core attach response.");
     }
 
     if (result.terminal.address !== address) return;
@@ -1110,12 +1137,12 @@ async function* readViewer(
 
     async function* frameEvents(): AsyncGenerator<CoreObserveEvent> {
       for (let message = await reader.frame(); message; message = await reader.frame()) {
-        if (message.channel !== channel) throw new Error("Unexpected core channel.");
+        if (message.channel !== channel) throw new CoreProtocolError("Unexpected core channel.");
         if (message.kind === CLOSE) return;
         if (message.kind === RESIZE && message.data.length === 4) {
           const cols = message.data.readUInt16LE(0);
           const rows = message.data.readUInt16LE(2);
-          if (!cols || !rows) throw new Error("Invalid core grid.");
+          if (!cols || !rows) throw new CoreProtocolError("Invalid core grid.");
           clearTimeout(timeout);
           hasGrid = true;
           lastGrid = { cols, rows };
@@ -1130,7 +1157,7 @@ async function* readViewer(
             socket.write(frame(channel, CREDIT, credit));
           }
         } else {
-          throw new Error("Unsupported core viewer frame.");
+          throw new CoreProtocolError("Unsupported core viewer frame.");
         }
       }
     }

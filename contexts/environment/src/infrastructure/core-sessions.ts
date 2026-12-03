@@ -1,6 +1,7 @@
 import {
   callCoreDocument,
   CoreIdentityChangedError,
+  CoreProtocolError,
   type CoreAttachedInstance,
   type CoreObserveOptions,
   type CoreMachineExecRequest,
@@ -25,7 +26,12 @@ import { z } from "zod";
 
 import { coreDisplayName, coreMachineSchema } from "../contract.ts";
 
-export { CoreIdentityChangedError, CoreInputUnavailable } from "@sigo/hc-rpc";
+export {
+  CoreIdentityChangedError,
+  CoreInputUnavailable,
+  CoreProtocolError,
+  isCoreFailure,
+} from "@sigo/hc-rpc";
 export type { CoreRunRequest, CoreSubscriptionMessage } from "@sigo/hc-rpc";
 
 /** 一条到 core 的事实订阅：快照加增量，并可按地址补读单个终端（事件里缺的字段以它为准）。 */
@@ -244,7 +250,7 @@ export class CoreSessions {
     const reachable = locals.flatMap((result) =>
       result.status === "fulfilled" ? [result.value] : [],
     );
-    if (!reachable.length) throw new Error("No core is available.");
+    if (!reachable.length) throw new CoreProtocolError("No core is available.");
     const sessions: CoreSession[] = [];
     const seen = new Set<string>();
     for (const { path, coreId, coreName, directory } of reachable) {
@@ -328,7 +334,7 @@ function localSession(
     documents: (signal: AbortSignal) => ({
       async read(name: string) {
         const reply = await callCoreDocument(path, coreId, "doc.get", { name }, signal);
-        if (reply.kind !== "result") throw new Error("Invalid document read reply.");
+        if (reply.kind !== "result") throw new CoreProtocolError("Invalid document read reply.");
         return reply.value;
       },
       write: (name: string, version: number, value: object) =>
@@ -391,7 +397,7 @@ function machineSession(
           { name, on: machine.name },
           signal,
         );
-        if (reply.kind !== "result") throw new Error("Invalid document read reply.");
+        if (reply.kind !== "result") throw new CoreProtocolError("Invalid document read reply.");
         return reply.value;
       },
       write: (name: string, version: number, value: object) =>
@@ -430,7 +436,8 @@ function machineSession(
         { ...request, on: machine.name },
         signal,
       );
-      if (!opened.startsWith(prefix)) throw new Error("Machine terminal address is unexpected.");
+      if (!opened.startsWith(prefix))
+        throw new CoreProtocolError("Machine terminal address is unexpected.");
       return opened.slice(prefix.length);
     },
     kill: (terminal: string, signal: AbortSignal) =>

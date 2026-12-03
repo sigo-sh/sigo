@@ -2,7 +2,9 @@ export { environmentName, loadEnvironmentId } from "./infrastructure/environment
 export {
   CoreIdentityChangedError,
   CoreInputUnavailable,
+  CoreProtocolError,
   CoreSessions,
+  isCoreFailure,
 } from "./infrastructure/core-sessions.ts";
 export type {
   CoreDocuments,

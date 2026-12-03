@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import type { CoreSessions } from "@sigo/environment/server";
+import { isCoreFailure, type CoreSessions } from "@sigo/environment/server";
 
 import {
   MAX_VIEWERS,
@@ -13,7 +13,7 @@ import {
   type TerminalGrid,
   type TerminalReference,
 } from "../contract.ts";
-import { findLiveTerminal } from "../infrastructure/core-directory.ts";
+import { findLiveTerminal, TerminalUnavailable } from "../infrastructure/core-directory.ts";
 
 type ActiveViewer = Awaited<ReturnType<Awaited<ReturnType<typeof findLiveTerminal>>["openActive"]>>;
 
@@ -229,9 +229,10 @@ export class TerminalControl {
       this.#record(group.key, { holder, at: Date.now(), input: null });
       this.#publish(group);
       return { generation: group.generation, receipt: lease.receipt };
-    } catch {
+    } catch (error) {
       if (group.lease !== lease) return "conflict";
       this.#release(group, lease);
+      if (!isTerminalUnavailable(error)) throw error;
       return "unavailable";
     }
   }
@@ -286,9 +287,10 @@ export class TerminalControl {
       lease.active = active;
       void active.closed.then(() => this.#release(group, lease));
       return { generation: group.generation, receipt: lease.receipt };
-    } catch {
+    } catch (error) {
       if (group.lease !== lease) return "conflict";
       this.#release(group, lease);
+      if (!isTerminalUnavailable(error)) throw error;
       return "unavailable";
     }
   }
@@ -377,7 +379,8 @@ export class TerminalControl {
     try {
       const core = await findLiveTerminal(this.coreSessions, this.environmentId, reference, signal);
       await core.input(reference.address, coreInputOf(input), signal);
-    } catch {
+    } catch (error) {
+      if (!isTerminalUnavailable(error)) throw error;
       return "unavailable";
     }
     const key = targetKey(reference);
@@ -479,4 +482,9 @@ export class TerminalControl {
       if (!oldest.done) this.#records.delete(oldest.value);
     }
   }
+}
+
+/** 终端或它所在的 core 此刻不可用（不在、已结束、连不上、协议错误、超时）；其余异常是缺陷，照常抛出。 */
+function isTerminalUnavailable(error: unknown): boolean {
+  return error instanceof TerminalUnavailable || isCoreFailure(error);
 }

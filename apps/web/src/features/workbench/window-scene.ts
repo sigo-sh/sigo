@@ -250,6 +250,8 @@ export class WindowSceneHandoff {
     try {
       resolved = intent.resolve(probe.signal, false);
     } catch {
+      // 这里只是探测能不能就地切：解析失败（任何异常）都交给完整交接，它会重新解析，并按同一失败给出
+      // 「没能读取目标布局」的提示与重试。异常没有被吞掉，只是换到会报告它的那条路径。
       return false;
     }
     if (resolved instanceof Promise) {
