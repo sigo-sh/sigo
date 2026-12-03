@@ -33,6 +33,7 @@ import {
 } from "./record-link.ts";
 import { RedrawWait } from "./redraw-wait.ts";
 import { REMOTE_BUDGET_BYTES_PER_SECOND } from "./remote-mounts.ts";
+import { WinchResponse } from "./winch-response.ts";
 
 interface ChannelScope {
   postMessage(message: FromChannel, transfer?: Transferable[]): void;
@@ -68,6 +69,30 @@ const firstScreens = new Map<number, FirstScreen>();
 const ptySizes = new Map<number, { cols: number; rows: number }>();
 /** 点击兜底：等程序按新尺寸重画完的挂载（SIGO-299）。 */
 const redraws = new Map<number, RedrawWait>();
+/** 每个挂载的程序收到 SIGWINCH 会不会重画（SIGO-296）：点击兜底据此决定等不等。 */
+const winches = new Map<number, WinchResponse>();
+
+function winchOf(mountId: number): WinchResponse {
+  let response = winches.get(mountId);
+  if (!response) {
+    response = new WinchResponse(
+      (ms, run) => {
+        const timer = setTimeout(run, ms);
+        return () => clearTimeout(timer);
+      },
+      (redraws) => {
+        if (mounts.has(mountId)) post({ t: "winch", mountId, redraws });
+      },
+    );
+    winches.set(mountId, response);
+  }
+  return response;
+}
+
+function forgetWinch(mountId: number) {
+  winches.get(mountId)?.dispose();
+  winches.delete(mountId);
+}
 
 function watchRedraw(mountId: number, grid: { cols: number; rows: number }) {
   redraws.get(mountId)?.cancel();
@@ -171,6 +196,7 @@ function forget(id: number) {
   firstScreens.get(id)?.dispose();
   firstScreens.delete(id);
   ptySizes.delete(id);
+  forgetWinch(id);
   tiers.unmount(id);
   const redraw = redraws.get(id);
   redraws.delete(id);
@@ -190,6 +216,7 @@ function restart(id: number) {
   const redraw = redraws.get(id);
   redraws.delete(id);
   redraw?.cancel();
+  forgetWinch(id);
   mount.restart();
 }
 
@@ -250,6 +277,7 @@ function receive(key: string, record: DownstreamRecord) {
         engine.write(String(record.mountId), record.data);
         watchFirstScreen(record.mountId);
         redraws.get(record.mountId)?.output(record.data);
+        winches.get(record.mountId)?.output(record.data);
       }
       return;
     case "size": {
@@ -260,6 +288,7 @@ function receive(key: string, record: DownstreamRecord) {
       const previous = ptySizes.get(record.mountId);
       ptySizes.set(record.mountId, { cols: record.cols, rows: record.rows });
       redraws.get(record.mountId)?.size({ cols: record.cols, rows: record.rows });
+      winchOf(record.mountId).size({ cols: record.cols, rows: record.rows });
       if (previous && (previous.cols !== record.cols || previous.rows !== record.rows)) {
         firstScreens.get(record.mountId)?.dispose();
         firstScreens.delete(record.mountId);

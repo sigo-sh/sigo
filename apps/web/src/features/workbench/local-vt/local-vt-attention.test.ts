@@ -26,6 +26,8 @@ function setup(recovery: boolean) {
     take: vi.fn(() => (nextTake += 1)),
     setVisible: vi.fn(),
     resize: vi.fn(),
+    presize: vi.fn(() => (nextTake += 1)),
+    redraw: vi.fn(),
   } as unknown as LocalMount & { take: ReturnType<typeof vi.fn> };
   const viewport = document.createElement("div");
   Object.defineProperty(viewport, "clientWidth", { value: 800 });
@@ -103,5 +105,28 @@ describe("LocalVtAttention 恢复门控（SIGO-257，移植到数据通道）", 
     attention.control(control("self", 1, "taken"));
     expect(attention.ownsInput()).toBe(true);
     expect(gated).toEqual([true, false]);
+  });
+});
+
+describe("LocalVtAttention 点击兜底（SIGO-299 / SIGO-296）", () => {
+  it("尺寸不一致且还不知道程序会不会重画：按窗格尺寸改、等重画", () => {
+    const { attention, mount } = setup(false);
+    const wait = attention.prepareRedraw(new AbortController().signal);
+    expect(wait).toBeInstanceOf(Promise);
+    expect(mount.redraw).toHaveBeenCalledExactlyOnceWith(100, 30);
+  });
+
+  it("程序收到 SIGWINCH 不重画（静态输出）：不等，当帧切过去（尺寸由获得注意的接管去改）", () => {
+    const { attention, mount } = setup(false);
+    attention.programRedraws(false);
+    expect(attention.prepareRedraw(new AbortController().signal)).toBeUndefined();
+    expect(mount.redraw).not.toHaveBeenCalled();
+  });
+
+  it("程序又会重画了：恢复等待", () => {
+    const { attention } = setup(false);
+    attention.programRedraws(false);
+    attention.programRedraws(true);
+    expect(attention.prepareRedraw(new AbortController().signal)).toBeInstanceOf(Promise);
   });
 });

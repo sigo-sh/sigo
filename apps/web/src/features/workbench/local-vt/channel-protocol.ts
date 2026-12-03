@@ -188,6 +188,8 @@ export const fromChannelSchema = z.discriminatedUnion("t", [
   z.strictObject({ t: z.literal("ready"), mountId }),
   /** 程序已按 `redraw` 要的尺寸重画完，且已发布进 SAB（SIGO-299）。 */
   z.strictObject({ t: z.literal("redrawn"), mountId }),
+  /** 程序收到 SIGWINCH 会不会重画（按 PTY 尺寸变化后有没有出字学到的，结论变了才发，SIGO-296）。 */
+  z.strictObject({ t: z.literal("winch"), mountId, redraws: z.boolean() }),
   /** 某台电脑的整条通道结束（撤权、Companion 停止、断线）：这条传输上的挂载随之结束。 */
   z.strictObject({
     t: z.literal("end"),

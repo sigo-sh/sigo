@@ -12,6 +12,11 @@ type Schedule = (ms: number, run: () => void) => () => void;
 /** core 的整屏重同步以 CAN（中止进行中的序列）+ DECSTR 开头。 */
 const SNAPSHOT_PREFIX = [0x18, 0x1b, 0x5b, 0x21, 0x70];
 
+/** 这段输出是 core 改尺寸后紧跟着发的整屏重同步（不是程序的字）。 */
+export function isCoreSnapshot(data: Uint8Array): boolean {
+  return SNAPSHOT_PREFIX.every((byte, index) => data[index] === byte);
+}
+
 const same = (a: TerminalGrid, b: TerminalGrid) => a.cols === b.cols && a.rows === b.rows;
 
 export class RedrawWait {
@@ -43,8 +48,7 @@ export class RedrawWait {
   /** core 转来一段终端输出。 */
   output(data: Uint8Array): void {
     if (!this.#atTarget) return;
-    const snapshot =
-      this.#snapshotDue && SNAPSHOT_PREFIX.every((byte, index) => data[index] === byte);
+    const snapshot = this.#snapshotDue && isCoreSnapshot(data);
     this.#snapshotDue = false;
     if (snapshot) return;
     this.#quiet?.();

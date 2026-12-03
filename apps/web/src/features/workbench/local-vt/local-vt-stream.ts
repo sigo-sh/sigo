@@ -176,6 +176,8 @@ export class LocalVtStream {
         return this.#attention.retake();
       case "redrawn":
         return this.#attention.cancelRedraws();
+      case "winch":
+        return this.#attention.programRedraws(event.redraws);
       case "size":
         this.#pty = { cols: event.cols, rows: event.rows };
         return this.#parts.ports.setGrid(this.#pty);

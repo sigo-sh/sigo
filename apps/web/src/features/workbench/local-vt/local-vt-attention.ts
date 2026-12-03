@@ -77,6 +77,8 @@ export class LocalVtAttention {
   #preparing = false;
   /** 点击兜底：等程序按新尺寸重画完（通道 worker 回 `redrawn`）。 */
   readonly #redraws = new Set<() => void>();
+  /** 程序收到 SIGWINCH 会不会重画（通道 worker 按尺寸变化后有没有出字学到的，SIGO-296）；还不知道时为 undefined。 */
+  #programRedraws: boolean | undefined;
   /**
    * 恢复门控（SIGO-257）：失联恢复后的自动重附着，新首帧、控制状态与本次输入权都就绪前为 true。
    * 期间首次获得注意沿用接管仲裁：别的设备持有就不接管（只有用户再输入才接管）。
@@ -149,6 +151,7 @@ export class LocalVtAttention {
     this.#controlled = false;
     this.#preparing = false;
     this.#presizeId = undefined;
+    this.#programRedraws = undefined;
     this.#settlePresize?.();
     this.cancelRedraws();
   }
@@ -307,6 +310,8 @@ export class LocalVtAttention {
     const mount = this.#ports.mount();
     const target = this.#laidOut;
     if (!mount || !target || !this.#ports.viewer.terminal) return undefined;
+    // 程序不重画（静态输出）：等不来新画面，当帧切过去，本地 reflow 就是最终画面；尺寸由获得注意的接管去改。
+    if (this.#programRedraws === false) return undefined;
     if (sameGrid(this.#ports.pty(), target) && this.#presizeId === undefined) return undefined;
     if (this.#owner === "other") {
       // 别的设备持有：用户点了它就是获得注意（ADR-0016），先报可见再接管；回执前画面在后台按新尺寸重画。
@@ -321,6 +326,11 @@ export class LocalVtAttention {
       this.#redraws.add(settle);
       signal.addEventListener("abort", settle, { once: true });
     });
+  }
+
+  /** 通道 worker 学到程序收到 SIGWINCH 会不会重画（SIGO-296）。 */
+  programRedraws(redraws: boolean): void {
+    this.#programRedraws = redraws;
   }
 
   #takeOnClick(mount: LocalMount, target: TerminalGrid, signal: AbortSignal) {
