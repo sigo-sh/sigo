@@ -237,7 +237,7 @@ git push origin desktop-v0.1.0
 | `APPLE_API_KEY_ID`     | App Store Connect Key ID                                 |
 | `APPLE_API_ISSUER`     | App Store Connect Issuer ID                              |
 
-本机装齐 Zig 0.16（终端引擎 wasm，见下文「本地终端引擎」）、Rust 和 `wasm32-unknown-unknown` 目标（渲染器 wasm）后，可以构建和验收本机架构的预览包。桌面包不含原生模块。桌面 bundle ID 为 `sh.sigo.desktop`，与登录回调 scheme 对齐。
+本机装齐 Rust 和 `wasm32-unknown-unknown` 目标（渲染器 wasm）后（终端引擎 wasm 没装 Zig 时自动下载发布物，见下文「本地终端引擎」），可以构建和验收本机架构的预览包。桌面包不含原生模块。桌面 bundle ID 为 `sh.sigo.desktop`，与登录回调 scheme 对齐。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -255,7 +255,7 @@ bash apps/desktop/scripts/verify-dmg.sh .scratch/desktop-package/Sigo-0.1.0-mac-
 
 `packages/terminal-vt` 把同一个锁定的 Ghostty 提交、同一个搜索补丁和 Sigo 的 wasm 扩展（`zig/sigo_vt.zig`：按行打包导出格子、事件缓冲、历史与搜索）编成 `wasm32-freestanding`、ReleaseSmall 的 `dist/ghostty-vt.wasm`，在解析 worker 池里跑（[ADR-0028](./docs/adr/0028-local-terminal-presentation.md)）。二进制不入库，`wasm.json` 记录构建输入的摘要和产物 SHA-256：
 
-- **装了 Zig 0.16**：`pnpm build` 从源码编，并核对产物 SHA-256 与 `wasm.json` 一致。本地不一致只告警，CI 直接失败；同一输入在 macOS 与 Linux 上编出的字节相同。改了 `sigo_vt.zig`、补丁或锁定提交后运行 `pnpm --filter @sigo/terminal-vt exec node scripts/build.ts --update` 改写 `wasm.json`。
+- **装了 Zig 0.16**：`pnpm build` 从源码编，并核对产物 SHA-256 与 `wasm.json` 一致。本地不一致只告警，`Terminal VT wasm` 工作流直接失败；同一输入在 macOS 与 Linux 上编出的字节相同。改了 `sigo_vt.zig`、补丁或锁定提交后运行 `pnpm --filter @sigo/terminal-vt exec node scripts/build.ts --update` 改写 `wasm.json`。
 - **没装 Zig**：按 `wasm.json` 从 GitHub Release（`<release>/ghostty-vt.wasm`）下载并校验 SHA-256，缓存进被忽略的 `packages/terminal-vt/prebuilds/`。`SIGO_TERMINAL_VT_PREBUILT=1` 强制用预编译，`SIGO_TERMINAL_VT_PREBUILD_BASE=<地址或目录>` 换发布处。发布在 `Terminal VT wasm` 工作流里填 release。
 
 引擎单测在 Node 里加载同一份 wasm。设了 `SIGO_TEST_HC` 时，`core-parity` 用例把同一段字节灌进隔离 core，以 `hc read --lines` 的文字为期望值现场对照。没设时，只与 `test/fixtures` 里记录的 core 读数对照；`SIGO_VT_FIXTURE_UPDATE=1` 可重录这份读数。

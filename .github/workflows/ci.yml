@@ -2,10 +2,14 @@ name: CI
 on: [push, pull_request]
 permissions:
   contents: read
+# 终端引擎 wasm（ADR-0028）用 wasm.json 锁定的发布物，下载后校验 sha256；构建输入改了而清单没更新会直接失败。
+# 可复现编译由 terminal-vt-wasm.yml 在改动 Zig 输入时负责。
+env:
+  SIGO_TERMINAL_VT_PREBUILT: "1"
 jobs:
   ci-ok:
     runs-on: ubuntu-latest
-    # 首次要用 Zig 编终端引擎 wasm、cargo 编渲染器 wasm（无缓存约几分钟）。
+    # 首次要用 cargo 编渲染器 wasm（无缓存约几分钟）。
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -15,10 +19,6 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # 终端引擎（ADR-0028）：Zig 0.16 编 wasm 版 libghostty-vt，CI 下核对产物与 wasm.json 一致（不可复现即失败）。
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.16.0
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -45,10 +45,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # build:test 会构建终端引擎 wasm 与渲染器，缺 Zig / cargo / wasm-bindgen 时整条 e2e 直接起不来。
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.16.0
+      # build:test 会构建渲染器，缺 cargo / wasm-bindgen 时整条 e2e 直接起不来。
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -72,10 +69,6 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # 终端引擎（ADR-0028）：Zig 0.16 编 wasm 版 libghostty-vt，CI 下核对产物与 wasm.json 一致（不可复现即失败）。
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.16.0
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
