@@ -194,11 +194,12 @@ test("本机工作台：手机打开 Space 里的终端后标签栏写「Ada 的
     const tabs = page.getByRole("region", { name: "标签栏" });
     const chip = tabs.locator('[data-slot="viewer-presence"]');
     await expect(chip).toHaveCount(0);
-    // 状态栏：一页只开一台电脑，写「1 台电脑在线」和 ⌘J / ⌘K 提示。
+    // 状态栏：一页只开一台电脑，写「1 台电脑在线」和 ⌘J 提示。命令面板提示只写有效绑定（SIGO-241）：
+    // 浏览器里 ⌘K 留给浏览器（isWebHostKey），命令面板没有键位，只经侧栏「跳转到终端或 Space」打开，不写「命令」。
     const status = page.getByRole("contentinfo", { name: "状态栏" });
     await expect(status.locator('[data-slot="status-online"]')).toHaveText("1 台电脑在线");
     await expect(status).toContainText("下一个等你处理");
-    await expect(status).toContainText("命令");
+    await expect(status).not.toContainText("命令");
 
     const a = await observe(
       linked.target,
