@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { FakeScreenModel } from "./testing/fake-screen-model.ts";
@@ -134,14 +134,21 @@ describe("新输出播报", () => {
   test("用户打的字回显出来不再播报，回车后的输出照常播报", async () => {
     const m = await mountWithPrompt();
     const said = recordAnnouncements(m.host);
-    m.view.focus();
-    await userEvent.keyboard("ls");
-    expect(m.inputs.map((input) => input.data).join("")).toBe("ls");
-    await m.write("ls");
-    await settle();
-    expect(said).toEqual([]);
-    await m.write("\r\nREADME.md");
-    await expect.poll(() => said).toEqual(["README.md"]);
+    // 打字记忆有 2 秒时效（按 performance.now 计）。负载下敲键本身就可能超过 2 秒，冻住这只钟，
+    // 让回显判定只看先后、不看墙钟；定时器照常走真时间。
+    vi.useFakeTimers({ toFake: ["performance"] });
+    try {
+      m.view.focus();
+      await userEvent.keyboard("ls");
+      expect(m.inputs.map((input) => input.data).join("")).toBe("ls");
+      await m.write("ls");
+      await settle();
+      expect(said).toEqual([]);
+      await m.write("\r\nREADME.md");
+      await expect.poll(() => said).toEqual(["README.md"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("刷屏合并成一条摘要：行数加最后一行", async () => {
