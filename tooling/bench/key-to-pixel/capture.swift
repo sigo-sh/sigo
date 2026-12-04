@@ -143,7 +143,9 @@ final class FrameSink: NSObject, SCStreamOutput, @unchecked Sendable {
   private var recording = false
   private var recorded: [[String: Any]] = []
   private(set) var lastFrameNs: UInt64 = 0
+  private(set) var lastChangeNs: UInt64 = 0
   private(set) var frameCount = 0
+  private(set) var changeCount = 0
 
   init(lumaThreshold: Int) { self.lumaThreshold = lumaThreshold }
 
@@ -159,9 +161,14 @@ final class FrameSink: NSObject, SCStreamOutput, @unchecked Sendable {
     else { return }
     let luma = Self.luma(of: pixels)
     let at = machToNs(displayTime)
+    let roiChanged = current.isEmpty || changed(luma, current) > 0
     current = luma
     lastFrameNs = at
     frameCount += 1
+    if roiChanged {
+      lastChangeNs = at
+      changeCount += 1
+    }
     if recording {
       recorded.append(["at": at, "changedPixels": changed(luma, baseline)])
     }
@@ -211,8 +218,8 @@ final class FrameSink: NSObject, SCStreamOutput, @unchecked Sendable {
     }
   }
 
-  func snapshot() -> (lastFrameNs: UInt64, frameCount: Int) {
-    queue.sync { (lastFrameNs, frameCount) }
+  func snapshot() -> (lastFrameNs: UInt64, lastChangeNs: UInt64, frameCount: Int, changeCount: Int) {
+    queue.sync { (lastFrameNs, lastChangeNs, frameCount, changeCount) }
   }
 }
 
@@ -224,8 +231,6 @@ func postKey(_ code: CGKeyCode) {
 
 func sleepMs(_ ms: Int) async { try? await Task.sleep(nanoseconds: UInt64(ms) * 1_000_000) }
 
-// 等画面静止：最近 settleMs 内没有新帧。since 是刚注入按键的时刻：按键引起的那一帧可能还没到，
-// 只看「上一帧多久以前」会在空闲画面上立刻返回，下一次按键的基线就还停在退格之前（SIGO-296 空闲回显未命中）
 // 当前输入源是否为直接出字的键盘布局（ABC、U.S. 等）。拼音之类输入法会把注入的 x 收进组字（画面只出预编辑或候选窗，
 // shell 收不到），测出来的不是回显；输入源跟随前台应用，须在目标在最前时检查（SIGO-296）。
 func plainKeyboardLayout() -> (ok: Bool, name: String) {
@@ -238,12 +243,14 @@ func plainKeyboardLayout() -> (ok: Bool, name: String) {
   return (property(kTISPropertyInputSourceType) == (kTISTypeKeyboardLayout as String), name)
 }
 
+// 等 ROI 内像素静止：最近 settleMs 内没有像素变化（避免同屏其他刷屏窗格触发的 0px 帧把 waitQuiet 拖到 3s 超时，SIGO-323）。
+// since 是刚注入按键的时刻：按键引起的那一帧可能还没到，只看「上次变化多久以前」会在空闲画面上立刻返回（SIGO-296）。
 func waitQuiet(_ sink: FrameSink, settleMs: Int, since: UInt64 = 0) async {
   let deadline = nowNs() + 3_000_000_000
   while nowNs() < deadline {
     // displayTime 是该帧预定上屏的时刻，可能晚于现在：先比大小再减，免得 UInt64 下溢陷阱（SIGO-190 修）
     let now = nowNs()
-    let last = max(sink.snapshot().lastFrameNs, since)
+    let last = max(sink.snapshot().lastChangeNs, since)
     if now > last && now - last >= UInt64(settleMs) * 1_000_000 { return }
     await sleepMs(10)
   }
@@ -390,12 +397,12 @@ struct Capture {
         fail("目标应用不在最前，已停止（第 \(index) 次退格前）")
       }
       let erasedAt = nowNs()
-      let beforeEraseFrames = sink.snapshot().frameCount
+      let beforeEraseChanges = sink.snapshot().changeCount
       postKey(o.eraseKeyCode)
-      // 等退格真正出至少一帧（最长 450ms，覆盖高负载多窗格 ~260ms 延迟），避免 waitQuiet
+      // 等退格真正让 ROI 内像素变化至少一帧（最长 450ms，覆盖高负载多窗格 ~260ms 延迟），避免 waitQuiet
       // 把上一轮静止期误判为退格已完成而导致退格与下一轮按键串扰。
       let eraseDeadline = nowNs() + 450_000_000
-      while nowNs() < eraseDeadline && sink.snapshot().frameCount == beforeEraseFrames {
+      while nowNs() < eraseDeadline && sink.snapshot().changeCount == beforeEraseChanges {
         await sleepMs(10)
       }
       await waitQuiet(sink, settleMs: o.settleMs, since: erasedAt)
