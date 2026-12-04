@@ -280,9 +280,7 @@ if (command === "generate") {
       console.log("Remove these from the artifact (deleted in the repo):");
       for (const name of plan.removed) console.log(`  project/${name}`);
     }
-    console.log(
-      "After a successful publish, run: pnpm design:sync:record <artifact-version-id>",
-    );
+    console.log("After a successful publish, run: pnpm design:sync:record <artifact-version-id>");
   }
   console.log(
     "Token stylesheets are not in this list; they follow the canvas-stylesheets.json flow (design:check reports them as pending).",
