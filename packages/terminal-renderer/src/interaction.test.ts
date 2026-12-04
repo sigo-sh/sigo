@@ -295,6 +295,7 @@ describe("光标", () => {
     // Blink is driven by the Worker's 530ms timer. Collect by sample count rather than deadline so slow screenshots
     // under load still count instead of timing out after one or two shots. Space samples by half a period to avoid landing on the same phase.
     for (let sample = 0; sample < BLINK_SAMPLES && seen.size < 2; sample += 1) {
+      const begin = performance.now();
       const shot = await snap(gpu);
       reference ??= shot;
       const cursor = ground(cellPixels(shot, GRID, CURSOR.col, CURSOR.row));
@@ -305,7 +306,9 @@ describe("光标", () => {
         (entry) => !entry.startsWith(`(${CURSOR.col},${CURSOR.row})`),
       );
       expect(others).toEqual([]);
-      await new Promise((resolve) => setTimeout(resolve, BLINK_HALF_PERIOD_MS));
+      // 截图本身已耗掉的时间算进间隔：负载下截图慢时不再额外睡满半个周期，样本数照旧、总时长不超出用例时限。
+      const rest = BLINK_HALF_PERIOD_MS - (performance.now() - begin);
+      if (rest > 0) await new Promise((resolve) => setTimeout(resolve, rest));
     }
     expect([...seen].sort()).toEqual(["off", "on"]);
   });

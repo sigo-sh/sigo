@@ -47,9 +47,13 @@ test("two quick-check processes serialize on the shared lock", async () => {
     execFileSync("git", ["init", "-q"], { cwd: root });
     const log = join(root, "calls.log");
     const script = `import { appendFileSync } from "node:fs";
+import { checkLock } from ${JSON.stringify(new URL("./check.mjs", import.meta.url).href)};
 import { runQuickCheck } from ${JSON.stringify(new URL("./quick-check.mjs", import.meta.url).href)};
 const [cwd, log, id] = process.argv.slice(1);
-process.exitCode = runQuickCheck(cwd, { held: false, run() {
+// Poll the lock every 10 ms instead of sleeping the production 2 s interval: this asserts mutual exclusion, not retry backoff.
+const pause = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+const lock = (dir) => checkLock(dir, { wait: pause, log: () => {} });
+process.exitCode = runQuickCheck(cwd, { held: false, lock, run() {
   appendFileSync(log, id + ":start\\n");
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
   appendFileSync(log, id + ":end\\n");

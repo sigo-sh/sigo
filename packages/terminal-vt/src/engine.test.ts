@@ -11,7 +11,7 @@ import { INFO, modeBit } from "./layout.ts";
 import { loadVtModule, nodeWorkerPort, vtWasmPath } from "./node.ts";
 import { HEADER, ScreenReader } from "./screen.ts";
 import { packedLines } from "./vt.ts";
-import { PUBLISH_INTERVAL_MS } from "./worker.ts";
+import { PUBLISH_INTERVAL_MS, startVtWorker } from "./worker.ts";
 
 const available = vtWasmPath() !== undefined || process.env.CI !== undefined;
 const encoder = new TextEncoder();
@@ -144,21 +144,64 @@ describe.runIf(available)("本地终端引擎（解析 worker 池）", () => {
     expect(other.lines().join("")).toContain("b".repeat(10));
   });
 
-  it("安静之后的一段输出不等 flush 立即发布（回显不排在合并间隔后面）", async () => {
-    const target = start();
+  it("安静之后的一段输出不等 flush 立即发布，间隔内的合并到间隔末尾（回显不排在合并间隔后面）", async () => {
+    // 假时钟：worker 在本线程里跑，发布间隔按假时钟算。「安静了多久」由测试给定，不靠墙钟等出来，负载下也不抖。
+    let clock = 0;
+    const target = start([], {
+      spawn: () => {
+        let handler: ((message: unknown) => void) | undefined;
+        let toEngine: ((message: unknown) => void) | undefined;
+        startVtWorker(
+          {
+            postMessage: (message, transfer) => {
+              const copy = structuredClone(message, { transfer: transfer ?? [] });
+              queueMicrotask(() => toEngine?.(copy));
+            },
+            onMessage: (next) => {
+              handler = next;
+            },
+          },
+          { now: () => clock },
+        );
+        return {
+          postMessage: (message, transfer) => {
+            const copy = structuredClone(message, { transfer: transfer ?? [] });
+            queueMicrotask(() => handler?.(copy));
+          },
+          listen: (next) => {
+            toEngine = next;
+          },
+          terminate: () => {},
+        };
+      },
+    });
     target.mount("a", { cols: 40, rows: 6 });
     await target.flush();
     const words = new Int32Array(target.screen("a") ?? new SharedArrayBuffer(4));
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    const frame = Atomics.load(words, HEADER.frame);
-    const begin = performance.now();
-    target.write("a", encoder.encode("x"));
-    const woke = Atomics.waitAsync(words, HEADER.frame, frame, 1000);
-    expect(await woke.value).toBe("ok");
-    expect(performance.now() - begin).toBeLessThan(PUBLISH_INTERVAL_MS + 50);
     const screen = reader(target, "a");
+    /** 写一段输出，等屏幕 SAB 的帧号变（事件驱动，不设时限；挂死由用例时限兜底）。 */
+    const published = async (text: string) => {
+      const frame = Atomics.load(words, HEADER.frame);
+      target.write("a", encoder.encode(text));
+      return Atomics.waitAsync(words, HEADER.frame, frame).value;
+    };
+
+    // 距上次发布已过间隔：立即发布，不等 flush、不等定时器。
+    clock += PUBLISH_INTERVAL_MS * 10;
+    expect(await published("x")).toBe("ok");
     read(screen);
     expect(screen.lines()[0]).toBe("x");
+
+    // 间隔内（假时钟没走）：先不发布；时钟越过间隔后由末尾的补发布发出。
+    const frame = Atomics.load(words, HEADER.frame);
+    target.write("a", encoder.encode("y"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(Atomics.load(words, HEADER.frame)).toBe(frame);
+    const woke = Atomics.waitAsync(words, HEADER.frame, frame);
+    clock += PUBLISH_INTERVAL_MS;
+    expect(await woke.value).toBe("ok");
+    read(screen);
+    expect(screen.lines()[0]).toBe("xy");
   });
 
   it("网格超出容量时换一块 SAB，经 screen 事件给出", async () => {

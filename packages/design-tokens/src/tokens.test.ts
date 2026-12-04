@@ -237,6 +237,9 @@ test("旧语义名不回到词表", () => {
   );
 });
 
+/** 不含样式引用的二进制文件（截图基线、图片、字体）。 */
+const BINARY_FILE = /\.(?:png|jpe?g|gif|webp|ico|icns|woff2?|ttf|otf)$/i;
+
 test("旧语义名在 web、mobile、画板与测试里零残留", () => {
   const files = execFileSync(
     "git",
@@ -261,6 +264,8 @@ test("旧语义名在 web、mobile、画板与测试里零残留", () => {
   )
     .split("\n")
     .filter((path) => path && path !== "packages/design-tokens/src/tokens.test.ts")
+    // 截图基线等二进制文件里没有样式引用；按文本读它们占了这条用例的大半耗时（负载下超出用例时限）。
+    .filter((path) => !BINARY_FILE.test(path))
     .filter((path) => existsSync(join(repo, path)));
   assert.ok(files.length > 100, `只扫了 ${files.length} 个文件`);
   const hits = files.flatMap((path) =>

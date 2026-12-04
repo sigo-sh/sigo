@@ -13,6 +13,9 @@ export default defineConfig({
   },
   test: {
     name: "terminal-renderer",
+    // expect.poll 按条件轮询，条件成立就返回。默认 1 秒上限是比用例时限（浏览器模式默认 15 秒）更短的第二个墙钟，负载下先到
+    // 就误红（SIGO-307）；上限只作挂死兜底，放在用例时限之内，让它先失败并报出最后一次的读数。
+    expect: { poll: { timeout: 12_000 } },
     include: ["src/**/*.test.ts"],
     // Wall-clock frame duration baselines (perf.test.ts) fluctuate with machine load and GPU contention, so they are excluded from the routine quality gate: only run during `pnpm perf`
     // (SIGO_PERF=1). Rendering assertions in the quality gate inspect rendered frames and frame counts, not wall clock.

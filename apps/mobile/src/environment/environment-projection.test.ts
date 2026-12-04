@@ -140,6 +140,12 @@ function fakeConnection(overrides: Partial<EnvironmentConnection> = {}): Environ
   };
 }
 
+/**
+ * 按条件等（轮询），不按固定时长：条件成立就返回。默认 1 秒上限在负载下会先到（SIGO-307），上限只作挂死兜底，
+ * 放在用例时限（5 秒）之内，让它先失败并报出最后一次的断言。
+ */
+const UNTIL = { timeout: 4_000, interval: 5 } as const;
+
 async function flush(turns = 4): Promise<void> {
   for (let i = 0; i < turns; i += 1) {
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -495,7 +501,7 @@ describe("MobileEnvironmentProjectionStore", () => {
     expect(store.getSnapshot().waiting).toEqual({ code: "AB12-CD34", expiresAt: 5_000 });
 
     openGate();
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await vi.waitFor(() => expect(subscribe).toHaveBeenCalledTimes(2), UNTIL);
     await flush();
 
     expect(readApproval).toHaveBeenCalledTimes(2);
@@ -523,8 +529,7 @@ describe("MobileEnvironmentProjectionStore", () => {
     });
 
     const release = store.retain();
-    await flush();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await vi.waitFor(() => expect(store.getSnapshot().phase).toBe("refused"), UNTIL);
     await flush();
 
     expect(store.getSnapshot().phase).toBe("refused");
@@ -586,8 +591,7 @@ describe("MobileEnvironmentProjectionStore", () => {
     expect(store.getSnapshot().coreUnavailable).toBe(true);
 
     // Wait for automatic backoff retry to reach the 3rd attempt and receive the initial snapshot
-    await new Promise((resolve) => setTimeout(resolve, 90));
-    expect(subscribe).toHaveBeenCalledTimes(3);
+    await vi.waitFor(() => expect(subscribe).toHaveBeenCalledTimes(3), UNTIL);
 
     stream.push(snapshotEvent());
     await flush();

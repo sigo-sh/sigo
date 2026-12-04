@@ -8,6 +8,8 @@ import { startService, type TestService } from "./service.ts";
 const WEB = "https://web.test";
 const CLIENT_ID = "sigo-cli";
 const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
+/** `/device/token` 每个 IP 每 4 秒的上限（contexts/accounts/src/infrastructure/auth.ts 的 customRules）。 */
+const DEVICE_TOKEN_RATE_LIMIT = 10;
 
 interface DeviceCode {
   device_code: string;
@@ -167,12 +169,16 @@ describe("设备码登录", () => {
     assert.deepEqual([expired.status, expired.body.error], [400, "expired_token"]);
   });
 
-  test("按 5 秒间隔轮询满 10 分钟也不会被限流", async () => {
+  test("按 5 秒间隔持续轮询（轮数是限流上限的两倍多）也不会被限流", async () => {
     service = await startService();
     const code = (await (await requestCode(service)).json()) as DeviceCode;
     const d1 = await service.d1();
     // Each round, backdate both the device code's last_polled_at and the rate limit's last_request by 5s instead of waiting in real time.
-    for (let round = 0; round < code.expires_in / code.interval; round += 1) {
+    // After backdating, every round has identical state (4s counter window resets each round), so polling for 10 minutes (120 rounds)
+    // is equivalent to this loop: exceeding the window cap will trip the limiter if the counter failed to reset, without risking timeouts under load.
+    const rounds = DEVICE_TOKEN_RATE_LIMIT * 2 + 1;
+    assert.ok(rounds < code.expires_in / code.interval);
+    for (let round = 0; round < rounds; round += 1) {
       await d1.batch([
         d1
           .prepare("UPDATE device_authorizations SET last_polled_at = last_polled_at - 5000")

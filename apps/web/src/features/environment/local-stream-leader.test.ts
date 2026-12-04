@@ -5,6 +5,12 @@ import {
   type SharedLocalProjectionState,
 } from "./local-stream-leader.ts";
 
+/**
+ * 按条件等（轮询），不按固定时长：条件成立就返回。默认 1 秒上限在负载下会先到（SIGO-307），上限只作挂死兜底，
+ * 放在用例时限（5 秒）之内，让它先失败并报出最后一次的断言。
+ */
+const UNTIL = { timeout: 4_000, interval: 5 } as const;
+
 class FakeBroadcastChannel {
   static channels = new Map<string, Set<FakeBroadcastChannel>>();
   readonly name: string;
@@ -172,8 +178,7 @@ describe("LocalStreamCoordinator", () => {
       getCurrentState: () => tab1State,
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(events).toEqual(["tab1:leader"]);
+    await vi.waitFor(() => expect(events).toEqual(["tab1:leader"]), UNTIL);
 
     const tab2 = startLocalStreamCoordinator("env-local", {
       onBecomeLeader: () => events.push("tab2:leader"),
@@ -184,10 +189,9 @@ describe("LocalStreamCoordinator", () => {
       getCurrentState: () => undefined,
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 10));
     // tab2 is not Leader yet, but already received the projection state broadcast by tab1 via sync.
+    await vi.waitFor(() => expect(receivedByTab2).toHaveLength(1), UNTIL);
     expect(events).toEqual(["tab1:leader"]);
-    expect(receivedByTab2).toHaveLength(1);
     expect(receivedByTab2[0]?.projection?.revision).toBe(2);
 
     // A reconnect request triggered by a Follower is forwarded to the Leader.
@@ -197,8 +201,10 @@ describe("LocalStreamCoordinator", () => {
     // After tab1 releases leadership, tab2 automatically takes over as Leader.
     tab1State = undefined;
     tab1.dispose();
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(events).toEqual(["tab1:leader", "tab1:reconnect", "tab2:leader"]);
+    await vi.waitFor(
+      () => expect(events).toEqual(["tab1:leader", "tab1:reconnect", "tab2:leader"]),
+      UNTIL,
+    );
 
     tab2.dispose();
   });

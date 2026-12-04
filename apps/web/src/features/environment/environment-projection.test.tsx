@@ -1,6 +1,6 @@
 import { ENVIRONMENT_STREAM_PATH, type EnvironmentStreamEvent } from "@sigo/environment/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import ky from "ky";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
@@ -166,6 +166,16 @@ function makeRelayClient(mockFetch: typeof fetch, id = "env-relay-1"): Environme
   };
 }
 
+/**
+ * 负向等待：过一段时间确认「什么都没再发生」。负载下定时器晚到只会让它变弱（少等了几次本不该有的重试），
+ * 不会误红；正向的状态等待一律用 `waitFor` 按条件等，不按固定时长。
+ */
+async function idle(ms: number) {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  });
+}
+
 afterEach(() => {
   resetEnvironmentProjectionStores();
   vi.unstubAllGlobals();
@@ -216,19 +226,13 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
     );
 
     // Wait for the initial stream to open and push the first snapshot frame.
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect(streams).toHaveLength(1);
-    await act(async () => {
-      streams[0]!.push(makeSnapshotEvent(1, 1, [{ address: "t1", title: "v1", state: "live" }]));
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect(screen.getByTestId("status")).toHaveTextContent("ready");
+    await waitFor(() => expect(streams).toHaveLength(1));
+    streams[0]!.push(makeSnapshotEvent(1, 1, [{ address: "t1", title: "v1", state: "live" }]));
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("ready"));
     expect(screen.getByTestId("terminals")).toHaveTextContent("t1:v1");
 
     // Push an in-order delta and syncing status.
-    await act(async () => {
+    {
       streams[0]!.push({
         kind: "delta",
         revision: 2,
@@ -248,33 +252,30 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
           lastSyncedAt: 1_000,
         },
       });
-      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    await waitFor(() => {
+      expect(screen.getByTestId("terminals")).toHaveTextContent("t1:v2");
+      expect(screen.getByTestId("freshness")).toHaveTextContent("syncing");
     });
-    expect(screen.getByTestId("terminals")).toHaveTextContent("t1:v2");
-    expect(screen.getByTestId("freshness")).toHaveTextContent("syncing");
 
     // Push a gapped delta (revision 9 != 3 + 1): triggers immediate client reconnect and converges on the new snapshot.
-    await act(async () => {
-      streams[0]!.push({
-        kind: "delta",
-        revision: 9,
-        generation: 1,
-        coreId: "core-1",
-        upserts: [{ address: "t9", name: null, title: "skipped", state: "live" }],
-      });
-      await new Promise((resolve) => setTimeout(resolve, 40));
+    streams[0]!.push({
+      kind: "delta",
+      revision: 9,
+      generation: 1,
+      coreId: "core-1",
+      upserts: [{ address: "t9", name: null, title: "skipped", state: "live" }],
     });
-    expect(streams).toHaveLength(2);
-    await act(async () => {
-      streams[1]!.push(
-        makeSnapshotEvent(10, 1, [
-          { address: "t1", title: "resynced", state: "live" },
-          { address: "t2", title: "new", state: "live" },
-        ]),
-      );
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect(screen.getByTestId("terminals")).toHaveTextContent("t1:resynced,t2:new");
+    await waitFor(() => expect(streams).toHaveLength(2));
+    streams[1]!.push(
+      makeSnapshotEvent(10, 1, [
+        { address: "t1", title: "resynced", state: "live" },
+        { address: "t2", title: "new", state: "live" },
+      ]),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("terminals")).toHaveTextContent("t1:resynced,t2:new"),
+    );
     expect(screen.getByTestId("freshness")).toHaveTextContent("fresh");
     // Zero /api/terminals polling requests throughout.
     expect(requestedPaths.every((p) => p === ENVIRONMENT_STREAM_PATH)).toBe(true);
@@ -321,31 +322,24 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
       </QueryClientProvider>,
     );
 
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 40));
-    });
+    await waitFor(() => expect(screen.getByTestId("core-unavailable")).toHaveTextContent("true"));
     expect(screen.getByTestId("transport")).toHaveTextContent("connected");
-    expect(screen.getByTestId("core-unavailable")).toHaveTextContent("true");
 
     // Switch to Companion unreachable: transport scope becomes companion_unavailable and coreUnavailable resets to false.
+    // Wake backoff via immediate probe instead of waiting on the backoff timer (this verifies distinguishing the two failure modes, not backoff timing).
     mode = "network_down";
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 600));
-    });
-    expect(screen.getByTestId("transport")).toHaveTextContent("companion_unavailable");
+    act(() => probeEnvironmentProjection(client));
+    await waitFor(() =>
+      expect(screen.getByTestId("transport")).toHaveTextContent("companion_unavailable"),
+    );
     expect(screen.getByTestId("core-unavailable")).toHaveTextContent("false");
 
     // Restore connectivity and push the initial snapshot.
     mode = "stream";
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 1_100));
-    });
-    expect(streams.length).toBeGreaterThanOrEqual(1);
-    await act(async () => {
-      streams[0]!.push(makeSnapshotEvent(1, 1, [{ address: "t1", title: "ok", state: "live" }]));
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect(screen.getByTestId("status")).toHaveTextContent("ready");
+    act(() => probeEnvironmentProjection(client));
+    await waitFor(() => expect(streams.length).toBeGreaterThanOrEqual(1));
+    streams[0]!.push(makeSnapshotEvent(1, 1, [{ address: "t1", title: "ok", state: "live" }]));
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("ready"));
     expect(screen.getByTestId("transport")).toHaveTextContent("connected");
     expect(screen.getByTestId("terminals")).toHaveTextContent("t1:ok");
   });
@@ -433,17 +427,11 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
       </QueryClientProvider>,
     );
 
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 60));
-    });
-    expect(streams).toHaveLength(1);
-    await act(async () => {
-      streams[0]!.push(
-        makeSnapshotEvent(1, 1, [{ address: "t7", title: "relay-ok", state: "live" }]),
-      );
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect(screen.getByTestId("status")).toHaveTextContent("ready");
+    await waitFor(() => expect(streams).toHaveLength(1));
+    streams[0]!.push(
+      makeSnapshotEvent(1, 1, [{ address: "t7", title: "relay-ok", state: "live" }]),
+    );
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("ready"));
     expect(screen.getByTestId("transport")).toHaveTextContent("connected");
     expect(screen.getByTestId("terminals")).toHaveTextContent("t7:relay-ok");
     expect(requestedPaths.includes("/api/terminals")).toBe(false);
@@ -451,20 +439,15 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
     // Simulate server revoking the device and closing the stream: client detects immediately, clears protected directory, and stops silent retries.
     revoked = true;
     hasSession = false;
-    await act(async () => {
-      streams[0]!.close();
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    });
-    expect(screen.getByTestId("status")).toHaveTextContent("refused");
+    streams[0]!.close();
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("refused"));
     expect(screen.getByTestId("refusal")).toHaveTextContent("device_revoked");
     expect(screen.getByTestId("transport")).toHaveTextContent("unauthorized");
     expect(screen.getByTestId("terminals")).toHaveTextContent("");
 
     // Wait past the backoff interval to verify silent retries have stopped.
     const requestsAfterRevoke = streamRequests;
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 700));
-    });
+    await idle(700);
     expect(streamRequests).toBe(requestsAfterRevoke);
   });
 
@@ -501,43 +484,30 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
       </QueryClientProvider>,
     );
 
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 40));
-    });
-    await act(async () => {
-      streams[0]!.push(makeSnapshotEvent(1, 1, [{ address: "t1", title: "live", state: "live" }]));
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect(screen.getByTestId("status")).toHaveTextContent("ready");
+    await waitFor(() => expect(streams).toHaveLength(1));
+    streams[0]!.push(makeSnapshotEvent(1, 1, [{ address: "t1", title: "live", state: "live" }]));
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("ready"));
 
-    await act(async () => {
-      markEnvironmentSignedOut(client);
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    });
-    expect(screen.getByTestId("status")).toHaveTextContent("disconnected");
+    act(() => markEnvironmentSignedOut(client));
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("disconnected"));
     expect(screen.getByTestId("transport")).toHaveTextContent("unauthorized");
     expect(screen.getByTestId("terminals")).toHaveTextContent("");
 
     const countAfterSignOut = streamRequests;
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 650));
-    });
+    await idle(650);
     expect(streamRequests).toBe(countAfterSignOut);
 
     // Clear signed-out flag after re-authorization and force reconnect: resumes projection stream immediately and receives new snapshot.
     await act(async () => {
       clearEnvironmentSignedOut(client);
       await reconnectEnvironmentProjection(client, { force: true });
-      await new Promise((resolve) => setTimeout(resolve, 40));
     });
+    await waitFor(() => expect(streams).toHaveLength(2));
     expect(streamRequests).toBe(countAfterSignOut + 1);
-    await act(async () => {
-      streams[1]!.push(
-        makeSnapshotEvent(2, 1, [{ address: "t1", title: "reconnected", state: "live" }]),
-      );
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect(screen.getByTestId("status")).toHaveTextContent("ready");
+    streams[1]!.push(
+      makeSnapshotEvent(2, 1, [{ address: "t1", title: "reconnected", state: "live" }]),
+    );
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("ready"));
     expect(screen.getByTestId("transport")).toHaveTextContent("connected");
     expect(screen.getByTestId("terminals")).toHaveTextContent("t1:reconnected");
   });
@@ -578,10 +548,7 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
           <Probe client={client} host={false} />
         </QueryClientProvider>,
       );
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 60));
-      });
-      expect(screen.getByTestId("status")).toHaveTextContent("refused");
+      await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("refused"));
       expect(screen.getByTestId("refusal")).toHaveTextContent("approval_denied");
       expect(loadWaitingApproval(remote)?.code).toBe("123-456");
       expect(paths).not.toContain("/api/grant");
@@ -594,10 +561,7 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
           <Probe client={client} host={false} />
         </QueryClientProvider>,
       );
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 60));
-      });
-      expect(screen.getByTestId("status")).toHaveTextContent("refused");
+      await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("refused"));
       expect(screen.getByTestId("refusal")).toHaveTextContent("approval_denied");
       expect(paths).not.toContain("/api/grant");
     } finally {
@@ -651,29 +615,22 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
     );
 
     // Wait for the 1st failure to enter backoff, then wake immediately to start the 2nd in-flight dial.
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 40));
-    });
+    await waitFor(() =>
+      expect(screen.getByTestId("transport")).toHaveTextContent("companion_unavailable"),
+    );
     expect(streamCalls).toBe(1);
-    await act(async () => {
-      probeEnvironmentProjection(client);
-      await new Promise((resolve) => setTimeout(resolve, 30));
-    });
+    act(() => probeEnvironmentProjection(client));
+    await waitFor(() => expect(resolveSecondDial).toBeDefined());
     expect(streamCalls).toBe(2);
 
     // Probe again while the 2nd dial is in-flight: must not abort this dial.
-    await act(async () => {
-      probeEnvironmentProjection(client);
-      await new Promise((resolve) => setTimeout(resolve, 30));
-    });
+    act(() => probeEnvironmentProjection(client));
+    await idle(30);
     expect(secondDialAborted).toBe(false);
     expect(streamCalls).toBe(2);
 
-    await act(async () => {
-      resolveSecondDial?.();
-      await new Promise((resolve) => setTimeout(resolve, 40));
-    });
-    expect(screen.getByTestId("status")).toHaveTextContent("ready");
+    act(() => resolveSecondDial?.());
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("ready"));
     expect(screen.getByTestId("transport")).toHaveTextContent("connected");
   });
 });

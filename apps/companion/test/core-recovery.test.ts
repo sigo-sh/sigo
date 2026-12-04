@@ -169,6 +169,18 @@ async function ownerApi(stateDirectory: string, started: Companion) {
   };
 }
 
+/**
+ * 反复调用 `read` 直到 `done` 成立，返回那一次的结果。不设自己的时限：条件成立就返回，状态始终不到时由
+ * 用例时限兜底失败。
+ */
+async function until<T>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> {
+  for (;;) {
+    const value = await read();
+    if (done(value)) return value;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
 beforeEach(() => {
   root = mkdtempSync("/tmp/sigo-comp-recovery-");
   vi.stubEnv("XDG_RUNTIME_DIR", root);
@@ -197,6 +209,11 @@ afterEach(async () => {
 });
 
 test("POST /api/core/power 支持休眠暂停不计失败与唤醒立即复核，并校验参数", async () => {
+  // 探活超时用产品默认值（不像其他用例缩到 120 ms）：本例不靠探活超时推进，缩短的超时只会在负载下把
+  // 假 core 的正常回复判成超时、提前误报失联。心跳间隔仍是 90 ms，休眠前心跳照常在跑。
+  // 心跳若没在休眠时暂停，冻住期间发出的探活被吞掉，唤醒复核会共用这一轮挂起的探活、超时后重连推进代次，
+  // 下面的代次断言变红。
+  vi.stubEnv("SIGO_CORE_PROBE_TIMEOUT_MS", undefined);
   const socketPath = join(root, "core.sock");
   const core = await startFakeRecoveryCore(socketPath, "core-power-comp");
   vi.stubEnv("HC_SOCKET", socketPath);
@@ -223,8 +240,11 @@ test("POST /api/core/power 支持休眠暂停不计失败与唤醒立即复核�
   core.setFrozen(true);
   await new Promise((resolve) => setTimeout(resolve, 260));
 
-  const logWhileSuspended = coreLogSchema.parse((await api(CORE_LOG_PATH)).body);
-  expect(logWhileSuspended.entries.some((entry) => entry.kind === "unreachable")).toBe(false);
+  // Inspect only entries after power_suspend: slice by log order, not wall clock.
+  const log = coreLogSchema.parse((await api(CORE_LOG_PATH)).body).entries;
+  const suspendedAt = log.findIndex((entry) => entry.code === "power_suspend");
+  expect(suspendedAt).toBeGreaterThanOrEqual(0);
+  expect(log.slice(suspendedAt).filter((entry) => entry.kind === "unreachable")).toEqual([]);
 
   // Unfreeze before wake: resume proactively re-verifies immediately and preserves the same generation.
   core.setFrozen(false);
@@ -252,10 +272,12 @@ test("core 关闭与重启后自动恢复推进代次，连接日志结构化记
   const firstDir = terminalDirectorySchema.parse(first.body);
   const gen1 = firstDir.coreStatus?.generation ?? 0;
 
-  // Stop core to simulate connection close.
+  // Stop core to simulate connection close: wait until Companion reports unavailable (condition-based, not fixed delay).
   await core.stop();
-  await new Promise((resolve) => setTimeout(resolve, 120));
-  const lost = await api("/api/terminals");
+  const lost = await until(
+    () => api("/api/terminals"),
+    (reply) => reply.status === 503,
+  );
   expect(lost).toEqual({ status: 503, body: { error: "core_unavailable" } });
 
   // Restart core with the same identity; automatically reconnect with backoff and recover.
@@ -264,10 +286,12 @@ test("core 关闭与重启后自动恢复推进代次，连接日志结构化记
     { address: "t2", name: "restarted", state: "live" },
   ]);
   await core.restart();
-  await new Promise((resolve) => setTimeout(resolve, 220));
 
-  const back = await api("/api/terminals");
-  expect(back.status).toBe(200);
+  // 退避重连恢复后目录回来（按状态等：负载下退避定时器晚到也只是多等几轮）。
+  const back = await until(
+    () => api("/api/terminals"),
+    (reply) => reply.status === 200,
+  );
   const backDir = terminalDirectorySchema.parse(back.body);
   expect(backDir.coreStatus?.generation).toBeGreaterThan(gen1);
   expect(backDir.cores[0]?.terminals).toHaveLength(2);

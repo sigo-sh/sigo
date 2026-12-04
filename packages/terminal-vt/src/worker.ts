@@ -42,7 +42,7 @@ interface Mounted {
   heldSince: number | undefined;
   /** Dirty rows were consumed during synchronized output; requires a full screen publish once released. */
   needsFull: boolean;
-  /** Timestamp of the last publish (performance.now); coalescing interval is measured from here. */
+  /** Timestamp of the last publish (`clock.now()`); coalescing interval is measured from here. */
   publishedAt: number;
 }
 
@@ -51,7 +51,12 @@ function capacity(value: number): number {
   return Math.ceil((value * 5) / 4 / 8) * 8;
 }
 
-export function startVtWorker(scope: WorkerScope): void {
+/** 合并间隔用的时钟；测试注入假时钟，把「间隔已过」变成确定的前提而不是靠墙钟等出来。 */
+export interface PublishClock {
+  now(): number;
+}
+
+export function startVtWorker(scope: WorkerScope, clock: PublishClock = performance): void {
   let runtime: VtRuntime | undefined;
   let memoryLimit = Number.POSITIVE_INFINITY;
   let stopped = false;
@@ -123,7 +128,7 @@ export function startVtWorker(scope: WorkerScope): void {
     entry.needsFull = false;
     const events = entry.vt.takeEvents();
     entry.screen.publish(frame, entry.vt.title);
-    if (stampPublishTime) entry.publishedAt = performance.now();
+    if (stampPublishTime) entry.publishedAt = clock.now();
     for (const event of events) {
       if (event.kind === "bell") post({ t: "bell", id });
       else if (event.kind === "title") post({ t: "title", id, title: event.title });
@@ -136,7 +141,7 @@ export function startVtWorker(scope: WorkerScope): void {
     if (!entry.dirty) return;
     if (
       (isPriority && entry.queued === 0) ||
-      performance.now() - entry.publishedAt >= PUBLISH_INTERVAL_MS
+      clock.now() - entry.publishedAt >= PUBLISH_INTERVAL_MS
     )
       publish(id, entry);
   }
@@ -198,7 +203,7 @@ export function startVtWorker(scope: WorkerScope): void {
 
     if (checkMemory()) return;
     const flushing = !pending && flushes.length > 0;
-    const now = performance.now();
+    const now = clock.now();
     let due = Number.POSITIVE_INFINITY;
     for (const [id, entry] of terminals) {
       if (!entry.dirty) continue;
@@ -295,7 +300,7 @@ export function startVtWorker(scope: WorkerScope): void {
         ) {
           entry.vt.write(message.bytes);
           entry.dirty = true;
-          const wait = entry.publishedAt + PUBLISH_INTERVAL_MS - performance.now();
+          const wait = entry.publishedAt + PUBLISH_INTERVAL_MS - clock.now();
           if (message.id === priorityId || wait <= 0) publish(message.id, entry);
           else scheduleDeferred(wait);
           checkMemory();

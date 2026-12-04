@@ -1,5 +1,5 @@
 import type { InboxEntry, TerminalInbox } from "@sigo/terminals/contract";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { AccountInboxFeed, type ComputerInbox } from "./account-inbox-feed.ts";
 import { accountInboxView, connectionMessage } from "./inbox-view.ts";
@@ -62,6 +62,12 @@ class FakeStreams {
     this.#queues.get(environmentId)?.push(item);
   }
 }
+
+/**
+ * 按条件等（轮询），不按固定时长：条件成立就返回。默认 1 秒上限在负载下会先到（SIGO-307），上限只作挂死兜底，
+ * 放在用例时限（5 秒）之内，让它先失败并报出最后一次的断言。
+ */
+const UNTIL = { timeout: 4_000, interval: 5 } as const;
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -128,8 +134,7 @@ describe("账号下多台电脑的 Inbox 订阅（SIGO-75）", () => {
     expect(feed.connectionToken("mac")).toBeUndefined();
     expect(offline.computers.get("mac")).toEqual({ name: "MacBook", offline: true });
 
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(streams.opened).toEqual(["mac", "vps", "mac"]);
+    await vi.waitFor(() => expect(streams.opened).toEqual(["mac", "vps", "mac"]), UNTIL);
     streams.push("mac", {
       entries: [entry("mac", "t1", { state: "working", group: "active" })],
       fallback: null,
@@ -202,9 +207,10 @@ describe("账号下多台电脑的 Inbox 订阅（SIGO-75）", () => {
     streams.push("mac", { entries: [entry("mac", "t1")], fallback: null });
     await tick();
     streams.push("mac", refusal);
+    await vi.waitFor(() => expect(feed.snapshot()[0]?.refused).toBe("已撤销"), UNTIL);
+    // 负向：过一段时间仍没重连（负载下只会变弱，不会误红）。
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(streams.opened).toEqual(["mac"]);
-    expect(feed.snapshot()[0]?.refused).toBe("已撤销");
     const view = accountInboxView(feed.snapshot(), { kind: "all" });
     expect(view.refused).toHaveLength(1);
     expect(view.unreachable).toEqual([]);
