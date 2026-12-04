@@ -1,20 +1,20 @@
 {
-  "$comment": "Manually maintained: content hash (first 16 hex chars of sha256, matching design:check hashSource) of the last token stylesheet uploaded to the canvas and the /_blob/ URL referenced by boards. Update after re-uploading so design:check clears the pending notice. Current record is the 2026-12-03 upload following decision 0056 radius scale consolidation.",
+  "$comment": "Manually maintained: content hash (first 16 hex chars of sha256, matching design:check hashSource) of the last token stylesheet uploaded to the canvas and the /_blob/ URL referenced by boards. Update after re-uploading so design:check clears the pending notice. Current record is the 2026-12-04 re-upload after darkening the light surface-ground (#E8E8EB).",
   "sheets": [
     {
       "path": "docs/design/sigo-desk.css",
-      "uploaded": "sha256:1cc0d7fe67883bea",
-      "blob": "/_blob/c31e201f097ed6d20329fc239a055025"
+      "uploaded": "sha256:a7fec033bd9ad224",
+      "blob": "/_blob/42c41b463f7a8019a4cd3d0537b5c914"
     },
     {
       "path": "docs/design/sigo-ios.css",
-      "uploaded": "sha256:9cfc49c337662015",
-      "blob": "/_blob/858d3714879c6264f9173016ec2f00d9"
+      "uploaded": "sha256:6c347c4b28cf3c39",
+      "blob": "/_blob/cf39b12b3291d19a72dadeeb21b4d23d"
     },
     {
       "path": "docs/design/sigo-android.css",
-      "uploaded": "sha256:22801cdb233e1307",
-      "blob": "/_blob/5824c40fec77d7513e43e2bf442d3810"
+      "uploaded": "sha256:bdeeff9a1ff925a5",
+      "blob": "/_blob/ef838d4f5128eeacdd3286cf56a93289"
     }
   ]
 }

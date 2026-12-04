@@ -144,7 +144,7 @@ a{color:#4F57D9}a:hover{color:#3E45B8}
           <span style="{{d.label}}">{{d.title}}</span>
           <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; height: 150px">
             <div style="{{d.rest}}"><span style="{{d.cap}}">elevation-rest</span><span style="{{d.sub}}">Unfocused card</span></div>
-            <div style="{{d.focus}}"><span style="{{d.cap}}">elevation-lift</span><span style="{{d.sub}}">Focused card</span></div>
+            <div style="{{d.focus}}"><span style="{{d.cap}}">surface-card</span><span style="{{d.sub}}">Focused card</span></div>
             <div style="{{d.needs}}"><span style="{{d.cap}}">status-attention-ring</span><span style="{{d.sub}}">Needs you</span></div>
           </div>
         </div>
@@ -316,14 +316,14 @@ class Component extends DCLogic {
         label: 'font-size: 12px; font-weight: 600; color: ' + fg3 + ';',
         cap: 'font-family: \'JetBrains Mono\', monospace; font-size: 12px; font-weight: 500; color: ' + fg + ';',
         sub: 'font-size: 12px; color: ' + fg3 + ';',
-        rest: box(dim, rest), focus: box(card, lift), needs: box(dim, rest + ', 0 0 0 1px ' + ring)
+        rest: box(dim, rest), focus: box(card, rest), needs: box(dim, rest + ', 0 0 0 1px ' + ring)
       };
     };
     const elevDemos = [demo(true), demo(false)];
     const elev = (name, value, usage, status) => ({ name, value, usage, status: status || 'Existing', chip: CHIP[status || 'Existing'] });
     const elevations = [
       elev('elevation-rest', '0 0 0 1px rgba(255,255,255,.06)\n0 0 0 1px rgba(0,0,0,.06)', 'Unfocused card: neutral hairline only.', 'New'),
-      elev('elevation-lift', 'inset 0 1px 0 rgba(255,255,255,.05), 0 0 0 1px rgba(255,255,255,.10), 0 10px 28px rgba(0,0,0,.55)\n0 0 0 1px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.05), 0 8px 24px rgba(0,0,0,.08)', 'Focused card.', 'New'),
+      elev('elevation-lift', 'inset 0 1px 0 rgba(255,255,255,.05), 0 0 0 1px rgba(255,255,255,.10), 0 10px 28px rgba(0,0,0,.55)\n0 0 0 1px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.05), 0 8px 24px rgba(0,0,0,.08)', 'Floating surfaces only: notices, toasts, popovers.', 'New'),
       elev('elevation-overlay', '0 10px 30px -6px rgba(0,0,0,.6), 0 4px 10px -2px rgba(0,0,0,.45)\n0 8px 24px -6px rgba(0,0,0,.14), 0 2px 6px -2px rgba(0,0,0,.1)', 'Menus, dropdowns, tooltips, toasts.'),
       elev('elevation-modal', '0 24px 70px -12px rgba(0,0,0,.55), 0 8px 22px -8px rgba(0,0,0,.4)\n0 24px 70px -18px rgba(0,0,0,.22)', 'Dialogs, command palette.'),
       elev('elevation-floating(iOS)', '0 8px 30px rgba(0,0,0,.25)', 'Floating glass piece: tab bar.')
@@ -355,7 +355,7 @@ class Component extends DCLogic {
       { title: 'Desktop / Web', items: [
         'Sidebar and main panel float inside the window (panel radius 16, 8 margin on all sides), with a semi-transparent material and a thin stroke. Main content sits directly on the canvas (decision 0055).',
         'Panes are cards: panel radius 16 (same level as the sidebar), pane-gap 6; a single pane is also a card.',
-        'Focused = surface-card + elevation-lift; unfocused = surface-card-dim + elevation-rest; content does not lose opacity.',
+        'Focused = surface-card; unfocused = surface-card-dim; both use elevation-rest (no lift on focus); content does not lose opacity.',
         'Dialogs and command palette = surface-card + panel radius 16 + elevation-modal, with fill-scrim behind.',
         'Settings groups are inset grouped: fill-regular base, card radius 12, 0.5px hairlines between rows (decision 0055).'
       ]},

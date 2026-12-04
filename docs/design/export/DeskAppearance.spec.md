@@ -3,7 +3,7 @@
 # Desktop · Appearance settings (DeskAppearance)
 
 - Source: [DeskAppearance.dc.html](../DeskAppearance.dc.html)
-- Source hash: `sha256:c472b6a10b5e7712`
+- Source hash: `sha256:c0934a079fb95216`
 - Page title: Sigo appearance settings
 - Group: Desktop / Web
 - Preview size: 1440 × 900
@@ -41,7 +41,7 @@ State screenshots (run `pnpm design:render DeskAppearance` into `docs/design/exp
 
 ## Token
 
-`--accent`, `--elevation-modal`, `--elevation-rest`, `--fg`, `--fg-muted`, `--fg-subtle`, `--fill-regular`, `--fill-scrim`, `--font-mono`, `--font-sans`, `--line-hair`, `--radius-capsule`, `--radius-card`, `--radius-inner`, `--radius-panel`, `--surface-card`, `--surface-card-dim`, `--surface-float`, `--surface-ground`
+`--accent`, `--elevation-modal`, `--fg`, `--fg-muted`, `--fg-subtle`, `--fill-regular`, `--fill-scrim`, `--fill-segment-on`, `--font-mono`, `--font-sans`, `--line-hair`, `--radius-capsule`, `--radius-card`, `--radius-inner`, `--radius-panel`, `--surface-card`, `--surface-card-dim`, `--surface-ground`
 
 ## Structure
 

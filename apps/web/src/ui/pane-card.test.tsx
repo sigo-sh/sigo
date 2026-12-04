@@ -11,7 +11,43 @@ function parts() {
 }
 
 describe("PaneCard", () => {
-  test("focused card uses surface-card with elevation-lift and unstyled header", () => {
+  test("header leads with the agent mark and puts the status icon after title and subtitle", () => {
+    render(
+      <PaneCard
+        status="active"
+        focused
+        title="SIGO-13 wrap-up"
+        agent="claude"
+        meta="claude · sigo-13"
+      >
+        x
+      </PaneCard>,
+    );
+    const head = parts().head;
+    const mark = screen.getByRole("img", { name: "Claude Code" });
+    expect(mark).toHaveTextContent("C");
+    const slots = Array.from(head?.querySelectorAll("[data-slot]") ?? []).map((node) =>
+      node.getAttribute("data-slot"),
+    );
+    expect(slots.indexOf("pane-agent")).toBe(0);
+    const title = screen.getByText("SIGO-13 wrap-up");
+    const status = head?.querySelector('[data-slot="status-dot"]');
+    expect(status).not.toBeNull();
+    expect(
+      title.compareDocumentPosition(status as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  test("plain terminal without an agent shows the shell mark", () => {
+    render(
+      <PaneCard status="idle" focused={false} title="zsh">
+        x
+      </PaneCard>,
+    );
+    expect(screen.getByRole("img", { name: "Shell" })).toHaveTextContent(">");
+  });
+
+  test("focused card uses surface-card with elevation-rest and unstyled header", () => {
     render(
       <PaneCard
         status="active"
@@ -25,7 +61,8 @@ describe("PaneCard", () => {
     );
     const { card, head, content } = parts();
 
-    expect(card).toHaveClass("bg-surface-card", "shadow-lift", "rounded-panel", "z-1");
+    expect(card).toHaveClass("bg-surface-card", "shadow-rest", "rounded-panel", "z-1");
+    expect(card).not.toHaveClass("shadow-lift");
     expect(card).not.toHaveClass("ring-1");
     expect(card).toHaveAttribute("data-focused", "true");
     expect(head?.className).not.toMatch(/\bbg-/);
@@ -47,7 +84,7 @@ describe("PaneCard", () => {
     const { card, content } = parts();
 
     expect(card).toHaveClass("bg-surface-card-dim", "shadow-rest");
-    expect(card).not.toHaveClass("bg-surface-card", "shadow-lift");
+    expect(card).not.toHaveClass("bg-surface-card");
     expect(content?.className).not.toMatch(/opacity/);
     expect(content).toHaveTextContent("Terminal content");
     expect(screen.getByRole("button", { name: "zsh", pressed: false })).toBeInTheDocument();
@@ -59,7 +96,7 @@ describe("PaneCard", () => {
         x
       </PaneCard>,
     );
-    expect(parts().card).toHaveClass("ring-1", "ring-status-attention-ring", "shadow-lift");
+    expect(parts().card).toHaveClass("ring-1", "ring-status-attention-ring", "shadow-rest");
     rerender(
       <PaneCard status="attention" focused={false} title="claude">
         x

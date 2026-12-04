@@ -3,7 +3,7 @@
 # Desktop · Add remote machine (DeskAddMachine)
 
 - Source: [DeskAddMachine.dc.html](../DeskAddMachine.dc.html)
-- Source hash: `sha256:2163eadc47f22f25`
+- Source hash: `sha256:28e4a65effb552ef`
 - Page title: Sigo add remote machine
 - Group: Desktop / Web
 - Preview size: 1440 × 900
@@ -53,7 +53,7 @@ State screenshots (run `pnpm design:render DeskAddMachine` into `docs/design/exp
 
 ## Token
 
-`--accent`, `--danger`, `--elevation-lift`, `--elevation-modal`, `--elevation-rest`, `--fg`, `--fg-disabled`, `--fg-muted`, `--fg-on-accent`, `--fg-on-danger`, `--fg-subtle`, `--fg-terminal`, `--fill-faint`, `--fill-regular`, `--fill-scrim`, `--fill-selected`, `--font-mono`, `--font-sans`, `--line-focus`, `--line-hair`, `--radius-capsule`, `--radius-card`, `--radius-inner`, `--radius-panel`, `--status-active`, `--status-done`, `--status-idle`, `--surface-card`, `--surface-float`, `--surface-ground`, `--surface-terminal`
+`--accent`, `--danger`, `--elevation-lift`, `--elevation-modal`, `--fg`, `--fg-disabled`, `--fg-muted`, `--fg-on-accent`, `--fg-on-danger`, `--fg-subtle`, `--fg-terminal`, `--fill-faint`, `--fill-regular`, `--fill-scrim`, `--fill-segment-on`, `--fill-selected`, `--font-mono`, `--font-sans`, `--line-focus`, `--line-hair`, `--radius-capsule`, `--radius-card`, `--radius-inner`, `--radius-panel`, `--status-active`, `--status-done`, `--status-idle`, `--surface-card`, `--surface-float`, `--surface-ground`, `--surface-terminal`
 
 ## Structure
 
@@ -119,7 +119,6 @@ Only semantic elements, control flow (if / each) and component references are ke
               - if `{{s.isDone}}`
                 - svg
               - if `{{s.isRunning}}`
-                - svg
               - if `{{s.isFailed}}`
                 - svg
               - if `{{s.isPending}}`

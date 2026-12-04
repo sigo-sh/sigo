@@ -90,8 +90,8 @@ test("关键槽取画板值", () => {
 test("卡片方案 token 取 MainCards 画板值，web 与 mobile 都产出", () => {
   // Expected values copied from docs/design/README.md (pane cards) and Foundations board, not derived from source.
   const expected: Record<string, readonly [dark: string, light: string]> = {
-    "surface-ground": ["#0A0A0C", "#EDEDF0"],
-    "surface-card-dim": ["#16161B", "#F6F6F8"],
+    "surface-ground": ["#050507", "#E8E8EB"],
+    "surface-card-dim": ["#1A1A20", "#FBFBFC"],
     "fill-segment": ["rgba(255,255,255,0.05)", "rgba(0,0,0,0.05)"],
     "fill-segment-on": ["#2A2A32", "#FFFFFF"],
     "status-attention-ring": ["rgba(242,163,58,0.45)", "rgba(180,83,9,0.32)"],
@@ -512,7 +512,7 @@ test("画板样式表由 token 生成：Desk / Web 取 web 档，iOS 取 ios 档
   const deskDark = block(desk, ".sd-dark");
   const deskLight = block(desk, ".sd-light");
   assert.ok(deskDark.includes("color-scheme: dark;"));
-  assert.ok(deskDark.includes("--surface-ground: #0A0A0C;"));
+  assert.ok(deskDark.includes("--surface-ground: #050507;"));
   assert.ok(deskDark.includes("--surface-card: #1D1D23;"));
   assert.ok(deskDark.includes("--status-attention: #F2A33A;"));
   assert.ok(deskDark.includes("--fg-muted: #A1A1AA;"));

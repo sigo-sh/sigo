@@ -305,7 +305,7 @@ function WorkspaceTabButton({
       data-drop-target={dropTarget || undefined}
       title={`${tab.name} · ${statusLabel(tab.status)}`}
       draggable={draggable}
-      className="flex h-7.5 max-w-55 flex-none cursor-pointer items-center gap-2 rounded-capsule border border-transparent bg-transparent px-3 text-fg-subtle hover:bg-fill-hover data-drop-target:border-line-hair data-selected:border-line-hair data-selected:bg-surface-card data-selected:text-fg"
+      className="flex h-7.5 max-w-55 flex-none cursor-pointer items-center gap-2 rounded-capsule border border-transparent bg-transparent px-3 text-fg-subtle hover:bg-fill-hover data-drop-target:border-line-hair data-selected:bg-fill-segment-on data-selected:text-fg"
       onClick={onClick}
       onDoubleClick={onDoubleClick}
       // Middle mouse button press triggers browser auto-scroll, so prevent it on mousedown and close the Tab on release (auxclick).

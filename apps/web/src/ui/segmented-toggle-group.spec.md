@@ -9,7 +9,7 @@ Single-select segmented control used for Settings density (`Comfortable / Compac
 ## Structure
 
 - Root (`SegmentedToggleGroup`): single-select `ToggleGroup`, `rounded-capsule` track on `fill-regular`, padding 2, item gap 2.
-- Item (`SegmentedToggleGroupItem`): `rounded-capsule`, inactive items use `fg-muted` on transparent fill; selected item renders the thumb with `surface-popover` (`surface-float` on Web) + `elevation-rest` hairline and `fg` text.
+- Item (`SegmentedToggleGroupItem`): `rounded-capsule`, inactive items use `fg-muted` on transparent fill; selected item renders a flat thumb with `fill-segment-on` and `fg` text, no shadow (decision 0059).
 
 ## Variants
 
@@ -20,7 +20,7 @@ Single-select segmented control used for Settings density (`Comfortable / Compac
 
 - `value`: active item value
 
-The selected item renders as the raised neutral thumb; disabled items inherit `ToggleGroupItem` disabled styling.
+The selected item renders as the flat neutral thumb; disabled items inherit `ToggleGroupItem` disabled styling.
 
 ## Props mapping
 
@@ -32,8 +32,7 @@ The selected item renders as the raised neutral thumb; disabled items inherit `T
 ## Tokens
 
 - `fill-regular`: capsule track background
-- `surface-popover`: active thumb fill
-- `elevation-rest`: active thumb hairline shadow
+- `fill-segment-on`: active thumb fill (no shadow)
 - `fg`: selected item text
 - `fg-muted`: unselected item text
 

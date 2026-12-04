@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Component · Pane card</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
+<link rel="stylesheet" href="/_blob/42c41b463f7a8019a4cd3d0537b5c914">
 </head>
 <body>
 <x-dc>
@@ -12,23 +12,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
 <style>
+@keyframes ping { 75%, 100% { transform: scale(2); opacity: 0; } }
 body{margin:0}
 </style>
 </helmet>
 <section aria-label="{{ariaLabel}}" class="{{themeClass}}" style="{{cardStyle}}">
   <div style="{{headStyle}}">
-    <sc-if value="{{isAttention}}" hint-placeholder-val="{{ true }}">
-      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--status-attention)" stroke-width="1.8"></circle><circle cx="8" cy="8" r="2.6" fill="var(--status-attention)"></circle></svg>
-    </sc-if>
-    <sc-if value="{{isActive}}" hint-placeholder-val="{{ false }}">
-      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--line-hair)" stroke-width="1.8"></circle><path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="var(--status-active)" stroke-width="1.8" stroke-linecap="round"></path></svg>
-    </sc-if>
-    <sc-if value="{{isIdle}}" hint-placeholder-val="{{ false }}">
-      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="5.5" fill="none" stroke="var(--fg-subtle)" stroke-width="1.6"></circle></svg>
-    </sc-if>
-    <sc-if value="{{isExited}}" hint-placeholder-val="{{ false }}">
-      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6.5" fill="var(--danger)"></circle><path d="M5.5 5.5l5 5M10.5 5.5l-5 5" stroke="var(--surface-ground)" stroke-width="1.6" stroke-linecap="round"></path></svg>
-    </sc-if>
+    <span aria-label="{{agentName}}" title="{{agentName}}" style="{{agentStyle}}">{{agentGlyph}}</span>
     <button type="button" aria-pressed="{{pressed}}" onClick="{{focus}}" style="min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 0; border: 0; background: transparent; font: inherit; color: inherit; text-align: left">
       <span style="{{titleStyle}}">{{title}}</span>
       <span style="color: var(--fg-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{meta}}</span>
@@ -36,6 +26,18 @@ body{margin:0}
         <span title="Uncommitted changes relative to HEAD" style="flex: none; font-family: var(--font-mono); font-size: 11px; white-space: nowrap"><span style="color: var(--fg-diff-added)">+{{diffAdded}}</span> <span style="color: var(--fg-diff-removed)">−{{diffRemoved}}</span></span>
       </sc-if>
     </button>
+    <sc-if value="{{isAttention}}" hint-placeholder-val="{{ true }}">
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--status-attention)" stroke-width="1.8"></circle><circle cx="8" cy="8" r="2.6" fill="var(--status-attention)"></circle></svg>
+    </sc-if>
+    <sc-if value="{{isActive}}" hint-placeholder-val="{{ false }}">
+      <span aria-hidden="true" style="position: relative; display: flex; flex: none; width: 6px; height: 6px; margin: 4px"><span style="position: absolute; inset: 0; border-radius: var(--radius-capsule); background: var(--status-active); opacity: .75; animation: ping 1s cubic-bezier(0, 0, 0.2, 1) infinite"></span><span style="position: relative; width: 6px; height: 6px; border-radius: var(--radius-capsule); background: var(--status-active)"></span></span>
+    </sc-if>
+    <sc-if value="{{isIdle}}" hint-placeholder-val="{{ false }}">
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="5.5" fill="none" stroke="var(--fg-subtle)" stroke-width="1.6"></circle></svg>
+    </sc-if>
+    <sc-if value="{{isExited}}" hint-placeholder-val="{{ false }}">
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6.5" fill="var(--danger)"></circle><path d="M5.5 5.5l5 5M10.5 5.5l-5 5" stroke="var(--surface-ground)" stroke-width="1.6" stroke-linecap="round"></path></svg>
+    </sc-if>
     <span style="flex: 1"></span>
     <sc-if value="{{hasViewSwitch}}" hint-placeholder-val="{{ false }}">
       <div role="tablist" aria-label="View" style="flex: none; display: flex; padding: 2px; border-radius: var(--radius-capsule); background: var(--fill-regular)">
@@ -246,7 +248,7 @@ body{margin:0}
   </sc-if>
 </section>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"status":{"editor":"enum","options":["attention","active","idle","exited"],"default":"attention"},"focused":{"editor":"boolean","default":true},"view":{"editor":"enum","options":["terminal","chat","summary","changes"],"default":"terminal"},"chatAvailable":{"editor":"boolean","default":true},"requestMode":{"editor":"enum","options":["options","terminal"],"default":"options"},"title":{"editor":null},"meta":{"editor":null},"lines":{"editor":null},"footer":{"editor":null},"note":{"editor":null},"ptySize":{"editor":null},"notice":{"editor":null},"fitCols":{"editor":null},"exit":{"editor":null},"offline":{"editor":null},"summary":{"editor":null},"footerMore":{"editor":null},"diffStat":{"editor":null},"changes":{"editor":null},"changesState":{"editor":null},"menu":{"editor":null},"drop":{"editor":null},"transfer":{"editor":null},"marks":{"editor":null},"interrupted":{"editor":null},"onFocus":{"editor":null},"onView":{"editor":null},"$preview":{"width":720,"height":240}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"status":{"editor":"enum","options":["attention","active","idle","exited"],"default":"attention"},"focused":{"editor":"boolean","default":true},"view":{"editor":"enum","options":["terminal","chat","summary","changes"],"default":"terminal"},"chatAvailable":{"editor":"boolean","default":true},"requestMode":{"editor":"enum","options":["options","terminal"],"default":"options"},"title":{"editor":null},"meta":{"editor":null},"agent":{"editor":"enum","options":["claude","codex","agy","shell"],"default":"claude"},"lines":{"editor":null},"footer":{"editor":null},"note":{"editor":null},"ptySize":{"editor":null},"notice":{"editor":null},"fitCols":{"editor":null},"exit":{"editor":null},"offline":{"editor":null},"summary":{"editor":null},"footerMore":{"editor":null},"diffStat":{"editor":null},"changes":{"editor":null},"changesState":{"editor":null},"menu":{"editor":null},"drop":{"editor":null},"transfer":{"editor":null},"marks":{"editor":null},"interrupted":{"editor":null},"onFocus":{"editor":null},"onView":{"editor":null},"$preview":{"width":720,"height":240}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
@@ -316,11 +318,18 @@ class Component extends DCLogic {
     const interrupted = this.props.interrupted ?? null;
     const muted = exited || !!offline || !!interrupted;
 
-    // Focus is shown by surface and shadow; the amber stroke only marks items awaiting your action (Foundations section 5)
+    // Focus is shown by surface only (white surface-card vs surface-card-dim); every pane keeps the same elevation-rest shadow, with no lift on focus; the amber stroke only marks items awaiting your action (Foundations section 5)
     // Decision 0055: pane corner radius 14, thin stroke with soft shadow; awaiting action switches to a 1.5px amber stroke (0024)
-    const shadow = (attention ? '0 0 0 1.5px var(--status-attention-ring)' : '0 0 0 .5px var(--line-hair)') + ', ' + (focused ? 'var(--elevation-lift)' : 'var(--elevation-rest)');
+    const shadow = (attention ? '0 0 0 1.5px var(--status-attention-ring)' : '0 0 0 .5px var(--line-hair)') + ', var(--elevation-rest)';
     const surface = focused ? 'var(--surface-card)' : 'var(--surface-card-dim)';
     const cardStyle = 'height: 100%; box-sizing: border-box; position: relative; display: flex; flex-direction: column; min-height: 0; border-radius: var(--radius-panel); overflow: hidden; background: ' + surface + '; box-shadow: ' + shadow + '; z-index: ' + (focused ? '1' : '0') + '; color: var(--fg); font-family: var(--font-sans); font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased;';
+    // Header order (2026-12-04): agent mark leads, then title and meta, then the status icon; the mark tells which agent runs here, status trails as a badge.
+    // Agent mark: same 16px monogram tile as the sidebar rows (DeskShell); placeholder monograms until brand marks are supplied; plain terminals show the shell mark.
+    const AGENT_MARKS = { claude: 'C', codex: 'X', agy: 'A', shell: '>' };
+    const AGENT_NAMES = { claude: 'Claude Code', codex: 'Codex', agy: 'Antigravity', shell: 'Shell' };
+    const metaHead = String(this.props.meta ?? 'claude').split('·')[0].trim();
+    const agentKind = this.props.agent ?? (AGENT_MARKS[metaHead] && metaHead !== 'shell' ? metaHead : 'shell');
+    const agentStyle = 'width: 16px; height: 16px; box-sizing: border-box; display: grid; place-items: center; flex: none; border-radius: var(--radius-row); background: var(--fill-regular); font-family: var(--font-mono); font-size: 10px; font-weight: 600; line-height: 1; color: var(--fg-muted);';
     // Header aligned with Herdr App (SIGO-297): view switch, split, zoom and close all move into the pane menu, and the header keeps only ⋯ whether focused or not; PTY columns×rows are for screen readers only
 
     const TONE = { fg: 'var(--fg)', dim: 'var(--fg-terminal-dim)', accent: 'var(--accent)', done: 'var(--status-done)', attention: 'var(--status-attention)', active: 'var(--status-active)', destructive: 'var(--danger)' };
@@ -347,7 +356,7 @@ class Component extends DCLogic {
     const termFont = "font-family: var(--font-mono); font-size: 12px; line-height: 19px; color: var(--fg-terminal);";
     // Terminal area fills the card edge to edge, separated from the title bar by one hairline; no longer embeds a rounded terminal background (decision 0055 revision)
     const termOuterStyle = 'flex: 1; min-height: 0; position: relative; display: flex; overflow: hidden; background: '
-      + (fitCols ? 'repeating-linear-gradient(135deg, var(--fill-hover) 0 6px, transparent 6px 12px), var(--surface-terminal)' : 'var(--surface-terminal)') + ';' + dim;
+      + (fitCols ? 'repeating-linear-gradient(135deg, var(--fill-hover) 0 6px, transparent 6px 12px), ' + surface : surface) + ';' + dim;
     const termInnerStyle = (fitCols
       ? 'flex: none; width: calc(' + fitCols + 'ch + 24px); margin: 0 auto; background: var(--surface-terminal); box-shadow: inset 1px 0 0 var(--line-hair), inset -1px 0 0 var(--line-hair);'
       : 'flex: 1; min-width: 0;') + ' box-sizing: border-box; overflow: hidden; padding: 10px 12px; ' + termFont;
@@ -402,6 +411,7 @@ class Component extends DCLogic {
       requestMode: this.props.requestMode ?? 'options',
       title,
       meta: this.props.meta ?? 'claude · sigo-13 · feat/sigo-13',
+      agentGlyph: AGENT_MARKS[agentKind] ?? '>', agentName: AGENT_NAMES[agentKind] ?? 'Shell', agentStyle,
       ariaLabel: title + ' terminal' + (ptySize ? ', ' + ptySize : '') + (exited ? ', process exited' : '') + (interrupted ? ', interrupted' : '') + (offline ? ', computer offline' : '') + (note ? ', ' + note : ''),
       titleStyle: 'font-weight: 600; white-space: nowrap; color: ' + (muted ? 'var(--fg-muted)' : 'var(--fg)') + ';',
       isAttention: attention, isActive: status === 'active', isIdle: status === 'idle', isExited: exited,
@@ -415,7 +425,7 @@ class Component extends DCLogic {
       viewTabs: [['terminal', 'Terminal'], ['chat', 'Chat']].map(([v, label]) => {
         const sel = v === 'chat' ? isChat : !isChat;
         return { label, selected: sel ? 'true' : 'false', select: () => setView(v),
-          style: 'height: 22px; padding: 0 10px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 11.5px; line-height: 22px; ' + (sel ? 'font-weight: 600; color: var(--fg); background: var(--surface-float); box-shadow: var(--elevation-rest);' : 'color: var(--fg-muted); background: transparent;') };
+          style: 'height: 22px; padding: 0 10px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 11.5px; line-height: 22px; ' + (sel ? 'font-weight: 600; color: var(--fg); background: var(--fill-segment-on);' : 'color: var(--fg-muted); background: transparent;') };
       }),
       toTerminal: () => setView('terminal'),
       isChat, isSummary, isChanges, isTerminalView: !isChat && !isSummary && !isChanges,

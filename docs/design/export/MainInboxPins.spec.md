@@ -3,7 +3,7 @@
 # Desktop · Workbench · Inbox pins (MainInboxPins)
 
 - Source: [MainInboxPins.dc.html](../MainInboxPins.dc.html)
-- Source hash: `sha256:fda2eef82552a06e`
+- Source hash: `sha256:4482e308bd42eff2`
 - Page title: Sigo Workbench · Inbox pins
 - Group: Desktop / Web
 - Preview size: 1440 × 900

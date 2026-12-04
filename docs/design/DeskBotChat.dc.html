@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Desktop · Bot session</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
+<link rel="stylesheet" href="/_blob/42c41b463f7a8019a4cd3d0537b5c914">
 </head>
 <body>
 <x-dc>
@@ -12,6 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
 <style>
+@keyframes ping { 75%, 100% { transform: scale(2); opacity: 0; } }
 body{margin:0}
 </style>
 </helmet>
@@ -131,7 +132,7 @@ body{margin:0}
                     <a href="#" style="{{i.rowStyle}}">
                       <span style="width: 14px; height: 14px; flex: none; display: grid; place-items: center">
                         <sc-if value="{{i.needs}}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--status-attention)" stroke-width="1.6"></circle><circle cx="8" cy="8" r="2.6" fill="var(--status-attention)"></circle></svg></sc-if>
-                        <sc-if value="{{i.work}}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--line)" stroke-width="1.6"></circle><path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="var(--status-active)" stroke-width="1.6" stroke-linecap="round"></path></svg></sc-if>
+                        <sc-if value="{{i.work}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: relative; display: flex; flex: none; width: 6px; height: 6px; margin: 4px"><span style="position: absolute; inset: 0; border-radius: var(--radius-capsule); background: var(--status-active); opacity: .75; animation: ping 1s cubic-bezier(0, 0, 0.2, 1) infinite"></span><span style="position: relative; width: 6px; height: 6px; border-radius: var(--radius-capsule); background: var(--status-active)"></span></span></sc-if>
                         <sc-if value="{{i.wait}}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--status-active)" stroke-width="1.6" stroke-dasharray="2.4 2"></circle></svg></sc-if>
                         <sc-if value="{{i.plan}}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5" fill="none" stroke="var(--status-idle)" stroke-width="1.6"></circle></svg></sc-if>
                       </span>
@@ -216,7 +217,7 @@ class Component extends DCLogic {
     };
     const open = panel !== 'closed';
     const tab = (id, label) => ({ label, selected: panel === id ? 'true' : 'false',
-      style: 'height: 28px; padding: 0 16px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 13px; ' + (panel === id ? 'font-weight: 600; color: var(--fg); background: var(--surface-float); box-shadow: var(--elevation-rest);' : 'color: var(--fg-muted); background: transparent;') });
+      style: 'height: 28px; padding: 0 16px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 13px; ' + (panel === id ? 'font-weight: 600; color: var(--fg); background: var(--fill-segment-on);' : 'color: var(--fg-muted); background: transparent;') });
     // inset grouped row: first row draws no line; others get a 0.5px line-hair on top
     const row = (h, first) => 'height: ' + h + 'px; display: flex; align-items: center; gap: 10px; padding: 0 12px; text-decoration: none; color: var(--fg); font-size: 13px;' + (first ? '' : ' border-top: .5px solid var(--line-hair);');
     const rows = (list, h) => list.map((x, i) => Object.assign(x, { rowStyle: row(h, i === 0) }));

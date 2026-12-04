@@ -3,7 +3,7 @@
 # Desktop · Account and devices (DeskDevices)
 
 - Source: [DeskDevices.dc.html](../DeskDevices.dc.html)
-- Source hash: `sha256:c6128cd954478c1d`
+- Source hash: `sha256:97d218fdd68a7f06`
 - Page title: Sigo · Account and devices
 - Group: Desktop / Web
 - Preview size: 1440 × 900

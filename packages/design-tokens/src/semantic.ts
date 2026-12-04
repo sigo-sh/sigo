@@ -698,7 +698,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   },
   "fill-segment-on": {
     usage:
-      "Selected segment inside a fill-segment track (pane-card header Terminal | Chat toggle).",
+      "Flat selected thumb of any segmented control or capsule tab track (tab bar, Terminal | Chat, settings segments); never paired with a shadow (decision 0059).",
     values: same(CARD_SCHEME.dark.segOn, CARD_SCHEME.light.segOn),
   },
   "fill-chip": {

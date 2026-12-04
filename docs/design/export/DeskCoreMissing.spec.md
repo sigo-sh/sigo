@@ -3,7 +3,7 @@
 # Desktop · First launch (DeskCoreMissing)
 
 - Source: [DeskCoreMissing.dc.html](../DeskCoreMissing.dc.html)
-- Source hash: `sha256:16dd295c49afe2f4`
+- Source hash: `sha256:f0eea9344bd157b4`
 - Page title: Sigo · Desktop first run
 - Group: Desktop / Web
 - Preview size: 1440 × 900

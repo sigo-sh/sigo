@@ -13,9 +13,11 @@ type PaneCardView = "terminal" | "chat";
 interface PaneCardProps extends Omit<React.ComponentProps<"section">, "title"> {
   /** Status icon; `attention` adds a `status-attention-ring`, `exited` swaps to a red cross and `fg-muted` title. */
   status: PaneCardStatus;
-  /** Focused card: `surface-card` + `elevation-lift`; unfocused: `surface-card-dim` + `elevation-rest` without dimming content opacity. */
+  /** Focused card: `surface-card`; unfocused: `surface-card-dim`. Both use `elevation-rest` (no lift on focus) and keep full content opacity. */
   focused: boolean;
   title: string;
+  /** Agent running in this pane, as its display label (`claude`, `codex`, ...). Omitted or null: plain terminal, shown with the shell mark. */
+  agent?: string | null | undefined;
   /** Subtitle `agent · worktree`, or computer name when offline. Omitted when empty. */
   meta?: string;
   /** Computer offline: hollow circle icon, `fg-muted` title, appends ", computer offline" to `aria-label`. Body dimming is handled by outer `data-core="lost"` styles. */
@@ -38,8 +40,8 @@ interface PaneCardProps extends Omit<React.ComponentProps<"section">, "title"> {
 
 /**
  * Workbench pane card (PaneCard board, decisions 0021-0027): 10px radius, 1px ring (from shadow token without affecting layout),
- * focus distinguished by surface and shadow without reducing unfocused content opacity; amber outline when needs-you.
- * Single-line 32px header (aligned with Herdr App): status icon, title, subtitle, flex spacer, `actions`, menu.
+ * focus distinguished by surface only (same `elevation-rest` shadow) without reducing unfocused content opacity; amber outline when needs-you.
+ * Single-line 32px header (aligned with Herdr App): agent mark, title, subtitle, status icon, flex spacer, `actions`, menu.
  * Narrow cards truncate subtitle before title without wrapping, so the terminal body always receives full height.
  * Exposes `--pane-card-surface` to the body as the default terminal background so the entire card brightens together on focus (decision 0023).
  */
@@ -47,6 +49,7 @@ function PaneCard({
   status,
   focused,
   title,
+  agent,
   meta = "",
   offline = false,
   actions,
@@ -75,7 +78,8 @@ function PaneCard({
       className={cn(
         "relative flex min-h-0 min-w-0 flex-col overflow-hidden text-body text-fg",
         "rounded-panel",
-        focused ? "z-1 bg-surface-card shadow-lift" : "bg-surface-card-dim shadow-rest",
+        "shadow-rest",
+        focused ? "z-1 bg-surface-card" : "bg-surface-card-dim",
         status === "attention" && "ring-1 ring-status-attention-ring",
         className,
       )}
@@ -85,7 +89,7 @@ function PaneCard({
         className="flex h-8 flex-none items-center gap-2 overflow-hidden border-b border-line-hair pr-2 pl-3.5"
       >
         <span className="flex min-w-0 flex-1 items-center gap-2">
-          <PaneStatusIcon status={status} offline={offline} />
+          <AgentMark agent={agent} />
           <button
             type="button"
             aria-pressed={focused}
@@ -107,6 +111,7 @@ function PaneCard({
               </span>
             )}
           </button>
+          <PaneStatusIcon status={status} offline={offline} />
         </span>
         {(actions || menu) && (
           <div className="flex min-w-0 flex-none items-center gap-1">
@@ -132,6 +137,32 @@ function PaneCard({
       )}
       {footer}
     </section>
+  );
+}
+
+/** Placeholder monograms until brand marks are supplied; same tile as the sidebar agent rows (DeskShell board). */
+const AGENT_MARKS: ReadonlyMap<string, { glyph: string; name: string }> = new Map([
+  ["claude", { glyph: "C", name: "Claude Code" }],
+  ["codex", { glyph: "X", name: "Codex" }],
+  ["agy", { glyph: "A", name: "Antigravity" }],
+]);
+
+/** Leading agent mark: which agent runs in the pane; plain terminals show the shell mark. */
+function AgentMark({ agent }: { agent: string | null | undefined }) {
+  const name = agent?.trim();
+  const mark = name
+    ? (AGENT_MARKS.get(name) ?? { glyph: name.charAt(0).toUpperCase(), name })
+    : { glyph: ">", name: "Shell" };
+  return (
+    <span
+      data-slot="pane-agent"
+      role="img"
+      aria-label={mark.name}
+      title={mark.name}
+      className="grid size-4 flex-none place-items-center rounded-row bg-fill-regular font-mono text-[10px] leading-none font-semibold text-fg-muted"
+    >
+      {mark.glyph}
+    </span>
   );
 }
 

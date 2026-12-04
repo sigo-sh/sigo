@@ -311,7 +311,8 @@
         "status": "attention|active|idle|exited",
         "focused": "true|false",
         "view": "terminal",
-        "chatAvailable": "false"
+        "chatAvailable": "false",
+        "agent": "claude|codex|agy|shell"
       },
       "platform": "desktop",
       "target": {
@@ -369,7 +370,8 @@
         "status": "attention|active|idle|exited",
         "focused": "true|false",
         "view": "terminal",
-        "chatAvailable": "false"
+        "chatAvailable": "false",
+        "agent": "claude|codex|agy|shell"
       },
       "platform": "web",
       "target": {

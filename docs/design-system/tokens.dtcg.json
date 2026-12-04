@@ -37,12 +37,12 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.0392,
-            0.0392,
-            0.0471
+            0.0196,
+            0.0196,
+            0.0275
           ],
           "alpha": 1,
-          "hex": "#0a0a0c"
+          "hex": "#050507"
         },
         "$description": "Window ground of the pane-card layout: sidebar, tab bar, status bar and the gaps between cards sit directly on it."
       },
@@ -76,12 +76,12 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.0863,
-            0.0863,
-            0.1059
+            0.102,
+            0.102,
+            0.1255
           ],
           "alpha": 1,
-          "hex": "#16161b"
+          "hex": "#1a1a20"
         },
         "$description": "Unfocused pane card surface. Focus is the brighter card surface plus the lift shadow; content never dims."
       },
@@ -864,7 +864,7 @@
           "alpha": 1,
           "hex": "#2a2a32"
         },
-        "$description": "Selected segment inside a fill-segment track (pane-card header Terminal | Chat toggle)."
+        "$description": "Flat selected thumb of any segmented control or capsule tab track (tab bar, Terminal | Chat, settings segments); never paired with a shadow (decision 0059)."
       },
       "fill-chip": {
         "$value": "{web-dark.color.surface-card}",
@@ -1125,7 +1125,7 @@
             }
           }
         ],
-        "$description": "Focused pane card: brighter card surface lifted above the others (dark adds a top inner highlight)."
+        "$description": "Floating surface lifted above the workspace, such as a work notice, toast or popover (dark adds a top inner highlight)."
       },
       "rest": {
         "$value": [
@@ -1317,12 +1317,12 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.9294,
-            0.9294,
-            0.9412
+            0.9098,
+            0.9098,
+            0.9216
           ],
           "alpha": 1,
-          "hex": "#ededf0"
+          "hex": "#e8e8eb"
         },
         "$description": "Window ground of the pane-card layout: sidebar, tab bar, status bar and the gaps between cards sit directly on it."
       },
@@ -1356,12 +1356,12 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.9647,
-            0.9647,
-            0.9725
+            0.9843,
+            0.9843,
+            0.9882
           ],
           "alpha": 1,
-          "hex": "#f6f6f8"
+          "hex": "#fbfbfc"
         },
         "$description": "Unfocused pane card surface. Focus is the brighter card surface plus the lift shadow; content never dims."
       },
@@ -2135,7 +2135,7 @@
           "alpha": 1,
           "hex": "#ffffff"
         },
-        "$description": "Selected segment inside a fill-segment track (pane-card header Terminal | Chat toggle)."
+        "$description": "Flat selected thumb of any segmented control or capsule tab track (tab bar, Terminal | Chat, settings segments); never paired with a shadow (decision 0059)."
       },
       "fill-chip": {
         "$value": "{web-light.color.surface-card}",
@@ -2396,7 +2396,7 @@
             }
           }
         ],
-        "$description": "Focused pane card: brighter card surface lifted above the others (dark adds a top inner highlight)."
+        "$description": "Floating surface lifted above the workspace, such as a work notice, toast or popover (dark adds a top inner highlight)."
       },
       "rest": {
         "$value": [
@@ -2596,12 +2596,12 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.0392,
-            0.0392,
-            0.0471
+            0.0196,
+            0.0196,
+            0.0275
           ],
           "alpha": 1,
-          "hex": "#0a0a0c"
+          "hex": "#050507"
         },
         "$description": "Window ground of the pane-card layout: sidebar, tab bar, status bar and the gaps between cards sit directly on it."
       },
@@ -2635,12 +2635,12 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.0863,
-            0.0863,
-            0.1059
+            0.102,
+            0.102,
+            0.1255
           ],
           "alpha": 1,
-          "hex": "#16161b"
+          "hex": "#1a1a20"
         },
         "$description": "Unfocused pane card surface. Focus is the brighter card surface plus the lift shadow; content never dims."
       },
@@ -3448,7 +3448,7 @@
           "alpha": 1,
           "hex": "#2a2a32"
         },
-        "$description": "Selected segment inside a fill-segment track (pane-card header Terminal | Chat toggle)."
+        "$description": "Flat selected thumb of any segmented control or capsule tab track (tab bar, Terminal | Chat, settings segments); never paired with a shadow (decision 0059)."
       },
       "fill-chip": {
         "$value": {
@@ -3629,7 +3629,7 @@
             }
           }
         ],
-        "$description": "Focused pane card: brighter card surface lifted above the others (dark adds a top inner highlight)."
+        "$description": "Floating surface lifted above the workspace, such as a work notice, toast or popover (dark adds a top inner highlight)."
       },
       "rest": {
         "$value": [
@@ -3745,12 +3745,12 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.9294,
-            0.9294,
-            0.9412
+            0.9098,
+            0.9098,
+            0.9216
           ],
           "alpha": 1,
-          "hex": "#ededf0"
+          "hex": "#e8e8eb"
         },
         "$description": "Window ground of the pane-card layout: sidebar, tab bar, status bar and the gaps between cards sit directly on it."
       },
@@ -3784,12 +3784,12 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.9647,
-            0.9647,
-            0.9725
+            0.9843,
+            0.9843,
+            0.9882
           ],
           "alpha": 1,
-          "hex": "#f6f6f8"
+          "hex": "#fbfbfc"
         },
         "$description": "Unfocused pane card surface. Focus is the brighter card surface plus the lift shadow; content never dims."
       },
@@ -4588,7 +4588,7 @@
           "alpha": 1,
           "hex": "#ffffff"
         },
-        "$description": "Selected segment inside a fill-segment track (pane-card header Terminal | Chat toggle)."
+        "$description": "Flat selected thumb of any segmented control or capsule tab track (tab bar, Terminal | Chat, settings segments); never paired with a shadow (decision 0059)."
       },
       "fill-chip": {
         "$value": {
@@ -4797,7 +4797,7 @@
             }
           }
         ],
-        "$description": "Focused pane card: brighter card surface lifted above the others (dark adds a top inner highlight)."
+        "$description": "Floating surface lifted above the workspace, such as a work notice, toast or popover (dark adds a top inner highlight)."
       },
       "rest": {
         "$value": [
@@ -4911,12 +4911,12 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.0392,
-            0.0392,
-            0.0471
+            0.0196,
+            0.0196,
+            0.0275
           ],
           "alpha": 1,
-          "hex": "#0a0a0c"
+          "hex": "#050507"
         },
         "$description": "Window ground of the pane-card layout: sidebar, tab bar, status bar and the gaps between cards sit directly on it."
       },
@@ -4950,12 +4950,12 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.0863,
-            0.0863,
-            0.1059
+            0.102,
+            0.102,
+            0.1255
           ],
           "alpha": 1,
-          "hex": "#16161b"
+          "hex": "#1a1a20"
         },
         "$description": "Unfocused pane card surface. Focus is the brighter card surface plus the lift shadow; content never dims."
       },
@@ -5676,7 +5676,7 @@
           "alpha": 1,
           "hex": "#2a2a32"
         },
-        "$description": "Selected segment inside a fill-segment track (pane-card header Terminal | Chat toggle)."
+        "$description": "Flat selected thumb of any segmented control or capsule tab track (tab bar, Terminal | Chat, settings segments); never paired with a shadow (decision 0059)."
       },
       "fill-chip": {
         "$value": "{android-dark.color.surface-modal}",
@@ -5848,7 +5848,7 @@
             }
           }
         ],
-        "$description": "Focused pane card: brighter card surface lifted above the others (dark adds a top inner highlight)."
+        "$description": "Floating surface lifted above the workspace, such as a work notice, toast or popover (dark adds a top inner highlight)."
       },
       "rest": {
         "$value": [
@@ -5929,12 +5929,12 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.9294,
-            0.9294,
-            0.9412
+            0.9098,
+            0.9098,
+            0.9216
           ],
           "alpha": 1,
-          "hex": "#ededf0"
+          "hex": "#e8e8eb"
         },
         "$description": "Window ground of the pane-card layout: sidebar, tab bar, status bar and the gaps between cards sit directly on it."
       },
@@ -5968,12 +5968,12 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.9647,
-            0.9647,
-            0.9725
+            0.9843,
+            0.9843,
+            0.9882
           ],
           "alpha": 1,
-          "hex": "#f6f6f8"
+          "hex": "#fbfbfc"
         },
         "$description": "Unfocused pane card surface. Focus is the brighter card surface plus the lift shadow; content never dims."
       },
@@ -6694,7 +6694,7 @@
           "alpha": 1,
           "hex": "#ffffff"
         },
-        "$description": "Selected segment inside a fill-segment track (pane-card header Terminal | Chat toggle)."
+        "$description": "Flat selected thumb of any segmented control or capsule tab track (tab bar, Terminal | Chat, settings segments); never paired with a shadow (decision 0059)."
       },
       "fill-chip": {
         "$value": "{android-light.color.surface-modal}",
@@ -6894,7 +6894,7 @@
             }
           }
         ],
-        "$description": "Focused pane card: brighter card surface lifted above the others (dark adds a top inner highlight)."
+        "$description": "Floating surface lifted above the workspace, such as a work notice, toast or popover (dark adds a top inner highlight)."
       },
       "rest": {
         "$value": [

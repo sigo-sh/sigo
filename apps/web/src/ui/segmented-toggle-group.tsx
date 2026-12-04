@@ -14,9 +14,8 @@ const SegmentSizeContext = createContext<SegmentSize>("xs");
 
 const WELL = "rounded-capsule bg-fill-regular p-0.5";
 
-// Thumb: web's surface-float is surface-popover (white in light mode, elevated one step in dark mode); subtle ring uses elevation-rest.
-const THUMB =
-  "data-[state=on]:bg-surface-popover data-[state=on]:text-fg data-[state=on]:shadow-rest";
+// Thumb: flat fill-segment-on (white in light mode, raised gray in dark mode) with no shadow (decision 0059).
+const THUMB = "data-[state=on]:bg-fill-segment-on data-[state=on]:text-fg";
 
 const ITEM: Record<SegmentSize, string> = {
   xs: cn(

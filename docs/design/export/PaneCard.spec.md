@@ -3,7 +3,7 @@
 # Component · PaneCard pane card (PaneCard)
 
 - Source: [PaneCard.dc.html](../PaneCard.dc.html)
-- Source hash: `sha256:3400bac8157e837a`
+- Source hash: `sha256:4ab4628d3b45f594`
 - Page title: Component · Pane card
 - Group: Shared components
 - Preview size: 720 × 240
@@ -23,6 +23,7 @@ Board attributes (`data-props` in the canvas attribute editor):
 | `requestMode` | enum | options / terminal | "options" |
 | `title` | data | — | — |
 | `meta` | data | — | — |
+| `agent` | enum | claude / codex / agy / shell | "claude" |
 | `lines` | data | — | — |
 | `footer` | data | — | — |
 | `note` | data | — | — |
@@ -48,9 +49,9 @@ Manifest records (`docs/design/manifest.json`):
 
 | State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
-| status=attention / active / idle / exited, focused=true / false, view=terminal, chatAvailable=false | desktop | partial | 4 |
+| status=attention / active / idle / exited, focused=true / false, view=terminal, chatAvailable=false, agent=claude / codex / agy / shell | desktop | partial | 4 |
 | view=chat, chatAvailable=true, requestMode=options / terminal | desktop | implemented | 1 |
-| status=attention / active / idle / exited, focused=true / false, view=terminal, chatAvailable=false | web | partial | 4 |
+| status=attention / active / idle / exited, focused=true / false, view=terminal, chatAvailable=false, agent=claude / codex / agy / shell | web | partial | 4 |
 | view=chat, chatAvailable=true, requestMode=options / terminal | web | implemented | 1 |
 | status=attention / active / idle / exited, focused=true / false, view=summary | desktop | not-started | 0 |
 | status=attention / active / idle / exited, focused=true / false, view=summary | web | not-started | 0 |
@@ -61,22 +62,70 @@ State screenshots (run `pnpm design:render PaneCard` into `docs/design/export/Pa
 
 | State | Theme | File |
 | --- | --- | --- |
-| status=attention, focused=true, view=terminal, chatAvailable=false | dark | `PaneCard/status-attention__focused-true__view-terminal__chatAvailable-false.dark.png` |
-| status=attention, focused=true, view=terminal, chatAvailable=false | light | `PaneCard/status-attention__focused-true__view-terminal__chatAvailable-false.light.png` |
-| status=attention, focused=false, view=terminal, chatAvailable=false | dark | `PaneCard/status-attention__focused-false__view-terminal__chatAvailable-false.dark.png` |
-| status=attention, focused=false, view=terminal, chatAvailable=false | light | `PaneCard/status-attention__focused-false__view-terminal__chatAvailable-false.light.png` |
-| status=active, focused=true, view=terminal, chatAvailable=false | dark | `PaneCard/status-active__focused-true__view-terminal__chatAvailable-false.dark.png` |
-| status=active, focused=true, view=terminal, chatAvailable=false | light | `PaneCard/status-active__focused-true__view-terminal__chatAvailable-false.light.png` |
-| status=active, focused=false, view=terminal, chatAvailable=false | dark | `PaneCard/status-active__focused-false__view-terminal__chatAvailable-false.dark.png` |
-| status=active, focused=false, view=terminal, chatAvailable=false | light | `PaneCard/status-active__focused-false__view-terminal__chatAvailable-false.light.png` |
-| status=idle, focused=true, view=terminal, chatAvailable=false | dark | `PaneCard/status-idle__focused-true__view-terminal__chatAvailable-false.dark.png` |
-| status=idle, focused=true, view=terminal, chatAvailable=false | light | `PaneCard/status-idle__focused-true__view-terminal__chatAvailable-false.light.png` |
-| status=idle, focused=false, view=terminal, chatAvailable=false | dark | `PaneCard/status-idle__focused-false__view-terminal__chatAvailable-false.dark.png` |
-| status=idle, focused=false, view=terminal, chatAvailable=false | light | `PaneCard/status-idle__focused-false__view-terminal__chatAvailable-false.light.png` |
-| status=exited, focused=true, view=terminal, chatAvailable=false | dark | `PaneCard/status-exited__focused-true__view-terminal__chatAvailable-false.dark.png` |
-| status=exited, focused=true, view=terminal, chatAvailable=false | light | `PaneCard/status-exited__focused-true__view-terminal__chatAvailable-false.light.png` |
-| status=exited, focused=false, view=terminal, chatAvailable=false | dark | `PaneCard/status-exited__focused-false__view-terminal__chatAvailable-false.dark.png` |
-| status=exited, focused=false, view=terminal, chatAvailable=false | light | `PaneCard/status-exited__focused-false__view-terminal__chatAvailable-false.light.png` |
+| status=attention, focused=true, view=terminal, chatAvailable=false, agent=claude | dark | `PaneCard/status-attention__focused-true__view-terminal__chatAvailable-false__agent-claude.dark.png` |
+| status=attention, focused=true, view=terminal, chatAvailable=false, agent=claude | light | `PaneCard/status-attention__focused-true__view-terminal__chatAvailable-false__agent-claude.light.png` |
+| status=attention, focused=true, view=terminal, chatAvailable=false, agent=codex | dark | `PaneCard/status-attention__focused-true__view-terminal__chatAvailable-false__agent-codex.dark.png` |
+| status=attention, focused=true, view=terminal, chatAvailable=false, agent=codex | light | `PaneCard/status-attention__focused-true__view-terminal__chatAvailable-false__agent-codex.light.png` |
+| status=attention, focused=true, view=terminal, chatAvailable=false, agent=agy | dark | `PaneCard/status-attention__focused-true__view-terminal__chatAvailable-false__agent-agy.dark.png` |
+| status=attention, focused=true, view=terminal, chatAvailable=false, agent=agy | light | `PaneCard/status-attention__focused-true__view-terminal__chatAvailable-false__agent-agy.light.png` |
+| status=attention, focused=true, view=terminal, chatAvailable=false, agent=shell | dark | `PaneCard/status-attention__focused-true__view-terminal__chatAvailable-false__agent-shell.dark.png` |
+| status=attention, focused=true, view=terminal, chatAvailable=false, agent=shell | light | `PaneCard/status-attention__focused-true__view-terminal__chatAvailable-false__agent-shell.light.png` |
+| status=attention, focused=false, view=terminal, chatAvailable=false, agent=claude | dark | `PaneCard/status-attention__focused-false__view-terminal__chatAvailable-false__agent-claude.dark.png` |
+| status=attention, focused=false, view=terminal, chatAvailable=false, agent=claude | light | `PaneCard/status-attention__focused-false__view-terminal__chatAvailable-false__agent-claude.light.png` |
+| status=attention, focused=false, view=terminal, chatAvailable=false, agent=codex | dark | `PaneCard/status-attention__focused-false__view-terminal__chatAvailable-false__agent-codex.dark.png` |
+| status=attention, focused=false, view=terminal, chatAvailable=false, agent=codex | light | `PaneCard/status-attention__focused-false__view-terminal__chatAvailable-false__agent-codex.light.png` |
+| status=attention, focused=false, view=terminal, chatAvailable=false, agent=agy | dark | `PaneCard/status-attention__focused-false__view-terminal__chatAvailable-false__agent-agy.dark.png` |
+| status=attention, focused=false, view=terminal, chatAvailable=false, agent=agy | light | `PaneCard/status-attention__focused-false__view-terminal__chatAvailable-false__agent-agy.light.png` |
+| status=attention, focused=false, view=terminal, chatAvailable=false, agent=shell | dark | `PaneCard/status-attention__focused-false__view-terminal__chatAvailable-false__agent-shell.dark.png` |
+| status=attention, focused=false, view=terminal, chatAvailable=false, agent=shell | light | `PaneCard/status-attention__focused-false__view-terminal__chatAvailable-false__agent-shell.light.png` |
+| status=active, focused=true, view=terminal, chatAvailable=false, agent=claude | dark | `PaneCard/status-active__focused-true__view-terminal__chatAvailable-false__agent-claude.dark.png` |
+| status=active, focused=true, view=terminal, chatAvailable=false, agent=claude | light | `PaneCard/status-active__focused-true__view-terminal__chatAvailable-false__agent-claude.light.png` |
+| status=active, focused=true, view=terminal, chatAvailable=false, agent=codex | dark | `PaneCard/status-active__focused-true__view-terminal__chatAvailable-false__agent-codex.dark.png` |
+| status=active, focused=true, view=terminal, chatAvailable=false, agent=codex | light | `PaneCard/status-active__focused-true__view-terminal__chatAvailable-false__agent-codex.light.png` |
+| status=active, focused=true, view=terminal, chatAvailable=false, agent=agy | dark | `PaneCard/status-active__focused-true__view-terminal__chatAvailable-false__agent-agy.dark.png` |
+| status=active, focused=true, view=terminal, chatAvailable=false, agent=agy | light | `PaneCard/status-active__focused-true__view-terminal__chatAvailable-false__agent-agy.light.png` |
+| status=active, focused=true, view=terminal, chatAvailable=false, agent=shell | dark | `PaneCard/status-active__focused-true__view-terminal__chatAvailable-false__agent-shell.dark.png` |
+| status=active, focused=true, view=terminal, chatAvailable=false, agent=shell | light | `PaneCard/status-active__focused-true__view-terminal__chatAvailable-false__agent-shell.light.png` |
+| status=active, focused=false, view=terminal, chatAvailable=false, agent=claude | dark | `PaneCard/status-active__focused-false__view-terminal__chatAvailable-false__agent-claude.dark.png` |
+| status=active, focused=false, view=terminal, chatAvailable=false, agent=claude | light | `PaneCard/status-active__focused-false__view-terminal__chatAvailable-false__agent-claude.light.png` |
+| status=active, focused=false, view=terminal, chatAvailable=false, agent=codex | dark | `PaneCard/status-active__focused-false__view-terminal__chatAvailable-false__agent-codex.dark.png` |
+| status=active, focused=false, view=terminal, chatAvailable=false, agent=codex | light | `PaneCard/status-active__focused-false__view-terminal__chatAvailable-false__agent-codex.light.png` |
+| status=active, focused=false, view=terminal, chatAvailable=false, agent=agy | dark | `PaneCard/status-active__focused-false__view-terminal__chatAvailable-false__agent-agy.dark.png` |
+| status=active, focused=false, view=terminal, chatAvailable=false, agent=agy | light | `PaneCard/status-active__focused-false__view-terminal__chatAvailable-false__agent-agy.light.png` |
+| status=active, focused=false, view=terminal, chatAvailable=false, agent=shell | dark | `PaneCard/status-active__focused-false__view-terminal__chatAvailable-false__agent-shell.dark.png` |
+| status=active, focused=false, view=terminal, chatAvailable=false, agent=shell | light | `PaneCard/status-active__focused-false__view-terminal__chatAvailable-false__agent-shell.light.png` |
+| status=idle, focused=true, view=terminal, chatAvailable=false, agent=claude | dark | `PaneCard/status-idle__focused-true__view-terminal__chatAvailable-false__agent-claude.dark.png` |
+| status=idle, focused=true, view=terminal, chatAvailable=false, agent=claude | light | `PaneCard/status-idle__focused-true__view-terminal__chatAvailable-false__agent-claude.light.png` |
+| status=idle, focused=true, view=terminal, chatAvailable=false, agent=codex | dark | `PaneCard/status-idle__focused-true__view-terminal__chatAvailable-false__agent-codex.dark.png` |
+| status=idle, focused=true, view=terminal, chatAvailable=false, agent=codex | light | `PaneCard/status-idle__focused-true__view-terminal__chatAvailable-false__agent-codex.light.png` |
+| status=idle, focused=true, view=terminal, chatAvailable=false, agent=agy | dark | `PaneCard/status-idle__focused-true__view-terminal__chatAvailable-false__agent-agy.dark.png` |
+| status=idle, focused=true, view=terminal, chatAvailable=false, agent=agy | light | `PaneCard/status-idle__focused-true__view-terminal__chatAvailable-false__agent-agy.light.png` |
+| status=idle, focused=true, view=terminal, chatAvailable=false, agent=shell | dark | `PaneCard/status-idle__focused-true__view-terminal__chatAvailable-false__agent-shell.dark.png` |
+| status=idle, focused=true, view=terminal, chatAvailable=false, agent=shell | light | `PaneCard/status-idle__focused-true__view-terminal__chatAvailable-false__agent-shell.light.png` |
+| status=idle, focused=false, view=terminal, chatAvailable=false, agent=claude | dark | `PaneCard/status-idle__focused-false__view-terminal__chatAvailable-false__agent-claude.dark.png` |
+| status=idle, focused=false, view=terminal, chatAvailable=false, agent=claude | light | `PaneCard/status-idle__focused-false__view-terminal__chatAvailable-false__agent-claude.light.png` |
+| status=idle, focused=false, view=terminal, chatAvailable=false, agent=codex | dark | `PaneCard/status-idle__focused-false__view-terminal__chatAvailable-false__agent-codex.dark.png` |
+| status=idle, focused=false, view=terminal, chatAvailable=false, agent=codex | light | `PaneCard/status-idle__focused-false__view-terminal__chatAvailable-false__agent-codex.light.png` |
+| status=idle, focused=false, view=terminal, chatAvailable=false, agent=agy | dark | `PaneCard/status-idle__focused-false__view-terminal__chatAvailable-false__agent-agy.dark.png` |
+| status=idle, focused=false, view=terminal, chatAvailable=false, agent=agy | light | `PaneCard/status-idle__focused-false__view-terminal__chatAvailable-false__agent-agy.light.png` |
+| status=idle, focused=false, view=terminal, chatAvailable=false, agent=shell | dark | `PaneCard/status-idle__focused-false__view-terminal__chatAvailable-false__agent-shell.dark.png` |
+| status=idle, focused=false, view=terminal, chatAvailable=false, agent=shell | light | `PaneCard/status-idle__focused-false__view-terminal__chatAvailable-false__agent-shell.light.png` |
+| status=exited, focused=true, view=terminal, chatAvailable=false, agent=claude | dark | `PaneCard/status-exited__focused-true__view-terminal__chatAvailable-false__agent-claude.dark.png` |
+| status=exited, focused=true, view=terminal, chatAvailable=false, agent=claude | light | `PaneCard/status-exited__focused-true__view-terminal__chatAvailable-false__agent-claude.light.png` |
+| status=exited, focused=true, view=terminal, chatAvailable=false, agent=codex | dark | `PaneCard/status-exited__focused-true__view-terminal__chatAvailable-false__agent-codex.dark.png` |
+| status=exited, focused=true, view=terminal, chatAvailable=false, agent=codex | light | `PaneCard/status-exited__focused-true__view-terminal__chatAvailable-false__agent-codex.light.png` |
+| status=exited, focused=true, view=terminal, chatAvailable=false, agent=agy | dark | `PaneCard/status-exited__focused-true__view-terminal__chatAvailable-false__agent-agy.dark.png` |
+| status=exited, focused=true, view=terminal, chatAvailable=false, agent=agy | light | `PaneCard/status-exited__focused-true__view-terminal__chatAvailable-false__agent-agy.light.png` |
+| status=exited, focused=true, view=terminal, chatAvailable=false, agent=shell | dark | `PaneCard/status-exited__focused-true__view-terminal__chatAvailable-false__agent-shell.dark.png` |
+| status=exited, focused=true, view=terminal, chatAvailable=false, agent=shell | light | `PaneCard/status-exited__focused-true__view-terminal__chatAvailable-false__agent-shell.light.png` |
+| status=exited, focused=false, view=terminal, chatAvailable=false, agent=claude | dark | `PaneCard/status-exited__focused-false__view-terminal__chatAvailable-false__agent-claude.dark.png` |
+| status=exited, focused=false, view=terminal, chatAvailable=false, agent=claude | light | `PaneCard/status-exited__focused-false__view-terminal__chatAvailable-false__agent-claude.light.png` |
+| status=exited, focused=false, view=terminal, chatAvailable=false, agent=codex | dark | `PaneCard/status-exited__focused-false__view-terminal__chatAvailable-false__agent-codex.dark.png` |
+| status=exited, focused=false, view=terminal, chatAvailable=false, agent=codex | light | `PaneCard/status-exited__focused-false__view-terminal__chatAvailable-false__agent-codex.light.png` |
+| status=exited, focused=false, view=terminal, chatAvailable=false, agent=agy | dark | `PaneCard/status-exited__focused-false__view-terminal__chatAvailable-false__agent-agy.dark.png` |
+| status=exited, focused=false, view=terminal, chatAvailable=false, agent=agy | light | `PaneCard/status-exited__focused-false__view-terminal__chatAvailable-false__agent-agy.light.png` |
+| status=exited, focused=false, view=terminal, chatAvailable=false, agent=shell | dark | `PaneCard/status-exited__focused-false__view-terminal__chatAvailable-false__agent-shell.dark.png` |
+| status=exited, focused=false, view=terminal, chatAvailable=false, agent=shell | light | `PaneCard/status-exited__focused-false__view-terminal__chatAvailable-false__agent-shell.light.png` |
 | view=chat, chatAvailable=true, requestMode=options | dark | `PaneCard/view-chat__chatAvailable-true__requestMode-options.dark.png` |
 | view=chat, chatAvailable=true, requestMode=options | light | `PaneCard/view-chat__chatAvailable-true__requestMode-options.light.png` |
 | view=chat, chatAvailable=true, requestMode=terminal | dark | `PaneCard/view-chat__chatAvailable-true__requestMode-terminal.dark.png` |
@@ -106,27 +155,27 @@ State screenshots (run `pnpm design:render PaneCard` into `docs/design/export/Pa
 
 ## Token
 
-`--accent`, `--accent-dim`, `--danger`, `--elevation-lift`, `--elevation-overlay`, `--elevation-rest`, `--fg`, `--fg-diff-added`, `--fg-diff-removed`, `--fg-muted`, `--fg-on-accent`, `--fg-on-popover`, `--fg-on-tooltip`, `--fg-subtle`, `--fg-terminal`, `--fg-terminal-dim`, `--fill-chip`, `--fill-diff-added`, `--fill-diff-removed`, `--fill-faint`, `--fill-hover`, `--fill-regular`, `--fill-segment`, `--fill-selected`, `--fill-strong`, `--font-mono`, `--font-sans`, `--line-hair`, `--line-overlay`, `--line-overlay-divider`, `--radius-capsule`, `--radius-card`, `--radius-inner`, `--radius-panel`, `--radius-row`, `--status-active`, `--status-attention`, `--status-attention-ring`, `--status-done`, `--surface-card`, `--surface-card-dim`, `--surface-float`, `--surface-ground`, `--surface-popover`, `--surface-terminal`, `--surface-tooltip`
+`--accent`, `--accent-dim`, `--danger`, `--elevation-overlay`, `--elevation-rest`, `--fg`, `--fg-diff-added`, `--fg-diff-removed`, `--fg-muted`, `--fg-on-accent`, `--fg-on-popover`, `--fg-on-tooltip`, `--fg-subtle`, `--fg-terminal`, `--fg-terminal-dim`, `--fill-chip`, `--fill-diff-added`, `--fill-diff-removed`, `--fill-faint`, `--fill-hover`, `--fill-regular`, `--fill-segment`, `--fill-segment-on`, `--fill-selected`, `--fill-strong`, `--font-mono`, `--font-sans`, `--line-hair`, `--line-overlay`, `--line-overlay-divider`, `--radius-capsule`, `--radius-card`, `--radius-inner`, `--radius-panel`, `--radius-row`, `--status-active`, `--status-attention`, `--status-attention-ring`, `--status-done`, `--surface-card`, `--surface-card-dim`, `--surface-float`, `--surface-ground`, `--surface-popover`, `--surface-terminal`, `--surface-tooltip`
 
 ## Structure
 
 Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
 - section aria-label=“{{ariaLabel}}”
-  - if `{{isAttention}}`
-    - svg
-  - if `{{isActive}}`
-    - svg
-  - if `{{isIdle}}`
-    - svg
-  - if `{{isExited}}`
-    - svg
+  - span aria-label=“{{agentName}}” title=“{{agentName}}” “{{agentGlyph}}”
   - button aria-pressed=“{{pressed}}” type=“button”
     - “{{title}}”
     - “{{meta}}”
     - if `{{hasDiffStat}}`
       - “+{{diffAdded}}”
       - “−{{diffRemoved}}”
+  - if `{{isAttention}}`
+    - svg
+  - if `{{isActive}}`
+  - if `{{isIdle}}`
+    - svg
+  - if `{{isExited}}`
+    - svg
   - if `{{hasViewSwitch}}`
     - div role=“tablist” aria-label=“View”
       - each `{{viewTabs}}` as `vt`
@@ -282,6 +331,13 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “<PaneCard key={pane.id} pane={pane} focused={pane.id === focused} />”
 - “Mark them as "unverified items" and advance to done?”
 - “Waiting for reply · 4 min”
+- “C”
+- “X”
+- “A”
+- “Claude Code”
+- “Codex”
+- “Antigravity”
+- “Shell”
 - “SIGO-22 merged into integration branch”
 - “Standards and Spec reviews running in parallel.”
 - “pnpm check”

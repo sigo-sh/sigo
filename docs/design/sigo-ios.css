@@ -5,10 +5,10 @@
   color-scheme: dark;
   --surface-canvas: #000000;
   --surface-grouped: #000000;
-  --surface-ground: #0A0A0C;
+  --surface-ground: #050507;
   --fg: #FFFFFF;
   --surface-card: #1C1C1E;
-  --surface-card-dim: #16161B;
+  --surface-card-dim: #1A1A20;
   --surface-card-plain: #1C1C1E;
   --fg-on-card: var(--fg);
   --surface-modal: #1C1C1E;
@@ -96,10 +96,10 @@
   color-scheme: light;
   --surface-canvas: #FFFFFF;
   --surface-grouped: #F2F2F7;
-  --surface-ground: #EDEDF0;
+  --surface-ground: #E8E8EB;
   --fg: #000000;
   --surface-card: #FFFFFF;
-  --surface-card-dim: #F6F6F8;
+  --surface-card-dim: #FBFBFC;
   --surface-card-plain: #F2F2F7;
   --fg-on-card: var(--fg);
   --surface-modal: #FFFFFF;

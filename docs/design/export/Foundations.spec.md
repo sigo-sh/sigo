@@ -3,7 +3,7 @@
 # Foundations (Foundations)
 
 - Source: [Foundations.dc.html](../Foundations.dc.html)
-- Source hash: `sha256:85ce0a248051c9e1`
+- Source hash: `sha256:90b8dc3d07217746`
 - Page title: Sigo Foundations
 - Group: Foundations
 - Preview size: 1440 × 3000
@@ -114,7 +114,7 @@ Only semantic elements, control flow (if / each) and component references are ke
     - “{{d.title}}”
     - “elevation-rest”
     - “Unfocused card”
-    - “elevation-lift”
+    - “surface-card”
     - “Focused card”
     - “status-attention-ring”
     - “Needs you”
@@ -194,7 +194,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “On desktop, focus comes from surface lightness and shadow, not strokes. Strokes come in only two kinds: neutral hairline (all cards) and amber (needs you). Shadows barely show in dark mode, so rely on the lightness ladder ground → card-dim → card.”
 - “elevation-rest”
 - “Unfocused card”
-- “elevation-lift”
+- “surface-card”
 - “Focused card”
 - “status-attention-ring”
 - “Needs you”
@@ -250,7 +250,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Dark (elevation medium)”
 - “Light”
 - “Unfocused card: neutral hairline only.”
-- “Focused card.”
+- “Floating surfaces only: notices, toasts, popovers.”
 - “Menus, dropdowns, tooltips, toasts.”
 - “Dialogs, command palette.”
 - “elevation-floating(iOS)”
@@ -273,7 +273,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Desktop / Web”
 - “Sidebar and main panel float inside the window (panel radius 16, 8 margin on all sides), with a semi-transparent material and a thin stroke. Main content sits directly on the canvas (decision 0055).”
 - “Panes are cards: panel radius 16 (same level as the sidebar), pane-gap 6; a single pane is also a card.”
-- “Focused = surface-card + elevation-lift; unfocused = surface-card-dim + elevation-rest; content does not lose opacity.”
+- “Focused = surface-card; unfocused = surface-card-dim; both use elevation-rest (no lift on focus); content does not lose opacity.”
 - “Dialogs and command palette = surface-card + panel radius 16 + elevation-modal, with fill-scrim behind.”
 - “Glass is only used on controls floating above content; content itself uses opaque cards.”
 - “Lists use inset grouped (grouped 22); items that need you get their own card.”

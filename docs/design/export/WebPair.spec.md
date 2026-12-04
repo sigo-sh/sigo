@@ -3,7 +3,7 @@
 # Web · Sign in (WebPair)
 
 - Source: [WebPair.dc.html](../WebPair.dc.html)
-- Source hash: `sha256:70c0de55a4a7b921`
+- Source hash: `sha256:b0e46e5e397eeb1a`
 - Page title: Sign in to Sigo
 - Group: Desktop / Web
 - Preview size: 1440 × 900

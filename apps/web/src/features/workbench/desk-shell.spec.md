@@ -11,7 +11,7 @@ Full-window shell for the Desktop / Web workbench: sidebar (Inbox / Spaces), tab
 
 - Root: full-window grid on `surface-canvas`; the main area has no outer border and places the tab bar, pane grid, and status bar directly on the canvas (decision 0055). Without a sidebar the root acts as a transparent `contents` wrapper.
 - Sidebar: floating rounded panel (280px wide, 8px inset, `radius-panel`) with `surface-vibrancy` and `elevation-sidebar` and no divider line (macOS desktop uses native vibrancy). Top row has window traffic lights (`platform=desktop` only), collapse, and new-terminal actions above a capsule search field (`⌘K`). Group headers are 12 / 600 `fg-subtle` separated by whitespace without persistent disclosure chevrons. Bot rows are single-line (height 34; 22px avatar, name, paused/offline icon, right-aligned amber badge or time; last line in tooltip and `aria-label`), collapsing manually paused idle bots into `Paused N`. Space rows are height 34 with a 22px `tile-*` rounded square (`radius-tile`); selected rows use `radius-row` with `fill-selected`. Linked-worktree child rows show one name (branch if identical to tail, otherwise name, with the other in tooltip). Inbox rows are single-line (height 30: status icon, title, space, time), putting the `Needs you` question in tooltip and `aria-description`; `⌘J` sits on the Inbox header right and the header count badge appears only when collapsed (decision 0051). Bottom account row shows 30px avatar, name, plan badge, `Add phone`, and `Settings`. Offline computers show elapsed offline duration in the sidebar.
-- Tab bar: height 52; Space tile and name on the left; `role="tablist"` capsule on `fill-regular` with a `surface-float` + `elevation-rest` active tab slider; circular new-tab button (`surface-float` + hairline) and viewer capsule (`viewer`) to the right.
+- Tab bar: height 52; Space tile and name on the left; `role="tablist"` capsule on `fill-regular` with a flat `fill-segment-on` active tab slider (no shadow, decision 0059); circular new-tab button (`surface-float` + hairline) and viewer capsule (`viewer`) to the right.
 - Pane area: tiles [PaneCard](../../ui/pane-card.spec.md) cards with a 6px gap (tightened to 4px above 4 panes); a single pane or standalone terminal renders as a focused card with 6px margin. When `dimMain` is true, the tab bar and pane grid dim to 45%, desaturate, and ignore pointer events while the sidebar and status bar stay live; `workNotice` floats as a non-blocking alert card above the pane area.
 - Status bar: computer and terminal counts plus focused terminal branch, updating when a computer goes offline.
 
@@ -68,7 +68,7 @@ Full-window shell for the Desktop / Web workbench: sidebar (Inbox / Spaces), tab
 - `radius-tile`: Space tile corner radius
 - `surface-card`: focused card and `workNotice` surface
 - `surface-card-dim`: unfocused card surface
-- `elevation-lift`: focused card and `workNotice` shadow
+- `elevation-lift`: `workNotice` shadow
 - `fill-selected`: selected sidebar row
 - `fill-segment`: tab bar track and capsule fill
 - `fg`: primary text

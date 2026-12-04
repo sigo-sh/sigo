@@ -3,7 +3,7 @@
 # Desktop · Shortcut editor (DeskKeyboardSettings)
 
 - Source: [DeskKeyboardSettings.dc.html](../DeskKeyboardSettings.dc.html)
-- Source hash: `sha256:9ee5fba1c8deca93`
+- Source hash: `sha256:0c74be08a54a87c8`
 - Page title: Shortcut editor
 - Group: Desktop / Web
 - Preview size: 720 × 680

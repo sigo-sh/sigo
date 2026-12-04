@@ -485,6 +485,7 @@ function PaneCardGallery() {
                   status={status}
                   focused={focused}
                   title={`${focused ? "SIGO-13" : "SIGO-22"} ${status}`}
+                  agent="claude"
                   meta="claude · sigo-13 · feat/sigo-13"
                   view="terminal"
                   menu={
@@ -538,6 +539,7 @@ function PaneCardChatDemo({
         status="attention"
         focused
         title="SIGO-13 wrap-up"
+        agent="claude"
         meta="claude · sigo-13 · feat/sigo-13"
         view={view}
         chatAvailable={chatAvailable}

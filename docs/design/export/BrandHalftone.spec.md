@@ -3,7 +3,7 @@
 # Brand · Sigo mark (final) (BrandHalftone)
 
 - Source: [BrandHalftone.dc.html](../BrandHalftone.dc.html)
-- Source hash: `sha256:51fa687680f60707`
+- Source hash: `sha256:da73d790655acdc5`
 - Page title: Sigo mark
 - Group: Brand
 - Preview size: 1440 × 1180

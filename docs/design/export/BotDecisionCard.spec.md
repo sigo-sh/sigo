@@ -3,7 +3,7 @@
 # Component · BotDecisionCard bot decision card (BotDecisionCard)
 
 - Source: [BotDecisionCard.dc.html](../BotDecisionCard.dc.html)
-- Source hash: `sha256:d0dad5fea396c58a`
+- Source hash: `sha256:9857f9ccd8fa0bde`
 - Page title: Component · Bot decision card
 - Group: Shared components
 - Preview size: 640 × 1000

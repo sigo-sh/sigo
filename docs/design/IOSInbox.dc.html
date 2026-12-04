@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Sigo iOS Inbox</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/858d3714879c6264f9173016ec2f00d9">
+<link rel="stylesheet" href="/_blob/cf39b12b3291d19a72dadeeb21b4d23d">
 </head>
 <body>
 <x-dc>
@@ -12,6 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
 <style>
+@keyframes ping-box { 0% { box-shadow: 0 0 0 0 currentColor; } 75%, 100% { box-shadow: 0 0 0 4px transparent; } }
 body{margin:0}
 a{color:var(--accent)}a:hover{opacity:.8}
 </style>
@@ -165,7 +166,7 @@ class Component extends DCLogic {
         isNeeds: needs, unread: !!o.unread, swiped, pinned: !!o.pinned, swipePin: pinOn && !o.pinned,
         label: o.title + ', ' + KIND[o.kind] + (o.pinned ? ', Pinned' : ''),
         // Pinned rows leave their status group; the status dot before the detail line keeps live status
-        dotStyle: 'display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 999px; vertical-align: 1px; background: ' + DOT[o.kind] + ';',
+        dotStyle: 'display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 999px; vertical-align: 1px; background: ' + DOT[o.kind] + ';' + (o.kind === 'work' ? ' color: ' + DOT.work + '; animation: ping-box 1s cubic-bezier(0, 0, 0.2, 1) infinite;' : ''),
         tileStyle: tile(o.tile),
         titleStyle: 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 17px; line-height: 22px;' + (o.unread ? ' font-weight: 700;' : ' font-weight: 500; color: var(--fg-muted);'),
         elapsedStyle: 'flex: none; align-self: flex-start; font-size: 13px; line-height: 22px; white-space: nowrap; ' + (needs ? 'color: var(--status-attention); font-weight: 600;' : 'color: var(--fg-subtle);'),

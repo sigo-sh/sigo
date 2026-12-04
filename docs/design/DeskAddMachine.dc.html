@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Sigo add remote machine</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
+<link rel="stylesheet" href="/_blob/42c41b463f7a8019a4cd3d0537b5c914">
 </head>
 <body>
 <x-dc>
@@ -12,6 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
 <style>
+@keyframes ping { 75%, 100% { transform: scale(2); opacity: 0; } }
 body{margin:0}
 </style>
 </helmet>
@@ -126,7 +127,7 @@ body{margin:0}
                 <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="var(--status-done)"></circle><path d="M5.3 8.2l1.8 1.8 3.6-3.8" fill="none" stroke="var(--surface-card)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
               </sc-if>
               <sc-if value="{{s.isRunning}}" hint-placeholder-val="{{ false }}">
-                <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--line-hair)" stroke-width="1.8"></circle><path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="var(--status-active)" stroke-width="1.8" stroke-linecap="round"></path></svg>
+                <span aria-hidden="true" style="position: relative; display: flex; flex: none; width: 6px; height: 6px; margin: 4px"><span style="position: absolute; inset: 0; border-radius: var(--radius-capsule); background: var(--status-active); opacity: .75; animation: ping 1s cubic-bezier(0, 0, 0.2, 1) infinite"></span><span style="position: relative; width: 6px; height: 6px; border-radius: var(--radius-capsule); background: var(--status-active)"></span></span>
               </sc-if>
               <sc-if value="{{s.isFailed}}" hint-placeholder-val="{{ false }}">
                 <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="var(--danger)"></circle><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" fill="none" stroke="var(--fg-on-danger)" stroke-width="1.6" stroke-linecap="round"></path></svg>
@@ -210,7 +211,7 @@ class Component extends DCLogic {
 
     const tab = (on) => ({
       selected: on ? 'true' : 'false',
-      style: 'flex: 1; border: 0; border-radius: var(--radius-capsule); font: inherit; ' + (on ? 'background: var(--surface-float); box-shadow: var(--elevation-rest); color: var(--fg); font-weight: 600;' : 'background: transparent; color: var(--fg-muted);')
+      style: 'flex: 1; border: 0; border-radius: var(--radius-capsule); font: inherit; ' + (on ? 'background: var(--fill-segment-on); color: var(--fg); font-weight: 600;' : 'background: transparent; color: var(--fg-muted);')
     });
     // inset grouped: 0.5px hairlines between rows; selected row gets a radius-inner light gray background (card − 6 concentric, decision 0056)
     const host = (name, detail, on, first) => ({

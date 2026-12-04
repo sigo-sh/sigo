@@ -4,10 +4,10 @@
 .sd-dark {
   color-scheme: dark;
   --surface-canvas: #0B0B0D;
-  --surface-ground: #0A0A0C;
+  --surface-ground: #050507;
   --fg: #EDEDEF;
   --surface-card: #1D1D23;
-  --surface-card-dim: #16161B;
+  --surface-card-dim: #1A1A20;
   --fg-on-card: var(--fg);
   --surface-popover: #17171C;
   --fg-on-popover: var(--fg);
@@ -100,10 +100,10 @@
 .sd-light {
   color-scheme: light;
   --surface-canvas: #FFFFFF;
-  --surface-ground: #EDEDF0;
+  --surface-ground: #E8E8EB;
   --fg: #18181B;
   --surface-card: #FFFFFF;
-  --surface-card-dim: #F6F6F8;
+  --surface-card-dim: #FBFBFC;
   --fg-on-card: var(--fg);
   --surface-popover: #FFFFFF;
   --fg-on-popover: var(--fg);

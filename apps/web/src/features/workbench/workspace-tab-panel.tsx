@@ -337,7 +337,7 @@ function WorkspacePane({
       },
     }),
   };
-  // Single-row header (aligned with Herdr App): status icon, title, subtitle, control hint, and Pane menu on the far right; Terminal | Chat sits inside the menu.
+  // Single-row header (aligned with Herdr App): agent mark, title, subtitle, status icon, control hint, and Pane menu on the far right; Terminal | Chat sits inside the menu.
   function frame(chrome: TerminalChrome | undefined, content: ReactNode) {
     const offline = !exited && lost && Boolean(chrome?.footer);
     return (
@@ -351,6 +351,7 @@ function WorkspacePane({
           focused={focused}
           status={exited ? "exited" : (reported?.group ?? "idle")}
           title={title}
+          agent={agentLabel(reported?.agent ?? null)}
           meta={
             offline
               ? (targetLoss?.name ?? coreLink.computer?.name ?? "")

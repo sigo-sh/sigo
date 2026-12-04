@@ -3,7 +3,7 @@
 # Desktop · Workbench · Chat view (MainChat)
 
 - Source: [MainChat.dc.html](../MainChat.dc.html)
-- Source hash: `sha256:d830af34db33efaf`
+- Source hash: `sha256:27c6ab3b551499ce`
 - Page title: Sigo Workbench · Chat view
 - Group: Desktop / Web
 - Preview size: 1440 × 900

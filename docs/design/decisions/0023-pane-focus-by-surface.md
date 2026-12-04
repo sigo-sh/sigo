@@ -1,11 +1,13 @@
 ---
 id: 0023
-title: Focus is shown by surface and shadow, not outline; unfocused content does not lower opacity
+title: Focus is shown by surface and shadow, not outline; unfocused content does not lower opacity (shadow part superseded by 0059)
 group: Pane card (decided 2026-11-27)
 date: 2026-11-27
 ---
 
 # 0023 Focus relies on surface and shadow, not outline; unfocused content keeps its opacity
+
+> Superseded in part by [0059](./0059-flat-selection-no-shadow.md) (2026-12-04): the focused card no longer uses the `lift` shadow. All cards use `rest`; focus is shown by surface only.
 
 ## Context
 

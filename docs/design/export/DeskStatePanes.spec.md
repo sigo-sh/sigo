@@ -3,7 +3,7 @@
 # Desktop · Pane error states (DeskStatePanes)
 
 - Source: [DeskStatePanes.dc.html](../DeskStatePanes.dc.html)
-- Source hash: `sha256:7c91fa52b163eac7`
+- Source hash: `sha256:76bb5905bace5fc7`
 - Page title: Sigo · Pane error states
 - Group: Desktop / Web
 - Preview size: 1440 × 900

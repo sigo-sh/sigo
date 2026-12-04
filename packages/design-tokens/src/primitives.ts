@@ -131,15 +131,15 @@ export const CARD_SCHEME: Schemes<{
   readonly needsRing: string;
 }> = {
   dark: {
-    ground: "#0A0A0C",
-    cardDim: "#16161B",
+    ground: "#050507",
+    cardDim: "#1A1A20",
     segBg: "rgba(255,255,255,0.05)",
     segOn: "#2A2A32",
     needsRing: "rgba(242,163,58,0.45)",
   },
   light: {
-    ground: "#EDEDF0",
-    cardDim: "#F6F6F8",
+    ground: "#E8E8EB",
+    cardDim: "#FBFBFC",
     segBg: "rgba(0,0,0,0.05)",
     segOn: "#FFFFFF",
     needsRing: "rgba(180,83,9,0.32)",

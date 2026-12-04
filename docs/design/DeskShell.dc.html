@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Component · Desktop shell</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
+<link rel="stylesheet" href="/_blob/42c41b463f7a8019a4cd3d0537b5c914">
 </head>
 <body>
 <x-dc>
@@ -12,10 +12,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
 <style>
+@keyframes ping { 75%, 100% { transform: scale(2); opacity: 0; } }
 body{margin:0}
 </style>
 </helmet>
-<div class="{{themeClass}}" style="width: 100%; height: 900px; display: flex; background: var(--surface-canvas); color: var(--fg); font-family: var(--font-sans); font-size: 13px; line-height: 18px; overflow: hidden; -webkit-font-smoothing: antialiased">
+<div class="{{themeClass}}" style="width: 100%; height: 900px; display: flex; background: var(--surface-ground); color: var(--fg); font-family: var(--font-sans); font-size: 13px; line-height: 18px; overflow: hidden; -webkit-font-smoothing: antialiased">
 
   <!-- Sidebar: a flat, full-height rail flush with the window edges, Linear-style (decision 0058). No card, radius, shadow, divider or material; the window ground shows through and the pane cards separate it from the main area. -->
   <sc-if value="{{sidebarOpen}}" hint-placeholder-val="{{ true }}">
@@ -143,19 +144,8 @@ body{margin:0}
             </button>
             <sc-for list="{{g.items}}" as="a" hint-placeholder-count="2">
               <a href="#" title="{{a.tip}}" aria-description="{{a.ask}}" style="{{a.rowStyle}}">
-                <span style="width: 16px; height: 18px; display: grid; place-items: center; flex: none">
-                  <sc-if value="{{a.isNeeds}}" hint-placeholder-val="{{ false }}">
-                    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--status-attention)" stroke-width="1.6"></circle><circle cx="8" cy="8" r="2.6" fill="var(--status-attention)"></circle></svg>
-                  </sc-if>
-                  <sc-if value="{{a.isWork}}" hint-placeholder-val="{{ false }}">
-                    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--line-hair)" stroke-width="1.6"></circle><path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="var(--status-active)" stroke-width="1.6" stroke-linecap="round"></path></svg>
-                  </sc-if>
-                  <sc-if value="{{a.isDone}}" hint-placeholder-val="{{ false }}">
-                    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="var(--status-done)"></circle><path d="M5.3 8.2l1.8 1.8 3.6-3.8" fill="none" stroke="var(--surface-ground)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-                  </sc-if>
-                  <sc-if value="{{a.isIdle}}" hint-placeholder-val="{{ false }}">
-                    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5" fill="none" stroke="var(--status-idle)" stroke-width="1.6"></circle></svg>
-                  </sc-if>
+                <span style="width: 16px; height: 16px; display: grid; place-items: center; flex: none">
+                  <span style="{{a.agentStyle}}">{{a.agentLabel}}</span>
                 </span>
                 <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
                   <span style="display: flex; gap: 6px; min-width: 0">
@@ -177,6 +167,20 @@ body{margin:0}
                   </span>
                   <sc-if value="{{a.unread}}" hint-placeholder-val="{{ false }}">
                     <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Unread</span>
+                  </sc-if>
+                </span>
+                <span style="width: 16px; height: 18px; margin-left: 2px; display: grid; place-items: center; flex: none">
+                  <sc-if value="{{a.isNeeds}}" hint-placeholder-val="{{ false }}">
+                    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--status-attention)" stroke-width="1.6"></circle><circle cx="8" cy="8" r="2.6" fill="var(--status-attention)"></circle></svg>
+                  </sc-if>
+                  <sc-if value="{{a.isWork}}" hint-placeholder-val="{{ false }}">
+                    <span aria-hidden="true" style="position: relative; display: flex; flex: none; width: 6px; height: 6px; margin: 4px"><span style="position: absolute; inset: 0; border-radius: var(--radius-capsule); background: var(--status-active); opacity: .75; animation: ping 1s cubic-bezier(0, 0, 0.2, 1) infinite"></span><span style="position: relative; width: 6px; height: 6px; border-radius: var(--radius-capsule); background: var(--status-active)"></span></span>
+                  </sc-if>
+                  <sc-if value="{{a.isDone}}" hint-placeholder-val="{{ false }}">
+                    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="var(--status-done)"></circle><path d="M5.3 8.2l1.8 1.8 3.6-3.8" fill="none" stroke="var(--surface-ground)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                  </sc-if>
+                  <sc-if value="{{a.isIdle}}" hint-placeholder-val="{{ false }}">
+                    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5" fill="none" stroke="var(--status-idle)" stroke-width="1.6"></circle></svg>
                   </sc-if>
                 </span>
               </a>
@@ -242,7 +246,7 @@ body{margin:0}
   <main style="flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; padding: 0 8px 0 12px; box-sizing: border-box">
     <div style="flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column">
     <div style="{{workStyle}}">
-    <!-- Top bar: tabs left-aligned in a fill-regular track; the selected tab floats up as a surface-float thumb with elevation-lift, unselected tabs keep text only; the Space name appears only when the sidebar is collapsed, and ‘Observing’ moves to the bottom bar (decision 0055 · top bar revision) -->
+    <!-- Top bar: tabs left-aligned in a fill-regular track; the selected tab is a flat fill-segment-on thumb with no shadow (segment thumbs never cast shadows), unselected tabs keep text only; the Space name appears only when the sidebar is collapsed, and ‘Observing’ moves to the bottom bar (decision 0055 · top bar revision) -->
     <header style="height: 52px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 2px 0 0">
       <sc-if value="{{sidebarCollapsed}}" hint-placeholder-val="{{ false }}">
         <sc-if value="{{isDesktop}}" hint-placeholder-val="{{ true }}">
@@ -426,12 +430,16 @@ class Component extends DCLogic {
     const togglePausedBots = () => this.setState({ pausedBotsOpen: !pausedOpen });
     const botsEmpty = botsMode === 'empty';
     const pinSet = new Set(inbox.pins ?? []);
+    // Agent mark on the leading edge: the agent the row belongs to (claude, codex, agy); shell for plain terminals. Placeholder monograms until brand marks are supplied.
+    const agentMarks = { claude: 'C', codex: 'X', agy: 'A', shell: '>' };
+    const agentMarkStyle = 'width: 16px; height: 16px; box-sizing: border-box; display: grid; place-items: center; flex: none; border-radius: var(--radius-row); background: var(--fill-regular); font-family: var(--font-mono); font-size: 10px; font-weight: 600; line-height: 1; color: var(--fg-muted);';
     const agent = (kind, title, space, time, o) => {
       o = o || {};
       return {
         title, space, time, ask: o.ask || '', hasAsk: !!o.ask, unread: !!o.unread,
         isBot: !!o.bot, notBot: !o.bot, botDots: o.bot ? botDots(o.bot[0]) : '', botFill: o.bot ? botFill(o.bot[1]) : '',
         isNeeds: kind === 'needs', isWork: kind === 'work', isDone: kind === 'done', isIdle: kind === 'idle',
+        agentLabel: agentMarks[o.agent || 'claude'] ?? '', agentStyle: agentMarkStyle,
         helpers: o.helpers || [], rowStyle: row(o.sel), tip: o.ask ? title + ': ' + o.ask : title,
         pinned: pinSet.has(title), hasMenu: inbox.menu === title,
         titleStyle: 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis;' + (o.unread ? ' font-weight: 600; color: var(--fg);' : ' font-weight: 400; color: var(--fg-muted);')
@@ -452,7 +460,7 @@ class Component extends DCLogic {
           { title: 'Run e2e regression', time: '2m', dotStyle: dot('var(--status-active)') },
           { title: 'Compare API docs', time: '5m', dotStyle: dot('var(--status-done)') }
         ]}),
-        agent('work', 'pnpm dev:web', 'sigo', '1h', { sel: focus === 'dev' }),
+        agent('work', 'pnpm dev:web', 'sigo', '1h', { sel: focus === 'dev', agent: 'shell' }),
         agent('work', 'Metrics API', 'service-api', '23m')
       ].concat(hasBots && !botsEmpty ? [
         agent('work', '#45 Investigate Sentry #88213', 'Sentry on-call', '2m', { bot: [3, 3] })
@@ -517,8 +525,8 @@ class Component extends DCLogic {
     const onlineText = (machines.length - offCount) + ' computers online' + (offCount ? ' · ' + offCount + ' unreachable' : '');
     const tab = (name, c, sel) => ({
       name, selected: sel ? 'true' : 'false', dotStyle: dot(c),
-      // Tabs sit in a fill-regular capsule track (segmented-control pattern, decision 0039). Selected: surface-float thumb with elevation-lift, so it stays visible on the white light canvas; primary color bold. Unselected: transparent, secondary color regular weight.
-      style: 'height: 28px; max-width: 200px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 12.5px; color: ' + (sel ? 'var(--fg); font-weight: 600; background: var(--surface-float); box-shadow: var(--elevation-lift);' : 'var(--fg-muted); font-weight: 400; background: transparent; box-shadow: none;')
+      // Tabs sit in a fill-regular capsule track (segmented-control pattern, decision 0039). Selected: flat fill-segment-on thumb, no shadow; contrast with the track alone marks it (white on gray in light, raised gray in dark); primary color bold. Unselected: transparent, secondary color regular weight.
+      style: 'height: 28px; max-width: 200px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 12.5px; color: ' + (sel ? 'var(--fg); font-weight: 600; background: var(--fill-segment-on);' : 'var(--fg-muted); font-weight: 400; background: transparent; box-shadow: none;')
     });
     const tabs = [
       tab('SIGO-13 wrap-up', 'var(--status-attention)', true),

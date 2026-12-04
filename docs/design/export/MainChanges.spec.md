@@ -3,7 +3,7 @@
 # Desktop · Workbench · Changes view (MainChanges)
 
 - Source: [MainChanges.dc.html](../MainChanges.dc.html)
-- Source hash: `sha256:020f8190da7cb591`
+- Source hash: `sha256:86e5b618dfe2c48a`
 - Page title: Sigo Workbench · Changes view
 - Group: Desktop / Web
 - Preview size: 1440 × 900

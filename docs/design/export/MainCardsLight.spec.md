@@ -3,7 +3,7 @@
 # Desktop · Workbench · Cards (light) (MainCardsLight)
 
 - Source: [MainCardsLight.dc.html](../MainCardsLight.dc.html)
-- Source hash: `sha256:69f9013e39285f84`
+- Source hash: `sha256:8dbddc16c41c415b`
 - Page title: Sigo Workbench · Cards · Light
 - Group: Desktop / Web
 - Preview size: 1440 × 900

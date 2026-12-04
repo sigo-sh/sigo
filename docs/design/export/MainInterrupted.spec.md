@@ -3,7 +3,7 @@
 # Desktop · Workbench · Interrupted resume (MainInterrupted)
 
 - Source: [MainInterrupted.dc.html](../MainInterrupted.dc.html)
-- Source hash: `sha256:caffac6ee5d6b2b9`
+- Source hash: `sha256:44cb33178e040386`
 - Page title: Sigo Workbench · Interrupted resume
 - Group: Desktop / Web
 - Preview size: 1440 × 900

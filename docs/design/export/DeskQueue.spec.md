@@ -3,7 +3,7 @@
 # Desktop · One by one (DeskQueue)
 
 - Source: [DeskQueue.dc.html](../DeskQueue.dc.html)
-- Source hash: `sha256:e343919c6c61894a`
+- Source hash: `sha256:4b2fe1f9bf2c5c39`
 - Page title: Sigo · Handle one by one
 - Group: Desktop / Web
 - Preview size: 1440 × 900

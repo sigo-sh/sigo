@@ -3,7 +3,7 @@
 # Component · DeskShell desktop shell (DeskShell)
 
 - Source: [DeskShell.dc.html](../DeskShell.dc.html)
-- Source hash: `sha256:cb7265dc34827374`
+- Source hash: `sha256:2d32d398e6719036`
 - Page title: Component · Desktop shell
 - Group: Shared components
 - Preview size: 1440 × 900
@@ -133,7 +133,7 @@ State screenshots (run `pnpm design:render DeskShell` into `docs/design/export/D
 
 ## Token
 
-`--accent`, `--accent-dim`, `--danger`, `--elevation-lift`, `--elevation-overlay`, `--elevation-rest`, `--fg`, `--fg-bot-1`, `--fg-bot-2`, `--fg-bot-3`, `--fg-bot-4`, `--fg-bot-5`, `--fg-disabled`, `--fg-muted`, `--fg-on-accent`, `--fg-on-popover`, `--fg-on-tile-`, `--fg-on-tile-1`, `--fg-subtle`, `--fill-regular`, `--fill-selected`, `--fill-strong`, `--font-mono`, `--font-sans`, `--line`, `--line-hair`, `--line-overlay`, `--radius-capsule`, `--radius-card`, `--radius-inner`, `--radius-row`, `--radius-tile`, `--status-active`, `--status-attention`, `--status-done`, `--status-idle`, `--surface-canvas`, `--surface-float`, `--surface-ground`, `--surface-popover`, `--tile-`, `--tile-1`
+`--accent`, `--accent-dim`, `--danger`, `--elevation-lift`, `--elevation-overlay`, `--elevation-rest`, `--fg`, `--fg-bot-1`, `--fg-bot-2`, `--fg-bot-3`, `--fg-bot-4`, `--fg-bot-5`, `--fg-disabled`, `--fg-muted`, `--fg-on-accent`, `--fg-on-popover`, `--fg-on-tile-`, `--fg-on-tile-1`, `--fg-subtle`, `--fill-regular`, `--fill-segment-on`, `--fill-selected`, `--fill-strong`, `--font-mono`, `--font-sans`, `--line`, `--line-hair`, `--line-overlay`, `--radius-capsule`, `--radius-card`, `--radius-inner`, `--radius-row`, `--radius-tile`, `--status-active`, `--status-attention`, `--status-done`, `--status-idle`, `--surface-float`, `--surface-ground`, `--surface-popover`, `--tile-`, `--tile-1`
 
 ## Structure
 
@@ -212,14 +212,7 @@ Only semantic elements, control flow (if / each) and component references are ke
                 - “{{g.count}}”
               - each `{{g.items}}` as `a`
                 - a title=“{{a.tip}}”
-                  - if `{{a.isNeeds}}`
-                    - svg
-                  - if `{{a.isWork}}`
-                    - svg
-                  - if `{{a.isDone}}`
-                    - svg
-                  - if `{{a.isIdle}}`
-                    - svg
+                  - “{{a.agentLabel}}”
                   - “{{a.title}}”
                   - if `{{a.isBot}}`
                     - svg
@@ -229,6 +222,13 @@ Only semantic elements, control flow (if / each) and component references are ke
                     - svg role=“img” aria-label=“Pinned”
                   - “{{a.time}}”
                   - if `{{a.unread}}` “Unread”
+                  - if `{{a.isNeeds}}`
+                    - svg
+                  - if `{{a.isWork}}`
+                  - if `{{a.isDone}}`
+                    - svg
+                  - if `{{a.isIdle}}`
+                    - svg
                 - if `{{a.hasMenu}}`
                   - div role=“menu” aria-label=“{{a.title}} actions”
                     - each `{{rowMenu}}` as `rm`
@@ -360,6 +360,9 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Paused · cloud hours used up”
 - “PR #10806 verified, all good”
 - “Collapse paused”
+- “C”
+- “X”
+- “A”
 - “Needs you”
 - “SIGO-13 wrap-up”
 - “Record Android observing / take control / input as unverified items and move to done?”

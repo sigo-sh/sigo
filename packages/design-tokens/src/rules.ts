@@ -677,7 +677,7 @@ export const ELEVATION_USAGE: Readonly<Record<keyof typeof ELEVATION, string>> =
   overlay: "Popover, dropdown, tooltip, toast.",
   modal: "Dialog, sheet. One step above overlay.",
   "card-hover": "Card hover. Web dark relies on the card-hover surface lift instead.",
-  lift: "Focused pane card: brighter card surface lifted above the others (dark adds a top inner highlight).",
+  lift: "Floating surface lifted above the workspace, such as a work notice, toast or popover (dark adds a top inner highlight).",
   rest: "Unfocused pane card and grouped settings cards: a neutral 1px ring, no drop shadow.",
   sidebar:
     "Floating panel inside the window (desktop sidebar, home panel): a line-hair 0.5px edge plus the lift shadow (decision 0055).",

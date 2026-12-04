@@ -3,7 +3,7 @@
 # Desktop · Workbench · Command jump (MainPromptJump)
 
 - Source: [MainPromptJump.dc.html](../MainPromptJump.dc.html)
-- Source hash: `sha256:fabe4688361246c2`
+- Source hash: `sha256:288fd5451e958526`
 - Page title: Sigo Workbench · Command jump
 - Group: Desktop / Web
 - Preview size: 1440 × 900
