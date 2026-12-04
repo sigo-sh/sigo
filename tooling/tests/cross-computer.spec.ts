@@ -116,7 +116,9 @@ function space(id: string, name: string, terminal: string, second?: string) {
     tabs: [
       {
         id: `tb-${id}`,
-        name: "Main",
+        // Since the DeskShell alignment (f61cb3e8) the tab bar shows the Space breadcrumb only with the sidebar collapsed:
+        // name each Space's tab apart so the tab bar alone still tells two Spaces' frames apart.
+        name: `Main ${name}`,
         root: {
           type: "row",
           id: `tb-${id}`,
@@ -988,7 +990,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     );
     const localSocket = join(localRoot, "scene.sock");
     // Sample every compositor frame of the Cmd+J switch (SIGO-344): each frame is wholly the old Space or wholly the remote page with its first screen.
-    const heading = await title.locator('[data-slot="space-breadcrumb"]').boundingBox();
+    const heading = await title.boundingBox();
     const area = await page.locator(".terminal-viewport:visible").first().boundingBox();
     if (!heading || !area) throw new Error("Missing source pane and title");
     const before = await referenceFrame(page);

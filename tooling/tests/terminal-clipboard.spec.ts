@@ -60,7 +60,27 @@ async function withClipboardProbe(
   }
 }
 
-async function enterClipboardProbe(page: Page, local: LocalEnvironment) {
+/**
+ * Open the probe terminal and take it over. Given the probe, also wait for the PTY's first resize to this page's size: the probe redraws
+ * its screen on SIGWINCH, which clears a selection made before it, and its grid is the one cells are measured against (SIGO-305 shape).
+ */
+async function enterClipboardProbe(
+  page: Page,
+  local: LocalEnvironment,
+  probe?: Awaited<ReturnType<typeof startCore>>["probe"],
+) {
+  let initial: [number, number] | undefined;
+  if (probe) {
+    await expect
+      .poll(() =>
+        probe().then(
+          () => true,
+          () => false,
+        ),
+      )
+      .toBe(true);
+    initial = (await probe()).grid;
+  }
   await page.goto(local.href);
   await page.getByRole("link", { name: "clipboard-probe", exact: true }).click();
   const output = page.getByRole("region", { name: "Terminal screen" }).first();
@@ -68,6 +88,7 @@ async function enterClipboardProbe(page: Page, local: LocalEnvironment) {
   await output.press("Enter");
   const input = page.getByRole("textbox", { name: "Terminal input" });
   await expect(input).toBeFocused();
+  if (probe) await expect.poll(async () => (await probe()).grid).not.toEqual(initial);
   return { output, input };
 }
 
@@ -167,7 +188,7 @@ test("真实工作台拖选只在打开自动复制时写一次正确的选区",
     });
   });
   await withClipboardProbe(page, async (local, probe) => {
-    const elements = await enterClipboardProbe(page, local);
+    const elements = await enterClipboardProbe(page, local, probe);
     const writes = () => page.evaluate(() => Reflect.get(window, "sigo233TestClipboardWrites"));
 
     await selectProbeColumns(page, elements, probe, 0);
@@ -198,7 +219,7 @@ test("silently ignores denied clipboard writes on copy-on-select while explicit 
   await page.setViewportSize({ width: 1440, height: 900 });
   await withClipboardProbe(page, async (local, probe) => {
     await denyClipboardPermissions(page, local.origin);
-    const elements = await enterClipboardProbe(page, local);
+    const elements = await enterClipboardProbe(page, local, probe);
     await toggleAutoCopy(page, true);
 
     await selectProbeColumns(page, elements, probe, 0);
@@ -269,6 +290,18 @@ test("选中即复制设置可访问且刷新保留", async ({ page }) => {
       await expect
         .poll(() => page.locator("html").evaluate((element) => element.classList.contains("dark")))
         .toBe(colorScheme === "dark");
+      // Buttons use `transition-all`: the theme switch and the palette button leaving its disabled 50% opacity both fade colors,
+      // and axe reading a half-faded color reports false contrast failures. Audit the settled dialog.
+      await expect(dialog.getByRole("button", { name: "Open command palette" })).toBeEnabled();
+      await dialog.evaluate((element) =>
+        Promise.all(
+          element
+            .getAnimations({ subtree: true })
+            .filter((animation) => animation instanceof CSSTransition)
+            // A transition cancelled by a newer one rejects `finished`; the newer one is in this list too.
+            .map((animation) => animation.finished.catch(() => undefined)),
+        ),
+      );
       await dialog.evaluate(async (element) => {
         const { axe } = window as typeof window & {
           axe: { run(context: Element, options: unknown): Promise<{ violations: unknown[] }> };
@@ -631,10 +664,14 @@ for (const action of ["后续输入", "切换窗格", "终端实例替换"]) {
           const { recoveryMonitor } = core;
           if (!recoveryMonitor) throw new Error("缺少替代实例的专用探针");
           const replacementProbe = () => readProbe(recoveryMonitor);
-          // Replacement instance's probe takes a few seconds to start (Python cold start, slower under load).
+          // Replacement instance's probe takes a few seconds to start (Python cold start, slower under load). Core reports the new pid
+          // before the probe binds its socket, and `expect.poll` does not retry a thrown connect error, so read "not listening yet" as no pid.
           await expect
-            .poll(async () => (await replacementProbe()).pid, { timeout: 15_000 })
-            .not.toBe(before.pid);
+            .poll(async () => (await replacementProbe().catch(() => undefined))?.pid, {
+              timeout: 15_000,
+            })
+            .toEqual(expect.any(Number));
+          expect((await replacementProbe()).pid).not.toBe(before.pid);
           expect((await replacementProbe()).keys).toBe("");
           const newInstance = await replacementProbe();
           const reopened = await enterClipboardProbe(page, local);

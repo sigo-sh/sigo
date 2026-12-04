@@ -251,7 +251,10 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
     await expect(row(sidebar, "sp-orphan")).not.toHaveAttribute("data-nested", "true");
 
     // Branch and behind count come from each Space's own checkout, not the main worktree.
-    await expect(row(sidebar, "sp-wt").locator('[data-slot="space-branch"]')).toHaveText("feat/a");
+    // Worktree rows show one label (DeskShell board, f61cb3e8): the Space name does not match the branch's last segment, so the
+    // branch moves to the row tooltip instead of a branch label.
+    await expect(row(sidebar, "sp-wt")).toHaveAttribute("title", "feat/a");
+    await expect(row(sidebar, "sp-wt").locator('[data-slot="space-branch"]')).toHaveCount(0);
     await expect(row(sidebar, "sp-main").locator('[data-slot="space-branch"]')).toHaveText("main");
     await expect(row(sidebar, "sp-other").locator('[data-slot="space-branch"]')).toHaveText(
       "trunk",
