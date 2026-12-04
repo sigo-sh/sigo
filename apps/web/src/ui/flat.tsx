@@ -7,8 +7,6 @@
  * 复合件（Tabs / 菜单 / Dialog / InputGroup / NumberField）的字写在子件上，外层用
  * `data-slot` 后代选择器命中：选择器至少比子件自身的 utility 高一档特异性，
  * 所以不靠产物顺序定胜负。
- *
- * Berth 的 `FlatBuyButton` / `FlatSellButton` 属交易业务（买入 / 卖出按钮），按父票排除。
  */
 import type { ComponentProps } from "react";
 

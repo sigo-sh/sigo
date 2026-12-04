@@ -114,7 +114,7 @@ describe("computerSpaces", () => {
         version: 1,
         value: {
           spaces: [
-            { id: "sp-0", name: "", folder: "/Users/leen", tabs: [] },
+            { id: "sp-0", name: "", folder: "/Users/developer", tabs: [] },
             { id: "sp-1", name: "", folder: "/repos/edgex-web", tabs: [] },
             { id: "sp-2", name: "", folder: "/repos/herdbeat", tabs: [] },
           ],
@@ -122,9 +122,9 @@ describe("computerSpaces", () => {
         places: {
           "sp-0": "/repos/edgex-workspace",
           "sp-1": "/repos/edgeX-core-app",
-          "sp-2": "/Users/leen/repos/github",
+          "sp-2": "/Users/developer/repos/github",
         },
-        home: "/Users/leen",
+        home: "/Users/developer",
       },
     ]);
     expect(rows.map(({ name }) => name)).toEqual(["edgex-workspace", "edgeX-core-app", "github"]);
@@ -137,10 +137,10 @@ describe("computerSpaces", () => {
         value: {
           spaces: [
             { id: "sp-0", name: "", folder: "/repos/sigo/apps/web", tabs: [] },
-            { id: "sp-1", name: "", folder: "/Users/leen", tabs: [] },
+            { id: "sp-1", name: "", folder: "/Users/developer", tabs: [] },
           ],
         },
-        places: { "sp-0": "/repos/sigo/apps/web", "sp-1": "/Users/leen" },
+        places: { "sp-0": "/repos/sigo/apps/web", "sp-1": "/Users/developer" },
         repositories: {
           "sp-0": projection({
             checkout: {
@@ -152,7 +152,7 @@ describe("computerSpaces", () => {
             },
           }),
         },
-        home: "/Users/leen",
+        home: "/Users/developer",
       },
     ]);
     expect(rows.map(({ name }) => name)).toEqual(["sigo", "~"]);
@@ -172,7 +172,7 @@ describe("computerSpaces", () => {
               tabs: [],
             },
             { id: "sp-sigo", name: "", folder: "/repos/sigo", tabs: [] },
-            { id: "sp-sigo-wt", name: "跟单", folder: "/Users/leen", tabs: [] },
+            { id: "sp-sigo-wt", name: "跟单", folder: "/Users/developer", tabs: [] },
             {
               id: "sp-moved",
               name: "~",
@@ -188,7 +188,7 @@ describe("computerSpaces", () => {
           "sp-sigo": "/repos/sigo",
           "sp-sigo-wt": "/repos/sigo.worktrees/wt-1/apps/web",
           // 首终端已经回到 home：不能因为旧 folder 在 worktree 里就继续缩进。
-          "sp-moved": "/Users/leen",
+          "sp-moved": "/Users/developer",
           "sp-orphan": "/repos/other/.worktrees/gone",
         },
         repositories: {

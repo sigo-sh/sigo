@@ -31,7 +31,7 @@
           "height": 800
         },
         "font": "JetBrains Mono 14",
-        "command": "node tooling/bench/key-to-pixel/cli.ts run --terminal ghostty --pid 54096 --font 'JetBrains Mono 14' --samples 120 --roi 16,30,1168,750 --output /Users/ziyi/repos/sigo-sh/sigo/.worktrees/feat-sigo-318/.scratch/terminal-compare/key-to-pixel/runs/ghostty-120hz.json",
+        "command": "node tooling/bench/key-to-pixel/cli.ts run --terminal ghostty --pid 54096 --font 'JetBrains Mono 14' --samples 120 --roi 16,30,1168,750 --output .scratch/terminal-compare/key-to-pixel/runs/ghostty-120hz.json",
         "startedAt": "2026-12-03T15:12:33.149Z"
       },
       "hit": 120,
@@ -55,7 +55,7 @@
           "height": 800
         },
         "font": "JetBrains Mono 14",
-        "command": "node tooling/bench/key-to-pixel/cli.ts run --terminal sigo --pid 74522 --font 'JetBrains Mono 14' --samples 120 --roi 274,86,916,676 --output /Users/ziyi/repos/sigo-sh/sigo/.worktrees/feat-sigo-318/.scratch/terminal-compare/key-to-pixel/runs/sigo-120hz.json",
+        "command": "node tooling/bench/key-to-pixel/cli.ts run --terminal sigo --pid 74522 --font 'JetBrains Mono 14' --samples 120 --roi 274,86,916,676 --output .scratch/terminal-compare/key-to-pixel/runs/sigo-120hz.json",
         "startedAt": "2026-12-03T15:21:06.119Z"
       },
       "hit": 120,
@@ -79,7 +79,7 @@
           "height": 800
         },
         "font": "JetBrains Mono 14",
-        "command": "node tooling/bench/key-to-pixel/cli.ts run --terminal ghostty --pid 54096 --font 'JetBrains Mono 14' --samples 120 --roi 16,30,1168,750 --output /Users/ziyi/repos/sigo-sh/sigo/.worktrees/feat-sigo-318/.scratch/terminal-compare/key-to-pixel/runs/ghostty-60hz.json",
+        "command": "node tooling/bench/key-to-pixel/cli.ts run --terminal ghostty --pid 54096 --font 'JetBrains Mono 14' --samples 120 --roi 16,30,1168,750 --output .scratch/terminal-compare/key-to-pixel/runs/ghostty-60hz.json",
         "startedAt": "2026-12-03T15:14:10.443Z"
       },
       "hit": 120,
@@ -103,7 +103,7 @@
           "height": 800
         },
         "font": "JetBrains Mono 14",
-        "command": "node tooling/bench/key-to-pixel/cli.ts run --terminal sigo --pid 74522 --font 'JetBrains Mono 14' --samples 120 --roi 274,86,916,676 --output /Users/ziyi/repos/sigo-sh/sigo/.worktrees/feat-sigo-318/.scratch/terminal-compare/key-to-pixel/runs/sigo-60hz.json",
+        "command": "node tooling/bench/key-to-pixel/cli.ts run --terminal sigo --pid 74522 --font 'JetBrains Mono 14' --samples 120 --roi 274,86,916,676 --output .scratch/terminal-compare/key-to-pixel/runs/sigo-60hz.json",
         "startedAt": "2026-12-03T15:22:43.646Z"
       },
       "hit": 120,
@@ -127,7 +127,7 @@
           "height": 800
         },
         "font": "JetBrains Mono 14",
-        "command": "node tooling/bench/key-to-pixel/cli.ts run --terminal ghostty-multipane --pid 62049 --font 'JetBrains Mono 14' --samples 120 --roi 20,450,1160,320 --output /Users/ziyi/repos/sigo-sh/sigo/.worktrees/feat-sigo-318/.scratch/terminal-compare/key-to-pixel/runs/ghostty-multipane-60hz.json",
+        "command": "node tooling/bench/key-to-pixel/cli.ts run --terminal ghostty-multipane --pid 62049 --font 'JetBrains Mono 14' --samples 120 --roi 20,450,1160,320 --output .scratch/terminal-compare/key-to-pixel/runs/ghostty-multipane-60hz.json",
         "startedAt": "2026-12-03T15:19:27.869Z"
       },
       "hit": 120,
@@ -151,7 +151,7 @@
           "height": 800
         },
         "font": "JetBrains Mono 14",
-        "command": "node tooling/bench/key-to-pixel/cli.ts run --terminal sigo-multipane --pid 74522 --font 'JetBrains Mono 14' --samples 120 --roi 272,446,920,318 --app-version 'git 7b41546b' --output /Users/ziyi/repos/sigo-sh/sigo/.worktrees/feat-sigo-318/.scratch/terminal-compare/key-to-pixel/runs/sigo-multipane-60hz.json",
+        "command": "node tooling/bench/key-to-pixel/cli.ts run --terminal sigo-multipane --pid 74522 --font 'JetBrains Mono 14' --samples 120 --roi 272,446,920,318 --app-version 'git 7b41546b' --output .scratch/terminal-compare/key-to-pixel/runs/sigo-multipane-60hz.json",
         "startedAt": "2026-12-03T15:38:46.232Z"
       },
       "hit": 120,

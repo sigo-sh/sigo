@@ -1,7 +1,6 @@
 // 长按确认按钮 —— 外观即 `Button`，按住期间叠一层填充从左推进到满，满时长恰好提交一次。
 // 只管手势、计时与视觉：按下开始计时，松手 / 手指滑走 / 置为禁用即取消；
-// 满时长调 `onConfirm`，之后松手不会再触发。计时口径收在本件里，不再依赖 Berth 的
-// `@sigla/trade-settings` 业务 hook。无 onPress：单击不会提交。
+// 满时长调 `onConfirm`，之后松手不会再触发。计时口径收在本件里，无 onPress：单击不会提交。
 // `loading`（提交在途）透传给 `Button`：转圈 + 按不动，进度层收起。
 // 🔒 胶囊裁切只挂在进度层自己的裁剪窗上，外层不裁：否则 Button 的 hitSlop 会失效。
 import { useEffect, useEffectEvent, useState, type ComponentProps } from "react";

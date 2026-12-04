@@ -32,4 +32,4 @@ Herdr 预先为已知布局挂接终端，隐藏时继续维护状态，等到�
 
 本决定取代 [ADR-0015](./0015-bounded-terminal-views-across-tabs.md) 中只在本机同一 core 交接的范围及其预热范围，并统一冷切换的显示规则。
 
-模块职责、交付顺序和验收矩阵见 [工作台场景交接实施方案](../specs/workbench-scene-handoff.md)。
+原场景交接实施方案已被 [ADR-0028](./0028-local-terminal-presentation.md) 取代并移除。

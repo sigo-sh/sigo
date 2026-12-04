@@ -1,8 +1,8 @@
-// 🔒 图标单一映射源（ADR-0203 决策 8，SIGLA-1692）：原语图标槽收的字形名 = 本表的键（Ionicons 名），
+// 🔒 图标单一映射源：原语图标槽收的字形名 = 本表的键（Ionicons 名），
 // Android 原样渲染 Ionicons，iOS 经本表换成 SF Symbols。`Icon` 原语与 `EmptyState`（ContentUnavailableView）都从这里取。
 //
 // - 键必须是 Ionicons 真有的字形（`satisfies` 对 glyphMap 校验），值必须是 SF Symbols 4.2 里有的符号
-//   （iOS 16.4 = 最低支持版本，ADR-0203 决策 10）：新系统才有的符号在类型上就进不来，不会在旧系统上画空白。
+//   （iOS 16.4 = 最低支持版本）：新系统才有的符号在类型上就进不来，不会在旧系统上画空白。
 // - 表外的名字过不了类型检查，故不存在「iOS 没有对照、静默回落 Ionicons」这条路；新图标先在这里补一行。
 // - outline / 实心两档按 Ionicons 原意各自对照（`-outline` ⇒ 描边符号，无后缀 ⇒ `.fill`）；
 //   SF 没有实心款的（箭头 / chevron / xmark 等线性字形）两档同名。

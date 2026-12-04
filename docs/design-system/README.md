@@ -1,6 +1,6 @@
 # Sigo 设计基础与组件库
 
-SIGO-13 以 Berth 为来源建立。组件清单、成熟度、平台支持和排除原因见 [inventory.md](./inventory.md)。本文件只说明目录和对应关系；改 token、加组件、写规格、进 Gallery、更新截图基线的步骤和约束在 [`design-system` skill](../../.agents/skills/design-system/SKILL.md)。
+本文件说明 Sigo 设计 token 与组件库的目录结构和对应关系；改 token、加组件、写规格、进 Gallery、更新截图基线的步骤和约束在 [`design-system` skill](../../.agents/skills/design-system/SKILL.md)。
 
 ## 目录
 

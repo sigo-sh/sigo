@@ -80,7 +80,7 @@ describe("terminalSpaceNames", () => {
   test("空名称的终端副标题和侧栏用同一个落点命名", () => {
     const view = layout({ id: "sp1", name: null, terminal: "t7" });
     view.places = { sp1: "/repos/edgeX-core-app" };
-    view.home = "/Users/leen";
+    view.home = "/Users/developer";
     const names = terminalSpaceNames(cores, [view]);
     expect(names.get(terminalSpaceKey("core-a", "t7"))).toBe("edgeX-core-app");
   });

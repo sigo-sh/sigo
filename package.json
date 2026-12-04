@@ -36,7 +36,6 @@
     "dev:api": "node --import ./tooling/dev/src/source-hooks.ts tooling/dev/src/inspect-cli.ts api",
     "dev:core": "node tooling/dev/src/core-cli.ts",
     "start": "pnpm --filter @sigo/companion start",
-    "audit:design": "node tooling/design-system/audit.mjs",
     "db:check": "pnpm --filter @sigo/relay-worker db:check"
   },
   "devDependencies": {

@@ -22,7 +22,7 @@ token 和组件是 L1、L2 两层的唯一来源：值只在 `packages/design-to
 
 ## 新增或修改组件
 
-1. 先查 [`inventory.md`](../../../docs/design-system/inventory.md) 和组件库入口（`apps/web/src/ui/index.ts`、`apps/mobile/src/ui/index.ts`），能扩展现有组件就扩展。对应画板共享组件（「组件 ·」开头的画板）时，代码组件与画板同名、同 props；对不齐的记 manifest 偏差。
+1. 先查组件库入口（`apps/web/src/ui/index.ts`、`apps/mobile/src/ui/index.ts`）和对应 `<component>.spec.md`，能扩展现有组件就扩展。对应画板共享组件（「组件 ·」开头的画板）时，代码组件与画板同名、同 props；对不齐的记 manifest 偏差。
 2. 写组件：
    - web：放 `apps/web/src/ui/<component>.tsx`（多文件用同名目录加 `index.ts`），组合件放 `patterns/`。样式只用 token 派生的 Tailwind utility（`bg-surface-card`、`rounded-control`、`text-body`、`p-panel-p`）。从 `ui/index.ts` 具名导出，只导类型时写 `import type`。可访问语义用现成件：按钮用 `Button`、表单控件显式 `label` / `aria-*`、错误提示用 `Alert`。适用的原生控件直接替换，壳里不留第二份手写样式。
    - mobile：放 `apps/mobile/src/ui/<foundation|primitives|patterns|infra>/<component>/`，用 NativeWind className 消费 token，imperative 侧用 `useThemeColors()`。从 `apps/mobile/src/ui/index.ts` 具名导出，壳内只从 `./ui` 导入。
@@ -60,7 +60,7 @@ Gallery 只渲染固定 fixture，不连 core、不连网；截图回归只截 G
 - 壳代码不写视觉字面值，`pnpm lint` 的 `sigo/shell-visual-literal`（`tooling/oxlint-plugin-sigo.mjs`，范围表 `SHELL_SCOPES`）会拦：web `apps/web/src` 里 `ui/` 以外不写字面色值、`[…px]` 任意值类名、样式对象 px 值和写死的字号行高字距；mobile `ui/`、`platform/theme/` 以外不写字面色值和写死的字号行高字距。图标 `size={18}`、`fontWeight` 不拦。lint 暂不覆盖的存量（`apps/web/src/styles.css` 旧工作台 px、mobile 壳的 NativeWind 布局任意值）也按同一规范处理，改到就清。
 - token 或组件与画板不符时，改 token 源或组件，不在壳里局部覆盖。
 - web / mobile 组件留在各自 `apps/*/src/ui`，`packages/` 保持 React-free；跨端只共享 token 和类型契约。
-- 组件带依赖时先对齐版本，偏差写进 inventory 的依赖表。终端画布保持 Sigo 的 ghostty 实现。不迁入 Berth 的交易业务规则、资产语义和品牌资源；`pnpm audit:design`（需要本地 Berth 源码，`BERTH_SOURCE=/path/to/berth pnpm audit:design`）只核对源文件和导出，按需跑，不进质量门。
+- 组件带第三方依赖时先对齐版本。终端画布保持 Sigo 的终端渲染实现。
 
 ## 收尾
 

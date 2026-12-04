@@ -6,7 +6,7 @@ status: accepted（配对部分 superseded by ADR-0002）
 
 # 独立工程与 Web 配对
 
-SIGO-3 落地时，`forsigner/sigo` 在 GitHub 上为空，`git ls-remote --symref origin` 未列出引用。本地 `main` 已有 `1c57147c`。在该提交上替换检出树，保留本地历史。从 Sigla 延续严格 TypeScript、pnpm workspace、Turbo 任务依赖、ESLint 和四桶边界。Sigo 独立解析依赖并生成锁文件，CI 使用 GitHub 托管 runner。
+Sigo 使用独立仓库、严格 TypeScript、pnpm workspace、Turbo 任务依赖、lint 规范和四桶边界（`apps/`、`contexts/`、`packages/`、`tooling/`）。仓库独立解析依赖并生成锁文件，CI 使用 GitHub 托管 runner。
 
 Companion 从显式配置的 Unix socket 连接一个已有 core，读取 `hello` 与 `terminal.list`。目录发出环境 ID、core ID、终端地址、名称、标题和状态。环境 ID 由 Companion 状态库持久化，core ID 和终端元数据由 core 提供。
 

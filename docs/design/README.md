@@ -1,8 +1,7 @@
 # Sigo design boards (first version)
 
-UI boards for five platforms (Desktop, Web, iOS, iPad, Android), exported from the Claude Design canvas. The board source is `.dc.html`, which depends on the canvas runtime (`support.js`) and does not render when opened directly in a browser; in the repo it serves as a readable UI spec. To see the rendered result, open the original canvas or use the images exported from it. The structured spec and state screenshots for each board are in [`export/`](./export/README.md).
+UI boards for five platforms (Desktop, Web, iOS, iPad, Android), authored as `.dc.html` design specs. The board source is `.dc.html`, which depends on the board runtime (`support.js`) and does not render when opened directly in a browser; in the repo it serves as a readable UI spec. To inspect the rendered result locally, run `pnpm design:render <Board>` or read the structured specs in [`export/`](./export/README.md).
 
-- Original canvas: <https://claude.ai/artifact/6s9XUTmvkKJuTuhHq6Vora> (visible to the owner only)
 - Board layout and titles: [`canvas.json`](./canvas.json)
 - In each board's top `<style>`, `.t-dark` / `.t-light` are the color tokens that board uses; `theme` and the other entries in `data-props` are switchable states.
 

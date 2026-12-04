@@ -29,9 +29,9 @@ describe("extractAppBundlePath & parsePsLine", () => {
   test("从含空格的 macOS .app 路径提取 bundle 根路径", () => {
     expect(
       extractAppBundlePath(
-        "/Users/ziyi/.local/share/herdr-core/active/Herdr Core.app/Contents/MacOS/herdr-core --daemon",
+        "/Users/developer/.local/share/herdr-core/active/Herdr Core.app/Contents/MacOS/herdr-core --daemon",
       ),
-    ).toBe("/Users/ziyi/.local/share/herdr-core/active/Herdr Core.app");
+    ).toBe("/Users/developer/.local/share/herdr-core/active/Herdr Core.app");
     expect(extractAppBundlePath("/bin/zsh -l")).toBeNull();
   });
 
@@ -53,12 +53,13 @@ describe("findResponsibleAppPath", () => {
         100,
         {
           ppid: 1,
-          command: "/Users/ziyi/.local/share/herdr-core/active/Herdr Core.app/Contents/MacOS/hc",
+          command:
+            "/Users/developer/.local/share/herdr-core/active/Herdr Core.app/Contents/MacOS/hc",
         },
       ],
     ]);
     expect(findResponsibleAppPath(300, (pid) => table.get(pid) ?? null)).toBe(
-      "/Users/ziyi/.local/share/herdr-core/active/Herdr Core.app",
+      "/Users/developer/.local/share/herdr-core/active/Herdr Core.app",
     );
   });
 
@@ -84,7 +85,7 @@ describe("permissionHints & imeGateError", () => {
     const hints = permissionHints(
       { ...base, screenCapture: false, accessibility: false },
       {
-        appPath: "/Users/ziyi/.local/share/herdr-core/active/Herdr Core.app",
+        appPath: "/Users/developer/.local/share/herdr-core/active/Herdr Core.app",
         bundleId: "dev.herdr.core",
       },
     );

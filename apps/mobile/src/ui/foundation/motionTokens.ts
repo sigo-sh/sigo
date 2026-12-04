@@ -20,7 +20,7 @@ export const motionDurations = {
   fieldLabel: D.base,
   /** 开关（`Toggle`）滑块位移 / 按下拉长 / 轨道换色的过渡，配 `motionEasings.toggle`。 */
   toggle: D.moderate,
-  /** 骨架屏呼吸一周期（对齐 Tailwind `animate-pulse` 的 2s，SIGLA-892） */
+  /** 骨架屏呼吸一周期（对齐 Tailwind `animate-pulse` 的 2s） */
   skeletonPulse: D.pulse,
   /** 抽屉退场 */
   sheetExit: D.base,
@@ -39,6 +39,6 @@ export const motionEasings = {
   toggle: cubicBezier(...E.emphasized),
   /** 全局抽屉「减少动态效果」下的淡入淡出：元素留在屏上换状态。 */
   drawerFade: cubicBezier(...E.standard),
-  /** 骨架屏呼吸曲线（Tailwind `animate-pulse` 原值，SIGLA-892）。 */
+  /** 骨架屏呼吸曲线（Tailwind `animate-pulse` 原值）。 */
   skeletonPulse: cubicBezier(...E.pulse),
 } as const;

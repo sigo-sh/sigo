@@ -337,6 +337,6 @@ python3 docs/prototypes/dual-viewer/replay.py
 
 `pnpm check:full` 与 `pnpm test` 默认使用本地 Unix socket 协议夹具；CI 跑快档 `pnpm check`、Web 全量 e2e、desktop project 和 Gallery 回归。设置 `SIGO_TEST_HC` 后，浏览器验收会启动和停止真实的隔离 core。只读验收同时运行两个含 `t7` 的 core，并读取探针 PID、PTY 尺寸和按键。双浏览器接管验收读取同一探针实际收到的字节和尺寸，并用真实 hc attach 验证直连边界。复跑双 viewer 原型和真实 CLI 验收需要 Python 3。加密推送验收使用真实隔离 core 和本地 Expo 替身，覆盖回执、重复打开、重启和过期反馈。
 
-- [产品规格](./docs/specs/SPEC.md)和[交付切片](./docs/specs/TICKETS.md)
 - [术语](./GLOSSARY.md)和[领域模型](./docs/domain-model.md)
 - [独立工程与首次配对决策](./docs/adr/0001-independent-workspace-and-web-pairing.md)和[终端体验决策](./docs/adr/0004-terminal-experience.md)
+- [贡献指南](./CONTRIBUTING.md)与[安全策略](./SECURITY.md)

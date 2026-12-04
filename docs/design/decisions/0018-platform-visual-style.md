@@ -17,20 +17,20 @@ The Desktop / Web shell follows a restrained Linear-style look (from 2026-12-03 
 
 ### Home bottom navigation (addendum, 2026-11-30)
 
-The owner explicitly asked for "no regard for any historical burden; fully align with Sigla." The Inbox / Spaces bottom navigation adopts Sigla's current native system tab bar approach (`expo-router/native-tabs`), and the navigation container may be migrated for this; the size, layout and styling of the existing hand-drawn capsule are not a compatibility constraint.
+The Inbox / Spaces bottom navigation adopts the native system tab bar approach (`expo-router/native-tabs`), migrating the navigation container without carrying compatibility constraints from the earlier hand-drawn capsule's size, layout, or styling.
 
 - On iOS, the glass material, selected capsule, press and switch animations, font size, dimensions and layout are left to the system; the "glass backplate + hand-drawn tabs" combination is no longer used.
-- iOS icons use SF Symbols; the selected accent color aligns with Sigla's neutral foreground color, and the distinction between selected and unselected is carried by the system capsule. This is a local exception to the brand indigo rule for the home native tab bar.
-- Aligned with Sigla's current configuration: the tab bar does not shrink on scroll (`minimizeBehavior="never"`); iOS does not set a solid tab bar background, and does not hide the material at the scroll edge (`disableTransparentOnScrollEdge`).
+- iOS icons use SF Symbols; the selected accent color uses the neutral foreground color, and the distinction between selected and unselected is carried by the system capsule. This is a local exception to the brand indigo rule for the home native tab bar.
+- Native tab bar configuration: the tab bar does not shrink on scroll (`minimizeBehavior="never"`); iOS does not set a solid tab bar background, and does not hide the material at the scroll edge (`disableTransparentOnScrollEdge`).
 - Android uses the system Material 3 bottom navigation; on iOS versions that do not support Liquid Glass, the system's native tab bar is used, and there is no need to keep the old hand-drawn version.
 
-The decisions above apply to the home bottom navigation only; Sigla's business entry points or search tab are not brought into Sigo.
+The decisions above apply to the home bottom navigation only.
 
 ## Rationale
 
 The original README did not list a rationale separately.
 
-Home bottom navigation addendum: merely replacing the glass backplate does not yield Sigla's full system interaction. The native tab bar takes on material, selected state and motion as a whole, avoiding item-by-item imitation of the system look.
+Home bottom navigation addendum: merely replacing the glass backplate does not yield full native system interaction. The native tab bar takes on material, selected state and motion as a whole, avoiding item-by-item imitation of the system look.
 
 ## Superseded decisions
 

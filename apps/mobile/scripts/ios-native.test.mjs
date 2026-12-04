@@ -20,9 +20,9 @@ describe("iOS 原生工程自检", () => {
   test("改名后工程仍是旧包名时，提示重新生成原生工程", () => {
     const problem = iosProjectProblem({
       expected: "sh.sigo.app",
-      pbxproj: pbxproj("pro.sigla.herdbeat"),
+      pbxproj: pbxproj("com.example.oldapp"),
     });
-    expect(problem).toContain("pro.sigla.herdbeat");
+    expect(problem).toContain("com.example.oldapp");
     expect(problem).toContain("sh.sigo.app");
     expect(problem).toContain("expo prebuild --platform ios --clean");
   });
