@@ -62,13 +62,25 @@ If maintainers also mirror boards to an external design canvas:
 - When changing `tooling/design/src/render.ts` or introducing new template constructs, calibrate local renders against reference exports using `.agents/skills/design-review/side-by-side.mjs` and record verified boards in `docs/design/export/README.md`.
 - Contributors without access to any private canvas skip external publishing and note it as unverified—all repository exports and checks work 100% locally.
 
+## Token Budget
+
+Design work fills context fast. Follow these by default:
+
+- Never call `list_files` on the canvas artifact: it lists about 130 entries, including type assets. Use `canvas-sync.json` and the last publish result instead.
+- Do not read a whole `.dc.html` or the whole SKILL.md. Use `grep -n` for the line, then `sed -n 'a,bp'` for that range.
+- Read `docs/design/export/<Board>.spec.md` for structure and copy; open `.dc.html` only for the exact values you change.
+- Render one state at a time (`--state axis=value --theme light`). View a PNG only when you need to check visually.
+- For cross-board searches ("which boards use X", "where is token Y"), delegate to an Explore agent and take back only its conclusion.
+- Keep edits small: `edit_version` for one file, the full `publish_files` patch only for a batch.
+- Split work into separate sessions: board edits, tooling changes, and canvas publish. Compact or start a new session when a phase ends.
+
 ## Publish to the Canvas
 
 The repo is the source of truth; the canvas artifact ("Sigo design boards") is a published copy for sharing. Never edit the canvas first and pull back: change the repo, verify, then publish.
 
 1. Edit `docs/design/*.dc.html` / `canvas.json`, then `pnpm design:generate`, `pnpm design:check`, and `pnpm design:render <Board>` for visual review.
-2. `pnpm design:sync` runs `design:check` again and lists each board file that differs from `docs/design/canvas-sync.json`, with its `project/<name>` path in the artifact. Token stylesheets are not in the list; follow the stylesheet steps below.
-3. Publish those files to the artifact with `publish_files` (mode `patch`, paths `project/<name>`), passing `shared_live: public` and `artifact_title`. If a file was removed from the repo, remove its `project/` path too. Use `list_files` for the current `base_version` first.
+2. `pnpm design:sync --json` runs `design:check` again and prints only the changed files as JSON (`files` with `as`/`path`, plus `remove`) compared with `docs/design/canvas-sync.json`. Token stylesheets are not included; follow the stylesheet steps below.
+3. Publish with `publish_files` (mode `patch`), passing `files` from the JSON, `remove` if non-empty, `base_version` = the live version from the last publish result, and `shared_live: public` with `artifact_title`. Do not call `list_files` to find the version: the last publish result or `canvas-sync.json`'s `version` is enough. If the publish conflicts, read the live version from the refusal, not from a full listing. For a one-file tweak, use `edit_version` on that `project/<name>` path instead.
 4. Run `pnpm design:sync:record <artifact-version-id>` with the version the publish returned. This records the hashes, so the next `design:sync` shows only new changes.
 5. Token stylesheets: after `pnpm tokens:generate`, re-upload `sigo-desk.css` / `sigo-ios.css` / `sigo-android.css`, replace the `/_blob/` addresses in the boards, and update `docs/design/canvas-stylesheets.json` so `design:check` clears the pending notice.
 

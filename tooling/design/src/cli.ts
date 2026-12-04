@@ -259,6 +259,17 @@ if (command === "generate") {
   }
   const plan = planCanvasSync(root);
   const dir = join(root, DESIGN_DIR);
+  if (args.includes("--json")) {
+    // Machine-readable input for publish_files (mode patch). Removed files are listed separately.
+    console.log(
+      JSON.stringify({
+        version: plan.record.version,
+        files: plan.changed.map((name) => ({ as: `project/${name}`, path: join(dir, name) })),
+        remove: plan.removed.map((name) => `project/${name}`),
+      }),
+    );
+    process.exit(0);
+  }
   console.log(`Canvas record version: ${plan.record.version ?? "(none yet)"}`);
   if (plan.changed.length === 0 && plan.removed.length === 0) {
     console.log("Canvas is up to date with the repo. Nothing to publish.");
