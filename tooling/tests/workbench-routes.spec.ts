@@ -10,7 +10,7 @@ import { isolatedCore, space, tab, writeSpaces } from "./workbench-route-fixture
 // SIGO-123: each Computer's workbench has its own URL `/computers/<environmentId>`, with the selected Space in search params.
 // - Reloading the Environment workbench URL returns to the same Computer and the same Space;
 // - Forward/back between Spaces does not do a full page reload: Environment connection (Inbox stream) and sidebar collapse state are preserved;
-// - Inbox opens layout-mapped terminals inside their owning Space; command palette can still open standalone terminal pages and Spaces.
+// - Inbox and the command palette open layout-mapped terminals inside their owning Space (SIGO-298); the palette opens terminals without a Pane on standalone terminal pages, and switches Spaces.
 // SIGO-125: a standalone terminal URL is the nested route `/computers/<environmentId>/terminals/<coreId>/<terminalAddress>`:
 // - Reloading or opening in another browser returns to the same terminal; going to settings from a terminal page and returning lands back on that terminal;
 // - Pointing to a nonexistent terminal or core renders an error state with a link back to the workbench, with no blank screen and no terminal stream connected.
@@ -118,6 +118,8 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
   try {
     const { ask, shell } = start();
     started = true;
+    // Live terminal in no Space layout: the command palette opens it on its standalone terminal page.
+    const solo = late("route-solo");
     await writeSpaces(socket, [space("sp-alpha", "alpha", ask), space("sp-beta", "beta", shell)]);
     local = await startLocalEnvironment({ root, coreSocket: socket });
     await local.signIn(page);
@@ -195,19 +197,29 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
     await expect.poll(() => place(page.url())).toEqual(alpha);
     await expectSpace(page, "alpha");
 
-    // Cmd+K still opens the standalone terminal page, and the URL can also be opened manually.
+    // Cmd+K on a layout-mapped terminal takes the same path as its Inbox row (SIGO-298): it switches to the owning Space and focuses
+    // that Pane in place, without leaving the workbench for a standalone terminal page.
     await spaceRow(page, "beta").click();
     await expectSpace(page, "beta");
     await choose(await openPalette(page), "route-ask", /^route-ask/);
-    await expectTerminal(page, "route-ask", ask);
-    const terminalPath = new RegExp(`^${computer.pathname}/terminals/([^/]+)/${ask}$`);
-    await expect(page).toHaveURL(({ pathname }) => terminalPath.test(pathname));
-    const fromPalette = place(page.url());
-    const coreId = terminalPath.exec(fromPalette.pathname)?.[1];
+    await expect.poll(() => place(page.url())).toEqual(alpha);
+    await expectSpace(page, "alpha");
+    await expect(
+      page.locator('[data-slot="pane-card"][data-focused="true"]:visible'),
+    ).toContainText("route-ask");
+
+    // Cmd+K on a terminal without a Pane opens its standalone terminal page under this Computer, with no search params.
+    await choose(await openPalette(page), "route-solo", /^route-solo/);
+    await expectTerminal(page, "route-solo", solo);
+    const terminalPath = (address: string) =>
+      new RegExp(`^${computer.pathname}/terminals/([^/]+)/${address}$`);
+    await expect(page).toHaveURL(({ pathname }) => terminalPath(solo).test(pathname));
+    const soloPlace = place(page.url());
+    expect(soloPlace.search).toEqual({});
+    const coreId = terminalPath(solo).exec(soloPlace.pathname)?.[1];
     expect(coreId).toBeTruthy();
-    expect(fromPalette.search).toEqual({});
+    expect(coreId).toBe(beta.search.core);
     await expectTerminalFocused(page);
-    await expect(entry).toHaveAttribute("aria-current", "page");
     await expect(
       sidebarOf(page).locator('[data-slot="space-row"][aria-pressed="true"]'),
     ).toHaveCount(0);
@@ -215,21 +227,27 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
     await expectSpace(page, "beta");
     await expect.poll(() => place(page.url())).toEqual(beta);
 
-    // Opening both URLs manually lands on the same page without rewriting the URL.
+    // Opening both URLs manually lands on the same page without rewriting the URL. The layout-mapped terminal's standalone page uses the
+    // same address shape: its Inbox row is the current page and no Space is selected.
+    const askRoute = { pathname: `${computer.pathname}/terminals/${coreId}/${ask}`, search: {} };
     await page.goto(
-      new URL(`${fromPalette.pathname}?${new URLSearchParams(fromPalette.search)}`, computer).href,
+      new URL(`${askRoute.pathname}?${new URLSearchParams(askRoute.search)}`, computer).href,
     );
     await expect(page.getByRole("region", { name: "Terminal screen" })).toBeVisible({
       timeout: 20_000,
     });
-    expect(place(page.url())).toEqual(fromPalette);
+    expect(place(page.url())).toEqual(askRoute);
+    await expect(entry).toHaveAttribute("aria-current", "page");
+    await expect(
+      sidebarOf(page).locator('[data-slot="space-row"][aria-pressed="true"]'),
+    ).toHaveCount(0);
     await page.goto(new URL(`${beta.pathname}?${new URLSearchParams(beta.search)}`, computer).href);
     await expectSpace(page, "beta");
     expect(place(page.url())).toEqual(beta);
 
     // Terminal URL: reloading returns to the same terminal; opening settings from the terminal page and returning lands back on it; another browser (separate local session) opens the same terminal.
     const terminalHref = new URL(
-      `${fromPalette.pathname}?${new URLSearchParams(fromPalette.search)}`,
+      `${askRoute.pathname}?${new URLSearchParams(askRoute.search)}`,
       computer,
     ).href;
     await page.goto(terminalHref);
@@ -237,7 +255,7 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
     await page.reload();
     await expectTerminal(page, "route-ask", ask);
     await expectTerminalFocused(page);
-    expect(place(page.url())).toEqual(fromPalette);
+    expect(place(page.url())).toEqual(askRoute);
     await page.getByLabel("Footer").getByRole("link", { name: "Settings" }).click();
     await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Settings" })).toBeVisible();
@@ -245,13 +263,13 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
     await page.getByRole("button", { name: "Close settings" }).click();
     await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
     await expectTerminal(page, "route-ask", ask);
-    expect(place(page.url())).toEqual(fromPalette);
+    expect(place(page.url())).toEqual(askRoute);
     const other = await browser.newPage();
     try {
       await local.signIn(other);
       await other.goto(terminalHref);
       await expectTerminal(other, "route-ask", ask);
-      expect(place(other.url())).toEqual(fromPalette);
+      expect(place(other.url())).toEqual(askRoute);
       await other.screenshot({
         path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "local-terminal-route-other-browser.png"),
       });
@@ -272,7 +290,7 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
     const done = exited("route-done");
     await page.goto(
       new URL(
-        `${computer.pathname}/terminals/${coreId}/${done}?${new URLSearchParams(fromPalette.search)}`,
+        `${computer.pathname}/terminals/${coreId}/${done}?${new URLSearchParams(askRoute.search)}`,
         computer,
       ).href,
     );
@@ -317,7 +335,7 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
     await page.screenshot({
       path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "local-workbench-routes.png"),
     });
-    console.log("本机工作台与终端地址", { beta, alpha, fromPalette });
+    console.log("本机工作台与终端地址", { beta, alpha, askRoute });
   } finally {
     try {
       await local?.dispose();
