@@ -61,3 +61,4 @@ One file per settled design decision: background, decision, rationale, supersede
 | 0055 | [Desktop aligned with the native macOS style](./0055-desktop-macos-native-style.md)                                                      | Visual (decided 2026-12-03)         |
 | 0056 | [Desktop corner radii consolidated into concentric tiers](./0056-concentric-radius-scale.md)                                             | Visual (decided 2026-12-03)         |
 | 0057 | [Reply keys appear only where the options are visible](./0057-mobile-inbox-cards-match-desktop.md)                                       | ADE experience (decided 2026-12-03) |
+| 0058 | [Desktop sidebar is a flat full-height rail, not a floating card](./0058-sidebar-flat-rail.md)                                           | Visual (decided 2026-12-04)         |

@@ -19,7 +19,7 @@ We also evaluated replacing the component library directly with [glisse](https:/
 
 The desktop / Web shell changes to match the look of native macOS apps. The brand accent color ([0017](./0017-brand-accent-indigo.md)), the status colors ([0008](./0008-agent-status-colors.md)), and the icon rules ([0019](./0019-icons-inline-svg-no-emoji.md)) stay unchanged.
 
-- **Sidebar**: a rounded panel floating inside the window (corner radius 16, inset 8 on all sides), with a semi-transparent material (see "Materials"). No divider lines; the material and shadow separate it from the main area. The top holds the traffic lights, the collapse button, and the new button, with a rounded search box (⌘K) below.
+- **Sidebar** (superseded by [0058](./0058-sidebar-flat-rail.md)): a flat, full-height rail flush with the window edges, on the ground color, with no material. The top holds the traffic lights, the collapse button, and the new button, with a rounded search box (⌘K) below.
 - **Groups**: group titles are small gray bold text (12 / 600), and the always-visible collapse arrow is removed (it appears on hover). Groups are separated by whitespace, not horizontal rules.
 - **Rows**:
   - Bot rows change to two lines (name + last sentence), with a 32px avatar and a row height of about 50, consistent with Messages and Grok's conversation list.
