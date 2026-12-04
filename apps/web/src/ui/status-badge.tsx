@@ -62,8 +62,8 @@ function StatusDot({ status, variant = "glyph", className, ...props }: StatusDot
       {status === "active" ? (
         // In progress: solid dot with a Tailwind `animate-ping` ring. Reduce Motion stops the loop at its end state (ring invisible, dot kept).
         <span className="relative flex size-1.5">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-current opacity-75" />
-          <span className="relative inline-flex size-1.5 rounded-full bg-current" />
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-capsule bg-current opacity-75" />
+          <span className="relative inline-flex size-1.5 rounded-capsule bg-current" />
         </span>
       ) : (
         <svg width="14" height="14" viewBox="0 0 16 16">
