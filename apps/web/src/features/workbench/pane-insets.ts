@@ -5,6 +5,8 @@
 // height. Borrowing the wrong one makes background terminals presize with the wrong row count, causing
 // an immediate resize/reflow and an intermediate frame on first open. React-free.
 
+import type { SurfaceRadius } from "@sigo/terminal-renderer/client";
+
 export interface PaneInsets {
   readonly left: number;
   readonly top: number;
@@ -12,6 +14,85 @@ export interface PaneInsets {
   readonly bottom: number;
   readonly originX: number;
   readonly originY: number;
+  /** Flush card corner radii (CSS px) to mask on the single canvas; omitted when all corners are square. */
+  readonly radius?: SurfaceRadius;
+}
+
+const ZERO_RADIUS: SurfaceRadius = { tl: 0, tr: 0, br: 0, bl: 0 };
+/** Maximum gap (CSS px) still considered flush with the card outer edge (tolerates subpixel rounding). */
+const FLUSH_EDGE_PX = 0.5;
+
+function sameRadius(a: SurfaceRadius | undefined, b: SurfaceRadius | undefined): boolean {
+  const ra = a ?? ZERO_RADIUS;
+  const rb = b ?? ZERO_RADIUS;
+  return (
+    Math.abs(ra.tl - rb.tl) < 0.25 &&
+    Math.abs(ra.tr - rb.tr) < 0.25 &&
+    Math.abs(ra.br - rb.br) < 0.25 &&
+    Math.abs(ra.bl - rb.bl) < 0.25
+  );
+}
+
+/** Whether two measured inset snapshots match within subpixel rounding tolerance. */
+export function samePaneInsets(a: PaneInsets | undefined, b: PaneInsets): boolean {
+  return (
+    !!a &&
+    Math.abs(a.left - b.left) < 0.25 &&
+    Math.abs(a.top - b.top) < 0.25 &&
+    Math.abs(a.right - b.right) < 0.25 &&
+    Math.abs(a.bottom - b.bottom) < 0.25 &&
+    Math.abs(a.originX - b.originX) < 0.25 &&
+    Math.abs(a.originY - b.originY) < 0.25 &&
+    sameRadius(a.radius, b.radius)
+  );
+}
+
+/** Locate the rounded card container inside a layout leaf (workbench PaneCard or standalone terminal card). */
+export function cardElementFor(leaf: HTMLElement): HTMLElement {
+  return (
+    leaf.querySelector<HTMLElement>('[data-slot="pane-card"]') ??
+    leaf.querySelector<HTMLElement>(".terminal-view") ??
+    leaf
+  );
+}
+
+function parseRadiusPx(value: string): number {
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+/** Read computed corner radii (CSS px) from a pane card element (call once per card element, not on relayout hot paths). */
+export function readCardRadius(card: HTMLElement): SurfaceRadius {
+  const style = getComputedStyle(card);
+  const fallback = parseRadiusPx(style.borderRadius);
+  const corner = (value: string) => (value ? parseRadiusPx(value) : fallback);
+  return {
+    tl: corner(style.borderTopLeftRadius),
+    tr: corner(style.borderTopRightRadius),
+    br: corner(style.borderBottomRightRadius),
+    bl: corner(style.borderBottomLeftRadius),
+  };
+}
+
+/** Keep card corner radii only on corners where the terminal viewport sits flush against both meeting card edges. */
+export function clipRadiusFor(
+  card: SurfaceRadius,
+  edges: {
+    readonly left: number;
+    readonly top: number;
+    readonly right: number;
+    readonly bottom: number;
+  },
+): SurfaceRadius | undefined {
+  const flushLeft = edges.left <= FLUSH_EDGE_PX;
+  const flushTop = edges.top <= FLUSH_EDGE_PX;
+  const flushRight = edges.right <= FLUSH_EDGE_PX;
+  const flushBottom = edges.bottom <= FLUSH_EDGE_PX;
+  const tl = flushLeft && flushTop ? card.tl : 0;
+  const tr = flushRight && flushTop ? card.tr : 0;
+  const br = flushRight && flushBottom ? card.br : 0;
+  const bl = flushLeft && flushBottom ? card.bl : 0;
+  return tl > 0 || tr > 0 || br > 0 || bl > 0 ? { tl, tr, br, bl } : undefined;
 }
 
 /** Measured insets for a pane along with the card's chrome attribute at measurement time. */

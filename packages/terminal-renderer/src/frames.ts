@@ -202,8 +202,20 @@ function presentSurface(
       const pane = panes.get(placement.pane);
       const renderer = pane?.renderer;
       if (!pane || !renderer || pane.failed || pane.surface !== surface.id) continue;
-      const { x, y, width, height, originX, originY } = placement;
-      target.drawPane(renderer, x, y, width, height, originX, originY);
+      const { x, y, width, height, originX, originY, radius } = placement;
+      target.drawPane(
+        renderer,
+        x,
+        y,
+        width,
+        height,
+        originX,
+        originY,
+        radius?.tl ?? 0,
+        radius?.tr ?? 0,
+        radius?.br ?? 0,
+        radius?.bl ?? 0,
+      );
     }
     // Pane title bars (SIGO-303): in the same pass as the panes, so they move on the same frame.
     for (const { image, x, y } of surface.images) target.drawImage(image, x, y);

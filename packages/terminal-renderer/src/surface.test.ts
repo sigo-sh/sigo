@@ -402,4 +402,72 @@ describe.each(CONFIGS)("单画布（$backend）", ({ backend }) => {
     shot = await shoot(container);
     expect(near(rgbAt(shot, 310, 30, container), 0xffffff)).toBe(true);
   });
+
+  test("masks rounded pane corners to transparent with smooth anti-aliasing and restores square corners when cleared", async (context) => {
+    if (skip) return context.skip(skip);
+    const { surface, container, a } = await mountSurface(backend);
+    const clip = { x: 20, y: 20, width: 200, height: 100 };
+    const origin = { x: 8, y: 8 };
+    let seq = surface.layout({
+      width: 600,
+      height: 300,
+      panes: [{ renderer: a.renderer, clip, origin, radius: { tl: 0, tr: 0, br: 16, bl: 16 } }],
+    });
+    await surface.whenPresented(seq);
+    await expect
+      .poll(async () => near(rgbAt(await shoot(container), 120, 70, container), RED))
+      .toBe(true);
+
+    let shot = await shoot(container);
+    // Square top corners stay filled with pane background.
+    expect(near(rgbAt(shot, 22, 22, container), RED)).toBe(true);
+    expect(near(rgbAt(shot, 218, 22, container), RED)).toBe(true);
+    // Outer regions of the 16px bottom corners are masked transparent, exposing the white container.
+    expect(near(rgbAt(shot, 22, 118, container), 0xffffff)).toBe(true);
+    expect(near(rgbAt(shot, 218, 118, container), 0xffffff)).toBe(true);
+    // Pixels just inside the 16px arcs keep the pane background.
+    expect(near(rgbAt(shot, 36, 114, container), RED)).toBe(true);
+    expect(near(rgbAt(shot, 204, 114, container), RED)).toBe(true);
+    // Diagonal across the bottom-left arc includes an anti-aliased blended pixel between white and RED.
+    const scale = shot.width / container.getBoundingClientRect().width;
+    let blended = 0;
+    for (let step = 0; step <= Math.round(16 * scale); step += 1) {
+      const px = Math.round(20 * scale) + step;
+      const py = Math.round(120 * scale) - 1 - step;
+      const at = (py * shot.width + px) * 4;
+      const rgb =
+        ((shot.data[at] ?? 0) << 16) | ((shot.data[at + 1] ?? 0) << 8) | (shot.data[at + 2] ?? 0);
+      if (!near(rgb, RED) && !near(rgb, 0xffffff)) blended += 1;
+    }
+    expect(blended).toBeGreaterThan(0);
+
+    // Dropping radius immediately restores square bottom corners.
+    seq = surface.layout({
+      width: 600,
+      height: 300,
+      panes: [{ renderer: a.renderer, clip, origin }],
+    });
+    await surface.whenPresented(seq);
+    shot = await shoot(container);
+    expect(near(rgbAt(shot, 22, 118, container), RED)).toBe(true);
+    expect(near(rgbAt(shot, 218, 118, container), RED)).toBe(true);
+
+    // Clipped offscreen edge does not draw a phantom rounded corner, while the unclipped corner still rounds.
+    seq = surface.layout({
+      width: 600,
+      height: 300,
+      panes: [
+        {
+          renderer: a.renderer,
+          clip: { x: -10, y: 20, width: 120, height: 100 },
+          origin,
+          radius: { tl: 0, tr: 0, br: 16, bl: 16 },
+        },
+      ],
+    });
+    await surface.whenPresented(seq);
+    shot = await shoot(container);
+    expect(near(rgbAt(shot, 2, 118, container), RED)).toBe(true);
+    expect(near(rgbAt(shot, 108, 118, container), 0xffffff)).toBe(true);
+  });
 });

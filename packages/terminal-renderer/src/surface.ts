@@ -29,7 +29,9 @@ import type {
   RendererEvent,
   SurfaceImagePlacement,
   SurfacePlacement,
+  SurfaceRadius,
 } from "./contract.ts";
+export type { SurfaceRadius } from "./contract.ts";
 import { watchDevicePixelRatio } from "./dpr.ts";
 
 /** CSS pixel rectangle relative to the surface container. */
@@ -40,11 +42,12 @@ export interface SurfaceRect {
   readonly height: number;
 }
 
-/** Placement of one pane for this frame: clip rect (pane viewport) and grid origin relative to clip (CSS px). */
+/** Placement of one pane for this frame: clip rect (pane viewport), grid origin relative to clip, and optional corner radii (CSS px). */
 export interface SurfacePane {
   readonly renderer: TerminalRenderer;
   readonly clip: SurfaceRect;
   readonly origin: { readonly x: number; readonly y: number };
+  readonly radius?: SurfaceRadius;
 }
 
 /** A chrome image on the single canvas (SIGO-303): a pane title bar painted by the page. */
@@ -102,6 +105,14 @@ export interface SurfaceWiring {
   register(pane: number, sink: PaneSink): void;
   unregister(pane: number): void;
   onPresented(listener: (event: Extract<RendererEvent, { kind: "presented" }>) => void): void;
+}
+
+const MAX_DEVICE_RADIUS = 16_384;
+
+function scaleRadius(value: number, dpr: number): number {
+  const scaled = value * dpr;
+  if (!Number.isFinite(scaled) || scaled <= 0) return 0;
+  return Math.min(scaled, MAX_DEVICE_RADIUS);
 }
 
 function roundUp(value: number) {
@@ -204,7 +215,7 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
     ensureCanvas(frame.width, frame.height);
     const dpr = size?.dpr ?? (window.devicePixelRatio || 1);
     const panes: SurfacePlacement[] = [];
-    for (const { renderer, clip, origin } of frame.panes) {
+    for (const { renderer, clip, origin, radius } of frame.panes) {
       const pane = ids.get(renderer);
       if (pane === undefined) continue;
       // Round edges to device pixels to match the edges the layout engine gives DOM cards.
@@ -212,6 +223,15 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
       const y0 = Math.round(clip.y * dpr);
       const x1 = Math.round((clip.x + clip.width) * dpr);
       const y1 = Math.round((clip.y + clip.height) * dpr);
+      const scaledRadius =
+        radius && (radius.tl > 0 || radius.tr > 0 || radius.br > 0 || radius.bl > 0)
+          ? {
+              tl: scaleRadius(radius.tl, dpr),
+              tr: scaleRadius(radius.tr, dpr),
+              br: scaleRadius(radius.br, dpr),
+              bl: scaleRadius(radius.bl, dpr),
+            }
+          : undefined;
       panes.push({
         pane,
         x: x0,
@@ -220,6 +240,7 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
         height: Math.max(0, y1 - y0),
         originX: Math.round(origin.x * dpr),
         originY: Math.round(origin.y * dpr),
+        ...(scaledRadius && { radius: scaledRadius }),
       });
     }
     const images: SurfaceImagePlacement[] = [];

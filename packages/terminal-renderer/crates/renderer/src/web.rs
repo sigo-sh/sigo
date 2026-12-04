@@ -1145,7 +1145,8 @@ impl WebSurface {
     }
 
     /// Register a pane in this frame's clip rect (`x, y, width, height` in device pixels, clipped to surface bounds) with
-    /// grid origin at `origin_x, origin_y` (device pixels). The pane must already be prepared via [`WebRenderer::prepare`] and belong to this surface.
+    /// grid origin at `origin_x, origin_y` (device pixels) and corner radii (`tl, tr, br, bl` in device pixels).
+    /// The pane must already be prepared via [`WebRenderer::prepare`] and belong to this surface.
     #[wasm_bindgen(js_name = drawPane)]
     #[allow(clippy::too_many_arguments)]
     pub fn draw_pane(
@@ -1157,15 +1158,23 @@ impl WebSurface {
         height: u32,
         origin_x: f32,
         origin_y: f32,
+        radius_tl: f32,
+        radius_tr: f32,
+        radius_br: f32,
+        radius_bl: f32,
     ) -> Result<(), JsError> {
         let Some(frame) = &mut self.frame else {
             return Err(js_error("画面还没开始这一帧"));
         };
         let (limit_x, limit_y) = (i64::from(frame.size.0), i64::from(frame.size.1));
-        let x0 = i64::from(x).clamp(0, limit_x);
-        let y0 = i64::from(y).clamp(0, limit_y);
-        let x1 = (i64::from(x) + i64::from(width)).clamp(0, limit_x);
-        let y1 = (i64::from(y) + i64::from(height)).clamp(0, limit_y);
+        let raw_x0 = i64::from(x);
+        let raw_y0 = i64::from(y);
+        let raw_x1 = raw_x0 + i64::from(width);
+        let raw_y1 = raw_y0 + i64::from(height);
+        let x0 = raw_x0.clamp(0, limit_x);
+        let y0 = raw_y0.clamp(0, limit_y);
+        let x1 = raw_x1.clamp(0, limit_x);
+        let y1 = raw_y1.clamp(0, limit_y);
         let clip_val = |value: i64| u32::try_from(value).unwrap_or(0);
         let clip = [
             clip_val(x0),
@@ -1178,8 +1187,35 @@ impl WebSurface {
         }
         // When the top-left of the clip rect is clipped by the surface edge, shift the grid origin so in-bounds content stays in place.
         let origin = [
-            origin_x - (x0 - i64::from(x)) as f32,
-            origin_y - (y0 - i64::from(y)) as f32,
+            origin_x - (x0 - raw_x0) as f32,
+            origin_y - (y0 - raw_y0) as f32,
+        ];
+        // Drop corner rounding on any edge clipped against the surface boundary to avoid phantom rounded corners on clipped edges.
+        let clipped_left = x0 > raw_x0;
+        let clipped_top = y0 > raw_y0;
+        let clipped_right = x1 < raw_x1;
+        let clipped_bottom = y1 < raw_y1;
+        let radius = [
+            if clipped_left || clipped_top {
+                0.0
+            } else {
+                radius_tl
+            },
+            if clipped_right || clipped_top {
+                0.0
+            } else {
+                radius_tr
+            },
+            if clipped_right || clipped_bottom {
+                0.0
+            } else {
+                radius_br
+            },
+            if clipped_left || clipped_bottom {
+                0.0
+            } else {
+                radius_bl
+            },
         ];
         // Guard: if the same pane is drawn twice in one frame, submit the current encoder and create a new one before overwriting its uniform/backdrop.
         if frame
@@ -1189,11 +1225,13 @@ impl WebSurface {
         {
             frame.submit_partial(&self.shared);
         }
-        if pane
-            .gpu
-            .borrow_mut()
-            .prepare_draw(clip, origin, pane.theme.background, &pane.metrics)
-        {
+        if pane.gpu.borrow_mut().prepare_draw(
+            clip,
+            origin,
+            radius,
+            pane.theme.background,
+            &pane.metrics,
+        ) {
             frame.draws.push(PendingDraw {
                 gpu: Rc::clone(&pane.gpu),
                 clip,

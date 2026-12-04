@@ -20,6 +20,8 @@ struct Uniforms {
     // Cell grid origin in the viewport (device pixels, padding for SIGO-286 single canvas).
     origin: vec2<f32>,
     pad: vec2<f32>,
+    // Corner radii `[tl, tr, br, bl]` in device pixels (consumed by corner.wgsl; shared uniform block).
+    radius: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> u: Uniforms;

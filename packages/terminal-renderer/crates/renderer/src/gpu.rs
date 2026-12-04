@@ -43,10 +43,49 @@ struct Uniforms {
     /// Cell origin position within the viewport (device pixels): on single-canvas, a pane's viewport is its full clip rect, and cells start after padding (SIGO-286).
     origin: [f32; 2],
     pad: [f32; 2],
+    /// Corner radii `[tl, tr, br, bl]` in device pixels, clamped to pane dimensions.
+    radius: [f32; 4],
+}
+
+fn clamp_radii(radius: [f32; 4], width: f32, height: f32) -> [f32; 4] {
+    if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
+        return [0.0; 4];
+    }
+    let mut r = radius.map(|value| {
+        if value.is_finite() && value > 0.0 {
+            value
+        } else {
+            0.0
+        }
+    });
+    let mut scale = 1.0_f32;
+    let pairs = [
+        (r[0] + r[1], width),
+        (r[3] + r[2], width),
+        (r[0] + r[3], height),
+        (r[1] + r[2], height),
+    ];
+    for (sum, span) in pairs {
+        if sum > span && sum > 0.0 {
+            scale = scale.min(span / sum);
+        }
+    }
+    if scale < 1.0 {
+        for value in &mut r {
+            *value *= scale;
+        }
+    }
+    r.map(|value| if value == 0.0 { 0.0 } else { value })
 }
 
 impl Uniforms {
-    fn build(viewport: [f32; 2], origin: [f32; 2], scroll: f32, metrics: &Metrics) -> Self {
+    fn build(
+        viewport: [f32; 2],
+        origin: [f32; 2],
+        scroll: f32,
+        radius: [f32; 4],
+        metrics: &Metrics,
+    ) -> Self {
         let norm = |value: f32| if value == 0.0 { 0.0 } else { value };
         let underline = metrics.underline();
         let strike = metrics.strike();
@@ -58,6 +97,7 @@ impl Uniforms {
             scroll: [norm((scroll * metrics.dpr).round()), 0.0],
             origin: [norm(origin[0]), norm(origin[1])],
             pad: [0.0; 2],
+            radius: clamp_radii(radius, viewport[0], viewport[1]),
         }
     }
 }
@@ -97,6 +137,7 @@ pub struct GpuShared {
     queue: wgpu::Queue,
     format: wgpu::TextureFormat,
     pipeline: wgpu::RenderPipeline,
+    corner_mask: wgpu::RenderPipeline,
     bind_layout: wgpu::BindGroupLayout,
     glyphs: GlyphPipeline,
     /// Chrome images (pane title bars, SIGO-303).
@@ -125,6 +166,8 @@ pub struct GpuRenderer {
     above_active: bool,
     /// Sub-row scroll downward offset (CSS pixels, SIGO-192).
     scroll: f32,
+    /// Whether any corner radius is positive for this pane's latest prepared layout.
+    has_radius: bool,
     /// Last uniforms and backdrop instance written to the GPU (skips `queue.write_buffer` when unchanged).
     last_uniforms: Option<Uniforms>,
     last_backdrop: Option<Instance>,
@@ -224,6 +267,46 @@ impl GpuShared {
             multiview_mask: None,
             cache: None,
         });
+        let corner_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("terminal corner mask"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("corner.wgsl").into()),
+        });
+        let mask_blend = wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::Zero,
+            dst_factor: wgpu::BlendFactor::SrcAlpha,
+            operation: wgpu::BlendOperation::Add,
+        };
+        let corner_mask = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("terminal corner mask"),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: &corner_shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                ..Default::default()
+            },
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &corner_shader,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState {
+                        color: mask_blend,
+                        alpha: mask_blend,
+                    }),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
         let glyphs = GlyphPipeline::new(&device, format);
         let images = ImagePipeline::new(&device, format);
         let kitty = KittyPipeline::new(&device, format);
@@ -232,6 +315,7 @@ impl GpuShared {
             queue,
             format,
             pipeline,
+            corner_mask,
             bind_layout,
             glyphs,
             images,
@@ -319,6 +403,7 @@ impl GpuRenderer {
             above: 0..0,
             above_active: false,
             scroll: 0.0,
+            has_radius: false,
             last_uniforms: None,
             last_backdrop: None,
             kitty,
@@ -443,6 +528,7 @@ impl GpuRenderer {
         &mut self,
         clip: [u32; 4],
         origin: [f32; 2],
+        radius: [f32; 4],
         background: Rgb,
         metrics: &Metrics,
     ) -> bool {
@@ -451,7 +537,8 @@ impl GpuRenderer {
             return false;
         }
         let viewport = [width as f32, height as f32];
-        let uniforms = Uniforms::build(viewport, origin, self.scroll, metrics);
+        let uniforms = Uniforms::build(viewport, origin, self.scroll, radius, metrics);
+        self.has_radius = uniforms.radius.iter().any(|&r| r > 0.0);
         if self.last_uniforms != Some(uniforms) {
             self.shared
                 .queue
@@ -474,7 +561,7 @@ impl GpuRenderer {
     }
 
     /// Record this pane into the caller's active single-canvas RenderPass: backdrop -> cells -> above-viewport row -> kitty images below text
-    /// -> glyphs -> cursor & overlay -> overlay glyphs -> kitty images above text.
+    /// -> glyphs -> cursor & overlay -> overlay glyphs -> kitty images above text -> corner mask.
     pub fn record_pane(&self, pass: &mut wgpu::RenderPass<'_>, clip: [u32; 4]) {
         let [x, y, width, height] = clip;
         if width == 0 || height == 0 {
@@ -514,6 +601,11 @@ impl GpuRenderer {
         if !self.kitty.is_empty() {
             self.kitty.record(pass, true);
         }
+        if self.has_radius {
+            pass.set_pipeline(&self.shared.corner_mask);
+            pass.set_bind_group(0, &self.bind_group, &[]);
+            pass.draw(0..4, 0..4);
+        }
     }
 }
 
@@ -524,8 +616,20 @@ mod tests {
     #[test]
     fn uniforms_and_backdrop_normalize_negative_zero_for_caching() {
         let metrics = Metrics::default();
-        let a = Uniforms::build([100.0, 200.0], [0.0, -0.0], -0.0, &metrics);
-        let b = Uniforms::build([100.0, 200.0], [0.0, 0.0], 0.0, &metrics);
+        let a = Uniforms::build(
+            [100.0, 200.0],
+            [0.0, -0.0],
+            -0.0,
+            [-0.0, 0.0, 16.0, 16.0],
+            &metrics,
+        );
+        let b = Uniforms::build(
+            [100.0, 200.0],
+            [0.0, 0.0],
+            0.0,
+            [0.0, 0.0, 16.0, 16.0],
+            &metrics,
+        );
         assert_eq!(a, b);
         assert_eq!(bytemuck::bytes_of(&a), bytemuck::bytes_of(&b));
 
@@ -533,5 +637,26 @@ mod tests {
         let bg_b = backdrop_instance([100.0, 200.0], [-0.0, -0.0], Rgb(1, 2, 3));
         assert_eq!(bg_a, bg_b);
         assert_eq!(bytemuck::bytes_of(&bg_a), bytemuck::bytes_of(&bg_b));
+    }
+
+    #[test]
+    fn clamp_radii_sanitizes_and_scales_overlapping_corners_per_css_spec() {
+        assert_eq!(
+            clamp_radii([-4.0, f32::NAN, 16.0, f32::INFINITY], 100.0, 80.0),
+            [0.0, 0.0, 16.0, 0.0]
+        );
+        // Bottom corners sum to 64 on a 32px-wide pane -> both halve to 16.
+        assert_eq!(
+            clamp_radii([0.0, 0.0, 32.0, 32.0], 32.0, 100.0),
+            [0.0, 0.0, 16.0, 16.0]
+        );
+        // All four corners share the tightest scale factor (height 20 vs sum 40 -> 0.5x).
+        assert_eq!(
+            clamp_radii([10.0, 20.0, 20.0, 30.0], 100.0, 20.0),
+            [5.0, 10.0, 10.0, 15.0]
+        );
+        // Zero or negative pane dimensions yield zero radii.
+        assert_eq!(clamp_radii([16.0; 4], 0.0, 100.0), [0.0; 4]);
+        assert_eq!(clamp_radii([16.0; 4], 100.0, -5.0), [0.0; 4]);
     }
 }

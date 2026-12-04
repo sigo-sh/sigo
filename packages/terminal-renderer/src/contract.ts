@@ -103,7 +103,15 @@ export const RENDERER_BACKEND_PREFERENCES: readonly ["auto", "webgl2"] = [
 ] as const;
 export type RendererBackendPreference = (typeof RENDERER_BACKEND_PREFERENCES)[number];
 
-/** Where a pane is drawn on the single canvas for this frame: clip rect (device pixels) and grid origin within the clip rect. */
+/** Per-corner radii (device pixels, clockwise from top-left) for rounded pane clipping on the single canvas. */
+export interface SurfaceRadius {
+  readonly tl: number;
+  readonly tr: number;
+  readonly br: number;
+  readonly bl: number;
+}
+
+/** Where a pane is drawn on the single canvas for this frame: clip rect (device pixels), grid origin within the clip rect, and optional corner radii. */
 export interface SurfacePlacement {
   readonly pane: number;
   readonly x: number;
@@ -112,6 +120,7 @@ export interface SurfacePlacement {
   readonly height: number;
   readonly originX: number;
   readonly originY: number;
+  readonly radius?: SurfaceRadius;
 }
 
 /** Where a chrome image (pane title bar, SIGO-303) is drawn on the single canvas this frame: top-left in device pixels; drawn above the panes. */

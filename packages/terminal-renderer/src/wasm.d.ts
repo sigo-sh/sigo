@@ -128,7 +128,7 @@ export class WebSurface {
   resize(width: number, height: number): void;
   /** Begin a frame (cleared to transparent); false if WebGL2 canvas context is lost/stale. */
   begin(): boolean;
-  /** Draw a pane into a clip rect (device pixels), with cell origin at originX / originY inside the clip rect. */
+  /** Draw a pane into a clip rect (device pixels), with cell origin and corner radii (`tl, tr, br, bl` in device pixels). */
   drawPane(
     pane: WebRenderer,
     x: number,
@@ -137,6 +137,10 @@ export class WebSurface {
     height: number,
     originX: number,
     originY: number,
+    radiusTl: number,
+    radiusTr: number,
+    radiusBr: number,
+    radiusBl: number,
   ): void;
   /** Copy the top-left width x height device pixels of a Canvas 2D canvas into chrome image `id` (SIGO-303; alpha premultiplied during the copy). */
   setImage(id: number, canvas: HTMLCanvasElement, width: number, height: number): void;

@@ -29,6 +29,7 @@ export type {
   SurfaceImage,
   SurfaceLayout,
   SurfacePane,
+  SurfaceRadius,
   SurfaceRect,
   TerminalRendererSurface,
 } from "./surface.ts";

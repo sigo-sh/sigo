@@ -16,6 +16,7 @@ import type { LayoutNode } from "@sigo/layout/contract";
 import type {
   SurfaceChrome,
   SurfacePane,
+  SurfaceRadius,
   TerminalRenderer,
   TerminalRendererSurface,
 } from "@sigo/terminal-renderer/client";
@@ -30,7 +31,11 @@ import {
 } from "./canvas-chrome.ts";
 import {
   PaneInsetsMemory,
+  cardElementFor,
+  clipRadiusFor,
   paneChrome,
+  readCardRadius,
+  samePaneInsets,
   type MeasuredInsets,
   type PaneInsets,
 } from "./pane-insets.ts";
@@ -91,6 +96,9 @@ interface StagePane extends StagePaneBinding {
   /** Owning tab. */
   readonly tab: TabKey;
   insets: MeasuredInsets | undefined;
+  /** Card element whose computed corner radius was cached (avoids getComputedStyle on relayout hot paths). */
+  cardElement?: HTMLElement;
+  cardRadius?: SurfaceRadius;
   /** Most recently measured cell metrics (hidden views cannot measure cells and reuse this). */
   lastCell?: { width: number; height: number };
   readonly observer: ResizeObserver;
@@ -192,12 +200,6 @@ class TabTable<K, V> {
 /** Divider key within a tab: owning split and index. */
 function dividerKey(splitId: string, index: number) {
   return `${index}:${splitId}`;
-}
-
-function same(a: PaneInsets | undefined, b: PaneInsets) {
-  return (
-    !!a && (Object.keys(b) as (keyof PaneInsets)[]).every((key) => Math.abs(a[key] - b[key]) < 0.25)
-  );
 }
 
 export class CanvasStage {
@@ -509,17 +511,27 @@ export class CanvasStage {
     const left = box.left + viewport.clientLeft;
     const top = box.top + viewport.clientTop;
     const marker = viewport.querySelector("canvas[data-surface-pane]")?.getBoundingClientRect();
-    const next: PaneInsets = {
+    const cardElement = cardElementFor(leaf);
+    if (entry.cardElement !== cardElement || !entry.cardRadius) {
+      entry.cardElement = cardElement;
+      entry.cardRadius = readCardRadius(cardElement);
+    }
+    const edges = {
       left: left - card.left,
       top: top - card.top,
       right: card.right - (left + viewport.clientWidth),
       bottom: card.bottom - (top + viewport.clientHeight),
+    };
+    const radius = clipRadiusFor(entry.cardRadius, edges);
+    const next: PaneInsets = {
+      ...edges,
       originX: marker ? marker.left - left : 8,
       originY: marker ? marker.top - top : 8,
+      ...(radius && { radius }),
     };
     const chrome = paneChrome(leaf);
     this.#insets.measured(chrome, next);
-    if (entry.insets?.chrome === chrome && same(entry.insets.insets, next)) return false;
+    if (entry.insets?.chrome === chrome && samePaneInsets(entry.insets.insets, next)) return false;
     entry.insets = { chrome, insets: next };
     return true;
   }
@@ -579,6 +591,7 @@ export class CanvasStage {
             renderer: entry.renderer,
             clip,
             origin: { x: insets.originX, y: insets.originY },
+            ...(insets.radius && { radius: insets.radius }),
           });
         const measured = entry.cell();
         if (measured.width && measured.height) {
