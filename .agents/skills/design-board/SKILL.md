@@ -62,6 +62,18 @@ If maintainers also mirror boards to an external design canvas:
 - When changing `tooling/design/src/render.ts` or introducing new template constructs, calibrate local renders against reference exports using `.agents/skills/design-review/side-by-side.mjs` and record verified boards in `docs/design/export/README.md`.
 - Contributors without access to any private canvas skip external publishing and note it as unverified—all repository exports and checks work 100% locally.
 
+## Publish to the Canvas
+
+The repo is the source of truth; the canvas artifact ("Sigo design boards") is a published copy for sharing. Never edit the canvas first and pull back: change the repo, verify, then publish.
+
+1. Edit `docs/design/*.dc.html` / `canvas.json`, then `pnpm design:generate`, `pnpm design:check`, and `pnpm design:render <Board>` for visual review.
+2. `pnpm design:sync` runs `design:check` again and lists each board file that differs from `docs/design/canvas-sync.json`, with its `project/<name>` path in the artifact. Token stylesheets are not in the list; follow the stylesheet steps below.
+3. Publish those files to the artifact with `publish_files` (mode `patch`, paths `project/<name>`), passing `shared_live: public` and `artifact_title`. If a file was removed from the repo, remove its `project/` path too. Use `list_files` for the current `base_version` first.
+4. Run `pnpm design:sync:record <artifact-version-id>` with the version the publish returned. This records the hashes, so the next `design:sync` shows only new changes.
+5. Token stylesheets: after `pnpm tokens:generate`, re-upload `sigo-desk.css` / `sigo-ios.css` / `sigo-android.css`, replace the `/_blob/` addresses in the boards, and update `docs/design/canvas-stylesheets.json` so `design:check` clears the pending notice.
+
+Do not publish a board that fails `design:check`: `design:sync` stops on errors. Artifacts are public, so confirm the publish with the user first.
+
 ## Wrap-Up
 
 - Confirm `pnpm check` passes.

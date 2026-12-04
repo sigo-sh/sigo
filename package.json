@@ -18,6 +18,8 @@
     "design:render": "node tooling/design/src/cli.ts render",
     "design:fixtures": "node tooling/design/src/cli.ts fixtures",
     "design:baseline": "node tooling/design/src/cli.ts baseline",
+    "design:sync": "node tooling/design/src/cli.ts sync",
+    "design:sync:record": "node tooling/design/src/cli.ts sync:record",
     "test": "pnpm test:unit && pnpm test:e2e",
     "test:unit": "pnpm tokens:check && pnpm design:check && pnpm build:test && pnpm db:check && pnpm --filter @sigo/mobile bundle:check && vitest run",
     "test:e2e": "playwright test --config tooling/tests/playwright.config.ts",

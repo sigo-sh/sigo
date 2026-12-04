@@ -242,7 +242,7 @@ body{margin:0}
   <main style="flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; padding: 0 8px 0 12px; box-sizing: border-box">
     <div style="flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column">
     <div style="{{workStyle}}">
-    <!-- Top bar: tabs left-aligned; the selected tab floats up as a white thumb, unselected tabs keep text only; the Space name appears only when the sidebar is collapsed, and ‘Observing’ moves to the bottom bar (decision 0055 · top bar revision) -->
+    <!-- Top bar: tabs left-aligned in a fill-regular track; the selected tab floats up as a surface-float thumb with elevation-lift, unselected tabs keep text only; the Space name appears only when the sidebar is collapsed, and ‘Observing’ moves to the bottom bar (decision 0055 · top bar revision) -->
     <header style="height: 52px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 2px 0 0">
       <sc-if value="{{sidebarCollapsed}}" hint-placeholder-val="{{ false }}">
         <sc-if value="{{isDesktop}}" hint-placeholder-val="{{ true }}">
@@ -260,7 +260,7 @@ body{margin:0}
           sigo
         </span>
       </sc-if>
-      <div role="tablist" aria-label="sigo tabs" style="min-width: 0; display: flex; align-items: center; gap: 4px; overflow: hidden">
+      <div role="tablist" aria-label="sigo tabs" style="min-width: 0; height: 34px; box-sizing: border-box; padding: 3px; display: flex; align-items: center; gap: 2px; overflow: hidden; border-radius: var(--radius-capsule); background: var(--fill-regular)">
         <sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
           <button type="button" role="tab" aria-selected="{{t.selected}}" style="{{t.style}}">
             <span style="{{t.dotStyle}}"></span>
@@ -517,8 +517,8 @@ class Component extends DCLogic {
     const onlineText = (machines.length - offCount) + ' computers online' + (offCount ? ' · ' + offCount + ' unreachable' : '');
     const tab = (name, c, sel) => ({
       name, selected: sel ? 'true' : 'false', dotStyle: dot(c),
-      // Selected: raised white thumb with thin stroke, primary color bold; unselected: no background, secondary color regular weight
-      style: 'height: 28px; max-width: 200px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 12.5px; color: ' + (sel ? 'var(--fg); font-weight: 600; background: var(--surface-float); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair);' : 'var(--fg-muted); font-weight: 400; background: transparent;')
+      // Tabs sit in a fill-regular capsule track (segmented-control pattern, decision 0039). Selected: surface-float thumb with elevation-lift, so it stays visible on the white light canvas; primary color bold. Unselected: transparent, secondary color regular weight.
+      style: 'height: 28px; max-width: 200px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 12.5px; color: ' + (sel ? 'var(--fg); font-weight: 600; background: var(--surface-float); box-shadow: var(--elevation-lift);' : 'var(--fg-muted); font-weight: 400; background: transparent; box-shadow: none;')
     });
     const tabs = [
       tab('SIGO-13 wrap-up', 'var(--status-attention)', true),
