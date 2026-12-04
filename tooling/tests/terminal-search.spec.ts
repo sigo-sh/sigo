@@ -78,6 +78,9 @@ test("browser searches current terminal, wraps matches, and restores input focus
 
     await output.press("Enter");
     await expect(input).toBeFocused();
+    // 先等 PTY 尺寸定到窗格（离开 core 初始的 80×24），否则基准可能早于首次定尺寸。
+    const { probe: readGrid } = core;
+    await expect.poll(async () => (await readGrid()).grid).not.toEqual([80, 24]);
     const before = await core.probe();
     if (core.writeOutput) {
       const history = Array.from(
@@ -182,6 +185,9 @@ test("desktop native find shortcut opens search once and restores terminal focus
     await output.focus();
     await nativeKey(app, "Enter");
     await expect(input).toBeFocused();
+    // 先等 PTY 尺寸定到窗格（离开 core 初始的 80×24），否则基准可能早于首次定尺寸。
+    const { probe: readGrid } = core;
+    await expect.poll(async () => (await readGrid()).grid).not.toEqual([80, 24]);
     const before = await core.probe();
     await nativeKey(app, "F", process.platform === "darwin" ? ["meta"] : ["control", "shift"], 2);
     await expect(search).toHaveCount(1);
@@ -243,6 +249,9 @@ test("local VT: returns all 1004 matches, wraps around ends, and scrolls active 
     const { output, query, search } = terminal(page);
     await expect(output.locator("canvas")).toBeVisible();
     expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+    // 先等 PTY 尺寸定到窗格（离开 core 初始的 80×24），否则基准可能早于首次定尺寸。
+    const { probe: readGrid } = core;
+    await expect.poll(async () => (await readGrid()).grid).not.toEqual([80, 24]);
     const before = await core.probe();
     await page.getByRole("button", { name: "Search current terminal" }).click({ timeout: 5000 });
     await expect(query).toBeEditable();
