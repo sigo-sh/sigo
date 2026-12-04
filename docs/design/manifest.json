@@ -1558,7 +1558,8 @@
       "state": {
         "mode": "observe|control",
         "prompt": "none",
-        "interrupted": "none"
+        "interrupted": "none",
+        "pinch": "false"
       },
       "platform": "ios",
       "target": {
@@ -1704,6 +1705,16 @@
       ]
     },
     {
+      "board": "IOSSpaceDetail",
+      "state": {
+        "tab": "split|single"
+      },
+      "platform": "ios",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
       "board": "IOSSearch",
       "state": {},
       "platform": "ios",
@@ -1830,11 +1841,6 @@
         {
           "what": "The sample summary card has an extra line above it, 'Example · your agents will show here after sign-in', and the whole card is hidden from screen readers; the board is a purely decorative card without this description line",
           "why": "SIGO-208 explicitly labels the example purpose to avoid treating demo entries as real account data; screen readers only read the description, not the fake entries.",
-          "ticket": "SIGO-208"
-        },
-        {
-          "what": "No 'See demo first' entry; the 'Server · Official' at the bottom of the board is covered by the existing service-switch component, which adds a switch button",
-          "why": "This batch does not make an interactive demo, and does not place entries without behavior; switching to a self-hosted service must stay usable (SIGO-48).",
           "ticket": "SIGO-208"
         }
       ]
@@ -2765,7 +2771,8 @@
     {
       "board": "IOSTerminal",
       "state": {
-        "prompt": "jump|unavailable"
+        "prompt": "jump|unavailable",
+        "pinch": "false"
       },
       "platform": "ios",
       "target": {},
@@ -2775,7 +2782,18 @@
     {
       "board": "IOSTerminal",
       "state": {
-        "interrupted": "resume|shellOnly"
+        "interrupted": "resume|shellOnly",
+        "pinch": "false"
+      },
+      "platform": "ios",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "IOSTerminal",
+      "state": {
+        "pinch": "true"
       },
       "platform": "ios",
       "target": {},

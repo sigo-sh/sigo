@@ -3,7 +3,7 @@
 # iOS · Inbox (IOSInbox)
 
 - Source: [IOSInbox.dc.html](../IOSInbox.dc.html)
-- Source hash: `sha256:98dbbd97ef4e0426`
+- Source hash: `sha256:57fbc1a4b248f29e`
 - Page title: Sigo iOS Inbox
 - Group: iOS
 - Preview size: 390 × 844
@@ -75,26 +75,39 @@ Only semantic elements, control flow (if / each) and component references are ke
       - “{{g.label}}”
       - “{{g.count}}”
       - svg
-    - each `{{g.items}}` as `a`
-      - if `{{a.swiped}}`
-        - if `{{a.swipePin}}`
-          - button aria-label=“Pin” type=“button”
-            - svg
-            - “Pin”
-        - button type=“button” “Mark read”
-        - button type=“button” “In 1 hr”
-      - article aria-label=“{{a.label}}”
-        - a → IOSChat
-          - “{{a.letter}}”
-          - “{{a.title}}”
-          - if `{{a.pinned}}`
-          - “{{a.meta}}”
-          - if `{{a.unread}}` “Unread”
-          - if `{{a.pinned}}`
-            - svg role=“img” aria-label=“Pinned”
-          - “{{a.elapsed}}”
-          - if `{{a.isNeeds}}` “?”
-          - “{{a.text}}”
+    - if `{{g.full}}`
+      - each `{{g.items}}` as `a`
+        - article aria-label=“{{a.label}}”
+          - a → IOSChat
+            - “{{a.letter}}”
+            - “{{a.title}}”
+            - “{{a.meta}}”
+            - if `{{a.unread}}` “Unread”
+            - if `{{a.pinned}}`
+              - svg role=“img” aria-label=“Pinned”
+            - “{{a.elapsed}}”
+            - “?”
+            - “{{a.text}}”
+    - if `{{g.compact}}`
+      - each `{{g.items}}` as `a`
+        - if `{{a.swiped}}`
+          - if `{{a.swipePin}}`
+            - button aria-label=“Pin” type=“button”
+              - svg
+              - “Pin”
+          - button type=“button” “Mark read”
+          - button type=“button” “In 1 hr”
+        - article aria-label=“{{a.label}}”
+          - a → IOSChat
+            - “{{a.letter}}”
+            - “{{a.title}}”
+            - if `{{a.unread}}` “Unread”
+            - if `{{a.pinned}}`
+              - svg role=“img” aria-label=“Pinned”
+            - “{{a.elapsed}}”
+            - if `{{a.pinned}}`
+            - “{{a.machine}} ·”
+            - “{{a.text}}”
 - nav aria-label=“Main navigation”
   - a aria-current=“page”
     - svg
@@ -130,12 +143,13 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Just left MacBook Pro”
 - “Pick up SIGO-13 wrap-up”
 - “Open”
-- “Pin”
-- “Mark read”
-- “In 1 hr”
 - “Unread”
 - “Pinned”
 - “?”
+- “Pin”
+- “Mark read”
+- “In 1 hr”
+- “{{a.machine}} ·”
 - “Main navigation”
 - “2 items need you”
 - “2”
@@ -152,27 +166,24 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “H”
 - “SIGO-13 wrap-up”
 - “claude · sigo-13 · MacBook Pro”
+- “MacBook Pro”
 - “Mark Android observing, take control and input as “unverified” and move to done?”
 - “S”
 - “Metrics API”
-- “claude · service-api · vps-tokyo”
 - “go test ./metrics/... passing; adding pagination params to /v1/metrics.”
 - “B”
 - “Publish Relay Worker”
 - “claude · sigo · MacBook Pro”
 - “Worker published, health check passed.”
-- “Pinned”
 - “Computer slowdown triage”
 - “Reading powermetrics needs sudo. Continue?”
-- “Audit terminal shortcuts”
-- “sigo · MacBook Pro”
-- “Common shortcuts organized.”
+- “Pinned”
 - “E”
 - “MR 769 review”
-- “codex · edgex-web · MacBook Pro”
 - “Reviewing expiry checks in src/auth/session.ts; found 2 suspicious spots.”
+- “Audit terminal shortcuts”
+- “Common shortcuts organized.”
 - “Check GitHub Runner”
-- “acme · MacBook Pro”
 - “Waiting for next task.”
 - “M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1zM3 3l18 18”
 - “Unpin”

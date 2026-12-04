@@ -3,7 +3,7 @@
 # Android · Inbox (AndroidInbox)
 
 - Source: [AndroidInbox.dc.html](../AndroidInbox.dc.html)
-- Source hash: `sha256:0553ce6de7e81839`
+- Source hash: `sha256:90766ce4c8809118`
 - Page title: Sigo Android Inbox
 - Group: iPad / Android
 - Preview size: 412 × 915
@@ -42,7 +42,7 @@ Does not reference shared components.
 
 ## Token
 
-`--accent`, `--accent-dim`, `--danger`, `--elevation-overlay`, `--fg`, `--fg-muted`, `--fg-on-accent`, `--fg-on-accent-dim`, `--fg-on-danger`, `--fg-on-tile-`, `--fg-subtle`, `--line`, `--line-focus`, `--status-active`, `--status-attention`, `--status-attention-ring`, `--status-done`, `--status-idle`, `--surface-canvas`, `--surface-card`, `--surface-float`, `--tile-`
+`--accent`, `--accent-dim`, `--danger`, `--elevation-overlay`, `--fg`, `--fg-muted`, `--fg-on-accent`, `--fg-on-accent-dim`, `--fg-on-danger`, `--fg-on-tile-`, `--fg-subtle`, `--fill-selected`, `--line`, `--line-hair`, `--status-active`, `--status-attention`, `--status-attention-ring`, `--status-done`, `--status-idle`, `--surface-canvas`, `--surface-card`, `--surface-float`, `--tile-`
 
 ## Structure
 
@@ -68,19 +68,32 @@ Only semantic elements, control flow (if / each) and component references are ke
     - button aria-expanded=“{{g.expanded}}” type=“button”
       - “{{g.label}}”
       - svg
-    - each `{{g.items}}` as `a`
-      - article aria-label=“{{a.label}}”
-        - a
-          - “{{a.letter}}”
-          - “{{a.title}}”
-          - if `{{a.pinned}}`
-          - “{{a.meta}}”
-          - if `{{a.unread}}` “Unread”
-          - if `{{a.pinned}}`
-            - svg role=“img” aria-label=“Pinned”
-          - “{{a.elapsed}}”
-          - if `{{a.isNeeds}}` “?”
-          - “{{a.text}}”
+    - if `{{g.full}}`
+      - each `{{g.items}}` as `a`
+        - article aria-label=“{{a.label}}”
+          - a
+            - “{{a.letter}}”
+            - “{{a.title}}”
+            - “{{a.meta}}”
+            - if `{{a.unread}}` “Unread”
+            - if `{{a.pinned}}`
+              - svg role=“img” aria-label=“Pinned”
+            - “{{a.elapsed}}”
+            - “?”
+            - “{{a.text}}”
+    - if `{{g.compact}}`
+      - each `{{g.items}}` as `a`
+        - article aria-label=“{{a.label}}”
+          - a
+            - “{{a.letter}}”
+            - “{{a.title}}”
+            - if `{{a.unread}}` “Unread”
+            - if `{{a.pinned}}`
+              - svg role=“img” aria-label=“Pinned”
+            - “{{a.elapsed}}”
+            - if `{{a.pinned}}`
+            - “{{a.machine}} ·”
+            - “{{a.text}}”
 - button type=“button”
   - svg
   - “New terminal”
@@ -116,6 +129,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Unread”
 - “Pinned”
 - “?”
+- “{{a.machine}} ·”
 - “New terminal”
 - “Main navigation”
 - “2 need you”
@@ -132,31 +146,29 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “SIGO-13 wrap-up”
 - “claude · sigo-13 · MacBook Pro”
 - “Log Android observing, take control and input as "unverified items", and move to done?”
+- “S”
+- “Metrics API”
+- “go test ./metrics/... passes; adding pagination params to /v1/metrics.”
 - “B”
 - “Publish Relay Worker”
-- “claude · sigo · MacBook Pro”
+- “MacBook Pro”
 - “Worker published; health check passed.”
-- “Pinned · 2”
-- “Needs you · 1”
 - “Needs you · 2”
 - “Computer slowdown check”
+- “claude · sigo · MacBook Pro”
 - “Reading powermetrics needs sudo. Continue?”
-- “Done · 1”
-- “S”
-- “Review terminal shortcuts”
-- “sigo · MacBook Pro”
-- “Common shortcuts organized.”
-- “In progress · 3”
+- “Pinned · 2”
+- “In progress · 1”
+- “In progress · 2”
 - “E”
 - “Review MR 769”
-- “codex · edgex-web · MacBook Pro”
 - “Checking expiry logic in src/auth/session.ts; found 2 suspicious spots.”
-- “Metrics API”
-- “claude · service-api · vps-tokyo”
-- “go test ./metrics/... passes; adding pagination params to /v1/metrics.”
+- “Done · 1”
+- “Done · 2”
+- “Review terminal shortcuts”
+- “Common shortcuts organized.”
 - “Idle · 1”
 - “Check GitHub Runner”
-- “acme · MacBook Pro”
 - “Waiting for next task.”
 - “Unpin”
 - “M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1zM3 3l18 18”

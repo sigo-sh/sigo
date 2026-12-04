@@ -3,7 +3,7 @@
 # iOS · Terminal (IOSTerminal)
 
 - Source: [IOSTerminal.dc.html](../IOSTerminal.dc.html)
-- Source hash: `sha256:85659380e136e991`
+- Source hash: `sha256:ad140cc2e2a005f4`
 - Page title: Sigo iOS Terminal
 - Group: iOS
 - Preview size: 390 × 844
@@ -19,31 +19,35 @@ Board attributes (`data-props` in the canvas attribute editor):
 | `mode` | enum | observe / control | "observe" |
 | `prompt` | enum | none / jump / unavailable | "none" |
 | `interrupted` | enum | none / resume / shellOnly | "none" |
+| `pinch` | boolean | true / false | false |
 
 Manifest records (`docs/design/manifest.json`):
 
 | State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
-| mode=observe / control, prompt=none, interrupted=none | ios | partial | 7 |
-| prompt=jump / unavailable | ios | not-started | 0 |
-| interrupted=resume / shellOnly | ios | not-started | 0 |
+| mode=observe / control, prompt=none, interrupted=none, pinch=false | ios | partial | 7 |
+| prompt=jump / unavailable, pinch=false | ios | not-started | 0 |
+| interrupted=resume / shellOnly, pinch=false | ios | not-started | 0 |
+| pinch=true | ios | not-started | 0 |
 
 State screenshots (run `pnpm design:render IOSTerminal` into `docs/design/export/IOSTerminal/`, 2×, not committed):
 
 | State | Theme | File |
 | --- | --- | --- |
-| mode=observe, prompt=none, interrupted=none | dark | `IOSTerminal/mode-observe__prompt-none__interrupted-none.dark.png` |
-| mode=observe, prompt=none, interrupted=none | light | `IOSTerminal/mode-observe__prompt-none__interrupted-none.light.png` |
-| mode=control, prompt=none, interrupted=none | dark | `IOSTerminal/mode-control__prompt-none__interrupted-none.dark.png` |
-| mode=control, prompt=none, interrupted=none | light | `IOSTerminal/mode-control__prompt-none__interrupted-none.light.png` |
-| prompt=jump | dark | `IOSTerminal/prompt-jump.dark.png` |
-| prompt=jump | light | `IOSTerminal/prompt-jump.light.png` |
-| prompt=unavailable | dark | `IOSTerminal/prompt-unavailable.dark.png` |
-| prompt=unavailable | light | `IOSTerminal/prompt-unavailable.light.png` |
-| interrupted=resume | dark | `IOSTerminal/interrupted-resume.dark.png` |
-| interrupted=resume | light | `IOSTerminal/interrupted-resume.light.png` |
-| interrupted=shellOnly | dark | `IOSTerminal/interrupted-shellOnly.dark.png` |
-| interrupted=shellOnly | light | `IOSTerminal/interrupted-shellOnly.light.png` |
+| mode=observe, prompt=none, interrupted=none, pinch=false | dark | `IOSTerminal/mode-observe__prompt-none__interrupted-none__pinch-false.dark.png` |
+| mode=observe, prompt=none, interrupted=none, pinch=false | light | `IOSTerminal/mode-observe__prompt-none__interrupted-none__pinch-false.light.png` |
+| mode=control, prompt=none, interrupted=none, pinch=false | dark | `IOSTerminal/mode-control__prompt-none__interrupted-none__pinch-false.dark.png` |
+| mode=control, prompt=none, interrupted=none, pinch=false | light | `IOSTerminal/mode-control__prompt-none__interrupted-none__pinch-false.light.png` |
+| prompt=jump, pinch=false | dark | `IOSTerminal/prompt-jump__pinch-false.dark.png` |
+| prompt=jump, pinch=false | light | `IOSTerminal/prompt-jump__pinch-false.light.png` |
+| prompt=unavailable, pinch=false | dark | `IOSTerminal/prompt-unavailable__pinch-false.dark.png` |
+| prompt=unavailable, pinch=false | light | `IOSTerminal/prompt-unavailable__pinch-false.light.png` |
+| interrupted=resume, pinch=false | dark | `IOSTerminal/interrupted-resume__pinch-false.dark.png` |
+| interrupted=resume, pinch=false | light | `IOSTerminal/interrupted-resume__pinch-false.light.png` |
+| interrupted=shellOnly, pinch=false | dark | `IOSTerminal/interrupted-shellOnly__pinch-false.dark.png` |
+| interrupted=shellOnly, pinch=false | light | `IOSTerminal/interrupted-shellOnly__pinch-false.light.png` |
+| pinch=true | dark | `IOSTerminal/pinch-true.dark.png` |
+| pinch=true | light | `IOSTerminal/pinch-true.light.png` |
 
 ## Shared components
 
@@ -51,7 +55,7 @@ Does not reference shared components.
 
 ## Token
 
-`--accent`, `--accent-dim`, `--elevation-overlay`, `--fg`, `--fg-disabled`, `--fg-muted`, `--fg-on-accent`, `--fg-on-tooltip`, `--fg-subtle`, `--fg-terminal`, `--fg-terminal-dim`, `--fill-key`, `--fill-key-active`, `--line-glass`, `--line-glass-highlight`, `--status-attention`, `--status-done`, `--surface-card`, `--surface-glass`, `--surface-terminal`, `--surface-tooltip`
+`--accent`, `--accent-dim`, `--elevation-overlay`, `--fg`, `--fg-disabled`, `--fg-muted`, `--fg-on-accent`, `--fg-on-tooltip`, `--fg-subtle`, `--fg-terminal`, `--fg-terminal-dim`, `--fill-key`, `--fill-key-active`, `--line-glass`, `--line-glass-highlight`, `--line-hair`, `--status-attention`, `--status-done`, `--surface-card`, `--surface-glass`, `--surface-grouped`, `--surface-terminal`, `--surface-tooltip`
 
 ## Structure
 
@@ -106,27 +110,32 @@ Only semantic elements, control flow (if / each) and component references are ke
     - each `{{shellLines}}` as `l`
       - “{{l.prompt}}”
       - “{{l.text}}”
+- if `{{showPinch}}`
+  - div role=“status”
+    - “13 pt”
+    - “This phone only”
 - if `{{showToast}}`
   - div role=“status”
     - svg
     - “This shell did not report command positions”
-- if `{{showKeysPage1}}`
-  - div role=“toolbar” aria-label=“Terminal keys, page 1 of 3”
-    - each `{{keys}}` as `k`
-      - button type=“button” “{{k.glyph}}”
-    - button aria-label=“Arrow keys, hold to drag” type=“button”
-      - svg
-  - button aria-label=“Enter” type=“button”
+- if `{{showBar}}`
+  - div role=“toolbar” aria-label=“{{toolbarLabel}}”
+    - if `{{showKeysPage1}}`
+      - each `{{keys}}` as `k`
+        - button type=“button” “{{k.glyph}}”
+      - button aria-label=“Arrow keys, hold to drag” type=“button”
+        - svg
+    - if `{{showKeysPage2}}`
+      - each `{{navKeys}}` as `k`
+        - button type=“button” “{{k.glyph}}”
+      - button aria-label=“Previous command” type=“button”
+        - svg
+      - button aria-label=“Next command” type=“button”
+        - svg
+    - each `{{pageDots}}` as `dot`
+  - button aria-label=“{{keyboardLabel}}” aria-pressed=“{{keyboardPressed}}” type=“button”
     - svg
-- if `{{showKeysPage2}}`
-  - div role=“toolbar” aria-label=“Terminal keys, page 2 of 3”
-    - each `{{navKeys}}` as `k`
-      - button type=“button” “{{k.glyph}}”
-    - button aria-label=“Previous command” type=“button”
-      - svg
-    - button aria-label=“Next command” type=“button”
-      - svg
-  - button aria-label=“Enter” type=“button”
+  - a aria-label=“Compose” → IOSCompose
     - svg
 - if `{{showInterrupted}}`
   - section
@@ -139,18 +148,9 @@ Only semantic elements, control flow (if / each) and component references are ke
       - button type=“button” “Open shell in original directory”
     - if `{{noResume}}`
       - button type=“button” “Open shell in original directory”
-- if `{{showInput}}`
-  - button aria-label=“Attach image or paste screenshot” type=“button”
-    - svg
-  - label “Reply”
-  - input type=“text” placeholder=“{{placeholder}}”
-  - if `{{observing}}`
-    - button aria-label=“Show terminal keys” type=“button”
-      - svg
-  - button aria-label=“Dictation” type=“button”
-    - svg
-  - button aria-label=“Send” type=“button”
-    - svg
+- if `{{showKeyboard}}`
+  - each `{{kbRows}}` as `r`
+    - each `{{r.keys}}` as `k` “{{k.label}}”
 
 ## Copy
 
@@ -187,25 +187,21 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “SIGO-21 display done”
 - “SIGO-22 complete done”
 - “⏎ confirm · esc cancel”
+- “13 pt”
+- “This phone only”
 - “This shell did not report command positions”
-- “Terminal keys, page 1 of 3”
 - “Arrow keys, hold to drag”
-- “Enter”
-- “Terminal keys, page 2 of 3”
 - “Previous command”
 - “Next command”
+- “Compose”
 - “No resumable conversation found”
 - “Resume Claude conversation”
 - “Open shell in original directory”
-- “Attach image or paste screenshot”
-- “Reply”
-- “Show terminal keys”
-- “Dictation”
-- “Send”
 
 ### Script (default data and state-switched copy)
 
 - “⇧tab”
+- “ABC”
 - “~/repos/sigo (main) ❯”
 - “tests 412 passed · 0 fail”
 - “Done in 48.2s”
@@ -219,6 +215,9 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “design:check passed”
 - “Last terminal frame (interrupted)”
 - “Terminal frame”
+- “Terminal keys, page 2 of 3”
+- “Terminal keys, page 1 of 3”
+- “Hide keyboard”
+- “Type in terminal”
 - “Interrupted · computer restarted”
 - “Today 09:12 · ~/repos/sigo”
-- “Reply, ⏎ to send”

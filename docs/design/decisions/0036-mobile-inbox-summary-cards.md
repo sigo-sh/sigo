@@ -11,6 +11,8 @@ date: 2026-11-27
 
 The design guidelines require Mobile to follow the card style. The iOS / Android Inbox is still a v1 list, and replying requires a long press to expand quick reply ([0013](./0013-quick-reply.md)).
 
+> Amended by [0060](./0060-mobile-inbox-density-and-terminal-input.md) (2026-12-04): on phones the summary card is kept for Needs you rows only.
+
 ## Decision
 
 - Each iOS / Android Inbox row becomes a summary card. Its fields match the desktop summary card ([0035](./0035-summary-card.md)): status, title, last line or question text, elapsed time, and worktree.

@@ -3,7 +3,7 @@
 # iOS · Settings (IOSSettings)
 
 - Source: [IOSSettings.dc.html](../IOSSettings.dc.html)
-- Source hash: `sha256:91d702655d3fe7aa`
+- Source hash: `sha256:4b215add537aaf3f`
 - Page title: Sigo iOS Settings
 - Group: iOS
 - Preview size: 390 × 844
@@ -86,6 +86,9 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “M3 7h18v10H3zM6.5 10.5h1M10 10.5h1M13.5 10.5h1M17 10.5h.5M8 14h8”
 - “M9 4a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21”
 - “M7 8h12l-3-3M17 16H5l3 3”
+- “M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM12 3v18M12 8h5M12 12h6M12 16h5”
+- “M3 5h18v14H3zM7 10l3 2-3 2M12 15h4”
+- “M3 19l5-14 5 14M5 14h6M14 19l3.5-9 3.5 9M15.2 16h4.6”
 - “M14 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l4-4-4-4M14 12H4”
 - “Account”
 - “GitHub sign-in · official server”
@@ -95,6 +98,14 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Online · LAN direct · 14 terminals”
 - “Online · Relay · end-to-end encrypted”
 - “Offline 3 days”
+- “Look”
+- “Pinch the terminal to change the font size. Only this phone changes; the computer keeps its own size.”
+- “Appearance”
+- “System”
+- “Terminal theme”
+- “Follow appearance”
+- “Font”
+- “SF Mono · 13 pt”
 - “Notifications”
 - “Needs you”
 - “Show issue summary on lock screen”

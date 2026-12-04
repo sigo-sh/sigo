@@ -494,6 +494,13 @@
       "w": 390,
       "h": 844,
       "title": "iOS · Bot session"
+    },
+    "IOSSpaceDetail.dc.html": {
+      "h": 844,
+      "title": "iOS · Space detail",
+      "w": 390,
+      "x": 7050,
+      "y": 1260
     }
   },
   "createdOnFiles": {
@@ -597,6 +604,7 @@
     "IOSPaneMap.dc.html",
     "IOSCompose.dc.html",
     "IOSSpaces.dc.html",
+    "IOSSpaceDetail.dc.html",
     "IOSSearch.dc.html",
     "IOSSettings.dc.html",
     "IOSPair.dc.html",

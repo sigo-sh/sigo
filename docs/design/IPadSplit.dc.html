@@ -103,12 +103,16 @@ Ready to tick SIGO-13 acceptance in the issue tracker. Android only verified up 
           <button type="button" style="height: 36px; min-width: 40px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--fg); font-family: 'JetBrains Mono', monospace; font-size: 14px">{{k}}</button>
         </sc-for>
       </div>
-      <div style="flex: 1; min-width: 0; height: 46px; display: flex; align-items: center; gap: 6px; padding: 0 5px 0 16px; border-radius: 23px; background: var(--surface-glass); border: 0.5px solid var(--line-glass); box-sizing: border-box">
-        <label for="ipad-reply" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Reply</label>
-        <input id="ipad-reply" type="text" placeholder="Reply, ⏎ to send" style="flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 16px; outline: none">
-        <button type="button" aria-label="Send" style="width: 36px; height: 36px; border: 0; border-radius: 999px; background: var(--accent); color: var(--fg-on-accent); display: grid; place-items: center">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg>
+      <span style="flex: 1"></span>
+      <!-- Terminal view types straight into the terminal (decision 0060); long text, paste and images go through compose -->
+      <div style="height: 46px; flex: none; display: flex; border-radius: 999px; background: var(--surface-glass); border: 0.5px solid var(--line-glass)">
+        <button type="button" aria-label="Type in terminal" style="width: 50px; height: 46px; border: 0; border-radius: 999px; background: transparent; color: var(--fg); display: grid; place-items: center">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="12" rx="2"></rect><path d="M6 9h1M10 9h1M14 9h1M18 9h0M6 13h12"></path><path d="M10 20.5l2 1.5 2-1.5"></path></svg>
         </button>
+        <span aria-hidden="true" style="width: 0.5px; margin: 11px 0; background: var(--line-hair)"></span>
+        <a href="IOSCompose.dc.html" aria-label="Compose" style="width: 48px; height: 46px; display: grid; place-items: center; color: var(--fg)">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"></path><path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L12 14.8 8.5 15.5l.7-3.5z"></path></svg>
+        </a>
       </div>
     </div>
   </main>

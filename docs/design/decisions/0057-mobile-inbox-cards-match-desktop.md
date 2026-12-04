@@ -9,6 +9,8 @@ date: 2026-12
 
 > 2026-12-03, decided by the owner: Inbox cards on iPad and phone match the desktop, and key sequences such as `1 2 3` are handled by one rule across all platforms.
 
+> Amended by [0060](./0060-mobile-inbox-density-and-terminal-input.md) (2026-12-04): on phones only Needs you rows keep the full summary card; other groups use compact two-line rows. The iPad sidebar is unchanged.
+
 ## Background
 
 [0036](./0036-mobile-inbox-summary-cards.md) let "Needs you" summary cards carry `1`–`3`, `⏎`, and `esc` directly. The chat page and the request cards in queue mode (the key state of `RequestCard`) show the same row of keys. Keys alone are just keys. These places show only the question sentence, not which option 1, 2, or 3 corresponds to. To decide how to answer, users have to check the context in the terminal, and a wrong press sends input straight to the terminal. As a result, the "Needs you" summary cards are about 60% taller, and a phone screen fits only two of them.

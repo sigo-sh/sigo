@@ -11,6 +11,8 @@ date: 2026-12-03
 
 SIGO-276 confirmed, after comparing with Herdr App, that Agent rows need pinning. SIGO-279 added "mark as unread" after comparing with Rex. After switching devices, users need to quickly find the few Agents they are following. Core has no concept of pinning. The existing Inbox markers (read, remind later, mute) live on the environment side, and all trusted devices read the same copy.
 
+> Amended by [0060](./0060-mobile-inbox-density-and-terminal-input.md) (2026-12-04): on phones the Pinned section sits below Needs you, and a pinned item that needs you stays in Needs you with a pin glyph.
+
 ## Decision
 
 - Pinning is a fourth Inbox marker, stored on the environment side, so all trusted devices see the same result. It is not written into core's terminal tags, so Herdr App does not see Sigo's pins.

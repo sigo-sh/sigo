@@ -3,7 +3,7 @@
 # State · Welcome and sign-in (IOSStateEmpty)
 
 - Source: [IOSStateEmpty.dc.html](../IOSStateEmpty.dc.html)
-- Source hash: `sha256:6854fecc3315f771`
+- Source hash: `sha256:f1062a9a74000e4b`
 - Page title: Sigo iOS First launch
 - Group: iOS states
 - Preview size: 390 × 844
@@ -21,7 +21,7 @@ Manifest records (`docs/design/manifest.json`):
 
 | State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
-| — | ios | partial | 2 |
+| — | ios | partial | 1 |
 
 State screenshots (run `pnpm design:render IOSStateEmpty` into `docs/design/export/IOSStateEmpty/`, 2×, not committed):
 
@@ -67,7 +67,6 @@ Only semantic elements, control flow (if / each) and component references are ke
 - a → IOSPair
   - svg
   - “Scan the QR code on your computer”
-- a “See demo”
 - “Server · official”
 
 ## Copy
@@ -87,7 +86,6 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “GitHub”
 - “Google”
 - “Scan the QR code on your computer”
-- “See demo”
 - “Server · official”
 
 ### Script (default data and state-switched copy)

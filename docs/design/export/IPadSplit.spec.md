@@ -3,7 +3,7 @@
 # iPad · Split view (IPadSplit)
 
 - Source: [IPadSplit.dc.html](../IPadSplit.dc.html)
-- Source hash: `sha256:438fdda8a0b65f58`
+- Source hash: `sha256:18725c455da1117c`
 - Page title: Sigo iPad split view
 - Group: iPad / Android
 - Preview size: 1180 × 820
@@ -36,7 +36,7 @@ Does not reference shared components.
 
 ## Token
 
-`--accent`, `--accent-dim`, `--fg`, `--fg-muted`, `--fg-on-accent`, `--fg-on-tile-`, `--fg-subtle`, `--fg-terminal`, `--fg-terminal-dim`, `--fill-key`, `--line-glass`, `--line-hair`, `--status-active`, `--status-attention`, `--status-attention-ring`, `--status-done`, `--surface-canvas`, `--surface-card`, `--surface-glass`, `--surface-sidebar`, `--surface-terminal`, `--tile-`
+`--accent`, `--accent-dim`, `--fg`, `--fg-muted`, `--fg-on-tile-`, `--fg-subtle`, `--fg-terminal`, `--fg-terminal-dim`, `--fill-key`, `--line-glass`, `--line-hair`, `--status-active`, `--status-attention`, `--status-attention-ring`, `--status-done`, `--surface-canvas`, `--surface-card`, `--surface-glass`, `--surface-sidebar`, `--surface-terminal`, `--tile-`
 
 ## Structure
 
@@ -92,9 +92,9 @@ Only semantic elements, control flow (if / each) and component references are ke
   - div role=“toolbar” aria-label=“Terminal keys”
     - each `{{keys}}` as `k`
       - button type=“button” “{{k}}”
-  - label “Reply”
-  - input type=“text” placeholder=“Reply, ⏎ to send”
-  - button aria-label=“Send” type=“button”
+  - button aria-label=“Type in terminal” type=“button”
+    - svg
+  - a aria-label=“Compose” → IOSCompose
     - svg
 
 ## Copy
@@ -125,9 +125,8 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “❯ 1 Record as unverified, move to done”
 - “2 Wait until I finish testing on Android 3 Other reply…”
 - “Terminal keys”
-- “Reply”
-- “Reply, ⏎ to send”
-- “Send”
+- “Type in terminal”
+- “Compose”
 
 ### Script (default data and state-switched copy)
 

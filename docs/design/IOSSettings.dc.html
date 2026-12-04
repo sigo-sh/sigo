@@ -81,6 +81,9 @@ class Component extends DCLogic {
       keys: 'M3 7h18v10H3zM6.5 10.5h1M10 10.5h1M13.5 10.5h1M17 10.5h.5M8 14h8',
       mic: 'M9 4a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21',
       swap: 'M7 8h12l-3-3M17 16H5l3 3',
+      look: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM12 3v18M12 8h5M12 12h6M12 16h5',
+      term: 'M3 5h18v14H3zM7 10l3 2-3 2M12 15h4',
+      font: 'M3 19l5-14 5 14M5 14h6M14 19l3.5-9 3.5 9M15.2 16h4.6',
       out: 'M14 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l4-4-4-4M14 12H4'
     };
     const box = (bg) => 'width: 30px; height: 30px; flex: none; border-radius: 8px; display: grid; place-items: center; background: ' + bg + ';';
@@ -102,6 +105,12 @@ class Component extends DCLogic {
         machine('MacBook Pro', 'Online · LAN direct · 14 terminals', 'var(--status-done)'),
         machine('vps-tokyo', 'Online · Relay · end-to-end encrypted', 'var(--status-done)'),
         machine('home-mini', 'Offline 3 days', 'var(--fg-subtle)')
+      ])},
+      // Look (decision 0061): display settings live on this phone only; pinching the terminal writes back to Font
+      { label: 'Look', hasFoot: true, foot: 'Pinch the terminal to change the font size. Only this phone changes; the computer keeps its own size.', rows: seps([
+        icon('look', 'var(--accent)', 'Appearance', 'System'),
+        icon('term', 'var(--fg-subtle)', 'Terminal theme', 'Follow appearance'),
+        icon('font', 'var(--fg-subtle)', 'Font', 'SF Mono · 13 pt')
       ])},
       { label: 'Notifications', hasFoot: false, foot: '', rows: seps([
         sw('bell', '#FF9500', 'Needs you', 'Show issue summary on lock screen', true),
