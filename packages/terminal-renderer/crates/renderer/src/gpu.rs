@@ -29,7 +29,7 @@ impl fmt::Display for RenderError {
 impl std::error::Error for RenderError {}
 
 #[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+#[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 struct Uniforms {
     viewport: [f32; 2],
     underline: [f32; 2],
@@ -39,6 +39,39 @@ struct Uniforms {
     /// 格子原点在视口里的位置（设备像素）：单画布上窗格的视口是整块裁剪区，格子从留白之后画起（SIGO-286）。
     origin: [f32; 2],
     pad: [f32; 2],
+}
+
+impl Uniforms {
+    fn build(viewport: [f32; 2], origin: [f32; 2], scroll: f32, metrics: &Metrics) -> Self {
+        let norm = |value: f32| if value == 0.0 { 0.0 } else { value };
+        let underline = metrics.underline();
+        let strike = metrics.strike();
+        Self {
+            viewport: [norm(viewport[0]), norm(viewport[1])],
+            underline: [norm(underline.0), norm(underline.1)],
+            strike: [norm(strike.0), norm(strike.1)],
+            // 取整到设备像素：格子边与字形纹素都对齐像素格，滚动中不糊。
+            scroll: [norm((scroll * metrics.dpr).round()), 0.0],
+            origin: [norm(origin[0]), norm(origin[1])],
+            pad: [0.0; 2],
+        }
+    }
+}
+
+fn backdrop_instance(viewport: [f32; 2], origin: [f32; 2], background: Rgb) -> Instance {
+    let norm = |value: f32| if value == 0.0 { 0.0 } else { value };
+    Instance {
+        rect: [
+            norm(-origin[0]),
+            norm(-origin[1]),
+            norm(viewport[0]),
+            norm(viewport[1]),
+        ],
+        fg: pack(background, 255),
+        bg: pack(background, 255),
+        flags: SOLID | PINNED,
+        pad: 0,
+    }
 }
 
 const INSTANCE_ATTRIBUTES: [wgpu::VertexAttribute; 4] = wgpu::vertex_attr_array![
@@ -80,8 +113,13 @@ pub struct GpuRenderer {
     cell_count: u32,
     /// 视口之上那一行的格子实例（SIGO-192），与格子一起画在字形之前。
     above: std::ops::Range<u32>,
+    /// 视口之上那一行当前是否处于非空激活态（未激活时跳过空 draw call）。
+    above_active: bool,
     /// 亚行滚动的下移量（CSS 像素，SIGO-192）。
     scroll: f32,
+    /// 上一次写入 GPU 的 uniform 与底色实例（未变时跳过 queue.write_buffer）。
+    last_uniforms: Option<Uniforms>,
+    last_backdrop: Option<Instance>,
 }
 
 /// 请求一个高性能适配器与设备。WebGPU 与原生不绑定 surface（画布由各形态自己管）；WebGL2 的适配器
@@ -253,7 +291,10 @@ impl GpuRenderer {
             instance_count: 0,
             cell_count: 0,
             above: 0..0,
+            above_active: false,
             scroll: 0.0,
+            last_uniforms: None,
+            last_backdrop: None,
         }
     }
 
@@ -301,111 +342,113 @@ impl GpuRenderer {
         let above = scene.above_range();
         self.above = u32::try_from(above.start).unwrap_or(u32::MAX)
             ..u32::try_from(above.end).unwrap_or(u32::MAX);
+        self.above_active = scene.above_active();
         if update.glyphs {
+            self.glyphs.upload_cell_ranges(
+                &self.shared.device,
+                &self.shared.queue,
+                scene.glyphs(),
+                &update.glyph_ranges,
+            );
+        }
+        if update.overlay_glyphs {
             self.glyphs.upload_instances(
                 &self.shared.device,
                 &self.shared.queue,
-                Layer::Cells,
-                scene.glyphs(),
+                Layer::Overlay,
+                scene.overlay_glyphs(),
             );
         }
-        self.glyphs.upload_instances(
-            &self.shared.device,
-            &self.shared.queue,
-            Layer::Overlay,
-            scene.overlay_glyphs(),
-        );
     }
 
-    /// 亚行滚动（SIGO-192）：格子与字形整体下移 `pixels` CSS 像素（滚动条不动），下一次 [`Self::draw`] 生效。
+    /// 亚行滚动（SIGO-192）：格子与字形整体下移 `pixels` CSS 像素（滚动条不动），下一次绘制生效。
     pub fn set_scroll(&mut self, pixels: f32) {
         self.scroll = pixels;
     }
 
-    fn write_uniforms(&self, viewport: [f32; 2], origin: [f32; 2], metrics: &Metrics) {
-        let uniforms = Uniforms {
-            viewport,
-            underline: metrics.underline().into(),
-            strike: metrics.strike().into(),
-            // 取整到设备像素：格子边与字形纹素都对齐像素格，滚动中不糊。
-            scroll: [(self.scroll * metrics.dpr).round(), 0.0],
-            origin,
-            pad: [0.0; 2],
-        };
-        self.shared
-            .queue
-            .write_buffer(&self.uniforms, 0, bytemuck::bytes_of(&uniforms));
-    }
-
-    /// 格子 → 字形 → 光标与交互图层 → 图层上的字形（预编辑串）。视口之上那一行（SIGO-192）排在实例末尾，
-    /// 与格子一起先画。
-    fn record(&self, pass: &mut wgpu::RenderPass<'_>) {
-        let cells = self.cell_count.min(self.instance_count);
-        let above =
-            self.above.start.min(self.instance_count)..self.above.end.min(self.instance_count);
-        pass.set_pipeline(&self.shared.pipeline);
-        pass.set_bind_group(0, &self.bind_group, &[]);
-        pass.set_vertex_buffer(0, self.instances.slice(..));
-        pass.draw(0..4, 0..cells);
-        pass.draw(0..4, above.clone());
-        self.glyphs.draw(pass, Layer::Cells);
-        pass.set_pipeline(&self.shared.pipeline);
-        pass.set_bind_group(0, &self.bind_group, &[]);
-        pass.set_vertex_buffer(0, self.instances.slice(..));
-        pass.draw(0..4, cells..above.start.max(cells));
-        self.glyphs.draw(pass, Layer::Overlay);
-    }
-
-    /// 单画布（SIGO-286）：把这个窗格画进共用画面的一块裁剪区。`clip` 是裁剪区 `[x, y, 宽, 高]`（设备像素，
-    /// 已落在画面内），`origin` 是格子原点相对裁剪区的位置（设备像素）。先铺底色，再画格子、字形与图层；
-    /// 由调用方统一提交。
-    pub fn encode(
+    /// 绘制前准备 uniform 与窗格底色实例：与上次写入完全相同时跳过 `queue.write_buffer`。
+    /// 裁剪区宽或高为 0 时返回 false。
+    pub fn prepare_draw(
         &mut self,
-        encoder: &mut wgpu::CommandEncoder,
-        view: &wgpu::TextureView,
         clip: [u32; 4],
         origin: [f32; 2],
         background: Rgb,
         metrics: &Metrics,
-    ) {
+    ) -> bool {
+        let [_, _, width, height] = clip;
+        if width == 0 || height == 0 {
+            return false;
+        }
+        let viewport = [width as f32, height as f32];
+        let uniforms = Uniforms::build(viewport, origin, self.scroll, metrics);
+        if self.last_uniforms != Some(uniforms) {
+            self.shared
+                .queue
+                .write_buffer(&self.uniforms, 0, bytemuck::bytes_of(&uniforms));
+            self.last_uniforms = Some(uniforms);
+        }
+        let backdrop = backdrop_instance(viewport, origin, background);
+        if self.last_backdrop != Some(backdrop) {
+            self.shared
+                .queue
+                .write_buffer(&self.backdrop, 0, bytemuck::bytes_of(&backdrop));
+            self.last_backdrop = Some(backdrop);
+        }
+        true
+    }
+
+    /// 在调用方已开启的单画布 RenderPass 中录制本窗格：底色 → 格子 → 视口之上行 → 字形 → 光标与图层 → 图层字形。
+    pub fn record_pane(&self, pass: &mut wgpu::RenderPass<'_>, clip: [u32; 4]) {
         let [x, y, width, height] = clip;
         if width == 0 || height == 0 {
             return;
         }
-        let (w, h) = (width as f32, height as f32);
-        self.write_uniforms([w, h], origin, metrics);
-        let backdrop = Instance {
-            rect: [-origin[0], -origin[1], w, h],
-            fg: pack(background, 255),
-            bg: pack(background, 255),
-            flags: SOLID | PINNED,
-            pad: 0,
-        };
-        self.shared
-            .queue
-            .write_buffer(&self.backdrop, 0, bytemuck::bytes_of(&backdrop));
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("terminal pane"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-        pass.set_viewport(x as f32, y as f32, w, h, 0.0, 1.0);
+        pass.set_viewport(x as f32, y as f32, width as f32, height as f32, 0.0, 1.0);
         pass.set_scissor_rect(x, y, width, height);
         pass.set_pipeline(&self.shared.pipeline);
         pass.set_bind_group(0, &self.bind_group, &[]);
         pass.set_vertex_buffer(0, self.backdrop.slice(..));
         pass.draw(0..4, 0..1);
-        self.record(&mut pass);
+
+        let cells = self.cell_count.min(self.instance_count);
+        let above =
+            self.above.start.min(self.instance_count)..self.above.end.min(self.instance_count);
+        let overlay = cells..above.start.max(cells);
+        if cells > 0 || (self.above_active && !above.is_empty()) {
+            pass.set_vertex_buffer(0, self.instances.slice(..));
+            if cells > 0 {
+                pass.draw(0..4, 0..cells);
+            }
+            if self.above_active && !above.is_empty() {
+                pass.draw(0..4, above);
+            }
+        }
+        self.glyphs.draw(pass, Layer::Cells);
+        if !overlay.is_empty() {
+            pass.set_pipeline(&self.shared.pipeline);
+            pass.set_bind_group(0, &self.bind_group, &[]);
+            pass.set_vertex_buffer(0, self.instances.slice(..));
+            pass.draw(0..4, overlay);
+        }
+        self.glyphs.draw(pass, Layer::Overlay);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn uniforms_and_backdrop_normalize_negative_zero_for_caching() {
+        let metrics = Metrics::default();
+        let a = Uniforms::build([100.0, 200.0], [0.0, -0.0], -0.0, &metrics);
+        let b = Uniforms::build([100.0, 200.0], [0.0, 0.0], 0.0, &metrics);
+        assert_eq!(a, b);
+        assert_eq!(bytemuck::bytes_of(&a), bytemuck::bytes_of(&b));
+
+        let bg_a = backdrop_instance([100.0, 200.0], [0.0, 0.0], Rgb(1, 2, 3));
+        let bg_b = backdrop_instance([100.0, 200.0], [-0.0, -0.0], Rgb(1, 2, 3));
+        assert_eq!(bg_a, bg_b);
+        assert_eq!(bytemuck::bytes_of(&bg_a), bytemuck::bytes_of(&bg_b));
     }
 }

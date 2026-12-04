@@ -129,6 +129,7 @@ function newPane(id: number, report: boolean, surface: number): Pane {
     applied: 0,
     applyMs: 0,
     dirty: false,
+    prepared: false,
     failed: false,
     blinkTimer: undefined,
     blinkOn: true,

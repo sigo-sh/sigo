@@ -44,6 +44,7 @@ export function openSurface(id: number, canvas: HTMLCanvasElement, backend: Rend
     pendingSize: undefined,
     placements: [],
     seq: 0,
+    presentedSeq: 0,
     dirty: false,
     failed: false,
   };

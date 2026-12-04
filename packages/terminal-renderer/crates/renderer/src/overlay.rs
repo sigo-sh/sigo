@@ -515,6 +515,18 @@ impl Overlay {
         self.history_rows == 0 && self.cursor_on
     }
 
+    /// 是否存在选区或搜索匹配（两者都为空时热路径可跳过逐格改色检查）。
+    #[inline]
+    pub fn has_restyle(&self) -> bool {
+        self.selection.is_some() || !self.matches.is_empty()
+    }
+
+    /// 是否存在预测回显或预编辑字形。
+    #[inline]
+    pub fn has_overlay_glyphs(&self) -> bool {
+        !self.prediction.is_empty() || !self.preedit.is_empty()
+    }
+
     /// 选中的格子换成选区色；搜索匹配换成匹配色（当前项另一种）；其余原样。选区盖过匹配。
     pub fn restyle(&self, paint: Paint, col: u16, row: u16) -> Paint {
         let colors = match self.selection {

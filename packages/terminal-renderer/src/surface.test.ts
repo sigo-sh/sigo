@@ -269,4 +269,76 @@ describe.each(CONFIGS)("单画布（$backend）", ({ backend }) => {
       draws.restore();
     }
   });
+
+  test("单画布部分脏窗格更新、布局互换与越界裁切无残影错位，且画布按容器步进不按整屏过量分配", async (context) => {
+    if (skip) return context.skip(skip);
+    const { surface, container, a, b } = await mountSurface(backend);
+    const clipA = { x: 20, y: 20, width: 200, height: 100 };
+    const clipB = { x: 300, y: 20, width: 200, height: 100 };
+    const origin = { x: 8, y: 8 };
+    let seq = surface.layout({
+      width: 600,
+      height: 300,
+      panes: [
+        { renderer: a.renderer, clip: clipA, origin },
+        { renderer: b.renderer, clip: clipB, origin },
+      ],
+    });
+    await surface.whenPresented(seq);
+    await expect
+      .poll(async () => near(rgbAt(await shoot(container), 210, 110, container), RED), PAINT)
+      .toBe(true);
+
+    // 600×300 容器按 256 CSS 像素步进取整到 768×512，不再按 window.screen 过量分配。
+    const canvas = container.querySelector<HTMLCanvasElement>("canvas[data-terminal-surface]");
+    expect(canvas?.style.width).toBe("768px");
+    expect(canvas?.style.height).toBe("512px");
+
+    // 同 256 步进内调整容器尺寸不换画布。
+    seq = surface.layout({
+      width: 640,
+      height: 320,
+      panes: [
+        { renderer: a.renderer, clip: clipA, origin },
+        { renderer: b.renderer, clip: clipB, origin },
+      ],
+    });
+    await surface.whenPresented(seq);
+    expect(container.querySelector("canvas[data-terminal-surface]")).toBe(canvas);
+
+    // 只更新 A 的文字，B 完全未脏：A 更新、B 完好无黑块残影、窗格之间仍透明露白底。
+    a.writer.publish(frame(["AAAAAAAA", "BBBBBBBB"]), "");
+    await expect.poll(() => a.renderer.readText(), PAINT).toBe("AAAAAAAA\nBBBBBBBB");
+    await a.renderer.whenRendered(AbortSignal.timeout(5000));
+    let shot = await shoot(container);
+    expect(near(rgbAt(shot, 210, 110, container), RED)).toBe(true);
+    expect(near(rgbAt(shot, 490, 110, container), BLUE)).toBe(true);
+    expect(near(rgbAt(shot, 260, 60, container), 0xffffff)).toBe(true);
+    expect(ink(shot, { x: 28, y: 28, width: 80, height: 40 }, container, RED)).toBeGreaterThan(40);
+    expect(ink(shot, { x: 308, y: 28, width: 60, height: 20 }, container, BLUE)).toBeGreaterThan(
+      20,
+    );
+
+    // 互换 A、B 位置，并将 A 轻微越界裁切，验证旧位置无残影、新位置清晰无错位。
+    seq = surface.layout({
+      width: 600,
+      height: 300,
+      panes: [
+        { renderer: b.renderer, clip: { x: 20, y: 150, width: 200, height: 100 }, origin },
+        { renderer: a.renderer, clip: { x: -10, y: 20, width: 120, height: 100 }, origin },
+      ],
+    });
+    await surface.whenPresented(seq);
+    shot = await shoot(container);
+    // 原右侧 B 位置应完全恢复页面白底，无残影。
+    expect(near(rgbAt(shot, 400, 70, container), 0xffffff)).toBe(true);
+    // 新左下 B 位置为蓝底且有字迹。
+    expect(near(rgbAt(shot, 210, 240, container), BLUE)).toBe(true);
+    expect(ink(shot, { x: 28, y: 158, width: 60, height: 20 }, container, BLUE)).toBeGreaterThan(
+      20,
+    );
+    // 越界裁切的 A 在 x=0..110 内为红底，x=130 外恢复白底。
+    expect(near(rgbAt(shot, 100, 110, container), RED)).toBe(true);
+    expect(near(rgbAt(shot, 130, 110, container), 0xffffff)).toBe(true);
+  });
 });

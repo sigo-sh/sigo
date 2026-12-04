@@ -418,6 +418,12 @@ impl FontStack {
         self.shaped.get(&key).map_or(&[], |entry| &entry.glyphs)
     }
 
+    /// 整形一段并写入调用方复用的 `out` 缓冲，避免热路径上每段 `.to_vec()` 分配。
+    pub fn shape_into(&mut self, face: FaceId, cells: &[(char, u16)], out: &mut Vec<ShapedGlyph>) {
+        out.clear();
+        out.extend_from_slice(self.shape(face, cells));
+    }
+
     fn shape_uncached(&mut self, id: FaceId, cells: &[(char, u16)]) -> Vec<ShapedGlyph> {
         let mut buffer = self.buffer.take().unwrap_or_default();
         for (c, cell) in cells {

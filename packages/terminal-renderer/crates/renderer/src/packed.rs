@@ -7,7 +7,7 @@
 
 use std::fmt;
 
-use crate::grid::{Cell, Color, Cursor, CursorShape, Grid, UnderlineStyle};
+use crate::grid::{Cell, Color, Cursor, CursorShape, Grid, TextKey, UnderlineStyle};
 
 /// 打包行不合规。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -93,6 +93,49 @@ fn extra_codepoints(extras: &[u32], x: usize) -> &[u32] {
     &[]
 }
 
+/// 将一行打包格子原地写进 `grid` 的第 `y` 行（单码点零分配，仅多码点字素簇借用 `scratch`）。
+fn write_packed_row(grid: &mut Grid, y: u16, cells: &[u32], extras: &[u32], scratch: &mut String) {
+    for (x, &[codepoint, fg, bg, style]) in cells.as_chunks::<CELL_WORDS>().0.iter().enumerate() {
+        let width = match (style >> 8) & 3 {
+            1 => 2,
+            2 => 0,
+            _ => 1,
+        };
+        let text = if codepoint == 0 {
+            TextKey::BLANK
+        } else if let Some(first) = char::from_u32(codepoint) {
+            if style & STYLE_GRAPHEME == 0 {
+                TextKey(u32::from(first))
+            } else {
+                let extra = extra_codepoints(extras, x);
+                if extra.is_empty() {
+                    TextKey(u32::from(first))
+                } else {
+                    scratch.clear();
+                    scratch.push(first);
+                    scratch.extend(extra.iter().filter_map(|&cp| char::from_u32(cp)));
+                    grid.intern_text(scratch)
+                }
+            }
+        } else {
+            TextKey::BLANK
+        };
+        grid.set_cell(
+            y,
+            x,
+            Cell {
+                text,
+                width,
+                attrs: (style & 0xff) as u8,
+                underline: UnderlineStyle::from_code((style >> 13) & 7),
+                fg: color(fg),
+                bg: color(bg),
+            },
+        );
+    }
+    grid.mark_row_dirty(y);
+}
+
 /// 写一行打包格子（`cells` 恰好 cols × 4 个 u32，`extras` 是这一行的附加区）。
 pub fn apply_packed_row(
     grid: &mut Grid,
@@ -111,35 +154,73 @@ pub fn apply_packed_row(
             cols * CELL_WORDS
         )));
     }
-    let mut row = Vec::with_capacity(cols);
-    let mut text = String::new();
-    for (x, &[codepoint, fg, bg, style]) in cells.as_chunks::<CELL_WORDS>().0.iter().enumerate() {
-        let width = match (style >> 8) & 3 {
-            1 => 2,
-            2 => 0,
-            _ => 1,
-        };
-        text.clear();
-        if let Some(first) = char::from_u32(codepoint).filter(|_| codepoint != 0) {
-            text.push(first);
-            if style & STYLE_GRAPHEME != 0 {
-                text.extend(
-                    extra_codepoints(extras, x)
-                        .iter()
-                        .filter_map(|&extra| char::from_u32(extra)),
-                );
+    let mut scratch = String::new();
+    write_packed_row(grid, y, cells, extras, &mut scratch);
+    Ok(())
+}
+
+/// 批量写多行打包格子：
+/// - `rows`：行号列表（长度为 N）；
+/// - `cells`：N 行紧密拼接的打包格子（共 `N * cols * 4` 个 u32）；
+/// - `extras`：所有带附加区行的紧凑拼接；
+/// - `extra_spans`：空切片表示全部行无附加区；否则长度为 `N * 2`，每行一对 `[offset, len]`。
+///
+/// 先整批校验长度与边界，全部合法后原地写入，不合规时保持网格不变并返回错误。
+pub fn apply_packed_rows(
+    grid: &mut Grid,
+    rows: &[u16],
+    cells: &[u32],
+    extras: &[u32],
+    extra_spans: &[u32],
+) -> Result<(), RowError> {
+    let cols = usize::from(grid.cols());
+    let row_words = cols * CELL_WORDS;
+    let expected_cells = rows.len().saturating_mul(row_words);
+    if cells.len() != expected_cells {
+        return Err(RowError(format!(
+            "批量 {} 行有 {} 个字，应为 {expected_cells}",
+            rows.len(),
+            cells.len()
+        )));
+    }
+    if !extra_spans.is_empty() && extra_spans.len() != rows.len() * 2 {
+        return Err(RowError(format!(
+            "附加区索引长度 {} 与 {} 行不符",
+            extra_spans.len(),
+            rows.len()
+        )));
+    }
+    let total_rows = grid.rows();
+    for (index, &y) in rows.iter().enumerate() {
+        if y >= total_rows {
+            return Err(RowError(format!("行号 {y} 超出 {total_rows} 行")));
+        }
+        if !extra_spans.is_empty() {
+            let offset = extra_spans[index * 2] as usize;
+            let len = extra_spans[index * 2 + 1] as usize;
+            let end = offset
+                .checked_add(len)
+                .ok_or_else(|| RowError(format!("第 {y} 行附加区索引溢出")))?;
+            if end > extras.len() {
+                return Err(RowError(format!(
+                    "第 {y} 行附加区区间 {offset}..{end} 超出 {}",
+                    extras.len()
+                )));
             }
         }
-        row.push(Cell {
-            text: grid.intern_text(&text),
-            width,
-            attrs: (style & 0xff) as u8,
-            underline: UnderlineStyle::from_code((style >> 13) & 7),
-            fg: color(fg),
-            bg: color(bg),
-        });
     }
-    grid.put_row(y, &row);
+    let mut scratch = String::new();
+    for (index, &y) in rows.iter().enumerate() {
+        let cell_slice = &cells[index * row_words..(index + 1) * row_words];
+        let extra_slice = if extra_spans.is_empty() {
+            &[][..]
+        } else {
+            let offset = extra_spans[index * 2] as usize;
+            let len = extra_spans[index * 2 + 1] as usize;
+            &extras[offset..offset + len]
+        };
+        write_packed_row(grid, y, cell_slice, extra_slice, &mut scratch);
+    }
     Ok(())
 }
 

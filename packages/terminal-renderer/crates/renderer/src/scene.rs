@@ -12,7 +12,7 @@ use bytemuck::{Pod, Zeroable};
 use crate::atlas::{Atlas, AtlasFull, Rasterizer};
 use crate::color::{Paint, Rgb, Theme};
 use crate::font::FontStack;
-use crate::glyphs::{self, GlyphInstance};
+use crate::glyphs::{self, GlyphInstance, GlyphScratch};
 use crate::grid::{Cell, Grid, UnderlineStyle, attrs};
 use crate::overlay::Overlay;
 
@@ -134,8 +134,12 @@ pub struct Update {
     pub resized: bool,
     /// 变了的实例区间（已合并相邻区间）。
     pub ranges: Vec<Range<usize>>,
-    /// 字形实例变了，GPU 侧整组重传。
+    /// 屏幕字形实例有变化（数量或内容变了），GPU 侧按 [`Self::glyph_ranges`] 增量上传。
     pub glyphs: bool,
+    /// 屏幕字形实例中需要写入 GPU 的区间（已合并相邻区间）。
+    pub glyph_ranges: Vec<Range<usize>>,
+    /// 交互图层字形（预编辑 / 预测回显）有变化，需要重新上传。
+    pub overlay_glyphs: bool,
 }
 
 /// 场景构建要的全部输入。
@@ -156,15 +160,30 @@ pub struct Scene {
     instances: Vec<Instance>,
     /// 每行的字形实例；`glyphs` 是按行拼起来的整组。
     row_glyphs: Vec<Vec<GlyphInstance>>,
+    /// 每行字形在 `glyphs` 里的起始偏移与长度，用于增量覆盖与局部上传。
+    row_glyph_offsets: Vec<usize>,
+    row_glyph_lens: Vec<usize>,
     glyphs: Vec<GlyphInstance>,
-    /// 图层之上的字形（预编辑串）：每帧重建，画在图层实例之后。
+    /// 图层之上的字形（预编辑串）：内容变化时才重传，画在图层实例之后。
     overlay_glyphs: Vec<GlyphInstance>,
+    next_overlay_glyphs: Vec<GlyphInstance>,
     cols: u16,
     rows: u16,
     /// 交互图层占的实例槽（排在光标之后；按需倍增，见 [`Overlay::layer_len`]）。
     layer: usize,
     /// 亚行滚动时视口之上那一行的字形（SIGO-192）；格子实例在 [`Self::above_range`]。
     above_glyphs: Vec<GlyphInstance>,
+    /// 视口之上那一行当前是否处于非空激活状态（非亚行滚动时跳过每帧清零与上传）。
+    above_active: bool,
+    /// 预计算的每列设备像素边界，避免每格重复浮点乘法与取整。
+    col_edges: Vec<f32>,
+    col_edges_metrics: Option<Metrics>,
+    /// 光标 + 交互图层实例暂存区，用于检测是否变化。
+    cursor_layer_scratch: Vec<Instance>,
+    /// 本帧重建过的行号（复用缓冲）。
+    dirty_rows: Vec<usize>,
+    /// 复用的字形构建临时工作区。
+    glyph_scratch: GlyphScratch,
 }
 
 impl Scene {
@@ -188,13 +207,38 @@ impl Scene {
         self.instances.len() - usize::from(self.cols)..self.instances.len()
     }
 
-    /// 图层之上的字形实例（预编辑串，SIGO-185），每帧都重传。
+    /// 视口之上那一行当前是否需要绘制（非亚行滚动时可跳过空 draw call）。
+    pub fn above_active(&self) -> bool {
+        self.above_active
+    }
+
+    /// 图层之上的字形实例（预编辑串，SIGO-185），变化时重传。
     pub fn overlay_glyphs(&self) -> &[GlyphInstance] {
         &self.overlay_glyphs
     }
 
-    fn build_overlay_glyphs(&mut self, grid: &Grid, inputs: &mut Inputs<'_>) {
-        self.overlay_glyphs.clear();
+    fn ensure_col_edges(&mut self, metrics: Metrics) {
+        let needed = usize::from(self.cols) + 3;
+        if self.col_edges_metrics == Some(metrics) && self.col_edges.len() >= needed {
+            return;
+        }
+        self.col_edges.clear();
+        self.col_edges.reserve(needed);
+        for index in 0..needed {
+            self.col_edges.push(metrics.column_edge(index) as f32);
+        }
+        self.col_edges_metrics = Some(metrics);
+    }
+
+    fn build_overlay_glyphs(&mut self, grid: &Grid, inputs: &mut Inputs<'_>) -> bool {
+        if !inputs.overlay.has_overlay_glyphs() {
+            if self.overlay_glyphs.is_empty() {
+                return false;
+            }
+            self.overlay_glyphs.clear();
+            return true;
+        }
+        self.next_overlay_glyphs.clear();
         let overlay = inputs.overlay;
         let theme = inputs.theme;
         // 预测回显（SIGO-191）在下、预编辑在上。
@@ -210,7 +254,8 @@ impl Scene {
                 (cell.col, cell.row, cell.width),
                 paint,
                 inputs,
-                &mut self.overlay_glyphs,
+                &mut self.glyph_scratch,
+                &mut self.next_overlay_glyphs,
             );
         }
         for (cell, color) in overlay.preedit_glyphs(grid, theme) {
@@ -226,9 +271,15 @@ impl Scene {
                 (cell.col, cell.row, cell.width),
                 paint,
                 inputs,
-                &mut self.overlay_glyphs,
+                &mut self.glyph_scratch,
+                &mut self.next_overlay_glyphs,
             );
         }
+        if self.next_overlay_glyphs == self.overlay_glyphs {
+            return false;
+        }
+        std::mem::swap(&mut self.overlay_glyphs, &mut self.next_overlay_glyphs);
+        true
     }
 
     /// 按网格的脏行重建实例，清掉网格的脏标记。
@@ -248,46 +299,144 @@ impl Scene {
                 + self.layer
                 + usize::from(self.cols);
             self.instances = vec![Instance::default(); count];
-            self.row_glyphs = vec![Vec::new(); usize::from(self.rows)];
+            let rows = usize::from(self.rows);
+            self.row_glyphs = vec![Vec::new(); rows];
+            self.row_glyph_offsets = vec![0; rows];
+            self.row_glyph_lens = vec![0; rows];
+            self.glyphs.clear();
+            self.above_glyphs.clear();
+            self.above_active = false;
             grid.invalidate();
             update.resized = true;
         }
+        self.ensure_col_edges(inputs.metrics);
+        let mut full_glyph_rebuild = update.resized;
+        self.dirty_rows.clear();
         if self.rebuild_rows(grid, inputs, &mut update.ranges).is_err() {
             // 图集到了上限：回收（清空），按当前屏幕整屏重建一次，只留下还在用的字形；
             // 一屏的字形都放不下时（极端情况）放不下的就不画。
             inputs.atlas.reset();
             grid.invalidate();
             update.ranges.clear();
+            self.dirty_rows.clear();
+            full_glyph_rebuild = true;
             let _ = self.rebuild_rows(grid, inputs, &mut update.ranges);
         }
-        let rebuilt = !update.ranges.is_empty();
+        let rebuilt = !self.dirty_rows.is_empty();
+        let mut above_changed = false;
+        let mut above_len_changed = false;
         if rebuilt {
             // 格子有重建（含整屏失效）时顶上那一行跟着重建：它只在历史变了时变，历史变了会整屏失效。
+            let prev_above_len = self.above_glyphs.len();
+            let prev_above_active = self.above_active;
             let _ = self.build_above(grid, inputs);
-            self.glyphs.clear();
-            for row in &self.row_glyphs {
-                self.glyphs.extend_from_slice(row);
-            }
-            self.glyphs.extend_from_slice(&self.above_glyphs);
+            above_changed = prev_above_active || self.above_active;
+            above_len_changed = self.above_glyphs.len() != prev_above_len;
+            self.sync_glyphs(
+                full_glyph_rebuild,
+                above_changed,
+                above_len_changed,
+                &mut update.glyph_ranges,
+            );
             update.glyphs = true;
         }
         let cursor_start = usize::from(self.cols) * usize::from(self.rows);
-        self.build_cursor(grid, inputs, cursor_start);
-        let layer_start = cursor_start + CURSOR_INSTANCES;
         let layer_end = self.above_range().start;
+        let cursor_layer_len = layer_end - cursor_start;
+        self.cursor_layer_scratch
+            .resize(cursor_layer_len, Instance::default());
+        Self::build_cursor(
+            grid,
+            inputs,
+            &mut self.cursor_layer_scratch[..CURSOR_INSTANCES],
+        );
         inputs.overlay.build(
-            &mut self.instances[layer_start..layer_end],
+            &mut self.cursor_layer_scratch[CURSOR_INSTANCES..],
             grid,
             inputs.theme,
             inputs.metrics,
         );
-        self.build_overlay_glyphs(grid, inputs);
-        push_range(&mut update.ranges, cursor_start..layer_end);
-        if rebuilt {
+        let cursor_layer_changed = update.resized
+            || self.instances[cursor_start..layer_end] != self.cursor_layer_scratch[..];
+        if cursor_layer_changed {
+            self.instances[cursor_start..layer_end].copy_from_slice(&self.cursor_layer_scratch);
+            push_range(&mut update.ranges, cursor_start..layer_end);
+        }
+        update.overlay_glyphs = self.build_overlay_glyphs(grid, inputs) || update.resized;
+        if rebuilt && (above_changed || above_len_changed) {
             push_range(&mut update.ranges, self.above_range());
         }
         grid.clear_dirty();
         update
+    }
+
+    fn sync_glyphs(
+        &mut self,
+        full_rebuild: bool,
+        above_changed: bool,
+        above_len_changed: bool,
+        out_ranges: &mut Vec<Range<usize>>,
+    ) {
+        if full_rebuild {
+            self.glyphs.clear();
+            for (y, row) in self.row_glyphs.iter().enumerate() {
+                self.row_glyph_offsets[y] = self.glyphs.len();
+                self.row_glyph_lens[y] = row.len();
+                self.glyphs.extend_from_slice(row);
+            }
+            self.glyphs.extend_from_slice(&self.above_glyphs);
+            if !self.glyphs.is_empty() {
+                push_range(out_ranges, 0..self.glyphs.len());
+            }
+            return;
+        }
+        let first_shifted = self
+            .dirty_rows
+            .iter()
+            .copied()
+            .find(|&y| self.row_glyphs[y].len() != self.row_glyph_lens[y]);
+        for &y in &self.dirty_rows {
+            if first_shifted.is_some_and(|start| y >= start) {
+                break;
+            }
+            let offset = self.row_glyph_offsets[y];
+            let len = self.row_glyphs[y].len();
+            if len > 0 {
+                self.glyphs[offset..offset + len].copy_from_slice(&self.row_glyphs[y]);
+                push_range(out_ranges, offset..offset + len);
+            }
+        }
+        if let Some(start_row) = first_shifted {
+            let base = self.row_glyph_offsets[start_row];
+            self.glyphs.truncate(base);
+            for y in start_row..self.row_glyphs.len() {
+                self.row_glyph_offsets[y] = self.glyphs.len();
+                self.row_glyph_lens[y] = self.row_glyphs[y].len();
+                self.glyphs.extend_from_slice(&self.row_glyphs[y]);
+            }
+            self.glyphs.extend_from_slice(&self.above_glyphs);
+            if base < self.glyphs.len() {
+                push_range(out_ranges, base..self.glyphs.len());
+            }
+            return;
+        }
+        if above_len_changed {
+            let base = self
+                .row_glyph_offsets
+                .last()
+                .copied()
+                .zip(self.row_glyph_lens.last().copied())
+                .map_or(0, |(offset, len)| offset + len);
+            self.glyphs.truncate(base);
+            self.glyphs.extend_from_slice(&self.above_glyphs);
+            if base < self.glyphs.len() {
+                push_range(out_ranges, base..self.glyphs.len());
+            }
+        } else if above_changed && !self.above_glyphs.is_empty() {
+            let base = self.glyphs.len() - self.above_glyphs.len();
+            self.glyphs[base..].copy_from_slice(&self.above_glyphs);
+            push_range(out_ranges, base..self.glyphs.len());
+        }
     }
 
     fn rebuild_rows(
@@ -305,34 +454,45 @@ impl Scene {
             let start = usize::from(y) * cols;
             self.build_row(grid, y, inputs, start);
             let row = &mut self.row_glyphs[usize::from(y)];
-            if let Err(full) = glyphs::build_row(grid, y, inputs, row) {
+            if let Err(full) = glyphs::build_row(grid, y, inputs, &mut self.glyph_scratch, row) {
                 failed = Err(full);
             }
+            self.dirty_rows.push(usize::from(y));
             push_range(ranges, start..start + cols);
         }
         failed
     }
 
-    /// 亚行滚动时视口之上那一行（SIGO-192）：按第 0 行排好再整体上移一行，不套选区色。没有时清空。
+    /// 亚行滚动时视口之上那一行（SIGO-192）：按第 0 行排好再整体上移一行，不套选区色。没有时仅从激活态退出时清空。
     fn build_above(&mut self, grid: &Grid, inputs: &mut Inputs<'_>) -> Result<(), AtlasFull> {
         let start = self.above_range().start;
         let cols = usize::from(self.cols);
-        self.above_glyphs.clear();
         let Some(row) = inputs.overlay.above_row(grid) else {
-            self.instances[start..start + cols].fill(Instance::default());
+            if self.above_active {
+                self.instances[start..start + cols].fill(Instance::default());
+                self.above_glyphs.clear();
+                self.above_active = false;
+            }
             return Ok(());
         };
+        self.above_active = true;
         let height = (inputs.metrics.row_edge(1) - inputs.metrics.row_edge(0)) as f32;
         self.fill_row(row, 0, None, inputs, start);
         for slot in &mut self.instances[start..start + cols] {
             slot.rect[1] -= height;
         }
-        let mut glyphs = Vec::new();
-        let result = glyphs::build_cells(grid, row, 0, false, inputs, &mut glyphs);
-        for glyph in &mut glyphs {
+        let result = glyphs::build_cells(
+            grid,
+            row,
+            0,
+            false,
+            inputs,
+            &mut self.glyph_scratch,
+            &mut self.above_glyphs,
+        );
+        for glyph in &mut self.above_glyphs {
             glyph.rect[1] -= height;
         }
-        self.above_glyphs = glyphs;
         result
     }
 
@@ -352,17 +512,17 @@ impl Scene {
     ) {
         let top = inputs.metrics.row_edge(usize::from(y)) as f32;
         let bottom = inputs.metrics.row_edge(usize::from(y) + 1) as f32;
-        let row = Some(row);
+        let height = bottom - top;
+        let restyle_row = restyle.filter(|_| inputs.overlay.has_restyle());
         for x in 0..self.cols {
-            let cell = row
-                .and_then(|row| row.get(usize::from(x)))
-                .unwrap_or(&Cell::BLANK);
-            let slot = &mut self.instances[start + usize::from(x)];
+            let col = usize::from(x);
+            let cell = row.get(col).unwrap_or(&Cell::BLANK);
+            let slot = &mut self.instances[start + col];
             if cell.width == 0 {
                 *slot = Instance::default();
                 continue;
             }
-            let paint = match restyle {
+            let paint = match restyle_row {
                 Some(y) => inputs.overlay.restyle(inputs.theme.paint(cell), x, y),
                 None => inputs.theme.paint(cell),
             };
@@ -382,14 +542,11 @@ impl Scene {
                     instance_flags |= flags::STRIKE;
                 }
             }
-            // 格子按取整后的格线铺：相邻格不重叠、不留缝。
-            let left = inputs.metrics.column_edge(usize::from(x)) as f32;
-            let right = inputs
-                .metrics
-                .column_edge(usize::from(x) + usize::from(cell.width))
-                as f32;
+            // 格子按预计算取整格线铺：相邻格不重叠、不留缝。
+            let left = self.col_edges[col];
+            let right = self.col_edges[col + usize::from(cell.width)];
             *slot = Instance {
-                rect: [left, top, right - left, bottom - top],
+                rect: [left, top, right - left, height],
                 fg: pack(paint.text, paint.coverage),
                 bg: pack(paint.background, 255),
                 flags: instance_flags,
@@ -398,11 +555,10 @@ impl Scene {
         }
     }
 
-    fn build_cursor(&mut self, grid: &Grid, inputs: &Inputs<'_>, start: usize) {
+    fn build_cursor(grid: &Grid, inputs: &Inputs<'_>, slots: &mut [Instance]) {
         let visible = grid.cursor().visible;
         // 有预测回显时光标画在最后一个预测字之后（SIGO-191）。
         let (cursor_x, cursor_y) = inputs.overlay.cursor_position(grid);
-        let slots = &mut self.instances[start..start + CURSOR_INSTANCES];
         slots.fill(Instance::default());
         if !visible
             || !inputs.overlay.cursor_shown()
@@ -419,26 +575,30 @@ impl Scene {
         } = inputs.metrics;
         let x = f32::from(cursor_x) * cell_width;
         let y = f32::from(cursor_y) * cell_height;
-        // CSS 像素的矩形；放进实例时乘 DPR。
-        let rects: Vec<[f32; 4]> = if inputs.cursor.focused {
-            vec![match inputs.cursor.style {
+        // CSS 像素的矩形；栈数组零分配，放进实例时乘 DPR。
+        let (rects, count): ([[f32; 4]; CURSOR_INSTANCES], usize) = if inputs.cursor.focused {
+            let rect = match inputs.cursor.style {
                 CursorStyle::Block => [x, y, cell_width, cell_height],
                 CursorStyle::Underline => {
                     let thickness = (cell_height * 0.15).floor().max(2.0);
                     [x, y + cell_height - thickness, cell_width, thickness]
                 }
                 CursorStyle::Bar => [x, y, (cell_width * 0.15).floor().max(2.0), cell_height],
-            }]
+            };
+            ([rect, [0.0; 4], [0.0; 4], [0.0; 4]], 1)
         } else {
-            vec![
-                [x, y, cell_width, 1.0],
-                [x, y + cell_height - 1.0, cell_width, 1.0],
-                [x, y + 1.0, 1.0, cell_height - 2.0],
-                [x + cell_width - 1.0, y + 1.0, 1.0, cell_height - 2.0],
-            ]
+            (
+                [
+                    [x, y, cell_width, 1.0],
+                    [x, y + cell_height - 1.0, cell_width, 1.0],
+                    [x, y + 1.0, 1.0, cell_height - 2.0],
+                    [x + cell_width - 1.0, y + 1.0, 1.0, cell_height - 2.0],
+                ],
+                4,
+            )
         };
         let color = pack(inputs.theme.cursor, 255);
-        for (slot, rect) in slots.iter_mut().zip(rects) {
+        for (slot, rect) in slots.iter_mut().zip(&rects[..count]) {
             *slot = Instance {
                 rect: rect.map(|value| value * dpr),
                 fg: color,

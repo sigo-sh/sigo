@@ -3,7 +3,7 @@
 import type { WebRenderer } from "#wasm";
 
 import type { RendererOverlay } from "./contract.ts";
-import { sharedDevice } from "./worker-device.ts";
+import { resolvedSharedDevice, sharedDevice } from "./worker-device.ts";
 import { fail, messageOf, panes, post, surfaces } from "./worker-panes.ts";
 import type { Pane, Surface } from "./worker-panes.ts";
 import { pullScreen, screenChanged } from "./worker-screen.ts";
@@ -15,9 +15,12 @@ import { pullScreen, screenChanged } from "./worker-screen.ts";
 const IMMEDIATE_AFTER_MS = 1000 / 120;
 
 const NONE = new Uint32Array(0);
+const NONE_F32 = new Float32Array(0);
 
 let scheduled = false;
 let lastDraw = Number.NEGATIVE_INFINITY;
+/** 无 report 帧的异步 GPU 错误监视是否已在途（去重，避免每帧堆叠 onSubmittedWorkDone）。 */
+let errorWatchInFlight = false;
 
 export function nextFrame(callback: () => void): void {
   requestAnimationFrame(callback);
@@ -49,7 +52,7 @@ function applyOverlay(target: WebRenderer, overlay: RendererOverlay) {
           scrollbar.opacity,
           scrollbar.scrolled ? 1 : 0,
         )
-      : new Float32Array(0),
+      : NONE_F32,
     preedit?.cells ?? NONE,
     preedit?.text ?? "",
   );
@@ -115,91 +118,142 @@ export function answerReads(pane: Pane): void {
   }
 }
 
+function paneNeedsPrepare(pane: Pane, renderer: WebRenderer, isDirty: boolean): boolean {
+  return (
+    !pane.prepared ||
+    isDirty ||
+    pane.pending.length > 0 ||
+    (pane.screen !== undefined && screenChanged(pane.screen)) ||
+    renderer.glyphsStale()
+  );
+}
+
+/** 仅对本帧有内容变化、未初始化或图集失效的窗格拉屏并 prepare；未脏的在屏窗格完全跳过。 */
+function prepareSurfacePanes(
+  surface: Surface,
+  placedIds: ReadonlySet<number>,
+  dirtySet: ReadonlySet<Pane>,
+) {
+  const prepared: Pane[] = [];
+  let atlasReset = false;
+  let placedPrepared = false;
+  for (const pane of panes.values()) {
+    const renderer = pane.renderer;
+    if (pane.surface !== surface.id || !renderer || pane.failed) continue;
+    const inLayout = placedIds.has(pane.id);
+    const isDirty = dirtySet.has(pane);
+    if (!inLayout && !isDirty) continue;
+    if (!paneNeedsPrepare(pane, renderer, isDirty)) continue;
+    try {
+      pullContent(pane, renderer);
+      if (renderer.prepare()) atlasReset = true;
+      pane.prepared = true;
+      prepared.push(pane);
+      if (inLayout) placedPrepared = true;
+    } catch (error) {
+      fail(pane, error);
+    }
+  }
+  if (!atlasReset) return { prepared, placedPrepared };
+  // 共用图集在本帧装满并清空过：同一画布上所有受影响窗格须补一次 prepare。
+  const preparedSet = new Set(prepared);
+  for (const pane of panes.values()) {
+    const renderer = pane.renderer;
+    if (pane.surface !== surface.id || !renderer || pane.failed) continue;
+    const inLayout = placedIds.has(pane.id);
+    if (!inLayout && !preparedSet.has(pane)) continue;
+    try {
+      if (!renderer.glyphsStale()) continue;
+      renderer.prepare();
+      pane.prepared = true;
+      if (!preparedSet.has(pane)) {
+        preparedSet.add(pane);
+        prepared.push(pane);
+      }
+      if (inLayout) placedPrepared = true;
+    } catch (error) {
+      fail(pane, error);
+    }
+  }
+  return { prepared, placedPrepared };
+}
+
 /**
- * 画一块单画布（SIGO-286）：先给画面上的窗格建场景（有新内容的、以及这一帧要画的），共用图集在这期间被清空过的
- * 再建一次；然后清成透明，按 layout 把要画的窗格画进各自的裁剪区，一次提交。不在 layout 里的窗格照常收内容、
- * 建场景（准备槽、后台标签），只是不画。layout 没变、画着的窗格也都没有新内容时（只有后台窗格在刷屏）不重画、
- * 不提交（SIGO-296）：画布上是同一幅画面，重画只白占 GPU 与合成。
+ * 画一块单画布（SIGO-286 / SIGO-296 / SIGO-324）：只对本帧脏或图集失效的窗格建场景，跳过未脏在屏窗格的 prepare；
+ * 若仅有后台隐藏窗格脏（未在 layout 中且布局未变），照常收内容建场景供读屏，但跳过前台画布的 GPU 提交。
  */
 function drawSurface(
   surface: Surface,
   dirtyPanes: readonly Pane[],
+  surfaceDirty: boolean,
   drawn: Drawn[],
-  layoutChanged: boolean,
 ) {
   const target = surface.target;
   if (!target || surface.failed) return;
   const begin = performance.now();
-  const placed = new Set(surface.placements.map((placement) => placement.pane));
-  const repaint = layoutChanged || dirtyPanes.some((pane) => placed.has(pane.id));
-  const members = [...panes.values()].filter(
-    (pane) =>
-      pane.surface === surface.id &&
-      pane.renderer &&
-      !pane.failed &&
-      ((repaint && placed.has(pane.id)) || dirtyPanes.includes(pane)),
-  );
-  const prepared: Pane[] = [];
-  for (const pane of members) {
-    const renderer = pane.renderer;
-    if (!renderer) continue;
+  const placedIds = new Set(surface.placements.map((placement) => placement.pane));
+  const dirtySet = new Set(dirtyPanes);
+  const { prepared, placedPrepared } = prepareSurfacePanes(surface, placedIds, dirtySet);
+  const needPresent = surfaceDirty || surface.presentedSeq < surface.seq || placedPrepared;
+
+  if (needPresent) {
     try {
-      pullContent(pane, renderer);
-      renderer.prepare();
-      prepared.push(pane);
+      if (!target.begin()) {
+        // WebGL2 画布过期：下一帧再画。
+        nextFrame(() => markSurfaceDirty(surface));
+        return;
+      }
+      for (const placement of surface.placements) {
+        const pane = panes.get(placement.pane);
+        const renderer = pane?.renderer;
+        if (!pane || !renderer || pane.failed || pane.surface !== surface.id) continue;
+        target.drawPane(
+          renderer,
+          placement.x,
+          placement.y,
+          placement.width,
+          placement.height,
+          placement.originX,
+          placement.originY,
+        );
+      }
+      target.finish();
+      surface.presentedSeq = surface.seq;
     } catch (error) {
-      fail(pane, error);
-    }
-  }
-  for (const pane of prepared) {
-    try {
-      if (pane.renderer?.glyphsStale()) pane.renderer.prepare();
-    } catch (error) {
-      fail(pane, error);
-    }
-  }
-  if (!repaint) {
-    const renderMs = performance.now() - begin;
-    for (const pane of prepared) {
-      if (pane.renderer && !pane.failed) drawn.push(drawnItem(pane, renderMs));
-    }
-    return;
-  }
-  try {
-    if (!target.begin()) {
-      // WebGL2 画布过期：下一帧再画。
-      nextFrame(() => markSurfaceDirty(surface));
+      surface.failed = true;
+      for (const pane of panes.values()) {
+        if (
+          pane.surface === surface.id &&
+          !pane.failed &&
+          (placedIds.has(pane.id) || dirtySet.has(pane))
+        ) {
+          fail(pane, error);
+        }
+      }
+      console.error(`单画布绘制失败：${messageOf(error)}`);
       return;
     }
+  }
+
+  const renderMs = performance.now() - begin;
+  const settled = new Set<Pane>(prepared);
+  if (surfaceDirty) {
     for (const placement of surface.placements) {
       const pane = panes.get(placement.pane);
-      const renderer = pane?.renderer;
-      if (!pane || !renderer || pane.failed || pane.surface !== surface.id) continue;
-      target.drawPane(
-        renderer,
-        placement.x,
-        placement.y,
-        placement.width,
-        placement.height,
-        placement.originX,
-        placement.originY,
-      );
+      if (pane?.report && pane.renderer && !pane.failed && pane.surface === surface.id) {
+        settled.add(pane);
+      }
     }
-    target.finish();
-  } catch (error) {
-    surface.failed = true;
-    for (const pane of members) fail(pane, error);
-    console.error(`单画布绘制失败：${messageOf(error)}`);
-    return;
   }
-  const renderMs = performance.now() - begin;
-  for (const pane of prepared) {
+  for (const pane of settled) {
     if (pane.renderer && !pane.failed) drawn.push(drawnItem(pane, renderMs));
   }
-  post({ kind: "presented", surface: surface.id, seq: surface.seq, drawMs: renderMs });
+  if (needPresent) {
+    post({ kind: "presented", surface: surface.id, seq: surface.seq, drawMs: renderMs });
+  }
 }
 
-/** 一个绘制批次：画全部有新内容的单画布，等 GPU 做完后逐个报耗时。 */
+/** 一个绘制批次：画全部有新内容的单画布（共用 WebGPU 设备合并单次 submit），再结算错误与耗时。 */
 function drawAll() {
   scheduled = false;
   const begin = performance.now();
@@ -215,16 +269,52 @@ function drawAll() {
     onSurfaces.set(pane.surface, list);
     answered.push(pane);
   }
-  for (const surface of surfaces.values()) {
-    const dirtyPanes = onSurfaces.get(surface.id) ?? [];
-    if (!surface.dirty && !dirtyPanes.length) continue;
-    const layoutChanged = surface.dirty;
-    surface.dirty = false;
-    drawSurface(surface, dirtyPanes, drawn, layoutChanged);
+  const device = resolvedSharedDevice();
+  device?.beginBatch();
+  try {
+    for (const surface of surfaces.values()) {
+      const dirtyPanes = onSurfaces.get(surface.id) ?? [];
+      if (!surface.dirty && !dirtyPanes.length && surface.presentedSeq >= surface.seq) continue;
+      const surfaceDirty = surface.dirty;
+      surface.dirty = false;
+      drawSurface(surface, dirtyPanes, surfaceDirty, drawn);
+    }
+  } finally {
+    device?.endBatch();
   }
   for (const pane of answered) answerReads(pane);
   if (!drawn.length) return;
-  void settleBatch(drawn, begin);
+  if (drawn.some((item) => item.pane.report)) {
+    void settleBatch(drawn, begin);
+  } else {
+    checkNoReportErrors(drawn);
+  }
+}
+
+/** 无 report 窗格时的轻量错误检查：同步读取错误，WebGPU 仅保持单个去重的异步监视，不每帧堆叠 onSubmittedWorkDone。 */
+function checkNoReportErrors(drawn: readonly Drawn[]) {
+  const shared = resolvedSharedDevice();
+  const deviceError = shared?.takeError();
+  for (const { pane } of drawn) {
+    if (!panes.has(pane.id)) continue;
+    const error = deviceError ?? (shared ? undefined : pane.renderer?.takeError());
+    if (error) fail(pane, new Error(`GPU 报错：${error}`));
+  }
+  if (!shared || errorWatchInFlight) return;
+  errorWatchInFlight = true;
+  void shared
+    .gpuIdle()
+    .then(
+      () => shared.takeError(),
+      (error: unknown) => messageOf(error),
+    )
+    .then((error) => {
+      errorWatchInFlight = false;
+      if (!error) return;
+      for (const pane of panes.values()) {
+        if (!pane.failed) fail(pane, new Error(`GPU 报错：${error}`));
+      }
+    });
 }
 
 /** 单画布布局变了：整块重画。 */

@@ -243,10 +243,24 @@ impl Grid {
     }
 
     /// 整行替换（SAB 输入）；调用方保证 `y` 在范围内、`cells` 恰好 cols 格。
+    #[allow(dead_code)]
     pub(crate) fn put_row(&mut self, y: u16, cells: &[Cell]) {
         let cols = usize::from(self.cols);
         let start = usize::from(y) * cols;
         self.cells[start..start + cols].copy_from_slice(cells);
+        self.dirty[usize::from(y)] = true;
+    }
+
+    /// 原地写一格到第 `y` 行第 `x` 列（调用方保证行列在范围内）；用于打包行零分配写入。
+    #[inline]
+    pub(crate) fn set_cell(&mut self, y: u16, x: usize, cell: Cell) {
+        let index = usize::from(y) * usize::from(self.cols) + x;
+        self.cells[index] = cell;
+    }
+
+    /// 标记第 `y` 行为脏（调用方保证行号在范围内）。
+    #[inline]
+    pub(crate) fn mark_row_dirty(&mut self, y: u16) {
         self.dirty[usize::from(y)] = true;
     }
 

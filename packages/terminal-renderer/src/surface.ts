@@ -1,8 +1,8 @@
 // 单画布的主线程一侧（ADR-0028，SIGO-286）：主区全部窗格画在同一块画布、同一个 GPU 上下文上，渲染模块在主线程
 // 提交（与 DOM 同一帧上屏）。
-// - 画布：一块 `<canvas>` 铺在调用方给的容器左上角，pointer-events: none，窗格之外透明。像素尺寸按「容器与屏幕
-//   中较大者，取整到 256 CSS 像素」定，只在变大或 DPR 变了时换（WebGPU 换画布、WebGL2 改尺寸）：拖窗口、拖分隔线时
-//   画布从不改尺寸，不会出现 CSS 尺寸与像素尺寸对不上的拉伸帧。
+// - 画布：一块 `<canvas>` 铺在调用方给的容器左上角，pointer-events: none，窗格之外透明。像素尺寸按容器尺寸向上取整到
+//   256 CSS 像素定，只在变大或 DPR 变了时换（WebGPU 换画布、WebGL2 改尺寸）：拖分隔线与缩小窗口时画布从不改尺寸，
+//   既避免拉伸帧，也不按整块显示器过量分配纹理像素。
 // - 布局：调用方（工作台的布局引擎）每次重排整份给出这一帧要画的窗格与位置，渲染模块收到即画；不在其中的窗格照常
 //   收内容、不画。
 // - 窗格：每个窗格一个渲染器（满足 @sigo/terminal-view 的 ExternalTerminalRenderer），attach 时不建画布，只在容器里
@@ -141,8 +141,8 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
     if (!container || !backend || disposed) return;
     const dpr = window.devicePixelRatio || 1;
     const wanted = {
-      width: roundUp(Math.max(width, window.screen?.width ?? 0)),
-      height: roundUp(Math.max(height, window.screen?.height ?? 0)),
+      width: roundUp(width),
+      height: roundUp(height),
     };
     if (size && size.dpr === dpr && size.width >= width && size.height >= height) return;
     const next = {

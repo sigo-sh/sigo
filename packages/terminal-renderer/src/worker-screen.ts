@@ -17,6 +17,33 @@ export interface PaneScreen {
 
 /** info 槽位（与 @sigo/terminal-vt 的 layout.ts INFO 一致）。 */
 const INFO = { cursorX: 4, cursorY: 5, cursorFlags: 6, cursorStyle: 7, modes: 8 } as const;
+const EMPTY_U32 = new Uint32Array(0);
+const EXTRA_USED_MASK = 0x3fff_ffff;
+
+/** 批量跨界上传脏行的复用缓冲（按需扩容，避免每帧分配 TypedArray）。 */
+let batchRows = new Uint16Array(0);
+let batchCells = new Uint32Array(0);
+let batchExtras = new Uint32Array(0);
+let batchExtraSpans = new Uint32Array(0);
+
+function growU16(current: Uint16Array<ArrayBuffer>, needed: number): Uint16Array<ArrayBuffer> {
+  if (current.length >= needed) return current;
+  return new Uint16Array(Math.max(needed, current.length * 2, 64));
+}
+
+function growU32(current: Uint32Array<ArrayBuffer>, needed: number): Uint32Array<ArrayBuffer> {
+  if (current.length >= needed) return current;
+  const next = new Uint32Array(Math.max(needed, current.length * 2, 256));
+  next.set(current);
+  return next;
+}
+
+/** 提取一行附加区的有效切片：无附加记录时返回空视图，跳过 1 KiB 无效拷贝。 */
+function activeExtras(words: Uint32Array): Uint32Array {
+  const used = (words[0] ?? 0) & EXTRA_USED_MASK;
+  if (used === 0) return EMPTY_U32;
+  return words.subarray(0, Math.min(1 + used, words.length));
+}
 
 export function openScreen(buffer: SharedArrayBuffer): PaneScreen {
   return {
@@ -39,10 +66,12 @@ export function screenChanged(screen: PaneScreen): boolean {
 export function pullScreen(screen: PaneScreen, target: WebRenderer): boolean {
   const snapshot = screen.reader.read();
   if (!snapshot) return false;
-  const { info } = snapshot;
+  const { info, changedRows } = snapshot;
+  const cols = Math.max(1, snapshot.cols);
+  const rows = Math.max(1, snapshot.rows);
   target.setScreen(
-    Math.max(1, snapshot.cols),
-    Math.max(1, snapshot.rows),
+    cols,
+    rows,
     info[INFO.cursorX] ?? 0,
     info[INFO.cursorY] ?? 0,
     info[INFO.cursorFlags] ?? 0,
@@ -50,8 +79,43 @@ export function pullScreen(screen: PaneScreen, target: WebRenderer): boolean {
     info[INFO.modes] ?? 0,
   );
   // 尺寸变了时 wasm 清空网格：读者在尺寸变化时也会交回全部行。
-  for (const y of snapshot.changedRows)
-    target.applyRow(y, screen.reader.rowCells(y), screen.reader.rowExtraWords(y));
+  const count = changedRows.length;
+  if (count === 1) {
+    const y = changedRows[0];
+    if (y !== undefined) {
+      target.applyRow(y, screen.reader.rowCells(y), activeExtras(screen.reader.rowExtraWords(y)));
+    }
+  } else if (count > 1) {
+    const rowWords = cols * 4;
+    batchRows = growU16(batchRows, count);
+    if (batchCells.length < count * rowWords) {
+      batchCells = new Uint32Array(Math.max(count * rowWords, batchCells.length * 2));
+    }
+    if (batchExtraSpans.length < count * 2) {
+      batchExtraSpans = new Uint32Array(Math.max(count * 2, batchExtraSpans.length * 2, 128));
+    }
+    let extraOffset = 0;
+    for (let index = 0; index < count; index += 1) {
+      const y = changedRows[index];
+      if (y === undefined) continue;
+      batchRows[index] = y;
+      batchCells.set(screen.reader.rowCells(y), index * rowWords);
+      const extra = activeExtras(screen.reader.rowExtraWords(y));
+      batchExtraSpans[index * 2] = extraOffset;
+      batchExtraSpans[index * 2 + 1] = extra.length;
+      if (extra.length > 0) {
+        batchExtras = growU32(batchExtras, extraOffset + extra.length);
+        batchExtras.set(extra, extraOffset);
+        extraOffset += extra.length;
+      }
+    }
+    target.applyRows(
+      batchRows.subarray(0, count),
+      batchCells.subarray(0, count * rowWords),
+      extraOffset > 0 ? batchExtras.subarray(0, extraOffset) : EMPTY_U32,
+      extraOffset > 0 ? batchExtraSpans.subarray(0, count * 2) : EMPTY_U32,
+    );
+  }
   screen.applied = snapshot.frame;
   return true;
 }

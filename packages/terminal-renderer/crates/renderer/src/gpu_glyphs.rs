@@ -1,6 +1,8 @@
 //! 字形这一趟绘制（SIGO-184）：两页图集纹理（R8 覆盖度、RGBA8 预乘彩色）、字形实例缓冲与管线。
 //! 图集页变大时建新纹理并把旧内容拷过去（槽位不动），之后照常写入新字形。
 
+use std::ops::Range;
+
 use crate::atlas::{Atlas, Upload};
 use crate::glyphs::GlyphInstance;
 
@@ -111,6 +113,36 @@ impl Batch {
         }
         if !glyphs.is_empty() {
             queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(glyphs));
+        }
+        self.count = u32::try_from(glyphs.len()).unwrap_or(u32::MAX);
+    }
+
+    /// 增量上传变了的字形区间；需要扩容时新建缓冲并整组上传。
+    fn upload_ranges(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        glyphs: &[GlyphInstance],
+        ranges: &[Range<usize>],
+    ) {
+        let needed = size_of_val(glyphs) as u64;
+        if needed > self.buffer.size() {
+            self.buffer = GlyphPass::buffer(device, glyphs.len() + glyphs.len() / 2);
+            if !glyphs.is_empty() {
+                queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(glyphs));
+            }
+        } else {
+            for range in ranges {
+                if range.is_empty() || range.end > glyphs.len() {
+                    continue;
+                }
+                let offset = (range.start * size_of::<GlyphInstance>()) as u64;
+                queue.write_buffer(
+                    &self.buffer,
+                    offset,
+                    bytemuck::cast_slice(&glyphs[range.clone()]),
+                );
+            }
         }
         self.count = u32::try_from(glyphs.len()).unwrap_or(u32::MAX);
     }
@@ -350,6 +382,17 @@ impl GlyphPass {
             Layer::Cells => self.cells.upload(device, queue, glyphs),
             Layer::Overlay => self.overlay.upload(device, queue, glyphs),
         }
+    }
+
+    /// 按增量区间上传屏幕格子的字形实例（扩容时整组重传）。
+    pub fn upload_cell_ranges(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        glyphs: &[GlyphInstance],
+        ranges: &[Range<usize>],
+    ) {
+        self.cells.upload_ranges(device, queue, glyphs, ranges);
     }
 
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, layer: Layer) {

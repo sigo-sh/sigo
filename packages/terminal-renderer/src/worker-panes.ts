@@ -19,6 +19,8 @@ export interface Pane {
   applied: number;
   applyMs: number;
   dirty: boolean;
+  /** 是否已完成至少一次 prepare（避免未脏在屏窗格重复 prepare）。 */
+  prepared: boolean;
   failed: boolean;
   blinkTimer: ReturnType<typeof setInterval> | undefined;
   blinkOn: boolean;
@@ -41,6 +43,8 @@ export interface Surface {
   placements: readonly SurfacePlacement[];
   /** 最近一次 layout 的序号（presented 回报它）。 */
   seq: number;
+  /** 最近一次已提交上屏的 layout 序号。 */
+  presentedSeq: number;
   /** 布局变了，要整块重画。 */
   dirty: boolean;
   failed: boolean;

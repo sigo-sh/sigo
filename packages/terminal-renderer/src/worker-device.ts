@@ -10,6 +10,8 @@ import { messageOf } from "./worker-panes.ts";
 let loaded: Promise<unknown> | undefined;
 /** 共用的 WebGPU 设备：第一个不强制 WebGL2 的宿主来选后端时建；拿不到适配器时拒绝（之后的宿主直接回退）。 */
 let webgpu: Promise<WebDevice> | undefined;
+/** 已就绪的共用 WebGPU 设备同步引用（帧批次合并提交与同步错误检查用）。 */
+let resolvedWebgpu: WebDevice | undefined;
 
 function webgpuDevice(): Promise<WebDevice> {
   webgpu ??= (async () => {
@@ -17,6 +19,7 @@ function webgpuDevice(): Promise<WebDevice> {
     await loaded;
     const device = await WebDevice.create();
     await probePresent(device);
+    resolvedWebgpu = device;
     return device;
   })();
   return webgpu;
@@ -73,6 +76,11 @@ export async function chooseBackend(
 /** 已经建好（或正在建）的共用 WebGPU 设备；没有时为 undefined。 */
 export function sharedDevice(): Promise<WebDevice> | undefined {
   return webgpu;
+}
+
+/** 已经兑现的共用 WebGPU 设备同步引用；未就绪或走 WebGL2 时为 undefined。 */
+export function resolvedSharedDevice(): WebDevice | undefined {
+  return resolvedWebgpu;
 }
 
 /** 单画布（SIGO-286）：WebGPU 时开在共用设备上；WebGL2 时这块画布自建一个 GL 设备，全部窗格共用这一个上下文。 */

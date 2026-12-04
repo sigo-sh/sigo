@@ -129,9 +129,8 @@ fn first_update_lays_out_every_cell_in_device_pixels() {
     let result = update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
     assert!(result.resized);
     assert!(result.glyphs);
-    // 格子、光标、交互图层的固定槽（SIGO-185，没有图层内容时为空实例），最后是视口之上那一行的 3 格
-    // （SIGO-192，不在亚行滚动时为空实例）。
-    assert_eq!(result.ranges, vec![0..6 + CURSOR_INSTANCES + LAYER + 3]);
+    // 首次构建且未在亚行滚动：包含格子 + 光标 + 图层；resized 时 GPU 会整块上传全部实例。
+    assert_eq!(result.ranges, vec![0..6 + CURSOR_INSTANCES + LAYER]);
     let cells = scene.instances();
     // 第 0 行：红字（未给调色板时的 xterm 红）、默认底露出主题表面、带下划线。
     assert_eq!(cells[0].rect, [0.0, 0.0, 20.0, 40.0]);
@@ -258,7 +257,7 @@ fn colour_glyphs_are_flagged_for_the_colour_page() {
 }
 
 #[test]
-fn later_updates_only_touch_dirty_rows_and_the_cursor() {
+fn later_updates_only_touch_dirty_rows_and_changed_cursor() {
     let mut grid = grid();
     let mut fixture = Fixture::new();
     let mut scene = Scene::default();
@@ -270,11 +269,84 @@ fn later_updates_only_touch_dirty_rows_and_the_cursor() {
     let result = update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
     assert!(!result.resized);
     assert!(result.glyphs);
-    // 光标没动，第 0 行不脏；第 1 行有内容变化，再加光标与图层实例、视口之上那一行：整段相连。
-    assert_eq!(result.ranges, vec![3..10 + LAYER + 3]);
+    // 第 0 行不脏，光标与图层也没变，且未在亚行滚动：只上传第 1 行（3..6），字形区间只覆盖第 1 行（2..3）。
+    assert_eq!(result.ranges, vec![3..6]);
+    assert_eq!(result.glyph_ranges, vec![2..3]);
+    assert!(!result.overlay_glyphs);
+
+    // 网格、光标、图层均未变化：零实例区间、零字形区间、零图层字形重传。
     let idle = update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
-    assert_eq!(idle.ranges, vec![6..10 + LAYER]);
-    assert!(!idle.glyphs, "只有光标变了，字形不重传");
+    assert_eq!(idle.ranges, Vec::<Range<usize>>::new());
+    assert_eq!(idle.glyph_ranges, Vec::<Range<usize>>::new());
+    assert!(!idle.glyphs, "无变化时不重传字形");
+    assert!(!idle.overlay_glyphs, "无变化时不重传图层字形");
+
+    // 仅失焦改变光标外形：只上传光标+图层槽，不重建字形。
+    let unfocused = update(
+        &mut scene,
+        &mut grid,
+        &mut fixture,
+        CursorLook {
+            focused: false,
+            ..CursorLook::default()
+        },
+    );
+    assert_eq!(unfocused.ranges, vec![6..6 + CURSOR_INSTANCES + LAYER]);
+    assert!(!unfocused.glyphs);
+}
+
+#[test]
+fn incremental_glyph_update_handles_length_changes_and_word_ligatures() {
+    let mut grid = Grid::new(1, 1);
+    Screen::new(6, 2)
+        .cursor((0, 0, 0), 0)
+        .line(
+            0,
+            &[(
+                0,
+                DEFAULT,
+                DEFAULT,
+                &[(1, "a"), (1, " "), (1, "-"), (1, ">"), (1, " "), (1, "b")],
+            )],
+        )
+        .line(
+            1,
+            &[(
+                0,
+                DEFAULT,
+                DEFAULT,
+                &[(1, "x"), (1, "y"), (1, " "), (1, " "), (1, " "), (1, " ")],
+            )],
+        )
+        .apply(&mut grid);
+    let mut fixture = Fixture::new();
+    let mut scene = Scene::default();
+    update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
+    let row0_count = scene.glyphs().len() - 2;
+    assert!(row0_count >= 3, "第 0 行含 a、-> 连字和 b");
+
+    // 只改第 0 行使字形数变短，第 1 行的 x y 必须完整前移，且结果与整屏重建一致。
+    Screen::new(6, 2)
+        .cursor((0, 0, 0), 0)
+        .line(
+            0,
+            &[(
+                0,
+                DEFAULT,
+                DEFAULT,
+                &[(1, "z"), (1, " "), (1, " "), (1, " "), (1, " "), (1, " ")],
+            )],
+        )
+        .apply(&mut grid);
+    let delta = update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
+    assert!(delta.glyphs);
+    assert_eq!(delta.glyph_ranges, vec![0..3]);
+    let incremental = scene.glyphs().to_vec();
+
+    let mut fresh = Scene::default();
+    grid.invalidate();
+    update(&mut fresh, &mut grid, &mut fixture, CursorLook::default());
+    assert_eq!(incremental, fresh.glyphs());
 }
 
 #[test]
@@ -338,7 +410,7 @@ fn full_atlas_is_recycled_and_the_screen_rebuilt() {
     let mut fixture = Fixture::with_atlas(Atlas::new(40, 40));
     let mut scene = Scene::default();
     let result = update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
-    assert_eq!(result.ranges, vec![0..10 + LAYER + 3]);
+    assert_eq!(result.ranges, vec![0..10 + LAYER]);
     assert!(!grid.needs_full());
     assert!(scene.glyphs().len() < 3);
 }

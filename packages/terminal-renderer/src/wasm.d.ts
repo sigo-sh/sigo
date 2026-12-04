@@ -11,6 +11,10 @@ export class WebDevice {
   static create(): Promise<WebDevice>;
   /** 单画布（SIGO-286）：在这个设备上给一块画布建共用画面（窗格之外透明）。 */
   surface(canvas: HTMLCanvasElement): WebSurface;
+  /** 开启一次绘制批次：该设备上多个单画布的 finish() 合并为一次 queue.submit。 */
+  beginBatch(): void;
+  /** 结束绘制批次并一次性提交全部暂存命令缓冲。 */
+  endBatch(): void;
   /** 取走设备报上来的错误（校验错误、设备丢失），归全部窗格。 */
   takeError(): string | undefined;
   gpuIdle(): Promise<unknown>;
@@ -74,12 +78,19 @@ export class WebRenderer {
   ): void;
   /** 屏幕 SAB 的一行打包格子（cols × 4 个 u32）与这一行的附加区；不合规时抛错。 */
   applyRow(y: number, cells: Uint32Array, extras: Uint32Array): void;
+  /** 批量写多行打包格子与紧凑附加区；不合规时抛错。 */
+  applyRows(
+    rows: Uint16Array,
+    cells: Uint32Array,
+    extras: Uint32Array,
+    extraSpans: Uint32Array,
+  ): void;
   cols(): number;
   /** 视口上画的文字（回看时顶部是历史行；每行去尾空白、去末尾空行）。 */
   text(): string;
   rows(): number;
-  /** 建这一帧的场景并上传（不画）；单画布上的窗格先全部 prepare，再由画面统一画。 */
-  prepare(): void;
+  /** 建这一帧的场景并上传（不画）；返回是否触发了共用图集清空回收。 */
+  prepare(): boolean;
   /** 建场景之后共用图集又被清空过：要再 prepare 一次。 */
   glyphsStale(): boolean;
   /** 取走这个窗格所在设备报上来的错误（WebGL2 时是所在单画布的 GL 设备）。 */

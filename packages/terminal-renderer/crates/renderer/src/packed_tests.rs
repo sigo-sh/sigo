@@ -186,3 +186,79 @@ fn packed_row_carries_underline_style() {
     assert_eq!(first[1].underline, UnderlineStyle::Double);
     assert_eq!(first[2].underline, UnderlineStyle::None);
 }
+
+#[test]
+fn packed_rows_batch_applies_selected_rows_with_optional_extras() {
+    let mut grid = Grid::new(1, 1);
+    set_screen(
+        &mut grid,
+        &Screen {
+            cols: 3,
+            rows: 3,
+            cursor_x: 0,
+            cursor_y: 0,
+            cursor_flags: 0,
+            cursor_style: 1,
+            modes: 0,
+        },
+    );
+    grid.clear_dirty();
+    // 批量只写第 0 行和第 2 行，第 1 行保持干净空白。
+    let mut cells = Vec::new();
+    cells.extend(row(&[
+        cell('A' as u32, PALETTE | 2, 0, 0),
+        cell('B' as u32, 0, 0, 0),
+        cell(0, 0, 0, 0),
+    ]));
+    cells.extend(row(&[
+        cell(0x1F44D, 0, 0, WIDE | GRAPHEME),
+        cell(0, 0, 0, SPACER_TAIL),
+        cell('!' as u32, 0, 0, 0),
+    ]));
+    // 第 0 行无附加区（len=0），第 2 行有一条多码点字素附加记录。
+    let extras = [3u32, (1 << 24) | 1, 0, 0x1F3FD];
+    let extra_spans = [0u32, 0, 0, 4];
+    apply_packed_rows(&mut grid, &[0, 2], &cells, &extras, &extra_spans).unwrap();
+    assert!(grid.is_dirty(0));
+    assert!(!grid.is_dirty(1));
+    assert!(grid.is_dirty(2));
+    assert_eq!(grid.screen_text(), "AB\n\n👍🏽!");
+
+    // 全部行都无附加区时，extras 和 extra_spans 均可传空切片。
+    grid.clear_dirty();
+    let plain = row(&[
+        cell('x' as u32, 0, 0, 0),
+        cell('y' as u32, 0, 0, 0),
+        cell('z' as u32, 0, 0, 0),
+    ]);
+    apply_packed_rows(&mut grid, &[1], &plain, &[], &[]).unwrap();
+    assert!(!grid.is_dirty(0));
+    assert!(grid.is_dirty(1));
+    assert_eq!(grid.screen_text(), "AB\nxyz\n👍🏽!");
+}
+
+#[test]
+fn packed_rows_batch_rejects_invalid_lengths_and_spans() {
+    let mut grid = Grid::new(1, 1);
+    set_screen(
+        &mut grid,
+        &Screen {
+            cols: 2,
+            rows: 2,
+            cursor_x: 0,
+            cursor_y: 0,
+            cursor_flags: 0,
+            cursor_style: 1,
+            modes: 0,
+        },
+    );
+    let one_row = row(&[cell('a' as u32, 0, 0, 0), cell('b' as u32, 0, 0, 0)]);
+    // cells 长度不足两行
+    assert!(apply_packed_rows(&mut grid, &[0, 1], &one_row, &[], &[]).is_err());
+    // 行号越界
+    assert!(apply_packed_rows(&mut grid, &[2], &one_row, &[], &[]).is_err());
+    // extra_spans 长度既不是 0 也不是 rows.len() * 2
+    assert!(apply_packed_rows(&mut grid, &[0], &one_row, &[], &[0]).is_err());
+    // extra_spans 区间越出 extras
+    assert!(apply_packed_rows(&mut grid, &[0], &one_row, &[0, 0], &[1, 3]).is_err());
+}

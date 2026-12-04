@@ -8,9 +8,17 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::atlas::{Atlas, AtlasFull, Bitmap, Entry, GlyphKey, GlyphStyle};
 use crate::color::Paint;
-use crate::font::{FaceId, Resolved, Synthesis};
+use crate::font::{FaceId, Resolved, ShapedGlyph, Synthesis};
 use crate::grid::{Cell, Grid, TextKey, TextRef, attrs};
 use crate::scene::{Inputs, Metrics, pack};
+
+/// 跨行 / 跨帧复用的字形构建工作区，消除每行重建时的临时 Vec 堆分配。
+#[derive(Default)]
+pub struct GlyphScratch {
+    paints: Vec<Paint>,
+    run_chars: Vec<(char, u16)>,
+    shaped: Vec<ShapedGlyph>,
+}
 
 /// 字形实例标志位（`glyph.wgsl` 里同名常量）。
 pub mod glyph_flags {
@@ -29,12 +37,12 @@ pub struct GlyphInstance {
     pub flags: u32,
 }
 
-/// 正在攒的一段：同一字体同一样式的连续格子。
-struct Run {
+/// 正在攒的一段元信息（字符缓冲复用 [`GlyphScratch::run_chars`]）。
+#[derive(Clone, Copy)]
+struct RunMeta {
     face: FaceId,
     synthesis: Synthesis,
     start: usize,
-    chars: Vec<(char, u16)>,
 }
 
 /// 一格的字（字素簇文字取自网格的驻留表）。
@@ -67,10 +75,11 @@ pub fn build_row(
     grid: &Grid,
     y: u16,
     inputs: &mut Inputs<'_>,
+    scratch: &mut GlyphScratch,
     out: &mut Vec<GlyphInstance>,
 ) -> Result<(), AtlasFull> {
     let row: &[Cell] = inputs.overlay.row(grid, y).unwrap_or(&[]);
-    build_cells(grid, row, y, true, inputs, out)
+    build_cells(grid, row, y, true, inputs, scratch, out)
 }
 
 /// 把一行格子排成第 `y` 行位置上的字形实例（写进 `out`，先清空）；`restyle` 时按视口第 `y` 行套选区 / 匹配色。
@@ -81,35 +90,38 @@ pub fn build_cells(
     y: u16,
     restyle: bool,
     inputs: &mut Inputs<'_>,
+    scratch: &mut GlyphScratch,
     out: &mut Vec<GlyphInstance>,
 ) -> Result<(), AtlasFull> {
     out.clear();
     let overlay = inputs.overlay;
+    let needs_restyle = restyle && overlay.has_restyle();
     let row = &row[..row.len().min(usize::from(grid.cols()))];
-    let paints: Vec<Paint> = row
-        .iter()
-        .enumerate()
-        .map(|(x, cell)| {
-            let paint = inputs.theme.paint(cell);
-            if restyle {
-                overlay.restyle(paint, x as u16, y)
-            } else {
-                paint
-            }
-        })
-        .collect();
+    scratch.paints.clear();
+    scratch.paints.reserve(row.len());
+    for (x, cell) in row.iter().enumerate() {
+        let paint = inputs.theme.paint(cell);
+        scratch.paints.push(if needs_restyle {
+            overlay.restyle(paint, x as u16, y)
+        } else {
+            paint
+        });
+    }
     let baseline = baseline(&inputs.metrics, y);
     let mut failed = Ok(());
-    let mut run: Option<Run> = None;
+    let mut run: Option<RunMeta> = None;
+    scratch.run_chars.clear();
     let mut buffer = [0u8; 4];
     for (x, cell) in row.iter().enumerate() {
         if cell.width == 0 {
             continue;
         }
         let Some(text) = cell_text(grid, cell, &mut buffer) else {
-            // 空格留在段里当上下文（连字不跨空格，但组合规则要看到它），本身不出字形。
-            if let Some(current) = run.as_mut() {
-                current.chars.push((' ', (x - current.start) as u16));
+            // 连字不跨空格：遇空白立即提交当前词段，避免尾随空白进入整形，也大幅提高刷屏时的词级缓存命中率。
+            if let Some(done) = run.take()
+                && let Err(full) = flush(done, baseline, 0, inputs, scratch, out)
+            {
+                failed = Err(full);
             }
             continue;
         };
@@ -120,22 +132,26 @@ pub fn build_cells(
                 .as_ref()
                 .is_some_and(|current| current.face != face || current.synthesis != synthesis)
                 && let Some(done) = run.take()
-                && let Err(full) = flush(done, baseline, &paints, 0, inputs, out)
+                && let Err(full) = flush(done, baseline, 0, inputs, scratch, out)
             {
                 failed = Err(full);
             }
-            let current = run.get_or_insert_with(|| Run {
-                face,
-                synthesis,
-                start: x,
-                chars: Vec::new(),
+            let current = run.get_or_insert_with(|| {
+                scratch.run_chars.clear();
+                RunMeta {
+                    face,
+                    synthesis,
+                    start: x,
+                }
             });
             let cell_index = (x - current.start) as u16;
-            current.chars.extend(text.chars().map(|c| (c, cell_index)));
+            scratch
+                .run_chars
+                .extend(text.chars().map(|c| (c, cell_index)));
             continue;
         }
         if let Some(done) = run.take()
-            && let Err(full) = flush(done, baseline, &paints, 0, inputs, out)
+            && let Err(full) = flush(done, baseline, 0, inputs, scratch, out)
         {
             failed = Err(full);
         }
@@ -147,12 +163,12 @@ pub fn build_cells(
             y,
             cells: cell.width,
         };
-        if let Err(full) = place_single(&cluster, resolved, paints[x], inputs, out) {
+        if let Err(full) = place_single(&cluster, resolved, scratch.paints[x], inputs, out) {
             failed = Err(full);
         }
     }
     if let Some(done) = run.take()
-        && let Err(full) = flush(done, baseline, &paints, 0, inputs, out)
+        && let Err(full) = flush(done, baseline, 0, inputs, scratch, out)
     {
         failed = Err(full);
     }
@@ -231,6 +247,7 @@ pub fn place_cell(
     (col, row, cells): (u16, u16, u8),
     paint: Paint,
     inputs: &mut Inputs<'_>,
+    scratch: &mut GlyphScratch,
     out: &mut Vec<GlyphInstance>,
 ) -> Result<(), AtlasFull> {
     let cell = Cell {
@@ -246,18 +263,20 @@ pub fn place_cell(
     let resolved = inputs.fonts.resolve(text, style.0);
     let x = usize::from(col);
     if let Resolved::Face(face, synthesis) = resolved {
-        let run = Run {
-            face,
-            synthesis,
-            start: x,
-            chars: text.chars().map(|c| (c, 0)).collect(),
-        };
+        scratch.paints.clear();
+        scratch.paints.push(paint);
+        scratch.run_chars.clear();
+        scratch.run_chars.extend(text.chars().map(|c| (c, 0)));
         return flush(
-            run,
+            RunMeta {
+                face,
+                synthesis,
+                start: x,
+            },
             baseline(&inputs.metrics, row),
-            &[paint],
             x,
             inputs,
+            scratch,
             out,
         );
     }
@@ -326,49 +345,59 @@ fn instance(entry: &Entry, x: i32, y: i32, paint: Paint) -> GlyphInstance {
 }
 
 /// 整形一段并摆放字形：每个字形放在自己 cluster 那一格的原点（格线 + 基线），加整形偏移与位图偏移。
-/// `paints[i]` 是第 `offset + i` 格的颜色。
+/// `scratch.paints[i]` 是第 `offset + i` 格的颜色。
 fn flush(
-    run: Run,
+    run: RunMeta,
     baseline: f32,
-    paints: &[Paint],
     offset: usize,
     inputs: &mut Inputs<'_>,
+    scratch: &mut GlyphScratch,
     out: &mut Vec<GlyphInstance>,
 ) -> Result<(), AtlasFull> {
-    let shaped = inputs.fonts.shape(run.face, &run.chars).to_vec();
+    inputs
+        .fonts
+        .shape_into(run.face, &scratch.run_chars, &mut scratch.shaped);
     let mut failed = Ok(());
-    for glyph in shaped {
+    let synthesis_bits = u8::from(run.synthesis.bold) | u8::from(run.synthesis.italic) << 1;
+    for glyph in &scratch.shaped {
         let x = run.start + usize::from(glyph.cell);
-        let Some(paint) = x.checked_sub(offset).and_then(|index| paints.get(index)) else {
+        let Some(&paint) = x
+            .checked_sub(offset)
+            .and_then(|index| scratch.paints.get(index))
+        else {
             continue;
         };
         let key = GlyphKey::Face {
             face: run.face.0,
             glyph: glyph.glyph,
-            synthesis: u8::from(run.synthesis.bold) | u8::from(run.synthesis.italic) << 1,
+            synthesis: synthesis_bits,
         };
-        let fonts = &mut *inputs.fonts;
-        let entry = lookup(inputs.atlas, key, || {
-            fonts
-                .rasterize(run.face, glyph.glyph, run.synthesis)
-                .and_then(|raster| {
-                    Some(Bitmap {
-                        width: raster.width,
-                        height: raster.height,
-                        left: i16::try_from(raster.left).ok()?,
-                        top: i16::try_from(raster.top).ok()?,
-                        color: raster.color,
-                        data: raster.data,
-                    })
-                })
-        });
+        let entry = match inputs.atlas.get(&key) {
+            Some(found) => Ok(found),
+            None => {
+                let fonts = &mut *inputs.fonts;
+                let raster = fonts
+                    .rasterize(run.face, glyph.glyph, run.synthesis)
+                    .and_then(|raster| {
+                        Some(Bitmap {
+                            width: raster.width,
+                            height: raster.height,
+                            left: i16::try_from(raster.left).ok()?,
+                            top: i16::try_from(raster.top).ok()?,
+                            color: raster.color,
+                            data: raster.data,
+                        })
+                    });
+                inputs.atlas.insert(key, raster)
+            }
+        };
         match entry {
             Ok(Some(entry)) => {
                 let origin_x = inputs.metrics.column_edge(x) as f32 + glyph.x;
                 let origin_y = baseline + glyph.y;
                 let left = (origin_x + f32::from(entry.left)).round() as i32;
                 let top = (origin_y - f32::from(entry.top)).round() as i32;
-                out.push(instance(&entry, left, top, *paint));
+                out.push(instance(&entry, left, top, paint));
             }
             Ok(None) => {}
             Err(full) => failed = Err(full),

@@ -269,6 +269,8 @@ fn install_panic_hook() {
 pub struct WebDevice {
     shared: GpuShared,
     format_name: &'static str,
+    /// 同批次多画布合并为单次 `queue.submit` 的暂存队列（非批处理态为 None）。
+    pending_submits: Rc<RefCell<Option<Vec<wgpu::CommandBuffer>>>>,
 }
 
 #[wasm_bindgen]
@@ -285,6 +287,7 @@ impl WebDevice {
         Ok(WebDevice {
             shared: GpuShared::new(device, queue, format),
             format_name,
+            pending_submits: Rc::new(RefCell::new(None)),
         })
     }
 
@@ -299,7 +302,27 @@ impl WebDevice {
             },
             registry: Rc::default(),
             frame: None,
+            pending_submits: Some(Rc::clone(&self.pending_submits)),
         })
+    }
+
+    /// 开启一次绘制批次：该设备上多个单画布的 `finish()` 将暂存命令缓冲，至 [`Self::end_batch`] 合并提交。
+    #[wasm_bindgen(js_name = beginBatch)]
+    pub fn begin_batch(&self) {
+        let mut slot = self.pending_submits.borrow_mut();
+        if slot.is_none() {
+            *slot = Some(Vec::new());
+        }
+    }
+
+    /// 结束绘制批次并一次性提交全部暂存命令缓冲。
+    #[wasm_bindgen(js_name = endBatch)]
+    pub fn end_batch(&self) {
+        if let Some(buffers) = self.pending_submits.borrow_mut().take()
+            && !buffers.is_empty()
+        {
+            self.shared.queue().submit(buffers);
+        }
     }
 
     /// 取走设备报上来的错误（校验错误、设备丢失）；没有就是 undefined。设备共用，错误归全部窗格。
@@ -346,7 +369,7 @@ impl LocalFont {
 /// 单画布上的一个窗格：自己不持有画布，由 [`WebSurface::draw_pane`] 画进共用画面。
 #[wasm_bindgen]
 pub struct WebRenderer {
-    gpu: GpuRenderer,
+    gpu: Rc<RefCell<GpuRenderer>>,
     grid: Grid,
     scene: Scene,
     /// 字形图集、字体栈与浏览器字形光栅：单画布上同一字形度量的窗格共用（SIGO-286）。
@@ -366,7 +389,10 @@ pub struct WebRenderer {
 impl WebRenderer {
     fn new(shared: &GpuShared, registry: Rc<RefCell<Registry>>) -> Result<WebRenderer, JsError> {
         let glyphs = Rc::new(RefCell::new(GlyphCache::new(shared, None)?));
-        let gpu = GpuRenderer::new(shared, &glyphs.borrow().pages);
+        let gpu = Rc::new(RefCell::new(GpuRenderer::new(
+            shared,
+            &glyphs.borrow().pages,
+        )));
         Ok(WebRenderer {
             gpu,
             grid: Grid::default(),
@@ -413,7 +439,8 @@ impl WebRenderer {
         }
         self.metrics = metrics;
         self.grid.invalidate();
-        let (glyphs, fresh) = self.registry.borrow_mut().glyphs(key, self.gpu.shared())?;
+        let shared = self.gpu.borrow().shared().clone();
+        let (glyphs, fresh) = self.registry.borrow_mut().glyphs(key, &shared)?;
         self.glyphs = glyphs;
         self.glyphs_switched = true;
         Ok(fresh)
@@ -594,7 +621,7 @@ impl WebRenderer {
         if before != self.overlay.between_rows() {
             self.grid.invalidate();
         }
-        self.gpu.set_scroll(self.overlay.scroll());
+        self.gpu.borrow_mut().set_scroll(self.overlay.scroll());
     }
 
     /// 搜索匹配（SIGO-192）：每个 `[起行, 起列, 止行, 止列]`（视口坐标），`active` 是当前项下标（负数 = 没有）。
@@ -663,6 +690,19 @@ impl WebRenderer {
         crate::packed::apply_packed_row(&mut self.grid, y, cells, extras).map_err(js_error)
     }
 
+    /// 批量写多行打包格子，减少整屏滚动时的 JS → wasm 跨界调用与附加区拷贝；不合规时抛错。
+    #[wasm_bindgen(js_name = applyRows)]
+    pub fn apply_rows(
+        &mut self,
+        rows: &[u16],
+        cells: &[u32],
+        extras: &[u32],
+        extra_spans: &[u32],
+    ) -> Result<(), JsError> {
+        crate::packed::apply_packed_rows(&mut self.grid, rows, cells, extras, extra_spans)
+            .map_err(js_error)
+    }
+
     pub fn cols(&self) -> u16 {
         self.grid.cols()
     }
@@ -677,9 +717,11 @@ impl WebRenderer {
     }
 
     /// 建这一帧的场景：重建脏行，只上传变了的实例与新字形（不画）。单画布上先给全部窗格建场景，再统一画。
-    pub fn prepare(&mut self) {
+    /// 返回 true 表示本窗格在建场景期间装满并清空了共用图集（同画布其余窗格须检查 `glyphsStale`）。
+    pub fn prepare(&mut self) -> bool {
         let mut glyphs = self.glyphs.borrow_mut();
-        if glyphs.atlas.generation() != self.glyph_generation {
+        let before_generation = glyphs.atlas.generation();
+        if before_generation != self.glyph_generation {
             // 共用图集被别的窗格清空过：本窗格的格子引用的槽位已作废。
             self.grid.invalidate();
         }
@@ -702,10 +744,12 @@ impl WebRenderer {
                 overlay: &self.overlay,
             },
         );
-        self.gpu
-            .upload_glyphs(pages, atlas, std::mem::take(&mut self.glyphs_switched));
-        self.gpu.upload_instances(&self.scene, &update);
-        self.glyph_generation = atlas.generation();
+        let mut gpu = self.gpu.borrow_mut();
+        gpu.upload_glyphs(pages, atlas, std::mem::take(&mut self.glyphs_switched));
+        gpu.upload_instances(&self.scene, &update);
+        let after_generation = atlas.generation();
+        self.glyph_generation = after_generation;
+        after_generation != before_generation
     }
 
     /// 建场景之后共用图集又被清空过（同一帧里别的窗格装满了图集）：要再建一次。
@@ -717,13 +761,13 @@ impl WebRenderer {
     /// 取走这个窗格所在设备报上来的错误；没有就是 undefined。
     #[wasm_bindgen(js_name = takeError)]
     pub fn take_error(&self) -> Option<String> {
-        self.gpu.shared().take_error()
+        self.gpu.borrow().shared().take_error()
     }
 
     /// 这个窗格所在设备已提交的 GPU 工作全部完成时兑现。
     #[wasm_bindgen(js_name = gpuIdle)]
     pub fn gpu_idle(&self) -> Promise {
-        gpu_idle(self.gpu.shared())
+        gpu_idle(self.gpu.borrow().shared())
     }
 }
 
@@ -833,24 +877,64 @@ enum SurfaceTarget {
     },
 }
 
-/// 画到一半的一帧：画面纹理与命令编码器。
+/// 待录制进同一个 RenderPass 的窗格绘制项。
+struct PendingDraw {
+    gpu: Rc<RefCell<GpuRenderer>>,
+    clip: [u32; 4],
+}
+
+/// 画到一半的一帧：画面纹理、命令编码器与待合并录制的窗格列表。
 struct SurfaceFrame {
     view: wgpu::TextureView,
     encoder: wgpu::CommandEncoder,
     size: (u32, u32),
     /// WebGL2：画完要 present；WebGPU 画布在任务结束时自动上屏。
     present: Option<wgpu::SurfaceTexture>,
+    draws: Vec<PendingDraw>,
+    cleared: bool,
+}
+
+impl SurfaceFrame {
+    /// 把暂存窗格合并录制进单次 RenderPass（首次自动清透明，后续仅极罕见同窗格重复绘制才 Load）。
+    fn flush(&mut self) {
+        let load = if self.cleared {
+            wgpu::LoadOp::Load
+        } else {
+            self.cleared = true;
+            wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+        };
+        let mut pass = self.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("terminal surface"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &self.view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        for draw in self.draws.drain(..) {
+            draw.gpu.borrow().record_pane(&mut pass, draw.clip);
+        }
+    }
 }
 
 /// 单画布（ADR-0028，SIGO-286）：主区全部窗格画在同一块画布、同一个 GPU 上下文上，同一字形度量的窗格共用图集。
-/// 一帧：[`Self::begin`] 清成透明 → 各窗格先 [`WebRenderer::prepare`]，再 [`Self::draw_pane`] 画进自己的
-/// 裁剪区 → [`Self::finish`] 一次提交。
+/// 一帧：[`Self::begin`] 取帧纹理 → 各窗格先 [`WebRenderer::prepare`]，再 [`Self::draw_pane`] 写入变更的 uniform
+/// 与底色并登记裁剪区 → [`Self::finish`] 在单次 RenderPass 内清成透明并绘制全部窗格、一次提交。
 #[wasm_bindgen]
 pub struct WebSurface {
     shared: GpuShared,
     target: SurfaceTarget,
     registry: Rc<RefCell<Registry>>,
     frame: Option<SurfaceFrame>,
+    pending_submits: Option<Rc<RefCell<Option<Vec<wgpu::CommandBuffer>>>>>,
 }
 
 #[wasm_bindgen]
@@ -900,6 +984,7 @@ impl WebSurface {
             target: SurfaceTarget::Gl { surface, config },
             registry: Rc::default(),
             frame: None,
+            pending_submits: None,
         })
     }
 
@@ -948,7 +1033,8 @@ impl WebSurface {
         }
     }
 
-    /// 开始一帧：取画面纹理、清成透明。WebGL2 画布过期时返回 false（这一帧跳过，下一帧再画）。
+    /// 开始一帧：取画面纹理并建命令编码器（清屏合并到 [`Self::finish`] 的唯一 RenderPass）。
+    /// WebGL2 画布过期时返回 false（这一帧跳过，下一帧再画）。
     pub fn begin(&mut self) -> Result<bool, JsError> {
         let device = self.shared.device();
         let (texture, present) = match &mut self.target {
@@ -963,35 +1049,21 @@ impl WebSurface {
             }
         };
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+        let encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("terminal surface"),
-        });
-        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("terminal surface clear"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
         });
         self.frame = Some(SurfaceFrame {
             view,
             encoder,
             size: (texture.width(), texture.height()),
             present,
+            draws: Vec::new(),
+            cleared: false,
         });
         Ok(true)
     }
 
-    /// 把一个窗格画进它的裁剪区（`x, y, width, height`，设备像素；超出画面的部分裁掉），格子原点在裁剪区里的
+    /// 把一个窗格登记进本帧的裁剪区（`x, y, width, height`，设备像素；超出画面的部分裁掉），格子原点在裁剪区里的
     /// `origin_x, origin_y`（设备像素）。窗格须已 [`WebRenderer::prepare`]，且开在这块画面上。
     #[wasm_bindgen(js_name = drawPane)]
     #[allow(clippy::too_many_arguments)]
@@ -1013,29 +1085,59 @@ impl WebSurface {
         let y0 = i64::from(y).clamp(0, limit_y);
         let x1 = (i64::from(x) + i64::from(width)).clamp(0, limit_x);
         let y1 = (i64::from(y) + i64::from(height)).clamp(0, limit_y);
-        let clip = |value: i64| u32::try_from(value).unwrap_or(0);
+        let clip_val = |value: i64| u32::try_from(value).unwrap_or(0);
+        let clip = [
+            clip_val(x0),
+            clip_val(y0),
+            clip_val(x1 - x0),
+            clip_val(y1 - y0),
+        ];
+        if clip[2] == 0 || clip[3] == 0 {
+            return Ok(());
+        }
         // 裁剪区左上被画面边裁掉时，格子原点跟着平移，画面内的部分仍在原位。
         let origin = [
             origin_x - (x0 - i64::from(x)) as f32,
             origin_y - (y0 - i64::from(y)) as f32,
         ];
-        pane.gpu.encode(
-            &mut frame.encoder,
-            &frame.view,
-            [clip(x0), clip(y0), clip(x1 - x0), clip(y1 - y0)],
-            origin,
-            pane.theme.background,
-            &pane.metrics,
-        );
+        // 防御：若同一帧内重复绘制同一窗格，先刷出之前的绘制再覆盖其 uniform。
+        if frame
+            .draws
+            .iter()
+            .any(|draw| Rc::ptr_eq(&draw.gpu, &pane.gpu))
+        {
+            frame.flush();
+        }
+        if pane
+            .gpu
+            .borrow_mut()
+            .prepare_draw(clip, origin, pane.theme.background, &pane.metrics)
+        {
+            frame.draws.push(PendingDraw {
+                gpu: Rc::clone(&pane.gpu),
+                clip,
+            });
+        }
         Ok(())
     }
 
-    /// 提交这一帧（WebGL2 同时 present）。
+    /// 录制合并后的单次 RenderPass 并提交这一帧（WebGPU 批处理态暂存至 `endBatch` 统一提交；WebGL2 立即提交并 present）。
     pub fn finish(&mut self) {
-        let Some(frame) = self.frame.take() else {
+        let Some(mut frame) = self.frame.take() else {
             return;
         };
-        self.shared.queue().submit([frame.encoder.finish()]);
+        if !frame.cleared || !frame.draws.is_empty() {
+            frame.flush();
+        }
+        let command = frame.encoder.finish();
+        if frame.present.is_none()
+            && let Some(pending) = &self.pending_submits
+            && let Some(buffers) = pending.borrow_mut().as_mut()
+        {
+            buffers.push(command);
+            return;
+        }
+        self.shared.queue().submit([command]);
         if let Some(present) = frame.present {
             self.shared.queue().present(present);
         }
