@@ -33,7 +33,11 @@ import {
   environmentStream,
   proveDevice,
 } from "./environment-client.ts";
-import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import {
+  retryUntilRecovered,
+  startLinkedEnvironment,
+  type LinkedEnvironment,
+} from "./linked-environment.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { waitForScene } from "./scene-fixture.ts";
 
@@ -381,15 +385,8 @@ test("经中继受信 Web：端到端加密环境流无明文泄漏，区分传�
     await expect(page.locator('[data-slot="remote-core-lost-banner"]')).toHaveCount(0);
 
     await linked.restartCompanion();
-    await expect(async () => {
-      const retry = page
-        .locator('[data-slot="transport-lost-banner"]')
-        .getByRole("button", { name: "Retry now" });
-      if (await retry.isVisible()) await retry.click();
-      await expect(page.locator('[data-slot="transport-lost-banner"]')).toHaveCount(0, {
-        timeout: 10_000,
-      });
-    }).toPass({ timeout: 45_000 });
+    const banner = page.locator('[data-slot="transport-lost-banner"]');
+    await retryUntilRecovered(banner, banner.getByRole("button", { name: "Retry now" }));
 
     await expect(pane.locator("canvas")).toHaveCount(1, { timeout: 15_000 });
     core.update("m");

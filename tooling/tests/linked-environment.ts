@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 
 import { createTestAccount, type TestAccount } from "../../apps/relay/test/accounts.ts";
 import type { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
@@ -62,6 +62,23 @@ export interface LinkedEnvironment {
   /** Restart Companion (with the same state directory) and wait for it to reconnect to Relay. */
   restartCompanion(): Promise<void>;
   dispose(): Promise<void>;
+}
+
+/** How long one Retry click may wait for its button before the attempt gives up and re-checks the notice. */
+const RETRY_CLICK_MS = 2_000;
+
+/**
+ * After a Companion restart, press a connection notice's Retry until the notice goes away. The workbench also
+ * reconnects on its own backoff, so the notice can disappear between the visibility check and the click (SIGO-350).
+ * An unbounded click would then wait for a button that never returns and consume the whole budget without
+ * re-checking; bounding the click turns that into one failed attempt, after which the notice is found gone.
+ * A workbench that never recovers still fails: the notice must reach zero within the budget.
+ */
+export async function retryUntilRecovered(notice: Locator, retry: Locator): Promise<void> {
+  await expect(async () => {
+    if (await notice.isVisible()) await retry.click({ timeout: RETRY_CLICK_MS });
+    await expect(notice).toHaveCount(0, { timeout: 10_000 });
+  }).toPass({ timeout: 45_000 });
 }
 
 async function readEnvironments(site: AccountSite, owner: TestAccount) {

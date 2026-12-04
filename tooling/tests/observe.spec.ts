@@ -8,7 +8,11 @@ import { signInAs } from "./account-fixture.ts";
 import { installApiProbe, pageAccessSession } from "./api-probe.ts";
 import { captureScreen, coreRpc, layoutRpc, readProbe, startCore } from "./core-fixture.ts";
 import { environmentRequest } from "./environment-client.ts";
-import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import {
+  retryUntilRecovered,
+  startLinkedEnvironment,
+  type LinkedEnvironment,
+} from "./linked-environment.ts";
 import { localTakes, startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { openDeviceRecords } from "./records-channel.ts";
 import { openTerminalScene, terminalCanvas, waitForScene } from "./scene-fixture.ts";
@@ -428,10 +432,7 @@ test("经中继：电脑失联时调暗并给「重试」，恢复后再输入�
 
     await linked.restartCompanion();
     core.update("d");
-    await expect(async () => {
-      if (await lostBar.isVisible()) await lostBar.getByRole("button", { name: "Retry" }).click();
-      await expect(lostBar).toHaveCount(0, { timeout: 10_000 });
-    }).toPass({ timeout: 45_000 });
+    await retryUntilRecovered(lostBar, lostBar.getByRole("button", { name: "Retry" }));
     await expect.poll(screen).toContain("KEYS[6164]");
     expect((await core.probe()).keys).toBe("6164");
     if (core.monitor) {
@@ -1289,10 +1290,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     await expect
       .poll(async () => (await environments())[0]?.online, { timeout: 15_000 })
       .toBe(true);
-    await expect(async () => {
-      if (await lostBar.isVisible()) await lostBar.getByRole("button", { name: "Retry" }).click();
-      await expect(lostBar).toHaveCount(0, { timeout: 10_000 });
-    }).toPass({ timeout: 45_000 });
+    await retryUntilRecovered(lostBar, lostBar.getByRole("button", { name: "Retry" }));
     await expect.poll(remoteScreen).toContain("KEYS[610d7a]");
     await expect(page.getByRole("button", { name: "Take control", exact: true })).toHaveCount(0);
     await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible();

@@ -5,7 +5,11 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 import { captureScreen, layoutRpc, startCore } from "./core-fixture.ts";
-import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import {
+  retryUntilRecovered,
+  startLinkedEnvironment,
+  type LinkedEnvironment,
+} from "./linked-environment.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { openTerminalScene } from "./scene-fixture.ts";
 
@@ -232,10 +236,7 @@ test("经中继：远端电脑失联时保留调暗的最后一帧，「重试�
 
     await linked.restartCompanion();
     core.update("b");
-    await expect(async () => {
-      if (await bar.isVisible()) await bar.getByRole("button", { name: "Retry" }).click();
-      await expect(bar).toHaveCount(0, { timeout: 10_000 });
-    }).toPass({ timeout: 45_000 });
+    await retryUntilRecovered(bar, bar.getByRole("button", { name: "Retry" }));
     await expect(viewport).not.toHaveAttribute("data-lost");
     await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("button", { name: "Take control", exact: true })).toHaveCount(0);
@@ -248,4 +249,21 @@ test("经中继：远端电脑失联时保留调暗的最后一帧，「重试�
       rmSync(root, { recursive: true, force: true });
     }
   }
+});
+
+test("retryUntilRecovered: a notice that leaves before its Retry is clickable does not stall the loop", async ({
+  page,
+}) => {
+  // SIGO-350: the workbench recovers on its own backoff, so the lost bar can go away after the visibility check but
+  // before the Retry click lands. Model that order without a core: the button is busy, then the notice is removed.
+  await page.setContent(`
+    <div data-slot="notice"><button type="button" disabled>Retry</button></div>
+    <script>setTimeout(() => document.querySelector('[data-slot="notice"]').remove(), 1000);</script>
+  `);
+  const notice = page.locator('[data-slot="notice"]');
+  await expect(notice).toBeVisible();
+  const started = Date.now();
+  await retryUntilRecovered(notice, notice.getByRole("button", { name: "Retry" }));
+  // One bounded click plus a re-check, far below the 45 s budget an unbounded click would consume.
+  expect(Date.now() - started).toBeLessThan(10_000);
 });
