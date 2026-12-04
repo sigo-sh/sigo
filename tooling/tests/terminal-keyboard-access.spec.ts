@@ -679,3 +679,82 @@ async function withKeyboardPane(
     );
   }
 }
+
+test("别处把相邻窗格移出布局（分栏折叠），焦点留在剩下的窗格，按键继续进 PTY", async ({ page }) => {
+  test.skip(!process.env.SIGO_TEST_HC, "需要真实隔离 core 的 PTY 探针核对按键");
+  test.setTimeout(90_000);
+  const root = mkdtempSync("/tmp/sigo-keyboard-collapse-");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let local: LocalEnvironment | undefined;
+  try {
+    core = await startCore(join(root, "core"), "collapse-probe", undefined, {
+      extraTerminals: ["right-probe", "other-probe"],
+    });
+    const { probe, probeExtra, socketPath } = core;
+    const [right, other] = core.extraAddresses;
+    if (!probeExtra || !right || !other) throw new Error("缺少隔离 core 的相邻 PTY 探针");
+    const leaf = (id: string, terminal: string) => ({ id, type: "block", content: { terminal } });
+    // 和 Herdr App 在同一个 core 上结束右侧程序后一样：右窗格被移出，只剩一个子节点的分栏折叠成单个窗格。
+    const write = async (version: number, tabRoot: object) =>
+      expect(
+        (
+          await layoutRpc(socketPath, "doc.set", {
+            version,
+            value: {
+              spaces: [
+                {
+                  id: "collapse-space",
+                  name: "折叠",
+                  folder: "",
+                  tabs: [{ id: "collapse-tab", name: "折叠", root: tabRoot }],
+                },
+              ],
+            },
+          })
+        ).result,
+      ).toEqual({ version: version + 1 });
+    const split = (rightLeaf: object) => ({
+      id: "split",
+      type: "row",
+      children: [leaf("left", "t7"), rightLeaf],
+    });
+    await write(0, split(leaf("right", right)));
+    local = await startLocalEnvironment({ root, coreSocket: socketPath });
+    await local.signIn(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(local.href);
+    const pane = (id: string) => page.locator(`[data-layout-pane="${id}"]`);
+    await waitForScene(page, { until: "interactive", target: pane("left") });
+    const input = (id: string) => pane(id).getByRole("textbox", { name: "终端输入" });
+
+    // 左窗格在输入时，右窗格被移出：焦点留在左窗格，下一个按键照常写进它的 PTY。
+    await pane("left").locator("canvas").first().click();
+    await expect(input("left")).toBeFocused();
+    await page.keyboard.type("a");
+    await expect.poll(async () => (await probe()).keys).toBe("61");
+    await write(1, leaf("left", "t7"));
+    await expect(pane("right")).toHaveCount(0);
+    await expect(input("left")).toBeFocused();
+    await page.keyboard.type("b");
+    await expect.poll(async () => (await probe()).keys).toBe("6162");
+
+    // 正在输入的窗格自己被移出：焦点交给剩下的窗格，不落到页面上。
+    await write(2, split(leaf("other", other)));
+    await pane("other").locator("canvas").first().click();
+    await expect(input("other")).toBeFocused();
+    await page.keyboard.type("x");
+    await expect.poll(async () => (await probeExtra(1)).keys).toBe("78");
+    await write(3, leaf("left", "t7"));
+    await expect(pane("other")).toHaveCount(0);
+    await expect(input("left")).toBeFocused();
+    await page.keyboard.type("c");
+    await expect.poll(async () => (await probe()).keys).toBe("616263");
+    expect((await probeExtra(1)).keys).toBe("78");
+  } finally {
+    await cleanUp(
+      () => local?.dispose(),
+      () => core?.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
+});

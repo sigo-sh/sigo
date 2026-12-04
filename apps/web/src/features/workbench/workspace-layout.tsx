@@ -59,6 +59,7 @@ import {
 } from "./machine-target-status.ts";
 import { dialogComputers } from "./new-terminal.ts";
 import { NewTerminalDialog, type CreatedTerminal } from "./new-terminal.tsx";
+import { usePaneFocusRecovery } from "./pane-focus-recovery.ts";
 import { PaneInbox, PaneInboxContext } from "./pane-inbox.ts";
 import { awaitTabRedraw } from "./pane-presize.ts";
 import {
@@ -371,6 +372,11 @@ function CoreWorkspace({
       document.activeElement !== document.body
     )
       return;
+    focusLayoutPane(false);
+  });
+  /** 聚焦当前标签的焦点窗格：先给窗格容器，画面到了再由窗格接到终端（`input` 时进输入）。 */
+  function focusLayoutPane(input: boolean) {
+    if (!space || !tab || !focused) return;
     const anchor = visiblePanel(space.id, tab.id)?.querySelector<HTMLElement>(
       `[data-layout-pane="${CSS.escape(focused)}"]`,
     );
@@ -379,10 +385,10 @@ function CoreWorkspace({
     if (document.activeElement === anchor && anchor.querySelector(".terminal-viewport"))
       requestPaneFocus(
         { environmentId, coreId: core.coreId, spaceId: space.id, tabId: tab.id, paneId: focused },
-        false,
+        input,
         { target: anchor },
       );
-  });
+  }
   useLayoutEffect(() => {
     const previous = lastZoom.current;
     lastZoom.current = zoom;
@@ -416,6 +422,14 @@ function CoreWorkspace({
   // 单画布（ADR-0028，SIGO-286）：主区一块画布、布局由客户端布局引擎算。
   const [stageElement, setStageElement] = useState<HTMLDivElement | null>(null);
   const stage = useCanvasStage(stageElement);
+  // 别处改布局卸下了持焦点的窗格（相邻窗格移走后分栏折叠、焦点窗格被移走）：焦点交给剩下的焦点窗格。
+  // 本机的布局改动在途（拆分等回执后自己安排焦点）或已排好焦点去向（pendingPaneFocus）时先由它们接手。
+  usePaneFocusRecovery(
+    stageElement,
+    space && tab && { spaceId: space.id, tabId: tab.id },
+    focusLayoutPane,
+    () => submitting.current || !!pendingPaneFocus.current,
+  );
   // 这层藏在单终端页或别的 core 后面时，布局不是这台设备看到的：不按它预定后台终端尺寸（SIGO-299）。
   useEffect(() => stage?.setActive(windowRole !== "hidden"), [stage, windowRole]);
   const pageVisible = usePageVisible();
