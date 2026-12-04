@@ -5,8 +5,9 @@ import { expect, test } from "@playwright/test";
 
 import { runCompanion, runCompanionToExit, runStatus } from "./companion-fixture.ts";
 
-// 同一个状态目录只运行一个 Companion（ADR-0006）：两个命令行 Companion 用同一个状态目录，
-// 后起的一个报错退出并说明谁在运行；`sigo status` 显示锁的持有者。不需要 core，也不连中继。
+// Only one Companion runs per state directory (ADR-0006): when two CLI Companions share
+// a state directory, the second exits with an error naming the holder, and `sigo status`
+// shows the lock holder. Requires neither a running core nor a relay.
 
 let root: string;
 let env: NodeJS.ProcessEnv;
@@ -25,24 +26,26 @@ test.afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-test("已有命令行 Companion 时，第二个报错退出并说明持有者；status 显示持有者", async () => {
-  expect(runStatus(env).output).toContain("Companion 没有在运行。");
+test("second CLI Companion exits with holder details when one is already running; status shows holder", async () => {
+  expect(runStatus(env).output).toContain("Companion is not running.");
 
   const first = runCompanion(env);
   try {
     await first.origin;
-    await expect.poll(first.output).toContain("连不上 core（HC_SOCKET）。");
+    await expect.poll(first.output).toContain("Could not connect to core (HC_SOCKET).");
     const second = runCompanionToExit(env);
     expect(second.code).not.toBe(0);
-    expect(second.output).toContain(`这台电脑上已有 Companion 在运行：命令行（进程 ${first.pid}，`);
+    expect(second.output).toContain(
+      `Companion is already running on this computer: CLI (PID ${first.pid},`,
+    );
 
-    expect(runStatus(env).output).toContain(`Companion 正在运行：命令行（进程 ${first.pid}，`);
+    expect(runStatus(env).output).toContain(`Companion is running: CLI (PID ${first.pid},`);
   } finally {
     await first.stop();
   }
 
-  expect(runStatus(env).output).toContain("Companion 没有在运行。");
-  // 第一个停下后锁已释放，可以再起一个。
+  expect(runStatus(env).output).toContain("Companion is not running.");
+  // Once the first exits, the lock is released and another Companion can start.
   const again = runCompanion(env);
   try {
     await again.origin;
