@@ -55,6 +55,8 @@ export interface LocalMount {
   redraw(cols: number, rows: number): void;
   resize(cols: number, rows: number): void;
   setVisible(visible: boolean): void;
+  /** 窗格获得焦点时通知本地通道与解析 worker 提升该挂载调度优先级（SIGO-323）。 */
+  focus(): void;
   /** 已编码好的输入字节；没有输入权时 worker 排到接管回执之后。 */
   input(data: Uint8Array): void;
   /** 回应 `retake`：这次接管不了，被拒的输入丢弃（worker 回 `unsent`）。 */
@@ -222,6 +224,7 @@ async function createLocalChannel(): Promise<LocalChannel> {
         resize: (cols, rows) => post({ t: "resize", mountId: id, cols, rows }),
         redraw: (cols, rows) => post({ t: "redraw", mountId: id, cols, rows }),
         setVisible: (next) => post({ t: "visibility", mountId: id, visible: next }),
+        focus: () => post({ t: "focus", mountId: id }),
         input(data) {
           const copy = data.slice();
           post({ t: "input", mountId: id, data: copy }, [copy.buffer]);

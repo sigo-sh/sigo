@@ -92,8 +92,9 @@ export class LocalVtInput {
     this.write(legacy ? encoder.encode(legacy) : channel.keys.encode(key, modes));
   }
 
-  /** 焦点上报（DEC 1004）：程序开了才发，只在持有输入权时发。 */
+  /** 焦点变化：先通知本地通道提升解析优先级（SIGO-323）；程序开了 DEC 1004 且持有输入权时再上报焦点序列。 */
   focus(focused: boolean, model: ScreenModel): void {
+    if (focused) this.#ports.mount()?.focus();
     if (this.#ports.attention.ownsInput() && model.getMode(1004))
       this.write(encoder.encode(focused ? "\x1b[I" : "\x1b[O"));
   }

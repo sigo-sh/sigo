@@ -33,7 +33,8 @@ export type ToWorker =
       readonly limit: number;
     }
   | { readonly t: "flush"; readonly req: number }
-  | { readonly t: "stats"; readonly req: number };
+  | { readonly t: "stats"; readonly req: number }
+  | { readonly t: "priority"; readonly id: string | null };
 
 export type ClipboardTarget = "standard" | "selection" | "primary";
 
@@ -86,6 +87,7 @@ const toWorkerSchema: z.ZodType<ToWorker> = z.discriminatedUnion("t", [
   }),
   z.object({ t: z.literal("flush"), req: request }),
   z.object({ t: z.literal("stats"), req: request }),
+  z.object({ t: z.literal("priority"), id: id.nullable() }),
 ]);
 
 const fromWorkerSchema: z.ZodType<FromWorker> = z.discriminatedUnion("t", [

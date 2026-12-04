@@ -69,6 +69,8 @@ export const toChannelSchema = z.discriminatedUnion("t", [
   }),
   z.strictObject({ t: z.literal("unmount"), mountId }),
   z.strictObject({ t: z.literal("visibility"), mountId, visible: z.boolean() }),
+  /** 窗格获得键盘焦点：仅用于本机数据通道/解析 worker 优先级提示，不发新协议码给 Companion（SIGO-323）。 */
+  z.strictObject({ t: z.literal("focus"), mountId }),
   /** 接管加 RESIZE（不等回执）；之后的输入在 worker 里排队到代次确认。 */
   z.strictObject({ t: z.literal("take"), mountId, takeId: mountId, cols: size, rows: size }),
   z.strictObject({ t: z.literal("resize"), mountId, cols: size, rows: size }),

@@ -10,6 +10,7 @@ import { RELAY_RECORDS_PATH, RELAY_RECORDS_PROTOCOL } from "@sigo/relay/contract
 import {
   decodeDownstreamRecord,
   encodeTerminalRecords,
+  MAX_TERMINAL_OUTPUT_CHUNK_BYTES,
   TERMINAL_RECORDS_PATH,
   TERMINAL_RECORDS_PROTOCOL,
   TerminalRecordReader,
@@ -1046,4 +1047,414 @@ test("中继隧道转发的数据通道路径与子协议与本机数据通道�
   expect(RELAY_RECORDS_PATH).toBe("/api/terminal/records");
   expect(RELAY_RECORDS_PATH).toBe(TERMINAL_RECORDS_PATH);
   expect(RELAY_RECORDS_PROTOCOL).toBe(TERMINAL_RECORDS_PROTOCOL);
+});
+
+// ---- 输出微批合包与聚焦/小包优先调度（SIGO-323）----
+
+type StreamEvent =
+  | { kind: "data"; data: Uint8Array }
+  | { kind: "resize"; cols: number; rows: number };
+
+/** 可按步推进事件的 core 替身：精确控制每个终端何时产生 data / resize / 结束。 */
+function pushCore(addresses: readonly string[]) {
+  const queues = new Map<string, StreamEvent[]>();
+  const waiters = new Map<string, () => void>();
+  const closed = new Set<string>();
+  for (const address of addresses) queues.set(address, []);
+
+  const wake = (address: string) => {
+    const resolve = waiters.get(address);
+    waiters.delete(address);
+    resolve?.();
+  };
+
+  const core: CoreSession = {
+    coreId: "core-1",
+    name: "core",
+    directory: { terminals: addresses.map((address) => ({ address, state: "live" })) },
+    async *observe(address, signal, onRoute) {
+      onRoute?.({ socket: "/core.sock", coreId: "core-1", address, pid: 41, createdMs: 7 });
+      yield { kind: "resize", cols: 80, rows: 24 };
+      const queue = queues.get(address);
+      if (!queue) return;
+      while (!signal.aborted) {
+        const next = queue.shift();
+        if (next) {
+          yield next;
+          continue;
+        }
+        if (closed.has(address)) return;
+        await new Promise<void>((resolve) => {
+          const onAbort = () => {
+            waiters.delete(address);
+            resolve();
+          };
+          waiters.set(address, () => {
+            signal.removeEventListener("abort", onAbort);
+            resolve();
+          });
+          signal.addEventListener("abort", onAbort, { once: true });
+        });
+      }
+    },
+    async openActive(_address, _grid, signal) {
+      return {
+        send: () => true,
+        closed: new Promise<undefined>((resolve) =>
+          signal.addEventListener("abort", () => resolve(undefined), { once: true }),
+        ),
+      };
+    },
+    documents: unused,
+    terminal: async (address) => ({ address, state: closed.has(address) ? "finished" : "live" }),
+    run: unused,
+    kill: unused,
+    label: unused,
+    screen: unused,
+    input: unused,
+  };
+  class OneCore extends CoreSessions {
+    override async find(coreId: string) {
+      return coreId === core.coreId ? core : undefined;
+    }
+  }
+  const coreSessions = new OneCore([]);
+  const terminalControl = new TerminalControl(coreSessions, ENVIRONMENT);
+  return {
+    push(address: string, event: StreamEvent) {
+      queues.get(address)?.push(event);
+      wake(address);
+    },
+    end(address: string) {
+      closed.add(address);
+      wake(address);
+    },
+    channels: new TerminalDataChannels({
+      coreSessions,
+      environmentId: ENVIRONMENT,
+      terminalControl,
+    }),
+  };
+}
+
+/** 可控背压与发包统计的对端：`setBackpressure(true)` 模拟对端暂未 ack，`drain()` 排空。 */
+function meteredPeer() {
+  const reader = new TerminalRecordReader(decodeDownstreamRecord);
+  const records: DownstreamRecord[] = [];
+  const sends: { byteLength: number; records: DownstreamRecord[] }[] = [];
+  const ended: string[] = [];
+  let pending = 0;
+  let holdAck = false;
+  const drainWaiters: (() => void)[] = [];
+  return {
+    records,
+    sends,
+    ended,
+    setHoldAck(next: boolean) {
+      holdAck = next;
+    },
+    drain() {
+      pending = 0;
+      for (const resolve of drainWaiters.splice(0)) resolve();
+    },
+    get pending() {
+      return pending;
+    },
+    transport: {
+      send(bytes: Uint8Array) {
+        const batch = reader.push(bytes);
+        records.push(...batch);
+        sends.push({ byteLength: bytes.byteLength, records: batch });
+        if (holdAck) pending += bytes.byteLength;
+        return pending;
+      },
+      drained() {
+        if (pending === 0) return Promise.resolve();
+        return new Promise<void>((resolve) => drainWaiters.push(resolve));
+      },
+      close(reason: string) {
+        ended.push(reason);
+      },
+    },
+    output(mountId: number) {
+      return Buffer.concat(
+        records.flatMap((record) =>
+          record.kind === "output" && record.mountId === mountId ? [record.data] : [],
+        ),
+      ).toString("hex");
+    },
+  };
+}
+
+const flushMicrotasks = async (rounds = 24) => {
+  for (let index = 0; index < rounds; index += 1) await Promise.resolve();
+};
+
+test("输出微批合包（SIGO-323）：空载小包零额外延迟直发；突发连续小块合并保序；满 64 KiB 立即刷出不等定时器", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  try {
+    const core = pushCore(["t1"]);
+    const client = meteredPeer();
+    const outputSends = () =>
+      client.sends.filter((batch) => batch.records.some((record) => record.kind === "output"));
+    const channel = core.channels.open(ownerAccess(), client.transport);
+    send(channel, { kind: "mount", mountId: 1, visible: true, reference: reference("t1") });
+    await flushMicrotasks();
+    expect(client.records.some((record) => record.kind === "size")).toBe(true);
+
+    // 1. 空载小包：不推进任何定时器，直接同步刷出。
+    core.push("t1", { kind: "data", data: Uint8Array.of(0x78) });
+    await flushMicrotasks();
+    expect(client.output(1)).toBe("78");
+    expect(outputSends()).toHaveLength(1);
+
+    // 2. 突发期连续小块（同一毫秒内多小块到达）：在微批窗口内合并为单条 output，严格保字节顺序。
+    const sendsBeforeBurst = outputSends().length;
+    const burst = [
+      Uint8Array.of(0x61, 0x62),
+      Uint8Array.of(0x63, 0x64),
+      Uint8Array.of(0x65, 0x66),
+      Uint8Array.of(0x67, 0x68),
+    ];
+    for (const part of burst) core.push("t1", { kind: "data", data: part });
+    await flushMicrotasks();
+    // 定时器尚未到期前尚未刷出（说明已进入微批缓冲而非逐包直发）。
+    expect(outputSends()).toHaveLength(sendsBeforeBurst);
+
+    await vi.advanceTimersByTimeAsync(2);
+    expect(client.output(1)).toBe("786162636465666768");
+    // 4 个突发小块合并成 1 次 transport.send 与 1 条 output 记录。
+    const burstSends = outputSends().slice(sendsBeforeBurst);
+    expect(burstSends).toHaveLength(1);
+    expect(burstSends[0]?.records).toHaveLength(1);
+
+    // 3. 突发期凑满 64 KiB 阈值：不推进定时器，立即刷出且每条 output 载荷 ≤ 64 KiB。
+    const sendsBeforeThreshold = outputSends().length;
+    const half = new Uint8Array(MAX_TERMINAL_OUTPUT_CHUNK_BYTES / 2).fill(0x31);
+    const secondHalf = new Uint8Array(MAX_TERMINAL_OUTPUT_CHUNK_BYTES / 2).fill(0x32);
+    core.push("t1", { kind: "data", data: half });
+    core.push("t1", { kind: "data", data: secondHalf });
+    await flushMicrotasks();
+    const thresholdOutputs = outputSends()
+      .slice(sendsBeforeThreshold)
+      .flatMap((batch) => batch.records)
+      .filter((record) => record.kind === "output");
+    expect(thresholdOutputs).toHaveLength(1);
+    expect(thresholdOutputs[0]?.data.byteLength).toBe(MAX_TERMINAL_OUTPUT_CHUNK_BYTES);
+    expect(thresholdOutputs[0]?.data[0]).toBe(0x31);
+    expect(thresholdOutputs[0]?.data[MAX_TERMINAL_OUTPUT_CHUNK_BYTES - 1]).toBe(0x32);
+
+    // 4. 空载窗口过后再次收到小包：依旧无需推进定时器即刻刷出。
+    await vi.advanceTimersByTimeAsync(20);
+    const sendsBeforeIdleAgain = outputSends().length;
+    core.push("t1", { kind: "data", data: Uint8Array.of(0x7a) });
+    await flushMicrotasks();
+    expect(outputSends()).toHaveLength(sendsBeforeIdleAgain + 1);
+    expect(client.output(1).endsWith("7a")).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("刷屏背压下聚焦/小包交互挂载优先出队（SIGO-323）：不被刷屏 drained() 饿死，所有挂载字节完整保序", async () => {
+  const core = pushCore(["f1", "f2", "f3", "f4", "focus"]);
+  const client = meteredPeer();
+  const channel = core.channels.open(ownerAccess(), client.transport);
+  send(
+    channel,
+    { kind: "mount", mountId: 1, visible: true, reference: reference("f1") },
+    { kind: "mount", mountId: 2, visible: true, reference: reference("f2") },
+    { kind: "mount", mountId: 3, visible: true, reference: reference("f3") },
+    { kind: "mount", mountId: 4, visible: true, reference: reference("f4") },
+    { kind: "mount", mountId: 5, visible: true, reference: reference("focus") },
+  );
+  await expect.poll(() => client.records.filter((r) => r.kind === "size").length).toBe(5);
+
+  // 第 5 挂载接管并输入，标记为聚焦交互挂载。
+  send(channel, { kind: "take", mountId: 5, takeId: 1, cols: 80, rows: 24 });
+  await expect
+    .poll(() =>
+      client.records.find((r) => r.kind === "control" && r.mountId === 5 && r.takeId === 1),
+    )
+    .toMatchObject({ take: "taken", owner: "self" });
+  const taken = client.records.find(
+    (r) => r.kind === "control" && r.mountId === 5 && r.takeId === 1,
+  );
+  if (taken?.kind !== "control") throw new Error("没有接管回执");
+  send(channel, {
+    kind: "input",
+    mountId: 5,
+    epoch: taken.epoch,
+    seq: 1,
+    data: Uint8Array.of(0x78),
+  });
+  await expect
+    .poll(() => client.records.some((r) => r.kind === "input_receipt" && r.mountId === 5))
+    .toBe(true);
+
+  // 开启背压：4 个刷屏挂载各灌入 512 KiB（共 2 MiB），迅速触发普通刷屏水位阻塞。
+  client.setHoldAck(true);
+  const floodBlock = (fill: number) => new Uint8Array(64 * 1024).fill(fill);
+  for (let round = 0; round < 8; round += 1) {
+    core.push("f1", { kind: "data", data: floodBlock(0x41 + round) });
+    core.push("f2", { kind: "data", data: floodBlock(0x51 + round) });
+    core.push("f3", { kind: "data", data: floodBlock(0x61 + round) });
+    core.push("f4", { kind: "data", data: floodBlock(0x71 + round) });
+  }
+  await expect.poll(() => client.pending).toBeGreaterThan(0);
+  // 让 4 路刷屏充分运行数轮微任务，确认普通刷屏被限制在低水位（远低于 1 MiB），不把传输管道塞满。
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  expect(client.pending).toBeLessThan(512 * 1024);
+
+  // 刷屏流此时被普通高水位暂停，尚未排空；聚焦挂载连续收到 2 次 1 字节回显，均必须立即插队发出而不被 drained() 饿死。
+  core.push("focus", { kind: "data", data: Uint8Array.of(0x78) });
+  await expect.poll(() => client.output(5)).toBe("78");
+  send(channel, {
+    kind: "input",
+    mountId: 5,
+    epoch: taken.epoch,
+    seq: 2,
+    data: Uint8Array.of(0x79),
+  });
+  core.push("focus", { kind: "data", data: Uint8Array.of(0x79) });
+  await expect.poll(() => client.output(5)).toBe("7879");
+
+  // 验证此时 4 路刷屏确实尚未全部发完（说明第 5 路是插队而非等全部刷屏结束）。
+  const floodDeliveredWhileHeld = [1, 2, 3, 4].reduce(
+    (sum, id) => sum + client.output(id).length / 2,
+    0,
+  );
+  expect(floodDeliveredWhileHeld).toBeLessThan(4 * 8 * 64 * 1024);
+
+  // 放开背压，验证 4 路刷屏剩余字节全部完整送达且严格保序。
+  client.setHoldAck(false);
+  client.drain();
+  await expect
+    .poll(() => [1, 2, 3, 4].map((id) => client.output(id).length / 2))
+    .toEqual([512 * 1024, 512 * 1024, 512 * 1024, 512 * 1024]);
+  // 校验 f1 每块填充字节顺序未乱（首字节 0x41 .. 末块 0x48）。
+  const f1Hex = client.output(1);
+  expect(f1Hex.slice(0, 2)).toBe("41");
+  expect(f1Hex.slice(-2)).toBe("48");
+});
+
+test("刷屏与聚焦大输出同时因高水位等待 drained() 时，恢复后聚焦挂载严格优先于刷屏挂载出队（SIGO-323）", async () => {
+  const core = pushCore(["flood", "focus"]);
+  const client = meteredPeer();
+  const channel = core.channels.open(ownerAccess(), client.transport);
+  send(
+    channel,
+    { kind: "mount", mountId: 1, visible: true, reference: reference("flood") },
+    { kind: "mount", mountId: 2, visible: true, reference: reference("focus") },
+  );
+  await expect.poll(() => client.records.filter((r) => r.kind === "size").length).toBe(2);
+
+  // 先标记 mount 2 为聚焦挂载。
+  send(channel, { kind: "take", mountId: 2, takeId: 1, cols: 80, rows: 24 });
+  await expect
+    .poll(() =>
+      client.records.find((r) => r.kind === "control" && r.mountId === 2 && r.takeId === 1),
+    )
+    .toMatchObject({ take: "taken", owner: "self" });
+
+  // 把 pending 推过 1 MiB 高水位，令两侧大块输出都暂停等待 drained()。
+  client.setHoldAck(true);
+  for (let i = 0; i < 20; i += 1)
+    core.push("focus", { kind: "data", data: new Uint8Array(64 * 1024).fill(0x61) });
+  await expect.poll(() => client.pending).toBeGreaterThanOrEqual(1024 * 1024);
+
+  // 双方在背压等待期间都继续压入新块（flood 先入队，focus 后入队，但 > 4 KiB 也需等 drained）。
+  core.push("flood", { kind: "data", data: new Uint8Array(64 * 1024).fill(0x42) });
+  core.push("focus", { kind: "data", data: new Uint8Array(16 * 1024).fill(0x63) });
+  await new Promise((resolve) => setTimeout(resolve, 15));
+
+  const recordsBeforeDrain = client.records.length;
+  client.setHoldAck(false);
+  client.drain();
+  await expect.poll(() => client.output(1).length / 2).toBe(64 * 1024);
+
+  // drain 恢复后第一批发出的 output 必须先服务聚焦挂载（mountId=2），再发刷屏挂载（mountId=1）。
+  const afterDrainOutputs = client.records
+    .slice(recordsBeforeDrain)
+    .filter((record) => record.kind === "output");
+  expect(afterDrainOutputs[0]?.mountId).toBe(2);
+  expect(afterDrainOutputs.some((record) => record.mountId === 1)).toBe(true);
+});
+
+test("控制记录与生命周期保序（SIGO-323）：size 前先刷出缓冲；unmount 丢弃未发缓冲；close/end 清定时器不再发送", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  try {
+    const core = pushCore(["t1", "t2"]);
+    const client = meteredPeer();
+    const channel = core.channels.open(ownerAccess(), client.transport);
+    send(
+      channel,
+      { kind: "mount", mountId: 1, visible: true, reference: reference("t1") },
+      { kind: "mount", mountId: 2, visible: true, reference: reference("t2") },
+    );
+    await vi.waitFor(() =>
+      expect(client.records.filter((record) => record.kind === "size")).toHaveLength(2),
+    );
+
+    // 1. t1 先发首包进入突发态，再发缓冲小包，紧接着发 resize：缓冲输出必须在 size 之前到达。
+    core.push("t1", { kind: "data", data: Uint8Array.of(0x41) });
+    await vi.waitFor(() => expect(client.output(1)).toBe("41"));
+    core.push("t1", { kind: "data", data: Uint8Array.of(0x42) });
+    core.push("t1", { kind: "resize", cols: 100, rows: 30 });
+    await vi.waitFor(() =>
+      expect(
+        client.records.some(
+          (record) => record.kind === "size" && record.mountId === 1 && record.cols === 100,
+        ),
+      ).toBe(true),
+    );
+    const t1Records = client.records.filter(
+      (record) => (record.kind === "output" || record.kind === "size") && record.mountId === 1,
+    );
+    const lastSizeIdx = t1Records.findIndex(
+      (record) => record.kind === "size" && record.cols === 100,
+    );
+    const outputsBeforeResize = Buffer.concat(
+      t1Records
+        .slice(0, lastSizeIdx)
+        .flatMap((record) => (record.kind === "output" ? [record.data] : [])),
+    ).toString("hex");
+    expect(outputsBeforeResize).toBe("4142");
+
+    // 2. t2 进入突发缓冲后客户端发 unmount：立即回 unmounted，微批到期后绝不再补发旧 output。
+    core.push("t2", { kind: "data", data: Uint8Array.of(0x51) });
+    await vi.waitFor(() => expect(client.output(2)).toBe("51"));
+    core.push("t2", { kind: "data", data: Uint8Array.of(0x52) });
+    await Promise.resolve();
+    await Promise.resolve();
+    send(channel, { kind: "unmount", mountId: 2 });
+    await vi.waitFor(() =>
+      expect(client.records).toContainEqual({
+        kind: "unmounted",
+        mountId: 2,
+        reason: "unmounted",
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(10);
+    const t2UnmountedIdx = client.records.findIndex(
+      (record) => record.kind === "unmounted" && record.mountId === 2,
+    );
+    const t2OutputAfterUnmount = client.records
+      .slice(t2UnmountedIdx + 1)
+      .some((record) => record.kind === "output" && record.mountId === 2);
+    expect(t2OutputAfterUnmount).toBe(false);
+
+    // 3. t1 再入突发缓冲后直接 close()：定时器被清理，推进时间后 transport.send 绝不再被调用。
+    core.push("t1", { kind: "data", data: Uint8Array.of(0x43) });
+    await vi.waitFor(() => expect(client.output(1)).toBe("414243"));
+    core.push("t1", { kind: "data", data: Uint8Array.of(0x44) });
+    await Promise.resolve();
+    await Promise.resolve();
+    const sendsBeforeClose = client.sends.length;
+    channel.close();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(client.sends.length).toBe(sendsBeforeClose);
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -65,6 +65,11 @@ export interface MountOptions {
   readonly history?: HistoryTier;
 }
 
+export interface WriteOptions {
+  /** 调用方不再复用这段字节时可转移其独占 ArrayBuffer，省去跨 worker 结构化克隆拷贝。 */
+  readonly transfer?: boolean;
+}
+
 function send(port: WorkerPort, message: ToWorker) {
   port.postMessage(message);
 }
@@ -111,8 +116,10 @@ export class TerminalEngine {
    * 本轮还没交给 worker 的字节，按终端攒（SIGO-296）：数据通道一条消息里常有同一终端的十几段输出，逐段 postMessage
    * 让解析 worker 每秒处理上万条消息。本轮结束（微任务）时每个终端合成一条；其他操作先把攒着的发出去，先后不变。
    */
-  readonly #writes = new Map<string, Uint8Array[]>();
+  readonly #writes = new Map<string, { bytes: Uint8Array; transfer: boolean }[]>();
   #writesQueued = false;
+  #priorityId: string | undefined;
+  #prioritySlot: Slot | undefined;
   #nextRequest = 1;
   #disposed = false;
 
@@ -217,25 +224,42 @@ export class TerminalEngine {
         scrollback: scrollbackOf(state.history),
       });
     }
+    if (this.#prioritySlot === slot && this.#priorityId !== undefined)
+      send(slot.port, { t: "priority", id: this.#priorityId });
     if (ids.length > 0) this.#emit({ kind: "remount", ids, reason });
   }
 
-  /** 把攒着的字节交给各自的 worker（每个终端一条，按到达顺序拼接）。 */
+  /** 把攒着的字节交给各自的 worker（每个终端一条，按到达顺序拼接；独占缓冲可零拷贝转移）。 */
   #drainWrites(): void {
     this.#writesQueued = false;
     for (const [id, parts] of this.#writes) {
       const state = this.#terminals.get(id);
       if (!state) continue;
-      let bytes = parts[0];
+      if (parts.length === 1) {
+        const first = parts[0];
+        if (!first) continue;
+        const { bytes, transfer } = first;
+        if (
+          transfer &&
+          bytes.buffer instanceof ArrayBuffer &&
+          bytes.byteOffset === 0 &&
+          bytes.byteLength === bytes.buffer.byteLength
+        ) {
+          state.slot.port.postMessage({ t: "write", id, bytes }, [bytes.buffer]);
+        } else {
+          send(state.slot.port, { t: "write", id, bytes });
+        }
+        continue;
+      }
       if (parts.length > 1) {
-        bytes = new Uint8Array(parts.reduce((total, part) => total + part.byteLength, 0));
+        const bytes = new Uint8Array(parts.reduce((total, part) => total + part.bytes.byteLength, 0));
         let offset = 0;
         for (const part of parts) {
-          bytes.set(part, offset);
-          offset += part.byteLength;
+          bytes.set(part.bytes, offset);
+          offset += part.bytes.byteLength;
         }
+        state.slot.port.postMessage({ t: "write", id, bytes }, [bytes.buffer]);
       }
-      if (bytes) send(state.slot.port, { t: "write", id, bytes });
     }
     this.#writes.clear();
   }
@@ -288,20 +312,39 @@ export class TerminalEngine {
     const state = this.#terminals.get(id);
     if (!state) return;
     this.#drainWrites();
+    if (this.#priorityId === id) {
+      this.#priorityId = undefined;
+      this.#prioritySlot = undefined;
+    }
     this.#terminals.delete(id);
     state.slot.ids.delete(id);
     send(state.slot.port, { t: "unmount", id });
   }
 
+  /** 标记当前聚焦/交互终端，让所在解析 worker 优先于同 worker 内的刷屏终端调度它（SIGO-323）。 */
+  setPriority(id: string | undefined): void {
+    if (this.#disposed) return;
+    const nextState = id !== undefined ? this.#terminals.get(id) : undefined;
+    const nextId = nextState ? id : undefined;
+    const nextSlot = nextState?.slot;
+    if (this.#priorityId === nextId && this.#prioritySlot === nextSlot) return;
+    if (this.#prioritySlot && this.#prioritySlot !== nextSlot)
+      send(this.#prioritySlot.port, { t: "priority", id: null });
+    this.#priorityId = nextId;
+    this.#prioritySlot = nextSlot;
+    if (nextSlot) send(nextSlot.port, { t: "priority", id: nextId ?? null });
+  }
+
   /**
-   * 喂入 core 给的终端字节（会拷贝；`bytes` 在本轮结束前不能改）。本轮内同一终端的多段合成一条交给 worker；
-   * worker 按 ≤64 KB 切片、各终端轮流处理。
+   * 喂入 core 给的终端字节（传 `transfer: true` 且为独占 ArrayBuffer 时零拷贝转移）。
+   * 本轮内同一终端的多段合成一条交给 worker；worker 按 ≤64 KB 切片、各终端轮流处理。
    */
-  write(id: string, bytes: Uint8Array): void {
+  write(id: string, bytes: Uint8Array, options?: WriteOptions): void {
     if (!this.#terminals.has(id) || bytes.byteLength === 0) return;
+    const entry = { bytes, transfer: options?.transfer === true };
     const parts = this.#writes.get(id);
-    if (parts) parts.push(bytes);
-    else this.#writes.set(id, [bytes]);
+    if (parts) parts.push(entry);
+    else this.#writes.set(id, [entry]);
     if (this.#writesQueued) return;
     this.#writesQueued = true;
     queueMicrotask(() => {

@@ -88,6 +88,10 @@ export class ChannelMount {
     return this.#drawn !== undefined;
   }
 
+  get visible(): boolean {
+    return this.#visible;
+  }
+
   get #holding(): boolean {
     return this.#uplink.pendingTake !== undefined || this.#awaitingTake;
   }

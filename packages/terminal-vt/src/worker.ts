@@ -19,13 +19,17 @@ export interface WorkerScope {
 
 /** 程序打开同步输出（DEC 2026）后最多这么久不发布新画面，超时照常发布（与 Host 的放行一致）。 */
 export const SYNC_OUTPUT_TIMEOUT_MS = 1000;
-
+/** 空载或聚焦交互小包阈值：不超过此大小且本终端无积压时直接同步解析发布，省去多余宏任务跳转。 */
+const IMMEDIATE_WRITE_BYTES = 4 * 1024;
 /**
- * 同一终端两次发布之间至少隔这么久（SIGO-296）。渲染端一帧（120Hz 约 8.3 ms）最多画一次；刷屏时 core 按 PTY 读的
- * 粒度（几 KB）一段段转来，逐段发布会让解析 worker 反复读屏、主线程被反复唤醒（实测 25 MB/s 时每秒约一万帧）。
- * 距上次发布已过间隔时立即发布（回显、安静后的第一段不多等），间隔内到的合并到间隔末尾一起发布。
+ * 同一终端持续输出/积压期间两次 SAB 发布之间的最小间隔（约 120Hz 帧周期；SIGO-296 & SIGO-323）。
+ * 距上次发布已过间隔（回显、安静后的第一段）或聚焦交互小包立即发布，间隔内到的非聚焦连续输出合并到间隔末尾一起发布。
  */
-export const PUBLISH_INTERVAL_MS = 4;
+export const PUBLISH_INTERVAL_MS = 8;
+/** 单终端独占积压时单轮 pump 最多连续喂入的 64 KiB 切片数，减少调度开销且避免阻塞消息插队。 */
+const PUMP_MAX_SLICES_PER_TURN = 4;
+/** 单轮 pump 连续喂入的时间预算（ms），超出即让出事件循环。 */
+const PUMP_SLICE_BUDGET_MS = 2;
 
 interface Mounted {
   readonly vt: VtTerminal;
@@ -53,6 +57,7 @@ export function startVtWorker(scope: WorkerScope): void {
   const early: ToWorker[] = [];
   const terminals = new Map<string, Mounted>();
   const flushes: number[] = [];
+  let priorityId: string | undefined;
   let scheduled = false;
   /** 合并间隔末尾补发布的定时器。 */
   let deferred: ReturnType<typeof setTimeout> | undefined;
@@ -72,7 +77,22 @@ export function startVtWorker(scope: WorkerScope): void {
     yielder.port2.postMessage(0);
   }
 
-  function publish(id: string, entry: Mounted, force = false) {
+  function checkMemory(): boolean {
+    if (!runtime || runtime.memoryBytes <= memoryLimit) return false;
+    stopped = true;
+    post({ t: "overflow", memoryBytes: runtime.memoryBytes });
+    return true;
+  }
+
+  function scheduleDeferred(due: number) {
+    if (deferred !== undefined || stopped) return;
+    deferred = setTimeout(() => {
+      deferred = undefined;
+      pump();
+    }, Math.max(0, due));
+  }
+
+  function publish(id: string, entry: Mounted, force = false, stampPublishTime = true) {
     if (!entry.dirty && !force) return;
     entry.dirty = false;
     const frame = entry.vt.capture(force || entry.needsFull);
@@ -87,23 +107,30 @@ export function startVtWorker(scope: WorkerScope): void {
     if (!entry.screen.fits(frame.cols, frame.rows)) {
       entry.screen = new ScreenWriter(capacity(frame.cols), capacity(frame.rows));
       post({ t: "screen", id, buffer: entry.screen.buffer });
-      publish(id, entry, true);
+      publish(id, entry, true, stampPublishTime);
       return;
     }
     if (entry.needsFull && !frame.full) {
       entry.needsFull = false;
-      publish(id, entry, true);
+      publish(id, entry, true, stampPublishTime);
       return;
     }
     entry.needsFull = false;
     const events = entry.vt.takeEvents();
     entry.screen.publish(frame, entry.vt.title);
-    entry.publishedAt = performance.now();
+    if (stampPublishTime) entry.publishedAt = performance.now();
     for (const event of events) {
       if (event.kind === "bell") post({ t: "bell", id });
       else if (event.kind === "title") post({ t: "title", id, title: event.title });
       else post({ t: "clipboard", id, target: event.target, text: event.text });
     }
+  }
+
+  /** 聚焦终端排空时或已过发布间隔时发布；非聚焦连续输出按间隔合并。 */
+  function maybePublish(id: string, entry: Mounted, isPriority: boolean) {
+    if (!entry.dirty) return;
+    if ((isPriority && entry.queued === 0) || performance.now() - entry.publishedAt >= PUBLISH_INTERVAL_MS)
+      publish(id, entry);
   }
 
   /** 给一个终端喂至多 `budget` 字节的积压。 */
@@ -121,22 +148,47 @@ export function startVtWorker(scope: WorkerScope): void {
     }
   }
 
-  /**
-   * 轮流给每个有积压的终端喂一片（≤64 KB），按合并间隔发布；还有积压就让出线程再来。间隔内没发布的，
-   * 到间隔末尾由定时器补上；有 flush 在等且积压已喂完时全部立即发布再回复。
-   */
+  /** 优先处理聚焦与小队列终端，再处理持续刷屏终端；连续输出按合并间隔发布，flush 时全部补发。 */
   function pump() {
     if (stopped || !runtime) return;
+    const priorityEntries: [string, Mounted][] = [];
+    const smallEntries: [string, Mounted][] = [];
+    const bulkEntries: [string, Mounted][] = [];
+
+    for (const pair of terminals) {
+      const [id, entry] = pair;
+      if (entry.queue.length === 0 && !entry.dirty) continue;
+      if (id === priorityId) priorityEntries.push(pair);
+      else if (entry.queued <= WRITE_SLICE_BYTES) smallEntries.push(pair);
+      else bulkEntries.push(pair);
+    }
+
     let pending = false;
-    for (const entry of terminals.values()) {
+    for (const [id, entry] of priorityEntries) {
       feed(entry, WRITE_SLICE_BYTES);
+      maybePublish(id, entry, true);
       if (entry.queue.length > 0) pending = true;
     }
-    if (runtime.memoryBytes > memoryLimit) {
-      stopped = true;
-      post({ t: "overflow", memoryBytes: runtime.memoryBytes });
-      return;
+    for (const [id, entry] of smallEntries) {
+      feed(entry, WRITE_SLICE_BYTES);
+      maybePublish(id, entry, false);
+      if (entry.queue.length > 0) pending = true;
     }
+
+    const soloBulk =
+      priorityEntries.length === 0 && smallEntries.length === 0 && bulkEntries.length === 1;
+    const maxSlices = soloBulk ? PUMP_MAX_SLICES_PER_TURN : 1;
+    for (const [id, entry] of bulkEntries) {
+      const startedAt = performance.now();
+      for (let slice = 0; slice < maxSlices && entry.queue.length > 0; slice += 1) {
+        feed(entry, WRITE_SLICE_BYTES);
+        if (slice + 1 < maxSlices && performance.now() - startedAt >= PUMP_SLICE_BUDGET_MS) break;
+      }
+      maybePublish(id, entry, false);
+      if (entry.queue.length > 0) pending = true;
+    }
+
+    if (checkMemory()) return;
     const flushing = !pending && flushes.length > 0;
     const now = performance.now();
     let due = Number.POSITIVE_INFINITY;
@@ -147,13 +199,7 @@ export function startVtWorker(scope: WorkerScope): void {
       else due = Math.min(due, wait);
     }
     if (pending) schedule();
-    // 补发布的定时器已在等就不重排：刷屏时每段都会进来一次，逐段重设定时器本身就是开销。早到的那次 pump 发现
-    // 还没到间隔，会再排一次。
-    else if (due !== Number.POSITIVE_INFINITY && deferred === undefined)
-      deferred = setTimeout(() => {
-        deferred = undefined;
-        pump();
-      }, due);
+    else if (due !== Number.POSITIVE_INFINITY) scheduleDeferred(due);
     if (flushing) for (const req of flushes.splice(0)) post({ t: "reply", req, value: null });
   }
 
@@ -217,16 +263,35 @@ export function startVtWorker(scope: WorkerScope): void {
         };
         terminals.set(message.id, entry);
         post({ t: "screen", id: message.id, buffer: screen.buffer });
-        publish(message.id, entry, true);
+        publish(message.id, entry, true, false);
         return;
       }
       case "unmount":
+        if (priorityId === message.id) priorityId = undefined;
         terminals.get(message.id)?.vt.free();
         terminals.delete(message.id);
+        return;
+      case "priority":
+        priorityId = message.id ?? undefined;
         return;
       case "write": {
         const entry = terminals.get(message.id);
         if (!entry || message.bytes.byteLength === 0) return;
+        // 空载或聚焦终端的小包回显直接同步解析并发布进 SAB，省去多余宏任务跳转与刷屏排队；
+        // 非聚焦终端在发布间隔内连续到的小包仍按 PUBLISH_INTERVAL_MS 合并发布。
+        if (
+          entry.queue.length === 0 &&
+          message.bytes.byteLength <= IMMEDIATE_WRITE_BYTES &&
+          (!scheduled || message.id === priorityId)
+        ) {
+          entry.vt.write(message.bytes);
+          entry.dirty = true;
+          const wait = entry.publishedAt + PUBLISH_INTERVAL_MS - performance.now();
+          if (message.id === priorityId || wait <= 0) publish(message.id, entry);
+          else scheduleDeferred(wait);
+          checkMemory();
+          return;
+        }
         entry.queue.push(message.bytes);
         entry.queued += message.bytes.byteLength;
         schedule();

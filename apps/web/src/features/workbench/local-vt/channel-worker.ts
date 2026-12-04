@@ -94,6 +94,14 @@ function forgetWinch(mountId: number) {
   winches.delete(mountId);
 }
 
+/** 当前聚焦/最近交互的挂载：同步给解析 worker 优先调度（SIGO-323）。 */
+let focusedMountId: number | undefined;
+
+function prioritize(mountId: number) {
+  focusedMountId = mountId;
+  if (mounts.get(mountId)?.engineMounted) engine?.setPriority(String(mountId));
+}
+
 function watchRedraw(mountId: number, grid: { cols: number; rows: number }) {
   redraws.get(mountId)?.cancel();
   const wait = new RedrawWait(grid, (ms, run) => {
@@ -190,6 +198,7 @@ function connect(key: string, offer: RecordLinkOffer) {
 }
 
 function forget(id: number) {
+  if (focusedMountId === id) focusedMountId = undefined;
   mounts.get(id)?.end();
   mounts.delete(id);
   mountRoutes.delete(id);
@@ -274,10 +283,10 @@ function receive(key: string, record: DownstreamRecord) {
         mounts.get(record.mountId)?.engineMounted &&
         mounts.get(record.mountId)?.accepts("output")
       ) {
-        engine.write(String(record.mountId), record.data);
-        watchFirstScreen(record.mountId);
         redraws.get(record.mountId)?.output(record.data);
         winches.get(record.mountId)?.output(record.data);
+        engine.write(String(record.mountId), record.data, { transfer: true });
+        watchFirstScreen(record.mountId);
       }
       return;
     case "size": {
@@ -356,8 +365,10 @@ function handle(message: ToChannel) {
         {
           send: (record) => send(key, record),
           post,
-          mountEngine: (grid) =>
-            engine?.mount(id, { ...grid, history: tiers.tier(mountId) ?? "recent" }),
+          mountEngine: (grid) => {
+            engine?.mount(id, { ...grid, history: tiers.tier(mountId) ?? "recent" });
+            if (focusedMountId === mountId) engine?.setPriority(id);
+          },
           resizeEngine: (grid) => engine?.resize(id, grid.cols, grid.rows),
         },
       );
@@ -376,13 +387,24 @@ function handle(message: ToChannel) {
       const mount = mounts.get(message.mountId);
       if (!mount) return;
       mount.setVisible(message.visible);
+      if (!message.visible && focusedMountId === message.mountId) {
+        focusedMountId = undefined;
+        engine?.setPriority(undefined);
+      }
       for (const [id, tier] of tiers.visibility(message.mountId, message.visible))
         if (mounts.get(id)?.engineMounted) engine?.setHistory(String(id), tier);
       return;
     }
-    case "take":
-      mounts.get(message.mountId)?.take(message.takeId, { cols: message.cols, rows: message.rows });
+    case "focus":
+      if (mounts.has(message.mountId)) prioritize(message.mountId);
       return;
+    case "take": {
+      const mount = mounts.get(message.mountId);
+      if (!mount) return;
+      if (mount.visible) prioritize(message.mountId);
+      mount.take(message.takeId, { cols: message.cols, rows: message.rows });
+      return;
+    }
     case "resize":
       mounts.get(message.mountId)?.resize({ cols: message.cols, rows: message.rows });
       return;
@@ -392,13 +414,18 @@ function handle(message: ToChannel) {
       return;
     case "input": {
       const mount = mounts.get(message.mountId);
-      if (mount) mount.input(message.data);
+      if (mount) {
+        prioritize(message.mountId);
+        mount.input(message.data);
+      }
       return;
     }
     case "image": {
       const mount = mounts.get(message.mountId);
-      if (mount) mount.image(message);
-      else
+      if (mount) {
+        prioritize(message.mountId);
+        mount.image(message);
+      } else
         post({
           t: "paste",
           mountId: message.mountId,
