@@ -362,7 +362,7 @@ function WorkspacePane({
           focused={focused}
           status={exited ? "exited" : (reported?.group ?? "idle")}
           title={title}
-          agent={agentLabel(reported?.agent ?? null)}
+          agent={reported ? (agentLabel(reported.agent) ?? "agent") : null}
           meta={
             offline
               ? (targetLoss?.name ?? coreLink.computer?.name ?? "")

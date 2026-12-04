@@ -25,7 +25,8 @@ describe("PaneCard", () => {
     );
     const head = parts().head;
     const mark = screen.getByRole("img", { name: "Claude Code" });
-    expect(mark).toHaveTextContent("C");
+    expect(mark).toHaveAttribute("data-agent", "claude");
+    expect(mark.querySelector("svg")).not.toBeNull();
     const slots = Array.from(head?.querySelectorAll("[data-slot]") ?? []).map((node) =>
       node.getAttribute("data-slot"),
     );
@@ -44,7 +45,9 @@ describe("PaneCard", () => {
         x
       </PaneCard>,
     );
-    expect(screen.getByRole("img", { name: "Shell" })).toHaveTextContent(">");
+    const mark = screen.getByRole("img", { name: "Shell" });
+    expect(mark).toHaveAttribute("data-agent", "shell");
+    expect(mark.querySelector("svg")).not.toBeNull();
   });
 
   test("focused card uses surface-card with elevation-rest and unstyled header", () => {

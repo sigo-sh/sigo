@@ -260,7 +260,9 @@ export type {
 } from "./chat-thread.tsx";
 export { RequestCard } from "./request-card.tsx";
 export type { RequestCardProps, RequestOption } from "./request-card.tsx";
-export { AgentMark, PaneCard } from "./pane-card.tsx";
+export { AgentMark } from "./agent-mark.tsx";
+export type { AgentMarkProps } from "./agent-mark.tsx";
+export { PaneCard } from "./pane-card.tsx";
 export type { PaneCardProps, PaneCardStatus, PaneCardView } from "./pane-card.tsx";
 export type { NumberFieldProps } from "./number-field.tsx";
 export {

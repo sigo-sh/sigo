@@ -518,6 +518,31 @@ function PaneCardGallery() {
           </div>
         </div>
       </GalleryState>
+      <GalleryState title="Agent marks" code="AgentMark">
+        <div className="flex flex-wrap items-center gap-3 rounded-row bg-surface-ground px-3 py-2">
+          {(
+            [
+              "claude",
+              "codex",
+              "agy",
+              "opencode",
+              "cursor",
+              "copilot",
+              "gemini",
+              "kimi",
+              "kiro",
+              "amp",
+              "pi",
+              "crush",
+              "agent",
+            ] as const
+          ).map((id) => (
+            <AgentMark key={id} agent={id} />
+          ))}
+          <AgentMark agent={null} fallback="shell" />
+          <AgentMark agent="claude" size="sm" />
+        </div>
+      </GalleryState>
     </>
   );
 }
@@ -784,17 +809,20 @@ function SplitSidebarGallery() {
             bottom={{
               title: "Inbox",
               adornment: <Badge size="sm">2</Badge>,
-              content: GALLERY_TERMINALS.map((terminal) => (
-                <button
-                  key={terminal.id}
-                  type="button"
-                  className="flex h-7.5 cursor-pointer items-center gap-2 rounded-row border-0 bg-transparent px-2 text-left text-fg hover:bg-fill-hover"
-                >
-                  <AgentMark agent="claude" />
-                  <span className="min-w-0 flex-1 truncate">{terminal.name}</span>
-                  <StatusDot status={terminal.status} />
-                </button>
-              )),
+              content: GALLERY_TERMINALS.map((terminal) => {
+                const head = terminal.name.split(" · ")[0];
+                return (
+                  <button
+                    key={terminal.id}
+                    type="button"
+                    className="flex h-7.5 cursor-pointer items-center gap-2 rounded-row border-0 bg-transparent px-2 text-left text-fg hover:bg-fill-hover"
+                  >
+                    <AgentMark agent={head === "zsh" ? null : head} />
+                    <span className="min-w-0 flex-1 truncate">{terminal.name}</span>
+                    <StatusDot status={terminal.status} />
+                  </button>
+                );
+              }),
             }}
           />
         </div>

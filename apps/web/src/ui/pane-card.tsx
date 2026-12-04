@@ -1,6 +1,7 @@
 import { CircleX } from "lucide-react";
 import type * as React from "react";
 
+import { AgentMark } from "./agent-mark.tsx";
 import { cn } from "./lib/utils.ts";
 import { StatusDot, type Status } from "./status-badge.tsx";
 
@@ -175,32 +176,6 @@ function PaneCard({
       )}
       {footer}
     </section>
-  );
-}
-
-/** Placeholder monograms until brand marks are supplied; same tile as the sidebar agent rows (DeskShell board). */
-const AGENT_MARKS: ReadonlyMap<string, { glyph: string; name: string }> = new Map([
-  ["claude", { glyph: "C", name: "Claude Code" }],
-  ["codex", { glyph: "X", name: "Codex" }],
-  ["agy", { glyph: "A", name: "Antigravity" }],
-]);
-
-/** Leading agent mark: which agent runs in the pane; plain terminals show the shell mark. */
-function AgentMark({ agent }: { agent: string | null | undefined }) {
-  const name = agent?.trim();
-  const mark = name
-    ? (AGENT_MARKS.get(name) ?? { glyph: name.charAt(0).toUpperCase(), name })
-    : { glyph: ">", name: "Shell" };
-  return (
-    <span
-      data-slot="pane-agent"
-      role="img"
-      aria-label={mark.name}
-      title={mark.name}
-      className="grid size-4 flex-none place-items-center rounded-row bg-fill-regular font-mono text-[10px] leading-none font-semibold text-fg-muted"
-    >
-      {mark.glyph}
-    </span>
   );
 }
 

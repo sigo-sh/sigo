@@ -205,6 +205,27 @@ test("侧栏 Inbox 按四色分组、独立折叠、未读加粗、helper 嵌套
     const helpers = active.getByRole("group", { name: /^Helpers for / });
     await expect(helpers.getByRole("link")).toHaveCount(1);
     await expect(helpers.locator("[data-slot=inbox-title]")).toHaveText("helper");
+    // Top-level and nested sub-agent rows both lead with AgentMark and trail StatusDot (decision 0062).
+    for (const row of [
+      active.locator("[data-slot=inbox-row]").first(),
+      helpers.locator("[data-slot=inbox-helper]").first(),
+    ]) {
+      await expect(
+        row.evaluate((node) => {
+          const agent = node.querySelector("[data-slot=pane-agent]");
+          const title = node.querySelector("[data-slot=inbox-title]");
+          const status = node.querySelector("[data-slot=status-dot]");
+          return Boolean(
+            agent &&
+            title &&
+            status &&
+            agent.querySelector("svg") &&
+            agent.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING &&
+            title.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING,
+          );
+        }),
+      ).resolves.toBe(true);
+    }
     // Groups collapse independently; Done precedes In progress.
     const done = sidebar.getByRole("region", { name: "Done" });
     const idle = sidebar.getByRole("region", { name: "Idle" });

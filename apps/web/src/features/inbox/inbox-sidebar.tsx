@@ -120,7 +120,7 @@ function EntryRow({ entry, current, now, onMark, onOpen, spaceNames }: RowProps)
         onClick={(event) => onOpen(event, entry)}
         className="flex h-7.5 min-w-0 flex-1 items-center gap-2 rounded-row px-2 text-body text-fg no-underline hover:bg-fill-hover data-selected:bg-fill-selected"
       >
-        <AgentMark agent={agentLabel(entry.agent)} />
+        <AgentMark agent={agentLabel(entry.agent)} fallback="agent" />
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
           <UnreadTitle
             data-slot="inbox-title"
@@ -173,11 +173,12 @@ function HelperRow({
       onClick={(event) => onOpen(event, entry)}
       className="ml-2 flex h-6 items-center gap-2 border-l border-line-hair pr-2 pl-3.75 text-body-sm text-fg-muted no-underline hover:bg-fill-hover data-selected:bg-fill-selected"
     >
-      <StatusDot status={entry.group} variant="dot" />
+      <AgentMark agent={agentLabel(entry.agent)} fallback="agent" size="sm" />
       <UnreadTitle data-slot="inbox-title" unread={unread} className="min-w-0 flex-1">
         {entry.title}
       </UnreadTitle>
-      <span className="text-caption text-fg-subtle">{elapsed(entry.since, now)}</span>
+      <span className="flex-none text-caption text-fg-subtle">{elapsed(entry.since, now)}</span>
+      <StatusDot status={entry.group} className="ml-0.5" />
     </Link>
   );
 }
@@ -450,9 +451,10 @@ function Fallback({
           {...terminalLink(reference)}
           onClick={(event) => void openTerminal(event, reference)}
           aria-current={currentMarker(current, reference)}
-          className="truncate rounded-row px-2 py-1 text-body text-fg no-underline hover:bg-fill-hover aria-[current]:bg-fill-selected"
+          className="flex h-7.5 min-w-0 items-center gap-2 rounded-row px-2 text-body text-fg no-underline hover:bg-fill-hover aria-[current]:bg-fill-selected"
         >
-          {title}
+          <AgentMark agent={null} fallback="shell" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate">{title}</span>
         </Link>
       ))}
     </section>
