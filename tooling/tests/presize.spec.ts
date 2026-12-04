@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import { requireScreenText } from "./canvas-probes.ts";
 import { evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import {
   localPresizes,
@@ -335,6 +336,8 @@ async function holdOnOtherDevice(page: Page, bench: Bench): Promise<Grid> {
   const link = await page.getByRole("link", { name: "c" }).first().getAttribute("href");
   if (!link) throw new Error("找不到 C 的终端页地址");
   await page.goto(new URL(link, bench.local.href).href);
+  // 接管计数是测试构建的埋点；生产构建里它恒为空，先报缺埋点，不在下面的轮询里超时。
+  await requireScreenText(page);
   await expect.poll(async () => (await localTakes(page)).length).toBeGreaterThan(0);
   const take = (await localTakes(page)).at(-1)!;
   const grid: Grid = [take.cols, take.rows];

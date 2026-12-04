@@ -2,18 +2,23 @@ import type { Locator, Page } from "@playwright/test";
 
 /** 区分工作台尚未挂载和已挂载的生产构建缺少画面埋点。 */
 export async function requireScreenText(page: Page) {
-  const host = await page.waitForFunction(
-    () => {
-      const value: unknown = Reflect.get(window, "sigoTerminalScreen");
-      if (!value || typeof value !== "object") return null;
-      return { screenText: typeof Reflect.get(value, "screenText") === "function" };
-    },
-    undefined,
-    { timeout: 10_000 },
-  );
+  const missing = "此验收需要测试构建的画面与接管埋点，请先运行 pnpm build:test。";
+  // 生产构建（`pnpm build`）根本不挂 sigoTerminalScreen：等不到就按缺埋点报，不留一个看不出原因的超时。
+  const host = await page
+    .waitForFunction(
+      () => {
+        const value: unknown = Reflect.get(window, "sigoTerminalScreen");
+        if (!value || typeof value !== "object") return null;
+        return { screenText: typeof Reflect.get(value, "screenText") === "function" };
+      },
+      undefined,
+      { timeout: 10_000 },
+    )
+    .catch((error: unknown) => {
+      throw new Error(missing, { cause: error });
+    });
   try {
-    if (!(await host.jsonValue())?.screenText)
-      throw new Error("此验收需要 screenText 画面埋点，请先运行 pnpm build:test。");
+    if (!(await host.jsonValue())?.screenText) throw new Error(missing);
   } finally {
     await host.dispose();
   }
