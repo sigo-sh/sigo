@@ -10,7 +10,8 @@ import { launchDesktop } from "./desktop-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { seedTerminalSplit } from "./terminal-split-fixture.ts";
 
-// Web 经 Worker、Electron 经 MessagePort 把请求发往 Host。记录线上消息以区别重复请求与 core 去重。
+// 尺寸请求由主线程发给解析 worker（ADR-0028）：接管 `take` 或已持有时的 `resize`，按挂载（mountId）区分终端。
+// 记录这些消息以区别页面重复请求与 core 去重。
 async function recordSizes(page: Page) {
   return page.evaluateHandle(() => {
     const sizes: { id: string; cols: number; rows: number }[] = [];
@@ -18,8 +19,11 @@ async function recordSizes(page: Page) {
       proto.postMessage = new Proxy(proto.postMessage, {
         apply(target, self, args) {
           const [message] = args;
-          if (message?.kind === "resize" && typeof message.id === "string") {
-            sizes.push({ id: message.id, cols: message.cols, rows: message.rows });
+          if (
+            (message?.t === "resize" || message?.t === "take") &&
+            typeof message.mountId === "number"
+          ) {
+            sizes.push({ id: String(message.mountId), cols: message.cols, rows: message.rows });
           }
           return Reflect.apply(target, self, args);
         },

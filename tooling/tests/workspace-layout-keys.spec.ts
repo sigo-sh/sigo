@@ -653,8 +653,9 @@ test("调整尺寸回执超时后必须重新预览，并发权重保留", async
     await expect.poll(api.held).toBe(1);
     const firstWrite = await read();
     expect(firstWrite.version).toBe(initial.version + 1);
+    // 请求发出却没等到回执，归为结果未知（SIGO-260）：提示先核对布局，并重读布局，不自动重放。
     const notice = page.locator("[data-sonner-toast]").filter({
-      hasText: "无法确认布局是否已保存，请检查当前布局。",
+      hasText: "无法确认布局是否已保存，请先核对当前布局。",
     });
     await expect(notice).toBeVisible({ timeout: 15_000 });
     expect(await api.held()).toBe(1);
@@ -696,7 +697,8 @@ test("调整尺寸回执超时后必须重新预览，并发权重保留", async
     expect(after.map(({ pid, keys }) => [pid, keys])).toEqual(
       before.map(({ pid, keys }) => [pid, keys]),
     );
-    await expect(notice).toContainText("请重新开始调整。");
+    // 旧草稿不会自己回来：要改尺寸得重新开始预览。
+    await expect(adjusting).toHaveCount(0);
   } finally {
     await cleanUp(
       () => local?.dispose(),
