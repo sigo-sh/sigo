@@ -1,7 +1,7 @@
 ---
 id: 0019
-title: 图标用内联描边 SVG，不用 emoji
-group: 视觉
+title: Icons are inline stroke SVG, not emoji
+group: Visual
 date: 2026-11
 ---
 

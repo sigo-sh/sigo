@@ -3,7 +3,7 @@
 # Desktop · Appearance settings (DeskAppearance)
 
 - Source: [DeskAppearance.dc.html](../DeskAppearance.dc.html)
-- Source hash: `sha256:f7af3e9acdd203fd`
+- Source hash: `sha256:c472b6a10b5e7712`
 - Page title: Sigo appearance settings
 - Group: Desktop / Web
 - Preview size: 1440 × 900

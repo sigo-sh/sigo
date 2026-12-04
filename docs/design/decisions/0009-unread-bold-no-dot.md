@@ -1,7 +1,7 @@
 ---
 id: 0009
-title: 未读用标题加粗，不用彩色圆点
-group: 信息结构
+title: Unread is shown by bold title, not a colored dot
+group: Information structure
 date: 2026-11
 ---
 

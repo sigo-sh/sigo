@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Sigo · Handle one by one</title>
@@ -21,7 +21,7 @@ body{margin:0}
   </div>
   <div aria-hidden="true" style="position: absolute; inset: 0; background: var(--fill-scrim); backdrop-filter: blur(10px) saturate(60%)"></div>
 
-  <section role="dialog" aria-modal="true" aria-label="Handle terminals waiting on you one by one" style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding: 20px 24px 24px; box-sizing: border-box; gap: 14px">
+  <section role="dialog" aria-modal="true" aria-label="Handle terminals that need you one by one" style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding: 20px 24px 24px; box-sizing: border-box; gap: 14px">
     <header style="width: 100%; max-width: 960px; height: 44px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 18px; box-sizing: border-box; border-radius: var(--radius-capsule); background: var(--surface-float); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair)">
       <span style="font-size: 14px; line-height: 20px; font-weight: 600; color: var(--fg)">Handle one by one</span>
       <div role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="3" aria-valuenow="{{progressNow}}" style="display: flex; gap: 4px">
@@ -39,7 +39,7 @@ body{margin:0}
     </sc-if>
     <sc-if value="{{isTerminal}}" hint-placeholder-val="{{ false }}">
       <div style="width: 100%; max-width: 960px; flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); border-radius: var(--radius-panel); box-shadow: var(--elevation-modal)">
-        <dc-import name="PaneCard" theme="{{theme}}" title="Database migration" meta="zsh · service-api · vps-tokyo" status="attention" focused="{{ true }}" view="terminal" chat-available="{{ false }}" lines="{{migrateLines}}" footer="Waiting for your reply · 2 min" footer-more="" note="Scaled proportionally to the original PTY size" pty-size="120×36" hint-size="100%,100%"></dc-import>
+        <dc-import name="PaneCard" theme="{{theme}}" title="Database migration" meta="zsh · service-api · vps-tokyo" status="attention" focused="{{ true }}" view="terminal" chat-available="{{ false }}" lines="{{migrateLines}}" footer="Waiting for reply · 2 min" footer-more="" note="Scaled proportionally to the original PTY size" pty-size="120×36" hint-size="100%,100%"></dc-import>
       </div>
     </sc-if>
     <sc-if value="{{isDone}}" hint-placeholder-val="{{ false }}">

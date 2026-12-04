@@ -1,63 +1,63 @@
-# 组件规格模板
+# Component Spec Template
 
-每个组件旁边一份短规格，文件名 `<组件文件名>.spec.md`（如 `apps/web/src/ui/pane-card.tsx` 旁边是 `pane-card.spec.md`）。画板共享组件还没有代码组件时，规格先放 `docs/design-system/components/`（目录当前为空，按需新建），文件名用画板名（`RequestCard.spec.md`），实现时移到组件旁边并补 `component`。新增组件时一起写；改组件的结构、状态、token 或 props 时同一个提交更新规格。
+Each component has a short spec beside it named `<component-file>.spec.md` (for example, `pane-card.spec.md` next to `apps/web/src/ui/pane-card.tsx`). When a shared board component does not have a code component yet, put its spec in `docs/design-system/components/` using the board name (`BotDecisionCard.spec.md`), and move it next to the component with `component:` populated once implemented. Write the spec when adding a component, and update it in the same commit when changing structure, states, tokens, or props.
 
-`pnpm design:check`（检查项 `component-specs`，源码 [`tooling/design/src/component-specs.ts`](../../tooling/design/src/component-specs.ts)）会检查：
+`pnpm design:check` (check `component-specs`, source [`tooling/design/src/component-specs.ts`](../../tooling/design/src/component-specs.ts)) verifies that:
 
-- 下面七个二级标题都在，名字不改。
-- `component` 指向的文件和具名导出存在；组件旁边的规格必须写 `component`。
-- 「Token」列的每个名字都在 `packages/design-tokens` 生成的 `theme.css` 或画板样式表里（写 CSS 变量名去掉 `--`；颜色写语义名，如 `surface-card`，不写 `color-` 前缀）。
-- 写了 `board` 时：「状态」的属性和取值与画板 `data-props` 一一相同（`theme` 除外）；「Props 对应」表第一列覆盖画板 `data-props` 里除 `theme`、`$*` 以外的全部属性，不写画板没有的属性。
-- 「组件 ·」开头的共享组件画板都有一份写了 `board` 的规格。
+- All seven level-2 headings below are present with exact names.
+- `component` points to an existing file and named export; any spec next to a component must declare `component`.
+- Every name listed under `## Tokens` exists in `packages/design-tokens` (`theme.css` or board stylesheets). Write CSS variable names without `--`, and semantic color names without the `color-` prefix (for example, `surface-card`).
+- When `board` is set: `## States` lists the exact axes and values from the board's `data-props` (excluding `theme`), and the first column of `## Props mapping` covers all board `data-props` attributes except `theme` and `$*` with no extras.
+- Every shared-component board (`Component · ...`) has a spec referencing its `board`.
 
-画板和代码对不齐（名字、props、视觉）的地方，在规格「偏差」一节说明，并在 [`docs/design/manifest.json`](../design/manifest.json) 对应条目的 `deviations` 记一条带票号的偏差；偏差只以 manifest 为准，规格里引用票号。
+Record any differences between the board and implementation (naming, props, or visuals) in `## Deviations` and in [`docs/design/manifest.json`](../design/manifest.json) under `deviations` with a ticket ID; the manifest is authoritative and the spec references the ticket.
 
-下面是模板正文，复制后替换尖括号内容。
+Copy the template below and replace the angle-bracket placeholders.
 
 ```md
 ---
-board: <画板名，不带 .dc.html；组件库组件没有画板时删掉这一行>
-component: <仓库相对路径>#<导出名>
+board: <BoardName without .dc.html; omit this line if the component has no board>
+component: <repo-relative-path>#<ExportName>
 ---
 
-# <组件名> <中文名>
+# <ComponentName>
 
-<一句话：它是什么、用在哪些画面。画板 [<画板名>](<相对路径>.dc.html)，设计决策 [NNNN](相对路径)。>
+<One sentence: what it is and where it is used. Board [<BoardName>](<relative-path>.dc.html), design decision [NNNN](relative-path).>
 
-## 结构
+## Structure
 
-<从外到内的块：根元素、头部、主体、底部条……每块一行，写清楚宽高、内边距这类规格时只写 token 名或画板里的数值。>
+<Outer-to-inner blocks: root, header, body, footer… One line per block; cite token names or board numbers for sizes and padding.>
 
-## 变体
+## Variants
 
-<按平台或用途分的固定形态（如 `platform=desk / ios`）。没有就写「无」。>
+<Fixed forms by platform or purpose (e.g., `platform=desk / ios`). Write "None." if there are none.>
 
-## 状态
+## States
 
-- `<画板 data-props 属性>`：<取值 1> / <取值 2>
-- `<布尔属性>`：true / false
+- `<board data-props axis>`: <value 1> / <value 2>
+- `<boolean axis>`: true / false
 
-<每个状态在界面上的差别，一两句。只出现在代码里、画板没有的状态单独列在这段文字里，不写成上面的列表项。>
+<One or two sentences describing visible state differences. Mention code-only states not present on the board in prose here rather than as list items above.>
 
-## Props 对应
+## Props mapping
 
-| 画板         | 代码          | 说明                           |
-| ------------ | ------------- | ------------------------------ |
-| `<画板属性>` | `<代码 prop>` | 同名；或写清代码怎么表达这一项 |
+| Board          | Code          | Notes                                                     |
+| -------------- | ------------- | --------------------------------------------------------- |
+| `<board prop>` | `<code prop>` | Same name, or explain how code represents this attribute. |
 
-## Token
+## Tokens
 
-- `<token 名>`：<用在哪里>
+- `<token-name>`: <where it is used>
 
-## 可访问语义
+## Accessibility
 
-<role、aria-label、aria-pressed / aria-current、键盘焦点顺序、读屏文案。>
+<role, aria-label, aria-pressed / aria-current, keyboard focus order, screen-reader copy.>
 
-## 禁止
+## Do not
 
-- <不许做的事，例如「不写字面色值」「蓝色只表示进行中」「非焦点内容不降不透明度」。>
+- <Prohibited patterns, e.g. "Do not use literal colors", "Blue is reserved for In progress", "Do not dim unfocused content".>
 
-## 偏差
+## Deviations
 
-<和画板不一致的地方，每条带票号；与 manifest 的 deviations 一致。没有就写「无」。>
+<Differences from the board with ticket IDs matching manifest deviations. Write "None." if there are none.>
 ```

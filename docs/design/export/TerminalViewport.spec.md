@@ -3,7 +3,7 @@
 # Component · Terminal viewport (TerminalViewport)
 
 - Source: [TerminalViewport.dc.html](../TerminalViewport.dc.html)
-- Source hash: `sha256:66c9c334d9ac111c`
+- Source hash: `sha256:c89021fadae8b950`
 - Page title: Component · Terminal viewport
 - Group: Shared components
 - Preview size: 720 × 360

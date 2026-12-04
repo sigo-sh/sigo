@@ -1,7 +1,7 @@
 ---
 id: 0024
-title: 等你处理的卡片加琥珀描边
-group: 窗格卡片（2026-11-27 定）
+title: Amber outline on cards in Needs you state
+group: Pane card (decided 2026-11-27)
 date: 2026-11
 ---
 

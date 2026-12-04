@@ -3,7 +3,7 @@
 # iOS · Quick reply (IOSQuickReply)
 
 - Source: [IOSQuickReply.dc.html](../IOSQuickReply.dc.html)
-- Source hash: `sha256:327aee78018f755a`
+- Source hash: `sha256:0b957f3ebbe1a4c7`
 - Page title: Sigo iOS Quick reply
 - Group: iOS
 - Preview size: 390 × 844
@@ -51,7 +51,7 @@ Only semantic elements, control flow (if / each) and component references are ke
     - “MacBook Pro · waited 4 min”
     - a → IOSTerminal “Full terminal”
   - pre
-    - “Ready to tick SIGO-13 in Multica for acceptance. Android only verified to the pairing page, read-only / take control / input untested on device.”
+    - “Ready to tick SIGO-13 in the issue tracker for acceptance. Android only verified to the pairing page, observing / take control / input untested on device.”
     - “?”
     - “Mark them as unverified and move to done?”
     - “❯ 1 Mark as unverified, move to done”
@@ -80,7 +80,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “SIGO-13 wrap-up”
 - “MacBook Pro · waited 4 min”
 - “Full terminal”
-- “Ready to tick SIGO-13 in Multica for acceptance. Android only verified to the pairing page, read-only / take control / input untested on device.”
+- “Ready to tick SIGO-13 in the issue tracker for acceptance. Android only verified to the pairing page, observing / take control / input untested on device.”
 - “?”
 - “Mark them as unverified and move to done?”
 - “❯ 1 Mark as unverified, move to done”

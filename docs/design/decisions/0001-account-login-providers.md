@@ -1,7 +1,7 @@
 ---
 id: 0001
-title: 账号登录方式
-group: 连接与账号
+title: Account login methods
+group: Connection and account
 date: 2026-11
 ---
 

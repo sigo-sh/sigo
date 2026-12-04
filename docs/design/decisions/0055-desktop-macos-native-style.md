@@ -1,7 +1,7 @@
 ---
 id: 0055
-title: 桌面对齐 macOS 原生风格
-group: 视觉
+title: Desktop aligned with the native macOS style
+group: Visual (decided 2026-12-03)
 date: 2026-12
 ---
 

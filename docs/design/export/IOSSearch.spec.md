@@ -3,7 +3,7 @@
 # iOS · Jump search (IOSSearch)
 
 - Source: [IOSSearch.dc.html](../IOSSearch.dc.html)
-- Source hash: `sha256:c2f0802da72ceee3`
+- Source hash: `sha256:3fcd6f425c6b583c`
 - Page title: Sigo iOS Jump search
 - Group: iOS
 - Preview size: 390 × 844
@@ -88,5 +88,5 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Actions”
 - “New terminal in”
 - “opens in sigo-13 worktree by default”
-- “Next waiting for you”
-- “machine slowdown check · 12 min”
+- “Next needs you”
+- “computer slowdown check · 12 min”

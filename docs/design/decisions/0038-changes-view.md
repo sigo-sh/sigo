@@ -1,7 +1,7 @@
 ---
 id: 0038
-title: 变更视图：卡片主体加「变更」
-group: ADE 体验（2026-11-27 定）
+title: 'Changes view: add "Changes" to the card body'
+group: ADE experience (decided 2026-11-27)
 date: 2026-11-27
 ---
 
@@ -9,11 +9,11 @@ date: 2026-11-27
 
 ## Background
 
-What users ultimately care about is what the agent changed. The card body currently has only `终端 | 对话` ([0025](./0025-pane-card-header.md)). The repository projection ([ADR-0009](../../adr/0009-repository-projection.md)) does not run `git status` or read diffs, for performance and safety reasons.
+What users ultimately care about is what the agent changed. The card body currently has only `Terminal | Chat` ([0025](./0025-pane-card-header.md)). The repository projection ([ADR-0009](../../adr/0009-repository-projection.md)) does not run `git status` or read diffs, for performance and safety reasons.
 
 ## Decision
 
-- The card header segmented control expands to `终端 | 对话 | 变更`. The changes view shows uncommitted changes in that worktree relative to HEAD.
+- The card header segmented control expands to `Terminal | Chat | Changes`. The changes view shows uncommitted changes in that worktree relative to HEAD.
 - **Read-only**: view diffs and jump to files. No staging, discarding, committing, or reverting.
 - After launch, summary cards and the card header show `+N −M` persistently, next to elapsed time.
 - **Phone**: first list the changed files and each file's `+N −M`. Tapping into one shows that file's unified diff. No side-by-side view.

@@ -1,7 +1,7 @@
 ---
 id: 0040
-title: 终端卡片的尺寸归属与查看适配
-group: 窗格卡片
+title: Size ownership and viewing adaptation for terminal cards
+group: Pane card (decided 2026-11-29)
 date: 2026-11-29
 ---
 
@@ -25,7 +25,7 @@ Finalized 2026-12-02. The interaction uses the Herdr App on macOS as its referen
 - When dragging horizontally or vertically, the divider and the adjacent pane boundary move with the pointer, and the character cell width and height stay fixed throughout. The minimum pane size allowed for adjustment should let the terminal display normally at the current cell size.
 - When this end holds input rights, rows and columns are calculated in whole cells from the content area's available space. Crossing a whole-cell boundary updates the target rows and columns; repeated sizes are deduplicated, and queued intermediate requests are merged into the latest size. If the drag stops halfway, holding the press should still receive the new layout at that position. On release, commit the split ratio and the final size not yet sent. If the sizes already match, no extra redraw is needed.
 - While waiting for a valid picture at the new size, keep showing the previous valid picture. When shrinking, crop by the current cells; when enlarging, the newly exposed area uses the terminal background color. When the picture at the new size is visible, the grid, content, cursor, and mouse coordinates all switch together. During fast reverse dragging, late size frames must not pull the picture back to a state that has already been superseded.
-- When a full-screen program clears and redraws, follow [Host's protection against transient blank screens](../../adr/0017-terminal-host-owns-terminal-state.md#出帧节奏). When the program truly enters a blank screen, show the picture confirmed by Host. During network or program redraw delays, the divider still tracks the pointer and the picture keeps the cell size.
+- When a full-screen program clears and redraws, follow [Host's protection against transient blank screens](../../adr/0017-terminal-host-owns-terminal-state.md). When the program truly enters a blank screen, show the picture confirmed by Host. During network or program redraw delays, the divider still tracks the pointer and the picture keeps the cell size.
 - If input rights are lost during a drag, stop sending this end's size immediately and discard the pending size. Keep transitioning the currently presented picture to the grid decided by the other end, so local viewing still works.
 
 ## Scrolling and history

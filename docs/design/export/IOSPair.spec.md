@@ -3,7 +3,7 @@
 # iOS · Scan to sign in (IOSPair)
 
 - Source: [IOSPair.dc.html](../IOSPair.dc.html)
-- Source hash: `sha256:eab31b8ef8ac50d3`
+- Source hash: `sha256:28b982d5cc2afe37`
 - Page title: Sigo iOS scan to sign in
 - Group: iOS
 - Preview size: 390 × 844

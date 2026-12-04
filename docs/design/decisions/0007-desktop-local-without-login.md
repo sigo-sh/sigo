@@ -1,7 +1,7 @@
 ---
 id: 0007
-title: 桌面不登录也能看本机，跨设备一律走账号
-group: 连接与账号
+title: Desktop can view the local computer without login; cross-device always goes through the account
+group: Connection and account
 date: 2026-11
 ---
 

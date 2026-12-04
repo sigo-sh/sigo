@@ -1,7 +1,7 @@
 ---
 id: 0054
-title: 云环境：用量藏在账号里，额度用完只锁继续干活
-group: Bots（2026-12-03 定）
+title: "Cloud environments: usage kept in the account; when quota runs out, only continued work is locked"
+group: Bots (decided 2026-12-03)
 date: 2026-12-03
 ---
 

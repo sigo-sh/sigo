@@ -165,7 +165,7 @@ function templateCopy(nodes: ChildNode[], out: string[]) {
   }
 }
 
-const CJK = /[㐀-鿿]/;
+const CJK = /[\u3400-\u9fff]/;
 // Style fragments: reference a token, start or end with "property:", contain "; property:", end with a semicolon, or start with a number.
 const STYLE_FRAGMENT = /var\(--|;\s*[a-z-]+\s*:|[a-z-]+\s*:\s*$/;
 const CSS_LIKE = new RegExp(

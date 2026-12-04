@@ -3,7 +3,7 @@
 # State · Welcome and sign-in (IOSStateEmpty)
 
 - Source: [IOSStateEmpty.dc.html](../IOSStateEmpty.dc.html)
-- Source hash: `sha256:5cc56f272db559ad`
+- Source hash: `sha256:6854fecc3315f771`
 - Page title: Sigo iOS First launch
 - Group: iOS states
 - Preview size: 390 × 844
@@ -48,7 +48,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - h1
   - “Away from your computer,”
   - “keep working”
-- p “See which agent is waiting for you and reply in its real terminal.”
+- p “See which agent needs you and reply in its real terminal.”
 - “claude · sigo”
 - “Move to done?”
 - “MacBook Pro”
@@ -76,7 +76,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 
 - “Away from your computer,”
 - “keep working”
-- “See which agent is waiting for you and reply in its real terminal.”
+- “See which agent needs you and reply in its real terminal.”
 - “claude · sigo”
 - “Move to done?”
 - “MacBook Pro”

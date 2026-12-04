@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Sigo iOS Inbox</title>
@@ -21,7 +21,7 @@ a{color:var(--accent)}a:hover{opacity:.8}
   <div style="height: 54px"></div>
   <div style="height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px">
     <button type="button" style="{{glassPill}}">
-      All machines
+      All computers
       <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6l4 4 4-4"></path></svg>
     </button>
     <div style="{{glassGroup}}">
@@ -175,7 +175,7 @@ class Component extends DCLogic {
       };
     };
     const sigo13 = { kind: 'needs', tile: 'h', letter: 'H', title: 'SIGO-13 wrap-up', meta: 'claude · sigo-13 · MacBook Pro', elapsed: '4 min', unread: true,
-      text: 'Mark Android read-only, take control and input as “unverified” and move to done?' };
+      text: 'Mark Android observing, take control and input as “unverified” and move to done?' };
     const metrics = { kind: 'work', tile: 's', letter: 'S', title: 'Metrics API', meta: 'claude · service-api · vps-tokyo', elapsed: '23 min',
       text: 'go test ./metrics/... passing; adding pagination params to /v1/metrics.' };
     // Viewed done items: “Mark as unread” is available in the menu
@@ -198,7 +198,7 @@ class Component extends DCLogic {
         card(metrics)
       ]},
       { label: 'Idle', count: 1, items: [
-        card({ kind: 'idle', tile: 's', letter: 'S', title: 'Check GitHub Runner', meta: 'sigla · MacBook Pro', elapsed: '1 hr', text: 'Waiting for next task.' })
+        card({ kind: 'idle', tile: 's', letter: 'S', title: 'Check GitHub Runner', meta: 'acme · MacBook Pro', elapsed: '1 hr', text: 'Waiting for next task.' })
       ]}
     ].map((group) => {
       const closed = this.state.closedInboxGroups ?? {};

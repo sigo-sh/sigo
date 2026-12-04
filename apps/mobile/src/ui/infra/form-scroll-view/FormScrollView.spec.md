@@ -2,39 +2,40 @@
 component: apps/mobile/src/ui/infra/form-scroll-view/FormScrollView.tsx#FormScrollView
 ---
 
-# FormScrollView 表单滚动容器
+# FormScrollView
 
-统一表单的键盘交互，以及原生标签页底部的滚动留白。
+Standardizes keyboard interaction in forms and bottom scroll inset clearance on native home tabs.
 
-## 结构
+## Structure
 
-ScrollView 包住调用方内容；处于首页原生标签页时，末尾补充系统报告的底部 inset，确保最后一个操作可滚出底栏。
+Wraps caller content in a `ScrollView`; when rendered inside a home native tab, appends the system-reported bottom inset at the end so the final action can scroll clear of the tab bar.
 
-## 变体
+## Variants
 
-iOS 开启 automaticallyAdjustKeyboardInsets；Android 由窗口和壳层避让键盘。
+iOS enables `automaticallyAdjustKeyboardInsets`; Android relies on window and shell keyboard avoidance.
 
-## 状态
+## States
 
-普通页面和 iPad 侧栏不补标签栏留白；首页标签页随系统安全区更新留白。
+Regular screens and iPad sidebars add no tab-bar inset; home tabs track live system safe-area updates.
 
-## Props 对应
+## Props mapping
 
-透传 ScrollViewProps、className、contentContainerClassName 和 ref；bottomOffset 保留现有契约，由壳层负责遮挡处理。
+Forwards `ScrollViewProps`, `className`, `contentContainerClassName`, and `ref`; `bottomOffset` preserves the existing contract while the shell owns occlusion handling.
 
-## Token
+## Tokens
 
-- `surface-canvas`、`surface-grouped`：背景经调用方的 className 或父页面提供，组件不覆盖页面颜色。
+- `surface-canvas`: background supplied by caller `className` or parent screen (component does not override screen background).
+- `surface-grouped`: grouped screen background when provided by the parent.
 
-## 可访问语义
+## Accessibility
 
-滚动区保留原生语义；末尾占位不进入读屏顺序。键盘显示时按钮一次点中，滚动可收起键盘。
+Preserves native scroll semantics; trailing inset spacer is excluded from screen-reader focus order. Tapping buttons while the keyboard is visible activates on the first tap, and scrolling dismisses the keyboard.
 
-## 禁止
+## Do not
 
-- 不写死原生标签栏高度。
-- 不在普通表单或终端页附加首页标签栏留白。
+- Do not hardcode native tab bar heights.
+- Do not append home tab-bar inset padding on regular forms or terminal screens.
 
-## 偏差
+## Deviations
 
-无独立组件画板，按设计决策 0018 和现有表单交互实现。
+No standalone component board; implemented per design decision 0018 and existing form interactions.

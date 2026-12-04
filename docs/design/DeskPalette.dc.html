@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Sigo · Command palette</title>
@@ -26,7 +26,7 @@ body{margin:0}
       <svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="var(--fg-subtle)" stroke-width="1.5" aria-hidden="true" style="flex: none"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5L14 14"></path></svg>
       <label for="cmd" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Search terminals, Spaces or commands</label>
       <input id="cmd" type="text" value="herd" style="flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 20px; line-height: 26px; outline: none">
-      <span style="height: 24px; display: flex; align-items: center; padding: 0 10px; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg-muted); font-size: 12px; flex: none">All machines</span>
+      <span style="height: 24px; display: flex; align-items: center; padding: 0 10px; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg-muted); font-size: 12px; flex: none">All computers</span>
     </div>
     <div role="listbox" aria-label="Results" style="padding: 6px 8px 8px; display: flex; flex-direction: column">
       <sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
@@ -70,7 +70,7 @@ class Component extends DCLogic {
     });
     const groups = [
       { label: 'Terminals', rows: [
-        row(tile('h', 'H'), '', 'SIGO', '-13 wrap-up', 'Waiting for your reply · sigo / sigo-13', 'var(--status-attention)', '↵', true),
+        row(tile('h', 'H'), '', 'SIGO', '-13 wrap-up', 'Waiting for reply · sigo / sigo-13', 'var(--status-attention)', '↵', true),
         row(tile('h', 'H'), 'zsh — ', 'herd', '-13', 'sigo / sigo-13', '', ''),
         row(tile('e', 'E'), 'pnpm dev — ', 'herd', 'beat-web', 'edgex-web / security hardening', 'var(--status-active)', '')
       ]},
@@ -80,7 +80,7 @@ class Component extends DCLogic {
       ]},
       { label: 'Commands', rows: [
         row(icon('+'), 'In ', 'herd', 'beat · new terminal', '', '', '⌘T'),
-        row(icon('→'), 'Next waiting for you', '', '', 'Computer slowdown check · 12m', 'var(--status-attention)', '⌘J')
+        row(icon('→'), 'Next needs you', '', '', 'Computer slowdown check · 12m', 'var(--status-attention)', '⌘J')
       ]}
     ];
     return {

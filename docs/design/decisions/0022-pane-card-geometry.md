@@ -1,7 +1,7 @@
 ---
 id: 0022
-title: 窗格卡片几何
-group: 窗格卡片（2026-11-27 定）
+title: Pane card geometry
+group: Pane card (decided 2026-11-27)
 date: 2026-11-27
 ---
 

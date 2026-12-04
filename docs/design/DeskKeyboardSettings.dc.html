@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Shortcut editor</title>
@@ -156,7 +156,7 @@ class Component extends DCLogic {
       showConflict: state === 'conflict' || state === 'terminalConflict',
       conflictDetail: state === 'terminalConflict'
         ? 'Passing to terminal leaves Command palette without a key. Confirm unbinding the conflicting action.'
-        : 'This key overlaps with ‘Next waiting for you’ in terminal input. After replacing, that action has no key.',
+        : 'This key overlaps with ‘Next needs you’ in terminal input. After replacing, that action has no key.',
       showProtected: state === 'protected',
       captureStatus: status[state] ?? '',
       pending: state !== 'position',

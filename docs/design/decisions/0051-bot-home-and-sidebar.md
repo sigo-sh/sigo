@@ -1,7 +1,7 @@
 ---
 id: 0051
-title: Bot 在侧栏和主页：扁平列表、两个标签
-group: Bots（2026-12-03 定）
+title: "Bots in the sidebar and home page: flat list, two tabs"
+group: Bots (decided 2026-12-03)
 date: 2026-12-03
 ---
 
@@ -25,8 +25,8 @@ Bots need an entry point, a session, and a place to see tasks and materials. Orc
 - **Right column: Bot home page**, collapsed by default.
   - Header: large avatar, name, and a status line, for example "3 tasks in progress · cloud environment".
   - "Tasks" tab: a single list grouped into waiting on you, in progress, and planned. Empty groups are not shown, and "Completed N" is folded into one line. Each row shows only a status icon, number, and title, with at most one type tag. Clicking a row scrolls the session to the most recent card for that task. There is no separate task detail page.
-  - "Materials" tab: deliverables (PRs, screenshots, previews, in reverse chronological order), the rules file `SOUL.md`, and the memory file `MEMORY.md`.
-  - The gear in the header opens Bot settings as a fallback entry point. Its sections, in order: runtime environment, triggers and automations, connected services, guardrails and proxy-answer level, and delete Bot.
+  - "Materials" tab: delivery evidence (PRs, screenshots, previews, in reverse chronological order), the rules file `SOUL.md`, and the memory file `MEMORY.md`.
+  - The gear in the header opens Bot settings as a fallback entry point. Its sections, in order: runtime environment, triggers and automations, connected services, guardrails and delegated-answer level, and delete Bot.
 
 ## Rationale
 

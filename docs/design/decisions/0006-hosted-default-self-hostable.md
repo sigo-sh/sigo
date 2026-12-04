@@ -1,7 +1,7 @@
 ---
 id: 0006
-title: 官方托管为默认，可自建
-group: 连接与账号
+title: Official hosting by default, self-hostable
+group: Connection and account
 date: 2026-11
 ---
 

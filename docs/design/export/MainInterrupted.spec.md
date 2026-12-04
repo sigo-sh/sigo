@@ -3,7 +3,7 @@
 # Desktop · Workbench · Interrupted resume (MainInterrupted)
 
 - Source: [MainInterrupted.dc.html](../MainInterrupted.dc.html)
-- Source hash: `sha256:ab86c0b93a7eb7d1`
+- Source hash: `sha256:caffac6ee5d6b2b9`
 - Page title: Sigo Workbench · Interrupted resume
 - Group: Desktop / Web
 - Preview size: 1440 × 900
@@ -56,7 +56,7 @@ The template has no copy.
 
 ### Script (default data and state-switched copy)
 
-- “Interrupted · machine restarted”
+- “Interrupted · computer restarted”
 - “Today 09:12 · ~/repos/sigo/.worktrees/sigo-13”
 - “Conversation history is intact; resume makes Claude pick up the last turn”
 - “Resume Claude conversation”

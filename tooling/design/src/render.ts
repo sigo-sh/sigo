@@ -181,7 +181,7 @@ export function boardLoader(root: string): BoardLoader {
           }
         } as unknown as new (props: Props) => unknown);
     const html = source.elements.find((element) => element.tagName === "html");
-    const loaded = { source, component, lang: (html && attr(html, "lang")) ?? "zh-CN" };
+    const loaded = { source, component, lang: (html && attr(html, "lang")) ?? "en-US" };
     cache.set(name, loaded);
     return loaded;
   };

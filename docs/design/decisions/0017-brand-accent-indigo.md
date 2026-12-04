@@ -1,7 +1,7 @@
 ---
 id: 0017
-title: 品牌强调色为靛蓝
-group: 视觉
+title: Brand accent color is indigo
+group: Visual
 date: 2026-11
 ---
 

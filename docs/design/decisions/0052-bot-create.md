@@ -1,7 +1,7 @@
 ---
 id: 0052
-title: 新建 Bot：一屏弹窗，其余在对话里补全
-group: Bots（2026-12-03 定）
+title: "Create a Bot: single-screen dialog, the rest completed in conversation"
+group: Bots (decided 2026-12-03)
 date: 2026-12-03
 ---
 
@@ -21,7 +21,7 @@ The PRD's original plan made Bot creation one large form that set up identity, r
   - Runs on: local machine / cloud environment (details in [0054](./0054-cloud-environment-quota.md)).
   - Agent: defaults to the agent detected on the local machine, collapsed into one line, and expands only when "Change" is clicked.
   - A "Import from file" link in the corner, which can import `SOUL.md`, `MEMORY.md`, and `AGENTS.md`.
-- **The dialog does not include** repositories, triggers, guardrails, or the proxy-answer level.
+- **The dialog does not include** repositories, triggers, guardrails, or the delegated-answer level.
 - **After creation, the user enters the session.** The Bot's first message guides configuration:
   - Items are configured one by one through settings cards. The repository defaults to the repo where the current Space lives; the template decides which connected services to ask about first.
   - One line of text states "3 guardrails enabled by default · View". These 3 are: forbidding merges to the main branch without human approval, pausing when login or 2FA is required, and a maximum duration for a single run.

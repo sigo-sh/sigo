@@ -1,7 +1,7 @@
 ---
 id: 0036
-title: 移动端 Inbox 每行是摘要卡
-group: ADE 体验（2026-11-27 定）
+title: Each row in the mobile Inbox is a summary card
+group: ADE experience (decided 2026-11-27)
 date: 2026-11-27
 ---
 
@@ -16,7 +16,7 @@ The design guidelines require Mobile to follow the card style. The iOS / Android
 - Each iOS / Android Inbox row becomes a summary card. Its fields match the desktop summary card ([0035](./0035-summary-card.md)): status, title, last line or question text, elapsed time, and worktree.
 - ~~Summary cards waiting on you carry reply keys `1`–`3`, `⏎`, `esc` directly and highlight no option; the question text sits just above the keys.~~ Replaced by [0057](./0057-mobile-inbox-cards-match-desktop.md): cards carry no keys, and replies happen in the detail view.
 - The long press is kept and expands to show the last few lines of terminal output (the original quick-reply view).
-- The segmented control at the top of card details is `终端 | 对话 | 变更` (changes see [0038](./0038-changes-view.md)).
+- The segmented control at the top of card details is `Terminal | Chat | Changes` (changes see [0038](./0038-changes-view.md)).
 
 ## Rationale
 

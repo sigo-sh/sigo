@@ -1,7 +1,7 @@
 ---
 id: 0018
-title: 各端视觉风格
-group: 视觉
+title: Visual style per platform
+group: Visual
 date: 2026-11
 ---
 

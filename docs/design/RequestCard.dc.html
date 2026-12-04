@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Component · Request card</title>
@@ -16,7 +16,7 @@
 body{margin:0}
 </style>
 </helmet>
-<section aria-label="Awaiting your reply" class="{{themeClass}}" style="{{s.box}}">
+<section aria-label="Waiting for reply" class="{{themeClass}}" style="{{s.box}}">
   <div style="{{s.head}}">
     <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--status-attention)" stroke-width="1.8"></circle><circle cx="8" cy="8" r="2.6" fill="var(--status-attention)"></circle></svg>
     <span style="{{s.waited}}">{{waited}}</span>
@@ -93,9 +93,9 @@ class Component extends DCLogic {
       s, options,
       isDesk: !ios, isIos: ios, isOptions: mode === 'options', isTerminal: mode === 'terminal',
       themeClass: (ios ? 'si-' : 'sd-') + (theme === 'light' ? 'light' : 'dark'),
-      waited: this.props.waited ?? 'Awaiting your reply · 4 min',
+      waited: this.props.waited ?? 'Waiting for reply · 4 min',
       question: this.props.question ?? 'Mark them as "unverified items" and advance to done?',
-      more: this.props.more ?? (ios ? '1 more' : '1 more awaiting you'),
+      more: this.props.more ?? (ios ? '1 more' : '1 more needs you'),
       toTerminal: this.props.onTerminal ?? (() => {})
     };
   }

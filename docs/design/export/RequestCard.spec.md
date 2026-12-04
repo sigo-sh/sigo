@@ -3,7 +3,7 @@
 # Component · RequestCard request card (RequestCard)
 
 - Source: [RequestCard.dc.html](../RequestCard.dc.html)
-- Source hash: `sha256:6a9e0a0f294a238f`
+- Source hash: `sha256:bbce078017e84f57`
 - Page title: Component · Request card
 - Group: Shared components
 - Preview size: 560 × 300
@@ -56,7 +56,7 @@ Does not reference shared components.
 
 Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- section aria-label=“Awaiting your reply”
+- section aria-label=“Waiting for reply”
   - svg
   - “{{waited}}”
   - if `{{isDesk}}`
@@ -82,7 +82,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 
 ### Template
 
-- “Awaiting your reply”
+- “Waiting for reply”
 - “⌘J”
 - “Options”
 - “The options are in the terminal; check them there, then come back”
@@ -94,5 +94,5 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Wait for me to finish testing on Android”
 - “Other reply…”
 - “Pick”
-- “Awaiting your reply · 4 min”
+- “Waiting for reply · 4 min”
 - “Mark them as "unverified items" and advance to done?”

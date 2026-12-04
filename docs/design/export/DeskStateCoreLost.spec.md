@@ -3,7 +3,7 @@
 # Desktop · Can't reach core (DeskStateCoreLost)
 
 - Source: [DeskStateCoreLost.dc.html](../DeskStateCoreLost.dc.html)
-- Source hash: `sha256:25bdbbae378790d4`
+- Source hash: `sha256:aa025b3465746b78`
 - Page title: Sigo · Can’t reach the local core
 - Group: Desktop / Web
 - Preview size: 1440 × 900

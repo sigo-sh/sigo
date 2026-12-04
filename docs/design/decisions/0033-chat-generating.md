@@ -1,7 +1,7 @@
 ---
 id: 0033
-title: 对话视图：生成中不做逐字打字
-group: 对话视图（2026-11-27 初稿）
+title: "Chat view: no character-by-character typing while generating"
+group: Chat view (draft 2026-11-27)
 date: 2026-11-27
 ---
 
@@ -9,7 +9,7 @@ date: 2026-11-27
 
 ## Background
 
-Board [MainChat](../MainChat.dc.html): when the claude card switches to chat, it shows the same conversation as the terminal view. The data source and boundaries are in [ADR-0012](../../adr/0012-chat-view-from-agent-transcripts.md). The `终端 | 对话` switch in the card header is also clickable in MainCards.
+Board [MainChat](../MainChat.dc.html): when the claude card switches to chat, it shows the same conversation as the terminal view. The data source and boundaries are in [ADR-0012](../../adr/0012-chat-view-from-agent-transcripts.md). The `Terminal | Chat` switch in the card header is also clickable in MainCards.
 
 ## Decision
 

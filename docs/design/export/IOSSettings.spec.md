@@ -3,7 +3,7 @@
 # iOS · Settings (IOSSettings)
 
 - Source: [IOSSettings.dc.html](../IOSSettings.dc.html)
-- Source hash: `sha256:b79c74f54928d7d9`
+- Source hash: `sha256:91d702655d3fe7aa`
 - Page title: Sigo iOS Settings
 - Group: iOS
 - Preview size: 390 × 844
@@ -89,7 +89,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “M14 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l4-4-4-4M14 12H4”
 - “Account”
 - “GitHub sign-in · official server”
-- “Machines”
+- “Computers”
 - “Install Sigo on a computer and sign in with the same account to add it. Connects directly when on the same network, which is faster.”
 - “MacBook Pro”
 - “Online · LAN direct · 14 terminals”

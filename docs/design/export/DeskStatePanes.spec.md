@@ -3,7 +3,7 @@
 # Desktop · Pane error states (DeskStatePanes)
 
 - Source: [DeskStatePanes.dc.html](../DeskStatePanes.dc.html)
-- Source hash: `sha256:30dc437e4fc3a309`
+- Source hash: `sha256:7c91fa52b163eac7`
 - Page title: Sigo · Pane error states
 - Group: Desktop / Web
 - Preview size: 1440 × 900
@@ -59,8 +59,8 @@ The template has no copy.
 
 ### Script (default data and state-switched copy)
 
-- “About to tick SIGO-13 in Multica”
-- “acceptance. Android verified only up to the pairing page, read-only”
+- “About to tick SIGO-13 in the issue tracker”
+- “acceptance. Android verified only up to the pairing page, observing”
 - “/ take control / input not tested on a real device.”
 - “record them as ‘unverified items’ and move on”
 - “done?”
@@ -76,7 +76,7 @@ The template has no copy.
 - “Adding pagination params to /v1/metrics…”
 - “SIGO-13 wrap-up”
 - “claude · sigo-13 · feat/sigo-13”
-- “Waiting for your reply · 4 min”
+- “Waiting for reply · 4 min”
 - “iPhone just typed”
 - “iPhone 17 Pro just typed in this terminal”
 - “The view now lays out at the other device’s size; type here to switch back to this computer’s size.”

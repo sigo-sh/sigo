@@ -3,7 +3,7 @@
 # Desktop · Bot session (DeskBotChat)
 
 - Source: [DeskBotChat.dc.html](../DeskBotChat.dc.html)
-- Source hash: `sha256:ce147364b4acff3b`
+- Source hash: `sha256:fdbe44a09b579ee4`
 - Page title: Desktop · Bot session
 - Group: Desktop / Web
 - Preview size: 1440 × 900
@@ -141,8 +141,8 @@ Only semantic elements, control flow (if / each) and component references are ke
           - “Done 12”
           - svg
       - if `{{isLibrary}}`
-        - section aria-label=“Deliverables”
-          - h3 “Deliverables”
+        - section aria-label=“Delivery evidence”
+          - h3 “Delivery evidence”
           - each `{{deliverables}}` as `d`
             - a
               - if `{{d.isPr}}`
@@ -194,7 +194,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Collapse home”
 - “20% cloud time left this month”
 - “Done 12”
-- “Deliverables”
+- “Delivery evidence”
 - “Rules and memory”
 
 ### Script (default data and state-switched copy)

@@ -1,7 +1,7 @@
 ---
 id: 0045
-title: 插入文件：送到终端所在机器并插入路径
-group: 窗格卡片（2026-12-03 定）
+title: "Insert file: send to the terminal's computer and insert the path"
+group: Pane card (decided 2026-12-03)
 date: 2026-12-03
 ---
 

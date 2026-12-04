@@ -1,7 +1,7 @@
 ---
 id: 0004
-title: 数据通道：端到端加密 relay，能直连就直连
-group: 连接与账号
+title: "Data channel: end-to-end encrypted relay, direct when reachable"
+group: Connection and account
 date: 2026-11
 ---
 

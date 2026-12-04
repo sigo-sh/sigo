@@ -210,7 +210,7 @@ if (command === "generate") {
       try {
         const output = execFileSync(process.execPath, command, { cwd: root, encoding: "utf8" });
         process.stdout.write(output);
-        const diff = /^差异：(.+)$/m.exec(output)?.[1] ?? "not computed";
+        const diff = /^Diff:\s*(.+)$/m.exec(output)?.[1] ?? "not computed";
         auto.push(`- [x] ${label}: ${relativeOutput} (diff ${diff})`);
       } catch (error) {
         failed += 1;

@@ -3,7 +3,7 @@
 # Web · Sign in (WebPair)
 
 - Source: [WebPair.dc.html](../WebPair.dc.html)
-- Source hash: `sha256:50bc9e261d7976b3`
+- Source hash: `sha256:70c0de55a4a7b921`
 - Page title: Sign in to Sigo
 - Group: Desktop / Web
 - Preview size: 1440 × 900
@@ -46,7 +46,7 @@ Only semantic elements, control flow (if / each) and component references are ke
   - svg
   - “Sigo”
 - h1 “Sign in to Sigo”
-- p “After signing in, you can see every machine on your account and open a terminal to keep working.”
+- p “After signing in, you can see every computer on your account and open a terminal to keep working.”
 - button type=“button”
   - svg
   - “Continue with GitHub”
@@ -59,7 +59,7 @@ Only semantic elements, control flow (if / each) and component references are ke
     - “Terminal content is end-to-end encrypted; the Relay and we cannot see it.”
   - li
     - svg
-    - “No machine yet? Install Sigo on a machine and sign in with the same account.”
+    - “No computer yet? Install Sigo on a computer and sign in with the same account.”
 - footer
   - “Server · Official”
   - a “Use self-hosted server”
@@ -70,11 +70,11 @@ Only semantic elements, control flow (if / each) and component references are ke
 
 - “Sigo”
 - “Sign in to Sigo”
-- “After signing in, you can see every machine on your account and open a terminal to keep working.”
+- “After signing in, you can see every computer on your account and open a terminal to keep working.”
 - “Continue with GitHub”
 - “Continue with Google”
 - “Terminal content is end-to-end encrypted; the Relay and we cannot see it.”
-- “No machine yet? Install Sigo on a machine and sign in with the same account.”
+- “No computer yet? Install Sigo on a computer and sign in with the same account.”
 - “Server · Official”
 - “Use self-hosted server”
 

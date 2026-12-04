@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Sigo · New terminal</title>
@@ -46,8 +46,8 @@ body{margin:0}
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 6px">
-        <span style="font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-muted)">Run</span>
-        <div role="radiogroup" aria-label="What to run" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">
+        <span style="font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-muted)">Program</span>
+        <div role="radiogroup" aria-label="Program" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">
           <sc-for list="{{runs}}" as="r" hint-placeholder-count="4">
             <button type="button" role="radio" aria-checked="{{r.checked}}" style="{{r.style}}">
               <span style="font-weight: 500">{{r.name}}</span>

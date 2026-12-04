@@ -1,7 +1,7 @@
 ---
 id: 0025
-title: 卡片头部
-group: 窗格卡片（2026-11-27 定）
+title: Card header
+group: Pane card (decided 2026-11-27)
 date: 2026-11
 ---
 
@@ -13,7 +13,7 @@ Sigo positions itself as an ADE, where each pane is an agent session object (dec
 
 ## Decision
 
-**Card header**: 34px tall; from left to right: status icon, title (preferring `status.title`), `agent · worktree · 分支`, and the `终端 | 对话` segmented switch. A terminal with no chat record has "Chat" greyed out, with a hover explaining why ([ADR-0012](../../adr/0012-chat-view-from-agent-transcripts.md)). Split, maximize and close appear only on hover or focus. Clicking the card header moves focus to this card.
+**Card header**: 34px tall; from left to right: status icon, title (preferring `status.title`), `agent · worktree · branch`, and the `Terminal | Chat` segmented switch. A terminal with no chat record has "Chat" greyed out, with a hover explaining why ([ADR-0012](../../adr/0012-chat-view-from-agent-transcripts.md)). Split, maximize and close appear only on hover or focus. Clicking the card header moves focus to this card.
 
 ## Rationale
 

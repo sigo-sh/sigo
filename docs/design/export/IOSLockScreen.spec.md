@@ -3,7 +3,7 @@
 # iOS · Lock screen notifications and live activity (IOSLockScreen)
 
 - Source: [IOSLockScreen.dc.html](../IOSLockScreen.dc.html)
-- Source hash: `sha256:b9da6ba0d58741dc`
+- Source hash: `sha256:21481cf72e1e2a2a`
 - Page title: Sigo iOS lock screen notifications
 - Group: iOS
 - Preview size: 390 × 844
@@ -58,9 +58,9 @@ Only semantic elements, control flow (if / each) and component references are ke
     - “In progress”
     - “4”
     - “Done today”
-  - section aria-label=“Notification: SIGO-13 wrap-up waiting on you”
+  - section aria-label=“Notification: SIGO-13 wrap-up needs you”
     - svg
-    - “SIGO-13 wrap-up is waiting on you”
+    - “SIGO-13 wrap-up needs you”
     - “4 min ago”
     - “sigo · MacBook Pro”
     - pre
@@ -136,8 +136,8 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “In progress”
 - “4”
 - “Done today”
-- “Notification: SIGO-13 wrap-up waiting on you”
-- “SIGO-13 wrap-up is waiting on you”
+- “Notification: SIGO-13 wrap-up needs you”
+- “SIGO-13 wrap-up needs you”
 - “4 min ago”
 - “sigo · MacBook Pro”
 - “?”

@@ -3,7 +3,7 @@
 # iOS · One by one (IOSQueue)
 
 - Source: [IOSQueue.dc.html](../IOSQueue.dc.html)
-- Source hash: `sha256:1ddb2227c4f84491`
+- Source hash: `sha256:1215df1cb50de58c`
 - Page title: Sigo iOS one by one
 - Group: iOS
 - Preview size: 390 × 844
@@ -40,7 +40,7 @@ State screenshots (run `pnpm design:render IOSQueue` into `docs/design/export/IO
 
 ## Shared components
 
-- **RequestCard** (platform=ios, theme={{theme}}, request-mode={{requestMode}}, waited=Waiting on reply · 4 min, question=Mark them as “unverified” and move to done?, more=2 more)
+- **RequestCard** (platform=ios, theme={{theme}}, request-mode={{requestMode}}, waited=Waiting for reply · 4 min, question=Mark them as “unverified” and move to done?, more=2 more)
 
 ## Token
 
@@ -71,7 +71,7 @@ Only semantic elements, control flow (if / each) and component references are ke
       - “with 412 tests passing.”
     - svg
     - “Read docs/agents/acceptance.md · 128 lines”
-    - p “Android verified only up to the pairing page; read-only, take control and input not tested on a real device.”
+    - p “Android verified only up to the pairing page; observing, take control and input not tested on a real device.”
     - component **RequestCard**
     - label “Reply to claude”
     - input type=“text” placeholder=“Reply, sending takes control”
@@ -103,7 +103,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “pnpm check”
 - “with 412 tests passing.”
 - “Read docs/agents/acceptance.md · 128 lines”
-- “Android verified only up to the pairing page; read-only, take control and input not tested on a real device.”
+- “Android verified only up to the pairing page; observing, take control and input not tested on a real device.”
 - “Reply to claude”
 - “Reply, sending takes control”
 - “Send”

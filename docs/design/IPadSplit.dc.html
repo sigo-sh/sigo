@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Sigo iPad split view</title>
@@ -90,7 +90,7 @@ a{color:var(--accent)}a:hover{opacity:.8}
   SIGO-21  mobile display   done    merged abca62a0
   SIGO-22  completeness     done    merged 5d1375e7</span>
 
-Ready to tick SIGO-13 acceptance in Multica. Android only verified up to the pairing page; read-only / take control / input not tested on a real device.
+Ready to tick SIGO-13 acceptance in the issue tracker. Android only verified up to the pairing page; observing / take control / input not tested on a real device.
 
 <span style="color: var(--status-attention)">?</span> Record them as "unverified" and move to done?
 
@@ -126,7 +126,7 @@ class Component extends DCLogic {
       return {
         letter: o.letter, title: o.title, meta: o.meta, elapsed: o.elapsed, text: o.text, isNeeds: needs,
         current: o.sel ? 'true' : 'false',
-        label: o.title + ', ' + ({ needs: 'Needs you', done: 'Done', idle: 'Idle', work: 'Working' })[o.kind],
+        label: o.title + ', ' + ({ needs: 'Needs you', done: 'Done', idle: 'Idle', work: 'In progress' })[o.kind],
         tileStyle: tile(o.tile),
         titleStyle: 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; line-height: 20px;' + (o.unread ? ' font-weight: 700;' : ' font-weight: 500; color: var(--fg-muted);'),
         elapsedStyle: 'flex: none; align-self: flex-start; font-size: 12px; line-height: 20px; white-space: nowrap; ' + (needs ? 'color: var(--status-attention); font-weight: 600;' : 'color: var(--fg-subtle);'),
@@ -136,17 +136,17 @@ class Component extends DCLogic {
     };
     const groups = [
       { label: 'Needs you 2', items: [
-        card({ kind: 'needs', tile: 'h', letter: 'H', title: 'SIGO-13 wrap-up', meta: 'claude · sigo-13 · MacBook Pro', elapsed: '4 min', unread: true, sel: true, text: 'Record Android read-only, take control and input as "unverified" and move to done?' }),
-        card({ kind: 'needs', tile: 'h', letter: 'H', title: 'Machine lag investigation', meta: 'claude · sigo · MacBook Pro', elapsed: '12 min', unread: true, text: 'Reading powermetrics needs sudo, continue?' })
+        card({ kind: 'needs', tile: 'h', letter: 'H', title: 'SIGO-13 wrap-up', meta: 'claude · sigo-13 · MacBook Pro', elapsed: '4 min', unread: true, sel: true, text: 'Record Android observing, take control and input as "unverified" and move to done?' }),
+        card({ kind: 'needs', tile: 'h', letter: 'H', title: 'Computer lag investigation', meta: 'claude · sigo · MacBook Pro', elapsed: '12 min', unread: true, text: 'Reading powermetrics needs sudo, continue?' })
       ]},
       { label: 'Done 1', items: [
         card({ kind: 'done', tile: 'h', letter: 'S', title: 'Audit terminal shortcuts', meta: 'sigo · MacBook Pro', elapsed: '1 hr', unread: true, text: 'Common shortcuts compiled.' })
       ]},
-      { label: 'Working 3', items: [
+      { label: 'In progress 3', items: [
         card({ kind: 'work', tile: 'e', letter: 'E', title: 'Review MR 769', meta: 'codex · edgex-web · MacBook Pro', elapsed: '6 min', text: 'Checking expiry logic in src/auth/session.ts, found 2 suspicious spots.' })
       ]},
       { label: 'Idle 1', items: [
-        card({ kind: 'idle', tile: 's', letter: 'S', title: 'Check GitHub Runner', meta: 'sigla · MacBook Pro', elapsed: '1 hr', text: 'Waiting for the next task.' })
+        card({ kind: 'idle', tile: 's', letter: 'S', title: 'Check GitHub Runner', meta: 'acme · MacBook Pro', elapsed: '1 hr', text: 'Waiting for the next task.' })
       ]}
     ].map((group) => {
       const closed = this.state.closedInboxGroups ?? {};

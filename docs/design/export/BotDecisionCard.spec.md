@@ -3,7 +3,7 @@
 # Component · BotDecisionCard bot decision card (BotDecisionCard)
 
 - Source: [BotDecisionCard.dc.html](../BotDecisionCard.dc.html)
-- Source hash: `sha256:6ab9b0157adb9e4a`
+- Source hash: `sha256:d0dad5fea396c58a`
 - Page title: Component · Bot decision card
 - Group: Shared components
 - Preview size: 640 × 1000
@@ -196,7 +196,7 @@ Only semantic elements, control flow (if / each) and component references are ke
       - section aria-label=“Changes”
         - h4
           - “Changes”
-          - “6 files · read-only”
+          - “6 files”
         - each `{{changes}}` as `f`
           - a → MainChanges
             - “{{f.path}}”
@@ -272,7 +272,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Cloud environment idle for 30 min; wakes in about 5 s”
 - “Wake and preview”
 - “Changes”
-- “6 files · read-only”
+- “6 files”
 - “+{{f.add}}”
 - “−{{f.del}}”
 - “3 more files”
@@ -296,7 +296,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Meta+Enter”
 - “Open terminal”
 - “Decline with note…”
-- “Approve run”
+- “Approve”
 - “Request changes…”
 - “Approve merge”
 - “Cancel task”
@@ -330,18 +330,18 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Cancelled the task in Inbox”
 - “Connected GitHub Issues on iPhone”
 - “Bound zio-314/sigo on iPhone”
-- “Stale · task #41 was cancelled by you”
-- “Stale · migration 0312 was run manually by someone else”
-- “Stale · new commits since, awaiting next delivery”
-- “Stale · Iris changed dependency versions; task resumed”
-- “Stale · already changed in Bot settings”
+- “Stale request · task #41 was cancelled by you”
+- “Stale request · migration 0312 was run manually by someone else”
+- “Stale request · new commits since, awaiting next delivery”
+- “Stale request · Iris changed dependency versions; task resumed”
+- “Stale request · already changed in Bot settings”
 - “G”
 - “GitHub Issues”
 - “Issues assigned to this Bot are picked up automatically”
 - “L”
 - “Linear”
 - “Tasks with the bot label are picked up automatically”
-- “Stale”
+- “Stale request”
 - “Fix Safari only, Chrome in a separate task”
 - “Fix both together”
 - “Hold off until I check the logs”

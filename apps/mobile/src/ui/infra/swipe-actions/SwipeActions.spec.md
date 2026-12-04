@@ -2,46 +2,53 @@
 component: apps/mobile/src/ui/infra/swipe-actions/SwipeActions.tsx#SwipeActions
 ---
 
-# SwipeActions 滑动动作
+# SwipeActions
 
-移动端列表行通过滑动露出快捷操作。
+Reveals quick swipe actions on mobile list rows.
 
-## 结构
+## Structure
 
-前景行包裹调用方内容。两侧动作区显示等宽按钮，每个按钮包含图标与文字。点按先收起前景行，再执行动作。
+Foreground row wraps caller children. Action trays on either side display equal-width icon-and-label buttons. Tapping an action closes the row before invoking the handler.
 
-## 变体
+## Variants
 
-默认由调用方提供前景背景。传入 `surface="sidebar"` 时，前景使用侧栏背景色盖住尚未露出的动作，侧栏颜色缺失时回落画布背景色。
+By default the caller provides the foreground background. Passing `surface="sidebar"` fills the foreground with the sidebar surface (falling back to canvas) so hidden actions do not bleed through.
 
-## 状态
+## States
 
-收起时仅显示前景行。左滑可露出 `actions`，右滑可露出 `leadingActions`。动作数组为空时对应一侧无动作。
+Closed shows only the foreground row. Swiping left reveals `actions`; swiping right reveals `leadingActions`. Empty arrays disable swiping on that side.
 
-## Props 对应
+## Props mapping
 
-| 代码             | 说明                                      |
-| ---------------- | ----------------------------------------- |
-| `actions`        | 左滑时露出的右侧动作，破坏性操作靠右。    |
-| `leadingActions` | 右滑时露出的左侧动作，默认无。            |
-| `surface`        | 前景底色，支持 `sidebar`。                |
-| `testID`         | 根节点标识，动作使用 `${testID}-${key}`。 |
-| `children`       | 可滑动的行内容。                          |
+| Code             | Notes                                                    |
+| ---------------- | -------------------------------------------------------- |
+| `actions`        | Trailing actions on left swipe; destructive on far right |
+| `leadingActions` | Leading actions on right swipe; omitted by default       |
+| `surface`        | Foreground surface (`sidebar`)                           |
+| `testID`         | Root test ID; action buttons use `${testID}-${key}`      |
+| `children`       | Swipeable row content                                    |
 
-## Token
+## Tokens
 
-- `surface-sidebar`、`surface-canvas`：侧栏前景及回落颜色。
-- `accent`、`status-attention`、`danger`、`fill-regular`、`fill-primary`：动作背景，按 tone 选择。
-- `fg-on-accent`、`fg-on-primary`、`fg`：动作图标与文字颜色。
+- `surface-sidebar`: sidebar foreground surface
+- `surface-canvas`: fallback foreground surface
+- `accent`: accent action background
+- `status-attention`: attention action background
+- `danger`: destructive action background
+- `fill-regular`: neutral action background
+- `fill-primary`: primary action background
+- `fg-on-accent`: foreground on accent action
+- `fg-on-primary`: foreground on primary action
+- `fg`: foreground on neutral action
 
-## 可访问语义
+## Accessibility
 
-动作按钮使用 button 角色和可读的动作名称。调用方提供等效的菜单或读屏动作。
+Action buttons use `button` role and descriptive labels. Callers must also expose equivalent menu or accessibility actions.
 
-## 禁止
+## Do not
 
-- 不把滑动作为唯一的操作入口。
+- Never make swipe the sole entry point for any action.
 
-## 偏差
+## Deviations
 
-无独立组件画板。
+No standalone component board.

@@ -1,7 +1,7 @@
 ---
 id: 0047
-title: 已中断终端与续接
-group: 窗格卡片（2026-12-03 定）
+title: Interrupted terminals and resume
+group: Pane card (decided 2026-12-03)
 date: 2026-12-03
 ---
 

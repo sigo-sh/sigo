@@ -3,7 +3,7 @@
 # Web · Terminal keyboard entry and exit (TerminalKeyboardAccess)
 
 - Source: [TerminalKeyboardAccess.dc.html](../TerminalKeyboardAccess.dc.html)
-- Source hash: `sha256:46d22384d8a1cc8d`
+- Source hash: `sha256:e8dca2296b594f24`
 - Page title: Terminal keyboard entry and exit
 - Group: Desktop / Web
 - Preview size: 1440 × 900

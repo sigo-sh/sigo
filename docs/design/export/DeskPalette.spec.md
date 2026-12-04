@@ -3,7 +3,7 @@
 # Desktop · ⌘K command palette (DeskPalette)
 
 - Source: [DeskPalette.dc.html](../DeskPalette.dc.html)
-- Source hash: `sha256:0e3d407a71da9e00`
+- Source hash: `sha256:cb311907d3094cae`
 - Page title: Sigo · Command palette
 - Group: Desktop / Web
 - Preview size: 1440 × 900
@@ -48,7 +48,7 @@ Only semantic elements, control flow (if / each) and component references are ke
   - svg
   - label “Search terminals, Spaces or commands”
   - input type=“text”
-  - “All machines”
+  - “All computers”
   - div role=“listbox” aria-label=“Results”
     - each `{{groups}}` as `g`
       - “{{g.label}}”
@@ -71,7 +71,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 
 - “Command palette”
 - “Search terminals, Spaces or commands”
-- “All machines”
+- “All computers”
 - “Results”
 - “↑↓ Select”
 - “↵ Open”
@@ -84,7 +84,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “H”
 - “SIGO”
 - “-13 wrap-up”
-- “Waiting for your reply · sigo / sigo-13”
+- “Waiting for reply · sigo / sigo-13”
 - “zsh —”
 - “sigo / sigo-13”
 - “E”
@@ -96,6 +96,6 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “In”
 - “beat · new terminal”
 - “⌘T”
-- “Next waiting for you”
+- “Next needs you”
 - “Computer slowdown check · 12m”
 - “⌘J”

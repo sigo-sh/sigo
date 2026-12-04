@@ -2,52 +2,52 @@
 component: apps/web/src/ui/input.tsx#Input
 ---
 
-# Input 输入框
+# Input
 
-单行文本输入：侧栏搜索、设置表单、对话框里的字段。按设计决策 [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md) 改成胶囊形，画板见 [DeskShell](../../../../docs/design/DeskShell.dc.html) 侧栏搜索框。
+Single-line text input for sidebar search, settings forms, and dialog fields. Shaped as a capsule per design decision [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md), shown as the sidebar search box in [DeskShell](../../../../docs/design/DeskShell.dc.html).
 
-## 结构
+## Structure
 
-- 包装（有 `label` / `hint` / `error` 时）：纵向 flex，标签、输入井、提示或错误。
-- 输入井：`rounded-capsule` 胶囊，`fill-regular` 底加 `line-well` 细边；聚焦只把边提亮到 `line-well-focus`，不画彩色 ring。左图标（`leftIcon`，`fg-muted`）、`input`、右侧附加（`suffix`）。
-- 尺寸：`xs` 高 16、`sm` 高 26、`md` 高 40、`lg` 高 44；胶囊形左右内边距 10 / 16 / 20。
+- Wrapper (when `label`, `hint`, or `error` is present): vertical flex with label, input well, and hint/error text.
+- Input well: `rounded-capsule`, `fill-regular` background with `line-well` hairline border; focus brightens the border to `line-well-focus` without a colored ring. Contains optional `leftIcon` (`fg-muted`), native `input`, and optional `suffix`.
+- Sizes: `xs` height 16, `sm` height 26, `md` height 40, `lg` height 44; horizontal capsule padding 10 / 16 / 20.
 
-## 变体
+## Variants
 
-- `variant`：default / inside / order（同一口凹井）/ bare（无底无边、方角，嵌在别的容器里用）。
-- `align`：left / center。
+- `variant`: `default` / `inside` / `order` (recessed well) / `bare` (borderless square input embedded in another container).
+- `align`: `left` / `center`.
 
-## 状态
+## States
 
-- `disabled`：true / false
-- `error`：有 / 无
+- `disabled`: true / false
+- `error`: present / absent
 
-出错时边变 `danger`，`inside` 变体底叠 `danger` 10% 淡染，错误文字 `role="alert"`。禁用时井 50% 不透明。
+Error state switches the border to `danger` (`inside` adds a 10% `danger` tint) and renders the error message with `role="alert"`. Disabled drops well opacity to 50%.
 
-## Props 对应
+## Props mapping
 
-| 画板 | 代码      | 说明                                |
-| ---- | --------- | ----------------------------------- |
-| —    | `variant` | 无画板；画板搜索框对应 default + md |
+| Board | Code      | Notes                                                |
+| ----- | --------- | ---------------------------------------------------- |
+| —     | `variant` | No dedicated board; search box uses `default` + `md` |
 
-## Token
+## Tokens
 
-- `fill-regular`：井底、自动填充底
-- `line-well`：井边
-- `line-well-focus`：聚焦边
-- `danger`：出错边、错误文字
-- `fg`：输入文字
-- `fg-muted`：占位、标签、提示、左图标
+- `fill-regular`: input well and autofill background
+- `line-well`: default well border
+- `line-well-focus`: focused well border
+- `danger`: error border and message
+- `fg`: input text
+- `fg-muted`: placeholder, label, hint, left icon
 
-## 可访问语义
+## Accessibility
 
-`label` 用 `htmlFor` 关联；提示或错误经 `aria-describedby` 关联，出错时 `aria-invalid`。无可见标签时调用方传 `aria-label`。
+`label` connects via `htmlFor`; hints and errors connect via `aria-describedby`, and errors set `aria-invalid`. Callers pass `aria-label` when no visible label is rendered.
 
-## 禁止
+## Do not
 
-- 聚焦不画彩色 ring。
-- 不在调用处用 `rounded-*` 改回方角；多行输入用 `Textarea`，不拿 Input 撑高。
+- Do not draw a colored focus ring.
+- Do not override corners back to square with `rounded-*` at call sites; use `Textarea` for multiline input.
 
-## 偏差
+## Deviations
 
-画板搜索框是 `fill-regular` 底、无描边的胶囊；代码同为胶囊，但保留 `line-well` 细边，聚焦时提亮边色作为焦点反馈。
+The board's sidebar search box is a borderless `fill-regular` capsule; code keeps a subtle `line-well` border that brightens on focus for clear keyboard focus feedback.

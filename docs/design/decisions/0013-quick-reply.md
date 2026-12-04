@@ -1,7 +1,7 @@
 ---
 id: 0013
-title: 快速回复
-group: 回复与接管
+title: Quick reply
+group: Reply and take-control
 date: 2026-11
 ---
 

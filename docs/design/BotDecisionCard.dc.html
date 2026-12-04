@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Component · Bot decision card</title>
@@ -168,7 +168,7 @@ body{margin:0}
       </section>
 
       <section aria-label="Changes" style="{{s.block}}">
-        <h4 style="{{s.blockTitle}}">Changes <span style="font-weight: 400; color: var(--fg-subtle)">6 files · read-only</span></h4>
+        <h4 style="{{s.blockTitle}}">Changes <span style="font-weight: 400; color: var(--fg-subtle)">6 files</span></h4>
         <sc-for list="{{changes}}" as="f" hint-placeholder-count="3">
           <a href="MainChanges.dc.html" style="{{s.file}}">
             <span style="{{s.filePath}}">{{f.path}}</span>
@@ -338,7 +338,7 @@ class Component extends DCLogic {
     const act = (label, style, kbd) => ({ label, style: style + (ios ? ' width: 100%;' : ''), hasKbd: !!kbd && !ios, keys: kbd ? 'Meta+Enter' : '' });
     const actionsByKind = {
       question: [],
-      guardrail: [act('Open terminal', ghost), act('Decline with note…', secondary), act('Approve run', primary, true)],
+      guardrail: [act('Open terminal', ghost), act('Decline with note…', secondary), act('Approve', primary, true)],
       delivery: [act('Request changes…', secondary), act('Approve merge', primary, true)],
       failed: [act('Cancel task', dangerText), act('Try another approach…', secondary), act('Open terminal', primary)],
       setting: [act('Later', secondary), act(item === 'connect' ? 'Done' : 'Bind', primary)]
@@ -369,11 +369,11 @@ class Component extends DCLogic {
       setting: item === 'connect' ? 'Connected GitHub Issues on iPhone' : 'Bound zio-314/sigo on iPhone'
     };
     const staleText = {
-      question: 'Stale · task #41 was cancelled by you',
-      guardrail: 'Stale · migration 0312 was run manually by someone else',
-      delivery: 'Stale · new commits since, awaiting next delivery',
-      failed: 'Stale · Iris changed dependency versions; task resumed',
-      setting: 'Stale · already changed in Bot settings'
+      question: 'Stale request · task #41 was cancelled by you',
+      guardrail: 'Stale request · migration 0312 was run manually by someone else',
+      delivery: 'Stale request · new commits since, awaiting next delivery',
+      failed: 'Stale request · Iris changed dependency versions; task resumed',
+      setting: 'Stale request · already changed in Bot settings'
     };
     const service = (letter, name, note, connected) => ({ letter, name, note, connected, canConnect: !connected,
       rowStyle: 'display: flex; align-items: center; gap: 10px; padding: ' + (ios ? '10px 12px' : '8px 10px') + ';' });
@@ -393,7 +393,7 @@ class Component extends DCLogic {
       lineTime: '2 min ago',
       isQuestion: kind === 'question', isGuardrail: kind === 'guardrail', isDelivery: kind === 'delivery', isFailed: kind === 'failed', isSetting: kind === 'setting',
       isRepo: item !== 'connect', isConnect: item === 'connect',
-      kindLabel: stale ? 'Stale' : k.label, task: k.task, title: k.title, meta: stale ? '' : k.meta,
+      kindLabel: stale ? 'Stale request' : k.label, task: k.task, title: k.title, meta: stale ? '' : k.meta,
       hasDiff: kind === 'delivery',
       hasTerminal: !ios && kind === 'delivery',
       staleNote: staleText[kind],

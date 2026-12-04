@@ -1,7 +1,7 @@
 ---
 id: 0021
-title: 窗格卡片：外壳放在 ground 上，窗口不透明
-group: 窗格卡片（2026-11-27 定）
+title: "Pane card: the shell sits on the ground, the window is opaque"
+group: Pane card (decided 2026-11-27)
 date: 2026-11-27
 ---
 

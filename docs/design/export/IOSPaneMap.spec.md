@@ -3,7 +3,7 @@
 # iOS · Pane map (IOSPaneMap)
 
 - Source: [IOSPaneMap.dc.html](../IOSPaneMap.dc.html)
-- Source hash: `sha256:f64707d9f8159b14`
+- Source hash: `sha256:bfa5c364d4ff07b3`
 - Page title: Sigo iOS pane map
 - Group: iOS
 - Preview size: 390 × 844
@@ -49,10 +49,10 @@ Only semantic elements, control flow (if / each) and component references are ke
   - “sigo · sigo-13 · 3 panes”
   - button aria-label=“Close” type=“button”
     - svg
-  - a aria-label=“claude, waiting on your reply, currently viewing” → IOSTerminal
+  - a aria-label=“claude, waiting for reply, currently viewing” → IOSTerminal
     - “claude”
-    - “● pnpm check lint ✓ types ✓ boundaries ✓ tests 412 passed · 0 failed ● Sub-ticket status SIGO-19 mobile forms done SIGO-20 mobile overlays done SIGO-21 mobile display done SIGO-22 completeness done Ready to tick SIGO-13 acceptance in Multica. ? Mark them as “unverified” and move to done? ❯ 1 Mark as unverified, move to done 2 Wait until I finish testing on Android”
-    - “Waiting on reply · 4m”
+    - “● pnpm check lint ✓ types ✓ boundaries ✓ tests 412 passed · 0 failed ● Sub-ticket status SIGO-19 mobile forms done SIGO-20 mobile overlays done SIGO-21 mobile display done SIGO-22 completeness done Ready to tick SIGO-13 acceptance in the issue tracker. ? Mark them as “unverified” and move to done? ❯ 1 Mark as unverified, move to done 2 Wait until I finish testing on Android”
+    - “Waiting for reply · 4m”
   - a aria-label=“zsh, idle”
     - “zsh”
     - “➜ sigo git:(feat/sigo-13) gst nothing to commit, working tree clean ➜ sigo git:(feat/sigo-13) █”
@@ -79,10 +79,10 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “SIGO-13 wrap-up”
 - “sigo · sigo-13 · 3 panes”
 - “Close”
-- “claude, waiting on your reply, currently viewing”
+- “claude, waiting for reply, currently viewing”
 - “claude”
-- “● pnpm check lint ✓ types ✓ boundaries ✓ tests 412 passed · 0 failed ● Sub-ticket status SIGO-19 mobile forms done SIGO-20 mobile overlays done SIGO-21 mobile display done SIGO-22 completeness done Ready to tick SIGO-13 acceptance in Multica. ? Mark them as “unverified” and move to done? ❯ 1 Mark as unverified, move to done 2 Wait until I finish testing on Android”
-- “Waiting on reply · 4m”
+- “● pnpm check lint ✓ types ✓ boundaries ✓ tests 412 passed · 0 failed ● Sub-ticket status SIGO-19 mobile forms done SIGO-20 mobile overlays done SIGO-21 mobile display done SIGO-22 completeness done Ready to tick SIGO-13 acceptance in the issue tracker. ? Mark them as “unverified” and move to done? ❯ 1 Mark as unverified, move to done 2 Wait until I finish testing on Android”
+- “Waiting for reply · 4m”
 - “zsh, idle”
 - “zsh”
 - “➜ sigo git:(feat/sigo-13) gst nothing to commit, working tree clean ➜ sigo git:(feat/sigo-13) █”

@@ -1,7 +1,7 @@
 ---
 id: 0042
-title: 品牌标识是网点圆 S，黑白为主版
-group: 视觉
+title: The brand mark is a halftone-dot circle S, black-and-white primary version
+group: Visual (decided 2026-12-02)
 date: 2026-12
 ---
 

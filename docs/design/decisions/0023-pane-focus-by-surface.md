@@ -1,7 +1,7 @@
 ---
 id: 0023
-title: 焦点靠表面和阴影，不靠描边；非焦点内容不降不透明度
-group: 窗格卡片（2026-11-27 定）
+title: Focus is shown by surface and shadow, not outline; unfocused content does not lower opacity
+group: Pane card (decided 2026-11-27)
 date: 2026-11-27
 ---
 

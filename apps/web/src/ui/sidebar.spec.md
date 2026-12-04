@@ -2,63 +2,63 @@
 component: apps/web/src/ui/sidebar.tsx#Sidebar
 ---
 
-# Sidebar 侧栏
+# Sidebar
 
-导航侧栏组合件（shadcn sidebar 迁入）：`SidebarProvider` 管开合，`Sidebar` 是面板，内部是分组、菜单行、子菜单。按设计决策 [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md) 增加浮起面板和两行行，画板见 [DeskShell](../../../../docs/design/DeskShell.dc.html) 左侧侧栏。
+Navigation sidebar primitive suite: `SidebarProvider` manages open/collapsed state, `Sidebar` renders the panel, and sub-components compose groups, menu rows, and submenus. Extended with floating translucent panel and two-line rows per design decision [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md), shown in [DeskShell](../../../../docs/design/DeskShell.dc.html).
 
-## 结构
+## Structure
 
-- `Sidebar`：面板。`variant="floating"` 时是浮在窗口内的圆角面板：`radius-panel`（16），`elevation-sidebar`（0.5px 细描边 + 柔阴影），支持 `backdrop-filter` 时底换成 `surface-vibrancy` 并加背景模糊与饱和度，不支持时用 `surface-sidebar` 不透明底。`collapsible="none"` 也认 `variant`。
-- `SidebarHeader` / `SidebarContent` / `SidebarFooter`：头、可滚动主体、底。
-- `SidebarGroup` + `SidebarGroupLabel`：分组和分组标题。
-- `SidebarMenuButton`：菜单行，`radius-row`（10）圆角；悬停 `fill-hover`，选中（`isActive`）`fill-selected` 浅灰底，不用强调色。
-- `SidebarMenuLines`：两行行的文字块，放在 `size="two-line"` 的按钮最后：第一行名字（body、semibold、截断）+ 右侧时间（caption、`fg-subtle`），第二行最后一句话（label、`fg-muted`、截断）+ 右侧徽标。
-- 其余（`SidebarMenuBadge`、`SidebarMenuSub*`、`SidebarRail`、`SidebarTrigger` …）同 shadcn。
+- `Sidebar`: panel container. `variant="floating"` renders a rounded floating panel (`radius-panel` 16, `elevation-sidebar` 0.5px border + soft shadow), using `surface-vibrancy` with backdrop blur/saturation when supported and falling back to opaque `surface-sidebar`. `collapsible="none"` respects `variant`.
+- `SidebarHeader` / `SidebarContent` / `SidebarFooter`: header, scrollable body, footer.
+- `SidebarGroup` + `SidebarGroupLabel`: section group and heading.
+- `SidebarMenuButton`: menu row with `radius-row` (10), `fill-hover` on hover, and neutral `fill-selected` when `isActive` (no accent fill).
+- `SidebarMenuLines`: two-line text block inside `size="two-line"` rows—line 1 has name (`body`, semibold, truncated) + right time (`caption`, `fg-subtle`); line 2 has preview (`label`, `fg-muted`, truncated) + right badge.
+- Other primitives (`SidebarMenuBadge`, `SidebarMenuSub*`, `SidebarRail`, `SidebarTrigger`) follow standard sidebar composition.
 
-## 变体
+## Variants
 
-- `variant`：sidebar（贴边）/ floating（浮起面板，决策 0055）/ inset。
-- `SidebarMenuButton size`：default（32）/ sm（28）/ lg（48）/ two-line（50，头像 32 + 两行文字）。
+- `variant`: `sidebar` (flush) / `floating` (decision 0055) / `inset`.
+- `SidebarMenuButton size`: `default` (32) / `sm` (28) / `lg` (48) / `two-line` (50, 32px avatar + two text lines).
 
-## 状态
+## States
 
-- `isActive`：true / false
-- `collapsible`：offcanvas / icon / none
+- `isActive`: true / false
+- `collapsible`: `offcanvas` / `icon` / `none`
 
-选中行是 `fill-selected` 浅灰底加 `font-medium`；icon 折叠时行收成 32 的方块。
+Active rows use `fill-selected` and `font-medium`; `icon` collapse shrinks rows to 32px squares.
 
-## Props 对应
+## Props mapping
 
-| 画板           | 代码                                   | 说明                                    |
-| -------------- | -------------------------------------- | --------------------------------------- |
-| `b.current`    | `isActive`                             | 画板 `aria-current`，代码 `data-active` |
-| 两行 Bot 行    | `size="two-line"` + `SidebarMenuLines` | 名字、最后一句话、时间、等你处理计数    |
-| 浮起半透明侧栏 | `variant="floating"`                   | 材质与阴影见「结构」                    |
+| Board                      | Code                                   | Notes                                              |
+| -------------------------- | -------------------------------------- | -------------------------------------------------- |
+| `b.current`                | `isActive`                             | Board uses `aria-current`; code uses `data-active` |
+| Two-line bot row           | `size="two-line"` + `SidebarMenuLines` | Name, preview line, timestamp, `Needs you` count   |
+| Floating translucent panel | `variant="floating"`                   | Material and shadow documented in `## Structure`   |
 
-## Token
+## Tokens
 
-- `surface-sidebar`：贴边侧栏底、浮起面板的不透明退路
-- `surface-vibrancy`：浮起面板的半透明材质
-- `elevation-sidebar`：浮起面板细描边加柔阴影
-- `radius-panel`：浮起面板圆角
-- `radius-row`：菜单行圆角
-- `fill-selected`：选中行底
-- `fill-hover`：悬停行底
-- `line-focus`：键盘焦点环
-- `fg`：名字
-- `fg-muted`：最后一句话
-- `fg-subtle`：时间
+- `surface-sidebar`: flush sidebar fill and opaque fallback for floating panels
+- `surface-vibrancy`: translucent floating sidebar material
+- `elevation-sidebar`: floating panel hairline border and soft shadow
+- `radius-panel`: floating panel corner radius
+- `radius-row`: menu row corner radius
+- `fill-selected`: active row fill
+- `fill-hover`: hovered row fill
+- `line-focus`: keyboard focus ring
+- `fg`: row title
+- `fg-muted`: preview text
+- `fg-subtle`: timestamps
 
-## 可访问语义
+## Accessibility
 
-菜单行是 `button`（或 `asChild` 的链接）；两行行的可读名按视觉顺序拼起名字、时间、最后一句话和徽标，徽标里的数字由调用方补读屏后缀（如「个等你处理」）。快捷键只在 `@sigo/keymap` 登记，组件不监听全局按键。
+Menu rows are `button` elements (or `asChild` links); two-line rows read name, time, preview, and badge in visual order, with callers providing screen-reader context for numeric badges (e.g. `needs you`). Global shortcuts belong in `@sigo/keymap`, not inside this component.
 
-## 禁止
+## Do not
 
-- 选中态不用强调色底（决策 0055）。
-- 主区和窗格卡片不用 `surface-vibrancy`，它们保持不透明（决策 0021）。
-- 不做液态玻璃折射；macOS 桌面的原生 vibrancy 由 apps/desktop 窗口负责，不在组件里模拟。
+- Do not fill selected rows with `accent` (decision 0055).
+- Do not apply `surface-vibrancy` to the main area or pane cards; they stay opaque (decision 0021).
+- Do not simulate liquid-glass refraction; native macOS vibrancy is handled by the `apps/desktop` window shell.
 
-## 偏差
+## Deviations
 
-画板侧栏行的选中底用一个本地变量，代码直接用 `fill-selected`（决策 0055 定复用，不新增）。
+The board uses a local variable for the selected sidebar row fill; code reuses `fill-selected` directly (per decision 0055).

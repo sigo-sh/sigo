@@ -6,7 +6,7 @@ After SIGO-198 the sidebar lists only the real Spaces in the shared layout, grou
 
 ## Decision
 
-- Each machine group header has a branch icon button beside "＋", with the accessible name "Open or create worktree". Web and Electron open the same dialog.
+- Each machine group header has a branch icon button beside "+", with the accessible name "Open or create worktree". Web and Electron open the same dialog.
 - The dialog body is a list of checkout rows in the order of `git worktree list`: directory name, branch (a detached HEAD uses the short commit id), and absolute path. The main checkout is marked "Main checkout". Rows that already have a Space show "Open · Space name" on the right.
 - Clicking a row for an existing Space goes straight into that Space, and focus goes to the first pane of its first tab. No new shell is opened.
 - Clicking a row without a Space creates a Space in one step for that checkout directory. The login shell's actual cwd is this directory.

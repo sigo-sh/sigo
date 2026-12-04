@@ -3,69 +3,69 @@ board: RequestCard
 component: apps/mobile/src/ui/patterns/request-card/RequestCard.tsx#RequestCard
 ---
 
-# RequestCard 请求卡片（iOS）
+# RequestCard (iOS)
 
-终端处于 blocked、等你回复时，在对话视图输入框上方固定的一张琥珀卡片。画板 [RequestCard](../../../../../../docs/design/RequestCard.dc.html) 的 `platform=ios`，被 mobile 的 [ChatThread](../chat-thread/ChatThread.spec.md)（IOSChat）复用；桌面是 web 的 [RequestCard](../../../../../web/src/ui/request-card.spec.md)。设计决策 [0031](../../../../../../docs/design/decisions/0031-chat-request-card.md)、[0034](../../../../../../docs/design/decisions/0034-chat-ios.md)。
+Amber card pinned above the mobile Chat composer whenever an agent is blocked waiting for human input. Board [RequestCard](../../../../../../docs/design/RequestCard.dc.html) (`platform=ios`), reused by mobile [ChatThread](../chat-thread/ChatThread.spec.md) (`IOSChat`); desktop uses Web [RequestCard](../../../../../web/src/ui/request-card.spec.md). Design decisions [0031](../../../../../../docs/design/decisions/0031-chat-request-card.md) and [0034](../../../../../../docs/design/decisions/0034-chat-ios.md).
 
-## 结构
+## Structure
 
-- 根：读屏名「等你回复」，`status-attention-dim` 底，0.5 的 `status-attention-ring` 细线，圆角 22（`grouped`），内边距 12 / 14 / 14，纵向间距 8。
-- 头部（13 / 18）：等你处理图标、等待时长（`status-attention`，600，按 `waitedSince` 与 `now` 算）、弹性空白、链回 Inbox 的「还有 N 个」（`others` 为 0 时不画）。
-- 问题：17 / 22，600。
-- 回复区：选项模式是整行选项按钮（最小高 44、圆角 12、`fill-key` 底），左边等宽键位、右边 17pt 选项文字（单行省略），按下时 `fill-key-active`；终端模式不出按钮，只有一行说明「选项在终端里，去终端看清再回」（15 / 20，`fg-muted`）。两种模式末尾都是链接「在终端处理」（`accent`，高 44）。任何模式都不高亮选项，也不出光秃的 `1` `2` `3` `⏎` `esc` 按键（决策 [0057](../../../../../../docs/design/decisions/0057-mobile-inbox-cards-match-desktop.md)）。
+- Root: accessibility label `Waiting for reply`, `status-attention-dim` fill, 0.5pt `status-attention-ring` border, radius 22 (`grouped`), padding 12 / 14 / 14, vertical gap 8.
+- Header (13 / 18): `Needs you` icon, wait label (`status-attention`, weight 600, computed from `waitedSince` and `now`), flex spacer, `N more` link back to Inbox (omitted when `others === 0`).
+- Question: 17 / 22, weight 600.
+- Response area: in `options` mode, full-width option buttons (min height 44, radius 12, `fill-key`, `fill-key-active` when pressed) with leading monospace key and truncated 17pt option label; in `terminal` mode, no option buttons—only a hint (`Options are in the terminal — review there before replying`, 15 / 20, `fg-muted`). Both modes end with a 44pt `Handle in terminal` link (`accent`). Neither mode highlights a default option or renders bare `1` `2` `3` `⏎` `esc` buttons (decision [0057](../../../../../../docs/design/decisions/0057-mobile-inbox-cards-match-desktop.md)).
 
-## 变体
+## Variants
 
-- `platform=ios`：本组件。
-- `platform=desk`：web 的 RequestCard，mobile 不画。
+- `platform=ios`: this component.
+- `platform=desk`: Web `RequestCard` (not rendered by Mobile).
 
-## 状态
+## States
 
-- `platform`：desk / ios
-- `requestMode`：options / terminal
+- `platform`: desk / ios
+- `requestMode`: options / terminal
 
-由有没有传 `options` 决定 `requestMode`：拿不到选项正文时是 terminal（现在），拿到以后是 options（SIGO-320）。
+Derived from whether `options` is passed: `terminal` when option text is unavailable, `options` once structured options arrive (SIGO-320).
 
-## Props 对应
+## Props mapping
 
-| 画板          | 代码                  | 说明                                                         |
-| ------------- | --------------------- | ------------------------------------------------------------ |
-| `platform`    | —                     | web 与 mobile 各一个组件，不传平台；本组件固定 `ios`         |
-| `requestMode` | `options`             | 传了 `options` 是 options，不传是 terminal                   |
-| `waited`      | `waitedSince` + `now` | 传等待起点和当前时刻，文案在组件里算（不到一分钟写「刚刚」） |
-| `question`    | `question`            | 同名同义                                                     |
-| `more`        | `others` + `onInbox`  | 传其余等待数，文案在组件里拼；点了回调 `onInbox` 跳回 Inbox  |
-| `options`     | `options`             | 同名；`{ key, text }`，点选项把 `key` 交给 `onKey`           |
-| `onTerminal`  | `onTerminal`          | 同名同义：「在终端处理」切到终端页                           |
+| Board         | Code                  | Notes                                                                               |
+| ------------- | --------------------- | ----------------------------------------------------------------------------------- |
+| `platform`    | —                     | Separate Web and Mobile components; this component is always `ios`                  |
+| `requestMode` | `options`             | Present selects `options`; omitted selects `terminal`                               |
+| `waited`      | `waitedSince` + `now` | Passes start and current timestamps; formats wait duration (`just now` under 1 min) |
+| `question`    | `question`            | Same name                                                                           |
+| `more`        | `others` + `onInbox`  | Remaining count; tapping invokes `onInbox` to return to Inbox                       |
+| `options`     | `options`             | Same name (`{ key, text }`); tapping invokes `onKey(key)`                           |
+| `onTerminal`  | `onTerminal`          | Same name: `Handle in terminal` opens the terminal screen                           |
 
-代码另有 `onKey`：选项模式交出选项的 `key`；终端模式没有按键。现有代码仍是按键模式，跟进见 SIGO-319。
+Code also accepts `onKey` to emit the selected option key in `options` mode (existing keypad mode follow-up in SIGO-319).
 
-## Token
+## Tokens
 
-- `status-attention-dim`：卡片底
-- `status-attention-ring`：卡片描边
-- `status-attention`：图标、等待时长
-- `fg`：问题、选项文字
-- `fg-muted`：「还有 N 个」
-- `fg-subtle`：选项键位
-- `fill-key`：选项底
-- `fill-key-active`：选项按下
-- `accent`：「在终端处理」
-- `font-mono`：键位
+- `status-attention-dim`: card background
+- `status-attention-ring`: card border
+- `status-attention`: icon and wait label
+- `fg`: question and option text
+- `fg-muted`: `N more` link
+- `fg-subtle`: option keycap text
+- `fill-key`: option button fill
+- `fill-key-active`: pressed option fill
+- `accent`: `Handle in terminal` link
+- `font-mono`: option keys
 
-## 可访问语义
+## Accessibility
 
-- 根读屏名「等你回复」；状态图标对读屏隐藏。
-- 选项按钮的读屏名是键位加选项文字。
-- 「还有 N 个」和「在终端处理」是 `link`。选项与「在终端处理」都是 44 命中区。
+- Root announces `Waiting for reply`; decorative icon is hidden from screen readers.
+- Option buttons announce key plus option text.
+- `N more` and `Handle in terminal` expose `link` role, with 44pt hit targets for options and `Handle in terminal`.
 
-## 禁止
+## Do not
 
-- 不推断、不高亮任何选项（决策 0031）。
-- 琥珀只用来表示等你处理；按钮不用琥珀填充。
-- 组件不直接写终端，选项的键经 `onKey` 交给调用方。
-- 不写字面色值。
+- Never infer or highlight any option (decision 0031).
+- Amber is reserved for `Needs you`; never fill action buttons with amber.
+- Never write directly to terminals from this component; emit keys via `onKey`.
+- Do not write literal color values.
 
-## 偏差
+## Deviations
 
-无。
+None.

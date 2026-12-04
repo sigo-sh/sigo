@@ -2,45 +2,45 @@
 component: apps/mobile/src/ui/primitives/key-cap/KeyCap.tsx#KeyCap
 ---
 
-# KeyCap 终端键帽
+# KeyCap
 
-终端按键栏的单个键面：key 底色、等宽字形，按下或修饰键锁定时用 key-active 底色；IOSTerminal 的 [TerminalKeyBar](../../patterns/terminal-key-bar/TerminalKeyBar.spec.md) 消费。
+Individual key button inside the mobile terminal key bar: `fill-key` background, monospace glyph, and `fill-key-active` fill when pressed or modifier-latched. Consumed by [TerminalKeyBar](../../patterns/terminal-key-bar/TerminalKeyBar.spec.md).
 
-## 结构
+## Structure
 
-- 36 高、最小 36 宽的圆角键帽，左右内边距 6；等宽字体、键盘字号。
-- 命中区经 `hitSlopFor(36)` 补足最小触达面。
+- 36pt tall, minimum 36pt wide rounded keycap with 6pt horizontal padding and monospace keyboard typography.
+- Hit target expanded to the minimum touch target via `hitSlopFor(36)`.
 
-## 变体
+## Variants
 
-- `active=false / true`：普通态 / 按下或修饰锁定态。
+- `active=false / true`: resting vs. pressed or modifier-latched.
 
-## 状态
+## States
 
-- `disabled`：置灰且不响应。
-- `active`：`fill-key-active` 底并报 `selected`。
+- `disabled`: dimmed and non-interactive.
+- `active`: applies `fill-key-active` and reports `selected`.
 
-## Props 对应
+## Props mapping
 
-无画板属性；接口用于终端按键栏和 Gallery。
+No board attributes; interface serves `TerminalKeyBar` and the mobile Gallery.
 
-## Token
+## Tokens
 
-- `fill-key`：普通键底
-- `fill-key-active`：按下 / 锁定键底
-- `fg`：字形
-- `font-mono`：等宽字形
+- `fill-key`: resting key fill
+- `fill-key-active`: pressed or latched key fill
+- `fg`: glyph color
+- `font-mono`: monospace glyph font
 
-## 可访问语义
+## Accessibility
 
-- 键面是 `button`，读屏名默认取字形，字形读不清时由 `accessibilityLabel` 覆盖（如「Ctrl 修饰键」）。
-- `active` 报 `selected`，`disabled` 报 `disabled`。
+- Uses `button` role, defaulting accessibility label to the glyph or an explicit `accessibilityLabel` when ambiguous (e.g., `Ctrl modifier`).
+- Reports `selected` when `active` and `disabled` when `disabled`.
 
-## 禁止
+## Do not
 
-- 不写业务动作；按键只回调，不直接发送。
-- 不写字面色值。
+- Do not embed terminal send logic; invoke callbacks only.
+- Do not write literal color values.
 
-## 偏差
+## Deviations
 
-无。
+None.

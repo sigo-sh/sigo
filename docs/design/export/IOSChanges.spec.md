@@ -3,7 +3,7 @@
 # iOS · Changes view (IOSChanges)
 
 - Source: [IOSChanges.dc.html](../IOSChanges.dc.html)
-- Source hash: `sha256:0b6fb32fd124810f`
+- Source hash: `sha256:700d1491c146e3eb`
 - Page title: Sigo iOS changes view
 - Group: iOS
 - Preview size: 390 × 844
@@ -84,7 +84,7 @@ Only semantic elements, control flow (if / each) and component references are ke
             - “{{f.add}}”
             - “{{f.del}}”
           - svg
-    - p “Read-only. Hand code changes to an agent, or switch to Terminal.”
+    - p “View only. Hand code changes to an agent, or switch to Terminal.”
   - if `{{showState}}`
     - section role=“status” aria-label=“{{stateTitle}}”
       - svg
@@ -124,7 +124,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Changes”
 - “Uncommitted vs HEAD”
 - “Changed files”
-- “Read-only. Hand code changes to an agent, or switch to Terminal.”
+- “View only. Hand code changes to an agent, or switch to Terminal.”
 - “Retry”
 - “Unified diff”
 - “Previous file”

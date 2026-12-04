@@ -1,7 +1,7 @@
 ---
 id: 0037
-title: 队列模式：逐个清掉等你处理
-group: ADE 体验（2026-11-27 定）
+title: "Queue mode: clear Needs you items one by one"
+group: ADE experience (decided 2026-11-27)
 date: 2026-11-27
 ---
 

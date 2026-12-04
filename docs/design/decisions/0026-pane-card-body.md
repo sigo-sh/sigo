@@ -1,7 +1,7 @@
 ---
 id: 0026
-title: 卡片主体内边距
-group: 窗格卡片（2026-11-27 定）
+title: Card body padding
+group: Pane card (decided 2026-11-27)
 date: 2026-11
 ---
 

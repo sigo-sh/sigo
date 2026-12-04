@@ -1,7 +1,7 @@
 ---
 id: 0035
-title: 摘要卡：卡片太小就从 TUI 换成摘要
-group: ADE 体验（2026-11-27 定）
+title: "Summary card: when a card is too small, swap the TUI for a summary"
+group: ADE experience (decided 2026-11-27)
 date: 2026-11-27
 ---
 

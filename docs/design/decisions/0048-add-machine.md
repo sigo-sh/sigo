@@ -1,7 +1,7 @@
 ---
 id: 0048
-title: 桌面添加机器
-group: Spaces（2026-12-03 定）
+title: Add a remote machine from the desktop
+group: Spaces (decided 2026-12-03)
 date: 2026-12-03
 ---
 

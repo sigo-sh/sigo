@@ -2,63 +2,63 @@
 component: apps/web/src/ui/message-composer.tsx#MessageComposer
 ---
 
-# MessageComposer 胶囊消息输入框
+# MessageComposer
 
-Bot 对话底部的消息输入框：浮起的大胶囊，左边「+」，右边麦克风和实心圆形发送按钮。设计决策 [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md)，样子见画板 [DeskBotChat](../../../../docs/design/DeskBotChat.dc.html) 底部输入框（窗格版见 [ChatThread](../../../../docs/design/ChatThread.dc.html)，不带「+」和麦克风）。只做展示和按键：发送、附件、语音都经回调交给调用方。
+Floating capsule composer at the bottom of a bot conversation: leading `+` attach button, auto-growing input, trailing voice button, and solid circular send button. Design decision [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md), shown at the bottom of [DeskBotChat](../../../../docs/design/DeskBotChat.dc.html) (the pane variant in [ChatThread](../../../../docs/design/ChatThread.dc.html) omits `+` and voice). Purely presentational: sending, attachments, and voice are handed to callbacks.
 
-## 结构
+## Structure
 
-- 根：横向 flex，最小高 48，圆角 24（`radius-bubble`：单行时即高度一半；多行增高时保持 24），`surface-popover` 底（web 的 `surface-float`）加 `elevation-rest` 与 0.5px `line-hair` 细环；内边距 6 / 6 / 6 / 10，项间距 8。
-- 左「+」（传了 `onAttach` 才有）：36 的圆形按钮，`fill-regular` 底、`fg-muted` 图标。
-- 文本框：单行起、随内容增高到 160，字号 body-lg，占位 `fg-subtle`。
-- 麦克风（传了 `onVoice` 才有）：同左「+」。
-- 发送：36 的实心圆，`fill-primary` 底、`fg-on-primary` 向上箭头。
+- Root: horizontal flex, min height 48, radius 24 (`radius-bubble`: full capsule on one line, fixed 24px radius when multiline), `surface-popover` (`surface-float` on Web) with `elevation-rest` and 0.5px `line-hair` border; padding 6 / 6 / 6 / 10, item gap 8.
+- Leading `+` (shown when `onAttach` is passed): 36px circle, `fill-regular` fill, `fg-muted` icon.
+- Textarea: starts at one line, grows up to 160px, `body-lg` size, `fg-subtle` placeholder.
+- Voice button (shown when `onVoice` is passed): same geometry and fill as `+`.
+- Send button: 36px solid circle, `fill-primary` fill, `fg-on-primary` upward arrow.
 
-## 变体
+## Variants
 
-无。终端窗格卡片里的对话输入框是 [ChatThread](./chat-thread.spec.md) 自带的那一个，不复用本组件。
+None. Pane-level chat uses the built-in composer in [ChatThread](./chat-thread.spec.md).
 
-## 状态
+## States
 
-- `disabled`：true / false
+- `disabled`: true / false
 
-禁用时文本框和所有按钮禁用、50% 不透明。空白草稿点发送或回车不发送。
+When disabled, textarea and all buttons disable at 50% opacity. Clicking Send or pressing Enter on a blank draft does nothing.
 
-## Props 对应
+## Props mapping
 
-| 画板               | 代码          | 说明                   |
-| ------------------ | ------------- | ---------------------- |
-| 「给 Iris 发消息」 | `placeholder` | 占位文案由调用方给     |
-| 添加附件           | `onAttach`    | 不传就不显示「+」      |
-| 按住说话           | `onVoice`     | 不传就不显示麦克风     |
-| 发送               | `onSend`      | 交出去掉首尾空白的草稿 |
+| Board            | Code          | Notes                                    |
+| ---------------- | ------------- | ---------------------------------------- |
+| Placeholder copy | `placeholder` | Supplied by caller (e.g. `Message Iris`) |
+| Attach button    | `onAttach`    | Omitted hides the leading `+` button     |
+| Voice button     | `onVoice`     | Omitted hides the microphone button      |
+| Send button      | `onSend`      | Receives trimmed draft text              |
 
-代码另有 `label`（视觉隐藏的标签）。
+Code also accepts `label` (visually hidden accessible label).
 
-## Token
+## Tokens
 
-- `surface-popover`：胶囊底
-- `elevation-rest`：胶囊细环
-- `line-hair`：胶囊 0.5px 细线
-- `fill-regular`：圆形图标按钮底
-- `fill-strong`：圆形图标按钮悬停底
-- `fill-primary`：发送按钮底
-- `fg-on-primary`：发送箭头
-- `fg`：输入文字
-- `fg-muted`：图标
-- `fg-subtle`：占位
-- `line-focus`：键盘焦点环
+- `surface-popover`: capsule fill
+- `elevation-rest`: capsule shadow
+- `line-hair`: capsule 0.5px hairline border
+- `fill-regular`: circular icon button fill
+- `fill-strong`: circular icon button hover fill
+- `fill-primary`: send button fill
+- `fg-on-primary`: send arrow color
+- `fg`: input text
+- `fg-muted`: icon color
+- `fg-subtle`: placeholder text
+- `line-focus`: keyboard focus ring
 
-## 可访问语义
+## Accessibility
 
-文本框有视觉隐藏的 `label`（`label` prop）；按钮 `aria-label` 分别是「添加附件」「按住说话」「发送」，图标 `aria-hidden`。⏎ 发送、⇧⏎ 换行，输入法组合中的回车只确认候选。
+Textarea has a visually hidden `label` (`label` prop); buttons declare `aria-label` (`Add attachment`, `Hold to speak`, `Send`) with `aria-hidden` icons. `⏎` sends, `⇧⏎` inserts a newline, and IME composition `Enter` only commits candidates.
 
-## 禁止
+## Do not
 
-- 组件里不读对话记录、不直接发网络请求；发送归调用方。
-- 发送按钮不用强调色（决策 0055：实心中性圆，跟系统一致）。
-- 不写字面色值。
+- Do not read transcripts or send network requests inside this component.
+- Do not fill the send button with `accent` (decision 0055 keeps it neutral solid primary).
+- Do not write literal color values.
 
-## 偏差
+## Deviations
 
-画板输入字号 15，代码取最近的字号档 body-lg（14）。
+The board uses 15px input text; code uses the nearest scale step `body-lg` (14px).

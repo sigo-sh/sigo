@@ -599,6 +599,7 @@ describe("design:check", () => {
       open: "true",
       theme: "light",
     });
+    expect(html.lang).toBe("en-US");
     expect(html.body).toContain('class="sd-light"');
     expect(html.body).toContain('aria-label="Close panel"');
     expect(html.body).toContain("<span>One row</span>");

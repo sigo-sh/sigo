@@ -3,7 +3,7 @@
 # Desktop · Workbench · Undo close (MainUndoClose)
 
 - Source: [MainUndoClose.dc.html](../MainUndoClose.dc.html)
-- Source hash: `sha256:fb2eb8737962cf1e`
+- Source hash: `sha256:f78d9ba6efd5f2dd`
 - Page title: Sigo Workbench · Undo close
 - Group: Desktop / Web
 - Preview size: 1440 × 900
@@ -67,7 +67,7 @@ The template has no copy.
 - “This terminal has exited; the current layout stays as is”
 - “SIGO-13 wrap-up”
 - “claude · sigo-13 · feat/sigo-13”
-- “Waiting for you · 4 min”
+- “Waiting for reply · 4 min”
 - “pnpm dev:web”
 - “VITE”
 - “v7.1.3 ready in 412 ms”

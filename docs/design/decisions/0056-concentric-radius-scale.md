@@ -1,7 +1,7 @@
 ---
 id: 0056
-title: 桌面圆角收成同心档位
-group: 视觉
+title: Desktop corner radii consolidated into concentric tiers
+group: Visual (decided 2026-12-03)
 date: 2026-12
 ---
 

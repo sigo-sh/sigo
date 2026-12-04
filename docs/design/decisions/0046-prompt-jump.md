@@ -1,7 +1,7 @@
 ---
 id: 0046
-title: 前后命令提示符跳转
-group: 窗格卡片（2026-12-03 定）
+title: Jump between previous and next command prompts
+group: Pane card (decided 2026-12-03)
 date: 2026-12-03
 ---
 

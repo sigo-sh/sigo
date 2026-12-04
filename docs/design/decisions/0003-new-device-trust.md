@@ -1,7 +1,7 @@
 ---
 id: 0003
-title: 新设备信任策略
-group: 连接与账号
+title: New-device trust policy
+group: Connection and account
 date: 2026-11
 ---
 

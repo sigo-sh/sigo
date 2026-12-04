@@ -1,7 +1,7 @@
 ---
 id: 0039
-title: 设置是叠在工作台上的弹窗
-group: 设置（2026-11-29 定）
+title: Settings is a dialog stacked over the workbench
+group: Settings (decided 2026-11-29)
 date: 2026-11-29
 ---
 

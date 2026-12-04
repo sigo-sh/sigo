@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Sigo add machine</title>
+<title>Sigo add remote machine</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
@@ -16,7 +16,7 @@ body{margin:0}
 </style>
 </helmet>
 <!--
-  Entry: desktop sidebar Spaces section, next to the ＋ on this computer's group header ("Add machine…", or in the group header menu).
+  Entry: desktop sidebar Spaces section, next to the + on this computer's group header ("Add remote machine…", or in the group header menu).
   Only the local owner sees it in the local workbench; trusted devices and phones do not. DeskShell does not draw this entry; only the dialog itself is drawn here.
   Capability comes from herdr-core's `hc machine add [TARGET] [--name] [--install]`; the `--via` custom command is not exposed in the UI.
   Background: DeskShell's machine list is hardcoded in the component (MacBook Pro, vps-tokyo) and machines cannot be injected or removed,
@@ -34,7 +34,7 @@ body{margin:0}
 
   <section role="dialog" aria-modal="true" aria-labelledby="add-machine-title" style="position: absolute; left: 50%; top: 140px; width: min(560px, calc(100% - 32px)); transform: translateX(-50%); border-radius: var(--radius-panel); background: var(--surface-card); box-shadow: var(--elevation-modal), 0 0 0 .5px var(--line-hair)">
     <header style="display: flex; align-items: center; justify-content: space-between; padding: 18px 16px 4px 22px">
-      <h2 id="add-machine-title" style="margin: 0; font-size: 16px; line-height: 22px; font-weight: 600">Add machine</h2>
+      <h2 id="add-machine-title" style="margin: 0; font-size: 16px; line-height: 22px; font-weight: 600">Add remote machine</h2>
       <button type="button" aria-label="Close" style="width: 28px; height: 28px; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg-subtle); display: grid; place-items: center">
         <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"></path></svg>
       </button>
@@ -135,7 +135,7 @@ body{margin:0}
                 <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5" fill="none" stroke="var(--status-idle)" stroke-width="1.6"></circle></svg>
               </sc-if>
             </span>
-            <span style="{{s.labelStyle}}">{{s.label}}<span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">，{{s.srState}}</span></span>
+            <span style="{{s.labelStyle}}">{{s.label}}<span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">, {{s.srState}}</span></span>
             <span style="flex: 1; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--fg-subtle)">{{s.detail}}</span>
           </li>
         </sc-for>
@@ -259,7 +259,7 @@ class Component extends DCLogic {
       },
       timeout: {
         title: 'Connection timed out',
-        detail: 'Could not connect to 203.0.113.24:22 within 15 s. Check the address, port and network, or confirm the machine is powered on.',
+        detail: 'Could not connect to 203.0.113.24:22 within 15 s. Check the address, port and network, or confirm the remote machine is powered on.',
         command: 'hc machine add vps-tokyo'
       },
       version: {

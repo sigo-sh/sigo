@@ -3,8 +3,8 @@
 # State · Machine offline (IOSStateOffline)
 
 - Source: [IOSStateOffline.dc.html](../IOSStateOffline.dc.html)
-- Source hash: `sha256:e336ccb34a64cc79`
-- Page title: Sigo iOS Machine offline
+- Source hash: `sha256:dd8ff4c80a6cca08`
+- Page title: Sigo iOS Computer offline
 - Group: iOS states
 - Preview size: 390 × 844
 - Theme: dark / light
@@ -56,7 +56,7 @@ Only semantic elements, control flow (if / each) and component references are ke
     - “H”
     - “SIGO-13 wrap-up”
     - “4m”
-    - “Mark Android read-only, take control and input as unverified, and move to done?”
+    - “Mark Android observing, take control and input as unverified, and move to done?”
     - “sigo · sigo-13 · MacBook Pro”
 - section
   - “vps-tokyo · last known state”
@@ -86,7 +86,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “H”
 - “SIGO-13 wrap-up”
 - “4m”
-- “Mark Android read-only, take control and input as unverified, and move to done?”
+- “Mark Android observing, take control and input as unverified, and move to done?”
 - “sigo · sigo-13 · MacBook Pro”
 - “vps-tokyo · last known state”
 - “S”

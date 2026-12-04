@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { comparisonHtml, parseArgs } from "./side-by-side.mjs";
+import { comparisonHtml, formatDiffLine, parseArgs } from "./side-by-side.mjs";
 
-describe("side-by-side 参数", () => {
-  it("实现截图给文件时只要三个必填项，默认 dpr 2、深色", () => {
+describe("side-by-side args", () => {
+  it("accepts the three required flags for a file impl and defaults to dpr 2 and dark theme", () => {
     expect(parseArgs(["--impl", "a.png", "--board", "b.png", "--out", "c.png"])).toMatchObject({
       impl: "a.png",
       board: "b.png",
@@ -14,7 +14,7 @@ describe("side-by-side 参数", () => {
     });
   });
 
-  it("实现给 URL 时必须带画板尺寸", () => {
+  it("requires --size when --impl is a URL without --selector", () => {
     expect(() =>
       parseArgs(["--impl", "http://127.0.0.1:5173/", "--board", "b.png", "--out", "c.png"]),
     ).toThrow("--size");
@@ -34,7 +34,7 @@ describe("side-by-side 参数", () => {
     ).toMatchObject({ implIsUrl: true, size: { width: 1440, height: 900 }, theme: "light" });
   });
 
-  it("组件级对照给 --selector 时可以不给尺寸，视口默认 1024x768", () => {
+  it("allows omitting --size when --selector is given and defaults viewport to 1024x768", () => {
     expect(
       parseArgs([
         "--impl",
@@ -49,27 +49,27 @@ describe("side-by-side 参数", () => {
     ).toMatchObject({ selector: "[data-slot=pane-card]", size: { width: 1024, height: 768 } });
     expect(() =>
       parseArgs(["--impl", "a.png", "--board", "b.png", "--out", "c.png", "--selector", "x"]),
-    ).toThrow("--selector 只在");
+    ).toThrow("--selector is only valid");
   });
 
-  it("拒绝未知参数、缺值和非法取值", () => {
+  it("rejects unknown flags, missing values, and invalid values", () => {
     expect(() =>
       parseArgs(["--impl", "a.png", "--board", "b.png", "--out", "c.png", "--diff", "1"]),
-    ).toThrow("未知参数 --diff");
+    ).toThrow("Unknown argument --diff");
     expect(() => parseArgs(["--impl", "--board", "b.png", "--out", "c.png"])).toThrow(
-      "--impl 缺少取值",
+      "--impl is missing a value",
     );
     expect(() => parseArgs(["--impl", "a.png", "--board", "b.png", "--out", "c.jpg"])).toThrow(
       ".png",
     );
     expect(() =>
       parseArgs(["--impl", "a.png", "--board", "b.png", "--out", "c.png", "--theme", "sepia"]),
-    ).toThrow("dark 或 light");
+    ).toThrow("dark or light");
   });
 });
 
-describe("side-by-side 对照页", () => {
-  it("两栏都有图时各放一张并带尺寸占位", () => {
+describe("side-by-side comparison page", () => {
+  it("renders both columns with English labels when both images exist", () => {
     const html = comparisonHtml({
       title: "PaneCard status=attention · dark",
       impl: { name: "impl.png", src: "data:image/png;base64,AA" },
@@ -77,9 +77,12 @@ describe("side-by-side 对照页", () => {
     });
     expect(html.match(/<img /g)).toHaveLength(2);
     expect(html).toContain("PaneCard status=attention · dark");
+    expect(html).toContain("<b>Implementation</b>");
+    expect(html).toContain("<b>Board</b>");
+    expect(html).toContain("<b>Diff</b>");
   });
 
-  it("画板 PNG 缺失时右栏提示先渲染，不放图", () => {
+  it("shows a render hint placeholder when board PNG is missing", () => {
     const html = comparisonHtml({
       title: "<x>",
       impl: { name: "impl.png", src: "data:image/png;base64,AA" },
@@ -88,5 +91,12 @@ describe("side-by-side 对照页", () => {
     expect(html.match(/<img /g)).toHaveLength(1);
     expect(html).toContain("pnpm design:render");
     expect(html).toContain("&lt;x&gt;");
+    expect(html).toContain("No board PNG");
+  });
+
+  it("formats English diff summary lines", () => {
+    expect(formatDiffLine("0.0125:420", true)).toBe("Diff: 1.25% (420 pixels)");
+    expect(formatDiffLine("", true)).toBe("Diff: size mismatch, not computed");
+    expect(formatDiffLine("", false)).toBe("Diff: board missing, not computed");
   });
 });

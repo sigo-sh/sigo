@@ -1,7 +1,7 @@
 ---
 id: 0015
-title: 手机终端页底部输入框
-group: 回复与接管
+title: Input bar at the bottom of the mobile terminal page
+group: Reply and take-control
 date: 2026-11
 ---
 

@@ -3,8 +3,8 @@
 # Desktop · Add machine (DeskAddMachine)
 
 - Source: [DeskAddMachine.dc.html](../DeskAddMachine.dc.html)
-- Source hash: `sha256:3d8a0d32eae54af0`
-- Page title: Sigo add machine
+- Source hash: `sha256:2163eadc47f22f25`
+- Page title: Sigo add remote machine
 - Group: Desktop / Web
 - Preview size: 1440 × 900
 - Theme: dark / light
@@ -63,7 +63,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - if `{{showDialog}}`
   - section role=“dialog” aria-modal=“true”
     - header
-      - h2 “Add machine”
+      - h2 “Add remote machine”
       - button aria-label=“Close” type=“button”
         - svg
     - if `{{isForm}}`
@@ -125,7 +125,7 @@ Only semantic elements, control flow (if / each) and component references are ke
               - if `{{s.isPending}}`
                 - svg
               - “{{s.label}}”
-              - “，{{s.srState}}”
+              - “, {{s.srState}}”
               - “{{s.detail}}”
       - if `{{isFailed}}`
         - div role=“alert”
@@ -158,7 +158,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 
 ### Template
 
-- “Add machine”
+- “Add remote machine”
 - “Close”
 - “Add method”
 - “Choose from SSH config”
@@ -185,7 +185,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “hc”
 - “executable; no sudo needed, shell config unchanged.”
 - “Add progress”
-- “，{{s.srState}}”
+- “, {{s.srState}}”
 - “Run the same operation in a terminal to see full output”
 - “Install and add”
 - “Adding…”
@@ -215,6 +215,6 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “deploy@203.0.113.24 rejected the login. Check the key, or run ssh once in a terminal first.”
 - “hc machine add vps-tokyo”
 - “Connection timed out”
-- “Could not connect to 203.0.113.24:22 within 15 s. Check the address, port and network, or confirm the machine is powered on.”
+- “Could not connect to 203.0.113.24:22 within 15 s. Check the address, port and network, or confirm the remote machine is powered on.”
 - “Version mismatch”
 - “herdr-core on vps-tokyo is 0.2.0, newer than local 0.1.4, so the protocols do not match. Upgrade local to 0.2.x, then retry.”

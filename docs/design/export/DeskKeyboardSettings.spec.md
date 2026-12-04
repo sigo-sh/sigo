@@ -3,7 +3,7 @@
 # Desktop · Shortcut editor (DeskKeyboardSettings)
 
 - Source: [DeskKeyboardSettings.dc.html](../DeskKeyboardSettings.dc.html)
-- Source hash: `sha256:766a315fe66255ab`
+- Source hash: `sha256:9ee5fba1c8deca93`
 - Page title: Shortcut editor
 - Group: Desktop / Web
 - Preview size: 720 × 680
@@ -195,7 +195,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Workbench”
 - “Terminal input”
 - “Passing to terminal leaves Command palette without a key. Confirm unbinding the conflicting action.”
-- “This key overlaps with ‘Next waiting for you’ in terminal input. After replacing, that action has no key.”
+- “This key overlaps with ‘Next needs you’ in terminal input. After replacing, that action has no key.”
 - “Confirm pass to terminal”
 - “Save binding”
 - “Shift + Escape”

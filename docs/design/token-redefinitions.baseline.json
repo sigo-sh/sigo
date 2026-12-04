@@ -1,5 +1,5 @@
 {
-  "$comment": "画板不许在本地重新定义 token 同名变量（会盖掉 sigo-desk.css / sigo-ios.css / sigo-android.css 的值）。这里记的是存量，只许变少：清掉后运行 pnpm tokens:baseline 收紧，不要手加条目。",
+  "$comment": "Boards must not locally redefine design-token CSS variables (which override sigo-desk.css / sigo-ios.css / sigo-android.css). This file records legacy occurrences and may only shrink: run pnpm tokens:baseline after cleaning them up; do not add entries by hand.",
   "boards": {
     "IOSCompose": {
       "accent": 2,

@@ -3,52 +3,55 @@ board: TerminalViewport
 component: apps/web/src/features/workbench/terminal-observer.tsx#TerminalObserver
 ---
 
-# 终端视口
+# TerminalViewport
 
-## 结构
+## Structure
 
-终端卡片的主体贴边铺满卡片（`surface-terminal` 底，由 PaneCard 的 `radius-panel` 裁切，决策 0055），里面放一个原生滚动区域，历史和当前屏幕共用同一纵向空间，只绘制一屏 canvas。默认采用设定字号，超出部分可平移。「完整画面」固定按下时的适配比例，可再次按下以重新适配，或选「原字号」恢复。显示操作是胶囊按钮（`surface-float` 底加 `elevation-rest` 与 0.5px `line-hair` 细环），覆盖在右下方，不改变可用高度。规则见设计决策 0040。
+The terminal card body fills the card edge to edge (`surface-terminal` clipped by `PaneCard`'s `radius-panel`, decision 0055) with a single native scroll container where scrollback history and the live screen share one vertical axis while rendering only one viewport canvas. By default it uses the configured font size and pans horizontally if wider than the pane. `Fit screen` locks the scale captured on click (press again to re-fit, or choose `Original size` to restore). Display controls are floating capsule buttons (`surface-float` + `elevation-rest` + 0.5px `line-hair`) overlaid in the bottom-right corner without reducing terminal height. Rules are documented in design decision 0040.
 
-## 持有端的历史定位
+## History anchoring on the active controller
 
-普通输出追加历史时，视口跟随已读的历史位置。读历史时改变终端列数会触发 Host 的 `HISTORY_RESET`。Host 在新宽度下重排软换行，重新计算物理行序号，镜像清理旧缓存。视口在重排前记住首个可见非空历史行的文字片段。重排后片段在已到达的历史页中唯一匹配时，将它放回原来的视口行；未匹配、重复或片段跨新行断开时，按行高换算并保留近似的垂直阅读位置。当前协议没有跨重排的段落标识和段内字符位置，空行和重复内容也无法用行文字唯一匹配。
+When new output appends to history, the viewport stays anchored on the history lines the user is reading. Resizing columns while reading history triggers `HISTORY_RESET` from the host, which reflows soft wraps, recomputes physical line numbers, and clears old mirror caches. Before reflow, the viewport records a text snippet from the first visible non-empty history line. If that snippet uniquely matches a loaded history page after reflow, it returns to the same viewport row; if unmatched, duplicated, or split across wrapped lines, the viewport preserves an approximate vertical position by line height. The current protocol has no cross-reflow paragraph ID or intra-paragraph offset, so blank or repeated lines cannot be uniquely matched by text.
 
-原生差分器用例「列数重排后原物理序号可以指向另一段文字」覆盖 12 列缩到 6 列的情况。持续跟随最新时，持有端使用原生滚动容器内的 sticky 锚点固定当前屏幕，原字号和命中区域随同一画布移动。
+The native differ test covering column reflow from 12 to 6 columns verifies that old physical line indices can point to different text. When following live output, the active controller anchors the live screen with a sticky element inside the native scroll container so original font size and hit targets move with the canvas.
 
-## 变体
+## Variants
 
-Desktop / Web 复用同一实现；原生手机终端不在本次范围。
+Desktop and Web share one implementation; native mobile terminals are outside this spec.
 
-## 状态
+## States
 
-- `state`：latest / history / fit / original / fullscreen
+- `state`: latest / history / fit / original / fullscreen
 
-## Props 对应
+## Props mapping
 
-| 画板属性 | 实现                                                       |
-| -------- | ---------------------------------------------------------- |
-| `state`  | 终端历史、当前视口比例与全屏模式的组合状态，不是服务端字段 |
+| Board   | Code                                                                             |
+| ------- | -------------------------------------------------------------------------------- |
+| `state` | Combined local state of scrollback position, viewport scale, and fullscreen mode |
 
-## Token
+## Tokens
 
-- `surface-card`：卡片底色。
-- `fg`：操作文字。
-- `fg-terminal`：终端文字。
-- `fg-subtle`：滚动条。
-- `surface-terminal`：内嵌终端底。
-- `surface-float`：操作底色。
-- `elevation-rest`：操作阴影。
-- `line-hair`：操作细环。
-- `radius-panel`：经 PaneCard 裁切的外圆角。
+- `surface-card`: card background
+- `fg`: control label text
+- `fg-terminal`: terminal foreground
+- `fg-subtle`: scrollbar thumb
+- `surface-terminal`: embedded terminal surface
+- `surface-float`: floating control surface
+- `elevation-rest`: floating control shadow
+- `line-hair`: floating control hairline border
+- `radius-panel`: outer corner radius clipped by `PaneCard`
 
-操作使用现有 Button 的 small / secondary 规格（Button 已是胶囊形）。
+Floating controls reuse `Button` `small` / `secondary` capsule styling.
 
-画板已按决策 0055 改成内嵌终端底和浮层胶囊操作，代码仍是旧外观；记在 manifest 偏差「0055 新外观未实现」（SIGO-309）。
+The board adopts embedded terminal styling and floating capsule controls per decision 0055; code still uses the previous appearance (SIGO-309).
 
-## 可访问语义
+## Accessibility
 
-滚动区域为具名 region，可聚焦；区域焦点下用原生方向键、PageUp / PageDown、Home / End 浏览，Enter 进入终端输入，Shift＋Escape 返回区域。「完整画面」按钮以 aria-pressed 指示当前选择；新输出不强制播报或抢焦点。
+The scroll container is a named focusable `region`; when focused, native arrow keys, `PageUp`/`PageDown`, and `Home`/`End` browse history, `Enter` enters terminal input, and `Shift+Escape` returns to the region. `Fit screen` exposes its selection via `aria-pressed`; new output does not force live announcements or steal focus.
 
-## 禁止
+## Do not
 
-不叠加第二根历史滚动条；不因本地滚动或显示比例改变 PTY；不在滚动边界把本地操作换成程序输入；不因获得焦点打断历史阅读。
+- Do not stack a second history scrollbar.
+- Do not change the PTY size due to local scrolling or display scaling.
+- Do not turn local scroll boundary gestures into program input.
+- Do not interrupt history reading when focus moves onto the pane.

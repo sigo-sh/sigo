@@ -3,7 +3,7 @@
 # Desktop · New Bot (DeskBotNew)
 
 - Source: [DeskBotNew.dc.html](../DeskBotNew.dc.html)
-- Source hash: `sha256:15bd64cb8bdd0d8e`
+- Source hash: `sha256:ad6217d8cdf6ad41`
 - Page title: Desktop · New Bot
 - Group: Desktop / Web
 - Preview size: 1440 × 900
@@ -118,9 +118,9 @@ Only semantic elements, control flow (if / each) and component references are ke
     - component **BotDecisionCard**
     - p
       - svg
-      - “Three guardrails are on by default: merging to main needs your approval, stop at login or 2FA, and a single run lasts at most 2 hours.”
+      - “Three guardrails are on by default: merging to main needs your approval, stop at login or 2FA, and a single task session lasts at most 2 hours.”
       - a “View”
-    - p “Once both are set, I will pick a small issue for a trial run and show you the result.”
+    - p “Once both are set, I will pick a small issue as a trial and show you the result.”
     - button aria-label=“Add attachment” type=“button”
       - svg
     - label
@@ -157,9 +157,9 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Nova”
 - “New”
 - “I am Nova. I turn issues into PRs with evidence. Two things to set up before we start, one click each:”
-- “Three guardrails are on by default: merging to main needs your approval, stop at login or 2FA, and a single run lasts at most 2 hours.”
+- “Three guardrails are on by default: merging to main needs your approval, stop at login or 2FA, and a single task session lasts at most 2 hours.”
 - “View”
-- “Once both are set, I will pick a small issue for a trial run and show you the result.”
+- “Once both are set, I will pick a small issue as a trial and show you the result.”
 - “Add attachment”
 - “Message Nova”
 - “Or just say: only take issues with the bug label”

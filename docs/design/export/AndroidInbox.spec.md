@@ -3,7 +3,7 @@
 # Android · Inbox (AndroidInbox)
 
 - Source: [AndroidInbox.dc.html](../AndroidInbox.dc.html)
-- Source hash: `sha256:1aa3ead653b3e7a8`
+- Source hash: `sha256:ce316d86d8a92ad6`
 - Page title: Sigo Android Inbox
 - Group: iPad / Android
 - Preview size: 412 × 915
@@ -56,7 +56,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - div role=“group” aria-label=“Filter”
   - button aria-pressed=“true” type=“button”
     - svg
-    - “All machines”
+    - “All computers”
   - button aria-pressed=“false” type=“button” “MacBook Pro”
   - button aria-pressed=“false” type=“button” “vps-tokyo”
 - a
@@ -107,7 +107,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Account and settings”
 - “A”
 - “Filter”
-- “All machines”
+- “All computers”
 - “MacBook Pro”
 - “vps-tokyo”
 - “Just left MacBook Pro”
@@ -126,12 +126,12 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Needs you”
 - “Done”
 - “Idle”
-- “Working”
+- “In progress”
 - “, Pinned”
 - “H”
 - “SIGO-13 wrap-up”
 - “claude · sigo-13 · MacBook Pro”
-- “Log Android read-only, take control and input as "unverified items", and move to done?”
+- “Log Android observing, take control and input as "unverified items", and move to done?”
 - “B”
 - “Publish Relay Worker”
 - “claude · sigo · MacBook Pro”
@@ -139,14 +139,14 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Pinned · 2”
 - “Needs you · 1”
 - “Needs you · 2”
-- “Machine slowdown check”
+- “Computer slowdown check”
 - “Reading powermetrics needs sudo. Continue?”
 - “Done · 1”
 - “S”
 - “Review terminal shortcuts”
 - “sigo · MacBook Pro”
 - “Common shortcuts organized.”
-- “Working · 3”
+- “In progress · 3”
 - “E”
 - “Review MR 769”
 - “codex · edgex-web · MacBook Pro”
@@ -156,7 +156,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “go test ./metrics/... passes; adding pagination params to /v1/metrics.”
 - “Idle · 1”
 - “Check GitHub Runner”
-- “sigla · MacBook Pro”
+- “acme · MacBook Pro”
 - “Waiting for next task.”
 - “Unpin”
 - “M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1zM3 3l18 18”
@@ -170,6 +170,6 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “M3.5 13.5l2.6-7.2A2 2 0 0 1 8 5h8a2 2 0 0 1 1.9 1.3l2.6 7.2V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18zM3.5 13.5H8l1.5 2.5h5l1.5-2.5h4.5”
 - “Spaces”
 - “M3.5 4.5h17v15h-17zM12 4.5v15M12 12h8.5”
-- “Machines”
+- “Computers”
 - “M4 5h16v10H4zM2 19h20”
 - “Actions for Publish Relay Worker”

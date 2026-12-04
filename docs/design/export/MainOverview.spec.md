@@ -3,7 +3,7 @@
 # Desktop · Workbench · Summary cards (MainOverview)
 
 - Source: [MainOverview.dc.html](../MainOverview.dc.html)
-- Source hash: `sha256:2df6e5c40cec3a60`
+- Source hash: `sha256:a79de6960439efc9`
 - Page title: Sigo Workbench · Summary cards
 - Group: Desktop / Web
 - Preview size: 1440 × 900
@@ -71,17 +71,17 @@ Only semantic elements, control flow (if / each) and component references are ke
 
 ### Script (default data and state-switched copy)
 
-- “Machine lag investigation”
+- “Computer lag investigation”
 - “Reading powermetrics needs sudo permission, continue?”
-- “Waiting for you · 12 min”
+- “Needs you · 12 min”
 - “Review MR 769”
 - “Checking expiry logic in src/auth/session.ts, found 2 suspicious spots.”
-- “Working · 6 min”
+- “In progress · 6 min”
 - “Metrics API”
 - “go test ./metrics/... passed, adding pagination params to /v1/metrics.”
-- “Working · 23 min”
+- “In progress · 23 min”
 - “Run e2e regression”
-- “Working · 2 min”
+- “In progress · 2 min”
 - “pnpm dev:web”
 - “hmr update /src/ui/sidebar.tsx”
 - “Idle · 1 hr”
@@ -89,13 +89,14 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Exited · code 1”
 - “SIGO-13 wrap-up”
 - “Record them as "unverified" and move to done?”
-- “Waiting for you · 4 min”
+- “Needs you · 4 min”
 - “claude · sigo-13 · feat/sigo-13”
+- “Waiting for reply · 4 min”
 - “Compare API docs”
 - “Docs and implementation have 3 mismatched field names, listed in notes/api-diff.md.”
 - “Done · 5 min”
 - “Review MR 770”
 - “Running pnpm typecheck; will check the diff after the result.”
-- “Working · 1 min”
+- “In progress · 1 min”
 - “repeat(3, minmax(0, 1fr))”
 - “minmax(0, 1.3fr) repeat(2, minmax(0, 1fr))”

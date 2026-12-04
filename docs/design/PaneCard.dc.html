@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Component · Pane card</title>
@@ -141,7 +141,7 @@ body{margin:0}
           </button>
         </sc-for>
         <span style="flex: 1"></span>
-        <p style="margin: 0; padding: 10px 12px; font-size: 11px; line-height: 16px; color: var(--fg-subtle)">Read-only. Make code changes with the agent or in the terminal.</p>
+        <p style="margin: 0; padding: 10px 12px; font-size: 11px; line-height: 16px; color: var(--fg-subtle)">View only. Make code changes with the agent or in the terminal.</p>
       </nav>
       <section aria-label="{{diffPath}} changes" style="flex: 1; min-width: 0; display: flex; flex-direction: column">
         <div style="height: 30px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--line-hair)">
@@ -290,7 +290,7 @@ class Component extends DCLogic {
         [' ', 50, 53, '      ))}']
       ]
     };
-    const sum = this.props.summary ?? { text: 'Mark them as "unverified items" and advance to done?', elapsed: 'Awaiting your reply · 4 min', worktree: 'sigo-13' };
+    const sum = this.props.summary ?? { text: 'Mark them as "unverified items" and advance to done?', elapsed: 'Waiting for reply · 4 min', worktree: 'sigo-13' };
     const attention = status === 'attention';
     const exited = status === 'exited';
 
@@ -300,7 +300,7 @@ class Component extends DCLogic {
     const notice = this.props.notice ?? null;     // Notice bar after input from another device { title, missed, body }
     const fitCols = this.props.fitCols ?? 0;      // Lay out to the peer's column count, leaving margins on both sides
     const exit = this.props.exit ?? '';           // Process-exited bar
-    const offline = this.props.offline ?? '';     // Machine offline bar (Web only); body dimmed and desaturated
+    const offline = this.props.offline ?? '';     // Computer offline bar (Web only); body dimmed and desaturated
     // Slots below are all off by default to keep today's look
     // changesState: ready / empty / noRepo / unpreviewable / failed (decision 0038 added states, SIGO-277)
     const changesState = this.props.changesState ?? 'ready';
@@ -357,7 +357,7 @@ class Component extends DCLogic {
       ? (notice.missed ? [{ t: 'Your last keypress ', style: '' }, { t: notice.missed, style: keySeg }, { t: ' was not delivered.', style: '' }] : []).concat([{ t: notice.body ?? '', style: '' }])
       : [];
 
-    const footer = this.props.footer ?? (attention ? 'Awaiting your reply · 4 min' : '');
+    const footer = this.props.footer ?? (attention ? 'Waiting for reply · 4 min' : '');
     const barBase = 'height: 26px; padding: 0 12px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 12px; flex: none;';
     const title = this.props.title ?? 'SIGO-13 wrap-up';
 
@@ -402,7 +402,7 @@ class Component extends DCLogic {
       requestMode: this.props.requestMode ?? 'options',
       title,
       meta: this.props.meta ?? 'claude · sigo-13 · feat/sigo-13',
-      ariaLabel: title + ' terminal' + (ptySize ? ', ' + ptySize : '') + (exited ? ', process exited' : '') + (interrupted ? ', interrupted' : '') + (offline ? ', machine offline' : '') + (note ? ', ' + note : ''),
+      ariaLabel: title + ' terminal' + (ptySize ? ', ' + ptySize : '') + (exited ? ', process exited' : '') + (interrupted ? ', interrupted' : '') + (offline ? ', computer offline' : '') + (note ? ', ' + note : ''),
       titleStyle: 'font-weight: 600; white-space: nowrap; color: ' + (muted ? 'var(--fg-muted)' : 'var(--fg)') + ';',
       isAttention: attention, isActive: status === 'active', isIdle: status === 'idle', isExited: exited,
       focused, pressed: focused ? 'true' : 'false',
@@ -461,7 +461,7 @@ class Component extends DCLogic {
       sumElapsedStyle: 'flex: none; white-space: nowrap; ' + (attention ? 'color: var(--status-attention); font-weight: 500;' : 'color: var(--fg-muted);'),
       chatBodyStyle: 'flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr);' + dim,
       termOuterStyle, termInnerStyle,
-      footerMore: this.props.footerMore ?? '1 more awaiting you', hasFooterMore: (this.props.footerMore ?? '1 more awaiting you') !== '',
+      footerMore: this.props.footerMore ?? '1 more needs you', hasFooterMore: (this.props.footerMore ?? '1 more needs you') !== '',
       lines, footer, hasFooter: !!footer && !exit && !offline && !interrupted,
       note, hasNote: !!note,
       hasNotice: !!notice, noticeTitle: notice ? notice.title : '', noticeSegs,

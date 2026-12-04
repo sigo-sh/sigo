@@ -3,7 +3,7 @@
 # Web · My computers (WebEnvironments)
 
 - Source: [WebEnvironments.dc.html](../WebEnvironments.dc.html)
-- Source hash: `sha256:9308870378fcc9a0`
+- Source hash: `sha256:a5f04b3985e5de57`
 - Page title: Sigo environments
 - Group: Desktop / Web
 - Preview size: 1440 × 900
@@ -49,9 +49,9 @@ Only semantic elements, control flow (if / each) and component references are ke
   - “alex-chen”
   - button type=“button” “Sign out”
 - main
-  - h1 “My machines”
+  - h1 “My computers”
   - p “Connected through the Relay. Content is end-to-end encrypted; the Relay cannot see terminal text.”
-  - a “Add machine”
+  - a “Add computer”
   - each `{{envs}}` as `e`
     - a
       - svg
@@ -61,7 +61,7 @@ Only semantic elements, control flow (if / each) and component references are ke
       - if `{{e.hasNeeds}}` “{{e.needs}}”
       - “{{e.action}}”
   - p
-    - “Install Sigo on a machine and sign in as alex-chen; it will appear here automatically. On servers without a GUI, run”
+    - “Install Sigo on a computer and sign in as alex-chen; it will appear here automatically. On servers without a GUI, run”
     - code “sigo login”
     - “.”
 
@@ -73,10 +73,10 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “A”
 - “alex-chen”
 - “Sign out”
-- “My machines”
+- “My computers”
 - “Connected through the Relay. Content is end-to-end encrypted; the Relay cannot see terminal text.”
-- “Add machine”
-- “Install Sigo on a machine and sign in as alex-chen; it will appear here automatically. On servers without a GUI, run”
+- “Add computer”
+- “Install Sigo on a computer and sign in as alex-chen; it will appear here automatically. On servers without a GUI, run”
 - “sigo login”
 - “.”
 
@@ -87,6 +87,6 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Open →”
 - “Online · 118 ms”
 - “Offline 3 days”
-- “Machine off or Sigo not running · last online Nov 21”
+- “Computer off or Sigo not running · last online Nov 21”
 - “Awaiting approval”
-- “This machine has new-device approval on · verify code K7QM-2XFD on the machine”
+- “This computer has new-device approval on · check verification code K7QM-2XFD on the computer”

@@ -1,7 +1,7 @@
 ---
 id: 0014
-title: 左滑只放无害操作
-group: 回复与接管
+title: Swipe only for harmless actions
+group: Reply and take-control
 date: 2026-11
 ---
 

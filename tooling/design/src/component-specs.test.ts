@@ -34,20 +34,20 @@ component: apps/web/src/ui/card.tsx#Card
 
 # Card
 
-## 结构
+## Structure
 
 Header plus body.
 
-## 变体
+## Variants
 
 None.
 
-## 状态
+## States
 
 - \`status\`: idle / busy
 - \`focused\`: true / false
 
-## Props 对应
+## Props mapping
 
 | Board | Code | Note |
 | --- | --- | --- |
@@ -55,16 +55,16 @@ None.
 | \`focused\` | \`focused\` | Same name |
 | \`title\` | \`title\` | Same name |
 
-## Token
+## Tokens
 
 - \`surface-card\`: surface
 - \`elevation-lift\`: focus shadow
 
-## 可访问语义
+## Accessibility
 
 \`section\` has \`aria-label\`.
 
-## 禁止
+## Do not
 
 - Do not write literal colors.
 `;
@@ -128,7 +128,7 @@ describe("component spec check", () => {
     );
     expect(messages(root)).toEqual([
       "apps/web/src/ui/card.spec.md: state status is idle / busy / done, but the board has idle / busy",
-      'apps/web/src/ui/card.spec.md: "## 状态" is missing board state focused (true / false)',
+      'apps/web/src/ui/card.spec.md: "## States" is missing board state focused (true / false)',
       "apps/web/src/ui/card.spec.md: state size is not a state attribute of board Card.dc.html",
     ]);
   });
@@ -138,17 +138,20 @@ describe("component spec check", () => {
       SPEC.replace("| `title` | `title` | Same name |", "| `heading` | `title` | Rename |"),
     );
     expect(messages(root)).toEqual([
-      'apps/web/src/ui/card.spec.md: "## Props 对应" is missing board attribute title',
-      "apps/web/src/ui/card.spec.md: heading in Props 对应 is not a board attribute",
+      'apps/web/src/ui/card.spec.md: "## Props mapping" is missing board attribute title',
+      "apps/web/src/ui/card.spec.md: heading in Props mapping is not a board attribute",
     ]);
   });
 
   test("fails when a template field is missing or the component export does not exist", () => {
     const root = repo(
-      SPEC.replace("## 禁止\n\n- Do not write literal colors.\n", "").replace("#Card", "#CardBox"),
+      SPEC.replace("## Do not\n\n- Do not write literal colors.\n", "").replace(
+        "#Card",
+        "#CardBox",
+      ),
     );
     expect(messages(root)).toEqual([
-      'apps/web/src/ui/card.spec.md: missing "## 禁止"',
+      'apps/web/src/ui/card.spec.md: missing "## Do not"',
       "apps/web/src/ui/card.spec.md: apps/web/src/ui/card.tsx does not export CardBox",
     ]);
   });

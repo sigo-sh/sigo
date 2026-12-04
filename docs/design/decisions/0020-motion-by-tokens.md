@@ -1,7 +1,7 @@
 ---
 id: 0020
-title: 画板不标注动效，按 token 落地
-group: 视觉
+title: Boards do not annotate motion; implemented by tokens
+group: Visual
 date: 2026-11
 ---
 

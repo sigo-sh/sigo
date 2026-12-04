@@ -3,7 +3,7 @@
 # State · Reconnecting (IOSStateReconnect)
 
 - Source: [IOSStateReconnect.dc.html](../IOSStateReconnect.dc.html)
-- Source hash: `sha256:a426c86b6f4db13d`
+- Source hash: `sha256:19f5c249ba8f9d0a`
 - Page title: Sigo iOS Reconnecting
 - Group: iOS states
 - Preview size: 390 × 844
@@ -53,7 +53,7 @@ Only semantic elements, control flow (if / each) and component references are ke
   - “Connection lost, reconnecting”
   - “Showing the last frame from 10:42”
   - button type=“button” “Reconnect”
-- pre “Ready to tick SIGO-13 in Multica for acceptance. Android only verified to the pairing page, read-only / take control / input untested on device. ? Mark them as unverified and move to done? ❯ 1 Mark as unverified, move to done 2 Wait for me to finish Android testing 3 Other reply…”
+- pre “Ready to tick SIGO-13 in the issue tracker for acceptance. Android only verified to the pairing page, observing / take control / input untested on device. ? Mark them as unverified and move to done? ❯ 1 Mark as unverified, move to done 2 Wait for me to finish Android testing 3 Other reply…”
 - p “Draft kept. After reconnecting, check the latest frame before sending. Keys that were not delivered are not replayed automatically.”
 - label “Reply draft”
 - input type=“text”
@@ -71,7 +71,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Connection lost, reconnecting”
 - “Showing the last frame from 10:42”
 - “Reconnect”
-- “Ready to tick SIGO-13 in Multica for acceptance. Android only verified to the pairing page, read-only / take control / input untested on device. ? Mark them as unverified and move to done? ❯ 1 Mark as unverified, move to done 2 Wait for me to finish Android testing 3 Other reply…”
+- “Ready to tick SIGO-13 in the issue tracker for acceptance. Android only verified to the pairing page, observing / take control / input untested on device. ? Mark them as unverified and move to done? ❯ 1 Mark as unverified, move to done 2 Wait for me to finish Android testing 3 Other reply…”
 - “Draft kept. After reconnecting, check the latest frame before sending. Keys that were not delivered are not replayed automatically.”
 - “Reply draft”
 - “Unsent”

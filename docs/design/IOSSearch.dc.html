@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Sigo iOS Jump search</title>
@@ -73,7 +73,7 @@ class Component extends DCLogic {
       ])},
       { label: 'Actions', rows: withSep([
         { lead: '+', leadStyle: icon, pre: 'New terminal in ', hit: 'herd', post: 'beat', meta: 'opens in sigo-13 worktree by default', dotStyle: dot('') },
-        { lead: '→', leadStyle: icon, pre: 'Next waiting for you', hit: '', post: '', meta: 'machine slowdown check · 12 min', dotStyle: dot('var(--status-attention)') }
+        { lead: '→', leadStyle: icon, pre: 'Next needs you', hit: '', post: '', meta: 'computer slowdown check · 12 min', dotStyle: dot('var(--status-attention)') }
       ])}
     ];
     return { themeClass: theme === 'light' ? 't-light' : 't-dark', sections };

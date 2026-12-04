@@ -1,5 +1,5 @@
 {
-  "$comment": "web / desktop 壳里引用 Web 已废弃 token（packages/design-tokens/src/catalog.ts 的 DEPRECATED_WEB_TOKENS）的存量处数，只许变少：改用替代 token 后运行 pnpm tokens:baseline 收紧，不要手加条目。",
+  "$comment": "Legacy counts of deprecated Web token references (DEPRECATED_WEB_TOKENS in packages/design-tokens/src/catalog.ts) in the Web / Desktop shell. Counts may only decrease: run pnpm tokens:baseline after migrating to replacement tokens; do not add entries by hand.",
   "files": {
     "apps/web/src/features/account/brand-icons.tsx": {
       "surface-canvas": 1

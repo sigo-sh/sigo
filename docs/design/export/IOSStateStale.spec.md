@@ -3,8 +3,8 @@
 # State · Stale alert (IOSStateStale)
 
 - Source: [IOSStateStale.dc.html](../IOSStateStale.dc.html)
-- Source hash: `sha256:03fbf8162ec6b46c`
-- Page title: Sigo iOS Stale alert
+- Source hash: `sha256:ede67447a0af03f6`
+- Page title: Sigo iOS Stale request
 - Group: iOS states
 - Preview size: 390 × 844
 - Theme: dark / light
@@ -47,11 +47,11 @@ Only semantic elements, control flow (if / each) and component references are ke
 - a aria-label=“Back to Inbox” → IOSInbox
   - svg
 - svg
-- h1 “This issue was already handled”
+- h1 “Stale request”
 - p “Someone replied on MacBook Pro after this notification was sent. To avoid running it twice, replies are no longer offered here.”
 - section
-  - “Alert content · 18 min ago”
-  - “Mark Android read-only, take control and input as unverified, and move to done?”
+  - “Request · 18 min ago”
+  - “Mark Android observing, take control and input as unverified, and move to done?”
   - “Replied · MacBook Pro · 6 min ago”
   - “2 Wait for me to finish Android testing”
   - “agent is idle now”
@@ -64,10 +64,10 @@ Only semantic elements, control flow (if / each) and component references are ke
 ### Template
 
 - “Back to Inbox”
-- “This issue was already handled”
+- “Stale request”
 - “Someone replied on MacBook Pro after this notification was sent. To avoid running it twice, replies are no longer offered here.”
-- “Alert content · 18 min ago”
-- “Mark Android read-only, take control and input as unverified, and move to done?”
+- “Request · 18 min ago”
+- “Mark Android observing, take control and input as unverified, and move to done?”
 - “Replied · MacBook Pro · 6 min ago”
 - “2 Wait for me to finish Android testing”
 - “agent is idle now”

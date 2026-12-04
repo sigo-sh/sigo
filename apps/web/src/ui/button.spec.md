@@ -2,58 +2,58 @@
 component: apps/web/src/ui/button.tsx#Button
 ---
 
-# Button 按钮
+# Button
 
-组件库通用按钮，工作台、设置、对话卡片里的所有动作按钮都用它。没有专属画板；形状按设计决策 [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md)（桌面对齐 macOS 原生风格）取胶囊形，画板见 [DeskShell](../../../../docs/design/DeskShell.dc.html) 与 [BotDecisionCard](../../../../docs/design/BotDecisionCard.dc.html)。
+Shared action button used across the workbench, settings, and conversation cards. It has no dedicated board; its capsule shape follows design decision [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md), shown in [DeskShell](../../../../docs/design/DeskShell.dc.html) and [BotDecisionCard](../../../../docs/design/BotDecisionCard.dc.html).
 
-## 结构
+## Structure
 
-- 根：`button`，横向 flex 居中，`font-medium`，不换行。
-- 左图标（`leftIcon`）或加载中的 `Spinner`、文字、右图标（`rightIcon`）。
-- 尺寸：`small` 高 26、`regular` 高 34、`large` 高 40；左右内边距 10 / 14 / 18。`iconOnly` 时是同高的正圆。
-- 圆角：一律 `rounded-capsule`（胶囊，高度一半，决策 0056），不提供圆角变体。
+- Root: `button`, horizontal flex centered, `font-medium`, `whitespace-nowrap`.
+- Left icon (`leftIcon`) or loading `Spinner`, label text, right icon (`rightIcon`).
+- Sizes: `small` height 26, `regular` height 34, `large` height 40; horizontal padding 10 / 14 / 18. `iconOnly` renders a circle of the same height.
+- Radius: always `rounded-capsule` (half-height capsule, decision 0056); no alternate radius variants.
 
-## 变体
+## Variants
 
-- `variant`：accent / primary / secondary / outline / ghost / link / destructive（词表来自 `@sigo/design-tokens` 的 `BUTTON_VARIANTS`）。
-- `size`：small / regular / large。
+- `variant`: `accent` / `primary` / `secondary` / `outline` / `ghost` / `link` / `destructive` (from `BUTTON_VARIANTS` in `@sigo/design-tokens`).
+- `size`: `small` / `regular` / `large`.
 
-## 状态
+## States
 
-- `disabled`：true / false
-- `loading`：true / false
+- `disabled`: true / false
+- `loading`: true / false
 
-禁用时整体 50% 不透明、不响应指针；加载中左图标换成 `Spinner`、隐藏右图标、`aria-busy`。按下时下移 1px（带 `aria-haspopup` 的触发器除外）。
+When disabled, opacity drops to 50% and pointer events are disabled. When loading, `leftIcon` becomes a `Spinner`, `rightIcon` hides, and `aria-busy` is set. Pressing shifts down 1px (except triggers with `aria-haspopup`).
 
-## Props 对应
+## Props mapping
 
-| 画板 | 代码      | 说明                         |
-| ---- | --------- | ---------------------------- |
-| —    | `variant` | 无画板；外观词表见上「变体」 |
+| Board | Code      | Notes                                    |
+| ----- | --------- | ---------------------------------------- |
+| —     | `variant` | No board; see `## Variants` for taxonomy |
 
-## Token
+## Tokens
 
-- `accent`：accent 变体底
-- `fg-on-accent`：accent 变体文字
-- `fill-primary`：primary 变体底
-- `fg-on-primary`：primary 变体文字
-- `fill-regular`：secondary 变体底
-- `fill-strong`：outline / ghost 悬停底
-- `line`：outline 描边
-- `danger`：destructive 底
-- `fg-on-danger`：destructive 文字
-- `line-focus`：键盘焦点环
-- `radius-capsule`：胶囊圆角
+- `accent`: `accent` variant fill
+- `fg-on-accent`: `accent` variant label
+- `fill-primary`: `primary` variant fill
+- `fg-on-primary`: `primary` variant label
+- `fill-regular`: `secondary` variant fill
+- `fill-strong`: `outline` / `ghost` hover fill
+- `line`: `outline` border
+- `danger`: `destructive` fill
+- `fg-on-danger`: `destructive` label
+- `line-focus`: keyboard focus ring
+- `radius-capsule`: capsule corner radius
 
-## 可访问语义
+## Accessibility
 
-原生 `button`；`iconOnly` 时调用方必须给 `aria-label`。加载中 `aria-busy="true"` 且禁用。焦点环只在键盘聚焦时出现。
+Native `button`; callers must pass `aria-label` when `iconOnly` is set. Loading sets `aria-busy="true"` and disables clicks. Focus ring shows only on keyboard focus (`:focus-visible`).
 
-## 禁止
+## Do not
 
-- 壳里不再手写按钮样式，也不在调用处用 `rounded-*` 覆盖形状。
-- 不写字面色值。
+- Do not hand-style buttons in app shells or override shape with `rounded-*` at call sites.
+- Do not write literal color values.
 
-## 偏差
+## Deviations
 
-无。
+None.

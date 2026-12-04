@@ -11,15 +11,15 @@ import { listAppFiles, listFiles } from "./files.ts";
 // the states listed in the spec match the board data-props, the Props mapping table covers all board attributes, and listed tokens exist in the design-tokens output.
 // For the template and how to write one, see docs/design-system/component-spec-template.md.
 
-/** Level-2 headings a spec must have, in template order. The literal names are matched when parsing spec files; do not translate them. */
+/** Level-2 headings a spec must have, in template order. The literal names are matched when parsing spec files. */
 export const SPEC_SECTIONS = [
-  "结构",
-  "变体",
-  "状态",
-  "Props 对应",
-  "Token",
-  "可访问语义",
-  "禁止",
+  "Structure",
+  "Variants",
+  "States",
+  "Props mapping",
+  "Tokens",
+  "Accessibility",
+  "Do not",
 ] as const;
 
 /** Specs for shared components that do not have a code component yet live here; move them next to the component when it is implemented. */
@@ -153,10 +153,10 @@ function checkSpec(
     );
   }
 
-  const tokenSection = spec.sections.get("Token");
+  const tokenSection = spec.sections.get("Tokens");
   if (tokenSection !== undefined && tokens) {
     const listed = listItems(tokenSection);
-    if (listed.length === 0) problems.push(`${at}: "## Token" lists no tokens`);
+    if (listed.length === 0) problems.push(`${at}: "## Tokens" lists no tokens`);
     for (const { name } of listed) {
       if (!tokenExists(tokens, name)) problems.push(`${at}: token ${name} is not in design-tokens`);
     }
@@ -169,7 +169,7 @@ function checkSpec(
     return problems;
   }
 
-  const stateSection = spec.sections.get("状态");
+  const stateSection = spec.sections.get("States");
   if (stateSection !== undefined) {
     const listed = new Map(
       listItems(stateSection).map(({ name, rest }) => [
@@ -184,7 +184,7 @@ function checkSpec(
       const values = listed.get(axis.name);
       if (!values) {
         problems.push(
-          `${at}: "## 状态" is missing board state ${axis.name} (${axis.options.join(" / ")})`,
+          `${at}: "## States" is missing board state ${axis.name} (${axis.options.join(" / ")})`,
         );
       } else if (!sameSet(values, axis.options)) {
         problems.push(
@@ -199,17 +199,17 @@ function checkSpec(
     }
   }
 
-  const propSection = spec.sections.get("Props 对应");
+  const propSection = spec.sections.get("Props mapping");
   if (propSection !== undefined) {
     const listed = new Set(tableFirstColumn(propSection));
     const props = boardProps(boardSource(board));
     for (const prop of props) {
       if (!listed.has(prop))
-        problems.push(`${at}: "## Props 对应" is missing board attribute ${prop}`);
+        problems.push(`${at}: "## Props mapping" is missing board attribute ${prop}`);
     }
     for (const prop of listed) {
       if (!props.includes(prop))
-        problems.push(`${at}: ${prop} in Props 对应 is not a board attribute`);
+        problems.push(`${at}: ${prop} in Props mapping is not a board attribute`);
     }
   }
   return problems;

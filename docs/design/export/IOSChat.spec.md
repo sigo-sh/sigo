@@ -3,7 +3,7 @@
 # iOS · Chat view (IOSChat)
 
 - Source: [IOSChat.dc.html](../IOSChat.dc.html)
-- Source hash: `sha256:57f2f0f80e46123a`
+- Source hash: `sha256:d74e99bec25c72bf`
 - Page title: Sigo iOS chat view
 - Group: iOS
 - Preview size: 390 × 844
@@ -57,7 +57,7 @@ Only semantic elements, control flow (if / each) and component references are ke
   - a → IOSTerminal “Terminal”
   - “Chat”
 - div role=“separator” aria-label=“New conversation” “New conversation · 10:12”
-- “Wrap up SIGO-13: merge the remaining sub-tickets, run check, then tick acceptance in Multica.”
+- “Wrap up SIGO-13: merge the remaining sub-tickets, run check, then tick acceptance in the issue tracker.”
 - p
   - “SIGO-22 merged into the integration branch”
   - code “5a993123”
@@ -76,7 +76,7 @@ Only semantic elements, control flow (if / each) and component references are ke
   - svg
   - svg
   - “Thinking · 12 s”
-- p “All four sub-tickets are done. Ready to tick SIGO-13 acceptance in Multica. Android verified only up to the pairing page; read-only, take control and input not tested on a real device.”
+- p “All four sub-tickets are done. Ready to tick SIGO-13 acceptance in the issue tracker. Android verified only up to the pairing page; observing, take control and input not tested on a real device.”
 - component **RequestCard**
 - button aria-label=“Attach image or paste screenshot” type=“button”
   - svg
@@ -102,7 +102,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Chat”
 - “New conversation”
 - “New conversation · 10:12”
-- “Wrap up SIGO-13: merge the remaining sub-tickets, run check, then tick acceptance in Multica.”
+- “Wrap up SIGO-13: merge the remaining sub-tickets, run check, then tick acceptance in the issue tracker.”
 - “SIGO-22 merged into the integration branch”
 - “5a993123”
 - “, two reviews running in parallel.”
@@ -111,7 +111,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Read”
 - “acceptance.md”
 - “Thinking · 12 s”
-- “All four sub-tickets are done. Ready to tick SIGO-13 acceptance in Multica. Android verified only up to the pairing page; read-only, take control and input not tested on a real device.”
+- “All four sub-tickets are done. Ready to tick SIGO-13 acceptance in the issue tracker. Android verified only up to the pairing page; observing, take control and input not tested on a real device.”
 - “Attach image or paste screenshot”
 - “Message claude”
 - “Dictate”

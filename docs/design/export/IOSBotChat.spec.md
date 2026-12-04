@@ -3,7 +3,7 @@
 # iOS · Bot session (IOSBotChat)
 
 - Source: [IOSBotChat.dc.html](../IOSBotChat.dc.html)
-- Source hash: `sha256:6d3141407949e135`
+- Source hash: `sha256:529e33bf46463879`
 - Page title: iOS · Bot conversation
 - Group: iOS
 - Preview size: 390 × 844
@@ -111,14 +111,14 @@ Only semantic elements, control flow (if / each) and component references are ke
               - if `{{i.hasTag}}` “{{i.tag}}”
       - if `{{isFull}}`
         - a
-          - “Completed 12”
+          - “Done 12”
           - svg
 - if `{{isCard}}`
   - header
     - a aria-label=“Close”
       - svg
     - “Iris · awaiting review”
-    - “1 more waiting on you”
+    - “1 more needs you”
     - a aria-label=“Open terminal” → IOSTerminal
       - svg
   - component **BotDecisionCard**
@@ -146,10 +146,10 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Home”
 - “Tasks”
 - “Profile”
-- “Completed 12”
+- “Done 12”
 - “Close”
 - “Iris · awaiting review”
-- “1 more waiting on you”
+- “1 more needs you”
 - “Open terminal”
 
 ### Script (default data and state-switched copy)

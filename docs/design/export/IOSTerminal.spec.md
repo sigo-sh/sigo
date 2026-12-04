@@ -3,7 +3,7 @@
 # iOS · Terminal (IOSTerminal)
 
 - Source: [IOSTerminal.dc.html](../IOSTerminal.dc.html)
-- Source hash: `sha256:b06a29af085b3adb`
+- Source hash: `sha256:7a3f7c95188d6027`
 - Page title: Sigo iOS Terminal
 - Group: iOS
 - Preview size: 390 × 844
@@ -73,7 +73,7 @@ Only semantic elements, control flow (if / each) and component references are ke
   - pre aria-label=“{{frameLabel}}”
     - “SIGO-22 merged into integration branch”
     - “5a993123”
-    - “，Standards and Spec reviews ran in parallel”
+    - “, Standards and Spec reviews ran in parallel”
     - “●”
     - “pnpm check”
     - “lint ✓ types ✓ boundaries ✓ tests 412 passed · 0 fail”
@@ -83,7 +83,7 @@ Only semantic elements, control flow (if / each) and component references are ke
     - “SIGO-20 mobile overlays done merged bdadb3f1 2 day”
     - “SIGO-21 mobile display done merged abca62a0 1 day”
     - “SIGO-22 completeness done merged 5d1375e7 4 hou”
-    - “Ready to tick SIGO-13 in Multica for acceptance. Android only verified to the pairing page, read-only / take control / input untested on device.”
+    - “Ready to tick SIGO-13 in the issue tracker for acceptance. Android only verified to the pairing page, observing / take control / input untested on device.”
     - “?”
     - “Mark them as unverified and move to done?”
     - “❯ 1 Mark as unverified, move to done”
@@ -94,7 +94,7 @@ Only semantic elements, control flow (if / each) and component references are ke
   - pre
     - “SIGO-21 display done”
     - “SIGO-22 complete done”
-    - “Ready to tick SIGO-13 in Multica for acceptance. Android only verified to the pairing page, read-only / take control / input untested on device.”
+    - “Ready to tick SIGO-13 in the issue tracker for acceptance. Android only verified to the pairing page, observing / take control / input untested on device.”
     - “?”
     - “Mark them as unverified and move to done?”
     - “❯ 1 Mark as unverified, move to done”
@@ -168,7 +168,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “MacBook Pro typed just now”
 - “SIGO-22 merged into integration branch”
 - “5a993123”
-- “，Standards and Spec reviews ran in parallel”
+- “, Standards and Spec reviews ran in parallel”
 - “●”
 - “pnpm check”
 - “lint ✓ types ✓ boundaries ✓ tests 412 passed · 0 fail”
@@ -177,7 +177,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “SIGO-20 mobile overlays done merged bdadb3f1 2 day”
 - “SIGO-21 mobile display done merged abca62a0 1 day”
 - “SIGO-22 completeness done merged 5d1375e7 4 hou”
-- “Ready to tick SIGO-13 in Multica for acceptance. Android only verified to the pairing page, read-only / take control / input untested on device.”
+- “Ready to tick SIGO-13 in the issue tracker for acceptance. Android only verified to the pairing page, observing / take control / input untested on device.”
 - “?”
 - “Mark them as unverified and move to done?”
 - “❯ 1 Mark as unverified, move to done”

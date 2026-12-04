@@ -1,7 +1,7 @@
 ---
 id: 0028
-title: 对话视图：外壳不变
-group: 对话视图（2026-11-27 初稿）
+title: "Chat view: shell unchanged"
+group: Chat view (draft 2026-11-27)
 date: 2026-11-27
 ---
 
@@ -9,7 +9,7 @@ date: 2026-11-27
 
 ## Context
 
-Board [MainChat](../MainChat.dc.html): the claude card switches to "Chat"; its content is the same conversation as the terminal view. The data source and boundaries are in [ADR-0012](../../adr/0012-chat-view-from-agent-transcripts.md). The `终端 | 对话` switch in the card header is also clickable in MainCards.
+Board [MainChat](../MainChat.dc.html): the claude card switches to "Chat"; its content is the same conversation as the terminal view. The data source and boundaries are in [ADR-0012](../../adr/0012-chat-view-from-agent-transcripts.md). The `Terminal | Chat` switch in the card header is also clickable in MainCards.
 
 ## Decision
 

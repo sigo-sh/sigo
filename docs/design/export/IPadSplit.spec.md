@@ -3,7 +3,7 @@
 # iPad · Split view (IPadSplit)
 
 - Source: [IPadSplit.dc.html](../IPadSplit.dc.html)
-- Source hash: `sha256:f61c7b466f13ba04`
+- Source hash: `sha256:5516ae4520d4f14d`
 - Page title: Sigo iPad split view
 - Group: iPad / Android
 - Preview size: 1180 × 820
@@ -84,7 +84,7 @@ Only semantic elements, control flow (if / each) and component references are ke
     - “●”
     - “Sub-ticket status”
     - “SIGO-19 mobile forms done merged 9ff0c9f7 SIGO-20 mobile overlays done merged bdadb3f1 SIGO-21 mobile display done merged abca62a0 SIGO-22 completeness done merged 5d1375e7”
-    - “Ready to tick SIGO-13 acceptance in Multica. Android only verified up to the pairing page; read-only / take control / input not tested on a real device.”
+    - “Ready to tick SIGO-13 acceptance in the issue tracker. Android only verified up to the pairing page; observing / take control / input not tested on a real device.”
     - “?”
     - “Record them as "unverified" and move to done?”
     - “❯ 1 Record as unverified, move to done”
@@ -120,7 +120,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “lint ✓ types ✓ boundaries ✓ tests 412 passed · 0 failed”
 - “Sub-ticket status”
 - “SIGO-19 mobile forms done merged 9ff0c9f7 SIGO-20 mobile overlays done merged bdadb3f1 SIGO-21 mobile display done merged abca62a0 SIGO-22 completeness done merged 5d1375e7”
-- “Ready to tick SIGO-13 acceptance in Multica. Android only verified up to the pairing page; read-only / take control / input not tested on a real device.”
+- “Ready to tick SIGO-13 acceptance in the issue tracker. Android only verified up to the pairing page; observing / take control / input not tested on a real device.”
 - “Record them as "unverified" and move to done?”
 - “❯ 1 Record as unverified, move to done”
 - “2 Wait until I finish testing on Android 3 Other reply…”
@@ -134,13 +134,13 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Needs you”
 - “Done”
 - “Idle”
-- “Working”
+- “In progress”
 - “Needs you 2”
 - “H”
 - “SIGO-13 wrap-up”
 - “claude · sigo-13 · MacBook Pro”
-- “Record Android read-only, take control and input as "unverified" and move to done?”
-- “Machine lag investigation”
+- “Record Android observing, take control and input as "unverified" and move to done?”
+- “Computer lag investigation”
 - “claude · sigo · MacBook Pro”
 - “Reading powermetrics needs sudo, continue?”
 - “Done 1”
@@ -148,14 +148,14 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Audit terminal shortcuts”
 - “sigo · MacBook Pro”
 - “Common shortcuts compiled.”
-- “Working 3”
+- “In progress 3”
 - “E”
 - “Review MR 769”
 - “codex · edgex-web · MacBook Pro”
 - “Checking expiry logic in src/auth/session.ts, found 2 suspicious spots.”
 - “Idle 1”
 - “Check GitHub Runner”
-- “sigla · MacBook Pro”
+- “acme · MacBook Pro”
 - “Waiting for the next task.”
 - “MacBook Pro · sigo-13, desktop-fix”
 - “MacBook Pro · 2 worktrees · ↓4”

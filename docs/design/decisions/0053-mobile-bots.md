@@ -1,7 +1,7 @@
 ---
 id: 0053
-title: 手机端 Bots：第三个标签，聊天列表
-group: Bots（2026-12-03 定）
+title: "Mobile Bots: third tab, chat list"
+group: Bots (decided 2026-12-03)
 date: 2026-12-03
 ---
 

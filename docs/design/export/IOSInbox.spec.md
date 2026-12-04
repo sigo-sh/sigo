@@ -3,7 +3,7 @@
 # iOS · Inbox (IOSInbox)
 
 - Source: [IOSInbox.dc.html](../IOSInbox.dc.html)
-- Source hash: `sha256:ec60c81a551bd0ac`
+- Source hash: `sha256:958e8fd7aa03381f`
 - Page title: Sigo iOS Inbox
 - Group: iOS
 - Preview size: 390 × 844
@@ -56,7 +56,7 @@ Does not reference shared components.
 Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
 - button type=“button”
-  - “All machines”
+  - “All computers”
   - svg
 - button aria-label=“New terminal” type=“button”
   - svg
@@ -123,7 +123,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 
 ### Template
 
-- “All machines”
+- “All computers”
 - “New terminal”
 - “Settings”
 - “Inbox”
@@ -152,7 +152,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “H”
 - “SIGO-13 wrap-up”
 - “claude · sigo-13 · MacBook Pro”
-- “Mark Android read-only, take control and input as “unverified” and move to done?”
+- “Mark Android observing, take control and input as “unverified” and move to done?”
 - “S”
 - “Metrics API”
 - “claude · service-api · vps-tokyo”
@@ -172,7 +172,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “codex · edgex-web · MacBook Pro”
 - “Reviewing expiry checks in src/auth/session.ts; found 2 suspicious spots.”
 - “Check GitHub Runner”
-- “sigla · MacBook Pro”
+- “acme · MacBook Pro”
 - “Waiting for next task.”
 - “M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1zM3 3l18 18”
 - “Unpin”

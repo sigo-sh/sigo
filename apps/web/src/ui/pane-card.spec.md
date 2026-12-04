@@ -3,119 +3,119 @@ board: PaneCard
 component: apps/web/src/ui/pane-card.tsx#PaneCard
 ---
 
-# PaneCard 窗格卡片
+# PaneCard
 
-工作台里的一个窗格：一个终端（agent 会话）一张卡片，头部加主体，底部可挂一条状态条。画板 [PaneCard](../../../../docs/design/PaneCard.dc.html)，被 [DeskShell](../../../../docs/design/DeskShell.dc.html) 按窗格数据平铺；设计决策 [0021](../../../../docs/design/decisions/0021-pane-card-shell.md)–[0027](../../../../docs/design/decisions/0027-pane-card-tokens.md)。代码组件 `PaneCard` 画卡片外观和头部左半；头部右侧的 `note`、窗格菜单（含 `终端 | 对话` 视图单选），以及提示条、底部条由 `pane-chrome.tsx`、`pane-menu.tsx` 给出，`WorkspacePane`（`workspace-layout.tsx`）组装。头部对齐 Herdr App 只有一行，与画板的偏差见 manifest。
+A single pane in the workbench: one terminal (or agent session) per card with a header, body, and optional bottom status bar. Board [PaneCard](../../../../docs/design/PaneCard.dc.html), tiled by [DeskShell](../../../../docs/design/DeskShell.dc.html); design decisions [0021](../../../../docs/design/decisions/0021-pane-card-shell.md)–[0027](../../../../docs/design/decisions/0027-pane-card-tokens.md). `PaneCard` renders the card frame and left header; right-side `note`, pane menu (`Terminal | Chat` view selector), notices, and footers come from `pane-chrome.tsx` and `pane-menu.tsx`, assembled by `WorkspacePane` (`workspace-layout.tsx`).
 
-## 结构
+## Structure
 
-- 根：`section`，圆角 16（`radius-panel`，与侧栏同级，决策 0056），`overflow: hidden`，纵向 flex；0.5px `line-hair` 细描边加柔和阴影（`elevation-rest` / 焦点 `elevation-lift`），等你处理时细描边换成 1.5px `status-attention-ring` 琥珀描边（决策 0055 / 0024）。焦点卡片 `z-index` 高一级，免得阴影被相邻卡片盖住。
-- 头部：高 32，左内边距 14、右 8，底边一条 `line-hair` 细线隔开内容（决策 0055 修订）。从左到右：状态图标（14）、标题（600）、副标题 `agent · worktree · 分支`（`fg-subtle`）、弹性空白、有对话视图时的胶囊分段「终端 / 对话」（`fill-regular` 浅底、`surface-float` 白滑块）、可选的 `note`、圆形窗格菜单 `⋯`。头部不换行：窄卡片里先截副标题再截标题，终端主体始终拿到整卡高度。PTY `列×行` 只给读屏（`sr-only`）；变更视图仍从窗格菜单进。点头部把焦点移到这张卡片。
-- 提示条（`notice`，可选）：头部下方、四周留 6 的 `radius-row` 圆角块，`fill-regular` 底，`role="alert"`。
-- 主体：终端视图贴边铺满卡片（`surface-terminal` 底），文字内边距 10 / 12；对话视图是 [ChatThread](./chat-thread.spec.md)（`bare`，经 `chat` 插槽传入；切到对话时终端主体卸载，免得隐藏的画布量到 0×0 改小 PTY）。`fitCols` 时按对方列数居中排版，两侧用 `fill-hover` 斜纹留边。
-- 底部条（三选一，互斥）：等你回复条（高 34，不铺底，`status-attention` 字，右侧「还有 N 个在等你」和 `⌘J 下一个` 胶囊）；退出条（高 40，四周留 6 的 `radius-row` 圆角块，`fill-regular` 底，胶囊按钮「重新运行」「关闭窗格」）；失联条（同退出条，「重试」，主体调暗去色、不接受指针）。
+- Root: `section`, radius 16 (`radius-panel`, matching the sidebar, decision 0056), `overflow: hidden`, vertical flex; 0.5px `line-hair` border plus soft shadow (`elevation-rest` or `elevation-lift` when focused), switching to a 1.5px `status-attention-ring` amber border on `Needs you` (decisions 0055 / 0024). Focused cards raise `z-index` so shadows are not clipped by neighbors.
+- Header: height 32, padding left 14 / right 8, bottom `line-hair` hairline (decision 0055). Left to right: status icon (14), title (600), subtitle `agent · worktree · branch` (`fg-subtle`), flex spacer, capsule `Terminal / Chat` segmented control when chat is available (`fill-regular` track, `surface-float` slider), optional `note`, circular pane menu `⋯`. Single line without wrapping; narrow cards truncate subtitle before title. PTY `cols×rows` is `sr-only`; Changes view opens from the pane menu. Clicking the header focuses the card.
+- Notice bar (`notice`, optional): rounded `radius-row` inset 6px beneath the header, `fill-regular` fill, `role="alert"`.
+- Body: Terminal view fills edge-to-edge (`surface-terminal`, text padding 10 / 12); Chat view mounts [ChatThread](./chat-thread.spec.md) (`bare` via the `chat` slot, unmounting the terminal canvas while hidden so it never measures `0×0` and shrinks the PTY). `fitCols` centers content at the remote column width with `fill-hover` hatched gutters.
+- Footer (mutually exclusive): attention bar (height 34, transparent fill, `status-attention` label, right-aligned `N more waiting` + `⌘J Next` capsule); exit bar (height 40, inset 6px `radius-row` on `fill-regular`, capsule `Restart` / `Close pane`); offline bar (same chrome with `Retry`, dimming and desaturating the body without pointer events).
 
-## 变体
+## Variants
 
-无平台变体：Desktop 与 Web 同一张卡片，Web 才会出现失联条。只有一个窗格时同样是卡片，四周留 6 的 ground 边，按焦点卡片渲染（SIGO-155）；超过 4 个窗格时卡片间距从 6 收到 4（间距由 DeskShell 管，代码是 `.workspace-tree` 的 `data-panes` 与 `spacing-pane-gap` / `spacing-pane-gap-dense`）。
+No platform variants: Desktop and Web share one card (only Web displays the offline bar). A single pane still renders as a focused card with a 6px canvas margin (SIGO-155); above 4 panes the grid gap tightens from 6px to 4px (`data-panes`, `spacing-pane-gap` / `spacing-pane-gap-dense`).
 
-## 状态
+## States
 
-- `status`：attention / active / idle / exited
-- `focused`：true / false
-- `view`：terminal / chat / summary / changes（changes：只读变更视图，见决策 0038；summary：卡片低于 60 列或 8 行、或 ⌘− 概览时主体换成摘要，见决策 0035）
-- `chatAvailable`：true / false
-- `requestMode`：options / terminal
+- `status`: attention / active / idle / exited
+- `focused`: true / false
+- `view`: terminal / chat / summary / changes (changes: read-only diff view per decision 0038; summary: card below 60 cols or 8 rows or `⌘−` overview per decision 0035)
+- `chatAvailable`: true / false
+- `requestMode`: options / terminal
 
-`focused` 决定表面和阴影：焦点 `surface-card` + `elevation-lift`，非焦点 `surface-card-dim` + `elevation-rest`，内容不降不透明度。卡片把当前表面写成 `--pane-card-surface`，终端拿它当默认底色，焦点切换时整张卡片（含终端主体）一起变亮，不重建终端、不清屏。`status=attention` 时外加一圈 `status-attention-ring`，焦点卡片也加。`status=exited` 时状态图标换红叉、标题变 `fg-muted`。`chatAvailable=false` 时主体留在终端；窗格菜单里「对话」置灰，原因写在选项后面。`requestMode` 只透传给对话视图里的请求卡片。对话视图里请求卡片取代等你回复条，调用方此时不传 `footer` 的等你回复条。
+`focused` selects surface and elevation (`surface-card` + `elevation-lift` vs. `surface-card-dim` + `elevation-rest`) without dimming content opacity. The card exposes `--pane-card-surface` for the terminal background so focus changes smoothly without recreating or clearing the terminal. `status=attention` adds `status-attention-ring` even when focused. `status=exited` swaps to a red cross and `fg-muted` title. When `chatAvailable=false`, the body stays on Terminal and `Chat` in the pane menu is disabled with a reason. `requestMode` passes through to the chat request card, which replaces the bottom attention bar.
 
-## Props 对应
+## Props mapping
 
-| 画板            | 代码                                      | 说明                                                                                                                |
-| --------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `focused`       | `focused`                                 | 同名同义                                                                                                            |
-| `title`         | `title`                                   | 同名同义（字符串）                                                                                                  |
-| `status`        | `status`                                  | 同名；代码多一个 `done`（Inbox 的已完成分组），`exited` 由终端 `finished` 映射                                      |
-| `meta`          | `meta`                                    | 同名；代码拼成 `agent · worktree`，还没有分支；失联时是电脑名                                                       |
-| `view`          | `view`                                    | 同名；代码只有 terminal / chat（summary、changes 未实现）。切换在窗格菜单里                                         |
-| `chatAvailable` | `chatAvailable`                           | 同名；置灰原因由窗格菜单的 `view.reason` 给（工作台对 agent 终端写「还读不到这个 agent 的对话记录」）               |
-| `requestMode`   | `chat` 插槽                               | 不单列：调用方在 `chat` 里放 `ChatThread`，由它的 `request.options` 决定                                            |
-| `lines`         | `children`                                | 画板用 `[文字, 色调]` 片段画终端；代码放 `TerminalObserver` 画布                                                    |
-| `footer`        | `footer`                                  | 画板是「等你回复」文字；代码是节点，放 `PaneAttentionBar` / `PaneExitBar` / `PaneLostBar` 之一                      |
-| `note`          | `actions`（`PaneControl`）                | 代码写「<设备> 刚输入过」                                                                                           |
-| `ptySize`       | `actions`（`PaneGrid`）                   | 窗格头部不显示，只给读屏；单个终端页仍可见                                                                          |
-| `notice`        | `notice`                                  | 画板是 `{ title, missed, body }`；代码是节点，放 `TakeoverBanner`                                                   |
-| `fitCols`       | —                                         | 代码由终端画布按对方列数排版，没有斜纹留边                                                                          |
-| `exit`          | `footer`（`PaneExitBar`）                 | 画板是文字；代码按退出码和时间生成文案，`status="exited"` 换红叉                                                    |
-| `offline`       | `offline` + `footer`（`PaneLostBar`）     | 画板是文字；代码 `offline` 是布尔值（图标、标题、`aria-label`），文案在失联条；调暗由外层 `data-core="lost"` 样式做 |
-| `summary`       | —                                         | 代码没有摘要卡（决策 0035，待开票）                                                                                 |
-| `footerMore`    | `footer` 插槽内容                         | 底条右侧「还有 N 个在等你 ⌘J」，空串隐藏（队列最后一张用）                                                          |
-| `diffStat`      | —                                         | 代码没有变更统计（决策 0038，待修订 ADR-0009 后开票）                                                               |
-| `changes`       | —                                         | 代码没有变更视图（同上）                                                                                            |
-| `changesState`  | —                                         | 变更视图的空、无仓库、不可预览、失败状态（SIGO-277），代码未实现                                                    |
-| `menu`          | `PaneMenu` 展开状态                       | 画板用它展开菜单并高亮一项；菜单新增「插入文件…」（SIGO-281）未实现                                                 |
-| `drop`          | —                                         | 拖文件进窗格的接收态（SIGO-281），未实现                                                                            |
-| `transfer`      | 终端反馈区                                | 插入文件的上传、完成、失败、结果未知反馈（SIGO-281），未实现                                                        |
-| `marks`         | —                                         | 命令位置刻度、跳到的行高亮和无标记提示（提示符跳转），未实现                                                        |
-| `interrupted`   | —                                         | 电脑重启或宿主丢失后的已中断卡与续接（重启续接），未实现                                                            |
-| `onFocus`       | `onFocusCapture` / `onPointerDownCapture` | 代码挂在根 `section` 上，整张卡片都能聚焦，不只头部                                                                 |
-| `onView`        | `onView`                                  | 同名同义；不传时切换只读                                                                                            |
+| Board           | Code                                      | Notes                                                                                                              |
+| --------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `focused`       | `focused`                                 | Same name                                                                                                          |
+| `title`         | `title`                                   | Same name (string)                                                                                                 |
+| `status`        | `status`                                  | Same name; code adds `done` for Inbox `Done` group, mapping finished terminals to `exited`                         |
+| `meta`          | `meta`                                    | Same name; code formats `agent · worktree` (branch pending) or computer name when offline                          |
+| `view`          | `view`                                    | Same name; code implements `terminal` / `chat` (`summary`, `changes` pending), toggled via pane menu               |
+| `chatAvailable` | `chatAvailable`                           | Same name; disabled reason passed via `view.reason` in pane menu                                                   |
+| `requestMode`   | `chat` slot                               | Derived from `ChatThread`'s `request.options`                                                                      |
+| `lines`         | `children`                                | Board uses `[text, tone]` tuples; code renders `TerminalObserver` canvas                                           |
+| `footer`        | `footer`                                  | Board takes string copy; code takes a node (`PaneAttentionBar` / `PaneExitBar` / `PaneLostBar`)                    |
+| `note`          | `actions` (`PaneControl`)                 | Code renders `<Device> just typed`                                                                                 |
+| `ptySize`       | `actions` (`PaneGrid`)                    | Screen-reader only in pane header; visible on standalone terminal page                                             |
+| `notice`        | `notice`                                  | Board takes `{ title, missed, body }`; code takes a node (`TakeoverBanner`)                                        |
+| `fitCols`       | —                                         | Terminal canvas aligns to remote columns without hatched gutters                                                   |
+| `exit`          | `footer` (`PaneExitBar`)                  | Code formats exit code and time; `status="exited"` shows red cross                                                 |
+| `offline`       | `offline` + `footer` (`PaneLostBar`)      | Code uses boolean `offline` (icon, title, `aria-label`), copy in offline bar, dimming via outer `data-core="lost"` |
+| `summary`       | —                                         | Summary card not yet implemented (decision 0035)                                                                   |
+| `footerMore`    | `footer` slot content                     | Right-side `N more waiting ⌘J`; omitted when empty                                                                 |
+| `diffStat`      | —                                         | Diff stats not yet implemented (decision 0038)                                                                     |
+| `changes`       | —                                         | Changes view not yet implemented (decision 0038)                                                                   |
+| `changesState`  | —                                         | Empty / no-repo / unpreviewable / failed states (SIGO-277) not yet implemented                                     |
+| `menu`          | `PaneMenu` open state                     | Board opens menu with highlighted item; `Insert file…` (SIGO-281) not yet implemented                              |
+| `drop`          | —                                         | Drag-and-drop file receive state (SIGO-281) not yet implemented                                                    |
+| `transfer`      | terminal feedback bar                     | Upload / complete / failed / unknown feedback (SIGO-281) not yet implemented                                       |
+| `marks`         | —                                         | Command prompt marks, jump highlight, and empty-marks hint not yet implemented                                     |
+| `interrupted`   | —                                         | Interrupted card and resume flow after computer restart not yet implemented                                        |
+| `onFocus`       | `onFocusCapture` / `onPointerDownCapture` | Attached to root `section` so any interaction in the card focuses it                                               |
+| `onView`        | `onView`                                  | Same name; view stays fixed when omitted                                                                           |
 
-代码另有 `actions`（头部右侧插槽）、`menu`（窗格菜单，头部最右，代替画板焦点时的图标按钮和分段切换）和 `chat`（对话视图主体），画板没有对应属性。
+Code also accepts `actions` (right header slot), `menu` (pane menu replacing persistent header icon buttons), and `chat` (chat body slot).
 
-## Token
+## Tokens
 
-- `surface-card`：焦点卡片表面
-- `surface-card-dim`：非焦点卡片表面
-- `elevation-lift`：焦点卡片阴影
-- `elevation-rest`：非焦点卡片的中性细线
-- `status-attention-ring`：等你处理的琥珀描边
-- `radius-panel`：卡片圆角 16
-- `radius-row`：提示条、底部条圆角
-- `surface-terminal`：内嵌终端底
-- `surface-float`：分段白滑块、底部条按钮
-- `fill-regular`：分段浅底、提示条和退出 / 失联条底、`⌘J` 胶囊
-- `line-hair`：头部底边、底部条顶边
-- `line`：键帽描边、底部条按钮描边
-- `fg`：标题、主文字
-- `fg-muted`：退出后标题、提示条次要文字
-- `fg-subtle`：副标题、`note`、`列×行`
-- `fill-segment`：分段切换底、提示条和退出 / 失联条底
-- `fill-segment-on`：分段切换选中项、底部条主按钮
-- `fill-hover`：图标按钮悬停、`fitCols` 斜纹
-- `status-attention`：等你处理图标、等你回复条文字
-- `status-attention-dim`：等你回复条底
-- `status-active`：进行中图标
-- `status-done`：终端里完成色调
-- `danger`：退出红叉
-- `accent`：终端里强调色调
-- `fg-terminal`：终端正文和光标
-- `fg-terminal-dim`：终端暗色调
-- `font-mono`：终端、`列×行`、键帽
-- `text-body`：头部文字 13
-- `text-label`：底部条文字 12
-- `text-caption`：`列×行`、分段切换 11
+- `surface-card`: focused card surface
+- `surface-card-dim`: unfocused card surface
+- `elevation-lift`: focused card shadow
+- `elevation-rest`: unfocused card hairline shadow
+- `status-attention-ring`: `Needs you` amber ring
+- `radius-panel`: card corner radius (16)
+- `radius-row`: notice and footer corner radius
+- `surface-terminal`: embedded terminal background
+- `surface-float`: active segment slider and footer buttons
+- `fill-regular`: segmented track, notice/exit/offline bars, `⌘J` capsule
+- `line-hair`: header bottom and footer top hairlines
+- `line`: keycap and footer button border
+- `fg`: title and primary text
+- `fg-muted`: exited title and secondary notice text
+- `fg-subtle`: subtitle, `note`, `cols×rows`
+- `fill-segment`: segmented control track and bar fills
+- `fill-segment-on`: active segment and primary footer action
+- `fill-hover`: icon button hover and `fitCols` hatching
+- `status-attention`: `Needs you` icon and attention bar label
+- `status-attention-dim`: attention bar tint
+- `status-active`: `In progress` icon
+- `status-done`: terminal success accent
+- `danger`: exited cross icon
+- `accent`: terminal highlight accent
+- `fg-terminal`: terminal foreground and cursor
+- `fg-terminal-dim`: dim terminal text
+- `font-mono`: terminal, `cols×rows`, keycaps
+- `text-body`: header typography (13)
+- `text-label`: footer typography (12)
+- `text-caption`: `cols×rows` and segmented toggle (11)
 
-## 可访问语义
+## Accessibility
 
-- 根 `section` 的 `aria-label` 是「<标题> 终端」，退出时加「，进程已退出」，失联时加「，电脑失联」，有 `note` 时接在后面。
-- 头部的标题按钮 `aria-pressed` 表示是否焦点卡片；`终端 | 对话` 在窗格菜单里是 `aria-label="视图"` 的单选组；「对话」不可用时 `disabled`，原因写在选项文字里。
-- 图标按钮都有 `aria-label`（向右拆分、向下拆分、放大、关闭窗格）；状态图标 `aria-hidden`，状态写进 `aria-label`。
-- 提示条 `role="alert"`，失联条 `role="status"`。键盘在窗格间切换时显示一次 `:focus-visible` 焦点环。
+- Root `section` `aria-label` is `<title> terminal`, appending `, process exited`, `, computer offline`, and `note` when applicable.
+- Header title button exposes `aria-pressed` for focus state; `Terminal | Chat` inside the pane menu is a radio group labeled `View`, disabling `Chat` with its reason when unavailable.
+- Icon buttons carry `aria-label` (`Split right`, `Split down`, `Zoom`, `Close pane`); status icons are `aria-hidden` while status is reflected in `aria-label`.
+- Notices use `role="alert"`, offline bars use `role="status"`, and keyboard pane switching shows a one-shot `:focus-visible` ring.
 
-## 禁止
+## Do not
 
-- 不用靛蓝描边或标题栏底色表示焦点；焦点只靠表面和阴影（决策 0023）。
-- 非焦点卡片内容不降不透明度。
-- 琥珀只表示等你处理；退出、失联不用琥珀描边。
-- 不写字面色值和 px 字号；颜色、圆角、阴影都走上面的 token。
-- 分拆、放大、关闭只在悬停或焦点时出现，不常驻。
+- Do not use an indigo outline or tinted titlebar for focus; focus relies solely on surface and elevation (decision 0023).
+- Do not lower content opacity on unfocused cards.
+- Reserve amber strictly for `Needs you`; never use amber for exited or offline states.
+- Do not write literal colors or pixel font sizes; use tokens above.
+- Keep split, zoom, and close actions hidden until hover/focus or inside the pane menu.
 
-## 偏差
+## Deviations
 
-记在 manifest 的 PaneCard 条目：
+Recorded under `PaneCard` in the manifest:
 
-- 画板已按决策 [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md) 改成 macOS 原生风格（圆角 16、细描边、标题栏胶囊分段、终端贴边），代码仍是旧外观；记在 manifest 偏差「0055 新外观未实现」（SIGO-309）。
-- 代码 props 只把 `status`、`focused`、`title`、`meta` 做成数据；`ptySize`、`note` 在 `actions` 插槽，`notice`、`footer`（含退出、失联）是节点，`offline` 是布尔值，`status` 多一个 `done`（SIGO-140）。
-- 头部没有常驻的拆分 / 放大 / 关闭图标按钮，由窗格菜单（`⋯` 与右键菜单）给出（SIGO-140）。
-- 终端主体的内边距沿用终端画布现有留白，没按字符格取 14 / 16；`fitCols` 的斜纹留边未实现；键盘切窗格时没有一次性的 `:focus-visible` 焦点环（SIGO-140）。终端主体的默认底色已跟卡片表面（焦点时整卡变亮）。
+- The board adopts macOS native styling per decision [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md) (radius 16, hairline border, header capsule segment, edge-to-edge terminal); code still uses the previous appearance (SIGO-309).
+- Code keeps `status`, `focused`, `title`, and `meta` as data props while passing `ptySize`/`note` in `actions`, `notice`/`footer` as nodes, boolean `offline`, and an extra `done` status (SIGO-140).
+- Header omits persistent split/zoom/close icon buttons in favor of the pane menu (`⋯` and context menu) (SIGO-140).
+- Terminal padding follows the existing canvas margin, `fitCols` hatched gutters are not implemented, and one-shot `:focus-visible` ring on keyboard pane switching is not yet implemented (SIGO-140).

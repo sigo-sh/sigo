@@ -1,7 +1,7 @@
 ---
 id: 0002
-title: 登录后电脑自动挂到账号
-group: 连接与账号
+title: Computers attach to the account automatically after login
+group: Connection and account
 date: 2026-11
 ---
 

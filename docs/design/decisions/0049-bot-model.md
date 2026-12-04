@@ -1,7 +1,7 @@
 ---
 id: 0049
-title: Bot 模型：一种 Bot、单会话、任务与 Run 两层
-group: Bots（2026-12-03 定）
+title: "Bot model: one kind of Bot, a single session, and two layers of task and Run"
+group: Bots (decided 2026-12-03)
 date: 2026-12-03
 ---
 
@@ -32,7 +32,7 @@ Before drawing the boards, we first need to settle the Bot's classification, ses
   - Waiting means waiting on an external condition, including CI, review, local release, and quota.
   - Waiting on you has three types: a question, a guardrail approval, and acceptance pending.
   - There is no "error" status. When a Run fails, the Bot retries first. Only if retrying cannot resolve it does it escalate to waiting on you.
-- **Proxy answers:** when a Run stops to ask a question, the question goes to the Bot first, and the Bot answers within the authorized level.
+- **Delegated answers:** when a Run stops to ask a question, the question goes to the Bot first, and the Bot answers within the authorized level.
   - Levels: "read-only, ask me about everything", "answer routine questions for me" (default), and "answer for me except guardrails".
   - Only when the Bot cannot answer or the answer exceeds its authorization is the question escalated to the user. Guardrail approvals are always handled by the user.
 - **The Bot's work enters the Inbox per task.** One task is one row, with the Bot's avatar. Runs under it do not get their own rows.
@@ -59,7 +59,7 @@ Before drawing the boards, we first need to settle the Bot's classification, ses
 
   This split also aligns with the boundary that "core owns the terminal lifecycle".
 
-- **Proxy answers:** the Bot absorbs most interruptions for the user, so "sign-off" is left only for things that truly need a human.
+- **Delegated answers:** the Bot absorbs most interruptions for the user, so "sign-off" is left only for things that truly need a human.
 
 ## Superseded old decisions
 

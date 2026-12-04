@@ -3,7 +3,7 @@
 # Component · DeskShell desktop shell (DeskShell)
 
 - Source: [DeskShell.dc.html](../DeskShell.dc.html)
-- Source hash: `sha256:6592631416dc7316`
+- Source hash: `sha256:b259f44acc96e16f`
 - Page title: Component · Desktop shell
 - Group: Shared components
 - Preview size: 1440 × 900
@@ -168,7 +168,7 @@ Only semantic elements, control flow (if / each) and component references are ke
                 - if `{{b.isPaused}}`
                   - svg role=“img” aria-label=“Paused”
                 - if `{{b.isOffline}}`
-                  - span role=“img” aria-label=“Machine offline”
+                  - span role=“img” aria-label=“Computer offline”
                 - if `{{b.hasCount}}`
                   - span aria-label=“{{b.countLabel}}” “{{b.count}}”
                 - if `{{b.showTime}}` “{{b.time}}”
@@ -178,15 +178,15 @@ Only semantic elements, control flow (if / each) and component references are ke
                 - “{{pausedBotsLabel}}”
       - section aria-label=“Spaces”
         - button aria-expanded=“{{spacesSec.expanded}}” type=“button” “Spaces”
-        - button aria-label=“Filter by machine” type=“button”
-          - “All machines”
+        - button aria-label=“Filter by computer” type=“button”
+          - “All computers”
           - svg
         - if `{{spacesSec.open}}`
           - each `{{machines}}` as `m`
             - section aria-label=“{{m.name}}”
               - “{{m.name}}”
               - if `{{m.offline}}` “{{m.offlineFor}}”
-              - button aria-label=“New Space on this machine” type=“button”
+              - button aria-label=“New Space on this computer” type=“button”
                 - svg
               - each `{{m.spaces}}` as `s`
                 - a aria-current=“{{s.current}}”
@@ -203,7 +203,7 @@ Only semantic elements, control flow (if / each) and component references are ke
           - “Inbox”
           - if `{{inboxBadgeShown}}`
             - span aria-label=“{{inboxBadgeLabel}}” “{{inboxBadge}}”
-        - kbd title=“Next waiting for you” “⌘J”
+        - kbd title=“Next needs you” “⌘J”
         - if `{{inboxSec.open}}`
           - each `{{groups}}` as `g`
             - section
@@ -298,7 +298,7 @@ Only semantic elements, control flow (if / each) and component references are ke
       - svg
       - “{{viewer}}”
     - “sigo-13 · feat/sigo-13-component-library”
-    - “⌘J Next waiting for you”
+    - “⌘J Next needs you”
     - “⌘K Commands”
 
 ## Copy
@@ -314,14 +314,14 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Bots”
 - “New Bot”
 - “Paused”
-- “Machine offline”
+- “Computer offline”
 - “Spaces”
-- “Filter by machine”
-- “All machines”
-- “New Space on this machine”
+- “Filter by computer”
+- “All computers”
+- “New Space on this computer”
 - “Behind remote”
 - “Inbox”
-- “Next waiting for you”
+- “Next needs you”
 - “⌘J”
 - “Pinned”
 - “Unread”
@@ -341,13 +341,13 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “New tab ⌘T”
 - “Dismiss notice”
 - “sigo-13 · feat/sigo-13-component-library”
-- “⌘J Next waiting for you”
+- “⌘J Next needs you”
 - “⌘K Commands”
 
 ### Script (default data and state-switched copy)
 
 - “M”
-- “items waiting for you”
+- “items need you”
 - “Iris”
 - “#43 guardrail awaiting approval”
 - “Sentry on-call”
@@ -360,13 +360,13 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Paused · cloud hours used up”
 - “PR #10806 verified, all good”
 - “Collapse paused”
-- “Waiting for you”
+- “Needs you”
 - “SIGO-13 wrap-up”
-- “Record Android read-only / take control / input as unverified items and move to done?”
+- “Record Android observing / take control / input as unverified items and move to done?”
 - “Computer slowdown check”
 - “Reading powermetrics needs sudo. Continue?”
 - “#43 add index to orders table”
-- “Guardrail: production write operation, awaiting your approval”
+- “Guardrail: production write operation, waiting for reply”
 - “Done”
 - “Audit terminal shortcuts”
 - “In progress”
@@ -392,7 +392,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “E”
 - “B”
 - “S”
-- “machines online”
+- “computers online”
 - “Desktop white-screen check”
 - “SIGO-22 merged into the integration branch”
 - “Standards and Spec reviews running in parallel.”
@@ -405,8 +405,8 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “SIGO-20 mobile overlays done”
 - “SIGO-21 mobile display done”
 - “SIGO-22 completeness done”
-- “About to tick SIGO-13 acceptance in Multica.”
-- “Android verified only up to the pairing page; read-only / take control / input not tested on a real device.”
+- “About to tick SIGO-13 acceptance in the issue tracker.”
+- “Android verified only up to the pairing page; observing / take control / input not tested on a real device.”
 - “Record them as ‘unverified items’ and move to done?”
 - “❯ 1 Record as unverified, move to done”
 - “git:(feat/sigo-13) gst”
@@ -423,7 +423,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “➜ Network: use --host to expose”
 - “hmr update”
 - “claude · sigo-13 · feat/sigo-13”
-- “Waiting for your reply · 4 min”
+- “Waiting for reply · 4 min”
 - “iPhone just typed”
 - “minmax(0, 1.4fr) minmax(0, 1fr)”
 - “minmax(0, 1fr) minmax(0, 1fr)”
@@ -432,4 +432,4 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Inbox and Spaces”
 - “Trial”
 - “Pro”
-- “waiting for you”
+- “needs you”

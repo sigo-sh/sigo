@@ -1,7 +1,7 @@
 ---
 id: 0016
-title: 别的设备输入后保留本机草稿
-group: 回复与接管
+title: Keep the local draft after input from another device
+group: Reply and take-control
 date: 2026-11
 ---
 

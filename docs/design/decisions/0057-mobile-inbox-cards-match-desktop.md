@@ -1,7 +1,7 @@
 ---
 id: 0057
-title: 回复按键只出现在看得到选项的地方
-group: ADE 体验
+title: Reply keys appear only where the options are visible
+group: ADE experience (decided 2026-12-03)
 date: 2026-12
 ---
 

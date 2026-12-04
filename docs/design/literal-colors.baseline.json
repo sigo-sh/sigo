@@ -1,5 +1,5 @@
 {
-  "$comment": "SIGO-135 起画板不许写字面色值。这里记的是当时已有的存量，只许变少：清掉后运行 pnpm design:baseline 收紧，不要手加条目。",
+  "$comment": "Boards must not introduce literal colors (enforced since SIGO-135). This file records legacy occurrences and may only shrink: run pnpm design:baseline after removing literals; do not add entries by hand.",
   "boards": {
     "DeskAddPhone": {
       "#111114": 1,

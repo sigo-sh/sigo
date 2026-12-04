@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Sigo Workbench · Interrupted resume</title>
@@ -27,7 +27,7 @@ class Component extends DCLogic {
     // The first version supports Claude Code and Codex; if the agent is unrecognized or the session is unavailable, only offer "Open shell in original directory". Inbox "Needs you" lists it too
     const resume = this.props.resume ?? 'agent';
     const interrupted = resume === 'agent'
-      ? { title: 'Interrupted · machine restarted', detail: 'Today 09:12 · ~/repos/sigo/.worktrees/sigo-13', note: 'Conversation history is intact; resume makes Claude pick up the last turn', primary: 'Resume Claude conversation', secondary: 'Open shell in original directory' }
+      ? { title: 'Interrupted · computer restarted', detail: 'Today 09:12 · ~/repos/sigo/.worktrees/sigo-13', note: 'Conversation history is intact; resume makes Claude pick up the last turn', primary: 'Resume Claude conversation', secondary: 'Open shell in original directory' }
       : { title: 'Interrupted · host process lost', detail: 'Today 09:12 · ~/repos/sigo/.worktrees/sigo-13', note: 'No resumable conversation found', primary: 'Open shell in original directory', secondary: '' };
     return {
       theme: this.props.theme ?? 'dark',

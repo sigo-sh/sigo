@@ -3,7 +3,7 @@
 # Component · PaneCard pane card (PaneCard)
 
 - Source: [PaneCard.dc.html](../PaneCard.dc.html)
-- Source hash: `sha256:1186d26b1a0b9533`
+- Source hash: `sha256:3400bac8157e837a`
 - Page title: Component · Pane card
 - Group: Shared components
 - Preview size: 720 × 240
@@ -188,7 +188,7 @@ Only semantic elements, control flow (if / each) and component references are ke
           - if `{{f.hasTag}}` “{{f.tag}}”
           - “{{f.add}}”
           - “{{f.del}}”
-      - p “Read-only. Make code changes with the agent or in the terminal.”
+      - p “View only. Make code changes with the agent or in the terminal.”
     - section aria-label=“{{diffPath}} changes”
       - “{{diffPath}}”
       - button type=“button” “Open in editor”
@@ -259,7 +259,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Retry”
 - “Changed files”
 - “{{fileCount}} files · relative to HEAD”
-- “Read-only. Make code changes with the agent or in the terminal.”
+- “View only. Make code changes with the agent or in the terminal.”
 - “{{diffPath}} changes”
 - “Open in editor”
 - “Unified diff”
@@ -281,7 +281,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “: <PaneCard key={pane.id} pane={pane} focused={pane.id === focused} />”
 - “<PaneCard key={pane.id} pane={pane} focused={pane.id === focused} />”
 - “Mark them as "unverified items" and advance to done?”
-- “Awaiting your reply · 4 min”
+- “Waiting for reply · 4 min”
 - “SIGO-22 merged into integration branch”
 - “Standards and Spec reviews running in parallel.”
 - “pnpm check”
@@ -315,6 +315,6 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “claude · sigo-13 · feat/sigo-13”
 - “, process exited”
 - “, interrupted”
-- “, machine offline”
+- “, computer offline”
 - “Terminal”
 - “Chat”

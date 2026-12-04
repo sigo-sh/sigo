@@ -2,47 +2,47 @@
 component: apps/mobile/src/ui/primitives/unread-title/UnreadTitle.tsx#UnreadTitle
 ---
 
-# UnreadTitle 未读标题
+# UnreadTitle
 
-Inbox 行按已读状态渲染标题，沿用 iOS、Android Inbox 画板的未读规则。
+Renders an `Inbox` row title styled by read state, following the iOS and Android Inbox board unread rules.
 
-## 结构
+## Structure
 
-原生 Text 容纳标题，由调用方设置字号、布局和截断行数。
+Native `Text` holding the title; callers supply font size, layout, and `numberOfLines`.
 
-## 变体
+## Variants
 
-无。
+None.
 
-## 状态
+## States
 
-- `unread`：true / false
+- `unread`: true / false
 
-未读使用 700 字重和 `fg`。已读使用 500 字重和 `fg-muted`。
+Unread titles use weight 700 and `fg`; read titles use weight 500 and `fg-muted`.
 
-## Props 对应
+## Props mapping
 
-| 代码                 | 说明                       |
-| -------------------- | -------------------------- |
-| `unread`             | 控制字重和颜色。           |
-| `children`           | 标题内容。                 |
-| `className`、`style` | 调用方的布局与字号。       |
-| `numberOfLines`      | 传给原生 Text 的截断行数。 |
+| Code                | Notes                                     |
+| ------------------- | ----------------------------------------- |
+| `unread`            | Controls font weight and foreground color |
+| `children`          | Title content                             |
+| `className`/`style` | Caller-provided layout and typography     |
+| `numberOfLines`     | Truncation line count passed to `Text`    |
 
-## Token
+## Tokens
 
-- `fg`：未读标题颜色。
-- `fg-muted`：已读标题颜色。
+- `fg`: unread title color
+- `fg-muted`: read title color
 
-## 可访问语义
+## Accessibility
 
-调用方用 `unreadLabel(unread)` 将「未读」合并进所在行的读屏文案。
+Callers use `unreadLabel(unread)` to merge `Unread` into the row's accessibility label.
 
-## 禁止
+## Do not
 
-- 不用圆点或徽章表达未读。
-- 调用方不覆盖标题的字重和颜色。
+- Do not indicate unread state with colored dots or badges.
+- Do not override title weight or color at call sites.
 
-## 偏差
+## Deviations
 
-无独立组件画板。
+No standalone component board.

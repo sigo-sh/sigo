@@ -3,7 +3,7 @@
 # Desktop · One by one (DeskQueue)
 
 - Source: [DeskQueue.dc.html](../DeskQueue.dc.html)
-- Source hash: `sha256:9110761a08748825`
+- Source hash: `sha256:e343919c6c61894a`
 - Page title: Sigo · Handle one by one
 - Group: Desktop / Web
 - Preview size: 1440 × 900
@@ -47,7 +47,7 @@ State screenshots (run `pnpm design:render DeskQueue` into `docs/design/export/D
 
 - **DeskShell** (theme={{theme}})
 - **PaneCard** (theme={{theme}}, title=SIGO-13 wrap-up, meta=claude · sigo-13 · feat/sigo-13, status=attention, focused={{ true }}, view=chat, chat-available={{ true }}, request-mode={{requestMode}})
-- **PaneCard** (theme={{theme}}, title=Database migration, meta=zsh · service-api · vps-tokyo, status=attention, focused={{ true }}, view=terminal, chat-available={{ false }}, lines={{migrateLines}}, footer=Waiting for your reply · 2 min, footer-more=, note=Scaled proportionally to the original PTY size, pty-size=120×36)
+- **PaneCard** (theme={{theme}}, title=Database migration, meta=zsh · service-api · vps-tokyo, status=attention, focused={{ true }}, view=terminal, chat-available={{ false }}, lines={{migrateLines}}, footer=Waiting for reply · 2 min, footer-more=, note=Scaled proportionally to the original PTY size, pty-size=120×36)
 
 ## Token
 
@@ -58,7 +58,7 @@ State screenshots (run `pnpm design:render DeskQueue` into `docs/design/export/D
 Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
 - component **DeskShell**
-- section role=“dialog” aria-label=“Handle terminals waiting on you one by one” aria-modal=“true”
+- section role=“dialog” aria-label=“Handle terminals that need you one by one” aria-modal=“true”
   - header
     - “Handle one by one”
     - div role=“progressbar” aria-label=“Progress”
@@ -96,7 +96,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 
 ### Template
 
-- “Handle terminals waiting on you one by one”
+- “Handle terminals that need you one by one”
 - “Handle one by one”
 - “Progress”
 - “Exit”

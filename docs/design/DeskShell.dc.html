@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Component · Desktop shell</title>
@@ -68,7 +68,7 @@ body{margin:0}
               <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" role="img" aria-label="Paused" style="flex: none; color: var(--fg-subtle)"><rect x="4" y="3" width="2.6" height="10" rx="1"></rect><rect x="9.4" y="3" width="2.6" height="10" rx="1"></rect></svg>
             </sc-if>
             <sc-if value="{{b.isOffline}}" hint-placeholder-val="{{ false }}">
-              <span role="img" aria-label="Machine offline" style="width: 7px; height: 7px; flex: none; box-sizing: border-box; border-radius: var(--radius-capsule); border: 1.5px solid var(--fg-subtle)"></span>
+              <span role="img" aria-label="Computer offline" style="width: 7px; height: 7px; flex: none; box-sizing: border-box; border-radius: var(--radius-capsule); border: 1.5px solid var(--fg-subtle)"></span>
             </sc-if>
             <span style="flex: 1"></span>
             <sc-if value="{{b.hasCount}}" hint-placeholder-val="{{ false }}">
@@ -92,7 +92,7 @@ body{margin:0}
       <section aria-label="Spaces" style="flex: none; max-height: 45%; overflow: hidden; display: flex; flex-direction: column; gap: 6px">
         <div style="{{secHeadRow}}">
           <button type="button" aria-expanded="{{spacesSec.expanded}}" onClick="{{spacesSec.toggle}}" style="{{secHead}}">Spaces</button>
-          <button type="button" aria-label="Filter by machine" style="height: 22px; display: flex; align-items: center; gap: 4px; padding: 0 8px; border: 0; border-radius: var(--radius-capsule); background: transparent; color: var(--fg-subtle); font: inherit; font-size: 12px">All machines<svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6l4 4 4-4"></path></svg></button>
+          <button type="button" aria-label="Filter by computer" style="height: 22px; display: flex; align-items: center; gap: 4px; padding: 0 8px; border: 0; border-radius: var(--radius-capsule); background: transparent; color: var(--fg-subtle); font: inherit; font-size: 12px">All computers<svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6l4 4 4-4"></path></svg></button>
         </div>
         <sc-if value="{{spacesSec.open}}" hint-placeholder-val="{{ true }}">
         <sc-for list="{{machines}}" as="m" hint-placeholder-count="2">
@@ -103,7 +103,7 @@ body{margin:0}
               <sc-if value="{{m.offline}}" hint-placeholder-val="{{ false }}">
                 <span style="font-weight: 400">{{m.offlineFor}}</span>
               </sc-if>
-              <button type="button" aria-label="New Space on this machine" style="{{secBtn}}">
+              <button type="button" aria-label="New Space on this computer" style="{{secBtn}}">
                 <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
               </button>
             </div>
@@ -132,7 +132,7 @@ body{margin:0}
       <section aria-label="Inbox" style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px">
         <div style="{{secHeadRow}}">
           <button type="button" aria-expanded="{{inboxSec.expanded}}" onClick="{{inboxSec.toggle}}" style="{{secHead}}">Inbox<sc-if value="{{inboxBadgeShown}}" hint-placeholder-val="{{ false }}"><span aria-label="{{inboxBadgeLabel}}" style="{{badgeStyle}}">{{inboxBadge}}</span></sc-if></button>
-          <kbd title="Next waiting for you" style="height: 18px; flex: none; display: inline-flex; align-items: center; margin-right: 6px; padding: 0 7px; border-radius: var(--radius-capsule); background: var(--fill-regular); font-family: var(--font-sans); font-size: 11px; color: var(--fg-subtle)">⌘J</kbd>
+          <kbd title="Next needs you" style="height: 18px; flex: none; display: inline-flex; align-items: center; margin-right: 6px; padding: 0 7px; border-radius: var(--radius-capsule); background: var(--fill-regular); font-family: var(--font-sans); font-size: 11px; color: var(--fg-subtle)">⌘J</kbd>
         </div>
         <sc-if value="{{inboxSec.open}}" hint-placeholder-val="{{ true }}">
         <sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
@@ -330,7 +330,7 @@ body{margin:0}
       </sc-if>
       <span>sigo-13 · feat/sigo-13-component-library</span>
       <span style="flex: 1"></span>
-      <span>⌘J Next waiting for you</span>
+      <span>⌘J Next needs you</span>
       <span>⌘K Commands</span>
     </footer>
   </main>
@@ -381,7 +381,7 @@ class Component extends DCLogic {
         name, last, time: time || '', count: o.count || 0, hasCount: !!o.count, showTime: !!time && !o.count,
         isPaused: state === 'paused' || state === 'quota', isOffline: state === 'offline',
         foldable: state === 'paused' && !o.count,
-        countLabel: (o.count || 0) + ' items waiting for you', label: name + ', ' + last,
+        countLabel: (o.count || 0) + ' items need you', label: name + ', ' + last,
         current: sel ? 'page' : 'false',
         dots: botDots(seed, 9), dotFill: botFill(tone),
         avatarStyle: 'flex: none;' + (grey ? ' filter: saturate(0); opacity: .55;' : ''),
@@ -438,11 +438,11 @@ class Component extends DCLogic {
       };
     };
     const baseGroups = [
-      { label: 'Waiting for you', count: hasBots && !botsEmpty ? 3 : 2, items: [
-        agent('needs', 'SIGO-13 wrap-up', 'sigo', '4m', { unread: true, sel: focus === 'claude', ask: 'Record Android read-only / take control / input as unverified items and move to done?' }),
+      { label: 'Needs you', count: hasBots && !botsEmpty ? 3 : 2, items: [
+        agent('needs', 'SIGO-13 wrap-up', 'sigo', '4m', { unread: true, sel: focus === 'claude', ask: 'Record Android observing / take control / input as unverified items and move to done?' }),
         agent('needs', 'Computer slowdown check', 'sigo', '12m', { unread: true, ask: 'Reading powermetrics needs sudo. Continue?' })
       ].concat(hasBots && !botsEmpty ? [
-        agent('needs', '#43 add index to orders table', 'Iris', '1m', { unread: true, bot: [1, 1], ask: 'Guardrail: production write operation, awaiting your approval' })
+        agent('needs', '#43 add index to orders table', 'Iris', '1m', { unread: true, bot: [1, 1], ask: 'Guardrail: production write operation, waiting for reply' })
       ] : [])},
       { label: 'Done', count: 1, items: [
         agent('done', 'Audit terminal shortcuts', 'sigo', '1h', { unread: true })
@@ -458,7 +458,7 @@ class Component extends DCLogic {
         agent('work', '#45 Investigate Sentry #88213', 'Sentry on-call', '2m', { bot: [3, 3] })
       ] : [])},
       { label: 'Idle', count: 1, items: [
-        agent('idle', 'Check GitHub Runner', 'sigla', '1h')
+        agent('idle', 'Check GitHub Runner', 'acme', '1h')
       ]}
     ];
     const pinnedItems = baseGroups.flatMap((g) => g.items.filter((a) => a.pinned));
@@ -502,7 +502,7 @@ class Component extends DCLogic {
           wt('desktop-fix', 'fix/desktop-white-screen', 'var(--status-attention)')
         ]),
         space('e', 'E', 'edgex-web', 'main', '↓4', false, []),
-        space('b', 'B', 'berth', 'develop', '↓3', false, [])
+        space('b', 'B', 'acme-app', 'develop', '↓3', false, [])
       ]},
       { name: 'vps-tokyo', dotStyle: dot('var(--status-done)'), spaces: [
         space('s', 'S', 'service-api', 'main', '', false, [])
@@ -514,7 +514,7 @@ class Component extends DCLogic {
       spaces: m.spaces.map((s) => ({ ...s, tileStyle: offTile, rowStyle: s.rowStyle + ' color: var(--fg-subtle);' }))
     });
     const offCount = machines.filter((m) => m.offline).length;
-    const onlineText = (machines.length - offCount) + ' machines online' + (offCount ? ' · ' + offCount + ' unreachable' : '');
+    const onlineText = (machines.length - offCount) + ' computers online' + (offCount ? ' · ' + offCount + ' unreachable' : '');
     const tab = (name, c, sel) => ({
       name, selected: sel ? 'true' : 'false', dotStyle: dot(c),
       // Selected: raised white thumb with thin stroke, primary color bold; unselected: no background, secondary color regular weight
@@ -547,8 +547,8 @@ class Component extends DCLogic {
       [['  SIGO-21  mobile display   done', 'dim']],
       [['  SIGO-22  completeness     done', 'dim']],
       [],
-      [['About to tick SIGO-13 acceptance in Multica.']],
-      [['Android verified only up to the pairing page; read-only / take control / input not tested on a real device.']],
+      [['About to tick SIGO-13 acceptance in the issue tracker.']],
+      [['Android verified only up to the pairing page; observing / take control / input not tested on a real device.']],
       [],
       [['?', 'attention'], [' Record them as ‘unverified items’ and move to done?']],
       [],
@@ -577,7 +577,7 @@ class Component extends DCLogic {
       [['10:42:30', 'dim'], [' '], ['hmr update', 'done'], [' /src/terminal-reply.tsx']]
     ];
     const paneDefs = [
-      { id: 'claude', title: 'SIGO-13 wrap-up', meta: 'claude · sigo-13 · feat/sigo-13', status: 'attention', chatAvailable: true, span: true, lines: claudeLines, footer: 'Waiting for your reply · 4 min' },
+      { id: 'claude', title: 'SIGO-13 wrap-up', meta: 'claude · sigo-13 · feat/sigo-13', status: 'attention', chatAvailable: true, span: true, lines: claudeLines, footer: 'Waiting for reply · 4 min' },
       { id: 'zsh', title: 'zsh', meta: 'sigo-13', status: 'idle', chatAvailable: false, span: false, lines: zshLines, footer: '' },
       { id: 'dev', title: 'pnpm dev:web', meta: 'iPhone just typed', status: 'active', chatAvailable: false, span: false, lines: devLines, footer: '' }
     ];
@@ -627,7 +627,7 @@ class Component extends DCLogic {
       hasPlanTag: (this.props.plan ?? (botsMode === 'empty' ? 'free' : 'pro')) !== 'free', planTag: (this.props.plan ?? 'pro') === 'trial' ? 'Trial' : 'Pro',
       planTagStyle: 'flex: none; height: 18px; display: inline-flex; align-items: center; padding: 0 7px; border-radius: var(--radius-capsule); font-size: 11px; font-weight: 600; ' + ((this.props.plan ?? 'pro') === 'trial' ? 'background: var(--fill-regular); color: var(--fg-muted);' : 'background: var(--accent-dim); color: var(--accent);'),
       inboxBadge: hasBots && !botsEmpty ? 3 : 2, inboxBadgeShown: !(this.state.inboxOpen ?? true),
-      inboxBadgeLabel: (hasBots && !botsEmpty ? 3 : 2) + ' waiting for you',
+      inboxBadgeLabel: (hasBots && !botsEmpty ? 3 : 2) + ' needs you',
       badgeStyle: 'margin-left: 2px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: var(--radius-capsule); background: var(--status-attention); color: var(--fg-on-accent); font-size: 11px; line-height: 18px; font-weight: 700; text-align: center;' };
   }
 }

@@ -1,7 +1,7 @@
 ---
 id: 0044
-title: 关闭窗格后可撤销
-group: 窗格卡片（2026-12-03 定）
+title: Undo after closing a pane
+group: Pane card (decided 2026-12-03)
 date: 2026-12-03
 ---
 

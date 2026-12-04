@@ -1,7 +1,7 @@
 ---
 id: 0011
-title: 接力：手机 Inbox 顶部「接着看」
-group: 信息结构
+title: "Handoff: pick up the recent computer terminal at the top of the phone Inbox"
+group: Information structure
 date: 2026-11
 ---
 

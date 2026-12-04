@@ -3,7 +3,7 @@
 # iOS · Spaces (IOSSpaces)
 
 - Source: [IOSSpaces.dc.html](../IOSSpaces.dc.html)
-- Source hash: `sha256:5931855397da0603`
+- Source hash: `sha256:90639d7f3755e7aa`
 - Page title: Sigo iOS Spaces
 - Group: iOS
 - Preview size: 390 × 844
@@ -70,7 +70,7 @@ Only semantic elements, control flow (if / each) and component references are ke
   - a → IOSInbox
     - svg
     - “Inbox”
-    - span aria-label=“2 waiting for you” “2”
+    - span aria-label=“2 needs you” “2”
   - a aria-current=“page”
     - svg
     - “Spaces”
@@ -85,7 +85,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Spaces”
 - “Main navigation”
 - “Inbox”
-- “2 waiting for you”
+- “2 needs you”
 - “2”
 - “Jump to terminal”
 

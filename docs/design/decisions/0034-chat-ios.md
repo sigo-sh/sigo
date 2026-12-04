@@ -1,7 +1,7 @@
 ---
 id: 0034
-title: iOS 对话视图
-group: 对话视图（2026-11-27 初稿）
+title: iOS chat view
+group: Chat view (draft 2026-11-27)
 date: 2026-11-27
 ---
 
@@ -9,11 +9,11 @@ date: 2026-11-27
 
 ## Background
 
-Board [MainChat](../MainChat.dc.html): when the claude card switches to chat, it shows the same conversation as the terminal view. The data source and boundaries are in [ADR-0012](../../adr/0012-chat-view-from-agent-transcripts.md). The `终端 | 对话` switch in the card header is also clickable in MainCards.
+Board [MainChat](../MainChat.dc.html): when the claude card switches to chat, it shows the same conversation as the terminal view. The data source and boundaries are in [ADR-0012](../../adr/0012-chat-view-from-agent-transcripts.md). The `Terminal | Chat` switch in the card header is also clickable in MainCards.
 
 ## Decision
 
-**iOS** ([IOSChat](../IOSChat.dc.html)): on the phone, an agent terminal opens in chat view by default. Below the navigation bar is a glass segmented control `终端 | 对话`, which jumps to and from [IOSTerminal](../IOSTerminal.dc.html). On the terminal page, the segmented control and the "just typed" hint share one row. Chat is bottom-aligned, with the newest message at the bottom; earlier content scrolls up into a top fade zone. Body text is 16pt, tool-call rows are 40pt high. Request card corner radius is 20pt, and key and option buttons are 44pt high. "1 more" jumps back to Inbox, and "Handle in terminal" switches to the terminal page. Chat view does not show the key bar; the input box is the system input box (Chinese IME works directly), and the key bar appears only in terminal view.
+**iOS** ([IOSChat](../IOSChat.dc.html)): on the phone, an agent terminal opens in chat view by default. Below the navigation bar is a glass segmented control `Terminal | Chat`, which jumps to and from [IOSTerminal](../IOSTerminal.dc.html). On the terminal page, the segmented control and the "just typed" hint share one row. Chat is bottom-aligned, with the newest message at the bottom; earlier content scrolls up into a top fade zone. Body text is 16pt, tool-call rows are 40pt high. Request card corner radius is 20pt, and key and option buttons are 44pt high. "1 more" jumps back to Inbox, and "Handle in terminal" switches to the terminal page. Chat view does not show the key bar; the input box is the system input box (Chinese IME works directly), and the key bar appears only in terminal view.
 
 ## Rationale
 

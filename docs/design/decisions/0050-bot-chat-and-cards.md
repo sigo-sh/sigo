@@ -1,7 +1,7 @@
 ---
 id: 0050
-title: Bot 会话：正文加一种决策卡
-group: Bots（2026-12-03 定）
+title: "Bot chat: body text plus one kind of decision card"
+group: Bots (decided 2026-12-03)
 date: 2026-12-03
 ---
 
@@ -16,7 +16,7 @@ The Bot's reports, questions, guardrail approvals, and delivery acceptance all h
 - Day to day, users see only two things: **Bot body text** and **decision cards**.
 - The following three kinds of content are folded into a single collapsed line, such as "Worked for 6m ›". Expanding it shows:
   - activity lines, for example "started `safari-pay-click`" or "linked PR";
-  - proxy-answer records, with a "Correct" entry point;
+  - delegated-answer records, with a "Correct" entry point;
   - memory receipts.
 - **The decision card is one component with four variants.** The same card appears in three places: the Bot session, queue mode ([0037](./0037-queue-mode.md)), and the phone's full-screen card page.
   - **Question**: quick options 1–3, plus free-text reply. Follows the option pattern of [0031](./0031-chat-request-card.md).
@@ -45,7 +45,7 @@ The Bot's reports, questions, guardrail approvals, and delivery acceptance all h
 
 ## Superseded old decisions
 
-In the SIGO-309 PRD, the card header segment of a Bot Run, `决策 / 证据 | 变更 | 对话 | 终端`, is removed. Run details keep the existing pane card's `终端 | 对话 | 变更`.
+In the SIGO-309 PRD, the card header segment of a Bot Run, `Decisions / Evidence | Changes | Chat | Terminal`, is removed. Run details keep the existing pane card's `Terminal | Chat | Changes`.
 
 ## Corresponding check rules
 

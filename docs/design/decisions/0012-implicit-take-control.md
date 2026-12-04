@@ -1,7 +1,7 @@
 ---
 id: 0012
-title: 隐式接管
-group: 回复与接管
+title: Implicit take-control
+group: Reply and take-control
 date: 2026-11
 ---
 

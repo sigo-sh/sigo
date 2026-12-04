@@ -3,7 +3,7 @@
 # Desktop · Workbench · Command jump (MainPromptJump)
 
 - Source: [MainPromptJump.dc.html](../MainPromptJump.dc.html)
-- Source hash: `sha256:5707812aafd7d687`
+- Source hash: `sha256:fabe4688361246c2`
 - Page title: Sigo Workbench · Command jump
 - Group: Desktop / Web
 - Preview size: 1440 × 900
@@ -62,7 +62,7 @@ The template has no copy.
 - “git:(feat/sigo-13) pnpm test:e2e --grep pane”
 - “Running 18 tests using 4 workers”
 - “✘ pane-chrome.spec.ts:41 pane title bar shows status”
-- “Expected: "Waiting for you"”
+- “Expected: "Needs you"”
 - “Received: ""”
 - “git:(feat/sigo-13) git log --oneline -3”
 - “Merge SIGO-22 into integration”

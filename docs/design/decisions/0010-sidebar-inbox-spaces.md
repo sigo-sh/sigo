@@ -1,7 +1,7 @@
 ---
 id: 0010
-title: 侧栏：Spaces 在上、Inbox 在下
-group: 信息结构
+title: "Sidebar: Spaces on top, Inbox below"
+group: Information structure
 date: 2026-11
 ---
 

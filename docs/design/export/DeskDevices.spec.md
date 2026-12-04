@@ -3,7 +3,7 @@
 # Desktop · Account and devices (DeskDevices)
 
 - Source: [DeskDevices.dc.html](../DeskDevices.dc.html)
-- Source hash: `sha256:cb2e901be0dd27fc`
+- Source hash: `sha256:c6128cd954478c1d`
 - Page title: Sigo · Account and devices
 - Group: Desktop / Web
 - Preview size: 1440 × 900
@@ -70,11 +70,11 @@ Only semantic elements, control flow (if / each) and component references are ke
       - “GitHub sign-in · official server · end-to-end encrypted”
       - button type=“button” “Sign out”
     - section
-      - h2 “My machines”
-      - “3 / 3 machines · phones and browsers don’t use up a slot”
+      - h2 “My computers”
+      - “3 / 3 computers · phones and browsers don’t use up a slot”
       - each `{{machines}}` as `m`
         - “{{m.name}}”
-        - if `{{m.isSelf}}` “This machine”
+        - if `{{m.isSelf}}` “This computer”
         - “{{m.meta}}”
         - “{{m.status}}”
       - p
@@ -126,9 +126,9 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “alex-chen”
 - “GitHub sign-in · official server · end-to-end encrypted”
 - “Sign out”
-- “My machines”
-- “3 / 3 machines · phones and browsers don’t use up a slot”
-- “This machine”
+- “My computers”
+- “3 / 3 computers · phones and browsers don’t use up a slot”
+- “This computer”
 - “Install Sigo on another computer and sign in to the same account, and it appears here automatically. Servers without a GUI run”
 - “sigo login”
 - “.”

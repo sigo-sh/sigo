@@ -3,7 +3,7 @@
 # iOS · Long-text editor (IOSCompose)
 
 - Source: [IOSCompose.dc.html](../IOSCompose.dc.html)
-- Source hash: `sha256:9470c6cc7f74afd6`
+- Source hash: `sha256:8538aa6679161582`
 - Page title: Sigo iOS long-text editor
 - Group: iOS
 - Preview size: 390 × 844
@@ -52,7 +52,7 @@ Only semantic elements, control flow (if / each) and component references are ke
   - button aria-label=“Send” type=“button”
     - svg
   - label “Reply content”
-  - textarea “Don't move to done yet. I'll re-test these three tonight on Pixel: 1. PTY size stays the same in read-only view 2. After taking control, confirm Chinese input candidates before sending 3. The system back key does not disconnect the terminal Once done I'll paste screenshots into SIGO-13, then you tick acceptance based on the results.”
+  - textarea “Don't move to done yet. I'll re-test these three tonight on Pixel: 1. PTY size stays the same in observing view 2. After taking control, confirm Chinese input candidates before sending 3. The system back key does not disconnect the terminal Once done I'll paste screenshots into SIGO-13, then you tick acceptance based on the results.”
   - “Screenshot 1”
   - “[pairing page]”
   - button aria-label=“Remove screenshot 1” type=“button”
@@ -83,7 +83,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Draft saved; not lost if disconnected”
 - “Send”
 - “Reply content”
-- “Don't move to done yet. I'll re-test these three tonight on Pixel: 1. PTY size stays the same in read-only view 2. After taking control, confirm Chinese input candidates before sending 3. The system back key does not disconnect the terminal Once done I'll paste screenshots into SIGO-13, then you tick acceptance based on the results.”
+- “Don't move to done yet. I'll re-test these three tonight on Pixel: 1. PTY size stays the same in observing view 2. After taking control, confirm Chinese input candidates before sending 3. The system back key does not disconnect the terminal Once done I'll paste screenshots into SIGO-13, then you tick acceptance based on the results.”
 - “Screenshot 1”
 - “[pairing page]”
 - “Remove screenshot 1”

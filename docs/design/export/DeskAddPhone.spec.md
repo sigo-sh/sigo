@@ -3,7 +3,7 @@
 # Desktop · Add phone (DeskAddPhone)
 
 - Source: [DeskAddPhone.dc.html](../DeskAddPhone.dc.html)
-- Source hash: `sha256:f3980dc1a1069ab3`
+- Source hash: `sha256:e39d317ac92825ed`
 - Page title: Sigo add phone
 - Group: Desktop / Web
 - Preview size: 1440 × 900
@@ -66,7 +66,7 @@ Only semantic elements, control flow (if / each) and component references are ke
     - li
       - “2”
       - “Phone signs in to your account automatically”
-      - “No password needed on the phone. This machine and your other machines on the account will appear.”
+      - “No password needed on the phone. This computer and your other computers on the account will appear.”
   - “A”
   - “alex-chen”
   - “GitHub account · official server”
@@ -92,7 +92,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “If Sigo is not installed, the App Store or Google Play opens first; setup continues automatically after install.”
 - “2”
 - “Phone signs in to your account automatically”
-- “No password needed on the phone. This machine and your other machines on the account will appear.”
+- “No password needed on the phone. This computer and your other computers on the account will appear.”
 - “A”
 - “alex-chen”
 - “GitHub account · official server”

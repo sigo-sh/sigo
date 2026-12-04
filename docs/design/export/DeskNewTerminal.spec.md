@@ -3,7 +3,7 @@
 # Desktop · New terminal (DeskNewTerminal)
 
 - Source: [DeskNewTerminal.dc.html](../DeskNewTerminal.dc.html)
-- Source hash: `sha256:9759cea791964e9d`
+- Source hash: `sha256:6c3bbec3f32274aa`
 - Page title: Sigo · New terminal
 - Group: Desktop / Web
 - Preview size: 1440 × 900
@@ -61,8 +61,8 @@ Only semantic elements, control flow (if / each) and component references are ke
   - “or”
   - a “New worktree”
   - “, giving this task its own branch”
-  - “Run”
-  - div role=“radiogroup” aria-label=“What to run”
+  - “Program”
+  - div role=“radiogroup” aria-label=“Program”
     - each `{{runs}}` as `r`
       - button role=“radio” aria-checked=“{{r.checked}}” type=“button”
         - “{{r.name}}”
@@ -100,8 +100,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “or”
 - “New worktree”
 - “, giving this task its own branch”
-- “Run”
-- “What to run”
+- “Program”
 - “Command”
 - “Task name”
 - “optional; the agent updates it itself”

@@ -1,7 +1,7 @@
 ---
 id: 0043
-title: Inbox 置顶与标为未读
-group: Inbox（2026-12-03 定）
+title: Inbox pinning and marking as unread
+group: Inbox (decided 2026-12-03)
 date: 2026-12-03
 ---
 

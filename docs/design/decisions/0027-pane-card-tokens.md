@@ -1,7 +1,7 @@
 ---
 id: 0027
-title: 窗格卡片新 token
-group: 窗格卡片（2026-11-27 定）
+title: New pane card tokens
+group: Pane card (decided 2026-11-27)
 date: 2026-11
 ---
 

@@ -3,7 +3,7 @@
 # State · Control taken over (IOSStateLostControl)
 
 - Source: [IOSStateLostControl.dc.html](../IOSStateLostControl.dc.html)
-- Source hash: `sha256:11f1fd14afa9e4ce`
+- Source hash: `sha256:6a4e196d62b853cd`
 - Page title: Sigo iOS Control taken over
 - Group: iOS states
 - Preview size: 390 × 844
@@ -60,7 +60,7 @@ Only semantic elements, control flow (if / each) and component references are ke
   - “❯ 2 Wait for me to finish Android testing”
   - “3 Other reply…”
   - “●”
-  - “OK, not moving yet. Once you re-test on Android:read-only / take control / input. Then post screenshots to SIGO-13 and I will tick acceptance based on the results.”
+  - “OK, not moving yet. Once you re-test on Android:observing / take control / input. Then post screenshots to SIGO-13 and I will tick acceptance based on the results.”
   - “›”
 - label “Unsent reply”
 - input type=“text”
@@ -83,7 +83,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “❯ 2 Wait for me to finish Android testing”
 - “3 Other reply…”
 - “●”
-- “OK, not moving yet. Once you re-test on Android:read-only / take control / input. Then post screenshots to SIGO-13 and I will tick acceptance based on the results.”
+- “OK, not moving yet. Once you re-test on Android:observing / take control / input. Then post screenshots to SIGO-13 and I will tick acceptance based on the results.”
 - “›”
 - “Unsent reply”
 - “Send”

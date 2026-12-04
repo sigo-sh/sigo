@@ -1,7 +1,7 @@
 ---
 id: 0008
-title: Agent 状态颜色语义
-group: 信息结构
+title: Agent status color semantics
+group: Information structure
 date: 2026-11
 ---
 

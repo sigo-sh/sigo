@@ -57,7 +57,10 @@ export async function renderShots(
   const browser = await chromium.launch();
   const written: string[] = [];
   try {
-    const context = await browser.newContext({ deviceScaleFactor: RENDER_DPR });
+    const context = await browser.newContext({
+      deviceScaleFactor: RENDER_DPR,
+      locale: "en-US",
+    });
     const queue = [...targets];
     const worker = async () => {
       const page = await context.newPage();

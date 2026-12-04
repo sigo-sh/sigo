@@ -3,7 +3,7 @@
 # State · Waiting for approval (IOSStateApproval)
 
 - Source: [IOSStateApproval.dc.html](../IOSStateApproval.dc.html)
-- Source hash: `sha256:57d47d978beae266`
+- Source hash: `sha256:8158b89b1b31119e`
 - Page title: Sigo iOS Waiting for approval
 - Group: iOS states
 - Preview size: 390 × 844

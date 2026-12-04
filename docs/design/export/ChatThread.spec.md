@@ -3,7 +3,7 @@
 # Component · ChatThread desktop chat (ChatThread)
 
 - Source: [ChatThread.dc.html](../ChatThread.dc.html)
-- Source hash: `sha256:f266b633839396a4`
+- Source hash: `sha256:13d420a805adff95`
 - Page title: Component · Desk chat view
 - Group: Shared components
 - Preview size: 640 × 620
@@ -49,7 +49,7 @@ State screenshots (run `pnpm design:render ChatThread` into `docs/design/export/
 Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
 - div role=“separator” aria-label=“New conversation” “New conversation · 10:12”
-- “Wrap up SIGO-13: merge the remaining sub-tickets, run check, then tick acceptance in Multica.”
+- “Wrap up SIGO-13: merge the remaining sub-tickets, run check, then tick acceptance in the issue tracker.”
 - p
   - “SIGO-22 merged into the integration branch”
   - code “5a993123”
@@ -72,7 +72,7 @@ Only semantic elements, control flow (if / each) and component references are ke
     - li
       - “{{k.id}}”
       - “{{k.name}}”
-- p “Ready to tick SIGO-13 acceptance in Multica. Android verified only up to the pairing page; read-only, take control and input not yet tested on a real device.”
+- p “Ready to tick SIGO-13 acceptance in the issue tracker. Android verified only up to the pairing page; observing, take control and input not yet tested on a real device.”
 - component **RequestCard**
 - label
   - “Message claude”
@@ -87,12 +87,12 @@ Only semantic elements, control flow (if / each) and component references are ke
 
 - “New conversation”
 - “New conversation · 10:12”
-- “Wrap up SIGO-13: merge the remaining sub-tickets, run check, then tick acceptance in Multica.”
+- “Wrap up SIGO-13: merge the remaining sub-tickets, run check, then tick acceptance in the issue tracker.”
 - “SIGO-22 merged into the integration branch”
 - “5a993123”
 - “. Standards and Spec reviews are running in parallel.”
 - “All four sub-tickets are done:”
-- “Ready to tick SIGO-13 acceptance in Multica. Android verified only up to the pairing page; read-only, take control and input not yet tested on a real device.”
+- “Ready to tick SIGO-13 acceptance in the issue tracker. Android verified only up to the pairing page; observing, take control and input not yet tested on a real device.”
 - “Message claude”
 - “Message claude; sending takes control”
 - “Send”

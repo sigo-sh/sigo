@@ -3,7 +3,7 @@
 # Desktop · Plan and usage (DeskPlanUsage)
 
 - Source: [DeskPlanUsage.dc.html](../DeskPlanUsage.dc.html)
-- Source hash: `sha256:8f34c742f2429c7d`
+- Source hash: `sha256:410e46a7ddb201a5`
 - Page title: Desktop · Plan and usage
 - Group: Desktop / Web
 - Preview size: 1440 × 900
@@ -69,7 +69,7 @@ Only semantic elements, control flow (if / each) and component references are ke
       - “{{planDesc}}”
       - button type=“button” “{{planBtn}}”
       - svg
-      - “Local environment is free forever: Bots, terminals and Inbox on this machine don’t count toward usage time”
+      - “Local environment is free forever: Bots, terminals and Inbox on this computer don’t count toward usage time”
     - section
       - h2 “{{usageTitle}}”
       - “{{used}}”
@@ -79,7 +79,7 @@ Only semantic elements, control flow (if / each) and component references are ke
       - if `{{isExhausted}}`
         - p
           - svg
-          - “Bots on the cloud environment are paused and new events are queued. History, tasks, delivery evidence and terminals stay viewable; you can also move the Bot back to this machine to keep it running.”
+          - “Bots on the cloud environment are paused and new events are queued. History, tasks, delivery evidence and terminals stay viewable; you can also move the Bot back to this computer to keep it running.”
     - section
       - h2 “Cloud environment”
       - each `{{envs}}` as `e`
@@ -97,9 +97,9 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Plan and usage”
 - “Close settings”
 - “Current plan”
-- “Local environment is free forever: Bots, terminals and Inbox on this machine don’t count toward usage time”
+- “Local environment is free forever: Bots, terminals and Inbox on this computer don’t count toward usage time”
 - “/ {{total}}”
-- “Bots on the cloud environment are paused and new events are queued. History, tasks, delivery evidence and terminals stay viewable; you can also move the Bot back to this machine to keep it running.”
+- “Bots on the cloud environment are paused and new events are queued. History, tasks, delivery evidence and terminals stay viewable; you can also move the Bot back to this computer to keep it running.”
 - “Cloud environment”
 - “Sleep and wake are automatic: it sleeps after 30 min of no use and wakes within seconds when an event arrives.”
 

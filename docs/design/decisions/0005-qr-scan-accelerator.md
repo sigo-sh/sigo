@@ -1,7 +1,7 @@
 ---
 id: 0005
-title: 扫码只做加速
-group: 连接与账号
+title: QR scan is only an accelerator
+group: Connection and account
 date: 2026-11
 ---
 
