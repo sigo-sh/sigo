@@ -44,13 +44,22 @@ function markerColor(index: number): Rgb {
 }
 /** Color marker drawn by the agent Terminal in Inbox. */
 const ASK_COLOR: Rgb = [90, 200, 120];
-const COLORS: Rgb[] = [0, 1, 2, 3, 4].map(markerColor).concat([ASK_COLOR]);
+/** SIGO-345: blocked agent alone in a Space that is first reached from Inbox. */
+const JUMP_COLOR: Rgb = [200, 170, 40];
+/** SIGO-345: done agent on the second Tab of another Space (first display marks it read). */
+const FIN_COLOR: Rgb = [150, 60, 200];
+const COLORS: Rgb[] = [0, 1, 2, 3, 4]
+  .map(markerColor)
+  .concat([ASK_COLOR, markerColor(5), JUMP_COLOR, FIN_COLOR]);
 const SCENES = {
   a1: [0, 1],
   a2: [2],
   b1: [3],
   b2: [4],
   b3: [5],
+  d1: [6],
+  d2: [8],
+  e1: [7],
 } as const;
 type Scene = keyof typeof SCENES;
 
@@ -207,35 +216,47 @@ interface Workbench {
   ticks(): Promise<number[]>;
 }
 
-/** Start an isolated core and write layout: first Space (split t7|t8, t9), second Space (t10, t11, Inbox agent)[, third Space flood]. */
+/** Agent Terminal script: clears the screen, draws `color` on line 2, and reports `state` (OSC 7501) so it appears in Inbox. */
+function agentScript(label: string, color: Rgb, state: string): string {
+  return [
+    "import sys, time",
+    `sys.stdout.write('\\x1b[2J\\x1b[H${label}\\r\\n\\x1b[48;2;${color.join(";")}m' + ' ' * 12 + '\\x1b[0m')`,
+    `sys.stdout.write('\\x1b]7501;state=${state}\\x1b\\\\')`,
+    "sys.stdout.flush()",
+    "time.sleep(3600)",
+  ].join("\n");
+}
+
+/**
+ * Start an isolated core and write layout: first Space (split t7|t8, t9), second Space (t10, t11, Inbox agent),
+ * fourth Space (probe, done agent on its second Tab), fifth Space (blocked agent reached from Inbox)[, third Space flood].
+ */
 async function startWorkbench(flood: boolean): Promise<Workbench> {
   const root = mkdtempSync("/tmp/hb-switch-");
   const core = await startCore(join(root, "core"), "a-1", undefined, {
-    extraTerminals: ["a-2", "a-3", "b-1", "b-2"],
+    extraTerminals: ["a-2", "a-3", "b-1", "b-2", "d-1"],
     sceneMarkers: "continuous",
     floods: flood ? [{ name: "flood", history: 2000, rate: 25 * 1024 * 1024 }] : [],
   });
   const env = { ...process.env, HC_SOCKET: core.socketPath };
-  // Terminal reporting agent state (OSC 7501 blocked): appears as a row in Inbox; clicking it switches to its Space / Tab / Pane.
-  const script = join(root, "ask.py");
-  writeFileSync(
-    script,
-    [
-      "import sys, time",
-      `sys.stdout.write('\\x1b[2J\\x1b[HASK\\r\\n\\x1b[48;2;${ASK_COLOR.join(";")}m' + ' ' * 12 + '\\x1b[0m')`,
-      "sys.stdout.write('\\x1b]7501;state=blocked:kind=question\\x1b\\\\')",
-      "sys.stdout.flush()",
-      "time.sleep(3600)",
-    ].join("\n"),
-  );
-  const { address: ask } = JSON.parse(
-    execFileSync(
-      hc!,
-      ["run", "--bg", "--no-parent", "--no-notify", "--name", "ask", "python3", script],
-      { env, encoding: "utf8" },
-    ),
-  ) as { address: string };
-  const [a2, a3, b1, b2] = core.extraAddresses ?? [];
+  // Terminals reporting agent state (OSC 7501): each appears as an Inbox row; clicking it switches to its Space / Tab / Pane.
+  const agent = (name: string, color: Rgb, state: string) => {
+    const script = join(root, `${name}.py`);
+    writeFileSync(script, agentScript(name.toUpperCase(), color, state));
+    return (
+      JSON.parse(
+        execFileSync(
+          hc!,
+          ["run", "--bg", "--no-parent", "--no-notify", "--name", name, "python3", script],
+          { env, encoding: "utf8" },
+        ),
+      ) as { address: string }
+    ).address;
+  };
+  const ask = agent("ask", ASK_COLOR, "blocked:kind=question");
+  const jump = agent("jump", JUMP_COLOR, "blocked:kind=question");
+  const fin = agent("fin", FIN_COLOR, "done");
+  const [a2, a3, b1, b2, d1] = core.extraAddresses ?? [];
   const reply = await layoutRpc(core.socketPath, "doc.set", {
     version: 0,
     value: {
@@ -262,6 +283,21 @@ async function startWorkbench(flood: boolean): Promise<Workbench> {
             { id: "b2", name: "乙二", root: pane("pb2", b2!) },
             { id: "b3", name: "乙三", root: pane("pb3", ask) },
           ],
+        },
+        {
+          id: "sd",
+          name: "丁",
+          folder: "",
+          tabs: [
+            { id: "d1", name: "丁一", root: pane("pd1", d1!) },
+            { id: "d2", name: "丁二", root: pane("pd2", fin) },
+          ],
+        },
+        {
+          id: "se",
+          name: "戊",
+          folder: "",
+          tabs: [{ id: "e1", name: "戊一", root: pane("pe1", jump) }],
         },
         ...(flood
           ? [
@@ -509,6 +545,27 @@ async function runSwitches(page: Page, sampler: FrameSampler, workbench: Workben
     "space 乙→甲",
     "revisit",
     switchOnce(page, sampler, space("甲"), space("乙"), "b3", "a1"),
+  );
+  // SIGO-345: paths the same-machine clickbench flagged. Another Space reached for the first time, then its second Tab
+  // shown for the first time (its done agent is marked read on display); then an Inbox row jumps to a blocked agent
+  // in a Space never shown before. Each must switch in one frame with no intermediate frame.
+  await record(
+    "space 甲→丁",
+    "first",
+    switchOnce(page, sampler, space("丁"), space("甲"), "a1", "d1"),
+  );
+  await record(
+    "tab 丁一→丁二",
+    "first",
+    switchOnce(page, sampler, tab("丁二"), tab("丁一"), "d1", "d2"),
+  );
+  const jump = page.locator('[data-slot="inbox-row"]').filter({ hasText: "jump" });
+  await expect(jump).toBeVisible();
+  await record("inbox 丁→戊", "first", switchOnce(page, sampler, jump, space("丁"), "d2", "e1"));
+  await record(
+    "space 戊→甲",
+    "revisit",
+    switchOnce(page, sampler, space("甲"), space("戊"), "e1", "a1"),
   );
   // Local back-and-forth switches keep PTY dimensions unchanged (real probe).
   expect(await workbench.grids()).toEqual(settled);
