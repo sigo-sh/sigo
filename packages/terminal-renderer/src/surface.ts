@@ -9,6 +9,8 @@
 // - Panes: each pane gets a renderer (implementing @sigo/terminal-view's ExternalTerminalRenderer) that creates no canvas
 //   on attach, placing only a transparent placeholder canvas sized to the grid for DOM lookup and screenshot cropping.
 //   Content is read directly from the screen SAB (ADR-0028).
+// - Chrome images (SIGO-303): the caller paints pane title bars into Canvas 2D bitmaps and places them with each layout; they draw in the same pass
+//   as the panes, so title bars and terminal content move on the same frame while the DOM keeps only the transparent accessible layer.
 import { HEADER } from "@sigo/terminal-vt/screen";
 
 import { registerAttached } from "./attached.ts";
@@ -22,7 +24,12 @@ import type {
   TerminalRendererOptions,
   TerminalRendererStatus,
 } from "./client-types.ts";
-import type { RendererBackend, RendererEvent, SurfacePlacement } from "./contract.ts";
+import type {
+  RendererBackend,
+  RendererEvent,
+  SurfaceImagePlacement,
+  SurfacePlacement,
+} from "./contract.ts";
 import { watchDevicePixelRatio } from "./dpr.ts";
 
 /** CSS pixel rectangle relative to the surface container. */
@@ -40,11 +47,30 @@ export interface SurfacePane {
   readonly origin: { readonly x: number; readonly y: number };
 }
 
+/** A chrome image on the single canvas (SIGO-303): a pane title bar painted by the page. */
+export interface SurfaceImage {
+  /**
+   * Copy the top-left `width` x `height` device pixels of a Canvas 2D `<canvas>` into this image; it shows where the next layout places it.
+   * Keep the canvas for this image only: before the surface is ready the copy is deferred and taken from the same canvas.
+   */
+  update(canvas: HTMLCanvasElement, width: number, height: number): void;
+  dispose(): void;
+}
+
+/** Placement of one chrome image for this frame: top-left relative to the surface container (CSS px), rounded to device pixels like pane clips. */
+export interface SurfaceChrome {
+  readonly image: SurfaceImage;
+  readonly x: number;
+  readonly y: number;
+}
+
 export interface SurfaceLayout {
   /** Container CSS dimensions (the canvas covers at least this size). */
   readonly width: number;
   readonly height: number;
   readonly panes: readonly SurfacePane[];
+  /** Chrome images drawn above the panes (pane title bars); omitted images are kept but not drawn. */
+  readonly chrome?: readonly SurfaceChrome[];
 }
 
 export interface TerminalRendererSurface {
@@ -52,6 +78,8 @@ export interface TerminalRendererSurface {
   attach(container: HTMLElement): void;
   /** Create a pane renderer backed by this surface. */
   createRenderer(options?: TerminalRendererOptions): TerminalRenderer;
+  /** Create a chrome image on this surface (SIGO-303). */
+  createImage(): SurfaceImage;
   /** Provide the complete set of panes and placements for this frame; returns the layout sequence number. */
   layout(frame: SurfaceLayout): number;
   /** Resolves when a frame with layout seq >= `seq` finishes drawing (with frame draw time); rejects if the surface is disposed. */
@@ -99,6 +127,8 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
     reject(error: Error): void;
   }[] = [];
   const ids = new WeakMap<TerminalRenderer, number>();
+  const imageIds = new WeakMap<SurfaceImage, number>();
+  let nextImage = 1;
 
   const send = (command: CoreCommand) => {
     if (disposed) return;
@@ -192,8 +222,14 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
         originY: Math.round(origin.y * dpr),
       });
     }
+    const images: SurfaceImagePlacement[] = [];
+    for (const { image, x, y } of frame.chrome ?? []) {
+      const id = imageIds.get(image);
+      if (id === undefined) continue;
+      images.push({ image: id, x: Math.round(x * dpr), y: Math.round(y * dpr) });
+    }
     const layoutSeq = seq;
-    send((core) => core.layoutSurface(surface, layoutSeq, panes));
+    send((core) => core.layoutSurface(surface, layoutSeq, panes, images));
   }
 
   void wiring.backend.then((chosen) => {
@@ -225,6 +261,25 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
       });
       ids.set(renderer, pane);
       return renderer;
+    },
+    createImage() {
+      const id = nextImage;
+      nextImage += 1;
+      let released = false;
+      const image: SurfaceImage = {
+        update(canvas, width, height) {
+          if (released) return;
+          send((core) => core.setSurfaceImage(surface, id, canvas, width, height));
+        },
+        dispose() {
+          if (released) return;
+          released = true;
+          imageIds.delete(image);
+          send((core) => core.dropSurfaceImage(surface, id));
+        },
+      };
+      imageIds.set(image, id);
+      return image;
     },
     layout(frame) {
       seq += 1;

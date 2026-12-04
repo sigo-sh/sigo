@@ -14,9 +14,11 @@ import { registerLocalFonts, storeLocalFonts } from "./font-registry.ts";
 import { answerReads, markDirty, nextFrame } from "./frames.ts";
 import {
   closeSurface,
+  dropSurfaceImage,
   layoutSurface,
   openSurface,
   resizeSurface,
+  setSurfaceImage,
   surfaceReady,
   swapSurfaceCanvas,
 } from "./gpu-surfaces.ts";
@@ -183,6 +185,8 @@ export const renderer: RendererCore = {
   resizeSurface,
   layoutSurface,
   closeSurface,
+  setSurfaceImage,
+  dropSurfaceImage,
   openPane(id, surface, report) {
     if (panes.has(id) || !surfaces.has(surface)) return;
     const pane = newPane(id, report, surface);

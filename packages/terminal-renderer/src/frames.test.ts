@@ -151,6 +151,8 @@ function makeSurface(
       originX: 0,
       originY: 0,
     })),
+    images: [],
+    pendingImages: new Map(),
     seq: 1,
     presentedSeq: 0,
     dirty: true,

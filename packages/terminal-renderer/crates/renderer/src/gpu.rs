@@ -4,6 +4,7 @@
 //!
 //! One device draws multiple panes (SIGO-187): [`GpuShared`] holds the device, queue, two pipelines, and error slot, created once; each pane has a
 //! [`GpuRenderer`] holding only its own uniforms, instance buffers, and atlas textures. When a pane is dropped, those are released while the device and pipelines remain for other panes.
+//! Pane title bars are drawn as chrome images ([`crate::gpu_images`], SIGO-303) in the same pass, after the panes.
 
 use std::fmt;
 use std::sync::{Arc, Mutex};
@@ -11,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use crate::atlas::Atlas;
 use crate::color::Rgb;
 use crate::gpu_glyphs::{GlyphPages, GlyphPass, GlyphPipeline, Layer};
+use crate::gpu_images::{GpuImage, ImagePipeline};
 use crate::scene::{Instance, Metrics, Scene, Update};
 use crate::scene::{
     flags::{PINNED, SOLID},
@@ -95,6 +97,8 @@ pub struct GpuShared {
     pipeline: wgpu::RenderPipeline,
     bind_layout: wgpu::BindGroupLayout,
     glyphs: GlyphPipeline,
+    /// Chrome images (pane title bars, SIGO-303).
+    images: ImagePipeline,
     /// First uncaptured error reported by the device (validation error, device lost, etc.), taken and reported by the caller.
     error: Arc<Mutex<Option<String>>>,
 }
@@ -215,6 +219,7 @@ impl GpuShared {
             cache: None,
         });
         let glyphs = GlyphPipeline::new(&device, format);
+        let images = ImagePipeline::new(&device, format);
         Self {
             device,
             queue,
@@ -222,6 +227,7 @@ impl GpuShared {
             pipeline,
             bind_layout,
             glyphs,
+            images,
             error,
         }
     }
@@ -252,6 +258,17 @@ impl GpuShared {
         let limit = self.limit();
         let clamp = |value: u32| u16::try_from(value).unwrap_or(u16::MAX);
         (clamp(ATLAS_INITIAL.min(limit)), clamp(limit))
+    }
+
+    /// Allocate a chrome image able to hold `width` x `height` device pixels (SIGO-303).
+    pub fn image(&self, width: u32, height: u32) -> GpuImage {
+        let limit = self.device.limits().max_texture_dimension_2d;
+        GpuImage::new(
+            &self.device,
+            &self.images,
+            width.min(limit),
+            height.min(limit),
+        )
     }
 
     /// Allocate a new set of atlas textures (two pages at initial side length).

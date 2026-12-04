@@ -3,7 +3,7 @@
 // without waiting for rAF, so panes reflow in the same frame as DOM titlebars.
 import type { WebSurface } from "#wasm";
 
-import type { RendererBackend, SurfacePlacement } from "./contract.ts";
+import type { RendererBackend, SurfaceImagePlacement, SurfacePlacement } from "./contract.ts";
 import { createSurface } from "./device.ts";
 import { drawNow, markSurfaceDirty } from "./frames.ts";
 import { messageOf, surfaces } from "./state.ts";
@@ -31,6 +31,9 @@ function settle(surface: Surface, target: WebSurface): WebSurface | undefined {
   }
   surface.pendingCanvas = undefined;
   surface.pendingSize = undefined;
+  for (const [image, { canvas, width, height }] of surface.pendingImages)
+    copyImage(surface, target, image, canvas, width, height);
+  surface.pendingImages.clear();
   markSurfaceDirty(surface);
   return target;
 }
@@ -44,6 +47,8 @@ export function openSurface(id: number, canvas: HTMLCanvasElement, backend: Rend
     pendingCanvas: undefined,
     pendingSize: undefined,
     placements: [],
+    images: [],
+    pendingImages: new Map(),
     seq: 0,
     presentedSeq: 0,
     dirty: false,
@@ -97,15 +102,57 @@ export function resizeSurface(id: number, width: number, height: number): void {
   markSurfaceDirty(surface);
 }
 
-/** Panes and positions for this frame: replace wholesale and draw immediately. */
+function copyImage(
+  surface: Surface,
+  target: WebSurface,
+  image: number,
+  canvas: HTMLCanvasElement,
+  width: number,
+  height: number,
+) {
+  try {
+    target.setImage(image, canvas, width, height);
+  } catch (error) {
+    console.error(`单画布标题栏图像上传失败：${messageOf(error)}`);
+    surface.failed = true;
+  }
+}
+
+/** Chrome image content (SIGO-303): copy now, or keep the latest source until the surface is ready. Drawn by the next layout. */
+export function setSurfaceImage(
+  id: number,
+  image: number,
+  canvas: HTMLCanvasElement,
+  width: number,
+  height: number,
+): void {
+  const surface = surfaces.get(id);
+  if (!surface) return;
+  if (!surface.target) {
+    surface.pendingImages.set(image, { canvas, width, height });
+    return;
+  }
+  copyImage(surface, surface.target, image, canvas, width, height);
+}
+
+export function dropSurfaceImage(id: number, image: number): void {
+  const surface = surfaces.get(id);
+  if (!surface) return;
+  surface.pendingImages.delete(image);
+  surface.target?.dropImage(image);
+}
+
+/** Panes, title bars, and positions for this frame: replace wholesale and draw immediately. */
 export function layoutSurface(
   id: number,
   seq: number,
   placements: readonly SurfacePlacement[],
+  images: readonly SurfaceImagePlacement[],
 ): void {
   const surface = surfaces.get(id);
   if (!surface) return;
   surface.placements = placements;
+  surface.images = images;
   surface.seq = Math.max(surface.seq, seq);
   surface.dirty = true;
   drawNow();

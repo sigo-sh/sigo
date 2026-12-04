@@ -342,4 +342,64 @@ describe.each(CONFIGS)("单画布（$backend）", ({ backend }) => {
     expect(near(rgbAt(shot, 100, 110, container), RED)).toBe(true);
     expect(near(rgbAt(shot, 130, 110, container), 0xffffff)).toBe(true);
   });
+
+  test("标题栏图像与窗格同一遍画进单画布：按 layout 摆放、半透明按预乘混合、不放进 layout 就不画（SIGO-303）", async (context) => {
+    if (skip) return context.skip(skip);
+    const { surface, container, a } = await mountSurface(backend);
+    const dpr = window.devicePixelRatio || 1;
+    // Title bar bitmap: opaque green block on the left half, 50% black on the right half, transparent bottom row band.
+    const bitmap = document.createElement("canvas");
+    bitmap.width = Math.round(120 * dpr);
+    bitmap.height = Math.round(30 * dpr);
+    const paint = bitmap.getContext("2d");
+    if (!paint) throw new Error("取不到 2d 上下文");
+    paint.scale(dpr, dpr);
+    paint.fillStyle = "#20a040";
+    paint.fillRect(0, 0, 60, 20);
+    paint.fillStyle = "rgba(0, 0, 0, 0.5)";
+    paint.fillRect(60, 0, 60, 20);
+    const image = surface.createImage();
+    cleanups.push(() => image.dispose());
+    image.update(bitmap, bitmap.width, bitmap.height);
+    const clip = { x: 20, y: 60, width: 200, height: 100 };
+    const origin = { x: 8, y: 8 };
+    let seq = surface.layout({
+      width: 600,
+      height: 300,
+      panes: [{ renderer: a.renderer, clip, origin }],
+      chrome: [{ image, x: 20, y: 20 }],
+    });
+    await surface.whenPresented(seq);
+    await expect
+      .poll(async () => near(rgbAt(await shoot(container), 30, 30, container), 0x20a040))
+      .toBe(true);
+    let shot = await shoot(container);
+    // 50% black over page white composites to mid grey (premultiplied blending, same as the page compositor).
+    const grey = rgbAt(shot, 110, 30, container);
+    expect(Math.abs(((grey >> 16) & 255) - 128)).toBeLessThanOrEqual(3);
+    // Transparent band below the blocks keeps the page white; the pane under it is untouched.
+    expect(near(rgbAt(shot, 30, 46, container), 0xffffff)).toBe(true);
+    expect(near(rgbAt(shot, 210, 150, container), RED)).toBe(true);
+
+    // Moving the image with the next layout moves it in the same frame as the pane; leaving it out of layout stops drawing it.
+    seq = surface.layout({
+      width: 600,
+      height: 300,
+      panes: [{ renderer: a.renderer, clip: { ...clip, x: 300 }, origin }],
+      chrome: [{ image, x: 300, y: 20 }],
+    });
+    await surface.whenPresented(seq);
+    shot = await shoot(container);
+    expect(near(rgbAt(shot, 30, 30, container), 0xffffff)).toBe(true);
+    expect(near(rgbAt(shot, 310, 30, container), 0x20a040)).toBe(true);
+    expect(near(rgbAt(shot, 490, 150, container), RED)).toBe(true);
+    seq = surface.layout({
+      width: 600,
+      height: 300,
+      panes: [{ renderer: a.renderer, clip: { ...clip, x: 300 }, origin }],
+    });
+    await surface.whenPresented(seq);
+    shot = await shoot(container);
+    expect(near(rgbAt(shot, 310, 30, container), 0xffffff)).toBe(true);
+  });
 });

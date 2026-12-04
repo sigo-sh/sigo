@@ -71,13 +71,13 @@ export function PaneControl({
   if (connection === "unavailable") return null;
   if (connection === "connecting")
     return (
-      <span role="status" className="text-caption text-fg-subtle">
+      <span role="status" data-chrome-paint="" className="text-caption text-fg-subtle">
         Opening…
       </span>
     );
   if (!otherInput) return null;
   return (
-    <span className="text-caption text-fg-subtle">
+    <span data-chrome-paint="" className="text-caption text-fg-subtle">
       <PaneOtherInput holder={otherInput.holder} />
     </span>
   );

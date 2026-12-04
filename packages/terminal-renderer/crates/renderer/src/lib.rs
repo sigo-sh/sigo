@@ -10,6 +10,7 @@ pub mod font;
 pub mod glyphs;
 pub mod gpu;
 mod gpu_glyphs;
+pub mod gpu_images;
 pub mod grid;
 pub mod overlay;
 pub mod packed;

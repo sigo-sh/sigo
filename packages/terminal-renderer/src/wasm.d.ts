@@ -123,6 +123,12 @@ export class WebSurface {
     originX: number,
     originY: number,
   ): void;
+  /** Copy the top-left width x height device pixels of a Canvas 2D canvas into chrome image `id` (SIGO-303; alpha premultiplied during the copy). */
+  setImage(id: number, canvas: HTMLCanvasElement, width: number, height: number): void;
+  /** Release chrome image `id`. */
+  dropImage(id: number): void;
+  /** Draw chrome image `id` this frame with its top-left at x / y (device pixels), above the panes. */
+  drawImage(id: number, x: number, y: number): void;
   /** Submit this frame. */
   finish(): void;
   takeError(): string | undefined;

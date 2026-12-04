@@ -325,6 +325,19 @@
 .workspace-tree[data-engine-layout] [data-slot="pane-card"] {
   z-index: auto;
 }
+/* Pane title bars on the canvas (SIGO-303): once the canvas shows the title bar surface and ink, the DOM title bar keeps layout, semantics, and hit targets;
+   its static ink (`data-chrome-paint`) turns transparent (opacity keeps it in the accessibility tree), and its interactive layers -- buttons with their focus
+   rings, hover and open-menu fills, and the In progress ping -- are lifted above the canvas (which sits at z-index 1). */
+.workspace-stage[data-canvas-chrome] [data-slot="pane-card-head"] [data-chrome-paint] {
+  opacity: 0;
+}
+.workspace-stage[data-canvas-chrome] [data-slot="pane-card-head"] :is(button, a, [tabindex]) {
+  position: relative;
+  z-index: 2;
+}
+.workspace-stage[data-canvas-chrome] [data-slot="pane-card-head"] [data-slot="status-ping"] {
+  z-index: 2;
+}
 /* Card appearance (surface, shadow, header, focus state) is provided by PaneCard; the terminal fills the card body with no height cap. */
 .layout-pane {
   flex: 1 1 0;

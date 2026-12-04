@@ -9,8 +9,10 @@ import { decodePng } from "./png-pixels.ts";
 import { captureWorkbench } from "./space-switch-frames.ts";
 
 // SIGO-286 (ADR-0028): When loopback pages use local presentation, a single canvas in the main stage renders all Panes, while cards and split dividers are positioned by the client layout engine.
-// Isolated real core: each probe terminal draws a distinct color marker on row 2 (sceneMarkers); the relative offset between the canvas marker and DOM card title
-// must remain invariant in every frame -- any mismatch during divider drag, window resize, or split means canvas and DOM are out of frame sync. PTY cols/rows trust only the probe.
+// Isolated real core: each probe terminal draws a distinct color marker on row 2 (sceneMarkers); the relative offset between the canvas marker and the pane title
+// must remain invariant in every frame -- any mismatch during divider drag, window resize, or split means title bar and terminal content are out of frame sync.
+// Pane title bars are painted on the single canvas next to the panes (SIGO-303): the DOM title bar keeps layout and semantics only, its ink is transparent.
+// PTY cols/rows trust only the probe.
 // Rendering commits only on the main thread (ADR-0028); there is no render Worker in the page.
 // SIGO-292: Run the same assertions again when forcing the WebGL2 backend (`sigo:debug:render-backend`), and count all GL contexts created across the page and Workers:
 // single canvas, single context -- switching Tabs, splitting, or resizing creates no additional contexts.
@@ -86,43 +88,68 @@ function findMarkers(image: Image, colors: readonly Rgb[]): (Box | undefined)[] 
   );
 }
 
-/** Top-left corner of dark title ink (DOM-rendered title text) in the header above the marker, relative to the marker. */
-function titleInk(image: Image, marker: Box) {
+/**
+ * Which marker edge anchors the title offset. The hovered or dragged divider's accent line is DOM chrome above the canvas and trails it by a frame, so in the
+ * first frame of each drag or resize step it still lies over the marker's left edge: those anchor on the right edge. Splitting narrows the pane until the
+ * 12-cell marker wraps, moving its right edge: splits anchor on the left edge.
+ */
+type Anchor = "left" | "right";
+
+/**
+ * Top-left corner of dark title ink (title bar text) in the header above the marker, relative to the marker's anchored top corner. Only neutral pixels count:
+ * the divider accent line in the gap beside the title is not title ink.
+ */
+function titleInk(image: Image, marker: Box, anchor: Anchor) {
   let left = Infinity;
   let top = Infinity;
   for (let y = Math.max(0, marker.y - 64); y < marker.y - 20; y++)
     for (let x = Math.max(0, marker.x - 12); x < Math.min(image.width, marker.x + 80); x++) {
       const [r, g, b] = image.at(x, y);
-      if (0.3 * r + 0.59 * g + 0.11 * b < 110) {
+      const neutral = Math.max(r, g, b) - Math.min(r, g, b) < 40;
+      if (neutral && 0.3 * r + 0.59 * g + 0.11 * b < 110) {
         left = Math.min(left, x);
         top = Math.min(top, y);
       }
     }
-  return Number.isFinite(left) ? { dx: left - marker.x, dy: top - marker.y } : undefined;
+  const edge = anchor === "left" ? marker.x : marker.x + marker.width;
+  return Number.isFinite(left) ? { dx: left - edge, dy: top - marker.y } : undefined;
 }
 
 interface Sampling {
   frames: number;
   /** Number of frames with distinct marker positions (proves actual motion rather than a false-green static run). */
   positions: number;
+  /** Stretched frames skipped (see inspectFrames). */
+  stretched: number;
   torn: { frame: number; pane: string; reason: string }[];
 }
 
-/** Verify frame by frame: each Pane's canvas marker and DOM title maintain their settled-frame relative offset (+/- 1 px). */
-function inspectFrames(frames: readonly { png: Buffer }[]): Sampling {
+/**
+ * Verify frame by frame: each Pane's canvas marker and title maintain their settled-frame relative offset (+/- 1 px).
+ * While the viewport resizes, Chromium may present a stretched copy of the previous frame (the whole page scaled, DOM and canvas alike): markers are then
+ * not a whole number of rows tall. Such frames carry no new layout and are skipped and counted.
+ */
+function inspectFrames(frames: readonly { png: Buffer }[], anchor: Anchor): Sampling {
   const colors = PANES.map(({ color }) => color);
   const images = frames.map(({ png }) => decodePng(png));
   const settled = images.at(-1);
   if (!settled) throw new Error("没有采到帧");
-  const reference = findMarkers(settled, colors).map((marker, index) => {
-    const ink = marker && titleInk(settled, marker);
+  const settledMarkers = findMarkers(settled, colors);
+  const reference = settledMarkers.map((marker, index) => {
+    const ink = marker && titleInk(settled, marker, anchor);
     if (!ink) throw new Error(`静止帧里找不到 ${PANES[index]?.name} 的色标或标题`);
     return ink;
   });
+  const row = Math.min(...settledMarkers.map((marker) => marker?.height ?? Infinity));
   const positions = new Set<string>();
   const torn: Sampling["torn"] = [];
+  let stretched = 0;
   images.forEach((image, frame) => {
     const markers = findMarkers(image, colors);
+    if (markers.some((marker) => marker && marker.height % row !== 0)) {
+      stretched += 1;
+      return;
+    }
     positions.add(markers.map((marker) => (marker ? `${marker.x},${marker.y}` : "-")).join("|"));
     markers.forEach((marker, index) => {
       const name = PANES[index]?.name ?? "?";
@@ -130,7 +157,7 @@ function inspectFrames(frames: readonly { png: Buffer }[]): Sampling {
         torn.push({ frame, pane: name, reason: "画布上没有色标" });
         return;
       }
-      const ink = titleInk(image, marker);
+      const ink = titleInk(image, marker, anchor);
       const expected = reference[index]!;
       if (!ink) torn.push({ frame, pane: name, reason: "色标上方没有标题" });
       else if (Math.abs(ink.dx - expected.dx) > 1 || Math.abs(ink.dy - expected.dy) > 1)
@@ -141,7 +168,7 @@ function inspectFrames(frames: readonly { png: Buffer }[]): Sampling {
         });
     });
   });
-  return { frames: images.length, positions: positions.size, torn };
+  return { frames: images.length, positions: positions.size, stretched, torn };
 }
 
 /** Frame-by-frame scene-switch counts: old-scene frames, new-scene frames, and intermediate frames (blank, mixed scenes, or partial markers). */
@@ -457,6 +484,52 @@ for (const backend of BACKENDS) {
         await stage.locator("canvas:not([data-terminal-surface]):not([data-surface-pane])").count(),
       ).toBe(0);
 
+      // Title bars come from the canvas (SIGO-303): once it shows them, the DOM title text is transparent, so the title ink sampled below is the canvas copy.
+      await expect(stage).toHaveAttribute("data-canvas-chrome", "");
+      expect(
+        await page
+          .locator('[data-slot="pane-card"]:visible [data-slot="pane-title"]')
+          .evaluateAll((titles) => titles.map((title) => getComputedStyle(title).opacity)),
+      ).toEqual(["0", "0", "0"]);
+      // A theme switch repaints the canvas title bars: the backdrop pixel beside the title follows the card's new background (under Reduce Motion the
+      // switch is a 0.01ms transition, so the repaint must wait for it to settle rather than snapshot the start value).
+      const head = page
+        .locator('[data-slot="pane-card"]:visible [data-slot="pane-card-head"]')
+        .first();
+      const backdrop = async () => {
+        const box = await head.boundingBox();
+        if (!box) throw new Error("量不到标题栏");
+        const png = await page.screenshot({
+          clip: {
+            x: Math.round(box.x + box.width * 0.6),
+            y: Math.round(box.y + 4),
+            width: 1,
+            height: 1,
+          },
+        });
+        const card = await head.evaluate(
+          (element) =>
+            getComputedStyle(element.closest('[data-slot="pane-card"]')!).backgroundColor,
+        );
+        return { pixel: decodePng(png).at(0, 0), card };
+      };
+      for (const dark of [true, false]) {
+        await page.evaluate(
+          (dark) => document.documentElement.classList.toggle("dark", dark),
+          dark,
+        );
+        await expect
+          .poll(
+            async () => {
+              const { pixel, card } = await backdrop();
+              const [r = -1, g = -1, b = -1] = card.match(/\d+/g)?.map(Number) ?? [];
+              return close(pixel, [r, g, b]);
+            },
+            `${dark ? "dark" : "light"} 主题下画布标题栏底色应跟随卡片`,
+          )
+          .toBe(true);
+      }
+
       // Screenshot check: all three Panes draw their markers on row 2 of their viewport grid origins (pixels match DOM geometry), while the background Tab draws nothing.
       const expected = await expectedMarkers(page);
       await expect
@@ -508,7 +581,7 @@ for (const backend of BACKENDS) {
         }
         await page.mouse.up();
       });
-      readings.drag = inspectFrames(dragFrames);
+      readings.drag = inspectFrames(dragFrames, "right");
 
       // Shrink the window.
       readings.resize = inspectFrames(
@@ -518,6 +591,7 @@ for (const backend of BACKENDS) {
             await page.waitForTimeout(40);
           }
         }),
+        "right",
       );
 
       // After window resize, the background Tab's terminal PTY cols/rows also update without switching to it. Wait for a change settled for 1.5s (planned resize debounces 1s on geometry settle, SIGO-299)
@@ -561,7 +635,7 @@ for (const backend of BACKENDS) {
           )
           .toBe(true);
       });
-      readings.split = inspectFrames(splitFrames);
+      readings.split = inspectFrames(splitFrames, "left");
       // Guard against a static capture: the new Pane's card must be absent from the first frame and drawn by the settled frame.
       const newCard = await newPaneBox(page);
       const splitChange = regionChange(splitFrames, newCard);
@@ -618,13 +692,9 @@ for (const backend of BACKENDS) {
         if (name === "split") continue;
         // Drag and resize span multiple continuous positions.
         expect(reading.positions, `${name} 期间色标应移动`).toBeGreaterThan(2);
-        // Same-frame sync during drag and resize (SIGO-286 AC2) still does not hold: under main-thread commit, the first CDP frame of each step shows the canvas at the new position while DOM
-        // cards and titles are still at the old position; delaying canvas layout by one rAF leaves the reading unchanged (DOM paints at least one frame later than canvas, not canvas committing early).
-        // Record readings in evidence and annotations until a design (e.g., drawing the titlebar onto the canvas) is chosen before promoting to an assertion (SIGO-282 review B4).
-        test.info().annotations.push({
-          type: `${variant} ${name} 不同帧`,
-          description: JSON.stringify(reading.torn),
-        });
+        // Same-frame sync (SIGO-303 AC1, SIGO-282 review B4): the DOM paints at least one frame after the canvas, so a DOM title trailed the terminal content by one
+        // frame per step; with the title bar painted on the canvas next to its pane, no sampled frame may show the title offset from its pane.
+        expect(reading.torn, `${name} 期间标题栏与窗格错位的帧`).toEqual([]);
       }
 
       // Screenshot comparison (SIGO-286 AC1): compare the first 2 rows and 6 columns rendered by each split Pane on the single canvas (KEYS[] and color marker; further right on narrow Panes

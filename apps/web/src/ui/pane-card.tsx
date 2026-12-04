@@ -47,6 +47,8 @@ interface PaneCardProps extends Omit<React.ComponentProps<"section">, "title"> {
  * Single-line 32px header (aligned with Herdr App): agent mark, title, subtitle, status icon, flex spacer, `actions`, menu.
  * Narrow cards truncate subtitle before title without wrapping, so the terminal body always receives full height.
  * Exposes `--pane-card-surface` to the body as the default terminal background so the entire card brightens together on focus (decision 0023).
+ * Static header ink carries `data-chrome-paint`: on the workbench single canvas it is painted by the canvas and hidden in the DOM (SIGO-303), so pass header
+ * `actions` and `menu` with the same marks on their static ink (text, icons) and leave interactive fills (hover, focus, open menu) unmarked.
  */
 function PaneCard({
   status,
@@ -94,7 +96,7 @@ function PaneCard({
         className="flex h-8 flex-none items-center gap-2 overflow-hidden border-b border-line-hair pr-2 pl-3.5"
       >
         <span className="flex min-w-0 flex-1 items-center gap-2">
-          <AgentMark agent={agent} />
+          <AgentMark agent={agent} data-chrome-paint="" />
           <button
             type="button"
             aria-pressed={focused}
@@ -102,6 +104,7 @@ function PaneCard({
           >
             <span
               data-slot="pane-title"
+              data-chrome-paint=""
               className={cn(
                 "max-w-full flex-none truncate font-semibold",
                 muted ? "text-fg-muted" : "text-fg",
@@ -111,7 +114,11 @@ function PaneCard({
             </span>
             {meta && (
               // Subtitle yields first: narrow cards truncate subtitle before title.
-              <span data-slot="pane-subtitle" className="min-w-0 truncate text-fg-subtle">
+              <span
+                data-slot="pane-subtitle"
+                data-chrome-paint=""
+                className="min-w-0 truncate text-fg-subtle"
+              >
                 {meta}
               </span>
             )}
@@ -184,6 +191,7 @@ function PaneStatusIcon({ status, offline }: { status: PaneCardStatus; offline: 
     return (
       <CircleX
         data-slot="pane-exited"
+        data-chrome-paint=""
         aria-hidden="true"
         className="size-3 flex-none fill-danger text-surface-ground"
       />
@@ -192,6 +200,7 @@ function PaneStatusIcon({ status, offline }: { status: PaneCardStatus; offline: 
     return (
       <span
         data-slot="pane-lost"
+        data-chrome-paint=""
         aria-hidden="true"
         className="size-2 flex-none rounded-capsule border border-fg-subtle"
       />

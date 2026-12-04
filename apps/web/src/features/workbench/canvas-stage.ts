@@ -1,7 +1,10 @@
 // Single-canvas stage (ADR-0028, SIGO-286): one canvas and one layout engine for the workbench main area, React-free.
 // - The layout engine (pane-layout.ts) computes pane geometry here for all mounted tabs in the window;
-// - In the same relayout pass, it synchronously does three things: writes positions to DOM cards and dividers (pane title bars live inside cards and follow),
-//   hands the complete set of visible-tab pane positions to the single canvas (renderer draws immediately on receipt), and reports each pane's rows/cols to its connection (foreground input-holding terminals resize their PTY immediately).
+// - In the same relayout pass, it synchronously does three things: writes positions to DOM cards and dividers, hands the complete set of visible-tab pane
+//   positions plus their title bar images to the single canvas (renderer draws immediately on receipt), and reports each pane's rows/cols to its connection
+//   (foreground input-holding terminals resize their PTY immediately).
+// - Pane title bars are drawn on the canvas too (SIGO-303, canvas-chrome.ts): the DOM card frame paints at least one frame after the canvas, so title bar ink
+//   left in the DOM trailed the terminal content while dragging; DOM title bars keep layout, semantics, and interaction only.
 // - Background-tab terminals do not resize on every relayout: once rows/cols stay unchanged for ~1 s, they are pre-sized to layout (pane-presize.ts, SIGO-299, ADR-0016
 //   amended 2026-12-03), isomorphic to herdr-app's fit_hidden_tabs.
 // - Relayout triggers: window resize events (at frame start, before layout), stage ResizeObserver (e.g. sidebar collapse), divider dragging (synchronously in pointermove),
@@ -9,12 +12,14 @@
 // Outside the main area (standalone terminal page), panes still keep their own individual canvas.
 import type { LayoutNode } from "@sigo/layout/contract";
 import type {
+  SurfaceChrome,
   SurfacePane,
   TerminalRenderer,
   TerminalRendererSurface,
 } from "@sigo/terminal-renderer/client";
 import type { TerminalGrid } from "@sigo/terminals/contract";
 
+import { CHROME_HEADER_SELECTOR, PaneChromeImage, snapshotChrome } from "./canvas-chrome.ts";
 import {
   PaneInsetsMemory,
   paneChrome,
@@ -166,6 +171,11 @@ class TabTable<K, V> {
     for (const entries of this.#tabs.values()) yield* entries.values();
   }
 
+  *entries(): IterableIterator<[TabKey, K, V]> {
+    for (const [tab, entries] of this.#tabs)
+      for (const [key, value] of entries) yield [tab, key, value];
+  }
+
   clear(): void {
     this.#tabs.clear();
   }
@@ -191,6 +201,16 @@ export class CanvasStage {
   readonly #panes = new TabTable<string, StagePane>();
   readonly #observer: ResizeObserver;
   readonly #insets = new PaneInsetsMemory();
+  /** Title bar images of panes in the presented tab (SIGO-303). */
+  readonly #chrome = new TabTable<string, PaneChromeImage>();
+  /** Per-leaf observers repainting title bar images when title bar content changes (title, status, captions). */
+  readonly #watchers = new Map<HTMLElement, MutationObserver>();
+  /** Theme switches restyle title bars without touching them. */
+  readonly #theme: MutationObserver;
+  /** Pane placements of the last relayout (reused when only title bars repaint). */
+  #placements: SurfacePane[] = [];
+  /** Waiting for (or past) the first frame with title bars: DOM title bar ink hides only once the canvas shows it. */
+  #chromeShown = false;
   /** Most recently measured cell metrics (all panes share the same font size setting). */
   #typicalCell: { width: number; height: number } | undefined;
   #size = { width: 0, height: 0 };
@@ -215,6 +235,13 @@ export class CanvasStage {
     this.#observer = new ResizeObserver(() => this.relayout());
     this.#observer.observe(element);
     window.addEventListener("resize", this.#onResize);
+    this.#theme = new MutationObserver(() => this.#repaintChrome());
+    this.#theme.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class", "style"],
+    });
+    document.fonts?.addEventListener("loadingdone", this.#onFonts);
+    element.addEventListener("transitionend", this.#onTransition);
   }
 
   get surface(): TerminalRendererSurface {
@@ -223,6 +250,18 @@ export class CanvasStage {
 
   /** Window resized: relayout at the start of the frame using the new stage dimensions (one layout read), without waiting for ResizeObserver. */
   readonly #onResize = () => this.relayout(true);
+
+  /** Web fonts finished loading: title bars painted with a fallback font repaint. */
+  readonly #onFonts = () => this.#repaintChrome();
+
+  /**
+   * A title bar color or opacity finished transitioning: the mutation that started it was snapshotted at the transition's start value (under Reduce
+   * Motion every property transitions for 0.01ms, theme switches included), so repaint with the settled value.
+   */
+  readonly #onTransition = (event: TransitionEvent) => {
+    if (!PAINTED_TRANSITION.test(event.propertyName)) return;
+    if (event.target instanceof Element && nearHeader(event.target)) this.#repaintChrome();
+  };
 
   setTab(key: TabKey, tab: StageTab): void {
     const previous = this.#tabs.get(key);
@@ -354,6 +393,7 @@ export class CanvasStage {
       return;
     }
     this.#leaves.set(tab, pane, element);
+    this.#watch(element);
     const rect = this.#tabs.get(tab)?.geometry?.panes.get(pane);
     if (rect) place(element, rect);
   }
@@ -503,13 +543,97 @@ export class CanvasStage {
         if (entry.presize) this.#presize.note(entry, grid, entry.presize);
       }
     }
-    this.#seq = this.#surface.layout({ ...this.#size, panes: placements });
+    this.#placements = placements;
+    this.#seq = this.#present(this.#paintChrome(dpr));
     this.last = {
       seq: this.#seq,
       width: this.#size.width,
       height: this.#size.height,
       panes: placements.length,
     };
+  }
+
+  /**
+   * Watch a leaf for title bar changes (callback refs re-register leaves on every render, so observers are kept per element and pruned once the
+   * element leaves the stage; disconnecting would drop records from the same commit).
+   */
+  #watch(leaf: HTMLElement) {
+    if (this.#watchers.has(leaf)) return;
+    const observer = new MutationObserver((records) => {
+      if (records.some(touchesHeader)) this.#repaintChrome();
+    });
+    observer.observe(leaf, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      // Not `style`: the stage writes leaf positions on every relayout, which already repaints.
+      attributeFilter: ["class", "hidden", "data-state", "data-focused", "data-status"],
+    });
+    this.#watchers.set(leaf, observer);
+  }
+
+  /**
+   * Snapshot and paint the title bars of panes in the presented tab (reads layout, so card positions must already be written); disposes images of
+   * panes no longer presented and observers of leaves no longer on the stage. Returns the chrome placements for this frame.
+   */
+  #paintChrome(dpr: number): SurfaceChrome[] {
+    const chrome: SurfaceChrome[] = [];
+    const used = new Set<PaneChromeImage>();
+    for (const [key, tab] of this.#tabs) {
+      const geometry = tab.geometry;
+      if (!tab.presented || !geometry) continue;
+      for (const [pane, rect] of geometry.panes) {
+        const leaf = this.#leaves.get(key, pane);
+        const header =
+          leaf && !leaf.hidden && leaf.querySelector<HTMLElement>(CHROME_HEADER_SELECTOR);
+        const snapshot = header && snapshotChrome(header, leaf);
+        if (!snapshot) continue;
+        let image = this.#chrome.get(key, pane);
+        if (!image) {
+          image = new PaneChromeImage(this.#surface);
+          this.#chrome.set(key, pane, image);
+        }
+        used.add(image);
+        chrome.push(
+          image.update(snapshot, rect.x + snapshot.offsetX, rect.y + snapshot.offsetY, dpr),
+        );
+      }
+    }
+    for (const [tab, pane, image] of this.#chrome.entries()) {
+      if (used.has(image)) continue;
+      image.dispose();
+      this.#chrome.delete(tab, pane);
+    }
+    const leaves = new Set(this.#leaves.values());
+    for (const [leaf, observer] of this.#watchers) {
+      if (leaves.has(leaf)) continue;
+      observer.disconnect();
+      this.#watchers.delete(leaf);
+    }
+    return chrome;
+  }
+
+  /** Hand this frame to the canvas; once the first frame with title bars is on screen, hide DOM title bar ink in the same task (no frame shows both or neither). */
+  #present(chrome: readonly SurfaceChrome[]): number {
+    const seq = this.#surface.layout({ ...this.#size, panes: this.#placements, chrome });
+    if (chrome.length && !this.#chromeShown) {
+      this.#chromeShown = true;
+      void this.#surface.whenPresented(seq).then(
+        () => {
+          if (!this.#disposed) this.#element.dataset.canvasChrome = "";
+        },
+        () => undefined,
+      );
+    }
+    return seq;
+  }
+
+  /** Title bar content or theme changed without a relayout: repaint title bars against the current geometry. */
+  #repaintChrome() {
+    if (this.#disposed) return;
+    this.#seq = this.#present(this.#paintChrome(window.devicePixelRatio || 1));
+    if (this.last) this.last = { ...this.last, seq: this.#seq };
   }
 
   #placeDivider(tab: TabKey, divider: DividerGeometry) {
@@ -526,7 +650,15 @@ export class CanvasStage {
     if (this.#disposed) return;
     this.#disposed = true;
     window.removeEventListener("resize", this.#onResize);
+    document.fonts?.removeEventListener("loadingdone", this.#onFonts);
+    this.#element.removeEventListener("transitionend", this.#onTransition);
     this.#observer.disconnect();
+    this.#theme.disconnect();
+    for (const observer of this.#watchers.values()) observer.disconnect();
+    this.#watchers.clear();
+    for (const image of this.#chrome.values()) image.dispose();
+    this.#chrome.clear();
+    delete this.#element.dataset.canvasChrome;
     for (const pane of this.#panes.values()) {
       pane.observer.disconnect();
       pane.shifts.disconnect();
@@ -535,6 +667,23 @@ export class CanvasStage {
     this.#presize.dispose();
     this.#surface.dispose();
   }
+}
+
+/** A mutation inside a title bar, or on an ancestor holding one (card focus restyles the title bar surface; a card remounted inside the leaf). */
+/** Transitioned properties a title bar snapshot paints (geometry transitions are followed by relayout, not by repaint). */
+const PAINTED_TRANSITION = /color|opacity|fill|stroke|shadow/;
+
+function touchesHeader(record: MutationRecord): boolean {
+  const target = record.target instanceof Element ? record.target : record.target.parentElement;
+  return target !== null && nearHeader(target);
+}
+
+/** Inside a pane title bar, or an ancestor of one (the card, whose background and radius the title bar backdrop copies). */
+function nearHeader(element: Element): boolean {
+  return (
+    element.closest(CHROME_HEADER_SELECTOR) !== null ||
+    element.querySelector(CHROME_HEADER_SELECTOR) !== null
+  );
 }
 
 function place(element: HTMLElement, rect: Rect) {

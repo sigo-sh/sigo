@@ -236,7 +236,7 @@ export function PaneMenuButton(props: PaneMenuProps) {
         data-pane-menu=""
         className="grid size-6 flex-none place-items-center rounded-capsule border-0 bg-transparent p-0 text-fg-subtle hover:bg-fill-hover data-[state=open]:bg-fill-hover"
       >
-        <Ellipsis className="size-3.5" aria-hidden="true" />
+        <Ellipsis data-chrome-paint="" className="size-3.5" aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" onCloseAutoFocus={keepFocusElsewhere}>
         <PaneMenuItems parts={DROPDOWN} {...props} />

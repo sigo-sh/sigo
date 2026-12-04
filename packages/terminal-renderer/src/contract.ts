@@ -112,6 +112,13 @@ export interface SurfacePlacement {
   readonly originY: number;
 }
 
+/** Where a chrome image (pane title bar, SIGO-303) is drawn on the single canvas this frame: top-left in device pixels; drawn above the panes. */
+export interface SurfaceImagePlacement {
+  readonly image: number;
+  readonly x: number;
+  readonly y: number;
+}
+
 /** Events reported by the renderer module. */
 export type RendererEvent =
   | { readonly kind: "backend"; readonly host: number; readonly backend: RendererBackend }

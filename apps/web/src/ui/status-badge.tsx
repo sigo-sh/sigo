@@ -62,15 +62,16 @@ function StatusDot({ status, variant = "glyph", className, ...props }: StatusDot
     >
       {status === "active" ? (
         // In progress: 6px solid amber-yellow dot with a concentric 6px -> ~15.6px ping wave; Reduce Motion hides the wave and keeps the solid dot.
+        // `data-chrome-paint` marks static ink a single canvas may paint (pane title bars, SIGO-303); the ping animation stays in the DOM.
         <span className="relative grid size-[6px] place-items-center">
           <span
             data-slot="status-ping"
             className="animate-status-ping absolute inset-0 rounded-capsule bg-current opacity-85 motion-reduce:hidden"
           />
-          <span className="relative size-[6px] rounded-capsule bg-current" />
+          <span data-chrome-paint="" className="relative size-[6px] rounded-capsule bg-current" />
         </span>
       ) : (
-        <span className="size-[6px] rounded-capsule bg-current" />
+        <span data-chrome-paint="" className="size-[6px] rounded-capsule bg-current" />
       )}
     </span>
   );

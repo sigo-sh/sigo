@@ -25,6 +25,8 @@ export type {
   RendererOverlay,
 } from "./contract.ts";
 export type {
+  SurfaceChrome,
+  SurfaceImage,
   SurfaceLayout,
   SurfacePane,
   SurfaceRect,
