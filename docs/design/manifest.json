@@ -59,7 +59,7 @@
       "deviations": [
         {
           "what": "0055 new look not implemented",
-          "why": "Boards were changed per decision 0055 to macOS native style (floating sidebar, translucent material, toolbar layout; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
+          "why": "Boards were changed per decision 0055 to macOS native style (toolbar layout; the sidebar is flat per decision 0058 and matches code; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
           "ticket": "SIGO-315"
         }
       ]
@@ -78,7 +78,7 @@
       "deviations": [
         {
           "what": "0055 new look not implemented",
-          "why": "Boards were changed per decision 0055 to macOS native style (floating sidebar, translucent material, toolbar layout; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
+          "why": "Boards were changed per decision 0055 to macOS native style (toolbar layout; the sidebar is flat per decision 0058 and matches code; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
           "ticket": "SIGO-315"
         }
       ]
@@ -157,7 +157,7 @@
         },
         {
           "what": "0055 new look not implemented",
-          "why": "Boards were changed per decision 0055 to macOS native style (floating sidebar, translucent material, toolbar layout; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
+          "why": "Boards were changed per decision 0055 to macOS native style (toolbar layout; the sidebar is flat per decision 0058 and matches code; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
           "ticket": "SIGO-316"
         },
         {
@@ -257,7 +257,7 @@
         },
         {
           "what": "0055 new look not implemented",
-          "why": "Boards were changed per decision 0055 to macOS native style (floating sidebar, translucent material, toolbar layout; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
+          "why": "Boards were changed per decision 0055 to macOS native style (toolbar layout; the sidebar is flat per decision 0058 and matches code; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
           "ticket": "SIGO-316"
         },
         {
@@ -337,7 +337,7 @@
         },
         {
           "what": "0055 new look not implemented",
-          "why": "Boards were changed per decision 0055 to macOS native style (floating sidebar, translucent material, toolbar layout; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
+          "why": "Boards were changed per decision 0055 to macOS native style (toolbar layout; the sidebar is flat per decision 0058 and matches code; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
           "ticket": "SIGO-312"
         }
       ]
@@ -358,7 +358,7 @@
       "deviations": [
         {
           "what": "0055 new look not implemented",
-          "why": "Boards were changed per decision 0055 to macOS native style (floating sidebar, translucent material, toolbar layout; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
+          "why": "Boards were changed per decision 0055 to macOS native style (toolbar layout; the sidebar is flat per decision 0058 and matches code; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
           "ticket": "SIGO-312"
         }
       ]
@@ -395,7 +395,7 @@
         },
         {
           "what": "0055 new look not implemented",
-          "why": "Boards were changed per decision 0055 to macOS native style (floating sidebar, translucent material, toolbar layout; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
+          "why": "Boards were changed per decision 0055 to macOS native style (toolbar layout; the sidebar is flat per decision 0058 and matches code; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
           "ticket": "SIGO-312"
         }
       ]
@@ -416,7 +416,7 @@
       "deviations": [
         {
           "what": "0055 new look not implemented",
-          "why": "Boards were changed per decision 0055 to macOS native style (floating sidebar, translucent material, toolbar layout; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
+          "why": "Boards were changed per decision 0055 to macOS native style (toolbar layout; the sidebar is flat per decision 0058 and matches code; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
           "ticket": "SIGO-312"
         }
       ]
@@ -480,7 +480,7 @@
       "deviations": [
         {
           "what": "0055 new look not implemented",
-          "why": "Boards were changed per decision 0055 to macOS native style (floating sidebar, translucent material, toolbar layout; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
+          "why": "Boards were changed per decision 0055 to macOS native style (toolbar layout; the sidebar is flat per decision 0058 and matches code; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
           "ticket": "SIGO-315"
         },
         {
@@ -545,7 +545,7 @@
         },
         {
           "what": "0055 new look not implemented",
-          "why": "Boards were changed per decision 0055 to macOS native style (floating sidebar, translucent material, toolbar layout; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
+          "why": "Boards were changed per decision 0055 to macOS native style (toolbar layout; the sidebar is flat per decision 0058 and matches code; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
           "ticket": "SIGO-313"
         }
       ]
@@ -585,7 +585,7 @@
         },
         {
           "what": "0055 new look not implemented",
-          "why": "Boards were changed per decision 0055 to macOS native style (floating sidebar, translucent material, toolbar layout; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
+          "why": "Boards were changed per decision 0055 to macOS native style (toolbar layout; the sidebar is flat per decision 0058 and matches code; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
           "ticket": "SIGO-313"
         }
       ]
@@ -2076,7 +2076,7 @@
         },
         {
           "what": "0055 new look not implemented",
-          "why": "Boards were changed per decision 0055 to macOS native style (floating sidebar, translucent material, toolbar layout; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
+          "why": "Boards were changed per decision 0055 to macOS native style (toolbar layout; the sidebar is flat per decision 0058 and matches code; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
           "ticket": "SIGO-312"
         }
       ]
@@ -2135,7 +2135,7 @@
         },
         {
           "what": "0055 new look not implemented",
-          "why": "Boards were changed per decision 0055 to macOS native style (floating sidebar, translucent material, toolbar layout; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
+          "why": "Boards were changed per decision 0055 to macOS native style (toolbar layout; the sidebar is flat per decision 0058 and matches code; radius tiers and capsule controls landed in the component library per decision 0056), but code still has the old look",
           "ticket": "SIGO-312"
         }
       ]

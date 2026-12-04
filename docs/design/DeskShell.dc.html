@@ -17,9 +17,9 @@ body{margin:0}
 </helmet>
 <div class="{{themeClass}}" style="width: 100%; height: 900px; display: flex; background: var(--surface-canvas); color: var(--fg); font-family: var(--font-sans); font-size: 13px; line-height: 18px; overflow: hidden; -webkit-font-smoothing: antialiased">
 
-  <!-- Sidebar: a translucent rounded panel floating inside the window (decision 0055). The macOS desktop uses native vibrancy; the board approximates it with surface-vibrancy plus a CSS blur -->
+  <!-- Sidebar: a flat, full-height rail flush with the window edges, Linear-style (decision 0058). No card, radius, shadow, divider or material; the window ground shows through and the pane cards separate it from the main area. -->
   <sc-if value="{{sidebarOpen}}" hint-placeholder-val="{{ true }}">
-  <aside style="flex: none; width: 280px; height: calc(100% - 16px); margin: 8px 0 8px 8px; box-sizing: border-box; position: relative; z-index: 1; display: flex; flex-direction: column; border-radius: var(--radius-panel); background: var(--surface-vibrancy); backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%); box-shadow: var(--elevation-sidebar); overflow: hidden">
+  <aside style="flex: none; width: 264px; height: 100%; box-sizing: border-box; position: relative; display: flex; flex-direction: column; background: transparent; overflow: hidden">
     <div style="height: 52px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 12px 0 18px">
       <sc-if value="{{isDesktop}}" hint-placeholder-val="{{ true }}">
       <div style="display: flex; gap: 8px" aria-hidden="true">
