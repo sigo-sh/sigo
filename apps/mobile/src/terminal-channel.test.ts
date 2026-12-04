@@ -93,7 +93,7 @@ function environment(...tunnels: FakeTunnel[]) {
     device: vi.fn(async () => ({}) as DeviceSigner),
     join: vi.fn(async () => undefined),
     openRecords: open,
-    lease: () => ({ post: connection.post, openRecords: open }),
+    lease: () => ({ session: null, post: connection.post, openRecords: open }),
   };
   return connection;
 }

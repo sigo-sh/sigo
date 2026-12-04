@@ -52,7 +52,7 @@ function fakeComputer(initial: Approval) {
             });
       return reply(404, { error: "not_found" });
     },
-    lease: () => ({ post: connection.post }),
+    lease: () => ({ session: null, post: connection.post }),
     async join() {
       state.joins += 1;
       state.approval = "pending";

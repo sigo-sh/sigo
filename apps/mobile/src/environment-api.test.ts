@@ -80,7 +80,7 @@ describe("Inbox 写入只在发起时的连接上发送", () => {
             ? response(401, {})
             : response(200, { status: "sent", agent: null });
         },
-        lease: () => ({ post: environment.post }),
+        lease: () => ({ session: null, post: environment.post }),
         join: async () => {
           if (during === "401 后重新接入") reconnect();
         },
@@ -138,7 +138,7 @@ describe("subscribeEnvironment", () => {
         }
         return response(404, { error: "not_found" });
       },
-      lease: () => ({ post: environment.post }),
+      lease: () => ({ session: null, post: environment.post }),
       join,
     };
 
@@ -163,7 +163,7 @@ describe("subscribeEnvironment", () => {
         path === "/api/challenge"
           ? response(200, { challenge: "c".repeat(43) })
           : response(401, { error: "session_required" }),
-      lease: () => ({ post: environment.post }),
+      lease: () => ({ session: null, post: environment.post }),
       join: async () => {
         throw new AccessRefused("device_revoked");
       },

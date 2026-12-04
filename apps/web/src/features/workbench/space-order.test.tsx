@@ -12,7 +12,10 @@ import { useSpaceOrdering } from "./space-order.ts";
 const posts = vi.hoisted(() => [] as { version: number; order: string[] }[]);
 
 vi.mock("../environment/environment-api.ts", () => ({
-  workbenchProof: async () => ({}),
+  workbenchProof: async (client: { api: unknown }) => ({
+    proof: {},
+    lease: { client, api: client.api, session: undefined },
+  }),
 }));
 
 function client(

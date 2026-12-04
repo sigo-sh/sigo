@@ -163,7 +163,7 @@ Local-owner credential ([ADR-0014](../adr/0014-one-environment-service-per-compu
 
 ### `sessionStorage` (tab-scoped)
 
-- `sigo-relay-session:<serviceOrigin>:<environmentId>` → environment AccessSession token (credential; never store in `localStorage`), updated by `relay-api.ts` and `screen-channel.ts` using `relaySessionKey`.
+- `sigo-relay-session:<serviceOrigin>:<environmentId>` → environment AccessSession token (credential; never store in `localStorage`), read and written only through `relaySessionStore` (`remote-connection.ts`), which backs the shared `accessSessionKeeper` (`@sigo/access/client`); proof-bearing requests pin it with a lease and the terminal data channel receives the pinned value in its offer (SIGO-306).
 - `sigo-relay-approval:<serviceOrigin>:<environmentId>` → pending approval `{ code, expiresAt }` (`remote-access.ts`, non-secret); cleared on approval, expiry, cancellation, or trusted connection.
 - `sigo-sign-in-return:<serviceOrigin>` → in-app return path (`account-session.ts`, non-secret); validated and removed after OAuth return.
 

@@ -25,7 +25,10 @@ import {
 const requests = vi.hoisted(() => [] as { coreId: unknown }[]);
 
 vi.mock("../environment/environment-api.ts", () => ({
-  workbenchProof: async () => ({}),
+  workbenchProof: async (client: { api: unknown }) => ({
+    proof: {},
+    lease: { client, api: client.api, session: undefined },
+  }),
 }));
 
 /** Mock computer client: only records coreId from requests. */

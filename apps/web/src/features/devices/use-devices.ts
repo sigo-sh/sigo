@@ -3,9 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
 
 import { loadDeviceKey } from "../environment/device-key.ts";
+import { proveDevice } from "../environment/device-proof.ts";
 import {
   environmentKey,
-  proveDevice,
+  leaseSession,
   type EnvironmentClient,
 } from "../environment/environment-api.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
@@ -18,9 +19,10 @@ async function readNewDevices(client: EnvironmentClient, signal: AbortSignal) {
   const key = await loadDeviceKey(client.keyScope);
   if (!key) return none;
   try {
-    const proof = await proveDevice(client, "devices", key, signal);
+    const lease = leaseSession(client);
+    const proof = await proveDevice(lease, "devices", key, signal);
     const { currentDeviceId, devices, approvals } = trustedDevicesSchema.parse(
-      await client.api.post("/api/devices", { json: proof, signal }).json(),
+      await lease.api.post("/api/devices", { json: proof, signal }).json(),
     );
     return {
       devices: devices.filter(({ id, confirmed }) => !confirmed && id !== currentDeviceId),
@@ -56,16 +58,18 @@ async function act(
   const key = await loadDeviceKey(client.keyScope);
   if (!key) throw new Error("Missing device key.");
   const path = purpose === "approve" || purpose === "deny" ? "approvals" : "devices";
-  await client.api.post(`/api/${path}/${purpose}`, {
-    json: { ...(await proveDevice(client, purpose, key)), deviceId },
+  const lease = leaseSession(client);
+  await lease.api.post(`/api/${path}/${purpose}`, {
+    json: { ...(await proveDevice(lease, purpose, key)), deviceId },
   });
 }
 
 async function changePolicy(client: EnvironmentClient, policy: AccessPolicy) {
   const key = await loadDeviceKey(client.keyScope);
   if (!key) throw new Error("Missing device key.");
-  await client.api.post("/api/policy", {
-    json: { ...(await proveDevice(client, "policy", key)), policy },
+  const lease = leaseSession(client);
+  await lease.api.post("/api/policy", {
+    json: { ...(await proveDevice(lease, "policy", key)), policy },
   });
 }
 

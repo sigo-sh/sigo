@@ -1,4 +1,4 @@
-import type { DeviceSigner, EnvironmentReply } from "@sigo/access/client";
+import type { AccessSessionLease, DeviceSigner, EnvironmentReply } from "@sigo/access/client";
 
 // Mobile-to-environment connection: opens a computer under the account through the Relay (E2E encrypted tunnel).
 // Upper-layer environment APIs (proofs, terminal data channel) only depend on this interface, regardless of transport.
@@ -29,7 +29,7 @@ export interface RecordsTunnel {
  * so fetching a challenge and presenting a proof must share the same lease, unaffected if
  * the active session reconnects elsewhere in the meantime.
  */
-export interface SessionLease {
+export interface SessionLease extends AccessSessionLease {
   post: EnvironmentConnection["post"];
   openRecords?: EnvironmentConnection["openRecords"];
 }

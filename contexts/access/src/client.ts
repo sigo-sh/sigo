@@ -30,6 +30,14 @@ export {
   type JoinOptions,
   type WaitingApproval,
 } from "./client/join.ts";
+export {
+  accessSessionKeeper,
+  memorySessionStore,
+  type AccessSessionKeeper,
+  type AccessSessionKeeperOptions,
+  type AccessSessionLease,
+  type AccessSessionStore,
+} from "./client/session-lease.ts";
 
 // Device-side "Add device" flow (React-free, shared by mobile and Seam 2 tests):
 // Redeem one-time login handoff for an Account session -> read the Environment public key from the

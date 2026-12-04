@@ -16,6 +16,7 @@ import {
   workbenchProof,
   type EnvironmentClient,
 } from "../environment/environment-api.ts";
+import { isEnvironmentSignedOut } from "../environment/environment-projection.ts";
 import {
   localProjectionStreams,
   subscribeProjectionStreams,
@@ -25,10 +26,15 @@ import { useWorkbench } from "../workbench/workbench-context.ts";
 /** Re-subscribe interval after the stream disconnects. */
 const RESUBSCRIBE_MS = 3000;
 
+/** On cold start the Inbox joins a missing session itself (coalesced with the directory join) instead of waiting a resubscribe round; never after sign-out. */
+function inboxJoin(client: EnvironmentClient) {
+  return { join: !isEnvironmentSignedOut(client) };
+}
+
 /** Subscribes to a computer's Inbox stream (NDJSON): includes device proof via Relay, or uses desktop protocol / same-origin `/api` locally. */
 async function* inboxEvents(client: EnvironmentClient, signal: AbortSignal) {
-  const proof = await workbenchProof(client, "inbox", signal);
-  const response = await client.api.post("/api/inbox/stream", {
+  const { proof, lease } = await workbenchProof(client, "inbox", signal, inboxJoin(client));
+  const response = await lease.api.post("/api/inbox/stream", {
     json: proof,
     signal,
   });
@@ -78,9 +84,9 @@ async function followInbox(
       client.target.via === "local" ? subscribeProjectionStreams(() => cycle.abort()) : undefined;
     try {
       if (snapshotOnly) {
-        const proof = await workbenchProof(client, "inbox", reading);
+        const { proof, lease } = await workbenchProof(client, "inbox", reading, inboxJoin(client));
         inbox = terminalInboxSchema.parse(
-          await client.api.post("/api/inbox", { json: proof, signal: reading }).json(),
+          await lease.api.post("/api/inbox", { json: proof, signal: reading }).json(),
         );
         update(inbox);
       } else {
@@ -222,8 +228,8 @@ export async function markInbox(
   signal?: AbortSignal,
 ) {
   const client = computerClient(current, entry.reference.environmentId);
-  const proof = await workbenchProof(client, "inbox", signal);
-  await client.api.post("/api/inbox/mark", {
+  const { proof, lease } = await workbenchProof(client, "inbox", signal);
+  await lease.api.post("/api/inbox/mark", {
     json: { ...proof, mark: { action, entry: inboxEntryIdentity(entry) } },
     ...(signal && { signal }),
   });

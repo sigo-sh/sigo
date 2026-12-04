@@ -17,7 +17,11 @@ import {
 import { HTTPError } from "ky";
 import { useEffect } from "react";
 
-import { workbenchProof, type EnvironmentClient } from "../environment/environment-api.ts";
+import {
+  workbenchProof,
+  type EnvironmentClient,
+  type WorkbenchProof,
+} from "../environment/environment-api.ts";
 import { useLocalProjectionStreams } from "../environment/local-projection-streams.ts";
 
 export { parseLayoutView, type LayoutView };
@@ -119,8 +123,8 @@ export function layoutQuery(
     refetchInterval: enabled ? 5000 : false,
     queryFn: async ({ signal }) => {
       if (!client) throw new Error("Missing computer.");
-      const proof = await workbenchProof(client, "layout-read", signal);
-      const reply = await client.api
+      const { proof, lease } = await workbenchProof(client, "layout-read", signal);
+      const reply = await lease.api
         .post("/api/layout", {
           json: { ...proof, coreId },
           signal,
@@ -162,9 +166,9 @@ export function useLayout(computer: EnvironmentClient | undefined, coreId: strin
           throw new LayoutWriteUnsent(
             "Not connected to the target computer; request was not sent.",
           );
-        let proof: Record<string, unknown>;
+        let proved: WorkbenchProof;
         try {
-          proof = await workbenchProof(computer, "layout-edit");
+          proved = await workbenchProof(computer, "layout-edit");
         } catch (error) {
           if (error instanceof HTTPError) throw error;
           throw new LayoutWriteUnsent(
@@ -173,9 +177,9 @@ export function useLayout(computer: EnvironmentClient | undefined, coreId: strin
           );
         }
         try {
-          const reply = await computer.api
+          const reply = await proved.lease.api
             .post("/api/layout/edit", {
-              json: { ...proof, coreId, version: expected, intent },
+              json: { ...proved.proof, coreId, version: expected, intent },
             })
             .json();
           return layoutReceiptSchema.parse(reply);
@@ -286,10 +290,10 @@ export function useLayoutLiveBatch(
     }
     async function connect() {
       try {
-        const proof = await workbenchProof(client!, "layout-read", controller.signal);
+        const { proof, lease } = await workbenchProof(client!, "layout-read", controller.signal);
         const payload =
           targets.length === 1 ? { ...proof, coreId: targets[0]! } : { ...proof, coreIds: targets };
-        const response = await client!.api.post("/api/layout/watch", {
+        const response = await lease.api.post("/api/layout/watch", {
           json: payload,
           signal: controller.signal,
         });

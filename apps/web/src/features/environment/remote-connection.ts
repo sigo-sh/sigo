@@ -1,3 +1,4 @@
+import type { AccessSessionStore } from "@sigo/access/client";
 import type { DeviceLabel } from "@sigo/access/contract";
 import type { AccountEnvironments, DeviceKey } from "@sigo/relay/contract";
 
@@ -48,6 +49,18 @@ export interface RemoteEnvironment {
 /** sessionStorage key in this tab for the Relay AccessSession (shared by Environment API requests and remote Host channels). */
 export function relaySessionKey({ service, environmentId }: RemoteEnvironment): string {
   return `sigo-relay-session:${service.origin}:${environmentId}`;
+}
+
+/** The Relay AccessSession lives in this tab's sessionStorage so a reload keeps it without a fresh join. */
+export function relaySessionStore(remote: RemoteEnvironment): AccessSessionStore {
+  const key = relaySessionKey(remote);
+  return {
+    read: () => sessionStorage.getItem(key),
+    write(session) {
+      if (session === null) sessionStorage.removeItem(key);
+      else sessionStorage.setItem(key, session);
+    },
+  };
 }
 
 /** Account JWT expires in 15 minutes; refresh early so it does not expire mid-handshake. */

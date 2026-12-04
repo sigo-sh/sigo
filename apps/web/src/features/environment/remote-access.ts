@@ -5,7 +5,8 @@ import { z } from "zod";
 
 import { AccountSessionExpired, GrantRefused } from "../account/account-api.ts";
 import { devicePublicKey } from "./device-key.ts";
-import { proveDevice, type EnvironmentClient } from "./environment-api.ts";
+import { proveDevice } from "./device-proof.ts";
+import type { EnvironmentClient } from "./environment-api.ts";
 import { EnvironmentNotInAccountError, type RemoteEnvironment } from "./remote-connection.ts";
 
 // Remote environment enrollment (ADR-0002 delegated-signing flow): a Trusted device exchanges its key directly for
@@ -86,7 +87,10 @@ export async function readApprovalStatus(client: EnvironmentClient, signal?: Abo
   return approvalStatusSchema.parse(reply);
 }
 
-/** Joins a remote Environment; returns this device's verification code if approval is required, or undefined once enrolled. */
+/**
+ * Joins a remote Environment; returns this device's verification code if approval is required, or undefined once enrolled.
+ * Runs on the client's current session; callers go through `joinSession` so concurrent joins coalesce.
+ */
 export async function joinRemoteEnvironment(
   client: EnvironmentClient,
   key: CryptoKeyPair,

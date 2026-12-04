@@ -134,7 +134,7 @@ function fakeConnection(overrides: Partial<EnvironmentConnection> = {}): Environ
     },
     join: (signal) => joinMock(signal),
     lease() {
-      return { post: (...args) => this.post(...args) };
+      return { session: null, post: (...args) => this.post(...args) };
     },
     ...overrides,
   };

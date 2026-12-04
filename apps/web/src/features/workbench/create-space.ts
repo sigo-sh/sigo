@@ -151,9 +151,9 @@ export async function createSpaceInLayout(
   const { spaceId, paneId } = layoutIds({ id });
   let version = (await queryClient.ensureQueryData(layoutQuery(client, coreId))).version;
   for (let attempt = 0; attempt < 5; attempt++) {
-    const proof = await workbenchProof(client, "layout-edit");
+    const { proof, lease } = await workbenchProof(client, "layout-edit");
     try {
-      const reply = await client.api
+      const reply = await lease.api
         .post("/api/layout/edit", { json: { ...proof, coreId, version, intent } })
         .json();
       const receipt = layoutReceiptSchema.parse(reply);

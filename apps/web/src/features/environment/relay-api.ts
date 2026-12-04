@@ -2,11 +2,14 @@ import { requestThroughRelay } from "@sigo/relay/client";
 import type { TunnelRequest } from "@sigo/relay/contract";
 
 import { pageOrigin } from "../account/page-location.ts";
-import {
-  relaySessionKey,
-  type RemoteConnection,
-  type RemoteEnvironment,
-} from "./remote-connection.ts";
+import type { RemoteConnection, RemoteEnvironment } from "./remote-connection.ts";
+
+/** Which AccessSession a fetch sends, and where session headers from responses go. */
+export interface RelayFetchSession {
+  /** Session sent with each request: the current one, or the session pinned by a lease. */
+  read(): string | null;
+  accept(session: string | null | undefined): void;
+}
 
 /**
  * Remote environment fetch: opens an end-to-end encrypted tunnel via Relay for each `/api/*` request (@sigo/relay/client).
@@ -15,8 +18,8 @@ import {
 export function createRelayFetch(
   { service, environmentId }: RemoteEnvironment,
   connection: RemoteConnection,
+  session: RelayFetchSession,
 ): typeof fetch {
-  const sessionKey = relaySessionKey({ service, environmentId });
   return async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
@@ -31,7 +34,7 @@ export function createRelayFetch(
     const payload: TunnelRequest = {
       path: url.pathname,
       body: await request.text(),
-      session: sessionStorage.getItem(sessionKey),
+      session: session.read(),
     };
     const response = await requestThroughRelay(
       {
@@ -45,8 +48,7 @@ export function createRelayFetch(
       request.signal,
     );
     const { head, body } = response;
-    if (head.session === null) sessionStorage.removeItem(sessionKey);
-    else if (head.session !== undefined) sessionStorage.setItem(sessionKey, head.session);
+    session.accept(head.session);
     const stream = new ReadableStream<Uint8Array<ArrayBuffer>>({
       async pull(controller) {
         try {

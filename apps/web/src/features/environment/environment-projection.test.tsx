@@ -1,9 +1,11 @@
+import { accessSessionKeeper } from "@sigo/access/client";
 import { ENVIRONMENT_STREAM_PATH, type EnvironmentStreamEvent } from "@sigo/environment/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import ky from "ky";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+import { getOrCreateDeviceKey } from "./device-key.ts";
 import type { EnvironmentClient } from "./environment-api.ts";
 import {
   clearEnvironmentSignedOut,
@@ -13,7 +15,11 @@ import {
   resetEnvironmentProjectionStores,
   useEnvironmentProjection,
 } from "./environment-projection.ts";
-import { clearWaitingApproval, loadWaitingApproval } from "./remote-access.ts";
+import {
+  clearWaitingApproval,
+  joinRemoteEnvironment,
+  loadWaitingApproval,
+} from "./remote-access.ts";
 
 vi.mock("./device-key.ts", async () => {
   const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
@@ -132,7 +138,9 @@ function stubRelativeRequest() {
 }
 
 function makeRelayClient(mockFetch: typeof fetch, id = "env-relay-1"): EnvironmentClient {
-  return {
+  // The mock fetch ignores the session, so every lease shares the one API.
+  const api = ky.create({ retry: 0, timeout: false, fetch: mockFetch });
+  const client: EnvironmentClient = {
     target: {
       via: "relay",
       service: new URL("https://relay.example.test"),
@@ -154,7 +162,7 @@ function makeRelayClient(mockFetch: typeof fetch, id = "env-relay-1"): Environme
         label: () => ({ name: "Chrome", kind: "browser" }),
       },
     },
-    api: ky.create({ retry: 0, timeout: false, fetch: mockFetch }),
+    api,
     connection: {
       environment: async () => ({ name: "Lab Mac", publicKey: "pin-1" }),
       pin: async () => "pin-1",
@@ -162,8 +170,16 @@ function makeRelayClient(mockFetch: typeof fetch, id = "env-relay-1"): Environme
       grant: async () => "grant-token",
       label: () => ({ name: "Chrome", kind: "browser" }),
     },
+    session: {
+      keeper: accessSessionKeeper({
+        join: async (signal) =>
+          joinRemoteEnvironment(client, await getOrCreateDeviceKey(client.keyScope), signal),
+      }),
+      api: () => api,
+    },
     keyScope: `device:https://relay.example.test:${id}`,
   };
+  return client;
 }
 
 /**
@@ -215,6 +231,7 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
       target: { via: "local", environmentId: "env-web-1" },
       api: ky.create({ retry: 0, timeout: false, fetch: mockFetch }),
       connection: undefined,
+      session: undefined,
       keyScope: "local",
     };
 
@@ -313,6 +330,7 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
       target: { via: "local", environmentId: "env-browser-local" },
       api: ky.create({ retry: 0, timeout: false, fetch: mockFetch }),
       connection: undefined,
+      session: undefined,
       keyScope: "local",
     };
 
@@ -606,6 +624,7 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
       target: { via: "local", environmentId: "env-probe-inflight" },
       api: ky.create({ retry: 0, fetch: mockFetch }),
       connection: undefined,
+      session: undefined,
       keyScope: "local",
     };
     render(

@@ -17,7 +17,7 @@ const REQUEST: InboxRequest = {
 const ENVIRONMENT: EnvironmentConnection = {
   id: "env",
   post: () => Promise.reject(new Error("卡内回复测试不直接发请求")),
-  lease: () => ({ post: ENVIRONMENT.post }),
+  lease: () => ({ session: null, post: ENVIRONMENT.post }),
   device: async () => undefined,
   join: async () => {},
 };

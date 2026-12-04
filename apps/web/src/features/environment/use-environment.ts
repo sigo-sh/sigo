@@ -12,7 +12,14 @@ import { HTTPError } from "ky";
 
 import { useWorkbench } from "../workbench/workbench-context.ts";
 import { getOrCreateDeviceKey } from "./device-key.ts";
-import { environmentKey, proveDevice, type EnvironmentClient } from "./environment-api.ts";
+import { proveDevice } from "./device-proof.ts";
+import {
+  environmentKey,
+  joinSession,
+  leaseSession,
+  type EnvironmentClient,
+  type EnvironmentLease,
+} from "./environment-api.ts";
 import {
   clearEnvironmentSignedOut,
   getCachedEnvironmentProjection,
@@ -25,7 +32,6 @@ import {
 } from "./environment-projection.ts";
 import {
   clearWaitingApproval,
-  joinRemoteEnvironment,
   loadWaitingApproval,
   readApprovalStatus,
   remoteRefusal,
@@ -36,18 +42,18 @@ import {
 const APPROVAL_POLL_MS = 2_000;
 
 async function readEnvironment(
-  client: EnvironmentClient,
+  lease: EnvironmentLease,
   view: "terminals" | "devices",
   key: CryptoKeyPair,
   signal: AbortSignal,
 ) {
   if (view === "devices") {
-    const proof = await proveDevice(client, "devices", key, signal);
-    const reply = await client.api.post("/api/devices", { json: proof, signal }).json();
+    const proof = await proveDevice(lease, "devices", key, signal);
+    const reply = await lease.api.post("/api/devices", { json: proof, signal }).json();
     return { kind: "devices", devices: trustedDevicesSchema.parse(reply) } as const;
   }
-  const proof = await proveDevice(client, "directory", key, signal);
-  const reply = await client.api.post("/api/terminals", { json: proof, signal }).json();
+  const proof = await proveDevice(lease, "directory", key, signal);
+  const reply = await lease.api.post("/api/terminals", { json: proof, signal }).json();
   return { kind: "directory", directory: terminalDirectorySchema.parse(reply) } as const;
 }
 
@@ -73,8 +79,9 @@ export async function readRemoteEnvironment(
   const remote = client.target;
   if (remote.via !== "relay") throw new Error("Missing remote environment.");
   const key = await getOrCreateDeviceKey(client.keyScope);
+  const lease = leaseSession(client);
   try {
-    return await readEnvironment(client, view, key, signal);
+    return await readEnvironment(lease, view, key, signal);
   } catch (error) {
     const reason = remoteRefusal(error);
     if (reason) return { kind: "refused", reason } as const;
@@ -85,7 +92,7 @@ export async function readRemoteEnvironment(
     const status = await readApprovalStatus(client, signal);
     if (status.state === "approved") {
       clearWaitingApproval(remote);
-      return readEnvironment(client, view, key, signal);
+      return readEnvironment(leaseSession(client), view, key, signal);
     }
     if (status.state === "pending")
       return waitingForApproval(client, { ...waiting, expiresAt: status.expiresAt });
@@ -94,14 +101,14 @@ export async function readRemoteEnvironment(
   }
   let joined: WaitingApproval | undefined;
   try {
-    joined = await joinRemoteEnvironment(client, key, signal);
+    joined = await joinSession(client, signal, lease);
   } catch (error) {
     const reason = remoteRefusal(error);
     if (reason) return { kind: "refused", reason } as const;
     throw error;
   }
   if (joined) return waitingForApproval(client, joined);
-  return readEnvironment(client, view, key, signal);
+  return readEnvironment(leaseSession(client), view, key, signal);
 }
 
 /**
@@ -256,7 +263,7 @@ export function useEnvironmentActions(view: "terminals" | "devices") {
   const queryKey = useEnvironmentKey(view);
   const authorize = useMutation({
     mutationFn: async () => {
-      await joinRemoteEnvironment(computer, await getOrCreateDeviceKey(computer.keyScope));
+      await joinSession(computer);
     },
     onSuccess: async () => {
       clearEnvironmentSignedOut(computer);

@@ -17,7 +17,14 @@ import { HTTPError } from "ky";
 import { useEffect, useSyncExternalStore } from "react";
 
 import { getOrCreateDeviceKey } from "./device-key.ts";
-import { environmentKey, proveDevice, type EnvironmentClient } from "./environment-api.ts";
+import { proveDevice } from "./device-proof.ts";
+import {
+  environmentKey,
+  joinSession,
+  leaseSession,
+  type EnvironmentClient,
+  type EnvironmentLease,
+} from "./environment-api.ts";
 import {
   startLocalStreamCoordinator,
   supportsLocalStreamCoordinator,
@@ -26,7 +33,6 @@ import {
 } from "./local-stream-leader.ts";
 import {
   clearWaitingApproval,
-  joinRemoteEnvironment,
   loadWaitingApproval,
   readApprovalStatus,
   remoteRefusal,
@@ -249,8 +255,9 @@ type RelayJoinOutcome =
 
 async function resolveRelayAccess(
   client: EnvironmentClient,
-  key: CryptoKeyPair,
   signal: AbortSignal,
+  /** Lease the rejected stream request used: skip joining when another join already replaced its session. */
+  stale: EnvironmentLease,
 ): Promise<RelayJoinOutcome> {
   const remote = client.target;
   if (remote.via !== "relay" || !client.connection) {
@@ -278,7 +285,7 @@ async function resolveRelayAccess(
     clearWaitingApproval(remote);
   }
   try {
-    const pending = await joinRemoteEnvironment(client, key, signal);
+    const pending = await joinSession(client, signal, stale);
     if (pending) {
       const { name } = await client.connection.environment();
       return { kind: "approval", waiting: pending, environmentName: name };
@@ -328,14 +335,15 @@ function setLocalUnauthorized(store: ProjectionStore, error: unknown): void {
 }
 
 async function openProjectionStream(
-  client: EnvironmentClient,
+  lease: EnvironmentLease,
   signal: AbortSignal,
 ): Promise<ReadableStream<Uint8Array<ArrayBuffer>>> {
+  const { client } = lease;
   const proof =
     client.target.via === "relay"
-      ? await proveDevice(client, "directory", await getOrCreateDeviceKey(client.keyScope), signal)
+      ? await proveDevice(lease, "directory", await getOrCreateDeviceKey(client.keyScope), signal)
       : {};
-  const response = await client.api.post(ENVIRONMENT_STREAM_PATH, {
+  const response = await lease.api.post(ENVIRONMENT_STREAM_PATH, {
     json: proof,
     signal,
     timeout: false,
@@ -376,6 +384,8 @@ async function followProjection(store: ProjectionStore, signal: AbortSignal): Pr
     const cycle = new AbortController();
     store.activeCycle = cycle;
     const reading = AbortSignal.any([signal, cycle.signal]);
+    // Directory challenge and stream share one session; a 401 on it only rejoins if that session is still current.
+    const lease = leaseSession(client);
 
     let resyncImmediate = false;
     let streamClosedCleanly = false;
@@ -383,7 +393,7 @@ async function followProjection(store: ProjectionStore, signal: AbortSignal): Pr
       store.dialing = true;
       let body: ReadableStream<Uint8Array<ArrayBuffer>>;
       try {
-        body = await openProjectionStream(client, reading);
+        body = await openProjectionStream(lease, reading);
       } finally {
         store.dialing = false;
       }
@@ -450,7 +460,7 @@ async function followProjection(store: ProjectionStore, signal: AbortSignal): Pr
             setRefused(store, "grant_rejected", failure);
             return;
           }
-          const outcome = await handleRelayUnauthorized(store, client, signal, cycle.signal);
+          const outcome = await handleRelayUnauthorized(store, lease, signal, cycle.signal);
           if (signal.aborted) return;
           if (cycle.signal.aborted) continue;
           if (outcome === "stop") return;
@@ -528,7 +538,7 @@ async function followProjection(store: ProjectionStore, signal: AbortSignal): Pr
 
 async function handleRelayUnauthorized(
   store: ProjectionStore,
-  client: EnvironmentClient,
+  stale: EnvironmentLease,
   signal: AbortSignal,
   cycleSignal: AbortSignal,
 ): Promise<
@@ -537,8 +547,7 @@ async function handleRelayUnauthorized(
   const reading = AbortSignal.any([signal, cycleSignal]);
   updateStore(store, (current) => ({ ...current, renewing: true }));
   try {
-    const key = await getOrCreateDeviceKey(client.keyScope);
-    const outcome = await resolveRelayAccess(client, key, reading);
+    const outcome = await resolveRelayAccess(stale.client, reading, stale);
     if (reading.aborted) return "stop";
     if (outcome.kind === "refused") {
       setRefused(store, outcome.reason, null);
