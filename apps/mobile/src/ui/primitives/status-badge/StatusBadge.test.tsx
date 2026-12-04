@@ -6,6 +6,16 @@ import { paletteFor } from "../../../platform/theme/palette.ts";
 import { STATUS_LABEL, StatusDot, StatusLabel, statusColor, type Status } from "./StatusBadge.tsx";
 
 vi.mock("react-native", () => ({ Text: "Text", View: "View" }));
+vi.mock("react-native-reanimated", () => ({
+  default: { View: "View" },
+  Easing: { bezier: () => () => 0 },
+  cancelAnimation: () => {},
+  useAnimatedStyle: () => ({}),
+  useReducedMotion: () => false,
+  useSharedValue: (value: number) => ({ value }),
+  withRepeat: (value: unknown) => value,
+  withTiming: (value: unknown) => value,
+}));
 
 const STATUSES: Status[] = ["attention", "active", "done", "idle"];
 

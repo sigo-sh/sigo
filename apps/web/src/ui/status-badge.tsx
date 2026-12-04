@@ -59,47 +59,36 @@ function StatusDot({ status, variant = "glyph", className, ...props }: StatusDot
       className={cn("grid h-4.5 w-4 flex-none place-items-center", TONE[status], className)}
       {...props}
     >
-      <svg width="14" height="14" viewBox="0 0 16 16">
-        {status === "attention" && (
-          <>
-            <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.6" />
-            <circle cx="8" cy="8" r="2.6" fill="currentColor" />
-          </>
-        )}
-        {status === "active" && (
-          <>
-            <circle
-              cx="8"
-              cy="8"
-              r="6"
-              fill="none"
-              className="stroke-line-hair"
-              strokeWidth="1.6"
-            />
-            <path
-              d="M8 2a6 6 0 0 1 6 6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-            />
-          </>
-        )}
-        {status === "done" && (
-          <>
-            <circle cx="8" cy="8" r="6.5" fill="currentColor" />
-            <path
-              d="M5.3 8.2l1.8 1.8 3.6-3.8"
-              fill="none"
-              className="stroke-surface-canvas"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </>
-        )}
-        {status === "idle" && <circle cx="8" cy="8" r="3" fill="currentColor" />}
-      </svg>
+      {status === "active" ? (
+        // In progress: solid dot with a Tailwind `animate-ping` ring. Reduce Motion stops the loop at its end state (ring invisible, dot kept).
+        <span className="relative flex size-1.5">
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-current opacity-75" />
+          <span className="relative inline-flex size-1.5 rounded-full bg-current" />
+        </span>
+      ) : (
+        <svg width="14" height="14" viewBox="0 0 16 16">
+          {status === "attention" && (
+            <>
+              <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.6" />
+              <circle cx="8" cy="8" r="2.6" fill="currentColor" />
+            </>
+          )}
+          {status === "done" && (
+            <>
+              <circle cx="8" cy="8" r="6.5" fill="currentColor" />
+              <path
+                d="M5.3 8.2l1.8 1.8 3.6-3.8"
+                fill="none"
+                className="stroke-surface-canvas"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </>
+          )}
+          {status === "idle" && <circle cx="8" cy="8" r="3" fill="currentColor" />}
+        </svg>
+      )}
     </span>
   );
 }

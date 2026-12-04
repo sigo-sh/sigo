@@ -1,6 +1,16 @@
 // Four-state status badge: status dot + status label. Values match web (Needs you / In progress / Done / Idle);
 // colors come from dedicated design-tokens status-* slots, with platform differences handled in token mode rather than here.
+import { useEffect } from "react";
 import { Text, View } from "react-native";
+import Animated, {
+  Easing,
+  cancelAnimation,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated";
 
 import type { ThemeColorKey } from "../../../platform/theme/palette.ts";
 
@@ -32,6 +42,44 @@ export function statusColor(status: Status): ThemeColorKey {
 
 const DOT_SIZE = { sm: "h-[6px] w-[6px]", md: "h-[8px] w-[8px]" } as const;
 
+/** Ping loop matching Tailwind `animate-ping`: 1s, scale 1 -> 2 while fading 0.75 -> 0, curve cubic-bezier(0, 0, 0.2, 1). */
+const PING_DURATION = 1000;
+const PING_EASING = Easing.bezier(0, 0, 0.2, 1);
+
+/** Ring that pings outward behind the solid dot; only used for the `active` (In progress) status. */
+function PingRing({ bgClass, size }: { bgClass: string; size: keyof typeof DOT_SIZE }) {
+  const progress = useSharedValue(0);
+  const reduceMotion = useReducedMotion();
+
+  useEffect(() => {
+    if (reduceMotion) {
+      // Reduce Motion: stop the loop with the ring invisible, leaving the solid dot.
+      cancelAnimation(progress);
+      progress.value = 1;
+      return;
+    }
+    progress.value = withRepeat(
+      withTiming(1, { duration: PING_DURATION, easing: PING_EASING }),
+      -1,
+      false,
+    );
+    return () => cancelAnimation(progress);
+  }, [progress, reduceMotion]);
+
+  const ringStyle = useAnimatedStyle(() => ({
+    opacity: 0.75 * (1 - progress.value),
+    transform: [{ scale: 1 + progress.value }],
+  }));
+
+  return (
+    <Animated.View
+      accessible={false}
+      className={`absolute rounded-full ${DOT_SIZE[size]} ${bgClass}`}
+      style={ringStyle}
+    />
+  );
+}
+
 /** Decorative status dot; screen-reader text is composed by the containing row. */
 export function StatusDot({
   status,
@@ -40,12 +88,23 @@ export function StatusDot({
   status: Status;
   size?: keyof typeof DOT_SIZE;
 }) {
+  if (status !== "active")
+    return (
+      <View
+        accessible={false}
+        testID={`status-dot-${status}`}
+        className={`rounded-full ${DOT_SIZE[size]} ${STATUS_TOKEN[status].bg}`}
+      />
+    );
   return (
-    <View
-      accessible={false}
-      testID={`status-dot-${status}`}
-      className={`rounded-full ${DOT_SIZE[size]} ${STATUS_TOKEN[status].bg}`}
-    />
+    <View className={`items-center justify-center ${DOT_SIZE[size]}`}>
+      <PingRing bgClass={STATUS_TOKEN[status].bg} size={size} />
+      <View
+        accessible={false}
+        testID={`status-dot-${status}`}
+        className={`rounded-full ${DOT_SIZE[size]} ${STATUS_TOKEN[status].bg}`}
+      />
+    </View>
   );
 }
 
