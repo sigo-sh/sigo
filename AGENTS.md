@@ -6,7 +6,7 @@ This guide applies to all open-source contributors and AI coding agents working 
 
 ## Language & Terminology
 
-- All new or modified code, comments, tests, commit messages, pull requests, and documentation must be written in **English**.
+- All new or modified code, comments, tests, commit messages, pull requests, and documentation must be written in **English** with ASCII punctuation—even when conversing with a user in another language. `sigo/english-comments` enforces English-only comments (forbidding CJK characters and CJK/full-width punctuation such as `，。：（）「」`) in `pnpm lint` / `pnpm check`; use `// oxlint-disable-next-line sigo/english-comments -- <English reason>` only when a comment genuinely needs an explicit CJK example.
 - Follow the canonical product and architecture vocabulary in [GLOSSARY.md](./GLOSSARY.md) and [ADR-0029](./docs/adr/0029-english-only-product-and-terminology.md):
   - Use **`Environment`** in architecture, domain, API, and cloud concepts; use **`Computer`** in user-facing UI (`My computers`, `This computer`, `Add computer`, `Computer offline`).
   - Use **`Machine target`** in code/docs and **`Remote machine`** in user-facing UI for `hc machine` targets.

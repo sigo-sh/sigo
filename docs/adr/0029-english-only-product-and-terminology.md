@@ -20,12 +20,12 @@ Sigo was developed initially in Simplified Chinese across its web, desktop, mobi
   - Runtime date/time formatting normalizes to `en-US` (preserving `hour12: false` where 24-hour timestamps are expected) so English UI never mixes localized tokens; Gallery and design-render baselines standardize on `en-US` and `UTC` with regenerated snapshots.
   - Control-flow checks on formatted relative-time strings (such as matching `"刚刚"`) are replaced with structured numeric checks; persisted user/device names in `access.sqlite` are left unmigrated while new fallback labels switch to English.
 - **Guardrails against regressions while protecting CJK capability.**
-  - Invert the `sigo/ui-copy` oxlint rule so it prevents CJK copy from creeping back into non-test UI code (with explicit exemptions for font warmup and CJK utilities), and move CI test filters from Chinese `--grep` strings to stable English tags.
+  - Invert the `sigo/ui-copy` oxlint rule so it prevents CJK copy from creeping back into non-test UI code (with explicit exemptions for font warmup and CJK utilities), add `sigo/english-comments` to reject CJK characters and CJK/full-width punctuation in code comments across the repository (using `// oxlint-disable-next-line sigo/english-comments -- <reason>` only for rare intentional CJK examples), and move CI test filters from Chinese `--grep` strings to stable English tags.
   - Explicitly preserve the ~21 technical CJK wide-character, IME composition, selection, and UTF-8 tests as Chinese test data—only their descriptions/comments move to English.
 - **Open-source repository hygiene and maintainer workflow boundary.**
   - Public docs (`README.md`, `GLOSSARY.md`, `docs/domain-model.md`, `docs/self-host.md`, `docs/adr/`, `docs/design/`, `docs/prototypes/`, `CONTRIBUTING.md`, `SECURITY.md`) and `AGENTS.md` become English and neutral for all contributors; personal agent preferences move to local user config, and internal migration artifacts (`.codex/config.toml`, `Berth` migration inventory/audit, personal filesystem paths, private canvas URLs, obsolete `docs/specs/` slices) are removed or sanitized.
   - The Multica ticket workflow (`tooling/ticket/`, ticket skills, and ticket docs) remains in the repository as an explicitly labeled **maintainer-only workflow** (external contributors use GitHub Issues/PRs). Its docs and CLI output move to English while its parsers stay compatible with legacy Chinese ticket headers; generic check orchestration (`pnpm check`) is decoupled from `tooling/ticket/`.
-  - Git history is preserved intact (no rebase/rewrite). Bulk mechanical translation commits are recorded in `.git-blame-ignore-revs`. Existing source comments and unaffected unit-test titles migrate incrementally under a "new/touched code in English" rule rather than blocking the open-source release.
+  - Git history is preserved intact (no rebase/rewrite). Bulk mechanical translation commits are recorded in `.git-blame-ignore-revs`. Existing source comments across JS/TS and non-JS code/config files have been translated to English and are guarded by `sigo/english-comments`; unaffected legacy unit-test titles continue migrating incrementally under the "new/touched code in English" rule.
 
 ## Considered Options
 
@@ -35,7 +35,7 @@ Sigo was developed initially in Simplified Chinese across its web, desktop, mobi
 
 ## Consequences
 
-- Contributors have one unambiguous vocabulary across `GLOSSARY.md`, design boards, UI, and docs, and `sigo/ui-copy` catches accidental non-English UI regressions automatically.
+- Contributors have one unambiguous vocabulary across `GLOSSARY.md`, design boards, UI, and docs; `sigo/ui-copy` catches non-English UI regressions and `sigo/english-comments` catches non-English comments or CJK/full-width punctuation automatically in `pnpm lint` / `pnpm check`.
 - Changing Gallery baselines to `en-US` / `UTC` requires regenerating all 332 tracked Gallery snapshots (macOS and Linux).
 - The legacy Chinese placeholder in `sealedPushMessageSchema` must be retained until older Companions and Relay Workers are upgraded, after which it can be removed in a small cleanup PR.
-- Legacy Chinese comments in untouched files will coexist temporarily until touched or cleaned up in a dedicated post-release pass.
+- Legacy Chinese code comments have been translated to English and are prevented from regressing by `sigo/english-comments`; unaffected legacy unit-test titles remain until touched or cleaned up in a separate pass.

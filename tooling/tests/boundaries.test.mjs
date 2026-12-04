@@ -39,7 +39,7 @@ test("桌面主进程不依赖环境服务端入口，只有托管 Companion 的
     "@sigo/notifications/server",
     "@sigo/companion/workbench",
     "@sigo/companion/daemon",
-    // 环境身份与账号链接也属于环境：主进程经本机主人 API 问 Companion（SIGO-158 review S1）。
+    // Environment identity and account linking belong to environment: main process asks Companion via local owner API (SIGO-158 review S1).
     "@sigo/environment/server",
   ])
     assert.ok(checkBoundary(root, main, specifier), specifier);
@@ -81,10 +81,10 @@ test("视觉值回退门：一份范围表覆盖 web 与 mobile 壳", async () =
     visualShellOf(root, resolve(root, "apps/web/src/features/settings/settings-dialog.tsx")),
     "web",
   );
-  // 合并前 web 的 .ts 只有 hex 规则管，现在同一范围。
+  // Before merge, web `.ts` was covered only by the hex rule; now both share one scope.
   assert.equal(visualShellOf(root, resolve(root, "apps/web/src/terminal-theme.ts")), "web");
   assert.equal(visualShellOf(root, resolve(root, "apps/mobile/src/app/home.tsx")), "mobile");
-  // 组件库、生成产物、测试、styles.css 与壳以外的包都不在范围内。
+  // Component library, generated artifacts, tests, styles.css, and packages outside shells are excluded.
   assert.equal(visualShellOf(root, resolve(root, "apps/web/src/ui/tabs.tsx")), null);
   assert.equal(visualShellOf(root, resolve(root, "apps/web/src/styles.css")), null);
   assert.equal(visualShellOf(root, resolve(root, "apps/web/src/app.test.tsx")), null);
@@ -121,7 +121,7 @@ test("web 壳不写 px 任意值类名，也不在样式对象里写 px 值", as
   assert.ok(shellVisualLiteral(root, web, "text-[13px] font-medium"));
   assert.ok(shellVisualLiteral(root, web, "w-[calc(100%-12px)]"));
   assert.equal(shellVisualLiteral(root, web, "text-body gap-2 tracking-[0.12em]"), null);
-  // mobile 的 NativeWind 布局任意值不在范围内。
+  // NativeWind layout arbitrary values in mobile are outside scope.
   assert.equal(shellVisualLiteral(root, mobile, "h-[52px] w-full"), null);
   // style={{ width: "12px" }}
   assert.ok(shellVisualProperty("web", "width", "12px"));
@@ -136,12 +136,12 @@ test("壳样式对象的字号键：web 拦写死的数字，mobile 一律走字
   assert.ok(shellVisualProperty("web", "fontSize", 13));
   assert.ok(shellVisualProperty("web", "lineHeight", 1.5));
   assert.equal(shellVisualProperty("web", "fontSize", undefined), null);
-  // 图标 size={18} 这类尺寸不在范围内。
+  // Icon dimensions such as size={18} are outside scope.
   assert.equal(shellVisualProperty("web", "size", 18), null);
   assert.ok(shellVisualProperty("mobile", "fontSize", 15));
   assert.ok(shellVisualProperty("mobile", "lineHeight", 20));
   assert.ok(shellVisualProperty("mobile", "letterSpacing", undefined));
-  // fontWeight 不是视觉 token 值。
+  // fontWeight is not a visual token value.
   assert.equal(shellVisualProperty("mobile", "fontWeight", "600"), null);
   assert.equal(shellVisualProperty("mobile", "size", 18), null);
 });
@@ -159,7 +159,7 @@ test("motion 只经 web 的 ui/motion 入口导入，mobile 不用 motion", asyn
   assert.match(motionImportViolation(root, mobile, "motion/react"), /reanimated/);
   assert.equal(motionImportViolation(root, entry, "motion/react"), null);
   assert.equal(motionImportViolation(root, shell, "./ui/motion/index.ts"), null);
-  // 名字以 motion 开头的别的包不拦。
+  // Other packages whose names start with "motion" are not blocked.
   assert.equal(motionImportViolation(root, shell, "motionless"), null);
 });
 
@@ -281,4 +281,49 @@ test("sigo/ui-copy enforces English-only UI copy across Web and Mobile (SIGO-337
   });
   assert.deepEqual(Object.keys(exemptListeners), []);
   assert.deepEqual(exemptReported, []);
+});
+
+test("sigo/english-comments forbids CJK characters and full-width punctuation in comments (ADR-0029)", async () => {
+  const { default: plugin, englishCommentViolation } = await import("../oxlint-plugin-sigo.mjs");
+
+  // English comments and standard ASCII / non-CJK typographic symbols pass.
+  for (const comment of [
+    " Keep terminal alive while pane is closed.",
+    " oxlint-disable-next-line sigo/english-comments -- CJK width example",
+    " Arrow -> and em-dash — plus ellipsis… and shortcut ⌘J",
+    " ",
+    "",
+  ]) {
+    assert.equal(englishCommentViolation(comment), null, comment);
+  }
+
+  // CJK ideographs and CJK/full-width punctuation are rejected.
+  for (const comment of [
+    " 中文注释",
+    " English with full-width comma，oops",
+    " English with full-width colon：oops",
+    " English with CJK brackets 「test」",
+    " English with full-width parens （note）",
+    " oxlint-disable-next-line sigo/ui-copy -- 中文原因",
+  ]) {
+    assert.ok(englishCommentViolation(comment), `should reject: ${comment}`);
+  }
+
+  // AST rule visitor reports each offending comment at its location.
+  const reported = [];
+  const comments = [
+    { value: " Clean English comment", loc: { start: { line: 1, column: 0 } } },
+    { value: " 这里有中文", loc: { start: { line: 2, column: 0 } } },
+    { value: " Full-width colon：here", loc: { start: { line: 3, column: 0 } } },
+  ];
+  const listeners = plugin.rules["english-comments"].create({
+    sourceCode: { getAllComments: () => comments },
+    report: (issue) => reported.push(issue),
+  });
+  listeners.Program();
+  assert.equal(reported.length, 2);
+  assert.deepEqual(
+    reported.map((item) => item.loc.start.line),
+    [2, 3],
+  );
 });

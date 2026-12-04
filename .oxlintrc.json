@@ -34,27 +34,31 @@
     ".claude/**"
   ],
   "rules": {
-    // 关闭原因：外部输入断言由 coding-standards 的 zod 收窄规则约束；本规则同时拦截库互操作与元组收窄，误报远多于真问题。
+    // Disabled: external input narrowing is enforced by coding-standards Zod rules; this rule
+    // triggers too many false positives on library interop and tuple narrowing.
     "typescript/no-unsafe-type-assertion": "off",
-    // 关闭原因：额外依赖是有意的重连/重试触发器（如 attempt）；缺失依赖仍由 react/exhaustive-deps 拦截。
+    // Disabled: extra dependencies are intentional reconnect/retry triggers (e.g. `attempt`);
+    // missing dependencies are still caught by react/exhaustive-deps.
     "react/exhaustive-effect-dependencies": "off",
-    // 关闭原因：effect 按条件返回清理函数是 React 惯用写法；函数返回路径由 TS 类型检查约束。
+    // Disabled: conditionally returning a cleanup function from an effect is idiomatic React;
+    // return paths are checked by TypeScript.
     "typescript/consistent-return": "off",
-    // 关闭原因：CSS、react-native-gesture-handler 等副作用导入是必需的入口初始化。
+    // Disabled: side-effect imports such as CSS and react-native-gesture-handler are required for setup.
     "import/no-unassigned-import": "off",
-    // 关闭原因：误报 RNGH/Reanimated 的 Gesture.Pan() 等构建器 API，它们不是组件。
+    // Disabled: false positives on RNGH/Reanimated builder APIs like Gesture.Pan() which are not components.
     "react/capitalized-calls": "off",
-    // 关闭原因：Reanimated 文档用法就是 Animated.createAnimatedComponent，默认导出即命名空间。
+    // Disabled: Animated.createAnimatedComponent is documented Reanimated usage where default export is a namespace.
     "import/no-named-as-default-member": "off",
-    // 关闭原因：web 启用 React Compiler，Provider 的 value 对象已被自动记忆化。
+    // Disabled: React Compiler automatically memoizes Provider value objects on web.
     "react/jsx-no-constructed-context-values": "off",
-    // 关闭原因：传给 DayPicker components 的内联组件由 React Compiler 记忆化，引用稳定。
+    // Disabled: inline components passed to DayPicker `components` are memoized by React Compiler.
     "react/no-unstable-nested-components": "off",
-    // 关闭原因：遮蔽集中在回调参数（current、event 等），严格 TS 与 noUnusedLocals 兜底，改名只增噪音。
+    // Disabled: shadowing occurs mainly on callback params (`current`, `event`); strict TS and noUnusedLocals cover bugs.
     "eslint/no-shadow": "off",
-    // 关闭原因：排序对象都是 map/keys 新建的数组，不会改到共享状态；toSorted 在 Hermes 上的支持未统一核实。
+    // Disabled: sorted arrays are freshly constructed via map/keys; `toSorted` support on Hermes is unverified.
     "unicorn/no-array-sort": "off",
-    // 同步回调的 act() 也返回 thenable，测试里按惯例不 await；其余未处理的 Promise 仍报错。
+    // Synchronous `act()` callbacks return a thenable and are conventionally not awaited in tests;
+    // other unhandled promises still error.
     "typescript/no-floating-promises": [
       "error",
       {
@@ -66,30 +70,33 @@
     ],
     "sigo/boundaries": "error",
     "sigo/disable-reason": "error",
-    // 壳代码禁字面色值和写死的字号，web 另禁 px 值；范围表见插件。styles.css 的 px 留给 Main 重构，不在此规则内。
+    // Forbid CJK characters and CJK/full-width punctuation in code comments (ADR-0029).
+    "sigo/english-comments": "error",
+    // Forbid literal colors and hardcoded font sizes in shell code (plus px on web); see plugin scope table.
+    // Legacy px values in styles.css are cleaned up with Main workbench board rebuild and are outside this rule.
     "sigo/shell-visual-literal": "error",
-    // motion 只经 apps/web/src/ui/motion 入口，transition 不写时序字面量（ADR-0010）。
+    // Motion must enter through apps/web/src/ui/motion and avoid literal timing values in transitions (ADR-0010).
     "sigo/motion": "error",
     // Contract phase (ADR-0029 / SIGO-337): forbid CJK characters in non-test Web/Mobile UI copy (font-warmup exempted in plugin).
     "sigo/ui-copy": "error",
-    // 可机检的设计决策（docs/design/decisions 0008、0009、0023、0019），范围与豁免见 tooling/design-decision-rules.mjs。
+    // Machine-checkable design decisions (docs/design/decisions 0008, 0009, 0023, 0019); see tooling/design-decision-rules.mjs.
     "sigo/blue-in-progress-only": "error",
     "sigo/no-unread-dot": "error",
     "sigo/no-dim-unfocused-pane": "error",
     "sigo/no-emoji-icon": "error",
     "react/exhaustive-deps": "error",
-    // 关闭原因：web/mobile 都用 react-jsx 自动运行时，不需要 React 在作用域内。
+    // Disabled: web and mobile use the automatic react-jsx runtime without React in scope.
     "react/react-in-jsx-scope": "off",
-    // 关闭原因：vi.fn() 的类型由被替换的函数签名推断，强制写泛型只增加噪音。
+    // Disabled: `vi.fn()` types are inferred from mocked signatures; explicit generics add noise.
     "vitest/require-mock-type-parameters": "off",
-    // 关闭原因：终端字节、迁移、重试都要求按顺序串行 await（见 docs/agents/react-diagnostics.md）。
+    // Disabled: terminal byte streams, migrations, and retries require sequential awaits (see docs/agents/react-diagnostics.md).
     "eslint/no-await-in-loop": "off",
-    // 关闭原因：__dirname、__DEV__、__BUNDLE_START_TIME__ 等运行时约定名称合法。
+    // Disabled: runtime convention names like `__dirname`, `__DEV__`, and `__BUNDLE_START_TIME__` are valid.
     "eslint/no-underscore-dangle": "off"
   },
   "overrides": [
     {
-      // 服务端运行时直接接触网络、存储和 core 回复，断言必须改成 schema 收窄。
+      // Server runtimes handle untrusted network, storage, and core replies directly; narrow with schemas instead of assertions.
       "files": [
         "apps/relay/src/**",
         "apps/companion/src/**",
@@ -100,16 +107,16 @@
       "rules": { "typescript/no-unsafe-type-assertion": "error" }
     },
     {
-      // 测试里用部分对象构造替身和夹具，断言只服务于测试装配；生产代码的外部输入仍须 zod 收窄。
+      // Tests build partial doubles and fixtures; production external inputs still require Zod narrowing.
       "files": ["**/*.test.{ts,tsx,mjs}", "**/test/**", "tooling/tests/**", "**/testing/**"],
       "rules": {
         "typescript/no-unsafe-type-assertion": "off",
         "unicorn/consistent-function-scoping": "off",
-        // 测试按已渲染的元素树取 props 调用，元素不存在时测试本身就失败。
+        // Tests read props from rendered element trees; missing elements fail the test directly.
         "eslint/no-unsafe-optional-chaining": "off",
-        // 测试读取渲染树的字符串子节点拼接文本。
+        // Tests concatenate string children from rendered trees.
         "typescript/no-base-to-string": "off",
-        // 测试 setup 给 jsdom 原型补齐缺失方法。
+        // Test setup patches missing methods onto jsdom prototypes.
         "typescript/unbound-method": "off"
       }
     },

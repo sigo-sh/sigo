@@ -1,4 +1,4 @@
-# oxfmt 首次全量格式化（SIGO-53）
+# Initial full oxfmt formatting (SIGO-53)
 8187a5d845c339b178a7c48944dcd2aaa274e524
 
 # Translate public, self-host, domain, ADR, design-system, and prototype docs to English (SIGO-329)
@@ -27,3 +27,6 @@ b3302460b0a7b9f2ee568e4d71f38d6754f4a31d
 
 # Translate web shared UI, Inbox, terminal-view, Gallery, and manifest fixtures to English (SIGO-336)
 915931a745bdd44e1863a33991bcb2e230c3283e
+
+# Translate legacy code comments to English across JS/TS and non-JS code/config files (ADR-0029)
+8e8e2da0fda2039a8413a681e0f715341c8102c3

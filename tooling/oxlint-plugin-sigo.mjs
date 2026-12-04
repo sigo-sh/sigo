@@ -1,13 +1,14 @@
-// oxlint JS 插件：仓库专属规则。
-// - boundaries：包边界与 React-free 分层，逻辑在 boundaries.mjs，单测在 tooling/tests/boundaries.test.mjs。
-// - disable-reason：eslint-/oxlint- 禁用注释必须写 `-- 原因`。
-// - shell-visual-literal：web/mobile 壳代码（组件库 ui/ 之外）不写字面色值和写死的字号；
-//   web 另不写 px 任意值类名和 px 样式值。范围见规则上方的 SHELL_SCOPES。
-// - motion：动效入口与 transition 字面量，逻辑在 motion-rule.mjs。
+// oxlint JS plugin: repository-specific rules.
+// - boundaries: package boundaries and React-free layering (logic in boundaries.mjs, unit tests in tooling/tests/boundaries.test.mjs).
+// - disable-reason: eslint-/oxlint- disable comments must include `-- <reason>`.
+// - english-comments: forbid CJK characters and CJK/full-width punctuation in code comments (ADR-0029).
+// - shell-visual-literal: web/mobile shell code (outside ui/) must not use literal colors or hardcoded font sizes;
+//   web also forbids px arbitrary classes and px style values. Scope is defined in SHELL_SCOPES below.
+// - motion: motion entrypoints and transition literals (logic in motion-rule.mjs).
 // - ui-copy: forbid CJK characters in non-test Web and Mobile UI source files (ADR-0029 / SIGO-337),
 //   with explicit exemptions for font warmup and legitimate CJK/IME utility modules.
-// - blue-in-progress-only / no-unread-dot / no-dim-unfocused-pane / no-emoji-icon：可机检的设计决策
-//   0008、0009、0023、0019，逻辑在 design-decision-rules.mjs。
+// - blue-in-progress-only / no-unread-dot / no-dim-unfocused-pane / no-emoji-icon: machine-checkable design
+//   decisions 0008, 0009, 0023, and 0019 (logic in design-decision-rules.mjs).
 import { relative, sep } from "node:path";
 
 import { boundaryRule } from "./boundaries.mjs";
@@ -16,7 +17,7 @@ import { motionRule } from "./motion-rule.mjs";
 
 const directive = /^\s*(?:eslint|oxlint)-disable(?:-next-line|-line)?(?=\s|$)/;
 
-/** 返回禁用注释缺少原因时的提示；不是禁用注释或已写原因时返回 null。 */
+/** Return a message when a disable comment lacks a reason, or null when not a disable comment or valid. */
 export function missingDisableReason(comment) {
   if (!directive.test(comment)) return null;
   const reason = comment
@@ -42,12 +43,14 @@ const disableReasonRule = {
 };
 
 /**
- * 视觉值回退门（SIGO-91，SIGO-84 review 合并原 shell-hex-color）。一份范围表，组件库 ui/ 与测试都不在内：
- * - web：`apps/web/src` 的 ts/tsx。`apps/web/src/styles.css` 的 px（header、表格、工作台旧样式）留给
- *   Main 工作台主区按画板重构时一起清，CSS 也不经 oxlint。
- * - mobile：`apps/mobile/src` 的 ts/tsx，另除 `platform/theme/` 生成产物。壳里 NativeWind 的 `h-[52px]`
- *   这类布局任意值不在范围内。
- * 只管颜色和字号（web 另管 px）：图标 `size={18}` 这类尺寸不拦。
+ * Visual-literal regression gate (SIGO-91; SIGO-84 review merged shell-hex-color). Single scope table,
+ * excluding component library `ui/` and tests:
+ * - web: ts/tsx under `apps/web/src`. Legacy px values in `apps/web/src/styles.css` (header, table,
+ *   legacy workbench styles) are cleaned up when rebuilding the Main workbench from design boards;
+ *   CSS is also not linted by oxlint.
+ * - mobile: ts/tsx under `apps/mobile/src`, also excluding generated `platform/theme/`. NativeWind
+ *   layout arbitrary values like `h-[52px]` in mobile shell code are outside this rule.
+ * Checks colors and typography only (plus px on web); icon props like `size={18}` are not flagged.
  */
 const SHELL_SCOPES = [
   { shell: "web", path: /^apps\/web\/src\/(?!ui\/).*(?<!\.test)\.tsx?$/ },
@@ -58,22 +61,22 @@ const pxLength = /(?:^|[\s(,])-?(?:\d+\.?\d*|\.\d+)px\b/;
 const hexArbitrary = /-\[#[0-9a-f]{3,8}\]/i;
 const colorFunction = /\b(?:rgba?|hsla?|oklch|oklab|lab|lch|color-mix)\(/i;
 const hexColor = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-/** 样式对象里取字号 token 的键（`fontWeight` 不是 token 值，不拦）。 */
+/** Style object typography keys governed by tokens (`fontWeight` is not a token value and is allowed). */
 const typeKeys = new Set(["fontSize", "lineHeight", "letterSpacing"]);
 
-/** 返回文件属于哪个壳（`web` / `mobile`），不在本规则范围内返回 null。 */
+/** Return which shell (`web` / `mobile`) a file belongs to, or null when outside scope. */
 export function visualShellOf(cwd, filename) {
   const path = relative(cwd, filename).split(sep).join("/");
   return SHELL_SCOPES.find((scope) => scope.path.test(path))?.shell ?? null;
 }
 
-/** 字符串是字面色值（`#hex`、`rgb()`、`oklch()` 等，或类名里的 `-[#hex]` 任意值）。 */
+/** Return whether a string contains a literal color (`#hex`, `rgb()`, `oklch()`, or `-[#hex]` class). */
 export function isColorLiteral(text) {
   const value = text.trim();
   return hexColor.test(value) || colorFunction.test(value) || hexArbitrary.test(value);
 }
 
-/** 壳代码字符串里的视觉字面量提示；没有问题或不在范围内返回 null。 */
+/** Return a violation message for visual literals in shell code strings, or null when allowed. */
 export function shellVisualLiteral(cwd, filename, text) {
   const shell = visualShellOf(cwd, filename);
   if (shell === null) return null;
@@ -87,9 +90,10 @@ export function shellVisualLiteral(cwd, filename, text) {
 }
 
 /**
- * 样式对象属性的提示。`value` 是字面量取值（数字或字符串），非字面量传 undefined。
- * web：任何键的 `"12px"` 这类 px 值都拦，字号键再拦写死的数字；mobile：字号键不论取值都拦
- * （字号档由 `text-*` 类名给）。
+ * Return a violation message for style-object properties. `value` is a literal (number or string), or
+ * undefined for non-literal expressions.
+ * - web: blocks any px string value like `"12px"`, plus literal numbers on typography keys.
+ * - mobile: blocks typography keys regardless of value (type ramp comes from `text-*` classes).
  */
 export function shellVisualProperty(shell, key, value) {
   if (shell === "web" && typeof value === "string" && pxLength.test(value)) {
@@ -105,7 +109,7 @@ export function shellVisualProperty(shell, key, value) {
   return null;
 }
 
-/** 属性值的字面量：数字（含负号）或字符串；其他表达式返回 undefined。 */
+/** Extract a literal property value: number (including unary negation) or string; otherwise undefined. */
 function literalValue(node) {
   if (node.type === "Literal") return node.value;
   if (
@@ -150,13 +154,41 @@ const shellVisualLiteralRule = {
 /**
  * Contract phase (ADR-0029 / SIGO-337): forbid CJK characters in non-test Web and Mobile UI
  * source files (including `ui/**`), while exempting font warmup and legitimate CJK/IME utility
- * modules. Comments and RegExp literals are never checked.
+ * modules. Comments and RegExp literals are never checked here (comments are checked by
+ * `sigo/english-comments`).
  */
 const UI_COPY_SCOPE = /^apps\/(?:web|mobile)\/src\/.*\.tsx?$/;
 const UI_COPY_EXCLUDED =
   /(?:\.test\.|\.spec\.|\/test\/|\/testing\/|\.generated\.|^apps\/mobile\/src\/platform\/theme\/)/;
 const UI_COPY_EXEMPT_FILES = new Set(["apps/web/src/features/workbench/font-warmup.ts"]);
 const cjkCharacter = /[\u3400-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]/;
+
+/** Return a violation message when a comment contains CJK characters or full-width punctuation, or null when allowed. */
+export function englishCommentViolation(comment) {
+  if (typeof comment !== "string" || comment.length === 0) return null;
+  if (!cjkCharacter.test(comment)) return null;
+  return "Code comments must be in English with ASCII punctuation (ADR-0029); use `// oxlint-disable-next-line sigo/english-comments -- <reason>` for intentional CJK examples.";
+}
+
+const englishCommentsRule = {
+  meta: {
+    schema: [],
+    messages: {
+      violation: "{{reason}}",
+    },
+  },
+  create(context) {
+    return {
+      Program() {
+        for (const comment of context.sourceCode.getAllComments()) {
+          const reason = englishCommentViolation(comment.value);
+          if (reason)
+            context.report({ loc: comment.loc, messageId: "violation", data: { reason } });
+        }
+      },
+    };
+  },
+};
 
 /** Return whether `filename` is checked by `sigo/ui-copy`. */
 export function uiCopyScope(cwd, filename) {
@@ -208,6 +240,7 @@ export default {
   rules: {
     boundaries: boundaryRule,
     "disable-reason": disableReasonRule,
+    "english-comments": englishCommentsRule,
     "shell-visual-literal": shellVisualLiteralRule,
     motion: motionRule,
     "ui-copy": uiCopyRule,
