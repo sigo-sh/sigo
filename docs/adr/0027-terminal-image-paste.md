@@ -1,36 +1,36 @@
 ---
-status: accepted（「由终端 Host 粘贴路径」改由客户端经数据通道粘贴，见 ADR-0028）
+status: accepted ("pasting the path via Terminal Host" updated to client-side paste over the data channel in ADR-0028)
 ---
 
-# 终端图片粘贴采用原生按键或目标机文件
+# Terminal Image Paste via Native Key Forwarding or Target-Machine Files
 
-终端程序可以原生读取所在机器的桌面剪贴板。Sigo 也允许从浏览器、手机或另一台电脑接续同一个终端，此时剪贴板在用户手边的设备上。桌面同机按键遵循 Herdr App 的平台规则。需要跨剪贴板交付图片时，由 herdr-core 把图片存到目标终端所在机器，再由终端 Host 粘贴该文件的路径。
+Terminal programs can read the desktop clipboard natively when running on the same computer. Because Sigo also lets users continue a terminal from a browser, phone, or another computer—where the clipboard lives on the user's local device—same-computer desktop shortcuts follow Herdr App's platform rules, while cross-clipboard image paste uploads the image through `herdr-core` to the target terminal's machine and pastes the resulting file path.
 
-## 按键与剪贴板
+## Keys and clipboard
 
-- macOS 和 Linux 桌面聚焦在同机终端的输入区时，`Ctrl+V` 作为终端按键转发，由 Host 按终端当前键盘模式编码。目标是否同机由桌面连接方式和终端路由共同确定，机器目标及经中继的环境走跨机器规则。
-- 桌面跨机器时，`Ctrl+V` 遇到图片就走文件路径流程。成功读到剪贴板且没有图片时，macOS 和 Linux 转发按键，Windows 粘贴文本。Windows 桌面同机时，`Ctrl+V` 是文本粘贴。显式「粘贴」动作在各桌面平台接收图片或文本，保留平台的系统粘贴快捷键。
-- 浏览器优先处理用户触发的原生 `paste` 事件。平台上的 `Ctrl+V` 需要主动读取图片时，在按键手势内请求剪贴板读取。读取被拒时提示可用的系统粘贴入口。移动端从系统粘贴入口取得图片。平台入口把同一手势归并为一次操作。
-- 图片来源包括剪贴板位图和用户复制的图片文件。有可用的图片时以图片为准，普通文本通过现有文本粘贴提交。TUI 自行识别收到的按键或路径，并决定如何显示附件。粘贴操作只插入内容，提交由用户触发。
+- On macOS and Linux Desktop focused in a same-computer terminal, `Ctrl+V` forwards as a terminal key encoded according to the terminal's current keyboard mode. Same-computer status is determined jointly by connection type and terminal route; machine targets and relayed environments use cross-machine rules.
+- Across machines on Desktop, `Ctrl+V` triggers the file-path upload flow whenever the clipboard holds an image; when the clipboard is readable with no image, macOS/Linux forward the key while Windows pastes text. On Windows same-computer Desktop, `Ctrl+V` pastes text. Explicit **Paste** actions accept either images or text on every desktop platform while keeping native OS paste shortcuts intact.
+- Browsers handle user-triggered native `paste` events first. When `Ctrl+V` needs to probe for an image, it requests clipboard read inside the key gesture and points users to the system paste shortcut if denied. Mobile reads images through the OS paste entry. Platform adapters coalesce each gesture into a single operation.
+- Image sources cover both clipboard bitmaps and copied image files; images take precedence when present, while plain text follows normal text paste. TUIs interpret the received key or path and render attachments on their own; paste only inserts content and never auto-submits.
 
-## 文件与输入
+## Files and input
 
-- 平台适配器负责读取剪贴板，工作台负责绑定这次操作发起时的终端实例、窗格、场景及输入权代次。Companion 按既有 Access 会话和终端控制权限授权传输。机器目标沿用宿主环境授权。herdr-core 拥有文件落盘及清理，客户端只使用 core 回传的目标机路径，并按目标平台生成可粘贴的路径文本。
-- 图片走独立的有界传输，经中继时使用端到端加密，传输支持分块、背压和取消。终端按键和画面可以在上传期间继续传输。图片只在大小与格式校验通过后交付，单张图片上限以目标 core 的能力为准。文件完整落盘后，通过现有受保护粘贴入口提交路径，以 Host 实际写入时的模式校验和输入回执为准。
-- 用户后来发出的终端输入优先。切换窗格或场景、目标终端实例变化、原窗格收到后续输入、设备撤权或连接中断时，取消尚未提交的粘贴。路径提交前重新校验发起目标和输入权代次。若另一台设备已经接管，迟到的操作到此结束，即使焦点随后回到原窗格也一样。上传期间无需为这次操作持有输入权，上传完成后的写入只有在既有接管仲裁确认后才可执行。
-- 已落盘但尚未来得及插入路径的文件按 core 的终端文件生命周期清理。上传失败和路径写入失败分别反馈，已提交但回执丢失的路径按「结果未知」处理。重新粘贴由用户发起。
+- Platform adapters read the clipboard while the workbench binds the operation to the initiating terminal instance, pane, scene, and control generation. Companion authorizes uploads using existing Access sessions and terminal control permissions (machine targets inherit host authorization). `herdr-core` owns saving and cleaning up files on disk; clients use only the target-machine path returned by core and format it for the target platform.
+- Uploads run over an independent bounded channel (end-to-end encrypted over the relay) with chunking, backpressure, and cancellation so terminal keys and output keep flowing during upload. Only images passing size and format checks (capped by target core capabilities) are written; once saved, the formatted path is sent through guarded paste with mode validation and write receipts.
+- Subsequent user input always takes precedence. Switching panes/scenes, target terminal instance changes, newer input in the same pane, device revocation, or disconnects cancel any unsubmitted paste. Before inserting the path, the client re-verifies target identity and control generation—if another device took control in the meantime, the late paste aborts even if focus returns later. Holding control is not required during upload, only when submitting the final path.
+- Files already saved on disk before cancellation are cleaned up by core's terminal-file lifecycle. Upload failures and path-write failures report distinctly; paths submitted before a lost ack report unknown outcome and leave retry to the user.
 
-### 实现边界
+### Implementation boundaries
 
-- herdr-core 0.1.22 的文件 RPC 校验终端地址、存活状态及分块连接归属。文件 RPC 没有预期 PID 或创建时间参数。Sigo 在落盘前后复核原实例，最终在 Host 的观察和 active attach 再核对实例。终端在独立的查询和文件 RPC 之间替换时，文件可能落入新实例的目录，原操作的路径不会交给新实例。已落盘文件的回收仍由 core 管理。
-- POSIX 路径沿用 POSIX shell 引用。Windows 的绝对路径按目标 core 在落盘后对同一实例报告的前台程序选择引用。识别到 PowerShell 时采用单引号字面量，识别到 cmd 时采用双引号并拒绝有变量展开风险的路径。前台是 TUI 或无法识别时，仅为采用普通双引号且无歧义的路径插入参数。前台信息是当时的进程快照，最终文本由当前 shell 或 TUI 解析，文件系统的合法路径和通用终端参数之间没有一一对应。
+- `herdr-core` 0.1.22's file RPC verifies terminal address, liveness, and chunked connection ownership, but lacks expected-PID or creation-time preconditions. Sigo re-verifies the instance before and after save and again on the active stream; if a terminal address is replaced in the tiny gap between check and RPC, the file may land in the new instance's directory (cleaned up by core), while the path is never pasted into the new instance.
+- POSIX paths use POSIX shell quoting. Windows absolute paths choose quoting based on the foreground process reported by the target core after save: single-quoted literals for PowerShell, double quotes rejecting variable-expansion risks for `cmd`, and plain unambiguous double-quoted paths only when the foreground is a TUI or unknown. Because foreground inspection is a point-in-time snapshot, the running shell or TUI performs final parsing.
 
-这个选择沿用 TUI 的原生图片处理和 herdr-core 的文件生命周期。统一将桌面同机粘贴也改成传文件，会失去 TUI 自己处理剪贴板和按键的行为。单纯转发按键，则无法交付浏览器、手机和跨机器剪贴板中的图片。独立传输和最终输入校验使大图与延迟上传可以共用现有终端输入约定。
+This design preserves native TUI clipboard handling on local desktops while enabling image paste from browsers, phones, and remote computers without blocking typing during uploads.
 
-## 验收
+## Verification
 
-- 同机桌面在相同 TUI 版本和系统剪贴板下与 Herdr App 对照。用真实 PTY 验证按键按当前模式写入一次，用真实剪贴板验证 Codex、Claude Code、OpenCode 的附件行为，并验证 Vim 块选和平台文本粘贴。
-- 浏览器、桌面跨机器和移动端分别验证原生入口。以隔离的真实 core 验证目标机文件字节与带空格、Unicode 的路径，覆盖经 Sigo 中继的环境及 `hc machine` 机器目标。断言一次手势只插入一次路径，且路径写入之前用户仍能正常按键。
-- 用可控的上传与回执延迟验证切窗格后切回、接管被抢、后续输入、终端地址复用、设备撤销和断线。以文件结果和真实 PTY 字节区分未写入、已写入及结果未知。
+- Compare same-computer Desktop against Herdr App under identical TUI versions and clipboards: verify real PTY key encoding, attachment behavior in Codex, Claude Code, and OpenCode, Vim visual-block mode, and platform text paste.
+- Verify native paste entries across browsers, cross-machine Desktop, and mobile against isolated real cores—checking saved bytes and paths with spaces/Unicode over both Sigo relay and `hc machine` targets, asserting a single path per gesture and uninterrupted typing during upload.
+- Inject controlled upload and ack latency to verify pane-switch-and-return, stolen control, subsequent input, terminal-address reuse, revocation, and disconnects, distinguishing unsent, written, and unknown outcomes against actual files and PTY bytes.
 
-相关约定见 [终端 Host 与受保护粘贴](./0017-terminal-host-owns-terminal-state.md)、[机器目标授权](./0024-machine-target-inherits-host-authorization.md)、[工作台场景交接](./0025-unified-workbench-scene-handoff.md) 和 [中继输入仲裁](./0026-relay-screen-takeover.md)。行为依据见 [Herdr App 粘贴命令](https://github.com/herdrdev/herdr-app/blob/master/docs/commands.md#terminalpaste_image) 和 [herdr-core 文件协议](https://github.com/herdrdev/herdr-core/blob/master/schema/README.md)。
+Related ADRs: [ADR-0017](./0017-terminal-host-owns-terminal-state.md), [ADR-0024](./0024-machine-target-inherits-host-authorization.md), [ADR-0025](./0025-unified-workbench-scene-handoff.md), [ADR-0026](./0026-relay-screen-takeover.md), and [ADR-0028](./0028-local-terminal-presentation.md). References: [Herdr App paste command](https://github.com/herdrdev/herdr-app/blob/master/docs/commands.md#terminalpaste_image) and [herdr-core file protocol](https://github.com/herdrdev/herdr-core/blob/master/schema/README.md).

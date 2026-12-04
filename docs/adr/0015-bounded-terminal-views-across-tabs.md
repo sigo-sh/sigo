@@ -2,54 +2,51 @@
 status: superseded by ADR-0028
 ---
 
-# 工作台切换标签时复用有界的终端视图
+# Reusing Bounded Terminal Views Across Workbench Tab Switches
 
-[ADR-0025](./0025-unified-workbench-scene-handoff.md) 将场景交接扩展到桌面和 Web 的所有工作台切换入口，并统一冷切换的呈现规则。
+[ADR-0025](./0025-unified-workbench-scene-handoff.md) extended scene handoff to all workbench navigation entries on Desktop and Web and unified cold-switch presentation rules. Both this ADR and that scene-handoff gate were later superseded by [ADR-0028](./0028-local-terminal-presentation.md).
 
-Sigo 当前切换标签会卸载整组窗格，同时销毁查看流和 Ghostty 视图。Web 和桌面工作台将窗格可见性与终端视图生命周期拆开，在同一电脑、同一 core 内跨标签和空间复用最近用过的视图。首次打开按需建立连接，隐藏视图按整标签加入和退出保留区，用户切回来时整组窗格一起显示。
+Previously, switching tabs in Sigo unmounted all panes and destroyed both the observe stream and Ghostty view. To eliminate that teardown cost, Web and Desktop separated pane visibility from terminal-view lifecycle, reusing recently used views across tabs and spaces within the same computer and core. Views connected lazily on first open, entered and exited a bounded retention pool as whole tabs when hidden, and reappeared together when switched back.
 
-## 切换与恢复
+## Switching and recovery
 
-- 可见窗格正常绘制。刚切走的窗格在预算内保留 Ghostty 状态和查看流，继续有序处理输出和行列变化。立即停掉画布刷新、光标闪烁、尺寸测量和输入监听。切回时在呈现前应用当前外观和有效尺寸，按需刷新一帧，恢复滚动位置和选区。连续快速切换时，以最后一次选择为准。
-- 窗格视图沿用环境、core、标签、窗格和终端引用标识。同一个终端可以出现在多个窗格，各自保有滚动和选区。可见性按查看流登记，在场投影再按设备身份去重。
-- 隐藏超时或超预算时，回收整标签的后台查看流与 Ghostty 状态。有剩余预算时保留上一帧的内存预览。返回后立即显示预览和恢复状态，独立的新视图接收 core 回放，就绪后替换预览。恢复中屏蔽终端输入，不暂存待发按键。预览缺失时直接用加载占位。冷回收后恢复可重放的内容，尽力恢复滚动位置。选区连续性只在复用同一实例时保证。
-- 冷恢复的原子替换需要能验证的初始回放结束边界。当前 Sigo 查看流的首条输出只证明已经收到数据。先确认 core 能提供的边界，缺失时补端到端标记。实现和验证完成之前，冷回收走现有实时加载流程，避免上一帧与未完成的回放交替出现。（已由下文「工作台走终端 Host」修订：Host 的整屏快照本身就是边界，不再需要回放边界。桌面自 SIGO-183、浏览器与经中继的工作台自 SIGO-189 起如此。）
-- 关闭窗格或标签、替换终端、离开电脑或 core、访问权限失效时清理对应资源及预览。连接中断时，当前可见窗格遵循既有断线提示，隐藏窗格按冷恢复处理。页面进入后台时停止后台绘制并清理隐藏保留区。预览只存于工作台进程内存。
+- Visible panes render normally. Recently hidden panes retain their Ghostty state and stream within budget, continuing to process output and resize events in order while immediately pausing canvas paints, cursor blink, resize observers, and input listeners. On return, current appearance and effective dimensions are applied before painting a fresh frame and restoring scroll position and selection. Under rapid switching, the last selection wins.
+- Pane view keys combine environment, core, tab, pane, and terminal reference; the same terminal shown in multiple panes keeps independent scroll and selection. Presence tracks visible observe streams deduplicated by device identity.
+- When hidden retention times out or exceeds budget, the whole tab's background streams and Ghostty state are reclaimed, keeping an in-memory last-frame preview if budget permits. On return, the preview and restoring state appear immediately while a fresh view receives replay from core and swaps atomically once ready (blocking input without queuing keys during recovery, or falling back to a loading placeholder if no preview exists). Scroll position is restored best-effort; selection continuity is guaranteed only when reusing a live instance.
+- Atomic cold-recovery replacement required a verifiable end-of-replay boundary—later satisfied automatically once Terminal Host snapshots became the boundary (Desktop from SIGO-183, browsers and relayed workbenches from SIGO-189).
+- Closing a pane or tab, replacing a terminal, leaving a computer/core, or losing access clears all associated resources and previews. Backgrounding the page pauses background work and clears hidden retention. Previews live only in process memory.
 
-## 工作台走终端 Host（SIGO-183、SIGO-189 修订）
+## Workbench over Terminal Host (revised in SIGO-183 and SIGO-189)
 
-终端改由终端 Host 持有 VT 状态、推屏幕差分（[ADR-0017](./0017-terminal-host-owns-terminal-state.md)）：桌面本机工作台自 SIGO-183 经 MessagePort 订阅桌面的 Host，浏览器与经中继的工作台自 SIGO-189 经远程 Host 通道订阅 Companion 内嵌的 Host。上文的保留与回收换成订阅的暂停与恢复，语义（可见窗格优先、整标签进出保留区、隐藏不绘制不接管不改尺寸）不变：
+When VT state moved into Terminal Host pushing screen diffs ([ADR-0017](./0017-terminal-host-owns-terminal-state.md))—via `MessagePort` on Desktop (SIGO-183) and remote Host channels through Companion for browsers and relayed workbenches (SIGO-189)—retention shifted from stream buffering to subscription pause/resume with unchanged semantics:
 
-- **热切换**：切走的窗格暂停订阅（Host 不再推帧，渲染端不再收字节，后台不消耗主线程），镜像、画布与 active 通道留着。切回时恢复订阅，Host 先推一批「历史重来 + 整屏快照」，下一个显示帧即可出画，不新开 core 连接，不改 PTY 尺寸。后台输出量上限（每秒 256 KiB）在桌面上不再需要：暂停期间根本不收输出。
-- **冷恢复**：被预算或超时回收的标签再打开时新建订阅，Host 的首批帧就是整屏快照与历史，一次到齐后才出画。整屏快照本身就是可验证的回放边界：不会出现上一帧与未完成回放交替，也不再需要上一帧预览。
-- **预算**：窗格数、保留时长与回收顺序沿用上文本机的首轮配置（12 个后台窗格、30 秒）。暂停的订阅在 Host 里只占一份 VT 状态与 core 连接，渲染端占镜像和画布，字节预算按原估算保守保留，等多窗格实测后再放宽。
-- 浏览器与经中继的工作台（SIGO-189 起）同样暂停与恢复订阅，冷恢复同样用整屏快照；中继的首轮预算（8 个后台窗格、10 秒）不变，暂停期间不占中继带宽。上文的查看流保留、回放与上一帧预览只剩手机端仍收 core 字节流，不在本 ADR 范围内。
+- **Warm switch**: hidden panes pause their subscription (Host stops pushing frames; renderer receives zero bytes on the main thread) while retaining mirror, canvas, and active channel. Resuming pushes a history reset plus full-screen snapshot on the next display frame without opening a new core connection or resizing the PTY.
+- **Cold recovery**: evicted tabs open a new subscription whose initial batch is a full-screen snapshot and history, acting as a verifiable boundary without needing last-frame previews.
+- **Budgets**: initial defaults were 12 background panes / 30 s locally and 8 background panes / 10 s over relay (zero relay traffic while paused). Only mobile still received raw core byte streams outside this ADR.
 
-## 本机标签和 Space 的首帧准备
+## First-frame preparation for local tabs and Spaces
 
-前台终端取得首帧渲染回执后，本机工作台在空闲时保存当前画面，再逐个准备当前 Space 的未访问标签和同一 core 上其他 Space 的入口标签。入口沿用侧栏导航的规则，优先用上次显示的标签。首批后台任务延后启动，前台操作终端时暂停接纳新任务。每个目标单次最多准备 4 秒。全组画面通过 Host 快照、渲染回执和像素检查后，暂停各窗格的 Host 订阅并释放终端渲染画布。只有网格适配目标窗格时才保留冻结画面。后台查看不会取得输入权或修改 PTY 行列。
+After the foreground terminal received its first render ack, the local workbench saved the current screen when idle and incrementally prepared unvisited tabs in the current Space plus entry tabs of other Spaces on the same core (capped at 4 s per target, pausing admission during foreground input). Once a tab passed Host snapshot, render ack, and pixel checks, its Host subscriptions paused and canvases were released, keeping a frozen frame only when the grid matched the target pane without taking control or resizing PTYs.
 
-命中冻结画面时，同一帧发布目标选择和整组画面。侧栏和标签栏随 DOM 更新，缓存只存窗格画面，可以从不同来源复用。侧栏滚动层需要的首帧补绘随展示缓冲释放。冻结画布先按布局像素对齐终端图层的绘制原点，再按设备像素比绘制，前台恢复订阅并核对实际行列后切到实时画面并放行输入。网格不匹配、准备未完成、几何变化或资源被回收时，保留旧场景，待目标接管并确认画面适配窗格后再发布。
+A frozen-frame hit committed selection and panes on one frame, re-aligning layout pixels and DPR before resuming live subscriptions and releasing input. On grid mismatch, incomplete prep, geometry change, or eviction, the old scene stayed visible until the target took control and matched.
 
-本机默认策略的隐藏预算为 24 个窗格和 256 MiB。逐标签准备时的临时渲染画布受整窗口 48 个窗格和 512 MiB 总账约束。切换 Space 时重排后台优先级并保留预算内可复用的画面。窗口进入后台或 core 连接中断时释放隐藏视图。已访问标签按既有超时回收。
+Default local hidden retention grew to 24 panes / 256 MiB, with temporary preparation canvases bounded by a 48-pane / 512 MiB window total, cleared on window backgrounding or core disconnect.
 
-## 在场与输入
+## Presence and input
 
-在场、自动已读和通知依据可见的查看行为。保留的后台流只用于同步画面。切走时撤销该流的写入权限，清理尚未送出的旧窗格输入和组合文字。已建立的活跃 core 连接随保留视图暂留。实测 hc 0.1.22 在这条连接关闭时会把 PTY 恢复成无活跃查看者的尺寸，因此直接随热切换关连接会让运行中的 TUI 重排。其他查看者接管或保留视图被回收时，释放这条连接。服务端校验流的可见性序号和输入代次，旧的请求不能影响切回后的输入权。已经发出的输入按原请求完成，结果未知的输入沿用现有提示。切回沿用现有键盘导航，终端在用户有意输入时才接管并按当前尺寸发送输入（已由 [ADR-0016](./0016-size-follows-attention.md) 修订：切回标签算获得注意，可见序号确认后按本端尺寸接管；后台保留的视图仍不接管、不改尺寸）。
+Presence, auto-read, and notification suppression follow visible viewing only. Hiding a tab revokes write permission on its stream and clears uncommitted input and IME composition while temporarily keeping an established active core attach open (because `hc` 0.1.22 reset PTY size when the active attach closed), releasing it when another viewer took control or on eviction. Server-side visibility sequence numbers and input generations prevented stale writes from interfering after switching back. Switching back initially waited for deliberate input before taking control, later revised by [ADR-0016](./0016-size-follows-attention.md) so returning to a tab counts as gaining attention.
 
-本机工作台在一条 HTTP 响应里复用多个终端查看流。Chromium 同源 HTTP/1.1 的连接数有限，两个四窗格标签同时保留时会占满连接池。单终端页沿用独立的查看流，经中继的工作台沿用加密隧道。
+Local workbenches multiplexed multiple terminal streams over a single HTTP response to stay within Chromium's per-origin HTTP/1.1 connection limit.
 
-## 资源预算与验收
+## Resource budgets and verification
 
-- 每个工作台窗口共享一个后台预算，以最近使用顺序回收。可见标签始终优先。首轮配置使用本机最多 12 个后台窗格、保留 30 秒，以及中继最多 8 个后台窗格、保留 10 秒。按整个标签算入预算。用画布像素和每窗格的缓冲预留估算开销，使用本机 128 MiB、中继 96 MiB 的回收阈值。按后台窗格限制输出量，超过预算就冷回收。连续字节和尺寸事件要么按序消费，要么丢弃整份后台终端状态并重新同步。
-- 在 60 Hz 基准设备的生产构建中，以实际呈现计时。四窗格标签热切换目标为 1–2 帧出画，点击至全部窗格可用的 p95 ≤ 50 ms。热切换无新增 core attach，隐藏窗格绘制和 PTY resize 次数均为零。冷切换分别量首个可见反馈和实时画面就绪时间。
-- 在 Chromium、WebKit 和 Electron 中覆盖同空间、跨空间、多分屏和快速往返。用同一批负载对比改动前后的前台按键回显、帧耗时、内存峰值、查看流数和后台字节量。至少覆盖 30 个标签反复切换、后台持续刷屏、中继高延迟和连接中断。要求资源达到稳定上界，前台按键回显通过既有终端性能门。用隔离 core 验证多设备抢占、通知、实际输入字节和 PTY 行列，覆盖中文输入法在切换时的组合取消及下一次输入。
+- Per-window shared LRU budget prioritizing visible tabs: initially 12 panes / 30 s / 128 MiB locally and 8 panes / 10 s / 96 MiB over relay, accounting by whole tab and evicting noisy background panes exceeding output limits.
+- Measured in production builds on 60 Hz hardware: 1–2 frames for 4-pane warm tab switches (click-to-ready p95 ≤ 50 ms), zero new core attaches, zero hidden paints, and zero PTY resizes.
+- Verified across Chromium, WebKit, and Electron covering intra-space, cross-space, multi-pane, 30-tab churn, noisy background output, high relay latency, disconnects, multi-device preemption, notifications, probe bytes/sizes, and CJK IME cancellation on switch.
 
-交付顺序为基线测量、窗格可见性与在场语义、本机有界复用、中继压力验收、冷恢复预览。各阶段都沿用同一套输入和尺寸断言。绘制调度和视图生命周期由工作台及终端视图包负责，core 继续持有 PTY 和程序生命周期。
+## References
 
-## 参考
-
-- [Herdr 保持各标签的终端连接，仅绘制可见窗格](https://github.com/herdrdev/herdr-app/blob/4c14b47be28c917022991184ea4cfdb70646aaa7/src/window.rs#L1579-L1598)
-- [Orca 的隐藏视图数量和回收时间](https://github.com/stablyai/orca/blob/aa7691f73aa8a758b11a862f4bfc41e8213ff783/src/renderer/src/components/terminal-pane/parking/retention/terminal-hidden-view-parking.ts#L9-L15)
-- [Sigo 终端视图性能基线](../research/terminal-view-performance.md)
-- [Chromium 同源连接池配置](https://chromium.googlesource.com/chromium/chromium/+/master/net/socket/client_socket_pool_manager.cc)
+- [Herdr keeping per-tab terminal connections while painting only visible panes](https://github.com/herdrdev/herdr-app/blob/4c14b47be28c917022991184ea4cfdb70646aaa7/src/window.rs#L1579-L1598)
+- [Orca hidden terminal view retention limits](https://github.com/stablyai/orca/blob/aa7691f73aa8a758b11a862f4bfc41e8213ff783/src/renderer/src/components/terminal-pane/parking/retention/terminal-hidden-view-parking.ts#L9-L15)
+- [Sigo terminal view performance baseline](../research/terminal-view-performance.md)
+- [Chromium per-origin socket pool configuration](https://chromium.googlesource.com/chromium/chromium/+/master/net/socket/client_socket_pool_manager.cc)

@@ -1,239 +1,234 @@
-# Sigo 领域模型（评审稿 v3）
+# Sigo Domain Model (Review Draft v3)
 
-> 判据：语言一致、状态权威单一、依赖单向、聚合有事务边界。
-> v2 相对 v1 的变化：`relay` 回到上下文层；`device` 一分为二；`presence` 降为读模型；
-> `terminals` 明确为投影而非聚合；补充部署映射与一致性边界。
-> v3 相对 v2 的变化：账号与中继取代邀请码（[ADR-0002](./adr/0002-accounts-and-relay-replace-invites.md)）。
-> `accounts` 用 better-auth 落地；`PairingInvite` 删除，换成 `AccessPolicy`、`PendingApproval`、`AddDeviceTicket`；
-> Companion 用环境密钥向中继证明身份，不再有共享密钥。
+> Criteria: consistent ubiquitous language, single authority per state, unidirectional dependencies, and clear aggregate transaction boundaries.
+> Changes from v1 to v2: `relay` returned to the context layer; `device` split into two models; `presence` demoted to a read model; `terminals` clarified as a projection rather than an aggregate; deployment mapping and consistency boundaries added.
+> Changes from v2 to v3: accounts and relay replace invite codes ([ADR-0002](./adr/0002-accounts-and-relay-replace-invites.md)). `accounts` is implemented with better-auth; `PairingInvite` is removed and replaced by `AccessPolicy`, `PendingApproval`, and `AddDeviceTicket`; Companion proves its identity to the relay with its environment key instead of shared secrets.
 
 ---
 
-## 0. 先消歧三个词
+## 0. Disambiguating three terms first
 
 ### relay
 
-| 用法            | 指什么                                              | 位置                                        |
-| --------------- | --------------------------------------------------- | ------------------------------------------- |
-| 部署单元        | Cloudflare Worker + DO                              | `apps/relay`                                |
-| bounded context | 环境链接、隧道、一次性凭据                          | `contexts/relay`                            |
-| 基础设施组件    | companion 里那条出站长连接                          | `environment/infrastructure/RelayConnector` |
-| 运行时对象      | 每个环境一个 Durable Object，持有该环境的连接与隧道 | `apps/relay` 的 `EnvironmentRelay`          |
+| Usage                    | Meaning                                                                      | Location                                    |
+| ------------------------ | ---------------------------------------------------------------------------- | ------------------------------------------- |
+| Deployment unit          | Cloudflare Worker + Durable Object                                           | `apps/relay`                                |
+| Bounded context          | Environment links, tunnels, and one-time grants                              | `contexts/relay`                            |
+| Infrastructure component | Persistent outbound connection inside Companion                              | `environment/infrastructure/RelayConnector` |
+| Runtime object           | One Durable Object per environment holding its connection and active tunnels | `EnvironmentRelay` in `apps/relay`          |
 
-四者同名不同层，代码里必须用全名：`RelayWorker` / `relay.EnvironmentLink` / `RelayConnector` / `EnvironmentRelay`。
+These four share a name across different layers; code must always use the specific name: `RelayWorker` / `relay.EnvironmentLink` / `RelayConnector` / `EnvironmentRelay`.
 
 ### device
 
-一台物理设备在两个上下文里是**两个不同的模型**，只靠 `deviceId` 关联，绝不共享实体：
+A single physical device is represented by **two separate models** in two contexts, correlated only by `deviceId` and never sharing an entity:
 
-| 上下文                | 模型                 | 含义                                 | 权威 |
-| --------------------- | -------------------- | ------------------------------------ | ---- |
-| `access`（环境）      | **TrustedDevice**    | 被环境批准的公钥指纹、名称、撤销状态 | 环境 |
-| `notifications`（云） | **PushRegistration** | APNs/FCM token、通知规则、最近活跃   | 云   |
+| Context                 | Model                | Meaning                                                | Authority   |
+| ----------------------- | -------------------- | ------------------------------------------------------ | ----------- |
+| `access` (environment)  | **TrustedDevice**    | Public key fingerprint, display name, revocation state | Environment |
+| `notifications` (cloud) | **PushRegistration** | APNs/FCM token, alert preferences, last active time    | Cloud       |
 
-理由：环境的信任撤销与云端的推送登记生命周期不同，混成一个实体必然出现「云端删设备 = 环境失联」的假不变量。
+Rationale: trust revocation on the environment and push registration in the cloud have independent lifecycles. Merging them into one entity creates a false invariant where deleting a cloud record looks like revoking environment access.
 
 ### agent
 
-`Agent` 不是实体，是 `Terminal` 的角色：前台程序通过 OSC 7501 上报过状态。判断依据是 core 的 `reported` 字段，不是客户端推断。
+`Agent` is not an entity—it is a role of a `Terminal` whose foreground program has reported status via OSC 7501. Membership is determined strictly by core's `reported` field, never inferred on the client.
 
-Agent 的状态词和当前轮次来自 core。Inbox 优先级依次是等你处理（`blocked`、`error`）、已完成、进行中（`working`）、空闲。静止的 Agent 当前 `turn` 大于 core 标签 `herdr.seen` 时归已完成，否则归空闲。外部工具创建的终端尚无标签时，以 `done` 上报作为未看过的完成。Sigo 创建终端时将标签初始化为 `0`。各端在前台显示完成轮次时确认当时所见的轮次，Companion 核对终端和轮次后写入 core。标签事件会重新投影。请求和出错仍可在各设备标记已读。
+An agent's status word and current turn come from core. Inbox priority order is **`Needs you`** (`blocked`, `error`), **`Done`**, **`In progress`** (`working`), and **`Idle`**. A quiescent agent whose current `turn` exceeds the core label `herdr.seen` belongs in `Done`; otherwise it belongs in `Idle`. For externally created terminals without that label yet, a `done` status report counts as an unviewed completion. When Sigo creates a terminal, it initializes the label to `0`. Whenever a client displays a finished turn in the foreground, it acknowledges the seen turn and Companion verifies the terminal and turn before writing the label to core; label events trigger re-projection. Requests and errors can still be marked read per device.
 
-有共享布局窗格的 Agent 构成根条目，活着的子 Agent 沿父链展示。子 Agent 等你处理时父行进入「等你处理」，进行中的子 Agent 可把空闲父行提到「进行中」。完成消息只归到对应条目。分组计顶层行，每组独立折叠，组内按状态时间由新到旧排。窗格归属和排序由各端共用的 Inbox 排列规则处理。
+Agents with a shared-layout pane form top-level rows, with live sub-agents nested along their parent chain. A sub-agent in `Needs you` promotes its parent row to `Needs you`, and an `In progress` sub-agent promotes an `Idle` parent row to `In progress`. Completion messages attach only to their respective entry. Group counts tally top-level rows; each group collapses independently, sorted newest-first by status timestamp. Pane ownership and ordering are computed by shared Inbox arrangement rules across all clients.
 
-**请求的身份**是 `(coreId, address, created_ms, turn, status_ms)`。core 只在状态词变化时更新 `status_ms`，同一段 blocked 内换问题（`msg` 变）不改 `status_ms` 也不改 `turn`，此时 Sigo 无法区分新旧请求，按同一请求处理；要可靠区分需 core 给请求编号（见 [ADR-0007](./adr/0007-agent-status-inbox.md)）。
+**Request identity** is `(coreId, address, created_ms, turn, status_ms)`. Core updates `status_ms` only when the status word changes; changing the prompt text (`msg`) within the same `blocked` period leaves both `status_ms` and `turn` unchanged, so Sigo treats it as the same request until core provides an explicit request ID (see [ADR-0007](./adr/0007-agent-status-inbox.md)).
 
-**降级**：环境里没有任何可投影的 Agent 时，Inbox 不伪造状态，显示「这台电脑的终端还没有上报 agent 状态」并列出 live 终端供直接打开。
+**Fallback**: when an environment has no projectable agents, Inbox never fabricates status; it explains that no terminals on this computer have reported agent status yet and lists live terminals for direct opening.
 
 ---
 
-## 1. 权威源事实（读源码得出）
+## 1. Authoritative source facts (from source inspection)
 
 ### herdr-core
 
-| 概念                       | 事实                                                                                                                                                                             | 建模含义                                        |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| Core / CoreSession         | 一进程一状态；`HC_SESSION` 可同机多套                                                                                                                                            | Environment 下可有多个 CoreSession              |
-| Terminal                   | `state` 仅 `live` / `finished`；`reason` 8 种枚举                                                                                                                                | 状态机归 core                                   |
-| Kept                       | `keep` 丢失后仍 `live`，`foreground=null`，attach/send `unavailable` 直到 `restarted`                                                                                            | 需要 `Capabilities`，不能拿 state 当开关        |
-| Status                     | 根记录 + ≤256 子记录；`clear` 连带子记录；根离开 `working` 时 `turn+1`；`reported` 不回落                                                                                        | 客户端禁止推导                                  |
-| Status 字段（0.1.22 实测） | `state` 五值；`kind`（仅 blocked）、`progress`、`app`、`msg`、`title`；`msg`/`title` 在线上是 base64，解不开整条丢弃；`status_ms` 只随状态词变；事件流 `status` 不带 `status_ms` | `msg` 是请求的问题文本，`title` 优先于终端名    |
-| 处理者                     | core 不记录谁输入、谁答复；只有「最后 active 的 viewer 定尺寸」                                                                                                                  | 「已答复 · 某设备」只能来自 Sigo 自己的接管记录 |
-| Parent/children            | `parent` 启动固定；`notify`/`die_with_parent`/`rm`/`news`/`seen`/`noted` 全在 core                                                                                               | 父子是 core 关系                                |
-| Viewer                     | observe/active；最后 active 定尺寸；credit 256 KiB；落后 4 MiB 重绘；能力协商                                                                                                    | 瞬态协议会话                                    |
-| Machine                    | core 对另一个 core 的链接，地址 `box/t7`；授权继承宿主环境，目标机不单独审批 Sigo 设备（[ADR-0024](./adr/0024-machine-target-inherits-host-authorization.md)）                   | 不是我们的 Environment；是同一工作台的独立目标  |
-| Document                   | 任意 JSON ≤1 MiB，version CAS；`herdr-app` 存布局                                                                                                                                | 布局是客户端共享文档                            |
-| Template                   | command / ready / submit / stop / paste_gap_ms                                                                                                                                   | 启动策略                                        |
+| Concept                      | Fact                                                                                                                                                                                                     | Modeling implication                                             |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Core / CoreSession           | One process, one state; `HC_SESSION` allows multiple instances per computer                                                                                                                              | One Environment may contain multiple CoreSessions                |
+| Terminal                     | `state` is only `live` / `finished`; 8 `reason` enum values                                                                                                                                              | Lifecycle state machine belongs to core                          |
+| Kept                         | Remains `live` after `keep` is lost, `foreground=null`, attach/send `unavailable` until `restarted`                                                                                                      | Model `Capabilities`; do not treat `state` as a switch           |
+| Status                       | Root record + ≤256 sub-records; `clear` clears sub-records; `turn+1` when root leaves `working`; `reported` never resets                                                                                 | Clients must never derive status                                 |
+| Status fields (0.1.22 check) | 5 `state` values; `kind` (`blocked` only), `progress`, `app`, `msg`, `title`; `msg`/`title` are base64 on the wire (invalid entries dropped); `status_ms` changes only with status word; stream omits it | `msg` is the prompt text; `title` takes priority over name       |
+| Handler / actor              | Core does not record who typed or replied; only "last active viewer sets size"                                                                                                                           | "Answered · <Device>" can come only from Sigo's own takeover log |
+| Parent/children              | `parent` is fixed at launch; `notify`/`die_with_parent`/`rm`/`news`/`seen`/`noted` all live in core                                                                                                      | Parent-child relationships belong to core                        |
+| Viewer                       | `observe`/`active`; last active sets size; 256 KiB credit; redraw if >4 MiB behind; capability negotiation                                                                                               | Transient protocol session                                       |
+| Machine target               | Core link to another core, addressed as `box/t7`; inherits host environment authorization without separate Sigo device approval ([ADR-0024](./adr/0024-machine-target-inherits-host-authorization.md))   | Not a Sigo Environment; separate target in same workbench        |
+| Document                     | Arbitrary JSON ≤1 MiB with version CAS; `herdr-app` stores layout                                                                                                                                        | Layout is a client-shared document                               |
+| Template                     | `command` / `ready` / `submit` / `stop` / `paste_gap_ms`                                                                                                                                                 | Launch policy                                                    |
 
-### t3code
+### t3code (reference architecture)
 
-- 两个信任域：云账号/relay 与 environment session；relay token 永不是 environment 登录。
-  Sigo 沿用两个信任域，规则改写为：**账号会话永不是 AccessSession。** 账号只能换取绑定设备公钥的一次性 `BootstrapGrant`，
-  环境验签后按自己的 `AccessPolicy` 决定直接信任还是进入批准；撤销与批准开关只存在环境里，云端改不了。
-- Environment = 一台机器上的 server + 它拥有的状态，身份跨重启不变。
-- Orchestration 是它的领域，因为 agent 生命周期归它；**我们不照搬**，herdr-core 才是生命周期权威。
+- Two trust boundaries: cloud account/relay vs. environment session; a relay token is never an environment login. Sigo adopts this boundary with the stricter rule: **an `AccountSession` is never an `AccessSession`.** An account can only obtain a single-use `BootstrapGrant` bound to a device's public key; after verifying the signature, the environment applies its own `AccessPolicy` to trust immediately or require approval. Revocation and approval toggles exist solely on the environment and cannot be changed by the cloud.
+- Environment = the server running on a computer + the state it owns, with an identity that persists across restarts.
+- Orchestration belongs to t3code because it owns agent lifecycles; **Sigo does not copy this**, because `herdr-core` is the lifecycle authority.
 
 ---
 
-## 2. 最终上下文（7 个）
+## 2. Bounded contexts (7 total)
 
-### 云侧 · `apps/relay`（一个 Worker，三个 context）
+### Cloud side · `apps/relay` (one Worker, three contexts)
 
-| Context           | 聚合 / 读模型                                                                              | 不变量                                                                                                                                                         | 依赖                     |
-| ----------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| **accounts**      | `Account`（plan、environmentQuota）、`AccountSession`、`DeviceAuthorization`（CLI 设备码） | 一个 environment 只属一个 account；降级不解除已有链接，只阻止新增；手机和浏览器不占配额；删除账号即解除全部链接并撤销第三方登录                                | —                        |
-| **relay**         | `EnvironmentLink`、`TunnelAllocation`、`BootstrapGrant`                                    | environmentId 不可换 key 重链；grant 一次性、60 秒内有效、绑定设备公钥且只对一个 environment 有效；只给链接所属账号的会话签 grant；relay 不持有 access session | accounts（读会话与配额） |
-| **notifications** | `PushRegistration`、`Delivery`；读模型 `PresenceSnapshot`                                  | 同一 (environment, terminal, turn, state) 只投递一次；payload 端到端加密；撤销即删                                                                             | relay（链接状态）        |
+| Context           | Aggregates / Read models                                                                   | Invariants                                                                                                                                                                                                                        | Dependencies                  |
+| ----------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| **accounts**      | `Account` (`plan`, `environmentQuota`), `AccountSession`, `DeviceAuthorization` (CLI code) | An environment belongs to one account; plan downgrade never unlinks existing environments, only blocks new links; phones and browsers do not consume quota; deleting an account unlinks all environments and revokes OAuth tokens | —                             |
+| **relay**         | `EnvironmentLink`, `TunnelAllocation`, `BootstrapGrant`                                    | `environmentId` cannot relink with a different key; grants are single-use, valid 60 s, bound to one device public key and one environment; issued only to the owning account; relay never holds access sessions                   | `accounts` (sessions & quota) |
+| **notifications** | `PushRegistration`, `Delivery`; read model `PresenceSnapshot`                              | At most one delivery per `(environment, terminal, turn, state)`; payloads are end-to-end encrypted; revocation deletes registrations                                                                                              | `relay` (link status)         |
 
-> 落地：三个 context 跑在同一个 Worker。`accounts` 由 better-auth 实现，账号、会话、设备码和 `EnvironmentLink` 存 D1；`EnvironmentRelay`（每环境一个 DO）只持有连接与隧道，用 JWKS 本地验证账号 JWT，不查库。所有客户端用 Bearer 会话。Web 站点与 Worker 分开托管，Worker 不下发任何前端代码。
+> Deployment: all three contexts run in the same Worker. `accounts` is backed by better-auth, with accounts, sessions, device codes, and `EnvironmentLink` stored in D1; `EnvironmentRelay` (one Durable Object per environment) holds only live connections and tunnels and verifies account JWTs locally via JWKS without touching the database. All clients use Bearer sessions. The static Web site is hosted separately from the Worker; the Worker never serves frontend code.
 
-> `PresenceSnapshot` 是读模型，不是 context：环境是唯一发布者，云只存密文。字段仅元数据（environmentId、terminalAddress、state、kind、title、turn、reported、updatedAt），**永不含终端字节**。
+> `PresenceSnapshot` is a read model, not a context: the environment is the sole publisher and the cloud stores only ciphertext. Fields are metadata only (`environmentId`, `terminalAddress`, `state`, `kind`, `title`, `turn`, `reported`, `updatedAt`) and **never include terminal bytes**.
 
-> 首版由 Companion 运行 Notifications 上下文并保存设备登记与投递记录，Expo 负责转交加密提醒。SIGO-81 起服务端有 notifications 推送网关：挂着账号的 Companion 把受信设备的 token 同步到网关（撤销即删），密封投递交给网关换上 token 转给 Expo；服务没有网关、没挂账号或显式配置了 Expo 直连时仍直连 Expo（切换期保留一个版本）。Inbox 列表、经中继的 Inbox 流和后台提醒都读 Companion 的 Agent 投影（`events.subscribe` 快照加增量，SIGO-71），并套上存在 `notifications.sqlite` 的 Inbox 标记（已读、稍后提醒、静音，SIGO-77；Companion 是唯一写入者，桌面窗口经它读写，ADR-0014）；点开时的核验仍直接读一次 core。云端 PresenceSnapshot 仍是目标。Access 先撤销设备信任，Companion 清理登记，并在重启后核对遗留登记。
+> Initially, Companion ran the notifications context locally, stored device registrations and delivery records, and sent encrypted alerts directly to Expo. Starting in SIGO-81, the service exposes a notifications push gateway: linked Companions sync trusted-device tokens to the gateway (deleting on revocation) and submit sealed deliveries for the gateway to forward to Expo; unlinked Companions, services without a gateway, or explicit direct-Expo configs retain direct Expo delivery during transition. Inbox lists, relayed Inbox streams, and background alerts all read Companion's agent projection (`events.subscribe` snapshot + deltas, SIGO-71), overlaid with Inbox marks persisted in `notifications.sqlite` (read, snoozed, muted, SIGO-77; Companion is the sole writer and desktop windows read/write through it per ADR-0014); tapping an item still verifies live against core. Cloud `PresenceSnapshot` remains the target read model. Access revokes device trust first, Companion cleans up registrations, and restarts reconcile leftovers.
 
-> 目标形态（[ADR-0007](./adr/0007-agent-status-inbox.md)）：Inbox 标记、投递去重和请求核对留在环境；推送发送移到服务的 notifications 网关，网关只保存推送 token 并转发密封内容，实时活动由官方网关直连 APNs。自建服务凭官方网关为每个「App 安装 × 环境」签发的推送凭据经官方网关转发。
+> Target architecture ([ADR-0007](./adr/0007-agent-status-inbox.md)): Inbox marks, delivery deduplication, and request verification stay on the environment; push dispatch lives in the service's notifications gateway, which stores only push tokens and forwards sealed payloads, while Live Activities go straight from the official gateway to APNs. Self-hosted services forward through the official gateway using per-`(app installation × environment)` push credentials.
 
-### 环境侧 · `apps/companion`（一个 Node 进程，两个 context）
+### Environment side · `apps/companion` (one Node process, two contexts)
 
-| Context         | 聚合                                                                                                                                               | 不变量                                                                                                                                                                                                                            | 依赖                                 |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| **access**      | `TrustedDevice`、`AccessSession`、`AccessPolicy`、`PendingApproval`、`AddDeviceTicket`                                                             | grant 与 ticket 都只兑换一次；grant 的账号必须是环境所链接的账号；批准按公钥指纹；撤销 key 连带撤销全部会话；scope 只能收窄；`AccessPolicy` 只能在本机或受信设备上修改                                                            | relay（/contract 收 BootstrapGrant） |
-| **environment** | `Environment`（id、name、version、capabilities、routes[]）；只读目录 `CoreSession`、`Machine`；仓库投影（各 Space 所在检出的分支、落后数、工作树） | id 跨重启不变；路由变更需确认；版本不兼容即停止，不静默降级；只读目录不得驱动本地决策；`Machine` 的布局和终端操作沿用宿主环境的设备授权，目标机不单独审批（[ADR-0024](./adr/0024-machine-target-inherits-host-authorization.md)） | access（鉴权）、hc-transport         |
+| Context         | Aggregates                                                                                                                                                          | Invariants                                                                                                                                                                                                                                                                                                             | Dependencies                        |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| **access**      | `TrustedDevice`, `AccessSession`, `AccessPolicy`, `PendingApproval`, `AddDeviceTicket`                                                                              | Grants and tickets redeem at most once; grant account must match linked account; approvals bind public key fingerprints; revoking a key revokes all its sessions; scopes only narrow; `AccessPolicy` changes only locally or from a trusted device                                                                     | `relay/contract` (`BootstrapGrant`) |
+| **environment** | `Environment` (`id`, `name`, `version`, `capabilities`, `routes[]`); read-only catalogs `CoreSession`, `Machine`; repository projection (branch, behind, worktrees) | `id` persists across restarts; route changes require confirmation; version incompatibility stops cleanly without silent downgrade; read-only catalogs never drive local decisions; `Machine` layout/terminal actions inherit host authorization ([ADR-0024](./adr/0024-machine-target-inherits-host-authorization.md)) | `access` (auth), `hc-transport`     |
 
-> 部署：Companion 是一台电脑唯一的环境服务（[ADR-0014](./adr/0014-one-environment-service-per-computer.md)），上表两个 context 和 terminals、layout、Inbox 标记的服务端都只在它里面跑。同一实现有两个宿主：桌面 App 用 utility process 托管（`CompanionHost`），服务器上用 `sigo start` 由 systemd 或 launchd 托管；同一个状态目录同一时刻只允许一个 Companion 运行，命令行的先在运行时桌面直接连它，不再托管第二个（[ADR-0006](./adr/0006-desktop-hosted-companion.md)）。
+> Deployment: Companion is the sole environment service per computer ([ADR-0014](./adr/0014-one-environment-service-per-computer.md)), running the two contexts above plus the server sides of `terminals`, `layout`, and Inbox marks. One implementation runs under two hosts: an Electron utility process (`CompanionHost`) in the desktop app, or `sigo start` under systemd/launchd on servers. Only one Companion may hold a state directory at a time; if a CLI Companion is already running, Desktop connects to it instead of spawning a second instance ([ADR-0006](./adr/0006-desktop-hosted-companion.md)).
 >
-> 客户端按身份分两类：本机工作台以**本机主人**身份连本机 Companion，桌面窗口经 `sigo-local://` 协议由主进程转给 Companion 的回环监听，本机浏览器凭本机凭据直连 `127.0.0.1`；托管 Web 和手机以**受信设备**身份经中继隧道。桌面主进程不持有环境状态，只持有原生壳能力（窗口、标题栏、菜单快捷键截获、托盘、开机自启、深链、系统通知）、Companion 进程生命周期和桌面的账号会话，经窄的 Host 接口交给窗口。
+> Clients fall into two identity classes: local workbenches connect to the local Companion as **local owner** (desktop windows via `sigo-local://` forwarded by the main process to Companion's loopback listener; local browsers directly over `127.0.0.1` using the local credential); hosted Web and mobile connect over the relay tunnel as **trusted devices**. The desktop main process holds no environment state—only native shell capabilities (window, title bar, menu shortcut interception, tray, launch-at-login, deep links, OS notifications), Companion process lifecycle, and the desktop account session, exposed to the window through a narrow Host interface.
 
-### 两侧共享 · headless（客户端与 companion 共用）
+### Shared on both sides · headless (shared by clients and Companion)
 
-| Context       | 模型                                                                               | 不变量                                                                                                                                                                                                                                                                                                                                                                                            | 依赖                                |
-| ------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| **terminals** | **投影** `Terminal`、`InboxEntry`、`Capabilities`；应用服务 `TerminalCommands`     | 状态/turn/父子只来自 core；命令只转发不预测；`live && !foreground` = `awaiting-shell`；`finished` 后不可 attach                                                                                                                                                                                                                                                                                   | environment（连接端口）             |
-| **layout**    | `LayoutDocument`（version、spaces[]）；`Space`（`name`、`folder`）/`Tab`/`Pane` 树 | 写入必带 version，冲突即失败；pane 引用失效保留占位；只写标准字段，不塞私有字段；终端用共享的 `herdr.space` / `herdr.tab` 标签标记归属；Space 顺序按检出归组后写回，与 Herdr App 收敛；工作树入口按目标机仓库投影打开已有 Space 或在该检出目录新建，不另存 Space 与工作树的绑定；`hc machine` 的远端 core 作为同一工作台的独立目标，布局与终端按目标读写，重复入口按远端 core id 归并（SIGO-200） | terminals（TerminalAddress 值对象） |
+| Context       | Models                                                                                     | Invariants                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Dependencies                                 |
+| ------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| **terminals** | **Projections** `Terminal`, `InboxEntry`, `Capabilities`; app service `TerminalCommands`   | Status/turn/parent come solely from core; commands forward without predicting; `live && !foreground` = `awaiting-shell`; `finished` terminals cannot be attached                                                                                                                                                                                                                                                                                                                                            | `environment` (connection port)              |
+| **layout**    | `LayoutDocument` (`version`, `spaces[]`); `Space` (`name`, `folder`) / `Tab` / `Pane` tree | Writes always carry `version` and fail on conflict; broken pane references keep a placeholder; only standard fields are written (no private fields); terminals carry shared `herdr.space` / `herdr.tab` labels; space order is grouped by checkout and written back to converge with Herdr App; the worktree entrance opens or creates spaces via target repo projection without storing bindings; `hc machine` remote cores act as independent workbench targets deduplicated by remote core ID (SIGO-200) | `terminals` (`TerminalAddress` value object) |
 
-### 依赖图
+### Dependency graph
 
 ```
-云:     accounts ← relay ← notifications
-环境:   relay/contract ← access ← environment
-共享:   environment ← terminals ; terminals ← layout
-协议:   hc-rpc ← hc-transport ← environment/infrastructure
+Cloud:       accounts ← relay ← notifications
+Environment: relay/contract ← access ← environment
+Shared:      environment ← terminals ; terminals ← layout
+Protocol:    hc-rpc ← hc-transport ← environment/infrastructure
 ```
 
-无环。跨信任域只允许 `/contract`。
+Acyclic. Only `/contract` may cross trust boundaries.
 
 ---
 
-## 3. 状态所有权
+## 3. State ownership
 
-| 状态                                                                             | 权威           | 我们的角色   |
-| -------------------------------------------------------------------------------- | -------------- | ------------ |
-| 账号、计划、配额、账号会话、设备码                                               | 云             | 拥有         |
-| EnvironmentLink / Tunnel / Grant                                                 | 云             | 拥有         |
-| PushRegistration / Delivery                                                      | 云             | 拥有         |
-| PresenceSnapshot                                                                 | 环境发布       | 云端密文投影 |
-| TrustedDevice / AccessSession / AccessPolicy / PendingApproval / AddDeviceTicket | 环境           | 拥有         |
-| Environment 身份与路由                                                           | 环境           | 拥有         |
-| CoreSession / Machine 目录                                                       | herdr-core     | 只读目录     |
-| Terminal / Status / Turn / Parent                                                | herdr-core     | 只投影       |
-| Agent 状态、轮次及查看进度，请求是否过期                                         | herdr-core     | 事实与标签   |
-| InboxMark（已读、稍后提醒、静音）                                                | 环境           | 拥有         |
-| 接管记录（哪台受信设备何时经 Sigo 接管、输入）                                   | 环境           | 拥有（有界） |
-| 桌面焦点（接力用：最后查看的终端、是否离开）                                     | 环境           | 拥有（瞬态） |
-| 终端字节与屏幕                                                                   | herdr-core     | 只转发       |
-| spaces / tabs / panes                                                            | 客户端共享文档 | 拥有（CAS）  |
-
----
-
-## 4. 一致性边界
-
-必须在同一事务/同一临界区：
-
-| 规则                        | 边界                                                                                        |
-| --------------------------- | ------------------------------------------------------------------------------------------- |
-| 链接创建时校验配额          | relay 内：D1 单条条件插入，配额判断与写 EnvironmentLink 同一语句                            |
-| grant / ticket 只能兑换一次 | access 内：记录已用 jti + 建 TrustedDevice + 建 AccessSession（或 PendingApproval）同一事务 |
-| 批准待定设备                | access 内：消费 PendingApproval + 建 TrustedDevice + 建 AccessSession 同一事务              |
-| 撤销设备 = 撤销其全部会话   | access 内同事务                                                                             |
-| 布局写入                    | 客户端：doc.set 的 version CAS                                                              |
-| Space 顺序                  | 各客户端按同一归组规则推导；一次写入完整顺序，ID 集合不符即过期（SIGO-198）                 |
-| 投递去重                    | notifications：Delivery 唯一键                                                              |
-
-必须最终一致：
-
-| 规则                      | 机制                                                                                                |
-| ------------------------- | --------------------------------------------------------------------------------------------------- |
-| Terminal 投影与 core 一致 | events.subscribe + seq 对账 + 重连快照                                                              |
-| Presence 与 Terminal 一致 | companion 订阅 core 事件后发布；turn 单调，旧 snapshot 丢弃                                         |
-| tunnel 状态与链接         | relay 重连后以 environment 上报为准                                                                 |
-| 账号删除与环境信任        | 云端解除链接后不再签 grant；环境上已有的 TrustedDevice 由环境自行撤销，用户在本机看到「账号已解除」 |
+| State                                                                                      | Authority              | Sigo's role                |
+| ------------------------------------------------------------------------------------------ | ---------------------- | -------------------------- |
+| Account, plan, quota, `AccountSession`, device codes                                       | Cloud                  | Owns                       |
+| `EnvironmentLink` / Tunnel / `BootstrapGrant`                                              | Cloud                  | Owns                       |
+| `PushRegistration` / `Delivery`                                                            | Cloud                  | Owns                       |
+| `PresenceSnapshot`                                                                         | Published by env       | Encrypted cloud projection |
+| `TrustedDevice` / `AccessSession` / `AccessPolicy` / `PendingApproval` / `AddDeviceTicket` | Environment            | Owns                       |
+| Environment identity and routes                                                            | Environment            | Owns                       |
+| `CoreSession` / `Machine` catalogs                                                         | `herdr-core`           | Read-only catalog          |
+| `Terminal` / `Status` / `Turn` / `Parent`                                                  | `herdr-core`           | Projection only            |
+| Agent status, turn, seen progress, and request staleness                                   | `herdr-core`           | Source facts and labels    |
+| `InboxMark` (read, snoozed, muted, pinned)                                                 | Environment            | Owns                       |
+| Takeover log (which trusted device took control/typed and when via Sigo)                   | Environment            | Owns (bounded)             |
+| Desktop focus (for Handoff: last viewed terminal, away state)                              | Environment            | Owns (transient)           |
+| Terminal bytes and screen                                                                  | `herdr-core`           | Forwards only              |
+| Spaces / tabs / panes                                                                      | Client-shared document | Owns (via CAS)             |
 
 ---
 
-## 5. DDD 自检
+## 4. Consistency boundaries
 
-| 检查                  | 结论                                                                            |
-| --------------------- | ------------------------------------------------------------------------------- |
-| 一词一义              | 通过（relay/device/agent/session 已消歧）                                       |
-| context ≠ 部署单元    | 通过：relay Worker 承载 3 个 context；companion 承载 2 个                       |
-| 聚合有事务边界        | 通过：accounts/relay/access/environment/layout；**terminals 故意无聚合**        |
-| 不跨 context 共享实体 | 通过：device 一分为二；layout 只引用 TerminalAddress 值对象                     |
-| 依赖无环              | 通过                                                                            |
-| 每份状态一个权威      | 通过（第 3 节）                                                                 |
-| ACL 明确              | hc-rpc（wire）、layout（外来文档契约）、relay（proof 校验）                     |
-| context 规模合理      | 最大的是 environment，含一个自有聚合 + 两个只读目录；接受，但写死「只读不决策」 |
-| 命名来自业务语言      | relay/access/terminals/layout 均是；`accounts` 略泛但可接受                     |
-| 没有提前抽象          | 没有 billing / audit / files 上下文                                             |
+Must stay within a single transaction / critical section:
 
-**已知残余风险**
+| Rule                                      | Boundary                                                                                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Enforce quota when linking an environment | Inside `relay`: single conditional D1 insert checking quota and inserting `EnvironmentLink` atomically                         |
+| Redeem grant / ticket at most once        | Inside `access`: record used `jti` + create `TrustedDevice` + create `AccessSession` (or `PendingApproval`) in one transaction |
+| Approve a pending device                  | Inside `access`: consume `PendingApproval` + create `TrustedDevice` + create `AccessSession` atomically                        |
+| Revoking a device revokes all sessions    | Single transaction inside `access`                                                                                             |
+| Layout writes                             | Client: `doc.set` with version CAS                                                                                             |
+| Space order                               | Derived identically by all clients; full order written at once, rejected as stale if ID set differs (SIGO-198)                 |
+| Delivery deduplication                    | Inside `notifications`: `Delivery` unique key                                                                                  |
 
-1. `environment` 同时含有自有状态与 core 只读目录 → 规则：只读目录不得参与本地决策，用测试守。
-2. `terminals` 可能随需求漂移成聚合 → 规则：禁止任何本地状态写入；投影必须与 core 快照逐字段相等。
-3. `layout` 依赖外部 `herdr-app` schema → 规则：文档带 schema 版本 + 未知字段透传，不丢其它客户端数据。
-4. `notifications` 的 presence 可能与 terminal 短暂不一致 → 用 turn 单调 + TTL 兜底，UI 以实时 attach 为准。
+Must be eventually consistent:
 
----
-
-## 6. 术语（冻结）
-
-| 术语                  | 定义                                                                        | 禁用                         |
-| --------------------- | --------------------------------------------------------------------------- | ---------------------------- |
-| Environment           | 我们管理的运行时：companion + 它连的 core                                   | machine / host / server      |
-| Machine               | herdr-core 内部的远端链接，地址前缀                                         | 不要指 Environment           |
-| CoreSession           | `HC_SESSION` 指定的 core 实例                                               | 不要叫 session               |
-| Account               | Sigo 服务上的用户身份                                                       | 不要叫 user                  |
-| AccountSession        | 设备登录账号的会话（better-auth，Bearer）                                   | 永不当 AccessSession 用      |
-| AccessSession         | 设备登录环境的授权会话（DPoP 绑定）                                         | 不要叫 session               |
-| AccessPolicy          | 环境的新设备策略：直接信任或需批准                                          | 不要存云端                   |
-| PendingApproval       | 等待受信设备核对码并批准的新设备                                            | 不要叫 invite                |
-| VerificationCode      | 由环境公钥、设备公钥和握手记录（grant 挑战 + 设备承诺的随机数）派生的核对码 | 不要叫 PIN / 配对码          |
-| AddDeviceTicket       | 环境本机发出的一次性二维码凭据，兑换即视为已批准                            | 不要叫 invite                |
-| DeviceAuthorization   | CLI 设备码登录（RFC 8628）                                                  | 不要与 TrustedDevice 混用    |
-| Service               | 提供账号与中继的服务端，官方或自建                                          | 不要叫 server / cloud        |
-| AttachSession         | viewer 的瞬态流                                                             | 不要持久化                   |
-| Terminal              | core 的终端记录（我们只投影）                                               | 不要叫 agent                 |
-| Agent                 | 上报过 OSC 7501 的 Terminal 角色                                            | 不要当实体                   |
-| Status / StatusRecord | 根状态与子记录                                                              | 不要本地推导                 |
-| Turn                  | 根状态离开 working 的次数                                                   | 不要用时间戳                 |
-| Space / Tab / Pane    | 布局文档层级                                                                | 不要叫 workspace             |
-| LayoutDocument        | 客户端共享的 `herdr-app` 文档                                               | 不要当 core 状态             |
-| TrustedDevice         | 环境信任的公钥设备                                                          | 不要与 PushRegistration 混用 |
-| PushRegistration      | 云端推送登记                                                                | 同上                         |
-| PresenceSnapshot      | 环境发布、云存密文的元数据                                                  | 不要含终端字节               |
-| EnvironmentLink       | 账号与环境的链接                                                            | 不要叫 relay                 |
-| TunnelAllocation      | 到达环境的传输资源                                                          | 不是领域实体                 |
-| BootstrapGrant        | relay 为账号会话签发、绑定设备公钥、只对一个环境有效的一次性凭据            | 不要叫 token                 |
-| Companion             | 环境侧常驻进程                                                              | 不是 context 名              |
+| Rule                                     | Mechanism                                                                                                                                         |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Terminal projection consistent with core | `events.subscribe` + sequence reconciliation + reconnect snapshot                                                                                 |
+| Presence consistent with Terminal        | Companion publishes from core events; monotonic `turn`, older snapshots dropped                                                                   |
+| Tunnel status vs. environment link       | Environment report after relay reconnect is authoritative                                                                                         |
+| Account deletion vs. environment trust   | Cloud unlinks and stops signing grants; existing `TrustedDevice` records stay under environment control while local status shows account unlinked |
 
 ---
 
-## 7. 落点与门
+## 5. DDD self-check
+
+| Check                                  | Verdict                                                                                                       |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| One term, one meaning                  | Pass (`relay`, `device`, `agent`, `session` disambiguated)                                                    |
+| Context ≠ deployment unit              | Pass (`relay` Worker hosts 3 contexts; Companion hosts 2)                                                     |
+| Aggregates have transaction boundaries | Pass (`accounts`, `relay`, `access`, `environment`, `layout`; **`terminals` has no aggregate by design**)     |
+| No shared entities across contexts     | Pass (`device` split in two; `layout` references only the `TerminalAddress` value object)                     |
+| Acyclic dependencies                   | Pass                                                                                                          |
+| Single authority per piece of state    | Pass (Section 3)                                                                                              |
+| Explicit anti-corruption layers        | `hc-rpc` (wire), `layout` (external document contract), `relay` (proof verification)                          |
+| Reasonable context size                | Largest is `environment` (1 owned aggregate + 2 read-only catalogs); accepted under "read-only never decides" |
+| Ubiquitous language naming             | `relay`, `access`, `terminals`, `layout` are domain terms; `accounts` is generic but acceptable               |
+| No premature abstractions              | No `billing`, `audit`, or `files` contexts                                                                    |
+
+**Known residual risks**
+
+1. `environment` holds both owned state and read-only core catalogs → Rule: read-only catalogs must never drive local decisions, enforced by tests.
+2. `terminals` could drift into an aggregate as features grow → Rule: forbid local state writes; projections must match core snapshots field-for-field.
+3. `layout` depends on the external `herdr-app` schema → Rule: carry schema version and pass through unknown fields so other clients' data is never dropped.
+4. `notifications` presence can briefly lag behind live terminal state → Mitigate with monotonic `turn` + TTL; live UI always trusts the active attach stream.
+
+---
+
+## 6. Frozen terminology
+
+| Term                      | Definition                                                                                                     | Avoid                             |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `Environment`             | Runtime managed by Sigo: Companion + its connected cores (shown as `Computer` in user-facing UI per ADR-0029)  | `machine` / `host` / `server`     |
+| `Machine target`          | Remote core linked via `hc machine`, prefixed in addresses (`Remote machine` in user-facing UI per ADR-0029)   | Do not use for `Environment`      |
+| `CoreSession`             | A core instance identified by `HC_SESSION`                                                                     | Bare `session`                    |
+| `Account`                 | A user's identity on a Sigo service                                                                            | `user`                            |
+| `AccountSession`          | Device sign-in session against an account (better-auth, Bearer)                                                | Never use as `AccessSession`      |
+| `AccessSession`           | Authorized session between a device and an environment (DPoP-bound)                                            | Bare `session`                    |
+| `AccessPolicy`            | Environment policy for new devices: immediate trust or require approval                                        | Never store in cloud              |
+| `PendingApproval`         | New device waiting for verification-code approval from a trusted device or local owner                         | `invite`                          |
+| `VerificationCode`        | Short code derived from environment public key, device public key, grant challenge, and committed device nonce | `PIN` / `pairing code`            |
+| `AddDeviceTicket`         | One-time QR credential issued locally on an environment; redeeming counts as pre-approved                      | `invite`                          |
+| `DeviceAuthorization`     | CLI device-code sign-in (RFC 8628)                                                                             | Confusing with `TrustedDevice`    |
+| `Service`                 | Backend providing accounts and relay (official or self-hosted)                                                 | `server` / `cloud`                |
+| `AttachSession`           | Transient viewer stream                                                                                        | Persisting                        |
+| `Terminal`                | Core's terminal record (projected only by Sigo)                                                                | `agent`                           |
+| `Agent`                   | Role of a `Terminal` that has reported status via OSC 7501                                                     | Treating as a separate entity     |
+| `Status` / `StatusRecord` | Root status and sub-records                                                                                    | Deriving locally                  |
+| `Turn`                    | Number of times root status has left `working`                                                                 | Using timestamps instead          |
+| `Space` / `Tab` / `Pane`  | Layout document hierarchy                                                                                      | `workspace`                       |
+| `LayoutDocument`          | Shared `herdr-app` layout document                                                                             | Treating as core state            |
+| `TrustedDevice`           | Public-key device trusted by an environment                                                                    | Confusing with `PushRegistration` |
+| `PushRegistration`        | Cloud push notification registration                                                                           | Confusing with `TrustedDevice`    |
+| `PresenceSnapshot`        | Metadata published by an environment and stored encrypted in the cloud                                         | Including terminal bytes          |
+| `EnvironmentLink`         | Link between an account and an environment                                                                     | `relay`                           |
+| `TunnelAllocation`        | Transport resource reaching an environment                                                                     | Treating as a domain entity       |
+| `BootstrapGrant`          | Single-use credential issued by relay for an account session, bound to one device public key and environment   | Bare `token`                      |
+| `Companion`               | Resident environment-side process                                                                              | Using as a context name           |
+
+---
+
+## 7. Package layout and boundaries
 
 ```
 apps/
-  web/ desktop/ mobile/        三壳
+  web/ desktop/ mobile/        Three client shells
   companion/                   access · environment · RelayConnector
-  relay/                       accounts · relay · notifications（Worker + DO）
+  relay/                       accounts · relay · notifications (Worker + DO)
 
 contexts/
   accounts/        cloud    domain application infrastructure server contract
@@ -250,18 +245,18 @@ packages/
   client-version/ contract-kit/
 ```
 
-门：`/contract` 线上形状；`/server` 非渲染运行时（Worker 或 companion），禁 React；`.` headless，零 JSX。
+Entry gates: `/contract` defines wire shapes; `/server` holds non-rendering runtimes (Worker or Companion) with no React; `.` exports headless React-free or JSX-free client logic.
 
 ---
 
-## 8. 刻意不做
+## 8. Explicitly out of scope
 
-- 不做 agent 编排 / thread / provider（t3code 的领域）。
-- 不建模 holder / PTY / 程序生命周期（core 拥有）。
-- 不在客户端重算 status / turn / parent / news / seen。
-- 不使用 workspace / project / thread 三个词。
-- v1 不做 files / diff / exec，但保留 `terminals` 命令服务接口以便扩展。
-- v1 不做 billing；plan 用静态配置，付费等级出现时再加 `billing` 上下文。
-- 不做 guest link / peer link / MCP 入口（t3code 有，我们第一阶段不需要）。
-- 不做邀请码、局域网配对和手动传链接；局域网低延迟由 WebRTC 直连自动获得。
-- 不做密码登录，只用 GitHub、Google、Apple。
+- No agent orchestration / threads / providers (t3code's domain).
+- No modeling of holders, PTYs, or program lifecycles (owned by core).
+- No client-side recomputation of `status`, `turn`, `parent`, `news`, or `seen`.
+- Do not use the terms `workspace`, `project`, or `thread` for Sigo layout entities.
+- No `files`, `diff`, or `exec` contexts in v1 (keep `terminals` command service extensible).
+- No `billing` context in v1; plans use static config until paid tiers exist.
+- No guest links, peer links, or MCP entry points in phase one.
+- No invite codes, LAN pairing, or manual URL sharing; low-latency LAN connections will come automatically from direct WebRTC.
+- No password sign-in—GitHub, Google, and Apple only.

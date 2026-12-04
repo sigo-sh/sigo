@@ -2,28 +2,28 @@
 status: accepted
 ---
 
-# 布局实时同步：core 的文档事件驱动，写入仍按版本 CAS
+# Live Layout Sync: Driven by Core Document Events, Writes Still Version-CAS
 
-Sigo 的侧栏和主区原来每 3 秒重读一次 `herdr-app`。同一 core 上还有 Herdr App、rodeo 这类客户端直接写这份文档；轮询既延迟外部改动，也在没人改动时反复读文档和跑仓库投影。
+Sigo's sidebar and main area previously polled `herdr-app` every 3 seconds. Because other clients on the same core (Herdr App, rodeo) also write that document, polling both delayed external edits and wasted document reads and repository projections when nothing changed.
 
-## 决定
+## Decision
 
-- **先订阅，后补读**：环境对每个 core 用 `events.subscribe` 的 `docs: ["herdr-app"]` 订阅文档（SIGO-196）。core 的 `doc` 事件只带名字和版本，环境收到后自己 `doc.get`，把快照经工作台接口 `/api/layout/watch`（NDJSON）推给客户端。
-- **订阅和重连都先给当前快照**：core 在订阅成功和补发快照（`missed`）时先通知一次；环境重连后按最新文档重读。断线期间别人做的改动因此不会漏。推送事件额外带各 Space 的首终端落点和用户主目录（不读 Git），让空名称 Space 的展示名和完整读取用同一份来源；仓库投影仍随下一次读取刷新。
-- **同一版本不重复推**：自己写入后的文档事件、重复通知读到同一个版本时丢弃，界面不闪回旧布局。
-- **写入不变**：仍然 `doc.set` 带版本 CAS。客户端收到 409 用最新快照重放仍成立的操作；目标已不在时服务器回 `obsolete`，不写。并发改动由版本冲突暴露，不靠轮询猜。
-- **Web 与 Electron 同一个接口**：两端都经 Companion 的工作台接口（本机主人直连 loopback，桌面由主进程转发同一路径），没有各自实现的同步通道。
-- **轮询降为兜底**：查询保留 5 秒轮询，覆盖旧版环境（没有 `/api/layout/watch` 路由，回 404）和推送断开的时间；推送连上时正常更新不依赖轮询。
+- **Subscribe first, fetch on event**: for each core, the environment subscribes via `events.subscribe` with `docs: ["herdr-app"]` (SIGO-196). Core's `doc` event carries only name and version; the environment follows up with `doc.get` and pushes the snapshot to clients over `/api/layout/watch` (NDJSON).
+- **Initial snapshot on subscribe and reconnect**: core emits an initial notification on subscribe and on `missed`, and the environment re-reads on reconnect so changes made while offline are never missed. Push events include each Space's first-terminal placement and user home directory (without invoking Git) so auto-named Spaces use the same naming source as full reads, while repository projections refresh on the next read.
+- **Deduplicate identical versions**: events triggered by Sigo's own writes or duplicate notifications at the same version are dropped so the UI never flickers back to a stale layout.
+- **Writes unchanged**: writes continue using `doc.set` with version CAS. On `409`, clients replay still-valid intents against the latest snapshot; if the target vanished, the server returns `obsolete` without writing.
+- **One endpoint for Web and Electron**: both consume Companion's `/api/layout/watch` (loopback directly or forwarded by Desktop's main process) with no separate sync channel.
+- **Polling demoted to fallback**: queries retain a 5-second poll as a fallback for older environments (returning `404` on `/api/layout/watch`) and disconnect windows; when the watch stream is connected, updates do not depend on polling.
 
-## 考虑过的方案
+## Considered options
 
-- **客户端直接连 core**：Web 经中继和桌面都不持有 core 连接，而且会绕开 Access 与工作台接口。不采用。
-- **提高轮询频率**：延迟和负载一起涨，仍无法保证外部改动及时出现。不采用。
-- **推送事件带完整文档**：core 的事件只有版本；为了让所有订阅者看到同一份 CAS 结果，由环境统一补读。行数不会因为文档大小膨胀。
-- **客户端在收到事件后自行合并**：布局是共享文档，客户端合并会引入第二份权威，冲突处理会和 CAS 打架。不采用。
+- **Connect clients directly to core**: relayed Web and Desktop do not hold core connections and would bypass Access and workbench APIs. Rejected.
+- **Poll more frequently**: increases load and still delays external changes. Rejected.
+- **Embed full document payloads in core events**: core events carry version only; having the environment fetch guarantees every subscriber observes the same CAS result without bloating event lines.
+- **Client-side merge on events**: introduces a second authority that fights document CAS. Rejected.
 
-## 后果
+## Consequences
 
-- 环境对每个 core 多一条长期订阅；core 断开时按 250 毫秒到 5 秒退避重连。
-- `/api/layout/watch` 是长连接，需要和终端流一样处理会话失效、窗口关闭和请求方断开。布局文档最大 1 MiB；单个消费者慢时由流自己的背压挡住，共享 hub 只保留最新快照，不为每个窗口堆历史事件。
-- 旧版 Companion 没有这条路由时客户端收到 404，退回轮询；有路由但目标 core 或当前环境不支持文档通知（`documents.watch` 缺失，或 Companion 没接入共享 hub）时回 501 `watch_unavailable`。两种都只影响实时性，不改协议版本。
+- Each core gets one additional long-lived subscription, reconnecting with 250 ms–5 s exponential backoff on disconnect.
+- `/api/layout/watch` is a long-lived stream that cleans up on session expiry, window close, or client abort. Layout documents are capped at 1 MiB; slow consumers are gated by stream backpressure while the shared hub retains only the latest snapshot rather than queuing history per window.
+- Older Companions return `404` (falling back to polling); environments whose core lacks `documents.watch` or whose Companion has no shared hub return `501 watch_unavailable`. Both degrade real-time updates gracefully without bumping the protocol version.

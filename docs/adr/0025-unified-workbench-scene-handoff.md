@@ -1,35 +1,31 @@
 ---
-status: accepted（「点击与呈现」与场景发布闸门 superseded by ADR-0028）
+status: accepted ("Click and presentation" and the scene-commit gate superseded by ADR-0028)
 ---
 
-# 桌面与 Web 共用一次工作台场景交接
+# Unified Workbench Scene Handoff for Desktop and Web
 
-同一 core 内的 Tab 和 Space 已能保留旧画面，等新画面准备好再切换。跨电脑的 Inbox 和 Spaces 会提前撤掉旧画面，Inbox 还会等待正在刷新的布局。桌面与 Web 统一由工作台窗口发起、准备并提交场景交接，覆盖本机、机器目标和经中继的环境。Inbox、Tab、Spaces、命令面板、导航快捷键和浏览器前进后退都使用该入口。原生手机端另行决定。
+> The "Click and presentation" section and scene-commit gate below were superseded and removed by [ADR-0028](./0028-local-terminal-presentation.md).
 
-## 点击与呈现
+While intra-core Tab and Space switches already kept the old frame until the next view was ready, cross-computer Inbox and Spaces navigation tore down the old screen early and Inbox waited on in-flight layout refreshes. This ADR unified workbench scene handoff across Desktop and Web for local cores, machine targets, and relayed environments—covering Inbox, Tabs, Spaces, Command Palette, navigation shortcuts, and browser Back/Forward (mobile native handled separately).
 
-- **立即确认选择。** 用户触发切换后，下一次可提交的显示帧就反馈目标。目标已准备好时直接提交，避免额外的加载中间帧。目标尚未就绪时，在触发入口或固定状态位置显示「正在打开」，主区保留完整的旧场景。
-- **使用已同步的布局。** Inbox 从当前可信的布局投影解析目标，按当前标签、当前 Space、布局顺序选择窗格。后台轮询正在执行时照常使用已有投影。布局首次加载且没有可用投影时立即反馈、异步解析。提交前若收到影响目标的布局更新，基于新版本重新验证或解析。确认没有对应窗格后，使用同一交接打开独立终端页。
-- **完整呈现。** 同一个显示帧提交目标的选中状态、标题、布局和全部实时窗格。终端从首帧起使用自己的实时画布；完成回执和可用 backing 到齐后才将目标移到前台。保留旧画面期间主区继续明确显示旧场景身份。提交依据是目标布局和每个可显示窗格的完整画面回执，包含图片、实际可用的网格和当前显示几何。明确失效的窗格可以用其最终错误状态参与提交。路由表达目标意图，工作台根据已提交的场景渲染主区；路由变化本身不会卸载正在显示的场景。
-- **最后一次意图生效。** 新选择、前进或后退可以取消正在准备的目标。过期的布局、画面和接管回执不能提交。失败时保留旧场景，显示原因并允许重试，地址栏回到已显示场景；恢复地址不会额外写入一次导航历史。访问被撤销时立即撤掉受影响画面和缓存。
+## Click and presentation
 
-## 画面、焦点与输入
+- **Immediate selection feedback**: reflect the clicked target on the next committable display frame; commit immediately if ready, or show an "Opening…" indicator on the trigger/status slot while keeping the full previous scene intact in the main area.
+- **Use already-synced layout**: Inbox resolves targets from the current trusted layout projection (preferring current tab → current Space → layout order) even while a background poll is in flight, falling back to async resolution only on initial load and re-validating if a layout update lands before commit. If no pane exists, open the standalone terminal route through the same handoff.
+- **Atomic full commit**: commit selection, title, layout, and all live panes on one display frame once every renderable pane reports ready with images, matching grid, and current geometry (explicitly errored panes commit with their terminal error state). Route state expresses target intent without unmounting the currently displayed scene.
+- **Last intent wins**: a newer selection or history navigation cancels in-flight preparation; stale layouts, frames, or takeover acks never commit. On failure, keep the previous scene, report the reason with retry, and restore the URL without pushing extra history. Access revocation clears affected screens and caches immediately.
 
-工作台拥有显示和焦点交接。布局与终端状态继续由各自的数据源提供，终端 Host 提供完整画面的同步边界，Access 决定设备可见范围。现有本机与中继传输作为数据来源接入统一交接，按窗口管理视觉提交、取消和资源。实施时移除按入口或连接类型绕过交接的旧路径。
+## Screen, focus, and input
 
-后台预热只使用观察能力，保持原有 PTY 尺寸，也不标记已读。用户选择目标时暂停旧场景的终端输入，清理未发出的按键和输入法组合。只发布与目标窗格网格一致的完整画面。目标网格不一致时，按 [ADR-0016](./0016-size-follows-attention.md) 为目标接管尺寸，期间保留旧场景。待目标完整绘制后提交场景并交接焦点。输入能力以目标和当前输入代次为准。失败或取消时恢复原场景的焦点，并基于当前权限恢复输入。
+The workbench window owns visual and focus handoff while layouts, terminal state, and Access remain at their respective sources. Background warming uses `observe` only (never resizing PTYs or marking read). Starting a handoff pauses input on the old scene and clears unsent keys and IME composition; if the target grid mismatches, it resizes per [ADR-0016](./0016-size-follows-attention.md) while holding the old scene until the target renders cleanly, then hands off focus and input ownership (restoring the old scene on cancel/failure).
 
-## 预热与资源
+## Warming and resources
 
-复用已经同步的终端观看状态和完整画面，优先准备当前 Space 的邻近 Tab、刚访问的场景，以及焦点或悬停指向的目标。后台准备不能阻塞可见窗格的回显和绘制。每个窗口共享一个资源预算，按实际字节、后台订阅数和中继流量约束，并优先回收近期较少使用的场景。保留在预算内的真实画布和查看状态。再次打开时恢复观察流，并按当前布局、授权和设备像素比复核整组实时画布。
+Reuse live watch state and complete frames, prioritizing adjacent tabs in the current Space, recently visited scenes, and focused/hovered targets without blocking foreground echo or painting. A per-window LRU budget caps real bytes, background subscriptions, and relay bandwidth. Inspired by [Herdr terminal view management](https://github.com/herdrdev/herdr-app/blob/256acfa1f618e4833be95bef020afd964c1b428d/src/window.rs#L1720-L1787) and [Herdr hidden-view repaint gating](https://github.com/herdrdev/herdr-app/blob/256acfa1f618e4833be95bef020afd964c1b428d/src/terminal.rs#L643-L662), adapted for multi-device PTY ownership and cold remote latency.
 
-Herdr 预先为已知布局挂接终端，隐藏时继续维护状态，等到显示时才请求那块窗格重绘。Sigo 同样把获取首帧的工作移到点击之前，并在多个设备共享终端的条件下约束后台资源和 PTY 尺寸的所有权。完全冷的远端目标仍需要实际传输时间，交接始终提供及时反馈并保持画面完整。 [Herdr 终端视图管理](https://github.com/herdrdev/herdr-app/blob/256acfa1f618e4833be95bef020afd964c1b428d/src/window.rs#L1720-L1787) · [Herdr 隐藏视图重绘条件](https://github.com/herdrdev/herdr-app/blob/256acfa1f618e4833be95bef020afd964c1b428d/src/terminal.rs#L643-L662)
+## Acceptance criteria
 
-## 验收
+- Benchmarked on the same machine against Herdr in production builds: measure input-to-feedback, input-to-complete-scene, and first-key-to-PTY across entries and transports, targeting ≤2 refresh cycles p95 at 60 Hz for feedback and warm scenes.
+- Verified with real isolated cores and compositor frame capture across first/return switches, multi-pane layouts, window resizes, remote latency, disconnects, revocations, and rapid clicks: zero blank flashes, zero mixed old/new frames, zero cross-pane key leaks, and zero background PTY resizes.
 
-- 在同一台机器上用生产构建和相同终端内容对照 Herdr。分别测实际输入事件到第一帧可见反馈、第一帧完整目标画面、第一键写入真实 PTY。反馈和准备就绪的目标画面以第一帧可提交的刷新为目标，记录一帧命中率和 p95。60 Hz 基准的反馈和已准备画面 p95 均须在两个刷新周期内，结果按入口与连接类型分别记录。
-- 用真实隔离 core 和合成帧覆盖首次及往返切换、多窗格、窗口尺寸变化、远端延迟、断线、撤权和快速连续点击。所有入口要求零空白过渡、零新旧混帧和零按键串台。冷目标另外记录首帧反馈和实际到达时间。用真实 PTY 验证后台准备期间无尺寸变化，接管后行列正确，已有的前台按键回显门槛继续适用。
-
-本决定取代 [ADR-0015](./0015-bounded-terminal-views-across-tabs.md) 中只在本机同一 core 交接的范围及其预热范围，并统一冷切换的显示规则。
-
-原场景交接实施方案已被 [ADR-0028](./0028-local-terminal-presentation.md) 取代并移除。
+Supersedes the intra-core-only scope and warming bounds of [ADR-0015](./0015-bounded-terminal-views-across-tabs.md). The scene-handoff implementation itself was later superseded and removed by [ADR-0028](./0028-local-terminal-presentation.md).

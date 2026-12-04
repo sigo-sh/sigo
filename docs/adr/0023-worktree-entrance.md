@@ -2,31 +2,31 @@
 status: accepted
 ---
 
-# 工作树入口：列出当前仓库的真实检出，已有 Space 直接进入，没有的按检出目录新建
+# Worktree Entrance: List Real Checkouts, Enter Existing Spaces, or Create New Ones on Demand
 
-SIGO-195 要求侧栏只列真实、可打开的 Space，并把「打开已有工作树」和「创建新工作树」交给明确入口。SIGO-198 按检出归组后，磁盘上还没有 Space 的工作树不再出现在侧栏；用户需要从当前 Space 所在的仓库直接进入或补齐这些检出。
+SIGO-195 restricted the Spaces sidebar to real, openable Spaces and moved "open existing worktree" and "create new worktree" into a dedicated control. After SIGO-198 grouped Spaces by checkout and removed bare on-disk worktrees from the sidebar, users needed a direct way to jump to or create Spaces for worktrees of the current Space's repository.
 
-## 决定
+## Decision
 
-- **入口在每个电脑组头**：Spaces 段里每台电脑的组头在「＋」旁加一个工作树按钮（分支图标，可访问名为「打开或新建工作树」），Web 与 Electron 共用同一弹窗。按钮只在组里已有 Space 时可用；当前 Space 不在 Git 仓库时弹窗说明原因，不列目录。
-- **只列当前 Space 实际仓库的检出**：弹窗按 `repositories[space].worktrees`（`git worktree list` 的结果）列出主检出和前几个关联工作树，主检出在前。每一行显示目录名、分支/短提交号和绝对路径；已有 Space 的行标出「已打开 · Space 名」。不列磁盘上其它仓库或任意目录。
-- **已有 Space 直接进入，不开新 shell**：按「同一目标 core + 仓库投影里 Space 实际所在的检出路径」认 Space。点这样的行只导航到那个 Space，并把 DOM 焦点交给它第一个标签的第一个窗格；原来运行的终端不重启、不新增。
-- **没有 Space 的检出以该目录新建 Space**：一次 `create-terminal` 写进共享布局，放置方式是新 Space，`worktree` 是该检出路径（不带 `folder`）。环境必须 `stat` 核对它仍是本机目录：目录已删时拒绝并提示「worktree 已不在」，不能退回主目录，也不写假 Space。启动后的实际 cwd 写回 Space 的 `folder`。建好后直接进入新 Space，焦点交给首个终端。
-- **新建工作树从当前 Space 的检出出发**：弹窗复用新建终端弹窗的 worktree 表单（名字必填、分支留空时同名）。发出时把当前 Space 所在检出的路径同时作为 `folder` 和 `worktree`（基准检出），并带上 `newWorktree`；环境先建好 `<仓库名>.worktrees/<名字>`，再在它的目录里开首个 shell。工作树固定建在仓库旁，不在目标机任意目录创建。
-- **失败可重试，工作树复用**：名字和分支不合法先在客户端挡；同名目录/分支、git 执行失败和 shell 启动失败都用弹窗里的 Alert 给出原因。同一次手势失败后重试复用同一个 creation id；已建好的工作树按同名同分支认作已建好并复用，成功后只有一个目标 Space 和一个首个 shell。
-- **归组和顺序沿用 SIGO-198**：新 Space 的首个终端 cwd 落在新工作树上，侧栏按检出归组把它缩进到该仓库第一个主检出 Space 下，并把顺序写回共享布局；工作树入口不另写排序。
+- **Located in each computer group header**: each computer header in the Spaces section adds a worktree button next to `+` (branch icon, accessible name "Open or create worktree"), sharing one picker dialog across Web and Electron. Enabled whenever the group has at least one Space; if the current Space is not in a Git repository, the dialog explains why without browsing arbitrary directories.
+- **Lists only checkouts of the current Space's repository**: reads `repositories[space].worktrees` (from `git worktree list`), showing the main checkout first followed by linked worktrees with directory name, branch/short SHA, and absolute path. Checkouts that already have a Space show an "Open · <Space name>" indicator; other repositories and arbitrary directories are never listed.
+- **Selecting a checkout with an existing Space navigates directly without starting a new shell**: matches by `(target core, checkout path)` in the repository projection, switches to that Space, and focuses its first tab's first pane without restarting or spawning terminals.
+- **Selecting a checkout without a Space creates one there**: sends a single `create-terminal` intent (`space` placement, `worktree` set to that checkout path, no `folder`). The environment `stat`-verifies that the directory still exists—rejecting deleted directories with a clear error instead of falling back to the home directory or creating a bogus Space—writes the actual `cwd` to `Space.folder`, and focuses the new Space's first terminal.
+- **Creating a new worktree starts from the current Space's checkout**: reuses the worktree form from New Terminal (name required; branch defaults to name), setting both `folder` and `worktree` to the current Space's checkout plus `newWorktree`. The environment creates `<repo-name>.worktrees/<name>` next to the repo and launches the first shell inside it.
+- **Retry-safe with worktree reuse**: invalid names/branches are caught client-side; name/branch collisions, git errors, and shell launch errors display in a dialog Alert. Retrying the same gesture reuses the same creation ID and reuses an already-created matching worktree so a successful retry leaves exactly one Space and one shell.
+- **Grouping and order follow SIGO-198**: because the new Space's first terminal starts in the new worktree, the sidebar automatically nests it under the repository's first main-checkout Space and writes the converged order back to the shared layout.
 
-## 考虑过的方案
+## Considered options
 
-- **继续在侧栏画磁盘工作树子行**：子行可能没有 Space、也点不开，违背「侧栏只列真实 Space」。不采用。
-- **入口放在全局菜单，只列本机主目录仓库**：多台电脑和多个 core 时无法确定目标仓库，也会绕开当前 Space 的实际检出。不采用。
-- **新建工作树后只建目录、让用户自己再开 Space**：多一步且容易漏建；Herdr App 的新建工作树直接进入工作树。不采用。
-- **在已有 Space 的检出上再开一个 shell**：会留下两个 shell 指向同一检出，用户无法判断继续哪个。不采用。
+- **Keep bare on-disk worktree sub-rows in the sidebar**: violates "sidebar lists only real Spaces." Rejected.
+- **Put the entrance in a global menu scanning the home directory**: ambiguous across multiple computers/cores and bypasses the current Space's checkout. Rejected.
+- **Create the worktree directory first and make the user create a Space separately**: extra friction compared to Herdr App. Rejected.
+- **Open a second shell on a checkout that already has a Space**: leaves duplicate shells for one checkout. Rejected.
 
-## 后果
+## Consequences
 
-- 工作树入口依赖环境仓库投影里的 `commonDir`、`checkout.path` 和 `worktrees`；旧环境没有这些投影时只能给出「不在 Git 仓库里」的说明，不降级到目录浏览。
-- `create-terminal` 的 `space` 放置可以同时带 `folder`、`worktree` 和 `newWorktree`：`folder` 是启动目录（新建工作树时是基准检出），实际 cwd 在建好的工作树里。线上字段原本都可选，旧客户端不受影响。
-- `git worktree list` 里 `prunable` 的条目（目录已删）在解析仓库投影时丢掉；已删除的检出不会作为可选行重新出现。
-- 失败重试不删除已建工作树（删除工作树仍在范围之外）；再次打开入口时它是没有 Space 的检出，点一下即可补建 Space。
-- 工作树入口的弹窗不在现有画板上，界面沿用按钮、弹窗、Badge 和 Alert 组件；`docs/design/manifest.json` 在相关画板条目登记偏差（SIGO-199）。
+- Depends on `commonDir`, `checkout.path`, and `worktrees` from repository projection; older environments without those fields report "Not in a Git repository" rather than falling back to directory browsing.
+- `create-terminal`'s `space` placement can combine `folder`, `worktree`, and `newWorktree` (all optional on the wire, preserving compatibility).
+- `prunable` entries in `git worktree list` (deleted directories) are dropped during projection so deleted checkouts do not reappear.
+- Retries never delete a created worktree (worktree deletion remains out of scope); reopening the picker shows it as an available checkout to create a Space in one click.
+- Because the worktree picker dialog has no dedicated design board yet, it uses standard Button, Dialog, Badge, and Alert primitives and is recorded as a deviation in `docs/design/manifest.json` (SIGO-199).

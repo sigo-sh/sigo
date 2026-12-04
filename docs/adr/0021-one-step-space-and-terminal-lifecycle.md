@@ -2,29 +2,29 @@
 status: accepted
 ---
 
-# 一步新建 Space：沿用焦点终端目录，共享 herdr.* 标签，关闭与保留运行分开
+# One-Step Space Creation: Inherit Focused Directory, Share `herdr.*` Labels, Separate Close from End
 
-SIGO-195 要求点一次「＋」就进入有首个 shell 的 Space，并让同一 core 上的 Space、标签和终端在 Herdr App、rodeo、Sigo 之间接续。原来的新建弹窗先问名称、在主目录开 shell，用户要自己找回工作目录；终端只带 Sigo 自己的 `sigo.space` 标签，其它客户端不认，关闭窗格后还可能被遗留标签挂回。
+SIGO-195 requires clicking `+` once to land directly in a new Space with a running login shell, and keeping Spaces, tabs, and terminals interoperable across Herdr App, rodeo, and Sigo on the same core. Previously, the creation dialog prompted for a name first and always started in the home directory, and terminals carried only Sigo's private `sigo.space` label—unrecognized by other clients and prone to re-attaching after closing a pane.
 
-## 决定
+## Decision
 
-- **「＋」直接新建，不再问名称**：侧栏组头的入口目标是对应的电脑组，⌘K 的全局入口默认当前目标（本机）。客户端一次发出 `create-terminal`，放置方式是新 Space，运行登录 shell，建好后进入新 Space、焦点交给首个窗格。主区那一个焦点终端的实际 cwd 作为启动目录；不在目标 core 上、或目标机上目录不可用时，环境退回该机器的主目录。桌面与 Web 共用这套交互。
-- **启动目录写进 Space 的 `folder`**：`folder` 是首个终端的真实启动目录（`terminal.get` 的 cwd），供落点回退和仓库推断使用。客户端只传目录，环境用 `stat` 确认它在这台机器上是目录；这不把任意路径开放给终端执行，终端仍在环境核对过的目录里启动。
-- **名称按首个终端当前所在位置自动命名**：新建时不写 `name`。展示名优先显式名称，其次首个终端所在检出的根目录（Git 顶层），再次首终端的当前目录，最后才退回 `folder` 的最后一段和「Space N」；目标机主目录显示 `~`。重命名可以清空，空名称写回 `""`，各端都恢复自动命名。首终端换目录后名称跟着变，和 Herdr App 的 `Model::space_name()` / `folder_name()` 一致；仓库投影和展示名共用同一落点（SIGO-195）。
-- **写共享标签 `herdr.space` / `herdr.tab`**：新终端的 labels 用 Herdr App、rodeo 认得的两个键，值是布局里的 Space id 和 Tab id（split 放已有标签）。其它客户端可以把同一终端自动纳入共享布局；Sigo 写布局遇到冲突时先看终端是否已经在文档里，已经在就不再追加、也不收回。
-- **关闭和保留运行分开**：`close-pane` / `close-tab` 增加 `disposition`。默认（及界面上的「关闭窗格（保留运行）」）把终端移出布局、清掉 `herdr.space` / `herdr.tab` / `sigo.name` 标签，终端由 core 继续持有，关闭客户端窗口后仍可接续；「结束终端」用 `end`，布局写成功后再结束程序。默认 `keep` 让旧客户端保持原行为。
-- **重新运行和失败收回不变**：`create-terminal` 的同一个 id 重试不会开第二个终端；写布局成功后终端才被视为已进入共享布局。终端已在共享文档里（例如外部客户端先挂载）时不收回；只有确认从未进入共享布局的终端才能在失败或重试耗尽后收回。
+- **`+` creates immediately without asking for a name**: computer-group `+` targets that computer's core, and the global `⌘K` action targets the current (local) target. The client sends a single `create-terminal` intent (`space` placement, login shell), then navigates into the new Space and focuses its first pane. The focused terminal's actual `cwd` is passed as the starting directory; if it belongs to a different core or is unavailable on the target machine, the environment falls back to the machine's home directory. Shared by Desktop and Web.
+- **Persist the actual start directory in `Space.folder`**: `folder` records the first terminal's actual starting directory (from `terminal.get`'s `cwd`) for fallback placement and repository derivation. The environment checks via `stat` that any client-supplied directory exists on that machine before starting the shell.
+- **Auto-name from the first terminal's live location**: new Spaces leave `name` empty. Display names resolve in priority order: explicit `name` → first terminal's Git checkout root → first terminal's current directory → last segment of `folder` → `Space N` (showing `~` for the target machine's home directory). Renaming to an empty string writes `""` and restores auto-naming across clients. When the first terminal changes directories, the Space name follows—matching Herdr App's `Model::space_name()` / `folder_name()` and sharing the same anchor as repository projection (SIGO-195).
+- **Write shared `herdr.space` / `herdr.tab` labels**: newly created terminals carry the two label keys recognized by Herdr App and rodeo set to the layout's Space ID and Tab ID (or existing Tab ID on split), allowing other clients to place them automatically. On layout CAS conflicts, Sigo checks whether the terminal is already present in the document before retrying or reclaiming it.
+- **Separate closing layout from ending terminals**: `close-pane` and `close-tab` add a `disposition` field. Default `keep` (**Close pane (keep running)** / **Close tab (keep running)**) removes the pane from layout and clears `herdr.space`, `herdr.tab`, and `sigo.name` labels while core keeps the program running so it can be resumed later; `end` (**End terminal**) updates layout first and then terminates the program. Defaulting to `keep` preserves compatibility with older clients.
+- **Idempotent retries and safe reclamation**: retrying the same `create-terminal` ID never spawns a second terminal, and a terminal already placed in the shared document (e.g., by an external client) is never killed on conflict—only a terminal confirmed never to have entered the layout is reclaimed if retries exhaust or fail.
 
-## 考虑过的方案
+## Considered options
 
-- **先弹窗选目录和名称**：多一步，且与 Herdr App 的「＋」不一致。不采用。
-- **名称写死为目录名**：目录后来变化时无法恢复自动命名，也和其它客户端互相改写。不采用。
-- **关闭窗格即结束终端**：Herdr App 的 `pane.close` 是这样，但 Sigo 的「关闭后仍可从其它设备接续」是既有约定；直接改会丢运行中的工作。改为两个明确入口，默认保留运行。
-- **只写 `sigo.space` 标签**：其它客户端不认，无法接续同一终端。不采用。
+- **Prompt for directory and name in a dialog first**: adds friction and diverges from Herdr App's `+` flow. Rejected.
+- **Freeze the initial directory name into `Space.name`**: prevents auto-naming when the directory changes and causes overwrites across clients. Rejected.
+- **Kill the terminal when closing a pane**: matches Herdr App's `pane.close`, but breaks Sigo's promise that closing a pane keeps work running for other devices. Replaced by two explicit actions defaulting to keep-running.
+- **Keep writing only `sigo.space`**: breaks cross-client continuity. Rejected.
 
-## 后果
+## Consequences
 
-- `create-terminal` 的 `space` 放置可带 `folder`，`rename` 允许空名；线上协议向后兼容（两个字段都可选）。
-- 关闭窗格/标签要访问 core 的 `terminal.kill` 和 `terminal.label`；清标签失败只影响其它客户端是否挂回，不影响布局写入结果。
-- 停放的终端不在任何窗格里，也不在 Inbox（没有上报 agent 状态），其它客户端仍能在终端列表里看到并接续；Sigo 自己暂不提供停放列表，由后续票决定入口。
-- 自动纳入布局最终取决于外部客户端是否按标签挂载；Sigo 只保证标签正确、冲突时不重复。
+- `create-terminal`'s `space` placement accepts optional `folder`, and `rename` accepts empty strings—both backward-compatible on the wire.
+- Closing panes/tabs calls core's `terminal.kill` and `terminal.label`; label cleanup failures affect only external auto-attachment without failing the layout write.
+- Detached (parked) terminals remain alive in core and visible to other clients even though they have no pane and do not appear in Inbox (unless reporting agent status); a dedicated parked-terminal picker in Sigo is deferred to a later ticket.
+- Automatic layout placement still depends on external clients reading shared labels; Sigo guarantees accurate labels and duplicate-free conflict handling.

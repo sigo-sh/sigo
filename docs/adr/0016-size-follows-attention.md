@@ -1,50 +1,49 @@
 ---
-status: accepted（触发时机与「等可见序号再接管」由 ADR-0028 修订；后台常挂终端的尺寸由 2026-12-03 修订，见文末）
+status: accepted (trigger timing and visibility-sequence gating revised by ADR-0028; background mounted terminal sizing revised 2026-12-03 below)
 ---
 
-# 终端尺寸跟随被看着的一端
+# Terminal Size Follows Attention
 
-原先只有输入会触发接管：打开、聚焦都不算，PTY 尺寸只跟最后一次输入的那一端走。Herdr app 和 Sigo 同时开着同一个终端、最后一次输入在 Herdr app 时，PTY 一直是 Herdr app 窗格的尺寸。Sigo 字号和窗格比例都不同，TUI（Claude Code、Codex）画在左上角，右边和底部留出一大块空白，要先在 Sigo 按一个键才会铺满。
+Originally, only input triggered taking control: opening or focusing a terminal did not, so the PTY kept the dimensions of whichever client typed last. When Herdr App and Sigo viewed the same terminal and Herdr App had typed last, Sigo's different font size and pane aspect ratio left TUI apps (Claude Code, Codex) anchored in the top-left corner with large empty margins until the user pressed a key.
 
-## 决定
+## Decision
 
-参照 tmux 3.1 起的默认 `window-size latest`：尺寸跟最近被看着的一端走。
+Following tmux 3.1+'s default `window-size latest`, PTY dimensions follow whichever client most recently received attention:
 
-- **获得注意即接管**：窗口重新获得焦点、页面从后台回到前台、窗格挂上来（打开终端、断线后重连）、切回所在标签时，这一端的窗格按自己的尺寸接管。分屏里每个可见窗格各自接管。已持有输入权时也重发一次尺寸，把外部客户端（Herdr app、`hc attach`）改走的尺寸拿回来。
-- **只在切换的那一下触发**：不轮询。窗格尺寸变化不算获得注意（别处接手后标题栏下挂的提示条会改窗格高度，算的话会立刻抢回）。收到「别的设备接手了」也不抢回，等下一次获得注意。两端因此不会来回抢尺寸。
-- **获得注意的判断**：`document.visibilityState === "visible"` 且 `document.hasFocus()`，窗格本身也可见。窗口在后台的那一端不接管；[ADR-0015](./0015-bounded-terminal-views-across-tabs.md) 后台保留的标签视图不接管。切回保留的标签时，等服务端确认新的可见序号后再接管（与排队输入同一时机）。
-- **第一帧画出来之后才接管**：行列按字宽算，字体和画面就绪前算不准。
-- **输入权和尺寸一起转移**：协议里改尺寸本来就要带接管回执，不新增「只要尺寸、不要输入权」的概念，协议不改。获得注意的那次接管失败不提示，下次获得注意或输入时再来。
-- 滚动、悬停、输入法组合、滚轮和鼠标点击仍不算接管。
+- **Gaining attention takes control**: refocusing the window, returning a page to the foreground, mounting a visible pane (opening a terminal or reconnecting), or switching back to its tab takes control at this pane's dimensions. In split views, each visible pane takes control. Even if this client already holds control, it re-sends its size to reclaim dimensions modified by external clients (Herdr App, `hc attach`).
+- **Triggered only on transitions (never polled)**: pane geometry changes alone do not count as gaining attention (otherwise the remote-input notice bar shortening a pane would immediately steal control back). Receiving "another device took control" never steals control back either—the client waits for the next attention transition, preventing ping-pong resizing.
+- **Definition of attention**: `document.visibilityState === "visible"`, `document.hasFocus()`, and the pane itself is visible. Background windows and hidden background tabs ([ADR-0015](./0015-bounded-terminal-views-across-tabs.md)) never take control. _(The original requirement to wait for a server visibility-sequence ack on tab return was retired in ADR-0028.)_
+- **Take control only after the first frame paints**: columns and rows depend on font metrics that are inaccurate before fonts and layout settle.
+- **Control and size move together**: resizing in the protocol already requires control ownership, so no separate "resize without input ownership" concept is introduced. Silent attention-triggered takeover failures do not show errors; the next attention change or input retries.
+- Scrolling, hovering, uncommitted IME composition, wheel events, and mouse clicks while not holding control still do not take control.
 
-## 考虑过的方案
+## Considered options
 
-- **保持「只有输入才接管」**：做不到不留白，用户每次切回来都要先按一个键。
-- **只在本地缩放字号**：PTY 的宽高比是别的设备定的，和本端窗格对不上，字号怎么调总有一边留白；字号还会随别的设备变来变去。
-- **窗格尺寸变化也算获得注意**：被接手后提示条改变窗格高度，会立刻把尺寸抢回来，形成两端拉锯。
+- **Keep input-only takeover**: leaves blank margins every time the user switches back until they press a key.
+- **Scale font size locally to fit**: mismatched aspect ratios still leave dead space on one axis, and font size shifts unpredictably as other devices type.
+- **Treat pane resize as attention**: notice bars changing pane height would trigger instant tug-of-war loops.
 
-## 后果
+## Consequences
 
-- 两端同时开着时，尺寸归最近切过去的那一端；另一端留白，表示尺寸现在归别人。切回去的那一刻铺满。
-- 打开终端本身就会改 PTY 尺寸，验收里「打开后 PTY 尺寸不变」的断言改成只比程序和按键。
-- 提示文案「<设备> 刚输入过」在对方只是切过来看一眼时不够准确，改文案要先改画板，另行处理。
-- 手机端是 Expo 原生（不复用 Web 输入层），按同一规则另行实现。
+- When two clients stay open side by side, PTY size belongs to the most recently focused client while the other displays padding until focused again.
+- Opening a terminal now resizes the PTY, so tests that previously asserted unchanged PTY size on open assert program identity and keystrokes instead.
+- Mobile (Expo native) follows its own input-first rules separately from the Web input layer.
 
-## 2026-12-02 修订（ADR-0028）
+## 2026-12-02 revision (ADR-0028)
 
-终端改为在客户端本地常挂（[ADR-0028](./0028-local-terminal-presentation.md)）后，「获得注意」的语义不变，实现改为：
+Once terminals stay mounted locally in the client ([ADR-0028](./0028-local-terminal-presentation.md)), attention semantics stay the same while execution changes:
 
-- **常挂不算获得注意。** 后台挂着的终端不接管；窗格变为可见（切到所在标签、打开终端、窗口回到前台）才算。
-- **本机持有的终端保持窗格尺寸。** 布局引擎为窗口内所有标签算尺寸，这台设备已持有输入权的终端在标签后台时也跟随其窗格尺寸，切回时无需接管或 resize。
-- **接管不阻塞画面。** 切到别人持有的终端时，当帧按本地尺寸 reflow 画出，接管与 RESIZE 合成一条记录随已挂的流发出，不再等服务端确认可见序号或接管回执；接管代次由服务端单调分配，客户端按 `takeId` 对账，代次确认前输入排队。原「切回保留的标签时等服务端确认新的可见序号后再接管」作废。
+- **Being mounted is not attention**: background mounted terminals do not take control; only becoming visible (tab switch, opening a terminal, foregrounding the window) counts.
+- **Locally owned terminals track their pane size**: the layout engine computes pane sizes for every tab in the window, so terminals already owned by this device keep matching their pane dimensions even in background tabs and need no takeover or resize on return.
+- **Takeover never blocks painting**: switching to a terminal owned elsewhere reflows and paints locally on the same frame while sending a combined takeover + `RESIZE` record over the live stream without waiting for an ack. The server assigns monotonic takeover generations reconciled via `takeId`, and input queues until confirmed. The old visibility-sequence wait is retired.
 
-## 2026-12-03 修订（SIGO-299）
+## 2026-12-03 revision (SIGO-299)
 
-2026-12-02 修订里「常挂不算获得注意、后台挂着的终端不接管」带来一个问题：与 herdr-app 同机、窗格尺寸不同时，后台终端的 PTY 停在对方的尺寸，首次点开先出本地 reflow，程序收到 SIGWINCH 重画后再变一次（0.1–0.4 s 的跳动）。改为与 herdr-app（`fit_hidden_tabs`）同构：
+Keeping background terminals completely un-sized caused a visible double-paint when coexisting with Herdr App at different dimensions: clicking a background tab showed a local reflow first, followed 0.1–0.4 s later by a jump after `SIGWINCH`. We align with Herdr App's `fit_hidden_tabs`:
 
-- **几何稳定后预定尺寸。** 本机 core 的常挂终端，在挂载后以及窗口或布局几何连续约 1 s 不变后，按本设备布局为全部 Space、全部标签的窗格预定 PTY 尺寸（当前标签、当前 Space、其余依次分批并发），程序在看不见的地方重画。尺寸没变的不重发。预定仍不算获得注意：它是后台挂载的接管，租约建成即挂起，不收输入，控制状态保持「没人可输入」，在场投影不变；点开时再接管同尺寸即持有，不再 SIGWINCH。后台终端不再跟每次重排改尺寸（只有前台持有的跟）。
-- **不抢其他 Sigo 设备。** 别的设备持有（或挂起）租约、或快速回复留下持有时，预定不动它，PTY 尺寸归对方（用户故事 31）。
-- **不由聚焦批量触发。** 窗口回到前台只让当前可见窗格按本节规则获得注意；不重新预定后台终端，避免与 herdr-app 来回抢尺寸。
-- **点击兜底只变一次。** 点开时尺寸仍不一致（herdr-app 收回过、刚挂上未及预定、别的设备持有）的终端，保留旧画面，先按窗格尺寸改（别的设备持有时就是获得注意的接管），等程序按新尺寸重画完（PTY 到了目标尺寸之后程序的输出停顿 32 ms；core 改尺寸后紧跟的整屏重同步不算）再一次切过去，上限 150 ms，超时退回本地 reflow。只等收到 SIGWINCH 会重画的程序（SIGO-296）：数据通道 worker 按每次 PTY 尺寸变化后 150 ms 内程序有没有出字（core 的整屏重同步不算）学到这一点，学到不重画的（静态输出、跑完的命令）点击当帧切过去，本地 reflow 就是最终画面；还没学到的照常等。远程电脑沿用挂载策略的第一屏等待。
+- **Pre-size after geometry settles**: for local-core mounted terminals, after mount and whenever window/layout geometry has stayed stable for ~1 s, pre-size panes across all Spaces and tabs in batches (current tab → current Space → remaining Spaces), skipping unchanged dimensions so programs redraw out of sight. Pre-sizing is still not attention: its lease immediately parks, accepts no input, leaves control status unowned, and does not affect presence. Opening the pane later takes control at the already-matching size with no `SIGWINCH`.
+- **Never preempt another Sigo device**: if another Sigo device holds (or parked) a lease—or Quick Reply left ownership there—pre-sizing leaves it alone so PTY size stays with that device.
+- **Never batch-trigger on window focus**: refocusing the window grants attention only to visible panes, avoiding resize wars with Herdr App.
+- **Single-jump fallback on click**: if dimensions still differ on click (e.g., Herdr App reclaimed size, newly mounted before pre-sizing, or owned by another device), hold the previous scene while requesting the target size (taking control if owned elsewhere), waiting until the program settles at the target size (32 ms output quiet after the PTY reaches target dimensions, ignoring core's immediate post-resize resync) up to 150 ms before cutting over cleanly—falling back to local reflow on timeout. Only wait for programs that actually redraw on `SIGWINCH` (SIGO-296): the data-channel worker learns whether a program emits output within 150 ms after each PTY resize (excluding core's full-screen resync); once learned not to redraw (static output, finished commands), clicking cuts over on the same frame with local reflow as the final screen, while unlearned programs still wait. Remote computers continue using first-screen wait per the mount policy.
 
-代价：用户在 Sigo 与 herdr-app 之间点同一个终端时，两边各收回一次尺寸（各一次 SIGWINCH），与 herdr-app 之间的语义一致；同一时刻打开的两个 Sigo 窗口，先预定的一方持有挂起租约，另一方点开时走兜底。
+Trade-off: clicking the same terminal alternately in Sigo and Herdr App triggers one `SIGWINCH` on each side (matching Herdr App's own multi-window semantics), and between two concurrent Sigo windows the first to pre-size holds the parked lease while the second uses the single-jump fallback on click.

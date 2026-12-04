@@ -1,13 +1,13 @@
 ---
-status: proposed（Web 仿真内核先由 ADR-0017 移到 Host，ADR-0028 再移回客户端 worker 里的 WASM）
+status: proposed (Web VT moved to Host in ADR-0017, then back to client worker WASM in ADR-0028)
 ---
 
-# 跨端共享终端语义，各平台拥有输入和显示体验
+# Shared Terminal Semantics Across Platforms with Platform-Owned Input and Rendering
 
-采用 Ghostty VT 作为共同的终端仿真内核，Web 使用 WASM，移动端使用原生视图（Web 与桌面的仿真改由终端 Host 用原生 libghostty-vt 持有、客户端订阅屏幕差分，见 [ADR-0017](./0017-terminal-host-owns-terminal-state.md)，取代「Web 使用 WASM」这一条）；桌面壳先复用 Web 适配，以相同的键盘、输入法和辅助功能验收标准决定是否需要专用视图。core 持有终端生命周期，视图持有选区、滚动位置、字体与正在组合的文字。仿真包是技术能力，领域层只表达查看和接管等用户意图。
+Sigo adopts Ghostty VT as its shared terminal emulation core: WASM on Web and native views on mobile (Web and desktop emulation later moved to native `libghostty-vt` inside a Terminal Host pushing screen diffs in [ADR-0017](./0017-terminal-host-owns-terminal-state.md), and then back to client-side worker WASM in [ADR-0028](./0028-local-terminal-presentation.md)). The desktop shell starts by reusing the Web adapter, using the same keyboard, IME, and accessibility acceptance criteria to decide whether a dedicated native view is ever warranted. Core owns terminal lifecycles; views own selection, scroll position, font settings, and active IME composition. Emulation packages are technical infrastructure, while the domain layer expresses only user intents such as observing and taking control.
 
-接管是隐式的（Web 与桌面的触发条件由 [ADR-0016](./0016-size-follows-attention.md) 修订：获得注意也接管）：界面不提供接管按钮、只读模式或接管前确认，设备第一次按键、粘贴或发送时取得输入权，随后把 PTY 改成这台设备的可见尺寸，再送出这次输入。打开、聚焦、滚动、旋转和软键盘开合不取得输入权；没有输入权的设备照常看实时画面，尺寸不同时在本地缩放或留边，不改 PTY。持有输入权的设备旋转或开合软键盘后重新测量并发尺寸。尺寸跟随最后输入的设备，所以两台设备交替输入时 PTY 会来回重排，接受这一点，换取多端打开即用。产品目标仍是同一时刻只有一个交互设备。hc attach --observe 已提供只读且不调整尺寸的入口。独占输入仍须核实 core 对已有活跃连接及其他客户端的约束；若需全局保证，应由 core 仲裁。连接中断后保留未发送的本地草稿，已发但结果未知的按键不得自动重放。
+Taking control is implicit (refined for Web and Desktop in [ADR-0016](./0016-size-follows-attention.md) so gaining attention also takes control): the UI offers no takeover button, no read-only toggle, and no takeover confirmation dialog. On the first keystroke, paste, or reply send, the device acquires input ownership, resizes the PTY to its visible viewport, and then sends the input. Opening, focusing, scrolling, rotating, and toggling the soft keyboard do not acquire control (on mobile); observing devices continue viewing the live screen, scaling or padding locally without resizing the PTY. A device holding control remeasures and resizes the PTY when rotated or when its soft keyboard changes. Because size follows the last controlling device, alternating input between two devices reflows the PTY back and forth—an explicit trade-off for zero-friction multi-device continuation. The product goal remains one interactive device at a time. `hc attach --observe` already provides non-resizing observation; exclusive input arbitration across direct CLI clients would require enforcement by core. On disconnect, unsent local drafts are preserved, and already-sent keystrokes with unknown delivery outcomes are never automatically replayed.
 
-用真实桌面全屏程序与两部手机验证并发接管、中文候选确认、横竖屏切换、读屏和断线恢复。比较实际 attach 首帧及增量流的最终画面，并检查按键次数与尺寸变化。原生绑定选型、性能和全局接管语义在实测前保持开放。
+Real full-screen desktop TUI programs and two physical phones verify concurrent takeover, CJK IME candidate confirmation, orientation changes, screen readers, and disconnect recovery by comparing the initial attach frame and incremental stream against actual key counts and PTY sizes. Native binding choices, performance targets, and global takeover semantics remain open until verified empirically.
 
-Web 终端视图的组装方式和输入层归属见 [ADR-0013](./0013-web-terminal-view-owns-input.md)。
+See [ADR-0013](./0013-web-terminal-view-owns-input.md) for Web terminal view assembly and input-layer ownership.

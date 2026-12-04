@@ -2,25 +2,23 @@
 status: superseded by ADR-0028
 ---
 
-# 经中继的 Web 在屏幕隧道内委托接管
+# Delegated Takeover Inside the Encrypted Screen Tunnel for Relayed Web
 
-Web 经中继接管时，在已建立的加密屏幕隧道上发起委托接管。同行的输入可以紧跟请求发出，Companion 完成本次仲裁后立即按序交给终端 Host。独立的加密请求曾让已到 Companion 的首键等待租约。复用屏幕隧道可以消除这段跨请求的等待，实际收益由隔离原型测量。
+> Superseded by [ADR-0028](./0028-local-terminal-presentation.md), which replaces the screen tunnel with a unified binary terminal data channel carrying takeover inline.
 
-## 仲裁与回执
+When relayed Web took control of a terminal, issuing takeover over a separate encrypted request forced the first keystroke—already arrived at Companion—to wait for the lease. Sending delegated takeover directly inside the established encrypted screen tunnel followed immediately by the user's input let Companion arbitrate and forward writes to Terminal Host in order without a cross-request stall.
 
-- 隧道内的接管由屏幕订阅 ID 和该订阅内严格递增的接管请求 ID 标识。请求携带控制观察流 ID、控制代次、已确认的可见代次和网格。Companion 按当前访问会话校验控制权限、观察流、屏幕订阅指向的终端及其可见性，沿用 `TerminalControl` 的委托租约仲裁。
-- 每条隧道内的写类消息都归属一次接管，输入另保留 `seq`。Companion 仅在本次接管成功且对应租约仍有效时，才把写类消息交给 Host。同一访问会话另一个窗格的租约无法放行这批输入。按每个订阅的请求高水位和当前租约拒绝旧请求及重复仲裁。输入按序接收、同一 `seq` 只交给 Host 一次，分段齐备后交付，暂存有界。
-- 复用 `/api/terminal/screen/update`。业务冲突仍表示为 `409 control_changed`，由压缩下行流返回带请求 ID 的结果，屏幕更新接口返回 `204`。拒绝的输入逐条报 `unsent`，迟到的同批数据同样丢弃。成功回执只确认租约，输入仍由 Host 按 `seq` 单独报告结果。
+## Arbitration and acknowledgments
 
-## 取消与写入结果
+- In-tunnel takeover is identified by the screen subscription ID and a strictly increasing per-subscription `requestId`, carrying the control-stream ID, control generation, acknowledged visibility generation, and grid dimensions. Companion checks session permissions, stream ownership, target terminal, and visibility via `TerminalControl`'s delegated lease arbitration.
+- Every write message in the tunnel belongs to a takeover attempt and keeps its `seq`. Companion forwards writes to Host only when that specific takeover succeeded and its lease remains active (a lease held by another pane in the same session cannot authorize them). High-water `requestId` checks reject stale or duplicate attempts, and segmented inputs deliver once in order within bounded buffering.
+- Reuses `/api/terminal/screen/update` (returning `204` on accept) while returning `409 control_changed` conflicts over the compressed downlink stream keyed by `requestId`. Rejected inputs report `unsent` individually and late chunks drop; takeover acks confirm only the lease while Host still reports per-`seq` write outcomes.
 
-- 本地能证明从未提交到传输的输入，以及 Companion 或 Host 能确认在写入前丢弃的输入，记为未写入。Host 确认完整写入 core socket 时保留 `written` 的现有含义。尝试写 socket 后失败，或提交到传输后断线且未收到确定结果，记为结果未知。
-- 隐藏继续由现有可见代次和挂起租约规则处理。取消、替换订阅或断线时，清理对应尝试的待发输入和分段。关闭 active 通道时，只清理该订阅所绑定的租约。已开始写入的输入按实际可知结果处理。重连建立新订阅，重新取得控制状态，只接受新的用户输入。超时或丢失回执同样结束该次尝试并丢弃待发数据。
+## Cancellation and write outcomes
 
-## 协议版本
+- Inputs proven never submitted to transport—or dropped by Companion/Host before writing—report unsent; complete writes to the core socket report `written`; mid-write socket failures or post-submit disconnects with no ack report unknown outcome.
+- Hiding continues obeying visibility generations and parked leases. Cancellation, subscription replacement, or disconnect clears queued inputs/segments and releases only that subscription's lease. Reconnecting starts a new subscription and accepts only fresh user input.
 
-Web 与 Companion 在加密屏幕开流请求及首条下行握手中确认同一个屏幕协议版本。经中继的 Web 写入只使用新版协议，双方在版本不匹配时停止屏幕会话并提示更新。Web 与 Companion 协同升级，旧版经中继的 Web 委托接管路径随新版交付移除。本机主人与手机的接管入口继续按各自现有协议工作。中继继续转发密文。同时校验终端 Host 协议版本及独立的 Host 握手，确认两层协议就绪后才启用会话。屏幕接管使用 `requestId` 标识接管请求，`resumeId` 则随 Host 快照和搜索批次确认恢复代次。
+## Protocol versioning and coordinated rollout
 
-### 协同发布顺序
-
-先分发新版 Companion 安装包，与新版 Web 约定同一个切换窗口。窗口内先更新 Companion，再发布新版 Web 并刷新已打开的页面。新版 Companion 拒绝旧页面的屏幕开流，旧 Companion 的首条握手也无法通过新版 Web 的版本校验。仍在使用旧 Companion 的环境需要更新后才能从新版 Web 打开远程屏幕。回滚时恢复上一对版本。中继可沿用当前版本。
+Web and Companion negotiated the screen protocol version in the open request and initial downlink handshake alongside the separate Host protocol handshake, stopping with an update prompt on mismatch (`requestId` correlating takeover and `resumeId` correlating snapshots/search). Companion packages shipped before Web within the coordinated cutover window so upgraded Companions rejected old screen opens and upgraded Web rejected unupgraded Companions; rollback reverted the pair while the relay stayed unchanged.

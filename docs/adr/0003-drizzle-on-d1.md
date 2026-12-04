@@ -2,26 +2,26 @@
 status: accepted
 ---
 
-# 云端数据统一用 Drizzle + D1
+# Unified Cloud Persistence with Drizzle and D1
 
-云侧 context（accounts、relay，以及后来上云的 notifications）共用一个 D1 库 `sigo`。schema 和迁移统一用 Drizzle 管理，better-auth 也通过 `drizzleAdapter` 接入，不用它内置的 Kysely D1 方言和 `getMigrations`。这样整个库只有一套 schema 语言、一条迁移历史和一个漂移检查门。自建部署也走同一条 wrangler 路径，不需要在 Worker 里另开迁移端点。
+Cloud-side contexts (`accounts`, `relay`, and `notifications`) share a single D1 database (`sigo`). Schemas and migrations are managed exclusively with Drizzle—including better-auth via `drizzleAdapter`, rather than better-auth's built-in Kysely D1 dialect and `getMigrations`. This gives the database one schema language, one migration history, and one drift check. Self-hosted deployments follow the exact same Wrangler migration path without exposing a privileged migration endpoint in the Worker.
 
-## 决定
+## Decision
 
-- **表归 context**：各 context 在 `src/infrastructure/schema.ts` 定义自己的表，经 `./schema` export 发布。`apps/relay/src/schema.ts` 汇总全部表，运行时打开数据库和 drizzle-kit 生成迁移都用这一份 schema。列名在 schema 里显式写 snake_case，不依赖 `casing` 配置。
-- **迁移**：`drizzle-kit generate` 生成 SQL，写到 `apps/relay/migrations/`（全库唯一的迁移目录）。本地、测试、远端和自建都用 `wrangler d1 migrations apply` 应用。`pnpm db:check` 在 `pnpm check` 里运行：在已提交迁移的副本上重新 generate，有任何新增或改动就失败。
-- **原子性**：D1 不支持交互式事务。跨行不变量要么写成单条条件语句，要么放进同一个 `db.batch`（batch 在 D1 上是隐式事务）。不在 JS 里先读后写。
-- **部署形态**：`wrangler.jsonc` 只写 `binding` 和 `database_name`，不提交 `database_id`，由 wrangler 首次部署时自动创建。DO 不再持久化数据，只管连接与隧道。
-- **测试**：Miniflare 起一个全新 D1，按文件名顺序套用已提交的迁移，直接测试真实 SQL，不 mock 数据库。
+- **Tables owned by each context**: each context defines its tables in `src/infrastructure/schema.ts` and publishes them through its `./schema` export. `apps/relay/src/schema.ts` aggregates all tables and is used both at runtime and by `drizzle-kit` when generating migrations. Column names are explicitly written in `snake_case` without relying on implicit casing transforms.
+- **Migrations**: `drizzle-kit generate` writes SQL files to `apps/relay/migrations/` (the single migration directory for the database). Local dev, tests, production, and self-host deployments all apply migrations via `wrangler d1 migrations apply`. `pnpm db:check` runs inside `pnpm check`, re-running `drizzle-kit generate` against a copy of committed migrations and failing on any diff.
+- **Atomicity**: D1 does not support interactive transactions. Multi-row invariants must be expressed either as a single conditional SQL statement or inside one `db.batch` call (which executes as an implicit transaction on D1)—never as read-then-write in JavaScript.
+- **Deployment shape**: `wrangler.jsonc` specifies only `binding` and `database_name` (never committing `database_id`), so Wrangler provisions the database automatically on first deploy. Durable Objects no longer persist relational data and manage only live connections and tunnels.
+- **Testing**: Miniflare starts a fresh D1 instance, applies committed migrations in filename order, and tests real SQL without mocking the database.
 
-## 考虑过的方案
+## Considered options
 
-- **better-auth 内置 Kysely D1 方言 + `getMigrations`**（ADR-0002 和 roadmap 原先的写法）：better-auth 内部的多步写入经 D1 `batch()` 保持原子。但迁移得靠 Worker 里的一个特权端点，而且只覆盖 better-auth 自己的表；我们自己的表还要另起一套迁移，库里就会有两个 schema 来源、两条迁移历史。否决。
-- **`drizzle-kit migrate` 走 d1-http**：需要 Cloudflare API token，自建用户的 Deploy 按钮拿不到。否决。
-- **每个 context 一个 D1 库**：最隔离，但「链接创建时校验配额」这类跨 context 不变量就没法用一条语句完成，自建用户还得多建几个库。否决。
+- **better-auth built-in Kysely D1 dialect + `getMigrations`** (as originally sketched in ADR-0002): keeps better-auth's multi-step writes atomic via D1 `batch()`, but requires a privileged Worker migration endpoint and covers only better-auth tables, forcing a second schema source and migration history for Sigo's tables. Rejected.
+- **`drizzle-kit migrate` over `d1-http`**: requires a Cloudflare API token unavailable to one-click self-host Deploy flows. Rejected.
+- **One D1 database per context**: maximizes isolation, but breaks single-statement cross-context invariants such as quota enforcement during link creation and multiplies databases for self-hosters. Rejected.
 
-## 后果
+## Consequences
 
-- better-auth 的 drizzleAdapter 在 D1 上只能关掉 `transaction`，它内部的多步写入（如注册时同时建 user 和 account）不再原子，中途失败可能留下孤儿行。我们自己的不变量不依赖这些写入的原子性；落地 accounts 时要实测这些失败路径，并记录在票里。
-- 迁移只前进。删列、改名要拆成两次发布，见 deploy skill。
-- 读副本和 D1 Sessions API 暂不开启，所有查询都走主库。
+- `drizzleAdapter` on D1 must disable `transaction`, so better-auth's multi-step writes (e.g., creating `user` and `account` on sign-up) are not atomic and a mid-flight failure can leave orphan rows. Sigo's own invariants do not rely on atomicity of those writes, and failure paths are verified during `accounts` implementation.
+- Migrations are forward-only; column drops and renames must be split across two releases (see the `deploy` skill).
+- Read replicas and D1 Sessions API remain disabled; all queries target the primary database.

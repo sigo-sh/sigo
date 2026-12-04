@@ -622,10 +622,10 @@ export const ELEVATION: {
   "card-hover": {
     "web-dark": "none",
     "web-light": "0 6px 18px rgba(20, 40, 35, 0.1)",
-    "ios-dark": absent("mobile 无 hover"),
-    "ios-light": absent("mobile 无 hover"),
-    "android-dark": absent("mobile 无 hover"),
-    "android-light": absent("mobile 无 hover"),
+    "ios-dark": absent("No pointer hover on mobile"),
+    "ios-light": absent("No pointer hover on mobile"),
+    "android-dark": absent("No pointer hover on mobile"),
+    "android-light": absent("No pointer hover on mobile"),
   },
   lift: {
     "web-dark":
@@ -654,18 +654,22 @@ export const ELEVATION: {
       "inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 0.5px rgba(255, 255, 255, 0.07), 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 28px rgba(0, 0, 0, 0.55)",
     "web-light":
       "0 0 0 0.5px rgba(0, 0, 0, 0.07), 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.08)",
-    "ios-dark": absent("iPad 侧栏贴边，不浮起"),
-    "ios-light": absent("iPad 侧栏贴边，不浮起"),
-    "android-dark": absent("Android 没有浮起侧栏"),
-    "android-light": absent("Android 没有浮起侧栏"),
+    "ios-dark": absent("iPad sidebar sits flush against the edge and does not float"),
+    "ios-light": absent("iPad sidebar sits flush against the edge and does not float"),
+    "android-dark": absent("Android has no floating sidebar"),
+    "android-light": absent("Android has no floating sidebar"),
   },
   floating: {
-    "web-dark": absent("web 没有悬浮玻璃件"),
-    "web-light": absent("web 没有悬浮玻璃件"),
+    "web-dark": absent("Web has no floating glass controls"),
+    "web-light": absent("Web has no floating glass controls"),
     "ios-dark": "0px 8px 30px rgba(0,0,0,0.25)",
     "ios-light": "0px 8px 30px rgba(0,0,0,0.25)",
-    "android-dark": absent("Android 标签栏贴底（M3 NavigationBar），不悬浮"),
-    "android-light": absent("Android 标签栏贴底（M3 NavigationBar），不悬浮"),
+    "android-dark": absent(
+      "Android tab bar is docked to the bottom (M3 NavigationBar), not floating",
+    ),
+    "android-light": absent(
+      "Android tab bar is docked to the bottom (M3 NavigationBar), not floating",
+    ),
   },
 } as const satisfies Readonly<Record<string, ModeValues>>;
 

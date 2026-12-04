@@ -46,11 +46,13 @@ export interface ColorToken {
 
 type Pair = readonly [dark: TokenValue, light: TokenValue];
 
-const NOT_ON_WEB = absent("Desk / Web 画板没有这个面");
-const NOT_ON_ANDROID = absent("Android 画板没有这个面；M3 用 surface-container / state layer");
+const NOT_ON_WEB = absent("Surface does not exist on Desk / Web boards");
+const NOT_ON_ANDROID = absent(
+  "Surface does not exist on Android boards; M3 uses surface-container / state layers",
+);
 const NOT_ON_MOBILE: Pair = [
-  absent("mobile 没有这个 UI 面（桌面专用）"),
-  absent("mobile 没有这个 UI 面（桌面专用）"),
+  absent("UI surface does not exist on mobile (desktop-only)"),
+  absent("UI surface does not exist on mobile (desktop-only)"),
 ];
 
 /** 六档并排：web / ios / android 各一对 [dark, light]。 */
@@ -441,9 +443,9 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
     values: same(ref("accent")),
   },
 
-  // —— 状态（四态，平台原生色） ——
+  // -- Status (four states, platform-native colors) --
   "status-attention": {
-    usage: "Needs you (等你处理): approvals, questions, errors waiting for input.",
+    usage: "Needs you: approvals, questions, and errors waiting for input.",
     values: family("attention"),
     contrast: STATUS_CONTRAST,
   },
@@ -452,7 +454,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
     values: family("attentionDim"),
   },
   "status-active": {
-    usage: "Agent in progress (进行中). The only blue in the UI; never for links or focus.",
+    usage: "Agent in progress. The only blue in the UI; never for links or focus.",
     avoid: "Not for links, focus or selection; those are accent. Blue means in progress only.",
     values: family("active"),
     contrast: STATUS_CONTRAST,
@@ -462,16 +464,16 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
     values: family("activeDim"),
   },
   "status-done": {
-    usage: "Finished (已完成).",
+    usage: "Done (finished turn not yet viewed).",
     values: family("done"),
     contrast: STATUS_CONTRAST,
   },
   "status-done-dim": {
-    usage: "Tinted fill behind finished badges.",
+    usage: "Tinted fill behind done badges.",
     values: family("doneDim"),
   },
   "status-idle": {
-    usage: "Idle (空闲): the tertiary text colour.",
+    usage: "Idle: the tertiary text colour.",
     values: same(ref("fg-subtle")),
   },
   "status-attention-ring": {
@@ -507,7 +509,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   },
   "fg-diff-added": {
     usage:
-      "Added lines and the +N count in the read-only changes view (decision 0038). Follows the done green, but means 新增行, not 已完成.",
+      "Added lines and the +N count in the read-only changes view (decision 0038). Follows the done green, but means added lines rather than Done.",
     values: same(ref("status-done")),
     contrast: STATUS_CONTRAST,
   },
@@ -695,7 +697,8 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
     values: same(CARD_SCHEME.dark.segBg, CARD_SCHEME.light.segBg),
   },
   "fill-segment-on": {
-    usage: "Selected segment inside a fill-segment track (pane-card header 终端 | 对话 toggle).",
+    usage:
+      "Selected segment inside a fill-segment track (pane-card header Terminal | Chat toggle).",
     values: same(CARD_SCHEME.dark.segOn, CARD_SCHEME.light.segOn),
   },
   "fill-chip": {

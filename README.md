@@ -1,54 +1,54 @@
 # Sigo
 
-登录 Sigo 账号后，在浏览器、iOS 和 Android 上打开自己的电脑，查看终端并直接输入。
+Sign in to a Sigo account to open your computers from a browser, iOS, or Android—view live terminals and type directly into them.
 
-## 安装
+## Installation
 
-需要 Node.js 26、package.json 指定的 pnpm 和一个可连接的 herdr-core。使用 nvm 时，在仓库根目录运行 `nvm use` 切换到 `.nvmrc` 指定的版本。浏览器验收支持 Chromium。
+Requires Node.js 26, the pnpm version specified in `package.json`, and a reachable `herdr-core`. If you use nvm, run `nvm use` in the repository root to switch to the version in `.nvmrc`. Browser acceptance tests support Chromium.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm build
 ```
 
-在运行 core 的电脑或服务器上，把 Companion 的 `sigo` 命令装到 PATH（首次使用 pnpm 全局命令前先运行一次 `pnpm setup`）：
+On a computer or server running core, install the Companion `sigo` command into your `PATH` (run `pnpm setup` once if this is your first global pnpm command):
 
 ```sh
 pnpm --dir apps/companion link --global
 sigo help
 ```
 
-`sigo` 指向仓库里的构建产物，更新仓库后重新运行 `pnpm build` 即可。子命令：`sigo login` 挂到账号，`sigo start` 运行 Companion，`sigo status` 查看账号链接和 Companion 是否在运行，`sigo devices` 管理设备。不带参数只打印用法，不会启动 Companion。
+`sigo` points to the build output in this repository; after pulling updates, run `pnpm build` again. Subcommands: `sigo login` links the computer to an account, `sigo start` runs Companion, `sigo status` shows the account link and whether Companion is running, and `sigo devices` manages devices. Running `sigo` with no arguments prints usage without starting Companion.
 
-## 启动 Companion
+## Starting Companion
 
-1. 先按下文「把电脑挂到账号」用 `sigo login` 把这台电脑挂到你的 Sigo 账号。
-2. 在运行 core 的机器上启动 Companion。它出站连接账号所在服务的中继，不对外监听。core 按「`HC_SOCKET` → 桌面里保存的 core 选择 → 本机扫描」的顺序取，和桌面工作台同一个来源；要指定 socket 时用绝对路径设置 `HC_SOCKET`。
+1. Link this computer to your Sigo account with `sigo login` (see [Linking a computer to an account](#linking-a-computer-to-an-account)).
+2. Start Companion on the machine running core. It makes an outbound connection to your account service's relay and never listens on external interfaces. Core discovery follows the same order as the desktop workbench: `HC_SOCKET` → the core selection saved in desktop → local scan. Set `HC_SOCKET` to an absolute path when targeting a specific socket.
 
    ```sh
    sigo start
    ```
 
-   启动后输出一行 core 状态，例如「已连上 core（本机扫描）。」。同一状态目录上已有 Companion（桌面 App 或另一个 `sigo start`）在运行时，`sigo start` 说明持有者后以 1 退出。要让它常驻见下文「常驻运行」。
+   On startup it prints a core status line such as `Connected to core (local scan).`. If another Companion (the desktop app or another `sigo start`) already holds the same state directory, `sigo start` prints the current holder and exits with code 1. To keep Companion running continuously, see [Running as a daemon](#running-as-a-daemon).
 
-3. 在浏览器或手机上登录同一账号，在「我的电脑」打开这台电脑（见「从浏览器打开」与「手机查看与接管」）。没有邀请码或配对，其他设备都经账号与中继接入；在这台电脑上（或经 `ssh -L` 转发端口）可直接打开本机工作台，不要账号（见下文 `sigo open`）。
-4. 点击运行中的终端名称即可进入实时画面。地址栏是 path 路由 `/computers/<环境 id>/terminals/<core id>/<终端地址>`（带 `?service=`），标识电脑、core 实例和终端地址。已授权浏览器刷新同一链接时会重新读取 core 当前画面。打开终端、窗口重新获得焦点时按本页窗格尺寸接管，画面铺满；别的设备接走后不自动抢回，切回本页时再接管（ADR-0016）。滚动不改变电脑上的 PTY 尺寸。
-5. 直接在终端里键入、粘贴，或在 **Reply draft** 编辑后发送，第一次输入会自动接管，把 PTY 调整到本浏览器视口再送出这次输入。中文候选确认后可继续编辑，使用 Shift+Enter 可在草稿中换行。
-6. 同一 Companion 下的其他浏览器会收到控制权变更：别处输入后，标题栏写「<设备名> 刚输入过」，继续在这里输入即切回本机尺寸。直连 core 的 CLI 仍可输入和调整 PTY。断线时，同一页面保留未发送草稿。使用 **Reconnect viewer** 恢复查看，再输入即重新接管。
-7. 使用 **Refresh terminals** 重新读取目录。使用 **退出这台电脑** 结束本页在这台电脑上的访问会话，**重新连接** 凭本浏览器的设备钥恢复。
-8. 在 **设备** 页按名称、类型和添加日期识别设备，选择 **撤销** 收回另一设备的访问。该设备的会话和活动终端流会关闭，账号也不能再让它接入；误撤销时在电脑上运行 `sigo devices restore`（见下文）。
+3. Sign in to the same account in a browser or on your phone and open this computer from **My computers** (see [Opening from a browser](#opening-from-a-browser) and [Viewing and typing on mobile](#viewing-and-typing-on-mobile)). There are no invite codes or manual pairing; other devices connect through your account and the relay. On the same computer (or via `ssh -L` port forwarding), you can open the local workbench directly without an account (see `sigo open` below).
+4. Click a running terminal name to enter the live view. The URL uses the path route `/computers/<environment-id>/terminals/<core-id>/<terminal-address>` (with `?service=`) identifying the computer, core instance, and terminal address. Refreshing the same URL in a trusted browser reloads the live screen from core. Opening a terminal or refocusing the window takes control at the current pane size so the view fills the pane; when another device takes control, Sigo does not automatically steal it back until you return to this page ([ADR-0016](./docs/adr/0016-size-follows-attention.md)). Scrolling never resizes the PTY on the computer.
+5. Type or paste directly in the terminal, or edit and send from **Reply draft**. Your first input automatically takes control, resizes the PTY to your browser viewport, and then sends the input. You can keep editing after committing IME candidates, and press Shift+Enter for a newline inside the draft.
+6. Other browsers connected to the same Companion receive control-change updates: after input elsewhere, the pane header shows `<Device> just typed`; typing here switches the PTY back to this viewport. CLI clients attached directly to core can still send input and resize the PTY. On disconnect, the page preserves unsent drafts. Use **Reconnect viewer** to resume viewing, then type to take control again.
+7. Use **Refresh terminals** to reload the catalog. Use **Sign out of this computer** to end this page's access session on the computer, and **Reconnect** to restore access using this browser's device key.
+8. On the **Devices** page, identify devices by name, type, and added date, and choose **Revoke** to remove another device's access. That device's sessions and active terminal streams close immediately, and the account can no longer authorize it again. If you revoked a device by mistake, run `sigo devices restore` on the computer (see below).
 
-在 **Workspace** 选择终端并命名，可创建空间或在当前空间新建标签。用 **Split right** 或 **Split down** 将所选终端加入当前标签。多 core 环境在侧栏按 core 选择空间，地址栏用 `?core=` 与 `?space=` 记下当前选中。每个 core 的布局更新会同步给其他已接入的浏览器。窄屏可以展开一个窗格，字号和滚动位置保存在当前浏览器。关闭窗格后，仍可在 **Terminals** 找回程序。
+In **Workspace**, select a terminal and give it a name to create a space or open a new tab in the current space. Use **Split right** or **Split down** to add the selected terminal to the current tab. In multi-core environments, select spaces by core in the sidebar; the URL records the selection with `?core=` and `?space=`. Layout updates for each core sync to other connected browsers. On narrow screens you can expand a single pane; font size and scroll position are stored locally in the browser. After closing a pane, you can still reopen the running program from **Terminals**.
 
-`SIGO_STATE_DIR` 默认为 `~/.sigo`。如果自定义，`login`、`devices` 和启动时使用同一目录，且目录仅允许当前用户访问。Companion 只在回环地址上监听一个系统分配的端口：提供本机工作台页面（本机主人身份，不要账号），也供中继隧道转入 API；需要固定端口时设置 `SIGO_PORT`。`sigo start` 启动时打印带一次性 token 的本机地址（5 分钟内有效、只能用一次），之后用 `sigo open` 现签新地址并打开浏览器（`--print` 只打印，服务器上配合 `ssh -L` 转发端口）。
+`SIGO_STATE_DIR` defaults to `~/.sigo`. When customized, pass the same directory to `login`, `devices`, and `start`, and keep it readable only by the current user. Companion listens only on loopback on an OS-assigned port: it serves the local workbench (as the local owner, without requiring an account) and receives API requests forwarded from the relay tunnel. Set `SIGO_PORT` if you need a fixed port. `sigo start` prints a local URL with a one-time token (valid for 5 minutes, single-use); afterwards, run `sigo open` to mint a fresh URL and open your browser (`--print` prints the URL only, useful with `ssh -L` on a server).
 
-单个 Companion 可读取同一环境中的多个本机 core。用 `HC_SOCKET` 指定第一个 socket，额外的绝对路径以 JSON 数组传给 `SIGO_CORE_SOCKETS`，例如 `SIGO_CORE_SOCKETS='["/path/to/second.sock"]'`。只读画面需要支持 framed attach 和尺寸通知的 core，已验证 hc 0.1.21。
+A single Companion can serve multiple local cores in the same environment. Point `HC_SOCKET` at the first socket and pass extra absolute paths as a JSON array in `SIGO_CORE_SOCKETS`, e.g. `SIGO_CORE_SOCKETS='["/path/to/second.sock"]'`. Observing terminals requires a core supporting framed attach and resize notifications (verified with `hc` 0.1.21).
 
-### 常驻运行
+### Running as a daemon
 
-`sigo start` 在前台运行，收到 SIGTERM 或 SIGINT 时停止并释放状态目录的锁。要让它一直运行，交给系统的服务管理器。下面的命令在装好 `sigo`、完成 `sigo login` 的那个用户下执行，生成文件时把 `sigo` 和 `node` 的绝对路径写进去：服务管理器的 PATH 很短，找不到 nvm、Homebrew 等装的 Node。服务里不设 `HC_SOCKET` 时，core 按「保存的选择 → 本机扫描」取；要固定 core 或自定义 `SIGO_STATE_DIR` 时，在 unit 的 `Environment=` 或 plist 的 `EnvironmentVariables` 里加上。同一状态目录上已有桌面 App 托管的 Companion 时，服务里的 `sigo start` 说明持有者后以 1 退出，服务管理器按间隔重试，日志里能看到原因。
+`sigo start` runs in the foreground, stopping cleanly and releasing the state directory lock on `SIGTERM` or `SIGINT`. To keep it running continuously, hand it to your OS service manager. Run the commands below as the user who installed `sigo` and completed `sigo login`, writing the absolute paths to `sigo` and `node` into the unit file (service managers use a minimal `PATH` and will not find Node installed via nvm or Homebrew). When `HC_SOCKET` is unset, core discovery uses saved selection → local scan; to pin a core or customize `SIGO_STATE_DIR`, add them to `Environment=` (systemd) or `EnvironmentVariables` (launchd). If the desktop app is already hosting Companion for the same state directory, the service's `sigo start` logs the current holder and exits with code 1 while the service manager retries on its interval.
 
-**Linux（systemd user unit）**
+**Linux (systemd user unit)**
 
 ```sh
 mkdir -p ~/.config/systemd/user
@@ -67,14 +67,14 @@ RestartSec=10
 WantedBy=default.target
 EOF
 systemctl --user daemon-reload
-systemctl --user enable --now sigo    # 启用并立即启动
-sudo loginctl enable-linger "$USER"   # 没有登录会话时也保持运行（服务器上需要）
-journalctl --user -u sigo -f          # 看日志
-systemctl --user restart sigo         # 更新 sigo 后重启
-systemctl --user disable --now sigo   # 停止并取消开机启动
+systemctl --user enable --now sigo    # Enable and start immediately
+sudo loginctl enable-linger "$USER"   # Keep running without an active login session (needed on servers)
+journalctl --user -u sigo -f          # Follow logs
+systemctl --user restart sigo         # Restart after updating sigo
+systemctl --user disable --now sigo   # Stop and disable auto-start
 ```
 
-**macOS（launchd LaunchAgent）**
+**macOS (launchd LaunchAgent)**
 
 ```sh
 mkdir -p ~/Library/LaunchAgents ~/Library/Logs
@@ -111,24 +111,24 @@ cat > ~/Library/LaunchAgents/sh.sigo.companion.plist <<EOF
 </dict>
 </plist>
 EOF
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/sh.sigo.companion.plist   # 启用并立即启动，登录后自动运行
-tail -f ~/Library/Logs/sigo-companion.log                                         # 看日志
-launchctl kickstart -k gui/$(id -u)/sh.sigo.companion                             # 更新 sigo 后重启
-launchctl bootout gui/$(id -u)/sh.sigo.companion                                  # 停止；不再自启时删掉 plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/sh.sigo.companion.plist   # Enable and start now; auto-start on login
+tail -f ~/Library/Logs/sigo-companion.log                                         # Follow logs
+launchctl kickstart -k gui/$(id -u)/sh.sigo.companion                             # Restart after updating sigo
+launchctl bootout gui/$(id -u)/sh.sigo.companion                                  # Stop; remove plist to disable auto-start
 ```
 
-`sigo status` 显示「Companion 正在运行：命令行（进程 …）」即服务已起来。LaunchAgent 在用户登录后运行；在有图形界面的 Mac 上，用桌面 App 的开机启动托管 Companion 更省事，两者不要同时用在同一状态目录上。
+When `sigo status` reports Companion running via CLI (with its PID), the service is up. LaunchAgent runs after user login; on a Mac with a graphical desktop, letting the desktop app launch at login and host Companion is simpler—do not run both against the same state directory.
 
-## 浏览器跨网连接
+## Remote browser connections
 
-跨网连接统一走 Sigo 账号和中继（ADR-0002）。同一个 Cloudflare Worker 提供账号服务（better-auth，数据在 D1 `sigo`）和中继。Companion 出站连接中继，用环境私钥签中继下发的挑战证明身份，不需要任何共享密钥；只有已挂到账号的环境能接入，换了密钥的环境会被拒。浏览器通过独立托管的 Sigo Web 工作台登录账号，在「我的电脑」点开在线的电脑即可查看和输入终端。
+All cross-network connections go through a Sigo account and relay ([ADR-0002](./docs/adr/0002-accounts-and-relay-replace-invites.md)). A single Cloudflare Worker provides both the account service (better-auth backed by D1 `sigo`) and the relay. Companion opens an outbound connection to the relay and proves its identity by signing a relay challenge with the environment's private key—no shared secrets required. Only environments linked to an account can connect, and an environment whose key changed is rejected. Sign in to your account from an independently hosted Sigo Web workbench and open any online computer from **My computers** to view and type in terminals.
 
-### 部署
+### Deployment
 
-1. 运行 `pnpm build`。将 `apps/web/dist` 部署到你信任的 HTTPS 静态站点。这个站点的来源必须独立于 Worker，且由你控制发布权限。设置响应头 `Referrer-Policy: no-referrer`；如配置 CSP，将 Worker 的 HTTPS 和 WSS 地址加入 `connect-src`。
-2. 应用 D1 迁移：`pnpm --filter @sigo/relay-worker db:migrate:remote`（本地 `db:migrate:local`）。
-3. 在 GitHub 注册 OAuth App，Authorization callback URL 填 `https://<Worker>/api/auth/callback/github`；在 Google Cloud 建 Web 应用类型的 OAuth 客户端，已授权的重定向 URI 填 `https://<Worker>/api/auth/callback/google`。只配其中一个时，登录页只显示该方式。
-4. Worker 变量：`SIGO_WEB_ORIGIN` 设为静态站点的 origin，`SIGO_SERVICE_ORIGIN` 设为 Worker 的 HTTPS origin。Secrets：`BETTER_AUTH_SECRET`（至少 32 字节随机值，可用 `node -p "require('node:crypto').randomBytes(32).toString('base64url')"` 生成；更换会使已有会话和签名钥失效）、`GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`。缺 `BETTER_AUTH_SECRET` 或 origin 时账号路由与浏览器隧道都不可用。在工作区之外创建 secrets 文件，从仓库根目录部署：
+1. Run `pnpm build`. Deploy `apps/web/dist` to a trusted HTTPS static host whose origin is separate from the Worker and whose publishing permissions you control. Set `Referrer-Policy: no-referrer`; if you configure a CSP, allow the Worker's HTTPS and WSS origins in `connect-src`.
+2. Apply D1 migrations: `pnpm --filter @sigo/relay-worker db:migrate:remote` (or `db:migrate:local` locally).
+3. Register a GitHub OAuth App with Authorization callback URL `https://<Worker>/api/auth/callback/github`, and/or create a Google Cloud Web application OAuth client with Authorized redirect URI `https://<Worker>/api/auth/callback/google`. If only one provider is configured, the sign-in page shows only that provider.
+4. Configure Worker variables: set `SIGO_WEB_ORIGIN` to the static site origin and `SIGO_SERVICE_ORIGIN` to the Worker's HTTPS origin. Set secrets: `BETTER_AUTH_SECRET` (at least 32 random bytes, e.g. `node -p "require('node:crypto').randomBytes(32).toString('base64url')"`; rotating it invalidates existing sessions and signing keys), `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, and `GOOGLE_CLIENT_SECRET`. If `BETTER_AUTH_SECRET` or either origin is missing, account routes and browser tunnels stay disabled. Put secrets in a file outside the workspace and deploy from the repository root:
 
    ```sh
    pnpm --filter @sigo/relay-worker exec wrangler deploy \
@@ -137,67 +137,67 @@ launchctl bootout gui/$(id -u)/sh.sigo.companion                                
      --secrets-file /absolute/path/to/relay-secrets.env
    ```
 
-### 自建服务
+### Self-hosting
 
-同一个 Worker 也可以一键部署到你自己的 Cloudflare 账号：用 `self-host` 分支上的一体包（「Deploy to Cloudflare」按钮，或 `pnpm --filter @sigo/relay-worker pack:self-host <目录>` 本地生成后用命令行部署），步骤和 OAuth App 注册见 [apps/relay/self-host/README.md](apps/relay/self-host/README.md)。Web 和手机登录页底部可以「使用自建服务器」：填服务地址（可省略 `https://`），客户端先读 `/.well-known/sigo` 校验，通过才切换，填错时说明原因并留在原服务。设计、idToken 结论和 Docker 评估见 [docs/self-host.md](docs/self-host.md)。
+The same Worker can be deployed to your own Cloudflare account in one click using the standalone bundle on the `self-host` branch (via the "Deploy to Cloudflare" button, or generated locally with `pnpm --filter @sigo/relay-worker pack:self-host <dir>` and deployed from the CLI). See [apps/relay/self-host/README.md](apps/relay/self-host/README.md) for deployment steps and OAuth app setup. At the bottom of the Web and mobile sign-in screens, choose **Use self-hosted server** and enter your service URL (`https://` may be omitted): the client fetches and validates `/.well-known/sigo` before switching, explaining any error while staying on the current service. See [docs/self-host.md](docs/self-host.md) for design details, native `idToken` analysis, and the Docker evaluation.
 
-构建 Web 时可用 `VITE_SIGO_OFFICIAL_SERVICE=<官方服务 origin>` 指定官方服务，登录页显示「服务器 · 官方」并提供「切回官方」；不设时同一份产物照样经 `?service=` 对接任意服务。
+When building Web, you can set `VITE_SIGO_OFFICIAL_SERVICE=<official service origin>` so the sign-in screen shows the official server indicator and a **Switch back to official** action. When unset, the same static bundle still connects to any service via `?service=`.
 
-### 把电脑挂到账号
+### Linking a computer to an account
 
-没有图形界面的服务器用设备码把环境挂到账号：
+On headless servers, link the environment to your account using a device code:
 
 ```sh
 SIGO_SERVICE_ORIGIN=https://<Worker> sigo login
 ```
 
-终端显示短码和确认地址（`https://<Web 站点>/device?service=…&user_code=…`），在手机或浏览器上登录同一账号、核对短码后点「确认登录」。Companion 用环境身份密钥登记 EnvironmentLink，随后退出这次的账号会话，环境本机只记下挂在哪个服务的哪个账号上。每个账号默认最多挂 3 台电脑（Worker 变量 `SIGO_ENVIRONMENT_QUOTA` 可改），手机和浏览器不占名额；满额时 CLI 和确认页都会提示。之后按上文「启动 Companion」运行 `sigo start`（要常驻见「常驻运行」），它会自动连到登录时的服务（也可用 `SIGO_RELAY_ORIGIN` 显式指定）。
+The terminal prints a device code and verification URL (`https://<Web site>/device?service=…&user_code=…`). Open it on your phone or browser while signed into the same account, confirm the code matches, and approve sign-in. Companion registers the `EnvironmentLink` using the environment identity key and then signs out of that temporary account session, storing only which service and account the environment is linked to. Each account can link up to 3 computers by default (configurable via the Worker variable `SIGO_ENVIRONMENT_QUOTA`); phones and browsers do not count toward the quota, and both the CLI and confirmation page explain when the quota is full. Afterwards, run `sigo start` (see [Starting Companion](#starting-companion) and [Running as a daemon](#running-as-a-daemon))—it automatically connects to the linked service (or override explicitly with `SIGO_RELAY_ORIGIN`).
 
-### 从浏览器打开
+### Opening from a browser
 
-1. 打开 `https://<Web 站点>/?service=https://<Worker>`，用 GitHub 或 Google 登录，看到「我的电脑」（路由 `/`）：打开一台电脑进入 `/computers/<环境 id>`，设置是叠在工作台上的弹窗，地址带 `?settings=<分区>`（外观、账号与设备）。每台电脑显示在线状态、Companion 到中继的延迟，离线时显示上次在线时间。
-2. 在线的电脑点「打开 →」。新浏览器第一次打开时，中继为本浏览器的设备公钥代签一次性 BootstrapGrant（60 秒、只对这台电脑和这把设备钥有效）；浏览器与 Companion 经中继完成端到端握手，在加密通道里出示 grant 和持钥证明，环境兑换后信任这台浏览器并建立访问会话。之后再打开时浏览器凭自己的设备钥直接连接，不再申请 grant。
-3. 中继重启后 Companion 自动重连，页面用 **Reconnect viewer** 恢复查看。**退出这台电脑** 只结束本浏览器在这台电脑上的访问会话，**重新连接** 凭设备钥恢复。
-4. 任一受信浏览器都能在 **设备** 页撤销其他设备。撤销后该浏览器的会话立即关闭，账号也不能再为它代签，页面显示「无法打开这台电脑」。
+1. Open `https://<Web site>/?service=https://<Worker>` and sign in with GitHub or Google to reach **My computers** (`/`). Opening a computer navigates to `/computers/<environment-id>`; Settings opens as a dialog over the workbench (`?settings=<section>` for appearance, account, and devices). Each computer shows online status, Companion-to-relay latency, or last-seen time when offline.
+2. Click **Open** on an online computer. The first time a browser opens a computer, the relay issues a one-time `BootstrapGrant` bound to that browser's device public key (valid for 60 seconds and only for that computer and key). The browser and Companion perform an end-to-end encrypted handshake over the relay, present the grant and proof of key possession inside the encrypted channel, and the environment redeems it to trust the browser and create an access session. Subsequent visits connect directly using the browser's device key without requesting another grant.
+3. After a relay restart, Companion reconnects automatically; use **Reconnect viewer** on the page to resume viewing. **Sign out of this computer** ends only this browser's access session on that computer, and **Reconnect** restores it using the device key.
+4. Any trusted browser can revoke other devices from **Devices**. Revocation immediately closes that browser's sessions and prevents the account from issuing new grants for it; the revoked page shows that it can no longer open the computer.
 
-### 新设备已连接与设备列表
+### New-device notices and device list
 
-新设备经账号第一次接入时，Companion 在本机输出「新设备已连接」，已受信的浏览器在工作台顶部看到「<设备名> 刚通过你的账号连上这台电脑」，可选 **是我** 或 **不是我，撤销**。**设备** 页列出能访问这台电脑的设备：名称、类型、添加方式、添加日期和最近活跃时间。设备名由设备自报（浏览器按 User-Agent 写成「Chrome · macOS」），只用来辨认，不参与信任判断。
+When a new device connects via your account for the first time, Companion logs a new-device notice locally, and already-trusted browsers show a banner at the top of the workbench (`<Device> just connected to this computer through your account`) with **That was me** and **Not me, revoke** actions. **Devices** lists every device allowed to access the computer: name, type, how it was added, date added, and last active time. Device names are self-reported (e.g., browsers report `Chrome · macOS` from the User-Agent) for identification only and are never used for trust decisions.
 
-环境本机用 CLI 做同样的事（设备用列表里的前 8 位以上标识指定）：
-
-```sh
-sigo devices                    # 列出设备，未确认的标「新设备，待确认」
-sigo devices confirm <设备>     # 是我
-sigo devices revoke <设备>      # 撤销：会话立即断开、推送登记删除
-sigo devices restore <设备>     # 解除撤销或拒绝：设备可以再经账号接入
-```
-
-撤销在同一事务里删除该设备的全部访问会话，正在打开的终端流一秒内断开；账号之后也不能再为它代签 grant。`devices` 列表末尾列出撤销或拒绝过的设备；`restore` 只删撤销记录，设备下次经账号打开这台电脑时重新接入，开着「新设备需批准」时仍要核对码。
-
-### 新设备需批准与核对码
-
-在 **设备** 页底部打开「新设备需批准」，或在环境本机运行 `devices approval on`。开启后，登录同一账号的新设备打开这台电脑时进入「等待 <电脑名> 批准」页，显示 `XXXX-XXXX` 核对码；同一个码出现在 Companion 的本机输出、`devices` 列表和受信浏览器顶部的「<设备名> 请求访问」横幅里。码一致才批准：
+On the environment itself, the CLI provides the same operations (identify a device by a prefix of at least 8 characters from the list):
 
 ```sh
-sigo devices approval on|off     # 开关只能在本机或受信设备上改
-sigo devices approve <设备>       # 批准：同一事务建立受信设备与访问会话，新设备自动打开
-sigo devices deny <设备>          # 拒绝：新设备显示「已拒绝」，账号也不能再为它代签
+sigo devices                    # List devices (unconfirmed devices are marked pending confirmation)
+sigo devices confirm <device>   # Confirm ("That was me")
+sigo devices revoke <device>    # Revoke: closes sessions immediately and removes push registrations
+sigo devices restore <device>   # Clear a revocation or denial so the device can connect via account again
 ```
 
-核对码由环境公钥、设备公钥、本次 grant 挑战和设备随机数派生（设备在取挑战前先交随机数的承诺，看到挑战后换钥或换随机数都会被拒），10 分钟内有效；过期后等待页自动重新请求，换一个新码。云端代签的 grant 在批准前拿不到访问会话，也改不了开关。
+Revocation deletes all access sessions for that device in a single transaction, closes active terminal streams within a second, and prevents the account from signing new grants for it. Revoked and denied devices appear at the bottom of `sigo devices`; `restore` only removes the revocation record so the device can reconnect via your account next time (still requiring verification-code approval if **New-device approval** is on).
 
-默认模式下环境信任它所链接的服务：服务被攻破时，攻击者能签发 grant，也能给浏览器换环境公钥做中间人（ADR-0002「后果」）。开启「新设备需批准」后，这两种情况都要过核对码这一关。中继可见环境 ID、在线状态、流量大小和时序，看不到终端内容，也拿不到访问会话。浏览器按服务与电脑分别保管设备密钥。
+### New-device approval and verification codes
 
-### 账号与删除
+Enable **New-device approval** at the bottom of **Devices**, or run `sigo devices approval on` on the environment. Once enabled, any new device signed into the same account lands on a waiting screen (`Waiting for <Computer> to approve`) displaying an `XXXX-XXXX` verification code. The exact same code appears in Companion's local output, `sigo devices`, and the approval banner on trusted browsers. Approve only after confirming the codes match:
 
-「我的电脑」底部可以删除账号（会话须在一天内登录，否则先退出重新登录）：服务解除账号下全部电脑的链接，删除会话和登录身份，此后不再为任何设备代签。电脑上运行 `sigo status`（Companion 启动时也会检查一次）会显示「账号已解除」；环境上已信任的设备不受影响，是否撤销由你决定。
+```sh
+sigo devices approval on|off     # Can only be changed locally or from a trusted device
+sigo devices approve <device>    # Approve: creates trusted device and access session atomically; new device opens automatically
+sigo devices deny <device>       # Deny: new device sees denied state and account cannot sign new grants for it
+```
 
-`https://<Worker>/.well-known/sigo` 返回服务版本、可用登录方式、JWKS 地址和允许登录的 Web origin；Companion 用其中的 JWKS 验证 grant。Web 把账号会话 token 存在本站点的 `localStorage`，退出登录即删除并让服务端会话失效。
+The verification code is derived from the environment public key, device public key, grant challenge, and device nonce (the device commits to its nonce before fetching the challenge, so swapping either key or nonce after seeing the challenge is rejected). Codes remain valid for 10 minutes; on expiration, the waiting screen automatically requests a fresh code. A cloud-issued grant cannot obtain an access session or toggle the approval policy before approval.
 
-## 桌面本机工作台
+In default mode, an environment trusts its linked service: if the service is compromised, an attacker could issue grants or swap the environment public key as a man-in-the-middle ([ADR-0002](./docs/adr/0002-accounts-and-relay-replace-invites.md#consequences)). Enabling **New-device approval** forces both attacks through the verification-code check. The relay can see environment IDs, online status, traffic size, and timing, but cannot see terminal contents or obtain access sessions. Browsers keep separate device keys per service and computer.
 
-在运行 herdr-core 的 macOS 或 Linux 桌面上，构建后启动 Electron。
+### Accounts and deletion
+
+You can delete your account from the bottom of **My computers** (requires a sign-in within the last 24 hours; otherwise sign out and back in first). The service unlinks all computers under the account, deletes sessions and sign-in identities, and stops signing grants for any device. Running `sigo status` on a computer (or restarting Companion) reports that the account was unlinked; already-trusted devices on the environment remain intact until you decide whether to revoke them.
+
+`https://<Worker>/.well-known/sigo` returns the service version, enabled sign-in providers, JWKS URL, and allowed Web origin; Companion verifies grants against that JWKS. Web stores the account session token in `localStorage` for its own origin, removing it and revoking the server session on sign-out.
+
+## Desktop local workbench
+
+On a macOS or Linux desktop running `herdr-core`, build and launch Electron:
 
 ```sh
 pnpm install --frozen-lockfile
@@ -205,19 +205,19 @@ pnpm build
 pnpm --filter @sigo/desktop start
 ```
 
-首次准备 Electron 时需要下载运行时。启动后，桌面从系统运行目录和 herdr-core 的本机状态目录发现 core，即使云端离线也能使用。本机有多个 core 时，在「已连上本机 herdr-core」旁点 **更改** 选一个；连不上 core 时点 **换一个 socket** 改选。选择保存在状态目录里，工作台、桌面托管的 Companion 和命令行 Companion 都按它取 core，重启后仍然保留。保存的 core 不在时显示「连不上本机 core」，不会悄悄换到别的 core。用绝对路径设置 `HC_SOCKET` 时它优先于保存的选择，此时桌面不提供改选。新启动的 core 可用 **Refresh terminals** 或 **立即重连** 重新发现。
+The first Electron launch downloads its runtime. On startup, Desktop discovers cores from the system runtime directory and `herdr-core`'s local state directory, so it works even when the cloud service is offline. When multiple cores are running locally, click **Change** next to the local core status to pick one; if core is unreachable, click **Choose another socket**. The selection is persisted in the state directory and shared by the workbench, desktop-hosted Companion, and CLI Companion across restarts. If the saved core is unavailable, Desktop reports that it cannot reach the local core instead of silently switching to another core. Setting `HC_SOCKET` to an absolute path overrides the saved selection and hides the picker. Use **Refresh terminals** or **Reconnect now** to discover newly started cores.
 
-桌面和浏览器使用同一份 core 布局。选择终端后可新建标签、向右或向下分屏，使用 Tab 和 Enter 操作工作台。直接在终端里输入即接管，PTY 按当前窗口尺寸重排。桌面在终端输出区按 Enter 进入输入，按 Shift+Escape 返回输出。Web 需要先点「校准退出键」，在对话框试按并确认系统、浏览器和辅助技术没有触发其他动作，再保存。未校准时仍可访问输出和窗格菜单。校准保存在当前浏览器站点和操作系统的偏好中，刷新和退出账号后仍保留。若组合有冲突，可在对话框里试按另一个组合。桌面窗口、本机浏览器和手机都是 Companion 客户端，接管由它统一裁决。直连 core 的 CLI 仍可发送输入或调整 PTY 尺寸。
+Desktop and Web share the same core layout. Select a terminal to create a tab or split right/down, and navigate the workbench with Tab and Enter. Typing in a terminal implicitly takes control and resizes the PTY to the current window. On Desktop, press Enter on the terminal output region to enter input mode, and Shift+Escape to return to output. On Web, first click **Calibrate exit key**, test the shortcut in the dialog to confirm that the OS, browser, and assistive technologies do not intercept it, and save; before calibration, terminal output and pane menus remain accessible. Calibration is saved per browser origin and OS and survives refreshes and sign-outs; if a combination conflicts, test another in the dialog. Desktop windows, local browsers, and phones are all Companion clients, so Companion arbitrates control uniformly. Direct `hc` CLI connections to core can still send input and resize the PTY.
 
-关闭窗格、关闭窗口和退出 Sigo 都会断开相应的查看连接。程序继续由 core 运行，重新打开 Sigo 后可从终端列表找回。在 core 中使用 `hc kill <终端地址>` 可结束程序。
+Closing a pane, closing a window, or quitting Sigo only disconnects the corresponding viewer—core keeps the program running so you can reopen it from the terminal list later. To stop a program inside core, run `hc kill <terminal-address>`.
 
-桌面在后台托管一个 Companion（Electron utility process），它和工作台发现同一组本机 core，状态目录同样取 `SIGO_STATE_DIR`（默认 `~/.sigo`），本机监听端口由系统分配。设置 `SIGO_SERVICE_ORIGIN` 后，工作台显示「使用 GitHub 继续」等登录按钮：在系统浏览器里登录后经 `sh.sigo.desktop:` 深链回到桌面，桌面用环境密钥把这台电脑挂到账号，Companion 随即接入中继，Web「我的电脑」里显示在线。工作台窗口也经这个 Companion 访问本机 core（主进程以本机主人身份经 loopback 转发），不登录或断网时照样可用；Companion 意外退出时画面短暂断开，桌面重启它后页面自动重连。关闭所有窗口后 Sigo 和 Companion 继续运行：所有平台都有托盘图标（macOS 在菜单栏），第一行显示 Companion 状态，可从这里打开窗口或退出，macOS 另可从 Dock 找回窗口。退出 Sigo 时 Companion 一起停止；在线时无论从托盘、应用菜单、Dock 还是 Cmd+Q 退出都会先确认，系统关机或注销时不确认。同一状态目录上不能再运行 `sigo start`：后起的 Companion 会说明持有者并退出。反过来，`sigo start` 已在运行时打开桌面，桌面直接连这个 Companion，托盘和设置写「Companion 由命令行运行」，退出桌面不停它；命令行的 Companion 停下后桌面接手托管，页面自动重连。
+Desktop hosts Companion in the background as an Electron utility process. It discovers the same local cores, uses `SIGO_STATE_DIR` (default `~/.sigo`), and binds an OS-assigned loopback port. When `SIGO_SERVICE_ORIGIN` is configured, the workbench shows sign-in buttons such as **Continue with GitHub**: signing in via the system browser returns to Desktop over the `sh.sigo.desktop:` deep link, Desktop links the computer to the account with the environment key, Companion connects to the relay, and the computer appears online in Web **My computers**. The desktop window accesses the local core through this Companion as well (the main process forwards requests over loopback as the local owner), so it continues working without signing in or when offline; if Companion exits unexpectedly, the view briefly disconnects and reconnects automatically after Desktop restarts it. Closing all windows keeps Sigo and Companion running: all platforms show a tray icon (menu bar on macOS) whose first row displays Companion status along with open/quit actions, and macOS also restores windows from the Dock. Quitting Sigo stops the hosted Companion too; when online, quitting from the tray, app menu, Dock, or Cmd+Q prompts for confirmation (OS shutdown/logout skips the prompt). You cannot start a second `sigo start` against the same state directory—the later process reports the holder and exits. Conversely, if `sigo start` is already running when you launch Desktop, Desktop connects directly to that Companion, displays that Companion is managed by the CLI in the tray and settings, and leaves it running when Desktop quits; if the CLI Companion stops later, Desktop takes over hosting and the page reconnects automatically.
 
-桌面主进程不持有任何环境状态，只负责窗口、标题栏、菜单快捷键、托盘、开机自启、深链、系统通知、托管 Companion 和桌面的账号会话；终端、Inbox、设备管理、core 选择这些都由 Companion 提供，桌面窗口和本机浏览器拿到的是同一份（[ADR-0014](./docs/adr/0014-one-environment-service-per-computer.md)）。
+The desktop main process holds no environment state. It owns only native shell responsibilities—window chrome, title bar, menu shortcuts, tray, launch-at-login, deep links, OS notifications, Companion lifecycle, and the desktop account session—while terminals, Inbox, device management, and core selection all come from Companion so desktop windows and local browsers see the exact same state ([ADR-0014](./docs/adr/0014-one-environment-service-per-computer.md)).
 
-### 打包 macOS DMG
+### Packaging macOS DMG
 
-**Desktop package** 只在向 GitHub 推送新的 `desktop-vX.Y.Z` tag 时运行。tag 必须指向已经进入默认分支、且包含该工作流的提交。以下命令以默认分支 `main` 和版本 `0.1.0` 为例。
+The **Desktop package** workflow runs only when a new `desktop-vX.Y.Z` tag is pushed to GitHub. The tag must point to a commit already on the default branch that includes the workflow. Example using `main` and version `0.1.0`:
 
 ```sh
 git fetch origin
@@ -225,50 +225,50 @@ git tag -a desktop-v0.1.0 origin/main -m "Sigo Desktop 0.1.0"
 git push origin desktop-v0.1.0
 ```
 
-工作流从 tag 读取版本号，在 Apple Silicon 和 Intel runner 上分别打包，从 DMG 启动工作台并核对桌面协议托管与跨源隔离。完成后从该次运行的 **Artifacts** 下载对应架构的 DMG 和 `SHA256SUMS`，可用 `shasum -a 256 -c SHA256SUMS` 核对下载结果。
+The workflow reads the version from the tag, packages separately on Apple Silicon and Intel runners, launches the workbench from the DMG, and verifies desktop protocol hosting and cross-origin isolation. Download the architecture-specific DMG and `SHA256SUMS` from the workflow **Artifacts**, and verify downloads with `shasum -a 256 -c SHA256SUMS`.
 
-默认生成用于测试的临时签名包。需要面向用户分发时，用仓库 ruleset 将 `desktop-v*` tag 的创建、更新和删除权限限制给发布者。在 GitHub 创建 `desktop-signing` 环境，将部署规则设为仅允许 `desktop-v*` tag，配置以下环境 secrets，再将仓库 Actions 变量 `SIGO_DESKTOP_SIGNED` 设为 `true`。随后推送新的桌面 tag，工作流会公证 App 和 DMG，并核验票据及 App 的 Gatekeeper 判定。
+By default, builds are ad-hoc signed for testing. For user distribution, add a repository ruleset restricting creation, update, and deletion of `desktop-v*` tags to releasers. Create a GitHub environment named `desktop-signing` restricted to `desktop-v*` tags, configure the secrets below, and set the repository Actions variable `SIGO_DESKTOP_SIGNED` to `true`. Pushing a new desktop tag will then sign and notarize the app and DMG, and verify both the notarization staple and Gatekeeper assessment.
 
-| Secret                 | 内容                                                     |
-| ---------------------- | -------------------------------------------------------- |
-| `MAC_CSC_LINK`         | 含私钥的 Developer ID Application `.p12`，以 Base64 编码 |
-| `MAC_CSC_KEY_PASSWORD` | `.p12` 密码                                              |
-| `APPLE_API_KEY_BASE64` | App Store Connect 团队 API 私钥 `.p8`，以 Base64 编码    |
-| `APPLE_API_KEY_ID`     | App Store Connect Key ID                                 |
-| `APPLE_API_ISSUER`     | App Store Connect Issuer ID                              |
+| Secret                 | Description                                                           |
+| ---------------------- | --------------------------------------------------------------------- |
+| `MAC_CSC_LINK`         | Base64-encoded Developer ID Application `.p12` containing private key |
+| `MAC_CSC_KEY_PASSWORD` | Password for the `.p12` certificate                                   |
+| `APPLE_API_KEY_BASE64` | Base64-encoded App Store Connect team API private key (`.p8`)         |
+| `APPLE_API_KEY_ID`     | App Store Connect Key ID                                              |
+| `APPLE_API_ISSUER`     | App Store Connect Issuer ID                                           |
 
-本机装齐 Rust 和 `wasm32-unknown-unknown` 目标（渲染器 wasm）后（终端引擎 wasm 没装 Zig 时自动下载发布物，见下文「本地终端引擎」），可以构建和验收本机架构的预览包。桌面包不含原生模块。桌面 bundle ID 为 `sh.sigo.desktop`，与登录回调 scheme 对齐。
+Once Rust and the `wasm32-unknown-unknown` target (for the renderer wasm) are installed locally (the terminal VT wasm downloads a prebuilt release automatically when Zig is not installed—see [Local terminal engine](#local-terminal-engine-wasm-libghostty-vt)), you can build and verify a preview package for your local architecture. The desktop bundle contains no native Node addons. Its bundle ID is `sh.sigo.desktop`, matching the sign-in callback scheme.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm exec turbo run build --filter=@sigo/desktop...
 pnpm --filter @sigo/desktop package:mac 0.1.0
-# Apple Silicon 用 arm64，Intel 用 x64。
+# Use arm64 on Apple Silicon, x64 on Intel.
 bash apps/desktop/scripts/verify-dmg.sh .scratch/desktop-package/Sigo-0.1.0-mac-arm64.dmg
 ```
 
-上游工作流和取舍见 [macOS DMG 打包调研](./docs/research/desktop-packaging.md)。
+See [macOS DMG packaging research](./docs/research/desktop-packaging.md) for upstream workflow details and trade-offs.
 
-在有图形会话的环境中，可用真实 core 跑桌面端到端验收。测试会创建并停止隔离的 core。
+In environments with a graphical session, you can run desktop E2E acceptance tests against a real core; tests start and stop an isolated core automatically.
 
-### 本地终端引擎（wasm 版 libghostty-vt）
+### Local terminal engine (wasm libghostty-vt)
 
-`packages/terminal-vt` 把同一个锁定的 Ghostty 提交、同一个搜索补丁和 Sigo 的 wasm 扩展（`zig/sigo_vt.zig`：按行打包导出格子、事件缓冲、历史与搜索）编成 `wasm32-freestanding`、ReleaseSmall 的 `dist/ghostty-vt.wasm`，在解析 worker 池里跑（[ADR-0028](./docs/adr/0028-local-terminal-presentation.md)）。二进制不入库，`wasm.json` 记录构建输入的摘要和产物 SHA-256：
+`packages/terminal-vt` compiles the pinned Ghostty commit, the search patch, and Sigo's wasm bindings (`zig/sigo_vt.zig`: row-packed cell export, event buffers, history, and search) into a `wasm32-freestanding` `ReleaseSmall` `dist/ghostty-vt.wasm` that runs inside the parser worker pool ([ADR-0028](./docs/adr/0028-local-terminal-presentation.md)). Binaries are not committed to git; `wasm.json` records the build-input digest and artifact SHA-256:
 
-- **装了 Zig 0.16**：`pnpm build` 从源码编，并核对产物 SHA-256 与 `wasm.json` 一致。本地不一致只告警，`Terminal VT wasm` 工作流直接失败；同一输入在 macOS 与 Linux 上编出的字节相同。改了 `sigo_vt.zig`、补丁或锁定提交后运行 `pnpm --filter @sigo/terminal-vt exec node scripts/build.ts --update` 改写 `wasm.json`。
-- **没装 Zig**：按 `wasm.json` 从 GitHub Release（`<release>/ghostty-vt.wasm`）下载并校验 SHA-256，缓存进被忽略的 `packages/terminal-vt/prebuilds/`。`SIGO_TERMINAL_VT_PREBUILT=1` 强制用预编译，`SIGO_TERMINAL_VT_PREBUILD_BASE=<地址或目录>` 换发布处。发布在 `Terminal VT wasm` 工作流里填 release。
+- **With Zig 0.16 installed**: `pnpm build` compiles from source and checks the output SHA-256 against `wasm.json`. Local mismatches warn only, whereas the `Terminal VT wasm` workflow fails; identical inputs produce byte-for-byte identical wasm on macOS and Linux. After changing `sigo_vt.zig`, patches, or the pinned commit, run `pnpm --filter @sigo/terminal-vt exec node scripts/build.ts --update` to update `wasm.json`.
+- **Without Zig**: downloads `<release>/ghostty-vt.wasm` from GitHub Releases according to `wasm.json`, verifies SHA-256, and caches it under the gitignored `packages/terminal-vt/prebuilds/` directory. Set `SIGO_TERMINAL_VT_PREBUILT=1` to force prebuilt downloads, or `SIGO_TERMINAL_VT_PREBUILD_BASE=<url-or-dir>` to override the source. Publish releases via the `Terminal VT wasm` workflow.
 
-引擎单测在 Node 里加载同一份 wasm。设了 `SIGO_TEST_HC` 时，`core-parity` 用例把同一段字节灌进隔离 core，以 `hc read --lines` 的文字为期望值现场对照。没设时，只与 `test/fixtures` 里记录的 core 读数对照；`SIGO_VT_FIXTURE_UPDATE=1` 可重录这份读数。
+Unit tests load the exact same wasm in Node. When `SIGO_TEST_HC` is set, the `core-parity` test feeds identical bytes into an isolated core and compares directly against `hc read --lines`; when unset, it compares against recorded fixtures in `test/fixtures` (update with `SIGO_VT_FIXTURE_UPDATE=1`).
 
 ```sh
 SIGO_TEST_DESKTOP=1 SIGO_TEST_HC="$(command -v hc)" pnpm test
 ```
 
-`desktop-companion.spec.ts` 只需 `SIGO_TEST_DESKTOP=1`：本地 Worker 扮演账号服务、GitHub 由夹具替身，验证登录后 Web「我的电脑」在线、关窗后仍在线、退出后离线。
+`desktop-companion.spec.ts` only requires `SIGO_TEST_DESKTOP=1`: a local Worker stands in for the account service and a fixture stubs GitHub OAuth to verify that signing in brings the computer online in Web **My computers**, closing windows keeps it online, and quitting marks it offline.
 
-## 手机查看与输入
+## Viewing and typing on mobile
 
-iOS 构建需要 Xcode 和 CocoaPods。Android 构建需要 JDK 17、Android SDK 36、NDK 和 CMake，支持 arm64-v8a 和 x86_64。开发构建使用 Expo CLI 生成原生工程，并下载校验和固定的 Ghostty 库。
+iOS builds require Xcode and CocoaPods. Android builds require JDK 17, Android SDK 36, NDK, and CMake, targeting `arm64-v8a` and `x86_64`. Development builds use the Expo CLI to generate native projects and download checksum-verified Ghostty libraries.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -277,66 +277,66 @@ pnpm --filter @sigo/mobile ios --device
 pnpm --filter @sigo/mobile android --device
 ```
 
-构建时用 `EXPO_PUBLIC_SIGO_SERVICE_ORIGIN` 指定服务地址。App 登录同一账号后在「我的电脑」打开电脑：首次打开时中继为本机设备钥代签一次性 grant，之后凭设备钥直接连接。冷启动恢复上次打开的终端。
+Set `EXPO_PUBLIC_SIGO_SERVICE_ORIGIN` at build time to configure the service origin. Sign in to the same account in the app and open a computer from **My computers**: the first visit obtains a one-time grant for the device key from the relay, and later visits connect directly with the device key. Cold launches restore the last opened terminal.
 
-终端打开后即可查看；打开、聚焦、滚动、旋转和软键盘开合都不改变电脑上的 PTY 尺寸，尺寸不同时按本机可视区域缩放或留边。可横向或纵向平移当前画面。选择「滚动终端历史」后，纵向手势滚动 Ghostty 的历史。长按可选择文字，也可用「读取屏幕文字」打开供 VoiceOver 或 TalkBack 朗读的可选文本。
+Terminals open immediately in observing view; opening, focusing, scrolling, rotating, and toggling the soft keyboard do not resize the PTY on the computer. When dimensions differ, the viewport scales or pads locally, and you can pan horizontally or vertically. Selecting **Scroll terminal history** scrolls Ghostty's scrollback vertically. Long-press to select text, or use **Read screen text** to open selectable text for VoiceOver or TalkBack.
 
-底部始终是回复框。用系统输入法编辑草稿，键盘回车可确认候选或换行，点「发送回复」才会把草稿和末尾回车一起发给终端；第一次发送会自动接管，并先把 PTY 调整到本机可见区域。iPad 上终端视图也可直接收硬件键盘，第一次按键同样隐式接管。旋转和软键盘开合后，持有输入权的设备会重新测量并发尺寸；输入范围限于同一 Companion，直连 core 的 CLI 仍可操作。
+The reply composer stays pinned at the bottom. Edit your draft with the system IME—pressing Return confirms candidates or inserts a newline, and tapping **Send reply** sends the draft plus a trailing carriage return. The first send implicitly takes control and resizes the PTY to the mobile viewport first. On iPad, the terminal view also accepts hardware keyboard input directly, taking control on the first keystroke. After rotation or keyboard show/hide, the device holding control remeasures and sends the updated size. Control arbitration applies within the same Companion; direct `hc` CLI connections to core remain usable.
 
-解锁或重连后，App 恢复同一终端的最新画面。当前页面保留未发送草稿；别的设备刚输入过时，顶部提示「<设备名> 刚输入过 · 按对方尺寸」，草稿仍在输入框里，再发送即切回本机尺寸。如果提交时掉线，先看终端画面确认是否送达，再决定是否重新发送。
+After unlocking or reconnecting, the app restores the latest screen for the same terminal while preserving any unsent draft. If another device typed recently, the top bar shows `<Device> just typed` while keeping your draft intact—sending again switches the PTY back to your viewport. If a disconnect happens mid-submit, check the terminal screen to see whether the input arrived before deciding whether to resend.
 
-真机验收时，在 iOS、Android 和浏览器打开隔离 core 中的同一探针。检查多屏中文宽字符、滚动、选区和复制。让两端交替输入，检查接管回执到达前的按键按序送达、PTY 尺寸跟随最后输入的设备、标题栏提示刚输入过的设备。打开中文输入法，确认候选和换行后检查探针没有多收输入，点「发送回复」后核对字节。保持输入权并旋转手机，核对软键盘和发送按钮可用、PTY 尺寸随可见区域变化。锁屏后在另一端输入并更新画面，再解锁，核对探针 PID、最新画面、别处输入提示和输入记录。
+For physical-device verification, open the same probe terminal in an isolated core from iOS, Android, and a browser. Verify multi-screen CJK wide characters, scrolling, text selection, and copy. Alternate typing across devices to confirm keys sent before the control ack arrive in order, PTY size follows the last typing device, and the header reports who just typed. Test Chinese IME composition and newlines to confirm no extra bytes reach the probe before tapping **Send reply**, then verify the delivered bytes. While holding control, rotate the phone and confirm the soft keyboard and send button remain usable and PTY size tracks the visible area. Lock the phone, type from another device to update the screen, then unlock and verify the probe PID, updated screen, remote-input notice, and input history.
 
-## 手机待处理事项与加密推送
+## Mobile Inbox and encrypted push notifications
 
-打开电脑上的终端后，从终端页面打开「待处理事项」。列表读取该环境中由 core 报告为 `blocked` 的当前请求。点击条目或系统通知时，App 会再次向环境核实。旧请求分别显示已处理、被替代或原终端失效。有效请求先进入终端画面，发送回复即隐式接管。core 缺少请求身份时，列表显示提示并提供终端入口。当前 core 没有可核验请求身份并防止重复执行的结构化提交接口，因此所有请求通过终端回复。
+From a computer's terminal view, open **Inbox**. The list reads live requests reported as `blocked` by core in that environment. Tapping an entry or OS notification re-verifies the request against the environment: stale requests clearly indicate whether they were already answered, superseded, or came from an ended terminal. Valid requests open the terminal view, where sending a reply implicitly takes control. If core does not provide a request identity, the list shows a notice with a link to the terminal. Because core does not yet expose a structured reply API that verifies request identity and prevents duplicate execution, all replies go through terminal input.
 
-启用后台通知需在 Expo 项目中为 Sigo 应用标识配置 APNs 和 FCM。Android 构建还需要设置 `expo.android.googleServicesFile`。将项目 ID 写入 Expo 的 `extra.eas.projectId`，或在打包时设置 `EXPO_PUBLIC_EAS_PROJECT_ID`。挂在账号上的 Companion 经服务的推送网关发提醒：网关只保存推送 token 和转发记录，Expo 项目启用了推送访问令牌时在 Worker 上设置 secret `EXPO_ACCESS_TOKEN`。服务没有网关或 Companion 没挂账号时直连 Expo；设置 `SIGO_EXPO_ACCESS_TOKEN`（或 `SIGO_EXPO_PUSH_ORIGIN`）的 Companion 也只直连 Expo。安装原生构建后，在手机的待处理页面选择「登记加密提醒」并允许通知。提醒登记在某台电脑上；点开提醒时 App 经中继连回这台电脑核实请求。[Expo 推送配置](https://docs.expo.dev/push-notifications/push-notifications-setup/)
+Background notifications require configuring APNs and FCM for Sigo's app identifier in your Expo project, and setting `expo.android.googleServicesFile` for Android builds. Put the project ID in Expo's `extra.eas.projectId` or pass `EXPO_PUBLIC_EAS_PROJECT_ID` at build time. Companions linked to an account deliver alerts through the service's push gateway (which stores only push tokens and delivery records; set the Worker secret `EXPO_ACCESS_TOKEN` if your Expo project enables push security). When a service has no gateway, Companion is unlinked, or `SIGO_EXPO_ACCESS_TOKEN` / `SIGO_EXPO_PUSH_ORIGIN` is explicitly set, Companion connects directly to Expo. After installing a native build, enable encrypted notifications on the mobile Inbox screen and grant notification permissions. Registrations belong to a specific computer; tapping an alert reconnects to that computer over the relay to verify the request. See [Expo Push Notifications Setup](https://docs.expo.dev/push-notifications/push-notifications-setup/).
 
-Companion 读事件驱动的 Agent 投影推送三档提醒：等你处理用 time-sensitive，出错用 active，已完成用 passive。等你处理按请求身份去重，出错和已完成按「设备 × 终端 × turn × 状态」去重；有受信设备正在前台查看该终端时不推送。同一终端的提醒归到一个 thread，角标等于这台电脑上未读的等你处理数。Expo 只收到占位文案、路由所需的 token、随机登记标识和 AES-256-GCM 密文（不超过 3 KB，超了先截掉末尾几行）。iOS 的 Notification Service Extension（`apps/mobile/plugins/with-notification-service.js` 加入）在显示前解密，换成标题、问题原文和终端末尾几行，锁屏是否显示正文由系统「显示预览」决定；Android 只收 data 消息，App 在显示前解密。解不开时显示「无法解密这条提醒」。Expo 票据表示服务已受理，投递回执表示 APNs 或 FCM 已受理。用户点开后记录已读，core 状态变化决定请求是否已处理。发送结果未知时保留去重记录，当前请求仍可从待处理列表打开。撤销设备授权会一并删除其推送登记和投递记录。
+Companion reads the event-driven agent projection and sends three alert tiers: `Needs you` uses `time-sensitive`, `Error` uses `active`, and `Done` uses `passive`. `Needs you` deduplicates by request identity; `Error` and `Done` deduplicate by `(device, terminal, turn, state)`. Alerts are suppressed if a trusted device is currently viewing that terminal in the foreground. Alerts for the same terminal share a thread, and the badge count equals unread `Needs you` items on that computer. Expo receives only a placeholder message, routing tokens, a random registration ID, and AES-256-GCM ciphertext (capped at 3 KB, trimming trailing terminal lines first if needed). On iOS, the Notification Service Extension (added by `apps/mobile/plugins/with-notification-service.js`) decrypts the payload before display into the title, prompt text, and trailing terminal lines, leaving lock-screen preview visibility to iOS **Show Previews**; on Android, only data messages are sent and the app decrypts before displaying. If decryption fails, it falls back to an unable-to-decrypt notice. Expo tickets indicate acceptance by Expo, while delivery receipts indicate acceptance by APNs or FCM. Opening an alert records read state, while core status transitions determine whether the request is resolved. When a send outcome is unknown, the deduplication record is retained and the live request remains accessible in Inbox. Revoking a device deletes its push registrations and delivery records.
 
-等你处理的提醒带通知动作：1、2、⏎、回复…、标记已读、1 小时后提醒。按键和回复要求解锁才执行（iOS 的 `authenticationRequired`；Android 12 及以上由 `patches/expo-notifications@58.1.9.patch` 调用 `setAuthenticationRequired(true)`，Android 12 以下改为打开 App 在快速回复页确认）；执行时 App 在后台走与快速回复同一个 `inbox/reply` 核对，请求过期或结果未知时换成一条本地通知，点开进快速回复页看过期说明。已读和稍后提醒不需要解锁，锁着时发不出去就先记下，回到前台补发。请求在别处处理（或被新请求替代、终端结束）后，Companion 用同一个替换键（iOS `collapseId`，Android 由 App 作通知 tag）再发一条密封的「已在别处处理」，答复过或点开过它的设备不再收到；App 打开时还会把通知中心里 Inbox 已经没有的请求清掉。
+`Needs you` notifications include quick actions: `1`, `2`, `⏎`, **Reply…**, **Mark read**, and **Remind in 1 hour**. Key and reply actions require device unlock (`authenticationRequired` on iOS; `setAuthenticationRequired(true)` on Android 12+ via `patches/expo-notifications@58.1.9.patch`; Android below 12 opens the app to confirm on Quick Reply). Executing an action runs the same background `inbox/reply` verification as Quick Reply; if the request is stale or its outcome is unknown, the app posts a local notification that opens Quick Reply with details. **Mark read** and **Remind in 1 hour** do not require unlock and queue locally if offline until the app returns to the foreground. Once a request is handled elsewhere (or superseded, or the terminal ends), Companion sends a sealed "handled elsewhere" replacement using the same collapse key (`collapseId` on iOS, notification tag on Android), skipping devices that already replied to or opened it; opening the app also clears notifications for requests no longer present in Inbox.
 
-## 开发
+## Development
 
-日常开发只用浏览器：
+For everyday development, run the browser workflow:
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-`pnpm dev` 默认连日常 core（herdr-core 的 `default` 会话，真实终端数据；没在跑时报错，不替你拉起），在本 worktree 起 Companion 和 Vite 开发服务器，打印实例名、页面地址和所连 core，并以本机主人身份打开浏览器。开发入口直接跑工作区源码，不需要先 `pnpm build`：改 `apps/web` 热更新，终端连接不断；改 Companion、contexts 或 packages 后 Companion 自动重启，页面自动重连回原终端。开发页面的标题和状态栏写着实例名（worktree 目录名）。布局和 Space 会写进日常 core：分支代码可能写坏日常布局，只想试看或 agent 自行开实例时用 `--dev-core`。
+`pnpm dev` connects by default to your daily core (`herdr-core`'s `default` session with real terminals; it fails rather than starting it if not running), starts Companion and the Vite dev server in this worktree, prints the instance name, URL, and connected core, and opens your browser as the local owner. It runs workspace source directly without needing `pnpm build`: edits in `apps/web` hot-reload without dropping terminal streams, while edits in Companion, contexts, or packages automatically restart Companion and reconnect the page to the same terminal. The page title and status bar show the instance name (the worktree directory name). Because layout and space edits write into the connected core, pass `--dev-core` when experimenting or running agent dev instances so your daily core stays untouched.
 
-| 命令                       | 作用                                                           |
-| -------------------------- | -------------------------------------------------------------- |
-| `pnpm dev`                 | 默认连日常 core（真实数据）；不起也不停它                      |
-| `pnpm dev --dev-core`      | 连共享开发 core（`~/.sigo-dev`，没在跑就先起它）；退出时不停它 |
-| `pnpm dev --isolated`      | 本实例起一次性隔离 core（与验收同一种隔离），退出时停掉并删除  |
-| `pnpm dev --core <socket>` | 连指定 core，例如其他会话或新版本 core；退出时不停它           |
-| `pnpm dev --no-open`       | 不自动打开浏览器                                               |
-| `pnpm dev:desktop`         | 同上再开桌面窗口（热更新，连同一个 Companion），不开浏览器     |
-| `pnpm dev:open`            | 打开当前 worktree 的开发实例；`--print` 只打印带 token 的地址  |
-| `pnpm dev:api <path>`      | 以本机主人身份 POST 开发实例的 `/api/*`，例如 `/api/layout`    |
-| `pnpm dev:core status`     | 共享开发 core 是否在运行，以及正在运行的实例                   |
-| `pnpm dev:core stop`       | 停止共享开发 core                                              |
+| Command                    | Purpose                                                                                                     |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                 | Connect to your daily core (real data); never starts or stops it                                            |
+| `pnpm dev --dev-core`      | Connect to the shared dev core (`~/.sigo-dev`, starting it if needed); leaves it running on exit            |
+| `pnpm dev --isolated`      | Start a throwaway isolated core for this instance (same isolation as acceptance tests); stops and cleans up |
+| `pnpm dev --core <socket>` | Connect to a specific core (e.g., another session or core version); leaves it running on exit               |
+| `pnpm dev --no-open`       | Do not open a browser automatically                                                                         |
+| `pnpm dev:desktop`         | Same as above plus a hot-reloading desktop window connected to the same Companion (does not open browser)   |
+| `pnpm dev:open`            | Open the current worktree's dev instance (`--print` prints the tokenized URL only)                          |
+| `pnpm dev:api <path>`      | POST to the dev instance's `/api/*` as local owner (e.g., `/api/layout`)                                    |
+| `pnpm dev:core status`     | Check whether the shared dev core is running and list active dev instances                                  |
+| `pnpm dev:core stop`       | Stop the shared dev core                                                                                    |
 
-多个 worktree 可以同时 `pnpm dev`：Vite 端口从 5173 往上自动挑空闲的，状态目录在各自 worktree 的 `.scratch/dev/state`，Access、Inbox 标记和本机凭据互不影响；所有实例连同一个 core 时看到同一份终端和 Spaces。Ctrl+C 只清理本实例。测新版 core 用 `--isolated` 或 `--core`。改标题栏、菜单快捷键、托盘这类原生壳能力，或要在桌面窗口里看 Web 改动时用 `pnpm dev:desktop`：桌面窗口的页面来自本实例的 Vite，`/api` 连本实例的 Companion，与浏览器同时打开时由同一个 Companion 裁决接管；改桌面主进程要重新跑一次。细节见 `verify-desktop` skill。实例 A 里输入抢走输入权时，实例 B 只看到尺寸变化、写不出是谁，与直连 core 的 CLI 输入是同一条产品边界。
+Multiple worktrees can run `pnpm dev` in parallel: Vite picks the next free port starting at 5173, and each worktree keeps its own state directory under `.scratch/dev/state` so Access, Inbox marks, and local credentials never collide, while instances sharing a core see the same terminals and Spaces. `Ctrl+C` cleans up only the current instance. Test newer core versions with `--isolated` or `--core`. Use `pnpm dev:desktop` when editing native shell features (title bar, menu shortcuts, tray) or previewing Web changes inside the desktop window: the desktop window loads Vite from this instance and sends `/api` to this instance's Companion, sharing control arbitration with any open browser tab (restart after main-process edits; see the `verify-desktop` skill). When instance A types and takes control, instance B sees only the resize and cannot identify the other instance—matching the product boundary for direct `hc` CLI input.
 
-## 验证
+## Verification
 
 ```sh
 pnpm exec playwright install chromium
-pnpm check        # 日常快档：不含 Playwright
-pnpm check:full   # 本地复现整轮时才跑：快档 + 全量 Playwright，按代码树记录
+pnpm check        # Fast local gate: excludes Playwright
+pnpm check:full   # Full local reproduction: fast gate + full Playwright, cached by git tree
 SIGO_TEST_HC="$(command -v hc)" pnpm test
 python3 docs/prototypes/dual-viewer/replay.py
 ```
 
-`pnpm check` 是日常快档，依次跑格式检查、lint、类型检查和 `pnpm test:unit`：核对 tokens 生成物、构建各包、检查 D1 迁移漂移，再用 `vitest run` 跑全部单元测试（web、mobile、relay、tooling 四个 project）。它不跑 Playwright，开发中改哪块就单独跑相关的 `playwright test <spec>`。全量 Web e2e 由 CI 的 `e2e` job 跑；本地只有需要复现整轮时才手动跑 `pnpm check:full`（快档 + 全量 Playwright，所有 worktree 共用一把锁排队，结果按代码树记录）。格式由 oxfmt 统一（含 import 排序与 Tailwind/NativeWind class 排序），格式检查失败时运行 `pnpm format` 一键修正。首次全量格式化的提交登记在 `.git-blame-ignore-revs`，本地可用 `git config blame.ignoreRevsFile .git-blame-ignore-revs` 让 `git blame` 跳过它。lint 由 oxlint 完成（类型感知，任何 warning 都失败），规则与关闭原因见 `.oxlintrc.json`；禁用注释必须写 `-- 原因`。
+`pnpm check` is the everyday fast gate: it runs formatting, lint, type checking, Rust checks, and `pnpm test:unit` (verifying generated token outputs, building packages, checking D1 migration drift, and running all four Vitest projects: `web`, `mobile`, `relay`, and `tooling`). It excludes Playwright; during development, run the targeted `playwright test <spec>` for the area you changed. Full Web E2E runs in the CI `e2e` job; run `pnpm check:full` locally only when reproducing a full gate pass (serialized across worktrees with a shared lock and cached by git tree). Formatting is enforced by `oxfmt` (including import sorting and Tailwind/NativeWind class sorting)—run `pnpm format` to fix formatting issues. The initial full-repo formatting commit is listed in `.git-blame-ignore-revs`; configure `git config blame.ignoreRevsFile .git-blame-ignore-revs` locally to skip it in `git blame`. Linting uses type-aware `oxlint` where any warning fails the build (see `.oxlintrc.json` for rules and rationales; disable comments must include `-- <reason>`).
 
-`pnpm check:full` 与 `pnpm test` 默认使用本地 Unix socket 协议夹具；CI 跑快档 `pnpm check`、Web 全量 e2e、desktop project 和 Gallery 回归。设置 `SIGO_TEST_HC` 后，浏览器验收会启动和停止真实的隔离 core。只读验收同时运行两个含 `t7` 的 core，并读取探针 PID、PTY 尺寸和按键。双浏览器接管验收读取同一探针实际收到的字节和尺寸，并用真实 hc attach 验证直连边界。复跑双 viewer 原型和真实 CLI 验收需要 Python 3。加密推送验收使用真实隔离 core 和本地 Expo 替身，覆盖回执、重复打开、重启和过期反馈。
+`pnpm check:full` and `pnpm test` default to local Unix-socket protocol fixtures; CI runs `pnpm check`, full Web E2E, desktop tests, and Gallery visual regression. Setting `SIGO_TEST_HC` runs browser acceptance tests against a real isolated core. Observing tests run two cores containing `t7` simultaneously and verify probe PID, PTY size, and keystrokes. Dual-browser takeover tests verify the exact bytes and dimensions received by the probe and test the direct `hc attach` boundary. Replaying the dual-viewer prototype and real CLI acceptance tests requires Python 3. Encrypted push acceptance tests run against a real isolated core and a local Expo stub covering receipts, repeat opens, restarts, and stale-request feedback.
 
-- [术语](./GLOSSARY.md)和[领域模型](./docs/domain-model.md)
-- [独立工程与首次配对决策](./docs/adr/0001-independent-workspace-and-web-pairing.md)和[终端体验决策](./docs/adr/0004-terminal-experience.md)
-- [贡献指南](./CONTRIBUTING.md)与[安全策略](./SECURITY.md)
+- [Glossary](./GLOSSARY.md) and [Domain Model](./docs/domain-model.md)
+- [Independent Workspace and Web Pairing (ADR-0001)](./docs/adr/0001-independent-workspace-and-web-pairing.md) and [Terminal Experience (ADR-0004)](./docs/adr/0004-terminal-experience.md)
+- [Contributing Guide](./CONTRIBUTING.md) and [Security Policy](./SECURITY.md)

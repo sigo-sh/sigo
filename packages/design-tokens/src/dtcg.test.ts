@@ -79,19 +79,19 @@ test("提交的 DTCG JSON 与 token 源同步", () => {
   );
 });
 
-test("token 参考覆盖全部语义 token，每个 token 恰好一行且写明何时不用", () => {
+test("token reference covers every semantic token with one row and an avoid note", () => {
   const markdown = renderTokenReference();
-  assert.ok(markdown.startsWith("<!-- 生成产物，勿手改。"));
+  assert.ok(markdown.startsWith("<!-- Generated file — do not edit by hand."));
   const rows = markdown.split("\n").filter((line) => line.startsWith("| `"));
   const entries = tokenCatalog();
   const named = rows.map((line) => /^\| `([\w-]+)`/.exec(line)?.[1]);
   assert.equal(rows.length, entries.length);
   assert.deepEqual(new Set(named), new Set(entries.map((entry) => entry.name)));
-  assert.ok(entries.length > 80, `只有 ${entries.length} 个 token`);
+  assert.ok(entries.length > 80, `only ${entries.length} tokens`);
   for (const line of rows) {
     const cells = line.split(/(?<!\\)\|/).slice(1, -1);
     assert.equal(cells.length, 9, line);
-    assert.ok((cells[8] ?? "").trim().length > 1, `缺「何时不用」：${line}`);
+    assert.ok((cells[8] ?? "").trim().length > 1, `missing avoid note: ${line}`);
   }
   assert.ok(markdown.includes("| `line-focus` | → `accent` |"));
 });

@@ -2,25 +2,25 @@
 status: accepted
 ---
 
-# 机器目标继承宿主环境的授权，目标机不单独审批
+# Machine Targets Inherit Host Environment Authorization Without Separate Approval
 
-SIGO-195 让同一工作台接续 `hc machine` 目标上的 Space 和终端。远端 core 没有 Sigo 的 Access 服务，`hc machine` 的路由、鉴权和远程执行都由本机 core 提供；目标机只是本机 core 的一个链接。用户的设备要么是本机主人，要么已经被这台电脑按 `AccessPolicy` 批准。远端 Space 的读写和终端操作最终都经本机 Companion 的 `WorkbenchAccess` 校验，不会绕过设备信任。
+SIGO-195 brings Spaces and terminals from `hc machine` targets into the same workbench. Remote cores do not run Sigo's Access service—`hc machine` routing, authentication, and remote execution are handled by the local core, making the machine target simply a link held by the local core. Any connected Sigo client is either the local owner or a device already trusted under the host environment's `AccessPolicy`, and every layout read/write or terminal operation on a machine target passes through the host Companion's `WorkbenchAccess` checks.
 
-## 决定
+## Decision
 
-- **授权主体是宿主环境**：机器目标上的布局读写、终端查看和接管沿用宿主环境的 `WorkbenchAccess`：本机主人或宿主已信任的设备。设备批准、撤销和「新设备需批准」开关只属于宿主电脑。
-- **目标机不单独审批**：目标机上运行的 core 不保存 Sigo 的设备公钥，也不弹自己的核对码。用户在本机 core 上运行 `hc machine` 即视为把这台机器的这段连接交给本机环境管理；撤销本机设备时，它同时失去对机器目标的访问。
-- **可控制作等同于接管**：在机器目标上新建、结束终端和拆分窗格与其他目标一样先过 `mayControl`，权限来源仍是宿主的设备会话。
-- **失败按目标状态显示**：机器断线、需要重新登录或目标 core 不可用时，只影响该机器目标；恢复后重新读取目录和布局。
+- **Host environment is the authorization authority**: layout reads/writes, terminal observation, and taking control on a machine target inherit the host environment's `WorkbenchAccess` (local owner or trusted device). Device approval, revocation, and the **New-device approval** toggle belong strictly to the host computer.
+- **No separate approval on the target machine**: the remote core stores no Sigo device public keys and never prompts for its own verification code. Linking a machine via `hc machine` on the local core delegates that link to the host environment; revoking a device on the host computer immediately revokes its access to all machine targets as well.
+- **Control actions follow `mayControl`**: creating terminals, ending terminals, and splitting panes on a machine target pass through `mayControl` against the host's device session just like local targets.
+- **Failures are scoped to target status**: disconnects, re-authentication prompts, or core unavailability on a machine target affect only that target and recover cleanly once it reconnects.
 
-## 考虑过的方案
+## Considered options
 
-- **目标机单独安装 Companion 并为每台设备审批**：会给「本机 core 已授权」的用户再加一层与现有账号/设备模型不一致的审批，且远端 0.1.x 没有 Sigo 的 Access 服务。不采用。
-- **只读代理、禁止在机器目标上新建或结束终端**：会让「从同一工作台接续」只剩查看，和 SIGO-195 的用户故事不符；权限判定已经有 `mayControl`，不需要另设只读模式。
-- **把机器目标的设备信任登记在云端账号**：违反「账号会话永不是 AccessSession」的两信任域约定（ADR-0002），撤销也无法在目标机生效。不采用。
+- **Require installing Companion on every machine target and approving devices separately**: adds redundant friction over an already-authorized `hc machine` link and is impossible on 0.1.x remote cores without Access. Rejected.
+- **Proxy machine targets as observe-only, forbidding create/end**: undermines seamless multi-machine continuation from one workbench when `mayControl` already gates permissions. Rejected.
+- **Store machine-target device trust in the cloud account**: violates the two-trust-boundary rule ("`AccountSession` is never an `AccessSession`", [ADR-0002](./0002-accounts-and-relay-replace-invites.md)) and cannot enforce revocation locally. Rejected.
 
-## 后果
+## Consequences
 
-- 机器目标的安全性取决于宿主环境的设备信任和 `hc machine` 的本机配置；目标机管理员仍需自行保护 core 的 socket 和登录用户。
-- 目标机上的其他本地用户不受 Sigo 设备列表管理；这与本机 core 的既有模型一致，不在本轮扩大。
-- 如果以后要收紧为「目标机单独审批」，需要先给远端 core 增加 Access 能力并另立票；本轮不改权限模型（SIGO-195 review C6）。
+- Security of a machine target depends on the host environment's device trust and local `hc machine` configuration; administrators of the remote machine remain responsible for protecting its core socket and OS user.
+- Other local users on the remote machine are outside Sigo's device list, consistent with the local core model.
+- Introducing per-target approval in the future would require adding Access support to remote cores under a separate proposal (SIGO-195 review C6).

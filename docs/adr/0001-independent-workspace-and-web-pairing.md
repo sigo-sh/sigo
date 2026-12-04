@@ -1,15 +1,15 @@
 ---
-status: accepted（配对部分 superseded by ADR-0002）
+status: accepted (pairing section superseded by ADR-0002)
 ---
 
-> 邀请码配对、`relay-link` 与 HTTPS 反代直连已由 [ADR-0002](./0002-accounts-and-relay-replace-invites.md) 取代；工程骨架部分仍有效。
+> Invite-code pairing, `relay-link`, and direct HTTPS reverse-proxy connections have been superseded by [ADR-0002](./0002-accounts-and-relay-replace-invites.md); the repository and engineering scaffold decisions remain in effect.
 
-# 独立工程与 Web 配对
+# Independent Workspace and Web Pairing
 
-Sigo 使用独立仓库、严格 TypeScript、pnpm workspace、Turbo 任务依赖、lint 规范和四桶边界（`apps/`、`contexts/`、`packages/`、`tooling/`）。仓库独立解析依赖并生成锁文件，CI 使用 GitHub 托管 runner。
+Sigo uses an independent repository with strict TypeScript, pnpm workspaces, Turbo task dependencies, lint enforcement, and a four-bucket package layout (`apps/`, `contexts/`, `packages/`, `tooling/`). The repository resolves its own dependencies and lockfile independently, and CI runs on GitHub-hosted runners.
 
-Companion 从显式配置的 Unix socket 连接一个已有 core，读取 `hello` 与 `terminal.list`。目录发出环境 ID、core ID、终端地址、名称、标题和状态。环境 ID 由 Companion 状态库持久化，core ID 和终端元数据由 core 提供。
+Companion connects to an existing core over an explicitly configured Unix socket and reads `hello` and `terminal.list`. The catalog emits environment ID, core ID, terminal address, name, title, and status. The environment ID is persisted in Companion's state database, while core ID and terminal metadata come from core.
 
-环境所有者在 Companion 所在机器上生成短期随机邀请。浏览器在 IndexedDB 保存不可导出的 P-256 私钥，通过签名证明持有密钥。Access 在 SQLite 的同一事务内消费邀请、登记公钥指纹并创建会话。会话 Cookie 使用 HttpOnly 和 SameSite=Strict，HTTPS 下使用 Secure 与 `__Host-` 前缀。每次读取目录还要用已配对设备签署新的单用途挑战，退出立即删除当前会话。
+The environment owner generates a short-lived random invite on the machine running Companion. The browser stores a non-extractable P-256 private key in IndexedDB and proves key possession by signing challenges. Access consumes the invite, registers the public key fingerprint, and creates a session inside a single SQLite transaction. Session cookies use `HttpOnly` and `SameSite=Strict`, adding `Secure` and the `__Host-` prefix over HTTPS. Reading the catalog also requires signing a fresh single-use challenge with the paired device key, and signing out immediately deletes the active session.
 
-Web 与 API 使用同源入口。本机使用 loopback，远端直连由用户管理的 HTTPS 反向代理提供。这个切片验收配对和目录读取，终端画面与输入接管由后续切片实现。
+Web and API share the same origin: loopback locally, or a user-managed HTTPS reverse proxy for remote access. This slice verifies pairing and catalog reads; live terminal views and input takeover follow in later slices.
