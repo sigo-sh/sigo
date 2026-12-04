@@ -298,23 +298,29 @@ impl Overlay {
         &self.preedit
     }
 
-    /// Replaces scrollback history: `rows` rows of `grid.cols()` cells each, 3 words per cell
+    /// Replaces scrollback history: `rows` rows of `cols` cells each, 3 words per cell
     /// `[fg 0xRRGGBB, bg 0xRRGGBB, style_bits | width << 8 | char_count << 16]`, with text
-    /// concatenated per cell in `text`. Colors are already theme-resolved by the main-thread
-    /// mirror; bg 0 means default background like screen cells (showing the pane surface). Keeps
-    /// existing state and returns an error on invalid input.
+    /// concatenated per cell in `text`. `cols` is carried explicitly so transient dimension
+    /// mismatches during resize races between the screen SAB and main-thread view are stored safely
+    /// (rendered blank by [`Self::row`] / [`Self::above_row`] until dimensions converge) instead of
+    /// failing the overlay. Colors are already theme-resolved by the main-thread mirror; bg 0 means
+    /// default background like screen cells (showing the pane surface). Keeps existing state and
+    /// returns an error on invalid input.
     pub fn set_history(
         &mut self,
         grid: &mut Grid,
         rows: u16,
+        cols: u16,
         words: &[u32],
         text: &str,
     ) -> Result<(), OverlayError> {
-        let cols = grid.cols();
+        if rows > 0 && cols == 0 {
+            return Err(error(format!("History {rows} rows requires non-zero cols")));
+        }
         let expected = usize::from(rows) * usize::from(cols) * 3;
         if words.len() != expected {
             return Err(error(format!(
-                "历史 {rows} 行 × {cols} 列应有 {expected} 个字，收到 {}",
+                "History {rows} rows x {cols} cols expected {expected} words, received {}",
                 words.len()
             )));
         }
@@ -333,9 +339,10 @@ impl Overlay {
         }
         records.finish()?;
         self.history = cells;
-        // Sub-row scrolling adds one extra row (the row above the viewport).
-        self.history_rows = rows.min(grid.rows().saturating_add(1));
-        self.history_cols = cols;
+        // Retain the full packed row count instead of clamping to `grid.rows() + 1` so height-growth
+        // races self-heal once the screen SAB catches up without requiring another overlay push.
+        self.history_rows = rows;
+        self.history_cols = if rows == 0 { 0 } else { cols };
         if self.history_rows == 0 {
             self.scroll = 0.0;
         }

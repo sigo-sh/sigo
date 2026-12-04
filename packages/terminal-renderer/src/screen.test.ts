@@ -1,11 +1,22 @@
 // SIGO-285: the renderer reads the parser worker's screen SAB directly (ADR-0028).
 // The screen is manually published via @sigo/terminal-vt's ScreenWriter public format (bypassing VT parsing)
 // to assert text rendered by the Rust renderer in the Worker; publishing another frame updates the screen without calling any renderer methods.
+import { mountTerminalView } from "@sigo/terminal-view";
+import { VtTestTerminal } from "@sigo/terminal-view/testing";
 import { ScreenWriter, type PackedFrame } from "@sigo/terminal-vt/screen";
-import { afterEach, beforeAll, expect, test } from "vitest";
+import { afterEach, beforeAll, describe, expect, test } from "vitest";
 
-import { createTestHost, mountPane, prerequisites, shoot } from "./testing/panes.ts";
+import {
+  PROBE_APPEARANCE,
+  createTestHost,
+  loadProbeFonts,
+  mountPane,
+  nextFrames,
+  prerequisites,
+  shoot,
+} from "./testing/panes.ts";
 import type { Pane } from "./testing/panes.ts";
+import { loadVt } from "./testing/vt.ts";
 
 let skip: string | undefined;
 const hosts: { dispose(): void }[] = [];
@@ -153,3 +164,117 @@ for (const backend of ["auto", "webgl2"] as const)
     expect(dashed?.coverage).toBeGreaterThan(dotted?.coverage ?? 1);
     expect(dashed?.coverage).toBeLessThan(0.9);
   });
+
+describe("scrolled-back resize races between screen SAB and view overlay", () => {
+  const cleanups: (() => void)[] = [];
+
+  afterEach(() => {
+    for (const cleanup of cleanups.splice(0)) cleanup();
+  });
+
+  async function mountScrolledPane(cols: number, rows: number) {
+    await loadProbeFonts();
+    const vt = await loadVt();
+    const frame = document.createElement("div");
+    const host = document.createElement("div");
+    frame.append(host);
+    document.body.append(frame);
+
+    const terminal = new VtTestTerminal(vt.runtime, cols, rows);
+    const lines = Array.from({ length: 60 }, (_, index) => `line-${index}`).join("\r\n");
+    terminal.write(lines);
+
+    const rendererHost = createTestHost();
+    const surface = rendererHost.createSurface();
+    surface.attach(frame);
+
+    const errors: string[] = [];
+    const renderer = surface.createRenderer({
+      report: true,
+      onEvent(event) {
+        if (event.kind === "error") errors.push(event.message);
+      },
+    });
+    renderer.attachScreen(terminal.buffer);
+    terminal.onReplace = (buffer) => renderer.attachScreen(buffer);
+
+    const view = mountTerminalView(host, {
+      cols,
+      rows,
+      appearance: PROBE_APPEARANCE,
+      model: terminal.model,
+      renderer,
+    });
+
+    cleanups.push(() => {
+      view.dispose();
+      renderer.dispose();
+      surface.dispose();
+      rendererHost.dispose();
+      terminal.free();
+      frame.remove();
+    });
+
+    surface.layout({
+      width: 1200,
+      height: 800,
+      panes: [{ renderer, clip: { x: 0, y: 0, width: 1000, height: 600 }, origin: { x: 0, y: 0 } }],
+    });
+
+    const status = await renderer.status;
+    expect(status.kind).toBe("ready");
+
+    view.refresh();
+    await renderer.whenRendered();
+    view.scrollTo(15);
+    await renderer.whenRendered();
+    expect(errors).toEqual([]);
+
+    return { terminal, view, renderer, errors };
+  }
+
+  test("shrink 104->103: view resizes before screen SAB catches up without failing the renderer", async (context) => {
+    if (skip) context.skip(skip);
+    const { terminal, view, renderer, errors } = await mountScrolledPane(104, 30);
+
+    // Main thread receives grid resize before parse worker publishes 103-col SAB.
+    view.resize(103, 30);
+    await nextFrames(3);
+    expect(errors).toEqual([]);
+
+    // Once SAB catches up to 103 cols, history renders cleanly without another overlay push.
+    terminal.resize(103, 30);
+    await expect.poll(() => renderer.readText()).toContain("line-15");
+    expect(errors).toEqual([]);
+  });
+
+  test("grow 103->104: screen SAB resizes before view resizes without failing the renderer", async (context) => {
+    if (skip) context.skip(skip);
+    const { terminal, view, renderer, errors } = await mountScrolledPane(103, 30);
+
+    // Parse worker publishes 104-col SAB and main-thread refresh runs before grid message arrives.
+    terminal.resize(104, 30);
+    view.refresh();
+    await nextFrames(3);
+    expect(errors).toEqual([]);
+
+    // Once view catches up to 104 cols, history renders cleanly at the new width.
+    view.resize(104, 30);
+    await expect.poll(() => renderer.readText()).toContain("line-15");
+    expect(errors).toEqual([]);
+  });
+
+  test("same-frame grow 103->104: stale queued overlay is coalesced and does not fail after pullScreen", async (context) => {
+    if (skip) context.skip(skip);
+    const { terminal, view, renderer, errors } = await mountScrolledPane(103, 30);
+
+    view.scrollTo(14);
+    await nextFrames(2);
+    view.scrollTo(15);
+    view.refresh();
+    terminal.resize(104, 30);
+    view.resize(104, 30);
+    await expect.poll(() => renderer.readText()).toContain("line-15");
+    expect(errors).toEqual([]);
+  });
+});

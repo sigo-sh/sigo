@@ -544,7 +544,7 @@ impl WebRenderer {
     }
 
     /// Interactive overlay (SIGO-185, pushed as a whole from the main-thread terminal view): scrollback history
-    /// (`history_rows` rows; cell encoding in [`Overlay::set_history`]), selection `[start_row, start_col, end_row, end_col]`,
+    /// (`history_rows` rows x `history_cols` cols; cell encoding in [`Overlay::set_history`]), selection `[start_row, start_col, end_row, end_col]`,
     /// hovered link `[row, start_col, end_col]`, scrollbar `[left, track_top, track_height, thumb_top, thumb_height, opacity, scrolled 0/1]`
     /// (CSS pixels), and preedit string (encoding in [`Overlay::set_preedit`]). Empty arrays omit that item. Rejects the whole call on invalid input.
     #[wasm_bindgen(js_name = setOverlay)]
@@ -552,6 +552,7 @@ impl WebRenderer {
     pub fn set_overlay(
         &mut self,
         history_rows: u16,
+        history_cols: u16,
         history: &[u32],
         history_text: String,
         selection: &[u32],
@@ -609,8 +610,14 @@ impl WebRenderer {
             _ => return Err(js_error("滚动条须为 7 个数")),
         };
         let mut next = self.overlay.clone();
-        next.set_history(&mut self.grid, history_rows, history, &history_text)
-            .map_err(js_error)?;
+        next.set_history(
+            &mut self.grid,
+            history_rows,
+            history_cols,
+            history,
+            &history_text,
+        )
+        .map_err(js_error)?;
         next.set_preedit(&mut self.grid, preedit, &preedit_text)
             .map_err(js_error)?;
         next.selection = selection;

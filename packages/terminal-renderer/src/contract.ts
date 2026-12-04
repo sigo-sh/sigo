@@ -60,7 +60,7 @@ interface Matches {
 
 /** Interaction overlay (SIGO-185): selection, hovered link, scrollbar, preedit, and scrollback history pushed as a whole from the main-thread terminal view. */
 export interface RendererOverlay {
-  readonly history: (PackedCells & { readonly rows: number }) | null;
+  readonly history: (PackedCells & { readonly rows: number; readonly cols: number }) | null;
   readonly selection: {
     readonly startRow: number;
     readonly startCol: number;

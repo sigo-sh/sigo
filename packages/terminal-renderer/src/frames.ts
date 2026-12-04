@@ -32,6 +32,7 @@ function applyOverlay(target: WebRenderer, overlay: RendererOverlay) {
   const { history, selection, link, scrollbar, preedit } = overlay;
   target.setOverlay(
     history?.rows ?? 0,
+    history?.cols ?? 0,
     history?.cells ?? NONE,
     history?.text ?? "",
     selection
@@ -100,8 +101,11 @@ function pullContent(pane: Pane, target: WebRenderer) {
       screen.resume?.();
     }
   }
-  for (let item = pane.pending.shift(); item; item = pane.pending.shift())
-    applyOverlay(target, item);
+  const overlay = pane.pendingOverlay;
+  if (overlay) {
+    pane.pendingOverlay = undefined;
+    applyOverlay(target, overlay);
+  }
 }
 
 /** Frame finished drawing: snapshot metrics needed for the receipt and reset accumulators. */
@@ -129,7 +133,7 @@ function paneNeedsPrepare(pane: Pane, renderer: WebRenderer, isDirty: boolean): 
   return (
     !pane.prepared ||
     isDirty ||
-    pane.pending.length > 0 ||
+    pane.pendingOverlay !== undefined ||
     (pane.screen !== undefined && screenChanged(pane.screen)) ||
     renderer.glyphsStale()
   );

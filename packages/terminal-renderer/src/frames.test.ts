@@ -5,7 +5,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import type { WebDevice, WebRenderer, WebSurface } from "#wasm";
 
-import type { RendererBackend } from "./contract.ts";
+import type { RendererBackend, RendererOverlay } from "./contract.ts";
+import { renderer } from "./core.ts";
 import { drawNow, markDirty, markSurfaceDirty } from "./frames.ts";
 import { openScreen, pullScreen, watchScreen } from "./screen-source.ts";
 import { panes, setOutlet, surfaces } from "./state.ts";
@@ -51,6 +52,8 @@ function fakeRenderer(options?: {
   const calls = {
     prepare: 0,
     setScreen: 0,
+    setOverlay: 0,
+    lastHistoryCols: -1,
     applyRow: 0,
     applyRows: 0,
     lastRows: [] as number[],
@@ -61,6 +64,13 @@ function fakeRenderer(options?: {
     setScreen() {
       calls.setScreen += 1;
     },
+    setOverlay(_rows: number, cols: number) {
+      calls.setOverlay += 1;
+      calls.lastHistoryCols = cols;
+    },
+    setScroll() {},
+    setMatches() {},
+    setPrediction() {},
     applyRow() {
       calls.applyRow += 1;
     },
@@ -115,7 +125,7 @@ function makePane(id: number, surface: number, renderer: WebRenderer, report = f
     report,
     renderer,
     look: undefined,
-    pending: [],
+    pendingOverlay: undefined,
     received: 1,
     applied: 0,
     applyMs: 0,
@@ -438,5 +448,34 @@ describe("单画布脏窗格调度与批量行同步（SIGO-324）", () => {
         message: expect.stringContaining("gl context lost"),
       }),
     );
+  });
+
+  test("multiple overlay messages before draw coalesce to the latest snapshot", () => {
+    const rendererMock = fakeRenderer();
+    const surfaceMock = fakeSurfaceTarget();
+    const surfaceId = 9007;
+    const paneId = 9071;
+    const surface = makeSurface(surfaceId, surfaceMock.target, [paneId], "webgl2");
+    const pane = makePane(paneId, surfaceId, rendererMock.renderer, false);
+    surfaces.set(surfaceId, surface);
+    panes.set(paneId, pane);
+    cleanupIds.surfaces.push(surfaceId);
+    cleanupIds.panes.push(paneId);
+
+    const makeOverlay = (cols: number): RendererOverlay => ({
+      history: { rows: 1, cols, cells: new Uint32Array(cols * 3), text: "" },
+      selection: null,
+      link: null,
+      scrollbar: null,
+      preedit: null,
+    });
+
+    renderer.pushOverlay(paneId, makeOverlay(103));
+    renderer.pushOverlay(paneId, makeOverlay(104));
+
+    drawNow();
+    expect(rendererMock.calls.setOverlay).toBe(1);
+    expect(rendererMock.calls.lastHistoryCols).toBe(104);
+    expect(pane.pendingOverlay).toBeUndefined();
   });
 });

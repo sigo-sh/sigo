@@ -163,6 +163,7 @@ describe("外部渲染器的交互图层", () => {
     const layer = renderer.layer;
     // Top 3 rows of viewport are scrollback, 3 words per cell; history rows come from fake row 0 ("R", red).
     expect(layer?.history?.rows).toBe(3);
+    expect(layer?.history?.cols).toBe(20);
     expect(layer?.history?.cells.length).toBe(3 * 20 * 3);
     expect(layer?.history?.cells[0]).toBe(0xff0000);
     // First cell: no flags, width 1, 1 code point.

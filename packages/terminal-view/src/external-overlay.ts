@@ -86,7 +86,7 @@ function packHistory(input: OverlayInput): ExternalRendererOverlay["history"] {
       cells[index + 2] = (cell.flags & 0xff) | (cell.width << 8) | (codePoints(glyph) << 16);
     }
   }
-  return { rows, cells, text };
+  return { rows, cols, cells, text };
 }
 
 function packPreedit(input: OverlayInput): ExternalRendererOverlay["preedit"] {
@@ -185,6 +185,7 @@ function sameFields<T extends object>(a: T | null, b: T | null): boolean {
 export function sameOverlay(a: ExternalRendererOverlay, b: ExternalRendererOverlay): boolean {
   return (
     a.history?.rows === b.history?.rows &&
+    a.history?.cols === b.history?.cols &&
     samePacked(a.history, b.history) &&
     samePacked(a.preedit, b.preedit) &&
     samePacked(a.prediction ?? null, b.prediction ?? null) &&

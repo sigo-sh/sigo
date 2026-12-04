@@ -20,8 +20,8 @@ export interface Pane {
   readonly report: boolean;
   renderer: WebRenderer | undefined;
   look: RendererLook | undefined;
-  /** Queued interactive overlays in arrival order. */
-  readonly pending: RendererOverlay[];
+  /** Latest pending interactive overlay snapshot (coalesced per frame; each overlay is a full snapshot). */
+  pendingOverlay: RendererOverlay | undefined;
   /** Count of pane updates received, including openOnSurface and excluding text reads; reported back with rendered. */
   received: number;
   /** Number of pulls from screen SAB and total pull duration since the last report. */

@@ -225,6 +225,7 @@ fn history_rows_push_the_screen_down_and_hide_the_cursor() {
         .set_history(
             &mut grid,
             1,
+            3,
             &[
                 0xff0000,
                 0x000000,
@@ -259,10 +260,12 @@ fn history_rows_push_the_screen_down_and_hide_the_cursor() {
 fn bad_history_payloads_are_rejected() {
     let mut grid = grid();
     let mut overlay = Overlay::default();
+    // Non-zero rows with zero cols is invalid.
+    assert!(overlay.set_history(&mut grid, 1, 0, &[], "").is_err());
     // Cell count does not match rows * cols.
     assert!(
         overlay
-            .set_history(&mut grid, 1, &[0, 0, 1 << 8], "")
+            .set_history(&mut grid, 1, 3, &[0, 0, 1 << 8], "")
             .is_err()
     );
     // Text is shorter than the sum of declared char counts.
@@ -271,6 +274,7 @@ fn bad_history_payloads_are_rejected() {
             .set_history(
                 &mut grid,
                 1,
+                3,
                 &[0, 0, 1 << 8 | 1 << 16, 0, 0, 1 << 8, 0, 0, 1 << 8],
                 ""
             )
@@ -282,12 +286,27 @@ fn bad_history_payloads_are_rejected() {
             .set_history(
                 &mut grid,
                 1,
+                3,
                 &[0, 0, 3 << 8, 0, 0, 1 << 8, 0, 0, 1 << 8],
                 ""
             )
             .is_err()
     );
     assert_eq!(overlay.history_rows(), 0);
+}
+
+#[test]
+fn mismatched_history_dimensions_are_accepted_and_self_heal_when_grid_resizes() {
+    // Grid starts at 4x1 while overlay carries 2 rows of 3-col history (simulating a resize race).
+    let mut grid = Grid::new(4, 1);
+    let mut overlay = Overlay::default();
+    let (words, text) = history(&["pq", "xy"]);
+    overlay.set_history(&mut grid, 2, 3, &words, &text).unwrap();
+    // While cols mismatch, history rows render blank without error.
+    assert!(overlay.row(&grid, 0).is_none());
+    // Once grid resizes to 3x2, both packed history rows render immediately without another push.
+    grid.reshape(3, 2);
+    assert_eq!(overlay.viewport_text(&grid), "pq\nxy");
 }
 
 #[test]
@@ -361,6 +380,7 @@ fn viewport_text_reads_history_on_top_then_screen() {
         .set_history(
             &mut grid,
             1,
+            3,
             &[0, 0, meta(1), 0, 0, meta(1), 0, 0, meta(0)],
             "xy",
         )
@@ -410,6 +430,7 @@ fn predicted_echo_is_not_drawn_while_reading_history_and_clears() {
         .set_history(
             &mut grid,
             1,
+            3,
             &[0, 0, meta(1), 0, 0, meta(1), 0, 0, meta(0)],
             "xy",
         )
@@ -420,7 +441,7 @@ fn predicted_echo_is_not_drawn_while_reading_history_and_clears() {
 
     let mut grid = self::grid();
     overlay.set_prediction(&mut grid, &[], "", None).unwrap();
-    overlay.set_history(&mut grid, 0, &[], "").unwrap();
+    overlay.set_history(&mut grid, 0, 0, &[], "").unwrap();
     let scene = render(&mut grid, &overlay);
     assert!(layer(&scene).is_empty());
     assert_eq!(
@@ -484,7 +505,7 @@ fn partial_row_scroll_draws_the_row_above_and_reports_the_shift() {
     let mut overlay = Overlay::default();
     // Scrolled back 1 row plus 5px up: pushes an extra row above ("pq"), viewport row 0 is history "xy", row 1 is screen row 0.
     let (words, text) = history(&["pq", "xy"]);
-    overlay.set_history(&mut grid, 2, &words, &text).unwrap();
+    overlay.set_history(&mut grid, 2, 3, &words, &text).unwrap();
     overlay.set_scroll(5.0, METRICS.cell_height);
     let scene = render(&mut grid, &overlay);
     assert_eq!(overlay.scroll(), 5.0);
@@ -516,7 +537,7 @@ fn partial_row_scroll_at_the_bottom_keeps_the_screen_in_place() {
     let mut overlay = Overlay::default();
     // Just scrolled up 8px from the bottom: only pushes the row above; both screen rows stay in place.
     let (words, text) = history(&["pq"]);
-    overlay.set_history(&mut grid, 1, &words, &text).unwrap();
+    overlay.set_history(&mut grid, 1, 3, &words, &text).unwrap();
     overlay.set_scroll(8.0, METRICS.cell_height);
     let scene = render(&mut grid, &overlay);
     assert_eq!(overlay.viewport_text(&grid), "abc");
@@ -533,7 +554,7 @@ fn scroll_is_clamped_below_one_row_and_dropped_without_history() {
     // No row above to draw: does not scroll.
     assert_eq!(overlay.scroll(), 0.0);
     let (words, text) = history(&["pq"]);
-    overlay.set_history(&mut grid, 1, &words, &text).unwrap();
+    overlay.set_history(&mut grid, 1, 3, &words, &text).unwrap();
     overlay.set_scroll(25.0, METRICS.cell_height);
     assert!(overlay.scroll() < METRICS.cell_height);
     overlay.set_scroll(-3.0, METRICS.cell_height);

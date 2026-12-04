@@ -153,7 +153,7 @@ function close(pane: Pane) {
   attachScreen(pane, null);
   panes.delete(pane.id);
   applyBlink(pane, false);
-  pane.pending.length = 0;
+  pane.pendingOverlay = undefined;
   // Release this pane's GPU resources (instance buffers, etc.); shared device, surface, and atlas remain for other panes.
   pane.renderer?.free();
   pane.renderer = undefined;
@@ -165,7 +165,7 @@ function newPane(id: number, report: boolean, surface: number): Pane {
     report,
     renderer: undefined,
     look: undefined,
-    pending: [],
+    pendingOverlay: undefined,
     received: 1,
     applied: 0,
     applyMs: 0,
@@ -235,7 +235,7 @@ export const renderer: RendererCore = {
   pushOverlay(id, overlay) {
     const pane = updated(id);
     if (!pane) return;
-    pane.pending.push(overlay);
+    pane.pendingOverlay = overlay;
     markDirty(pane);
   },
   closePane(id) {

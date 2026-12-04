@@ -90,10 +90,11 @@ export interface ExternalRendererLook {
  * scroll position) and is pushed as a whole whenever it changes. Coordinates are viewport cell coordinates (0-based) or
  * CSS pixels within the viewport; any absent item is null.
  *
- * - `history`: top `rows` lines of scrollback when scrolled back (fetched on the main thread from the screen model with
- *   theme-resolved colors). Each cell is 3 words `[fg 0xRRGGBB, bg 0xRRGGBB, flags | width << 8 | codeUnits << 16]`,
- *   with cell text concatenated in `text` by code units. Screen rows shift down by `rows` lines; the cursor is not
- *   drawn when history is present (matching CanvasRenderer).
+ * - `history`: top `rows` lines of `cols` cells of scrollback when scrolled back (fetched on the main thread from the
+ *   screen model with theme-resolved colors). Each cell is 3 words `[fg 0xRRGGBB, bg 0xRRGGBB, flags | width << 8 | codeUnits << 16]`,
+ *   with cell text concatenated in `text` by code units. Carrying `cols` explicitly decouples history decoding from
+ *   transient screen SAB resize races. Screen rows shift down by `rows` lines; the cursor is not drawn when history
+ *   is present (matching CanvasRenderer).
  * - `selection`: selection range (closed interval, start first). `link`: hovered link row and column span (closed interval).
  * - `scrollbar`: vertical bar left edge, track/thumb vertical positions (CSS pixels, sharing geometry with pointer hit-testing),
  *   and opacity.
@@ -114,6 +115,7 @@ export interface ExternalRendererLook {
 export interface ExternalRendererOverlay {
   readonly history: {
     readonly rows: number;
+    readonly cols: number;
     readonly cells: Uint32Array;
     readonly text: string;
   } | null;

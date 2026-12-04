@@ -52,6 +52,7 @@ export class WebRenderer {
   /** Interactive overlay (SIGO-185); empty arrays omit that layer, throws on invalid input. */
   setOverlay(
     historyRows: number,
+    historyCols: number,
     history: Uint32Array,
     historyText: string,
     selection: Uint32Array,
