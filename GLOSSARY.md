@@ -1,90 +1,157 @@
 # Sigo
 
-用户在自己的环境中运行终端，可以从多台设备查看工作进度并接续操作。
+Users run terminals in their own environments and continue that work across desktop, web, and mobile devices.
 
-**环境（Environment）** 是运行终端的一台电脑或服务器。环境挂在一个账号上，但只有环境自己能决定信任哪些设备、何时撤销。
+## Language
 
-**账号（Account）** 是用户在 Sigo 服务上的身份。登录同一账号的设备能发现账号下的所有环境，但不能因为登录了账号就直接操作环境。
+### Environments & access
 
-**Sigo 服务（Service）** 是提供账号与中继的服务端，分为官方服务和用户自建的服务。账号和环境都只属于一个服务。
+**Environment**:
+A computer or server that runs terminals and owns its own trust boundary. An environment links to one account, but only the environment decides which devices to trust and when to revoke them ([ADR-0029](./docs/adr/0029-english-only-product-and-terminology.md)).
+_Avoid_: Machine (in architecture/API), Host (when referring to the Sigo trust domain)
 
-**中继（Relay）** 在设备和环境之间转发端到端加密的数据，看不到终端内容。
+**Computer**:
+The user-facing name for an environment in the UI (`My computers`, `This computer`, `Add computer`, `Computer offline`). Use `Environment` in architecture, API, and cloud concepts, and `Computer` in user-facing screens ([ADR-0029](./docs/adr/0029-english-only-product-and-terminology.md)).
+_Avoid_: Machine (as the primary user-facing name for a host computer)
 
-**受信设备（Trusted device）** 是环境已经信任、可以查看和接管终端的手机、电脑或浏览器。撤销后，该设备在这个环境上的所有访问立即失效。
+**Cloud environment**:
+A 24/7 isolated environment hosted by Sigo for a user. In both the domain model and UI it behaves like any other environment, with automatic sleep/wake and metered cloud runtime.
+_Avoid_: Cloud VM, cloud sandbox, cloud bot
 
-**机器目标（Machine target）** 是本机 core 经 `hc machine` 链接的另一个 core，在布局和终端目录里表现为这台电脑下的一个目标。它继承宿主环境的设备授权：目标机不单独审批 Sigo 设备，也不出现在账号的电脑列表里（[ADR-0024](./docs/adr/0024-machine-target-inherits-host-authorization.md)）。
-_避免_：远端电脑、第二台环境、子 core
+**Account**:
+A user's identity on a Sigo service. Devices signed into the same account can discover its linked environments, but account sign-in alone never grants direct access to an environment.
 
-**本机工作台（Local workbench）** 是在这台电脑上直接打开本机环境的工作台：桌面窗口，或本机浏览器打开的回环地址页面。它不经账号和中继，不登录也能看本机终端；登录后同样能打开账号下的其他电脑。
-_避免_：本地 Web、Companion 页面、localhost 页面
+**Service**:
+The backend providing accounts and relay transport—either the official Sigo service or a self-hosted instance. Every account and environment belongs to exactly one service.
 
-**本机主人（Local owner）** 是本机工作台的使用者在环境上的身份：靠这台电脑本身证明，不是受信设备，拥有环境的全部权限，包括管理受信设备和新设备批准开关。各端把本机主人的接管显示为「这台电脑」。
-_避免_：本机设备、管理员、owner 设备
+**Relay**:
+The transport that forwards end-to-end encrypted traffic between devices and environments without seeing terminal contents.
 
-**新设备批准（New-device approval）** 是环境上的可选开关。关闭时，登录同一账号的新设备会被直接信任，环境随后提示「新设备已连接」；开启后，新设备必须先核对码，再由受信设备批准。
+**Trusted device**:
+A phone, computer, or browser that an environment has explicitly trusted to observe and take control of terminals. Revoking a device immediately terminates all of its active access on that environment.
 
-**核对码（Verification code）** 是新设备和批准方同时显示的短码，码一致才说明双方连到的是同一个环境、同一台设备。
+**Machine target**:
+Another core linked from the local core via `hc machine`, shown as a target under the host computer in layouts and terminal catalogs. It inherits the host environment's device authorization rather than approving Sigo devices separately or appearing in the account's computer list ([ADR-0024](./docs/adr/0024-machine-target-inherits-host-authorization.md)). User-facing UI refers to it as **Remote machine** to avoid colliding with `Computer` ([ADR-0029](./docs/adr/0029-english-only-product-and-terminology.md)).
+_Avoid_: Remote computer, second environment, sub-core, bare "Machine"
 
-**添加设备二维码（Add-device code）** 是环境在本机显示的一次性二维码。扫码的设备同时完成账号登录和设备信任，不需要再核对码。
+**Local workbench**:
+A workbench opened directly against the local environment on the same computer—either the desktop window or the loopback page in a local browser. It works without an account or relay for local terminals, and can also open other computers after signing in.
+_Avoid_: Local web, Companion page, localhost page
 
-**终端（Terminal）** 是 core 管理的程序交互空间。用户关闭一个显示它的窗格后，仍可从其他设备找到同一终端。
+**Local owner**:
+The identity of a local workbench user on the host environment, proven by local access to the computer itself rather than by a trusted-device record. The local owner holds full authority over the environment (including device management and new-device approval), and appears to other clients as `This computer` (or `Another pane` within the same desktop host).
+_Avoid_: Local device, admin, owner device
 
-**空间（Space）** 是同一 core 上共享的工作组织，包含标签。Space 的 `folder` 记录首个终端的实际启动目录；没有显式名称时按首个终端当前所在的 Git 检出或目录自动命名，目录不可用时退回 `folder`，清空名称后恢复自动命名。
+**New-device approval**:
+An optional environment setting. When off, a new device signed into the same account is trusted immediately and existing devices receive a "new device connected" notice; when on, the new device must match a verification code and be approved by an existing trusted device or the local owner.
 
-**关闭与结束（Close / End）** 是窗格菜单里的两个入口：关闭窗格把终端移出布局并清掉共享标签，终端继续由 core 运行，关闭客户端窗口后仍可接续；结束终端在移出布局后让 core 结束程序。关闭后可以撤销：只针对当前窗口最近一次关闭，把同一个仍在运行的终端放回原位置。
+**Verification code**:
+A short code shown simultaneously on a pending new device and on the approving side so both sides can verify they are connecting the same environment and device.
+_Avoid_: Verify code, OTP, pairing code
 
-**标签（Tab）** 是空间内一组按行或列拆分的窗格。有人起过名的标签显示该名字；没起名（或名字就是程序名）的标签跟随主窗格——标签里第一个跑 agent 的窗格，没有就是第一个窗格：主窗格是 agent 且标题有信息时显示它的实时标题，否则显示它的程序名，认不出程序时显示 `Terminal`。规则与 herdr-app 一致。
+**Device code**:
+The short login code displayed by `sigo login` on a headless server to link that environment to an account. Distinct from a `Verification code`.
 
-**窗格（Pane）** 是布局中展示内容的位置。多个窗格可以展示同一个终端。
+**Add-device code**:
+A one-time QR code displayed locally on an environment that lets a scanning device complete account sign-in and device trust in one step without a separate verification code. User-facing UI entries use the label **Add phone**.
 
-**工作台场景（Workbench scene）** 是某个工作台窗口中一起显示的目标标识、窗格布局、内容和焦点。一个场景对应一个标签，也可以对应独立终端页。
+### Workspace & terminals
 
-**Space 所在仓库（Space repository）** 是空间首个读得到当前目录的终端（没有时用 Space 的 `folder`）所在的 git 仓库；仓库身份按目标 core 和 Git 公共目录识别。空间本身不绑定仓库，仓库随终端所在目录变化。
+**Terminal**:
+An interactive program session owned and kept alive by core. Closing a pane showing a terminal does not stop it; it can be reopened from any trusted device.
 
-**工作树（Worktree）** 是同一 git 仓库的一个检出目录，有自己的分支。终端的当前目录落在某个工作树里，这个终端就属于那个工作树；主检出是仓库自己的检出，其余是这个主检出的关联工作树。
+**Space**:
+A shared workspace unit on a single core containing tabs. A space records its initial directory and auto-names itself from its first terminal's current Git checkout or directory unless given an explicit name; clearing an explicit name restores auto-naming. Sidebar spaces are grouped by computer (regardless of how many cores run on that computer), with linked-worktree spaces nested under their repository's primary checkout space when present.
 
-**工作树入口（Worktree entrance）** 是电脑组头打开工作树弹窗的按钮。它按当前 Space 实际所在仓库的检出列表，已有 Space 的检出直接进入那个 Space 和原终端，没有 Space 的检出以该目录新建 Space；也可以从当前检出创建新工作树，建好后直接进入它的 Space。入口不列出没有仓库的目录（[ADR-0023](./docs/adr/0023-worktree-entrance.md)）。
+**Tab**:
+A set of panes split into rows or columns inside a space. Explicitly named tabs show that name; unnamed tabs (or tabs named after a bare program) follow their primary pane—the first pane running an agent, or else the first pane—showing its live agent title when informative, otherwise its program name or `Terminal`.
 
-侧栏的空间按电脑（环境）分组；同一电脑上有几个 core 不改变分组。空间按各自所在的检出归组：关联工作树的 Space 缩进在该仓库第一个主检出 Space 下，没有主检出 Space 时留在顶层。
+**Pane**:
+A layout slot displaying content. Multiple panes may display the same terminal.
 
-**查看（Observe）** 是读取终端画面的交互方式。查看者调整本地视口时，运行中的程序保留原有行列数。
+**Close / End**:
+Two distinct actions in a pane menu. **Close** (`Close pane (keep running)` / `Close tab (keep running)`) removes the terminal from the layout while core keeps running the program, and supports single-window undo for the most recent close. **End** (`End terminal`) removes it from the layout and asks core to terminate the program.
 
-**接管（Take control）** 是隐式发生的输入权转移：输入从这台设备送达，程序适配它的可用尺寸。在某台设备按键、粘贴或发送时接管；这台设备获得注意时也接管——窗口重新获得焦点、页面回到前台、窗格变为可见（打开终端、切到所在标签）。终端在后台保持连接、没有显示在可见窗格里时，不算获得注意。界面上没有接管按钮或只读模式；滚动、悬停和窗格尺寸变化不算获得注意，别的设备接走后也不自动抢回（[ADR-0016](./docs/adr/0016-size-follows-attention.md)）。用输入法时，组合中的拼音或假名还没送到程序，不算接管；确认候选、文字送出时才接管。滚轮和鼠标点击（包括程序开启的鼠标上报）也不算接管，只在这台设备已持有输入权时送给程序。
+**Workbench scene**:
+The target identifier, pane layout, rendered content, and focus displayed together in a workbench window—either a tab or a standalone terminal view.
 
-**重绘（Redraw）** 是让终端里的程序整屏重画：持有输入权的设备把 PTY 行数临时减一再改回，程序收到尺寸变化后自行重画，修复花屏或错位。重绘不清屏、不重连，也不同于刷新页面；只查看、没有输入权时不能重绘。
+**Space repository**:
+The Git repository containing a space's first terminal with a readable working directory (falling back to the space's initial folder), identified by target core and Git common directory. A space is not permanently bound to a repository; its repository follows the terminal's working directory.
 
-**Agent 状态（Agent state）** 是终端里的程序自己上报的工作状态：空闲、进行中、已完成、等你处理、出错。Sigo 只转述程序的上报，不从屏幕内容推断；从没上报过的终端没有 agent 状态，只是普通终端。
+**Worktree**:
+A checked-out working directory of a Git repository on its own branch. The repository's own checkout is the main checkout (`Main checkout`); additional checkouts are linked worktrees.
 
-**Inbox** 是汇总账号下各电脑的 Agent 列表，依次分为等你处理（含出错）、已完成、进行中和空闲。有窗格的 Agent 可以独立成行，子 Agent 展示在父 Agent 下。普通终端在 Spaces 中查看。
+**Worktree entrance**:
+The computer-header control that opens the worktree picker for the current space's repository. Selecting a checkout opens its existing space or creates a new space there, and users can create and open a new worktree directly; non-repository directories are omitted ([ADR-0023](./docs/adr/0023-worktree-entrance.md)).
 
-**已完成（Done）** 是 Agent 已结束当前轮次且用户还没看过。用户在任一客户端看过这一轮后，该 Agent 归入空闲。
+**Observe**:
+Reading a terminal's output without taking input ownership or resizing the running program's PTY. UI labels use `Observing` / `Observe`.
+_Avoid_: Read-only, read-only mode
 
-**请求（Request）** 是 agent 一次停下来等人处理：一个权限确认、一个问题或一次登录。请求被答复、被同一终端的新请求替代，或终端结束后，就成了过期请求，不能再从提醒里答复。
+**Take control**:
+The implicit transfer of input ownership so input goes from this device and the program resizes to its viewport. Triggered by typing, pasting, sending a reply, or giving attention to a visible pane (focusing a window, foregrounding a page, opening a terminal, or switching to its tab). Scrolling, hovering, resizing a pane, background connections, uncommitted IME composition, and mouse events while not holding control do not take control; another device taking control is shown as `<Device> just typed` and is never stolen back automatically ([ADR-0016](./docs/adr/0016-size-follows-attention.md)).
 
-**快速回复（Quick reply）** 是不进完整终端页，先看终端末尾几行，再向当前请求发送按键或一段文本。发送前核对请求仍未过期，发送即接管。
+**Redraw**:
+Triggering a full-screen repaint of the terminal program (`Redraw terminal`) when the current device holds control, fixing display corruption without clearing history or reconnecting. Unavailable while only observing.
 
-**Inbox 标记（Inbox mark）** 是用户对通知做的已读、稍后提醒、静音和置顶。同一环境的受信设备看到相同的标记。标为未读是撤掉已读，让刚看过的 Agent 回到已完成。
+### Inbox & attention
 
-**置顶（Pin）** 是把正在跟进的 Agent 固定在 Inbox 最上方的置顶区，条目仍显示当前 Agent 状态，不再出现在下方状态分组里。置顶与静音、稍后提醒互不影响；终端结束后置顶随之清除。置顶是 Sigo 的 Inbox 标记，不是 core 的终端属性，Herdr App 看不到。
+**Agent state**:
+The work status explicitly reported by an agent running inside a terminal: **`Needs you`**, **`In progress`**, **`Done`**, **`Idle`**, and **`Error`**. Sigo only relays what the program reports and never infers agent state from screen text; terminals that never report a status are ordinary terminals.
+_Avoid_: Waiting for you, Waiting on you, Working, Completed (as canonical agent state labels)
 
-**已中断（Interrupted）** 是终端不是因为程序自己退出或被结束，而是因为电脑重启或宿主进程丢失而停下。已中断的 Agent 可以续接：在原目录、原窗格位置新开终端，让同一个 agent 接着原来的对话。
+**Inbox**:
+The cross-computer list of agents grouped in priority order: `Needs you` (including `Error`), `Done`, `In progress`, and `Idle`. Agents with panes appear as top-level rows with sub-agents nested beneath their parent; ordinary terminals live in `Spaces`.
+_Avoid_: Pending items (as the name of the Inbox view or notification channel)
 
-**接力（Handoff）** 是用户离开电脑后，手机 Inbox 顶部给出刚才在电脑上看的终端，点一下接着看。
+**Done**:
+An agent that finished its current turn and has not yet been viewed by the user. Viewing that turn on any client moves the agent to `Idle`.
+_Avoid_: Completed
 
-**Bot** 是常驻的数字同事：有名字、头像、职责（`SOUL.md`）和记忆（`MEMORY.md`），绑定一个运行环境，在唯一的 Bot 会话里接活、派活、汇报和请用户拍板。只有一种 Bot，本机或云环境是它的属性（[设计决策 0049](./docs/design/decisions/0049-bot-model.md)）。
-_避免_：本地 Bot、云 Bot（作为两种类型）、机器人
+**Request**:
+A point where an agent pauses and waits for human input—such as a permission prompt, a question, or a sign-in. Request cards use the sub-label `Waiting for reply`.
 
-**任务（Bot task）** 是 Bot 接下的一件事，带编号（`#41`）、来源、验收标准和状态：计划中、进行中、等待中、等你处理、已完成、已取消。任务以一行进入 Inbox，下面的 Run 不单独成行。
-_避免_：工单、Item、issue（指 Bot 任务时）
+**Stale request**:
+A request that has already been answered, superseded by a newer request in the same terminal, or ended with its terminal, and therefore can no longer be answered from a notification or quick reply.
+_Avoid_: Expired request, stale alert, stale issue
 
-**Run** 是为任务干活的一个 Agent 会话：一个工作树里的终端和其中的 agent，生命周期归 core。一个任务可以有多个 Run。界面不出现这个词，只在代码和文档里用。
-_避免_：worker、执行记录
+**Quick reply**:
+Inspecting the last few lines of a terminal and sending a key or reply to its active request without opening the full terminal view. It verifies the request is still active before sending and implicitly takes control on send.
 
-**云环境（Cloud environment）** 是 Sigo 托管、属于用户的 24/7 隔离环境，在模型和界面上都是一个环境（Environment），自动休眠和唤醒，按云时长计费。
-_避免_：云主机、云沙盒、云端 Bot
+**Inbox mark**:
+Per-environment user triage state shared across trusted devices: read, snoozed (`Remind in 1 hour`), muted, and pinned. Marking as unread reverses read so a recently viewed agent returns to `Done`.
 
-**交付证据（Proof）** 是 Run 产出的验收材料：摘要、验收标准对照、测试和 CI 结果、QA 截图或录屏、实时预览和只读变更，显示在交付卡上。
+**Pin**:
+Keeping an actively tracked agent fixed in the pinned section at the top of `Inbox` while preserving its live agent state and removing it from the lower state group. Independent of mute and snooze, cleared when the terminal ends, and owned by Sigo rather than core.
 
-**护栏（Guardrail）** 是 Bot 执行高危动作前强制暂停、交给用户批准的规则，例如合并主分支、生产写操作、登录或 2FA、超时。护栏审批不能代答。
+**Interrupted**:
+A terminal that stopped because its computer restarted or its host process was lost rather than exiting normally or being ended. An interrupted agent can be resumed in its original directory and pane slot.
 
-**代答（Delegated answer）** 是 Run 卡住提问时，Bot 在用户授权的档位内替用户回答。每次代答都留记录并可纠正；答不了或超出授权时升级为等你处理。
+**Handoff**:
+Surfacing the terminal the user was just viewing on their computer at the top of mobile `Inbox` (`Just left <Computer>` / `Pick up <Title>`) so they can continue with one tap.
+_Avoid_: Continue watching
+
+### Bots
+
+**Bot**:
+A persistent digital teammate with a name, avatar, role (`SOUL.md`), and memory (`MEMORY.md`), bound to one environment (local or cloud), communicating through a single bot conversation to accept work, delegate runs, report progress, and ask for decisions ([Design Decision 0049](./docs/design/decisions/0049-bot-model.md)).
+_Avoid_: Local bot, cloud bot (as distinct bot types), robot
+
+**Bot task**:
+A unit of work accepted by a bot, carrying an ID (e.g., `#41`), source, acceptance criteria, and status (`Planned`, `In progress`, `Waiting`, `Needs you`, `Done`, `Failed`, `Canceled`). A task enters `Inbox` as a single row; its underlying runs do not appear as separate rows.
+_Avoid_: Ticket, item, issue (when referring to a bot task)
+
+**Run**:
+An individual agent session executing work for a bot task—a terminal and its agent inside a worktree, with lifecycle owned by core. A task may have multiple runs. **`Run` is an internal code and documentation term and must not appear in user-facing UI** (for example, use `Approve` rather than `Approve run`).
+_Avoid_: Worker, execution record
+
+**Proof**:
+The verification package produced by a run—summary, acceptance criteria check, test/CI results, QA screenshots or recordings, live preview, and read-only diff—presented on a delivery card. User-facing UI labels this **`Delivery evidence`**.
+_Avoid_: Deliverables (in UI)
+
+**Guardrail**:
+A rule that forces a bot to pause for explicit human approval before high-risk actions such as merging to the main branch, production writes, sign-ins/2FA, or timeouts. Guardrail approvals can never be answered by delegation.
+
+**Delegated answer**:
+An answer a bot provides on the user's behalf when a run blocks on a question within the user's authorized autonomy level. Every delegated answer is logged and correctable; anything outside authorization escalates to `Needs you`.
+_Avoid_: Proxy answer
