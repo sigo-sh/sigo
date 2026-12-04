@@ -222,7 +222,8 @@ func postKey(_ code: CGKeyCode) {
 
 func sleepMs(_ ms: Int) async { try? await Task.sleep(nanoseconds: UInt64(ms) * 1_000_000) }
 
-// 等画面静止：最近 settleMs 内没有新帧
+// 等画面静止：最近 settleMs 内没有新帧。since 是刚注入按键的时刻：按键引起的那一帧可能还没到，
+// 只看「上一帧多久以前」会在空闲画面上立刻返回，下一次按键的基线就还停在退格之前（SIGO-296 空闲回显未命中）
 // 当前输入源是否为直接出字的键盘布局（ABC、U.S. 等）。拼音之类输入法会把注入的 x 收进组字（画面只出预编辑或候选窗，
 // shell 收不到），测出来的不是回显；输入源跟随前台应用，须在目标在最前时检查（SIGO-296）。
 func plainKeyboardLayout() -> (ok: Bool, name: String) {
@@ -235,12 +236,12 @@ func plainKeyboardLayout() -> (ok: Bool, name: String) {
   return (property(kTISPropertyInputSourceType) == (kTISTypeKeyboardLayout as String), name)
 }
 
-func waitQuiet(_ sink: FrameSink, settleMs: Int) async {
+func waitQuiet(_ sink: FrameSink, settleMs: Int, since: UInt64 = 0) async {
   let deadline = nowNs() + 3_000_000_000
   while nowNs() < deadline {
     // displayTime 是该帧预定上屏的时刻，可能晚于现在：先比大小再减，免得 UInt64 下溢陷阱（SIGO-190 修）
     let now = nowNs()
-    let last = sink.snapshot().lastFrameNs
+    let last = max(sink.snapshot().lastFrameNs, since)
     if now > last && now - last >= UInt64(settleMs) * 1_000_000 { return }
     await sleepMs(10)
   }
@@ -356,8 +357,9 @@ struct Capture {
         try? await stream.stopCapture()
         fail("目标应用不在最前，已停止（第 \(index) 次退格前）")
       }
+      let erasedAt = nowNs()
       postKey(o.eraseKeyCode)
-      await waitQuiet(sink, settleMs: o.settleMs)
+      await waitQuiet(sink, settleMs: o.settleMs, since: erasedAt)
     }
     try? await stream.stopCapture()
   }
