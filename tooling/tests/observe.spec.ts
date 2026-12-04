@@ -1082,9 +1082,13 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
   }
   // The phone stacks the sidebar above the panes, and its terminal rows follow the directory stream, which can trail the layout.
   // A row arriving while the pane menu is open pushes the menu down under the pointer, so wait for both new terminals first.
+  // The protocol fixture (`core.runs` set) never lists launched terminals in its directory, so no row can arrive late there.
   const [column, split] = afterConflict.value.spaces[0].tabs[0].root.children[0].children;
-  for (const address of [column.children[1].content.terminal, split.content.terminal])
-    await expect(phone.locator(`[data-slot="sidebar-inbox"] a[href$="/${address}"]`)).toBeVisible();
+  if (!core.runs)
+    for (const address of [column.children[1].content.terminal, split.content.terminal])
+      await expect(
+        phone.locator(`[data-slot="sidebar-inbox"] a[href$="/${address}"]`),
+      ).toBeVisible();
   await setPaneFont(panes(phone).first(), "18 px");
   // Narrow viewport preserves the configured font size and allows panning when content exceeds local viewport width.
   await expect
