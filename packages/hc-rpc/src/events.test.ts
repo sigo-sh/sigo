@@ -255,8 +255,7 @@ describe("CoreRpcSession framed events.subscribe", () => {
         },
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 30));
-      expect(received).toHaveLength(3);
+      await expect.poll(() => received).toHaveLength(3);
       expect(received[1]).toEqual({ kind: "heartbeat", generation: session.generation });
       expect(received[2]).toMatchObject({
         kind: "missed",
@@ -265,8 +264,7 @@ describe("CoreRpcSession framed events.subscribe", () => {
       });
 
       sub.close();
-      await new Promise((resolve) => setTimeout(resolve, 30));
-      expect(core.stats().closedByClient).toEqual([1]);
+      await expect.poll(() => core.stats().closedByClient).toEqual([1]);
       // Control session stays open after receiving server CLOSE echo.
       expect(session.state).toBe("open");
     } finally {
@@ -293,11 +291,9 @@ describe("CoreRpcSession framed events.subscribe", () => {
       const split = line(13) + line(14);
       core.sendRawOnChannel(1, Buffer.from(split.slice(0, 30)));
       core.sendRawOnChannel(1, Buffer.from(split.slice(30)));
-      await new Promise((resolve) => setTimeout(resolve, 30));
-
-      expect(received.map((event) => (event.kind === "event" ? event.seq : -1))).toEqual([
-        11, 12, 13, 14,
-      ]);
+      await expect
+        .poll(() => received.map((event) => (event.kind === "event" ? event.seq : -1)))
+        .toEqual([11, 12, 13, 14]);
       expect(sub.state).toBe("open");
       expect(session.state).toBe("open");
     } finally {
@@ -313,8 +309,7 @@ describe("CoreRpcSession framed events.subscribe", () => {
     try {
       const sub = await session.subscribeEvents();
       sub.close();
-      await new Promise((resolve) => setTimeout(resolve, 30));
-      expect(core.stats().closedByClient).toEqual([1]);
+      await expect.poll(() => core.stats().closedByClient).toEqual([1]);
       expect(session.state).toBe("open");
       // Channel ID is invalidated after the echo: subsequent data frames are still treated as protocol errors.
       core.sendOnChannel(1, { jsonrpc: "2.0", method: "heartbeat", params: {} });
@@ -361,8 +356,7 @@ describe("CoreRpcSession framed events.subscribe", () => {
         method: "event",
         params: { seq: 12, type: "removed", terminal: "t1", data: null },
       });
-      await new Promise((resolve) => setTimeout(resolve, 30));
-      expect(received2).toHaveLength(1);
+      await expect.poll(() => received2).toHaveLength(1);
       expect(received2[0]).toMatchObject({
         kind: "event",
         seq: 12,
@@ -386,8 +380,7 @@ describe("CoreRpcSession framed events.subscribe", () => {
       expect(err.stage).toBe("stream");
       expect(err.code).toBe("timeout");
       expect(session.state).toBe("open");
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(core.stats().closedByClient).toEqual([1]);
+      await expect.poll(() => core.stats().closedByClient).toEqual([1]);
     } finally {
       session.close();
     }
@@ -409,8 +402,7 @@ describe("CoreRpcSession framed events.subscribe", () => {
         method: "event",
         params: { seq: 15, type: "labels", terminal: "t1", data: { labels: { a: "1" } } },
       });
-      await new Promise((resolve) => setTimeout(resolve, 30));
-      expect(received).toHaveLength(1);
+      await expect.poll(() => received).toHaveLength(1);
       expect(received[0]).toMatchObject({ kind: "event", seq: 15, type: "labels", terminal: "t1" });
       sub.close();
     } finally {
@@ -478,8 +470,7 @@ describe("CoreRpcSession framed events.subscribe", () => {
       expect(err.stage).toBe("stream");
       expect(err.code).toBe("backpressure");
       expect(session.state).toBe("open");
-      await new Promise((resolve) => setTimeout(resolve, 30));
-      expect(core.stats().closedByClient).toEqual([1]);
+      await expect.poll(() => core.stats().closedByClient).toEqual([1]);
     } finally {
       session.close();
     }
@@ -498,11 +489,12 @@ describe("CoreRpcSession framed events.subscribe", () => {
 
       core.sendCredit(0, 4096);
       core.sendCredit(1, 8192);
-      await new Promise((resolve) => setTimeout(resolve, 30));
-      expect(credits).toEqual([
-        { channel: 0, bytes: 4096 },
-        { channel: 1, bytes: 8192 },
-      ]);
+      await expect
+        .poll(() => credits)
+        .toEqual([
+          { channel: 0, bytes: 4096 },
+          { channel: 1, bytes: 8192 },
+        ]);
       expect(session.state).toBe("open");
       expect(sub.state).toBe("open");
 

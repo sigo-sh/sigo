@@ -125,6 +125,13 @@ async function start({ mayControl = true } = {}) {
     terminalControl: new TerminalControl(coreSessions, "env-1"),
     reruns: new TerminalReruns(coreSessions, "env-1"),
   };
+  // 记下请求走到「换终端」这一步的次数：并发用例按它等第二个请求真的到了，不按固定时长。
+  let arrivals = 0;
+  const original = options.reruns.rerun.bind(options.reruns);
+  options.reruns.rerun = (reference) => {
+    arrivals += 1;
+    return original(reference);
+  };
   const rerun = async () => {
     const response = await handleWorkbenchApi(
       {
@@ -144,7 +151,7 @@ async function start({ mayControl = true } = {}) {
     );
     return { status: response.status, body: await response.json() };
   };
-  return { core, rerun };
+  return { core, rerun, arrivals: () => arrivals };
 }
 
 test("不能接管的一方被拒：403 control_denied，不起新终端", async () => {
@@ -161,7 +168,7 @@ test("窗格换成新终端，旧的已结束记录移出目录", async () => {
 });
 
 test("同一个旧终端的并发请求只起一个新终端，都拿到同一个地址", async () => {
-  const { core, rerun } = await start();
+  const { core, rerun, arrivals } = await start();
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
   let arrived!: () => void;
@@ -174,7 +181,7 @@ test("同一个旧终端的并发请求只起一个新终端，都拿到同一�
   await running;
   const second = rerun();
   // Release run only after the second request reaches the environment so the two requests truly overlap.
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await expect.poll(arrivals).toBe(2);
   release();
   expect(await Promise.all([first, second])).toEqual([
     { status: 200, body: { address: "t2" } },

@@ -356,12 +356,19 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
       core.pushEvent("removed", "t2", null);
       core.pushEvent("doc", "", { name: "herdr-app", version: 5 });
 
-      // Wait for microtasks/socket to consume events.
-      await new Promise((resolve) => setTimeout(resolve, 40));
+      // Wait for the event stream to consume all three events (ordered on the same channel, so receiving the final doc means the first two arrived).
+      await expect.poll(() => docInvalidations.length).toBeGreaterThan(0);
 
       // Release the delayed terminal.list { all: true } response (containing stale t1 title "initial", deleted t2, and finished t3).
       core.releaseHeldLists();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      // Wait for the backfill merge to complete (finished t3 can only come from backfill).
+      await expect
+        .poll(() =>
+          projection
+            .getSnapshot()
+            ?.directory.cores[0]?.terminals.some((t) => t.address === "t3" && t.exitCode === 137),
+        )
+        .toBe(true);
 
       const after = projection.getSnapshot()!;
       const terminals = after.directory.cores[0]?.terminals ?? [];
@@ -421,15 +428,20 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
     const streamEvents: EnvironmentStreamEvent[] = [];
     const docInvalidations: DocInvalidatedEvent[] = [];
     const deltas: EnvironmentTerminalDelta[] = [];
-    projection.subscribeStream((event) => streamEvents.push(event));
+    // 事件通道断开期间的「syncing」只持续到退避重订阅为止：在状态事件发出的那一刻记下快照，不靠按时长去碰。
+    let duringSync: ReturnType<typeof projection.getSnapshot> | undefined;
+    projection.subscribeStream((event) => {
+      streamEvents.push(event);
+      if (event.kind === "status" && event.freshness === "syncing")
+        duringSync ??= projection.getSnapshot();
+    });
     projection.onDocInvalidated((event) => docInvalidations.push(event));
     projection.subscribeDeltas((delta) => deltas.push(delta));
 
     try {
       await projection.ensureReady();
-      await new Promise((resolve) => setTimeout(resolve, 40));
+      await expect.poll(() => core.stats().subscribeCalls).toBe(1);
       expect(core.stats().framedConnections).toBe(1);
-      expect(core.stats().subscribeCalls).toBe(1);
 
       // Server closes only the event channel (keeping channel 0 open): retain last directory, stay connected, and mark syncing.
       core.setSnapshotTerminals([
@@ -440,14 +452,13 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
       ]);
       core.closeEventChannelOnly();
 
-      await new Promise((resolve) => setTimeout(resolve, 15));
-      const duringSync = projection.getSnapshot()!;
-      expect(duringSync.localCore.state).toBe("connected");
-      expect(duringSync.localCore.freshness).toBe("syncing");
-      expect(duringSync.directory.cores[0]?.terminals.length).toBeGreaterThanOrEqual(2);
+      await expect.poll(() => duringSync !== undefined).toBe(true);
+      expect(duringSync?.localCore.state).toBe("connected");
+      expect(duringSync?.localCore.freshness).toBe("syncing");
+      expect(duringSync?.directory.cores[0]?.terminals.length).toBeGreaterThanOrEqual(2);
 
       // Wait for backoff auto-resubscribe to finish: reuses the same framed connection and freshness returns to fresh.
-      await new Promise((resolve) => setTimeout(resolve, 120));
+      await expect.poll(() => projection.getSnapshot()?.localCore.freshness).toBe("fresh");
       expect(core.stats().framedConnections).toBe(1);
       expect(core.stats().subscribeCalls).toBe(2);
       const recovered = projection.getSnapshot()!;
@@ -464,7 +475,9 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
       ]);
       core.pushMissed([{ address: "t5", name: "missed-live", state: "live" }]);
 
-      await new Promise((resolve) => setTimeout(resolve, 60));
+      await expect
+        .poll(() => projection.getSnapshot()?.directory.cores[0]?.terminals.map((t) => t.address))
+        .toContain("t6");
       const afterMissed = projection.getSnapshot()!;
       const addrs = afterMissed.directory.cores[0]?.terminals.map((t) => t.address) ?? [];
       expect(addrs).toContain("t5");
@@ -657,9 +670,7 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
       expect(seenTitles).toContain("same-chunk-title");
 
       // Same-chunk CLOSE must trigger same-session auto-resubscribe rather than hitting a TDZ crash or stalling permanently.
-      await expect
-        .poll(() => core.stats().subscribeCalls, { timeout: 2_000 })
-        .toBeGreaterThanOrEqual(2);
+      await expect.poll(() => core.stats().subscribeCalls).toBeGreaterThanOrEqual(2);
       expect(core.stats().framedConnections).toBe(1);
     } finally {
       sessions.close();
@@ -732,7 +743,15 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
         title: "fresh",
         state: "live",
       });
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      // 等实时事件先合进目录，再放行迟到的补读。
+      await expect
+        .poll(() =>
+          projection
+            .getSnapshot()
+            ?.directory.cores.find((c) => c.coreId === "machine-tx")
+            ?.terminals.map((t) => t.address),
+        )
+        .toContain("t3");
 
       core.releaseHeldLists();
       await expect

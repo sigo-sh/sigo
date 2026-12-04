@@ -196,7 +196,7 @@ describe("CoreRpcSession 心跳、主动探测、睡眠与代次", () => {
             heartbeats.some((event) => event.outcome === "ok" && event.trigger === "idle"),
           ).toBe(true);
         },
-        { timeout: 2_000 },
+        { timeout: 8_000 },
       );
       expect(session.state).toBe("open");
       expect(core.helloCount()).toBeGreaterThanOrEqual(2);

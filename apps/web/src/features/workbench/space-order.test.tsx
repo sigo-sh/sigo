@@ -73,18 +73,33 @@ function makeWrapper() {
   };
 }
 
-test("写回失败后同一版本会退避重试一次，成功后不再连续重发", async () => {
-  const environment = client("once");
-  const { unmount } = renderHook(() => useSpaceOrdering(environment, targets), {
-    wrapper: makeWrapper(),
+/** Advance backoff with fake timers: retry intervals are deterministic steps rather than waiting 2s in real time. */
+async function advance(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
   });
-  await waitFor(() => expect(posts).toHaveLength(2), { timeout: 5000 });
-  expect(posts[0]).toEqual({ version: 1, order: ["sp-b", "sp-a"] });
-  expect(posts[1]).toEqual({ version: 1, order: ["sp-b", "sp-a"] });
-  // Do not resend the same version and order after success.
-  await new Promise((done) => setTimeout(done, 2500));
-  expect(posts).toHaveLength(2);
-  unmount();
+}
+
+test("写回失败后同一版本会退避重试一次，成功后不再连续重发", async () => {
+  vi.useFakeTimers();
+  try {
+    const environment = client("once");
+    const { unmount } = renderHook(() => useSpaceOrdering(environment, targets), {
+      wrapper: makeWrapper(),
+    });
+    await advance(0);
+    expect(posts).toHaveLength(1);
+    await advance(2000);
+    expect(posts).toHaveLength(2);
+    expect(posts[0]).toEqual({ version: 1, order: ["sp-b", "sp-a"] });
+    expect(posts[1]).toEqual({ version: 1, order: ["sp-b", "sp-a"] });
+    // Do not resend the same version and order after success.
+    await advance(20_000);
+    expect(posts).toHaveLength(2);
+    unmount();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("不可达目标不写回（SIGO-195 review A6）", async () => {
@@ -104,14 +119,20 @@ test("永久 4xx 记该版本放弃，不再重试（SIGO-195 review A6）", asy
     new Request("http://local/api/layout/edit"),
     {} as never,
   );
-  const environment = client("always", denied);
-  const { unmount } = renderHook(() => useSpaceOrdering(environment, targets), {
-    wrapper: makeWrapper(),
-  });
-  await waitFor(() => expect(posts).toHaveLength(1));
-  await new Promise((done) => setTimeout(done, 2500));
-  expect(posts).toHaveLength(1);
-  unmount();
+  vi.useFakeTimers();
+  try {
+    const environment = client("always", denied);
+    const { unmount } = renderHook(() => useSpaceOrdering(environment, targets), {
+      wrapper: makeWrapper(),
+    });
+    await advance(0);
+    expect(posts).toHaveLength(1);
+    await advance(20_000);
+    expect(posts).toHaveLength(1);
+    unmount();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("持续可重试失败有上限，不会每 2 秒无限重试（SIGO-195 review A6）", async () => {
@@ -152,7 +173,7 @@ test("落点未知时本帧不写，恢复后同一版本重新写（SIGO-198 re
   expect(posts).toHaveLength(0);
   // Once locations recover (pending cleared), the same version and order are written back again.
   rerender({ complete: true });
-  await waitFor(() => expect(posts).toHaveLength(1), { timeout: 3000 });
+  await waitFor(() => expect(posts).toHaveLength(1));
   expect(posts[0]).toEqual({ version: 1, order: ["sp-b", "sp-a"] });
   unmount();
 });

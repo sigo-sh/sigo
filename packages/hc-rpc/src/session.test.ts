@@ -464,8 +464,8 @@ describe("CoreRpcSession", () => {
       );
       const p4 = session.call("slow", { tag: 4 }, { timeoutMs: 2_000 });
 
-      await new Promise((resolve) => setTimeout(resolve, 30));
       // Only the first 2 are sent to core; the last 2 remain queued
+      await expect.poll(() => held.length).toBe(2);
       expect(held.map((h) => h.tag)).toEqual([1, 2]);
       expect(session.pendingCount).toBe(2);
 
@@ -483,8 +483,7 @@ describe("CoreRpcSession", () => {
       // Once #1 completes, #4 (skipping cancelled #3) is dispatched immediately
       held[0]?.peer.sendReply(held[0].id, { done: 1 });
       await expect(p1).resolves.toEqual({ done: 1 });
-      await new Promise((resolve) => setTimeout(resolve, 30));
-      expect(held.map((h) => h.tag)).toEqual([1, 2, 4]);
+      await expect.poll(() => held.map((h) => h.tag)).toEqual([1, 2, 4]);
 
       held[1]?.peer.sendReply(held[1].id, { done: 2 });
       held[2]?.peer.sendReply(held[2].id, { done: 4 });

@@ -46,15 +46,37 @@ function applyLook(pane: Pane, target: WebRenderer, next: RendererLook) {
   if (familyChanged || fresh) registerLocalFonts(target, next.fontFamily);
 }
 
+/** Source of cursor blink ticks: invokes `tick` every `ms` milliseconds and returns a stop function. */
+export interface BlinkTimers {
+  start(tick: () => void, ms: number): () => void;
+}
+
+const REAL_BLINK_TIMERS: BlinkTimers = {
+  start(tick, ms) {
+    const timer = setInterval(tick, ms);
+    return () => clearInterval(timer);
+  },
+};
+
+let blinkTimers: BlinkTimers = REAL_BLINK_TIMERS;
+
+/**
+ * Swap the blink timer source (tests use manually driven fake timers to make on/off transitions deterministic);
+ * pass undefined to restore real timers. Affects only panes that start blinking afterward.
+ */
+export function setBlinkTimers(timers: BlinkTimers | undefined): void {
+  blinkTimers = timers ?? REAL_BLINK_TIMERS;
+}
+
 /** Cursor blink: toggle only the cursor instance's on/off phase and draw a frame (cells are not rebuilt). Steady on when not blinking. */
 function applyBlink(pane: Pane, enabled: boolean) {
-  if (enabled === (pane.blinkTimer !== undefined)) return;
-  if (pane.blinkTimer !== undefined) clearInterval(pane.blinkTimer);
-  pane.blinkTimer = undefined;
+  if (enabled === (pane.stopBlink !== undefined)) return;
+  pane.stopBlink?.();
+  pane.stopBlink = undefined;
   pane.blinkOn = true;
   pane.renderer?.setCursorBlink(true);
   if (!enabled) return;
-  pane.blinkTimer = setInterval(() => {
+  pane.stopBlink = blinkTimers.start(() => {
     if (!pane.renderer) return;
     pane.blinkOn = !pane.blinkOn;
     pane.renderer.setCursorBlink(pane.blinkOn);
@@ -131,7 +153,7 @@ function newPane(id: number, report: boolean, surface: number): Pane {
     dirty: false,
     prepared: false,
     failed: false,
-    blinkTimer: undefined,
+    stopBlink: undefined,
     blinkOn: true,
     screen: undefined,
     reads: [],

@@ -57,7 +57,7 @@ test("挂上屏幕 SAB 后画出其中的文字；写者再发布一帧，画面
   await expect.poll(() => pane.renderer.readText()).toBe("hello\nsab");
 
   writer.publish(frame(["hello", "sab ok"], [6, 1]), "");
-  await expect.poll(() => pane.renderer.readText(), { timeout: 2000 }).toBe("hello\nsab ok");
+  await expect.poll(() => pane.renderer.readText()).toBe("hello\nsab ok");
 });
 
 /** Underline styles (left in SIGO-288, drawn in SIGO-292): ghostty style bits 13-15: 1=single, 2=double, 3=curly, 4=dotted, 5=dashed. */
@@ -104,7 +104,7 @@ for (const backend of ["auto", "webgl2"] as const)
       image.data.some(
         (value, at) => at % 4 < 3 && Math.abs(value - (image.data[at % 4] ?? 0)) > 40,
       );
-    await expect.poll(async () => inked(await shoot(viewport)), { timeout: 5000 }).toBe(true);
+    await expect.poll(async () => inked(await shoot(viewport))).toBe(true);
     const shot = await shoot(viewport);
     const background = shot.data.slice(0, 3);
     const ink = (x: number, y: number) => {

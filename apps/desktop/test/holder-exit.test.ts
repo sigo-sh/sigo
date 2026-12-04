@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 
-import { expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { watchHolderExit } from "../src/holder-exit.ts";
 
@@ -16,27 +16,27 @@ function holder() {
   return { child, pid: child.pid };
 }
 
-test("持有者进程退出后很快回调一次", async () => {
+// 轮询节拍用假定时器推进：「下一拍就回调」「之后不再回调」都是确定的步骤，不靠真实等待和墙钟耗时。
+// 子进程的启动与退出仍是真的（libuv 事件，不受假定时器影响）。
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+test("持有者进程退出后下一拍就回调一次", async () => {
   const { child, pid } = holder();
   let exits = 0;
-  const exited = new Promise<void>((resolve) => {
-    watchHolderExit(
-      pid,
-      () => {
-        exits++;
-        resolve();
-      },
-      50,
-    );
-  });
-  await new Promise((resolve) => setTimeout(resolve, 200));
+  watchHolderExit(pid, () => exits++, 50);
+  vi.advanceTimersByTime(200);
   expect(exits).toBe(0);
-  const started = Date.now();
   child.kill("SIGKILL");
   await once(child, "exit");
-  await exited;
-  expect(Date.now() - started).toBeLessThan(1_000);
-  await new Promise((resolve) => setTimeout(resolve, 200));
+  vi.advanceTimersByTime(50);
+  expect(exits).toBe(1);
+  vi.advanceTimersByTime(500);
   expect(exits).toBe(1);
 });
 
@@ -47,6 +47,6 @@ test("取消后持有者退出也不回调", async () => {
   cancel();
   child.kill("SIGKILL");
   await once(child, "exit");
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  vi.advanceTimersByTime(500);
   expect(exits).toBe(0);
 });

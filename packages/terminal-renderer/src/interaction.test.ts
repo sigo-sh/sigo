@@ -27,6 +27,7 @@ import {
 import type { Rgb } from "./testing/interaction.ts";
 import { PROBE_THEME, mountPane, nextFrames, prerequisites, shoot } from "./testing/panes.ts";
 import type { Pane } from "./testing/panes.ts";
+import { setBlinkTimers } from "./worker-core.ts";
 
 const GRID = { cols: 40, rows: 6 } as const;
 const HISTORY_LINES = 30;
@@ -280,37 +281,43 @@ describe("回看历史", () => {
   });
 });
 
-/** Maximum blink samples to capture; Worker blink period is 530ms, spaced by half a period. */
-const BLINK_SAMPLES = 16;
-const BLINK_HALF_PERIOD_MS = 265;
-
 describe("光标", () => {
+  afterEach(() => setBlinkTimers(undefined));
+
   test("闪烁：光标格亮暗交替，其余格子不变", async (context) => {
     if (skip) return context.skip(skip);
+    // Swap the blink cadence to a manually driven fake timer: each tick toggles phase deterministically, and
+    // screenshots wait until the frame reaches that phase instead of racing a real 530ms timer under load.
+    const ticks: (() => void)[] = [];
+    setBlinkTimers({
+      start(tick) {
+        ticks.push(tick);
+        return () => ticks.splice(ticks.indexOf(tick), 1);
+      },
+    });
     const gpu = await mount(true);
     gpu.view.focus();
     await settle(gpu);
-    const seen = new Set<string>();
-    let reference: Shot | undefined;
-    // Blink is driven by the Worker's 530ms timer. Collect by sample count rather than deadline so slow screenshots
-    // under load still count instead of timing out after one or two shots. Space samples by half a period to avoid landing on the same phase.
-    for (let sample = 0; sample < BLINK_SAMPLES && seen.size < 2; sample += 1) {
-      const begin = performance.now();
-      const shot = await snap(gpu);
-      reference ??= shot;
+    expect(ticks).toHaveLength(1);
+    const phase = (shot: Shot) => {
       const cursor = ground(cellPixels(shot, GRID, CURSOR.col, CURSOR.row));
-      if (distance(cursor, CURSOR_COLOR) <= 2) seen.add("on");
-      if (distance(cursor, BACKGROUND) <= 2) seen.add("off");
+      if (distance(cursor, CURSOR_COLOR) <= 2) return "on";
+      if (distance(cursor, BACKGROUND) <= 2) return "off";
+      return "other";
+    };
+    const reference = await snapUntil(gpu, (shot) => phase(shot) === "on");
+    expect(phase(reference)).toBe("on");
+    for (const expected of ["off", "on", "off"] as const) {
+      for (const tick of ticks) tick();
+      await settle(gpu);
+      const shot = await snapUntil(gpu, (next) => phase(next) === expected);
+      expect(phase(shot)).toBe(expected);
       // Backgrounds of all non-cursor cells remain unchanged.
       const others = groundOffenders(reference, shot, GRID, GROUND_LIMIT).filter(
         (entry) => !entry.startsWith(`(${CURSOR.col},${CURSOR.row})`),
       );
       expect(others).toEqual([]);
-      // 截图本身已耗掉的时间算进间隔：负载下截图慢时不再额外睡满半个周期，样本数照旧、总时长不超出用例时限。
-      const rest = BLINK_HALF_PERIOD_MS - (performance.now() - begin);
-      if (rest > 0) await new Promise((resolve) => setTimeout(resolve, rest));
     }
-    expect([...seen].sort()).toEqual(["off", "on"]);
   });
 });
 

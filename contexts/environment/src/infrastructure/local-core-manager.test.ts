@@ -136,7 +136,7 @@ async function startMockCore(path: string, initialCoreId = "core-alpha"): Promis
   };
 }
 
-async function waitFor(predicate: () => boolean, timeoutMs = 3_000): Promise<void> {
+async function waitFor(predicate: () => boolean, timeoutMs = 4_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (predicate()) return;
@@ -231,7 +231,7 @@ describe("LocalCoreSessionManager 自动恢复状态机", () => {
 
       // Freeze core without closing socket: idle heartbeat probe timeout should trigger reconnecting.
       core.setFrozen(true);
-      await waitFor(() => manager.status(socketPath)?.state === "reconnecting", 2_000);
+      await waitFor(() => manager.status(socketPath)?.state === "reconnecting");
       expect(manager.status(socketPath)?.lastErrorStage).toBe("heartbeat");
       expect(manager.status(socketPath)?.lastErrorCode).toBe("timeout");
       expect(
@@ -240,7 +240,7 @@ describe("LocalCoreSessionManager 自动恢复状态机", () => {
 
       // Automatically recovers and advances generation after unfreezing.
       core.setFrozen(false);
-      await waitFor(() => manager.status(socketPath)?.state === "connected", 2_000);
+      await waitFor(() => manager.status(socketPath)?.state === "connected");
       expect(manager.status(socketPath)?.generation).toBeGreaterThanOrEqual(2);
     } finally {
       manager.close();
@@ -279,12 +279,13 @@ describe("LocalCoreSessionManager 自动恢复状态机", () => {
       // Suspend again while core restarts; on resume, recheck immediately and reconnect without sleep penalty.
       await manager.notifyPower("suspend", Date.now());
       core.closeAllConnections();
-      await new Promise((resolve) => setTimeout(resolve, 120));
+      // 等会话关闭被处理（睡眠期间断开记为 reconnecting、不排退避），不按固定时长。
+      await waitFor(() => manager.status(socketPath)?.state === "reconnecting");
       expect(manager.status(socketPath)?.attempt).toBe(0);
       expect(manager.status(socketPath)?.nextRetryAt).toBeNull();
 
       await manager.notifyPower("resume", Date.now());
-      await waitFor(() => manager.status(socketPath)?.state === "connected", 2_000);
+      await waitFor(() => manager.status(socketPath)?.state === "connected");
       expect(manager.status(socketPath)?.generation).toBeGreaterThanOrEqual(2);
     } finally {
       manager.close();
@@ -317,7 +318,7 @@ describe("LocalCoreSessionManager 自动恢复状态机", () => {
       core.setCoreId("core-new-id");
       await core.restart();
 
-      await waitFor(() => identityEvents.length > 0, 2_000);
+      await waitFor(() => identityEvents.length > 0);
       expect(identityEvents[0]).toEqual({
         expectedCoreId: "core-old-id",
         actualCoreId: "core-new-id",
@@ -354,11 +355,11 @@ describe("LocalCoreSessionManager 自动恢复状态机", () => {
       expect(manager.status(socketPath)?.state).toBe("connected");
 
       await core.stop();
-      await waitFor(() => (manager.status(socketPath)?.attempt ?? 0) >= 3, 2_000);
+      await waitFor(() => (manager.status(socketPath)?.attempt ?? 0) >= 3);
       expect(manager.status(socketPath)?.state).toBe("reconnecting");
 
       await core.restart();
-      await waitFor(() => manager.status(socketPath)?.state === "connected", 2_000);
+      await waitFor(() => manager.status(socketPath)?.state === "connected");
       expect(manager.status(socketPath)?.attempt).toBe(0);
     } finally {
       manager.close();

@@ -203,7 +203,7 @@ test("run：到点自己醒来，不需要投影变化", async () => {
   cleanup.push(() => shutdown.abort());
   marks.mark("snooze", entry("t1"));
   expect(markOf(marks, entry("t1"))?.snoozedUntil).not.toBeNull();
-  await expect.poll(() => markOf(marks, entry("t1"))?.remindedAt, { timeout: 3000 }).not.toBeNull();
+  await expect.poll(() => markOf(marks, entry("t1"))?.remindedAt).not.toBeNull();
   shutdown.abort();
   await running;
 });

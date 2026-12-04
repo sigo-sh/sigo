@@ -1,6 +1,6 @@
 import type { ShortcutOverride } from "@sigo/keymap";
 import type { DesktopShortcutSnapshot } from "@sigo/keymap/desktop-contract";
-import { fireEvent, render, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { Profiler } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -621,6 +621,21 @@ test("新建 Space 目标 core 变化使旧原生命令过期，离线时不可�
 });
 
 test("桌面布局变更刷新世代，未知布局按键放行，当前菜单命令仍可达且只执行一次", async () => {
+  // 布局每秒轮询一次：记下这个 1 秒轮询的回调，测试里手动走一拍，不靠真实等 1 秒（真实定时器照常挂着，
+  // 多跑几次刷新不影响断言）。其余 setInterval（waitFor 自己的轮询）不受影响。
+  const polls: (() => void)[] = [];
+  // jsdom 里 window 就是 globalThis：产品代码的 window.setInterval 走的是同一个属性。
+  const realSetInterval = globalThis.setInterval;
+  const interval = vi
+    .spyOn(globalThis, "setInterval")
+    .mockImplementation((callback, delay, ...args) => {
+      if (delay === 1000) polls.push(() => callback());
+      return realSetInterval(callback, delay, ...args);
+    });
+  const nextLayoutPoll = () => {
+    expect(polls).toHaveLength(1);
+    act(() => polls.forEach((poll) => poll()));
+  };
   const source = new EventTarget();
   const readLayout = vi.fn(async () => new Map([["KeyN", "b"]]));
   Object.defineProperty(source, "getLayoutMap", { value: readLayout });
@@ -666,9 +681,8 @@ test("桌面布局变更刷新世代，未知布局按键放行，当前菜单�
     const refuted = snapshot()!;
     expect(refuted.generation).toBeGreaterThan(initial.generation);
     const reads = readLayout.mock.calls.length;
-    await waitFor(() => expect(readLayout.mock.calls.length).toBeGreaterThan(reads), {
-      timeout: 2500,
-    });
+    nextLayoutPoll();
+    await waitFor(() => expect(readLayout.mock.calls.length).toBeGreaterThan(reads));
     expect(snapshot()?.confirmed).not.toContain("toggle-sidebar");
     // Back on the Latin input source, only a matching real keystroke reconfirms the same candidate map.
     expect(fireEvent.keyDown(button, press)).toBe(false);
@@ -678,13 +692,11 @@ test("桌面布局变更刷新世代，未知布局按键放行，当前菜单�
 
     readLayout.mockResolvedValue(new Map([["KeyN", "и"]]));
     // Simulate a host that implements EventTarget but emits no layoutchange when the input source changes.
-    await waitFor(
-      () => {
-        expect(snapshot()?.generation).toBeGreaterThan(restored);
-        expect(snapshot()?.confirmed).not.toContain("toggle-sidebar");
-      },
-      { timeout: 2500 },
-    );
+    nextLayoutPoll();
+    await waitFor(() => {
+      expect(snapshot()?.generation).toBeGreaterThan(restored);
+      expect(snapshot()?.confirmed).not.toContain("toggle-sidebar");
+    });
     expect(fireEvent.keyDown(button, press)).toBe(true);
     expect(fireEvent.keyUp(button, press)).toBe(true);
     const { document, generation } = snapshot()!;
@@ -699,6 +711,7 @@ test("桌面布局变更刷新世代，未知布局按键放行，当前菜单�
   } finally {
     stop();
     Reflect.deleteProperty(navigator, "keyboard");
+    interval.mockRestore();
   }
 });
 

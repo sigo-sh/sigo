@@ -28,7 +28,8 @@ export interface Pane {
   /** Whether at least one prepare has completed (avoids redundant prepare for clean visible panes). */
   prepared: boolean;
   failed: boolean;
-  blinkTimer: ReturnType<typeof setInterval> | undefined;
+  /** 停掉光标闪烁节拍；不闪时为 undefined。 */
+  stopBlink: (() => void) | undefined;
   blinkOn: boolean;
   /** Screen SAB input (SIGO-285): cells are read from it. */
   screen: PaneScreen | undefined;

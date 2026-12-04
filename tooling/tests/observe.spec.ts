@@ -644,6 +644,25 @@ test("终端里的 OSC 8 链接：⌘ / Ctrl + 点击打开，普通点击不打
   }
 });
 
+/** Bounding boxes of pane viewports on the page in DOM order. */
+async function paneBoxes(regions: Locator) {
+  return regions.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const rect = node.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    }),
+  );
+}
+
+/** Re-read after two frames; unchanged pane positions mean layout has settled. */
+async function layoutSettled(page: Page, regions: Locator) {
+  const before = JSON.stringify(await paneBoxes(regions));
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  return JSON.stringify(await paneBoxes(regions)) === before;
+}
+
 /** Open the pane's `...` menu and click an item. */
 async function paneMenu(pane: Locator, item: string) {
   await pane.getByRole("button", { name: "Pane menu" }).click();
@@ -1000,6 +1019,17 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     });
 
     const desktopPanes = page.getByRole("region", { name: "Terminal screen" });
+    // 窗格数到 3 不等于电脑已铺好重放后的版本 3：先等出现「上下拆分」的那一列（第一个窗格下方有同列窗格），
+    // 再等两帧之间位置不再变，才把它记作基准，后面比较手机操作有没有改到电脑布局。
+    await expect
+      .poll(async () => {
+        const boxes = await paneBoxes(desktopPanes);
+        return boxes.some((top) =>
+          boxes.some((below) => Math.abs(below.x - top.x) < 1 && below.y > top.y + 1),
+        );
+      })
+      .toBe(true);
+    await expect.poll(() => layoutSettled(page, desktopPanes)).toBe(true);
     const left = await desktopPanes.first().boundingBox();
     const right = await desktopPanes.last().boundingBox();
     if (!left || !right) throw new Error("Both desktop panes should be visible.");

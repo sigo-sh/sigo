@@ -856,9 +856,7 @@ test("另一个进程（sigo devices revoke）撤销设备：已开通道在 100
 
     const revokedAt = performance.now();
     cli.revokeLocalDevice(device.deviceId);
-    await expect
-      .poll(() => client.ended, { interval: 5, timeout: 2000 })
-      .toEqual(["access_revoked"]);
+    await expect.poll(() => client.ended, { interval: 5 }).toEqual(["access_revoked"]);
     expect(performance.now() - revokedAt).toBeLessThan(100);
   } finally {
     cli.close();

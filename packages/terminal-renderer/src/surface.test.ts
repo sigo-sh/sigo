@@ -77,8 +77,6 @@ function look(background: number): TerminalRendererLook {
 }
 
 const RED = 0x802020;
-/** Maximum time to wait for pixels to appear on screen. */
-const PAINT = { timeout: 5000 } as const;
 const BLUE = 0x203080;
 
 function host(backend: "auto" | "webgl2"): TerminalRendererHost {
@@ -220,8 +218,8 @@ describe.each(CONFIGS)("单画布（$backend）", ({ backend }) => {
       ],
     });
     // When this whole file runs alongside other browser tests, WebKit surface creation and presentation can exceed the default 1s timeout.
-    await expect.poll(() => a.renderer.readText(), PAINT).toBe("pane A\nsingle");
-    await expect.poll(() => b.renderer.readText(), PAINT).toBe("pane B\nsingle");
+    await expect.poll(() => a.renderer.readText()).toBe("pane A\nsingle");
+    await expect.poll(() => b.renderer.readText()).toBe("pane B\nsingle");
     await surface.whenPresented(seq);
     expect(await gpu.backend).toMatch(backend === "auto" ? /^(webgpu|webgl2)$/ : /^webgl2$/);
     // Single canvas only: the two pane containers hold transparent placeholders.
@@ -229,7 +227,7 @@ describe.each(CONFIGS)("单画布（$backend）", ({ backend }) => {
 
     // WebKit: timing of when a canvas appears on screen after GPU completion is non-deterministic (first shot of a new canvas is often blank); poll until visible.
     await expect
-      .poll(async () => near(rgbAt(await shoot(container), 210, 110, container), RED), PAINT)
+      .poll(async () => near(rgbAt(await shoot(container), 210, 110, container), RED))
       .toBe(true);
     let shot = await shoot(container);
     // Bottom-right corner of clip (padding outside cells) shows pane background; between panes and outside clips shows page white.
