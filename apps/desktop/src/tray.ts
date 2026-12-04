@@ -44,15 +44,15 @@ export function trayStatus(host: CompanionHostState, account: DesktopAccountStat
 function statusLabel(status: TrayStatus): string {
   switch (status.kind) {
     case "online":
-      return "在线";
+      return "Online";
     case "local_only":
-      return "仅本机";
+      return "Local only";
     case "signed_out":
-      return "未登录";
+      return "Signed out";
     case "restarting":
-      return "Companion 重启中";
+      return "Restarting Companion";
     case "stopped":
-      return "Companion 已停止";
+      return "Companion stopped";
     case "external":
       return describeCompanionHolder(status.holder).headline;
   }
@@ -134,9 +134,9 @@ export class SigoTray {
     this.#tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: this.#label, enabled: false },
-        { label: "打开 Sigo", click: () => this.#actions.open() },
+        { label: "Open Sigo", click: () => this.#actions.open() },
         { type: "separator" },
-        { label: "退出 Sigo", click: () => this.#actions.quit() },
+        { label: "Quit Sigo", click: () => this.#actions.quit() },
       ]),
     );
   }

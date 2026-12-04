@@ -69,42 +69,43 @@ function installAppMenu(
     {
       label: "Sigo",
       submenu: [
-        { role: "about", label: "关于 Sigo" },
+        { role: "about", label: "About Sigo" },
         { type: "separator" },
         ...menuItems("app", snapshot, dispatch),
         { type: "separator" },
-        { role: "services", label: "服务" },
+        { role: "services", label: "Services" },
         { type: "separator" },
-        { role: "hide", label: "隐藏 Sigo" },
-        { role: "hideOthers", label: "隐藏其他" },
-        { role: "unhide", label: "全部显示" },
+        { role: "hide", label: "Hide Sigo" },
+        { role: "hideOthers", label: "Hide Others" },
+        { role: "unhide", label: "Show All" },
         { type: "separator" },
-        { role: "quit", label: "退出 Sigo" },
+        { role: "quit", label: "Quit Sigo" },
       ],
     },
-    { role: "editMenu", label: "编辑（由系统管理）" },
+    { role: "editMenu", label: "Edit" },
     {
-      label: "视图",
+      label: "View",
       submenu: [
         ...menuItems("view", snapshot, dispatch),
         { type: "separator" },
-        // 菜单点击仍改整页。键盘从渲染进程按当次 DOM 焦点分流，三个菜单项不注册 accelerator。
-        { id: "page-zoom-reset", label: "实际大小", click: () => zoom("reset") },
-        { id: "page-zoom-in", label: "放大", click: () => zoom("in") },
-        { id: "page-zoom-out", label: "缩小", click: () => zoom("out") },
+        // Menu clicks still zoom the entire page. Keyboard shortcuts are routed in the renderer
+        // based on current DOM focus, so these three items intentionally omit accelerators.
+        { id: "page-zoom-reset", label: "Actual Size", click: () => zoom("reset") },
+        { id: "page-zoom-in", label: "Zoom In", click: () => zoom("in") },
+        { id: "page-zoom-out", label: "Zoom Out", click: () => zoom("out") },
         { type: "separator" },
-        { role: "togglefullscreen", label: "进入全屏幕" },
-        { role: "toggleDevTools", label: "开发者工具" },
+        { role: "togglefullscreen", label: "Toggle Full Screen" },
+        { role: "toggleDevTools", label: "Toggle Developer Tools" },
       ],
     },
     {
-      label: "终端",
+      label: "Terminal",
       submenu: [
         ...menuItems("terminal", snapshot, dispatch),
-        { label: "导航", submenu: menuItems("navigation", snapshot, dispatch) },
+        { label: "Navigation", submenu: menuItems("navigation", snapshot, dispatch) },
       ],
     },
-    { role: "windowMenu", label: "窗口（由系统管理）" },
+    { role: "windowMenu", label: "Window" },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }

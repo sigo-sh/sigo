@@ -128,14 +128,14 @@ test("桌面「账号与设备」：账号与我的电脑、新设备已连接�
   await notice.getByRole("button", { name: "是我", exact: true }).click();
   await expect(notice).toHaveCount(0);
   await expect(devices.getByRole("listitem", { name: "Pixel 8" })).toContainText("账号登录");
-  expect(runDevices(env).output).not.toContain("新设备，待确认");
+  expect(runDevices(env).output).not.toContain("New device, unconfirmed");
 
   // 开关：只改环境本地（CLI 读同一状态目录核对），之后账号代签的 grant 只得到待批准。
   const toggle = devices.getByRole("switch", { name: "新设备需批准" });
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "true");
-  expect(runDevices(env).output).toContain("新设备需批准：开启");
+  expect(runDevices(env).output).toContain("New-device approval: on");
 
   // 批准：页面显示的核对码与设备一侧独立算出的一致，批准后该设备凭会话可访问。
   const ipad = await createDevice();
@@ -182,7 +182,7 @@ test("桌面「账号与设备」：账号与我的电脑、新设备已连接�
   // 关掉开关同样只写本地。
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "false");
-  expect(runDevices(env).output).toContain("新设备需批准：关闭");
+  expect(runDevices(env).output).toContain("New-device approval: off");
 
   // 退出登录：账号区回到登录入口，「我的电脑」不再显示；本机设备列表仍可管理。
   await account.getByRole("button", { name: "退出登录" }).click();

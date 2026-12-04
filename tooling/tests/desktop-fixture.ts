@@ -174,7 +174,7 @@ export function clickTray(app: ElectronApplication, label: string) {
   return app.evaluate((_electron, wanted) => {
     const menu = Reflect.get(globalThis, "sigoTrayMenu") as Electron.Menu;
     const item = menu.items.find((candidate) => candidate.label === wanted);
-    if (!item) throw new Error(`托盘里没有「${wanted}」。`);
+    if (!item) throw new Error(`Tray item not found: "${wanted}".`);
     item.click();
   }, label);
 }

@@ -337,23 +337,23 @@ export function spaceOrder(rows: readonly ComputerSpace[]): Map<string, string[]
   return order;
 }
 
-/** `hc machine` 的连接状态：文案按目标状态词，恢复连接后目录和布局会自动刷新。 */
+/** Connection status label for an `hc machine` target; directory and layout refresh automatically on reconnect. */
 export function machineStatusText(
   machine: Pick<SpaceMachine, "state" | "rawState" | "since">,
   now: number = Date.now(),
 ): string {
-  if (machine.state === "identity_mismatch") return "身份已变化";
-  if (machine.rawState === "needs_login" || machine.state === "needs_login") return "需要重新登录";
+  if (machine.state === "identity_mismatch") return "Identity changed";
+  if (machine.rawState === "needs_login" || machine.state === "needs_login") return "Sign in again";
   switch (machine.state) {
     case "connected":
-      return "在线";
+      return "Online";
     case "connecting":
     case "reconnecting":
-      return "正在重连…";
+      return "Reconnecting…";
     default: {
-      if (!machine.since) return "已断开";
+      if (!machine.since) return "Disconnected";
       const minutes = Math.max(1, Math.floor((now - machine.since) / 60_000));
-      return `已断开 ${minutes} 分钟`;
+      return `Disconnected ${minutes} min`;
     }
   }
 }

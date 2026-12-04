@@ -4,18 +4,19 @@ import { MAX_TERMINAL_IMAGE_BYTES } from "./image-paste-contract.ts";
 export class ImagePasteFailure extends Error {}
 
 export const terminalImageNotice = {
-  unavailable: "未能上传图片。当前终端连接尚未就绪或不支持图片粘贴。",
-  changed: "未能粘贴图片。终端状态已变化，请重试。",
-  unknown: "无法确认图片路径是否送达。请先检查终端。",
-  unsent: "图片已上传，但路径没有写入终端。",
-  failed: "未能完成图片上传。路径没有写入终端。",
+  unavailable:
+    "Could not upload image. The terminal connection is not ready or does not support image paste.",
+  changed: "Could not paste image. The terminal state changed; please try again.",
+  unknown: "Could not confirm whether the image path was delivered. Check the terminal first.",
+  unsent: "Image uploaded, but its path was not written to the terminal.",
+  failed: "Could not finish uploading the image. Its path was not written to the terminal.",
 };
 
 const imageNotice = {
-  tooLarge: "未能上传图片。单张图片不能超过 8 MiB。",
-  empty: "未能上传图片。剪贴板中的图片为空。",
-  invalid: "未能上传图片。图片格式无效或不受支持。",
-  pathInvalid: "图片已上传，但目标机返回的路径无法粘贴。",
+  tooLarge: "Could not upload image. Images must be 8 MiB or smaller.",
+  empty: "Could not upload image. The clipboard image is empty.",
+  invalid: "Could not upload image. The image format is invalid or unsupported.",
+  pathInvalid: "Image uploaded, but the path returned by the target machine cannot be pasted.",
 };
 
 /** 发起上传前的大小核对（HTTP 与数据通道共用）。 */

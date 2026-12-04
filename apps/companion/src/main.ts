@@ -36,61 +36,69 @@ function configuredRelayOrigin(): URL | undefined {
   return relay;
 }
 
-/** `sigo login` 的结果文案；成功返回 0，其余都让进程以 1 退出。 */
+/** Output for `sigo login`; returns 0 on success, 1 otherwise. */
 function reportLogin(outcome: LoginOutcome): number {
   switch (outcome.kind) {
     case "linked":
-      console.log(`这台电脑已挂到账号 ${outcome.account.name}（${outcome.account.email}）。`);
+      console.log(
+        `This computer is linked to account ${outcome.account.name} (${outcome.account.email}).`,
+      );
       return 0;
     case "denied":
-      console.error("登录已被拒绝，这台电脑没有挂到账号。");
+      console.error("Sign-in was denied. This computer was not linked to an account.");
       return 1;
     case "expired":
-      console.error("短码已过期，请重新运行 sigo login。");
+      console.error("Device code expired. Run sigo login again.");
       return 1;
     case "quota_reached":
       console.error(
-        `账号 ${outcome.account.name} 的电脑已达上限（${outcome.quota} / ${outcome.quota} 台），这台电脑没有挂上。` +
-          "手机和浏览器不占名额。",
+        `Account ${outcome.account.name} has reached its computer limit (${outcome.quota} / ${outcome.quota}). This computer was not linked. ` +
+          "Phones and browsers do not count toward the limit.",
       );
       return 1;
     case "environment_taken":
-      console.error("这台电脑已经挂在另一个账号上，没有改挂到 " + outcome.account.name + "。");
+      console.error(
+        `This computer is already linked to another account and was not moved to ${outcome.account.name}.`,
+      );
       return 1;
   }
 }
 
-/** `sigo status` 的文案；无法确认链接时返回 1。 */
+/** Output for `sigo status`; returns 1 when the account link could not be verified. */
 function reportAccountLink(state: AccountLinkState, trustedDevices: number): number {
   switch (state.kind) {
     case "not_linked":
-      console.log("这台电脑还没有挂到账号。运行 sigo login 登录。");
+      console.log("This computer is not linked to an account. Run sigo login to sign in.");
       return 0;
     case "linked":
-      console.log(`这台电脑挂在账号上（${state.link.service}）。已信任 ${trustedDevices} 台设备。`);
+      console.log(
+        `This computer is linked to an account (${state.link.service}). ${trustedDevices} trusted ${trustedDevices === 1 ? "device" : "devices"}.`,
+      );
       return 0;
     case "unlinked":
       console.log(unlinkedNotice(state.link.service, trustedDevices));
       return 0;
     case "unknown":
-      console.error(`暂时连不上 ${state.link.service}，无法确认这台电脑是否仍挂在账号上。`);
+      console.error(
+        `Could not reach ${state.link.service} to check whether this computer is still linked to an account.`,
+      );
       return 1;
   }
 }
 
 const coreSourceNames = {
   explicit: "HC_SOCKET",
-  selected: "桌面里保存的选择",
-  scanned: "本机扫描",
+  selected: "saved desktop selection",
+  scanned: "local scan",
 } as const;
 
-/** `sigo start` 启动后的一行 core 状态，写进常驻服务的日志；不打印 socket 路径。 */
+/** One-line core status printed after `sigo start`; omits socket paths. */
 function describeCore(report: CoreReport): string {
   const source = coreSourceNames[report.source.kind];
-  if (report.state === "reachable") return `已连上 core（${source}）。`;
+  if (report.state === "reachable") return `Connected to core (${source}).`;
   if (report.source.sockets.length === 0)
-    return `没有发现本机 core（${source}）。有请求时会重新查找。`;
-  return `连不上 core（${source}）。有请求时会重新连接。`;
+    return `No local core found (${source}). Will scan again on demand.`;
+  return `Could not connect to core (${source}). Will retry on demand.`;
 }
 
 /** 用系统默认浏览器打开地址；没有图形环境（ssh 到服务器）时打不开也不算失败，地址已经打印。 */
@@ -112,26 +120,28 @@ async function openLocalWorkbench(printOnly: boolean): Promise<number> {
   const holder = await readInstanceHolder(stateDirectory);
   const credential = holder && readLocalCredential(stateDirectory);
   if (!credential) {
-    console.error("Companion 没有在运行。先运行 sigo start（或打开桌面 App），再运行 sigo open。");
+    console.error(
+      "Companion is not running. Run sigo start (or open the desktop app) before running sigo open.",
+    );
     return 1;
   }
   const url = localWorkbenchUrl(credential, issueLocalOwnerToken(credential));
-  console.log(`本机工作台（${LOCAL_TOKEN_TTL_MS / 60_000} 分钟内打开，只能用一次）：`);
+  console.log(`Local workbench (open within ${LOCAL_TOKEN_TTL_MS / 60_000} min; single-use link):`);
   console.log(url.href);
   if (!printOnly) openInBrowser(url);
   return 0;
 }
 
-const usage = `用法：sigo <命令>
+const usage = `Usage: sigo <command>
 
-  sigo login               把这台电脑挂到 Sigo 账号（需设置 SIGO_SERVICE_ORIGIN）
-  sigo start               在前台运行 Companion，打印本机工作台地址，接入账号所在服务的中继
-  sigo open [--print]      在浏览器里打开本机工作台（--print 只打印地址）
-  sigo status              查看账号链接和 Companion 是否在运行
-  sigo devices [子命令]    列出、确认、撤销或审批接入这台电脑的设备
-  sigo help                显示本说明
+  sigo login               Link this computer to a Sigo account (requires SIGO_SERVICE_ORIGIN)
+  sigo start               Run Companion in the foreground, print the local workbench URL, and connect to the account's relay
+  sigo open [--print]      Open the local workbench in a browser (--print prints the URL only)
+  sigo status              Show account link status and whether Companion is running
+  sigo devices [subcmd]    List, confirm, revoke, restore, or approve devices accessing this computer
+  sigo help                Show this help message
 
-core 按「HC_SOCKET → 桌面里保存的 core 选择 → 本机扫描」取；状态目录取 SIGO_STATE_DIR，默认 ~/.sigo。`;
+core discovery order: HC_SOCKET -> saved desktop selection -> local scan; state directory: SIGO_STATE_DIR (default ~/.sigo).`;
 
 const command = process.argv[2];
 if (command === "help" || command === "--help" || command === "-h") {
@@ -148,9 +158,13 @@ if (command === "help" || command === "--help" || command === "-h") {
     stateDirectory,
     name: environmentName(),
     onCode(code) {
-      console.log(`在手机或浏览器上打开下面的地址，核对短码 ${formatUserCode(code.user_code)}：`);
+      console.log(
+        `Open the URL below on your phone or browser and confirm Device code ${formatUserCode(code.user_code)}:`,
+      );
       console.log(code.verification_uri_complete);
-      console.log(`等待确认…（${Math.round(code.expires_in / 60)} 分钟内有效）`);
+      console.log(
+        `Waiting for confirmation... (expires in ${Math.round(code.expires_in / 60)} min)`,
+      );
     },
   });
   process.exitCode = reportLogin(outcome);
@@ -165,8 +179,8 @@ if (command === "help" || command === "--help" || command === "-h") {
   const holder = await readInstanceHolder(stateDirectory);
   console.log(
     holder
-      ? `Companion 正在运行：${describeCompanionHolder(holder).detail}。`
-      : "Companion 没有在运行。",
+      ? `Companion is running: ${describeCompanionHolder(holder).detail}.`
+      : "Companion is not running.",
   );
 } else if (command === "open") {
   process.exitCode = await openLocalWorkbench(process.argv.slice(3).includes("--print"));
@@ -213,23 +227,23 @@ if (command === "help" || command === "--help" || command === "-h") {
   });
   if (result.kind === "already_running") {
     console.error(
-      `这台电脑上已有 Companion 在运行：${describeCompanionHolder(result.holder).detail}。先停掉它再启动。`,
+      `Companion is already running on this computer: ${describeCompanionHolder(result.holder).detail}. Stop it first before starting.`,
     );
     process.exitCode = 1;
   } else {
     const { companion } = result;
-    // stop() 关闭存储、释放锁后直接退出：中继迟迟不回关闭帧时，残留的 WebSocket 不能让进程挂着；
-    // 进程退出即断开 TCP，中继随之看到离线。与桌面 utility process 的停止方式一致。
+    // Exit directly after stop() closes storage and releases the lock so a stalled relay close frame
+    // cannot keep the process alive; process exit closes the TCP socket and marks the computer offline.
     const stop = () => void companion.stop().then(() => process.exit());
     process.once("SIGTERM", stop);
     process.once("SIGINT", stop);
     console.log(
-      `本机工作台（${LOCAL_TOKEN_TTL_MS / 60_000} 分钟内打开；之后用 sigo open 重新打开）：`,
+      `Local workbench (open within ${LOCAL_TOKEN_TTL_MS / 60_000} min; use sigo open later to reopen):`,
     );
     console.log(companion.localWorkbenchUrl().href);
     console.log(describeCore(await companion.core()));
   }
 } else {
-  console.error(`未知命令：${command}\n\n${usage}`);
+  console.error(`Unknown command: ${command}\n\n${usage}`);
   process.exitCode = 1;
 }

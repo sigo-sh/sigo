@@ -61,45 +61,46 @@ const manifest = {
   name: workerName,
   private: true,
   type: "module",
-  description: "Sigo 自建服务：账号与中继一体的 Cloudflare Worker（D1 + Durable Objects）。",
+  description:
+    "Sigo self-hosted service: combined account and relay Cloudflare Worker (D1 + Durable Objects).",
   scripts: {
-    // 迁移只做加法，先迁移再部署，旧版本 Worker 仍能跑在新结构上。迁移命令用 binding 名，库改名也能用。
+    // Additive migrations first, then deploy so older Worker instances remain compatible.
     deploy: "wrangler d1 migrations apply DB --remote && wrangler deploy",
   },
   devDependencies: { wrangler: wranglerVersion },
   cloudflare: {
     bindings: {
       SIGO_SERVICE_ORIGIN:
-        "这个 Worker 自己的地址，如 `https://sigo-relay.<子域>.workers.dev`。账号 JWT 和 grant 的签发者，电脑按它取验签公钥；不带路径和末尾斜杠。",
+        "Origin of this Worker, e.g. `https://sigo-relay.<subdomain>.workers.dev`. Used as the issuer for account JWTs and grants; computers fetch signing public keys from it. Omit path and trailing slash.",
       SIGO_WEB_ORIGIN:
-        "允许登录的 Sigo Web 地址（只能一个）。用官方 Web 就填官方 Web 的 origin；自己托管 `apps/web` 就填自己的。",
+        "Allowed Sigo Web origin for sign-in (single origin). Use the official Web origin or your own self-hosted `apps/web` origin.",
       BETTER_AUTH_SECRET:
-        "会话与签名钥加密用的随机密钥，至少 32 字节，例如 `openssl rand -base64 32`。更换会让所有会话失效。",
+        "Random secret for encrypting sessions and signing keys (at least 32 bytes, e.g. `openssl rand -base64 32`). Rotating it invalidates all sessions.",
       GITHUB_CLIENT_ID:
-        "GitHub OAuth App 的 Client ID。回调地址填 `<SIGO_SERVICE_ORIGIN>/api/auth/callback/github`。",
-      GITHUB_CLIENT_SECRET: "GitHub OAuth App 的 Client secret。",
+        "GitHub OAuth App Client ID. Set callback URL to `<SIGO_SERVICE_ORIGIN>/api/auth/callback/github`.",
+      GITHUB_CLIENT_SECRET: "GitHub OAuth App Client secret.",
       GOOGLE_CLIENT_ID:
-        "Google OAuth 客户端（Web 应用）的 Client ID。重定向 URI 填 `<SIGO_SERVICE_ORIGIN>/api/auth/callback/google`。不用 Google 登录可留空。",
-      GOOGLE_CLIENT_SECRET: "Google OAuth 客户端的 Client secret。不用 Google 登录可留空。",
+        "Google OAuth Client ID (Web application). Set redirect URI to `<SIGO_SERVICE_ORIGIN>/api/auth/callback/google`. Leave empty if not using Google sign-in.",
+      GOOGLE_CLIENT_SECRET: "Google OAuth Client secret. Leave empty if not using Google sign-in.",
       APPLE_CLIENT_ID:
-        "可选，网页 Sign in with Apple 的 Services ID（需自己的 Apple Developer 账号）。Return URL 填 `<SIGO_SERVICE_ORIGIN>/api/auth/callback/apple`。五项 Apple 配置缺一项就不提供 Apple 登录。",
+        "Optional. Web Sign in with Apple Services ID (requires your own Apple Developer account). Set Return URL to `<SIGO_SERVICE_ORIGIN>/api/auth/callback/apple`. All five Apple values are required to enable Apple sign-in.",
       APPLE_APP_BUNDLE_IDENTIFIER:
-        "可选，你自己的 iOS App bundle id；没有自己的 App 时填与 APPLE_CLIENT_ID 相同的值（未实测）。不要填官方 App 的 bundle id：官方 App 的原生 Apple 登录只对官方服务开放。",
-      APPLE_TEAM_ID: "可选，Apple Developer 的 10 位 Team ID。",
-      APPLE_KEY_ID: "可选，启用 Sign in with Apple 的密钥的 Key ID。",
-      APPLE_PRIVATE_KEY: "可选，该密钥 `.p8` 文件的完整内容（PEM）。",
+        "Optional. Your own iOS app bundle ID; if you do not have your own app, set the same value as APPLE_CLIENT_ID (untested). Do not use the official app bundle ID: native Apple sign-in in the official app is restricted to the official service.",
+      APPLE_TEAM_ID: "Optional. 10-character Apple Developer Team ID.",
+      APPLE_KEY_ID: "Optional. Key ID for the key enabled for Sign in with Apple.",
+      APPLE_PRIVATE_KEY: "Optional. Full contents of the `.p8` key file (PEM).",
     },
   },
 };
 
-const secrets = `# Sigo 自建服务的密钥（部署按钮按这里逐项提示；wrangler secret put 也用这些名字）。
-# GitHub、Google 至少配一个，否则登录页没有登录方式。
+const secrets = `# Secrets for Sigo self-hosted service (prompted by the deploy button; use the same names with wrangler secret put).
+# Configure at least GitHub or Google, otherwise the sign-in page has no provider.
 BETTER_AUTH_SECRET=
 GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
-# 可选：网页 Sign in with Apple，需要你自己的 Apple Developer 账号，五项缺一项就不提供。
+# Optional: Web Sign in with Apple (requires your own Apple Developer account; all five values are required).
 APPLE_CLIENT_ID=
 APPLE_APP_BUNDLE_IDENTIFIER=
 APPLE_TEAM_ID=

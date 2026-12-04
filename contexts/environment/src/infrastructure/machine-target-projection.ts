@@ -477,7 +477,8 @@ export class MachineTargetProjection {
           existing.rawState = "identity_mismatch";
           existing.freshness = "stale";
           existing.since = existing.since ?? now;
-          existing.why = "目标机器永久身份已变化，已拒绝绑定同址新 core。";
+          existing.why =
+            "Remote machine permanent identity changed; refused to bind the new core at the same address.";
           existing.expectedId = boundId;
           existing.actualId = machine.id;
           if (firstMismatch) {

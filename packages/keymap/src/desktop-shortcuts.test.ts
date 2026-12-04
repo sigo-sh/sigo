@@ -1,6 +1,16 @@
 import { expect, test } from "vitest";
 
-import { DESKTOP_DEFAULTS, desktopShortcutBindings } from "./index.ts";
+import {
+  DESKTOP_DEFAULTS,
+  SHORTCUT_ACTIONS,
+  desktopShortcutBindings,
+  keyboardLayoutUnconfirmed,
+  shortcutChordLabel,
+  shortcutScopeLabel,
+  shortcutTriggerLabel,
+  sidebarActionLabel,
+  type ShortcutId,
+} from "./index.ts";
 
 test("桌面三平台逐项声明父规格的默认组合、别名与作用域", () => {
   expect(DESKTOP_DEFAULTS).toEqual({
@@ -91,10 +101,39 @@ test("有效键名区分平台、别名、无绑定和布局无法确认", () =>
   expect(desktopShortcutBindings("settings", "macos", true)).toEqual(["⌘,"]);
   expect(desktopShortcutBindings("settings", "windows", true)).toEqual(["Ctrl+,"]);
   expect(desktopShortcutBindings("settings", "linux", false)).toEqual([]);
-  expect(desktopShortcutBindings("command-palette", "macos", false)).toEqual(["当前布局无法确认"]);
+  expect(desktopShortcutBindings("command-palette", "macos", false)).toEqual([
+    "Keyboard layout unconfirmed",
+  ]);
   expect(desktopShortcutBindings("previous-tab", "macos", false)).toEqual([
-    "当前布局无法确认",
+    "Keyboard layout unconfirmed",
     "⌃⇧Tab",
   ]);
-  expect(desktopShortcutBindings("next-tab", "macos", false)).toEqual(["当前布局无法确认", "⌃Tab"]);
+  expect(desktopShortcutBindings("next-tab", "macos", false)).toEqual([
+    "Keyboard layout unconfirmed",
+    "⌃Tab",
+  ]);
+});
+
+test("shortcut action, scope, sidebar, space, and numpad labels are all English", () => {
+  expect(keyboardLayoutUnconfirmed).toBe("Keyboard layout unconfirmed");
+  expect(sidebarActionLabel(false)).toBe("Collapse sidebar");
+  expect(sidebarActionLabel(true)).toBe("Expand sidebar");
+  expect(shortcutTriggerLabel({ kind: "character", key: " ", modifiers: ["Control"] }, false)).toBe(
+    "Ctrl+Space",
+  );
+  expect(shortcutChordLabel("Meta+NumpadAdd", "macos")).toBe("⌘Numpad +");
+  expect(shortcutChordLabel("Ctrl+Shift+NumpadSubtract", "linux")).toBe("Ctrl+Shift+Numpad -");
+  expect(SHORTCUT_ACTIONS["close-pane"][0]).toBe("Close pane (keep running)");
+  expect(SHORTCUT_ACTIONS["close-tab"][0]).toBe("Close tab (keep running)");
+  expect(SHORTCUT_ACTIONS["end-terminal"][0]).toBe("End terminal");
+  expect(SHORTCUT_ACTIONS["redraw-terminal"][0]).toBe("Redraw terminal");
+
+  for (const id of Object.keys(SHORTCUT_ACTIONS) as ShortcutId[]) {
+    const [label, target, condition] = SHORTCUT_ACTIONS[id];
+    const scope = shortcutScopeLabel(id);
+    for (const text of [label, target, condition, scope]) {
+      expect(text.length).toBeGreaterThan(0);
+      expect(text).not.toMatch(/\p{Script=Han}/u);
+    }
+  }
 });

@@ -210,7 +210,7 @@ export function shortcutChordLabel(chord: string, platform: DesktopPlatform): st
     (/^Key[A-Z]$/.test(name)
       ? name.slice(3)
       : name.startsWith("Numpad")
-        ? `数字键盘 ${{ Add: "+", Subtract: "-" }[name.slice(6)] ?? name.slice(6)}`
+        ? `Numpad ${{ Add: "+", Subtract: "-" }[name.slice(6)] ?? name.slice(6)}`
         : /^[a-z]$/.test(name)
           ? name.toUpperCase()
           : name);
@@ -225,10 +225,10 @@ export function shortcutChordLabel(chord: string, platform: DesktopPlatform): st
 }
 
 export function sidebarActionLabel(collapsed: boolean): string {
-  return collapsed ? "展开侧栏" : "收起侧栏";
+  return collapsed ? "Expand sidebar" : "Collapse sidebar";
 }
 
-export const keyboardLayoutUnconfirmed = "当前布局无法确认";
+export const keyboardLayoutUnconfirmed = "Keyboard layout unconfirmed";
 
 /** 当前布局的有效键名。第一个是主绑定，后续同序为可见别名。 */
 export function desktopShortcutBindings(

@@ -1,0 +1,28 @@
+import { describe, expect, test } from "vitest";
+
+import { coreDisplayName, describeCompanionHolder } from "./contract.ts";
+
+describe("describeCompanionHolder", () => {
+  test("formats desktop and CLI holders in English with an en-US 24-hour timestamp", () => {
+    const startedAt = Date.UTC(2026, 11, 4, 15, 7, 9);
+    const expectedSince = new Date(startedAt).toLocaleString("en-US", { hour12: false });
+
+    const desktop = describeCompanionHolder({ host: "desktop", pid: 4242, startedAt });
+    expect(desktop.headline).toBe("Companion running via desktop app");
+    expect(desktop.detail).toBe(`Desktop app (PID 4242, since ${expectedSince})`);
+    expect(desktop.detail).not.toMatch(/\b(?:AM|PM)\b/i);
+    expect(`${desktop.headline} ${desktop.detail}`).not.toMatch(/\p{Script=Han}/u);
+
+    const cli = describeCompanionHolder({ host: "cli", pid: 9001, startedAt });
+    expect(cli.headline).toBe("Companion running via CLI");
+    expect(cli.detail).toBe(`CLI (PID 9001, since ${expectedSince})`);
+    expect(`${cli.headline} ${cli.detail}`).not.toMatch(/\p{Script=Han}/u);
+  });
+});
+
+describe("coreDisplayName", () => {
+  test("labels default.sock as Default core and preserves custom socket names", () => {
+    expect(coreDisplayName("/run/user/1000/herdr-core/default.sock")).toBe("Default core");
+    expect(coreDisplayName("/tmp/herdr-core/dev-core.sock")).toBe("dev-core");
+  });
+});

@@ -42,18 +42,19 @@ export const companionHostStateSchema: z.ZodDiscriminatedUnion<
 export type CompanionHostState = z.infer<typeof companionHostStateSchema>;
 
 /**
- * 持有者的展示文案：`headline` 是一行状态（托盘、设置页标题），`detail` 是带进程号与启动时间的描述
- * （`sigo status`、启动被拒、设置页说明）。
+ * Display copy for a Companion holder: `headline` is a single-line status (tray, settings heading),
+ * and `detail` includes the PID and start time (`sigo status`, startup refusal, settings details).
  */
 export function describeCompanionHolder({ host, pid, startedAt }: CompanionHolder): {
   headline: string;
   detail: string;
 } {
-  const place = host === "desktop" ? "桌面 App" : "命令行";
-  const since = new Date(startedAt).toLocaleString("zh-CN", { hour12: false });
+  const headlinePlace = host === "desktop" ? "desktop app" : "CLI";
+  const detailPlace = host === "desktop" ? "Desktop app" : "CLI";
+  const since = new Date(startedAt).toLocaleString("en-US", { hour12: false });
   return {
-    headline: `Companion 由${place}运行`,
-    detail: `${place}（进程 ${pid}，${since} 起）`,
+    headline: `Companion running via ${headlinePlace}`,
+    detail: `${detailPlace} (PID ${pid}, since ${since})`,
   };
 }
 
@@ -155,7 +156,7 @@ export function coreDisplayName(socket: string): string {
       .split("/")
       .at(-1)
       ?.replace(/\.sock$/, "") || socket;
-  return name === "default" ? "默认 core" : name;
+  return name === "default" ? "Default core" : name;
 }
 
 const repositoryPath = z.string().min(1).max(MAX_CORE_SOCKET_PATH);

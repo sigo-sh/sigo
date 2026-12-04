@@ -115,7 +115,7 @@ async function typeUntilProbed(window: Page, text: string) {
     .toContain(hex(text));
 }
 
-test("命令行 Companion 先运行：桌面直接连上它照常查看与输入，命令行退出后桌面接手托管并重连 @desktop", async ({
+test("CLI Companion running first: desktop connects to it, then takes over hosting after CLI exits @desktop", async ({
   page,
 }) => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
@@ -154,25 +154,25 @@ test("命令行 Companion 先运行：桌面直接连上它照常查看与输入
   await expect(window.getByRole("region", { name: "终端画面" })).toBeVisible({ timeout: 20_000 });
   await typeUntilProbed(window, "A");
 
-  // 托盘与「账号与设备」页写明 Companion 由命令行运行，带它的进程号。
-  await expect.poll(() => trayStatus(app!)).toBe("Companion 由命令行运行");
+  // Tray and settings show Companion running via CLI with its PID.
+  await expect.poll(() => trayStatus(app!)).toBe("Companion running via CLI");
   await window.evaluate(() => Reflect.set(globalThis, "sigoCliMarker", true));
   await window.getByRole("link", { name: "账号与设备" }).click();
   const hosting = window.getByRole("region", { name: "Companion" });
   await expect(hosting).toContainText("Companion 由命令行运行");
-  await expect(hosting).toContainText(`进程 ${cli.pid}`);
+  await expect(hosting).toContainText(`PID ${cli.pid}`);
 
-  // 全程只有命令行这一个 Companion：桌面从没起过托管进程，锁仍归命令行；Web 每次刷新都在线，不来回跳。
+  // Single Companion throughout: desktop never forks a host, lock stays with CLI.
   for (let sample = 0; sample < 3; sample++) {
     expect(await companionPids(app)).toEqual([]);
     expect(await utilityForks(app)).toBe(0);
-    expect(runStatus(env).output).toContain(`Companion 正在运行：命令行（进程 ${cli.pid}，`);
+    expect(runStatus(env).output).toContain(`Companion is running: CLI (PID ${cli.pid},`);
     await page.reload();
     await expectOnline(page);
     await page.waitForTimeout(1_000);
   }
 
-  // 回到终端页，停掉命令行：桌面接手托管，锁归桌面，窗格自动重连，输入照常落到探针，页面不重载。
+  // Return to terminal, stop CLI: desktop takes over hosting and reconnects without reload.
   await window.goBack();
   await expect(window.getByRole("region", { name: "终端画面" })).toBeVisible();
   await cli.stop();
@@ -181,19 +181,21 @@ test("命令行 Companion 先运行：桌面直接连上它照常查看与输入
   const [desktopCompanion] = await companionPids(app);
   await expect
     .poll(() => runStatus(env).output, { timeout: 15_000 })
-    .toContain(`Companion 正在运行：桌面 App（进程 ${desktopCompanion}，`);
+    .toContain(`Companion is running: Desktop app (PID ${desktopCompanion},`);
   await typeUntilProbed(window, "B");
   expect(await window.evaluate(() => Reflect.get(globalThis, "sigoCliMarker"))).toBe(true);
   expect(new URL(window.url()).pathname).toBe(path);
   await expect(window.getByRole("region", { name: "连不上本机 core" })).toHaveCount(0);
-  await expect.poll(() => trayStatus(app!), { timeout: 15_000 }).not.toBe("Companion 由命令行运行");
+  await expect
+    .poll(() => trayStatus(app!), { timeout: 15_000 })
+    .not.toBe("Companion running via CLI");
   await expect(async () => {
     await page.reload();
     await expectOnline(page);
   }).toPass({ timeout: 30_000 });
 });
 
-test("桌面先托管 Companion：命令行报错退出，sigo status 显示持有者是桌面 App @desktop", async () => {
+test("Desktop hosts Companion first: CLI exits with error and sigo status reports Desktop app holder @desktop", async () => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
   test.setTimeout(60_000);
   root = mkdtempSync("/tmp/hbdb-");
@@ -211,10 +213,10 @@ test("桌面先托管 Companion：命令行报错退出，sigo status 显示持�
   const second = runCompanionToExit(env);
   expect(second.code).not.toBe(0);
   expect(second.output).toContain(
-    `这台电脑上已有 Companion 在运行：桌面 App（进程 ${desktopCompanion}，`,
+    `Companion is already running on this computer: Desktop app (PID ${desktopCompanion},`,
   );
   expect(runStatus(env).output).toContain(
-    `Companion 正在运行：桌面 App（进程 ${desktopCompanion}，`,
+    `Companion is running: Desktop app (PID ${desktopCompanion},`,
   );
   // 命令行被挡下后，桌面托管不受影响。
   expect(await companionPids(app)).toEqual([desktopCompanion]);

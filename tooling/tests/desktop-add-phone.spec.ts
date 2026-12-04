@@ -71,8 +71,8 @@ test("桌面「添加手机」：扫码一步登录并信任（开着需批准�
   );
   await expect(dialog.getByRole("status")).toHaveText("iPhone 17 Pro 已连接", { timeout: 10_000 });
   const listed = runDevices(env).output;
-  expect(listed).toMatch(/iPhone 17 Pro\s+手机\s+扫码添加/);
-  expect(listed).not.toContain("等待批准");
+  expect(listed).toMatch(/iPhone 17 Pro\s+phone\s+QR code added/);
+  expect(listed).not.toContain("Waiting for approval");
 
   // 同一张码再扫：登录凭据和 ticket 都已用掉。
   const second = nodePhone({

@@ -21,7 +21,7 @@ export class TerminalUnavailable extends Error {}
 /** 观察流断了但终端仍在运行（core 连接或单窗格流中断）：调用方按连接断开处理、可重连，不当作终端结束。 */
 export class TerminalStreamLost extends Error {
   constructor() {
-    super("终端观察流中断");
+    super("Terminal observation stream interrupted");
     this.name = "TerminalStreamLost";
   }
 }

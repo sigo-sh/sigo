@@ -49,12 +49,12 @@ try {
   const drift = [...after].filter(([path, text]) => before.get(path) !== text);
   if (drift.length) {
     console.error(
-      "D1 schema 与 apps/relay/migrations 不一致，请运行 `pnpm --filter @sigo/relay-worker db:generate` 并提交：",
+      "D1 schema is out of sync with apps/relay/migrations. Run `pnpm --filter @sigo/relay-worker db:generate` and commit the changes:",
     );
     for (const [path] of drift) console.error(`  ${path}`);
     process.exit(1);
   }
-  console.log("D1 migrations 与 schema 一致。");
+  console.log("D1 migrations match the schema.");
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

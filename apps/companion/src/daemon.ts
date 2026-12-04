@@ -143,11 +143,12 @@ async function signEnvironmentMessage(
   return Buffer.from(signature).toString("base64url");
 }
 
-/** 「账号已解除」提示：云端不再为任何设备签凭据，环境上已信任的设备由用户自己决定去留。 */
+/** Notice shown when this computer is unlinked from its account; trusted devices remain local. */
 export function unlinkedNotice(service: string, trustedDevices: number): string {
+  const deviceCount = `${trustedDevices} trusted ${trustedDevices === 1 ? "device" : "devices"}`;
   return [
-    `账号已解除：这台电脑已不在 ${service} 的账号里，账号不会再为任何设备签发访问凭据。`,
-    `已信任的 ${trustedDevices} 台设备仍能访问这台电脑；不再需要时在设备列表里撤销，或运行 sigo login 挂到新账号。`,
+    `Account unlinked: this computer is no longer linked to an account on ${service}, and the account will no longer issue access grants.`,
+    `${deviceCount} can still access this computer; revoke them in the device list if no longer needed, or run sigo login to link a new account.`,
   ].join("\n");
 }
 

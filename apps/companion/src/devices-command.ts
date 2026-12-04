@@ -2,47 +2,46 @@ import type { DeviceKind, PendingApproval, TrustedDevice } from "@sigo/access/co
 import { Access, MIN_DEVICE_PREFIX, type NewDevice } from "@sigo/access/server";
 import { PUSH_REGISTRATION_CASCADE } from "@sigo/notifications/server";
 
-// `sigo devices`：环境本机查看能访问这台电脑的设备，对「新设备已连接」选「是我」或撤销，
-// 核对码一致后批准或拒绝新设备的访问请求，开关「新设备需批准」，以及解除误撤销或误拒绝。
-// 本机持有状态目录即为所有者，不需要设备证明；撤销、批准与 Web 上的同一事务语义，撤销时删除推送登记。
+// `sigo devices`: inspect devices that can access this computer, confirm or revoke newly connected
+// devices, approve or deny pending requests after matching verification codes, toggle new-device
+// approval, and restore accidentally revoked or denied devices.
 
 const KIND_LABELS: Record<DeviceKind, string> = {
-  phone: "手机",
-  tablet: "平板",
-  computer: "电脑",
-  browser: "浏览器",
+  phone: "phone",
+  tablet: "tablet",
+  computer: "computer",
+  browser: "browser",
 };
 const SHORT_ID = 12;
 const USAGE =
-  "用法：sigo devices [confirm <设备> | revoke <设备> | restore <设备> | approve <设备> | deny <设备> | approval on|off]";
+  "Usage: sigo devices [confirm <device> | revoke <device> | restore <device> | approve <device> | deny <device> | approval on|off]";
 
 function kindLabel(kind: DeviceKind | null) {
-  return kind ? KIND_LABELS[kind] : "设备";
+  return kind ? KIND_LABELS[kind] : "device";
 }
 
 function day(at: number) {
-  const date = new Date(at);
-  return `${date.getMonth() + 1} 月 ${date.getDate()} 日`;
+  return new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
 function ago(at: number, now: number) {
   const minutes = Math.floor((now - at) / 60_000);
-  if (minutes < 2) return "刚刚";
-  if (minutes < 60) return `${minutes} 分钟前`;
+  if (minutes < 2) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} 小时前`;
-  return `${Math.floor(hours / 24)} 天前`;
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
 }
 
 function describe(device: Omit<TrustedDevice, "online">, now: number) {
-  const via = device.addedVia === "ticket" ? "扫码添加" : "账号登录";
+  const via = device.addedVia === "ticket" ? "QR code added" : "Account sign-in";
   return [
     device.id.slice(0, SHORT_ID),
-    device.name ?? "未命名设备",
+    device.name ?? "Unnamed device",
     kindLabel(device.kind),
     device.addedAt === null ? via : `${via} · ${day(device.addedAt)}`,
-    device.lastActiveAt === null ? "尚未活跃" : `最近活跃 ${ago(device.lastActiveAt, now)}`,
-    ...(device.confirmed ? [] : ["新设备，待确认"]),
+    device.lastActiveAt === null ? "Never active" : `Last active ${ago(device.lastActiveAt, now)}`,
+    ...(device.confirmed ? [] : ["New device, unconfirmed"]),
   ].join("  ");
 }
 
@@ -50,30 +49,30 @@ function describeRequest(request: PendingApproval, now: number) {
   const minutes = Math.max(1, Math.ceil((request.expiresAt - now) / 60_000));
   return [
     request.deviceId.slice(0, SHORT_ID),
-    request.name ?? "未命名设备",
+    request.name ?? "Unnamed device",
     kindLabel(request.kind),
-    `核对码 ${request.code}`,
-    `${minutes} 分钟后失效`,
+    `Verification code ${request.code}`,
+    `expires in ${minutes} min`,
   ].join("  ");
 }
 
-/** 守护进程在「新设备需批准」时收到请求后打印的本机提示。 */
+/** Local daemon notice printed when a device requests access under new-device approval. */
 export function approvalRequestNotice(request: PendingApproval): string {
   const short = request.deviceId.slice(0, SHORT_ID);
-  const name = request.name ? `${request.name}（${kindLabel(request.kind)}）` : "一台未命名设备";
+  const name = request.name ? `${request.name} (${kindLabel(request.kind)})` : "An unnamed device";
   return [
-    `${name}请求访问这台电脑，核对码 ${request.code}（10 分钟内有效）。`,
-    `和设备上显示的码一致就运行 sigo devices approve ${short}；不是你运行 sigo devices deny ${short}。`,
+    `${name} is requesting access to this computer. Verification code: ${request.code} (valid for 10 min).`,
+    `If the code matches the device, run sigo devices approve ${short}; otherwise run sigo devices deny ${short}.`,
   ].join("\n");
 }
 
-/** 守护进程在新设备首次经账号接入时打印的本机提示。 */
+/** Local daemon notice printed when a new device first connects via the account. */
 export function newDeviceNotice({ id, label }: NewDevice): string {
   const short = id.slice(0, SHORT_ID);
-  const name = label ? `${label.name}（${kindLabel(label.kind)}）` : "一台未命名设备";
+  const name = label ? `${label.name} (${kindLabel(label.kind)})` : "An unnamed device";
   return [
-    `新设备已连接：${name}刚通过你的账号连上这台电脑。`,
-    `是你就运行 sigo devices confirm ${short}；不是你运行 sigo devices revoke ${short} 立即撤销。`,
+    `New device connected: ${name} just connected to this computer through your account.`,
+    `If that's you, run sigo devices confirm ${short}; if not, run sigo devices revoke ${short} immediately.`,
   ].join("\n");
 }
 
@@ -81,49 +80,55 @@ function list(access: Access): number {
   const now = Date.now();
   const policy = access.policy();
   console.log(
-    `新设备需批准：${policy === "approve" ? "开启" : "关闭"}（sigo devices approval on|off）`,
+    `New-device approval: ${policy === "approve" ? "on" : "off"} (sigo devices approval on|off)`,
   );
   const requests = access.pendingApprovals();
   if (requests.length) {
-    console.log(`等待批准（${requests.length} 台），核对码与设备上显示的一致才批准：`);
+    console.log(
+      `Waiting for approval (${requests.length}); approve only if the verification code matches the device:`,
+    );
     for (const request of requests) console.log(`  ${describeRequest(request, now)}`);
   }
   const devices = access.listDevices();
   if (devices.length === 0) {
-    console.log("还没有设备能访问这台电脑。登录同一账号的设备打开这台电脑后会出现在这里。");
+    console.log(
+      "No devices can access this computer yet. Devices signed in to the same account will appear here after opening this computer.",
+    );
   } else {
-    console.log(`能访问这台电脑的设备（${devices.length} 台）：`);
+    console.log(`Devices that can access this computer (${devices.length}):`);
     for (const device of devices) console.log(`  ${describe(device, now)}`);
   }
   const revoked = access.revokedDevices();
   if (revoked.length) {
     console.log(
-      `已撤销或拒绝（${revoked.length} 台），账号不能让它们再接入；误操作时运行 sigo devices restore <设备>：`,
+      `Revoked or denied (${revoked.length}); your account cannot authorize them again. Run sigo devices restore <device> to undo:`,
     );
     for (const { id, revokedAt } of revoked)
-      console.log(`  ${id.slice(0, SHORT_ID)}  ${day(revokedAt)}撤销`);
+      console.log(`  ${id.slice(0, SHORT_ID)}  Revoked ${day(revokedAt)}`);
   }
   return 0;
 }
 
-/** 解除撤销：设备之后能再经账号接入，开着「新设备需批准」时仍要核对码。 */
+/** Restore a revoked or denied device so it can connect via the account again. */
 function restore(access: Access, target: string): number {
   const match = access.findRevokedDevice(target);
   if (match === "ambiguous") {
-    console.error(`有多台撤销过的设备以 ${target} 开头，请多输入几位。`);
+    console.error(`Multiple revoked devices start with ${target}. Enter more characters.`);
     return 1;
   }
   if (match === "not_found") {
     console.error(
-      `没有找到撤销过的设备 ${target}（至少输入 ${MIN_DEVICE_PREFIX} 位）。运行 sigo devices 查看。`,
+      `No revoked device matching ${target} (enter at least ${MIN_DEVICE_PREFIX} characters). Run sigo devices to list them.`,
     );
     return 1;
   }
   access.restoreLocalDevice(match.id);
   console.log(
-    `已解除撤销 ${match.id.slice(0, SHORT_ID)}：它可以再登录你的账号打开这台电脑${
-      access.policy() === "approve" ? "，核对码一致并批准后才能访问" : ""
-    }。`,
+    `Restored ${match.id.slice(0, SHORT_ID)}: it can sign in to your account to open this computer again${
+      access.policy() === "approve"
+        ? ", after matching the verification code and being approved"
+        : ""
+    }.`,
   );
   return 0;
 }
@@ -136,8 +141,8 @@ function changePolicy(access: Access, value: string | undefined): number {
   access.setLocalPolicy(value === "on" ? "approve" : "trust");
   console.log(
     value === "on"
-      ? "已开启「新设备需批准」：登录你账号的新设备要核对码、经批准后才能连接。"
-      : "已关闭「新设备需批准」：登录你账号的新设备可以直接连接，这台电脑会提示「新设备已连接」。",
+      ? "New-device approval enabled: new devices signed in to your account must match a verification code and be approved before connecting."
+      : 'New-device approval disabled: new devices signed in to your account can connect directly, and this computer will show a "New device connected" notice.',
   );
   return 0;
 }
@@ -145,31 +150,35 @@ function changePolicy(access: Access, value: string | undefined): number {
 function decide(access: Access, action: "approve" | "deny", target: string): number {
   const match = access.findLocalApproval(target);
   if (match === "ambiguous") {
-    console.error(`有多个请求以 ${target} 开头，请多输入几位。`);
+    console.error(`Multiple pending requests start with ${target}. Enter more characters.`);
     return 1;
   }
   if (match === "not_found") {
     console.error(
-      `没有找到等待批准的设备 ${target}（请求可能已过期或已处理，至少输入 ${MIN_DEVICE_PREFIX} 位）。运行 sigo devices 查看。`,
+      `No pending device matching ${target} (the request may have expired or already been handled; enter at least ${MIN_DEVICE_PREFIX} characters). Run sigo devices to list them.`,
     );
     return 1;
   }
   const { request } = match;
-  const name = request.name ?? "未命名设备";
+  const name = request.name ?? "Unnamed device";
   if (action === "approve") {
     if (!access.approveLocal(request.deviceId)) {
-      console.error(`${name} 的请求已过期，请让设备重新请求后再核对。`);
+      console.error(
+        `Request from ${name} has expired. Ask the device to request access again and verify the new code.`,
+      );
       return 1;
     }
-    console.log(`已批准 ${name}：它现在能访问这台电脑。`);
+    console.log(`Approved ${name}: it can now access this computer.`);
     return 0;
   }
   access.denyLocal(request.deviceId);
-  console.log(`已拒绝 ${name}：它不能访问这台电脑，账号也不能再让它接入。`);
+  console.log(
+    `Denied ${name}: it cannot access this computer, and your account cannot authorize it again.`,
+  );
   return 0;
 }
 
-/** 执行 `sigo devices …`，返回进程退出码。 */
+/** Execute `sigo devices ...` and return the process exit code. */
 export function runDevicesCommand(stateDirectory: string, args: readonly string[]): number {
   const [action, target, ...rest] = args;
   const access = new Access(stateDirectory, undefined, [PUSH_REGISTRATION_CASCADE]);
@@ -193,26 +202,26 @@ export function runDevicesCommand(stateDirectory: string, args: readonly string[
 function confirmOrRevoke(access: Access, action: "confirm" | "revoke", target: string): number {
   const match = access.findLocalDevice(target);
   if (match === "ambiguous") {
-    console.error(`有多台设备以 ${target} 开头，请多输入几位。`);
+    console.error(`Multiple devices start with ${target}. Enter more characters.`);
     return 1;
   }
   if (match === "not_found") {
     console.error(
-      `没有找到设备 ${target}（至少输入 ${MIN_DEVICE_PREFIX} 位）。运行 sigo devices 查看。`,
+      `No device matching ${target} (enter at least ${MIN_DEVICE_PREFIX} characters). Run sigo devices to list them.`,
     );
     return 1;
   }
   const { device } = match;
-  const name = device.name ?? "未命名设备";
+  const name = device.name ?? "Unnamed device";
   if (action === "confirm") {
     access.confirmLocalDevice(device.id);
-    console.log(`已确认 ${name} 是你的设备。`);
+    console.log(`Confirmed ${name} as your device.`);
     return 0;
   }
-  // 同一事务删会话、设备与推送登记。
+  // Delete sessions, device record, and push registration in one transaction.
   access.revokeLocalDevice(device.id);
   console.log(
-    `已撤销 ${name}：它在这台电脑上的会话已断开，账号也不能再让它重新接入（误撤销时运行 sigo devices restore 解除）。`,
+    `Revoked ${name}: its active sessions on this computer were terminated, and your account cannot authorize it again (run sigo devices restore to undo).`,
   );
   return 0;
 }

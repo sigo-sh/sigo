@@ -18,7 +18,7 @@ test("主动试按只显示当前一次结果，失焦清空且不保存", () =>
     const area = screen.getByRole("button", { name: "试按区域" });
     expect(area).toHaveFocus();
     fireEvent.keyDown(area, { key: "F", code: "KeyF", ctrlKey: true, shiftKey: true });
-    expect(screen.getByRole("status")).toHaveTextContent("搜索终端");
+    expect(screen.getByRole("status")).toHaveTextContent("Search terminal");
     expect(screen.getByRole("status")).toHaveTextContent("当前不可用");
     act(() => screen.getByRole("button", { name: "关闭试按" }).focus());
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
@@ -66,13 +66,13 @@ test("桌面可信布局的 Command+B 只读识别侧栏动作", async () => {
     const area = screen.getByRole("button", { name: "试按区域" });
     area.focus();
     fireEvent.keyDown(area, { key: "b", code: "KeyB", metaKey: true });
-    expect(screen.getByRole("status")).toHaveTextContent("收起侧栏");
+    expect(screen.getByRole("status")).toHaveTextContent("Collapse sidebar");
     expect(screen.getByRole("status")).toHaveTextContent("当前不可用");
     fireEvent.keyDown(area, { key: "{", code: "BracketLeft", metaKey: true, shiftKey: true });
-    expect(screen.getByRole("status")).toHaveTextContent("上一个标签");
+    expect(screen.getByRole("status")).toHaveTextContent("Previous tab");
     expect(screen.getByRole("status")).toHaveTextContent("当前不可用");
     fireEvent.keyDown(area, { key: "Tab", code: "Tab", ctrlKey: true });
-    expect(screen.getByRole("status")).toHaveTextContent("下一个标签");
+    expect(screen.getByRole("status")).toHaveTextContent("Next tab");
   } finally {
     stop();
     Reflect.deleteProperty(navigator, "keyboard");
@@ -95,7 +95,7 @@ test("Web 页面查找在工作台归浏览器，在终端归可执行应用动�
     fireEvent.click(screen.getByRole("button", { name: "试按快捷键" }));
     const area = screen.getByRole("button", { name: "试按区域" });
     fireEvent.keyDown(area, { key: "f", code: "KeyF", metaKey: true });
-    expect(screen.getByRole("status")).toHaveTextContent("应用：搜索终端");
+    expect(screen.getByRole("status")).toHaveTextContent("应用：Search terminal");
     expect(screen.getByRole("status")).toHaveTextContent("当前可执行");
     fireEvent.change(screen.getByLabelText("预览上下文"), { target: { value: "workbench" } });
     act(() => area.focus());
@@ -124,7 +124,7 @@ test("Chromium 拆分不可用时不推断终端输入已交给浏览器", () =>
     const area = screen.getByRole("button", { name: "试按区域" });
     const chord = { key: "O", code: "KeyO", ctrlKey: true, shiftKey: true };
     fireEvent.keyDown(area, chord);
-    expect(screen.getByRole("status")).toHaveTextContent("应用：向右拆分");
+    expect(screen.getByRole("status")).toHaveTextContent("应用：Split right");
     expect(screen.getByRole("status")).toHaveTextContent("当前不可用；未消费，后续归属未确认");
     expect(screen.getByRole("status")).not.toHaveTextContent("书签管理器");
     fireEvent.change(screen.getByLabelText("预览上下文"), { target: { value: "workbench" } });

@@ -23,7 +23,7 @@ async function closeDesktop(app: Awaited<ReturnType<typeof launchDesktop>> | und
   console.log("清理：应用已退出");
 }
 
-test("桌面窗格字号菜单可用键盘进入，字号快捷键只调整终端 @desktop", async () => {
+test("Desktop pane font menu is keyboard accessible and font shortcuts resize only the terminal @desktop", async () => {
   const testInfo = test.info();
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" ||
@@ -114,7 +114,7 @@ test("桌面窗格字号菜单可用键盘进入，字号快捷键只调整终�
       expect(await zoom()).toBe(previousZoom);
       await trigger.click();
       await submenu.hover();
-      const increase = page.getByRole("menuitem", { name: "增大终端字号" });
+      const increase = page.getByRole("menuitem", { name: "Increase terminal font size" });
       await expect(increase).toBeDisabled();
       await expect(page.getByRole("menuitemradio", { name: "20 px", exact: true })).toBeChecked();
       await page.screenshot({ path: testInfo.outputPath("font-boundary-20.png") });
@@ -126,7 +126,9 @@ test("桌面窗格字号菜单可用键盘进入，字号快捷键只调整终�
       expect(await zoom()).toBe(previousZoom);
       await trigger.click();
       await submenu.hover();
-      await expect(page.getByRole("menuitem", { name: "减小终端字号" })).toBeDisabled();
+      await expect(
+        page.getByRole("menuitem", { name: "Decrease terminal font size" }),
+      ).toBeDisabled();
       await page.screenshot({ path: testInfo.outputPath("font-boundary-10.png") });
       await page.keyboard.press("Escape");
       await terminal.focus();
@@ -216,9 +218,9 @@ test("桌面窗格字号菜单可用键盘进入，字号快捷键只调整终�
         }),
       );
       expect(menu).toEqual([
-        ["实际大小", null],
-        ["放大", null],
-        ["缩小", null],
+        ["Actual Size", null],
+        ["Zoom In", null],
+        ["Zoom Out", null],
       ]);
       const beforeClick = await zoom();
       await desktop.evaluate(({ Menu }) =>
@@ -241,7 +243,7 @@ test("桌面窗格字号菜单可用键盘进入，字号快捷键只调整终�
   }
 });
 
-test("桌面主屏增强键盘时仍可本地翻页，备用屏收到协商后的真实按键 @desktop", async () => {
+test("Desktop enhanced keyboard still scrolls locally on primary screen and sends negotiated keys on alt screen @desktop", async () => {
   const testInfo = test.info();
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" ||
@@ -367,9 +369,9 @@ test("桌面主屏增强键盘时仍可本地翻页，备用屏收到协商后�
       url.searchParams.set("settings", "keyboard");
       await page.goto(url.href);
       const settings = page.getByRole("dialog", { name: "设置" });
-      await settings.getByRole("searchbox", { name: "搜索动作、按键或作用域" }).fill("设置");
-      await settings.getByRole("button", { name: "编辑设置的快捷键", exact: true }).click();
-      const editor = settings.getByRole("region", { name: "编辑设置的快捷键" });
+      await settings.getByRole("searchbox", { name: "搜索动作、按键或作用域" }).fill("Settings");
+      await settings.getByRole("button", { name: "编辑Settings的快捷键", exact: true }).click();
+      const editor = settings.getByRole("region", { name: "编辑Settings的快捷键" });
       await editor.getByLabel("作用域").selectOption("workbench");
       await editor.getByRole("button", { name: "录制组合" }).press("Enter");
       await nativeKey(desktop, "PageUp", ["meta"]);

@@ -9,7 +9,7 @@ import { nativeKey } from "./desktop-keyboard.ts";
 
 for (const enhanced of [false, true]) {
   const mode = enhanced ? "kitty" : "legacy";
-  test(`桌面同机 Ctrl+V 按 ${mode} 键盘模式写入真实 PTY @desktop @image-paste-desktop`, async () => {
+  test(`Desktop local Ctrl+V writes to real PTY in ${mode} keyboard mode @desktop @image-paste-desktop`, async () => {
     test.skip(
       process.env.SIGO_TEST_DESKTOP !== "1" ||
         !process.env.SIGO_TEST_HC ||
@@ -77,7 +77,7 @@ for (const enhanced of [false, true]) {
   });
 }
 
-test("目录归为本机但 Host 先经机器别名 attach 时不透传 Ctrl+V @desktop", async () => {
+test("Does not pass through Ctrl+V when directory is local but host attached via machine alias @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" ||
       process.platform !== "darwin" ||

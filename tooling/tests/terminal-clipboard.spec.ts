@@ -302,7 +302,7 @@ async function chooseNativePaste(app: Awaited<ReturnType<typeof launchDesktop>>)
   });
 }
 
-test("桌面终端菜单从系统剪贴板粘贴一次 @desktop", async () => {
+test("Desktop Terminal menu pastes from system clipboard once @desktop", async () => {
   test.skip(!hc || process.env.SIGO_TEST_DESKTOP !== "1", "需要 Electron 图形会话和隔离 hc");
   test.skip(
     process.env.SIGO_TEST_SYSTEM_CLIPBOARD !== "1",
@@ -358,7 +358,7 @@ test("桌面终端菜单从系统剪贴板粘贴一次 @desktop", async () => {
   });
 });
 
-test("桌面剪贴板替身经原生菜单只投递一次，拒绝经 IPC 返回 @desktop", async () => {
+test("Desktop clipboard stub delivers once via native menu and returns rejections over IPC @desktop", async () => {
   test.skip(!hc || process.env.SIGO_TEST_DESKTOP !== "1", "需要 Electron 图形会话和隔离 hc");
   await withNativeClipboardProbe(async (app, page, probe) => {
     // 只替换此 Electron 主进程的原生剪贴板边界，系统剪贴板不参与。
@@ -605,7 +605,7 @@ for (const action of ["后续输入", "切换窗格", "终端实例替换"]) {
   });
 }
 
-test("桌面原生菜单和系统快捷键读取位图与复制的图片文件 @desktop @image-paste-desktop", async () => {
+test("Desktop native menu and system shortcut read bitmap and copied image file @desktop @image-paste-desktop", async () => {
   test.skip(!hc || process.env.SIGO_TEST_DESKTOP !== "1", "需要 Electron 图形会话和隔离 hc");
   await withNativeClipboardProbe(async (app, page, probe, core, root) => {
     const src = join(root, "复制的 图片.png");

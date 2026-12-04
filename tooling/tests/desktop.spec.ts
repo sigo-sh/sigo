@@ -152,8 +152,8 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
           ),
         )
         .toEqual([
-          ["命令面板  ⇧⌘P", null],
-          ["收起侧栏  ⌘B", null],
+          ["Command palette  ⇧⌘P", null],
+          ["Collapse sidebar  ⌘B", null],
         ]);
     }
 
@@ -187,13 +187,13 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await page.getByRole("button", { name: "关闭设置" }).click();
     await expect(terminal()).toBeVisible();
 
-    // 收起后标签栏左侧出现展开按钮，刷新（重启后）保持。
+    // Collapsing shows the expand button on the left of the tab bar and persists across reload.
     const sidebar = page.getByRole("complementary", { name: "侧栏" });
-    await sidebar.getByRole("button", { name: "收起侧栏" }).click();
+    await sidebar.getByRole("button", { name: "Collapse sidebar" }).click();
     await expect(sidebar).toBeHidden();
-    const expand = page.getByRole("button", { name: "展开侧栏" });
+    const expand = page.getByRole("button", { name: "Expand sidebar" });
     await expect(expand).toBeVisible();
-    // 收起后网格列宽在下一帧布局后才生效（基线上同样偶发量到 264px），按框位置轮询。
+    // Wait for the grid column width to settle on the next frame after collapsing.
     await expect
       .poll(() => box(page.getByRole("region", { name: "标签栏" })))
       .toMatchObject({ x: 0, width: viewport.width });
@@ -206,9 +206,9 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     ).toBe(true);
     const layoutProbe = await installApiProbe(page);
     await page.reload();
-    await expect(page.getByRole("button", { name: "展开侧栏" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
     await expect(sidebar).toBeHidden();
-    await page.getByRole("button", { name: "展开侧栏" }).click();
+    await page.getByRole("button", { name: "Expand sidebar" }).click();
     await expect(sidebar).toBeVisible();
     // 终端有焦点时 ⌘B 也生效。
     await page.getByRole("link", { name: "desktop-probe", exact: true }).click();

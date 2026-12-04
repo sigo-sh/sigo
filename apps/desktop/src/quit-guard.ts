@@ -8,9 +8,9 @@ import { app, dialog, powerMonitor, type BrowserWindow } from "electron";
 async function confirmQuit(): Promise<boolean> {
   const { response } = await dialog.showMessageBox({
     type: "warning",
-    message: "退出 Sigo？",
-    detail: "退出后手机将无法连接这台电脑。",
-    buttons: ["退出", "取消"],
+    message: "Quit Sigo?",
+    detail: "Your phone will not be able to connect to this computer after quitting.",
+    buttons: ["Quit", "Cancel"],
     defaultId: 0,
     cancelId: 1,
   });

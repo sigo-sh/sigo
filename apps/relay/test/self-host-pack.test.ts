@@ -72,9 +72,17 @@ describe("自建一体包", () => {
       "APPLE_KEY_ID",
       "APPLE_PRIVATE_KEY",
     ]);
-    const { cloudflare } = json("package.json") as {
+    const { description, cloudflare } = json("package.json") as {
+      description: string;
       cloudflare: { bindings: Record<string, string> };
     };
+    const han = /\p{Script=Han}/u;
+    assert.doesNotMatch(description, han);
+    assert.doesNotMatch(readFileSync(join(out, ".dev.vars.example"), "utf8"), han);
+    for (const [key, text] of Object.entries(cloudflare.bindings)) {
+      assert.ok(text.length > 0, `binding ${key} must have a description`);
+      assert.doesNotMatch(text, han, `binding ${key} description must be English`);
+    }
     assert.deepEqual(Object.keys(cloudflare.bindings).toSorted(), [
       "APPLE_APP_BUNDLE_IDENTIFIER",
       "APPLE_CLIENT_ID",

@@ -401,13 +401,14 @@ describe("groupSpaces", () => {
 });
 
 describe("machineStatusText", () => {
-  test("按 core 的状态词给文案，断开时写明分钟数", () => {
-    expect(machineStatusText({ state: "connected", since: null })).toBe("在线");
-    expect(machineStatusText({ state: "connecting", since: null })).toBe("正在重连…");
-    expect(machineStatusText({ state: "needs_login", since: null })).toBe("需要重新登录");
-    expect(machineStatusText({ state: "unreachable", since: null })).toBe("已断开");
+  test("formats machine target connection states in English with disconnect minutes", () => {
+    expect(machineStatusText({ state: "connected", since: null })).toBe("Online");
+    expect(machineStatusText({ state: "connecting", since: null })).toBe("Reconnecting…");
+    expect(machineStatusText({ state: "needs_login", since: null })).toBe("Sign in again");
+    expect(machineStatusText({ state: "identity_mismatch", since: null })).toBe("Identity changed");
+    expect(machineStatusText({ state: "unreachable", since: null })).toBe("Disconnected");
     expect(machineStatusText({ state: "unreachable", since: 1_000 }, 1_000 + 3 * 60_000)).toBe(
-      "已断开 3 分钟",
+      "Disconnected 3 min",
     );
   });
 });

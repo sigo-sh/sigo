@@ -111,7 +111,7 @@ export function shortcutTriggerLabel(trigger: ShortcutTrigger, apple: boolean): 
     trigger.kind === "physical"
       ? trigger.code
       : trigger.key === " "
-        ? "空格"
+        ? "Space"
         : trigger.kind === "character" && /^[a-z]$/.test(trigger.key)
           ? trigger.key.toUpperCase()
           : trigger.key;

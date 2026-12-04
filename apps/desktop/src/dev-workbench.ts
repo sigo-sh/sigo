@@ -36,9 +36,12 @@ export function readDevWorkbench(
   const webOrigin = env[WEB_ORIGIN_VARIABLE];
   if (packaged || !webOrigin) return undefined;
   if (!isLoopbackOrigin(webOrigin) || !new URL(webOrigin).port)
-    throw new Error(`${WEB_ORIGIN_VARIABLE} 必须是带端口的回环 http origin：${webOrigin}`);
+    throw new Error(
+      `${WEB_ORIGIN_VARIABLE} must be a loopback http origin with a port: ${webOrigin}`,
+    );
   const userData = env[USER_DATA_VARIABLE];
-  if (!userData || !isAbsolute(userData)) throw new Error(`${USER_DATA_VARIABLE} 必须是绝对路径。`);
+  if (!userData || !isAbsolute(userData))
+    throw new Error(`${USER_DATA_VARIABLE} must be an absolute path.`);
   return { webOrigin, userData };
 }
 

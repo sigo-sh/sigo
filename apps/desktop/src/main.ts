@@ -324,17 +324,17 @@ async function start() {
   }
   ipcMain.handle("workbench-clipboard-read", (event) => {
     assertWorkbench(event);
-    if (!window?.view.isFocused()) throw new Error("工作台未获得焦点。");
+    if (!window?.view.isFocused()) throw new Error("Workbench window is not focused.");
     return readTerminalClipboard();
   });
   ipcMain.handle("workbench-clipboard-read-text", (event) => {
     assertWorkbench(event);
-    if (!window?.view.isFocused()) throw new Error("工作台未获得焦点。");
+    if (!window?.view.isFocused()) throw new Error("Workbench window is not focused.");
     return clipboard.readText();
   });
   ipcMain.handle("workbench-clipboard-write-text", (event, value: unknown) => {
     assertWorkbench(event);
-    if (!window?.view.isFocused()) throw new Error("工作台未获得焦点。");
+    if (!window?.view.isFocused()) throw new Error("Workbench window is not focused.");
     return clipboard.writeText(z.string().parse(value));
   });
   ipcMain.on(terminalRecordsChannels.connect, (event) => {

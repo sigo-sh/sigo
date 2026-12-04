@@ -9,7 +9,7 @@ import { cleanUp, coreRpc, evidenceDir, layoutRpc, startCore } from "./core-fixt
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey, type Modifier } from "./desktop-keyboard.ts";
 
-test("桌面新建 Space 按键连发只创建一个 Space @desktop", async () => {
+test("Repeated Desktop New Space shortcut creates only one Space @desktop", async () => {
   test.skip(
     !process.env.SIGO_TEST_HC || process.env.SIGO_TEST_DESKTOP !== "1",
     "需要 Electron 图形会话和隔离 hc。",
@@ -131,7 +131,7 @@ test("桌面新建 Space 按键连发只创建一个 Space @desktop", async () =
   }
 });
 
-test("桌面新标签与双向分屏走工作台创建流程 @desktop", async () => {
+test("Desktop new tab and split shortcuts use workbench creation flow @desktop", async () => {
   test.skip(
     !process.env.SIGO_TEST_HC || process.env.SIGO_TEST_DESKTOP !== "1",
     "需要 Electron 图形会话和隔离 hc。",
@@ -279,7 +279,7 @@ test("桌面新标签与双向分屏走工作台创建流程 @desktop", async ()
   }
 });
 
-test("原生侧栏按键、菜单和按钮共享当前动作 @desktop", async () => {
+test("Native sidebar shortcut, menu item, and button share the active action @desktop", async () => {
   const hc = process.env.SIGO_TEST_HC;
   test.skip(!hc || process.env.SIGO_TEST_DESKTOP !== "1", "需要 Electron 图形会话和隔离 hc。");
   const temp = mkdtempSync("/tmp/sk-");
@@ -295,10 +295,10 @@ test("原生侧栏按键、菜单和按钮共享当前动作 @desktop", async ()
     core = await startCore(root, "shortcut-probe", socket, { mode: "keyboard-events" });
     app = await launchDesktop(root, undefined, { env: { HC_SOCKET: socket } });
     const page = await app.firstWindow();
-    const collapse = page.getByRole("button", { name: "收起侧栏" });
-    const expand = page.getByRole("button", { name: "展开侧栏" });
+    const collapse = page.getByRole("button", { name: "Collapse sidebar" });
+    const expand = page.getByRole("button", { name: "Expand sidebar" });
     await expect(collapse).toBeVisible();
-    await expect(collapse).toHaveAttribute("title", `收起侧栏 ${shortcut}`);
+    await expect(collapse).toHaveAttribute("title", `Collapse sidebar ${shortcut}`);
 
     await page.getByRole("link", { name: "shortcut-probe", exact: true }).click();
     const output = page.getByRole("region", { name: "终端画面" }).first();
@@ -332,7 +332,7 @@ test("原生侧栏按键、菜单和按钮共享当前动作 @desktop", async ()
     });
     await nativeKey(app, "B", mods, 2);
     await expect(expand).toBeVisible();
-    await expect(expand).toHaveAttribute("title", `展开侧栏 ${shortcut}`);
+    await expect(expand).toHaveAttribute("title", `Expand sidebar ${shortcut}`);
     await expect
       .poll(() => app!.evaluate(() => Reflect.get(globalThis, "sidebarNativePhases")))
       .toEqual(["keyDown", "repeat", "repeat", "keyUp"]);
@@ -348,7 +348,7 @@ test("原生侧栏按键、菜单和按钮共享当前动作 @desktop", async ()
           ({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById("toggle-sidebar")?.label,
         ),
       )
-      .toBe(`展开侧栏  ${shortcut}`);
+      .toBe(`Expand sidebar  ${shortcut}`);
     await app.evaluate(() => {
       const old: unknown = Reflect.get(globalThis, "staleSidebarItem");
       if (old instanceof Object && "click" in old && typeof old.click === "function") old.click();
@@ -401,7 +401,7 @@ test("原生侧栏按键、菜单和按钮共享当前动作 @desktop", async ()
     });
     await page.reload();
     await expect(output.locator("canvas")).toBeVisible();
-    await expect(collapse).toHaveAttribute("title", "收起侧栏 当前布局无法确认");
+    await expect(collapse).toHaveAttribute("title", "Collapse sidebar Keyboard layout unconfirmed");
     await collapse.focus();
     await collapse.evaluate((button) => {
       button.addEventListener("keydown", (event: Event) => {
@@ -443,7 +443,7 @@ test("原生侧栏按键、菜单和按钮共享当前动作 @desktop", async ()
           return { label: item?.label, enabled: item?.enabled };
         }),
       )
-      .toEqual({ label: "收起侧栏  当前布局无法确认", enabled: true });
+      .toEqual({ label: "Collapse sidebar  Keyboard layout unconfirmed", enabled: true });
     await app.evaluate(({ Menu }) => {
       const item = Menu.getApplicationMenu()?.getMenuItemById("toggle-sidebar");
       if (!item?.enabled) throw new Error("布局未知时原生菜单项应可用。");
@@ -464,7 +464,7 @@ test("原生侧栏按键、菜单和按钮共享当前动作 @desktop", async ()
   }
 });
 
-test("单终端页的 Space 变更后，旧原生新建菜单不能打开新目标 @desktop", async () => {
+test("Stale native New terminal menu item cannot open new target after Space changes on standalone terminal page @desktop", async () => {
   test.skip(
     !process.env.SIGO_TEST_HC || process.env.SIGO_TEST_DESKTOP !== "1",
     "需要 Electron 和隔离 core。",

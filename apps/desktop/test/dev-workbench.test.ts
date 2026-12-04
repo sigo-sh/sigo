@@ -29,14 +29,14 @@ test("开发变量不合格时直接报错，不悄悄退回生产模式", () =>
     "http://127.0.0.1.evil:5173",
   ])
     expect(() => readDevWorkbench({ ...DEV_ENV, SIGO_DEV_WEB_ORIGIN: webOrigin }, false)).toThrow(
-      "SIGO_DEV_WEB_ORIGIN",
+      `SIGO_DEV_WEB_ORIGIN must be a loopback http origin with a port: ${webOrigin}`,
     );
   expect(() => readDevWorkbench({ SIGO_DEV_WEB_ORIGIN: VITE }, false)).toThrow(
-    "SIGO_DEV_USER_DATA",
+    "SIGO_DEV_USER_DATA must be an absolute path.",
   );
   expect(() =>
     readDevWorkbench({ ...DEV_ENV, SIGO_DEV_USER_DATA: "relative/electron" }, false),
-  ).toThrow("SIGO_DEV_USER_DATA");
+  ).toThrow("SIGO_DEV_USER_DATA must be an absolute path.");
 });
 
 test("生产 CSP 不含 Vite 来源，也不放开内联脚本与 WebSocket", () => {

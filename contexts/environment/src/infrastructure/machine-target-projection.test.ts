@@ -505,6 +505,7 @@ describe("MachineTargetProjection 共享调度、故障隔离、恢复与永久�
         freshness: "stale",
         expectedId: "machine-a",
         actualId: "machine-a-new",
+        why: "Remote machine permanent identity changed; refused to bind the new core at the same address.",
       });
       // 不会把同址新 core 静默作为可用目标混入目录。
       expect(snap.machines.some((m) => m.id === "machine-a-new")).toBe(false);

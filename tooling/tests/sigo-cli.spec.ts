@@ -19,24 +19,24 @@ test.afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-test("不带参数时打印用法并以非零退出，不启动 Companion", () => {
+test("prints usage and exits non-zero when called with no arguments without starting Companion", () => {
   const result = runSigo(env);
   expect(result.code).toBe(1);
-  expect(result.output).toContain("用法：sigo <命令>");
+  expect(result.output).toContain("Usage: sigo <command>");
   for (const command of ["login", "start", "status", "devices"])
     expect(result.output).toContain(`sigo ${command}`);
-  expect(runSigo(env, "status").output).toContain("Companion 没有在运行。");
+  expect(runSigo(env, "status").output).toContain("Companion is not running.");
 });
 
-test("sigo help 打印用法并以 0 退出", () => {
+test("sigo help prints usage and exits 0", () => {
   const result = runSigo(env, "help");
   expect(result.code).toBe(0);
-  expect(result.output).toContain("用法：sigo <命令>");
+  expect(result.output).toContain("Usage: sigo <command>");
 });
 
-test("未知命令报错并打印用法", () => {
+test("unknown command fails and prints usage", () => {
   const result = runSigo(env, "serve");
   expect(result.code).toBe(1);
-  expect(result.output).toContain("未知命令：serve");
-  expect(result.output).toContain("用法：sigo <命令>");
+  expect(result.output).toContain("Unknown command: serve");
+  expect(result.output).toContain("Usage: sigo <command>");
 });
