@@ -299,7 +299,9 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
                   ? request
                   : undefined
               }
-              role={front ? (windowScene.blocksInput() ? "source" : "active") : "hidden"}
+              // 按订阅到的状态算（不调 blocksInput()）：React Compiler 会把对稳定对象的方法调用按对象缓存，失败后
+              // 原场景会卡在 source（不收输入、焦点还不回去）。
+              role={front ? (state.phase === "opening" ? "source" : "active") : "hidden"}
               sidebar={Boolean(sidebar)}
               routed={id === environmentId}
               terminal={id === environmentId ? current : NO_TERMINAL}

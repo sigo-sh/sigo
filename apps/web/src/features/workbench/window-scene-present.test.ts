@@ -102,3 +102,36 @@ describe("窗口意图的就地呈现", () => {
     expect(scene.selection.choice()).toBeUndefined();
   });
 });
+
+describe("打开失败后的焦点", () => {
+  function scene() {
+    document.body.innerHTML = `
+      <button id="entry">beta-agent</button>
+      <button id="elsewhere">设置</button>
+      <div class="window-scene-slot" data-scene-role="active">
+        <div data-focused="true"><div class="terminal-viewport" tabindex="-1"><textarea aria-label="终端输入"></textarea></div></div>
+      </div>`;
+    const handoff = new WindowSceneHandoff();
+    handoff.selection.register("env", "core", () => ({ failure: "已失去目标电脑的访问权限。" }));
+    return handoff;
+  }
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+  it("当场失败（目标已断线、已撤权）时焦点回到原场景的终端输入", async () => {
+    const handoff = scene();
+    document.querySelector<HTMLElement>("#entry")!.focus();
+    void handoff.open({ resolve: () => target("s1"), navigate: async () => {} });
+    expect(handoff.snapshot().phase).toBe("failed");
+    await frame();
+    expect(document.activeElement).toBe(document.querySelector("textarea"));
+  });
+
+  it("失败前用户已把焦点挪到别处时不抢", async () => {
+    const handoff = scene();
+    document.querySelector<HTMLElement>("#entry")!.focus();
+    void handoff.open({ resolve: () => target("s1"), navigate: async () => {} });
+    document.querySelector<HTMLElement>("#elsewhere")!.focus();
+    await frame();
+    expect(document.activeElement).toBe(document.querySelector("#elsewhere"));
+  });
+});

@@ -106,6 +106,8 @@ export class WindowSceneHandoff {
   readonly selection = new WorkbenchSelection();
   /** Intent generation: deferred URL update after in-place presentation runs only if this is still the latest intent. */
   #presentation = 0;
+  /** Focus element when this intent started (clicked entry or active terminal): used on failure to check whether the user has moved focus away. */
+  #opener: Element | null = null;
 
   snapshot = () => this.#state;
   subscribe = (listener: () => void) => {
@@ -139,6 +141,7 @@ export class WindowSceneHandoff {
 
   open(intent: WindowSceneIntent): Promise<boolean> {
     const retry = this.#state.phase === "failed" && this.#state.request?.intent === intent;
+    this.#opener = typeof document === "undefined" ? null : document.activeElement;
     // A newer intent invalidates any pending URL update from an earlier in-place presentation.
     this.#presentation += 1;
     this.#accepted?.(false);
@@ -303,6 +306,24 @@ export class WindowSceneHandoff {
     this.#accepted = undefined;
     this.#set({ ...this.#state, phase: "failed", error });
     this.#state.request?.intent.restoreAddress?.();
+    this.#returnFocus();
+  }
+
+  /**
+   * 打开失败：留在原场景，焦点还给它的焦点窗格（原来在输入的继续输入）。经「正在打开」再失败时原场景从 source
+   * 回到 active 也会还焦点；这里补上当场失败（目标电脑已断线、已撤权）那条路径，两条一致。焦点已被用户挪到别处
+   * （不在 body、也不是发起时的元素）时不抢。
+   */
+  #returnFocus() {
+    if (typeof document === "undefined") return;
+    const opener = this.#opener;
+    requestAnimationFrame(() => {
+      const shown = document.querySelector('.window-scene-slot[data-scene-role="active"]');
+      const active = document.activeElement;
+      if (!shown) return;
+      if (active && active !== opener && active !== document.body) return;
+      focusScene(shown);
+    });
   }
 }
 

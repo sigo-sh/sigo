@@ -1197,6 +1197,8 @@ export async function readProbe(path: string) {
     tick?: number;
     firstKeyAt?: number;
     resizeRedraws?: number;
+    /** 收到 SIGWINCH 时依次记下的 `列x行`。 */
+    winchGrids?: string[];
   };
 }
 

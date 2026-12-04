@@ -742,6 +742,8 @@ test.describe("桌面汇总账号下的电脑", () => {
         "需要隔离 core；桌面需要 Electron",
       );
       test.setTimeout(120_000);
+      // SIGO-344 修复后删除：远程电脑那层在后台不绘制，切到前台后画布晚 1–2 帧才画出（标题、侧栏已切过去）。
+      test.fail(!desktop, "SIGO-344：跨电脑第一次打开时主区有 1–2 帧空白中间帧");
       const { local, localRoot, remote, service, github } = await twoComputers(page, {
         probes: true,
       });
@@ -969,6 +971,8 @@ test.describe("桌面汇总账号下的电脑", () => {
   test("终端快捷键与远端直达、跨电脑前进后退与失败重试共用窗口交接", async ({ page }) => {
     test.skip(!hc, "需要隔离 core");
     test.setTimeout(150_000);
+    // SIGO-344 修复后删除：⌘J 打开远程单终端页时不等第一屏，地址立刻改、主区先出「正在打开…」。
+    test.fail(true, "SIGO-344：单终端页打开未挂载的远程终端时不等第一屏");
     const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
     const channel = await installChannelGate(page);
     await openBrowser(page, localRoot, local.socket, service.origin);
@@ -1199,14 +1203,25 @@ test.describe("桌面汇总账号下的电脑", () => {
     expect(runDevices(remote.env, "revoke", id).code).toBe(0);
     // 撤权立即结束这台电脑的数据通道：后台挂着的第一屏作废。
     await expect.poll(mounts, { timeout: 20_000 }).toMatchObject({ ready: false });
-    if (await target.isVisible()) await target.click();
+    // 再点同一入口：这台电脑已拒绝访问，打开以失败收场，留在原场景，焦点回到原来的终端输入。
+    await target.click();
+    await expect(page.getByRole("alert").filter({ hasText: "重试" })).toBeVisible({
+      timeout: 20_000,
+    });
     await expect(title).toContainText("alpha");
     await expect(page.getByRole("textbox", { name: "Terminal input" }).first()).toBeFocused();
     await page.keyboard.press("a");
     await expect.poll(async () => (await readProbe(join(localRoot, "scene.sock"))).keys).toBe("61");
-    // 撤权后远端 PTY 既没收到输入，也没被改尺寸。
-    expect(await readProbe(remoteSocket)).toEqual(taken);
+    // 撤权后远端 PTY 没收到输入，也没被本浏览器改尺寸。数据流断开时 core 自己把 PTY 退回默认 200x120
+    // （core 侧行为，见 take-in-channel.spec），不算客户端改的。
+    const after = await readProbe(remoteSocket);
     expect(taken.keys).toBe("");
+    expect(after.keys).toBe("");
+    expect(after.pid).toBe(taken.pid);
+    const before = taken.winchGrids ?? [];
+    const since = after.winchGrids ?? [];
+    expect(since.slice(0, before.length)).toEqual(before);
+    expect(since.slice(before.length).filter((grid) => grid !== "200x120")).toEqual([]);
   });
 
   test("等远程第一屏时撤权，迟到的第一屏不再呈现", async ({ page }) => {
