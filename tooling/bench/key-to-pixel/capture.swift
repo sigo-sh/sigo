@@ -13,6 +13,7 @@
 
 import AppKit
 import ApplicationServices
+import Carbon.HIToolbox
 import CoreMedia
 import CoreVideo
 import Foundation
@@ -222,6 +223,18 @@ func postKey(_ code: CGKeyCode) {
 func sleepMs(_ ms: Int) async { try? await Task.sleep(nanoseconds: UInt64(ms) * 1_000_000) }
 
 // 等画面静止：最近 settleMs 内没有新帧
+// 当前输入源是否为直接出字的键盘布局（ABC、U.S. 等）。拼音之类输入法会把注入的 x 收进组字（画面只出预编辑或候选窗，
+// shell 收不到），测出来的不是回显；输入源跟随前台应用，须在目标在最前时检查（SIGO-296）。
+func plainKeyboardLayout() -> (ok: Bool, name: String) {
+  guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else { return (false, "未知") }
+  func property(_ key: CFString) -> String? {
+    guard let raw = TISGetInputSourceProperty(source, key) else { return nil }
+    return Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue() as String
+  }
+  let name = property(kTISPropertyLocalizedName) ?? property(kTISPropertyInputSourceID) ?? "未知"
+  return (property(kTISPropertyInputSourceType) == (kTISTypeKeyboardLayout as String), name)
+}
+
 func waitQuiet(_ sink: FrameSink, settleMs: Int) async {
   let deadline = nowNs() + 3_000_000_000
   while nowNs() < deadline {
@@ -318,6 +331,11 @@ struct Capture {
       guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
         try? await stream.stopCapture()
         fail("目标应用不在最前，已停止（第 \(index) 次）")
+      }
+      let layout = plainKeyboardLayout()
+      guard layout.ok else {
+        try? await stream.stopCapture()
+        fail("当前输入源是「\(layout.name)」，注入的按键会进输入法组字而不是回显；切到 ABC 或 U.S. 再测（第 \(index) 次）")
       }
       await waitQuiet(sink, settleMs: o.settleMs)
       sink.begin()
