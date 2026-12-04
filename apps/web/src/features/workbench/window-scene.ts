@@ -207,7 +207,7 @@ export class WindowSceneHandoff {
       this.#commitAddress(request);
       return;
     }
-    const result = this.selection.present(target, request.intent.focus);
+    const result = this.selection.present(target, request.intent.focus, request.signal);
     this.#settle(request, result);
   }
 
@@ -285,7 +285,7 @@ export class WindowSceneHandoff {
       target.coreId !== coreId
     )
       return;
-    this.#settle(request, this.selection.present(target, request.intent.focus));
+    this.#settle(request, this.selection.present(target, request.intent.focus, request.signal));
   }
 
   blocksInput() {

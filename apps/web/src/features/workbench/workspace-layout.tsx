@@ -452,7 +452,11 @@ function CoreWorkspace({
     { spaceId: string; tabId: string | undefined; focus: "output" | undefined } | undefined
   >(undefined);
   const presentTarget = useEffectEvent(
-    (target: WindowWorkspaceTarget, focus: "output" | undefined): PresentResult => {
+    (
+      target: WindowWorkspaceTarget,
+      focus: "output" | undefined,
+      signal: AbortSignal,
+    ): PresentResult => {
       if (target.environmentId !== environmentId || target.coreId !== core.coreId) return "pending";
       if (
         layoutUnavailable ||
@@ -491,7 +495,7 @@ function CoreWorkspace({
       if (
         remoteMounts &&
         !waitSettled.current &&
-        awaitRemoteTab(environmentId, core.coreId, nextTab?.root, openWhenReady)
+        awaitRemoteTab(environmentId, core.coreId, nextTab?.root, openWhenReady, signal)
       )
         return "waiting";
       // Local Computer (SIGO-299 fallback): when a terminal in the target Tab does not yet have the Pane's PTY size (reclaimed by another client or just mounted before reservation),
@@ -538,8 +542,8 @@ function CoreWorkspace({
   );
   useLayoutEffect(
     () =>
-      windowScene.selection.register(environmentId, core.coreId, (target, focus) =>
-        presentTarget(target, focus),
+      windowScene.selection.register(environmentId, core.coreId, (target, focus, signal) =>
+        presentTarget(target, focus, signal),
       ),
     [environmentId, core.coreId, windowScene],
   );

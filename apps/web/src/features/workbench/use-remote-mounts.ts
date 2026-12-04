@@ -39,13 +39,17 @@ let waiting: AbortController | undefined;
 /**
  * Decide whether switching to `root` needs to wait: returns false for an immediate same-frame switch when
  * all remote terminals in the tab already have their first screen locally; otherwise mounts them first,
- * invokes `present` once every first screen arrives (sync switch), and returns true. A new click cancels the prior wait.
+ * invokes `present` once every first screen arrives (sync switch), and returns true. A new click cancels
+ * the prior wait; aborting `intent` (the signal for this open intent) also cancels the wait so that if the
+ * user opens somewhere else meanwhile (a local terminal or another Space), late first screens or timeouts
+ * will not hijack the view.
  */
 export function awaitRemoteTab(
   environmentId: string,
   coreId: string,
   root: LayoutNode | undefined,
   present: () => void,
+  intent: AbortSignal,
 ): boolean {
   waiting?.abort();
   waiting = undefined;
@@ -59,6 +63,8 @@ export function awaitRemoteTab(
   }
   const controller = new AbortController();
   waiting = controller;
+  if (intent.aborted) controller.abort();
+  else intent.addEventListener("abort", () => controller.abort(), { once: true });
   // Do not strand the user on the old view if frames never arrive (finished terminal, computer disconnected): switch on timeout and let panes show their own state.
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<boolean>((resolve) => {

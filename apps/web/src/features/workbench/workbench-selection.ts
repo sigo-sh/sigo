@@ -32,10 +32,15 @@ export type PresentResult =
   | "pending"
   | { readonly failure: string };
 
-/** In-place presentation entry point for one workspace (one core on one computer). */
+/**
+ * In-place presentation entry point for one workspace (one core on one computer). `signal` belongs to
+ * this open intent: it aborts when the user opens somewhere else (or cancels), allowing a workspace that
+ * returned `"waiting"` to drop its wait so a late first screen does not hijack the view.
+ */
 export type WorkbenchPresenter = (
   target: WindowWorkspaceTarget,
   focus: "output" | undefined,
+  signal: AbortSignal,
 ) => PresentResult;
 
 function presenterKey(environmentId: string, coreId: string) {
@@ -102,9 +107,13 @@ export class WorkbenchSelection {
   }
 
   /** Hand off to the target workspace for in-place presentation; returns `"pending"` if not mounted yet. */
-  present(target: WindowWorkspaceTarget, focus?: "output"): PresentResult {
+  present(
+    target: WindowWorkspaceTarget,
+    focus: "output" | undefined,
+    signal: AbortSignal,
+  ): PresentResult {
     const presenter = this.#presenters.get(presenterKey(target.environmentId, target.coreId));
-    return presenter ? presenter(target, focus) : "pending";
+    return presenter ? presenter(target, focus, signal) : "pending";
   }
 
   /** URL update after in-place presentation has not settled yet: ignore the stale Space in the URL meanwhile. */
