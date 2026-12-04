@@ -33,13 +33,13 @@ function statusLabel(status: Status) {
 interface StatusDotProps extends Omit<React.ComponentProps<"span">, "children"> {
   status: Status;
   /**
-   * `glyph`: 14px status glyph at the start of Inbox rows on the MainCards board (hollow ring dot / progress arc / solid check / small dot);
-   * `dot`: 6px solid dot (helper rows).
+   * `glyph`: uniform 6px solid circle in Inbox rows and PaneCard headers (red for Needs you, amber-yellow with concentric ping wave for In progress, green for Done, omitted for Idle);
+   * `dot`: 6px solid dot (tabs, worktrees, computer online/offline indicators — renders Idle as well).
    */
   variant?: "glyph" | "dot";
 }
 
-/** Status glyph: purely decorative; screen readers rely on the enclosing group or StatusLabel. */
+/** Status indicator: purely decorative; screen readers rely on the enclosing group or StatusLabel. */
 function StatusDot({ status, variant = "glyph", className, ...props }: StatusDotProps) {
   if (variant === "dot")
     return (
@@ -47,10 +47,11 @@ function StatusDot({ status, variant = "glyph", className, ...props }: StatusDot
         data-slot="status-dot"
         data-tone={status}
         aria-hidden="true"
-        className={cn("size-1.5 flex-none rounded-capsule bg-current", TONE[status], className)}
+        className={cn("size-[6px] flex-none rounded-capsule bg-current", TONE[status], className)}
         {...props}
       />
     );
+  if (status === "idle") return null;
   return (
     <span
       data-slot="status-dot"
@@ -60,36 +61,16 @@ function StatusDot({ status, variant = "glyph", className, ...props }: StatusDot
       {...props}
     >
       {status === "active" ? (
-        // In progress: solid dot with a Tailwind `animate-ping` ring. Reduce Motion stops the loop at its end state (ring invisible, dot kept).
-        <span className="relative flex size-1.5">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-capsule bg-current opacity-75" />
-          <span className="relative inline-flex size-1.5 rounded-capsule bg-current" />
+        // In progress: 6px solid amber-yellow dot with a concentric 6px -> ~15.6px ping wave; Reduce Motion hides the wave and keeps the solid dot.
+        <span className="relative grid size-[6px] place-items-center">
+          <span
+            data-slot="status-ping"
+            className="animate-status-ping absolute inset-0 rounded-capsule bg-current opacity-85 motion-reduce:hidden"
+          />
+          <span className="relative size-[6px] rounded-capsule bg-current" />
         </span>
       ) : (
-        <svg width="14" height="14" viewBox="0 0 16 16">
-          {status === "attention" && (
-            <>
-              <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.6" />
-              <circle cx="8" cy="8" r="2.6" fill="currentColor" />
-            </>
-          )}
-          {status === "done" && (
-            <>
-              <circle cx="8" cy="8" r="6.5" fill="currentColor" />
-              <path
-                d="M5.3 8.2l1.8 1.8 3.6-3.8"
-                fill="none"
-                className="stroke-surface-ground"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </>
-          )}
-          {status === "idle" && (
-            <circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-          )}
-        </svg>
+        <span className="size-[6px] rounded-capsule bg-current" />
       )}
     </span>
   );

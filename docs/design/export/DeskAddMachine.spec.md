@@ -3,7 +3,7 @@
 # Desktop · Add remote machine (DeskAddMachine)
 
 - Source: [DeskAddMachine.dc.html](../DeskAddMachine.dc.html)
-- Source hash: `sha256:28e4a65effb552ef`
+- Source hash: `sha256:8f1a2d14f7fffd0c`
 - Page title: Sigo add remote machine
 - Group: Desktop / Web
 - Preview size: 1440 × 900

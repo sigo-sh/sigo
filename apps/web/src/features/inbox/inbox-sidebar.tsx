@@ -134,7 +134,13 @@ function EntryRow({ entry, current, now, onMark, onOpen, spaceNames }: RowProps)
             {spaceName ?? folderName(entry.cwd)}
           </span>
         </span>
-        <span className="flex-none text-caption leading-4.5 text-fg-subtle">
+        <span
+          className={
+            entry.group === "idle"
+              ? "flex-none text-caption leading-4.5 text-fg-subtle transition-opacity group-focus-within:opacity-0 group-hover:opacity-0"
+              : "flex-none text-caption leading-4.5 text-fg-subtle"
+          }
+        >
           {elapsed(entry.since, now)}
         </span>
         <StatusDot

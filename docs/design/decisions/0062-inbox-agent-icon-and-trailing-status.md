@@ -32,7 +32,7 @@ date: 2026-12-04
 
 - **Order.** Top-level Inbox rows follow `[Agent icon] [Title] [Space or Bot] ... [Pin?] [Elapsed time] [StatusDot]`. On hover or keyboard focus, the trailing `StatusDot` fades out in place to reveal the `⋯` action menu with zero layout shift.
 - **Sub-agent rows.** Nested sub-agent rows follow the same left-to-right rhythm: `[14px Agent icon] [Title] [Elapsed time] [StatusDot]`, aligned to the same trailing column as top-level rows.
-- **Status color semantics preserved.** Trailing status glyphs keep Sigo's `StatusDot` and [0008](./0008-agent-status-colors.md) semantics (`Needs you` = amber target ring, `In progress` = blue pinging dot, `Done` = green check circle, `Idle` = gray hollow circle) rather than adopting `herdr-app`'s blue `Done` dot or amber spinner. Third-party brand marks in the leading Agent slot (such as Codex or Antigravity) are exempt from [0008](./0008-agent-status-colors.md)'s "blue means only In progress" rule because the leading brand slot is spatially and semantically separate from the trailing status slot.
+- **Status color and dot semantics.** Trailing status indicators follow the 2026-12-04 revision of [0008](./0008-agent-status-colors.md): uniform 6px solid circles—`Needs you` = red, `In progress` = amber-yellow with concentric ping wave (`scale 1 → 2.6`), `Done` = green—and **no status indicator on `Idle`** rows or idle pane headers. On hover or keyboard focus, `Idle` rows fade out elapsed time in place so the `⋯` action menu never collides with the timestamp.
 
 ### Scope boundary
 

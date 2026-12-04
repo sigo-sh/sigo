@@ -317,12 +317,12 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.949,
-            0.6392,
-            0.2275
+            0.9725,
+            0.4431,
+            0.4431
           ],
           "alpha": 1,
-          "hex": "#f2a33a"
+          "hex": "#f87171"
         },
         "$description": "Needs you: approvals, questions, and errors waiting for input."
       },
@@ -330,12 +330,12 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.949,
-            0.6392,
-            0.2275
+            0.9725,
+            0.4431,
+            0.4431
           ],
-          "alpha": 0.12,
-          "hex": "#f2a33a"
+          "alpha": 0.14,
+          "hex": "#f87171"
         },
         "$description": "Tinted fill behind needs-you rows and badges."
       },
@@ -343,25 +343,25 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.4314,
-            0.6275,
-            1
+            0.949,
+            0.6392,
+            0.2275
           ],
           "alpha": 1,
-          "hex": "#6ea0ff"
+          "hex": "#f2a33a"
         },
-        "$description": "Agent in progress. The only blue in the UI; never for links or focus."
+        "$description": "Agent in progress (amber/yellow pulsing dot, decision 0008 revision)."
       },
       "status-active-dim": {
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.4314,
-            0.6275,
-            1
+            0.949,
+            0.6392,
+            0.2275
           ],
           "alpha": 0.12,
-          "hex": "#6ea0ff"
+          "hex": "#f2a33a"
         },
         "$description": "Tinted fill behind in-progress badges."
       },
@@ -399,14 +399,14 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.949,
-            0.6392,
-            0.2275
+            0.9725,
+            0.4431,
+            0.4431
           ],
           "alpha": 0.45,
-          "hex": "#f2a33a"
+          "hex": "#f87171"
         },
-        "$description": "Low-saturation ring around a pane card that needs you, focused or not. iOS follows the system orange."
+        "$description": "Low-saturation red ring around a pane card that needs you, focused or not. iOS follows the system red."
       },
       "danger": {
         "$value": {
@@ -1597,12 +1597,12 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.7059,
-            0.3255,
-            0.0353
+            0.8627,
+            0.149,
+            0.149
           ],
           "alpha": 1,
-          "hex": "#b45309"
+          "hex": "#dc2626"
         },
         "$description": "Needs you: approvals, questions, and errors waiting for input."
       },
@@ -1610,12 +1610,12 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.7059,
-            0.3255,
-            0.0353
+            0.8627,
+            0.149,
+            0.149
           ],
           "alpha": 0.09,
-          "hex": "#b45309"
+          "hex": "#dc2626"
         },
         "$description": "Tinted fill behind needs-you rows and badges."
       },
@@ -1623,25 +1623,25 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.1451,
-            0.3882,
-            0.9216
+            0.7059,
+            0.3255,
+            0.0353
           ],
           "alpha": 1,
-          "hex": "#2563eb"
+          "hex": "#b45309"
         },
-        "$description": "Agent in progress. The only blue in the UI; never for links or focus."
+        "$description": "Agent in progress (amber/yellow pulsing dot, decision 0008 revision)."
       },
       "status-active-dim": {
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.1451,
-            0.3882,
-            0.9216
+            0.7059,
+            0.3255,
+            0.0353
           ],
           "alpha": 0.09,
-          "hex": "#2563eb"
+          "hex": "#b45309"
         },
         "$description": "Tinted fill behind in-progress badges."
       },
@@ -1679,14 +1679,14 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.7059,
-            0.3255,
-            0.0353
+            0.8627,
+            0.149,
+            0.149
           ],
           "alpha": 0.32,
-          "hex": "#b45309"
+          "hex": "#dc2626"
         },
-        "$description": "Low-saturation ring around a pane card that needs you, focused or not. iOS follows the system orange."
+        "$description": "Low-saturation red ring around a pane card that needs you, focused or not. iOS follows the system red."
       },
       "danger": {
         "$value": {
@@ -2824,15 +2824,41 @@
           "colorSpace": "srgb",
           "components": [
             1,
+            0.2706,
+            0.2275
+          ],
+          "alpha": 1,
+          "hex": "#ff453a"
+        },
+        "$description": "Needs you: approvals, questions, and errors waiting for input."
+      },
+      "status-attention-dim": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            1,
+            0.2706,
+            0.2275
+          ],
+          "alpha": 0.16,
+          "hex": "#ff453a"
+        },
+        "$description": "Tinted fill behind needs-you rows and badges."
+      },
+      "status-active": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            1,
             0.6235,
             0.0392
           ],
           "alpha": 1,
           "hex": "#ff9f0a"
         },
-        "$description": "Needs you: approvals, questions, and errors waiting for input."
+        "$description": "Agent in progress (amber/yellow pulsing dot, decision 0008 revision)."
       },
-      "status-attention-dim": {
+      "status-active-dim": {
         "$value": {
           "colorSpace": "srgb",
           "components": [
@@ -2842,32 +2868,6 @@
           ],
           "alpha": 0.16,
           "hex": "#ff9f0a"
-        },
-        "$description": "Tinted fill behind needs-you rows and badges."
-      },
-      "status-active": {
-        "$value": {
-          "colorSpace": "srgb",
-          "components": [
-            0.0392,
-            0.5176,
-            1
-          ],
-          "alpha": 1,
-          "hex": "#0a84ff"
-        },
-        "$description": "Agent in progress. The only blue in the UI; never for links or focus."
-      },
-      "status-active-dim": {
-        "$value": {
-          "colorSpace": "srgb",
-          "components": [
-            0.0392,
-            0.5176,
-            1
-          ],
-          "alpha": 0.16,
-          "hex": "#0a84ff"
         },
         "$description": "Tinted fill behind in-progress badges."
       },
@@ -2906,13 +2906,13 @@
           "colorSpace": "srgb",
           "components": [
             1,
-            0.6235,
-            0.0392
+            0.2706,
+            0.2275
           ],
           "alpha": 0.38,
-          "hex": "#ff9f0a"
+          "hex": "#ff453a"
         },
-        "$description": "Low-saturation ring around a pane card that needs you, focused or not. iOS follows the system orange."
+        "$description": "Low-saturation red ring around a pane card that needs you, focused or not. iOS follows the system red."
       },
       "danger": {
         "$value": {
@@ -3972,12 +3972,12 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.7608,
-            0.2549,
-            0.0471
+            0.8431,
+            0,
+            0.0824
           ],
           "alpha": 1,
-          "hex": "#c2410c"
+          "hex": "#d70015"
         },
         "$description": "Needs you: approvals, questions, and errors waiting for input."
       },
@@ -3985,12 +3985,12 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.7608,
-            0.2549,
-            0.0471
+            0.8431,
+            0,
+            0.0824
           ],
           "alpha": 0.1,
-          "hex": "#c2410c"
+          "hex": "#d70015"
         },
         "$description": "Tinted fill behind needs-you rows and badges."
       },
@@ -3998,25 +3998,25 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0,
-            0.4784,
-            1
+            0.7608,
+            0.2549,
+            0.0471
           ],
           "alpha": 1,
-          "hex": "#007aff"
+          "hex": "#c2410c"
         },
-        "$description": "Agent in progress. The only blue in the UI; never for links or focus."
+        "$description": "Agent in progress (amber/yellow pulsing dot, decision 0008 revision)."
       },
       "status-active-dim": {
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0,
-            0.4784,
-            1
+            0.7608,
+            0.2549,
+            0.0471
           ],
           "alpha": 0.1,
-          "hex": "#007aff"
+          "hex": "#c2410c"
         },
         "$description": "Tinted fill behind in-progress badges."
       },
@@ -4054,14 +4054,14 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.7608,
-            0.2549,
-            0.0471
+            0.8431,
+            0,
+            0.0824
           ],
           "alpha": 0.28,
-          "hex": "#c2410c"
+          "hex": "#d70015"
         },
-        "$description": "Low-saturation ring around a pane card that needs you, focused or not. iOS follows the system orange."
+        "$description": "Low-saturation red ring around a pane card that needs you, focused or not. iOS follows the system red."
       },
       "danger": {
         "$value": {
@@ -5113,15 +5113,41 @@
           "colorSpace": "srgb",
           "components": [
             1,
+            0.7059,
+            0.6706
+          ],
+          "alpha": 1,
+          "hex": "#ffb4ab"
+        },
+        "$description": "Needs you: approvals, questions, and errors waiting for input."
+      },
+      "status-attention-dim": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.3255,
+            0.0784,
+            0.0627
+          ],
+          "alpha": 1,
+          "hex": "#531410"
+        },
+        "$description": "Tinted fill behind needs-you rows and badges."
+      },
+      "status-active": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            1,
             0.7216,
             0.4196
           ],
           "alpha": 1,
           "hex": "#ffb86b"
         },
-        "$description": "Needs you: approvals, questions, and errors waiting for input."
+        "$description": "Agent in progress (amber/yellow pulsing dot, decision 0008 revision)."
       },
-      "status-attention-dim": {
+      "status-active-dim": {
         "$value": {
           "colorSpace": "srgb",
           "components": [
@@ -5131,32 +5157,6 @@
           ],
           "alpha": 1,
           "hex": "#40300f"
-        },
-        "$description": "Tinted fill behind needs-you rows and badges."
-      },
-      "status-active": {
-        "$value": {
-          "colorSpace": "srgb",
-          "components": [
-            0.5529,
-            0.8039,
-            1
-          ],
-          "alpha": 1,
-          "hex": "#8dcdff"
-        },
-        "$description": "Agent in progress. The only blue in the UI; never for links or focus."
-      },
-      "status-active-dim": {
-        "$value": {
-          "colorSpace": "srgb",
-          "components": [
-            0.0863,
-            0.2,
-            0.3216
-          ],
-          "alpha": 1,
-          "hex": "#163352"
         },
         "$description": "Tinted fill behind in-progress badges."
       },
@@ -5194,14 +5194,14 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.949,
-            0.6392,
-            0.2275
+            0.9725,
+            0.4431,
+            0.4431
           ],
           "alpha": 0.45,
-          "hex": "#f2a33a"
+          "hex": "#f87171"
         },
-        "$description": "Low-saturation ring around a pane card that needs you, focused or not. iOS follows the system orange."
+        "$description": "Low-saturation red ring around a pane card that needs you, focused or not. iOS follows the system red."
       },
       "danger": {
         "$value": {
@@ -6130,6 +6130,32 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
+            0.7294,
+            0.102,
+            0.102
+          ],
+          "alpha": 1,
+          "hex": "#ba1a1a"
+        },
+        "$description": "Needs you: approvals, questions, and errors waiting for input."
+      },
+      "status-attention-dim": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            1,
+            0.8549,
+            0.8392
+          ],
+          "alpha": 1,
+          "hex": "#ffdad6"
+        },
+        "$description": "Tinted fill behind needs-you rows and badges."
+      },
+      "status-active": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
             0.6431,
             0.3059,
             0
@@ -6137,9 +6163,9 @@
           "alpha": 1,
           "hex": "#a44e00"
         },
-        "$description": "Needs you: approvals, questions, and errors waiting for input."
+        "$description": "Agent in progress (amber/yellow pulsing dot, decision 0008 revision)."
       },
-      "status-attention-dim": {
+      "status-active-dim": {
         "$value": {
           "colorSpace": "srgb",
           "components": [
@@ -6149,32 +6175,6 @@
           ],
           "alpha": 1,
           "hex": "#ffddb7"
-        },
-        "$description": "Tinted fill behind needs-you rows and badges."
-      },
-      "status-active": {
-        "$value": {
-          "colorSpace": "srgb",
-          "components": [
-            0,
-            0.3804,
-            0.6431
-          ],
-          "alpha": 1,
-          "hex": "#0061a4"
-        },
-        "$description": "Agent in progress. The only blue in the UI; never for links or focus."
-      },
-      "status-active-dim": {
-        "$value": {
-          "colorSpace": "srgb",
-          "components": [
-            0.8118,
-            0.898,
-            1
-          ],
-          "alpha": 1,
-          "hex": "#cfe5ff"
         },
         "$description": "Tinted fill behind in-progress badges."
       },
@@ -6212,14 +6212,14 @@
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.7059,
-            0.3255,
-            0.0353
+            0.8627,
+            0.149,
+            0.149
           ],
           "alpha": 0.32,
-          "hex": "#b45309"
+          "hex": "#dc2626"
         },
-        "$description": "Low-saturation ring around a pane card that needs you, focused or not. iOS follows the system orange."
+        "$description": "Low-saturation red ring around a pane card that needs you, focused or not. iOS follows the system red."
       },
       "danger": {
         "$value": {

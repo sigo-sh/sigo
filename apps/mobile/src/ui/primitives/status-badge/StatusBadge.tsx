@@ -40,10 +40,10 @@ export function statusColor(status: Status): ThemeColorKey {
   return STATUS_TOKEN[status].color;
 }
 
-const DOT_SIZE = { sm: "h-[6px] w-[6px]", md: "h-[8px] w-[8px]" } as const;
+const DOT_SIZE = { sm: "h-[4px] w-[4px]", md: "h-[6px] w-[6px]" } as const;
 
-/** Ping loop matching Tailwind `animate-ping`: 1s, scale 1 -> 2 while fading 0.75 -> 0, curve cubic-bezier(0, 0, 0.2, 1). */
-const PING_DURATION = 1000;
+/** Ping loop matching web `animate-status-ping`: 1.25s, concentric scale 1 -> 2.6 while fading 0.85 -> 0, curve cubic-bezier(0, 0, 0.2, 1). */
+const PING_DURATION = 1250;
 const PING_EASING = Easing.bezier(0, 0, 0.2, 1);
 
 /** Ring that pings outward behind the solid dot; only used for the `active` (In progress) status. */
@@ -67,8 +67,8 @@ function PingRing({ bgClass, size }: { bgClass: string; size: keyof typeof DOT_S
   }, [progress, reduceMotion]);
 
   const ringStyle = useAnimatedStyle(() => ({
-    opacity: 0.75 * (1 - progress.value),
-    transform: [{ scale: 1 + progress.value }],
+    opacity: 0.85 * (1 - progress.value),
+    transform: [{ scale: 1 + 1.6 * progress.value }],
   }));
 
   return (
@@ -80,7 +80,7 @@ function PingRing({ bgClass, size }: { bgClass: string; size: keyof typeof DOT_S
   );
 }
 
-/** Decorative status dot; screen-reader text is composed by the containing row. */
+/** Decorative status dot; Idle renders nothing so only active/attention/done entries draw indicators. */
 export function StatusDot({
   status,
   size = "md",
@@ -88,6 +88,7 @@ export function StatusDot({
   status: Status;
   size?: keyof typeof DOT_SIZE;
 }) {
+  if (status === "idle") return null;
   if (status !== "active")
     return (
       <View

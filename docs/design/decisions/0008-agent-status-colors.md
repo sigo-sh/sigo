@@ -13,15 +13,20 @@ Agent status is the most important information in the interface.
 
 ## Decision
 
-Agent status is first-class: Needs you = amber, In progress = blue, Done = green, Idle = gray. Blue means only "In progress".
+Agent status is first-class and uses uniform 6px solid circular dots (revised 2026-12-04):
+
+- **`Needs you`**: red (`--status-attention`), static 6px solid circle (plus `--status-attention-ring` outline on pane cards).
+- **`In progress`**: amber-yellow (`--status-active`), 6px solid circle with a concentric ping ripple (`1.25s`, `scale 1 → 2.6`).
+- **`Done`**: green (`--status-done`), static 6px solid circle.
+- **`Idle`**: no status indicator rendered in Inbox rows or pane headers (text stays muted gray via `--status-idle`).
 
 ## Rationale
 
-The original README did not list a rationale separately.
+Traffic-light semantics (red = blocked on you, amber-yellow pulsing = actively working, green = finished turn) are immediately scannable across dark and light themes at 3:1 icon contrast. Using one uniform 6px solid dot size—animated only for `In progress`—and omitting indicators on `Idle` rows removes visual noise from long idle lists.
 
 ## Superseded decisions
 
-None.
+- Original 2026-11 palette (`Needs you` = amber, `In progress` = blue, `Done` = green check, `Idle` = gray hollow circle): replaced by red / pulsing amber-yellow / green uniform 6px dots and indicator-free `Idle` on 2026-12-04.
 
 ## Corresponding check rules
 

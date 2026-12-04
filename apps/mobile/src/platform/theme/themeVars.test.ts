@@ -29,7 +29,7 @@ test("按平台取调色板：iOS 纯黑 / 纯白底，Android 走 M3 surface", 
   const androidDark: ThemePalette = paletteFor("dark", "android");
   assert.equal(iosDark.surfaceCanvas, "#000000");
   assert.equal(iosLight.surfaceCanvas, "#FFFFFF");
-  assert.equal(iosDark.statusAttention, "#FF9F0A");
+  assert.equal(iosDark.statusAttention, "#FF453A");
   assert.equal(androidDark.surfaceCanvas, "#121318");
   assert.equal(androidDark.accent, "#BCC2FF");
   assert.equal(androidDark.surfaceGlass, undefined);

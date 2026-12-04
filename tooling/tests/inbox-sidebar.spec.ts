@@ -247,16 +247,16 @@ test("侧栏 Inbox 按四色分组、独立折叠、未读加粗、helper 嵌套
     // Terminals that have not reported do not enter Inbox.
     await expect(sidebar.locator(`[data-inbox-entry*='"${plain}"']`)).toHaveCount(0);
 
-    // Four colors map to design-tokens status-* slots: amber, blue (In progress only), green, gray.
+    // Active/attention/done colors map to design-tokens status-* slots (red, amber-yellow, green); Idle renders no status indicator (decision 0008 revision).
     for (const [region, group, token] of [
       [attention, "attention", "status-attention"],
       [active, "active", "status-active"],
       [done, "done", "status-done"],
-      [idle, "idle", "status-idle"],
     ] as const) {
       const icon = region.locator(`[data-tone=${group}]`).first();
       expect(await style(icon, "color"), group).toBe(await tokenColor(page, token));
     }
+    await expect(idle.locator("[data-slot=status-dot]")).toHaveCount(0);
     expect(await style(helpers.locator("[data-tone=active]"), "color")).toBe(
       await tokenColor(page, "status-active"),
     );

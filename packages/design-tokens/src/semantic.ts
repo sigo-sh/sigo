@@ -454,8 +454,8 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
     values: family("attentionDim"),
   },
   "status-active": {
-    usage: "Agent in progress. The only blue in the UI; never for links or focus.",
-    avoid: "Not for links, focus or selection; those are accent. Blue means in progress only.",
+    usage: "Agent in progress (amber/yellow pulsing dot, decision 0008 revision).",
+    avoid: "Not for links, focus or selection; those are accent.",
     values: family("active"),
     contrast: STATUS_CONTRAST,
   },
@@ -478,7 +478,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   },
   "status-attention-ring": {
     usage:
-      "Low-saturation ring around a pane card that needs you, focused or not. iOS follows the system orange.",
+      "Low-saturation red ring around a pane card that needs you, focused or not. iOS follows the system red.",
     values: modes(
       [CARD_SCHEME.dark.needsRing, CARD_SCHEME.light.needsRing],
       [IOS_NEEDS_RING.dark, IOS_NEEDS_RING.light],

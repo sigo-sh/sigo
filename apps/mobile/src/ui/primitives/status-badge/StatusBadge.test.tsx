@@ -35,12 +35,12 @@ describe("StatusBadge", () => {
   it("四状态在 iOS / Android 两档都取到定稿色", () => {
     const expected = {
       ios: {
-        dark: ["#FF9F0A", "#0A84FF", "#30D158"],
-        light: ["#C2410C", "#007AFF", "#248A3D"],
+        dark: ["#FF453A", "#FF9F0A", "#30D158"],
+        light: ["#D70015", "#C2410C", "#248A3D"],
       },
       android: {
-        dark: ["#FFB86B", "#8DCDFF", "#7FDB9B"],
-        light: ["#A44E00", "#0061A4", "#1B6D35"],
+        dark: ["#FFB4AB", "#FFB86B", "#7FDB9B"],
+        light: ["#BA1A1A", "#A44E00", "#1B6D35"],
       },
     } as const;
     for (const os of ["ios", "android"] as const)
@@ -61,7 +61,7 @@ describe("StatusBadge", () => {
       done: "Done",
       idle: "Idle",
     });
-    for (const status of STATUSES) {
+    for (const status of ["attention", "active", "done"] as const) {
       const renderer = render(
         <>
           <StatusDot status={status} />
@@ -76,5 +76,18 @@ describe("StatusBadge", () => {
       expect(label?.children.join("")).toBe(STATUS_LABEL[status]);
       await act(async () => renderer.unmount());
     }
+    const idleRenderer = render(
+      <>
+        <StatusDot status="idle" />
+        <StatusLabel status="idle" />
+      </>,
+    );
+    expect(
+      idleRenderer.container.queryAll((element) => element.props.testID === "status-dot-idle"),
+    ).toHaveLength(0);
+    const [idleLabel] = idleRenderer.container.queryAll((element) => element.type === "Text");
+    expect(idleLabel?.props.className).toContain("text-status-idle");
+    expect(idleLabel?.children.join("")).toBe(STATUS_LABEL.idle);
+    await act(async () => idleRenderer.unmount());
   });
 });

@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
 <style>
-@keyframes ping { 75%, 100% { transform: scale(2); opacity: 0; } }
+@keyframes ping { 0% { transform: scale(1); opacity: .85; } 45% { opacity: .45; } 80%, 100% { transform: scale(2.6); opacity: 0; } }
 body{margin:0}
 </style>
 </helmet>
@@ -132,7 +132,7 @@ body{margin:0}
                     <a href="#" style="{{i.rowStyle}}">
                       <span style="width: 14px; height: 14px; flex: none; display: grid; place-items: center">
                         <sc-if value="{{i.needs}}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--status-attention)" stroke-width="1.6"></circle><circle cx="8" cy="8" r="2.6" fill="var(--status-attention)"></circle></svg></sc-if>
-                        <sc-if value="{{i.work}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: relative; display: flex; flex: none; width: 6px; height: 6px; margin: 4px"><span style="position: absolute; inset: 0; border-radius: var(--radius-capsule); background: var(--status-active); opacity: .75; animation: ping 1s cubic-bezier(0, 0, 0.2, 1) infinite"></span><span style="position: relative; width: 6px; height: 6px; border-radius: var(--radius-capsule); background: var(--status-active)"></span></span></sc-if>
+                        <sc-if value="{{i.work}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: relative; display: flex; align-items: center; justify-content: center; flex: none; width: 6px; height: 6px; margin: 4px"><span style="position: absolute; inset: 0; border-radius: var(--radius-capsule); background: var(--status-active); opacity: .85; animation: ping 1.25s cubic-bezier(0, 0, 0.2, 1) infinite"></span><span style="position: relative; width: 6px; height: 6px; border-radius: var(--radius-capsule); background: var(--status-active)"></span></span></sc-if>
                         <sc-if value="{{i.wait}}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--status-active)" stroke-width="1.6" stroke-dasharray="2.4 2"></circle></svg></sc-if>
                         <sc-if value="{{i.plan}}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5" fill="none" stroke="var(--status-idle)" stroke-width="1.6"></circle></svg></sc-if>
                       </span>

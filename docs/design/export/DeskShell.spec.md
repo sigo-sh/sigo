@@ -3,7 +3,7 @@
 # Component · DeskShell desktop shell (DeskShell)
 
 - Source: [DeskShell.dc.html](../DeskShell.dc.html)
-- Source hash: `sha256:c074504e3a4ed214`
+- Source hash: `sha256:7fd2f173bf308a5d`
 - Page title: Component · Desktop shell
 - Group: Shared components
 - Preview size: 1440 × 900
@@ -133,7 +133,7 @@ State screenshots (run `pnpm design:render DeskShell` into `docs/design/export/D
 
 ## Token
 
-`--accent`, `--accent-dim`, `--danger`, `--elevation-lift`, `--elevation-overlay`, `--elevation-rest`, `--fg`, `--fg-bot-1`, `--fg-bot-2`, `--fg-bot-3`, `--fg-bot-4`, `--fg-bot-5`, `--fg-disabled`, `--fg-muted`, `--fg-on-accent`, `--fg-on-popover`, `--fg-on-tile-`, `--fg-on-tile-1`, `--fg-subtle`, `--fill-regular`, `--fill-segment-on`, `--fill-selected`, `--fill-strong`, `--font-mono`, `--font-sans`, `--line`, `--line-hair`, `--line-overlay`, `--radius-capsule`, `--radius-card`, `--radius-inner`, `--radius-row`, `--radius-tile`, `--status-active`, `--status-attention`, `--status-done`, `--status-idle`, `--surface-float`, `--surface-ground`, `--surface-popover`, `--tile-`, `--tile-1`
+`--accent`, `--accent-dim`, `--danger`, `--elevation-lift`, `--elevation-overlay`, `--elevation-rest`, `--fg`, `--fg-bot-1`, `--fg-bot-2`, `--fg-bot-3`, `--fg-bot-4`, `--fg-bot-5`, `--fg-disabled`, `--fg-muted`, `--fg-on-accent`, `--fg-on-popover`, `--fg-on-tile-`, `--fg-on-tile-1`, `--fg-subtle`, `--fill-regular`, `--fill-segment-on`, `--fill-selected`, `--fill-strong`, `--font-mono`, `--font-sans`, `--line`, `--line-hair`, `--line-overlay`, `--radius-capsule`, `--radius-card`, `--radius-inner`, `--radius-row`, `--radius-tile`, `--status-active`, `--status-attention`, `--status-done`, `--surface-float`, `--surface-ground`, `--surface-popover`, `--tile-`, `--tile-1`
 
 ## Structure
 
@@ -225,13 +225,10 @@ Only semantic elements, control flow (if / each) and component references are ke
                     - svg role=“img” aria-label=“Pinned”
                   - “{{a.time}}”
                   - if `{{a.unread}}` “Unread”
-                  - if `{{a.isNeeds}}`
-                    - svg
-                  - if `{{a.isWork}}`
-                  - if `{{a.isDone}}`
-                    - svg
-                  - if `{{a.isIdle}}`
-                    - svg
+                  - if `{{a.hasStatus}}`
+                    - if `{{a.isNeeds}}`
+                    - if `{{a.isWork}}`
+                    - if `{{a.isDone}}`
                 - if `{{a.hasMenu}}`
                   - div role=“menu” aria-label=“{{a.title}} actions”
                     - each `{{rowMenu}}` as `rm`
@@ -244,13 +241,10 @@ Only semantic elements, control flow (if / each) and component references are ke
                       - img
                     - “{{h.title}}”
                     - “{{h.time}}”
-                    - if `{{h.isNeeds}}`
-                      - svg
-                    - if `{{h.isWork}}`
-                    - if `{{h.isDone}}`
-                      - svg
-                    - if `{{h.isIdle}}`
-                      - svg
+                    - if `{{h.hasStatus}}`
+                      - if `{{h.isNeeds}}`
+                      - if `{{h.isWork}}`
+                      - if `{{h.isDone}}`
     - if `{{hasAccount}}`
       - a aria-label=“Account, plan and usage” → DeskSettingsNav
         - “Z”
