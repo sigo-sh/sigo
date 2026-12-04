@@ -144,12 +144,12 @@ describe("账号下多台电脑的 Inbox 订阅（SIGO-75）", () => {
     feed.suspend();
   });
 
-  test("首次订阅失败后退出加载态，没有可显示的快照和断连时长", async () => {
+  test("exits loading after initial subscription failure with no snapshot or disconnect duration", async () => {
     const streams = new FakeStreams();
     const feed = new AccountInboxFeed(streams.follow, () => undefined);
     feed.resume();
     feed.sync([{ id: "mac", name: "MacBook", online: true }]);
-    streams.push("mac", new Error("连接失败"));
+    streams.push("mac", new Error("connection failed"));
     await tick();
 
     try {
@@ -158,7 +158,7 @@ describe("账号下多台电脑的 Inbox 订阅（SIGO-75）", () => {
       expect(view.offline).toEqual([]);
       const [failed] = view.unreachable;
       expect(failed && connectionMessage(failed, Date.now())).toBe(
-        "暂无失联前的 Inbox 状态。恢复连接后，Inbox 会自动更新。",
+        "No previous Inbox state available. Inbox updates automatically once reconnected.",
       );
     } finally {
       feed.suspend();

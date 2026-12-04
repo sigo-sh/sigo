@@ -26,7 +26,7 @@ function pendingRequestsKey(inboxes: readonly ComputerInbox[]) {
 function refusalOf(error: unknown): string | undefined {
   if (error instanceof AccessRefused) return refusalMessages[error.reason];
   if (error instanceof ApprovalPending)
-    return "这台电脑要求批准新设备。请在 Spaces 里打开它，按提示在电脑上批准。";
+    return "This computer requires new-device approval. Open it in Spaces and follow the instructions to approve on the computer.";
   return undefined;
 }
 

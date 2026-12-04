@@ -147,11 +147,11 @@ const NativeTerminal = requireNativeView<{
 
 const initialViewport = { width: 160, height: 96 };
 const statusLabels = {
-  connecting: "正在打开终端…",
+  connecting: "Opening terminal…",
   observing: "",
-  disconnected: "连接已断开。",
-  unavailable: "终端链接已失效。",
-  failed: "无法打开终端，请检查连接后重试。",
+  disconnected: "Connection lost.",
+  unavailable: "Terminal link unavailable.",
+  failed: "Could not open terminal. Check your connection and try again.",
 };
 
 function fitsGrid(current: TerminalGrid | undefined, grid: TerminalGrid) {
@@ -473,11 +473,11 @@ export function TerminalObserver({
     )
       return false;
     if (!connection.control || !connection.channel) {
-      setOperationError("终端还没连上，请稍后再试。");
+      setOperationError("Terminal is not connected yet. Please try again shortly.");
       return false;
     }
     if (!preferredGrid) {
-      setOperationError("终端画面还没准备好，请稍后再试。");
+      setOperationError("Terminal view is not ready yet. Please try again shortly.");
       return false;
     }
 
@@ -497,8 +497,8 @@ export function TerminalObserver({
       if (viewer.current !== connection || connection.signal.aborted) return false;
       setOperationError(
         error instanceof TakeRefused && error.result === "conflict"
-          ? "输入权刚被别的设备占用了，请再发送一次。"
-          : "没能取得输入权，请重试。",
+          ? "Another device just took control. Please send again."
+          : "Could not take control. Please try again.",
       );
       return false;
     } finally {
@@ -558,18 +558,23 @@ export function TerminalObserver({
         } else if (fromKeys) {
           delete connection.keys;
           delete connection.resend;
-          setOperationError("按键没有送达：输入权刚转到了别处，请核对终端画面后重新按。");
+          setOperationError(
+            "Key input was not delivered: control moved to another device. Check the terminal before trying again.",
+          );
         }
         return;
       }
-      // 只剩通道本身断开：字节可能已到也可能没到，草稿留着、标为未确认，不自动重发。
+      // Channel disconnected: bytes may or may not have arrived; keep draft unconfirmed and never auto-replay.
       if (fromKeys) {
-        // 按键结果未知：丢掉还没发的队列和排队的草稿，不自动重放；让用户核对画面后重新按。
         delete connection.keys;
         delete connection.resend;
-        setOperationError("按键可能没有送达，请核对终端画面后再试。");
+        setOperationError(
+          "Key input may not have been delivered. Check the terminal before trying again.",
+        );
       } else {
-        setOperationError(command.kind === "resize" ? "无法确认终端尺寸，重新输入后再试。" : "");
+        setOperationError(
+          command.kind === "resize" ? "Could not confirm terminal size. Type again to retry." : "",
+        );
       }
     } finally {
       delete connection.pending;
@@ -606,7 +611,7 @@ export function TerminalObserver({
   useEffect(() => {
     if (otherInput && AppState.currentState === "active")
       AccessibilityInfo.announceForAccessibility(
-        `${holderLabel(otherInput.holder)} 刚输入过，画面按对方尺寸排版`,
+        `${holderLabel(otherInput.holder)} just typed; layout now follows the other device's size`,
       );
   }, [otherInput]);
 
@@ -694,7 +699,7 @@ export function TerminalObserver({
     if (!text) return;
     const bytes = new TextEncoder().encode(text.replace(/\r?\n/g, "\r") + "\r");
     if (bytes.length > MAX_TERMINAL_INPUT_BYTES) {
-      setOperationError("回复过长，请缩短后重试。");
+      setOperationError("Reply is too long. Shorten it and try again.");
       return;
     }
     void runCommand({ kind: "data", bytes }, text);
@@ -735,11 +740,11 @@ export function TerminalObserver({
 
     async function resize(grid: TerminalGrid) {
       const current = metrics.current;
-      if (!current) throw new Error("终端视图尚未就绪。");
+      if (!current) throw new Error("Terminal view is not ready yet.");
       if (fitsGrid(current, grid)) return;
       const size = viewportSize(grid, current);
       await new Promise<void>((resolve, reject) => {
-        if (signal.aborted) throw new Error("终端连接已关闭。");
+        if (signal.aborted) throw new Error("Terminal connection closed.");
         const done = (error?: Error) => {
           clearTimeout(timeout);
           signal.removeEventListener("abort", abort);
@@ -747,8 +752,11 @@ export function TerminalObserver({
           if (error) reject(error);
           else resolve();
         };
-        const abort = () => done(new Error("终端连接已关闭。"));
-        const timeout = setTimeout(() => done(new Error("设备无法显示当前终端尺寸。")), 5000);
+        const abort = () => done(new Error("Terminal connection closed."));
+        const timeout = setTimeout(
+          () => done(new Error("Device cannot display the current terminal size.")),
+          5000,
+        );
         signal.addEventListener("abort", abort, { once: true });
         waiting.current = (next) => {
           if (fitsGrid(next, grid)) done();
@@ -785,7 +793,7 @@ export function TerminalObserver({
             setObservedGrid(metrics.current);
             sized = true;
           } else if (event.kind === "data") {
-            if (!sized) throw new Error("环境尚未发送终端尺寸。");
+            if (!sized) throw new Error("Environment has not sent terminal size yet.");
             // 原生视图按 base64 收字节（跨桥只能传字符串）。
             const data = fromByteArray(event.data);
             if (modeTracker.current.consume(atob(data)))
@@ -960,7 +968,7 @@ export function TerminalObserver({
       const screen = await terminal.current?.viewportText();
       if (screen !== undefined) setScreenText(screen);
     } catch {
-      setScreenText("暂时无法读取屏幕文字。");
+      setScreenText("Could not read screen text right now.");
     }
   }
 
@@ -979,29 +987,30 @@ export function TerminalObserver({
     (failed || reconnecting || Boolean(connectionIssue?.blocking)) &&
     draft !== "" && (
       <View testID="terminal-draft-notice" className="gap-1 px-4 pb-1">
-        <Tag tone="warning">未发送</Tag>
+        <Tag tone="warning">Unsent</Tag>
         <Text className="text-label text-fg-muted">
           {status === "unavailable"
-            ? "草稿保留在这里。这个终端已失效，回 Spaces 重新打开后再核对画面；草稿不会自动重放。"
+            ? "Draft kept here. This terminal is no longer available—return to Spaces to reopen it and check the screen. The draft will not be replayed automatically."
             : identityMismatch
-              ? "草稿保留在这里。这台机器目标的身份已变化，请回到 Spaces 核对目标后再操作；草稿不会自动重放。"
-              : "草稿已保留。重连后先看最新画面，确认后再按发送，没送达的按键不会自动重放。"}
+              ? "Draft kept here. This remote machine's identity changed—return to Spaces to check the target before continuing. The draft will not be replayed automatically."
+              : "Draft kept. After reconnecting, check the latest frame before sending. Keys that were not delivered are not replayed automatically."}
         </Text>
       </View>
     );
-  // 回复被拒（SIGO-300）：确定没写进终端，草稿留着，重试即重新接管后发送。
+  // Reply rejected (SIGO-300): guaranteed not written to terminal; keep draft and allow Retry.
   const rejectedNotice = !draftNotice && draftRejected && draft !== "" && (
     <View testID="terminal-draft-rejected" className="gap-1 px-4 pb-1">
       <View className="flex-row items-center justify-between gap-2">
-        <Tag tone="warning">未发送</Tag>
+        <Tag tone="warning">Unsent</Tag>
         {status === "observing" && (
           <Button size="regular" variant="secondary" onPress={sendDraft}>
-            重试
+            Retry
           </Button>
         )}
       </View>
       <Text className="text-label text-fg-muted">
-        发送时输入权刚转到了别处，回复没有写进终端。草稿已保留，核对画面后点重试。
+        Control moved to another device while sending, so the reply was not written to the terminal.
+        Draft kept—check the screen and tap Retry.
       </Text>
     </View>
   );
@@ -1067,7 +1076,7 @@ export function TerminalObserver({
             trailing={toolsMenu}
             notice={
               !failed && otherInput ? (
-                <Tag tone="neutral">{`${holderLabel(otherInput.holder)} 刚输入过`}</Tag>
+                <Tag tone="neutral">{`${holderLabel(otherInput.holder)} just typed`}</Tag>
               ) : undefined
             }
           />
@@ -1079,14 +1088,14 @@ export function TerminalObserver({
         )}
         {status === "connecting" && lastFrameAt === undefined && !connectionProbe && (
           <View style={styles.statusRow}>
-            <Spinner tone="neutral" accessibilityLabel="正在打开终端" />
+            <Spinner tone="neutral" accessibilityLabel="Opening terminal" />
             <Text style={{ color: colors.fgMuted }}>{statusLabels.connecting}</Text>
           </View>
         )}
         {connectionProbe && (
           <View style={styles.statusRow}>
-            <Spinner tone="neutral" accessibilityLabel="正在确认访问" />
-            <Text style={{ color: colors.fgMuted }}>正在确认连接…</Text>
+            <Spinner tone="neutral" accessibilityLabel="Checking access" />
+            <Text style={{ color: colors.fgMuted }}>Checking connection…</Text>
           </View>
         )}
         {bannerVisible && (
@@ -1125,7 +1134,7 @@ export function TerminalObserver({
         {replyUnconfirmed && (status !== "observing" || operation !== "send") && (
           <View style={styles.alertRow}>
             <Callout tone="warning" alert testID="terminal-reply-unconfirmed">
-              无法确认回复是否送达，请先核对终端画面。
+              Could not confirm whether the reply was delivered. Check the terminal first.
             </Callout>
           </View>
         )}
@@ -1190,11 +1199,11 @@ export function TerminalObserver({
               <StatePanel
                 fill
                 testID="terminal-no-frame"
-                title="还没有收到终端画面"
+                title="No terminal frame yet"
                 message={
                   status === "unavailable"
-                    ? "终端链接已失效，没有可保留的旧画面。回 Spaces 重新打开这个终端。"
-                    : "首次连接没有成功，没有旧画面可保留。检查电脑和网络后再重连。"
+                    ? "This terminal link is no longer available and there is no previous frame to show. Return to Spaces to reopen it."
+                    : "Initial connection failed and there is no previous frame to show. Check the computer and network, then reconnect."
                 }
               />
             </View>
@@ -1220,10 +1229,10 @@ export function TerminalObserver({
               readOnly={composerReadOnly}
               placeholder={
                 unavailable
-                  ? "终端已失效，草稿不会再发送"
+                  ? "Terminal unavailable; draft will not be sent"
                   : sendDisabled
-                    ? "连接恢复后可发送"
-                    : "回复"
+                    ? "Available once reconnected"
+                    : "Reply"
               }
               onSend={sendDraft}
               onStop={() => undefined}
@@ -1234,11 +1243,15 @@ export function TerminalObserver({
                 (controlling || (preferredGrid !== undefined && control !== undefined))
               }
               sending={!sendDisabled && (operation === "send" || operation === "take")}
-              sendingLabel={operation === "take" ? "正在接管" : "正在发送"}
+              sendingLabel={operation === "take" ? "Taking control" : "Sending"}
               sendLabel={
-                unavailable ? "发送，终端已失效" : sendDisabled ? "发送，连接恢复前不可用" : "发送"
+                unavailable
+                  ? "Send, terminal unavailable"
+                  : sendDisabled
+                    ? "Send, unavailable until connection is restored"
+                    : "Send"
               }
-              stopLabel="停止"
+              stopLabel="Stop"
               autoCapitalize="none"
               autoCorrect={false}
               fadeColor={colors.surfaceTerminal}
@@ -1267,12 +1280,12 @@ export function TerminalObserver({
           accessibilityViewIsModal
         >
           <Button size="regular" variant="secondary" onPress={() => setScreenText(undefined)}>
-            返回终端
+            Back to terminal
           </Button>
           <Divider />
           <ScrollView contentContainerStyle={styles.textContent}>
             <Text selectable style={{ color: colors.fg }}>
-              {screenText || "屏幕没有文字。"}
+              {screenText || "No text on screen."}
             </Text>
           </ScrollView>
         </View>

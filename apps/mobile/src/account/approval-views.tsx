@@ -8,10 +8,10 @@ import { Button, Callout, Card, FormScrollView, IconHero, Spinner } from "../ui/
 // 以及受信手机上「X 请求访问」的批准卡片（DeskDevices showRequest 分支的手机对应，没有专门画板）。
 
 const KIND_LABELS: Record<DeviceKind, string> = {
-  phone: "手机",
-  tablet: "平板",
-  computer: "电脑",
-  browser: "浏览器",
+  phone: "phone",
+  tablet: "tablet",
+  computer: "computer",
+  browser: "browser",
 };
 
 function minutesLeft(expiresAt: number, now: number) {
@@ -59,15 +59,16 @@ export function WaitingForApproval({
           icon="shield-checkmark-outline"
           tone="warning"
           size="lg"
-          title={`等待 ${computerName} 批准`}
+          title={`Waiting for ${computerName} approval`}
           className="px-3"
         >
-          这台电脑开了「新设备需批准」。在电脑或任意已连接的设备上核对下面的码。
+          This computer has new-device approval on. Check the code below on the computer or any
+          connected device.
         </IconHero>
         <Card pad="xl" radius="grouped" className="items-center gap-2">
-          <Text className="text-label text-fg-subtle">核对码</Text>
+          <Text className="text-label text-fg-subtle">Verification code</Text>
           <Text
-            accessibilityLabel={`核对码 ${waiting.code.split("").join(" ")}`}
+            accessibilityLabel={`Verification code ${waiting.code.split("").join(" ")}`}
             selectable
             testID="verification-code"
             className="text-display tracking-widest text-fg font-mono-semibold"
@@ -75,13 +76,14 @@ export function WaitingForApproval({
             {waiting.code}
           </Text>
           <Text className="text-label text-fg-subtle">
-            {minutesLeft(waiting.expiresAt, now)} 分钟后失效，过期会自动换一个
+            Expires in {minutesLeft(waiting.expiresAt, now)} min; a new one is issued when it
+            expires
           </Text>
         </Card>
         <Card pad="none" radius="grouped" className="overflow-hidden">
-          <Step index={1}>{`电脑上 Sigo 会弹出「${deviceName} 请求访问」`}</Step>
+          <Step index={1}>{`Sigo on the computer will show "${deviceName} requests access"`}</Step>
           <Step index={2} last>
-            码一致就点「批准」，这里会自动打开
+            If the codes match, tap "Approve". This screen opens automatically.
           </Step>
         </Card>
       </FormScrollView>
@@ -92,7 +94,7 @@ export function WaitingForApproval({
           className="flex-row items-center justify-center gap-2"
         >
           <Spinner tone="neutral" />
-          <Text className="text-body text-fg-muted">等待批准…</Text>
+          <Text className="text-body text-fg-muted">Waiting for approval…</Text>
         </View>
         <Button
           full
@@ -102,7 +104,7 @@ export function WaitingForApproval({
           disabled={cancelling}
           onPress={onCancel}
         >
-          取消
+          Cancel
         </Button>
       </View>
     </View>
@@ -128,12 +130,12 @@ export function ApprovalRequests({
     <View className="gap-2">
       {failed && (
         <Callout tone="destructive" alert>
-          操作没有完成，请求可能已过期，请重试。
+          Could not complete this action. The request may have expired. Please try again.
         </Callout>
       )}
       {requests.map((request) => {
-        const name = request.name ?? "未命名设备";
-        const kind = request.kind ? KIND_LABELS[request.kind] : "设备";
+        const name = request.name ?? "Unnamed device";
+        const kind = request.kind ? KIND_LABELS[request.kind] : "device";
         return (
           <Card
             key={request.deviceId}
@@ -143,14 +145,15 @@ export function ApprovalRequests({
             testID="approval-request"
           >
             <View className="gap-1">
-              <Text className="text-title font-semibold text-fg">{name} 请求访问</Text>
+              <Text className="text-title font-semibold text-fg">{name} requests access</Text>
               <Text className="text-label text-fg-muted">
-                核对{kind}上显示的码 · {minutesLeft(request.expiresAt, now)} 分钟后失效
+                Check the code shown on the {kind} · expires in{" "}
+                {minutesLeft(request.expiresAt, now)} min
               </Text>
             </View>
             <Text
               selectable
-              accessibilityLabel={`核对码 ${request.code.split("").join(" ")}`}
+              accessibilityLabel={`Verification code ${request.code.split("").join(" ")}`}
               className="text-display-sm tracking-widest text-fg font-mono-semibold"
             >
               {request.code}
@@ -163,7 +166,7 @@ export function ApprovalRequests({
                   disabled={pending}
                   onPress={() => onDecide(request.deviceId, "deny")}
                 >
-                  拒绝
+                  Deny
                 </Button>
               </View>
               <View className="flex-1">
@@ -172,7 +175,7 @@ export function ApprovalRequests({
                   disabled={pending}
                   onPress={() => onDecide(request.deviceId, "approve")}
                 >
-                  批准
+                  Approve
                 </Button>
               </View>
             </View>

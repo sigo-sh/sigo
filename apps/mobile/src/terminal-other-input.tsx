@@ -6,8 +6,8 @@ import { GlassBackdrop, Icon, RAD } from "./ui/index.ts";
 
 /** 接手者在手机上的称呼：桌面工作台是「这台电脑」，未命名的设备是「另一台设备」。 */
 export function holderLabel(holder: ControlHolder | undefined): string {
-  if (holder?.kind === "computer") return "这台电脑";
-  return holder?.name || "另一台设备";
+  if (holder?.kind === "computer") return "This computer";
+  return holder?.name || "Another device";
 }
 
 /**
@@ -28,10 +28,11 @@ export function TerminalOtherInput({ holder }: { holder: ControlHolder | undefin
       </View>
       <View className="flex-1 gap-0.5">
         <Text className="text-body font-semibold text-fg">
-          {`${holderLabel(holder)} 刚在这个终端输入`}
+          {`${holderLabel(holder)} just typed in this terminal`}
         </Text>
         <Text className="text-label text-fg-muted">
-          画面现在按对方尺寸排版。没发出去的内容留在输入框里，发送即切回这台设备。
+          Layout now follows the other device&apos;s size. Unsent text stays in the input; sending
+          switches back to this device.
         </Text>
       </View>
     </View>

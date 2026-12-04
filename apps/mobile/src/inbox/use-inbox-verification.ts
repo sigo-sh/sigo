@@ -12,11 +12,11 @@ import { relayConnectionFor } from "../environment/relay.ts";
 // 刚打开的终端切走（SIGO-202 A5）。
 
 const messages = {
-  handled: "这项请求已处理。",
-  superseded: "这项请求已被新请求替代。",
-  unverifiable: "无法核对原请求的身份。请从 Inbox 打开终端确认。",
-  terminal_unavailable: "原终端已结束或失效。",
-  core_unavailable: "暂时无法连接此 core，请重试。",
+  handled: "This request has already been handled.",
+  superseded: "This request was superseded by a newer request.",
+  unverifiable: "Could not verify the original request. Open the terminal from Inbox to check.",
+  terminal_unavailable: "The original terminal has ended or is no longer available.",
+  core_unavailable: "Could not reach this core right now. Please try again.",
 };
 
 /**
@@ -31,8 +31,9 @@ export interface InboxVerification {
 
 export function verificationFailure(error: unknown) {
   if (error instanceof AccessRefused) return refusalMessages[error.reason];
-  if (error instanceof EnvironmentError && error.status === 404) return "此提醒已失效。";
-  return "暂时无法核对这项请求，请重试。";
+  if (error instanceof EnvironmentError && error.status === 404)
+    return "This notification is no longer valid.";
+  return "Could not verify this request right now. Please try again.";
 }
 
 /** 核对请求：仍有效就打开终端，否则说明原因。离开页面或主动导航时调用 `cancel`。 */

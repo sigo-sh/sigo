@@ -19,13 +19,13 @@ const WELCOME_SAMPLES: readonly WelcomeSample[] = [
   {
     status: "attention",
     title: "claude · sigo",
-    request: "推进 done 吗？",
+    request: "Move to done?",
     computer: "MacBook Pro",
   },
   {
     status: "active",
     title: "codex · edgex-web",
-    request: "跑测试中 · 3 分钟",
+    request: "running tests · 3 min",
     computer: "vps-tokyo",
   },
 ];
@@ -33,7 +33,9 @@ const WELCOME_SAMPLES: readonly WelcomeSample[] = [
 export function WelcomeSamplePreview() {
   return (
     <View className="gap-2">
-      <Text className="px-1 text-label text-fg-subtle">示例 · 登录后这里会显示你的 agent</Text>
+      <Text className="px-1 text-label text-fg-subtle">
+        Example · Your agents will appear here after signing in
+      </Text>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Card pad="none" radius="grouped" testID="welcome-samples">
           {WELCOME_SAMPLES.map((sample, index) => (

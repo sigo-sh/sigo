@@ -16,20 +16,20 @@ type ChoiceProblem = ServiceProblem | { ok: false; reason: "invalid_address" };
 export function serviceProblemText(problem: ChoiceProblem): string {
   switch (problem.reason) {
     case "invalid_address":
-      return "服务地址要用 https:// 开头，不带路径。";
+      return "Service address must start with https:// and have no path.";
     case "unreachable":
-      return "连不上这个地址，请检查地址和网络。";
+      return "Could not reach this address. Check the URL and your network.";
     case "not_sigo":
-      return "这个地址不是 Sigo 服务。";
+      return "This address is not a Sigo service.";
     case "unsupported_version":
-      return "这台服务器的版本比 App 新，请更新 App 后重试。";
+      return "This server is newer than the app. Update the app and try again.";
     case "origin_mismatch":
-      return `这台服务器声明的地址是 ${new URL(problem.declared).host}，与填写的不一致。请检查它的 SIGO_SERVICE_ORIGIN。`;
+      return `This server declares ${new URL(problem.declared).host}, which does not match the address entered. Check its SIGO_SERVICE_ORIGIN.`;
     case "web_not_allowed":
-      // App 不检查 Web origin，不会出现；留着让判别联合完整。
-      return "这台服务器不允许从这里登录。";
+      // Mobile does not enforce web origins; kept for exhaustive union handling.
+      return "This server does not allow signing in from here.";
     case "no_providers":
-      return "这台服务器还没有配置登录方式。";
+      return "This server has no sign-in methods configured.";
   }
 }
 
@@ -71,8 +71,8 @@ export function ServiceForm({
   return (
     <View style={styles.form}>
       <Field
-        label="服务地址"
-        accessibilityLabel="服务地址"
+        label="Service address"
+        accessibilityLabel="Service address"
         mono={false}
         autoCapitalize="none"
         autoCorrect={false}
@@ -86,11 +86,11 @@ export function ServiceForm({
       <View style={styles.buttons}>
         {onCancel && (
           <Button variant="ghost" onPress={onCancel}>
-            取消
+            Cancel
           </Button>
         )}
         <Button disabled={!address.trim()} loading={checking} onPress={submit}>
-          连接
+          Connect
         </Button>
       </View>
     </View>
@@ -120,13 +120,15 @@ export function ServiceSwitch({
     );
   return (
     <View style={styles.row}>
-      <Text className="text-label text-fg-subtle">服务器 · {official ? "官方" : service.host}</Text>
+      <Text className="text-label text-fg-subtle">
+        Server · {official ? "official" : service.host}
+      </Text>
       <Button size="small" variant="ghost" onPress={() => setEditing(true)}>
-        {official ? "使用自建服务器" : "更换服务器"}
+        {official ? "Use self-hosted server" : "Change server"}
       </Button>
       {fallback && (
         <Button size="small" variant="ghost" onPress={() => onChange(fallback)}>
-          切回官方
+          Switch back to official
         </Button>
       )}
     </View>

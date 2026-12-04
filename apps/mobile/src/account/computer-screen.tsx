@@ -25,12 +25,13 @@ import { useApprovalRequests, useComputerAccess } from "./use-computer.ts";
 // 电脑开了「新设备需批准」时先停在等待批准页；本机已受信时顺带显示其他设备的批准请求。
 
 export const refusalMessages: Record<ComputerRefusal, string> = {
-  not_in_account: "这台电脑已不在你的账号里。",
-  grant_rejected: "这台电脑没有接受本机的接入凭据，请返回后重试。",
+  not_in_account: "This computer is no longer linked to your account.",
+  grant_rejected:
+    "This computer did not accept this device's access credentials. Go back and try again.",
   device_revoked:
-    "这台手机已在电脑上被撤销。是误操作的话，在电脑上运行 sigo devices restore 解除后再打开。",
+    "This phone was revoked on the computer. If that was a mistake, run sigo devices restore on the computer and try again.",
   approval_denied:
-    "电脑上拒绝了这台手机的访问请求。是误操作的话，在电脑上运行 sigo devices restore 解除后再打开。",
+    "The computer denied this phone's access request. If that was a mistake, run sigo devices restore on the computer and try again.",
 };
 
 export function ComputerScreen({
@@ -75,13 +76,13 @@ export function ComputerScreen({
       .then(onLeave, onLeave);
   }
 
-  const retryAction = { label: "重试", onPress: retry };
+  const retryAction = { label: "Retry", onPress: retry };
   if (state.kind === "loading")
     return (
       <FormScrollView className="bg-surface-grouped" contentContainerClassName="p-4">
         <SkeletonList
           count={3}
-          accessibilityLabel="正在打开这台电脑"
+          accessibilityLabel="Opening this computer"
           itemClassName="h-[52px] w-full rounded-card"
           className="gap-2"
         />
@@ -110,7 +111,7 @@ export function ComputerScreen({
     return (
       <FormScrollView className="bg-surface-grouped" contentContainerClassName="p-4">
         <Callout tone="destructive" alert action={retryAction} testID="computer-failed">
-          暂时连不上这台电脑，请重试。
+          Could not reach this computer. Please try again.
         </Callout>
       </FormScrollView>
     );
@@ -212,7 +213,7 @@ function ComputerSpaces({
       failedCoreIds={layouts.failedCoreIds}
       banner={banner}
       reconnecting={reconnecting}
-      notice={closedNotice ? "这个 Space 已被另一端关闭" : undefined}
+      notice={closedNotice ? "This Space was closed on another device." : undefined}
       onRetry={layouts.retry}
       approvals={approvals}
       onOpenSpace={setOpened}

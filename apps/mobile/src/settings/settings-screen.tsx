@@ -32,7 +32,8 @@ function computerSub(computer: Computer, inbox: ComputerInbox | undefined, now: 
   const status = computerStatus(computer, now);
   if (!computer.online || !inbox?.inbox) return status;
   const { entries, fallback } = inbox.inbox;
-  return `${status} · ${(fallback ?? entries).length} 个终端`;
+  const count = (fallback ?? entries).length;
+  return `${status} · ${count === 1 ? "1 terminal" : `${count} terminals`}`;
 }
 
 function RowIcon({ name }: { name: IconName }) {
@@ -57,12 +58,12 @@ function StatusDot({ online }: { online: boolean }) {
 
 function SettingsHeader({ onDone }: { onDone: () => void }) {
   const platform = useMobilePlatform();
-  if (platform === "android") return <TopAppBar title="设置" onBack={onDone} />;
+  if (platform === "android") return <TopAppBar title="Settings" onBack={onDone} />;
   return (
     <View>
       <View style={styles.doneBar}>
         <Button size="regular" variant="secondary" onPress={onDone} testID="settings-done">
-          完成
+          Done
         </Button>
       </View>
       <Text
@@ -70,7 +71,7 @@ function SettingsHeader({ onDone }: { onDone: () => void }) {
         style={styles.title}
         className="text-display font-bold text-fg"
       >
-        设置
+        Settings
       </Text>
     </View>
   );
@@ -138,10 +139,10 @@ export function SettingsScreen({
     <View style={styles.screen} className="bg-surface-grouped" testID="settings">
       <SettingsHeader onDone={onDone} />
       <FormScrollView className="bg-surface-grouped" contentContainerClassName="p-4 gap-6">
-        <SettingsGroup caption="账号">
+        <SettingsGroup caption="Account">
           <SettingsRow
             label={account.name}
-            sub={`${account.email} · ${official ? "官方服务器" : `自定义服务器 ${service.host}`}`}
+            sub={`${account.email} · ${official ? "official server" : `custom server ${service.host}`}`}
             leading={<RowIcon name="person-circle-outline" />}
             chevron
             accessibilityRole="button"
@@ -149,7 +150,10 @@ export function SettingsScreen({
             testID="settings-account"
           />
         </SettingsGroup>
-        <SettingsGroup caption="电脑" footer="在电脑上装 Sigo 并登录同一账号即可添加。">
+        <SettingsGroup
+          caption="Computers"
+          footer="Install Sigo on a computer and sign in with the same account to add it."
+        >
           {computers?.length ? (
             computers.map((computer) => {
               const sub = computerSub(
@@ -165,36 +169,36 @@ export function SettingsScreen({
                   leading={<StatusDot online={computer.online} />}
                   chevron={computer.online}
                   accessibilityRole="button"
-                  accessibilityLabel={`${computer.name}，${sub}`}
+                  accessibilityLabel={`${computer.name}, ${sub}`}
                   {...(computer.online && { onPress: () => onOpenComputer(computer) })}
                   testID={`settings-computer-${computer.id}`}
                 />
               );
             })
           ) : (
-            <SettingsRow label={computers ? "还没有电脑" : "正在读取电脑…"} />
+            <SettingsRow label={computers ? "No computers yet" : "Loading computers…"} />
           )}
         </SettingsGroup>
-        <SettingsGroup caption="通知">
+        <SettingsGroup caption="Notifications">
           <SettingsRow
-            label="等你处理"
-            sub={notificationStatus ?? "正在读取系统通知设置…"}
+            label="Needs you"
+            sub={notificationStatus ?? "Checking system notification settings…"}
             leading={<RowIcon name="notifications-outline" />}
             chevron
             accessibilityRole="button"
-            accessibilityLabel={`等你处理，${notificationStatus ?? ""}，打开系统通知设置`}
+            accessibilityLabel={`Needs you, ${notificationStatus ?? ""}, open system notification settings`}
             onPress={() => void openNotificationSettings().catch(() => undefined)}
             testID="settings-notification-status"
           />
           <SettingsRow
-            label="完成"
-            sub="只在离开电脑时提醒"
+            label="Done"
+            sub="Notify only when away from computer"
             leading={<RowIcon name="checkmark-circle-outline" />}
             control={
               <Toggle
                 on={preferences.doneOnlyWhenAway}
                 onChange={(on) => void changeDoneOnlyWhenAway(on)}
-                accessibilityLabel="完成，只在离开电脑时提醒"
+                accessibilityLabel="Done, notify only when away from computer"
                 testID="settings-done-only-when-away"
               />
             }
@@ -202,14 +206,15 @@ export function SettingsScreen({
         </SettingsGroup>
         {syncFailed && (
           <Callout tone="destructive" alert testID="settings-push-sync-failed">
-            没能把提醒设置同步到所有电脑，请检查网络后重新切换一次。
+            Could not sync notification settings to all computers. Check your network and toggle
+            again.
           </Callout>
         )}
-        <SettingsGroup caption="输入">
+        <SettingsGroup caption="Input">
           <SettingsRow
-            label="按键栏"
+            label="Key bar"
             leading={<RowIcon name="keypad-outline" />}
-            value={`${QUICK_REPLY_KEYS.length} 键`}
+            value={`${QUICK_REPLY_KEYS.length} keys`}
           />
         </SettingsGroup>
       </FormScrollView>

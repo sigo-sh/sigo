@@ -158,7 +158,7 @@ async function flush(turns = 5): Promise<void> {
   }
 }
 
-describe("ComputerScreen 统一环境投影流与四范围展示", () => {
+describe("ComputerScreen unified environment projection stream and failure scopes", () => {
   let queryClient: QueryClient;
 
   beforeEach(() => {
@@ -182,7 +182,7 @@ describe("ComputerScreen 统一环境投影流与四范围展示", () => {
     queryClient.clear();
   });
 
-  it("消费快照与增量更新目录、区分四范围故障，且稳态绝不轮询 /api/terminals", async () => {
+  it("applies snapshots and deltas, distinguishes failure scopes, and never polls /api/terminals", async () => {
     const stream = new StreamDriver();
     subscribeMock.mockImplementation((_conn: unknown, signal: AbortSignal) =>
       stream.events(signal),
@@ -233,7 +233,7 @@ describe("ComputerScreen 统一环境投影流与四范围展示", () => {
         cores: [
           {
             coreId: "core-local",
-            name: "默认 core",
+            name: "Default core",
             freshness: "fresh",
             terminals: [{ address: "t1", name: "shell", title: "zsh", state: "live" }],
           },
@@ -287,10 +287,12 @@ describe("ComputerScreen 统一环境投影流与四范围展示", () => {
       freshness: "stale",
     });
     await flush();
-    expect(textOf(byTestID(renderer, "computer-banner-directory_stale"))).toContain("目录正在同步");
+    expect(textOf(byTestID(renderer, "computer-banner-directory_stale"))).toContain(
+      "Syncing directory",
+    );
     expect(byTestID(renderer, "unplaced-terminal-core-local-t1")).toBeDefined();
 
-    // 本机 core 失联：明确切到 local_core 横幅，仍保留目录
+    // Local core lost: switches to local_core banner while preserving the directory.
     stream.push({
       kind: "status",
       revision: 4,
@@ -299,20 +301,20 @@ describe("ComputerScreen 统一环境投影流与四范围展示", () => {
       freshness: "stale",
     });
     await flush();
-    expect(textOf(byTestID(renderer, "computer-banner-local_core"))).toContain("本机 core 失联");
+    expect(textOf(byTestID(renderer, "computer-banner-local_core"))).toContain("Local core lost");
     expect(byTestID(renderer, "unplaced-terminal-core-local-t1")).toBeDefined();
 
-    // 环境传输中断：明确切到 transport 横幅，仍保留目录
+    // Environment transport lost: switches to transport banner while preserving the directory.
     stream.fail(new Error("relay closed"));
     await flush();
-    expect(textOf(byTestID(renderer, "computer-banner-transport"))).toContain("环境连接中断");
+    expect(textOf(byTestID(renderer, "computer-banner-transport"))).toContain("Connection lost");
     expect(byTestID(renderer, "unplaced-terminal-core-local-t1")).toBeDefined();
     expect(listTerminalsMock).not.toHaveBeenCalled();
 
     act(() => renderer.unmount());
   });
 
-  it("设备授权被撤销后立即停止订阅、清除受保护目录并展示拒绝视图", async () => {
+  it("stops subscribing, clears protected directory, and shows refusal view after device revocation", async () => {
     const stream = new StreamDriver();
     subscribeMock.mockImplementation((_conn: unknown, signal: AbortSignal) =>
       stream.events(signal),
@@ -351,7 +353,7 @@ describe("ComputerScreen 统一环境投影流与四范围展示", () => {
         cores: [
           {
             coreId: "core-local",
-            name: "默认 core",
+            name: "Default core",
             freshness: "fresh",
             terminals: [{ address: "t1", name: "secret-term", title: "", state: "live" }],
           },
@@ -365,7 +367,9 @@ describe("ComputerScreen 统一环境投影流与四范围展示", () => {
     stream.end();
     await flush(8);
 
-    expect(textOf(byTestID(renderer, "computer-refused"))).toContain("这台手机已在电脑上被撤销");
+    expect(textOf(byTestID(renderer, "computer-refused"))).toContain(
+      "This phone was revoked on the computer",
+    );
     expect(
       renderer.container.queryAll((el) => el.props.testID === "unplaced-terminal-core-local-t1"),
     ).toHaveLength(0);

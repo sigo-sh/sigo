@@ -1,14 +1,15 @@
-/** 「我的电脑」行的状态文字：在线走中继、端到端加密；离线按最近在线时间粗略显示。 */
+/** Status line for My computers rows: relay with E2EE when online, rough elapsed time when offline. */
 export function computerStatus(
   computer: { online: boolean; lastSeenAt: Date | null },
   now: number,
 ): string {
-  if (computer.online) return "在线 · 中继 · 端到端加密";
-  if (!computer.lastSeenAt) return "离线";
+  if (computer.online) return "Online · Relay · end-to-end encrypted";
+  if (!computer.lastSeenAt) return "Offline";
   const minutes = Math.floor((now - computer.lastSeenAt.getTime()) / 60_000);
-  if (minutes < 1) return "离线";
-  if (minutes < 60) return `离线 ${minutes} 分钟`;
+  if (minutes < 1) return "Offline";
+  if (minutes < 60) return `Offline ${minutes} min`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `离线 ${hours} 小时`;
-  return `离线 ${Math.floor(hours / 24)} 天`;
+  if (hours < 24) return hours === 1 ? "Offline 1 hour" : `Offline ${hours} hours`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? "Offline 1 day" : `Offline ${days} days`;
 }

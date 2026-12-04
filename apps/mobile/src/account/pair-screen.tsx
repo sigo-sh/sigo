@@ -17,13 +17,16 @@ import { isOfficial } from "./service-choice.ts";
 const PROVIDER_LABELS = { github: "GitHub", google: "Google", apple: "Apple" } as const;
 
 const refusalMessages: Record<AddDeviceRefusal | "failed", string> = {
-  login_rejected: "二维码已用过或已过期。请在电脑上重新打开「添加手机」，再扫一次。",
-  invalid_ticket: "二维码已用过或已过期。请在电脑上重新打开「添加手机」，再扫一次。",
-  not_in_account: "这台电脑不在登录的账号里，没有连接。",
+  login_rejected:
+    'This QR code has already been used or expired. Reopen "Add phone" on your computer and scan again.',
+  invalid_ticket:
+    'This QR code has already been used or expired. Reopen "Add phone" on your computer and scan again.',
+  not_in_account: "This computer is not linked to the signed-in account. Connection stopped.",
   key_mismatch:
-    "服务给出的电脑密钥和二维码对不上，已停止连接：可能有人在冒充这台电脑。请改用账号登录，或在电脑上重新生成二维码。",
-  device_revoked: "这台手机曾在电脑上被撤销。在电脑上运行 sigo devices restore 解除后再扫。",
-  failed: "连不上电脑或账号服务，请重试。",
+    "The computer key returned by the service does not match the QR code. Connection stopped in case someone is impersonating this computer. Sign in with your account instead, or generate a new QR code on the computer.",
+  device_revoked:
+    "This phone was previously revoked on this computer. Run sigo devices restore on the computer, then scan again.",
+  failed: "Could not reach the computer or account service. Please try again.",
 };
 
 /** 登录并连接；把结果收成可显示的失败原因（不在组件体里写 try/catch）。 */
@@ -60,7 +63,7 @@ function ScannedSheet({
   const colors = useThemeColors();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<AddDeviceRefusal | "failed">();
-  const provider = code.provider ? `${PROVIDER_LABELS[code.provider]} 账号` : "账号";
+  const provider = code.provider ? `${PROVIDER_LABELS[code.provider]} account` : "Account";
   const service = new URL(code.service);
   const from = isOfficial(service) ? code.computer : `${code.computer} · ${service.host}`;
 
@@ -75,7 +78,7 @@ function ScannedSheet({
 
   return (
     <View
-      accessibilityLabel="扫到的账号"
+      accessibilityLabel="Account found by scan"
       style={[styles.sheet, { backgroundColor: colors.surfaceModal }]}
       testID="pair-sheet"
     >
@@ -89,7 +92,7 @@ function ScannedSheet({
         <View style={styles.accountText}>
           <Text className="text-title-lg font-bold text-fg">{code.account}</Text>
           <Text className="text-body text-fg-muted">
-            {provider} · 来自 {from}
+            {provider} · from {from}
           </Text>
         </View>
       </View>
@@ -97,8 +100,10 @@ function ScannedSheet({
         <Icon name="laptop-outline" size={20} color={colors.fgMuted} />
         <Text className="flex-1 text-body text-fg">
           {code.computers
-            ? `登录后会看到账号里的 ${code.computers} 台电脑`
-            : "登录后会看到账号里的电脑"}
+            ? code.computers === 1
+              ? "After signing in you'll see the 1 computer on this account"
+              : `After signing in you'll see the ${code.computers} computers on this account`
+            : "After signing in you'll see the computers on this account"}
         </Text>
       </View>
       {problem && (
@@ -108,10 +113,10 @@ function ScannedSheet({
       )}
       <View style={styles.spacer} />
       <Button full size="large" loading={busy} onPress={confirm} testID="pair-confirm">
-        登录并连接
+        Sign in and connect
       </Button>
       <Text className="text-center text-label text-fg-muted">
-        二维码只能用一次。不是你的电脑就关掉。
+        The QR code works once. If it is not your computer, close this.
       </Text>
     </View>
   );
@@ -131,10 +136,10 @@ function Camera({
     return (
       <View style={styles.permission}>
         <Text style={styles.onViewfinder} className="text-body">
-          扫码要用相机。
+          Camera access is required to scan QR codes.
         </Text>
         <Button variant="secondary" onPress={() => void requestPermission()}>
-          允许使用相机
+          Allow camera access
         </Button>
       </View>
     );
@@ -197,24 +202,24 @@ export function PairScreen({
         {!code && <Camera torch={torch} onScanned={setScanned} />}
         <Viewfinder />
         <Text style={styles.hint} className="text-center text-body">
-          在电脑的 Sigo 里打开「添加手机」
+          Open &quot;Add phone&quot; in Sigo on your computer
         </Text>
       </View>
       <View style={[styles.bar, { top: insets.top + 8 }]}>
-        <ViewfinderButton name="close" label="关闭" onPress={onClose} />
+        <ViewfinderButton name="close" label="Close" onPress={onClose} />
         <Text
           accessibilityRole="header"
           style={styles.onViewfinder}
           className="text-title font-semibold"
         >
-          扫码登录
+          Scan to sign in
         </Text>
         {code ? (
           <View style={styles.button} />
         ) : (
           <ViewfinderButton
             name={torch ? "flashlight" : "flashlight-outline"}
-            label={torch ? "关闭手电筒" : "打开手电筒"}
+            label={torch ? "Turn off flashlight" : "Turn on flashlight"}
             onPress={() => setTorch((value) => !value)}
           />
         )}

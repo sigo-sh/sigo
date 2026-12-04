@@ -69,7 +69,7 @@ vi.mock("./terminal-channel.ts", async (importOriginal) => {
 vi.mock("./split/terminal-detail-header.tsx", () => ({ TerminalDetailHeader: "Header" }));
 vi.mock("./terminal-tools-menu.tsx", () => ({ TerminalToolsMenu: "ToolsMenu" }));
 vi.mock("./terminal-other-input.tsx", () => ({
-  holderLabel: () => "另一台设备",
+  holderLabel: () => "Another device",
   TerminalOtherInput: "OtherInput",
 }));
 vi.mock("./terminal-link.ts", () => ({ terminalPlaceSubtitle: () => "place" }));
@@ -328,12 +328,18 @@ describe("TerminalObserver 断线保帧", () => {
     expect(position()).toHaveLength(0);
 
     act(() => horizontal()?.props.onContentSizeChange?.(644, 136));
-    expect(position()[0]?.props.accessibilityLabel).toBe("视口位置：左侧，共 80 列");
+    expect(position()[0]?.props.accessibilityLabel).toBe(
+      "Viewport position: left, 80 columns total",
+    );
 
     act(() => horizontal()?.props.onScroll?.({ nativeEvent: { contentOffset: { x: 242 } } }));
-    expect(position()[0]?.props.accessibilityLabel).toBe("视口位置：中间，共 80 列");
+    expect(position()[0]?.props.accessibilityLabel).toBe(
+      "Viewport position: middle, 80 columns total",
+    );
     act(() => horizontal()?.props.onScroll?.({ nativeEvent: { contentOffset: { x: 484 } } }));
-    expect(position()[0]?.props.accessibilityLabel).toBe("视口位置：右侧，共 80 列");
+    expect(position()[0]?.props.accessibilityLabel).toBe(
+      "Viewport position: right, 80 columns total",
+    );
 
     act(() =>
       horizontal()?.props.onLayout({
@@ -348,7 +354,9 @@ describe("TerminalObserver 断线保帧", () => {
     );
     expect(position()).toHaveLength(0);
     layoutTerminal(renderer);
-    expect(position()[0]?.props.accessibilityLabel).toBe("视口位置：左侧，共 80 列");
+    expect(position()[0]?.props.accessibilityLabel).toBe(
+      "Viewport position: left, 80 columns total",
+    );
 
     act(() => stream.push({ kind: "resize", cols: 120, rows: 8 }));
     await flush();
@@ -360,7 +368,9 @@ describe("TerminalObserver 断线保帧", () => {
       horizontal()?.props.onScroll?.({ nativeEvent: { contentOffset: { x: 0 } } });
     });
     await flush();
-    expect(position()[0]?.props.accessibilityLabel).toBe("视口位置：左侧，共 120 列");
+    expect(position()[0]?.props.accessibilityLabel).toBe(
+      "Viewport position: left, 120 columns total",
+    );
     expect(channel.take).not.toHaveBeenCalled();
     expect(channel.input).not.toHaveBeenCalled();
     act(() => stream.end());
@@ -387,11 +397,13 @@ describe("TerminalObserver 断线保帧", () => {
     await flush();
 
     expect(mounts.count).toBe(1);
-    expect(textOf(byTestID(renderer, "terminal-connection-detail"))).toContain("的最后画面");
+    expect(textOf(byTestID(renderer, "terminal-connection-detail"))).toContain(
+      "Showing the last frame from",
+    );
     const composer = byTestID(renderer, "terminal-composer");
     expect(composer.props.value).toBe("kept draft");
     expect(composer.props.ready).toBe(false);
-    expect(composer.props.sendLabel).toBe("发送，连接恢复前不可用");
+    expect(composer.props.sendLabel).toBe("Send, unavailable until connection is restored");
     act(() => (composer.props.onSend as () => void)());
     expect(channel.input).not.toHaveBeenCalled();
     expect(onAccessRequired).not.toHaveBeenCalled();
@@ -436,7 +448,7 @@ describe("TerminalObserver 断线保帧", () => {
         (element) => element.props.testID === "terminal-connection-banner",
       ),
     ).toHaveLength(0);
-    expect(byTestID(renderer, "terminal-composer").props.sendLabel).toBe("发送");
+    expect(byTestID(renderer, "terminal-composer").props.sendLabel).toBe("Send");
     expect(channel.input).not.toHaveBeenCalled();
   });
 
@@ -500,11 +512,11 @@ describe("TerminalObserver 断线保帧", () => {
     await openTerminal(renderer);
 
     const notice = textOf(byTestID(renderer, "terminal-draft-notice"));
-    expect(notice).toContain("这个终端已失效");
-    expect(notice).not.toContain("重连后");
+    expect(notice).toContain("This terminal is no longer available");
+    expect(notice).not.toContain("After reconnecting");
   });
 
-  it("终端失效但有草稿：保留只读草稿，标明已失效、不会重放", async () => {
+  it("keeps a non-editable draft when terminal is unavailable and states it will not be replayed", async () => {
     vi.mocked(openTerminalChannel).mockImplementation(
       openWith(async function* () {
         yield* [];
@@ -518,9 +530,11 @@ describe("TerminalObserver 断线保帧", () => {
     const composer = byTestID(renderer, "terminal-composer");
     expect(composer.props.value).toBe("kept draft");
     expect(composer.props.readOnly).toBe(true);
-    expect(composer.props.placeholder).toContain("终端已失效");
-    expect(composer.props.sendLabel).toBe("发送，终端已失效");
-    expect(textOf(byTestID(renderer, "terminal-draft-notice"))).toContain("草稿不会自动重放");
+    expect(composer.props.placeholder).toContain("Terminal unavailable");
+    expect(composer.props.sendLabel).toBe("Send, terminal unavailable");
+    expect(textOf(byTestID(renderer, "terminal-draft-notice"))).toContain(
+      "will not be replayed automatically",
+    );
     act(() => (composer.props.onSend as () => void)());
     expect(channel.input).not.toHaveBeenCalled();
     act(() => renderer.unmount());
@@ -581,7 +595,7 @@ describe("TerminalObserver 断线保帧", () => {
     expect(vi.mocked(openTerminalChannel).mock.calls).toHaveLength(1);
     expect(mounts.count).toBe(1);
     // 仍是可写状态：接管回执没被清掉，不用重新接管。
-    expect(byTestID(renderer, "terminal-composer").props.sendLabel).toBe("发送");
+    expect(byTestID(renderer, "terminal-composer").props.sendLabel).toBe("Send");
   });
 
   it("按键触发的接管失败丢掉排队草稿，后续控制事件不会补发", async () => {
@@ -954,7 +968,7 @@ describe("TerminalObserver SIGO-263 四范围故障与首帧/旧代次门控", (
     await flush();
 
     expect(textOf(byTestID(renderer, "terminal-connection-banner"))).toContain(
-      "机器目标已断开，正在重连",
+      "Remote machine disconnected, reconnecting",
     );
     expect(byTestID(renderer, "terminal-composer").props.ready).toBe(false);
 
@@ -1141,7 +1155,7 @@ describe("TerminalObserver SIGO-263 四范围故障与首帧/旧代次门控", (
     await flush();
 
     expect(textOf(byTestID(renderer, "terminal-connection-banner"))).toContain(
-      "机器目标身份已变化",
+      "Remote machine identity changed",
     );
     expect(byTestID(renderer, "terminal-composer").props.readOnly).toBe(true);
     expect(openTerminalChannel).toHaveBeenCalledTimes(1);
@@ -1186,7 +1200,7 @@ describe("TerminalObserver SIGO-263 四范围故障与首帧/旧代次门控", (
     );
     await flush();
     expect(textOf(byTestID(renderer, "terminal-connection-banner"))).toContain(
-      "本机 core 失联，正在重连",
+      "Local core lost, reconnecting",
     );
     expect(byTestID(renderer, "terminal-composer").props.ready).toBe(false);
 

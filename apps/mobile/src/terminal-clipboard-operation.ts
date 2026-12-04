@@ -51,10 +51,10 @@ export function startTerminalClipboard({
   let completed = false;
   let unknownReported = false;
   const failures = {
-    empty: "剪贴板中没有可粘贴的内容。",
-    unsupported: "未能上传图片。图片格式无效或不受支持。",
-    "too-large": "未能上传图片。单张图片不能超过 8 MiB。",
-    failed: "无法读取剪贴板，请重试。",
+    empty: "Nothing to paste from the clipboard.",
+    unsupported: "Could not upload image. The image format is invalid or unsupported.",
+    "too-large": "Could not upload image. A single image cannot exceed 8 MiB.",
+    failed: "Could not read the clipboard. Please try again.",
   };
 
   function cancel() {

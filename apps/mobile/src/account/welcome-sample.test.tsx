@@ -64,22 +64,22 @@ function screenReaderTexts(renderer: ReturnType<typeof render>): string[] {
   return renderer.container.children.flatMap((child) => (isNode(child) ? walk(child) : []));
 }
 
-describe("欢迎页示例摘要卡按 IOSStateEmpty 画板", () => {
-  it("两张卡的 agent、摘要与电脑与画板一致，并带一行「示例」说明", () => {
+describe("WelcomeSamplePreview matches IOSStateEmpty", () => {
+  it("renders both sample cards matching the design board with an example caption", () => {
     const renderer = render(<WelcomeSamplePreview />);
     expect(texts(renderer)).toEqual([
-      "示例 · 登录后这里会显示你的 agent",
+      "Example · Your agents will appear here after signing in",
       "claude · sigo",
-      "推进 done 吗？",
+      "Move to done?",
       "MacBook Pro",
       "codex · edgex-web",
-      "跑测试中 · 3 分钟",
+      "running tests · 3 min",
       "vps-tokyo",
     ]);
     act(() => renderer.unmount());
   });
 
-  it("读屏树只有「示例」说明：iOS 与 Android 的隐藏属性都盖住整张卡", () => {
+  it("hides sample cards from screen readers while keeping the example caption readable", () => {
     const renderer = render(<WelcomeSamplePreview />);
     const card = renderer.container.queryAll(
       (element) => element.props.testID === "welcome-samples",
@@ -90,8 +90,12 @@ describe("欢迎页示例摘要卡按 IOSStateEmpty 画板", () => {
       (element) => element.props.accessibilityElementsHidden === true,
     )[0];
     expect(hidden?.props.importantForAccessibility).toBe("no-hide-descendants");
-    expect(textContent(hidden)).not.toContain("示例 · 登录后这里会显示你的 agent");
-    expect(screenReaderTexts(renderer)).toEqual(["示例 · 登录后这里会显示你的 agent"]);
+    expect(textContent(hidden)).not.toContain(
+      "Example · Your agents will appear here after signing in",
+    );
+    expect(screenReaderTexts(renderer)).toEqual([
+      "Example · Your agents will appear here after signing in",
+    ]);
     expect(
       renderer.container.queryAll(
         (element) => element.props.accessibilityRole === "button" || element.props.onPress,

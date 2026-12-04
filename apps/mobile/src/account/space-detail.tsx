@@ -73,7 +73,7 @@ export function SpaceDetail({
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="返回 Space 列表"
+        accessibilityLabel="Back to Spaces"
         onPress={onBack}
         style={styles.back}
       >
@@ -96,7 +96,7 @@ export function SpaceDetail({
       {loading && !layout && (
         <SkeletonList
           count={2}
-          accessibilityLabel="正在读取 Space"
+          accessibilityLabel="Loading Space"
           itemClassName="h-[52px] w-full rounded-card"
           className="gap-2"
         />
@@ -107,7 +107,7 @@ export function SpaceDetail({
           alert={banner.scope === "transport" || banner.scope === "local_core"}
           testID={`space-banner-${banner.scope}`}
         >
-          {`${banner.title}。${banner.detail}`}
+          {`${banner.title}. ${banner.detail}`}
         </Callout>
       )}
       {machineIssue && (
@@ -116,15 +116,19 @@ export function SpaceDetail({
           alert
           testID="space-machine-issue"
         >
-          {`${machineIssue.title}。${machineIssue.detail}`}
+          {`${machineIssue.title}. ${machineIssue.detail}`}
         </Callout>
       )}
       {failed &&
         !machineIssue &&
         banner?.scope !== "transport" &&
         banner?.scope !== "local_core" && (
-          <Callout tone="neutral" action={{ label: "重试", onPress: onRetry }} testID="space-retry">
-            布局暂时读不到，正在重连。恢复后会自动显示最新布局。
+          <Callout
+            tone="neutral"
+            action={{ label: "Retry", onPress: onRetry }}
+            testID="space-retry"
+          >
+            Could not load layout, reconnecting. The latest layout will appear once restored.
           </Callout>
         )}
       {tabs.map((tab) => (
@@ -139,8 +143,8 @@ export function SpaceDetail({
       {tabs.length === 0 && (
         <EmptyState
           icon="terminal-outline"
-          title="这个 Space 还没有标签"
-          text="在电脑上打开标签后会出现在这里。"
+          title="No tabs in this Space"
+          text="Tabs opened on your computer will appear here."
         />
       )}
     </FormScrollView>
@@ -163,7 +167,10 @@ function TabSection({
   return (
     <SettingsGroup caption={tab.name}>
       {tab.panes.length === 0 ? (
-        <SettingsRow label="这个标签没有窗格" sub="在电脑上打开终端后会出现在这里。" />
+        <SettingsRow
+          label="No panes in this tab"
+          sub="Terminals opened on your computer will appear here."
+        />
       ) : (
         tab.panes.map((pane) => {
           const occurrence = paneOccurrences.get(pane.address) ?? 0;
@@ -172,7 +179,7 @@ function TabSection({
             <SettingsRow
               key={`${pane.address}:${occurrence}`}
               label={pane.label}
-              sub={`${pane.address} · ${pane.live ? "运行中" : "不在运行"}`}
+              sub={`${pane.address} · ${pane.live ? "Running" : "Not running"}`}
               leading={<TerminalTile label={pane.label} />}
               chevron={pane.live}
               accessibilityRole="button"

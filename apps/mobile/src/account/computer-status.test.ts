@@ -4,27 +4,35 @@ import { computerStatus } from "./computer-status.ts";
 
 const NOW = Date.parse("2026-11-25T12:00:00Z");
 
-describe("「我的电脑」行的状态文字（IOSSettings 画板）", () => {
-  test("在线的电脑经中继端到端加密", () => {
+describe("computerStatus line for My computers (IOSSettings)", () => {
+  test("online computer shows relay and end-to-end encryption", () => {
     expect(computerStatus({ online: true, lastSeenAt: null }, NOW)).toBe(
-      "在线 · 中继 · 端到端加密",
+      "Online · Relay · end-to-end encrypted",
     );
   });
 
-  test("离线按最近在线时间显示分钟、小时、天", () => {
+  test("offline computer shows elapsed minutes, hours, or days", () => {
     expect(computerStatus({ online: false, lastSeenAt: new Date(NOW - 5 * 60_000) }, NOW)).toBe(
-      "离线 5 分钟",
+      "Offline 5 min",
+    );
+    expect(computerStatus({ online: false, lastSeenAt: new Date(NOW - 3_600_000) }, NOW)).toBe(
+      "Offline 1 hour",
     );
     expect(computerStatus({ online: false, lastSeenAt: new Date(NOW - 3 * 3_600_000) }, NOW)).toBe(
-      "离线 3 小时",
+      "Offline 3 hours",
+    );
+    expect(computerStatus({ online: false, lastSeenAt: new Date(NOW - 86_400_000) }, NOW)).toBe(
+      "Offline 1 day",
     );
     expect(computerStatus({ online: false, lastSeenAt: new Date(NOW - 3 * 86_400_000) }, NOW)).toBe(
-      "离线 3 天",
+      "Offline 3 days",
     );
   });
 
-  test("从未上线或刚断开只写离线", () => {
-    expect(computerStatus({ online: false, lastSeenAt: null }, NOW)).toBe("离线");
-    expect(computerStatus({ online: false, lastSeenAt: new Date(NOW - 10_000) }, NOW)).toBe("离线");
+  test("never-seen or just-disconnected computer shows Offline", () => {
+    expect(computerStatus({ online: false, lastSeenAt: null }, NOW)).toBe("Offline");
+    expect(computerStatus({ online: false, lastSeenAt: new Date(NOW - 10_000) }, NOW)).toBe(
+      "Offline",
+    );
   });
 });

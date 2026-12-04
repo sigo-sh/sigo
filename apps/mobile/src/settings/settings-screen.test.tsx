@@ -31,7 +31,7 @@ vi.mock("../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({ fillRegular: "#000", fg: "#000", statusDone: "#0f0", fgSubtle: "#888" }),
 }));
 vi.mock("./notification-status.ts", () => ({
-  useNotificationStatus: () => "已允许",
+  useNotificationStatus: () => "Notifications enabled",
   openNotificationSettings: async () => undefined,
 }));
 vi.mock("./preferences.ts", () => ({
@@ -83,8 +83,8 @@ afterEach(() => {
   handlers.length = 0;
 });
 
-describe("SettingsScreen 硬件返回", () => {
-  it("后打开的设置页优先消费返回，关掉设置而不是退出或回终端", () => {
+describe("SettingsScreen hardware back", () => {
+  it("consumes hardware back to close Settings before handing back to the outer screen", () => {
     const parentBack = vi.fn(() => true);
     const parent = { handler: parentBack, active: true };
     handlers.push(parent);

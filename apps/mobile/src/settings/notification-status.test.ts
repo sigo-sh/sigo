@@ -27,21 +27,21 @@ function android(granted: boolean, canAskAgain: boolean) {
   return { granted, canAskAgain } as unknown as NotificationPermissionsStatus;
 }
 
-describe("「等你处理」行显示系统通知状态", () => {
-  it("iOS 按系统的预览设置说明锁屏是否显示问题摘要", () => {
-    expect(notificationStatusText(ios(2, 1))).toBe("锁屏显示问题摘要");
-    expect(notificationStatusText(ios(2, 2))).toBe("解锁后显示问题摘要");
-    expect(notificationStatusText(ios(2, 0))).toBe("不显示问题摘要");
+describe("Needs you row shows system notification status", () => {
+  it("reports iOS lock-screen preview settings", () => {
+    expect(notificationStatusText(ios(2, 1))).toBe("Show issue summary on lock screen");
+    expect(notificationStatusText(ios(2, 2))).toBe("Show issue summary when unlocked");
+    expect(notificationStatusText(ios(2, 0))).toBe("Don't show issue summaries");
   });
 
-  it("iOS 未授权或拒绝时说明通知没开", () => {
-    expect(notificationStatusText(ios(0, null))).toBe("尚未允许通知");
-    expect(notificationStatusText(ios(1, null))).toBe("通知已关闭");
+  it("reports when iOS notifications are not determined or denied", () => {
+    expect(notificationStatusText(ios(0, null))).toBe("Notifications not allowed yet");
+    expect(notificationStatusText(ios(1, null))).toBe("Notifications off");
   });
 
-  it("Android 只有允许与否", () => {
-    expect(notificationStatusText(android(true, true))).toBe("已允许通知");
-    expect(notificationStatusText(android(false, true))).toBe("尚未允许通知");
-    expect(notificationStatusText(android(false, false))).toBe("通知已关闭");
+  it("reports Android allowed, askable, or denied status", () => {
+    expect(notificationStatusText(android(true, true))).toBe("Notifications enabled");
+    expect(notificationStatusText(android(false, true))).toBe("Notifications not allowed yet");
+    expect(notificationStatusText(android(false, false))).toBe("Notifications off");
   });
 });

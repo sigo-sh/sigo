@@ -126,7 +126,7 @@ function TerminalScreen({
               setAttempt((current) => current + 1);
             }}
           >
-            重新连接
+            Reconnect
           </Button>
         </FormScrollView>
       </View>
@@ -141,7 +141,7 @@ function TerminalScreen({
       environmentState={projection.state}
       title={title}
       place={place}
-      hint={fromInbox ? "请在终端核对请求，再发送回复。" : undefined}
+      hint={fromInbox ? "Check the request in the terminal before sending a reply." : undefined}
       draft={draft}
       setDraft={setDraft}
       replyUnconfirmed={replyUnconfirmed}
@@ -415,7 +415,7 @@ function MobileScreen() {
         <View style={styles.form}>
           <Card className="gap-3">
             <Text accessibilityRole="header" className="text-title-lg font-semibold text-fg">
-              连接 Sigo 服务
+              Connect to a Sigo service
             </Text>
             <ServiceForm onChoose={serviceChoice.choose} />
           </Card>
@@ -436,7 +436,7 @@ function MobileScreen() {
         {push.failed && (
           <View style={styles.alert}>
             <Callout tone="destructive" alert testID="push-decrypt-error">
-              无法解密此提醒。请在 Inbox 里查看。
+              Unable to decrypt this notification. Check Inbox to view it.
             </Callout>
           </View>
         )}
@@ -450,7 +450,7 @@ function MobileScreen() {
                   title=""
                   left={
                     <Button size="small" variant="secondary" onPress={() => setOverlay(false)}>
-                      返回终端
+                      Back to terminal
                     </Button>
                   }
                 />

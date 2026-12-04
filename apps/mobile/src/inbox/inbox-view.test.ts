@@ -37,33 +37,33 @@ function entry(over: Partial<InboxEntry> = {}): InboxEntry {
   };
 }
 
-describe("手机 Inbox 行的文字（IOSInbox / AndroidInbox 画板）", () => {
-  test("等待时长：覆盖 0 秒、不足 1 分钟、分钟、小时与天；没有 status_ms 不显示", () => {
-    expect(elapsed(NOW, NOW)).toBe("刚刚");
-    expect(elapsed(NOW - 59_000, NOW)).toBe("刚刚");
-    expect(elapsed(NOW - 60_000, NOW)).toBe("1 分钟");
-    expect(elapsed(NOW - 4 * 60_000, NOW)).toBe("4 分钟");
-    expect(elapsed(NOW - 3 * 3_600_000, NOW)).toBe("3 小时");
-    expect(elapsed(NOW - 2 * 86_400_000, NOW)).toBe("2 天");
-    expect(elapsed(NOW - 10_000, NOW)).toBe("刚刚");
+describe("Mobile Inbox row text (IOSInbox / AndroidInbox)", () => {
+  test("elapsed covers 0s, sub-minute, minutes, hours, days, and omits when null", () => {
+    expect(elapsed(NOW, NOW)).toBe("just now");
+    expect(elapsed(NOW - 59_000, NOW)).toBe("just now");
+    expect(elapsed(NOW - 60_000, NOW)).toBe("1 min");
+    expect(elapsed(NOW - 4 * 60_000, NOW)).toBe("4 min");
+    expect(elapsed(NOW - 3 * 3_600_000, NOW)).toBe("3 hr");
+    expect(elapsed(NOW - 2 * 86_400_000, NOW)).toBe("2 days");
+    expect(elapsed(NOW - 10_000, NOW)).toBe("just now");
     expect(elapsed(null, NOW)).toBe("");
   });
 
-  test("kind 标签：已知 kind 译成中文，未知原样，error 写出错，非等你处理不显示", () => {
-    expect(kindLabel(entry())).toBe("要权限");
-    expect(kindLabel(entry({ kind: "question" }))).toBe("提问");
+  test("kindLabel maps known kinds, preserves unknown kinds, maps error, and omits non-attention", () => {
+    expect(kindLabel(entry())).toBe("Permission");
+    expect(kindLabel(entry({ kind: "question" }))).toBe("Question");
     expect(kindLabel(entry({ kind: "confirm" }))).toBe("confirm");
-    expect(kindLabel(entry({ kind: null }))).toBe("等你回复");
-    expect(kindLabel(entry({ state: "error", kind: null }))).toBe("出错");
+    expect(kindLabel(entry({ kind: null }))).toBe("Waiting for reply");
+    expect(kindLabel(entry({ state: "error", kind: null }))).toBe("Error");
     expect(kindLabel(entry({ state: "working", group: "active" }))).toBeUndefined();
   });
 
-  test("说明行：目录 · helper 数 · 电脑名，离线时注明", () => {
+  test("entryMeta joins folder, helper count, computer name, and offline status", () => {
     expect(entryMeta(entry(), 2, { name: "MacBook Pro", offline: false })).toBe(
-      "sigo · 2 个 helper · MacBook Pro",
+      "sigo · 2 helpers · MacBook Pro",
     );
     expect(entryMeta(entry({ cwd: null, progress: 40 }), 0, { name: "vps", offline: true })).toBe(
-      "40% · vps · 离线",
+      "40% · vps · Offline",
     );
   });
 
@@ -165,7 +165,7 @@ describe("多台电脑合并", () => {
     expect(view.loading).toBe(1);
   });
 
-  test("离线时只显示可核实的最后在线或断连时间，未取到快照时如实说明", () => {
+  test("connectionMessage reports verifiable last online or disconnect time and missing snapshot", () => {
     const offline = {
       computer: { ...vps, online: false },
       connected: false,
@@ -173,7 +173,7 @@ describe("多台电脑合并", () => {
       inbox: undefined,
     };
     expect(connectionMessage(offline, NOW)).toBe(
-      "暂无失联前的 Inbox 状态。恢复连接后，Inbox 会自动更新。",
+      "No previous Inbox state available. Inbox updates automatically once reconnected.",
     );
     expect(
       connectionMessage(
@@ -183,7 +183,7 @@ describe("多台电脑合并", () => {
         },
         NOW,
       ),
-    ).toContain("刚刚最后在线。");
+    ).toContain("Last online just now.");
     expect(
       connectionMessage(
         {
@@ -192,7 +192,7 @@ describe("多台电脑合并", () => {
         },
         NOW,
       ),
-    ).toContain("刚刚最后在线。");
+    ).toContain("Last online just now.");
     expect(
       connectionMessage(
         {
@@ -201,7 +201,7 @@ describe("多台电脑合并", () => {
         },
         NOW,
       ),
-    ).toContain("3 分钟前最后在线。");
+    ).toContain("Last online 3 min ago.");
     expect(
       connectionMessage(
         {
@@ -210,7 +210,7 @@ describe("多台电脑合并", () => {
         },
         NOW,
       ),
-    ).toContain("2 小时前最后在线。");
+    ).toContain("Last online 2 hr ago.");
     expect(
       connectionMessage(
         {
@@ -220,7 +220,7 @@ describe("多台电脑合并", () => {
         },
         NOW,
       ),
-    ).toContain("刚刚连接断开。");
+    ).toContain("Disconnected just now.");
     expect(
       connectionMessage(
         {
@@ -230,7 +230,7 @@ describe("多台电脑合并", () => {
         },
         NOW,
       ),
-    ).toContain("5 分钟前连接断开。");
+    ).toContain("Disconnected 5 min ago.");
   });
 
   test("筛选的电脑移出账号后回到全部", () => {

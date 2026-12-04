@@ -22,19 +22,26 @@ import { useComputers, type Computer } from "./use-computers.ts";
 // 缺下载页，暂不做；右上角设置见 settings/settings-screen.tsx；短码确认入口见 device-confirm.tsx）。
 // 欢迎与登录（IOSStateEmpty）在 welcome-screen.tsx；扫码入口进入 pair-screen.tsx（IOSPair）。
 
-const PHONE_NAME = Platform.OS === "ios" ? " iPhone " : "手机";
+const PHONE_NAME = Platform.OS === "ios" ? "iPhone" : "phone";
 
 function NoComputer({ name, onConfirmDevice }: { name: string; onConfirmDevice: () => void }) {
   const { copy, isCopied } = useCopy();
   const copied = isCopied("sigo login");
   return (
     <View style={styles.empty} testID="no-computer">
-      <IconHero icon="laptop-outline" tone="accent" size="lg" title="还没有电脑" className="px-3">
-        在电脑上装 Sigo，用 {name} 登录。{"\n"}电脑上线后会自动出现在这里。
+      <IconHero
+        icon="laptop-outline"
+        tone="accent"
+        size="lg"
+        title="No computer yet"
+        className="px-3"
+      >
+        Install Sigo on a computer and sign in as {name}.{"\n"}It appears here automatically once
+        the computer is online.
       </IconHero>
-      <SettingsGroup footer={`命令行登录会显示一个短码，在这台${PHONE_NAME}上确认即可。`}>
+      <SettingsGroup footer={`CLI sign-in shows a device code. Confirm it on this ${PHONE_NAME}.`}>
         <SettingsRow
-          label="服务器没有图形界面"
+          label="Server has no GUI"
           sub={<Text className="font-mono text-label text-fg-muted">sigo login</Text>}
           leading={<RowIcon name="terminal-outline" />}
           control={
@@ -42,15 +49,15 @@ function NoComputer({ name, onConfirmDevice }: { name: string; onConfirmDevice: 
               size="small"
               variant="ghost"
               leftIcon={copied ? "checkmark" : "copy-outline"}
-              accessibilityLabel="复制命令"
+              accessibilityLabel="Copy command"
               onPress={() => copy("sigo login")}
             >
-              {copied ? "已复制" : "复制"}
+              {copied ? "Copied" : "Copy"}
             </Button>
           }
         />
         <SettingsRow
-          label="输入电脑上的短码"
+          label="Enter device code from computer"
           leading={<RowIcon name="key-outline" />}
           chevron
           accessibilityRole="button"
@@ -60,7 +67,7 @@ function NoComputer({ name, onConfirmDevice }: { name: string; onConfirmDevice: 
       </SettingsGroup>
       <View accessibilityLiveRegion="polite" style={styles.waiting}>
         <Spinner tone="neutral" />
-        <Text className="text-body text-fg-muted">等待电脑上线…</Text>
+        <Text className="text-body text-fg-muted">Waiting for computer to come online…</Text>
       </View>
     </View>
   );
@@ -100,11 +107,11 @@ export function ComputersScreen({
     // 设置式分组页（IOSSettings）：页面铺 grouped-background，浅色下分组卡片才与底色分开。
     <FormScrollView className="bg-surface-grouped" contentContainerClassName="p-4 gap-6">
       {computers?.environments.length !== 0 && (
-        <SettingsGroup caption="账号">
+        <SettingsGroup caption="Account">
           <SettingsRow label={name} sub={`${email} · ${service.host}`} />
           <SettingsRow
-            label="确认电脑登录"
-            sub="输入 sigo login 显示的短码"
+            label="Confirm computer sign-in"
+            sub="Enter the device code shown by sigo login"
             chevron
             accessibilityRole="button"
             onPress={onConfirmDevice}
@@ -113,14 +120,14 @@ export function ComputersScreen({
         </SettingsGroup>
       )}
       {failed && (
-        <Callout tone="destructive" action={{ label: "重试", onPress: retry }}>
-          暂时连不上服务器，列表可能不是最新的。
+        <Callout tone="destructive" action={{ label: "Retry", onPress: retry }}>
+          Could not reach the server. The list may be out of date.
         </Callout>
       )}
       {!computers && !failed && (
         <SkeletonList
           count={2}
-          accessibilityLabel="正在读取我的电脑"
+          accessibilityLabel="Loading My computers"
           itemClassName="h-[52px] w-full rounded-card"
           className="gap-2"
         />
@@ -128,13 +135,16 @@ export function ComputersScreen({
       {computers && computers.environments.length === 0 && (
         <>
           <NoComputer name={name} onConfirmDevice={onConfirmDevice} />
-          <SettingsGroup caption="账号">
+          <SettingsGroup caption="Account">
             <SettingsRow label={name} sub={`${email} · ${service.host}`} />
           </SettingsGroup>
         </>
       )}
       {computers && computers.environments.length > 0 && (
-        <SettingsGroup caption="我的电脑" footer="在电脑上装 Sigo 并登录同一账号即可添加。">
+        <SettingsGroup
+          caption="My computers"
+          footer="Install Sigo on a computer and sign in with the same account to add it."
+        >
           {computers.environments.map((computer) => (
             <SettingsRow
               key={computer.id}
@@ -143,14 +153,14 @@ export function ComputersScreen({
               leading={<StatusDot online={computer.online} />}
               chevron={computer.online}
               accessibilityRole="button"
-              accessibilityLabel={`${computer.name}，${computerStatus(computer, now)}`}
+              accessibilityLabel={`${computer.name}, ${computerStatus(computer, now)}`}
               {...(computer.online && { onPress: () => onOpen(computer) })}
             />
           ))}
         </SettingsGroup>
       )}
       <SettingsGroup>
-        <SettingsRow label="退出登录" destructive onPress={onSignOut} accessibilityRole="button" />
+        <SettingsRow label="Sign out" destructive onPress={onSignOut} accessibilityRole="button" />
       </SettingsGroup>
       <DeleteAccountGroup
         name={name}

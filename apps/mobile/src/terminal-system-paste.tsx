@@ -127,7 +127,7 @@ export function TerminalSystemPaste({
   return (
     <GlassIconButton
       name="clipboard-outline"
-      accessibilityLabel="粘贴"
+      accessibilityLabel="Paste"
       onPress={() => void paste()}
       testID="terminal-system-paste"
     />

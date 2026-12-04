@@ -24,7 +24,7 @@ export function InboxSections({ view, context }: { view: AccountInboxView; conte
         {later && (
           <GroupSection
             section={later}
-            label="稍后提醒"
+            label="Snoozed"
             testID="inbox-group-snoozed"
             context={context}
             initiallyOpen={false}
@@ -35,20 +35,22 @@ export function InboxSections({ view, context }: { view: AccountInboxView; conte
         <View key={computer.id} testID={`inbox-offline-group-${computer.id}`}>
           <Inset className="pb-1 pt-3.5">
             <Text accessibilityRole="header" className="text-body font-semibold text-fg-muted">
-              {`${computer.name} · 失联前的状态`}
+              {`${computer.name} · last known state`}
             </Text>
           </Inset>
           <InboxRows rows={rows} context={context} />
           {snoozed.length > 0 && (
             <GroupSection
               section={{ group: "attention", rows: snoozed }}
-              label="失联前的稍后提醒"
+              label="Snoozed (last known)"
               testID={`inbox-offline-snoozed-${computer.id}`}
               context={context}
             />
           )}
           <Inset>
-            <Text className="text-label text-fg-subtle">恢复连接后可打开终端并操作。</Text>
+            <Text className="text-label text-fg-subtle">
+              Open the terminal and take action once reconnected.
+            </Text>
           </Inset>
         </View>
       ))}

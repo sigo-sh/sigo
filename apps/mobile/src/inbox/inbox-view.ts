@@ -60,18 +60,18 @@ export function connectionMessage(
 ): string {
   const seen = !computer.online && computer.lastSeenAt ? computer.lastSeenAt.getTime() : null;
   const span = elapsedSpan(seen ?? failure?.disconnectedAt ?? null, now);
-  const activity = seen !== null ? "最后在线" : "连接断开";
+  const activity = seen !== null ? "Last online" : "Disconnected";
   const time = !span
     ? ""
     : span.kind === "just-now"
-      ? `刚刚${activity}。`
-      : `${formatElapsedSpan(span)}前${activity}。`;
+      ? `${activity} just now. `
+      : `${activity} ${formatElapsedSpan(span)} ago. `;
   const snapshot = !inbox
-    ? "暂无失联前的 Inbox 状态。"
+    ? "No previous Inbox state available. "
     : inbox.entries.length === 0
-      ? "这台电脑失联前没有上报的 agent 状态。"
+      ? "No agent status was reported before disconnecting. "
       : "";
-  return `${time}${snapshot}恢复连接后，Inbox 会自动更新。`;
+  return `${time}${snapshot}Inbox updates automatically once reconnected.`;
 }
 
 function offlineInbox({ computer, inbox }: ComputerInbox): OfflineInbox[] {
@@ -168,32 +168,33 @@ export function elapsedSpan(since: number | null, now: number): ElapsedSpan | nu
 }
 
 export function formatElapsedSpan(span: Exclude<ElapsedSpan, { kind: "just-now" }>): string {
-  const unit = span.kind === "minutes" ? "分钟" : span.kind === "hours" ? "小时" : "天";
-  return `${span.count} ${unit}`;
+  if (span.kind === "minutes") return `${span.count} min`;
+  if (span.kind === "hours") return `${span.count} hr`;
+  return span.count === 1 ? "1 day" : `${span.count} days`;
 }
 
 /**
- * 等待时长：Inbox 摘要卡在两端都按画板写「4 分钟」。
- * 没有 `status_ms`（core 未给出进入状态的时间）时不显示。
+ * Elapsed waiting duration shown on Inbox summary cards.
+ * Omitted when `status_ms` is absent.
  */
 export function elapsed(since: number | null, now: number): string {
   const span = elapsedSpan(since, now);
   if (!span) return "";
-  if (span.kind === "just-now") return "刚刚";
+  if (span.kind === "just-now") return "just now";
   return formatElapsedSpan(span);
 }
 
 const KINDS: Record<string, string> = {
-  permission: "要权限",
-  question: "提问",
-  auth: "要登录",
+  permission: "Permission",
+  question: "Question",
+  auth: "Sign-in",
 };
 
-/** 等你处理条目的标签：blocked 按 core 的 `kind`（未知的 kind 原样显示），error 写「出错」。 */
+/** Tag for Needs you entries: maps known blocked kinds, keeps unknown kinds verbatim, labels error as Error. */
 export function kindLabel(entry: InboxEntry): string | undefined {
-  if (entry.state === "error") return "出错";
+  if (entry.state === "error") return "Error";
   if (entry.state !== "blocked") return undefined;
-  return entry.kind ? (KINDS[entry.kind] ?? entry.kind) : "等你回复";
+  return entry.kind ? (KINDS[entry.kind] ?? entry.kind) : "Waiting for reply";
 }
 
 /** 前台程序当前目录的最后一段：core 没有终端到 Space 的映射，与 Web / 桌面侧栏一样用它代替 Space 名。 */
@@ -247,10 +248,10 @@ export function entryMeta(
 ): string {
   return [
     folderName(entry.cwd),
-    helpers > 0 ? `${helpers} 个 helper` : "",
+    helpers > 0 ? (helpers === 1 ? "1 helper" : `${helpers} helpers`) : "",
     entry.progress === null ? "" : `${entry.progress}%`,
     computer ? computer.name : "",
-    computer?.offline ? "离线" : "",
+    computer?.offline ? "Offline" : "",
   ]
     .filter(Boolean)
     .join(" · ");

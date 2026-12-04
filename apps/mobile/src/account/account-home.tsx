@@ -91,7 +91,7 @@ export function AccountHome({
     reportSignedIn(signedIn);
     return () => reportSignedIn(false);
   }, [signedIn]);
-  if (state.kind === "loading") return <LoadingPanel label="正在读取账号" />;
+  if (state.kind === "loading") return <LoadingPanel label="Loading account" />;
   if (state.kind === "unavailable")
     return (
       <FormScrollView className="bg-surface-grouped" contentContainerClassName="p-4 gap-3">
@@ -99,9 +99,9 @@ export function AccountHome({
           tone="destructive"
           alert
           testID="service-unavailable"
-          action={{ label: "重试", onPress: account.reload }}
+          action={{ label: "Retry", onPress: account.reload }}
         >
-          {service.host}：{serviceProblemText(state.problem)}
+          {service.host}: {serviceProblemText(state.problem)}
         </Callout>
         <ServiceSwitch service={service} onChange={onChangeService} />
       </FormScrollView>
@@ -150,7 +150,7 @@ export function AccountHome({
           <View style={split ? styles.sidebarScreen : styles.screen}>
             <View style={styles.back}>
               <Button size="small" variant="secondary" onPress={() => setConfirmingDevice(false)}>
-                我的电脑
+                My computers
               </Button>
             </View>
             <DeviceConfirmScreen
@@ -163,7 +163,7 @@ export function AccountHome({
           <View style={split ? styles.sidebarScreen : styles.screen}>
             <View style={styles.back}>
               <Button size="small" variant="secondary" onPress={() => setComputer(undefined)}>
-                我的电脑
+                My computers
               </Button>
             </View>
             <ComputerScreen

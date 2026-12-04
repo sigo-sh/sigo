@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useVerification } from "./use-inbox-verification.ts";
 
 vi.mock("../account/computer-screen.tsx", () => ({
-  refusalMessages: { device_revoked: "这台手机已在电脑上被撤销。" },
+  refusalMessages: { device_revoked: "This phone was revoked on the computer." },
 }));
 vi.mock("../environment/relay.ts", () => ({ relayConnectionFor: vi.fn(() => ({})) }));
 vi.mock("../environment-api.ts", async (importOriginal) => {
@@ -65,7 +65,7 @@ describe("useVerification", () => {
     act(() => renderer.unmount());
   });
 
-  it("已过期时只给提示，不导航", async () => {
+  it("shows a notice without navigating when the request is already handled", async () => {
     vi.mocked(openInboxItem).mockResolvedValue({ status: "handled" });
     const openTerminal = vi.fn();
     const renderer = createRoot();
@@ -75,11 +75,14 @@ describe("useVerification", () => {
       await flush();
     });
     expect(openTerminal).not.toHaveBeenCalled();
-    expect(latest?.notice).toEqual({ text: "这项请求已处理。", failed: false });
+    expect(latest?.notice).toEqual({
+      text: "This request has already been handled.",
+      failed: false,
+    });
     act(() => renderer.unmount());
   });
 
-  it("撤销访问时提示真实原因", async () => {
+  it("surfaces the refusal message when device access was revoked", async () => {
     const { AccessRefused } = await import("../environment/join.ts");
     vi.mocked(openInboxItem).mockRejectedValue(new AccessRefused("device_revoked"));
     const openTerminal = vi.fn();
@@ -90,7 +93,10 @@ describe("useVerification", () => {
       await flush();
     });
     expect(openTerminal).not.toHaveBeenCalled();
-    expect(latest?.notice).toEqual({ text: "这台手机已在电脑上被撤销。", failed: true });
+    expect(latest?.notice).toEqual({
+      text: "This phone was revoked on the computer.",
+      failed: true,
+    });
     act(() => renderer.unmount());
   });
 

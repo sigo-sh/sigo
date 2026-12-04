@@ -28,15 +28,15 @@ export interface SidebarSearchResult {
 }
 
 function matches(query: string, ...fields: (string | null)[]) {
-  return fields.some((field) => field?.toLocaleLowerCase().includes(query));
+  return fields.some((field) => field?.toLocaleLowerCase("en-US").includes(query));
 }
 
-/** 按标题、目录、终端地址和电脑名不区分大小写地匹配；空查询不返回任何结果。 */
+/** Case-insensitive match across title, directory, terminal address, and computer name; empty query returns no results. */
 export function searchSidebar(
   inboxes: readonly ComputerInbox[],
   rawQuery: string,
 ): SidebarSearchResult {
-  const query = rawQuery.trim().toLocaleLowerCase();
+  const query = rawQuery.trim().toLocaleLowerCase("en-US");
   if (!query) return { terminals: [], computers: [] };
   const terminals: TerminalHit[] = [];
   const computers: ComputerHit[] = [];

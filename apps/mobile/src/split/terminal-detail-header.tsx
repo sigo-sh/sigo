@@ -27,7 +27,7 @@ function BackToInbox({ onPress }: { readonly onPress: () => void }) {
     return (
       <GlassIconButton
         name="arrow-back"
-        accessibilityLabel="返回 Inbox"
+        accessibilityLabel="Back to Inbox"
         onPress={onPress}
         testID="terminal-back-inbox"
       />
@@ -37,7 +37,7 @@ function BackToInbox({ onPress }: { readonly onPress: () => void }) {
       name="arrow-back"
       tone="strong"
       size={36}
-      accessibilityLabel="返回 Inbox"
+      accessibilityLabel="Back to Inbox"
       onPress={onPress}
       testID="terminal-back-inbox"
     />
@@ -85,8 +85,8 @@ export function NoTerminalSelected() {
     <View style={styles.empty}>
       <EmptyState
         icon="terminal-outline"
-        title="选择一个终端"
-        text="从左侧 Inbox 或 Spaces 打开终端，在这里查看和输入。"
+        title="Select a terminal"
+        text="Open a terminal from Inbox or Spaces on the left to view and type here."
         testID="split-detail-empty"
       />
     </View>

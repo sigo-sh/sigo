@@ -13,15 +13,17 @@ import { AppState, Linking, Platform } from "react-native";
 export function notificationStatusText(permissions: NotificationPermissionsStatus): string {
   const ios = permissions.ios;
   if (ios) {
-    if (ios.status === IosAuthorizationStatus.DENIED) return "通知已关闭";
-    if (ios.status === IosAuthorizationStatus.NOT_DETERMINED) return "尚未允许通知";
-    if (ios.allowsPreviews === IosAllowsPreviews.ALWAYS) return "锁屏显示问题摘要";
-    if (ios.allowsPreviews === IosAllowsPreviews.WHEN_AUTHENTICATED) return "解锁后显示问题摘要";
-    if (ios.allowsPreviews === IosAllowsPreviews.NEVER) return "不显示问题摘要";
-    return "已允许通知";
+    if (ios.status === IosAuthorizationStatus.DENIED) return "Notifications off";
+    if (ios.status === IosAuthorizationStatus.NOT_DETERMINED)
+      return "Notifications not allowed yet";
+    if (ios.allowsPreviews === IosAllowsPreviews.ALWAYS) return "Show issue summary on lock screen";
+    if (ios.allowsPreviews === IosAllowsPreviews.WHEN_AUTHENTICATED)
+      return "Show issue summary when unlocked";
+    if (ios.allowsPreviews === IosAllowsPreviews.NEVER) return "Don't show issue summaries";
+    return "Notifications enabled";
   }
-  if (permissions.granted) return "已允许通知";
-  return permissions.canAskAgain ? "尚未允许通知" : "通知已关闭";
+  if (permissions.granted) return "Notifications enabled";
+  return permissions.canAskAgain ? "Notifications not allowed yet" : "Notifications off";
 }
 
 /** 系统通知状态；回到前台时重读（用户可能刚从系统设置回来）。读到前为 undefined。 */

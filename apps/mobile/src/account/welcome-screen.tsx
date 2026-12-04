@@ -95,10 +95,10 @@ export function WelcomeScreen({
             accessibilityRole="header"
             className="text-center text-display-sm font-bold text-fg"
           >
-            离开电脑，{"\n"}也能接着干活
+            Away from your computer,{"\n"}keep working
           </Text>
           <Text className="text-center text-body text-fg-muted">
-            看哪个 agent 在等你，打开它的真实终端回复。
+            See which agent needs you and reply in its real terminal.
           </Text>
         </View>
         <View className="mt-7">
@@ -106,7 +106,7 @@ export function WelcomeScreen({
         </View>
       </View>
       <View className="gap-2.5">
-        {accountDeleted && <Callout tone="neutral">账号已删除。</Callout>}
+        {accountDeleted && <Callout tone="neutral">Account deleted.</Callout>}
         {apple && <AppleSignInButton disabled={!!signingIn} onPress={() => onSignIn("apple")} />}
         {browserProviders.length > 0 && (
           <View style={styles.providerRow}>
@@ -126,11 +126,13 @@ export function WelcomeScreen({
           </View>
         )}
         {!apple && browserProviders.length === 0 && (
-          <Callout tone="destructive">这个服务器没有开放登录方式。</Callout>
+          <Callout tone="destructive">
+            This server does not have any sign-in methods enabled.
+          </Callout>
         )}
         {signInFailed && (
           <Callout tone="destructive" alert testID="sign-in-failed">
-            登录没有完成，请重试。
+            Sign-in did not complete. Please try again.
           </Callout>
         )}
         <Button
@@ -140,7 +142,7 @@ export function WelcomeScreen({
           onPress={onScan}
           testID="scan-computer-code"
         >
-          扫描电脑上的二维码
+          Scan the QR code on your computer
         </Button>
         <ServiceSwitch service={service} onChange={onChangeService} />
       </View>

@@ -23,51 +23,55 @@ export function keyGlyph(key: QuickReplyKey): string {
 }
 
 export function keyLabel(key: QuickReplyKey): string {
-  if (key === "enter") return "回车";
+  if (key === "enter") return "Enter";
   if (key === "esc") return "Esc";
-  return `按 ${key}`;
+  return `Press ${key}`;
 }
 
-/** 卡内回复键的读屏名按画板写「发送 1」「发送回车」「发送 esc」。 */
+/** Screen-reader labels for inline reply keys: "Send 1", "Send Enter", "Send esc". */
 export function cardKeyLabel(key: QuickReplyKey): string {
-  return key === "enter" ? "发送回车" : `发送 ${keyGlyph(key)}`;
+  return key === "enter" ? "Send Enter" : `Send ${keyGlyph(key)}`;
 }
 
-/** 「6 分钟前」；不足一分钟写「刚刚」。 */
+/** Relative past time: "6 min ago", or "just now" when under 1 minute. */
 export function ago(at: number, now: number): string {
   const span = elapsedSpan(at, now);
   if (!span) return "";
-  if (span.kind === "just-now") return "刚刚";
-  return `${formatElapsedSpan(span)}前`;
+  if (span.kind === "just-now") return "just now";
+  return `${formatElapsedSpan(span)} ago`;
 }
 
-/** 处理者的称呼：同机桌面工作台写电脑名，未命名的设备写「另一台设备」。 */
+/** Handler display name: computer name for local owner, or fallback "Another device". */
 export function handlerName(holder: ControlHolder, computerName: string): string {
-  return holder.kind === "computer" ? computerName : holder.name || "另一台设备";
+  return holder.kind === "computer" ? computerName : holder.name || "Another device";
 }
 
-/** 过期页里「已答复」那一行写发了什么：快速回复按的键或文本；在终端里直接输入的不知道内容。 */
+/** Replied input description on the stale-request screen. */
 export function describeInput(input: QuickReplyInput | null): string {
-  if (!input) return "在终端里输入";
+  if (!input) return "Typed in terminal";
   return input.kind === "key" ? keyLabel(input.key) : input.text;
 }
 
 const STATE_TEXT: Record<NonNullable<InboxAgent["state"]>, string> = {
-  idle: "空闲",
-  working: "进行中",
-  done: "已完成",
-  blocked: "在等你处理",
-  error: "出错了",
+  idle: "idle",
+  working: "in progress",
+  done: "done",
+  blocked: "needs you",
+  error: "in error",
 };
 
-/** 过期页底部「agent 现在空闲」与它的状态色分组；终端已不在时没有分组。 */
+/** Current agent status line at the bottom of the stale-request card. */
 export function agentNow(agent: InboxAgent | null): { text: string; group: InboxGroup | null } {
-  if (!agent) return { text: "终端已经结束", group: null };
-  if (!agent.state) return { text: "agent 现在没有上报状态", group: "idle" };
-  return { text: `agent 现在${STATE_TEXT[agent.state]}`, group: inboxGroupOf(agent.state) };
+  if (!agent) return { text: "Terminal has ended", group: null };
+  if (!agent.state) return { text: "Agent has not reported a state", group: "idle" };
+  return {
+    text:
+      agent.state === "blocked" ? "Agent needs you now" : `Agent is ${STATE_TEXT[agent.state]} now`,
+    group: inboxGroupOf(agent.state),
+  };
 }
 
-/** 过期页的标题和说明；`where` 是处理者的称呼（对不上处理者时为 null）。 */
+/** Stale-request title and explanation; `where` is the handler display name when known. */
 export function staleCopy(
   stale: StaleRequest,
   where: string | null,
@@ -75,28 +79,28 @@ export function staleCopy(
   switch (stale.status) {
     case "handled":
       return {
-        title: "这个问题已经处理过了",
+        title: "Stale request",
         body: where
-          ? `通知发出后，有人在 ${where} 上答复了。为了不重复执行，这里不再提供回复。`
-          : "这个问题已在别处处理。为了不重复执行，这里不再提供回复。",
+          ? `Someone replied on ${where} after this notification was sent. To avoid running it twice, replies are no longer offered here.`
+          : "This request was already handled elsewhere. To avoid running it twice, replies are no longer offered here.",
         canOpen: true,
       };
     case "superseded":
       return {
-        title: "agent 换了新问题",
-        body: "原来的问题已被新问题替代。为了不答错，这里不再提供回复，请打开终端看最新画面。",
+        title: "Stale request",
+        body: "The agent moved on to a newer request. To avoid sending the wrong reply, open the terminal to see the latest frame.",
         canOpen: true,
       };
     case "unverifiable":
       return {
-        title: "无法核对这个问题",
-        body: "电脑无法确认这个问题是否仍在等待。为了不重复执行，请打开终端核对。",
+        title: "Unable to verify request",
+        body: "The computer could not confirm whether this request is still waiting. To avoid running it twice, open the terminal to check.",
         canOpen: true,
       };
     case "terminal_unavailable":
       return {
-        title: "终端已经结束",
-        body: "原终端已结束或失效，这里不再提供回复。",
+        title: "Terminal has ended",
+        body: "The original terminal has ended or is no longer available, so replies are no longer offered here.",
         canOpen: false,
       };
   }

@@ -39,7 +39,7 @@ function textOf(node: TestInstance): string {
 const LAST_FRAME = new Date(2026, 10, 30, 9, 7, 0).getTime();
 
 describe("TerminalConnectionBanner", () => {
-  it("断流时用真实最后更新时间，并给出「重连」", () => {
+  it("shows the real last frame clock and Reconnect when disconnected", () => {
     const renderer = render(
       <TerminalConnectionBanner
         issue={{ kind: "disconnected" }}
@@ -48,24 +48,24 @@ describe("TerminalConnectionBanner", () => {
       />,
     );
     expect(textOf(byTestID(renderer, "terminal-connection-banner"))).toContain(
-      "连接中断，正在重连",
+      "Connection lost, reconnecting",
     );
     expect(textOf(byTestID(renderer, "terminal-connection-detail"))).toBe(
-      "显示的是 09:07 的最后画面",
+      "Showing the last frame from 09:07",
     );
-    expect(textOf(byTestID(renderer, "terminal-connection-banner"))).toContain("重连");
+    expect(textOf(byTestID(renderer, "terminal-connection-banner"))).toContain("Reconnect");
   });
 
-  it("首次连接失败没有旧画面时如实说明，不编造时间", () => {
+  it("explains truthfully when no frame has been received yet", () => {
     const renderer = render(
       <TerminalConnectionBanner issue={{ kind: "disconnected" }} onRetry={vi.fn()} />,
     );
     expect(textOf(byTestID(renderer, "terminal-connection-detail"))).toBe(
-      "还没有收到可保留的终端画面。",
+      "No terminal frame received yet.",
     );
   });
 
-  it("终端失效不冒充普通重连，且读屏标签跟随「回到 Spaces」", () => {
+  it("uses dedicated copy when terminal is unavailable and labels action Back to Spaces", () => {
     const onSpaces = vi.fn();
     const onRetry = vi.fn();
     const renderer = render(
@@ -77,24 +77,24 @@ describe("TerminalConnectionBanner", () => {
       />,
     );
     const banner = byTestID(renderer, "terminal-connection-banner");
-    expect(textOf(banner)).toContain("终端链接已失效");
-    expect(textOf(banner)).not.toContain("连接中断");
+    expect(textOf(banner)).toContain("Terminal link unavailable");
+    expect(textOf(banner)).not.toContain("Connection lost");
     expect(textOf(byTestID(renderer, "terminal-connection-detail"))).toBe(
-      "这个终端已失效；显示的是 09:07 的最后画面",
+      "This terminal is no longer available; showing the last frame from 09:07",
     );
     const action = byTestID(renderer, "terminal-connection-banner-button");
-    expect(action.props.accessibilityLabel).toBe("回到 Spaces");
+    expect(action.props.accessibilityLabel).toBe("Back to Spaces");
     act(() => (action.props.onPress as () => void)());
     expect(onSpaces).toHaveBeenCalledTimes(1);
     expect(onRetry).not.toHaveBeenCalled();
   });
 
-  it("iPad 失效只重查一次，第二次不再给无效按钮", () => {
+  it("allows only one recheck on iPad when unavailable, then hides the button", () => {
     const renderer = render(
       <TerminalConnectionBanner issue={{ kind: "unavailable" }} onRetry={vi.fn()} />,
     );
     expect(byTestID(renderer, "terminal-connection-banner-button").props.accessibilityLabel).toBe(
-      "重新检查",
+      "Check again",
     );
 
     const exhausted = render(
@@ -107,7 +107,7 @@ describe("TerminalConnectionBanner", () => {
     ).toHaveLength(0);
   });
 
-  it("正在重新连接时按钮转圈且不可重复点按", () => {
+  it("disables the button and shows busy state while reconnecting", () => {
     const onRetry = vi.fn();
     const renderer = render(
       <TerminalConnectionBanner
@@ -118,14 +118,14 @@ describe("TerminalConnectionBanner", () => {
       />,
     );
     const banner = byTestID(renderer, "terminal-connection-banner");
-    expect(textOf(banner)).toContain("正在重新连接…");
+    expect(textOf(banner)).toContain("Reconnecting…");
     const action = byTestID(renderer, "terminal-connection-banner-button");
     expect(action.props.disabled).toBe(true);
     expect(action.props.accessibilityState).toMatchObject({ disabled: true, busy: true });
     expect(onRetry).not.toHaveBeenCalled();
   });
 
-  it("四范围横幅区分环境传输中断、本机 core 失联、机器目标掉线与身份失配", () => {
+  it("distinguishes transport, local core, remote machine outage, and identity mismatch", () => {
     const transport = render(
       <TerminalConnectionBanner
         issue={{ kind: "disconnected", scope: "transport" }}
@@ -134,10 +134,10 @@ describe("TerminalConnectionBanner", () => {
       />,
     );
     expect(textOf(byTestID(transport, "terminal-connection-banner"))).toContain(
-      "环境连接中断，正在重连",
+      "Connection lost, reconnecting",
     );
     expect(textOf(byTestID(transport, "terminal-connection-detail"))).toContain(
-      "中继或电脑连接中断；显示的是 09:07 的最后画面",
+      "Connection to the relay or computer was lost; showing the last frame from 09:07",
     );
 
     const localCore = render(
@@ -148,10 +148,10 @@ describe("TerminalConnectionBanner", () => {
       />,
     );
     expect(textOf(byTestID(localCore, "terminal-connection-banner"))).toContain(
-      "本机 core 失联，正在重连",
+      "Local core lost, reconnecting",
     );
     expect(textOf(byTestID(localCore, "terminal-connection-detail"))).toContain(
-      "Companion 正在重连本机 core",
+      "Companion is reconnecting to the local core",
     );
 
     const machineDown = render(
@@ -162,10 +162,10 @@ describe("TerminalConnectionBanner", () => {
       />,
     );
     expect(textOf(byTestID(machineDown, "terminal-connection-banner"))).toContain(
-      "机器目标已断开，正在重连",
+      "Remote machine disconnected, reconnecting",
     );
     expect(textOf(byTestID(machineDown, "terminal-connection-detail"))).toContain(
-      "alpha 暂时不可达，不影响本机与其他目标",
+      "alpha is temporarily unreachable. This computer and other remote machines are unaffected",
     );
 
     const onSpaces = vi.fn();
@@ -183,10 +183,10 @@ describe("TerminalConnectionBanner", () => {
       />,
     );
     expect(textOf(byTestID(mismatch, "terminal-connection-banner"))).toContain(
-      "机器目标身份已变化",
+      "Remote machine identity changed",
     );
     expect(byTestID(mismatch, "terminal-connection-banner-button").props.accessibilityLabel).toBe(
-      "回到 Spaces",
+      "Back to Spaces",
     );
   });
 });

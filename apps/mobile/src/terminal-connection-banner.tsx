@@ -34,31 +34,31 @@ interface BannerCopy {
 
 const COPY: Record<TerminalConnectionKind, BannerCopy> = {
   disconnected: {
-    title: "连接中断，正在重连",
-    retry: "重连",
+    title: "Connection lost, reconnecting",
+    retry: "Reconnect",
     icon: "cloud-offline-outline",
     detail: (lastFrameAt) =>
       lastFrameAt === undefined
-        ? "还没有收到可保留的终端画面。"
-        : `显示的是 ${lastFrameClock(lastFrameAt)} 的最后画面`,
+        ? "No terminal frame received yet."
+        : `Showing the last frame from ${lastFrameClock(lastFrameAt)}`,
   },
   failed: {
-    title: "无法打开终端",
-    retry: "重新连接",
+    title: "Could not open terminal",
+    retry: "Reconnect",
     icon: "alert-circle-outline",
     detail: (lastFrameAt) =>
       lastFrameAt === undefined
-        ? "首次连接没有成功，没有旧画面可保留。"
-        : `显示的是 ${lastFrameClock(lastFrameAt)} 的最后画面`,
+        ? "Initial connection failed; no previous frame to show."
+        : `Showing the last frame from ${lastFrameClock(lastFrameAt)}`,
   },
   unavailable: {
-    title: "终端链接已失效",
-    retry: "重新检查",
+    title: "Terminal link unavailable",
+    retry: "Check again",
     icon: "warning-outline",
     detail: (lastFrameAt) =>
       lastFrameAt === undefined
-        ? "这个终端可能已经关闭，或在电脑上被移除。"
-        : `这个终端已失效；显示的是 ${lastFrameClock(lastFrameAt)} 的最后画面`,
+        ? "This terminal may have closed or been removed on the computer."
+        : `This terminal is no longer available; showing the last frame from ${lastFrameClock(lastFrameAt)}`,
   },
 };
 
@@ -69,46 +69,46 @@ function resolveScopedCopy(issue: TerminalBannerIssue): BannerCopy {
   }
   if (scope === "transport") {
     return {
-      title: "环境连接中断，正在重连",
-      retry: "重连",
+      title: "Connection lost, reconnecting",
+      retry: "Reconnect",
       icon: "cloud-offline-outline",
       detail: (lastFrameAt) =>
         lastFrameAt === undefined
-          ? "中继或电脑连接中断，还没有收到可保留的终端画面。"
-          : `中继或电脑连接中断；显示的是 ${lastFrameClock(lastFrameAt)} 的最后画面`,
+          ? "Connection to the relay or computer was lost; no terminal frame received yet."
+          : `Connection to the relay or computer was lost; showing the last frame from ${lastFrameClock(lastFrameAt)}`,
     };
   }
   if (scope === "local_core") {
     return {
-      title: coreUnreachable ? "本机 core 不可达" : "本机 core 失联，正在重连",
-      retry: "重连",
+      title: coreUnreachable ? "Local core unreachable" : "Local core lost, reconnecting",
+      retry: "Reconnect",
       icon: "warning-outline",
       detail: (lastFrameAt) =>
         lastFrameAt === undefined
-          ? "Companion 正在重连本机 core，还没有收到可保留的终端画面。"
-          : `Companion 正在重连本机 core；显示的是 ${lastFrameClock(lastFrameAt)} 的最后画面`,
+          ? "Companion is reconnecting to the local core; no terminal frame received yet."
+          : `Companion is reconnecting to the local core; showing the last frame from ${lastFrameClock(lastFrameAt)}`,
     };
   }
-  const name = targetName ?? "该机器目标";
+  const name = targetName ?? "This remote machine";
   if (identityMismatch) {
     return {
-      title: "机器目标身份已变化",
-      retry: "重连",
+      title: "Remote machine identity changed",
+      retry: "Reconnect",
       icon: "alert-circle-outline",
       detail: (lastFrameAt) =>
         lastFrameAt === undefined
-          ? `${name} 的远端 core 身份与之前不一致，不影响本机与其他目标。`
-          : `${name} 的远端 core 身份与之前不一致，不影响本机与其他目标；显示的是 ${lastFrameClock(lastFrameAt)} 的最后画面`,
+          ? `${name}'s remote core identity changed from before. This computer and other remote machines are unaffected.`
+          : `${name}'s remote core identity changed from before. This computer and other remote machines are unaffected; showing the last frame from ${lastFrameClock(lastFrameAt)}`,
     };
   }
   return {
-    title: "机器目标已断开，正在重连",
-    retry: "重连",
+    title: "Remote machine disconnected, reconnecting",
+    retry: "Reconnect",
     icon: "cloud-offline-outline",
     detail: (lastFrameAt) =>
       lastFrameAt === undefined
-        ? `${name} 暂时不可达，不影响本机与其他目标。`
-        : `${name} 暂时不可达，不影响本机与其他目标；显示的是 ${lastFrameClock(lastFrameAt)} 的最后画面`,
+        ? `${name} is temporarily unreachable. This computer and other remote machines are unaffected.`
+        : `${name} is temporarily unreachable. This computer and other remote machines are unaffected; showing the last frame from ${lastFrameClock(lastFrameAt)}`,
   };
 }
 
@@ -142,7 +142,7 @@ export function TerminalConnectionBanner({
   const copy = resolveScopedCopy(issue);
   const returnToSpaces = (kind === "unavailable" || identityMismatch) && onSpaces !== undefined;
   const action = returnToSpaces
-    ? { label: "回到 Spaces", onPress: onSpaces }
+    ? { label: "Back to Spaces", onPress: onSpaces }
     : identityMismatch || (kind === "unavailable" && retryExhausted)
       ? undefined
       : { label: copy.retry, onPress: onRetry };
@@ -155,7 +155,7 @@ export function TerminalConnectionBanner({
       <Icon name={copy.icon} size={20} color={colors.statusAttention} />
       <View className="flex-1">
         <Text className="text-body font-semibold text-fg">
-          {reconnecting && !identityMismatch ? "正在重新连接…" : copy.title}
+          {reconnecting && !identityMismatch ? "Reconnecting…" : copy.title}
         </Text>
         <Text testID="terminal-connection-detail" className="text-label text-fg-muted">
           {copy.detail(lastFrameAt)}
@@ -168,9 +168,9 @@ export function TerminalConnectionBanner({
           variant="secondary"
           loading
           disabled
-          accessibilityLabel="正在重新连接"
+          accessibilityLabel="Reconnecting"
         >
-          正在重连
+          Reconnecting
         </Button>
       ) : action === undefined ? null : (
         <Button

@@ -89,24 +89,25 @@ export function SpaceList({
           alert={banner.scope === "transport" || banner.scope === "local_core"}
           testID={`computer-banner-${banner.scope}`}
         >
-          {`${banner.title}。${banner.detail}`}
+          {`${banner.title}. ${banner.detail}`}
         </Callout>
       ) : (
         reconnecting && (
           <Callout tone="neutral" testID="computer-reconnecting">
-            电脑连接中断，正在重连。恢复后会自动更新 Space 和终端。
+            Connection to computer lost, reconnecting. Spaces and terminals will update
+            automatically once restored.
           </Callout>
         )
       )}
       {failed && banner?.scope !== "transport" && banner?.scope !== "local_core" && (
-        <Callout tone="neutral" action={{ label: "重试", onPress: onRetry }} testID="layout-retry">
-          布局暂时读不到，正在重连。恢复后会自动显示最新布局。
+        <Callout tone="neutral" action={{ label: "Retry", onPress: onRetry }} testID="layout-retry">
+          Could not load layout, reconnecting. The latest layout will appear once restored.
         </Callout>
       )}
       {loading && cards.length === 0 && (
         <SkeletonList
           count={3}
-          accessibilityLabel="正在读取 Space"
+          accessibilityLabel="Loading Spaces"
           itemClassName="h-[52px] w-full rounded-card"
           className="gap-2"
         />
@@ -125,9 +126,9 @@ export function SpaceList({
             <Text className="text-label text-fg-subtle" numberOfLines={2}>
               {machine.name} ·{" "}
               {machine.state === "connected"
-                ? "布局暂时读不到，正在重连"
+                ? "Could not load layout, reconnecting"
                 : machine.state === "identity_mismatch"
-                  ? "身份已变化 · 已隔离该目标，不影响本机和其他机器"
+                  ? "Identity changed · Isolated without affecting this computer or other remote machines"
                   : machineStatusText(machine)}
             </Text>
           </View>
@@ -141,7 +142,7 @@ export function SpaceList({
         >
           <View className="h-[7px] w-[7px] rounded-full bg-status-done" />
           <Text className="text-label text-fg-subtle" numberOfLines={1}>
-            {core.machine?.name} · 在线 · 还没有 Space
+            {core.machine?.name} · Online · No Spaces yet
           </Text>
         </View>
       ))}
@@ -164,14 +165,14 @@ export function SpaceList({
         </View>
       )}
       {unplaced.length > 0 && (
-        <SettingsGroup caption="未在 Space 中的终端">
+        <SettingsGroup caption="Terminals not in a Space">
           {unplaced.map(({ coreId, coreName, terminal }) => {
             const label = terminalLabel(terminal);
             return (
               <SettingsRow
                 key={`${coreId}/${terminal.address}`}
                 label={label}
-                sub={`${coreName} · ${terminal.address} · 运行中`}
+                sub={`${coreName} · ${terminal.address} · Running`}
                 leading={<TerminalTile label={label} />}
                 chevron
                 accessibilityRole="button"
@@ -199,8 +200,8 @@ export function SpaceList({
         emptyMachines.length === 0 && (
           <EmptyState
             icon="browsers-outline"
-            title="还没有 Space"
-            text="在电脑上打开的 Space 会出现在这里。"
+            title="No Spaces yet"
+            text="Spaces opened on your computer will appear here."
           />
         )}
     </FormScrollView>
@@ -256,14 +257,14 @@ function SpaceRow({
     space.machine?.name,
     space.core,
     branch,
-    counts.tabs > 0 ? `${counts.tabs} 个标签` : undefined,
+    counts.tabs > 0 ? (counts.tabs === 1 ? "1 tab" : `${counts.tabs} tabs`) : undefined,
   ].filter(Boolean);
   return (
     <Pressable
       onPress={onPress}
       testID={`space-row-${space.coreId}-${space.spaceId}`}
       accessibilityRole="button"
-      accessibilityLabel={`${space.name}${branch ? `，${branch}` : ""}${nested ? "，关联工作树" : ""}`}
+      accessibilityLabel={`${space.name}${branch ? `, ${branch}` : ""}${nested ? ", linked worktree" : ""}`}
       style={[
         styles.row,
         nested && styles.nestedRow,

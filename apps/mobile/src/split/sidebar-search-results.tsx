@@ -23,15 +23,19 @@ export function SidebarSearchResults({
       testID="sidebar-search-results"
     >
       {terminals.length === 0 && computers.length === 0 && (
-        <EmptyState icon="search" title="没有找到" text="换个终端标题、目录或电脑名试试。" />
+        <EmptyState
+          icon="search"
+          title="No results"
+          text="Try a different terminal title, directory, or computer name."
+        />
       )}
       {terminals.length > 0 && (
-        <SettingsGroup caption="终端">
+        <SettingsGroup caption="Terminals">
           {terminals.map(({ reference, title, folder, computerName, offline }) => (
             <SettingsRow
               key={`${reference.environmentId}:${reference.coreId}:${reference.address}`}
               label={title}
-              sub={offline ? `${computerName} · 离线` : computerName}
+              sub={offline ? `${computerName} · Offline` : computerName}
               chevron={!offline}
               accessibilityRole="button"
               accessibilityState={{ disabled: offline }}
@@ -48,12 +52,12 @@ export function SidebarSearchResults({
         </SettingsGroup>
       )}
       {computers.length > 0 && (
-        <SettingsGroup caption="电脑">
+        <SettingsGroup caption="Computers">
           {computers.map(({ id, name, offline }) => (
             <SettingsRow
               key={id}
               label={name}
-              sub={offline ? "离线" : "在线"}
+              sub={offline ? "Offline" : "Online"}
               chevron={!offline}
               accessibilityRole="button"
               accessibilityState={{ disabled: offline }}

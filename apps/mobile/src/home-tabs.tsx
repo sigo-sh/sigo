@@ -36,7 +36,7 @@ function tabItems(attention: number): TabBarItem<HomeTab>[] {
       label: "Inbox",
       icon: { sf: "tray.fill", md: "inbox" },
       badge: attention,
-      badgeLabel: `${attention} 个等你处理`,
+      badgeLabel: `${attention} needs you`,
     },
     { key: "spaces", label: "Spaces", icon: { sf: "square.stack.fill", md: "view_agenda" } },
   ];
@@ -185,7 +185,7 @@ export function HomeTabs({
         ) : (
           <View style={styles.search}>
             <SearchField
-              placeholder="跳转到终端或 Space"
+              placeholder="Jump to terminal or Space"
               value={query}
               onChangeText={setQuery}
               testID="sidebar-search"

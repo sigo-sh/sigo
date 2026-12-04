@@ -25,9 +25,18 @@ export function InboxPushRegistration({
     try {
       const enabled = await registerPushAll(service, targets, controller.signal);
       if (!controller.signal.aborted)
-        setNotice(enabled ? `已为 ${targets.length} 台电脑登记加密提醒。` : "此设备未允许通知。");
+        setNotice(
+          enabled
+            ? targets.length === 1
+              ? "Encrypted notifications enabled for 1 computer."
+              : `Encrypted notifications enabled for ${targets.length} computers.`
+            : "Notifications are not enabled on this device.",
+        );
     } catch {
-      if (!controller.signal.aborted) setNotice("无法登记提醒，请检查设备通知设置和网络连接。");
+      if (!controller.signal.aborted)
+        setNotice(
+          "Could not register notifications. Check device notification settings and your network.",
+        );
     } finally {
       setRegistering(undefined);
     }
@@ -35,7 +44,7 @@ export function InboxPushRegistration({
 
   return (
     <Inset className="mt-6 gap-3">
-      <SectionTitle>通知</SectionTitle>
+      <SectionTitle>Notifications</SectionTitle>
       <Button
         size="regular"
         full
@@ -43,7 +52,7 @@ export function InboxPushRegistration({
         disabled={!!registering || targets.length === 0}
         onPress={() => void register()}
       >
-        登记加密提醒
+        Enable encrypted notifications
       </Button>
       {notice !== "" && (
         <Callout tone="accent" testID="inbox-push-notice">

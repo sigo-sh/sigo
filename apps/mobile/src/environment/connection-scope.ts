@@ -103,8 +103,9 @@ export function resolveComputerBanner(
   if (state.coreUnavailable) {
     return {
       scope: "local_core",
-      title: "本机 core 失联，正在重连",
-      detail: "Companion 正在重连本机 core；恢复后会自动同步目录并接回终端。",
+      title: "Local core lost, reconnecting",
+      detail:
+        "Companion is reconnecting to the local core. The directory and terminals will sync automatically once restored.",
       tone: "warning",
     };
   }
@@ -113,8 +114,9 @@ export function resolveComputerBanner(
   if (state.transport === "reconnecting" || state.transport === "relay_disconnected") {
     return {
       scope: "transport",
-      title: "环境连接中断，正在重连",
-      detail: "已保留上次读取的 Space 和终端，恢复后会自动同步。",
+      title: "Connection lost, reconnecting",
+      detail:
+        "Showing the last loaded Spaces and terminals. They will sync automatically once reconnected.",
       tone: "warning",
     };
   }
@@ -123,8 +125,12 @@ export function resolveComputerBanner(
   if (localCore.state === "reconnecting" || localCore.state === "unreachable") {
     return {
       scope: "local_core",
-      title: localCore.state === "unreachable" ? "本机 core 不可达" : "本机 core 失联，正在重连",
-      detail: "Companion 正在重连本机 core；恢复后会自动同步目录并接回终端。",
+      title:
+        localCore.state === "unreachable"
+          ? "Local core unreachable"
+          : "Local core lost, reconnecting",
+      detail:
+        "Companion is reconnecting to the local core. The directory and terminals will sync automatically once restored.",
       tone: "warning",
     };
   }
@@ -132,8 +138,8 @@ export function resolveComputerBanner(
   if (localCore.freshness === "stale" || localCore.freshness === "syncing") {
     return {
       scope: "directory_stale",
-      title: "目录正在同步",
-      detail: "已保留上次列表，现有终端仍可继续查看和输入。",
+      title: "Syncing directory",
+      detail: "Showing the last loaded list. Open terminals can still be viewed and used.",
       tone: "neutral",
     };
   }
@@ -141,7 +147,7 @@ export function resolveComputerBanner(
   return undefined;
 }
 
-/** Space 详情页内的单机器目标故障提示；本机 core 或在线机器目标返回 undefined。 */
+/** Remote machine failure notice shown in Space detail; returns undefined for local core or online remote machines. */
 export function resolveSpaceMachineIssue(
   projection: EnvironmentProjectionState | undefined,
   coreId: string,
@@ -155,8 +161,9 @@ export function resolveSpaceMachineIssue(
       id: machine.id,
       name: machine.name,
       state: "identity_mismatch",
-      title: `${machine.name} · 身份已变化`,
-      detail: "该机器目标的远端 core 身份与之前不一致，已隔离该目标，不影响本机和其他机器。",
+      title: `${machine.name} · Identity changed`,
+      detail:
+        "This remote machine's core identity changed from before. It has been isolated without affecting this computer or other remote machines.",
     };
   }
 
@@ -168,8 +175,8 @@ export function resolveSpaceMachineIssue(
     title: `${machine.name} · ${statusText}`,
     detail:
       machine.state === "reconnecting"
-        ? "正在重连这台机器目标，不影响本机和其他机器。"
-        : "这台机器目标暂时不可达，不影响本机和其他机器。恢复后会自动更新。",
+        ? "Reconnecting to this remote machine. This computer and other remote machines are unaffected."
+        : "This remote machine is temporarily unreachable. This computer and other remote machines are unaffected, and it will update automatically once restored.",
   };
 }
 

@@ -21,16 +21,21 @@ export function terminalToolOptions({
   readonly canGoSpaces: boolean;
 }): TerminalToolOption[] {
   return [
-    ...(canRead ? [{ value: "read" as const, label: "读取屏幕文字" }] : []),
+    ...(canRead ? [{ value: "read" as const, label: "Read screen text" }] : []),
     ...(canToggleHistory
-      ? [{ value: "history" as const, label: historyOn ? "平移当前画面" : "滚动终端历史" }]
+      ? [
+          {
+            value: "history" as const,
+            label: historyOn ? "Pan current view" : "Scroll terminal history",
+          },
+        ]
       : []),
-    { value: "copy", label: "复制终端链接" },
-    ...(canGoSpaces ? [{ value: "spaces" as const, label: "回到 Spaces" }] : []),
+    { value: "copy", label: "Copy terminal link" },
+    ...(canGoSpaces ? [{ value: "spaces" as const, label: "Back to Spaces" }] : []),
   ];
 }
 
-/** 菜单信息行：地址与 core 常显；有真实工作目录时再注明它是目录，不是 Space。 */
+/** Menu info footer: always shows address and core; adds working directory when known. */
 export function terminalToolInfo({
   address,
   coreId,
@@ -42,7 +47,7 @@ export function terminalToolInfo({
   readonly folder: string | undefined;
   readonly computer: string | undefined;
 }): string {
-  const lines = [`终端地址 ${address} · core ${coreId}`];
-  if (folder) lines.push(`工作目录 ${folder}${computer ? ` · ${computer}` : ""}`);
+  const lines = [`Terminal ${address} · core ${coreId}`];
+  if (folder) lines.push(`Working directory ${folder}${computer ? ` · ${computer}` : ""}`);
   return lines.join("\n");
 }

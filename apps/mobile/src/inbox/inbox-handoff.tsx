@@ -19,9 +19,9 @@ export function HandoffCard({
   return (
     <ActionCard
       testID="inbox-handoff"
-      eyebrow={`刚离开 ${computerName}`}
-      title={`接着看 ${handoff.title}`}
-      action="打开"
+      eyebrow={`Just left ${computerName}`}
+      title={`Pick up ${handoff.title}`}
+      action="Open"
       icon="laptop-outline"
       disabled={disabled}
       onPress={onOpen}

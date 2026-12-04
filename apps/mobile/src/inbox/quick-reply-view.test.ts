@@ -14,57 +14,59 @@ import {
 
 const NOW = Date.parse("2026-11-26T12:00:00Z");
 
-test("快速回复按键栏只有一行 1–3、⏎、esc", () => {
+test("quick reply key bar has a single row: 1–3, Enter, Esc", () => {
   expect(KEY_ROWS).toEqual([["1", "2", "3", "enter", "esc"]]);
   expect(KEY_ROWS.flat().map(keyGlyph)).toEqual(["1", "2", "3", "⏎", "esc"]);
 });
 
-test("卡内回复键只有 1–3、⏎、Esc，读屏名按画板写「发送 …」", () => {
+test("card reply keys use Send accessibility labels", () => {
   expect(CARD_REPLY_KEYS).toEqual(["1", "2", "3", "enter", "esc"]);
   expect(CARD_REPLY_KEYS.map(cardKeyLabel)).toEqual([
-    "发送 1",
-    "发送 2",
-    "发送 3",
-    "发送回车",
-    "发送 esc",
+    "Send 1",
+    "Send 2",
+    "Send 3",
+    "Send Enter",
+    "Send esc",
   ]);
 });
 
-test("过期页：对得上处理者写设备名与时间，对不上写「已在别处处理」", () => {
+test("stale request copy shows handler device and time when known, or fallback when unknown", () => {
   const handled = {
     status: "handled" as const,
-    agent: { state: "idle" as const, title: "SIGO-13 收尾", since: NOW - 60_000 },
+    agent: { state: "idle" as const, title: "SIGO-13 wrap-up", since: NOW - 60_000 },
     handler: {
-      holder: { kind: "device" as const, name: "Ada 的 iPhone" },
+      holder: { kind: "device" as const, name: "Ada's iPhone" },
       at: NOW - 6 * 60_000,
       input: { kind: "key" as const, key: "2" as const },
     },
   };
-  expect(handlerName(handled.handler.holder, "MacBook Pro")).toBe("Ada 的 iPhone");
+  expect(handlerName(handled.handler.holder, "MacBook Pro")).toBe("Ada's iPhone");
   expect(handlerName({ kind: "computer" }, "MacBook Pro")).toBe("MacBook Pro");
-  expect(handlerName({ kind: "device", name: null }, "MacBook Pro")).toBe("另一台设备");
-  expect(ago(NOW, NOW)).toBe("刚刚");
-  expect(ago(NOW - 59_000, NOW)).toBe("刚刚");
-  expect(ago(NOW - 60_000, NOW)).toBe("1 分钟前");
-  expect(ago(handled.handler.at, NOW)).toBe("6 分钟前");
-  expect(ago(NOW - 2 * 3_600_000, NOW)).toBe("2 小时前");
-  expect(ago(NOW - 10_000, NOW)).toBe("刚刚");
-  expect(describeInput(handled.handler.input)).toBe("按 2");
-  expect(describeInput({ kind: "key", key: "enter" })).toBe("回车");
-  expect(describeInput({ kind: "text", text: "先等等" })).toBe("先等等");
-  expect(describeInput(null)).toBe("在终端里输入");
+  expect(handlerName({ kind: "device", name: null }, "MacBook Pro")).toBe("Another device");
+  expect(ago(NOW, NOW)).toBe("just now");
+  expect(ago(NOW - 59_000, NOW)).toBe("just now");
+  expect(ago(NOW - 60_000, NOW)).toBe("1 min ago");
+  expect(ago(handled.handler.at, NOW)).toBe("6 min ago");
+  expect(ago(NOW - 2 * 3_600_000, NOW)).toBe("2 hr ago");
+  expect(ago(NOW - 10_000, NOW)).toBe("just now");
+  expect(describeInput(handled.handler.input)).toBe("Press 2");
+  expect(describeInput({ kind: "key", key: "enter" })).toBe("Enter");
+  expect(describeInput({ kind: "text", text: "wait a bit" })).toBe("wait a bit");
+  expect(describeInput(null)).toBe("Typed in terminal");
   expect(staleCopy(handled, "MacBook Pro")).toMatchObject({
-    title: "这个问题已经处理过了",
-    body: expect.stringContaining("有人在 MacBook Pro 上答复了"),
+    title: "Stale request",
+    body: expect.stringContaining("Someone replied on MacBook Pro"),
     canOpen: true,
   });
-  expect(staleCopy({ ...handled, handler: null }, null).body).toContain("已在别处处理");
-  expect(agentNow(handled.agent)).toEqual({ text: "agent 现在空闲", group: "idle" });
+  expect(staleCopy({ ...handled, handler: null }, null).body).toContain(
+    "already handled elsewhere",
+  );
+  expect(agentNow(handled.agent)).toEqual({ text: "Agent is idle now", group: "idle" });
   expect(agentNow({ ...handled.agent, state: "working" })).toEqual({
-    text: "agent 现在进行中",
+    text: "Agent is in progress now",
     group: "active",
   });
-  expect(agentNow(null)).toEqual({ text: "终端已经结束", group: null });
+  expect(agentNow(null)).toEqual({ text: "Terminal has ended", group: null });
   expect(
     staleCopy({ status: "terminal_unavailable", agent: null, handler: null }, null).canOpen,
   ).toBe(false);

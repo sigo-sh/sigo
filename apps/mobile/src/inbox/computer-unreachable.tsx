@@ -25,11 +25,11 @@ export function ComputerUnreachable({
     >
       <View className="mt-dot-offset h-2.5 w-2.5 rounded-full border-2 border-status-idle" />
       <View className="flex-1 gap-line-gap">
-        <Text className="text-body font-semibold text-fg">{`${name} 连不上`}</Text>
+        <Text className="text-body font-semibold text-fg">{`${name} unreachable`}</Text>
         <Text className="text-label text-fg-muted">{reason}</Text>
       </View>
       <Button size="small" variant="secondary" onPress={onRetry}>
-        重试
+        Retry
       </Button>
     </View>
   );

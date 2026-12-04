@@ -2,9 +2,9 @@ import type { DeviceLabel } from "@sigo/access/contract";
 import { DeviceType, deviceType, modelName } from "expo-device";
 import { Platform } from "react-native";
 
-/** 手机向电脑自报的名称与类型（如「iPhone 17 Pro」），只用于设备列表和「新设备已连接」里辨认。 */
+/** Device name and kind reported to the computer (e.g. "iPhone 17 Pro"), used in the device list and "new device connected" notices. */
 export function mobileDeviceLabel(): DeviceLabel {
-  const fallback = Platform.OS === "ios" ? "iPhone" : "Android 手机";
+  const fallback = Platform.OS === "ios" ? "iPhone" : "Android phone";
   return {
     name: (modelName ?? fallback).slice(0, 64),
     kind: deviceType === DeviceType.TABLET ? "tablet" : "phone",

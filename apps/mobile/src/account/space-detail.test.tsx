@@ -29,11 +29,11 @@ vi.mock("./space-views.ts", () => ({
   spaceTabs: () => [
     {
       id: "tab",
-      name: "标签",
+      name: "Tab",
       panes: [
         {
           address: "t1",
-          label: "终端",
+          label: "Terminal",
           live: true,
           place: { folder: "sigo", computer: "MacBook Pro" },
         },
@@ -69,7 +69,7 @@ const space: ComputerSpace = {
 };
 
 describe("SpaceDetail", () => {
-  it("Android 系统返回先回 Space 列表并消费事件", () => {
+  it("handles Android hardware back by returning to Spaces list", () => {
     const onBack = vi.fn();
     const renderer = createRoot({ textComponentTypes: ["Text"] });
     act(() =>
@@ -98,7 +98,7 @@ describe("SpaceDetail", () => {
     act(() => renderer.unmount());
   });
 
-  it("打开窗格时把 cwd 目录名和电脑名传给终端页", () => {
+  it("passes cwd folder and computer name when opening a pane", () => {
     const onOpenTerminal = vi.fn();
     const renderer = createRoot({ textComponentTypes: ["Text"] });
     act(() =>
@@ -122,13 +122,13 @@ describe("SpaceDetail", () => {
     act(() => row?.props.onPress?.());
     expect(onOpenTerminal).toHaveBeenCalledWith(
       { environmentId: "env-a", coreId: "core-a", address: "t1" },
-      "终端",
+      "Terminal",
       { folder: "sigo", computer: "MacBook Pro" },
     );
     act(() => renderer.unmount());
   });
 
-  it("返回控件至少 44pt 高", () => {
+  it("keeps the back button at least 44pt tall", () => {
     const renderer = createRoot({ textComponentTypes: ["Text"] });
     act(() =>
       renderer.render(

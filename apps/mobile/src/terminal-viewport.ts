@@ -17,7 +17,7 @@ export function viewportSize(grid: TerminalGrid, metrics: CellMetrics) {
     height / metrics.pixel > 8192 ||
     (width * height) / (metrics.pixel * metrics.pixel) > 40_000_000
   ) {
-    throw new Error("终端尺寸超出设备的渲染范围。");
+    throw new Error("Terminal size exceeds device rendering limits.");
   }
   return { width, height };
 }

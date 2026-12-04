@@ -32,21 +32,21 @@ import { useQuickReply } from "./use-quick-reply.ts";
 // 宽窗口（iPad 双栏）里 `inline`：不弹页，直接铺在右栏，核对、过期页和发送路径不变。
 
 const THIS_DEVICE =
-  Platform.OS === "ios" ? (Platform.isPad ? "这台 iPad" : "这台 iPhone") : "这台手机";
+  Platform.OS === "ios" ? (Platform.isPad ? "this iPad" : "this iPhone") : "this phone";
 
 type MenuAction = InboxMarkAction | "space";
 
 function menuItems(entry: InboxEntry) {
   const items: { key: MenuAction; label: string; icon: IconName; warn?: boolean }[] = [];
   if (!entry.mark.read)
-    items.push({ key: "read", label: "标记已读", icon: "checkmark-circle-outline" });
+    items.push({ key: "read", label: "Mark as read", icon: "checkmark-circle-outline" });
   if (entry.mark.snoozedUntil === null)
-    items.push({ key: "snooze", label: "1 小时后提醒", icon: "time-outline" });
-  items.push({ key: "space", label: "在 Space 中显示", icon: "browsers-outline" });
+    items.push({ key: "snooze", label: "Remind in 1 hour", icon: "time-outline" });
+  items.push({ key: "space", label: "Show in Space", icon: "browsers-outline" });
   items.push(
     entry.mark.muted
-      ? { key: "unmute", label: "取消静音", icon: "notifications-outline" }
-      : { key: "mute", label: "静音这个终端", icon: "notifications-off-outline", warn: true },
+      ? { key: "unmute", label: "Unmute this terminal", icon: "notifications-outline" }
+      : { key: "mute", label: "Mute this terminal", icon: "notifications-off-outline", warn: true },
   );
   return items;
 }
@@ -145,7 +145,7 @@ export function QuickReply({
   const content = (
     <>
       <View
-        accessibilityLabel={`快速回复 ${entry.title}`}
+        accessibilityLabel={`Quick reply ${entry.title}`}
         testID="quick-reply"
         style={[
           styles.card,
@@ -159,24 +159,25 @@ export function QuickReply({
               {entry.title}
             </Text>
             <Text className="text-label text-fg-subtle">
-              {`${computerName} · 等了 ${elapsed(request.blockedAt, now)}`}
+              {`${computerName} · waited ${elapsed(request.blockedAt, now)}`}
             </Text>
           </View>
           <Button size="small" variant="secondary" onPress={openCheckedTerminal} disabled={!online}>
-            完整终端
+            Full terminal
           </Button>
         </View>
         {!online && (
           <View style={styles.inset}>
             <Callout tone="warning" alert>
-              {computer?.refused ?? "这台电脑连接已断开，恢复连接后可回复。"}
+              {computer?.refused ??
+                "Connection to this computer was lost. You can reply once reconnected."}
             </Callout>
           </View>
         )}
         {online && view.kind === "loading" && (
           <SkeletonList
             count={1}
-            accessibilityLabel="正在核对请求"
+            accessibilityLabel="Verifying request"
             itemClassName="h-[120px] w-full rounded-card"
             className="px-3"
           />
@@ -186,10 +187,10 @@ export function QuickReply({
             <Callout
               tone="destructive"
               alert
-              action={{ label: "重试", onPress: reply.reload }}
+              action={{ label: "Retry", onPress: reply.reload }}
               testID="quick-reply-failed"
             >
-              暂时无法连接这台电脑，没有发送任何内容。
+              Could not reach this computer. Nothing was sent.
             </Callout>
           </View>
         )}
@@ -208,7 +209,7 @@ export function QuickReply({
             {view.tail.join("\n") || " "}
           </Text>
         )}
-        <View accessibilityRole="toolbar" accessibilityLabel="发送按键" style={styles.keys}>
+        <View accessibilityRole="toolbar" accessibilityLabel="Send keys" style={styles.keys}>
           {KEY_ROWS.map((row) => (
             <View key={row.join()} style={styles.keyRow}>
               {row.map(key)}
@@ -218,8 +219,8 @@ export function QuickReply({
         <View style={[styles.compose, { backgroundColor: colors.fillKey }]}>
           <TextInput
             testID="quick-reply-text"
-            accessibilityLabel="回复"
-            placeholder="或者写一句回复…"
+            accessibilityLabel="Reply"
+            placeholder="Or type a reply…"
             placeholderTextColor={colors.fgSubtle}
             style={styles.input}
             className="text-callout text-fg"
@@ -230,11 +231,10 @@ export function QuickReply({
             onSubmitEditing={sendText}
             maxLength={1000}
           />
-          {/* 画板是实底强调色圆（不是玻璃），用普通按钮。 */}
           <Pressable
             testID="quick-reply-send"
             accessibilityRole="button"
-            accessibilityLabel="发送"
+            accessibilityLabel="Send"
             accessibilityState={{ disabled: disabled || !text.trim() }}
             disabled={disabled || !text.trim()}
             onPress={sendText}
@@ -250,16 +250,16 @@ export function QuickReply({
         {reply.unconfirmed && (
           <View style={styles.inset}>
             <Callout tone="warning" alert testID="quick-reply-unconfirmed">
-              没能确认是否送达。请打开完整终端核对，再决定要不要重发。
+              Could not confirm delivery. Open the full terminal to check before retrying.
             </Callout>
           </View>
         )}
         <Text style={styles.note} className="text-caption text-fg-subtle">
-          {`按下即由${THIS_DEVICE}接管并送达。${computerName} 上会显示是谁回复的。`}
+          {`Sent from ${THIS_DEVICE} on tap. ${computerName} shows who replied.`}
         </Text>
       </View>
       <View
-        accessibilityLabel="更多操作"
+        accessibilityLabel="More actions"
         style={[
           styles.menu,
           { backgroundColor: colors.surfaceFloat, borderColor: colors.lineOverlayDivider },
@@ -307,7 +307,7 @@ export function QuickReply({
       >
         {content}
         <Button size="regular" variant="secondary" testID="quick-reply-close" onPress={onClose}>
-          关闭快速回复
+          Close quick reply
         </Button>
       </ScrollView>
     );
@@ -316,12 +316,11 @@ export function QuickReply({
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <SafeAreaView style={[styles.fill, { backgroundColor: colors.fillScrim }]}>
         <KeyboardAvoidingView behavior="padding" style={styles.fill}>
-          {/* 键盘弹起时第一次点按钮就要生效：滚动容器自己接收触摸，点空白处才收键盘或关闭。 */}
           <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
             {content}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="关闭快速回复"
+              accessibilityLabel="Close quick reply"
               testID="quick-reply-close"
               style={styles.fill}
               onPress={onClose}

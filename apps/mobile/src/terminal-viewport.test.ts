@@ -17,13 +17,13 @@ function nativeGrid(size: { width: number; height: number }, cell: CellMetrics) 
 }
 
 const devices: [string, CellMetrics][] = [
-  ["@3x（iPhone）", { cellWidth: 8, cellHeight: 53 / 3, pixel: 1 / 3 }],
+  ["@3x (iPhone)", { cellWidth: 8, cellHeight: 53 / 3, pixel: 1 / 3 }],
   ["@2x", { cellWidth: 7.5, cellHeight: 17.5, pixel: 1 / 2 }],
   ["Android 2.625x", { cellWidth: 21 / 2.625, cellHeight: 46 / 2.625, pixel: 1 / 2.625 }],
 ];
 
-describe("终端视口尺寸", () => {
-  test.each(devices)("%s：吸附到物理像素后原生仍算出请求的行列", (_, cell) => {
+describe("terminal viewport size", () => {
+  test.each(devices)("%s: preserves requested grid after physical pixel snapping", (_, cell) => {
     for (let cols = 2; cols <= 220; cols += 1) {
       for (const rows of [1, 5, 24, 34, 35, 39, 40, 120]) {
         expect(nativeGrid(viewportSize({ cols, rows }, cell), cell)).toEqual({ cols, rows });
@@ -31,9 +31,9 @@ describe("终端视口尺寸", () => {
     }
   });
 
-  test("超出设备渲染范围时拒绝", () => {
+  test("rejects sizes exceeding device rendering limits", () => {
     expect(() =>
       viewportSize({ cols: 5000, rows: 5000 }, { cellWidth: 8, cellHeight: 53 / 3, pixel: 1 / 3 }),
-    ).toThrow("终端尺寸超出设备的渲染范围。");
+    ).toThrow("Terminal size exceeds device rendering limits.");
   });
 });

@@ -10,9 +10,10 @@ import { AppleRevokeError, StaleSessionError } from "./account-client.ts";
 type Failure = "stale" | "apple" | "failed";
 
 const FAILURE_TEXT: Record<Failure, string> = {
-  stale: "为确认是你本人，请退出后重新登录，再删除账号。",
-  apple: "暂时无法撤销 Apple 登录授权，账号没有删除，请稍后重试。",
-  failed: "删除没有成功，请重试。",
+  stale: "To confirm it's you, sign out and sign in again before deleting your account.",
+  apple:
+    "Could not revoke Sign in with Apple right now. Your account was not deleted. Please try again later.",
+  failed: "Could not delete your account. Please try again.",
 };
 
 function failureOf(error: unknown): Failure {
@@ -22,9 +23,10 @@ function failureOf(error: unknown): Failure {
 }
 
 function consequence(computers: number | undefined) {
-  if (computers === undefined) return "账号里的电脑会全部解除链接";
-  if (computers === 0) return "账号里还没有电脑";
-  return `${computers} 台电脑会解除链接`;
+  if (computers === undefined) return "All computers on this account will be unlinked";
+  if (computers === 0) return "There are no computers on this account";
+  if (computers === 1) return "1 computer will be unlinked";
+  return `${computers} computers will be unlinked`;
 }
 
 export function DeleteAccountGroup({
@@ -53,11 +55,11 @@ export function DeleteAccountGroup({
   function confirm() {
     if (pending) return;
     Alert.alert(
-      `删除账号 ${name}？`,
-      `${consequence(computers)}，之后任何设备都不能再通过这个账号打开它们。电脑上已信任的设备仍能访问，电脑会提示「账号已解除」。删除后无法恢复。`,
+      `Delete account ${name}?`,
+      `${consequence(computers)}. No device will be able to open them through this account afterward. Trusted devices on each computer can still connect, and each computer will show "Account unlinked". This cannot be undone.`,
       [
-        { text: "取消", style: "cancel" },
-        { text: "删除账号", style: "destructive", onPress: remove },
+        { text: "Cancel", style: "cancel" },
+        { text: "Delete account", style: "destructive", onPress: remove },
       ],
     );
   }
@@ -69,9 +71,9 @@ export function DeleteAccountGroup({
           {FAILURE_TEXT[failure]}
         </Callout>
       )}
-      <SettingsGroup footer="账号里的电脑全部解除链接，登录记录一并删除，无法恢复。电脑上已信任的设备不受影响。">
+      <SettingsGroup footer="All computers on this account will be unlinked and sign-in records will be permanently removed. Trusted devices on each computer are unaffected.">
         <SettingsRow
-          label="删除账号"
+          label="Delete account"
           destructive
           onPress={confirm}
           accessibilityRole="button"

@@ -264,13 +264,13 @@ export function InboxScreen({
           )}
           {markFailed && (
             <Callout tone="destructive" alert testID="inbox-mark-failed">
-              没能记下标记，请重试。
+              Could not save mark. Please try again.
             </Callout>
           )}
           {verification.verifying && (
             <SkeletonList
               count={1}
-              accessibilityLabel="正在核实请求"
+              accessibilityLabel="Verifying request"
               itemClassName="h-[52px] w-full rounded-card"
             />
           )}
@@ -295,7 +295,7 @@ export function InboxScreen({
           {waiting && (
             <SkeletonList
               count={3}
-              accessibilityLabel="正在读取 Inbox"
+              accessibilityLabel="Loading Inbox"
               itemClassName="h-[72px] w-full rounded-card"
               className="gap-3"
             />
@@ -318,11 +318,11 @@ export function InboxScreen({
             view.unreachable.length === 0 && (
               <EmptyState
                 icon="file-tray-outline"
-                title={inboxes.length === 0 ? "还没有电脑" : "没有待处理事项"}
+                title={inboxes.length === 0 ? "No computers yet" : "Inbox is clear"}
                 text={
                   inboxes.length === 0
-                    ? "在电脑上装 Sigo 并登录同一账号，它的 agent 会出现在这里。"
-                    : "电脑上的 agent 上报状态后会出现在这里。"
+                    ? "Install Sigo on a computer and sign in with the same account to see its agents here."
+                    : "Agents reporting status on your computers will appear here."
                 }
                 testID="inbox-none"
               />
@@ -375,8 +375,12 @@ function Degraded({
     <View style={styles.degraded} testID={`inbox-empty-${computer.id}`}>
       <EmptyState
         icon="file-tray-outline"
-        title={`${single ? "这台电脑" : computer.name}的终端还没有上报 agent 状态`}
-        text={terminals.length ? "可以直接打开下面的终端查看。" : "现在也没有运行中的终端。"}
+        title={`No agent status reported from ${single ? "this computer" : computer.name}`}
+        text={
+          terminals.length
+            ? "You can open any running terminal below directly."
+            : "No terminals are currently running."
+        }
       />
       {terminals.map(({ reference, title }) => (
         <Button
@@ -384,7 +388,7 @@ function Degraded({
           variant="secondary"
           size="regular"
           full
-          accessibilityLabel={`打开终端 ${title}`}
+          accessibilityLabel={`Open terminal ${title}`}
           disabled={disabled}
           onPress={() => openTerminal(reference, title)}
         >

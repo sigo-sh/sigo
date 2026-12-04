@@ -19,10 +19,10 @@ function filterOf(value: string): ComputerFilter {
 
 function filterOptions(inboxes: readonly ComputerInbox[]): FilterHeaderOption[] {
   return [
-    { value: ALL, label: "全部电脑", testID: "inbox-filter-all" },
+    { value: ALL, label: "All computers", testID: "inbox-filter-all" },
     ...inboxes.map((inbox) => ({
       value: filterValue({ kind: "computer", id: inbox.computer.id }),
-      label: isOffline(inbox) ? `${inbox.computer.name}（离线）` : inbox.computer.name,
+      label: isOffline(inbox) ? `${inbox.computer.name} (Offline)` : inbox.computer.name,
       triggerLabel: inbox.computer.name,
       testID: `inbox-filter-${inbox.computer.id}`,
     })),
@@ -47,14 +47,14 @@ export function InboxHeader({
       actions={[
         {
           icon: "settings-outline",
-          accessibilityLabel: "设置",
+          accessibilityLabel: "Settings",
           onPress: onSettings,
           testID: "inbox-settings",
         },
       ]}
       {...(inboxes.length > 1 && {
         filter: {
-          label: "按电脑筛选",
+          label: "Filter by computer",
           options: filterOptions(inboxes),
           value: filterValue(filter),
           onSelect: (value: string) => onFilter(filterOf(value)),

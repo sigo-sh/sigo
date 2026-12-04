@@ -28,7 +28,7 @@ export function TerminalViewportScroll({ grid, onLayout, children }: TerminalVie
     frame.height >= 36 &&
     overflow > 0 &&
     grid.cols * grid.cellWidth > frame.width;
-  const edge = position <= 1 ? "左侧" : overflow - position <= 1 ? "右侧" : "中间";
+  const edge = position <= 1 ? "left" : overflow - position <= 1 ? "right" : "middle";
   const thumbWidth = visible ? Math.max(2, (frame.width / contentWidth) * trackWidth) : 0;
 
   return (
@@ -56,7 +56,7 @@ export function TerminalViewportScroll({ grid, onLayout, children }: TerminalVie
       {visible && (
         <View
           accessible
-          accessibilityLabel={`视口位置：${edge}，共 ${grid.cols} 列`}
+          accessibilityLabel={`Viewport position: ${edge}, ${grid.cols} columns total`}
           pointerEvents="none"
           testID="terminal-viewport-position"
           className="absolute right-4 top-2 flex-row items-center gap-2 rounded-md border border-line bg-surface-float px-2 py-1"
@@ -67,7 +67,7 @@ export function TerminalViewportScroll({ grid, onLayout, children }: TerminalVie
               style={{ width: thumbWidth, left: (position / overflow) * (trackWidth - thumbWidth) }}
             />
           </View>
-          <Text className="text-caption text-fg-muted">{`${grid.cols} 列`}</Text>
+          <Text className="text-caption text-fg-muted">{`${grid.cols} cols`}</Text>
         </View>
       )}
     </>

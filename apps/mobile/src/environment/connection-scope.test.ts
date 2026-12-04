@@ -74,7 +74,12 @@ function makeProjection(
       freshness: localCore.freshness,
       coreStatus: localCore,
       cores: [
-        { coreId: "core-local", name: "默认 core", freshness: localCore.freshness, terminals: [] },
+        {
+          coreId: "core-local",
+          name: "Default core",
+          freshness: localCore.freshness,
+          terminals: [],
+        },
         {
           coreId: "machine-a",
           name: "alpha",
@@ -128,12 +133,12 @@ function makeStoreState(
   };
 }
 
-describe("connection-scope 四范围故障判定", () => {
-  it("工作台横幅区分环境传输中断、本机 core 失联、目录待同步，且单台机器掉线不升级为整台电脑故障", () => {
-    // 仅有机器 B 掉线与机器 C 身份失配，但传输与本机 core 正常：不显示全局横幅
+describe("connection-scope four-scope failure classification", () => {
+  it("distinguishes transport loss, local core loss, and stale directory without escalating a single remote machine outage", () => {
+    // Only machine B is down and machine C has an identity mismatch, while transport and local core are healthy: no global banner.
     expect(resolveComputerBanner(makeStoreState())).toBeUndefined();
 
-    // 目录滞后/同步中：显示中性同步提示，不标为失联
+    // Directory stale/syncing: neutral sync notice, not marked offline.
     const stale = resolveComputerBanner(
       makeStoreState({
         projection: makeProjection({
@@ -142,9 +147,9 @@ describe("connection-scope 四范围故障判定", () => {
       }),
     );
     expect(stale?.scope).toBe("directory_stale");
-    expect(stale?.title).toContain("目录正在同步");
+    expect(stale?.title).toContain("Syncing directory");
 
-    // 本机 core 失联
+    // Local core lost.
     const coreLost = resolveComputerBanner(
       makeStoreState({
         projection: makeProjection({
@@ -153,22 +158,22 @@ describe("connection-scope 四范围故障判定", () => {
       }),
     );
     expect(coreLost?.scope).toBe("local_core");
-    expect(coreLost?.title).toContain("本机 core 失联");
+    expect(coreLost?.title).toContain("Local core lost");
 
-    // 首连 503 core_unavailable（尚无 projection）：仍归因为 local_core 失联而非中继断链
+    // Initial 503 core_unavailable (no projection yet): still attributed to local_core rather than transport loss.
     const initialCoreUnavailable = resolveComputerBanner(
       makeStoreState({ phase: "loading", projection: undefined, coreUnavailable: true }),
     );
     expect(initialCoreUnavailable?.scope).toBe("local_core");
-    expect(initialCoreUnavailable?.title).toContain("本机 core 失联");
+    expect(initialCoreUnavailable?.title).toContain("Local core lost");
 
-    // 环境传输中断
+    // Environment transport lost.
     const transportLost = resolveComputerBanner(makeStoreState({ transport: "reconnecting" }));
     expect(transportLost?.scope).toBe("transport");
-    expect(transportLost?.title).toContain("环境连接中断");
+    expect(transportLost?.title).toContain("Connection lost");
   });
 
-  it("findMachineForCore 与 resolveSpaceMachineIssue 只影响对应机器目标", () => {
+  it("scopes findMachineForCore and resolveSpaceMachineIssue to the affected remote machine", () => {
     const projection = makeProjection();
     expect(findMachineForCore(projection, "core-local")).toBeUndefined();
     expect(findMachineForCore(projection, "machine-a")?.state).toBe("connected");
@@ -184,10 +189,12 @@ describe("connection-scope 四范围故障判定", () => {
 
     const mismatchIssue = resolveSpaceMachineIssue(projection, "machine-c");
     expect(mismatchIssue?.state).toBe("identity_mismatch");
-    expect(mismatchIssue?.detail).toContain("不影响本机和其他机器");
+    expect(mismatchIssue?.detail).toContain(
+      "without affecting this computer or other remote machines",
+    );
   });
 
-  it("终端级四范围判定严格区分：环境传输中断 / 本机 core 失联 / 机器目标掉线与身份失配 / 单窗格断流", () => {
+  it("classifies terminal failures across transport, local core, remote machine, and single pane", () => {
     // 1. 环境传输中断导致窗格断流
     expect(
       resolveTerminalConnectionIssue({
@@ -262,7 +269,7 @@ describe("connection-scope 四范围故障判定", () => {
     });
   });
 
-  it("目录滞后或仅投影流短暂重连但终端观察流仍存活时，不阻断当前终端查看与输入", () => {
+  it("does not block observing or input when only directory is stale or projection reconnects while terminal stream stays alive", () => {
     expect(
       resolveTerminalConnectionIssue({
         transport: "connected",
@@ -282,7 +289,7 @@ describe("connection-scope 四范围故障判定", () => {
     ).toBeUndefined();
   });
 
-  it("终端 404 失效始终归类为 pane unavailable", () => {
+  it("always classifies terminal 404 as pane unavailable", () => {
     expect(
       resolveTerminalConnectionIssue({
         transport: "reconnecting",

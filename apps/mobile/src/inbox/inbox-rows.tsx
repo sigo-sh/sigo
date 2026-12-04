@@ -61,7 +61,7 @@ function markActions(entry: InboxEntry, context: RowContext): SwipeAction<InboxM
   if (!entry.mark.read)
     actions.push({
       key: "read",
-      label: "已读",
+      label: "Mark read",
       icon: "checkmark",
       tone: "neutral",
       onPress: () => context.onMark(entry, "read"),
@@ -69,7 +69,7 @@ function markActions(entry: InboxEntry, context: RowContext): SwipeAction<InboxM
   if (entry.group === "attention" && entry.mark.snoozedUntil === null)
     actions.push({
       key: "snooze",
-      label: "1 小时后",
+      label: "Remind in 1 hour",
       icon: "time-outline",
       tone: "primary",
       onPress: () => context.onMark(entry, "snooze"),
@@ -95,7 +95,7 @@ function ReplyNotice({
   const action = (label: string, onPress: () => void) =>
     replyNoticeAction(context.disabled, { label, onPress });
   if (reply.state.kind === "sent") {
-    const next = action("打开终端", () => context.onOpenTerminal(entry));
+    const next = action("Open terminal", () => context.onOpenTerminal(entry));
     return (
       <Callout
         tone="accent"
@@ -103,12 +103,12 @@ function ReplyNotice({
         testID={`${entryTestId(entry)}-sent`}
         {...(next && { action: next })}
       >
-        已发送，等待终端更新。
+        Sent. Waiting for terminal update.
       </Callout>
     );
   }
   if (reply.state.kind === "stale") {
-    const next = action("看详情", () => context.onQuickReply(entry));
+    const next = action("View details", () => context.onQuickReply(entry));
     return (
       <Callout
         tone="warning"
@@ -116,20 +116,19 @@ function ReplyNotice({
         testID={`${entryTestId(entry)}-stale`}
         {...(next && { action: next })}
       >
-        {`${staleCopy(reply.state.stale, null).title}，没有发送回复。`}
+        {`${staleCopy(reply.state.stale, null).title}. Reply was not sent.`}
       </Callout>
     );
   }
   if (reply.state.kind === "failed") {
     return (
       <Callout tone="destructive" alert testID={`${entryTestId(entry)}-failed`}>
-        暂时无法连接这台电脑，没有发送任何内容。
+        Could not reach this computer. Nothing was sent.
       </Callout>
     );
   }
   if (reply.state.kind === "refused") {
-    // 401 / 撤权是确定没发送：不能提示「可能已送达」，直接说明访问已失效并给回 Spaces 的出口。
-    const next = action("回到 Spaces", () => context.onShowInSpaces(entry));
+    const next = action("Back to Spaces", () => context.onShowInSpaces(entry));
     return (
       <Callout
         tone="destructive"
@@ -137,11 +136,11 @@ function ReplyNotice({
         testID={`${entryTestId(entry)}-refused`}
         {...(next && { action: next })}
       >
-        未发送：访问已失效。请回到 Spaces 重新打开这台电脑。
+        Not sent: access revoked. Return to Spaces and reopen this computer.
       </Callout>
     );
   }
-  const next = action("打开终端", () => context.onOpenTerminal(entry));
+  const next = action("Open terminal", () => context.onOpenTerminal(entry));
   return (
     <Callout
       tone="warning"
@@ -149,7 +148,7 @@ function ReplyNotice({
       testID={`${entryTestId(entry)}-unconfirmed`}
       {...(next && { action: next })}
     >
-      没能确认是否送达。请打开终端核对，再决定要不要重发。
+      Could not confirm delivery. Open the terminal to check before retrying.
     </Callout>
   );
 }
@@ -180,7 +179,7 @@ function EntryRow({
     connectionToken: () => context.connectionToken(entry.reference),
   });
   const a11yActions = [
-    ...(canReply ? [{ name: "reply", label: "快速回复" }] : []),
+    ...(canReply ? [{ name: "reply", label: "Quick reply" }] : []),
     ...actions.map(({ key, label }) => ({ name: key, label })),
   ];
   return (
@@ -215,7 +214,7 @@ function EntryRow({
         accessibilityLabel={[
           entry.title,
           unreadLabel(unread),
-          entry.mark.muted ? "已静音" : "",
+          entry.mark.muted ? "Muted" : "",
           offline ? "" : STATUS_LABEL[entry.group],
           kind ?? "",
           time,
@@ -223,7 +222,7 @@ function EntryRow({
           meta,
         ]
           .filter(Boolean)
-          .join("，")}
+          .join(", ")}
         accessibilityState={{
           disabled: context.disabled || offline,
           selected,
@@ -268,10 +267,10 @@ function HelperRow({ entry, context }: { entry: InboxEntry; context: RowContext 
         "helper " + entry.title,
         unreadLabel(unread),
         STATUS_LABEL[entry.group],
-        offline ? "离线" : "",
+        offline ? "Offline" : "",
       ]
         .filter(Boolean)
-        .join("，")}
+        .join(", ")}
       accessibilityState={{ disabled: context.disabled || offline }}
       disabled={context.disabled || offline}
       onPress={() => context.onOpen(entry)}
@@ -313,7 +312,9 @@ export function GroupSection({
     <View testID={testID}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${label} ${section.rows.length} 项`}
+        accessibilityLabel={
+          section.rows.length === 1 ? `${label}, 1 item` : `${label}, ${section.rows.length} items`
+        }
         accessibilityState={{ expanded: open }}
         className="flex-row items-center justify-between pr-5"
         onPress={() => setOpen(!open)}

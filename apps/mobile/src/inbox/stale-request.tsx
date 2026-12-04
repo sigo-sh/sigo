@@ -38,7 +38,7 @@ export function StaleRequestPanel({
   return (
     <View style={[styles.root, { backgroundColor: colors.surfaceCanvas }]} testID="stale-request">
       <View style={styles.bar}>
-        <GlassIconButton name="chevron-back" accessibilityLabel="返回 Inbox" onPress={onBack} />
+        <GlassIconButton name="chevron-back" accessibilityLabel="Back to Inbox" onPress={onBack} />
       </View>
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.hero}>
@@ -52,12 +52,12 @@ export function StaleRequestPanel({
         </View>
         <View style={[styles.card, { backgroundColor: colors.surfaceCard }]}>
           <View style={styles.section}>
-            <Text className="text-label text-fg-subtle">{`提醒内容 · ${ago(askedAt, now)}`}</Text>
-            <Text className="text-body text-fg">{message?.trim() || "等你处理"}</Text>
+            <Text className="text-label text-fg-subtle">{`Request · ${ago(askedAt, now)}`}</Text>
+            <Text className="text-body text-fg">{message?.trim() || "Needs you"}</Text>
           </View>
           <View style={[styles.section, styles.rule, { borderTopColor: colors.line }]}>
             <Text className="text-label text-fg-subtle" testID="stale-handler">
-              {handler ? `已答复 · ${where} · ${ago(handler.at, now)}` : "已在别处处理"}
+              {handler ? `Replied · ${where} · ${ago(handler.at, now)}` : "Handled elsewhere"}
             </Text>
             {handler && (
               <Text className="font-mono text-body text-fg">{describeInput(handler.input)}</Text>
@@ -86,11 +86,11 @@ export function StaleRequestPanel({
       <View style={styles.actions}>
         {copy.canOpen && (
           <Button full onPress={onOpenTerminal} testID="stale-open-terminal">
-            打开终端看最新画面
+            Open terminal to see latest frame
           </Button>
         )}
         <Button full variant="secondary" onPress={onBack} testID="stale-back">
-          回到 Inbox
+          Back to Inbox
         </Button>
       </View>
     </View>

@@ -48,11 +48,11 @@ export function TerminalToolsMenu({
     canGoSpaces: onSpaces !== undefined,
   });
   const info = terminalToolInfo({ address, coreId, folder, computer });
-  const footer = copyFailed ? `${info}\n没能复制终端链接，请重试` : info;
+  const footer = copyFailed ? `${info}\nCould not copy terminal link. Please try again.` : info;
 
   useEffect(() => {
-    if (copyFailed) AccessibilityInfo.announceForAccessibility("没能复制终端链接");
-    else if (copied) AccessibilityInfo.announceForAccessibility("终端链接已复制");
+    if (copyFailed) AccessibilityInfo.announceForAccessibility("Could not copy terminal link");
+    else if (copied) AccessibilityInfo.announceForAccessibility("Terminal link copied");
   }, [copied, copyFailed]);
 
   function run(key: TerminalToolKey) {
@@ -71,20 +71,20 @@ export function TerminalToolsMenu({
     <>
       <View style={styles.tools}>
         {copyFailed ? (
-          <Tag tone="destructive">复制失败</Tag>
+          <Tag tone="destructive">Copy failed</Tag>
         ) : (
-          copied && <Tag tone="success">已复制</Tag>
+          copied && <Tag tone="success">Copied</Tag>
         )}
         <GlassIconButton
           name="ellipsis-horizontal"
-          accessibilityLabel="更多"
+          accessibilityLabel="More"
           onPress={() => void open()}
           testID={`${testID}-button`}
         />
       </View>
       <Sheet controller={sheet} testID={`${testID}-sheet`}>
         <ChoiceSheet<TerminalToolKey>
-          title="终端"
+          title="Terminal"
           options={options}
           onSelect={sheet.confirm}
           testID={testID}
