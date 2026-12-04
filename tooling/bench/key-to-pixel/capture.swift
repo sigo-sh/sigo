@@ -37,6 +37,9 @@ struct Options {
   var timeoutMs = 500
   // Per-pixel luma delta threshold to count as changed, filtering out minor compositor color drift
   var lumaThreshold = 32
+  // Input source ID to select once the target is frontmost (e.g. com.apple.keylayout.ABC). Per-app IMEs switch
+  // back to Pinyin whenever the target activates, so the source must be selected in the target's context (SIGO-346).
+  var selectInputSource: String? = nil
 }
 
 func fail(_ message: String) -> Never {
@@ -68,6 +71,7 @@ func parseOptions() -> Options {
     case "--luma-threshold": o.lumaThreshold = int(a)
     case "--title-inset": o.titleInset = CGFloat(int(a))
     case "--key-code": o.keyCode = CGKeyCode(int(a))
+    case "--select-input-source": o.selectInputSource = next(a)
     case "--window":
       let p = next(a).split(separator: "x").compactMap { Double($0) }
       guard p.count == 2 else { fail("--window 形如 1200x800") }
@@ -256,6 +260,15 @@ func waitQuiet(_ sink: FrameSink, settleMs: Int, since: UInt64 = 0) async {
   }
 }
 
+// Select an enabled input source by ID for the frontmost app; false when it is not installed or selection fails.
+func selectInputSource(_ id: String) -> Bool {
+  let filter = [kTISPropertyInputSourceID as String: id] as CFDictionary
+  guard let list = TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource],
+    let source = list.first
+  else { return false }
+  return TISSelectInputSource(source) == noErr
+}
+
 func currentInputSource() -> (id: String, isAsciiLayout: Bool) {
   guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else {
     return ("unknown", false)
@@ -307,6 +320,13 @@ struct Capture {
     }
     app.activate()
     await sleepMs(500)
+    if let id = o.selectInputSource {
+      guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
+        fail("target is not frontmost, refusing to switch the input source")
+      }
+      guard selectInputSource(id) else { fail("cannot select input source \(id); is it enabled in System Settings?") }
+      await sleepMs(200)
+    }
     let windowFrame = focusedWindowFrame(pid: app.processIdentifier, resizeTo: o.windowSize)
     let roiInWindow =
       o.roi
@@ -372,7 +392,12 @@ struct Capture {
         try? await stream.stopCapture()
         fail("目标应用不在最前，已停止（第 \(index) 次）")
       }
-      let layout = plainKeyboardLayout()
+      var layout = plainKeyboardLayout()
+      // A per-app IME may have switched back while the target was briefly inactive: reselect once in its context.
+      if !layout.ok, let id = o.selectInputSource, selectInputSource(id) {
+        await sleepMs(200)
+        layout = plainKeyboardLayout()
+      }
       guard layout.ok else {
         try? await stream.stopCapture()
         fail("当前输入源是「\(layout.name)」，注入的按键会进输入法组字而不是回显；切到 ABC 或 U.S. 再测（第 \(index) 次）")

@@ -1,6 +1,6 @@
 # 按键到像素同机对比
 
-SIGO-177。同一台 Mac、同一套方法，测 Ghostty、VS Code 终端、herdr-app、Sigo 桌面从按键到字符上屏的延迟，60Hz 与 120Hz 分列。
+SIGO-177。同一台 Mac、同一套方法，测 Ghostty、VS Code 终端、herdr-app、Sigo 从按键到字符上屏的延迟，60Hz 与 120Hz 分列。
 
 ## 方法
 
@@ -31,7 +31,7 @@ SIGO-177。同一台 Mac、同一套方法，测 Ghostty、VS Code 终端、herd
    | Ghostty | `font-family = Menlo`、`font-size = 14`                 | `cursor-style-blink = false`                | 单窗口单标签                                                            |
    | VS Code | `terminal.integrated.fontFamily: Menlo`、`fontSize: 14` | `terminal.integrated.cursorBlinking: false` | 终端面板最大化（`View: Toggle Maximized Panel`），用 `--roi` 只框终端区 |
    | herdr   | Menlo 14                                                | 关闭闪烁                                    | 单窗格                                                                  |
-   | Sigo    | Menlo 14                                                | Sigo 光标不闪                               | `pnpm dev:desktop` 起开发版，单窗格，连隔离 core                        |
+   | Sigo    | 默认字体                                                | Sigo 光标不闪                               | 用 `sigo-target.ts` 起，见下文「Sigo 目标」                             |
 
    窗口尺寸由工具统一调成 1200×800 pt（`--window` 可改）。测量区域默认是整窗去掉顶部 52pt（标题栏、标签栏），其他会变化的区域（时钟、状态栏动画）要用 `--roi x,y,w,h`（相对窗口左上角，pt）排除。
 
@@ -48,14 +48,37 @@ SIGO-177。同一台 Mac、同一套方法，测 Ghostty、VS Code 终端、herd
 node tooling/bench/key-to-pixel/cli.ts run --terminal ghostty --font 'Menlo 14'
 node tooling/bench/key-to-pixel/cli.ts run --terminal vscode  --font 'Menlo 14' --roi 0,420,1200,380
 node tooling/bench/key-to-pixel/cli.ts run --terminal herdr   --font 'Menlo 14'
-node tooling/bench/key-to-pixel/cli.ts run --terminal sigo    --font 'Menlo 14'
-# 切到 60Hz 后同样四条，文件名按实测刷新率自动区分（ghostty-60hz.json 等）
+node tooling/bench/key-to-pixel/sigo-target.ts   # Sigo 见下文「Sigo 目标」
+# 切到 60Hz 后同样几条，文件名按实测刷新率自动区分（ghostty-60hz.json 等）
 
 node tooling/bench/key-to-pixel/cli.ts report --calibration .scratch/key-to-pixel/slowmo.json
 # 报告写到 .scratch/key-to-pixel/report.md
 ```
 
 `--bundle-id` 可以指定其他应用；Sigo 打包版不是 `com.github.Electron` 时用它覆盖。采样过程中会实时检查样本健康：预热后前 5 个样本中出现 ≥ 3 次未命中/不稳定，或连续 2 次样本间隔超过 2.5s（疑似 `waitQuiet` 超时）会立即早停，并打印前 2 个样本帧摘要与 `--roi` 排查提示。
+
+## Sigo 目标（连隔离 core）
+
+SIGO-346。合成按键送到 DOM 焦点所在的元素，Sigo 只从窗格的「Terminal input」输入框把按键转给 PTY。刚打开的工作台焦点在 `<body>`，点过侧栏（clickbench）后焦点在那一行，窗格光标看着仍是聚焦样式，注入的 `x` 却全部丢掉，SIGO-339 的 120 个样本全部未命中就是这个原因，与 CGEvent 事件源、tap 选择和 Chrome for Testing 无关。
+
+`sigo-target.ts` 一条命令跑完整轮：
+
+1. 临时目录起隔离 core（`HOME`、XDG 目录和 `HC_SOCKET` 都指向 `/tmp/sigo-k2p-*`，不读也不写日常 core），一个 Tab 左右两格：左边干净 `zsh -f`（回显目标），右边刷屏终端（只在刷屏轮开始写，`tooling/tests/flood.py`，默认 25 MiB/s ≈ 26 MB/s）。
+2. 用本 worktree 的生产构建起 Companion（临时 `SIGO_STATE_DIR`），有头 Chromium（与 clickbench 相同的 GPU 参数）打开工作台，窗口经 CDP 钉到主显示器 `200,120`、`1280×860`。
+3. 经 CDP 点左格画布（不动系统鼠标），核对 DOM 焦点在左格的终端输入框，再经 CDP 按一次键确认回显到了 PTY；ROI 取左格屏幕区域内缩 4pt，刷屏格不进 ROI。
+4. 按轮调用 `cli.ts run --terminal sigo|sigo-flood --pid <Chromium>`，每轮结束打印 DOM 焦点、命中数和 p50/p95/p99，刷屏轮另报实测 MB/s；结束时关浏览器、停 Companion 和 core、删临时目录。
+
+```sh
+pnpm build                                                        # 生产构建（Companion + Web）
+node tooling/bench/key-to-pixel/sigo-target.ts --check             # 无头自检：隔离 core、焦点、CDP 回显、刷屏速率，不注入系统按键
+node tooling/bench/key-to-pixel/sigo-target.ts --select-input-source com.apple.keylayout.ABC
+# 输出 .scratch/key-to-pixel/runs/sigo-idle.json 与 sigo-flood.json
+```
+
+- 默认每轮 5 次预热 + 80 个样本（`--samples`），`--rounds idle` 或 `--rounds flood` 只跑一轮，`--flood-rate` 改刷屏字节率。
+- 主显示器要是 120Hz 内建屏（窗口落在主显示器原点附近）；`--position x,y` 可改位置。
+- 有头运行会弹出 Chromium 窗口并切到前台、注入按键，期间不要碰键盘鼠标。输入法按应用自动切换（如微信输入法）时加 `--select-input-source com.apple.keylayout.ABC`：采集端在目标进程处于前台时选中 ABC，每次注入前若被切回再选一次。
+- 测桌面 Electron 时照旧手动起 `pnpm dev:desktop`、先点一下终端让输入框获得焦点，再 `cli.ts run --terminal sigo --pid <Electron 进程>`。
 
 ## 慢动作校准
 

@@ -31,7 +31,7 @@ const HERE = import.meta.dirname;
 const OUT_DIR = resolve(".scratch/key-to-pixel");
 const RUNS_DIR = join(OUT_DIR, "runs");
 
-// Four reference terminals; Sigo is the dev Electron build started by `pnpm dev:desktop`
+// Four reference terminals; for Sigo prefer sigo-target.ts (headed Chromium, isolated core), the bundle ID here is the dev Electron build
 const TERMINALS: Record<string, { bundleId: string }> = {
   ghostty: { bundleId: "com.mitchellh.ghostty" },
   vscode: { bundleId: "com.microsoft.VSCode" },
@@ -99,6 +99,8 @@ async function runCommand(argv: string[]): Promise<void> {
       font: { type: "string", default: "未记录" },
       "app-version": { type: "string" },
       "allow-ime": { type: "boolean", default: false },
+      // Input source ID the helper selects once the target is frontmost (per-app IMEs switch back on activation), SIGO-346
+      "select-input-source": { type: "string" },
       output: { type: "string" },
     },
   });
@@ -113,7 +115,12 @@ async function runCommand(argv: string[]): Promise<void> {
   const permissions = await preflight();
   const hints = collectPermissionHints(permissions);
   if (hints.length > 0) throw new Error(hints.join("\n"));
-  const imeError = imeGateError(permissions, values["allow-ime"]);
+  // The preflight reads the input source of the shell running this command; with --select-input-source the helper
+  // selects and checks the source in the target's own context before every key instead.
+  const imeError = imeGateError(
+    permissions,
+    values["allow-ime"] || values["select-input-source"] !== undefined,
+  );
   if (imeError) throw new Error(imeError);
 
   const helperArgs = [
@@ -126,6 +133,8 @@ async function runCommand(argv: string[]): Promise<void> {
   helperArgs.push("--window", values.window);
   if (values.roi) helperArgs.push("--roi", values.roi);
   if (values["title-inset"]) helperArgs.push("--title-inset", values["title-inset"]);
+  if (values["select-input-source"])
+    helperArgs.push("--select-input-source", values["select-input-source"]);
 
   console.error(`3 秒后切到 ${terminal} 并开始注入按键，期间不要动键盘鼠标…`);
   await new Promise((r) => setTimeout(r, 3000));
