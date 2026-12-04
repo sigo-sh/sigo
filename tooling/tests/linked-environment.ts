@@ -113,7 +113,7 @@ export async function startLinkedEnvironment(
       await signInAs(confirm, site.service, owner.sessionToken);
       const login = runLogin(env);
       await confirm.goto((await login.verification).href);
-      await confirm.getByRole("button", { name: "确认登录" }).click();
+      await confirm.getByRole("button", { name: "Confirm sign-in" }).click();
       const linked = await login.exit;
       expect(linked.code, linked.output).toBe(0);
     } finally {
@@ -193,13 +193,17 @@ export async function startLinkedEnvironment(
           });
         const listed = runDevices(env);
         expect(listed.code, listed.output).toBe(0);
-        for (const [, id] of listed.output.matchAll(/^\s*([0-9a-f]{12})\s.*新设备，待确认$/gm)) {
+        for (const [, id] of listed.output.matchAll(
+          /^\s*([0-9a-f]{12})\s.*New device, unconfirmed$/gm,
+        )) {
           if (!id) continue;
           const confirmed = runDevices(env, "confirm", id);
           expect(confirmed.code, confirmed.output).toBe(0);
         }
         for (const page of pages)
-          await expect(page.getByText("刚通过你的账号连上这台电脑")).toHaveCount(0, {
+          await expect(
+            page.getByText("just connected to this computer through your account."),
+          ).toHaveCount(0, {
             timeout: 15_000,
           });
       },

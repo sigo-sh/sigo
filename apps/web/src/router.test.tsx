@@ -51,32 +51,32 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("service 校验", () => {
-  test("没带服务参数时提示从服务链接进入", async () => {
+describe("service validation", () => {
+  test("missing service parameter instructs entering from a service link", async () => {
     const router = renderAt("/");
-    expect(await screen.findByRole("heading", { name: "打开 Sigo" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Open Sigo" })).toBeVisible();
     expect(router.state.location.pathname).toBe("/");
   });
 
-  test("非法的 service 被丢掉，回落为没有服务，不白屏", async () => {
+  test("invalid service is dropped and falls back to missing service without a blank screen", async () => {
     const router = renderAt("/?service=javascript%3Aalert(1)");
-    expect(await screen.findByRole("heading", { name: "打开 Sigo" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Open Sigo" })).toBeVisible();
     expect(router.state.location.search).not.toHaveProperty("service");
   });
 
-  test("带路径的地址不是服务 origin，同样丢掉", async () => {
+  test("service URL with a path is not a valid origin and is dropped", async () => {
     const router = renderAt(`/login?service=${encodeURIComponent(`${SERVICE}/sigo`)}`);
-    expect(await screen.findByRole("heading", { name: "打开 Sigo" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Open Sigo" })).toBeVisible();
     expect(router.state.location.search).not.toHaveProperty("service");
   });
 
-  test("合法的 service 保留，应用内链接都带上它", async () => {
+  test("valid service is preserved across in-app links", async () => {
     const queryClient = seededClient(ADA);
     queryClient.setQueryData(["device-review", SERVICE, "ABCD2345"], { status: "approved" });
     renderAt(deviceHref("ABCD2345"), queryClient);
-    expect(await screen.findByRole("heading", { name: "短码已处理" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Device code already used" })).toBeVisible();
     const home = new URL(
-      screen.getByRole("link", { name: "查看我的电脑" }).getAttribute("href") ?? "",
+      screen.getByRole("link", { name: "View my computers" }).getAttribute("href") ?? "",
       "http://web.test",
     );
     expect(home.pathname).toBe("/");
@@ -84,17 +84,17 @@ describe("service 校验", () => {
   });
 });
 
-describe("认证守卫", () => {
-  test("未登录打开「我的电脑」去登录页；首页不必带回原地址", async () => {
+describe("auth guards", () => {
+  test("unauthenticated access to My computers redirects to sign-in without redirect param", async () => {
     const router = renderAt(`/?service=${encodeURIComponent(SERVICE)}`, seededClient(null));
-    expect(await screen.findByRole("heading", { name: "登录 Sigo" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Sign in to Sigo" })).toBeVisible();
     expect(router.state.location.pathname).toBe("/login");
     expect(router.state.location.search).toEqual({ service: SERVICE });
   });
 
-  test("未登录打开受保护的深层地址，去登录页并带上原地址", async () => {
+  test("unauthenticated access to protected route redirects to sign-in with redirect param", async () => {
     const router = renderAt(deviceHref("ABCD2345"), seededClient(null));
-    expect(await screen.findByRole("heading", { name: "登录 Sigo" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Sign in to Sigo" })).toBeVisible();
     expect(router.state.location.pathname).toBe("/login");
     expect(router.state.location.search).toEqual({
       service: SERVICE,
@@ -102,34 +102,36 @@ describe("认证守卫", () => {
     });
   });
 
-  test("已登录打开登录页，回到 redirect 指向的原地址", async () => {
+  test("authenticated access to sign-in returns to redirect target", async () => {
     const queryClient = seededClient(ADA);
     queryClient.setQueryData(["device-review", SERVICE, "ABCD2345"], { status: "pending" });
     const login = `/login?${new URLSearchParams({ service: SERVICE, redirect: deviceHref("ABCD2345") })}`;
     const router = renderAt(login, queryClient);
-    expect(await screen.findByRole("heading", { name: "确认登录这台电脑" })).toBeVisible();
+    expect(
+      await screen.findByRole("heading", { name: "Confirm sign-in for this computer" }),
+    ).toBeVisible();
     expect(router.state.location.pathname).toBe("/device");
     expect(router.state.location.search).toEqual({ service: SERVICE, user_code: "ABCD2345" });
   });
 
-  test("redirect 不是应用内地址时丢掉，登录后回「我的电脑」", async () => {
+  test("external redirect is dropped and returns to My computers", async () => {
     const login = `/login?${new URLSearchParams({ service: SERVICE, redirect: "//evil.example.com/" })}`;
     const router = renderAt(login, seededClient(ADA));
-    expect(await screen.findByRole("heading", { name: "我的电脑" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My computers" })).toBeVisible();
     expect(router.state.location.pathname).toBe("/");
     expect(router.state.location.search).toEqual({ service: SERVICE });
   });
 
-  test("redirect 指向别的服务的页面时丢掉，留在当前服务的「我的电脑」", async () => {
+  test("redirect to another service is dropped and stays on current My computers", async () => {
     const other = `/device?${new URLSearchParams({ service: "https://other.example.com", user_code: "ABCD2345" })}`;
     const login = `/login?${new URLSearchParams({ service: SERVICE, redirect: other })}`;
     const router = renderAt(login, seededClient(ADA));
-    expect(await screen.findByRole("heading", { name: "我的电脑" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My computers" })).toBeVisible();
     expect(router.state.location.pathname).toBe("/");
     expect(router.state.location.search).toEqual({ service: SERVICE });
   });
 
-  test("服务说会话已失效时清掉缓存的会话，去登录页并带上原地址", async () => {
+  test("expired session clears cache and redirects to sign-in with redirect param", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(() => Promise.resolve(new Response(null, { status: 401 }))),
@@ -137,7 +139,7 @@ describe("认证守卫", () => {
     const queryClient = seededClient(ADA);
     queryClient.removeQueries({ queryKey: ["account-environments", SERVICE] });
     const router = renderAt(deviceHref("ABCD2345"), queryClient);
-    expect(await screen.findByRole("heading", { name: "登录 Sigo" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Sign in to Sigo" })).toBeVisible();
     expect(router.state.location.pathname).toBe("/login");
     expect(router.state.location.search).toEqual({
       service: SERVICE,
@@ -146,10 +148,10 @@ describe("认证守卫", () => {
     expect(queryClient.getQueryData(["account", SERVICE])).toBeNull();
   });
 
-  test("预加载确认页不读短码（读取即认领），只有真正打开才读", async () => {
+  test("preloading device confirmation does not fetch the device code", async () => {
     const queryClient = seededClient(ADA);
     const router = renderAt(`/?service=${encodeURIComponent(SERVICE)}`, queryClient);
-    expect(await screen.findByRole("heading", { name: "我的电脑" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My computers" })).toBeVisible();
     await router.preloadRoute({
       to: "/device",
       search: { service: SERVICE, user_code: "ABCD2345" },
@@ -160,20 +162,20 @@ describe("认证守卫", () => {
     );
   });
 
-  test("第三方登录失败交回首页时，去登录页提示重试，片段不留在地址里", async () => {
+  test("OAuth failure hash redirects to sign-in with retry notice and clears hash", async () => {
     const router = renderAt(
       `/?service=${encodeURIComponent(SERVICE)}#error=sign_in_failed`,
       seededClient(null),
     );
-    expect(await screen.findByText("登录没有完成，请重试。")).toBeVisible();
+    expect(await screen.findByText("Sign-in did not complete. Please try again.")).toBeVisible();
     expect(router.state.location.pathname).toBe("/login");
     expect(router.state.location.hash).toBe("");
     expect(router.state.location.search).toEqual({ service: SERVICE });
   });
 
-  test("确认页地址里的短码格式不对时说明短码无效", async () => {
+  test("malformed device code in URL shows expired device code state", async () => {
     const router = renderAt(deviceHref("ABC-12"), seededClient(ADA));
-    expect(await screen.findByRole("heading", { name: "短码已失效" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Device code expired" })).toBeVisible();
     expect(router.state.location.search).toEqual({ service: SERVICE });
   });
 });
@@ -346,45 +348,45 @@ describe("设置弹窗", () => {
     expect(invalid.validated).toEqual({ core: "c1" });
   });
 
-  test("设置叠在工作台上：切分区只改 settings，关闭回到原地址", async () => {
+  test("settings overlay switches sections via settings param and closes back to original URL", async () => {
     const router = renderAt(
       withService(`/computers/${OTHER}`, { settings: "appearance" }),
       seededWorkbench(),
     );
-    const dialog = () => screen.getByRole("dialog", { name: "设置" });
-    expect(await screen.findByRole("heading", { name: "外观" })).toBeVisible();
-    const nav = within(dialog()).getByRole("navigation", { name: "设置" });
-    // 托管 Web 没有「通用」。
-    expect(within(nav).queryByRole("link", { name: "通用" })).toBeNull();
+    const dialog = () => screen.getByRole("dialog", { name: "Settings" });
+    expect(await screen.findByRole("heading", { name: "Appearance" })).toBeVisible();
+    const nav = within(dialog()).getByRole("navigation", { name: "Settings" });
+    // Hosted Web has no General section.
+    expect(within(nav).queryByRole("link", { name: "General" })).toBeNull();
 
-    // Radix 的焦点陷阱和 user-event 的指针模拟在 jsdom 里会卡住，弹窗内的点击用 fireEvent。
-    fireEvent.click(within(nav).getByRole("link", { name: "账号与设备" }));
-    expect(await screen.findByRole("heading", { name: "账号与设备" })).toBeVisible();
+    // Radix focus trap and user-event pointer simulation stall in jsdom; use fireEvent inside dialog.
+    fireEvent.click(within(nav).getByRole("link", { name: "Account and devices" }));
+    expect(await screen.findByRole("heading", { name: "Account and devices" })).toBeVisible();
     expect(router.state.location.pathname).toBe(`/computers/${OTHER}`);
     expect(router.state.location.search).toEqual({ service: SERVICE, settings: "account" });
 
-    fireEvent.click(within(dialog()).getByRole("button", { name: "关闭设置" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull());
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Close settings" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull());
     expect(router.state.location.pathname).toBe(`/computers/${OTHER}`);
     expect(router.state.location.search).toEqual({ service: SERVICE });
   });
 
-  test("托管 Web 打开「通用」回落到「外观」，不白屏", async () => {
+  test("hosted Web opening General falls back to Appearance without a blank screen", async () => {
     renderAt(withService(`/computers/${OTHER}`, { settings: "general" }), seededWorkbench());
-    expect(await screen.findByRole("heading", { name: "外观" })).toBeVisible();
-    expect(screen.getByRole("dialog", { name: "设置" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Appearance" })).toBeVisible();
+    expect(screen.getByRole("dialog", { name: "Settings" })).toBeVisible();
   });
 });
 
-describe("未知地址", () => {
-  test("浏览器打开不存在的地址：整页说明找不到，给回首页的入口（服务保留）", async () => {
+describe("unknown routes", () => {
+  test("unknown path shows Page not found with Back to home preserving service", async () => {
     const router = renderAt(
       `/nope/deeper?service=${encodeURIComponent(SERVICE)}`,
       seededClient(ADA),
     );
-    expect(await screen.findByRole("heading", { name: "找不到这个页面" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeVisible();
     const home = new URL(
-      screen.getByRole("link", { name: "回到首页" }).getAttribute("href") ?? "",
+      screen.getByRole("link", { name: "Back to home" }).getAttribute("href") ?? "",
       "http://web.test",
     );
     expect(home.pathname).toBe("/");
@@ -392,12 +394,12 @@ describe("未知地址", () => {
     expect(router.state.location.pathname).toBe("/nope/deeper");
   });
 
-  test("截断的终端链接不在工作台里半截渲染，同样整页说明找不到", async () => {
+  test("truncated terminal URL shows Page not found instead of partial workbench", async () => {
     renderAt(
       `/computers/${OTHER}/terminals/c1?service=${encodeURIComponent(SERVICE)}`,
       seededClient(ADA),
     );
-    expect(await screen.findByRole("heading", { name: "找不到这个页面" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeVisible();
   });
 });
 

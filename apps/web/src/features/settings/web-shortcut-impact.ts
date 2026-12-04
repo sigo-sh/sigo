@@ -27,15 +27,21 @@ export function webShortcutImpacts(
   const known = browser === "chromium" || browser === "firefox" || browser === "safari";
   const entries: Array<[ShortcutId, string]> = [];
   if (apple && desktopMac && known) {
-    entries.push(["terminal-search", "浏览器页面查找"], ["split-right", "收藏当前页面"]);
-    entries.push(["split-down", browser === "safari" ? "加入阅读列表" : "收藏所有标签"]);
-    if (browser === "firefox") entries.push(["next-attention", "浏览器下载列表"]);
+    entries.push(
+      ["terminal-search", "browser Find in page"],
+      ["split-right", "bookmark current page"],
+    );
+    entries.push([
+      "split-down",
+      browser === "safari" ? "add to Reading List" : "bookmark all tabs",
+    ]);
+    if (browser === "firefox") entries.push(["next-attention", "browser Downloads"]);
   } else if (
     !apple &&
     browser === "chromium" &&
     (environment.platform === "windows" || environment.platform === "linux")
   ) {
-    entries.push(["split-right", "浏览器书签管理器"]);
+    entries.push(["split-right", "browser Bookmark Manager"]);
   }
   return entries.flatMap(([action, browserAction]) => {
     const chord = webShortcutChord(action, apple ?? false);

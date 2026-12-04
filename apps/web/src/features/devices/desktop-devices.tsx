@@ -18,14 +18,15 @@ export function DesktopDevices() {
     <section aria-labelledby="local-devices-heading" className="flex flex-col gap-2.5">
       <div className="flex items-center gap-3">
         <h2 id="local-devices-heading" className="m-0 flex-1 text-body font-semibold">
-          能访问这台电脑的设备
+          Devices that can access this computer
         </h2>
         <AddPhoneButton />
       </div>
       {act.isError && (
         <Alert variant="destructive">
           <AlertDescription>
-            操作没有完成，设备或请求可能已变化，请看过最新列表后重试。
+            Action did not complete. The device or request may have changed—check the updated list
+            and try again.
           </AlertDescription>
         </Alert>
       )}
@@ -33,10 +34,12 @@ export function DesktopDevices() {
       {!data && devices.isError && (
         <div className="flex flex-col items-start gap-2">
           <Alert variant="destructive">
-            <AlertDescription>读不到本机设备：Sigo 的后台服务没有响应。</AlertDescription>
+            <AlertDescription>
+              Could not read local devices: Sigo's background service did not respond.
+            </AlertDescription>
           </Alert>
           <Button type="button" variant="secondary" onClick={() => void devices.refetch()}>
-            重试
+            Retry
           </Button>
         </div>
       )}
@@ -63,7 +66,8 @@ export function DesktopDevices() {
           ))}
           {data.devices.length === 0 ? (
             <p className="m-0 px-4 py-3.5 not-first:border-t not-first:border-line-hair">
-              还没有设备能访问这台电脑。登录同一账号的手机或浏览器打开这台电脑后会出现在这里。
+              No devices can access this computer yet. Phones or browsers signed in to the same
+              account will appear here after opening this computer.
             </p>
           ) : (
             <ul className="m-0 list-none p-0 not-first:border-t not-first:border-line-hair">

@@ -21,9 +21,11 @@ import { accountSessionQuery } from "./account-session.ts";
 // 删号只动云端：电脑上已信任的设备留在环境本机，电脑上会提示「账号已解除」，由用户决定是否撤销。
 
 function consequence(environments: number | undefined) {
-  if (environments === undefined) return "账号里的电脑会全部解除链接";
-  if (environments === 0) return "账号里还没有电脑";
-  return `${environments} 台电脑会解除链接`;
+  if (environments === undefined) return "All computers on your account will be unlinked";
+  if (environments === 0) return "No computers are linked to your account yet";
+  return environments === 1
+    ? "1 computer will be unlinked"
+    : `${environments} computers will be unlinked`;
 }
 
 export function DeleteAccountSection({
@@ -33,7 +35,7 @@ export function DeleteAccountSection({
 }: {
   service: URL;
   name: string;
-  /** 账号里的电脑数；还没读到时为 undefined。 */
+  /** Number of computers on the account; undefined before loaded. */
   environments: number | undefined;
 }) {
   const client = useQueryClient();
@@ -51,45 +53,47 @@ export function DeleteAccountSection({
       className="flex flex-col items-start gap-2 border-t border-line pt-5"
     >
       <h2 id="delete-account-title" className="m-0 text-body-lg font-semibold text-fg">
-        删除账号
+        Delete account
       </h2>
       <p className="m-0 text-body-sm">
-        账号里的电脑全部解除链接，登录记录一并删除，无法恢复。电脑上已信任的设备不受影响。
+        All computers on your account will be unlinked and sign-in records will be deleted. This
+        cannot be undone. Trusted devices on your computers are not affected.
       </p>
       <AlertDialog onOpenChange={(open) => open || removal.reset()}>
         <AlertDialogTrigger asChild>
           <Button type="button" variant="outline" size="small" className="text-danger">
-            删除账号…
+            Delete account…
           </Button>
         </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>删除账号 {name}？</AlertDialogTitle>
+            <AlertDialogTitle>Delete account {name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              {consequence(environments)}，之后任何设备都不能再通过这个账号打开它们。
-              电脑上已信任的设备仍能访问，电脑会提示「账号已解除」。删除后无法恢复。
+              {consequence(environments)}, and no device will be able to open them through this
+              account. Trusted devices on your computers can still access them, and those computers
+              will show "Account unlinked". This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           {removal.isError && (
             <Alert variant="destructive">
               <AlertDescription>
                 {removal.error instanceof StaleSessionError
-                  ? "为确认是你本人，请退出后重新登录，再删除账号。"
+                  ? "To confirm it's you, please sign out, sign back in, and try deleting your account again."
                   : removal.error instanceof AppleRevokeError
-                    ? "暂时无法撤销 Apple 登录授权，账号没有删除，请稍后重试。"
-                    : "删除没有成功，请重试。"}
+                    ? "Unable to revoke Apple sign-in authorization right now. Your account was not deleted. Please try again later."
+                    : "Failed to delete account. Please try again."}
               </AlertDescription>
             </Alert>
           )}
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={removal.isPending}>取消</AlertDialogCancel>
+            <AlertDialogCancel disabled={removal.isPending}>Cancel</AlertDialogCancel>
             <Button
               type="button"
               variant="destructive"
               loading={removal.isPending}
               onClick={() => removal.mutate()}
             >
-              删除账号
+              Delete account
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

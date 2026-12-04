@@ -83,7 +83,7 @@ function expireApprovals() {
 }
 
 function requestBanner(page: Page, name: string) {
-  return page.getByRole("status").filter({ hasText: `${name} 请求访问` });
+  return page.getByRole("status").filter({ hasText: `${name} requests access` });
 }
 
 function shortId(output: string, name: string) {
@@ -108,7 +108,7 @@ test.beforeAll(async ({ browser }) => {
   await signInAs(trusted, site.service, owner.sessionToken);
   const login = runLogin(env);
   await trusted.goto((await login.verification).href);
-  await trusted.getByRole("button", { name: "确认登录" }).click();
+  await trusted.getByRole("button", { name: "Confirm sign-in" }).click();
   const linked = await login.exit;
   expect(linked.code, linked.output).toBe(0);
 
@@ -148,16 +148,16 @@ test.afterAll(async () => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-test("受信 Web 开启「新设备需批准」；云端代签的 grant 只得到待批准，改不了开关", async () => {
-  expect(runDevices(env).output).toContain("新设备需批准：关闭");
+test("trusted Web enables new-device approval; cloud-signed grant only yields pending approval and cannot change policy", async () => {
+  expect(runDevices(env).output).toContain("New-device approval: off");
   await trusted.getByRole("link", { name: /账号与设备/ }).click();
-  const toggle = trusted.getByRole("switch", { name: "新设备需批准" });
+  const toggle = trusted.getByRole("switch", { name: "New-device approval" });
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "true");
-  expect(runDevices(env).output).toContain("新设备需批准：开启");
+  expect(runDevices(env).output).toContain("New-device approval: on");
 
-  // 服务（云端）为账号里任意一把设备钥代签 grant：环境只建 PendingApproval，不下发可用的 AccessSession。
+  // Cloud-signed grant for an untrusted device only creates PendingApproval without an active session.
   const intruder = await createDevice();
   const { reply } = await requestAccess(intruder, { name: "Intruder", kind: "computer" });
   expect(reply.status).toBe(202);
@@ -189,18 +189,18 @@ test("受信 Web 开启「新设备需批准」；云端代签的 grant 只得�
       )
     ).status,
   ).toBe(401);
-  expect(runDevices(env).output).toContain("新设备需批准：开启");
+  expect(runDevices(env).output).toContain("New-device approval: on");
   await trusted.reload();
-  await expect(trusted.getByRole("switch", { name: "新设备需批准" })).toHaveAttribute(
+  await expect(trusted.getByRole("switch", { name: "New-device approval" })).toHaveAttribute(
     "aria-checked",
     "true",
   );
-  // 清掉这条请求，后面的用例按设备名找请求。
+  // Clear this request so later tests match by device name.
   const denied = runDevices(env, "deny", shortId(runDevices(env).output, "Intruder"));
   expect(denied.code, denied.output).toBe(0);
 });
 
-test("两侧核对码一致；sigo devices approve 同事务建立 TrustedDevice 与 AccessSession", async () => {
+test("verification codes match on both sides; sigo devices approve creates TrustedDevice and AccessSession atomically", async () => {
   const phone = await createDevice();
   const { reply, challenge, nonce } = await requestAccess(phone, {
     name: "Pixel 8",
@@ -217,18 +217,18 @@ test("两侧核对码一致；sigo devices approve 同事务建立 TrustedDevice
   expect(expiresAt - Date.now()).toBeGreaterThan(TEN_MINUTES - 60_000);
   expect(expiresAt - Date.now()).toBeLessThanOrEqual(TEN_MINUTES);
 
-  // 环境本机：守护进程提示请求，CLI 列出同一个核对码。
+  // Local environment daemon notice and CLI list show the same verification code.
   await expect
     .poll(() => companion.output())
-    .toContain(`Pixel 8（手机）请求访问这台电脑，核对码 ${code}`);
+    .toContain(`Pixel 8 (phone) is requesting access to this computer. Verification code: ${code}`);
   const listed = runDevices(env);
-  expect(listed.output).toMatch(new RegExp(`Pixel 8\\s+手机\\s+核对码 ${code}`));
-  // 受信 Web：横幅显示同一个核对码。
+  expect(listed.output).toMatch(new RegExp(`Pixel 8\\s+phone\\s+Verification code ${code}`));
+  // Trusted Web banner shows the same verification code.
   const banner = requestBanner(trusted, "Pixel 8");
   await expect(banner).toBeVisible({ timeout: 15_000 });
   await expect(banner).toContainText(code);
 
-  // 批准前，这台设备既没有可用会话也不能凭密钥直连。
+  // Before approval, the device has neither a working session nor direct key access.
   const before = await environmentRequest(
     target,
     "/api/challenge",
@@ -243,7 +243,7 @@ test("两侧核对码一致；sigo devices approve 同事务建立 TrustedDevice
 
   const approved = runDevices(env, "approve", shortId(listed.output, "Pixel 8").slice(0, 8));
   expect(approved.code, approved.output).toBe(0);
-  expect(approved.output).toContain("已批准 Pixel 8");
+  expect(approved.output).toContain("Approved Pixel 8");
 
   expect((await approvalStatus(session)).body).toEqual({ state: "approved" });
   const devices = await environmentRequest(
@@ -359,31 +359,35 @@ test("核对码 10 分钟过期：过期后无法批准，重新请求换新码"
   expect(second.reply.status).toBe(202);
   const secondCode = await verificationCode(target.pin, tablet.key, second.challenge, second.nonce);
   expect(secondCode).not.toBe(firstCode);
-  expect(runDevices(env).output).toMatch(new RegExp(`iPad Air\\s+平板\\s+核对码 ${secondCode}`));
-  // 旧请求的会话在新请求被批准后也不会生效。
+  expect(runDevices(env).output).toMatch(
+    new RegExp(`iPad Air\\s+tablet\\s+Verification code ${secondCode}`),
+  );
+  // Old request session does not become valid after approving the new request.
   expect(runDevices(env, "approve", id).code).toBe(0);
   expect((await approvalStatus(first.reply.session ?? null)).body).toEqual({ state: "expired" });
   expect((await approvalStatus(second.reply.session ?? null)).body).toEqual({ state: "approved" });
 });
 
-test("等待批准页显示核对码；受信 Web 上拒绝后显示「已拒绝」且无法访问", async ({ browser }) => {
+test("pending approval page shows verification code; denying from trusted Web blocks access", async ({
+  browser,
+}) => {
   const context = await browser.newContext();
   try {
     const other = await context.newPage();
     await signInAs(other, site.service, owner.sessionToken);
     await other.goto(remoteHref);
     await expect(
-      other.getByRole("heading", { name: `等待 ${environmentName} 批准` }),
+      other.getByRole("heading", { name: `Waiting for ${environmentName} approval` }),
     ).toBeVisible();
-    const code = (await other.getByLabel("核对码").textContent())?.trim() ?? "";
+    const code = (await other.getByLabel("Verification code").textContent())?.trim() ?? "";
     expect(code).toMatch(/^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
-    await expect(other.getByText("分钟后失效，过期会自动换一个")).toBeVisible();
+    await expect(other.getByText("min; a new one is issued when it expires")).toBeVisible();
 
     const banner = trusted.getByRole("status").filter({ hasText: code });
     await expect(banner).toBeVisible({ timeout: 15_000 });
-    await expect(banner).toContainText("请求访问");
-    expect(runDevices(env).output).toContain(`核对码 ${code}`);
-    await banner.getByRole("button", { name: "拒绝", exact: true }).click();
+    await expect(banner).toContainText("requests access");
+    expect(runDevices(env).output).toContain(`Verification code ${code}`);
+    await banner.getByRole("button", { name: "Deny", exact: true }).click();
     await expect(banner).toHaveCount(0);
 
     await expect(other.getByRole("heading", { name: "已拒绝" })).toBeVisible({ timeout: 10_000 });
@@ -395,13 +399,15 @@ test("等待批准页显示核对码；受信 Web 上拒绝后显示「已拒绝
   }
 });
 
-test("等待中过期自动换码；受信 Web 批准后新设备自动打开电脑", async ({ browser }) => {
+test("expired code rotates automatically while waiting; approving from trusted Web opens the computer", async ({
+  browser,
+}) => {
   const context = await browser.newContext();
   try {
     const other = await context.newPage();
     await signInAs(other, site.service, owner.sessionToken);
     await other.goto(remoteHref);
-    const shown = other.getByLabel("核对码");
+    const shown = other.getByLabel("Verification code");
     await expect(shown).toHaveText(/^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
     const first = (await shown.textContent())?.trim() ?? "";
 
@@ -409,18 +415,18 @@ test("等待中过期自动换码；受信 Web 批准后新设备自动打开电
     await expect(shown).not.toHaveText(first, { timeout: 15_000 });
     const second = (await shown.textContent())?.trim() ?? "";
     expect(second).toMatch(/^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
-    expect(runDevices(env).output).not.toContain(`核对码 ${first}`);
+    expect(runDevices(env).output).not.toContain(`Verification code ${first}`);
 
     const banner = trusted.getByRole("status").filter({ hasText: second });
     await expect(banner).toBeVisible({ timeout: 15_000 });
-    await banner.getByRole("button", { name: "批准", exact: true }).click();
+    await banner.getByRole("button", { name: "Approve", exact: true }).click();
     await expect(other.getByRole("link", { name: "approval-probe" })).toBeVisible({
       timeout: 15_000,
     });
-    // 批准即视为本人确认，不再弹「新设备已连接」。
-    await expect(trusted.getByRole("status").filter({ hasText: "刚通过你的账号连上" })).toHaveCount(
-      0,
-    );
+    // Approval counts as owner confirmation, so no "new device connected" banner appears.
+    await expect(
+      trusted.getByRole("status").filter({ hasText: "just connected to this computer" }),
+    ).toHaveCount(0);
   } finally {
     await context.close();
   }

@@ -37,9 +37,9 @@ function openAtLogin(electron: ElectronApplication) {
 
 async function signOut(window: Page) {
   await window.goto(`${workbench}?settings=account`);
-  const account = window.getByRole("region", { name: "账号" });
-  await account.getByRole("button", { name: "退出登录" }).click();
-  await expect(account.getByRole("button", { name: "使用 GitHub 继续" })).toBeVisible();
+  const account = window.getByRole("region", { name: "Account" });
+  await account.getByRole("button", { name: "Sign out" }).click();
+  await expect(account.getByRole("button", { name: "Continue with GitHub" })).toBeVisible();
 }
 
 test("开机启动默认随账号：登录后开启、退出登录后关闭；手动改过后再登录或退出都不再自动改 @desktop", async () => {
@@ -57,10 +57,10 @@ test("开机启动默认随账号：登录后开启、退出登录后关闭；�
 
   // 登录后默认开启；「通用」页的开关显示同一个值。
   await signInDesktop(electron, window, service, github);
-  await expect(window.getByRole("region", { name: "账号" })).toContainText("Ada Lovelace");
+  await expect(window.getByRole("region", { name: "Account" })).toContainText("Ada Lovelace");
   await expect.poll(() => openAtLogin(electron)).toBe(true);
   await window.goto(`${workbench}?settings=general`);
-  const loginSwitch = window.getByRole("switch", { name: "开机时在后台启动 Sigo" });
+  const loginSwitch = window.getByRole("switch", { name: "Start Sigo in the background at login" });
   await expect(loginSwitch).toBeChecked();
 
   // 退出登录后默认关闭。
@@ -78,7 +78,7 @@ test("开机启动默认随账号：登录后开启、退出登录后关闭；�
   await signOut(window);
   await window.goto(workbench);
   await signInDesktop(electron, window, service, github);
-  await expect(window.getByRole("region", { name: "账号" })).toContainText("Ada Lovelace");
+  await expect(window.getByRole("region", { name: "Account" })).toContainText("Ada Lovelace");
   expect(await openAtLogin(electron)).toBe(false);
 
   // 手动打开后退出登录，仍是开启。

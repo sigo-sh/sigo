@@ -29,44 +29,44 @@ test("Web 用 GitHub 登录后看到空的「我的电脑」，刷新仍保持�
   await routeGitHub(page, github);
 
   await page.goto(entry);
-  await expect(page.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "使用 Google 继续" })).toBeVisible();
-  await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to Sigo" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  await page.getByRole("button", { name: "Continue with GitHub" }).click();
 
-  await expect(page.getByRole("heading", { name: "我的电脑" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My computers" })).toBeVisible();
   await expect(page.getByRole("banner")).toContainText("Ada Lovelace");
-  await expect(page.getByRole("region", { name: "电脑列表" })).toHaveText(
-    "还没有电脑挂到这个账号。",
+  await expect(page.getByRole("region", { name: "Computers" })).toHaveText(
+    "No computers linked to this account yet.",
   );
-  // 一次性 token 不留在地址栏。
+  // One-time token does not stay in the URL hash.
   expect(new URL(page.url()).hash).toBe("");
 
   await page.reload();
-  await expect(page.getByRole("heading", { name: "我的电脑" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My computers" })).toBeVisible();
   const token = await page.evaluate(
     (key) => localStorage.getItem(key),
     `sigo-account:${service!.origin.origin}`,
   );
   expect(token).toBeTruthy();
 
-  await page.getByRole("button", { name: "退出登录" }).click();
-  await expect(page.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to Sigo" })).toBeVisible();
   const session = await service!.fetch("/api/auth/get-session", {
     headers: { Authorization: `Bearer ${token}` },
   });
   expect(await session.json()).toBeNull();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to Sigo" })).toBeVisible();
 });
 
-test("在 GitHub 取消授权后回到登录页并提示重试", async ({ page }) => {
+test("canceling GitHub authorization returns to sign-in with retry notice", async ({ page }) => {
   const github = fakeGitHub();
   const entry = await start(github);
   await routeGitHub(page, github, false);
 
   await page.goto(entry);
-  await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
-  await expect(page.getByText("登录没有完成，请重试。")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
+  await page.getByRole("button", { name: "Continue with GitHub" }).click();
+  await expect(page.getByText("Sign-in did not complete. Please try again.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to Sigo" })).toBeVisible();
   expect(new URL(page.url()).hash).toBe("");
 });

@@ -8,40 +8,40 @@ export function RoutePending() {
   return (
     <main role="status" className="flex items-center gap-3">
       <Skeleton className="h-4 w-48" />
-      <span className="sr-only">正在加载…</span>
+      <span className="sr-only">Loading…</span>
     </main>
   );
 }
 
-/** 重试时让路由重新跑守卫和 loader。 */
+/** Retrying re-runs route guards and loaders. */
 export function RouteError() {
   const router = useRouter();
   return (
     <main className="flex flex-col items-start gap-3">
       <Alert variant="destructive">
-        <AlertDescription>页面没有加载出来，请重试。</AlertDescription>
+        <AlertDescription>Failed to load page. Please try again.</AlertDescription>
       </Alert>
       <Button type="button" variant="secondary" onClick={() => void router.invalidate()}>
-        重试
+        Retry
       </Button>
     </main>
   );
 }
 
-/** 地址不对应任何页面（打错、链接被截断）：说明原因，给回首页的入口（桌面首页是本机工作台）。 */
+/** URL does not match any route: explain why and provide a link back home. */
 export function RouteNotFound() {
   return (
     <main className="flex flex-col items-start gap-3">
-      <h1 className="m-0 text-headline font-semibold">找不到这个页面</h1>
+      <h1 className="m-0 text-headline font-semibold">Page not found</h1>
       <Alert>
-        <AlertDescription>地址可能输错了，或者链接不完整。</AlertDescription>
+        <AlertDescription>The URL may be mistyped or the link may be incomplete.</AlertDescription>
       </Alert>
-      {/* 全局 `a` 的强调色压过按钮文字色，链接按钮显式用按钮前景色、去掉下划线。 */}
+      {/* Override global `a` accent color so link-styled button keeps button foreground and no underline. */}
       <Link
         to="/"
         className={cn(buttonVariants({ variant: "secondary" }), "text-fg! no-underline")}
       >
-        回到首页
+        Back to home
       </Link>
     </main>
   );

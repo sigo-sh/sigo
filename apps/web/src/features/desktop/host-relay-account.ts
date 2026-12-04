@@ -23,7 +23,7 @@ export function readDesktopService(bridge: DesktopWorkbench): URL | undefined {
 
 function deviceLabel(bridge: DesktopWorkbench): DeviceLabel {
   const parsed = deviceLabelSchema.safeParse({ name: bridge.deviceName, kind: "computer" });
-  return parsed.success ? parsed.data : { name: "Sigo 桌面", kind: "computer" };
+  return parsed.success ? parsed.data : { name: "Sigo Desktop", kind: "computer" };
 }
 
 export function hostRelayAccount(bridge: DesktopWorkbench): RelayAccount {

@@ -24,44 +24,45 @@ const PROVIDER_NAMES: Partial<Record<AccountProvider, string>> = {
 type Environment = DesktopEnvironments["environments"][number];
 
 function day(date: Date) {
-  return `${date.getMonth() + 1} 月 ${date.getDate()} 日`;
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
 function offlineFor(since: Date, now: number) {
   const minutes = Math.max(0, Math.floor((now - since.getTime()) / 60_000));
-  if (minutes < 60) return minutes < 1 ? "离线" : `离线 ${minutes} 分钟`;
+  if (minutes < 60) return minutes < 1 ? "Offline" : `Offline ${minutes} min`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `离线 ${hours} 小时`;
-  return `离线 ${Math.floor(hours / 24)} 天`;
+  if (hours < 24) return `Offline ${hours} ${hours === 1 ? "hour" : "hours"}`;
+  const days = Math.floor(hours / 24);
+  return `Offline for ${days} ${days === 1 ? "day" : "days"}`;
 }
 
-/** 这台电脑的本机规模：「2 个 core · 14 个终端」（复用共享环境投影，零额外 `/api/terminals` 请求）。 */
+/** Local scale summary ("2 cores · 14 terminals"), reusing the shared environment projection. */
 function useLocalScale() {
   const client = useLocalClient();
   const stream = useEnvironmentProjection(client, true, Boolean(client));
   const directory = stream.projection?.directory;
   if (!directory) return undefined;
   const { cores } = directory;
-  // 目录里也有已结束的终端（窗格显示退出码用），规模只数运行中的。
+  // Directory also includes exited terminals; count only live ones.
   const terminals = cores.reduce(
     (sum, core) => sum + core.terminals.filter(({ state }) => state === "live").length,
     0,
   );
-  return `${cores.length} 个 core · ${terminals} 个终端`;
+  return `${cores.length} ${cores.length === 1 ? "core" : "cores"} · ${terminals} ${terminals === 1 ? "terminal" : "terminals"}`;
 }
 
 function describe(environment: Environment, now: number, scale: string | undefined) {
   if (environment.online)
     return {
-      status: "在线",
+      status: "Online",
       meta:
         (environment.self && scale) ||
-        (environment.latencyMs === null ? "在线" : `延迟 ${environment.latencyMs} ms`),
+        (environment.latencyMs === null ? "Online" : `Latency ${environment.latencyMs} ms`),
     };
   const { lastSeenAt } = environment;
   return {
-    status: lastSeenAt ? offlineFor(lastSeenAt, now) : "离线",
-    meta: lastSeenAt ? `上次在线 ${day(lastSeenAt)}` : `${day(environment.linkedAt)}挂到账号`,
+    status: lastSeenAt ? offlineFor(lastSeenAt, now) : "Offline",
+    meta: lastSeenAt ? `Last online ${day(lastSeenAt)}` : `Linked ${day(environment.linkedAt)}`,
   };
 }
 
@@ -92,7 +93,7 @@ function ComputerRow({
           <span className="truncate font-medium text-fg">{environment.name}</span>
           {environment.self && (
             <span className="flex h-4.5 items-center rounded-tile bg-accent-dim px-1.5 text-caption font-medium text-accent">
-              这台电脑
+              This computer
             </span>
           )}
         </span>
@@ -111,11 +112,12 @@ function Computers() {
     <section aria-labelledby="computers-heading" className="flex flex-col gap-2.5">
       <div className="flex items-baseline gap-3">
         <h2 id="computers-heading" className="m-0 flex-1 text-body font-semibold">
-          我的电脑
+          My computers
         </h2>
         {data && (
           <span className="text-body-sm text-fg-subtle">
-            {data.environments.length} / {data.quota} 台 · 手机和浏览器不占名额
+            {data.environments.length} / {data.quota} computers · phones and browsers don't use up a
+            slot
           </span>
         )}
       </div>
@@ -123,10 +125,12 @@ function Computers() {
       {!data && environments.isError && (
         <div className="flex flex-col items-start gap-2">
           <Alert variant="destructive">
-            <AlertDescription>读不到账号里的电脑，请检查网络后重试。</AlertDescription>
+            <AlertDescription>
+              Could not load computers on your account. Check your network and try again.
+            </AlertDescription>
           </Alert>
           <Button type="button" variant="secondary" onClick={() => void environments.refetch()}>
-            重试
+            Retry
           </Button>
         </div>
       )}
@@ -143,8 +147,9 @@ function Computers() {
         </ul>
       )}
       <p className="m-0 text-body-sm text-fg-subtle">
-        在别的电脑装 Sigo 并登录同一账号，它会自动出现在这里。没有图形界面的服务器运行{" "}
-        <code className="font-mono text-fg">sigo login</code>。
+        Install Sigo on another computer and sign in to the same account, and it appears here
+        automatically. Servers without a GUI run{" "}
+        <code className="font-mono text-fg">sigo login</code>.
       </p>
     </section>
   );
@@ -158,7 +163,7 @@ function SignedInAccount({
   const signOut = useDesktopSignOut();
   const provider = state.provider && PROVIDER_NAMES[state.provider];
   return (
-    <section aria-label="账号" className="flex flex-col gap-2">
+    <section aria-label="Account" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-3.5">
         <span
           aria-hidden="true"
@@ -169,8 +174,9 @@ function SignedInAccount({
         <span className="flex min-w-50 flex-1 flex-col gap-0.5">
           <span className="text-title font-semibold">{state.account.name}</span>
           <span className="text-body-sm text-fg-subtle">
-            {provider ? `${provider} 登录` : state.account.email} ·{" "}
-            {officialService?.host === state.server ? "官方服务器" : state.server} · 端到端加密
+            {provider ? `${provider} sign-in` : state.account.email} ·{" "}
+            {officialService?.host === state.server ? "official server" : state.server} · end-to-end
+            encrypted
           </span>
         </span>
         <Button
@@ -180,7 +186,7 @@ function SignedInAccount({
           loading={signOut.isPending}
           onClick={() => signOut.mutate()}
         >
-          退出登录
+          Sign out
         </Button>
       </div>
       {state.link !== "linked" && (
@@ -190,21 +196,22 @@ function SignedInAccount({
       )}
       {signOut.isError && (
         <Alert variant="destructive">
-          <AlertDescription>退出没有成功，请重试。</AlertDescription>
+          <AlertDescription>Failed to sign out. Please try again.</AlertDescription>
         </Alert>
       )}
     </section>
   );
 }
 
-/** 账号（未登录时登录入口）与「我的电脑」；设备一节由设置弹窗接在后面。 */
+/** Account (or sign-in entry) and My computers; devices section follows in SettingsDialog. */
 export function AccountSections() {
   const state = useDesktopAccount().data;
   if (!state) return <Skeleton className="h-10 w-full" />;
   if (state.kind === "unavailable")
     return (
-      <section aria-label="账号" className="text-body text-fg-muted">
-        没有配置账号服务：这台电脑只在本机使用，其他设备无法经账号连接。
+      <section aria-label="Account" className="text-body text-fg-muted">
+        No account service configured. This computer can only be used locally; other devices cannot
+        connect through an account.
       </section>
     );
   if (state.kind !== "signed_in") return <DesktopSignIn state={state} />;

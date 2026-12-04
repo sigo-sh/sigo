@@ -61,7 +61,7 @@ function pageBearer(page: Page, service: URL) {
   return page.evaluate((key) => localStorage.getItem(key), `sigo-account:${service.origin}`);
 }
 
-test("本机浏览器管理设备：添加手机扫码受信、开关需批准、核对码批准、撤销与解除撤销，与 sigo devices 一致", async ({
+test("local browser manages devices: Add phone QR, approval toggle, code approval, revoke and restore match sigo devices", async ({
   page,
 }) => {
   const root = mkdtempSync("/tmp/hb-ld-");
@@ -72,7 +72,7 @@ test("本机浏览器管理设备：添加手机扫码受信、开关需批准�
   const env = companionEnv(root, core.socketPath);
   const companion = runCompanion(env);
   try {
-    // 1. 打开本机页面，在「账号与设备」登录，再在页面里把这台电脑挂到账号。
+    // 1. Open local workbench, sign in under Account and devices, and link this computer.
     const url = await printedUrl(companion);
     url.searchParams.set("service", service.origin.origin);
     await page.goto(url.href);
@@ -80,33 +80,35 @@ test("本机浏览器管理设备：添加手机扫码受信、开关需批准�
       timeout: 20_000,
     });
     const localId = /^\/computers\/([^/]+)$/.exec(new URL(page.url()).pathname)?.[1];
-    if (!localId) throw new Error("没有打开本机工作台。");
+    if (!localId) throw new Error("Did not open local workbench.");
     await routeGitHub(page, github);
     await page.getByRole("link", { name: /账号与设备/ }).click();
-    await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
-    await expect(page.getByRole("heading", { name: "账号与设备" })).toBeVisible({
+    await page.getByRole("button", { name: "Continue with GitHub" }).click();
+    await expect(page.getByRole("heading", { name: "Account and devices" })).toBeVisible({
       timeout: 20_000,
     });
-    await page.getByRole("button", { name: "把这台电脑挂到账号" }).click();
-    await page.getByRole("button", { name: "确认挂到账号" }).click();
-    await expect(page.getByText("这台电脑已挂到这个账号")).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Link this computer to account" }).click();
+    await page.getByRole("button", { name: "Confirm link to account" }).click();
+    await expect(page.getByText("This computer is linked to this account")).toBeVisible({
+      timeout: 20_000,
+    });
 
-    const devices = page.getByRole("region", { name: "能访问这台电脑的设备" });
-    const toggle = devices.getByRole("switch", { name: "新设备需批准" });
+    const devices = page.getByRole("region", { name: "Devices that can access this computer" });
+    const toggle = devices.getByRole("switch", { name: "New-device approval" });
     await expect(toggle).toHaveAttribute("aria-checked", "false");
 
-    // 2. 添加手机：扫码一步登录并受信（开着需批准也免核对码），同一张码不能再用。
+    // 2. Add phone: scan QR to sign in and trust in one step; single use.
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-checked", "true");
-    expect(runDevices(env).output).toContain("新设备需批准：开启");
-    await devices.getByRole("button", { name: "添加手机" }).click({ timeout: 20_000 });
-    const dialog = page.getByRole("dialog", { name: "添加手机" });
-    await expect(dialog).toContainText("等待手机扫码…");
+    expect(runDevices(env).output).toContain("New-device approval: on");
+    await devices.getByRole("button", { name: "Add phone" }).click({ timeout: 20_000 });
+    const dialog = page.getByRole("dialog", { name: "Add phone" });
+    await expect(dialog).toContainText("Waiting for phone scan…");
     await expect(dialog).toContainText("Ada Lovelace");
     const code = readAddDeviceLink(
-      await scanQrCode(dialog.getByRole("img", { name: "添加手机用的二维码" })),
+      await scanQrCode(dialog.getByRole("img", { name: "QR code for adding a phone" })),
     );
-    if (!code) throw new Error("二维码不是添加设备链接。");
+    if (!code) throw new Error("QR code is not an add-device link.");
     expect(code.service).toBe(service.origin.origin);
     expect(code.environmentId).toBe(localId);
     expect(code.account).toBe("Ada Lovelace");
@@ -118,18 +120,18 @@ test("本机浏览器管理设备：添加手机扫码受信、开关需批准�
         device,
       }).port;
     await addDeviceWithCode(code, phone(await createDevice()), AbortSignal.timeout(30_000));
-    await expect(dialog.getByRole("status")).toHaveText("iPhone 17 Pro 已连接", {
+    await expect(dialog.getByRole("status")).toHaveText("iPhone 17 Pro connected", {
       timeout: 10_000,
     });
     const listed = runDevices(env).output;
-    expect(listed).toMatch(/iPhone 17 Pro\s+手机\s+扫码添加/);
-    expect(listed).not.toContain("等待批准");
+    expect(listed).toMatch(/iPhone 17 Pro\s+phone\s+QR code added/);
+    expect(listed).not.toContain("Waiting for approval");
     await expect(
       addDeviceWithCode(code, phone(await createDevice()), AbortSignal.timeout(30_000)),
     ).rejects.toThrow(AddDeviceRefused);
-    await dialog.getByRole("button", { name: "完成" }).click();
+    await dialog.getByRole("button", { name: "Done" }).click();
     await expect(devices.getByRole("listitem", { name: "iPhone 17 Pro" })).toContainText(
-      "扫码添加",
+      "QR code added",
     );
 
     // 3. 批准：账号代签的新设备进入待批准，页面上的核对码与设备一侧独立算出的一致。
@@ -172,19 +174,19 @@ test("本机浏览器管理设备：添加手机扫码受信、开关需批准�
     });
     expect(asked.status).toBe(202);
     const expected = await verificationCode(target.pin, ipad.key, proof.challenge, proof.nonce);
-    const request = devices.getByRole("status").filter({ hasText: "iPad Air 请求访问" });
+    const request = devices.getByRole("status").filter({ hasText: "iPad Air requests access" });
     await expect(request).toBeVisible({ timeout: 10_000 });
     await expect(request).toContainText(expected);
-    await request.getByRole("button", { name: "批准", exact: true }).click();
+    await request.getByRole("button", { name: "Approve", exact: true }).click();
     await expect(request).toHaveCount(0);
     expect(
       (await environmentRequest(target, "/api/approval", {}, asked.session ?? null)).body,
     ).toEqual({ state: "approved" });
     await expect(devices.getByRole("listitem", { name: "iPad Air" })).toBeVisible();
 
-    // 4. 撤销：设备从列表消失、会话立即失效，`sigo devices` 记为已撤销；解除撤销后撤销表清空。
+    // 4. Revoke and restore.
     const ipadRow = devices.getByRole("listitem", { name: "iPad Air" });
-    await ipadRow.getByRole("button", { name: "撤销", exact: true }).click();
+    await ipadRow.getByRole("button", { name: "Revoke", exact: true }).click();
     await expect(ipadRow).toHaveCount(0);
     expect(
       (
@@ -196,16 +198,16 @@ test("本机浏览器管理设备：添加手机扫码受信、开关需批准�
         )
       ).status,
     ).toBe(401);
-    expect(runDevices(env).output).toMatch(/已撤销或拒绝（1 台）/);
-    const revoked = devices.getByRole("region", { name: "已撤销或拒绝的设备" });
-    await revoked.getByRole("button", { name: "解除撤销" }).click();
+    expect(runDevices(env).output).toMatch(/Revoked or denied \(1\)/);
+    const revoked = devices.getByRole("region", { name: "Revoked or denied devices" });
+    await revoked.getByRole("button", { name: "Restore" }).click();
     await expect(revoked).toHaveCount(0);
-    expect(runDevices(env).output).not.toContain("已撤销或拒绝");
+    expect(runDevices(env).output).not.toContain("Revoked or denied");
 
-    // 5. 关掉开关同样只写本地。
+    // 5. Turning approval off writes locally too.
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-checked", "false");
-    expect(runDevices(env).output).toContain("新设备需批准：关闭");
+    expect(runDevices(env).output).toContain("New-device approval: off");
   } finally {
     await cleanUp(
       () => companion.stop(),

@@ -20,7 +20,10 @@ async function terminalInput(page: Page, name: string) {
   return input;
 }
 
-test("macOS Web 的 Option 偏好可键盘保存，缺侧别能力时保留说明", async ({ page, browserName }) => {
+test("macOS Web Option preferences save via keyboard and show side-limitation notice", async ({
+  page,
+  browserName,
+}) => {
   const root = mkdtempSync("/tmp/sigo-option-settings-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let local: Awaited<ReturnType<typeof startLocalEnvironment>> | undefined;
@@ -33,16 +36,18 @@ test("macOS Web 的 Option 偏好可键盘保存，缺侧别能力时保留说�
       path: createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
     });
     await page.goto(`${local.href}?settings=keyboard`);
-    const settings = page.getByRole("dialog", { name: "设置" });
-    const group = settings.getByRole("radiogroup", { name: "Option 键" });
-    await expect(group.getByRole("radio", { name: "两侧均原生" })).toBeChecked();
-    await expect(group.getByRole("radio", { name: "仅左侧作为 Alt" })).toBeDisabled();
-    await expect(group.getByRole("radio", { name: "仅右侧作为 Alt" })).toBeDisabled();
-    await expect(settings.getByText(/当前宿主还未确认左右 Option/)).toBeVisible();
-    await settings.getByRole("region", { name: "Option 键" }).screenshot({
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    const group = settings.getByRole("radiogroup", { name: "Option key" });
+    await expect(group.getByRole("radio", { name: "Both sides native" })).toBeChecked();
+    await expect(group.getByRole("radio", { name: "Left side only as Alt" })).toBeDisabled();
+    await expect(group.getByRole("radio", { name: "Right side only as Alt" })).toBeDisabled();
+    await expect(
+      settings.getByText(/The current host cannot yet tell left and right Option apart/),
+    ).toBeVisible();
+    await settings.getByRole("region", { name: "Option key" }).screenshot({
       path: join(evidenceDir("SIGO-234"), `option-limited-${browserName}.png`),
     });
-    const both = group.getByRole("radio", { name: "两侧均作为 Alt" });
+    const both = group.getByRole("radio", { name: "Both sides as Alt" });
     await both.press("Space");
     await expect(both).toBeChecked();
     await page.reload();

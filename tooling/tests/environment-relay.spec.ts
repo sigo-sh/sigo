@@ -48,13 +48,13 @@ test("挂到账号的电脑用环境密钥连中继：在线带延迟、停掉�
 
   login = runLogin(env);
   await page.goto((await login.verification).href);
-  await page.getByRole("button", { name: "确认登录" }).click();
+  await page.getByRole("button", { name: "Confirm sign-in" }).click();
   const result = await login.exit;
   expect(result.code, result.output).toBe(0);
 
   const row = page.getByRole("listitem", { name: hostname() });
   await page.goto(site.entry);
-  await expect(row).toContainText("离线");
+  await expect(row).toContainText("Offline");
 
   // 中继地址取自 login 记下的服务；HC_SOCKET 指向不存在的 core 不影响中继接入。
   companion = runCompanion({
@@ -63,7 +63,7 @@ test("挂到账号的电脑用环境密钥连中继：在线带延迟、停掉�
     SIGO_PORT: "0",
   });
   await companion.origin;
-  await expect(row).toContainText(/在线 · \d+ ms/, { timeout: 20_000 });
+  await expect(row).toContainText(/Online · \d+ ms/, { timeout: 20_000 });
 
   await service.restart();
   // 重启后 DO 里没有任何连接；能回到在线只能是 Companion 自己重连并重新应答了挑战。
@@ -74,10 +74,10 @@ test("挂到账号的电脑用环境密钥连中继：在线带延迟、停掉�
     const body = (await response.json()) as { environments: { online: boolean }[] };
     expect(body.environments[0]?.online).toBe(true);
   }).toPass({ timeout: 20_000 });
-  await expect(row).toContainText(/在线 · \d+ ms/, { timeout: 20_000 });
+  await expect(row).toContainText(/Online · \d+ ms/, { timeout: 20_000 });
 
   await companion.stop();
   companion = undefined;
-  await expect(row).toContainText("离线", { timeout: 20_000 });
-  await expect(row).toContainText("上次在线");
+  await expect(row).toContainText("Offline", { timeout: 20_000 });
+  await expect(row).toContainText("last online");
 });

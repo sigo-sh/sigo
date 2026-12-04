@@ -77,21 +77,21 @@ test("Desktop sign-in lists computer online in Web, stays online after window cl
 
   app = await launchDesktop(root, service.origin);
   const window = await app.firstWindow({ timeout: 10_000 });
-  const account = window.getByRole("region", { name: "账号" });
+  const account = window.getByRole("region", { name: "Account" });
   // Tray menu: status line, Open Sigo, separator, Quit Sigo; signed out initially.
   await expect
     .poll(() => trayLabels(app!))
     .toEqual(["Signed out", "Open Sigo", "---", "Quit Sigo"]);
   await signInDesktop(app, window, service, github);
   await expect(account).toContainText("Ada Lovelace");
-  await expect(account).toContainText("端到端加密");
+  await expect(account).toContainText("end-to-end encrypted");
 
   // 同一 GitHub 账号在 Web 登录，「我的电脑」里出现这台桌面且在线。
   await routeGitHub(page, github);
   await page.goto(site.entry);
-  await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
+  await page.getByRole("button", { name: "Continue with GitHub" }).click();
   const row = page.getByRole("listitem", { name: hostname() });
-  await expect(row).toContainText(/在线 · \d+ ms/, { timeout: 20_000 });
+  await expect(row).toContainText(/Online · \d+ ms/, { timeout: 20_000 });
 
   const [companion] = await companionPids(app);
   expect(companion).toBeDefined();
@@ -101,7 +101,7 @@ test("Desktop sign-in lists computer online in Web, stays online after window cl
   await page.waitForTimeout(11_000);
   expect(alive(companion!)).toBe(true);
   await page.reload();
-  await expect(row).toContainText(/在线 · \d+ ms/, { timeout: 20_000 });
+  await expect(row).toContainText(/Online · \d+ ms/, { timeout: 20_000 });
 
   // Simulate Companion crash: tray shows "Restarting Companion", then returns to "Online".
   process.kill(companion!, "SIGKILL");
@@ -111,7 +111,7 @@ test("Desktop sign-in lists computer online in Web, stays online after window cl
   expect(restarted).toBeDefined();
   expect(restarted).not.toBe(companion);
   await page.reload();
-  await expect(row).toContainText(/在线 · \d+ ms/, { timeout: 20_000 });
+  await expect(row).toContainText(/Online · \d+ ms/, { timeout: 20_000 });
 
   // Quitting from tray while online requires confirmation; canceling keeps app and Companion alive.
   await answerQuitDialog(app, "cancel");
@@ -144,7 +144,7 @@ test("Desktop sign-in lists computer online in Web, stays online after window cl
   await quitFromTray(app);
   app = undefined;
   expect(alive(restarted!)).toBe(false);
-  await expect(row).toContainText("离线", { timeout: 20_000 });
+  await expect(row).toContainText("Offline", { timeout: 20_000 });
 });
 
 test("CLI Companion running first shows external holder in tray, and tray quit skips confirmation when signed out @desktop", async () => {

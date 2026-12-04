@@ -32,7 +32,9 @@ export function ApprovalRequests({
     <div className="flex flex-col overflow-hidden rounded-card border border-line">
       {failed && (
         <Alert variant="destructive">
-          <AlertDescription>操作没有完成，请求可能已过期，请重试。</AlertDescription>
+          <AlertDescription>
+            Action did not complete. The request may have expired—please try again.
+          </AlertDescription>
         </Alert>
       )}
       {requests.map((request) => (
@@ -63,8 +65,8 @@ export function ApprovalBanner({
   onApprove: (deviceId: string) => void;
   onDeny: (deviceId: string) => void;
 }) {
-  const name = request.name ?? "未命名设备";
-  const kind = request.kind ? KIND_LABELS[request.kind] : "设备";
+  const name = request.name ?? "Unnamed device";
+  const kind = request.kind ? KIND_LABELS[request.kind].toLowerCase() : "device";
   return (
     <div
       role="status"
@@ -74,11 +76,11 @@ export function ApprovalBanner({
         <DeviceIcon kind={request.kind} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="font-medium text-fg">{name} 请求访问</span>
+        <span className="font-medium text-fg">{name} requests access</span>
         <span className="text-body-sm text-fg-muted">
-          核对{kind}上显示的码{" "}
-          <span className="font-mono tracking-wider text-fg">{request.code}</span> ·{" "}
-          {minutesLeft(request.expiresAt, now)} 分钟后失效
+          Check the verification code on the {kind}{" "}
+          <span className="font-mono tracking-wider text-fg">{request.code}</span> · expires in{" "}
+          {minutesLeft(request.expiresAt, now)} min
         </span>
       </span>
       <Button
@@ -88,7 +90,7 @@ export function ApprovalBanner({
         disabled={pending}
         onClick={() => onDeny(request.deviceId)}
       >
-        拒绝
+        Deny
       </Button>
       <Button
         type="button"
@@ -97,13 +99,13 @@ export function ApprovalBanner({
         disabled={pending}
         onClick={() => onApprove(request.deviceId)}
       >
-        批准
+        Approve
       </Button>
     </div>
   );
 }
 
-/** 开关这一行：标题、说明与 role=switch。 */
+/** Toggle row for new-device approval: title, description, and role=switch. */
 export function ApprovalPolicyRow({
   policy,
   pending,
@@ -116,13 +118,14 @@ export function ApprovalPolicyRow({
   return (
     <div className="flex items-center gap-3.5">
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-body-lg font-medium text-fg">新设备需批准</span>
+        <span className="text-body-lg font-medium text-fg">New-device approval</span>
         <span className="text-body-sm text-fg-muted">
-          关闭时，登录你账号的设备可以直接连接。开启后，即使账号被盗，新设备也要在这里核对短码才能进来。
+          When off, devices signed in to your account can connect directly. When on, even if your
+          account is compromised, new devices must check a short code here before they can get in.
         </span>
       </span>
       <Switch
-        aria-label="新设备需批准"
+        aria-label="New-device approval"
         checked={policy === "approve"}
         disabled={pending}
         onCheckedChange={(checked) => onChange(checked ? "approve" : "trust")}
@@ -131,7 +134,7 @@ export function ApprovalPolicyRow({
   );
 }
 
-/** 「新设备需批准」开关：只在受信设备（或环境本机 CLI）上能改。 */
+/** New-device approval switch: only mutable from a trusted device or the local environment CLI. */
 export function ApprovalPolicySwitch({
   policy,
   pending,
@@ -147,7 +150,7 @@ export function ApprovalPolicySwitch({
     <div className="flex flex-col gap-2 rounded-card border border-line px-4 py-3.5">
       {failed && (
         <Alert variant="destructive">
-          <AlertDescription>开关没有改成，请重试。</AlertDescription>
+          <AlertDescription>Failed to update setting. Please try again.</AlertDescription>
         </Alert>
       )}
       <ApprovalPolicyRow policy={policy} pending={pending} onChange={onChange} />
@@ -155,7 +158,7 @@ export function ApprovalPolicySwitch({
   );
 }
 
-/** 等待批准页：显示本设备算出的核对码，批准后自动打开（由环境查询轮询驱动）。 */
+/** Pending approval screen showing the verification code until approved or canceled. */
 export function WaitingForApproval({
   environmentName,
   deviceName,
@@ -178,15 +181,16 @@ export function WaitingForApproval({
     >
       <div className="flex flex-col gap-2">
         <h1 id="approval-heading" className="m-0 text-headline font-semibold">
-          等待 {environmentName} 批准
+          Waiting for {environmentName} approval
         </h1>
         <p className="m-0 text-body-lg text-fg-muted">
-          这台电脑开了「新设备需批准」。在电脑或任意已连接的设备上核对下面的码。
+          This computer has new-device approval on. Check the code below on the computer or any
+          connected device.
         </p>
       </div>
       <div className="flex flex-col items-center gap-2 rounded-card border border-line px-4 py-5">
         <span id="verification-code-label" className="text-body-sm text-fg-muted">
-          核对码
+          Verification code
         </span>
         <output
           aria-labelledby="verification-code-label"
@@ -195,22 +199,22 @@ export function WaitingForApproval({
           {waiting.code}
         </output>
         <span className="text-body-sm text-fg-muted">
-          {minutesLeft(waiting.expiresAt, now)} 分钟后失效，过期会自动换一个
+          Expires in {minutesLeft(waiting.expiresAt, now)} min; a new one is issued when it expires
         </span>
       </div>
       <ol className="m-0 flex list-none flex-col gap-2 p-0 text-body">
         <li className="flex gap-2">
           <span className="text-fg-muted">1</span>
-          <span>电脑上 Sigo 会弹出「{deviceName} 请求访问」</span>
+          <span>Sigo on the computer will show "{deviceName} requests access"</span>
         </li>
         <li className="flex gap-2">
           <span className="text-fg-muted">2</span>
-          <span>码一致就点「批准」，这里会自动打开</span>
+          <span>If the codes match, click "Approve". This screen opens automatically.</span>
         </li>
       </ol>
       <div className="flex items-center justify-between gap-3">
         <span role="status" className="text-body text-fg-muted">
-          等待批准…
+          Waiting for approval…
         </span>
         <Button
           type="button"
@@ -219,7 +223,7 @@ export function WaitingForApproval({
           disabled={cancelling}
           onClick={onCancel}
         >
-          取消
+          Cancel
         </Button>
       </div>
     </section>

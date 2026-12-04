@@ -53,11 +53,13 @@ type Draft = {
 };
 
 const saveError = {
-  changed: "键盘设置已在另一处修改。请核对当前绑定后重试。",
-  invalid: "已保存的键盘设置已损坏或版本不受支持，无法保存。",
-  "preview-changed": "编辑状态已改变。请重新打开后再核对组合。",
-  unavailable: "无法写入本机设置。请确认存储可用后重试。",
-  uncoordinated: "当前宿主无法协调多个窗口的保存。当前设置已保留。",
+  changed: "Keyboard settings were changed elsewhere. Check the current bindings and try again.",
+  invalid:
+    "Saved keyboard settings are corrupted or use an unsupported version and cannot be saved.",
+  "preview-changed": "Editing state changed. Reopen the editor and verify the combination.",
+  unavailable: "Could not write local settings. Confirm storage is available and try again.",
+  uncoordinated:
+    "The current host cannot coordinate saves across multiple windows. Current settings were kept.",
 };
 
 export function ShortcutBindingEditor({
@@ -190,7 +192,7 @@ export function ShortcutBindingEditor({
     ) {
       event.preventDefault();
       event.stopPropagation();
-      resetDraft({ recording: false, message: "已取消录制。" });
+      resetDraft({ recording: false, message: "Recording canceled." });
       return;
     }
     if (!event.nativeEvent.isTrusted || !event.cancelable) return;
@@ -221,7 +223,7 @@ export function ShortcutBindingEditor({
       checked.issue ?? (checked.duplicate || checked.conflicts.length ? "conflict" : undefined);
     if (issue) {
       const feedback = checked.conflicts.length
-        ? `与${checked.conflicts.map((id) => `「${SHORTCUT_ACTIONS[id][0]}」`).join("、")}的绑定冲突。当前设置已保留。`
+        ? `Conflicts with ${checked.conflicts.map((id) => `"${SHORTCUT_ACTIONS[id][0]}"`).join(", ")}. Current settings were kept.`
         : bindingIssueLabel[issue];
       setDraft((current) => ({ ...current, message: feedback }));
       return;
@@ -254,7 +256,7 @@ export function ShortcutBindingEditor({
     }));
     void save(
       replaceOverrides(entries, [proposal, ...displaced]),
-      proposal.kind === "terminal" ? "该组合已交给终端。" : "已保存绑定。",
+      proposal.kind === "terminal" ? "Passed combination to terminal." : "Binding saved.",
       draft.observation,
     );
   }
@@ -270,7 +272,7 @@ export function ShortcutBindingEditor({
       } else {
         void save(
           replaceOverrides(entries, [terminalBinding]),
-          "该组合已交给终端。",
+          "Passed combination to terminal.",
           draft.observation,
         );
       }
@@ -278,7 +280,7 @@ export function ShortcutBindingEditor({
     }
     void save(
       replaceOverrides(entries, [{ ...fields, kind }]),
-      kind === "unbound" ? "已移除绑定。" : "已禁用快捷键。",
+      kind === "unbound" ? "Binding removed." : "Shortcut disabled.",
       draft.observation,
     );
   }
@@ -288,13 +290,13 @@ export function ShortcutBindingEditor({
       <CardContent className="p-3">
         <section
           ref={editorRoot}
-          aria-label={`编辑${label}的快捷键`}
+          aria-label={`Edit the ${label} shortcut`}
           aria-busy={saving}
           className="flex flex-col gap-3"
         >
           {configuration.environment.host === "web" && (
             <p className="m-0 text-body-sm text-fg-muted">
-              终端输入作用域中，可执行的绑定可能覆盖浏览器允许取消的操作：
+              In terminal input scope, active bindings may override cancelable browser actions:{" "}
               {webShortcutImpacts(
                 configuration.environment,
                 isDesktopMacBrowser(
@@ -302,15 +304,17 @@ export function ShortcutBindingEditor({
                   navigator.platform,
                   navigator.maxTouchPoints,
                 ),
-              ).map(({ chord, browserAction }) => `${chord} 可能覆盖${browserAction}；`)}
-              焦点离开终端后恢复浏览器行为。标签页、窗口、地址栏、缩放、开发工具、打印及系统保留组合仍由宿主管理。
+              ).map(({ chord, browserAction }) => `${chord} may override ${browserAction}; `)}
+              Browser behavior is restored when focus leaves the terminal. Tabs, windows, address
+              bar, zoom, DevTools, printing, and system-reserved combinations remain managed by the
+              host.
             </p>
           )}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {canAddAlias && (
               <div className="flex flex-col gap-1">
                 <label htmlFor={useIdForRecording} className="text-body-sm font-medium">
-                  录制用途
+                  Recording use
                 </label>
                 <NativeSelect
                   id={useIdForRecording}
@@ -323,13 +327,13 @@ export function ShortcutBindingEditor({
                     });
                   }}
                 >
-                  <NativeSelectOption value="primary">替换主绑定</NativeSelectOption>
-                  <NativeSelectOption value="alias">添加别名</NativeSelectOption>
+                  <NativeSelectOption value="primary">Replace primary binding</NativeSelectOption>
+                  <NativeSelectOption value="alias">Add alias</NativeSelectOption>
                 </NativeSelect>
               </div>
             )}
             <fieldset className="m-0 border-0 p-0">
-              <legend className="mb-1 text-body-sm font-medium">录制模式</legend>
+              <legend className="mb-1 text-body-sm font-medium">Recording mode</legend>
               <div className="flex flex-wrap gap-3 text-body-sm">
                 <label className="flex items-center gap-1">
                   <input
@@ -340,7 +344,7 @@ export function ShortcutBindingEditor({
                       resetDraft({ mode: "character", trigger: undefined, recording: false })
                     }
                   />
-                  字符
+                  Character
                 </label>
                 <label className="flex items-center gap-1">
                   <input
@@ -351,13 +355,13 @@ export function ShortcutBindingEditor({
                       resetDraft({ mode: "physical", trigger: undefined, recording: false })
                     }
                   />
-                  物理位置
+                  Physical position
                 </label>
               </div>
             </fieldset>
             <div className="flex flex-col gap-1">
               <label htmlFor={scopeId} className="text-body-sm font-medium">
-                作用域
+                Scope
               </label>
               <NativeSelect
                 id={scopeId}
@@ -371,14 +375,14 @@ export function ShortcutBindingEditor({
               >
                 {scopes.map((scope) => (
                   <NativeSelectOption key={scope} value={scope}>
-                    {scope === "workbench" ? "工作台" : "终端输入"}
+                    {scope === "workbench" ? "Workbench" : "Terminal input"}
                   </NativeSelectOption>
                 ))}
               </NativeSelect>
             </div>
           </div>
           <p id={helpId} className="m-0 text-body-sm text-fg-muted">
-            录制一个组合。Tab 移出录制区，Escape 取消录制。
+            Record a combination. Tab moves out of the recorder; Escape cancels recording.
           </p>
           <Button
             type="button"
@@ -394,18 +398,18 @@ export function ShortcutBindingEditor({
               )
             }
           >
-            录制组合
+            Record combination
           </Button>
           <p role="status" className="m-0 text-body-sm text-fg-muted">
             {saving
-              ? "正在保存键盘设置。"
+              ? "Saving keyboard settings."
               : (draft.message ??
                 (draft.recording
-                  ? "等待在录制区按一个组合。"
+                  ? "Waiting for a combination in the recorder."
                   : draft.trigger && (
                       <>
-                        已录制{draft.mode === "character" ? "字符" : "物理位置"}{" "}
-                        <Kbd>{shortcutTriggerLabel(draft.trigger, apple)}</Kbd>。
+                        Recorded {draft.mode === "character" ? "character" : "physical position"}{" "}
+                        <Kbd>{shortcutTriggerLabel(draft.trigger, apple)}</Kbd>.
                       </>
                     )))}
           </p>
@@ -421,19 +425,20 @@ export function ShortcutBindingEditor({
                 checked={draft.confirmProgram}
                 onChange={(event) => setDraft({ ...draft, confirmProgram: event.target.checked })}
               />
-              我确认覆盖程序输入
+              I confirm overriding program input
             </label>
           )}
           {duplicate && (
             <p className="m-0 text-body-sm" role="status">
-              此组合与该动作已有的键重叠。
+              This combination overlaps with an existing key on this action.
             </p>
           )}
           {!duplicate && conflicts.length > 0 && (
             <div className="flex flex-col gap-2 rounded-inner bg-fill-segment p-2.5 text-body-sm">
               <p className="m-0" role="status">
-                此键与{conflicts.map((id) => `「${SHORTCUT_ACTIONS[id][0]}」`).join("、")}
-                的作用域重叠。替换后该动作无键。
+                This key overlaps with{" "}
+                {conflicts.map((id) => `"${SHORTCUT_ACTIONS[id][0]}"`).join(", ")}. After replacing,
+                that action has no key.
               </p>
               <label className="flex items-center gap-2">
                 <input
@@ -448,7 +453,7 @@ export function ShortcutBindingEditor({
                     })
                   }
                 />
-                解除冲突动作的绑定
+                Unbind the conflicting action
               </label>
             </div>
           )}
@@ -461,11 +466,11 @@ export function ShortcutBindingEditor({
                 onClick={() =>
                   void save(
                     entries.filter((entry) => entry.action !== action),
-                    "已恢复此动作默认绑定。",
+                    "Default binding restored for this action.",
                   )
                 }
               >
-                恢复此动作默认
+                Reset action to default
               </Button>
             )}
             <Button
@@ -474,7 +479,7 @@ export function ShortcutBindingEditor({
               aria-disabled={saving}
               onClick={() => clear("unbound")}
             >
-              移除绑定
+              Remove binding
             </Button>
             <Button
               type="button"
@@ -482,7 +487,7 @@ export function ShortcutBindingEditor({
               aria-disabled={saving}
               onClick={() => clear("disabled")}
             >
-              禁用快捷键
+              Disable shortcut
             </Button>
             <Button
               type="button"
@@ -490,10 +495,10 @@ export function ShortcutBindingEditor({
               aria-disabled={saving}
               onClick={() => clear("terminal")}
             >
-              交给终端
+              Pass to terminal
             </Button>
             <Button type="button" variant="outline" disabled={saving} onClick={() => onDone()}>
-              取消
+              Cancel
             </Button>
             <Button
               type="button"
@@ -501,7 +506,7 @@ export function ShortcutBindingEditor({
               aria-disabled={saving}
               onClick={saveBinding}
             >
-              {draft.terminal ? "确认交给终端" : "保存绑定"}
+              {draft.terminal ? "Confirm pass to terminal" : "Save binding"}
             </Button>
           </div>
         </section>

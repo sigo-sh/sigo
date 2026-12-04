@@ -23,10 +23,12 @@ export function sourceSockets(core: CoreState) {
 
 function candidateDetail(candidate: CoreCandidate | undefined) {
   if (!candidate) return "";
-  return candidate.state === "reachable" ? `${candidate.terminals} 个终端` : "没有响应";
+  return candidate.state === "reachable"
+    ? `${candidate.terminals} ${candidate.terminals === 1 ? "terminal" : "terminals"}`
+    : "not responding";
 }
 
-/** 「选择 core」对话框：列出本机扫描到的 core，选一个保存。 */
+/** Core picker dialog: lists locally discovered cores and saves the chosen one. */
 export function CorePicker({
   core,
   open,
@@ -39,23 +41,26 @@ export function CorePicker({
   const select = useSelectCore();
   const current = new Set(sourceSockets(core));
   let failure = "";
-  if (select.isError) failure = "没有保存选择，请重试。";
+  if (select.isError) failure = "Could not save selection. Please try again.";
   else if (select.data === "explicit")
-    failure = "已用 HC_SOCKET 指定 core，去掉这个环境变量后再改选。";
-  else if (select.data === "not_found") failure = "这个 core 已不在本机，换一个试试。";
+    failure = "Core is set by HC_SOCKET. Unset this environment variable before changing.";
+  else if (select.data === "not_found")
+    failure = "This core is no longer running on this computer. Choose another one.";
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="default" className="flex flex-col gap-4">
-        <DialogTitle className="text-title font-semibold">选择 core</DialogTitle>
+        <DialogTitle className="text-title font-semibold">Choose core</DialogTitle>
         <DialogDescription className="text-body text-fg-muted">
-          工作台和后台的 Companion 会一起切到选中的 core，重启 Sigo 后仍然保留。
+          Both the workbench and the background Companion switch to the selected core, and this
+          choice is kept after restarting Sigo.
         </DialogDescription>
         {core.candidates.length === 0 ? (
           <p className="m-0 text-fg-muted">
-            本机没有找到 herdr-core。先在终端里运行 <code>hc server start</code>，再打开这里。
+            No local herdr-core found. Run <code>hc server start</code> in a terminal, then open
+            this dialog again.
           </p>
         ) : (
-          <ul aria-label="本机 core" className="m-0 flex list-none flex-col gap-2 p-0">
+          <ul aria-label="Local core" className="m-0 flex list-none flex-col gap-2 p-0">
             {core.candidates.map((candidate) => {
               const inUse = current.has(candidate.socket) && core.current.source.kind !== "scanned";
               return (
@@ -72,7 +77,7 @@ export function CorePicker({
                     <span className="text-body-sm text-fg-muted">{candidateDetail(candidate)}</span>
                   </span>
                   {inUse ? (
-                    <span className="text-body-sm text-fg-muted">正在使用</span>
+                    <span className="text-body-sm text-fg-muted">In use</span>
                   ) : (
                     <Button
                       type="button"
@@ -81,7 +86,7 @@ export function CorePicker({
                       disabled={select.isPending || candidate.state !== "reachable"}
                       onClick={() => select.mutate(candidate.socket)}
                     >
-                      使用
+                      Use
                     </Button>
                   )}
                 </li>
@@ -92,7 +97,7 @@ export function CorePicker({
         {select.isPending && (
           <span className="flex items-center gap-2 text-fg-muted">
             <Spinner />
-            正在切换…
+            Switching…
           </span>
         )}
         {failure && (
@@ -105,7 +110,7 @@ export function CorePicker({
   );
 }
 
-/** 「首次启动」第 1 步：已连上的 core 与「更改」。HC_SOCKET 指定时不能在这里改。 */
+/** First-run step 1 and General settings card: connected core with "Change" button. */
 export function DesktopCoreCard() {
   const core = useLocalCore().data;
   const [picking, setPicking] = useState(false);
@@ -121,20 +126,20 @@ export function DesktopCoreCard() {
         : `${coreDisplayName(candidate.socket)} ${candidateDetail(candidate)}`,
     );
   return (
-    <section aria-label="本机 core" className="flex flex-col gap-2.5 text-body">
-      <h2 className="m-0 text-body font-semibold">已连上本机 herdr-core</h2>
+    <section aria-label="Local core" className="flex flex-col gap-2.5 text-body">
+      <h2 className="m-0 text-body font-semibold">Connected to local herdr-core</h2>
       <div className="flex items-center gap-3 rounded-card border border-line bg-surface-sidebar px-3.5 py-3">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="font-medium">
-            {sockets.length === 1 && first ? coreDisplayName(first) : `${sockets.length} 个 core`}
+            {sockets.length === 1 && first ? coreDisplayName(first) : `${sockets.length} cores`}
           </span>
           <span className="text-body-sm text-fg-muted">
-            {[explicit ? "由 HC_SOCKET 指定" : "", ...terminals].filter(Boolean).join(" · ")}
+            {[explicit ? "Set by HC_SOCKET" : "", ...terminals].filter(Boolean).join(" · ")}
           </span>
         </span>
         {!explicit && (
           <Button type="button" variant="link" size="small" onClick={() => setPicking(true)}>
-            更改
+            Change
           </Button>
         )}
       </div>

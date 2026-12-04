@@ -88,7 +88,7 @@ test.beforeAll(async ({ browser }) => {
   await signInAs(page, site.service, owner.sessionToken);
   const login = runLogin(env);
   await page.goto((await login.verification).href);
-  await page.getByRole("button", { name: "确认登录" }).click();
+  await page.getByRole("button", { name: "Confirm sign-in" }).click();
   const result = await login.exit;
   expect(result.code, result.output).toBe(0);
   await page.close();

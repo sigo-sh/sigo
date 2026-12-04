@@ -26,10 +26,10 @@ import { WebSettingsAccount } from "./web-settings-account.tsx";
 // （见 settings-links.ts）。桌面与 Web 同一个弹窗，窄屏撑满视口、导航改成顶部一行。改动即时生效，没有保存按钮。
 
 const LABELS: Record<SettingsSection, string> = {
-  general: "通用",
-  appearance: "外观",
-  keyboard: "快捷键",
-  account: "账号与设备",
+  general: "General",
+  appearance: "Appearance",
+  keyboard: "Shortcuts",
+  account: "Account and devices",
 };
 
 function CloseIcon() {
@@ -62,7 +62,7 @@ export function DeskSettingsNav({
 }) {
   return (
     <nav
-      aria-label="设置"
+      aria-label="Settings"
       className="flex gap-px max-sm:overflow-x-auto max-sm:px-3 max-sm:pb-2 sm:flex-col sm:px-2"
     >
       {sections.map((item) => (
@@ -101,8 +101,8 @@ function SectionBody({ section }: { section: SettingsSection }) {
   return (
     <p className="text-body text-fg-muted">
       {localEnvironmentId === undefined
-        ? "没有选定账号服务，请从服务链接重新进入。"
-        : "没有配置账号服务：这台电脑只在本机使用，其他设备无法经账号连接。"}
+        ? "No account service selected. Open Sigo from your service link."
+        : "No account service configured. This computer can only be used locally; other devices cannot connect through an account."}
     </p>
   );
 }
@@ -166,7 +166,7 @@ function OpenSettingsDialog({ section, local }: { section: SettingsSection; loca
         )}
       >
         <aside className="flex flex-none flex-col gap-3 max-sm:pt-4 sm:w-52 sm:border-r sm:border-line-hair sm:py-4">
-          <DialogTitle className="px-4.5 text-body-lg font-semibold">设置</DialogTitle>
+          <DialogTitle className="px-4.5 text-body-lg font-semibold">Settings</DialogTitle>
           <DeskSettingsNav section={section} sections={settingsSections(local)} />
           <Button
             type="button"
@@ -177,7 +177,7 @@ function OpenSettingsDialog({ section, local }: { section: SettingsSection; loca
             aria-describedby={paletteUnavailable ? paletteReason : undefined}
             className="mx-2 self-start"
           >
-            打开命令面板
+            Open command palette
           </Button>
           {paletteUnavailable && (
             <p id={paletteReason} className="m-0 px-3 text-caption text-fg-muted">
@@ -189,7 +189,7 @@ function OpenSettingsDialog({ section, local }: { section: SettingsSection; loca
           <header className="flex flex-none items-center gap-3 border-b border-line-hair py-3 pr-3 pl-8 max-sm:pl-4">
             <h2 className="m-0 flex-1 text-body-lg font-semibold">{LABELS[section]}</h2>
             <DialogClose asChild>
-              <Button type="button" variant="ghost" size="small" aria-label="关闭设置">
+              <Button type="button" variant="ghost" size="small" aria-label="Close settings">
                 <CloseIcon />
               </Button>
             </DialogClose>

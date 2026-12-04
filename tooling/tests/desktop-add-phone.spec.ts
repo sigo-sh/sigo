@@ -42,16 +42,16 @@ test("桌面「添加手机」：扫码一步登录并信任（开着需批准�
   app = await launchDesktop(root, service.origin);
   const window = await app.firstWindow({ timeout: 10_000 });
   await signInDesktop(app, window, service, github);
-  await expect(window.getByRole("region", { name: "账号" })).toContainText("Ada Lovelace");
+  await expect(window.getByRole("region", { name: "Account" })).toContainText("Ada Lovelace");
   expect(runDevices(env, "approval", "on").code).toBe(0);
 
-  const devices = window.getByRole("region", { name: "能访问这台电脑的设备" });
-  await devices.getByRole("button", { name: "添加手机" }).click();
-  const dialog = window.getByRole("dialog", { name: "添加手机" });
-  await expect(dialog).toContainText("等待手机扫码…");
-  await expect(dialog).toContainText("只能用一次");
-  await expect(dialog).toContainText("GitHub 账号");
-  const link = await scan(dialog.getByRole("img", { name: "添加手机用的二维码" }));
+  const devices = window.getByRole("region", { name: "Devices that can access this computer" });
+  await devices.getByRole("button", { name: "Add phone" }).click();
+  const dialog = window.getByRole("dialog", { name: "Add phone" });
+  await expect(dialog).toContainText("Waiting for phone scan…");
+  await expect(dialog).toContainText("single use");
+  await expect(dialog).toContainText("GitHub account");
+  const link = await scan(dialog.getByRole("img", { name: "QR code for adding a phone" }));
   const code = readAddDeviceLink(link);
   if (!code) throw new Error(`Not an add-device link: ${link}`);
   expect(code.service).toBe(service.origin.origin);
@@ -69,12 +69,14 @@ test("桌面「添加手机」：扫码一步登录并信任（开着需批准�
     }).port,
     AbortSignal.timeout(30_000),
   );
-  await expect(dialog.getByRole("status")).toHaveText("iPhone 17 Pro 已连接", { timeout: 10_000 });
+  await expect(dialog.getByRole("status")).toHaveText("iPhone 17 Pro connected", {
+    timeout: 10_000,
+  });
   const listed = runDevices(env).output;
   expect(listed).toMatch(/iPhone 17 Pro\s+phone\s+QR code added/);
   expect(listed).not.toContain("Waiting for approval");
 
-  // 同一张码再扫：登录凭据和 ticket 都已用掉。
+  // Reusing the same code fails.
   const second = nodePhone({
     service,
     webOrigin: service.webOrigin,
@@ -85,18 +87,20 @@ test("桌面「添加手机」：扫码一步登录并信任（开着需批准�
     AddDeviceRefused,
   );
 
-  await dialog.getByRole("button", { name: "完成" }).click();
+  await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(devices.getByRole("listitem", { name: "iPhone 17 Pro" })).toContainText("扫码添加");
+  await expect(devices.getByRole("listitem", { name: "iPhone 17 Pro" })).toContainText(
+    "QR code added",
+  );
 
-  // 再开一次又是新码；关掉后这张码作废（ticket 与登录凭据都不能用）。
-  await devices.getByRole("button", { name: "添加手机" }).click();
+  // Reopening generates a fresh code; closing invalidates it.
+  await devices.getByRole("button", { name: "Add phone" }).click();
   const fresh = readAddDeviceLink(
-    await scan(dialog.getByRole("img", { name: "添加手机用的二维码" })),
+    await scan(dialog.getByRole("img", { name: "QR code for adding a phone" })),
   );
   if (!fresh) throw new Error("Missing fresh code.");
   expect(fresh.ticket).not.toBe(code.ticket);
-  await dialog.getByRole("button", { name: "关闭" }).click();
+  await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toHaveCount(0);
   const late = nodePhone({
     service,

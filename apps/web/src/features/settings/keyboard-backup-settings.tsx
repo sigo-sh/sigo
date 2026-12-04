@@ -34,11 +34,11 @@ import {
 } from "./terminal-keyboard-preferences.ts";
 
 const storageWarnings = {
-  malformed: "已保存的键盘设置格式损坏，当前使用默认绑定。",
-  version: "已保存的键盘设置版本不受支持，当前使用默认绑定。",
-  scope: "已保存的键盘设置与当前平台或宿主不匹配，当前使用默认绑定。",
-  size: "已保存的键盘设置超过大小限制，当前使用默认绑定。",
-  unavailable: "无法读取本机键盘设置，当前使用默认绑定。",
+  malformed: "Saved keyboard settings are corrupted; using default bindings.",
+  version: "Saved keyboard settings use an unsupported version; using default bindings.",
+  scope: "Saved keyboard settings do not match this platform or host; using default bindings.",
+  size: "Saved keyboard settings exceed the size limit; using default bindings.",
+  unavailable: "Could not read local keyboard settings; using default bindings.",
 };
 
 export function KeyboardBackupSettings({ host }: { host: KeyboardPreferences["host"] }) {
@@ -50,12 +50,18 @@ export function KeyboardBackupSettings({ host }: { host: KeyboardPreferences["ho
   function exportBackup() {
     const { current, stored } = readKeyboardPreferencesSnapshot(host);
     if (stored.status === "unavailable" || stored.status === "invalid") {
-      setFeedback({ text: "无法导出已保存的键盘配置。请先处理上方的读取错误。", error: true });
+      setFeedback({
+        text: "Could not export saved keyboard configuration. Resolve the storage error above first.",
+        error: true,
+      });
       return;
     }
     const backup = JSON.stringify(createKeyboardPreferencesBackup(current));
     if (parseKeyboardPreferencesBackup(backup).status !== "ready") {
-      setFeedback({ text: "当前配置无法生成可导入的备份。", error: true });
+      setFeedback({
+        text: "Current configuration cannot produce an importable backup.",
+        error: true,
+      });
       return;
     }
     downloadFile(
@@ -63,7 +69,7 @@ export function KeyboardBackupSettings({ host }: { host: KeyboardPreferences["ho
       `sigo-keyboard-${host}-${current.platform}.json`,
       "application/json;charset=utf-8",
     );
-    setFeedback({ text: "已发起键盘配置下载。" });
+    setFeedback({ text: "Started downloading keyboard configuration." });
   }
 
   return (
@@ -71,7 +77,7 @@ export function KeyboardBackupSettings({ host }: { host: KeyboardPreferences["ho
       <CardContent>
         <section aria-labelledby={title} className="flex flex-col gap-3">
           <h2 id={title} className="m-0 text-body font-semibold">
-            备份与恢复
+            Backup and restore
           </h2>
           {warning && (
             <Alert variant="destructive">
@@ -81,26 +87,29 @@ export function KeyboardBackupSettings({ host }: { host: KeyboardPreferences["ho
           {!canCoordinateKeyboardPreferences() && (
             <Alert>
               <AlertDescription>
-                当前宿主无法协调多个窗口的保存。导入和恢复全部暂不可用。
+                The current host cannot coordinate saves across multiple windows. Import and restore
+                all are temporarily unavailable.{" "}
                 {host === "web"
-                  ? "仍可导出配置、保存单项设置和校准退出键。"
-                  : "仍可导出配置和保存单项设置。"}
+                  ? "You can still export configuration, save individual settings, and calibrate the exit key."
+                  : "You can still export configuration and save individual settings."}
               </AlertDescription>
             </Alert>
           )}
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" onClick={exportBackup}>
-              导出配置
+              Export configuration
             </Button>
             <KeyboardImportDialog
               host={host}
               onOpen={() => setFeedback(undefined)}
-              onApplied={() => setFeedback({ text: "已应用导入的键盘配置。" })}
+              onApplied={() => setFeedback({ text: "Imported keyboard configuration applied." })}
             />
             <KeyboardRestoreDialog
               host={host}
               onOpen={() => setFeedback(undefined)}
-              onRestored={() => setFeedback({ text: "已恢复当前设备的键盘默认设置。" })}
+              onRestored={() =>
+                setFeedback({ text: "Default keyboard settings restored for this device." })
+              }
             />
           </div>
           {feedback?.error ? (
@@ -157,26 +166,28 @@ function KeyboardRestoreDialog({
     >
       <DialogTrigger asChild>
         <Button type="button" variant="outline" disabled={!canCoordinateKeyboardPreferences()}>
-          恢复全部默认
+          Restore all defaults
         </Button>
       </DialogTrigger>
       <DialogContent showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle>恢复全部默认</DialogTitle>
+          <DialogTitle>Restore all defaults</DialogTitle>
           <DialogDescription>
-            恢复当前设备与宿主的默认快捷键，关闭选中即复制
-            {current?.platform === "macos" && "，并恢复原生 Option 输入"}。
+            Restores default shortcuts for this device and host, turns off copy on select
+            {current?.platform === "macos" && ", and restores native Option input"}.
           </DialogDescription>
         </DialogHeader>
         {snapshot?.stored.status === "invalid" && (
-          <p className="m-0 text-body-sm text-fg-muted">确认后将替换当前无法读取的配置。</p>
+          <p className="m-0 text-body-sm text-fg-muted">
+            Confirming will replace the current unreadable configuration.
+          </p>
         )}
         <p className="m-0 text-body-sm text-fg-muted">
           {current?.terminalExit
-            ? `保留本机已校准的退出组合 ${terminalExitLabel(current.terminalExit)}。`
+            ? `Keeps this device's calibrated exit combination ${terminalExitLabel(current.terminalExit)}.`
             : host === "desktop"
-              ? "终端输入仍可通过 Shift+Escape 退出。"
-              : "可在快捷键设置里试按并保存退出组合。"}
+              ? "You can still exit terminal input with Shift+Escape."
+              : "You can test and save an exit combination in Shortcuts settings."}
         </p>
         {error && (
           <Alert variant="destructive">
@@ -186,11 +197,11 @@ function KeyboardRestoreDialog({
         <DialogFooter>
           <DialogClose asChild>
             <Button type="button" variant="outline" disabled={saving}>
-              取消
+              Cancel
             </Button>
           </DialogClose>
           <Button type="button" loading={saving} onClick={() => void restore()}>
-            确认恢复全部
+            Confirm restore all
           </Button>
         </DialogFooter>
       </DialogContent>

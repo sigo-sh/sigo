@@ -134,23 +134,28 @@ export function ShortcutDiagnostic() {
       context === "terminal" && explicitlyPassesShortcut(effective, environment, press);
     const browserFallback = context !== "terminal" && browserAction;
     const owner = terminalExit
-      ? "终端：返回输出区"
+      ? "Terminal: Back to output area"
       : zoom || host || clipboard
-        ? "宿主处理"
+        ? "Handled by host"
         : browserFallback
-          ? `宿主：${browserFallback}`
+          ? `Host: ${browserFallback}`
           : action
-            ? `应用：${SHORTCUT_ACTIONS[action][0]} · ${shortcutAvailableNow(action) ? "当前可执行" : "当前不可用；未消费，后续归属未确认"}`
+            ? `App: ${SHORTCUT_ACTIONS[action][0]} · ${shortcutAvailableNow(action) ? "Available now" : "Unavailable now; not consumed, downstream owner unconfirmed"}`
             : passedToTerminal
-              ? "交给终端"
-              : "未匹配，归属未确认";
-    const layout = isKeyboardLayoutPending() || !environment.layout ? " · 键盘布局未确认" : "";
+              ? "Passed to terminal"
+              : "Unmatched; owner unconfirmed";
+    const layout =
+      isKeyboardLayoutPending() || !environment.layout ? " · Keyboard layout unconfirmed" : "";
     const contextLabel =
-      context === "terminal" ? "终端输入" : context === "output" ? "终端输出" : "工作台";
+      context === "terminal"
+        ? "Terminal input"
+        : context === "output"
+          ? "Terminal output"
+          : "Workbench";
     const ordinaryCharacter =
       trigger.kind === "character" && !event.ctrlKey && !event.altKey && !event.metaKey;
     const label = ordinaryCharacter
-      ? "普通字符"
+      ? "Ordinary character"
       : shortcutTriggerLabel(trigger, environment.apple ?? false);
     setResult(`${label} · ${contextLabel} · ${owner}${layout}`);
   });
@@ -189,28 +194,31 @@ export function ShortcutDiagnostic() {
   return (
     <Card>
       <CardContent>
-        <section aria-label="快捷键诊断" className="flex flex-col gap-3">
-          <h2 className="m-0 text-body font-semibold">试按快捷键</h2>
+        <section aria-label="Shortcut diagnostics" className="flex flex-col gap-3">
+          <h2 className="m-0 text-body font-semibold">Test shortcut</h2>
           <p className="m-0 text-body-sm text-fg-muted">
-            只显示当前一次试按，失焦后清空。未收到，可能由系统或浏览器处理。
+            Shows only the current test press and clears on blur. If nothing is received, the system
+            or browser may have handled it.
           </p>
           {configuration.environment.host === "web" && (
             <p className="m-0 text-body-sm text-fg-muted">
-              终端输入焦点内，可执行的应用动作可能覆盖浏览器操作：
+              While focused in terminal input, active app actions may override browser actions:{" "}
               {webShortcutImpacts(configuration.environment, desktopMac).map(
                 ({ chord, action, browserAction }) =>
-                  `${chord} ${SHORTCUT_ACTIONS[action][0]}可能覆盖${browserAction}；`,
+                  `${chord} ${SHORTCUT_ACTIONS[action][0]} may override ${browserAction}; `,
               )}
-              焦点外保留浏览器行为；标签页、窗口、地址栏、缩放、开发工具、打印和系统快捷键由宿主管理。编辑绑定前请检查作用域和冲突提示。
+              Browser behavior is kept outside terminal focus; tabs, windows, address bar, zoom,
+              DevTools, printing, and system shortcuts are managed by the host. Check scope and
+              conflict notices before editing bindings.
             </p>
           )}
           {!open ? (
             <Button ref={opener} type="button" variant="outline" onClick={() => setOpen(true)}>
-              试按快捷键
+              Test shortcut
             </Button>
           ) : (
             <>
-              <label htmlFor="shortcut-diagnostic-context">预览上下文</label>
+              <label htmlFor="shortcut-diagnostic-context">Preview context</label>
               <NativeSelect
                 id="shortcut-diagnostic-context"
                 value={context}
@@ -221,9 +229,9 @@ export function ShortcutDiagnostic() {
                   setResult(undefined);
                 }}
               >
-                <NativeSelectOption value="terminal">终端输入</NativeSelectOption>
-                <NativeSelectOption value="output">终端输出</NativeSelectOption>
-                <NativeSelectOption value="workbench">工作台</NativeSelectOption>
+                <NativeSelectOption value="terminal">Terminal input</NativeSelectOption>
+                <NativeSelectOption value="output">Terminal output</NativeSelectOption>
+                <NativeSelectOption value="workbench">Workbench</NativeSelectOption>
               </NativeSelect>
               <Button
                 ref={area}
@@ -233,7 +241,7 @@ export function ShortcutDiagnostic() {
                 onFocus={() => setFocused(true)}
                 onBlur={endCapture}
               >
-                试按区域
+                Test area
               </Button>
               {result && (
                 <p role="status" className="m-0 text-body-sm">
@@ -249,7 +257,7 @@ export function ShortcutDiagnostic() {
                   setOpen(false);
                 }}
               >
-                关闭试按
+                Close test
               </Button>
             </>
           )}

@@ -48,12 +48,12 @@ export function AccountHeader({ service, name }: { service: URL; name: string })
           loading={leave.isPending}
           onClick={() => leave.mutate()}
         >
-          退出登录
+          Sign out
         </Button>
       </header>
       {leave.isError && (
         <Alert variant="destructive-banner">
-          <AlertDescription>退出没有成功，请重试。</AlertDescription>
+          <AlertDescription>Failed to sign out. Please try again.</AlertDescription>
         </Alert>
       )}
     </>

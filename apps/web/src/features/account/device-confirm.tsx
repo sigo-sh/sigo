@@ -22,13 +22,13 @@ function Finished({ title, children }: { title: string; children: string }) {
       <h1 className="m-0 text-headline font-semibold">{title}</h1>
       <p className="m-0 text-body-lg">{children}</p>
       <Link className="text-body" to="/">
-        查看我的电脑
+        View my computers
       </Link>
     </div>
   );
 }
 
-/** 电脑配额已满时提前提示：确认后新电脑会挂不上（已挂的电脑重新登录不受影响）。读不到时不提示。 */
+/** Warn ahead of confirmation when the account computer quota is already full. */
 function QuotaNotice({ service }: { service: URL }) {
   const environments = useQuery(accountEnvironmentsQuery(service));
   if (!environments.data) return null;
@@ -37,8 +37,8 @@ function QuotaNotice({ service }: { service: URL }) {
   return (
     <Alert className="text-status-attention">
       <AlertDescription>
-        电脑已达上限（{list.length} / {quota}{" "}
-        台）。确认后，新电脑会挂不上；已经挂在账号上的电脑重新登录不受影响。
+        Computer limit reached ({list.length} / {quota}). After confirming, a new computer cannot be
+        linked; computers already on your account can still sign in again.
       </AlertDescription>
     </Alert>
   );
@@ -60,28 +60,31 @@ function Confirmation({
 
   if (decision.isSuccess)
     return decision.variables === "approve" ? (
-      <Finished title="已确认">回到终端，sigo login 会自动完成。</Finished>
+      <Finished title="Confirmed">
+        Return to your terminal. sigo login will finish automatically.
+      </Finished>
     ) : (
-      <Finished title="已拒绝">这台电脑不会挂到你的账号。</Finished>
+      <Finished title="Denied">This computer will not be linked to your account.</Finished>
     );
   if (review.data?.status !== "pending")
     return (
-      <Finished title={review.data ? "短码已处理" : "短码已失效"}>
+      <Finished title={review.data ? "Device code already used" : "Device code expired"}>
         {review.data
-          ? "这个短码已经确认或拒绝过。"
-          : "短码已过期或无效，请在电脑上重新运行 sigo login。"}
+          ? "This device code has already been confirmed or denied."
+          : "This device code has expired or is invalid. Run sigo login again on your computer."}
       </Finished>
     );
   return (
     <div className="flex flex-col gap-7">
       <div className="flex flex-col gap-2 text-center">
-        <h1 className="m-0 text-headline font-semibold">确认登录这台电脑</h1>
+        <h1 className="m-0 text-headline font-semibold">Confirm sign-in for this computer</h1>
         <p className="m-0 text-body-lg">
-          运行 sigo login 的电脑会挂到 {accountName} 的账号上。先核对终端里显示的短码：
+          The computer running sigo login will be linked to {accountName}'s account. First confirm
+          the device code shown in the terminal:
         </p>
       </div>
       <p
-        aria-label="短码"
+        aria-label="Device code"
         className="m-0 rounded-card border border-line py-4 text-center font-mono text-display-sm font-medium tracking-[0.12em]"
       >
         {formatUserCode(userCode)}
@@ -89,7 +92,9 @@ function Confirmation({
       <QuotaNotice service={service} />
       {decision.isError && (
         <Alert variant="destructive">
-          <AlertDescription>没有提交成功。短码可能已过期，请刷新后重试。</AlertDescription>
+          <AlertDescription>
+            Could not submit your response. The device code may have expired—refresh and try again.
+          </AlertDescription>
         </Alert>
       )}
       <div className="flex flex-col gap-2">
@@ -101,7 +106,7 @@ function Confirmation({
           disabled={decision.isPending}
           onClick={() => decision.mutate("approve")}
         >
-          确认登录
+          Confirm sign-in
         </Button>
         <Button
           type="button"
@@ -111,11 +116,11 @@ function Confirmation({
           disabled={decision.isPending}
           onClick={() => decision.mutate("deny")}
         >
-          不是我，拒绝
+          Not me, deny
         </Button>
       </div>
       <p className="m-0 text-body-sm text-fg-muted">
-        短码和终端里的不一致，或者不是你刚运行的命令，请选择拒绝。
+        If the code doesn't match your terminal, or you didn't just run this command, choose deny.
       </p>
     </div>
   );
@@ -127,7 +132,7 @@ function DeviceConfirmPage({
   accountName,
 }: {
   service: URL;
-  /** 地址里没有或格式不对的短码为 undefined：直接说明短码无效。 */
+  /** Undefined when the URL omits or has a malformed device code. */
   userCode: string | undefined;
   accountName: string;
 }) {
@@ -138,7 +143,9 @@ function DeviceConfirmPage({
         {userCode ? (
           <Confirmation service={service} userCode={userCode} accountName={accountName} />
         ) : (
-          <Finished title="短码已失效">短码已过期或无效，请在电脑上重新运行 sigo login。</Finished>
+          <Finished title="Device code expired">
+            This device code has expired or is invalid. Run sigo login again on your computer.
+          </Finished>
         )}
       </main>
     </>

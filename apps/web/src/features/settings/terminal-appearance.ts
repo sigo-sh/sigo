@@ -39,7 +39,7 @@ export function terminalFontFamily(font: TerminalFont) {
 }
 
 const installed = new Map<string, boolean>();
-const PROBE_TEXT = "mmmmmmmmmmlli1WW@#中";
+const PROBE_TEXT = "mmmmmmmmmmlli1WW@#";
 
 /**
  * 本机是否装了某个字体。`document.fonts.check` 对没有 @font-face 的本机字体名一律返回 true，

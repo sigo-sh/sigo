@@ -49,7 +49,7 @@ function QrCode({ link }: { link: string }) {
     <div className="box-border size-qr-code rounded-card bg-white p-3.5">
       <svg
         role="img"
-        aria-label="添加手机用的二维码"
+        aria-label="QR code for adding a phone"
         viewBox={`0 0 ${modules.size} ${modules.size}`}
         shapeRendering="crispEdges"
         className="size-full fill-black"
@@ -116,8 +116,8 @@ function AddPhoneSignedOutBody({ reason }: { reason: "signed_out" | "unlinked" }
       <Alert variant="destructive">
         <AlertDescription>
           {reason === "signed_out"
-            ? "先登录账号，并让这台电脑挂到账号上，再添加手机。"
-            : "这台电脑还没挂到账号上。先到「账号与设备」登录，或运行 sigo login。"}
+            ? "Sign in to your account and link this computer before adding a phone."
+            : "This computer is not linked to an account yet. Sign in under Account and devices or run sigo login."}
         </AlertDescription>
       </Alert>
       <Button
@@ -126,7 +126,7 @@ function AddPhoneSignedOutBody({ reason }: { reason: "signed_out" | "unlinked" }
         size="small"
         onClick={() => void navigate(accountSettings)}
       >
-        打开账号与设备
+        Open Account and devices
       </Button>
     </div>
   );
@@ -153,7 +153,7 @@ function LinkedAddPhoneBody({ account, onDone }: { account: AddPhoneAccount; onD
 
   const { display } = account;
   const provider = display.provider && PROVIDER_NAMES[display.provider];
-  const server = officialService?.host === display.server ? "官方服务器" : display.server;
+  const server = officialService?.host === display.server ? "official server" : display.server;
   return (
     <>
       <div className="flex flex-wrap gap-7 px-6 pt-4.5 pb-6">
@@ -164,13 +164,15 @@ function LinkedAddPhoneBody({ account, onDone }: { account: AddPhoneAccount; onD
               className="flex size-qr-code flex-col items-center justify-center gap-3 rounded-card bg-status-done-dim text-status-done"
             >
               <PhoneDoneIcon />
-              <span className="text-body-lg font-semibold">{redeemed.name ?? "手机"} 已连接</span>
+              <span className="text-body-lg font-semibold">
+                {redeemed.name ?? "Phone"} connected
+              </span>
             </div>
           ) : active ? (
             <>
               <QrCode link={active.link} />
               <span className="text-body-sm text-fg-muted">
-                {remaining(active.expiresAt, now)} 后刷新 · 只能用一次
+                Refreshes in {remaining(active.expiresAt, now)} · single use
               </span>
             </>
           ) : (
@@ -182,11 +184,13 @@ function LinkedAddPhoneBody({ account, onDone }: { account: AddPhoneAccount; onD
 
         <div className="flex min-w-65 flex-1 flex-col gap-4.5">
           <ol className="m-0 flex list-none flex-col gap-3.5 p-0">
-            <Step index={1} title="用手机相机扫码">
-              没装 Sigo 会先打开 App Store 或 Google Play，装好后自动继续。
+            <Step index={1} title="Scan with your phone camera">
+              If Sigo is not installed, the App Store or Google Play opens first; setup continues
+              automatically after install.
             </Step>
-            <Step index={2} title="手机自动登录你的账号">
-              不用在手机上输密码。这台电脑和账号里的其他电脑都会出现。
+            <Step index={2} title="Phone signs in to your account automatically">
+              No password needed on the phone. This computer and your other computers on the account
+              will appear.
             </Step>
           </ol>
 
@@ -200,7 +204,7 @@ function LinkedAddPhoneBody({ account, onDone }: { account: AddPhoneAccount; onD
             <span className="flex flex-1 flex-col">
               <span className="font-medium">{display.name}</span>
               <span className="text-body-sm text-fg-muted">
-                {provider ? `${provider} 账号` : display.email} · {server}
+                {provider ? `${provider} account` : display.email} · {server}
               </span>
             </span>
           </div>
@@ -209,40 +213,44 @@ function LinkedAddPhoneBody({ account, onDone }: { account: AddPhoneAccount; onD
             <div className="flex flex-col items-start gap-2">
               <Alert variant="destructive">
                 <AlertDescription>
-                  生成二维码失败：连不上账号服务或 Sigo 的后台服务。
+                  Failed to generate QR code: could not reach the account service or Sigo's
+                  background service.
                 </AlertDescription>
               </Alert>
               <Button type="button" variant="secondary" onClick={() => setAttempt((v) => v + 1)}>
-                重试
+                Retry
               </Button>
             </div>
           )}
           {code.data && "unavailable" in code.data && (
             <Alert variant="destructive">
-              <AlertDescription>先登录账号，并让这台电脑挂到账号上，再添加手机。</AlertDescription>
+              <AlertDescription>
+                Sign in to your account and link this computer before adding a phone.
+              </AlertDescription>
             </Alert>
           )}
           {redeemed ? (
             <div className="flex gap-2">
               <Button type="button" onClick={onDone}>
-                完成
+                Done
               </Button>
               <Button type="button" variant="outline" onClick={() => setAttempt((v) => v + 1)}>
-                再添加一台
+                Add another
               </Button>
             </div>
           ) : (
             active && (
               <span className="flex items-center gap-2 text-fg-muted">
                 <Spinner />
-                等待手机扫码…
+                Waiting for phone scan…
               </span>
             )
           )}
         </div>
       </div>
       <footer className="border-t border-line px-6 py-3 text-body-sm text-fg-muted">
-        不方便扫码？在手机上打开 Sigo，用同一个{provider ? ` ${provider} ` : ""}账号登录也行。
+        Can't scan? Open Sigo on your phone and sign in with the same
+        {provider ? ` ${provider}` : ""} account.
       </footer>
     </>
   );
@@ -278,9 +286,9 @@ export function AddPhoneDialog({
         className="gap-0 p-0"
       >
         <header className="flex items-center gap-3 pt-4 pr-4.5 pl-6">
-          <DialogTitle className="flex-1 text-title font-semibold">添加手机</DialogTitle>
+          <DialogTitle className="flex-1 text-title font-semibold">Add phone</DialogTitle>
           <DialogClose asChild>
-            <Button type="button" variant="ghost" size="small" aria-label="关闭">
+            <Button type="button" variant="ghost" size="small" aria-label="Close">
               <svg
                 width="14"
                 height="14"
@@ -329,14 +337,14 @@ export function AddPhoneFooterButton() {
           <rect x="4.5" y="1.5" width="7" height="13" rx="1.6" />
           <path d="M7 12.5h2" />
         </svg>
-        <span className="flex-1 text-left">添加手机</span>
+        <span className="flex-1 text-left">Add phone</span>
       </button>
       <AddPhoneDialog open={open} onOpenChange={change} />
     </>
   );
 }
 
-/** 设备一节标题行右侧的「添加手机」按钮与对话框；只在已登录且这台电脑已挂到账号时出现。 */
+/** Section-header "Add phone" button and dialog; shown only when signed in and linked. */
 export function AddPhoneButton() {
   const [open, setOpen] = useState(false);
   const stopAddPhone = useStopAddPhone();
@@ -361,7 +369,7 @@ export function AddPhoneButton() {
         >
           <path d="M8 3v10M3 8h10" />
         </svg>
-        添加手机
+        Add phone
       </Button>
       <AddPhoneDialog open={open} onOpenChange={change} />
     </>

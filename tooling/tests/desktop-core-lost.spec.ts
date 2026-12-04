@@ -154,11 +154,11 @@ test("桌面本机 core 断开：横幅盖在调暗的最后一帧上，倒计�
   await expect.poll(() => screen(pane.locator("canvas")), { timeout: 20_000 }).toContain("FRAME");
   expect(await opacity(page, ".workspace-tree")).toBe("1");
 
-  // core 不响应：横幅出现在主区顶部，写明哪个 socket 没响应，倒计时自动重连；窗格和最后一帧还在，调暗。
+  // Core stops responding: banner appears over dimmed last frame.
   core.freeze();
-  const lost = page.getByRole("region", { name: "连不上本机 core" });
+  const lost = page.getByRole("region", { name: "Can't reach local core" });
   await expect(lost).toBeVisible({ timeout: 20_000 });
-  await expect(lost.getByRole("alert")).toContainText(`${core.socket} 没有响应`, {
+  await expect(lost.getByRole("alert")).toContainText(`${core.socket} is not responding`, {
     timeout: 10_000,
   });
   await expect
@@ -176,29 +176,32 @@ test("桌面本机 core 断开：横幅盖在调暗的最后一帧上，倒计�
   );
   await nativeKey(app, "N", process.platform === "darwin" ? ["meta"] : ["control", "shift"]);
   await expect(sidebarButton).toHaveAttribute("data-new-space-delivered", "true");
-  await expect(lost).toContainText("下面是断开前的画面，不能输入。");
-  await expect(lost).toContainText(/已重试 \d+ 次，下次 \d+ 秒后/, { timeout: 15_000 });
+  await expect(lost).toContainText(
+    "Below is the view from before the disconnect; input is disabled.",
+  );
+  await expect(lost).toContainText(/Retried \d+ times?, next in \d+ s/, { timeout: 15_000 });
   await expect(pane).toHaveCount(1);
   await expect(pane.locator("canvas")).toBeVisible();
   expect(await screen(pane.locator("canvas"))).toContain("FRAME");
   expect(await opacity(page, ".workspace-tree")).toBe("0.45");
-  // 侧栏和底栏照常可用：横幅只盖主区，侧栏不调暗。
+  // Sidebar and footer stay usable.
   await expect(page.getByLabel("底栏").getByRole("link", { name: "设置" })).toBeVisible();
   expect(await opacity(page, ".workbench-sidebar")).toBe("1");
   await page.screenshot({ path: evidence("desktop-core-lost.png") });
 
-  // 退避：重试次数随时间增加（1 → 2 → 4 秒，每次读目录另有 3 秒超时）。
-  const retries = async () => Number((await lost.textContent())?.match(/已重试 (\d+) 次/)?.[1]);
+  // Backoff retries increment over time.
+  const retries = async () =>
+    Number((await lost.textContent())?.match(/Retried (\d+) times?/)?.[1]);
   const first = await retries();
   await expect.poll(retries, { timeout: 30_000 }).toBeGreaterThan(first);
 
-  // 「查看连接日志」：对话框列出这次启动以来的记录，最新一条是这个 socket 连不上，最早一条是连上。
-  await page.getByRole("button", { name: "查看连接日志" }).click();
-  const log = page.getByRole("dialog", { name: "连接日志" });
-  const entries = log.getByRole("list", { name: "连接记录" }).getByRole("listitem");
-  await expect(entries.first()).toContainText("连不上");
+  // Connection log dialog lists entries newest first.
+  await page.getByRole("button", { name: "View connection log" }).click();
+  const log = page.getByRole("dialog", { name: "Connection log" });
+  const entries = log.getByRole("list", { name: "Connection entries" }).getByRole("listitem");
+  await expect(entries.first()).toContainText("Unreachable");
   await expect(entries.first()).toContainText(core.socket);
-  await expect(entries.last()).toContainText("已连上");
+  await expect(entries.last()).toContainText("Connected");
   await expect(entries.last()).toContainText(core.socket);
   await page.screenshot({ path: evidence("desktop-core-log.png") });
   await log.getByRole("button", { name: "Close" }).click();
@@ -230,36 +233,35 @@ test("桌面首次启动显示引导，走完后再启动直接进工作台 @des
   app = await launchDesktop(root, noService, { firstLaunch: true });
   let page = await app.firstWindow({ timeout: 10_000 });
   await page.setViewportSize({ width: 1440, height: 900 });
-  const welcome = page.getByRole("main", { name: "欢迎使用 Sigo" });
+  const welcome = page.getByRole("main", { name: "Welcome to Sigo" });
   await expect(welcome).toBeVisible({ timeout: 20_000 });
-  // 第 1 步：已连上本机 core，带「更改」；第 2 步：登录（账号服务连不上时可以先只在本机用）。
-  await expect(welcome.getByRole("region", { name: "本机 core" })).toContainText(
-    "已连上本机 herdr-core",
+  // Step 1: connected to local core with Change; Step 2: Sign in.
+  await expect(welcome.getByRole("region", { name: "Local core" })).toContainText(
+    "Connected to local herdr-core",
   );
   await expect(
-    welcome.getByRole("region", { name: "本机 core" }).getByRole("button", { name: "更改" }),
+    welcome.getByRole("region", { name: "Local core" }).getByRole("button", { name: "Change" }),
   ).toBeVisible();
-  await expect(welcome.getByRole("listitem", { name: "登录" })).toBeVisible();
-  // 引导期间不显示工作台。
+  await expect(welcome.getByRole("listitem", { name: "Sign in" })).toBeVisible();
+  // Workbench stays hidden during onboarding.
   await expect(page.getByRole("complementary", { name: "侧栏" })).toHaveCount(0);
   await page.screenshot({ path: evidence("desktop-welcome.png") });
 
-  await welcome.getByRole("button", { name: "暂不登录，只在这台电脑上用" }).click();
+  await welcome.getByRole("button", { name: "Not now, use on this computer only" }).click();
   await expect(page.getByRole("link", { name: "welcome-probe", exact: true })).toBeVisible();
   await expect(welcome).toHaveCount(0);
-  // 完成标记在环境状态目录：本机浏览器打开本机页面也不再出现引导。
   expect(existsSync(join(root, "state", "onboarding.json"))).toBe(true);
 
-  // 再启动：直接进工作台，不再出现引导；改 core 在设置页「通用」。
+  // Relaunch skips onboarding; core selection lives in Settings -> General.
   await app.close();
   app = await launchDesktop(root, noService, { firstLaunch: true });
   page = await app.firstWindow({ timeout: 10_000 });
   await expect(page.getByRole("link", { name: "welcome-probe", exact: true })).toBeVisible({
     timeout: 20_000,
   });
-  await expect(page.getByRole("main", { name: "欢迎使用 Sigo" })).toHaveCount(0);
+  await expect(page.getByRole("main", { name: "Welcome to Sigo" })).toHaveCount(0);
   await page.getByLabel("底栏").getByRole("link", { name: "设置" }).click();
-  await expect(page.getByRole("region", { name: "本机 core" })).toContainText(
-    "已连上本机 herdr-core",
+  await expect(page.getByRole("region", { name: "Local core" })).toContainText(
+    "Connected to local herdr-core",
   );
 });

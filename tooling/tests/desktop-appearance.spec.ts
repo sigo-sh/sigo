@@ -74,12 +74,12 @@ test("外观页切到紧凑后侧栏行变矮，选浅色后去掉 dark，重开
   expect(await window.evaluate(() => document.documentElement.dataset.density)).toBeUndefined();
 
   await window.goto(`${workbench}?settings=appearance`);
-  const compact = window.getByRole("radio", { name: "紧凑" });
+  const compact = window.getByRole("radio", { name: "Compact" });
   await compact.click();
   await expect(compact).toBeChecked();
   expect(await window.evaluate(() => document.documentElement.dataset.density)).toBe("compact");
 
-  await window.getByRole("radio", { name: "浅色" }).click();
+  await window.getByRole("radio", { name: "Light" }).click();
   expect(await window.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(
     false,
   );

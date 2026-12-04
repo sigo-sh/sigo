@@ -58,7 +58,9 @@ async function startCore(socketPath: string) {
 
 test.setTimeout(60_000);
 
-test("Web 删除账号后环境显示「账号已解除」，已信任的设备仍在受信列表", async ({ page }) => {
+test("deleting account in Web unlinks environment while keeping trusted devices local", async ({
+  page,
+}) => {
   site = await startAccountSite();
   const account = await createTestAccount(await site.service.d1(), { name: "Ada Lovelace" });
   root = mkdtempSync("/tmp/hb-delete-");
@@ -75,18 +77,18 @@ test("Web 删除账号后环境显示「账号已解除」，已信任的设备�
 
   expect(runStatus(env)).toEqual({
     code: 0,
-    output: expect.stringContaining("这台电脑还没有挂到账号"),
+    output: expect.stringContaining("This computer is not linked to an account"),
   });
 
-  // `sigo login` 把环境挂到账号。
+  // `sigo login` links the environment to the account.
   await signInAs(page, site.service, account.sessionToken);
   login = runLogin(env);
   await page.goto((await login.verification).href);
-  await page.getByRole("button", { name: "确认登录" }).click();
+  await page.getByRole("button", { name: "Confirm sign-in" }).click();
   expect((await login.exit).code).toBe(0);
   expect(runStatus(env)).toEqual({
     code: 0,
-    output: expect.stringContaining("这台电脑挂在账号上"),
+    output: expect.stringContaining("This computer is linked to an account"),
   });
 
   // 一台设备经账号代签接入，成为环境本机的 TrustedDevice。
@@ -131,25 +133,24 @@ test("Web 删除账号后环境显示「账号已解除」，已信任的设备�
   });
   expect(redeemed.status).toBe(200);
 
-  // Web「我的电脑」里删号。
+  // Delete account from Web "My computers".
   await page.goto(site.entry);
-  await expect(page.getByRole("list", { name: "电脑列表" }).getByRole("listitem")).toHaveCount(1);
-  await page.getByRole("button", { name: "删除账号…" }).click();
-  const dialog = page.getByRole("alertdialog", { name: "删除账号 Ada Lovelace？" });
-  await expect(dialog).toContainText("1 台电脑会解除链接");
-  await dialog.getByRole("button", { name: "删除账号" }).click();
-  await expect(page.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
-  await expect(page.getByRole("status")).toContainText("账号已删除");
+  await expect(page.getByRole("list", { name: "Computers" }).getByRole("listitem")).toHaveCount(1);
+  await page.getByRole("button", { name: "Delete account…" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Delete account Ada Lovelace?" });
+  await expect(dialog).toContainText("1 computer will be unlinked");
+  await dialog.getByRole("button", { name: "Delete account" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to Sigo" })).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Account deleted");
 
   const status = runStatus(env);
   expect(status.code, status.output).toBe(0);
-  expect(status.output).toContain("账号已解除");
-  expect(status.output).toContain("已信任的 1 台设备仍能访问这台电脑");
+  expect(status.output).toContain("Account unlinked");
+  expect(status.output).toContain("1 trusted device can still access this computer");
 
-  // 云端没有碰环境上的 TrustedDevice：它仍在环境本机的受信设备里，没有被撤销。
-  // （本机监听不再接受直连的设备请求，受信设备只经中继隧道进来，ADR-0014；账号解除后中继不再转发。）
+  // Cloud never touches the environment's TrustedDevice list; it remains local and unrevoked.
   const devices = runDevices(env);
   expect(devices.code, devices.output).toBe(0);
-  expect(devices.output).toContain("能访问这台电脑的设备（1 台）");
-  expect(devices.output).not.toContain("已撤销或拒绝");
+  expect(devices.output).toContain("Devices that can access this computer (1):");
+  expect(devices.output).not.toContain("Revoked or denied");
 });

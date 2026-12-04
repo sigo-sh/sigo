@@ -60,7 +60,9 @@ async function joinAs(device: TestDevice, label: { name: string; kind: string })
 }
 
 function newDeviceNotice(page: Page, name: string) {
-  return page.getByRole("status").filter({ hasText: `${name} 刚通过你的账号连上这台电脑` });
+  return page
+    .getByRole("status")
+    .filter({ hasText: `${name} just connected to this computer through your account` });
 }
 
 function pushRegistrations() {
@@ -93,7 +95,7 @@ test.beforeAll(async ({ browser }) => {
   await signInAs(trusted, site.service, owner.sessionToken);
   const login = runLogin(env);
   await trusted.goto((await login.verification).href);
-  await trusted.getByRole("button", { name: "确认登录" }).click();
+  await trusted.getByRole("button", { name: "Confirm sign-in" }).click();
   const linked = await login.exit;
   expect(linked.code, linked.output).toBe(0);
 
@@ -132,7 +134,7 @@ test.afterAll(async () => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-test("新设备接入后本机与 Web 都提示；「不是我，撤销」断开它的会话并删除推送登记", async () => {
+test("new device triggers local and Web notices; Not me, revoke terminates session and removes push registration", async () => {
   const phone = await createDevice();
   const joined = await joinAs(phone, { name: "Pixel 8", kind: "phone" });
   expect(joined.status).toBe(200);
@@ -152,12 +154,12 @@ test("新设备接入后本机与 Web 都提示；「不是我，撤销」断开
   expect(register.status).toBe(200);
   expect(pushRegistrations()).toBe(1);
 
-  // 环境本机：守护进程输出提示，并给出撤销命令。
-  await expect.poll(() => companion.output()).toContain("新设备已连接：Pixel 8");
+  // Local daemon logs notice and revoke command.
+  await expect.poll(() => companion.output()).toContain("New device connected: Pixel 8");
 
   const notice = newDeviceNotice(trusted, "Pixel 8");
   await expect(notice).toBeVisible({ timeout: 15_000 });
-  await notice.getByRole("button", { name: "不是我，撤销" }).click();
+  await notice.getByRole("button", { name: "Not me, revoke" }).click();
   await expect(notice).toHaveCount(0);
 
   const after = await environmentRequest(
@@ -168,7 +170,7 @@ test("新设备接入后本机与 Web 都提示；「不是我，撤销」断开
   );
   expect(after.status).toBe(401);
   expect(pushRegistrations()).toBe(0);
-  // 账号再签 grant 也不能让被撤销的设备回来。
+  // A new grant from the account cannot re-authorize a revoked device.
   const again = await joinAs(phone, { name: "Pixel 8", kind: "phone" });
   expect(again.status).toBe(403);
   expect(again.body).toEqual({ error: "device_revoked" });
@@ -182,28 +184,30 @@ test("「是我」收起提示；设备列表显示名称、类型、添加方�
   await expect(
     trusted.getByLabel("底栏").getByRole("link", { name: /账号与设备/ }),
   ).toHaveAccessibleName(/1 条设备通知待处理/);
-  await notice.getByRole("button", { name: "是我", exact: true }).click();
+  await notice.getByRole("button", { name: "That's me", exact: true }).click();
   await expect(notice).toHaveCount(0);
   await trusted.reload();
   await expect(trusted.getByRole("link", { name: "device-probe" })).toBeVisible();
   await expect(newDeviceNotice(trusted, "iPad Air")).toHaveCount(0);
 
   await trusted.getByRole("link", { name: /账号与设备/ }).click();
-  const list = trusted.getByRole("region", { name: "能访问这台电脑的设备" });
+  const list = trusted.getByRole("region", { name: "Devices that can access this computer" });
   const row = list.getByRole("listitem", { name: "iPad Air" });
-  await expect(row).toContainText("平板");
-  await expect(row).toContainText("账号登录 · ");
-  await expect(row).toContainText("刚刚");
-  await expect(row.getByRole("button", { name: "撤销", exact: true })).toBeVisible();
+  await expect(row).toContainText("Tablet");
+  await expect(row).toContainText("Account sign-in · ");
+  await expect(row).toContainText("just now");
+  await expect(row.getByRole("button", { name: "Revoke", exact: true })).toBeVisible();
   await expect(list.getByRole("listitem", { name: "Pixel 8" })).toHaveCount(0);
-  // 当前浏览器标为「这个浏览器」，不能撤销自己。
-  const self = list.getByRole("listitem").filter({ hasText: "这个浏览器" });
-  await expect(self).toContainText("浏览器");
-  await expect(self.getByRole("button", { name: "撤销", exact: true })).toHaveCount(0);
-  await trusted.getByRole("button", { name: "关闭设置" }).click();
+  // Current browser is labeled "This browser" and cannot revoke itself.
+  const self = list.getByRole("listitem").filter({ hasText: "This browser" });
+  await expect(self).toContainText("Browser");
+  await expect(self.getByRole("button", { name: "Revoke", exact: true })).toHaveCount(0);
+  await trusted.getByRole("button", { name: "Close settings" }).click();
 });
 
-test("sigo devices 列出设备、确认与撤销；撤销后浏览器的终端流立即断开", async ({ browser }) => {
+test("sigo devices lists, confirms, and revokes devices; revoking disconnects browser terminal stream immediately", async ({
+  browser,
+}) => {
   const context = await browser.newContext();
   try {
     const other = await context.newPage();
@@ -215,28 +219,28 @@ test("sigo devices 列出设备、确认与撤销；撤销后浏览器的终端�
 
     const listed = runDevices(env);
     expect(listed.code, listed.output).toBe(0);
-    expect(listed.output).toContain("能访问这台电脑的设备（3 台）");
-    expect(listed.output).toMatch(/iPad Air\s+平板\s+账号登录 · /);
+    expect(listed.output).toContain("Devices that can access this computer (3):");
+    expect(listed.output).toMatch(/iPad Air\s+tablet\s+Account sign-in · /);
     expect(listed.output).not.toContain("Pixel 8");
-    // 按接入先后排列：最后一行浏览器就是刚打开终端的这台，尚未确认。
-    const browsers = [...listed.output.matchAll(/^\s*([0-9a-f]{12})\s.*浏览器.*$/gm)];
+    // Ordered by join time: the last browser row is the newly connected one, still unconfirmed.
+    const browsers = [...listed.output.matchAll(/^\s*([0-9a-f]{12})\s.*browser.*$/gm)];
     const latest = browsers.at(-1);
     const first = browsers.at(0);
     if (!latest?.[1] || !first?.[1] || browsers.length !== 2) throw new Error(listed.output);
-    expect(latest[0]).toContain("新设备，待确认");
+    expect(latest[0]).toContain("New device, unconfirmed");
 
     const confirmed = runDevices(env, "confirm", first[1]);
     expect(confirmed.code, confirmed.output).toBe(0);
-    expect(runDevices(env).output).not.toMatch(new RegExp(`${first[1]}.*新设备，待确认`));
+    expect(runDevices(env).output).not.toMatch(new RegExp(`${first[1]}.*New device, unconfirmed`));
 
     expect(runDevices(env, "revoke", "ffffffff").code).toBe(1);
     const revoked = runDevices(env, "revoke", latest[1].slice(0, 8));
     expect(revoked.code, revoked.output).toBe(0);
-    expect(revoked.output).toContain("已撤销");
+    expect(revoked.output).toContain("Revoked");
     await expect(other.locator("canvas")).toHaveCount(0, { timeout: 5_000 });
     await expect(other.getByRole("heading", { name: "无法打开这台电脑" })).toBeVisible();
     await expect(other.getByText("已在电脑上被撤销")).toBeVisible();
-    expect(runDevices(env).output).toContain("能访问这台电脑的设备（2 台）");
+    expect(runDevices(env).output).toContain("Devices that can access this computer (2):");
 
     // 其他受信设备不受影响。
     await trusted.getByRole("link", { name: "device-probe" }).click();

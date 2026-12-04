@@ -16,29 +16,30 @@ import { workbenchLink } from "../workbench/workbench-links.ts";
 type Environment = AccountEnvironments["environments"][0];
 
 function day(date: Date) {
-  return `${date.getMonth() + 1} 月 ${date.getDate()} 日`;
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
 function offlineFor(since: Date, now: number) {
   const minutes = Math.max(0, Math.floor((now - since.getTime()) / 60_000));
-  if (minutes < 60) return minutes < 1 ? "离线" : `离线 ${minutes} 分钟`;
+  if (minutes < 60) return minutes < 1 ? "Offline" : `Offline ${minutes} min`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `离线 ${hours} 小时`;
-  return `离线 ${Math.floor(hours / 24)} 天`;
+  if (hours < 24) return `Offline ${hours} ${hours === 1 ? "hour" : "hours"}`;
+  const days = Math.floor(hours / 24);
+  return `Offline ${days} ${days === 1 ? "day" : "days"}`;
 }
 
 function describe(environment: Environment, now: number) {
   if (environment.online)
     return {
-      status: environment.latencyMs === null ? "在线" : `在线 · ${environment.latencyMs} ms`,
-      meta: `${day(environment.linkedAt)}挂到账号`,
+      status: environment.latencyMs === null ? "Online" : `Online · ${environment.latencyMs} ms`,
+      meta: `Linked ${day(environment.linkedAt)}`,
     };
   const { lastSeenAt } = environment;
   return {
-    status: lastSeenAt ? offlineFor(lastSeenAt, now) : "离线",
+    status: lastSeenAt ? offlineFor(lastSeenAt, now) : "Offline",
     meta: lastSeenAt
-      ? `电脑关机或 Sigo 没在运行 · 上次在线 ${day(lastSeenAt)}`
-      : `电脑关机或 Sigo 没在运行 · ${day(environment.linkedAt)}挂到账号`,
+      ? `Computer off or Sigo not running · last online ${day(lastSeenAt)}`
+      : `Computer off or Sigo not running · linked ${day(environment.linkedAt)}`,
   };
 }
 
@@ -80,7 +81,7 @@ function EnvironmentRow({ environment, now }: { environment: Environment; now: n
           className={cn(row, "text-fg no-underline hover:bg-fill-strong")}
         >
           {content}
-          <span className="w-22.5 flex-none text-right text-body-sm text-fg-muted">打开 →</span>
+          <span className="w-22.5 flex-none text-right text-body-sm text-fg-muted">Open →</span>
         </Link>
       ) : (
         <div className={row}>{content}</div>
@@ -95,25 +96,26 @@ function EnvironmentList({ service }: { service: URL }) {
   return (
     <>
       <p className="m-0 -mt-3 text-body-sm text-fg-muted">
-        电脑 {list.length} / {quota} 台，手机和浏览器不占名额。
+        {list.length} / {quota} computers · phones and browsers don't use up a slot
       </p>
       {list.length >= quota && (
         <Alert className="text-status-attention">
           <AlertDescription>
-            电脑已达上限（{list.length} / {quota} 台）。新电脑运行 sigo login 会挂不上。
+            Computer limit reached ({list.length} / {quota}). Running sigo login on a new computer
+            will not link it.
           </AlertDescription>
         </Alert>
       )}
       {list.length === 0 ? (
         <section
-          aria-label="电脑列表"
+          aria-label="Computers"
           className="rounded-card border border-line px-4.5 py-8 text-center text-fg-muted"
         >
-          还没有电脑挂到这个账号。
+          No computers linked to this account yet.
         </section>
       ) : (
         <ul
-          aria-label="电脑列表"
+          aria-label="Computers"
           className="m-0 flex list-none flex-col overflow-hidden rounded-card border border-line p-0"
         >
           {list.map((environment) => (
@@ -136,13 +138,16 @@ export function MyComputersPage({ service, name }: { service: URL; name: string 
       <AccountHeader service={service} name={name} />
       <main data-layout="environments" className="flex flex-col gap-6">
         <div className="flex flex-col gap-1.5">
-          <h1 className="m-0 text-headline font-semibold">我的电脑</h1>
-          <p className="m-0">通过中继连接，内容端到端加密，中继看不到终端里的字。</p>
+          <h1 className="m-0 text-headline font-semibold">My computers</h1>
+          <p className="m-0">
+            Connected through the Relay. Content is end-to-end encrypted; the Relay cannot see
+            terminal text.
+          </p>
         </div>
         <EnvironmentList service={service} />
         <p className="m-0 text-body-sm">
-          在电脑上装 Sigo 并登录 {name}，它会自动出现在这里。没有图形界面的服务器运行{" "}
-          <code className="font-mono">sigo login</code>。
+          Install Sigo on a computer and sign in as {name}; it will appear here automatically. On
+          servers without a GUI, run <code className="font-mono">sigo login</code>.
         </p>
         <DeleteAccountSection
           service={service}

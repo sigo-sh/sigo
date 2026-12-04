@@ -38,8 +38,8 @@ test.afterEach(async () => {
 async function webSession(page: Page, github: ReturnType<typeof fakeGitHub>, entry: string) {
   await routeGitHub(page, github);
   await page.goto(entry);
-  await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
-  await expect(page.getByRole("listitem", { name: hostname() })).toContainText("在线", {
+  await page.getByRole("button", { name: "Continue with GitHub" }).click();
+  await expect(page.getByRole("listitem", { name: hostname() })).toContainText("Online", {
     timeout: 20_000,
   });
   return page.evaluate(() => {
@@ -65,7 +65,7 @@ test("桌面「账号与设备」：账号与我的电脑、新设备已连接�
   app = await launchDesktop(root, service.origin);
   const window = await app.firstWindow({ timeout: 10_000 });
   await signInDesktop(app, window, service, github);
-  await expect(window.getByRole("region", { name: "账号" })).toContainText("Ada Lovelace");
+  await expect(window.getByRole("region", { name: "Account" })).toContainText("Ada Lovelace");
 
   // 设备经中继接入要用账号 Bearer 申请 grant；同一账号在 Web 登录后取得。
   const bearer = await webSession(page, github, site.entry);
@@ -105,53 +105,55 @@ test("桌面「账号与设备」：账号与我的电脑、新设备已连接�
     return { reply, challenge: proof.challenge, nonce: proof.nonce };
   }
 
-  // 进入「账号与设备」（登录后就在这一页）。
-  await expect(window.getByRole("heading", { name: "我的电脑" })).toBeVisible();
-  const account = window.getByRole("region", { name: "账号" });
+  // Account and devices page.
+  await expect(window.getByRole("heading", { name: "My computers" })).toBeVisible();
+  const account = window.getByRole("region", { name: "Account" });
   await expect(account).toContainText("Ada Lovelace");
-  await expect(account).toContainText("GitHub 登录");
-  await expect(account).toContainText("端到端加密");
-  const computers = window.getByRole("region", { name: "我的电脑" });
-  await expect(computers).toContainText(`1 / ${environments.quota} 台 · 手机和浏览器不占名额`);
+  await expect(account).toContainText("GitHub sign-in");
+  await expect(account).toContainText("end-to-end encrypted");
+  const computers = window.getByRole("region", { name: "My computers" });
+  await expect(computers).toContainText(
+    `1 / ${environments.quota} computers · phones and browsers don't use up a slot`,
+  );
   const self = computers.getByRole("listitem", { name: hostname() });
-  await expect(self).toContainText("这台电脑");
-  await expect(self).toContainText("在线", { timeout: 20_000 });
+  await expect(self).toContainText("This computer");
+  await expect(self).toContainText("Online", { timeout: 20_000 });
 
-  // 默认直接信任：新设备接入后页面出现「新设备已连接」，选「是我」后横幅消失、设备留在列表里。
+  // Default trust: new device triggers notice; "That's me" dismisses it.
   const pixel = await createDevice();
   expect((await requestAccess(pixel, { name: "Pixel 8", kind: "phone" })).reply.status).toBe(200);
-  const devices = window.getByRole("region", { name: "能访问这台电脑的设备" });
+  const devices = window.getByRole("region", { name: "Devices that can access this computer" });
   const notice = devices
     .getByRole("status")
-    .filter({ hasText: "Pixel 8 刚通过你的账号连上这台电脑。" });
+    .filter({ hasText: "Pixel 8 just connected to this computer through your account." });
   await expect(notice).toBeVisible({ timeout: 10_000 });
-  await notice.getByRole("button", { name: "是我", exact: true }).click();
+  await notice.getByRole("button", { name: "That's me", exact: true }).click();
   await expect(notice).toHaveCount(0);
-  await expect(devices.getByRole("listitem", { name: "Pixel 8" })).toContainText("账号登录");
+  await expect(devices.getByRole("listitem", { name: "Pixel 8" })).toContainText("Account sign-in");
   expect(runDevices(env).output).not.toContain("New device, unconfirmed");
 
-  // 开关：只改环境本地（CLI 读同一状态目录核对），之后账号代签的 grant 只得到待批准。
-  const toggle = devices.getByRole("switch", { name: "新设备需批准" });
+  // Toggle writes locally only.
+  const toggle = devices.getByRole("switch", { name: "New-device approval" });
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   expect(runDevices(env).output).toContain("New-device approval: on");
 
-  // 批准：页面显示的核对码与设备一侧独立算出的一致，批准后该设备凭会话可访问。
+  // Approve request matching verification code.
   const ipad = await createDevice();
   const asked = await requestAccess(ipad, { name: "iPad Air", kind: "tablet" });
   expect(asked.reply.status).toBe(202);
   const code = await verificationCode(target.pin, ipad.key, asked.challenge, asked.nonce);
-  // 有未处理的设备通知时，工作台底栏头像带角标；入口仍进同一页。
-  await window.getByRole("button", { name: "关闭设置" }).click();
+  // Pending device notice shows badge on workbench footer avatar.
+  await window.getByRole("button", { name: "Close settings" }).click();
   const avatar = window.getByLabel("底栏").getByRole("link", { name: /账号与设备/ });
   await expect(avatar).toHaveAccessibleName(/1 条设备通知待处理/);
   await avatar.click();
-  const request = devices.getByRole("status").filter({ hasText: "iPad Air 请求访问" });
+  const request = devices.getByRole("status").filter({ hasText: "iPad Air requests access" });
   await expect(request).toBeVisible({ timeout: 10_000 });
   await expect(request).toContainText(code);
-  await expect(request).toContainText("分钟后失效");
-  await request.getByRole("button", { name: "批准", exact: true }).click();
+  await expect(request).toContainText("expires in");
+  await request.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(request).toHaveCount(0);
   const session = asked.reply.session ?? null;
   expect((await environmentRequest(target, "/api/approval", {}, session)).body).toEqual({
@@ -159,37 +161,37 @@ test("桌面「账号与设备」：账号与我的电脑、新设备已连接�
   });
   await expect(devices.getByRole("listitem", { name: "iPad Air" })).toBeVisible();
 
-  // 拒绝：设备停在「已拒绝」。
+  // Deny request.
   const intruder = await createDevice();
   const denied = await requestAccess(intruder, { name: "Intruder", kind: "computer" });
   expect(denied.reply.status).toBe(202);
-  const intrusion = devices.getByRole("status").filter({ hasText: "Intruder 请求访问" });
-  await intrusion.getByRole("button", { name: "拒绝", exact: true }).click();
+  const intrusion = devices.getByRole("status").filter({ hasText: "Intruder requests access" });
+  await intrusion.getByRole("button", { name: "Deny", exact: true }).click();
   await expect(intrusion).toHaveCount(0);
   expect(
     (await environmentRequest(target, "/api/approval", {}, denied.reply.session ?? null)).body,
   ).toEqual({ state: "denied" });
 
-  // 撤销：设备从列表消失，它的会话立即失效。
+  // Revoke device.
   const ipadRow = devices.getByRole("listitem", { name: "iPad Air" });
-  await ipadRow.getByRole("button", { name: "撤销", exact: true }).click();
+  await ipadRow.getByRole("button", { name: "Revoke", exact: true }).click();
   await expect(ipadRow).toHaveCount(0);
   expect(
     (await environmentRequest(target, "/api/challenge", { purpose: "devices" }, session)).status,
   ).toBe(401);
   expect(runDevices(env).output).not.toContain("iPad Air");
 
-  // 关掉开关同样只写本地。
+  // Toggle off writes locally.
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   expect(runDevices(env).output).toContain("New-device approval: off");
 
-  // 退出登录：账号区回到登录入口，「我的电脑」不再显示；本机设备列表仍可管理。
-  await account.getByRole("button", { name: "退出登录" }).click();
-  await expect(account.getByRole("button", { name: "使用 GitHub 继续" })).toBeVisible();
+  // Sign out returns account section to sign-in while keeping local devices manageable.
+  await account.getByRole("button", { name: "Sign out" }).click();
+  await expect(account.getByRole("button", { name: "Continue with GitHub" })).toBeVisible();
   await expect(computers).toHaveCount(0);
   await expect(devices.getByRole("listitem", { name: "Pixel 8" })).toBeVisible();
 
-  await window.getByRole("button", { name: "关闭设置" }).click();
+  await window.getByRole("button", { name: "Close settings" }).click();
   await expect(window.getByRole("link", { name: "账号与设备" })).toBeVisible();
 });

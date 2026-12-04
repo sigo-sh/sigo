@@ -70,10 +70,10 @@ function cliEnv(root: string, service?: URL): NodeJS.ProcessEnv {
 }
 
 async function expectOnline(page: Page) {
-  const row = page.getByRole("list", { name: "电脑列表" }).getByRole("listitem");
+  const row = page.getByRole("list", { name: "Computers" }).getByRole("listitem");
   await expect(row).toHaveCount(1);
   await expect(row).toContainText(hostname());
-  await expect(row).toContainText(/在线 · \d+ ms/, { timeout: 20_000 });
+  await expect(row).toContainText(/Online · \d+ ms/, { timeout: 20_000 });
 }
 
 function hex(text: string) {
@@ -132,13 +132,13 @@ test("CLI Companion running first: desktop connects to it, then takes over hosti
   await routeGitHub(page, github);
   login = runLogin(env);
   await page.goto((await login.verification).href);
-  await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
-  await page.getByRole("button", { name: "确认登录" }).click();
+  await page.getByRole("button", { name: "Continue with GitHub" }).click();
+  await page.getByRole("button", { name: "Confirm sign-in" }).click();
   const linked = await login.exit;
   expect(linked.code, linked.output).toBe(0);
   cli = runCompanion(env);
   await cli.origin;
-  await page.getByRole("link", { name: "查看我的电脑" }).click();
+  await page.getByRole("link", { name: "View my computers" }).click();
   await expectOnline(page);
 
   // 起桌面（同一个状态目录）：先经本机凭据确认命令行的 Companion 在服务，不起子进程去抢锁；
@@ -159,7 +159,7 @@ test("CLI Companion running first: desktop connects to it, then takes over hosti
   await window.evaluate(() => Reflect.set(globalThis, "sigoCliMarker", true));
   await window.getByRole("link", { name: "账号与设备" }).click();
   const hosting = window.getByRole("region", { name: "Companion" });
-  await expect(hosting).toContainText("Companion 由命令行运行");
+  await expect(hosting).toContainText("Companion is running from the CLI");
   await expect(hosting).toContainText(`PID ${cli.pid}`);
 
   // Single Companion throughout: desktop never forks a host, lock stays with CLI.
@@ -185,7 +185,7 @@ test("CLI Companion running first: desktop connects to it, then takes over hosti
   await typeUntilProbed(window, "B");
   expect(await window.evaluate(() => Reflect.get(globalThis, "sigoCliMarker"))).toBe(true);
   expect(new URL(window.url()).pathname).toBe(path);
-  await expect(window.getByRole("region", { name: "连不上本机 core" })).toHaveCount(0);
+  await expect(window.getByRole("region", { name: "Can't reach local core" })).toHaveCount(0);
   await expect
     .poll(() => trayStatus(app!), { timeout: 15_000 })
     .not.toBe("Companion running via CLI");
@@ -204,7 +204,7 @@ test("Desktop hosts Companion first: CLI exits with error and sigo status report
   const window = await app.firstWindow({ timeout: 10_000 });
   await window.getByRole("link", { name: "账号与设备" }).click();
   await expect(window.getByRole("region", { name: "Companion" })).toContainText(
-    "Companion 正在运行",
+    "Companion is running",
   );
   const [desktopCompanion] = await companionPids(app);
   expect(desktopCompanion).toBeDefined();

@@ -24,14 +24,14 @@ import { TerminalAppearance } from "./desktop-terminal-appearance.tsx";
 // 配色，见 desktop-terminal-appearance.tsx）、布局密度、侧栏已完成折叠。
 
 const THEMES: { value: ThemePreference; label: string }[] = [
-  { value: "system", label: "跟随系统" },
-  { value: "dark", label: "深色" },
-  { value: "light", label: "浅色" },
+  { value: "system", label: "Follow system" },
+  { value: "dark", label: "Dark" },
+  { value: "light", label: "Light" },
 ];
 
 const DENSITIES: { value: Density; label: string }[] = [
-  { value: "comfortable", label: "舒适" },
-  { value: "compact", label: "紧凑" },
+  { value: "comfortable", label: "Comfortable" },
+  { value: "compact", label: "Compact" },
 ];
 
 /** 一种主题下的工作台缩略：侧栏条加两行强调色线；`.dark` / `.light` 作用域取该主题的 token。 */
@@ -73,9 +73,9 @@ export function DesktopAppearance() {
   const appearance = useAppearance();
   return (
     <>
-      <Section id="theme-heading" title="主题">
+      <Section id="theme-heading" title="Theme">
         <SettingsChoiceGroup
-          aria-label="主题"
+          aria-label="Theme"
           value={appearance.theme}
           onValueChange={(value) => {
             const theme = themePreferenceSchema.safeParse(value);
@@ -89,16 +89,19 @@ export function DesktopAppearance() {
           ))}
         </SettingsChoiceGroup>
       </Section>
-      <Section id="terminal-heading" title="终端">
+      <Section id="terminal-heading" title="Terminal">
         <TerminalAppearance appearance={appearance} />
       </Section>
-      <Section id="layout-heading" title="布局">
+      <Section id="layout-heading" title="Layout">
         <SettingsGroup>
-          <SettingsRow label="密度" description="紧凑会缩小侧栏和标签的行高">
+          <SettingsRow
+            label="Density"
+            description="Compact reduces row height in the sidebar and tabs"
+          >
             <SegmentedToggleGroup
               type="single"
               segmentSize="sm"
-              aria-label="密度"
+              aria-label="Density"
               value={appearance.density}
               onValueChange={(value) => {
                 const density = densitySchema.safeParse(value);

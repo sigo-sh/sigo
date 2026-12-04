@@ -75,12 +75,15 @@ describe("hostRelayAccount", () => {
     ).rejects.toBeInstanceOf(AccountSessionExpired);
   });
 
-  test("自报设备：这台电脑的名字、类型「电脑」；名字缺省时写「Sigo 桌面」", () => {
+  test("reports computer device label and falls back to Sigo Desktop when deviceName is missing", () => {
     expect(hostRelayAccount(bridge({ deviceName: "leen-mbp" })).label()).toEqual({
       name: "leen-mbp",
       kind: "computer",
     });
-    expect(hostRelayAccount(bridge({})).label()).toEqual({ name: "Sigo 桌面", kind: "computer" });
+    expect(hostRelayAccount(bridge({})).label()).toEqual({
+      name: "Sigo Desktop",
+      kind: "computer",
+    });
   });
 });
 

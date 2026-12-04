@@ -26,12 +26,12 @@ import { TERMINAL_FONTS, terminalFontAvailable } from "./terminal-appearance.ts"
 
 const SCHEMES: { value: TerminalSchemePreference; label: string }[] = [
   { value: "sigo", label: "Sigo" },
-  { value: "contrast", label: "高对比" },
-  { value: "paper", label: "纸张" },
-  { value: "theme", label: "跟随主题" },
+  { value: "contrast", label: "High contrast" },
+  { value: "paper", label: "Paper" },
+  { value: "theme", label: "Follow theme" },
 ];
 
-/** 配色卡预览：画板的三行示例输出，绿 / 琥珀取 ANSI green / yellow，第三行用 dim。 */
+/** Color scheme preview sample matching the DeskAppearance board. */
 function SchemeSample({ palette, className }: { palette: TerminalPalette; className?: string }) {
   const [, , green, yellow] = palette.ansi;
   return (
@@ -44,8 +44,8 @@ function SchemeSample({ palette, className }: { palette: TerminalPalette; classN
     >
       <span style={{ color: green }}>●</span> pnpm check
       {"\n"}
-      <span style={{ color: yellow }}>?</span> 推进 done 吗？{"\n"}
-      <span style={{ color: palette.dim }}>{"  "}2 先等我测完</span>
+      <span style={{ color: yellow }}>?</span> move to done?{"\n"}
+      <span style={{ color: palette.dim }}>{"  "}2 Wait until I finish testing</span>
     </samp>
   );
 }
@@ -69,11 +69,15 @@ export function TerminalAppearance({ appearance }: { appearance: Appearance }) {
   const fontId = useId();
   return (
     <SettingsGroup>
-      <SettingsRow label="字体" description="等宽字体，中文按两列对齐" htmlFor={fontId}>
+      <SettingsRow
+        label="Font"
+        description="Monospace font; CJK characters align in two columns"
+        htmlFor={fontId}
+      >
         <NativeSelect
           id={fontId}
           size="sm"
-          aria-label="终端字体"
+          aria-label="Terminal font"
           value={appearance.terminalFont}
           onChange={(event) => {
             const font = terminalFontSchema.safeParse(event.target.value);
@@ -84,20 +88,23 @@ export function TerminalAppearance({ appearance }: { appearance: Appearance }) {
             const available = terminalFontAvailable(value);
             return (
               <NativeSelectOption key={value} value={value} disabled={!available}>
-                {available ? label : `${label}（未安装）`}
+                {available ? label : `${label} · not installed`}
               </NativeSelectOption>
             );
           })}
         </NativeSelect>
       </SettingsRow>
-      <SettingsRow label="字号" description="只读查看时可单独放大，不改变电脑上的 PTY 尺寸">
+      <SettingsRow
+        label="Font size"
+        description="While observing, only the local view scales; the PTY size on the computer stays the same"
+      >
         <Slider
           className="w-40"
           min={TERMINAL_FONT_SIZE.min}
           max={TERMINAL_FONT_SIZE.max}
           step={1}
           value={[appearance.terminalFontSize]}
-          thumbAriaLabel="终端字号"
+          thumbAriaLabel="Terminal font size"
           valueSuffix="px"
           onValueChange={([value]) => {
             if (value !== undefined && value !== appearance.terminalFontSize)
@@ -107,9 +114,9 @@ export function TerminalAppearance({ appearance }: { appearance: Appearance }) {
         <span className="w-9 text-right font-mono">{appearance.terminalFontSize}px</span>
       </SettingsRow>
       <div className="flex flex-col gap-2.5 px-panel-p py-2.5">
-        <span className="text-body font-medium text-fg">配色</span>
+        <span className="text-body font-medium text-fg">Color scheme</span>
         <SettingsChoiceGroup
-          aria-label="终端配色"
+          aria-label="Terminal color scheme"
           value={appearance.terminalScheme}
           onValueChange={(value) => {
             const scheme = terminalSchemeSchema.safeParse(value);

@@ -44,37 +44,37 @@ describe("DesktopAppearance", () => {
     stop = startAppearance();
   });
 
-  test("默认跟随系统、舒适", () => {
+  test("defaults to Follow system and Comfortable", () => {
     render(<DesktopAppearance />);
-    expect(screen.getByRole("radio", { name: "跟随系统" })).toBeChecked();
-    expect(screen.getByRole("radio", { name: "舒适" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Follow system" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Comfortable" })).toBeChecked();
     expect(root.dataset.density).toBeUndefined();
   });
 
-  test("切到紧凑后根元素 data-density 为 compact，切回舒适后去掉", async () => {
+  test("switching to Compact sets data-density=compact and switching back clears it", async () => {
     const user = userEvent.setup();
     render(<DesktopAppearance />);
 
-    await user.click(screen.getByRole("radio", { name: "紧凑" }));
+    await user.click(screen.getByRole("radio", { name: "Compact" }));
     expect(root.dataset.density).toBe("compact");
-    expect(screen.getByRole("radio", { name: "紧凑" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Compact" })).toBeChecked();
     expect(JSON.parse(localStorage.getItem("sigo:appearance") ?? "{}")).toMatchObject({
       density: "compact",
     });
 
-    await user.click(screen.getByRole("radio", { name: "舒适" }));
+    await user.click(screen.getByRole("radio", { name: "Comfortable" }));
     expect(root.dataset.density).toBeUndefined();
   });
 
-  test("手动选深色、浅色时根元素的 dark class 跟着变", async () => {
+  test("selecting Dark or Light updates the root dark class", async () => {
     const user = userEvent.setup();
     render(<DesktopAppearance />);
 
-    await user.click(screen.getByRole("radio", { name: "深色" }));
+    await user.click(screen.getByRole("radio", { name: "Dark" }));
     expect(root.classList.contains("dark")).toBe(true);
-    await user.click(screen.getByRole("radio", { name: "浅色" }));
+    await user.click(screen.getByRole("radio", { name: "Light" }));
     expect(root.classList.contains("dark")).toBe(false);
-    expect(screen.getByRole("radio", { name: "浅色" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Light" })).toBeChecked();
   });
 
   test("存储里是坏值时按默认外观显示", () => {
@@ -91,31 +91,34 @@ describe("DesktopAppearance", () => {
   });
 });
 
-describe("DesktopAppearance 终端分节", () => {
+describe("DesktopAppearance terminal section", () => {
   beforeEach(() => {
     stop = startAppearance();
   });
 
-  test("默认 JetBrains Mono、14px、配色跟随主题", () => {
+  test("defaults to JetBrains Mono, 14px, and Follow theme", () => {
     render(<DesktopAppearance />);
-    expect(screen.getByRole("combobox", { name: "终端字体" })).toHaveValue("jetbrains-mono");
-    expect(screen.getByRole("slider", { name: "终端字号" })).toHaveAttribute("aria-valuenow", "14");
+    expect(screen.getByRole("combobox", { name: "Terminal font" })).toHaveValue("jetbrains-mono");
+    expect(screen.getByRole("slider", { name: "Terminal font size" })).toHaveAttribute(
+      "aria-valuenow",
+      "14",
+    );
     expect(screen.getByText("14px")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "跟随主题" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Follow theme" })).toBeChecked();
   });
 
-  test("本机没装的字体选项禁用并写「未安装」，随包字体可选", () => {
-    // jsdom 没有 OffscreenCanvas，量不出本机字体，SF Mono 与 Berkeley Mono 都按未安装。
+  test("unavailable local fonts are disabled with not installed label while bundled font stays enabled", () => {
+    // jsdom has no OffscreenCanvas, so SF Mono and Berkeley Mono report as not installed.
     render(<DesktopAppearance />);
     expect(screen.getByRole("option", { name: "JetBrains Mono" })).toBeEnabled();
-    expect(screen.getByRole("option", { name: "SF Mono（未安装）" })).toBeDisabled();
-    expect(screen.getByRole("option", { name: "Berkeley Mono（未安装）" })).toBeDisabled();
+    expect(screen.getByRole("option", { name: "SF Mono · not installed" })).toBeDisabled();
+    expect(screen.getByRole("option", { name: "Berkeley Mono · not installed" })).toBeDisabled();
   });
 
-  test("字号用方向键调、配色点卡片，都存进 sigo:appearance", async () => {
+  test("adjusting font size with arrow keys and choosing color scheme persist in sigo:appearance", async () => {
     const user = userEvent.setup();
     render(<DesktopAppearance />);
-    const slider = screen.getByRole("slider", { name: "终端字号" });
+    const slider = screen.getByRole("slider", { name: "Terminal font size" });
     act(() => slider.focus());
     await user.keyboard("{ArrowRight}{ArrowRight}");
     expect(readAppearance().terminalFontSize).toBe(16);
@@ -123,8 +126,8 @@ describe("DesktopAppearance 终端分节", () => {
     await user.keyboard("{End}");
     expect(readAppearance().terminalFontSize).toBe(20);
 
-    await user.click(screen.getByRole("radio", { name: "高对比" }));
-    expect(screen.getByRole("radio", { name: "高对比" })).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "High contrast" }));
+    expect(screen.getByRole("radio", { name: "High contrast" })).toBeChecked();
     expect(JSON.parse(localStorage.getItem("sigo:appearance") ?? "{}")).toMatchObject({
       terminalScheme: "contrast",
       terminalFontSize: 20,
@@ -180,11 +183,11 @@ describe("startAppearance", () => {
     expect(root.classList.contains("dark")).toBe(false);
   });
 
-  test("另一个窗口改了外观，本窗口收到 storage 事件后同步", () => {
+  test("syncs appearance when another window dispatches a storage event", () => {
     fakeSystemScheme("dark");
     stop = startAppearance();
     render(<DesktopAppearance />);
-    expect(screen.getByRole("radio", { name: "跟随系统" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Follow system" })).toBeChecked();
 
     const value = JSON.stringify({ theme: "light", density: "compact" });
     localStorage.setItem("sigo:appearance", value);
@@ -194,7 +197,7 @@ describe("startAppearance", () => {
       );
     });
 
-    expect(screen.getByRole("radio", { name: "浅色" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Light" })).toBeChecked();
     expect(root.classList.contains("dark")).toBe(false);
     expect(root.dataset.density).toBe("compact");
   });

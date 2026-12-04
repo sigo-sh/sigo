@@ -22,50 +22,54 @@ function deviceUrl(started: AccountSite, userCode: string) {
   return url;
 }
 
-test("未登录直接打开受保护地址，先去登录，登录后回到原地址", async ({ page }) => {
+test("unauthenticated access to a protected URL redirects to sign-in and returns", async ({
+  page,
+}) => {
   const github = fakeGitHub();
   site = await startAccountSite({ github });
   await routeGitHub(page, github);
   const target = deviceUrl(site, "ABCD2345");
 
   await page.goto(target.href);
-  await expect(page.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to Sigo" })).toBeVisible();
   const login = new URL(page.url());
   expect(login.pathname).toBe("/login");
   expect(login.searchParams.get("service")).toBe(site.service.origin.origin);
   expect(login.searchParams.get("redirect")).toBe(target.pathname + target.search);
 
-  await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
-  await expect(page.getByRole("heading", { name: "短码已失效" })).toBeVisible();
+  await page.getByRole("button", { name: "Continue with GitHub" }).click();
+  await expect(page.getByRole("heading", { name: "Device code expired" })).toBeVisible();
   const back = new URL(page.url());
   expect(back.pathname + back.search).toBe(target.pathname + target.search);
   expect(back.hash).toBe("");
 });
 
-test("自建服务下点应用内链接，地址里的 service 一直保留", async ({ page }) => {
+test("in-app links preserve the self-hosted service query param", async ({ page }) => {
   site = await startAccountSite();
   const account = await createTestAccount(await site.service.d1());
   await signInAs(page, site.service, account.sessionToken);
   const service = site.service.origin.origin;
 
   await page.goto(deviceUrl(site, "ABCD2345").href);
-  await expect(page.getByRole("heading", { name: "短码已失效" })).toBeVisible();
-  await page.getByRole("link", { name: "查看我的电脑" }).click();
-  await expect(page.getByRole("heading", { name: "我的电脑" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Device code expired" })).toBeVisible();
+  await page.getByRole("link", { name: "View my computers" }).click();
+  await expect(page.getByRole("heading", { name: "My computers" })).toBeVisible();
   let url = new URL(page.url());
   expect(url.pathname).toBe("/");
   expect(url.searchParams.get("service")).toBe(service);
 
-  await page.getByRole("button", { name: "退出登录" }).click();
-  await expect(page.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to Sigo" })).toBeVisible();
   url = new URL(page.url());
   expect(url.pathname).toBe("/login");
   expect(url.searchParams.get("service")).toBe(service);
-  // 服务没换：登录页底部仍是这台自建服务。
-  await expect(page.getByRole("contentinfo")).toContainText(`服务器 · ${site.service.origin.host}`);
+  // Service is unchanged: sign-in footer still shows this self-hosted server.
+  await expect(page.getByRole("contentinfo")).toContainText(`Server · ${site.service.origin.host}`);
 });
 
-test("带非法 service 的地址给出明确提示，不白屏", async ({ page }) => {
+test("invalid service URLs show an explicit message instead of a blank screen", async ({
+  page,
+}) => {
   site = await startAccountSite();
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -76,8 +80,8 @@ test("带非法 service 的地址给出明确提示，不白屏", async ({ page 
     "/device?service=https%3A%2F%2Frelay.example.com%2Fsigo&user_code=ABCD2345",
   ]) {
     await page.goto(new URL(path, site.webOrigin).href);
-    await expect(page.getByRole("heading", { name: "打开 Sigo" })).toBeVisible();
-    await expect(page.getByRole("main")).toContainText("缺少有效的服务参数");
+    await expect(page.getByRole("heading", { name: "Open Sigo" })).toBeVisible();
+    await expect(page.getByRole("main")).toContainText("missing a valid service parameter");
   }
   expect(errors).toEqual([]);
 });

@@ -13,12 +13,12 @@ function describe({ host, ...holder }: CompanionStatus): { title: string; detail
   const { detail } = describeCompanionHolder({ host, ...holder });
   if (host === "desktop")
     return {
-      title: "Companion 正在运行",
-      detail: `由${detail}托管。关掉窗口后仍在后台运行，手机照常能连上这台电脑。`,
+      title: "Companion is running",
+      detail: `Managed by ${detail}. Keeps running in the background after closing the window so your phone can still connect to this computer.`,
     };
   return {
-    title: "Companion 由命令行运行",
-    detail: `${detail}正在为这台电脑运行 Companion。在那个终端里停掉它，这台电脑就离线了。`,
+    title: "Companion is running from the CLI",
+    detail: `${detail} is running Companion for this computer. Stopping it in that terminal takes this computer offline.`,
   };
 }
 
@@ -45,7 +45,8 @@ export function DesktopCompanion() {
       {companion.isError && (
         <Alert variant="destructive">
           <AlertDescription>
-            读不到 Companion 状态：它可能正在重启，稍后自动恢复；手机暂时无法连接这台电脑。
+            Could not read Companion status. It may be restarting and will recover shortly; phones
+            cannot connect to this computer in the meantime.
           </AlertDescription>
         </Alert>
       )}

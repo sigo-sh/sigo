@@ -9,17 +9,17 @@ import { useDesktopBridge } from "./use-desktop-bridge.ts";
 export function linkText(state: Extract<DesktopAccountState, { kind: "signed_in" }>) {
   switch (state.link) {
     case "linked":
-      return "这台电脑已出现在你所有设备上。";
+      return "This computer now appears on all your devices.";
     case "quota_reached":
-      return `账号的电脑已达上限（${state.quota ?? "?"} / ${state.quota ?? "?"} 台），这台电脑没有挂上。手机和浏览器不占名额。`;
+      return `Your account has reached its computer limit (${state.quota ?? "?"} / ${state.quota ?? "?"}). This computer was not linked. Phones and browsers don't use up a slot.`;
     case "environment_taken":
-      return "这台电脑已经挂在另一个账号上。";
+      return "This computer is already linked to another account.";
     case "failed":
-      return "这台电脑还没挂到账号：连不上账号服务。";
+      return "This computer is not linked to your account yet: could not reach the account service.";
   }
 }
 
-/** 未登录或登录中的「账号」区域：登录方式按钮，或等待浏览器完成登录。 */
+/** Signed-out or signing-in account section: provider buttons or browser sign-in status. */
 export function DesktopSignIn({
   state,
 }: {
@@ -28,32 +28,32 @@ export function DesktopSignIn({
   const desktop = useDesktopBridge();
   if (state.kind === "signing_in")
     return (
-      <section aria-label="账号" className="flex items-center gap-3 text-body">
-        <span>在浏览器中完成登录…</span>
+      <section aria-label="Account" className="flex items-center gap-3 text-body">
+        <span>Finish signing in in your browser…</span>
         <Button type="button" size="small" onClick={() => void desktop?.cancelSignIn()}>
-          取消
+          Cancel
         </Button>
       </section>
     );
 
-  // 没有对应画板：已用 `sigo login` 挂到账号时，说明手机照常能连，登录入口保持不变。
+  // When linked via `sigo login` while desktop is signed out, note that phones can still connect.
   const { linked } = state;
   return (
-    <section aria-label="账号" className="flex flex-col gap-2 text-body">
+    <section aria-label="Account" className="flex flex-col gap-2 text-body">
       <span className="font-semibold">
-        {linked ? "已挂到账号，桌面未登录" : "登录，让手机也能用"}
+        {linked ? "Linked to account; desktop signed out" : "Sign in to use it on your phone too"}
       </span>
       <span className="text-fg-muted">
         {linked
-          ? `这台电脑已挂到${officialService?.host === linked.server ? "官方服务器" : ` ${linked.server} `}的账号，手机照常能连上。在桌面登录同一账号，就能在这里查看「我的电脑」、添加手机。`
-          : "登录后这台电脑会出现在你所有设备上。不用开端口，也不用配 VPN。"}
+          ? `This computer is linked to an account on ${officialService?.host === linked.server ? "the official server" : linked.server}, so your phone can still connect. Sign in to the same account here to view My computers and add a phone.`
+          : "After signing in, this computer appears on all your devices. No open ports or VPN setup needed."}
       </span>
       {state.failed && (
         <Alert variant="destructive">
           <AlertDescription>
             {state.failed === "sign_in_failed"
-              ? "登录没有完成，请重试。"
-              : "连不上账号服务，请检查网络后重试。"}
+              ? "Sign-in did not complete. Please try again."
+              : "Could not reach the account service. Check your network and try again."}
           </AlertDescription>
         </Alert>
       )}

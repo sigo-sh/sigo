@@ -64,7 +64,7 @@ async function probeNames(page: Page) {
   };
 }
 
-test("本机浏览器首次打开先走引导；在引导里换 core、断开时看连接日志并换 socket，Companion 状态在「通用」", async ({
+test("local browser runs onboarding, switches core, inspects connection log on disconnect, and shows Companion in General", async ({
   page,
 }) => {
   const root = mkdtempSync("/tmp/hb-env-");
@@ -85,29 +85,29 @@ test("本机浏览器首次打开先走引导；在引导里换 core、断开时
     const url = await printedUrl(companion);
     await page.goto(url.href);
 
-    // 首次启动引导：本机扫描到两个 core，都连着；可以「更改」。
-    const welcome = page.getByRole("main", { name: "欢迎使用 Sigo" });
+    // First-run onboarding: local scan finds both cores and allows changing.
+    const welcome = page.getByRole("main", { name: "Welcome to Sigo" });
     await expect(welcome).toBeVisible({ timeout: 20_000 });
-    const coreCard = welcome.getByRole("region", { name: "本机 core" });
-    await expect(coreCard).toContainText("已连上本机 herdr-core");
-    await expect(coreCard).toContainText("2 个 core");
-    await expect(welcome.getByRole("listitem", { name: "登录" })).toBeVisible();
+    const coreCard = welcome.getByRole("region", { name: "Local core" });
+    await expect(coreCard).toContainText("Connected to local herdr-core");
+    await expect(coreCard).toContainText("2 cores");
+    await expect(welcome.getByRole("listitem", { name: "Sign in" })).toBeVisible();
     await expect(page.getByRole("contentinfo", { name: "状态栏" })).toHaveCount(0);
 
-    // 换成 beta：Companion 保存选择、改连 beta，页面整页重新载入；引导还没走完，仍在引导里。
-    await coreCard.getByRole("button", { name: "更改" }).click();
-    const picker = page.getByRole("dialog", { name: "选择 core" });
+    // Switch to beta.
+    await coreCard.getByRole("button", { name: "Change" }).click();
+    const picker = page.getByRole("dialog", { name: "Choose core" });
     await picker
       .getByRole("listitem", { name: "beta" })
-      .getByRole("button", { name: "使用" })
+      .getByRole("button", { name: "Use" })
       .click();
     await expect(coreCard).toContainText("beta", { timeout: 20_000 });
-    await expect(coreCard).not.toContainText("2 个 core");
+    await expect(coreCard).not.toContainText("2 cores");
     const switched = await probeNames(page);
     expect(switched.cores.map(({ probe }) => probe)).toEqual(["probe-beta"]);
 
-    // 走完引导进工作台；刷新后直接进工作台。
-    await welcome.getByRole("button", { name: "暂不登录，只在这台电脑上用" }).click();
+    // Complete onboarding to enter the workbench; reload goes straight to workbench.
+    await welcome.getByRole("button", { name: "Not now, use on this computer only" }).click();
     await expect(page.getByRole("contentinfo", { name: "状态栏" })).toBeVisible({
       timeout: 20_000,
     });
@@ -139,23 +139,23 @@ test("本机浏览器首次打开先走引导；在引导里换 core、断开时
     });
     await beta.stop();
     betaRunning = false;
-    const lost = page.getByRole("region", { name: "连不上本机 core" });
+    const lost = page.getByRole("region", { name: "Can't reach local core" });
     await expect(lost).toBeVisible({ timeout: 30_000 });
-    await expect(lost).toContainText("beta.sock 没有响应");
-    await page.getByRole("button", { name: "查看连接日志" }).click();
+    await expect(lost).toContainText("beta.sock is not responding");
+    await page.getByRole("button", { name: "View connection log" }).click();
     const log = page
-      .getByRole("dialog", { name: "连接日志" })
-      .getByRole("list", { name: "连接记录" });
-    await expect(log).toContainText("改选 core");
-    await expect(log).toContainText("连不上", { timeout: 20_000 });
+      .getByRole("dialog", { name: "Connection log" })
+      .getByRole("list", { name: "Connection entries" });
+    await expect(log).toContainText("Switched core");
+    await expect(log).toContainText("Unreachable", { timeout: 20_000 });
     await page.keyboard.press("Escape");
 
-    // 换一个 socket：改连 alpha，页面重新载入后横幅消失，目录只剩 alpha。
-    await lost.getByRole("button", { name: "换一个 socket" }).click();
+    // Use another socket: switch to alpha.
+    await lost.getByRole("button", { name: "Use another socket" }).click();
     await page
-      .getByRole("dialog", { name: "选择 core" })
+      .getByRole("dialog", { name: "Choose core" })
       .getByRole("listitem", { name: "alpha" })
-      .getByRole("button", { name: "使用" })
+      .getByRole("button", { name: "Use" })
       .click();
     await expect(page.getByRole("contentinfo", { name: "状态栏" })).toBeVisible({
       timeout: 20_000,
@@ -163,15 +163,15 @@ test("本机浏览器首次打开先走引导；在引导里换 core、断开时
     await expect(lost).toHaveCount(0, { timeout: 30_000 });
     expect((await probeNames(page)).cores.map(({ probe }) => probe)).toEqual(["probe-alpha"]);
 
-    // 「通用」：本机浏览器能看到 Companion 由命令行运行，以及当前的本机 core。
+    // General section: local browser sees CLI-run Companion and local core.
     await page.goto(new URL("/?settings=general", page.url()).href);
     await expect(
-      page.getByRole("navigation", { name: "设置" }).getByRole("link", { name: "通用" }),
+      page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "General" }),
     ).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("status").filter({ hasText: "Companion" })).toContainText(
-      "Companion 由命令行运行",
+      "Companion is running from the CLI",
     );
-    await expect(page.getByRole("region", { name: "本机 core" })).toContainText("alpha");
+    await expect(page.getByRole("region", { name: "Local core" })).toContainText("alpha");
   } finally {
     await cleanUp(
       () => companion.stop(),

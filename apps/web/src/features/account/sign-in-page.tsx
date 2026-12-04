@@ -16,10 +16,10 @@ import { ServiceFooter, serviceProblemMessage } from "./service-switch.tsx";
 // 登录页（WebPair 画板，路由 `/login`）。登录后回到 `returnPath`（守卫带来的原地址），没有时回「我的电脑」。
 
 export const PROVIDERS = {
-  github: { label: "使用 GitHub 继续", icon: <GitHubMark />, variant: "primary" },
-  google: { label: "使用 Google 继续", icon: <GoogleMark />, variant: "outline" },
-  // 服务配置了 Apple 时 Web 也提供（SIGO-45）；设计稿 README 只在 iOS 上列 Apple，桌面不提供。
-  apple: { label: "使用 Apple 继续", icon: <AppleMark />, variant: "outline" },
+  github: { label: "Continue with GitHub", icon: <GitHubMark />, variant: "primary" },
+  google: { label: "Continue with Google", icon: <GoogleMark />, variant: "outline" },
+  // Offered on Web when the service has Apple configured.
+  apple: { label: "Continue with Apple", icon: <AppleMark />, variant: "outline" },
 } as const satisfies Record<
   AccountProvider,
   { label: string; icon: ReactNode; variant: "primary" | "outline" }
@@ -47,19 +47,23 @@ function SignInPage({
       </header>
       <main data-layout="sign-in" className="flex w-full flex-1 flex-col gap-7">
         <div className="flex flex-col gap-2 text-center">
-          <h1 className="m-0 text-headline font-semibold">登录 Sigo</h1>
-          <p className="m-0 text-body-lg">登录后能看到你账号里的所有电脑，打开终端接着干活。</p>
+          <h1 className="m-0 text-headline font-semibold">Sign in to Sigo</h1>
+          <p className="m-0 text-body-lg">
+            After signing in, you can see every computer on your account and open a terminal to keep
+            working.
+          </p>
         </div>
         {notice === "account-deleted" && (
           <Alert role="status">
             <AlertDescription>
-              账号已删除。电脑上已信任的设备仍能访问，可以在电脑上撤销。
+              Account deleted. Trusted devices on your computers can still access them; you can
+              revoke them on each computer.
             </AlertDescription>
           </Alert>
         )}
         {notice === "sign-in-failed" && (
           <Alert variant="destructive">
-            <AlertDescription>登录没有完成，请重试。</AlertDescription>
+            <AlertDescription>Sign-in did not complete. Please try again.</AlertDescription>
           </Alert>
         )}
         {probe && !probe.ok && (
@@ -80,7 +84,7 @@ function SignInPage({
                   size="large"
                   leftIcon={icon}
                   onClick={() => {
-                    // 第三方登录离开本站，落点固定是 Web 首页：先记下原地址，交接回来后守卫跳回去。
+                    // OAuth leaves this origin and returns to Web home; save returnPath so guards restore it.
                     saveReturnPath(service, returnPath);
                     leaveApp(signInHref(service, provider));
                   }}
@@ -93,11 +97,11 @@ function SignInPage({
         <ul className="m-0 flex list-none flex-col gap-2.5 border-t border-line pt-4 pl-0 text-body-sm text-fg-muted">
           <li className="flex gap-2.5">
             <LockIcon />
-            终端内容端到端加密，中继和我们都看不到。
+            Terminal content is end-to-end encrypted; the Relay and we cannot see it.
           </li>
           <li className="flex gap-2.5">
             <LaptopIcon className="mt-0.5 flex-none" />
-            还没有电脑？在电脑上装 Sigo 并登录同一账号。
+            No computer yet? Install Sigo on a computer and sign in with the same account.
           </li>
         </ul>
       </main>

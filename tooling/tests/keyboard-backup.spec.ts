@@ -49,19 +49,19 @@ function rawPreferences(page: Page, key: string) {
 }
 
 function settings(page: Page) {
-  return page.getByRole("dialog", { name: "设置", exact: true });
+  return page.getByRole("dialog", { name: "Settings", exact: true });
 }
 
 async function openImport(page: Page) {
-  const opener = settings(page).getByRole("button", { name: "导入配置" });
+  const opener = settings(page).getByRole("button", { name: "Import configuration" });
   await opener.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "导入键盘配置" });
+  const dialog = page.getByRole("dialog", { name: "Import keyboard configuration" });
   await expect(dialog).toBeVisible();
-  return { opener, dialog, apply: dialog.getByRole("button", { name: "应用配置" }) };
+  return { opener, dialog, apply: dialog.getByRole("button", { name: "Apply configuration" }) };
 }
 
 async function chooseBackup(page: Page, value: unknown) {
-  await page.getByLabel("键盘配置文件").setInputFiles({
+  await page.getByLabel("Keyboard configuration file").setInputFiles({
     name: "sigo-keyboard.json",
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(value)),
@@ -99,7 +99,7 @@ test("Web 下载备份、取消和拒绝零变更，解决冲突后整份应用�
     const original = await rawPreferences(page, key);
 
     const downloaded = page.waitForEvent("download");
-    await settings(page).getByRole("button", { name: "导出配置" }).press("Enter");
+    await settings(page).getByRole("button", { name: "Export configuration" }).press("Enter");
     const file = await (await downloaded).path();
     const backup = {
       version: 3,
@@ -123,18 +123,18 @@ test("Web 下载备份、取消和拒绝零变更，解决冲突后整份应用�
     };
     const { opener, dialog, apply } = await openImport(page);
     await chooseBackup(page, changed);
-    await expect(dialog.getByText("未知动作，已停用。")).toBeVisible();
-    await expect(dialog.getByText("冲突动作 搜索终端")).toBeVisible();
+    await expect(dialog.getByText("Unknown action; disabled.")).toBeVisible();
+    await expect(dialog.getByText("Conflicting actions: Search terminal")).toBeVisible();
     await expect(apply).toBeDisabled();
     await snapshotPreview(page, dialog, testInfo, browserName);
-    await dialog.getByRole("button", { name: "取消" }).press("Escape");
+    await dialog.getByRole("button", { name: "Cancel" }).press("Escape");
     await expect(dialog).toBeHidden();
     await expect(opener).toBeFocused();
     expect(await rawPreferences(page, key)).toBe(original);
 
     await openImport(page);
     await chooseBackup(page, { ...changed, version: 87 });
-    await expect(dialog.getByRole("alert")).toContainText("版本不受支持");
+    await expect(dialog.getByRole("alert")).toContainText("version is not supported");
     await expect(apply).toBeDisabled();
     expect(await rawPreferences(page, key)).toBe(original);
 
@@ -143,16 +143,16 @@ test("Web 下载备份、取消和拒绝零变更，解决冲突后整份应用�
       bindings: [bareBinding],
     });
     await expect(
-      dialog.getByRole("checkbox", { name: "确认收起侧栏可覆盖程序输入" }),
+      dialog.getByRole("checkbox", { name: "Confirm Collapse sidebar may override program input" }),
     ).not.toBeChecked();
     await expect(apply).toBeDisabled();
 
     second = await page.context().newPage();
     await second.goto(page.url());
-    const secondAutoCopy = second.getByRole("switch", { name: "选中即复制" });
+    const secondAutoCopy = second.getByRole("switch", { name: "Copy on select" });
     await expect(secondAutoCopy).not.toBeChecked();
     await chooseBackup(page, changed);
-    await dialog.getByRole("checkbox", { name: "导入搜索终端" }).uncheck();
+    await dialog.getByRole("checkbox", { name: "Import Search terminal" }).uncheck();
     await expect(apply).toBeEnabled();
     await secondAutoCopy.click();
     await expect(secondAutoCopy).toBeChecked();
@@ -165,18 +165,22 @@ test("Web 下载备份、取消和拒绝零变更，解决冲突后整份应用�
       terminalExit: "F12",
     });
     await apply.press("Enter");
-    await expect(dialog.getByRole("alert")).toContainText("键盘设置已在另一处修改");
+    await expect(dialog.getByRole("alert")).toContainText(
+      "Keyboard settings were changed elsewhere",
+    );
     expect(await rawPreferences(page, key)).toBe(concurrent);
-    await dialog.getByRole("button", { name: "取消" }).click();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
     await secondAutoCopy.click();
     await expect(secondAutoCopy).not.toBeChecked();
 
     await openImport(page);
     await chooseBackup(page, changed);
-    await dialog.getByRole("checkbox", { name: "导入搜索终端" }).uncheck();
+    await dialog.getByRole("checkbox", { name: "Import Search terminal" }).uncheck();
     await apply.press("Enter");
     await expect(dialog).toBeHidden();
-    await expect(settings(page).getByRole("status")).toHaveText("已应用导入的键盘配置。");
+    await expect(settings(page).getByRole("status")).toHaveText(
+      "Imported keyboard configuration applied.",
+    );
     const expected = {
       ...backup,
       autoCopy: true,
@@ -189,14 +193,14 @@ test("Web 下载备份、取消和拒绝零变更，解决冲突后整份应用�
     await page.reload();
     expect(JSON.parse((await rawPreferences(page, key)) ?? "null")).toEqual(expected);
 
-    await settings(page).getByRole("button", { name: "关闭设置" }).press("Enter");
+    await settings(page).getByRole("button", { name: "Close settings" }).press("Enter");
     await page.getByRole("link", { name: "backup-web-probe", exact: true }).click();
     const output = page.getByRole("region", { name: "终端画面" });
     await output.press("Enter");
     await expect(output).toHaveAttribute("data-terminal-input-active", "true");
     const before = await core.probe();
     await page.keyboard.press("Control+Shift+y");
-    await expect(page.getByRole("button", { name: "展开侧栏" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
     await page.keyboard.press("x");
     const probe = core.probe;
     await expect.poll(async () => (await probe()).keys).toBe(before.keys + "78");
@@ -205,12 +209,14 @@ test("Web 下载备份、取消和拒绝零变更，解决冲突后整份应用�
     const after = await probe();
     expect(after.pid).toBe(before.pid);
 
-    await page.getByRole("button", { name: "展开侧栏" }).click();
+    await page.getByRole("button", { name: "Expand sidebar" }).click();
     await openKeyboardSettings(page);
     const bare = await openImport(page);
     await chooseBackup(page, { ...backup, bindings: [bareBinding] });
     await expect(bare.apply).toBeDisabled();
-    const confirmation = bare.dialog.getByRole("checkbox", { name: "确认收起侧栏可覆盖程序输入" });
+    const confirmation = bare.dialog.getByRole("checkbox", {
+      name: "Confirm Collapse sidebar may override program input",
+    });
     await confirmation.check();
     await expect(bare.apply).toBeEnabled();
     expect((await probe()).keys).toBe(after.keys);
@@ -222,12 +228,12 @@ test("Web 下载备份、取消和拒绝零变更，解决冲突后整份应用�
       terminalExit: "F12",
       bindings: [bareBinding],
     });
-    await settings(page).getByRole("button", { name: "关闭设置" }).press("Enter");
-    await expect(page.getByRole("button", { name: "收起侧栏" })).toBeVisible();
+    await settings(page).getByRole("button", { name: "Close settings" }).press("Enter");
+    await expect(page.getByRole("button", { name: "Collapse sidebar" })).toBeVisible();
     await output.press("Enter");
     await expect(output).toHaveAttribute("data-terminal-input-active", "true");
     await page.keyboard.press("a");
-    await expect(page.getByRole("button", { name: "展开侧栏" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
     expect((await probe()).keys).toBe(after.keys);
     // 收起侧栏可能重算网格，观察结果随 PTY 探针归档。
     writeFileSync(
@@ -292,7 +298,9 @@ test("两个同源窗口同时确认时只提交一份完整配置", async ({ pa
       await expect.poll(() => preferenceLocks(page, key, "pending")).toBe(2);
     });
     await expect(firstPreview.dialog).toBeHidden();
-    await expect(secondPreview.dialog.getByRole("alert")).toContainText("键盘设置已在另一处修改");
+    await expect(secondPreview.dialog.getByRole("alert")).toContainText(
+      "Keyboard settings were changed elsewhere",
+    );
     expect(JSON.parse((await rawPreferences(page, key)) ?? "null")).toEqual({
       ...winner,
       terminalExit: "F12",
@@ -392,8 +400,10 @@ test("等待提交期间布局变化或离开编辑时保留原配置和后续�
     });
     await expect.poll(() => preferenceLocks(page, key, "held")).toBe(0);
     expect(await rawPreferences(page, key)).toBe(before);
-    await expect(preview.dialog.getByRole("alert")).toContainText("键盘布局或可用能力已变");
-    await preview.dialog.getByRole("button", { name: "取消" }).click();
+    await expect(preview.dialog.getByRole("alert")).toContainText(
+      "Keyboard layout or capabilities changed",
+    );
+    await preview.dialog.getByRole("button", { name: "Cancel" }).click();
 
     const pending = await openImport(page);
     await chooseBackup(page, {
@@ -413,30 +423,40 @@ test("等待提交期间布局变化或离开编辑时保留原配置和后续�
       });
       await expect.poll(() => preferenceLocks(page, key, "held")).toBe(0);
       expect(await rawPreferences(page, key)).toBe(before);
-      await expect(pending.dialog.getByRole("alert")).toContainText("键盘布局或可用能力已变");
+      await expect(pending.dialog.getByRole("alert")).toContainText(
+        "Keyboard layout or capabilities changed",
+      );
     } finally {
       await page.evaluate(() => window.dispatchEvent(new Event("sigo-test-release-layout")));
     }
-    await pending.dialog.getByRole("button", { name: "取消" }).click();
+    await pending.dialog.getByRole("button", { name: "Cancel" }).click();
 
-    const editorA = settings(page).getByRole("region", { name: "编辑收起侧栏的快捷键" });
-    const openerB = settings(page).getByRole("button", { name: "编辑搜索终端的快捷键" });
-    await settings(page).getByRole("button", { name: "编辑收起侧栏的快捷键" }).press("Enter");
+    const editorA = settings(page).getByRole("region", {
+      name: "Edit the Collapse sidebar shortcut",
+    });
+    const openerB = settings(page).getByRole("button", {
+      name: "Edit the Search terminal shortcut",
+    });
+    await settings(page)
+      .getByRole("button", { name: "Edit the Collapse sidebar shortcut" })
+      .press("Enter");
     await withPreferenceLock(page, key, async () => {
-      await editorA.getByRole("button", { name: "禁用快捷键" }).press("Enter");
+      await editorA.getByRole("button", { name: "Disable shortcut" }).press("Enter");
       await expect(editorA).toHaveAttribute("aria-busy", "true");
       await expect.poll(() => preferenceLocks(page, key, "pending")).toBe(1);
       await openerB.press("Enter");
     });
     await expect.poll(() => preferenceLocks(page, key, "held")).toBe(0);
-    const editorB = settings(page).getByRole("region", { name: "编辑搜索终端的快捷键" });
+    const editorB = settings(page).getByRole("region", {
+      name: "Edit the Search terminal shortcut",
+    });
     await expect(editorB).toBeVisible();
     await expect(openerB).toBeFocused();
     expect(await rawPreferences(page, key)).toBe(before);
 
-    const search = settings(page).getByRole("searchbox", { name: "搜索动作、按键或作用域" });
+    const search = settings(page).getByRole("searchbox", { name: "Search actions, keys or scope" });
     await withPreferenceLock(page, key, async () => {
-      await editorB.getByRole("button", { name: "禁用快捷键" }).press("Enter");
+      await editorB.getByRole("button", { name: "Disable shortcut" }).press("Enter");
       await expect.poll(() => preferenceLocks(page, key, "pending")).toBe(1);
       await search.focus();
     });
@@ -467,7 +487,7 @@ test("退出 Web 账号保留独立的整份键盘配置", async ({ page }) => {
     const home = new URL(site.webOrigin);
     home.searchParams.set("service", site.service.origin.origin);
     await page.goto(home.href);
-    await expect(page.getByRole("heading", { name: "我的电脑" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "My computers" })).toBeVisible();
     const { key, platform } = await configKey(page, "web");
     const raw = JSON.stringify({
       version: 3,
@@ -478,15 +498,17 @@ test("退出 Web 账号保留独立的整份键盘配置", async ({ page }) => {
       bindings: [sidebarBinding],
     });
     await page.evaluate(({ key, raw }) => localStorage.setItem(key, raw), { key, raw });
-    await page.getByRole("button", { name: "退出登录" }).click();
-    await expect(page.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByRole("heading", { name: "Sign in to Sigo" })).toBeVisible();
     expect(await rawPreferences(page, key)).toBe(raw);
   } finally {
     await site.dispose();
   }
 });
 
-test("Web 浏览器缺少协调能力时说明限制并保留退出路径", async ({ page }) => {
+test("Web browser without cross-window locks explains limitations and preserves exit key", async ({
+  page,
+}) => {
   const root = mkdtempSync("/tmp/sigo-backup-without-locks-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let local: Awaited<ReturnType<typeof startLocalEnvironment>> | undefined;
@@ -498,22 +520,34 @@ test("Web 浏览器缺少协调能力时说明限制并保留退出路径", asyn
     await page.addInitScript(() => Object.defineProperty(navigator, "locks", { value: undefined }));
     await page.goto(new URL("?settings=keyboard", local.href).href);
     const { key, platform } = await configKey(page, "web");
-    await expect(settings(page).getByText(/当前宿主无法协调多个窗口的保存/)).toBeVisible();
-    await expect(settings(page).getByRole("button", { name: "导入配置" })).toBeDisabled();
-    await expect(settings(page).getByRole("button", { name: "恢复全部默认" })).toBeDisabled();
-    await expect(settings(page).getByRole("button", { name: "导出配置" })).toBeEnabled();
-    const clipboard = page.getByRole("switch", { name: "选中即复制" });
+    await expect(
+      settings(page).getByText(/The current host cannot coordinate saves across multiple windows/),
+    ).toBeVisible();
+    await expect(
+      settings(page).getByRole("button", { name: "Import configuration" }),
+    ).toBeDisabled();
+    await expect(
+      settings(page).getByRole("button", { name: "Restore all defaults" }),
+    ).toBeDisabled();
+    await expect(
+      settings(page).getByRole("button", { name: "Export configuration" }),
+    ).toBeEnabled();
+    const clipboard = page.getByRole("switch", { name: "Copy on select" });
     await clipboard.click();
     await expect(clipboard).toBeChecked();
-    const sidebarEdit = settings(page).getByRole("button", { name: "编辑收起侧栏的快捷键" });
-    const sidebarEditor = settings(page).getByRole("region", { name: "编辑收起侧栏的快捷键" });
+    const sidebarEdit = settings(page).getByRole("button", {
+      name: "Edit the Collapse sidebar shortcut",
+    });
+    const sidebarEditor = settings(page).getByRole("region", {
+      name: "Edit the Collapse sidebar shortcut",
+    });
     await sidebarEdit.press("Enter");
-    await sidebarEditor.getByRole("button", { name: "禁用快捷键" }).press("Enter");
+    await sidebarEditor.getByRole("button", { name: "Disable shortcut" }).press("Enter");
     await expect(sidebarEditor).toBeHidden();
     await sidebarEdit.press("Enter");
-    await sidebarEditor.getByRole("button", { name: "恢复此动作默认" }).press("Enter");
+    await sidebarEditor.getByRole("button", { name: "Reset action to default" }).press("Enter");
     await expect(sidebarEditor).toBeHidden();
-    await settings(page).getByRole("button", { name: "关闭设置" }).press("Enter");
+    await settings(page).getByRole("button", { name: "Close settings" }).press("Enter");
     await page.getByRole("link", { name: "backup-fallback-probe", exact: true }).click();
     const output = page.getByRole("region", { name: "终端画面" });
     await output.press("Enter");
@@ -586,7 +620,7 @@ test("桌面确认导入后重启仍有有效绑定，单项与全部恢复同�
     await expect(output).toHaveAttribute("data-terminal-input-active", "true");
     const before = await core.probe();
     await nativeKey(app, "Y", ["control", "shift"]);
-    await expect(page.getByRole("button", { name: "展开侧栏" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
     await nativeKey(app, "Escape", ["shift"]);
     await expect(output).toBeFocused();
     const after = await core.probe();
@@ -597,24 +631,26 @@ test("桌面确认导入后重启仍有有效绑定，单项与全部恢复同�
       JSON.stringify({ before, after, saved }),
     );
 
-    await expect.poll(() => sidebarMenuLabel(app!)).toContain("展开侧栏");
-    await page.getByRole("button", { name: "展开侧栏" }).click();
+    await expect.poll(() => sidebarMenuLabel(app!)).toContain("Expand sidebar");
+    await page.getByRole("button", { name: "Expand sidebar" }).click();
     await openKeyboardSettings(page);
-    const search = settings(page).getByRole("searchbox", { name: "搜索动作、按键或作用域" });
-    await search.fill("收起侧栏");
-    await settings(page).getByRole("button", { name: "编辑收起侧栏的快捷键" }).press("Enter");
-    await settings(page).getByRole("button", { name: "恢复此动作默认" }).press("Enter");
+    const search = settings(page).getByRole("searchbox", { name: "Search actions, keys or scope" });
+    await search.fill("Collapse sidebar");
+    await settings(page)
+      .getByRole("button", { name: "Edit the Collapse sidebar shortcut" })
+      .press("Enter");
+    await settings(page).getByRole("button", { name: "Reset action to default" }).press("Enter");
     await expect.poll(() => sidebarMenuLabel(app!)).not.toContain(hint);
     expect(JSON.parse((await rawPreferences(page, key)) ?? "null")).toEqual({
       ...backup,
       bindings: [],
     });
 
-    await settings(page).getByRole("button", { name: "恢复全部默认" }).press("Enter");
-    const confirmation = page.getByRole("dialog", { name: "恢复全部默认" });
+    await settings(page).getByRole("button", { name: "Restore all defaults" }).press("Enter");
+    const confirmation = page.getByRole("dialog", { name: "Restore all defaults" });
     await expect(confirmation.getByText(/Shift\+Escape/)).toBeVisible();
     await confirmation.screenshot({ path: evidencePath(testInfo, "desktop-restore.png") });
-    await confirmation.getByRole("button", { name: "确认恢复全部" }).press("Enter");
+    await confirmation.getByRole("button", { name: "Confirm restore all" }).press("Enter");
     await expect(confirmation).toBeHidden();
     expect(JSON.parse((await rawPreferences(page, key)) ?? "null")).toEqual({
       ...backup,

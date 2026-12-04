@@ -25,18 +25,22 @@ export function ClipboardSettings({ desktop }: { desktop: boolean }) {
     if (result === "saved") {
       setError(undefined);
     } else if (result === "invalid") {
-      setError("现有键盘设置已损坏或版本不受支持，无法保存自动复制设置。");
+      setError(
+        "Existing keyboard settings are corrupted or use an unsupported version, so copy-on-select could not be saved.",
+      );
     } else {
-      setError("无法写入本机设置。请确认应用可以保存本地数据后重试。");
+      setError(
+        "Could not write local settings. Confirm the app can save local data and try again.",
+      );
     }
   }
 
   return (
-    <SettingsSection title="剪贴板">
+    <SettingsSection title="Clipboard">
       <SettingsGroup>
         <SettingsRow
-          label="选中即复制"
-          description="开启后，选中终端文本会写入系统剪贴板。此设置仅用于当前浏览器或桌面应用。"
+          label="Copy on select"
+          description="When on, selecting text in a terminal copies it to the system clipboard. Applies only to this browser or desktop app."
           htmlFor={switchId}
         >
           <Switch

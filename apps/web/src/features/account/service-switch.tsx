@@ -12,30 +12,30 @@ import { isOfficial, officialService, serviceHome } from "./service-choice.ts";
 
 export type ServiceProblem = Extract<ServiceProbe, { ok: false }>;
 
-/** 填错服务地址或服务配错时给用户看的原因。 */
+/** User-facing reason when a service URL is invalid or misconfigured. */
 export function serviceProblemMessage(problem: ServiceProblem, address?: URL): ReactNode {
   switch (problem.reason) {
     case "invalid_address":
-      return "服务地址要用 https:// 开头，不带路径。";
+      return "Service URL must start with https:// and have no path.";
     case "unreachable":
-      return "连不上这个地址，请检查地址和网络。";
+      return "Could not reach this address. Check the URL and network.";
     case "not_sigo":
-      return "这个地址不是 Sigo 服务。";
+      return "This address is not a Sigo service.";
     case "unsupported_version":
-      return "这台服务器的版本比本网页新，请刷新页面后重试。";
+      return "This server is newer than this web app. Refresh the page and try again.";
     case "origin_mismatch":
-      return `这台服务器声明的地址是 ${new URL(problem.declared).host}，与填写的不一致。请检查它的 SIGO_SERVICE_ORIGIN。`;
+      return `This server declares its address as ${new URL(problem.declared).host}, which doesn't match the URL entered. Check its SIGO_SERVICE_ORIGIN.`;
     case "web_not_allowed": {
       const web = new URL(problem.web);
       return (
         <>
-          这台服务器只允许从 {web.host} 登录。{" "}
-          {address && <a href={serviceHome(address, web.origin)}>去 {web.host} 登录</a>}
+          This server only allows signing in from {web.host}.{" "}
+          {address && <a href={serviceHome(address, web.origin)}>Sign in at {web.host}</a>}
         </>
       );
     }
     case "no_providers":
-      return "这台服务器还没有配置登录方式。";
+      return "This server has no sign-in providers configured.";
   }
 }
 
@@ -58,7 +58,7 @@ function ServiceForm({ onCancel }: { onCancel: () => void }) {
   }
   return (
     <form onSubmit={submit} className="flex w-full max-w-90 flex-col gap-2 text-left">
-      <Label htmlFor="service-address">服务地址</Label>
+      <Label htmlFor="service-address">Service address</Label>
       <Input
         id="service-address"
         name="service"
@@ -72,35 +72,37 @@ function ServiceForm({ onCancel }: { onCancel: () => void }) {
         autoFocus
       />
       {problem && <FieldError>{serviceProblemMessage(problem, attempt.data?.address)}</FieldError>}
-      {attempt.isError && <FieldError>连不上这个地址，请检查地址和网络。</FieldError>}
+      {attempt.isError && (
+        <FieldError>Could not reach this address. Check the URL and network.</FieldError>
+      )}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onCancel}>
-          取消
+          Cancel
         </Button>
         <Button type="submit" variant="primary" disabled={attempt.isPending}>
-          连接
+          Connect
         </Button>
       </div>
     </form>
   );
 }
 
-/** 登录页底部：当前服务器与切换入口。 */
+/** Sign-in page footer: current server and switch trigger. */
 export function ServiceFooter({ service }: { service: URL }) {
   const [editing, setEditing] = useState(false);
   const official = isOfficial(service);
   return (
     <footer className="flex flex-col items-center gap-3 p-5 text-body-sm text-fg-muted">
       <span className="flex flex-wrap items-center justify-center gap-1.5">
-        服务器 · {official ? "官方" : service.host}
+        Server · {official ? "Official" : service.host}
         {!editing && (
           <Button type="button" variant="link" size="small" onClick={() => setEditing(true)}>
-            {official ? "使用自建服务器" : "更换服务器"}
+            {official ? "Use self-hosted server" : "Change server"}
           </Button>
         )}
         {!official && officialService && (
           <a href={serviceHome(officialService)} className="no-underline">
-            切回官方
+            Switch back to Official
           </a>
         )}
       </span>

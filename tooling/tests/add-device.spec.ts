@@ -112,7 +112,7 @@ function ticketRows() {
   return db;
 }
 
-test("开着「新设备需批准」扫码也一步登录并信任，设备列表记为扫码添加", async () => {
+test("scanning QR code signs in and trusts in one step even with new-device approval on", async () => {
   const on = runDevices(linked.env, "approval", "on");
   expect(on.code, on.output).toBe(0);
   const device = await createDevice();
@@ -122,9 +122,9 @@ test("开着「新设备需批准」扫码也一步登录并信任，设备列�
 
   expect(await connects(device)).toBe(200);
   const listed = runDevices(linked.env);
-  expect(listed.output).toMatch(/iPhone 17 Pro\s+手机\s+扫码添加/);
-  expect(listed.output).not.toContain("等待批准");
-  expect(listed.output).not.toContain("新设备，待确认");
+  expect(listed.output).toMatch(/iPhone 17 Pro\s+phone\s+QR code added/);
+  expect(listed.output).not.toContain("Waiting for approval");
+  expect(listed.output).not.toContain("New device, unconfirmed");
 });
 
 test("二维码只能用一次：第二台设备拿同一张 ticket 被拒，登录交接凭据也不能重放", async () => {

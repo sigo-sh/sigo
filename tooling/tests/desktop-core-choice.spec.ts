@@ -42,11 +42,12 @@ function companionPids(electron: ElectronApplication) {
 const terminalLink = (page: Page, name: string) => page.getByRole("link", { name, exact: true });
 const workbench = "sigo-local://workbench/";
 
-test("桌面换选 core 后工作台与托管 Companion 一起切换，重启后保留 @desktop", async ({ page }) => {
-  test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
+test("desktop core switch updates workbench and managed Companion and persists across restart @desktop", async ({
+  page,
+}) => {
+  test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "Requires a graphical session for Electron.");
   test.setTimeout(150_000);
   root = mkdtempSync("/tmp/hbcc-");
-  // 桌面的 XDG_RUNTIME_DIR 是 root：两个 core 的 socket 都放在 root/herdr-core 下，由本机扫描发现。
   mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
   const coreA = await startCore(join(root, "a"), "core-a", join(root, "herdr-core", "core-a.sock"));
   cores.push(coreA);
@@ -58,48 +59,44 @@ test("桌面换选 core 后工作台与托管 Companion 一起切换，重启后
   app = await launchDesktop(root, site.service.origin);
   let window = await app.firstWindow({ timeout: 10_000 });
 
-  // 没选过 core：本机扫描到两个，工作台两个 core 的终端都列出。
+  // No saved core choice yet: both scanned cores appear.
   await expect(terminalLink(window, "core-a")).toBeVisible();
   await expect(terminalLink(window, "core-b")).toBeVisible();
-  // 工作台不放 core 卡片：本机 core 在设置页「通用」里看和改。
-  await expect(window.getByRole("region", { name: "本机 core" })).toHaveCount(0);
+  // Workbench does not show core card; it lives in Settings -> General.
+  await expect(window.getByRole("region", { name: "Local core" })).toHaveCount(0);
   await window.goto(`${workbench}?settings=account`);
   await signInDesktop(app, window, site.service, github);
-  await expect(window.getByRole("button", { name: "退出登录" })).toBeVisible();
-  await expect(window.getByText("这台电脑还没挂到账号")).toHaveCount(0);
+  await expect(window.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(window.getByText("This computer is not linked to your account yet")).toHaveCount(0);
   await window.goto(`${workbench}?settings=general`);
-  const local = window.getByRole("region", { name: "本机 core" });
-  await expect(local).toContainText("已连上本机 herdr-core");
-  await expect(local).toContainText("2 个 core");
+  const local = window.getByRole("region", { name: "Local core" });
+  await expect(local).toContainText("Connected to local herdr-core");
+  await expect(local).toContainText("2 cores");
 
-  // 「更改」→ 选 core-b：主进程保存选择、通知 Companion 改用新 core（不重启进程）并重新载入工作台。
+  // Change -> pick core-b without restarting Companion.
   const [companionBefore] = await companionPids(app);
   expect(companionBefore).toBeDefined();
-  await local.getByRole("button", { name: "更改" }).click();
-  const picker = window.getByRole("dialog", { name: "选择 core" });
-  await expect(picker.getByRole("listitem", { name: "core-a" })).toContainText("个终端");
+  await local.getByRole("button", { name: "Change" }).click();
+  const picker = window.getByRole("dialog", { name: "Choose core" });
+  await expect(picker.getByRole("listitem", { name: "core-a" })).toContainText("terminal");
   await picker
     .getByRole("listitem", { name: "core-b" })
-    .getByRole("button", { name: "使用" })
+    .getByRole("button", { name: "Use" })
     .click();
-  // 主进程重新载入当前页（设置页），之后回工作台只列 core-b。
-  await expect(window.getByRole("region", { name: "本机 core" })).toContainText("core-b");
+  await expect(window.getByRole("region", { name: "Local core" })).toContainText("core-b");
   await window.goto(workbench);
   await expect(terminalLink(window, "core-b")).toBeVisible();
   await expect(terminalLink(window, "core-a")).toHaveCount(0);
-  // 换 core 不重启托管的 Companion：进程号不变。
   expect(await companionPids(app)).toEqual([companionBefore]);
 
-  // 同一账号在 Web 经中继打开这台电脑：托管的 Companion 也只给出 core-b。
+  // Same account in Web over relay only sees core-b.
   await routeGitHub(page, github);
-  // 读画面的钩子要在页面载入前装上（侧栏打开终端是页内导航）。
   const screen = await captureScreen(page);
-  // Web 端先按 SIGO-228 预置退出键校准，否则终端输入不接收按键。
   await seedTerminalKeyboardCalibration(page, site.webOrigin);
   await page.goto(site.entry);
-  await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
+  await page.getByRole("button", { name: "Continue with GitHub" }).click();
   const row = page.getByRole("listitem", { name: hostname() });
-  await expect(row).toContainText("在线", { timeout: 20_000 });
+  await expect(row).toContainText("Online", { timeout: 20_000 });
   await row.getByRole("link").click();
   await expect(terminalLink(page, "core-b")).toBeVisible({ timeout: 20_000 });
   await expect(terminalLink(page, "core-a")).toHaveCount(0);
@@ -127,21 +124,21 @@ test("桌面换选 core 后工作台与托管 Companion 一起切换，重启后
   await expect(terminalLink(window, "core-b")).toBeVisible();
   await expect(terminalLink(window, "core-a")).toHaveCount(0);
   await window.goto(`${workbench}?settings=general`);
-  await expect(window.getByRole("region", { name: "本机 core" })).toContainText("core-b");
+  await expect(window.getByRole("region", { name: "Local core" })).toContainText("core-b");
   await window.goto(workbench);
 
-  // 选中的 core 停了：不悄悄回到扫描结果，而是「连不上本机 core」，用「换一个 socket」改选 core-a。
+  // Stopping selected core enters "Can't reach local core" and allows switching to core-a.
   await coreB.stop();
   cores.splice(cores.indexOf(coreB), 1);
   await window.reload();
-  const lost = window.getByRole("region", { name: "连不上本机 core" });
-  await expect(lost.getByRole("alert")).toContainText("core-b.sock 没有响应");
+  const lost = window.getByRole("region", { name: "Can't reach local core" });
+  await expect(lost.getByRole("alert")).toContainText("core-b.sock is not responding");
   await expect(terminalLink(window, "core-a")).toHaveCount(0);
-  await lost.getByRole("button", { name: "换一个 socket" }).click();
+  await lost.getByRole("button", { name: "Use another socket" }).click();
   await window
-    .getByRole("dialog", { name: "选择 core" })
+    .getByRole("dialog", { name: "Choose core" })
     .getByRole("listitem", { name: "core-a" })
-    .getByRole("button", { name: "使用" })
+    .getByRole("button", { name: "Use" })
     .click();
   await expect(terminalLink(window, "core-a")).toBeVisible();
 });

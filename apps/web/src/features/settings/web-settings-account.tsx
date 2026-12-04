@@ -30,10 +30,12 @@ function AccountSection({ service }: { service: URL }) {
     return (
       <div className="flex flex-col items-start gap-2">
         <Alert variant="destructive">
-          <AlertDescription>读不到账号，请检查网络后重试。</AlertDescription>
+          <AlertDescription>
+            Could not load account. Check your network and try again.
+          </AlertDescription>
         </Alert>
         <Button type="button" variant="secondary" onClick={() => void account.refetch()}>
-          重试
+          Retry
         </Button>
       </div>
     );
@@ -42,14 +44,13 @@ function AccountSection({ service }: { service: URL }) {
     return (
       <Alert>
         <AlertDescription>
-          账号会话已失效。回到
-          <a href={serviceHome(service)}>我的电脑</a>
-          重新登录。
+          Account session expired. Return to <a href={serviceHome(service)}>My computers</a> to sign
+          in again.
         </AlertDescription>
       </Alert>
     );
   return (
-    <section aria-label="账号" className="flex flex-col gap-2">
+    <section aria-label="Account" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-3.5">
         <span
           aria-hidden="true"
@@ -59,10 +60,12 @@ function AccountSection({ service }: { service: URL }) {
         </span>
         <span className="flex min-w-50 flex-1 flex-col gap-0.5">
           <span className="text-title font-semibold">{session.user.name}</span>
-          <span className="text-body-sm text-fg-subtle">{session.user.email} · 端到端加密</span>
+          <span className="text-body-sm text-fg-subtle">
+            {session.user.email} · end-to-end encrypted
+          </span>
         </span>
         <a href={serviceHome(service)} className="text-body-sm">
-          我的电脑
+          My computers
         </a>
         <Button
           type="button"
@@ -71,12 +74,12 @@ function AccountSection({ service }: { service: URL }) {
           loading={leave.isPending}
           onClick={() => leave.mutate()}
         >
-          退出登录
+          Sign out
         </Button>
       </div>
       {leave.isError && (
         <Alert variant="destructive">
-          <AlertDescription>退出没有成功，请重试。</AlertDescription>
+          <AlertDescription>Failed to sign out. Please try again.</AlertDescription>
         </Alert>
       )}
     </section>
@@ -131,12 +134,12 @@ function ComputerSection() {
           size="small"
           className="self-start"
           loading={logout.isPending}
-          // 退出后工作台自己显示「已退出这台电脑」和「重新连接」：关掉设置回到那里。
+          // After signing out, the workbench shows the signed-out reconnect state; close settings.
           onClick={() =>
             logout.mutate(undefined, { onSuccess: () => void navigate(closeSettingsLink()) })
           }
         >
-          退出这台电脑
+          Sign out of this computer
         </Button>
       </div>
     );
@@ -144,7 +147,8 @@ function ComputerSection() {
     return (
       <Alert>
         <AlertDescription>
-          这台电脑在等待批准。在电脑上打开「账号与设备」，核对这台设备的短码后批准。
+          This computer is waiting for approval. Open Account and devices on the computer and match
+          this device's verification code to approve.
         </AlertDescription>
       </Alert>
     );
@@ -153,8 +157,8 @@ function ComputerSection() {
       <Alert variant="destructive">
         <AlertDescription>
           {result.reason === "approval_denied"
-            ? "电脑上拒绝了这个浏览器的访问请求。"
-            : "无法打开这台电脑：账号里没有它，或它已解除链接。"}
+            ? "The computer denied this browser's access request."
+            : "Can't open this computer: it is not on your account or has been unlinked."}
         </AlertDescription>
       </Alert>
     );
@@ -162,23 +166,25 @@ function ComputerSection() {
     return (
       <div className="flex flex-col items-start gap-2">
         <Alert variant="destructive">
-          <AlertDescription>连不上这台电脑，确认 Companion 和 core 在运行后重试。</AlertDescription>
+          <AlertDescription>
+            Could not reach this computer. Confirm Companion and core are running, then try again.
+          </AlertDescription>
         </Alert>
         <Button type="button" variant="secondary" onClick={() => void environment.refetch()}>
-          重试
+          Retry
         </Button>
       </div>
     );
   return (
     <div className="flex flex-col items-start gap-2">
-      <h2 className="m-0 text-title font-semibold">已退出这台电脑</h2>
+      <h2 className="m-0 text-title font-semibold">Signed out of this computer</h2>
       <Button
         type="button"
         variant="primary"
         loading={authorize.isPending}
         onClick={() => authorize.mutate()}
       >
-        重新连接
+        Reconnect
       </Button>
     </div>
   );
@@ -206,7 +212,7 @@ export function WebSettingsAccount({ service }: { service: URL }) {
       <AccountSection service={service} />
       <section aria-labelledby="web-devices-heading" className="flex flex-col gap-2.5">
         <h2 id="web-devices-heading" className="m-0 text-body font-semibold">
-          这台电脑
+          This computer
         </h2>
         <ThisComputer service={service} />
       </section>

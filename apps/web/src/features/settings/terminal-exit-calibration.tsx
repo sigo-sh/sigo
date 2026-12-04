@@ -70,15 +70,16 @@ export function TerminalExitCalibration({
     return () => clearTimeout(timer);
   }, [key, phase]);
   const status = {
-    waiting: "等待在此区域试按。",
+    waiting: "Waiting for a test press in this area.",
     missing: desktop
-      ? "未收到组合。可能已由系统或辅助技术处理。试按另一个组合，或取消校准。"
-      : "未收到组合。可能已由系统、浏览器或辅助技术处理。试按另一个组合，或取消。",
+      ? "No combination received. It may have been handled by the system or assistive technology. Try another combination, or cancel calibration."
+      : "No combination received. It may have been handled by the system, browser, or assistive technology. Try another combination, or cancel.",
     received: desktop
-      ? "已收到组合。确认系统和辅助技术未执行其他操作后再保存。"
-      : "已收到组合。确认浏览器、系统和辅助技术未执行其他操作后再保存。",
-    saving: "正在保存退出快捷键。",
-    "storage-error": saveError ?? "无法保存退出快捷键。检查本机设置存储后重试。",
+      ? "Combination received. Confirm that the system and assistive technology took no other action before saving."
+      : "Combination received. Confirm that the browser, system, and assistive technology took no other action before saving.",
+    saving: "Saving exit shortcut.",
+    "storage-error":
+      saveError ?? "Could not save exit shortcut. Check local settings storage and try again.",
   }[phase];
 
   async function save() {
@@ -88,11 +89,13 @@ export function TerminalExitCalibration({
       if (!capture.current?.isConnected) return false;
       const effective = current.terminalExit ?? (desktop ? DESKTOP_TERMINAL_EXIT : undefined);
       if (effective !== initialExit) {
-        setSaveError("退出快捷键已在另一处修改。请关闭后重新校准。");
+        setSaveError("Exit shortcut was changed elsewhere. Close and recalibrate.");
         return false;
       }
       if (desktop && findConflicts(readShortcutConfiguration(), current.bindings, key).length > 0) {
-        setSaveError("此组合与现有终端绑定冲突。请更换组合或先处理绑定。");
+        setSaveError(
+          "This combination conflicts with an existing terminal binding. Choose another combination or update the binding first.",
+        );
         return false;
       }
       setSaveError(undefined);
@@ -143,17 +146,17 @@ export function TerminalExitCalibration({
         }}
       >
         <DialogHeader>
-          <DialogTitle>校准退出快捷键</DialogTitle>
+          <DialogTitle>Calibrate exit shortcut</DialogTitle>
           <DialogDescription>
             {desktop
-              ? "在下方区域试按退出组合。保存后，新组合将替换当前退出快捷键。"
-              : "在下方区域试按退出组合。确认它可用后，输入时按它回到输出区。"}
+              ? "Press the exit combination in the area below. After saving, the new combination replaces the current exit shortcut."
+              : "Press the exit combination in the area below. Once confirmed, press it while typing to return to the output area."}
           </DialogDescription>
         </DialogHeader>
         <div
           ref={capture}
           role="region"
-          aria-label="试按退出组合"
+          aria-label="Test exit combination"
           tabIndex={0}
           className="grid min-h-13 place-items-center rounded-card border border-line bg-surface-card-dim focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
           onKeyDown={(event) => {
@@ -164,12 +167,12 @@ export function TerminalExitCalibration({
         </div>
         <p role="status" className="text-body-sm text-fg-muted">
           {conflicts.length > 0
-            ? `此组合与${conflicts.join("、")}的终端绑定冲突。请更换组合或先处理绑定。`
+            ? `This combination conflicts with terminal bindings for ${conflicts.join(", ")}. Choose another combination or update the binding first.`
             : status}
         </p>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={phase === "saving"} onClick={onClose}>
-            取消
+            Cancel
           </Button>
           {(desktop || phase !== "waiting") && (
             <Button
@@ -188,7 +191,7 @@ export function TerminalExitCalibration({
                 capture.current?.focus();
               }}
             >
-              试按另一个组合
+              Try another combination
             </Button>
           )}
           {(phase === "received" || phase === "saving" || phase === "storage-error") && (
@@ -199,7 +202,7 @@ export function TerminalExitCalibration({
               loading={phase === "saving"}
               onClick={() => void save()}
             >
-              保存退出快捷键
+              Save exit shortcut
             </Button>
           )}
         </DialogFooter>
@@ -214,6 +217,6 @@ function findConflicts(
   key: DesktopTerminalExit,
 ): string[] {
   return Array.from(configuration.resolveImport(bindings, key).issues).flatMap(([id, issue]) =>
-    issue.reason === "terminal-exit-reserved" ? [`「${SHORTCUT_ACTIONS[id][0]}」`] : [],
+    issue.reason === "terminal-exit-reserved" ? [`"${SHORTCUT_ACTIONS[id][0]}"`] : [],
   );
 }

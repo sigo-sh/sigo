@@ -71,24 +71,27 @@ function LoginItemSection() {
   return (
     <section aria-labelledby="startup-heading" className="flex flex-col gap-2.5">
       <h2 id="startup-heading" className="m-0 text-body font-semibold">
-        启动
+        Startup
       </h2>
       {loginItem.isPending && <Skeleton className="h-15.5 w-full" />}
       {loginItem.isError && (
         <Alert variant="destructive">
-          <AlertDescription>读不到开机启动设置。</AlertDescription>
+          <AlertDescription>Could not read launch-at-login setting.</AlertDescription>
         </Alert>
       )}
       {loginItem.data && (
         <div className="flex items-center gap-3.5 rounded-card border border-line px-4 py-3.5">
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-body-lg font-medium text-fg">开机时在后台启动 Sigo</span>
+            <span className="text-body-lg font-medium text-fg">
+              Start Sigo in the background at login
+            </span>
             <span className="text-body-sm text-fg-muted">
-              开机后不打开窗口，只在后台保持这台电脑在线，手机随时能连上。登录账号后默认开启。
+              Starts without opening a window so this computer stays online for your phone. Enabled
+              by default after signing in.
             </span>
           </span>
           <Switch
-            aria-label="开机时在后台启动 Sigo"
+            aria-label="Start Sigo in the background at login"
             checked={loginItem.data.openAtLogin}
             disabled={setLoginItem.isPending}
             onCheckedChange={(checked) => setLoginItem.mutate(checked)}
@@ -97,7 +100,7 @@ function LoginItemSection() {
       )}
       {setLoginItem.isError && (
         <Alert variant="destructive">
-          <AlertDescription>没有改成功，请重试。</AlertDescription>
+          <AlertDescription>Failed to update setting. Please try again.</AlertDescription>
         </Alert>
       )}
     </section>

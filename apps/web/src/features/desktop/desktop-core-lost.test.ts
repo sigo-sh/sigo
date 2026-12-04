@@ -4,8 +4,8 @@ import { describe, expect, test } from "vitest";
 import { mergeDiagnosticLogs } from "../environment/use-local-environment.ts";
 import { formatCoreLogSummary } from "./desktop-core-lost.tsx";
 
-describe("连接日志合并与客户端壳格式化（Spec A2 / Standards H3）", () => {
-  test("按时间合并 Companion 日志与桌面主进程 Companion/TerminalHost 诊断日志", () => {
+describe("diagnostic log merging and shell formatting (Spec A2 / Standards H3)", () => {
+  test("merges Companion logs with desktop Companion/TerminalHost diagnostic entries by timestamp", () => {
     const companionEntries: CoreLogEntry[] = [
       {
         at: 1_000,
@@ -57,8 +57,8 @@ describe("连接日志合并与客户端壳格式化（Spec A2 / Standards H3）
       [2_500, "companion"],
       [3_000, "local_core"],
     ]);
-    expect(formatCoreLogSummary(merged[1]!)).toBe("终端 Host 断流 · 第 1 次重试");
-    expect(formatCoreLogSummary(merged[2]!)).toBe("Companion 退出 · 第 1 次重试");
-    expect(formatCoreLogSummary(merged[3]!)).toBe("/tmp/core/default.sock · 超时 · 第 2 次重试");
+    expect(formatCoreLogSummary(merged[1]!)).toBe("Terminal Host disconnected · Retry #1");
+    expect(formatCoreLogSummary(merged[2]!)).toBe("Companion exited · Retry #1");
+    expect(formatCoreLogSummary(merged[3]!)).toBe("/tmp/core/default.sock · Timed out · Retry #2");
   });
 });

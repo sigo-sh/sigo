@@ -52,7 +52,7 @@ async function openConfirmation(page: Page, cli: ReturnType<typeof runLogin>) {
 
 test.setTimeout(60_000);
 
-test("未登录时先用 GitHub 登录，确认短码后 CLI 把这台电脑挂到账号，「我的电脑」显示离线", async ({
+test("signing in via GitHub then confirming the device code links the computer and lists it offline", async ({
   page,
 }) => {
   const github = fakeGitHub();
@@ -61,34 +61,38 @@ test("未登录时先用 GitHub 登录，确认短码后 CLI 把这台电脑挂�
   const cli = startLogin(site.service.origin);
   const code = await openConfirmation(page, cli);
 
-  await expect(page.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
-  await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to Sigo" })).toBeVisible();
+  await page.getByRole("button", { name: "Continue with GitHub" }).click();
 
-  await expect(page.getByRole("heading", { name: "确认登录这台电脑" })).toBeVisible();
-  // 登录完成后回到确认页原地址，短码仍在地址里。
+  await expect(
+    page.getByRole("heading", { name: "Confirm sign-in for this computer" }),
+  ).toBeVisible();
+  // Returns to the original confirmation URL with the device code intact.
   expect(new URL(page.url()).pathname).toBe("/device");
-  await expect(page.getByLabel("短码")).toHaveText(code);
+  await expect(page.getByLabel("Device code")).toHaveText(code);
   await expect(page.getByRole("main")).toContainText("Ada Lovelace");
-  await page.getByRole("button", { name: "确认登录" }).click();
-  await expect(page.getByRole("heading", { name: "已确认" })).toBeVisible();
+  await page.getByRole("button", { name: "Confirm sign-in" }).click();
+  await expect(page.getByRole("heading", { name: "Confirmed" })).toBeVisible();
 
   const result = await cli.exit;
   expect(result.code, result.output).toBe(0);
-  expect(result.output).toContain("这台电脑已挂到账号 Ada Lovelace");
+  expect(result.output).toContain("This computer is linked to account Ada Lovelace");
 
-  await page.getByRole("link", { name: "查看我的电脑" }).click();
-  await expect(page.getByRole("heading", { name: "我的电脑" })).toBeVisible();
-  const list = page.getByRole("list", { name: "电脑列表" });
+  await page.getByRole("link", { name: "View my computers" }).click();
+  await expect(page.getByRole("heading", { name: "My computers" })).toBeVisible();
+  const list = page.getByRole("list", { name: "Computers" });
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list.getByRole("listitem")).toContainText(hostname());
-  await expect(list.getByRole("listitem")).toContainText("离线");
-  await expect(page.getByText("电脑 1 / 3 台")).toBeVisible();
-  // 「查看我的电脑」回到 `/`，地址里不再带短码，刷新不会再回到确认页。
+  await expect(list.getByRole("listitem")).toContainText("Offline");
+  await expect(page.getByText("1 / 3 computers")).toBeVisible();
+  // "View my computers" navigates back to `/` without user_code.
   expect(new URL(page.url()).pathname).toBe("/");
   expect(new URL(page.url()).searchParams.has("user_code")).toBe(false);
 });
 
-test("电脑配额已满时确认页提前提示，确认后 CLI 明确说明没有挂上", async ({ page }) => {
+test("reaching the computer quota warns on confirmation and CLI reports it was not linked", async ({
+  page,
+}) => {
   site = await startAccountSite({ bindings: { SIGO_ENVIRONMENT_QUOTA: "1" } });
   const d1 = await site.service.d1();
   const account = await createTestAccount(d1, { name: "grace" });
@@ -102,29 +106,29 @@ test("电脑配额已满时确认页提前提示，确认后 CLI 明确说明没
   const cli = startLogin(site.service.origin);
   await openConfirmation(page, cli);
 
-  await expect(page.getByRole("alert")).toContainText("电脑已达上限（1 / 1 台）");
-  await page.getByRole("button", { name: "确认登录" }).click();
+  await expect(page.getByRole("alert")).toContainText("Computer limit reached (1 / 1)");
+  await page.getByRole("button", { name: "Confirm sign-in" }).click();
   const result = await cli.exit;
   expect(result.code, result.output).toBe(1);
-  expect(result.output).toContain("账号 grace 的电脑已达上限（1 / 1 台），这台电脑没有挂上");
+  expect(result.output).toContain("Account grace has reached its computer limit (1 / 1)");
 
-  await page.getByRole("link", { name: "查看我的电脑" }).click();
-  await expect(page.getByRole("list", { name: "电脑列表" }).getByRole("listitem")).toHaveText(
+  await page.getByRole("link", { name: "View my computers" }).click();
+  await expect(page.getByRole("list", { name: "Computers" }).getByRole("listitem")).toHaveText(
     /home-mini/,
   );
-  await expect(page.getByRole("alert")).toContainText("电脑已达上限（1 / 1 台）");
+  await expect(page.getByRole("alert")).toContainText("Computer limit reached (1 / 1)");
 });
 
-test("在确认页拒绝后 CLI 提示已拒绝并退出", async ({ page }) => {
+test("denying on the confirmation page causes CLI to report denial and exit", async ({ page }) => {
   site = await startAccountSite();
   const account = await createTestAccount(await site.service.d1());
   await signInAs(page, site.service, account.sessionToken);
   const cli = startLogin(site.service.origin);
   await openConfirmation(page, cli);
 
-  await page.getByRole("button", { name: "不是我，拒绝" }).click();
-  await expect(page.getByRole("heading", { name: "已拒绝" })).toBeVisible();
+  await page.getByRole("button", { name: "Not me, deny" }).click();
+  await expect(page.getByRole("heading", { name: "Denied" })).toBeVisible();
   const result = await cli.exit;
   expect(result.code, result.output).toBe(1);
-  expect(result.output).toContain("登录已被拒绝");
+  expect(result.output).toContain("Sign-in was denied");
 });

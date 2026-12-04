@@ -5,7 +5,7 @@ import { getKeyboardLayout } from "../workbench/keyboard-layout.ts";
 import { startShortcuts, useShortcut } from "../workbench/shortcuts.ts";
 import { ShortcutDiagnostic } from "./shortcut-diagnostic.tsx";
 
-test("主动试按只显示当前一次结果，失焦清空且不保存", () => {
+test("active shortcut test displays only the current press, clears on blur, and does not save", () => {
   const stop = startShortcuts(undefined);
   const before = JSON.stringify(
     Object.keys(localStorage)
@@ -14,20 +14,20 @@ test("主动试按只显示当前一次结果，失焦清空且不保存", () =>
   );
   try {
     render(<ShortcutDiagnostic />);
-    fireEvent.click(screen.getByRole("button", { name: "试按快捷键" }));
-    const area = screen.getByRole("button", { name: "试按区域" });
+    fireEvent.click(screen.getByRole("button", { name: "Test shortcut" }));
+    const area = screen.getByRole("button", { name: "Test area" });
     expect(area).toHaveFocus();
     fireEvent.keyDown(area, { key: "F", code: "KeyF", ctrlKey: true, shiftKey: true });
     expect(screen.getByRole("status")).toHaveTextContent("Search terminal");
-    expect(screen.getByRole("status")).toHaveTextContent("当前不可用");
-    act(() => screen.getByRole("button", { name: "关闭试按" }).focus());
+    expect(screen.getByRole("status")).toHaveTextContent("Unavailable now");
+    act(() => screen.getByRole("button", { name: "Close test" }).focus());
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     act(() => area.focus());
     fireEvent.keyDown(area, { key: "x", code: "KeyX" });
-    expect(screen.getByRole("status")).toHaveTextContent("普通字符");
+    expect(screen.getByRole("status")).toHaveTextContent("Ordinary character");
     expect(screen.getByRole("status")).not.toHaveTextContent("x");
-    fireEvent.click(screen.getByRole("button", { name: "关闭试按" }));
-    expect(screen.getByRole("button", { name: "试按快捷键" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Close test" }));
+    expect(screen.getByRole("button", { name: "Test shortcut" })).toHaveFocus();
     expect(
       JSON.stringify(
         Object.keys(localStorage)
@@ -40,7 +40,7 @@ test("主动试按只显示当前一次结果，失焦清空且不保存", () =>
   }
 });
 
-test("桌面可信布局的 Command+B 只读识别侧栏动作", async () => {
+test("desktop trusted layout identifies Command+B sidebar action without executing it", async () => {
   const userAgent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Macintosh");
   const source = new EventTarget();
   Object.defineProperty(source, "getLayoutMap", {
@@ -61,16 +61,16 @@ test("桌面可信布局的 Command+B 只读识别侧栏动作", async () => {
   try {
     render(<ShortcutDiagnostic />);
     await waitFor(() => expect(getKeyboardLayout()?.get("KeyB")).toBe("b"));
-    fireEvent.click(screen.getByRole("button", { name: "试按快捷键" }));
-    fireEvent.change(screen.getByLabelText("预览上下文"), { target: { value: "workbench" } });
-    const area = screen.getByRole("button", { name: "试按区域" });
+    fireEvent.click(screen.getByRole("button", { name: "Test shortcut" }));
+    fireEvent.change(screen.getByLabelText("Preview context"), { target: { value: "workbench" } });
+    const area = screen.getByRole("button", { name: "Test area" });
     area.focus();
     fireEvent.keyDown(area, { key: "b", code: "KeyB", metaKey: true });
     expect(screen.getByRole("status")).toHaveTextContent("Collapse sidebar");
-    expect(screen.getByRole("status")).toHaveTextContent("当前不可用");
+    expect(screen.getByRole("status")).toHaveTextContent("Unavailable now");
     fireEvent.keyDown(area, { key: "{", code: "BracketLeft", metaKey: true, shiftKey: true });
     expect(screen.getByRole("status")).toHaveTextContent("Previous tab");
-    expect(screen.getByRole("status")).toHaveTextContent("当前不可用");
+    expect(screen.getByRole("status")).toHaveTextContent("Unavailable now");
     fireEvent.keyDown(area, { key: "Tab", code: "Tab", ctrlKey: true });
     expect(screen.getByRole("status")).toHaveTextContent("Next tab");
   } finally {
@@ -80,7 +80,7 @@ test("桌面可信布局的 Command+B 只读识别侧栏动作", async () => {
   }
 });
 
-test("Web 页面查找在工作台归浏览器，在终端归可执行应用动作", () => {
+test("web find-in-page belongs to browser in workbench/output and to app in terminal input", () => {
   const userAgent = vi
     .spyOn(navigator, "userAgent", "get")
     .mockReturnValue("Mozilla/5.0 Macintosh Chrome/130.0");
@@ -92,20 +92,20 @@ test("Web 页面查找在工作台归浏览器，在终端归可执行应用动�
   }
   try {
     render(<Screen />);
-    fireEvent.click(screen.getByRole("button", { name: "试按快捷键" }));
-    const area = screen.getByRole("button", { name: "试按区域" });
+    fireEvent.click(screen.getByRole("button", { name: "Test shortcut" }));
+    const area = screen.getByRole("button", { name: "Test area" });
     fireEvent.keyDown(area, { key: "f", code: "KeyF", metaKey: true });
-    expect(screen.getByRole("status")).toHaveTextContent("应用：Search terminal");
-    expect(screen.getByRole("status")).toHaveTextContent("当前可执行");
-    fireEvent.change(screen.getByLabelText("预览上下文"), { target: { value: "workbench" } });
+    expect(screen.getByRole("status")).toHaveTextContent("App: Search terminal");
+    expect(screen.getByRole("status")).toHaveTextContent("Available now");
+    fireEvent.change(screen.getByLabelText("Preview context"), { target: { value: "workbench" } });
     act(() => area.focus());
     fireEvent.keyDown(area, { key: "f", code: "KeyF", metaKey: true });
-    expect(screen.getByRole("status")).toHaveTextContent("宿主：浏览器页面查找");
+    expect(screen.getByRole("status")).toHaveTextContent("Host: browser Find in page");
     expect(search).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText("预览上下文"), { target: { value: "output" } });
+    fireEvent.change(screen.getByLabelText("Preview context"), { target: { value: "output" } });
     act(() => area.focus());
     fireEvent.keyDown(area, { key: "f", code: "KeyF", metaKey: true });
-    expect(screen.getByRole("status")).toHaveTextContent("宿主：浏览器页面查找");
+    expect(screen.getByRole("status")).toHaveTextContent("Host: browser Find in page");
     expect(search).not.toHaveBeenCalled();
   } finally {
     stop();
@@ -113,31 +113,33 @@ test("Web 页面查找在工作台归浏览器，在终端归可执行应用动�
   }
 });
 
-test("Chromium 拆分不可用时不推断终端输入已交给浏览器", () => {
+test("unavailable Chromium split does not infer browser ownership in terminal input", () => {
   const userAgent = vi
     .spyOn(navigator, "userAgent", "get")
     .mockReturnValue("Mozilla/5.0 Windows Chrome/130.0");
   const stop = startShortcuts(undefined);
   try {
     render(<ShortcutDiagnostic />);
-    fireEvent.click(screen.getByRole("button", { name: "试按快捷键" }));
-    const area = screen.getByRole("button", { name: "试按区域" });
+    fireEvent.click(screen.getByRole("button", { name: "Test shortcut" }));
+    const area = screen.getByRole("button", { name: "Test area" });
     const chord = { key: "O", code: "KeyO", ctrlKey: true, shiftKey: true };
     fireEvent.keyDown(area, chord);
-    expect(screen.getByRole("status")).toHaveTextContent("应用：Split right");
-    expect(screen.getByRole("status")).toHaveTextContent("当前不可用；未消费，后续归属未确认");
-    expect(screen.getByRole("status")).not.toHaveTextContent("书签管理器");
-    fireEvent.change(screen.getByLabelText("预览上下文"), { target: { value: "workbench" } });
+    expect(screen.getByRole("status")).toHaveTextContent("App: Split right");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Unavailable now; not consumed, downstream owner unconfirmed",
+    );
+    expect(screen.getByRole("status")).not.toHaveTextContent("Bookmark Manager");
+    fireEvent.change(screen.getByLabelText("Preview context"), { target: { value: "workbench" } });
     act(() => area.focus());
     fireEvent.keyDown(area, chord);
-    expect(screen.getByRole("status")).toHaveTextContent("宿主：浏览器书签管理器");
+    expect(screen.getByRole("status")).toHaveTextContent("Host: browser Bookmark Manager");
   } finally {
     stop();
     userAgent.mockRestore();
   }
 });
 
-test("Web 输出诊断不把终端输入专用的放行规则报成程序处理", () => {
+test("web output diagnostic does not report terminal-input pass-through rules as passed to terminal", () => {
   const userAgent = vi
     .spyOn(navigator, "userAgent", "get")
     .mockReturnValue("Mozilla/5.0 Macintosh Chrome/130.0");
@@ -163,15 +165,17 @@ test("Web 输出诊断不把终端输入专用的放行规则报成程序处理"
   const stop = startShortcuts(undefined);
   try {
     render(<ShortcutDiagnostic />);
-    fireEvent.click(screen.getByRole("button", { name: "试按快捷键" }));
-    const area = screen.getByRole("button", { name: "试按区域" });
+    fireEvent.click(screen.getByRole("button", { name: "Test shortcut" }));
+    const area = screen.getByRole("button", { name: "Test area" });
     const chord = { key: "F8", code: "F8", ctrlKey: true, shiftKey: true };
     fireEvent.keyDown(area, chord);
-    expect(screen.getByRole("status")).toHaveTextContent("终端输入 · 交给终端");
-    fireEvent.change(screen.getByLabelText("预览上下文"), { target: { value: "output" } });
+    expect(screen.getByRole("status")).toHaveTextContent("Terminal input · Passed to terminal");
+    fireEvent.change(screen.getByLabelText("Preview context"), { target: { value: "output" } });
     act(() => area.focus());
     fireEvent.keyDown(area, chord);
-    expect(screen.getByRole("status")).toHaveTextContent("终端输出 · 未匹配，归属未确认");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Terminal output · Unmatched; owner unconfirmed",
+    );
   } finally {
     stop();
     if (previous === null) localStorage.removeItem(key);

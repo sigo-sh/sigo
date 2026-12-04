@@ -8,8 +8,7 @@ import { Button } from "../../ui/index.ts";
 const SHORT_ID = 12;
 
 function day(at: number) {
-  const date = new Date(at);
-  return `${date.getMonth() + 1} 月 ${date.getDate()} 日`;
+  return new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
 export function RevokedDevices({
@@ -24,11 +23,12 @@ export function RevokedDevices({
   if (devices.length === 0) return null;
   return (
     <section
-      aria-label="已撤销或拒绝的设备"
+      aria-label="Revoked or denied devices"
       className="flex flex-col border-t border-line px-4 py-3.5"
     >
       <p className="m-0 text-body-sm text-fg-muted">
-        已撤销或拒绝（{devices.length} 台），账号不能让它们再接入；误操作时解除撤销。
+        Revoked or denied ({devices.length}). Your account cannot authorize them again; restore if
+        revoked by mistake.
       </p>
       <ul className="m-0 list-none p-0">
         {devices.map(({ id, revokedAt }) => (
@@ -39,7 +39,7 @@ export function RevokedDevices({
           >
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="truncate font-mono text-body">{id.slice(0, SHORT_ID)}</span>
-              <span className="text-body-sm text-fg-muted">{day(revokedAt)}撤销</span>
+              <span className="text-body-sm text-fg-muted">Revoked {day(revokedAt)}</span>
             </span>
             <Button
               type="button"
@@ -48,7 +48,7 @@ export function RevokedDevices({
               disabled={pending}
               onClick={() => onRestore(id)}
             >
-              解除撤销
+              Restore
             </Button>
           </li>
         ))}

@@ -38,17 +38,17 @@ async function environmentLinks(site: AccountSite) {
   return results;
 }
 
-test("sigo login 挂好的电脑在桌面显示「已挂到账号，桌面未登录」，桌面登录同一账号后仍只有一条链接 @desktop", async ({
+test("computer linked via sigo login shows signed-out notice on desktop and keeps a single link after signing in @desktop", async ({
   page,
 }) => {
-  test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
+  test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "Requires a graphical session for Electron.");
   test.setTimeout(120_000);
   root = mkdtempSync("/tmp/hbdl-");
   const github = fakeGitHub();
   site = await startAccountSite({ github });
   const { service } = site;
 
-  // 命令行挂到账号：设备码在 Web 确认页用同一 GitHub 账号批准。
+  // Link via CLI and approve device code in Web.
   await routeGitHub(page, github);
   login = runLogin({
     ...process.env,
@@ -57,40 +57,42 @@ test("sigo login 挂好的电脑在桌面显示「已挂到账号，桌面未登
     SIGO_SERVICE_ORIGIN: service.origin.origin,
   });
   await page.goto((await login.verification).href);
-  await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
-  await page.getByRole("button", { name: "确认登录" }).click();
+  await page.getByRole("button", { name: "Continue with GitHub" }).click();
+  await page.getByRole("button", { name: "Confirm sign-in" }).click();
   const result = await login.exit;
   expect(result.code, result.output).toBe(0);
   const linked = await environmentLinks(site);
   expect(linked).toHaveLength(1);
 
-  // 起桌面（同一个状态目录），进入「账号与设备」。
+  // Launch desktop with same state dir and open Account and devices.
   app = await launchDesktop(root, service.origin);
   const window = await app.firstWindow({ timeout: 10_000 });
   await window.goto(new URL("/?settings=account", window.url()).href);
-  const account = window.getByRole("region", { name: "账号" });
-  await expect(account).toContainText("已挂到账号，桌面未登录");
+  const account = window.getByRole("region", { name: "Account" });
+  await expect(account).toContainText("Linked to account; desktop signed out");
   await expect(account).toContainText(service.origin.host);
-  await expect(account.getByRole("button", { name: "使用 GitHub 继续" })).toBeVisible();
+  await expect(account.getByRole("button", { name: "Continue with GitHub" })).toBeVisible();
 
-  // 桌面没登录，托管的 Companion 仍按账号链接接入中继：Web「我的电脑」里这台电脑在线。
-  await page.getByRole("link", { name: "查看我的电脑" }).click();
-  const computers = page.getByRole("list", { name: "电脑列表" });
+  // Companion still connects to relay while desktop is signed out.
+  await page.getByRole("link", { name: "View my computers" }).click();
+  const computers = page.getByRole("list", { name: "Computers" });
   await expect(computers.getByRole("listitem")).toHaveCount(1);
   await expect(computers.getByRole("listitem")).toContainText(hostname());
-  await expect(computers.getByRole("listitem")).toContainText(/在线 · \d+ ms/, { timeout: 20_000 });
-  await expect(page.getByText("电脑 1 / 3 台")).toBeVisible();
+  await expect(computers.getByRole("listitem")).toContainText(/Online · \d+ ms/, {
+    timeout: 20_000,
+  });
+  await expect(page.getByText("1 / 3 computers")).toBeVisible();
 
-  // 桌面登录同一账号：变为已登录，沿用原链接，没有第二条，配额计数不变。
+  // Signing in on desktop reuses the existing link without duplicating quota usage.
   await signInDesktop(app, window, service, github);
   await expect(account).toContainText("Ada Lovelace");
-  await expect(account).not.toContainText("已挂到账号，桌面未登录");
+  await expect(account).not.toContainText("Linked to account; desktop signed out");
   await expect(account.getByRole("alert")).toHaveCount(0);
-  const mine = window.getByRole("list").filter({ hasText: "这台电脑" });
+  const mine = window.getByRole("list").filter({ hasText: "This computer" });
   await expect(mine.getByRole("listitem")).toHaveCount(1);
-  await expect(window.getByText("1 / 3 台")).toBeVisible();
+  await expect(window.getByText("1 / 3 computers")).toBeVisible();
   expect(await environmentLinks(site)).toEqual(linked);
   await page.reload();
   await expect(computers.getByRole("listitem")).toHaveCount(1);
-  await expect(page.getByText("电脑 1 / 3 台")).toBeVisible();
+  await expect(page.getByText("1 / 3 computers")).toBeVisible();
 });

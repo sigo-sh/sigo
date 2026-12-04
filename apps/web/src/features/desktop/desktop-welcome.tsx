@@ -62,15 +62,16 @@ function CoreStep() {
   const core = useLocalCore();
   const reachable = core.data?.current.state === "reachable";
   return (
-    <Step done={reachable} index={1} label="本机 core">
+    <Step done={reachable} index={1} label="Local core">
       {core.isPending && <Skeleton className="h-15.5 w-full" />}
       {reachable && <DesktopCoreCard />}
       {(core.isError || (core.data && !reachable)) && (
-        <section aria-label="本机 core" className="flex flex-col gap-2 text-body">
-          <h2 className="m-0 text-body-lg font-semibold">还没找到本机 herdr-core</h2>
+        <section aria-label="Local core" className="flex flex-col gap-2 text-body">
+          <h2 className="m-0 text-body-lg font-semibold">No local herdr-core found yet</h2>
           <p className="m-0 text-fg-muted">
-            Sigo 在 herdr-core 里看终端。先在终端里运行 <code>hc server start</code>
-            ，再点「重新查找」。也可以先进工作台，core 启动后会自动连上。
+            Sigo views terminals through herdr-core. Run <code>hc server start</code> in a terminal,
+            then click "Scan again". You can also open the workbench now—it connects automatically
+            once core starts.
           </p>
           <span>
             <Button
@@ -80,7 +81,7 @@ function CoreStep() {
               disabled={core.isFetching}
               onClick={() => void core.refetch()}
             >
-              重新查找
+              Scan again
             </Button>
           </span>
         </section>
@@ -108,62 +109,69 @@ function BrowserAccountStep({ service }: { service: URL | undefined }) {
   const location = useLocation();
   const account = session.data;
   return (
-    <Step done={Boolean(account)} index={2} last label="登录">
+    <Step done={Boolean(account)} index={2} last label="Sign in">
       {service && session.isPending && <Skeleton className="h-20 w-full" />}
       {service && account && (
-        <section aria-label="账号" className="flex flex-col gap-2 text-body">
-          <span className="text-body-lg font-semibold">已登录 {account.user.email}</span>
+        <section aria-label="Account" className="flex flex-col gap-2 text-body">
+          <span className="text-body-lg font-semibold">Signed in as {account.user.email}</span>
           <LocalAccountLink service={service} />
         </section>
       )}
       {service && account === null && (
-        <section aria-label="账号" className="flex flex-col items-start gap-2 text-body">
+        <section aria-label="Account" className="flex flex-col items-start gap-2 text-body">
           <span className="text-fg-muted">
-            登录后把这台电脑挂到账号，手机和别处的浏览器就能经中继打开它。
+            Sign in and link this computer to your account so your phone and other browsers can open
+            it through the Relay.
           </span>
           <Button
             type="button"
             variant="secondary"
             onClick={() => void navigate({ to: "/login", search: { redirect: location.href } })}
           >
-            登录
+            Sign in
           </Button>
         </section>
       )}
       {(!service || session.isError) && (
-        <p className="m-0 text-fg-muted">账号服务暂不可用，可以先只在这台电脑上用。</p>
+        <p className="m-0 text-fg-muted">
+          Account service is temporarily unavailable. You can use Sigo on this computer only for
+          now.
+        </p>
       )}
       <span className="flex items-start gap-2 text-body-sm text-fg-subtle">
         <Lock aria-hidden="true" className="mt-0.5 size-3.5 flex-none" />
-        终端内容端到端加密，中继只转发密文。
+        Terminal content is end-to-end encrypted; the Relay only forwards ciphertext.
       </span>
     </Step>
   );
 }
 
-/** 第 2 步（桌面）：登录，让手机也能用；已登录时显示账号与这台电脑的挂靠结果。 */
+/** Step 2 (desktop): sign in to use on your phone too, or show linked account status. */
 function AccountStep() {
   const account = useDesktopAccount();
   const state = account.data;
   const signedIn = state?.kind === "signed_in";
   return (
-    <Step done={signedIn} index={2} last label="登录">
+    <Step done={signedIn} index={2} last label="Sign in">
       {account.isPending && <Skeleton className="h-20 w-full" />}
       {(state?.kind === "signed_out" || state?.kind === "signing_in") && (
         <DesktopSignIn state={state} />
       )}
       {state?.kind === "signed_in" && (
-        <section aria-label="账号" className="flex flex-col gap-1 text-body">
-          <span className="text-body-lg font-semibold">已登录 {state.account.email}</span>
+        <section aria-label="Account" className="flex flex-col gap-1 text-body">
+          <span className="text-body-lg font-semibold">Signed in as {state.account.email}</span>
           <span className="text-fg-muted">{linkText(state)}</span>
         </section>
       )}
       {(account.isError || state?.kind === "unavailable") && (
-        <p className="m-0 text-fg-muted">账号服务暂不可用，可以先只在这台电脑上用。</p>
+        <p className="m-0 text-fg-muted">
+          Account service is temporarily unavailable. You can use Sigo on this computer only for
+          now.
+        </p>
       )}
       <span className="flex items-start gap-2 text-body-sm text-fg-subtle">
         <Lock aria-hidden="true" className="mt-0.5 size-3.5 flex-none" />
-        终端内容端到端加密，中继只转发密文。
+        Terminal content is end-to-end encrypted; the Relay only forwards ciphertext.
       </span>
     </Step>
   );
@@ -178,7 +186,7 @@ export function DesktopWelcome() {
   const browserSignedIn = Boolean(browserAccount);
   return (
     <div className="min-h-dvh text-body">
-      {/* 窗口没有系统标题栏时，顶部 44px 留作拖动区（样式只在 macOS 桌面生效）。 */}
+      {/* Top 44px drag region when frameless (macOS desktop only). */}
       <div className="window-drag" aria-hidden="true" />
       <main
         data-layout="welcome"
@@ -188,17 +196,19 @@ export function DesktopWelcome() {
         <div className="flex flex-col gap-2.5 [&_svg]:size-9">
           <SigoMark />
           <h1 id="welcome-heading" className="m-0 mt-2 text-headline font-semibold">
-            欢迎使用 Sigo
+            Welcome to Sigo
           </h1>
-          <p className="m-0 text-body-lg text-fg-muted">在这台电脑上看终端，离开时用手机接着回。</p>
+          <p className="m-0 text-body-lg text-fg-muted">
+            View terminals on this computer, and pick up from your phone when you leave.
+          </p>
         </div>
-        <ol aria-label="开始使用" className="m-0 flex list-none flex-col p-0">
+        <ol aria-label="Get started" className="m-0 flex list-none flex-col p-0">
           <CoreStep />
           {host ? <AccountStep /> : <BrowserAccountStep service={service} />}
         </ol>
         {complete.isError && (
           <Alert variant="destructive">
-            <AlertDescription>没有记下，请重试。</AlertDescription>
+            <AlertDescription>Could not save. Please try again.</AlertDescription>
           </Alert>
         )}
         <div className="flex items-center justify-between gap-4 border-t border-line-hair pt-4 text-body-sm">
@@ -209,7 +219,7 @@ export function DesktopWelcome() {
               disabled={complete.isPending}
               onClick={() => complete.mutate()}
             >
-              进入工作台
+              Open workbench
             </Button>
           ) : (
             <Button
@@ -220,12 +230,12 @@ export function DesktopWelcome() {
               disabled={complete.isPending}
               onClick={() => complete.mutate()}
             >
-              暂不登录，只在这台电脑上用
+              Not now, use on this computer only
             </Button>
           )}
           {signedIn && (
             <span className="text-fg-subtle">
-              服务器 · {officialService?.host === signedIn.server ? "官方" : signedIn.server}
+              Server · {officialService?.host === signedIn.server ? "Official" : signedIn.server}
             </span>
           )}
         </div>

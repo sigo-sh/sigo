@@ -7,7 +7,7 @@ function browserName(userAgent: string) {
   if (/Firefox\/|FxiOS\//.test(userAgent)) return "Firefox";
   if (/Chrome\/|CriOS\//.test(userAgent)) return "Chrome";
   if (/Safari\//.test(userAgent)) return "Safari";
-  return "浏览器";
+  return "Browser";
 }
 
 function systemName(userAgent: string) {

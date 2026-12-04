@@ -124,9 +124,12 @@ export function inspectKeyboardBackup(
 }
 
 export const keyboardPreferenceSaveError = {
-  changed: "键盘设置已在另一处修改。请关闭后重新打开并核对当前设置。",
-  invalid: "键盘设置无法保存。请核对配置后重试。",
-  "preview-changed": "键盘布局或可用能力已变。请重新打开并核对导入预览。",
-  unavailable: "无法写入本机设置。请确认存储可用后重试。",
-  uncoordinated: "当前宿主无法协调多个窗口的保存。当前设置已保留。",
+  changed:
+    "Keyboard settings were changed elsewhere. Close, reopen, and verify your current settings.",
+  invalid: "Keyboard settings could not be saved. Check the configuration and try again.",
+  "preview-changed":
+    "Keyboard layout or capabilities changed. Reopen and verify the import preview.",
+  unavailable: "Could not write local settings. Confirm storage is available and try again.",
+  uncoordinated:
+    "The current host cannot coordinate saves across multiple windows. Current settings were kept.",
 };

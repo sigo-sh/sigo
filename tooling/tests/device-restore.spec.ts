@@ -102,7 +102,7 @@ test("旧版本机配对的数据在启动时清掉：配对表、那样加入�
   } finally {
     db.close();
   }
-  expect(runDevices(linked.env).output).toContain("还没有设备能访问这台电脑");
+  expect(runDevices(linked.env).output).toContain("No devices can access this computer yet.");
 });
 
 test("撤销后账号代签被拒；本机 restore 解除后可再经账号接入", async () => {
@@ -115,20 +115,20 @@ test("撤销后账号代签被拒；本机 restore 解除后可再经账号接�
   expect(refused.body).toEqual({ error: "device_revoked" });
 
   const listed = runDevices(linked.env);
-  expect(listed.output).toContain("已撤销或拒绝（1 台）");
-  expect(listed.output).toMatch(new RegExp(`^\\s+${id}\\s+.*撤销$`, "m"));
+  expect(listed.output).toContain("Revoked or denied (1)");
+  expect(listed.output).toMatch(new RegExp(`^\\s+${id}\\s+Revoked `, "m"));
 
   expect(runDevices(linked.env, "restore", "ffffffff").code).toBe(1);
   const restored = runDevices(linked.env, "restore", id.slice(0, 8));
   expect(restored.code, restored.output).toBe(0);
-  expect(restored.output).toContain(`已解除撤销 ${id}`);
-  expect(runDevices(linked.env).output).not.toContain("已撤销或拒绝");
+  expect(restored.output).toContain(`Restored ${id}`);
+  expect(runDevices(linked.env).output).not.toContain("Revoked or denied");
   // 撤销记录已经删掉，再解除一次找不到。
   expect(runDevices(linked.env, "restore", id).code).toBe(1);
 
   const rejoined = await requestAccess(phone);
   expect(rejoined.status).toBe(200);
-  expect(runDevices(linked.env).output).toMatch(new RegExp(`^\\s+${id}\\s+Pixel 8\\s+手机`, "m"));
+  expect(runDevices(linked.env).output).toMatch(new RegExp(`^\\s+${id}\\s+Pixel 8\\s+phone`, "m"));
 });
 
 test("「新设备需批准」时，被拒绝的设备解除后仍要核对码、经批准才能访问", async () => {
@@ -142,7 +142,7 @@ test("「新设备需批准」时，被拒绝的设备解除后仍要核对码�
 
     const restored = runDevices(linked.env, "restore", id);
     expect(restored.code, restored.output).toBe(0);
-    expect(restored.output).toContain("核对码一致并批准后才能访问");
+    expect(restored.output).toContain("after matching the verification code and being approved");
     // 解除撤销不等于信任：重新请求仍进入等待批准，拿不到访问会话。
     const pending = await requestAccess(tablet);
     expect(pending.status).toBe(202);

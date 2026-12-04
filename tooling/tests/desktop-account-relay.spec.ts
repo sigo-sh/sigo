@@ -79,8 +79,8 @@ for (const mode of ["external", "dev"] as const) {
     });
     const window = await app.firstWindow({ timeout: 10_000 });
     await window.goto(new URL("/?settings=account", window.url()).href);
-    const account = window.getByRole("region", { name: "账号" });
-    await expect(account.getByRole("button", { name: "使用 GitHub 继续" })).toBeVisible({
+    const account = window.getByRole("region", { name: "Account" });
+    await expect(account.getByRole("button", { name: "Continue with GitHub" })).toBeVisible({
       timeout: 20_000,
     });
 

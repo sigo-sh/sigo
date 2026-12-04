@@ -14,15 +14,15 @@ afterEach(() => {
   localStorage.clear();
 });
 
-test("从旧版设置打开自动复制时保留退出键，重新打开设置仍生效", async () => {
+test("enabling copy on select from legacy settings preserves exit key and persists on reopen", async () => {
   const user = userEvent.setup();
   const key = "sigo:keyboard:web:linux";
   localStorage.setItem(key, '{"version":1,"host":"web","platform":"linux","terminalExit":"F9"}');
   const { unmount } = render(<ClipboardSettings desktop={false} />);
-  const control = screen.getByRole("switch", { name: "选中即复制" });
+  const control = screen.getByRole("switch", { name: "Copy on select" });
   expect(control).not.toBeChecked();
   expect(control).toHaveAccessibleDescription(
-    "开启后，选中终端文本会写入系统剪贴板。此设置仅用于当前浏览器或桌面应用。",
+    "When on, selecting text in a terminal copies it to the system clipboard. Applies only to this browser or desktop app.",
   );
 
   await user.tab();
@@ -39,7 +39,7 @@ test("从旧版设置打开自动复制时保留退出键，重新打开设置�
 
   unmount();
   render(<ClipboardSettings desktop={false} />);
-  const restored = screen.getByRole("switch", { name: "选中即复制" });
+  const restored = screen.getByRole("switch", { name: "Copy on select" });
   expect(restored).toBeChecked();
   await user.click(restored);
   expect(restored).not.toBeChecked();
@@ -52,10 +52,10 @@ test("从旧版设置打开自动复制时保留退出键，重新打开设置�
   });
 });
 
-test("桌面开关保存到桌面的 OS 偏好，浏览器配置保持关闭", async () => {
+test("desktop toggle saves to desktop OS preferences while browser stays off", async () => {
   const user = userEvent.setup();
   const { unmount } = render(<ClipboardSettings desktop />);
-  await user.click(screen.getByRole("switch", { name: "选中即复制" }));
+  await user.click(screen.getByRole("switch", { name: "Copy on select" }));
   expect(JSON.parse(localStorage.getItem("sigo:keyboard:desktop:linux") ?? "null")).toEqual({
     version: 2,
     host: "desktop",
@@ -65,11 +65,11 @@ test("桌面开关保存到桌面的 OS 偏好，浏览器配置保持关闭", a
 
   unmount();
   render(<ClipboardSettings desktop={false} />);
-  expect(screen.getByRole("switch", { name: "选中即复制" })).not.toBeChecked();
+  expect(screen.getByRole("switch", { name: "Copy on select" })).not.toBeChecked();
   expect(localStorage.getItem("sigo:keyboard:web:linux")).toBeNull();
 });
 
-test("无法保存时说明原因并保留开关的状态和焦点", async () => {
+test("save failure explains why and preserves switch state and focus", async () => {
   const user = userEvent.setup();
   const key = "sigo:keyboard:web:linux";
   const raw = '{"version":1,"host":"web","platform":"linux","terminalExit":"F12"}';
@@ -79,11 +79,11 @@ test("无法保存时说明原因并保留开关的状态和焦点", async () =>
     throw new DOMException("Blocked", "SecurityError");
   });
 
-  const control = screen.getByRole("switch", { name: "选中即复制" });
+  const control = screen.getByRole("switch", { name: "Copy on select" });
   await user.click(control);
 
   expect(control).not.toBeChecked();
   expect(control).toHaveFocus();
-  expect(screen.getByRole("alert")).toHaveTextContent("无法写入本机设置");
+  expect(screen.getByRole("alert")).toHaveTextContent("Could not write local settings");
   expect(localStorage.getItem(key)).toBe(raw);
 });

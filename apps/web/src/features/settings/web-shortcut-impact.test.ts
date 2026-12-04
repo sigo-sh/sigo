@@ -16,11 +16,13 @@ const press = {
   shiftKey: false,
 };
 
-test("按浏览器列出已知覆盖，未知浏览器不猜测", () => {
-  expect(webShortcutImpact({ ...base, browser: "chromium" }, press, true)).toBe("浏览器页面查找");
+test("lists known overrides per browser without guessing for unknown browsers", () => {
+  expect(webShortcutImpact({ ...base, browser: "chromium" }, press, true)).toBe(
+    "browser Find in page",
+  );
   expect(
     webShortcutImpact({ ...base, browser: "firefox" }, { ...press, key: "j", code: "KeyJ" }, true),
-  ).toBe("浏览器下载列表");
+  ).toBe("browser Downloads");
   expect(
     webShortcutImpact({ ...base, browser: "chromium" }, { ...press, key: "j", code: "KeyJ" }, true),
   ).toBeUndefined();
@@ -30,7 +32,7 @@ test("按浏览器列出已知覆盖，未知浏览器不猜测", () => {
       { ...press, key: "D", code: "KeyD", shiftKey: true },
       true,
     ),
-  ).toBe("加入阅读列表");
+  ).toBe("add to Reading List");
   expect(webShortcutImpacts({ ...base, browser: "other" }, true)).toEqual([]);
 });
 

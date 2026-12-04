@@ -29,40 +29,44 @@ test("Web 编辑器可用键盘录制、拒绝退出键并确认重叠绑定", a
       .getByRole("dialog", { name: "命令面板" })
       .getByRole("button", { name: "快捷键设置" })
       .press("Enter");
-    const settings = page.getByRole("dialog", { name: "设置" });
+    const settings = page.getByRole("dialog", { name: "Settings" });
     await expect(settings).toBeVisible();
-    const search = settings.getByRole("searchbox", { name: "搜索动作、按键或作用域" });
+    const search = settings.getByRole("searchbox", { name: "Search actions, keys or scope" });
     const apple = await page.evaluate(() => navigator.userAgent.includes("Macintosh"));
-    await search.fill("搜索终端");
-    const searchAction = settings.getByRole("listitem").filter({ hasText: "搜索终端" });
+    await search.fill("Search terminal");
+    const searchAction = settings.getByRole("listitem").filter({ hasText: "Search terminal" });
     await expect(searchAction).toContainText(apple ? "⌘F" : "Ctrl+Shift+F");
-    await expect(searchAction.getByRole("button", { name: "编辑搜索终端的快捷键" })).toBeVisible();
-    await search.fill("收起侧栏");
-    await settings.getByRole("button", { name: "编辑收起侧栏的快捷键" }).press("Enter");
-    const editor = settings.getByRole("region", { name: "编辑收起侧栏的快捷键" });
-    await expect(editor.getByLabel("作用域")).toHaveValue("terminal");
-    const capture = editor.getByRole("button", { name: "录制组合" });
+    await expect(
+      searchAction.getByRole("button", { name: "Edit the Search terminal shortcut" }),
+    ).toBeVisible();
+    await search.fill("Collapse sidebar");
+    await settings
+      .getByRole("button", { name: "Edit the Collapse sidebar shortcut" })
+      .press("Enter");
+    const editor = settings.getByRole("region", { name: "Edit the Collapse sidebar shortcut" });
+    await expect(editor.getByLabel("Scope")).toHaveValue("terminal");
+    const capture = editor.getByRole("button", { name: "Record combination" });
     await capture.press("Enter");
     await capture.press("Escape");
     await expect(settings).toBeVisible();
-    await expect(editor.getByRole("status")).toHaveText("已取消录制。");
+    await expect(editor.getByRole("status")).toHaveText("Recording canceled.");
     await capture.press("Enter");
     await capture.press("Control+Shift+F9");
     await expect(editor.getByText("此组合由系统或浏览器保留。请选择其他组合。")).toBeVisible();
-    await expect(editor.getByRole("button", { name: "保存绑定" })).toBeDisabled();
+    await expect(editor.getByRole("button", { name: "Save binding" })).toBeDisabled();
 
-    await editor.getByRole("radio", { name: "物理位置" }).check();
+    await editor.getByRole("radio", { name: "Physical position" }).check();
     await capture.press("Enter");
     await capture.press(apple ? "Meta+d" : "Control+Shift+o");
-    await expect(editor.getByText(/此键与.*「向右拆分」.*的作用域重叠/)).toBeVisible();
-    const save = editor.getByRole("button", { name: "保存绑定" });
+    await expect(editor.getByText(/This key overlaps with .*"Split right"/)).toBeVisible();
+    const save = editor.getByRole("button", { name: "Save binding" });
     await expect(save).toBeDisabled();
     await page.screenshot({ path: join(evidence, `web-${browserName}-binding-conflict.png`) });
 
     const violations = await settings.evaluate(async (element) => {
       const axe: unknown = Reflect.get(window, "axe");
       if (!axe || typeof axe !== "object" || !("run" in axe) || typeof axe.run !== "function")
-        throw new Error("axe 尚未加载。");
+        throw new Error("axe not loaded.");
       const result: unknown = await Reflect.apply(axe.run, axe, [
         element,
         {
@@ -70,35 +74,35 @@ test("Web 编辑器可用键盘录制、拒绝退出键并确认重叠绑定", a
         },
       ]);
       if (!result || typeof result !== "object" || !("violations" in result))
-        throw new Error("axe 未返回检测结果。");
+        throw new Error("axe returned no result.");
       return result.violations;
     });
     expect(violations).toEqual([]);
-    await editor.getByRole("checkbox", { name: "解除冲突动作的绑定" }).check();
+    await editor.getByRole("checkbox", { name: "Unbind the conflicting action" }).check();
     await save.press("Enter");
     await expect(editor).toBeHidden();
-    await expect(settings.getByRole("status")).toContainText("已保存绑定");
-    await search.fill("向右拆分");
-    await expect(settings.getByRole("listitem").filter({ hasText: "向右拆分" })).toContainText(
+    await expect(settings.getByRole("status")).toContainText("Binding saved.");
+    await search.fill("Split right");
+    await expect(settings.getByRole("listitem").filter({ hasText: "Split right" })).toContainText(
       "无键",
     );
-    await search.fill("返回输出区");
-    const exit = settings.getByRole("listitem").filter({ hasText: "返回输出区" });
+    await search.fill("Return to terminal output");
+    const exit = settings.getByRole("listitem").filter({ hasText: "Return to terminal output" });
     await expect(exit).toContainText("Ctrl + Shift + F12");
-    await expect(exit.getByRole("button", { name: /编辑/ })).toHaveCount(0);
+    await expect(exit.getByRole("button", { name: /Edit/ })).toHaveCount(0);
     await page.reload();
-    await search.fill("向右拆分");
-    await expect(settings.getByRole("listitem").filter({ hasText: "向右拆分" })).toContainText(
+    await search.fill("Split right");
+    await expect(settings.getByRole("listitem").filter({ hasText: "Split right" })).toContainText(
       "无键",
     );
-    await settings.getByRole("button", { name: "关闭设置" }).press("Enter");
+    await settings.getByRole("button", { name: "Close settings" }).press("Enter");
     await page.getByRole("link", { name: "binding-web-probe", exact: true }).click();
     const output = page.getByRole("region", { name: "终端画面" });
     await output.press("Enter");
     await expect(output).toHaveAttribute("data-terminal-input-active", "true");
     const before = await core.probe();
     await page.keyboard.press(apple ? "Meta+d" : "Control+Shift+o");
-    await expect(page.getByRole("button", { name: "展开侧栏" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
     await page.keyboard.press("x");
     await expect.poll(async () => (await core!.probe()).keys).toBe(before.keys + "78");
     await page.keyboard.press(calibratedExitKey);
@@ -125,19 +129,21 @@ test("另一页改变冲突动作后，编辑器要求重新确认", async ({ pa
     keyboard.searchParams.set("settings", "keyboard");
     await page.goto(keyboard.href);
     await second.goto(local.href);
-    const settings = page.getByRole("dialog", { name: "设置" });
-    await settings.getByRole("searchbox", { name: "搜索动作、按键或作用域" }).fill("收起侧栏");
-    await settings.getByRole("button", { name: "编辑收起侧栏的快捷键" }).click();
-    const editor = settings.getByRole("region", { name: "编辑收起侧栏的快捷键" });
-    await editor.getByRole("radio", { name: "物理位置" }).check();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings
+      .getByRole("searchbox", { name: "Search actions, keys or scope" })
+      .fill("Collapse sidebar");
+    await settings.getByRole("button", { name: "Edit the Collapse sidebar shortcut" }).click();
+    const editor = settings.getByRole("region", { name: "Edit the Collapse sidebar shortcut" });
+    await editor.getByRole("radio", { name: "Physical position" }).check();
     const apple = await page.evaluate(() => navigator.userAgent.includes("Macintosh"));
-    const capture = editor.getByRole("button", { name: "录制组合" });
+    const capture = editor.getByRole("button", { name: "Record combination" });
     await capture.press("Enter");
     await capture.press(apple ? "Meta+d" : "Control+Shift+o");
-    const confirm = editor.getByRole("checkbox", { name: "解除冲突动作的绑定" });
-    await expect(editor.getByText(/此键与.*「向右拆分」/)).toBeVisible();
+    const confirm = editor.getByRole("checkbox", { name: "Unbind the conflicting action" });
+    await expect(editor.getByText(/This key overlaps with .*"Split right"/)).toBeVisible();
     await confirm.check();
-    await expect(editor.getByRole("button", { name: "保存绑定" })).toBeEnabled();
+    await expect(editor.getByRole("button", { name: "Save binding" })).toBeEnabled();
 
     await second.evaluate((isMac) => {
       const platform = isMac
@@ -169,9 +175,9 @@ test("另一页改变冲突动作后，编辑器要求重新确认", async ({ pa
         }),
       );
     }, apple);
-    await expect(editor.getByText(/此键与.*「快捷键设置」/)).toBeVisible();
+    await expect(editor.getByText(/This key overlaps with .*"Keyboard shortcuts"/)).toBeVisible();
     await expect(confirm).not.toBeChecked();
-    await expect(editor.getByRole("button", { name: "保存绑定" })).toBeDisabled();
+    await expect(editor.getByRole("button", { name: "Save binding" })).toBeDisabled();
   } finally {
     await cleanUp(
       () => second.close(),
@@ -201,12 +207,12 @@ test("桌面录制侧栏组合并同步菜单，把旧键和解除的组合交�
     core = await startCore(root, "binding-probe", socket, { mode: "keyboard-events" });
     app = await launchDesktop(root, undefined, { env: { HC_SOCKET: socket } });
     const page = await app.firstWindow();
-    const settings = page.getByRole("dialog", { name: "设置" });
-    const search = settings.getByRole("searchbox", { name: "搜索动作、按键或作用域" });
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    const search = settings.getByRole("searchbox", { name: "Search actions, keys or scope" });
     const output = page.getByRole("region", { name: "终端画面" }).first();
-    const collapse = page.getByRole("button", { name: "收起侧栏" });
-    const expand = page.getByRole("button", { name: "展开侧栏" });
-    const row = settings.getByRole("listitem").filter({ hasText: "收起侧栏" });
+    const collapse = page.getByRole("button", { name: "Collapse sidebar" });
+    const expand = page.getByRole("button", { name: "Expand sidebar" });
+    const row = settings.getByRole("listitem").filter({ hasText: "Collapse sidebar" });
 
     async function editSidebar() {
       await page.getByRole("button", { name: "跳转到终端或 Space" }).click();
@@ -214,14 +220,17 @@ test("桌面录制侧栏组合并同步菜单，把旧键和解除的组合交�
         .getByRole("dialog", { name: "命令面板" })
         .getByRole("button", { name: "快捷键设置" })
         .click();
-      await search.fill("收起侧栏");
-      const edit = row.getByRole("button", { name: "编辑收起侧栏的快捷键" });
+      await search.fill("Collapse sidebar");
+      const edit = row.getByRole("button", { name: "Edit the Collapse sidebar shortcut" });
       await edit.press("Enter");
-      return { edit, editor: row.getByRole("region", { name: "编辑收起侧栏的快捷键" }) };
+      return {
+        edit,
+        editor: row.getByRole("region", { name: "Edit the Collapse sidebar shortcut" }),
+      };
     }
 
     async function closeAndFocusTerminal() {
-      await settings.getByRole("button", { name: "关闭设置" }).click();
+      await settings.getByRole("button", { name: "Close settings" }).click();
       await expect(settings).toBeHidden();
       await output.focus();
       await nativeKey(app!, "Enter");
@@ -237,22 +246,22 @@ test("桌面录制侧栏组合并同步菜单，把旧键和解除的组合交�
     await page.getByRole("link", { name: "binding-probe", exact: true }).click();
     await expect(output.locator("canvas")).toBeVisible();
     const { edit, editor } = await editSidebar();
-    await editor.getByLabel("作用域").selectOption("terminal");
-    const capture = editor.getByRole("button", { name: "录制组合" });
+    await editor.getByLabel("Scope").selectOption("terminal");
+    const capture = editor.getByRole("button", { name: "Record combination" });
     await capture.press("Enter");
     await expect(capture).toBeFocused();
     await expect(capture).toHaveAttribute("aria-pressed", "true");
     await page.screenshot({ path: join(evidence, "desktop-recording.png") });
     await nativeKey(app, "Y", newModifiers);
     await expect(editor.getByRole("status")).toContainText(hint);
-    await editor.getByRole("button", { name: "保存绑定" }).press("Enter");
+    await editor.getByRole("button", { name: "Save binding" }).press("Enter");
     await expect(editor).toBeHidden();
     await expect(edit).toBeFocused();
     await expect(row).toContainText(hint);
 
     await closeAndFocusTerminal();
     const before = await core.probe();
-    await expect.poll(sidebarMenuLabel).toBe(`收起侧栏  ${hint}`);
+    await expect.poll(sidebarMenuLabel).toBe(`Collapse sidebar  ${hint}`);
     await nativeKey(app, "Y", newModifiers, 1);
     await expect(expand).toBeVisible();
     expect((await core.probe()).keys).toBe(before.keys);
@@ -265,15 +274,15 @@ test("桌面录制侧栏组合并同步菜单，把旧键和解除的组合交�
     await expand.click();
 
     const edited = await editSidebar();
-    await edited.editor.getByRole("button", { name: "交给终端" }).press("Enter");
+    await edited.editor.getByRole("button", { name: "Pass to terminal" }).press("Enter");
     await expect(row).toContainText("交给终端 · 无应用键");
     await page.screenshot({ path: join(evidence, "desktop-pass-to-terminal.png") });
     await page.reload();
-    await expect(settings.getByRole("heading", { name: "快捷键", exact: true })).toBeVisible();
-    await search.fill("收起侧栏");
+    await expect(settings.getByRole("heading", { name: "Shortcuts", exact: true })).toBeVisible();
+    await search.fill("Collapse sidebar");
     await expect(row).toContainText("交给终端 · 无应用键");
     await closeAndFocusTerminal();
-    await expect.poll(sidebarMenuLabel).toBe("收起侧栏");
+    await expect.poll(sidebarMenuLabel).toBe("Collapse sidebar");
 
     await nativeKey(app, "Y", newModifiers);
     const released = Buffer.from("\x1b[121;6u\x1b[121;6:3u").toString("hex");
@@ -308,7 +317,7 @@ test("交给终端影响另一个作用域中的绑定时须先确认 @desktop",
     core = await startCore(root, "binding-scope", socket);
     app = await launchDesktop(root, undefined, { env: { HC_SOCKET: socket } });
     const page = await app.firstWindow();
-    await expect(page.getByRole("button", { name: "收起侧栏" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Collapse sidebar" })).toBeVisible();
     await page.evaluate(() => {
       const { userAgent } = navigator;
       const platform = userAgent.includes("Macintosh")
@@ -340,22 +349,22 @@ test("交给终端影响另一个作用域中的绑定时须先确认 @desktop",
     const url = new URL(page.url());
     url.searchParams.set("settings", "keyboard");
     await page.goto(url.href);
-    const settings = page.getByRole("dialog", { name: "设置" });
-    const search = settings.getByRole("searchbox", { name: "搜索动作、按键或作用域" });
-    await search.fill("收起侧栏");
-    await settings.getByRole("button", { name: "编辑收起侧栏的快捷键" }).click();
-    const editor = settings.getByRole("region", { name: "编辑收起侧栏的快捷键" });
-    await editor.getByRole("button", { name: "交给终端" }).click();
-    await expect(editor.getByText(/「命令面板」.*无键/)).toBeVisible();
-    const apply = editor.getByRole("button", { name: "确认交给终端" });
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    const search = settings.getByRole("searchbox", { name: "Search actions, keys or scope" });
+    await search.fill("Collapse sidebar");
+    await settings.getByRole("button", { name: "Edit the Collapse sidebar shortcut" }).click();
+    const editor = settings.getByRole("region", { name: "Edit the Collapse sidebar shortcut" });
+    await editor.getByRole("button", { name: "Pass to terminal" }).click();
+    await expect(editor.getByText(/"Command palette".*has no key/)).toBeVisible();
+    const apply = editor.getByRole("button", { name: "Confirm pass to terminal" });
     await expect(apply).toBeDisabled();
-    await editor.getByRole("checkbox", { name: "解除冲突动作的绑定" }).check();
+    await editor.getByRole("checkbox", { name: "Unbind the conflicting action" }).check();
     await apply.click();
     await expect(editor).toBeHidden();
-    await search.fill("命令面板");
-    await expect(settings.getByRole("listitem").filter({ hasText: "命令面板" })).toContainText(
-      "无键",
-    );
+    await search.fill("Command palette");
+    await expect(
+      settings.getByRole("listitem").filter({ hasText: "Command palette" }),
+    ).toContainText("无键");
   } finally {
     await cleanUp(
       () => app?.close(),

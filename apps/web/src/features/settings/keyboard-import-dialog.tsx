@@ -45,25 +45,30 @@ type Draft = {
 };
 
 const readError = {
-  size: "文件超过 32 KiB。请选择较小的键盘配置。",
-  version: "此文件的键盘配置版本不受支持，需要 v3 备份。",
-  entries: "文件超过 64 条绑定。请减少条目后重试。",
-  invalid: "文件格式不符合键盘备份要求，或包含重复动作。",
+  size: "File exceeds 32 KiB. Choose a smaller keyboard configuration.",
+  version: "This keyboard configuration version is not supported; a v3 backup is required.",
+  entries: "File exceeds 64 bindings. Reduce the entries and try again.",
+  invalid: "File format does not match a keyboard backup or contains duplicate actions.",
 };
 
 const issueLabels = {
   ...bindingIssueLabel,
-  "unknown-action": "未知动作，已停用。",
-  "unsupported-action": "当前宿主不支持此动作，已停用。",
+  "unknown-action": "Unknown action; disabled.",
+  "unsupported-action": "This action is not supported on the current host; disabled.",
 };
 
-const platformLabels = { macos: "macOS", windows: "Windows", linux: "Linux", other: "其他平台" };
-const hostLabels = { web: "浏览器", desktop: "桌面应用" };
+const platformLabels = {
+  macos: "macOS",
+  windows: "Windows",
+  linux: "Linux",
+  other: "Other platform",
+};
+const hostLabels = { web: "Browser", desktop: "Desktop app" };
 const optionLabels = {
-  native: "两侧均原生",
-  leftAlt: "仅左侧作为 Alt",
-  rightAlt: "仅右侧作为 Alt",
-  bothAlt: "两侧均作为 Alt",
+  native: "Both sides native",
+  leftAlt: "Left side only as Alt",
+  rightAlt: "Right side only as Alt",
+  bothAlt: "Both sides as Alt",
 };
 
 export function KeyboardImportDialog({
@@ -132,7 +137,7 @@ export function KeyboardImportDialog({
       }
     } catch {
       if (generation === request.current)
-        setFeedback({ error: "无法读取文件。请选择文件后重试。" });
+        setFeedback({ error: "Could not read file. Select a file and try again." });
     }
   }
 
@@ -182,7 +187,7 @@ export function KeyboardImportDialog({
     >
       <DialogTrigger asChild>
         <Button type="button" variant="outline" disabled={!canCoordinateKeyboardPreferences()}>
-          导入配置
+          Import configuration
         </Button>
       </DialogTrigger>
       <DialogContent
@@ -193,15 +198,16 @@ export function KeyboardImportDialog({
         className="max-h-[85dvh] grid-rows-[auto_minmax(0,1fr)_auto]"
       >
         <DialogHeader>
-          <DialogTitle>导入键盘配置</DialogTitle>
+          <DialogTitle>Import keyboard configuration</DialogTitle>
           <DialogDescription>
-            确认后替换当前设备与宿主的自定义绑定，并写入适用的键盘偏好。
+            Confirming replaces custom bindings for this device and host and applies compatible
+            keyboard preferences.
           </DialogDescription>
         </DialogHeader>
         <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
           <div className="flex flex-col gap-2">
             <label htmlFor={fileInput} className="text-body-sm font-medium">
-              键盘配置文件
+              Keyboard configuration file
             </label>
             <Input
               id={fileInput}
@@ -217,7 +223,7 @@ export function KeyboardImportDialog({
           </div>
           {feedback?.reading && (
             <p role="status" className="m-0 text-body-sm">
-              正在读取配置…
+              Reading configuration…
             </p>
           )}
           {feedback?.error && (
@@ -227,39 +233,45 @@ export function KeyboardImportDialog({
           )}
           {snapshot?.stored.status === "invalid" && (
             <Alert variant="destructive">
-              <AlertDescription>应用前请先用「恢复全部默认」处理当前损坏的配置。</AlertDescription>
+              <AlertDescription>
+                Use Restore all defaults to fix the corrupted configuration before applying.
+              </AlertDescription>
             </Alert>
           )}
           {snapshot?.stored.status === "unavailable" && (
             <Alert variant="destructive">
               <AlertDescription>
-                无法读取本机设置。恢复存储访问后，请重新打开导入。
+                Could not read local settings. Restore storage access, then reopen Import.
               </AlertDescription>
             </Alert>
           )}
           {target && draft && preview && (
-            <section aria-label="导入预览" className="flex flex-col gap-2 text-body-sm">
+            <section aria-label="Import preview" className="flex flex-col gap-2 text-body-sm">
               <p className="m-0">
-                来源 {hostLabels[draft.backup.host]} · {platformLabels[draft.backup.platform]}
+                Source {hostLabels[draft.backup.host]} · {platformLabels[draft.backup.platform]}
                 {" → "}
-                当前 {hostLabels[target.host]} · {platformLabels[target.platform]}
+                Current {hostLabels[target.host]} · {platformLabels[target.platform]}
               </p>
               <p className="m-0">
-                选中即复制将{preview.fields.autoCopy ? "开启" : "关闭"}。
+                Copy on select will be {preview.fields.autoCopy ? "on" : "off"}.{" "}
                 {target.terminalExit
-                  ? "保留本机退出校准。"
-                  : target.host === "web" && "可在快捷键设置里试按并保存退出组合。"}
+                  ? "Local exit calibration is preserved."
+                  : target.host === "web" &&
+                    "You can test and save an exit combination in Shortcuts settings."}
               </p>
               {option !== undefined ? (
-                <p className="m-0">Option 将设为「{optionLabels[option]}」。</p>
+                <p className="m-0">Option key will be set to "{optionLabels[option]}".</p>
               ) : preview.optionUnavailable ? (
-                <p className="m-0">当前宿主尚未识别左右 Option。保留当前设置。</p>
+                <p className="m-0">
+                  The current host has not yet identified left and right Option. Keeping current
+                  setting.
+                </p>
               ) : (
                 (target.platform === "macos" || draft.backup.optionMode !== undefined) && (
                   <p className="m-0">
                     {draft.backup.optionMode === undefined
-                      ? "备份未指定 Option。保留当前设置。"
-                      : "此 Option 设置不适用于当前迁移。保留当前设置。"}
+                      ? "Backup does not specify Option key. Keeping current setting."
+                      : "This Option setting does not apply to this migration. Keeping current setting."}
                   </p>
                 )
               )}
@@ -277,13 +289,15 @@ export function KeyboardImportDialog({
                   ))}
                 </ul>
               ) : (
-                <p className="m-0 text-fg-muted">没有自定义绑定。应用后使用当前设备默认绑定。</p>
+                <p className="m-0 text-fg-muted">
+                  No custom bindings. Applying uses this device's default bindings.
+                </p>
               )}
               {!preview.canApply && (
                 <p role="status" className="m-0 text-fg-muted">
                   {preview.rows.every(({ excluded }) => excluded)
-                    ? "没有可导入的动作。请选择另一份文件。"
-                    : "解决冲突并确认程序输入后才能应用。"}
+                    ? "No importable actions. Choose another file."
+                    : "Resolve conflicts and confirm program input overrides before applying."}
                 </p>
               )}
             </section>
@@ -292,7 +306,7 @@ export function KeyboardImportDialog({
         <DialogFooter>
           <DialogClose asChild>
             <Button type="button" variant="outline" disabled={feedback?.saving}>
-              取消
+              Cancel
             </Button>
           </DialogClose>
           <Button
@@ -306,7 +320,7 @@ export function KeyboardImportDialog({
             loading={feedback?.saving ?? false}
             onClick={() => void apply()}
           >
-            应用配置
+            Apply configuration
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -341,11 +355,13 @@ function ImportRow({
     <li className="flex flex-col gap-1 py-2">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{name}</span>
-        <span className="text-fg-muted">{entry.scope === "terminal" ? "终端输入" : "工作台"}</span>
-        {entry.kind === "disabled" && <span>禁用</span>}
-        {entry.kind === "unbound" && <span>无键</span>}
-        {entry.kind === "terminal" && <span>交给终端</span>}
-        {entry.kind === "bind" && entry.keepDefault && <span>保留默认绑定</span>}
+        <span className="text-fg-muted">
+          {entry.scope === "terminal" ? "Terminal input" : "Workbench"}
+        </span>
+        {entry.kind === "disabled" && <span>Disabled</span>}
+        {entry.kind === "unbound" && <span>Unbound</span>}
+        {entry.kind === "terminal" && <span>Pass to terminal</span>}
+        {entry.kind === "bind" && entry.keepDefault && <span>Keep default binding</span>}
         {[...labels].map((label) => (
           <Kbd key={label}>{label}</Kbd>
         ))}
@@ -353,7 +369,7 @@ function ImportRow({
       {issue && <p className="m-0 text-fg-muted">{issueLabels[issue]}</p>}
       {conflicts && (
         <p className="m-0 text-fg-muted">
-          冲突动作 {conflicts.map((id) => SHORTCUT_ACTIONS[id][0]).join("、")}
+          Conflicting actions: {conflicts.map((id) => SHORTCUT_ACTIONS[id][0]).join(", ")}
         </p>
       )}
       {(!excluded || !issue) && (
@@ -364,7 +380,7 @@ function ImportRow({
             checked={!excluded}
             onChange={(event) => onChange(action, "excluded", !event.currentTarget.checked)}
           />
-          导入{name}
+          Import {name}
         </label>
       )}
       {!excluded && (issue === "confirm-program-input" || approved) && (
@@ -375,7 +391,7 @@ function ImportRow({
             checked={approved}
             onChange={(event) => onChange(action, "approved", event.currentTarget.checked)}
           />
-          确认{name}可覆盖程序输入
+          Confirm {name} may override program input
         </label>
       )}
     </li>

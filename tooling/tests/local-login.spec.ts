@@ -52,7 +52,7 @@ function pageBearer(page: Page, service: URL) {
   return page.evaluate((key) => localStorage.getItem(key), `sigo-account:${service.origin}`);
 }
 
-test("本机页面登录账号、经中继打开另一台电脑并接管，本机仍同源直连；页面内用设备码挂账号", async ({
+test("local page signs in, opens remote computer over relay, keeps local direct, and links account with device code", async ({
   page,
   browser,
 }) => {
@@ -89,22 +89,22 @@ test("本机页面登录账号、经中继打开另一台电脑并接管，本�
     expect(localId).toBeTruthy();
     await routeGitHub(page, github);
     await page.getByRole("link", { name: /账号与设备/ }).click();
-    await expect(page.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
-    await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
-    // OAuth 完成后落回本机页面（回环来源），兑换会话，回到登录前的「账号与设备」。
-    await expect(page.getByRole("heading", { name: "账号与设备" })).toBeVisible({
+    await expect(page.getByRole("heading", { name: "Sign in to Sigo" })).toBeVisible();
+    await page.getByRole("button", { name: "Continue with GitHub" }).click();
+    // OAuth returns to the local origin and restores Account and devices.
+    await expect(page.getByRole("heading", { name: "Account and devices" })).toBeVisible({
       timeout: 20_000,
     });
     expect(new URL(page.url()).origin).toBe(url.origin);
-    await expect(page.getByRole("region", { name: "账号" })).toContainText("Ada Lovelace");
+    await expect(page.getByRole("region", { name: "Account" })).toContainText("Ada Lovelace");
     const bearer = await pageBearer(page, service);
     expect(bearer).toBeTruthy();
 
-    // 2. 另一台电脑：`sigo login` 挂到同一个账号（在托管 Web 上确认短码），再 `sigo start`。
+    // 2. Link the second computer via `sigo login` and start Companion.
     await signInAs(hosted, site.service, bearer!);
     const login = runLogin(envB);
     await hosted.goto((await login.verification).href);
-    await hosted.getByRole("button", { name: "确认登录" }).click();
+    await hosted.getByRole("button", { name: "Confirm sign-in" }).click();
     const linked = await login.exit;
     expect(linked.code, linked.output).toBe(0);
     companionB = runCompanion(envB);
@@ -123,18 +123,20 @@ test("本机页面登录账号、经中继打开另一台电脑并接管，本�
       remoteId = first!.id;
     }).toPass({ timeout: 20_000 });
 
-    // 3. 页面里把这台电脑挂到账号：短码在本页确认，Companion 连上中继。
-    await page.getByRole("button", { name: "把这台电脑挂到账号" }).click();
-    await expect(page.getByLabel("短码")).toHaveText(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
-    await page.getByRole("button", { name: "确认挂到账号" }).click();
-    await expect(page.getByText("这台电脑已挂到这个账号")).toBeVisible({ timeout: 20_000 });
+    // 3. Link this computer in-page via device code.
+    await page.getByRole("button", { name: "Link this computer to account" }).click();
+    await expect(page.getByLabel("Device code")).toHaveText(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+    await page.getByRole("button", { name: "Confirm link to account" }).click();
+    await expect(page.getByText("This computer is linked to this account")).toBeVisible({
+      timeout: 20_000,
+    });
     await expect(async () => {
       const listed = await environments();
       expect(listed.find(({ id }) => id === localId)?.online).toBe(true);
     }).toPass({ timeout: 20_000 });
-    // 托管 Web 的「我的电脑」也看到这台电脑（两台都在）。
+    // Hosted Web "My computers" shows both online computers.
     await hosted.goto(site.entry);
-    await expect(hosted.getByRole("link", { name: /打开/ })).toHaveCount(2, { timeout: 20_000 });
+    await expect(hosted.getByRole("link", { name: /Open/ })).toHaveCount(2, { timeout: 20_000 });
 
     // 4. 回到本机工作台：侧栏按电脑分组，另一台电脑经中继读到、在线。
     await page.goto(new URL(localPath, url.origin).href);

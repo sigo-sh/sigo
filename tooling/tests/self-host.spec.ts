@@ -35,56 +35,59 @@ async function selfHosted(options: Parameters<typeof startLocalService>[0]) {
 }
 
 async function tryService(page: Page, address: string) {
-  await page.getByLabel("服务地址").fill(address);
-  await page.getByRole("button", { name: "连接" }).click();
+  await page.getByLabel("Service address").fill(address);
+  await page.getByRole("button", { name: "Connect" }).click();
 }
 
-test("填错服务地址时说明原因，仍停在当前服务的登录页", async ({ page }) => {
+test("invalid service URLs explain why and stay on the current server sign-in page", async ({
+  page,
+}) => {
   const current = await site();
   const misdeclared = await selfHosted({
     webOrigin: current.webOrigin,
     declaredOrigin: "https://relay.example.com",
   });
-  // 起一台再关掉，得到一个确定连不上的地址。
+  // Start and immediately stop a server to get an unreachable address.
   const closed = await startLocalService({ webOrigin: current.webOrigin });
   const closedAddress = closed.address.origin;
   await closed.service.dispose();
 
   await page.goto(current.entry);
   await expect(page.getByRole("contentinfo")).toContainText(
-    `服务器 · ${current.service.origin.host}`,
+    `Server · ${current.service.origin.host}`,
   );
-  // 测试构建没有注入官方服务，当前服务按自定义显示。
-  await page.getByRole("button", { name: "更换服务器" }).click();
+  // Test build has no official service configured, so the current server displays as custom.
+  await page.getByRole("button", { name: "Change server" }).click();
   const problem = page.getByRole("alert");
 
   await tryService(page, "http://relay.example.com");
-  await expect(problem).toHaveText("服务地址要用 https:// 开头，不带路径。");
+  await expect(problem).toHaveText("Service URL must start with https:// and have no path.");
   await tryService(page, "https://relay.example.com/sigo");
-  await expect(problem).toHaveText("服务地址要用 https:// 开头，不带路径。");
+  await expect(problem).toHaveText("Service URL must start with https:// and have no path.");
 
   await tryService(page, closedAddress);
-  await expect(problem).toHaveText("连不上这个地址，请检查地址和网络。");
+  await expect(problem).toHaveText("Could not reach this address. Check the URL and network.");
 
-  // 静态网页不是 Sigo 服务（/.well-known/sigo 404）。
+  // Static web origin is not a Sigo service (/.well-known/sigo 404).
   await tryService(page, current.webOrigin);
-  await expect(problem).toHaveText("这个地址不是 Sigo 服务。");
+  await expect(problem).toHaveText("This address is not a Sigo service.");
 
   await tryService(page, misdeclared.address.origin);
   await expect(problem).toHaveText(
-    "这台服务器声明的地址是 relay.example.com，与填写的不一致。请检查它的 SIGO_SERVICE_ORIGIN。",
+    "This server declares its address as relay.example.com, which doesn't match the URL entered. Check its SIGO_SERVICE_ORIGIN.",
   );
 
-  // 「这台服务器只允许从 … 登录」（web_not_allowed）这里测不到：测试里托管 Web 在 127.0.0.1 上，服务一律接受
-  // 回环来源（本机工作台页面，SIGO-163）。判定本身由 apps/relay/test/service-switch.test.ts 覆盖。
+  // web_not_allowed is covered in apps/relay/test/service-switch.test.ts because test Web runs on loopback.
 
-  // 一直没离开当前服务。
+  // Never left the current service.
   expect(new URL(page.url()).searchParams.get("service")).toBe(current.service.origin.origin);
-  await page.getByRole("button", { name: "取消" }).click();
-  await expect(page.getByLabel("服务地址")).toHaveCount(0);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByLabel("Service address")).toHaveCount(0);
 });
 
-test("直接打开配错的服务时登录页说明原因，并能换一台服务器", async ({ page }) => {
+test("misconfigured service explains why on sign-in and allows switching servers", async ({
+  page,
+}) => {
   const current = await site();
   const empty = await selfHosted({
     webOrigin: current.webOrigin,
@@ -98,15 +101,19 @@ test("直接打开配错的服务时登录页说明原因，并能换一台服�
   const entry = new URL(current.entry);
   entry.searchParams.set("service", empty.address.origin);
   await page.goto(entry.href);
-  await expect(page.getByRole("alert")).toHaveText("这台服务器还没有配置登录方式。");
-  await expect(page.getByRole("button", { name: "使用 GitHub 继续" })).toHaveCount(0);
-  await page.getByRole("button", { name: "更换服务器" }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "This server has no sign-in providers configured.",
+  );
+  await expect(page.getByRole("button", { name: "Continue with GitHub" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Change server" }).click();
   await tryService(page, current.service.origin.origin);
-  await expect(page.getByRole("button", { name: "使用 GitHub 继续" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue with GitHub" })).toBeVisible();
   expect(new URL(page.url()).searchParams.get("service")).toBe(current.service.origin.origin);
 });
 
-test("切到自建服务后登录、看到电脑并打开终端", async ({ page }) => {
+test("switching to a self-hosted service signs in, lists the computer, and opens a terminal", async ({
+  page,
+}) => {
   test.setTimeout(90_000);
   // 真实 core 的 socket 路径受 104 字节限制，macOS 的 TMPDIR 太长，用 /tmp。
   const root = mkdtempSync("/tmp/sigo-sh-");
@@ -131,17 +138,17 @@ test("切到自建服务后登录、看到电脑并打开终端", async ({ page 
   await routeGitHub(page, github);
 
   await page.goto(official.entry);
-  await page.getByRole("button", { name: "更换服务器" }).click();
-  // 用户常省略 https://；本机开发服务带 http:// 才能连。
+  await page.getByRole("button", { name: "Change server" }).click();
+  // Users often omit https://; local dev services need http://.
   await tryService(page, own.address.origin + "/");
-  await expect(page.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
-  await expect(page.getByRole("contentinfo")).toContainText(`服务器 · ${own.address.host}`);
+  await expect(page.getByRole("heading", { name: "Sign in to Sigo" })).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toContainText(`Server · ${own.address.host}`);
   expect(new URL(page.url()).searchParams.get("service")).toBe(own.address.origin);
 
-  await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
-  await expect(page.getByRole("heading", { name: "我的电脑" })).toBeVisible();
+  await page.getByRole("button", { name: "Continue with GitHub" }).click();
+  await expect(page.getByRole("heading", { name: "My computers" })).toBeVisible();
 
-  // 电脑经 `sigo login` 挂到自建服务上的同一账号。
+  // Link this computer via `sigo login` to the same account on the self-hosted service.
   const env: NodeJS.ProcessEnv = {
     PATH: process.env.PATH,
     HOME: root,
@@ -152,13 +159,13 @@ test("切到自建服务后登录、看到电脑并打开终端", async ({ page 
   const login = runLogin(env);
   cleanups.push(() => login.stop());
   await page.goto((await login.verification).href);
-  await page.getByRole("button", { name: "确认登录" }).click();
+  await page.getByRole("button", { name: "Confirm sign-in" }).click();
   const linked = await login.exit;
   expect(linked.code, linked.output).toBe(0);
   const companion = runCompanion(env);
   cleanups.push(() => companion.stop());
   await companion.origin;
-  await expect.poll(companion.output).toContain("已连上 core（本机扫描）。");
+  await expect.poll(companion.output).toContain("Connected to core (local scan).");
 
   const home = new URL(official.entry);
   home.searchParams.set("service", own.address.origin);

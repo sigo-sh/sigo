@@ -17,10 +17,10 @@ import {
 import { saveTerminalOptionMode, useTerminalOptionMode } from "./terminal-keyboard-preferences.ts";
 
 const options: Record<TerminalOptionMode, string> = {
-  native: "两侧均原生",
-  leftAlt: "仅左侧作为 Alt",
-  rightAlt: "仅右侧作为 Alt",
-  bothAlt: "两侧均作为 Alt",
+  native: "Both sides native",
+  leftAlt: "Left side only as Alt",
+  rightAlt: "Right side only as Alt",
+  bothAlt: "Both sides as Alt",
 };
 
 export function OptionSettings({ host }: { host: "desktop" | "web" }) {
@@ -52,8 +52,8 @@ function MacOptionSettings({ host }: { host: "desktop" | "web" }) {
       result === "saved"
         ? undefined
         : result === "invalid"
-          ? "现有键盘设置已损坏或版本不受支持，无法保存 Option 设置。"
-          : "无法保存本机 Option 设置。请确认应用可以写入本地数据后重试。",
+          ? "Existing keyboard settings are corrupted or use an unsupported version, so Option settings could not be saved."
+          : "Could not save local Option settings. Confirm the app can write local data and try again.",
     );
   }
 
@@ -62,11 +62,12 @@ function MacOptionSettings({ host }: { host: "desktop" | "web" }) {
       <CardContent className="flex flex-col gap-2">
         <section aria-labelledby={title} className="flex flex-col gap-2">
           <h2 id={title} className="m-0 text-body font-semibold">
-            Option 键
+            Option key
           </h2>
           <p id={help} className="m-0 text-body-sm text-fg-muted">
-            原生模式使用键盘布局输入字符和重音。设为 Alt 后，该侧 Option 用于发送终端 Alt
-            组合。布局字符无法确认时保留原生输入。
+            Native mode types characters and accents using the keyboard layout. When set to Alt,
+            that side's Option key sends terminal Alt combinations. If the layout character cannot
+            be confirmed, native input is kept.
           </p>
           <RadioGroup
             aria-labelledby={title}
@@ -93,13 +94,15 @@ function MacOptionSettings({ host }: { host: "desktop" | "web" }) {
           </RadioGroup>
           {!capable && (
             <p id={limitation} className="m-0 text-body-sm text-fg-muted">
-              当前宿主还未确认左右 Option。可在终端输入区分别按下并松开左右
-              Option。确认前只能选择两侧均原生或两侧均作为 Alt。
+              The current host cannot yet tell left and right Option apart. Press and release left
+              and right Option separately in the terminal input area. Until confirmed, you can only
+              choose both sides native or both sides as Alt.
             </p>
           )}
           {active !== mode && (
             <p id={saved} className="m-0 text-body-sm text-fg-muted">
-              已保存「{options[mode]}」。当前按两侧原生处理，重新支持侧别后恢复该选择。
+              Saved "{options[mode]}". Both sides are currently treated as native; the choice is
+              restored once side-specific support returns.
             </p>
           )}
           {error && (

@@ -20,11 +20,12 @@ import { useWorkbench } from "../workbench/workbench-context.ts";
 const STATUS_POLL_MS = 1_500;
 
 const failures: Record<string, string> = {
-  denied: "短码被拒绝了，这台电脑没有挂到账号。",
-  expired: "短码已过期，请重新开始。",
-  quota_reached: "账号的电脑已达上限，先在「我的电脑」里解除一台再试。",
-  environment_taken: "这台电脑已经挂在另一个账号上。",
-  failed: "连不上账号服务，请检查网络后重试。",
+  denied: "Device code was denied. This computer was not linked to an account.",
+  expired: "Device code expired. Please start again.",
+  quota_reached:
+    "Your account has reached its computer limit. Unlink a computer in My computers and try again.",
+  environment_taken: "This computer is already linked to another account.",
+  failed: "Could not reach the account service. Check your network and try again.",
 };
 
 function useAccountLink(service: URL) {
@@ -54,8 +55,8 @@ function Linked({ linked, service }: { linked: { service: string }; service: URL
   return (
     <p className="m-0 text-body-sm text-fg-muted">
       {linked.service === service.origin
-        ? "这台电脑已挂到这个账号，账号下的其他设备能在「我的电脑」里看到它。"
-        : `这台电脑挂在 ${linked.service} 上。`}
+        ? "This computer is linked to this account. Other devices on your account can see it in My computers."
+        : `This computer is linked to ${linked.service}.`}
     </p>
   );
 }
@@ -86,23 +87,29 @@ export function LocalAccountLink({ service }: { service: URL }) {
   if (status.isError)
     return (
       <Alert variant="destructive">
-        <AlertDescription>读不到这台电脑的账号状态，确认 Companion 在运行后刷新。</AlertDescription>
+        <AlertDescription>
+          Could not read this computer's account status. Confirm Companion is running and refresh.
+        </AlertDescription>
       </Alert>
     );
   const linked = status.data.linked;
   if (login?.state === "pending" && login.userCode)
     return (
       <div className="flex flex-col gap-3">
-        <p className="m-0 text-body-sm">核对短码后在本页确认，这台电脑就会挂到当前账号上。</p>
+        <p className="m-0 text-body-sm">
+          Confirm the device code on this page to link this computer to your current account.
+        </p>
         <p
-          aria-label="短码"
+          aria-label="Device code"
           className="m-0 rounded-card border border-line py-3 text-center font-mono text-title-lg font-medium tracking-[0.12em]"
         >
           {formatUserCode(login.userCode)}
         </p>
         {approve.isError && (
           <Alert variant="destructive">
-            <AlertDescription>没有确认成功。短码可能已过期，请重新开始。</AlertDescription>
+            <AlertDescription>
+              Could not confirm. The device code may have expired—please start again.
+            </AlertDescription>
           </Alert>
         )}
         <div className="flex flex-wrap items-center gap-3">
@@ -112,7 +119,7 @@ export function LocalAccountLink({ service }: { service: URL }) {
             loading={approve.isPending}
             onClick={() => approve.mutate(login.userCode ?? "")}
           >
-            确认挂到账号
+            Confirm link to account
           </Button>
           {login.verificationUri && (
             <a
@@ -121,7 +128,7 @@ export function LocalAccountLink({ service }: { service: URL }) {
               rel="noreferrer"
               className="text-body-sm"
             >
-              在别的设备上确认
+              Confirm on another device
             </a>
           )}
         </div>
@@ -134,7 +141,8 @@ export function LocalAccountLink({ service }: { service: URL }) {
         <Linked linked={linked} service={service} />
       ) : (
         <p className="m-0 text-body-sm text-fg-muted">
-          这台电脑还没有挂到账号。挂上后，账号下的手机和浏览器能经中继打开它。
+          This computer is not linked to an account yet. Once linked, phones and browsers on your
+          account can open it through the Relay.
         </p>
       )}
       {failure && (
@@ -144,7 +152,7 @@ export function LocalAccountLink({ service }: { service: URL }) {
       )}
       {begin.isError && (
         <Alert variant="destructive">
-          <AlertDescription>没有开始成功，请重试。</AlertDescription>
+          <AlertDescription>Could not start linking. Please try again.</AlertDescription>
         </Alert>
       )}
       {linked?.service !== service.origin && (
@@ -154,7 +162,7 @@ export function LocalAccountLink({ service }: { service: URL }) {
           loading={begin.isPending}
           onClick={() => begin.mutate()}
         >
-          把这台电脑挂到账号
+          Link this computer to account
         </Button>
       )}
     </div>

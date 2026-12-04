@@ -41,9 +41,9 @@ function KeyboardActionList({ desktop }: { desktop: boolean }) {
   const rows = filterPaletteRows(actions, query);
 
   return (
-    <section aria-label="快捷键一览" className="flex flex-col gap-3">
+    <section aria-label="Shortcuts overview" className="flex flex-col gap-3">
       <label htmlFor="keyboard-action-search" className="text-body-sm font-medium">
-        搜索动作、按键或作用域
+        Search actions, keys or scope
       </label>
       <Input
         ref={search}
@@ -63,7 +63,7 @@ function KeyboardActionList({ desktop }: { desktop: boolean }) {
       {rows.length > 0 ? (
         <Card className="py-0">
           <CardContent className="px-4">
-            <ul aria-label="应用动作" className="m-0 divide-y divide-line-hair p-0">
+            <ul aria-label="App actions" className="m-0 divide-y divide-line-hair p-0">
               {rows.map((action) => (
                 <KeyboardActionRow
                   key={action.id}
@@ -88,17 +88,17 @@ function KeyboardActionList({ desktop }: { desktop: boolean }) {
         </Card>
       ) : (
         <p role="status" className="m-0 text-body-sm text-fg-muted">
-          没有找到匹配的动作
+          No matching actions found
         </p>
       )}
       {!query.trim() && (
         <Card>
           <CardContent className="pt-3 text-body-sm">
-            <h3 className="m-0 font-medium">由系统管理</h3>
+            <h3 className="m-0 font-medium">Managed by system</h3>
             <p className="mb-0 text-fg-muted">
               {desktop
-                ? "应用隐藏、退出、编辑与窗口菜单的系统角色由桌面宿主管理。"
-                : "标签页、窗口、地址栏、打印及浏览器缩放由浏览器管理。"}
+                ? "App hide, quit, edit, and window menu system actions are managed by the desktop host."
+                : "Tabs, windows, address bar, printing, and browser zoom are managed by the browser."}
             </p>
           </CardContent>
         </Card>
@@ -147,22 +147,24 @@ function KeyboardActionRow({
           {action.scope} · {action.target}
         </p>
         <p className="m-0 text-body-sm text-fg-muted">
-          {action.unavailable ? `当前不可用 · ${action.unavailable}` : action.condition}
+          {action.unavailable ? `Unavailable · ${action.unavailable}` : action.condition}
         </p>
         {action.id === "leave-terminal-input" && (
-          <p className="m-0 text-body-sm text-fg-muted">试按并保存新组合后，才会替换当前退出键。</p>
+          <p className="m-0 text-body-sm text-fg-muted">
+            The current exit key is replaced only after you test and save a new combination.
+          </p>
         )}
       </div>
       <div className="flex max-w-55 flex-wrap items-start justify-end gap-1 max-sm:justify-start">
         {action.bindings.map((binding, index) => (
           <span key={binding} className="inline-flex items-center gap-1">
-            {index > 0 && <span className="text-caption text-fg-muted">别名</span>}
+            {index > 0 && <span className="text-caption text-fg-muted">alias</span>}
             <Kbd>{binding}</Kbd>
           </span>
         ))}
         {action.mode && <span className="text-caption text-fg-muted">{action.mode}</span>}
-        {(action.bindingStatus ?? (action.bindings.length === 0 ? "未绑定" : undefined)) && (
-          <span className="text-body-sm text-fg-muted">{action.bindingStatus ?? "未绑定"}</span>
+        {(action.bindingStatus ?? (action.bindings.length === 0 ? "Unbound" : undefined)) && (
+          <span className="text-body-sm text-fg-muted">{action.bindingStatus ?? "Unbound"}</span>
         )}
         {editable && (
           <Button
@@ -170,12 +172,12 @@ function KeyboardActionRow({
             type="button"
             size="small"
             variant="outline"
-            aria-label={`编辑${action.label}的快捷键`}
+            aria-label={`Edit the ${action.label} shortcut`}
             aria-expanded={expanded}
             aria-controls={expanded ? editorId : undefined}
             onClick={() => onEdit(id)}
           >
-            编辑
+            Edit
           </Button>
         )}
         {onCalibrate && (
@@ -187,7 +189,7 @@ function KeyboardActionRow({
             aria-haspopup="dialog"
             onClick={onCalibrate}
           >
-            重新校准退出键
+            Recalibrate exit key
           </Button>
         )}
       </div>

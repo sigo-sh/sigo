@@ -11,9 +11,9 @@ import { startLocalEnvironment } from "./local-environment.ts";
 
 async function captureDiagnosticEvidence(page: Page, host: "web" | "desktop") {
   const evidence = evidenceDir("SIGO-244");
-  const settings = page.getByRole("dialog", { name: "设置" });
-  const area = settings.getByRole("button", { name: "试按区域" });
-  const diagnostic = settings.getByRole("region", { name: "快捷键诊断" });
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  const area = settings.getByRole("button", { name: "Test area" });
+  const diagnostic = settings.getByRole("region", { name: "Shortcut diagnostics" });
   await page.setViewportSize({ width: 720, height: 680 });
   const axeSource = readFileSync(
     createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
@@ -23,7 +23,7 @@ async function captureDiagnosticEvidence(page: Page, host: "web" | "desktop") {
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await expect(page.locator("html")).toHaveClass(colorScheme === "dark" ? /dark/ : /^(?!.*dark)/);
-    await settings.getByRole("button", { name: "关闭试按" }).focus();
+    await settings.getByRole("button", { name: "Close test" }).focus();
     await expect(diagnostic.getByRole("status")).toHaveCount(0);
     await area.scrollIntoViewIfNeeded();
     await area.focus();
@@ -37,7 +37,7 @@ async function captureDiagnosticEvidence(page: Page, host: "web" | "desktop") {
     const violations = await settings.evaluate(async (element) => {
       const axe: unknown = Reflect.get(window, "axe");
       if (!axe || typeof axe !== "object" || !("run" in axe) || typeof axe.run !== "function")
-        throw new Error("axe 尚未加载");
+        throw new Error("axe not loaded");
       const result: unknown = await Reflect.apply(axe.run, axe, [
         element,
         {
@@ -45,18 +45,20 @@ async function captureDiagnosticEvidence(page: Page, host: "web" | "desktop") {
         },
       ]);
       if (!result || typeof result !== "object" || !("violations" in result))
-        throw new Error("axe 未返回结果");
+        throw new Error("axe returned no result");
       return result.violations;
     });
     expect(violations).toEqual([]);
-    await settings.getByRole("button", { name: "关闭试按" }).focus();
+    await settings.getByRole("button", { name: "Close test" }).focus();
     await expect(area).not.toBeFocused();
     await expect(diagnostic.getByRole("status")).toHaveCount(0);
     await page.screenshot({ path: join(evidence, `${host}-${colorScheme}-blurred.png`) });
   }
 }
 
-test("Web 主动试按仅显示当前组合，失焦关闭后清空且不保存", async ({ page }) => {
+test("Web shortcut test shows only current press, clears on blur/close, and does not save", async ({
+  page,
+}) => {
   test.setTimeout(90_000);
   const root = mkdtempSync("/tmp/sigo-diagnostic-web-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
@@ -71,7 +73,7 @@ test("Web 主动试按仅显示当前组合，失焦关闭后清空且不保存"
       .getByRole("dialog", { name: "命令面板" })
       .getByRole("button", { name: "快捷键设置" })
       .press("Enter");
-    const settings = page.getByRole("dialog", { name: "设置" });
+    const settings = page.getByRole("dialog", { name: "Settings" });
     const before = await page.evaluate(() =>
       JSON.stringify(
         Object.keys(localStorage)
@@ -79,14 +81,14 @@ test("Web 主动试按仅显示当前组合，失焦关闭后清空且不保存"
           .map((key) => [key, localStorage.getItem(key)]),
       ),
     );
-    await settings.getByRole("button", { name: "试按快捷键" }).press("Enter");
-    const area = settings.getByRole("button", { name: "试按区域" });
+    await settings.getByRole("button", { name: "Test shortcut" }).press("Enter");
+    const area = settings.getByRole("button", { name: "Test area" });
     await expect(area).toBeFocused();
     const apple = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.userAgent));
     await area.press(apple ? "Meta+f" : "Control+Shift+F");
-    const status = settings.getByRole("status").filter({ hasText: "搜索终端" });
-    await expect(status).toContainText("应用");
-    await expect(status).toContainText("当前不可用");
+    const status = settings.getByRole("status").filter({ hasText: "Search terminal" });
+    await expect(status).toContainText("App");
+    await expect(status).toContainText("Unavailable now");
     await expect(settings).toBeVisible();
     await expect(page.getByRole("region", { name: "搜索当前终端" })).toHaveCount(0);
 
@@ -121,9 +123,9 @@ test("Web 主动试按仅显示当前组合，失焦关闭后清空且不保存"
     await page.keyboard.press("Tab");
     await expect(area).not.toBeFocused();
     await expect(settings.getByRole("status").filter({ hasText: "F8" })).toHaveCount(0);
-    await settings.getByRole("button", { name: "关闭试按" }).click();
-    await expect(settings.getByRole("button", { name: "试按快捷键" })).toBeFocused();
-    await settings.getByRole("button", { name: "试按快捷键" }).press("Enter");
+    await settings.getByRole("button", { name: "Close test" }).click();
+    await expect(settings.getByRole("button", { name: "Test shortcut" })).toBeFocused();
+    await settings.getByRole("button", { name: "Test shortcut" }).press("Enter");
     await expect(area).toBeFocused();
     await expect(settings.getByRole("status").filter({ hasText: "F8" })).toHaveCount(0);
     expect(
@@ -136,7 +138,7 @@ test("Web 主动试按仅显示当前组合，失焦关闭后清空且不保存"
       ),
     ).toBe(before);
     await captureDiagnosticEvidence(page, "web");
-    await settings.getByRole("button", { name: "关闭设置" }).press("Enter");
+    await settings.getByRole("button", { name: "Close settings" }).press("Enter");
     await page.getByRole("link", { name: "diagnostic-probe", exact: true }).click();
     const output = page.getByRole("region", { name: "终端画面" });
     await output.press("Enter");
@@ -174,9 +176,9 @@ test("桌面试按焦点内不缩放，离开后同一组合只缩放一次 @des
       .getByRole("dialog", { name: "命令面板" })
       .getByRole("button", { name: "快捷键设置" })
       .press("Enter");
-    const settings = page.getByRole("dialog", { name: "设置" });
-    await settings.getByRole("button", { name: "试按快捷键" }).press("Enter");
-    const area = settings.getByRole("button", { name: "试按区域" });
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("button", { name: "Test shortcut" }).press("Enter");
+    const area = settings.getByRole("button", { name: "Test area" });
     await expect(area).toBeFocused();
     const zoom = () =>
       desktop.evaluate(
@@ -185,18 +187,20 @@ test("桌面试按焦点内不缩放，离开后同一组合只缩放一次 @des
     const before = await zoom();
     await nativeKey(desktop, "Escape", ["shift"]);
     await expect(settings).toBeVisible();
-    await expect(settings.getByRole("status").filter({ hasText: "返回输出区" })).toBeVisible();
-    await settings.getByLabel("预览上下文").selectOption("workbench");
+    await expect(
+      settings.getByRole("status").filter({ hasText: "Back to output area" }),
+    ).toBeVisible();
+    await settings.getByLabel("Preview context").selectOption("workbench");
     await area.focus();
     const beforeUrl = page.url();
     await nativeKey(desktop, "Tab", ["control"]);
-    await expect(settings.getByRole("status").filter({ hasText: "下一个标签" })).toBeVisible();
+    await expect(settings.getByRole("status").filter({ hasText: "Next tab" })).toBeVisible();
     expect(page.url()).toBe(beforeUrl);
     expect(await zoom()).toBe(before);
     await nativeKey(desktop, "=", ["meta"]);
-    await expect(settings.getByRole("status").filter({ hasText: "宿主" })).toBeVisible();
+    await expect(settings.getByRole("status").filter({ hasText: "Handled by host" })).toBeVisible();
     expect(await zoom()).toBe(before);
-    const search = settings.getByRole("searchbox", { name: "搜索动作、按键或作用域" });
+    const search = settings.getByRole("searchbox", { name: "Search actions, keys or scope" });
     await search.focus();
     await expect(search).toBeFocused();
     await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true);
