@@ -56,7 +56,7 @@ function NavigationMenuItem({
 }
 
 const navigationMenuTriggerStyle = cva(
-  "group inline-flex h-9 w-max items-center justify-center rounded-control bg-surface-canvas px-4 py-2 text-body font-medium transition-[color,box-shadow] outline-none hover:bg-fill-strong hover:text-fg focus:bg-fill-strong focus:text-fg focus-visible:ring-[3px] focus-visible:ring-line-focus/50 focus-visible:outline-1 disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-fill-strong/50 data-[state=open]:text-fg data-[state=open]:hover:bg-fill-strong data-[state=open]:focus:bg-fill-strong",
+  "group inline-flex h-9 w-max items-center justify-center rounded-capsule bg-surface-canvas px-4 py-2 text-body font-medium transition-[color,box-shadow] outline-none hover:bg-fill-strong hover:text-fg focus:bg-fill-strong focus:text-fg focus-visible:ring-[3px] focus-visible:ring-line-focus/50 focus-visible:outline-1 disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-fill-strong/50 data-[state=open]:text-fg data-[state=open]:hover:bg-fill-strong data-[state=open]:focus:bg-fill-strong",
 );
 
 function NavigationMenuTrigger({
@@ -88,7 +88,7 @@ function NavigationMenuContent({
       data-slot="navigation-menu-content"
       className={cn(
         "top-0 left-0 w-full p-2 pr-2.5 data-[motion=from-end]:slide-in-from-right-52 data-[motion=from-start]:slide-in-from-left-52 data-[motion=to-end]:slide-out-to-right-52 data-[motion=to-start]:slide-out-to-left-52 data-[motion^=from-]:animate-in data-[motion^=from-]:fade-in data-[motion^=to-]:animate-out data-[motion^=to-]:fade-out md:absolute md:w-auto",
-        "group-data-[viewport=false]/navigation-menu:top-full group-data-[viewport=false]/navigation-menu:mt-1.5 group-data-[viewport=false]/navigation-menu:overflow-hidden group-data-[viewport=false]/navigation-menu:rounded-container group-data-[viewport=false]/navigation-menu:border group-data-[viewport=false]/navigation-menu:border-line-overlay group-data-[viewport=false]/navigation-menu:bg-surface-popover group-data-[viewport=false]/navigation-menu:text-fg-on-popover group-data-[viewport=false]/navigation-menu:shadow-overlay group-data-[viewport=false]/navigation-menu:duration-200 group-data-[viewport=false]/navigation-menu:group-data-[viewport=false]/navigation-menu:[--line:var(--line-overlay-divider)] **:data-[slot=navigation-menu-link]:focus:ring-0 **:data-[slot=navigation-menu-link]:focus:outline-none group-data-[viewport=false]/navigation-menu:data-[state=closed]:animate-out group-data-[viewport=false]/navigation-menu:data-[state=closed]:fade-out-0 group-data-[viewport=false]/navigation-menu:data-[state=closed]:zoom-out-95 group-data-[viewport=false]/navigation-menu:data-[state=open]:animate-in group-data-[viewport=false]/navigation-menu:data-[state=open]:fade-in-0 group-data-[viewport=false]/navigation-menu:data-[state=open]:zoom-in-95",
+        "group-data-[viewport=false]/navigation-menu:top-full group-data-[viewport=false]/navigation-menu:mt-1.5 group-data-[viewport=false]/navigation-menu:overflow-hidden group-data-[viewport=false]/navigation-menu:rounded-card group-data-[viewport=false]/navigation-menu:border group-data-[viewport=false]/navigation-menu:border-line-overlay group-data-[viewport=false]/navigation-menu:bg-surface-popover group-data-[viewport=false]/navigation-menu:text-fg-on-popover group-data-[viewport=false]/navigation-menu:shadow-overlay group-data-[viewport=false]/navigation-menu:duration-200 group-data-[viewport=false]/navigation-menu:group-data-[viewport=false]/navigation-menu:[--line:var(--line-overlay-divider)] **:data-[slot=navigation-menu-link]:focus:ring-0 **:data-[slot=navigation-menu-link]:focus:outline-none group-data-[viewport=false]/navigation-menu:data-[state=closed]:animate-out group-data-[viewport=false]/navigation-menu:data-[state=closed]:fade-out-0 group-data-[viewport=false]/navigation-menu:data-[state=closed]:zoom-out-95 group-data-[viewport=false]/navigation-menu:data-[state=open]:animate-in group-data-[viewport=false]/navigation-menu:data-[state=open]:fade-in-0 group-data-[viewport=false]/navigation-menu:data-[state=open]:zoom-in-95",
         className,
       )}
       {...props}
@@ -105,7 +105,7 @@ function NavigationMenuViewport({
       <NavigationMenuPrimitive.Viewport
         data-slot="navigation-menu-viewport"
         className={cn(
-          "origin-top-center relative mt-1.5 h-[var(--radix-navigation-menu-viewport-height)] w-full overflow-hidden rounded-container border border-line-overlay bg-surface-popover text-fg-on-popover shadow-overlay [--line:var(--line-overlay-divider)] data-[state=closed]:animate-out data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:zoom-in-90 md:w-[var(--radix-navigation-menu-viewport-width)]",
+          "origin-top-center relative mt-1.5 h-[var(--radix-navigation-menu-viewport-height)] w-full overflow-hidden rounded-card border border-line-overlay bg-surface-popover text-fg-on-popover shadow-overlay [--line:var(--line-overlay-divider)] data-[state=closed]:animate-out data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:zoom-in-90 md:w-[var(--radix-navigation-menu-viewport-width)]",
           className,
         )}
         {...props}
@@ -122,7 +122,7 @@ function NavigationMenuLink({
     <NavigationMenuPrimitive.Link
       data-slot="navigation-menu-link"
       className={cn(
-        "flex flex-col gap-1 rounded-overlay-item p-2 text-body transition-all outline-none hover:bg-fill-strong hover:text-fg focus:bg-fill-strong focus:text-fg focus-visible:ring-[3px] focus-visible:ring-line-focus/50 focus-visible:outline-1 data-[active=true]:bg-fill-strong/50 data-[active=true]:text-fg data-[active=true]:hover:bg-fill-strong data-[active=true]:focus:bg-fill-strong [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-fg-muted",
+        "flex flex-col gap-1 rounded-inner p-2 text-body transition-all outline-none hover:bg-fill-strong hover:text-fg focus:bg-fill-strong focus:text-fg focus-visible:ring-[3px] focus-visible:ring-line-focus/50 focus-visible:outline-1 data-[active=true]:bg-fill-strong/50 data-[active=true]:text-fg data-[active=true]:hover:bg-fill-strong data-[active=true]:focus:bg-fill-strong [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-fg-muted",
         className,
       )}
       {...props}
@@ -143,7 +143,7 @@ function NavigationMenuIndicator({
       )}
       {...props}
     >
-      <div className="relative top-[60%] h-2 w-2 rotate-45 rounded-tl-control bg-line shadow-md" />
+      <div className="relative top-[60%] h-2 w-2 rotate-45 rounded-tl-tile bg-line shadow-md" />
     </NavigationMenuPrimitive.Indicator>
   );
 }

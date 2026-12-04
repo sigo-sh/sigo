@@ -186,10 +186,10 @@ function AspectRatioGallery() {
   return (
     <GalleryState title="16:9 与 1:1">
       <div className="w-64">
-        <AspectRatio ratio={16 / 9} className="rounded-container bg-fill-regular" />
+        <AspectRatio ratio={16 / 9} className="rounded-card bg-fill-regular" />
       </div>
       <div className="w-32">
-        <AspectRatio ratio={1} className="rounded-container bg-fill-strong" />
+        <AspectRatio ratio={1} className="rounded-card bg-fill-strong" />
       </div>
     </GalleryState>
   );
@@ -199,7 +199,7 @@ function AutoHeightGallery() {
   return (
     <GalleryState title="包住多行内容">
       <GalleryBox>
-        <AutoHeight className="rounded-container border border-line">
+        <AutoHeight className="rounded-card border border-line">
           <p className="m-0">第一行说明</p>
           <p className="m-0">第二行说明</p>
         </AutoHeight>
@@ -260,7 +260,7 @@ function CarouselGallery() {
           <CarouselContent>
             {["第一页", "第二页", "第三页"].map((label) => (
               <CarouselItem key={label}>
-                <div className="grid h-32 place-items-center rounded-container bg-fill-regular">
+                <div className="grid h-32 place-items-center rounded-card bg-fill-regular">
                   {label}
                 </div>
               </CarouselItem>
@@ -301,7 +301,7 @@ function CommandGallery() {
     <>
       <GalleryState title="内联列表">
         <GalleryBox>
-          <Command className="rounded-container border border-line">
+          <Command className="rounded-card border border-line">
             <CommandInput placeholder="搜索终端" />
             <CommandList>
               <CommandEmpty>没有匹配的终端</CommandEmpty>
@@ -327,7 +327,7 @@ function CommandGallery() {
       </GalleryState>
       <GalleryState title="无结果">
         <GalleryBox>
-          <Command className="rounded-container border border-line">
+          <Command className="rounded-card border border-line">
             <CommandInput placeholder="搜索终端" value="不存在" />
             <CommandList>
               <CommandEmpty>没有匹配的终端</CommandEmpty>
@@ -574,7 +574,7 @@ function PaneCardChatGallery() {
 function ResizableGallery() {
   return (
     <GalleryState title="水平与垂直">
-      <div className="h-40 w-96 rounded-container border border-line">
+      <div className="h-40 w-96 rounded-card border border-line">
         <ResizablePanelGroup orientation="horizontal">
           <ResizablePanel defaultSize="40%">
             <div className="p-3">左</div>
@@ -600,14 +600,14 @@ function ResizableGallery() {
 function ScrollAreaGallery() {
   return (
     <GalleryState title="纵向与横向">
-      <ScrollArea className="h-32 w-60 rounded-container border border-line">
+      <ScrollArea className="h-32 w-60 rounded-card border border-line">
         <div className="p-3">
           {Array.from({ length: 12 }, (_, index) => (
             <p key={index} className="m-0">{`第 ${index + 1} 行`}</p>
           ))}
         </div>
       </ScrollArea>
-      <ScrollArea className="w-60 rounded-container border border-line whitespace-nowrap">
+      <ScrollArea className="w-60 rounded-card border border-line whitespace-nowrap">
         <div className="flex gap-2 p-3">
           {GALLERY_TERMINALS.map((terminal) => (
             <Badge key={terminal.id}>{terminal.name}</Badge>
@@ -623,7 +623,7 @@ function SidebarGallery() {
   return (
     <>
       <GalleryState title="不折叠侧栏 + 内容区">
-        <div className="h-96 w-full overflow-hidden rounded-container border border-line">
+        <div className="h-96 w-full overflow-hidden rounded-card border border-line">
           <SidebarProvider className="min-h-0">
             <Sidebar collapsible="none">
               <SidebarHeader>
@@ -697,7 +697,7 @@ const GALLERY_BOT_ROWS = [
 function FloatingSidebarGallery() {
   return (
     <GalleryState title="浮起面板 + 两行行" code='variant="floating" size="two-line"'>
-      <div className="flex h-96 w-full overflow-hidden rounded-container bg-surface-ground p-2">
+      <div className="flex h-96 w-full overflow-hidden rounded-card bg-surface-ground p-2">
         <SidebarProvider className="h-full min-h-0">
           <Sidebar collapsible="none" variant="floating">
             <SidebarHeader>
@@ -720,7 +720,7 @@ function FloatingSidebarGallery() {
                             meta={bot.time}
                             badge={
                               bot.waiting > 0 ? (
-                                <Badge color="orange" rounded="full">
+                                <Badge color="orange">
                                   {bot.waiting}
                                   <span className="sr-only">个等你处理</span>
                                 </Badge>
@@ -748,10 +748,7 @@ function SplitSidebarGallery() {
   return (
     <GalleryState title="上段展开、下段收起">
       {[false, true].map((bottomOpen) => (
-        <div
-          key={String(bottomOpen)}
-          className="flex h-80 w-64 rounded-container bg-surface-ground"
-        >
+        <div key={String(bottomOpen)} className="flex h-80 w-64 rounded-card bg-surface-ground">
           <SplitSidebar
             aria-label={bottomOpen ? "侧栏（下段展开）" : "侧栏"}
             top={{

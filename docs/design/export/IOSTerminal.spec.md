@@ -1,41 +1,41 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# iOS · 终端（IOSTerminal）
+# iOS · Terminal (IOSTerminal)
 
-- 源码：[IOSTerminal.dc.html](../IOSTerminal.dc.html)
-- 源码哈希：`sha256:ce48a846d37fa7c2`
-- 页面标题：Sigo iOS 终端
-- 分组：iOS
-- 预览尺寸：390 × 844
-- 主题：dark / light
+- Source: [IOSTerminal.dc.html](../IOSTerminal.dc.html)
+- Source hash: `sha256:b06a29af085b3adb`
+- Page title: Sigo iOS Terminal
+- Group: iOS
+- Preview size: 390 × 844
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
-| `mode` | 枚举 | observe / control | "observe" |
-| `prompt` | 枚举 | none / jump / unavailable | "none" |
-| `interrupted` | 枚举 | none / resume / shellOnly | "none" |
+| `theme` | enum | dark / light | "dark" |
+| `mode` | enum | observe / control | "observe" |
+| `prompt` | enum | none / jump / unavailable | "none" |
+| `interrupted` | enum | none / resume / shellOnly | "none" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
-| mode=observe / control，prompt=none，interrupted=none | ios | partial | 7 |
+| mode=observe / control, prompt=none, interrupted=none | ios | partial | 7 |
 | prompt=jump / unavailable | ios | not-started | 0 |
 | interrupted=resume / shellOnly | ios | not-started | 0 |
 
-状态截图（运行 `pnpm design:render IOSTerminal` 生成到 `docs/design/export/IOSTerminal/`，2×，不提交）：
+State screenshots (run `pnpm design:render IOSTerminal` into `docs/design/export/IOSTerminal/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| mode=observe，prompt=none，interrupted=none | dark | `IOSTerminal/mode-observe__prompt-none__interrupted-none.dark.png` |
-| mode=observe，prompt=none，interrupted=none | light | `IOSTerminal/mode-observe__prompt-none__interrupted-none.light.png` |
-| mode=control，prompt=none，interrupted=none | dark | `IOSTerminal/mode-control__prompt-none__interrupted-none.dark.png` |
-| mode=control，prompt=none，interrupted=none | light | `IOSTerminal/mode-control__prompt-none__interrupted-none.light.png` |
+| mode=observe, prompt=none, interrupted=none | dark | `IOSTerminal/mode-observe__prompt-none__interrupted-none.dark.png` |
+| mode=observe, prompt=none, interrupted=none | light | `IOSTerminal/mode-observe__prompt-none__interrupted-none.light.png` |
+| mode=control, prompt=none, interrupted=none | dark | `IOSTerminal/mode-control__prompt-none__interrupted-none.dark.png` |
+| mode=control, prompt=none, interrupted=none | light | `IOSTerminal/mode-control__prompt-none__interrupted-none.light.png` |
 | prompt=jump | dark | `IOSTerminal/prompt-jump.dark.png` |
 | prompt=jump | light | `IOSTerminal/prompt-jump.light.png` |
 | prompt=unavailable | dark | `IOSTerminal/prompt-unavailable.dark.png` |
@@ -45,166 +45,165 @@ manifest 记录（`docs/design/manifest.json`）：
 | interrupted=shellOnly | dark | `IOSTerminal/interrupted-shellOnly.dark.png` |
 | interrupted=shellOnly | light | `IOSTerminal/interrupted-shellOnly.light.png` |
 
-## 共享组件
+## Shared components
 
-不引用共享组件。
+Does not reference shared components.
 
 ## Token
 
-`--accent`、`--accent-dim`、`--elevation-overlay`、`--fg`、`--fg-disabled`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tooltip`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-key`、`--fill-key-active`、`--line-glass`、`--line-glass-highlight`、`--status-attention`、`--status-done`、`--surface-card`、`--surface-glass`、`--surface-terminal`、`--surface-tooltip`
+`--accent`, `--accent-dim`, `--elevation-overlay`, `--fg`, `--fg-disabled`, `--fg-muted`, `--fg-on-accent`, `--fg-on-tooltip`, `--fg-subtle`, `--fg-terminal`, `--fg-terminal-dim`, `--fill-key`, `--fill-key-active`, `--line-glass`, `--line-glass-highlight`, `--status-attention`, `--status-done`, `--surface-card`, `--surface-glass`, `--surface-terminal`, `--surface-tooltip`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- a aria-label=“返回 Inbox” → IOSInbox
+- a aria-label=“Back to Inbox” → IOSInbox
   - svg
-- “SIGO-13 收尾”
+- “SIGO-13 wrap-up”
 - “sigo · sigo-13”
-- span aria-label=“第 1 个窗格，共 3 个”
-- button aria-label=“标签内的窗格：3 个，当前是左侧” type=“button”
-- button aria-label=“更多” type=“button”
+- span aria-label=“Pane 1 of 3”
+- button aria-label=“Panes in tab: 3, current is left” type=“button”
+- button aria-label=“More” type=“button”
   - svg
-- div role=“group” aria-label=“视图”
-  - “终端”
-  - a → IOSChat “对话”
-- 若 `{{showPeerNote}}` “MacBook Pro 刚输入过”
-- 若 `{{observing}}`
+- div role=“group” aria-label=“View”
+  - “Terminal”
+  - a → IOSChat “Chat”
+- if `{{showPeerNote}}` “MacBook Pro typed just now”
+- if `{{observing}}`
   - pre aria-label=“{{frameLabel}}”
-    - “SIGO-22 已合入集成分支”
+    - “SIGO-22 merged into integration branch”
     - “5a993123”
-    - “，Standards 与 Spec 两路 review 并”
+    - “，Standards and Spec reviews ran in parallel”
     - “●”
     - “pnpm check”
     - “lint ✓ types ✓ boundaries ✓ tests 412 passed · 0 fail”
     - “●”
-    - “子票状态”
+    - “Subtask status”
     - “SIGO-19 mobile forms done merged 9ff0c9f7 2 day”
     - “SIGO-20 mobile overlays done merged bdadb3f1 2 day”
     - “SIGO-21 mobile display done merged abca62a0 1 day”
     - “SIGO-22 completeness done merged 5d1375e7 4 hou”
-    - “准备在 Multica 勾选 SIGO-13 验收。Android 只验到配对页， 只读 / 接管 / 输入未在真机实测。”
+    - “Ready to tick SIGO-13 in Multica for acceptance. Android only verified to the pairing page, read-only / take control / input untested on device.”
     - “?”
-    - “把它们记为「未验证项」并推进 done 吗？”
-    - “❯ 1 记为未验证，推进 done”
-    - “2 先等我在 Android 上测完”
-    - “3 其他回复…”
-  - div aria-label=“视口位置：左侧，共 148 列”
-- 若 `{{agentFrame}}`
+    - “Mark them as unverified and move to done?”
+    - “❯ 1 Mark as unverified, move to done”
+    - “2 Wait for me to finish Android testing”
+    - “3 Other reply…”
+  - div aria-label=“Viewport position: left, 148 columns total”
+- if `{{agentFrame}}`
   - pre
     - “SIGO-21 display done”
     - “SIGO-22 complete done”
-    - “准备在 Multica 勾选 SIGO-13 验收。Android 只验到配对页，只读 / 接管 / 输入未在真机实测。”
+    - “Ready to tick SIGO-13 in Multica for acceptance. Android only verified to the pairing page, read-only / take control / input untested on device.”
     - “?”
-    - “把它们记为「未验证项」并推进 done 吗？”
-    - “❯ 1 记为未验证，推进 done”
-    - “2 先等我在 Android 上测完”
-    - “3 其他回复…”
-    - “⏎ 确认 · esc 取消”
-- 若 `{{shellFrame}}`
+    - “Mark them as unverified and move to done?”
+    - “❯ 1 Mark as unverified, move to done”
+    - “2 Wait for me to finish Android testing”
+    - “3 Other reply…”
+    - “⏎ confirm · esc cancel”
+- if `{{shellFrame}}`
   - pre
-    - 逐项 `{{shellLines}}` 为 `l`
+    - each `{{shellLines}}` as `l`
       - “{{l.prompt}}”
       - “{{l.text}}”
-- 若 `{{showToast}}`
+- if `{{showToast}}`
   - div role=“status”
     - svg
-    - “这个 shell 没有上报命令位置”
-- 若 `{{showKeysPage1}}`
-  - div role=“toolbar” aria-label=“终端按键，第 1 页，共 3 页”
-    - 逐项 `{{keys}}` 为 `k`
+    - “This shell did not report command positions”
+- if `{{showKeysPage1}}`
+  - div role=“toolbar” aria-label=“Terminal keys, page 1 of 3”
+    - each `{{keys}}` as `k`
       - button type=“button” “{{k.glyph}}”
-    - button aria-label=“方向键，按住拖动” type=“button”
+    - button aria-label=“Arrow keys, hold to drag” type=“button”
       - svg
-  - button aria-label=“回车” type=“button”
+  - button aria-label=“Enter” type=“button”
     - svg
-- 若 `{{showKeysPage2}}`
-  - div role=“toolbar” aria-label=“终端按键，第 2 页，共 3 页”
-    - 逐项 `{{navKeys}}` 为 `k`
+- if `{{showKeysPage2}}`
+  - div role=“toolbar” aria-label=“Terminal keys, page 2 of 3”
+    - each `{{navKeys}}` as `k`
       - button type=“button” “{{k.glyph}}”
-    - button aria-label=“上一条命令” type=“button”
+    - button aria-label=“Previous command” type=“button”
       - svg
-    - button aria-label=“下一条命令” type=“button”
+    - button aria-label=“Next command” type=“button”
       - svg
-  - button aria-label=“回车” type=“button”
+  - button aria-label=“Enter” type=“button”
     - svg
-- 若 `{{showInterrupted}}`
+- if `{{showInterrupted}}`
   - section
     - svg
     - h2 “{{interruptedTitle}}”
     - “{{interruptedMeta}}”
-    - 若 `{{noResume}}` “没找到可续接的对话”
-    - 若 `{{canResume}}`
-      - button type=“button” “续接 Claude 对话”
-      - button type=“button” “在原目录打开 shell”
-    - 若 `{{noResume}}`
-      - button type=“button” “在原目录打开 shell”
-- 若 `{{showInput}}`
-  - button aria-label=“附加图片或粘贴截图” type=“button”
+    - if `{{noResume}}` “No resumable conversation found”
+    - if `{{canResume}}`
+      - button type=“button” “Resume Claude conversation”
+      - button type=“button” “Open shell in original directory”
+    - if `{{noResume}}`
+      - button type=“button” “Open shell in original directory”
+- if `{{showInput}}`
+  - button aria-label=“Attach image or paste screenshot” type=“button”
     - svg
-  - label “回复”
+  - label “Reply”
   - input type=“text” placeholder=“{{placeholder}}”
-  - 若 `{{observing}}`
-    - button aria-label=“显示终端按键” type=“button”
+  - if `{{observing}}`
+    - button aria-label=“Show terminal keys” type=“button”
       - svg
-  - button aria-label=“听写” type=“button”
+  - button aria-label=“Dictation” type=“button”
     - svg
-  - button aria-label=“发送” type=“button”
+  - button aria-label=“Send” type=“button”
     - svg
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-- “返回 Inbox”
-- “SIGO-13 收尾”
+- “Back to Inbox”
+- “SIGO-13 wrap-up”
 - “sigo · sigo-13”
-- “第 1 个窗格，共 3 个”
-- “标签内的窗格：3 个，当前是左侧”
-- “更多”
-- “视图”
-- “终端”
-- “对话”
-- “MacBook Pro 刚输入过”
-- “SIGO-22 已合入集成分支”
+- “Pane 1 of 3”
+- “Panes in tab: 3, current is left”
+- “More”
+- “View”
+- “Terminal”
+- “Chat”
+- “MacBook Pro typed just now”
+- “SIGO-22 merged into integration branch”
 - “5a993123”
-- “，Standards 与 Spec 两路 review 并”
+- “，Standards and Spec reviews ran in parallel”
 - “●”
 - “pnpm check”
 - “lint ✓ types ✓ boundaries ✓ tests 412 passed · 0 fail”
-- “子票状态”
+- “Subtask status”
 - “SIGO-19 mobile forms done merged 9ff0c9f7 2 day”
 - “SIGO-20 mobile overlays done merged bdadb3f1 2 day”
 - “SIGO-21 mobile display done merged abca62a0 1 day”
 - “SIGO-22 completeness done merged 5d1375e7 4 hou”
-- “准备在 Multica 勾选 SIGO-13 验收。Android 只验到配对页， 只读 / 接管 / 输入未在真机实测。”
+- “Ready to tick SIGO-13 in Multica for acceptance. Android only verified to the pairing page, read-only / take control / input untested on device.”
 - “?”
-- “把它们记为「未验证项」并推进 done 吗？”
-- “❯ 1 记为未验证，推进 done”
-- “2 先等我在 Android 上测完”
-- “3 其他回复…”
-- “视口位置：左侧，共 148 列”
+- “Mark them as unverified and move to done?”
+- “❯ 1 Mark as unverified, move to done”
+- “2 Wait for me to finish Android testing”
+- “3 Other reply…”
+- “Viewport position: left, 148 columns total”
 - “SIGO-21 display done”
 - “SIGO-22 complete done”
-- “准备在 Multica 勾选 SIGO-13 验收。Android 只验到配对页，只读 / 接管 / 输入未在真机实测。”
-- “⏎ 确认 · esc 取消”
-- “这个 shell 没有上报命令位置”
-- “终端按键，第 1 页，共 3 页”
-- “方向键，按住拖动”
-- “回车”
-- “终端按键，第 2 页，共 3 页”
-- “上一条命令”
-- “下一条命令”
-- “没找到可续接的对话”
-- “续接 Claude 对话”
-- “在原目录打开 shell”
-- “附加图片或粘贴截图”
-- “回复”
-- “显示终端按键”
-- “听写”
-- “发送”
+- “⏎ confirm · esc cancel”
+- “This shell did not report command positions”
+- “Terminal keys, page 1 of 3”
+- “Arrow keys, hold to drag”
+- “Enter”
+- “Terminal keys, page 2 of 3”
+- “Previous command”
+- “Next command”
+- “No resumable conversation found”
+- “Resume Claude conversation”
+- “Open shell in original directory”
+- “Attach image or paste screenshot”
+- “Reply”
+- “Show terminal keys”
+- “Dictation”
+- “Send”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
 - “⇧tab”
 - “~/repos/sigo (main) ❯”
@@ -217,9 +216,9 @@ manifest 记录（`docs/design/manifest.json`）：
 - “GLOSSARY.md \| 6 ++++--”
 - “docs/design/IOSTerminal.dc.html \| 41 ++++++++++++++++------”
 - “pnpm design:check”
-- “design:check 通过”
-- “终端最后一帧（已中断）”
-- “终端画面”
-- “已中断 · 电脑重启”
-- “今天 09:12 · ~/repos/sigo”
-- “回复，⏎ 发送”
+- “design:check passed”
+- “Last terminal frame (interrupted)”
+- “Terminal frame”
+- “Interrupted · computer restarted”
+- “Today 09:12 · ~/repos/sigo”
+- “Reply, ⏎ to send”

@@ -303,7 +303,7 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
       data-slot="sidebar-inset"
       className={cn(
         "relative flex w-full flex-1 flex-col bg-surface-canvas",
-        "md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-control md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2",
+        "md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-panel md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2",
         className,
       )}
       {...props}
@@ -392,7 +392,7 @@ function SidebarGroupLabel({
       data-slot="sidebar-group-label"
       data-sidebar="group-label"
       className={cn(
-        "flex h-8 shrink-0 items-center rounded-control px-2 text-label font-medium text-fg/70 ring-line-focus outline-hidden transition-[margin,opacity] duration-200 ease-linear focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
+        "flex h-8 shrink-0 items-center rounded-row px-2 text-label font-medium text-fg/70 ring-line-focus outline-hidden transition-[margin,opacity] duration-200 ease-linear focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
         "group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0",
         className,
       )}
@@ -413,7 +413,7 @@ function SidebarGroupAction({
       data-slot="sidebar-group-action"
       data-sidebar="group-action"
       className={cn(
-        "absolute top-3.5 right-3 flex aspect-square w-5 items-center justify-center rounded-control p-0 text-fg ring-line-focus outline-hidden transition-transform hover:bg-fill-hover hover:text-fg focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
+        "absolute top-3.5 right-3 flex aspect-square w-5 items-center justify-center rounded-capsule p-0 text-fg ring-line-focus outline-hidden transition-transform hover:bg-fill-hover hover:text-fg focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
         "after:absolute after:-inset-2 md:after:hidden",
         "group-data-[collapsible=icon]:hidden",
         className,
@@ -589,7 +589,7 @@ function SidebarMenuAction({
       data-slot="sidebar-menu-action"
       data-sidebar="menu-action"
       className={cn(
-        "absolute top-1.5 right-1 flex aspect-square w-5 items-center justify-center rounded-control p-0 text-fg ring-line-focus outline-hidden transition-transform peer-hover/menu-button:text-fg hover:bg-fill-hover hover:text-fg focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
+        "absolute top-1.5 right-1 flex aspect-square w-5 items-center justify-center rounded-capsule p-0 text-fg ring-line-focus outline-hidden transition-transform peer-hover/menu-button:text-fg hover:bg-fill-hover hover:text-fg focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
         "after:absolute after:-inset-2 md:after:hidden",
         "peer-data-[size=sm]/menu-button:top-1",
         "peer-data-[size=default]/menu-button:top-1.5",
@@ -610,7 +610,7 @@ function SidebarMenuBadge({ className, ...props }: React.ComponentProps<"div">) 
       data-slot="sidebar-menu-badge"
       data-sidebar="menu-badge"
       className={cn(
-        "pointer-events-none absolute right-1 flex h-5 min-w-5 items-center justify-center rounded-control px-1 text-label font-medium text-fg tabular-nums select-none",
+        "pointer-events-none absolute right-1 flex h-5 min-w-5 items-center justify-center rounded-capsule px-1 text-label font-medium text-fg tabular-nums select-none",
         "peer-hover/menu-button:text-fg peer-data-[active=true]/menu-button:text-fg",
         "peer-data-[size=sm]/menu-button:top-1",
         "peer-data-[size=default]/menu-button:top-1.5",
@@ -635,18 +635,18 @@ function SidebarMenuSkeleton({
     <div
       data-slot="sidebar-menu-skeleton"
       data-sidebar="menu-skeleton"
-      className={cn("flex h-8 items-center gap-2 rounded-control px-2", className)}
+      className={cn("flex h-8 items-center gap-2 rounded-row px-2", className)}
       {...props}
     >
       {showIcon && (
         <div
           data-sidebar="menu-skeleton-icon"
-          className="size-4 animate-pulse rounded-control bg-fill-strong"
+          className="size-4 animate-pulse rounded-tile bg-fill-strong"
         />
       )}
       <div
         data-sidebar="menu-skeleton-text"
-        className="h-4 max-w-(--skeleton-width) flex-1 animate-pulse rounded-control bg-fill-strong"
+        className="h-4 max-w-(--skeleton-width) flex-1 animate-pulse rounded-inner bg-fill-strong"
         style={
           {
             "--skeleton-width": SIDEBAR_MENU_SKELETON_WIDTH,
@@ -703,7 +703,7 @@ function SidebarMenuSubButton({
       data-size={size}
       data-active={isActive}
       className={cn(
-        "flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-control px-2 text-fg ring-line-focus outline-hidden hover:bg-fill-hover hover:text-fg focus-visible:ring-2 active:bg-fill-selected active:text-fg disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-fg",
+        "flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-row px-2 text-fg ring-line-focus outline-hidden hover:bg-fill-hover hover:text-fg focus-visible:ring-2 active:bg-fill-selected active:text-fg disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-fg",
         "data-[active=true]:bg-fill-selected data-[active=true]:text-fg",
         size === "sm" && "text-label",
         size === "md" && "text-body",

@@ -5,52 +5,52 @@ group: Bots（2026-12-03 定）
 date: 2026-12-03
 ---
 
-# 0054 云环境：用量藏在账号里，额度用完只锁继续干活
+# 0054 Cloud environments: usage is kept in the account; when quota runs out, only continued work is locked
 
-## 背景
+## Background
 
-本机环境永久免费。24/7 云环境是付费功能（SIGO-309 PRD §1.3）。付费引导要讲清楚，但不能打扰只用本机的用户（PRD §6.5）。
+Local environments are free forever. A 24/7 cloud environment is a paid feature (SIGO-309 PRD §1.3). The upgrade prompts must be clear, but they must not disturb users who only use local machines (PRD §6.5).
 
-## 决定
+## Decision
 
-- **云环境就是一个环境。**它在 Spaces 里显示为一个电脑分组，带云图标；组头显示运行、休眠或唤醒中。休眠和唤醒全部自动进行，MVP 不提供手动开关。
-- **用量入口放在侧栏左下角的账号行**（学 Grok）。
-  - 账号行显示头像、名字，以及「Pro」或「体验中」标记。
-  - 点开后进入设置弹窗（[0039](./0039-settings-dialog.md)）新增的「套餐与用量」页，内容包括：
-    - 当前套餐，以及一句「本机环境永久免费」；
-    - 本月云时长进度条；
-    - 云环境列表，每台显示状态和使用它的 Bot；
-    - 升级入口。
-  - 不另做云环境管理页。
-- **平时不显示用量。**用量到 80% 时，Bot 主页的状态行提示「本月剩 20%」。
-- **新建 Bot 时选择运行环境**（[0052](./0052-bot-create.md)）：
-  - 有在线电脑时，默认选本机；
-  - 所有电脑都离线时，默认选云环境，并显示剩余的免费体验额度；
-  - 额度用完后，云环境选项旁显示「升级 Pro」；
-  - 第一次选云环境时自动创建，不单独设一个步骤。
-- **额度用完**
-  - 输入框上方出现一张锁卡（学 Grok 的位置和样式），说明：Bot 已暂停、新事件在排队、下个月何时恢复。按钮是「移回本机」和「查看套餐」。
-  - 侧栏的 Bot 行显示「已暂停 · 云时长用完」。
-  - **只锁继续干活，不锁查看。**历史对话、任务、交付证据和终端现场照常可看。
-  - 免费体验结束时用同一张卡，文案换成「免费体验已结束」。
-- **迁移 Bot**
-  - 入口：Bot 设置的运行环境、离线横条、额度锁卡。
-  - 迁移的内容：`SOUL.md`、`MEMORY.md`、配置、触发器、对话记录。
-  - 有任务正在跑时，默认等任务完成再迁移；也可以选择立即迁移，但会中断任务，待验收的任务不受影响。
-  - 迁移完成后，会话里加一行活动记录。
-  - 把运行中的 Space 中途热迁移到云端，不在 MVP 范围内，放到 Phase 1.5。
-- **购买**：桌面和 Web 在应用内打开套餐弹窗。手机先画成外链跳转，用 App 内购还是外链等商务结论再定。
+- **A cloud environment is just an environment.** In Spaces it appears as a computer group with a cloud icon. The group header shows running, hibernated, or waking up. Hibernation and waking are fully automatic; the MVP offers no manual switch.
+- **The usage entry point sits in the account row at the bottom-left of the sidebar** (following Grok).
+  - The account row shows the avatar, the name, and a "Pro" or "Trial" badge.
+  - Clicking it opens the "Plan and usage" page newly added to the settings dialog ([0039](./0039-settings-dialog.md)), which contains:
+    - the current plan, with the line "Local environments are free forever";
+    - a progress bar for this month's cloud time;
+    - a list of cloud environments, with each one's status and the Bot using it;
+    - an upgrade entry point.
+  - No separate cloud environment management page.
+- **Usage is not shown in normal times.** When usage reaches 80%, the status line on the Bot home page reads "20% left this month".
+- **When creating a Bot, choose the runtime environment** ([0052](./0052-bot-create.md)):
+  - If an online computer exists, default to local;
+  - If all computers are offline, default to the cloud environment and show the remaining free trial quota;
+  - When the quota is used up, "Upgrade to Pro" appears next to the cloud environment option;
+  - The first time a cloud environment is selected, it is created automatically, without a separate step.
+- **When the quota runs out:**
+  - A lock card appears above the input box (following Grok's position and style), explaining that the Bot is paused, new events are queued, and when service resumes next month. Buttons are "Move back to local" and "View plans".
+  - The Bot row in the sidebar shows "Paused · cloud time used up".
+  - **Only continued work is locked; viewing is not.** History conversations, tasks, delivery evidence, and terminal sessions remain viewable as usual.
+  - When the free trial ends, the same card is used, with the copy changed to "Free trial has ended".
+- **Migrating a Bot**
+  - Entry points: the runtime environment in Bot settings, the offline strip, and the quota lock card.
+  - What migrates: `SOUL.md`, `MEMORY.md`, configuration, triggers, and conversation records.
+  - When a task is running, migration waits for it to complete by default. The user can also choose to migrate immediately, which interrupts the task; tasks pending acceptance are not affected.
+  - After migration completes, an activity record line is added to the session.
+  - Hot-migrating a running Space to the cloud mid-run is out of MVP scope and is moved to Phase 1.5.
+- **Purchase**: desktop and Web open the plan dialog within the app. The phone is first drawn as an external link jump; whether to use in-app purchase or an external link will be decided after the business conclusion.
 
-## 理由
+## Rationale
 
-- 付费提示只出现在三个真实需要的时刻：选择运行环境、本机离线、额度用完。只用本机的用户完全看不到这些。
-- 额度用完后，仍然能看历史，也能移回本机，用户不会被卡死。这比 Grok 直接锁住输入框更温和，也更容易让人信任。
-- 只迁移整个 Bot，搬的是小文件，风险低，同时它就是主要的升级路径。
+- Upgrade prompts appear only in the three moments that truly need them: choosing a runtime environment, the local machine going offline, and the quota running out. Users who only use local machines never see these.
+- After the quota runs out, history can still be viewed and the Bot can be moved back to local, so users are not stuck. This is gentler than Grok locking the input box outright, and easier to trust.
+- Migrating the whole Bot moves only small files, so the risk is low, and it is also the main upgrade path.
 
-## 被替代的旧决定
+## Superseded old decisions
 
-无。SIGO-309 PRD 中独立的 `DeskCloudEnvironments` 页面并入「套餐与用量」。PRD 开放问题 3 的结论是：本机任务热溢出放到 Phase 1.5。
+None. The standalone `DeskCloudEnvironments` page in the SIGO-309 PRD is merged into "Plan and usage". The conclusion for PRD open question 3 is that hot overflow of local tasks is moved to Phase 1.5.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无，靠设计评审。画板：[`DeskSettingsNav`](../DeskSettingsNav.dc.html)（「套餐与用量」入口）、[`DeskPlanUsage`](../DeskPlanUsage.dc.html)、[`DeskBotChat`](../DeskBotChat.dc.html)（`env` 轴）。
+Pending check: none yet; relies on design review. Boards: [`DeskSettingsNav`](../DeskSettingsNav.dc.html) (the "Plan and usage" entry), [`DeskPlanUsage`](../DeskPlanUsage.dc.html), and [`DeskBotChat`](../DeskBotChat.dc.html) (`env` axis).

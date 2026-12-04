@@ -1,16 +1,16 @@
-# SIGO-237 标签、窗格和 Inbox 导航
+# SIGO-237 Tab, pane, and Inbox navigation
 
-适用于 Desktop 和 Web 工作台。沿用 DeskShell 标签栏、窗格焦点、Inbox 和 DeskPalette 的动作列表。画板缺少这组状态，参考 PNG 缺失，偏差登记在 manifest。
+Applies to the Desktop and Web workbenches. It reuses the DeskShell tab bar, pane focus, Inbox, and the action list of DeskPalette. The boards lack this group of states and no reference PNG exists; deviations are recorded in the manifest.
 
-| 动作                       | 可用和目标                                                                                                       | 无目标                           |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| 上一个／下一个标签         | 在当前 Space 按标签栏顺序首尾循环                                                                                | 没有其他标签                     |
-| 选择标签 1–8／最后一个标签 | 按当前标签栏顺序。第 9 键直达最后一个标签，包括第 9 项之后的标签                                                 | 该位置没有标签，或已经选中该标签 |
-| 上一个／下一个窗格         | 当前标签中可见窗格按布局树顺序首尾循环                                                                           | 没有其他可见窗格                 |
-| 切换到某一方向的窗格       | 按当时可见窗格的实际位置选择。候选须在指定方向且垂直于移动方向有重叠，比较相对边缘的间距，同距取布局顺序         | 指定方向没有相邻窗格             |
-| 下一个等你处理             | 按 Inbox 投影及展示顺序，沿既有标读和打开终端流程，侧栏展开时聚焦目标 Inbox 行，整栏收起时聚焦已打开终端的输出区 | 没有另一个待处理终端             |
+| Action                          | Availability and target                                                                                                                                                                                                                                            | No target                                                |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| Previous / next tab             | Cycles through the tabs of the current Space in tab-bar order, wrapping at both ends                                                                                                                                                                               | No other tab                                             |
+| Select tab 1–8 / last tab       | In the current tab-bar order. Key 9 jumps directly to the last tab, including tabs after the ninth                                                                                                                                                                 | No tab at that position, or that tab is already selected |
+| Previous / next pane            | Visible panes in the current tab cycle in layout-tree order, wrapping at both ends                                                                                                                                                                                 | No other visible pane                                    |
+| Move to the pane in a direction | Chosen by the actual on-screen positions of the visible panes at that moment. A candidate must lie in the given direction and overlap perpendicular to the movement; compare the gap between the facing edges; ties go to layout order                             | No adjacent pane in that direction                       |
+| Next one that needs you         | Follows the Inbox projection and display order, using the existing mark-read and open-terminal flow. When the sidebar is expanded, focus moves to the target Inbox row; when the whole sidebar is collapsed, focus moves to the output area of the opened terminal | No other terminal awaiting you                           |
 
-- 命令面板和快捷键设置显示可用目标及实际绑定，目标不可用时显示原因。桌面终端菜单使用同一动作及可用状态。没有默认键的平台仍可用菜单和面板。
-- Web 的标签、窗格动作从面板及允许的自定义绑定到达，浏览器的标签切换键继续归宿主。Web 默认 ⌘J 只在终端输入聚焦时可用。桌面按父规格的平台默认和别名执行。
-- 同标签导航先暂停源视口的输入、清未提交组字，焦点立即交给目标窗格。目标就绪且焦点仍在目标窗格时恢复原输出或输入模式。用户已移到别的控件时保留后来取得的焦点。放大时仅一个窗格可见。切标签沿 Workspace 既有注意力接管流程。
-- 导航期间若目标仍未发布或工作区不可交互，动作暂不可用。页面沿现有场景失败提示。已经消费的快捷键不重放。
+- The command palette and shortcut settings show the available targets and the actual bindings, and show the reason when a target is unavailable. The desktop terminal menu uses the same actions and availability states. Platforms without a default key can still use the menu and palette.
+- On Web, tab and pane actions arrive from the palette and from allowed custom bindings; the browser's tab-switching keys remain with the host. The Web default ⌘J is available only while terminal input is focused. Desktop follows the platform defaults and aliases of the parent spec.
+- Same-tab navigation first pauses input to the source viewport and clears any uncommitted IME composition, and focus passes to the target pane immediately. Once the target is ready and focus is still on the target pane, the original output or input mode is restored. If the user has moved to another control, focus acquired later is kept. When zoomed, only one pane is visible. Switching tabs follows the Workspace's existing take-control flow for attention.
+- If the target is still unpublished or the workspace is not interactive during navigation, the action is temporarily unavailable. The page shows the existing scene-failure prompt. Shortcuts already consumed are not replayed.

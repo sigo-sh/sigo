@@ -1,206 +1,206 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# Desktop · 快捷键编辑器（DeskKeyboardSettings）
+# Desktop · Shortcut editor (DeskKeyboardSettings)
 
-- 源码：[DeskKeyboardSettings.dc.html](../DeskKeyboardSettings.dc.html)
-- 源码哈希：`sha256:644b356feb79827a`
-- 页面标题：快捷键编辑器
-- 分组：Desktop / Web
-- 预览尺寸：720 × 680
-- 主题：dark / light
+- Source: [DeskKeyboardSettings.dc.html](../DeskKeyboardSettings.dc.html)
+- Source hash: `sha256:766a315fe66255ab`
+- Page title: Shortcut editor
+- Group: Desktop / Web
+- Preview size: 720 × 680
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
-| `platform` | 枚举 | desktop / web | "desktop" |
-| `state` | 枚举 | list / recording / position / conflict / terminalConflict / protected / unavailable / disabled / terminal / layoutConflict | "list" |
+| `theme` | enum | dark / light | "dark" |
+| `platform` | enum | desktop / web | "desktop" |
+| `state` | enum | list / recording / position / conflict / terminalConflict / protected / unavailable / disabled / terminal / layoutConflict | "list" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
-| platform=desktop，state=list / recording / position / conflict / terminalConflict / protected / unavailable / disabled / terminal / layoutConflict | desktop | partial | 5 |
-| platform=web，state=list / recording / position / conflict / protected / unavailable / disabled / terminal / layoutConflict | web | partial | 3 |
+| platform=desktop, state=list / recording / position / conflict / terminalConflict / protected / unavailable / disabled / terminal / layoutConflict | desktop | partial | 5 |
+| platform=web, state=list / recording / position / conflict / protected / unavailable / disabled / terminal / layoutConflict | web | partial | 3 |
 
-状态截图（运行 `pnpm design:render DeskKeyboardSettings` 生成到 `docs/design/export/DeskKeyboardSettings/`，2×，不提交）：
+State screenshots (run `pnpm design:render DeskKeyboardSettings` into `docs/design/export/DeskKeyboardSettings/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| platform=desktop，state=list | dark | `DeskKeyboardSettings/platform-desktop__state-list.dark.png` |
-| platform=desktop，state=list | light | `DeskKeyboardSettings/platform-desktop__state-list.light.png` |
-| platform=desktop，state=recording | dark | `DeskKeyboardSettings/platform-desktop__state-recording.dark.png` |
-| platform=desktop，state=recording | light | `DeskKeyboardSettings/platform-desktop__state-recording.light.png` |
-| platform=desktop，state=position | dark | `DeskKeyboardSettings/platform-desktop__state-position.dark.png` |
-| platform=desktop，state=position | light | `DeskKeyboardSettings/platform-desktop__state-position.light.png` |
-| platform=desktop，state=conflict | dark | `DeskKeyboardSettings/platform-desktop__state-conflict.dark.png` |
-| platform=desktop，state=conflict | light | `DeskKeyboardSettings/platform-desktop__state-conflict.light.png` |
-| platform=desktop，state=terminalConflict | dark | `DeskKeyboardSettings/platform-desktop__state-terminalConflict.dark.png` |
-| platform=desktop，state=terminalConflict | light | `DeskKeyboardSettings/platform-desktop__state-terminalConflict.light.png` |
-| platform=desktop，state=protected | dark | `DeskKeyboardSettings/platform-desktop__state-protected.dark.png` |
-| platform=desktop，state=protected | light | `DeskKeyboardSettings/platform-desktop__state-protected.light.png` |
-| platform=desktop，state=unavailable | dark | `DeskKeyboardSettings/platform-desktop__state-unavailable.dark.png` |
-| platform=desktop，state=unavailable | light | `DeskKeyboardSettings/platform-desktop__state-unavailable.light.png` |
-| platform=desktop，state=disabled | dark | `DeskKeyboardSettings/platform-desktop__state-disabled.dark.png` |
-| platform=desktop，state=disabled | light | `DeskKeyboardSettings/platform-desktop__state-disabled.light.png` |
-| platform=desktop，state=terminal | dark | `DeskKeyboardSettings/platform-desktop__state-terminal.dark.png` |
-| platform=desktop，state=terminal | light | `DeskKeyboardSettings/platform-desktop__state-terminal.light.png` |
-| platform=desktop，state=layoutConflict | dark | `DeskKeyboardSettings/platform-desktop__state-layoutConflict.dark.png` |
-| platform=desktop，state=layoutConflict | light | `DeskKeyboardSettings/platform-desktop__state-layoutConflict.light.png` |
-| platform=web，state=list | dark | `DeskKeyboardSettings/platform-web__state-list.dark.png` |
-| platform=web，state=list | light | `DeskKeyboardSettings/platform-web__state-list.light.png` |
-| platform=web，state=recording | dark | `DeskKeyboardSettings/platform-web__state-recording.dark.png` |
-| platform=web，state=recording | light | `DeskKeyboardSettings/platform-web__state-recording.light.png` |
-| platform=web，state=position | dark | `DeskKeyboardSettings/platform-web__state-position.dark.png` |
-| platform=web，state=position | light | `DeskKeyboardSettings/platform-web__state-position.light.png` |
-| platform=web，state=conflict | dark | `DeskKeyboardSettings/platform-web__state-conflict.dark.png` |
-| platform=web，state=conflict | light | `DeskKeyboardSettings/platform-web__state-conflict.light.png` |
-| platform=web，state=protected | dark | `DeskKeyboardSettings/platform-web__state-protected.dark.png` |
-| platform=web，state=protected | light | `DeskKeyboardSettings/platform-web__state-protected.light.png` |
-| platform=web，state=unavailable | dark | `DeskKeyboardSettings/platform-web__state-unavailable.dark.png` |
-| platform=web，state=unavailable | light | `DeskKeyboardSettings/platform-web__state-unavailable.light.png` |
-| platform=web，state=disabled | dark | `DeskKeyboardSettings/platform-web__state-disabled.dark.png` |
-| platform=web，state=disabled | light | `DeskKeyboardSettings/platform-web__state-disabled.light.png` |
-| platform=web，state=terminal | dark | `DeskKeyboardSettings/platform-web__state-terminal.dark.png` |
-| platform=web，state=terminal | light | `DeskKeyboardSettings/platform-web__state-terminal.light.png` |
-| platform=web，state=layoutConflict | dark | `DeskKeyboardSettings/platform-web__state-layoutConflict.dark.png` |
-| platform=web，state=layoutConflict | light | `DeskKeyboardSettings/platform-web__state-layoutConflict.light.png` |
+| platform=desktop, state=list | dark | `DeskKeyboardSettings/platform-desktop__state-list.dark.png` |
+| platform=desktop, state=list | light | `DeskKeyboardSettings/platform-desktop__state-list.light.png` |
+| platform=desktop, state=recording | dark | `DeskKeyboardSettings/platform-desktop__state-recording.dark.png` |
+| platform=desktop, state=recording | light | `DeskKeyboardSettings/platform-desktop__state-recording.light.png` |
+| platform=desktop, state=position | dark | `DeskKeyboardSettings/platform-desktop__state-position.dark.png` |
+| platform=desktop, state=position | light | `DeskKeyboardSettings/platform-desktop__state-position.light.png` |
+| platform=desktop, state=conflict | dark | `DeskKeyboardSettings/platform-desktop__state-conflict.dark.png` |
+| platform=desktop, state=conflict | light | `DeskKeyboardSettings/platform-desktop__state-conflict.light.png` |
+| platform=desktop, state=terminalConflict | dark | `DeskKeyboardSettings/platform-desktop__state-terminalConflict.dark.png` |
+| platform=desktop, state=terminalConflict | light | `DeskKeyboardSettings/platform-desktop__state-terminalConflict.light.png` |
+| platform=desktop, state=protected | dark | `DeskKeyboardSettings/platform-desktop__state-protected.dark.png` |
+| platform=desktop, state=protected | light | `DeskKeyboardSettings/platform-desktop__state-protected.light.png` |
+| platform=desktop, state=unavailable | dark | `DeskKeyboardSettings/platform-desktop__state-unavailable.dark.png` |
+| platform=desktop, state=unavailable | light | `DeskKeyboardSettings/platform-desktop__state-unavailable.light.png` |
+| platform=desktop, state=disabled | dark | `DeskKeyboardSettings/platform-desktop__state-disabled.dark.png` |
+| platform=desktop, state=disabled | light | `DeskKeyboardSettings/platform-desktop__state-disabled.light.png` |
+| platform=desktop, state=terminal | dark | `DeskKeyboardSettings/platform-desktop__state-terminal.dark.png` |
+| platform=desktop, state=terminal | light | `DeskKeyboardSettings/platform-desktop__state-terminal.light.png` |
+| platform=desktop, state=layoutConflict | dark | `DeskKeyboardSettings/platform-desktop__state-layoutConflict.dark.png` |
+| platform=desktop, state=layoutConflict | light | `DeskKeyboardSettings/platform-desktop__state-layoutConflict.light.png` |
+| platform=web, state=list | dark | `DeskKeyboardSettings/platform-web__state-list.dark.png` |
+| platform=web, state=list | light | `DeskKeyboardSettings/platform-web__state-list.light.png` |
+| platform=web, state=recording | dark | `DeskKeyboardSettings/platform-web__state-recording.dark.png` |
+| platform=web, state=recording | light | `DeskKeyboardSettings/platform-web__state-recording.light.png` |
+| platform=web, state=position | dark | `DeskKeyboardSettings/platform-web__state-position.dark.png` |
+| platform=web, state=position | light | `DeskKeyboardSettings/platform-web__state-position.light.png` |
+| platform=web, state=conflict | dark | `DeskKeyboardSettings/platform-web__state-conflict.dark.png` |
+| platform=web, state=conflict | light | `DeskKeyboardSettings/platform-web__state-conflict.light.png` |
+| platform=web, state=protected | dark | `DeskKeyboardSettings/platform-web__state-protected.dark.png` |
+| platform=web, state=protected | light | `DeskKeyboardSettings/platform-web__state-protected.light.png` |
+| platform=web, state=unavailable | dark | `DeskKeyboardSettings/platform-web__state-unavailable.dark.png` |
+| platform=web, state=unavailable | light | `DeskKeyboardSettings/platform-web__state-unavailable.light.png` |
+| platform=web, state=disabled | dark | `DeskKeyboardSettings/platform-web__state-disabled.dark.png` |
+| platform=web, state=disabled | light | `DeskKeyboardSettings/platform-web__state-disabled.light.png` |
+| platform=web, state=terminal | dark | `DeskKeyboardSettings/platform-web__state-terminal.dark.png` |
+| platform=web, state=terminal | light | `DeskKeyboardSettings/platform-web__state-terminal.light.png` |
+| platform=web, state=layoutConflict | dark | `DeskKeyboardSettings/platform-web__state-layoutConflict.dark.png` |
+| platform=web, state=layoutConflict | light | `DeskKeyboardSettings/platform-web__state-layoutConflict.light.png` |
 
-## 共享组件
+## Shared components
 
-不引用共享组件。
+Does not reference shared components.
 
 ## Token
 
-`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-faint`、`--fill-regular`、`--fill-strong`、`--font-sans`、`--line-focus`、`--line-hair`、`--radius-group`、`--radius-row`、`--surface-card`
+`--accent`, `--fg`, `--fg-muted`, `--fg-on-accent`, `--fg-subtle`, `--fill-faint`, `--fill-regular`, `--fill-strong`, `--font-sans`, `--line-focus`, `--line-hair`, `--radius-capsule`, `--radius-card`, `--surface-card`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- section aria-label=“快捷键一览”
-  - label “搜索动作、按键或作用域”
+- section aria-label=“Shortcuts overview”
+  - label “Search actions, keys or scope”
   - input type=“search”
-  - ul aria-label=“应用动作”
+  - ul aria-label=“App actions”
     - li
-      - “收起侧栏”
-      - p “{{scopeLabel}} · 当前工作台”
-      - p “需要有侧栏”
-      - 若 `{{hasExample}}`
+      - “Collapse sidebar”
+      - p “{{scopeLabel}} · current workbench”
+      - p “Requires sidebar”
+      - if `{{hasExample}}`
         - kbd “{{exampleKey}}”
-      - 若 `{{isDisabled}}` “已禁用 · 无键”
-      - 若 `{{isTerminal}}` “交给终端 · 无应用键”
-      - 若 `{{layoutConflict}}` “当前布局下有重叠绑定，已停用。”
-      - button aria-label=“编辑收起侧栏的快捷键” aria-expanded=“{{expanded}}” type=“button” “编辑”
-    - 若 `{{showEditor}}`
+      - if `{{isDisabled}}` “Disabled · no key”
+      - if `{{isTerminal}}` “Passed to terminal · no app key”
+      - if `{{layoutConflict}}` “Overlapping binding in the current layout; disabled.”
+      - button aria-label=“Edit the Collapse sidebar shortcut” aria-expanded=“{{expanded}}” type=“button” “Edit”
+    - if `{{showEditor}}`
       - li
-        - section aria-label=“编辑收起侧栏的快捷键”
-          - 若 `{{isDesktop}}`
-            - label “录制用途”
+        - section aria-label=“Edit the Collapse sidebar shortcut”
+          - if `{{isDesktop}}`
+            - label “Recording use”
             - select
-              - option “替换主绑定”
-              - option “添加别名”
-          - “录制模式”
+              - option “Replace primary binding”
+              - option “Add alias”
+          - “Recording mode”
           - label
             - input type=“radio”
-            - “字符”
+            - “Character”
           - label
             - input type=“radio”
-            - “物理位置”
-          - label “作用域”
+            - “Physical position”
+          - label “Scope”
           - select
-            - option “终端输入”
-            - option “工作台”
-          - p “录制一个组合。Tab 移出录制区，Escape 取消录制。”
-          - button type=“button” “录制组合”
+            - option “Terminal input”
+            - option “Workbench”
+          - p “Record a combination. Tab moves out of the recorder; Escape cancels recording.”
+          - button type=“button” “Record combination”
           - p role=“status” “{{captureStatus}}”
-          - 若 `{{showConflict}}`
+          - if `{{showConflict}}`
             - p “{{conflictDetail}}”
             - label
               - input type=“checkbox”
-              - “解除冲突动作的绑定”
-          - 若 `{{showProtected}}`
-            - p “此键原本会交给终端程序。保存后，在此作用域内可执行的应用动作将优先。”
+              - “Unbind the conflicting action”
+          - if `{{showProtected}}`
+            - p “This key would otherwise go to the terminal program. After saving, app actions available in this scope take priority.”
             - label
               - input type=“checkbox”
-              - “我确认覆盖程序输入”
-          - button type=“button” “移除绑定”
-          - button type=“button” “禁用快捷键”
-          - button type=“button” “交给终端”
-          - button type=“button” “取消”
+              - “I confirm overriding program input”
+          - button type=“button” “Remove binding”
+          - button type=“button” “Disable shortcut”
+          - button type=“button” “Pass to terminal”
+          - button type=“button” “Cancel”
           - button type=“button” “{{saveLabel}}”
     - li
-      - “返回输出区”
-      - p “终端输入 · 当前终端”
+      - “Back to output area”
+      - p “Terminal input · current terminal”
       - p “{{exitProtection}}”
       - kbd “{{exitKey}}”
-    - 若 `{{isDesktop}}`
+    - if `{{isDesktop}}`
       - li
-        - “增大终端字号”
-        - p “终端输入 · 当前窗格”
+        - “Increase terminal font size”
+        - p “Terminal input · current pane”
         - kbd “{{zoomKey}}”
-        - “别名”
+        - “alias”
         - kbd “{{zoomAlias}}”
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-- “快捷键一览”
-- “搜索动作、按键或作用域”
-- “应用动作”
-- “收起侧栏”
-- “{{scopeLabel}} · 当前工作台”
-- “需要有侧栏”
-- “已禁用 · 无键”
-- “交给终端 · 无应用键”
-- “当前布局下有重叠绑定，已停用。”
-- “编辑收起侧栏的快捷键”
-- “编辑”
-- “录制用途”
-- “替换主绑定”
-- “添加别名”
-- “录制模式”
-- “字符”
-- “物理位置”
-- “作用域”
-- “终端输入”
-- “工作台”
-- “录制一个组合。Tab 移出录制区，Escape 取消录制。”
-- “录制组合”
-- “解除冲突动作的绑定”
-- “此键原本会交给终端程序。保存后，在此作用域内可执行的应用动作将优先。”
-- “我确认覆盖程序输入”
-- “移除绑定”
-- “禁用快捷键”
-- “交给终端”
-- “取消”
-- “返回输出区”
-- “终端输入 · 当前终端”
-- “增大终端字号”
-- “终端输入 · 当前窗格”
-- “别名”
+- “Shortcuts overview”
+- “Search actions, keys or scope”
+- “App actions”
+- “Collapse sidebar”
+- “{{scopeLabel}} · current workbench”
+- “Requires sidebar”
+- “Disabled · no key”
+- “Passed to terminal · no app key”
+- “Overlapping binding in the current layout; disabled.”
+- “Edit the Collapse sidebar shortcut”
+- “Edit”
+- “Recording use”
+- “Replace primary binding”
+- “Add alias”
+- “Recording mode”
+- “Character”
+- “Physical position”
+- “Scope”
+- “Terminal input”
+- “Workbench”
+- “Record a combination. Tab moves out of the recorder; Escape cancels recording.”
+- “Record combination”
+- “Unbind the conflicting action”
+- “This key would otherwise go to the terminal program. After saving, app actions available in this scope take priority.”
+- “I confirm overriding program input”
+- “Remove binding”
+- “Disable shortcut”
+- “Pass to terminal”
+- “Cancel”
+- “Back to output area”
+- “Terminal input · current terminal”
+- “Increase terminal font size”
+- “Terminal input · current pane”
+- “alias”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-- “等待在录制区按一个组合。”
-- “已录制物理位置 Ctrl+Shift+KeyM。”
-- “已录制字符 ⌘J，保存前请先解决冲突。”
-- “已录制字符 Ctrl+C，需要确认覆盖程序输入。”
-- “当前键由宿主保留。请选择其他组合。”
+- “Waiting for a combination in the recorder.”
+- “Recorded physical position Ctrl+Shift+KeyM.”
+- “Recorded character ⌘J; resolve the conflict before saving.”
+- “Recorded character Ctrl+C; confirm overriding program input.”
+- “This key is reserved by the host. Choose another combination.”
 - “⌘B”
-- “工作台”
-- “终端输入”
-- “交给终端会使「命令面板」无键。请确认解除冲突动作的绑定。”
-- “此键与「下一个等你处理」在终端输入中重叠。替换后该动作无键。”
-- “确认交给终端”
-- “保存绑定”
+- “Workbench”
+- “Terminal input”
+- “Passing to terminal leaves Command palette without a key. Confirm unbinding the conflicting action.”
+- “This key overlaps with ‘Next waiting for you’ in terminal input. After replacing, that action has no key.”
+- “Confirm pass to terminal”
+- “Save binding”
 - “Shift + Escape”
 - “Ctrl + Shift + F9”
-- “固定退出路径，始终可用。”
-- “已校准。替换前先在终端工具栏试按新组合。”
+- “Fixed exit path, always available.”
+- “Calibrated. Before replacing, try the new combination in the terminal toolbar.”
 - “Ctrl+Shift++”
 - “Ctrl+Shift+=”

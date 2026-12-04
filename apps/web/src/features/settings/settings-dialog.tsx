@@ -71,7 +71,7 @@ export function DeskSettingsNav({
           {...settingsLink(item, true)}
           {...(item === section && { "aria-current": "page" as const })}
           className={cn(
-            "flex h-7.5 flex-none items-center rounded-control px-2.5 text-body",
+            "flex h-7.5 flex-none items-center rounded-row px-2.5 text-body",
             item === section
               ? "bg-fill-selected font-medium text-fg"
               : "text-fg-muted hover:bg-fill-hover",
@@ -162,7 +162,7 @@ function OpenSettingsDialog({ section, local }: { section: SettingsSection; loca
           // 画板 DeskAppearance / DeskDevices（决策 0039）：底色 card-dim，比窗口 ground 亮一档，分组卡片 card 仍高一层。
           "flex gap-0 overflow-hidden border-line-hair bg-surface-card-dim p-0 shadow-modal",
           "max-sm:top-0 max-sm:flex-col max-sm:rounded-none",
-          "sm:h-170 sm:max-h-[calc(100dvh-4rem)] sm:max-w-240 sm:rounded-surface",
+          "sm:h-170 sm:max-h-[calc(100dvh-4rem)] sm:max-w-240 sm:rounded-panel",
         )}
       >
         <aside className="flex flex-none flex-col gap-3 max-sm:pt-4 sm:w-52 sm:border-r sm:border-line-hair sm:py-4">

@@ -1,54 +1,54 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# iOS · 跳转搜索（IOSSearch）
+# iOS · Jump search (IOSSearch)
 
-- 源码：[IOSSearch.dc.html](../IOSSearch.dc.html)
-- 源码哈希：`sha256:6b305cd642c4d069`
-- 页面标题：Sigo iOS 跳转搜索
-- 分组：iOS
-- 预览尺寸：390 × 844
-- 主题：dark / light
+- Source: [IOSSearch.dc.html](../IOSSearch.dc.html)
+- Source hash: `sha256:c2f0802da72ceee3`
+- Page title: Sigo iOS Jump search
+- Group: iOS
+- Preview size: 390 × 844
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
+| `theme` | enum | dark / light | "dark" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | — | ios | not-started | 0 |
 | — | ipad | partial | 0 |
 
-状态截图（运行 `pnpm design:render IOSSearch` 生成到 `docs/design/export/IOSSearch/`，2×，不提交）：
+State screenshots (run `pnpm design:render IOSSearch` into `docs/design/export/IOSSearch/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| 默认 | dark | `IOSSearch/default.dark.png` |
-| 默认 | light | `IOSSearch/default.light.png` |
+| default | dark | `IOSSearch/default.dark.png` |
+| default | light | `IOSSearch/default.light.png` |
 
-## 共享组件
+## Shared components
 
-不引用共享组件。
+Does not reference shared components.
 
 ## Token
 
-`--accent`、`--fg`、`--fg-muted`、`--fg-on-tile-`、`--fg-subtle`、`--fill-key`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-active`、`--status-attention`、`--surface-canvas`、`--surface-card`、`--surface-glass`、`--tile-`
+`--accent`, `--fg`, `--fg-muted`, `--fg-on-tile-`, `--fg-subtle`, `--fill-key`, `--line-glass`, `--line-glass-highlight`, `--line-hair`, `--status-active`, `--status-attention`, `--surface-canvas`, `--surface-card`, `--surface-glass`, `--tile-`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-on-tile-1`、`--fg-on-tile-2`、`--fg-subtle`、`--fill-key`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--surface-canvas`、`--surface-card`、`--surface-glass`、`--tile-1`、`--tile-2`
+Variables defined in the board itself (should move into design-tokens): `--accent`, `--fg`, `--fg-muted`, `--fg-on-tile-1`, `--fg-on-tile-2`, `--fg-subtle`, `--fill-key`, `--line-glass`, `--line-glass-highlight`, `--line-hair`, `--status-active`, `--status-attention`, `--status-done`, `--surface-canvas`, `--surface-card`, `--surface-glass`, `--tile-1`, `--tile-2`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- 逐项 `{{sections}}` 为 `sec`
+- each `{{sections}}` as `sec`
   - section
     - “{{sec.label}}”
-    - 逐项 `{{sec.rows}}` 为 `r`
+    - each `{{sec.rows}}` as `r`
       - a
         - “{{r.lead}}”
         - “{{r.pre}}”
@@ -56,38 +56,37 @@ manifest 记录（`docs/design/manifest.json`）：
         - “{{r.post}}”
         - “{{r.meta}}”
 - svg
-- label “跳转到终端、Space 或操作”
+- label “Jump to terminal, Space or action”
 - input type=“search”
-- button aria-label=“清除” type=“button”
+- button aria-label=“Clear” type=“button”
   - svg
-- button aria-label=“关闭搜索” type=“button”
+- button aria-label=“Close search” type=“button”
   - svg
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-- “跳转到终端、Space 或操作”
-- “清除”
-- “关闭搜索”
+- “Jump to terminal, Space or action”
+- “Clear”
+- “Close search”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-- “终端”
+- “Terminals”
 - “H”
 - “SIGO”
-- “-13 收尾”
-- “等你回复 · sigo / sigo-13 · MacBook Pro”
+- “-13 wrap-up”
+- “waiting for reply · sigo / sigo-13 · MacBook Pro”
 - “zsh —”
-- “空闲 · sigo / sigo-13”
+- “idle · sigo / sigo-13”
 - “E”
 - “pnpm dev —”
-- “进行中 · edgex-web / 安全优化”
-- “Space 与 worktree”
-- “MacBook Pro · 2 个 worktree”
-- “操作”
-- “在”
-- “beat 新建终端”
-- “默认进入 sigo-13 worktree”
-- “下一个等你处理”
-- “电脑卡顿排查 · 12 分钟”
+- “running · edgex-web / security hardening”
+- “Spaces and worktrees”
+- “MacBook Pro · 2 worktrees”
+- “Actions”
+- “New terminal in”
+- “opens in sigo-13 worktree by default”
+- “Next waiting for you”
+- “machine slowdown check · 12 min”

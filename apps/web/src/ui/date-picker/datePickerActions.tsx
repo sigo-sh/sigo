@@ -118,7 +118,7 @@ export function DatePickerTimeField({ value, onChange, label = "Time" }: DatePic
             if (!event.target.value) return;
             onChange(event.target.value);
           }}
-          className="h-10 w-full rounded-control border border-line bg-transparent px-4 pr-11 text-body font-medium text-fg transition-colors outline-none focus:border-line-focus [&::-webkit-calendar-picker-indicator]:hidden"
+          className="h-10 w-full rounded-capsule border border-line bg-transparent px-4 pr-11 text-body font-medium text-fg transition-colors outline-none focus:border-line-focus [&::-webkit-calendar-picker-indicator]:hidden"
         />
         <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-fg-muted">
           <Clock3Icon className="size-4" />

@@ -7,50 +7,51 @@ import { readJsonFile } from "./json-file.ts";
 
 export const DESIGN_DIR = "docs/design";
 
-/** 一个可切换的画板属性：`data-props` 里 editor 为 enum 或 boolean 的项。 */
+/** A switchable board attribute: an entry in `data-props` whose editor is enum or boolean. */
 export type BoardAxis = { name: string; options: string[] };
 
 export type BoardGroup = (typeof BOARD_GROUPS)[number];
 
 export type Board = {
-  /** 画板文件名，不带 `.dc.html`。 */
+  /** Board file name, without `.dc.html`. */
   name: string;
   file: string;
   title: string;
   group: BoardGroup | undefined;
   axes: BoardAxis[];
-  /** `theme` 属性的取值（如 dark / light）；画板没有 theme 属性时为空，只有一种外观。 */
+  /** Values of the `theme` attribute (e.g. dark / light); empty when the board has no theme attribute, meaning only one appearance. */
   themes: string[];
-  /** 画布里的画板尺寸（`canvas.json` 的 w × h）；对照实现截图时按它截。 */
+  /** Board size on the canvas (`canvas.json` w × h); used when capturing comparison screenshots. */
   size: { width: number; height: number } | undefined;
 };
 
-/** 设计稿索引里的分组顺序；分组由 canvas.json 标题前缀决定。 */
+/** Group order in the design index; groups are decided by the canvas.json title prefix. */
 export const BOARD_GROUPS = [
-  "基础规范",
-  "共享组件",
+  "Foundations",
+  "Shared components",
   "Desktop / Web",
   "iOS",
-  "iOS 状态",
+  "iOS states",
   "iPad / Android",
-  "品牌",
+  "Brand",
 ] as const;
 
 const GROUP_BY_PREFIX: [string, BoardGroup][] = [
-  ["基础规范", "基础规范"],
-  ["组件 ·", "共享组件"],
+  ["Foundations", "Foundations"],
+  ["Component ·", "Shared components"],
   ["Desktop ·", "Desktop / Web"],
   ["Web ·", "Desktop / Web"],
   ["iOS ·", "iOS"],
-  ["状态 ·", "iOS 状态"],
+  ["State ·", "iOS states"],
   ["iPad ·", "iPad / Android"],
   ["Android ·", "iPad / Android"],
-  ["品牌 ·", "品牌"],
+  ["Brand ·", "Brand"],
 ];
 
 /**
- * 不属于组件本身的画板属性，不进状态矩阵也不进组件 Props 对应表：深浅主题由 L1 token 和根类名保证，
- * 每个实现都同时支持两套；`$` 开头的是画布元数据（如 `$preview`）。
+ * Board attributes that are not part of the component itself: they are excluded from the state matrix and the component Props mapping table.
+ * Light/dark themes are guaranteed by the L1 tokens and the root class name, and every implementation supports both.
+ * Names starting with `$` are canvas metadata (e.g. `$preview`).
  */
 export function isBoardMetaProp(name: string): boolean {
   return name.startsWith("$") || name === "theme";
@@ -82,7 +83,7 @@ const ENTITIES: Record<string, string> = {
   "&amp;": "&",
 };
 
-/** 读画板 `data-props`（画布的属性编辑器定义）；没有时返回空对象，JSON 不合法时抛错。 */
+/** Reads a board's `data-props` (the canvas attribute editor definition); returns an empty object when absent, throws when the JSON is invalid. */
 export function readDataProps(html: string): unknown {
   const match = /data-props=(?:'([^']*)'|"([^"]*)")/.exec(html);
   const raw = match?.[1] ?? match?.[2];
@@ -116,7 +117,7 @@ export function groupOf(title: string): BoardGroup | undefined {
   return GROUP_BY_PREFIX.find(([prefix]) => title.startsWith(prefix))?.[1];
 }
 
-/** 读全部画板、标题和状态矩阵；读不懂的输入记进 problems，不抛错。 */
+/** Reads all boards, their titles and state matrices; inputs that cannot be understood are recorded in problems instead of throwing. */
 export function readBoards(root: string): { boards: Board[]; problems: string[] } {
   const dir = join(root, DESIGN_DIR);
   const problems: string[] = [];
@@ -124,7 +125,7 @@ export function readBoards(root: string): { boards: Board[]; problems: string[] 
     {};
   const canvas = readJsonFile(root, `${DESIGN_DIR}/canvas.json`, canvasSchema);
   if (canvas.status === "ok") titles = canvas.data.boards;
-  else if (canvas.status === "missing") problems.push(`缺少 ${DESIGN_DIR}/canvas.json`);
+  else if (canvas.status === "missing") problems.push(`Missing ${DESIGN_DIR}/canvas.json`);
   else problems.push(...canvas.problems);
 
   const files = readdirSync(dir)
@@ -139,16 +140,16 @@ export function readBoards(root: string): { boards: Board[]; problems: string[] 
       if (props.success) {
         axes = axesOf(props.data);
         themes = themesOf(props.data);
-      } else problems.push(`${file} 的 data-props 不是对象`);
+      } else problems.push(`${file} data-props is not an object`);
     } catch {
-      problems.push(`${file} 的 data-props 不是合法 JSON`);
+      problems.push(`${file} data-props is not valid JSON`);
     }
     const title = titles[file]?.title;
-    if (title === undefined) problems.push(`canvas.json 里没有 ${file} 的标题`);
+    if (title === undefined) problems.push(`canvas.json has no title for ${file}`);
     const group = title === undefined ? undefined : groupOf(title);
     if (title !== undefined && group === undefined) {
       problems.push(
-        `${file} 的标题「${title}」前缀不在已知分组里（${GROUP_BY_PREFIX.map(([prefix]) => prefix).join("、")}）`,
+        `${file} title "${title}" has a prefix not in the known groups (${GROUP_BY_PREFIX.map(([prefix]) => prefix).join(", ")})`,
       );
     }
     const w = titles[file]?.w;

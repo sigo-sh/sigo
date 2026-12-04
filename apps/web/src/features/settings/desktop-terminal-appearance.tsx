@@ -53,12 +53,12 @@ function SchemeSample({ palette, className }: { palette: TerminalPalette; classN
 function SchemePreview({ scheme }: { scheme: TerminalSchemePreference }) {
   if (scheme !== "theme") {
     return (
-      <SchemeSample palette={terminalPalette(scheme, "dark")} className="h-14 rounded-control" />
+      <SchemeSample palette={terminalPalette(scheme, "dark")} className="h-14 rounded-inner" />
     );
   }
   // 跟随主题：左半深色（Sigo）、右半浅色（纸张）。
   return (
-    <span className="flex h-14 overflow-hidden rounded-control">
+    <span className="flex h-14 overflow-hidden rounded-inner">
       <SchemeSample palette={terminalPalette("theme", "dark")} className="flex-1" />
       <SchemeSample palette={terminalPalette("theme", "light")} className="flex-1" />
     </span>

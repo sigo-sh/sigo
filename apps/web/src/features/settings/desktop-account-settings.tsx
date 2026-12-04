@@ -83,7 +83,7 @@ function ComputerRow({
       <span
         aria-hidden="true"
         className={cn(
-          "size-1.75 flex-none rounded-full",
+          "size-1.75 flex-none rounded-capsule",
           environment.online ? "bg-status-done" : "border border-status-idle",
         )}
       />
@@ -91,7 +91,7 @@ function ComputerRow({
         <span className="flex items-center gap-2">
           <span className="truncate font-medium text-fg">{environment.name}</span>
           {environment.self && (
-            <span className="flex h-4.5 items-center rounded-mark bg-accent-dim px-1.5 text-caption font-medium text-accent">
+            <span className="flex h-4.5 items-center rounded-tile bg-accent-dim px-1.5 text-caption font-medium text-accent">
               这台电脑
             </span>
           )}
@@ -131,7 +131,7 @@ function Computers() {
         </div>
       )}
       {data && (
-        <ul className="m-0 flex list-none flex-col overflow-hidden rounded-container border border-line-hair p-0 text-body">
+        <ul className="m-0 flex list-none flex-col overflow-hidden rounded-card border border-line-hair p-0 text-body">
           {data.environments.map((environment) => (
             <ComputerRow
               key={environment.id}
@@ -162,7 +162,7 @@ function SignedInAccount({
       <div className="flex flex-wrap items-center gap-3.5">
         <span
           aria-hidden="true"
-          className="grid size-10 flex-none place-items-center rounded-full bg-accent-dim text-title font-semibold text-accent"
+          className="grid size-10 flex-none place-items-center rounded-capsule bg-accent-dim text-title font-semibold text-accent"
         >
           {state.account.name.slice(0, 1).toUpperCase()}
         </span>

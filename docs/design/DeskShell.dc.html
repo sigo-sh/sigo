@@ -2,9 +2,9 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>组件 · 桌面外壳</title>
+<title>Component · Desktop shell</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/b22824e88fa099944804439196cc3ab9">
+<link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
 <body>
 <x-dc>
@@ -17,28 +17,29 @@ body{margin:0}
 </helmet>
 <div class="{{themeClass}}" style="width: 100%; height: 900px; display: flex; background: var(--surface-canvas); color: var(--fg); font-family: var(--font-sans); font-size: 13px; line-height: 18px; overflow: hidden; -webkit-font-smoothing: antialiased">
 
-  <!-- 侧栏：浮在窗口内的半透明圆角面板（决策 0055）。macOS 桌面实际用原生 vibrancy，画板用 surface-vibrancy 加 CSS 模糊示意 -->
+  <!-- Sidebar: a translucent rounded panel floating inside the window (decision 0055). The macOS desktop uses native vibrancy; the board approximates it with surface-vibrancy plus a CSS blur -->
+  <sc-if value="{{sidebarOpen}}" hint-placeholder-val="{{ true }}">
   <aside style="flex: none; width: 280px; height: calc(100% - 16px); margin: 8px 0 8px 8px; box-sizing: border-box; position: relative; z-index: 1; display: flex; flex-direction: column; border-radius: var(--radius-panel); background: var(--surface-vibrancy); backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%); box-shadow: var(--elevation-sidebar); overflow: hidden">
     <div style="height: 52px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 12px 0 18px">
       <sc-if value="{{isDesktop}}" hint-placeholder-val="{{ true }}">
       <div style="display: flex; gap: 8px" aria-hidden="true">
-        <span style="width: 12px; height: 12px; border-radius: 999px; background: var(--line)"></span>
-        <span style="width: 12px; height: 12px; border-radius: 999px; background: var(--line)"></span>
-        <span style="width: 12px; height: 12px; border-radius: 999px; background: var(--line)"></span>
+        <span style="width: 12px; height: 12px; border-radius: var(--radius-capsule); background: var(--line)"></span>
+        <span style="width: 12px; height: 12px; border-radius: var(--radius-capsule); background: var(--line)"></span>
+        <span style="width: 12px; height: 12px; border-radius: var(--radius-capsule); background: var(--line)"></span>
       </div>
       </sc-if>
       <span style="flex: 1"></span>
-      <button type="button" aria-label="收起侧栏" style="{{iconBtn}}">
+      <button type="button" aria-label="Collapse sidebar" style="{{iconBtn}}">
         <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2"></rect><path d="M6 3v10"></path></svg>
       </button>
-      <button type="button" aria-label="新建终端" title="新建终端 ⌘T" style="{{iconBtn}}">
+      <button type="button" aria-label="New terminal" title="New terminal ⌘T" style="{{iconBtn}}">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
       </button>
     </div>
     <div style="flex: none; padding: 0 12px 10px">
-      <button type="button" aria-label="跳转到终端或 Space" aria-keyshortcuts="Meta+K" style="width: 100%; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--fill-regular); color: var(--fg-subtle); font: inherit; font-size: 14px; text-align: left">
+      <button type="button" aria-label="Jump to terminal or Space" aria-keyshortcuts="Meta+K" style="width: 100%; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg-subtle); font: inherit; font-size: 14px; text-align: left">
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5L14 14"></path></svg>
-        <span style="flex: 1">搜索</span>
+        <span style="flex: 1">Search</span>
         <span style="font-size: 12px">⌘K</span>
       </button>
     </div>
@@ -48,36 +49,42 @@ body{margin:0}
       <section aria-label="Bots" style="flex: none; display: flex; flex-direction: column; gap: 2px">
         <div style="{{secHeadRow}}">
           <button type="button" aria-expanded="{{botsSec.expanded}}" onClick="{{botsSec.toggle}}" style="{{secHead}}">Bots</button>
-          <button type="button" aria-label="新建 Bot" title="新建 Bot" style="{{secBtn}}">
+          <button type="button" aria-label="New Bot" title="New Bot" style="{{secBtn}}">
             <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
           </button>
         </div>
         <sc-if value="{{botsSec.open}}" hint-placeholder-val="{{ true }}">
         <sc-if value="{{botsEmpty}}" hint-placeholder-val="{{ false }}">
-          <a href="DeskBotNew.dc.html" style="height: 50px; display: flex; align-items: center; gap: 10px; padding: 0 8px; border-radius: var(--radius-row); text-decoration: none; color: var(--fg-subtle); font-size: 14px">
-            <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2.4" aria-hidden="true" style="flex: none"><circle cx="16" cy="16" r="14"></circle><path d="M16 11v10M11 16h10" stroke-dasharray="none" stroke-linecap="round"></path></svg>
-            新建 Bot
+          <a href="DeskBotNew.dc.html" style="height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 8px; border-radius: var(--radius-row); text-decoration: none; color: var(--fg-subtle); font-size: 14px">
+            <svg width="22" height="22" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2.4" aria-hidden="true" style="flex: none"><circle cx="16" cy="16" r="14"></circle><path d="M16 10v12M10 16h12" stroke-dasharray="none" stroke-linecap="round"></path></svg>
+            New Bot
           </a>
         </sc-if>
         <sc-for list="{{bots}}" as="b" hint-placeholder-count="4">
-          <a href="DeskBotChat.dc.html" aria-label="{{b.label}}" aria-current="{{b.current}}" style="{{b.rowStyle}}">
-            <svg width="32" height="32" viewBox="0 0 24 24" aria-hidden="true" style="{{b.avatarStyle}}"><path d="{{b.dots}}" style="{{b.dotFill}}"></path></svg>
-            <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
-              <span style="display: flex; align-items: baseline; gap: 6px">
-                <span style="{{b.nameStyle}}">{{b.name}}</span>
-                <sc-if value="{{b.hasTime}}" hint-placeholder-val="{{ true }}">
-                  <span style="flex: none; font-size: 12px; color: var(--fg-subtle)">{{b.time}}</span>
-                </sc-if>
-              </span>
-              <span style="display: flex; align-items: center; gap: 6px">
-                <span style="flex: 1; min-width: 0; font-size: 12.5px; line-height: 16px; color: var(--fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{b.last}}</span>
-                <sc-if value="{{b.hasCount}}" hint-placeholder-val="{{ false }}">
-                  <span aria-label="{{b.countLabel}}" style="{{countStyle}}">{{b.count}}</span>
-                </sc-if>
-              </span>
-            </span>
+          <a href="DeskBotChat.dc.html" aria-label="{{b.label}}" title="{{b.last}}" aria-current="{{b.current}}" style="{{b.rowStyle}}">
+            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" style="{{b.avatarStyle}}"><path d="{{b.dots}}" style="{{b.dotFill}}"></path></svg>
+            <span style="{{b.nameStyle}}">{{b.name}}</span>
+            <sc-if value="{{b.isPaused}}" hint-placeholder-val="{{ false }}">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" role="img" aria-label="Paused" style="flex: none; color: var(--fg-subtle)"><rect x="4" y="3" width="2.6" height="10" rx="1"></rect><rect x="9.4" y="3" width="2.6" height="10" rx="1"></rect></svg>
+            </sc-if>
+            <sc-if value="{{b.isOffline}}" hint-placeholder-val="{{ false }}">
+              <span role="img" aria-label="Machine offline" style="width: 7px; height: 7px; flex: none; box-sizing: border-box; border-radius: var(--radius-capsule); border: 1.5px solid var(--fg-subtle)"></span>
+            </sc-if>
+            <span style="flex: 1"></span>
+            <sc-if value="{{b.hasCount}}" hint-placeholder-val="{{ false }}">
+              <span aria-label="{{b.countLabel}}" style="{{countStyle}}">{{b.count}}</span>
+            </sc-if>
+            <sc-if value="{{b.showTime}}" hint-placeholder-val="{{ true }}">
+              <span style="flex: none; font-size: 12px; color: var(--fg-subtle)">{{b.time}}</span>
+            </sc-if>
           </a>
         </sc-for>
+        <sc-if value="{{hasPausedBots}}" hint-placeholder-val="{{ false }}">
+          <button type="button" aria-expanded="{{pausedBotsExpanded}}" onClick="{{togglePausedBots}}" style="height: 26px; display: flex; align-items: center; gap: 10px; padding: 0 8px; border: 0; border-radius: var(--radius-row); background: transparent; font: inherit; font-size: 12px; color: var(--fg-subtle); text-align: left">
+            <span style="width: 22px; flex: none; display: grid; place-items: center"><svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="4" y="3" width="2.6" height="10" rx="1"></rect><rect x="9.4" y="3" width="2.6" height="10" rx="1"></rect></svg></span>
+            {{pausedBotsLabel}}
+          </button>
+        </sc-if>
         </sc-if>
       </section>
       </sc-if>
@@ -85,7 +92,7 @@ body{margin:0}
       <section aria-label="Spaces" style="flex: none; max-height: 45%; overflow: hidden; display: flex; flex-direction: column; gap: 6px">
         <div style="{{secHeadRow}}">
           <button type="button" aria-expanded="{{spacesSec.expanded}}" onClick="{{spacesSec.toggle}}" style="{{secHead}}">Spaces</button>
-          <button type="button" aria-label="按电脑筛选" style="height: 22px; display: flex; align-items: center; gap: 4px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--fg-subtle); font: inherit; font-size: 12px">全部电脑<svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6l4 4 4-4"></path></svg></button>
+          <button type="button" aria-label="Filter by machine" style="height: 22px; display: flex; align-items: center; gap: 4px; padding: 0 8px; border: 0; border-radius: var(--radius-capsule); background: transparent; color: var(--fg-subtle); font: inherit; font-size: 12px">All machines<svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6l4 4 4-4"></path></svg></button>
         </div>
         <sc-if value="{{spacesSec.open}}" hint-placeholder-val="{{ true }}">
         <sc-for list="{{machines}}" as="m" hint-placeholder-count="2">
@@ -96,7 +103,7 @@ body{margin:0}
               <sc-if value="{{m.offline}}" hint-placeholder-val="{{ false }}">
                 <span style="font-weight: 400">{{m.offlineFor}}</span>
               </sc-if>
-              <button type="button" aria-label="在这台机器新建 Space" style="{{secBtn}}">
+              <button type="button" aria-label="New Space on this machine" style="{{secBtn}}">
                 <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
               </button>
             </div>
@@ -106,14 +113,13 @@ body{margin:0}
                 <span style="flex: none; font-size: 14px">{{s.name}}</span>
                 <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--fg-subtle)">{{s.branch}}</span>
                 <sc-if value="{{s.hasSync}}" hint-placeholder-val="{{ false }}">
-                  <span title="落后远端" style="flex: none; font-family: var(--font-mono); font-size: 11px; color: var(--status-attention)">{{s.sync}}</span>
+                  <span title="Behind remote" style="flex: none; font-family: var(--font-mono); font-size: 11px; color: var(--status-attention)">{{s.sync}}</span>
                 </sc-if>
               </a>
               <sc-for list="{{s.worktrees}}" as="w" hint-placeholder-count="0">
-                <a href="#" style="{{w.rowStyle}}">
+                <a href="#" title="{{w.branch}}" style="{{w.rowStyle}}">
                   <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="var(--fg-subtle)" stroke-width="1.4" stroke-linecap="round" aria-hidden="true" style="flex: none"><circle cx="4.5" cy="3.5" r="1.5"></circle><circle cx="4.5" cy="12.5" r="1.5"></circle><circle cx="11.5" cy="5.5" r="1.5"></circle><path d="M4.5 5v6M11.5 7c0 2.5-2 3.5-7 4"></path></svg>
-                  <span style="flex: none">{{w.name}}</span>
-                  <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; color: var(--fg-subtle)">{{w.branch}}</span>
+                  <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{w.label}}</span>
                   <span style="{{w.dotStyle}}"></span>
                 </a>
               </sc-for>
@@ -125,7 +131,8 @@ body{margin:0}
 
       <section aria-label="Inbox" style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px">
         <div style="{{secHeadRow}}">
-          <button type="button" aria-expanded="{{inboxSec.expanded}}" onClick="{{inboxSec.toggle}}" style="{{secHead}}">Inbox<span style="{{badgeStyle}}">{{inboxBadge}}</span></button>
+          <button type="button" aria-expanded="{{inboxSec.expanded}}" onClick="{{inboxSec.toggle}}" style="{{secHead}}">Inbox<sc-if value="{{inboxBadgeShown}}" hint-placeholder-val="{{ false }}"><span aria-label="{{inboxBadgeLabel}}" style="{{badgeStyle}}">{{inboxBadge}}</span></sc-if></button>
+          <kbd title="Next waiting for you" style="height: 18px; flex: none; display: inline-flex; align-items: center; margin-right: 6px; padding: 0 7px; border-radius: var(--radius-capsule); background: var(--fill-regular); font-family: var(--font-sans); font-size: 11px; color: var(--fg-subtle)">⌘J</kbd>
         </div>
         <sc-if value="{{inboxSec.open}}" hint-placeholder-val="{{ true }}">
         <sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
@@ -133,13 +140,9 @@ body{margin:0}
             <button type="button" aria-expanded="{{g.expanded}}" onClick="{{g.toggle}}" style="height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 0; background: transparent; font: inherit; font-size: 11px; font-weight: 500; color: var(--fg-subtle)">
               <span>{{g.label}}</span>
               <span>{{g.count}}</span>
-              <span style="flex: 1"></span>
-              <sc-if value="{{g.hasHint}}" hint-placeholder-val="{{ false }}">
-                <kbd style="height: 18px; display: inline-flex; align-items: center; padding: 0 7px; border-radius: 999px; background: var(--fill-regular); font-family: var(--font-sans); font-size: 11px; color: var(--fg-subtle)">{{g.hint}}</kbd>
-              </sc-if>
             </button>
             <sc-for list="{{g.items}}" as="a" hint-placeholder-count="2">
-              <a href="#" style="{{a.rowStyle}}">
+              <a href="#" title="{{a.tip}}" aria-description="{{a.ask}}" style="{{a.rowStyle}}">
                 <span style="width: 16px; height: 18px; display: grid; place-items: center; flex: none">
                   <sc-if value="{{a.isNeeds}}" hint-placeholder-val="{{ false }}">
                     <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--status-attention)" stroke-width="1.6"></circle><circle cx="8" cy="8" r="2.6" fill="var(--status-attention)"></circle></svg>
@@ -164,24 +167,21 @@ body{margin:0}
                       <span style="flex: none; color: var(--fg-subtle)">{{a.space}}</span>
                     </sc-if>
                   </span>
-                  <sc-if value="{{a.hasAsk}}" hint-placeholder-val="{{ false }}">
-                    <span style="font-size: 12px; line-height: 16px; color: var(--fg-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">{{a.ask}}</span>
-                  </sc-if>
                 </span>
                 <span style="display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex: none">
                   <span style="display: flex; align-items: center; gap: 4px; font-size: 11px; line-height: 18px; color: var(--fg-subtle)">
                     <sc-if value="{{a.pinned}}" hint-placeholder-val="{{ false }}">
-                      <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-label="已置顶" role="img"><path d="M10 1.8 14.2 6l-2.4.9-2.6 2.6.3 3.2-1.3 1.3-2.4-2.4-3.3 3.3M5.8 11.6 3.4 9.2l1.3-1.3 3.2.3 2.6-2.6z"></path></svg>
+                      <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-label="Pinned" role="img"><path d="M10 1.8 14.2 6l-2.4.9-2.6 2.6.3 3.2-1.3 1.3-2.4-2.4-3.3 3.3M5.8 11.6 3.4 9.2l1.3-1.3 3.2.3 2.6-2.6z"></path></svg>
                     </sc-if>
                     {{a.time}}
                   </span>
                   <sc-if value="{{a.unread}}" hint-placeholder-val="{{ false }}">
-                    <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">未读</span>
+                    <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Unread</span>
                   </sc-if>
                 </span>
               </a>
               <sc-if value="{{a.hasMenu}}" hint-placeholder-val="{{ false }}">
-                <div role="menu" aria-label="{{a.title}} 的操作" style="position: relative; z-index: 3; margin: 2px 8px 4px 32px; padding: 4px; border-radius: var(--radius-container); background: var(--surface-popover); box-shadow: var(--elevation-overlay), 0 0 0 1px var(--line-overlay); color: var(--fg-on-popover)">
+                <div role="menu" aria-label="{{a.title}} actions" style="position: relative; z-index: 3; margin: 2px 8px 4px 32px; padding: 6px; border-radius: var(--radius-card); background: var(--surface-popover); box-shadow: var(--elevation-overlay), 0 0 0 1px var(--line-overlay); color: var(--fg-on-popover)">
                   <sc-for list="{{rowMenu}}" as="rm" hint-placeholder-count="4">
                     <button type="button" role="menuitem" disabled="{{rm.disabled}}" style="{{rm.style}}">
                       <span style="flex: 1">{{rm.label}}</span>
@@ -206,17 +206,17 @@ body{margin:0}
 
     <sc-if value="{{hasAccount}}" hint-placeholder-val="{{ false }}">
     <div style="height: 60px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 12px 0 10px">
-      <a href="DeskSettingsNav.dc.html" aria-label="账号、套餐与用量" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 6px; border-radius: var(--radius-row); text-decoration: none; color: var(--fg)">
-        <span aria-hidden="true" style="width: 30px; height: 30px; flex: none; border-radius: 999px; display: grid; place-items: center; background: var(--fill-strong); color: var(--fg); font-size: 13px; font-weight: 600">Z</span>
+      <a href="DeskSettingsNav.dc.html" aria-label="Account, plan and usage" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 6px; border-radius: var(--radius-row); text-decoration: none; color: var(--fg)">
+        <span aria-hidden="true" style="width: 30px; height: 30px; flex: none; border-radius: var(--radius-capsule); display: grid; place-items: center; background: var(--fill-strong); color: var(--fg); font-size: 13px; font-weight: 600">Z</span>
         <span style="min-width: 0; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">zio-314</span>
         <sc-if value="{{hasPlanTag}}" hint-placeholder-val="{{ true }}">
           <span style="{{planTagStyle}}">{{planTag}}</span>
         </sc-if>
       </a>
-      <a href="DeskAddPhone.dc.html" aria-label="添加手机" title="添加手机" style="{{iconBtn}}">
+      <a href="DeskAddPhone.dc.html" aria-label="Add phone" title="Add phone" style="{{iconBtn}}">
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6"></rect><path d="M7 12.5h2"></path></svg>
       </a>
-      <button type="button" aria-label="设置" title="设置 ⌘," style="{{iconBtn}}">
+      <button type="button" aria-label="Settings" title="Settings ⌘," style="{{iconBtn}}">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.730l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
       </button>
     </div>
@@ -225,30 +225,42 @@ body{margin:0}
     <div style="height: 60px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 12px 0 10px">
       <a href="DeskAddPhone.dc.html" style="flex: 1; height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 8px; border-radius: var(--radius-row); text-decoration: none; color: var(--fg-muted); font-size: 14px">
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6"></rect><path d="M7 12.5h2"></path></svg>
-        <span style="flex: 1">添加手机</span>
+        <span style="flex: 1">Add phone</span>
       </a>
-      <button type="button" aria-label="账号与设备" title="账号与设备" style="{{iconBtn}}">
+      <button type="button" aria-label="Account and devices" title="Account and devices" style="{{iconBtn}}">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><circle cx="12" cy="10" r="3"></circle><path d="M6.5 19.2c1.2-1.9 3.2-3 5.5-3s4.3 1.1 5.5 3"></path></svg>
       </button>
-      <button type="button" aria-label="设置" title="设置 ⌘," style="{{iconBtn}}">
+      <button type="button" aria-label="Settings" title="Settings ⌘," style="{{iconBtn}}">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.730l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
       </button>
     </div>
     </sc-if>
   </aside>
+  </sc-if>
 
-  <!-- 主区：不包边，内容直接铺在画布上；窗格卡片间距仍按决策 0022 -->
+  <!-- Main area: no border; content sits directly on the canvas; pane card spacing still follows decision 0022 -->
   <main style="flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; padding: 0 8px 0 12px; box-sizing: border-box">
     <div style="flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column">
     <div style="{{workStyle}}">
-    <!-- 顶栏：Space 方块图标加名字，标签页是浅底胶囊里套白滑块（决策 0055） -->
-    <header style="height: 52px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 2px 0 4px">
-      <span style="display: flex; align-items: center; gap: 8px; flex: none; font-size: 15px; font-weight: 700; color: var(--fg)">
-        <span style="width: 22px; height: 22px; border-radius: var(--radius-control); display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--tile-1); color: var(--fg-on-tile-1)">H</span>
-        sigo
-      </span>
-      <span style="flex: 1"></span>
-      <div role="tablist" aria-label="sigo 标签" style="min-width: 0; display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 999px; background: var(--fill-regular); overflow: hidden">
+    <!-- Top bar: tabs left-aligned; the selected tab floats up as a white thumb, unselected tabs keep text only; the Space name appears only when the sidebar is collapsed, and ‘Observing’ moves to the bottom bar (decision 0055 · top bar revision) -->
+    <header style="height: 52px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 2px 0 0">
+      <sc-if value="{{sidebarCollapsed}}" hint-placeholder-val="{{ false }}">
+        <sc-if value="{{isDesktop}}" hint-placeholder-val="{{ true }}">
+        <div style="display: flex; gap: 8px; padding: 0 8px 0 6px" aria-hidden="true">
+          <span style="width: 12px; height: 12px; border-radius: var(--radius-capsule); background: var(--line)"></span>
+          <span style="width: 12px; height: 12px; border-radius: var(--radius-capsule); background: var(--line)"></span>
+          <span style="width: 12px; height: 12px; border-radius: var(--radius-capsule); background: var(--line)"></span>
+        </div>
+        </sc-if>
+        <button type="button" aria-label="Expand sidebar" style="{{iconBtn}}">
+          <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2"></rect><path d="M6 3v10"></path></svg>
+        </button>
+        <span style="display: flex; align-items: center; gap: 8px; flex: none; padding: 0 8px 0 4px; font-size: 14px; font-weight: 600; color: var(--fg)">
+          <span style="width: 20px; height: 20px; border-radius: var(--radius-tile); display: grid; place-items: center; font-size: 11px; font-weight: 700; background: var(--tile-1); color: var(--fg-on-tile-1)">H</span>
+          sigo
+        </span>
+      </sc-if>
+      <div role="tablist" aria-label="sigo tabs" style="min-width: 0; display: flex; align-items: center; gap: 4px; overflow: hidden">
         <sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
           <button type="button" role="tab" aria-selected="{{t.selected}}" style="{{t.style}}">
             <span style="{{t.dotStyle}}"></span>
@@ -256,15 +268,10 @@ body{margin:0}
           </button>
         </sc-for>
       </div>
-      <button type="button" aria-label="新建标签" style="{{toolBtn}}">
-        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
+      <button type="button" aria-label="New tab" title="New tab ⌘T" style="{{newTabBtn}}">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
       </button>
-      <sc-if value="{{hasViewer}}" hint-placeholder-val="{{ true }}">
-      <span style="height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 999px; background: var(--fill-regular); color: var(--fg-muted); font-size: 12px; flex: none">
-        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"></path><circle cx="8" cy="8" r="1.8"></circle></svg>
-        {{viewer}}
-      </span>
-      </sc-if>
+      <span style="flex: 1"></span>
     </header>
 
     <div style="{{gridStyle}}">
@@ -277,7 +284,7 @@ body{margin:0}
 
     </div>
     <sc-if value="{{hasWorkNotice}}" hint-placeholder-val="{{ false }}">
-      <div role="alert" style="position: absolute; z-index: 2; top: 60px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); box-sizing: border-box; padding: 16px; border-radius: var(--radius-group); background: var(--surface-float); box-shadow: var(--elevation-lift), 0 0 0 .5px var(--line-hair); display: flex; flex-direction: column; gap: 12px">
+      <div role="alert" style="position: absolute; z-index: 2; top: 60px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); box-sizing: border-box; padding: 16px; border-radius: var(--radius-card); background: var(--surface-float); box-shadow: var(--elevation-lift), 0 0 0 .5px var(--line-hair); display: flex; flex-direction: column; gap: 12px">
         <div style="display: flex; align-items: flex-start; gap: 12px">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--danger)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><path d="M12 3l9.5 17h-19zM12 10v4M12 17.5v.5"></path></svg>
           <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
@@ -288,8 +295,8 @@ body{margin:0}
           </div>
         </div>
         <div style="display: flex; gap: 8px; padding-left: 30px">
-          <button type="button" style="height: 28px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--accent); color: var(--fg-on-accent); font: inherit; font-size: 12px; font-weight: 600">{{workNotice.primary}}</button>
-          <button type="button" style="height: 28px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--fill-regular); color: var(--fg); font: inherit; font-size: 12px; font-weight: 500">{{workNotice.secondary}}</button>
+          <button type="button" style="height: 28px; padding: 0 14px; border: 0; border-radius: var(--radius-capsule); background: var(--accent); color: var(--fg-on-accent); font: inherit; font-size: 12px; font-weight: 600">{{workNotice.primary}}</button>
+          <button type="button" style="height: 28px; padding: 0 14px; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg); font: inherit; font-size: 12px; font-weight: 500">{{workNotice.secondary}}</button>
         </div>
         <div style="display: flex; align-items: baseline; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line-hair); font-size: 12px; line-height: 18px; color: var(--fg-muted)">
           <span style="flex: 1; min-width: 0"><sc-for list="{{workNoticeHint}}" as="h" hint-placeholder-count="1"><span style="{{h.style}}">{{h.t}}</span></sc-for></span>
@@ -298,7 +305,7 @@ body{margin:0}
       </div>
     </sc-if>
     <sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">
-      <div role="status" aria-live="polite" style="position: absolute; z-index: 4; bottom: 14px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: var(--radius-group); background: var(--surface-popover); box-shadow: var(--elevation-overlay), 0 0 0 1px var(--line-overlay); color: var(--fg-on-popover)">
+      <div role="status" aria-live="polite" style="position: absolute; z-index: 4; bottom: 14px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: var(--radius-card); background: var(--surface-popover); box-shadow: var(--elevation-overlay), 0 0 0 1px var(--line-overlay); color: var(--fg-on-popover)">
         <span style="min-width: 0; display: flex; flex-direction: column; gap: 1px">
           <span style="font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{toast.text}}</span>
           <sc-if value="{{hasToastDetail}}" hint-placeholder-val="{{ false }}">
@@ -306,40 +313,47 @@ body{margin:0}
           </sc-if>
         </span>
         <sc-if value="{{hasToastAction}}" hint-placeholder-val="{{ false }}">
-          <button type="button" style="flex: none; height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--surface-float); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair); color: var(--fg); font: inherit; font-size: 12px; font-weight: 600">{{toast.action}}<kbd style="font-family: var(--font-sans); font-size: 11px; font-weight: 400; color: var(--fg-subtle)">{{toast.kbd}}</kbd></button>
+          <button type="button" style="flex: none; height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: var(--radius-capsule); background: var(--surface-float); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair); color: var(--fg); font: inherit; font-size: 12px; font-weight: 600">{{toast.action}}<kbd style="font-family: var(--font-sans); font-size: 11px; font-weight: 400; color: var(--fg-subtle)">{{toast.kbd}}</kbd></button>
         </sc-if>
-        <button type="button" aria-label="关闭提示" style="flex: none; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 999px; background: transparent; color: var(--fg-subtle)"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg></button>
+        <button type="button" aria-label="Dismiss notice" style="flex: none; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: var(--radius-capsule); background: transparent; color: var(--fg-subtle)"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg></button>
       </div>
     </sc-if>
     </div>
 
     <footer style="height: 30px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 6px 0 4px; font-size: 11px; color: var(--fg-subtle)">
-      <span style="display: flex; align-items: center; gap: 6px"><span style="width: 6px; height: 6px; border-radius: 999px; background: var(--status-done)"></span>{{onlineText}}</span>
+      <span style="display: flex; align-items: center; gap: 6px"><span style="width: 6px; height: 6px; border-radius: var(--radius-capsule); background: var(--status-done)"></span>{{onlineText}}</span>
+      <sc-if value="{{hasViewer}}" hint-placeholder-val="{{ true }}">
+      <span style="display: flex; align-items: center; gap: 5px">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"></path><circle cx="8" cy="8" r="1.8"></circle></svg>
+        {{viewer}}
+      </span>
+      </sc-if>
       <span>sigo-13 · feat/sigo-13-component-library</span>
       <span style="flex: 1"></span>
-      <span>⌘J 下一个等你处理</span>
-      <span>⌘K 命令</span>
+      <span>⌘J Next waiting for you</span>
+      <span>⌘K Commands</span>
     </footer>
   </main>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"focus":{"editor":"enum","options":["claude","zsh","dev"],"default":"claude"},"claudeView":{"editor":"enum","options":["terminal","chat","changes"],"default":"terminal"},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"bots":{"editor":"enum","options":["off","empty","populated","localOffline","quotaExhausted"],"default":"populated"},"botSelected":{"editor":null},"botAdd":{"editor":null},"plan":{"editor":null},"panes":{"editor":null},"viewer":{"editor":null},"offlineMachine":{"editor":null},"offlineFor":{"editor":null},"dimMain":{"editor":null},"workNotice":{"editor":null},"grid":{"editor":null},"diffStats":{"editor":null},"inbox":{"editor":null},"paneProps":{"editor":null},"toast":{"editor":null},"$preview":{"width":1440,"height":900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"focus":{"editor":"enum","options":["claude","zsh","dev"],"default":"claude"},"claudeView":{"editor":"enum","options":["terminal","chat","changes"],"default":"terminal"},"requestMode":{"editor":"enum","options":["options","terminal"],"default":"options"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"sidebarCollapsed":{"editor":"boolean","default":false},"bots":{"editor":"enum","options":["off","empty","populated","localOffline","quotaExhausted"],"default":"populated"},"botSelected":{"editor":null},"botAdd":{"editor":null},"plan":{"editor":null},"panes":{"editor":null},"viewer":{"editor":null},"offlineMachine":{"editor":null},"offlineFor":{"editor":null},"dimMain":{"editor":null},"workNotice":{"editor":null},"grid":{"editor":null},"diffStats":{"editor":null},"inbox":{"editor":null},"paneProps":{"editor":null},"toast":{"editor":null},"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
     const focus = this.state.focus ?? this.props.focus ?? 'claude';
     const views = this.state.views ?? { claude: this.props.claudeView ?? 'terminal' };
-    const dot = (c) => 'width: 6px; height: 6px; border-radius: 999px; flex: none; background: ' + c + ';';
-    // 决策 0055：选中态是圆角 row 10 的浅灰底
-    const row = (sel, tall) => 'display: flex; align-items: flex-start; gap: 8px; padding: ' + (tall ? '7px' : '5px') + ' 8px; border-radius: var(--radius-row); text-decoration: none; color: var(--fg);' + (sel ? ' background: var(--fill-selected);' : '');
-    // Inbox 置顶与行菜单（SIGO-278）：inbox = { pins: [标题…], menu: 行标题, menuOn: 高亮项 key }
-    // 置顶条目移到最上方「置顶」分区，仍显示实时状态；不在下方状态分组重复
+    const dot = (c) => 'width: 6px; height: 6px; border-radius: var(--radius-capsule); flex: none; background: ' + c + ';';
+    // Decisions 0055 / 0056: the selected state is a light gray background on row radius 10 (panel − 6)
+    // Inbox rows are single-line (revised 2026-12-03): the question no longer takes a second line and only appears in the hover tooltip and screen reader; the full text is in the waiting-for-reply bar at the bottom of the pane
+    const row = (sel) => 'height: 30px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: var(--radius-row); text-decoration: none; color: var(--fg);' + (sel ? ' background: var(--fill-selected);' : '');
+    // Inbox pins and row menu (SIGO-278): inbox = { pins: [titles…], menu: row title, menuOn: highlighted item key }
+    // Pinned items move to the top ‘Pinned’ section and still show live status; they are not repeated in the status groups below
     const inbox = this.props.inbox ?? {};
-    // Bots 段（决策 0051 / 0054）：off = 未开通 Bots 的现状外壳；其余四档画侧栏 Bots 段、Inbox 任务行和左下账号行
-    // 默认 populated：设计稿默认展示 Bot（2026-12-03 大佬要求）；嵌入 DeskShell 的画板不传 bots 时同样带 Bots 段
+    // Bots section (decisions 0051 / 0054): off = current shell without Bots enabled; the other four tiers draw the sidebar Bots section, Inbox task rows and the bottom-left account row
+    // Default populated: the design shows Bots by default (requested 2026-12-03); boards embedding DeskShell that don’t pass bots also get the Bots section
     const botsMode = this.props.bots ?? 'populated';
     const hasBots = botsMode !== 'off';
-    // Bot 头像：网点圆（借品牌标识的网点语言，决策 0052），每个 Bot 一个种子出独特图案，配一种 fg-bot-N 点缀色
+    // Bot avatar: a dot circle (borrowing the brand mark’s dot language, decision 0052); each Bot gets a unique pattern from its seed, paired with one fg-bot-N accent color
     const botDots = (seed, n) => {
       const R = 10, N = n || 7, st = (2 * R) / (N - 1), f = (v) => v.toFixed(2), out = [];
       const a = seed * 2.39996, fx = Math.cos(a), fy = Math.sin(a);
@@ -358,45 +372,58 @@ class Component extends DCLogic {
     const botFill = (tone) => botFills[tone];
     const botRow = (seed, tone, name, last, time, o) => {
       o = o || {};
-      const grey = !!o.grey;
+      // state: paused (manually paused; with no pending work, folds into ‘Paused N’) / quota (cloud hours used up) / offline (queued while this machine is offline)
+      const state = o.state || '';
+      const grey = !!state;
+      const sel = this.props.botSelected === name;
       return {
-        // 两行 Bot 行（决策 0055）：头像 32，名字 + 时间，下一行最后一句话 + 实心琥珀计数
-        name, last, time: time || '', hasTime: !!time, count: o.count || 0, hasCount: !!o.count,
-        countLabel: (o.count || 0) + ' 件事等你处理', label: name + '，' + last,
-        current: this.props.botSelected === name ? 'page' : 'false',
+        // Single-line Bot row (revised 2026-12-03): avatar 22, name + status icon, count or time on the right; the last message only appears in the hover tooltip and screen reader
+        name, last, time: time || '', count: o.count || 0, hasCount: !!o.count, showTime: !!time && !o.count,
+        isPaused: state === 'paused' || state === 'quota', isOffline: state === 'offline',
+        foldable: state === 'paused' && !o.count,
+        countLabel: (o.count || 0) + ' items waiting for you', label: name + ', ' + last,
+        current: sel ? 'page' : 'false',
         dots: botDots(seed, 9), dotFill: botFill(tone),
         avatarStyle: 'flex: none;' + (grey ? ' filter: saturate(0); opacity: .55;' : ''),
-        nameStyle: 'flex: 1; min-width: 0; font-size: 14px; line-height: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ' + (grey ? 'var(--fg-muted)' : 'var(--fg)') + ';',
-        rowStyle: 'min-height: 50px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--radius-row); text-decoration: none; color: var(--fg);' + (this.props.botSelected === name ? ' background: var(--fill-selected);' : '')
+        nameStyle: 'flex: none; max-width: 100%; min-width: 0; font-size: 14px; line-height: 18px; font-weight: ' + (o.count ? '600' : '500') + '; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ' + (grey ? 'var(--fg-muted)' : 'var(--fg)') + ';',
+        rowStyle: 'height: 34px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: var(--radius-row); text-decoration: none; color: var(--fg);' + (sel ? ' background: var(--fill-selected);' : '')
       };
     };
     const botSets = {
       off: [], empty: [],
-      // 混合：云端运行中 / 等你处理（琥珀计数）/ 本机离线排队 / 已暂停
+      // Mixed: cloud running / waiting for you (amber count) / queued while local machine offline / paused (folded)
       populated: [
-        botRow(1, 1, 'Iris', '#43 护栏等你批准', '刚刚', { count: 2 }),
-        botRow(3, 3, 'Sentry 值班', '在查 Sentry #88213', '2m'),
-        botRow(2, 2, 'PR 验收', 'MacBook 离线 · 排队 2', '1h', { grey: true }),
-        botRow(4, 4, '依赖巡检', '已暂停', '昨天', { grey: true })
+        botRow(1, 1, 'Iris', '#43 guardrail awaiting approval', 'just', { count: 2 }),
+        botRow(3, 3, 'Sentry on-call', 'Checking Sentry #88213', '2m'),
+        botRow(2, 2, 'PR acceptance', 'MacBook offline · 2 queued', '1h', { state: 'offline' }),
+        botRow(4, 4, 'Dependency check', 'Paused', 'yesterday', { state: 'paused' })
       ],
-      // 本机离线：本机 Bot 整行变灰，副标题改成「MacBook 离线 · 排队 N」；云环境的 Bot 照常
+      // Local offline: local Bots turn gray with a hollow dot, tooltip ‘MacBook offline · N queued’; cloud Bots carry on as usual
       localOffline: [
-        botRow(1, 1, 'Iris', 'MacBook 离线 · 排队 2', '12m', { grey: true }),
-        botRow(3, 3, 'Sentry 值班', '在查 Sentry #88213', '2m'),
-        botRow(2, 2, 'PR 验收', 'MacBook 离线 · 排队 1', '1h', { grey: true }),
-        botRow(4, 4, '依赖巡检', '已暂停', '昨天', { grey: true })
+        botRow(1, 1, 'Iris', 'MacBook offline · 2 queued', '12m', { state: 'offline' }),
+        botRow(3, 3, 'Sentry on-call', 'Checking Sentry #88213', '2m'),
+        botRow(2, 2, 'PR acceptance', 'MacBook offline · 1 queued', '1h', { state: 'offline' }),
+        botRow(4, 4, 'Dependency check', 'Paused', 'yesterday', { state: 'paused' })
       ],
-      // 额度用完：云环境的 Bot 显示「已暂停 · 云时长用完」，等你处理的计数照常（只锁继续干活，不锁查看）
+      // Quota used up: cloud Bots turn gray with a pause icon, tooltip ‘Paused · cloud hours used up’; the waiting-for-you count stays (only blocks continuing work, not observing)
       quotaExhausted: [
-        botRow(1, 1, 'Iris', '已暂停 · 云时长用完', '刚刚', { count: 2, grey: true }),
-        botRow(3, 3, 'Sentry 值班', '已暂停 · 云时长用完', '3m', { grey: true }),
-        botRow(2, 2, 'PR 验收', '验完 PR #10806，没问题', '1h'),
-        botRow(4, 4, '依赖巡检', '已暂停', '昨天', { grey: true })
+        botRow(1, 1, 'Iris', 'Paused · cloud hours used up', 'just', { count: 2, state: 'quota' }),
+        botRow(3, 3, 'Sentry on-call', 'Paused · cloud hours used up', '3m', { state: 'quota' }),
+        botRow(2, 2, 'PR acceptance', 'PR #10806 verified, all good', '1h'),
+        botRow(4, 4, 'Dependency check', 'Paused', 'yesterday', { state: 'paused' })
       ]
     };
-    // botAdd = [种子, 点缀色, 名字, 最后一句话, 时间]：在列表顶部加一个刚建好的 Bot（DeskBotNew）
+    // botAdd = [seed, accent color, name, last message, time]: adds a newly created Bot at the top of the list (DeskBotNew)
     const botAdd = this.props.botAdd;
-    const bots = (botAdd ? [botRow(botAdd[0], botAdd[1], botAdd[2], botAdd[3], botAdd[4])] : []).concat(botSets[botsMode] ?? []);
+    const allBots = (botAdd ? [botRow(botAdd[0], botAdd[1], botAdd[2], botAdd[3], botAdd[4])] : []).concat(botSets[botsMode] ?? []);
+    // Bots manually paused with no pending work fold by default into one ‘Paused N’ row, listed only when opened; the selected Bot never folds
+    const pausedOpen = !!this.state.pausedBotsOpen;
+    const folded = allBots.filter((b) => b.foldable && b.current !== 'page');
+    const bots = pausedOpen ? allBots : allBots.filter((b) => !folded.includes(b));
+    const hasPausedBots = folded.length > 0;
+    const pausedBotsLabel = pausedOpen ? 'Collapse paused' : 'Paused ' + folded.length;
+    const pausedBotsExpanded = pausedOpen ? 'true' : 'false';
+    const togglePausedBots = () => this.setState({ pausedBotsOpen: !pausedOpen });
     const botsEmpty = botsMode === 'empty';
     const pinSet = new Set(inbox.pins ?? []);
     const agent = (kind, title, space, time, o) => {
@@ -405,37 +432,37 @@ class Component extends DCLogic {
         title, space, time, ask: o.ask || '', hasAsk: !!o.ask, unread: !!o.unread,
         isBot: !!o.bot, notBot: !o.bot, botDots: o.bot ? botDots(o.bot[0]) : '', botFill: o.bot ? botFill(o.bot[1]) : '',
         isNeeds: kind === 'needs', isWork: kind === 'work', isDone: kind === 'done', isIdle: kind === 'idle',
-        helpers: o.helpers || [], rowStyle: row(o.sel, !!o.ask),
+        helpers: o.helpers || [], rowStyle: row(o.sel), tip: o.ask ? title + ': ' + o.ask : title,
         pinned: pinSet.has(title), hasMenu: inbox.menu === title,
         titleStyle: 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis;' + (o.unread ? ' font-weight: 600; color: var(--fg);' : ' font-weight: 400; color: var(--fg-muted);')
       };
     };
     const baseGroups = [
-      { label: '等你处理', count: hasBots && !botsEmpty ? 3 : 2, hasHint: true, hint: '⌘J', items: [
-        agent('needs', 'SIGO-13 收尾', 'sigo', '4m', { unread: true, sel: focus === 'claude', ask: '把 Android 只读 / 接管 / 输入记为未验证项并推进 done？' }),
-        agent('needs', '电脑卡顿排查', 'sigo', '12m', { unread: true, ask: '读取 powermetrics 需要 sudo，要继续吗？' })
+      { label: 'Waiting for you', count: hasBots && !botsEmpty ? 3 : 2, items: [
+        agent('needs', 'SIGO-13 wrap-up', 'sigo', '4m', { unread: true, sel: focus === 'claude', ask: 'Record Android read-only / take control / input as unverified items and move to done?' }),
+        agent('needs', 'Computer slowdown check', 'sigo', '12m', { unread: true, ask: 'Reading powermetrics needs sudo. Continue?' })
       ].concat(hasBots && !botsEmpty ? [
-        agent('needs', '#43 给 orders 表补索引', 'Iris', '1m', { unread: true, bot: [1, 1], ask: '护栏：生产环境写操作，等你批准' })
+        agent('needs', '#43 add index to orders table', 'Iris', '1m', { unread: true, bot: [1, 1], ask: 'Guardrail: production write operation, awaiting your approval' })
       ] : [])},
-      { label: '已完成', count: 1, hasHint: false, hint: '', items: [
-        agent('done', '盘点终端快捷键', 'sigo', '1h', { unread: true })
+      { label: 'Done', count: 1, items: [
+        agent('done', 'Audit terminal shortcuts', 'sigo', '1h', { unread: true })
       ]},
-      { label: '进行中', count: hasBots && !botsEmpty ? 4 : 3, hasHint: false, hint: '', items: [
-        agent('work', '审查 MR 769', 'edgex-web', '6m', { helpers: [
-          { title: '跑 e2e 回归', time: '2m', dotStyle: dot('var(--status-active)') },
-          { title: '比对接口文档', time: '5m', dotStyle: dot('var(--status-done)') }
+      { label: 'In progress', count: hasBots && !botsEmpty ? 4 : 3, items: [
+        agent('work', 'Review MR 769', 'edgex-web', '6m', { helpers: [
+          { title: 'Run e2e regression', time: '2m', dotStyle: dot('var(--status-active)') },
+          { title: 'Compare API docs', time: '5m', dotStyle: dot('var(--status-done)') }
         ]}),
         agent('work', 'pnpm dev:web', 'sigo', '1h', { sel: focus === 'dev' }),
-        agent('work', '指标接口', 'service-api', '23m')
+        agent('work', 'Metrics API', 'service-api', '23m')
       ].concat(hasBots && !botsEmpty ? [
-        agent('work', '#45 排查 Sentry #88213', 'Sentry 值班', '2m', { bot: [3, 3] })
+        agent('work', '#45 Investigate Sentry #88213', 'Sentry on-call', '2m', { bot: [3, 3] })
       ] : [])},
-      { label: '空闲', count: 1, hasHint: false, hint: '', items: [
-        agent('idle', '检查 GitHub Runner', 'sigla', '1h')
+      { label: 'Idle', count: 1, items: [
+        agent('idle', 'Check GitHub Runner', 'sigla', '1h')
       ]}
     ];
     const pinnedItems = baseGroups.flatMap((g) => g.items.filter((a) => a.pinned));
-    const groupsWithPins = (pinnedItems.length ? [{ label: '置顶', count: pinnedItems.length, hasHint: false, hint: '', items: pinnedItems }] : [])
+    const groupsWithPins = (pinnedItems.length ? [{ label: 'Pinned', count: pinnedItems.length, items: pinnedItems }] : [])
       .concat(baseGroups.map((g) => { const items = g.items.filter((a) => !a.pinned); return { ...g, items, count: items.length }; }).filter((g) => g.items.length));
     const groups = groupsWithPins.map((group) => {
       const closed = this.state.closedInboxGroups ?? {};
@@ -445,55 +472,57 @@ class Component extends DCLogic {
         chevron: expanded ? '' : 'transform: rotate(-90deg)',
         toggle: () => this.setState({ closedInboxGroups: { ...closed, [group.label]: expanded } }) };
     });
-    // 行菜单：置顶 / 标为未读 / 稍后提醒 / 静音，四者互不影响；标为未读只对已看过的条目可用
+    // Row menu: pin / mark as unread / snooze / mute, none affecting the others; mark as unread is only available for items already viewed
     const menuTarget = baseGroups.flatMap((g) => g.items).find((a) => a.hasMenu);
     const rmItem = (key, label, note, disabled) => ({ label, note: note || '', disabled: !!disabled,
-      style: 'width: 100%; height: 28px; display: flex; align-items: center; gap: 12px; padding: 0 8px; border: 0; border-radius: var(--radius-overlay-item); font: inherit; text-align: left; color: ' + (disabled ? 'var(--fg-disabled)' : 'inherit') + '; background: ' + (inbox.menuOn === key ? 'var(--fill-selected)' : 'transparent') + ';' });
+      style: 'width: 100%; height: 28px; display: flex; align-items: center; gap: 12px; padding: 0 8px; border: 0; border-radius: var(--radius-inner); font: inherit; text-align: left; color: ' + (disabled ? 'var(--fg-disabled)' : 'inherit') + '; background: ' + (inbox.menuOn === key ? 'var(--fill-selected)' : 'transparent') + ';' });
     const rowMenu = menuTarget ? [
-      rmItem('pin', menuTarget.pinned ? '取消置顶' : '置顶'),
-      rmItem('unread', '标为未读', menuTarget.unread ? '还没看过' : '', menuTarget.unread),
-      rmItem('snooze', '1 小时后提醒'),
-      rmItem('mute', '静音', '只关推送')
+      rmItem('pin', menuTarget.pinned ? 'Unpin' : 'Pin'),
+      rmItem('unread', 'Mark as unread', menuTarget.unread ? 'Not yet viewed' : '', menuTarget.unread),
+      rmItem('snooze', 'Remind in 1 hour'),
+      rmItem('mute', 'Mute', 'Turn off push only')
     ] : [];
-    // Space 方块图标：22 的圆角方块字母，像 App 图标（决策 0055）
-    const tile = (k) => 'width: 22px; height: 22px; flex: none; border-radius: var(--radius-control); display: grid; place-items: center; font-size: 12px; line-height: 1; font-weight: 700; background: var(--tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + '); color: var(--fg-on-tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + ');';
+    // Space tile icon: 22px rounded square with a letter, like an app icon (decision 0055)
+    const tile = (k) => 'width: 22px; height: 22px; flex: none; border-radius: var(--radius-tile); display: grid; place-items: center; font-size: 12px; line-height: 1; font-weight: 700; background: var(--tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + '); color: var(--fg-on-tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + ');';
     const spaceRow = (sel) => 'height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 8px; border-radius: var(--radius-row); text-decoration: none; color: var(--fg);' + (sel ? ' background: var(--fill-selected);' : '');
     const wtRow = 'height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 40px; border-radius: var(--radius-row); text-decoration: none; color: var(--fg-muted); font-size: 12.5px;';
-    const wt = (name, branch, c) => ({ name, branch, rowStyle: wtRow, dotStyle: c ? dot(c) : 'display: none;' });
+    // Worktree rows show one name only: if the name matches the last segment of the branch, show the branch; otherwise show the name; the other goes into the hover tooltip
+    const wt = (name, branch, c) => ({ name, branch, label: branch.split('/').pop() === name ? branch : name, rowStyle: wtRow, dotStyle: c ? dot(c) : 'display: none;' });
     const space = (k, letter, name, branch, sync, sel, worktrees) => ({
       letter, name, branch, sync: sync || '', hasSync: !!sync, tileStyle: tile(k), rowStyle: spaceRow(sel), current: sel ? 'page' : 'false', worktrees: worktrees || []
     });
     const offlineMachine = this.props.offlineMachine ?? (botsMode === 'localOffline' ? 'MacBook Pro' : '');
-    const offlineFor = this.props.offlineFor ?? (botsMode === 'localOffline' ? '离线 12 分钟' : '');
-    const ring = 'width: 6px; height: 6px; border-radius: 999px; flex: none; border: 1.5px solid var(--fg-subtle); box-sizing: border-box;';
-    const offTile = 'width: 22px; height: 22px; flex: none; border-radius: var(--radius-control); display: grid; place-items: center; font-size: 12px; line-height: 1; font-weight: 700; background: var(--fill-regular); color: var(--fg-subtle);';
+    const offlineFor = this.props.offlineFor ?? (botsMode === 'localOffline' ? 'Offline 12 min' : '');
+    const ring = 'width: 6px; height: 6px; border-radius: var(--radius-capsule); flex: none; border: 1.5px solid var(--fg-subtle); box-sizing: border-box;';
+    const offTile = 'width: 22px; height: 22px; flex: none; border-radius: var(--radius-tile); display: grid; place-items: center; font-size: 12px; line-height: 1; font-weight: 700; background: var(--fill-regular); color: var(--fg-subtle);';
     const machineDefs = [
       { name: 'MacBook Pro', dotStyle: dot('var(--status-done)'), spaces: [
         space('h', 'H', 'sigo', 'main', '', true, [
           wt('sigo-13', 'feat/sigo-13-component-library', 'var(--status-attention)'),
           wt('desktop-fix', 'fix/desktop-white-screen', 'var(--status-attention)')
         ]),
-        space('e', 'E', 'edgex-web', 'main · 2 个 worktree', '↓4', false, []),
+        space('e', 'E', 'edgex-web', 'main', '↓4', false, []),
         space('b', 'B', 'berth', 'develop', '↓3', false, [])
       ]},
       { name: 'vps-tokyo', dotStyle: dot('var(--status-done)'), spaces: [
         space('s', 'S', 'service-api', 'main', '', false, [])
       ]}
     ];
-    // 失联的电脑：空心点、写失联时长，Space 行改次要色（只在 Web）
+    // Unreachable computers: hollow dot, show unreachable duration, Space row uses secondary color (Web only)
     const machines = machineDefs.map((m) => m.name !== offlineMachine ? { ...m, offline: false, offlineFor: '' } : {
       ...m, offline: true, offlineFor, dotStyle: ring,
       spaces: m.spaces.map((s) => ({ ...s, tileStyle: offTile, rowStyle: s.rowStyle + ' color: var(--fg-subtle);' }))
     });
     const offCount = machines.filter((m) => m.offline).length;
-    const onlineText = (machines.length - offCount) + ' 台机器在线' + (offCount ? ' · ' + offCount + ' 台失联' : '');
+    const onlineText = (machines.length - offCount) + ' machines online' + (offCount ? ' · ' + offCount + ' unreachable' : '');
     const tab = (name, c, sel) => ({
       name, selected: sel ? 'true' : 'false', dotStyle: dot(c),
-      style: 'height: 26px; max-width: 200px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: 999px; font: inherit; font-size: 12.5px; color: ' + (sel ? 'var(--fg); font-weight: 600; background: var(--surface-float); box-shadow: var(--elevation-rest);' : 'var(--fg-muted); background: transparent;')
+      // Selected: raised white thumb with thin stroke, primary color bold; unselected: no background, secondary color regular weight
+      style: 'height: 28px; max-width: 200px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 12.5px; color: ' + (sel ? 'var(--fg); font-weight: 600; background: var(--surface-float); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair);' : 'var(--fg-muted); font-weight: 400; background: transparent;')
     });
     const tabs = [
-      tab('SIGO-13 收尾', 'var(--status-attention)', true),
-      tab('桌面白屏排查', 'var(--status-attention)', false),
+      tab('SIGO-13 wrap-up', 'var(--status-attention)', true),
+      tab('Desktop white-screen check', 'var(--status-attention)', false),
       tab('Review MR 769', 'var(--status-active)', false)
     ];
     const sec = (key) => {
@@ -501,31 +530,31 @@ class Component extends DCLogic {
       return { open, expanded: open ? 'true' : 'false', toggle: () => this.setState({ [key]: !open }),
         chevron: 'flex: none; transition: transform .15s;' + (open ? '' : ' transform: rotate(-90deg);') };
     };
-    // 窗格数据：每张卡片交给 PaneCard 渲染；终端内容是 [文字, 色调] 片段
+    // Pane data: each card is rendered by PaneCard; terminal content is [text, tone] fragments
     const claudeLines = [
-      [['SIGO-22 已合入集成分支 '], ['5a993123', 'accent'], ['。']],
-      [['Standards 与 Spec 两路 review 并行中。']],
+      [['SIGO-22 merged into the integration branch '], ['5a993123', 'accent'], ['.']],
+      [['Standards and Spec reviews running in parallel.']],
       [],
       [['●', 'done'], [' pnpm check']],
       [['  lint ✓   types ✓   boundaries ✓', 'dim']],
       [['  tests   412 passed · 0 failed', 'dim']],
       [],
-      [['●', 'done'], [' 读取 docs/agents/acceptance.md']],
+      [['●', 'done'], [' Read docs/agents/acceptance.md']],
       [],
-      [['●', 'done'], [' 子票状态']],
+      [['●', 'done'], [' Sub-ticket status']],
       [['  SIGO-19  mobile forms     done', 'dim']],
       [['  SIGO-20  mobile overlays  done', 'dim']],
       [['  SIGO-21  mobile display   done', 'dim']],
       [['  SIGO-22  completeness     done', 'dim']],
       [],
-      [['准备在 Multica 勾选 SIGO-13 验收。']],
-      [['Android 只验到配对页，只读 / 接管 / 输入未在真机实测。']],
+      [['About to tick SIGO-13 acceptance in Multica.']],
+      [['Android verified only up to the pairing page; read-only / take control / input not tested on a real device.']],
       [],
-      [['?', 'attention'], [' 把它们记为「未验证项」并推进 done 吗？']],
+      [['?', 'attention'], [' Record them as ‘unverified items’ and move to done?']],
       [],
-      [['  ❯ 1  记为未验证，推进 done', 'fg']],
-      [['    2  先等我在 Android 上测完', 'dim']],
-      [['    3  其他回复…', 'dim']]
+      [['  ❯ 1  Record as unverified, move to done', 'fg']],
+      [['    2  Wait for me to finish testing on Android', 'dim']],
+      [['    3  Other reply…', 'dim']]
     ];
     const zshLines = [
       [['➜', 'done'], [' '], ['sigo', 'accent'], [' git:(feat/sigo-13) gst']],
@@ -548,55 +577,58 @@ class Component extends DCLogic {
       [['10:42:30', 'dim'], [' '], ['hmr update', 'done'], [' /src/terminal-reply.tsx']]
     ];
     const paneDefs = [
-      { id: 'claude', title: 'SIGO-13 收尾', meta: 'claude · sigo-13 · feat/sigo-13', status: 'attention', chatAvailable: true, span: true, lines: claudeLines, footer: '等你回复 · 4 分钟' },
+      { id: 'claude', title: 'SIGO-13 wrap-up', meta: 'claude · sigo-13 · feat/sigo-13', status: 'attention', chatAvailable: true, span: true, lines: claudeLines, footer: 'Waiting for your reply · 4 min' },
       { id: 'zsh', title: 'zsh', meta: 'sigo-13', status: 'idle', chatAvailable: false, span: false, lines: zshLines, footer: '' },
-      { id: 'dev', title: 'pnpm dev:web', meta: 'iPhone 刚输入过', status: 'active', chatAvailable: false, span: false, lines: devLines, footer: '' }
+      { id: 'dev', title: 'pnpm dev:web', meta: 'iPhone just typed', status: 'active', chatAvailable: false, span: false, lines: devLines, footer: '' }
     ];
     const panes = (this.props.panes ?? paneDefs).map((p) => ({
       note: '', ptySize: '', notice: null, fitCols: 0, exit: '', offline: '', footer: '', chatAvailable: false, span: false,
       changes: null, changesState: 'ready', menu: null, drop: null, transfer: null, marks: null, interrupted: null,
       ...p,
-      // paneProps = { <窗格 id>: { …PaneCard 插槽 } }：在默认窗格上叠加状态，不必重抄整组窗格
+      // paneProps = { <pane id>: { …PaneCard slots } }: overlay state on the default panes instead of re-copying the whole pane set
       ...((this.props.paneProps ?? {})[p.id] ?? {}),
       focused: focus === p.id,
-      // 变更视图上线后头部常驻 +N −M（决策 0038）；diffStats = { <窗格 id>: { added, removed } }
+      // Once the changes view ships, the header permanently shows +N −M (decision 0038); diffStats = { <pane id>: { added, removed } }
       diffStat: (this.props.diffStats ?? {})[p.id] ?? p.diffStat ?? null,
       view: views[p.id] ?? p.view ?? 'terminal',
-      // 单行 grid 让 dc-import 的宿主元素被拉伸，卡片的 height: 100% 才能撑满格子
+      // A single-row grid stretches the dc-import host element so the card’s height: 100% can fill the cell
       cell: (p.span ? 'grid-row: span ' + (p.span === true ? 2 : p.span) + '; ' : '') + 'min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr);',
       onFocus: () => this.setState({ focus: p.id }),
       onView: (v) => this.setState({ views: { ...views, [p.id]: v } })
     }));
-    return { theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark', requestMode: this.props.requestMode ?? 'keys',
+    return { theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark', requestMode: this.props.requestMode ?? 'options',
       groups, machines, tabs, panes, onlineText,
       rowMenu: rowMenu,
       hasToast: !!this.props.toast, toast: this.props.toast ?? { text: '', detail: '', action: '', kbd: '' },
       hasToastDetail: !!(this.props.toast && this.props.toast.detail), hasToastAction: !!(this.props.toast && this.props.toast.action),
-      // 窗格网格：默认工作台 2 列 2 行；grid = { cols, rows, gap } 覆盖（概览画板用 3 列）。超过 4 个窗格间距收到 4（决策 0022）
+      // Pane grid: default workbench is 2 columns × 2 rows; grid = { cols, rows, gap } overrides (the overview board uses 3 columns). Above 4 panes, the gap is clamped to 4 (decision 0022)
       gridStyle: 'flex: 1; min-height: 0; display: grid; grid-template-columns: ' + ((this.props.grid && this.props.grid.cols) || 'minmax(0, 1.4fr) minmax(0, 1fr)') + '; grid-template-rows: ' + ((this.props.grid && this.props.grid.rows) || 'minmax(0, 1fr) minmax(0, 1fr)') + '; gap: ' + (panes.length > 4 ? 4 : 6) + 'px; padding: 0;',
-      // 连不上 core：标签栏和窗格调暗去色、不接受指针；侧栏和底栏不调暗（README · DeskStateCoreLost）
+      // Can’t reach core: tab bar and panes are dimmed, desaturated and reject pointer input; sidebar and bottom bar are not dimmed (README · DeskStateCoreLost)
       workStyle: 'flex: 1; min-height: 0; display: flex; flex-direction: column;' + ((this.props.dimMain ?? false) ? ' opacity: .45; filter: saturate(0); pointer-events: none;' : ''),
       hasWorkNotice: !!this.props.workNotice,
       workNotice: this.props.workNotice ?? { title: '', detail: '', countdown: '', note: '', primary: '', secondary: '', link: '' },
       workNoticeHint: ((this.props.workNotice && this.props.workNotice.hint) || []).map((h) => ({ t: h[0], style: h[1] === 'code' ? "font-family: var(--font-mono); color: var(--fg);" : '' })),
       isDesktop: (this.props.platform ?? 'desktop') === 'desktop',
-      viewer: this.props.viewer ?? 'iPhone 正在查看', hasViewer: !!(this.props.viewer ?? 'iPhone 正在查看'),
+      sidebarCollapsed: !!this.props.sidebarCollapsed, sidebarOpen: !this.props.sidebarCollapsed,
+      newTabBtn: 'width: 28px; height: 28px; flex: none; display: grid; place-items: center; border: 0; border-radius: var(--radius-capsule); background: transparent; color: var(--fg-muted);',
+      viewer: this.props.viewer ?? 'iPhone is observing', hasViewer: !!(this.props.viewer ?? 'iPhone is observing'),
       inboxSec: sec('inboxOpen'), spacesSec: sec('spacesOpen'), botsSec: sec('botsOpen'),
-      hasBots, bots, botsEmpty, navLabel: hasBots ? 'Bots、Spaces 与 Inbox' : 'Inbox 与 Spaces',
-      countStyle: 'flex: none; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: var(--status-attention); color: var(--fg-on-accent); font-size: 11px; line-height: 18px; font-weight: 700; text-align: center;',
-      // 侧栏小控件：分组标题 12 / 600 灰色粗体，常驻折叠箭头去掉（悬停才出现）；图标按钮全圆
+      hasBots, bots, botsEmpty, hasPausedBots, pausedBotsLabel, pausedBotsExpanded, togglePausedBots, navLabel: hasBots ? 'Bots, Spaces and Inbox' : 'Inbox and Spaces',
+      countStyle: 'flex: none; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: var(--radius-capsule); background: var(--status-attention); color: var(--fg-on-accent); font-size: 11px; line-height: 18px; font-weight: 700; text-align: center;',
+      // Sidebar small controls: group titles 12 / 600 gray bold; the always-visible collapse arrow is removed (appears on hover only); icon buttons fully round
       secHeadRow: 'height: 24px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 2px 0 0;',
       secHead: 'flex: 1; height: 24px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 0; background: transparent; color: var(--fg-subtle); font: inherit; font-size: 12px; font-weight: 600; text-align: left;',
-      secBtn: 'width: 22px; height: 22px; flex: none; display: grid; place-items: center; border: 0; border-radius: 999px; background: transparent; color: var(--fg-subtle);',
-      iconBtn: 'width: 30px; height: 30px; flex: none; display: grid; place-items: center; border: 0; border-radius: 999px; background: transparent; color: var(--fg-muted);',
-      toolBtn: 'width: 30px; height: 30px; flex: none; display: grid; place-items: center; border: 0; border-radius: 999px; background: var(--surface-float); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair); color: var(--fg-muted);',
-      // 左下账号行（决策 0054）：头像、名字、Pro / 体验中标记，点开进设置的「套餐与用量」
+      secBtn: 'width: 22px; height: 22px; flex: none; display: grid; place-items: center; border: 0; border-radius: var(--radius-capsule); background: transparent; color: var(--fg-subtle);',
+      iconBtn: 'width: 30px; height: 30px; flex: none; display: grid; place-items: center; border: 0; border-radius: var(--radius-capsule); background: transparent; color: var(--fg-muted);',
+      toolBtn: 'width: 30px; height: 30px; flex: none; display: grid; place-items: center; border: 0; border-radius: var(--radius-capsule); background: var(--surface-float); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair); color: var(--fg-muted);',
+      // Bottom-left account row (decision 0054): avatar, name, Pro / trial tag; clicking opens Plan and usage in Settings
       hasAccount: hasBots, noAccount: !hasBots,
-      // plan：账号行标记，pro / trial（体验中）/ free（不显示）；不传时 empty 档是 free，其余 pro
-      hasPlanTag: (this.props.plan ?? (botsMode === 'empty' ? 'free' : 'pro')) !== 'free', planTag: (this.props.plan ?? 'pro') === 'trial' ? '体验中' : 'Pro',
-      planTagStyle: 'flex: none; height: 18px; display: inline-flex; align-items: center; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; ' + ((this.props.plan ?? 'pro') === 'trial' ? 'background: var(--fill-regular); color: var(--fg-muted);' : 'background: var(--accent-dim); color: var(--accent);'),
-      inboxBadge: hasBots && !botsEmpty ? 3 : 2,
-      badgeStyle: 'margin-left: 2px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: var(--status-attention); color: var(--fg-on-accent); font-size: 11px; line-height: 18px; font-weight: 700; text-align: center;' };
+      // plan: account row tag, pro / trial / free (not shown); when not passed, the empty tier defaults to free, others to pro
+      hasPlanTag: (this.props.plan ?? (botsMode === 'empty' ? 'free' : 'pro')) !== 'free', planTag: (this.props.plan ?? 'pro') === 'trial' ? 'Trial' : 'Pro',
+      planTagStyle: 'flex: none; height: 18px; display: inline-flex; align-items: center; padding: 0 7px; border-radius: var(--radius-capsule); font-size: 11px; font-weight: 600; ' + ((this.props.plan ?? 'pro') === 'trial' ? 'background: var(--fill-regular); color: var(--fg-muted);' : 'background: var(--accent-dim); color: var(--accent);'),
+      inboxBadge: hasBots && !botsEmpty ? 3 : 2, inboxBadgeShown: !(this.state.inboxOpen ?? true),
+      inboxBadgeLabel: (hasBots && !botsEmpty ? 3 : 2) + ' waiting for you',
+      badgeStyle: 'margin-left: 2px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: var(--radius-capsule); background: var(--status-attention); color: var(--fg-on-accent); font-size: 11px; line-height: 18px; font-weight: 700; text-align: center;' };
   }
 }
 </script>

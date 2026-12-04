@@ -409,7 +409,7 @@ export function CommandPalette({
               trailing={
                 <span
                   data-slot="palette-scope"
-                  className="flex h-5.5 flex-none items-center rounded-full bg-fill-regular px-2 text-caption whitespace-nowrap text-fg-muted"
+                  className="flex h-5.5 flex-none items-center rounded-capsule bg-fill-regular px-2 text-caption whitespace-nowrap text-fg-muted"
                 >
                   {scope}
                 </span>

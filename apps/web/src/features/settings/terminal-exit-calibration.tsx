@@ -155,7 +155,7 @@ export function TerminalExitCalibration({
           role="region"
           aria-label="试按退出组合"
           tabIndex={0}
-          className="grid min-h-13 place-items-center rounded-control border border-line bg-surface-card-dim focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
+          className="grid min-h-13 place-items-center rounded-card border border-line bg-surface-card-dim focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
           onKeyDown={(event) => {
             if (receive(event.nativeEvent)) event.stopPropagation();
           }}

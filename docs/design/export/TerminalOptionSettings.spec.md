@@ -1,33 +1,33 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# Desktop · 终端 Option 设置（TerminalOptionSettings）
+# Desktop · Terminal Option settings (TerminalOptionSettings)
 
-- 源码：[TerminalOptionSettings.dc.html](../TerminalOptionSettings.dc.html)
-- 源码哈希：`sha256:d7ccbc380aee8fbd`
-- 页面标题：终端 Option 设置
-- 分组：Desktop / Web
-- 预览尺寸：720 × 340
-- 主题：dark / light
+- Source: [TerminalOptionSettings.dc.html](../TerminalOptionSettings.dc.html)
+- Source hash: `sha256:550a84829c11eb46`
+- Page title: Terminal Option settings
+- Group: Desktop / Web
+- Preview size: 720 × 340
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
-| `state` | 枚举 | native / leftAlt / rightAlt / bothAlt / limited / limitedWithSavedSide | "native" |
+| `theme` | enum | dark / light | "dark" |
+| `state` | enum | native / leftAlt / rightAlt / bothAlt / limited / limitedWithSavedSide | "native" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | state=native / leftAlt / rightAlt / bothAlt / limited / limitedWithSavedSide | desktop | partial | 1 |
 | state=native / leftAlt / rightAlt / bothAlt / limited / limitedWithSavedSide | web | partial | 1 |
 
-状态截图（运行 `pnpm design:render TerminalOptionSettings` 生成到 `docs/design/export/TerminalOptionSettings/`，2×，不提交）：
+State screenshots (run `pnpm design:render TerminalOptionSettings` into `docs/design/export/TerminalOptionSettings/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
 | state=native | dark | `TerminalOptionSettings/state-native.dark.png` |
 | state=native | light | `TerminalOptionSettings/state-native.light.png` |
@@ -42,44 +42,44 @@ manifest 记录（`docs/design/manifest.json`）：
 | state=limitedWithSavedSide | dark | `TerminalOptionSettings/state-limitedWithSavedSide.dark.png` |
 | state=limitedWithSavedSide | light | `TerminalOptionSettings/state-limitedWithSavedSide.light.png` |
 
-## 共享组件
+## Shared components
 
-不引用共享组件。
+Does not reference shared components.
 
 ## Token
 
-`--fg`、`--fg-disabled`、`--fg-muted`、`--fill-hover`、`--fill-primary`、`--fill-regular`、`--font-sans`、`--line-focus`、`--radius-group`、`--radius-row`、`--surface-card`
+`--fg`, `--fg-disabled`, `--fg-muted`, `--fill-hover`, `--fill-primary`, `--fill-regular`, `--font-sans`, `--line-focus`, `--radius-card`, `--radius-row`, `--surface-card`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
 - section
-  - h2 “Option 键”
-  - p “原生模式使用键盘布局输入字符和重音。设为 Alt 后，该侧 Option 用于发送终端 Alt 组合。布局字符无法确认时保留原生输入。”
+  - h2 “Option key”
+  - p “Native mode types characters and accents using the keyboard layout. When set to Alt, that side's Option key sends terminal Alt combinations. If the layout character cannot be confirmed, native input is kept.”
   - div role=“radiogroup”
-    - 逐项 `{{choices}}` 为 `choice`
+    - each `{{choices}}` as `choice`
       - button role=“radio” aria-checked=“{{choice.checked}}” type=“button”
         - “{{choice.label}}”
-        - 若 `{{choice.selected}}`
+        - if `{{choice.selected}}`
           - svg
-  - 若 `{{limited}}`
-    - p “当前宿主还未确认左右 Option。可在终端输入区分别按下并松开左右 Option。确认前只能选择两侧均原生或两侧均作为 Alt。”
-  - 若 `{{storedSide}}`
-    - p “已保存「仅右侧作为 Alt」。当前按两侧原生处理，重新支持侧别后恢复该选择。”
+  - if `{{limited}}`
+    - p “The current host cannot yet tell left and right Option apart. Press and release left and right Option separately in the terminal input area. Until confirmed, you can only choose both sides native or both sides as Alt.”
+  - if `{{storedSide}}`
+    - p “Saved "Right side only as Alt". Both sides are currently treated as native; the choice is restored once side-specific support returns.”
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-- “Option 键”
-- “原生模式使用键盘布局输入字符和重音。设为 Alt 后，该侧 Option 用于发送终端 Alt 组合。布局字符无法确认时保留原生输入。”
-- “当前宿主还未确认左右 Option。可在终端输入区分别按下并松开左右 Option。确认前只能选择两侧均原生或两侧均作为 Alt。”
-- “已保存「仅右侧作为 Alt」。当前按两侧原生处理，重新支持侧别后恢复该选择。”
+- “Option key”
+- “Native mode types characters and accents using the keyboard layout. When set to Alt, that side's Option key sends terminal Alt combinations. If the layout character cannot be confirmed, native input is kept.”
+- “The current host cannot yet tell left and right Option apart. Press and release left and right Option separately in the terminal input area. Until confirmed, you can only choose both sides native or both sides as Alt.”
+- “Saved "Right side only as Alt". Both sides are currently treated as native; the choice is restored once side-specific support returns.”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-- “两侧均原生”
-- “仅左侧作为 Alt”
-- “仅右侧作为 Alt”
-- “两侧均作为 Alt”
+- “Both sides native”
+- “Left side only as Alt”
+- “Right side only as Alt”
+- “Both sides as Alt”

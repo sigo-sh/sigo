@@ -1,61 +1,61 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# Desktop · 工作台 · Inbox 置顶（MainInboxPins）
+# Desktop · Workbench · Inbox pins (MainInboxPins)
 
-- 源码：[MainInboxPins.dc.html](../MainInboxPins.dc.html)
-- 源码哈希：`sha256:bcbad0f87e0b4798`
-- 页面标题：Sigo 工作台 · Inbox 置顶
-- 分组：Desktop / Web
-- 预览尺寸：1440 × 900
-- 主题：dark / light
+- Source: [MainInboxPins.dc.html](../MainInboxPins.dc.html)
+- Source hash: `sha256:abe3f77a05f24243`
+- Page title: Sigo Workbench · Inbox pins
+- Group: Desktop / Web
+- Preview size: 1440 × 900
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
-| `pins` | 枚举 | pinned / menu | "pinned" |
+| `theme` | enum | dark / light | "dark" |
+| `pins` | enum | pinned / menu | "pinned" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | pins=pinned / menu | desktop | not-started | 0 |
 | pins=pinned / menu | web | not-started | 0 |
 
-状态截图（运行 `pnpm design:render MainInboxPins` 生成到 `docs/design/export/MainInboxPins/`，2×，不提交）：
+State screenshots (run `pnpm design:render MainInboxPins` into `docs/design/export/MainInboxPins/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
 | pins=pinned | dark | `MainInboxPins/pins-pinned.dark.png` |
 | pins=pinned | light | `MainInboxPins/pins-pinned.light.png` |
 | pins=menu | dark | `MainInboxPins/pins-menu.dark.png` |
 | pins=menu | light | `MainInboxPins/pins-menu.light.png` |
 
-## 共享组件
+## Shared components
 
-- **DeskShell**（theme={{theme}}，focus=claude，claude-view=terminal，inbox={{inbox}}）
+- **DeskShell** (theme={{theme}}, focus=claude, claude-view=terminal, inbox={{inbox}})
 
 ## Token
 
-不引用 token。
+Does not reference tokens.
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- 组件 **DeskShell**
+- component **DeskShell**
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-模板里没有文案。
+The template has no copy.
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-- “SIGO-13 收尾”
-- “审查 MR 769”
-- “检查 GitHub Runner”
+- “SIGO-13 wrap-up”
+- “Review MR 769”
+- “Check GitHub Runner”

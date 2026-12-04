@@ -5,24 +5,24 @@ group: 对话视图（2026-11-27 初稿）
 date: 2026-11-27
 ---
 
-# 0032 对话视图：输入框
+# 0032 Chat view: input box
 
-## 背景
+## Background
 
-画板 [MainChat](../MainChat.dc.html)：claude 卡片切到「对话」，内容和终端视图是同一段对话，数据来源和边界见 [ADR-0012](../../adr/0012-chat-view-from-agent-transcripts.md)。卡片头部的 `终端 | 对话` 在 MainCards 里也能点。
+Board [MainChat](../MainChat.dc.html): when the claude card switches to chat, it shows the same conversation as the terminal view. The data source and boundaries are in [ADR-0012](../../adr/0012-chat-view-from-agent-transcripts.md). The `终端 | 对话` switch in the card header is also clickable in MainCards.
 
-## 决定
+## Decision
 
-**输入框**：淡底圆角，占位文字「给 claude 发消息，发送即接管」，底部提示「⏎ 发送 · ⇧⏎ 换行 · 输入送到同一个终端」，发送按钮用靛蓝填充、深色图标。
+**Input box**: rounded box with a light fill. Placeholder text "Message claude; sending takes over the terminal". Bottom hint "⏎ send · ⇧⏎ newline · input goes to the same terminal". The send button is a filled indigo with a dark icon.
 
-## 理由
+## Rationale
 
-原 README 未单列理由。
+The original README did not list a rationale separately.
 
-## 被替代的旧决定
+## Superseded old decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending check: no automated check yet; relies on design review.

@@ -5,42 +5,42 @@ group: Bots（2026-12-03 定）
 date: 2026-12-03
 ---
 
-# 0053 手机端 Bots：第三个标签，聊天列表
+# 0053 Mobile Bots: a third tab, as a chat list
 
-## 背景
+## Background
 
-手机目前有 Inbox 和 Spaces 两个底部标签（[0010](./0010-sidebar-inbox-spaces.md)、[0018](./0018-platform-visual-style.md)）。Bot 在手机上的主要用法有三种：出门在外时拍板、派新任务、问进度。
+The phone currently has two bottom tabs, Inbox and Spaces ([0010](./0010-sidebar-inbox-spaces.md), [0018](./0018-platform-visual-style.md)). On the phone, Bots are mainly used in three ways: signing off while away from the desk, dispatching a new task, and checking progress.
 
-## 决定
+## Decision
 
-- **底部标签**改为 `Inbox / Bots / Spaces`，仍然用系统原生标签栏，首屏仍是 Inbox。
-- **Bots 页是聊天列表。**
-  - 每行显示头像、名字、最后一句话、时间；有事等你时显示琥珀计数。
-  - 本机 Bot 离线时，这一行变灰。
-  - 左滑只放静音和置顶（[0014](./0014-swipe-harmless-actions-only.md)）。
-  - 右上角 `+` 用于新建 Bot。
-- **Bot 会话全屏显示。**
-  - 点顶部的名字胶囊，弹出主页面板。面板是 sheet，分半屏和全屏两档，内容是「任务 / 资料」（[0051](./0051-bot-home-and-sidebar.md)）。
-  - 决策卡的按钮放大，方便手指点。「进入终端」进入现有的 iOS 终端页。
-  - 输入框旁边有麦克风：按住说话，转写出的文字只进入输入框，不会自动发送。MVP 先用系统听写。
-- **Inbox 里的 Bot 任务**
-  - 提问卡直接带选项按钮，与 [0036](./0036-mobile-inbox-summary-cards.md) 一致。
-  - 护栏卡和交付卡只有「查看」，进入全屏卡片页后才能批准。
-  - 「逐个处理」包含 Bot 任务。
-- **推送**分四类：护栏（时效性通知）、待验收、出错、提问。锁屏上只有提问能用快捷选项回复（[0013](./0013-quick-reply.md)），其他三类只能点开。
-- **实时活动**显示「Bots · N 个任务进行中 · M 个等你」，点开进入 Inbox 的等你处理。
-- **iPad** 同桌面：侧栏 Bots 段、会话、可收起的右栏。**Android** 的结构相同，组件按 Material 3。
+- **Bottom tabs** change to `Inbox / Bots / Spaces`. The system's native tab bar is still used, and the first screen is still Inbox.
+- **The Bots page is a chat list.**
+  - Each row shows the avatar, name, last sentence, and time. When something is waiting on the user, an amber count is shown.
+  - When a local Bot is offline, its row is grayed out.
+  - Swiping left offers only mute and pin ([0014](./0014-swipe-harmless-actions-only.md)).
+  - The `+` in the top-right creates a new Bot.
+- **The Bot session is full screen.**
+  - Tapping the name capsule at the top brings up the home panel. The panel is a sheet with two sizes, half screen and full screen, and its content is "Tasks / Materials" ([0051](./0051-bot-home-and-sidebar.md)).
+  - Decision card buttons are enlarged for easier tapping. "Open terminal" enters the existing iOS terminal page.
+  - A microphone sits next to the input box: press and hold to speak. The transcribed text goes only into the input box and is not sent automatically. The MVP uses the system dictation.
+- **Bot tasks in the Inbox**
+  - Question cards carry option buttons directly, consistent with [0036](./0036-mobile-inbox-summary-cards.md).
+  - Guardrail cards and delivery cards have only "View". Approval is possible only after entering the full-screen card page.
+  - "Handle one by one" includes Bot tasks.
+- **Push notifications** fall into four categories: guardrails (time-sensitive notifications), acceptance pending, errors, and questions. On the lock screen, only questions can be answered with quick options ([0013](./0013-quick-reply.md)); the other three can only be opened.
+- **Live activity** shows "Bots · N tasks in progress · M waiting on you". Tapping it opens Inbox's "Waiting on you".
+- **iPad** matches the desktop: the sidebar Bots section, the session, and a collapsible right column. **Android** has the same structure, with components following Material 3.
 
-## 理由
+## Rationale
 
-- 用聊天列表，用户不用学，最贴近 Grok 这类产品的用法。
-- 高危批准只在全屏卡片页完成，保证用户看过证据才拍板。
-- 语音转写不自动发送，避免噪音或识别错误直接驱动 agent 去改代码。
+- A chat list requires no learning, and it is the closest match to how products like Grok are used.
+- High-risk approvals are completed only on the full-screen card page, so the user sees the evidence before signing off.
+- Voice transcription does not send automatically, which prevents noise or recognition errors from directly driving the agent to change code.
 
-## 被替代的旧决定
+## Superseded old decisions
 
-[0010](./0010-sidebar-inbox-spaces.md) 中「手机用 Inbox / Spaces 底部标签」：改为三个标签，加入 Bots。
+In [0010](./0010-sidebar-inbox-spaces.md), "phone uses Inbox / Spaces bottom tabs" is changed to three tabs, with Bots added.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无，靠设计评审。画板：[`IOSBotsList`](../IOSBotsList.dc.html)（含 Android）、[`IOSBotChat`](../IOSBotChat.dc.html)、[`IOSLockScreen`](../IOSLockScreen.dc.html)（`scene=bots`）。
+Pending check: none yet; relies on design review. Boards: [`IOSBotsList`](../IOSBotsList.dc.html) (including Android), [`IOSBotChat`](../IOSBotChat.dc.html), and [`IOSLockScreen`](../IOSLockScreen.dc.html) (`scene=bots`).

@@ -2,9 +2,9 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>组件 · Bot 决策卡</title>
+<title>Component · Bot decision card</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/b22824e88fa099944804439196cc3ab9">
+<link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 <link rel="stylesheet" href="/_blob/858d3714879c6264f9173016ec2f00d9">
 </head>
 <body>
@@ -62,7 +62,7 @@ body{margin:0}
       <sc-if value="{{hasTerminal}}" hint-placeholder-val="{{ true }}">
         <button type="button" disabled="{{isStale}}" style="{{s.terminal}}">
           <svg width="{{s.icon}}" height="{{s.icon}}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"></rect><path d="M4.5 6l2 2-2 2M8.5 10h3"></path></svg>
-          进入终端
+          Open terminal
         </button>
       </sc-if>
     </header>
@@ -75,8 +75,8 @@ body{margin:0}
     </sc-if>
 
     <sc-if value="{{isQuestion}}" hint-placeholder-val="{{ false }}">
-      <p style="{{s.lead}}">复现时 Chrome 也偶发失败。这次只修 Safari，还是两个一起修？</p>
-      <div role="group" aria-label="快捷选项" style="display: flex; flex-direction: column; gap: 6px">
+      <p style="{{s.lead}}">Chrome also fails intermittently on repro. Fix only Safari this time, or both?</p>
+      <div role="group" aria-label="Quick options" style="display: flex; flex-direction: column; gap: 6px">
         <sc-for list="{{options}}" as="o" hint-placeholder-count="3">
           <button type="button" disabled="{{isStale}}" style="{{s.option}}"><span style="{{s.optionKey}}">{{o.key}}</span>{{o.text}}</button>
         </sc-for>
@@ -85,13 +85,13 @@ body{margin:0}
 
     <sc-if value="{{isGuardrail}}" hint-placeholder-val="{{ false }}">
       <div style="{{s.ruleBox}}">
-        <span style="{{s.small}}">触发规则</span>
-        <span style="{{s.body}}">生产环境写操作需要你批准</span>
+        <span style="{{s.small}}">Trigger rule</span>
+        <span style="{{s.body}}">Production writes need your approval</span>
       </div>
       <div style="display: flex; flex-direction: column; gap: 6px">
-        <span style="{{s.small}}">将要执行</span>
+        <span style="{{s.small}}">Will run</span>
         <pre style="{{s.code}}">psql "$PROD_DATABASE_URL" -f migrations/0312_orders_idx.sql</pre>
-        <span style="{{s.small}}">在云环境 cloud-1 · 预计锁表不到 2 秒 · 已在预发环境跑通</span>
+        <span style="{{s.small}}">On cloud-1 · lock under 2 s expected · passed on staging</span>
       </div>
     </sc-if>
 
@@ -102,15 +102,15 @@ body{margin:0}
         </sc-for>
       </ul>
 
-      <section aria-label="验收标准" style="{{s.block}}">
-        <h4 style="{{s.blockTitle}}">验收标准 <span style="font-weight: 400; color: var(--fg-subtle)">2 / 3 已验证</span></h4>
+      <section aria-label="Acceptance criteria" style="{{s.block}}">
+        <h4 style="{{s.blockTitle}}">Acceptance criteria <span style="font-weight: 400; color: var(--fg-subtle)">2 / 3 verified</span></h4>
         <sc-for list="{{criteria}}" as="c" hint-placeholder-count="3">
           <div style="{{s.criterion}}">
             <sc-if value="{{c.pass}}" hint-placeholder-val="{{ true }}">
-              <svg width="{{s.icon}}" height="{{s.icon}}" viewBox="0 0 16 16" aria-label="已满足" role="img" style="flex: none; margin-top: 2px"><circle cx="8" cy="8" r="6.5" fill="var(--status-done)"></circle><path d="M5.3 8.2l1.8 1.8 3.6-3.8" fill="none" stroke="var(--surface-ground)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+              <svg width="{{s.icon}}" height="{{s.icon}}" viewBox="0 0 16 16" aria-label="Met" role="img" style="flex: none; margin-top: 2px"><circle cx="8" cy="8" r="6.5" fill="var(--status-done)"></circle><path d="M5.3 8.2l1.8 1.8 3.6-3.8" fill="none" stroke="var(--surface-ground)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
             </sc-if>
             <sc-if value="{{c.open}}" hint-placeholder-val="{{ false }}">
-              <svg width="{{s.icon}}" height="{{s.icon}}" viewBox="0 0 16 16" aria-label="未验证" role="img" style="flex: none; margin-top: 2px"><circle cx="8" cy="8" r="5.8" fill="none" stroke="var(--fg-subtle)" stroke-width="1.4" stroke-dasharray="2.4 2"></circle></svg>
+              <svg width="{{s.icon}}" height="{{s.icon}}" viewBox="0 0 16 16" aria-label="Unverified" role="img" style="flex: none; margin-top: 2px"><circle cx="8" cy="8" r="5.8" fill="none" stroke="var(--fg-subtle)" stroke-width="1.4" stroke-dasharray="2.4 2"></circle></svg>
             </sc-if>
             <span style="flex: 1; min-width: 0">{{c.text}}</span>
             <span style="{{s.criterionNote}}">{{c.note}}</span>
@@ -118,13 +118,13 @@ body{margin:0}
         </sc-for>
       </section>
 
-      <section aria-label="检查" style="display: flex; flex-wrap: wrap; gap: 6px">
+      <section aria-label="Checks" style="display: flex; flex-wrap: wrap; gap: 6px">
         <sc-for list="{{checks}}" as="k" hint-placeholder-count="3">
           <span style="{{s.chip}}"><span aria-hidden="true" style="{{s.doneDot}}"></span>{{k}}</span>
         </sc-for>
       </section>
 
-      <section aria-label="QA 截图与录屏" style="{{s.shots}}">
+      <section aria-label="QA screenshots and recordings" style="{{s.shots}}">
         <sc-for list="{{shots}}" as="q" hint-placeholder-count="3">
           <button type="button" aria-label="{{q.label}}" style="{{s.shotBtn}}">
             <span aria-hidden="true" style="{{s.shot}}">
@@ -141,34 +141,34 @@ body{margin:0}
         </sc-for>
       </section>
 
-      <section aria-label="实时预览" style="{{s.preview}}">
+      <section aria-label="Live preview" style="{{s.preview}}">
         <sc-if value="{{previewReady}}" hint-placeholder-val="{{ true }}">
           <svg width="{{s.icon}}" height="{{s.icon}}" viewBox="0 0 16 16" fill="none" stroke="var(--fg-muted)" stroke-width="1.4" aria-hidden="true" style="flex: none"><rect x="3" y="7" width="10" height="7" rx="1.5"></rect><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"></path></svg>
           <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
-            <span style="{{s.previewTitle}}">实时预览 · pay-41</span>
-            <span style="{{s.small}}">端到端加密，只在你的受信设备上打开</span>
+            <span style="{{s.previewTitle}}">Live preview · pay-41</span>
+            <span style="{{s.small}}">End-to-end encrypted, opens only on your trusted devices</span>
           </span>
-          <button type="button" disabled="{{isStale}}" style="{{s.secondary}}">打开预览</button>
+          <button type="button" disabled="{{isStale}}" style="{{s.secondary}}">Open preview</button>
         </sc-if>
         <sc-if value="{{previewUnavailable}}" hint-placeholder-val="{{ false }}">
           <svg width="{{s.icon}}" height="{{s.icon}}" viewBox="0 0 16 16" fill="none" stroke="var(--fg-subtle)" stroke-width="1.4" stroke-linecap="round" aria-hidden="true" style="flex: none"><rect x="1.5" y="2.5" width="13" height="9" rx="1.5"></rect><path d="M5.5 14h5M3 4l10 6"></path></svg>
           <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
-            <span style="{{s.previewTitle}}">不可预览</span>
-            <span style="{{s.small}}">这次只改了构建脚本，没有可运行的 Web 服务</span>
+            <span style="{{s.previewTitle}}">Not previewable</span>
+            <span style="{{s.small}}">This change only touches build scripts; no runnable web service</span>
           </span>
         </sc-if>
         <sc-if value="{{previewAsleep}}" hint-placeholder-val="{{ false }}">
           <svg width="{{s.icon}}" height="{{s.icon}}" viewBox="0 0 16 16" fill="none" stroke="var(--fg-muted)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M13 9.5A5.5 5.5 0 1 1 6.5 3a4.5 4.5 0 0 0 6.5 6.5z"></path></svg>
           <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
-            <span style="{{s.previewTitle}}">预览已休眠</span>
-            <span style="{{s.small}}">云环境 30 分钟没人访问，唤醒约 5 秒</span>
+            <span style="{{s.previewTitle}}">Preview asleep</span>
+            <span style="{{s.small}}">Cloud environment idle for 30 min; wakes in about 5 s</span>
           </span>
-          <button type="button" disabled="{{isStale}}" style="{{s.secondary}}">唤醒并预览</button>
+          <button type="button" disabled="{{isStale}}" style="{{s.secondary}}">Wake and preview</button>
         </sc-if>
       </section>
 
-      <section aria-label="变更" style="{{s.block}}">
-        <h4 style="{{s.blockTitle}}">变更 <span style="font-weight: 400; color: var(--fg-subtle)">6 个文件 · 只读</span></h4>
+      <section aria-label="Changes" style="{{s.block}}">
+        <h4 style="{{s.blockTitle}}">Changes <span style="font-weight: 400; color: var(--fg-subtle)">6 files · read-only</span></h4>
         <sc-for list="{{changes}}" as="f" hint-placeholder-count="3">
           <a href="MainChanges.dc.html" style="{{s.file}}">
             <span style="{{s.filePath}}">{{f.path}}</span>
@@ -176,38 +176,38 @@ body{margin:0}
             <span style="color: var(--fg-diff-removed)">−{{f.del}}</span>
           </a>
         </sc-for>
-        <a href="MainChanges.dc.html" style="{{s.more}}">还有 3 个文件</a>
+        <a href="MainChanges.dc.html" style="{{s.more}}">3 more files</a>
       </section>
     </sc-if>
 
     <sc-if value="{{isFailed}}" hint-placeholder-val="{{ false }}">
-      <p style="{{s.lead}}">构建在 SSR 阶段报 <code style="{{s.inlineCode}}">ERR_REQUIRE_ESM</code>，来自 vite-plugin-pwa 0.19。</p>
-      <section aria-label="已经试过" style="{{s.block}}">
-        <h4 style="{{s.blockTitle}}">已经试过</h4>
+      <p style="{{s.lead}}">Build fails in SSR with <code style="{{s.inlineCode}}">ERR_REQUIRE_ESM</code>, from vite-plugin-pwa 0.19.</p>
+      <section aria-label="Tried so far" style="{{s.block}}">
+        <h4 style="{{s.blockTitle}}">Tried so far</h4>
         <sc-for list="{{tried}}" as="t" hint-placeholder-count="3">
           <div style="{{s.criterion}}"><span aria-hidden="true" style="{{s.bullet}}"></span><span style="flex: 1">{{t}}</span></div>
         </sc-for>
       </section>
       <a href="#" style="{{s.logLink}}">
         <svg width="{{s.icon}}" height="{{s.icon}}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M4 1.5h5.5L13 5v9.5H4z"></path><path d="M9.5 1.5V5H13"></path></svg>
-        <span style="{{s.filePath}}">runs/44/build.log · 第 218 行</span>
+        <span style="{{s.filePath}}">runs/44/build.log · line 218</span>
       </a>
     </sc-if>
 
     <sc-if value="{{isSetting}}" hint-placeholder-val="{{ false }}">
       <sc-if value="{{isRepo}}" hint-placeholder-val="{{ true }}">
-        <p style="{{s.lead}}">先绑定一个仓库，只在这里开分支和提 PR。推荐当前 Space 所在的仓库。</p>
+        <p style="{{s.lead}}">Bind a repo first; branches and PRs are opened only here. Recommended: the repo of the current Space.</p>
         <div style="{{s.pick}}">
           <svg width="{{s.icon}}" height="{{s.icon}}" viewBox="0 0 16 16" fill="none" stroke="var(--fg-muted)" stroke-width="1.4" stroke-linecap="round" aria-hidden="true" style="flex: none"><circle cx="4.5" cy="3.5" r="1.5"></circle><circle cx="4.5" cy="12.5" r="1.5"></circle><circle cx="11.5" cy="5.5" r="1.5"></circle><path d="M4.5 5v6M11.5 7c0 2.5-2 3.5-7 4"></path></svg>
           <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
             <span style="{{s.previewTitle}}">zio-314/sigo</span>
-            <span style="{{s.small}}">当前 Space · MacBook Pro</span>
+            <span style="{{s.small}}">Current Space · MacBook Pro</span>
           </span>
-          <button type="button" disabled="{{isStale}}" style="{{s.ghost}}">换一个…</button>
+          <button type="button" disabled="{{isStale}}" style="{{s.ghost}}">Change…</button>
         </div>
       </sc-if>
       <sc-if value="{{isConnect}}" hint-placeholder-val="{{ false }}">
-        <p style="{{s.lead}}">Issue → PR 要知道去哪接活。连上一个就够，之后在对话里随时加。</p>
+        <p style="{{s.lead}}">Issues → PRs need to know where to pick up work. Connect one now; add more in chat anytime.</p>
         <div style="{{s.pickList}}">
           <sc-for list="{{services}}" as="v" hint-placeholder-count="2">
             <div style="{{v.rowStyle}}">
@@ -217,10 +217,10 @@ body{margin:0}
                 <span style="{{s.small}}">{{v.note}}</span>
               </span>
               <sc-if value="{{v.connected}}" hint-placeholder-val="{{ false }}">
-                <span style="{{s.connected}}"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="var(--status-done)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"></path></svg>已连接</span>
+                <span style="{{s.connected}}"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="var(--status-done)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"></path></svg>Connected</span>
               </sc-if>
               <sc-if value="{{v.canConnect}}" hint-placeholder-val="{{ true }}">
-                <button type="button" disabled="{{isStale}}" style="{{s.secondary}}">连接</button>
+                <button type="button" disabled="{{isStale}}" style="{{s.secondary}}">Connect</button>
               </sc-if>
             </div>
           </sc-for>
@@ -231,7 +231,7 @@ body{margin:0}
     <footer style="{{s.foot}}">
       <button type="button" disabled="{{isStale}}" style="{{s.reply}}">
         <svg width="{{s.icon}}" height="{{s.icon}}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4L2.5 8l4 4M3 8h6.5a4 4 0 0 1 4 4v.5"></path></svg>
-        回复
+        Reply
       </button>
       <span style="flex: 1"></span>
       <div style="{{s.actions}}">
@@ -251,23 +251,23 @@ class Component extends DCLogic {
     const kind = this.props.kind ?? 'delivery';
     const state = this.props.state ?? 'open';
     const preview = this.props.preview ?? 'ready';
-    // 设置卡内容：repo（绑定仓库）/ connect（连接服务）；不是状态轴，由首条引导消息传入
+    // Setting card content: repo (bind repo) / connect (connect services); not a state axis, set by the first guide message
     const item = this.props.item ?? 'repo';
     const stale = state === 'stale';
     const line = state === 'resolved' || state === 'resolvedElsewhere';
-    // 字体 token 只在 Desk 样式表里；iOS 仍写字体栈
+    // Font tokens exist only in the Desk stylesheet; iOS still writes the font stack
     const mono = ios ? "'JetBrains Mono', monospace" : 'var(--font-mono)';
 
-    // 卡片表面：护栏是琥珀描边（决策 0024 / 0050）；其余是普通卡片。已失效的去掉琥珀、文字退到次要色
+    // Card surface: guardrail gets an amber outline (decisions 0024 / 0050); others are plain cards. Stale cards drop the amber and mute the text
     const ring = kind === 'guardrail' && !stale ? (ios ? 'inset 0 0 0 1px var(--status-attention-ring)' : '0 0 0 1px var(--status-attention-ring)') : (ios ? 'none' : 'var(--elevation-rest), 0 0 0 .5px var(--line-hair)');
     const tone = stale ? 'var(--fg-subtle)'
       : kind === 'failed' ? 'var(--danger)'
       : kind === 'setting' ? 'var(--fg-muted)'
       : 'var(--status-attention)';
     const fs = ios ? { body: 15, lh: 21, small: 13, slh: 18, title: 17, tlh: 22, btn: 15, ctl: 44, r: '12px', card: '22px', pad: 16, icon: 16 }
-      : { body: 13, lh: 20, small: 12, slh: 16, title: 13, tlh: 20, btn: 12, ctl: 28, r: 'var(--radius-row)', card: 'var(--radius-group)', pad: 14, icon: 14 };
-    // 决策 0055：桌面按钮、选项、进入终端都是胶囊；块状容器用 row 10，整卡用 group 12
-    const pill = ios ? fs.r : '999px';
+      : { body: 13, lh: 20, small: 12, slh: 16, title: 13, tlh: 20, btn: 12, ctl: 28, r: 'var(--radius-inner)', card: 'var(--radius-card)', pad: 14, icon: 14 };
+    // Decisions 0055 / 0056: desktop buttons, options and Open terminal are capsules; whole card uses card 12, block content uses inner 6 (card − 6, concentric)
+    const pill = ios ? fs.r : 'var(--radius-capsule)';
     const font = ios ? "-apple-system, 'SF Pro Text', Inter, system-ui, sans-serif" : 'var(--font-sans)';
     const textTone = stale ? 'var(--fg-muted)' : 'var(--fg)';
     const btnBase = 'height: ' + fs.ctl + 'px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 ' + (ios ? 16 : 14) + 'px; border: 0; border-radius: ' + pill + '; font: inherit; font-size: ' + fs.btn + 'px; font-weight: 600; white-space: nowrap;';
@@ -277,7 +277,7 @@ class Component extends DCLogic {
     const dangerText = btnBase + ' background: transparent; color: ' + (stale ? 'var(--fg-disabled)' : 'var(--danger)') + '; font-weight: 500;';
 
     const s = {
-      root: 'box-sizing: border-box; width: 100%; max-width: ' + (ios ? 390 : 640) + 'px; display: flex; flex-direction: column; gap: ' + (ios ? 14 : 12) + 'px; padding: ' + (line ? (ios ? '12px 16px' : '8px 12px') : fs.pad + 'px') + '; border-radius: ' + (line ? (ios ? '16px' : 'var(--radius-row)') : fs.card) + '; background: ' + (line ? 'transparent' : (stale ? 'var(--surface-card-dim)' : 'var(--surface-card)')) + '; box-shadow: ' + (line ? (ios ? 'none' : '0 0 0 1px var(--line-hair)') : ring) + '; color: ' + textTone + '; font-family: ' + font + '; font-size: ' + fs.body + 'px; line-height: ' + fs.lh + 'px; -webkit-font-smoothing: antialiased;' + (ios && line ? ' background: var(--surface-card);' : ''),
+      root: 'box-sizing: border-box; width: 100%; max-width: ' + (ios ? 390 : 640) + 'px; display: flex; flex-direction: column; gap: ' + (ios ? 14 : 12) + 'px; padding: ' + (line ? (ios ? '12px 16px' : '8px 12px') : fs.pad + 'px') + '; border-radius: ' + (line ? (ios ? '16px' : 'var(--radius-card)') : fs.card) + '; background: ' + (line ? 'transparent' : (stale ? 'var(--surface-card-dim)' : 'var(--surface-card)')) + '; box-shadow: ' + (line ? (ios ? 'none' : '0 0 0 1px var(--line-hair)') : ring) + '; color: ' + textTone + '; font-family: ' + font + '; font-size: ' + fs.body + 'px; line-height: ' + fs.lh + 'px; -webkit-font-smoothing: antialiased;' + (ios && line ? ' background: var(--surface-card);' : ''),
       line: 'display: flex; align-items: center; gap: 8px; min-width: 0; font-size: ' + fs.small + 'px; line-height: ' + fs.slh + 'px; color: var(--fg-muted);',
       lineIcon: ios ? 16 : 14,
       lineText: 'min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg-muted);',
@@ -290,7 +290,7 @@ class Component extends DCLogic {
       title: 'margin: 0; min-width: 0; ' + (ios ? 'flex-basis: 100%; order: 9;' : '') + ' font-size: ' + fs.title + 'px; line-height: ' + fs.tlh + 'px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ' + textTone + ';',
       diff: 'flex: none; font-family: ' + mono + '; font-size: ' + (fs.small - 1) + 'px;' + (stale ? ' opacity: .7;' : ''),
       meta: 'flex: none; font-size: ' + fs.small + 'px; color: var(--fg-subtle);',
-      terminal: ios ? 'display: none;' : 'flex: none; height: 26px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--surface-float); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair); color: ' + (stale ? 'var(--fg-disabled)' : 'var(--fg)') + '; font: inherit; font-size: 12px; font-weight: 500;',
+      terminal: ios ? 'display: none;' : 'flex: none; height: 26px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: var(--radius-capsule); background: var(--surface-float); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair); color: ' + (stale ? 'var(--fg-disabled)' : 'var(--fg)') + '; font: inherit; font-size: 12px; font-weight: 500;',
       staleNote: 'margin: 0; display: flex; align-items: center; gap: 6px; padding: ' + (ios ? '8px 12px' : '6px 10px') + '; border-radius: ' + fs.r + '; background: var(--fill-faint); font-size: ' + fs.small + 'px; line-height: ' + fs.slh + 'px; color: var(--fg-muted);',
       lead: 'margin: 0; color: ' + textTone + ';',
       small: 'font-size: ' + fs.small + 'px; line-height: ' + fs.slh + 'px; color: var(--fg-subtle);',
@@ -299,23 +299,23 @@ class Component extends DCLogic {
       optionKey: 'font-family: ' + mono + '; font-size: ' + (fs.small - 1) + 'px; color: var(--fg-subtle);',
       ruleBox: 'display: flex; flex-direction: column; gap: 2px; padding: ' + (ios ? '10px 12px' : '8px 10px') + '; border-radius: ' + fs.r + '; background: ' + (stale ? 'var(--fill-faint)' : 'var(--status-attention-dim)') + ';',
       code: 'margin: 0; padding: ' + (ios ? '10px 12px' : '8px 10px') + '; border-radius: ' + fs.r + '; background: var(--surface-terminal); color: ' + (stale ? 'var(--fg-terminal-dim)' : 'var(--fg-terminal)') + '; font-family: ' + mono + '; font-size: ' + (ios ? 13 : 12) + 'px; line-height: ' + (ios ? 19 : 18) + 'px; white-space: pre-wrap; word-break: break-all;',
-      inlineCode: 'font-family: ' + mono + '; font-size: ' + (fs.body - 1) + 'px; padding: 1px 6px; border-radius: ' + (ios ? '4px' : 'var(--radius-mark)') + '; background: ' + (ios ? 'var(--fill-segment)' : 'var(--fill-regular)') + ';',
+      inlineCode: 'font-family: ' + mono + '; font-size: ' + (fs.body - 1) + 'px; padding: 1px 6px; border-radius: ' + (ios ? '4px' : 'var(--radius-inner)') + '; background: ' + (ios ? 'var(--fill-segment)' : 'var(--fill-regular)') + ';',
       summary: 'margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px;',
-      bullet: 'width: 4px; height: 4px; flex: none; margin-top: ' + Math.round(fs.lh / 2 - 2) + 'px; border-radius: 999px; background: var(--fg-subtle);',
+      bullet: 'width: 4px; height: 4px; flex: none; margin-top: ' + Math.round(fs.lh / 2 - 2) + 'px; border-radius: var(--radius-capsule); background: var(--fg-subtle);',
       block: 'display: flex; flex-direction: column; gap: ' + (ios ? 8 : 6) + 'px;',
       blockTitle: 'margin: 0; font-size: ' + fs.small + 'px; line-height: ' + fs.slh + 'px; font-weight: 600; color: var(--fg-muted);',
       criterion: 'display: flex; align-items: flex-start; gap: 8px;',
       criterionNote: 'flex: none; font-size: ' + fs.small + 'px; line-height: ' + fs.lh + 'px; color: var(--fg-subtle);',
-      chip: 'height: ' + (ios ? 28 : 22) + 'px; display: inline-flex; align-items: center; gap: 6px; padding: 0 ' + (ios ? 10 : 8) + 'px; border-radius: 999px; background: var(--fill-chip); font-size: ' + fs.small + 'px; color: var(--fg-muted);',
-      doneDot: 'width: 6px; height: 6px; border-radius: 999px; background: ' + (stale ? 'var(--fg-subtle)' : 'var(--status-done)') + ';',
+      chip: 'height: ' + (ios ? 28 : 22) + 'px; display: inline-flex; align-items: center; gap: 6px; padding: 0 ' + (ios ? 10 : 8) + 'px; border-radius: var(--radius-capsule); background: var(--fill-chip); font-size: ' + fs.small + 'px; color: var(--fg-muted);',
+      doneDot: 'width: 6px; height: 6px; border-radius: var(--radius-capsule); background: ' + (stale ? 'var(--fg-subtle)' : 'var(--status-done)') + ';',
       shots: 'display: flex; gap: ' + (ios ? 10 : 8) + 'px; ' + (ios ? 'overflow: hidden; margin-right: -16px;' : ''),
       shotBtn: 'flex: ' + (ios ? '0 0 132px' : '1 1 0') + '; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; background: transparent; font: inherit; text-align: left; color: inherit;',
       shot: 'position: relative; height: ' + (ios ? 88 : 84) + 'px; box-sizing: border-box; display: flex; flex-direction: column; gap: 5px; padding: 8px; border-radius: ' + fs.r + '; background: var(--surface-card-dim); box-shadow: inset 0 0 0 1px var(--line-hair); overflow: hidden;' + (stale ? ' filter: saturate(0);' : ''),
-      shotBar: 'height: 6px; width: 40%; border-radius: 3px; background: var(--fill-strong);',
-      shotLine: 'height: 5px; width: 80%; border-radius: 3px; background: var(--fill-regular);',
-      shotLine2: 'height: 5px; width: 60%; border-radius: 3px; background: var(--fill-regular);',
-      shotCta: 'margin-top: auto; height: 14px; width: 46%; border-radius: 4px; background: var(--accent-dim);',
-      play: 'position: absolute; inset: 0; margin: auto; width: 28px; height: 28px; border-radius: 999px; background: var(--fill-strong); display: grid; place-items: center;',
+      shotBar: 'height: 6px; width: 40%; border-radius: var(--radius-capsule); background: var(--fill-strong);',
+      shotLine: 'height: 5px; width: 80%; border-radius: var(--radius-capsule); background: var(--fill-regular);',
+      shotLine2: 'height: 5px; width: 60%; border-radius: var(--radius-capsule); background: var(--fill-regular);',
+      shotCta: 'margin-top: auto; height: 14px; width: 46%; border-radius: var(--radius-inner); background: var(--accent-dim);',
+      play: 'position: absolute; inset: 0; margin: auto; width: 28px; height: 28px; border-radius: var(--radius-capsule); background: var(--fill-strong); display: grid; place-items: center;',
       shotLabel: 'font-size: ' + fs.small + 'px; line-height: ' + fs.slh + 'px; color: var(--fg-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;',
       preview: 'display: flex; align-items: center; gap: 10px; padding: ' + (ios ? '10px 12px' : '8px 10px') + '; border-radius: ' + fs.r + '; background: var(--surface-card-dim); box-shadow: inset 0 0 0 1px var(--line-hair);',
       previewTitle: 'font-weight: 500; color: ' + textTone + '; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;',
@@ -325,7 +325,7 @@ class Component extends DCLogic {
       logLink: 'display: flex; align-items: center; gap: 8px; padding: ' + (ios ? '10px 12px' : '6px 10px') + '; border-radius: ' + fs.r + '; background: var(--surface-card-dim); box-shadow: inset 0 0 0 1px var(--line-hair); text-decoration: none; color: var(--fg-muted);',
       pick: 'display: flex; align-items: center; gap: 10px; padding: ' + (ios ? '10px 12px' : '8px 10px') + '; border-radius: ' + fs.r + '; background: var(--surface-card-dim); box-shadow: inset 0 0 0 ' + (stale ? '1px var(--line-hair)' : '2px var(--accent)') + ';',
       pickList: 'display: flex; flex-direction: column; border-radius: ' + fs.r + '; background: var(--surface-card-dim); box-shadow: inset 0 0 0 1px var(--line-hair); overflow: hidden;',
-      svcTile: 'width: ' + (ios ? 30 : 24) + 'px; height: ' + (ios ? 30 : 24) + 'px; flex: none; border-radius: ' + (ios ? 8 : 6) + 'px; display: grid; place-items: center; background: var(--fill-segment); color: var(--fg-muted); font-size: ' + fs.small + 'px; font-weight: 600;',
+      svcTile: 'width: ' + (ios ? 30 : 24) + 'px; height: ' + (ios ? 30 : 24) + 'px; flex: none; border-radius: ' + (ios ? '8px' : 'var(--radius-tile)') + '; display: grid; place-items: center; background: var(--fill-segment); color: var(--fg-muted); font-size: ' + fs.small + 'px; font-weight: 600;',
       connected: 'display: inline-flex; align-items: center; gap: 4px; font-size: ' + fs.small + 'px; color: var(--fg-muted);',
       secondary,
       ghost,
@@ -338,48 +338,48 @@ class Component extends DCLogic {
     const act = (label, style, kbd) => ({ label, style: style + (ios ? ' width: 100%;' : ''), hasKbd: !!kbd && !ios, keys: kbd ? 'Meta+Enter' : '' });
     const actionsByKind = {
       question: [],
-      guardrail: [act('进入终端', ghost), act('拒绝并说明…', secondary), act('批准执行', primary, true)],
-      delivery: [act('提出修改…', secondary), act('批准合并', primary, true)],
-      failed: [act('取消任务', dangerText), act('换个方向…', secondary), act('进入终端', primary)],
-      setting: [act('稍后', secondary), act(item === 'connect' ? '完成' : '绑定', primary)]
+      guardrail: [act('Open terminal', ghost), act('Decline with note…', secondary), act('Approve run', primary, true)],
+      delivery: [act('Request changes…', secondary), act('Approve merge', primary, true)],
+      failed: [act('Cancel task', dangerText), act('Try another approach…', secondary), act('Open terminal', primary)],
+      setting: [act('Later', secondary), act(item === 'connect' ? 'Done' : 'Bind', primary)]
     };
-    // 手机：进入终端在护栏 / 出错的按钮组里；交付卡在头部右上（桌面）或按钮组上方（手机）
-    if (ios) actionsByKind.delivery = [act('进入终端', ghost)].concat(actionsByKind.delivery);
+    // Phone: Open terminal sits in the guardrail / failed button group; delivery card puts it top-right in the header (desktop) or above the button group (phone)
+    if (ios) actionsByKind.delivery = [act('Open terminal', ghost)].concat(actionsByKind.delivery);
 
     const kinds = {
-      question: { label: '提问', task: '#41', title: 'Safari 支付按钮点击无响应', meta: '等你 3 分钟' },
-      guardrail: { label: '护栏 · 等你批准', task: '#43', title: '给 orders 表补索引', meta: '等你 1 分钟' },
-      delivery: { label: '待验收', task: '#41', title: 'Safari 支付按钮点击无响应', meta: '用时 18m' },
-      failed: { label: '出错', task: '#44', title: '升级 vite 到 7.2', meta: '重试 2 次后停下' },
-      setting: { label: '设置', task: '', title: item === 'connect' ? '连接服务' : '绑定仓库', meta: '' }
+      question: { label: 'Question', task: '#41', title: 'Safari pay button unresponsive to clicks', meta: 'waiting 3 min' },
+      guardrail: { label: 'Guardrail · needs approval', task: '#43', title: 'Add index to orders table', meta: 'waiting 1 min' },
+      delivery: { label: 'To review', task: '#41', title: 'Safari pay button unresponsive to clicks', meta: '18m elapsed' },
+      failed: { label: 'Failed', task: '#44', title: 'Upgrade vite to 7.2', meta: 'Stopped after 2 retries' },
+      setting: { label: 'Setting', task: '', title: item === 'connect' ? 'Connect services' : 'Bind repo', meta: '' }
     };
     const k = kinds[kind];
     const resolvedText = {
-      question: '你答复了：只修 Safari，Chrome 另开任务',
-      guardrail: '你已批准执行迁移 0312',
-      delivery: '你已批准合并 · PR #10812 已合入 main',
-      failed: '你已取消任务',
-      setting: item === 'connect' ? '已连接 GitHub Issues' : '已绑定 zio-314/sigo'
+      question: 'You replied: fix Safari only, Chrome in a separate task',
+      guardrail: 'You approved migration 0312',
+      delivery: 'You approved the merge · PR #10812 merged to main',
+      failed: 'You cancelled the task',
+      setting: item === 'connect' ? 'Connected GitHub Issues' : 'Bound zio-314/sigo'
     };
     const elsewhereText = {
-      question: '已在 iPhone 上答复：只修 Safari',
-      guardrail: '已在 iPhone 上批准执行迁移 0312',
-      delivery: '已在 iPhone 上批准合并',
-      failed: '已在 Inbox 里取消任务',
-      setting: item === 'connect' ? '已在 iPhone 上连接 GitHub Issues' : '已在 iPhone 上绑定 zio-314/sigo'
+      question: 'Replied on iPhone: fix Safari only',
+      guardrail: 'Approved migration 0312 on iPhone',
+      delivery: 'Approved the merge on iPhone',
+      failed: 'Cancelled the task in Inbox',
+      setting: item === 'connect' ? 'Connected GitHub Issues on iPhone' : 'Bound zio-314/sigo on iPhone'
     };
     const staleText = {
-      question: '已失效 · 任务 #41 已被你取消',
-      guardrail: '已失效 · 迁移 0312 已由别人手动执行',
-      delivery: '已失效 · 之后又有新提交，等下一次交付',
-      failed: '已失效 · Iris 换了依赖版本，任务已恢复',
-      setting: '已失效 · 已在 Bot 设置里改过'
+      question: 'Stale · task #41 was cancelled by you',
+      guardrail: 'Stale · migration 0312 was run manually by someone else',
+      delivery: 'Stale · new commits since, awaiting next delivery',
+      failed: 'Stale · Iris changed dependency versions; task resumed',
+      setting: 'Stale · already changed in Bot settings'
     };
     const service = (letter, name, note, connected) => ({ letter, name, note, connected, canConnect: !connected,
       rowStyle: 'display: flex; align-items: center; gap: 10px; padding: ' + (ios ? '10px 12px' : '8px 10px') + ';' });
     const services = [
-      service('G', 'GitHub Issues', '指派给这个 Bot 的 issue 自动接活', state !== 'open'),
-      service('L', 'Linear', '带 bot 标签的任务自动接活', false)
+      service('G', 'GitHub Issues', 'Issues assigned to this Bot are picked up automatically', state !== 'open'),
+      service('L', 'Linear', 'Tasks with the bot label are picked up automatically', false)
     ];
     services[1].rowStyle += ' border-top: 1px solid var(--line-hair);';
 
@@ -390,33 +390,33 @@ class Component extends DCLogic {
       isLine: line, isFull: !line, isStale: stale,
       isResolved: state === 'resolved', isElsewhere: state === 'resolvedElsewhere',
       lineText: state === 'resolved' ? resolvedText[kind] : elsewhereText[kind],
-      lineTime: '2 分钟前',
+      lineTime: '2 min ago',
       isQuestion: kind === 'question', isGuardrail: kind === 'guardrail', isDelivery: kind === 'delivery', isFailed: kind === 'failed', isSetting: kind === 'setting',
       isRepo: item !== 'connect', isConnect: item === 'connect',
-      kindLabel: stale ? '已失效' : k.label, task: k.task, title: k.title, meta: stale ? '' : k.meta,
+      kindLabel: stale ? 'Stale' : k.label, task: k.task, title: k.title, meta: stale ? '' : k.meta,
       hasDiff: kind === 'delivery',
       hasTerminal: !ios && kind === 'delivery',
       staleNote: staleText[kind],
       options: [
-        { key: '1', text: '只修 Safari，Chrome 另开任务' },
-        { key: '2', text: '两个一起修' },
-        { key: '3', text: '先别动，等我看日志' }
+        { key: '1', text: 'Fix Safari only, Chrome in a separate task' },
+        { key: '2', text: 'Fix both together' },
+        { key: '3', text: 'Hold off until I check the logs' }
       ],
       summary: [
-        '点击改用 pointerup 触发，绕开 Safari 对 click 的延迟合成',
-        '支付按钮补上键盘可达（Enter / Space）',
-        '新增两条 e2e：Safari、Chrome 各一条'
+        'Trigger on pointerup instead of click, bypassing the Safari click delay',
+        'Make the pay button keyboard-reachable (Enter / Space)',
+        'Add two e2e tests: one for Safari, one for Chrome'
       ],
       criteria: [
-        { text: 'Safari 17 点击后 300ms 内弹出支付窗', note: 'e2e', pass: true, open: false },
-        { text: 'Chrome、Firefox 行为不变', note: 'e2e', pass: true, open: false },
-        { text: 'VoiceOver 读出按钮状态', note: '需你确认', pass: false, open: true }
+        { text: 'Safari 17: pay window opens within 300 ms of click', note: 'e2e', pass: true, open: false },
+        { text: 'Chrome and Firefox behavior unchanged', note: 'e2e', pass: true, open: false },
+        { text: 'VoiceOver reads the button state', note: 'needs your check', pass: false, open: true }
       ],
-      checks: ['单测 412 通过', 'e2e 18 通过', 'CI 通过'],
+      checks: ['Unit tests 412 passed', 'e2e 18 passed', 'CI passed'],
       shots: [
-        { label: 'Safari · 支付页', video: false },
-        { label: 'Chrome · 支付页', video: false },
-        { label: '录屏 0:42', video: true }
+        { label: 'Safari · pay page', video: false },
+        { label: 'Chrome · pay page', video: false },
+        { label: 'Recording 0:42', video: true }
       ],
       previewReady: preview === 'ready', previewUnavailable: preview === 'unavailable', previewAsleep: preview === 'asleep',
       changes: [
@@ -424,7 +424,7 @@ class Component extends DCLogic {
         { path: 'src/pay/use-pay-click.ts', add: 64, del: 0 },
         { path: 'tests/e2e/pay-safari.spec.ts', add: 40, del: 0 }
       ],
-      tried: ['重试 2 次，错误相同', '清掉 node_modules 重装，错误相同', '把插件固定到 0.20-beta，类型检查不过'],
+      tried: ['Retried 2 times, same error', 'Cleared node_modules and reinstalled, same error', 'Pinned the plugin to 0.20-beta; type check fails'],
       services,
       actions: actionsByKind[kind]
     };

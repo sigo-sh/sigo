@@ -82,7 +82,7 @@ function Confirmation({
       </div>
       <p
         aria-label="短码"
-        className="m-0 rounded-container border border-line py-4 text-center font-mono text-display-sm font-medium tracking-[0.12em]"
+        className="m-0 rounded-card border border-line py-4 text-center font-mono text-display-sm font-medium tracking-[0.12em]"
       >
         {formatUserCode(userCode)}
       </p>

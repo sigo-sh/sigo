@@ -4,7 +4,7 @@ import * as React from "react";
 import { cn } from "./lib/utils.ts";
 
 const badgeVariants = cva(
-  "inline-flex w-fit shrink-0 items-center justify-center overflow-hidden border border-transparent font-medium whitespace-nowrap [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "inline-flex w-fit shrink-0 items-center justify-center overflow-hidden rounded-capsule border border-transparent font-medium whitespace-nowrap [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       size: {
@@ -12,19 +12,9 @@ const badgeVariants = cva(
         md: "gap-1 px-2.5 py-0.5 text-body leading-[22px] [&_svg:not([class*='size-'])]:size-3",
         lg: "gap-1 px-3 py-[3px] text-body leading-[22px] [&_svg:not([class*='size-'])]:size-3",
       },
-      rounded: {
-        default: "",
-        full: "rounded-full",
-      },
     },
-    compoundVariants: [
-      { rounded: "default", size: "sm", className: "rounded-control" },
-      { rounded: "default", size: "md", className: "rounded-control" },
-      { rounded: "default", size: "lg", className: "rounded-control" },
-    ],
     defaultVariants: {
       size: "sm",
-      rounded: "default",
     },
   },
 );
@@ -64,7 +54,6 @@ function Badge({
   variant = "default",
   color = "default",
   size = "sm",
-  rounded = "default",
   leftIcon,
   rightIcon,
   children,
@@ -83,7 +72,7 @@ function Badge({
       data-slot="badge"
       data-variant={variant}
       data-color={color}
-      className={cn(badgeVariants({ size, rounded }), variantColorClass, className)}
+      className={cn(badgeVariants({ size }), variantColorClass, className)}
       {...props}
     >
       {leftIcon}

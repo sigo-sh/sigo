@@ -5,24 +5,24 @@ group: 对话视图（2026-11-27 初稿）
 date: 2026-11-27
 ---
 
-# 0028 对话视图：外壳不变
+# 0028 Chat view: shell unchanged
 
-## 背景
+## Context
 
-画板 [MainChat](../MainChat.dc.html)：claude 卡片切到「对话」，内容和终端视图是同一段对话，数据来源和边界见 [ADR-0012](../../adr/0012-chat-view-from-agent-transcripts.md)。卡片头部的 `终端 | 对话` 在 MainCards 里也能点。
+Board [MainChat](../MainChat.dc.html): the claude card switches to "Chat"; its content is the same conversation as the terminal view. The data source and boundaries are in [ADR-0012](../../adr/0012-chat-view-from-agent-transcripts.md). The `终端 | 对话` switch in the card header is also clickable in MainCards.
 
-## 决定
+## Decision
 
-**外壳不变**：切换只换卡片主体，头部、状态、位置、尺寸都不动。
+**Shell unchanged**: switching only swaps the card body; the header, status, position and size do not change.
 
-## 理由
+## Rationale
 
-原 README 未单列理由。
+The original README did not list a rationale separately.
 
-## 被替代的旧决定
+## Superseded decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending checks: no automated check yet; relies on design review.

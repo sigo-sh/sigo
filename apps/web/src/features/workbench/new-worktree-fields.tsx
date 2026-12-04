@@ -40,7 +40,7 @@ export function NewWorktreeFields({
     <div
       role="group"
       aria-label="新建 worktree"
-      className="flex flex-col gap-2 rounded-control border border-line-input bg-surface-card p-2.5"
+      className="flex flex-col gap-2 rounded-card border border-line-input bg-surface-card p-2.5"
     >
       <div className="grid grid-cols-2 gap-2">
         <div className="flex min-w-0 flex-col gap-1">

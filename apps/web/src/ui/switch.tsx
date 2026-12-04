@@ -54,20 +54,20 @@ const Switch = React.forwardRef<React.ElementRef<typeof SwitchPrimitive.Root>, S
           data-slot="switch"
           data-variant="segmented"
           className={cn(
-            "group inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-control bg-fill-strong p-0.5 transition-colors outline-none",
+            "group inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-capsule bg-fill-strong p-0.5 transition-colors outline-none",
             "disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
             className,
           )}
           {...switchProps}
         >
           <span
-            className="flex h-4 w-[18px] items-center justify-center rounded-control text-label transition-colors duration-200 group-data-[state=checked]:text-fg group-data-[state=unchecked]:bg-fill-primary group-data-[state=unchecked]:text-fg-on-primary"
+            className="flex h-4 w-[18px] items-center justify-center rounded-capsule text-label transition-colors duration-200 group-data-[state=checked]:text-fg group-data-[state=unchecked]:bg-fill-primary group-data-[state=unchecked]:text-fg-on-primary"
             aria-hidden
           >
             {options[0]}
           </span>
           <span
-            className="flex h-4 w-[18px] items-center justify-center rounded-control text-caption transition-colors duration-200 group-data-[state=checked]:bg-fill-primary group-data-[state=checked]:text-fg-on-primary group-data-[state=unchecked]:text-fg"
+            className="flex h-4 w-[18px] items-center justify-center rounded-capsule text-caption transition-colors duration-200 group-data-[state=checked]:bg-fill-primary group-data-[state=checked]:text-fg-on-primary group-data-[state=unchecked]:text-fg"
             aria-hidden
           >
             {options[1]}
@@ -92,7 +92,7 @@ const Switch = React.forwardRef<React.ElementRef<typeof SwitchPrimitive.Root>, S
         id={switchId}
         data-slot="switch"
         className={cn(
-          "peer inline-flex shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors duration-200 outline-none",
+          "peer inline-flex shrink-0 cursor-pointer items-center rounded-capsule p-0.5 transition-colors duration-200 outline-none",
           "bg-fill-switch-off",
           "focus-visible:ring-4 focus-visible:ring-line-focus",
           "data-[state=checked]:bg-fill-switch-on",
@@ -105,7 +105,7 @@ const Switch = React.forwardRef<React.ElementRef<typeof SwitchPrimitive.Root>, S
         <SwitchPrimitive.Thumb
           data-slot="switch-thumb"
           className={cn(
-            "pointer-events-none block rounded-full bg-fill-switch-thumb transition-transform duration-200 data-[state=checked]:bg-fg-on-primary data-[state=unchecked]:translate-x-0",
+            "pointer-events-none block rounded-capsule bg-fill-switch-thumb transition-transform duration-200 data-[state=checked]:bg-fg-on-primary data-[state=unchecked]:translate-x-0",
             thumb,
           )}
         />

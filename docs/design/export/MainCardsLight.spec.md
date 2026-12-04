@@ -1,53 +1,53 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# Desktop · 工作台 · 卡片（浅色）（MainCardsLight）
+# Desktop · Workbench · Cards (light) (MainCardsLight)
 
-- 源码：[MainCardsLight.dc.html](../MainCardsLight.dc.html)
-- 源码哈希：`sha256:ee234910dcf0a304`
-- 页面标题：Sigo 工作台 · 卡片 · 浅色
-- 分组：Desktop / Web
-- 预览尺寸：1440 × 900
-- 主题：固定外观（画板没有 theme 属性）
+- Source: [MainCardsLight.dc.html](../MainCardsLight.dc.html)
+- Source hash: `sha256:1b97b4e0289a22e7`
+- Page title: Sigo Workbench · Cards · Light
+- Group: Desktop / Web
+- Preview size: 1440 × 900
+- Theme: fixed appearance (the board has no theme attribute)
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-画板没有属性。
+The board has no attributes.
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | — | desktop | partial | 4 |
 | — | web | partial | 4 |
 
-状态截图（运行 `pnpm design:render MainCardsLight` 生成到 `docs/design/export/MainCardsLight/`，2×，不提交）：
+State screenshots (run `pnpm design:render MainCardsLight` into `docs/design/export/MainCardsLight/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| 默认 | fixed | `MainCardsLight/default.fixed.png` |
+| default | fixed | `MainCardsLight/default.fixed.png` |
 
-## 共享组件
+## Shared components
 
-- **MainCards**（theme=light，focus=zsh）
+- **MainCards** (theme=light, focus=zsh)
 
 ## Token
 
-不引用 token。
+Does not reference tokens.
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- 组件 **MainCards**
+- component **MainCards**
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-模板里没有文案。
+The template has no copy.
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-脚本里没有文案。
+The script has no copy.

@@ -40,17 +40,17 @@ function ThemeScene({ scheme, className }: { scheme: ResolvedTheme; className?: 
     <span className={cn(scheme, "flex bg-surface-canvas", className)}>
       <span className="w-7/25 bg-surface-modal" />
       <span className="flex flex-1 flex-col gap-1 p-2">
-        <span className="h-1.5 w-7/10 rounded-full bg-accent" />
-        <span className="h-1.5 w-9/20 rounded-full bg-accent opacity-60" />
+        <span className="h-1.5 w-7/10 rounded-capsule bg-accent" />
+        <span className="h-1.5 w-9/20 rounded-capsule bg-accent opacity-60" />
       </span>
     </span>
   );
 }
 
 function ThemePreview({ theme }: { theme: ThemePreference }) {
-  if (theme !== "system") return <ThemeScene scheme={theme} className="h-18 rounded-control" />;
+  if (theme !== "system") return <ThemeScene scheme={theme} className="h-18 rounded-inner" />;
   return (
-    <span className="flex h-18 overflow-hidden rounded-control">
+    <span className="flex h-18 overflow-hidden rounded-inner">
       <ThemeScene scheme="dark" className="flex-1" />
       <ThemeScene scheme="light" className="flex-1" />
     </span>

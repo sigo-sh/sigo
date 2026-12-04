@@ -113,7 +113,7 @@ function EntryRow({ entry, current, now, onMark, onOpen, spaceNames }: RowProps)
         data-unread={unread}
         {...selection}
         onClick={(event) => onOpen(event, entry)}
-        className={`flex min-w-0 flex-1 items-start gap-2 rounded-control px-2 text-body text-fg no-underline hover:bg-fill-hover data-selected:bg-fill-selected ${message ? "py-1.5" : "min-h-row-dense items-center py-0.5"}`}
+        className={`flex min-w-0 flex-1 items-start gap-2 rounded-row px-2 text-body text-fg no-underline hover:bg-fill-hover data-selected:bg-fill-selected ${message ? "py-1.5" : "min-h-row-dense items-center py-0.5"}`}
       >
         <StatusDot status={entry.group} />
         <span className="flex min-w-0 flex-1 flex-col">
@@ -292,7 +292,7 @@ export function InboxBadge({ state }: { state: InboxState }) {
   return (
     <span
       aria-label={`${count} 项等你处理`}
-      className="ml-0.5 h-4 min-w-4 rounded-full bg-status-attention px-1 text-center text-caption font-bold text-surface-canvas"
+      className="ml-0.5 h-4 min-w-4 rounded-capsule bg-status-attention px-1 text-center text-caption font-bold text-surface-canvas"
     >
       {count}
     </span>
@@ -436,7 +436,7 @@ function Fallback({
           {...terminalLink(reference)}
           onClick={(event) => void openTerminal(event, reference)}
           aria-current={currentMarker(current, reference)}
-          className="truncate rounded-control px-2 py-1 text-body text-fg no-underline hover:bg-fill-hover aria-[current]:bg-fill-selected"
+          className="truncate rounded-row px-2 py-1 text-body text-fg no-underline hover:bg-fill-hover aria-[current]:bg-fill-selected"
         >
           {title}
         </Link>

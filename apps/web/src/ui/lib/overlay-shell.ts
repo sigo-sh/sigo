@@ -15,14 +15,14 @@ export const overlayContentVariants = cva(
   {
     variants: {
       /**
-       * - `menu`（默认）：菜单，圆角 container、内距 1.5；
-       * - `panel`：带 header 的面板，圆角 surface、内距 4；
+       * - `menu`（默认）：菜单，圆角 card、内距 1.5，菜单行 inner = card − 6 同心；
+       * - `panel`：带 header 的浮层，圆角 card、内距 4；
        * - `bare`：浮层里装自带布局的子系统（命令面板、搜索结果），内距归子系统管。
        */
       variant: {
-        menu: "rounded-container p-1.5",
-        panel: "rounded-surface p-4",
-        bare: "rounded-container p-0",
+        menu: "rounded-card p-1.5",
+        panel: "rounded-card p-4",
+        bare: "rounded-card p-0",
       },
     },
     defaultVariants: {
@@ -43,7 +43,7 @@ export const OVERLAY_ANIMATION_CLASS = [
 
 /** 浮层内一行的几何基座（圆角、内距、字重、图标对齐）。 */
 export const OVERLAY_ITEM_BASE_CLASS = [
-  "rounded-overlay-item relative flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5",
+  "rounded-inner relative flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5",
   "text-fg-muted text-body-lg font-medium outline-hidden select-none",
   "[&_svg:not([class*='text-'])]:text-fg-muted [&_svg]:pointer-events-none [&_svg]:shrink-0",
 ].join(" ");

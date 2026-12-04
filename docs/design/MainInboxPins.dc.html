@@ -2,9 +2,9 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Sigo 工作台 · Inbox 置顶</title>
+<title>Sigo Workbench · Inbox pins</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/b22824e88fa099944804439196cc3ab9">
+<link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
 <body>
 <x-dc>
@@ -22,13 +22,13 @@ body{margin:0}
 <script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"pins":{"editor":"enum","options":["pinned","menu"],"default":"pinned"},"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
   renderVals() {
-    // Inbox 置顶（SIGO-278）：置顶条目移到最上方「置顶」分区，保留实时状态点和问题摘要，不在下方分组重复；
-    // 置顶是环境侧 Inbox 标记，同一环境的受信设备看到相同结果；终端结束后自动清除
-    // menu：在已看过的「检查 GitHub Runner」上右键（或悬停后点 ⋯），出现置顶 / 标为未读 / 稍后提醒 / 静音
+    // Inbox pins (SIGO-278): pinned items move to a top "Pinned" section, keeping live status dots and question summaries, not repeated in the groups below;
+    // Pins are environment-side Inbox marks; trusted devices in the same environment see the same result; cleared automatically when the terminal ends
+    // menu: right-click the already-read "Check GitHub Runner" (or hover and click ⋯); shows Pin / Mark as unread / Remind later / Mute
     const pins = this.props.pins ?? 'pinned';
     return {
       theme: this.props.theme ?? 'dark',
-      inbox: { pins: ['SIGO-13 收尾', '审查 MR 769'], menu: pins === 'menu' ? '检查 GitHub Runner' : '', menuOn: 'unread' }
+      inbox: { pins: ['SIGO-13 wrap-up', 'Review MR 769'], menu: pins === 'menu' ? 'Check GitHub Runner' : '', menuOn: 'unread' }
     };
   }
 }

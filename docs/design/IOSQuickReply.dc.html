@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Sigo iOS 快速回复</title>
+<title>Sigo iOS Quick reply</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -28,41 +28,41 @@ a{color:var(--accent)}a:hover{opacity:.8}
   </div>
   <div aria-hidden="true" style="position: absolute; inset: 0; background: rgba(0,0,0,.25)"></div>
 
-  <section aria-label="快速回复 SIGO-13 收尾" style="position: absolute; left: 12px; right: 12px; top: 92px; border-radius: 24px; background: var(--surface-card); border: 0.5px solid var(--line-glass); box-shadow: 0 24px 60px rgba(0,0,0,.45); overflow: hidden">
+  <section aria-label="Quick reply SIGO-13 wrap-up" style="position: absolute; left: 12px; right: 12px; top: 92px; border-radius: 24px; background: var(--surface-card); border: 0.5px solid var(--line-glass); box-shadow: 0 24px 60px rgba(0,0,0,.45); overflow: hidden">
     <header style="display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px">
       <span style="width: 8px; height: 8px; flex: none; border-radius: 999px; background: var(--status-attention)"></span>
       <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
-        <span style="font-size: 17px; line-height: 22px; font-weight: 600">SIGO-13 收尾</span>
-        <span style="font-size: 13px; line-height: 17px; color: var(--fg-subtle)">MacBook Pro · 等了 4 分钟</span>
+        <span style="font-size: 17px; line-height: 22px; font-weight: 600">SIGO-13 wrap-up</span>
+        <span style="font-size: 13px; line-height: 17px; color: var(--fg-subtle)">MacBook Pro · waited 4 min</span>
       </span>
-      <a href="IOSTerminal.dc.html" style="height: 32px; display: flex; align-items: center; padding: 0 12px; border-radius: 999px; background: var(--fill-key); color: var(--fg); text-decoration: none; font-size: 13px; font-weight: 600">完整终端</a>
+      <a href="IOSTerminal.dc.html" style="height: 32px; display: flex; align-items: center; padding: 0 12px; border-radius: 999px; background: var(--fill-key); color: var(--fg); text-decoration: none; font-size: 13px; font-weight: 600">Full terminal</a>
     </header>
 
-    <pre style="margin: 0 12px; padding: 10px 12px; border-radius: 14px; background: var(--surface-terminal); font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 18px; color: var(--fg-terminal); white-space: pre-wrap">准备在 Multica 勾选 SIGO-13 验收。Android 只验到配对页，只读 / 接管 / 输入未在真机实测。
+    <pre style="margin: 0 12px; padding: 10px 12px; border-radius: 14px; background: var(--surface-terminal); font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 18px; color: var(--fg-terminal); white-space: pre-wrap">Ready to tick SIGO-13 in Multica for acceptance. Android only verified to the pairing page, read-only / take control / input untested on device.
 
-<span style="color: var(--status-attention)">?</span> 把它们记为「未验证项」并推进 done 吗？
+<span style="color: var(--status-attention)">?</span> Mark them as unverified and move to done?
 
-  <span style="color: var(--fg)">❯ 1  记为未验证，推进 done</span>
-    <span style="color: var(--fg-terminal-dim)">2  先等我在 Android 上测完</span>
-    <span style="color: var(--fg-terminal-dim)">3  其他回复…</span></pre>
+  <span style="color: var(--fg)">❯ 1  Mark as unverified, move to done</span>
+    <span style="color: var(--fg-terminal-dim)">2  Wait for me to finish Android testing</span>
+    <span style="color: var(--fg-terminal-dim)">3  Other reply…</span></pre>
 
-    <div role="toolbar" aria-label="发送按键" style="display: flex; gap: 8px; padding: 12px 12px 0">
+    <div role="toolbar" aria-label="Send keys" style="display: flex; gap: 8px; padding: 12px 12px 0">
       <sc-for list="{{keys}}" as="k" hint-placeholder-count="5">
         <button type="button" aria-label="{{k.label}}" style="{{k.style}}">{{k.glyph}}</button>
       </sc-for>
     </div>
 
     <div style="display: flex; align-items: center; gap: 4px; margin: 10px 12px 0; min-height: 46px; padding: 0 4px 0 14px; border-radius: 23px; background: var(--fill-key)">
-      <label for="qr" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">回复</label>
-      <input id="qr" type="text" placeholder="或者写一句回复…" style="flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 16px; outline: none">
-      <button type="button" aria-label="发送" style="width: 38px; height: 38px; border: 0; border-radius: 999px; background: var(--accent); color: var(--fg-on-accent); display: grid; place-items: center">
+      <label for="qr" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Reply</label>
+      <input id="qr" type="text" placeholder="Or type a reply…" style="flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 16px; outline: none">
+      <button type="button" aria-label="Send" style="width: 38px; height: 38px; border: 0; border-radius: 999px; background: var(--accent); color: var(--fg-on-accent); display: grid; place-items: center">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg>
       </button>
     </div>
-    <p style="margin: 8px 16px 14px; font-size: 12px; line-height: 17px; color: var(--fg-subtle)">按下即从这台 iPhone 送达。MacBook Pro 上会显示是谁回复的。</p>
+    <p style="margin: 8px 16px 14px; font-size: 12px; line-height: 17px; color: var(--fg-subtle)">Sent from this iPhone on tap. MacBook Pro shows who replied.</p>
   </section>
 
-  <nav aria-label="更多操作" style="position: absolute; left: 12px; width: 250px; top: 572px; border-radius: 16px; background: var(--surface-menu); backdrop-filter: blur(30px) saturate(180%); border: 0.5px solid var(--line-glass); box-shadow: 0 16px 40px rgba(0,0,0,.35); overflow: hidden">
+  <nav aria-label="More actions" style="position: absolute; left: 12px; width: 250px; top: 572px; border-radius: 16px; background: var(--surface-menu); backdrop-filter: blur(30px) saturate(180%); border: 0.5px solid var(--line-glass); box-shadow: 0 16px 40px rgba(0,0,0,.35); overflow: hidden">
     <sc-for list="{{menu}}" as="m" hint-placeholder-count="4">
       <button type="button" style="{{m.style}}">
         <span style="flex: 1; text-align: left">{{m.label}}</span>
@@ -78,18 +78,18 @@ class Component extends DCLogic {
     const theme = this.props.theme ?? 'dark';
     const keyStyle = (primary) => 'flex: 1; height: 44px; border: 0; border-radius: 12px; font-family: \'JetBrains Mono\', monospace; font-size: 15px; font-weight: 500; ' + (primary ? 'background: var(--accent); color: var(--fg-on-accent);' : 'background: var(--fill-key); color: var(--fg);');
     const keys = [
-      { glyph: '1', label: '按 1', style: keyStyle(false) },
-      { glyph: '2', label: '按 2', style: keyStyle(false) },
-      { glyph: '3', label: '按 3', style: keyStyle(false) },
-      { glyph: '⏎', label: '回车', style: keyStyle(false) },
+      { glyph: '1', label: 'Press 1', style: keyStyle(false) },
+      { glyph: '2', label: 'Press 2', style: keyStyle(false) },
+      { glyph: '3', label: 'Press 3', style: keyStyle(false) },
+      { glyph: '⏎', label: 'Enter', style: keyStyle(false) },
       { glyph: 'esc', label: 'Esc', style: keyStyle(false) }
     ];
     const row = (label, icon, last, danger) => ({ label, icon, style: 'width: 100%; min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border: 0; background: transparent; font: inherit; font-size: 17px; color: ' + (danger ? 'var(--status-attention)' : 'var(--fg)') + ';' + (last ? '' : ' border-bottom: 0.5px solid var(--line-hair);') });
     const menu = [
-      row('标记已读', 'M4 12.5l5 5L20 6.5'),
-      row('1 小时后提醒', 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z'),
-      row('在 Space 中显示', 'M3.5 4.5h17v15h-17zM12 4.5v15M12 12h8.5'),
-      row('静音这个终端', 'M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM4 4l16 16', true)
+      row('Mark as read', 'M4 12.5l5 5L20 6.5'),
+      row('Remind in 1 hour', 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z'),
+      row('Show in Space', 'M3.5 4.5h17v15h-17zM12 4.5v15M12 12h8.5'),
+      row('Mute this terminal', 'M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM4 4l16 16', true)
     ];
     return { themeClass: theme === 'light' ? 't-light' : 't-dark', keys, menu };
   }

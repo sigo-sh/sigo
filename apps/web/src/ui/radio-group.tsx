@@ -29,7 +29,7 @@ const RadioGroupItem = React.forwardRef<
       data-slot="radio-group-item"
       className={cn(
         // 透明底，环用 inset 阴影画——未选 1.5px control-edge，选中 5px primary 粗环。
-        "aspect-square size-4 shrink-0 rounded-full bg-transparent ring-[1.5px] ring-line-control transition-shadow outline-none ring-inset",
+        "aspect-square size-4 shrink-0 rounded-capsule bg-transparent ring-[1.5px] ring-line-control transition-shadow outline-none ring-inset",
         "data-[state=checked]:ring-[5px] data-[state=checked]:ring-fill-primary",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-focus/50",
         "disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-danger",
@@ -51,7 +51,7 @@ const RadioGroupRow = React.forwardRef<
       ref={ref}
       data-slot="radio-group-row"
       className={cn(
-        "flex min-h-row-dense w-full cursor-pointer items-center gap-2 rounded-control px-2 text-left text-body outline-none",
+        "flex min-h-row-dense w-full cursor-pointer items-center gap-2 rounded-row px-2 text-left text-body outline-none",
         "hover:bg-fill-faint disabled:cursor-not-allowed disabled:opacity-50",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-focus/50",
         className,

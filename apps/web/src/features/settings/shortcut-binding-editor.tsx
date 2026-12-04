@@ -430,7 +430,7 @@ export function ShortcutBindingEditor({
             </p>
           )}
           {!duplicate && conflicts.length > 0 && (
-            <div className="flex flex-col gap-2 rounded-control bg-fill-segment p-2.5 text-body-sm">
+            <div className="flex flex-col gap-2 rounded-inner bg-fill-segment p-2.5 text-body-sm">
               <p className="m-0" role="status">
                 此键与{conflicts.map((id) => `「${SHORTCUT_ACTIONS[id][0]}」`).join("、")}
                 的作用域重叠。替换后该动作无键。

@@ -1,165 +1,163 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# Desktop · 账号与设备（DeskDevices）
+# Desktop · Account and devices (DeskDevices)
 
-- 源码：[DeskDevices.dc.html](../DeskDevices.dc.html)
-- 源码哈希：`sha256:39320b70d0505752`
-- 页面标题：Sigo 账号与设备
-- 分组：Desktop / Web
-- 预览尺寸：1440 × 900
-- 主题：dark / light
+- Source: [DeskDevices.dc.html](../DeskDevices.dc.html)
+- Source hash: `sha256:cb2e901be0dd27fc`
+- Page title: Sigo · Account and devices
+- Group: Desktop / Web
+- Preview size: 1440 × 900
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
-| `platform` | 枚举 | desktop / web | "desktop" |
-| `requireApproval` | 开关 | true / false | false |
+| `theme` | enum | dark / light | "dark" |
+| `platform` | enum | desktop / web | "desktop" |
+| `requireApproval` | boolean | true / false | false |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
-| platform=desktop，requireApproval=true | desktop | implemented | 3 |
-| platform=desktop，requireApproval=false | desktop | implemented | 3 |
-| platform=web，requireApproval=true | web | implemented | 2 |
-| platform=web，requireApproval=false | web | implemented | 2 |
+| platform=desktop, requireApproval=true | desktop | implemented | 3 |
+| platform=desktop, requireApproval=false | desktop | implemented | 3 |
+| platform=web, requireApproval=true | web | implemented | 2 |
+| platform=web, requireApproval=false | web | implemented | 2 |
 
-状态截图（运行 `pnpm design:render DeskDevices` 生成到 `docs/design/export/DeskDevices/`，2×，不提交）：
+State screenshots (run `pnpm design:render DeskDevices` into `docs/design/export/DeskDevices/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| platform=desktop，requireApproval=true | dark | `DeskDevices/platform-desktop__requireApproval-true.dark.png` |
-| platform=desktop，requireApproval=true | light | `DeskDevices/platform-desktop__requireApproval-true.light.png` |
-| platform=desktop，requireApproval=false | dark | `DeskDevices/platform-desktop__requireApproval-false.dark.png` |
-| platform=desktop，requireApproval=false | light | `DeskDevices/platform-desktop__requireApproval-false.light.png` |
-| platform=web，requireApproval=true | dark | `DeskDevices/platform-web__requireApproval-true.dark.png` |
-| platform=web，requireApproval=true | light | `DeskDevices/platform-web__requireApproval-true.light.png` |
-| platform=web，requireApproval=false | dark | `DeskDevices/platform-web__requireApproval-false.dark.png` |
-| platform=web，requireApproval=false | light | `DeskDevices/platform-web__requireApproval-false.light.png` |
+| platform=desktop, requireApproval=true | dark | `DeskDevices/platform-desktop__requireApproval-true.dark.png` |
+| platform=desktop, requireApproval=true | light | `DeskDevices/platform-desktop__requireApproval-true.light.png` |
+| platform=desktop, requireApproval=false | dark | `DeskDevices/platform-desktop__requireApproval-false.dark.png` |
+| platform=desktop, requireApproval=false | light | `DeskDevices/platform-desktop__requireApproval-false.light.png` |
+| platform=web, requireApproval=true | dark | `DeskDevices/platform-web__requireApproval-true.dark.png` |
+| platform=web, requireApproval=true | light | `DeskDevices/platform-web__requireApproval-true.light.png` |
+| platform=web, requireApproval=false | dark | `DeskDevices/platform-web__requireApproval-false.dark.png` |
+| platform=web, requireApproval=false | light | `DeskDevices/platform-web__requireApproval-false.light.png` |
 
-## 共享组件
+## Shared components
 
-- **DeskShell**（theme={{theme}}）
-- **DeskSettingsNav**（theme={{theme}}，page=account，platform={{platform}}）
+- **DeskShell** (theme={{theme}})
+- **DeskSettingsNav** (theme={{theme}}, page=account, platform={{platform}})
 
 ## Token
 
-`--accent`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-regular`、`--fill-scrim`、`--fill-strong`、`--fill-switch-off`、`--fill-switch-on`、`--fill-switch-thumb`、`--font-mono`、`--font-sans`、`--line-hair`、`--radius-control`、`--radius-group`、`--radius-panel`、`--status-attention`、`--status-attention-dim`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-ground`
+`--accent`, `--elevation-modal`, `--elevation-rest`, `--fg`, `--fg-muted`, `--fg-on-accent`, `--fg-subtle`, `--fill-regular`, `--fill-scrim`, `--fill-strong`, `--fill-switch-off`, `--fill-switch-on`, `--fill-switch-thumb`, `--font-mono`, `--font-sans`, `--line-hair`, `--radius-capsule`, `--radius-card`, `--radius-panel`, `--radius-tile`, `--status-attention`, `--status-attention-dim`, `--status-done`, `--surface-card`, `--surface-card-dim`, `--surface-ground`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- 组件 **DeskShell**
-- section role=“dialog” aria-label=“设置” aria-modal=“true”
+- component **DeskShell**
+- section role=“dialog” aria-label=“Settings” aria-modal=“true”
   - aside
-    - h2 “设置”
-    - 组件 **DeskSettingsNav**
+    - h2 “Settings”
+    - component **DeskSettingsNav**
   - header
-    - h3 “账号与设备”
-    - button aria-label=“关闭设置” type=“button”
+    - h3 “Account and devices”
+    - button aria-label=“Close settings” type=“button”
       - svg
   - main
-    - section aria-label=“账号”
+    - section aria-label=“Account”
       - “A”
       - “alex-chen”
-      - “GitHub 登录 · 官方服务器 · 端到端加密”
-      - button type=“button” “退出登录”
+      - “GitHub sign-in · official server · end-to-end encrypted”
+      - button type=“button” “Sign out”
     - section
-      - h2 “我的电脑”
-      - “3 / 3 台 · 手机和浏览器不占名额”
-      - 逐项 `{{machines}}` 为 `m`
+      - h2 “My machines”
+      - “3 / 3 machines · phones and browsers don’t use up a slot”
+      - each `{{machines}}` as `m`
         - “{{m.name}}”
-        - 若 `{{m.isSelf}}` “这台电脑”
+        - if `{{m.isSelf}}` “This machine”
         - “{{m.meta}}”
         - “{{m.status}}”
       - p
-        - “在别的电脑装 Sigo 并登录同一账号，它会自动出现在这里。没有图形界面的服务器运行”
+        - “Install Sigo on another computer and sign in to the same account, and it appears here automatically. Servers without a GUI run”
         - code “sigo login”
-        - “。”
+        - “.”
     - section
-      - h2 “能访问这台电脑的设备”
+      - h2 “Devices that can access this computer”
       - a → DeskAddPhone
         - svg
-        - “添加手机”
-      - 若 `{{showNewBanner}}`
+        - “Add phone”
+      - if `{{showNewBanner}}`
         - div role=“status”
           - svg
-          - “Pixel 8 刚通过你的账号连上这台电脑。”
-          - button type=“button” “是我”
-          - button type=“button” “不是我，撤销”
-      - 若 `{{showRequest}}`
+          - “Pixel 8 just connected to this computer through your account.”
+          - button type=“button” “That’s me”
+          - button type=“button” “Not me, revoke”
+      - if `{{showRequest}}`
         - div role=“status”
           - svg
-          - “Pixel 8 请求访问”
-          - “核对手机上显示的码”
+          - “Pixel 8 requests access”
+          - “Check the verification code on the phone”
           - “K7QM-2XFD”
-          - “· 9 分钟后失效”
-          - button type=“button” “拒绝”
-          - button type=“button” “批准”
-      - 逐项 `{{devices}}` 为 `d`
-        - 若 `{{d.isPhone}}`
+          - “· expires in 9 min”
+          - button type=“button” “Deny”
+          - button type=“button” “Approve”
+      - each `{{devices}}` as `d`
+        - if `{{d.isPhone}}`
           - svg
-        - 若 `{{d.isBrowser}}`
+        - if `{{d.isBrowser}}`
           - svg
         - “{{d.name}}”
         - “{{d.meta}}”
         - “{{d.activity}}”
-        - button type=“button” “撤销”
-      - “新设备需批准”
-      - “关闭时，登录你账号的设备可以直接连接。开启后，即使账号被盗，新设备也要在这里核对短码才能进来。”
-      - button role=“switch” aria-label=“新设备需批准” aria-checked=“{{approvalOn}}” type=“button”
+        - button type=“button” “Revoke”
+      - “New-device approval”
+      - “When off, devices signed in to your account can connect directly. When on, even if your account is compromised, new devices must check a short code here before they can get in.”
+      - button role=“switch” aria-label=“New-device approval” aria-checked=“{{approvalOn}}” type=“button”
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-- “设置”
-- “账号与设备”
-- “关闭设置”
-- “账号”
+- “Settings”
+- “Account and devices”
+- “Close settings”
+- “Account”
 - “A”
 - “alex-chen”
-- “GitHub 登录 · 官方服务器 · 端到端加密”
-- “退出登录”
-- “我的电脑”
-- “3 / 3 台 · 手机和浏览器不占名额”
-- “这台电脑”
-- “在别的电脑装 Sigo 并登录同一账号，它会自动出现在这里。没有图形界面的服务器运行”
+- “GitHub sign-in · official server · end-to-end encrypted”
+- “Sign out”
+- “My machines”
+- “3 / 3 machines · phones and browsers don’t use up a slot”
+- “This machine”
+- “Install Sigo on another computer and sign in to the same account, and it appears here automatically. Servers without a GUI run”
 - “sigo login”
-- “。”
-- “能访问这台电脑的设备”
-- “添加手机”
-- “Pixel 8 刚通过你的账号连上这台电脑。”
-- “是我”
-- “不是我，撤销”
-- “Pixel 8 请求访问”
-- “核对手机上显示的码”
+- “.”
+- “Devices that can access this computer”
+- “Add phone”
+- “Pixel 8 just connected to this computer through your account.”
+- “That’s me”
+- “Not me, revoke”
+- “Pixel 8 requests access”
+- “Check the verification code on the phone”
 - “K7QM-2XFD”
-- “· 9 分钟后失效”
-- “拒绝”
-- “批准”
-- “撤销”
-- “新设备需批准”
-- “关闭时，登录你账号的设备可以直接连接。开启后，即使账号被盗，新设备也要在这里核对短码才能进来。”
+- “· expires in 9 min”
+- “Deny”
+- “Approve”
+- “Revoke”
+- “New-device approval”
+- “When off, devices signed in to your account can connect directly. When on, even if your account is compromised, new devices must check a short code here before they can get in.”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
 - “MacBook Pro”
-- “2 个 core · 14 个终端”
-- “在线”
-- “命令行登录 · 1 个 core · 3 个终端”
-- “上次在线 11 月 21 日”
-- “离线 3 天”
+- “Online”
+- “CLI sign-in · 1 core · 3 terminals”
+- “Last online Nov 21”
+- “Offline for 3 days”
 - “iPhone 17 Pro”
-- “扫码添加 · 11 月 2 日”
-- “正在查看 dev:web”
+- “QR code added · Nov 2”
+- “Observing dev:web”
 - “Pixel 8”
-- “账号登录 · 刚刚”
-- “Chrome · 公司电脑”
-- “账号登录 · 10 月 28 日”
-- “3 天前”
+- “Account sign-in · just now”
+- “Chrome · work computer”
+- “Account sign-in · Oct 28”

@@ -2,9 +2,9 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Sigo 连不上本机 core</title>
+<title>Sigo · Can’t reach the local core</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/b22824e88fa099944804439196cc3ab9">
+<link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
 <body>
 <x-dc>
@@ -22,16 +22,16 @@ body{margin:0}
 <script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
   renderVals() {
-    // 横幅改成浮在工作区上方的卡片；工作区（标签栏 + 窗格）是断开前的画面，调暗去色、不能输入
+    // The banner is now a card floating above the workspace; the workspace (tab bar + panes) shows the pre-disconnect view, dimmed and desaturated, with no input
     const notice = {
-      title: '连不上本机 core',
-      detail: '~/.local/state/herdr/core.sock 没有响应',
-      countdown: '已重试 3 次，下次 8 秒后',
-      note: '下面是断开前的画面，不能输入。',
-      primary: '立即重连',
-      secondary: '换一个 socket',
-      hint: [['终端跑在 core 里。如果 core 进程本身停了，先在终端里用 '], ['hc ls', 'code'], [' 确认终端是否还在。']],
-      link: '查看连接日志'
+      title: 'Can’t reach local core',
+      detail: '~/.local/state/herdr/core.sock is not responding',
+      countdown: 'Retried 3 times, next in 8 s',
+      note: 'Below is the view from before the disconnect; input is disabled.',
+      primary: 'Reconnect now',
+      secondary: 'Use another socket',
+      hint: [['Terminals run inside the core. If the core process itself has stopped, first check in a terminal with '], ['hc ls', 'code'], [' whether the terminal is still running.']],
+      link: 'View connection log'
     };
     return { theme: this.props.theme ?? 'dark', notice };
   }

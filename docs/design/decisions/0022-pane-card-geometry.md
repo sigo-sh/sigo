@@ -5,24 +5,24 @@ group: 窗格卡片（2026-11-27 定）
 date: 2026-11-27
 ---
 
-# 0022 窗格卡片几何
+# 0022 Pane card geometry
 
-## 背景
+## Context
 
-Sigo 定位为 ADE，每个窗格是一个 agent 会话对象（2026-11-27 定）。所以 Desktop / Web 的窗格从 1px 细线网格改成卡片。画板是 [MainCards](../MainCards.dc.html)（深色，焦点在等你处理的卡片上）和 [MainCardsLight](../MainCardsLight.dc.html)（浅色，焦点在 zsh 卡片上）。原来的细线网格画板 Main 已删除。
+Sigo positions itself as an ADE, where each pane is an agent session object (decided 2026-11-27). So Desktop / Web panes changed from a 1px hairline grid to cards. The boards are [MainCards](../MainCards.dc.html) (dark, focus on the card waiting for you) and [MainCardsLight](../MainCardsLight.dc.html) (light, focus on the zsh card). The original hairline-grid board Main has been deleted.
 
-## 决定
+## Decision
 
-**卡片几何**：卡片间距 6px，圆角 10px，1px 描边环（`box-shadow: 0 0 0 1px`，不占布局），不加投影。只有一个窗格时也是卡片：四周留 6px 的 ground 边，按焦点卡片渲染；单个终端页同样如此。超过 4 个窗格时间距收到 4px，优先保住终端列数。
+**Card geometry**: 6px gap between cards, 10px corner radius, a 1px outline ring (`box-shadow: 0 0 0 1px`, does not take layout space), and no shadow. Even a single pane is a card: a 6px ground margin on all sides, rendered according to focus; a single terminal page is the same. When there are more than 4 panes, the gap shrinks to 4px, prioritizing terminal columns.
 
-## 理由
+## Rationale
 
-超过 4 个窗格时收紧间距，是为了优先保住终端列数。单窗格也做卡片，是为了让外壳（侧栏、标签栏、底栏）和窗格在任何布局下都分得清：窗格铺满时终端直接贴着 ground，整块主区看起来像一张卡片，和决策 0021「只有窗格是卡片」矛盾（大佬 2026-11-28 定，SIGO-155）。
+Tightening the gap beyond 4 panes prioritizes terminal columns. Making a single pane a card too keeps the shell (sidebar, tab bar, bottom bar) and the panes distinguishable under any layout: when a single pane fills the area, the terminal sits directly on ground, and the whole main area looks like one card, contradicting decision 0021 "only panes are cards" (owner decided 2026-11-28, SIGO-155).
 
-## 被替代的旧决定
+## Superseded decisions
 
-被替代：1px 细线网格；「只有一个窗格时铺满，不做卡片」（2026-11-28 由 SIGO-155 替代）。
+Superseded: the 1px hairline grid; "a single pane fills the area, no card" (replaced by SIGO-155 on 2026-11-28).
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending checks: no automated check yet; relies on design review.

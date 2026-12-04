@@ -5,48 +5,48 @@ group: Bots（2026-12-03 定）
 date: 2026-12-03
 ---
 
-# 0050 Bot 会话：正文加一种决策卡
+# 0050 Bot chat: body text plus one kind of decision card
 
-## 背景
+## Background
 
-Bot 的汇报、提问、护栏审批和交付验收都发生在 Bot 会话里（[0049](./0049-bot-model.md)）。PRD 原方案是在 Run 的卡片头部加一个「决策 / 证据」分段。界面要简洁，所以本决定把这部分改成会话里的卡片。
+The Bot's reports, questions, guardrail approvals, and delivery acceptance all happen inside the Bot session ([0049](./0049-bot-model.md)). The PRD's original plan added a "Decisions / Evidence" segment to the card header of a Run. To keep the interface simple, this decision moves that content into cards within the session.
 
-## 决定
+## Decision
 
-- 用户日常只看到两样东西：**Bot 正文**和**决策卡**。
-- 下面三类内容收进一行折叠的「工作了 6m ›」，展开后可以看到：
-  - 活动行，例如「开始了 `safari-pay-click`」「关联了 PR」；
-  - 代答记录，带「纠正」入口；
-  - 记忆回执。
-- **决策卡是一个组件，有四种变体。**同一张卡会出现在 Bot 会话、逐个处理（[0037](./0037-queue-mode.md)）和手机全屏卡片页三个地方。
-  - **提问**：快捷选项 1–3，加自由回复。沿用 [0031](./0031-chat-request-card.md) 的选项模式。
-  - **护栏**：琥珀描边（[0024](./0024-pane-needs-attention-ring.md)），原样写出触发的规则和要执行的动作。按钮是「进入终端」「拒绝并说明」「批准执行」。批准只能显式点击：桌面用 `⌘⏎`，不能单按 `⏎`；手机不能靠滑动批准（[0014](./0014-swipe-harmless-actions-only.md)）。
-  - **交付（待验收）**：
-    - 头部：任务编号、标题、耗时、`+N −M`、「进入终端」；
-    - 主体：摘要 3–5 条、验收标准逐条对照、测试和 CI、QA 截图或录屏、实时预览、变更列表；
-    - 实时预览有三种状态：就绪、不可预览（写明原因）、已休眠（按钮变成「唤醒并预览」）；
-    - 变更列表点开是 [0038](./0038-changes-view.md) 的只读 diff；
-    - 按钮：「提出修改…」「批准合并」。
-  - **出错**：写清失败原因、Bot 已经尝试过什么、日志在哪。按钮是「进入终端」「换个方向…」「取消任务」。
-- **设置卡**：用于连接服务、绑定仓库、新建自动化、迁移环境。配置主要靠它：用户说一句话，Bot 就回一张对应的设置卡。
-- **卡片生命周期：**
-  - 处理后收成一行，例如「你已批准合并 · 2 分钟前」；
-  - 在其他设备或 Inbox 处理后，原卡变成「已在 iPhone 上批准」；
-  - 前提已经不成立的卡片变灰，标注「已失效」，按钮禁用；
-  - 每张卡都可以直接回复，回复会带上引用，发给该任务的 Run。
-- **本机离线**显示为输入框上方的横条：「MacBook 离线 · 2 个事件排队 · 移到云环境」。不往消息流里插卡片。
-- 实时预览在 App 内打开，并注入受信设备凭据：桌面开独立窗口，Web 开新标签页并带一次性凭据，手机用 App 内 WebView。
+- Day to day, users see only two things: **Bot body text** and **decision cards**.
+- The following three kinds of content are folded into a single collapsed line, such as "Worked for 6m ›". Expanding it shows:
+  - activity lines, for example "started `safari-pay-click`" or "linked PR";
+  - proxy-answer records, with a "Correct" entry point;
+  - memory receipts.
+- **The decision card is one component with four variants.** The same card appears in three places: the Bot session, queue mode ([0037](./0037-queue-mode.md)), and the phone's full-screen card page.
+  - **Question**: quick options 1–3, plus free-text reply. Follows the option pattern of [0031](./0031-chat-request-card.md).
+  - **Guardrail**: amber outline ([0024](./0024-pane-needs-attention-ring.md)), stating the rule that triggered it and the action to be executed as written. Buttons are "Open terminal", "Reject and explain", and "Approve". Approval requires an explicit click: on desktop it is `⌘⏎`, and a bare `⏎` does not approve. On the phone, approval cannot be done by swiping ([0014](./0014-swipe-harmless-actions-only.md)).
+  - **Delivery (pending acceptance)**:
+    - Header: task number, title, elapsed time, `+N −M`, and "Open terminal";
+    - Body: 3–5 summary items, acceptance criteria checked one by one, tests and CI, QA screenshots or recordings, live preview, and the change list;
+    - The live preview has three states: ready, not previewable (with the reason stated), and hibernated (the button becomes "Wake and preview");
+    - Opening an item in the change list shows the read-only diff from [0038](./0038-changes-view.md);
+    - Buttons: "Request changes…" and "Approve merge".
+  - **Error**: state the failure reason, what the Bot has already tried, and where the logs are. Buttons are "Open terminal", "Try another direction…", and "Cancel task".
+- **Settings card**: used for connecting services, binding repos, creating automations, and migrating environments. Configuration mainly happens through it: the user says one sentence, and the Bot replies with the matching settings card.
+- **Card lifecycle:**
+  - Once handled, the card collapses into one line, for example "You approved the merge · 2 min ago";
+  - When it is handled on another device or in the Inbox, the original card changes to "Approved on iPhone";
+  - When the premise of a card no longer holds, the card turns gray, is labeled "Expired", and its buttons are disabled;
+  - Every card can be replied to directly, and the reply carries a quote and is sent to the Run for that task.
+- **Local offline** shows as a strip above the input box: "MacBook offline · 2 events queued · Move to cloud environment". No card is inserted into the message stream.
+- The live preview opens inside the app and injects trusted-device credentials: the desktop opens a separate window, the Web opens a new tab with one-time credentials, and the phone uses an in-app WebView.
 
-## 理由
+## Rationale
 
-- 交付内容放在卡片上，一处做好就能三处复用。窗格卡片头部不用再加分段，纯终端用户也完全不受影响。
-- 卡片种类收成一种组件，过程性记录默认折叠，这样会话读起来就像和同事聊天，不像在看日志。
-- 高危操作必须显式点击。和 [0014](./0014-swipe-harmless-actions-only.md) 一样，宁可多点一下，也不要误批。
+- Delivery content lives on the card, so one implementation can be reused in three places. The pane card header does not need a new segment, and pure-terminal users are completely unaffected.
+- Card types are consolidated into one component, and process records are collapsed by default. This makes the session read like chatting with a colleague, not like reading logs.
+- High-risk actions require an explicit click. As with [0014](./0014-swipe-harmless-actions-only.md), it is better to require one more tap than to approve by mistake.
 
-## 被替代的旧决定
+## Superseded old decisions
 
-SIGO-309 PRD 中，Bot Run 的卡片头部分段 `决策 / 证据 | 变更 | 对话 | 终端` 取消。Run 详情沿用现有窗格卡片的 `终端 | 对话 | 变更`。
+In the SIGO-309 PRD, the card header segment of a Bot Run, `决策 / 证据 | 变更 | 对话 | 终端`, is removed. Run details keep the existing pane card's `终端 | 对话 | 变更`.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无，靠设计评审。画板：[`BotDecisionCard`](../BotDecisionCard.dc.html)、[`DeskBotChat`](../DeskBotChat.dc.html)、[`IOSBotChat`](../IOSBotChat.dc.html)（含全屏决策卡页 `page=card`）。
+Pending check: none yet; relies on design review. Boards: [`BotDecisionCard`](../BotDecisionCard.dc.html), [`DeskBotChat`](../DeskBotChat.dc.html), and [`IOSBotChat`](../IOSBotChat.dc.html) (including the full-screen decision card page `page=card`).

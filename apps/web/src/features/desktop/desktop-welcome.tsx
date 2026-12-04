@@ -21,11 +21,11 @@ import { useDesktopAccount } from "./use-desktop.ts";
 
 function StepMark({ done, index }: { done: boolean; index: number }) {
   return done ? (
-    <span className="grid size-6 flex-none place-items-center rounded-full bg-status-done-dim text-status-done">
+    <span className="grid size-6 flex-none place-items-center rounded-capsule bg-status-done-dim text-status-done">
       <Check aria-hidden="true" className="size-3" strokeWidth={2.2} />
     </span>
   ) : (
-    <span className="grid size-6 flex-none place-items-center rounded-full bg-fill-primary text-body-sm font-semibold text-fg-on-primary">
+    <span className="grid size-6 flex-none place-items-center rounded-capsule bg-fill-primary text-body-sm font-semibold text-fg-on-primary">
       {index}
     </span>
   );

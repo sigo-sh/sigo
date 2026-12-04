@@ -3,7 +3,7 @@ import { resolveTokenValue, type Mode } from "./modes.ts";
  * 从 token 源生成 web 的 CSS 产物（`src/theme.css`）。
  *
  * 结构：`:root`（及局部 `.light`）= light 基准；`.dark` 只覆写与 light 不同的值；
- * `@theme inline` 把 token 桥接成 Tailwind utility（`bg-surface-canvas`、`rounded-control`、
+ * `@theme inline` 把 token 桥接成 Tailwind utility（`bg-surface-canvas`、`rounded-card`、
  * `text-body`、`p-panel-p`、`shadow-overlay`）。手写非 token CSS 在 base.css。
  */
 import { MOTION_DURATION, MOTION_EASING } from "./motion.ts";
@@ -44,7 +44,11 @@ function themeBridge(): string[] {
     ([name, token]) => (token.bridge === false ? [] : [`  --color-${name}: var(--${name});`]),
   );
 
-  const radii = webRadiusDeclarations().map(({ name, value }) => `  --radius-${name}: ${value};`);
+  // 先清空 Tailwind 默认圆角档，`rounded-<name>` 只认 token 档（决策 0056）。
+  const radii = [
+    "  --radius-*: initial;",
+    ...webRadiusDeclarations().map(({ name, value }) => `  --radius-${name}: ${value};`),
+  ];
 
   // 只桥接 web 有值的阴影；mobile 专用档（floating）不产出 shadow-* 工具类。
   const shadows = Object.entries(ELEVATION).flatMap(([name, values]) =>

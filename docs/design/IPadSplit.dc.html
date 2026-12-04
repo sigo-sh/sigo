@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Sigo iPad 双栏</title>
+<title>Sigo iPad split view</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="/_blob/858d3714879c6264f9173016ec2f00d9">
 </head>
@@ -21,7 +21,7 @@ a{color:var(--accent)}a:hover{opacity:.8}
   <aside style="width: 340px; flex: none; background: var(--surface-sidebar); display: flex; flex-direction: column; padding: 24px 0 0; box-sizing: border-box; border-right: 0.5px solid var(--line-hair)">
     <div style="display: flex; align-items: center; padding: 0 8px 6px 20px">
       <h2 style="flex: 1; margin: 0; font-size: 22px; line-height: 28px; font-weight: 700">Spaces</h2>
-      <button type="button" aria-label="跳转到终端或 Space" aria-keyshortcuts="Meta+K" style="width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--accent)">
+      <button type="button" aria-label="Jump to terminal or Space" aria-keyshortcuts="Meta+K" style="width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--accent)">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5L20 20"></path></svg>
       </button>
     </div>
@@ -59,13 +59,6 @@ a{color:var(--accent)}a:hover{opacity:.8}
                 </span>
                 <span style="{{a.textStyle}}"><sc-if value="{{a.isNeeds}}" hint-placeholder-val="{{ false }}"><span style="color: var(--status-attention); font-weight: 600">? </span></sc-if>{{a.text}}</span>
               </a>
-              <sc-if value="{{a.showKeys}}" hint-placeholder-val="{{ false }}">
-                <div role="group" aria-label="回复按键" style="display: flex; gap: 6px; margin-top: 10px">
-                  <sc-for list="{{replyKeys}}" as="k" hint-placeholder-count="5">
-                    <button type="button" aria-label="{{k.label}}" style="{{k.style}}">{{k.t}}</button>
-                  </sc-for>
-                </div>
-              </sc-if>
             </article>
           </sc-for>
         </sc-for>
@@ -76,44 +69,44 @@ a{color:var(--accent)}a:hover{opacity:.8}
   <main style="flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--surface-terminal)">
     <header style="height: 64px; flex: none; display: flex; align-items: center; gap: 12px; padding: 12px 20px 0">
       <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
-        <span style="font-size: 17px; font-weight: 600">SIGO-13 收尾</span>
+        <span style="font-size: 17px; font-weight: 600">SIGO-13 wrap-up</span>
         <span style="font-size: 12px; color: var(--fg-subtle)">sigo · sigo-13 · MacBook Pro</span>
       </span>
-      <div role="tablist" aria-label="窗格" style="display: flex; gap: 4px">
+      <div role="tablist" aria-label="Panes" style="display: flex; gap: 4px">
         <button type="button" role="tab" aria-selected="true" style="height: 32px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--accent-dim); color: var(--fg); font: inherit; font-size: 13px; font-weight: 600"><span style="width: 7px; height: 7px; border-radius: 999px; background: var(--status-attention)"></span>claude</button>
         <button type="button" role="tab" aria-selected="false" style="height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--fg-muted); font: inherit; font-size: 13px">zsh</button>
         <button type="button" role="tab" aria-selected="false" style="height: 32px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--fg-muted); font: inherit; font-size: 13px"><span style="width: 7px; height: 7px; border-radius: 999px; background: var(--status-active)"></span>dev:web</button>
       </div>
-      <span style="height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 999px; background: var(--fill-key); font-size: 12px; color: var(--fg-muted)">MacBook Pro 刚输入过</span>
+      <span style="height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 999px; background: var(--fill-key); font-size: 12px; color: var(--fg-muted)">MacBook Pro typed recently</span>
     </header>
-    <pre style="flex: 1; margin: 0; padding: 16px 24px; overflow: hidden; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; color: var(--fg-terminal); white-space: pre-wrap">SIGO-22 已合入集成分支 <span style="color: var(--accent)">5a993123</span>，Standards 与 Spec 两路 review 并行中。
+    <pre style="flex: 1; margin: 0; padding: 16px 24px; overflow: hidden; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; color: var(--fg-terminal); white-space: pre-wrap">SIGO-22 merged into the integration branch <span style="color: var(--accent)">5a993123</span>, Standards and Spec reviews running in parallel.
 
 <span style="color: var(--status-done)">●</span> pnpm check
   <span style="color: var(--fg-terminal-dim)">lint ✓   types ✓   boundaries ✓   tests 412 passed · 0 failed
 
-</span><span style="color: var(--status-done)">●</span> 子票状态
+</span><span style="color: var(--status-done)">●</span> Sub-ticket status
   <span style="color: var(--fg-terminal-dim)">SIGO-19  mobile forms     done    merged 9ff0c9f7
   SIGO-20  mobile overlays  done    merged bdadb3f1
   SIGO-21  mobile display   done    merged abca62a0
   SIGO-22  completeness     done    merged 5d1375e7</span>
 
-准备在 Multica 勾选 SIGO-13 验收。Android 只验到配对页，只读 / 接管 / 输入未在真机实测。
+Ready to tick SIGO-13 acceptance in Multica. Android only verified up to the pairing page; read-only / take control / input not tested on a real device.
 
-<span style="color: var(--status-attention)">?</span> 把它们记为「未验证项」并推进 done 吗？
+<span style="color: var(--status-attention)">?</span> Record them as "unverified" and move to done?
 
-  <span style="color: var(--fg)">❯ 1  记为未验证，推进 done</span>
-    <span style="color: var(--fg-terminal-dim)">2  先等我在 Android 上测完
-    3  其他回复…</span></pre>
+  <span style="color: var(--fg)">❯ 1  Record as unverified, move to done</span>
+    <span style="color: var(--fg-terminal-dim)">2  Wait until I finish testing on Android
+    3  Other reply…</span></pre>
     <div style="flex: none; display: flex; gap: 10px; align-items: center; padding: 12px 20px 22px">
-      <div role="toolbar" aria-label="终端按键" style="display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--surface-glass); border: 0.5px solid var(--line-glass)">
+      <div role="toolbar" aria-label="Terminal keys" style="display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--surface-glass); border: 0.5px solid var(--line-glass)">
         <sc-for list="{{keys}}" as="k" hint-placeholder-count="6">
           <button type="button" style="height: 36px; min-width: 40px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--fg); font-family: 'JetBrains Mono', monospace; font-size: 14px">{{k}}</button>
         </sc-for>
       </div>
       <div style="flex: 1; min-width: 0; height: 46px; display: flex; align-items: center; gap: 6px; padding: 0 5px 0 16px; border-radius: 23px; background: var(--surface-glass); border: 0.5px solid var(--line-glass); box-sizing: border-box">
-        <label for="ipad-reply" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">回复</label>
-        <input id="ipad-reply" type="text" placeholder="回复，⏎ 发送" style="flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 16px; outline: none">
-        <button type="button" aria-label="发送" style="width: 36px; height: 36px; border: 0; border-radius: 999px; background: var(--accent); color: var(--fg-on-accent); display: grid; place-items: center">
+        <label for="ipad-reply" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Reply</label>
+        <input id="ipad-reply" type="text" placeholder="Reply, ⏎ to send" style="flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 16px; outline: none">
+        <button type="button" aria-label="Send" style="width: 36px; height: 36px; border: 0; border-radius: 999px; background: var(--accent); color: var(--fg-on-accent); display: grid; place-items: center">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg>
         </button>
       </div>
@@ -127,14 +120,13 @@ class Component extends DCLogic {
     const theme = this.props.theme ?? 'dark';
     const dot = (c) => 'width: 8px; height: 8px; flex: none; border-radius: 999px; background: ' + c + ';';
     const tile = (k) => 'width: 34px; height: 34px; flex: none; border-radius: 10px; display: grid; place-items: center; font-size: 15px; font-weight: 600; background: var(--tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + '); color: var(--fg-on-tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + ');';
-    // 侧栏 Inbox 每行是摘要卡（决策 0035 / 0036，iPad 跟桌面同一套规则）；右栏够宽，保持 TUI
+    // Each sidebar Inbox row is a summary card, same as desktop (decisions 0035 / 0057): no reply keys; tap to open and reply in the right column
     const card = (o) => {
       const needs = o.kind === 'needs';
       return {
         letter: o.letter, title: o.title, meta: o.meta, elapsed: o.elapsed, text: o.text, isNeeds: needs,
-        // 选中的卡片已在右栏展开，不再重复按键
-        showKeys: needs && !o.sel, current: o.sel ? 'true' : 'false',
-        label: o.title + '，' + ({ needs: '等你处理', done: '已完成', idle: '空闲', work: '进行中' })[o.kind],
+        current: o.sel ? 'true' : 'false',
+        label: o.title + ', ' + ({ needs: 'Needs you', done: 'Done', idle: 'Idle', work: 'Working' })[o.kind],
         tileStyle: tile(o.tile),
         titleStyle: 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; line-height: 20px;' + (o.unread ? ' font-weight: 700;' : ' font-weight: 500; color: var(--fg-muted);'),
         elapsedStyle: 'flex: none; align-self: flex-start; font-size: 12px; line-height: 20px; white-space: nowrap; ' + (needs ? 'color: var(--status-attention); font-weight: 600;' : 'color: var(--fg-subtle);'),
@@ -143,18 +135,18 @@ class Component extends DCLogic {
       };
     };
     const groups = [
-      { label: '等你处理 2', items: [
-        card({ kind: 'needs', tile: 'h', letter: 'H', title: 'SIGO-13 收尾', meta: 'claude · sigo-13 · MacBook Pro', elapsed: '4 分钟', unread: true, sel: true, text: '把 Android 只读、接管、输入记为「未验证项」，并推进 done 吗？' }),
-        card({ kind: 'needs', tile: 'h', letter: 'H', title: '电脑卡顿排查', meta: 'claude · sigo · MacBook Pro', elapsed: '12 分钟', unread: true, text: '读取 powermetrics 需要 sudo，要继续吗？' })
+      { label: 'Needs you 2', items: [
+        card({ kind: 'needs', tile: 'h', letter: 'H', title: 'SIGO-13 wrap-up', meta: 'claude · sigo-13 · MacBook Pro', elapsed: '4 min', unread: true, sel: true, text: 'Record Android read-only, take control and input as "unverified" and move to done?' }),
+        card({ kind: 'needs', tile: 'h', letter: 'H', title: 'Machine lag investigation', meta: 'claude · sigo · MacBook Pro', elapsed: '12 min', unread: true, text: 'Reading powermetrics needs sudo, continue?' })
       ]},
-      { label: '已完成 1', items: [
-        card({ kind: 'done', tile: 'h', letter: 'S', title: '盘点终端快捷键', meta: 'sigo · MacBook Pro', elapsed: '1 小时', unread: true, text: '已整理常用快捷键。' })
+      { label: 'Done 1', items: [
+        card({ kind: 'done', tile: 'h', letter: 'S', title: 'Audit terminal shortcuts', meta: 'sigo · MacBook Pro', elapsed: '1 hr', unread: true, text: 'Common shortcuts compiled.' })
       ]},
-      { label: '进行中 3', items: [
-        card({ kind: 'work', tile: 'e', letter: 'E', title: '审查 MR 769', meta: 'codex · edgex-web · MacBook Pro', elapsed: '6 分钟', text: '正在看 src/auth/session.ts 的过期判断，已经发现 2 处可疑写法。' })
+      { label: 'Working 3', items: [
+        card({ kind: 'work', tile: 'e', letter: 'E', title: 'Review MR 769', meta: 'codex · edgex-web · MacBook Pro', elapsed: '6 min', text: 'Checking expiry logic in src/auth/session.ts, found 2 suspicious spots.' })
       ]},
-      { label: '空闲 1', items: [
-        card({ kind: 'idle', tile: 's', letter: 'S', title: '检查 GitHub Runner', meta: 'sigla · MacBook Pro', elapsed: '1 小时', text: '等待下一项任务。' })
+      { label: 'Idle 1', items: [
+        card({ kind: 'idle', tile: 's', letter: 'S', title: 'Check GitHub Runner', meta: 'sigla · MacBook Pro', elapsed: '1 hr', text: 'Waiting for the next task.' })
       ]}
     ].map((group) => {
       const closed = this.state.closedInboxGroups ?? {};
@@ -163,16 +155,14 @@ class Component extends DCLogic {
         chevron: expanded ? '' : 'transform: rotate(-90deg)',
         toggle: () => this.setState({ closedInboxGroups: { ...closed, [group.label]: expanded } }) };
     });
-    const replyKey = (t, label) => ({ t, label, style: "flex: 1; min-width: 0; height: 36px; border: 0; border-radius: 10px; background: var(--fill-key); color: var(--fg); font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 500;" });
-    const replyKeys = [replyKey('1', '发送 1'), replyKey('2', '发送 2'), replyKey('3', '发送 3'), replyKey('⏎', '发送回车'), replyKey('esc', '发送 esc')];
     const keys = ['esc', 'ctrl', 'tab', '↑', '↓', '⏎'];
     const sp = (k, letter, name, meta, c) => ({ letter, name, meta, tileStyle: tile(k).replace('34px; height: 34px', '28px; height: 28px'), dotStyle: c ? dot(c) : 'display: none;' });
     const spaces = [
       sp('h', 'H', 'sigo', 'MacBook Pro · sigo-13, desktop-fix', 'var(--status-attention)'),
-      sp('e', 'E', 'edgex-web', 'MacBook Pro · 2 个 worktree · ↓4', 'var(--status-active)'),
+      sp('e', 'E', 'edgex-web', 'MacBook Pro · 2 worktrees · ↓4', 'var(--status-active)'),
       sp('s', 'S', 'service-api', 'vps-tokyo · metrics', 'var(--status-active)')
     ];
-    return { themeClass: theme === 'light' ? 'si-light' : 'si-dark', groups, keys, replyKeys, spaces };
+    return { themeClass: theme === 'light' ? 'si-light' : 'si-dark', groups, keys, spaces };
   }
 }
 </script>

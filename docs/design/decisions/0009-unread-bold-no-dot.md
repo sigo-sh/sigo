@@ -5,24 +5,24 @@ group: 信息结构
 date: 2026-11
 ---
 
-# 0009 未读用标题加粗，不用彩色圆点
+# 0009 Unread shown by bold title, not a colored dot
 
-## 背景
+## Context
 
-Inbox 需要区分未读和已读，又不能与状态颜色混淆。
+Inbox needs to distinguish unread from read without being confused with status colors.
 
-## 决定
+## Decision
 
-未读用标题加粗表示，已读用次要色；不用彩色圆点表示未读。
+Unread is shown by a bold title, and read uses a secondary color; a colored dot is not used to indicate unread.
 
-## 理由
+## Rationale
 
-彩色圆点会与状态颜色语义冲突（见「Agent 状态颜色语义」）；原 README 未另写理由。
+A colored dot would conflict with the status color semantics (see "Agent status color semantics"); the original README gave no separate rationale.
 
-## 被替代的旧决定
+## Superseded decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-oxlint 规则 `sigo/no-unread-dot`（SIGO-147），实现在 `tooling/design-decision-rules.mjs`，在 `.oxlintrc.json` 设为 `error`，随 `pnpm check` 的 lint 运行；坏输入与豁免的单测在 `tooling/tests/design-decision-rules.test.mjs`。检查「未读不用彩色圆点」：未读条件（`unread*`、`!x.read`）控制的彩色小圆点（`rounded-full` + 填充色 + ≤12px）或 `*Dot` / `*Badge` 件报错。范围是 web / mobile / desktop 渲染层源码（含组件库 `ui/`），除测试和生成产物。
+oxlint rule `sigo/no-unread-dot` (SIGO-147), implemented in `tooling/design-decision-rules.mjs`, set to `error` in `.oxlintrc.json`, and run with the lint step of `pnpm check`; unit tests for bad inputs and exemptions are in `tooling/tests/design-decision-rules.test.mjs`. Checks "unread does not use a colored dot": colored small dots (`rounded-full` + fill color + ≤12px), or `*Dot` / `*Badge` components, controlled by an unread condition (`unread*`, `!x.read`), raise an error. Scope is the web / mobile / desktop render-layer source (including the component library `ui/`), excluding tests and generated artifacts.

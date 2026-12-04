@@ -53,7 +53,7 @@ function SettingsGroup({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="settings-group"
       className={cn(
-        "flex flex-col divide-y divide-line-hair rounded-container border border-line bg-surface-card",
+        "flex flex-col divide-y divide-line-hair rounded-card border border-line bg-surface-card",
         className,
       )}
       {...props}
@@ -162,7 +162,7 @@ function SettingsChoiceCard({ preview, className, children, ...props }: Settings
     <RadioGroupPrimitive.Item
       data-slot="settings-choice-card"
       className={cn(
-        "flex cursor-pointer flex-col gap-2 rounded-container border border-line-hair bg-surface-card p-2.5 text-left text-body text-fg outline-none",
+        "flex cursor-pointer flex-col gap-2 rounded-card border border-line-hair bg-surface-card p-2.5 text-left text-body text-fg outline-none",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-focus/50",
         "aria-checked:border-accent aria-checked:ring-[3px] aria-checked:ring-accent-dim",
         className,

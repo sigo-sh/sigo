@@ -61,17 +61,17 @@ const Toaster = ({ containerAriaLabel = "Notifications", ...props }: ToasterProp
         toastOptions={{
           classNames: {
             toast:
-              "!bg-surface-card !border !border-solid !border-line !rounded-container !p-4 !shadow-overlay !gap-2",
+              "!bg-surface-card !border !border-solid !border-line !rounded-card !p-4 !shadow-overlay !gap-2",
             content: "!pr-8 !gap-[2px]",
             title: "!text-body !font-medium !leading-[22px] !text-fg flex gap-2 items-center ",
             description: "!text-body !font-normal !leading-[22px] !text-fg-muted",
             closeButton:
-              "!absolute !right-[11px] !top-[11px] !left-auto !bottom-auto !transform-none !size-[26px] !rounded-container !border-none !bg-transparent !text-fg-muted hover:!text-fg [&_svg]:!size-5 !opacity-100",
+              "!absolute !right-[11px] !top-[11px] !left-auto !bottom-auto !transform-none !size-[26px] !rounded-capsule !border-none !bg-transparent !text-fg-muted hover:!text-fg [&_svg]:!size-5 !opacity-100",
             icon: "!w-[22px] !h-[22px] !shrink-0 !flex !items-center !justify-center",
             actionButton:
-              "!bg-fg !text-surface-canvas !rounded-container !px-1.5 !py-1 !text-label !font-medium !leading-[18px] !border-none !h-auto !min-h-0 !ml-0 !w-auto",
+              "!bg-fg !text-surface-canvas !rounded-capsule !px-1.5 !py-1 !text-label !font-medium !leading-[18px] !border-none !h-auto !min-h-0 !ml-0 !w-auto",
             cancelButton:
-              "!bg-fill-regular !text-fg !rounded-container !px-1.5 !py-1 !text-label !font-medium !leading-[18px] !border-none !h-auto !min-h-0 !ml-0 !w-auto",
+              "!bg-fill-regular !text-fg !rounded-capsule !px-1.5 !py-1 !text-label !font-medium !leading-[18px] !border-none !h-auto !min-h-0 !ml-0 !w-auto",
             error:
               "[&_[data-title]]:!text-danger [&_[data-description]]:!text-danger [&_[data-icon]]:!text-danger",
             warning:
@@ -95,7 +95,7 @@ const Toaster = ({ containerAriaLabel = "Notifications", ...props }: ToasterProp
             "--info-bg": "var(--color-surface-card)",
             "--info-text": "var(--color-fg)",
             "--info-border": "var(--color-line)",
-            "--border-radius": "var(--radius-container)",
+            "--border-radius": "var(--radius-card)",
             "--width": "308px",
           } as React.CSSProperties
         }

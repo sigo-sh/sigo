@@ -24,15 +24,15 @@ component: apps/mobile/src/ui/patterns/chat-thread/ChatThread.tsx#ChatThread
 
 ## 状态
 
-- `requestMode`：keys / options
+- `requestMode`：options / terminal
 
-`requestMode` 透传给请求卡片：`request.options` 有值是 options，没有是 keys；不传 `request` 时没有请求卡片。
+`requestMode` 透传给请求卡片：`request.options` 有值是 options，没有是 terminal；不传 `request` 时没有请求卡片。
 
 ## Props 对应
 
-| 画板          | 代码              | 说明                                                                             |
-| ------------- | ----------------- | -------------------------------------------------------------------------------- |
-| `requestMode` | `request.options` | 不单列：传了 `options` 是 options，没传是 keys；`request` 整个不传就没有请求卡片 |
+| 画板          | 代码              | 说明                                                                                 |
+| ------------- | ----------------- | ------------------------------------------------------------------------------------ |
+| `requestMode` | `request.options` | 不单列：传了 `options` 是 options，没传是 terminal；`request` 整个不传就没有请求卡片 |
 
 代码另有画板写死在模板里的内容和链接：`entries`（消息）、`request`（请求卡片数据）、`onSend`、`onKey`、`onTerminal`（分段控件「终端」和「在终端处理」）、`onInbox`（「还有 N 个」）、`onAttach`（附加图片键，不传不显示）。
 

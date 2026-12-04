@@ -1,86 +1,86 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# 状态 · 等待批准（IOSStateApproval）
+# State · Waiting for approval (IOSStateApproval)
 
-- 源码：[IOSStateApproval.dc.html](../IOSStateApproval.dc.html)
-- 源码哈希：`sha256:a8d24d9721240679`
-- 页面标题：Sigo iOS 等待批准
-- 分组：iOS 状态
-- 预览尺寸：390 × 844
-- 主题：dark / light
+- Source: [IOSStateApproval.dc.html](../IOSStateApproval.dc.html)
+- Source hash: `sha256:57d47d978beae266`
+- Page title: Sigo iOS Waiting for approval
+- Group: iOS states
+- Preview size: 390 × 844
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
+| `theme` | enum | dark / light | "dark" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | — | ios | implemented | 0 |
 
-状态截图（运行 `pnpm design:render IOSStateApproval` 生成到 `docs/design/export/IOSStateApproval/`，2×，不提交）：
+State screenshots (run `pnpm design:render IOSStateApproval` into `docs/design/export/IOSStateApproval/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| 默认 | dark | `IOSStateApproval/default.dark.png` |
-| 默认 | light | `IOSStateApproval/default.light.png` |
+| default | dark | `IOSStateApproval/default.dark.png` |
+| default | light | `IOSStateApproval/default.light.png` |
 
-## 共享组件
+## Shared components
 
-不引用共享组件。
+Does not reference shared components.
 
 ## Token
 
-`--accent`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fill-key`、`--line-hair`、`--status-attention`、`--status-attention-dim`、`--surface-canvas`、`--surface-card`
+`--accent`, `--fg`, `--fg-muted`, `--fg-subtle`, `--fill-key`, `--line-hair`, `--status-attention`, `--status-attention-dim`, `--surface-canvas`, `--surface-card`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fill-key`、`--line-hair`、`--status-attention`、`--status-attention-dim`、`--surface-canvas`、`--surface-card`
+Variables defined in the board itself (should move into design-tokens): `--accent`, `--fg`, `--fg-muted`, `--fg-subtle`, `--fill-key`, `--line-hair`, `--status-attention`, `--status-attention-dim`, `--surface-canvas`, `--surface-card`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- a aria-label=“返回” → IOSInbox
+- a aria-label=“Back” → IOSInbox
   - svg
 - svg
-- h1 “等待 studio-linux 批准”
-- p “这台电脑开了「新设备需批准」。在电脑或任意已连接的设备上核对下面的码。”
-- “核对码”
+- h1 “Waiting for studio-linux approval”
+- p “This computer has new-device approval on. Check the code below on the computer or any connected device.”
+- “Verification code”
 - “K7QM-2XFD”
-- “9 分钟后失效，过期会自动换一个”
+- “Expires in 9 min; a new one is issued when it expires”
 - ol
   - li
     - “1”
-    - “电脑上 Sigo 会弹出「iPhone 17 Pro 请求访问」”
+    - “Sigo on the computer will show "iPhone 17 Pro requests access"”
   - li
     - “2”
-    - “码一致就点「批准」，这里会自动打开”
+    - “If the codes match, tap "Approve". This screen opens automatically.”
 - span role=“status”
   - svg
-  - “等待批准…”
-- button type=“button” “取消”
+  - “Waiting for approval…”
+- button type=“button” “Cancel”
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-- “返回”
-- “等待 studio-linux 批准”
-- “这台电脑开了「新设备需批准」。在电脑或任意已连接的设备上核对下面的码。”
-- “核对码”
+- “Back”
+- “Waiting for studio-linux approval”
+- “This computer has new-device approval on. Check the code below on the computer or any connected device.”
+- “Verification code”
 - “K7QM-2XFD”
-- “9 分钟后失效，过期会自动换一个”
+- “Expires in 9 min; a new one is issued when it expires”
 - “1”
-- “电脑上 Sigo 会弹出「iPhone 17 Pro 请求访问」”
+- “Sigo on the computer will show "iPhone 17 Pro requests access"”
 - “2”
-- “码一致就点「批准」，这里会自动打开”
-- “等待批准…”
-- “取消”
+- “If the codes match, tap "Approve". This screen opens automatically.”
+- “Waiting for approval…”
+- “Cancel”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-脚本里没有文案。
+The script has no copy.

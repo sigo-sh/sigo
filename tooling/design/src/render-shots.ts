@@ -8,12 +8,12 @@ import { readCanvasStylesheets } from "./canvas-stylesheets.ts";
 import { boardLoader, renderBoard, type BoardLoader } from "./render.ts";
 import { FIXED_THEME, shotsDir, type Shot } from "./shots.ts";
 
-/** 截图的设备像素比；和画布「PNG 2×」导出一致。 */
+/** Device pixel ratio for screenshots; matches the canvas "PNG 2×" export. */
 export const RENDER_DPR = 2;
 
 const BLOB_LINK = /<link\b[^>]*href="(\/_blob\/[0-9a-f]+)"[^>]*>/g;
 
-/** 把 `/_blob/…` 样式表换成仓库里的生成样式表正文，其余 head 内容原样保留。 */
+/** Swaps `/_blob/…` stylesheets for the generated stylesheet bodies in the repo; other head content is kept as-is. */
 export function pageHtml(
   root: string,
   load: BoardLoader,
@@ -29,12 +29,14 @@ export function pageHtml(
       line.replace(BLOB_LINK, (_, blob: string) => {
         const path = sheets.get(blob);
         if (!path)
-          throw new Error(`${board} 引用的 ${blob} 没登记在 docs/design/canvas-stylesheets.json`);
+          throw new Error(
+            `${board} references ${blob}, which is not recorded in docs/design/canvas-stylesheets.json`,
+          );
         return `<style data-sheet="${blob}">${readFileSync(path, "utf8")}</style>`;
       }),
     )
     .join("\n");
-  // 画布把子画板直接挂进父画板的 React 树，没有宿主盒子；display: contents 复现这一点
+  // The canvas mounts child boards directly into the parent board's React tree, with no host box; display: contents reproduces this.
   return `<!doctype html><html lang="${rendered.lang}"><head><meta charset="utf-8">
 <style>dc-import{display:contents}html,body{margin:0}</style>
 ${head}</head><body>${rendered.body}</body></html>`;
@@ -45,7 +47,7 @@ export type RenderTarget = { board: Board; shot: Shot };
 export const renderedPath = (root: string, target: RenderTarget) =>
   join(root, shotsDir(target.board.name), target.shot.file);
 
-/** 用无头 Chromium 把每个目标截成画板原尺寸 × 2 的 PNG，返回写出的文件。 */
+/** Uses headless Chromium to capture each target as a PNG at the board's original size × 2, and returns the written files. */
 export async function renderShots(
   root: string,
   targets: RenderTarget[],
@@ -66,7 +68,7 @@ export async function renderShots(
           shot.theme === FIXED_THEME ? shot.state : { ...shot.state, theme: shot.theme };
         await page.setViewportSize(size);
         await page.setContent(pageHtml(root, load, board.name, state), { waitUntil: "load" });
-        // 等 Google Fonts 落地再截，不然中文回退字体会让版式抖动
+        // Wait for Google Fonts to load before capturing, otherwise the CJK fallback font makes the layout jitter
         await page.evaluate("document.fonts.ready.then(() => undefined)");
         const file = options.out?.(target) ?? renderedPath(root, target);
         mkdirSync(dirname(file), { recursive: true });

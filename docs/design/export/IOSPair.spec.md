@@ -1,83 +1,83 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# iOS · 扫码登录（IOSPair）
+# iOS · Scan to sign in (IOSPair)
 
-- 源码：[IOSPair.dc.html](../IOSPair.dc.html)
-- 源码哈希：`sha256:95b414562b81c4ea`
-- 页面标题：Sigo iOS 扫码登录
-- 分组：iOS
-- 预览尺寸：390 × 844
-- 主题：dark / light
+- Source: [IOSPair.dc.html](../IOSPair.dc.html)
+- Source hash: `sha256:eab31b8ef8ac50d3`
+- Page title: Sigo iOS scan to sign in
+- Group: iOS
+- Preview size: 390 × 844
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
+| `theme` | enum | dark / light | "dark" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | — | ios | implemented | 0 |
 
-状态截图（运行 `pnpm design:render IOSPair` 生成到 `docs/design/export/IOSPair/`，2×，不提交）：
+State screenshots (run `pnpm design:render IOSPair` into `docs/design/export/IOSPair/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| 默认 | dark | `IOSPair/default.dark.png` |
-| 默认 | light | `IOSPair/default.light.png` |
+| default | dark | `IOSPair/default.dark.png` |
+| default | light | `IOSPair/default.light.png` |
 
-## 共享组件
+## Shared components
 
-不引用共享组件。
+Does not reference shared components.
 
 ## Token
 
-`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-avatar`、`--fill-grabber`、`--surface-card`、`--surface-modal`
+`--accent`, `--fg`, `--fg-muted`, `--fg-on-accent`, `--fg-subtle`, `--fill-avatar`, `--fill-grabber`, `--surface-card`, `--surface-modal`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-avatar`、`--fill-grabber`、`--line-hair`、`--status-done`、`--surface-card`、`--surface-modal`
+Variables defined in the board itself (should move into design-tokens): `--accent`, `--fg`, `--fg-muted`, `--fg-on-accent`, `--fg-subtle`, `--fill-avatar`, `--fill-grabber`, `--line-hair`, `--status-done`, `--surface-card`, `--surface-modal`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- div role=“img” aria-label=“相机取景：电脑「添加手机」窗口里的二维码” “[电脑上的二维码]”
-- button aria-label=“关闭” type=“button”
+- div role=“img” aria-label=“Camera view: QR code in the computer's “Add phone” window” “[QR code on computer]”
+- button aria-label=“Close” type=“button”
   - svg
-- “扫码登录”
-- button aria-label=“打开手电筒” type=“button”
+- “Scan to sign in”
+- button aria-label=“Turn on flashlight” type=“button”
   - svg
-- p “在电脑的 Sigo 里打开「添加手机」”
-- section aria-label=“扫到的账号”
+- p “Open “Add phone” in Sigo on your computer”
+- section aria-label=“Account found by scan”
   - “A”
   - “alex-chen”
-  - “GitHub 账号 · 来自 MacBook Pro”
+  - “GitHub account · from MacBook Pro”
   - svg
-  - “登录后会看到账号里的 3 台电脑”
-  - button type=“button” “登录并连接”
-  - p “二维码只能用一次。不是你的电脑就关掉。”
+  - “After signing in you'll see the 3 computers on this account”
+  - button type=“button” “Sign in and connect”
+  - p “The QR code works once. If it is not your computer, close this.”
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-- “相机取景：电脑「添加手机」窗口里的二维码”
-- “[电脑上的二维码]”
-- “关闭”
-- “扫码登录”
-- “打开手电筒”
-- “在电脑的 Sigo 里打开「添加手机」”
-- “扫到的账号”
+- “Camera view: QR code in the computer's “Add phone” window”
+- “[QR code on computer]”
+- “Close”
+- “Scan to sign in”
+- “Turn on flashlight”
+- “Open “Add phone” in Sigo on your computer”
+- “Account found by scan”
 - “A”
 - “alex-chen”
-- “GitHub 账号 · 来自 MacBook Pro”
-- “登录后会看到账号里的 3 台电脑”
-- “登录并连接”
-- “二维码只能用一次。不是你的电脑就关掉。”
+- “GitHub account · from MacBook Pro”
+- “After signing in you'll see the 3 computers on this account”
+- “Sign in and connect”
+- “The QR code works once. If it is not your computer, close this.”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-脚本里没有文案。
+The script has no copy.

@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-/** 递归列出 `dir`（相对仓库根）下 `accept` 接受的文件，返回仓库相对路径；跳过 node_modules 与隐藏目录。 */
+/** Recursively lists files under `dir` (relative to the repo root) that `accept` allows, returning repo-relative paths; skips node_modules and hidden directories. */
 export function listFiles(root: string, dir: string, accept: (name: string) => boolean): string[] {
   if (!existsSync(join(root, dir))) return [];
   return readdirSync(join(root, dir)).flatMap((name) => {
@@ -12,7 +12,7 @@ export function listFiles(root: string, dir: string, accept: (name: string) => b
   });
 }
 
-/** 每个 app 的 `src` 下 `accept` 接受的文件（仓库相对路径）。 */
+/** Files under each app's `src` that `accept` allows (repo-relative paths). */
 export function listAppFiles(root: string, accept: (name: string) => boolean): string[] {
   if (!existsSync(join(root, "apps"))) return [];
   return readdirSync(join(root, "apps"), { withFileTypes: true })

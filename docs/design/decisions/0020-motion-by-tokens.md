@@ -5,24 +5,24 @@ group: 视觉
 date: 2026-11
 ---
 
-# 0020 画板不标注动效，按 token 落地
+# 0020 Mockups do not annotate motion; implement by tokens
 
-## 背景
+## Context
 
-画板是静态的，动效需要另有来源。
+Mockups are static, so motion has to come from another source.
 
-## 决定
+## Decision
 
-画板不标注动效。实现时按 `@sigo/design-tokens` 的时长、缓动、弹簧档位落地，不可见过冲，并跟随系统「减少动态效果」（见 [ADR-0010](../../adr/0010-motion-system.md)）。
+Mockups do not annotate motion. When implementing, land the durations, easing and spring levels from `@sigo/design-tokens`, with no visible overshoot, and follow the system "Reduce motion" setting (see [ADR-0010](../../adr/0010-motion-system.md)).
 
-## 理由
+## Rationale
 
-原 README 未单列理由。
+The original README did not list a rationale separately.
 
-## 被替代的旧决定
+## Superseded decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending checks: no automated check yet; relies on design review.

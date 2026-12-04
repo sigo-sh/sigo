@@ -46,7 +46,7 @@ function QrCode({ link }: { link: string }) {
   for (let y = 0; y < modules.size; y++)
     for (let x = 0; x < modules.size; x++) if (modules.get(y, x)) cells.push({ x, y });
   return (
-    <div className="box-border size-qr-code rounded-surface bg-white p-3.5">
+    <div className="box-border size-qr-code rounded-card bg-white p-3.5">
       <svg
         role="img"
         aria-label="添加手机用的二维码"
@@ -87,7 +87,7 @@ function PhoneDoneIcon() {
 function Step({ index, title, children }: { index: number; title: string; children: string }) {
   return (
     <li className="flex gap-3">
-      <span className="grid size-5.5 flex-none place-items-center rounded-full bg-fill-strong text-body-sm font-semibold">
+      <span className="grid size-5.5 flex-none place-items-center rounded-capsule bg-fill-strong text-body-sm font-semibold">
         {index}
       </span>
       <span className="flex flex-col gap-0.5">
@@ -161,7 +161,7 @@ function LinkedAddPhoneBody({ account, onDone }: { account: AddPhoneAccount; onD
           {redeemed ? (
             <div
               role="status"
-              className="flex size-qr-code flex-col items-center justify-center gap-3 rounded-surface bg-status-done-dim text-status-done"
+              className="flex size-qr-code flex-col items-center justify-center gap-3 rounded-card bg-status-done-dim text-status-done"
             >
               <PhoneDoneIcon />
               <span className="text-body-lg font-semibold">{redeemed.name ?? "手机"} 已连接</span>
@@ -174,7 +174,7 @@ function LinkedAddPhoneBody({ account, onDone }: { account: AddPhoneAccount; onD
               </span>
             </>
           ) : (
-            <div className="grid size-qr-code place-items-center rounded-surface bg-fill-strong">
+            <div className="grid size-qr-code place-items-center rounded-card bg-fill-strong">
               {code.isPending && <Spinner />}
             </div>
           )}
@@ -190,10 +190,10 @@ function LinkedAddPhoneBody({ account, onDone }: { account: AddPhoneAccount; onD
             </Step>
           </ol>
 
-          <div className="flex items-center gap-2.5 rounded-lg border border-line bg-surface-sidebar px-3 py-2.5">
+          <div className="flex items-center gap-2.5 rounded-card border border-line bg-surface-sidebar px-3 py-2.5">
             <span
               aria-hidden="true"
-              className="grid size-6 flex-none place-items-center rounded-full bg-accent-dim text-caption font-semibold text-accent"
+              className="grid size-6 flex-none place-items-center rounded-capsule bg-accent-dim text-caption font-semibold text-accent"
             >
               {display.name.slice(0, 1).toUpperCase()}
             </span>
@@ -315,7 +315,7 @@ export function AddPhoneFooterButton() {
       <button
         type="button"
         onClick={() => change(true)}
-        className="flex h-7.5 flex-1 items-center gap-2 rounded-control border-0 bg-transparent px-2 text-body-sm text-fg-muted hover:bg-fill-hover"
+        className="flex h-7.5 flex-1 items-center gap-2 rounded-row border-0 bg-transparent px-2 text-body-sm text-fg-muted hover:bg-fill-hover"
       >
         <svg
           width="14"

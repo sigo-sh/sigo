@@ -5,7 +5,7 @@
     "DeskAddPhone.dc.html": {
       "expand": "fill",
       "h": 900,
-      "title": "Desktop · 添加手机",
+      "title": "Desktop · Add phone",
       "w": 1440,
       "x": 1520,
       "y": 5708
@@ -13,7 +13,7 @@
     "DeskCoreMissing.dc.html": {
       "expand": "fill",
       "h": 900,
-      "title": "Desktop · 首次启动",
+      "title": "Desktop · First launch",
       "w": 1440,
       "x": 1520,
       "y": 4688
@@ -21,7 +21,7 @@
     "DeskDevices.dc.html": {
       "expand": "fill",
       "h": 900,
-      "title": "Desktop · 账号与设备",
+      "title": "Desktop · Account and devices",
       "w": 1440,
       "x": 3040,
       "y": 3668
@@ -29,7 +29,7 @@
     "DeskNewTerminal.dc.html": {
       "expand": "fill",
       "h": 900,
-      "title": "Desktop · 新建终端",
+      "title": "Desktop · New terminal",
       "w": 1440,
       "x": 1520,
       "y": 3668
@@ -37,7 +37,7 @@
     "DeskPalette.dc.html": {
       "expand": "fill",
       "h": 900,
-      "title": "Desktop · ⌘K 命令面板",
+      "title": "Desktop · ⌘K command palette",
       "w": 1440,
       "x": 0,
       "y": 3668
@@ -45,7 +45,7 @@
     "DeskStateCoreLost.dc.html": {
       "expand": "fill",
       "h": 900,
-      "title": "Desktop · 连不上 core",
+      "title": "Desktop · Can't reach core",
       "w": 1440,
       "x": 0,
       "y": 5708
@@ -53,14 +53,14 @@
     "DeskStatePanes.dc.html": {
       "expand": "fill",
       "h": 900,
-      "title": "Desktop · 窗格异常",
+      "title": "Desktop · Pane error states",
       "w": 1440,
       "x": 3040,
       "y": 4688
     },
     "IOSCompose.dc.html": {
       "h": 844,
-      "title": "iOS · 长文本编辑",
+      "title": "iOS · Long-text editor",
       "w": 390,
       "x": 1410,
       "y": 1260
@@ -74,28 +74,28 @@
     },
     "IOSPair.dc.html": {
       "h": 844,
-      "title": "iOS · 扫码登录",
+      "title": "iOS · Scan to sign in",
       "w": 390,
       "x": 3290,
       "y": 1260
     },
     "IOSPaneMap.dc.html": {
       "h": 844,
-      "title": "iOS · 窗格地图",
+      "title": "iOS · Pane map",
       "w": 390,
       "x": 940,
       "y": 1260
     },
     "IOSSearch.dc.html": {
       "h": 844,
-      "title": "iOS · 跳转搜索",
+      "title": "iOS · Jump search",
       "w": 390,
       "x": 2350,
       "y": 1260
     },
     "IOSSettings.dc.html": {
       "h": 844,
-      "title": "iOS · 设置",
+      "title": "iOS · Settings",
       "w": 390,
       "x": 2820,
       "y": 1260
@@ -109,49 +109,49 @@
     },
     "IOSStateApproval.dc.html": {
       "h": 844,
-      "title": "状态 · 等待批准",
+      "title": "State · Waiting for approval",
       "w": 390,
       "x": 2820,
       "y": 2464
     },
     "IOSStateEmpty.dc.html": {
       "h": 844,
-      "title": "状态 · 欢迎与登录",
+      "title": "State · Welcome and sign-in",
       "w": 390,
       "x": 1880,
       "y": 2464
     },
     "IOSStateLostControl.dc.html": {
       "h": 844,
-      "title": "状态 · 控制权被接走",
+      "title": "State · Control taken over",
       "w": 390,
       "x": 470,
       "y": 2464
     },
     "IOSStateNoMachine.dc.html": {
       "h": 844,
-      "title": "状态 · 还没有电脑",
+      "title": "State · No computer yet",
       "w": 390,
       "x": 2350,
       "y": 2464
     },
     "IOSStateOffline.dc.html": {
       "h": 844,
-      "title": "状态 · 机器离线",
+      "title": "State · Machine offline",
       "w": 390,
       "x": 1410,
       "y": 2464
     },
     "IOSStateReconnect.dc.html": {
       "h": 844,
-      "title": "状态 · 断线重连",
+      "title": "State · Reconnecting",
       "w": 390,
       "x": 0,
       "y": 2464
     },
     "IOSStateStale.dc.html": {
       "h": 844,
-      "title": "状态 · 过期提醒",
+      "title": "State · Stale alert",
       "w": 390,
       "x": 940,
       "y": 2464
@@ -159,7 +159,7 @@
     "IOSTerminal.dc.html": {
       "h": 844,
       "is_interactive": true,
-      "title": "iOS · 终端",
+      "title": "iOS · Terminal",
       "w": 390,
       "x": 470,
       "y": 1260
@@ -167,7 +167,7 @@
     "WebEnvironments.dc.html": {
       "expand": "fill",
       "h": 900,
-      "title": "Web · 我的电脑",
+      "title": "Web · My computers",
       "w": 1440,
       "x": 0,
       "y": 4688
@@ -175,7 +175,7 @@
     "WebPair.dc.html": {
       "expand": "fill",
       "h": 900,
-      "title": "Web · 登录",
+      "title": "Web · Sign in",
       "w": 1440,
       "x": 0,
       "y": 0
@@ -185,21 +185,21 @@
       "y": 1260,
       "w": 390,
       "h": 844,
-      "title": "iOS · 快速回复"
+      "title": "iOS · Quick reply"
     },
     "IOSLockScreen.dc.html": {
       "x": 4230,
       "y": 1260,
       "w": 390,
       "h": 844,
-      "title": "iOS · 锁屏通知与实时活动"
+      "title": "iOS · Lock screen notifications and live activity"
     },
     "DeskAppearance.dc.html": {
       "x": 3040,
       "y": 5708,
       "w": 1440,
       "h": 900,
-      "title": "Desktop · 外观设置",
+      "title": "Desktop · Appearance settings",
       "expand": "fill"
     },
     "IPadSplit.dc.html": {
@@ -207,7 +207,7 @@
       "y": 6951,
       "w": 1180,
       "h": 820,
-      "title": "iPad · 双栏"
+      "title": "iPad · Split view"
     },
     "AndroidInbox.dc.html": {
       "x": 1260,
@@ -221,7 +221,7 @@
       "y": 0,
       "w": 1440,
       "h": 900,
-      "title": "Desktop · 工作台 · 卡片（深色）",
+      "title": "Desktop · Workbench · Cards (dark)",
       "expand": "fill",
       "is_interactive": true
     },
@@ -230,7 +230,7 @@
       "y": 0,
       "w": 1440,
       "h": 900,
-      "title": "Desktop · 工作台 · 卡片（浅色）",
+      "title": "Desktop · Workbench · Cards (light)",
       "expand": "fill",
       "is_interactive": true
     },
@@ -239,7 +239,7 @@
       "y": 0,
       "w": 1440,
       "h": 900,
-      "title": "Desktop · 工作台 · 对话视图",
+      "title": "Desktop · Workbench · Chat view",
       "expand": "fill",
       "is_interactive": true
     },
@@ -248,7 +248,7 @@
       "y": 1260,
       "w": 390,
       "h": 844,
-      "title": "iOS · 对话视图",
+      "title": "iOS · Chat view",
       "is_interactive": true
     },
     "Foundations.dc.html": {
@@ -256,7 +256,7 @@
       "y": -3600,
       "w": 1440,
       "h": 3000,
-      "title": "基础规范",
+      "title": "Foundations",
       "expand": "fill"
     },
     "DeskShell.dc.html": {
@@ -264,7 +264,7 @@
       "y": -3600,
       "w": 1440,
       "h": 900,
-      "title": "组件 · DeskShell 桌面外壳",
+      "title": "Component · DeskShell desktop shell",
       "expand": "fill",
       "is_interactive": true
     },
@@ -273,7 +273,7 @@
       "y": -3600,
       "w": 720,
       "h": 240,
-      "title": "组件 · PaneCard 窗格卡片",
+      "title": "Component · PaneCard pane card",
       "is_interactive": true
     },
     "ChatThread.dc.html": {
@@ -281,29 +281,29 @@
       "y": -3600,
       "w": 640,
       "h": 620,
-      "title": "组件 · ChatThread 桌面对话",
+      "title": "Component · ChatThread desktop chat",
       "is_interactive": true
     },
     "RequestCard.dc.html": {
       "x": 4560,
       "y": -3600,
       "w": 560,
-      "h": 200,
-      "title": "组件 · RequestCard 请求卡片"
+      "h": 300,
+      "title": "Component · RequestCard request card"
     },
     "DeskSettingsNav.dc.html": {
       "x": 5200,
       "y": -3600,
       "w": 208,
       "h": 200,
-      "title": "组件 · DeskSettingsNav 设置导航"
+      "title": "Component · DeskSettingsNav settings nav"
     },
     "MainOverview.dc.html": {
       "x": 6080,
       "y": 0,
       "w": 1440,
       "h": 900,
-      "title": "Desktop · 工作台 · 摘要卡",
+      "title": "Desktop · Workbench · Summary cards",
       "expand": "fill",
       "is_interactive": true
     },
@@ -312,7 +312,7 @@
       "y": 0,
       "w": 1440,
       "h": 900,
-      "title": "Desktop · 逐个处理",
+      "title": "Desktop · One by one",
       "expand": "fill",
       "is_interactive": true
     },
@@ -321,7 +321,7 @@
       "y": 1260,
       "w": 390,
       "h": 844,
-      "title": "iOS · 逐个处理",
+      "title": "iOS · One by one",
       "is_interactive": true
     },
     "MainChanges.dc.html": {
@@ -329,7 +329,7 @@
       "y": 0,
       "w": 1440,
       "h": 900,
-      "title": "Desktop · 工作台 · 变更视图",
+      "title": "Desktop · Workbench · Changes view",
       "expand": "fill",
       "is_interactive": true
     },
@@ -338,13 +338,13 @@
       "y": 1260,
       "w": 390,
       "h": 844,
-      "title": "iOS · 变更视图",
+      "title": "iOS · Changes view",
       "is_interactive": true
     },
     "TerminalViewport.dc.html": {
       "expand": "fill",
       "h": 360,
-      "title": "组件 · 终端视口",
+      "title": "Component · Terminal viewport",
       "w": 720,
       "x": 4560,
       "y": 12800
@@ -352,7 +352,7 @@
     "TerminalKeyboardAccess.dc.html": {
       "expand": "fill",
       "h": 900,
-      "title": "Web · 终端键盘入口与退出",
+      "title": "Web · Terminal keyboard entry and exit",
       "w": 1440,
       "x": 0,
       "y": 7951
@@ -360,7 +360,7 @@
     "TerminalSearch.dc.html": {
       "expand": "fill",
       "h": 360,
-      "title": "Web · 终端搜索",
+      "title": "Web · Terminal search",
       "w": 720,
       "x": 5320,
       "y": 12800
@@ -368,28 +368,28 @@
     "DeskKeyboardSettings.dc.html": {
       "expand": "fill",
       "h": 680,
-      "title": "Desktop · 快捷键编辑器",
+      "title": "Desktop · Shortcut editor",
       "w": 720,
       "x": 1440,
       "y": 7951
     },
     "TerminalOptionSettings.dc.html": {
       "h": 340,
-      "title": "Desktop · 终端 Option 设置",
+      "title": "Desktop · Terminal Option settings",
       "w": 720,
       "x": 6080,
       "y": 12800
     },
     "BrandHalftone.dc.html": {
       "h": 1180,
-      "title": "品牌 · Sigo 标识（定稿）",
+      "title": "Brand · Sigo mark (final)",
       "w": 1440,
       "x": 5600,
       "y": -3600
     },
     "BrandColor.dc.html": {
       "h": 1180,
-      "title": "品牌 · 标识星云彩色版",
+      "title": "Brand · Sigo mark nebula color version",
       "w": 1440,
       "x": 7120,
       "y": -3600
@@ -399,7 +399,7 @@
       "y": 0,
       "w": 1440,
       "h": 900,
-      "title": "Desktop · 工作台 · Inbox 置顶",
+      "title": "Desktop · Workbench · Inbox pins",
       "expand": "fill",
       "is_interactive": true
     },
@@ -408,7 +408,7 @@
       "y": 0,
       "w": 1440,
       "h": 900,
-      "title": "Desktop · 工作台 · 撤销关闭",
+      "title": "Desktop · Workbench · Undo close",
       "expand": "fill",
       "is_interactive": true
     },
@@ -417,7 +417,7 @@
       "y": 0,
       "w": 1440,
       "h": 900,
-      "title": "Desktop · 工作台 · 插入文件",
+      "title": "Desktop · Workbench · Insert file",
       "expand": "fill",
       "is_interactive": true
     },
@@ -426,7 +426,7 @@
       "y": 0,
       "w": 1440,
       "h": 900,
-      "title": "Desktop · 工作台 · 命令跳转",
+      "title": "Desktop · Workbench · Command jump",
       "expand": "fill",
       "is_interactive": true
     },
@@ -435,7 +435,7 @@
       "y": 0,
       "w": 1440,
       "h": 900,
-      "title": "Desktop · 工作台 · 已中断续接",
+      "title": "Desktop · Workbench · Interrupted resume",
       "expand": "fill",
       "is_interactive": true
     },
@@ -444,7 +444,7 @@
       "y": 0,
       "w": 1440,
       "h": 900,
-      "title": "Desktop · 添加机器",
+      "title": "Desktop · Add machine",
       "expand": "fill",
       "is_interactive": true
     },
@@ -453,14 +453,14 @@
       "y": -3600,
       "w": 640,
       "h": 1000,
-      "title": "组件 · BotDecisionCard Bot 决策卡"
+      "title": "Component · BotDecisionCard bot decision card"
     },
     "DeskBotChat.dc.html": {
       "x": 19760,
       "y": 0,
       "w": 1440,
       "h": 900,
-      "title": "Desktop · Bot 会话",
+      "title": "Desktop · Bot session",
       "expand": "fill",
       "is_interactive": true
     },
@@ -469,7 +469,7 @@
       "y": 0,
       "w": 1440,
       "h": 900,
-      "title": "Desktop · 新建 Bot",
+      "title": "Desktop · New Bot",
       "expand": "fill",
       "is_interactive": true
     },
@@ -478,7 +478,7 @@
       "y": 0,
       "w": 1440,
       "h": 900,
-      "title": "Desktop · 套餐与用量",
+      "title": "Desktop · Plan and usage",
       "expand": "fill"
     },
     "IOSBotsList.dc.html": {
@@ -493,7 +493,7 @@
       "y": 1260,
       "w": 390,
       "h": 844,
-      "title": "iOS · Bot 会话"
+      "title": "iOS · Bot session"
     }
   },
   "createdOnFiles": {
@@ -519,7 +519,7 @@
     "rowFoundations": {
       "kind": "title1",
       "maxW": 1440,
-      "text": "基础规范",
+      "text": "Foundations",
       "w": 240,
       "x": 0,
       "y": -3900
@@ -527,7 +527,7 @@
     "rowCards": {
       "kind": "title1",
       "maxW": 18160,
-      "text": "窗格卡片化 · 对话、摘要卡、逐个处理与变更",
+      "text": "Pane cards · chat, summary cards, one by one and changes",
       "w": 240,
       "x": 1520,
       "y": -300
@@ -535,7 +535,7 @@
     "rowDeskMore": {
       "kind": "title1",
       "maxW": 4480,
-      "text": "Desktop / Web 补充",
+      "text": "Desktop / Web supplement",
       "w": 240,
       "x": 0,
       "y": 3408
@@ -559,7 +559,7 @@
     "rowIOSStates": {
       "kind": "title1",
       "maxW": 3210,
-      "text": "iOS 异常状态",
+      "text": "iOS exception states",
       "w": 240,
       "x": 0,
       "y": 2204
@@ -575,7 +575,7 @@
     "rowComponents": {
       "kind": "title1",
       "maxW": 3920,
-      "text": "共享组件",
+      "text": "Shared components",
       "w": 240,
       "x": 1520,
       "y": -3900
@@ -583,7 +583,7 @@
     "rowBrand": {
       "kind": "title1",
       "maxW": 2960,
-      "text": "品牌",
+      "text": "Brand",
       "w": 240,
       "x": 5600,
       "y": -3900
@@ -655,5 +655,5 @@
     "IOSBotChat.dc.html"
   ],
   "pages": [],
-  "title": "Sigo 设计稿"
+  "title": "Sigo design boards"
 }

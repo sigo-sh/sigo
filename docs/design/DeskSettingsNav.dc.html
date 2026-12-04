@@ -2,9 +2,9 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>组件 · 设置导航</title>
+<title>Component · Settings nav</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/b22824e88fa099944804439196cc3ab9">
+<link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
 <body>
 <x-dc>
@@ -15,7 +15,7 @@
 body{margin:0}
 </style>
 </helmet>
-<nav aria-label="设置" class="{{themeClass}}" style="height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 0 8px; background: var(--surface-card-dim); color: var(--fg); font-family: var(--font-sans); font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased">
+<nav aria-label="Settings" class="{{themeClass}}" style="height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 0 8px; background: var(--surface-card-dim); color: var(--fg); font-family: var(--font-sans); font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased">
   <sc-for list="{{nav}}" as="n" hint-placeholder-count="5">
     <a href="{{n.href}}" aria-current="{{n.current}}" style="{{n.style}}">{{n.name}}</a>
   </sc-for>
@@ -27,8 +27,8 @@ class Component extends DCLogic {
     const theme = this.props.theme ?? 'dark';
     const page = this.props.page ?? 'appearance';
     const desktop = (this.props.platform ?? 'desktop') === 'desktop';
-    // 设置弹窗左栏的分区导航：标题「设置」和关闭按钮属于弹窗，不在组件里。
-    // 桌面有「通用」（core 选择只属于桌面）；Web 复用同一个设置弹窗，不显示「通用」（README · DeskAppearance / SIGO-94）
+    // Section nav for the left column of the settings dialog: the ‘Settings’ title and close button belong to the dialog, not the component.
+    // Desktop has ‘General’ (core selection is desktop-only); Web reuses the same settings dialog and does not show ‘General’ (README · DeskAppearance / SIGO-94)
     const item = (id, name, href) => {
       const on = id === page;
       return {
@@ -37,13 +37,13 @@ class Component extends DCLogic {
       };
     };
     const nav = [
-      item('general', '通用'),
-      item('appearance', '外观', 'DeskAppearance.dc.html'),
-      item('shortcuts', '快捷键'),
-      item('account', '账号与设备', 'DeskDevices.dc.html'),
-      item('plan', '套餐与用量', 'DeskPlanUsage.dc.html'),
-      item('notifications', '通知')
-    ].filter((n) => desktop || n.name !== '通用');
+      item('general', 'General'),
+      item('appearance', 'Appearance', 'DeskAppearance.dc.html'),
+      item('shortcuts', 'Shortcuts'),
+      item('account', 'Account and devices', 'DeskDevices.dc.html'),
+      item('plan', 'Plan and usage', 'DeskPlanUsage.dc.html'),
+      item('notifications', 'Notifications')
+    ].filter((n) => desktop || n.name !== 'General');
     return { themeClass: theme === 'light' ? 'sd-light' : 'sd-dark', nav };
   }
 }

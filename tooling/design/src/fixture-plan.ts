@@ -7,8 +7,8 @@ import type { BoardEntry } from "./manifest.ts";
 import { expectedShots, shotsDir } from "./shots.ts";
 
 /**
- * 一条记录的每组状态 × 主题展开成一行对照项。
- * `auto` 行按 Gallery 页自动截图并出并排图；`manual` 行给出取图的命令或 skill。
+ * Each state group × theme of a record expands into one comparison row.
+ * `auto` rows are captured automatically from the Gallery page and produce side-by-side images; `manual` rows give the command or skill to capture with.
  */
 export type FixturePlanRow = {
   entryIndex: number;
@@ -17,21 +17,21 @@ export type FixturePlanRow = {
   status: Status;
   state: Record<string, string>;
   theme: string;
-  /** 画板 PNG 的仓库相对路径；还没截时脚本会画占位。 */
+  /** Repo-relative path of the board PNG; the script draws a placeholder when it has not been captured yet. */
   boardShot: string;
   fixture: FixtureTarget;
   kind: "auto" | "manual";
-  /** Gallery 页地址；`auto` 行才有。 */
+  /** Gallery page URL; only `auto` rows have one. */
   url: string | undefined;
   selector: string | undefined;
-  /** 手动取图的做法，或自动行缺少条件时的原因。 */
+  /** How to capture manually, or the reason when an auto row lacks a condition. */
   note: string;
   command: string | undefined;
 };
 
 /**
- * Web Gallery 页里对应状态的那一块。manifest 只记页 id，具体选哪块由这里维护；
- * 选状态区块的演示区（`> div`），不带页面标题。新增 `gallery:` fixture 且页面结构或状态码不一致时补这一条。
+ * The block for the matching state on the Web Gallery page. The manifest only records the page id; which block is picked is maintained here;
+ * it selects the demo area of the state block (`> div`), without the page title. When adding a `gallery:` fixture whose page structure or state code does not match, add an entry here.
  */
 const GALLERY_SELECTORS: Record<string, (state: Record<string, string>) => string | undefined> = {
   "chat-thread": (state) =>
@@ -55,34 +55,35 @@ const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
 const stateText = (state: Record<string, string>) =>
   Object.entries(state)
     .map(([axis, value]) => `${axis}=${value}`)
-    .join("，") || "默认";
+    .join(", ") || "default";
 
 function manualNote(target: FixtureTarget): { note: string; command: string | undefined } {
   switch (target.kind) {
     case "mobile-gallery":
       return {
-        note: `mobile Gallery（sigo://dev/gallery）打开组件 ${target.component}，深浅主题各截一张`,
-        command: "按 verify-mobile skill 启动模拟器并打开 sigo://dev/gallery",
+        note: `Open component ${target.component} in the mobile Gallery (sigo://dev/gallery), capturing one image each for light and dark themes`,
+        command:
+          "Follow the verify-mobile skill to start the simulator and open sigo://dev/gallery",
       };
     case "e2e":
       return {
-        note: `Playwright 用例「${target.title}」跑通后截图`,
+        note: `Take a screenshot after Playwright case "${target.title}" passes`,
         command: `pnpm exec playwright test --config tooling/tests/playwright.config.ts ${shellQuote(target.spec)} -g ${shellQuote(target.title)}`,
       };
     case "manual":
       return {
-        note: `按 .agents/skills/${target.skill}/SKILL.md 实测截图`,
-        command: `打开 .agents/skills/${target.skill}/SKILL.md`,
+        note: `Capture a live screenshot following .agents/skills/${target.skill}/SKILL.md`,
+        command: `Open .agents/skills/${target.skill}/SKILL.md`,
       };
     case "gallery":
       return {
-        note: `Gallery 页 ${target.id} 需要先启动 Gallery 服务器（--gallery-origin）`,
+        note: `Gallery page ${target.id} needs the Gallery server started first (--gallery-origin)`,
         command: `pnpm exec vite build --config apps/web/vite.gallery.config.ts`,
       };
   }
 }
 
-/** 按 manifest 把受影响记录展开成对照清单；只收 implemented / partial 且有 fixture 的记录。 */
+/** Expands the affected records from the manifest into a comparison checklist; only records that are implemented / partial and have a fixture are included. */
 export function planFixtures(
   boards: Board[],
   entries: BoardEntry[],
@@ -136,7 +137,7 @@ export function planFixtures(
             kind: "manual",
             url: undefined,
             selector: undefined,
-            note: `Gallery 页 ${target.id} 没有登记状态选择器，无法自动截取这一块`,
+            note: `Gallery page ${target.id} has no registered state selector, so this block cannot be captured automatically`,
             command: undefined,
           });
           continue;
@@ -154,7 +155,7 @@ export function planFixtures(
           kind: "auto",
           url: `${origin}/gallery.html?entry=${target.id}&theme=${galleryTheme}`,
           selector,
-          note: `${stateText(shot.state)}（${shot.theme}）`,
+          note: `${stateText(shot.state)} (${shot.theme})`,
           command: undefined,
         });
         continue;
@@ -180,7 +181,7 @@ export function planFixtures(
   return rows;
 }
 
-/** fixture 已在 design:check 校验；这里只读前缀，解析失败的行由调用方跳过。 */
+/** The fixture is already validated by design:check; here only the prefix is read, and rows that fail to parse are skipped by the caller. */
 export const compareOutput = (outDir: string, row: FixturePlanRow) =>
   join(
     outDir,

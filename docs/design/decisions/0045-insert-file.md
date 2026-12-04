@@ -5,28 +5,28 @@ group: 窗格卡片（2026-12-03 定）
 date: 2026-12-03
 ---
 
-# 0045 插入文件：送到终端所在机器并插入路径
+# 0045 Insert file: send to the terminal's machine and insert the path
 
-## 背景
+## Background
 
-用户跨设备接续时，需要把手边的日志或复现文件交给远端 Agent（SIGO-281）。图片粘贴已有一条到目标机的传输链路（ADR-0027），core 也提供了 `hc put`。
+When users continue work across devices, they need to hand logs or reproduction files at hand to a remote Agent (SIGO-281). Image paste already has a transfer path to the target machine (ADR-0027), and core provides `hc put`.
 
-## 决定
+## Decision
 
-- 首版只做桌面和 Web，单文件，只传进目标机。入口有三个：窗格菜单「插入文件…」`⌘⇧O`、命令面板里的同名命令、把文件拖进窗格。
-- 拖进窗格时，整格显示 accent 虚线框，写明目标机器，并说明「不会自动回车」。
-- 进度和结果显示在窗格顶部的反馈条：上传中（进度和取消）、已插入路径、失败（原因和重新选择）、结果未知（建议先看命令行）。上传期间终端照常可用。
-- 文件完整落盘后只插入一次路径，不自动回车。目标绑定、授权、取消、回执和清理都沿用 ADR-0027。
-- 手机端、批量传输和下载以后另做。
+- The first version covers desktop and Web only, with single files, transferred only to the target machine. There are three entry points: "Insert file…" `⌘⇧O` in the pane menu, a command of the same name in the command palette, and dragging a file into the pane.
+- When a file is dragged into a pane, the whole pane shows an accent dashed frame that names the target machine and notes "will not press Enter automatically".
+- Progress and results show in a feedback bar at the top of the pane: uploading (with progress and cancel), path inserted, failed (with the reason and a reselect option), or result unknown (suggest checking the command line first). The terminal stays usable during upload.
+- After the file is fully written to disk, the path is inserted once, without pressing Enter automatically. Target binding, authorization, cancellation, receipts, and cleanup all follow ADR-0027.
+- Phone support, batch transfer, and download will be done later.
 
-## 理由
+## Rationale
 
-复用现有的图片传输链路和反馈区，用户不用学新的交互。只插入路径、不自动提交，和粘贴的语义一致。
+Reusing the existing image transfer path and feedback area means users don't have to learn a new interaction. Inserting only the path and not auto-submitting matches the semantics of paste.
 
-## 被替代的旧决定
+## Superseded old decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无。画板：MainInsertFile。
+Pending check: none yet. Board: MainInsertFile.

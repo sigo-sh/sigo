@@ -7,7 +7,7 @@ component: apps/web/src/features/workbench/terminal-observer.tsx#TerminalObserve
 
 ## 结构
 
-终端卡片的主体是一块内嵌的终端底（四周留 6、圆角 10 `radius-container`、`surface-terminal` 底，与 PaneCard 一致，决策 0055），里面放一个原生滚动区域，历史和当前屏幕共用同一纵向空间，只绘制一屏 canvas。默认采用设定字号，超出部分可平移。「完整画面」固定按下时的适配比例，可再次按下以重新适配，或选「原字号」恢复。显示操作是胶囊按钮（`surface-float` 底加 `elevation-rest` 与 0.5px `line-hair` 细环），覆盖在右下方，不改变可用高度。规则见设计决策 0040。
+终端卡片的主体贴边铺满卡片（`surface-terminal` 底，由 PaneCard 的 `radius-panel` 裁切，决策 0055），里面放一个原生滚动区域，历史和当前屏幕共用同一纵向空间，只绘制一屏 canvas。默认采用设定字号，超出部分可平移。「完整画面」固定按下时的适配比例，可再次按下以重新适配，或选「原字号」恢复。显示操作是胶囊按钮（`surface-float` 底加 `elevation-rest` 与 0.5px `line-hair` 细环），覆盖在右下方，不改变可用高度。规则见设计决策 0040。
 
 ## 持有端的历史定位
 
@@ -39,7 +39,7 @@ Desktop / Web 复用同一实现；原生手机终端不在本次范围。
 - `surface-float`：操作底色。
 - `elevation-rest`：操作阴影。
 - `line-hair`：操作细环。
-- `radius-container`：内嵌终端底圆角。
+- `radius-panel`：经 PaneCard 裁切的外圆角。
 
 操作使用现有 Button 的 small / secondary 规格（Button 已是胶囊形）。
 

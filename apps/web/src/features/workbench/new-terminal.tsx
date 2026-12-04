@@ -465,7 +465,7 @@ export function NewTerminalDialog({
                     role="radio"
                     aria-checked={checked === preset.id}
                     onClick={() => setCommand(preset.command)}
-                    className="flex h-13 min-w-0 cursor-pointer flex-col items-start justify-center gap-0.5 rounded-control border border-line-input bg-surface-card px-2.5 text-left text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none aria-checked:border-accent aria-checked:bg-accent-dim"
+                    className="flex h-13 min-w-0 cursor-pointer flex-col items-start justify-center gap-0.5 rounded-card border border-line-input bg-surface-card px-2.5 text-left text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none aria-checked:border-accent aria-checked:bg-accent-dim"
                   >
                     <span className="max-w-full truncate font-medium">{preset.label}</span>
                     <span className="text-label text-fg-subtle">

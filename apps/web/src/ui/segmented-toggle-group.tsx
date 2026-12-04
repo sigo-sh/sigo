@@ -12,7 +12,7 @@ type SegmentSize = "xs" | "sm";
 
 const SegmentSizeContext = createContext<SegmentSize>("xs");
 
-const WELL = "rounded-full bg-fill-regular p-0.5";
+const WELL = "rounded-capsule bg-fill-regular p-0.5";
 
 // 滑块：web 的 surface-float 即 surface-popover（浅色白、深色抬起一档），细环取 elevation-rest。
 const THUMB =
@@ -20,12 +20,12 @@ const THUMB =
 
 const ITEM: Record<SegmentSize, string> = {
   xs: cn(
-    "h-4.5 min-w-5.5 rounded-full px-2 py-0 text-label leading-4 font-normal text-fg-muted",
+    "h-4.5 min-w-5.5 rounded-capsule px-2 py-0 text-label leading-4 font-normal text-fg-muted",
     THUMB,
     "data-[state=on]:font-medium",
   ),
   sm: cn(
-    "h-6.5 rounded-full px-3.5 py-0 text-body-sm font-normal text-fg-muted",
+    "h-6.5 rounded-capsule px-3.5 py-0 text-body-sm font-normal text-fg-muted",
     THUMB,
     "data-[state=on]:font-semibold",
   ),

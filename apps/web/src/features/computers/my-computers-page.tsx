@@ -46,7 +46,7 @@ function EnvironmentRow({ environment, now }: { environment: Environment; now: n
   const { status, meta } = describe(environment, now);
   const content = (
     <>
-      <span className="grid size-9 flex-none place-items-center rounded-container bg-fill-regular text-fg-muted">
+      <span className="grid size-9 flex-none place-items-center rounded-tile bg-fill-regular text-fg-muted">
         <LaptopIcon size={18} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -55,7 +55,7 @@ function EnvironmentRow({ environment, now }: { environment: Environment; now: n
           <span
             aria-hidden="true"
             className={cn(
-              "size-1.75 flex-none rounded-full",
+              "size-1.75 flex-none rounded-capsule",
               environment.online ? "bg-status-done" : "border border-status-idle",
             )}
           />
@@ -107,14 +107,14 @@ function EnvironmentList({ service }: { service: URL }) {
       {list.length === 0 ? (
         <section
           aria-label="电脑列表"
-          className="rounded-container border border-line px-4.5 py-8 text-center text-fg-muted"
+          className="rounded-card border border-line px-4.5 py-8 text-center text-fg-muted"
         >
           还没有电脑挂到这个账号。
         </section>
       ) : (
         <ul
           aria-label="电脑列表"
-          className="m-0 flex list-none flex-col overflow-hidden rounded-container border border-line p-0"
+          className="m-0 flex list-none flex-col overflow-hidden rounded-card border border-line p-0"
         >
           {list.map((environment) => (
             <EnvironmentRow

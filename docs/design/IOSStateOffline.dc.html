@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Sigo iOS 机器离线</title>
+<title>Sigo iOS Machine offline</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -24,26 +24,26 @@ a{color:var(--accent)}a:hover{opacity:.8}
   <div role="status" style="margin: 0 16px; padding: 14px 16px; border-radius: 22px; background: var(--surface-card); display: flex; gap: 12px; align-items: flex-start">
     <span style="width: 10px; height: 10px; margin-top: 5px; flex: none; border-radius: 999px; border: 2px solid var(--fg-offline); box-sizing: border-box"></span>
     <span style="flex: 1; display: flex; flex-direction: column; gap: 3px">
-      <span style="font-size: 15px; font-weight: 600">vps-tokyo 连不上</span>
-      <span style="font-size: 13px; line-height: 18px; color: var(--fg-muted)">3 分钟前最后在线。恢复连接后，Inbox 会自动更新。</span>
+      <span style="font-size: 15px; font-weight: 600">vps-tokyo unreachable</span>
+      <span style="font-size: 13px; line-height: 18px; color: var(--fg-muted)">Last online 3 min ago. Inbox updates automatically once reconnected.</span>
     </span>
-    <button type="button" style="height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--fill-key); color: var(--accent); font: inherit; font-size: 15px; font-weight: 600">重试</button>
+    <button type="button" style="height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--fill-key); color: var(--accent); font: inherit; font-size: 15px; font-weight: 600">Retry</button>
   </div>
 
   <section style="display: flex; flex-direction: column; padding-top: 8px">
     <div style="padding: 14px 20px 4px; display: flex; align-items: baseline; gap: 6px">
-      <span style="font-size: 15px; font-weight: 600">等你处理</span>
+      <span style="font-size: 15px; font-weight: 600">Needs you</span>
       <span style="font-size: 15px; color: var(--fg-subtle)">1</span>
     </div>
     <a href="IOSTerminal.dc.html" style="display: flex; gap: 12px; padding-left: 20px; text-decoration: none; color: var(--fg)">
       <span style="padding-top: 12px"><span style="width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 16px; font-weight: 600; background: var(--tile-1); color: var(--fg-on-tile-1)">H</span></span>
       <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 10px 16px 10px 0; border-bottom: 0.5px solid var(--line-hair)">
         <span style="display: flex; align-items: center; gap: 6px">
-          <span style="flex: 1; font-size: 17px; line-height: 22px; font-weight: 600">SIGO-13 收尾</span>
+          <span style="flex: 1; font-size: 17px; line-height: 22px; font-weight: 600">SIGO-13 wrap-up</span>
           <span style="width: 8px; height: 8px; border-radius: 999px; background: var(--status-attention)"></span>
           <span style="font-size: 15px; color: var(--fg-subtle)">4m</span>
         </span>
-        <span style="font-size: 15px; line-height: 20px">把 Android 只读、接管、输入记为未验证项，并推进 done 吗？</span>
+        <span style="font-size: 15px; line-height: 20px">Mark Android read-only, take control and input as unverified, and move to done?</span>
         <span style="font-size: 13px; line-height: 18px; color: var(--fg-subtle)">sigo · sigo-13 · MacBook Pro</span>
       </span>
     </a>
@@ -51,7 +51,7 @@ a{color:var(--accent)}a:hover{opacity:.8}
 
   <section style="display: flex; flex-direction: column">
     <div style="padding: 18px 20px 4px; display: flex; align-items: baseline; gap: 6px">
-      <span style="font-size: 15px; font-weight: 600; color: var(--fg-muted)">vps-tokyo · 失联前的状态</span>
+      <span style="font-size: 15px; font-weight: 600; color: var(--fg-muted)">vps-tokyo · last known state</span>
     </div>
     <sc-for list="{{offline}}" as="a" hint-placeholder-count="2">
       <div style="display: flex; gap: 12px; padding-left: 20px; text-decoration: none; color: var(--fg-muted)">
@@ -64,10 +64,10 @@ a{color:var(--accent)}a:hover{opacity:.8}
         </span>
       </div>
     </sc-for>
-    <p style="margin: 10px 20px 0 68px; font-size: 13px; line-height: 18px; color: var(--fg-subtle)">恢复连接后可打开终端并操作。</p>
+    <p style="margin: 10px 20px 0 68px; font-size: 13px; line-height: 18px; color: var(--fg-subtle)">Open the terminal and take action once reconnected.</p>
   </section>
 
-  <nav aria-label="主导航" style="position: absolute; left: 0; right: 0; bottom: 30px; display: flex; gap: 12px; align-items: center; justify-content: center; padding: 0 16px">
+  <nav aria-label="Main navigation" style="position: absolute; left: 0; right: 0; bottom: 30px; display: flex; gap: 12px; align-items: center; justify-content: center; padding: 0 16px">
     <div style="height: 62px; display: flex; align-items: center; padding: 4px; border-radius: 999px; border: 0.5px solid var(--line-glass); background: var(--surface-glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--line-glass-highlight), 0 8px 30px rgba(0,0,0,.25); box-sizing: border-box">
       <a href="#" aria-current="page" style="width: 104px; height: 54px; border-radius: 999px; background: var(--fill-key); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-decoration: none; color: var(--accent); font-size: 10px; font-weight: 600">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 13.5l2.6-7.2A2 2 0 0 1 8 5h8a2 2 0 0 1 1.9 1.3l2.6 7.2V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z"></path><path d="M3.5 13.5H8l1.5 2.5h5l1.5-2.5h4.5"></path></svg>
@@ -86,8 +86,8 @@ class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
     const offline = [
-      { title: '指标接口', meta: '进行中 · service-api · metrics' },
-      { title: '日志轮转脚本', meta: '空闲 · ops-scripts' }
+      { title: 'Metrics API', meta: 'running · service-api · metrics' },
+      { title: 'Log rotation script', meta: 'idle · ops-scripts' }
     ];
     return { themeClass: theme === 'light' ? 't-light' : 't-dark', offline };
   }

@@ -360,7 +360,7 @@ function ContextMenuGallery() {
         <ContextMenuTrigger asChild>
           <div
             data-gallery-trigger
-            className="grid h-24 w-60 place-items-center rounded-container border border-dashed border-line text-fg-muted"
+            className="grid h-24 w-60 place-items-center rounded-card border border-dashed border-line text-fg-muted"
           >
             在这里右键
           </div>
@@ -422,10 +422,7 @@ function PortalContainerGallery() {
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   return (
     <GalleryState title="浮层挂到指定容器">
-      <div
-        ref={setContainer}
-        className="relative h-48 w-96 rounded-container border border-line p-3"
-      >
+      <div ref={setContainer} className="relative h-48 w-96 rounded-card border border-line p-3">
         <PortalContainerProvider container={container}>
           {container && (
             <Popover open>

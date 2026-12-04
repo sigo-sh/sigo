@@ -5,24 +5,24 @@ group: 窗格卡片（2026-11-27 定）
 date: 2026-11
 ---
 
-# 0026 卡片主体内边距
+# 0026 Card body padding
 
-## 背景
+## Context
 
-Sigo 定位为 ADE，每个窗格是一个 agent 会话对象（2026-11-27 定）。所以 Desktop / Web 的窗格从 1px 细线网格改成卡片。画板是 [MainCards](../MainCards.dc.html)（深色，焦点在等你处理的卡片上）和 [MainCardsLight](../MainCardsLight.dc.html)（浅色，焦点在 zsh 卡片上）。原来的细线网格画板 Main 已删除。
+Sigo positions itself as an ADE, where each pane is an agent session object (decided 2026-11-27). So Desktop / Web panes changed from a 1px hairline grid to cards. The boards are [MainCards](../MainCards.dc.html) (dark, focus on the card waiting for you) and [MainCardsLight](../MainCardsLight.dc.html) (light, focus on the zsh card). The original hairline-grid board Main has been deleted.
 
-## 决定
+## Decision
 
-**卡片主体**：内边距取字符格宽高的整数倍，给 TUI 自己画的边框留位置，避免和卡片圆角、描边挤在一起。
+**Card body**: padding is an integer multiple of the character cell width and height, leaving room for borders drawn by the TUI itself, so they do not crowd the card's corner radius and outline.
 
-## 理由
+## Rationale
 
-原 README 未单列理由。
+The original README did not list a rationale separately.
 
-## 被替代的旧决定
+## Superseded decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending checks: no automated check yet; relies on design review.

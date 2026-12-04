@@ -44,9 +44,9 @@ function InputOTPSlot({
       data-slot="input-otp-slot"
       data-active={isActive}
       className={cn(
-        "relative flex h-9 w-9 items-center justify-center border-y border-r border-line-input text-body shadow-xs transition-all outline-none first:rounded-l-control first:border-l last:rounded-r-control aria-invalid:border-danger data-[active=true]:z-10 data-[active=true]:border-line-focus data-[active=true]:ring-[3px] data-[active=true]:ring-line-focus/50 data-[active=true]:aria-invalid:border-danger data-[active=true]:aria-invalid:ring-danger/20 dark:bg-line-input/30 dark:data-[active=true]:aria-invalid:ring-danger/40",
+        "relative flex h-9 w-9 items-center justify-center border-y border-r border-line-input text-body shadow-xs transition-all outline-none first:rounded-l-tile first:border-l last:rounded-r-tile aria-invalid:border-danger data-[active=true]:z-10 data-[active=true]:border-line-focus data-[active=true]:ring-[3px] data-[active=true]:ring-line-focus/50 data-[active=true]:aria-invalid:border-danger data-[active=true]:aria-invalid:ring-danger/20 dark:bg-line-input/30 dark:data-[active=true]:aria-invalid:ring-danger/40",
         variant === "separated" &&
-          "rounded-control border-l first:rounded-control last:rounded-control data-[active=true]:ring-0",
+          "rounded-tile border-l first:rounded-tile last:rounded-tile data-[active=true]:ring-0",
         className,
       )}
       {...props}

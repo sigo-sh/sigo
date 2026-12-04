@@ -1,102 +1,101 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# Desktop · 工作台 · 摘要卡（MainOverview）
+# Desktop · Workbench · Summary cards (MainOverview)
 
-- 源码：[MainOverview.dc.html](../MainOverview.dc.html)
-- 源码哈希：`sha256:0c92be9678ead15a`
-- 页面标题：Sigo 工作台 · 摘要卡
-- 分组：Desktop / Web
-- 预览尺寸：1440 × 900
-- 主题：dark / light
+- Source: [MainOverview.dc.html](../MainOverview.dc.html)
+- Source hash: `sha256:2df6e5c40cec3a60`
+- Page title: Sigo Workbench · Summary cards
+- Group: Desktop / Web
+- Preview size: 1440 × 900
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
-| `mode` | 枚举 | auto / overview | "auto" |
+| `theme` | enum | dark / light | "dark" |
+| `mode` | enum | auto / overview | "auto" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | mode=auto / overview | desktop | not-started | 0 |
 | mode=auto / overview | web | not-started | 0 |
 
-状态截图（运行 `pnpm design:render MainOverview` 生成到 `docs/design/export/MainOverview/`，2×，不提交）：
+State screenshots (run `pnpm design:render MainOverview` into `docs/design/export/MainOverview/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
 | mode=auto | dark | `MainOverview/mode-auto.dark.png` |
 | mode=auto | light | `MainOverview/mode-auto.light.png` |
 | mode=overview | dark | `MainOverview/mode-overview.dark.png` |
 | mode=overview | light | `MainOverview/mode-overview.light.png` |
 
-## 共享组件
+## Shared components
 
-- **DeskShell**（theme={{theme}}，focus=claude，panes={{panes}}，grid={{grid}}，viewer=）
+- **DeskShell** (theme={{theme}}, focus=claude, panes={{panes}}, grid={{grid}}, viewer=)
 
 ## Token
 
-`--elevation-lift`、`--fg`、`--fg-muted`、`--fill-regular`、`--font-sans`、`--line-hair`、`--status-attention`、`--surface-float`
+`--elevation-lift`, `--fg`, `--fg-muted`, `--fill-regular`, `--font-sans`, `--line-hair`, `--radius-capsule`, `--status-attention`, `--surface-float`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- 组件 **DeskShell**
-- 若 `{{isOverview}}`
+- component **DeskShell**
+- if `{{isOverview}}`
   - div role=“status”
-    - “概览”
-    - “9 个终端 ·”
-    - “2 个等你处理”
+    - “Overview”
+    - “9 terminals ·”
+    - “2 need you”
     - kbd “⌘−”
-    - “或”
+    - “or”
     - kbd “esc”
-    - “回到工作台”
+    - “Back to workbench”
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-- “概览”
-- “9 个终端 ·”
-- “2 个等你处理”
+- “Overview”
+- “9 terminals ·”
+- “2 need you”
 - “⌘−”
-- “或”
+- “or”
 - “esc”
-- “回到工作台”
+- “Back to workbench”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-- “电脑卡顿排查”
-- “读取 powermetrics 需要 sudo 权限，要我继续吗？”
-- “等你回复 · 12 分钟”
-- “审查 MR 769”
-- “正在看 src/auth/session.ts 的过期判断，已经发现 2 处可疑写法。”
-- “进行中 · 6 分钟”
-- “指标接口”
-- “go test ./metrics/... 通过，正在给 /v1/metrics 补分页参数。”
-- “进行中 · 23 分钟”
-- “跑 e2e 回归”
-- “24 个用例跑完 19 个，takeover 那组还在等 core 启动。”
-- “进行中 · 2 分钟”
+- “Machine lag investigation”
+- “Reading powermetrics needs sudo permission, continue?”
+- “Waiting for you · 12 min”
+- “Review MR 769”
+- “Checking expiry logic in src/auth/session.ts, found 2 suspicious spots.”
+- “Working · 6 min”
+- “Metrics API”
+- “go test ./metrics/... passed, adding pagination params to /v1/metrics.”
+- “Working · 23 min”
+- “Run e2e regression”
+- “Working · 2 min”
 - “pnpm dev:web”
 - “hmr update /src/ui/sidebar.tsx”
-- “空闲 · 1 小时”
+- “Idle · 1 hr”
 - “pnpm test:e2e”
-- “已退出 · 代码 1”
-- “SIGO-13 收尾”
-- “把它们记为「未验证项」并推进 done 吗？”
-- “等你回复 · 4 分钟”
+- “Exited · code 1”
+- “SIGO-13 wrap-up”
+- “Record them as "unverified" and move to done?”
+- “Waiting for you · 4 min”
 - “claude · sigo-13 · feat/sigo-13”
-- “对比接口文档”
-- “文档和实现有 3 处字段名不一致，已列在 notes/api-diff.md。”
-- “完成 · 5 分钟”
-- “审查 MR 770”
-- “在跑 pnpm typecheck，等结果再看 diff。”
-- “进行中 · 1 分钟”
+- “Compare API docs”
+- “Docs and implementation have 3 mismatched field names, listed in notes/api-diff.md.”
+- “Done · 5 min”
+- “Review MR 770”
+- “Running pnpm typecheck; will check the diff after the result.”
+- “Working · 1 min”
 - “repeat(3, minmax(0, 1fr))”
 - “minmax(0, 1.3fr) repeat(2, minmax(0, 1fr))”

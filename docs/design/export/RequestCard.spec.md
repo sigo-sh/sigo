@@ -1,105 +1,98 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# 组件 · RequestCard 请求卡片（RequestCard）
+# Component · RequestCard request card (RequestCard)
 
-- 源码：[RequestCard.dc.html](../RequestCard.dc.html)
-- 源码哈希：`sha256:c2e7df0e850c730e`
-- 页面标题：组件 · 请求卡片
-- 分组：共享组件
-- 预览尺寸：560 × 200
-- 主题：dark / light
+- Source: [RequestCard.dc.html](../RequestCard.dc.html)
+- Source hash: `sha256:6a9e0a0f294a238f`
+- Page title: Component · Request card
+- Group: Shared components
+- Preview size: 560 × 300
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `platform` | 枚举 | desk / ios | "desk" |
-| `theme` | 枚举 | dark / light | "dark" |
-| `requestMode` | 枚举 | keys / options | "keys" |
-| `waited` | 数据 | — | — |
-| `question` | 数据 | — | — |
-| `more` | 数据 | — | — |
-| `options` | 数据 | — | — |
-| `onTerminal` | 数据 | — | — |
+| `platform` | enum | desk / ios | "desk" |
+| `theme` | enum | dark / light | "dark" |
+| `requestMode` | enum | options / terminal | "options" |
+| `waited` | data | — | — |
+| `question` | data | — | — |
+| `more` | data | — | — |
+| `options` | data | — | — |
+| `onTerminal` | data | — | — |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
-| platform=desk，requestMode=keys / options | desktop | implemented | 1 |
-| platform=ios，requestMode=keys / options | ios | implemented | 0 |
+| platform=desk, requestMode=options / terminal | desktop | implemented | 2 |
+| platform=ios, requestMode=options / terminal | ios | implemented | 1 |
 
-状态截图（运行 `pnpm design:render RequestCard` 生成到 `docs/design/export/RequestCard/`，2×，不提交）：
+State screenshots (run `pnpm design:render RequestCard` into `docs/design/export/RequestCard/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| platform=desk，requestMode=keys | dark | `RequestCard/platform-desk__requestMode-keys.dark.png` |
-| platform=desk，requestMode=keys | light | `RequestCard/platform-desk__requestMode-keys.light.png` |
-| platform=desk，requestMode=options | dark | `RequestCard/platform-desk__requestMode-options.dark.png` |
-| platform=desk，requestMode=options | light | `RequestCard/platform-desk__requestMode-options.light.png` |
-| platform=ios，requestMode=keys | dark | `RequestCard/platform-ios__requestMode-keys.dark.png` |
-| platform=ios，requestMode=keys | light | `RequestCard/platform-ios__requestMode-keys.light.png` |
-| platform=ios，requestMode=options | dark | `RequestCard/platform-ios__requestMode-options.dark.png` |
-| platform=ios，requestMode=options | light | `RequestCard/platform-ios__requestMode-options.light.png` |
+| platform=desk, requestMode=options | dark | `RequestCard/platform-desk__requestMode-options.dark.png` |
+| platform=desk, requestMode=options | light | `RequestCard/platform-desk__requestMode-options.light.png` |
+| platform=desk, requestMode=terminal | dark | `RequestCard/platform-desk__requestMode-terminal.dark.png` |
+| platform=desk, requestMode=terminal | light | `RequestCard/platform-desk__requestMode-terminal.light.png` |
+| platform=ios, requestMode=options | dark | `RequestCard/platform-ios__requestMode-options.dark.png` |
+| platform=ios, requestMode=options | light | `RequestCard/platform-ios__requestMode-options.light.png` |
+| platform=ios, requestMode=terminal | dark | `RequestCard/platform-ios__requestMode-terminal.dark.png` |
+| platform=ios, requestMode=terminal | light | `RequestCard/platform-ios__requestMode-terminal.light.png` |
 
-## 共享组件
+## Shared components
 
-不引用共享组件。
+Does not reference shared components.
 
 ## Token
 
-`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fill-key`、`--fill-regular`、`--font-mono`、`--font-sans`、`--line-hair`、`--radius-group`、`--status-attention`、`--status-attention-dim`、`--status-attention-ring`、`--surface-float`
+`--accent`, `--elevation-rest`, `--fg`, `--fg-muted`, `--fg-subtle`, `--fill-key`, `--fill-regular`, `--font-mono`, `--font-sans`, `--line-hair`, `--radius-capsule`, `--radius-card`, `--status-attention`, `--status-attention-dim`, `--status-attention-ring`, `--surface-float`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- section aria-label=“等你回复”
+- section aria-label=“Awaiting your reply”
   - svg
   - “{{waited}}”
-  - 若 `{{isDesk}}`
+  - if `{{isDesk}}`
     - “{{more}}”
     - kbd “⌘J”
-  - 若 `{{isIos}}`
+  - if `{{isIos}}`
     - a → IOSInbox “{{more}}”
   - p “{{question}}”
-  - 若 `{{isKeys}}`
-    - 逐项 `{{keys}}` 为 `k`
-      - button aria-label=“{{k.label}}” type=“button” “{{k.glyph}}”
-    - 若 `{{isDesk}}` “按键直接送到终端”
-    - 若 `{{isDesk}}`
-      - button type=“button” “在终端中处理”
-    - 若 `{{isIos}}`
-      - a → IOSTerminal “在终端处理”
-  - 若 `{{isOptions}}`
-    - 逐项 `{{options}}` 为 `o`
-      - button type=“button”
-        - “{{o.key}}”
-        - “{{o.text}}”
+  - if `{{isOptions}}`
+    - div role=“group” aria-label=“Options”
+      - each `{{options}}` as `o`
+        - button aria-label=“{{o.label}}” type=“button”
+          - “{{o.key}}”
+          - “{{o.text}}”
+  - if `{{isTerminal}}`
+    - p “The options are in the terminal; check them there, then come back”
+  - if `{{isDesk}}`
+    - button type=“button” “Handle in terminal”
+  - if `{{isIos}}`
+    - a → IOSTerminal “Handle in terminal”
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-- “等你回复”
+- “Awaiting your reply”
 - “⌘J”
-- “按键直接送到终端”
-- “在终端中处理”
-- “在终端处理”
+- “Options”
+- “The options are in the terminal; check them there, then come back”
+- “Handle in terminal”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-- “发送按键 1”
-- “发送按键 2”
-- “发送按键 3”
-- “发送回车”
-- “发送 esc”
-- “记为未验证，推进 done”
-- “先等我在 Android 上测完”
-- “其他回复…”
-- “等你回复 · 4 分钟”
-- “把它们记为「未验证项」并推进 done 吗？”
-- “还有 1 个”
-- “还有 1 个在等你”
+- “Mark as unverified, advance to done”
+- “Wait for me to finish testing on Android”
+- “Other reply…”
+- “Pick”
+- “Awaiting your reply · 4 min”
+- “Mark them as "unverified items" and advance to done?”

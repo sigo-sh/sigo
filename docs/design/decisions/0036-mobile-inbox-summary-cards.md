@@ -5,27 +5,27 @@ group: ADE 体验（2026-11-27 定）
 date: 2026-11-27
 ---
 
-# 0036 移动端 Inbox 每行是摘要卡
+# 0036 Mobile Inbox: each row is a summary card
 
-## 背景
+## Background
 
-设计准则要求 Mobile 结合卡片风格。iOS / Android Inbox 还是第一版列表；回复要长按展开快速回复（[0013](./0013-quick-reply.md)）。
+The design guidelines require Mobile to follow the card style. The iOS / Android Inbox is still a v1 list, and replying requires a long press to expand quick reply ([0013](./0013-quick-reply.md)).
 
-## 决定
+## Decision
 
-- iOS / Android Inbox 每行换成摘要卡，字段与桌面摘要卡（[0035](./0035-summary-card.md)）一致：状态、标题、最后一句话或问题文本、耗时、worktree。
-- 等你处理的摘要卡直接带回复按键 `1`–`3`、`⏎`、`esc`，不高亮任何选项；问题文本就在按键上方。
-- 长按保留，展开看终端末尾几行（原快速回复的画面）。
-- 卡片详情顶部分段控件为 `终端 | 对话 | 变更`（变更见 [0038](./0038-changes-view.md)）。
+- Each iOS / Android Inbox row becomes a summary card. Its fields match the desktop summary card ([0035](./0035-summary-card.md)): status, title, last line or question text, elapsed time, and worktree.
+- ~~Summary cards waiting on you carry reply keys `1`–`3`, `⏎`, `esc` directly and highlight no option; the question text sits just above the keys.~~ Replaced by [0057](./0057-mobile-inbox-cards-match-desktop.md): cards carry no keys, and replies happen in the detail view.
+- The long press is kept and expands to show the last few lines of terminal output (the original quick-reply view).
+- The segmented control at the top of card details is `终端 | 对话 | 变更` (changes see [0038](./0038-changes-view.md)).
 
-## 理由
+## Rationale
 
-问题文本和按键在同一张卡片上，回复不再多一步。按键仍点在能看到问题的地方，符合 [0014](./0014-swipe-harmless-actions-only.md)。
+The question text and the keys sit on the same card, so a reply no longer takes an extra step. The keys remain where the visible question is, which fits [0014](./0014-swipe-harmless-actions-only.md).
 
-## 被替代的旧决定
+## Superseded old decisions
 
-[0013](./0013-quick-reply.md) 中「Inbox 长按才能发送按键」：Inbox 里等你处理的卡片改为直接带按键，长按只用来看终端末尾。锁屏通知展开回复不变。
+In [0013](./0013-quick-reply.md), "in Inbox, keys can only be sent by long-press": cards in Inbox that are waiting on you now carry keys directly, and the long press is used only to see the end of the terminal output. Expanded reply from lock-screen notifications is unchanged.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending check: no automated check yet; relies on design review.

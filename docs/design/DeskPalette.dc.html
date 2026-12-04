@@ -2,9 +2,9 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Sigo 命令面板</title>
+<title>Sigo · Command palette</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/b22824e88fa099944804439196cc3ab9">
+<link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
 <body>
 <x-dc>
@@ -21,14 +21,14 @@ body{margin:0}
   </div>
   <div aria-hidden="true" style="position: absolute; inset: 0; background: var(--fill-scrim)"></div>
 
-  <div role="dialog" aria-label="命令面板" style="position: absolute; left: 50%; top: 120px; width: min(680px, calc(100% - 32px)); transform: translateX(-50%); border-radius: var(--radius-panel); background: var(--surface-popover); box-shadow: var(--elevation-modal), 0 0 0 .5px var(--line-hair); overflow: hidden">
+  <div role="dialog" aria-label="Command palette" style="position: absolute; left: 50%; top: 120px; width: min(680px, calc(100% - 32px)); transform: translateX(-50%); border-radius: var(--radius-panel); background: var(--surface-popover); box-shadow: var(--elevation-modal), 0 0 0 .5px var(--line-hair); overflow: hidden">
     <div style="height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 20px; border-bottom: .5px solid var(--line-hair)">
       <svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="var(--fg-subtle)" stroke-width="1.5" aria-hidden="true" style="flex: none"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5L14 14"></path></svg>
-      <label for="cmd" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">搜索终端、Space 或命令</label>
+      <label for="cmd" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Search terminals, Spaces or commands</label>
       <input id="cmd" type="text" value="herd" style="flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 20px; line-height: 26px; outline: none">
-      <span style="height: 24px; display: flex; align-items: center; padding: 0 10px; border-radius: 999px; background: var(--fill-regular); color: var(--fg-muted); font-size: 12px; flex: none">全部机器</span>
+      <span style="height: 24px; display: flex; align-items: center; padding: 0 10px; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg-muted); font-size: 12px; flex: none">All machines</span>
     </div>
-    <div role="listbox" aria-label="结果" style="padding: 6px 8px 8px; display: flex; flex-direction: column">
+    <div role="listbox" aria-label="Results" style="padding: 6px 8px 8px; display: flex; flex-direction: column">
       <sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
         <div style="padding: 10px 12px 4px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--fg-subtle)">{{g.label}}</div>
         <sc-for list="{{g.rows}}" as="r" hint-placeholder-count="2">
@@ -45,11 +45,11 @@ body{margin:0}
       </sc-for>
     </div>
     <div style="height: 38px; display: flex; align-items: center; gap: 16px; padding: 0 20px; border-top: .5px solid var(--line-hair); font-size: 11px; color: var(--fg-subtle)">
-      <span>↑↓ 选择</span>
-      <span>↵ 打开</span>
-      <span>⌘↵ 在右侧窗格打开</span>
+      <span>↑↓ Select</span>
+      <span>↵ Open</span>
+      <span>⌘↵ Open in right pane</span>
       <span style="flex: 1"></span>
-      <span>esc 关闭</span>
+      <span>esc Close</span>
     </div>
   </div>
 </div>
@@ -59,28 +59,28 @@ class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
     const dark = theme !== 'light';
-    const tile = (k, l) => ({ lead: l, leadStyle: 'width: 22px; height: 22px; flex: none; border-radius: var(--radius-control); display: grid; place-items: center; font-size: 12px; font-weight: 600; background: var(--tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + '); color: var(--fg-on-tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + ');' });
-    const icon = (g) => ({ lead: g, leadStyle: 'width: 22px; height: 22px; flex: none; border-radius: var(--radius-control); display: grid; place-items: center; font-size: 13px; color: var(--fg-muted); background: var(--fill-regular);' });
-    const dot = (c) => c ? 'width: 6px; height: 6px; flex: none; border-radius: 999px; background: ' + c + ';' : 'display: none;';
-    const kbdS = (k) => k ? 'height: 20px; display: inline-flex; align-items: center; font-family: var(--font-sans); font-size: 11px; color: var(--fg-muted); padding: 0 8px; border-radius: 999px; background: var(--fill-regular); flex: none;' : 'display: none;';
-    // 行高 40；行圆角 radius-row（Spotlight 式浮层，决策 0055）
+    const tile = (k, l) => ({ lead: l, leadStyle: 'width: 22px; height: 22px; flex: none; border-radius: var(--radius-tile); display: grid; place-items: center; font-size: 12px; font-weight: 600; background: var(--tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + '); color: var(--fg-on-tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + ');' });
+    const icon = (g) => ({ lead: g, leadStyle: 'width: 22px; height: 22px; flex: none; border-radius: var(--radius-tile); display: grid; place-items: center; font-size: 13px; color: var(--fg-muted); background: var(--fill-regular);' });
+    const dot = (c) => c ? 'width: 6px; height: 6px; flex: none; border-radius: var(--radius-capsule); background: ' + c + ';' : 'display: none;';
+    const kbdS = (k) => k ? 'height: 20px; display: inline-flex; align-items: center; font-family: var(--font-sans); font-size: 11px; color: var(--fg-muted); padding: 0 8px; border-radius: var(--radius-capsule); background: var(--fill-regular); flex: none;' : 'display: none;';
+    // Row height 40; row radius radius-row (Spotlight-style overlay, decision 0055)
     const row = (lead, pre, hit, post, meta, c, kbd, sel) => Object.assign({}, lead, {
       pre, hit, post, meta, kbd: kbd || '', kbdStyle: kbdS(kbd), dotStyle: dot(c), selected: sel ? 'true' : 'false',
       rowStyle: 'height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: var(--radius-row);' + (sel ? ' background: var(--fill-selected);' : '')
     });
     const groups = [
-      { label: '终端', rows: [
-        row(tile('h', 'H'), '', 'SIGO', '-13 收尾', '等你回复 · sigo / sigo-13', 'var(--status-attention)', '↵', true),
+      { label: 'Terminals', rows: [
+        row(tile('h', 'H'), '', 'SIGO', '-13 wrap-up', 'Waiting for your reply · sigo / sigo-13', 'var(--status-attention)', '↵', true),
         row(tile('h', 'H'), 'zsh — ', 'herd', '-13', 'sigo / sigo-13', '', ''),
-        row(tile('e', 'E'), 'pnpm dev — ', 'herd', 'beat-web', 'edgex-web / 安全优化', 'var(--status-active)', '')
+        row(tile('e', 'E'), 'pnpm dev — ', 'herd', 'beat-web', 'edgex-web / security hardening', 'var(--status-active)', '')
       ]},
-      { label: 'Space 与 worktree', rows: [
-        row(tile('h', 'H'), '', 'herd', 'beat', 'MacBook Pro · 2 个 worktree', '', ''),
+      { label: 'Spaces and worktrees', rows: [
+        row(tile('h', 'H'), '', 'herd', 'beat', 'MacBook Pro · 2 worktrees', '', ''),
         row(tile('h', 'H'), '', 'herd', '-13', 'feat/sigo-13-component-library', '', '')
       ]},
-      { label: '命令', rows: [
-        row(icon('+'), '在 ', 'herd', 'beat 新建终端', '', '', '⌘T'),
-        row(icon('→'), '下一个等你处理', '', '', '电脑卡顿排查 · 12m', 'var(--status-attention)', '⌘J')
+      { label: 'Commands', rows: [
+        row(icon('+'), 'In ', 'herd', 'beat · new terminal', '', '', '⌘T'),
+        row(icon('→'), 'Next waiting for you', '', '', 'Computer slowdown check · 12m', 'var(--status-attention)', '⌘J')
       ]}
     ];
     return {

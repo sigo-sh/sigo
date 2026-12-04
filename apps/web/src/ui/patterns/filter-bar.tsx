@@ -62,7 +62,7 @@ function FilterBarItem({
     <ToggleGroupPrimitive.Item
       data-slot="filter-bar-item"
       className={cn(
-        "inline-flex h-6.5 shrink-0 cursor-pointer items-center rounded-full px-2.5 text-body whitespace-nowrap text-fg-muted transition-colors outline-none",
+        "inline-flex h-6.5 shrink-0 cursor-pointer items-center rounded-capsule px-2.5 text-body whitespace-nowrap text-fg-muted transition-colors outline-none",
         "hover:bg-fill-faint hover:text-fg focus-visible:ring-3 focus-visible:ring-line-focus/50",
         "data-[state=on]:bg-fill-strong data-[state=on]:font-medium data-[state=on]:text-fg data-[state=on]:hover:bg-fill-strong",
         "disabled:pointer-events-none disabled:opacity-50",

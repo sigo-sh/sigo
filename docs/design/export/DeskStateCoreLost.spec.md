@@ -1,64 +1,64 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# Desktop · 连不上 core（DeskStateCoreLost）
+# Desktop · Can't reach core (DeskStateCoreLost)
 
-- 源码：[DeskStateCoreLost.dc.html](../DeskStateCoreLost.dc.html)
-- 源码哈希：`sha256:923461a877532558`
-- 页面标题：Sigo 连不上本机 core
-- 分组：Desktop / Web
-- 预览尺寸：1440 × 900
-- 主题：dark / light
+- Source: [DeskStateCoreLost.dc.html](../DeskStateCoreLost.dc.html)
+- Source hash: `sha256:25bdbbae378790d4`
+- Page title: Sigo · Can’t reach the local core
+- Group: Desktop / Web
+- Preview size: 1440 × 900
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
+| `theme` | enum | dark / light | "dark" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | — | desktop | implemented | 6 |
 
-状态截图（运行 `pnpm design:render DeskStateCoreLost` 生成到 `docs/design/export/DeskStateCoreLost/`，2×，不提交）：
+State screenshots (run `pnpm design:render DeskStateCoreLost` into `docs/design/export/DeskStateCoreLost/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| 默认 | dark | `DeskStateCoreLost/default.dark.png` |
-| 默认 | light | `DeskStateCoreLost/default.light.png` |
+| default | dark | `DeskStateCoreLost/default.dark.png` |
+| default | light | `DeskStateCoreLost/default.light.png` |
 
-## 共享组件
+## Shared components
 
-- **DeskShell**（theme={{theme}}，dim-main={{ true }}，work-notice={{notice}}）
+- **DeskShell** (theme={{theme}}, dim-main={{ true }}, work-notice={{notice}})
 
 ## Token
 
-不引用 token。
+Does not reference tokens.
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- 组件 **DeskShell**
+- component **DeskShell**
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-模板里没有文案。
+The template has no copy.
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-- “连不上本机 core”
-- “~/.local/state/herdr/core.sock 没有响应”
-- “已重试 3 次，下次 8 秒后”
-- “下面是断开前的画面，不能输入。”
-- “立即重连”
-- “换一个 socket”
-- “终端跑在 core 里。如果 core 进程本身停了，先在终端里用”
+- “Can’t reach local core”
+- “~/.local/state/herdr/core.sock is not responding”
+- “Retried 3 times, next in 8 s”
+- “Below is the view from before the disconnect; input is disabled.”
+- “Reconnect now”
+- “Use another socket”
+- “Terminals run inside the core. If the core process itself has stopped, first check in a terminal with”
 - “hc ls”
-- “确认终端是否还在。”
-- “查看连接日志”
+- “whether the terminal is still running.”
+- “View connection log”

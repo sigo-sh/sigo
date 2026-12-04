@@ -1,33 +1,33 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# Desktop · 工作台 · 插入文件（MainInsertFile）
+# Desktop · Workbench · Insert file (MainInsertFile)
 
-- 源码：[MainInsertFile.dc.html](../MainInsertFile.dc.html)
-- 源码哈希：`sha256:fb2cdd593dec0c90`
-- 页面标题：Sigo 工作台 · 插入文件
-- 分组：Desktop / Web
-- 预览尺寸：1440 × 900
-- 主题：dark / light
+- Source: [MainInsertFile.dc.html](../MainInsertFile.dc.html)
+- Source hash: `sha256:828b5983d3249a3a`
+- Page title: Sigo Workbench · Insert file
+- Group: Desktop / Web
+- Preview size: 1440 × 900
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
-| `step` | 枚举 | menu / drop / uploading / done / failed / unknown | "menu" |
+| `theme` | enum | dark / light | "dark" |
+| `step` | enum | menu / drop / uploading / done / failed / unknown | "menu" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | step=menu / drop / uploading / done / failed / unknown | desktop | not-started | 0 |
 | step=menu / drop / uploading / done / failed / unknown | web | not-started | 0 |
 
-状态截图（运行 `pnpm design:render MainInsertFile` 生成到 `docs/design/export/MainInsertFile/`，2×，不提交）：
+State screenshots (run `pnpm design:render MainInsertFile` into `docs/design/export/MainInsertFile/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
 | step=menu | dark | `MainInsertFile/step-menu.dark.png` |
 | step=menu | light | `MainInsertFile/step-menu.light.png` |
@@ -42,39 +42,39 @@ manifest 记录（`docs/design/manifest.json`）：
 | step=unknown | dark | `MainInsertFile/step-unknown.dark.png` |
 | step=unknown | light | `MainInsertFile/step-unknown.light.png` |
 
-## 共享组件
+## Shared components
 
-- **DeskShell**（theme={{theme}}，focus=zsh，claude-view=terminal，pane-props={{paneProps}}）
+- **DeskShell** (theme={{theme}}, focus=zsh, claude-view=terminal, pane-props={{paneProps}})
 
 ## Token
 
-不引用 token。
+Does not reference tokens.
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- 组件 **DeskShell**
+- component **DeskShell**
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-模板里没有文案。
+The template has no copy.
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-- “松手把 crash report.log 送到 vps-tokyo”
-- “放在终端旁边的目录，完成后插入路径，不会自动回车”
-- “正在送出 crash report.log”
-- “已插入路径”
+- “Release to send crash report.log to vps-tokyo”
+- “Saved to the directory next to the terminal; the path is inserted when done, without auto-Enter”
+- “Sending crash report.log”
+- “Path inserted”
 - “crash report.log · 4.2 MB”
-- “~/.local/state/herdr/files/t7/'crash report.log' 已写在命令行，回车前可以继续编辑”
-- “没能送出 crash report.log”
-- “到 vps-tokyo 的连接中断了，文件没有落盘，也没有写入路径。超过目标机允许的大小时，也在这里说明上限”
-- “路径可能已写入”
+- “~/.local/state/herdr/files/t7/'crash report.log' written to the command line; you can keep editing before pressing Enter”
+- “Could not send crash report.log”
+- “Connection to vps-tokyo dropped; the file was not saved and no path was written. If it exceeds the target machine’s size limit, the limit is explained here too”
+- “Path may have been inserted”
 - “crash report.log”
-- “连接在确认前断开了。先看一眼终端命令行，再决定要不要重新插入”
+- “Connection dropped before confirmation. Check the terminal command line first, then decide whether to insert again”
 - “git:(feat/sigo-13) gst”
 - “nothing to commit, working tree clean”
 - “git:(feat/sigo-13) tail -n 200 ~/.local/state/herdr/files/t7/'crash report.log'”

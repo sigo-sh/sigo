@@ -35,7 +35,7 @@ export function AccountHeader({ service, name }: { service: URL; name: string })
         <span className="flex items-center gap-2 text-body-sm font-normal text-fg-muted">
           <span
             aria-hidden="true"
-            className="grid size-6 place-items-center rounded-full bg-fill-regular text-caption font-semibold text-fg"
+            className="grid size-6 place-items-center rounded-capsule bg-fill-regular text-caption font-semibold text-fg"
           >
             {name.slice(0, 1).toUpperCase()}
           </span>

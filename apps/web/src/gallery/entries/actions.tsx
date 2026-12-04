@@ -66,15 +66,12 @@ function ButtonGallery() {
           </Button>
         ))}
       </GalleryState>
-      <GalleryState title="仅图标与圆角">
+      <GalleryState title="仅图标">
         {BUTTON_SIZES.map((size) => (
           <Button key={size} size={size} iconOnly aria-label="新建终端">
             <PlusIcon aria-hidden="true" />
           </Button>
         ))}
-        <Button radius="control" variant="outline">
-          小方角
-        </Button>
       </GalleryState>
       <GalleryState title="禁用与加载">
         <Button disabled>禁用</Button>
@@ -107,12 +104,12 @@ function BadgeGallery() {
           ))}
         </GalleryState>
       ))}
-      <GalleryState title="尺寸与圆角">
+      <GalleryState title="尺寸">
         <Badge size="sm">小</Badge>
         <Badge size="md">中</Badge>
         <Badge size="lg">大</Badge>
-        <Badge rounded="full" color="accent" leftIcon={<TerminalIcon aria-hidden="true" />}>
-          胶囊
+        <Badge color="accent" leftIcon={<TerminalIcon aria-hidden="true" />}>
+          带图标
         </Badge>
       </GalleryState>
       <GalleryState title="扁平封装" code="FlatBadge">

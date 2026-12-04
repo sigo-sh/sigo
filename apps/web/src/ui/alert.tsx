@@ -5,7 +5,7 @@ import * as React from "react";
 import { cn } from "./lib/utils.ts";
 
 const alertVariants = cva(
-  "relative grid w-full grid-cols-[0_1fr] items-start gap-y-0.5 rounded-container border px-4 py-3 text-body-lg has-[>svg]:grid-cols-[calc(var(--spacing)*4)_1fr] has-[>svg]:gap-x-3 [&>svg]:size-4 [&>svg]:translate-y-0.5 [&>svg]:text-current",
+  "relative grid w-full grid-cols-[0_1fr] items-start gap-y-0.5 rounded-card border px-4 py-3 text-body-lg has-[>svg]:grid-cols-[calc(var(--spacing)*4)_1fr] has-[>svg]:gap-x-3 [&>svg]:size-4 [&>svg]:translate-y-0.5 [&>svg]:text-current",
   {
     variants: {
       variant: {
@@ -54,7 +54,7 @@ function Alert({
           data-slot="alert-dismiss"
           aria-label={dismissLabel}
           onClick={onDismiss}
-          className="absolute top-2 right-2 inline-flex size-6 cursor-pointer items-center justify-center rounded-control text-fg-muted outline-none hover:text-fg focus-visible:ring-[3px] focus-visible:ring-line-focus/50"
+          className="absolute top-2 right-2 inline-flex size-6 cursor-pointer items-center justify-center rounded-capsule text-fg-muted outline-none hover:text-fg focus-visible:ring-[3px] focus-visible:ring-line-focus/50"
         >
           <XIcon className="size-4" aria-hidden="true" />
         </button>

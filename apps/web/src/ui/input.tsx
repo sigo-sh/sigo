@@ -6,7 +6,7 @@ import { cn } from "./lib/utils.ts";
 // 输入井（底 + 边 + 聚焦边）：胶囊形描边凹井（决策 0055），聚焦只提亮边色、不画彩色 ring。
 const inputVariants = cva(
   [
-    "flex w-full items-center gap-4 overflow-clip rounded-full transition-colors outline-none",
+    "flex w-full items-center gap-4 overflow-clip rounded-capsule transition-colors outline-none",
     "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
   ],
   {

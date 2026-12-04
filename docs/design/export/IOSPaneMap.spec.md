@@ -1,102 +1,102 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# iOS · 窗格地图（IOSPaneMap）
+# iOS · Pane map (IOSPaneMap)
 
-- 源码：[IOSPaneMap.dc.html](../IOSPaneMap.dc.html)
-- 源码哈希：`sha256:63d5b34bce77432e`
-- 页面标题：Sigo iOS 窗格地图
-- 分组：iOS
-- 预览尺寸：390 × 844
-- 主题：dark / light
+- Source: [IOSPaneMap.dc.html](../IOSPaneMap.dc.html)
+- Source hash: `sha256:f64707d9f8159b14`
+- Page title: Sigo iOS pane map
+- Group: iOS
+- Preview size: 390 × 844
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
+| `theme` | enum | dark / light | "dark" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | — | ios | not-started | 0 |
 
-状态截图（运行 `pnpm design:render IOSPaneMap` 生成到 `docs/design/export/IOSPaneMap/`，2×，不提交）：
+State screenshots (run `pnpm design:render IOSPaneMap` into `docs/design/export/IOSPaneMap/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| 默认 | dark | `IOSPaneMap/default.dark.png` |
-| 默认 | light | `IOSPaneMap/default.light.png` |
+| default | dark | `IOSPaneMap/default.dark.png` |
+| default | light | `IOSPaneMap/default.light.png` |
 
-## 共享组件
+## Shared components
 
-不引用共享组件。
+Does not reference shared components.
 
 ## Token
 
-`--accent`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fg-terminal`、`--fill-grabber`、`--fill-key`、`--fill-scrim`、`--line-focus`、`--line-hair`、`--status-active`、`--status-attention`、`--surface-card`、`--surface-modal`、`--surface-terminal`
+`--accent`, `--fg`, `--fg-muted`, `--fg-subtle`, `--fg-terminal`, `--fill-grabber`, `--fill-key`, `--fill-scrim`, `--line-focus`, `--line-hair`, `--status-active`, `--status-attention`, `--surface-card`, `--surface-modal`, `--surface-terminal`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fg-terminal`、`--fill-grabber`、`--fill-key`、`--fill-scrim`、`--line-focus`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--surface-canvas`、`--surface-card`、`--surface-modal`、`--surface-terminal`
+Variables defined in the board itself (should move into design-tokens): `--accent`, `--fg`, `--fg-muted`, `--fg-subtle`, `--fg-terminal`, `--fill-grabber`, `--fill-key`, `--fill-scrim`, `--line-focus`, `--line-hair`, `--status-active`, `--status-attention`, `--status-done`, `--surface-canvas`, `--surface-card`, `--surface-modal`, `--surface-terminal`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- section aria-label=“标签里的窗格”
-  - “SIGO-13 收尾”
-  - “sigo · sigo-13 · 3 个窗格”
-  - button aria-label=“关闭” type=“button”
+- section aria-label=“Panes in tab”
+  - “SIGO-13 wrap-up”
+  - “sigo · sigo-13 · 3 panes”
+  - button aria-label=“Close” type=“button”
     - svg
-  - a aria-label=“claude，等你回复，当前查看” → IOSTerminal
+  - a aria-label=“claude, waiting on your reply, currently viewing” → IOSTerminal
     - “claude”
-    - “● pnpm check lint ✓ types ✓ boundaries ✓ tests 412 passed · 0 failed ● 子票状态 SIGO-19 mobile forms done SIGO-20 mobile overlays done SIGO-21 mobile display done SIGO-22 completeness done 准备在 Multica 勾选 SIGO-13 验收。 ? 把它们记为「未验证项」并推进 done 吗？ ❯ 1 记为未验证，推进 done 2 先等我在 Android 上测完”
-    - “等你回复 · 4m”
-  - a aria-label=“zsh，空闲”
+    - “● pnpm check lint ✓ types ✓ boundaries ✓ tests 412 passed · 0 failed ● Sub-ticket status SIGO-19 mobile forms done SIGO-20 mobile overlays done SIGO-21 mobile display done SIGO-22 completeness done Ready to tick SIGO-13 acceptance in Multica. ? Mark them as “unverified” and move to done? ❯ 1 Mark as unverified, move to done 2 Wait until I finish testing on Android”
+    - “Waiting on reply · 4m”
+  - a aria-label=“zsh, idle”
     - “zsh”
     - “➜ sigo git:(feat/sigo-13) gst nothing to commit, working tree clean ➜ sigo git:(feat/sigo-13) █”
-  - a aria-label=“pnpm dev:web，进行中，由 MacBook 操作”
+  - a aria-label=“pnpm dev:web, running, operated from MacBook”
     - “dev:web”
     - “VITE v7.1.3 ready in 412 ms ➜ Local: http://127.0.0.1:5173/ 10:42:30 hmr update /src/terminal-reply”
-  - p “缩略图实时更新。在终端页左右滑动标题也能切换窗格。”
-  - “同一 Space 的其他标签”
-  - 逐项 `{{tabs}}` 为 `t`
+  - p “Thumbnails update live. Swipe left or right on the title of the terminal page to switch panes too.”
+  - “Other tabs in the same Space”
+  - each `{{tabs}}` as `t`
     - a
-      - 逐项 `{{t.cells}}` 为 `c`
+      - each `{{t.cells}}` as `c`
       - “{{t.name}}”
       - “{{t.meta}}”
       - svg
   - button type=“button”
     - svg
-    - “在这个标签新建终端”
+    - “New terminal in this tab”
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-- “标签里的窗格”
-- “SIGO-13 收尾”
-- “sigo · sigo-13 · 3 个窗格”
-- “关闭”
-- “claude，等你回复，当前查看”
+- “Panes in tab”
+- “SIGO-13 wrap-up”
+- “sigo · sigo-13 · 3 panes”
+- “Close”
+- “claude, waiting on your reply, currently viewing”
 - “claude”
-- “● pnpm check lint ✓ types ✓ boundaries ✓ tests 412 passed · 0 failed ● 子票状态 SIGO-19 mobile forms done SIGO-20 mobile overlays done SIGO-21 mobile display done SIGO-22 completeness done 准备在 Multica 勾选 SIGO-13 验收。 ? 把它们记为「未验证项」并推进 done 吗？ ❯ 1 记为未验证，推进 done 2 先等我在 Android 上测完”
-- “等你回复 · 4m”
-- “zsh，空闲”
+- “● pnpm check lint ✓ types ✓ boundaries ✓ tests 412 passed · 0 failed ● Sub-ticket status SIGO-19 mobile forms done SIGO-20 mobile overlays done SIGO-21 mobile display done SIGO-22 completeness done Ready to tick SIGO-13 acceptance in Multica. ? Mark them as “unverified” and move to done? ❯ 1 Mark as unverified, move to done 2 Wait until I finish testing on Android”
+- “Waiting on reply · 4m”
+- “zsh, idle”
 - “zsh”
 - “➜ sigo git:(feat/sigo-13) gst nothing to commit, working tree clean ➜ sigo git:(feat/sigo-13) █”
-- “pnpm dev:web，进行中，由 MacBook 操作”
+- “pnpm dev:web, running, operated from MacBook”
 - “dev:web”
 - “VITE v7.1.3 ready in 412 ms ➜ Local: http://127.0.0.1:5173/ 10:42:30 hmr update /src/terminal-reply”
-- “缩略图实时更新。在终端页左右滑动标题也能切换窗格。”
-- “同一 Space 的其他标签”
-- “在这个标签新建终端”
+- “Thumbnails update live. Swipe left or right on the title of the terminal page to switch panes too.”
+- “Other tabs in the same Space”
+- “New terminal in this tab”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-- “桌面白屏排查”
-- “desktop-fix · 等你处理 · 2 个窗格”
+- “Desktop blank-screen triage”
+- “desktop-fix · needs you · 2 panes”
 - “1fr 1fr”
 - “Review MR 769”
-- “sigo-13 · 进行中 · 1 个窗格”
+- “sigo-13 · in progress · 1 pane”

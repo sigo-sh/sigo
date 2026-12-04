@@ -2,9 +2,9 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>组件 · 桌面对话视图</title>
+<title>Component · Desk chat view</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/b22824e88fa099944804439196cc3ab9">
+<link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
 <body>
 <x-dc>
@@ -17,13 +17,13 @@ body{margin:0}
 </helmet>
 <div class="{{themeClass}}" style="{{rootStyle}}">
   <div style="flex: 1; min-height: 0; overflow: auto; padding: 16px 20px 14px; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; font-size: 13px; line-height: 20px">
-    <div role="separator" aria-label="新对话" style="display: flex; align-items: center; gap: 10px; color: var(--fg-subtle); font-size: 11px; line-height: 16px">
+    <div role="separator" aria-label="New conversation" style="display: flex; align-items: center; gap: 10px; color: var(--fg-subtle); font-size: 11px; line-height: 16px">
       <span style="flex: 1; height: 1px; background: var(--line-hair)"></span>
-      <span>新对话 · 10:12</span>
+      <span>New conversation · 10:12</span>
       <span style="flex: 1; height: 1px; background: var(--line-hair)"></span>
     </div>
-    <div style="align-self: flex-end; max-width: 78%; padding: 8px 14px; border-radius: var(--radius-panel); background: var(--fill-regular)">把 SIGO-13 收尾：合入剩下的子票，跑 check，然后在 Multica 勾验收。</div>
-    <p style="margin: 0">SIGO-22 已合入集成分支 <code style="font-family: var(--font-mono); font-size: 12px; padding: 1px 6px; border-radius: var(--radius-mark); background: var(--fill-regular); color: var(--accent)">5a993123</code>。Standards 与 Spec 两路 review 并行中。</p>
+    <div style="align-self: flex-end; max-width: 78%; padding: 8px 14px; border-radius: var(--radius-bubble); background: var(--fill-regular)">Wrap up SIGO-13: merge the remaining sub-tickets, run check, then tick acceptance in Multica.</div>
+    <p style="margin: 0">SIGO-22 merged into the integration branch <code style="font-family: var(--font-mono); font-size: 12px; padding: 1px 6px; border-radius: var(--radius-inner); background: var(--fill-regular); color: var(--accent)">5a993123</code>. Standards and Spec reviews are running in parallel.</p>
     <div style="display: flex; flex-direction: column; gap: 2px">
       <sc-for list="{{tools}}" as="t" hint-placeholder-count="3">
         <button type="button" aria-expanded="false" style="{{toolRow}}">
@@ -33,41 +33,41 @@ body{margin:0}
           <sc-if value="{{t.isThink}}" hint-placeholder-val="{{ false }}"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true" style="flex: none; color: var(--fg-muted)"><circle cx="8" cy="8" r="6"></circle><path d="M8 4.5V8l2.5 1.5"></path></svg></sc-if>
           <span style="{{t.labelStyle}}">{{t.label}}</span>
           <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg-subtle)">{{t.summary}}</span>
-          <sc-if value="{{t.ok}}" hint-placeholder-val="{{ false }}"><span style="width: 6px; height: 6px; flex: none; border-radius: 999px; background: var(--status-done)"></span></sc-if>
+          <sc-if value="{{t.ok}}" hint-placeholder-val="{{ false }}"><span style="width: 6px; height: 6px; flex: none; border-radius: var(--radius-capsule); background: var(--status-done)"></span></sc-if>
         </button>
       </sc-for>
     </div>
     <div style="display: flex; flex-direction: column; gap: 6px">
-      <p style="margin: 0">四张子票都已完成：</p>
+      <p style="margin: 0">All four sub-tickets are done:</p>
       <ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; font-size: 12px">
         <sc-for list="{{tickets}}" as="k" hint-placeholder-count="4">
-          <li style="display: flex; align-items: center; gap: 8px"><span style="width: 6px; height: 6px; border-radius: 999px; background: var(--status-done)"></span><span style="width: 64px; font-family: var(--font-mono); color: var(--fg-muted)">{{k.id}}</span><span style="color: var(--fg-muted)">{{k.name}}</span></li>
+          <li style="display: flex; align-items: center; gap: 8px"><span style="width: 6px; height: 6px; border-radius: var(--radius-capsule); background: var(--status-done)"></span><span style="width: 64px; font-family: var(--font-mono); color: var(--fg-muted)">{{k.id}}</span><span style="color: var(--fg-muted)">{{k.name}}</span></li>
         </sc-for>
       </ul>
     </div>
-    <p style="margin: 0">准备在 Multica 勾选 SIGO-13 验收。Android 只验到配对页，只读 / 接管 / 输入未在真机实测。</p>
+    <p style="margin: 0">Ready to tick SIGO-13 acceptance in Multica. Android verified only up to the pairing page; read-only, take control and input not yet tested on a real device.</p>
   </div>
 
   <div style="margin: 0 12px">
     <dc-import name="RequestCard" platform="desk" theme="{{theme}}" request-mode="{{requestMode}}" on-terminal="{{toTerminal}}" hint-size="100%,120px"></dc-import>
   </div>
 
-  <!-- 消息输入：MessageComposer 的浮起胶囊（决策 0055），窗格里不带「+」和麦克风，发送是实心中性圆 -->
+  <!-- Message input: MessageComposer floating capsule (decision 0055); no "+" or mic in the pane; send is a solid neutral circle -->
   <div style="margin: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px">
-    <div style="min-height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 16px; border-radius: 999px; background: var(--surface-float); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair)">
+    <div style="min-height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 16px; border-radius: var(--radius-capsule); background: var(--surface-float); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair)">
       <label style="flex: 1; min-width: 0; display: flex">
-        <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">给 claude 发消息</span>
-        <textarea rows="1" placeholder="给 claude 发消息，发送即接管" style="flex: 1; height: 20px; resize: none; border: 0; outline: none; background: transparent; color: var(--fg); font: inherit; font-size: 13px; line-height: 20px"></textarea>
+        <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Message claude</span>
+        <textarea rows="1" placeholder="Message claude; sending takes control" style="flex: 1; height: 20px; resize: none; border: 0; outline: none; background: transparent; color: var(--fg); font: inherit; font-size: 13px; line-height: 20px"></textarea>
       </label>
-      <button type="button" aria-label="发送" style="width: 36px; height: 36px; flex: none; display: grid; place-items: center; border: 0; border-radius: 999px; background: var(--fill-primary); color: var(--fg-on-primary)">
+      <button type="button" aria-label="Send" style="width: 36px; height: 36px; flex: none; display: grid; place-items: center; border: 0; border-radius: var(--radius-capsule); background: var(--fill-primary); color: var(--fg-on-primary)">
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"></path></svg>
       </button>
     </div>
-    <span style="padding: 0 16px; font-size: 11px; color: var(--fg-subtle)">⏎ 发送 · ⇧⏎ 换行 · 输入送到同一个终端</span>
+    <span style="padding: 0 16px; font-size: 11px; color: var(--fg-subtle)">⏎ Send · ⇧⏎ New line · Input goes to the same terminal</span>
   </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"onTerminal":{"editor":null},"bare":{"editor":null},"$preview":{"width":640,"height":620}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"requestMode":{"editor":"enum","options":["options","terminal"],"default":"options"},"onTerminal":{"editor":null},"bare":{"editor":null},"$preview":{"width":640,"height":620}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
@@ -76,18 +76,18 @@ class Component extends DCLogic {
       label, summary, ok: !!ok, isCmd: kind === 'cmd', isFile: kind === 'file', isThink: kind === 'think',
       labelStyle: 'flex: none; color: var(--fg);' + (kind === 'cmd' ? ' font-family: ' + mono + '; font-size: 12px;' : '')
     });
-    // 嵌在 PaneCard 里时透明，跟随卡片表面；单独预览时用 card 底色
+    // Transparent when embedded in PaneCard, following the card surface; uses the card background when previewed alone
     const bare = this.props.bare ?? false;
     return {
       theme,
       rootStyle: 'height: 100%; min-height: 0; display: flex; flex-direction: column; background: ' + (bare ? 'transparent' : 'var(--surface-card)') + '; color: var(--fg); font-family: var(--font-sans);',
       themeClass: theme === 'light' ? 'sd-light' : 'sd-dark',
-      requestMode: this.props.requestMode ?? 'keys',
+      requestMode: this.props.requestMode ?? 'options',
       toTerminal: this.props.onTerminal ?? (() => {}),
       tools: [
         tool('cmd', 'pnpm check', 'lint ✓ · types ✓ · boundaries ✓ · 412 passed', true),
-        tool('file', '读取', 'docs/agents/acceptance.md · 128 行'),
-        tool('think', '思考 · 12 秒', '')
+        tool('file', 'Read', 'docs/agents/acceptance.md · 128 lines'),
+        tool('think', 'Thinking · 12 s', '')
       ],
       tickets: [
         { id: 'SIGO-19', name: 'mobile forms' }, { id: 'SIGO-20', name: 'mobile overlays' },

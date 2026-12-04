@@ -1,65 +1,65 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# Desktop · 工作台 · 已中断续接（MainInterrupted）
+# Desktop · Workbench · Interrupted resume (MainInterrupted)
 
-- 源码：[MainInterrupted.dc.html](../MainInterrupted.dc.html)
-- 源码哈希：`sha256:bc502ad0401abe04`
-- 页面标题：Sigo 工作台 · 已中断续接
-- 分组：Desktop / Web
-- 预览尺寸：1440 × 900
-- 主题：dark / light
+- Source: [MainInterrupted.dc.html](../MainInterrupted.dc.html)
+- Source hash: `sha256:ab86c0b93a7eb7d1`
+- Page title: Sigo Workbench · Interrupted resume
+- Group: Desktop / Web
+- Preview size: 1440 × 900
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
-| `resume` | 枚举 | agent / shellOnly | "agent" |
+| `theme` | enum | dark / light | "dark" |
+| `resume` | enum | agent / shellOnly | "agent" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | resume=agent / shellOnly | desktop | not-started | 0 |
 | resume=agent / shellOnly | web | not-started | 0 |
 
-状态截图（运行 `pnpm design:render MainInterrupted` 生成到 `docs/design/export/MainInterrupted/`，2×，不提交）：
+State screenshots (run `pnpm design:render MainInterrupted` into `docs/design/export/MainInterrupted/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
 | resume=agent | dark | `MainInterrupted/resume-agent.dark.png` |
 | resume=agent | light | `MainInterrupted/resume-agent.light.png` |
 | resume=shellOnly | dark | `MainInterrupted/resume-shellOnly.dark.png` |
 | resume=shellOnly | light | `MainInterrupted/resume-shellOnly.light.png` |
 
-## 共享组件
+## Shared components
 
-- **DeskShell**（theme={{theme}}，focus=claude，claude-view=terminal，pane-props={{paneProps}}）
+- **DeskShell** (theme={{theme}}, focus=claude, claude-view=terminal, pane-props={{paneProps}})
 
 ## Token
 
-不引用 token。
+Does not reference tokens.
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- 组件 **DeskShell**
+- component **DeskShell**
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-模板里没有文案。
+The template has no copy.
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-- “已中断 · 电脑重启”
-- “今天 09:12 · ~/repos/sigo/.worktrees/sigo-13”
-- “对话记录还在，续接会让 Claude 接着上一轮”
-- “续接 Claude 对话”
-- “在原目录打开 shell”
-- “已中断 · 宿主进程丢失”
-- “没找到可续接的对话”
+- “Interrupted · machine restarted”
+- “Today 09:12 · ~/repos/sigo/.worktrees/sigo-13”
+- “Conversation history is intact; resume makes Claude pick up the last turn”
+- “Resume Claude conversation”
+- “Open shell in original directory”
+- “Interrupted · host process lost”
+- “No resumable conversation found”

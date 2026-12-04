@@ -5,27 +5,27 @@ group: ADE 体验（2026-11-27 定）
 date: 2026-11-27
 ---
 
-# 0037 队列模式：逐个清掉等你处理
+# 0037 Queue mode: clear the items waiting on you one by one
 
-## 背景
+## Background
 
-「等你处理」是 Sigo 最核心的动作。现在是固定网格里的琥珀描边加 ⌘J 跳转，处理完一个还要自己找下一个。
+"Waiting on you" is Sigo's core action. Today it is an amber outline in a fixed grid plus ⌘J to jump. After handling one, you still have to find the next one yourself.
 
-## 决定
+## Decision
 
-- **桌面 / Web / iPad**：入口是 Inbox 标题栏「逐个处理 (N)」和 ⌘⇧J。等你处理的卡片逐张放到中间，其余调暗；回复后自动换下一张；esc 退出。⌘J 保持「跳到下一个」不变。
-- **不改 PTY 尺寸**：队列里显示请求卡片加最近上下文。有对话记录用对话视图；没有就按原 PTY 尺寸等比缩放显示终端，不因放大而改尺寸。
-- **iOS / Android**：Inbox 顶部「逐个处理 (N)」进入全屏翻页，一页一张请求卡片加最近对话；回复后自动翻到下一页；左右滑只是跳过，不算回复。
-- 队列清空后显示完成态并回到原布局。
+- **Desktop / Web / iPad**: the entry points are the "Handle one by one (N)" button in the Inbox title bar and ⌘⇧J. Cards waiting on you are shown one at a time in the center, and the rest are dimmed. After a reply, the next card appears automatically; esc exits. ⌘J keeps its "jump to next" behavior.
+- **PTY size unchanged**: the queue shows the request card plus recent context. If there is a chat record, use chat view. If not, show the terminal scaled proportionally at its original PTY size, without resizing it up.
+- **iOS / Android**: "Handle one by one (N)" at the top of Inbox enters full-screen paging, with one request card per page plus recent chat. After a reply, it turns to the next page automatically. Swiping left or right only skips and does not count as a reply.
+- When the queue is empty, show a completion state and return to the original layout.
 
-## 理由
+## Rationale
 
-逐个处理把注意力集中到一张卡片，像清收件箱一样连续处理，省掉找下一个的成本。不改 PTY 尺寸，是为了不打乱 agent 的排版、不触发隐式接管的尺寸切换（[0012](./0012-implicit-take-control.md)）。滑动只跳过，符合 [0014](./0014-swipe-harmless-actions-only.md)。
+Handling one item at a time focuses attention on one card, so items can be cleared in sequence like an inbox, with no cost to finding the next one. Not changing the PTY size avoids disrupting the agent's layout and avoids triggering the size change of implicit take-over ([0012](./0012-implicit-take-control.md)). Swiping only skips, which fits [0014](./0014-swipe-harmless-actions-only.md).
 
-## 被替代的旧决定
+## Superseded old decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending check: no automated check yet; relies on design review.

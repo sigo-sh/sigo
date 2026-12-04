@@ -9,7 +9,7 @@ component: apps/web/src/ui/input.tsx#Input
 ## 结构
 
 - 包装（有 `label` / `hint` / `error` 时）：纵向 flex，标签、输入井、提示或错误。
-- 输入井：`rounded-full` 胶囊，`fill-regular` 底加 `line-well` 细边；聚焦只把边提亮到 `line-well-focus`，不画彩色 ring。左图标（`leftIcon`，`fg-muted`）、`input`、右侧附加（`suffix`）。
+- 输入井：`rounded-capsule` 胶囊，`fill-regular` 底加 `line-well` 细边；聚焦只把边提亮到 `line-well-focus`，不画彩色 ring。左图标（`leftIcon`，`fg-muted`）、`input`、右侧附加（`suffix`）。
 - 尺寸：`xs` 高 16、`sm` 高 26、`md` 高 40、`lg` 高 44；胶囊形左右内边距 10 / 16 / 20。
 
 ## 变体
@@ -50,4 +50,4 @@ component: apps/web/src/ui/input.tsx#Input
 
 ## 偏差
 
-画板搜索框圆角 9（`fill-regular` 底、无描边）；代码统一胶囊形并保留 `line-well` 细边，跟决策 0055「输入框统一胶囊形」一致，画板随后续画板改造段对齐。
+画板搜索框是 `fill-regular` 底、无描边的胶囊；代码同为胶囊，但保留 `line-well` 细边，聚焦时提亮边色作为焦点反馈。

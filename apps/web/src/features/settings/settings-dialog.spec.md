@@ -48,7 +48,7 @@ component: apps/web/src/features/settings/settings-dialog.tsx#DeskSettingsNav
 - `surface-card-dim`：左栏底色
 - `fill-regular`：inset grouped 分组底、胶囊控件底
 - `radius-panel`：弹窗圆角 16
-- `radius-group`：分组圆角 12
+- `radius-card`：分组圆角 12
 - `elevation-modal`：弹窗阴影
 - `fill-scrim`：遮罩
 - `fill-selected`：选中项

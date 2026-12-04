@@ -1,364 +1,363 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# 组件 · BotDecisionCard Bot 决策卡（BotDecisionCard）
+# Component · BotDecisionCard bot decision card (BotDecisionCard)
 
-- 源码：[BotDecisionCard.dc.html](../BotDecisionCard.dc.html)
-- 源码哈希：`sha256:dfbe8afa64516714`
-- 页面标题：组件 · Bot 决策卡
-- 分组：共享组件
-- 预览尺寸：640 × 1000
-- 主题：dark / light
+- Source: [BotDecisionCard.dc.html](../BotDecisionCard.dc.html)
+- Source hash: `sha256:6ab9b0157adb9e4a`
+- Page title: Component · Bot decision card
+- Group: Shared components
+- Preview size: 640 × 1000
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
-| `platform` | 枚举 | desk / ios | "desk" |
-| `kind` | 枚举 | question / guardrail / delivery / failed / setting | "delivery" |
-| `state` | 枚举 | open / resolved / resolvedElsewhere / stale | "open" |
-| `preview` | 枚举 | ready / unavailable / asleep | "ready" |
-| `item` | 数据 | — | — |
+| `theme` | enum | dark / light | "dark" |
+| `platform` | enum | desk / ios | "desk" |
+| `kind` | enum | question / guardrail / delivery / failed / setting | "delivery" |
+| `state` | enum | open / resolved / resolvedElsewhere / stale | "open" |
+| `preview` | enum | ready / unavailable / asleep | "ready" |
+| `item` | data | — | — |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
-| platform=desk，kind=question / guardrail / delivery / failed / setting，state=open | desktop | not-started | 0 |
-| platform=desk，kind=guardrail / delivery，state=resolved / resolvedElsewhere / stale | desktop | not-started | 0 |
-| platform=desk，kind=delivery，state=open，preview=ready / unavailable / asleep | desktop | not-started | 0 |
-| platform=ios，kind=question / guardrail / delivery / failed / setting，state=open | ios | not-started | 0 |
-| platform=ios，kind=guardrail / delivery，state=resolved / resolvedElsewhere / stale | ios | not-started | 0 |
-| platform=ios，kind=delivery，state=open，preview=ready / unavailable / asleep | ios | not-started | 0 |
+| platform=desk, kind=question / guardrail / delivery / failed / setting, state=open | desktop | not-started | 0 |
+| platform=desk, kind=guardrail / delivery, state=resolved / resolvedElsewhere / stale | desktop | not-started | 0 |
+| platform=desk, kind=delivery, state=open, preview=ready / unavailable / asleep | desktop | not-started | 0 |
+| platform=ios, kind=question / guardrail / delivery / failed / setting, state=open | ios | not-started | 0 |
+| platform=ios, kind=guardrail / delivery, state=resolved / resolvedElsewhere / stale | ios | not-started | 0 |
+| platform=ios, kind=delivery, state=open, preview=ready / unavailable / asleep | ios | not-started | 0 |
 
-状态截图（运行 `pnpm design:render BotDecisionCard` 生成到 `docs/design/export/BotDecisionCard/`，2×，不提交）：
+State screenshots (run `pnpm design:render BotDecisionCard` into `docs/design/export/BotDecisionCard/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| platform=desk，kind=question，state=open | dark | `BotDecisionCard/platform-desk__kind-question__state-open.dark.png` |
-| platform=desk，kind=question，state=open | light | `BotDecisionCard/platform-desk__kind-question__state-open.light.png` |
-| platform=desk，kind=guardrail，state=open | dark | `BotDecisionCard/platform-desk__kind-guardrail__state-open.dark.png` |
-| platform=desk，kind=guardrail，state=open | light | `BotDecisionCard/platform-desk__kind-guardrail__state-open.light.png` |
-| platform=desk，kind=delivery，state=open | dark | `BotDecisionCard/platform-desk__kind-delivery__state-open.dark.png` |
-| platform=desk，kind=delivery，state=open | light | `BotDecisionCard/platform-desk__kind-delivery__state-open.light.png` |
-| platform=desk，kind=failed，state=open | dark | `BotDecisionCard/platform-desk__kind-failed__state-open.dark.png` |
-| platform=desk，kind=failed，state=open | light | `BotDecisionCard/platform-desk__kind-failed__state-open.light.png` |
-| platform=desk，kind=setting，state=open | dark | `BotDecisionCard/platform-desk__kind-setting__state-open.dark.png` |
-| platform=desk，kind=setting，state=open | light | `BotDecisionCard/platform-desk__kind-setting__state-open.light.png` |
-| platform=desk，kind=guardrail，state=resolved | dark | `BotDecisionCard/platform-desk__kind-guardrail__state-resolved.dark.png` |
-| platform=desk，kind=guardrail，state=resolved | light | `BotDecisionCard/platform-desk__kind-guardrail__state-resolved.light.png` |
-| platform=desk，kind=guardrail，state=resolvedElsewhere | dark | `BotDecisionCard/platform-desk__kind-guardrail__state-resolvedElsewhere.dark.png` |
-| platform=desk，kind=guardrail，state=resolvedElsewhere | light | `BotDecisionCard/platform-desk__kind-guardrail__state-resolvedElsewhere.light.png` |
-| platform=desk，kind=guardrail，state=stale | dark | `BotDecisionCard/platform-desk__kind-guardrail__state-stale.dark.png` |
-| platform=desk，kind=guardrail，state=stale | light | `BotDecisionCard/platform-desk__kind-guardrail__state-stale.light.png` |
-| platform=desk，kind=delivery，state=resolved | dark | `BotDecisionCard/platform-desk__kind-delivery__state-resolved.dark.png` |
-| platform=desk，kind=delivery，state=resolved | light | `BotDecisionCard/platform-desk__kind-delivery__state-resolved.light.png` |
-| platform=desk，kind=delivery，state=resolvedElsewhere | dark | `BotDecisionCard/platform-desk__kind-delivery__state-resolvedElsewhere.dark.png` |
-| platform=desk，kind=delivery，state=resolvedElsewhere | light | `BotDecisionCard/platform-desk__kind-delivery__state-resolvedElsewhere.light.png` |
-| platform=desk，kind=delivery，state=stale | dark | `BotDecisionCard/platform-desk__kind-delivery__state-stale.dark.png` |
-| platform=desk，kind=delivery，state=stale | light | `BotDecisionCard/platform-desk__kind-delivery__state-stale.light.png` |
-| platform=desk，kind=delivery，state=open，preview=ready | dark | `BotDecisionCard/platform-desk__kind-delivery__state-open__preview-ready.dark.png` |
-| platform=desk，kind=delivery，state=open，preview=ready | light | `BotDecisionCard/platform-desk__kind-delivery__state-open__preview-ready.light.png` |
-| platform=desk，kind=delivery，state=open，preview=unavailable | dark | `BotDecisionCard/platform-desk__kind-delivery__state-open__preview-unavailable.dark.png` |
-| platform=desk，kind=delivery，state=open，preview=unavailable | light | `BotDecisionCard/platform-desk__kind-delivery__state-open__preview-unavailable.light.png` |
-| platform=desk，kind=delivery，state=open，preview=asleep | dark | `BotDecisionCard/platform-desk__kind-delivery__state-open__preview-asleep.dark.png` |
-| platform=desk，kind=delivery，state=open，preview=asleep | light | `BotDecisionCard/platform-desk__kind-delivery__state-open__preview-asleep.light.png` |
-| platform=ios，kind=question，state=open | dark | `BotDecisionCard/platform-ios__kind-question__state-open.dark.png` |
-| platform=ios，kind=question，state=open | light | `BotDecisionCard/platform-ios__kind-question__state-open.light.png` |
-| platform=ios，kind=guardrail，state=open | dark | `BotDecisionCard/platform-ios__kind-guardrail__state-open.dark.png` |
-| platform=ios，kind=guardrail，state=open | light | `BotDecisionCard/platform-ios__kind-guardrail__state-open.light.png` |
-| platform=ios，kind=delivery，state=open | dark | `BotDecisionCard/platform-ios__kind-delivery__state-open.dark.png` |
-| platform=ios，kind=delivery，state=open | light | `BotDecisionCard/platform-ios__kind-delivery__state-open.light.png` |
-| platform=ios，kind=failed，state=open | dark | `BotDecisionCard/platform-ios__kind-failed__state-open.dark.png` |
-| platform=ios，kind=failed，state=open | light | `BotDecisionCard/platform-ios__kind-failed__state-open.light.png` |
-| platform=ios，kind=setting，state=open | dark | `BotDecisionCard/platform-ios__kind-setting__state-open.dark.png` |
-| platform=ios，kind=setting，state=open | light | `BotDecisionCard/platform-ios__kind-setting__state-open.light.png` |
-| platform=ios，kind=guardrail，state=resolved | dark | `BotDecisionCard/platform-ios__kind-guardrail__state-resolved.dark.png` |
-| platform=ios，kind=guardrail，state=resolved | light | `BotDecisionCard/platform-ios__kind-guardrail__state-resolved.light.png` |
-| platform=ios，kind=guardrail，state=resolvedElsewhere | dark | `BotDecisionCard/platform-ios__kind-guardrail__state-resolvedElsewhere.dark.png` |
-| platform=ios，kind=guardrail，state=resolvedElsewhere | light | `BotDecisionCard/platform-ios__kind-guardrail__state-resolvedElsewhere.light.png` |
-| platform=ios，kind=guardrail，state=stale | dark | `BotDecisionCard/platform-ios__kind-guardrail__state-stale.dark.png` |
-| platform=ios，kind=guardrail，state=stale | light | `BotDecisionCard/platform-ios__kind-guardrail__state-stale.light.png` |
-| platform=ios，kind=delivery，state=resolved | dark | `BotDecisionCard/platform-ios__kind-delivery__state-resolved.dark.png` |
-| platform=ios，kind=delivery，state=resolved | light | `BotDecisionCard/platform-ios__kind-delivery__state-resolved.light.png` |
-| platform=ios，kind=delivery，state=resolvedElsewhere | dark | `BotDecisionCard/platform-ios__kind-delivery__state-resolvedElsewhere.dark.png` |
-| platform=ios，kind=delivery，state=resolvedElsewhere | light | `BotDecisionCard/platform-ios__kind-delivery__state-resolvedElsewhere.light.png` |
-| platform=ios，kind=delivery，state=stale | dark | `BotDecisionCard/platform-ios__kind-delivery__state-stale.dark.png` |
-| platform=ios，kind=delivery，state=stale | light | `BotDecisionCard/platform-ios__kind-delivery__state-stale.light.png` |
-| platform=ios，kind=delivery，state=open，preview=ready | dark | `BotDecisionCard/platform-ios__kind-delivery__state-open__preview-ready.dark.png` |
-| platform=ios，kind=delivery，state=open，preview=ready | light | `BotDecisionCard/platform-ios__kind-delivery__state-open__preview-ready.light.png` |
-| platform=ios，kind=delivery，state=open，preview=unavailable | dark | `BotDecisionCard/platform-ios__kind-delivery__state-open__preview-unavailable.dark.png` |
-| platform=ios，kind=delivery，state=open，preview=unavailable | light | `BotDecisionCard/platform-ios__kind-delivery__state-open__preview-unavailable.light.png` |
-| platform=ios，kind=delivery，state=open，preview=asleep | dark | `BotDecisionCard/platform-ios__kind-delivery__state-open__preview-asleep.dark.png` |
-| platform=ios，kind=delivery，state=open，preview=asleep | light | `BotDecisionCard/platform-ios__kind-delivery__state-open__preview-asleep.light.png` |
+| platform=desk, kind=question, state=open | dark | `BotDecisionCard/platform-desk__kind-question__state-open.dark.png` |
+| platform=desk, kind=question, state=open | light | `BotDecisionCard/platform-desk__kind-question__state-open.light.png` |
+| platform=desk, kind=guardrail, state=open | dark | `BotDecisionCard/platform-desk__kind-guardrail__state-open.dark.png` |
+| platform=desk, kind=guardrail, state=open | light | `BotDecisionCard/platform-desk__kind-guardrail__state-open.light.png` |
+| platform=desk, kind=delivery, state=open | dark | `BotDecisionCard/platform-desk__kind-delivery__state-open.dark.png` |
+| platform=desk, kind=delivery, state=open | light | `BotDecisionCard/platform-desk__kind-delivery__state-open.light.png` |
+| platform=desk, kind=failed, state=open | dark | `BotDecisionCard/platform-desk__kind-failed__state-open.dark.png` |
+| platform=desk, kind=failed, state=open | light | `BotDecisionCard/platform-desk__kind-failed__state-open.light.png` |
+| platform=desk, kind=setting, state=open | dark | `BotDecisionCard/platform-desk__kind-setting__state-open.dark.png` |
+| platform=desk, kind=setting, state=open | light | `BotDecisionCard/platform-desk__kind-setting__state-open.light.png` |
+| platform=desk, kind=guardrail, state=resolved | dark | `BotDecisionCard/platform-desk__kind-guardrail__state-resolved.dark.png` |
+| platform=desk, kind=guardrail, state=resolved | light | `BotDecisionCard/platform-desk__kind-guardrail__state-resolved.light.png` |
+| platform=desk, kind=guardrail, state=resolvedElsewhere | dark | `BotDecisionCard/platform-desk__kind-guardrail__state-resolvedElsewhere.dark.png` |
+| platform=desk, kind=guardrail, state=resolvedElsewhere | light | `BotDecisionCard/platform-desk__kind-guardrail__state-resolvedElsewhere.light.png` |
+| platform=desk, kind=guardrail, state=stale | dark | `BotDecisionCard/platform-desk__kind-guardrail__state-stale.dark.png` |
+| platform=desk, kind=guardrail, state=stale | light | `BotDecisionCard/platform-desk__kind-guardrail__state-stale.light.png` |
+| platform=desk, kind=delivery, state=resolved | dark | `BotDecisionCard/platform-desk__kind-delivery__state-resolved.dark.png` |
+| platform=desk, kind=delivery, state=resolved | light | `BotDecisionCard/platform-desk__kind-delivery__state-resolved.light.png` |
+| platform=desk, kind=delivery, state=resolvedElsewhere | dark | `BotDecisionCard/platform-desk__kind-delivery__state-resolvedElsewhere.dark.png` |
+| platform=desk, kind=delivery, state=resolvedElsewhere | light | `BotDecisionCard/platform-desk__kind-delivery__state-resolvedElsewhere.light.png` |
+| platform=desk, kind=delivery, state=stale | dark | `BotDecisionCard/platform-desk__kind-delivery__state-stale.dark.png` |
+| platform=desk, kind=delivery, state=stale | light | `BotDecisionCard/platform-desk__kind-delivery__state-stale.light.png` |
+| platform=desk, kind=delivery, state=open, preview=ready | dark | `BotDecisionCard/platform-desk__kind-delivery__state-open__preview-ready.dark.png` |
+| platform=desk, kind=delivery, state=open, preview=ready | light | `BotDecisionCard/platform-desk__kind-delivery__state-open__preview-ready.light.png` |
+| platform=desk, kind=delivery, state=open, preview=unavailable | dark | `BotDecisionCard/platform-desk__kind-delivery__state-open__preview-unavailable.dark.png` |
+| platform=desk, kind=delivery, state=open, preview=unavailable | light | `BotDecisionCard/platform-desk__kind-delivery__state-open__preview-unavailable.light.png` |
+| platform=desk, kind=delivery, state=open, preview=asleep | dark | `BotDecisionCard/platform-desk__kind-delivery__state-open__preview-asleep.dark.png` |
+| platform=desk, kind=delivery, state=open, preview=asleep | light | `BotDecisionCard/platform-desk__kind-delivery__state-open__preview-asleep.light.png` |
+| platform=ios, kind=question, state=open | dark | `BotDecisionCard/platform-ios__kind-question__state-open.dark.png` |
+| platform=ios, kind=question, state=open | light | `BotDecisionCard/platform-ios__kind-question__state-open.light.png` |
+| platform=ios, kind=guardrail, state=open | dark | `BotDecisionCard/platform-ios__kind-guardrail__state-open.dark.png` |
+| platform=ios, kind=guardrail, state=open | light | `BotDecisionCard/platform-ios__kind-guardrail__state-open.light.png` |
+| platform=ios, kind=delivery, state=open | dark | `BotDecisionCard/platform-ios__kind-delivery__state-open.dark.png` |
+| platform=ios, kind=delivery, state=open | light | `BotDecisionCard/platform-ios__kind-delivery__state-open.light.png` |
+| platform=ios, kind=failed, state=open | dark | `BotDecisionCard/platform-ios__kind-failed__state-open.dark.png` |
+| platform=ios, kind=failed, state=open | light | `BotDecisionCard/platform-ios__kind-failed__state-open.light.png` |
+| platform=ios, kind=setting, state=open | dark | `BotDecisionCard/platform-ios__kind-setting__state-open.dark.png` |
+| platform=ios, kind=setting, state=open | light | `BotDecisionCard/platform-ios__kind-setting__state-open.light.png` |
+| platform=ios, kind=guardrail, state=resolved | dark | `BotDecisionCard/platform-ios__kind-guardrail__state-resolved.dark.png` |
+| platform=ios, kind=guardrail, state=resolved | light | `BotDecisionCard/platform-ios__kind-guardrail__state-resolved.light.png` |
+| platform=ios, kind=guardrail, state=resolvedElsewhere | dark | `BotDecisionCard/platform-ios__kind-guardrail__state-resolvedElsewhere.dark.png` |
+| platform=ios, kind=guardrail, state=resolvedElsewhere | light | `BotDecisionCard/platform-ios__kind-guardrail__state-resolvedElsewhere.light.png` |
+| platform=ios, kind=guardrail, state=stale | dark | `BotDecisionCard/platform-ios__kind-guardrail__state-stale.dark.png` |
+| platform=ios, kind=guardrail, state=stale | light | `BotDecisionCard/platform-ios__kind-guardrail__state-stale.light.png` |
+| platform=ios, kind=delivery, state=resolved | dark | `BotDecisionCard/platform-ios__kind-delivery__state-resolved.dark.png` |
+| platform=ios, kind=delivery, state=resolved | light | `BotDecisionCard/platform-ios__kind-delivery__state-resolved.light.png` |
+| platform=ios, kind=delivery, state=resolvedElsewhere | dark | `BotDecisionCard/platform-ios__kind-delivery__state-resolvedElsewhere.dark.png` |
+| platform=ios, kind=delivery, state=resolvedElsewhere | light | `BotDecisionCard/platform-ios__kind-delivery__state-resolvedElsewhere.light.png` |
+| platform=ios, kind=delivery, state=stale | dark | `BotDecisionCard/platform-ios__kind-delivery__state-stale.dark.png` |
+| platform=ios, kind=delivery, state=stale | light | `BotDecisionCard/platform-ios__kind-delivery__state-stale.light.png` |
+| platform=ios, kind=delivery, state=open, preview=ready | dark | `BotDecisionCard/platform-ios__kind-delivery__state-open__preview-ready.dark.png` |
+| platform=ios, kind=delivery, state=open, preview=ready | light | `BotDecisionCard/platform-ios__kind-delivery__state-open__preview-ready.light.png` |
+| platform=ios, kind=delivery, state=open, preview=unavailable | dark | `BotDecisionCard/platform-ios__kind-delivery__state-open__preview-unavailable.dark.png` |
+| platform=ios, kind=delivery, state=open, preview=unavailable | light | `BotDecisionCard/platform-ios__kind-delivery__state-open__preview-unavailable.light.png` |
+| platform=ios, kind=delivery, state=open, preview=asleep | dark | `BotDecisionCard/platform-ios__kind-delivery__state-open__preview-asleep.dark.png` |
+| platform=ios, kind=delivery, state=open, preview=asleep | light | `BotDecisionCard/platform-ios__kind-delivery__state-open__preview-asleep.light.png` |
 
-## 共享组件
+## Shared components
 
-不引用共享组件。
+Does not reference shared components.
 
 ## Token
 
-`--accent`、`--accent-dim`、`--danger`、`--elevation-rest`、`--fg`、`--fg-diff-added`、`--fg-diff-removed`、`--fg-disabled`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-chip`、`--fill-faint`、`--fill-key`、`--fill-regular`、`--fill-segment`、`--fill-strong`、`--font-mono`、`--font-sans`、`--line-hair`、`--radius-group`、`--radius-mark`、`--radius-row`、`--status-attention`、`--status-attention-dim`、`--status-attention-ring`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-float`、`--surface-ground`、`--surface-terminal`
+`--accent`, `--accent-dim`, `--danger`, `--elevation-rest`, `--fg`, `--fg-diff-added`, `--fg-diff-removed`, `--fg-disabled`, `--fg-muted`, `--fg-on-accent`, `--fg-subtle`, `--fg-terminal`, `--fg-terminal-dim`, `--fill-chip`, `--fill-faint`, `--fill-key`, `--fill-regular`, `--fill-segment`, `--fill-strong`, `--font-mono`, `--font-sans`, `--line-hair`, `--radius-capsule`, `--radius-card`, `--radius-inner`, `--radius-tile`, `--status-attention`, `--status-attention-dim`, `--status-attention-ring`, `--status-done`, `--surface-card`, `--surface-card-dim`, `--surface-float`, `--surface-ground`, `--surface-terminal`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
 - section aria-label=“{{ariaLabel}}”
-  - 若 `{{isLine}}`
-    - 若 `{{isElsewhere}}`
+  - if `{{isLine}}`
+    - if `{{isElsewhere}}`
       - svg
-    - 若 `{{isResolved}}`
+    - if `{{isResolved}}`
       - svg
     - “{{lineText}}”
     - “{{task}}”
     - “{{lineTime}}”
-  - 若 `{{isFull}}`
+  - if `{{isFull}}`
     - header
-      - 若 `{{isQuestion}}`
+      - if `{{isQuestion}}`
         - svg
-      - 若 `{{isGuardrail}}`
+      - if `{{isGuardrail}}`
         - svg
-      - 若 `{{isDelivery}}`
+      - if `{{isDelivery}}`
         - svg
-      - 若 `{{isFailed}}`
+      - if `{{isFailed}}`
         - svg
-      - 若 `{{isSetting}}`
+      - if `{{isSetting}}`
         - svg
       - “{{kindLabel}}”
       - “{{task}}”
       - h3 “{{title}}”
-      - 若 `{{hasDiff}}`
+      - if `{{hasDiff}}`
         - “+142”
         - “−38”
       - “{{meta}}”
-      - 若 `{{hasTerminal}}`
+      - if `{{hasTerminal}}`
         - button type=“button”
           - svg
-          - “进入终端”
-    - 若 `{{isStale}}`
+          - “Open terminal”
+    - if `{{isStale}}`
       - p
         - svg
         - “{{staleNote}}”
-    - 若 `{{isQuestion}}`
-      - p “复现时 Chrome 也偶发失败。这次只修 Safari，还是两个一起修？”
-      - div role=“group” aria-label=“快捷选项”
-        - 逐项 `{{options}}` 为 `o`
+    - if `{{isQuestion}}`
+      - p “Chrome also fails intermittently on repro. Fix only Safari this time, or both?”
+      - div role=“group” aria-label=“Quick options”
+        - each `{{options}}` as `o`
           - button type=“button”
             - “{{o.key}}”
             - “{{o.text}}”
-    - 若 `{{isGuardrail}}`
-      - “触发规则”
-      - “生产环境写操作需要你批准”
-      - “将要执行”
+    - if `{{isGuardrail}}`
+      - “Trigger rule”
+      - “Production writes need your approval”
+      - “Will run”
       - pre “psql "$PROD_DATABASE_URL" -f migrations/0312_orders_idx.sql”
-      - “在云环境 cloud-1 · 预计锁表不到 2 秒 · 已在预发环境跑通”
-    - 若 `{{isDelivery}}`
+      - “On cloud-1 · lock under 2 s expected · passed on staging”
+    - if `{{isDelivery}}`
       - ul
-        - 逐项 `{{summary}}` 为 `m`
+        - each `{{summary}}` as `m`
           - li “{{m}}”
-      - section aria-label=“验收标准”
+      - section aria-label=“Acceptance criteria”
         - h4
-          - “验收标准”
-          - “2 / 3 已验证”
-        - 逐项 `{{criteria}}` 为 `c`
-          - 若 `{{c.pass}}`
-            - svg role=“img” aria-label=“已满足”
-          - 若 `{{c.open}}`
-            - svg role=“img” aria-label=“未验证”
+          - “Acceptance criteria”
+          - “2 / 3 verified”
+        - each `{{criteria}}` as `c`
+          - if `{{c.pass}}`
+            - svg role=“img” aria-label=“Met”
+          - if `{{c.open}}`
+            - svg role=“img” aria-label=“Unverified”
           - “{{c.text}}”
           - “{{c.note}}”
-      - section aria-label=“检查”
-        - 逐项 `{{checks}}` 为 `k` “{{k}}”
-      - section aria-label=“QA 截图与录屏”
-        - 逐项 `{{shots}}` 为 `q`
+      - section aria-label=“Checks”
+        - each `{{checks}}` as `k` “{{k}}”
+      - section aria-label=“QA screenshots and recordings”
+        - each `{{shots}}` as `q`
           - button aria-label=“{{q.label}}” type=“button”
-            - 若 `{{q.video}}`
+            - if `{{q.video}}`
               - svg
             - “{{q.label}}”
-      - section aria-label=“实时预览”
-        - 若 `{{previewReady}}`
+      - section aria-label=“Live preview”
+        - if `{{previewReady}}`
           - svg
-          - “实时预览 · pay-41”
-          - “端到端加密，只在你的受信设备上打开”
-          - button type=“button” “打开预览”
-        - 若 `{{previewUnavailable}}`
+          - “Live preview · pay-41”
+          - “End-to-end encrypted, opens only on your trusted devices”
+          - button type=“button” “Open preview”
+        - if `{{previewUnavailable}}`
           - svg
-          - “不可预览”
-          - “这次只改了构建脚本，没有可运行的 Web 服务”
-        - 若 `{{previewAsleep}}`
+          - “Not previewable”
+          - “This change only touches build scripts; no runnable web service”
+        - if `{{previewAsleep}}`
           - svg
-          - “预览已休眠”
-          - “云环境 30 分钟没人访问，唤醒约 5 秒”
-          - button type=“button” “唤醒并预览”
-      - section aria-label=“变更”
+          - “Preview asleep”
+          - “Cloud environment idle for 30 min; wakes in about 5 s”
+          - button type=“button” “Wake and preview”
+      - section aria-label=“Changes”
         - h4
-          - “变更”
-          - “6 个文件 · 只读”
-        - 逐项 `{{changes}}` 为 `f`
+          - “Changes”
+          - “6 files · read-only”
+        - each `{{changes}}` as `f`
           - a → MainChanges
             - “{{f.path}}”
             - “+{{f.add}}”
             - “−{{f.del}}”
-        - a → MainChanges “还有 3 个文件”
-    - 若 `{{isFailed}}`
+        - a → MainChanges “3 more files”
+    - if `{{isFailed}}`
       - p
-        - “构建在 SSR 阶段报”
+        - “Build fails in SSR with”
         - code “ERR_REQUIRE_ESM”
-        - “，来自 vite-plugin-pwa 0.19。”
-      - section aria-label=“已经试过”
-        - h4 “已经试过”
-        - 逐项 `{{tried}}` 为 `t` “{{t}}”
+        - “, from vite-plugin-pwa 0.19.”
+      - section aria-label=“Tried so far”
+        - h4 “Tried so far”
+        - each `{{tried}}` as `t` “{{t}}”
       - a
         - svg
-        - “runs/44/build.log · 第 218 行”
-    - 若 `{{isSetting}}`
-      - 若 `{{isRepo}}`
-        - p “先绑定一个仓库，只在这里开分支和提 PR。推荐当前 Space 所在的仓库。”
+        - “runs/44/build.log · line 218”
+    - if `{{isSetting}}`
+      - if `{{isRepo}}`
+        - p “Bind a repo first; branches and PRs are opened only here. Recommended: the repo of the current Space.”
         - svg
         - “zio-314/sigo”
-        - “当前 Space · MacBook Pro”
-        - button type=“button” “换一个…”
-      - 若 `{{isConnect}}`
-        - p “Issue → PR 要知道去哪接活。连上一个就够，之后在对话里随时加。”
-        - 逐项 `{{services}}` 为 `v`
+        - “Current Space · MacBook Pro”
+        - button type=“button” “Change…”
+      - if `{{isConnect}}`
+        - p “Issues → PRs need to know where to pick up work. Connect one now; add more in chat anytime.”
+        - each `{{services}}` as `v`
           - “{{v.letter}}”
           - “{{v.name}}”
           - “{{v.note}}”
-          - 若 `{{v.connected}}`
+          - if `{{v.connected}}`
             - svg
-            - “已连接”
-          - 若 `{{v.canConnect}}`
-            - button type=“button” “连接”
+            - “Connected”
+          - if `{{v.canConnect}}`
+            - button type=“button” “Connect”
     - footer
       - button type=“button”
         - svg
-        - “回复”
-      - 逐项 `{{actions}}` 为 `b`
+        - “Reply”
+      - each `{{actions}}` as `b`
         - button type=“button”
           - “{{b.label}}”
-          - 若 `{{b.hasKbd}}`
+          - if `{{b.hasKbd}}`
             - kbd “⌘⏎”
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
 - “+142”
 - “−38”
-- “进入终端”
-- “复现时 Chrome 也偶发失败。这次只修 Safari，还是两个一起修？”
-- “快捷选项”
-- “触发规则”
-- “生产环境写操作需要你批准”
-- “将要执行”
+- “Open terminal”
+- “Chrome also fails intermittently on repro. Fix only Safari this time, or both?”
+- “Quick options”
+- “Trigger rule”
+- “Production writes need your approval”
+- “Will run”
 - “psql "$PROD_DATABASE_URL" -f migrations/0312_orders_idx.sql”
-- “在云环境 cloud-1 · 预计锁表不到 2 秒 · 已在预发环境跑通”
-- “验收标准”
-- “2 / 3 已验证”
-- “已满足”
-- “未验证”
-- “检查”
-- “QA 截图与录屏”
-- “实时预览”
-- “实时预览 · pay-41”
-- “端到端加密，只在你的受信设备上打开”
-- “打开预览”
-- “不可预览”
-- “这次只改了构建脚本，没有可运行的 Web 服务”
-- “预览已休眠”
-- “云环境 30 分钟没人访问，唤醒约 5 秒”
-- “唤醒并预览”
-- “变更”
-- “6 个文件 · 只读”
+- “On cloud-1 · lock under 2 s expected · passed on staging”
+- “Acceptance criteria”
+- “2 / 3 verified”
+- “Met”
+- “Unverified”
+- “Checks”
+- “QA screenshots and recordings”
+- “Live preview”
+- “Live preview · pay-41”
+- “End-to-end encrypted, opens only on your trusted devices”
+- “Open preview”
+- “Not previewable”
+- “This change only touches build scripts; no runnable web service”
+- “Preview asleep”
+- “Cloud environment idle for 30 min; wakes in about 5 s”
+- “Wake and preview”
+- “Changes”
+- “6 files · read-only”
 - “+{{f.add}}”
 - “−{{f.del}}”
-- “还有 3 个文件”
-- “构建在 SSR 阶段报”
+- “3 more files”
+- “Build fails in SSR with”
 - “ERR_REQUIRE_ESM”
-- “，来自 vite-plugin-pwa 0.19。”
-- “已经试过”
-- “runs/44/build.log · 第 218 行”
-- “先绑定一个仓库，只在这里开分支和提 PR。推荐当前 Space 所在的仓库。”
+- “, from vite-plugin-pwa 0.19.”
+- “Tried so far”
+- “runs/44/build.log · line 218”
+- “Bind a repo first; branches and PRs are opened only here. Recommended: the repo of the current Space.”
 - “zio-314/sigo”
-- “当前 Space · MacBook Pro”
-- “换一个…”
-- “Issue → PR 要知道去哪接活。连上一个就够，之后在对话里随时加。”
-- “已连接”
-- “连接”
-- “回复”
+- “Current Space · MacBook Pro”
+- “Change…”
+- “Issues → PRs need to know where to pick up work. Connect one now; add more in chat anytime.”
+- “Connected”
+- “Connect”
+- “Reply”
 - “⌘⏎”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
 - “Meta+Enter”
-- “进入终端”
-- “拒绝并说明…”
-- “批准执行”
-- “提出修改…”
-- “批准合并”
-- “取消任务”
-- “换个方向…”
-- “稍后”
-- “完成”
-- “绑定”
-- “提问”
-- “Safari 支付按钮点击无响应”
-- “等你 3 分钟”
-- “护栏 · 等你批准”
-- “给 orders 表补索引”
-- “等你 1 分钟”
-- “待验收”
-- “用时 18m”
-- “出错”
-- “升级 vite 到 7.2”
-- “重试 2 次后停下”
-- “设置”
-- “连接服务”
-- “绑定仓库”
-- “你答复了：只修 Safari，Chrome 另开任务”
-- “你已批准执行迁移 0312”
-- “你已批准合并 · PR #10812 已合入 main”
-- “你已取消任务”
-- “已连接 GitHub Issues”
-- “已绑定 zio-314/sigo”
-- “已在 iPhone 上答复：只修 Safari”
-- “已在 iPhone 上批准执行迁移 0312”
-- “已在 iPhone 上批准合并”
-- “已在 Inbox 里取消任务”
-- “已在 iPhone 上连接 GitHub Issues”
-- “已在 iPhone 上绑定 zio-314/sigo”
-- “已失效 · 任务 #41 已被你取消”
-- “已失效 · 迁移 0312 已由别人手动执行”
-- “已失效 · 之后又有新提交，等下一次交付”
-- “已失效 · Iris 换了依赖版本，任务已恢复”
-- “已失效 · 已在 Bot 设置里改过”
+- “Open terminal”
+- “Decline with note…”
+- “Approve run”
+- “Request changes…”
+- “Approve merge”
+- “Cancel task”
+- “Try another approach…”
+- “Later”
+- “Done”
+- “Bind”
+- “Question”
+- “Safari pay button unresponsive to clicks”
+- “waiting 3 min”
+- “Guardrail · needs approval”
+- “Add index to orders table”
+- “waiting 1 min”
+- “To review”
+- “18m elapsed”
+- “Failed”
+- “Upgrade vite to 7.2”
+- “Stopped after 2 retries”
+- “Setting”
+- “Connect services”
+- “Bind repo”
+- “You replied: fix Safari only, Chrome in a separate task”
+- “You approved migration 0312”
+- “You approved the merge · PR #10812 merged to main”
+- “You cancelled the task”
+- “Connected GitHub Issues”
+- “Bound zio-314/sigo”
+- “Replied on iPhone: fix Safari only”
+- “Approved migration 0312 on iPhone”
+- “Approved the merge on iPhone”
+- “Cancelled the task in Inbox”
+- “Connected GitHub Issues on iPhone”
+- “Bound zio-314/sigo on iPhone”
+- “Stale · task #41 was cancelled by you”
+- “Stale · migration 0312 was run manually by someone else”
+- “Stale · new commits since, awaiting next delivery”
+- “Stale · Iris changed dependency versions; task resumed”
+- “Stale · already changed in Bot settings”
 - “G”
 - “GitHub Issues”
-- “指派给这个 Bot 的 issue 自动接活”
+- “Issues assigned to this Bot are picked up automatically”
 - “L”
 - “Linear”
-- “带 bot 标签的任务自动接活”
-- “2 分钟前”
-- “已失效”
-- “只修 Safari，Chrome 另开任务”
-- “两个一起修”
-- “先别动，等我看日志”
-- “点击改用 pointerup 触发，绕开 Safari 对 click 的延迟合成”
-- “支付按钮补上键盘可达（Enter / Space）”
-- “新增两条 e2e：Safari、Chrome 各一条”
-- “Safari 17 点击后 300ms 内弹出支付窗”
-- “Chrome、Firefox 行为不变”
-- “VoiceOver 读出按钮状态”
-- “需你确认”
-- “单测 412 通过”
-- “e2e 18 通过”
-- “CI 通过”
-- “Safari · 支付页”
-- “Chrome · 支付页”
-- “录屏 0:42”
-- “重试 2 次，错误相同”
-- “清掉 node_modules 重装，错误相同”
-- “把插件固定到 0.20-beta，类型检查不过”
+- “Tasks with the bot label are picked up automatically”
+- “Stale”
+- “Fix Safari only, Chrome in a separate task”
+- “Fix both together”
+- “Hold off until I check the logs”
+- “Trigger on pointerup instead of click, bypassing the Safari click delay”
+- “Make the pay button keyboard-reachable (Enter / Space)”
+- “Add two e2e tests: one for Safari, one for Chrome”
+- “Safari 17: pay window opens within 300 ms of click”
+- “Chrome and Firefox behavior unchanged”
+- “VoiceOver reads the button state”
+- “needs your check”
+- “Unit tests 412 passed”
+- “e2e 18 passed”
+- “CI passed”
+- “Safari · pay page”
+- “Chrome · pay page”
+- “Recording 0:42”
+- “Retried 2 times, same error”
+- “Cleared node_modules and reinstalled, same error”
+- “Pinned the plugin to 0.20-beta; type check fails”

@@ -1,102 +1,102 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# iOS · 长文本编辑（IOSCompose）
+# iOS · Long-text editor (IOSCompose)
 
-- 源码：[IOSCompose.dc.html](../IOSCompose.dc.html)
-- 源码哈希：`sha256:c7ab5e3015fd1ef7`
-- 页面标题：Sigo iOS 长文本编辑
-- 分组：iOS
-- 预览尺寸：390 × 844
-- 主题：dark / light
+- Source: [IOSCompose.dc.html](../IOSCompose.dc.html)
+- Source hash: `sha256:9470c6cc7f74afd6`
+- Page title: Sigo iOS long-text editor
+- Group: iOS
+- Preview size: 390 × 844
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
+| `theme` | enum | dark / light | "dark" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | — | ios | not-started | 0 |
 
-状态截图（运行 `pnpm design:render IOSCompose` 生成到 `docs/design/export/IOSCompose/`，2×，不提交）：
+State screenshots (run `pnpm design:render IOSCompose` into `docs/design/export/IOSCompose/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| 默认 | dark | `IOSCompose/default.dark.png` |
-| 默认 | light | `IOSCompose/default.light.png` |
+| default | dark | `IOSCompose/default.dark.png` |
+| default | light | `IOSCompose/default.light.png` |
 
-## 共享组件
+## Shared components
 
-不引用共享组件。
+Does not reference shared components.
 
 ## Token
 
-`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-grabber`、`--fill-key`、`--fill-scrim`、`--line-hair`、`--status-done`、`--surface-card`、`--surface-modal`、`--surface-terminal`
+`--accent`, `--fg`, `--fg-muted`, `--fg-on-accent`, `--fg-subtle`, `--fill-grabber`, `--fill-key`, `--fill-scrim`, `--line-hair`, `--status-done`, `--surface-card`, `--surface-modal`, `--surface-terminal`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-grabber`、`--fill-key`、`--fill-scrim`、`--fill-switch-off`、`--line-hair`、`--status-done`、`--surface-card`、`--surface-modal`、`--surface-terminal`
+Variables defined in the board itself (should move into design-tokens): `--accent`, `--fg`, `--fg-muted`, `--fg-on-accent`, `--fg-subtle`, `--fill-grabber`, `--fill-key`, `--fill-scrim`, `--fill-switch-off`, `--line-hair`, `--status-done`, `--surface-card`, `--surface-modal`, `--surface-terminal`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- section aria-label=“写给 SIGO-13 收尾”
-  - button aria-label=“收起，保留草稿” type=“button”
+- section aria-label=“Write to SIGO-13 wrap-up”
+  - button aria-label=“Collapse, keep draft” type=“button”
     - svg
-  - “写给 SIGO-13 收尾”
-  - “草稿已保存，断线也不会丢”
-  - button aria-label=“发送” type=“button”
+  - “Write to SIGO-13 wrap-up”
+  - “Draft saved; not lost if disconnected”
+  - button aria-label=“Send” type=“button”
     - svg
-  - label “回复内容”
-  - textarea “先别推进 done。 我晚上在 Pixel 上补测这三项： 1. 只读查看时 PTY 尺寸不变 2. 接管后中文输入候选确认再发送 3. 系统返回键不会断开终端 测完我把截图贴到 SIGO-13，你再按结果勾验收。”
-  - “截图 1”
-  - “[配对页]”
-  - button aria-label=“移除截图 1” type=“button”
+  - label “Reply content”
+  - textarea “Don't move to done yet. I'll re-test these three tonight on Pixel: 1. PTY size stays the same in read-only view 2. After taking control, confirm Chinese input candidates before sending 3. The system back key does not disconnect the terminal Once done I'll paste screenshots into SIGO-13, then you tick acceptance based on the results.”
+  - “Screenshot 1”
+  - “[pairing page]”
+  - button aria-label=“Remove screenshot 1” type=“button”
     - svg
-  - button aria-label=“添加图片” type=“button”
+  - button aria-label=“Add image” type=“button”
     - svg
-  - p “图片先上传到电脑，以文件路径附在正文后面。”
-  - “发送后按回车”
-  - “整段作为一次粘贴送入，再按 ⏎”
-  - button role=“switch” aria-label=“发送后按回车” aria-checked=“true” type=“button”
-  - button aria-label=“粘贴” type=“button”
+  - p “Images upload to the computer first, then attach as file paths after the body text.”
+  - “Press Enter after sending”
+  - “Sent as one paste, then press ⏎”
+  - button role=“switch” aria-label=“Press Enter after sending” aria-checked=“true” type=“button”
+  - button aria-label=“Paste” type=“button”
     - svg
-  - button aria-label=“照片” type=“button”
+  - button aria-label=“Photos” type=“button”
     - svg
-  - button aria-label=“插入常用片段” type=“button”
+  - button aria-label=“Insert snippet” type=“button”
     - svg
-  - “108 字”
-  - button aria-label=“听写” type=“button”
+  - “108 chars”
+  - button aria-label=“Dictate” type=“button”
     - svg
-    - “听写”
+    - “Dictate”
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-- “写给 SIGO-13 收尾”
-- “收起，保留草稿”
-- “草稿已保存，断线也不会丢”
-- “发送”
-- “回复内容”
-- “先别推进 done。 我晚上在 Pixel 上补测这三项： 1. 只读查看时 PTY 尺寸不变 2. 接管后中文输入候选确认再发送 3. 系统返回键不会断开终端 测完我把截图贴到 SIGO-13，你再按结果勾验收。”
-- “截图 1”
-- “[配对页]”
-- “移除截图 1”
-- “添加图片”
-- “图片先上传到电脑，以文件路径附在正文后面。”
-- “发送后按回车”
-- “整段作为一次粘贴送入，再按 ⏎”
-- “粘贴”
-- “照片”
-- “插入常用片段”
-- “108 字”
-- “听写”
+- “Write to SIGO-13 wrap-up”
+- “Collapse, keep draft”
+- “Draft saved; not lost if disconnected”
+- “Send”
+- “Reply content”
+- “Don't move to done yet. I'll re-test these three tonight on Pixel: 1. PTY size stays the same in read-only view 2. After taking control, confirm Chinese input candidates before sending 3. The system back key does not disconnect the terminal Once done I'll paste screenshots into SIGO-13, then you tick acceptance based on the results.”
+- “Screenshot 1”
+- “[pairing page]”
+- “Remove screenshot 1”
+- “Add image”
+- “Images upload to the computer first, then attach as file paths after the body text.”
+- “Press Enter after sending”
+- “Sent as one paste, then press ⏎”
+- “Paste”
+- “Photos”
+- “Insert snippet”
+- “108 chars”
+- “Dictate”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-脚本里没有文案。
+The script has no copy.

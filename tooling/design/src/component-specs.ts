@@ -7,11 +7,11 @@ import type { DesignCheck } from "./check.ts";
 import { hasExport } from "./exports.ts";
 import { listAppFiles, listFiles } from "./files.ts";
 
-// L2 组件规格（`<component>.spec.md`）的机检：模板字段齐全、共享组件画板都有规格、
-// 规格列的状态与画板 data-props 一致、Props 对应表覆盖画板全部属性、列的 token 都在 design-tokens 生成物里。
-// 模板与写法见 docs/design-system/component-spec-template.md。
+// Mechanical checks for L2 component specs (`<component>.spec.md`): template fields complete, every shared-component board has a spec,
+// the states listed in the spec match the board data-props, the Props mapping table covers all board attributes, and listed tokens exist in the design-tokens output.
+// For the template and how to write one, see docs/design-system/component-spec-template.md.
 
-/** 规格必须有的二级标题，顺序同模板。 */
+/** Level-2 headings a spec must have, in template order. The literal names are matched when parsing spec files; do not translate them. */
 export const SPEC_SECTIONS = [
   "结构",
   "变体",
@@ -22,10 +22,10 @@ export const SPEC_SECTIONS = [
   "禁止",
 ] as const;
 
-/** 还没有代码组件的共享组件，规格先放这里；实现时移到组件旁边。 */
+/** Specs for shared components that do not have a code component yet live here; move them next to the component when it is implemented. */
 export const PENDING_SPEC_DIR = "docs/design-system/components";
 
-/** design-tokens 的生成物：web theme.css 与三份画板样式表，变量名同一套。 */
+/** design-tokens output: web theme.css and the three board stylesheets, with the same variable names. */
 const TOKEN_SHEETS = [
   "packages/design-tokens/src/theme.css",
   "docs/design/sigo-desk.css",
@@ -34,7 +34,7 @@ const TOKEN_SHEETS = [
 ];
 
 export type ComponentSpec = {
-  /** 仓库相对路径。 */
+  /** Repo-relative path. */
   file: string;
   board: string | undefined;
   component: string | undefined;
@@ -43,12 +43,12 @@ export type ComponentSpec = {
 
 const isSpec = (name: string) => name.endsWith(".spec.md");
 
-/** 组件旁边的规格（apps/<app>/src 下）和待实现组件的规格。 */
+/** Specs next to components (under apps/<app>/src) and specs for components that are not implemented yet. */
 export function findSpecs(root: string): string[] {
   return [...listAppFiles(root, isSpec), ...listFiles(root, PENDING_SPEC_DIR, isSpec)].toSorted();
 }
 
-/** 读 front matter（`key: value` 行）和二级标题分节。 */
+/** Reads front matter (`key: value` lines) and splits the body into sections by level-2 headings. */
 export function parseSpec(file: string, markdown: string): ComponentSpec {
   const meta = new Map<string, string>();
   let body = markdown;
@@ -73,7 +73,7 @@ export function parseSpec(file: string, markdown: string): ComponentSpec {
   };
 }
 
-/** 列表项 `- \`name\`：…` 的 name 与冒号后的文字。 */
+/** The name in a list item `- \`name\`: …` and the text after the colon. */
 function listItems(section: string): { name: string; rest: string }[] {
   return [...section.matchAll(/^\s*[-*]\s+`([^`]+)`\s*[:：]?\s*(.*)$/gm)].map((match) => ({
     name: match[1]!,
@@ -81,7 +81,7 @@ function listItems(section: string): { name: string; rest: string }[] {
   }));
 }
 
-/** 表格第一列里反引号包着的名字（跳过表头和分隔行）。 */
+/** The backtick-wrapped name in the first table column (skips the header and separator rows). */
 function tableFirstColumn(section: string): string[] {
   return section
     .split("\n")
@@ -106,7 +106,7 @@ function readTokens(root: string): Set<string> | undefined {
   return names;
 }
 
-/** spec 里写的 token 名对应 CSS 变量 `--name`，颜色在 theme.css 里另有 `--color-name`。 */
+/** A token name in a spec maps to CSS variable `--name`; colors have another `--color-name` in theme.css. */
 function tokenExists(tokens: Set<string>, name: string): boolean {
   return tokens.has(name) || tokens.has(`color-${name}`);
 }
@@ -117,7 +117,7 @@ function boardProps(source: BoardSource): string[] {
     if (typeof props !== "object" || props === null) return [];
     return Object.keys(props).filter((name) => !isBoardMetaProp(name));
   } catch {
-    // data-props 写坏由 boards 检查报告，这里不重复。
+    // Broken data-props are reported by the boards check; not repeated here.
     return [];
   }
 }
@@ -136,33 +136,36 @@ function checkSpec(
   const problems: string[] = [];
   const at = spec.file;
   for (const section of SPEC_SECTIONS) {
-    if (!spec.sections.has(section)) problems.push(`${at}：缺少「## ${section}」`);
+    if (!spec.sections.has(section)) problems.push(`${at}: missing "## ${section}"`);
   }
 
   if (spec.component) {
     const [path = "", name = ""] = spec.component.split("#");
     const file = join(root, path);
-    if (!name) problems.push(`${at}：component 写成 <仓库相对路径>#<导出名>`);
-    else if (!existsSync(file)) problems.push(`${at}：组件文件 ${path} 不存在`);
+    if (!name)
+      problems.push(`${at}: component must be written as <repo-relative path>#<export name>`);
+    else if (!existsSync(file)) problems.push(`${at}: component file ${path} does not exist`);
     else if (!hasExport(readFileSync(file, "utf8"), name))
-      problems.push(`${at}：${path} 没有导出 ${name}`);
+      problems.push(`${at}: ${path} does not export ${name}`);
   } else if (!spec.file.startsWith(`${PENDING_SPEC_DIR}/`)) {
-    problems.push(`${at}：组件旁边的规格要写 component: <仓库相对路径>#<导出名>`);
+    problems.push(
+      `${at}: a spec next to a component must set component: <repo-relative path>#<export name>`,
+    );
   }
 
   const tokenSection = spec.sections.get("Token");
   if (tokenSection !== undefined && tokens) {
     const listed = listItems(tokenSection);
-    if (listed.length === 0) problems.push(`${at}：「## Token」没有列出任何 token`);
+    if (listed.length === 0) problems.push(`${at}: "## Token" lists no tokens`);
     for (const { name } of listed) {
-      if (!tokenExists(tokens, name)) problems.push(`${at}：token ${name} 不在 design-tokens 里`);
+      if (!tokenExists(tokens, name)) problems.push(`${at}: token ${name} is not in design-tokens`);
     }
   }
 
   if (!spec.board) return problems;
   const board = boards.get(spec.board);
   if (!board) {
-    problems.push(`${at}：画板 ${spec.board}.dc.html 不存在`);
+    problems.push(`${at}: board ${spec.board}.dc.html does not exist`);
     return problems;
   }
 
@@ -180,16 +183,19 @@ function checkSpec(
     for (const axis of board.axes) {
       const values = listed.get(axis.name);
       if (!values) {
-        problems.push(`${at}：「## 状态」缺少画板状态 ${axis.name}（${axis.options.join(" / ")}）`);
+        problems.push(
+          `${at}: "## 状态" is missing board state ${axis.name} (${axis.options.join(" / ")})`,
+        );
       } else if (!sameSet(values, axis.options)) {
         problems.push(
-          `${at}：状态 ${axis.name} 写的是 ${values.join(" / ")}，画板是 ${axis.options.join(" / ")}`,
+          `${at}: state ${axis.name} is ${values.join(" / ")}, but the board has ${axis.options.join(" / ")}`,
         );
       }
     }
     const axes = new Set(board.axes.map((axis) => axis.name));
     for (const name of listed.keys()) {
-      if (!axes.has(name)) problems.push(`${at}：状态 ${name} 不是画板 ${board.file} 的状态属性`);
+      if (!axes.has(name))
+        problems.push(`${at}: state ${name} is not a state attribute of board ${board.file}`);
     }
   }
 
@@ -198,16 +204,18 @@ function checkSpec(
     const listed = new Set(tableFirstColumn(propSection));
     const props = boardProps(boardSource(board));
     for (const prop of props) {
-      if (!listed.has(prop)) problems.push(`${at}：「## Props 对应」缺少画板属性 ${prop}`);
+      if (!listed.has(prop))
+        problems.push(`${at}: "## Props 对应" is missing board attribute ${prop}`);
     }
     for (const prop of listed) {
-      if (!props.includes(prop)) problems.push(`${at}：Props 对应里的 ${prop} 不是画板属性`);
+      if (!props.includes(prop))
+        problems.push(`${at}: ${prop} in Props 对应 is not a board attribute`);
     }
   }
   return problems;
 }
 
-/** 组件规格检查：追加在 DESIGN_CHECKS 里。 */
+/** Component spec check: appended to DESIGN_CHECKS. */
 export const componentSpecs: DesignCheck = {
   name: "component-specs",
   run: ({ root, boards, boardSource }) => {
@@ -219,9 +227,9 @@ export const componentSpecs: DesignCheck = {
     const problems = specs.flatMap((spec) => checkSpec(root, spec, byName, tokens, boardSource));
     const covered = new Set(specs.map((spec) => spec.board));
     for (const board of boards) {
-      if (board.group === "共享组件" && !covered.has(board.name)) {
+      if (board.group === "Shared components" && !covered.has(board.name)) {
         problems.push(
-          `共享组件画板 ${board.file} 没有组件规格（*.spec.md 里写 board: ${board.name}）`,
+          `Shared components board ${board.file} has no component spec (write board: ${board.name} in a *.spec.md)`,
         );
       }
     }

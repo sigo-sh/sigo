@@ -27,7 +27,7 @@ function EmptyState({ icon, action, className, children, ...props }: EmptyStateP
         <span
           data-slot="empty-state-icon"
           aria-hidden="true"
-          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-fill-regular text-fg-muted [&_svg:not([class*='size-'])]:size-5"
+          className="flex size-10 shrink-0 items-center justify-center rounded-capsule bg-fill-regular text-fg-muted [&_svg:not([class*='size-'])]:size-5"
         >
           {icon}
         </span>

@@ -5,55 +5,55 @@ group: 窗格卡片
 date: 2026-11-29
 ---
 
-# 0040 终端卡片的尺寸归属与查看适配
+# 0040 Size ownership and viewing adaptation for terminal cards
 
-## 背景
+## Background
 
-当前终端卡片可能同时出现浏览器的画布平移滚动条和终端引擎的历史滚动条。前者移动超出本地视口的画布，后者回看终端历史；滚轮职责还会随外层是否到达边界而切换。
+A terminal card can currently show both the browser's canvas panning scrollbar and the terminal engine's history scrollbar. The former moves the canvas beyond the local viewport, and the latter scrolls back through terminal history. The wheel's role also switches depending on whether the outer layer has reached its boundary.
 
-## 尺寸归属与查看
+## Size ownership and viewing
 
-- 持有输入权的一端决定 PTY 行列，按该端终端窗格的可用空间排版。窗口获得焦点等独立事件仍按 [ADR-0016](../../adr/0016-size-follows-attention.md) 处理。拖动分隔线、本地缩放和平移都不触发接管。
-- Web 与 Electron 桌面端默认按设定字号显示。另一台设备持有输入权时，本端拖动只调整可见范围，超出的部分可以平移查看。程序继续按对方的行列排版。
-- 查看端可以主动选择「完整画面」，按当时的视口等比缩小当前屏幕，最多缩放到原字号。该比例在后续拖动和松手时保持固定，可再次选择「完整画面」适配新的范围，或选择「原字号」恢复。获得输入权后按本端设定字号计算行列，画面与接管后的网格一起更新。
-- 「完整画面」仅针对当前屏幕。显示操作覆盖在内容边缘，不改变终端可用高度。显示比例只在本地生效，刷新后回到原字号。
+- The end that holds input rights decides the PTY rows and columns, laying out according to the available space of that end's terminal pane. Independent events such as window focus are still handled per [ADR-0016](../../adr/0016-size-follows-attention.md). Dragging dividers, local zoom, and panning do not trigger take-over.
+- The Web and Electron desktop apps display at the configured font size by default. When another device holds input rights, dragging on this end only adjusts the visible range, and the overflow can be panned to view. The program keeps laying out at the other end's rows and columns.
+- The viewing end can actively choose "Full view", which proportionally scales the current screen down to the viewport at that moment, zooming at most to the original font size. This ratio stays fixed during later drags and on release. "Full view" can be chosen again to fit the new range, or "Original size" to restore. After gaining input rights, rows and columns are calculated at this end's configured font size, and the picture updates together with the grid after take-over.
+- "Full view" applies only to the current screen. Display controls overlay the content edge and do not change the terminal's usable height. The display ratio is local only; after a refresh it returns to the original font size.
 
-## 拖动分隔线
+## Dragging dividers
 
-2026-12-02 定型，交互以 macOS 上的 Herdr App 为参照。
+Finalized 2026-12-02. The interaction uses the Herdr App on macOS as its reference.
 
-- 横向或纵向拖动时，分隔线和相邻窗格边界随指针移动，字格宽高全程固定。允许调整的最小窗格尺寸应能按当前字格正常显示终端。
-- 本端持有输入权时，按内容区可用空间计算整格行列。跨过整格边界就更新目标行列，重复尺寸去重，积压的中间请求合并到最新尺寸。拖到一半停住，保持按下也应收到该位置的新排版。松手提交分屏比例及尚未发出的最终尺寸，尺寸已经一致时无需再重绘一次。
-- 等待有效的新尺寸画面期间，继续显示上一张有效画面。缩小时按当前字格裁切，放大时新露出的区域使用终端底色。新尺寸的画面可见时，网格、内容、光标和鼠标坐标一并切换。快速反向拖动时，迟到的尺寸帧不能把画面拉回已被取代的状态。
-- 全屏程序清屏再重绘时，沿用 [Host 对瞬时空屏的保护](../../adr/0017-terminal-host-owns-terminal-state.md#出帧节奏)。程序确实进入空屏时，按 Host 确认的画面显示。网络或程序重绘延迟期间，分隔线仍跟手，画面保持字格尺寸。
-- 拖动中失去输入权时立即停止发送本端尺寸，丢弃待发尺寸。继续以当前呈现画面过渡到对方决定的网格，允许在本地查看。
+- When dragging horizontally or vertically, the divider and the adjacent pane boundary move with the pointer, and the character cell width and height stay fixed throughout. The minimum pane size allowed for adjustment should let the terminal display normally at the current cell size.
+- When this end holds input rights, rows and columns are calculated in whole cells from the content area's available space. Crossing a whole-cell boundary updates the target rows and columns; repeated sizes are deduplicated, and queued intermediate requests are merged into the latest size. If the drag stops halfway, holding the press should still receive the new layout at that position. On release, commit the split ratio and the final size not yet sent. If the sizes already match, no extra redraw is needed.
+- While waiting for a valid picture at the new size, keep showing the previous valid picture. When shrinking, crop by the current cells; when enlarging, the newly exposed area uses the terminal background color. When the picture at the new size is visible, the grid, content, cursor, and mouse coordinates all switch together. During fast reverse dragging, late size frames must not pull the picture back to a state that has already been superseded.
+- When a full-screen program clears and redraws, follow [Host's protection against transient blank screens](../../adr/0017-terminal-host-owns-terminal-state.md#出帧节奏). When the program truly enters a blank screen, show the picture confirmed by Host. During network or program redraw delays, the divider still tracks the pointer and the picture keeps the cell size.
+- If input rights are lost during a drag, stop sending this end's size immediately and discard the pending size. Keep transitioning the currently presented picture to the grid decided by the other end, so local viewing still works.
 
-## 滚动与历史
+## Scrolling and history
 
-- 每个终端只有一个纵向滚动区域，历史输出与当前画面形成连续空间。终端引擎在此模式下不再额外绘制历史滚动条。
-- 使用系统原生细滚动条与稳定 gutter；轨道空间恒定，不因历史首次出现而挤压终端、触发行列往返变化。保留系统的拖拽、触摸板和键盘滚动能力。
-- 在最新位置时跟随输出，回看后保留阅读位置并显示「回到最新」。获得窗口焦点不把历史拉回底部。
-- 主屏的普通滚轮默认回看本地历史。程序启用鼠标上报时，滚轮按鼠标协议交给程序。备用屏没有主屏历史，未启用鼠标上报时将滚轮转换为方向键。程序滚轮只在本端已持有输入权时发送。Kitty 键盘增强模式独立决定按键编码。
-- Shift＋滚轮用于本地平移，横向手势不变成程序输入。滚动到边缘时保持原有滚动归属。
+- Each terminal has only one vertical scroll area, so history output and the current picture form one continuous space. In this mode the terminal engine no longer draws its own extra history scrollbar.
+- Use the system's native thin scrollbar with a stable gutter. The track space is constant and does not squeeze the terminal or cause row/column round trips when history first appears. Keep the system's drag, trackpad, and keyboard scrolling.
+- At the latest position, follow the output. After scrolling back, keep the reading position and show "Back to latest". Gaining window focus does not pull history back to the bottom.
+- On the main screen, a normal wheel scrolls local history by default. When the program enables mouse reporting, the wheel is passed to the program via the mouse protocol. The alternate screen has no main-screen history, so when mouse reporting is not enabled the wheel is converted to arrow keys. Wheel input to the program is sent only when this end already holds input rights. Kitty keyboard enhancement mode decides key encoding separately.
+- Shift plus wheel is used for local panning, and horizontal gestures do not turn into program input. At the edge, the original scroll ownership is kept.
 
-## 理由
+## Rationale
 
-固定字格让文本在拖动中保持可读，实际 PTY 行列变化让程序按新的空间排版。分隔线先跟手，上一张有效画面覆盖重绘空档，避免把程序或网络的等待暴露成视觉闪动。查看端用本地平移处理溢出，维持多设备之间的尺寸归属。
+A fixed cell size keeps text readable during dragging, and real PTY row/column changes let the program lay out in the new space. The divider follows the pointer first, and the last valid picture covers the redraw gap, so program or network waits are not exposed as visual flicker. The viewing end handles overflow with local panning, which keeps size ownership consistent across multiple devices.
 
-## 参考
+## References
 
-- [Herdr 滚动条几何](https://github.com/herdrdev/herdr-app/blob/4eec49896b060f60114db94123c07bf97434688f/src/terminal.rs#L1361-L1378)：滚动条不占用新的布局空间，避免历史出现时改变终端尺寸。
-- [Ovis 终端容器](https://github.com/devswha/ovis/blob/2de31c8712b01b463cc21f4cbd889b37dcc95f1f/src/components/PaneTerminal.css#L39-L57)：普通终端禁止溢出，采用固定网格时允许平移；padding 的归属避免影响 fit。
+- [Herdr scrollbar geometry](https://github.com/herdrdev/herdr-app/blob/4eec49896b060f60114db94123c07bf97434688f/src/terminal.rs#L1361-L1378): the scrollbar does not take new layout space, so terminal size does not change when history appears.
+- [Ovis terminal container](https://github.com/devswha/ovis/blob/2de31c8712b01b463cc21f4cbd889b37dcc95f1f/src/components/PaneTerminal.css#L39-L57): ordinary terminals forbid overflow, and panning is allowed with a fixed grid; the ownership of padding avoids affecting fit.
 
-## 对应检查规则
+## Corresponding check rules
 
-`tooling/tests/terminal-viewport.spec.ts` 可作为历史跟随、阅读锚点、本地缩放与 PTY/输入隔离的回归入口。以下清单供 `/to-spec` 使用。
+`tooling/tests/terminal-viewport.spec.ts` can serve as the regression entry for history following, reading anchors, local zoom, and PTY/input isolation. The checklist below is for `/to-spec` to use.
 
-## 验收清单
+## Acceptance checklist
 
-- [ ] **字格恒定。** 横竖分屏分别慢拖、快速往返，拖动开始到结束，固定样本字格的屏幕宽高始终一致。
-- [ ] **实时重排。** 在鼠标仍按下时跨过整格并停住，终端已显示增加或减少的行列，内容按新尺寸重排。用隔离 core 的真实 PTY 尺寸佐证，松手后行列与最终窗格一致。
-- [ ] **画面连续。** 在 macOS 同机、同刷新率、相近窗格尺寸和字号下，把 Sigo 与 Herdr App 以正常速度对照，再逐帧查看可疑处。覆盖普通 shell、持续输出和 Codex、vim、tmux 等会重绘的程序。确认全程无肉眼可见闪动，尤其无画布闪白、瞬时空屏、比例跳变或旧尺寸回跳。
-- [ ] **延迟下仍可拖动。** 在 Web 与 Electron 验证网络延迟和程序重绘滞后。分隔线先跟手，等待时按固定字格裁切或补底色。更新后内容和光标对齐，程序主动清屏仍能正常显示。
-- [ ] **多设备尺寸归属。** 另一台设备持有输入权时，本端拖动可平移查看，远端真实 PTY 行列和输入权不变。「完整画面」由本端显式触发，拖动中既有比例恒定。拖动途中被接管时，待发尺寸不得改写新持有者的网格。
-- [ ] **历史连续。** 分别从最新输出和历史阅读位置开始拖动，验证最新输出继续跟随，原阅读内容仍可定位，滚动条出现时行列不往返变化。
+- [ ] **Constant cell size.** For horizontal and vertical splits, drag slowly and quickly back and forth. From the start to the end of a drag, the screen width and height of a fixed sample cell stay consistent.
+- [ ] **Live reflow.** While the mouse is still pressed, cross a whole cell and stop: the terminal already shows the increased or decreased rows and columns, and content reflows at the new size. Corroborate with the real PTY size from the isolated core. After release, rows and columns match the final pane.
+- [ ] **Continuous picture.** On the same macOS machine, with the same refresh rate, similar pane size, and font size, compare Sigo with the Herdr App at normal speed, then check suspicious spots frame by frame. Cover a plain shell, continuous output, and programs that redraw, such as Codex, vim, and tmux. Confirm there is no visible flicker throughout, especially no canvas white flash, transient blank screen, ratio jump, or old size snapping back.
+- [ ] **Dragging still works under latency.** On Web and Electron, verify network latency and program redraw lag. The divider tracks first; during waiting, crop by the fixed cell size or fill the background. After the update, content and cursor align, and a program that actively clears the screen still displays correctly.
+- [ ] **Multi-device size ownership.** When another device holds input rights, this end's drag can pan to view, and the remote real PTY rows/columns and input rights stay unchanged. "Full view" is triggered explicitly by this end, and during a drag the existing ratio stays constant. If take-over happens mid-drag, the pending size must not overwrite the new holder's grid.
+- [ ] **Continuous history.** Start dragging separately from the latest output and from a history reading position. Verify that the latest output keeps following, the original reading content can still be located, and rows and columns do not bounce when the scrollbar appears.

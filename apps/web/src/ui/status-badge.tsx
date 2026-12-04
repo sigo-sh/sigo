@@ -47,7 +47,7 @@ function StatusDot({ status, variant = "glyph", className, ...props }: StatusDot
         data-slot="status-dot"
         data-tone={status}
         aria-hidden="true"
-        className={cn("size-1.5 flex-none rounded-full bg-current", TONE[status], className)}
+        className={cn("size-1.5 flex-none rounded-capsule bg-current", TONE[status], className)}
         {...props}
       />
     );

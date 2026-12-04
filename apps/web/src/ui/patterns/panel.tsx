@@ -32,7 +32,7 @@ function Panel({
       data-slot="panel"
       aria-labelledby={hasHeader ? titleId : undefined}
       className={cn(
-        "flex min-w-0 flex-col overflow-hidden rounded-container border border-line bg-surface-card",
+        "flex min-w-0 flex-col overflow-hidden rounded-card border border-line bg-surface-card",
         className,
       )}
       {...props}

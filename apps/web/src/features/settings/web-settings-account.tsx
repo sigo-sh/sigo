@@ -53,7 +53,7 @@ function AccountSection({ service }: { service: URL }) {
       <div className="flex flex-wrap items-center gap-3.5">
         <span
           aria-hidden="true"
-          className="grid size-10 flex-none place-items-center rounded-full bg-accent-dim text-title font-semibold text-accent"
+          className="grid size-10 flex-none place-items-center rounded-capsule bg-accent-dim text-title font-semibold text-accent"
         >
           {session.user.name.slice(0, 1).toUpperCase()}
         </span>

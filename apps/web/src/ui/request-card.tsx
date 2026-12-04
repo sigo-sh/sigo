@@ -59,7 +59,7 @@ function RequestCard({
       data-slot="request-card"
       data-request-mode={options ? "options" : "keys"}
       className={cn(
-        "flex flex-col gap-2 rounded-container bg-status-attention-dim px-3 pt-2.5 pb-3 text-fg ring-1 ring-status-attention-ring",
+        "flex flex-col gap-2 rounded-card bg-status-attention-dim px-3 pt-2.5 pb-3 text-fg ring-1 ring-status-attention-ring",
         className,
       )}
     >
@@ -73,7 +73,7 @@ function RequestCard({
           <>
             <span className="text-fg-muted">还有 {others} 个在等你</span>
             {/* 画板键帽：透明底加 `line` 细线；组件库 Kbd 的 fill-regular 底叠在琥珀底上对比度不够。 */}
-            <kbd className="rounded px-1.25 font-sans text-caption text-fg-muted ring-1 ring-line">
+            <kbd className="rounded-inner px-1.25 font-sans text-caption text-fg-muted ring-1 ring-line">
               ⌘J
             </kbd>
           </>
@@ -117,7 +117,7 @@ function RequestCard({
           <button
             type="button"
             onClick={onTerminal}
-            className="h-6.5 rounded-control px-2 text-label font-medium text-accent hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
+            className="h-6.5 rounded-capsule px-2 text-label font-medium text-accent hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
           >
             在终端中处理
           </button>
@@ -129,7 +129,7 @@ function RequestCard({
 
 /** 键和选项按钮共用：`surface-card` 底加一圈 `line`，不用琥珀填充。 */
 const REPLY_BUTTON =
-  "rounded-control bg-surface-card text-fg ring-1 ring-line hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none";
+  "rounded-capsule bg-surface-card text-fg ring-1 ring-line hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none";
 
 export { RequestCard };
 export type { RequestCardProps, RequestOption };

@@ -5,24 +5,24 @@ group: 对话视图（2026-11-27 初稿）
 date: 2026-11-27
 ---
 
-# 0034 iOS 对话视图
+# 0034 iOS chat view
 
-## 背景
+## Background
 
-画板 [MainChat](../MainChat.dc.html)：claude 卡片切到「对话」，内容和终端视图是同一段对话，数据来源和边界见 [ADR-0012](../../adr/0012-chat-view-from-agent-transcripts.md)。卡片头部的 `终端 | 对话` 在 MainCards 里也能点。
+Board [MainChat](../MainChat.dc.html): when the claude card switches to chat, it shows the same conversation as the terminal view. The data source and boundaries are in [ADR-0012](../../adr/0012-chat-view-from-agent-transcripts.md). The `终端 | 对话` switch in the card header is also clickable in MainCards.
 
-## 决定
+## Decision
 
-**iOS**（[IOSChat](../IOSChat.dc.html)）：手机上的 agent 终端默认打开对话视图。导航栏下方是玻璃分段控件 `终端 | 对话`，和 [IOSTerminal](../IOSTerminal.dc.html) 互相跳转；终端页的分段控件和「刚输入过」提示放在同一行。对话贴底排列，最新的消息在最下面，更早的内容滚到顶部渐隐区。正文 16pt，工具调用行高 40pt。请求卡片圆角 20pt，按键和选项按钮都是 44pt 高。「还有 1 个」跳回 Inbox，「在终端处理」切到终端页。对话视图里不显示按键栏，输入框就是系统输入框（中文输入法直接可用），按键栏只在终端视图里出现。
+**iOS** ([IOSChat](../IOSChat.dc.html)): on the phone, an agent terminal opens in chat view by default. Below the navigation bar is a glass segmented control `终端 | 对话`, which jumps to and from [IOSTerminal](../IOSTerminal.dc.html). On the terminal page, the segmented control and the "just typed" hint share one row. Chat is bottom-aligned, with the newest message at the bottom; earlier content scrolls up into a top fade zone. Body text is 16pt, tool-call rows are 40pt high. Request card corner radius is 20pt, and key and option buttons are 44pt high. "1 more" jumps back to Inbox, and "Handle in terminal" switches to the terminal page. Chat view does not show the key bar; the input box is the system input box (Chinese IME works directly), and the key bar appears only in terminal view.
 
-## 理由
+## Rationale
 
-输入框用系统输入框，是为了中文输入法直接可用。
+The input box uses the system input box so that the Chinese IME works directly.
 
-## 被替代的旧决定
+## Superseded old decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending check: no automated check yet; relies on design review.

@@ -20,17 +20,17 @@ a{color:var(--accent)}a:hover{opacity:.8}
   <div style="height: 40px"></div>
   <header style="height: 64px; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 16px">
     <h1 style="flex: 1; margin: 0; font-size: 22px; line-height: 28px; font-weight: 400">Inbox</h1>
-    <button type="button" aria-label="搜索" style="width: 48px; height: 48px; border: 0; border-radius: 999px; background: transparent; color: var(--fg-muted); display: grid; place-items: center">
+    <button type="button" aria-label="Search" style="width: 48px; height: 48px; border: 0; border-radius: 999px; background: transparent; color: var(--fg-muted); display: grid; place-items: center">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5L20 20"></path></svg>
     </button>
-    <button type="button" aria-label="账号与设置" style="width: 48px; height: 48px; border: 0; border-radius: 999px; background: transparent; display: grid; place-items: center">
+    <button type="button" aria-label="Account and settings" style="width: 48px; height: 48px; border: 0; border-radius: 999px; background: transparent; display: grid; place-items: center">
       <span style="width: 32px; height: 32px; border-radius: 999px; background: var(--accent-dim); color: var(--fg-on-accent-dim); display: grid; place-items: center; font-size: 14px; font-weight: 500">A</span>
     </button>
   </header>
 
-  <div role="group" aria-label="筛选" style="display: flex; gap: 8px; padding: 4px 16px 8px">
+  <div role="group" aria-label="Filter" style="display: flex; gap: 8px; padding: 4px 16px 8px">
     <button type="button" aria-pressed="true" style="height: 32px; display: flex; align-items: center; gap: 6px; padding: 0 12px 0 8px; border: 0; border-radius: 8px; background: var(--accent-dim); color: var(--fg-on-accent-dim); font: inherit; font-size: 14px; font-weight: 500">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>全部电脑
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>All machines
     </button>
     <button type="button" aria-pressed="false" style="height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--fg-muted); font: inherit; font-size: 14px; font-weight: 500">MacBook Pro</button>
     <button type="button" aria-pressed="false" style="height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--fg-muted); font: inherit; font-size: 14px; font-weight: 500">vps-tokyo</button>
@@ -39,10 +39,10 @@ a{color:var(--accent)}a:hover{opacity:.8}
   <div style="display: flex; flex-direction: column; gap: 8px; padding: 4px 16px 0">
     <a href="#" style="min-height: 64px; display: flex; align-items: center; gap: 14px; padding: 0 8px 0 16px; border-radius: 16px; background: var(--surface-card); text-decoration: none; color: var(--fg)">
       <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
-        <span style="font-size: 12px; line-height: 16px; color: var(--fg-subtle)">刚离开 MacBook Pro</span>
-        <span style="font-size: 16px; line-height: 22px; font-weight: 500">接着看 SIGO-13 收尾</span>
+        <span style="font-size: 12px; line-height: 16px; color: var(--fg-subtle)">Just left MacBook Pro</span>
+        <span style="font-size: 16px; line-height: 22px; font-weight: 500">Pick up SIGO-13 wrap-up</span>
       </span>
-      <span style="height: 40px; display: flex; align-items: center; padding: 0 20px; border-radius: 999px; background: var(--accent); color: var(--fg-on-accent); font-size: 14px; font-weight: 500">打开</span>
+      <span style="height: 40px; display: flex; align-items: center; padding: 0 20px; border-radius: 999px; background: var(--accent); color: var(--fg-on-accent); font-size: 14px; font-weight: 500">Open</span>
     </a>
 
     <sc-for list="{{groups}}" as="g" hint-placeholder-count="2">
@@ -61,21 +61,14 @@ a{color:var(--accent)}a:hover{opacity:.8}
                   <span style="{{a.titleStyle}}">{{a.title}}</span>
                   <span style="font-size: 12px; line-height: 16px; color: var(--fg-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis"><sc-if value="{{a.pinned}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="{{a.dotStyle}}"></span></sc-if>{{a.meta}}</span>
                 </span>
-                <sc-if value="{{a.unread}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">未读</span></sc-if>
+                <sc-if value="{{a.unread}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Unread</span></sc-if>
                 <sc-if value="{{a.pinned}}" hint-placeholder-val="{{ false }}">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--fg-subtle)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="已置顶" style="flex: none; align-self: flex-start; margin-top: 5px"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--fg-subtle)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Pinned" style="flex: none; align-self: flex-start; margin-top: 5px"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>
                 </sc-if>
                 <span style="{{a.elapsedStyle}}">{{a.elapsed}}</span>
               </span>
               <span style="{{a.textStyle}}"><sc-if value="{{a.isNeeds}}" hint-placeholder-val="{{ false }}"><span style="color: var(--status-attention); font-weight: 700">? </span></sc-if>{{a.text}}</span>
             </a>
-            <sc-if value="{{a.isNeeds}}" hint-placeholder-val="{{ false }}">
-              <div role="group" aria-label="回复按键" style="display: flex; gap: 8px; margin-top: 12px">
-                <sc-for list="{{keys}}" as="k" hint-placeholder-count="5">
-                  <button type="button" aria-label="{{k.label}}" style="{{k.style}}">{{k.t}}</button>
-                </sc-for>
-              </div>
-            </sc-if>
           </article>
         </sc-for>
       </section>
@@ -84,11 +77,11 @@ a{color:var(--accent)}a:hover{opacity:.8}
 
   <button type="button" style="position: absolute; right: 16px; bottom: 96px; height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 20px 0 16px; border: 0; border-radius: 16px; background: var(--accent-dim); color: var(--fg-on-accent-dim); font: inherit; font-size: 15px; font-weight: 500; box-shadow: var(--elevation-overlay)">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
-    新建终端
+    New terminal
   </button>
 
   <sc-if value="{{showMenu}}" hint-placeholder-val="{{ false }}">
-    <!-- 长按一行：M3 菜单贴在被按的卡片下方，卡片加选中描边；不加遮罩 -->
+    <!-- Long-press a row: M3 menu sits below the pressed card, card gets a selected outline; no scrim -->
     <div role="menu" aria-label="{{menuLabel}}" style="position: absolute; z-index: 5; right: 28px; top: 572px; width: 216px; padding: 8px 0; border-radius: 12px; background: var(--surface-float); box-shadow: var(--elevation-overlay)">
       <sc-for list="{{menuItems}}" as="m" hint-placeholder-count="4">
         <button type="button" role="menuitem" style="width: 100%; height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 16px; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 14px; text-align: left">
@@ -99,12 +92,12 @@ a{color:var(--accent)}a:hover{opacity:.8}
     </div>
   </sc-if>
 
-  <nav aria-label="主导航" style="position: absolute; left: 0; right: 0; bottom: 0; height: 80px; padding-bottom: 12px; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface-card); box-sizing: border-box">
+  <nav aria-label="Main navigation" style="position: absolute; left: 0; right: 0; bottom: 0; height: 80px; padding-bottom: 12px; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface-card); box-sizing: border-box">
     <sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
       <a href="#" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; color: var(--fg-muted); font-size: 12px; font-weight: 500">
         <span style="{{t.pillStyle}}">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="{{t.icon}}"></path></svg>
-          <sc-if value="{{t.hasBadge}}" hint-placeholder-val="{{ false }}"><span aria-label="2 个等你处理" style="position: absolute; top: 0; right: 12px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--danger); color: var(--fg-on-danger); font-size: 11px; line-height: 16px; text-align: center">2</span></sc-if>
+          <sc-if value="{{t.hasBadge}}" hint-placeholder-val="{{ false }}"><span aria-label="2 need you" style="position: absolute; top: 0; right: 12px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--danger); color: var(--fg-on-danger); font-size: 11px; line-height: 16px; text-align: center">2</span></sc-if>
         </span>
         <span style="{{t.labelStyle}}">{{t.label}}</span>
       </a>
@@ -116,54 +109,54 @@ a{color:var(--accent)}a:hover{opacity:.8}
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
-    // 每行是摘要卡（决策 0036），字段同 iOS；外观按 Material 3：surface-container 卡片、圆角 16、圆形头像、Roboto
+    // Each row is a summary card (decision 0036), fields match iOS; styled per Material 3: surface-container cards, radius 16, round avatars, Roboto
     const TILE = { h: 1, e: 2, b: 3, s: 4 };
     const tile = (k) => 'width: 40px; height: 40px; flex: none; border-radius: 999px; display: grid; place-items: center; font-size: 16px; font-weight: 500; background: var(--tile-' + TILE[k] + '); color: var(--fg-on-tile-' + TILE[k] + ');';
-    // 置顶（pins）：none = 原画面；pinned = 顶部「置顶」分区放 2 个条目，其中一个等你处理；menu = 在 pinned 上长按一行打开菜单
+    // Pins: none = original screen; pinned = top "Pinned" section with 2 items, one needs you; menu = long-press a row on pinned to open the menu
     const pins = this.props.pins ?? 'none';
     const pinOn = pins !== 'none';
     const DOT = { needs: 'var(--status-attention)', done: 'var(--status-done)', work: 'var(--status-active)', idle: 'var(--status-idle)' };
-    const KIND = { needs: '等你处理', done: '已完成', idle: '空闲', work: '进行中' };
+    const KIND = { needs: 'Needs you', done: 'Done', idle: 'Idle', work: 'Working' };
     const card = (o) => {
       const needs = o.kind === 'needs';
       const ring = needs ? ' box-shadow: 0 0 0 1px var(--status-attention-ring);' : '';
       return {
         letter: o.letter, title: o.title, meta: o.meta, elapsed: o.elapsed, text: o.text,
         isNeeds: needs, unread: !!o.unread, pinned: !!o.pinned,
-        label: o.title + '，' + KIND[o.kind] + (o.pinned ? '，已置顶' : ''),
-        // 置顶条目离开了状态分组，靠说明行前的状态点保留实时状态
+        label: o.title + ', ' + KIND[o.kind] + (o.pinned ? ', Pinned' : ''),
+        // Pinned items leave their status group; the status dot before the detail line keeps live status
         dotStyle: 'display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 999px; vertical-align: 0; background: ' + DOT[o.kind] + ';',
         tileStyle: tile(o.tile),
         titleStyle: 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 16px; line-height: 24px;' + (o.unread ? ' font-weight: 700;' : ' font-weight: 500; color: var(--fg-muted);'),
         elapsedStyle: 'flex: none; align-self: flex-start; font-size: 12px; line-height: 24px; white-space: nowrap; ' + (needs ? 'color: var(--status-attention); font-weight: 500;' : 'color: var(--fg-subtle);'),
         textStyle: 'font-size: ' + (needs ? '16px; line-height: 24px; color: var(--fg);' : '14px; line-height: 20px; color: var(--fg-muted);') + ' display: -webkit-box; -webkit-line-clamp: ' + (needs ? 3 : 2) + '; -webkit-box-orient: vertical; overflow: hidden;',
-        // 等你处理 = 琥珀细环（0024）；长按中的卡片 = 2px 焦点描边
+        // Needs you = thin amber ring (0024); pressed card = 2px focus outline
         cardStyle: 'padding: 16px; border-radius: 16px; background: var(--surface-card);' + (o.pressed ? ' box-shadow: 0 0 0 2px var(--line-focus);' : ring)
       };
     };
-    const sigo13 = { kind: 'needs', tile: 'h', letter: 'H', title: 'SIGO-13 收尾', meta: 'claude · sigo-13 · MacBook Pro', elapsed: '4 分钟', unread: true,
-      text: '把 Android 只读、接管、输入记为「未验证项」，并推进 done 吗？' };
-    // 已看过的已完成条目：菜单里「标为未读」可用
-    const relay = { kind: 'done', tile: 'b', letter: 'B', title: '发布 Relay Worker', meta: 'claude · sigo · MacBook Pro', elapsed: '2 小时',
-      text: 'Worker 已发布，健康检查通过。' };
+    const sigo13 = { kind: 'needs', tile: 'h', letter: 'H', title: 'SIGO-13 wrap-up', meta: 'claude · sigo-13 · MacBook Pro', elapsed: '4 min', unread: true,
+      text: 'Log Android read-only, take control and input as "unverified items", and move to done?' };
+    // Viewed done items: "Mark as unread" is available in the menu
+    const relay = { kind: 'done', tile: 'b', letter: 'B', title: 'Publish Relay Worker', meta: 'claude · sigo · MacBook Pro', elapsed: '2 h',
+      text: 'Worker published; health check passed.' };
     const groups = [
-      ...(pinOn ? [{ label: '置顶 · 2', items: [card({ ...sigo13, pinned: true }), card({ ...relay, pinned: true, pressed: pins === 'menu' })] }] : []),
-      { label: pinOn ? '等你处理 · 1' : '等你处理 · 2', items: [
+      ...(pinOn ? [{ label: 'Pinned · 2', items: [card({ ...sigo13, pinned: true }), card({ ...relay, pinned: true, pressed: pins === 'menu' })] }] : []),
+      { label: pinOn ? 'Needs you · 1' : 'Needs you · 2', items: [
         ...(pinOn ? [] : [card(sigo13)]),
-        card({ kind: 'needs', tile: 'h', letter: 'H', title: '电脑卡顿排查', meta: 'claude · sigo · MacBook Pro', elapsed: '12 分钟', unread: true,
-          text: '读取 powermetrics 需要 sudo，要继续吗？' })
+        card({ kind: 'needs', tile: 'h', letter: 'H', title: 'Machine slowdown check', meta: 'claude · sigo · MacBook Pro', elapsed: '12 min', unread: true,
+          text: 'Reading powermetrics needs sudo. Continue?' })
       ]},
-      { label: '已完成 · 1', items: [
-        card({ kind: 'done', tile: 'h', letter: 'S', title: '盘点终端快捷键', meta: 'sigo · MacBook Pro', elapsed: '1 小时', unread: true, text: '已整理常用快捷键。' })
+      { label: 'Done · 1', items: [
+        card({ kind: 'done', tile: 'h', letter: 'S', title: 'Review terminal shortcuts', meta: 'sigo · MacBook Pro', elapsed: '1 h', unread: true, text: 'Common shortcuts organized.' })
       ]},
-      { label: '进行中 · 3', items: [
-        card({ kind: 'work', tile: 'e', letter: 'E', title: '审查 MR 769', meta: 'codex · edgex-web · MacBook Pro', elapsed: '6 分钟',
-          text: '正在看 src/auth/session.ts 的过期判断，已经发现 2 处可疑写法。' }),
-        card({ kind: 'work', tile: 's', letter: 'S', title: '指标接口', meta: 'claude · service-api · vps-tokyo', elapsed: '23 分钟',
-          text: 'go test ./metrics/... 通过，正在给 /v1/metrics 补分页参数。' })
+      { label: 'Working · 3', items: [
+        card({ kind: 'work', tile: 'e', letter: 'E', title: 'Review MR 769', meta: 'codex · edgex-web · MacBook Pro', elapsed: '6 min',
+          text: 'Checking expiry logic in src/auth/session.ts; found 2 suspicious spots.' }),
+        card({ kind: 'work', tile: 's', letter: 'S', title: 'Metrics API', meta: 'claude · service-api · vps-tokyo', elapsed: '23 min',
+          text: 'go test ./metrics/... passes; adding pagination params to /v1/metrics.' })
       ]},
-      { label: '空闲 · 1', items: [
-        card({ kind: 'idle', tile: 's', letter: 'S', title: '检查 GitHub Runner', meta: 'sigla · MacBook Pro', elapsed: '1 小时', text: '等待下一项任务。' })
+      { label: 'Idle · 1', items: [
+        card({ kind: 'idle', tile: 's', letter: 'S', title: 'Check GitHub Runner', meta: 'sigla · MacBook Pro', elapsed: '1 h', text: 'Waiting for next task.' })
       ]}
     ].map((group) => {
       const closed = this.state.closedInboxGroups ?? {};
@@ -172,17 +165,13 @@ class Component extends DCLogic {
         chevron: expanded ? '' : 'transform: rotate(-90deg)',
         toggle: () => this.setState({ closedInboxGroups: { ...closed, [group.label]: expanded } }) };
     });
-    // 长按「发布 Relay Worker」（已置顶、已看过）：置顶与静音、稍后提醒互不影响
+    // Long-press "Publish Relay Worker" (pinned, viewed): pin, mute and snooze do not affect each other
     const menuItems = [
-      { label: '取消置顶', icon: 'M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1zM3 3l18 18' },
-      { label: '标为未读', icon: 'M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10z' },
-      { label: '1 小时后提醒', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM12 7v5l3 2' },
-      { label: '静音', icon: 'M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7M10.3 21a1.94 1.94 0 0 0 3.4 0M2 2l20 20' }
+      { label: 'Unpin', icon: 'M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1zM3 3l18 18' },
+      { label: 'Mark as unread', icon: 'M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10z' },
+      { label: 'Remind in 1 h', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM12 7v5l3 2' },
+      { label: 'Mute', icon: 'M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7M10.3 21a1.94 1.94 0 0 0 3.4 0M2 2l20 20' }
     ];
-    // 按键：M3 tonal 按钮，触控目标 48，不高亮任何选项
-    const key = (t, label, wide) => ({ t, label,
-      style: (wide ? 'flex: 1.2;' : 'flex: 1;') + " min-width: 0; height: 48px; border: 0; border-radius: 12px; background: var(--fill-key); color: var(--fg); font-family: 'Roboto Mono', monospace; font-size: 15px; font-weight: 500;" });
-    const keys = [key('1', '发送 1'), key('2', '发送 2'), key('3', '发送 3'), key('⏎', '发送回车'), key('esc', '发送 esc', true)];
     const tab = (label, icon, on, badge) => ({
       label, icon, hasBadge: !!badge,
       pillStyle: 'position: relative; width: 64px; height: 32px; border-radius: 999px; display: grid; place-items: center;' + (on ? ' background: var(--accent-dim); color: var(--fg-on-accent-dim);' : ''),
@@ -191,10 +180,10 @@ class Component extends DCLogic {
     const tabs = [
       tab('Inbox', 'M3.5 13.5l2.6-7.2A2 2 0 0 1 8 5h8a2 2 0 0 1 1.9 1.3l2.6 7.2V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18zM3.5 13.5H8l1.5 2.5h5l1.5-2.5h4.5', true, true),
       tab('Spaces', 'M3.5 4.5h17v15h-17zM12 4.5v15M12 12h8.5', false),
-      tab('电脑', 'M4 5h16v10H4zM2 19h20', false)
+      tab('Machines', 'M4 5h16v10H4zM2 19h20', false)
     ];
-    return { themeClass: theme === 'light' ? 'sa-light' : 'sa-dark', groups, keys, tabs,
-      showMenu: pins === 'menu', menuItems, menuLabel: '发布 Relay Worker 的操作' };
+    return { themeClass: theme === 'light' ? 'sa-light' : 'sa-dark', groups, tabs,
+      showMenu: pins === 'menu', menuItems, menuLabel: 'Actions for Publish Relay Worker' };
   }
 }
 </script>

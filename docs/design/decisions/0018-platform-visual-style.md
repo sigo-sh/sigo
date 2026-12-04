@@ -5,39 +5,39 @@ group: 视觉
 date: 2026-11
 ---
 
-# 0018 各端视觉风格
+# 0018 Visual style per platform
 
-## 背景
+## Context
 
-Desktop / Web、iOS、Android 各有平台习惯。
+Desktop / Web, iOS and Android each have their own platform conventions.
 
-## 决定
+## Decision
 
-Desktop / Web 的外壳走 Linear 式克制风格（2026-12-03 起由 [0055](./0055-desktop-macos-native-style.md) 替代为对齐 macOS 原生风格），窗格是卡片（见「窗格卡片」各决策）；iOS 贴 iOS 27（悬浮玻璃标签栏、大标题、inset grouped）；Android 按 Material 3。深色为主，可切浅色。
+The Desktop / Web shell follows a restrained Linear-style look (from 2026-12-03 replaced by [0055](./0055-desktop-macos-native-style.md) to align with native macOS style); panes are cards (see the pane-card decisions); iOS follows iOS 27 (floating glass tab bar, large titles, inset grouped); Android follows Material 3. Dark mode is primary, with light mode switchable.
 
-### 首页底部导航（2026-11-30 补充）
+### Home bottom navigation (addendum, 2026-11-30)
 
-大佬明确要求「不用考虑任何历史负担，完全对齐 Sigla」。Inbox / Spaces 底部导航采用 Sigla 当前的系统原生标签栏方案（`expo-router/native-tabs`），允许为此迁移导航容器；现有自绘胶囊的尺寸、布局与样式不构成兼容约束。
+The owner explicitly asked for "no regard for any historical burden; fully align with Sigla." The Inbox / Spaces bottom navigation adopts Sigla's current native system tab bar approach (`expo-router/native-tabs`), and the navigation container may be migrated for this; the size, layout and styling of the existing hand-drawn capsule are not a compatibility constraint.
 
-- iOS 的玻璃材质、选中胶囊、按压与切换动效、字号、尺寸和布局交给系统；不继续使用「玻璃背板 + 自绘标签」组合。
-- iOS 图标采用 SF Symbols；选中强调色对齐 Sigla 的中性前景色，选中与未选中的区分由系统胶囊承担。这是首页原生标签栏对品牌靛蓝规则的局部例外。
-- 对齐 Sigla 当前配置：滚动时不缩小标签栏（`minimizeBehavior="never"`）；iOS 不指定实色标签栏背景，不在滚动边缘隐藏材质（`disableTransparentOnScrollEdge`）。
-- Android 采用系统 Material 3 底部导航；运行于不支持 Liquid Glass 的 iOS 时采用该系统的原生标签栏，无需保留旧自绘版本。
+- On iOS, the glass material, selected capsule, press and switch animations, font size, dimensions and layout are left to the system; the "glass backplate + hand-drawn tabs" combination is no longer used.
+- iOS icons use SF Symbols; the selected accent color aligns with Sigla's neutral foreground color, and the distinction between selected and unselected is carried by the system capsule. This is a local exception to the brand indigo rule for the home native tab bar.
+- Aligned with Sigla's current configuration: the tab bar does not shrink on scroll (`minimizeBehavior="never"`); iOS does not set a solid tab bar background, and does not hide the material at the scroll edge (`disableTransparentOnScrollEdge`).
+- Android uses the system Material 3 bottom navigation; on iOS versions that do not support Liquid Glass, the system's native tab bar is used, and there is no need to keep the old hand-drawn version.
 
-以上决定针对首页底部导航；不将 Sigla 的业务入口或搜索标签带入 Sigo。
+The decisions above apply to the home bottom navigation only; Sigla's business entry points or search tab are not brought into Sigo.
 
-## 理由
+## Rationale
 
-原 README 未单列理由。
+The original README did not list a rationale separately.
 
-首页底部导航补充：仅替换玻璃背板不能得到 Sigla 的整套系统交互。原生标签栏统一承担材质、选中态与动效，避免逐项仿制系统外观。
+Home bottom navigation addendum: merely replacing the glass backplate does not yield Sigla's full system interaction. The native tab bar takes on material, selected state and motion as a whole, avoiding item-by-item imitation of the system look.
 
-## 被替代的旧决定
+## Superseded decisions
 
-无。
+None.
 
-首页底部导航不再要求保持现有固定尺寸、自绘选中胶囊和靛蓝选中态；组件规格随实现更新，原画板待同步，以本补充决定为准。
+The home bottom navigation no longer needs to keep its existing fixed size, hand-drawn selected capsule, and indigo selected state; component specs are updated with the implementation, the original board is pending sync, and this addendum takes precedence.
 
-## 对应检查规则
+## Corresponding check rules
 
-首页导航由 `HomeTabBar.test.tsx` 检查系统材质配置、角标、标签选择同步与深链边界；`FormScrollView.test.tsx` 检查底部留白。原生效果与切换行为通过移动端验收取证。
+Home navigation is checked by `HomeTabBar.test.tsx` for system material configuration, badges, tab selection sync and deep-link boundaries; `FormScrollView.test.tsx` checks bottom spacing. Native effects and switching behavior are evidenced through mobile acceptance.

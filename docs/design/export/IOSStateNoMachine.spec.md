@@ -1,86 +1,86 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# 状态 · 还没有电脑（IOSStateNoMachine）
+# State · No computer yet (IOSStateNoMachine)
 
-- 源码：[IOSStateNoMachine.dc.html](../IOSStateNoMachine.dc.html)
-- 源码哈希：`sha256:91c9fe3557f57aaa`
-- 页面标题：Sigo iOS 还没有电脑
-- 分组：iOS 状态
-- 预览尺寸：390 × 844
-- 主题：dark / light
+- Source: [IOSStateNoMachine.dc.html](../IOSStateNoMachine.dc.html)
+- Source hash: `sha256:7b91044d31cd8e1b`
+- Page title: Sigo iOS No computer yet
+- Group: iOS states
+- Preview size: 390 × 844
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
+| `theme` | enum | dark / light | "dark" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | — | ios | partial | 1 |
 
-状态截图（运行 `pnpm design:render IOSStateNoMachine` 生成到 `docs/design/export/IOSStateNoMachine/`，2×，不提交）：
+State screenshots (run `pnpm design:render IOSStateNoMachine` into `docs/design/export/IOSStateNoMachine/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| 默认 | dark | `IOSStateNoMachine/default.dark.png` |
-| 默认 | light | `IOSStateNoMachine/default.light.png` |
+| default | dark | `IOSStateNoMachine/default.dark.png` |
+| default | light | `IOSStateNoMachine/default.light.png` |
 
-## 共享组件
+## Shared components
 
-不引用共享组件。
+Does not reference shared components.
 
 ## Token
 
-`--accent`、`--accent-dim`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-key`、`--line-hair`、`--surface-canvas`、`--surface-card`
+`--accent`, `--accent-dim`, `--fg`, `--fg-muted`, `--fg-on-accent`, `--fg-subtle`, `--fill-key`, `--line-hair`, `--surface-canvas`, `--surface-card`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--accent-dim`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-key`、`--line-hair`、`--surface-canvas`、`--surface-card`
+Variables defined in the board itself (should move into design-tokens): `--accent`, `--accent-dim`, `--fg`, `--fg-muted`, `--fg-on-accent`, `--fg-subtle`, `--fill-key`, `--line-hair`, `--surface-canvas`, `--surface-card`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- button aria-label=“设置” type=“button”
+- button aria-label=“Settings” type=“button”
   - svg
 - svg
-- h1 “还没有电脑”
+- h1 “No computer yet”
 - p
-  - “在电脑上装 Sigo，用 alex-chen 登录。”
-  - “电脑上线后会自动出现在这里。”
+  - “Install Sigo on a computer and sign in as alex-chen.”
+  - “It appears here automatically once the computer is online.”
 - a
   - svg
-  - “把下载链接发到电脑”
-  - “macOS · Windows · Linux 桌面版”
+  - “Send the download link to your computer”
+  - “macOS · Windows · Linux desktop”
 - svg
-- “服务器没有图形界面”
+- “Server has no GUI”
 - “sigo login”
-- button aria-label=“复制命令” type=“button”
+- button aria-label=“Copy command” type=“button”
   - svg
-- p “命令行登录会显示一个短码，在这台 iPhone 上确认即可。”
+- p “CLI sign-in shows a short code. Confirm it on this iPhone.”
 - div role=“status”
   - svg
-  - “等待电脑上线…”
+  - “Waiting for computer to come online…”
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-- “设置”
-- “还没有电脑”
-- “在电脑上装 Sigo，用 alex-chen 登录。”
-- “电脑上线后会自动出现在这里。”
-- “把下载链接发到电脑”
-- “macOS · Windows · Linux 桌面版”
-- “服务器没有图形界面”
+- “Settings”
+- “No computer yet”
+- “Install Sigo on a computer and sign in as alex-chen.”
+- “It appears here automatically once the computer is online.”
+- “Send the download link to your computer”
+- “macOS · Windows · Linux desktop”
+- “Server has no GUI”
 - “sigo login”
-- “复制命令”
-- “命令行登录会显示一个短码，在这台 iPhone 上确认即可。”
-- “等待电脑上线…”
+- “Copy command”
+- “CLI sign-in shows a short code. Confirm it on this iPhone.”
+- “Waiting for computer to come online…”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-脚本里没有文案。
+The script has no copy.

@@ -68,7 +68,7 @@ const TooltipContent = React.forwardRef<
         data-slot="tooltip-content"
         sideOffset={sideOffset}
         className={cn(
-          "z-(--z-tooltip) w-fit origin-(--radix-tooltip-content-transform-origin) animate-in rounded-container border px-3 py-2 text-label leading-5 shadow-overlay fade-in-0 zoom-in-95 has-[[data-slot=tooltip-title]]:flex has-[[data-slot=tooltip-title]]:w-[320px] has-[[data-slot=tooltip-title]]:flex-col has-[[data-slot=tooltip-title]]:gap-1 has-[[data-slot=tooltip-title]]:p-3 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95",
+          "z-(--z-tooltip) w-fit origin-(--radix-tooltip-content-transform-origin) animate-in rounded-card border px-3 py-2 text-label leading-5 shadow-overlay fade-in-0 zoom-in-95 has-[[data-slot=tooltip-title]]:flex has-[[data-slot=tooltip-title]]:w-[320px] has-[[data-slot=tooltip-title]]:flex-col has-[[data-slot=tooltip-title]]:gap-1 has-[[data-slot=tooltip-title]]:p-3 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95",
           colors.content,
           className,
         )}
@@ -78,7 +78,7 @@ const TooltipContent = React.forwardRef<
         {showArrow && (
           <TooltipPrimitive.Arrow
             className={cn(
-              "z-(--z-tooltip) size-2.5 -translate-y-1/2 rotate-45 rounded-control",
+              "z-(--z-tooltip) size-2.5 -translate-y-1/2 rotate-45 rounded-tile",
               colors.arrow,
               arrowClassName,
             )}

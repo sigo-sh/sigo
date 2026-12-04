@@ -5,24 +5,24 @@ group: 回复与接管
 date: 2026-11
 ---
 
-# 0014 左滑只放无害操作
+# 0014 Swipe left reveals only harmless actions
 
-## 背景
+## Context
 
-左滑手势容易误触。
+Left-swipe gestures are easy to trigger by accident.
 
-## 决定
+## Decision
 
-左滑只放无害操作（已读、稍后提醒）；发送按键必须在能看到画面的地方完成。
+Swipe left reveals only harmless actions (mark as read, remind later); sending keys must happen where the screen can be seen.
 
-## 理由
+## Rationale
 
-原 README 未单列理由。
+The original README did not list a rationale separately.
 
-## 被替代的旧决定
+## Superseded decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending checks: no automated check yet; relies on design review.

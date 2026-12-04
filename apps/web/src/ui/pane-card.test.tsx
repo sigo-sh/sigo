@@ -25,7 +25,7 @@ describe("PaneCard", () => {
     );
     const { card, head, content } = parts();
 
-    expect(card).toHaveClass("bg-surface-card", "shadow-lift", "rounded-container", "z-1");
+    expect(card).toHaveClass("bg-surface-card", "shadow-lift", "rounded-panel", "z-1");
     expect(card).not.toHaveClass("ring-1");
     expect(card).toHaveAttribute("data-focused", "true");
     expect(head?.className).not.toMatch(/\bbg-/);
@@ -157,7 +157,7 @@ describe("PaneCard 终端 | 对话主体", () => {
     );
     expect(screen.getByText("对话主体")).toBeInTheDocument();
     expect(screen.queryByText("终端内容")).toBeNull();
-    expect(parts().card).toHaveClass("ring-status-attention-ring", "rounded-container");
+    expect(parts().card).toHaveClass("ring-status-attention-ring", "rounded-panel");
     expect(screen.getByRole("region", { name: "claude 终端" })).toBe(parts().card);
   });
 });

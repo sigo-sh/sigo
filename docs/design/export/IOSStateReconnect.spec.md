@@ -1,82 +1,82 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# 状态 · 断线重连（IOSStateReconnect）
+# State · Reconnecting (IOSStateReconnect)
 
-- 源码：[IOSStateReconnect.dc.html](../IOSStateReconnect.dc.html)
-- 源码哈希：`sha256:3a968b39924f330b`
-- 页面标题：Sigo iOS 断线重连
-- 分组：iOS 状态
-- 预览尺寸：390 × 844
-- 主题：dark / light
+- Source: [IOSStateReconnect.dc.html](../IOSStateReconnect.dc.html)
+- Source hash: `sha256:a426c86b6f4db13d`
+- Page title: Sigo iOS Reconnecting
+- Group: iOS states
+- Preview size: 390 × 844
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
+| `theme` | enum | dark / light | "dark" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | — | ios | partial | 1 |
 
-状态截图（运行 `pnpm design:render IOSStateReconnect` 生成到 `docs/design/export/IOSStateReconnect/`，2×，不提交）：
+State screenshots (run `pnpm design:render IOSStateReconnect` into `docs/design/export/IOSStateReconnect/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| 默认 | dark | `IOSStateReconnect/default.dark.png` |
-| 默认 | light | `IOSStateReconnect/default.light.png` |
+| default | dark | `IOSStateReconnect/default.dark.png` |
+| default | light | `IOSStateReconnect/default.light.png` |
 
-## 共享组件
+## Shared components
 
-不引用共享组件。
+Does not reference shared components.
 
 ## Token
 
-`--accent`、`--fg`、`--fg-muted`、`--fg-offline`、`--fg-subtle`、`--fg-terminal`、`--fill-key`、`--line-glass`、`--line-glass-highlight`、`--status-attention`、`--status-attention-dim`、`--surface-glass`、`--surface-terminal`
+`--accent`, `--fg`, `--fg-muted`, `--fg-offline`, `--fg-subtle`, `--fg-terminal`, `--fill-key`, `--line-glass`, `--line-glass-highlight`, `--status-attention`, `--status-attention-dim`, `--surface-glass`, `--surface-terminal`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-offline`、`--fg-on-accent`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-key`、`--line-glass`、`--line-glass-highlight`、`--status-attention`、`--status-attention-dim`、`--status-done`、`--surface-glass`、`--surface-terminal`
+Variables defined in the board itself (should move into design-tokens): `--accent`, `--fg`, `--fg-muted`, `--fg-offline`, `--fg-on-accent`, `--fg-subtle`, `--fg-terminal`, `--fg-terminal-dim`, `--fill-key`, `--line-glass`, `--line-glass-highlight`, `--status-attention`, `--status-attention-dim`, `--status-done`, `--surface-glass`, `--surface-terminal`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- a aria-label=“返回 Inbox” → IOSInbox
+- a aria-label=“Back to Inbox” → IOSInbox
   - svg
-- “SIGO-13 收尾”
+- “SIGO-13 wrap-up”
 - “sigo · sigo-13”
 - div role=“status”
   - svg
-  - “连接中断，正在重连”
-  - “显示的是 10:42 的最后画面”
-  - button type=“button” “重连”
-- pre “准备在 Multica 勾选 SIGO-13 验收。Android 只验到配对页，只读 / 接管 / 输入未在真机实测。 ? 把它们记为「未验证项」并推进 done 吗？ ❯ 1 记为未验证，推进 done 2 先等我在 Android 上测完 3 其他回复…”
-- p “草稿已保留。重连后先看最新画面，确认后再按发送，没送达的按键不会自动重放。”
-- label “回复草稿”
+  - “Connection lost, reconnecting”
+  - “Showing the last frame from 10:42”
+  - button type=“button” “Reconnect”
+- pre “Ready to tick SIGO-13 in Multica for acceptance. Android only verified to the pairing page, read-only / take control / input untested on device. ? Mark them as unverified and move to done? ❯ 1 Mark as unverified, move to done 2 Wait for me to finish Android testing 3 Other reply…”
+- p “Draft kept. After reconnecting, check the latest frame before sending. Keys that were not delivered are not replayed automatically.”
+- label “Reply draft”
 - input type=“text”
-- “未发送”
-- button aria-label=“发送，连接恢复前不可用” type=“button”
+- “Unsent”
+- button aria-label=“Send, unavailable until connection is restored” type=“button”
   - svg
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-- “返回 Inbox”
-- “SIGO-13 收尾”
+- “Back to Inbox”
+- “SIGO-13 wrap-up”
 - “sigo · sigo-13”
-- “连接中断，正在重连”
-- “显示的是 10:42 的最后画面”
-- “重连”
-- “准备在 Multica 勾选 SIGO-13 验收。Android 只验到配对页，只读 / 接管 / 输入未在真机实测。 ? 把它们记为「未验证项」并推进 done 吗？ ❯ 1 记为未验证，推进 done 2 先等我在 Android 上测完 3 其他回复…”
-- “草稿已保留。重连后先看最新画面，确认后再按发送，没送达的按键不会自动重放。”
-- “回复草稿”
-- “未发送”
-- “发送，连接恢复前不可用”
+- “Connection lost, reconnecting”
+- “Showing the last frame from 10:42”
+- “Reconnect”
+- “Ready to tick SIGO-13 in Multica for acceptance. Android only verified to the pairing page, read-only / take control / input untested on device. ? Mark them as unverified and move to done? ❯ 1 Mark as unverified, move to done 2 Wait for me to finish Android testing 3 Other reply…”
+- “Draft kept. After reconnecting, check the latest frame before sending. Keys that were not delivered are not replayed automatically.”
+- “Reply draft”
+- “Unsent”
+- “Send, unavailable until connection is restored”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-脚本里没有文案。
+The script has no copy.

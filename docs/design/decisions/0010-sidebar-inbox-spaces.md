@@ -5,50 +5,50 @@ group: 信息结构
 date: 2026-11
 ---
 
-# 0010 侧栏：Spaces 在上、Inbox 在下
+# 0010 Sidebar: Spaces on top, Inbox below
 
-## 背景
+## Context
 
-桌面、iPad 和手机的屏幕空间不同，信息结构要一致又要因地制宜。
+Desktop, iPad and phone have different screen space; the information structure should be consistent yet adapted to each.
 
-## 决定
+## Decision
 
-桌面、浏览器工作台和 iPad 侧栏：Spaces 在上、Inbox 在下，两段同时可见、各自可折叠和滚动，段头固定。Spaces 按内容高度，最多占 45%，超出时在段内滚动；Inbox 占满剩余高度。Spaces 折叠后 Inbox 顶上来（SIGO-302）。「已完成」默认收成一行计数。Spaces 只列共享布局里的真实 Space，按各 Space 所在的检出归组：关联工作树的 Space 缩进在该仓库第一个主检出 Space 下，其余主检出 Space 保持顶层（[ADR-0022](../../adr/0022-worktree-space-grouping.md)，SIGO-198）；磁盘上没有 Space 的工作树不出现，由工作树入口打开或新建。手机屏幕放不下，用 Inbox / Spaces 底部标签，名字与桌面一致；加入 Bots 后改为 Inbox / Bots / Spaces（[0053](./0053-mobile-bots.md)）。侧栏的 Bots 段在 Spaces 之上（[0051](./0051-bot-home-and-sidebar.md)）。
+Desktop, browser workbench and iPad sidebar: Spaces on top, Inbox below. Both sections are visible at the same time, each can be collapsed and scrolled, and section headers are fixed. Spaces is sized to its content, up to 45%, and scrolls within its section when it overflows; Inbox takes the remaining height. When Spaces is collapsed, Inbox moves up (SIGO-302). "Done" defaults to a one-line count. Spaces lists only real Spaces from the shared layout, grouped by the checkout each Space lives in: a Space tied to a worktree is indented under the first main-checkout Space of its repository, and other main-checkout Spaces stay at the top level ([ADR-0022](../../adr/0022-worktree-space-grouping.md), SIGO-198). Worktrees with no Space on disk do not appear; they are opened or created from the worktree entry. On phones there is no room, so bottom tabs Inbox / Spaces are used, with the same names as desktop; once Bots is added, it becomes Inbox / Bots / Spaces ([0053](./0053-mobile-bots.md)). The Bots section of the sidebar sits above Spaces ([0051](./0051-bot-home-and-sidebar.md)).
 
-### 在工作台从 Inbox 定位窗格
+### Locating a pane from Inbox in the workbench
 
-在桌面或浏览器工作台的当前窗口打开 Inbox 条目时，进入目标终端所在的 Space 和标签，显示该标签的全部窗格，并把键盘焦点交给目标窗格。等你处理、进行中、已完成、空闲四组使用同一规则。若当前标签处于单窗格放大状态，点击后显示完整分屏，即使目标就是正在放大的窗格。
+When an Inbox item is opened in the current window of the desktop or browser workbench, enter the Space and tab where the target terminal lives, show all panes of that tab, and hand keyboard focus to the target pane. The four groups (waiting for you, in progress, done, idle) all use the same rule. If the current tab is in single-pane maximized state, the click shows the full split, even when the target is the pane being maximized.
 
-同一终端有多处窗格时，优先选择当前标签中的窗格，其次是当前 Space 中的窗格，最后按共享布局顺序选第一个匹配窗格。目标已经聚焦时保留焦点。点击后优先使用已同步的布局定位，首次加载时按 [ADR-0025](../../adr/0025-unified-workbench-scene-handoff.md) 在下一帧反馈选择并保留当前工作台画面。确认没有匹配窗格后打开独立终端页。
+When several panes show the same terminal, prefer the pane in the current tab, then the pane in the current Space, and finally the first matching pane in shared layout order. If the target is already focused, focus is kept. After clicking, locate using the synced layout first; on first load, follow [ADR-0025](../../adr/0025-unified-workbench-scene-handoff.md): select on the next frame for feedback and keep the current workbench picture. If no matching pane is confirmed, open the standalone terminal page.
 
-导航使用目标 Space 的地址。当前窗口的这次打开定位到具体标签和窗格，刷新或分享该地址时按 Space 地址原有的规则打开。快速回复、`⌘J`、`⌘K`、已有独立终端链接及手机端按各自现有行为打开。
+Navigation uses the address of the target Space. This window's opening locates the specific tab and pane; refreshing or sharing that address opens by the existing rules for Space addresses. Quick reply, `⌘J`, `⌘K`, existing standalone terminal links, and the phone all open with their existing behavior.
 
-### 侧栏高亮跟随当前窗格
+### Sidebar highlight follows the current pane
 
-桌面和浏览器工作台同时用选中背景高亮当前 Space 行与焦点窗格对应的 Inbox 行，沿用 Herdr App 的侧栏交互。点击 Inbox、直接聚焦窗格、用快捷键移动焦点或切换标签时，高亮都跟随实际聚焦的窗格。焦点窗格没有对应 Inbox 行时，只高亮当前 Space。对应行移到另一状态组时，高亮跟随该行。匹配到子 Agent 行时，高亮该子行。折叠、筛选和滚动沿用侧栏现有行为，条目重新显示时按当前焦点计算高亮。独立终端页高亮对应的 Inbox 行。
+The desktop and browser workbench use a selected background to highlight both the current Space row and the Inbox row for the focused pane, following the sidebar interaction of the Herdr App. When Inbox is clicked, a pane is focused directly, focus is moved with a shortcut, or a tab is switched, the highlight follows the pane actually focused. If the focused pane has no matching Inbox row, only the current Space is highlighted. When the matching row moves to another status group, the highlight follows that row. When a child Agent row matches, that child row is highlighted. Collapsing, filtering and scrolling follow the sidebar's existing behavior; when an item reappears, the highlight is computed from the current focus. The standalone terminal page highlights the corresponding Inbox row.
 
-目标画面已就绪时，画面、焦点与高亮在同一帧切换。目标尚未就绪时，右下角用「正在打开…」反馈操作，保留旧画面和原高亮。准备目标画面失败时保留原画面和高亮。
+When the target picture is ready, the picture, focus and highlight switch in the same frame. When the target is not ready yet, the bottom-right shows "Opening…" as feedback, keeping the old picture and the original highlight. If preparing the target picture fails, the original picture and highlight are kept.
 
-### 跳转入口
+### Jump entry points
 
-侧栏不再放整行的「跳转到终端或 Space」输入框。`⌘K` 是主入口。桌面和浏览器工作台在侧栏头部、收起侧栏按钮左侧放一个放大镜图标按钮，悬停提示带 `⌘K`。iPad 把 44pt 的放大镜按钮放在 Spaces 段头右侧，接了键盘时 `⌘K` 同样直达。底栏右侧的「⌘K 命令」继续保留。手机沿用底部标签里的现有入口。
+The sidebar no longer has a full-row "Jump to terminal or Space" input. `⌘K` is the main entry point. The desktop and browser workbench place a magnifier icon button in the sidebar header, to the left of the collapse-sidebar button, with a hover hint showing `⌘K`. On iPad, a 44pt magnifier button sits on the right of the Spaces section header, and `⌘K` also goes there directly when a keyboard is attached. The "⌘K Commands" on the right of the bottom bar is kept. Phones keep the existing entry in the bottom tabs.
 
-## 理由
+## Rationale
 
-Spaces 是侧栏里点得最多的一块：切仓库、切工作树都从这里走。Inbox 更多是看的，「等你处理」另有 `⌘J` 直达，不依赖位置。点得最多的放在左上角，最容易点到。
+Spaces is the most-clicked part of the sidebar: switching repositories and switching worktrees both start here. Inbox is mostly for looking at; "waiting for you" has its own `⌘J` shortcut and does not depend on position. The most-clicked item goes in the top-left corner, where it is easiest to hit.
 
-Spaces 列表短，内容基本不变；Inbox 的条目一直在增减、换状态。不变的放上面，每行位置固定，能形成肌肉记忆。原来 Spaces 停在底部，Inbox 一变长就会压缩 Spaces 的区域，Space 行的位置也跟着变。Herdr App 同样是 Spaces 在上，两边来回切的用户在同一位置找到同一块内容。
+The Spaces list is short and its content barely changes; Inbox items keep being added, removed and changing status. Stable content goes on top, with each row in a fixed position, which builds muscle memory. Previously Spaces sat at the bottom, so every time Inbox grew it squeezed Spaces' area and the Space rows moved. The Herdr App likewise puts Spaces on top, so users switching between the two find the same content in the same place.
 
-Inbox 下移后，「有 Agent 在等你」的信号靠 Inbox 段头的计数角标和 `⌘J` 保留。
+With Inbox moved down, the "an Agent is waiting for you" signal is kept by the count badge on the Inbox section header and by `⌘J`.
 
-跳转输入框几乎不会被点击，实际都用 `⌘K` 打开，整行框只起到提示快捷键的作用，却占掉了 Spaces 上方的一行。改成图标后，快捷键提示由悬停提示和底栏承担；触屏没有快捷键，所以图标作为兜底入口保留。
+The jump input box is almost never clicked; people actually open it with `⌘K`, so the full-row box only served as a shortcut hint while taking up a row above Spaces. With an icon, the shortcut hint is carried by the hover tip and the bottom bar; touch screens have no shortcuts, so the icon stays as a fallback entry point.
 
-从 Inbox 找到要接续的终端后，用户可以立即输入，同时看到原分屏中的其他终端和上下文。对已经移出布局但仍在运行的终端，独立终端页提供接续入口。
+After finding the terminal to pick up from Inbox, users can type right away while still seeing the other terminals and context in the original split. For terminals that have been removed from the layout but are still running, the standalone terminal page provides a way to pick them up.
 
-## 被替代的旧决定
+## Superseded decisions
 
-- 侧栏 Inbox 在上、Spaces 停靠底部（最多 45%）（2026-11，原决定未单列理由）：改为 Spaces 在上，理由见上（SIGO-302）。
+- Sidebar with Inbox on top and Spaces docked at the bottom (up to 45%) (2026-11; the original decision gave no separate rationale): changed to Spaces on top; see the rationale above (SIGO-302).
 
-## 对应检查规则
+## Corresponding check rules
 
-侧栏分区靠设计评审。Inbox 导航由 [工作台路由验收](../../../tooling/tests/workbench-routes.spec.ts) 检查。
+Sidebar sectioning relies on design review. Inbox navigation is checked by [workbench route acceptance](../../../tooling/tests/workbench-routes.spec.ts).

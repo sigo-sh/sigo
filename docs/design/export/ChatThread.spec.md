@@ -1,110 +1,110 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# 组件 · ChatThread 桌面对话（ChatThread）
+# Component · ChatThread desktop chat (ChatThread)
 
-- 源码：[ChatThread.dc.html](../ChatThread.dc.html)
-- 源码哈希：`sha256:5e9922918d2a89b2`
-- 页面标题：组件 · 桌面对话视图
-- 分组：共享组件
-- 预览尺寸：640 × 620
-- 主题：dark / light
+- Source: [ChatThread.dc.html](../ChatThread.dc.html)
+- Source hash: `sha256:f266b633839396a4`
+- Page title: Component · Desk chat view
+- Group: Shared components
+- Preview size: 640 × 620
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
-| `requestMode` | 枚举 | keys / options | "keys" |
-| `onTerminal` | 数据 | — | — |
-| `bare` | 数据 | — | — |
+| `theme` | enum | dark / light | "dark" |
+| `requestMode` | enum | options / terminal | "options" |
+| `onTerminal` | data | — | — |
+| `bare` | data | — | — |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
-| requestMode=keys / options | desktop | implemented | 1 |
-| requestMode=keys / options | web | implemented | 1 |
+| requestMode=options / terminal | desktop | implemented | 1 |
+| requestMode=options / terminal | web | implemented | 1 |
 
-状态截图（运行 `pnpm design:render ChatThread` 生成到 `docs/design/export/ChatThread/`，2×，不提交）：
+State screenshots (run `pnpm design:render ChatThread` into `docs/design/export/ChatThread/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| requestMode=keys | dark | `ChatThread/requestMode-keys.dark.png` |
-| requestMode=keys | light | `ChatThread/requestMode-keys.light.png` |
 | requestMode=options | dark | `ChatThread/requestMode-options.dark.png` |
 | requestMode=options | light | `ChatThread/requestMode-options.light.png` |
+| requestMode=terminal | dark | `ChatThread/requestMode-terminal.dark.png` |
+| requestMode=terminal | light | `ChatThread/requestMode-terminal.light.png` |
 
-## 共享组件
+## Shared components
 
-- **RequestCard**（platform=desk，theme={{theme}}，request-mode={{requestMode}}，on-terminal={{toTerminal}}）
+- **RequestCard** (platform=desk, theme={{theme}}, request-mode={{requestMode}}, on-terminal={{toTerminal}})
 
 ## Token
 
-`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-primary`、`--fg-subtle`、`--fill-primary`、`--fill-regular`、`--font-mono`、`--font-sans`、`--line-hair`、`--radius-mark`、`--radius-panel`、`--radius-row`、`--status-done`、`--surface-card`、`--surface-float`
+`--accent`, `--elevation-rest`, `--fg`, `--fg-muted`, `--fg-on-primary`, `--fg-subtle`, `--fill-primary`, `--fill-regular`, `--font-mono`, `--font-sans`, `--line-hair`, `--radius-bubble`, `--radius-capsule`, `--radius-inner`, `--radius-row`, `--status-done`, `--surface-card`, `--surface-float`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- div role=“separator” aria-label=“新对话” “新对话 · 10:12”
-- “把 SIGO-13 收尾：合入剩下的子票，跑 check，然后在 Multica 勾验收。”
+- div role=“separator” aria-label=“New conversation” “New conversation · 10:12”
+- “Wrap up SIGO-13: merge the remaining sub-tickets, run check, then tick acceptance in Multica.”
 - p
-  - “SIGO-22 已合入集成分支”
+  - “SIGO-22 merged into the integration branch”
   - code “5a993123”
-  - “。Standards 与 Spec 两路 review 并行中。”
-- 逐项 `{{tools}}` 为 `t`
+  - “. Standards and Spec reviews are running in parallel.”
+- each `{{tools}}` as `t`
   - button aria-expanded=“false” type=“button”
     - svg
-    - 若 `{{t.isCmd}}`
+    - if `{{t.isCmd}}`
       - svg
-    - 若 `{{t.isFile}}`
+    - if `{{t.isFile}}`
       - svg
-    - 若 `{{t.isThink}}`
+    - if `{{t.isThink}}`
       - svg
     - “{{t.label}}”
     - “{{t.summary}}”
-    - 若 `{{t.ok}}`
-- p “四张子票都已完成：”
+    - if `{{t.ok}}`
+- p “All four sub-tickets are done:”
 - ul
-  - 逐项 `{{tickets}}` 为 `k`
+  - each `{{tickets}}` as `k`
     - li
       - “{{k.id}}”
       - “{{k.name}}”
-- p “准备在 Multica 勾选 SIGO-13 验收。Android 只验到配对页，只读 / 接管 / 输入未在真机实测。”
-- 组件 **RequestCard**
+- p “Ready to tick SIGO-13 acceptance in Multica. Android verified only up to the pairing page; read-only, take control and input not yet tested on a real device.”
+- component **RequestCard**
 - label
-  - “给 claude 发消息”
-  - textarea placeholder=“给 claude 发消息，发送即接管”
-- button aria-label=“发送” type=“button”
+  - “Message claude”
+  - textarea placeholder=“Message claude; sending takes control”
+- button aria-label=“Send” type=“button”
   - svg
-- “⏎ 发送 · ⇧⏎ 换行 · 输入送到同一个终端”
+- “⏎ Send · ⇧⏎ New line · Input goes to the same terminal”
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-- “新对话”
-- “新对话 · 10:12”
-- “把 SIGO-13 收尾：合入剩下的子票，跑 check，然后在 Multica 勾验收。”
-- “SIGO-22 已合入集成分支”
+- “New conversation”
+- “New conversation · 10:12”
+- “Wrap up SIGO-13: merge the remaining sub-tickets, run check, then tick acceptance in Multica.”
+- “SIGO-22 merged into the integration branch”
 - “5a993123”
-- “。Standards 与 Spec 两路 review 并行中。”
-- “四张子票都已完成：”
-- “准备在 Multica 勾选 SIGO-13 验收。Android 只验到配对页，只读 / 接管 / 输入未在真机实测。”
-- “给 claude 发消息”
-- “给 claude 发消息，发送即接管”
-- “发送”
-- “⏎ 发送 · ⇧⏎ 换行 · 输入送到同一个终端”
+- “. Standards and Spec reviews are running in parallel.”
+- “All four sub-tickets are done:”
+- “Ready to tick SIGO-13 acceptance in Multica. Android verified only up to the pairing page; read-only, take control and input not yet tested on a real device.”
+- “Message claude”
+- “Message claude; sending takes control”
+- “Send”
+- “⏎ Send · ⇧⏎ New line · Input goes to the same terminal”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
 - “pnpm check”
 - “lint ✓ · types ✓ · boundaries ✓ · 412 passed”
-- “读取”
-- “docs/agents/acceptance.md · 128 行”
-- “思考 · 12 秒”
+- “Read”
+- “docs/agents/acceptance.md · 128 lines”
+- “Thinking · 12 s”
 - “SIGO-19”
 - “mobile forms”
 - “SIGO-20”

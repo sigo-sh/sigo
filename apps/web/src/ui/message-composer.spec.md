@@ -8,7 +8,7 @@ Bot 对话底部的消息输入框：浮起的大胶囊，左边「+」，右边
 
 ## 结构
 
-- 根：横向 flex，最小高 48，圆角 24（单行时即高度一半；多行增高时保持 24），`surface-popover` 底（web 的 `surface-float`）加 `elevation-rest` 与 0.5px `line-hair` 细环；内边距 6 / 6 / 6 / 10，项间距 8。
+- 根：横向 flex，最小高 48，圆角 24（`radius-bubble`：单行时即高度一半；多行增高时保持 24），`surface-popover` 底（web 的 `surface-float`）加 `elevation-rest` 与 0.5px `line-hair` 细环；内边距 6 / 6 / 6 / 10，项间距 8。
 - 左「+」（传了 `onAttach` 才有）：36 的圆形按钮，`fill-regular` 底、`fg-muted` 图标。
 - 文本框：单行起、随内容增高到 160，字号 body-lg，占位 `fg-subtle`。
 - 麦克风（传了 `onVoice` 才有）：同左「+」。
@@ -61,4 +61,4 @@ Bot 对话底部的消息输入框：浮起的大胶囊，左边「+」，右边
 
 ## 偏差
 
-画板单行时圆角写全圆角（999px），代码固定 24，单行观感相同。画板输入字号 15，代码取最近的字号档 body-lg（14）。
+画板输入字号 15，代码取最近的字号档 body-lg（14）。

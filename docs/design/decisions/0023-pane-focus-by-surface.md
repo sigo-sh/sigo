@@ -5,26 +5,26 @@ group: 窗格卡片（2026-11-27 定）
 date: 2026-11-27
 ---
 
-# 0023 焦点靠表面和阴影，不靠描边；非焦点内容不降不透明度
+# 0023 Focus relies on surface and shadow, not outline; unfocused content keeps its opacity
 
-## 背景
+## Context
 
-Sigo 定位为 ADE，每个窗格是一个 agent 会话对象（2026-11-27 定）。所以 Desktop / Web 的窗格从 1px 细线网格改成卡片。画板是 [MainCards](../MainCards.dc.html)（深色，焦点在等你处理的卡片上）和 [MainCardsLight](../MainCardsLight.dc.html)（浅色，焦点在 zsh 卡片上）。原来的细线网格画板 Main 已删除。
+Sigo positions itself as an ADE, where each pane is an agent session object (decided 2026-11-27). So Desktop / Web panes changed from a 1px hairline grid to cards. The boards are [MainCards](../MainCards.dc.html) (dark, focus on the card waiting for you) and [MainCardsLight](../MainCardsLight.dc.html) (light, focus on the zsh card). The original hairline-grid board Main has been deleted.
 
-## 决定
+## Decision
 
-**焦点靠表面和阴影，不靠描边**：焦点卡片用更亮的 `card` 表面加 `lift` 阴影，浮在其他卡片上方；非焦点卡片用 `card-dim` 表面加 `rest`（只有一圈中性细线，没有投影）。不用靛蓝描边，也不给标题栏加底色，靛蓝只留给交互控件。非焦点卡片**内容不降低不透明度**，这样同时看多个 agent 时也看得清。
+**Focus relies on surface and shadow, not outline**: the focused card uses a brighter `card` surface with a `lift` shadow, floating above the other cards; unfocused cards use a `card-dim` surface with `rest` (only a neutral hairline, no shadow). No indigo outline, and no background color on the title bar; indigo is reserved for interactive controls. **Unfocused card content does not reduce opacity**, so it stays readable when watching multiple agents at once.
 
-深色下投影看不太出来，越接近黑色、同样的明度差也越难分辨，所以深色的明度阶梯步长要比浅色大：`ground #0A0A0C` → `card-dim #16161B` → `card #1D1D23`（画板 `elevation` 属性的 medium 档；subtle、strong 两档留作对比），`lift` 另加一条顶部内高光。深色 `fg3` 提到 `#8B8B95`，保证在 `card` 上仍有 4.5:1 的对比度。键盘在窗格间切换时，再额外显示一次短暂的 `:focus-visible` 焦点环。
+In dark mode, shadows are hard to see, and the closer to black, the harder equal lightness steps are to tell apart, so dark mode's lightness steps are larger than light mode's: `ground #0A0A0C` → `card-dim #16161B` → `card #1D1D23` (the medium level of the board's `elevation` attribute; subtle and strong levels are kept for comparison), and `lift` adds an extra top inner highlight. In dark mode, `fg3` is raised to `#8B8B95` to keep at least 4.5:1 contrast on `card`. When the keyboard moves focus between panes, a brief `:focus-visible` focus ring is additionally shown once.
 
-## 理由
+## Rationale
 
-多个 agent 并看时非焦点内容必须可读；靛蓝只留给交互控件。深色下阶梯步长要更大，是因为投影在深色里看不出来。
+Unfocused content must stay readable when multiple agents are watched at once; indigo is reserved for interactive controls. Dark mode's steps must be larger because shadows are not visible in dark mode.
 
-## 被替代的旧决定
+## Superseded decisions
 
-替代原来的「靛蓝内描边 + 非焦点窗格内容降到 60% 不透明度」。大佬 2026-11-27 改：描边高亮多余。
+Replaces the earlier "indigo inner outline + unfocused pane content dimmed to 60% opacity". Changed by the owner on 2026-11-27: the outline highlight was redundant.
 
-## 对应检查规则
+## Corresponding check rules
 
-oxlint 规则 `sigo/no-dim-unfocused-pane`（SIGO-147），实现在 `tooling/design-decision-rules.mjs`，在 `.oxlintrc.json` 设为 `error`，随 `pnpm check` 的 lint 运行；坏输入与豁免的单测在 `tooling/tests/design-decision-rules.test.mjs`。检查「非焦点卡片内容不降不透明度」：按焦点条件（`focused`、`isFocused` 等）施加 `opacity-*` 类或 `opacity` 样式，以及 `data-[focused=…]:opacity-*` 这类焦点变体报错；`disabled:`、hover、`focus-visible:` 交互态不在范围。范围是 web / mobile / desktop 渲染层源码（含组件库 `ui/`），除测试和生成产物。
+oxlint rule `sigo/no-dim-unfocused-pane` (SIGO-147), implemented in `tooling/design-decision-rules.mjs`, set to `error` in `.oxlintrc.json`, and run with the lint step of `pnpm check`; unit tests for bad inputs and exemptions are in `tooling/tests/design-decision-rules.test.mjs`. Checks "unfocused card content does not reduce opacity": applying `opacity-*` classes or `opacity` styles based on focus conditions (`focused`, `isFocused`, etc.), and focus variants such as `data-[focused=…]:opacity-*`, raise an error; interaction states such as `disabled:`, hover and `focus-visible:` are out of scope. Scope is the web / mobile / desktop render-layer source (including the component library `ui/`), excluding tests and generated artifacts.

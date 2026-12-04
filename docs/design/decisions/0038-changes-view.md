@@ -5,29 +5,29 @@ group: ADE 体验（2026-11-27 定）
 date: 2026-11-27
 ---
 
-# 0038 变更视图：卡片主体加「变更」
+# 0038 Changes view: add "Changes" to the card body
 
-## 背景
+## Background
 
-用户最终关心 agent 改了什么。卡片主体现在只有 `终端 | 对话`（[0025](./0025-pane-card-header.md)）。仓库投影（[ADR-0009](../../adr/0009-repository-projection.md)）为性能和安全不跑 `git status`、不读 diff。
+What users ultimately care about is what the agent changed. The card body currently has only `终端 | 对话` ([0025](./0025-pane-card-header.md)). The repository projection ([ADR-0009](../../adr/0009-repository-projection.md)) does not run `git status` or read diffs, for performance and safety reasons.
 
-## 决定
+## Decision
 
-- 卡片头部分段扩成 `终端 | 对话 | 变更`。变更视图显示该 worktree 相对 HEAD 的未提交改动。
-- **只读**：看 diff、跳到文件；不做暂存、丢弃、提交、回滚。
-- 上线后摘要卡和卡片头部在耗时旁常驻 `+N −M`。
-- **手机**：先列改动文件和各自 `+N −M`，点进去看单个文件的 unified diff，不做左右并排。
-- 状态：无改动、不在仓库、二进制或过大文件不预览（列表里标「二进制」「过大」；过大文件保留行数，二进制文件 git 不给行数就不显示）、读取超时（可重试，不打断终端）。画板 MainChanges 的 `changes` 轴、IOSChanges 的 `changes` 轴（2026-12-03 补）。
-- 数据前提：先修订 ADR-0009。只为可见卡片按需计算，`--no-ext-diff --no-textconv`、沿用 ADR-0009 的安全参数和超时；失败时变更为空，不打断界面。
+- The card header segmented control expands to `终端 | 对话 | 变更`. The changes view shows uncommitted changes in that worktree relative to HEAD.
+- **Read-only**: view diffs and jump to files. No staging, discarding, committing, or reverting.
+- After launch, summary cards and the card header show `+N −M` persistently, next to elapsed time.
+- **Phone**: first list the changed files and each file's `+N −M`. Tapping into one shows that file's unified diff. No side-by-side view.
+- States: no changes; not in a repository; binary or oversized files are not previewed (the list marks them "binary" or "oversized"; oversized files keep their line counts, while binary files show no count if git provides none); read timeout (retryable, does not interrupt the terminal). Board MainChanges has the `changes` axis, and IOSChanges has the `changes` axis (added 2026-12-03).
+- Data prerequisite: revise ADR-0009 first. Compute only for visible cards, on demand, with `--no-ext-diff --no-textconv`, keeping ADR-0009's safety arguments and timeouts. On failure the changes are empty and the UI is not interrupted.
 
-## 理由
+## Rationale
 
-Sigo 定位是看住 agent 并接续工作，不是 IDE。只读避免界面变重和误操作；改代码交给 agent 或终端。
+Sigo is positioned as a way to watch over agents and pick up work, not as an IDE. Read-only avoids a heavier UI and accidental operations; code changes are left to the agent or the terminal.
 
-## 被替代的旧决定
+## Superseded old decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending check: no automated check yet; relies on design review.

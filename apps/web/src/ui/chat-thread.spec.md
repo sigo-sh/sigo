@@ -12,8 +12,8 @@ component: apps/web/src/ui/chat-thread.tsx#ChatThread
 - 根：纵向 flex，铺满父容器；不 `bare` 时自带 `surface-card` 底。
 - 消息区：可滚动，内边距 16 / 20，消息贴底排列（内容超高时仍能滚到最上面），消息间距 14，正文 13 / 20。`entries` 按 `kind` 画：
   - `separator`：会话分隔线（`role="separator"`，`line-hair` 两侧线，「新对话 · 10:12」）。
-  - `user`：右对齐气泡，`fill-regular` 底，圆角 16（`radius-panel`），最大宽 78%。
-  - `agent`：正文不加气泡；`spans` 里的 `{ code }` 是行内代码（`fill-regular` 底、`radius-mark`、`accent` 字、等宽）。
+  - `user`：右对齐气泡，`fill-regular` 底，圆角 24（`radius-bubble`，单行即胶囊），最大宽 78%。
+  - `agent`：正文不加气泡；`spans` 里的 `{ code }` 是行内代码（`fill-regular` 底、`radius-inner`、`accent` 字、等宽）。
   - `tools`：工具调用行，高 28，圆角 `radius-row`，可展开按钮：箭头、类型图标（命令 / 文件 / 思考）、名称（命令等宽）、摘要（`fg-subtle`，截断）、完成点（`status-done`）。展开后显示 `detail` 原文。
   - `checklist`：一句标题加清单，每项完成点、等宽票号（宽 64）、名字。
 - 请求卡片：传了 `request` 时固定在输入框上方，左右外边距 12，见 [RequestCard](./request-card.spec.md)（`platform=desk`）。
@@ -25,17 +25,17 @@ component: apps/web/src/ui/chat-thread.tsx#ChatThread
 
 ## 状态
 
-- `requestMode`：keys / options
+- `requestMode`：options / terminal
 
-`requestMode` 透传给请求卡片：`request.options` 有值是 options，没有是 keys。不传 `request` 时没有请求卡片（终端没在等你）。
+`requestMode` 透传给请求卡片：`request.options` 有值是 options，没有是 terminal。不传 `request` 时没有请求卡片（终端没在等你）。
 
 ## Props 对应
 
-| 画板          | 代码              | 说明                                                                             |
-| ------------- | ----------------- | -------------------------------------------------------------------------------- |
-| `requestMode` | `request.options` | 不单列：传了 `options` 是 options，没传是 keys；`request` 整个不传就没有请求卡片 |
-| `onTerminal`  | `onTerminal`      | 同名同义：请求卡片「在终端中处理」                                               |
-| `bare`        | `bare`            | 同名同义：放进卡片时不画自己的表面                                               |
+| 画板          | 代码              | 说明                                                                                 |
+| ------------- | ----------------- | ------------------------------------------------------------------------------------ |
+| `requestMode` | `request.options` | 不单列：传了 `options` 是 options，没传是 terminal；`request` 整个不传就没有请求卡片 |
+| `onTerminal`  | `onTerminal`      | 同名同义：请求卡片「在终端中处理」                                                   |
+| `bare`        | `bare`            | 同名同义：放进卡片时不画自己的表面                                                   |
 
 代码另有画板写死在模板里的内容：`entries`（消息，画板是固定文案）、`request`（请求卡片数据）、`onSend`（发送输入框文字）、`onKey`（请求卡片上的键或选项）。
 
@@ -56,8 +56,8 @@ component: apps/web/src/ui/chat-thread.tsx#ChatThread
 - `accent`：行内代码
 - `status-done`：工具调用完成点、清单完成点
 - `radius-row`：工具调用行圆角
-- `radius-panel`：用户气泡圆角
-- `radius-mark`：行内代码圆角
+- `radius-bubble`：用户气泡圆角
+- `radius-inner`：行内代码圆角
 - `font-mono`：行内代码、命令名、票号
 
 ## 可访问语义

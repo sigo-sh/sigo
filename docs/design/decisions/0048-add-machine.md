@@ -5,27 +5,27 @@ group: Spaces（2026-12-03 定）
 date: 2026-12-03
 ---
 
-# 0048 桌面添加机器
+# 0048 Add a machine from the desktop
 
-## 背景
+## Background
 
-`hc machine add` 在命令行已经能添加 SSH 机器，桌面上还没有入口（SIGO-276、SIGO-279）。
+`hc machine add` can already add SSH machines on the command line, but the desktop has no entry point yet (SIGO-276, SIGO-279).
 
-## 决定
+## Decision
 
-- 入口在侧栏电脑组头的「添加机器…」，只有本机主人在本机工作台能看到，受信设备和手机都没有这个入口。
-- 弹窗有两种方式：从 `~/.ssh/config` 的 Host 里选（可搜索），或手填 `user@host[:port]`；另有「名称」字段，默认取主机名。`--via` 自定义命令不进界面。
-- 对方没装 hc 或版本过旧时，先说明安装位置并确认，再「安装并添加」。
-- 连接时分四步显示进度：连接 SSH、检查 hc、安装、链接 core。失败时分认证、超时、版本三种原因，给「重试」和「复制命令」（等价的 `hc machine add` 命令）。
+- The entry is "Add machine…" in the sidebar's machine group header. Only the local owner sees it, on the local workbench. Trusted devices and phones have no such entry.
+- The dialog offers two methods: choose from the Host entries in `~/.ssh/config` (searchable), or type `user@host[:port]` by hand. There is also a "Name" field, which defaults to the hostname. The custom `--via` command is not exposed in the UI.
+- If the remote side has no hc installed or its version is too old, first state the install location and ask for confirmation, then "Install and add".
+- Connection progress shows in four steps: connect SSH, check hc, install, link core. On failure, the reason is one of three kinds (authentication, timeout, version), with "Retry" and "Copy command" (the equivalent `hc machine add` command).
 
-## 理由
+## Rationale
 
-主要用来降低首次接入的门槛；高级用法留在命令行，界面不暴露任意命令。
+The main purpose is to lower the barrier to first-time setup. Advanced usage stays on the command line, and the UI does not expose arbitrary commands.
 
-## 被替代的旧决定
+## Superseded old decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无。画板：DeskAddMachine。
+Pending check: none yet. Board: DeskAddMachine.

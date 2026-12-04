@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { checkDesign } from "./check.ts";
 import { componentSpecs } from "./component-specs.ts";
 
-// 每个用例在临时目录搭最小仓库：一张共享组件画板、一张普通画板、token 样式表、一个组件源文件和它的规格。
+// Each case builds a minimal repo in a temp directory: one shared-component board, one ordinary board, a token stylesheet, a component source file and its spec.
 const roots: string[] = [];
 
 afterEach(() => {
@@ -32,41 +32,41 @@ board: Card
 component: apps/web/src/ui/card.tsx#Card
 ---
 
-# Card 卡片
+# Card
 
 ## 结构
 
-头部加主体。
+Header plus body.
 
 ## 变体
 
-无。
+None.
 
 ## 状态
 
-- \`status\`：idle / busy
-- \`focused\`：true / false
+- \`status\`: idle / busy
+- \`focused\`: true / false
 
 ## Props 对应
 
-| 画板 | 代码 | 说明 |
+| Board | Code | Note |
 | --- | --- | --- |
-| \`status\` | \`status\` | 同名 |
-| \`focused\` | \`focused\` | 同名 |
-| \`title\` | \`title\` | 同名 |
+| \`status\` | \`status\` | Same name |
+| \`focused\` | \`focused\` | Same name |
+| \`title\` | \`title\` | Same name |
 
 ## Token
 
-- \`surface-card\`：表面
-- \`elevation-lift\`：焦点阴影
+- \`surface-card\`: surface
+- \`elevation-lift\`: focus shadow
 
 ## 可访问语义
 
-\`section\` 带 \`aria-label\`。
+\`section\` has \`aria-label\`.
 
 ## 禁止
 
-- 不写字面色值。
+- Do not write literal colors.
 `;
 
 function repo(spec: string | null = SPEC) {
@@ -83,8 +83,8 @@ function repo(spec: string | null = SPEC) {
     "docs/design/canvas.json",
     JSON.stringify({
       boards: {
-        "Card.dc.html": { title: "组件 · Card 卡片" },
-        "DeskPage.dc.html": { title: "Desktop · 页面" },
+        "Card.dc.html": { title: "Component · Card" },
+        "DeskPage.dc.html": { title: "Desktop · Page" },
       },
     }),
   );
@@ -101,59 +101,59 @@ function repo(spec: string | null = SPEC) {
 const messages = (root: string) =>
   checkDesign(root, [componentSpecs]).map((problem) => problem.message);
 
-describe("组件规格检查", () => {
-  test("规格齐全且与画板、token、代码一致时通过", () => {
+describe("component spec check", () => {
+  test("complete spec consistent with board, tokens and code passes", () => {
     expect(messages(repo())).toEqual([]);
   });
 
-  test("共享组件画板没有规格时失败", () => {
+  test("fails when a shared-component board has no spec", () => {
     expect(messages(repo(null))).toEqual([
-      "共享组件画板 Card.dc.html 没有组件规格（*.spec.md 里写 board: Card）",
+      "Shared components board Card.dc.html has no component spec (write board: Card in a *.spec.md)",
     ]);
   });
 
-  test("规格列了不存在的 token 时失败", () => {
+  test("fails when the spec lists a token that does not exist", () => {
     const root = repo(SPEC.replace("`elevation-lift`", "`elevation-float`"));
     expect(messages(root)).toEqual([
-      "apps/web/src/ui/card.spec.md：token elevation-float 不在 design-tokens 里",
+      "apps/web/src/ui/card.spec.md: token elevation-float is not in design-tokens",
     ]);
   });
 
-  test("规格的状态与画板 data-props 不一致时失败", () => {
+  test("fails when spec states differ from the board data-props", () => {
     const root = repo(
-      SPEC.replace("- `status`：idle / busy", "- `status`：idle / busy / done").replace(
-        "- `focused`：true / false\n",
-        "- `size`：sm / lg\n",
+      SPEC.replace("- `status`: idle / busy", "- `status`: idle / busy / done").replace(
+        "- `focused`: true / false\n",
+        "- `size`: sm / lg\n",
       ),
     );
     expect(messages(root)).toEqual([
-      "apps/web/src/ui/card.spec.md：状态 status 写的是 idle / busy / done，画板是 idle / busy",
-      "apps/web/src/ui/card.spec.md：「## 状态」缺少画板状态 focused（true / false）",
-      "apps/web/src/ui/card.spec.md：状态 size 不是画板 Card.dc.html 的状态属性",
+      "apps/web/src/ui/card.spec.md: state status is idle / busy / done, but the board has idle / busy",
+      'apps/web/src/ui/card.spec.md: "## 状态" is missing board state focused (true / false)',
+      "apps/web/src/ui/card.spec.md: state size is not a state attribute of board Card.dc.html",
     ]);
   });
 
-  test("Props 对应表漏了画板属性或写了不存在的属性时失败", () => {
+  test("fails when the Props mapping table misses a board attribute or lists one that does not exist", () => {
     const root = repo(
-      SPEC.replace("| `title` | `title` | 同名 |", "| `heading` | `title` | 改名 |"),
+      SPEC.replace("| `title` | `title` | Same name |", "| `heading` | `title` | Rename |"),
     );
     expect(messages(root)).toEqual([
-      "apps/web/src/ui/card.spec.md：「## Props 对应」缺少画板属性 title",
-      "apps/web/src/ui/card.spec.md：Props 对应里的 heading 不是画板属性",
+      'apps/web/src/ui/card.spec.md: "## Props 对应" is missing board attribute title',
+      "apps/web/src/ui/card.spec.md: heading in Props 对应 is not a board attribute",
     ]);
   });
 
-  test("缺模板字段或组件导出不存在时失败", () => {
+  test("fails when a template field is missing or the component export does not exist", () => {
     const root = repo(
-      SPEC.replace("## 禁止\n\n- 不写字面色值。\n", "").replace("#Card", "#CardBox"),
+      SPEC.replace("## 禁止\n\n- Do not write literal colors.\n", "").replace("#Card", "#CardBox"),
     );
     expect(messages(root)).toEqual([
-      "apps/web/src/ui/card.spec.md：缺少「## 禁止」",
-      "apps/web/src/ui/card.spec.md：apps/web/src/ui/card.tsx 没有导出 CardBox",
+      'apps/web/src/ui/card.spec.md: missing "## 禁止"',
+      "apps/web/src/ui/card.spec.md: apps/web/src/ui/card.tsx does not export CardBox",
     ]);
   });
 
-  test("还没有代码组件的规格放在待实现目录，可以不写 component", () => {
+  test("a spec for a component without code yet lives in the pending directory and may omit component", () => {
     const root = repo(null);
     write(
       root,
@@ -167,7 +167,7 @@ describe("组件规格检查", () => {
       SPEC.replace("component: apps/web/src/ui/card.tsx#Card\n", ""),
     );
     expect(messages(root)).toEqual([
-      "apps/web/src/ui/card.spec.md：组件旁边的规格要写 component: <仓库相对路径>#<导出名>",
+      "apps/web/src/ui/card.spec.md: a spec next to a component must set component: <repo-relative path>#<export name>",
     ]);
   });
 });

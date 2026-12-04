@@ -5,27 +5,27 @@ group: 窗格卡片（2026-12-03 定）
 date: 2026-12-03
 ---
 
-# 0046 前后命令提示符跳转
+# 0046 Jump between previous and next command prompts
 
-## 背景
+## Background
 
-在任何设备上回看长输出时，都要能按命令一段段跳（SIGO-279 候选）。命令位置来自 shell 上报的 OSC 133 标记；core 目前的 API 里没有这个字段。
+On any device, when reviewing long output, users need to jump command by command (SIGO-279 candidate). Command positions come from the OSC 133 markers that the shell reports. Core's current API has no such field.
 
-## 决定
+## Decision
 
-- 桌面和 Web 用 `⌘↑` / `⌘↓` 跳到上一条或下一条命令，终端右侧的滚动轨道上用细刻度标出每条命令，当前那条刻度用 accent 色。
-- 跳到的命令行用 accent 弱底色加左侧 2px 条短暂高亮，右下角提示「第 N / M 条命令」。
-- 手机的按键栏里加「上一条命令」「下一条命令」两个键。
-- shell 没上报命令位置时不滚动，只提示「这个 shell 没有上报命令位置」。
+- Desktop and Web use `⌘↑` / `⌘↓` to jump to the previous or next command. On the terminal's right-side scroll track, thin ticks mark each command, and the current command's tick uses the accent color.
+- The command line jumped to is briefly highlighted with a faint accent background and a 2px left bar, and a hint in the bottom-right corner reads "Command N / M".
+- The phone's key bar adds two keys: "Previous command" and "Next command".
+- When the shell has not reported command positions, do not scroll; only show "This shell did not report command positions".
 
-## 理由
+## Rationale
 
-刻度让用户先看到输出的结构再决定往哪跳；没有标记时明确说出原因，不去猜屏幕内容（和「Agent 状态只转述上报」同一原则）。
+Ticks let users see the structure of the output before deciding where to jump. When there are no markers, the reason is stated explicitly instead of guessing screen content, following the same principle as "Agent status only relays what is reported".
 
-## 被替代的旧决定
+## Superseded old decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-实现前提：先做 spike，确认标记能经过 core、终端历史和重连保留。画板：MainPromptJump、IOSTerminal。
+Prerequisite for implementation: first run a spike to confirm that the markers survive core, terminal history, and reconnection. Boards: MainPromptJump, IOSTerminal.

@@ -1,4 +1,4 @@
-/** 源码里是否有名为 `name` 的具名导出（`export function/const/class` 或 `export { name }`）。 */
+/** Whether the source has a named export called `name` (`export function/const/class` or `export { name }`). */
 export function hasExport(source: string, name: string): boolean {
   return [
     new RegExp(

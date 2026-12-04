@@ -1,58 +1,58 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# Desktop · ⌘K 命令面板（DeskPalette）
+# Desktop · ⌘K command palette (DeskPalette)
 
-- 源码：[DeskPalette.dc.html](../DeskPalette.dc.html)
-- 源码哈希：`sha256:d3769b77696d575c`
-- 页面标题：Sigo 命令面板
-- 分组：Desktop / Web
-- 预览尺寸：1440 × 900
-- 主题：dark / light
+- Source: [DeskPalette.dc.html](../DeskPalette.dc.html)
+- Source hash: `sha256:0e3d407a71da9e00`
+- Page title: Sigo · Command palette
+- Group: Desktop / Web
+- Preview size: 1440 × 900
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
+| `theme` | enum | dark / light | "dark" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | — | desktop | implemented | 7 |
 | — | web | implemented | 6 |
 
-状态截图（运行 `pnpm design:render DeskPalette` 生成到 `docs/design/export/DeskPalette/`，2×，不提交）：
+State screenshots (run `pnpm design:render DeskPalette` into `docs/design/export/DeskPalette/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| 默认 | dark | `DeskPalette/default.dark.png` |
-| 默认 | light | `DeskPalette/default.light.png` |
+| default | dark | `DeskPalette/default.dark.png` |
+| default | light | `DeskPalette/default.light.png` |
 
-## 共享组件
+## Shared components
 
-- **DeskShell**（theme={{theme}}）
+- **DeskShell** (theme={{theme}})
 
 ## Token
 
-`--accent`、`--elevation-modal`、`--fg`、`--fg-muted`、`--fg-on-tile-`、`--fg-subtle`、`--fill-regular`、`--fill-scrim`、`--fill-selected`、`--font-sans`、`--line-hair`、`--radius-control`、`--radius-panel`、`--radius-row`、`--status-active`、`--status-attention`、`--surface-ground`、`--surface-popover`、`--tile-`
+`--accent`, `--elevation-modal`, `--fg`, `--fg-muted`, `--fg-on-tile-`, `--fg-subtle`, `--fill-regular`, `--fill-scrim`, `--fill-selected`, `--font-sans`, `--line-hair`, `--radius-capsule`, `--radius-panel`, `--radius-row`, `--radius-tile`, `--status-active`, `--status-attention`, `--surface-ground`, `--surface-popover`, `--tile-`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- 组件 **DeskShell**
-- div role=“dialog” aria-label=“命令面板”
+- component **DeskShell**
+- div role=“dialog” aria-label=“Command palette”
   - svg
-  - label “搜索终端、Space 或命令”
+  - label “Search terminals, Spaces or commands”
   - input type=“text”
-  - “全部机器”
-  - div role=“listbox” aria-label=“结果”
-    - 逐项 `{{groups}}` 为 `g`
+  - “All machines”
+  - div role=“listbox” aria-label=“Results”
+    - each `{{groups}}` as `g`
       - “{{g.label}}”
-      - 逐项 `{{g.rows}}` 为 `r`
+      - each `{{g.rows}}` as `r`
         - div role=“option” aria-selected=“{{r.selected}}”
           - “{{r.lead}}”
           - “{{r.pre}}”
@@ -60,42 +60,42 @@ manifest 记录（`docs/design/manifest.json`）：
           - “{{r.post}}”
           - “{{r.meta}}”
           - kbd “{{r.kbd}}”
-  - “↑↓ 选择”
-  - “↵ 打开”
-  - “⌘↵ 在右侧窗格打开”
-  - “esc 关闭”
+  - “↑↓ Select”
+  - “↵ Open”
+  - “⌘↵ Open in right pane”
+  - “esc Close”
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-- “命令面板”
-- “搜索终端、Space 或命令”
-- “全部机器”
-- “结果”
-- “↑↓ 选择”
-- “↵ 打开”
-- “⌘↵ 在右侧窗格打开”
-- “esc 关闭”
+- “Command palette”
+- “Search terminals, Spaces or commands”
+- “All machines”
+- “Results”
+- “↑↓ Select”
+- “↵ Open”
+- “⌘↵ Open in right pane”
+- “esc Close”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
-- “终端”
+- “Terminals”
 - “H”
 - “SIGO”
-- “-13 收尾”
-- “等你回复 · sigo / sigo-13”
+- “-13 wrap-up”
+- “Waiting for your reply · sigo / sigo-13”
 - “zsh —”
 - “sigo / sigo-13”
 - “E”
 - “pnpm dev —”
-- “edgex-web / 安全优化”
-- “Space 与 worktree”
-- “MacBook Pro · 2 个 worktree”
-- “命令”
-- “在”
-- “beat 新建终端”
+- “edgex-web / security hardening”
+- “Spaces and worktrees”
+- “MacBook Pro · 2 worktrees”
+- “Commands”
+- “In”
+- “beat · new terminal”
 - “⌘T”
-- “下一个等你处理”
-- “电脑卡顿排查 · 12m”
+- “Next waiting for you”
+- “Computer slowdown check · 12m”
 - “⌘J”

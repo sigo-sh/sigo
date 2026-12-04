@@ -151,7 +151,7 @@ function DateRangePicker({
                 handleClear();
               }}
               onKeyDown={(event) => handleKeyboardActivation(event, handleClear)}
-              className="flex size-5 shrink-0 items-center justify-center rounded-full bg-fg text-surface-canvas"
+              className="flex size-5 shrink-0 items-center justify-center rounded-capsule bg-fg text-surface-canvas"
             >
               <XIcon className="size-3" />
             </span>

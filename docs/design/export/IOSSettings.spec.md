@@ -1,82 +1,82 @@
-<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+<!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# iOS · 设置（IOSSettings）
+# iOS · Settings (IOSSettings)
 
-- 源码：[IOSSettings.dc.html](../IOSSettings.dc.html)
-- 源码哈希：`sha256:a92ca7c37f5ba6a1`
-- 页面标题：Sigo iOS 设置
-- 分组：iOS
-- 预览尺寸：390 × 844
-- 主题：dark / light
+- Source: [IOSSettings.dc.html](../IOSSettings.dc.html)
+- Source hash: `sha256:b79c74f54928d7d9`
+- Page title: Sigo iOS Settings
+- Group: iOS
+- Preview size: 390 × 844
+- Theme: dark / light
 
-## 状态表
+## State table
 
-画板属性（画布属性编辑器里的 `data-props`）：
+Board attributes (`data-props` in the canvas attribute editor):
 
-| 属性 | 类型 | 取值 | 默认 |
+| Attribute | Type | Values | Default |
 | --- | --- | --- | --- |
-| `theme` | 枚举 | dark / light | "dark" |
+| `theme` | enum | dark / light | "dark" |
 
-manifest 记录（`docs/design/manifest.json`）：
+Manifest records (`docs/design/manifest.json`):
 
-| 状态 | 平台 | 实现 | 偏差 |
+| State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | — | ios | implemented | 6 |
 | — | android | implemented | 6 |
 
-状态截图（运行 `pnpm design:render IOSSettings` 生成到 `docs/design/export/IOSSettings/`，2×，不提交）：
+State screenshots (run `pnpm design:render IOSSettings` into `docs/design/export/IOSSettings/`, 2×, not committed):
 
-| 状态 | 主题 | 文件 |
+| State | Theme | File |
 | --- | --- | --- |
-| 默认 | dark | `IOSSettings/default.dark.png` |
-| 默认 | light | `IOSSettings/default.light.png` |
+| default | dark | `IOSSettings/default.dark.png` |
+| default | light | `IOSSettings/default.light.png` |
 
-## 共享组件
+## Shared components
 
-不引用共享组件。
+Does not reference shared components.
 
 ## Token
 
-`--accent`、`--accent-dim`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fill-switch-off`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-done`、`--surface-canvas`、`--surface-card`、`--surface-glass`
+`--accent`, `--accent-dim`, `--fg`, `--fg-muted`, `--fg-subtle`, `--fill-switch-off`, `--line-glass`, `--line-glass-highlight`, `--line-hair`, `--status-done`, `--surface-canvas`, `--surface-card`, `--surface-glass`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--accent-dim`、`--danger`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fill-switch-off`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-done`、`--surface-canvas`、`--surface-card`、`--surface-glass`
+Variables defined in the board itself (should move into design-tokens): `--accent`, `--accent-dim`, `--danger`, `--fg`, `--fg-muted`, `--fg-subtle`, `--fill-switch-off`, `--line-glass`, `--line-glass-highlight`, `--line-hair`, `--status-done`, `--surface-canvas`, `--surface-card`, `--surface-glass`
 
-## 结构
+## Structure
 
-只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+Only semantic elements, control flow (if / each) and component references are kept; pure layout div and span are omitted, and icons only record svg.
 
-- button type=“button” “完成”
-- h1 “设置”
-- 逐项 `{{groups}}` 为 `g`
+- button type=“button” “Done”
+- h1 “Settings”
+- each `{{groups}}` as `g`
   - section
     - “{{g.label}}”
-    - 逐项 `{{g.rows}}` 为 `r`
-      - 若 `{{r.isLink}}`
+    - each `{{g.rows}}` as `r`
+      - if `{{r.isLink}}`
         - a
-          - 若 `{{r.isDot}}`
-          - 若 `{{r.isIcon}}`
+          - if `{{r.isDot}}`
+          - if `{{r.isIcon}}`
             - svg
           - “{{r.label}}”
-          - 若 `{{r.hasSub}}` “{{r.sub}}”
+          - if `{{r.hasSub}}` “{{r.sub}}”
           - “{{r.value}}”
-          - 若 `{{r.isNav}}`
+          - if `{{r.isNav}}`
             - svg
-      - 若 `{{r.isSwitch}}`
+      - if `{{r.isSwitch}}`
         - svg
         - “{{r.label}}”
         - “{{r.sub}}”
         - button role=“switch” aria-label=“{{r.label}}” aria-checked=“{{r.on}}” type=“button”
-    - 若 `{{g.hasFoot}}`
+    - if `{{g.hasFoot}}`
       - p “{{g.foot}}”
 
-## 文案
+## Copy
 
-### 模板
+### Template
 
-- “完成”
-- “设置”
+- “Done”
+- “Settings”
 
-### 脚本（默认数据与按状态切换的文案）
+### Script (default data and state-switched copy)
 
 - “M12 5v14M5 12h14”
 - “M5 11a7 7 0 0 1 14 0v1M8.5 20c1-2 1.5-4.5 1.5-7a2 2 0 0 1 4 0c0 3-.5 5.5-1.5 8M16 19c.4-1.5.6-3.5.6-6”
@@ -87,21 +87,20 @@ manifest 记录（`docs/design/manifest.json`）：
 - “M9 4a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21”
 - “M7 8h12l-3-3M17 16H5l3 3”
 - “M14 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l4-4-4-4M14 12H4”
-- “账号”
-- “GitHub 登录 · 官方服务器”
-- “电脑”
-- “在电脑上装 Sigo 并登录同一账号即可添加。和电脑在同一网络时自动直连，更快。”
+- “Account”
+- “GitHub sign-in · official server”
+- “Machines”
+- “Install Sigo on a computer and sign in with the same account to add it. Connects directly when on the same network, which is faster.”
 - “MacBook Pro”
-- “在线 · 局域网直连 · 14 个终端”
-- “在线 · 中继 · 端到端加密”
-- “离线 3 天”
-- “通知”
-- “等你处理”
-- “锁屏显示问题摘要”
-- “完成”
-- “只在离开电脑时提醒”
-- “输入”
-- “按键栏”
-- “3 页 · 18 键”
-- “听写”
-- “Apple 本机”
+- “Online · LAN direct · 14 terminals”
+- “Online · Relay · end-to-end encrypted”
+- “Offline 3 days”
+- “Notifications”
+- “Needs you”
+- “Show issue summary on lock screen”
+- “Done”
+- “Notify only when away from computer”
+- “Input”
+- “Key bar”
+- “Dictation”
+- “Apple on-device”

@@ -5,28 +5,28 @@ group: ADE 体验（2026-11-27 定）
 date: 2026-11-27
 ---
 
-# 0035 摘要卡：卡片太小就从 TUI 换成摘要
+# 0035 Summary card: when a card is too small, swap the TUI for a summary
 
-## 背景
+## Background
 
-多个 agent 同时跑时，窗格超过 4 个是常态。[0022](./0022-pane-card-geometry.md) 只把卡片间距从 6 收到 4，终端字缩小后实际读不了。现有终端和 ADE 都只是缩小画面，Sigo 要在这里超过它们。
+When several agents run at the same time, having more than 4 panes is the norm. [0022](./0022-pane-card-geometry.md) only narrowed the card gap from 6 to 4, and once the terminal font shrinks it is effectively unreadable. Existing terminals and ADE tools only shrink the picture; Sigo has to do better here.
 
-## 决定
+## Decision
 
-- **自动切换**：卡片宽度低于 60 列或高度低于 8 行时，卡片主体从 TUI 换成摘要；放大到阈值以上回到 TUI。头部、状态、琥珀描边不变（同 [0028](./0028-chat-shell-unchanged.md)）。
-- **手动概览**：⌘- 进入概览，所有卡片切成摘要，一眼扫完全部 agent；再按 ⌘- 或 esc 退出。
-- **摘要内容**：状态、标题、最后一句话（等你处理时换成问题文本 `status.msg`）、耗时、worktree。变更视图上线后在耗时旁加 `+N −M`（见 [0038](./0038-changes-view.md)），上线前不显示、不留占位。
-- **最后一句话的来源**：有对话记录的 agent 取 assistant 最后一段（[ADR-0012](../../adr/0012-chat-view-from-agent-transcripts.md)）；普通 shell 取终端最后一行非空输出。
-- iPad 双栏按同一规则。
+- **Automatic switch**: when a card is narrower than 60 columns or shorter than 8 rows, the card body swaps from TUI to summary; growing back above the threshold returns to TUI. The header, status, and amber outline do not change (same as [0028](./0028-chat-shell-unchanged.md)).
+- **Manual overview**: ⌘- enters overview, which switches all cards to summary so every agent can be scanned at a glance. Press ⌘- or esc again to exit.
+- **Summary content**: status, title, last line (replaced by the question text `status.msg` when waiting on you), elapsed time, and worktree. Once the changes view ships, `+N −M` is added next to elapsed time (see [0038](./0038-changes-view.md)); before that it is not shown and leaves no placeholder.
+- **Source of the last line**: agents with a chat record take the assistant's last paragraph ([ADR-0012](../../adr/0012-chat-view-from-agent-transcripts.md)); plain shells take the last non-empty line of terminal output.
+- iPad two-column layout follows the same rule.
 
-## 理由
+## Rationale
 
-缩小的 TUI 只剩形状、没有信息。摘要卡把每个 agent 压成「它在干什么、要不要我」，窗格再多也读得清；阈值以上仍是原样 TUI，不牺牲终端列数。
+A shrunken TUI keeps only its shape, not its information. A summary card compresses each agent into "what it is doing, and does it need me", so the text stays readable even with many panes. Above the threshold it is still the original TUI, so terminal columns are not sacrificed.
 
-## 被替代的旧决定
+## Superseded old decisions
 
-无。0022 的间距规则保留。
+None. The spacing rule in 0022 is kept.
 
-## 对应检查规则
+## Corresponding check rules
 
-待接检查：暂无自动检查，靠设计评审。
+Pending check: no automated check yet; relies on design review.

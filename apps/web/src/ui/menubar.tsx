@@ -21,7 +21,7 @@ function Menubar({ className, ...props }: React.ComponentProps<typeof MenubarPri
     <MenubarPrimitive.Root
       data-slot="menubar"
       className={cn(
-        "flex h-9 items-center gap-1 rounded-control border bg-surface-canvas p-1 shadow-xs",
+        "flex h-9 items-center gap-1 rounded-capsule border bg-surface-canvas p-1 shadow-xs",
         className,
       )}
       {...props}
@@ -63,7 +63,7 @@ function MenubarTrigger({
     <MenubarPrimitive.Trigger
       data-slot="menubar-trigger"
       className={cn(
-        "flex items-center rounded-control px-2 py-1 text-body font-medium outline-hidden select-none focus:bg-fill-strong focus:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg",
+        "flex items-center rounded-capsule px-2 py-1 text-body font-medium outline-hidden select-none focus:bg-fill-strong focus:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg",
         className,
       )}
       {...props}

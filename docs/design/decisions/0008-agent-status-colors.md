@@ -5,24 +5,24 @@ group: 信息结构
 date: 2026-11
 ---
 
-# 0008 Agent 状态颜色语义
+# 0008 Agent status color semantics
 
-## 背景
+## Context
 
-Agent 状态是界面里最重要的信息。
+Agent status is the most important information in the interface.
 
-## 决定
+## Decision
 
-Agent 状态是一等公民：等你处理 = 琥珀，进行中 = 蓝，已完成 = 绿，空闲 = 灰。蓝色只表示「进行中」。
+Agent status is first-class: waiting for you = amber, in progress = blue, completed = green, idle = gray. Blue means only "in progress".
 
-## 理由
+## Rationale
 
-原 README 未单列理由。
+The original README did not list a rationale separately.
 
-## 被替代的旧决定
+## Superseded decisions
 
-无。
+None.
 
-## 对应检查规则
+## Corresponding check rules
 
-oxlint 规则 `sigo/blue-in-progress-only`（SIGO-147），实现在 `tooling/design-decision-rules.mjs`，在 `.oxlintrc.json` 设为 `error`，随 `pnpm check` 的 lint 运行；坏输入与豁免的单测在 `tooling/tests/design-decision-rules.test.mjs`。检查「蓝色只表示进行中」：`status-active*` 只能在状态映射表（`apps/web/src/ui/status-badge.tsx`、`apps/mobile/src/ui/primitives/status-badge/StatusBadge.tsx`）里引用，渲染层不写 Tailwind 蓝系调色板类（`blue-*`、`sky-*`、`cyan-*`）。靛蓝品牌色不在此列。范围是 web / mobile / desktop 渲染层源码（含组件库 `ui/`），除测试和生成产物。
+oxlint rule `sigo/blue-in-progress-only` (SIGO-147), implemented in `tooling/design-decision-rules.mjs`, set to `error` in `.oxlintrc.json`, and run with the lint step of `pnpm check`; unit tests for bad inputs and exemptions are in `tooling/tests/design-decision-rules.test.mjs`. Checks "blue means only in progress": `status-active*` may be referenced only in the status mapping tables (`apps/web/src/ui/status-badge.tsx`, `apps/mobile/src/ui/primitives/status-badge/StatusBadge.tsx`), and the render layer must not use Tailwind blue palette classes (`blue-*`, `sky-*`, `cyan-*`). The indigo brand color is not covered. Scope is the web / mobile / desktop render-layer source (including the component library `ui/`), excluding tests and generated artifacts.

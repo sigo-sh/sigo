@@ -146,9 +146,9 @@ const blueRule = {
 const smallSize = /(?:^|\s)(?:size|h|w)-(?:0\.5|1|1\.5|2|2\.5|3|\[(?:[1-9]|10)px\])(?=\s|$)/;
 const filled = /(?:^|\s)bg-(?!transparent\b|none\b)[a-z]/;
 
-/** 类名是彩色小圆点：`rounded-full` + 填充色 + 小尺寸（≤12px）。 */
+/** 类名是彩色小圆点：`rounded-capsule` + 填充色 + 小尺寸（≤12px）。 */
 export function isDotClass(text) {
-  return /(?:^|\s)rounded-full(?=\s|$)/.test(text) && filled.test(text) && smallSize.test(text);
+  return /(?:^|\s)rounded-capsule(?=\s|$)/.test(text) && filled.test(text) && smallSize.test(text);
 }
 
 /** 条件表达式在说「未读」：`unread*` 标识符、`!x.read` / `!isRead`、`unreadCount > 0` 等。 */

@@ -38,7 +38,7 @@ interface PaneCardProps extends Omit<React.ComponentProps<"section">, "title"> {
 
 /**
  * 工作台窗格卡片（PaneCard 画板，决策 0021–0027）：圆角 10、1px 环（阴影 token 自带，不占布局），焦点靠表面和阴影区分，
- * 非焦点内容不降不透明度；等你处理加琥珀描边。34px 头部只有一行（对齐 Herdr App）：状态图标、标题、副标题、
+ * 非焦点内容不降不透明度；等你处理加琥珀描边。32px 头部只有一行（对齐 Herdr App）：状态图标、标题、副标题、
  * 弹性空白、`actions`、菜单；窄卡片里先截副标题再截标题，不换行，终端主体始终拿到整卡高度。
  * 当前表面另以 `--pane-card-surface` 暴露给主体，终端拿它当默认底色，焦点切换时整卡一起变亮（决策 0023）。
  */
@@ -73,7 +73,7 @@ function PaneCard({
       data-status={status}
       className={cn(
         "relative flex min-h-0 min-w-0 flex-col overflow-hidden text-body text-fg",
-        "rounded-container",
+        "rounded-panel",
         focused ? "z-1 bg-surface-card shadow-lift" : "bg-surface-card-dim shadow-rest",
         status === "attention" && "ring-1 ring-status-attention-ring",
         className,
@@ -81,7 +81,7 @@ function PaneCard({
     >
       <header
         data-slot="pane-card-head"
-        className="flex h-8.5 flex-none items-center gap-2 overflow-hidden border-b border-line-hair pr-2 pl-3.5"
+        className="flex h-8 flex-none items-center gap-2 overflow-hidden border-b border-line-hair pr-2 pl-3.5"
       >
         <span className="flex min-w-0 flex-1 items-center gap-2">
           <PaneStatusIcon status={status} offline={offline} />
@@ -148,7 +148,7 @@ function PaneStatusIcon({ status, offline }: { status: PaneCardStatus; offline: 
       <span
         data-slot="pane-lost"
         aria-hidden="true"
-        className="size-2 flex-none rounded-full border border-fg-subtle"
+        className="size-2 flex-none rounded-capsule border border-fg-subtle"
       />
     );
   return <StatusDot status={status} />;
