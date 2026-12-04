@@ -443,7 +443,8 @@ test("本机页面键盘访问快捷键设置和命令面板", async ({ page }) 
     await query.press("Escape");
     await expect(collapsedTrigger).toBeFocused();
 
-    await page.route("**/api/terminals", (route) =>
+    // The local page reads its directory from the shared environment stream (SIGO-262), not `/api/terminals`.
+    await page.route("**/api/environment/stream", (route) =>
       route.fulfill({ status: 403, json: { error: "local_unauthorized" } }),
     );
     await page.goto(url.href);
@@ -789,6 +790,10 @@ test("真实 core：新建 Space 的同源回复丢失后显示错误且不自�
     if (!added[0]) throw new Error("新终端地址缺失");
     expect(get(added[0]).pid).toBe(after.added[0]?.pid);
     await page.locator("[data-sonner-toast]").getByRole("button", { name: "Close toast" }).click();
+    // A closed toast stays in the DOM while its exit animation runs; let it leave so the next one is the only match.
+    await expect(
+      page.getByText("Could not confirm whether the Space was created. Check the sidebar first."),
+    ).toHaveCount(0);
     await create.click();
     await expect.poll(() => records.length).toBe(2);
     await expect(

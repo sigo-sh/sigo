@@ -74,9 +74,10 @@ interface CoreTerminal {
 function expectedEntry(coreId: string, terminal: CoreTerminal) {
   const reference = { environmentId: expect.any(String), coreId, address: terminal.address };
   const status = terminal.status;
+  const group = status ? GROUPS[status.state] : "idle";
   return {
     reference,
-    group: status ? GROUPS[status.state] : "idle",
+    group,
     state: status?.state ?? null,
     title: status?.title || terminal.name || terminal.title || terminal.address,
     agent: status?.app ?? null,
@@ -86,6 +87,8 @@ function expectedEntry(coreId: string, terminal: CoreTerminal) {
     since: terminal.status_ms,
     turn: terminal.turn,
     parent: terminal.parent ? { ...reference, address: terminal.parent } : null,
+    // `hc run --bg` terminals occupy no pane in the shared layout, so Companion marks them detached (9948a2ab).
+    detached: true,
     cwd: terminal.foreground?.cwd ?? null,
     request:
       status?.state === "blocked"
@@ -97,7 +100,8 @@ function expectedEntry(coreId: string, terminal: CoreTerminal) {
           }
         : null,
     createdAt: terminal.created_ms,
-    mark: { read: false, snoozedUntil: null, remindedAt: null, muted: false },
+    // Idle agents have nothing left to see, so they count as read (aligned with Herdr's seen state in 9948a2ab).
+    mark: { read: group === "idle", snoozedUntil: null, remindedAt: null, muted: false },
   };
 }
 
@@ -241,10 +245,9 @@ test("Inbox 流随探针五种状态与 hc get 逐字段一致，并在 core 重
     await matchesCore(helper!);
     expect((entryOf(helper!) as InboxEntry).parent?.address).toBe(probe);
 
-    // Planned core restart (processes preserved): subscription breaks and stream ends; resubscribing recovers identical entries from the fresh snapshot.
+    // Planned core restart (processes preserved): Companion reconnects to core and resyncs from its fresh snapshot (SIGO-261, e635c464),
+    // so the open stream stays up and converges, and a new subscription reads the same entries.
     core("server", "restart");
-    await expect.poll(() => follower.state.ended, { timeout: 20_000 }).toBe(true);
-    follower.close();
     await expect
       .poll(
         async () => {
@@ -253,14 +256,16 @@ test("Inbox 流随探针五种状态与 hc get 逐字段一致，并在 core 重
         { timeout: 20_000 },
       )
       .toBe(200);
+    const kept = follower;
     follower = await followInbox(owner);
     // Probe is in error ("Needs you") and helper is in working ("In progress"): group ordering is deterministic.
-    await expect(() =>
-      expect(follower.state.inbox?.entries).toEqual([
-        expectedEntry(coreId, get(probe)),
-        expectedEntry(coreId, get(helper!)),
-      ]),
-    ).toPass({ timeout: 10_000 });
+    await expect(() => {
+      const expected = [expectedEntry(coreId, get(probe)), expectedEntry(coreId, get(helper!))];
+      expect(kept.state.inbox?.entries).toEqual(expected);
+      expect(follower.state.inbox?.entries).toEqual(expected);
+    }).toPass({ timeout: 10_000 });
+    expect(kept.state.ended).toBe(false);
+    kept.close();
 
     // Probe exits: entry leaves Inbox, and stream keeps receiving deltas on the reconnected subscription.
     core("keys", probe, "x", "enter");
@@ -270,10 +275,9 @@ test("Inbox 流随探针五种状态与 hc get 逐字段一致，并在 core 重
     await matchesCore(helper!, false);
 
     // Core stop and start: all old terminals finish, and the new snapshot contains only the new probe with no stale entries.
+    // Companion keeps the open stream through the outage (SIGO-261, e635c464): both it and a new subscription converge on the new snapshot.
     core("server", "stop");
     coreStarted = false;
-    await expect.poll(() => follower.state.ended, { timeout: 20_000 }).toBe(true);
-    follower.close();
     core("server", "start");
     coreStarted = true;
     const next = run("--name", "probe-2", "python3", "-u", join(root, "probe.py"), hc!);
@@ -287,10 +291,15 @@ test("Inbox 流随探针五种状态与 hc get 逐字段一致，并在 core 重
         { timeout: 20_000 },
       )
       .toBe(200);
+    const survivor = follower;
     follower = await followInbox(owner);
-    await expect(() =>
-      expect(follower.state.inbox?.entries).toEqual([expectedEntry(coreId, get(next))]),
-    ).toPass({ timeout: 15_000 });
+    await expect(() => {
+      const expected = [expectedEntry(coreId, get(next))];
+      expect(survivor.state.inbox?.entries).toEqual(expected);
+      expect(follower.state.inbox?.entries).toEqual(expected);
+    }).toPass({ timeout: 15_000 });
+    expect(survivor.state.ended).toBe(false);
+    survivor.close();
     follower.close();
   } finally {
     try {

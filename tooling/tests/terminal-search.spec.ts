@@ -313,6 +313,16 @@ test("local VT: keeps active match during streaming output, waits during synchro
   try {
     core = await startCore(join(root, "core"), probeName, undefined, { mode: "search-history" });
     const probe = core.probe;
+    // Core's initial PTY size, read before any page attaches (the probe socket appears once its program starts).
+    await expect
+      .poll(() =>
+        probe().then(
+          () => true,
+          () => false,
+        ),
+      )
+      .toBe(true);
+    const initial = (await probe()).grid;
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     await page.setViewportSize({ width: 1440, height: 900 });
     const screen = await captureScreen(page);
@@ -321,6 +331,8 @@ test("local VT: keeps active match during streaming output, waits during synchro
     await page.getByRole("link", { name: probeName, exact: true }).click();
     const { output, query, search } = terminal(page);
     await expect(output.locator("canvas")).toBeVisible();
+    // Wait for the PTY to leave core's initial size (SIGO-305): the page takes control at its pane size after the first paint.
+    await expect.poll(async () => (await probe()).grid).not.toEqual(initial);
     const before = await probe();
     await page.getByRole("button", { name: "Search current terminal" }).press("Enter");
     await expect(query).toBeEditable();

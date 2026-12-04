@@ -135,7 +135,14 @@ async function checkPanes(page: Page, core: Core, terminals: { ask: string; plai
     [ask, terminals.ask],
     [plain, terminals.plain],
   ] as const) {
-    await expect(frame.locator('[data-slot="pane-grid"]')).toHaveText(core.grid(address));
+    // Read both sides on every poll: the page takes control at its pane size after the first paint, so a single `hc get`
+    // taken up front can still hold core's initial size.
+    await expect
+      .poll(
+        async () =>
+          (await frame.locator('[data-slot="pane-grid"]').textContent()) === core.grid(address),
+      )
+      .toBe(true);
     await expect(frame.getByRole("button", { name: "Take control", exact: true })).toHaveCount(0);
     await expect(frame.getByText("Read-only", { exact: true })).toHaveCount(0);
     await expect(frame.getByText("This computer", { exact: true })).toHaveCount(0);

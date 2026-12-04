@@ -3,11 +3,17 @@ import { join } from "node:path";
 
 import { expect, test as base, type Locator } from "@playwright/test";
 
-import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import {
+  localPresizes,
+  startLocalEnvironment,
+  type LocalEnvironment,
+} from "./local-environment.ts";
 import { isolatedCore, space, tab, writeSpaces } from "./workbench-route-fixture.ts";
 
 // ADR-0025 amendment: Inbox, Space, and Tab update selection background (`data-selected`) on the next frame after click,
 // while the main area and screen-reader selection (`aria-*`) follow once the window handoff publishes (instant since SIGO-295, no observe gate to hold).
+// Since SIGO-299 a click on a terminal whose PTY is not yet at its pane size holds sidebar and main area together for up to 150 ms
+// while the program redraws (covered by presize.spec); this spec covers the settled window, where background terminals are presized.
 
 interface Scene {
   ask: string;
@@ -43,6 +49,19 @@ const test = base.extend<{ scene: Scene }>({
         "aria-pressed",
         "true",
       );
+      // Window geometry settles, then background terminals are presized to their panes (SIGO-299): wait until core holds those sizes.
+      await expect
+        .poll(
+          async () => {
+            const presizes = await localPresizes(page);
+            return [ask, extra].every((address) => {
+              const presize = presizes.findLast((entry) => entry.address === address);
+              return presize && core.grid(address).join() === [presize.cols, presize.rows].join();
+            });
+          },
+          { timeout: 15_000 },
+        )
+        .toBe(true);
       await use({ ask, extra });
     } finally {
       try {

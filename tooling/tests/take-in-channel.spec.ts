@@ -128,10 +128,15 @@ test("接管随数据通道：后台挂着不抢，切过去当帧画出、立�
       });
 
     // The other device opens the second tab: takes control of t8 at its pane size.
+    // The pane header can echo core's initial size before the take lands, so also wait for the PTY to leave it (SIGO-305).
+    const initial = await ptyB();
     await openSpace(local, other);
     await selectTab(other, "乙");
     await expect
-      .poll(async () => (await ptyB()).join() === (await paneGrid(other))?.join())
+      .poll(async () => {
+        const grid = (await ptyB()).join();
+        return grid !== initial.join() && grid === (await paneGrid(other))?.join();
+      })
       .toBe(true);
     const otherGrid = await ptyB();
 

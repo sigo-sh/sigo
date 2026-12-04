@@ -56,6 +56,14 @@ export function isolatedCore(root: string, socket: string) {
     report(address: string, command: string) {
       core("keys", address, command, "enter");
     },
+    /** PTY size core holds for a terminal, as `[cols, rows]`. */
+    grid(address: string): [number, number] {
+      const { cols, rows } = JSON.parse(core("get", address, "--json")) as {
+        cols: number;
+        rows: number;
+      };
+      return [cols, rows];
+    },
     stop() {
       core("server", "stop");
     },

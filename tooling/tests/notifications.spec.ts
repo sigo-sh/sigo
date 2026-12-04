@@ -172,7 +172,7 @@ test("加密提醒可重复打开，且每次以真实 core 核实当前事项",
         [
           "import sys",
           "def report(state): print(f'\\x1b]7501;state={state}\\x1b\\\\', end='', flush=True)",
-          "report('blocked')",
+          "report('working')",
           "for line in sys.stdin:",
           " if line.strip() == 'x': break",
           " report({'w': 'working', 'b': 'blocked'}[line.strip()])",
@@ -193,12 +193,6 @@ test("加密提醒可重复打开，且每次以真实 core 核实当前事项",
       return response.body.entries;
     }
     await expect.poll(async () => (await list()).length).toBe(1);
-    const entries = await list();
-    expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatchObject({
-      request: { reference: { address } },
-      title: "private-agent",
-    });
     const key = randomBytes(32);
     const registration = randomUUID();
     expect(
@@ -211,6 +205,16 @@ test("加密提醒可重复打开，且每次以真实 core 核实当前事项",
         })
       ).ok,
     ).toBeTruthy();
+    // States already present in the first snapshot Companion reads are history and never pushed (SIGO-261):
+    // the request must arrive as a live core event after the device registered.
+    core("keys", address, "b", "enter");
+    await expect.poll(async () => (await list())[0]?.request).toBeTruthy();
+    const entries = await list();
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      request: { reference: { address } },
+      title: "private-agent",
+    });
     await expect.poll(() => messages.length, { timeout: 10_000 }).toBe(1);
     expect(messages[0]).not.toContain("private-agent");
     const { data } = JSON.parse(messages[0]!);

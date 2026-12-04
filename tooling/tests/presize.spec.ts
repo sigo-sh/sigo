@@ -331,11 +331,20 @@ async function openSigo(page: Page, bench: Bench) {
 /** Another Sigo device: opens C's terminal page alone and holds it (small window, different dimensions from Local workbench). */
 async function holdOnOtherDevice(page: Page, bench: Bench): Promise<Grid> {
   await bench.local.signIn(page);
-  await page.goto(bench.local.href);
-  // Open C's terminal page directly (without leaving the workbench open, as the workbench also presizes background terminals).
-  const link = await page.getByRole("link", { name: "c" }).first().getAttribute("href");
-  if (!link) throw new Error("找不到 C 的终端页地址");
-  await page.goto(new URL(link, bench.local.href).href);
+  // Open C's terminal page directly, never the workbench: a workbench left open past the ~1 s geometry settle presizes A and B
+  // at this small window and holds them, so this device would not be holding C alone.
+  const owner = await bench.local.owner();
+  const directory = (await (await owner("/api/terminals")).json()) as {
+    cores: { coreId: string }[];
+  };
+  const coreId = directory.cores[0]?.coreId;
+  if (!coreId) throw new Error("找不到本机 core");
+  await page.goto(
+    new URL(
+      `/computers/${bench.local.environmentId}/terminals/${coreId}/${bench.addresses.c}`,
+      bench.local.href,
+    ).href,
+  );
   // Take-control count is instrumented only in test builds; fail fast if missing rather than timing out in the poll below.
   await requireScreenText(page);
   await expect.poll(async () => (await localTakes(page)).length).toBeGreaterThan(0);
