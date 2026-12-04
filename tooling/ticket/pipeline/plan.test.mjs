@@ -7,7 +7,7 @@ import { buildPlan } from "./plan.mjs";
 function issue(
   identifier,
   status,
-  { description = "## 阻塞于\n无", labels = ["ready-for-agent"] } = {},
+  { description = "## Blocked by\nNone", labels = ["ready-for-agent"] } = {},
 ) {
   return {
     identifier,
@@ -23,7 +23,7 @@ function verdict(plan, identifier) {
   return plan.rows.find((row) => row.identifier === identifier)?.verdict;
 }
 
-test("阶段屏障：下一阶段在上一阶段完成后放行，in_review 视为实现完成", () => {
+test("stage barrier releases next stage once prior stage finishes; in_review counts as satisfied", () => {
   const plan = buildPlan({
     stages: [
       { stage: 1, issues: [issue("SIGO-101", "in_review")] },
@@ -36,7 +36,7 @@ test("阶段屏障：下一阶段在上一阶段完成后放行，in_review 视�
   assert.equal(verdict(plan, "SIGO-102"), "ready");
 });
 
-test("阶段屏障：上一阶段仍有 blocked 时，下一阶段等待", () => {
+test("stage barrier holds next stage while an earlier stage ticket is blocked", () => {
   const plan = buildPlan({
     stages: [
       { stage: 1, issues: [issue("SIGO-201", "blocked")] },
@@ -47,16 +47,20 @@ test("阶段屏障：上一阶段仍有 blocked 时，下一阶段等待", () =>
 
   assert.equal(verdict(plan, "SIGO-201"), "blocked");
   assert.equal(verdict(plan, "SIGO-202"), "waiting");
-  assert.match(plan.rows[1].notes, /更早阶段/);
+  assert.match(plan.rows[1].notes, /earlier stage/i);
 });
 
-test("review 显示部分验收和未验证数量", () => {
+test("review verdict counts partial and unverified criteria for both English and legacy Chinese tickets", () => {
   const plan = buildPlan({
     stages: [
       {
         stage: 1,
         issues: [
           issue("SIGO-201", "in_review", {
+            description:
+              "- [x] Verified\n- [x] Partial (partial: see deviation 1)\n- [ ] Unverified",
+          }),
+          issue("SIGO-202", "in_review", {
             description: "- [x] 已验\n- [x] 部分（部分：见偏差 1）\n- [ ] 未验",
           }),
         ],
@@ -64,10 +68,11 @@ test("review 显示部分验收和未验证数量", () => {
     ],
     unstaged: [],
   });
-  assert.match(plan.rows[0].notes, /部分 1，未验证 1/);
+  assert.match(plan.rows[0].notes, /partial 1, unverified 1/);
+  assert.match(plan.rows[1].notes, /partial 1, unverified 1/);
 });
 
-test("票面阻塞：同阶段内引用未完成的 SIGO 票时等待", () => {
+test("in-stage blocker waits for unfinished sibling ticket (English and legacy Chinese headings)", () => {
   const plan = buildPlan({
     stages: [
       {
@@ -77,6 +82,9 @@ test("票面阻塞：同阶段内引用未完成的 SIGO 票时等待", () => {
           issue("SIGO-302", "todo", {
             description: "## 阻塞于\nSIGO-301 完成后开工。",
           }),
+          issue("SIGO-303", "todo", {
+            description: "## Blocked by\n- SIGO-301",
+          }),
         ],
       },
     ],
@@ -85,15 +93,17 @@ test("票面阻塞：同阶段内引用未完成的 SIGO 票时等待", () => {
 
   assert.equal(verdict(plan, "SIGO-301"), "ready");
   assert.equal(verdict(plan, "SIGO-302"), "waiting");
+  assert.equal(verdict(plan, "SIGO-303"), "waiting");
   assert.match(plan.rows[1].notes, /SIGO-301/);
+  assert.match(plan.rows[2].notes, /SIGO-301/);
 });
 
-test("外部依赖：未核实则等待，--resolved 只放行显式核实的票", () => {
+test("external dependency waits unless explicitly cleared via --resolved", () => {
   const data = {
     stages: [
       {
         stage: 1,
-        issues: [issue("SIGO-401", "todo", { description: "## 阻塞于\nSIGO-99。" })],
+        issues: [issue("SIGO-401", "todo", { description: "## Blocked by\nSIGO-99." })],
       },
     ],
     unstaged: [],
@@ -103,7 +113,7 @@ test("外部依赖：未核实则等待，--resolved 只放行显式核实的票
   assert.equal(verdict(buildPlan(data, { resolved: ["SIGO-99"] }), "SIGO-401"), "ready");
 });
 
-test("缺少 ready-for-agent 或无阶段子票按票号稳定排序", () => {
+test("unstaged tickets and untriaged tickets sort deterministically by ticket number", () => {
   const plan = buildPlan({
     total: 3,
     stages: [],
@@ -123,7 +133,7 @@ test("缺少 ready-for-agent 或无阶段子票按票号稳定排序", () => {
   assert.equal(verdict(plan, "SIGO-503"), "triage");
 });
 
-test("阶段屏障：编排者跳过的票不挡下一阶段，但仍挡显式阻塞于它的票", () => {
+test("skipped ticket lifts stage barrier but still blocks tickets explicitly blocked by it", () => {
   const plan = buildPlan(
     {
       stages: [
@@ -132,7 +142,7 @@ test("阶段屏障：编排者跳过的票不挡下一阶段，但仍挡显式�
           stage: 2,
           issues: [
             issue("SIGO-603", "todo"),
-            issue("SIGO-604", "todo", { description: "## 阻塞于\nSIGO-602 的结论。" }),
+            issue("SIGO-604", "todo", { description: "## Blocked by\nSIGO-602 findings." }),
           ],
         },
       ],

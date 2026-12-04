@@ -1,28 +1,30 @@
-# Issue tracker：Multica
+# Issue Tracker Mapping (Multica)
 
-Sigo 的票在 Multica 的 `Sigo` 项目，票号 `SIGO-<n>`。项目 ID、状态 key、标签 UUID、命令和只读红线一律以 [Multica 约定](./multica.md) 为准，本文件只说明工程 skill 怎样映射到它。
+> **Maintainer-only**: External open-source contributors use **GitHub Issues and Pull Requests** (see [CONTRIBUTING.md](../../CONTRIBUTING.md)) and do not need Multica access.
 
-## 各 skill 的写法
+Sigo's internal tickets live in the `Sigo` project on Multica (`SIGO-<n>`). Project lookup, status keys, label UUIDs, CLI commands, and read-only guardrails are defined in [multica.md](./multica.md); this document describes how planning and triage skills map onto it.
 
-- **读票**：`multica issue get SIGO-<n> --output json`，评论用 `multica issue comment list <ID> --output json --compact`。
-- **`/to-spec`**：spec 写到 `.scratch/<feature>/spec.md`，再开**父票**：
+## Skill Mapping
+
+- **Reading tickets**: `node tooling/ticket/cli.mjs show SIGO-<n>` (or `multica issue get SIGO-<n> --output json` with `MULTICA_WORKSPACE_ID` set), and `multica issue comment list <ID> --output json --compact` for comments.
+- **`/to-spec`**: write the spec to `.scratch/<feature>/spec.md`, then create the **parent ticket**:
 
   ```sh
-  multica issue create --project "$PROJECT" --title "<标题>" \
+  multica issue create --project "$PROJECT" --title "<title>" \
     --description-file .scratch/<feature>/spec.md --status todo
   ```
 
-  然后加 `feat` 和 `ready-for-agent` 标签（标签命令要 UUID）。
+  Add `feat` and `ready-for-agent` labels using their UUIDs.
 
-- **`/to-tickets`**：每张票是父票的子票，`--parent <父票 ID> --stage <n>`。Multica 没有原生「被阻塞」链接：
-  - 同一 stage 内的子票互不阻塞，可并行；
-  - 跨 stage 的依赖由 stage 屏障保证，并在正文写一行 `Blocked by: SIGO-x, SIGO-y`；
-  - 子票正文同样先写到 `.scratch/<feature>/issues/<n>.md`，用相对路径 `--description-file`。
-- **`architecture-to-tickets`**：父票和子票分别按上面 `/to-spec`、`/to-tickets` 的写法创建，正文段落以该 skill 为准。
-- **`/triage`**：读写 Multica 票；标签与状态映射见 [triage-labels.md](./triage-labels.md)。
-- 写状态和正文时加 `--no-start`，避免顺手触发 agent 运行；只有大佬明确要开工时才去掉。
+- **`/to-tickets`**: create each child ticket with `--parent <parent-id> --stage <n>`. Multica has no native "blocked by" relation:
+  - Child tickets in the same stage do not block each other and can run in parallel.
+  - Cross-stage dependencies are enforced by the stage barrier and documented in the body under `## Blocked by` (e.g., `SIGO-x, SIGO-y`).
+  - Write each child body to `.scratch/<feature>/issues/<n>.md` and pass relative `--description-file`.
+- **`architecture-to-tickets`**: creates parent and child tickets following the `/to-spec` and `/to-tickets` conventions above.
+- **`/triage` / `triage-batch`**: reads and updates Multica tickets using the label/status mapping in [triage-labels.md](./triage-labels.md).
+- Always pass `--no-start` on status and description writes unless a maintainer explicitly requests immediate agent dispatch.
 
-## 不要
+## Do Not
 
-- 不要用 GitHub Issues（`gh issue`），remote 虽在 GitHub，票不在那里。
-- 不要硬编码项目或标签 ID；按 [Multica 约定](./multica.md) 现取。
+- Do not use `gh issue` for internal Multica tickets (external contributor issues live on GitHub, internal milestone tickets live on Multica).
+- Do not hardcode workspace, project, or label UUIDs; query them per [multica.md](./multica.md).

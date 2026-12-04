@@ -1,5 +1,6 @@
-// Multica 读写的唯一入口。写操作一律带 --no-start（不再触发 agent 运行），正文走 stdin（不受 --*-file 的目录限制）。
-// dryRun 时写操作只把命令打到 stderr，读操作照常执行。测试注入 run 替身，不碰真实票。
+// Single read/write entrypoint for Multica.
+// Write commands always pass --no-start (preventing automatic agent dispatch) and stream bodies via stdin.
+// In dryRun mode, writes only print to stderr while reads execute normally. Tests inject a stub `run`.
 import { execFileSync } from "node:child_process";
 import process from "node:process";
 
@@ -8,15 +9,15 @@ import process from "node:process";
 const WORKSPACE_SLUG = "sigo";
 
 /**
- * 本机 multica 的默认工作区不一定是 Sigo（可能是 Sigla 等），子票读写会报「not found」。
- * 没设 MULTICA_WORKSPACE_ID 时按 slug 解析一次；已设就尊重调用方。
+ * The local default Multica workspace may not be `sigo`, which causes issue lookups to fail with "not found".
+ * Resolves the `sigo` workspace ID once when `MULTICA_WORKSPACE_ID` is unset; otherwise respects caller env.
  * @param {NodeJS.ProcessEnv} env
- * @param {() => {id: string, slug: string}[]} list `multica workspace list` 的结果
+ * @param {() => {id: string, slug: string}[]} list output of `multica workspace list`
  */
 export function workspaceEnv(env, list) {
   if (env.MULTICA_WORKSPACE_ID) return env;
   const workspace = list().find((item) => item.slug === WORKSPACE_SLUG);
-  if (!workspace) throw new Error(`multica 账号下没有 slug 为 ${WORKSPACE_SLUG} 的工作区`);
+  if (!workspace) throw new Error(`No multica workspace found with slug "${WORKSPACE_SLUG}"`);
   return { ...env, MULTICA_WORKSPACE_ID: workspace.id };
 }
 
@@ -55,7 +56,7 @@ export function createTracker({
   const write = (args, input) => {
     if (dryRun) {
       log(
-        `[dry-run] multica ${args.join(" ")}${input === undefined ? "" : `  <<stdin ${input.length} 字符>>`}`,
+        `[dry-run] multica ${args.join(" ")}${input === undefined ? "" : `  <<stdin ${input.length} chars>>`}`,
       );
       return;
     }
@@ -64,11 +65,11 @@ export function createTracker({
 
   return {
     dryRun,
-    /** 票详情；id 可以是 SIGO-<n> 或 UUID。 */
+    /** Ticket details; `id` may be SIGO-<n> or a UUID. */
     get: (id) => read(["issue", "get", id]),
-    /** `{stages:[{stage, issues}], unstaged}`，原样返回 tracker 形状。 */
+    /** `{stages:[{stage, issues}], unstaged}`, returned in raw tracker shape. */
     children: (id) => read(["issue", "children", id]),
-    /** 评论数组；兼容数组或 `{comments}` 两种外形。 */
+    /** Comments array; accepts either a bare array or `{comments}`. */
     comments: (id) => {
       const data = read(["issue", "comment", "list", id, "--compact"]);
       return Array.isArray(data) ? data : (data.comments ?? []);
@@ -80,12 +81,12 @@ export function createTracker({
   };
 }
 
-/** 父票号；没有父票为 null。 */
+/** Parent ticket identifier, or null if standalone. */
 export function parentOf(tracker, issue) {
   return issue.parent_issue_id ? tracker.get(issue.parent_issue_id).identifier : null;
 }
 
-/** 父票下全部子票（扁平）。 */
+/** Flat list of all child tickets under a parent ticket. */
 export function childrenOf(tracker, id) {
   const data = tracker.children(id);
   return [...(data.stages ?? []).flatMap((group) => group.issues), ...(data.unstaged ?? [])];

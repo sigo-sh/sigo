@@ -4,10 +4,10 @@ import { test } from "vitest";
 
 import { applySet, crossTicketCommits, isReleased, pickNext, reconcile } from "./pipeline.mjs";
 
-test("识别集成范围之外的有票号提交", () => {
+test("crossTicketCommits flags commits referencing tickets outside the parent scope", () => {
   const state = { parent: "SIGO-216", tickets: [{ id: "SIGO-219" }] };
-  const log = "abc fix: 回复 (SIGO-219)\ndef test: 夹具 (SIGO-211)\nghi docs: 没有票号";
-  assert.deepEqual(crossTicketCommits(log, state), ["def test: 夹具 (SIGO-211)"]);
+  const log = "abc fix: reply (SIGO-219)\ndef test: fixture (SIGO-211)\nghi docs: no ticket id";
+  assert.deepEqual(crossTicketCommits(log, state), ["def test: fixture (SIGO-211)"]);
 });
 
 function issue(identifier, status, labels = ["ready-for-agent"]) {
@@ -15,7 +15,7 @@ function issue(identifier, status, labels = ["ready-for-agent"]) {
     identifier,
     number: Number(identifier.split("-")[1]),
     status,
-    description: "## 阻塞于\n无",
+    description: "## Blocked by\nNone",
     labels: labels.map((name) => ({ name })),
   };
 }
@@ -29,7 +29,7 @@ function children(...stages) {
 
 const options = { parent: "SIGO-900", base: "abc1234" };
 
-test("首次规划：新票记为 pending、主线、opus（拿不准选 opus），tracker 已完成的票记为 done", () => {
+test("initial reconcile defaults new tickets to pending/main/opus and done tracker tickets to done", () => {
   const state = reconcile(
     null,
     children([issue("SIGO-901", "done"), issue("SIGO-902", "todo")]),
@@ -45,7 +45,7 @@ test("首次规划：新票记为 pending、主线、opus（拿不准选 opus）
   );
 });
 
-test("刷新保留编排者写入的字段，base 不随 HEAD 变化", () => {
+test("reconcile preserves orchestrator-set fields and keeps original base SHA", () => {
   let state = reconcile(null, children([issue("SIGO-901", "todo")]), options);
   state = applySet(state, "SIGO-901", ["model=sonnet", "session=local_abc", "status=running"]);
   const next = reconcile(state, children([issue("SIGO-901", "in_progress")]), {
@@ -64,7 +64,7 @@ test("刷新保留编排者写入的字段，base 不随 HEAD 变化", () => {
   );
 });
 
-test("同一条线串行：前一张没放行时后一张不放行，放行后才 ready", () => {
+test("tickets on the same line serialize until the preceding ticket is released", () => {
   let state = reconcile(
     null,
     children([issue("SIGO-901", "todo"), issue("SIGO-902", "todo")]),
@@ -80,7 +80,7 @@ test("同一条线串行：前一张没放行时后一张不放行，放行后�
   assert.equal(isReleased(state, "SIGO-902"), true);
 });
 
-test("不同线在同一 stage 内并行，更早 stage 仍是屏障", () => {
+test("distinct lines run in parallel within a stage while earlier stages remain a barrier", () => {
   let state = reconcile(
     null,
     children([issue("SIGO-901", "todo"), issue("SIGO-902", "todo")], [issue("SIGO-903", "todo")]),
@@ -94,12 +94,12 @@ test("不同线在同一 stage 内并行，更早 stage 仍是屏障", () => {
     ["SIGO-901", "SIGO-902"],
   );
   state = applySet(state, "SIGO-902", ["status=done"]);
-  assert.equal(isReleased(state, "SIGO-903"), false, "stage 1 的 SIGO-901 还没放行");
+  assert.equal(isReleased(state, "SIGO-903"), false, "stage 1 SIGO-901 is not yet released");
   state = applySet(state, "SIGO-901", ["status=review"]);
   assert.equal(isReleased(state, "SIGO-903"), true);
 });
 
-test("进行中、缺分诊、tracker 阻塞的票不会被选中，并给出原因", () => {
+test("pickNext excludes running, untriaged, and blocked tickets with English waiting reasons", () => {
   let state = reconcile(
     null,
     children([
@@ -115,44 +115,44 @@ test("进行中、缺分诊、tracker 阻塞的票不会被选中，并给出原
   const { picks, waiting } = pickNext(state);
   assert.deepEqual(picks, []);
   assert.equal(waiting.length, 3);
-  assert.match(waiting.join("\n"), /SIGO-901 进行中/);
-  assert.match(waiting.join("\n"), /SIGO-902 缺分诊/);
-  assert.match(waiting.join("\n"), /SIGO-903 阻塞/);
+  assert.match(waiting.join("\n"), /SIGO-901 in progress/);
+  assert.match(waiting.join("\n"), /SIGO-902 needs triage/);
+  assert.match(waiting.join("\n"), /SIGO-903 blocked/);
 });
 
-test("全部放行后报告完成", () => {
+test("pickNext reports finished once every ticket is released", () => {
   let state = reconcile(
     null,
     children([issue("SIGO-901", "todo"), issue("SIGO-902", "todo")]),
     options,
   );
   state = applySet(state, "SIGO-901", ["status=done"]);
-  state = applySet(state, "SIGO-902", ["status=skip", "note=人工 QA"]);
+  state = applySet(state, "SIGO-902", ["status=skip", "note=manual QA"]);
   assert.equal(pickNext(state).finished, true);
 });
 
-test("set 拒绝未知字段和非法值", () => {
+test("applySet rejects unknown keys, invalid values, and unknown ticket IDs", () => {
   const state = reconcile(null, children([issue("SIGO-901", "todo")]), options);
-  assert.throws(() => applySet(state, "SIGO-901", ["owner=x"]), /不能设置 owner/);
-  assert.throws(() => applySet(state, "SIGO-901", ["status=finished"]), /status 只能是/);
-  assert.throws(() => applySet(state, "SIGO-901", ["model=flash"]), /model 只能是/);
-  assert.throws(() => applySet(state, "SIGO-901", ["model=opencode:flash"]), /model 只能是/);
+  assert.throws(() => applySet(state, "SIGO-901", ["owner=x"]), /Cannot set owner/);
+  assert.throws(() => applySet(state, "SIGO-901", ["status=finished"]), /status must be/);
+  assert.throws(() => applySet(state, "SIGO-901", ["model=flash"]), /model must be/);
+  assert.throws(() => applySet(state, "SIGO-901", ["model=opencode:flash"]), /model must be/);
   assert.equal(
     applySet(state, "SIGO-901", ["model=opencode:opencode-go/deepseek-v4.1-flash"]).tickets[0]
       .model,
     "opencode:opencode-go/deepseek-v4.1-flash",
   );
-  assert.throws(() => applySet(state, "SIGO-999", ["status=done"]), /没有 SIGO-999/);
+  assert.throws(() => applySet(state, "SIGO-999", ["status=done"]), /SIGO-999 not found/);
 });
 
-test("本地记为 skip 的票在下次规划时不再挡下一阶段", () => {
+test("locally skipped ticket no longer blocks the next stage after reconcile", () => {
   let state = reconcile(
     null,
     children([issue("SIGO-911", "done"), issue("SIGO-912", "todo")], [issue("SIGO-913", "todo")]),
     options,
   );
   assert.equal(state.tickets[2].verdict, "waiting");
-  state = applySet(state, "SIGO-912", ["status=skip", "note=人工做"]);
+  state = applySet(state, "SIGO-912", ["status=skip", "note=manual"]);
   state = reconcile(
     state,
     children([issue("SIGO-911", "done"), issue("SIGO-912", "todo")], [issue("SIGO-913", "todo")]),

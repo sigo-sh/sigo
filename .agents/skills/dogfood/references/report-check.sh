@@ -1,7 +1,7 @@
 #!/bin/sh
-# 校验一份 dogfood 巡检报告是否满足交付契约。
-# 用法：sh .agents/skills/dogfood/references/report-check.sh <report.md>
-# 退出码 0 表示结构完整且证据路径存在；非 0 时逐行打印缺口。
+# Validates that a dogfood exploratory testing report satisfies the delivery contract.
+# Usage: sh .agents/skills/dogfood/references/report-check.sh <report.md>
+# Exit code 0 means structure is complete and all listed evidence paths exist; non-zero prints missing items.
 set -eu
 
 report=${1:?usage: report-check.sh <report.md>}
@@ -16,41 +16,41 @@ missing() {
   failed=1
 }
 
-for heading in '## 结论' '## 范围' '## 环境' '## 发现' '## 证据' '## 清理' '## 未验证'; do
+for heading in '## Verdict' '## Scope' '## Environment' '## Findings' '## Evidence' '## Cleanup' '## Unverified'; do
   grep -qxF "$heading" "$report" || missing "$heading"
 done
 
-grep -Eq '^结论：(通过|不通过|部分通过)$' "$report" ||
-  missing '结论：(通过|不通过|部分通过)，独立一行'
+grep -Eq '^Verdict: (Pass|Fail|Partial)$' "$report" ||
+  missing 'Verdict: (Pass|Fail|Partial) on its own line'
 
-grep -Eq '^- git HEAD：[0-9a-f]{40}$' "$report" ||
-  missing '- git HEAD：<40 位 sha>'
-grep -Eq '^- hc：[0-9]+\.[0-9]+\.[0-9]+$' "$report" ||
-  missing '- hc：<x.y.z>'
-grep -Eq '^- Companion：https?://' "$report" ||
-  missing '- Companion：<origin>'
-grep -Eq '^- core socket：/' "$report" ||
-  missing '- core socket：<绝对路径>'
-grep -Eq '^- 平台：.+' "$report" || missing '- 平台：<web / iOS / Android / 真机>'
+grep -Eq '^- git HEAD: [0-9a-f]{40}$' "$report" ||
+  missing '- git HEAD: <40-char sha>'
+grep -Eq '^- hc: [0-9]+\.[0-9]+\.[0-9]+$' "$report" ||
+  missing '- hc: <x.y.z>'
+grep -Eq '^- Companion: https?://' "$report" ||
+  missing '- Companion: <origin>'
+grep -Eq '^- core socket: /' "$report" ||
+  missing '- core socket: <absolute path>'
+grep -Eq '^- Platform: .+' "$report" || missing '- Platform: <Web / iOS / Android / device>'
 
-for label in '已知未完成' '真实问题' '未验证'; do
+for label in 'Known Incomplete' 'Real Issue' 'Unverified'; do
   if ! grep -q "^- \[$label\] " "$report"; then
-    missing "- [$label] <条目；没有就写 无>"
+    missing "- [$label] <item, or None>"
   fi
 done
 
 evidence=$(
-  awk '/^## 证据$/{found=1; next} /^## /{found=0} found' "$report" |
+  awk '/^## Evidence$/{found=1; next} /^## /{found=0} found' "$report" |
     grep -E '^- /' || true
 )
 if [ -z "$evidence" ]; then
-  missing '## 证据 至少一条 “- /绝对路径”'
+  missing '## Evidence must contain at least one "- /absolute/path"'
 else
   tmp=$(mktemp "${TMPDIR:-/tmp}/dogfood-report-check.XXXXXX")
   trap 'rm -f "$tmp"' EXIT HUP INT TERM
   printf '%s\n' "$evidence" | while IFS= read -r line; do
     path=${line#- }
-    [ -e "$path" ] || printf 'missing: 证据路径不存在 %s\n' "$path"
+    [ -e "$path" ] || printf 'missing: evidence path does not exist: %s\n' "$path"
   done > "$tmp"
   if [ -s "$tmp" ]; then
     cat "$tmp"
@@ -59,10 +59,10 @@ else
 fi
 
 cleanup=$(
-  awk '/^## 清理$/{found=1; next} /^## /{found=0} found' "$report" |
+  awk '/^## Cleanup$/{found=1; next} /^## /{found=0} found' "$report" |
     grep -v '^[[:space:]]*$' || true
 )
-[ -n "$cleanup" ] || missing '## 清理 说明本次资源已清理'
+[ -n "$cleanup" ] || missing '## Cleanup must document released resources'
 
 if [ "$failed" -ne 0 ]; then
   exit 1

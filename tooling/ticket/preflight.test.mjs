@@ -8,7 +8,7 @@ import { test } from "vitest";
 
 import { designPreflight, ticketPreflight } from "./preflight.mjs";
 
-test("预检核对规格与源码、给出渲染命令，并保留设备未核实", () => {
+test("preflight verifies English & legacy Chinese spec hashes, emits render command, and leaves device unverified", () => {
   const root = mkdtempSync(join(tmpdir(), "sigo-preflight-"));
   try {
     mkdirSync(join(root, "docs/design/export"), { recursive: true });
@@ -16,22 +16,39 @@ test("预检核对规格与源码、给出渲染命令，并保留设备未核�
     writeFileSync(join(root, "docs/design/Board.dc.html"), "board");
     writeFileSync(
       join(root, "docs/design/export/Board.spec.md"),
-      `- 源码哈希：\`${hash("board")}\`\n| x | dark | \`Board/a.dark.png\` |\n| x | light | \`Board/a.light.png\` |`,
+      `- Source hash: \`${hash("board")}\`\n| x | dark | \`Board/a.dark.png\` |\n| x | light | \`Board/a.light.png\` |`,
     );
-    const { boards, plan } = ticketPreflight(root, { description: "对照 Board 画板及 Herdr App" });
+
+    const { boards, plan } = ticketPreflight(root, {
+      description: "Compare Board design board and physical device",
+    });
     assert.deepEqual(boards, ["Board"]);
     assert.equal(plan, true);
+
+    const legacyPlan = ticketPreflight(root, { description: "对照 Board 画板及 Herdr App" });
+    assert.deepEqual(legacyPlan.boards, ["Board"]);
+    assert.equal(legacyPlan.plan, true);
+
     assert.deepEqual(ticketPreflight(root, { description: "BoardExtra" }), {
       boards: [],
       plan: false,
       designReview: false,
     });
+
     const report = designPreflight(root, boards);
-    assert.match(report, /Board：源码 sha256:\w+；规格匹配/);
-    assert.match(report, /2 张状态截图：pnpm design:render Board/);
-    assert.match(report, /设备与平台可用性：未核实/);
+    assert.match(report, /Board: source sha256:\w+; spec matches/);
+    assert.match(report, /2 state screenshots: pnpm design:render Board/);
+    assert.match(report, /Device & platform availability: unverified/);
+
+    // Also verify legacy Chinese "源码哈希" line in exported specs stays recognized.
+    writeFileSync(
+      join(root, "docs/design/export/Board.spec.md"),
+      `- 源码哈希：\`${hash("board")}\`\n| x | dark | \`Board/a.dark.png\` |`,
+    );
+    assert.match(designPreflight(root, ["Board"]), /Board: source sha256:\w+; spec matches/);
+
     writeFileSync(join(root, "docs/design/Board.dc.html"), "changed");
-    assert.match(designPreflight(root, ["Board"]), /规格不匹配，先 pnpm design:generate/);
+    assert.match(designPreflight(root, ["Board"]), /spec mismatch; run pnpm design:generate first/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

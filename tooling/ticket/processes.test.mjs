@@ -16,14 +16,14 @@ const rows = [
   { pid: 40, ppid: 1, cwd: "/repo/.worktrees/feat-sigo-700", tty: "??", executable: "node" },
 ];
 
-test("残留进程：只检查当前 worktree，排除会话 CLI 和当前命令的祖先", () => {
+test("leftoversOf inspects only the current worktree and excludes agent CLIs and ancestors", () => {
   assert.deepEqual(
     leftoversOf(rows, { dir, self: 12 }).map(({ pid }) => pid),
     [20, 22],
   );
 });
 
-test("残留进程：当前命令同组管道和会话附带进程排除，会话 CLI 本身的进程组照查", () => {
+test("leftoversOf excludes current command pipeline peers and session extras while checking agent pgid", () => {
   const piped = [
     { pid: 10, ppid: 1, pgid: 10, cwd: dir, tty: "ttys001", executable: "claude" },
     { pid: 50, ppid: 10, pgid: 50, cwd: dir, tty: "??", executable: "zsh" },
@@ -40,7 +40,7 @@ test("残留进程：当前命令同组管道和会话附带进程排除，会�
   );
 });
 
-test("残留进程：有 TTY 的独立空闲 shell 可停靠，执行器子进程和无 TTY 的 shell 照查", () => {
+test("leftoversOf allows idle interactive shells with TTY while flagging agent children and detached shells", () => {
   const shells = [
     ...rows,
     { pid: 70, ppid: 1, cwd: dir, tty: "ttys002", executable: "zsh" },
@@ -55,7 +55,7 @@ test("残留进程：有 TTY 的独立空闲 shell 可停靠，执行器子进�
   );
 });
 
-test("进程采集只查询 cwd 与 comm，不读取可能含凭据的参数", () => {
+test("processTable queries only cwd and comm without reading arguments that may contain secrets", () => {
   const collected = processTable((cmd, args) => {
     if (cmd === "lsof") {
       assert.deepEqual(args, ["-a", "-d", "cwd", "-F", "pn"]);

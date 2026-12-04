@@ -1,4 +1,5 @@
-// git 读写的唯一入口。命令都带显式 cwd，不依赖进程当前目录。
+// Single git read/write entrypoint for ticket workflows.
+// Every command passes an explicit cwd rather than relying on process.cwd().
 import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -21,7 +22,7 @@ export function toplevel(cwd) {
   return realpathSync(git(cwd, ["rev-parse", "--show-toplevel"]));
 }
 
-/** 主检出根目录。 */
+/** Root directory of the primary checkout. */
 export function mainRoot(cwd) {
   return dirname(commonDir(cwd));
 }
@@ -35,7 +36,7 @@ export function headSha(cwd, short = false) {
 }
 
 /**
- * `main..HEAD` 里标题含任一票号的提交，新到旧。
+ * Commits in `<base>..HEAD` whose subject mentions any of the given ticket IDs (newest first).
  * @returns {{sha: string, subject: string}[]}
  */
 export function ticketCommits(cwd, ids, base = MAIN_BRANCH) {
@@ -58,14 +59,14 @@ export function isAncestor(cwd, ancestor, descendant) {
   return gitOk(cwd, ["merge-base", "--is-ancestor", ancestor, descendant]);
 }
 
-/** 本地分支名列表。 */
+/** Local branch names. */
 export function localBranches(cwd) {
   return git(cwd, ["for-each-ref", "--format=%(refname:short)", "refs/heads"])
     .split("\n")
     .filter(Boolean);
 }
 
-/** 检出该分支的 worktree 路径，没有则 null。 */
+/** Worktree path checking out `branch`, or null if none. */
 export function worktreeOf(cwd, branch) {
   let path = null;
   for (const line of git(cwd, ["worktree", "list", "--porcelain"]).split("\n")) {

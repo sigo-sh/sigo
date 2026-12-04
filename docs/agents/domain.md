@@ -1,20 +1,20 @@
 # Domain Docs
 
-工程 skill 探索代码前怎样读 Sigo 的领域文档。布局：**单 context**。
+How engineering skills and contributors should consult Sigo's domain documentation before exploring or editing code. Layout: **single-context vocabulary**.
 
-## 探索前先读
+## Read Before Exploring
 
-- 根目录 **`GLOSSARY.md`**：产品术语。
-- **`docs/domain-model.md`**：上下文图、状态归属、一致性边界和冻结术语表。决定状态放哪、跨 context 入口怎么走之前必读。
-- **`docs/adr/`**：读与要改区域相关的 ADR。
+- **`GLOSSARY.md`** (repository root): authoritative product and architecture terminology.
+- **`docs/domain-model.md`**: context map, state ownership, consistency boundaries, and frozen domain language. Required reading before deciding where state lives or adding cross-context entrypoints.
+- **`docs/adr/`**: read ADRs relevant to the area you are modifying (especially [ADR-0029](../adr/0029-english-only-product-and-terminology.md) for product language and layered host/target naming).
 
-`contexts/*` 是代码里的限界上下文，但共用一套产品语言，所以只有一份 `GLOSSARY.md`，不建 `GLOSSARY-MAP.md`，各 context 也不放自己的 ADR 目录。
+Although `contexts/*` separates bounded contexts in code, the product shares one unified language—so there is a single root `GLOSSARY.md` (no `GLOSSARY-MAP.md` and no per-context ADR directories).
 
-文件不存在时**静默继续**，不要提议预先创建；`/domain-modeling` 会在术语或决策真正定下时再写。
+If a referenced doc does not yet exist, continue silently rather than creating placeholder docs prematurely; record terminology or ADRs only once decisions are actually settled.
 
-## 结构
+## Structure
 
-```
+```text
 /
 ├── GLOSSARY.md
 ├── docs/
@@ -23,14 +23,14 @@
 └── contexts/
 ```
 
-## 用词汇表里的词
+## Use Glossary Terms
 
-输出里提到领域概念（票标题、重构提案、假设、测试名）时，用 `GLOSSARY.md` 和 `docs/domain-model.md` 第 6 节的术语，不要换成它们明确禁用的同义词。
+When referring to domain concepts in PR titles, issues, proposals, tests, or UI copy, use the canonical terms from `GLOSSARY.md` and `docs/domain-model.md`, and avoid terms listed under `_Avoid_`.
 
-需要的概念不在词汇表里，说明要么在发明项目不用的语言（重新考虑），要么是真缺口（记给 `/domain-modeling`）。
+If a needed concept is missing from the glossary, check whether you are inventing unnecessary terminology or have uncovered a genuine domain gap worth adding to `GLOSSARY.md`.
 
-## 标出 ADR 冲突
+## Flag ADR Conflicts Explicitly
 
-输出与现有 ADR 矛盾时明确指出，不要静默覆盖：
+Never silently override an existing ADR. If a proposal contradicts a settled decision, call it out explicitly:
 
-> _与 ADR-0002（账号与中继取代邀请码）冲突，但值得重开，因为……_
+> _Conflicts with ADR-0002 (account and relay replace invite codes), but worth revisiting because..._

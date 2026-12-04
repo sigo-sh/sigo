@@ -1,4 +1,4 @@
-// 生命周期在临时 git 仓库 + 假 tracker 上跑通，不碰真实票和本仓库。
+// Lifecycle tests run against temporary git repositories and a stub tracker (never touching real tickets).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -21,10 +21,10 @@ import { dirtyPaths } from "./git.mjs";
 import { Blocked, cleanup, close, evidencePath, land, resolveBranch, start } from "./lifecycle.mjs";
 import { hasState, loadState, saveState } from "./pipeline/state.mjs";
 
-// 每个用例同步起多个真实 git 子进程（worktree、commit、check 记录），整套并发跑时会超过默认 5s。
+// Each test runs multiple real git subprocesses (worktree, commit, check recording), which can exceed 5s under concurrency.
 vi.setConfig({ testTimeout: 30_000 });
 
-/** 测试不读本机进程表：满负载下 lsof 太慢，残留进程判定由 processes.test 覆盖。 */
+/** Avoid querying the host process table in lifecycle tests; leftover detection is covered by processes.test.mjs. */
 const noProcesses = () => [];
 
 const run = (cwd, args) =>
@@ -48,7 +48,9 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-const DESCRIPTION = "## 验收标准\n\n- [ ] 能跑\n- [ ] 真机\n\n## 阻塞于\n\n无\n";
+const DESCRIPTION =
+  "## Acceptance Criteria\n\n- [ ] Runs cleanly\n- [ ] Physical device\n\n## Blocked by\n\nNone\n";
+const LEGACY_DESCRIPTION = "## 验收标准\n\n- [ ] 能跑\n- [ ] 真机\n\n## 阻塞于\n\n无\n";
 
 function fakeTracker(list) {
   const issues = new Map(list.map((issue) => [issue.identifier, structuredClone(issue)]));
@@ -56,7 +58,7 @@ function fakeTracker(list) {
   const writes = [];
   const find = (id) => {
     const issue = issues.get(id) ?? [...issues.values()].find((item) => item.id === id);
-    if (!issue) throw new Error(`没有 ${id}`);
+    if (!issue) throw new Error(`Ticket ${id} not found`);
     return issue;
   };
   return {
@@ -116,76 +118,82 @@ function commitAndCheck(dir, id, status = 0) {
   runCheck(dir, { run: () => status });
 }
 
-function fillEvidence(dir, id, { real = "[x] 真机 → 真机上装好" } = {}) {
+function fillEvidence(dir, id, { real = "[x] Physical device → installed on device" } = {}) {
   writeFileSync(
     evidencePath(dir, id),
-    `## 验收证据 ${id}\n\n- 命令与结果：\n  - \`node x\` → ok\n- 验收对照：\n` +
-      `  - [x] 能跑 → ok\n  - ${real}\n- 偏差：\n  无\n- 过渡物：\n  无\n- 未验证：\n  无\n`,
+    `## Acceptance Evidence ${id}\n\n- Commands & Results:\n  - \`node x\` → ok\n- Acceptance Criteria:\n` +
+      `  - [x] Runs cleanly → ok\n  - ${real}\n- Deviations:\n  None\n- Transitional Artifacts:\n  None\n- Unverified:\n  None\n`,
   );
 }
 
-test("start：核前置、建 worktree、置 in_progress、生成证据模板；重跑复用", () => {
+test("start validates preconditions, creates worktree, sets in_progress, generates English template, and reuses on rerun", () => {
   const tracker = fakeTracker([issue(1)]);
   const lines = [];
   const dir = startTicket(tracker, "SIGO-1", {
     boards: ["TerminalViewport"],
     log: (line) => lines.push(line),
   });
-  assert.ok(lines.some((line) => line.includes("TerminalViewport：规格或源码缺失")));
+  assert.ok(lines.some((line) => line.includes("TerminalViewport: missing spec or source file")));
   assert.ok(dir.endsWith(join(".scratch", "worktrees", "feat-sigo-1")));
   const template = readFileSync(evidencePath(dir, "SIGO-1"), "utf8");
-  assert.match(template, / {2}- \[ \] 真机 → $/m);
-  assert.match(template, /开工验收安排：采集人.*可用时间.*设备或参考图/);
+  assert.match(template, / {2}- \[ \] Physical device → $/m);
+  assert.match(
+    template,
+    /Verification plan at start: collector .*availability .*devices or reference images/,
+  );
   assert.deepEqual(tracker.writes, [["status", "SIGO-1", "in_progress"]]);
 
   assert.equal(startTicket(tracker, "SIGO-1"), dir);
   assert.equal(tracker.writes.length, 1);
 });
 
-test("start：前置不满足不写任何东西", () => {
+test("start refuses without writing anything when preconditions fail (including legacy Chinese blockers)", () => {
   const tracker = fakeTracker([
-    issue(1, { description: DESCRIPTION.replace("无", "SIGO-2") }),
+    issue(1, { description: LEGACY_DESCRIPTION.replace("无", "SIGO-2") }),
     issue(2, { status: "in_progress" }),
   ]);
-  assert.throws(() => startTicket(tracker, "SIGO-1"), /阻塞于 SIGO-2（in_progress）/);
+  assert.throws(() => startTicket(tracker, "SIGO-1"), /Blocked by SIGO-2 \(in_progress\)/);
   assert.deepEqual(tracker.writes, []);
   assert.equal(existsSync(join(root, ".scratch", "worktrees")), false);
 });
 
-test("start --here 拒绝在 main 上开工", () => {
+test("start --here refuses to start on main", () => {
   assert.throws(
     () => startTicket(fakeTracker([issue(1)]), "SIGO-1", { here: true }),
-    /--here 不能在 main 上开工/,
+    /--here cannot start on main/,
   );
 });
 
-test("close：check 记录、提交、证据齐了才写；回写验收框、发证据、推 done；重跑不重复写", () => {
+test("close requires check proof, commit, clean tree, and valid evidence; writes once and reuses cleanly", () => {
   const tracker = fakeTracker([issue(1)]);
   const dir = startTicket(tracker, "SIGO-1");
 
   assert.throws(
     () => close("SIGO-1", { cwd: dir, processes: noProcesses, tracker }),
-    /没跑过 pnpm check:full/,
+    /has not passed pnpm check:full/,
   );
   commitAndCheck(dir, "SIGO-1");
   assert.throws(
     () => close("SIGO-1", { cwd: dir, processes: noProcesses, tracker }),
-    /证据 .* 要改/,
+    /Evidence .* needs fixes/,
   );
 
   fillEvidence(dir, "SIGO-1");
   writeFileSync(join(dir, "stray.txt"), "x");
   assert.throws(
     () => close("SIGO-1", { cwd: dir, processes: noProcesses, tracker }),
-    /工作区不干净：stray.txt/,
+    /Working tree is dirty: stray.txt/,
   );
   rmSync(join(dir, "stray.txt"));
 
   const report = close("SIGO-1", { cwd: dir, processes: noProcesses, tracker });
   assert.equal(report.exitCode, 0, report.text);
   assert.match(report.text, /SIGO-1 → done/);
-  assert.match(report.text, /Multica 收票写入已完成。\n\n收尾复核通过/);
-  assert.match(tracker.issues.get("SIGO-1").description, /- \[x\] 能跑\n- \[x\] 真机/);
+  assert.match(report.text, /Multica ticket updates completed\.\n\nClosing audit passed/);
+  assert.match(
+    tracker.issues.get("SIGO-1").description,
+    /- \[x\] Runs cleanly\n- \[x\] Physical device/,
+  );
   assert.deepEqual(tracker.writes.slice(1), [
     ["description", "SIGO-1"],
     ["comment", "SIGO-1"],
@@ -198,50 +206,78 @@ test("close：check 记录、提交、证据齐了才写；回写验收框、发
     tracker,
   });
   assert.equal(residual.exitCode, 1);
-  assert.match(residual.text, /Multica 收票写入已完成。\n\n收尾复核有待处理项/);
+  assert.match(
+    residual.text,
+    /Multica ticket updates completed\.\n\nClosing audit found follow-up items/,
+  );
   assert.equal(tracker.writes.length, 4);
 });
 
-test("close：check 失败、缺提交时拒绝；未验证项要显式 --in-review", () => {
+test("close supports legacy Chinese ticket and legacy Chinese evidence end-to-end", () => {
+  const tracker = fakeTracker([issue(1, { description: LEGACY_DESCRIPTION })]);
+  const dir = startTicket(tracker, "SIGO-1");
+  commitAndCheck(dir, "SIGO-1");
+  writeFileSync(
+    evidencePath(dir, "SIGO-1"),
+    "## 验收证据 SIGO-1\n\n- 命令与结果：\n  - `node x` → ok\n- 验收对照：\n" +
+      "  - [x] 能跑 → ok\n  - [~] 真机 → 模拟器验证（偏差 1）\n- 偏差：\n  1. 缺真机\n- 过渡物：\n  无\n- 未验证：\n  无\n",
+  );
+  const report = close("SIGO-1", { cwd: dir, processes: noProcesses, tracker });
+  assert.equal(report.exitCode, 0, report.text);
+  assert.match(
+    tracker.issues.get("SIGO-1").description,
+    /- \[x\] 能跑\n- \[x\] 真机 \(partial: see deviation 1\)/,
+  );
+});
+
+test("close rejects failing check and missing commits; unverified criteria require --in-review", () => {
   const tracker = fakeTracker([issue(1)]);
   const dir = startTicket(tracker, "SIGO-1");
-  fillEvidence(dir, "SIGO-1", { real: "[ ] 真机 → 没有设备" });
+  fillEvidence(dir, "SIGO-1", { real: "[ ] Physical device → no device" });
   runCheck(dir, { run: () => 0 });
   assert.throws(
     () => close("SIGO-1", { cwd: dir, processes: noProcesses, tracker }),
-    /没有标题含 SIGO-1 的提交/,
+    /No commit in main\.\.HEAD mentions SIGO-1/,
   );
 
   commitAndCheck(dir, "SIGO-1", 1);
   assert.throws(
     () => close("SIGO-1", { cwd: dir, processes: noProcesses, tracker }),
-    /pnpm check:full 失败（退出码 1）/,
+    /pnpm check:full failed for HEAD \(exit code 1\)/,
   );
 
   runCheck(dir, { run: () => 0 });
   assert.throws(
     () => close("SIGO-1", { cwd: dir, processes: noProcesses, tracker }),
-    /还有未验证的验收标准：\n- 真机/,
+    /Unverified acceptance criteria remain:\n- Physical device/,
   );
   const report = close("SIGO-1", { cwd: dir, processes: noProcesses, tracker, inReview: true });
   assert.equal(report.exitCode, 0, report.text);
   assert.match(report.text, /SIGO-1 → in_review/);
-  assert.match(report.text, /⚠ 验收框：1 项未勾（in_review）/);
-  assert.match(tracker.issues.get("SIGO-1").description, /- \[x\] 能跑\n- \[ \] 真机/);
+  assert.match(report.text, /⚠ Checkboxes: 1 unchecked \(in_review\)/);
+  assert.match(
+    tracker.issues.get("SIGO-1").description,
+    /- \[x\] Runs cleanly\n- \[ \] Physical device/,
+  );
 });
 
-test("close --blocked：动手前就卡住，模板原样也能收，复核不报 ✗", () => {
+test("close --blocked accepts unfilled template before starting work and passes audit", () => {
   const tracker = fakeTracker([issue(1)]);
   const dir = startTicket(tracker, "SIGO-1");
-  const report = close("SIGO-1", { cwd: dir, processes: noProcesses, tracker, blocked: "缺真机" });
+  const report = close("SIGO-1", {
+    cwd: dir,
+    processes: noProcesses,
+    tracker,
+    blocked: "no physical device",
+  });
   assert.equal(report.exitCode, 0, report.text);
   assert.equal(tracker.issues.get("SIGO-1").status, "blocked");
   const comment = tracker.comments("SIGO-1")[0].content;
-  assert.match(comment, /- 阻塞：缺真机\n[\s\S]*- 质量门：未跑/);
-  assert.doesNotMatch(comment, /<命令>/);
+  assert.match(comment, /- Blocked: no physical device\n[\s\S]*- Quality gate: Not run/);
+  assert.doesNotMatch(comment, /<command>/);
 });
 
-test("close --in-review：快档通过可中间放行，明确延后全量；done 仍要求全量记录", () => {
+test("close --in-review allows quick check and defers full gate; final done still requires check:full", () => {
   const tracker = fakeTracker([issue(1)]);
   const dir = startTicket(tracker, "SIGO-1");
   writeFileSync(join(dir, "feature.txt"), "feature\n");
@@ -264,17 +300,17 @@ test("close --in-review：快档通过可中间放行，明确延后全量；don
   assert.equal(checks, 1);
   assert.equal(tracker.issues.get("SIGO-1").status, "in_review");
   const comment = tracker.comments("SIGO-1")[0].content;
-  assert.match(comment, /`pnpm check` 通过/);
-  assert.match(comment, /全量.*统一/);
-  assert.doesNotMatch(comment, /`pnpm check:full` 通过/);
+  assert.match(comment, /`pnpm check` passed/);
+  assert.match(comment, /full regression deferred/i);
+  assert.doesNotMatch(comment, /`pnpm check:full` passed/);
   assert.equal(checkProof(dir).ok, false);
   assert.throws(
     () => close("SIGO-1", { cwd: dir, tracker, processes: noProcesses }),
-    /没跑过 pnpm check:full/,
+    /has not passed pnpm check:full/,
   );
 });
 
-test("close --in-review：快档失败或检查期间代码变化，都不能写票", () => {
+test("close --in-review refuses to write if quick check fails or tree changes mid-check", () => {
   const tracker = fakeTracker([issue(1)]);
   const dir = startTicket(tracker, "SIGO-1");
   writeFileSync(join(dir, "feature.txt"), "feature\n");
@@ -282,7 +318,7 @@ test("close --in-review：快档失败或检查期间代码变化，都不能写
   run(dir, ["commit", "-q", "-m", "feat: feature (SIGO-1)"]);
   fillEvidence(dir, "SIGO-1");
   const options = { cwd: dir, tracker, processes: noProcesses, inReview: true };
-  assert.throws(() => close("SIGO-1", { ...options, fastCheck: () => false }), /pnpm check 未通过/);
+  assert.throws(() => close("SIGO-1", { ...options, fastCheck: () => false }), /pnpm check failed/);
   assert.throws(
     () =>
       close("SIGO-1", {
@@ -292,13 +328,13 @@ test("close --in-review：快档失败或检查期间代码变化，都不能写
           return true;
         },
       }),
-    /pnpm check 期间代码变化/,
+    /Working tree changed during pnpm check/,
   );
   assert.deepEqual(tracker.writes, [["status", "SIGO-1", "in_progress"]]);
   assert.equal(checkProof(dir).ok, false);
 });
 
-test("close --in-review：同 tree 已有绿色快档记录时直接复用；改动后失效；done 仍拒认快档", () => {
+test("close --in-review reuses cached quick check for matching tree and invalidates on new commit", () => {
   const tracker = fakeTracker([issue(1)]);
   const dir = startTicket(tracker, "SIGO-1");
   writeFileSync(join(dir, "feature.txt"), "feature\n");
@@ -322,16 +358,14 @@ test("close --in-review：同 tree 已有绿色快档记录时直接复用；改
   });
   assert.equal(result.exitCode, 0, result.text);
   assert.equal(checks, 0);
-  assert.match(result.text, /复用 pnpm check 记录/);
+  assert.match(result.text, /Reusing pnpm check record/);
   assert.equal(tracker.issues.get("SIGO-1").status, "in_review");
 
-  // 最终 done 依然必须跑 pnpm check:full，不接受快档缓存。
   assert.throws(
     () => close("SIGO-1", { cwd: dir, tracker, processes: noProcesses }),
-    /没跑过 pnpm check:full/,
+    /has not passed pnpm check:full/,
   );
 
-  // 新提交改变 tree 后，旧快档记录不再命中。
   writeFileSync(join(dir, "feature.txt"), "feature-v2\n");
   run(dir, ["add", "feature.txt"]);
   run(dir, ["commit", "-q", "-m", "feat: feature v2 (SIGO-1)"]);
@@ -348,7 +382,7 @@ test("close --in-review：同 tree 已有绿色快档记录时直接复用；改
   assert.equal(checks, 1);
 });
 
-test("close --in-review --dry-run：无缓存时不触发 fastCheck，只报告将执行的动作", () => {
+test("close --in-review --dry-run reports cache miss without running fastCheck", () => {
   const tracker = fakeTracker([issue(1)]);
   const dir = startTicket(tracker, "SIGO-1");
   writeFileSync(join(dir, "feature.txt"), "feature\n");
@@ -370,11 +404,11 @@ test("close --in-review --dry-run：无缓存时不触发 fastCheck，只报告�
   });
   assert.equal(result.exitCode, 0, result.text);
   assert.equal(checks, 0);
-  assert.match(result.text, /未命中 pnpm check 缓存/);
+  assert.match(result.text, /No cached pnpm check record/);
   assert.match(result.text, /dry-run/);
 });
 
-test("父票的提交只带子票号也算本票提交，复核通过", () => {
+test("parent ticket recognizes commits tagged with child ticket IDs", () => {
   const tracker = fakeTracker([
     issue(10, { status: "in_progress" }),
     issue(11, { parent_issue_id: "uuid-10", status: "done" }),
@@ -385,32 +419,35 @@ test("父票的提交只带子票号也算本票提交，复核通过", () => {
   fillEvidence(dir, "SIGO-10");
   const report = close("SIGO-10", { cwd: dir, processes: noProcesses, tracker });
   assert.equal(report.exitCode, 0, report.text);
-  assert.match(report.text, /✓ 提交：\w+ feat: x \(SIGO-11\)/);
+  assert.match(report.text, /✓ Commits: \w+ feat: x \(SIGO-11\)/);
 });
 
-test("start 复用已有的 feat/sigo-<n>-* 分支，多个时停下", () => {
+test("start reuses unique feat/sigo-<n>-* branch and stops when multiple match", () => {
   const tracker = fakeTracker([issue(10)]);
   const dir = createWorktree(root, "feat/sigo-10-pipeline");
   assert.equal(startTicket(tracker, "SIGO-10"), dir);
   run(root, ["branch", "feat/sigo-10"]);
-  assert.throws(() => startTicket(tracker, "SIGO-10"), /多个分支对应 SIGO-10/);
+  assert.throws(() => startTicket(tracker, "SIGO-10"), /Multiple branches match SIGO-10/);
 });
 
-test("cleanup 在主检出不在 main 时先停，不动 worktree", () => {
+test("cleanup stops without removing worktree if primary checkout is not on main", () => {
   const tracker = fakeTracker([issue(1)]);
   const dir = startTicket(tracker, "SIGO-1");
   run(root, ["switch", "-q", "-c", "feat/other"]);
-  assert.throws(() => cleanup("SIGO-1", { cwd: root }), /主检出不在 main 上（feat\/other）/);
+  assert.throws(
+    () => cleanup("SIGO-1", { cwd: root }),
+    /Primary checkout is not on main \(feat\/other\)/,
+  );
   assert.ok(existsSync(dir));
 });
 
-test("工作区路径原样报出：中文、空格、重命名取新路径", () => {
+test("dirtyPaths preserves raw filenames with unicode, spaces, and renames", () => {
   writeFileSync(join(root, "设计 稿.md"), "x");
   run(root, ["mv", "README.md", "README2.md"]);
   assert.deepEqual(new Set(dirtyPaths(root)), new Set(["README2.md", "设计 稿.md"]));
 });
 
-test("流水线子票：--here 共用父票 worktree，close 自动放行状态文件", () => {
+test("pipeline child ticket with --here shares parent worktree and releases pipeline state on close", () => {
   const tracker = fakeTracker([
     issue(10, { status: "in_progress" }),
     issue(11, { parent_issue_id: "uuid-10" }),
@@ -431,7 +468,7 @@ test("流水线子票：--here 共用父票 worktree，close 自动放行状态�
   assert.equal(ticket.commit, run(dir, ["rev-parse", "--short", "HEAD"]));
 });
 
-test("父票先 land 再 close：按流水线状态的 base 取提交，不因 main 已前进而报缺提交", () => {
+test("parent landed before close uses pipeline base SHA to locate child commits", () => {
   const tracker = fakeTracker([
     issue(10, { status: "in_progress" }),
     issue(11, { parent_issue_id: "uuid-10", status: "done" }),
@@ -442,25 +479,34 @@ test("父票先 land 再 close：按流水线状态的 base 取提交，不因 m
   start("SIGO-10", { cwd: dir, processes: noProcesses, tracker, here: true });
   commitAndCheck(dir, "SIGO-11");
   fillEvidence(dir, "SIGO-10");
-  assert.match(land("SIGO-10", { cwd: dir, fastCheck: () => true }), /已 ff 合入 main/);
+  assert.match(
+    land("SIGO-10", { cwd: dir, fastCheck: () => true }),
+    /fast-forward merged into main/,
+  );
 
   const report = close("SIGO-10", { cwd: dir, processes: noProcesses, tracker });
   assert.equal(report.exitCode, 0, report.text);
-  assert.match(report.text, /✓ 提交：\w+ feat: x \(SIGO-11\)/);
+  assert.match(report.text, /✓ Commits: \w+ feat: x \(SIGO-11\)/);
 });
 
-test("land 只合 check 全绿且能 ff 的分支；cleanup 归档证据并删 worktree 与分支", () => {
+test("land merges green ff-only branch; cleanup archives evidence and removes worktree & branch", () => {
   const tracker = fakeTracker([issue(1)]);
   const dir = startTicket(tracker, "SIGO-1");
   writeFileSync(join(dir, "SIGO-1.txt"), "x");
   run(dir, ["add", "-A"]);
   run(dir, ["commit", "-q", "-m", "feat: x (SIGO-1)"]);
-  assert.throws(() => land("SIGO-1", { cwd: dir, fastCheck: () => false }), /pnpm check 也未通过/);
-  assert.throws(() => cleanup("SIGO-1", { cwd: dir }), /还没合入 main/);
+  assert.throws(
+    () => land("SIGO-1", { cwd: dir, fastCheck: () => false }),
+    /pnpm check also failed/,
+  );
+  assert.throws(() => cleanup("SIGO-1", { cwd: dir }), /not merged into main yet/);
 
   runCheck(dir, { run: () => 0 });
   assert.ok(checkProof(root, "feat/sigo-1").ok);
-  assert.match(land("SIGO-1", { cwd: dir, fastCheck: () => true }), /feat\/sigo-1 已 ff 合入 main/);
+  assert.match(
+    land("SIGO-1", { cwd: dir, fastCheck: () => true }),
+    /feat\/sigo-1 fast-forward merged into main/,
+  );
   assert.equal(run(root, ["rev-parse", "main"]), run(dir, ["rev-parse", "HEAD"]));
 
   const removed = [];
@@ -473,7 +519,7 @@ test("land 只合 check 全绿且能 ff 的分支；cleanup 归档证据并删 w
     },
   });
   assert.deepEqual(removed, [dir]);
-  assert.match(out, /已删分支 feat\/sigo-1/);
+  assert.match(out, /Removed branch feat\/sigo-1/);
   assert.ok(
     existsSync(
       join(
@@ -488,24 +534,27 @@ test("land 只合 check 全绿且能 ff 的分支；cleanup 归档证据并删 w
   );
 });
 
-test("land 拒绝不能 ff 的分支", () => {
+test("land rejects branches that cannot fast-forward onto main", () => {
   const tracker = fakeTracker([issue(1)]);
   const dir = startTicket(tracker, "SIGO-1");
   commitAndCheck(dir, "SIGO-1");
   writeFileSync(join(root, "README.md"), "y\n");
   run(root, ["commit", "-q", "-am", "main moved"]);
-  assert.throws(() => land("SIGO-1", { cwd: root, fastCheck: () => true }), /不能 ff 到 main/);
+  assert.throws(
+    () => land("SIGO-1", { cwd: root, fastCheck: () => true }),
+    /cannot fast-forward onto main/,
+  );
 });
 
-test("分支解析：唯一匹配 feat/sigo-<n> 或 feat/sigo-<n>-*", () => {
+test("resolveBranch uniquely matches feat/sigo-<n> or feat/sigo-<n>-*", () => {
   run(root, ["branch", "feat/sigo-5-pipeline"]);
   assert.equal(resolveBranch(root, "SIGO-5"), "feat/sigo-5-pipeline");
   assert.throws(() => resolveBranch(root, "SIGO-50"), Blocked);
   run(root, ["branch", "feat/sigo-5"]);
-  assert.throws(() => resolveBranch(root, "SIGO-5"), /多个分支/);
+  assert.throws(() => resolveBranch(root, "SIGO-5"), /Multiple branches/);
 });
 
-test("check 期间工作区内容变了不写记录", () => {
+test("runCheck skips recording when working tree changes during execution", () => {
   const status = runCheck(root, {
     run: (cwd) => {
       mkdirSync(join(cwd, "src"), { recursive: true });

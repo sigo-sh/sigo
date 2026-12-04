@@ -8,7 +8,7 @@ import { applyVerdicts, blockersOf, criteriaOf, parentWarnings, startProblems } 
 const fixture = (name) =>
   JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
 
-const description = `## What to build
+const legacyDescription = `## What to build
 
 x
 
@@ -23,39 +23,74 @@ x
 SIGO-1、SIGO-2。
 `;
 
+const englishDescription = `## What to build
+
+x
+
+## Acceptance criteria
+
+- [ ] Runs cleanly
+- [x] Installs on device (partial: see deviation 2)
+  - [ ] Indented sub-item
+
+## Blocked by
+
+- SIGO-1
+- SIGO-2
+`;
+
 const ready = (overrides = {}) => ({
   identifier: "SIGO-9",
   status: "todo",
   labels: [{ name: "ready-for-agent" }],
-  description,
+  description: englishDescription,
   ...overrides,
 });
 
-test("验收框解析：原文去掉部分后缀，保留行号", () => {
-  assert.deepEqual(criteriaOf(description), [
+test("criteriaOf parses both English and legacy Chinese partial suffixes while preserving line indices", () => {
+  assert.deepEqual(criteriaOf(englishDescription), [
+    { index: 6, checked: false, text: "Runs cleanly", deviation: null },
+    { index: 7, checked: true, text: "Installs on device", deviation: "2" },
+    { index: 8, checked: false, text: "Indented sub-item", deviation: null },
+  ]);
+  assert.deepEqual(criteriaOf(legacyDescription), [
     { index: 6, checked: false, text: "能跑", deviation: null },
     { index: 7, checked: true, text: "真机能装", deviation: "2" },
     { index: 8, checked: false, text: "缩进的子项", deviation: null },
   ]);
 });
 
-test("按证据回写验收框，其余正文逐字保留", () => {
-  const next = applyVerdicts(
-    description,
+test("applyVerdicts writes English partial markers on both English and legacy Chinese tickets while preserving surrounding text", () => {
+  const nextEn = applyVerdicts(
+    englishDescription,
+    new Map([
+      ["Runs cleanly", { mark: "x" }],
+      ["Installs on device", { mark: "~", deviation: "1" }],
+      ["Indented sub-item", { mark: " " }],
+    ]),
+  );
+  assert.match(nextEn, /^- \[x\] Runs cleanly$/m);
+  assert.match(nextEn, /^- \[x\] Installs on device \(partial: see deviation 1\)$/m);
+  assert.match(nextEn, /^ {2}- \[ \] Indented sub-item$/m);
+  assert.equal(nextEn.replace(/- \[.\] .*/g, ""), englishDescription.replace(/- \[.\] .*/g, ""));
+
+  const nextZh = applyVerdicts(
+    legacyDescription,
     new Map([
       ["能跑", { mark: "x" }],
       ["真机能装", { mark: "~", deviation: "1" }],
       ["缩进的子项", { mark: " " }],
     ]),
   );
-  assert.match(next, /^- \[x\] 能跑$/m);
-  assert.match(next, /^- \[x\] 真机能装（部分：见偏差 1）$/m);
-  assert.match(next, /^ {2}- \[ \] 缩进的子项$/m);
-  assert.equal(next.replace(/- \[.\] .*/g, ""), description.replace(/- \[.\] .*/g, ""));
+  assert.match(nextZh, /^- \[x\] 能跑$/m);
+  assert.match(nextZh, /^- \[x\] 真机能装 \(partial: see deviation 1\)$/m);
+  assert.match(nextZh, /^ {2}- \[ \] 缩进的子项$/m);
+  assert.equal(nextZh.replace(/- \[.\] .*/g, ""), legacyDescription.replace(/- \[.\] .*/g, ""));
 });
 
-test("阻塞小节支持中英文标题", () => {
+test("blockersOf supports both English and legacy Chinese blocker headings", () => {
   assert.deepEqual(blockersOf(ready()), ["SIGO-1", "SIGO-2"]);
+  assert.deepEqual(blockersOf(ready({ description: legacyDescription })), ["SIGO-1", "SIGO-2"]);
   assert.deepEqual(blockersOf(fixture("SIGO-53.issue.json")), []);
   assert.deepEqual(
     blockersOf({ identifier: "SIGO-3", description: "## Blocked by\n\n- SIGO-4\n" }),
@@ -63,7 +98,7 @@ test("阻塞小节支持中英文标题", () => {
   );
 });
 
-test("开工前置：状态、标签、验收标准、阻塞票逐条报出", () => {
+test("startProblems reports status, label, criteria, and blocker issues in English", () => {
   const met = new Map([
     ["SIGO-1", "done"],
     ["SIGO-2", "in_review"],
@@ -76,22 +111,22 @@ test("开工前置：状态、标签、验收标准、阻塞票逐条报出", ()
       new Map(),
     ),
     [
-      "状态是 done，只有 backlog / todo / in_progress 能开工",
-      "缺 ready-for-agent 标签，先分诊",
-      "票面没有 `- [ ]` 验收标准",
-      "阻塞于 SIGO-1（读不到）",
+      "Status is done; only backlog / todo / in_progress can be started",
+      "Missing ready-for-agent label; triage first",
+      "Ticket has no `- [ ]` acceptance criteria",
+      "Blocked by SIGO-1 (unavailable)",
     ],
   );
 });
 
-test("父票收口前置：票面没有验收框时提示，有就不提示", () => {
+test("parentWarnings flags missing acceptance criteria in English and stays quiet when present", () => {
   const [warning] = parentWarnings({
     identifier: "SIGO-900",
-    description: "## User Stories\n\n1. 作为用户…\n",
+    description: "## User Stories\n\n1. As a user...\n",
   });
-  assert.match(warning, /SIGO-900 票面没有 `- \[ \]` 验收标准/);
+  assert.match(warning, /Parent ticket SIGO-900 has no `- \[ \]` acceptance criteria/);
   assert.deepEqual(
-    parentWarnings({ identifier: "SIGO-900", description: "- [ ] 子票全部完成\n" }),
+    parentWarnings({ identifier: "SIGO-900", description: "- [ ] All child tickets done\n" }),
     [],
   );
 });

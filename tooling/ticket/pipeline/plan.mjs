@@ -1,13 +1,13 @@
-// 只读规划的纯函数：吃 `multica issue children <PARENT> --output json`，按 stage 与
-// 票面「阻塞于」给出可开工顺序。不读写文件、不调用 tracker。
+// Pure read-only planning helpers: consumes `multica issue children <PARENT> --output json`
+// and computes execution order by stage and ticket blockers. No filesystem or tracker I/O.
 //
-// 输入形状以 tracker 实际输出为准：
+// Input shape:
 //   {stages: [{stage, total, done, issues}], total, unstaged: [issue]}
-// issue 至少包含 identifier、number、status、description、labels。
+// Each issue must include identifier, number, status, description, and labels.
 //
-// 判定：done / review / blocked / triage / waiting / ready。
-// stage 是顺序屏障；同 stage 内按票号排序。没有 stage 的票排在有 stage 的票之后。
-// `skipped` 是编排者移出本轮的票：只解除阶段屏障，票面显式「阻塞于」它的票仍等待。
+// Verdicts: done / review / blocked / triage / waiting / ready.
+// Stage is a sequential barrier; within a stage, tickets sort by number. Unstaged tickets sort last.
+// `skipped` tickets lift the stage barrier, while tickets explicitly blocked by them still wait.
 import { AGENT_LABEL, blockersOf, criteriaOf, labelsOf, SATISFIED } from "../issue.mjs";
 
 function numberOf(issue) {
@@ -16,7 +16,9 @@ function numberOf(issue) {
 
 function normalize(data) {
   if (!Array.isArray(data?.stages) || !Array.isArray(data?.unstaged)) {
-    throw new Error("输入不是 multica issue children JSON：需要 stages 和 unstaged 数组");
+    throw new Error(
+      "Input is not multica issue children JSON: expected stages and unstaged arrays",
+    );
   }
   const out = [];
   for (const group of data.stages) {
@@ -54,7 +56,9 @@ export function buildPlan(data, options = {}) {
   const resolved = new Set(options.resolved ?? []);
   const skipped = new Set(options.skipped ?? []);
   const issues = normalize(data);
-  if (issues.length === 0) throw new Error("没有子票：检查输入是否来自 multica issue children");
+  if (issues.length === 0) {
+    throw new Error("No child tickets found: verify input came from multica issue children");
+  }
 
   const byId = new Map(issues.map((issue) => [issue.identifier, issue]));
   const rows = [];
@@ -76,22 +80,22 @@ export function buildPlan(data, options = {}) {
         const criteria = criteriaOf(issue.description);
         const partial = criteria.filter((item) => item.deviation).length;
         const open = criteria.filter((item) => !item.checked && !item.deviation).length;
-        notes.push(`待人工验收（部分 ${partial}，未验证 ${open}）`);
+        notes.push(`awaiting manual verification (partial ${partial}, unverified ${open})`);
       } else if (issue.status === "blocked") {
         verdict = "blocked";
-        notes.push("状态 blocked，先解除阻塞");
+        notes.push("status is blocked; unblock first");
       } else if (!labelsOf(issue).includes(AGENT_LABEL)) {
         verdict = "triage";
-        notes.push("缺 ready-for-agent，先分诊");
+        notes.push("missing ready-for-agent; triage first");
       } else if (!earlierSatisfied) {
         verdict = "waiting";
-        notes.push("等更早阶段");
+        notes.push("waiting on earlier stage");
       } else if (unmet.length > 0) {
         verdict = "waiting";
-        notes.push(`等 ${unmet.join(",")}`);
+        notes.push(`waiting on ${unmet.join(",")}`);
       } else if (external.length > 0) {
         verdict = "waiting";
-        notes.push(`外部依赖 ${external.join(",")}，核实后用 --resolved 放行`);
+        notes.push(`external dependency ${external.join(",")}; verify and pass --resolved`);
       } else {
         verdict = "ready";
       }
@@ -101,7 +105,7 @@ export function buildPlan(data, options = {}) {
         stage: group.stage,
         status: issue.status,
         verdict,
-        notes: notes.join("；"),
+        notes: notes.join("; "),
       });
     }
     earlierSatisfied &&= group.issues.every(

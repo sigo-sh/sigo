@@ -183,15 +183,16 @@ function defaultRun(cwd) {
 function proofFor(cwd, ref, { read, label }) {
   if (ref === "HEAD") {
     const dirty = dirtyPaths(cwd);
-    if (dirty.length > 0) return { ok: false, reason: `工作区不干净：${listPaths(dirty)}` };
+    if (dirty.length > 0)
+      return { ok: false, reason: `Working tree is dirty: ${listPaths(dirty)}` };
   }
   const tree = headTree(cwd, ref);
   const record = read(cwd, tree);
-  if (!record) return { ok: false, reason: `${ref} 的代码树没跑过 ${label}` };
+  if (!record) return { ok: false, reason: `Tree for ${ref} has not passed ${label}` };
   if (!record.ok)
     return {
       ok: false,
-      reason: `${ref} 的代码树 ${label} 失败（退出码 ${record.exitCode}）`,
+      reason: `${label} failed for ${ref} (exit code ${record.exitCode})`,
     };
   return { ok: true, record };
 }

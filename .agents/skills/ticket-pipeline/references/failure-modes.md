@@ -1,27 +1,29 @@
-# 已知故障与处理
+# Known Failure Modes & Recovery
 
-## 新 worktree
+> **Maintainer-only**: Troubleshooting reference for `ticket-pipeline`.
 
-新检出缺这些东西，开第一个会话前先补：
+## Fresh Worktree Warm-Up
 
-| 缺什么                                                                                  | 补法                                                                |
-| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Electron 运行时（桌面用例报 `Downloading Electron binary`）                             | `cd apps/desktop && node -p "require('electron')"`                  |
-| UTF-8 locale（`pod install` 报 `Unicode Normalization not appropriate for ASCII-8BIT`） | 跑 iOS 构建的 shell 先 `export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8` |
-| 包的 `dist`（tooling 测试报找不到 `packages/*/dist`）                                   | `pnpm build`                                                        |
+Resolve these before launching the first child session in a new worktree:
 
-## 运行中
+| Missing Prerequisite                                                                           | Fix                                                           |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Electron runtime (desktop specs fail with `Downloading Electron binary`)                       | `cd apps/desktop && node -p "require('electron')"`            |
+| UTF-8 locale (`pod install` fails with `Unicode Normalization not appropriate for ASCII-8BIT`) | `export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8` in the iOS shell |
+| Package `dist/` outputs (tooling tests fail resolving `packages/*/dist`)                       | `pnpm build`                                                  |
 
-| 现象                                                     | 处理                                                                                |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| 子会话汇报绿，`audit` 报 ✗                               | 把「补发」原样发回，让它改完重跑 `close`；`close` 幂等，不会重复发评论              |
-| `close` 报代码树没跑过 pnpm check:full                   | 跑完 check 又改了文件。让它提交后在最终代码树上重跑 `pnpm check:full`               |
-| Metro 8081 被别的任务占用                                | 换 `--port 809x`；只停自己启动的进程                                                |
-| 子会话想 `--no-verify` 或跳过 `pnpm check:full`          | 不允许；修好质量门，修不了就写进偏差并停下                                          |
-| 排队的会话一直不开工                                     | 等待循环丢了：`pipeline ready` 退出 0 后补发「已放行，现在开工」                    |
-| 子会话停在提问                                           | 按最佳实践作答；属于暂停条件的转给用户                                              |
-| `start_session` 被拒（非用户那一轮）                     | 记进汇报，等用户下次发消息时补开；不要改用别的启动方式                              |
-| hc 会话已汇报，`hc wait` 却不返回                        | 它留了后台进程，状态卡在 working：`$T audit <ID>` 的「后台进程」列出 pid，让它停掉  |
-| 状态文件判下一阶段「等更早阶段」，但该阶段只剩 skip 的票 | 记 skip 后没重跑 `$T pipeline plan <PARENT>`；重跑即可                              |
-| 合入 `main` 后主检出 `pnpm check:full` 红                | 先看是不是主检出的本机未跟踪文件（如 `.claude/settings.local.json`），再查代码      |
-| 两个会话同时要模拟器或 Electron                          | 设备锁：`<git common dir>/ticket-pipeline/device.lock`，见 implement-ticket 第 3 步 |
+## Runtime Failure Modes
+
+| Symptom                                                             | Action                                                                                           |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Child reports green, `audit` fails with `✗`                         | Send the `Follow-up:` block verbatim back and have it rerun `close` (idempotent)                 |
+| `close` reports tree has not passed `pnpm check:full`               | Files changed after the check; commit final changes and rerun `pnpm check:full`                  |
+| Metro port 8081 busy                                                | Use `--port 809x` and stop only processes you started                                            |
+| Child asks to pass `--no-verify` or skip `pnpm check:full`          | Refuse; fix the failing gate or document as a deviation and pause                                |
+| Queued session never starts                                         | Polling loop dropped; verify `pipeline ready` exits 0 and send an explicit release message       |
+| Child pauses with a question                                        | Answer using repo best practices, or escalate pause conditions to the maintainer                 |
+| `start_session` rejected on non-user turn                           | Note in report and launch on the next user turn                                                  |
+| `hc` session reported done, but `hc wait` stays `working`           | Leftover background process in worktree; check `$T audit <ID>` for PIDs and have child stop them |
+| Pipeline still says `waiting on earlier stage` after marking `skip` | Re-run `$T pipeline plan <PARENT>` so `skip` lifts the stage barrier                             |
+| Primary checkout `pnpm check:full` fails after landing to `main`    | Check for untracked local files (e.g., `.claude/settings.local.json`) before debugging code      |
+| Two sessions need Simulator or Electron concurrently                | Acquire `<git common dir>/ticket-pipeline/device.lock` per `implement-ticket`                    |

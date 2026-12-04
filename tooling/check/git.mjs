@@ -38,8 +38,8 @@ export function dirtyPaths(cwd) {
 
 /** Formats up to `limit` paths for diagnostic messages. */
 export function listPaths(paths, limit = 5) {
-  const shown = paths.slice(0, limit).join("、");
-  return paths.length > limit ? `${shown} 等 ${paths.length} 个` : shown;
+  const shown = paths.slice(0, limit).join(", ");
+  return paths.length > limit ? `${shown} (${paths.length} total)` : shown;
 }
 
 /** Tree hash for `ref` (default HEAD). Equals workingTree() when working tree is clean. */

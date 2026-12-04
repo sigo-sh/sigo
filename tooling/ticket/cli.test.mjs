@@ -10,11 +10,11 @@ import { main, parseArgs } from "./cli.mjs";
 import { evidenceTemplate } from "./evidence.mjs";
 import { criteriaOf } from "./issue.mjs";
 
-test("参数解析：子命令、开关、带值参数、票号", () => {
-  const close = parseArgs(["close", "SIGO-1", "--blocked", "缺真机", "--dry-run"]);
+test("parseArgs parses subcommands, flags, valued options, and ticket IDs", () => {
+  const close = parseArgs(["close", "SIGO-1", "--blocked", "no device", "--dry-run"]);
   assert.equal(close.command, "close");
   assert.equal(close.id, "SIGO-1");
-  assert.equal(close.values.get("--blocked"), "缺真机");
+  assert.equal(close.values.get("--blocked"), "no device");
   assert.ok(close.flags.has("--dry-run"));
   assert.equal(parseArgs(["check"]).command, "check");
   assert.deepEqual(
@@ -28,7 +28,7 @@ test("参数解析：子命令、开关、带值参数、票号", () => {
   });
 });
 
-test("参数解析：未知命令、未知开关、缺值、票号非法、互斥开关都报用法", () => {
+test("parseArgs returns English usage errors for invalid commands, flags, values, or mutually exclusive flags", () => {
   for (const argv of [
     [],
     ["ship", "SIGO-1"],
@@ -43,26 +43,26 @@ test("参数解析：未知命令、未知开关、缺值、票号非法、互�
   }
 });
 
-test("show 只读一张票并输出 JSON，自动走 tracker 的 sigo 工作区解析", () => {
+test("show prints JSON for a single ticket via the tracker", () => {
   const lines = [];
   const tracker = {
-    get: (id) => ({ identifier: id, title: "测试票", status: "in_review" }),
+    get: (id) => ({ identifier: id, title: "Test ticket", status: "in_review" }),
   };
   assert.equal(main(["show", "SIGO-195"], { tracker, out: (text) => lines.push(text) }), 0);
   assert.deepEqual(JSON.parse(lines.join("")), {
     identifier: "SIGO-195",
-    title: "测试票",
+    title: "Test ticket",
     status: "in_review",
   });
 });
 
-test("evidence 独立校验证据且不写票面", () => {
+test("evidence validates both English and legacy Chinese evidence files without modifying tracker", () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "sigo-evidence-cli-")));
   try {
     execFileSync("git", ["init", "-q"], { cwd: root });
     const dir = join(root, ".scratch", "ticket", "SIGO-1");
     mkdirSync(dir, { recursive: true });
-    const issue = { identifier: "SIGO-1", description: "- [ ] 可验证" };
+    const issue = { identifier: "SIGO-1", description: "- [ ] Verifiable" };
     const tracker = { get: () => issue };
     const file = join(dir, "evidence.md");
     writeFileSync(file, evidenceTemplate("SIGO-1", criteriaOf(issue.description)));
@@ -71,12 +71,12 @@ test("evidence 独立校验证据且不写票面", () => {
       main(["evidence", "SIGO-1"], { cwd: root, tracker, err: (s) => errors.push(s) }),
       1,
     );
-    assert.match(errors.join(""), /模板占位/);
+    assert.match(errors.join(""), /template placeholders/);
     writeFileSync(
       file,
       readFileSync(file, "utf8")
-        .replace("`<命令>` → <实际输出摘要>", "`pnpm check` → 通过")
-        .replace("[ ] 可验证 →", "[x] 可验证 → 已验证"),
+        .replace("`<command>` → <actual output summary>", "`pnpm check` → passed")
+        .replace("[ ] Verifiable →", "[x] Verifiable → verified"),
     );
     assert.equal(main(["evidence", "SIGO-1"], { cwd: root, tracker, out: () => {} }), 0);
   } finally {
@@ -84,18 +84,18 @@ test("evidence 独立校验证据且不写票面", () => {
   }
 });
 
-test("用法错退出 2，不碰 tracker", () => {
+test("usage errors exit with code 2 without touching tracker", () => {
   const errors = [];
-  const tracker = new Proxy({}, { get: () => assert.fail("不应读 tracker") });
+  const tracker = new Proxy({}, { get: () => assert.fail("should not read tracker") });
   assert.equal(main(["close"], { tracker, err: (text) => errors.push(text) }), 2);
   assert.equal(
     main(["pipeline", "nope", "SIGO-1"], { tracker, err: (text) => errors.push(text) }),
     2,
   );
-  assert.ok(errors.every((text) => text.includes("用法")));
+  assert.ok(errors.every((text) => text.includes("Usage:")));
 });
 
-test("pipeline 的环境错误不伪装成用法错", () => {
+test("pipeline environment errors propagate instead of turning into usage errors", () => {
   const tracker = {
     children: () => {
       throw new Error("multica: not logged in");
@@ -107,7 +107,7 @@ test("pipeline 的环境错误不伪装成用法错", () => {
   );
 });
 
-test("pipeline plan：父票缺验收框时在规划表后提示，好在确认门上处理", () => {
+test("pipeline plan warns after the table when parent ticket has no acceptance checkboxes", () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "sigo-ticket-cli-")));
   const git = (args) => execFileSync("git", args, { cwd: root, stdio: "ignore" });
   try {
@@ -122,12 +122,12 @@ test("pipeline plan：父票缺验收框时在规划表后提示，好在确认�
       identifier: "SIGO-901",
       number: 901,
       status: "todo",
-      description: "- [ ] 能跑\n\n## 阻塞于\n无",
+      description: "- [ ] Runs cleanly\n\n## Blocked by\nNone",
       labels: [{ name: "ready-for-agent" }],
     };
     const tracker = {
       children: () => ({ stages: [{ stage: 1, issues: [child] }], unstaged: [] }),
-      get: (id) => ({ identifier: id, description: "## User Stories\n\n1. 作为用户…" }),
+      get: (id) => ({ identifier: id, description: "## User Stories\n\n1. As a user..." }),
     };
     const lines = [];
     assert.equal(
@@ -138,7 +138,7 @@ test("pipeline plan：父票缺验收框时在规划表后提示，好在确认�
       }),
       0,
     );
-    assert.match(lines.join(""), /父票 SIGO-900 票面没有 `- \[ \]` 验收标准/);
+    assert.match(lines.join(""), /Parent ticket SIGO-900 has no `- \[ \]` acceptance criteria/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

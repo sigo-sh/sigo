@@ -1,98 +1,98 @@
-# implement-spec 模型路由
+# Multi-Ticket Model Routing & Orchestration
 
-`/implement-spec` 编排 SIGO 子票时，按本文件给每个 subagent 选模型、建 worktree、收尾。`ticket-pipeline` 给每张子票开独立会话，选模型同样按本文件的「路由表」「Implementer 判据」「升级」；派会话、worktree 与收尾按它自己的 skill。
+> **Maintainer-only**: This document governs multi-ticket orchestration against Sigo's internal Multica tracker. External open-source contributors use **GitHub Issues and Pull Requests** (see [CONTRIBUTING.md](../../CONTRIBUTING.md)) and do not need this workflow.
 
-## 派发前：路由表
+When orchestrating SIGO child tickets via `/implement-spec` or `ticket-pipeline`, use these criteria to pick models, manage worktrees, coordinate shared fixtures, and close tickets.
 
-读完父票和全部子票后、派第一个 implementer 前，输出一张路由表，然后直接开工：
+## Pre-Dispatch Routing Table
 
-| 票号     | 标题 | 模型   | 理由（一句） |
-| -------- | ---- | ------ | ------------ |
-| SIGO-<n> | …    | sonnet | …            |
+After reading the parent ticket and all child tickets—and before dispatching the first implementer—output a routing table and begin execution:
 
-每张子票都在表里，理由指向下文某条判据。中途改派时补一行「SIGO-<n>：sonnet → opus，信号：…」。
+| Ticket   | Title | Model  | Reason (one line) |
+| -------- | ----- | ------ | ----------------- |
+| SIGO-<n> | ...   | sonnet | ...               |
 
-同一批并行的票会共同新建或改动的骨架（包内 `vitest.config.ts`、根 `projects` 登记、`CompanionHost`、测试夹具），在路由表下列一行「共享骨架：<文件> 由 SIGO-<n> 建」。派发给其他票的 prompt 里写明这一点：先等它合入再用，或者只追加、不重建。
+List every child ticket with a reason referencing the criteria below. On mid-flight escalation, append `SIGO-<n>: sonnet → opus, signal: ...`.
 
-一张票加了会影响共享夹具的全局行为（首次引导、限流、默认开关），implementer 在笔记顶部写一行「影响夹具：<文件>」。编排者合入这类票后，先在 integration branch 跑受影响的 spec，再合下一张。
+- **Shared scaffolds**: If parallel tickets create or touch a shared file (package `vitest.config.ts`, root `projects` entry, `CompanionHost`, shared test fixture), declare `Shared scaffold: <file> created by SIGO-<n>` below the routing table and instruct sibling implementers to either wait for it or append cleanly without recreating it.
+- **Fixture-affecting changes**: If a ticket introduces global behavior affecting shared fixtures (onboarding, rate limits, default flags), the implementer notes `Affects fixture: <file>` at the top of its notes; the orchestrator runs affected specs on the integration branch immediately after merging that ticket.
+- **Shared fixes**: Before fixing an out-of-scope intermittent failure or fixture bug, the implementer registers `<issue> → fixed by SIGO-<n>` in the shared notes `shared-fixes.md` so parallel tickets do not duplicate fixes.
 
-修本票范围外的共性问题（间歇失败、夹具缺陷）前，implementer 先在共享笔记目录的 `shared-fixes.md` 登记「问题 → 由 SIGO-<n> 修」；已登记的问题照登记的票合入后的结果用，不另修。编排者派专门修复前也先查这份。
+## Implementer Selection Criteria
 
-## Implementer 判据
+Pass the chosen model explicitly to the subagent runner (`general-purpose` subagent type; forked contexts inherit their parent model).
 
-模型经 Agent 工具的 `model` 参数指定，subagent 类型用 `general-purpose`（`fork` 忽略 `model`）。
+Choose **`opus`** when any of the following applies:
 
-**opus**，命中任一条：
+- Crosses bounded contexts or modifies `/contract` wire schemas
+- Touches terminal protocol, PTY sizing, takeover, or CJK/IME input
+- Changes state ownership, concurrency, or reconnection semantics
+- Touches accounts, relay, or end-to-end encryption
+- Builds new UI (new states, interactions, components, tokens, or board-deviation judgments)
+- Touches multiple clients (`web`, `desktop`, `mobile`) in one ticket
+- Requires design judgment to satisfy acceptance criteria
 
-- 跨 context，或改 `/contract` 线上结构
-- 终端协议、PTY 尺寸、接管、中文输入
-- 状态归属、并发、重连
-- 账号、relay、E2E 加密
-- 新建界面：新增状态、交互、组件或 token，或要判断与画板的偏差
-- 一张票同时改 web、desktop、mobile 中的多端
-- 验收标准需要设计判断才能落定
+Choose **`sonnet`** when **all** of the following hold:
 
-**sonnet**，全部满足：
+- Scoped to a single package with established patterns to follow
+- Acceptance criteria are directly verifiable
+- Typical examples: matching an existing design board with existing components/tokens, adding unit tests, copy updates, configuration, or mechanical refactors
 
-- 改动落在一个包内，有现成模式可照搬
-- 验收标准可直接核对
-- 典型：还原画板（只用已有组件和 token，状态不变）、补测试、文案、配置、机械重构
+When in doubt or when criteria conflict, choose **`opus`**—rework loops from an under-powered model cost more than using `opus` up front.
 
-判据冲突或拿不准时选 **opus**：误派 sonnet 的返工和 review 循环比 opus 贵。
+## Escalation
 
-## 升级
+A `sonnet` implementer stops and reports back for escalation to `opus` if either occurs:
 
-sonnet implementer 出现任一信号即停下报告，编排者改派 opus：
+- The same test fails twice in a row despite fix attempts
+- Implementation reveals a need for new states, new tokens, cross-package edits, or board-deviation decisions
 
-- 同一测试连续两次修不绿
-- 实现中发现需要新状态、新 token、跨包改动或偏差判断
+`opus` resumes on the same worktree and branch using the ticket ID, existing commits, and the `sonnet` report—never restarting from scratch.
 
-opus 在同一 worktree 和分支上续做，prompt 给出票号、已有提交和 sonnet 的报告，不从零重来。
+## Other Roles
 
-## 其他角色
+| Role                     | Selection             |
+| ------------------------ | --------------------- |
+| Exploration              | `Explore` / read-only |
+| Merger (fast-forward)    | `sonnet`              |
+| Merger (conflicts)       | `opus`                |
+| Post-`code-review` fixes | `opus`                |
+| `code-review` itself     | Default skill model   |
 
-| 角色                     | 选择                        |
-| ------------------------ | --------------------------- |
-| 探索                     | `Explore` subagent          |
-| merger，fast-forward     | sonnet                      |
-| merger，有冲突           | opus                        |
-| `code-review` 后统一修复 | opus                        |
-| `code-review` 本身       | 不指定，沿用 skill 默认设置 |
+## Worktrees
 
-## Worktree
-
-integration branch 和每个 implementer 的检出都用 `worktree` skill 建，它会复制被忽略的 `.env*`，测试才能真实运行。integration branch 也要有自己的检出，收尾时 `close` 在那里跑：
+Create the integration branch checkout and every implementer worktree with the `worktree` skill so gitignored `.env*` / `.dev.vars` files are copied into place:
 
 ```sh
-bash .agents/skills/worktree/worktree-manager.sh create <票分支> <integration branch>
+bash .agents/skills/worktree/worktree-manager.sh create <ticket-branch> <integration-branch>
 ```
 
-## Frontier
+Keep a dedicated checkout for the integration branch so closing commands run there cleanly.
 
-编排者随进度实时推进票的状态，让 Multica 看板反映真实进度。父票用 `multica issue status <ID> <状态> --no-start`；子票的状态由「收尾」里的 `tooling/ticket` 命令顺带推进：
+## Frontier & Status Updates
 
-| 时机                                | 父票          | 子票                                           |
-| ----------------------------------- | ------------- | ---------------------------------------------- |
-| 路由表输出、派第一个 implementer 前 | `in_progress` | —                                              |
-| 派出该票的 implementer              | —             | `in_progress`（implementer 跑 `start --here`） |
-| 合入 integration branch             | —             | `in_review`（`close --in-review`）             |
-| 收尾验收完成                        | 见「收尾」    | 见「收尾」                                     |
+Keep the Multica board synchronized with actual progress. Update the parent ticket via `multica issue status <ID> <status> --no-start`; update child tickets via `tooling/ticket/cli.mjs`:
 
-派依赖某票的 implementer 前，先把那张前置票 `close --in-review`：`start --here` 按 stage 屏障校验，前置票还在 `in_progress` 会被拒。
+| Milestone                                         | Parent        | Child                                           |
+| ------------------------------------------------- | ------------- | ----------------------------------------------- |
+| Routing table published, before first implementer | `in_progress` | —                                               |
+| Implementer dispatched                            | —             | `in_progress` (implementer runs `start --here`) |
+| Merged into integration branch                    | —             | `in_review` (`close --in-review`)               |
+| Final integration verification complete           | See Closing   | See Closing                                     |
 
-Multica 的 stage 屏障认 `done`/`cancelled`/`in_review`，子票合入即转 `in_review`，看板上的 frontier 就与编排者一致。编排者仍以「已合入 integration branch 的子票」加正文的 `Blocked by:` 行计算 frontier。
+Always run `close <prereq> --in-review` before dispatching a dependent ticket: `start --here` enforces stage barriers and rejects prerequisites still in `in_progress`.
 
-## 质量门分工
+## Quality-Gate Coordination
 
-日常快档 `pnpm check` 不含 Playwright；它与 `pnpm check:full` 在所有 worktree 间共用 `<git common dir>/sigo-check/run.lock`，同一时刻只跑一份。完整质量门内部的快档复用已持有的锁。单独原生构建及性能测试仍由编排者排队。最终结论以编排者在 integration branch 上跑的那一次完整 `pnpm check:full` 为准。
+`pnpm check` and `pnpm check:full` share `<git common dir>/sigo-check/run.lock` across all worktrees so only one check runs at a time (and `pnpm check:full` passes `SIGO_CHECK_LOCK_HELD=1` to its inner `pnpm check`). Native mobile builds and benchmarks are still serialized by the orchestrator. Final sign-off comes from `pnpm check:full` on the integration branch.
 
-编排者在 integration 检出跑 `close` 时用前台命令；`Monitor` 等待循环、后台 shell 的工作目录落在该检出里会被 `close` 判为残留进程。
+Run `close` in the foreground on the integration checkout; background shells whose `cwd` sits inside that checkout will be flagged by `close` as leftover processes.
 
-## 收尾
+## Closing
 
-证据和状态一律经 `tooling/ticket` 写，不手敲 `multica` 写命令。`close` 在 integration branch 的检出上也能用：它取 `main..HEAD` 里标题带票号的提交，读该检出的 `.scratch/ticket/<ID>/evidence.md`，要求 HEAD 代码树有绿的 `pnpm check:full` 记录。
+Always write evidence and statuses via `tooling/ticket/cli.mjs`, never via manual `multica` write commands:
 
-1. 派 implementer 时，prompt 让它在自己的 worktree 跑 `node tooling/ticket/cli.mjs start <ID> --here`：票转 `in_progress`，生成证据模板。implementer 交付前按模板逐条填实测和偏差。
-2. 合入 integration branch 后，编排者把 `<implementer worktree>/.scratch/ticket/<ID>/` 拷到 integration 检出的同一路径（`.scratch/` 被 gitignore，不随 merge 走），再在 integration 检出跑 `close <ID> --in-review`：勾验收框、发证据评论、转 `in_review`。
-3. `code-review` 修复合入后，按 [验收约定](./acceptance.md) 对 integration branch 做验收，把实测补进各票证据，重跑 `pnpm check:full`，再对每张票跑 `close <ID>` 推进 `done`；仍要人验的保持 `--in-review`。
-4. 删 implementer worktree 前，把它 `.scratch/` 下的其他证据（截图、日志）移到主检出的 `.scratch/<任务名>/`，`remove` 会连目录一起删。
+1. Instruct each implementer to run `node tooling/ticket/cli.mjs start <ID> --here` in its worktree and fill `.scratch/ticket/<ID>/evidence.md` before reporting back.
+2. After merging a child branch into the integration branch, copy `<implementer-worktree>/.scratch/ticket/<ID>/` into the integration checkout at the same relative path (`.scratch/` is gitignored), then run `node tooling/ticket/cli.mjs close <ID> --in-review` from the integration checkout.
+3. After `code-review` fixes merge, run verification on the integration branch per [acceptance.md](./acceptance.md), update each ticket's evidence, run `pnpm check:full`, and run `node tooling/ticket/cli.mjs close <ID>` to transition fully verified tickets to `done` (leaving manual-only tickets in `--in-review`).
+4. Before deleting an implementer worktree, move any extra artifacts (screenshots, logs) under its `.scratch/` to the primary checkout's `.scratch/<task>/`.

@@ -1,42 +1,38 @@
 ---
 name: verify
-description: 验证本次改动是否符合验收项；根据 diff 和行为影响选择 Web、移动端或桌面定向验收，汇总各端证据。明确指定平台时可直接用 verify-web、verify-mobile 或 verify-desktop。
+description: Verify that changes satisfy acceptance criteria by selecting Web, Mobile, or Desktop targeted verification based on the diff and behavioral impact, then consolidating cross-platform evidence. Invoke `verify-web`, `verify-mobile`, or `verify-desktop` directly when a specific platform is requested.
 ---
 
-# 统一定向验收
+# Unified Targeted Verification
 
-本 skill 组织验收；平台操作由三个平级 skill 执行，共享环境、证据和清理规则见 [验收约定](../../../docs/agents/acceptance.md)。在当前会话按需读取并执行对应 skill。
+This skill coordinates verification across platforms. Platform execution lives in the three peer skills below, and shared isolation, evidence, and cleanup conventions live in [docs/agents/acceptance.md](../../../docs/agents/acceptance.md).
 
-## 1. 确定检查点
+## 1. Define Checkpoints
 
-读取用户指定的 diff 范围和验收项；有票据时读票，没有票据时从请求与代码提取可观察行为。记录 checkout、HEAD 和未提交改动，避免把其他检出的运行结果当成本轮证据。
+Inspect the requested diff scope and acceptance criteria (from the PR, issue, or task prompt). Record the checkout path, `git rev-parse HEAD`, and uncommitted changes so results from another checkout are never mixed in.
 
-每个受影响的验收项列出：触发操作、预期结果、平台、证明结果所需的界面／探针／日志。范围未明确时先检查工作区和当前任务上下文，只在无法判断时询问。
+For each affected acceptance criterion, identify: triggering action, expected outcome, target platform(s), and required evidence (UI screenshot, PTY probe JSON, or log output).
 
-完成判据：每个验收项都有对应平台和可观察的通过条件。
+## 2. Select Platforms
 
-## 2. 选择平台
+| Behavioral Impact                                         | Skill to Load & Run                                                       |
+| --------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Pure docs/config with no runtime behavior impact          | Run static/command checks only; mark product platforms `N/A`              |
+| Browser pages, account access, Companion browser flows    | [verify-web](../verify-web/SKILL.md)                                      |
+| Shared mobile flows                                       | [verify-mobile](../verify-mobile/SKILL.md) (cover both iOS & Android)     |
+| iOS-only or Android-only changes                          | `verify-mobile` with the matching platform reference doc                  |
+| Electron windows, menus, tray, shortcuts, local discovery | [verify-desktop](../verify-desktop/SKILL.md)                              |
+| Shared terminal protocol, input, or PTY sizing changes    | Verify every affected client against a real isolated core                 |
+| Visual changes to pages, components, or design tokens     | Run platform verification plus [design-review](../design-review/SKILL.md) |
 
-| 行为影响                                        | 读取并执行                                                                     |
-| ----------------------------------------------- | ------------------------------------------------------------------------------ |
-| 纯文档／配置改动，且未改变产品运行行为          | 只执行相关静态或命令核对，产品平台标不适用；配置若影响运行行为仍按下列平台选择 |
-| 浏览器页面、账号接入、Companion 的浏览器交互    | [verify-web](../verify-web/SKILL.md)                                           |
-| 移动端共享流程                                  | [verify-mobile](../verify-mobile/SKILL.md)，分别覆盖 iOS 与 Android            |
-| iOS 或 Android 专有行为                         | verify-mobile，只读取相应平台参考文件                                          |
-| Electron 窗口、菜单、托盘、原生快捷键、本机发现 | [verify-desktop](../verify-desktop/SKILL.md)                                   |
-| 终端协议、输入或尺寸的共享流程                  | 用真实隔离 core 验受影响客户端；影响三端就覆盖三个平台                         |
-| 页面、组件或 token 的视觉变化                   | 对应平台验收，再执行 [design-review](../design-review/SKILL.md)                |
+Desktop reuses the Web renderer, but passing in a browser never proves native Electron shell behavior. Report iOS and Android results separately.
 
-三个平台 skill 互不依赖，可直接调用。桌面复用 Web 渲染，但浏览器通过不能证明原生壳行为；移动端两端的结果分别记录。
+Use [e2e](../e2e/SKILL.md) for repeatable automated regression tests, [dogfood](../dogfood/SKILL.md) for exploratory testing, and [deploy](../deploy/SKILL.md) for live deployment verification.
 
-需要新增可重复的自动化回归时读 [e2e](../e2e/SKILL.md)；探索未知问题时读 [dogfood](../dogfood/SKILL.md)；真实部署走 [deploy](../deploy/SKILL.md)。这些能力保持原有职责。
+## 3. Execute & Summarize
 
-## 3. 执行并汇总
+Prepare isolated environments per platform skill, execute each checkpoint, save evidence under the primary checkout's `.scratch/`, and clean up all resources created by this run. Check device locks and Metro/build ownership before touching shared simulators or physical devices.
 
-按平台 skill 准备环境，逐项执行检查点，保存证据后清理本轮资源。已有同一检出的兼容隔离环境可复用；操作共享设备前核对占用与构建、Metro 归属，跨会话占用按 [验收约定](../../../docs/agents/acceptance.md) 的设备锁约定执行。agent-device 的会话占用和原生安装都不读那把锁，不能假定设备因端口不同而隔离。
+Report results using the format in [docs/agents/acceptance.md](../../../docs/agents/acceptance.md): platform, checkpoint, expected vs. actual, verdict, and absolute evidence paths. Distinguish real core, protocol fixtures, simulators, and physical devices. Mark skipped or missing-prerequisite items `Unverified`—never report an overall "all passed" when any checkpoint is unverified.
 
-报告使用验收约定中的字段，逐行列出平台、验收项、预期／实际、结论与证据绝对路径。区分真实 core、协议夹具、模拟器和真机。缺条件或未执行的项目标为未验证；有未验证项时不写整体全部通过。
-
-质量门按验收约定单独记录，不能代替平台实测。收票、合入与推送仍按各自流程要求的 `pnpm check:full` 收尾。
-
-完成判据：检查点全部有结果或明确的未验证原因；证据已移到主检出 `.scratch/`；本轮创建的环境与会话已释放。
+Report `pnpm check` / Playwright results separately from interactive platform checks.

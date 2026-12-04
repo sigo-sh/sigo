@@ -9,18 +9,21 @@ const WORKSPACES = [
   { id: "ws-sigo", slug: "sigo" },
 ];
 
-test("工作区：没设 MULTICA_WORKSPACE_ID 时按 slug sigo 解析，不用本机默认工作区", () => {
+test("workspaceEnv resolves slug sigo when MULTICA_WORKSPACE_ID is unset", () => {
   assert.equal(workspaceEnv({ PATH: "/bin" }, () => WORKSPACES).MULTICA_WORKSPACE_ID, "ws-sigo");
 });
 
-test("工作区：调用方已设 MULTICA_WORKSPACE_ID 就原样使用，不去列工作区", () => {
+test("workspaceEnv preserves an existing MULTICA_WORKSPACE_ID without listing workspaces", () => {
   const env = { MULTICA_WORKSPACE_ID: "ws-other" };
   assert.equal(
-    workspaceEnv(env, () => assert.fail("不应列工作区")),
+    workspaceEnv(env, () => assert.fail("should not list workspaces")),
     env,
   );
 });
 
-test("工作区：账号下没有 sigo 时报清楚的错", () => {
-  assert.throws(() => workspaceEnv({}, () => [WORKSPACES[0]]), /没有 slug 为 sigo/);
+test("workspaceEnv throws a clear English error when slug sigo is missing", () => {
+  assert.throws(
+    () => workspaceEnv({}, () => [WORKSPACES[0]]),
+    /No multica workspace found with slug "sigo"/,
+  );
 });

@@ -1,11 +1,13 @@
-# 选模型
+# Model Selection & Escalation
 
-判据只有一份：[模型路由](../../../../docs/agents/model-routing.md) 的「Implementer 判据」。确认表（第 2 步）就是那里的路由表：每张票一行，理由指向某条判据；拿不准选 opus。改设计稿的票不派，停下交给用户。
+> **Maintainer-only**: Model routing reference for `ticket-pipeline`.
 
-会话的 `model` 参数：sonnet 档传 sonnet 的模型 id；opus 档省略，继承编排者。用户指定非 claude 模型时记 `model=opencode:<provider>/<model>`，按 [hc.md](hc.md)「opencode 执行器」开会话，升级信号同 sonnet。
+Use the single source of truth in [docs/agents/model-routing.md](../../../../docs/agents/model-routing.md) ("Implementer Selection Criteria"). The confirmation table in Step 2 mirrors that routing table: one row per ticket with a rationale pointing to a criterion; choose `opus` whenever unsure. Do not auto-dispatch tickets that modify design boards—pause for the maintainer.
 
-## 升级
+Pass the `sonnet` model ID for `sonnet` tickets; omit `model` for `opus` tickets to inherit the orchestrator's model. For explicitly requested non-Claude models, set `model=opencode:<provider>/<model>` per [hc.md](hc.md) using the same escalation signals as `sonnet`.
 
-信号按模型路由的「升级」：同一测试连续两次修不绿，或实现中发现需要新状态、新 token、跨包改动、偏差判断。另加一条会话特有的：补发两次指令后仍偷停或卡住。
+## Escalation
 
-做法：`set <PARENT> <ID> status=pending model=opus note=sonnet 卡在<哪>`，在确认表补一行「SIGO-<n>：sonnet → opus，信号：…」。等用户下次发消息的那一轮开新会话（只有那一轮能 `start_session`）：同一个 `cwd`，prompt 去掉排队段，写明票号、已有提交和前一个会话的报告，加一句「工作区可能已有改动，先读 `git status` 与 `git diff`」。旧会话不再派活。
+Escalate from `sonnet` to `opus` when any signal from `model-routing.md` triggers (same test failing twice in a row; newly discovered need for new states, tokens, cross-package edits, or board deviations), or when a session stalls/stops early twice after follow-up instructions.
+
+Procedure: run `$T pipeline set <PARENT> <ID> status=pending model=opus note="sonnet stalled on <issue>"`, note `SIGO-<n>: sonnet → opus, signal: ...` in the routing table, and launch a fresh `opus` session on the same `cwd` with the ticket ID, prior commits, previous report, and an instruction to inspect `git status` and `git diff` first. Retire the old session.

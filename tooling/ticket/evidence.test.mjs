@@ -6,10 +6,29 @@ import { auditTicket } from "./audit.mjs";
 import { checkEvidence, evidenceTemplate, renderEvidence, unverified } from "./evidence.mjs";
 import { criteriaOf } from "./issue.mjs";
 
-const criteria = criteriaOf("- [ ] 能跑\n- [ ] A → B 能连上\n- [ ] 真机\n");
+const criteria = criteriaOf("- [ ] Runs cleanly\n- [ ] A → B connects\n- [ ] Physical device\n");
 const options = { id: "SIGO-9", criteria, siblings: ["SIGO-9", "SIGO-10"] };
 
-const filled = `## 验收证据 SIGO-9
+const filledEnglish = `## Acceptance Evidence SIGO-9
+
+- Commands & Results:
+  - \`pnpm exec vitest run x\` → 3 passed
+- Acceptance Criteria:
+  - [x] Runs cleanly → vitest 3 passed
+  - [x] A → B connects → log .scratch/ticket/SIGO-9/ab.log
+  - [~] Physical device → only tested on simulator (deviation 1)
+- Deviations:
+  1. No physical device available
+- Transitional Artifacts:
+  - Compat hook, removed by SIGO-10
+- Unverified:
+  None
+`;
+
+const legacyCriteria = criteriaOf("- [ ] 能跑\n- [ ] A → B 能连上\n- [ ] 真机\n");
+const legacyOptions = { id: "SIGO-9", criteria: legacyCriteria, siblings: ["SIGO-9", "SIGO-10"] };
+
+const filledLegacyChinese = `## 验收证据 SIGO-9
 
 - 命令与结果：
   - \`pnpm exec vitest run x\` → 3 passed
@@ -25,49 +44,69 @@ const filled = `## 验收证据 SIGO-9
   无
 `;
 
-test("模板原样提交会被拦下：占位、未填结果", () => {
+test("unfilled English template is rejected for placeholders and missing results", () => {
   const { problems } = checkEvidence(evidenceTemplate("SIGO-9", criteria), options);
-  assert.ok(problems.includes("「命令与结果」还是模板占位"));
-  assert.ok(problems.includes("验收对照没写结果：能跑"));
+  assert.ok(problems.includes('"Commands & Results" still contains template placeholders'));
+  assert.ok(problems.includes("Acceptance criterion missing result: Runs cleanly"));
 });
 
-test("填好的证据通过，原文里的 → 不影响匹配", () => {
-  const { problems, verdicts } = checkEvidence(filled, options);
+test("filled English evidence passes and handles → inside criterion text", () => {
+  const { problems, verdicts } = checkEvidence(filledEnglish, options);
+  assert.deepEqual(problems, []);
+  assert.deepEqual(verdicts.get("A → B connects"), { mark: "x", deviation: null });
+  assert.deepEqual(verdicts.get("Physical device"), { mark: "~", deviation: "1" });
+  assert.deepEqual(unverified(verdicts), []);
+});
+
+test("legacy Chinese evidence template remains fully accepted for existing Multica tickets", () => {
+  const { problems, verdicts } = checkEvidence(filledLegacyChinese, legacyOptions);
   assert.deepEqual(problems, []);
   assert.deepEqual(verdicts.get("A → B 能连上"), { mark: "x", deviation: null });
   assert.deepEqual(verdicts.get("真机"), { mark: "~", deviation: "1" });
   assert.deepEqual(unverified(verdicts), []);
 });
 
-test("对不上原文、漏项、重复、部分验证缺偏差编号都报出", () => {
-  const broken = filled
-    .replace("  - [x] 能跑 → vitest 3 passed\n", "  - [x] 能跑起来 → ok\n")
-    .replace("（偏差 1）", "（偏差 3）");
+test("mismatched text, missing rows, duplicates, and missing deviation numbers are reported", () => {
+  const broken = filledEnglish
+    .replace("  - [x] Runs cleanly → vitest 3 passed\n", "  - [x] Runs fast → ok\n")
+    .replace("(deviation 1)", "(deviation 3)");
   const { problems } = checkEvidence(broken, options);
-  assert.ok(problems.includes("验收对照行对不上票面原文：- [x] 能跑起来 → ok"));
-  assert.ok(problems.includes("验收对照缺：能跑"));
-  assert.ok(problems.includes("「偏差」小节没有编号 3：真机"));
-  const twice = filled.replace("- 偏差：", "  - [ ] 能跑 → 没验\n- 偏差：");
-  assert.ok(checkEvidence(twice, options).problems.includes("验收对照重复：能跑"));
+  assert.ok(
+    problems.includes("Acceptance criterion does not match ticket wording: - [x] Runs fast → ok"),
+  );
+  assert.ok(problems.includes("Acceptance criterion missing: Runs cleanly"));
+  assert.ok(problems.includes('"Deviations" section does not contain item 3: Physical device'));
+  const twice = filledEnglish.replace(
+    "- Deviations:",
+    "  - [ ] Runs cleanly → skipped\n- Deviations:",
+  );
+  assert.ok(
+    checkEvidence(twice, options).problems.includes(
+      "Duplicate acceptance criterion row: Runs cleanly",
+    ),
+  );
 });
 
-test("过渡物必须指向同父票子票；没有父票不能留", () => {
-  assert.deepEqual(checkEvidence(filled, { ...options, siblings: [] }).problems, [
-    "没有父票时不能留过渡物，当场删除：兼容 hook，由 SIGO-10 删除",
+test("transitional artifacts must reference a sibling ticket and are disallowed without a parent", () => {
+  assert.deepEqual(checkEvidence(filledEnglish, { ...options, siblings: [] }).problems, [
+    "Cannot leave transitional artifacts without a parent ticket; remove immediately: Compat hook, removed by SIGO-10",
   ]);
-  const stray = filled.replace("由 SIGO-10 删除", "以后再删");
+  const stray = filledEnglish.replace("removed by SIGO-10", "remove later");
   assert.deepEqual(checkEvidence(stray, options).problems, [
-    "过渡物要写明由哪张同父票子票删除：兼容 hook，以后再删",
+    "Transitional artifact must name the sibling ticket that will remove it: Compat hook, remove later",
   ]);
 });
 
-test("未验证项单独列出", () => {
-  const open = filled.replace("[~] 真机 → 只在模拟器上跑过（偏差 1）", "[ ] 真机 → 没有设备");
-  assert.deepEqual(unverified(checkEvidence(open, options).verdicts), ["真机"]);
+test("unverified criteria are listed separately", () => {
+  const open = filledEnglish.replace(
+    "[~] Physical device → only tested on simulator (deviation 1)",
+    "[ ] Physical device → no device available",
+  );
+  assert.deepEqual(unverified(checkEvidence(open, options).verdicts), ["Physical device"]);
 });
 
-test("渲染的评论带机器事实，并能通过复核", () => {
-  const comment = renderEvidence(filled, {
+test("rendered English comment includes machine facts and passes audit", () => {
+  const comment = renderEvidence(filledEnglish, {
     id: "SIGO-9",
     branch: "feat/sigo-9",
     commits: [{ sha: "a1b2c3d", subject: "feat: x (SIGO-9)" }],
@@ -75,17 +114,23 @@ test("渲染的评论带机器事实，并能通过复核", () => {
       tree: "f".repeat(40),
       durationMs: 61_000,
       finishedAt: "2026-11-25T12:00:00.000Z",
-      playwright: { workers: 1, retries: 2, flaky: ["web › resize.spec.ts › 调整尺寸"] },
+      playwright: { workers: 1, retries: 2, flaky: ["web › resize.spec.ts › resize viewport"] },
     },
   });
-  assert.match(comment, /^## 验收证据 SIGO-9\n\n- 提交：\n {2}- `a1b2c3d` feat: x \(SIGO-9\)$/m);
-  assert.match(comment, /- 质量门：`pnpm check:full` 通过（tree `ffffffffff`，61s/);
-  assert.match(comment, /Playwright：1 个 worker，项目重试上限 2 次/);
-  assert.match(comment, /重试后通过：\n {4}- web › resize\.spec\.ts › 调整尺寸/);
-  assert.equal(comment.match(/## 验收证据/g).length, 1);
+  assert.match(
+    comment,
+    /^## Acceptance Evidence SIGO-9\n\n- Commits:\n {2}- `a1b2c3d` feat: x \(SIGO-9\)$/m,
+  );
+  assert.match(comment, /- Quality gate: `pnpm check:full` passed \(tree `ffffffffff`, 61s/);
+  assert.match(comment, /Playwright: 1 worker\(s\), project retry limit 2\./);
+  assert.match(comment, /Passed after retry:\n {4}- web › resize\.spec\.ts › resize viewport/);
+  assert.equal(comment.match(/## Acceptance Evidence/g).length, 1);
   const result = auditTicket({
     id: "SIGO-9",
-    issue: { status: "done", description: "- [x] 能跑\n- [x] 真机（部分：见偏差 1）" },
+    issue: {
+      status: "done",
+      description: "- [x] Runs cleanly\n- [x] Physical device (partial: see deviation 1)",
+    },
     comments: [{ created_at: "x", content: comment }],
     commits: [{ sha: "a1b2c3d", subject: "feat: x (SIGO-9)" }],
     dirty: [],
@@ -94,18 +139,18 @@ test("渲染的评论带机器事实，并能通过复核", () => {
   assert.ok(result.checks.every((check) => check.level === "ok"));
 });
 
-test("大写 [X] 视同已验证", () => {
-  const upper = filled.replace("[x] 能跑", "[X] 能跑");
+test("uppercase [X] counts as verified", () => {
+  const upper = filledEnglish.replace("[x] Runs cleanly", "[X] Runs cleanly");
   const { problems, verdicts } = checkEvidence(upper, options);
   assert.deepEqual(problems, []);
-  assert.equal(verdicts.get("能跑").mark, "x");
+  assert.equal(verdicts.get("Runs cleanly").mark, "x");
 });
 
-test("票面验收标准原文重复时直接报出", () => {
-  const twice = criteriaOf("- [ ] 能跑\n- [ ] 能跑\n");
+test("duplicate acceptance criteria on ticket are flagged immediately", () => {
+  const twice = criteriaOf("- [ ] Runs cleanly\n- [ ] Runs cleanly\n");
   assert.ok(
-    checkEvidence(filled, { ...options, criteria: twice }).problems.includes(
-      "票面验收标准原文重复，先改票面让每条可区分：能跑",
+    checkEvidence(filledEnglish, { ...options, criteria: twice }).problems.includes(
+      "Ticket has duplicate acceptance criteria wording; update the ticket so each item is distinct: Runs cleanly",
     ),
   );
 });

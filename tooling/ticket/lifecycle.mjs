@@ -1,5 +1,7 @@
-// 单票生命周期：start → 实现、提交、写证据 → close --in-review → 统一全量验收 → close → land → cleanup。
-// 每步先读现状、已完成的跳过，可安全重跑；前置不满足抛 Blocked，stderr 写下一步。
+// Single-ticket lifecycle: start → implement, commit, fill evidence → close --in-review →
+// unified full verification → close → land → cleanup.
+// Each step inspects current state and skips completed actions so re-runs are idempotent.
+// Unmet preconditions throw Blocked with the next action in the message.
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -38,16 +40,16 @@ export class Blocked extends Error {}
 
 const WORKTREE_MANAGER = ".agents/skills/worktree/worktree-manager.sh";
 
-/** 证据文件：<检出根>/.scratch/ticket/<ID>/evidence.md（.scratch 已 gitignore）。 */
+/** Evidence file path: `<checkout root>/.scratch/ticket/<ID>/evidence.md` (`.scratch` is gitignored). */
 export function evidencePath(dir, id) {
   return join(dir, ".scratch", "ticket", id, "evidence.md");
 }
 
-/** 只校验证据，不检查质量门、不更改票面。 */
+/** Validates evidence format only; does not check quality gates or modify the tracker. */
 export function validateEvidence(id, { cwd, tracker, blocked = false }) {
   const dir = toplevel(cwd);
   const file = evidencePath(dir, id);
-  if (!existsSync(file)) throw new Blocked(`没有证据文件 ${file}；先跑 start 生成模板`);
+  if (!existsSync(file)) throw new Blocked(`Evidence file missing: ${file}; run start first`);
   const issue = tracker.get(id);
   const parent = parentOf(tracker, issue);
   const siblings = parent ? childrenOf(tracker, parent).map((child) => child.identifier) : [];
@@ -57,9 +59,12 @@ export function validateEvidence(id, { cwd, tracker, blocked = false }) {
     siblings,
     blocked,
   });
-  if (problems.length)
-    throw new Blocked(`证据 ${file} 要改：\n${problems.map((line) => `- ${line}`).join("\n")}`);
-  return `✓ ${id} 证据格式通过：${file}`;
+  if (problems.length) {
+    throw new Blocked(
+      `Evidence ${file} needs fixes:\n${problems.map((line) => `- ${line}`).join("\n")}`,
+    );
+  }
+  return `✓ ${id} evidence format valid: ${file}`;
 }
 
 export function branchFor(id) {
@@ -99,8 +104,9 @@ function blockerStatuses(tracker, issue) {
 }
 
 /**
- * 核开工前置 → 准备检出 → 置 in_progress → 生成证据模板。返回检出根目录。
- * here：在当前检出（非 main 分支）上做，流水线子票共用父票 worktree 时用。
+ * Checks start preconditions → prepares worktree → moves ticket to in_progress → generates evidence template.
+ * Returns the checkout root path.
+ * `here`: work in the current checkout (non-main branch), e.g., pipeline child tickets sharing a parent worktree.
  */
 export function start(
   id,
@@ -117,31 +123,35 @@ export function start(
   const issue = tracker.get(id);
   const problems = startProblems(issue, blockerStatuses(tracker, issue));
   if (problems.length > 0) {
-    throw new Blocked(`${id} 不能开工：\n${problems.map((line) => `- ${line}`).join("\n")}`);
+    throw new Blocked(`${id} cannot start:\n${problems.map((line) => `- ${line}`).join("\n")}`);
   }
 
   const reportPreflight = (root) => {
     const { boards: mentioned, plan, designReview } = ticketPreflight(root, issue);
     const affected = [...new Set([...boards, ...mentioned])];
     if (affected.length) log(designPreflight(root, affected).trimEnd());
-    else if (designReview)
+    else if (designReview) {
       log(
-        "请从设计索引定位受影响的画板，再用 ticket pipeline preflight <票号> <画板名> 查参考图。",
+        "Locate affected boards in the design index, then run `ticket pipeline preflight <ID> <Board>` to check reference renders.",
       );
+    }
     const needsPlan = plan || affected.length > 0;
-    if (needsPlan) log("请在开工证据中记下对照的采集人、可用时间及所需设备或参考图。");
+    if (needsPlan) {
+      log(
+        "Record the verification collector, availability, and required devices or reference images in your starting evidence.",
+      );
+    }
     return needsPlan;
   };
 
   if (tracker.dryRun) {
     reportPreflight(toplevel(cwd));
-    // dry-run 只核前置并报出将做的事，不建 worktree、不写模板。
     const planned = here
       ? toplevel(cwd)
       : (worktreeOf(mainRoot(cwd), ticketBranch(mainRoot(cwd), id)) ??
-        `<新建 worktree ${ticketBranch(mainRoot(cwd), id)}>`);
+        `<new worktree ${ticketBranch(mainRoot(cwd), id)}>`);
     if (issue.status !== "in_progress") tracker.setStatus(id, "in_progress");
-    log(`[dry-run] 检出 ${planned}；证据模板 ${evidencePath(planned, id)}`);
+    log(`[dry-run] checkout ${planned}; evidence template ${evidencePath(planned, id)}`);
     return planned;
   }
 
@@ -149,13 +159,15 @@ export function start(
   if (here) {
     dir = toplevel(cwd);
     if (currentBranch(dir) === MAIN_BRANCH) {
-      throw new Blocked(`--here 不能在 ${MAIN_BRANCH} 上开工；切到票分支或去掉 --here`);
+      throw new Blocked(
+        `--here cannot start on ${MAIN_BRANCH}; switch to a ticket branch or omit --here`,
+      );
     }
   } else {
     const root = mainRoot(cwd);
     const branch = ticketBranch(root, id);
     dir = worktreeOf(root, branch);
-    if (dir) log(`复用 worktree ${dir}`);
+    if (dir) log(`Reusing worktree ${dir}`);
     else dir = createWorktree(root, branch);
     if (!existsSync(join(dir, "node_modules"))) install(dir);
   }
@@ -167,7 +179,7 @@ export function start(
   if (!existsSync(file)) {
     mkdirSync(join(file, ".."), { recursive: true });
     writeFileSync(file, evidenceTemplate(id, criteriaOf(issue.description), { plan }));
-    log(`证据模板 ${file}`);
+    log(`Evidence template created at ${file}`);
   }
   return dir;
 }
@@ -175,15 +187,16 @@ export function start(
 const LOCAL_STATUS = { done: "done", in_review: "review", blocked: "blocked" };
 
 /**
- * 提交范围的起点。父票有流水线状态时用规划时记下的 base：先 land 再 close（或复核）时，
- * 子票提交已在 main 上，`main..HEAD` 会是空的。其余票用 main。
+ * Commit range base. Parent tickets with pipeline state use the recorded planning base
+ * so landing before closing does not yield an empty `main..HEAD` range.
  */
 function commitBase(dir, id) {
   return hasState(dir, id) ? loadState(dir, id).base : MAIN_BRANCH;
 }
 
 /**
- * 收尾：核工作区、提交、check 记录、证据 → 回写验收框 → 发证据评论 → 推状态 → 放行流水线 → 复核。
+ * Closes a ticket: verifies working tree, commits, check record, and evidence → updates checkboxes →
+ * posts evidence comment → advances status → updates pipeline state → runs closing audit.
  * @returns {{text: string, exitCode: number}}
  */
 export function close(
@@ -199,12 +212,15 @@ export function close(
 ) {
   const dir = toplevel(cwd);
   const branch = currentBranch(dir);
-  if (branch === MAIN_BRANCH) throw new Blocked(`在票分支上收尾，不在 ${MAIN_BRANCH} 上`);
+  if (branch === MAIN_BRANCH) {
+    throw new Blocked(`Run close on the ticket branch, not on ${MAIN_BRANCH}`);
+  }
 
-  // 最终完成要求全量凭据；中间待验允许快档，外部阻塞允许尚未动手。
+  // Final done requires full check proof; in-review allows quick check; blocked allows no check yet.
   const proof = checkProof(dir);
-  if (!proof.ok && !blocked && !inReview)
-    throw new Blocked(`${proof.reason}；先提交本票改动，再跑 pnpm check:full`);
+  if (!proof.ok && !blocked && !inReview) {
+    throw new Blocked(`${proof.reason}; commit your changes and run pnpm check:full first`);
+  }
   const quickReview = !proof.ok && !blocked && inReview;
   if (quickReview && dirtyPaths(dir).length > 0) throw new Blocked(proof.reason);
 
@@ -216,12 +232,12 @@ export function close(
   const commits = ticketCommits(dir, [id, ...ownChildren], base);
   if (commits.length === 0 && !blocked) {
     throw new Blocked(
-      `${base === MAIN_BRANCH ? MAIN_BRANCH : base.slice(0, 8)}..HEAD 没有标题含 ${id} 的提交；按 commit skill 提交，标题带 (${id})`,
+      `No commit in ${base === MAIN_BRANCH ? MAIN_BRANCH : base.slice(0, 8)}..HEAD mentions ${id}; commit using the commit skill with (${id}) in the subject`,
     );
   }
 
   const file = evidencePath(dir, id);
-  if (!existsSync(file)) throw new Blocked(`没有证据文件 ${file}；先跑 start 生成模板`);
+  if (!existsSync(file)) throw new Blocked(`Evidence file missing: ${file}; run start first`);
   const content = readFileSync(file, "utf8");
   const { problems, verdicts } = checkEvidence(content, {
     id,
@@ -230,7 +246,9 @@ export function close(
     blocked: Boolean(blocked),
   });
   if (problems.length > 0) {
-    throw new Blocked(`证据 ${file} 要改：\n${problems.map((line) => `- ${line}`).join("\n")}`);
+    throw new Blocked(
+      `Evidence ${file} needs fixes:\n${problems.map((line) => `- ${line}`).join("\n")}`,
+    );
   }
 
   const open = unverified(verdicts);
@@ -239,18 +257,19 @@ export function close(
   else if (inReview) status = "in_review";
   else if (open.length > 0) {
     throw new Blocked(
-      `还有未验证的验收标准：\n${open.map((line) => `- ${line}`).join("\n")}\n` +
-        "要人验就加 --in-review，外部卡住就加 --blocked <原因>",
+      `Unverified acceptance criteria remain:\n${open.map((line) => `- ${line}`).join("\n")}\n` +
+        "Pass --in-review for manual verification or --blocked <reason> if blocked externally.",
     );
   }
 
-  // 中间放行只跑快档；已有同 tree 绿色快档记录时直接复用，dry-run 不触发真实检查；最终 done 仍要求全量凭据。
+  // Intermediate release uses quick check (reusing matching tree cache); dry-run does not execute checks.
   const quickProof = quickReview ? quickCheckProof(dir) : { ok: false, reason: "" };
   if (quickReview && !quickProof.ok && !tracker.dryRun) {
     const before = headSha(dir);
-    if (!fastCheck(dir)) throw new Blocked("pnpm check 未通过，不能中间放行");
-    if (headSha(dir) !== before || dirtyPaths(dir).length > 0)
-      throw new Blocked("pnpm check 期间代码变化；提交后重新收尾");
+    if (!fastCheck(dir)) throw new Blocked("pnpm check failed; cannot release for review");
+    if (headSha(dir) !== before || dirtyPaths(dir).length > 0) {
+      throw new Blocked("Working tree changed during pnpm check; commit changes and re-run close");
+    }
   }
 
   const current = issue.description ?? "";
@@ -264,7 +283,8 @@ export function close(
     check: proof.ok ? proof.record : null,
     quickCheck: quickReview,
   });
-  if (blocked) comment = comment.replace(headingOf(id), `${headingOf(id)}\n\n- 阻塞：${blocked}`);
+  if (blocked)
+    comment = comment.replace(headingOf(id), `${headingOf(id)}\n\n- Blocked: ${blocked}`);
   const posted = tracker
     .comments(id)
     .some((existing) => existing.content.trim() === comment.trim());
@@ -273,12 +293,12 @@ export function close(
   if (issue.status !== status) tracker.setStatus(id, status);
 
   const lines = [
-    `${id} → ${status}${commits[0] ? `（${commits[0].sha}）` : ""}`,
+    `${id} → ${status}${commits[0] ? ` (${commits[0].sha})` : ""}`,
     ...(quickReview && quickProof.ok
-      ? [`复用 pnpm check 记录（tree ${quickProof.record.tree.slice(0, 10)}）`]
+      ? [`Reusing pnpm check record (tree ${quickProof.record.tree.slice(0, 10)})`]
       : []),
     ...(quickReview && !quickProof.ok && tracker.dryRun
-      ? ["未命中 pnpm check 缓存（正式收尾时将运行 pnpm check）"]
+      ? ["No cached pnpm check record (close will run pnpm check without --dry-run)"]
       : []),
     ...formatPlaywrightSummary(proof.ok ? proof.record.playwright : undefined),
   ];
@@ -289,32 +309,39 @@ export function close(
       ticket.status = LOCAL_STATUS[status];
       ticket.commit = headSha(dir, true);
       saveState(dir, parent, state);
-      lines.push(`流水线 ${parent}：${id} 记为 ${ticket.status}`);
+      lines.push(`Pipeline ${parent}: marked ${id} as ${ticket.status}`);
     }
   }
-  if (tracker.dryRun)
-    return { text: `${lines.join("\n")}\n（dry-run：未写 tracker，跳过复核）\n`, exitCode: 0 };
+  if (tracker.dryRun) {
+    return {
+      text: `${lines.join("\n")}\n(dry-run: tracker not updated; closing audit skipped)\n`,
+      exitCode: 0,
+    };
+  }
 
-  const receipt = `${lines.join("\n")}\nMultica 收票写入已完成。\n\n`;
+  const receipt = `${lines.join("\n")}\nMultica ticket updates completed.\n\n`;
   try {
     const report = audit(id, { cwd: dir, tracker, processes });
     return {
-      text: `${receipt}收尾复核${report.exitCode === 0 ? "通过" : "有待处理项"}\n${report.text}`,
+      text: `${receipt}${report.exitCode === 0 ? "Closing audit passed" : "Closing audit found follow-up items"}\n${report.text}`,
       exitCode: report.exitCode,
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { text: `${receipt}收尾复核未能执行，请重跑 audit。\n${message}\n`, exitCode: 1 };
+    return {
+      text: `${receipt}Closing audit could not run; please re-run audit.\n${message}\n`,
+      exitCode: 1,
+    };
   }
 }
 
-/** 只在执行会话所在的 worktree 里查残留进程；主检出上跑着大佬自己的进程，不查。 */
+/** Checks leftover processes only inside isolated worktrees (skipping the developer's primary checkout). */
 function leftoversIn(dir, processes) {
   if (dir === mainRoot(dir)) return;
   return leftoversOf(processes(), { dir, self: process.pid });
 }
 
-/** 只读复核。processes 读本机进程表，测试可换成固定表。 */
+/** Read-only closing audit. Tests may inject a static process table. */
 export function audit(id, { cwd, tracker, processes = processTable }) {
   const dir = toplevel(cwd);
   const issue = tracker.get(id);
@@ -338,16 +365,18 @@ function branchesOf(root, id) {
   return localBranches(root).filter((branch) => branch === base || branch.startsWith(`${base}-`));
 }
 
-/** start 用：已有唯一的 `feat/sigo-<n>[-*]` 就复用，没有就用 `feat/sigo-<n>`，多个则停。 */
+/** Used by `start`: reuses a unique `feat/sigo-<n>[-*]` branch, defaults to `feat/sigo-<n>`, stops on ambiguity. */
 function ticketBranch(root, id) {
   const matches = branchesOf(root, id);
   if (matches.length > 1) {
-    throw new Blocked(`多个分支对应 ${id}：${matches.join("、")}；先清理多余的分支`);
+    throw new Blocked(
+      `Multiple branches match ${id}: ${matches.join(", ")}; clean up extra branches first`,
+    );
   }
   return matches[0] ?? branchFor(id);
 }
 
-/** land / cleanup 用：票号对应的本地分支必须唯一存在。 */
+/** Used by `land` / `cleanup`: requires a unique local branch matching the ticket ID. */
 export function resolveBranch(root, id, given) {
   if (given) return given;
   const matches = branchesOf(root, id);
@@ -355,44 +384,47 @@ export function resolveBranch(root, id, given) {
     const base = branchFor(id);
     throw new Blocked(
       matches.length === 0
-        ? `找不到 ${base} 或 ${base}-* 分支；用 --branch 指定`
-        : `多个分支对应 ${id}：${matches.join("、")}；用 --branch 指定`,
+        ? `No ${base} or ${base}-* branch found; specify with --branch`
+        : `Multiple branches match ${id}: ${matches.join(", ")}; specify with --branch`,
     );
   }
   return matches[0];
 }
 
-/** 在主检出把票分支 ff 合入 main。要求票分支的代码树有绿的 check 记录。 */
-/** 分支没有 pnpm check:full 记录时的兜底：在票分支的检出上跑快档 `pnpm check`。 */
+/** Fallback when no full check record exists for a branch: run quick `pnpm check` in the ticket checkout. */
 function runFastCheck(dir) {
   const result = spawnSync("pnpm", ["check"], { cwd: dir, stdio: "inherit", env: process.env });
   return result.status === 0;
 }
 
+/** Fast-forward merges the ticket branch into `main` from the primary checkout. */
 export function land(id, { cwd, branch: given, fastCheck: check = runFastCheck }) {
   const root = mainRoot(cwd);
   const branch = resolveBranch(root, id, given);
   if (currentBranch(root) !== MAIN_BRANCH) {
-    throw new Blocked(`主检出不在 ${MAIN_BRANCH} 上（${currentBranch(root)}）`);
+    throw new Blocked(`Primary checkout is not on ${MAIN_BRANCH} (${currentBranch(root)})`);
   }
   const dirty = dirtyPaths(root);
-  if (dirty.length > 0) throw new Blocked(`主检出不干净：${listPaths(dirty)}`);
+  if (dirty.length > 0) throw new Blocked(`Primary checkout is dirty: ${listPaths(dirty)}`);
   const proof = checkProof(root, branch);
   if (!proof.ok && !quickCheckProof(root, branch).ok) {
-    // 只认 pnpm check:full 的记录太严：没有记录时在票分支的检出上跑快档 pnpm check，绿也放行。
     const dir = worktreeOf(root, branch) ?? root;
-    if (!check(dir)) throw new Blocked(`${proof.reason}，pnpm check 也未通过；先在票分支上跑绿`);
+    if (!check(dir)) {
+      throw new Blocked(
+        `${proof.reason}, and pnpm check also failed; fix checks on the ticket branch first`,
+      );
+    }
   }
   if (!isAncestor(root, MAIN_BRANCH, branch)) {
     throw new Blocked(
-      `${branch} 不能 ff 到 ${MAIN_BRANCH}；在票分支上 rebase ${MAIN_BRANCH} 后重跑 pnpm check:full`,
+      `${branch} cannot fast-forward onto ${MAIN_BRANCH}; rebase onto ${MAIN_BRANCH} and re-run pnpm check:full`,
     );
   }
   git(root, ["merge", "--ff-only", branch]);
-  return `${branch} 已 ff 合入 ${MAIN_BRANCH}（${headSha(root, true)}）`;
+  return `${branch} fast-forward merged into ${MAIN_BRANCH} (${headSha(root, true)})`;
 }
 
-/** 票分支已在 main 上：证据移回主检出 → 删 worktree → 删分支 → 删流水线状态。 */
+/** Archives evidence into the primary checkout and removes worktree, branch, and pipeline state after landing. */
 export function cleanup(
   id,
   { cwd, branch: given, now = () => new Date(), removeWorktree = defaultRemoveWorktree },
@@ -400,14 +432,20 @@ export function cleanup(
   const root = mainRoot(cwd);
   const branch = resolveBranch(root, id, given);
   if (currentBranch(root) !== MAIN_BRANCH) {
-    throw new Blocked(`主检出不在 ${MAIN_BRANCH} 上（${currentBranch(root)}）；切回后再清理`);
+    throw new Blocked(
+      `Primary checkout is not on ${MAIN_BRANCH} (${currentBranch(root)}); switch back before cleanup`,
+    );
   }
   if (!isAncestor(root, branch, MAIN_BRANCH)) {
-    throw new Blocked(`${branch} 还没合入 ${MAIN_BRANCH}；先 land`);
+    throw new Blocked(`${branch} is not merged into ${MAIN_BRANCH} yet; run land first`);
   }
   const lines = [];
   const dir = worktreeOf(root, branch);
-  if (dir === root) throw new Blocked(`${branch} 检出在主检出上；先切回 ${MAIN_BRANCH}`);
+  if (dir === root) {
+    throw new Blocked(
+      `${branch} is checked out in the primary checkout; switch back to ${MAIN_BRANCH}`,
+    );
+  }
   if (dir) {
     const from = join(dir, ".scratch", "ticket");
     if (existsSync(from)) {
@@ -419,16 +457,16 @@ export function cleanup(
       );
       mkdirSync(join(to, ".."), { recursive: true });
       renameSync(from, to);
-      lines.push(`证据移到 ${to}`);
+      lines.push(`Archived evidence to ${to}`);
     }
     removeWorktree(root, dir);
-    lines.push(`已删 worktree ${dir}`);
+    lines.push(`Removed worktree ${dir}`);
   }
   git(root, ["branch", "-d", branch]);
-  lines.push(`已删分支 ${branch}`);
+  lines.push(`Removed branch ${branch}`);
   if (hasState(root, id)) {
     removeState(root, id);
-    lines.push(`已删流水线状态 ${id}`);
+    lines.push(`Removed pipeline state for ${id}`);
   }
   return lines.join("\n");
 }

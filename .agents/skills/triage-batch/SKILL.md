@@ -1,15 +1,17 @@
 ---
 name: triage-batch
-description: 批量分诊 Multica SIGO 票。用户说「分诊 backlog」「triage 这批票」「清一下待定项」「哪些能开工」时使用。逐票核实票面前提，给出 ready-for-agent、blocked 或 cancelled 判定，写依据评论并改状态/标签；只改票面和状态，不写代码。
+description: Maintainer-only skill. Batch-triage Multica SIGO tickets by verifying ticket premises against current HEAD, classifying into `ready-for-agent`, `blocked`, or `cancelled`, posting rationale comments, and updating statuses/labels without writing code. External open-source contributors use GitHub Issues / PRs instead.
 ---
 
-你是**编排者**：拉清单、逐票核实、核对结果、汇总。分诊本身一次一张；需要并行时由用户另开会话，把票号分给各会话，不假设存在 pane 或子会话工具。
+> **Maintainer-only**: This skill triages Sigo's internal Multica backlog (`SIGO-<n>`). External open-source contributors use **GitHub Issues and Pull Requests** (see [CONTRIBUTING.md](../../../CONTRIBUTING.md)) and should ignore this workflow.
 
-**事实源**是 Multica 实际配置和仓库当前 HEAD。项目、状态、标签和命令约定见 [Multica 约定](../../../docs/agents/multica.md)；分诊只用其中列出的状态和标签。分诊角色到标签和状态的映射见 [triage-labels.md](../../../docs/agents/triage-labels.md)；没有 `bug` 标签，不要创建新标签。没有负责人变更，负责人保持原样。
+You are the **orchestrator**: pull the triage queue, verify each ticket against the codebase, confirm tracker updates, and deliver a summary. Only update tickets and statuses—do not write code.
 
-## 1. 拉清单
+Authoritative sources: live Multica metadata and current `HEAD`. Follow [multica.md](../../../docs/agents/multica.md) for CLI conventions and [triage-labels.md](../../../docs/agents/triage-labels.md) for label/status mappings (do not invent labels or reassign owners).
 
-默认队列：`backlog` / `todo` 里没有 `ready-for-agent` 的票，加上 `blocked` 里待复核的票。用户点名票号时以点名为准。
+## 1. Pull the Queue
+
+Default queue: `backlog`/`todo` tickets lacking `ready-for-agent`, plus `blocked` tickets awaiting review (or an explicit ticket list supplied by the maintainer):
 
 ```sh
 PROJECT=$(multica project list --output json | jq -r '.[] | select(.title=="Sigo") | .id')
@@ -26,15 +28,13 @@ done | jq -s -r '
 ' | tee "$RUN/queue.txt"
 ```
 
-`has_more` 为真时按 `--offset` 翻页，别漏票。把清单给用户确认后再改票；只是查看时到此为止。
+Paginate with `--offset` whenever `has_more` is true. Present the queue for confirmation before mutating any tickets.
 
-**完成**：`$RUN/queue.txt` 覆盖用户指定的范围；没有把 `in_progress`、`done`、`in_review` 混进队列。
+## 2. Triage Ticket by Ticket
 
-## 2. 逐票分诊
+For each ticket in `queue.txt`:
 
-对 `queue.txt` 的每一行：
-
-### 2.1 读票
+### 2.1 Read Context
 
 ```sh
 node tooling/ticket/cli.mjs show <ID>
@@ -42,105 +42,62 @@ multica issue comment list <ID> --output json --compact
 multica issue children <ID> --output json
 ```
 
-读父票、子票和「阻塞于」里提到的票。说得出这张票要什么、依赖谁、各自当前状态。
+Read parent, child, and `Blocked by` tickets to confirm scope and dependency states.
 
-### 2.2 对当前代码核实
-
-逐条核实票面前提是否仍成立：
+### 2.2 Verify Premises Against `HEAD`
 
 ```sh
-git grep -n '<符号或文案>'
-git log --oneline -S'<符号>' -- <路径>
-git ls-files <路径>
+git grep -n '<symbol-or-copy>'
+git log --oneline -S'<symbol>' -- <path>
+git ls-files <path>
 ```
 
-- 问题还在不在、是否已被某个提交修掉、前提是否已被 ADR 改写、依赖是否已解。
-- 每条结论落到 `file:line`、提交或 ADR 节号。
-- 能低成本复现的 bug 跑现有测试或最小命令取证；能靠代码路径确定的，不强行启动设备或服务。
-- 需要真机、外部账号、凭据或服务时，不伪造结果；这本身就是 `blocked` 的依据。
+Check whether the issue still exists, was already resolved, conflicts with an ADR, or has unmet blockers. Anchor every conclusion to `file:line`, a commit SHA, or an ADR section. Run cheap unit repros where helpful; never fake physical devices or external credentials (their absence is itself grounds for `blocked`).
 
-**完成**：票面每条前提都有「成立 / 不成立 / 已实现」和证据指针。
+### 2.3 Classify
 
-### 2.3 判定
+- **`ready-for-agent`**: verifiable acceptance criteria, no human product decisions or unavailable external hardware/credentials required, and dependencies either satisfied or listed in `## Blocked by`. Tighten minor gaps in the description if unambiguous; otherwise mark `blocked`.
+- **`blocked`**: requires human product/design/legal decisions, unavailable hardware/credentials/services, an incomplete upstream blocker, or invalidated premises. State clear unblock conditions (who does what to return it to `todo`).
+- **`cancelled`**: already implemented (cite commit SHA / `file:line`), duplicate (use `--duplicate-of <original-id>`), or superseded by an ADR.
 
-**ready-for-agent**：agent 能独立实现并自证。
+### 2.4 Update Description (When Needed)
 
-- 范围与验收标准可观察，能跑仓库命令或读明确结果。
-- 不需要人工产品决定、真机、外部凭据、付费或不可逆操作。
-- 依赖已满足，或在「阻塞于」中列出。
-- 票面有缺口就按最佳实践补齐并写进正文；补齐后仍缺关键决定则判 `blocked`。
-
-**blocked**：必须人或外部条件才能继续。
-
-- 需要产品/设计/法务决定，或外部账号、凭据、设备、服务。
-- 上游 `SIGO-<n>` 未完成，且本票不能先做可独立交付的部分。
-- 验收标准无法核对，或票面前提已被证伪。
-- 写清楚「解除条件」：谁做什么、什么结果后回到 `todo`。
-
-**cancelled**：不再需要。
-
-- 已实现：给提交 sha 或 `file:line`。
-- 重复：用 `--duplicate-of <原票>`，不要只写一句「重复」。
-- 过时或被 ADR 否决：给 ADR 节号或替代票。
-
-### 2.4 改票面
-
-需要时改写 description，保留原有验收要点。模板：
-
-```md
-## 背景
-
-<问题、证据、file:line>
-
-## 交付行为
-
-<可独立完成的结果>
-
-## 验收标准
-
-- [ ] <可运行或可观察的判据>
-
-## 阻塞于
-
-无，可立即开始。
-```
-
-文件放 `$RUN/`，用相对路径：
+Write updated English Markdown under `$RUN/<ID>.md` (`## Background`, `## Expected Behavior`, `## Acceptance Criteria`, `## Blocked by`) and update with `--no-start`:
 
 ```sh
 multica issue update <ID> --description-file "$RUN/<ID>.md" --no-start
 ```
 
-`--no-start` 防止改票触发额外的 agent 运行。
+### 2.5 Post Rationale Comment
 
-### 2.5 写依据评论
+Write `$RUN/<ID>-triage.md`:
 
 ```md
 ## Triage
 
-判定：ready-for-agent | blocked | cancelled
-依据：
+Verdict: ready-for-agent | blocked | cancelled
+Evidence:
 
-- <file:line / 提交 / 命令结果>
+- <file:line / commit / command output>
 
-票面改动：
+Description updates:
 
-- <改了哪段；没改写「无」>
+- <summary or None>
 
-人工卡点 / 解除条件：
+Human blocker / unblock criteria:
 
-- <blocked 时必填；其他写「无」>
+- <required when blocked; otherwise None>
 
-旁注：
+Side notes:
 
-- <顺带发现、不属于本票的问题；没有写「无」>
+- <out-of-scope observations or None>
 ```
 
 ```sh
 multica issue comment add <ID> --content-file "$RUN/<ID>-triage.md"
 ```
 
-### 2.6 落地
+### 2.6 Apply Labels & Status
 
 ```sh
 READY=$(multica label list --output json | jq -r '.[] | select(.name=="ready-for-agent") | .id')
@@ -149,20 +106,18 @@ READY=$(multica label list --output json | jq -r '.[] | select(.name=="ready-for
 multica issue label add <ID> "$READY"
 multica issue status <ID> todo --no-start
 
-# blocked：先摘掉放行标签，再改状态
+# blocked (remove ready-for-agent first if present)
 if multica issue label list <ID> --output json | jq -e '.[] | select(.name=="ready-for-agent")' >/dev/null; then
   multica issue label remove <ID> "$READY"
 fi
 multica issue status <ID> blocked --no-start
 
-# cancelled
+# cancelled / duplicate
 multica issue status <ID> cancelled --no-start
-
-# 重复票
-multica issue status <ID> cancelled --duplicate-of <原票>
+multica issue status <ID> cancelled --duplicate-of <original-id>
 ```
 
-### 2.7 只读复核
+### 2.7 Read-Only Verification
 
 ```sh
 node tooling/ticket/cli.mjs show <ID> \
@@ -171,33 +126,12 @@ multica issue comment list <ID> --output json --compact \
   | jq -r 'sort_by(.created_at) | last | .content' | head -5
 ```
 
-状态、标签与判定一致，最新评论以 `## Triage` 开头，才把结果追加到 `$RUN/results.txt`（一行：`<ID>\t<判定>\t<一句理由>`）。不一致就补齐后重查。
+Append verified rows to `$RUN/results.txt` (`<ID>\t<verdict>\t<one-line reason>`).
 
-**完成**：`results.txt` 覆盖 `queue.txt` 的每张票；`ready-for-agent` 票不再出现在第 1 步的未放行查询里；`blocked` 票都有解除条件。
+## 3. Summarize
 
-## 3. 汇总
+Deliver counts per category, execution order/parallel groups for `ready-for-agent`, unblock owners/conditions for `blocked`, resolution links for `cancelled`, side-note recommendations, and any unverified scope.
 
-给用户：
+## Self-Verification Guardrail
 
-- 三类各几张；ready-for-agent 逐张写开工顺序或可并行组。
-- blocked 逐张写人工卡点、谁来做、解除条件。
-- cancelled 写已实现提交、重复的原票或否决它的 ADR。
-- 旁注汇总成表，每条给「建新票 / 改已有票 / 不处理」建议；用户点头后再开票。
-- 未验证项：没有设备、凭据或外部服务时，写明分诊只基于代码和现有证据。
-
-## 工作流自身验证
-
-开发和验证本 skill 时只读 tracker：
-
-- 允许 `node tooling/ticket/cli.mjs show`、`multica issue get/list/children/comment list`、`jq`、`git grep`、`git log`、`pnpm check`。
-- **禁止**对任何真实票执行 `create`、`update`、`comment add`、`label add/remove`、`status`。
-- 用只读 JSON 快照或临时 fixture 校验队列查询和判定逻辑；写操作在开发阶段标为未实测。
-- 只有用户明确要求分诊某批票时，才按第 2 步改这些票。
-
-## 失败诊断
-
-- 队列为空但用户说有待定票：先查 `--status` 是否用错，再查项目 ID；当前工作区新票通常已带 `ready-for-agent`。
-- `label add` 找不到标签：命令要标签 UUID，不是名字；用 `multica label list --output json` 取。
-- `status` 参数报未知状态：它要 key，不是显示名；用 [Multica 约定](../../../docs/agents/multica.md) 的状态表。
-- 评论没有出现：检查 `--content-file` 路径是否在当前目录内，文件是否为空。
-- 判定为 ready 但依赖未完成：回到 2.2 核对「阻塞于」，改成 `blocked` 或把上游写进正文。
+While editing or testing this skill, run read-only commands and fixtures only—never mutate live Multica tickets unless explicitly asked to triage a batch.

@@ -1,11 +1,11 @@
-// 流水线状态文件：<git common dir>/ticket-pipeline/<PARENT>.json，所有 worktree 共用，是编排的唯一事实源。
+// Pipeline state file: `<git common dir>/ticket-pipeline/<PARENT>.json`, shared across all worktrees.
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { commonDir, headSha } from "../git.mjs";
 import { reconcile } from "./pipeline.mjs";
 
-/** 状态文件缺失或 set 参数不合法：调用方按用法错处理。 */
+/** Missing state file or invalid `set` arguments: treated as usage error by the CLI. */
 export class StateError extends Error {}
 
 export function stateFile(cwd, parent) {
@@ -18,7 +18,8 @@ export function hasState(cwd, parent) {
 
 export function loadState(cwd, parent) {
   const file = stateFile(cwd, parent);
-  if (!existsSync(file)) throw new StateError(`没有状态文件 ${file}；先跑 pipeline plan`);
+  if (!existsSync(file))
+    throw new StateError(`Missing state file ${file}; run pipeline plan first`);
   return JSON.parse(readFileSync(file, "utf8"));
 }
 
@@ -33,7 +34,7 @@ export function removeState(cwd, parent) {
   rmSync(stateFile(cwd, parent), { force: true });
 }
 
-/** 用 tracker 子票刷新状态；首次规划时以当前 HEAD 为 base。 */
+/** Refreshes local state from tracker child tickets; records current HEAD as base on first plan. */
 export function refreshState(cwd, tracker, parent, resolved = []) {
   const previous = hasState(cwd, parent) ? loadState(cwd, parent) : null;
   const state = reconcile(previous, tracker.children(parent), {
