@@ -526,11 +526,16 @@ export class CanvasStage {
     const area = { ...this.#size, dpr, stackRows };
     // Measure viewport position inside its card and cell origin using the previous layout pass (only relative offsets matter, independent of the card positions written below).
     if (measure) for (const entry of this.#panes.values()) this.#measure(entry);
+    const floors = stackRows ? this.#paneFloors() : undefined;
     const placements: SurfacePane[] = [];
     for (const [key, tab] of this.#tabs) {
       tab.geometry = layoutTab(
         { root: tab.root, expanded: tab.expanded, drafts: tab.drafts },
-        { ...area, gap: tab.gap },
+        {
+          ...area,
+          gap: tab.gap,
+          ...(floors && { paneFloor: (pane) => floors.get(key, pane) ?? MIN_PANE_PIXELS }),
+        },
       );
       for (const [pane, rect] of tab.geometry.panes) {
         const leaf = this.#leaves.get(key, pane);
@@ -538,6 +543,7 @@ export class CanvasStage {
       }
       for (const divider of tab.geometry.dividers) this.#placeDivider(key, divider);
     }
+    this.#fitContent();
     for (const [key, tab] of this.#tabs) {
       const geometry = tab.geometry;
       if (!geometry) continue;
@@ -585,6 +591,41 @@ export class CanvasStage {
       height: this.#size.height,
       panes: placements.length,
     };
+  }
+
+  /**
+   * Narrow screen floor of each terminal pane (SIGO-354): its card chrome around the viewport plus a viewport of two whole cells, as for divider
+   * drags. Read before any card position is written, so the layout pass still reads layout once.
+   */
+  #paneFloors(): TabTable<string, number> {
+    const floors = new TabTable<string, number>();
+    for (const entry of this.#panes.values()) {
+      const insets = this.#insets.insetsFor(
+        entry.insets,
+        paneChrome(this.#leaves.get(entry.tab, entry.pane) ?? null),
+      );
+      if (!insets) continue;
+      const viewport = minimumViewportSize(entry.viewport, true);
+      floors.set(
+        entry.tab,
+        entry.pane,
+        Math.max(MIN_PANE_PIXELS, Math.ceil(insets.top + insets.bottom + viewport)),
+      );
+    }
+    return floors;
+  }
+
+  /**
+   * Stacked panes that need more height than the stage has (narrow screen) stretch the stage to fit them, so the pane area scrolls the way the
+   * flex layout did instead of overlapping cards. It stays set while the panes fit too: clearing it then would shrink the stretched stage and
+   * stretch it again on the next relayout.
+   */
+  #fitContent() {
+    let needed = 0;
+    for (const tab of this.#tabs.values())
+      if (tab.presented && tab.geometry) needed = Math.max(needed, tab.geometry.minHeight);
+    const minHeight = needed > 0 ? `${needed}px` : "";
+    if (this.#element.style.minHeight !== minHeight) this.#element.style.minHeight = minHeight;
   }
 
   /**
@@ -704,6 +745,7 @@ export class CanvasStage {
     for (const image of this.#chrome.values()) image.dispose();
     this.#chrome.clear();
     delete this.#element.dataset.canvasChrome;
+    this.#element.style.minHeight = "";
     for (const pane of this.#panes.values()) {
       pane.observer.disconnect();
       pane.shifts.disconnect();

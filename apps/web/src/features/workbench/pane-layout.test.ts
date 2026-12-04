@@ -89,6 +89,51 @@ describe("布局引擎：按布局树算窗格卡片与分隔线的几何（与�
     expect(geometry.dividers[0]?.vertical).toBe(true);
   });
 
+  it("narrow screen: stacked panes keep their floor and the layout grows past the area instead of overlapping", () => {
+    const root = row("r", [column("c", [block("a", 2), block("b")]), block("d"), block("e")]);
+    const floors: Record<string, number> = { a: 96, b: 96, d: 96, e: 130 };
+    const geometry = layoutTab(
+      { root },
+      {
+        width: 360,
+        height: 300,
+        gap: 6,
+        dpr: 1,
+        stackRows: true,
+        paneFloor: (pane) => floors[pane] ?? 0,
+      },
+    );
+    // Floors 96 + 96 + 96 + 130 plus three 6px dividers = 436 inside, 448 with the outer gaps.
+    expect(geometry.minHeight).toBe(448);
+    expect(geometry.panes.get("a")).toEqual({ x: 6, y: 6, width: 348, height: 96 });
+    expect(geometry.panes.get("b")).toEqual({ x: 6, y: 108, width: 348, height: 96 });
+    expect(geometry.panes.get("d")).toEqual({ x: 6, y: 210, width: 348, height: 96 });
+    expect(geometry.panes.get("e")).toEqual({ x: 6, y: 312, width: 348, height: 130 });
+    const boxes = [...geometry.panes.values()].toSorted((first, second) => first.y - second.y);
+    boxes.slice(1).forEach((box, index) => {
+      const above = boxes[index]!;
+      expect(box.y).toBeGreaterThanOrEqual(above.y + above.height);
+    });
+  });
+
+  it("narrow screen with room to spare: weights share the area, and a pane below its floor keeps the floor", () => {
+    const geometry = layoutTab(
+      { root: row("r", [block("a", 1), block("b", 9)]) },
+      { width: 312, height: 412, gap: 6, dpr: 1, stackRows: true, paneFloor: () => 96 },
+    );
+    // 394 to share: a's weighted 39.4 is under its floor, so it keeps 96 and b takes the remaining 298.
+    expect(geometry.panes.get("a")).toEqual({ x: 6, y: 6, width: 300, height: 96 });
+    expect(geometry.panes.get("b")).toEqual({ x: 6, y: 108, width: 300, height: 298 });
+    expect(geometry.minHeight).toBe(210);
+    // Wide layouts ignore floors and report no minimum height.
+    const wide = layoutTab(
+      { root: row("r", [block("a", 1), block("b", 9)]) },
+      { width: 312, height: 412, gap: 6, dpr: 1, paneFloor: () => 96 },
+    );
+    expect(wide.minHeight).toBe(0);
+    expect(wide.panes.get("a")?.width).toBeCloseTo(29.4, 0);
+  });
+
   it("放大一个窗格时只有它，铺满；其余窗格与分隔线不出现", () => {
     const geometry = layoutTab(
       { root: row("r", [block("a"), block("b")]), expanded: "b" },

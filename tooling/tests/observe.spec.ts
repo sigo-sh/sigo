@@ -2,11 +2,18 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { hostname } from "node:os";
 import { basename, join } from "node:path";
 
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test as base, type Locator, type Page } from "@playwright/test";
 
 import { signInAs } from "./account-fixture.ts";
 import { installApiProbe, pageAccessSession } from "./api-probe.ts";
-import { captureScreen, coreRpc, layoutRpc, readProbe, startCore } from "./core-fixture.ts";
+import {
+  captureScreen,
+  cleanUp,
+  coreRpc,
+  layoutRpc,
+  readProbe,
+  startCore,
+} from "./core-fixture.ts";
 import { environmentRequest } from "./environment-client.ts";
 import {
   retryUntilRecovered,
@@ -33,6 +40,21 @@ async function openLocal(local: LocalEnvironment, page: Page, href = local.href)
   await local.signIn(page);
   await page.goto(href);
 }
+
+/**
+ * `defer` registers a cleanup step that runs in fixture teardown, newest first. Playwright still runs fixture teardown after a
+ * test times out, while a `finally` in a hung test body never runs, so Companion and core processes registered here cannot leak.
+ */
+const test = base.extend<{ defer: (step: () => unknown) => void }>({
+  // oxlint-disable-next-line no-empty-pattern -- Playwright reads fixture dependencies from the destructuring pattern.
+  defer: async ({}, use) => {
+    const steps: (() => unknown)[] = [];
+    await use((step) => {
+      steps.push(step);
+    });
+    await cleanUp(...steps.toReversed());
+  },
+});
 
 test.setTimeout(120_000);
 
@@ -883,310 +905,301 @@ test("两个浏览器共享空间：标签栏拆分、窗格菜单关闭，关�
 test("布局冲突重放有效修改，手机经窗格菜单独立展开并记住字号，刷新默认原字号", async ({
   page,
   browser,
+  defer,
 }) => {
   const root = mkdtempSync("/tmp/hb-layout-");
+  defer(() => rmSync(root, { recursive: true, force: true }));
   const phone = await browser.newPage({
     viewport: { width: 360, height: 800 },
   });
-  let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let local: LocalEnvironment | undefined;
-  try {
-    core = await startCore(join(root, basename(root)), "layout-probe");
-    const existingPane = {
-      id: "p-first",
-      type: "block",
-      content: { terminal: "t7", futureContent: ["keep"] },
-      size: { weight: 2, futureSize: true },
-      futurePane: 42,
-    };
-    const stalePane = {
-      id: "p-stale",
-      type: "block",
-      content: { terminal: "t99999" },
-    };
-    const futurePane = {
-      id: "p-future",
-      type: "future-pane",
-      content: ["keep"],
-    };
-    const existingTab = {
+  defer(() => phone.close());
+  const core = await startCore(join(root, basename(root)), "layout-probe");
+  defer(() => core.stop());
+  const existingPane = {
+    id: "p-first",
+    type: "block",
+    content: { terminal: "t7", futureContent: ["keep"] },
+    size: { weight: 2, futureSize: true },
+    futurePane: 42,
+  };
+  const stalePane = {
+    id: "p-stale",
+    type: "block",
+    content: { terminal: "t99999" },
+  };
+  const futurePane = {
+    id: "p-future",
+    type: "future-pane",
+    content: ["keep"],
+  };
+  const existingTab = {
+    id: "tb-first",
+    name: "Review",
+    futureTab: ["keep"],
+    root: {
+      type: "row",
       id: "tb-first",
-      name: "Review",
-      futureTab: ["keep"],
-      root: {
-        type: "row",
-        id: "tb-first",
-        children: [existingPane, stalePane, futurePane],
-        futureRoot: true,
-      },
-    };
-    const existingSpace = {
-      id: "sp-first",
-      name: "Engineering",
-      folder: "",
-      tabs: [existingTab],
-      futureSpace: true,
-    };
-    const value = {
-      spaces: [existingSpace],
-      futureLayout: { version: 2 },
-      ["__proto__"]: { keep: true },
-    };
-    expect((await layoutRpc(core.socketPath, "doc.set", { version: 0, value })).result).toEqual({
-      version: 1,
+      children: [existingPane, stalePane, futurePane],
+      futureRoot: true,
+    },
+  };
+  const existingSpace = {
+    id: "sp-first",
+    name: "Engineering",
+    folder: "",
+    tabs: [existingTab],
+    futureSpace: true,
+  };
+  const value = {
+    spaces: [existingSpace],
+    futureLayout: { version: 2 },
+    ["__proto__"]: { keep: true },
+  };
+  expect((await layoutRpc(core.socketPath, "doc.set", { version: 0, value })).result).toEqual({
+    version: 1,
+  });
+
+  const local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+  defer(() => local.dispose());
+  const desktopScreen = await captureScreen(page);
+  const phoneScreen = await captureScreen(phone);
+  const phoneProbe = await installApiProbe(phone);
+  // This test verifies layout and pane memory only: treat both windows as background/unobserved so neither takes control at its own size (ADR-0016);
+  // PTY keeps core's initial size and narrow panes scroll horizontally as expected.
+  for (const client of [page, phone])
+    await client.addInitScript(() => {
+      Document.prototype.hasFocus = () => false;
     });
-
-    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
-    const desktopScreen = await captureScreen(page);
-    const phoneScreen = await captureScreen(phone);
-    const phoneProbe = await installApiProbe(phone);
-    // This test verifies layout and pane memory only: treat both windows as background/unobserved so neither takes control at its own size (ADR-0016);
-    // PTY keeps core's initial size and narrow panes scroll horizontally as expected.
-    for (const client of [page, phone])
-      await client.addInitScript(() => {
-        Document.prototype.hasFocus = () => false;
-      });
-    await page.setViewportSize({ width: 1280, height: 900 });
-    for (const client of [page, phone]) {
-      await openLocal(local, client);
-      await expect(client.getByText("Terminal unavailable (t99999)")).toBeVisible();
-    }
-    const before = core.monitor ? await readProbe(core.monitor) : undefined;
-
-    // Pin the submission order of two devices on the same version rather than relying on overlapping requests: hold phone's edit on the page first.
-    // Both sides split the focused pane (the first pane p-first when none has been clicked).
-    const editPath = "/api/layout/edit";
-    const lastEdit = async () =>
-      (await phoneProbe.requests(editPath)).at(-1)?.body as { version: number } | undefined;
-    await phoneProbe.hold(editPath);
-    await paneMenu(panes(phone).first(), "Split down");
-    try {
-      await expect.poll(phoneProbe.held).toBe(1);
-      expect((await lastEdit())?.version).toBe(1);
-      await paneMenu(panes(page).first(), "Split right");
-      // Once desktop's edit is written to core (version 2), release phone: the held request must go out within the page's request timeout (10 s),
-      // without waiting for the new pane to render (with real core, new terminals enter the directory on the next refresh; after release both sides see 3 panes).
-      await expect
-        .poll(async () => (await layoutRpc(core!.socketPath, "doc.get")).result.version)
-        .toBe(2);
-    } finally {
-      await phoneProbe.release();
-    }
-    // Version 1 edit collides with version 2: page replays on the fresh snapshot and submits at version 2.
-    await expect.poll(async () => (await lastEdit())?.version, { timeout: 20_000 }).toBe(2);
-    for (const client of [page, phone])
-      await expect(client.getByRole("region", { name: "Terminal screen" })).toHaveCount(3, {
-        timeout: 10_000,
-      });
-    const afterConflict = (await layoutRpc(core.socketPath, "doc.get")).result;
-    // Two new panes each host a newly launched terminal (fixture numbers from t8 upward), not the existing t7.
-    const newTerminal = expect.stringMatching(/^t(?!7$)\d+$/);
-    // The held version-1 submission gets a direct conflict from the environment without launching a terminal, and launches only on replay: 2 total.
-    if (core.runs) expect(core.runs.map(({ argv }) => argv?.slice(1))).toEqual([["-l"], ["-l"]]);
-    expect(Object.hasOwn(afterConflict.value, "__proto__")).toBe(true);
-    expect(afterConflict.value["__proto__"]).toEqual({ keep: true });
-    expect(afterConflict).toMatchObject({
-      version: 3,
-      value: {
-        futureLayout: value.futureLayout,
-        spaces: [
-          {
-            ...existingSpace,
-            tabs: [
-              {
-                ...existingTab,
-                root: {
-                  ...existingTab.root,
-                  children: [
-                    {
-                      type: "row",
-                      children: [
-                        {
-                          type: "column",
-                          children: [existingPane, { content: { terminal: newTerminal } }],
-                        },
-                        { content: { terminal: newTerminal } },
-                      ],
-                    },
-                    stalePane,
-                    futurePane,
-                  ],
-                },
-              },
-            ],
-          },
-        ],
-      },
-    });
-
-    const desktopPanes = page.getByRole("region", { name: "Terminal screen" });
-    // Seeing 3 panes does not mean desktop has finished laying out replayed version 3: wait until the vertically stacked column appears
-    // (a pane below the first pane in the same column) and positions stop changing across two frames before recording the baseline.
-    await expect
-      .poll(async () => {
-        const boxes = await paneBoxes(desktopPanes);
-        return boxes.some((top) =>
-          boxes.some((below) => Math.abs(below.x - top.x) < 1 && below.y > top.y + 1),
-        );
-      })
-      .toBe(true);
-    await expect.poll(() => layoutSettled(page, desktopPanes)).toBe(true);
-    const left = await desktopPanes.first().boundingBox();
-    const right = await desktopPanes.last().boundingBox();
-    if (!left || !right) throw new Error("Both desktop panes should be visible.");
-    expect(right.x).toBeGreaterThan(left.x);
-
-    await expect(phone.getByRole("tab", { name: "Review" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    await paneMenu(panes(phone).first(), "Zoom pane");
-    const phoneOutput = phone.getByRole("region", { name: "Terminal screen" });
-    await expect(phoneOutput).toHaveCount(1);
-    if (core.writeOutput) {
-      const readPhone = () => phoneScreen(phoneOutput.locator("canvas"));
-      const readDesktop = () => desktopScreen(desktopPanes.first().locator("canvas"));
-      const lines = Array.from(
-        { length: 60 },
-        (_, index) => `HISTORY-${index.toString().padStart(2, "0")}`,
-      );
-      core.writeOutput("\x1b[2J\x1b[H" + lines.join("\r\n"));
-      await expect.poll(readPhone).toContain("HISTORY-59");
-      await phoneOutput.hover();
-      await phone.mouse.wheel(0, -2000);
-      await expect.poll(readPhone).toContain("HISTORY-00");
-      core.writeOutput("\r\nNEW-OUTPUT");
-      await expect.poll(readDesktop).toContain("NEW-OUTPUT");
-      expect(await readPhone()).toContain("HISTORY-00");
-    }
-    await setPaneFont(panes(phone).first(), "18 px");
-    // Narrow viewport preserves the configured font size and allows panning when content exceeds local viewport width.
-    await expect
-      .poll(() => phoneOutput.evaluate((output) => output.scrollWidth - output.clientWidth))
-      .toBeGreaterThan(0);
-    await paneMenu(panes(phone).first(), "Restore split");
-    await expect(phone.getByRole("region", { name: "Terminal screen" })).toHaveCount(3);
-    // Panes without a custom font size follow appearance.
-    expect(await paneFont(panes(phone).nth(1))).toMatch(/^Follow appearance/);
-    expect(await paneFont(panes(phone).first())).toBe("18 px");
-    expect(await paneFont(panes(page).first())).toMatch(/^Follow appearance/);
-    expect(await desktopPanes.first().boundingBox()).toEqual(left);
-    expect(await desktopPanes.last().boundingBox()).toEqual(right);
-    expect(await desktopPanes.first().evaluate((output) => output.scrollLeft)).toBe(0);
-
-    await phone.reload();
-    await expect(phone.getByRole("region", { name: "Terminal screen" })).toHaveCount(3, {
-      timeout: 20_000,
-    });
-    expect(await paneFont(panes(phone).first())).toBe("18 px");
-    await expect
-      .poll(() =>
-        phone
-          .getByRole("region", { name: "Terminal screen" })
-          .first()
-          .evaluate((output) => output.scrollLeft),
-      )
-      .toBe(0);
-
-    // Switching a customized pane back to "Follow appearance": changing appearance font size scales the pane canvas accordingly and persists across reload.
-    await setPaneFont(panes(phone).first(), "Follow appearance (14 px)");
-    expect(await paneFont(panes(phone).first())).toMatch(/^Follow appearance/);
-    const phoneCanvas = phone
-      .getByRole("region", { name: "Terminal screen" })
-      .first()
-      .locator("canvas");
-    const canvasWidth = () =>
-      phoneCanvas.evaluate((element) => Number.parseFloat(element.style.width));
-    await expect.poll(canvasWidth).toBeGreaterThan(0);
-    const following = await canvasWidth();
-    // phone is an isolated browser.newPage() context that cannot open a second same-origin tab: write storage and dispatch the storage event another window would get.
-    await phone.evaluate(() => {
-      const key = "sigo:appearance";
-      const newValue = JSON.stringify({ terminalFontSize: 20 });
-      localStorage.setItem(key, newValue);
-      window.dispatchEvent(
-        new StorageEvent("storage", { key, newValue, storageArea: localStorage }),
-      );
-    });
-    await expect.poll(canvasWidth).toBeGreaterThan(following * 1.2);
-    await phone.reload();
-    await expect(phone.getByRole("region", { name: "Terminal screen" })).toHaveCount(3, {
-      timeout: 20_000,
-    });
-    expect(await paneFont(panes(phone).first())).toMatch(/^Follow appearance/);
-    expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(3);
-    // Hold phone's split of the stale pane (click first to focus it) while desktop closes that pane via the pane menu: phone's edit becomes stale.
-    const stale = (device: Page) =>
-      panes(device).filter({ hasText: "Terminal unavailable (t99999)" });
-    await stale(phone).click();
-    await phoneProbe.hold(editPath);
-    await paneMenu(stale(phone), "Split down");
-    try {
-      await expect.poll(phoneProbe.held).toBe(1);
-      expect((await lastEdit())?.version).toBe(3);
-      await paneMenu(stale(page), "Close pane");
-      await expect(page.getByText("Terminal unavailable (t99999)")).toHaveCount(0);
-    } finally {
-      await phoneProbe.release();
-    }
-    // Environment detects the target pane is gone, reports failure, and opens no terminal.
-    await expect(
-      phone.getByText("The pane to split changed. Please try again.", { exact: true }),
-    ).toBeVisible();
-    await expect(phone.getByRole("region", { name: "Terminal screen" })).toHaveCount(3);
-    if (core.runs) expect(core.runs).toHaveLength(2);
-    expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(4);
-
-    // G2 tab operations write back to layout and sync to the other device: desktop double-clicks to rename and drags to reorder; mobile closes via context menu.
-    const current = (await layoutRpc(core.socketPath, "doc.get")).result;
-    const notes = {
-      id: "tb-notes",
-      name: "Notes",
-      root: { type: "row", id: "tb-notes", children: [{ ...stalePane, id: "p-notes" }] },
-    };
-    current.value.spaces[0].tabs.push(notes);
-    expect(
-      (await layoutRpc(core.socketPath, "doc.set", { version: 4, value: current.value })).result,
-    ).toEqual({ version: 5 });
-    const tabsOf = (device: Page) =>
-      device.getByRole("tablist", { name: "Engineering tabs" }).getByRole("tab");
-    for (const device of [page, phone])
-      await expect(tabsOf(device)).toHaveText(["Review", "Notes"], { timeout: 10_000 });
-    await expect(page.getByRole("tablist", { name: "Engineering tabs" })).toBeVisible();
-    await expect(tabsOf(page).first()).toHaveAttribute("data-status", "idle");
-    await tabsOf(page).filter({ hasText: "Review" }).dblclick();
-    await page.getByLabel("Tab name").fill("评审");
-    await page.getByLabel("Tab name").press("Enter");
-    await expect(tabsOf(phone)).toHaveText(["评审", "Notes"], { timeout: 10_000 });
-    await tabsOf(page)
-      .filter({ hasText: "Notes" })
-      .dragTo(tabsOf(page).filter({ hasText: "评审" }));
-    await expect(tabsOf(phone)).toHaveText(["Notes", "评审"], { timeout: 10_000 });
-    await tabsOf(phone).filter({ hasText: "评审" }).click({ button: "right" });
-    await phone.getByRole("menuitem", { name: "Close tab" }).click();
-    await expect(tabsOf(page)).toHaveText(["Notes"], { timeout: 10_000 });
-    const afterTabs = (await layoutRpc(core.socketPath, "doc.get")).result;
-    expect(afterTabs.version).toBe(8);
-    expect(afterTabs.value.spaces[0].tabs.map(({ id }: { id: string }) => id)).toEqual([
-      "tb-notes",
-    ]);
-    expect(afterTabs.value.futureLayout).toEqual(value.futureLayout);
-    // Cmd+W on Web is reserved for the browser to close the tab: omit that shortcut from the pane menu.
-    await panes(page).first().getByRole("button", { name: "Pane menu" }).click();
-    await expect(page.getByRole("menuitem", { name: "Close pane" })).toHaveText(
-      "Close pane (keep running)",
-    );
-    await page.keyboard.press("Escape");
-    if (core.monitor) expect(await readProbe(core.monitor)).toEqual(before);
-  } finally {
-    await phone.close();
-    await local?.dispose();
-    try {
-      await core?.stop();
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  for (const client of [page, phone]) {
+    await openLocal(local, client);
+    await expect(client.getByText("Terminal unavailable (t99999)")).toBeVisible();
   }
+  const before = core.monitor ? await readProbe(core.monitor) : undefined;
+
+  // Pin the submission order of two devices on the same version rather than relying on overlapping requests: hold phone's edit on the page first.
+  // Both sides split the focused pane (the first pane p-first when none has been clicked).
+  const editPath = "/api/layout/edit";
+  const lastEdit = async () =>
+    (await phoneProbe.requests(editPath)).at(-1)?.body as { version: number } | undefined;
+  await phoneProbe.hold(editPath);
+  await paneMenu(panes(phone).first(), "Split down");
+  try {
+    await expect.poll(phoneProbe.held).toBe(1);
+    expect((await lastEdit())?.version).toBe(1);
+    await paneMenu(panes(page).first(), "Split right");
+    // Once desktop's edit is written to core (version 2), release phone: the held request must go out within the page's request timeout (10 s),
+    // without waiting for the new pane to render (with real core, new terminals enter the directory on the next refresh; after release both sides see 3 panes).
+    await expect
+      .poll(async () => (await layoutRpc(core.socketPath, "doc.get")).result.version)
+      .toBe(2);
+  } finally {
+    await phoneProbe.release();
+  }
+  // Version 1 edit collides with version 2: page replays on the fresh snapshot and submits at version 2.
+  await expect.poll(async () => (await lastEdit())?.version, { timeout: 20_000 }).toBe(2);
+  for (const client of [page, phone])
+    await expect(client.getByRole("region", { name: "Terminal screen" })).toHaveCount(3, {
+      timeout: 10_000,
+    });
+  const afterConflict = (await layoutRpc(core.socketPath, "doc.get")).result;
+  // Two new panes each host a newly launched terminal (fixture numbers from t8 upward), not the existing t7.
+  const newTerminal = expect.stringMatching(/^t(?!7$)\d+$/);
+  // The held version-1 submission gets a direct conflict from the environment without launching a terminal, and launches only on replay: 2 total.
+  if (core.runs) expect(core.runs.map(({ argv }) => argv?.slice(1))).toEqual([["-l"], ["-l"]]);
+  expect(Object.hasOwn(afterConflict.value, "__proto__")).toBe(true);
+  expect(afterConflict.value["__proto__"]).toEqual({ keep: true });
+  expect(afterConflict).toMatchObject({
+    version: 3,
+    value: {
+      futureLayout: value.futureLayout,
+      spaces: [
+        {
+          ...existingSpace,
+          tabs: [
+            {
+              ...existingTab,
+              root: {
+                ...existingTab.root,
+                children: [
+                  {
+                    type: "row",
+                    children: [
+                      {
+                        type: "column",
+                        children: [existingPane, { content: { terminal: newTerminal } }],
+                      },
+                      { content: { terminal: newTerminal } },
+                    ],
+                  },
+                  stalePane,
+                  futurePane,
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    },
+  });
+
+  const desktopPanes = page.getByRole("region", { name: "Terminal screen" });
+  // Seeing 3 panes does not mean desktop has finished laying out replayed version 3: wait until the vertically stacked column appears
+  // (a pane below the first pane in the same column) and positions stop changing across two frames before recording the baseline.
+  await expect
+    .poll(async () => {
+      const boxes = await paneBoxes(desktopPanes);
+      return boxes.some((top) =>
+        boxes.some((below) => Math.abs(below.x - top.x) < 1 && below.y > top.y + 1),
+      );
+    })
+    .toBe(true);
+  await expect.poll(() => layoutSettled(page, desktopPanes)).toBe(true);
+  const left = await desktopPanes.first().boundingBox();
+  const right = await desktopPanes.last().boundingBox();
+  if (!left || !right) throw new Error("Both desktop panes should be visible.");
+  expect(right.x).toBeGreaterThan(left.x);
+
+  await expect(phone.getByRole("tab", { name: "Review" })).toHaveAttribute("aria-selected", "true");
+  await paneMenu(panes(phone).first(), "Zoom pane");
+  const phoneOutput = phone.getByRole("region", { name: "Terminal screen" });
+  await expect(phoneOutput).toHaveCount(1);
+  if (core.writeOutput) {
+    const readPhone = () => phoneScreen(phoneOutput.locator("canvas"));
+    const readDesktop = () => desktopScreen(desktopPanes.first().locator("canvas"));
+    const lines = Array.from(
+      { length: 60 },
+      (_, index) => `HISTORY-${index.toString().padStart(2, "0")}`,
+    );
+    core.writeOutput("\x1b[2J\x1b[H" + lines.join("\r\n"));
+    await expect.poll(readPhone).toContain("HISTORY-59");
+    await phoneOutput.hover();
+    await phone.mouse.wheel(0, -2000);
+    await expect.poll(readPhone).toContain("HISTORY-00");
+    core.writeOutput("\r\nNEW-OUTPUT");
+    await expect.poll(readDesktop).toContain("NEW-OUTPUT");
+    expect(await readPhone()).toContain("HISTORY-00");
+  }
+  // The phone stacks the sidebar above the panes, and its terminal rows follow the directory stream, which can trail the layout.
+  // A row arriving while the pane menu is open pushes the menu down under the pointer, so wait for both new terminals first.
+  const [column, split] = afterConflict.value.spaces[0].tabs[0].root.children[0].children;
+  for (const address of [column.children[1].content.terminal, split.content.terminal])
+    await expect(phone.locator(`[data-slot="sidebar-inbox"] a[href$="/${address}"]`)).toBeVisible();
+  await setPaneFont(panes(phone).first(), "18 px");
+  // Narrow viewport preserves the configured font size and allows panning when content exceeds local viewport width.
+  await expect
+    .poll(() => phoneOutput.evaluate((output) => output.scrollWidth - output.clientWidth))
+    .toBeGreaterThan(0);
+  await paneMenu(panes(phone).first(), "Restore split");
+  await expect(phone.getByRole("region", { name: "Terminal screen" })).toHaveCount(3);
+  // Panes without a custom font size follow appearance.
+  expect(await paneFont(panes(phone).nth(1))).toMatch(/^Follow appearance/);
+  expect(await paneFont(panes(phone).first())).toBe("18 px");
+  expect(await paneFont(panes(page).first())).toMatch(/^Follow appearance/);
+  expect(await desktopPanes.first().boundingBox()).toEqual(left);
+  expect(await desktopPanes.last().boundingBox()).toEqual(right);
+  expect(await desktopPanes.first().evaluate((output) => output.scrollLeft)).toBe(0);
+
+  await phone.reload();
+  await expect(phone.getByRole("region", { name: "Terminal screen" })).toHaveCount(3, {
+    timeout: 20_000,
+  });
+  expect(await paneFont(panes(phone).first())).toBe("18 px");
+  await expect
+    .poll(() =>
+      phone
+        .getByRole("region", { name: "Terminal screen" })
+        .first()
+        .evaluate((output) => output.scrollLeft),
+    )
+    .toBe(0);
+
+  // Switching a customized pane back to "Follow appearance": changing appearance font size scales the pane canvas accordingly and persists across reload.
+  await setPaneFont(panes(phone).first(), "Follow appearance (14 px)");
+  expect(await paneFont(panes(phone).first())).toMatch(/^Follow appearance/);
+  const phoneCanvas = phone
+    .getByRole("region", { name: "Terminal screen" })
+    .first()
+    .locator("canvas");
+  const canvasWidth = () =>
+    phoneCanvas.evaluate((element) => Number.parseFloat(element.style.width));
+  await expect.poll(canvasWidth).toBeGreaterThan(0);
+  const following = await canvasWidth();
+  // phone is an isolated browser.newPage() context that cannot open a second same-origin tab: write storage and dispatch the storage event another window would get.
+  await phone.evaluate(() => {
+    const key = "sigo:appearance";
+    const newValue = JSON.stringify({ terminalFontSize: 20 });
+    localStorage.setItem(key, newValue);
+    window.dispatchEvent(new StorageEvent("storage", { key, newValue, storageArea: localStorage }));
+  });
+  await expect.poll(canvasWidth).toBeGreaterThan(following * 1.2);
+  await phone.reload();
+  await expect(phone.getByRole("region", { name: "Terminal screen" })).toHaveCount(3, {
+    timeout: 20_000,
+  });
+  expect(await paneFont(panes(phone).first())).toMatch(/^Follow appearance/);
+  expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(3);
+  // Hold phone's split of the stale pane (click first to focus it) while desktop closes that pane via the pane menu: phone's edit becomes stale.
+  const stale = (device: Page) =>
+    panes(device).filter({ hasText: "Terminal unavailable (t99999)" });
+  await stale(phone).click();
+  await phoneProbe.hold(editPath);
+  await paneMenu(stale(phone), "Split down");
+  try {
+    await expect.poll(phoneProbe.held).toBe(1);
+    expect((await lastEdit())?.version).toBe(3);
+    await paneMenu(stale(page), "Close pane");
+    await expect(page.getByText("Terminal unavailable (t99999)")).toHaveCount(0);
+  } finally {
+    await phoneProbe.release();
+  }
+  // Environment detects the target pane is gone, reports failure, and opens no terminal.
+  await expect(
+    phone.getByText("The pane to split changed. Please try again.", { exact: true }),
+  ).toBeVisible();
+  await expect(phone.getByRole("region", { name: "Terminal screen" })).toHaveCount(3);
+  if (core.runs) expect(core.runs).toHaveLength(2);
+  expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(4);
+
+  // G2 tab operations write back to layout and sync to the other device: desktop double-clicks to rename and drags to reorder; mobile closes via context menu.
+  const current = (await layoutRpc(core.socketPath, "doc.get")).result;
+  const notes = {
+    id: "tb-notes",
+    name: "Notes",
+    root: { type: "row", id: "tb-notes", children: [{ ...stalePane, id: "p-notes" }] },
+  };
+  current.value.spaces[0].tabs.push(notes);
+  expect(
+    (await layoutRpc(core.socketPath, "doc.set", { version: 4, value: current.value })).result,
+  ).toEqual({ version: 5 });
+  const tabsOf = (device: Page) =>
+    device.getByRole("tablist", { name: "Engineering tabs" }).getByRole("tab");
+  for (const device of [page, phone])
+    await expect(tabsOf(device)).toHaveText(["Review", "Notes"], { timeout: 10_000 });
+  await expect(page.getByRole("tablist", { name: "Engineering tabs" })).toBeVisible();
+  await expect(tabsOf(page).first()).toHaveAttribute("data-status", "idle");
+  await tabsOf(page).filter({ hasText: "Review" }).dblclick();
+  await page.getByLabel("Tab name").fill("评审");
+  await page.getByLabel("Tab name").press("Enter");
+  await expect(tabsOf(phone)).toHaveText(["评审", "Notes"], { timeout: 10_000 });
+  await tabsOf(page)
+    .filter({ hasText: "Notes" })
+    .dragTo(tabsOf(page).filter({ hasText: "评审" }));
+  await expect(tabsOf(phone)).toHaveText(["Notes", "评审"], { timeout: 10_000 });
+  await tabsOf(phone).filter({ hasText: "评审" }).click({ button: "right" });
+  await phone.getByRole("menuitem", { name: "Close tab" }).click();
+  await expect(tabsOf(page)).toHaveText(["Notes"], { timeout: 10_000 });
+  const afterTabs = (await layoutRpc(core.socketPath, "doc.get")).result;
+  expect(afterTabs.version).toBe(8);
+  expect(afterTabs.value.spaces[0].tabs.map(({ id }: { id: string }) => id)).toEqual(["tb-notes"]);
+  expect(afterTabs.value.futureLayout).toEqual(value.futureLayout);
+  // Cmd+W on Web is reserved for the browser to close the tab: omit that shortcut from the pane menu.
+  await panes(page).first().getByRole("button", { name: "Pane menu" }).click();
+  await expect(page.getByRole("menuitem", { name: "Close pane" })).toHaveText(
+    "Close pane (keep running)",
+  );
+  await page.keyboard.press("Escape");
+  if (core.monitor) expect(await readProbe(core.monitor)).toEqual(before);
 });
 
 test("账号用户经中继打开电脑：代签凭据接入、观察接管、断线恢复并失去被撤销的访问", async ({

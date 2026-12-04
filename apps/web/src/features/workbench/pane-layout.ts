@@ -1,8 +1,9 @@
 // Layout engine (ADR-0028, SIGO-286): computes pane card and divider geometry for a tab from the
 // layout tree on the client, React-free. Matches the previous flex layout: outer padding of gap; row /
 // column children split main-axis space minus dividers by weight (defaulting to 1), with dividers
-// occupying gap; on narrow screens rows stack vertically (matching styles.css max-width: 680px);
-// when a pane is zoomed, only that pane fills the area. All edges snap to the device pixel grid so
+// occupying gap; on narrow screens rows stack vertically (matching styles.css max-width: 680px) and
+// every stacked pane keeps its floor height, growing the layout past the area (which then scrolls) instead
+// of squeezing cards below their header and toolbars; when a pane is zoomed, only that pane fills the area. All edges snap to the device pixel grid so
 // DOM cards and canvas pane rects use the exact same coordinates and align pixel-for-pixel in the same frame.
 import type { LayoutNode } from "@sigo/layout/contract";
 
@@ -30,6 +31,8 @@ export interface DividerGeometry {
 export interface TabGeometry {
   readonly panes: ReadonlyMap<string, Rect>;
   readonly dividers: readonly DividerGeometry[];
+  /** Height the stacked panes need with their floors, outer gaps included (0 unless rows stack on a narrow screen). */
+  readonly minHeight: number;
 }
 
 /** Draft weights during a drag: valid only while the split's layout weights remain equal to `base` (invalidated once persisted weights arrive). */
@@ -53,6 +56,8 @@ export interface LayoutArea {
   readonly dpr: number;
   /** Narrow screen: stack rows vertically too. */
   readonly stackRows?: boolean | undefined;
+  /** Narrow screen: smallest height a stacked pane may get (its header, toolbars, and a minimal viewport). */
+  readonly paneFloor?: ((pane: string) => number) | undefined;
 }
 
 export function layoutTab(input: TabLayoutInput, area: LayoutArea): TabGeometry {
@@ -60,13 +65,30 @@ export function layoutTab(input: TabLayoutInput, area: LayoutArea): TabGeometry 
   const dividers: DividerGeometry[] = [];
   const snap = (value: number) => Math.round(value * area.dpr) / area.dpr;
   const { gap } = area;
+  const expanded = input.expanded ? findNode(input.root, input.expanded) : undefined;
+  const floor = area.stackRows ? area.paneFloor : undefined;
+  /** Floor height of a subtree when stacked: leaves keep their floor; every split stacks on a narrow screen. */
+  const floors = new Map<LayoutNode, number>();
+  function floorOf(node: LayoutNode): number {
+    if (!floor) return 0;
+    const known = floors.get(node);
+    if (known !== undefined) return known;
+    const children = node.children ?? [];
+    const value =
+      (node.type !== "row" && node.type !== "column") || !children.length
+        ? floor(node.id)
+        : children.reduce((sum, child) => sum + floorOf(child), gap * (children.length - 1));
+    floors.set(node, value);
+    return value;
+  }
+  const stacked = floorOf(expanded ?? input.root);
+  const minHeight = floor ? stacked + 2 * gap : 0;
   const inner = {
     x: gap,
     y: gap,
     width: Math.max(0, area.width - 2 * gap),
-    height: Math.max(0, area.height - 2 * gap),
+    height: Math.max(0, area.height - 2 * gap, stacked),
   };
-  const expanded = input.expanded ? findNode(input.root, input.expanded) : undefined;
 
   function place(node: LayoutNode, x0: number, y0: number, x1: number, y1: number) {
     const children = node.children ?? [];
@@ -78,13 +100,13 @@ export function layoutTab(input: TabLayoutInput, area: LayoutArea): TabGeometry 
     const start = vertical ? y0 : x0;
     const length = Math.max(0, (vertical ? y1 : x1) - start);
     const weights = weightsOf(node, input.drafts?.get(node.id));
-    const total = weights.reduce((sum, weight) => sum + weight, 0);
     const free = Math.max(0, length - gap * (children.length - 1));
-    // Unrounded start/end for each child: accumulate by weight to avoid rounding drift across siblings.
+    const sizes = share(free, weights, vertical ? children.map(floorOf) : undefined);
+    // Unrounded start/end for each child: accumulate sizes to avoid rounding drift across siblings.
     let used = 0;
     const edges = children.map((_, index) => {
       const from = start + used + gap * index;
-      used += total > 0 ? (free * (weights[index] ?? 1)) / total : 0;
+      used += sizes[index] ?? 0;
       return [snap(from), snap(start + used + gap * index)] as const;
     });
     children.forEach((child, index) => {
@@ -108,7 +130,32 @@ export function layoutTab(input: TabLayoutInput, area: LayoutArea): TabGeometry 
   const y1 = snap(inner.y + inner.height);
   if (expanded) panes.set(expanded.id, rect(inner.x, inner.y, x1, y1));
   else place(input.root, inner.x, inner.y, x1, y1);
-  return { panes, dividers };
+  return { panes, dividers, minHeight };
+}
+
+/**
+ * Split `free` main-axis pixels by weight. With `floors`, a child whose weighted share falls below its floor keeps
+ * the floor and the rest is shared by weight among the others (callers make `free` cover the floors' sum).
+ */
+function share(free: number, weights: readonly number[], floors?: readonly number[]): number[] {
+  const fixed = new Map<number, number>();
+  for (;;) {
+    let left = free;
+    let total = 0;
+    weights.forEach((weight, index) => {
+      const held = fixed.get(index);
+      if (held === undefined) total += weight;
+      else left -= held;
+    });
+    const sizes = weights.map(
+      (weight, index) => fixed.get(index) ?? (total > 0 ? (Math.max(0, left) * weight) / total : 0),
+    );
+    const short = floors
+      ? sizes.findIndex((size, index) => !fixed.has(index) && size < (floors[index] ?? 0))
+      : -1;
+    if (short < 0) return sizes;
+    fixed.set(short, floors?.[short] ?? 0);
+  }
 }
 
 /** Main-axis lower bounds for both subtrees flanking a divider when resizing starts. */
