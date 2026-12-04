@@ -4,6 +4,8 @@
 export const CELL_WORDS = 4;
 /** 每行附加区（多码位字素、超链接）的 u32 数。 */
 export const EXTRA_WORDS = 256;
+/** 行附加区头部 word 低 30 位：有效载荷的 u32 数量（高 2 位为 truncated 与 wrapped 标志）。 */
+export const EXTRA_USED_MASK = 0x3fff_ffff;
 
 /** wasm 侧 info 数组的槽位。 */
 export const INFO = {
@@ -122,7 +124,7 @@ const decoder = new TextDecoder();
 /** 解一行的附加区。`extras` 从该行附加区起点开始（至少 EXTRA_WORDS 个 u32）。 */
 export function decodeExtras(extras: Uint32Array, offset = 0): RowExtras {
   const head = extras[offset] ?? 0;
-  const used = Math.min(head & 0x3fff_ffff, EXTRA_WORDS - 1);
+  const used = Math.min(head & EXTRA_USED_MASK, EXTRA_WORDS - 1);
   const graphemes = new Map<number, number[]>();
   const links: RowLink[] = [];
   let at = offset + 1;

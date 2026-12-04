@@ -252,7 +252,9 @@ export class TerminalEngine {
         continue;
       }
       if (parts.length > 1) {
-        const bytes = new Uint8Array(parts.reduce((total, part) => total + part.bytes.byteLength, 0));
+        const bytes = new Uint8Array(
+          parts.reduce((total, part) => total + part.bytes.byteLength, 0),
+        );
         let offset = 0;
         for (const part of parts) {
           bytes.set(part.bytes, offset);

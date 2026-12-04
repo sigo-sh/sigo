@@ -78,6 +78,7 @@ export function startVtWorker(scope: WorkerScope): void {
   }
 
   function checkMemory(): boolean {
+    if (stopped) return true;
     if (!runtime || runtime.memoryBytes <= memoryLimit) return false;
     stopped = true;
     post({ t: "overflow", memoryBytes: runtime.memoryBytes });
@@ -86,10 +87,13 @@ export function startVtWorker(scope: WorkerScope): void {
 
   function scheduleDeferred(due: number) {
     if (deferred !== undefined || stopped) return;
-    deferred = setTimeout(() => {
-      deferred = undefined;
-      pump();
-    }, Math.max(0, due));
+    deferred = setTimeout(
+      () => {
+        deferred = undefined;
+        pump();
+      },
+      Math.max(0, due),
+    );
   }
 
   function publish(id: string, entry: Mounted, force = false, stampPublishTime = true) {
@@ -129,7 +133,10 @@ export function startVtWorker(scope: WorkerScope): void {
   /** 聚焦终端排空时或已过发布间隔时发布；非聚焦连续输出按间隔合并。 */
   function maybePublish(id: string, entry: Mounted, isPriority: boolean) {
     if (!entry.dirty) return;
-    if ((isPriority && entry.queued === 0) || performance.now() - entry.publishedAt >= PUBLISH_INTERVAL_MS)
+    if (
+      (isPriority && entry.queued === 0) ||
+      performance.now() - entry.publishedAt >= PUBLISH_INTERVAL_MS
+    )
       publish(id, entry);
   }
 
@@ -164,15 +171,15 @@ export function startVtWorker(scope: WorkerScope): void {
     }
 
     let pending = false;
-    for (const [id, entry] of priorityEntries) {
-      feed(entry, WRITE_SLICE_BYTES);
-      maybePublish(id, entry, true);
-      if (entry.queue.length > 0) pending = true;
-    }
-    for (const [id, entry] of smallEntries) {
-      feed(entry, WRITE_SLICE_BYTES);
-      maybePublish(id, entry, false);
-      if (entry.queue.length > 0) pending = true;
+    for (const [group, isPriority] of [
+      [priorityEntries, true],
+      [smallEntries, false],
+    ] as const) {
+      for (const [id, entry] of group) {
+        feed(entry, WRITE_SLICE_BYTES);
+        maybePublish(id, entry, isPriority);
+        if (entry.queue.length > 0) pending = true;
+      }
     }
 
     const soloBulk =
@@ -240,6 +247,7 @@ export function startVtWorker(scope: WorkerScope): void {
   }
 
   function handle(message: ToWorker) {
+    if (stopped) return;
     if (!runtime) {
       early.push(message);
       return;
@@ -355,7 +363,10 @@ export function startVtWorker(scope: WorkerScope): void {
         (created) => {
           runtime = created;
           post({ t: "ready" });
-          for (const queued of early.splice(0)) handle(queued);
+          for (const queued of early.splice(0)) {
+            if (stopped) break;
+            handle(queued);
+          }
         },
         (error: unknown) =>
           post({ t: "crash", reason: error instanceof Error ? error.message : String(error) }),

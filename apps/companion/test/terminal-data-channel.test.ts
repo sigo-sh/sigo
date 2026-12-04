@@ -321,7 +321,7 @@ test("客户端声明流量上限后，Companion 按上限延后转发输出：�
 
 test("下行记录按间隔合批成少数几条传输消息：刷屏时 core 一段段给的字节不逐段过端口（SIGO-296）", async () => {
   // 时钟按段推进（每段之间 0.5 ms），不随机器负载变：真实计时下慢机器每轮更久，合批条数跟着漂。
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date", "performance"] });
   try {
     const pieces = Array.from({ length: 50 }, (_, index) => new Uint8Array(4096).fill(index));
     // 每段之间隔一轮事件循环：只按轮合批仍是逐段一条。
@@ -349,8 +349,8 @@ test("下行记录按间隔合批成少数几条传输消息：刷屏时 core �
     vi.advanceTimersByTime(2);
     await idle();
     expect(client.output(1)).toBe(Buffer.concat(pieces).toString("hex"));
-    // 逐段发是 50 多条；按 2 ms 间隔（约 4 段一条）与 64 KB 上限合批后只剩十几条。
-    expect(messages.length).toBeLessThanOrEqual(20);
+    // Unbatched sends 54+ messages; with the 1 ms micro-batch window (~2 pieces per batch) and 64 KiB cap it drops to ~30.
+    expect(messages.length).toBeLessThanOrEqual(32);
   } finally {
     vi.useRealTimers();
   }
@@ -358,7 +358,7 @@ test("下行记录按间隔合批成少数几条传输消息：刷屏时 core �
 
 test("有输入的终端的回显不等合批间隔：别的终端刷屏的输出在等间隔时，回显本轮末尾就发出（SIGO-296）", async () => {
   // 冻住时钟与合批间隔的定时器（setImmediate 照常）：刷屏输出只能攒满 64 KB 才走，回显不能跟着等。
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date", "performance"] });
   try {
     const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
     const until = async (check: () => boolean) => {

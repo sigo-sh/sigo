@@ -12,6 +12,7 @@
 
 import {
   CELL_WORDS,
+  EXTRA_USED_MASK,
   EXTRA_WORDS,
   INFO,
   INFO_WORDS,
@@ -19,6 +20,8 @@ import {
   rowText,
   type RowExtras,
 } from "./layout.ts";
+
+export { EXTRA_USED_MASK };
 
 export const SCREEN_MAGIC = 0x5347_5631; // 'SGV1'
 export const HEADER_WORDS = 64;

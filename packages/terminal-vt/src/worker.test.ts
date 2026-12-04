@@ -195,4 +195,25 @@ describe.runIf(available)("解析 worker 调度与积压发布节制（SIGO-323�
       engine.dispose();
     }
   });
+
+  it("early 回放期间同步快路径触发内存溢出后立即中止，不执行后续写入也不重复上报 overflow", async () => {
+    const worker = createMemoryWorker();
+    // 在 init 完成前先入队 mount 与两条小包 write（都会进入 early 队列，init 后同步回放）。
+    worker.deliver({ t: "init", module, memoryLimitBytes: 1 });
+    worker.deliver({ t: "mount", id: "a", cols: 40, rows: 6, scrollback: 100 });
+    worker.deliver({ t: "write", id: "a", bytes: encoder.encode("FIRST") });
+    worker.deliver({ t: "write", id: "a", bytes: encoder.encode("SECOND") });
+
+    await expect.poll(() => worker.posted.some((m) => m.t === "overflow")).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    // 只上报一次 overflow，且第二条写入（SECOND）已被中止未发布到屏幕。
+    const overflows = worker.posted.filter((m) => m.t === "overflow");
+    expect(overflows).toHaveLength(1);
+    const buffer = worker.screens.get("a");
+    if (!buffer) throw new Error("未收到屏幕 SAB");
+    const screen = new ScreenReader(buffer);
+    screen.read();
+    expect(screen.lines()[0]).toBe("FIRST");
+  });
 });
