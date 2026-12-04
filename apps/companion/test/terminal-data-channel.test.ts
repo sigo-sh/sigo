@@ -319,28 +319,40 @@ test("客户端声明流量上限后，Companion 按上限延后转发输出：�
 });
 
 test("下行记录按间隔合批成少数几条传输消息：刷屏时 core 一段段给的字节不逐段过端口（SIGO-296）", async () => {
-  const pieces = Array.from({ length: 50 }, (_, index) => new Uint8Array(4096).fill(index));
-  // 每段之间隔一轮事件循环：只按轮合批仍是逐段一条。
-  const { channels } = fakeCore(
-    { t1: pieces },
-    undefined,
-    undefined,
-    () => new Promise((resolve) => setImmediate(resolve)),
-  );
-  const client = peer();
-  const messages: number[] = [];
-  const channel = channels.open(ownerAccess(), {
-    ...client.transport,
-    send(bytes: Uint8Array) {
-      messages.push(bytes.length);
-      return client.transport.send(bytes);
-    },
-  });
-  send(channel, { kind: "mount", mountId: 1, visible: true, reference: reference("t1") });
-  await expect.poll(() => client.output(1).length).toBe(50 * 4096 * 2);
-  expect(client.output(1)).toBe(Buffer.concat(pieces).toString("hex"));
-  // 逐段发是 50 多条；按 2 ms 间隔与 64 KB 上限合批后只剩十几条（200 KB 至少 4 条满的）。
-  expect(messages.length).toBeLessThanOrEqual(20);
+  // 时钟按段推进（每段之间 0.5 ms），不随机器负载变：真实计时下慢机器每轮更久，合批条数跟着漂。
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  try {
+    const pieces = Array.from({ length: 50 }, (_, index) => new Uint8Array(4096).fill(index));
+    // 每段之间隔一轮事件循环：只按轮合批仍是逐段一条。
+    const turn = () =>
+      new Promise<void>((resolve) =>
+        setImmediate(() => {
+          vi.advanceTimersByTime(0.5);
+          resolve();
+        }),
+      );
+    const { channels } = fakeCore({ t1: pieces }, undefined, undefined, turn);
+    const client = peer();
+    const messages: number[] = [];
+    const channel = channels.open(ownerAccess(), {
+      ...client.transport,
+      send(bytes: Uint8Array) {
+        messages.push(bytes.length);
+        return client.transport.send(bytes);
+      },
+    });
+    send(channel, { kind: "mount", mountId: 1, visible: true, reference: reference("t1") });
+    // core 每段推进一次时钟；这里只空转事件循环等它给完，再推过最后一个合批间隔。
+    const idle = () => new Promise<void>((resolve) => setImmediate(resolve));
+    for (let index = 0; index < 200; index += 1) await idle();
+    vi.advanceTimersByTime(2);
+    await idle();
+    expect(client.output(1)).toBe(Buffer.concat(pieces).toString("hex"));
+    // 逐段发是 50 多条；按 2 ms 间隔（约 4 段一条）与 64 KB 上限合批后只剩十几条。
+    expect(messages.length).toBeLessThanOrEqual(20);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("有输入的终端的回显不等合批间隔：别的终端刷屏的输出在等间隔时，回显本轮末尾就发出（SIGO-296）", async () => {
