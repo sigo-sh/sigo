@@ -9,6 +9,19 @@ env:
   SIGO_TERMINAL_VT_PREBUILT: "1"
 jobs:
   ci-ok:
+    # Single summary gate: green only when every job below succeeded.
+    if: always()
+    needs: [check, e2e, e2e-real-core, desktop, gallery-linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -e 'to_entries | map(select(.value.result != "success")) |
+            if length == 0 then true else (map("\(.key): \(.value.result)") | join(", ") | error) end'
+  check:
     runs-on: ubuntu-latest
     # First run compiles renderer wasm via cargo (a few minutes without cache).
     timeout-minutes: 20
@@ -34,7 +47,7 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium webkit
       - run: pnpm check
   e2e:
-    # Full Web E2E suite runs against protocol fixtures; real-core Web specs run locally via SIGO_TEST_HC.
+    # Full Web E2E suite against protocol fixtures; e2e-real-core reruns the Web project against an isolated core.
     # Desktop project runs serially in the desktop job below.
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -58,6 +71,49 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm build:test
       - run: pnpm exec playwright test --config tooling/tests/playwright.config.ts --project=web
+  e2e-real-core:
+    # Web project with SIGO_TEST_HC: real-core specs run, fixture-only specs skip themselves.
+    # Sharded by spec file to keep each runner under 15 minutes; the guard script fails the shard
+    # when any test still skips for a missing isolated core (SIGO-343).
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/sigo/wasm-bindgen
+          key: wasm-bindgen-${{ runner.os }}-${{ hashFiles('packages/terminal-renderer/Cargo.lock') }}
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm build:test
+      - uses: ./.github/actions/setup-herdr-core
+      - name: Run Web specs against the isolated core
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/sigo-real-core-web.json
+        run: |
+          pnpm test:e2e --project=web --forbid-only --reporter=line,json --shard=${{ matrix.shard }}/4
+          node tooling/check/real-core-skips.mjs "$PLAYWRIGHT_JSON_OUTPUT_FILE"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-real-core-results-${{ matrix.shard }}
+          path: |
+            test-results/
+            ${{ runner.temp }}/sigo-real-core-web.json
+          if-no-files-found: ignore
   desktop:
     # Desktop specs are skipped by default (require SIGO_TEST_DESKTOP=1 and a graphical session);
     # run under xvfb here so desktop assertions stay green on main.
@@ -91,19 +147,7 @@ jobs:
         env:
           SIGO_TEST_DESKTOP: "1"
       - name: Install isolated herdr-core for real PTY regressions
-        env:
-          HC_VERSION: "0.1.22"
-          HC_SHA256: 3054ec3992ce80c5715d721caa9dcefa6056721d15dc113f4750afce763ba5df
-        run: |
-          core_dir="$RUNNER_TEMP/sigo-test-core"
-          mkdir -p "$core_dir"
-          archive="$core_dir/herdr-core.tar.gz"
-          curl --fail --silent --show-error --location --retry 3 \
-            "https://releases.herdr.dev/core/$HC_VERSION/herdr-core-linux-x86_64.tar.gz" -o "$archive"
-          printf '%s  %s\n' "$HC_SHA256" "$archive" | sha256sum --check
-          tar -xzf "$archive" -C "$core_dir" herdr-core
-          test "$("$core_dir/herdr-core" --version)" = "hc $HC_VERSION"
-          printf 'SIGO_TEST_HC=%s/herdr-core\n' "$core_dir" >> "$GITHUB_ENV"
+        uses: ./.github/actions/setup-herdr-core
       - name: Verify local and trusted-relay web image paste
         run: |
           export PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/sigo-image-paste-web.json"
