@@ -182,39 +182,103 @@ test("transition 的时序键不写字面量，目标值和非字面量不拦", 
   assert.equal(motionLiteralScope(root, resolve(root, "apps/mobile/src/ui/tabs.tsx")), false);
 });
 
-test("UI 文案规则处于 expand 过渡期：纯英文与存量中文界面文案均放行", async () => {
-  const { default: plugin, uiCopyViolation } = await import("../oxlint-plugin-sigo.mjs");
+test("sigo/ui-copy enforces English-only UI copy across Web and Mobile (SIGO-337)", async () => {
+  const {
+    default: plugin,
+    uiCopyScope,
+    uiCopyViolation,
+  } = await import("../oxlint-plugin-sigo.mjs");
   const web = resolve(root, "apps/web/src/features/settings/settings-dialog.tsx");
-  const mobile = resolve(root, "apps/mobile/src/app/home.tsx");
+  const webUi = resolve(root, "apps/web/src/ui/status-badge.tsx");
+  const webTs = resolve(root, "apps/web/src/features/workbench/pane-status.ts");
+  const mobile = resolve(root, "apps/mobile/src/home-tabs.tsx");
+  const mobileUi = resolve(root, "apps/mobile/src/ui/primitives/status-badge/StatusBadge.tsx");
+  const fontWarmup = resolve(root, "apps/web/src/features/workbench/font-warmup.ts");
+  const webTest = resolve(root, "apps/web/src/features/workbench/terminal-clipboard.test.ts");
+  const mobileTest = resolve(root, "apps/mobile/src/inbox/inbox-view.test.ts");
+  const mobileGenerated = resolve(root, "apps/mobile/src/platform/theme/palette.generated.ts");
+  const outside = resolve(root, "contexts/notifications/src/contract.ts");
+
+  // Scope covers non-test Web & Mobile source files including ui/**.
+  for (const file of [web, webUi, webTs, mobile, mobileUi]) {
+    assert.equal(uiCopyScope(root, file), true, file);
+  }
+  // Scope excludes exempted font-warmup, tests, generated theme files, and non-UI packages.
+  for (const file of [fontWarmup, webTest, mobileTest, mobileGenerated, outside]) {
+    assert.equal(uiCopyScope(root, file), false, file);
+  }
+
+  // Pure English UI copy and non-CJK typographic symbols pass.
   for (const text of [
     "Sign out",
     "Retry",
     "All terminals",
     "Terminal output",
-    "退出这台电脑",
-    "Space 预览",
-    "Inbox",
+    "Needs you · 2 min",
+    "Reconnecting…",
     "claude · worktree",
     "relay.example.com",
-    "12 px",
+    "⌘J",
     "  ",
   ]) {
     assert.equal(uiCopyViolation(root, web, text), null, text);
+    assert.equal(uiCopyViolation(root, webUi, text), null, text);
     assert.equal(uiCopyViolation(root, mobile, text), null, text);
+    assert.equal(uiCopyViolation(root, mobileUi, text), null, text);
   }
+
+  // CJK ideographs and full-width punctuation are blocked in Web/Mobile source (including ui/**).
+  for (const text of ["退出这台电脑", "Space 预览", "刚刚", "电脑、手机", "（测试）"]) {
+    assert.ok(uiCopyViolation(root, web, text), `web should reject: ${text}`);
+    assert.ok(uiCopyViolation(root, webUi, text), `web ui should reject: ${text}`);
+    assert.ok(uiCopyViolation(root, webTs, text), `web ts should reject: ${text}`);
+    assert.ok(uiCopyViolation(root, mobile, text), `mobile should reject: ${text}`);
+    assert.ok(uiCopyViolation(root, mobileUi, text), `mobile ui should reject: ${text}`);
+  }
+
+  // Exempted font-warmup and test files are allowed to contain CJK strings.
+  assert.equal(uiCopyViolation(root, fontWarmup, "等你回复 · 刚刚 终端"), null);
+  assert.equal(uiCopyViolation(root, webTest, "中文剪贴板测试"), null);
+  assert.equal(uiCopyViolation(root, mobileTest, "刚刚"), null);
+  assert.equal(uiCopyViolation(root, outside, "有新提醒，打开应用查看。"), null);
+
+  // AST rule visitors: report CJK in JSXText, JSXAttribute, string Literal, and TemplateElement.
   const reported = [];
   const listeners = plugin.rules["ui-copy"].create({
     cwd: root,
     filename: web,
     report: (issue) => reported.push(issue),
   });
-  listeners.JSXText?.({
-    value: "Sign out",
-    parent: { openingElement: { name: { name: "button" } } },
-  });
+  listeners.JSXText?.({ value: "Sign out" });
   listeners.JSXAttribute?.({
     name: { name: "aria-label" },
     value: { type: "Literal", value: "All terminals" },
   });
-  assert.deepEqual(reported, []);
+  listeners.Literal?.({ type: "Literal", value: "Needs you" });
+  listeners.Literal?.({ type: "Literal", value: /中文/, regex: { pattern: "中文", flags: "" } });
+  listeners.TemplateElement?.({ value: { cooked: "Reconnecting in " } });
+  assert.equal(reported.length, 0, "English copy and RegExp literals should not be reported");
+
+  listeners.JSXText?.({ value: "退出登录" });
+  const attrLiteral = { type: "Literal", value: "全部终端" };
+  listeners.JSXAttribute?.({ name: { name: "aria-label" }, value: attrLiteral });
+  // Literal child of JSXAttribute must not double-report.
+  listeners.Literal?.({ ...attrLiteral, parent: { type: "JSXAttribute" } });
+  listeners.Literal?.({ type: "Literal", value: "电脑离线" });
+  listeners.TemplateElement?.({ value: { cooked: "刚刚输入" } });
+  assert.equal(
+    reported.length,
+    4,
+    "Should report once each for JSXText, JSXAttribute, Literal, TemplateElement",
+  );
+
+  // Exempted file produces no visitors and no reports.
+  const exemptReported = [];
+  const exemptListeners = plugin.rules["ui-copy"].create({
+    cwd: root,
+    filename: fontWarmup,
+    report: (issue) => exemptReported.push(issue),
+  });
+  assert.deepEqual(Object.keys(exemptListeners), []);
+  assert.deepEqual(exemptReported, []);
 });

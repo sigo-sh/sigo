@@ -105,7 +105,7 @@ function extractSafeError(error: unknown): {
 /** 仅保留脱敏后的结构化目标标识（socket 路径），阶段/错误码/重试次数/耗时交由客户端壳按结构化字段格式化展示。 */
 function formatSafeTargetDetail(sockets: readonly string[]): string {
   if (!sockets.length) return "";
-  const joined = sockets.join("、");
+  const joined = sockets.join(", ");
   return joined.length > 512 ? joined.slice(0, 512) : joined;
 }
 

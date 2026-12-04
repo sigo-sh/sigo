@@ -70,7 +70,7 @@
     "sigo/shell-visual-literal": "error",
     // motion 只经 apps/web/src/ui/motion 入口，transition 不写时序字面量（ADR-0010）。
     "sigo/motion": "error",
-    // Expand phase (ADR-0029 / SIGO-326): allow English and legacy Chinese UI copy during migration; inverted to English-only in the final contract stage.
+    // Contract phase (ADR-0029 / SIGO-337): forbid CJK characters in non-test Web/Mobile UI copy (font-warmup exempted in plugin).
     "sigo/ui-copy": "error",
     // 可机检的设计决策（docs/design/decisions 0008、0009、0023、0019），范围与豁免见 tooling/design-decision-rules.mjs。
     "sigo/blue-in-progress-only": "error",

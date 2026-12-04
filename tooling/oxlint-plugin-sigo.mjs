@@ -4,6 +4,8 @@
 // - shell-visual-literal：web/mobile 壳代码（组件库 ui/ 之外）不写字面色值和写死的字号；
 //   web 另不写 px 任意值类名和 px 样式值。范围见规则上方的 SHELL_SCOPES。
 // - motion：动效入口与 transition 字面量，逻辑在 motion-rule.mjs。
+// - ui-copy: forbid CJK characters in non-test Web and Mobile UI source files (ADR-0029 / SIGO-337),
+//   with explicit exemptions for font warmup and legitimate CJK/IME utility modules.
 // - blue-in-progress-only / no-unread-dot / no-dim-unfocused-pane / no-emoji-icon：可机检的设计决策
 //   0008、0009、0023、0019，逻辑在 design-decision-rules.mjs。
 import { relative, sep } from "node:path";
@@ -146,12 +148,30 @@ const shellVisualLiteralRule = {
 };
 
 /**
- * Expand phase (ADR-0029 / SIGO-326): allow English and legacy Chinese UI copy to coexist
- * across incremental English-migration PRs until the final contract stage locks this rule to
- * English-only (rejecting CJK outside explicit exemptions).
+ * Contract phase (ADR-0029 / SIGO-337): forbid CJK characters in non-test Web and Mobile UI
+ * source files (including `ui/**`), while exempting font warmup and legitimate CJK/IME utility
+ * modules. Comments and RegExp literals are never checked.
  */
-export function uiCopyViolation(_cwd, _filename, _text) {
-  return null;
+const UI_COPY_SCOPE = /^apps\/(?:web|mobile)\/src\/.*\.tsx?$/;
+const UI_COPY_EXCLUDED =
+  /(?:\.test\.|\.spec\.|\/test\/|\/testing\/|\.generated\.|^apps\/mobile\/src\/platform\/theme\/)/;
+const UI_COPY_EXEMPT_FILES = new Set(["apps/web/src/features/workbench/font-warmup.ts"]);
+const cjkCharacter = /[\u3400-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]/;
+
+/** Return whether `filename` is checked by `sigo/ui-copy`. */
+export function uiCopyScope(cwd, filename) {
+  const path = relative(cwd, filename).split(sep).join("/");
+  if (!UI_COPY_SCOPE.test(path)) return false;
+  if (UI_COPY_EXCLUDED.test(path)) return false;
+  return !UI_COPY_EXEMPT_FILES.has(path);
+}
+
+/** Return a violation message when UI copy contains CJK characters, or null when allowed. */
+export function uiCopyViolation(cwd, filename, text) {
+  if (typeof text !== "string" || text.length === 0) return null;
+  if (!uiCopyScope(cwd, filename)) return null;
+  if (!cjkCharacter.test(text)) return null;
+  return "Product UI copy must be in English (ADR-0029); do not introduce CJK characters in non-test Web/Mobile source files.";
 }
 
 const uiCopyRule = {
@@ -161,8 +181,25 @@ const uiCopyRule = {
       violation: "{{reason}}",
     },
   },
-  create() {
-    return {};
+  create(context) {
+    if (!uiCopyScope(context.cwd, context.filename)) return {};
+    function check(node, text) {
+      const reason = uiCopyViolation(context.cwd, context.filename, text);
+      if (reason) context.report({ node, messageId: "violation", data: { reason } });
+    }
+    return {
+      JSXText: (node) => check(node, node.value),
+      JSXAttribute(node) {
+        if (node.value?.type === "Literal" && !node.value.regex) {
+          check(node.value, node.value.value);
+        }
+      },
+      Literal(node) {
+        if (node.regex || node.parent?.type === "JSXAttribute") return;
+        check(node, node.value);
+      },
+      TemplateElement: (node) => check(node, node.value?.cooked),
+    };
   },
 };
 

@@ -157,4 +157,12 @@ describe("CoreLog 结构化诊断与敏感信息脱敏", () => {
       entries.some((entry) => entry.stage === "identity" && entry.code === "identity_changed"),
     ).toBe(true);
   });
+
+  test("formats multiple socket targets with an English comma separator", () => {
+    const log = new CoreLog(() => 1_700_000_000_000);
+    log.unreachable(["/tmp/core/a.sock", "/tmp/core/b.sock"], new Error("connect failed"));
+    const entries = log.entries();
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.detail).toBe("/tmp/core/a.sock, /tmp/core/b.sock");
+  });
 });
