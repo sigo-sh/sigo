@@ -61,6 +61,12 @@ async function* decodeBody(body: ReadableStream<Uint8Array>): AsyncGenerator<str
 
 interface RelayProjectionClient {
   readonly paths: string[];
+  /**
+   * The AccessSession this simulated device currently holds. `/api/connect` rotates it (the Companion drops the
+   * presented session, `apps/companion/src/device-api.ts` connect handler), so every later request from the same
+   * device must read it here instead of keeping the session it started with.
+   */
+  session(): string | null;
   readonly getState: () => {
     phase: "loading" | "ready" | "refused";
     transport: "connected" | "reconnecting" | "unauthorized";
@@ -73,11 +79,20 @@ interface RelayProjectionClient {
   dispose(): void;
 }
 
+interface RelayProjectionOptions {
+  /**
+   * Test seam: awaited before each post-stream revocation probe (`/api/connect`). Holding it until the Companion is
+   * back makes the probe reach a live Companion, so the reconnect deterministically rotates the session.
+   */
+  beforeProbe?: () => Promise<void>;
+}
+
 /** Simulate mobile client consuming `/api/environment/stream` over Relay E2E tunnel (matching mobile store protocol). */
 function startMobileRelayProjection(
   linked: LinkedEnvironment,
   device: TestDevice,
   initialSession: string,
+  options: RelayProjectionOptions = {},
 ): RelayProjectionClient {
   const { target } = linked;
   let session: string | null = initialSession;
@@ -117,6 +132,7 @@ function startMobileRelayProjection(
   }
 
   async function probeRevocation(): Promise<string | undefined> {
+    await options.beforeProbe?.();
     try {
       const proof = await proveDevice(target, device, "connect", session);
       const reply = await environmentRequest(target, "/api/connect", proof, session);
@@ -236,6 +252,7 @@ function startMobileRelayProjection(
 
   return {
     paths,
+    session: () => session,
     getState: () => state,
     start() {
       if (controller || state.phase === "refused") return;
@@ -288,7 +305,7 @@ interface RelayTerminal {
 async function openRelayTerminalToFirstFrame(
   target: EnvironmentTarget,
   device: TestDevice,
-  session: string,
+  session: string | null,
   reference: { environmentId: string; coreId: string; address: string },
 ): Promise<RelayTerminal> {
   const { status, channel } = await openDeviceRecords(target, device, session);
@@ -411,7 +428,13 @@ test("中继受信手机会话：快照与增量、前后台重连、环境传�
       address: probeAddress,
     };
     const probeBefore = await core.probe();
-    const firstObs = await openRelayTerminalToFirstFrame(linked.target, device, session, reference);
+    // The reconnect after the restart may have rotated the session (SIGO-347): open channels on the current one.
+    const firstObs = await openRelayTerminalToFirstFrame(
+      linked.target,
+      device,
+      client.session(),
+      reference,
+    );
     await takeAndSendThroughRelay(firstObs, "FIRST\r");
     await expect
       .poll(async () => (await core!.probe()).keys, { timeout: 10_000 })
@@ -426,7 +449,7 @@ test("中继受信手机会话：快照与增量、前后台重连、环境传�
     const secondObs = await openRelayTerminalToFirstFrame(
       linked.target,
       device,
-      session,
+      client.session(),
       reference,
     );
     await takeAndSendThroughRelay(secondObs, "RECOVERED\r");
@@ -458,11 +481,14 @@ test("中继受信手机会话：快照与增量、前后台重连、环境传�
     await new Promise((resolve) => setTimeout(resolve, 1_000));
     expect(client.paths.filter((p) => p === ENVIRONMENT_STREAM_PATH).length).toBe(callsAfterRevoke);
 
+    // Probe with the session the device held when it was revoked: the start session may already be rotated away,
+    // which would make these 401s pass without proving the revocation.
+    const revokedSession = client.session();
     const deniedChallenge = await environmentRequest(
       linked.target,
       "/api/challenge",
       { purpose: "directory" },
-      session,
+      revokedSession,
     );
     expect(deniedChallenge.status).toBe(401);
 
@@ -470,13 +496,81 @@ test("中继受信手机会话：快照与增量、前后台重连、环境传�
       linked.target,
       ENVIRONMENT_STREAM_PATH,
       {},
-      session,
+      revokedSession,
     );
     expect(deniedStream.status).toBe(401);
 
-    const deniedList = await environmentRequest(linked.target, "/api/terminals", {}, session);
+    const deniedList = await environmentRequest(
+      linked.target,
+      "/api/terminals",
+      {},
+      revokedSession,
+    );
     expect(deniedList.status).toBe(401);
   } finally {
+    await cleanUp(
+      () => client?.dispose(),
+      () => linked?.dispose(),
+      () => core?.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
+});
+
+// SIGO-347: when the stream ends on a Companion restart, the device's revocation probe calls `/api/connect`. If the
+// Companion is already back, connect issues a new session and drops the presented one, so a channel opened with the
+// session the device started with gets 401 `session_required`. Holding the probe until the restart completes pins that
+// ordering instead of leaving it to scheduling.
+test("Companion restart: the reconnect probe rotates the AccessSession, and terminal channels follow the current one", async ({
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  const root = mkdtempSync("/tmp/sigo-mobile-rotate-");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let linked: LinkedEnvironment | undefined;
+  let client: RelayProjectionClient | undefined;
+  let releaseProbe = () => {};
+
+  try {
+    core = await startCore(join(root, "core"), "rotate-probe", join(root, "core.sock"));
+    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
+    const device = await createDevice();
+    const session = await linked.trust(device, { name: "Mobile SIGO-347", kind: "phone" });
+    const probeHeld = new Promise<void>((resolve) => (releaseProbe = resolve));
+    client = startMobileRelayProjection(linked, device, session, { beforeProbe: () => probeHeld });
+    client.start();
+    await expect.poll(() => client?.getState().phase, { timeout: 15_000 }).toBe("ready");
+    const localCore = client.getState().projection?.directory.cores.find((c) => !c.machine);
+    const probeTerminal = localCore?.terminals.find((t) => t.name === "rotate-probe");
+    expect(probeTerminal).toBeDefined();
+
+    const recoveriesBefore = client.getState().recoveries;
+    await linked.restartCompanion();
+    releaseProbe();
+    await expect
+      .poll(() => client?.getState().recoveries ?? 0, { timeout: 20_000 })
+      .toBeGreaterThan(recoveriesBefore);
+
+    // The probe reached the restarted Companion: the device now holds a new session and the old one is gone.
+    const current = client.session();
+    expect(current).not.toBe(session);
+    const stale = await environmentRequest(
+      linked.target,
+      "/api/challenge",
+      { purpose: "observe" },
+      session,
+    );
+    expect(stale).toMatchObject({ status: 401, body: { error: "session_required" } });
+
+    const observed = await openRelayTerminalToFirstFrame(linked.target, device, current, {
+      environmentId: linked.target.environmentId,
+      coreId: localCore!.coreId,
+      address: probeTerminal!.address,
+    });
+    expect(observed.firstFrame.length).toBeGreaterThan(0);
+    observed.abort();
+  } finally {
+    releaseProbe();
     await cleanUp(
       () => client?.dispose(),
       () => linked?.dispose(),
@@ -536,7 +630,7 @@ test("中继受信手机会话：机器目标掉线与身份失配只隔离该�
     expect(findMachine(client.getState().projection, "machine-b")?.state).toBe("connected");
 
     // While alpha is unreachable, beta terminal continues observing, taking control, and delivering probe input via Relay.
-    const betaObs = await openRelayTerminalToFirstFrame(linked.target, device, session, {
+    const betaObs = await openRelayTerminalToFirstFrame(linked.target, device, client.session(), {
       environmentId: linked.target.environmentId,
       coreId: "machine-b",
       address: "t1",
@@ -555,7 +649,7 @@ test("中继受信手机会话：机器目标掉线与身份失配只隔离该�
       })
       .toBe("connected");
 
-    const alphaObs = await openRelayTerminalToFirstFrame(linked.target, device, session, {
+    const alphaObs = await openRelayTerminalToFirstFrame(linked.target, device, client.session(), {
       environmentId: linked.target.environmentId,
       coreId: "machine-a",
       address: "t1",
