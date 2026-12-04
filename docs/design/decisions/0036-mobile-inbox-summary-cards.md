@@ -14,7 +14,7 @@ The design guidelines require Mobile to follow the card style. The iOS / Android
 ## Decision
 
 - Each iOS / Android Inbox row becomes a summary card. Its fields match the desktop summary card ([0035](./0035-summary-card.md)): status, title, last line or question text, elapsed time, and worktree.
-- ~~Summary cards waiting on you carry reply keys `1`–`3`, `⏎`, `esc` directly and highlight no option; the question text sits just above the keys.~~ Replaced by [0057](./0057-mobile-inbox-cards-match-desktop.md): cards carry no keys, and replies happen in the detail view.
+- ~~Summary cards in Needs you state carry reply keys `1`–`3`, `⏎`, `esc` directly and highlight no option; the question text sits just above the keys.~~ Replaced by [0057](./0057-mobile-inbox-cards-match-desktop.md): cards carry no keys, and replies happen in the detail view.
 - The long press is kept and expands to show the last few lines of terminal output (the original quick-reply view).
 - The segmented control at the top of card details is `Terminal | Chat | Changes` (changes see [0038](./0038-changes-view.md)).
 
@@ -24,7 +24,7 @@ The question text and the keys sit on the same card, so a reply no longer takes 
 
 ## Superseded old decisions
 
-In [0013](./0013-quick-reply.md), "in Inbox, keys can only be sent by long-press": cards in Inbox that are waiting on you now carry keys directly, and the long press is used only to see the end of the terminal output. Expanded reply from lock-screen notifications is unchanged.
+In [0013](./0013-quick-reply.md), "in Inbox, keys can only be sent by long-press": cards in Inbox in Needs you state now carry keys directly, and the long press is used only to see the end of the terminal output. Expanded reply from lock-screen notifications is unchanged.
 
 ## Corresponding check rules
 

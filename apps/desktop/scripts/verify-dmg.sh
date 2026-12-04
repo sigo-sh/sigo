@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-dmg=${1:?请提供 DMG 路径}
+dmg=${1:?Please provide a DMG path}
 hdiutil verify "$dmg"
 if [[ "${SIGO_DESKTOP_SIGNED:-false}" == true ]]; then
   codesign --verify "$dmg"
@@ -26,9 +26,9 @@ hdiutil detach "$mount"
 attached=false
 
 lipo "$app/Contents/MacOS/Sigo" -verify_arch "$(uname -m)"
-# 不应再有解包的原生模块：终端 Host 已删除（ADR-0028）。
+# No unpacked native modules should remain: the terminal host was removed (ADR-0028).
 if [[ -e "$app/Contents/Resources/app.asar.unpacked" ]]; then
-  echo "DMG 里不应再有 app.asar.unpacked（原生模块）。" >&2
+  echo "DMG must not contain app.asar.unpacked (native modules)." >&2
   exit 1
 fi
 codesign --verify --deep --strict "$app"
@@ -39,4 +39,4 @@ fi
 
 SIGO_TEST_DESKTOP=1 SIGO_TEST_DESKTOP_EXECUTABLE="$app/Contents/MacOS/Sigo" \
   pnpm exec playwright test --config tooling/tests/playwright.config.ts --project=desktop \
-  tooling/tests/desktop-hosting.spec.ts -g '桌面协议直接托管产物'
+  tooling/tests/desktop-hosting.spec.ts -g 'desktop protocol serves built web assets directly'

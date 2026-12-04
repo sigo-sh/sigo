@@ -5,10 +5,13 @@ export function bindWasmExports<T extends { readonly memory: WebAssembly.Memory 
   raw: WebAssembly.Exports,
   functions: readonly (keyof T & string)[],
 ): T {
-  if (!(raw["memory"] instanceof WebAssembly.Memory)) throw new Error("wasm 缺少 memory 导出");
+  if (!(raw["memory"] instanceof WebAssembly.Memory))
+    throw new Error("wasm module is missing the memory export.");
   for (const name of functions)
     if (typeof raw[name] !== "function")
-      throw new Error(`wasm 缺少导出 ${name}（不是 Sigo 编的 libghostty-vt？）`);
+      throw new Error(
+        `wasm module is missing export ${name} (is this a Sigo build of libghostty-vt?).`,
+      );
   // 上面已逐个核对导出存在且为函数；wasm 导出没有运行时签名，只能在此处约定。
   return raw as unknown as T;
 }

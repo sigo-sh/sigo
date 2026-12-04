@@ -5,7 +5,7 @@ group: Spaces (decided 2026-12-03)
 date: 2026-12-03
 ---
 
-# 0048 Add a machine from the desktop
+# 0048 Add a remote machine from the desktop
 
 ## Background
 
@@ -13,7 +13,7 @@ date: 2026-12-03
 
 ## Decision
 
-- The entry is "Add machine…" in the sidebar's machine group header. Only the local owner sees it, on the local workbench. Trusted devices and phones have no such entry.
+- The entry is "Add remote machine…" in the sidebar's computer group header. Only the local owner sees it, on the local workbench. Trusted devices and phones have no such entry.
 - The dialog offers two methods: choose from the Host entries in `~/.ssh/config` (searchable), or type `user@host[:port]` by hand. There is also a "Name" field, which defaults to the hostname. The custom `--via` command is not exposed in the UI.
 - If the remote side has no hc installed or its version is too old, first state the install location and ask for confirmation, then "Install and add".
 - Connection progress shows in four steps: connect SSH, check hc, install, link core. On failure, the reason is one of three kinds (authentication, timeout, version), with "Retry" and "Copy command" (the equivalent `hc machine add` command).

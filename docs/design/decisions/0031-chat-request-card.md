@@ -13,7 +13,7 @@ Board [MainChat](../MainChat.dc.html): when the claude card switches to chat, it
 
 ## Decision
 
-**Request card**: when the terminal is blocked, a fixed amber card sits above the input box. It shows how long it has been waiting, the question text (`status.msg`), and "N more waiting on you ⌘J". Core does not provide an option list yet, so the card only offers the keys `1`–`3`, `⏎`, `esc`, highlights no option, and adds "Handle in terminal", which switches back to the terminal view (board `requestMode=keys`). Once core provides request options, switch to a full-row option button per option (`requestMode=options`), still without highlighting.
+**Request card**: when the terminal is blocked, a fixed amber card sits above the input box. It shows how long it has been waiting, the question text (`status.msg`), and "N more need you ⌘J". Core does not provide an option list yet, so the card only offers the keys `1`–`3`, `⏎`, `esc`, highlights no option, and adds "Handle in terminal", which switches back to the terminal view (board `requestMode=keys`). Once core provides request options, switch to a full-row option button per option (`requestMode=options`), still without highlighting.
 
 ## Rationale
 

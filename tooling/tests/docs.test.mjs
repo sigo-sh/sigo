@@ -8,24 +8,8 @@ import { test } from "vitest";
 
 const root = cwd();
 
-// 只检查仍在工作区的已跟踪 Markdown。删除尚未暂存时旧路径仍在索引里，按 `git diff --diff-filter=D`
-// 精确排除这一种；其它读不到的文件让测试报错，免得改名失配被静默跳过。也不纳入其他会话的未跟踪草稿。
-const trackedMarkdown = execFileSync("git", ["ls-files", "-z", "--", "*.md"], {
-  cwd: root,
-  encoding: "utf8",
-})
-  .split("\0")
-  .filter(Boolean);
-const deletedMarkdown = new Set(
-  execFileSync("git", ["diff", "--name-only", "--diff-filter=D", "-z", "--", "*.md"], {
-    cwd: root,
-    encoding: "utf8",
-  })
-    .split("\0")
-    .filter(Boolean),
-);
-const markdownFiles = trackedMarkdown.filter((file) => !deletedMarkdown.has(file));
-
+// Only inspect tracked files still present in the working tree. Unstaged deletions remain in the
+// index, so exclude them via `git diff --diff-filter=D` while letting genuinely unreadable files fail.
 const trackedFiles = execFileSync("git", ["ls-files", "-z"], {
   cwd: root,
   encoding: "utf8",
@@ -41,6 +25,7 @@ const deletedFiles = new Set(
     .filter(Boolean),
 );
 const activeTrackedFiles = trackedFiles.filter((file) => !deletedFiles.has(file));
+const markdownFiles = activeTrackedFiles.filter((file) => file.endsWith(".md"));
 
 const BINARY_EXTENSIONS = new Set([
   ".png",

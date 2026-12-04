@@ -10,14 +10,7 @@ import {
 
 import { relativeElapsed } from "../../ui/index.ts";
 
-/** Duration shown in "Waiting for reply · N min"; under one minute is "just now", >=1h uses hours. */
-export function waitedLabel(since: number | null, now: number): string {
-  const span = relativeElapsed(since, now);
-  if (!span) return "";
-  if (span.kind === "just-now") return "just now";
-  if (span.kind === "minutes") return `${span.count} min`;
-  return `${span.count} hr`;
-}
+export { waitedLabel } from "../../ui/index.ts";
 
 // 窗格标题栏和等你回复条（MainCards 画板，G3）的纯计算：窗格对应的 Inbox 条目、还有几个在等你、等了多久、
 // 谁在操作。数字口径与侧栏 Inbox 段的角标一致：「等你处理」的 Agent（含可见的子 Agent），静音和稍后提醒中的不算。
@@ -94,16 +87,17 @@ export function exitLabel(code: number | null, at: number | null, now: number): 
     .join(" · ");
 }
 
+/** Shared unreachable duration phrase: "just went unreachable" or "unreachable for N min/hr". */
+export function unreachableDurationLabel(since: number, now: number): string {
+  const span = relativeElapsed(since, now);
+  if (!span || span.kind === "just-now") return "just went unreachable";
+  if (span.kind === "minutes") return `unreachable for ${span.count} min`;
+  return `unreachable for ${span.count} hr`;
+}
+
 /** Unreachable bar: "vps-tokyo unreachable for 3 min · this is the view from before it went offline; the agent keeps running". */
 export function lostLabel(computer: string, since: number, now: number): string {
-  const span = relativeElapsed(since, now);
-  const lost =
-    !span || span.kind === "just-now"
-      ? "just went unreachable"
-      : span.kind === "minutes"
-        ? `unreachable for ${span.count} min`
-        : `unreachable for ${span.count} hr`;
-  return `${computer} ${lost} · this is the view from before it went offline; the agent keeps running`;
+  return `${computer} ${unreachableDurationLabel(since, now)} · this is the view from before it went offline; the agent keeps running`;
 }
 
 /** Takeover notice title: "<Device> just typed in this terminal". */

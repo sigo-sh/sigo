@@ -67,10 +67,10 @@ async function enterTerminalInput(page: Page) {
   await region.press("Enter");
 }
 
-test("Companion 单独退出：桌面标出 Companion 不可达且不调暗，离线期间暂停输入，重启后窗格重挂并恢复输入 @desktop", async () => {
+test("isolated Companion exit: desktop shows Companion unavailable without dimming, pauses input while offline, and remounts panes after restart @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
-    "需要可运行 Electron 的图形会话及真实隔离 core（SIGO_TEST_HC）。",
+    "Requires a graphical session able to run Electron and an isolated core (SIGO_TEST_HC).",
   );
   test.setTimeout(120_000);
   const root = mkdtempSync("/tmp/sigo-iso-companion-");

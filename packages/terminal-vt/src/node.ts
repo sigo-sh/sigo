@@ -23,7 +23,7 @@ export async function loadVtModule(
 ): Promise<WebAssembly.Module> {
   if (!path)
     throw new Error(
-      "找不到 ghostty-vt.wasm：先构建 @sigo/terminal-vt（pnpm --filter @sigo/terminal-vt build）",
+      "Could not find ghostty-vt.wasm: build @sigo/terminal-vt first (pnpm --filter @sigo/terminal-vt build).",
     );
   return WebAssembly.compile(readFileSync(path));
 }

@@ -167,7 +167,7 @@
         },
         {
           "what": "Sidebar height revision not implemented: Inbox rows become single-line (the question only goes into the hover tooltip); the ⌘J hint moves to the Inbox section header, and the section header badge only shows when collapsed",
-          "why": "Decision 0051 revision (2026-12-03); code's Inbox rows still show a title plus two lines of question; ⌘J is in the 'Waiting for you' group header",
+          "why": "Decision 0051 revision (2026-12-03); code's Inbox rows still show a title plus two lines of question; ⌘J is in the 'Needs you' group header",
           "ticket": "SIGO-316"
         }
       ]
@@ -267,7 +267,7 @@
         },
         {
           "what": "Sidebar height revision not implemented: Inbox rows become single-line (the question only goes into the hover tooltip); the ⌘J hint moves to the Inbox section header, and the section header badge only shows when collapsed",
-          "why": "Decision 0051 revision (2026-12-03); code's Inbox rows still show a title plus two lines of question; ⌘J is in the 'Waiting for you' group header",
+          "why": "Decision 0051 revision (2026-12-03); code's Inbox rows still show a title plus two lines of question; ⌘J is in the 'Needs you' group header",
           "ticket": "SIGO-316"
         }
       ]
@@ -1328,7 +1328,7 @@
       "deviations": [
         {
           "what": "Implementation is still tiled panes; the board has changed to pane cards (DeskShell → PaneCard); the notice bar, exit bar and disconnected bar use a neutral seg-bg background, and when sized to the other side the local sides use hover striped edges",
-          "why": "The board's card conversion on 2026-11-27 came after implementation; indigo is reserved for interactive controls, amber only means waiting for you, and errors are shown only with destructive in the status icon and terminal output",
+          "why": "The board's card conversion on 2026-11-27 came after implementation; indigo is reserved for interactive controls, amber only means Needs you, and errors are shown only with destructive in the status icon and terminal output",
           "ticket": "SIGO-110"
         },
         {
@@ -1372,7 +1372,7 @@
       "deviations": [
         {
           "what": "Implementation is still tiled panes; the board has changed to pane cards (DeskShell → PaneCard); the notice bar, exit bar and disconnected bar use a neutral seg-bg background, and when sized to the other side the local sides use hover striped edges",
-          "why": "The board's card conversion on 2026-11-27 came after implementation; indigo is reserved for interactive controls, amber only means waiting for you, and errors are shown only with destructive in the status icon and terminal output",
+          "why": "The board's card conversion on 2026-11-27 came after implementation; indigo is reserved for interactive controls, amber only means Needs you, and errors are shown only with destructive in the status icon and terminal output",
           "ticket": "SIGO-110"
         },
         {
@@ -1500,7 +1500,7 @@
           "ticket": "SIGO-217"
         },
         {
-          "what": "Implementation still shows 1–3 / ⏎ / esc reply keys and the in-card reply hint on the 'Waiting for you' card; the board removed them per decision 0057",
+          "what": "Implementation still shows 1–3 / ⏎ / esc reply keys and the in-card reply hint on the 'Needs you' card; the board removed them per decision 0057",
           "why": "Decision 0057 (2026-12-03) moves replies into the detail view, consistent with desktop, with cards matching desktop; code pending follow-up",
           "ticket": "SIGO-319"
         }
@@ -1741,7 +1741,7 @@
           "ticket": "SIGO-93"
         },
         {
-          "what": "'Waiting for you' is not a toggle; this row shows the system's current authorization and preview settings, and tapping it opens Sigo's notifications page in system settings",
+          "what": "'Needs you' is not a toggle; this row shows the system's current authorization and preview settings, and tapping it opens Sigo's notifications page in system settings",
           "why": "Whether the lock screen shows the question summary is left to the system (ADR-0007)",
           "ticket": "SIGO-93"
         },
@@ -1783,7 +1783,7 @@
           "ticket": "SIGO-93"
         },
         {
-          "what": "'Waiting for you' is not a toggle; this row shows the system's current authorization and preview settings, and tapping it opens Sigo's notifications page in system settings",
+          "what": "'Needs you' is not a toggle; this row shows the system's current authorization and preview settings, and tapping it opens Sigo's notifications page in system settings",
           "why": "Whether the lock screen shows the question summary is left to the system (ADR-0007)",
           "ticket": "SIGO-93"
         },
@@ -2016,7 +2016,7 @@
           "ticket": "SIGO-217"
         },
         {
-          "what": "Implementation still shows 1–3 / ⏎ / esc reply keys and the in-card reply hint on the 'Waiting for you' card; the board removed them per decision 0057",
+          "what": "Implementation still shows 1–3 / ⏎ / esc reply keys and the in-card reply hint on the 'Needs you' card; the board removed them per decision 0057",
           "why": "Decision 0057 (2026-12-03) moves replies into the detail view, consistent with desktop, with cards matching desktop; code pending follow-up",
           "ticket": "SIGO-319"
         }

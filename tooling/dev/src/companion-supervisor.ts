@@ -63,7 +63,7 @@ export class DevCompanion {
     if (this.#stopped) return;
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => {
-      console.log(`[dev] ${relative(repositoryRoot, file)} 有改动，重启 Companion…`);
+      console.log(`[dev] ${relative(repositoryRoot, file)} changed; restarting Companion…`);
       void this.restart();
     }, RESTART_DEBOUNCE_MS);
   }
@@ -75,9 +75,11 @@ export class DevCompanion {
       if (this.#stopped) return;
       try {
         await this.#spawn();
-        console.log("[dev] Companion 已重启，页面会自动重连。");
+        console.log("[dev] Companion restarted; the page will reconnect automatically.");
       } catch (error: unknown) {
-        console.error(`[dev] Companion 没起来：${String(error)}。改好代码保存后会再试。`);
+        console.error(
+          `[dev] Companion failed to start: ${String(error)}. It will retry after the next save.`,
+        );
       }
     })().finally(() => {
       this.#restarting = undefined;
@@ -95,13 +97,18 @@ export class DevCompanion {
       child.once("message", (raw: unknown) => {
         const report = companionReportSchema.parse(raw);
         if (report.kind === "ready") resolve(report);
-        else reject(new Error(`这个状态目录已有 Companion 在运行：${report.detail}`));
+        else
+          reject(
+            new Error(`Companion is already running for this state directory: ${report.detail}`),
+          );
       });
       child.once("exit", (code, signal) => {
         if (this.#child === child) this.#child = undefined;
-        reject(new Error(`Companion 子进程退出（${signal ?? code}）`));
+        reject(new Error(`Companion child process exited (${signal ?? code})`));
         if (!this.#stopped && !this.#restarting)
-          console.error("[dev] Companion 意外退出；改动源码后会自动重启。");
+          console.error(
+            "[dev] Companion exited unexpectedly; it will restart automatically on the next source change.",
+          );
       });
       child.send(this.#config);
     });

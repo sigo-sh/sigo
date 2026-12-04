@@ -403,7 +403,7 @@ export async function createTerminal(
     ? (requested ?? splitHome)
     : (requested ?? (await launcher.cwd(target.space, intent.worktree)));
   if (cwd === undefined) {
-    if (inherit) throw new Error("Unable to read the target machine's home directory.");
+    if (inherit) throw new Error("Unable to read the remote machine's home directory.");
     return { kind: "rejected", reason: "worktree" };
   }
   if (intent.newWorktree) {

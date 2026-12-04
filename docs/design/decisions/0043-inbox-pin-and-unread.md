@@ -16,7 +16,7 @@ SIGO-276 confirmed, after comparing with Herdr App, that Agent rows need pinning
 - Pinning is a fourth Inbox marker, stored on the environment side, so all trusted devices see the same result. It is not written into core's terminal tags, so Herdr App does not see Sigo's pins.
 - The top of the Inbox is a "Pinned" section. Pinned items still show the live status dot and the question summary, with a pin icon beside the time, and do not appear again in the status groups below.
 - The row menu (desktop right-click or `⋯`, long-press on iOS and Android) has four items: pin / unpin, mark as unread, remind in 1 hour, and mute. The four are independent of one another. The iOS left-swipe tray still holds only harmless actions (decision 0014): mark read, 1 hour, plus "Pin".
-- Marking as unread revokes the read state. The Agent returns to "Completed" in bold. For items that have not been viewed yet, this item is grayed out and labeled "Not viewed yet".
+- Marking as unread revokes the read state. The Agent returns to "Done" in bold. For items that have not been viewed yet, this item is grayed out and labeled "Not viewed yet".
 - When the terminal ends, its pin record is cleared as well.
 
 ## Rationale

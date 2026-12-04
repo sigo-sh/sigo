@@ -108,7 +108,8 @@ export class ScreenWriter {
 
   /** 写入一次读屏：脏行、info、标题。返回新的帧号。 */
   publish(frame: PackedFrame, title: string): number {
-    if (!this.fits(frame.cols, frame.rows)) throw new Error("屏幕超出 SAB 容量，先换一块更大的");
+    if (!this.fits(frame.cols, frame.rows))
+      throw new Error("Screen exceeds SAB capacity; allocate a larger buffer first.");
     const words = this.#words;
     const { rowFrames, cells, extras } = this.#regions;
     Atomics.add(this.#seq, HEADER.seq, 1);
@@ -174,11 +175,13 @@ export class ScreenReader {
     this.buffer = buffer;
     this.#words = new Uint32Array(buffer);
     this.#seq = new Int32Array(buffer);
-    if (this.#words[HEADER.magic] !== SCREEN_MAGIC) throw new Error("不是终端屏幕缓冲");
+    if (this.#words[HEADER.magic] !== SCREEN_MAGIC)
+      throw new Error("Not a terminal screen buffer.");
     this.#capCols = this.#words[HEADER.capCols] ?? 1;
     this.#capRows = this.#words[HEADER.capRows] ?? 1;
     this.#regions = regions(this.#capCols, this.#capRows);
-    if (buffer.byteLength < this.#regions.words * 4) throw new Error("屏幕缓冲长度与容量不符");
+    if (buffer.byteLength < this.#regions.words * 4)
+      throw new Error("Screen buffer byte length does not match capacity.");
     this.#cells = new Uint32Array(this.#capCols * this.#capRows * CELL_WORDS);
     this.#extras = new Uint32Array(this.#capRows * EXTRA_WORDS);
   }

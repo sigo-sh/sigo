@@ -18,7 +18,7 @@ const STOP_TIMEOUT_MS = 3_000;
 /** apps/desktop 依赖里的 Electron 可执行文件路径（`electron` 包的默认导出就是它）。 */
 function electronBinary(): string {
   const binary: unknown = createRequire(join(DESKTOP, "package.json"))("electron");
-  if (typeof binary !== "string") throw new Error("找不到 Electron 可执行文件。");
+  if (typeof binary !== "string") throw new Error("Unable to locate the Electron executable.");
   return binary;
 }
 
@@ -89,7 +89,7 @@ export function startDevDesktop(options: DevDesktopOptions): DevDesktop {
     stdio: "inherit",
   });
   const pid = child.pid;
-  if (pid === undefined) throw new Error("Electron 没有起来。");
+  if (pid === undefined) throw new Error("Electron failed to start.");
   let exited = false;
   const exit = new Promise<void>((resolve) =>
     child.once("exit", (code) => {

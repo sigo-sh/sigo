@@ -19,14 +19,14 @@ import { repositoryRoot } from "./workspace-sources.ts";
 
 const STATE_DIRECTORY = join(repositoryRoot, ".scratch/dev/state");
 
-const USAGE = `用法：
+const USAGE = `Usage:
   pnpm dev:open [--print]
   pnpm dev:api <path> [--core <coreId>] [--body <json>]
 
-  dev:open   打开本 worktree 的开发实例；--print 只打印带一次性 token 的地址
-  dev:api    以本机主人身份 POST 到开发实例的 /api/*；/api/layout 未给 --core 时自动取第一个 core
+  dev:open   Open this worktree's dev instance; --print prints the one-time token URL without opening a browser
+  dev:api    POST to /api/* on the dev instance as local owner; /api/layout defaults to the first core when --core is omitted
 
-状态目录：.scratch/dev/state（只在当前 worktree 内查找）`;
+State directory: .scratch/dev/state (resolved within the current worktree only)`;
 
 export interface ApiArguments {
   path: string;
@@ -56,29 +56,29 @@ export function firstCoreId(value: unknown): string | undefined {
 export function parseApiArguments(argv: readonly string[]): ApiArguments | { error: string } {
   const [path, ...rest] = argv;
   if (!path || !/^\/api\/[A-Za-z0-9/_-]+$/.test(path))
-    return { error: `API 路径不合法：${path ?? ""}` };
+    return { error: `Invalid API path: ${path ?? ""}` };
   let core: string | undefined;
   let body: Record<string, unknown> | undefined;
   for (let index = 0; index < rest.length; index++) {
     const argument = rest[index];
     if (argument === "--core" || argument === "--body") {
       const value = rest[++index];
-      if (!value || value.startsWith("--")) return { error: `${argument} 缺值` };
+      if (!value || value.startsWith("--")) return { error: `${argument} is missing a value` };
       if (argument === "--core") {
-        if (!/^[A-Za-z0-9_-]+$/.test(value)) return { error: `coreId 不合法：${value}` };
+        if (!/^[A-Za-z0-9_-]+$/.test(value)) return { error: `Invalid coreId: ${value}` };
         core = value;
         continue;
       }
       try {
         const parsed: unknown = JSON.parse(value);
-        if (!isRecord(parsed)) return { error: "--body 必须是 JSON 对象" };
+        if (!isRecord(parsed)) return { error: "--body must be a JSON object" };
         body = parsed;
       } catch {
-        return { error: "--body 不是合法 JSON" };
+        return { error: "--body is not valid JSON" };
       }
       continue;
     }
-    return { error: `不认识的参数：${argument}` };
+    return { error: `Unknown argument: ${argument}` };
   }
   return {
     path,
@@ -94,11 +94,16 @@ interface DevTarget {
 
 function target(): DevTarget {
   const instance = selectInstance(listInstances(devHome()), repositoryRoot);
-  if (!instance) throw new Error("没有运行中的开发实例；先运行 pnpm dev。");
+  if (!instance) throw new Error("No running dev instance found; run pnpm dev first.");
   const credential = readLocalCredential(STATE_DIRECTORY);
-  if (!credential) throw new Error("开发实例没有本机凭据；等 Companion 就绪或重启 pnpm dev。");
+  if (!credential)
+    throw new Error(
+      "Dev instance has no local credential yet; wait for Companion to start or restart pnpm dev.",
+    );
   if (new URL(credential.origin).port !== String(instance.companionPort))
-    throw new Error("开发实例登记和本机凭据的端口不一致；重启 pnpm dev。");
+    throw new Error(
+      "Dev instance registration and local credential ports disagree; restart pnpm dev.",
+    );
   return { instance, credential };
 }
 
@@ -124,9 +129,9 @@ async function exchangeCookie(target: DevTarget): Promise<{ cookie: string; orig
     headers: { "content-type": "application/json", origin },
     body: JSON.stringify({ token }),
   });
-  if (!response.ok) throw new Error(`本机会话兑换失败：HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`Local session exchange failed: HTTP ${response.status}`);
   const cookie = response.headers.get("set-cookie")?.split(";")[0];
-  if (!cookie) throw new Error("本机会话没有返回 cookie。");
+  if (!cookie) throw new Error("Local session response did not include a cookie.");
   return { cookie, origin };
 }
 
@@ -156,7 +161,7 @@ async function runApi(target: DevTarget, args: ApiArguments): Promise<number> {
     const directory = await post(target, session, "/api/terminals", {});
     if (!directory.response.ok) {
       process.stderr.write(
-        `读取终端目录失败：HTTP ${directory.response.status}\n${directory.text}\n`,
+        `Failed to read terminal directory: HTTP ${directory.response.status}\n${directory.text}\n`,
       );
       return 1;
     }
@@ -164,12 +169,12 @@ async function runApi(target: DevTarget, args: ApiArguments): Promise<number> {
     try {
       parsed = JSON.parse(directory.text);
     } catch {
-      process.stderr.write("终端目录不是合法 JSON。\n");
+      process.stderr.write("Terminal directory response is not valid JSON.\n");
       return 1;
     }
     const coreId = firstCoreId(parsed);
     if (!coreId) {
-      process.stderr.write("终端目录里没有 core。\n");
+      process.stderr.write("No core found in terminal directory.\n");
       return 1;
     }
     body.coreId = coreId;

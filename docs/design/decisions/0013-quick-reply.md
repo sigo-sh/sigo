@@ -21,7 +21,7 @@ The original README did not list a rationale separately.
 
 ## Follow-up revisions
 
-[0036](./0036-mobile-inbox-summary-cards.md): In Inbox, the summary cards for items waiting for you carry the keys directly; long-press is used only to view the end of the terminal. Lock-screen notifications are unchanged.
+[0036](./0036-mobile-inbox-summary-cards.md): In Inbox, the summary cards for Needs you items carry the keys directly; long-press is used only to view the end of the terminal. Lock-screen notifications are unchanged.
 
 ## Superseded decisions
 

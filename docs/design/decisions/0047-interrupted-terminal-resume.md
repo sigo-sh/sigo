@@ -16,7 +16,7 @@ After a computer restart or loss of the host process, core records why the termi
 - The pane does not disappear. Its picture keeps the last frame and is dimmed, and at the bottom an "Interrupted" card shows the reason, the time, and the original directory.
 - The primary button "Resume Claude conversation" opens a new terminal in the original directory and original pane position, running this agent's resume command. The session id comes from the transcript that the chat view already reads. The secondary button is "Open shell in original directory".
 - The first version supports Claude Code and Codex. When the agent cannot be recognized or no session can be obtained, only "Open shell in original directory" is offered, with the note "No resumable conversation found".
-- The same item is also listed under "Waiting on you" in the Inbox, with the same action. On the phone's terminal page, the input bar is replaced by the same card.
+- The same item is also listed under "Needs you" in the Inbox, with the same action. On the phone's terminal page, the input bar is replaced by the same card.
 
 ## Rationale
 

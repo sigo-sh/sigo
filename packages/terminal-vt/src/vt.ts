@@ -153,7 +153,7 @@ export class VtRuntime {
   constructor(instance: WebAssembly.Instance) {
     this.#x = bindWasmExports<VtExports>(instance.exports, FUNCTIONS);
     this.#scratch = this.#x.ghostty_wasm_alloc(WRITE_SLICE_BYTES);
-    if (this.#scratch === 0) throw new Error("wasm 内存不足");
+    if (this.#scratch === 0) throw new Error("Insufficient wasm memory.");
   }
 
   get memoryBytes(): number {
@@ -166,7 +166,7 @@ export class VtRuntime {
     scrollback: number = RECENT_SCROLLBACK_LINES,
   ): VtTerminal {
     const handle = this.#x.sigo_vt_new(clampSize(cols), clampSize(rows), scrollback);
-    if (handle === 0) throw new Error("wasm 内存不足，无法创建终端");
+    if (handle === 0) throw new Error("Insufficient wasm memory to create terminal.");
     const terminal = new VtTerminal(this.#x, this.#scratch, handle, () =>
       this.#terminals.delete(terminal),
     );
@@ -204,7 +204,7 @@ export class VtTerminal {
   }
 
   #live(): number {
-    if (this.#handle === 0) throw new Error("终端已释放");
+    if (this.#handle === 0) throw new Error("Terminal has already been disposed.");
     return this.#handle;
   }
 
@@ -231,7 +231,7 @@ export class VtTerminal {
   capture(full = false): VtFrame {
     const handle = this.#live();
     const result = this.#x.sigo_vt_capture(handle, full ? 1 : 0);
-    if (result < 0) throw new Error("wasm 内存不足，读屏失败");
+    if (result < 0) throw new Error("Insufficient wasm memory while reading screen.");
     const buffer = this.#x.memory.buffer;
     const info = new Uint32Array(buffer, this.#x.sigo_vt_info(handle), INFO_WORDS);
     const cols = info[INFO.cols] ?? 0;
@@ -302,7 +302,7 @@ export class VtTerminal {
     let left = Math.max(0, Math.floor(count));
     while (left > 0) {
       const got = this.#x.sigo_vt_history(handle, at, left);
-      if (got < 0) throw new Error("wasm 内存不足，读历史失败");
+      if (got < 0) throw new Error("Insufficient wasm memory while reading scrollback.");
       if (got === 0) break;
       const buffer = this.#x.memory.buffer;
       cols =
@@ -356,7 +356,7 @@ export class VtTerminal {
         0,
         0,
       );
-      if (total < 0) throw new Error("搜索失败");
+      if (total < 0) throw new Error("Terminal search failed.");
       if (total === 0) return { total: 0, matches: [] };
       const outLen = total * 4 * 4;
       const out = this.#x.ghostty_wasm_alloc(outLen);

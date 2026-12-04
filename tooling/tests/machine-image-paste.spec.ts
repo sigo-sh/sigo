@@ -179,7 +179,7 @@ test("目标 core 返回不可粘贴的路径时，Web 保留文件并提示错�
         await pasteImage(input, image);
         const error = page
           .getByRole("alert")
-          .filter({ hasText: "the path returned by the target machine cannot be pasted" });
+          .filter({ hasText: "the path returned by the remote machine cannot be pasted" });
         await expect(error).toBeVisible();
         const [file] = files(targetFiles);
         expect(file).toBe("sigo-clipboard.png");

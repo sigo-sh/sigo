@@ -42,8 +42,11 @@ async function signOut(window: Page) {
   await expect(account.getByRole("button", { name: "Continue with GitHub" })).toBeVisible();
 }
 
-test("开机启动默认随账号：登录后开启、退出登录后关闭；手动改过后再登录或退出都不再自动改 @desktop", async () => {
-  test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
+test("start at login follows account state by default (on at sign-in, off at sign-out) and respects manual overrides thereafter @desktop", async () => {
+  test.skip(
+    process.env.SIGO_TEST_DESKTOP !== "1",
+    "Requires a graphical session able to run Electron.",
+  );
   test.setTimeout(90_000);
   root = mkdtempSync("/tmp/hbdl-");
   const github = fakeGitHub();
@@ -103,8 +106,11 @@ test("开机启动默认随账号：登录后开启、退出登录后关闭；�
   expect(await openAtLogin(electron)).toBe(true);
 });
 
-test("开机启动时不打开窗口，只在后台运行 Companion；点 Dock 图标再打开工作台 @desktop", async () => {
-  test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
+test("start at login runs Companion in the background without opening a window until Dock activation @desktop", async () => {
+  test.skip(
+    process.env.SIGO_TEST_DESKTOP !== "1",
+    "Requires a graphical session able to run Electron.",
+  );
   test.setTimeout(60_000);
   root = mkdtempSync("/tmp/hbdl-");
   site = await startAccountSite({ github: fakeGitHub() });

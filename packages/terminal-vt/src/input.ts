@@ -328,7 +328,7 @@ export async function createKeyEncoder(module: WebAssembly.Module): Promise<KeyE
 
 function keyEncoderFor(wasm: InputExports, slot: number): KeyEncoder {
   const handle = (create: (out: number) => number) => {
-    if (create(slot) !== 0) throw new Error("建不了按键编码器");
+    if (create(slot) !== 0) throw new Error("Failed to create key encoder.");
     return new DataView(wasm.memory.buffer).getUint32(slot, true);
   };
   const encoder = handle((out) => wasm.ghostty_key_encoder_new(0, out));

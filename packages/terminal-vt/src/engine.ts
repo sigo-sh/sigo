@@ -97,7 +97,7 @@ function scrollbackOf(tier: HistoryTier): number {
 /** 重建前未完成的请求。 */
 export class EngineRebuilt extends Error {
   constructor() {
-    super("解析 worker 已重建，请求未完成");
+    super("Parser worker was recreated before the request finished.");
     this.name = "EngineRebuilt";
   }
 }
@@ -242,7 +242,7 @@ export class TerminalEngine {
 
   #state(id: string): TerminalState {
     const state = this.#terminals.get(id);
-    if (!state) throw new Error(`终端 ${id} 没有挂载`);
+    if (!state) throw new Error(`Terminal ${id} is not mounted.`);
     return state;
   }
 
@@ -271,7 +271,7 @@ export class TerminalEngine {
 
   /** 挂上一个终端（已挂载则按新尺寸重来）。屏幕 SAB 经 `screen` 事件给出，也可用 `screen(id)` 取。 */
   mount(id: string, { cols, rows, history = "recent" }: MountOptions): void {
-    if (this.#disposed) throw new Error("引擎已关闭");
+    if (this.#disposed) throw new Error("Terminal engine has been disposed.");
     this.#drainWrites();
     const existing = this.#terminals.get(id);
     const slot =

@@ -17,7 +17,7 @@ function instance(pid: number, worktree: string, startedAt: number): DevInstance
 }
 
 describe("selectInstance", () => {
-  test("只选当前 worktree 的实例，多个时取最近启动的", () => {
+  test("selects the most recently started instance for the current worktree", () => {
     const instances = [
       instance(1, "/repo/main", 1),
       instance(2, "/repo/main", 2),
@@ -29,7 +29,7 @@ describe("selectInstance", () => {
 });
 
 describe("parseApiArguments", () => {
-  test("解析路径、core 和 JSON body", () => {
+  test("parses path, core, and JSON body", () => {
     expect(parseApiArguments(["/api/layout", "--core", "core-1", "--body", '{"foo":1}'])).toEqual({
       path: "/api/layout",
       core: "core-1",
@@ -38,7 +38,7 @@ describe("parseApiArguments", () => {
     expect(parseApiArguments(["/api/terminals"])).toEqual({ path: "/api/terminals" });
   });
 
-  test("拒绝非 /api 路径、坏 core、坏 JSON 和未知参数", () => {
+  test("rejects non-/api paths, invalid coreId, invalid JSON, and unknown arguments", () => {
     for (const argv of [
       ["/status"],
       ["/api/layout", "--core", "../bad"],
@@ -52,7 +52,7 @@ describe("parseApiArguments", () => {
 });
 
 describe("firstCoreId", () => {
-  test("从终端目录取第一个 core；坏形状返回 undefined", () => {
+  test("returns the first coreId from a terminal directory and undefined for invalid shapes", () => {
     expect(firstCoreId({ cores: [{ coreId: "core-1" }, { coreId: "core-2" }] })).toBe("core-1");
     expect(firstCoreId({ cores: [] })).toBeUndefined();
     expect(firstCoreId({ cores: [{ name: "x" }] })).toBeUndefined();

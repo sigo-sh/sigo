@@ -9,7 +9,7 @@ date: 2026-11-27
 
 ## Context
 
-Sigo positions itself as an ADE, where each pane is an agent session object (decided 2026-11-27). So Desktop / Web panes changed from a 1px hairline grid to cards. The boards are [MainCards](../MainCards.dc.html) (dark, focus on the card waiting for you) and [MainCardsLight](../MainCardsLight.dc.html) (light, focus on the zsh card). The original hairline-grid board Main has been deleted.
+Sigo positions itself as an ADE, where each pane is an agent session object (decided 2026-11-27). So Desktop / Web panes changed from a 1px hairline grid to cards. The boards are [MainCards](../MainCards.dc.html) (dark, focus on the Needs you card) and [MainCardsLight](../MainCardsLight.dc.html) (light, focus on the zsh card). The original hairline-grid board Main has been deleted.
 
 ## Decision
 

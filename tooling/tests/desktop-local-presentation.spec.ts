@@ -220,9 +220,12 @@ async function verifyWorkbench(electron: ElectronApplication, window: Page) {
   };
 }
 
-test("桌面托管 Companion：窗口跨源隔离，数据通道经 MessagePort 直达托管 Companion，分屏两格查看、输入正确 @desktop", async () => {
-  test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
-  test.skip(!hc, "需要 SIGO_TEST_HC：PTY 字节与尺寸要真实 core");
+test("desktop managed Companion: window is cross-origin isolated, data channel reaches Companion over MessagePort, and split panes render and type accurately @desktop", async () => {
+  test.skip(
+    process.env.SIGO_TEST_DESKTOP !== "1",
+    "Requires a graphical session able to run Electron.",
+  );
+  test.skip(!hc, "Requires SIGO_TEST_HC for real PTY bytes and dimensions.");
   test.setTimeout(120_000);
   const directory = await prepareCore();
   const { electron, window } = await launchWorkbench(directory);
@@ -238,9 +241,12 @@ test("桌面托管 Companion：窗口跨源隔离，数据通道经 MessagePort 
   console.log("SIGO-289 托管（MessagePort）按键到回显", JSON.stringify(reading));
 });
 
-test("命令行先起 Companion：桌面不托管，数据通道 worker 直连回环 WebSocket，分屏两格查看、输入正确 @desktop", async () => {
-  test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
-  test.skip(!hc, "需要 SIGO_TEST_HC：PTY 字节与尺寸要真实 core");
+test("CLI Companion running first: desktop skips hosting, data channel worker connects over loopback WebSocket, and split panes render and type accurately @desktop", async () => {
+  test.skip(
+    process.env.SIGO_TEST_DESKTOP !== "1",
+    "Requires a graphical session able to run Electron.",
+  );
+  test.skip(!hc, "Requires SIGO_TEST_HC for real PTY bytes and dimensions.");
   test.setTimeout(120_000);
   const directory = await prepareCore();
   cli = runCompanion({

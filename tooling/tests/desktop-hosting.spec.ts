@@ -34,7 +34,7 @@ function listeningTcp(pid: number) {
   if (result.error) throw result.error;
   // lsof 什么都没找到时退出码是 1、没有输出；其余非零退出是真的出错。
   if (result.status !== 0 && (result.status !== 1 || result.stdout.trim()))
-    throw new Error(`lsof 失败：${result.stderr}`);
+    throw new Error(`lsof failed: ${result.stderr}`);
   return result.stdout.split("\n").filter((line) => line.startsWith("n"));
 }
 
@@ -83,7 +83,7 @@ function watchLoadFailures(page: Page) {
     const reason = request.failure()?.errorText ?? "";
     // 测试自己导航走时，还在加载的懒加载块被浏览器中止，不算加载失败。
     if (request.resourceType() === "script" && reason !== "net::ERR_ABORTED")
-      failures.push(`${request.url()} 加载失败：${reason}`);
+      failures.push(`${request.url()} failed to load: ${reason}`);
   });
   page.on("response", (response) => {
     if (response.request().resourceType() === "script" && response.status() !== 200)
@@ -92,8 +92,11 @@ function watchLoadFailures(page: Page) {
   return failures;
 }
 
-test("桌面协议直接托管产物：深层路径重新载入仍是工作台的 SPA 壳，/api/ 未知路径 4xx，穿越读不到产物外文件 @desktop", async () => {
-  test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
+test("desktop protocol serves built web assets directly: deep-link reload keeps workbench SPA shell, unknown /api/ paths return 4xx, and traversal cannot escape dist @desktop", async () => {
+  test.skip(
+    process.env.SIGO_TEST_DESKTOP !== "1",
+    "Requires a graphical session able to run Electron.",
+  );
   test.setTimeout(60_000);
   root = mkdtempSync("/tmp/sigo-hosting-");
   app = await launchDesktop(root);

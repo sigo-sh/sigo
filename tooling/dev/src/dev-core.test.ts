@@ -40,7 +40,7 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-test("不带参数默认连日常 core：herdr-core 状态目录下的 default 会话，不读继承来的 HC_SOCKET", () => {
+test("defaults to daily core at herdr-core default session, ignoring inherited HC_SOCKET", () => {
   expect(parseDevArguments([])).toEqual({
     core: { kind: "daily" },
     open: true,
@@ -56,14 +56,14 @@ test("不带参数默认连日常 core：herdr-core 状态目录下的 default �
   expect(dailyCoreSocket({ HOME: "/Users/someone", XDG_STATE_HOME: "state" })).toBe(DAILY_SOCKET);
 });
 
-test("--dev-core 连共享开发 core，socket 在开发目录下，不是继承来的日常 core", () => {
+test("--dev-core targets shared dev core under dev home instead of inherited daily core", () => {
   expect(parseDevArguments(["--dev-core"]).core).toEqual({ kind: "shared" });
   const home = devHome(inheritedFromDailyTerminal);
   expect(home.socket).toBe(`/Users/someone/.sigo-dev/herdr-core/${DEV_CORE_SESSION}.sock`);
   expect(home.socket).not.toBe(DAILY_SOCKET);
 });
 
-test("对共享开发 core 执行 hc 时，继承来的日常 core 变量全部换掉", () => {
+test("sharedCoreEnvironment replaces inherited daily core variables", () => {
   const home = devHome({ ...inheritedFromDailyTerminal, SIGO_DEV_HOME: root });
   const env = sharedCoreEnvironment(home, inheritedFromDailyTerminal);
   expect(env["HC_SOCKET"]).toBe(join(root, "herdr-core", `${DEV_CORE_SESSION}.sock`));
@@ -77,17 +77,19 @@ test("对共享开发 core 执行 hc 时，继承来的日常 core 变量全部�
   expect(env["HOME"]).toBe("/Users/someone");
 });
 
-test("给隔离 core 脚本的环境同样不带任何日常 core 变量", () => {
+test("scrubCoreEnvironment removes inherited daily core variables for isolated core", () => {
   const env = scrubCoreEnvironment(inheritedFromDailyTerminal);
   expect(Object.values(env)).not.toContain(DAILY_SOCKET);
   expect(env["SIGO_STATE_DIR"]).toBeUndefined();
 });
 
-test("SIGO_DEV_HOME 必须是绝对路径", () => {
-  expect(() => devHome({ SIGO_DEV_HOME: "relative/dir" })).toThrow("SIGO_DEV_HOME 必须是绝对路径");
+test("SIGO_DEV_HOME must be an absolute path", () => {
+  expect(() => devHome({ SIGO_DEV_HOME: "relative/dir" })).toThrow(
+    "SIGO_DEV_HOME must be an absolute path.",
+  );
 });
 
-test("--dev-core、--isolated 与 --core 三选一；--core 要绝对路径", () => {
+test("--dev-core, --isolated, and --core are mutually exclusive; --core requires an absolute path", () => {
   expect(parseDevArguments(["--isolated", "--no-open"])).toEqual({
     core: { kind: "isolated" },
     open: false,
@@ -109,7 +111,7 @@ test("--dev-core、--isolated 与 --core 三选一；--core 要绝对路径", ()
   expect(() => parseDevArguments(["--daily"])).toThrow(DevUsageError);
 });
 
-test("pnpm dev:desktop 的参数：起桌面窗口、不开浏览器，可与 core 选择并用", () => {
+test("pnpm dev:desktop arguments enable desktop window without browser and compose with core flags", () => {
   expect(parseDevArguments(["--desktop", "--no-open", "--isolated"])).toEqual({
     core: { kind: "isolated" },
     open: false,
@@ -117,7 +119,7 @@ test("pnpm dev:desktop 的参数：起桌面窗口、不开浏览器，可与 co
   });
 });
 
-test("core 是否在跑只连 socket 判断：没有文件、没人听、有人听", async () => {
+test("coreListening probes socket connectivity across missing, closed, and listening states", async () => {
   const socket = join(root, "core.sock");
   expect(await coreListening(socket)).toBe(false);
   const server = createServer();
@@ -127,7 +129,7 @@ test("core 是否在跑只连 socket 判断：没有文件、没人听、有人�
   expect(await coreListening(socket)).toBe(false);
 });
 
-test("hc server status --json 的输出按外部输入校验：只取 pid 与版本，不合格时为 undefined", () => {
+test("readServerStatus validates hc server status --json output and rejects invalid shapes", () => {
   expect(readServerStatus('{"pid":4242,"version":"0.9.1","uptime":12}')).toEqual({
     pid: 4242,
     version: "0.9.1",

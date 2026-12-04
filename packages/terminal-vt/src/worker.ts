@@ -189,7 +189,7 @@ export function startVtWorker(scope: WorkerScope): void {
 
   function mounted(id: string): Mounted {
     const entry = terminals.get(id);
-    if (!entry) throw new Error(`终端 ${id} 没有挂载`);
+    if (!entry) throw new Error(`Terminal ${id} is not mounted.`);
     return entry;
   }
 
@@ -281,7 +281,7 @@ export function startVtWorker(scope: WorkerScope): void {
     if (stopped) return;
     const message = parseToWorker(raw);
     if (!message) {
-      post({ t: "crash", reason: "收到无法识别的消息" });
+      post({ t: "crash", reason: "Received an unrecognized message." });
       return;
     }
     if (message.t === "init") {

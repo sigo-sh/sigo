@@ -3,9 +3,9 @@
 // Each ✗ item includes a concrete follow-up instruction.
 import { hasEvidenceHeading, itemsOf, numbersOf, sectionOf } from "./evidence.mjs";
 import { listPaths } from "./git.mjs";
+import { partialDeviationRefs } from "./issue.mjs";
 
 const KEY = /\bSIGO-\d+\b/g;
-const PARTIAL_REFS = /(?:\(partial:\s*see deviation\s*(\d+)\)|（部分：见偏差\s*(\d+)）)/gi;
 
 /**
  * Evaluates a ticket according to its current status: `done` requires all checkboxes checked;
@@ -66,7 +66,7 @@ export function auditTicket({ id, issue, comments, commits, dirty, siblings, lef
 
   const description = issue.description ?? "";
   const open = description.split("\n").filter((line) => /^\s*- \[ \]/.test(line));
-  const partial = [...description.matchAll(PARTIAL_REFS)].map((match) => match[1] ?? match[2]);
+  const partial = partialDeviationRefs(description);
   const listed = numbersOf(deviations);
   const orphan = partial.filter((number) => !listed.has(number));
   if (orphan.length > 0) {

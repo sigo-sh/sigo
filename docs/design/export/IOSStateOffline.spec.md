@@ -1,6 +1,6 @@
 <!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# State · Machine offline (IOSStateOffline)
+# State · Computer offline (IOSStateOffline)
 
 - Source: [IOSStateOffline.dc.html](../IOSStateOffline.dc.html)
 - Source hash: `sha256:dd8ff4c80a6cca08`

@@ -96,11 +96,17 @@ async function probePath(page: Page) {
   return path!;
 }
 
-test("桌面与本机浏览器同时打开：同一个 Companion 裁决接管，Inbox 标记两边一致 @desktop", async ({
+test("desktop and local browser share one Companion for control arbitration and consistent Inbox marks @desktop", async ({
   browser,
 }) => {
-  test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
-  test.skip(!!process.env.SIGO_TEST_HC, "Inbox 需要夹具上报 Agent 状态；真实 core 的探针不上报。");
+  test.skip(
+    process.env.SIGO_TEST_DESKTOP !== "1",
+    "Requires a graphical session able to run Electron.",
+  );
+  test.skip(
+    !!process.env.SIGO_TEST_HC,
+    "Inbox test requires fixture-reported agent status; real core probe does not report status.",
+  );
   const root = mkdtempSync("/tmp/sigo-single-");
   const core = await startProbeCore(root);
   let app: ElectronApplication | undefined;
@@ -112,7 +118,7 @@ test("桌面与本机浏览器同时打开：同一个 Companion 裁决接管，
 
     // 本机浏览器：像 `sigo open` 一样读状态目录里的本机凭据，签一次性 token 打开同一个 Companion 的本机页面。
     const credential = readLocalCredential(join(root, "state"));
-    if (!credential) throw new Error("桌面托管的 Companion 没有写本机凭据。");
+    if (!credential) throw new Error("Desktop-managed Companion did not write a local credential.");
     const page = await context.newPage();
     const localUrl = localWorkbenchUrl(credential, issueLocalOwnerToken(credential));
     // Web 端先按 SIGO-228 预置退出键校准，否则终端输入不接收按键。
@@ -187,12 +193,15 @@ async function desktopInboxIdentity(page: Page) {
     const inbox = (await response.json()) as { entries: { reference: { address: string } }[] };
     return inbox.entries.find(({ reference }) => reference.address === "t7");
   });
-  if (!entry) throw new Error("桌面的 Inbox 里没有探针终端。");
+  if (!entry) throw new Error("Probe terminal not found in desktop Inbox.");
   return inboxEntryIdentity(inboxEntrySchema.parse(entry));
 }
 
-test("Companion 进程被杀：画面短暂断开，宿主重启后自动重连回原终端，页面不重载、布局与草稿都在 @desktop", async () => {
-  test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
+test("killing Companion briefly disconnects then auto-reconnects to the same terminal without reloading the page, preserving layout and drafts @desktop", async () => {
+  test.skip(
+    process.env.SIGO_TEST_DESKTOP !== "1",
+    "Requires a graphical session able to run Electron.",
+  );
   const root = mkdtempSync("/tmp/sigo-restart-");
   const core = await startProbeCore(root);
   let app: ElectronApplication | undefined;
@@ -213,7 +222,7 @@ test("Companion 进程被杀：画面短暂断开，宿主重启后自动重连�
     await palette.fill("single");
 
     const [pid] = await companionPids(app);
-    if (!pid) throw new Error("没有托管的 Companion 进程。");
+    if (!pid) throw new Error("No managed Companion process found.");
     process.kill(pid, "SIGKILL");
     // 宿主退避重启（首次 1 秒）：出现新的 Companion 进程。
     await expect

@@ -28,13 +28,13 @@ The phone currently has two bottom tabs, Inbox and Spaces ([0010](./0010-sidebar
   - Guardrail cards and delivery cards have only "View". Approval is possible only after entering the full-screen card page.
   - "Handle one by one" includes Bot tasks.
 - **Push notifications** fall into four categories: guardrails (time-sensitive notifications), acceptance pending, errors, and questions. On the lock screen, only questions can be answered with quick options ([0013](./0013-quick-reply.md)); the other three can only be opened.
-- **Live activity** shows "Bots · N tasks in progress · M waiting on you". Tapping it opens Inbox's "Waiting on you".
+- **Live activity** shows "Bots · N tasks running · M need you". Tapping it opens Inbox's "Needs you".
 - **iPad** matches the desktop: the sidebar Bots section, the session, and a collapsible right column. **Android** has the same structure, with components following Material 3.
 
 ## Rationale
 
 - A chat list requires no learning, and it is the closest match to how products like Grok are used.
-- High-risk approvals are completed only on the full-screen card page, so the user sees the evidence before signing off.
+- High-risk approvals happen only on the full-screen card page, so the user sees the evidence before signing off.
 - Voice transcription does not send automatically, which prevents noise or recognition errors from directly driving the agent to change code.
 
 ## Superseded old decisions

@@ -22,10 +22,10 @@ while True:
     signal.pause()
 `;
 
-test("桌面重绘快捷键让程序收到一次缩一行再还原的尺寸变化 @desktop", async () => {
+test("desktop redraw shortcut triggers one row-shrink and restore SIGWINCH cycle @desktop", async () => {
   test.skip(
     !process.env.SIGO_TEST_HC || process.env.SIGO_TEST_DESKTOP !== "1",
-    "需要 Electron 图形会话和隔离 hc。",
+    "Requires an Electron graphical session and isolated hc.",
   );
   const temp = mkdtempSync("/tmp/sk-redraw-");
   const root = join(temp, "core");

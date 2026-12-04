@@ -2,32 +2,32 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-version=${1:?请提供版本号，例如 0.1.0}
+version=${1:?Please provide a version number, e.g. 0.1.0}
 if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ || "$version" == 0.0.0 ]]; then
-  echo "请提供有效的三段式版本号，例如 0.1.0。" >&2
+  echo "Please provide a valid three-part version number, e.g. 0.1.0." >&2
   exit 1
 fi
 
 case "$(uname -m)" in
   arm64) arch=arm64 ;;
   x86_64) arch=x64 ;;
-  *) echo "当前机器的架构无法用于 macOS 打包。" >&2; exit 1 ;;
+  *) echo "Current host architecture is not supported for macOS packaging." >&2; exit 1 ;;
 esac
 
-# 桌面没有原生模块（ADR-0028 删除终端 Host 后），只需要 Web 构建产物（含 wasm 版 libghostty-vt 与 wgpu 渲染器）。
+# Desktop has no native modules (after ADR-0028 removed the terminal host); it only needs the Web build output (including wasm libghostty-vt and the wgpu renderer).
 if [[ ! -s ../web/dist/index.html ]]; then
-  echo "缺少 Web 构建产物，请先构建桌面依赖（pnpm exec turbo run build --filter=@sigo/desktop...）。" >&2
+  echo "Missing Web build output. Build desktop dependencies first (pnpm exec turbo run build --filter=@sigo/desktop...)." >&2
   exit 1
 fi
 
 options=()
 case "${SIGO_DESKTOP_SIGNED:-false}" in
   true)
-    : "${CSC_LINK:?缺少 Developer ID Application 证书}"
-    : "${CSC_KEY_PASSWORD:?缺少证书密码}"
-    : "${APPLE_API_KEY:?缺少 App Store Connect API 私钥文件路径}"
-    : "${APPLE_API_KEY_ID:?缺少 App Store Connect Key ID}"
-    : "${APPLE_API_ISSUER:?缺少 App Store Connect Issuer ID}"
+    : "${CSC_LINK:?Missing Developer ID Application certificate}"
+    : "${CSC_KEY_PASSWORD:?Missing certificate password}"
+    : "${APPLE_API_KEY:?Missing App Store Connect API private key file path}"
+    : "${APPLE_API_KEY_ID:?Missing App Store Connect Key ID}"
+    : "${APPLE_API_ISSUER:?Missing App Store Connect Issuer ID}"
     options+=(-c.forceCodeSigning=true -c.dmg.sign=true)
     ;;
   false)
@@ -35,11 +35,11 @@ case "${SIGO_DESKTOP_SIGNED:-false}" in
     unset CSC_LINK CSC_NAME CSC_KEY_PASSWORD
     options+=(-c.mac.identity=- -c.mac.notarize=false -c.mac.hardenedRuntime=false)
     ;;
-  *) echo "SIGO_DESKTOP_SIGNED 必须是 true 或 false。" >&2; exit 1 ;;
+  *) echo "SIGO_DESKTOP_SIGNED must be true or false." >&2; exit 1 ;;
 esac
 
-# electron-builder 26 的 pnpm 列表收集会漏掉重复 workspace 链接的子依赖。
-# 使用打包器自带的文件系统遍历，从锁定安装的 node_modules 读取完整生产依赖树。
+# electron-builder 26's pnpm collector misses transitive dependencies of repeated workspace links.
+# Use the packager's filesystem traversal to collect the full production dependency tree from locked node_modules.
 npm_config_user_agent=traversal ./node_modules/.bin/electron-builder --mac "--$arch" --publish never \
   "-c.extraMetadata.version=$version" "${options[@]}"
 

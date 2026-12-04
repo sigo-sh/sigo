@@ -1,7 +1,7 @@
 import type { TerminalDirectory, TerminalMachine } from "@sigo/terminals/contract";
 import { useState } from "react";
 
-import { relativeElapsed } from "../../ui/index.ts";
+import { unreachableDurationLabel } from "./pane-status.ts";
 
 // 机器目标单点故障隔离与恢复判定（SIGO-259）：
 // 单个 `hc machine` 目标掉线或永久身份变化只影响该目标的目录新鲜度与窗格，绝不牵连本机 core 或其他正常目标。
@@ -55,14 +55,7 @@ export function machineTargetPaneBarText(
     return `${machine.name} is reconnecting · this is the view from before it disconnected; this computer and other targets keep running`;
   }
   if (machine.since) {
-    const span = relativeElapsed(machine.since, now);
-    const lost =
-      !span || span.kind === "just-now"
-        ? "just went unreachable"
-        : span.kind === "minutes"
-          ? `unreachable for ${span.count} min`
-          : `unreachable for ${span.count} hr`;
-    return `${machine.name} ${lost} · this is the view from before it went offline; this computer and other targets are unaffected`;
+    return `${machine.name} ${unreachableDurationLabel(machine.since, now)} · this is the view from before it went offline; this computer and other targets are unaffected`;
   }
   return `${machine.name} disconnected · this is the view from before it disconnected; this computer and other targets are unaffected`;
 }

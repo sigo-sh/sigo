@@ -17,7 +17,7 @@ Desktop, browser workbench and iPad sidebar: Spaces on top, Inbox below. Both se
 
 ### Locating a pane from Inbox in the workbench
 
-When an Inbox item is opened in the current window of the desktop or browser workbench, enter the Space and tab where the target terminal lives, show all panes of that tab, and hand keyboard focus to the target pane. The four groups (waiting for you, in progress, done, idle) all use the same rule. If the current tab is in single-pane maximized state, the click shows the full split, even when the target is the pane being maximized.
+When an Inbox item is opened in the current window of the desktop or browser workbench, enter the Space and tab where the target terminal lives, show all panes of that tab, and hand keyboard focus to the target pane. The four groups (Needs you, In progress, Done, Idle) all use the same rule. If the current tab is in single-pane maximized state, the click shows the full split, even when the target is the pane being maximized.
 
 When several panes show the same terminal, prefer the pane in the current tab, then the pane in the current Space, and finally the first matching pane in shared layout order. If the target is already focused, focus is kept. After clicking, locate using the synced layout first; on first load, follow [ADR-0025](../../adr/0025-unified-workbench-scene-handoff.md): select on the next frame for feedback and keep the current workbench picture. If no matching pane is confirmed, open the standalone terminal page.
 
@@ -35,11 +35,11 @@ The sidebar no longer has a full-row "Jump to terminal or Space" input. `⌘K` i
 
 ## Rationale
 
-Spaces is the most-clicked part of the sidebar: switching repositories and switching worktrees both start here. Inbox is mostly for looking at; "waiting for you" has its own `⌘J` shortcut and does not depend on position. The most-clicked item goes in the top-left corner, where it is easiest to hit.
+Spaces is the most-clicked part of the sidebar: switching repositories and switching worktrees both start here. Inbox is mostly for looking at; "Needs you" has its own `⌘J` shortcut and does not depend on position. The most-clicked item goes in the top-left corner, where it is easiest to hit.
 
 The Spaces list is short and its content barely changes; Inbox items keep being added, removed and changing status. Stable content goes on top, with each row in a fixed position, which builds muscle memory. Previously Spaces sat at the bottom, so every time Inbox grew it squeezed Spaces' area and the Space rows moved. The Herdr App likewise puts Spaces on top, so users switching between the two find the same content in the same place.
 
-With Inbox moved down, the "an Agent is waiting for you" signal is kept by the count badge on the Inbox section header and by `⌘J`.
+With Inbox moved down, the "an Agent needs you" signal is kept by the count badge on the Inbox section header and by `⌘J`.
 
 The jump input box is almost never clicked; people actually open it with `⌘K`, so the full-row box only served as a shortcut hint while taking up a row above Spaces. With an icon, the shortcut hint is carried by the hover tip and the bottom bar; touch screens have no shortcuts, so the icon stays as a fallback entry point.
 

@@ -86,7 +86,7 @@ function scale(position: number, cell: number, rounded: number): number {
 }
 
 function handle(wasm: MouseExports, slot: number, create: (out: number) => number): number {
-  if (create(slot) !== 0) throw new Error("建不了鼠标编码器");
+  if (create(slot) !== 0) throw new Error("Failed to create mouse encoder.");
   return new DataView(wasm.memory.buffer).getUint32(slot, true);
 }
 

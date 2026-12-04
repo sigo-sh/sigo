@@ -60,7 +60,7 @@ async function opacity(page: Page, selector: string) {
     .evaluate((element) => getComputedStyle(element).opacity);
 }
 
-test("协议夹具 + 故障代理：事件流单独中断不断终端、missed 与并发补读防竞态、寻址零全量 terminal.list", async ({
+test("protocol fixture + fault proxy: isolated event stream drop keeps terminal alive, missed snapshot + concurrent resync prevents races, and addressing triggers zero full terminal.list", async ({
   page,
 }) => {
   test.setTimeout(90_000);
@@ -126,7 +126,7 @@ test("协议夹具 + 故障代理：事件流单独中断不断终端、missed �
           if (line) return environmentStreamEventSchema.parse(JSON.parse(line));
         }
         const { value, done } = await reader.read();
-        if (done) throw new Error("环境投影流意外结束。");
+        if (done) throw new Error("Environment projection stream ended unexpectedly.");
         buffer += decoder.decode(value, { stream: true });
       }
     };
@@ -255,10 +255,10 @@ test("协议夹具 + 故障代理：事件流单独中断不断终端、missed �
   }
 });
 
-test("桌面真实隔离 core：事件流驱动目录、稳态零周期性 terminal.list、新终端与已结束退出码实时推送、事件流中断不断终端 @desktop", async () => {
+test("desktop real isolated core: event-driven directory, zero steady-state terminal.list polling, live exit code push, and event drop keeps terminal alive @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
-    "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
+    "Requires a graphical session able to run Electron and an isolated hc (SIGO_TEST_HC).",
   );
   test.setTimeout(150_000);
 

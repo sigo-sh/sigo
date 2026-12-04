@@ -35,5 +35,8 @@ describe("terminal image paste messages", () => {
       expect(() => terminalImagePasteResult(result)).toThrow(ImagePasteFailure);
       expect(() => terminalImagePasteResult(result)).toThrow(/^[^\p{Script=Han}]+$/u);
     }
+    expect(() => terminalImagePasteResult("path_invalid")).toThrow(
+      "Image uploaded, but the path returned by the remote machine cannot be pasted.",
+    );
   });
 });

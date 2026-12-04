@@ -14,11 +14,11 @@ const stampSchema = z.object({
   tabId: z.string().optional(),
 });
 
-test("三个已访问的标签改变切换顺序仍复用各自的实时画布 @desktop", async () => {
+test("three visited tabs reuse their live canvases when switching in changed orders @desktop", async () => {
   const testInfo = test.info();
   test.skip(
     !process.env.SIGO_TEST_HC || process.env.SIGO_TEST_DESKTOP !== "1",
-    "需要桌面和真实隔离 core",
+    "Requires desktop and real isolated core.",
   );
   test.setTimeout(90_000);
   const root = mkdtempSync("/tmp/sigo-response-");
@@ -105,7 +105,8 @@ test("三个已访问的标签改变切换顺序仍复用各自的实时画布 @
       const click = stamps.find((stamp) => stamp.phase === "click");
       const published = stamps.find((stamp) => stamp.phase === "published");
       const interactive = stamps.find((stamp) => stamp.phase === "interactive");
-      if (!click || !published || !interactive) throw new Error("缺少真实点击或交接阶段记录");
+      if (!click || !published || !interactive)
+        throw new Error("Missing real click or handoff timing records.");
       if (index >= 3)
         records.push({
           target: name,

@@ -84,10 +84,10 @@ async function dragAndCapture(
   expect(markers.at(-1), "合成画面停在程序重画的新色标").toBe("新色标");
 }
 
-test("真实 PTY 分隔线跨格时按程序输出增量画出重绘，不闪回旧画面 @desktop", async () => {
+test("real PTY divider drag redraws incrementally without flashing back to the previous frame @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !process.env.SIGO_TEST_HC,
-    "需要可运行 Electron 的图形会话和隔离 core。",
+    "Requires a graphical session able to run Electron and an isolated core.",
   );
   test.setTimeout(60_000);
   const root = mkdtempSync("/tmp/sigo-terminal-resize-");

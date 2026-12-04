@@ -13,7 +13,7 @@ Agent status is the most important information in the interface.
 
 ## Decision
 
-Agent status is first-class: waiting for you = amber, in progress = blue, completed = green, idle = gray. Blue means only "in progress".
+Agent status is first-class: Needs you = amber, In progress = blue, Done = green, Idle = gray. Blue means only "In progress".
 
 ## Rationale
 

@@ -10,15 +10,21 @@ import { decodePng } from "./png-pixels.ts";
 import { captureWorkbench } from "./space-switch-frames.ts";
 import { referenceFrame } from "./space-switch-timing.ts";
 
-for (const entry of ["Tab", "Tab 从小网格打开", "Spaces", "Inbox", "命令面板独立终端"] as const) {
-  test(`真实 Vim 首次显示后保持终端行高 · ${entry} @desktop`, async () => {
+for (const entry of [
+  "Tab",
+  "Tab from small grid",
+  "Spaces",
+  "Inbox",
+  "Command palette standalone terminal",
+] as const) {
+  test(`real Vim preserves terminal row height after first paint · ${entry} @desktop`, async () => {
     const info = test.info();
     test.skip(
       !process.env.SIGO_TEST_HC || process.env.SIGO_TEST_DESKTOP !== "1",
-      "需要真实桌面和 core",
+      "Requires desktop and real core.",
     );
-    test.skip(!existsSync("/usr/bin/vim"), "需要 Vim");
-    const growing = entry === "Tab 从小网格打开";
+    test.skip(!existsSync("/usr/bin/vim"), "Requires Vim.");
+    const growing = entry === "Tab from small grid";
     const tabEntry = entry === "Tab" || growing;
     const original = growing ? { cols: 64, rows: 19 } : { cols: 200, rows: 120 };
     const root = mkdtempSync("/tmp/sigo-real-tui-");
@@ -106,7 +112,7 @@ for (const entry of ["Tab", "Tab 从小网格打开", "Spaces", "Inbox", "命令
       );
       await expect(source).toBeVisible();
       const sourceBox = await source.boundingBox({ timeout: 5_000 });
-      if (!sourceBox) throw new Error("缺少源终端视口");
+      if (!sourceBox) throw new Error("Missing source terminal viewport.");
       await expect.poll(grid).toEqual(original);
       const marker = (png: Buffer, box: { x: number; y: number; height: number }) => {
         const frame = decodePng(png);
@@ -122,7 +128,7 @@ for (const entry of ["Tab", "Tab 从小网格打开", "Spaces", "Inbox", "命令
         return rows;
       };
       const palette = page.getByRole("dialog", { name: "Command palette" });
-      if (entry === "命令面板独立终端") {
+      if (entry === "Command palette standalone terminal") {
         await page.getByRole("button", { name: "Jump to terminal or Space" }).click();
         await palette.getByPlaceholder("Search terminals, Spaces, or commands").fill("real-vim");
       }
@@ -149,7 +155,7 @@ for (const entry of ["Tab", "Tab 从小网格打开", "Spaces", "Inbox", "命令
             : palette.getByRole("option", { name: /real-vim/ });
       await target.click({ timeout: 8_000 });
       await expect(
-        entry === "命令面板独立终端"
+        entry === "Command palette standalone terminal"
           ? page.getByRole("heading", { name: "real-vim" })
           : page
               .locator('[data-scene-role="active"] [data-slot="pane-title"]')
@@ -158,14 +164,14 @@ for (const entry of ["Tab", "Tab 从小网格打开", "Spaces", "Inbox", "命令
       await expect.poll(grid).not.toEqual(original);
       await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
       const box =
-        entry === "命令面板独立终端"
+        entry === "Command palette standalone terminal"
           ? await page
               .getByRole("heading", { name: "real-vim" })
               .locator("xpath=ancestor::section")
               .locator(".terminal-viewport")
               .boundingBox({ timeout: 5_000 })
           : sourceBox;
-      if (!box) throw new Error("缺少 Vim 终端视口");
+      if (!box) throw new Error("Missing Vim terminal viewport.");
       // 合成器可能跳过没有像素变化的刷新，给最后一个真实画面留出采集时间。
       await page.waitForTimeout(200);
       const frames = await stop();

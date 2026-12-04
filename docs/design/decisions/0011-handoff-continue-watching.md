@@ -5,7 +5,7 @@ group: Information structure
 date: 2026-11
 ---
 
-# 0011 Handoff: "Continue watching" at the top of the phone Inbox
+# 0011 Handoff: pick up the recent computer terminal at the top of the phone Inbox
 
 ## Context
 
@@ -13,7 +13,7 @@ After leaving the computer, users want to pick up the terminal they were watchin
 
 ## Decision
 
-"Handoff": after leaving the computer, the top of the phone Inbox shows "Continue watching", the terminal that was being watched on the computer.
+"Handoff": after leaving the computer, the top of the phone Inbox shows a Handoff card ("Just left <Computer>" / "Pick up <Title>") for the terminal that was being viewed on the computer.
 
 ## Rationale
 

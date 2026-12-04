@@ -28,21 +28,21 @@ Before drawing the boards, we first need to settle the Bot's classification, ses
   - **Task**: visible to the user. It has a number (`#41`) and fields for title, source, acceptance criteria, status, questions waiting for your answer, delivery evidence, and PR.
   - **Run**: one Agent session, that is, the existing "worktree + terminal + agent". Its lifecycle belongs to core.
   - A task can attach multiple Runs, for retries, parallel attempts, and keeping reproduction and fixes separate. The word "Run" does not appear in the UI. When a task has only one Run, that layer is not shown.
-- **Task statuses:** planned, in progress, waiting, waiting on you, completed, cancelled.
+- **Task statuses:** Planned, In progress, Waiting, Needs you, Done, Failed, Canceled.
   - Waiting means waiting on an external condition, including CI, review, local release, and quota.
-  - Waiting on you has three types: a question, a guardrail approval, and acceptance pending.
-  - There is no "error" status. When a Run fails, the Bot retries first. Only if retrying cannot resolve it does it escalate to waiting on you.
+  - Needs you has three types: a question, a guardrail approval, and acceptance pending.
+  - There is no "error" status. When a Run fails, the Bot retries first. Only if retrying cannot resolve it does it escalate to Needs you.
 - **Delegated answers:** when a Run stops to ask a question, the question goes to the Bot first, and the Bot answers within the authorized level.
-  - Levels: "read-only, ask me about everything", "answer routine questions for me" (default), and "answer for me except guardrails".
+  - Levels: "ask me about everything", "answer routine questions for me" (default), and "answer for me except guardrails".
   - Only when the Bot cannot answer or the answer exceeds its authorization is the question escalated to the user. Guardrail approvals are always handled by the user.
 - **The Bot's work enters the Inbox per task.** One task is one row, with the Bot's avatar. Runs under it do not get their own rows.
 
-| Task status          | Inbox group    |
-| -------------------- | -------------- |
-| Waiting on you       | Waiting on you |
-| In progress, waiting | In progress    |
-| Completed (unread)   | Completed      |
-| Planned, cancelled   | Not shown      |
+| Task status          | Inbox group |
+| -------------------- | ----------- |
+| Needs you            | Needs you   |
+| In progress, Waiting | In progress |
+| Done (unread)        | Done        |
+| Planned, Canceled    | Not shown   |
 
 - **Spaces created by a Bot do not appear in the Spaces list by default.** The entry points are the cards in the session and the tasks on the Bot's home page.
 

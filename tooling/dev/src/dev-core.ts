@@ -43,7 +43,8 @@ export interface DevHome {
 
 export function devHome(env: NodeJS.ProcessEnv = process.env): DevHome {
   const configured = env["SIGO_DEV_HOME"];
-  if (configured && !isAbsolute(configured)) throw new Error("SIGO_DEV_HOME 必须是绝对路径。");
+  if (configured && !isAbsolute(configured))
+    throw new Error("SIGO_DEV_HOME must be an absolute path.");
   const root = configured || join(env["HOME"] || homedir(), ".sigo-dev");
   return {
     root,
@@ -111,7 +112,7 @@ export async function ensureSharedCore(home: DevHome): Promise<boolean> {
   // hc 自己脱离进程组常驻：本实例 Ctrl+C 不会带走它。
   await run("hc", ["server", "start", "--json"], { env: sharedCoreEnvironment(home) });
   if (!(await coreListening(home.socket)))
-    throw new Error(`共享开发 core 没有起来：${home.socket}`);
+    throw new Error(`Shared dev core failed to start: ${home.socket}`);
   return true;
 }
 
@@ -162,7 +163,7 @@ export async function startIsolatedCore(
   const { stdout } = await run("bash", [ISOLATED_CORE_SCRIPT, "up"], { cwd: repositoryRoot, env });
   const root = stdout.trim();
   const socket = /^export HC_SOCKET="(.+)"$/m.exec(readFileSync(join(root, "env.sh"), "utf8"))?.[1];
-  if (!socket) throw new Error(`隔离 core 的 env.sh 里没有 HC_SOCKET：${root}`);
+  if (!socket) throw new Error(`HC_SOCKET not found in isolated core env.sh: ${root}`);
   const watchdog = spawn(
     "bash",
     [

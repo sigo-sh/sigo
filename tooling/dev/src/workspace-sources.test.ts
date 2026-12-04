@@ -6,7 +6,7 @@ import { readWorkspacePackages, repositoryRoot, workspaceSource } from "./worksp
 
 const packages = readWorkspacePackages();
 
-test("@sigo/* 的 dist 入口映射回本 worktree 的源码", () => {
+test("maps @sigo/* dist entrypoints back to worktree source files", () => {
   expect(workspaceSource(packages, "@sigo/access/server")).toBe(
     join(repositoryRoot, "contexts/access/src/server.ts"),
   );
@@ -18,7 +18,7 @@ test("@sigo/* 的 dist 入口映射回本 worktree 的源码", () => {
   );
 });
 
-test("不是 dist 下 .js 的入口、未声明的入口和外部包都交回常规解析", () => {
+test("falls back to normal resolution for non-dist, undeclared, and external imports", () => {
   expect(workspaceSource(packages, "@sigo/web/assets")).toBeUndefined();
   expect(workspaceSource(packages, "@sigo/design-tokens/theme.css")).toBeUndefined();
   expect(workspaceSource(packages, "@sigo/access/src/server.ts")).toBeUndefined();

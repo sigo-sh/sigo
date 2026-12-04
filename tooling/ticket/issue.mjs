@@ -11,7 +11,14 @@ const KEY = /\b[A-Z][A-Z0-9]+-\d+\b/g;
 const BLOCKER_HEADING = /^##\s*(?:阻塞于|直接前置能力|依赖|Blocked by)\s*$/i;
 const CRITERION = /^(\s*)- \[([ xX])\] (.*)$/;
 // Matches both new English "(partial: see deviation N)" and legacy Chinese "（部分：见偏差 N）".
-const PARTIAL = /(?:\s*\(partial:\s*see deviation\s*(\d+)\)|（部分：见偏差\s*(\d+)）)\s*$/i;
+const PARTIAL_REF_SOURCE = String.raw`\(partial:\s*see deviation\s*(\d+)\)|（部分：见偏差\s*(\d+)）`;
+const PARTIAL = new RegExp(String.raw`(?:\s*(?:${PARTIAL_REF_SOURCE}))\s*$`, "i");
+const PARTIAL_REFS = new RegExp(`(?:${PARTIAL_REF_SOURCE})`, "gi");
+
+/** Deviation numbers referenced by partial-verification markers (English or legacy Chinese). */
+export function partialDeviationRefs(description) {
+  return [...String(description ?? "").matchAll(PARTIAL_REFS)].map((match) => match[1] ?? match[2]);
+}
 
 export function isTicketId(value) {
   return /^SIGO-\d+$/.test(String(value));

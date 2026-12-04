@@ -274,7 +274,7 @@ describe.runIf(available)("本地终端引擎（解析 worker 池）", () => {
     for (let line = 0; line < 20000; line += 1)
       flood += `\x1b[3${line % 8};4${(line + 3) % 8}m${String(line).padStart(6)} ${"█▓▒░".repeat(45)}\x1b[0m\r\n`;
     target.write("c", encoder.encode(flood));
-    await expect(target.flush()).rejects.toThrow("重建");
+    await expect(target.flush()).rejects.toThrow("recreated");
 
     const remount = events.find((event) => event.kind === "remount");
     expect(remount).toEqual({ kind: "remount", ids: ["a", "c"], reason: "memory" });

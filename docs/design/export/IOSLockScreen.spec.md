@@ -3,7 +3,7 @@
 # iOS · Lock screen notifications and live activity (IOSLockScreen)
 
 - Source: [IOSLockScreen.dc.html](../IOSLockScreen.dc.html)
-- Source hash: `sha256:21481cf72e1e2a2a`
+- Source hash: `sha256:8e1cd66b73239736`
 - Page title: Sigo iOS lock screen notifications
 - Group: iOS
 - Preview size: 390 × 844
@@ -88,7 +88,7 @@ Only semantic elements, control flow (if / each) and component references are ke
     - “3”
     - “tasks running ·”
     - “2”
-    - “waiting on you”
+    - “need you”
     - “Live”
   - section aria-label=“Time-sensitive notification: Iris awaiting approval”
     - svg
@@ -113,7 +113,7 @@ Only semantic elements, control flow (if / each) and component references are ke
     - “Iris”
     - “6 min ago”
     - “#41 Safari payment button unresponsive · delivery”
-    - “Fixed, all tests pass, waiting on your review.”
+    - “Fixed, all tests pass, ready for your review.”
   - section aria-label=“Notification: Sentry on-call task failed”
     - svg
     - “Sentry on-call”
@@ -155,7 +155,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Live activity: Bots”
 - “Bots”
 - “tasks running ·”
-- “waiting on you”
+- “need you”
 - “Time-sensitive notification: Iris awaiting approval”
 - “Iris”
 - “2 min ago”
@@ -172,7 +172,7 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “Notification: Iris delivery awaiting review”
 - “6 min ago”
 - “#41 Safari payment button unresponsive · delivery”
-- “Fixed, all tests pass, waiting on your review.”
+- “Fixed, all tests pass, ready for your review.”
 - “Notification: Sentry on-call task failed”
 - “Sentry on-call”
 - “18 min ago”

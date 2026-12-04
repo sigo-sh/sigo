@@ -1,6 +1,6 @@
 <!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# State · Stale alert (IOSStateStale)
+# State · Stale request (IOSStateStale)
 
 - Source: [IOSStateStale.dc.html](../IOSStateStale.dc.html)
 - Source hash: `sha256:ede67447a0af03f6`

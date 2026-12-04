@@ -30,7 +30,7 @@ function instance(pid: number, name: string, startedAt: number): DevInstance {
   };
 }
 
-test("登记的实例按启动时间列出；撤销登记后不再列出", () => {
+test("lists registered instances by start time and omits unregistered ones", () => {
   const later = registerInstance(home, instance(process.pid, "b", 2));
   // 用父进程的 pid 当第二个活着的实例。
   registerInstance(home, instance(process.ppid, "a", 1));
@@ -39,7 +39,7 @@ test("登记的实例按启动时间列出；撤销登记后不再列出", () =>
   expect(listInstances(home).map(({ name }) => name)).toEqual(["a"]);
 });
 
-test("进程已不在或内容坏掉的登记在列出时清掉", () => {
+test("prunes registrations for dead processes or corrupt files when listing", () => {
   registerInstance(home, instance(2 ** 22 + 12_345, "gone", 1));
   mkdirSync(home.instances, { recursive: true });
   const broken = join(home.instances, "999.json");
@@ -48,6 +48,6 @@ test("进程已不在或内容坏掉的登记在列出时清掉", () => {
   expect(existsSync(broken)).toBe(false);
 });
 
-test("还没有任何登记时列表为空", () => {
+test("returns an empty list when no instances are registered", () => {
   expect(listInstances(home)).toEqual([]);
 });

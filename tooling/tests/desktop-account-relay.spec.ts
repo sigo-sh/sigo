@@ -68,8 +68,11 @@ async function startCli() {
 }
 
 for (const mode of ["external", "dev"] as const) {
-  test(`桌面不托管 Companion（${mode === "external" ? "命令行先运行" : "pnpm dev:desktop"}）时登录挂账号，Companion 立即接入中继 @desktop`, async () => {
-    test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
+  test(`desktop without managed Companion (${mode === "external" ? "CLI running first" : "pnpm dev:desktop"}) links account on sign-in and connects Companion to relay immediately @desktop`, async () => {
+    test.skip(
+      process.env.SIGO_TEST_DESKTOP !== "1",
+      "Requires a graphical session able to run Electron.",
+    );
     test.setTimeout(120_000);
     const { root, github, site, origin } = await startCli();
     app = await launchDesktop(root, site.service.origin, {

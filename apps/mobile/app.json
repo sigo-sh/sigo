@@ -14,7 +14,7 @@
       "bundleIdentifier": "sh.sigo.app",
       "supportsTablet": true,
       "infoPlist": {
-        "NSLocalNetworkUsageDescription": "Connect to Sigo environments on your local network."
+        "NSLocalNetworkUsageDescription": "Connect to Sigo computers on your local network."
       },
       "usesAppleSignIn": true
     },

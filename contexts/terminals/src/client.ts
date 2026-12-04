@@ -16,7 +16,7 @@ const imageNotice = {
   tooLarge: "Could not upload image. Images must be 8 MiB or smaller.",
   empty: "Could not upload image. The clipboard image is empty.",
   invalid: "Could not upload image. The image format is invalid or unsupported.",
-  pathInvalid: "Image uploaded, but the path returned by the target machine cannot be pasted.",
+  pathInvalid: "Image uploaded, but the path returned by the remote machine cannot be pasted.",
 };
 
 /** 发起上传前的大小核对（HTTP 与数据通道共用）。 */

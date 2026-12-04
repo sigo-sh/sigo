@@ -1,6 +1,6 @@
 <!-- Generated, do not edit by hand: after changing the board or the manifest, run pnpm design:generate -->
 
-# Desktop · Add machine (DeskAddMachine)
+# Desktop · Add remote machine (DeskAddMachine)
 
 - Source: [DeskAddMachine.dc.html](../DeskAddMachine.dc.html)
 - Source hash: `sha256:2163eadc47f22f25`
