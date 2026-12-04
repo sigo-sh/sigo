@@ -363,7 +363,7 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
     report.switches = readings;
 
     // 3b (C4): when switching within the same Space to a tab whose first screen hasn't arrived yet, both tab bar and URL stay on the old tab until first screen arrives and switches with main stage.
-    // The new tab's terminal prints a line every 10 ms and never goes idle, so first screen settles at the 1s cap and clicks land while waiting.
+    // The new tab's terminal keeps printing, so its first screen waits for a pause in the relayed replay (or the 1 s cap) rather than landing on the click frame.
     const ticker = startShell(coreRoot, socket, {
       name: "ticker",
       command: "while :; do echo tick; sleep 0.01; done",
@@ -388,18 +388,53 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
           .map((tab) => tab.textContent?.trim() ?? "")
           .join("|"),
       );
+    // Sample every frame inside the page from the click until a few frames after the switch: the selected tab, the URL tab id,
+    // and the tab panel the main stage shows. Sampling from the test process costs round trips per sample and would miss frames.
+    const sampled = tabOf(page, "甲四").evaluate(
+      (tab) =>
+        new Promise<string[]>((resolve) => {
+          tab.addEventListener(
+            "click",
+            () => {
+              const start = performance.now();
+              const samples: string[] = [];
+              let after = 0;
+              const sample = () => {
+                const selected = [...document.querySelectorAll('[role="tablist"] [role="tab"]')]
+                  .filter((item) => item.getAttribute("aria-selected") === "true")
+                  .map((item) => item.textContent?.trim() ?? "")
+                  .join("|");
+                const shown = [
+                  ...document.querySelectorAll<HTMLElement>(".workspace-tree[data-scene-tab]"),
+                ]
+                  .filter((tree) => !tree.hidden)
+                  .map((tree) => tree.dataset.sceneTab)
+                  .join("|");
+                samples.push(`${selected}@${history.state?.tabId ?? null}@${shown}`);
+                if (selected !== "甲一") after += 1;
+                if (after < 5 && performance.now() - start < 5000) requestAnimationFrame(sample);
+                else resolve(samples);
+              };
+              requestAnimationFrame(sample);
+            },
+            { once: true },
+          );
+        }),
+    );
     await tabOf(page, "甲四").click();
-    const waiting: string[] = [];
-    for (let index = 0; index < 8; index += 1) {
-      waiting.push(
-        `${await tabState()}@${JSON.stringify(await page.evaluate(() => history.state?.tabId ?? null))}`,
-      );
-      await page.waitForTimeout(40);
-    }
+    const waiting = await sampled;
     report.tabWhileWaiting = waiting;
-    // While waiting: selected tab is still A1 and URL tabId has not updated (main stage still shows old scene).
-    expect(waiting.every((entry) => entry.startsWith("甲一@"))).toBe(true);
-    expect(waiting.some((entry) => entry.includes('"a4"'))).toBe(false);
+    const trace = JSON.stringify(waiting);
+    // The click frame does not switch: the first screen has not arrived yet.
+    expect(waiting[0], trace).toBe("甲一@a1@a1");
+    // While waiting, the tab bar, URL, and main stage all stay on A1; the tab bar and the main stage then switch on the same frame
+    // (the URL follows after that paint).
+    for (const entry of waiting) {
+      const [selected, url, shown] = entry.split("@");
+      expect(selected === "甲四", trace).toBe(shown === "a4");
+      if (selected === "甲一") expect(url, trace).toBe("a1");
+    }
+    expect(waiting.at(-1), trace).toMatch(/^甲四@a\d@a4$/);
     await expect.poll(tabState, { timeout: 10_000 }).toBe("甲四");
     await expect.poll(() => page.evaluate(() => history.state?.tabId ?? null)).toBe("a4");
     await tabOf(page, "甲一").click();

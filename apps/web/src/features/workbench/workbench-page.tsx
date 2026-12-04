@@ -553,10 +553,9 @@ function ComputerMain({
     onRetry: environment.refetch,
   });
   // Terminal data channels run through Companion (ADR-0028): when Companion restarts, local panes (desktop and local browser) increment recoveries to reattach.
-  const recoveries =
-    reconnect.snapshot.recoveries +
-    computer.recoveries +
-    (localCore ? companionPresence.restarts : 0);
+  // A remote computer's dropped transport is not counted: its data channels remount themselves and keep the old screen meanwhile,
+  // whereas rotating the Pane key would throw that screen away (SIGO-354).
+  const recoveries = reconnect.snapshot.recoveries + (localCore ? companionPresence.restarts : 0);
   const isTrusted = result?.kind === "directory" || result?.kind === "devices";
   const refusal = authorize.isError ? remoteRefusal(authorize.error) : undefined;
 

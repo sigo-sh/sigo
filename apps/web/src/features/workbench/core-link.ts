@@ -103,17 +103,16 @@ export function useCoreReconnect({
 }
 
 /**
- * Web: record the disconnect start time when a remote computer's transport or host core is lost after a directory was previously read; increments recovery count upon return so panes reconnect.
+ * Web: record the disconnect start time when a remote computer's transport or host core is lost after a directory was previously read.
+ * Panes need no recovery count here: remote data channels remount themselves (ADR-0028) and core loss counts through `useCoreReconnect`.
  */
 export function useComputerLoss(
   lost: boolean,
   disconnectedAt: number,
-): { lost: boolean; since: number; recoveries: number } {
-  const [state, setState] = useState({ lost: false, since: 0, recoveries: 0 });
+): { lost: boolean; since: number } {
+  const [state, setState] = useState({ lost: false, since: 0 });
   if (lost !== state.lost) {
-    const next = lost
-      ? { lost, since: disconnectedAt, recoveries: state.recoveries }
-      : { lost, since: 0, recoveries: state.recoveries + 1 };
+    const next = { lost, since: lost ? disconnectedAt : 0 };
     setState(next);
     return next;
   }
