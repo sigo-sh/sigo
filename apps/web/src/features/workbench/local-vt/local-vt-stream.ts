@@ -45,7 +45,7 @@ export class LocalVtStream {
   #input!: LocalVtInput;
   /** Terminal key in the mount policy. */
   readonly #address: string;
-  readonly #lease: RemoteMountLease | undefined;
+  #lease: RemoteMountLease | undefined;
   #mount: LocalMount | undefined;
   #model: ScreenModel | undefined;
   /** PTY size reported by core (header grid). */
@@ -67,13 +67,8 @@ export class LocalVtStream {
 
   constructor(parts: StreamParts) {
     this.#parts = parts;
-    const { reference, remote } = parts.ports;
+    const { reference } = parts.ports;
     this.#address = remoteMountKey(reference.coreId, reference.address);
-    this.#lease = remote?.policy.lease(
-      this.#address,
-      (mounted) => (mounted ? this.attach() : this.detach()),
-      () => this.#attention.prepare(),
-    );
   }
 
   /** Connect takeover and input (circular references wired once after construction). */
@@ -106,6 +101,14 @@ export class LocalVtStream {
 
   /** Local environment mounts unconditionally; remote environments follow mount policy (currently viewed, current Space, recent). */
   start(): void {
+    // Lease only once takeover is wired: the policy prepares a pane leased while a switch already waits on its terminal.
+    this.#lease = this.#parts.ports.remote?.policy.lease(
+      this.#address,
+      (mounted) => (mounted ? this.attach() : this.detach()),
+      () => this.#attention.prepare(),
+    );
+    // Staged page (SIGO-344): the user opened it, which counts as attention; take control at pane size while it is still hidden.
+    if (this.#parts.ports.staged?.()) this.#attention.prepare();
     if (!this.#lease || this.#lease.mounted || this.drawing()) this.attach();
   }
 
@@ -139,6 +142,7 @@ export class LocalVtStream {
     if (!this.#firstScreen || !this.#parts.ports.viewer.terminal) return;
     if (!this.#attention.settlePrepared()) return;
     this.#parts.ports.remote?.policy.screenReady(this.#address, true);
+    this.#parts.ports.onFirstScreen?.();
   }
 
   /** Dispose renderer (once). */

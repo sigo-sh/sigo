@@ -48,6 +48,10 @@ export interface LocalVtPorts {
   readonly setRecoveryGated?: ((gated: boolean) => void) | undefined;
   /** Reported whenever a new frame is painted. */
   readonly onFrame?: ((at: number) => void) | undefined;
+  /** Staged page waiting for its first screen (SIGO-344): take control at pane size before it is shown. */
+  readonly staged?: (() => boolean) | undefined;
+  /** First screen complete (at pane size when prepared): the window can switch to this pane on this frame. */
+  readonly onFirstScreen?: (() => void) | undefined;
   readonly expireHidden: () => void;
   /**
    * Remote environment via Relay (SIGO-293): streams mount/unmount per policy (all in current Space, 8 most recently viewed, 2 MB/s per environment),

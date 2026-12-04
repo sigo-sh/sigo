@@ -11,7 +11,7 @@ import {
 } from "@sigo/terminals/contract";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 
 import { AgentMark, StatusDot, statusLabel, UnreadTitle } from "../../ui/index.ts";
 import { terminalLink } from "../terminals/terminal-links.ts";
@@ -267,7 +267,10 @@ function useNextAttention(
   sidebarCollapsed: boolean,
   reveal: (folded: boolean) => void,
 ) {
-  const [focusKey, setFocusKey] = useState<string>();
+  // One-shot focus request per Cmd+J (a fresh object each time): served once its row renders, so later
+  // navigation (back to a Space, another entry) does not pull focus back to this row.
+  const [focusRequest, setFocusRequest] = useState<{ readonly key: string }>();
+  const served = useRef<object | undefined>(undefined);
   const openScene = useOpenScene();
   const readOnOpen = useReadOnOpen();
   const focused = useFocusedTerminal();
@@ -281,11 +284,11 @@ function useNextAttention(
       const visible = sections
         .slice(0, 2)
         .some(({ rows }) => rows.some((row) => row.entry === next || row.helpers.includes(next)));
-      if (sidebarCollapsed) setFocusKey(undefined);
+      if (sidebarCollapsed) setFocusRequest(undefined);
       else reveal(!visible);
       openScene({ kind: "terminal", reference: next.reference }, () => {
         readOnOpen(next);
-        if (!sidebarCollapsed) setFocusKey(entryKey(next));
+        if (!sidebarCollapsed) setFocusRequest({ key: entryKey(next) });
       });
     },
     {
@@ -296,12 +299,15 @@ function useNextAttention(
     },
   );
   useEffect(() => {
-    if (!focusKey) return;
+    if (!focusRequest || served.current === focusRequest) return;
     const target = document.querySelector<HTMLElement>(
-      `[data-inbox-entry="${CSS.escape(focusKey)}"]`,
+      `[data-inbox-entry="${CSS.escape(focusRequest.key)}"]`,
     );
-    target?.focus();
-  }, [focusKey, current]);
+    // Row not rendered yet (opened from a collapsed section): try again on the next render.
+    if (!target) return;
+    served.current = focusRequest;
+    target.focus();
+  }, [focusRequest, current]);
 }
 
 /** Badge after the Inbox section heading: count of entries needing attention (excluding muted entries). */

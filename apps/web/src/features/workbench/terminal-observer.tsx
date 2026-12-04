@@ -77,6 +77,7 @@ export function TerminalObserver({
   visible: paneVisible = true,
   targetLoss,
   recovered = false,
+  onFirstScreen,
 }: {
   reference: TerminalReference;
   title: string;
@@ -109,6 +110,11 @@ export function TerminalObserver({
   targetLoss?: TargetLoss | undefined;
   /** Reconnect attach triggered by single Machine target recovery: follows first-frame/control gating and takeover arbitration. */
   recovered?: boolean | undefined;
+  /**
+   * Staged off screen while the window waits for this terminal's first screen (SIGO-344): drawn and prepared at pane size without
+   * being foreground-visible, then called once its first screen is complete at that size.
+   */
+  onFirstScreen?: (() => void) | undefined;
 }) {
   const { environmentId, address } = reference;
   const client = useComputerClient(environmentId);
@@ -133,9 +139,10 @@ export function TerminalObserver({
 
   // Viewport is hidden before the screen appears (cannot receive focus), so defer focus fulfillment until viewing starts.
   const windowRole = use(WindowSceneRole);
-  const visible = paneVisible && windowRole === "active";
-  // Old scene still shown while opening a remote target (source): draw as usual, but not foreground-visible; hidden Computers/cores mount without drawing like hidden Tabs.
-  const preparing = paneVisible && windowRole === "source";
+  const staged = onFirstScreen !== undefined;
+  const visible = paneVisible && windowRole === "active" && !staged;
+  // Old scene still shown while opening a remote target (source), or a staged page: draw as usual, but not foreground-visible; hidden Computers/cores mount without drawing like hidden Tabs.
+  const preparing = paneVisible && (windowRole === "source" || staged);
   // Backing core or Machine target lost (SIGO-257/259): pause input and keep the last frame visible.
   const pausedByLoss = coreLink.lost || Boolean(targetLoss);
   const viewing = status === "viewing";
@@ -200,6 +207,7 @@ export function TerminalObserver({
 
   const session = useTerminalConnection({
     preparing,
+    onFirstScreen,
     client,
     reference,
     host,

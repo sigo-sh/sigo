@@ -112,3 +112,29 @@ test("切到未挂载的终端：先挂上它，第一屏全部收齐才兑现�
   abort.abort();
   expect(await cancelled).toBe(false);
 });
+
+test("a pane leased while a switch waits on its terminal is prepared on lease; later leases are not", async () => {
+  const policy = new RemoteMountPolicy();
+  const prepared: string[] = [];
+  const abort = new AbortController();
+  const waiting = policy.whenReady(["a"], abort.signal);
+  policy.lease(
+    "a",
+    () => {},
+    () => prepared.push("a"),
+  );
+  policy.lease(
+    "b",
+    () => {},
+    () => prepared.push("b"),
+  );
+  expect(prepared).toEqual(["a"]);
+  policy.screenReady("a", true);
+  expect(await waiting).toBe(true);
+  policy.lease(
+    "a",
+    () => {},
+    () => prepared.push("a-after"),
+  );
+  expect(prepared).toEqual(["a"]);
+});

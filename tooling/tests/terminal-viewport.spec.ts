@@ -415,7 +415,7 @@ test("备用屏恢复主屏的第一下回看留在查看端，不改变输入�
     // This places the first scrollback check right when the primary screen is restored (bytes arrived) before the viewer UI catches up.
     const otherRange = () =>
       otherPage
-        .getByRole("region", { name: "终端画面" })
+        .getByRole("region", { name: "Terminal screen" })
         .evaluate((element) => element.scrollHeight - element.clientHeight);
     let reviewRange = 0;
     const resumeFrames = await page.evaluateHandle(() => {

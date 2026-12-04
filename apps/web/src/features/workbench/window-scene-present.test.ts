@@ -135,3 +135,79 @@ describe("打开失败后的焦点", () => {
     expect(document.activeElement).toBe(document.querySelector("#elsewhere"));
   });
 });
+
+describe("standalone terminal pages (SIGO-344)", () => {
+  const reference = { environmentId: "remote", coreId: "core", address: "t1" };
+  const page = { kind: "terminal", reference } as const;
+
+  function openPage(scene: WindowSceneHandoff, navigated: unknown[]) {
+    return scene.open({
+      resolve: () => page,
+      navigate: async (shown) => {
+        navigated.push(shown);
+      },
+    });
+  }
+
+  it("stages a remote page off screen and commits the URL only once its first screen arrives", async () => {
+    const scene = new WindowSceneHandoff();
+    const navigated: unknown[] = [];
+    scene.registerPages("remote", () => "stage");
+    const opened = openPage(scene, navigated);
+    const { phase, request } = scene.snapshot();
+    expect(phase).toBe("opening");
+    expect(request?.waiting).toBe(true);
+    expect(scene.blocksInput()).toBe(true);
+    await Promise.resolve();
+    expect(navigated).toEqual([]);
+    scene.settleStaged(request!);
+    expect(await opened).toBe(true);
+    expect(navigated).toEqual([page]);
+    expect(scene.snapshot().phase).toBe("idle");
+    expect(scene.displayed()).toEqual(page);
+  });
+
+  it("waits for the target computer to register, then commits pages that need no first-screen wait", async () => {
+    const scene = new WindowSceneHandoff();
+    const navigated: unknown[] = [];
+    const opened = openPage(scene, navigated);
+    expect(scene.snapshot().phase).toBe("opening");
+    expect(scene.snapshot().request?.waiting).toBeUndefined();
+    const unregister = scene.registerPages("remote", () => "pending");
+    expect(scene.snapshot().phase).toBe("opening");
+    unregister();
+    scene.registerPages("remote", () => "commit");
+    expect(await opened).toBe(true);
+    expect(navigated).toEqual([page]);
+  });
+
+  it("drops a superseded staged page: its late first screen does not commit", async () => {
+    const scene = new WindowSceneHandoff();
+    const navigated: unknown[] = [];
+    scene.registerPages("remote", () => "stage");
+    const slow = openPage(scene, navigated);
+    const stale = scene.snapshot().request!;
+    void scene.open({ resolve: () => target("s1"), navigate: async () => {} });
+    expect(stale.signal.aborted).toBe(true);
+    scene.settleStaged(stale);
+    await expect(slow).resolves.toBe(false);
+    expect(navigated).toEqual([]);
+  });
+
+  it("switches anyway when the staged first screen never arrives", async () => {
+    vi.useFakeTimers();
+    try {
+      const scene = new WindowSceneHandoff();
+      const navigated: unknown[] = [];
+      scene.registerPages("remote", () => "stage");
+      const opened = openPage(scene, navigated);
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(navigated).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await opened).toBe(true);
+      expect(navigated).toEqual([page]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

@@ -18,6 +18,8 @@ export interface TerminalConnectionOptions {
   connection: RefObject<ViewerConnection | null>;
   visible: boolean;
   preparing: boolean;
+  /** Staged page (SIGO-344): prepare at pane size while hidden and report the first screen. Read when the session starts and on each report. */
+  onFirstScreen?: (() => void) | undefined;
   /** Dependent core or machine target lost (SIGO-257/259): keep the last frame and pause input. */
   coreLost: boolean;
   /** This mount is an automatic reattach after disconnect recovery: follow takeover arbitration without stealing control held by another device (SIGO-257). */
@@ -51,6 +53,7 @@ export function useTerminalConnection(
     connection,
     visible,
     preparing,
+    onFirstScreen,
     coreLost,
     recovery,
     fontSize,
@@ -73,6 +76,8 @@ export function useTerminalConnection(
   const session = useRef<TerminalSession | null>(null);
 
   const preparationAtMount = useEffectEvent(() => preparing);
+  const stagedNow = useEffectEvent(() => onFirstScreen !== undefined);
+  const firstScreenNow = useEffectEvent(() => onFirstScreen?.());
   const visibilityAtMount = useEffectEvent(() => visible);
   const coreLostNow = useEffectEvent(() => coreLost);
   const recoveryAtMount = useEffectEvent(() => recovery);
@@ -94,6 +99,8 @@ export function useTerminalConnection(
       connection,
       visible: () => visibilityAtMount(),
       preparing: () => preparationAtMount(),
+      staged: () => stagedNow(),
+      onFirstScreen: () => firstScreenNow(),
       coreLost: () => coreLostNow(),
       recovery: recoveryAtMount(),
       fontSize: () => fontSizeAtMount(),

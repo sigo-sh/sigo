@@ -742,8 +742,6 @@ test.describe("桌面汇总账号下的电脑", () => {
         "需要隔离 core；桌面需要 Electron",
       );
       test.setTimeout(120_000);
-      // Remove after SIGO-344 is fixed: the remote computer layer does not paint in the background, so after switching to front the canvas trails title/sidebar by 1-2 frames.
-      test.fail(!desktop, "SIGO-344：跨电脑第一次打开时主区有 1–2 帧空白中间帧");
       const { local, localRoot, remote, service, github } = await twoComputers(page, {
         probes: true,
       });
@@ -966,11 +964,9 @@ test.describe("桌面汇总账号下的电脑", () => {
     expect((await readProbe(join(localRoot, "scene.sock"))).keys).toBe("");
   });
 
-  test("终端快捷键与远端直达、跨电脑前进后退与失败重试共用窗口交接", async ({ page }) => {
+  test("终端快捷键与远端直达、跨电脑前进后退与失败重试共用窗口交接", async ({ page }, info) => {
     test.skip(!hc, "需要隔离 core");
     test.setTimeout(150_000);
-    // Remove after SIGO-344 is fixed: Cmd+J opening a remote single-terminal page skips waiting for the first screen, updates the URL immediately, and flashes "Opening...".
-    test.fail(true, "SIGO-344：单终端页打开未挂载的远程终端时不等第一屏");
     const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
     const channel = await installChannelGate(page);
     await openBrowser(page, localRoot, local.socket, service.origin);
@@ -991,8 +987,14 @@ test.describe("桌面汇总账号下的电脑", () => {
       (await first.innerText()).includes("beta-side") ? "scene-side.sock" : "scene.sock",
     );
     const localSocket = join(localRoot, "scene.sock");
+    // Sample every compositor frame of the Cmd+J switch (SIGO-344): each frame is wholly the old Space or wholly the remote page with its first screen.
+    const heading = await title.locator('[data-slot="space-breadcrumb"]').boundingBox();
+    const area = await page.locator(".terminal-viewport:visible").first().boundingBox();
+    if (!heading || !area) throw new Error("Missing source pane and title");
+    const before = await referenceFrame(page);
     const gate = await holdRemoteLink(channel);
     await input.focus();
+    const stop = await captureWorkbench(page);
     await page.keyboard.press(
       (await page.evaluate(() => /Mac/.test(navigator.userAgent))) ? "Meta+j" : "Control+Shift+j",
     );
@@ -1006,6 +1008,27 @@ test.describe("桌面汇总账号下的电脑", () => {
     await gate.release();
     await expect(page).toHaveURL(remoteHref);
     await expect(first).toBeFocused();
+    const final = await referenceFrame(page);
+    const frames = await stop();
+    const classify = classifyWorkbench(
+      before,
+      final,
+      {
+        标题: heading,
+        色标: { ...area, width: Math.min(180, area.width), height: Math.min(110, area.height) },
+      },
+      [],
+    );
+    const samples = frames.map(({ png, time }, i) => {
+      writeFileSync(info.outputPath(`jump-frame-${i}.png`), png);
+      return { at: time * 1000, regions: classify(png) };
+    });
+    writeFileSync(info.outputPath("jump-frames.json"), JSON.stringify(samples, null, 2));
+    expect(samples.some((sample) => sample.regions["色标"] === "目标")).toBe(true);
+    for (const sample of samples) {
+      expect(Object.values(sample.regions)).not.toContain("缺失");
+      expect(sample.regions["色标"]).toBe(sample.regions["标题"]);
+    }
     await input.focus();
     await page.keyboard.press("r");
     await expect.poll(async () => (await readProbe(socket)).keys).toBe("72");

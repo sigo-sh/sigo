@@ -36,6 +36,10 @@ export interface TerminalSessionPorts {
   connection: { current: ViewerConnection | null };
   visible(): boolean;
   preparing(): boolean;
+  /** Staged page waiting for its first screen (SIGO-344): take control at pane size before it is shown. */
+  staged?: (() => boolean) | undefined;
+  /** First screen complete at pane size (reported for staged pages). */
+  onFirstScreen?: (() => void) | undefined;
   /** Backing core or Machine target is currently lost (SIGO-257/259): pause input and keep the last frame visible. */
   coreLost(): boolean;
   /** Automatic reattach after recovery (SIGO-257): uses takeover arbitration without stealing input control held by another device. */
@@ -172,6 +176,8 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       recovery: ports.recovery,
       setRecoveryGated: (gated) => ports.setRecoveryGated?.(gated),
       onFrame: (at) => ports.onFrame?.(at),
+      staged: ports.staged,
+      onFirstScreen: ports.onFirstScreen,
       expireHidden,
       remote:
         client.target.via === "relay"

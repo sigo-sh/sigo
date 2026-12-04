@@ -74,9 +74,20 @@ export interface WindowSceneRequest {
   intent: WindowSceneIntent;
   signal: AbortSignal;
   target?: WindowSceneTarget;
-  /** Handed off to the target workspace to wait for the remote first screen (the only wait in the system); the workspace reopens itself on arrival, so no retry here. */
+  /**
+   * Waiting for the remote first screen (the only wait in the system): a workspace target is handed to the target workspace, which reopens itself on arrival;
+   * a terminal target is staged off screen by its computer's main area, which settles it on arrival (`settleStaged`). No retry here either way.
+   */
   waiting?: boolean;
 }
+
+/**
+ * How a computer's main area opens a standalone terminal page (SIGO-344):
+ * - `"stage"`: remote terminal without a first screen of its own yet; render the page off screen and switch once its first screen arrives;
+ * - `"commit"`: update the URL right away and let the router render the page;
+ * - `"pending"`: the computer's directory is not loaded yet; ask again via `offerPages`.
+ */
+export type TerminalPageStaging = (reference: TerminalReference) => "stage" | "commit" | "pending";
 
 interface WindowSceneState {
   request?: WindowSceneRequest;
@@ -87,6 +98,8 @@ interface WindowSceneState {
 
 /** Standalone terminal page focus: maximum animation frames to wait for it to mount in the main area. */
 const TERMINAL_FOCUS_FRAMES = 120;
+/** Staged remote terminal page: switch anyway after this long so the user is not stranded on the old view (matches the workspace first-screen wait). */
+const STAGED_PAGE_WAIT_MS = 5000;
 
 /**
  * Window-level open-scene handoff (ADR-0028). All terminals stay mounted locally, so opening takes one of three paths:
@@ -94,6 +107,7 @@ const TERMINAL_FOCUS_FRAMES = 120;
  * - Workspace not mounted yet (another computer or new core) or layout unloaded: stay in "opening" and retry via `offer` once ready;
  * - Standalone terminal page or empty workbench: navigate directly and let the router render.
  * When a remote terminal's first screen has not arrived, the workspace returns `"waiting"`: keep the previous main view and reopen when ready (the only wait in the system).
+ * A standalone page for a remote terminal waits the same way (SIGO-344): its computer's main area stages the page off screen and the URL commits once its first screen arrives.
  */
 export class WindowSceneHandoff {
   #controller: AbortController | undefined;
@@ -108,6 +122,8 @@ export class WindowSceneHandoff {
   #presentation = 0;
   /** Focus element when this intent started (clicked entry or active terminal): used on failure to check whether the user has moved focus away. */
   #opener: Element | null = null;
+  /** Standalone terminal page staging per mounted computer (SIGO-344). */
+  readonly #pages = new Map<string, TerminalPageStaging>();
 
   snapshot = () => this.#state;
   subscribe = (listener: () => void) => {
@@ -203,9 +219,13 @@ export class WindowSceneHandoff {
     requestAnimationFrame(check);
   }
 
-  /** Advance once for the target: present in place, wait for workspace mount, or navigate directly. */
+  /** Advance once for the target: present in place, wait for workspace mount, stage a remote terminal page, or navigate directly. */
   #advance(request: WindowSceneRequest & { target: WindowSceneTarget }) {
     const { target } = request;
+    if (target.kind === "terminal") {
+      this.#openPage(request, target.reference);
+      return;
+    }
     if (target.kind !== "workspace") {
       this.#commitAddress(request);
       return;
@@ -238,6 +258,73 @@ export class WindowSceneHandoff {
     this.#presented(result, request.intent);
   }
 
+  /**
+   * Standalone terminal page: ask the target computer's main area whether the page must wait for its first screen.
+   * An unmounted computer stays "opening" (the window mounts its layer for this request) until it registers and offers.
+   */
+  #openPage(
+    request: WindowSceneRequest & { target: WindowSceneTarget },
+    reference: TerminalReference,
+  ) {
+    const staging = this.#pages.get(reference.environmentId)?.(reference) ?? "pending";
+    if (staging === "commit") {
+      this.#commitAddress(request);
+      return;
+    }
+    if (staging === "pending") {
+      if (this.#state.request !== request) this.#set({ phase: "opening", request });
+      return;
+    }
+    const waiting = { ...request, waiting: true };
+    this.#set({ phase: "opening", request: waiting });
+    const timer = setTimeout(() => this.settleStaged(waiting), STAGED_PAGE_WAIT_MS);
+    request.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+  }
+
+  /**
+   * Register how a mounted computer's main area opens terminal pages; returns an unregister callback.
+   * Registering (or re-registering after its directory changes) retries an open intent still pending on this computer.
+   */
+  registerPages(environmentId: string, staging: TerminalPageStaging): () => void {
+    this.#pages.set(environmentId, staging);
+    this.offerPages(environmentId);
+    return () => {
+      if (this.#pages.get(environmentId) === staging) this.#pages.delete(environmentId);
+    };
+  }
+
+  /** Retry a terminal page intent still pending on this computer (its directory just loaded). */
+  offerPages(environmentId: string) {
+    const { phase, request } = this.#state;
+    const target = request?.target;
+    if (
+      phase !== "opening" ||
+      !request ||
+      request.waiting ||
+      request.signal.aborted ||
+      target?.kind !== "terminal" ||
+      target.reference.environmentId !== environmentId
+    )
+      return;
+    this.#openPage({ ...request, target }, target.reference);
+  }
+
+  /**
+   * Staged terminal page has its first screen at pane size (or the wait timed out): commit the URL so the router shows the already drawn page in one frame.
+   * Ignored once the intent is superseded, cancelled, or failed (revoked or disconnected).
+   */
+  settleStaged(request: Pick<WindowSceneRequest, "signal">) {
+    const current = this.#state.request;
+    if (
+      !this.isCurrent(request) ||
+      this.#state.phase !== "opening" ||
+      !current?.waiting ||
+      current.target?.kind !== "terminal"
+    )
+      return;
+    this.#commitAddress({ ...current, target: current.target });
+  }
+
   /** Workspace has already switched view and selection: clear opening state and update the URL after this frame paints. */
   #presented(shown: WindowWorkspaceTarget, intent: WindowSceneIntent) {
     this.#accepted?.(true);
@@ -256,7 +343,10 @@ export class WindowSceneHandoff {
 
   /** Standalone terminal page and empty workbench: update the URL for router rendering and focus the new terminal. */
   #commitAddress(request: WindowSceneRequest & { target: WindowSceneTarget }) {
-    if (this.#state.request !== request) this.#set({ phase: "opening", request });
+    const current = this.#state.request;
+    // Keep a staged page's waiting state while the URL commits: its computer keeps the drawn page mounted until the router shows it.
+    if (current !== request && !(current?.signal === request.signal && current.waiting))
+      this.#set({ phase: "opening", request });
     const { target, intent } = request;
     void intent.navigate(target).then(
       () => {

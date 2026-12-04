@@ -1,9 +1,10 @@
-import type { ControlHolder, TerminalDirectory } from "@sigo/terminals/contract";
+import type { ControlHolder, TerminalDirectory, TerminalReference } from "@sigo/terminals/contract";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useMatch, useRouter } from "@tanstack/react-router";
 import {
   use,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -237,10 +238,15 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
     () => selection.choice()?.environmentId,
   );
   const shownEnvironmentId = chosenEnvironment ?? environmentId;
-  // Workspace target currently opening and waiting for the target computer to mount (first open of another computer).
+  // Workspace or terminal page target currently opening and waiting for the target computer to mount (first open of another computer).
   const openingEnvironment =
-    state.phase !== "idle" && request?.target?.kind === "workspace"
-      ? request.target.environmentId
+    state.phase !== "idle" && request?.target
+      ? sceneLocation(request.target).environmentId
+      : undefined;
+  // Remote terminal page staged off screen until its first screen arrives (SIGO-344).
+  const staged =
+    state.phase === "opening" && request?.waiting && request.target?.kind === "terminal"
+      ? request
       : undefined;
   // Keep main-area layers mounted (ADR-0028): visited computers stay mounted for in-place return, while remote traffic is governed by the mount policy.
   const [mounted, setMounted] = useState<readonly string[]>(() => [environmentId]);
@@ -302,6 +308,11 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
               // Derive from subscribed state (do not call blocksInput()): React Compiler caches method calls on a stable
               // object reference, which would leave the source scene stuck in "source" after failure (blocking input and focus).
               role={front ? (state.phase === "opening" ? "source" : "active") : "hidden"}
+              staged={
+                staged?.target?.kind === "terminal" && staged.target.reference.environmentId === id
+                  ? { request: staged, reference: staged.target.reference }
+                  : undefined
+              }
               sidebar={Boolean(sidebar)}
               sidebarCollapsed={sidebarCollapsed}
               routed={id === environmentId}
@@ -338,6 +349,16 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
 type CurrentTerminal = ReturnType<typeof useCurrentTerminal>;
 const NO_TERMINAL: CurrentTerminal = { page: false, reference: undefined };
 
+/** Remote terminal page drawn off screen while the window waits for its first screen (SIGO-344). */
+interface StagedPage {
+  readonly request: WindowSceneRequest;
+  readonly reference: TerminalReference;
+}
+
+function pageKey({ environmentId, coreId, address }: TerminalReference) {
+  return JSON.stringify([environmentId, coreId, address]);
+}
+
 /** Terminal opened by the URL (nested terminal route); `page` is false outside terminal pages. */
 function useCurrentTerminal() {
   const terminalMatch = useMatch({ from: TERMINAL_ROUTE, shouldThrow: false });
@@ -351,6 +372,7 @@ function useCurrentTerminal() {
 function ComputerSlot({
   request,
   role,
+  staged,
   sidebar,
   sidebarCollapsed,
   routed,
@@ -361,6 +383,8 @@ function ComputerSlot({
   /** Open intent targeting this computer: fail here if this computer refuses or is unreachable. */
   request: WindowSceneRequest | undefined;
   role: "source" | "active" | "hidden";
+  /** Terminal page on this computer being staged for the current open intent. */
+  staged: StagedPage | undefined;
   sidebar: boolean;
   sidebarCollapsed: boolean;
   /** Whether the URL currently points to this computer. */
@@ -412,6 +436,7 @@ function ComputerSlot({
       >
         <ComputerMain
           environment={environment}
+          staged={staged}
           sidebar={sidebar}
           sidebarCollapsed={sidebarCollapsed}
           routed={routed}
@@ -428,6 +453,7 @@ function ComputerSlot({
 /** Main area for one computer: owns connection, authorization, disconnect, and reconnect state, remounted by key per computer. */
 function ComputerMain({
   environment,
+  staged,
   sidebar: hasSidebar,
   sidebarCollapsed,
   routed,
@@ -437,6 +463,8 @@ function ComputerMain({
   leading,
 }: {
   environment: ReturnType<typeof useEnvironmentQuery>;
+  /** Terminal page staged off screen for the current open intent (SIGO-344). */
+  staged: StagedPage | undefined;
   /** Whether the outer frame renders a sidebar: with a sidebar, the main area splits into tab bar, pane stage, and status bar per the Main board. */
   sidebar: boolean;
   sidebarCollapsed: boolean;
@@ -456,7 +484,8 @@ function ComputerMain({
   // In-workbench navigation (Inbox, Cmd+J, sidebar Spaces) updates the URL via router without full reload: selected Space lives in search,
   // and standalone terminals live on the nested child route (`/terminals/$coreId/$terminalId`) rendered by Outlet below.
   // Yield the standalone terminal page to the workspace immediately on in-place presentation (URL catches up right after).
-  const { selection } = useWindowScene();
+  const scene = useWindowScene();
+  const { selection } = scene;
   const chosenHere = useSyncExternalStore(
     selection.subscribe,
     () => selection.choice()?.environmentId === environmentId,
@@ -566,8 +595,54 @@ function ComputerMain({
   if (logout.isError) errorText = "Could not sign out. Please try again.";
 
   const workspacePage = result?.kind === "directory" && !terminalPage;
-  const content = (
-    <main className={hasSidebar ? "workbench" : undefined}>
+  const directory = result?.kind === "directory" ? result.directory : undefined;
+  // Remote terminal pages wait for their own first screen off screen (SIGO-344, ADR-0028): the window keeps the previous view and commits the URL on arrival.
+  const remotePages = hasSidebar && client.target.via === "relay";
+  const pageStaging = useEffectEvent((reference: TerminalReference) => {
+    if (!remotePages) return "commit" as const;
+    if (!directory) return "pending" as const;
+    const live = directory.cores
+      .find(({ coreId }) => coreId === reference.coreId)
+      ?.terminals.some(
+        ({ address, state }) => address === reference.address && state !== "finished",
+      );
+    // Missing or finished terminals have no first screen to wait for: the page explains their state right away.
+    return live ? ("stage" as const) : ("commit" as const);
+  });
+  useLayoutEffect(
+    () => scene.registerPages(environmentId, (reference) => pageStaging(reference)),
+    [scene, environmentId],
+  );
+  useLayoutEffect(() => {
+    scene.offerPages(environmentId);
+  }, [scene, environmentId, directory, remotePages]);
+  const stagedRequest = staged?.request;
+  const settleStaged = () => {
+    if (stagedRequest) scene.settleStaged(stagedRequest);
+  };
+  const pageHost = directory && {
+    directory,
+    recoveries,
+    refreshTerminals: environment.refetch,
+    onConnectionEnd: environment.probe,
+    onViewers: setPageViewers,
+  };
+  /** Standalone terminal page view: the routed page, or a staged one that reports its first screen. */
+  function pageView(reference: TerminalReference, stage: boolean) {
+    return (
+      pageHost && (
+        <TerminalPageHostContext value={pageHost}>
+          <TerminalView
+            key={pageKey(reference)}
+            reference={reference}
+            onFirstScreen={stage ? settleStaged : undefined}
+          />
+        </TerminalPageHostContext>
+      )
+    );
+  }
+  const mainChildren = (
+    <>
       {environment.isPending && (
         <div role="status" className="flex items-center gap-3">
           <Skeleton className="h-4 w-48" />
@@ -636,23 +711,12 @@ function ComputerMain({
           onRevoke={(deviceId) => revoke.mutate(deviceId)}
         />
       )}
-      {result?.kind === "directory" && terminalPage && (
-        <TerminalPageHostContext
-          value={{
-            directory: result.directory,
-            recoveries,
-            refreshTerminals: environment.refetch,
-            onConnectionEnd: environment.probe,
-            onViewers: setPageViewers,
-          }}
-        >
-          {current ? (
-            <TerminalView key={JSON.stringify(current)} reference={current} />
-          ) : (
-            <Outlet />
-          )}
+      {pageHost && terminalPage && !current && (
+        <TerminalPageHostContext value={pageHost}>
+          <Outlet />
         </TerminalPageHostContext>
       )}
+      {!hasSidebar && current && pageView(current, false)}
       {!desktop && (result?.kind === "disconnected" || result?.kind === "refused") && (
         <Card asChild>
           <section aria-labelledby="remote-heading">
@@ -712,13 +776,14 @@ function ComputerMain({
           </section>
         </Card>
       )}
-    </main>
+    </>
   );
+  const content = <main className={hasSidebar ? "workbench" : undefined}>{mainChildren}</main>;
 
   const computerDisplayName =
     listedName || (result?.kind === "directory" ? result.directory.name : "") || "This computer";
   // Distinguish banners precisely across scopes: environment transport loss (Companion/Relay) vs local core loss vs remote computer host core loss.
-  const notices = (
+  const banners = (
     <>
       {scopes.transportLost &&
         (scopes.transport === "companion_unavailable" ||
@@ -753,9 +818,22 @@ function ComputerMain({
           onRetry={reconnect.retryNow}
         />
       )}
-      {content}
-      {coreLost && <DesktopCoreLostFooter />}
     </>
+  );
+  const footer = coreLost && <DesktopCoreLostFooter />;
+  const notices = (
+    <>
+      {banners}
+      {content}
+      {footer}
+    </>
+  );
+  // Terminal pages kept in their own keyed layers: the routed page, plus a page staged off screen for the current open intent.
+  // A staged page turns into the routed one in place (same key and tree position), so its drawn first screen survives the URL commit.
+  const pages = [current, staged?.reference].filter(
+    (reference, index, all): reference is TerminalReference =>
+      !!reference &&
+      all.findIndex((other) => !!other && pageKey(other) === pageKey(reference)) === index,
   );
   // Four Main board regions: Sidebar | Tab bar / Pane stage / Status bar, aligned to track F (sidebar) and track G (tab bar, pane stage, status bar).
   // Directory pages get tab bar and pane stage from Workspace (active tab and focused pane live there); terminal pages show a single terminal.
@@ -800,7 +878,34 @@ function ComputerMain({
           </WindowSceneRole>
         </WorkbenchLayer>
       )}
-      {!workspacePage && (
+      {directory &&
+        pages.map((reference) => {
+          const shown = !!current && pageKey(current) === pageKey(reference);
+          const stage = !!staged && pageKey(staged.reference) === pageKey(reference);
+          return (
+            <WorkbenchLayer key={pageKey(reference)} hidden={!shown}>
+              <section className="workbench-tabs" aria-label="Tab bar">
+                {shown && leading}
+                <div className="workbench-tabs-fill" />
+              </section>
+              <div className="workbench-panes">
+                {shown && banners}
+                <main className="workbench">
+                  {shown && mainChildren}
+                  {pageView(reference, stage)}
+                </main>
+                {shown && footer}
+              </div>
+              <WorkbenchStatusBar
+                directory={directory}
+                viewers={shown ? viewerNames([pageViewers], localEnvironmentId !== undefined) : []}
+              />
+              {/* Standalone terminal pages have no pane stage: Cmd+T and Cmd+K "New terminal" open the new-terminal dialog from here. */}
+              {shown && <StandaloneNewTerminal directory={directory} reference={reference} />}
+            </WorkbenchLayer>
+          );
+        })}
+      {!workspacePage && !(directory && current) && (
         <>
           <section className="workbench-tabs" aria-label="Tab bar">
             {leading}
@@ -808,13 +913,9 @@ function ComputerMain({
           </section>
           <div className="workbench-panes">{notices}</div>
           <WorkbenchStatusBar
-            directory={result?.kind === "directory" ? result.directory : undefined}
+            directory={directory}
             viewers={current ? viewerNames([pageViewers], localEnvironmentId !== undefined) : []}
           />
-          {/* Standalone terminal pages have no pane stage: Cmd+T and Cmd+K "New terminal" open the new-terminal dialog from here. */}
-          {result?.kind === "directory" && current && (
-            <StandaloneNewTerminal directory={result.directory} reference={current} />
-          )}
         </>
       )}
     </CoreLinkContext>

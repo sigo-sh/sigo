@@ -73,6 +73,9 @@ export class RemoteMountPolicy {
     }
     entry.leases.add(lease);
     entry.mounted = this.#wanted(address);
+    // A switch is already waiting on this terminal (the pane mounted after the click, e.g. the first open of another
+    // computer): prepare it like the panes that existed at click time, so its first screen is complete at pane size.
+    if (onPrepare && this.#awaited(address)) onPrepare();
     const mounted = () => this.#entries.get(address)?.mounted ?? false;
     return {
       get mounted() {
@@ -130,7 +133,7 @@ export class RemoteMountPolicy {
 
   /**
    * Wait for first screens before switching to these terminals (sole wait in the system): mark them viewed (unmounted ones mount immediately),
-   * ask panes to prepare (take control at pane size), and resolve true once all are ready;
+   * ask panes to prepare (take control at pane size; panes leased while the wait is pending are prepared on lease), and resolve true once all are ready;
    * resolve false if `signal` aborts (user clicked elsewhere).
    */
   whenReady(addresses: readonly string[], signal: AbortSignal): Promise<boolean> {
@@ -151,6 +154,12 @@ export class RemoteMountPolicy {
         { once: true },
       );
     });
+  }
+
+  /** Whether a pending `whenReady` waits on this terminal. */
+  #awaited(address: string): boolean {
+    for (const waiter of this.#waiters) if (waiter.addresses.includes(address)) return true;
+    return false;
   }
 
   snapshot(): RemoteMountSnapshot {

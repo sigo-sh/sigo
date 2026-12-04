@@ -99,7 +99,14 @@ export function TerminalRoutePage() {
   return <TerminalView key={JSON.stringify(reference)} reference={reference} />;
 }
 
-export function TerminalView({ reference }: { reference: TerminalReference }) {
+export function TerminalView({
+  reference,
+  onFirstScreen,
+}: {
+  reference: TerminalReference;
+  /** Staged off screen until its first screen arrives (SIGO-344). */
+  onFirstScreen?: (() => void) | undefined;
+}) {
   const { directory, recoveries, refreshTerminals, onConnectionEnd, onViewers } =
     useTerminalPageHost();
   const coreLink = useCoreLink();
@@ -165,6 +172,7 @@ export function TerminalView({ reference }: { reference: TerminalReference }) {
         exited={terminal?.state === "finished"}
         targetLoss={targetLoss}
         recovered={machineRecoveries > 0}
+        onFirstScreen={onFirstScreen}
         onConnectionEnd={onConnectionEnd}
         onViewers={onViewers}
       />
