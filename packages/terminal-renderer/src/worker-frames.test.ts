@@ -122,7 +122,7 @@ function makePane(id: number, surface: number, renderer: WebRenderer, report = f
     dirty: false,
     prepared: false,
     failed: false,
-    blinkTimer: undefined,
+    stopBlink: undefined,
     blinkOn: true,
     screen: undefined,
     reads: [],

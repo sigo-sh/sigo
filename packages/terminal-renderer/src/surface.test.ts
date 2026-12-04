@@ -287,7 +287,7 @@ describe.each(CONFIGS)("单画布（$backend）", ({ backend }) => {
     });
     await surface.whenPresented(seq);
     await expect
-      .poll(async () => near(rgbAt(await shoot(container), 210, 110, container), RED), PAINT)
+      .poll(async () => near(rgbAt(await shoot(container), 210, 110, container), RED))
       .toBe(true);
 
     // 600x300 container rounds up in 256 CSS px steps to 768x512 instead of over-allocating to window.screen.
@@ -309,7 +309,7 @@ describe.each(CONFIGS)("单画布（$backend）", ({ backend }) => {
 
     // Update only A's text while B stays completely clean: A updates, B stays intact with no black artifacts, and gap stays transparent white.
     a.writer.publish(frame(["AAAAAAAA", "BBBBBBBB"]), "");
-    await expect.poll(() => a.renderer.readText(), PAINT).toBe("AAAAAAAA\nBBBBBBBB");
+    await expect.poll(() => a.renderer.readText()).toBe("AAAAAAAA\nBBBBBBBB");
     await a.renderer.whenRendered(AbortSignal.timeout(5000));
     let shot = await shoot(container);
     expect(near(rgbAt(shot, 210, 110, container), RED)).toBe(true);
