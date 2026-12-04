@@ -124,7 +124,7 @@ Copy logs, probe snapshots, and screenshots out of `$ROOT` before running `down`
 
 ## Real Core vs. Protocol Fixtures
 
-Playwright runs against an in-process Unix-socket protocol fixture by default. Setting `SIGO_TEST_HC` launches a real isolated `herdr-core`; desktop tests additionally require `SIGO_TEST_DESKTOP=1` (otherwise they skip with an explicit reason):
+Playwright runs against an in-process Unix-socket protocol fixture by default. Setting `SIGO_TEST_HC` launches a real isolated `herdr-core`; desktop tests additionally require `SIGO_TEST_DESKTOP=1` (otherwise they skip with an explicit reason). CI's `e2e-real-core` job runs the Web project with `SIGO_TEST_HC` and `tooling/check/real-core-skips.mjs` fails it when a skip reason only asks for the isolated core; keep such reasons phrased as `需要 ... hc/core/PTY` and name any extra gate (Electron, macOS, `SIGO_TEST_*`) in the same reason:
 
 ```sh
 # Real-core browser and protocol specs
