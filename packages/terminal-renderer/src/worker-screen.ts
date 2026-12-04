@@ -1,4 +1,4 @@
-import { HEADER, ScreenReader } from "@sigo/terminal-vt/screen";
+import { EXTRA_USED_MASK, HEADER, ScreenReader } from "@sigo/terminal-vt/screen";
 
 // 屏幕 SAB 输入（ADR-0028，SIGO-285）：窗格直接读解析 worker 写的共享屏幕。
 // 写者每发布一帧就在帧号上 `Atomics.notify`；这里用 `Atomics.waitAsync` 等帧号变化后把窗格排进下一个绘制批次，
@@ -20,7 +20,6 @@ export interface PaneScreen {
 /** info 槽位（与 @sigo/terminal-vt 的 layout.ts INFO 一致）。 */
 const INFO = { cursorX: 4, cursorY: 5, cursorFlags: 6, cursorStyle: 7, modes: 8 } as const;
 const EMPTY_U32 = new Uint32Array(0);
-const EXTRA_USED_MASK = 0x3fff_ffff;
 
 /** 批量跨界上传脏行的复用缓冲（按需扩容，避免每帧分配 TypedArray）。 */
 let batchRows = new Uint16Array(0);

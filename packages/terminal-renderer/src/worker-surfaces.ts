@@ -39,6 +39,7 @@ export function openSurface(id: number, canvas: HTMLCanvasElement, backend: Rend
   if (surfaces.has(id)) return;
   const surface: Surface = {
     id,
+    backend,
     target: undefined,
     pendingCanvas: undefined,
     pendingSize: undefined,

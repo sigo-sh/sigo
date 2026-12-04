@@ -1,6 +1,6 @@
 // 渲染模块的帧节拍：交互图层先攒在窗格里，屏幕 SAB 的新帧只记一个脏标记，都在下一个绘制批次里读进来并绘制；
 // 同一批次里有新内容的窗格一起画、一起提交，等 GPU 做完后逐个报耗时。
-import type { WebRenderer } from "#wasm";
+import type { WebDevice, WebRenderer, WebSurface } from "#wasm";
 
 import type { RendererOverlay } from "./contract.ts";
 import { resolvedSharedDevice, sharedDevice } from "./worker-device.ts";
@@ -21,6 +21,8 @@ let scheduled = false;
 let lastDraw = Number.NEGATIVE_INFINITY;
 /** 无 report 帧的异步 GPU 错误监视是否已在途（去重，避免每帧堆叠 onSubmittedWorkDone）。 */
 let errorWatchInFlight = false;
+/** 监视在途期间又提交了无 report 帧：前一次 gpuIdle() 完成后补查一轮，防止漏检尾帧异步错误。 */
+let errorWatchPending = false;
 
 export function nextFrame(callback: () => void): void {
   requestAnimationFrame(callback);
@@ -118,9 +120,8 @@ function drawnItem(pane: Pane, renderMs: number): Drawn {
 
 /** 回读文字请求：网格就是刚画上的那份（有待画内容时 drawAll 画完再回）。 */
 export function answerReads(pane: Pane): void {
-  for (const id of pane.reads.splice(0)) {
+  for (const id of pane.reads.splice(0))
     post({ kind: "text", pane: pane.id, id, text: pane.renderer?.text() ?? "" });
-  }
 }
 
 function paneNeedsPrepare(pane: Pane, renderer: WebRenderer, isDirty: boolean): boolean {
@@ -183,9 +184,43 @@ function prepareSurfacePanes(
   return { prepared, placedPrepared };
 }
 
+/** 录制并提交一块单画布的当前布局；WebGL2 过期返回 false（已排下一帧），异常时标记画布与受影响窗格失败。 */
+function presentSurface(
+  surface: Surface,
+  target: WebSurface,
+  placedIds: ReadonlySet<number>,
+  dirtySet: ReadonlySet<Pane>,
+): boolean {
+  try {
+    if (!target.begin()) {
+      // WebGL2 画布过期：下一帧再画。
+      nextFrame(() => markSurfaceDirty(surface));
+      return false;
+    }
+    for (const placement of surface.placements) {
+      const pane = panes.get(placement.pane);
+      const renderer = pane?.renderer;
+      if (!pane || !renderer || pane.failed || pane.surface !== surface.id) continue;
+      const { x, y, width, height, originX, originY } = placement;
+      target.drawPane(renderer, x, y, width, height, originX, originY);
+    }
+    target.finish();
+    surface.presentedSeq = surface.seq;
+    return true;
+  } catch (error) {
+    surface.failed = true;
+    for (const pane of panes.values()) {
+      if (pane.surface !== surface.id || pane.failed) continue;
+      if (placedIds.has(pane.id) || dirtySet.has(pane)) fail(pane, error);
+    }
+    console.error(`单画布绘制失败：${messageOf(error)}`);
+    return false;
+  }
+}
+
 /**
  * 画一块单画布（SIGO-286 / SIGO-296 / SIGO-324）：只对本帧脏或图集失效的窗格建场景，跳过未脏在屏窗格的 prepare；
- * 若仅有后台隐藏窗格脏（未在 layout 中且布局未变），照常收内容建场景供读屏，但跳过前台画布的 GPU 提交。
+ * 仅后台隐藏窗格脏时照常 prepare 供读屏，跳过前台画布 GPU 提交。
  */
 function drawSurface(
   surface: Surface,
@@ -200,62 +235,21 @@ function drawSurface(
   const dirtySet = new Set(dirtyPanes);
   const { prepared, placedPrepared } = prepareSurfacePanes(surface, placedIds, dirtySet);
   const needPresent = surfaceDirty || surface.presentedSeq < surface.seq || placedPrepared;
-
-  if (needPresent) {
-    try {
-      if (!target.begin()) {
-        // WebGL2 画布过期：下一帧再画。
-        nextFrame(() => markSurfaceDirty(surface));
-        return;
-      }
-      for (const placement of surface.placements) {
-        const pane = panes.get(placement.pane);
-        const renderer = pane?.renderer;
-        if (!pane || !renderer || pane.failed || pane.surface !== surface.id) continue;
-        target.drawPane(
-          renderer,
-          placement.x,
-          placement.y,
-          placement.width,
-          placement.height,
-          placement.originX,
-          placement.originY,
-        );
-      }
-      target.finish();
-      surface.presentedSeq = surface.seq;
-    } catch (error) {
-      surface.failed = true;
-      for (const pane of panes.values()) {
-        if (
-          pane.surface === surface.id &&
-          !pane.failed &&
-          (placedIds.has(pane.id) || dirtySet.has(pane))
-        ) {
-          fail(pane, error);
-        }
-      }
-      console.error(`单画布绘制失败：${messageOf(error)}`);
-      return;
-    }
-  }
+  if (needPresent && !presentSurface(surface, target, placedIds, dirtySet)) return;
 
   const renderMs = performance.now() - begin;
   const settled = new Set<Pane>(prepared);
   if (surfaceDirty) {
     for (const placement of surface.placements) {
       const pane = panes.get(placement.pane);
-      if (pane?.report && pane.renderer && !pane.failed && pane.surface === surface.id) {
+      if (pane?.report && pane.renderer && !pane.failed && pane.surface === surface.id)
         settled.add(pane);
-      }
     }
   }
-  for (const pane of settled) {
+  for (const pane of settled)
     if (pane.renderer && !pane.failed) drawn.push(drawnItem(pane, renderMs));
-  }
-  if (needPresent) {
+  if (needPresent)
     post({ kind: "presented", surface: surface.id, seq: surface.seq, drawMs: renderMs });
-  }
 }
 
 /** 一个绘制批次：画全部有新内容的单画布（共用 WebGPU 设备合并单次 submit），再结算错误与耗时。 */
@@ -289,23 +283,20 @@ function drawAll() {
   }
   for (const pane of answered) answerReads(pane);
   if (!drawn.length) return;
-  if (drawn.some((item) => item.pane.report)) {
-    void settleBatch(drawn, begin);
-  } else {
-    checkNoReportErrors(drawn);
-  }
+  if (drawn.some((item) => item.pane.report)) void settleBatch(drawn, begin);
+  else checkNoReportErrors(drawn);
 }
 
-/** 无 report 窗格时的轻量错误检查：同步读取错误，WebGPU 仅保持单个去重的异步监视，不每帧堆叠 onSubmittedWorkDone。 */
-function checkNoReportErrors(drawn: readonly Drawn[]) {
-  const shared = resolvedSharedDevice();
-  const deviceError = shared?.takeError();
-  for (const { pane } of drawn) {
-    if (!panes.has(pane.id)) continue;
-    const error = deviceError ?? (shared ? undefined : pane.renderer?.takeError());
-    if (error) fail(pane, new Error(`GPU 报错：${error}`));
-  }
-  if (!shared || errorWatchInFlight) return;
+function isWebgl2Pane(pane: Pane): boolean {
+  return surfaces.get(pane.surface)?.backend === "webgl2";
+}
+
+function paneSyncError(pane: Pane, deviceError: string | undefined): string | undefined {
+  if (isWebgl2Pane(pane)) return pane.renderer?.takeError();
+  return deviceError ?? pane.renderer?.takeError();
+}
+
+function watchSharedDeviceError(shared: WebDevice) {
   errorWatchInFlight = true;
   void shared
     .gpuIdle()
@@ -315,11 +306,37 @@ function checkNoReportErrors(drawn: readonly Drawn[]) {
     )
     .then((error) => {
       errorWatchInFlight = false;
-      if (!error) return;
+      if (error) {
+        errorWatchPending = false;
+        for (const pane of panes.values())
+          if (!pane.failed && !isWebgl2Pane(pane)) fail(pane, new Error(`GPU 报错：${error}`));
+        return;
+      }
+      if (!errorWatchPending) return;
+      errorWatchPending = false;
       for (const pane of panes.values()) {
-        if (!pane.failed) fail(pane, new Error(`GPU 报错：${error}`));
+        if (!pane.failed && !isWebgl2Pane(pane)) return watchSharedDeviceError(shared);
       }
     });
+}
+
+/** 无 report 窗格时的轻量错误检查：同步检查全部窗格，WebGPU 保持单条去重异步监视并在尾帧补查。 */
+function checkNoReportErrors(drawn: readonly Drawn[]) {
+  const shared = resolvedSharedDevice();
+  const deviceError = shared?.takeError();
+  let hasWebgpuPane = false;
+  for (const { pane } of drawn) {
+    if (!panes.has(pane.id)) continue;
+    if (!isWebgl2Pane(pane)) hasWebgpuPane = true;
+    const error = paneSyncError(pane, deviceError);
+    if (error) fail(pane, new Error(`GPU 报错：${error}`));
+  }
+  if (!shared || !hasWebgpuPane) return;
+  if (errorWatchInFlight) {
+    errorWatchPending = true;
+    return;
+  }
+  watchSharedDeviceError(shared);
 }
 
 /** 单画布布局变了：整块重画。 */
@@ -339,8 +356,11 @@ async function settleBatch(drawn: readonly Drawn[], begin: number) {
   // 设备中途丢失时等待会拒绝：这批窗格按 GPU 报错失败，不留一个永远等不到的回执。
   let lost: string | undefined;
   try {
-    if (shared) await shared.gpuIdle();
-    else await Promise.all(drawn.map(({ pane }) => pane.renderer?.gpuIdle() ?? Promise.resolve()));
+    const waits: Promise<unknown>[] = [];
+    if (shared && drawn.some(({ pane }) => !isWebgl2Pane(pane))) waits.push(shared.gpuIdle());
+    for (const { pane } of drawn)
+      if (!shared || isWebgl2Pane(pane)) waits.push(pane.renderer?.gpuIdle() ?? Promise.resolve());
+    await Promise.all(waits);
   } catch (error) {
     lost = messageOf(error);
   }
@@ -349,7 +369,7 @@ async function settleBatch(drawn: readonly Drawn[], begin: number) {
   for (const item of drawn) {
     const { pane } = item;
     if (!panes.has(pane.id)) continue;
-    const error = deviceError ?? (shared ? undefined : pane.renderer?.takeError());
+    const error = paneSyncError(pane, deviceError);
     if (error) {
       fail(pane, new Error(`GPU 报错：${error}`));
       continue;

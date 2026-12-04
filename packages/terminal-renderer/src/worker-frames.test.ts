@@ -3,12 +3,25 @@
 import { ScreenWriter, type PackedFrame } from "@sigo/terminal-vt/screen";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import type { WebRenderer, WebSurface } from "#wasm";
+import type { WebDevice, WebRenderer, WebSurface } from "#wasm";
 
+import type { RendererBackend } from "./contract.ts";
 import { drawNow, markDirty, markSurfaceDirty } from "./worker-frames.ts";
 import { panes, setOutlet, surfaces } from "./worker-panes.ts";
 import type { Pane, Surface } from "./worker-panes.ts";
 import { openScreen, pullScreen, watchScreen } from "./worker-screen.ts";
+
+let mockSharedDevice: WebDevice | undefined;
+
+vi.mock("./worker-device.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./worker-device.ts")>();
+  return {
+    ...actual,
+    resolvedSharedDevice: () => mockSharedDevice ?? actual.resolvedSharedDevice(),
+    sharedDevice: () =>
+      mockSharedDevice ? Promise.resolve(mockSharedDevice) : actual.sharedDevice(),
+  };
+});
 
 function makeFrame(cols: number, rows: number, lines: readonly string[]): PackedFrame {
   const cells = new Uint32Array(cols * rows * 4);
@@ -117,9 +130,15 @@ function makePane(id: number, surface: number, renderer: WebRenderer, report = f
   };
 }
 
-function makeSurface(id: number, target: WebSurface, placementPaneIds: readonly number[]): Surface {
+function makeSurface(
+  id: number,
+  target: WebSurface,
+  placementPaneIds: readonly number[],
+  backend: RendererBackend = "webgpu",
+): Surface {
   return {
     id,
+    backend,
     target,
     pendingCanvas: undefined,
     pendingSize: undefined,
@@ -144,6 +163,7 @@ const cleanupIds: { panes: number[]; surfaces: number[] } = { panes: [], surface
 afterEach(() => {
   for (const id of cleanupIds.panes.splice(0)) panes.delete(id);
   for (const id of cleanupIds.surfaces.splice(0)) surfaces.delete(id);
+  mockSharedDevice = undefined;
   setOutlet(() => {});
 });
 
@@ -318,5 +338,102 @@ describe("单画布脏窗格调度与批量行同步（SIGO-324）", () => {
       }),
     );
     vi.restoreAllMocks();
+  });
+
+  test("无 report 帧在 gpuIdle 监视在途期间再提交尾帧时，前次完成后补查一轮不漏检尾帧异步错误", async () => {
+    const events: unknown[] = [];
+    setOutlet((event) => events.push(event));
+    const idleResolvers: (() => void)[] = [];
+    let deviceError: string | undefined;
+    mockSharedDevice = {
+      beginBatch() {},
+      endBatch() {},
+      takeError() {
+        const current = deviceError;
+        deviceError = undefined;
+        return current;
+      },
+      gpuIdle() {
+        return new Promise<void>((resolve) => {
+          idleResolvers.push(resolve);
+        });
+      },
+    } as unknown as WebDevice;
+
+    const mock = fakeRenderer();
+    const surfaceMock = fakeSurfaceTarget();
+    const surfaceId = 9004;
+    const paneId = 9041;
+    const surface = makeSurface(surfaceId, surfaceMock.target, [paneId], "webgpu");
+    const pane = makePane(paneId, surfaceId, mock.renderer, false);
+    surfaces.set(surfaceId, surface);
+    panes.set(paneId, pane);
+    cleanupIds.surfaces.push(surfaceId);
+    cleanupIds.panes.push(paneId);
+
+    // 帧 1 提交：挂上第 1 次去重 gpuIdle 监视。
+    drawNow();
+    expect(idleResolvers).toHaveLength(1);
+
+    // 帧 1 尚在途期间提交尾帧（帧 2）：不得立即堆叠第 2 次 gpuIdle，而应登记尾帧补查。
+    markDirty(pane);
+    drawNow();
+    expect(idleResolvers).toHaveLength(1);
+
+    // 帧 1 正常完成无错；尾帧在 GPU 上随后产生异步错误。
+    idleResolvers.shift()?.();
+    await expect.poll(() => idleResolvers.length).toBe(1);
+    deviceError = "tail frame lost";
+    idleResolvers.shift()?.();
+
+    await expect.poll(() => pane.failed).toBe(true);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        kind: "error",
+        pane: paneId,
+        message: expect.stringContaining("tail frame lost"),
+      }),
+    );
+  });
+
+  test("混合 WebGPU 与 WebGL2 表面下，无 report 帧不遗漏 WebGL2 窗格的 takeError()", () => {
+    const events: unknown[] = [];
+    setOutlet((event) => events.push(event));
+    mockSharedDevice = {
+      beginBatch() {},
+      endBatch() {},
+      takeError: () => undefined,
+      gpuIdle: () => Promise.resolve(),
+    } as unknown as WebDevice;
+
+    const gpuMock = fakeRenderer();
+    const glMock = fakeRenderer({ takeError: () => "gl context lost" });
+    const gpuSurfaceMock = fakeSurfaceTarget();
+    const glSurfaceMock = fakeSurfaceTarget();
+    const gpuSurfaceId = 9005;
+    const glSurfaceId = 9006;
+    const gpuPaneId = 9051;
+    const glPaneId = 9061;
+    const gpuSurface = makeSurface(gpuSurfaceId, gpuSurfaceMock.target, [gpuPaneId], "webgpu");
+    const glSurface = makeSurface(glSurfaceId, glSurfaceMock.target, [glPaneId], "webgl2");
+    const gpuPane = makePane(gpuPaneId, gpuSurfaceId, gpuMock.renderer, false);
+    const glPane = makePane(glPaneId, glSurfaceId, glMock.renderer, false);
+    surfaces.set(gpuSurfaceId, gpuSurface);
+    surfaces.set(glSurfaceId, glSurface);
+    panes.set(gpuPaneId, gpuPane);
+    panes.set(glPaneId, glPane);
+    cleanupIds.surfaces.push(gpuSurfaceId, glSurfaceId);
+    cleanupIds.panes.push(gpuPaneId, glPaneId);
+
+    drawNow();
+    expect(glPane.failed).toBe(true);
+    expect(gpuPane.failed).toBe(false);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        kind: "error",
+        pane: glPaneId,
+        message: expect.stringContaining("gl context lost"),
+      }),
+    );
   });
 });

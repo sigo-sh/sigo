@@ -2,7 +2,13 @@
 // 消息经 setOutlet 直接回给 client。
 import type { WebRenderer, WebSurface } from "#wasm";
 
-import type { RendererEvent, RendererLook, RendererOverlay, SurfacePlacement } from "./contract.ts";
+import type {
+  RendererBackend,
+  RendererEvent,
+  RendererLook,
+  RendererOverlay,
+  SurfacePlacement,
+} from "./contract.ts";
 import type { PaneScreen } from "./worker-screen.ts";
 
 /** 一个窗格在渲染模块里的状态。 */
@@ -35,6 +41,7 @@ export interface Pane {
 /** 一块单画布（SIGO-286）：主区全部窗格画在它上面。 */
 export interface Surface {
   readonly id: number;
+  readonly backend: RendererBackend;
   target: WebSurface | undefined;
   /** 画面还没建好时换来的画布或尺寸。 */
   pendingCanvas: HTMLCanvasElement | undefined;

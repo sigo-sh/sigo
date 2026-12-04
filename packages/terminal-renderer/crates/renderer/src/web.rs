@@ -923,6 +923,19 @@ impl SurfaceFrame {
             draw.gpu.borrow().record_pane(&mut pass, draw.clip);
         }
     }
+
+    /// 录制当前待绘项并立即提交命令缓冲、换用新编码器：仅同帧重复绘制同一窗格时触发，
+    /// 避免后续 `queue.write_buffer` 在提交前覆写第一次绘制引用的 uniform/backdrop。
+    fn submit_partial(&mut self, shared: &GpuShared) {
+        self.flush();
+        let next = shared
+            .device()
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("terminal surface"),
+            });
+        let completed = std::mem::replace(&mut self.encoder, next).finish();
+        shared.queue().submit([completed]);
+    }
 }
 
 /// 单画布（ADR-0028，SIGO-286）：主区全部窗格画在同一块画布、同一个 GPU 上下文上，同一字形度量的窗格共用图集。
@@ -1100,13 +1113,13 @@ impl WebSurface {
             origin_x - (x0 - i64::from(x)) as f32,
             origin_y - (y0 - i64::from(y)) as f32,
         ];
-        // 防御：若同一帧内重复绘制同一窗格，先刷出之前的绘制再覆盖其 uniform。
+        // 防御：若同一帧内重复绘制同一窗格，须真正提交当前编码器并新建编码器后再覆盖其 uniform/backdrop。
         if frame
             .draws
             .iter()
             .any(|draw| Rc::ptr_eq(&draw.gpu, &pane.gpu))
         {
-            frame.flush();
+            frame.submit_partial(&self.shared);
         }
         if pane
             .gpu
