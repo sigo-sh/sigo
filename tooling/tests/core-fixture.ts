@@ -422,7 +422,13 @@ export async function startCore(
   function sendEventNotification(socket: Socket, sub: EventSub, payload: object) {
     if (socket.destroyed) return;
     const json = JSON.stringify(payload);
-    socket.write(sub.framed ? fixtureFrame(sub.channel ?? 0, 0, Buffer.from(json)) : json + "\n");
+    // 与真实 hc 一致：独立事件通道是按行的 JSON 字节流，每条以换行结尾；控制通道 0 仍一帧一条。
+    const channel = sub.channel ?? 0;
+    socket.write(
+      sub.framed
+        ? fixtureFrame(channel, 0, Buffer.from(channel ? `${json}\n` : json))
+        : `${json}\n`,
+    );
   }
   function snapshotTerminals() {
     return [
