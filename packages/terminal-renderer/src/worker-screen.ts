@@ -13,6 +13,8 @@ export interface PaneScreen {
   applied: number;
   /** 已换掉或窗格已关：等待循环停下。 */
   stopped: boolean;
+  /** 标脏后暂停 waitAsync，拉屏完成后调用此回调恢复监听下一帧。 */
+  resume: (() => void) | undefined;
 }
 
 /** info 槽位（与 @sigo/terminal-vt 的 layout.ts INFO 一致）。 */
@@ -51,6 +53,7 @@ export function openScreen(buffer: SharedArrayBuffer): PaneScreen {
     words: new Int32Array(buffer),
     applied: -1,
     stopped: false,
+    resume: undefined,
   };
 }
 
@@ -129,29 +132,47 @@ type WaitAsync = (
   timeout: number,
 ) => { async: boolean; value: Promise<string> | string };
 
-/** 帧号每变一次调一次 `wake`（同一帧号只叫一次，不空转）；`screen.stopped` 后停。 */
+/**
+ * 监听屏幕 SAB 帧号变化：发现新帧时调用一次 `wake` 后暂停监听，直到渲染端拉屏后调用 `screen.resume?.()` 再续挂
+ * `Atomics.waitAsync`。这样刷屏期不会在已标脏等待动画帧的窗口内每秒被唤醒数千次，空载单键仍零延迟唤醒。
+ */
 export function watchScreen(
   screen: PaneScreen,
   wake: () => void,
   nextFrame: (run: () => void) => void,
 ): void {
   const waitAsync = (Atomics as unknown as { waitAsync?: WaitAsync }).waitAsync;
-  let woken = screen.applied;
-  const loop = () => {
-    if (screen.stopped) return;
+  let waiting = false;
+  const arm = () => {
+    if (screen.stopped || waiting) return;
     const seen = Atomics.load(screen.words, HEADER.frame);
-    if (seen !== woken && seen !== screen.applied) {
-      woken = seen;
+    if (seen !== screen.applied) {
       wake();
+      return;
     }
     if (!waitAsync) {
-      nextFrame(loop);
+      waiting = true;
+      nextFrame(() => {
+        waiting = false;
+        arm();
+      });
       return;
     }
     // 带超时：SAB 被换掉时旧的等待不会永远挂着。
     const result = waitAsync(screen.words, HEADER.frame, seen, WAIT_TIMEOUT_MS);
-    if (result.async && typeof result.value !== "string") void result.value.then(loop);
-    else queueMicrotask(loop);
+    waiting = true;
+    if (result.async && typeof result.value !== "string") {
+      void result.value.then(() => {
+        waiting = false;
+        arm();
+      });
+    } else {
+      queueMicrotask(() => {
+        waiting = false;
+        arm();
+      });
+    }
   };
-  loop();
+  screen.resume = arm;
+  arm();
 }

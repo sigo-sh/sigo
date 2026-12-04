@@ -108,6 +108,10 @@ pub fn build_cells(
         });
     }
     let baseline = baseline(&inputs.metrics, y);
+    let row_top = inputs.metrics.row_edge(usize::from(y));
+    let row_height = u16::try_from(inputs.metrics.row_edge(usize::from(y) + 1) - row_top)
+        .unwrap_or(1)
+        .max(1);
     let mut failed = Ok(());
     let mut run: Option<RunMeta> = None;
     scratch.run_chars.clear();
@@ -160,7 +164,8 @@ pub fn build_cells(
             text,
             style,
             x,
-            y,
+            top: row_top,
+            height: row_height,
             cells: cell.width,
         };
         if let Err(full) = place_single(&cluster, resolved, scratch.paints[x], inputs, out) {
@@ -181,7 +186,8 @@ struct Cluster<'t> {
     text: &'t str,
     style: GlyphStyle,
     x: usize,
-    y: u16,
+    top: i32,
+    height: u16,
     cells: u8,
 }
 
@@ -195,12 +201,11 @@ fn place_single(
 ) -> Result<(), AtlasFull> {
     let metrics = inputs.metrics;
     let (x, cells) = (cluster.x, usize::from(cluster.cells.max(1)));
-    let top = metrics.row_edge(usize::from(cluster.y));
-    let bottom = metrics.row_edge(usize::from(cluster.y) + 1);
+    let top = cluster.top;
+    let height = cluster.height;
     let left = metrics.column_edge(x);
     let right = metrics.column_edge(x + cells);
     let width = u16::try_from(right - left).unwrap_or(1).max(1);
-    let height = u16::try_from(bottom - top).unwrap_or(1).max(1);
     let placed = match resolved {
         Resolved::Sprite(c) => {
             let key = GlyphKey::Sprite { c, width, height };
@@ -280,12 +285,17 @@ pub fn place_cell(
             out,
         );
     }
+    let top = inputs.metrics.row_edge(usize::from(row));
+    let height = u16::try_from(inputs.metrics.row_edge(usize::from(row) + 1) - top)
+        .unwrap_or(1)
+        .max(1);
     let cluster = Cluster {
         key,
         text,
         style,
         x,
-        y: row,
+        top,
+        height,
         cells,
     };
     place_single(&cluster, resolved, paint, inputs, out)

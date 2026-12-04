@@ -80,16 +80,21 @@ interface Drawn {
 /** 读屏幕 SAB 里变了的行，再按收到的顺序应用攒下的图层（图层要配合同一时刻的网格尺寸）。 */
 function pullContent(pane: Pane, target: WebRenderer) {
   const screen = pane.screen;
-  if (screen && screenChanged(screen)) {
-    const begin = performance.now();
-    if (pullScreen(screen, target)) {
-      pane.applied += 1;
-      pane.applyMs += performance.now() - begin;
+  if (screen) {
+    if (screenChanged(screen)) {
+      const begin = performance.now();
+      if (pullScreen(screen, target)) {
+        pane.applied += 1;
+        pane.applyMs += performance.now() - begin;
+        screen.resume?.();
+      } else {
+        // 写者正写到一半：这一帧先画旧内容，下一帧重读。
+        nextFrame(() => {
+          if (panes.get(pane.id) === pane) markDirty(pane);
+        });
+      }
     } else {
-      // 写者正写到一半：这一帧先画旧内容，下一帧重读。
-      nextFrame(() => {
-        if (panes.get(pane.id) === pane) markDirty(pane);
-      });
+      screen.resume?.();
     }
   }
   for (let item = pane.pending.shift(); item; item = pane.pending.shift())

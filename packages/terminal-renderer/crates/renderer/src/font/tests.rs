@@ -172,3 +172,28 @@ fn parses_css_family_lists() {
         ["sf mono", "jetbrains mono", "ui-monospace", "menlo"]
     );
 }
+
+#[test]
+fn digits_fast_path_matches_full_shaping_without_polluting_cache() {
+    let mut stack = FontStack::new();
+    let (face, _) = face_of(&mut stack, "0", 0);
+    for sample in ["1234567", "[0042198]"] {
+        let cells: Vec<(char, u16)> = sample
+            .chars()
+            .enumerate()
+            .map(|(i, c)| (c, i as u16))
+            .collect();
+        let expected = stack.shape_uncached(face, &cells);
+        let mut actual = Vec::new();
+        stack.shape_into(face, &cells, &mut actual);
+        assert_eq!(actual, expected, "数字快路径必须与 rustybuzz 整形逐字一致");
+    }
+    assert!(
+        stack.shaped.is_empty(),
+        "数字快路径不应把高频变化行号塞进整形缓存"
+    );
+    // 空括号 `[]` 仍走完整整形以保留编程字体连字。
+    let mut brackets = Vec::new();
+    stack.shape_into(face, &[('[', 0), (']', 1)], &mut brackets);
+    assert!(!stack.shaped.is_empty());
+}

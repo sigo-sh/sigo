@@ -8,7 +8,7 @@ import type { WebRenderer, WebSurface } from "#wasm";
 import { drawNow, markDirty, markSurfaceDirty } from "./worker-frames.ts";
 import { panes, setOutlet, surfaces } from "./worker-panes.ts";
 import type { Pane, Surface } from "./worker-panes.ts";
-import { openScreen, pullScreen } from "./worker-screen.ts";
+import { openScreen, pullScreen, watchScreen } from "./worker-screen.ts";
 
 function makeFrame(cols: number, rows: number, lines: readonly string[]): PackedFrame {
   const cells = new Uint32Array(cols * rows * 4);
@@ -160,6 +160,39 @@ describe("单画布脏窗格调度与批量行同步（SIGO-324）", () => {
     expect(calls.applyRows).toBe(1);
     expect(calls.lastRows).toEqual([0, 1, 2]);
     expect(calls.lastExtrasLen).toBe(0);
+  });
+
+  test("watchScreen 发现新帧标脏后暂停重复唤醒，拉屏恢复后再监听下一帧", async () => {
+    const writer = new ScreenWriter(4, 2);
+    const screen = openScreen(writer.buffer);
+    const { renderer } = fakeRenderer();
+    let wakes = 0;
+    watchScreen(
+      screen,
+      () => {
+        wakes += 1;
+      },
+      (run) => queueMicrotask(run),
+    );
+    // 初始已领先未读（frame=0, applied=-1），先拉一次同步到 frame=0 并挂起 waitAsync。
+    expect(pullScreen(screen, renderer)).toBe(true);
+    screen.resume?.();
+    const wakesAfterInit = wakes;
+
+    // 连续发布 5 帧而不拉屏：只应唤醒 1 次，避免刷屏期每秒数千次空转微任务。
+    for (let i = 0; i < 5; i += 1) {
+      writer.publish(makeFrame(4, 2, [`f${i}`, "ok"]), "");
+    }
+    await expect.poll(() => wakes).toBe(wakesAfterInit + 1);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(wakes).toBe(wakesAfterInit + 1);
+
+    // 拉屏并 resume 后，新发布的一帧必须立刻再次唤醒。
+    expect(pullScreen(screen, renderer)).toBe(true);
+    screen.resume?.();
+    writer.publish(makeFrame(4, 2, ["next", "ok"]), "");
+    await expect.poll(() => wakes).toBe(wakesAfterInit + 2);
+    screen.stopped = true;
   });
 
   test("单画布仅窗格 A 脏时跳过未脏窗格 B 的 prepare；图集重置时补 prepare", () => {

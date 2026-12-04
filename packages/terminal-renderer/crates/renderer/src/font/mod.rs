@@ -120,6 +120,10 @@ struct Face {
     index: u32,
     family: Option<String>,
     style: u8,
+    /// 可打印 ASCII 的 cmap 字形号（0 表示字体缺该字符）。
+    ascii_glyphs: [u16; 128],
+    /// 构造时已由 rustybuzz 实测验证：`[0-9]+` 与 `[` + `[0-9]+` + `]` 无 GSUB 替换且零偏移，可走 O(1) 快路径。
+    digits_plain: bool,
 }
 
 impl Face {
@@ -131,8 +135,15 @@ impl Face {
             unsafe { std::slice::from_raw_parts(bytes.as_ptr(), bytes.len()) };
         let shaper = rustybuzz::Face::from_slice(data, index)
             .ok_or_else(|| FontError("不是可用的 TrueType / OpenType 字体".into()))?;
-        swash::FontRef::from_index(data, index as usize)
+        let font = swash::FontRef::from_index(data, index as usize)
             .ok_or_else(|| FontError("swash 读不了这个字体".into()))?;
+        let charmap = font.charmap();
+        let mut ascii_glyphs = [0u16; 128];
+        for code in 0x21u8..=0x7eu8 {
+            ascii_glyphs[usize::from(code)] = charmap.map(char::from(code));
+        }
+        // 构造时一次性用 rustybuzz 核验 `[0123456789]` 是否无连字/偏移，保证刷屏行号快路径与完整整形逐像素一致。
+        let digits_plain = Self::verify_plain(&shaper, &ascii_glyphs, "[0123456789]");
         Ok(Self {
             shaper,
             plans: HashMap::default(),
@@ -140,7 +151,36 @@ impl Face {
             index,
             family,
             style,
+            ascii_glyphs,
+            digits_plain,
         })
+    }
+
+    fn verify_plain(shaper: &rustybuzz::Face<'_>, ascii_glyphs: &[u16; 128], sample: &str) -> bool {
+        let mut buffer = rustybuzz::UnicodeBuffer::new();
+        for (i, c) in sample.chars().enumerate() {
+            buffer.add(c, i as u32);
+        }
+        buffer.guess_segment_properties();
+        buffer.set_direction(rustybuzz::Direction::LeftToRight);
+        let output = rustybuzz::shape(shaper, &[], buffer);
+        let infos = output.glyph_infos();
+        let positions = output.glyph_positions();
+        if infos.len() != sample.len() {
+            return false;
+        }
+        sample
+            .bytes()
+            .enumerate()
+            .zip(infos.iter().zip(positions))
+            .all(|((i, byte), (info, pos))| {
+                let expected = ascii_glyphs[usize::from(byte)];
+                expected != 0
+                    && info.cluster == i as u32
+                    && info.glyph_id == u32::from(expected)
+                    && pos.x_offset == 0
+                    && pos.y_offset == 0
+            })
     }
 
     fn swash(&self) -> swash::FontRef<'_> {
@@ -419,9 +459,48 @@ impl FontStack {
     }
 
     /// 整形一段并写入调用方复用的 `out` 缓冲，避免热路径上每段 `.to_vec()` 分配。
+    /// 纯数字（含 `[0123456]` 这类带方括号行号）在字体经校验无连字/偏移时直接 O(1) 查表，
+    /// 避免刷屏行号反复触发 rustybuzz 与抖动整形缓存。
     pub fn shape_into(&mut self, face: FaceId, cells: &[(char, u16)], out: &mut Vec<ShapedGlyph>) {
         out.clear();
+        if self.try_shape_digits(face, cells, out) {
+            return;
+        }
         out.extend_from_slice(self.shape(face, cells));
+    }
+
+    fn try_shape_digits(
+        &self,
+        id: FaceId,
+        cells: &[(char, u16)],
+        out: &mut Vec<ShapedGlyph>,
+    ) -> bool {
+        let face = &self.faces[usize::from(id.0)];
+        if !face.digits_plain || cells.is_empty() {
+            return false;
+        }
+        let inner = match (cells.first(), cells.last()) {
+            (Some(('[', _)), Some((']', _))) if cells.len() >= 3 => &cells[1..cells.len() - 1],
+            _ => cells,
+        };
+        if !inner.iter().all(|(c, _)| c.is_ascii_digit()) {
+            return false;
+        }
+        out.reserve(cells.len());
+        for &(c, cell) in cells {
+            let glyph = face.ascii_glyphs[c as usize];
+            if glyph == 0 {
+                out.clear();
+                return false;
+            }
+            out.push(ShapedGlyph {
+                cell,
+                glyph,
+                x: 0.0,
+                y: 0.0,
+            });
+        }
+        true
     }
 
     fn shape_uncached(&mut self, id: FaceId, cells: &[(char, u16)]) -> Vec<ShapedGlyph> {
