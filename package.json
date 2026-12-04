@@ -17,6 +17,7 @@
     "design:check": "node tooling/design/src/cli.ts check",
     "design:render": "node tooling/design/src/cli.ts render",
     "design:fixtures": "node tooling/design/src/cli.ts fixtures",
+    "design:capture": "node tooling/tests/capture-workbench.ts",
     "design:baseline": "node tooling/design/src/cli.ts baseline",
     "design:sync": "node tooling/design/src/cli.ts sync",
     "design:sync:record": "node tooling/design/src/cli.ts sync:record",

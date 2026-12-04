@@ -38,7 +38,7 @@ Match the board PNG's dimensions (`w × h` from `docs/design/canvas.json` at 2×
 
 - **Components**: capture `gallery.html?entry=<id>&theme=<theme>` with `--selector` targeting the specific component (for example `'section[data-slot=pane-card]:has([role=alert])'`).
 - **Unauthenticated local pages**: pass the URL directly to the side-by-side script.
-- **Authenticated, real-core, or device screens**: launch the environment per `verify-web`, `verify-desktop`, or `verify-mobile`, navigate to the target state, and save PNGs to the evidence directory.
+- **Authenticated, real-core, or device screens**: for `DeskShell` (dark expanded, light expanded, dark collapsed), run `pnpm design:capture --out .scratch/design-review` (requires `hc` and `pnpm build:test`) to capture isolated-core screenshots and generate side-by-side comparisons automatically; for other states or devices, launch per `verify-web`, `verify-desktop`, or `verify-mobile` and save PNGs to the evidence directory.
 
 ## 4. Side-by-Side Comparison
 

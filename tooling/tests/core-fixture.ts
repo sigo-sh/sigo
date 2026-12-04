@@ -1311,17 +1311,23 @@ export async function captureScreen(page: Page) {
     };
   });
   // Under single-canvas (ADR-0028), the page has a stage canvas and per-pane placeholder canvases: default to reading the single exposed pane placeholder canvas.
+  const MISSING_HOOKS =
+    "Missing window.sigoTerminalScreen on a canvas stage: rebuild with `pnpm build:test` before running Playwright.";
   return (canvas = page.locator(`.terminal-viewport canvas${SHOWN}`)) =>
     canvas
       .evaluate(
-        async (canvas) => {
-          // Rust renderer (desktop default since SIGO-187) draws inside a Worker so fillText cannot be intercepted: read viewport text from its debug hook instead (always-on dev hook).
+        async (canvas, missingHooks) => {
+          // Rust renderer (desktop default since SIGO-187) draws inside a Worker so fillText cannot be intercepted: read viewport text from its debug hook instead (`pnpm build:test`).
           const host: unknown = Reflect.get(window, "sigoTerminalScreen");
           const screenText =
             host && typeof host === "object" ? Reflect.get(host, "screenText") : undefined;
-          if (canvas.dataset.painted === undefined && typeof screenText === "function") {
-            const text: unknown = await screenText(canvas);
-            if (typeof text === "string") return text;
+          if (canvas.dataset.painted === undefined) {
+            if (typeof screenText === "function") {
+              const text: unknown = await screenText(canvas);
+              if (typeof text === "string") return text;
+            } else if (canvas.closest("[data-canvas-stage]")) {
+              throw new Error(missingHooks);
+            }
           }
           const cells: [string, string][] = JSON.parse(canvas.dataset.painted ?? "[]");
           return cells
@@ -1329,10 +1335,13 @@ export async function captureScreen(page: Page) {
             .map(([, text]) => text)
             .join("");
         },
-        undefined,
+        MISSING_HOOKS,
         { timeout: 1000 },
       )
-      .catch(() => "");
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.message.includes(MISSING_HOOKS)) throw error;
+        return "";
+      });
 }
 
 /** Read and write the shared layout document (herdr-app) directly in core to seed or verify layouts. */

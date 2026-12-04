@@ -34,7 +34,7 @@ This guide applies to all open-source contributors and AI coding agents working 
   - Use `pnpm dev:desktop` only when changing native Electron shell features (titlebar, native menus/shortcuts, tray, preload bridges); see the `verify-desktop` skill. Use an isolated core for acceptance verification.
 - Quality gates:
   - Run `pnpm check` locally for everyday work (formatting, lint, type checks, Rust checks, design/token checks, builds, schema checks, and unit tests; excludes Playwright).
-  - When changing UI or protocol behavior, also run the relevant Playwright specs (`pnpm exec playwright test --config tooling/tests/playwright.config.ts <spec>`).
+  - When changing UI or protocol behavior, also run the relevant Playwright specs (`pnpm build:test && SIGO_TEST_HC="$(command -v hc)" pnpm exec playwright test --config tooling/tests/playwright.config.ts <spec>`).
   - Full Web E2E runs automatically in CI (`e2e` job); avoid running `pnpm check:full` routinely unless reproducing the full suite locally. See [README.md](./README.md) and [CONTRIBUTING.md](./CONTRIBUTING.md) for acceptance scenarios and setup.
 
 ## Project Skills

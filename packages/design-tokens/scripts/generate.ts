@@ -60,12 +60,12 @@ const GENERATED_OR_TEST =
 /** Legacy baseline for local token redefinitions in design boards (SIGO-129 review): must only shrink, tightened via `pnpm tokens:baseline`. */
 const REDEFINITION_BASELINE_PATH = "docs/design/token-redefinitions.baseline.json";
 const REDEFINITION_BASELINE_COMMENT =
-  "画板不许在本地重新定义 token 同名变量（会盖掉 sigo-desk.css / sigo-ios.css / sigo-android.css 的值）。这里记的是存量，只许变少：清掉后运行 pnpm tokens:baseline 收紧，不要手加条目。";
+  "Boards must not locally redefine design-token CSS variables (which override sigo-desk.css / sigo-ios.css / sigo-android.css). This file records legacy occurrences and may only shrink: run pnpm tokens:baseline after cleaning them up; do not add entries by hand.";
 
 /** Legacy baseline for deprecated Web token references in web shells (SIGO-157): must only shrink, tightened via `pnpm tokens:baseline`. */
 const DEPRECATED_BASELINE_PATH = "docs/design/deprecated-token-references.baseline.json";
 const DEPRECATED_BASELINE_COMMENT =
-  "web / desktop 壳里引用 Web 已废弃 token（packages/design-tokens/src/catalog.ts 的 DEPRECATED_WEB_TOKENS）的存量处数，只许变少：改用替代 token 后运行 pnpm tokens:baseline 收紧，不要手加条目。";
+  "Legacy counts of deprecated Web token references (DEPRECATED_WEB_TOKENS in packages/design-tokens/src/catalog.ts) in the Web / Desktop shell. Counts may only decrease: run pnpm tokens:baseline after migrating to replacement tokens; do not add entries by hand.";
 
 function readCountBaseline(path: string, key: string): RedefinitionBaseline {
   let text: string;
@@ -79,11 +79,24 @@ function readCountBaseline(path: string, key: string): RedefinitionBaseline {
   try {
     raw = JSON.parse(text);
   } catch (error) {
-    throw new Error(`${path} 不是合法 JSON：${String(error)}`, { cause: error });
+    throw new Error(`${path} is not valid JSON: ${String(error)}`, { cause: error });
   }
   const read = parseRedefinitionBaseline(raw, key);
-  if (!read.ok) throw new Error(`${path}：${read.problem}`);
+  if (!read.ok) throw new Error(`${path}: ${read.problem}`);
   return read.boards;
+}
+
+function writeIfChanged(relativePath: string, content: string): boolean {
+  const fullPath = join(repo, relativePath);
+  let previous = "";
+  try {
+    previous = readFileSync(fullPath, "utf8");
+  } catch {
+    // File does not exist yet.
+  }
+  if (previous === content) return false;
+  writeFileSync(fullPath, content);
+  return true;
 }
 
 const readRedefinitionBaseline = () => readCountBaseline(REDEFINITION_BASELINE_PATH, "boards");
@@ -114,7 +127,7 @@ function runChecks(): TokenIssue[] {
     boards.flatMap((board) => classifyBoardReferences(board, entries, boardShapeNames()).local),
   );
   console.log(
-    `画板 ${boards.length} 张；画板本地变量（非 token）：${[...local].sort().join("、") || "无"}`,
+    `Boards: ${boards.length}; board-local variables (non-token): ${[...local].sort().join(", ") || "none"}`,
   );
   return [
     ...checkModeSlots(entries),
@@ -133,26 +146,34 @@ if (process.argv.includes("--baseline")) {
     boardFiles().map((board) => [boardName(board.path), countBoardRedefinitions(board, entries)]),
   );
   const boards = shrinkRedefinitionBaseline(readRedefinitionBaseline(), current);
-  writeFileSync(
-    join(repo, REDEFINITION_BASELINE_PATH),
+  const redefChanged = writeIfChanged(
+    REDEFINITION_BASELINE_PATH,
     `${JSON.stringify({ $comment: REDEFINITION_BASELINE_COMMENT, boards }, null, 2)}\n`,
   );
   const total = Object.values(boards)
     .flatMap((counts) => Object.values(counts))
     .reduce((sum, count) => sum + count, 0);
-  console.log(`已收紧 ${REDEFINITION_BASELINE_PATH}：剩 ${total} 处存量重定义。`);
+  console.log(
+    redefChanged
+      ? `Tightened ${REDEFINITION_BASELINE_PATH}: ${total} legacy redefinitions remain.`
+      : `${REDEFINITION_BASELINE_PATH} unchanged (${total} legacy redefinitions).`,
+  );
   const files = shrinkRedefinitionBaseline(
     readDeprecatedBaseline(),
     currentDeprecatedReferences(webShellFiles(), DEPRECATED_WEB_TOKENS),
   );
-  writeFileSync(
-    join(repo, DEPRECATED_BASELINE_PATH),
+  const depChanged = writeIfChanged(
+    DEPRECATED_BASELINE_PATH,
     `${JSON.stringify({ $comment: DEPRECATED_BASELINE_COMMENT, files }, null, 2)}\n`,
   );
   const remaining = Object.values(files)
     .flatMap((counts) => Object.values(counts))
     .reduce((sum, count) => sum + count, 0);
-  console.log(`已收紧 ${DEPRECATED_BASELINE_PATH}：剩 ${remaining} 处废弃 token 引用。`);
+  console.log(
+    depChanged
+      ? `Tightened ${DEPRECATED_BASELINE_PATH}: ${remaining} deprecated token references remain.`
+      : `${DEPRECATED_BASELINE_PATH} unchanged (${remaining} deprecated token references).`,
+  );
 } else if (process.argv.includes("--check")) {
   const stale: string[] = [];
   for (const target of targets) {
@@ -166,27 +187,29 @@ if (process.argv.includes("--baseline")) {
   }
   const issues = runChecks();
   if (stale.length > 0) {
-    console.error(`生成物与 token 源不同步，运行 pnpm tokens:generate：\n${stale.join("\n")}`);
+    console.error(
+      `Generated artifacts are out of sync with token sources; run pnpm tokens:generate:\n${stale.join("\n")}`,
+    );
   }
   if (issues.length > 0) {
     console.error(
-      `token 检查失败 ${issues.length} 项：\n${issues
+      `Token check failed (${issues.length} issue(s)):\n${issues
         .map(
           (item) =>
-            `[${item.check}] ${item.token}${item.mode ? ` @${item.mode}` : ""}：${item.message}`,
+            `[${item.check}] ${item.token}${item.mode ? ` @${item.mode}` : ""}: ${item.message}`,
         )
         .join("\n")}`,
     );
   }
   if (stale.length > 0 || issues.length > 0) process.exit(1);
   console.log(
-    "生成物与 token 源同步；槽位、对比度、画板引用、画板重定义、悬空、壳引用、废弃引用检查通过。",
+    "Token artifacts are in sync; slots, contrast, board references, board redefinitions, dangling tokens, shell references, and deprecated references passed.",
   );
 } else {
   for (const target of targets) {
     const path = join(repo, target.path);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, target.content);
-    console.log(`已生成 ${target.path}`);
+    console.log(`Generated ${target.path}`);
   }
 }

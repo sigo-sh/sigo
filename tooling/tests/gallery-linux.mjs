@@ -35,21 +35,28 @@ function fail(message) {
 try {
   execFileSync("docker", ["info"], { stdio: "ignore" });
 } catch {
-  fail("Docker 不可用：先启动 Docker Desktop / daemon，再重跑 pnpm gallery:linux。");
+  fail("Docker is unavailable: start Docker Desktop / daemon, then rerun pnpm gallery:linux.");
 }
 
 const extraArgs = process.argv.slice(2);
 const inner = `
 set -euo pipefail
 mkdir -p /work
-tar -C /src --exclude=node_modules --exclude='*/node_modules' --exclude=.git \
+# GNU tar exits 1 if concurrent host activity updates a directory mtime (e.g. test-results); treat exit 1 as a warning.
+(tar -C /src --warning=no-file-changed --exclude=node_modules --exclude='*/node_modules' --exclude=.git \
   --exclude=.turbo --exclude='*/.turbo' --exclude=test-results --exclude=.worktrees \
   --exclude=.scratch --exclude='./apps/mobile/android' --exclude='./apps/mobile/ios' \
-  --exclude='./packages/terminal-renderer/target' -cf - . \
+  --exclude='./packages/terminal-renderer/target' -cf - . || [ "$?" -eq 1 ]) \
   | tar -C /work -xf -
 cd /work
-npm install --prefix /opt/sigo-gallery-tools --no-fund --no-audit \
-  "node@$(cat .nvmrc)" "pnpm@${pnpmVersion}"
+NODE_VER="$(cat .nvmrc)"
+TOOL_STAMP="/opt/sigo-gallery-tools/.versions"
+WANT="node=\${NODE_VER} pnpm=${pnpmVersion}"
+if [ ! -f "$TOOL_STAMP" ] || [ "$(cat "$TOOL_STAMP")" != "$WANT" ]; then
+  npm install --prefix /opt/sigo-gallery-tools --no-fund --no-audit \
+    "node@\${NODE_VER}" "pnpm@${pnpmVersion}"
+  printf '%s' "$WANT" > "$TOOL_STAMP"
+fi
 export PATH="/opt/sigo-gallery-tools/node_modules/.bin:$PATH"
 pnpm install --frozen-lockfile --ignore-scripts
 set +e
@@ -75,6 +82,8 @@ const result = spawnSync(
     "-v",
     `${repo}:/src`,
     "-v",
+    "sigo-gallery-tools:/opt/sigo-gallery-tools",
+    "-v",
     "sigo-gallery-npm:/root/.npm",
     "-v",
     "sigo-gallery-pnpm-store:/root/.local/share/pnpm/store",
@@ -91,5 +100,5 @@ const result = spawnSync(
   ],
   { stdio: "inherit" },
 );
-if (result.error) fail(`docker run 失败：${result.error.message}`);
+if (result.error) fail(`docker run failed: ${result.error.message}`);
 process.exit(result.status ?? 1);

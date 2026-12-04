@@ -436,13 +436,19 @@ test("web 的 tailwind-merge 清单登记了全部字号与圆角档", () => {
   for (const { name } of webRadiusDeclarations()) assert.ok(utils.includes(`"${name}"`), name);
 });
 
-test("web 源码只用 token 圆角档（决策 0056）", () => {
+test("web source only uses tokenized radius scale (decision 0056)", () => {
   const allowed = new Set([...webRadiusDeclarations().map(({ name }) => name), "none"]);
   const root = join(repo, "apps/web/src");
   const offenders: string[] = [];
+  // Strip block and line comments while preserving string literals so prose like "rounded square" in comments does not false-positive.
+  const stripComments = (source: string) =>
+    source.replace(
+      /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
+      (token) => (token.startsWith("/") ? " " : token),
+    );
   for (const entry of readdirSync(root, { recursive: true, encoding: "utf8" })) {
     if (!/\.(?:tsx?|css)$/.test(entry)) continue;
-    const text = readFileSync(join(root, entry), "utf8");
+    const text = stripComments(readFileSync(join(root, entry), "utf8"));
     for (const match of text.matchAll(
       /(?<![\w-])rounded(?:-(?:[trblse]{1,2}))?(?:-([a-z0-9]+))?(?![\w-])/g,
     )) {
@@ -461,6 +467,21 @@ test("web 源码只用 token 圆角档（决策 0056）", () => {
     }
   }
   assert.deepEqual(offenders, []);
+});
+
+test("token baseline JSON $comment fields stay in English", () => {
+  for (const file of [
+    "docs/design/token-redefinitions.baseline.json",
+    "docs/design/deprecated-token-references.baseline.json",
+  ]) {
+    const parsed = JSON.parse(readFileSync(join(repo, file), "utf8")) as { $comment?: string };
+    assert.ok(parsed.$comment, `${file} should carry $comment`);
+    assert.equal(
+      /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/.test(parsed.$comment),
+      false,
+      `${file} $comment must stay in English`,
+    );
+  }
 });
 
 test("终端配色三档：前景、dim 与彩色 ANSI 在本档底上达到 4.5:1", () => {

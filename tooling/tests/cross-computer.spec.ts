@@ -1199,7 +1199,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect.poll(mounts, { timeout: 20_000 }).toMatchObject({ ready: false });
     // Click the same entry again: this computer now refuses access, so the open fails, stays on the source scene, and restores focus to the original terminal input.
     await target.click();
-    await expect(page.getByRole("alert").filter({ hasText: "重试" })).toBeVisible({
+    await expect(page.getByRole("alert").filter({ hasText: "Retry" })).toBeVisible({
       timeout: 20_000,
     });
     await expect(title).toHaveAttribute("aria-label", "alpha tabs");
