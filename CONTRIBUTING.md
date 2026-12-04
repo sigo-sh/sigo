@@ -73,7 +73,7 @@ SIGO_TEST_HC="$(command -v hc)" pnpm test
 pnpm check:full
 ```
 
-For day-to-day work, run `pnpm check` plus the Playwright specs relevant to your change; CI runs the full Web E2E, Desktop, and Gallery regression suites automatically.
+For day-to-day work, run `pnpm check` plus the Playwright specs relevant to your change; CI runs the full Web E2E suite (against fixtures and against a real isolated core), Desktop, and Gallery regression suites automatically.
 
 ## Coding standards
 
