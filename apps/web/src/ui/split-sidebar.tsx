@@ -22,9 +22,9 @@ interface SplitSidebarSection {
 }
 
 interface SplitSidebarProps extends Omit<React.ComponentProps<"nav">, "children"> {
-  /** Top section: fills the remaining height. */
+  /** Top section: capped at 45% height (Spaces on DeskShell). */
   top: SplitSidebarSection;
-  /** Bottom section: anchored at the bottom, up to 45% height. */
+  /** Bottom section: fills the remaining height (Inbox on DeskShell). */
   bottom: SplitSidebarSection;
 }
 
@@ -40,7 +40,7 @@ function SectionChevron() {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      className="flex-none transition-transform group-data-[state=closed]/split-trigger:-rotate-90"
+      className="flex-none opacity-0 transition-[transform,opacity] group-hover/split-trigger:opacity-100 group-focus-visible/split-trigger:opacity-100 group-data-[state=closed]/split-trigger:-rotate-90 group-data-[state=closed]/split-trigger:opacity-100"
     >
       <path d="M4 6l4 4 4-4" />
     </svg>
@@ -63,21 +63,21 @@ function Section({ section, className }: { section: SplitSidebarSection; classNa
       data-slot={section.slot ?? "split-sidebar-section"}
       {...(open === undefined ? { defaultOpen } : { open })}
       {...(onOpenChange && { onOpenChange })}
-      className={cn("flex min-h-0 flex-col gap-2.5 overflow-hidden px-2", className)}
+      className={cn("flex min-h-0 flex-col gap-1.5 overflow-hidden", className)}
     >
-      <div className="flex h-6.5 flex-none items-center pr-1 pl-2">
-        <CollapsibleTrigger className="group/split-trigger flex h-6.5 flex-1 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left text-label font-semibold text-fg-muted outline-none focus-visible:ring-2 focus-visible:ring-line-focus">
-          <SectionChevron />
+      <div className="flex h-6 flex-none items-center gap-1.5 pr-0.5">
+        <CollapsibleTrigger className="group/split-trigger flex h-6 flex-1 cursor-pointer items-center gap-1.5 border-0 bg-transparent px-2 text-left text-label font-semibold text-fg-subtle outline-none hover:text-fg-muted focus-visible:ring-2 focus-visible:ring-line-focus">
           {title}
           {adornment}
+          <SectionChevron />
         </CollapsibleTrigger>
         {action}
       </div>
-      {/* Fixed section header; only the content area scrolls (MainCards board). */}
+      {/* Fixed section header; only the content area scrolls (DeskShell board). */}
       <CollapsibleContent
         data-slot="split-sidebar-scroll"
         {...(keepMounted && { forceMount: true as const })}
-        className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-auto data-[state=closed]:hidden"
+        className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-auto data-[state=closed]:hidden"
       >
         {content}
       </CollapsibleContent>
@@ -86,22 +86,19 @@ function Section({ section, className }: { section: SplitSidebarSection; classNa
 }
 
 /**
- * Two-section sidebar (MainCards board): the top section fills remaining height and the bottom
- * section stays anchored at the bottom (up to 45%); each collapses and scrolls independently while
- * keeping its header pinned. Web-only; the iPad sidebar does not use this component.
+ * Two-section sidebar (DeskShell board, decision 0055 / 0058): Spaces on top (up to 45% height)
+ * and Inbox below filling the remaining height, separated by whitespace with no divider lines;
+ * each collapses and scrolls independently while keeping its header pinned.
  */
 function SplitSidebar({ top, bottom, className, ...props }: SplitSidebarProps) {
   return (
     <nav
       data-slot="split-sidebar"
-      className={cn("flex min-h-0 flex-1 flex-col overflow-hidden", className)}
+      className={cn("flex min-h-0 flex-1 flex-col gap-3.5 overflow-hidden px-2.5", className)}
       {...props}
     >
-      <Section section={top} className="flex-1 py-3" />
-      <Section
-        section={bottom}
-        className="max-h-[45%] flex-none border-t border-line-hair pt-2 pb-2.5"
-      />
+      <Section section={top} className="max-h-[45%] flex-none" />
+      <Section section={bottom} className="flex-1" />
     </nav>
   );
 }

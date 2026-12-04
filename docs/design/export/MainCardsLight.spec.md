@@ -19,8 +19,8 @@ Manifest records (`docs/design/manifest.json`):
 
 | State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
-| — | desktop | partial | 4 |
-| — | web | partial | 4 |
+| — | desktop | partial | 3 |
+| — | web | partial | 3 |
 
 State screenshots (run `pnpm design:render MainCardsLight` into `docs/design/export/MainCardsLight/`, 2×, not committed):
 

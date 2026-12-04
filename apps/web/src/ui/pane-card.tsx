@@ -18,8 +18,8 @@ interface PaneCardProps extends Omit<React.ComponentProps<"section">, "title"> {
   title: string;
   /** Agent running in this pane, as its display label (`claude`, `codex`, ...). Omitted or null: plain terminal, shown with the shell mark. */
   agent?: string | null | undefined;
-  /** Subtitle `agent · worktree`, or computer name when offline. Omitted when empty. */
-  meta?: string;
+  /** Subtitle `agent · worktree · branch`, `<Device> just typed`, or computer name when offline. Omitted when empty. */
+  meta?: React.ReactNode;
   /** Computer offline: hollow circle icon, `fg-muted` title, appends ", computer offline" to `aria-label`. Body dimming is handled by outer `data-core="lost"` styles. */
   offline?: boolean;
   /** Header right: short status hints such as control state; stays on the same line as title without wrapping. */
@@ -34,6 +34,8 @@ interface PaneCardProps extends Omit<React.ComponentProps<"section">, "title"> {
   view?: PaneCardView | undefined;
   /** Whether chat history is available; when false, body stays on terminal. */
   chatAvailable?: boolean;
+  /** Switches between Terminal and Chat views; when provided alongside `chatAvailable`, renders the capsule switch in the header (decision 0055). */
+  onView?: ((view: PaneCardView) => void) | undefined;
   /** Chat view body, typically `<ChatThread bare />`; replaces terminal body when `view="chat"` and `chatAvailable`. */
   chat?: React.ReactNode;
 }
@@ -50,7 +52,7 @@ function PaneCard({
   focused,
   title,
   agent,
-  meta = "",
+  meta,
   offline = false,
   actions,
   notice,
@@ -58,12 +60,14 @@ function PaneCard({
   menu,
   view,
   chatAvailable = false,
+  onView,
   chat,
   className,
   children,
   ...props
 }: PaneCardProps) {
   const showChat = view === "chat" && chatAvailable && chat !== undefined;
+  const showViewSwitch = chatAvailable && onView !== undefined;
   const exited = status === "exited";
   const muted = exited || offline;
   const label = `${title} terminal${exited ? ", process exited" : ""}${offline ? ", computer offline" : ""}`;
@@ -80,7 +84,7 @@ function PaneCard({
         "rounded-panel",
         "shadow-rest",
         focused ? "z-1 bg-surface-card" : "bg-surface-card-dim",
-        status === "attention" && "ring-1 ring-status-attention-ring",
+        status === "attention" && "ring-[1.5px] ring-status-attention-ring",
         className,
       )}
     >
@@ -98,7 +102,7 @@ function PaneCard({
             <span
               data-slot="pane-title"
               className={cn(
-                "max-w-full flex-none truncate font-medium",
+                "max-w-full flex-none truncate font-semibold",
                 muted ? "text-fg-muted" : "text-fg",
               )}
             >
@@ -113,8 +117,42 @@ function PaneCard({
           </button>
           <PaneStatusIcon status={status} offline={offline} />
         </span>
-        {(actions || menu) && (
-          <div className="flex min-w-0 flex-none items-center gap-1">
+        {(showViewSwitch || actions || menu) && (
+          <div className="flex min-w-0 flex-none items-center gap-1.5">
+            {showViewSwitch && (
+              <div
+                role="tablist"
+                aria-label="View"
+                data-slot="pane-view-switch"
+                className="flex flex-none rounded-capsule bg-fill-regular p-0.5"
+              >
+                {(
+                  [
+                    ["terminal", "Terminal"],
+                    ["chat", "Chat"],
+                  ] as const
+                ).map(([kind, text]) => {
+                  const selected = kind === "chat" ? showChat : !showChat;
+                  return (
+                    <button
+                      key={kind}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => onView(kind)}
+                      className={cn(
+                        "h-5.5 cursor-pointer rounded-capsule border-0 px-2.5 text-caption leading-5.5 transition-colors focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none",
+                        selected
+                          ? "bg-fill-segment-on font-semibold text-fg"
+                          : "bg-transparent text-fg-muted hover:text-fg",
+                      )}
+                    >
+                      {text}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {actions}
             {menu}
           </div>
@@ -186,5 +224,5 @@ function PaneStatusIcon({ status, offline }: { status: PaneCardStatus; offline: 
   return <StatusDot status={status} />;
 }
 
-export { PaneCard };
+export { AgentMark, PaneCard };
 export type { PaneCardProps, PaneCardStatus, PaneCardView };

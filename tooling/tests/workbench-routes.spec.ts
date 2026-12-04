@@ -24,11 +24,11 @@ const sidebarOf = (page: Page) => page.getByRole("complementary", { name: "Sideb
 const spaceRow = (page: Page, name: string) =>
   sidebarOf(page).locator('[data-slot="space-row"]').filter({ hasText: name });
 
-/** Selected Space: sidebar row is pressed and main breadcrumb shows this Space. */
+/** Selected Space: sidebar row is pressed and the tab bar tablist belongs to this Space. */
 async function expectSpace(page: Page, name: string) {
   await expect(spaceRow(page, name)).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
   const tabs = page.getByRole("region", { name: "Tab bar" });
-  await expect(tabs.locator('[data-slot="space-breadcrumb"]')).toContainText(name, {
+  await expect(tabs.getByRole("tablist", { name: `${name} tabs` })).toBeVisible({
     timeout: 20_000,
   });
 }

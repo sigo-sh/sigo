@@ -10,9 +10,6 @@
     "apps/web/src/features/devices/desktop-add-phone.tsx": {
       "surface-sidebar": 1
     },
-    "apps/web/src/features/inbox/inbox-sidebar.tsx": {
-      "surface-canvas": 1
-    },
     "apps/web/src/features/settings/desktop-appearance.tsx": {
       "surface-canvas": 1
     },
@@ -57,9 +54,6 @@
       "surface-canvas": 1
     },
     "apps/web/src/ui/sonner.tsx": {
-      "surface-canvas": 1
-    },
-    "apps/web/src/ui/status-badge.tsx": {
       "surface-canvas": 1
     },
     "apps/web/src/ui/tabs.tsx": {

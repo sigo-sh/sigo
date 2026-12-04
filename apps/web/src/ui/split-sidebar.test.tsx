@@ -9,52 +9,52 @@ function Harness() {
   const [open, setOpen] = useState(true);
   return (
     <SplitSidebar
-      aria-label="侧栏导航"
-      top={{
-        slot: "top",
+      aria-label="Sidebar navigation"
+      top={{ slot: "top", title: "Spaces", content: <p>spaces content</p> }}
+      bottom={{
+        slot: "bottom",
         title: "Inbox",
         adornment: <span>3</span>,
         open,
         onOpenChange: setOpen,
         keepMounted: true,
-        content: <p>inbox 内容</p>,
+        content: <p>inbox content</p>,
       }}
-      bottom={{ slot: "bottom", title: "Spaces", content: <p>spaces 内容</p> }}
     />
   );
 }
 
 describe("SplitSidebar", () => {
-  test("两段各自折叠；下段停底最多 45%", async () => {
+  test("collapses each section independently; top section caps at 45% and bottom fills remaining height", async () => {
     const user = userEvent.setup();
     render(<Harness />);
-    const inbox = screen.getByRole("button", { name: /^Inbox/ });
     const spaces = screen.getByRole("button", { name: "Spaces" });
-    expect(inbox).toHaveAttribute("aria-expanded", "true");
+    const inbox = screen.getByRole("button", { name: /^Inbox/ });
     expect(spaces).toHaveAttribute("aria-expanded", "true");
-    expect(document.querySelector('[data-slot="bottom"]')).toHaveClass("max-h-[45%]");
-    expect(document.querySelector('[data-slot="top"]')).toHaveClass("flex-1");
+    expect(inbox).toHaveAttribute("aria-expanded", "true");
+    expect(document.querySelector('[data-slot="top"]')).toHaveClass("max-h-[45%]");
+    expect(document.querySelector('[data-slot="bottom"]')).toHaveClass("flex-1");
 
     await user.click(spaces);
     expect(spaces).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByText("spaces 内容")).toBeNull();
+    expect(screen.queryByText("spaces content")).toBeNull();
     expect(inbox).toHaveAttribute("aria-expanded", "true");
 
     // keepMounted: content remains mounted after collapsing and is only hidden.
     await user.click(inbox);
     expect(inbox).toHaveAttribute("aria-expanded", "false");
-    const content = screen.getByText("inbox 内容").parentElement;
+    const content = screen.getByText("inbox content").parentElement;
     expect(content).toHaveAttribute("data-state", "closed");
     expect(content).toHaveClass("data-[state=closed]:hidden");
     await user.click(inbox);
     expect(content).toHaveAttribute("data-state", "open");
   });
 
-  test("段头固定：每段只有内容区滚动，滚动容器不含段头按钮", () => {
+  test("pins section headers outside the scrolling content containers", () => {
     render(<Harness />);
     for (const [slot, name] of [
-      ["top", /^Inbox/],
-      ["bottom", "Spaces"],
+      ["top", "Spaces"],
+      ["bottom", /^Inbox/],
     ] as const) {
       const section = document.querySelector(`[data-slot="${slot}"]`);
       expect(section).toHaveClass("overflow-hidden");

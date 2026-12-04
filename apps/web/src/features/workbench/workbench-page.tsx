@@ -74,7 +74,7 @@ import {
 import { WorkbenchContext, computerWorkbench, useWorkbench } from "./workbench-context.ts";
 import { workbenchLink, workbenchSearchSchema, type WorkbenchSearch } from "./workbench-links.ts";
 import { WorkbenchSidebar } from "./workbench-sidebar.tsx";
-import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
+import { WorkbenchStatusBar } from "./workbench-status.tsx";
 import { Workspace, WorkbenchLayer } from "./workspace-layout.tsx";
 
 const REFUSALS: Record<RemoteRefusal, string> = {
@@ -275,11 +275,11 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
       onCollapse={toggleSidebar}
     />
   );
-  // When the sidebar is collapsed, place the expand button at the far left of the tab bar.
+  // When the sidebar is collapsed, place the expand button at the far left of the tab bar (plus a palette fallback on Web where Cmd+K is browser-reserved).
   const leading = sidebarCollapsed ? (
     <>
       <SidebarExpandButton onExpand={toggleSidebar} />
-      <ToolbarPaletteButton />
+      {!desktop && <ToolbarPaletteButton />}
     </>
   ) : null;
   // Render the same outer wrapper with or without a sidebar so the main area keeps its tree position and does not remount when the sidebar appears.
@@ -303,6 +303,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
               // object reference, which would leave the source scene stuck in "source" after failure (blocking input and focus).
               role={front ? (state.phase === "opening" ? "source" : "active") : "hidden"}
               sidebar={Boolean(sidebar)}
+              sidebarCollapsed={sidebarCollapsed}
               routed={id === environmentId}
               terminal={id === environmentId ? current : NO_TERMINAL}
               selectedSpace={id === environmentId ? selectedSpace : undefined}
@@ -351,6 +352,7 @@ function ComputerSlot({
   request,
   role,
   sidebar,
+  sidebarCollapsed,
   routed,
   terminal,
   selectedSpace,
@@ -360,6 +362,7 @@ function ComputerSlot({
   request: WindowSceneRequest | undefined;
   role: "source" | "active" | "hidden";
   sidebar: boolean;
+  sidebarCollapsed: boolean;
   /** Whether the URL currently points to this computer. */
   routed: boolean;
   terminal: CurrentTerminal;
@@ -410,6 +413,7 @@ function ComputerSlot({
         <ComputerMain
           environment={environment}
           sidebar={sidebar}
+          sidebarCollapsed={sidebarCollapsed}
           routed={routed}
           terminal={terminal}
           selectedSpace={selectedSpace}
@@ -425,6 +429,7 @@ function ComputerSlot({
 function ComputerMain({
   environment,
   sidebar: hasSidebar,
+  sidebarCollapsed,
   routed,
   terminal,
   selectedSpace,
@@ -434,6 +439,7 @@ function ComputerMain({
   environment: ReturnType<typeof useEnvironmentQuery>;
   /** Whether the outer frame renders a sidebar: with a sidebar, the main area splits into tab bar, pane stage, and status bar per the Main board. */
   sidebar: boolean;
+  sidebarCollapsed: boolean;
   /** Whether the URL points to this computer. */
   routed: boolean;
   /** Standalone terminal opened by the URL (only for the routed computer). */
@@ -786,6 +792,7 @@ function ComputerMain({
             <Workspace
               directory={result.directory}
               selectedSpace={selectedSpace}
+              sidebarCollapsed={sidebarCollapsed}
               refreshTerminals={environment.refetch}
               leading={workspacePage ? leading : null}
               notices={workspacePage ? notices : null}
@@ -798,15 +805,11 @@ function ComputerMain({
           <section className="workbench-tabs" aria-label="Tab bar">
             {leading}
             <div className="workbench-tabs-fill" />
-            {current && (
-              <ViewerPresence
-                names={viewerNames([pageViewers], localEnvironmentId !== undefined)}
-              />
-            )}
           </section>
           <div className="workbench-panes">{notices}</div>
           <WorkbenchStatusBar
             directory={result?.kind === "directory" ? result.directory : undefined}
+            viewers={current ? viewerNames([pageViewers], localEnvironmentId !== undefined) : []}
           />
           {/* Standalone terminal pages have no pane stage: Cmd+T and Cmd+K "New terminal" open the new-terminal dialog from here. */}
           {result?.kind === "directory" && current && (

@@ -293,7 +293,7 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
       height: panesBox.height - 2 * GROUND,
     });
 
-    const tabs = page.getByRole("tablist", { name: "Tabs" });
+    const tabs = page.getByRole("tablist", { name: "Engineering tabs" });
     await tabs.getByRole("tab", { name: "Second tab" }).press("Enter");
     await expect(tabs.getByRole("tab", { name: "Second tab" })).toHaveAttribute(
       "aria-selected",
@@ -393,15 +393,16 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
     await tabs.getByRole("tab", { name: "Main" }).press("Enter");
     await expect(outputs).toHaveCount(1);
 
-    // G2 tab bar: breadcrumb shows Space initial badge and name; Tabs have status dots (probe terminal has no agent report, so Idle).
+    // G2 tab bar: Space breadcrumb stays hidden while sidebar is expanded; Tabs have status dots (probe terminal has no agent report, so Idle).
     const tabBar = page.getByRole("region", { name: "Tab bar" });
-    await expect(tabBar.locator('[data-slot="space-breadcrumb"]')).toHaveText("EEngineering/");
+    await expect(tabBar.locator('[data-slot="space-breadcrumb"]')).toHaveCount(0);
+    await expect(tabs).toBeVisible();
     await expect(tabs.getByRole("tab", { name: "Main" })).toHaveAttribute("data-status", "idle");
     await expect(
       tabs.getByRole("tab", { name: "Main" }).locator('[data-slot="status-dot"]'),
     ).toHaveAttribute("data-tone", "idle");
     // Tab bar `+` opens the New terminal dialog defaulting to New tab; cancelling creates nothing.
-    await tabBar.getByRole("button", { name: "New terminal" }).click();
+    await tabBar.getByRole("button", { name: "New tab" }).click();
     await expect(creating.getByRole("radio", { name: "New tab" })).toHaveAttribute(
       "aria-checked",
       "true",

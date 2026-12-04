@@ -9,11 +9,11 @@ Full-window shell for the Desktop / Web workbench: sidebar (Inbox / Spaces), tab
 
 ## Structure
 
-- Root: full-window grid on `surface-canvas`; the main area has no outer border and places the tab bar, pane grid, and status bar directly on the canvas (decision 0055). Without a sidebar the root acts as a transparent `contents` wrapper.
-- Sidebar: floating rounded panel (280px wide, 8px inset, `radius-panel`) with `surface-vibrancy` and `elevation-sidebar` and no divider line (macOS desktop uses native vibrancy). Top row has window traffic lights (`platform=desktop` only), collapse, and new-terminal actions above a capsule search field (`⌘K`). Group headers are 12 / 600 `fg-subtle` separated by whitespace without persistent disclosure chevrons. Bot rows are single-line (height 34; 22px avatar, name, paused/offline icon, right-aligned amber badge or time; last line in tooltip and `aria-label`), collapsing manually paused idle bots into `Paused N`. Space rows are height 34 with a 22px `tile-*` rounded square (`radius-tile`); selected rows use `radius-row` with `fill-selected`. Linked-worktree child rows show one name (branch if identical to tail, otherwise name, with the other in tooltip). Inbox rows are single-line (height 30: status icon, title, space, time), putting the `Needs you` question in tooltip and `aria-description`; `⌘J` sits on the Inbox header right and the header count badge appears only when collapsed (decision 0051). Bottom account row shows 30px avatar, name, plan badge, `Add phone`, and `Settings`. Offline computers show elapsed offline duration in the sidebar.
-- Tab bar: height 52; Space tile and name on the left; `role="tablist"` capsule on `fill-regular` with a flat `fill-segment-on` active tab slider (no shadow, decision 0059); circular new-tab button (`surface-float` + hairline) and viewer capsule (`viewer`) to the right.
+- Root: full-window grid on `surface-ground`; the main area has no outer border and places the tab bar, pane grid, and status bar directly on the canvas (decisions 0055 / 0058). Without a sidebar the root acts as a transparent `contents` wrapper.
+- Sidebar: flat full-height rail (264px wide, flush with window edges, on `surface-ground`, decision 0058) with no divider line. Top 52px row has window traffic lights (`platform=desktop` only), collapse, and new-terminal (`+`) actions above a full-width capsule Search button (`⌘K`). Group headers are 12 / 600 `fg-subtle` separated by whitespace without persistent disclosure chevrons. Spaces sits on top (capped at 45%) and Inbox fills the remaining height below. Space rows are height 34 with a 22px `tile-*` rounded square (`radius-tile`); selected rows use `radius-row` with `fill-selected`. Linked-worktree child rows are height 28, indented, show one name (branch if identical to tail, otherwise name, with the other in tooltip) and an aggregated status dot. Inbox rows are single-line (height 30: leading 16px agent monogram mark, title, space, time, trailing status icon), putting the `Needs you` question in tooltip and `aria-description`; `⌘J` sits on the Inbox header right and the header count badge appears only when collapsed (decision 0051). Bottom 60px borderless footer shows 30px avatar + account name + `Add phone` + `Settings` when signed in, or `Add phone` + `Account` + `Settings` when signed out.
+- Tab bar: height 52; Space tile (20px) and name appear on the left only when the sidebar is collapsed; `role="tablist"` capsule on `fill-regular` with a flat `fill-segment-on` active tab thumb (no shadow, decision 0059); circular new-tab button right after the track; right side stays empty (observer presence moved to the bottom status bar).
 - Pane area: tiles [PaneCard](../../ui/pane-card.spec.md) cards with a 6px gap (tightened to 4px above 4 panes); a single pane or standalone terminal renders as a focused card with 6px margin. When `dimMain` is true, the tab bar and pane grid dim to 45%, desaturate, and ignore pointer events while the sidebar and status bar stay live; `workNotice` floats as a non-blocking alert card above the pane area.
-- Status bar: computer and terminal counts plus focused terminal branch, updating when a computer goes offline.
+- Status bar: height 30; online computers count, inline observer presence (`iPhone is observing`), focused terminal `worktree · branch`, and right-aligned `⌘J Next needs you` / `⌘K Commands`.
 
 ## Variants
 
@@ -40,8 +40,8 @@ Full-window shell for the Desktop / Web workbench: sidebar (Inbox / Spaces), tab
 | `requestMode`      | —                                    | Same as above                                                                     |
 | `platform`         | `desktopWorkbench` (module constant) | Detected from runtime environment rather than passed as a prop                    |
 | `panes`            | `directory` + `useLayout`            | Code builds panes from core directory and layout tree                             |
-| `viewer`           | `ViewerPresence` (tab bar)           | Derived from live viewers; board moved it to status bar (SIGO-316)                |
-| `sidebarCollapsed` | `DeskShell.sidebarCollapsed`         | Showing Space name in top bar while collapsed is not yet implemented (SIGO-316)   |
+| `viewer`           | `ViewerPresence` (status bar)        | Derived from live viewers and shown in the bottom status bar                      |
+| `sidebarCollapsed` | `DeskShell.sidebarCollapsed`         | Shows Space tile and name on the left of the top bar when collapsed               |
 | `offlineMachine`   | `CoreLinkContext.computer`           | Passed via context from `workbench-page.tsx`                                      |
 | `offlineFor`       | `CoreLinkContext.computer.since`     | Code passes timestamp and formats copy in the component                           |
 | `dimMain`          | `DeskShell.dimMain`                  | Sets `data-core="lost"` on the root to dim the main area                          |
@@ -102,6 +102,6 @@ Full-window shell for the Desktop / Web workbench: sidebar (Inbox / Spaces), tab
 
 Recorded under `DeskShell` in the manifest (SIGO-141):
 
-- The board adopts macOS native styling per decision [0055](../../../../../docs/design/decisions/0055-desktop-macos-native-style.md) (floating translucent sidebar, single-line bot rows, capsule tabs); code still uses the previous appearance (SIGO-309).
 - `DeskShell` only owns the outer grid, `sidebarCollapsed`, and `dimMain`; `focus`, `panes`, `viewer`, `offlineMachine`/`offlineFor`, and `grid` come from data/context, `platform` from `WorkbenchContext`, and `workNotice` via the `Workspace` `notices` slot.
+- Bots section, Inbox bot tasks, and plan tag are not yet implemented (SIGO-309).
 - Chat view (`claudeView=chat`, `requestMode`) is not yet implemented.

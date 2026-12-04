@@ -216,7 +216,7 @@ test("Desktop new tab and split shortcuts use workbench creation flow @desktop",
     await dialog.getByRole("radio", { name: /shell/ }).click();
     await dialog.getByRole("button", { name: /Create/ }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.getByRole("tablist", { name: "Tabs" }).getByRole("tab")).toHaveCount(2);
+    await expect(page.getByRole("tablist").getByRole("tab")).toHaveCount(2);
     await expect.poll(countTerminals).toBe(beforeTab + 1);
     await page.getByRole("tab", { name: "Main", exact: true }).click();
     const moved = await coreRpc(socket, "terminal.send", {

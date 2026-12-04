@@ -311,8 +311,8 @@ export function AddPhoneDialog({
   );
 }
 
-/** Sidebar footer "Add phone" button: opens even when signed out; the dialog prompts to sign in under Account and devices. */
-export function AddPhoneFooterButton() {
+/** Sidebar footer "Add phone" button: opens even when signed out; renders icon-only alongside the signed-in account row (DeskShell board). */
+export function AddPhoneFooterButton({ iconOnly = false }: { iconOnly?: boolean }) {
   const [open, setOpen] = useState(false);
   const stopAddPhone = useStopAddPhone();
   function change(next: boolean) {
@@ -323,22 +323,29 @@ export function AddPhoneFooterButton() {
     <>
       <button
         type="button"
+        aria-label="Add phone"
+        title="Add phone"
         onClick={() => change(true)}
-        className="flex h-7.5 flex-1 items-center gap-2 rounded-row border-0 bg-transparent px-2 text-body-sm text-fg-muted hover:bg-fill-hover"
+        className={
+          iconOnly
+            ? "grid size-7.5 flex-none cursor-pointer place-items-center rounded-capsule border-0 bg-transparent text-fg-muted hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
+            : "flex h-9 flex-1 cursor-pointer items-center gap-2.5 rounded-row border-0 bg-transparent px-2 text-body-lg text-fg-muted hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
+        }
       >
         <svg
-          width="14"
-          height="14"
+          width="15"
+          height="15"
           viewBox="0 0 16 16"
           fill="none"
           stroke="currentColor"
           strokeWidth="1.4"
           aria-hidden="true"
+          className="flex-none"
         >
           <rect x="4.5" y="1.5" width="7" height="13" rx="1.6" />
           <path d="M7 12.5h2" />
         </svg>
-        <span className="flex-1 text-left">Add phone</span>
+        {!iconOnly && <span className="flex-1 text-left">Add phone</span>}
       </button>
       <AddPhoneDialog open={open} onOpenChange={change} />
     </>

@@ -72,6 +72,7 @@ import {
   PaginationNext,
   PaginationPrevious,
   PaginationRoot,
+  AgentMark,
   PaneCard,
   ResizableHandle,
   ResizablePanel,
@@ -543,6 +544,7 @@ function PaneCardChatDemo({
         meta="claude · sigo-13 · feat/sigo-13"
         view={view}
         chatAvailable={chatAvailable}
+        onView={setView}
         chat={
           <ChatThread
             bare
@@ -760,36 +762,37 @@ function FloatingSidebarGallery() {
 
 function SplitSidebarGallery() {
   return (
-    <GalleryState title="Top expanded, bottom collapsed">
-      {[false, true].map((bottomOpen) => (
-        <div key={String(bottomOpen)} className="flex h-80 w-64 rounded-card bg-surface-ground">
+    <GalleryState title="Top collapsed / expanded (Spaces above Inbox)">
+      {[false, true].map((topOpen) => (
+        <div key={String(topOpen)} className="flex h-80 w-64 rounded-card bg-surface-ground py-2">
           <SplitSidebar
-            aria-label={bottomOpen ? "Sidebar (bottom expanded)" : "Sidebar"}
+            aria-label={topOpen ? "Sidebar (Spaces expanded)" : "Sidebar (Spaces collapsed)"}
             top={{
+              title: "Spaces",
+              defaultOpen: topOpen,
+              content: GALLERY_SPACES.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  className="flex h-8.5 cursor-pointer items-center gap-2.5 rounded-row border-0 bg-transparent px-2 text-left text-body-lg text-fg hover:bg-fill-hover"
+                >
+                  <SpaceTile name={name} />
+                  {name}
+                </button>
+              )),
+            }}
+            bottom={{
               title: "Inbox",
               adornment: <Badge size="sm">2</Badge>,
               content: GALLERY_TERMINALS.map((terminal) => (
                 <button
                   key={terminal.id}
                   type="button"
-                  className="flex cursor-pointer items-center gap-2 border-0 bg-transparent px-2 text-left text-fg"
+                  className="flex h-7.5 cursor-pointer items-center gap-2 rounded-row border-0 bg-transparent px-2 text-left text-fg hover:bg-fill-hover"
                 >
+                  <AgentMark agent="claude" />
+                  <span className="min-w-0 flex-1 truncate">{terminal.name}</span>
                   <StatusDot status={terminal.status} />
-                  {terminal.name}
-                </button>
-              )),
-            }}
-            bottom={{
-              title: "Spaces",
-              defaultOpen: bottomOpen,
-              content: GALLERY_SPACES.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  className="flex cursor-pointer items-center gap-2 border-0 bg-transparent px-2 text-left text-fg"
-                >
-                  <SpaceTile name={name} />
-                  {name}
                 </button>
               )),
             }}
@@ -917,7 +920,7 @@ export const layoutEntries = {
     ],
     render: PaginationGallery,
   },
-  "pane-card": { covers: [PaneCard], render: PaneCardGallery },
+  "pane-card": { covers: [PaneCard, AgentMark], render: PaneCardGallery },
   "pane-card-chat": { covers: [PaneCard, ChatThread], render: PaneCardChatGallery },
   resizable: {
     covers: [ResizableHandle, ResizablePanel, ResizablePanelGroup],

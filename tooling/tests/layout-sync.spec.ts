@@ -249,7 +249,7 @@ test("外部改名、标签和分屏即时出现在工作台；Sigo 编辑保留
     })
     .toBe(collapsed.version + 1);
   await expect
-    .poll(async () => (await page.locator('[data-slot="space-breadcrumb"]').textContent()) ?? "", {
+    .poll(async () => (await page.getByRole("tablist").getAttribute("aria-label")) ?? "", {
       timeout: 5_000,
       intervals: [100, 250, 500],
     })

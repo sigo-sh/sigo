@@ -32,7 +32,7 @@ import { useNow } from "./use-now.ts";
 import { usePaneFontSize } from "./use-pane-font-size.ts";
 import { useComputerClient } from "./workbench-context.ts";
 import type { PanePosition } from "./workspace-position.ts";
-import { worktreeNameAt } from "./worktree-rows.ts";
+import { worktreeInfoAt } from "./worktree-rows.ts";
 
 // Pane region of a Tab (one layout tree on the single-canvas stage). All Tabs of all Spaces stay mounted (ADR-0028), so switching only re-renders
 // the outgoing and incoming foreground Tabs (SIGO-298): props here carry only this Tab's own values (focus, zoom, resize are constants for background Tabs),
@@ -46,6 +46,7 @@ type Machine = NonNullable<TerminalDirectory["cores"][number]["machine"]>;
 export interface PaneActionHandlers {
   focus(paneId: string): void;
   toggleZoom(paneId: string): void;
+  split(direction: "right" | "down", paneId: string): void;
   close(paneId: string): void;
   end(paneId: string): void;
   viewers(paneId: string, viewers: readonly ControlHolder[]): void;
@@ -60,6 +61,7 @@ export interface PaneActionHandlers {
 const IDLE: PaneActionHandlers = {
   focus: () => undefined,
   toggleZoom: () => undefined,
+  split: () => undefined,
   close: () => undefined,
   end: () => undefined,
   viewers: () => undefined,
@@ -80,6 +82,7 @@ export class PaneActions implements PaneActionHandlers {
 
   focus = (paneId: string) => this.#handlers.focus(paneId);
   toggleZoom = (paneId: string) => this.#handlers.toggleZoom(paneId);
+  split = (direction: "right" | "down", paneId: string) => this.#handlers.split(direction, paneId);
   close = (paneId: string) => this.#handlers.close(paneId);
   end = (paneId: string) => this.#handlers.end(paneId);
   viewers = (paneId: string, viewers: readonly ControlHolder[]) =>
@@ -207,6 +210,7 @@ export const WorkspaceTabPanel = memo(function WorkspaceTabPanel({
                 pane={{ spaceId, tabId: tab.id, paneId: node.id }}
                 expanded={expanded === node.id}
                 zoomDisabled={!canZoom}
+                onSplit={(direction) => actions.split(direction, node.id)}
                 resize={
                   visible && !expanded
                     ? {
@@ -248,6 +252,7 @@ function WorkspacePane({
   resize,
   onFocus,
   onToggleExpand,
+  onSplit,
   closeDisabled,
   onClose,
   onEnd,
@@ -271,6 +276,7 @@ function WorkspacePane({
   resize: { disabled: boolean; onStart: () => void } | undefined;
   onFocus: () => void;
   onToggleExpand: () => void;
+  onSplit: (direction: "right" | "down") => void;
   closeDisabled: boolean;
   onClose: () => void;
   /** End the terminal (not just close the Pane). */
@@ -313,12 +319,17 @@ function WorkspacePane({
   // Inbox entry: titlebar status icon, agent name, and Needs-you bar come from here; subscribes only to this terminal.
   const { entry: reported, attention } = usePaneInbox(reference);
   // Reported terminals use the foreground cwd from Inbox (tracks cd); regular terminals fall back to cwd from the directory.
-  const worktree = worktreeNameAt(repository, reported?.cwd ?? entry?.cwd);
+  const worktreeInfo = worktreeInfoAt(repository, reported?.cwd ?? entry?.cwd);
+  const metaParts = [agentLabel(reported?.agent ?? null), worktreeInfo?.name];
+  if (worktreeInfo?.branch && worktreeInfo.branch !== worktreeInfo.name)
+    metaParts.push(worktreeInfo.branch);
+  const baseMeta = metaParts.filter((part): part is string => Boolean(part)).join(" · ");
   const title = node.title || reported?.title || entry?.name || entry?.title || address || "Pane";
   const menu: PaneMenuProps = {
     expanded,
     zoomDisabled,
     onToggleExpand,
+    split: { disabled: closeDisabled, onSplit },
     ...(resize && { resize }),
     ...(live && { font }),
     ...(node.type === "block" && {
@@ -355,9 +366,7 @@ function WorkspacePane({
           meta={
             offline
               ? (targetLoss?.name ?? coreLink.computer?.name ?? "")
-              : [agentLabel(reported?.agent ?? null), worktree]
-                  .filter((part): part is string => Boolean(part))
-                  .join(" · ")
+              : (chrome?.otherInput ?? baseMeta)
           }
           offline={offline}
           // When the Pane menu closes, Radix returns focus to the trigger button; that is not the user focusing this Pane and would otherwise pull focus back after clicking another Pane.

@@ -845,8 +845,8 @@ test("两个浏览器共享空间：标签栏拆分、窗格菜单关闭，关�
       });
     const before = core.monitor ? await readProbe(core.monitor) : undefined;
 
-    // Split from tab bar targets the focused pane and places a new terminal in the new pane; the other browser sees the same layout.
-    await page.getByRole("button", { name: "Split right" }).click();
+    // Split from pane menu targets the pane and places a new terminal in the new pane; the other browser sees the same layout.
+    await paneMenu(panes(page).first(), "Split right");
     await expect(page.getByRole("dialog", { name: "New terminal" })).toHaveCount(0);
     await expect(phone.getByRole("region", { name: "Terminal screen" })).toHaveCount(2, {
       timeout: 10_000,
@@ -958,11 +958,11 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     const lastEdit = async () =>
       (await phoneProbe.requests(editPath)).at(-1)?.body as { version: number } | undefined;
     await phoneProbe.hold(editPath);
-    await phone.getByRole("button", { name: "Split down" }).click();
+    await paneMenu(panes(phone).first(), "Split down");
     try {
       await expect.poll(phoneProbe.held).toBe(1);
       expect((await lastEdit())?.version).toBe(1);
-      await page.getByRole("button", { name: "Split right" }).click();
+      await paneMenu(panes(page).first(), "Split right");
       // Once desktop's edit is written to core (version 2), release phone: the held request must go out within the page's request timeout (10 s),
       // without waiting for the new pane to render (with real core, new terminals enter the directory on the next refresh; after release both sides see 3 panes).
       await expect
@@ -1119,7 +1119,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
       panes(device).filter({ hasText: "Terminal unavailable (t99999)" });
     await stale(phone).click();
     await phoneProbe.hold(editPath);
-    await phone.getByRole("button", { name: "Split down" }).click();
+    await paneMenu(stale(phone), "Split down");
     try {
       await expect.poll(phoneProbe.held).toBe(1);
       expect((await lastEdit())?.version).toBe(3);
@@ -1147,10 +1147,11 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     expect(
       (await layoutRpc(core.socketPath, "doc.set", { version: 4, value: current.value })).result,
     ).toEqual({ version: 5 });
-    const tabsOf = (device: Page) => device.getByRole("tablist", { name: "Tabs" }).getByRole("tab");
+    const tabsOf = (device: Page) =>
+      device.getByRole("tablist", { name: "Engineering tabs" }).getByRole("tab");
     for (const device of [page, phone])
       await expect(tabsOf(device)).toHaveText(["Review", "Notes"], { timeout: 10_000 });
-    await expect(page.locator('[data-slot="space-breadcrumb"]')).toHaveText("EEngineering/");
+    await expect(page.getByRole("tablist", { name: "Engineering tabs" })).toBeVisible();
     await expect(tabsOf(page).first()).toHaveAttribute("data-status", "idle");
     await tabsOf(page).filter({ hasText: "Review" }).dblclick();
     await page.getByLabel("Tab name").fill("评审");

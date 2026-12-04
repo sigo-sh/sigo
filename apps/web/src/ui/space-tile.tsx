@@ -11,13 +11,26 @@ const TONE = {
   4: "bg-tile-4 text-fg-on-tile-4",
 } satisfies Record<SpaceTileTone, string>;
 
+const SIZE = {
+  default: "size-5.5 text-label",
+  sm: "size-5 text-caption",
+} as const;
+
 interface SpaceTileProps extends Omit<React.ComponentProps<"span">, "children"> {
   name: string;
   tone?: SpaceTileTone;
+  /** `default` (22px) for sidebar Space rows; `sm` (20px) for the collapsed-sidebar top bar. */
+  size?: keyof typeof SIZE;
 }
 
-/** Space initial tile: 18px with `mark` radius, purely decorative (name is shown in adjacent text). */
-function SpaceTile({ name, tone = spaceTileTone(name), className, ...props }: SpaceTileProps) {
+/** Space initial tile: square with `tile` radius, purely decorative (name is shown in adjacent text). */
+function SpaceTile({
+  name,
+  tone = spaceTileTone(name),
+  size = "default",
+  className,
+  ...props
+}: SpaceTileProps) {
   const [initial = ""] = name.trim();
   return (
     <span
@@ -25,7 +38,8 @@ function SpaceTile({ name, tone = spaceTileTone(name), className, ...props }: Sp
       data-tone={tone}
       aria-hidden="true"
       className={cn(
-        "grid size-4.5 flex-none place-items-center rounded-tile text-caption leading-none font-semibold",
+        "grid flex-none place-items-center rounded-tile leading-none font-bold",
+        SIZE[size],
         TONE[tone],
         className,
       )}

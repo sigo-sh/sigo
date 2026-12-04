@@ -2,7 +2,7 @@ import type { ControlHolder, TerminalGrid } from "@sigo/terminals/contract";
 import { Smartphone } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { Button, Kbd } from "../../ui/index.ts";
+import { Button } from "../../ui/index.ts";
 import {
   exitLabel,
   holderName,
@@ -36,6 +36,17 @@ export function PaneGrid({ grid, hidden = false }: { grid: TerminalGrid; hidden?
 
 export type PaneConnection = "connecting" | "viewing" | "unavailable" | "closed" | "error";
 
+/** "<Device> just typed" inline hint (DeskShell / PaneCard board: shown in the pane subtitle slot when another party typed recently). */
+export function PaneOtherInput({ holder }: { holder: ControlHolder | undefined }) {
+  const onThisComputer = useWorkbench().localEnvironmentId !== undefined;
+  const label = otherInputLabel(holderName(holder, onThisComputer));
+  return (
+    <span data-slot="pane-other-input" title={label}>
+      {label}
+    </span>
+  );
+}
+
 /**
  * Control state: shows "<Device> just typed" in secondary text when another party typed recently,
  * and "Reconnect terminal" when disconnected. No take-control button, Observing badge, or local
@@ -51,7 +62,6 @@ export function PaneControl({
   otherInput: { holder: ControlHolder | undefined } | undefined;
   onRetry: () => void;
 }) {
-  const onThisComputer = useWorkbench().localEnvironmentId !== undefined;
   if (connection === "closed" || connection === "error")
     return (
       <Button type="button" variant="secondary" size="small" onClick={onRetry}>
@@ -66,15 +76,14 @@ export function PaneControl({
       </span>
     );
   if (!otherInput) return null;
-  const label = otherInputLabel(holderName(otherInput.holder, onThisComputer));
   return (
-    <span data-slot="pane-other-input" title={label} className="text-caption text-fg-subtle">
-      {label}
+    <span className="text-caption text-fg-subtle">
+      <PaneOtherInput holder={otherInput.holder} />
     </span>
   );
 }
 
-/** Attention bar at the bottom of a pane: "Waiting for reply · N min / N more need you / Cmd+J Next". */
+/** Attention bar at the bottom of a pane (PaneCard board, decision 0055): transparent fill, hairline top divider, "Waiting for reply · N min / N more needs you / Cmd+J Next". */
 export function PaneAttentionBar({ since, others }: { since: number | null; others: number }) {
   const now = useNow();
   const desktop = useWorkbench().host;
@@ -83,16 +92,20 @@ export function PaneAttentionBar({ since, others }: { since: number | null; othe
   return (
     <div
       data-slot="pane-attention"
-      className="flex h-8.5 flex-none items-center gap-2.5 border-t border-line-hair bg-status-attention-dim px-3.5 text-label font-medium text-status-attention"
+      className="flex h-8.5 flex-none items-center gap-2.5 border-t border-line-hair pr-2 pl-3.5 text-label font-medium text-status-attention"
     >
       <span>{waited ? `Waiting for reply · ${waited}` : "Waiting for reply"}</span>
       <span className="flex-1" />
       {others > 0 && (
-        <span className="font-normal text-fg-subtle">
+        <span className="font-normal text-fg-muted">
           {others === 1 ? "1 more needs you" : `${others} more need you`}
         </span>
       )}
-      {nextHint && <Kbd>{nextHint} Next</Kbd>}
+      {nextHint && (
+        <kbd className="inline-flex h-5.5 items-center rounded-capsule bg-fill-regular px-2.5 font-sans text-caption font-normal text-fg-muted">
+          {nextHint} Next
+        </kbd>
+      )}
     </div>
   );
 }
@@ -115,7 +128,7 @@ export function TakeoverBanner({
     <div
       role="alert"
       data-slot="pane-takeover"
-      className="flex flex-none items-start gap-2.5 border-b border-line-hair bg-fill-segment px-3.5 py-2.5 text-body"
+      className="m-1.5 flex flex-none items-start gap-2.5 rounded-row bg-fill-regular px-3 py-2.5 text-body"
     >
       <Smartphone aria-hidden="true" className="mt-px size-4 flex-none text-fg-muted" />
       <span className="flex min-w-0 flex-1 flex-col">
@@ -123,8 +136,11 @@ export function TakeoverBanner({
         <span className="text-label text-fg-muted">
           {undelivered && (
             <>
-              Your last keypress <kbd className="font-mono">{undelivered}</kbd> was not
-              delivered.{" "}
+              Your last keypress{" "}
+              <kbd className="rounded-capsule bg-fill-regular px-1.5 font-mono text-fg">
+                {undelivered}
+              </kbd>{" "}
+              was not delivered.{" "}
             </>
           )}
           The view now lays out at the other device&apos;s size; type here to switch back to this
@@ -135,7 +151,7 @@ export function TakeoverBanner({
   );
 }
 
-/** Bottom error/status bar for a pane (exited, unreachable): message on the left, actions on the right, `fill-segment` background, matching the attention bar slot. */
+/** Bottom error/status bar for a pane (exited, unreachable): inset 6px `row`-radius strip on `fill-regular` (decision 0055 revision). */
 function PaneStateBar({
   slot,
   role,
@@ -160,7 +176,7 @@ function PaneStateBar({
       data-target={target}
       data-state={state}
       {...(role && { role })}
-      className="flex h-10 flex-none items-center gap-2 border-t border-line-hair bg-fill-segment pr-2 pl-3.5"
+      className="m-1.5 flex h-10 flex-none items-center gap-2 rounded-row bg-fill-regular pr-2 pl-3"
     >
       <span className="min-w-0 flex-1 truncate text-label text-fg">{children}</span>
       {actions}

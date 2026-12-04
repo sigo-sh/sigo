@@ -16,15 +16,16 @@ import {
 } from "./computers.ts";
 import { useLayoutLiveBatch, useLayoutPushAvailable } from "./layout-api.ts";
 import { layoutReadable } from "./layout-status.ts";
-import { useShortcut } from "./shortcuts.ts";
+import { useShortcut, useShortcutHint } from "./shortcuts.ts";
 import { ComputerSpaces } from "./sidebar-spaces.tsx";
 import { useTerminalSpaceNames } from "./terminal-spaces.ts";
 import {
   SidebarCollapseButton,
+  SidebarNewTerminalButton,
   SidebarSearchButton,
   WorkbenchFooter,
 } from "./workbench-chrome.tsx";
-import { useComputerClient } from "./workbench-context.ts";
+import { useComputerClient, useWorkbench } from "./workbench-context.ts";
 import { useWorkbenchOverlays } from "./workbench-overlays.tsx";
 
 function LayoutLiveIndicator({
@@ -77,8 +78,9 @@ function ComputerLayoutLive({
   );
 }
 
-// MainCards board sidebar: top collapse button, upper Inbox, lower Spaces, and three footer entries.
-// Both sections collapse and scroll independently, with Spaces capped at 45% (SplitSidebar); collapsed state is saved by the shell.
+// DeskShell board sidebar (decisions 0055 / 0058): 52px header with collapse + new-terminal buttons,
+// capsule Search bar, upper Spaces (max 45%), lower Inbox (fills remaining height), and 60px borderless footer.
+// Both sections collapse and scroll independently; collapsed state is saved by the shell.
 // Spaces group by computer (ComputerSpaces), not by core. When signed in, desktop aggregates all computers on the account (SIGO-112),
 // and the "All computers" dropdown in the Spaces header filters Inbox, Spaces, and Cmd+K to a single computer.
 
@@ -106,6 +108,8 @@ export function WorkbenchSidebar({
   };
   onCollapse: () => void;
 }) {
+  const desktop = useWorkbench().host;
+  const nextHint = useShortcutHint("next-attention", desktop);
   const { computers, signedIn } = useComputers(directory, directoryError);
   const { filter, setFilter } = useComputerFilter();
   const visible = visibleComputers(computers, signedIn ? filter : "all");
@@ -124,9 +128,10 @@ export function WorkbenchSidebar({
   });
   return (
     <aside className="workbench-sidebar" aria-label="Sidebar">
-      {/* Top 44px row: desktop traffic lights sit on the left, collapse button on the right; empty space drags the window. */}
+      {/* Top 52px row: desktop traffic lights sit on the left, collapse and new-terminal buttons on the right; empty space drags the window. */}
       <div className="workbench-titlebar">
         <SidebarCollapseButton onCollapse={onCollapse} />
+        <SidebarNewTerminalButton />
       </div>
       <SidebarSearchButton onOpen={() => openPalette()} />
       {visible.map(({ environmentId, directory: shown, status }) => (
@@ -140,9 +145,43 @@ export function WorkbenchSidebar({
       <SplitSidebar
         aria-label="Inbox and Spaces"
         top={{
+          slot: "sidebar-spaces",
+          title: "Spaces",
+          // Hide computer filter when signed out because only the local computer exists.
+          action: signedIn && (
+            <ComputerFilter computers={computers} filter={filter} onChange={setFilter} />
+          ),
+          content: visible.some(({ directory: shown, local }) => shown || !local) ? (
+            visible.map((computer, index) => (
+              <ComputerSpaces
+                key={computer.environmentId}
+                computer={computer}
+                inboxEntries={inboxes[index]?.inbox?.entries ?? []}
+                selected={
+                  computer.environmentId === selectedSpace?.environmentId
+                    ? selectedSpace
+                    : undefined
+                }
+              />
+            ))
+          ) : (
+            <p className="m-0 px-2 text-body-sm text-fg-subtle">
+              No available core on this computer.
+            </p>
+          ),
+        }}
+        bottom={{
           slot: "sidebar-inbox",
           title: "Inbox",
-          adornment: <InboxBadge state={inbox} />,
+          adornment: !inboxOpen && <InboxBadge state={inbox} />,
+          action: nextHint && (
+            <kbd
+              title="Next needs you"
+              className="mr-1.5 inline-flex h-4.5 flex-none items-center rounded-capsule bg-fill-regular px-1.75 font-sans text-caption text-fg-subtle"
+            >
+              {nextHint}
+            </kbd>
+          ),
           open: inboxOpen,
           onOpenChange: setInboxOpen,
           // The Cmd+J handler lives in Inbox and must stay mounted while collapsed.
@@ -155,31 +194,6 @@ export function WorkbenchSidebar({
               spaceNames={spaceNames}
               onReveal={() => setInboxOpen(true)}
             />
-          ),
-        }}
-        bottom={{
-          slot: "sidebar-spaces",
-          title: "Spaces",
-          // Hide computer filter when signed out because only the local computer exists.
-          action: signedIn && (
-            <ComputerFilter computers={computers} filter={filter} onChange={setFilter} />
-          ),
-          content: visible.some(({ directory: shown, local }) => shown || !local) ? (
-            visible.map((computer) => (
-              <ComputerSpaces
-                key={computer.environmentId}
-                computer={computer}
-                selected={
-                  computer.environmentId === selectedSpace?.environmentId
-                    ? selectedSpace
-                    : undefined
-                }
-              />
-            ))
-          ) : (
-            <p className="m-0 px-2 text-body-sm text-fg-subtle">
-              No available core on this computer.
-            </p>
           ),
         }}
       />

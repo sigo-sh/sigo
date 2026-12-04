@@ -193,11 +193,12 @@ test("本机工作台：手机打开 Space 里的终端后标签栏写「Ada 的
     await expect(page.locator('[data-slot="pane-card"]')).toHaveCount(2, { timeout: 20_000 });
     await expect(page.locator('[data-slot="pane-grid"]').first()).toBeVisible({ timeout: 20_000 });
     const tabs = page.getByRole("region", { name: "Tab bar" });
-    const chip = tabs.locator('[data-slot="viewer-presence"]');
-    await expect(chip).toHaveCount(0);
-    // Status bar: shows "1 computer online" and the Cmd+J hint when one page opens one computer. Command palette hint only lists active bindings (SIGO-241):
+    await expect(tabs.locator('[data-slot="viewer-presence"]')).toHaveCount(0);
+    // Status bar: shows "1 computer online", inline observer presence (decision 0055 revision), and the Cmd+J hint. Command palette hint only lists active bindings (SIGO-241):
     // in the browser Cmd+K is reserved for the browser (isWebHostKey), so command palette has no keybinding and opens only via sidebar "Jump to terminal or Space", not "Commands".
     const status = page.getByRole("contentinfo", { name: "Status bar" });
+    const chip = status.locator('[data-slot="viewer-presence"]');
+    await expect(chip).toHaveCount(0);
     await expect(status.locator('[data-slot="status-online"]')).toHaveText("1 computer online");
     await expect(status).toContainText("Next needs you");
     await expect(status).not.toContainText("Commands");

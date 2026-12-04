@@ -138,6 +138,50 @@ export function layoutQuery(
   });
 }
 
+/** Sends a single layout edit intent with proof and CAS version retry, returning the updated layout receipt. */
+export async function editLayout(
+  computer: EnvironmentClient | undefined,
+  coreId: string,
+  version: number,
+  intent: LayoutIntent,
+): Promise<LayoutSnapshot> {
+  let expected = version;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (!computer)
+      throw new LayoutWriteUnsent("Not connected to the target computer; request was not sent.");
+    let proved: WorkbenchProof;
+    try {
+      proved = await workbenchProof(computer, "layout-edit");
+    } catch (error) {
+      if (error instanceof HTTPError) throw error;
+      throw new LayoutWriteUnsent(
+        "Request was not sent. Check your connection and try again.",
+        error,
+      );
+    }
+    try {
+      const reply = await proved.lease.api
+        .post("/api/layout/edit", {
+          json: { ...proved.proof, coreId, version: expected, intent },
+        })
+        .json();
+      return layoutReceiptSchema.parse(reply).snapshot;
+    } catch (error) {
+      if (error instanceof HTTPError) {
+        if (error.response.status === 409) {
+          const snapshot = layoutSnapshotSchema.parse(await error.response.json());
+          expected = snapshot.version;
+          continue;
+        }
+        if (await isServerOutcomeUnknown(error)) throw new LayoutWriteOutcomeUnknown();
+        throw error;
+      }
+      throw new LayoutWriteOutcomeUnknown();
+    }
+  }
+  throw new Error("Layout conflict did not settle after retries.");
+}
+
 /** Layout read and edit for one core on a computer; does not query when `computer` is undefined or coreId is empty. */
 export function useLayout(computer: EnvironmentClient | undefined, coreId: string, enabled = true) {
   const client = useQueryClient();

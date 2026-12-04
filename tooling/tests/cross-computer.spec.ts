@@ -508,7 +508,7 @@ test.describe("Web 经 Companion 的仓库投影", () => {
     // New terminal: open a shell in beta's worktree feat/x and verify cwd in core.
     await page
       .getByRole("region", { name: "Tab bar" })
-      .getByRole("button", { name: "New terminal" })
+      .getByRole("button", { name: "New tab" })
       .click();
     const dialog = page.getByRole("dialog", { name: "New terminal" });
     await dialog.getByRole("button", { name: "Where" }).click();
@@ -522,7 +522,7 @@ test.describe("Web 经 Companion 的仓库投影", () => {
     await dialog.getByRole("button", { name: /Create/ }).click();
     await expect(dialog).toHaveCount(0);
     await expect(
-      page.getByRole("tablist", { name: "Tabs" }).getByRole("tab", { name: "wt-task" }),
+      page.getByRole("tablist", { name: "beta tabs" }).getByRole("tab", { name: "wt-task" }),
     ).toHaveAttribute("aria-selected", "true", { timeout: 20_000 });
     // Focus moves to the new terminal: status bar branch updates to its worktree beta-feat's feat/x.
     await expect(status.locator('[data-slot="status-branch"]')).toHaveText("beta-feat · feat/x", {
@@ -764,10 +764,8 @@ test.describe("桌面汇总账号下的电脑", () => {
           ? spaceRow(window.locator('[data-slot="sidebar-spaces"]'), "beta")
           : window.locator('[data-slot="inbox-row"]').filter({ hasText: "beta-agent" });
       await expect(target).toBeVisible({ timeout: 30_000 });
-      const title = window
-        .getByRole("region", { name: "Tab bar" })
-        .locator('[data-slot="space-breadcrumb"]');
-      await expect(title).toContainText("alpha");
+      const title = window.getByRole("region", { name: "Tab bar" }).getByRole("tablist");
+      await expect(title).toHaveAttribute("aria-label", "alpha tabs");
       const area = await window.locator(".terminal-viewport:visible").first().boundingBox();
       const sideArea = await window
         .getByRole("region", { name: "Terminal screen" })
@@ -842,7 +840,7 @@ test.describe("桌面汇总账号下的电脑", () => {
       if (paletteEntry) await window.keyboard.press("Enter");
       else await target.click();
       await expect(window.getByText(/Opening/).first()).toBeVisible();
-      await expect(title).toContainText("alpha");
+      await expect(title).toHaveAttribute("aria-label", "alpha tabs");
       await gate.wait();
       const stop = beforeAction ?? (await captureWorkbench(window));
       expect((await readProbe(targetSocket)).grid).toEqual(initial.grid);
@@ -850,7 +848,7 @@ test.describe("桌面汇总账号下的电脑", () => {
       expect((await readProbe(localSocket)).keys).toBe("");
       expect((await readProbe(targetSocket)).keys).toBe("");
       await gate.release();
-      await expect(title).toContainText("beta", { timeout: 20_000 });
+      await expect(title).toHaveAttribute("aria-label", "beta tabs", { timeout: 20_000 });
       await expect(window.getByRole("textbox", { name: "Terminal input" }).first()).toBeFocused();
       await window.keyboard.press("y");
       await expect.poll(async () => (await readProbe(targetSocket)).keys).toBe("79");
@@ -906,7 +904,7 @@ test.describe("桌面汇总账号下的电脑", () => {
         expect(sample.regions["副窗格色标"]).toBe(sample.regions["标题"]);
       }
       await window.locator('[data-slot="inbox-row"]').filter({ hasText: "alpha-agent" }).click();
-      await expect(title).toContainText("alpha");
+      await expect(title).toHaveAttribute("aria-label", "alpha tabs");
       await expect(window.getByRole("textbox", { name: "Terminal input" }).first()).toBeFocused();
       await window.keyboard.press("z");
       await expect.poll(async () => (await readProbe(localSocket)).keys).toBe("7a");
@@ -943,7 +941,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     const viewport = await shown.elementHandle();
     if (!viewport) throw new Error("缺少来源窗格");
     await spaceRow(rows, "beta").click();
-    await expect(active.getByRole("region", { name: "Tab bar" })).toContainText("beta");
+    await expect(active.getByRole("tablist", { name: "beta tabs" })).toBeVisible();
     await settled("Main");
     await expect(page).toHaveURL(/space=sp-beta/);
     // Source computer's slot stays mounted in the background (ADR-0028) without unmounting.
@@ -976,7 +974,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
     const channel = await installChannelGate(page);
     await openBrowser(page, localRoot, local.socket, service.origin);
-    const title = page.getByRole("region", { name: "Tab bar" });
+    const title = page.getByRole("region", { name: "Tab bar" }).getByRole("tablist");
     const input = page.getByRole("textbox", { name: "Terminal input" }).first();
     const row = page.locator('[data-slot="inbox-row"]').filter({ hasText: "beta-agent" });
     await expect(row).toBeVisible({ timeout: 30_000 });
@@ -999,7 +997,7 @@ test.describe("桌面汇总账号下的电脑", () => {
       (await page.evaluate(() => /Mac/.test(navigator.userAgent))) ? "Meta+j" : "Control+Shift+j",
     );
     await gate.wait();
-    await expect(title).toContainText("alpha");
+    await expect(title).toHaveAttribute("aria-label", "alpha tabs");
     await expect(page.getByText("Opening…").first()).toBeVisible();
     expect(page.url()).toBe(localHref);
     await page.keyboard.press("x");
@@ -1014,7 +1012,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     const count = initialLength + 1;
     expect(await page.evaluate(() => history.length)).toBe(count);
     await page.goBack();
-    await expect(title).toContainText("alpha");
+    await expect(title).toHaveAttribute("aria-label", "alpha tabs");
     await expect(input).toBeFocused();
 
     // Once viewed, the remote terminal stays mounted in recents (ADR-0028): moving forward presents in place without waiting for the first screen, and keystrokes go straight to the remote PTY.
@@ -1027,7 +1025,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect.poll(async () => (await readProbe(socket)).keys).toBe("7265");
     await page.goBack();
     await expect(page).toHaveURL(localHref);
-    await expect(title).toContainText("alpha");
+    await expect(title).toHaveAttribute("aria-label", "alpha tabs");
     await expect(input).toBeFocused();
     await input.press("a");
     await expect.poll(async () => (await readProbe(localSocket)).keys).toBe("61");
@@ -1038,7 +1036,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     const failure = page.getByRole("alert").filter({ hasText: "Retry" });
     await expect(failure).toBeVisible({ timeout: 20_000 });
     await expect(page).toHaveURL(localHref);
-    await expect(title).toContainText("alpha");
+    await expect(title).toHaveAttribute("aria-label", "alpha tabs");
     await expect(input).toBeFocused();
     expect(await page.evaluate(() => history.length)).toBe(count);
     const remoteStatus = page
@@ -1085,12 +1083,10 @@ test.describe("桌面汇总账号下的电脑", () => {
       await openBrowser(page, localRoot, local.socket, service.origin);
       const row = (title: string) =>
         page.locator('[data-slot="inbox-row"]').filter({ hasText: title });
-      const breadcrumb = page
-        .getByRole("region", { name: "Tab bar" })
-        .locator('[data-slot="space-breadcrumb"]');
+      const breadcrumb = page.getByRole("region", { name: "Tab bar" }).getByRole("tablist");
       await expect(row("beta-agent")).toBeVisible({ timeout: 30_000 });
       const input = page.getByRole("textbox", { name: "Terminal input" }).first();
-      await expect(breadcrumb).toContainText("alpha");
+      await expect(breadcrumb).toHaveAttribute("aria-label", "alpha tabs");
       const spaces = page.locator('[data-slot="sidebar-spaces"]');
       await expect(row("alpha-agent")).toHaveAttribute("aria-current", "true");
       const remoteEntry = entry === "Inbox" ? row("beta-agent") : spaceRow(spaces, "beta");
@@ -1103,7 +1099,7 @@ test.describe("桌面汇总账号下的电脑", () => {
       await expect(row("beta-agent")).not.toHaveAttribute("aria-current");
       await row("alpha-agent").click();
       await gate.release();
-      await expect(breadcrumb).toContainText("alpha");
+      await expect(breadcrumb).toHaveAttribute("aria-label", "alpha tabs");
       await expect(input).toBeFocused();
       await input.press("a");
       await expect
@@ -1114,7 +1110,7 @@ test.describe("桌面汇总账号下的电脑", () => {
       await row("beta-agent").click();
       const failure = page.getByRole("alert").filter({ hasText: "Retry" });
       await expect(failure).toBeVisible({ timeout: 20_000 });
-      await expect(breadcrumb).toContainText("alpha");
+      await expect(breadcrumb).toHaveAttribute("aria-label", "alpha tabs");
       await expect(row("alpha-agent")).toHaveAttribute("aria-current", "true");
       await expect(input).toBeFocused();
       const remoteDot = page
@@ -1144,7 +1140,7 @@ test.describe("桌面汇总账号下的电脑", () => {
         };
       });
       await failure.getByRole("button", { name: "Retry" }).click();
-      await expect(breadcrumb).toContainText("beta", { timeout: 20_000 });
+      await expect(breadcrumb).toHaveAttribute("aria-label", "beta tabs", { timeout: 20_000 });
       await expect(spaceRow(spaces, "beta")).toHaveAttribute("aria-pressed", "true");
       await expect(row("beta-agent")).toHaveAttribute("aria-current", "true");
       await expect(row("alpha-agent")).not.toHaveAttribute("aria-current");
@@ -1173,9 +1169,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await openBrowser(page, localRoot, local.socket, service.origin);
     const target = page.locator('[data-slot="inbox-row"]').filter({ hasText: "beta-agent" });
     const source = page.locator('[data-slot="inbox-row"]').filter({ hasText: "alpha-agent" });
-    const title = page
-      .getByRole("region", { name: "Tab bar" })
-      .locator('[data-slot="space-breadcrumb"]');
+    const title = page.getByRole("region", { name: "Tab bar" }).getByRole("tablist");
     await expect(target).toBeVisible({ timeout: 30000 });
     const href = await target.getAttribute("href");
     const [, environmentId, , address] =
@@ -1185,18 +1179,18 @@ test.describe("桌面汇总账号下的电脑", () => {
     const remoteSocket = join(remote.root, "scene.sock");
     // Open once: remote takes control at this pane's size.
     await target.click();
-    await expect(title).toContainText("beta");
+    await expect(title).toHaveAttribute("aria-label", "beta tabs");
     await expect.poll(mounts).toEqual({ mounted: true, ready: true });
     await source.click();
-    await expect(title).toContainText("alpha");
+    await expect(title).toHaveAttribute("aria-label", "alpha tabs");
     // After returning to local, it stays in recents with its data stream mounted (ADR-0028 mount policy), so clicking again presents in place.
     await page.waitForTimeout(1000);
     expect(await mounts()).toEqual({ mounted: true, ready: true });
     await target.click();
-    await expect(title).toContainText("beta");
+    await expect(title).toHaveAttribute("aria-label", "beta tabs");
     await expect(page.getByText("Opening…")).toHaveCount(0);
     await source.click();
-    await expect(title).toContainText("alpha");
+    await expect(title).toHaveAttribute("aria-label", "alpha tabs");
     const taken = await readProbe(remoteSocket);
     const id = /^\s*([0-9a-f]{12})\s/m.exec(runDevices(remote.env).output)?.[1];
     if (!id) throw new Error("隔离目标没有登记测试浏览器");
@@ -1208,7 +1202,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(page.getByRole("alert").filter({ hasText: "重试" })).toBeVisible({
       timeout: 20_000,
     });
-    await expect(title).toContainText("alpha");
+    await expect(title).toHaveAttribute("aria-label", "alpha tabs");
     await expect(page.getByRole("textbox", { name: "Terminal input" }).first()).toBeFocused();
     await page.keyboard.press("a");
     await expect.poll(async () => (await readProbe(join(localRoot, "scene.sock"))).keys).toBe("61");
@@ -1242,7 +1236,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(page.getByRole("alert").filter({ hasText: "Retry" })).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.getByRole("region", { name: "Tab bar" })).toContainText("alpha");
+    await expect(page.getByRole("tablist", { name: "alpha tabs" })).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Terminal input" }).first()).toBeFocused();
     expect((await readProbe(join(remote.root, "scene.sock"))).keys).toBe("");
   });
@@ -1260,9 +1254,7 @@ test.describe("桌面汇总账号下的电脑", () => {
         await openBrowser(page, localRoot, local.socket, service.origin);
         const row = (name: string) =>
           page.locator('[data-slot="inbox-row"]').filter({ hasText: name });
-        const title = page
-          .getByRole("region", { name: "Tab bar" })
-          .locator('[data-slot="space-breadcrumb"]');
+        const title = page.getByRole("region", { name: "Tab bar" }).getByRole("tablist");
         await expect(row("beta-agent")).toBeVisible({ timeout: 30_000 });
         const front = page.locator('[data-scene-role="active"] .terminal-viewport canvas').first();
         const source = await front.elementHandle();
@@ -1271,7 +1263,7 @@ test.describe("桌面汇总账号下的电脑", () => {
         await channel.ready.hold();
         await row("beta-agent").click();
         await expect.poll(channel.ready.held).toBeGreaterThan(0);
-        await expect(title).toContainText("alpha");
+        await expect(title).toHaveAttribute("aria-label", "alpha tabs");
         expect(
           await source.evaluate((canvas) => canvas.isConnected && canvas.clientWidth > 0),
         ).toBe(true);
@@ -1281,7 +1273,7 @@ test.describe("桌面汇总账号下的电脑", () => {
 
         await row(cancel ? "alpha-agent" : "alpha-side").click();
         await channel.ready.release();
-        await expect(title).toContainText("alpha");
+        await expect(title).toHaveAttribute("aria-label", "alpha tabs");
         await expect(page.locator("[data-scene-handoff]")).toHaveCount(0);
         const inputs = page.getByRole("textbox", { name: "Terminal input" });
         await expect(cancel ? inputs.first() : inputs.last()).toBeFocused();
@@ -1317,7 +1309,7 @@ test.describe("桌面汇总账号下的电脑", () => {
       timeout: 20_000,
     });
     await gate.release();
-    await expect(page.getByRole("region", { name: "Tab bar" })).toContainText("alpha");
+    await expect(page.getByRole("tablist", { name: "alpha tabs" })).toBeVisible();
     await expect(source).toBeFocused();
     await expect(page).toHaveURL(url);
     expect(await page.evaluate(() => history.length)).toBe(length);
@@ -1709,7 +1701,10 @@ test.describe("桌面汇总账号下的电脑", () => {
         `.window-scene-slot[data-scene-role="active"] .workspace-tree[data-scene-space="${created.id}"]:not([hidden])`,
       ),
     ).toBeVisible();
-    await window.locator('[data-slot="space-breadcrumb"]').dblclick();
+    await group(spaces, 1)
+      .locator('[data-slot="space-row"][aria-pressed="true"]')
+      .click({ button: "right" });
+    await window.getByRole("menuitem", { name: "Rename Space" }).click();
     await window.getByLabel("Space name").fill("gamma");
     await window.getByLabel("Space name").press("Enter");
     await expect(spaceRow(group(spaces, 1), "gamma")).toHaveAttribute("aria-pressed", "true", {

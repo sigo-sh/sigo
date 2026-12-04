@@ -243,7 +243,7 @@ test("公开布局草稿预览和取消不写共享文档，确认分别写一�
     await geometryNotice.getByRole("button", { name: "Close toast" }).click();
     await expect(geometryNotice).toHaveCount(0);
 
-    const tabs = page.getByRole("tablist", { name: "Tabs" });
+    const tabs = page.getByRole("tablist");
     const split = tabs.getByRole("tab", { name: "拆分", exact: true });
     await split.click({ button: "right" });
     await page.getByRole("menuitem", { name: "Move tab" }).click();
@@ -582,6 +582,8 @@ test("调整尺寸遇到 409 后必须重新预览，普通布局改动仍可重
     ).toEqual([expect.closeTo(1.5, 2), expect.closeTo(0.5, 2)]);
 
     // Space rename submits via normal layout edit; if it fails, it can still be retried from the original retry entry.
+    // Collapse the sidebar so the Space breadcrumb is visible in the tab bar (decision 0055).
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
     await page.route(
       editPath,
       (route) => route.fulfill({ status: 503, json: { code: "unavailable" } }),

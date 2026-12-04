@@ -8,7 +8,6 @@ import {
 import { tabLabel, type ControlHolder, type TerminalDirectory } from "@sigo/terminals/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
-import { SquareSplitHorizontal, SquareSplitVertical } from "lucide-react";
 import {
   use,
   useEffect,
@@ -70,7 +69,7 @@ import {
 } from "./pane-requests.ts";
 import { paneEntry } from "./pane-status.ts";
 import { sceneTiming } from "./scene-timing.ts";
-import { useShortcutHint, useShortcut } from "./shortcuts.ts";
+import { useShortcut } from "./shortcuts.ts";
 import { paneTerminals, tabStatus } from "./tab-status.ts";
 import { useCanvasStage } from "./use-canvas-stage.ts";
 import { useOpenScene } from "./use-open-scene.ts";
@@ -84,7 +83,7 @@ import {
 } from "./window-scene.ts";
 import { useComputerClient, useWorkbench } from "./workbench-context.ts";
 import type { PresentResult } from "./workbench-selection.ts";
-import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
+import { WorkbenchStatusBar } from "./workbench-status.tsx";
 import { useWorkspaceAdjustment } from "./workspace-adjustment.tsx";
 import { visiblePanel, WorkspaceNavigation } from "./workspace-navigation-actions.tsx";
 import { useWorkspacePosition, workspacePosition } from "./workspace-position.ts";
@@ -105,6 +104,7 @@ type TabSelection = { spaceId: string; tabId?: string };
 export function Workspace({
   directory,
   selectedSpace,
+  sidebarCollapsed = false,
   refreshTerminals,
   leading,
   notices,
@@ -112,6 +112,8 @@ export function Workspace({
   directory: TerminalDirectory;
   /** Space selected in sidebar Spaces (the `space` URL param); defaults to the first Space of the first core. */
   selectedSpace: { coreId: string; spaceId: string } | undefined;
+  /** Whether the sidebar is collapsed; shows the Space tile and name in the tab bar when true (decision 0055). */
+  sidebarCollapsed?: boolean;
   refreshTerminals: () => void;
   /** Control at the far left of the Tab bar (expand button when sidebar is collapsed). */
   leading: ReactNode;
@@ -151,6 +153,7 @@ export function Workspace({
             directory={directory}
             core={core}
             spaceId={selectedSpace?.coreId === core.coreId ? selectedSpace.spaceId : undefined}
+            sidebarCollapsed={sidebarCollapsed}
             refreshTerminals={refreshTerminals}
             leading={front ? leading : null}
             notices={front ? notices : null}
@@ -216,6 +219,7 @@ function CoreWorkspace({
   directory,
   core,
   spaceId,
+  sidebarCollapsed,
   refreshTerminals,
   leading,
   notices,
@@ -223,6 +227,7 @@ function CoreWorkspace({
   directory: TerminalDirectory;
   core: Core;
   spaceId: string | undefined;
+  sidebarCollapsed: boolean;
   refreshTerminals: () => void;
   leading: ReactNode;
   notices: ReactNode;
@@ -231,7 +236,6 @@ function CoreWorkspace({
   const windowRole = use(WindowSceneRole);
   // Under a local Environment connection, "This computer" is another Pane (Desktop or local browser).
   const workbench = useWorkbench();
-  const desktop = workbench.host;
   const onThisComputer = workbench.localEnvironmentId !== undefined;
   const openWorkspace = useOpenScene();
   const client = useComputerClient(environmentId);
@@ -480,11 +484,11 @@ function CoreWorkspace({
           : spaceEntryTab(nextSpace, selection.remembered);
       if (target.tabId && !nextTab) return gone;
       if (target.paneId && !(nextTab && containsPane(nextTab.root, target.paneId))) return gone;
-      // Once ready, open again via window handoff (now ready, so in-place presentation switches on this frame), with the URL following afterward.
+      // Once ready, resume the original window handoff intent (now ready, so in-place presentation switches on this frame and preserves caller callbacks such as Inbox read-on-open).
       const openWhenReady = () => {
         waitSettled.current = true;
         try {
-          openWorkspace(target, undefined, focus);
+          windowScene.resume(environmentId, core.coreId);
         } finally {
           waitSettled.current = false;
         }
@@ -718,9 +722,10 @@ function CoreWorkspace({
     creatingOpener.current = null;
   }
 
-  /** Split the focused Pane directly, opening a login shell in the same directory. */
-  function split(direction: "right" | "down"): void | false {
-    if (!canSplit || !space || !tab || !focused) return false;
+  /** Split a Pane directly, opening a login shell in the same directory; defaults to the focused Pane. */
+  function split(direction: "right" | "down", targetPaneId = focused): void | false {
+    if (!canSplit || !space || !tab || !targetPaneId) return false;
+    const targetNode = findPane(tab.root, targetPaneId);
     const opener = captureFocus();
     const id = crypto.randomUUID();
     return submit(
@@ -731,9 +736,9 @@ function CoreWorkspace({
           kind: "split-current-directory",
           spaceId: space.id,
           tabId: tab.id,
-          paneId: focused,
+          paneId: targetPaneId,
           direction,
-          terminal: focusedNode?.content?.terminal ?? null,
+          terminal: targetNode?.content?.terminal ?? null,
         },
         run: { kind: "shell" },
         worktree: null,
@@ -748,7 +753,7 @@ function CoreWorkspace({
           current.coreId !== core.coreId ||
           current.spaceId !== space.id ||
           current.tabId !== tab.id ||
-          current.paneId !== focused
+          current.paneId !== targetPaneId
         )
           return;
         pendingPaneFocus.current = {
@@ -861,8 +866,6 @@ function CoreWorkspace({
       setEnding(undefined);
   }
 
-  const splitRightHint = useShortcutHint("split-right", desktop);
-  const splitDownHint = useShortcutHint("split-down", desktop);
   const spaceTarget = space && JSON.stringify([environmentId, core.coreId, space.id]);
   const paneTarget = tab && JSON.stringify([spaceTarget, tab.id, focused]);
   const createBlocked = space ? layoutEditBlocked : "No active Space";
@@ -1043,6 +1046,7 @@ function CoreWorkspace({
         name: spaceName,
         target: { environmentId, coreId: core.coreId, spaceId: space.id },
       }}
+      showSpace={sidebarCollapsed}
       tabs={namedTabs}
       selectedTabId={tab?.id}
       disabled={disabled}
@@ -1063,25 +1067,8 @@ function CoreWorkspace({
       onNewTerminal={openNewTab}
     />
   );
-  const tools = space && (
-    <>
-      <ViewerPresence names={viewers} />
-      <SplitButton
-        label="Split right"
-        hint={splitRightHint}
-        icon={<SquareSplitHorizontal aria-hidden="true" />}
-        disabled={!canSplit}
-        onClick={() => split("right")}
-      />
-      <SplitButton
-        label="Split down"
-        hint={splitDownHint}
-        icon={<SquareSplitVertical aria-hidden="true" />}
-        disabled={!canSplit}
-        onClick={() => split("down")}
-      />
-    </>
-  );
+  // Top bar right side stays empty (decision 0055 revision): observer presence lives in the bottom status bar and split actions live in the pane menu and shortcuts.
+  const tools = null;
 
   const focusedAddress = focusedNode?.content?.terminal;
   const focusedCwd = focusedAddress
@@ -1128,6 +1115,9 @@ function CoreWorkspace({
       focusPane(paneId);
     },
     toggleZoom,
+    split: (direction, paneId) => {
+      split(direction, paneId);
+    },
     close,
     end: endTerminal,
     viewers: reportViewers,
@@ -1160,7 +1150,7 @@ function CoreWorkspace({
       tools={tools}
       leading={leading}
       notices={notices}
-      status={<WorkbenchStatusBar directory={directory} branch={branch} />}
+      status={<WorkbenchStatusBar directory={directory} viewers={viewers} branch={branch} />}
     >
       {adjustment.dialog}
       {space && tab && spaceTarget && focused && (
@@ -1353,35 +1343,6 @@ function EmptySpacePanel({ spaceId }: { spaceId: string }) {
     <div className="workspace-tree" data-scene-space={spaceId} data-scene-tab="">
       <p className="workspace-empty">No tabs in this Space yet.</p>
     </div>
-  );
-}
-
-function SplitButton({
-  label,
-  hint,
-  icon,
-  disabled,
-  onClick,
-}: {
-  label: string;
-  hint: string;
-  icon: ReactNode;
-  disabled: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="small"
-      iconOnly
-      aria-label={label}
-      title={`${label} ${hint}`}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      {icon}
-    </Button>
   );
 }
 

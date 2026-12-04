@@ -9,19 +9,24 @@ function tile() {
 }
 
 describe("SpaceTile", () => {
-  test("显示大写首字母，mark 圆角，纯装饰", () => {
+  test("renders uppercase initial at 22px with tile radius and decorative semantics", () => {
     render(<SpaceTile name="herdbeat" tone={2} />);
     expect(tile()).toHaveTextContent(/^H$/);
-    expect(tile()).toHaveClass("rounded-tile", "size-4.5", "bg-tile-2", "text-fg-on-tile-2");
+    expect(tile()).toHaveClass("rounded-tile", "size-5.5", "bg-tile-2", "text-fg-on-tile-2");
     expect(tile()).toHaveAttribute("aria-hidden", "true");
   });
 
-  test("不给 tone 时按共享的 spaceTileTone 取色", () => {
+  test("supports 20px sm size for the collapsed top bar", () => {
+    render(<SpaceTile name="sigo" size="sm" tone={1} />);
+    expect(tile()).toHaveClass("size-5", "text-caption");
+  });
+
+  test("falls back to shared spaceTileTone when tone is omitted", () => {
     render(<SpaceTile name="sigo" />);
     expect(tile()).toHaveClass(`bg-tile-${spaceTileTone("sigo")}`);
   });
 
-  test("空名字不渲染字母", () => {
+  test("renders no letter for blank names", () => {
     render(<SpaceTile name="  " tone={1} />);
     expect(tile()).toHaveTextContent(/^$/);
   });

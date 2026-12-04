@@ -15,7 +15,13 @@ import { useAppearance, useResolvedTheme } from "../settings/appearance.ts";
 import { terminalFontFamily, terminalLook } from "../settings/terminal-appearance.ts";
 import { resolvePaneStreamScope } from "./connection-scopes.ts";
 import { useCoreLink } from "./core-link.ts";
-import { PaneControl, PaneGrid, PaneLostBar, TakeoverBanner } from "./pane-chrome.tsx";
+import {
+  PaneControl,
+  PaneGrid,
+  PaneLostBar,
+  PaneOtherInput,
+  TakeoverBanner,
+} from "./pane-chrome.tsx";
 import { useShortcut, useShortcutHint } from "./shortcuts.ts";
 import { TerminalHistoryBoundary } from "./terminal-history-boundary.tsx";
 import { TerminalSearchBar } from "./terminal-search-bar.tsx";
@@ -299,8 +305,12 @@ export function TerminalObserver({
         )
       ),
     control: !exited && !lostFrame && (
-      <PaneControl connection={status} otherInput={notice} onRetry={retry} />
+      <PaneControl connection={status} otherInput={frame ? undefined : notice} onRetry={retry} />
     ),
+    otherInput:
+      !exited && !lostFrame && status === "viewing" && notice ? (
+        <PaneOtherInput holder={notice.holder} />
+      ) : undefined,
   };
 
   const view = (

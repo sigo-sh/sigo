@@ -372,7 +372,7 @@ test("「＋」按焦点 cwd 建 Space；关闭窗格保留运行并清共享标
     "true",
     { timeout: 20_000 },
   );
-  await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText(autoName);
+  await expect(page.getByRole("tablist", { name: `${autoName} tabs` })).toBeVisible();
   const afterCreate = (await layoutRpc(core.socketPath, "doc.get")).result as {
     version: number;
     value: {
@@ -411,15 +411,17 @@ test("「＋」按焦点 cwd 建 Space；关闭窗格保留运行并清共享标
     )
     .toBe(true);
 
-  // Rename later; clearing the explicit name restores directory-based auto-naming.
-  await page.locator('[data-slot="space-breadcrumb"]').dblclick();
+  // Rename later via sidebar Space context menu; clearing the explicit name restores directory-based auto-naming.
+  await sidebar.getByRole("button", { name: autoName, exact: true }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename Space" }).click();
   await page.getByLabel("Space name").fill("临时名");
   await page.getByLabel("Space name").press("Enter");
-  await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText("临时名");
-  await page.locator('[data-slot="space-breadcrumb"]').dblclick();
+  await expect(sidebar.getByRole("button", { name: "临时名", exact: true })).toBeVisible();
+  await sidebar.getByRole("button", { name: "临时名", exact: true }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename Space" }).click();
   await page.getByLabel("Space name").fill("");
   await page.getByLabel("Space name").press("Enter");
-  await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText(autoName);
+  await expect(sidebar.getByRole("button", { name: autoName, exact: true })).toBeVisible();
   const renamed = (await layoutRpc(core.socketPath, "doc.get")).result.value as {
     spaces: { id: string; name?: string }[];
   };
@@ -441,7 +443,7 @@ test("「＋」按焦点 cwd 建 Space；关闭窗格保留运行并清共享标
     .locator('[data-slot="sidebar-spaces"]')
     .getByRole("button", { name: "New Space on this computer" })
     .click();
-  await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText(autoName, {
+  await expect(page.getByRole("tablist", { name: `${autoName} tabs` })).toBeVisible({
     timeout: 20_000,
   });
   const endedLayout = (await layoutRpc(core.socketPath, "doc.get")).result.value as {
@@ -503,11 +505,11 @@ test("两个标签的 Space：关标签 A（保留运行）只清 A 的终端标
     timeout: 20_000,
   });
   await sidebar.getByRole("button", { name: "New Space on this computer" }).click();
-  await expect(page.locator('[data-slot="space-breadcrumb"]')).toBeVisible({ timeout: 20_000 });
+  const tabBar = page.getByRole("region", { name: "Tab bar" });
+  await expect(tabBar.getByRole("tab")).toHaveCount(1, { timeout: 20_000 });
 
   // Create a new terminal in a second Tab.
-  const tabBar = page.getByRole("region", { name: "Tab bar" });
-  await tabBar.getByRole("button", { name: "New terminal" }).click();
+  await tabBar.getByRole("button", { name: "New tab" }).click();
   const dialog = page.getByRole("dialog", { name: "New terminal" });
   await dialog.getByRole("radio", { name: /shell/ }).click();
   await dialog.getByLabel("Task name").fill("B");

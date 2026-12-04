@@ -191,12 +191,12 @@ test("browser: opens command palette from toolbar, searches terminals and Spaces
     await expect(focusedCard).toContainText("palette-agent");
     expect(page.url()).not.toContain("/terminals/");
     await page.goBack();
-    await expect(page.getByRole("region", { name: "Tab bar" })).toContainText("Palette Space");
+    await expect(page.getByRole("tablist", { name: "Palette Space tabs" })).toBeVisible();
 
     // Space: selecting it switches the main area to that Space.
     palette = await searchPalette(page, "Palette Space");
     await palette.getByRole("option", { name: /^Palette Space / }).click();
-    await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText("Palette Space", {
+    await expect(page.getByRole("tablist", { name: "Palette Space tabs" })).toBeVisible({
       timeout: 20_000,
     });
 
@@ -218,8 +218,8 @@ test("browser: opens command palette from toolbar, searches terminals and Spaces
     await expect(newTerminal).toHaveCount(0);
     // Tab bar `+` button tooltip omits Cmd+T as well.
     await expect(
-      page.getByRole("region", { name: "Tab bar" }).getByRole("button", { name: "New terminal" }),
-    ).toHaveAttribute("title", "New terminal");
+      page.getByRole("region", { name: "Tab bar" }).getByRole("button", { name: "New tab" }),
+    ).toHaveAttribute("title", "New tab");
 
     // Action: New terminal opens dialog, starts a login shell in a new tab, and labels/process are verified in core.
     palette = await searchPalette(page, "New terminal");
@@ -234,7 +234,9 @@ test("browser: opens command palette from toolbar, searches terminals and Spaces
     await newTerminal.getByRole("button", { name: /Create/ }).click();
     await expect(newTerminal).toHaveCount(0);
     await expect(
-      page.getByRole("tablist", { name: "Tabs" }).getByRole("tab", { name: "网页任务" }),
+      page
+        .getByRole("tablist", { name: "Palette Space tabs" })
+        .getByRole("tab", { name: "网页任务" }),
     ).toHaveAttribute("aria-selected", "true", { timeout: 20_000 });
     // Read the new terminal's address from the layout (first pane of the new tab), then verify in core.
     const layout = (await layoutRpc(socket, "doc.get")).result.value;
@@ -270,7 +272,9 @@ test("browser: opens command palette from toolbar, searches terminals and Spaces
       palette = await searchPalette(page, "Close tab");
       await palette.getByRole("option", { name: /^Close tab/ }).click();
       await expect.poll(layoutProbe.held).toBe(1);
-      await expect(page.getByRole("button", { name: "New terminal", exact: true })).toBeDisabled();
+      await expect(
+        page.getByRole("region", { name: "Tab bar" }).getByRole("button", { name: "New tab" }),
+      ).toBeDisabled();
       palette = await searchPalette(page, "New terminal");
       const pending = palette.getByRole("option", { name: /^New terminal/ });
       await expect(pending).toHaveAttribute("aria-disabled", "true");
@@ -286,13 +290,12 @@ test("browser: opens command palette from toolbar, searches terminals and Spaces
     // Action (SIGO-197): New Space opens no dialog; immediately creates a Space, initial tab, and shell and enters it, auto-naming from directory.
     palette = await searchPalette(page, "New Space");
     await palette.getByRole("option", { name: /^New Space/ }).click();
-    await expect(page.locator('[data-slot="space-breadcrumb"]')).toBeVisible({
+    const createdSpace = sidebar.getByRole("button", { name: basename(root) });
+    await expect(createdSpace).toHaveAttribute("aria-pressed", "true", {
       timeout: 20_000,
     });
-    await expect(sidebar.getByRole("button", { name: basename(root) })).toBeVisible({
-      timeout: 20_000,
-    });
-    await page.locator('[data-slot="space-breadcrumb"]').dblclick();
+    await createdSpace.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Rename Space" }).click();
     const name = page.getByLabel("Space name");
     await name.fill("Palette Made");
     await name.dispatchEvent("keydown", { key: "Enter", code: "Enter", isComposing: true });
@@ -647,18 +650,18 @@ test("desktop: opens command palette with platform shortcut and restores focus t
     });
     expect(page.url()).not.toContain("/terminals/");
     await page.goBack();
-    await expect(page.getByRole("region", { name: "Tab bar" })).toContainText("Palette Space");
+    await expect(page.getByRole("tablist", { name: "Palette Space tabs" })).toBeVisible();
 
     // Click search box to open; both plain terminals and Spaces are searchable. palette-shell is in the current Space so focus moves to its pane.
     palette = await searchPalette(page, "palette-shell");
     await palette.getByRole("option", { name: /^palette-shell/ }).click();
     await expect(focusedCard).toContainText("palette-shell", { timeout: 20_000 });
     expect(page.url()).not.toContain("/terminals/");
-    await expect(page.getByRole("region", { name: "Tab bar" })).toContainText("Palette Space");
+    await expect(page.getByRole("tablist", { name: "Palette Space tabs" })).toBeVisible();
 
     palette = await searchPalette(page, "Palette Space");
     await palette.getByRole("option", { name: /^Palette Space / }).click();
-    await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText("Palette Space", {
+    await expect(page.getByRole("tablist", { name: "Palette Space tabs" })).toBeVisible({
       timeout: 20_000,
     });
     await page.screenshot({
@@ -878,7 +881,7 @@ test("本机页面：明确拒绝新建 Space 时提示未创建且不启动终�
     expect(requests).toBe(1);
     await page
       .getByRole("region", { name: "Tab bar" })
-      .getByRole("button", { name: "New terminal" })
+      .getByRole("button", { name: "New tab" })
       .click();
     const dialog = page.getByRole("dialog", { name: "New terminal" });
     await expect(dialog).toBeVisible();

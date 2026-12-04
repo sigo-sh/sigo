@@ -189,7 +189,14 @@ test("侧栏 Inbox 按四色分组、独立折叠、未读加粗、helper 嵌套
     await expect(attention.locator("[data-slot=inbox-title]")).toHaveText(
       order.map(({ name }) => name),
     );
+    // Inbox header count badge appears only when the Inbox section is collapsed (decision 0051 revision).
+    const inboxToggle = sidebar
+      .locator('[data-slot="sidebar-inbox"]')
+      .getByRole("button", { name: /^Inbox/ });
+    await expect(sidebar.getByLabel("2 items need you")).toHaveCount(0);
+    await inboxToggle.click();
     await expect(sidebar.getByLabel("2 items need you")).toHaveText("2");
+    await inboxToggle.click();
     // Helper nests under parent row; In progress has one top-level row.
     await expect(active.locator("[data-slot=inbox-row]")).toHaveCount(1);
     await expect(active.locator("[data-slot=inbox-row] [data-slot=inbox-title]")).toHaveText(
@@ -395,9 +402,19 @@ test("Inbox 标记归环境：两个浏览器（各自的本机会话）看到�
       await sidebarA.getByRole("button", { name: `More actions for ${name}` }).click();
       await page.getByRole("menuitem", { name: item }).click();
     };
+    const expectCollapsedBadge = async (count: number) => {
+      const toggle = sidebarB
+        .locator('[data-slot="sidebar-inbox"]')
+        .getByRole("button", { name: /^Inbox/ });
+      await toggle.click();
+      await expect(
+        sidebarB.getByLabel(count === 1 ? "1 item needs you" : `${count} items need you`),
+      ).toHaveText(String(count));
+      await toggle.click();
+    };
     for (const address of [ask, later, quiet])
       await expect.poll(() => weight(sidebarB, address), { timeout: 20_000 }).toBe("600");
-    await expect(sidebarB.getByLabel("3 items need you")).toHaveText("3");
+    await expectCollapsedBadge(3);
 
     // Device A marks read via menu; device B updates without reload.
     await menu(ask, "ask", "Mark as read");
@@ -419,14 +436,14 @@ test("Inbox 标记归环境：两个浏览器（各自的本机会话）看到�
     const attentionB = sidebarB.getByRole("region", { name: "Needs you" });
     await expect(row(attentionB, later)).toHaveCount(0, { timeout: 5000 });
     await expect(sidebarB.getByRole("button", { name: "Snoozed 1" })).toBeVisible();
-    await expect(sidebarB.getByLabel("2 items need you")).toHaveText("2");
+    await expectCollapsedBadge(2);
     await expect(row(attentionB, later)).toHaveCount(1, { timeout: 20_000 });
     expect(await weight(sidebarB, later)).toBe("600");
 
     // Mute: stays in Inbox marked Muted, excluded from badge count.
     await menu(quiet, "quiet", "Mute this terminal");
     await expect(row(sidebarB, quiet).getByText("Muted")).toHaveCount(1, { timeout: 5000 });
-    await expect(sidebarB.getByLabel("2 items need you")).toHaveText("2");
+    await expectCollapsedBadge(2);
     // Mute clears when terminal ends; new terminal with same name counts normally.
     core("keys", quiet, "q", "enter");
     await expect(row(sidebarB, quiet)).toHaveCount(0, { timeout: 15_000 });
@@ -435,7 +452,7 @@ test("Inbox 标记归环境：两个浏览器（各自的本机会话）看到�
     await report(again, "b", "blocked");
     await expect(row(sidebarB, again)).toHaveCount(1, { timeout: 15_000 });
     await expect(row(sidebarB, again).getByText("Muted")).toHaveCount(0);
-    await expect(sidebarB.getByLabel("3 items need you")).toHaveText("3");
+    await expectCollapsedBadge(3);
     const db = new DatabaseSync(join(root, "state", "notifications.sqlite"), {
       readOnly: true,
       // Companion's push loop may be writing: wait for the lock to clear instead of failing.

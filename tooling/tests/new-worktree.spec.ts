@@ -180,7 +180,7 @@ test("local workbench: creates worktree when opening terminal without adding dis
 
     await page
       .getByRole("region", { name: "Tab bar" })
-      .getByRole("button", { name: "New terminal" })
+      .getByRole("button", { name: "New tab" })
       .click();
     const dialog = page.getByRole("dialog", { name: "New terminal" });
     await fillNewWorktree(dialog, "sigo-23", "web/sigo-23");
@@ -200,7 +200,7 @@ test("local workbench: creates worktree when opening terminal without adding dis
     // Open again with an existing branch name: environment rejects it, dialog shows an alert, and no directory is created.
     await page
       .getByRole("region", { name: "Tab bar" })
-      .getByRole("button", { name: "New terminal" })
+      .getByRole("button", { name: "New tab" })
       .click();
     await expect(dialog).toBeVisible();
     // Default target follows the focused pane, which is already the new worktree: branch creates from its HEAD.

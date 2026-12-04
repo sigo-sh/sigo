@@ -200,7 +200,7 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     await expect(leftPane).not.toHaveAttribute("data-focused", "true");
 
     // B1: opening from Tab bar `+` and cancelling returns focus to `+`, not body.
-    const plus = tabBar.getByRole("button", { name: "New terminal" });
+    const plus = tabBar.getByRole("button", { name: "New tab" });
     await plus.focus();
     await plus.press("Enter");
     await expect(newTerminal).toBeVisible();
@@ -271,7 +271,9 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     await newTerminal.getByRole("button", { name: /Create/ }).click();
     await expect(newTerminal).toHaveCount(0);
     await expect(
-      page.getByRole("tablist", { name: "Tabs" }).getByRole("tab", { name: "焦点任务" }),
+      page
+        .getByRole("tablist", { name: "Focus Space tabs" })
+        .getByRole("tab", { name: "焦点任务" }),
     ).toHaveAttribute("aria-selected", "true", { timeout: 20_000 });
     const madePane = paneByTitle(page, "焦点任务");
     await expect(madePane.getByRole("region", { name: "Terminal screen" })).toBeVisible({
@@ -280,14 +282,11 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     await expect.poll(() => focusInside(madePane), { timeout: 20_000 }).toBe(true);
 
     // B1 (SIGO-197): sidebar group header `+` creates a Space in one step without asking for a name; once created, the new Space's first terminal receives DOM focus.
-    // Focus does not stay on `+` (creation is async and hands off to the terminal), then double-click the breadcrumb to rename it to Focus Made.
+    // Focus does not stay on `+` (creation is async and hands off to the terminal), then rename it to Focus Made via the sidebar Space context menu.
     const sidebar = page.getByRole("complementary", { name: "Sidebar" });
     const spacePlus = sidebar.getByRole("button", { name: "New Space on this computer" });
     await spacePlus.click();
-    await expect(page.locator('[data-slot="space-breadcrumb"]')).toBeVisible({
-      timeout: 20_000,
-    });
-    await expect(page).toHaveURL(/space=sp[a-f0-9]{32}/);
+    await expect(page).toHaveURL(/space=sp[a-f0-9]{32}/, { timeout: 20_000 });
     const newSpacePane = page.locator(
       '[data-scene-role="active"] .workspace-tree:not([hidden]) [data-slot="pane-card"]',
     );
@@ -297,10 +296,13 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     });
     await expect.poll(() => focusInside(newSpacePane), { timeout: 20_000 }).toBe(true);
     await expect(newSpacePane.getByRole("button", { name: "Pane menu" })).not.toBeFocused();
-    await page.locator('[data-slot="space-breadcrumb"]').dblclick();
+    await sidebar
+      .locator('[data-slot="space-row"][aria-pressed="true"]')
+      .click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Rename Space" }).click();
     await page.getByLabel("Space name").fill("Focus Made");
     await page.getByLabel("Space name").press("Enter");
-    await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText("Focus Made", {
+    await expect(page.getByRole("tablist", { name: "Focus Made tabs" })).toBeVisible({
       timeout: 20_000,
     });
     const madeSpace = (await readSpaces(socket)).find(({ name }) => name === "Focus Made");
@@ -328,11 +330,13 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     await newTerminal.getByLabel("Task name").fill("终端页任务");
     await newTerminal.getByRole("button", { name: /Create/ }).click();
     await expect(newTerminal).toHaveCount(0);
-    await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText("Focus Space", {
+    await expect(page.getByRole("tablist", { name: "Focus Space tabs" })).toBeVisible({
       timeout: 20_000,
     });
     await expect(
-      page.getByRole("tablist", { name: "Tabs" }).getByRole("tab", { name: "终端页任务" }),
+      page
+        .getByRole("tablist", { name: "Focus Space tabs" })
+        .getByRole("tab", { name: "终端页任务" }),
     ).toHaveAttribute("aria-selected", "true", { timeout: 20_000 });
     const standalonePane = paneByTitle(page, "终端页任务");
     await expect.poll(() => focusInside(standalonePane), { timeout: 20_000 }).toBe(true);

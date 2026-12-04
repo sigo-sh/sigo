@@ -41,9 +41,9 @@ Manifest records (`docs/design/manifest.json`):
 
 | State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
-| focus=claude / zsh / dev, claudeView=terminal, requestMode=options / terminal, bots=off, platform=desktop, sidebarCollapsed=false / true | desktop | partial | 14 |
+| focus=claude / zsh / dev, claudeView=terminal, requestMode=options / terminal, bots=off, platform=desktop, sidebarCollapsed=false / true | desktop | partial | 9 |
 | claudeView=chat, platform=desktop | desktop | not-started | 0 |
-| focus=claude / zsh / dev, claudeView=terminal, requestMode=options / terminal, bots=off, platform=web, sidebarCollapsed=false / true | web | partial | 14 |
+| focus=claude / zsh / dev, claudeView=terminal, requestMode=options / terminal, bots=off, platform=web, sidebarCollapsed=false / true | web | partial | 9 |
 | claudeView=chat, platform=web | web | not-started | 0 |
 | claudeView=changes, platform=desktop | desktop | not-started | 0 |
 | claudeView=changes, platform=web | web | not-started | 0 |

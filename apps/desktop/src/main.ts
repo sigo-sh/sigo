@@ -441,7 +441,7 @@ async function start() {
       // MainCards board: no system title bar; traffic lights sit vertically centered in the 44px top sidebar row.
       ...(process.platform === "darwin" && {
         titleBarStyle: "hiddenInset" as const,
-        trafficLightPosition: { x: 16, y: 16 },
+        trafficLightPosition: { x: 18, y: 20 },
       }),
       webPreferences: {
         session: desktopSession,

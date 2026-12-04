@@ -65,6 +65,8 @@ export interface ViewerConnection {
 export interface TerminalChrome {
   grid: ReactNode;
   control: ReactNode;
+  /** "<Device> just typed" notice placed in the pane subtitle slot (DeskShell board). */
+  otherInput?: ReactNode;
   /** Takeover notice when another client took control, placed below the header bar. */
   banner: ReactNode;
   footer: ReactNode;

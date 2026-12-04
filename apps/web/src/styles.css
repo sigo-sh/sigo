@@ -200,8 +200,11 @@
 /* Terminal page: a single terminal, like a single pane in the layout tree, is a focused card on the ground (decision 0022);
    the outer pane-gap is reserved by the stage layout engine (single-terminal-stage.tsx, sharing the same single canvas as the main area). */
 .workbench:has(> .terminal-page-stage) {
-  flex: 1 1 0;
+  flex: 1 0 auto;
   min-height: 0;
+}
+.workspace-stage.terminal-page-stage {
+  min-height: 180px;
 }
 .terminal-page-stage .terminal-view {
   padding: 12px 14px 0;
@@ -398,12 +401,12 @@
   }
 }
 
-/* MainCards board has four regions: sidebar (264px, full height) | tab bar 44px / pane area / status bar 28px. On narrow viewports the sidebar stacks on top.
-   The shell sits directly on the ground; sidebar, tab bar, and status bar draw no background or dividers; only panes are cards (decision 0021). */
+/* DeskShell board has four regions: sidebar (264px, full height) | tab bar 52px / pane area / status bar 30px. On narrow viewports the sidebar stacks on top.
+   The shell sits directly on the ground; sidebar, tab bar, and status bar draw no background or dividers; only panes are cards (decisions 0021, 0055, 0058). */
 .workbench-shell {
   display: grid;
   grid-template-columns: 264px minmax(0, 1fr);
-  grid-template-rows: 44px minmax(0, 1fr) 28px;
+  grid-template-rows: 52px minmax(0, 1fr) 30px;
   grid-template-areas:
     "sidebar tabs"
     "sidebar panes"
@@ -454,14 +457,15 @@
   font-size: 13px;
   line-height: 18px;
 }
-/* Sidebar top row matches tab bar height: desktop traffic lights sit on the left, collapse button on the right. */
+/* Sidebar top row matches tab bar height (52px): desktop traffic lights sit on the left, collapse and new-terminal buttons on the right. */
 .workbench-titlebar {
   flex: none;
-  height: 44px;
+  height: 52px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  padding: 0 12px;
+  gap: 4px;
+  padding: 0 12px 0 18px;
 }
 /* Collapse sidebar: hide the entire column so the main area fills the width; the expand button moves to the far left of the tab bar (see Workbench). */
 .workbench-shell[data-sidebar="collapsed"] {
@@ -475,8 +479,8 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 10px 0 8px;
+  gap: 6px;
+  padding: 0 10px 0 12px;
   font-size: 13px;
 }
 /* Selected tab and pane switch in the same commit; inherited colors on child elements must also take effect on that frame. */
@@ -517,7 +521,7 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 0 14px;
+  padding: 0 14px 0 16px;
   font-size: 11px;
   color: var(--fg-subtle);
   white-space: nowrap;
@@ -526,7 +530,7 @@
 @media (max-width: 720px) {
   .workbench-shell {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 44px minmax(0, 1fr) 28px;
+    grid-template-rows: auto 52px minmax(0, 1fr) 30px;
     grid-template-areas:
       "sidebar"
       "tabs"
@@ -541,7 +545,7 @@
   }
   .workbench-shell[data-sidebar="collapsed"] {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 44px minmax(0, 1fr) 28px;
+    grid-template-rows: 52px minmax(0, 1fr) 30px;
     grid-template-areas:
       "tabs"
       "panes"
@@ -578,7 +582,7 @@
     display: block;
     position: fixed;
     inset: 0 0 auto;
-    height: 44px;
+    height: 52px;
   }
 }
 

@@ -274,6 +274,22 @@ export class WindowSceneHandoff {
     );
   }
 
+  /** Called when a workspace finishes a remote first-screen wait (`waiting`) or local redraw hold (`holding`): re-present the original intent so its `navigate` / `onOpen` callbacks run. */
+  resume(environmentId: string, coreId: string) {
+    const { phase, request } = this.#state;
+    const target = request?.target;
+    if (
+      (phase !== "opening" && phase !== "holding") ||
+      !request ||
+      request.signal.aborted ||
+      target?.kind !== "workspace" ||
+      target.environmentId !== environmentId ||
+      target.coreId !== coreId
+    )
+      return;
+    this.#settle(request, this.selection.present(target, request.intent.focus, request.signal));
+  }
+
   /** Called when a workspace mounts, loads layout, or recovers: retry any open intent still waiting on this workspace. */
   offer(environmentId: string, coreId: string) {
     const { phase, request } = this.#state;

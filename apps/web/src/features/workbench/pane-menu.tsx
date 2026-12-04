@@ -1,5 +1,14 @@
 import { SHORTCUT_ACTIONS } from "@sigo/keymap";
-import { Ellipsis, Maximize2, Minimize2, Move, Type, X } from "lucide-react";
+import {
+  Ellipsis,
+  Maximize2,
+  Minimize2,
+  Move,
+  SquareSplitHorizontal,
+  SquareSplitVertical,
+  Type,
+  X,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
 import {
@@ -45,6 +54,8 @@ export interface PaneMenuProps {
   expanded: boolean;
   zoomDisabled: boolean;
   onToggleExpand: () => void;
+  /** Split this pane horizontally or vertically (moved from top bar into the pane menu per decision 0055). */
+  split?: { disabled: boolean; onSplit: (direction: "right" | "down") => void };
   resize?: { disabled: boolean; onStart: () => void };
   /** Font size is adjustable only when the pane contains a terminal. */
   font?: PaneFontSize;
@@ -91,6 +102,7 @@ function PaneMenuItems({
   expanded,
   zoomDisabled,
   onToggleExpand,
+  split,
   resize,
   font,
   close,
@@ -100,6 +112,8 @@ function PaneMenuItems({
   const { labels } = useShortcutConfiguration();
   const closeHint = labels("close-pane")[0];
   const zoomHint = labels("toggle-pane-zoom")[0];
+  const splitRightHint = labels("split-right")[0];
+  const splitDownHint = labels("split-down")[0];
   const increaseHint = labels("font-increase").join(" / ");
   const decreaseHint = labels("font-decrease").join(" / ");
   const resetHint = labels("font-reset").join(" / ");
@@ -119,6 +133,21 @@ function PaneMenuItems({
               {!view.chatAvailable && <span className="text-fg-subtle"> ({view.reason})</span>}
             </RadioItem>
           </RadioGroup>
+          <Separator />
+        </>
+      )}
+      {split && (
+        <>
+          <Item disabled={split.disabled} onSelect={() => split.onSplit("right")}>
+            <SquareSplitHorizontal aria-hidden="true" />
+            Split right
+            {splitRightHint && <Shortcut aria-hidden="true">{splitRightHint}</Shortcut>}
+          </Item>
+          <Item disabled={split.disabled} onSelect={() => split.onSplit("down")}>
+            <SquareSplitVertical aria-hidden="true" />
+            Split down
+            {splitDownHint && <Shortcut aria-hidden="true">{splitDownHint}</Shortcut>}
+          </Item>
           <Separator />
         </>
       )}

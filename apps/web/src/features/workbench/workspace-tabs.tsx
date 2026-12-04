@@ -56,6 +56,7 @@ const TAB_DRAG_TYPE = "application/x-sigo-tab";
 
 export function WorkspaceTabBar({
   space,
+  showSpace = false,
   tabs,
   selectedTabId,
   disabled,
@@ -70,6 +71,8 @@ export function WorkspaceTabBar({
   onNewTerminal,
 }: {
   space: { name: string; target?: { environmentId: string; coreId: string; spaceId: string } };
+  /** Show Space tile and name on the left of the tab bar (only when the sidebar is collapsed, decision 0055). */
+  showSpace?: boolean;
   tabs: readonly WorkspaceTab[];
   selectedTabId: string | undefined;
   /** Reject new edits while layout has not loaded yet or an update is in flight. */
@@ -165,44 +168,43 @@ export function WorkspaceTabBar({
 
   return (
     <>
-      <ContextMenu>
-        <ContextMenuTrigger asChild>
-          <span
-            data-slot="space-breadcrumb"
-            className="flex flex-none items-center gap-2 pr-2 pl-1 font-medium text-fg"
-          >
-            <SpaceTile name={space.name} />
-            {activeEditing?.kind === "space" ? (
-              <RenameField
-                label="Space name"
-                value={space.name}
-                onDone={(name, restore) => rename({}, space.name, name, restore)}
-                onCancel={() => setEditing(undefined)}
-              />
-            ) : (
-              <span
-                title="Double-click to rename Space"
-                onDoubleClick={() => !disabled && setEditing({ kind: "space" })}
-              >
-                {space.name}
-              </span>
-            )}
-            <span aria-hidden="true" className="font-normal text-fg-subtle">
-              /
+      {showSpace && (
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <span
+              data-slot="space-breadcrumb"
+              className="flex flex-none items-center gap-2 pr-2 pl-1 text-body-lg font-semibold text-fg"
+            >
+              <SpaceTile name={space.name} size="sm" />
+              {activeEditing?.kind === "space" ? (
+                <RenameField
+                  label="Space name"
+                  value={space.name}
+                  onDone={(name, restore) => rename({}, space.name, name, restore)}
+                  onCancel={() => setEditing(undefined)}
+                />
+              ) : (
+                <span
+                  title="Double-click to rename Space"
+                  onDoubleClick={() => !disabled && setEditing({ kind: "space" })}
+                >
+                  {space.name}
+                </span>
+              )}
             </span>
-          </span>
-        </ContextMenuTrigger>
-        <ContextMenuContent>
-          <ContextMenuItem disabled={disabled} onSelect={() => setEditing({ kind: "space" })}>
-            <Pencil aria-hidden="true" />
-            Rename Space
-          </ContextMenuItem>
-        </ContextMenuContent>
-      </ContextMenu>
+          </ContextMenuTrigger>
+          <ContextMenuContent>
+            <ContextMenuItem disabled={disabled} onSelect={() => setEditing({ kind: "space" })}>
+              <Pencil aria-hidden="true" />
+              Rename Space
+            </ContextMenuItem>
+          </ContextMenuContent>
+        </ContextMenu>
+      )}
       <div
         role="tablist"
-        aria-label="Tabs"
-        className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
+        aria-label={`${space.name} tabs`}
+        className="flex h-8.5 min-w-0 items-center gap-0.5 overflow-x-auto rounded-capsule bg-fill-regular p-0.75"
       >
         {displayTabs.map((tab, index) =>
           activeEditing?.kind === "tab" && activeEditing.id === tab.id ? (
@@ -241,18 +243,18 @@ export function WorkspaceTabBar({
             </TabMenu>
           ),
         )}
-        {/* `+` opens the New Terminal dialog (ADR-0008), defaulting to a new Tab. */}
-        <button
-          type="button"
-          aria-label="New terminal"
-          title={newTerminalHint ? `New terminal ${newTerminalHint}` : "New terminal"}
-          disabled={disabled}
-          onClick={onNewTerminal}
-          className="grid size-7 flex-none cursor-pointer place-items-center rounded-capsule border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-50"
-        >
-          <Plus aria-hidden="true" className="size-3.5" />
-        </button>
       </div>
+      {/* `+` opens the New Terminal dialog (ADR-0008), defaulting to a new Tab. */}
+      <button
+        type="button"
+        aria-label="New tab"
+        title={newTerminalHint ? `New tab ${newTerminalHint}` : "New tab"}
+        disabled={disabled}
+        onClick={onNewTerminal}
+        className="grid size-7 flex-none cursor-pointer place-items-center rounded-capsule border-0 bg-transparent text-fg-muted hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-50"
+      >
+        <Plus aria-hidden="true" className="size-3.5" />
+      </button>
     </>
   );
 }
@@ -305,7 +307,7 @@ function WorkspaceTabButton({
       data-drop-target={dropTarget || undefined}
       title={`${tab.name} · ${statusLabel(tab.status)}`}
       draggable={draggable}
-      className="flex h-7.5 max-w-55 flex-none cursor-pointer items-center gap-2 rounded-capsule border border-transparent bg-transparent px-3 text-fg-subtle hover:bg-fill-hover data-drop-target:border-line-hair data-selected:bg-fill-segment-on data-selected:text-fg"
+      className="flex h-7 max-w-50 flex-none cursor-pointer items-center gap-1.5 rounded-capsule border-0 bg-transparent px-3 text-body font-normal text-fg-muted hover:text-fg data-drop-target:ring-1 data-drop-target:ring-line-focus data-selected:bg-fill-segment-on data-selected:font-semibold data-selected:text-fg"
       onClick={onClick}
       onDoubleClick={onDoubleClick}
       // Middle mouse button press triggers browser auto-scroll, so prevent it on mousedown and close the Tab on release (auxclick).
@@ -330,7 +332,7 @@ function WorkspaceTabButton({
       onDrop={onDrop}
     >
       <StatusDot status={tab.status} variant="dot" />
-      <span className="truncate font-medium">{tab.name}</span>
+      <span className="truncate">{tab.name}</span>
     </button>
   );
 }

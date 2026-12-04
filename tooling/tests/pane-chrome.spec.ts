@@ -141,8 +141,14 @@ async function checkPanes(page: Page, core: Core, terminals: { ask: string; plai
     await expect(frame.getByText("This computer", { exact: true })).toHaveCount(0);
   }
 
-  // Both need attention: badge shows 2, each pane's reply bar shows "1 more needs you".
+  // Both need attention: Needs you header shows 2, collapsing Inbox reveals badge 2, and each pane's reply bar shows "1 more needs you".
+  const inboxToggle = sidebar
+    .locator('[data-slot="sidebar-inbox"]')
+    .getByRole("button", { name: /^Inbox/ });
+  await expect(sidebar.getByRole("button", { name: "Needs you 2" })).toBeVisible();
+  await inboxToggle.click();
   await expect(sidebar.getByLabel("2 items need you")).toBeVisible();
+  await inboxToggle.click();
   for (const frame of [ask, plain]) {
     const bar = frame.locator('[data-slot="pane-attention"]');
     await expect(bar).toContainText(/^Waiting for reply · (just now|\d+ min)/);
@@ -150,13 +156,16 @@ async function checkPanes(page: Page, core: Core, terminals: { ask: string; plai
     await expect(bar.locator("kbd")).toHaveText(/^(⌘J|Ctrl\+J) Next$/);
   }
 
-  // Plain transitions to In progress: its reply bar disappears, ask's bar drops "more need", and badge updates to 1.
+  // Plain transitions to In progress: its reply bar disappears, ask's bar drops "more need", and collapsed badge updates to 1.
   core.report(terminals.plain, "w");
   await expect(plain.locator('[data-slot="status-dot"]')).toHaveAttribute("data-tone", "active", {
     timeout: 15_000,
   });
   await expect(plain.locator('[data-slot="pane-attention"]')).toHaveCount(0);
+  await expect(sidebar.getByRole("button", { name: "Needs you 1" })).toBeVisible();
+  await inboxToggle.click();
   await expect(sidebar.getByLabel("1 item needs you")).toBeVisible();
+  await inboxToggle.click();
   await expect(ask.locator('[data-slot="pane-attention"]')).not.toContainText("more need");
 
   // Take control at pane dimensions on open (ADR-0016), keys delivered directly; header grid matches `hc get`.

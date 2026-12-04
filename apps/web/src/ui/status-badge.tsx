@@ -79,14 +79,16 @@ function StatusDot({ status, variant = "glyph", className, ...props }: StatusDot
               <path
                 d="M5.3 8.2l1.8 1.8 3.6-3.8"
                 fill="none"
-                className="stroke-surface-canvas"
+                className="stroke-surface-ground"
                 strokeWidth="1.6"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
             </>
           )}
-          {status === "idle" && <circle cx="8" cy="8" r="3" fill="currentColor" />}
+          {status === "idle" && (
+            <circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+          )}
         </svg>
       )}
     </span>

@@ -10,19 +10,24 @@ import { useShortcutHint } from "./shortcuts.ts";
 import { onlineLabel, viewersLabel } from "./viewer-presence.ts";
 import { useWorkbench } from "./workbench-context.ts";
 
-// G7 (SIGO-115): bottom status bar from the MainCards board and observer presence pill on the right of the tab bar.
+// G7 (SIGO-115, DeskShell decision 0055 revision): bottom status bar with online computers, observer presence, focused branch, and shortcut hints.
 
 /**
- * Status bar shows "N computers online", the focused terminal's "worktree - branch", and Cmd+J / Cmd+K hints (MainCards board).
+ * Status bar shows "N computers online", observer presence ("iPhone is observing"), the focused terminal's "worktree · branch", and Cmd+J / Cmd+K hints (DeskShell board).
  * Online count uses the same computer list as the sidebar: excludes local core loss or a disconnected main computer.
  * `pnpm dev` prepends a dev instance badge before the shortcut hints (SIGO-161, dev-only outside the board).
  */
+const EMPTY_VIEWERS: readonly string[] = [];
+
 export function WorkbenchStatusBar({
   directory,
+  viewers = EMPTY_VIEWERS,
   branch,
 }: {
   /** Directory of the main-area computer; undefined when unreadable (sidebar still lists other computers). */
   directory: TerminalDirectory | undefined;
+  /** Other devices observing terminals in the active tab or standalone terminal view. */
+  viewers?: readonly string[];
   /** Worktree and branch of the focused terminal; omitted when no terminal is focused or outside a repository. */
   branch?: string | undefined;
 }) {
@@ -40,6 +45,7 @@ export function WorkbenchStatusBar({
         <StatusDot status={online ? "done" : "idle"} variant="dot" />
         {onlineLabel(online)}
       </span>
+      <ViewerPresence names={viewers} />
       {isDirectoryStale(directory) && (
         <span
           role="status"
@@ -71,7 +77,7 @@ export function WorkbenchStatusBar({
   );
 }
 
-/** "iPhone is observing" pill on the right of the tab bar: lists other devices viewing terminals in the selected tab; renders nothing when empty. */
+/** "iPhone is observing" indicator in the bottom status bar (decision 0055 revision): lists other devices viewing terminals in the selected tab; renders nothing when empty. */
 export function ViewerPresence({ names }: { names: readonly string[] }) {
   const label = viewersLabel(names);
   if (!label) return null;
@@ -79,9 +85,9 @@ export function ViewerPresence({ names }: { names: readonly string[] }) {
     <span
       data-slot="viewer-presence"
       title={names.join(", ")}
-      className="flex h-6.5 min-w-0 flex-none items-center gap-1.5 rounded-capsule bg-fill-hover px-2.5 text-body-sm text-fg-muted"
+      className="flex min-w-0 flex-none items-center gap-1.25 text-fg-subtle"
     >
-      <Eye aria-hidden="true" className="size-3.5 flex-none" />
+      <Eye aria-hidden="true" className="size-3 flex-none" />
       <span className="truncate">{label}</span>
     </span>
   );

@@ -503,9 +503,14 @@ for (const backend of BACKENDS) {
 
       // Split focused Pane right (creates a new terminal): existing Panes yield space in the same frame as DOM.
       await page.getByRole("region", { name: "Terminal screen" }).first().click();
+      await page
+        .locator('[data-slot="pane-card"]:visible')
+        .first()
+        .getByRole("button", { name: "Pane menu" })
+        .click();
       readings.split = inspectFrames(
         await sample(page, async () => {
-          await page.getByRole("button", { name: "Split right" }).click();
+          await page.getByRole("menuitem", { name: "Split right" }).click();
           await expect(page.locator('[data-slot="pane-card"]:visible')).toHaveCount(4);
           // Splitting reparents the split Pane and remounts its renderer: wait until all three markers return to the canvas before stopping capture.
           await expect

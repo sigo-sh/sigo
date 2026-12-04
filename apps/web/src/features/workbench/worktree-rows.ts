@@ -16,12 +16,21 @@ export function worktreeName(path: string): string {
   return (index === -1 ? trimmed : trimmed.slice(index + 1)) || path;
 }
 
+/** Display name and branch of the Worktree containing the terminal cwd, or undefined if outside all worktrees or without projection. */
+export function worktreeInfoAt(
+  projection: RepositoryProjection | undefined,
+  cwd: string | null | undefined,
+): { name: string; branch: string | undefined } | undefined {
+  if (!projection || !cwd) return undefined;
+  const worktree = projection.worktrees.find(({ path }) => cwdInWorktree(cwd, path));
+  if (!worktree) return undefined;
+  return { name: worktreeName(worktree.path), branch: worktree.branch ?? undefined };
+}
+
 /** Display name of the Worktree containing the terminal cwd, or undefined if outside all worktrees or without projection. */
 export function worktreeNameAt(
   projection: RepositoryProjection | undefined,
   cwd: string | null | undefined,
 ): string | undefined {
-  if (!projection || !cwd) return undefined;
-  const worktree = projection.worktrees.find(({ path }) => cwdInWorktree(cwd, path));
-  return worktree && worktreeName(worktree.path);
+  return worktreeInfoAt(projection, cwd)?.name;
 }

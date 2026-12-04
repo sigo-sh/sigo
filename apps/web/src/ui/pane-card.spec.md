@@ -10,7 +10,7 @@ A single pane in the workbench: one terminal (or agent session) per card with a 
 ## Structure
 
 - Root: `section`, radius 16 (`radius-panel`, matching the sidebar, decision 0056), `overflow: hidden`, vertical flex; 0.5px `line-hair` border plus soft shadow (`elevation-rest`, also when focused), switching to a 1.5px `status-attention-ring` amber border on `Needs you` (decisions 0055 / 0024). Focused cards raise `z-index` so shadows are not clipped by neighbors.
-- Header: height 32, padding left 14 / right 8, bottom `line-hair` hairline (decision 0055). Left to right: agent mark (16px `radius-row` tile on `fill-regular`, mono monogram in `fg-muted`: claude `C`, codex `X`, agy `A`, plain terminal `>`), title (600), subtitle `agent · worktree · branch` (`fg-subtle`), status icon (14), flex spacer, capsule `Terminal / Chat` segmented control when chat is available (`fill-regular` track, `surface-float` slider), optional `note`, circular pane menu `⋯`. Single line without wrapping; narrow cards truncate subtitle before title. PTY `cols×rows` is `sr-only`; Changes view opens from the pane menu. Clicking the header focuses the card.
+- Header: height 32, padding left 14 / right 8, bottom `line-hair` hairline (decision 0055). Left to right: agent mark (16px `radius-row` tile on `fill-regular`, mono monogram in `fg-muted`: claude `C`, codex `X`, agy `A`, plain terminal `>`), title (600), subtitle `agent · worktree · branch` (`fg-subtle`), status icon (14), flex spacer, capsule `Terminal / Chat` segmented control when chat is available (`fill-regular` track, flat `fill-segment-on` slider, decision 0059), optional `note`, circular pane menu `⋯`. Single line without wrapping; narrow cards truncate subtitle before title. PTY `cols×rows` is `sr-only`; Changes view opens from the pane menu. Clicking the header focuses the card.
 - Notice bar (`notice`, optional): rounded `radius-row` inset 6px beneath the header, `fill-regular` fill, `role="alert"`.
 - Body: Terminal view fills edge-to-edge (`surface-terminal`, text padding 10 / 12); Chat view mounts [ChatThread](./chat-thread.spec.md) (`bare` via the `chat` slot, unmounting the terminal canvas while hidden so it never measures `0×0` and shrinks the PTY). `fitCols` centers content at the remote column width with `fill-hover` hatched gutters.
 - Footer (mutually exclusive): attention bar (height 34, transparent fill, `status-attention` label, right-aligned `N more waiting` + `⌘J Next` capsule); exit bar (height 40, inset 6px `radius-row` on `fill-regular`, capsule `Restart` / `Close pane`); offline bar (same chrome with `Retry`, dimming and desaturating the body without pointer events).
@@ -32,36 +32,36 @@ No platform variants: Desktop and Web share one card (only Web displays the offl
 
 ## Props mapping
 
-| Board           | Code                                      | Notes                                                                                                                                |
-| --------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `focused`       | `focused`                                 | Same name                                                                                                                            |
-| `title`         | `title`                                   | Same name (string)                                                                                                                   |
-| `status`        | `status`                                  | Same name; code adds `done` for Inbox `Done` group, mapping finished terminals to `exited`                                           |
-| `agent`         | `agent`                                   | Same name; board derives it from the first `meta` token when omitted, code passes the agent display label (null for plain terminals) |
-| `meta`          | `meta`                                    | Same name; code formats `agent · worktree` (branch pending) or computer name when offline                                            |
-| `view`          | `view`                                    | Same name; code implements `terminal` / `chat` (`summary`, `changes` pending), toggled via pane menu                                 |
-| `chatAvailable` | `chatAvailable`                           | Same name; disabled reason passed via `view.reason` in pane menu                                                                     |
-| `requestMode`   | `chat` slot                               | Derived from `ChatThread`'s `request.options`                                                                                        |
-| `lines`         | `children`                                | Board uses `[text, tone]` tuples; code renders `TerminalObserver` canvas                                                             |
-| `footer`        | `footer`                                  | Board takes string copy; code takes a node (`PaneAttentionBar` / `PaneExitBar` / `PaneLostBar`)                                      |
-| `note`          | `actions` (`PaneControl`)                 | Code renders `<Device> just typed`                                                                                                   |
-| `ptySize`       | `actions` (`PaneGrid`)                    | Screen-reader only in pane header; visible on standalone terminal page                                                               |
-| `notice`        | `notice`                                  | Board takes `{ title, missed, body }`; code takes a node (`TakeoverBanner`)                                                          |
-| `fitCols`       | —                                         | Terminal canvas aligns to remote columns without hatched gutters                                                                     |
-| `exit`          | `footer` (`PaneExitBar`)                  | Code formats exit code and time; `status="exited"` shows red cross                                                                   |
-| `offline`       | `offline` + `footer` (`PaneLostBar`)      | Code uses boolean `offline` (icon, title, `aria-label`), copy in offline bar, dimming via outer `data-core="lost"`                   |
-| `summary`       | —                                         | Summary card not yet implemented (decision 0035)                                                                                     |
-| `footerMore`    | `footer` slot content                     | Right-side `N more waiting ⌘J`; omitted when empty                                                                                   |
-| `diffStat`      | —                                         | Diff stats not yet implemented (decision 0038)                                                                                       |
-| `changes`       | —                                         | Changes view not yet implemented (decision 0038)                                                                                     |
-| `changesState`  | —                                         | Empty / no-repo / unpreviewable / failed states (SIGO-277) not yet implemented                                                       |
-| `menu`          | `PaneMenu` open state                     | Board opens menu with highlighted item; `Insert file…` (SIGO-281) not yet implemented                                                |
-| `drop`          | —                                         | Drag-and-drop file receive state (SIGO-281) not yet implemented                                                                      |
-| `transfer`      | terminal feedback bar                     | Upload / complete / failed / unknown feedback (SIGO-281) not yet implemented                                                         |
-| `marks`         | —                                         | Command prompt marks, jump highlight, and empty-marks hint not yet implemented                                                       |
-| `interrupted`   | —                                         | Interrupted card and resume flow after computer restart not yet implemented                                                          |
-| `onFocus`       | `onFocusCapture` / `onPointerDownCapture` | Attached to root `section` so any interaction in the card focuses it                                                                 |
-| `onView`        | `onView`                                  | Same name; view stays fixed when omitted                                                                                             |
+| Board           | Code                                      | Notes                                                                                                                                 |
+| --------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `focused`       | `focused`                                 | Same name                                                                                                                             |
+| `title`         | `title`                                   | Same name (string)                                                                                                                    |
+| `status`        | `status`                                  | Same name; code adds `done` for Inbox `Done` group, mapping finished terminals to `exited`                                            |
+| `agent`         | `agent`                                   | Same name; board derives it from the first `meta` token when omitted, code passes the agent display label (null for plain terminals)  |
+| `meta`          | `meta`                                    | Same name; code formats `agent · worktree · branch` or computer name when offline                                                     |
+| `view`          | `view`                                    | Same name; code implements `terminal` / `chat` (`summary`, `changes` pending), toggled via header capsule when available or pane menu |
+| `chatAvailable` | `chatAvailable`                           | Same name; disabled reason passed via `view.reason` in pane menu                                                                      |
+| `requestMode`   | `chat` slot                               | Derived from `ChatThread`'s `request.options`                                                                                         |
+| `lines`         | `children`                                | Board uses `[text, tone]` tuples; code renders `TerminalObserver` canvas                                                              |
+| `footer`        | `footer`                                  | Board takes string copy; code takes a node (`PaneAttentionBar` / `PaneExitBar` / `PaneLostBar`)                                       |
+| `note`          | `actions` (`PaneControl`)                 | Code renders `<Device> just typed`                                                                                                    |
+| `ptySize`       | `actions` (`PaneGrid`)                    | Screen-reader only in pane header; visible on standalone terminal page                                                                |
+| `notice`        | `notice`                                  | Board takes `{ title, missed, body }`; code takes a node (`TakeoverBanner`)                                                           |
+| `fitCols`       | —                                         | Terminal canvas aligns to remote columns without hatched gutters                                                                      |
+| `exit`          | `footer` (`PaneExitBar`)                  | Code formats exit code and time; `status="exited"` shows red cross                                                                    |
+| `offline`       | `offline` + `footer` (`PaneLostBar`)      | Code uses boolean `offline` (icon, title, `aria-label`), copy in offline bar, dimming via outer `data-core="lost"`                    |
+| `summary`       | —                                         | Summary card not yet implemented (decision 0035)                                                                                      |
+| `footerMore`    | `footer` slot content                     | Right-side `N more waiting ⌘J`; omitted when empty                                                                                    |
+| `diffStat`      | —                                         | Diff stats not yet implemented (decision 0038)                                                                                        |
+| `changes`       | —                                         | Changes view not yet implemented (decision 0038)                                                                                      |
+| `changesState`  | —                                         | Empty / no-repo / unpreviewable / failed states (SIGO-277) not yet implemented                                                        |
+| `menu`          | `PaneMenu` open state                     | Board opens menu with highlighted item; `Insert file…` (SIGO-281) not yet implemented                                                 |
+| `drop`          | —                                         | Drag-and-drop file receive state (SIGO-281) not yet implemented                                                                       |
+| `transfer`      | terminal feedback bar                     | Upload / complete / failed / unknown feedback (SIGO-281) not yet implemented                                                          |
+| `marks`         | —                                         | Command prompt marks, jump highlight, and empty-marks hint not yet implemented                                                        |
+| `interrupted`   | —                                         | Interrupted card and resume flow after computer restart not yet implemented                                                           |
+| `onFocus`       | `onFocusCapture` / `onPointerDownCapture` | Attached to root `section` so any interaction in the card focuses it                                                                  |
+| `onView`        | `onView`                                  | Same name; view stays fixed when omitted                                                                                              |
 
 Code also accepts `actions` (right header slot), `menu` (pane menu replacing persistent header icon buttons), and `chat` (chat body slot).
 
@@ -116,7 +116,6 @@ Code also accepts `actions` (right header slot), `menu` (pane menu replacing per
 
 Recorded under `PaneCard` in the manifest:
 
-- The board adopts macOS native styling per decision [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md) (radius 16, hairline border, header capsule segment, edge-to-edge terminal); code still uses the previous appearance (SIGO-309).
 - Code keeps `status`, `focused`, `title`, and `meta` as data props while passing `ptySize`/`note` in `actions`, `notice`/`footer` as nodes, boolean `offline`, and an extra `done` status (SIGO-140).
 - Header omits persistent split/zoom/close icon buttons in favor of the pane menu (`⋯` and context menu) (SIGO-140).
 - Terminal padding follows the existing canvas margin, `fitCols` hatched gutters are not implemented, and one-shot `:focus-visible` ring on keyboard pane switching is not yet implemented (SIGO-140).

@@ -169,14 +169,14 @@ test("标签列表占满工具前的宽度，放不下时可横向滚到新建�
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(local.href);
 
-    const tabs = page.getByRole("tablist", { name: "Tabs", exact: true });
-    const split = page.getByRole("button", { name: "Split right" });
-    const add = tabs.getByRole("button", { name: "New terminal" });
+    const tabBar = page.getByRole("region", { name: "Tab bar" });
+    const tabs = tabBar.getByRole("tablist");
+    const add = tabBar.getByRole("button", { name: "New tab" });
     await expect(add).toBeInViewport({ ratio: 1 });
     const tabsBox = await tabs.boundingBox();
-    const splitBox = await split.boundingBox();
-    if (!tabsBox || !splitBox) throw new Error("缺少标签栏或拆分按钮");
-    expect(splitBox.x - (tabsBox.x + tabsBox.width)).toBeLessThan(16);
+    const addBox = await add.boundingBox();
+    if (!tabsBox || !addBox) throw new Error("Missing tab list or New tab button");
+    expect(addBox.x - (tabsBox.x + tabsBox.width)).toBeLessThan(16);
     expect(await tabs.evaluate((element) => element.scrollWidth)).toBe(
       await tabs.evaluate((element) => element.clientWidth),
     );
@@ -185,10 +185,9 @@ test("标签列表占满工具前的宽度，放不下时可横向滚到新建�
     expect(
       await tabs.evaluate((element) => element.scrollWidth - element.clientWidth),
     ).toBeGreaterThan(0);
-    await add.scrollIntoViewIfNeeded();
+    await tabs.getByRole("tab").last().scrollIntoViewIfNeeded();
     expect(await tabs.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
     await expect(add).toBeInViewport({ ratio: 1 });
-    await expect(split).toBeInViewport({ ratio: 1 });
   } finally {
     await cleanUp(
       () => local?.dispose(),

@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, test } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, test, vi } from "vitest";
 
 import { PaneCard } from "./pane-card.tsx";
 
@@ -96,13 +96,13 @@ describe("PaneCard", () => {
         x
       </PaneCard>,
     );
-    expect(parts().card).toHaveClass("ring-1", "ring-status-attention-ring", "shadow-rest");
+    expect(parts().card).toHaveClass("ring-[1.5px]", "ring-status-attention-ring", "shadow-rest");
     rerender(
       <PaneCard status="attention" focused={false} title="claude">
         x
       </PaneCard>,
     );
-    expect(parts().card).toHaveClass("ring-1", "ring-status-attention-ring", "shadow-rest");
+    expect(parts().card).toHaveClass("ring-[1.5px]", "ring-status-attention-ring", "shadow-rest");
   });
 
   test("exited process and offline computer mute the title and annotate aria-label", () => {
@@ -202,5 +202,28 @@ describe("PaneCard terminal | chat body", () => {
     expect(screen.queryByText("Terminal content")).toBeNull();
     expect(parts().card).toHaveClass("ring-status-attention-ring", "rounded-panel");
     expect(screen.getByRole("region", { name: "claude terminal" })).toBe(parts().card);
+  });
+
+  test("renders capsule Terminal | Chat switch in header when chatAvailable and onView are provided", () => {
+    const onView = vi.fn();
+    render(
+      <PaneCard
+        status="attention"
+        focused
+        title="claude"
+        view="terminal"
+        chatAvailable
+        onView={onView}
+        chat={<p>Chat body</p>}
+      >
+        Terminal content
+      </PaneCard>,
+    );
+    expect(screen.getByRole("tablist", { name: "View" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Terminal" })).toHaveAttribute("aria-selected", "true");
+    const chatTab = screen.getByRole("tab", { name: "Chat" });
+    expect(chatTab).toHaveAttribute("aria-selected", "false");
+    fireEvent.click(chatTab);
+    expect(onView).toHaveBeenCalledWith("chat");
   });
 });

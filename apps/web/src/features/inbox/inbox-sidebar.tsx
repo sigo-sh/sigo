@@ -13,12 +13,12 @@ import { Link } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState, type MouseEvent } from "react";
 
-import { Kbd, StatusDot, statusLabel, UnreadTitle } from "../../ui/index.ts";
+import { AgentMark, StatusDot, statusLabel, UnreadTitle } from "../../ui/index.ts";
 import { terminalLink } from "../terminals/terminal-links.ts";
 import { useFocusedTerminal } from "../workbench/focused-terminal.ts";
-import { waitingEntries } from "../workbench/pane-status.ts";
+import { agentLabel, waitingEntries } from "../workbench/pane-status.ts";
 import { useInboxRowSelected } from "../workbench/pending-choice.ts";
-import { useShortcutHint, useShortcut } from "../workbench/shortcuts.ts";
+import { useShortcut } from "../workbench/shortcuts.ts";
 import { terminalSpaceKey } from "../workbench/terminal-spaces.ts";
 import { useNow } from "../workbench/use-now.ts";
 import { useOpenScene } from "../workbench/use-open-scene.ts";
@@ -105,36 +105,46 @@ function EntryRow({ entry, current, now, onMark, onOpen, spaceNames }: RowProps)
   const message = entry.group === "attention" ? entry.message : null;
   const unread = !entry.mark.read;
   const selection = useRowCurrent(current, entry.reference);
+  const tip = message ? `${entry.title}: ${message}` : entry.title;
   return (
-    <div className="group flex items-start gap-0.5">
+    <div className="group relative flex items-center">
       <Link
         {...terminalLink(entry.reference)}
         data-slot="inbox-row"
         data-inbox-entry={entryKey(entry)}
         data-group={entry.group}
         data-unread={unread}
+        title={tip}
+        aria-description={message ?? undefined}
         {...selection}
         onClick={(event) => onOpen(event, entry)}
-        className={`flex min-w-0 flex-1 items-start gap-2 rounded-row px-2 text-body text-fg no-underline hover:bg-fill-hover data-selected:bg-fill-selected ${message ? "py-1.5" : "min-h-row-dense items-center py-0.5"}`}
+        className="flex h-7.5 min-w-0 flex-1 items-center gap-2 rounded-row px-2 text-body text-fg no-underline hover:bg-fill-hover data-selected:bg-fill-selected"
       >
-        <StatusDot status={entry.group} />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 gap-1.5">
-            <UnreadTitle data-slot="inbox-title" unread={unread}>
-              {entry.title}
-            </UnreadTitle>
-            {entry.mark.muted && <MutedBadge />}
-            <span data-slot="inbox-space" className="max-w-[45%] min-w-0 truncate text-fg-subtle">
-              {spaceName ?? folderName(entry.cwd)}
-            </span>
+        <AgentMark agent={agentLabel(entry.agent)} />
+        <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+          <UnreadTitle
+            data-slot="inbox-title"
+            unread={unread}
+            className={unread ? "text-fg" : "text-fg-muted"}
+          >
+            {entry.title}
+          </UnreadTitle>
+          {entry.mark.muted && <MutedBadge />}
+          <span data-slot="inbox-space" className="max-w-[45%] flex-none truncate text-fg-subtle">
+            {spaceName ?? folderName(entry.cwd)}
           </span>
-          {message && <span className="line-clamp-2 text-label text-fg-muted">{message}</span>}
         </span>
         <span className="flex-none text-caption leading-4.5 text-fg-subtle">
           {elapsed(entry.since, now)}
         </span>
+        <StatusDot
+          status={entry.group}
+          className="ml-0.5 transition-opacity group-focus-within:opacity-0 group-hover:opacity-0"
+        />
       </Link>
-      <InboxEntryMenu entry={entry} onMark={onMark} />
+      <div className="pointer-events-none absolute top-1/2 right-1 -translate-y-1/2 group-focus-within:pointer-events-auto group-hover:pointer-events-auto">
+        <InboxEntryMenu entry={entry} onMark={onMark} />
+      </div>
     </div>
   );
 }
@@ -194,23 +204,24 @@ function GroupList({
   onOpen: OpenEntry;
   spaceNames: ReadonlyMap<string, string>;
 }) {
-  const desktop = useWorkbench().host;
-  const nextHint = useShortcutHint("next-attention", desktop);
   return (
-    <section aria-label={label} data-group={section.group} className="flex flex-col gap-px">
+    <section aria-label={label} data-group={section.group} className="flex flex-col gap-0.5">
       <button
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className="flex h-5.5 items-center gap-1.5 border-0 bg-transparent px-2 text-caption font-medium text-fg-subtle hover:bg-fill-hover"
+        className="group/group-trigger flex h-5.5 cursor-pointer items-center gap-1.5 rounded-row border-0 bg-transparent px-2 text-caption font-medium text-fg-subtle hover:bg-fill-hover"
       >
         <span>{label}</span>
-        <span className="opacity-75">{section.rows.length}</span>
-        <span className="flex-1" />
-        {section.group === "attention" && label === statusLabel(section.group) && nextHint && (
-          <Kbd>{nextHint}</Kbd>
-        )}
-        <ChevronDown className={open ? "size-3" : "size-3 -rotate-90"} aria-hidden="true" />
+        <span>{section.rows.length}</span>
+        <ChevronDown
+          className={
+            open
+              ? "size-3 opacity-0 transition-opacity group-hover/group-trigger:opacity-100 group-focus-visible/group-trigger:opacity-100"
+              : "size-3 -rotate-90"
+          }
+          aria-hidden="true"
+        />
       </button>
       {open &&
         section.rows.map(({ entry, helpers }) => (
@@ -294,7 +305,7 @@ export function InboxBadge({ state }: { state: InboxState }) {
   return (
     <span
       aria-label={count === 1 ? "1 item needs you" : `${count} items need you`}
-      className="ml-0.5 h-4 min-w-4 rounded-capsule bg-status-attention px-1 text-center text-caption font-bold text-surface-canvas"
+      className="ml-0.5 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-capsule bg-status-attention px-1.25 text-caption leading-4.5 font-bold text-fg-on-accent"
     >
       {count}
     </span>

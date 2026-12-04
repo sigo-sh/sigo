@@ -1,9 +1,19 @@
-import { useQueries, useQueryClient } from "@tanstack/react-query";
+import type { InboxEntry } from "@sigo/terminals/contract";
+import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { GitBranch, Plus } from "lucide-react";
-import { useRef, useState } from "react";
+import { GitBranch, Pencil, Plus } from "lucide-react";
+import { useRef, useState, type KeyboardEvent } from "react";
 
-import { Button, SpaceTile, StatusDot, toast } from "../../ui/index.ts";
+import {
+  Button,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+  SpaceTile,
+  StatusDot,
+  toast,
+} from "../../ui/index.ts";
 import { reconnectEnvironmentProjection } from "../environment/environment-projection.ts";
 import { clearWaitingApproval } from "../environment/remote-access.ts";
 import {
@@ -17,11 +27,13 @@ import { creationIdFor, spaceCreationFailure, useCreateSpace } from "./create-sp
 import { isDirectoryStale } from "./directory-freshness.ts";
 import { useFocusReturn } from "./focus-return.ts";
 import { useFocusedTerminal, useFocusedTerminalCwd } from "./focused-terminal.ts";
-import { layoutQuery } from "./layout-api.ts";
+import { editLayout, layoutQuery, mergeLayoutView, type LayoutView } from "./layout-api.ts";
 import { layoutReadable } from "./layout-status.ts";
 import { useSpaceRowSelected } from "./pending-choice.ts";
+import { consumeFocusKey } from "./shortcuts.ts";
 import { useSpaceOrdering } from "./space-order.ts";
 import { spaceTargetCore } from "./space-target.ts";
+import { tabStatus } from "./tab-status.ts";
 import { opensHere, useOpenScene } from "./use-open-scene.ts";
 import { useSpaceChosen } from "./use-workbench-selection.ts";
 import { useComputerClient } from "./workbench-context.ts";
@@ -50,11 +62,16 @@ const HEADER: Record<ComputerStatus, { dot: "done" | "idle" | "attention"; label
   refused: { dot: "idle", label: "Unable to access" },
 };
 
+const EMPTY_INBOX: readonly InboxEntry[] = [];
+
 export function ComputerSpaces({
   computer,
+  inboxEntries = EMPTY_INBOX,
   selected,
 }: {
   computer: Computer;
+  /** Inbox entries for this computer, used to show aggregated status dots on nested worktree Space rows (DeskShell board). */
+  inboxEntries?: readonly InboxEntry[];
   /** Default Space computed once by the outer shell and fed to both sidebar and main area so they never pick differently (SIGO-195 review A7). */
   selected: Selection | undefined;
 }) {
@@ -87,6 +104,52 @@ export function ComputerSpaces({
     cores,
     layouts.map(({ data }) => data),
   );
+  // Aggregated highest-priority status per Space (`attention` > `active`) for nested worktree rows (DeskShell board).
+  const spaceStatus = new Map<string, "attention" | "active">();
+  cores.forEach((core, index) => {
+    const view = layouts[index]?.data?.value;
+    if (!view) return;
+    for (const item of view.spaces) {
+      let best: "attention" | "active" | undefined;
+      for (const tab of item.tabs) {
+        const group = tabStatus(tab.root, { environmentId, coreId: core.coreId }, inboxEntries);
+        if (group === "attention") {
+          best = "attention";
+          break;
+        }
+        if (group === "active") best = "active";
+      }
+      if (best) spaceStatus.set(`${core.coreId}/${item.id}`, best);
+    }
+  });
+  const renameSpace = useMutation({
+    mutationFn: async ({
+      coreId,
+      spaceId,
+      name,
+    }: {
+      coreId: string;
+      spaceId: string;
+      name: string;
+    }) => {
+      const view = layouts[cores.findIndex((core) => core.coreId === coreId)]?.data;
+      if (!view) throw new Error("Layout is not loaded yet");
+      return editLayout(client, coreId, view.version, { kind: "rename", spaceId, name });
+    },
+    onSuccess: (next, { coreId }) => {
+      queryClient.setQueryData<LayoutView>(layoutQuery(client, coreId).queryKey, (current) =>
+        mergeLayoutView(current, next),
+      );
+    },
+    onError: (_error, variables) => {
+      toast.error("Could not rename Space. Please try again.", {
+        action: {
+          label: "Retry",
+          onClick: () => renameSpace.mutate(variables),
+        },
+      });
+    },
+  });
   // Write grouped order back to shared layout (SIGO-198): Herdr App space.move converges to the same order.
   const order = spaceOrder(spaces);
   useSpaceOrdering(
@@ -224,7 +287,17 @@ export function ComputerSpaces({
     >
       {/* Sticky group header: keeps `+` within reach when scrolling a long list of Spaces. */}
       <div className="sticky top-0 z-10 flex h-5.5 flex-none items-center gap-1.5 bg-surface-ground pr-1 pl-2 text-caption font-medium text-fg-subtle">
-        <StatusDot status={header.dot} variant="dot" title={header.label} />
+        {status === "offline" || status === "refused" ? (
+          <span
+            aria-hidden="true"
+            data-slot="status-dot"
+            data-tone="idle"
+            title={header.label}
+            className="size-1.5 flex-none rounded-capsule border border-fg-subtle"
+          />
+        ) : (
+          <StatusDot status={header.dot} variant="dot" title={header.label} />
+        )}
         <span className="sr-only">{header.label}</span>
         <span className="min-w-0 flex-1 truncate">{name}</span>
         {isDirectoryStale(directory) && (
@@ -325,7 +398,17 @@ export function ComputerSpaces({
           key={`${space.coreId}/${space.spaceId}`}
           environmentId={environmentId}
           space={space}
+          status={spaceStatus.get(`${space.coreId}/${space.spaceId}`)}
+          offline={status === "offline" || status === "refused"}
           current={space === shown}
+          canRename={canCreate && !renameSpace.isPending}
+          onRename={(nextName) =>
+            renameSpace.mutate({
+              coreId: space.coreId,
+              spaceId: space.spaceId,
+              name: nextName,
+            })
+          }
           onOpen={() =>
             openWorkspace({
               kind: "workspace",
@@ -359,81 +442,169 @@ export function ComputerSpaces({
 function SpaceRow({
   environmentId,
   space,
+  status,
+  offline,
   current: routed,
+  canRename,
+  onRename,
   onOpen,
 }: {
   environmentId: string;
   space: ComputerSpace;
+  status: "attention" | "active" | undefined;
+  offline: boolean;
   current: boolean;
+  canRename: boolean;
+  onRename: (name: string) => void;
   onOpen: () => void;
 }) {
   const key = { environmentId, coreId: space.coreId, spaceId: space.spaceId };
   const current = useSpaceChosen(key, routed);
   const selected = useSpaceRowSelected(key, current);
   const branch = space.repository?.branch;
+  const [renaming, setRenaming] = useState(false);
+  const settled = useRef(false);
+  const composing = useRef(false);
+  // DeskShell worktree row rule: show one label only — branch when its last segment matches the name, otherwise the name; the other goes in tooltip.
+  const nestedLabel =
+    space.nested && branch && branch.split("/").at(-1) === space.name ? branch : space.name;
+  const nestedTitle = space.nested ? branch || space.name : undefined;
+
+  function commitRename(apply: boolean, next: string) {
+    if (settled.current) return;
+    settled.current = true;
+    setRenaming(false);
+    if (!apply) return;
+    const trimmed = next.trim();
+    if (trimmed !== space.name) onRename(trimmed);
+  }
+
+  function onRenameKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (composing.current || (event.key !== "Enter" && event.key !== "Escape")) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (!consumeFocusKey(event.nativeEvent)) return;
+    event.stopPropagation();
+    commitRename(event.key === "Enter", event.currentTarget.value);
+  }
+
+  if (renaming) {
+    return (
+      <div
+        className={`flex items-center gap-2 rounded-row ${
+          space.nested ? "h-7 pr-2 pl-10" : "h-8.5 px-2"
+        }`}
+      >
+        {space.nested ? (
+          <GitBranch aria-hidden="true" className="size-3 flex-none text-fg-subtle" />
+        ) : (
+          <SpaceTile name={space.name} />
+        )}
+        <input
+          aria-label="Space name"
+          defaultValue={space.name}
+          maxLength={100}
+          autoFocus
+          onFocus={(event) => event.currentTarget.select()}
+          onKeyDown={onRenameKeyDown}
+          onCompositionStart={() => {
+            composing.current = true;
+          }}
+          onCompositionEnd={() => {
+            composing.current = false;
+          }}
+          onBlur={(event) => commitRename(!composing.current, event.currentTarget.value)}
+          className="h-6.5 min-w-0 flex-1 rounded-capsule border border-line-well-focus bg-fill-regular px-2 text-body font-medium text-fg outline-none"
+        />
+      </div>
+    );
+  }
+
   return (
-    <Link
-      {...spaceLink(environmentId, space.coreId, space.spaceId)}
-      role="button"
-      aria-pressed={current}
-      data-selected={selected || undefined}
-      data-slot="space-row"
-      data-environment-id={environmentId}
-      data-core-id={space.coreId}
-      data-space-id={space.spaceId}
-      data-nested={space.nested ? "true" : undefined}
-      onKeyDown={(event) => {
-        if (event.key === " " && !event.repeat) {
-          event.preventDefault();
-          event.currentTarget.click();
-        }
-      }}
-      onClick={(event) => {
-        if (!opensHere(event)) return;
-        event.preventDefault();
-        onOpen();
-      }}
-      className={`flex h-row-dense items-center gap-2 rounded-row border-0 bg-transparent text-left no-underline hover:bg-fill-hover data-selected:bg-fill-selected ${
-        space.nested ? "pr-2 pl-8.5 text-body-sm text-fg-muted!" : "px-2 text-body text-fg!"
-      }`}
-    >
-      {space.nested ? (
-        <GitBranch aria-hidden="true" className="size-3 flex-none text-fg-subtle" />
-      ) : (
-        <SpaceTile name={space.name} />
-      )}
-      <span className="flex min-w-0 flex-1 items-baseline gap-2">
-        <span className={space.nested ? "truncate" : "truncate font-medium"}>{space.name}</span>
-        {space.nested && <span className="sr-only">Linked worktree</span>}
-        {space.machine && (
-          <span
-            data-slot="space-machine"
-            title={`hc machine ${space.machine.name}`}
-            className="flex-none text-caption text-fg-subtle"
-          >
-            {space.machine.name}
-          </span>
-        )}
-        {space.core && (
-          <span data-slot="space-core" className="flex-none text-caption text-fg-subtle">
-            {space.core}
-          </span>
-        )}
-        {branch && (
-          <span data-slot="space-branch" className="min-w-0 truncate text-caption text-fg-subtle">
-            {branch}
-          </span>
-        )}
-      </span>
-      {space.repository?.behind && (
-        <span
-          data-slot="space-behind"
-          title="Behind remote"
-          className="flex-none font-mono text-caption text-status-attention"
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <Link
+          {...spaceLink(environmentId, space.coreId, space.spaceId)}
+          role="button"
+          aria-pressed={current}
+          data-selected={selected || undefined}
+          data-slot="space-row"
+          data-environment-id={environmentId}
+          data-core-id={space.coreId}
+          data-space-id={space.spaceId}
+          data-nested={space.nested ? "true" : undefined}
+          title={nestedTitle}
+          onKeyDown={(event) => {
+            if (event.key === " " && !event.repeat) {
+              event.preventDefault();
+              event.currentTarget.click();
+            }
+          }}
+          onClick={(event) => {
+            if (!opensHere(event)) return;
+            event.preventDefault();
+            onOpen();
+          }}
+          className={`flex items-center rounded-row border-0 bg-transparent text-left no-underline hover:bg-fill-hover data-selected:bg-fill-selected ${
+            space.nested
+              ? "h-7 gap-2 pr-2 pl-10 text-body-sm text-fg-muted!"
+              : `h-8.5 gap-2.5 px-2 text-body-lg ${offline ? "text-fg-subtle!" : "text-fg!"}`
+          }`}
         >
-          ↓{space.repository.behind}
-        </span>
-      )}
-    </Link>
+          {space.nested ? (
+            <GitBranch aria-hidden="true" className="size-3 flex-none text-fg-subtle" />
+          ) : (
+            <SpaceTile
+              name={space.name}
+              className={offline ? "bg-fill-regular text-fg-subtle" : undefined}
+            />
+          )}
+          <span className="flex min-w-0 flex-1 items-baseline gap-2">
+            <span className={space.nested ? "truncate" : "flex-none truncate"}>{nestedLabel}</span>
+            {space.nested && <span className="sr-only">Linked worktree</span>}
+            {space.machine && (
+              <span
+                data-slot="space-machine"
+                title={`hc machine ${space.machine.name}`}
+                className="flex-none text-caption text-fg-subtle"
+              >
+                {space.machine.name}
+              </span>
+            )}
+            {space.core && (
+              <span data-slot="space-core" className="flex-none text-caption text-fg-subtle">
+                {space.core}
+              </span>
+            )}
+            {!space.nested && branch && (
+              <span data-slot="space-branch" className="min-w-0 truncate text-label text-fg-subtle">
+                {branch}
+              </span>
+            )}
+          </span>
+          {!space.nested && space.repository?.behind && (
+            <span
+              data-slot="space-behind"
+              title="Behind remote"
+              className="flex-none font-mono text-caption text-status-attention"
+            >
+              ↓{space.repository.behind}
+            </span>
+          )}
+          {space.nested && status && <StatusDot status={status} variant="dot" />}
+        </Link>
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuItem
+          disabled={!canRename}
+          onSelect={() => {
+            settled.current = false;
+            setRenaming(true);
+          }}
+        >
+          <Pencil aria-hidden="true" />
+          Rename Space
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
