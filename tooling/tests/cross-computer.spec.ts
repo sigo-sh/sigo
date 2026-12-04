@@ -7,6 +7,7 @@ import { expect, test, type ElectronApplication, type Locator, type Page } from 
 
 import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { routeGitHub, startAccountSite, type AccountSite } from "./account-fixture.ts";
+import { installChannelGate, type ChannelGate } from "./channel-gate.ts";
 import { runCompanion, runDevices, runLogin } from "./companion-fixture.ts";
 import { cleanUp, layoutRpc, readProbe } from "./core-fixture.ts";
 import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
@@ -21,7 +22,6 @@ import {
 } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
-import { installScreenTakeGate } from "./screen-take-gate.ts";
 import { captureWorkbench, classifyWorkbench } from "./space-switch-frames.ts";
 import { referenceFrame } from "./space-switch-timing.ts";
 
@@ -703,47 +703,38 @@ test.describe("桌面汇总账号下的电脑", () => {
     await page.goto(url.href);
   }
 
-  /** This suite specifically tests cold switching for first channel creation; disable idle warmup via the existing retention mode. */
-  async function coldScene(page: Page) {
-    await page.addInitScript(() => localStorage.setItem("sigo:debug:tab-retention", "recent"));
+  /**
+   * Hold the remote computer's data channel (relay tunnel material) until the page actually opens it.
+   * Once released, frames arrive over the real Relay from the isolated PTY.
+   * A remote computer's workspace mounts on first open (ADR-0028 persistent mount), so the first click always waits for the first screen.
+   */
+  async function holdRemoteLink(gate: ChannelGate) {
+    await gate.link.hold();
+    return {
+      wait: () => expect.poll(gate.link.held).toBeGreaterThan(0),
+      release: () => gate.link.release(),
+    };
   }
 
-  /** Defer channel setup in the remote terminal Worker. Once released, screen updates still arrive from the isolated PTY over real Relay. */
-  function pauseRemoteScreen(coreId?: string) {
-    Reflect.deleteProperty(window, "resumeTargetScreen");
-    const original = Worker.prototype.postMessage;
-    Worker.prototype.postMessage = function (
-      data,
-      options?: Transferable[] | StructuredSerializeOptions,
-    ) {
-      if (
-        coreId
-          ? data?.kind === "subscribe" && data.coreId === coreId
-          : data?.sigo === "screen-open" && data.transport?.via === "relay"
-      ) {
-        Worker.prototype.postMessage = original;
-        Reflect.set(window, "resumeTargetScreen", () =>
-          Reflect.apply(original, this, [data, options]),
-        );
-        return;
-      }
-      Reflect.apply(original, this, [data, options]);
-    };
-  }
-  async function holdRemoteScreen(page: Page, coreId?: string) {
-    await page.evaluate(pauseRemoteScreen, coreId);
-    return {
-      wait: () =>
-        expect
-          .poll(() => page.evaluate(() => typeof Reflect.get(window, "resumeTargetScreen")))
-          .toBe("function"),
-      release: () => page.evaluate(() => Reflect.get(window, "resumeTargetScreen")()),
-    };
+  /** Status of one terminal in the remote computer mount policy (test-build hook `sigoRemoteMounts`). */
+  function remoteMounts(page: Page, environmentId: string, address: string) {
+    return page.evaluate(
+      ({ environmentId, address }) => {
+        const hooks = Reflect.get(window, "sigoRemoteMounts") as
+          | Record<string, () => { mounted: string[]; ready: string[] }>
+          | undefined;
+        const state = hooks?.[environmentId]?.();
+        const has = (keys: string[] | undefined) =>
+          !!keys?.some((key) => key.endsWith("\u0000" + address));
+        return { mounted: has(state?.mounted), ready: has(state?.ready) };
+      },
+      { environmentId, address },
+    );
   }
 
   for (const entry of ["Web Inbox", "桌面 Inbox", "Web Spaces", "Web 命令面板"]) {
     const desktop = entry === "桌面 Inbox";
-    test(`${entry} 冷切跨电脑时完整保留旧场景，观察目标后同帧发布并交付首键${desktop ? " @desktop" : ""}`, async ({
+    test(`${entry} 第一次打开另一台电脑时保留旧画面，第一屏到了同帧切过去并交付首键${desktop ? " @desktop" : ""}`, async ({
       page,
     }, info) => {
       test.skip(
@@ -755,14 +746,15 @@ test.describe("桌面汇总账号下的电脑", () => {
         probes: true,
       });
       let window = page;
+      let channel: ChannelGate;
       if (desktop) {
         app = await launchDesktop(localRoot, service.origin);
         window = await app.firstWindow();
-        await coldScene(window);
+        channel = await installChannelGate(window);
         await signInDesktop(app, window, service, github);
         await window.goto(new URL("/", window.url()).href);
       } else {
-        await coldScene(page);
+        channel = await installChannelGate(page);
         await openBrowser(page, localRoot, local.socket, service.origin);
       }
       const target =
@@ -791,22 +783,21 @@ test.describe("桌面汇总账号下的电脑", () => {
       }
       const initial = await readProbe(targetSocket);
       const before = await referenceFrame(window);
-      const gate = await holdRemoteScreen(window);
+      const gate = await holdRemoteLink(channel);
       const paletteEntry = entry === "Web 命令面板";
       if (paletteEntry) {
-        await window.getByRole("textbox", { name: "Terminal input" }).first().focus();
-        await window.keyboard.press(
-          (await window.evaluate(() => /Mac/.test(navigator.userAgent)))
-            ? "Meta+k"
-            : "Control+Shift+k",
-        );
+        // Web 上命令面板没有键位（浏览器占着 ⌘K），从标签栏的入口打开。
+        await window.getByRole("button", { name: "Jump to terminal or Space" }).click();
         const palette = window.getByRole("dialog", { name: "Command palette" });
         await palette.getByRole("combobox").fill("beta");
-        await window.keyboard.press("End");
-        await expect(palette.locator('[aria-selected="true"]')).toHaveAttribute(
-          "data-value",
-          /space:.*sp-beta/,
-        );
+        // 键盘移到「beta」Space 行（命中「beta」的还有终端行与动作行，顺序不在本用例范围）。
+        const selected = palette.locator('[aria-selected="true"]');
+        await expect(palette.locator('[data-value$=":sp-beta"]')).toHaveCount(1);
+        for (let step = 0; step < 20; step += 1) {
+          if (/^space:.*:sp-beta$/.test((await selected.getAttribute("data-value")) ?? "")) break;
+          await window.keyboard.press("ArrowDown");
+        }
+        await expect(selected).toHaveAttribute("data-value", /^space:.*:sp-beta$/);
       }
       const triggerEvent = paletteEntry ? "keydown" : "click";
       await window.evaluate((triggerEvent) => {
@@ -975,11 +966,11 @@ test.describe("桌面汇总账号下的电脑", () => {
     expect((await readProbe(join(localRoot, "scene.sock"))).keys).toBe("");
   });
 
-  test("终端快捷键与远端直达、跨电脑历史取消和失败重试共用窗口交接", async ({ page }) => {
+  test("终端快捷键与远端直达、跨电脑前进后退与失败重试共用窗口交接", async ({ page }) => {
     test.skip(!hc, "需要隔离 core");
     test.setTimeout(150_000);
     const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
-    await coldScene(page);
+    const channel = await installChannelGate(page);
     await openBrowser(page, localRoot, local.socket, service.origin);
     const title = page.getByRole("region", { name: "Tab bar" });
     const input = page.getByRole("textbox", { name: "Terminal input" }).first();
@@ -998,7 +989,7 @@ test.describe("桌面汇总账号下的电脑", () => {
       (await first.innerText()).includes("beta-side") ? "scene-side.sock" : "scene.sock",
     );
     const localSocket = join(localRoot, "scene.sock");
-    const gate = await holdRemoteScreen(page);
+    const gate = await holdRemoteLink(channel);
     await input.focus();
     await page.keyboard.press(
       (await page.evaluate(() => /Mac/.test(navigator.userAgent))) ? "Meta+j" : "Control+Shift+j",
@@ -1022,21 +1013,21 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(title).toContainText("alpha");
     await expect(input).toBeFocused();
 
-    // Once back completes, cold mode unmounts the already-sized source slot. Moving forward must fetch the full screen from remote again.
-    await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
-    await expect(page.locator('[data-scene-role="target"]')).toHaveCount(0);
-    const late = await holdRemoteScreen(page, new URL(remoteHref).pathname.split("/").at(-2));
+    // Once viewed, the remote terminal stays mounted in recents (ADR-0028): moving forward presents in place without waiting for the first screen, and keystrokes go straight to the remote PTY.
+    await expect(page.locator("[data-scene-handoff]")).toHaveCount(0);
     await page.goForward();
-    await late.wait();
-    await expect(title).toContainText("alpha");
-    await page.goBack();
-    await late.release();
-    await expect(page).toHaveURL(localHref);
+    await expect(page).toHaveURL(remoteHref);
     await expect(page.getByText("Opening…")).toHaveCount(0);
+    await input.focus();
+    await input.press("e");
+    await expect.poll(async () => (await readProbe(socket)).keys).toBe("7265");
+    await page.goBack();
+    await expect(page).toHaveURL(localHref);
+    await expect(title).toContainText("alpha");
     await expect(input).toBeFocused();
     await input.press("a");
     await expect.poll(async () => (await readProbe(localSocket)).keys).toBe("61");
-    expect((await readProbe(socket)).keys).toBe("72");
+    expect((await readProbe(socket)).keys).toBe("7265");
 
     await companion?.stop();
     await page.goForward();
@@ -1062,22 +1053,17 @@ test.describe("桌面汇总账号下的电脑", () => {
     expect(await page.evaluate(() => history.length)).toBe(count);
     const direct = await page.context().newPage();
     try {
-      await direct.addInitScript(pauseRemoteScreen);
+      // Open the remote terminal URL directly: only "Opening..." appears before the data channel opens, with no terminal input available.
+      const directGate = await installChannelGate(direct, ["link"]);
       await direct.goto(remoteHref);
-      await expect(direct.getByText("Opening…").first()).toBeVisible({ timeout: 20_000 });
-      await expect
-        .poll(() => direct.evaluate(() => typeof Reflect.get(window, "resumeTargetScreen")))
-        .toBe("function");
+      await expect.poll(directGate.link.held, { timeout: 20_000 }).toBeGreaterThan(0);
+      await expect(direct.getByText("Opening…").first()).toBeVisible();
       await expect(direct.getByRole("textbox", { name: "Terminal input" })).toHaveCount(0);
-      // Simulate real first-channel open failure: after the original Worker times out, retry opens a new connection within the 30s negative cache window.
-      await expect(direct.getByRole("alert").filter({ hasText: "Retry" })).toBeVisible({
-        timeout: 18_000,
-      });
-      await direct.getByRole("alert").getByRole("button", { name: "Retry" }).click();
+      await directGate.link.release();
       const ready = direct.getByRole("textbox", { name: "Terminal input" });
       await expect(ready).toBeFocused({ timeout: 20_000 });
       await ready.press("d");
-      await expect.poll(async () => (await readProbe(socket)).keys).toBe("7264");
+      await expect.poll(async () => (await readProbe(socket)).keys).toBe("726564");
       expect((await readProbe(localSocket)).keys).toBe("61");
     } finally {
       await direct.close();
@@ -1085,13 +1071,13 @@ test.describe("桌面汇总账号下的电脑", () => {
   });
 
   for (const entry of ["Inbox", "Spaces"]) {
-    test(`跨电脑目标的晚到首帧不能覆盖后选的 Inbox（从 ${entry} 发起）；断线可重试，撤权撤下已发布窗格`, async ({
+    test(`跨电脑目标的晚到第一屏不能覆盖后选的 Inbox（从 ${entry} 发起）；断线可重试，撤权撤下已呈现的窗格`, async ({
       page,
     }) => {
       test.skip(!hc, "需要隔离 core");
       test.setTimeout(120_000);
       const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
-      await coldScene(page);
+      const channel = await installChannelGate(page);
       await openBrowser(page, localRoot, local.socket, service.origin);
       const row = (title: string) =>
         page.locator('[data-slot="inbox-row"]').filter({ hasText: title });
@@ -1104,7 +1090,7 @@ test.describe("桌面汇总账号下的电脑", () => {
       const spaces = page.locator('[data-slot="sidebar-spaces"]');
       await expect(row("alpha-agent")).toHaveAttribute("aria-current", "true");
       const remoteEntry = entry === "Inbox" ? row("beta-agent") : spaceRow(spaces, "beta");
-      const gate = await holdRemoteScreen(page);
+      const gate = await holdRemoteLink(channel);
       await remoteEntry.click();
       await gate.wait();
       await expect(page.getByRole("status").filter({ hasText: /^Opening…$/ })).toBeVisible();
@@ -1170,11 +1156,13 @@ test.describe("桌面汇总账号下的电脑", () => {
       await expect(page.getByRole("region", { name: "Terminal screen" })).toHaveCount(0, {
         timeout: 20_000,
       });
-      await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
+      await expect(page.locator("[data-scene-handoff]")).toHaveCount(0);
     });
   }
 
-  test("另一个环境预热的实时窗格在撤权后释放，点击同一入口不能再发布它", async ({ page }) => {
+  test("另一台电脑看过的终端常挂在后台；撤权后挂载与画面释放，点同一入口不能再呈现它", async ({
+    page,
+  }) => {
     test.skip(!hc, "需要隔离 core");
     test.setTimeout(90_000);
     const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
@@ -1185,50 +1173,51 @@ test.describe("桌面汇总账号下的电脑", () => {
       .getByRole("region", { name: "Tab bar" })
       .locator('[data-slot="space-breadcrumb"]');
     await expect(target).toBeVisible({ timeout: 30000 });
-    await expect(target).toHaveAttribute("data-unread", "true");
-    // Open once for real to lock in the target grid. Background observing must never change PTY size.
+    const href = await target.getAttribute("href");
+    const [, environmentId, , address] =
+      /\/computers\/([^/]+)\/terminals\/([^/]+)\/([^/?]+)/.exec(href ?? "") ?? [];
+    if (!environmentId || !address) throw new Error("Inbox 行没有远程终端地址：" + href);
+    const mounts = () => remoteMounts(page, environmentId, address);
+    const remoteSocket = join(remote.root, "scene.sock");
+    // Open once: remote takes control at this pane's size.
     await target.click();
     await expect(title).toContainText("beta");
-    await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
+    await expect.poll(mounts).toEqual({ mounted: true, ready: true });
     await source.click();
     await expect(title).toContainText("alpha");
-    await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
-    await target.hover();
-    const prepared = page.locator('[data-scene-speculative] [data-scene-space="sp-beta"]');
-    // Another Inbox pane in the same Tab can also warm during idle; it only counts as a hot hit if the clicked pane is already focused in that scene.
-    const preparedTarget = prepared.filter({
-      has: page
-        .locator('[data-slot="pane-card"][data-focused="true"]')
-        .filter({ hasText: "beta-agent" }),
-    });
-    await expect(preparedTarget).toHaveCount(1, { timeout: 20000 });
-    await expect(preparedTarget.locator("canvas").first()).toBeAttached();
+    // After returning to local, it stays in recents with its data stream mounted (ADR-0028 mount policy), so clicking again presents in place.
+    await page.waitForTimeout(1000);
+    expect(await mounts()).toEqual({ mounted: true, ready: true });
     await target.click();
     await expect(title).toContainText("beta");
-    await expect(page.locator("[data-scene-handoff]")).toHaveCount(0);
+    await expect(page.getByText("Opening…")).toHaveCount(0);
     await source.click();
     await expect(title).toContainText("alpha");
-    await target.hover();
-    await expect(preparedTarget).toHaveCount(1, { timeout: 20000 });
+    const taken = await readProbe(remoteSocket);
     const id = /^\s*([0-9a-f]{12})\s/m.exec(runDevices(remote.env).output)?.[1];
     if (!id) throw new Error("隔离目标没有登记测试浏览器");
     expect(runDevices(remote.env, "revoke", id).code).toBe(0);
-    await expect(prepared).toHaveCount(0, { timeout: 20000 });
+    // 撤权立即结束这台电脑的数据通道：后台挂着的第一屏作废。
+    await expect.poll(mounts, { timeout: 20_000 }).toMatchObject({ ready: false });
     if (await target.isVisible()) await target.click();
-    await expect(page.getByRole("region", { name: "Tab bar" })).toContainText("alpha");
-    await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
-    expect((await readProbe(join(remote.root, "scene.sock"))).keys).toBe("");
+    await expect(title).toContainText("alpha");
+    await expect(page.getByRole("textbox", { name: "Terminal input" }).first()).toBeFocused();
+    await page.keyboard.press("a");
+    await expect.poll(async () => (await readProbe(join(localRoot, "scene.sock"))).keys).toBe("61");
+    // 撤权后远端 PTY 既没收到输入，也没被改尺寸。
+    expect(await readProbe(remoteSocket)).toEqual(taken);
+    expect(taken.keys).toBe("");
   });
 
-  test("准备中的远程终端撤权时撤回候选，迟到首帧不再发布", async ({ page }) => {
+  test("等远程第一屏时撤权，迟到的第一屏不再呈现", async ({ page }) => {
     test.skip(!hc, "需要隔离 core");
     test.setTimeout(60_000);
     const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
-    await coldScene(page);
+    const channel = await installChannelGate(page);
     await openBrowser(page, localRoot, local.socket, service.origin);
     const target = page.locator('[data-slot="inbox-row"]').filter({ hasText: "beta-agent" });
     await expect(target).toBeVisible({ timeout: 30_000 });
-    const gate = await holdRemoteScreen(page);
+    const gate = await holdRemoteLink(channel);
     await target.click();
     await gate.wait();
     const id = /^\s*([0-9a-f]{12})\s/m.exec(runDevices(remote.env).output)?.[1];
@@ -1238,8 +1227,6 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(page.getByRole("alert").filter({ hasText: "Retry" })).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.locator('[data-scene-role="target"]')).toHaveCount(0);
-    await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Tab bar" })).toContainText("alpha");
     await expect(page.getByRole("textbox", { name: "Terminal input" }).first()).toBeFocused();
     expect((await readProbe(join(remote.root, "scene.sock"))).keys).toBe("");
@@ -1248,14 +1235,13 @@ test.describe("桌面汇总账号下的电脑", () => {
   for (const cancel of [false, true]) {
     test(
       cancel
-        ? "取消仍在校尺的远端候选后，来源实时窗格恢复真实输入"
-        : "接管回执晚于下一次 Inbox 选择时丢弃前一终端的首键",
+        ? "等远程第一屏时点回原窗格取消，原窗格恢复真实输入"
+        : "远程第一屏晚于下一次 Inbox 选择时，按键只进后选的终端",
       async ({ page }) => {
         test.skip(!hc, "需要隔离 core");
         test.setTimeout(90_000);
-        const take = await installScreenTakeGate(page);
         const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
-        await coldScene(page);
+        const channel = await installChannelGate(page);
         await openBrowser(page, localRoot, local.socket, service.origin);
         const row = (name: string) =>
           page.locator('[data-slot="inbox-row"]').filter({ hasText: name });
@@ -1266,9 +1252,10 @@ test.describe("桌面汇总账号下的电脑", () => {
         const front = page.locator('[data-scene-role="active"] .terminal-viewport canvas').first();
         const source = await front.elementHandle();
         const remoteKeys = async () => (await readProbe(join(remote.root, "scene.sock"))).keys;
-        await take.hold();
+        // 扣住远端的「第一屏已收齐」：接管与改尺寸已经随数据通道发到远端，主区还在等。
+        await channel.ready.hold();
         await row("beta-agent").click();
-        await expect.poll(take.held).toBeGreaterThan(0);
+        await expect.poll(channel.ready.held).toBeGreaterThan(0);
         await expect(title).toContainText("alpha");
         expect(
           await source.evaluate((canvas) => canvas.isConnected && canvas.clientWidth > 0),
@@ -1278,9 +1265,9 @@ test.describe("桌面汇总账号下的电脑", () => {
         expect((await readProbe(join(localRoot, "scene.sock"))).keys).toBe("");
 
         await row(cancel ? "alpha-agent" : "alpha-side").click();
-        await take.release();
+        await channel.ready.release();
         await expect(title).toContainText("alpha");
-        await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
+        await expect(page.locator("[data-scene-handoff]")).toHaveCount(0);
         const inputs = page.getByRole("textbox", { name: "Terminal input" });
         await expect(cancel ? inputs.first() : inputs.last()).toBeFocused();
         await page.keyboard.press("a");
@@ -1291,12 +1278,11 @@ test.describe("桌面汇总账号下的电脑", () => {
     );
   }
 
-  test("跨槽目标首发后中继断线，原场景恢复焦点并丢弃目标排队的首键", async ({ page }) => {
+  test("等远程第一屏时中继断线，原场景保留焦点并丢弃等待期间的按键", async ({ page }) => {
     test.skip(!hc, "需要隔离 core");
     test.setTimeout(90_000);
-    const take = await installScreenTakeGate(page);
     const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
-    await coldScene(page);
+    const channel = await installChannelGate(page);
     await openBrowser(page, localRoot, local.socket, service.origin);
     const target = page.locator('[data-slot="inbox-row"]').filter({ hasText: "beta-agent" });
     await expect(target).toBeVisible({ timeout: 30000 });
@@ -1306,16 +1292,16 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect.poll(() => keys(localRoot)).toBe("73");
     const url = page.url();
     const length = await page.evaluate(() => history.length);
-    await take.hold();
+    const gate = await holdRemoteLink(channel);
     await target.click();
-    await expect.poll(take.held).toBeGreaterThan(0);
+    await gate.wait();
     await page.keyboard.press("q");
     expect(await keys(remote.root)).toBe("");
     await companion?.stop();
     await expect(page.getByRole("alert").filter({ hasText: "Retry" })).toBeVisible({
       timeout: 20_000,
     });
-    await take.release();
+    await gate.release();
     await expect(page.getByRole("region", { name: "Tab bar" })).toContainText("alpha");
     await expect(source).toBeFocused();
     await expect(page).toHaveURL(url);

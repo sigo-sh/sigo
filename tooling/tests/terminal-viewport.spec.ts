@@ -411,7 +411,13 @@ test("备用屏恢复主屏的第一下回看留在查看端，不改变输入�
     const requests = async () =>
       Promise.all([localTakes(page), localTakes(otherPage)]).then(([a, b]) => [a.length, b.length]);
     const requestsBefore = await requests();
-    // Pause screen commits first: history range updates immediately with data, while React shortcut availability waits for the next frame.
+    // Pause viewer screen commits first: local VT screen, history range, and shortcut availability sync per frame from the parser worker's SAB.
+    // This places the first scrollback check right when the primary screen is restored (bytes arrived) before the viewer UI catches up.
+    const otherRange = () =>
+      otherPage
+        .getByRole("region", { name: "终端画面" })
+        .evaluate((element) => element.scrollHeight - element.clientHeight);
+    let reviewRange = 0;
     const resumeFrames = await page.evaluateHandle(() => {
       const request = window.requestAnimationFrame;
       const callbacks: FrameRequestCallback[] = [];
@@ -423,7 +429,9 @@ test("备用屏恢复主屏的第一下回看留在查看端，不改变输入�
     });
     try {
       await other.keyboard.insertText("b");
-      await expect.poll(historyRange).toBeGreaterThan(mainRange / 2);
+      await expect.poll(async () => (await probe()).keys).toBe("7662");
+      // 另一端（画面照常提交）已画出恢复的主屏历史：同一 core 的下行也已到了查看端的解析 worker。
+      await expect.poll(otherRange).toBeGreaterThan(mainRange / 2);
       await expect(input).toBeFocused();
       await input.evaluate((element) => {
         for (const type of ["keydown", "keyup"]) {
@@ -439,13 +447,15 @@ test("备用屏恢复主屏的第一下回看留在查看端，不改变输入�
           );
         }
       });
-      const initialRange = await historyRange();
+      reviewRange = await historyRange();
       await other.keyboard.insertText("n");
-      await expect.poll(historyRange).toBeGreaterThan(initialRange);
+      await expect.poll(async () => (await probe()).keys).toBe("76626e");
     } finally {
       await resumeFrames.evaluate((resume) => resume());
       await resumeFrames.dispose();
     }
+    // 画面恢复提交后：回看期间的新输出进了历史（范围变大），阅读位置留在回看里。
+    await expect.poll(historyRange).toBeGreaterThan(reviewRange);
     await expect
       .poll(async () => ({
         reviewing: await page.getByRole("button", { name: "Jump to latest" }).isVisible(),
