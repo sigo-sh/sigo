@@ -309,6 +309,11 @@
 .layout-divider[aria-disabled="true"]::after {
   opacity: 0;
 }
+/* Divider accent line on the canvas (SIGO-352): the stage paints the line next to the panes from this pseudo-element's computed box, color, and opacity,
+   so it moves on the same frame as the terminal content while dragging. Once the canvas shows chrome the DOM line stays styled but is not painted. */
+.workspace-stage[data-canvas-chrome] .layout-divider::after {
+  visibility: hidden;
+}
 /* Single canvas (SIGO-286): card and divider positions are computed by the layout engine and written onto elements (including outer margin);
    pane surfaces render onto one canvas in the main area, layered over cards (transparent outside panes, ignores pointer events). */
 .workspace-stage[data-canvas-stage] {

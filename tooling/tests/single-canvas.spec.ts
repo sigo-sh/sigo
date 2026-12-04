@@ -89,9 +89,9 @@ function findMarkers(image: Image, colors: readonly Rgb[]): (Box | undefined)[] 
 }
 
 /**
- * Which marker edge anchors the title offset. The hovered or dragged divider's accent line is DOM chrome above the canvas and trails it by a frame, so in the
- * first frame of each drag or resize step it still lies over the marker's left edge: those anchor on the right edge. Splitting narrows the pane until the
- * 12-cell marker wraps, moving its right edge: splits anchor on the left edge.
+ * Which marker edge anchors the title offset. Drag and resize anchor on the right edge, away from the divider accent line beside the marker's left edge
+ * (while it was DOM chrome it trailed the canvas by a frame and covered that edge, SIGO-352; inspectDividerLine checks the line itself). Splitting narrows
+ * the pane until the 12-cell marker wraps, moving its right edge: splits anchor on the left edge.
  */
 type Anchor = "left" | "right";
 
@@ -169,6 +169,50 @@ function inspectFrames(frames: readonly { png: Buffer }[], anchor: Anchor): Samp
     });
   });
   return { frames: images.length, positions: positions.size, stretched, torn };
+}
+
+interface LineSampling {
+  frames: number;
+  /** Frames showing the fully opaque accent line (fade frames blend and are not matched): guards against a run that never showed it. */
+  shown: number;
+  torn: { frame: number; reason: string }[];
+}
+
+/**
+ * Verify frame by frame while dragging the left/right divider (SIGO-352): the hovered divider's accent line keeps its settled-frame offset (+/- 1 px)
+ * from the right Pane's canvas marker, i.e. it moves on the same frame as the terminal content and never lands on it. The line is sampled on the right
+ * marker's middle row between the left marker's right edge and the right marker's right edge (a trailing line covers the right marker's left edge).
+ */
+function inspectDividerLine(frames: readonly { png: Buffer }[], accent: Rgb): LineSampling {
+  const colors = [PANES[0].color, PANES[1].color];
+  const images = frames.map(({ png }) => decodePng(png));
+  const line = (image: Image) => {
+    const [left, right] = findMarkers(image, colors);
+    if (!left || !right) return undefined;
+    const y = right.y + Math.floor(right.height / 2);
+    let first = Infinity;
+    let last = -1;
+    for (let x = left.x + left.width; x < Math.min(image.width, right.x + right.width); x++)
+      if (close(image.at(x, y), accent, 12)) {
+        first = Math.min(first, x);
+        last = x;
+      }
+    return last < 0 ? { right } : { right, center: (first + last) / 2 };
+  };
+  const settled = images.at(-1) && line(images.at(-1)!);
+  if (settled?.center === undefined) throw new Error("no divider accent line in the settled frame");
+  const reference = settled.center - settled.right.x;
+  const torn: LineSampling["torn"] = [];
+  let shown = 0;
+  images.forEach((image, frame) => {
+    const found = line(image);
+    if (found?.center === undefined) return;
+    shown += 1;
+    const drift = found.center - found.right.x - reference;
+    if (Math.abs(drift) > 1)
+      torn.push({ frame, reason: `accent line off the right marker by ${drift}` });
+  });
+  return { frames: images.length, shown, torn };
 }
 
 /** Frame-by-frame scene-switch counts: old-scene frames, new-scene frames, and intermediate frames (blank, mixed scenes, or partial markers). */
@@ -582,6 +626,75 @@ for (const backend of BACKENDS) {
         await page.mouse.up();
       });
       readings.drag = inspectFrames(dragFrames, "right");
+      const accent = await page
+        .getByRole("separator", { name: "Resize pane" })
+        .first()
+        .evaluate((element) => getComputedStyle(element, "::after").backgroundColor);
+      const [ar = -1, ag = -1, ab = -1] = accent.match(/\d+/g)?.map(Number) ?? [];
+      const dividerLine = inspectDividerLine(dragFrames, [ar, ag, ab]);
+      // Design parity (SIGO-352): the canvas copy of the hovered accent line matches the DOM line it replaces pixel for pixel. Shoot the divider gap
+      // (transparent on the canvas apart from the line) with the canvas line, then with the canvas hidden and the DOM line painted again.
+      const gap = await page
+        .getByRole("separator", { name: "Resize pane" })
+        .evaluateAll((handles) => {
+          const hovered = handles.find((handle) => handle.matches(":hover"));
+          const rect = hovered?.getBoundingClientRect();
+          return rect && { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+        });
+      if (!gap) throw new Error("no hovered divider after the drag");
+      const gapClip = {
+        x: Math.round(gap.x),
+        y: Math.round(gap.y + 40),
+        width: Math.round(gap.width),
+        height: Math.round(Math.min(200, gap.height - 80)),
+      };
+      const canvasLine = decodePng(
+        await page.screenshot({
+          clip: gapClip,
+          path: join(evidence, `divider-line-${variant}-canvas.png`),
+        }),
+      );
+      const showDomLine = (dom: boolean) =>
+        page.evaluate((dom) => {
+          const host = document.querySelector<HTMLElement>(".workspace-stage")!;
+          const surface = host.querySelector<HTMLElement>("canvas[data-terminal-surface]")!;
+          surface.style.visibility = dom ? "hidden" : "";
+          if (dom) delete host.dataset.canvasChrome;
+          else host.dataset.canvasChrome = "";
+        }, dom);
+      await showDomLine(true);
+      const domLine = decodePng(
+        await page.screenshot({
+          clip: gapClip,
+          path: join(evidence, `divider-line-${variant}-dom.png`),
+        }),
+      );
+      await showDomLine(false);
+      // Settle on the restored canvas before the next sampling (its first screencast frame repeats the last composited one).
+      await expect
+        .poll(async () =>
+          (
+            await markersOnScreen(
+              page,
+              PANES.map(({ color }) => color),
+            )
+          ).every(Boolean),
+        )
+        .toBe(true);
+      let lineDiffer = 0;
+      let lineInk = 0;
+      for (let y = 0; y < domLine.height; y++)
+        for (let x = 0; x < domLine.width; x++) {
+          const [a, b] = [domLine.at(x, y), canvasLine.at(x, y)];
+          if (close(a, [ar, ag, ab], 12)) lineInk += 1;
+          if (a.some((value, index) => Math.abs(value - (b[index] ?? 0)) > 8)) lineDiffer += 1;
+        }
+      console.log(
+        `SIGO-352 divider line canvas vs DOM (${variant})`,
+        JSON.stringify({ clip: gapClip, lineInk, lineDiffer }),
+      );
+      expect(lineInk, "the DOM accent line shows in the divider gap").toBeGreaterThan(0);
+      expect(lineDiffer, "canvas accent line pixels that differ from the DOM line").toBe(0);
 
       // Shrink the window.
       readings.resize = inspectFrames(
@@ -658,7 +771,15 @@ for (const backend of BACKENDS) {
       writeFileSync(
         join(evidence, `frames-${variant}.json`),
         JSON.stringify(
-          { backend, initialBackground, backgroundAfter, readings, switching, contexts },
+          {
+            backend,
+            initialBackground,
+            backgroundAfter,
+            readings,
+            dividerLine,
+            switching,
+            contexts,
+          },
           null,
           2,
         ),
@@ -680,6 +801,16 @@ for (const backend of BACKENDS) {
             ]),
           ),
         ),
+      );
+      console.log(
+        `SIGO-352 divider accent line per frame (${variant})`,
+        JSON.stringify({ ...dividerLine, torn: dividerLine.torn.length }),
+      );
+      // The accent line is painted on the canvas next to the panes (SIGO-352): while dragging it moves on the same frame as the terminal content in every
+      // sampled frame. With the line as DOM chrome above the canvas it trailed by a frame per step and covered the right Pane's content on that frame.
+      expect(dividerLine.shown, "accent line frames sampled while dragging").toBeGreaterThan(5);
+      expect(dividerLine.torn, "frames with the accent line off the canvas while dragging").toEqual(
+        [],
       );
       console.log(`SIGO-349 拆分新窗格区域变化（${variant}）`, JSON.stringify(splitChange));
       // Split (SIGO-349): existing markers never leave the canvas and never move, titles stay attached in every frame, and the capture spans the split.

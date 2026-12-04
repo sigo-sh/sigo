@@ -1,4 +1,4 @@
-// Pane title bars on the single canvas (SIGO-303, ADR-0028 "One canvas"), React-free.
+// Pane title bars and divider accent lines on the single canvas (SIGO-303, SIGO-352, ADR-0028 "One canvas"), React-free.
 // The canvas paints the title bar surface (card background over the title bar, bottom rule) and its static ink -- elements marked `data-chrome-paint`
 // (agent mark, title, subtitle, status glyph, captions, menu glyph). Once it does (`data-canvas-chrome` on the stage), the marked DOM ink turns
 // `opacity: 0` and the DOM title bar keeps layout, semantics, and interaction: buttons and the In progress ping are lifted above the canvas, so focus
@@ -464,6 +464,43 @@ export function snapshotChrome(header: HTMLElement, leaf: HTMLElement): ChromeSn
   };
 }
 
+/**
+ * Snapshot a split divider's accent line for the canvas (SIGO-352): the line the divider's `::after` paints on hover, drag, and keyboard focus.
+ * The DOM keeps the line's styling (tokens, state selectors, the opacity fade); the stage copies its computed box, color, and current opacity next
+ * to the panes, so while dragging the line moves on the same frame as the terminal content. The pseudo-element's own `visibility` is the DOM hiding
+ * switch (`data-canvas-chrome`) and is ignored. Undefined while the line is fully transparent or the divider is not laid out.
+ */
+export function snapshotDivider(divider: HTMLElement): ChromeSnapshot | undefined {
+  if (!divider.isConnected || getComputedStyle(divider).display === "none") return undefined;
+  const style = getComputedStyle(divider, "::after");
+  const alpha = length(style.opacity || "1");
+  const fill = paint(style.backgroundColor);
+  const width = length(style.width);
+  const height = length(style.height);
+  if (style.display === "none" || alpha <= 0 || !fill || width <= 0 || height <= 0)
+    return undefined;
+  return {
+    width,
+    height,
+    offsetX: length(style.left),
+    offsetY: length(style.top),
+    ops: [
+      {
+        kind: "box",
+        x: 0,
+        y: 0,
+        width,
+        height,
+        radius: cornerRadius(style.borderTopLeftRadius, width, height),
+        fill,
+        stroke: undefined,
+        strokeWidth: 0,
+        alpha,
+      },
+    ],
+  };
+}
+
 function trace(geometry: ShapeGeometry): Path2D {
   const path = new Path2D();
   switch (geometry.kind) {
@@ -592,10 +629,10 @@ function drawOp(context: CanvasRenderingContext2D, op: ChromeOp, dpr: number) {
 }
 
 /**
- * One pane's title bar image on the single canvas: repaints and re-uploads only when the snapshot, device pixel ratio, or sub-pixel
+ * One chrome image on the single canvas (a pane title bar or a divider accent line): repaints and re-uploads only when the snapshot, device pixel ratio, or sub-pixel
  * placement changed, so a static layout costs one DOM snapshot per relayout and nothing on the GPU.
  */
-export class PaneChromeImage {
+export class ChromeImage {
   readonly #image: SurfaceImage;
   readonly #canvas = document.createElement("canvas");
   #key = "";
@@ -605,7 +642,7 @@ export class PaneChromeImage {
   }
 
   /**
-   * Paint `snapshot` for a title bar whose top-left lands at `x, y` (CSS px on the surface); returns where to place the image.
+   * Paint `snapshot` for chrome whose top-left lands at `x, y` (CSS px on the surface); returns where to place the image.
    * The image is aligned to device pixels like pane clips, with the sub-pixel remainder kept inside the bitmap so ink sits where the DOM laid it out.
    */
   update(snapshot: ChromeSnapshot, x: number, y: number, dpr: number) {

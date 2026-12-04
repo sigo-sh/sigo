@@ -5,6 +5,8 @@
 //   (foreground input-holding terminals resize their PTY immediately).
 // - Pane title bars are drawn on the canvas too (SIGO-303, canvas-chrome.ts): the DOM card frame paints at least one frame after the canvas, so title bar ink
 //   left in the DOM trailed the terminal content while dragging; DOM title bars keep layout, semantics, and interaction only.
+// - Divider accent lines (hover, drag, keyboard focus) are drawn on the canvas for the same reason (SIGO-352): a DOM line trailed the panes by a frame
+//   while dragging and covered terminal content on that frame. The DOM divider keeps hit target, cursor, semantics, and the line's styling.
 // - Background-tab terminals do not resize on every relayout: once rows/cols stay unchanged for ~1 s, they are pre-sized to layout (pane-presize.ts, SIGO-299, ADR-0016
 //   amended 2026-12-03), isomorphic to herdr-app's fit_hidden_tabs.
 // - Relayout triggers: window resize events (at frame start, before layout), stage ResizeObserver (e.g. sidebar collapse), divider dragging (synchronously in pointermove),
@@ -19,7 +21,13 @@ import type {
 } from "@sigo/terminal-renderer/client";
 import type { TerminalGrid } from "@sigo/terminals/contract";
 
-import { CHROME_HEADER_SELECTOR, PaneChromeImage, snapshotChrome } from "./canvas-chrome.ts";
+import {
+  CHROME_HEADER_SELECTOR,
+  ChromeImage,
+  snapshotChrome,
+  snapshotDivider,
+  type ChromeSnapshot,
+} from "./canvas-chrome.ts";
 import {
   PaneInsetsMemory,
   paneChrome,
@@ -201,8 +209,10 @@ export class CanvasStage {
   readonly #panes = new TabTable<string, StagePane>();
   readonly #observer: ResizeObserver;
   readonly #insets = new PaneInsetsMemory();
-  /** Title bar images of panes in the presented tab (SIGO-303). */
-  readonly #chrome = new TabTable<string, PaneChromeImage>();
+  /** Chrome images in the presented tab: pane title bars (SIGO-303) and divider accent lines (SIGO-352), keyed `pane:<id>` and `divider:<key>`. */
+  readonly #chrome = new TabTable<string, ChromeImage>();
+  /** Pending animation frame following a divider accent line fade. */
+  #fadeFrame = 0;
   /** Per-leaf observers repainting title bar images when title bar content changes (title, status, captions). */
   readonly #watchers = new Map<HTMLElement, MutationObserver>();
   /** Theme switches restyle title bars without touching them. */
@@ -242,6 +252,7 @@ export class CanvasStage {
     });
     document.fonts?.addEventListener("loadingdone", this.#onFonts);
     element.addEventListener("transitionend", this.#onTransition);
+    element.addEventListener("transitionrun", this.#onTransitionRun);
   }
 
   get surface(): TerminalRendererSurface {
@@ -260,7 +271,30 @@ export class CanvasStage {
    */
   readonly #onTransition = (event: TransitionEvent) => {
     if (!PAINTED_TRANSITION.test(event.propertyName)) return;
-    if (event.target instanceof Element && nearHeader(event.target)) this.#repaintChrome();
+    if (event.target instanceof Element && (isDivider(event.target) || nearHeader(event.target)))
+      this.#repaintChrome();
+  };
+
+  /**
+   * A divider accent line started fading (hover, focus, drag start or end): follow it frame by frame until it settles, so the canvas copy fades like
+   * the DOM line it replaces. Geometry changes never animate; they repaint synchronously in relayout.
+   */
+  readonly #onTransitionRun = (event: TransitionEvent) => {
+    if (!PAINTED_TRANSITION.test(event.propertyName)) return;
+    if (event.target instanceof Element && isDivider(event.target) && !this.#fadeFrame)
+      this.#fadeFrame = requestAnimationFrame(this.#followFade);
+  };
+
+  readonly #followFade = () => {
+    this.#fadeFrame = 0;
+    this.#repaintChrome();
+    if (this.#disposed) return;
+    const fading = [...this.#dividers.values()].some((divider) =>
+      divider
+        .getAnimations({ subtree: true })
+        .some((animation) => animation.playState === "running"),
+    );
+    if (fading) this.#fadeFrame = requestAnimationFrame(this.#followFade);
   };
 
   setTab(key: TabKey, tab: StageTab): void {
@@ -574,12 +608,24 @@ export class CanvasStage {
   }
 
   /**
-   * Snapshot and paint the title bars of panes in the presented tab (reads layout, so card positions must already be written); disposes images of
-   * panes no longer presented and observers of leaves no longer on the stage. Returns the chrome placements for this frame.
+   * Snapshot and paint the title bars of panes and the accent lines of dividers in the presented tab (reads layout, so card and divider positions
+   * must already be written); disposes images no longer presented and observers of leaves no longer on the stage. Returns the chrome placements
+   * for this frame.
    */
   #paintChrome(dpr: number): SurfaceChrome[] {
     const chrome: SurfaceChrome[] = [];
-    const used = new Set<PaneChromeImage>();
+    const used = new Set<ChromeImage>();
+    const draw = (tab: TabKey, key: string, snapshot: ChromeSnapshot, rect: Rect) => {
+      let image = this.#chrome.get(tab, key);
+      if (!image) {
+        image = new ChromeImage(this.#surface);
+        this.#chrome.set(tab, key, image);
+      }
+      used.add(image);
+      chrome.push(
+        image.update(snapshot, rect.x + snapshot.offsetX, rect.y + snapshot.offsetY, dpr),
+      );
+    };
     for (const [key, tab] of this.#tabs) {
       const geometry = tab.geometry;
       if (!tab.presented || !geometry) continue;
@@ -588,16 +634,13 @@ export class CanvasStage {
         const header =
           leaf && !leaf.hidden && leaf.querySelector<HTMLElement>(CHROME_HEADER_SELECTOR);
         const snapshot = header && snapshotChrome(header, leaf);
-        if (!snapshot) continue;
-        let image = this.#chrome.get(key, pane);
-        if (!image) {
-          image = new PaneChromeImage(this.#surface);
-          this.#chrome.set(key, pane, image);
-        }
-        used.add(image);
-        chrome.push(
-          image.update(snapshot, rect.x + snapshot.offsetX, rect.y + snapshot.offsetY, dpr),
-        );
+        if (snapshot) draw(key, `pane:${pane}`, snapshot, rect);
+      }
+      for (const divider of geometry.dividers) {
+        const id = dividerKey(divider.splitId, divider.index);
+        const element = this.#dividers.get(key, id);
+        const snapshot = element && snapshotDivider(element);
+        if (snapshot) draw(key, `divider:${id}`, snapshot, divider.rect);
       }
     }
     for (const [tab, pane, image] of this.#chrome.entries()) {
@@ -650,8 +693,10 @@ export class CanvasStage {
     if (this.#disposed) return;
     this.#disposed = true;
     window.removeEventListener("resize", this.#onResize);
+    cancelAnimationFrame(this.#fadeFrame);
     document.fonts?.removeEventListener("loadingdone", this.#onFonts);
     this.#element.removeEventListener("transitionend", this.#onTransition);
+    this.#element.removeEventListener("transitionrun", this.#onTransitionRun);
     this.#observer.disconnect();
     this.#theme.disconnect();
     for (const observer of this.#watchers.values()) observer.disconnect();
@@ -672,6 +717,13 @@ export class CanvasStage {
 /** A mutation inside a title bar, or on an ancestor holding one (card focus restyles the title bar surface; a card remounted inside the leaf). */
 /** Transitioned properties a title bar snapshot paints (geometry transitions are followed by relayout, not by repaint). */
 const PAINTED_TRANSITION = /color|opacity|fill|stroke|shadow/;
+
+/** A split divider (its `::after` paints the accent line). */
+const DIVIDER_SELECTOR = ".layout-divider";
+
+function isDivider(element: Element): boolean {
+  return element.matches(DIVIDER_SELECTOR);
+}
 
 function touchesHeader(record: MutationRecord): boolean {
   const target = record.target instanceof Element ? record.target : record.target.parentElement;
