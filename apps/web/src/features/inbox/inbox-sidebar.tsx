@@ -52,7 +52,7 @@ function useReadOnOpen() {
 function elapsed(since: number | null, now: number) {
   if (since === null) return "";
   const minutes = Math.floor(Math.max(0, now - since) / 60_000);
-  if (minutes < 1) return "刚刚";
+  if (minutes < 1) return "just now";
   if (minutes < 60) return `${minutes}m`;
   if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}h`;
   return `${Math.floor(minutes / (24 * 60))}d`;
@@ -222,7 +222,7 @@ function GroupList({
               spaceNames={spaceNames}
             />
             {helpers.length > 0 && (
-              <div role="group" aria-label={`${entry.title} 的 helper`} className="flex flex-col">
+              <div role="group" aria-label={`Helpers for ${entry.title}`} className="flex flex-col">
                 {helpers.map((helper) => (
                   <HelperRow
                     key={entryKey(helper)}
@@ -272,7 +272,7 @@ function useNextAttention(
       available: !!next,
       ...(next
         ? { target: entryKey(next), targetLabel: next.title }
-        : { unavailableReason: "没有其他等你处理的终端" }),
+        : { unavailableReason: "No other terminals need you" }),
     },
   );
   useEffect(() => {
@@ -291,7 +291,7 @@ export function InboxBadge({ state }: { state: InboxState }) {
   if (count === 0) return null;
   return (
     <span
-      aria-label={`${count} 项等你处理`}
+      aria-label={count === 1 ? "1 item needs you" : `${count} items need you`}
       className="ml-0.5 h-4 min-w-4 rounded-capsule bg-status-attention px-1 text-center text-caption font-bold text-surface-canvas"
     >
       {count}
@@ -365,23 +365,23 @@ export function InboxPanel({
     <>
       {disconnected && (
         <p aria-live="polite" className="m-0 px-2 text-body-sm text-fg-subtle">
-          Inbox 暂时断开，正在重连…
+          Inbox disconnected, reconnecting…
         </p>
       )}
       {markFailed && (
         <p role="alert" className="m-0 px-2 text-body-sm text-danger">
-          没能记下标记，请重试。
+          Could not save mark. Please try again.
         </p>
       )}
       {!inbox && !disconnected && (
         <p aria-live="polite" className="m-0 px-2 text-body-sm text-fg-subtle">
-          正在读取 Inbox…
+          Loading Inbox…
         </p>
       )}
       {inbox?.fallback && <Fallback terminals={inbox.fallback} current={selected} />}
       {inbox && !inbox.fallback && sections.every(({ rows }) => rows.length === 0) && !later && (
         <p role="status" className="m-0 px-2 text-body-sm text-fg-subtle">
-          没有显示在 Space 里的 Agent。
+          No agents shown in Spaces.
         </p>
       )}
       {sections.map(
@@ -403,7 +403,7 @@ export function InboxPanel({
       {later && (
         <GroupList
           section={later}
-          label="稍后提醒"
+          label="Snoozed"
           open={!closed.has("snoozed")}
           onToggle={() => toggle("snoozed")}
           current={selected}
@@ -426,9 +426,10 @@ function Fallback({
 }) {
   const openTerminal = useInboxNavigation("terminal");
   return (
-    <section aria-label="降级说明" className="flex flex-col gap-1 px-2">
+    <section aria-label="Fallback notice" className="flex flex-col gap-1 px-2">
       <p className="m-0 text-label text-fg-muted">
-        这台电脑的终端还没有上报 agent 状态。可以直接打开下面的终端。
+        No terminals on this computer have reported agent status yet. You can open a terminal below
+        directly.
       </p>
       {terminals.map(({ reference, title }) => (
         <Link

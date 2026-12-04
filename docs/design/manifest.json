@@ -8,7 +8,7 @@
       "target": {
         "component": "packages/design-tokens/src/index.ts#COLOR_TOKENS"
       },
-      "fixture": "e2e:tooling/tests/terminal-appearance.spec.ts#四档配色：终端底和前景等于 token 调色板",
+      "fixture": "e2e:tooling/tests/terminal-appearance.spec.ts#four terminal color schemes: background and foreground match token palettes",
       "status": "partial",
       "deviations": []
     },
@@ -19,7 +19,7 @@
       "target": {
         "component": "packages/design-tokens/src/index.ts#COLOR_TOKENS"
       },
-      "fixture": "e2e:tooling/tests/terminal-appearance.spec.ts#四档配色：终端底和前景等于 token 调色板",
+      "fixture": "e2e:tooling/tests/terminal-appearance.spec.ts#four terminal color schemes: background and foreground match token palettes",
       "status": "partial",
       "deviations": []
     },
@@ -97,7 +97,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/desk-shell.tsx#DeskShell"
       },
-      "fixture": "e2e:tooling/tests/desktop.spec.ts#桌面离线发现 core，操作布局和终端，关窗后找回同一程序 @desktop",
+      "fixture": "e2e:tooling/tests/desktop.spec.ts#desktop discovers local core offline, edits layout and terminal, and restores same program after reopen @desktop",
       "status": "partial",
       "deviations": [
         {
@@ -197,7 +197,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/desk-shell.tsx#DeskShell"
       },
-      "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#本机工作台地址是 /computers/<本机环境 id>，刷新回到同一个空间；前进后退不断连接、保留侧栏折叠； Inbox 定位窗格，⌘K 打开独立终端页；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回",
+      "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#local workbench uses /computers/<id>, reload keeps Space, history preserves connection and sidebar collapse, Inbox locates pane, Cmd+K opens standalone terminal, and invalid routes recover",
       "status": "partial",
       "deviations": [
         {
@@ -520,7 +520,7 @@
       "target": {
         "component": "apps/web/src/features/settings/settings-dialog.tsx#DeskSettingsNav"
       },
-      "fixture": "e2e:tooling/tests/desktop-appearance.spec.ts#外观页切到紧凑后侧栏行变矮，选浅色后去掉 dark，重开仍保留 @desktop",
+      "fixture": "e2e:tooling/tests/desktop-appearance.spec.ts#appearance settings switch density to compact and theme to light and persist across reopen @desktop",
       "status": "implemented",
       "deviations": [
         {
@@ -560,7 +560,7 @@
       "target": {
         "component": "apps/web/src/features/settings/settings-dialog.tsx#DeskSettingsNav"
       },
-      "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#本机工作台地址是 /computers/<本机环境 id>，刷新回到同一个空间；前进后退不断连接、保留侧栏折叠； Inbox 定位窗格，⌘K 打开独立终端页；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回",
+      "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#local workbench uses /computers/<id>, reload keeps Space, history preserves connection and sidebar collapse, Inbox locates pane, Cmd+K opens standalone terminal, and invalid routes recover",
       "status": "implemented",
       "deviations": [
         {
@@ -601,7 +601,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/workspace-layout.tsx#Workspace"
       },
-      "fixture": "e2e:tooling/tests/pane-chrome.spec.ts#本机页面：窗格标题栏显示状态、agent 名、core 行列，输入即接管，等你回复条与 Inbox 一致",
+      "fixture": "e2e:tooling/tests/pane-chrome.spec.ts#local workbench: pane header shows status, agent name, and core grid; typing takes control and waiting bar matches Inbox",
       "status": "partial",
       "deviations": [
         {
@@ -647,7 +647,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/workspace-layout.tsx#Workspace"
       },
-      "fixture": "e2e:tooling/tests/pane-chrome.spec.ts#本机页面：窗格标题栏显示状态、agent 名、core 行列，输入即接管，等你回复条与 Inbox 一致",
+      "fixture": "e2e:tooling/tests/pane-chrome.spec.ts#local workbench: pane header shows status, agent name, and core grid; typing takes control and waiting bar matches Inbox",
       "status": "partial",
       "deviations": [
         {
@@ -709,7 +709,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/workspace-layout.tsx#Workspace"
       },
-      "fixture": "e2e:tooling/tests/desktop-appearance.spec.ts#外观页切到紧凑后侧栏行变矮，选浅色后去掉 dark，重开仍保留 @desktop",
+      "fixture": "e2e:tooling/tests/desktop-appearance.spec.ts#appearance settings switch density to compact and theme to light and persist across reopen @desktop",
       "status": "partial",
       "deviations": [
         {
@@ -741,7 +741,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/workspace-layout.tsx#Workspace"
       },
-      "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#本机工作台地址是 /computers/<本机环境 id>，刷新回到同一个空间；前进后退不断连接、保留侧栏折叠； Inbox 定位窗格，⌘K 打开独立终端页；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回",
+      "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#local workbench uses /computers/<id>, reload keeps Space, history preserves connection and sidebar collapse, Inbox locates pane, Cmd+K opens standalone terminal, and invalid routes recover",
       "status": "partial",
       "deviations": [
         {
@@ -855,7 +855,7 @@
       "target": {
         "component": "apps/web/src/features/account/sign-in-page.tsx#LoginPage"
       },
-      "fixture": "e2e:tooling/tests/accounts.spec.ts#Web 用 GitHub 登录后看到空的「我的电脑」，刷新仍保持登录，退出后会话失效",
+      "fixture": "e2e:tooling/tests/accounts.spec.ts#Web signs in with GitHub to empty My computers, stays signed in on reload, and invalidates session on sign out",
       "status": "implemented",
       "deviations": [
         {
@@ -872,7 +872,7 @@
       "target": {
         "component": "apps/web/src/features/computers/my-computers-page.tsx#MyComputersPage"
       },
-      "fixture": "e2e:tooling/tests/accounts.spec.ts#Web 用 GitHub 登录后看到空的「我的电脑」，刷新仍保持登录，退出后会话失效",
+      "fixture": "e2e:tooling/tests/accounts.spec.ts#Web signs in with GitHub to empty My computers, stays signed in on reload, and invalidates session on sign out",
       "status": "implemented",
       "deviations": [
         {
@@ -889,7 +889,7 @@
       "target": {
         "component": "apps/web/src/features/desktop/desktop-welcome.tsx#DesktopWelcome"
       },
-      "fixture": "e2e:tooling/tests/desktop-core-lost.spec.ts#桌面首次启动显示引导，走完后再启动直接进工作台 @desktop",
+      "fixture": "e2e:tooling/tests/desktop-core-lost.spec.ts#desktop shows onboarding on first launch and opens workbench directly on next launch @desktop",
       "status": "implemented",
       "deviations": [
         {
@@ -928,7 +928,7 @@
       "target": {
         "component": "apps/web/src/features/devices/desktop-add-phone.tsx#AddPhoneDialog"
       },
-      "fixture": "e2e:tooling/tests/desktop-add-phone.spec.ts#桌面「添加手机」：扫码一步登录并信任（开着需批准也免核对码），对话框显示已连接，同一张码不能再用 @desktop",
+      "fixture": "e2e:tooling/tests/desktop-add-phone.spec.ts#desktop Add phone: scanning QR signs in and trusts in one step (bypassing approval code), shows connected, and prevents reuse @desktop",
       "status": "implemented",
       "deviations": [
         {
@@ -953,7 +953,7 @@
       "target": {
         "component": "apps/web/src/features/devices/desktop-devices.tsx#DesktopDevices"
       },
-      "fixture": "e2e:tooling/tests/desktop-devices.spec.ts#桌面「账号与设备」：账号与我的电脑、新设备已连接、批准与核对码、撤销、开关只写本地、退出登录 @desktop",
+      "fixture": "e2e:tooling/tests/desktop-devices.spec.ts#desktop Account and devices: account and computers, new device notice, approval with verification code, revoke, local-only toggle, sign out @desktop",
       "status": "implemented",
       "deviations": [
         {
@@ -983,7 +983,7 @@
       "target": {
         "component": "apps/web/src/features/devices/desktop-devices.tsx#DesktopDevices"
       },
-      "fixture": "e2e:tooling/tests/desktop-devices.spec.ts#桌面「账号与设备」：账号与我的电脑、新设备已连接、批准与核对码、撤销、开关只写本地、退出登录 @desktop",
+      "fixture": "e2e:tooling/tests/desktop-devices.spec.ts#desktop Account and devices: account and computers, new device notice, approval with verification code, revoke, local-only toggle, sign out @desktop",
       "status": "implemented",
       "deviations": [
         {
@@ -1013,7 +1013,7 @@
       "target": {
         "component": "apps/web/src/features/devices/desktop-devices.tsx#DesktopDevices"
       },
-      "fixture": "e2e:tooling/tests/new-device.spec.ts#「是我」收起提示；设备列表显示名称、类型、添加方式和最近活跃",
+      "fixture": "e2e:tooling/tests/new-device.spec.ts#That's me dismisses notice; device list shows name, type, added method, and last active",
       "status": "implemented",
       "deviations": [
         {
@@ -1038,7 +1038,7 @@
       "target": {
         "component": "apps/web/src/features/devices/desktop-devices.tsx#DesktopDevices"
       },
-      "fixture": "e2e:tooling/tests/new-device.spec.ts#「是我」收起提示；设备列表显示名称、类型、添加方式和最近活跃",
+      "fixture": "e2e:tooling/tests/new-device.spec.ts#That's me dismisses notice; device list shows name, type, added method, and last active",
       "status": "implemented",
       "deviations": [
         {
@@ -1060,7 +1060,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/command-palette.tsx#CommandPalette"
       },
-      "fixture": "e2e:tooling/tests/command-palette.spec.ts#桌面：用平台组合键打开命令面板并将焦点还给终端 @desktop",
+      "fixture": "e2e:tooling/tests/command-palette.spec.ts#desktop: opens command palette with platform shortcut and restores focus to terminal @desktop",
       "status": "implemented",
       "deviations": [
         {
@@ -1107,7 +1107,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/command-palette.tsx#CommandPalette"
       },
-      "fixture": "e2e:tooling/tests/command-palette.spec.ts#浏览器：从工具栏打开命令面板，搜索终端、Space 并执行动作",
+      "fixture": "e2e:tooling/tests/command-palette.spec.ts#browser: opens command palette from toolbar, searches terminals and Spaces, and runs actions",
       "status": "implemented",
       "deviations": [
         {
@@ -1149,7 +1149,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/new-terminal.tsx#NewTerminalDialog"
       },
-      "fixture": "e2e:tooling/tests/new-worktree.spec.ts#本机页面：新建终端时新建 worktree，终端开在新工作树里，侧栏不新增磁盘工作树行，钩子不执行；同名分支被拒",
+      "fixture": "e2e:tooling/tests/new-worktree.spec.ts#local workbench: creates worktree when opening terminal without adding disk worktree sidebar rows or running hooks, and rejects duplicate branch",
       "status": "implemented",
       "deviations": [
         {
@@ -1176,7 +1176,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/new-terminal.tsx#NewTerminalDialog"
       },
-      "fixture": "e2e:tooling/tests/new-worktree.spec.ts#本机页面：新建终端时新建 worktree，终端开在新工作树里，侧栏不新增磁盘工作树行，钩子不执行；同名分支被拒",
+      "fixture": "e2e:tooling/tests/new-worktree.spec.ts#local workbench: creates worktree when opening terminal without adding disk worktree sidebar rows or running hooks, and rejects duplicate branch",
       "status": "implemented",
       "deviations": [
         {
@@ -1205,7 +1205,7 @@
       "target": {
         "component": "apps/web/src/features/settings/desktop-appearance.tsx#DesktopAppearance"
       },
-      "fixture": "e2e:tooling/tests/desktop-appearance.spec.ts#外观页切到紧凑后侧栏行变矮，选浅色后去掉 dark，重开仍保留 @desktop",
+      "fixture": "e2e:tooling/tests/desktop-appearance.spec.ts#appearance settings switch density to compact and theme to light and persist across reopen @desktop",
       "status": "implemented",
       "deviations": [
         {
@@ -1264,7 +1264,7 @@
       "target": {
         "component": "apps/web/src/features/settings/desktop-appearance.tsx#DesktopAppearance"
       },
-      "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#本机工作台地址是 /computers/<本机环境 id>，刷新回到同一个空间；前进后退不断连接、保留侧栏折叠； Inbox 定位窗格，⌘K 打开独立终端页；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回",
+      "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#local workbench uses /computers/<id>, reload keeps Space, history preserves connection and sidebar collapse, Inbox locates pane, Cmd+K opens standalone terminal, and invalid routes recover",
       "status": "implemented",
       "deviations": [
         {
@@ -1323,7 +1323,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/pane-chrome.tsx#PaneExitBar"
       },
-      "fixture": "e2e:tooling/tests/pane-states.spec.ts#本机页面：程序以代码 1 退出后窗格写出代码，「重新运行」拉起新进程",
+      "fixture": "e2e:tooling/tests/pane-states.spec.ts#local workbench: pane shows exit code 1 after program exits and Rerun starts a new process",
       "status": "partial",
       "deviations": [
         {
@@ -1367,7 +1367,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/pane-chrome.tsx#PaneLostBar"
       },
-      "fixture": "e2e:tooling/tests/pane-states.spec.ts#本机页面：程序以代码 1 退出后窗格写出代码，「重新运行」拉起新进程",
+      "fixture": "e2e:tooling/tests/pane-states.spec.ts#local workbench: pane shows exit code 1 after program exits and Rerun starts a new process",
       "status": "partial",
       "deviations": [
         {
@@ -1436,7 +1436,7 @@
       "target": {
         "component": "apps/web/src/features/desktop/desktop-core-lost.tsx#DesktopCoreLost"
       },
-      "fixture": "e2e:tooling/tests/desktop-core-lost.spec.ts#桌面本机 core 断开：横幅盖在调暗的最后一帧上，倒计时重连，恢复后横幅消失 @desktop",
+      "fixture": "e2e:tooling/tests/desktop-core-lost.spec.ts#desktop local core disconnect: banner overlays dimmed last frame with reconnect countdown and clears on recovery @desktop",
       "status": "implemented",
       "deviations": [
         {
@@ -2234,7 +2234,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
       },
-      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#浏览器在当前终端搜索、循环并恢复输入焦点",
+      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#browser searches current terminal, wraps matches, and restores input focus",
       "status": "partial",
       "deviations": [
         {
@@ -2263,7 +2263,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
       },
-      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#桌面原生搜索快捷键只打开一次且恢复终端焦点 @desktop",
+      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#desktop native find shortcut opens search once and restores terminal focus @desktop",
       "status": "partial",
       "deviations": [
         {
@@ -2311,7 +2311,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
       },
-      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#本地 VT：1004 个匹配一次给全，首尾循环并把当前项滚进视口（本地历史）",
+      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#local VT: returns all 1004 matches, wraps around ends, and scrolls active match into view",
       "status": "partial",
       "deviations": [
         {
@@ -2335,7 +2335,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
       },
-      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#本地 VT：持续输出保持当前项，同步输出期间等画面跟上，清屏后按新画面重搜",
+      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#local VT: keeps active match during streaming output, waits during synchronized output, and re-searches after screen clear",
       "status": "partial",
       "deviations": [
         {
@@ -2383,7 +2383,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
       },
-      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#桌面原生搜索快捷键只打开一次且恢复终端焦点 @desktop",
+      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#desktop native find shortcut opens search once and restores terminal focus @desktop",
       "status": "partial",
       "deviations": [
         {

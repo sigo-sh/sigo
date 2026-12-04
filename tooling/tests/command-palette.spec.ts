@@ -126,7 +126,9 @@ async function searchPalette(page: Page, query: string) {
   return palette;
 }
 
-test("浏览器：从工具栏打开命令面板，搜索终端、Space 并执行动作", async ({ page }) => {
+test("browser: opens command palette from toolbar, searches terminals and Spaces, and runs actions", async ({
+  page,
+}) => {
   test.skip(!hc, "需要隔离的真实 hc");
   test.setTimeout(180_000);
   const root = mkdtempSync("/tmp/sigo-palette-web-");
@@ -529,7 +531,7 @@ async function expectModalAxe(page: Page, selector: string) {
   expect(violations).toEqual([]);
 }
 
-test("桌面：用平台组合键打开命令面板并将焦点还给终端 @desktop", async () => {
+test("desktop: opens command palette with platform shortcut and restores focus to terminal @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",

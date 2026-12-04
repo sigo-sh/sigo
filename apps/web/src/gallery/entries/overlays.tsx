@@ -135,10 +135,10 @@ import { GalleryState } from "../gallery-frame.tsx";
 
 function AlertDialogGallery() {
   return (
-    <GalleryState title="展开：带图标">
+    <GalleryState title="Open: with icon">
       <AlertDialog open>
         <AlertDialogTrigger asChild>
-          <Button variant="destructive">删除终端</Button>
+          <Button variant="destructive">End terminal</Button>
         </AlertDialogTrigger>
         <AlertDialogPortal>
           <AlertDialogOverlay />
@@ -148,12 +148,14 @@ function AlertDialogGallery() {
             <AlertDialogMedia>
               <TrashIcon aria-hidden="true" />
             </AlertDialogMedia>
-            <AlertDialogTitle>关闭这个终端？</AlertDialogTitle>
-            <AlertDialogDescription>终端里正在运行的程序会被结束。</AlertDialogDescription>
+            <AlertDialogTitle>End this terminal?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The program running in this terminal will be terminated.
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction variant="destructive">关闭</AlertDialogAction>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="destructive">End</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -163,16 +165,18 @@ function AlertDialogGallery() {
 
 function FlatAlertDialogGallery() {
   return (
-    <GalleryState title="展开：小号">
+    <GalleryState title="Open: small">
       <AlertDialog open>
         <FlatAlertDialogContent size="sm">
           <AlertDialogHeader>
-            <AlertDialogTitle>退出这台电脑？</AlertDialogTitle>
-            <AlertDialogDescription>再次连接需要重新确认设备。</AlertDialogDescription>
+            <AlertDialogTitle>Sign out of this computer?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You will need to confirm this device again when reconnecting.
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction>退出</AlertDialogAction>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction>Sign out</AlertDialogAction>
           </AlertDialogFooter>
         </FlatAlertDialogContent>
       </AlertDialog>
@@ -182,25 +186,25 @@ function FlatAlertDialogGallery() {
 
 function DialogGallery() {
   return (
-    <GalleryState title="展开：标题、正文、底栏">
+    <GalleryState title="Open: title, body, footer">
       <Dialog open>
         <DialogTrigger asChild>
-          <Button>重命名</Button>
+          <Button>Rename</Button>
         </DialogTrigger>
         <DialogPortal>
           <DialogOverlay />
         </DialogPortal>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>重命名终端</DialogTitle>
-            <DialogDescription>新名字会同步到所有设备。</DialogDescription>
+            <DialogTitle>Rename terminal</DialogTitle>
+            <DialogDescription>The new name syncs to all devices.</DialogDescription>
           </DialogHeader>
-          <p>当前名称：claude · sigo</p>
+          <p>Current name: claude · sigo</p>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">取消</Button>
+              <Button variant="outline">Cancel</Button>
             </DialogClose>
-            <Button variant="accent">保存</Button>
+            <Button variant="accent">Save</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -210,12 +214,14 @@ function DialogGallery() {
 
 function FlatDialogGallery() {
   return (
-    <GalleryState title="展开：小号">
+    <GalleryState title="Open: small">
       <Dialog open>
         <FlatDialogContent size="sm">
           <DialogHeader>
-            <DialogTitle>添加手机</DialogTitle>
-            <DialogDescription>用手机扫码登录同一个账号。</DialogDescription>
+            <DialogTitle>Add phone</DialogTitle>
+            <DialogDescription>
+              Scan with your phone to sign into the same account.
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter showCloseButton />
         </FlatDialogContent>
@@ -226,17 +232,17 @@ function FlatDialogGallery() {
 
 function CommandDialogGallery() {
   return (
-    <GalleryState title="展开">
-      <CommandDialog open title="命令面板" description="搜索命令">
-        <CommandInput placeholder="输入命令" />
+    <GalleryState title="Open">
+      <CommandDialog open title="Command palette" description="Search commands">
+        <CommandInput placeholder="Type a command" />
         <CommandList>
-          <CommandEmpty>没有匹配的命令</CommandEmpty>
-          <CommandGroup heading="终端">
+          <CommandEmpty>No matching commands</CommandEmpty>
+          <CommandGroup heading="Terminals">
             <CommandItem>
-              新建终端
+              New terminal
               <CommandShortcut>⌘T</CommandShortcut>
             </CommandItem>
-            <CommandItem>关闭终端</CommandItem>
+            <CommandItem>Close pane (keep running)</CommandItem>
           </CommandGroup>
         </CommandList>
       </CommandDialog>
@@ -246,23 +252,23 @@ function CommandDialogGallery() {
 
 function DrawerGallery() {
   return (
-    <GalleryState title="展开">
+    <GalleryState title="Open">
       <Drawer open>
         <DrawerTrigger asChild>
-          <Button>打开抽屉</Button>
+          <Button>Open drawer</Button>
         </DrawerTrigger>
         <DrawerPortal>
           <DrawerOverlay />
         </DrawerPortal>
         <DrawerContent>
           <DrawerHeader>
-            <DrawerTitle>快速回复</DrawerTitle>
-            <DrawerDescription>选一条回复发给 agent。</DrawerDescription>
+            <DrawerTitle>Quick reply</DrawerTitle>
+            <DrawerDescription>Choose a reply to send to the agent.</DrawerDescription>
           </DrawerHeader>
           <DrawerFooter>
-            <Button variant="accent">发送</Button>
+            <Button variant="accent">Send</Button>
             <DrawerClose asChild>
-              <Button variant="outline">取消</Button>
+              <Button variant="outline">Cancel</Button>
             </DrawerClose>
           </DrawerFooter>
         </DrawerContent>
@@ -273,22 +279,22 @@ function DrawerGallery() {
 
 function SheetGallery() {
   return (
-    <GalleryState title="展开：右侧">
+    <GalleryState title="Open: right side">
       <Sheet open>
         <SheetTrigger asChild>
-          <Button>打开面板</Button>
+          <Button>Open sheet</Button>
         </SheetTrigger>
         <SheetContent>
           <SheetHeader>
-            <SheetTitle>终端详情</SheetTitle>
+            <SheetTitle>Terminal details</SheetTitle>
             <SheetDescription>claude · sigo</SheetDescription>
           </SheetHeader>
           <SheetBody>
-            <p>运行于 MacBook Pro，等你处理。</p>
+            <p>Running on MacBook Pro, needs you.</p>
           </SheetBody>
           <SheetFooter>
             <SheetClose asChild>
-              <Button variant="outline">关闭</Button>
+              <Button variant="outline">Close</Button>
             </SheetClose>
           </SheetFooter>
         </SheetContent>
@@ -299,36 +305,36 @@ function SheetGallery() {
 
 function DropdownMenuGallery() {
   return (
-    <GalleryState title="展开：分组、勾选、单选、子菜单">
+    <GalleryState title="Open: groups, checkbox, radio, submenu">
       <DropdownMenu open modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline">窗格菜单</Button>
+          <Button variant="outline">Pane menu</Button>
         </DropdownMenuTrigger>
         <DropdownMenuPortal>
           <DropdownMenuContent align="start">
-            <DropdownMenuLabel>窗格</DropdownMenuLabel>
+            <DropdownMenuLabel>Pane</DropdownMenuLabel>
             <DropdownMenuGroup>
               <DropdownMenuItem>
-                向右拆分
+                Split right
                 <DropdownMenuShortcut>⌘D</DropdownMenuShortcut>
               </DropdownMenuItem>
-              <DropdownMenuItem disabled>向下拆分</DropdownMenuItem>
+              <DropdownMenuItem disabled>Split down</DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuCheckboxItem checked>显示标题栏</DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem checked>Show header</DropdownMenuCheckboxItem>
             <DropdownMenuRadioGroup value="13">
-              <DropdownMenuRadioItem value="13">字号 13</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="15">字号 15</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="13">Font size 13</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="15">Font size 15</DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
             <DropdownMenuSeparator />
             <DropdownMenuSub open>
-              <DropdownMenuSubTrigger>移到 Space</DropdownMenuSubTrigger>
+              <DropdownMenuSubTrigger>Move to Space</DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
                 <DropdownMenuItem>Sigo</DropdownMenuItem>
-                <DropdownMenuItem>中继</DropdownMenuItem>
+                <DropdownMenuItem>Relay</DropdownMenuItem>
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-            <DropdownMenuItem variant="destructive">关闭终端</DropdownMenuItem>
+            <DropdownMenuItem variant="destructive">End terminal</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenuPortal>
       </DropdownMenu>
@@ -338,15 +344,15 @@ function DropdownMenuGallery() {
 
 function FlatDropdownMenuGallery() {
   return (
-    <GalleryState title="展开">
+    <GalleryState title="Open">
       <DropdownMenu open modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline">扁平菜单</Button>
+          <Button variant="outline">Flat menu</Button>
         </DropdownMenuTrigger>
         <FlatDropdownMenuContent align="start">
-          <DropdownMenuLabel>排序</DropdownMenuLabel>
-          <DropdownMenuItem>按名称</DropdownMenuItem>
-          <DropdownMenuItem>按时间</DropdownMenuItem>
+          <DropdownMenuLabel>Sort</DropdownMenuLabel>
+          <DropdownMenuItem>By name</DropdownMenuItem>
+          <DropdownMenuItem>By time</DropdownMenuItem>
         </FlatDropdownMenuContent>
       </DropdownMenu>
     </GalleryState>
@@ -355,37 +361,37 @@ function FlatDropdownMenuGallery() {
 
 function ContextMenuGallery() {
   return (
-    <GalleryState title="右键展开">
+    <GalleryState title="Right-click to open">
       <ContextMenu modal={false}>
         <ContextMenuTrigger asChild>
           <div
             data-gallery-trigger
             className="grid h-24 w-60 place-items-center rounded-card border border-dashed border-line text-fg-muted"
           >
-            在这里右键
+            Right-click here
           </div>
         </ContextMenuTrigger>
         <ContextMenuPortal>
           <ContextMenuContent>
-            <ContextMenuLabel>终端</ContextMenuLabel>
+            <ContextMenuLabel>Terminal</ContextMenuLabel>
             <ContextMenuGroup>
               <ContextMenuItem>
-                复制
+                Copy
                 <ContextMenuShortcut>⌘C</ContextMenuShortcut>
               </ContextMenuItem>
-              <ContextMenuItem disabled>粘贴</ContextMenuItem>
+              <ContextMenuItem disabled>Paste</ContextMenuItem>
             </ContextMenuGroup>
             <ContextMenuSeparator />
-            <ContextMenuCheckboxItem checked>跟随输出</ContextMenuCheckboxItem>
+            <ContextMenuCheckboxItem checked>Follow output</ContextMenuCheckboxItem>
             <ContextMenuRadioGroup value="theme">
-              <ContextMenuRadioItem value="theme">配色跟随主题</ContextMenuRadioItem>
-              <ContextMenuRadioItem value="dark">始终深色</ContextMenuRadioItem>
+              <ContextMenuRadioItem value="theme">Follow theme</ContextMenuRadioItem>
+              <ContextMenuRadioItem value="dark">Always dark</ContextMenuRadioItem>
             </ContextMenuRadioGroup>
             <ContextMenuSeparator />
             <ContextMenuSub>
-              <ContextMenuSubTrigger>更多</ContextMenuSubTrigger>
+              <ContextMenuSubTrigger>More</ContextMenuSubTrigger>
               <ContextMenuSubContent>
-                <ContextMenuItem>清屏</ContextMenuItem>
+                <ContextMenuItem>Clear screen</ContextMenuItem>
               </ContextMenuSubContent>
             </ContextMenuSub>
           </ContextMenuContent>
@@ -397,19 +403,19 @@ function ContextMenuGallery() {
 
 function PopoverGallery() {
   return (
-    <GalleryState title="展开：标题、说明、箭头">
+    <GalleryState title="Open: title, description, arrow">
       <Popover open>
         <PopoverAnchor asChild>
           <span className="inline-block">
             <PopoverTrigger asChild>
-              <Button variant="outline">筛选</Button>
+              <Button variant="outline">Filter</Button>
             </PopoverTrigger>
           </span>
         </PopoverAnchor>
         <PopoverContent align="start">
           <PopoverHeader>
-            <PopoverTitle>筛选电脑</PopoverTitle>
-            <PopoverDescription>只显示在线的电脑。</PopoverDescription>
+            <PopoverTitle>Filter computers</PopoverTitle>
+            <PopoverDescription>Show online computers only.</PopoverDescription>
           </PopoverHeader>
           <PopoverArrow />
         </PopoverContent>
@@ -421,15 +427,15 @@ function PopoverGallery() {
 function PortalContainerGallery() {
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   return (
-    <GalleryState title="浮层挂到指定容器">
+    <GalleryState title="Mount overlay into a specific container">
       <div ref={setContainer} className="relative h-48 w-96 rounded-card border border-line p-3">
         <PortalContainerProvider container={container}>
           {container && (
             <Popover open>
               <PopoverTrigger asChild>
-                <Button variant="outline">容器内的浮层</Button>
+                <Button variant="outline">Overlay inside container</Button>
               </PopoverTrigger>
-              <PopoverContent align="start">挂在虚线框里</PopoverContent>
+              <PopoverContent align="start">Mounted inside the box</PopoverContent>
             </Popover>
           )}
         </PortalContainerProvider>
@@ -440,13 +446,13 @@ function PortalContainerGallery() {
 
 function HoverCardGallery() {
   return (
-    <GalleryState title="展开">
+    <GalleryState title="Open">
       <HoverCard open>
         <HoverCardTrigger asChild>
           <Button variant="link">MacBook Pro</Button>
         </HoverCardTrigger>
         <HoverCardContent align="start">
-          <p className="m-0">在线 · 4 个终端，其中 1 个等你处理。</p>
+          <p className="m-0">Online · 4 terminals, 1 needs you.</p>
         </HoverCardContent>
       </HoverCard>
     </GalleryState>
@@ -456,22 +462,22 @@ function HoverCardGallery() {
 function TooltipGallery() {
   return (
     <TooltipProvider>
-      <GalleryState title="默认配色">
+      <GalleryState title="Default color">
         <Tooltip open>
           <TooltipTrigger asChild>
-            <Button variant="outline">新建终端</Button>
+            <Button variant="outline">New terminal</Button>
           </TooltipTrigger>
           <TooltipContent side="bottom">
-            <TooltipTitle>新建终端</TooltipTitle>
-            <TooltipDescription>在当前 Space 打开</TooltipDescription>
+            <TooltipTitle>New terminal</TooltipTitle>
+            <TooltipDescription>Open in the current Space</TooltipDescription>
           </TooltipContent>
         </Tooltip>
       </GalleryState>
       <div className="h-16" />
-      <GalleryState title="反色">
+      <GalleryState title="Inverted">
         <Tooltip open>
           <TooltipTrigger asChild>
-            <Button variant="outline">拆分</Button>
+            <Button variant="outline">Split</Button>
           </TooltipTrigger>
           <TooltipContent side="right" color="inverted">
             ⌘D
@@ -484,17 +490,20 @@ function TooltipGallery() {
 
 function ToasterGallery() {
   useEffect(() => {
-    toast.success("已保存外观设置", { id: "success" });
-    toast.error("连接中继失败", { id: "error", description: "检查网络后重试。" });
-    toast.warning("电脑离线", { id: "warning" });
-    toast("新设备已连接", {
+    toast.success("Appearance saved", { id: "success" });
+    toast.error("Could not connect to relay", {
+      id: "error",
+      description: "Check your network and try again.",
+    });
+    toast.warning("Computer offline", { id: "warning" });
+    toast("New device connected", {
       id: "action",
-      action: { label: "查看", onClick: () => undefined },
-      cancel: { label: "忽略", onClick: () => undefined },
+      action: { label: "View", onClick: () => undefined },
+      cancel: { label: "Dismiss", onClick: () => undefined },
     });
   }, []);
   return (
-    <GalleryState title="success / error / warning / 带按钮">
+    <GalleryState title="success / error / warning / with actions">
       <Toaster duration={Number.POSITIVE_INFINITY} visibleToasts={4} />
     </GalleryState>
   );
@@ -502,29 +511,29 @@ function ToasterGallery() {
 
 function MenubarGallery() {
   return (
-    <GalleryState title="展开：文件菜单">
+    <GalleryState title="Open: File menu">
       <Menubar defaultValue="file">
         <MenubarMenu value="file">
-          <MenubarTrigger>文件</MenubarTrigger>
+          <MenubarTrigger>File</MenubarTrigger>
           <MenubarPortal>
             <MenubarContent>
-              <MenubarLabel>终端</MenubarLabel>
+              <MenubarLabel>Terminal</MenubarLabel>
               <MenubarGroup>
                 <MenubarItem>
-                  新建
+                  New
                   <MenubarShortcut>⌘T</MenubarShortcut>
                 </MenubarItem>
-                <MenubarItem disabled>另存</MenubarItem>
+                <MenubarItem disabled>Save as</MenubarItem>
               </MenubarGroup>
               <MenubarSeparator />
-              <MenubarCheckboxItem checked>自动保存</MenubarCheckboxItem>
+              <MenubarCheckboxItem checked>Auto-save</MenubarCheckboxItem>
               <MenubarRadioGroup value="a">
-                <MenubarRadioItem value="a">舒适</MenubarRadioItem>
-                <MenubarRadioItem value="b">紧凑</MenubarRadioItem>
+                <MenubarRadioItem value="a">Comfortable</MenubarRadioItem>
+                <MenubarRadioItem value="b">Compact</MenubarRadioItem>
               </MenubarRadioGroup>
               <MenubarSeparator />
               <MenubarSub>
-                <MenubarSubTrigger>最近打开</MenubarSubTrigger>
+                <MenubarSubTrigger>Open recent</MenubarSubTrigger>
                 <MenubarSubContent>
                   <MenubarItem>claude · sigo</MenubarItem>
                 </MenubarSubContent>
@@ -533,9 +542,9 @@ function MenubarGallery() {
           </MenubarPortal>
         </MenubarMenu>
         <MenubarMenu value="view">
-          <MenubarTrigger>视图</MenubarTrigger>
+          <MenubarTrigger>View</MenubarTrigger>
           <MenubarContent>
-            <MenubarItem>放大</MenubarItem>
+            <MenubarItem>Zoom</MenubarItem>
           </MenubarContent>
         </MenubarMenu>
       </Menubar>
@@ -545,25 +554,25 @@ function MenubarGallery() {
 
 function NavigationMenuGallery() {
   return (
-    <GalleryState title="展开：产品">
+    <GalleryState title="Open: Product">
       <NavigationMenu defaultValue="product">
         <NavigationMenuList>
           <NavigationMenuItem value="product">
-            <NavigationMenuTrigger>产品</NavigationMenuTrigger>
+            <NavigationMenuTrigger>Product</NavigationMenuTrigger>
             <NavigationMenuContent>
               <ul className="m-0 grid w-60 list-none gap-1 p-0">
                 <li>
-                  <NavigationMenuLink href="#desktop">桌面工作台</NavigationMenuLink>
+                  <NavigationMenuLink href="#desktop">Desktop workbench</NavigationMenuLink>
                 </li>
                 <li>
-                  <NavigationMenuLink href="#mobile">手机</NavigationMenuLink>
+                  <NavigationMenuLink href="#mobile">Mobile</NavigationMenuLink>
                 </li>
               </ul>
             </NavigationMenuContent>
           </NavigationMenuItem>
           <NavigationMenuItem value="docs">
             <NavigationMenuLink href="#docs" className={navigationMenuTriggerStyle()}>
-              文档
+              Docs
             </NavigationMenuLink>
           </NavigationMenuItem>
           <NavigationMenuIndicator />

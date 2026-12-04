@@ -143,7 +143,9 @@ for (const entry of ["Tab", "Tab 从小网格打开", "Spaces", "Inbox", "命令
         : entry === "Spaces"
           ? page.locator('[data-slot="space-row"][data-space-id="target"]')
           : entry === "Inbox"
-            ? page.getByRole("region", { name: "进行中" }).getByRole("link", { name: /real-vim/ })
+            ? page
+                .getByRole("region", { name: "In progress" })
+                .getByRole("link", { name: /real-vim/ })
             : palette.getByRole("option", { name: /real-vim/ });
       await target.click({ timeout: 8_000 });
       await expect(

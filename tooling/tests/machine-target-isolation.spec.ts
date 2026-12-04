@@ -171,12 +171,12 @@ test("隔离多目标场景：切断机器 A 只隔离自身，本机与机器 B
 
     await pageA.goto(local.href);
     await rowNamed(pageA, "机器A").click();
-    const paneA = pageA.getByRole("region", { name: "alpha-shell 终端" });
+    const paneA = pageA.getByRole("region", { name: "alpha-shell terminal" });
     await waitForScene(pageA, { until: "painted", target: paneA, read: screenA, text: "KEYS[" });
 
     await pageLocal.goto(local.href);
     await rowNamed(pageLocal, "本机工作区").click();
-    const paneLocal = pageLocal.getByRole("region", { name: "probe-host 终端" });
+    const paneLocal = pageLocal.getByRole("region", { name: "probe-host terminal" });
     await waitForScene(pageLocal, {
       until: "painted",
       target: paneLocal,
@@ -186,7 +186,7 @@ test("隔离多目标场景：切断机器 A 只隔离自身，本机与机器 B
 
     await pageB.goto(local.href);
     await rowNamed(pageB, "机器B").click();
-    const paneB = pageB.getByRole("region", { name: "beta-shell 终端" });
+    const paneB = pageB.getByRole("region", { name: "beta-shell terminal" });
     await waitForScene(pageB, { until: "painted", target: paneB, read: screenB, text: "KEYS[" });
 
     // 断线前先证明机器 A 输入通路正常。
@@ -377,7 +377,7 @@ test("同址/同名机器目标永久身份变化时标为 identity_mismatch，�
     await page.goto(local.href);
 
     await rowNamed(page, "机器A").click();
-    const paneA = page.getByRole("region", { name: "alpha-shell 终端" });
+    const paneA = page.getByRole("region", { name: "alpha-shell terminal" });
     await waitForScene(page, { until: "painted", target: paneA, read: screen, text: "KEYS[" });
 
     const viewportA = page.getByRole("region", { name: "Terminal screen" });
@@ -423,7 +423,7 @@ test("同址/同名机器目标永久身份变化时标为 identity_mismatch，�
       page.locator(
         '[data-slot="space-machine-status"][data-target="alpha"][data-state="identity_mismatch"]',
       ),
-    ).toContainText("identity changed", { timeout: 15_000 });
+    ).toContainText("Identity changed", { timeout: 15_000 });
     await expect(
       page.locator(
         '[data-slot="machine-disconnected"][data-target="alpha"][data-state="identity_mismatch"]',
@@ -443,7 +443,7 @@ test("同址/同名机器目标永久身份变化时标为 identity_mismatch，�
 
     // 切到正常的机器 B：完全不受影响，继续更新画面并接收探针输入。
     await rowNamed(page, "机器B").click();
-    const paneB = page.getByRole("region", { name: "beta-shell 终端" });
+    const paneB = page.getByRole("region", { name: "beta-shell terminal" });
     await waitForScene(page, { until: "painted", target: paneB, read: screen, text: "KEYS[" });
     expect(core.writeTargetOutput?.("beta/t1", "\r\nBETA_STILL_OK\r\n")).toBeGreaterThanOrEqual(1);
     await waitForScene(page, {

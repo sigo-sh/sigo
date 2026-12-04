@@ -19,7 +19,7 @@ const hc = process.env.SIGO_TEST_HC;
 // 桌面终端走数据通道（ADR-0028，SIGO-289）：画面在本地 VT 里重放，按键、粘贴、尺寸经直达 Companion 的端口。
 // 探针的 keys、grid、pid 断言与改造前相同。
 // 标题写成字面量：设计稿 manifest 的用例登记（design:check）按标题原文查找。
-test("桌面离线发现 core，操作布局和终端，关窗后找回同一程序 @desktop", async () => {
+test("desktop discovers local core offline, edits layout and terminal, and restores same program after reopen @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",

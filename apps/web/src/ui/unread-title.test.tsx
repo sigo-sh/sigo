@@ -4,26 +4,26 @@ import { describe, expect, test } from "vitest";
 import { UnreadTitle } from "./unread-title.tsx";
 
 describe("UnreadTitle", () => {
-  test("未读：加粗主色，标题外补读屏「未读」", () => {
-    const { container } = render(<UnreadTitle unread>修复登录</UnreadTitle>);
-    const title = screen.getByText("修复登录");
+  test("unread renders bold primary text with screen-reader Unread label", () => {
+    const { container } = render(<UnreadTitle unread>Fix sign-in</UnreadTitle>);
+    const title = screen.getByText("Fix sign-in");
 
     expect(title).toHaveClass("font-semibold", "text-fg");
     expect(title).not.toHaveClass("text-fg-muted");
-    expect(title).toHaveTextContent(/^修复登录$/);
-    const hint = screen.getByText("未读");
+    expect(title).toHaveTextContent(/^Fix sign-in$/);
+    const hint = screen.getByText("Unread");
     expect(hint).toHaveClass("sr-only");
-    expect(container).toHaveTextContent("修复登录未读");
+    expect(container).toHaveTextContent("Fix sign-inUnread");
   });
 
-  test("已读：常规字重次要色，没有「未读」", () => {
-    render(<UnreadTitle unread={false}>修复登录</UnreadTitle>);
+  test("read renders normal muted text without Unread label", () => {
+    render(<UnreadTitle unread={false}>Fix sign-in</UnreadTitle>);
 
-    expect(screen.getByText("修复登录")).toHaveClass("font-normal", "text-fg-muted");
-    expect(screen.queryByText("未读")).toBeNull();
+    expect(screen.getByText("Fix sign-in")).toHaveClass("font-normal", "text-fg-muted");
+    expect(screen.queryByText("Unread")).toBeNull();
   });
 
-  test("透传 data-slot，供壳层定位", () => {
+  test("forwards data-slot for shell selectors", () => {
     const { container } = render(
       <UnreadTitle unread data-slot="inbox-title">
         ask

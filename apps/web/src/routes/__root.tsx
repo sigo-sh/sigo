@@ -92,7 +92,7 @@ function RootLayout() {
         <ClientOnly>
           <Outlet />
           <DevHud />
-          <Toaster containerAriaLabel="通知" />
+          <Toaster containerAriaLabel="Notifications" />
         </ClientOnly>
       </MotionProvider>
     </QueryClientProvider>

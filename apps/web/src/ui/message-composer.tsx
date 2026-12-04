@@ -58,7 +58,7 @@ function MessageComposer({
       {onAttach && (
         <button
           type="button"
-          aria-label="添加附件"
+          aria-label="Add attachment"
           disabled={disabled}
           onClick={onAttach}
           className={ROUND_BUTTON}
@@ -81,7 +81,7 @@ function MessageComposer({
       {onVoice && (
         <button
           type="button"
-          aria-label="按住说话"
+          aria-label="Hold to speak"
           disabled={disabled}
           onClick={onVoice}
           className={ROUND_BUTTON}
@@ -91,7 +91,7 @@ function MessageComposer({
       )}
       <button
         type="button"
-        aria-label="发送"
+        aria-label="Send"
         disabled={disabled}
         onClick={send}
         className="grid size-9 flex-none cursor-pointer place-items-center rounded-capsule border-0 bg-fill-primary text-fg-on-primary transition-colors outline-none hover:bg-fill-primary/90 focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-popover disabled:cursor-not-allowed disabled:opacity-50"

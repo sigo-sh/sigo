@@ -52,38 +52,38 @@ const STATUSES = ["attention", "active", "done", "idle"] as const;
 function ButtonGallery() {
   return (
     <>
-      <GalleryState title="变体">
+      <GalleryState title="Variants">
         {BUTTON_VARIANTS.map((variant) => (
           <Button key={variant} variant={variant}>
             {variant}
           </Button>
         ))}
       </GalleryState>
-      <GalleryState title="尺寸">
+      <GalleryState title="Sizes">
         {BUTTON_SIZES.map((size) => (
           <Button key={size} size={size} leftIcon={<PlusIcon aria-hidden="true" />}>
-            新建终端
+            New terminal
           </Button>
         ))}
       </GalleryState>
-      <GalleryState title="仅图标">
+      <GalleryState title="Icon only">
         {BUTTON_SIZES.map((size) => (
-          <Button key={size} size={size} iconOnly aria-label="新建终端">
+          <Button key={size} size={size} iconOnly aria-label="New terminal">
             <PlusIcon aria-hidden="true" />
           </Button>
         ))}
       </GalleryState>
-      <GalleryState title="禁用与加载">
-        <Button disabled>禁用</Button>
+      <GalleryState title="Disabled and loading">
+        <Button disabled>Disabled</Button>
         <Button variant="accent" disabled>
-          禁用
+          Disabled
         </Button>
-        <Button loading>保存中</Button>
+        <Button loading>Saving</Button>
       </GalleryState>
-      <GalleryState title="扁平封装" code="FlatButton">
-        <FlatButton>扁平按钮</FlatButton>
+      <GalleryState title="Flat wrapper" code="FlatButton">
+        <FlatButton>Flat button</FlatButton>
         <FlatButton variant="outline" size="small">
-          扁平小号
+          Flat small
         </FlatButton>
       </GalleryState>
     </>
@@ -96,7 +96,7 @@ function BadgeGallery() {
   return (
     <>
       {(["default", "secondary", "outline"] as const).map((variant) => (
-        <GalleryState key={variant} title={`变体 ${variant}`}>
+        <GalleryState key={variant} title={`Variant ${variant}`}>
           {BADGE_COLORS.map((color) => (
             <Badge key={color} variant={variant} color={color}>
               {color}
@@ -104,16 +104,16 @@ function BadgeGallery() {
           ))}
         </GalleryState>
       ))}
-      <GalleryState title="尺寸">
-        <Badge size="sm">小</Badge>
-        <Badge size="md">中</Badge>
-        <Badge size="lg">大</Badge>
+      <GalleryState title="Sizes">
+        <Badge size="sm">Sm</Badge>
+        <Badge size="md">Md</Badge>
+        <Badge size="lg">Lg</Badge>
         <Badge color="accent" leftIcon={<TerminalIcon aria-hidden="true" />}>
-          带图标
+          With icon
         </Badge>
       </GalleryState>
-      <GalleryState title="扁平封装" code="FlatBadge">
-        <FlatBadge>扁平角标</FlatBadge>
+      <GalleryState title="Flat wrapper" code="FlatBadge">
+        <FlatBadge>Flat badge</FlatBadge>
       </GalleryState>
     </>
   );
@@ -122,22 +122,22 @@ function BadgeGallery() {
 function ButtonGroupGallery() {
   return (
     <>
-      <GalleryState title="水平">
+      <GalleryState title="Horizontal">
         <ButtonGroup>
-          <Button variant="outline">左</Button>
-          <Button variant="outline">中</Button>
-          <Button variant="outline">右</Button>
+          <Button variant="outline">Left</Button>
+          <Button variant="outline">Center</Button>
+          <Button variant="outline">Right</Button>
         </ButtonGroup>
         <ButtonGroup>
-          <ButtonGroupText>前缀</ButtonGroupText>
+          <ButtonGroupText>Prefix</ButtonGroupText>
           <ButtonGroupSeparator />
-          <Button variant="outline">动作</Button>
+          <Button variant="outline">Action</Button>
         </ButtonGroup>
       </GalleryState>
-      <GalleryState title="垂直">
+      <GalleryState title="Vertical">
         <ButtonGroup orientation="vertical">
-          <Button variant="outline">上</Button>
-          <Button variant="outline">下</Button>
+          <Button variant="outline">Top</Button>
+          <Button variant="outline">Bottom</Button>
         </ButtonGroup>
       </GalleryState>
     </>
@@ -148,25 +148,29 @@ function ToggleGallery() {
   return (
     <>
       {(["default", "outline", "text"] as const).map((variant) => (
-        <GalleryState key={variant} title={`变体 ${variant}`}>
-          <Toggle variant={variant} label="未选" iconInstance={<BoldIcon aria-hidden="true" />} />
+        <GalleryState key={variant} title={`Variant ${variant}`}>
+          <Toggle
+            variant={variant}
+            label="Unselected"
+            iconInstance={<BoldIcon aria-hidden="true" />}
+          />
           <Toggle
             variant={variant}
             defaultChecked
-            label="已选"
+            label="Selected"
             iconInstance={<ItalicIcon aria-hidden="true" />}
           />
-          <Toggle variant={variant} disabled label="禁用" />
+          <Toggle variant={variant} disabled label="Disabled" />
           <Toggle
             variant={variant}
-            aria-label="仅图标"
+            aria-label="Icon only"
             iconInstance={<UnderlineIcon aria-hidden="true" />}
           />
         </GalleryState>
       ))}
-      <GalleryState title="尺寸">
+      <GalleryState title="Sizes">
         {(["sm", "default", "lg"] as const).map((size) => (
-          <Toggle key={size} size={size} defaultChecked label={`尺寸 ${size}`} />
+          <Toggle key={size} size={size} defaultChecked label={`Size ${size}`} />
         ))}
       </GalleryState>
     </>
@@ -176,30 +180,30 @@ function ToggleGallery() {
 function ToggleGroupGallery() {
   return (
     <>
-      <GalleryState title="单选">
-        <ToggleGroup type="single" defaultValue="list" aria-label="视图">
-          <ToggleGroupItem value="list">列表</ToggleGroupItem>
-          <ToggleGroupItem value="grid">网格</ToggleGroupItem>
-          <ToggleGroupItem value="tree">树</ToggleGroupItem>
+      <GalleryState title="Single">
+        <ToggleGroup type="single" defaultValue="list" aria-label="View">
+          <ToggleGroupItem value="list">List</ToggleGroupItem>
+          <ToggleGroupItem value="grid">Grid</ToggleGroupItem>
+          <ToggleGroupItem value="tree">Tree</ToggleGroupItem>
         </ToggleGroup>
       </GalleryState>
-      <GalleryState title="多选 outline">
-        <ToggleGroup type="multiple" variant="outline" defaultValue={["b"]} aria-label="字形">
-          <ToggleGroupItem value="b" aria-label="加粗">
+      <GalleryState title="Multiple outline">
+        <ToggleGroup type="multiple" variant="outline" defaultValue={["b"]} aria-label="Text style">
+          <ToggleGroupItem value="b" aria-label="Bold">
             <BoldIcon aria-hidden="true" />
           </ToggleGroupItem>
-          <ToggleGroupItem value="i" aria-label="斜体">
+          <ToggleGroupItem value="i" aria-label="Italic">
             <ItalicIcon aria-hidden="true" />
           </ToggleGroupItem>
-          <ToggleGroupItem value="u" aria-label="下划线" disabled>
+          <ToggleGroupItem value="u" aria-label="Underline" disabled>
             <UnderlineIcon aria-hidden="true" />
           </ToggleGroupItem>
         </ToggleGroup>
       </GalleryState>
-      <GalleryState title="扁平封装" code="FlatToggleGroup">
-        <FlatToggleGroup type="single" variant="text" defaultValue="all" aria-label="筛选">
-          <ToggleGroupItem value="all">全部</ToggleGroupItem>
-          <ToggleGroupItem value="mine">我的</ToggleGroupItem>
+      <GalleryState title="Flat wrapper" code="FlatToggleGroup">
+        <FlatToggleGroup type="single" variant="text" defaultValue="all" aria-label="Filter">
+          <ToggleGroupItem value="all">All</ToggleGroupItem>
+          <ToggleGroupItem value="mine">Mine</ToggleGroupItem>
         </FlatToggleGroup>
       </GalleryState>
     </>
@@ -209,21 +213,21 @@ function ToggleGroupGallery() {
 function SegmentedToggleGroupGallery() {
   return (
     <>
-      <GalleryState title="尺寸" code="xs">
-        <SegmentedToggleGroup type="single" defaultValue="usd" aria-label="单位">
+      <GalleryState title="Size" code="xs">
+        <SegmentedToggleGroup type="single" defaultValue="usd" aria-label="Unit">
           <SegmentedToggleGroupItem value="usd">$</SegmentedToggleGroupItem>
           <SegmentedToggleGroupItem value="pct">%</SegmentedToggleGroupItem>
         </SegmentedToggleGroup>
       </GalleryState>
-      <GalleryState title="尺寸" code="sm">
+      <GalleryState title="Size" code="sm">
         <SegmentedToggleGroup
           type="single"
           segmentSize="sm"
           defaultValue="comfortable"
-          aria-label="密度"
+          aria-label="Density"
         >
-          <SegmentedToggleGroupItem value="comfortable">舒适</SegmentedToggleGroupItem>
-          <SegmentedToggleGroupItem value="compact">紧凑</SegmentedToggleGroupItem>
+          <SegmentedToggleGroupItem value="comfortable">Comfortable</SegmentedToggleGroupItem>
+          <SegmentedToggleGroupItem value="compact">Compact</SegmentedToggleGroupItem>
         </SegmentedToggleGroup>
       </GalleryState>
     </>
@@ -232,7 +236,7 @@ function SegmentedToggleGroupGallery() {
 
 function KbdGallery() {
   return (
-    <GalleryState title="单键与组合">
+    <GalleryState title="Single key and shortcut">
       <Kbd>⎋</Kbd>
       <KbdGroup>
         <Kbd>⌘</Kbd>
@@ -244,9 +248,9 @@ function KbdGallery() {
 
 function SpinnerGallery() {
   return (
-    <GalleryState title="默认与放大">
-      <Spinner label="加载中" />
-      <Spinner className="size-6" label="加载中" />
+    <GalleryState title="Default and large">
+      <Spinner label="Loading" />
+      <Spinner className="size-6" label="Loading" />
     </GalleryState>
   );
 }
@@ -254,7 +258,7 @@ function SpinnerGallery() {
 function StatusBadgeGallery() {
   return (
     <>
-      <GalleryState title="状态图形" code="glyph">
+      <GalleryState title="Status glyph" code="glyph">
         {STATUSES.map((status) => (
           <span key={status} className="flex items-center gap-1">
             <StatusDot status={status} />
@@ -262,11 +266,11 @@ function StatusBadgeGallery() {
           </span>
         ))}
       </GalleryState>
-      <GalleryState title="dot 与自定文案">
+      <GalleryState title="Dot and custom label">
         {STATUSES.map((status) => (
           <span key={status} className="flex items-center gap-1">
             <StatusDot status={status} variant="dot" />
-            <StatusLabel status={status}>{`状态 ${status}`}</StatusLabel>
+            <StatusLabel status={status}>{`Status ${status}`}</StatusLabel>
           </span>
         ))}
       </GalleryState>
@@ -277,12 +281,12 @@ function StatusBadgeGallery() {
 function SpaceTileGallery() {
   return (
     <>
-      <GalleryState title="四色">
+      <GalleryState title="Four tones">
         {([1, 2, 3, 4] as const).map((tone) => (
           <SpaceTile key={tone} name={`Space ${tone}`} tone={tone} />
         ))}
       </GalleryState>
-      <GalleryState title="按名字取色">
+      <GalleryState title="Tone by name">
         {GALLERY_SPACES.map((name) => (
           <span key={name} className="flex items-center gap-1.5">
             <SpaceTile name={name} />
@@ -296,16 +300,16 @@ function SpaceTileGallery() {
 
 function UnreadTitleGallery() {
   return (
-    <GalleryState title="未读与已读">
-      <UnreadTitle unread>claude · sigo 等你处理</UnreadTitle>
-      <UnreadTitle unread={false}>codex · 中继 已完成</UnreadTitle>
+    <GalleryState title="Unread and read">
+      <UnreadTitle unread>claude · sigo needs you</UnreadTitle>
+      <UnreadTitle unread={false}>codex · relay done</UnreadTitle>
     </GalleryState>
   );
 }
 
 function IconGallery() {
   return (
-    <GalleryState title="组件图标">
+    <GalleryState title="Component icon">
       <Icon icon={TerminalIcon} className="size-4" aria-hidden="true" />
       <Icon icon={TerminalIcon} className="size-6 text-accent" aria-hidden="true" />
     </GalleryState>
@@ -315,20 +319,20 @@ function IconGallery() {
 function AvatarGallery() {
   return (
     <>
-      <GalleryState title="尺寸与回退">
+      <GalleryState title="Sizes and fallback">
         {(["sm", "default", "lg"] as const).map((size) => (
           <Avatar key={size} size={size}>
-            <AvatarFallback>李</AvatarFallback>
+            <AvatarFallback>AL</AvatarFallback>
           </Avatar>
         ))}
         <Avatar>
-          <AvatarImage src={GALLERY_AVATAR_SRC} alt="头像" />
-          <AvatarFallback>图</AvatarFallback>
+          <AvatarImage src={GALLERY_AVATAR_SRC} alt="Avatar" />
+          <AvatarFallback>IM</AvatarFallback>
         </Avatar>
       </GalleryState>
-      <GalleryState title="角标与分组">
+      <GalleryState title="Badge and group">
         <Avatar>
-          <AvatarFallback>在</AvatarFallback>
+          <AvatarFallback>ON</AvatarFallback>
           <AvatarBadge />
         </Avatar>
         <AvatarGroup>
@@ -347,7 +351,7 @@ function AvatarGallery() {
 
 function SkeletonGallery() {
   return (
-    <GalleryState title="行与块">
+    <GalleryState title="Lines and block">
       <div className="flex w-80 flex-col gap-2">
         <Skeleton className="h-4 w-3/4" />
         <Skeleton className="h-4 w-1/2" />
@@ -362,7 +366,7 @@ function ProgressGallery() {
     <GalleryState title="0 / 40 / 100">
       {[0, 40, 100].map((value) => (
         <div key={value} className="w-60">
-          <Progress value={value} aria-label={`进度 ${value}`} />
+          <Progress value={value} aria-label={`Progress ${value}`} />
         </div>
       ))}
     </GalleryState>
@@ -372,17 +376,18 @@ function ProgressGallery() {
 function SeparatorGallery() {
   return (
     <>
-      <GalleryState title="水平">
+      <GalleryState title="Horizontal">
         <div className="w-80">
-          上方
+          Top
           <Separator className="my-2" />
-          下方
+          Bottom
         </div>
       </GalleryState>
-      <GalleryState title="垂直">
+      <GalleryState title="Vertical">
         <div className="flex h-6 items-center gap-2">
-          左
-          <Separator orientation="vertical" />右
+          Left
+          <Separator orientation="vertical" />
+          Right
         </div>
       </GalleryState>
     </>
@@ -391,10 +396,10 @@ function SeparatorGallery() {
 
 function LabelGallery() {
   return (
-    <GalleryState title="与输入关联">
+    <GalleryState title="Associated with input">
       <div className="flex items-center gap-2">
         <input id="gallery-label-input" type="checkbox" />
-        <Label htmlFor="gallery-label-input">接收通知</Label>
+        <Label htmlFor="gallery-label-input">Receive notifications</Label>
       </div>
     </GalleryState>
   );

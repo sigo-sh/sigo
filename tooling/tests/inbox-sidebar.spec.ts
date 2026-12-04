@@ -134,11 +134,13 @@ test("侧栏 Inbox 按四色分组、独立折叠、未读加粗、helper 嵌套
     await page.goto(local.href);
     const sidebar = page.getByRole("complementary", { name: "Sidebar" });
 
-    // 降级：还没有任何终端上报。目录页和终端页都列出可直接打开的终端（主区不再有终端表格）。
-    await expect(sidebar.getByText("这台电脑的终端还没有上报 agent 状态。")).toBeVisible({
+    // Fallback: no terminal has reported status yet.
+    await expect(
+      sidebar.getByText("No terminals on this computer have reported agent status yet."),
+    ).toBeVisible({
       timeout: 20_000,
     });
-    const fallback = sidebar.getByRole("region", { name: "降级说明" });
+    const fallback = sidebar.getByRole("region", { name: "Fallback notice" });
     for (const name of ["plain", "ask-a", "build"])
       await expect(fallback.getByRole("link", { name, exact: true })).toBeVisible();
     await fallback.getByRole("link", { name: "plain", exact: true }).click();
@@ -171,12 +173,14 @@ test("侧栏 Inbox 按四色分组、独立折叠、未读加粗、helper 嵌套
     expect(get(helper!).parent).toBe(build);
 
     await page.goto(local.href);
-    await expect(sidebar.getByText("这台电脑的终端还没有上报 agent 状态。")).toHaveCount(0, {
+    await expect(
+      sidebar.getByText("No terminals on this computer have reported agent status yet."),
+    ).toHaveCount(0, {
       timeout: 20_000,
     });
-    const attention = sidebar.getByRole("region", { name: "等你处理" });
-    const active = sidebar.getByRole("region", { name: "进行中" });
-    // 等你处理：组内进入当前状态较新的在前（hc get 的 status_ms）。
+    const attention = sidebar.getByRole("region", { name: "Needs you" });
+    const active = sidebar.getByRole("region", { name: "In progress" });
+    // Needs you: newer status_ms comes first.
     const order = [
       { name: "ask-a", address: askA },
       { name: "ask-b", address: askB },
@@ -184,26 +188,26 @@ test("侧栏 Inbox 按四色分组、独立折叠、未读加粗、helper 嵌套
     await expect(attention.locator("[data-slot=inbox-title]")).toHaveText(
       order.map(({ name }) => name),
     );
-    await expect(sidebar.getByLabel("2 项等你处理")).toHaveText("2");
-    // helper 挂在父条目下，不单独占行；进行中只有一行（标题来自 status.title）。
+    await expect(sidebar.getByLabel("2 items need you")).toHaveText("2");
+    // Helper nests under parent row; In progress has one top-level row.
     await expect(active.locator("[data-slot=inbox-row]")).toHaveCount(1);
     await expect(active.locator("[data-slot=inbox-row] [data-slot=inbox-title]")).toHaveText(
       "整理提交",
     );
-    const helpers = active.getByRole("group", { name: /的 helper$/ });
+    const helpers = active.getByRole("group", { name: /^Helpers for / });
     await expect(helpers.getByRole("link")).toHaveCount(1);
     await expect(helpers.locator("[data-slot=inbox-title]")).toHaveText("helper");
-    // 两组各自折叠，完成排在进行中前面。
-    const done = sidebar.getByRole("region", { name: "已完成" });
-    const idle = sidebar.getByRole("region", { name: "空闲" });
-    const doneToggle = done.getByRole("button", { name: "已完成 1" });
+    // Groups collapse independently; Done precedes In progress.
+    const done = sidebar.getByRole("region", { name: "Done" });
+    const idle = sidebar.getByRole("region", { name: "Idle" });
+    const doneToggle = done.getByRole("button", { name: "Done 1" });
     await expect(doneToggle).toHaveAttribute("aria-expanded", "true");
     await expect(
       sidebar
         .locator("section[aria-label]")
         .filter({ has: page.locator("[data-slot=inbox-row]") })
         .evaluateAll((groups) => groups.map((group) => group.getAttribute("aria-label"))),
-    ).resolves.toEqual(["等你处理", "已完成", "进行中", "空闲"]);
+    ).resolves.toEqual(["Needs you", "Done", "In progress", "Idle"]);
     await doneToggle.click();
     await expect(done.locator("[data-slot=inbox-title]")).toHaveCount(0);
     await expect(idle.locator("[data-slot=inbox-title]")).toHaveText(["resting"]);
@@ -300,12 +304,14 @@ test("外部客户端与 Sigo 通过 core 标签共享已完成轮次", async ({
     await local.signIn(page);
     await page.goto(local.href);
     const sidebar = page.getByRole("complementary", { name: "Sidebar" });
-    await expect(sidebar.getByText("这台电脑的终端还没有上报 agent 状态。")).toBeVisible();
+    await expect(
+      sidebar.getByText("No terminals on this computer have reported agent status yet."),
+    ).toBeVisible();
     await report(shipped, "w", "working");
     await report(shipped, "d", "done");
 
-    const done = sidebar.getByRole("region", { name: "已完成" });
-    const idle = sidebar.getByRole("region", { name: "空闲" });
+    const done = sidebar.getByRole("region", { name: "Done" });
+    const idle = sidebar.getByRole("region", { name: "Idle" });
     const shown = (region: Locator) => region.locator(`[data-inbox-entry*='"${shipped}"']`);
     await expect(shown(done)).toBeVisible();
     const firstTurn = get(shipped).turn;
@@ -385,15 +391,15 @@ test("Inbox 标记归环境：两个浏览器（各自的本机会话）看到�
       style(row(sidebar, address).locator("[data-slot=inbox-title]"), "fontWeight");
     const menu = async (address: string, name: string, item: string) => {
       await row(sidebarA, address).hover();
-      await sidebarA.getByRole("button", { name: `${name} 的更多操作` }).click();
+      await sidebarA.getByRole("button", { name: `More actions for ${name}` }).click();
       await page.getByRole("menuitem", { name: item }).click();
     };
     for (const address of [ask, later, quiet])
       await expect.poll(() => weight(sidebarB, address), { timeout: 20_000 }).toBe("600");
-    await expect(sidebarB.getByLabel("3 项等你处理")).toHaveText("3");
+    await expect(sidebarB.getByLabel("3 items need you")).toHaveText("3");
 
-    // 设备 A 从条目菜单标已读：设备 B 不刷新，条目变成已读样式（常规字重、次要色）。
-    await menu(ask, "ask", "标记已读");
+    // Device A marks read via menu; device B updates without reload.
+    await menu(ask, "ask", "Mark as read");
     await expect.poll(() => weight(sidebarB, ask), { timeout: 5000 }).toBe("400");
     expect(await style(row(sidebarB, ask).locator("[data-slot=inbox-title]"), "color")).toBe(
       await tokenColor(deviceB, "fg-muted"),
@@ -407,28 +413,28 @@ test("Inbox 标记归环境：两个浏览器（各自的本机会话）看到�
     expect(get(ask).turn).toBeGreaterThan(turn);
     await expect.poll(() => weight(sidebarB, ask), { timeout: 10_000 }).toBe("600");
 
-    // 1 小时后提醒（这里 8 秒）：条目从等你处理收进折叠行，到点后请求仍有效就回到未读。
-    await menu(later, "later", "1 小时后提醒");
-    const attentionB = sidebarB.getByRole("region", { name: "等你处理" });
+    // Remind in 1 hour (shortened to 8s here): moves into collapsed Snoozed group, returns unread when due.
+    await menu(later, "later", "Remind in 1 hour");
+    const attentionB = sidebarB.getByRole("region", { name: "Needs you" });
     await expect(row(attentionB, later)).toHaveCount(0, { timeout: 5000 });
-    await expect(sidebarB.getByRole("button", { name: "稍后提醒 1" })).toBeVisible();
-    await expect(sidebarB.getByLabel("2 项等你处理")).toHaveText("2");
+    await expect(sidebarB.getByRole("button", { name: "Snoozed 1" })).toBeVisible();
+    await expect(sidebarB.getByLabel("2 items need you")).toHaveText("2");
     await expect(row(attentionB, later)).toHaveCount(1, { timeout: 20_000 });
     expect(await weight(sidebarB, later)).toBe("600");
 
-    // 静音：条目留在 Inbox，标「已静音」，不计入角标。
-    await menu(quiet, "quiet", "静音这个终端");
-    await expect(row(sidebarB, quiet).getByText("已静音")).toHaveCount(1, { timeout: 5000 });
-    await expect(sidebarB.getByLabel("2 项等你处理")).toHaveText("2");
-    // 终端结束后静音失效：同名新终端照常计入，不带静音。
+    // Mute: stays in Inbox marked Muted, excluded from badge count.
+    await menu(quiet, "quiet", "Mute this terminal");
+    await expect(row(sidebarB, quiet).getByText("Muted")).toHaveCount(1, { timeout: 5000 });
+    await expect(sidebarB.getByLabel("2 items need you")).toHaveText("2");
+    // Mute clears when terminal ends; new terminal with same name counts normally.
     core("keys", quiet, "q", "enter");
     await expect(row(sidebarB, quiet)).toHaveCount(0, { timeout: 15_000 });
     const again = probe("quiet");
     await writeProbeSpaces(socket, ["ask", "later", "quiet"], [ask, later, again]);
     await report(again, "b", "blocked");
     await expect(row(sidebarB, again)).toHaveCount(1, { timeout: 15_000 });
-    await expect(row(sidebarB, again).getByText("已静音")).toHaveCount(0);
-    await expect(sidebarB.getByLabel("3 项等你处理")).toHaveText("3");
+    await expect(row(sidebarB, again).getByText("Muted")).toHaveCount(0);
+    await expect(sidebarB.getByLabel("3 items need you")).toHaveText("3");
     const db = new DatabaseSync(join(root, "state", "notifications.sqlite"), {
       readOnly: true,
       // Companion 的推送循环可能正在写：等锁释放，不当作失败。
@@ -479,18 +485,20 @@ test("桌面工作台的侧栏 Inbox 经本机 Companion 读 core，⌘J 打开�
     app = await launchDesktop(root);
     const page = await app.firstWindow({ timeout: 10_000 });
     const sidebar = page.getByRole("complementary", { name: "Sidebar" });
-    await expect(sidebar.getByText("这台电脑的终端还没有上报 agent 状态。")).toBeVisible({
+    await expect(
+      sidebar.getByText("No terminals on this computer have reported agent status yet."),
+    ).toBeVisible({
       timeout: 20_000,
     });
 
-    // 投影直连本机 core：上报后不刷新页面，条目经 Inbox 流增量出现。
+    // Projection connects directly to local core: entries appear incrementally via Inbox stream.
     await report(ask, "b", "blocked");
     await report(busy, "w", "working");
-    const attention = sidebar.getByRole("region", { name: "等你处理" });
+    const attention = sidebar.getByRole("region", { name: "Needs you" });
     await expect(attention.locator("[data-slot=inbox-title]")).toHaveText(["desk-ask"], {
       timeout: 15_000,
     });
-    const active = sidebar.getByRole("region", { name: "进行中" });
+    const active = sidebar.getByRole("region", { name: "In progress" });
     await expect(active.locator("[data-slot=inbox-title]")).toHaveText(["整理提交"]);
     expect(await style(attention.locator("[data-tone=attention]"), "color")).toBe(
       await tokenColor(page, "status-attention"),

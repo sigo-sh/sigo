@@ -38,7 +38,9 @@ async function checkSearchAxe(search: Locator) {
 /**
  * 搜索在解析 worker 里的 libghostty 完成（ADR-0028），接管经数据通道：以探针的 PTY 读数为准。
  */
-test("浏览器在当前终端搜索、循环并恢复输入焦点", async ({ page }) => {
+test("browser searches current terminal, wraps matches, and restores input focus", async ({
+  page,
+}) => {
   test.setTimeout(60_000);
   const root = mkdtempSync("/tmp/sigo-terminal-search-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
@@ -160,7 +162,7 @@ test("浏览器在当前终端搜索、循环并恢复输入焦点", async ({ pa
   }
 });
 
-test("桌面原生搜索快捷键只打开一次且恢复终端焦点 @desktop", async () => {
+test("desktop native find shortcut opens search once and restores terminal focus @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !process.env.SIGO_TEST_HC,
     "需要 Electron 图形会话和真实隔离 core",
@@ -218,7 +220,9 @@ test("桌面原生搜索快捷键只打开一次且恢复终端焦点 @desktop",
   }
 });
 
-test("本地 VT：1004 个匹配一次给全，首尾循环并把当前项滚进视口（本地历史）", async ({ page }) => {
+test("local VT: returns all 1004 matches, wraps around ends, and scrolls active match into view", async ({
+  page,
+}) => {
   test.setTimeout(60_000);
   const root = mkdtempSync("/tmp/sigo-local-search-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
@@ -288,7 +292,7 @@ test("本地 VT：1004 个匹配一次给全，首尾循环并把当前项滚进
   }
 });
 
-test("本地 VT：持续输出保持当前项，同步输出期间等画面跟上，清屏后按新画面重搜", async ({
+test("local VT: keeps active match during streaming output, waits during synchronized output, and re-searches after screen clear", async ({
   page,
 }) => {
   test.skip(!process.env.SIGO_TEST_HC, "需要真实隔离 core 的同步输出和清屏");

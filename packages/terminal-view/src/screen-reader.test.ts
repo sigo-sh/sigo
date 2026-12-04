@@ -14,8 +14,8 @@ afterEach(() => {
 });
 
 function listOf(host: HTMLElement): Element {
-  const list = host.querySelector('[role="list"][aria-label="终端输出"]');
-  if (!list) throw new Error("没有终端输出列表");
+  const list = host.querySelector('[role="list"][aria-label="Terminal output"]');
+  if (!list) throw new Error("Missing terminal output list");
   return list;
 }
 
@@ -149,7 +149,7 @@ describe("新输出播报", () => {
     await m.write(Array.from({ length: 200 }, (_, i) => `\r\nline ${i}`).join(""));
     await settle();
     expect(said).toHaveLength(1);
-    expect(said[0]).toMatch(/^新增 \d+ 行输出，最后一行：line 199$/u);
+    expect(said[0]).toMatch(/^\d+ new lines of output, last line: line 199$/u);
   });
 
   test("持续输出时节流：一秒多的连续输出只播报一两次", async () => {

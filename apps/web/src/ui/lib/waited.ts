@@ -12,11 +12,11 @@ export function relativeElapsed(since: number | null, now: number): RelativeElap
   return { kind: "hours", count: Math.floor(minutes / 60) };
 }
 
-/** 「等你回复 · N 分钟」里的时长；不到一分钟写「刚刚」，满一小时按小时。窗格等你回复条和请求卡片共用。 */
+/** Duration shown in "Waiting for reply · N min"; under one minute is "just now", >=1h uses hours. */
 export function waitedLabel(since: number | null, now: number): string {
   const span = relativeElapsed(since, now);
   if (!span) return "";
-  if (span.kind === "just-now") return "刚刚";
-  if (span.kind === "minutes") return `${span.count} 分钟`;
-  return `${span.count} 小时`;
+  if (span.kind === "just-now") return "just now";
+  if (span.kind === "minutes") return `${span.count} min`;
+  return `${span.count} hr`;
 }

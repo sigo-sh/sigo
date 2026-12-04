@@ -54,7 +54,7 @@ describe("焦点", () => {
     const { host, view } = mounted;
     view.dispose();
     expect(host.childElementCount).toBe(0);
-    expect(() => view.focus()).toThrow("终端视图已销毁");
+    expect(() => view.focus()).toThrow("Terminal view has been disposed");
   });
 });
 

@@ -37,7 +37,7 @@ export function DatePickerDayButton({
     <button
       ref={ref}
       type="button"
-      data-day={day.date.toLocaleDateString()}
+      data-day={day.date.toLocaleDateString("en-US")}
       className={cn(
         "relative z-10 flex size-10 cursor-pointer items-center justify-center rounded-capsule text-body font-normal text-fg transition-colors outline-none",
         isTodayOnly && "bg-fill-strong",

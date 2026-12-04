@@ -81,7 +81,7 @@ test("协议夹具 + 故障代理：事件流单独中断不断终端、missed �
     await page.goto(env.href);
 
     const pane = page.locator('[data-slot="pane-card"]');
-    const output = pane.getByRole("list", { name: "终端输出" });
+    const output = pane.getByRole("list", { name: "Terminal output" });
     await expect(pane).toHaveCount(1, { timeout: 20_000 });
     await expect(output).toContainText("KEYS[", { timeout: 20_000 });
 
@@ -278,7 +278,7 @@ test("桌面真实隔离 core：事件流驱动目录、稳态零周期性 termi
     await page.setViewportSize({ width: 1440, height: 900 });
 
     const pane = page.locator('[data-slot="pane-card"]');
-    const output = pane.getByRole("list", { name: "终端输出" });
+    const output = pane.getByRole("list", { name: "Terminal output" });
     await expect(pane).toHaveCount(1, { timeout: 20_000 });
     await expect(page.getByRole("button", { name: "事件推送测试" })).toBeVisible();
     await expect(output).toContainText("KEYS[", { timeout: 20_000 });

@@ -114,7 +114,7 @@ export function useTerminalNavigation(destination: "layout" | "terminal" = "layo
     let previous: { document: LayoutDocument | null; target: WindowSceneTarget } | undefined;
     function latestTarget(): WindowSceneTarget {
       const snapshot = cache.getQueryData(query.queryKey);
-      if (!snapshot) throw new Error("没能读取终端所在的 Space。");
+      if (!snapshot) throw new Error("Could not read the Space for this terminal.");
       // 投影未变时复用上次定位，准备期间不在每一帧遍历所有 Space。
       if (previous?.document === snapshot.value) return previous.target;
       const pane = locateTerminal(snapshot.value, address, current);
@@ -140,7 +140,7 @@ export function useTerminalNavigation(destination: "layout" | "terminal" = "layo
     async function retryTarget(signal: AbortSignal) {
       const access = await cache.fetchQuery(environmentQuery(client, workbench.host, "terminals"));
       signal.throwIfAborted();
-      if (access.kind !== "directory") throw new Error("目标电脑无法访问。");
+      if (access.kind !== "directory") throw new Error("Target computer is unreachable.");
       return resolveTarget(signal);
     }
     const target = cachedTarget();

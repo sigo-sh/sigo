@@ -156,7 +156,9 @@ async function checkExit(page: Page, core: Core, socket: string, first: string, 
   return { first, second, pids: [before.pid, after.pid] };
 }
 
-test("本机页面：程序以代码 1 退出后窗格写出代码，「重新运行」拉起新进程", async ({ page }) => {
+test("local workbench: pane shows exit code 1 after program exits and Rerun starts a new process", async ({
+  page,
+}) => {
   test.skip(!hc, "需要隔离的真实 hc");
   test.setTimeout(150_000);
   const root = mkdtempSync("/tmp/sigo-pane-exit-");

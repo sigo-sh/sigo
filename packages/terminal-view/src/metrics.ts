@@ -7,7 +7,7 @@ import type { CellMetrics } from "./pointer/paint.ts";
  */
 export function measureCell(fontFamily: string, fontSize: number): CellMetrics {
   const context = document.createElement("canvas").getContext("2d");
-  if (!context) throw new Error("量格子取不到 2d 上下文");
+  if (!context) throw new Error("Could not get 2D canvas context to measure cell");
   context.font = `${fontSize}px ${fontFamily}`;
   const probe = context.measureText("M");
   const ascent = probe.actualBoundingBoxAscent || fontSize * 0.8;

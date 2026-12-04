@@ -176,7 +176,7 @@ test("new device triggers local and Web notices; Not me, revoke terminates sessi
   expect(again.body).toEqual({ error: "device_revoked" });
 });
 
-test("「是我」收起提示；设备列表显示名称、类型、添加方式和最近活跃", async () => {
+test("That's me dismisses notice; device list shows name, type, added method, and last active", async () => {
   const tablet = await createDevice();
   expect((await joinAs(tablet, { name: "iPad Air", kind: "tablet" })).status).toBe(200);
   const notice = newDeviceNotice(trusted, "iPad Air");

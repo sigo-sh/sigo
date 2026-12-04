@@ -62,7 +62,7 @@ function PaneCard({
   const showChat = view === "chat" && chatAvailable && chat !== undefined;
   const exited = status === "exited";
   const muted = exited || offline;
-  const label = `${title} 终端${exited ? "，进程已退出" : ""}${offline ? "，电脑失联" : ""}`;
+  const label = `${title} terminal${exited ? ", process exited" : ""}${offline ? ", computer offline" : ""}`;
   return (
     // 先展开外来属性：作为右键菜单等触发器（asChild）时，自己的 data-slot 不被覆盖。
     <section

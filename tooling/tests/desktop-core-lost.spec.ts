@@ -130,7 +130,7 @@ async function opacity(page: Page, selector: string) {
     .evaluate((element) => getComputedStyle(element).opacity);
 }
 
-test("桌面本机 core 断开：横幅盖在调暗的最后一帧上，倒计时重连，恢复后横幅消失 @desktop", async () => {
+test("desktop local core disconnect: banner overlays dimmed last frame with reconnect countdown and clears on recovery @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
@@ -218,7 +218,7 @@ test("桌面本机 core 断开：横幅盖在调暗的最后一帧上，倒计�
   await page.screenshot({ path: evidence("desktop-core-recovered.png") });
 });
 
-test("桌面首次启动显示引导，走完后再启动直接进工作台 @desktop", async () => {
+test("desktop shows onboarding on first launch and opens workbench directly on next launch @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",

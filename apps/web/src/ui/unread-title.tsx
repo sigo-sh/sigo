@@ -23,7 +23,7 @@ function UnreadTitle({ unread, className, ...props }: UnreadTitleProps) {
         )}
         {...props}
       />
-      {unread && <span className="sr-only">未读</span>}
+      {unread && <span className="sr-only">Unread</span>}
     </>
   );
 }

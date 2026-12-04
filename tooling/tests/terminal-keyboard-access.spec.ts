@@ -170,7 +170,7 @@ for (const scenario of ["另一窗口先确认", "原校准区离开"] as const)
       await expect(homeTab).toHaveAttribute("aria-selected", "true");
       await waitForScene(page, {
         until: "interactive",
-        target: page.getByRole("region", { name: "keyboard-lock-home 终端", exact: true }),
+        target: page.getByRole("region", { name: "keyboard-lock-home terminal", exact: true }),
       });
       const terminalUrl = await openTerminalScene(
         page,

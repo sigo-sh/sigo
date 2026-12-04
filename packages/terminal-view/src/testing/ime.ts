@@ -10,7 +10,7 @@ export const isChromium: boolean = server.browser === "chromium";
 
 function focusedInput(): HTMLElement {
   const target = document.activeElement;
-  if (!(target instanceof HTMLElement)) throw new Error("没有聚焦的输入元素");
+  if (!(target instanceof HTMLElement)) throw new Error("No focused input element");
   return target;
 }
 
@@ -107,7 +107,7 @@ export interface Rect {
 /** 当前聚焦输入元素相对画面容器左上角的矩形（系统候选框锚定的元素），取整到像素（格子尺寸本身是整数）。 */
 export function focusedInputRect(mounted: Mounted): Rect {
   const screen = mounted.renderer.container;
-  if (!screen) throw new Error("视图没有画面容器");
+  if (!screen) throw new Error("View has no screen container");
   const origin = screen.getBoundingClientRect();
   const rect = focusedInput().getBoundingClientRect();
   return {

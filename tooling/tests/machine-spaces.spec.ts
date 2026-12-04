@@ -135,7 +135,7 @@ test("同一台 hc machine 经多条入口发现只留可用的那条；打开�
   await rowNamed(page, "远端").click();
   const tabBar = page.getByRole("region", { name: "Tab bar" });
   await expect(tabBar.getByRole("tab", { name: "远端标签" })).toBeVisible();
-  const pane = page.getByRole("region", { name: "远端 shell 终端" });
+  const pane = page.getByRole("region", { name: "远端 shell terminal" });
   // 目标终端字节真的进了画布，不只断言标题。
   await waitForScene(page, { until: "painted", target: pane, read: screen, text: "KEYS[" });
   // 机器观察流 `resize_notifications:false`：接管方改尺寸后，观察端靠轮询事实更新行列。
@@ -232,7 +232,7 @@ test("在线但没有 Space 的机器有可见入口，新建落在目标机", a
   await selected.click();
   await expect(selected).toHaveAttribute("aria-pressed", "true");
   await expect(
-    page.getByRole("region", { name: "selected-shell 终端", exact: true }),
+    page.getByRole("region", { name: "selected-shell terminal", exact: true }),
   ).toBeVisible();
   core.setMachineState?.("selected", "unreachable", Date.now());
   await expect(

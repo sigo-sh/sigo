@@ -3,7 +3,7 @@ import type { GalleryGroup } from "../entry.ts";
 import { GALLERY_CHAT_ENTRIES, GALLERY_REQUEST, GALLERY_REQUEST_OPTIONS } from "../fixtures.ts";
 import { GalleryState } from "../gallery-frame.tsx";
 
-// 对话视图（SIGO-142）：ChatThread 与 RequestCard 画板的 requestMode=keys / options，尺寸取画板预览。
+// Chat view (SIGO-142): ChatThread and RequestCard requestMode=keys / options, sized to board preview.
 
 const noop = () => undefined;
 
@@ -16,7 +16,7 @@ function ChatThreadGallery() {
   return (
     <>
       {REQUEST_MODES.map(({ mode, options }) => (
-        <GalleryState key={mode} title="桌面对话视图" code={`requestMode=${mode}`}>
+        <GalleryState key={mode} title="Desk chat view" code={`requestMode=${mode}`}>
           <div className="h-155 w-160 overflow-hidden rounded-card border border-line">
             <ChatThread
               entries={GALLERY_CHAT_ENTRIES}
@@ -28,7 +28,7 @@ function ChatThreadGallery() {
           </div>
         </GalleryState>
       ))}
-      <GalleryState title="没有请求时只有消息和输入框" code="request=undefined">
+      <GalleryState title="Messages and composer without request" code="request=undefined">
         <div className="h-100 w-160 overflow-hidden rounded-card border border-line">
           <ChatThread entries={GALLERY_CHAT_ENTRIES} onSend={noop} onKey={noop} onTerminal={noop} />
         </div>
@@ -41,13 +41,13 @@ function RequestCardGallery() {
   return (
     <>
       {REQUEST_MODES.map(({ mode, options }) => (
-        <GalleryState key={mode} title="桌面请求卡片" code={`requestMode=${mode}`}>
+        <GalleryState key={mode} title="Desk request card" code={`requestMode=${mode}`}>
           <div className="w-140 bg-surface-card p-3">
             <RequestCard {...GALLERY_REQUEST} options={options} onKey={noop} onTerminal={noop} />
           </div>
         </GalleryState>
       ))}
-      <GalleryState title="只剩这一个在等你、刚开始等" code="others=0">
+      <GalleryState title="Only request waiting, just started" code="others=0">
         <div className="w-140 bg-surface-card p-3">
           <RequestCard
             {...GALLERY_REQUEST}
@@ -62,31 +62,31 @@ function RequestCardGallery() {
   );
 }
 
-// 胶囊消息输入框（决策 0055）：Bot 对话底部，宽度取 DeskBotChat 主区正文最宽 680。
+// Capsule message composer (decision 0055): bottom of Bot chat, width matches DeskBotChat 680px column.
 function MessageComposerGallery() {
   return (
     <>
-      <GalleryState title="完整：附件、语音、发送" code="onAttach onVoice">
+      <GalleryState title="Full: attach, voice, send" code="onAttach onVoice">
         <div className="w-170 bg-surface-ground p-4">
           <MessageComposer
-            label="给 Iris 发消息"
-            placeholder="给 Iris 发消息"
+            label="Message Iris"
+            placeholder="Message Iris"
             onSend={noop}
             onAttach={noop}
             onVoice={noop}
           />
         </div>
       </GalleryState>
-      <GalleryState title="只有发送" code="onSend">
+      <GalleryState title="Send only" code="onSend">
         <div className="w-170 bg-surface-ground p-4">
-          <MessageComposer label="给 Iris 发消息" placeholder="给 Iris 发消息" onSend={noop} />
+          <MessageComposer label="Message Iris" placeholder="Message Iris" onSend={noop} />
         </div>
       </GalleryState>
-      <GalleryState title="禁用" code="disabled">
+      <GalleryState title="Disabled" code="disabled">
         <div className="w-170 bg-surface-ground p-4">
           <MessageComposer
-            label="给 Iris 发消息"
-            placeholder="Iris 已暂停"
+            label="Message Iris"
+            placeholder="Iris is paused"
             onSend={noop}
             onAttach={noop}
             onVoice={noop}

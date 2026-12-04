@@ -126,20 +126,22 @@ const noop = () => undefined;
 
 function AccordionGallery() {
   return (
-    <GalleryState title="一项展开、一项收起、一项禁用">
+    <GalleryState title="One open, one collapsed, one disabled">
       <GalleryBox wide>
         <Accordion type="single" defaultValue="a" collapsible>
           <AccordionItem value="a">
-            <AccordionTrigger>什么是 Space？</AccordionTrigger>
-            <AccordionContent>一组相关终端，通常对应一个仓库。</AccordionContent>
+            <AccordionTrigger>What is a Space?</AccordionTrigger>
+            <AccordionContent>
+              A group of related terminals, usually tied to one repository.
+            </AccordionContent>
           </AccordionItem>
           <AccordionItem value="b">
-            <AccordionTrigger>怎么添加手机？</AccordionTrigger>
-            <AccordionContent>在设置里扫码。</AccordionContent>
+            <AccordionTrigger>How do I add a phone?</AccordionTrigger>
+            <AccordionContent>Scan the QR code in Settings.</AccordionContent>
           </AccordionItem>
           <AccordionItem value="c" disabled>
-            <AccordionTrigger>暂不可用</AccordionTrigger>
-            <AccordionContent>禁用项。</AccordionContent>
+            <AccordionTrigger>Unavailable</AccordionTrigger>
+            <AccordionContent>Disabled item.</AccordionContent>
           </AccordionItem>
         </Accordion>
       </GalleryBox>
@@ -150,31 +152,33 @@ function AccordionGallery() {
 function AlertGallery() {
   return (
     <>
-      <GalleryState title="default 与 destructive">
+      <GalleryState title="default and destructive">
         <GalleryBox wide>
           <Alert>
             <InfoIcon aria-hidden="true" />
-            <AlertTitle>电脑已连接</AlertTitle>
-            <AlertDescription>可以从这台设备查看终端。</AlertDescription>
+            <AlertTitle>Computer connected</AlertTitle>
+            <AlertDescription>You can view terminals from this device.</AlertDescription>
           </Alert>
         </GalleryBox>
         <GalleryBox wide>
-          <Alert variant="destructive" onDismiss={noop} dismissLabel="关闭提示">
+          <Alert variant="destructive" onDismiss={noop} dismissLabel="Dismiss alert">
             <TriangleAlertIcon aria-hidden="true" />
-            <AlertTitle>连接中断</AlertTitle>
-            <AlertDescription>中继暂时不可达，正在重试。</AlertDescription>
+            <AlertTitle>Connection interrupted</AlertTitle>
+            <AlertDescription>Relay is temporarily unreachable. Retrying.</AlertDescription>
           </Alert>
         </GalleryBox>
       </GalleryState>
-      <GalleryState title="横幅">
+      <GalleryState title="Banner">
         <GalleryBox wide>
           <Alert variant="banner">
-            <AlertDescription>新版本可用，重启后生效。</AlertDescription>
+            <AlertDescription>
+              A new version is available and applies after restart.
+            </AlertDescription>
           </Alert>
         </GalleryBox>
         <GalleryBox wide>
           <Alert variant="destructive-banner">
-            <AlertDescription>这台电脑已离线。</AlertDescription>
+            <AlertDescription>This computer is offline.</AlertDescription>
           </Alert>
         </GalleryBox>
       </GalleryState>
@@ -184,7 +188,7 @@ function AlertGallery() {
 
 function AspectRatioGallery() {
   return (
-    <GalleryState title="16:9 与 1:1">
+    <GalleryState title="16:9 and 1:1">
       <div className="w-64">
         <AspectRatio ratio={16 / 9} className="rounded-card bg-fill-regular" />
       </div>
@@ -197,11 +201,11 @@ function AspectRatioGallery() {
 
 function AutoHeightGallery() {
   return (
-    <GalleryState title="包住多行内容">
+    <GalleryState title="Wraps multiline content">
       <GalleryBox>
         <AutoHeight className="rounded-card border border-line">
-          <p className="m-0">第一行说明</p>
-          <p className="m-0">第二行说明</p>
+          <p className="m-0">First line of text</p>
+          <p className="m-0">Second line of text</p>
         </AutoHeight>
       </GalleryBox>
     </GalleryState>
@@ -210,11 +214,11 @@ function AutoHeightGallery() {
 
 function BreadcrumbGallery() {
   return (
-    <GalleryState title="链接、省略、当前页">
+    <GalleryState title="Link, ellipsis, current page">
       <Breadcrumb>
         <BreadcrumbList>
           <BreadcrumbItem>
-            <BreadcrumbLink href="#home">首页</BreadcrumbLink>
+            <BreadcrumbLink href="#home">Home</BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
@@ -222,7 +226,7 @@ function BreadcrumbGallery() {
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbPage>账号与设备</BreadcrumbPage>
+            <BreadcrumbPage>Account and devices</BreadcrumbPage>
           </BreadcrumbItem>
         </BreadcrumbList>
       </Breadcrumb>
@@ -232,19 +236,19 @@ function BreadcrumbGallery() {
 
 function CardGallery() {
   return (
-    <GalleryState title="完整卡片">
+    <GalleryState title="Complete card">
       <GalleryBox>
         <Card>
           <CardHeader>
             <CardTitle>MacBook Pro</CardTitle>
-            <CardDescription>4 个终端 · 在线</CardDescription>
+            <CardDescription>4 terminals · Online</CardDescription>
             <CardAction>
-              <Badge color="green">在线</Badge>
+              <Badge color="green">Online</Badge>
             </CardAction>
           </CardHeader>
-          <CardContent>最近活动：claude · sigo 等你处理。</CardContent>
+          <CardContent>Recent activity: claude · sigo needs you.</CardContent>
           <CardFooter>
-            <Button variant="outline">打开</Button>
+            <Button variant="outline">Open</Button>
           </CardFooter>
         </Card>
       </GalleryBox>
@@ -254,11 +258,11 @@ function CardGallery() {
 
 function CarouselGallery() {
   return (
-    <GalleryState title="三页，停在第一页">
+    <GalleryState title="Three slides, starting on first">
       <div className="w-80 px-12">
         <Carousel>
           <CarouselContent>
-            {["第一页", "第二页", "第三页"].map((label) => (
+            {["Slide 1", "Slide 2", "Slide 3"].map((label) => (
               <CarouselItem key={label}>
                 <div className="grid h-32 place-items-center rounded-card bg-fill-regular">
                   {label}
@@ -278,15 +282,15 @@ function CollapsibleGallery() {
   return (
     <>
       {[true, false].map((open) => (
-        <GalleryState key={String(open)} title={open ? "展开" : "收起"}>
+        <GalleryState key={String(open)} title={open ? "Expanded" : "Collapsed"}>
           <GalleryBox>
             <Collapsible defaultOpen={open}>
               <CollapsibleTrigger asChild>
-                <Button variant="ghost">已完成（2）</Button>
+                <Button variant="ghost">Done (2)</Button>
               </CollapsibleTrigger>
               <CollapsibleContent>
                 <p className="m-0">zsh · herdr</p>
-                <p className="m-0">opencode · 文档</p>
+                <p className="m-0">opencode · docs</p>
               </CollapsibleContent>
             </Collapsible>
           </GalleryBox>
@@ -299,13 +303,13 @@ function CollapsibleGallery() {
 function CommandGallery() {
   return (
     <>
-      <GalleryState title="内联列表">
+      <GalleryState title="Inline list">
         <GalleryBox>
           <Command className="rounded-card border border-line">
-            <CommandInput placeholder="搜索终端" />
+            <CommandInput placeholder="Search terminals" />
             <CommandList>
-              <CommandEmpty>没有匹配的终端</CommandEmpty>
-              <CommandGroup heading="终端">
+              <CommandEmpty>No matching terminals</CommandEmpty>
+              <CommandGroup heading="Terminals">
                 {GALLERY_TERMINALS.map((terminal) => (
                   <CommandItem key={terminal.id}>
                     <TerminalIcon aria-hidden="true" />
@@ -314,10 +318,10 @@ function CommandGallery() {
                 ))}
               </CommandGroup>
               <CommandSeparator />
-              <CommandGroup heading="动作">
+              <CommandGroup heading="Actions">
                 <CommandItem>
                   <PlusIcon aria-hidden="true" />
-                  新建终端
+                  New terminal
                   <CommandShortcut>⌘T</CommandShortcut>
                 </CommandItem>
               </CommandGroup>
@@ -325,12 +329,12 @@ function CommandGallery() {
           </Command>
         </GalleryBox>
       </GalleryState>
-      <GalleryState title="无结果">
+      <GalleryState title="No results">
         <GalleryBox>
           <Command className="rounded-card border border-line">
-            <CommandInput placeholder="搜索终端" value="不存在" />
+            <CommandInput placeholder="Search terminals" value="nonexistent" />
             <CommandList>
-              <CommandEmpty>没有匹配的终端</CommandEmpty>
+              <CommandEmpty>No matching terminals</CommandEmpty>
             </CommandList>
           </Command>
         </GalleryBox>
@@ -348,10 +352,10 @@ function DirectionGallery() {
             <div dir={dir} className="w-80">
               <Tabs defaultValue="a">
                 <TabsList>
-                  <TabsTrigger value="a">第一</TabsTrigger>
-                  <TabsTrigger value="b">第二</TabsTrigger>
+                  <TabsTrigger value="a">First</TabsTrigger>
+                  <TabsTrigger value="b">Second</TabsTrigger>
                 </TabsList>
-                <TabsContent value="a">第一页内容</TabsContent>
+                <TabsContent value="a">First tab content</TabsContent>
               </Tabs>
             </div>
           </DirectionProvider>
@@ -363,18 +367,20 @@ function DirectionGallery() {
 
 function EmptyGallery() {
   return (
-    <GalleryState title="图标、标题、说明、动作">
+    <GalleryState title="Icon, title, description, action">
       <GalleryBox wide>
         <Empty>
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <MonitorIcon aria-hidden="true" />
             </EmptyMedia>
-            <EmptyTitle>还没有电脑</EmptyTitle>
-            <EmptyDescription>在电脑上运行 sigo login 挂到账号。</EmptyDescription>
+            <EmptyTitle>No computers yet</EmptyTitle>
+            <EmptyDescription>
+              Run sigo login on a computer to link it to your account.
+            </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button variant="accent">查看步骤</Button>
+            <Button variant="accent">View steps</Button>
           </EmptyContent>
         </Empty>
       </GalleryBox>
@@ -386,7 +392,7 @@ function ItemGallery() {
   return (
     <>
       {(["default", "outline", "muted"] as const).map((variant) => (
-        <GalleryState key={variant} title={`变体 ${variant}`}>
+        <GalleryState key={variant} title={`Variant ${variant}`}>
           <GalleryBox wide>
             <Item variant={variant}>
               <ItemMedia variant="icon">
@@ -394,26 +400,26 @@ function ItemGallery() {
               </ItemMedia>
               <ItemContent>
                 <ItemTitle>MacBook Pro</ItemTitle>
-                <ItemDescription>4 个终端 · 在线</ItemDescription>
+                <ItemDescription>4 terminals · Online</ItemDescription>
               </ItemContent>
               <ItemActions>
                 <Button variant="outline" size="small">
-                  打开
+                  Open
                 </Button>
               </ItemActions>
             </Item>
           </GalleryBox>
         </GalleryState>
       ))}
-      <GalleryState title="分组、页眉页脚、小号">
+      <GalleryState title="Group, header/footer, small">
         <GalleryBox wide>
           <ItemGroup>
             <Item size="sm" variant="outline" role="listitem">
-              <ItemHeader>手机</ItemHeader>
+              <ItemHeader>Phone</ItemHeader>
               <ItemContent>
                 <ItemTitle>iPhone</ItemTitle>
               </ItemContent>
-              <ItemFooter>3 分钟前</ItemFooter>
+              <ItemFooter>3 min ago</ItemFooter>
             </Item>
           </ItemGroup>
           <ItemSeparator />
@@ -434,10 +440,10 @@ function PaginationGallery() {
   const [page, setPage] = useState(5);
   return (
     <>
-      <GalleryState title="组合件">
+      <GalleryState title="Composed">
         <Pagination total={12} current={page} onPageChange={setPage} />
       </GalleryState>
-      <GalleryState title="原件拼装">
+      <GalleryState title="Primitives">
         <PaginationRoot>
           <PaginationContent>
             <PaginationItem>
@@ -482,7 +488,7 @@ function PaneCardGallery() {
                   meta="claude · sigo-13 · feat/sigo-13"
                   view="terminal"
                   menu={
-                    <Button size="small" variant="ghost" iconOnly aria-label="窗格菜单">
+                    <Button size="small" variant="ghost" iconOnly aria-label="Pane menu">
                       <PlusIcon aria-hidden="true" />
                     </Button>
                   }
@@ -494,7 +500,7 @@ function PaneCardGallery() {
           </div>
         </GalleryState>
       ))}
-      <GalleryState title="失联">
+      <GalleryState title="Offline">
         <div className="flex gap-1.5 bg-surface-ground p-1.5">
           <div className="flex h-36 w-80">
             <PaneCard
@@ -502,7 +508,7 @@ function PaneCardGallery() {
               status="idle"
               focused={false}
               offline
-              title="东京部署日志"
+              title="Tokyo deploy logs"
               meta="vps-tokyo"
             >
               <code>$ tail -f deploy.log</code>
@@ -514,7 +520,7 @@ function PaneCardGallery() {
   );
 }
 
-/** PaneCard 对话视图（SIGO-142）：受控 `view` 换主体（切换在窗格菜单里）；对话里请求卡片取代等你回复条。 */
+/** PaneCard chat view (SIGO-142): controlled `view` swaps body; request card replaces the waiting bar. */
 function PaneCardChatDemo({
   initial,
   chatAvailable,
@@ -531,7 +537,7 @@ function PaneCardChatDemo({
         className="flex-1"
         status="attention"
         focused
-        title="SIGO-13 收尾"
+        title="SIGO-13 wrap-up"
         meta="claude · sigo-13 · feat/sigo-13"
         view={view}
         chatAvailable={chatAvailable}
@@ -555,16 +561,22 @@ function PaneCardChatDemo({
 function PaneCardChatGallery() {
   return (
     <>
-      <GalleryState title="普通终端：对话置灰写原因" code="view=terminal chatAvailable=false">
+      <GalleryState
+        title="Plain terminal: chat unavailable"
+        code="view=terminal chatAvailable=false"
+      >
         <PaneCardChatDemo initial="terminal" chatAvailable={false} />
       </GalleryState>
-      <GalleryState title="agent 终端：可切到对话" code="view=terminal chatAvailable=true">
+      <GalleryState
+        title="Agent terminal: can switch to chat"
+        code="view=terminal chatAvailable=true"
+      >
         <PaneCardChatDemo initial="terminal" chatAvailable />
       </GalleryState>
-      <GalleryState title="对话视图" code="view=chat requestMode=keys">
+      <GalleryState title="Chat view" code="view=chat requestMode=keys">
         <PaneCardChatDemo initial="chat" chatAvailable />
       </GalleryState>
-      <GalleryState title="对话视图" code="view=chat requestMode=options">
+      <GalleryState title="Chat view" code="view=chat requestMode=options">
         <PaneCardChatDemo initial="chat" chatAvailable options={GALLERY_REQUEST_OPTIONS} />
       </GalleryState>
     </>
@@ -573,21 +585,21 @@ function PaneCardChatGallery() {
 
 function ResizableGallery() {
   return (
-    <GalleryState title="水平与垂直">
+    <GalleryState title="Horizontal and vertical">
       <div className="h-40 w-96 rounded-card border border-line">
         <ResizablePanelGroup orientation="horizontal">
           <ResizablePanel defaultSize="40%">
-            <div className="p-3">左</div>
+            <div className="p-3">Left</div>
           </ResizablePanel>
           <ResizableHandle withHandle />
           <ResizablePanel defaultSize="60%">
             <ResizablePanelGroup orientation="vertical">
               <ResizablePanel defaultSize="50%">
-                <div className="p-3">右上</div>
+                <div className="p-3">Top right</div>
               </ResizablePanel>
               <ResizableHandle />
               <ResizablePanel defaultSize="50%">
-                <div className="p-3">右下</div>
+                <div className="p-3">Bottom right</div>
               </ResizablePanel>
             </ResizablePanelGroup>
           </ResizablePanel>
@@ -599,11 +611,11 @@ function ResizableGallery() {
 
 function ScrollAreaGallery() {
   return (
-    <GalleryState title="纵向与横向">
+    <GalleryState title="Vertical and horizontal">
       <ScrollArea className="h-32 w-60 rounded-card border border-line">
         <div className="p-3">
           {Array.from({ length: 12 }, (_, index) => (
-            <p key={index} className="m-0">{`第 ${index + 1} 行`}</p>
+            <p key={index} className="m-0">{`Line ${index + 1}`}</p>
           ))}
         </div>
       </ScrollArea>
@@ -622,18 +634,18 @@ function ScrollAreaGallery() {
 function SidebarGallery() {
   return (
     <>
-      <GalleryState title="不折叠侧栏 + 内容区">
+      <GalleryState title="Fixed sidebar + content area">
         <div className="h-96 w-full overflow-hidden rounded-card border border-line">
           <SidebarProvider className="min-h-0">
             <Sidebar collapsible="none">
               <SidebarHeader>
-                <SidebarInput placeholder="搜索" aria-label="搜索终端" />
+                <SidebarInput placeholder="Search" aria-label="Search terminals" />
               </SidebarHeader>
               <SidebarSeparator />
               <SidebarContent>
                 <SidebarGroup>
                   <SidebarGroupLabel>Spaces</SidebarGroupLabel>
-                  <SidebarGroupAction aria-label="新建 Space">
+                  <SidebarGroupAction aria-label="New Space">
                     <PlusIcon aria-hidden="true" />
                   </SidebarGroupAction>
                   <SidebarGroupContent>
@@ -652,13 +664,13 @@ function SidebarGallery() {
                           <StatusDot status="attention" />
                           <span>claude · sigo</span>
                         </SidebarMenuButton>
-                        <SidebarMenuAction aria-label="更多">
+                        <SidebarMenuAction aria-label="More">
                           <PlusIcon aria-hidden="true" />
                         </SidebarMenuAction>
                         <SidebarMenuSub>
                           <SidebarMenuSubItem>
                             <SidebarMenuSubButton href="#worktree" isActive>
-                              worktree · 主分支
+                              worktree · main
                             </SidebarMenuSubButton>
                           </SidebarMenuSubItem>
                         </SidebarMenuSub>
@@ -671,13 +683,13 @@ function SidebarGallery() {
                 </SidebarGroup>
               </SidebarContent>
               <SidebarFooter>
-                <SidebarMenuButton>设置</SidebarMenuButton>
+                <SidebarMenuButton>Settings</SidebarMenuButton>
               </SidebarFooter>
               <SidebarRail />
             </Sidebar>
             <SidebarInset className="p-3">
               <SidebarTrigger />
-              <p>内容区</p>
+              <p>Content area</p>
             </SidebarInset>
           </SidebarProvider>
         </div>
@@ -687,25 +699,25 @@ function SidebarGallery() {
   );
 }
 
-// 决策 0055 的浮起侧栏：半透明圆角面板 + 两行 Bot 行（头像 32、名字 + 最后一句话），选中是圆角 10 的浅灰底。
+// Floating sidebar (decision 0055): translucent panel + two-line Bot rows.
 const GALLERY_BOT_ROWS = [
-  { name: "Iris", last: "#43 护栏等你批准", time: "刚刚", waiting: 2 },
-  { name: "Sentry 值班", last: "在查 Sentry #88213", time: "2 分钟", waiting: 0 },
-  { name: "PR 验收", last: "MacBook 离线 · 排队 2", time: "1 小时", waiting: 0 },
+  { name: "Iris", last: "#43 guardrail needs approval", time: "just now", waiting: 2 },
+  { name: "Sentry On-call", last: "Investigating Sentry #88213", time: "2 min", waiting: 0 },
+  { name: "PR Review", last: "MacBook offline · 2 queued", time: "1 hr", waiting: 0 },
 ] as const;
 
 function FloatingSidebarGallery() {
   return (
-    <GalleryState title="浮起面板 + 两行行" code='variant="floating" size="two-line"'>
+    <GalleryState title="Floating panel + two-line rows" code='variant="floating" size="two-line"'>
       <div className="flex h-96 w-full overflow-hidden rounded-card bg-surface-ground p-2">
         <SidebarProvider className="h-full min-h-0">
           <Sidebar collapsible="none" variant="floating">
             <SidebarHeader>
-              <SidebarInput placeholder="搜索" aria-label="搜索 Bot" />
+              <SidebarInput placeholder="Search" aria-label="Search bots" />
             </SidebarHeader>
             <SidebarContent>
               <SidebarGroup>
-                <SidebarGroupLabel>我的 Bot</SidebarGroupLabel>
+                <SidebarGroupLabel>My bots</SidebarGroupLabel>
                 <SidebarGroupContent>
                   <SidebarMenu>
                     {GALLERY_BOT_ROWS.map((bot, index) => (
@@ -722,7 +734,7 @@ function FloatingSidebarGallery() {
                               bot.waiting > 0 ? (
                                 <Badge color="orange">
                                   {bot.waiting}
-                                  <span className="sr-only">个等你处理</span>
+                                  <span className="sr-only"> items need you</span>
                                 </Badge>
                               ) : undefined
                             }
@@ -736,7 +748,7 @@ function FloatingSidebarGallery() {
             </SidebarContent>
           </Sidebar>
           <SidebarInset className="bg-transparent p-3">
-            <p>内容区</p>
+            <p>Content area</p>
           </SidebarInset>
         </SidebarProvider>
       </div>
@@ -746,11 +758,11 @@ function FloatingSidebarGallery() {
 
 function SplitSidebarGallery() {
   return (
-    <GalleryState title="上段展开、下段收起">
+    <GalleryState title="Top expanded, bottom collapsed">
       {[false, true].map((bottomOpen) => (
         <div key={String(bottomOpen)} className="flex h-80 w-64 rounded-card bg-surface-ground">
           <SplitSidebar
-            aria-label={bottomOpen ? "侧栏（下段展开）" : "侧栏"}
+            aria-label={bottomOpen ? "Sidebar (bottom expanded)" : "Sidebar"}
             top={{
               title: "Inbox",
               adornment: <Badge size="sm">2</Badge>,
@@ -792,33 +804,33 @@ function TabsGallery() {
   return (
     <>
       {TAB_VARIANTS.map((variant) => (
-        <GalleryState key={variant} title={`变体 ${variant}`}>
+        <GalleryState key={variant} title={`Variant ${variant}`}>
           <Tabs defaultValue="inbox">
             <TabsList variant={variant}>
               <TabsTrigger value="inbox">Inbox</TabsTrigger>
               <TabsTrigger value="spaces">Spaces</TabsTrigger>
               <TabsTrigger value="off" disabled>
-                禁用
+                Disabled
               </TabsTrigger>
             </TabsList>
-            <TabsContent value="inbox">两条等你处理</TabsContent>
+            <TabsContent value="inbox">2 items need you</TabsContent>
           </Tabs>
         </GalleryState>
       ))}
-      <GalleryState title="扁平封装与小号" code="FlatTabsList">
+      <GalleryState title="Flat wrapper and small size" code="FlatTabsList">
         <Tabs defaultValue="a">
           <FlatTabsList>
-            <TabsTrigger value="a">全部</TabsTrigger>
-            <TabsTrigger value="b">我的</TabsTrigger>
+            <TabsTrigger value="a">All</TabsTrigger>
+            <TabsTrigger value="b">Mine</TabsTrigger>
           </FlatTabsList>
-          <TabsContent value="a">全部终端</TabsContent>
+          <TabsContent value="a">All terminals</TabsContent>
         </Tabs>
         <Tabs defaultValue="a">
           <TabsList size="sm">
-            <TabsTrigger value="a">小号</TabsTrigger>
-            <TabsTrigger value="b">标签</TabsTrigger>
+            <TabsTrigger value="a">Small</TabsTrigger>
+            <TabsTrigger value="b">Tabs</TabsTrigger>
           </TabsList>
-          <TabsContent value="a">小号内容</TabsContent>
+          <TabsContent value="a">Small content</TabsContent>
         </Tabs>
       </GalleryState>
     </>

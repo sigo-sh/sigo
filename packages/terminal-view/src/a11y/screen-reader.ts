@@ -84,7 +84,7 @@ export class ScreenReaderLayer {
     Object.assign(this.#root.style, VISUALLY_HIDDEN);
     this.#list = document.createElement("div");
     this.#list.setAttribute("role", "list");
-    this.#list.setAttribute("aria-label", "终端输出");
+    this.#list.setAttribute("aria-label", "Terminal output");
     this.#live = document.createElement("div");
     this.#live.setAttribute("aria-live", "polite");
     this.#live.setAttribute("aria-atomic", "false");
@@ -237,6 +237,8 @@ export class ScreenReaderLayer {
     const text = chunks.join("\n");
     if (lines <= MAX_LINES && text.length <= MAX_CHARS) return text;
     const last = (chunks.at(-1) ?? "").slice(0, MAX_LAST_CHARS);
-    return last ? `新增 ${lines} 行输出，最后一行：${last}` : `新增 ${lines} 行输出`;
+    return last
+      ? `${lines} new lines of output, last line: ${last}`
+      : `${lines} new lines of output`;
   }
 }

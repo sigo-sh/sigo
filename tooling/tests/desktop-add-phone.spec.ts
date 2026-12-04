@@ -30,7 +30,7 @@ test.afterEach(async () => {
   root = undefined;
 });
 
-test("桌面「添加手机」：扫码一步登录并信任（开着需批准也免核对码），对话框显示已连接，同一张码不能再用 @desktop", async () => {
+test("desktop Add phone: scanning QR signs in and trusts in one step (bypassing approval code), shows connected, and prevents reuse @desktop", async () => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
   test.setTimeout(120_000);
   root = mkdtempSync("/tmp/hbap-");

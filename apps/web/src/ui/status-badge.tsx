@@ -2,10 +2,10 @@ import type * as React from "react";
 
 import { cn } from "./lib/utils.ts";
 
-/** 终端的四种 agent 状态：等你处理 / 进行中 / 已完成 / 空闲。 */
+/** Four agent states for a terminal: Needs you / In progress / Done / Idle. */
 type Status = "attention" | "active" | "done" | "idle";
 
-// 状态色只经这张表取：各平台的色值差异在 token mode 里，这里只引用语义槽。
+// Status colors are read only from this table; platform palettes live in token modes.
 const TONE = {
   attention: "text-status-attention",
   active: "text-status-active",
@@ -14,18 +14,18 @@ const TONE = {
 } satisfies Record<Status, string>;
 
 const LABEL = {
-  attention: "等你处理",
-  active: "进行中",
-  done: "已完成",
-  idle: "空闲",
+  attention: "Needs you",
+  active: "In progress",
+  done: "Done",
+  idle: "Idle",
 } satisfies Record<Status, string>;
 
-/** 状态的文字色 class；给需要跟状态同色的其他件用（`bg-current` 圆点、角标等）。 */
+/** Text color class for a status; shared by dots and badges using `bg-current`. */
 function statusTone(status: Status) {
   return TONE[status];
 }
 
-/** 状态的中文名（Inbox 分组标题等）。 */
+/** Display label for a status (used in Inbox group headers, etc.). */
 function statusLabel(status: Status) {
   return LABEL[status];
 }

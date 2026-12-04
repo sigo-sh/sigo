@@ -142,7 +142,7 @@ async function checkPanes(page: Page, core: Core, terminals: { ask: string; plai
   }
 
   // 两个都在等你：角标 2，每个窗格的回复条写「还有 1 个在等你」。
-  await expect(sidebar.getByLabel("2 项等你处理")).toBeVisible();
+  await expect(sidebar.getByLabel("2 items need you")).toBeVisible();
   for (const frame of [ask, plain]) {
     const bar = frame.locator('[data-slot="pane-attention"]');
     await expect(bar).toContainText(/^Waiting for reply · (just now|\d+ min)/);
@@ -156,7 +156,7 @@ async function checkPanes(page: Page, core: Core, terminals: { ask: string; plai
     timeout: 15_000,
   });
   await expect(plain.locator('[data-slot="pane-attention"]')).toHaveCount(0);
-  await expect(sidebar.getByLabel("1 项等你处理")).toBeVisible();
+  await expect(sidebar.getByLabel("1 item needs you")).toBeVisible();
   await expect(ask.locator('[data-slot="pane-attention"]')).not.toContainText("more need");
 
   // 打开即按窗格尺寸接管（ADR-0016），按键直接送达；标题栏写出的行列与 `hc get` 一致。
@@ -176,7 +176,7 @@ async function checkPanes(page: Page, core: Core, terminals: { ask: string; plai
   };
 }
 
-test("本机页面：窗格标题栏显示状态、agent 名、core 行列，输入即接管，等你回复条与 Inbox 一致", async ({
+test("local workbench: pane header shows status, agent name, and core grid; typing takes control and waiting bar matches Inbox", async ({
   page,
 }) => {
   test.skip(!hc, "需要隔离的真实 hc");

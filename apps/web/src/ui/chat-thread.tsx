@@ -188,7 +188,7 @@ function ChatToolRow({ tool }: { tool: ChatTool }) {
               aria-hidden="true"
               className="size-1.5 flex-none rounded-capsule bg-status-done"
             />
-            <span className="sr-only">，已完成</span>
+            <span className="sr-only">, done</span>
           </>
         )}
       </button>
@@ -218,24 +218,24 @@ function ChatComposer({ onSend }: { onSend: (text: string) => void }) {
   return (
     <div className="mx-3 mt-2.5 mb-3 flex flex-col gap-1.5 rounded-card bg-fill-segment py-2 pr-2 pl-3 ring-1 ring-line-hair">
       <label className="flex">
-        <span className="sr-only">给 claude 发消息</span>
+        <span className="sr-only">Message claude</span>
         <textarea
           rows={2}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="给 claude 发消息，发送即接管"
+          placeholder="Message claude; sending takes control"
           className="min-h-10 flex-1 resize-none border-0 bg-transparent text-body leading-5 text-fg outline-none placeholder:text-fg-subtle"
         />
       </label>
       <div className="flex items-center gap-2">
-        {/* 画板是 fg-subtle；叠在 fill-segment 上深色对比度只有 4.3，改用 fg-muted。 */}
+        {/* Board uses fg-subtle; on fill-segment dark contrast is only 4.3, so use fg-muted. */}
         <span className="flex-1 text-caption text-fg-muted">
-          ⏎ 发送 · ⇧⏎ 换行 · 输入送到同一个终端
+          ⏎ Send · ⇧⏎ New line · Input goes to the same terminal
         </span>
         <button
           type="button"
-          aria-label="发送"
+          aria-label="Send"
           onClick={send}
           className="grid size-7 place-items-center rounded-capsule bg-accent text-fg-on-accent focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
         >

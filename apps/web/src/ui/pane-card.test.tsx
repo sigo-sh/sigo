@@ -11,16 +11,16 @@ function parts() {
 }
 
 describe("PaneCard", () => {
-  test("焦点卡片：surface-card 表面加 elevation-lift，圆角 10，头部不加底色", () => {
+  test("focused card uses surface-card with elevation-lift and unstyled header", () => {
     render(
       <PaneCard
         status="active"
         focused
-        title="SIGO-13 收尾"
+        title="SIGO-13 wrap-up"
         meta="claude · sigo-13"
-        actions={<button type="button">窗格菜单</button>}
+        actions={<button type="button">Pane menu</button>}
       >
-        终端内容
+        Terminal content
       </PaneCard>,
     );
     const { card, head, content } = parts();
@@ -30,16 +30,18 @@ describe("PaneCard", () => {
     expect(card).toHaveAttribute("data-focused", "true");
     expect(head?.className).not.toMatch(/\bbg-/);
     expect(content?.className).not.toMatch(/opacity/);
-    expect(screen.getByRole("region", { name: "SIGO-13 收尾 终端" })).toBe(card);
-    expect(screen.getByRole("button", { name: /SIGO-13 收尾/, pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "SIGO-13 wrap-up terminal" })).toBe(card);
+    expect(
+      screen.getByRole("button", { name: /SIGO-13 wrap-up/, pressed: true }),
+    ).toBeInTheDocument();
     expect(screen.getByText("claude · sigo-13")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "窗格菜单" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pane menu" })).toBeInTheDocument();
   });
 
-  test("非焦点卡片：surface-card-dim 加 elevation-rest，内容不降不透明度", () => {
+  test("unfocused card uses surface-card-dim with elevation-rest and does not dim content", () => {
     render(
       <PaneCard status="idle" focused={false} title="zsh">
-        终端内容
+        Terminal content
       </PaneCard>,
     );
     const { card, content } = parts();
@@ -47,11 +49,11 @@ describe("PaneCard", () => {
     expect(card).toHaveClass("bg-surface-card-dim", "shadow-rest");
     expect(card).not.toHaveClass("bg-surface-card", "shadow-lift");
     expect(content?.className).not.toMatch(/opacity/);
-    expect(content).toHaveTextContent("终端内容");
+    expect(content).toHaveTextContent("Terminal content");
     expect(screen.getByRole("button", { name: "zsh", pressed: false })).toBeInTheDocument();
   });
 
-  test("等你处理：焦点和非焦点卡片都加 status-attention-ring 描边", () => {
+  test("needs you status adds status-attention-ring whether focused or not", () => {
     const { rerender } = render(
       <PaneCard status="attention" focused title="claude">
         x
@@ -66,13 +68,15 @@ describe("PaneCard", () => {
     expect(parts().card).toHaveClass("ring-1", "ring-status-attention-ring", "shadow-rest");
   });
 
-  test("进程已退出与电脑失联：标题变 fg-muted，aria-label 写明", () => {
+  test("exited process and offline computer mute the title and annotate aria-label", () => {
     const { rerender } = render(
       <PaneCard status="exited" focused={false} title="build">
         x
       </PaneCard>,
     );
-    expect(screen.getByRole("region", { name: "build 终端，进程已退出" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "build terminal, process exited" }),
+    ).toBeInTheDocument();
     expect(document.querySelector('[data-slot="pane-exited"]')).toBeInTheDocument();
     expect(document.querySelector('[data-slot="pane-title"]')).toHaveClass("text-fg-muted");
     expect(parts().card).not.toHaveClass("ring-1");
@@ -82,21 +86,23 @@ describe("PaneCard", () => {
         x
       </PaneCard>,
     );
-    expect(screen.getByRole("region", { name: "zsh 终端，电脑失联" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "zsh terminal, computer offline" }),
+    ).toBeInTheDocument();
     expect(document.querySelector('[data-slot="pane-lost"]')).toBeInTheDocument();
     expect(document.querySelector('[data-slot="pane-title"]')).toHaveClass("text-fg-muted");
   });
 
-  test("提示条在头部之下、底部条在主体之后", () => {
+  test("places notice below header and footer after content", () => {
     render(
       <PaneCard
         status="attention"
         focused={false}
         title="claude"
-        notice={<div data-testid="notice">提示</div>}
-        footer={<div data-testid="footer">等你回复</div>}
+        notice={<div data-testid="notice">Notice</div>}
+        footer={<div data-testid="footer">Waiting for reply</div>}
       >
-        终端内容
+        Terminal content
       </PaneCard>,
     );
     const { card, head, content } = parts();
@@ -106,8 +112,8 @@ describe("PaneCard", () => {
   });
 });
 
-describe("PaneCard 终端 | 对话主体", () => {
-  test("标题栏只有一行，不画分段切换", () => {
+describe("PaneCard terminal | chat body", () => {
+  test("keeps header single-line without segmented switch", () => {
     render(
       <PaneCard
         status="idle"
@@ -115,17 +121,17 @@ describe("PaneCard 终端 | 对话主体", () => {
         title="zsh"
         view="terminal"
         chatAvailable
-        chat={<p>对话主体</p>}
-        menu={<button type="button">窗格菜单</button>}
+        chat={<p>Chat body</p>}
+        menu={<button type="button">Pane menu</button>}
       >
         x
       </PaneCard>,
     );
-    expect(screen.queryByRole("group", { name: "视图" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "View" })).toBeNull();
     expect(parts().head).not.toHaveClass("flex-wrap");
   });
 
-  test("chatAvailable=false：view=chat 时主体仍留在终端", () => {
+  test("stays on terminal when chatAvailable is false", () => {
     render(
       <PaneCard
         status="idle"
@@ -133,16 +139,16 @@ describe("PaneCard 终端 | 对话主体", () => {
         title="zsh"
         view="chat"
         chatAvailable={false}
-        chat={<p>对话主体</p>}
+        chat={<p>Chat body</p>}
       >
-        终端内容
+        Terminal content
       </PaneCard>,
     );
-    expect(screen.getByText("终端内容")).toBeInTheDocument();
-    expect(screen.queryByText("对话主体")).toBeNull();
+    expect(screen.getByText("Terminal content")).toBeInTheDocument();
+    expect(screen.queryByText("Chat body")).toBeNull();
   });
 
-  test("chatAvailable=true 且 view=chat：主体换成对话、外壳不变", () => {
+  test("switches body to chat when chatAvailable is true and view is chat", () => {
     render(
       <PaneCard
         status="attention"
@@ -150,14 +156,14 @@ describe("PaneCard 终端 | 对话主体", () => {
         title="claude"
         view="chat"
         chatAvailable
-        chat={<p>对话主体</p>}
+        chat={<p>Chat body</p>}
       >
-        终端内容
+        Terminal content
       </PaneCard>,
     );
-    expect(screen.getByText("对话主体")).toBeInTheDocument();
-    expect(screen.queryByText("终端内容")).toBeNull();
+    expect(screen.getByText("Chat body")).toBeInTheDocument();
+    expect(screen.queryByText("Terminal content")).toBeNull();
     expect(parts().card).toHaveClass("ring-status-attention-ring", "rounded-panel");
-    expect(screen.getByRole("region", { name: "claude 终端" })).toBe(parts().card);
+    expect(screen.getByRole("region", { name: "claude terminal" })).toBe(parts().card);
   });
 });

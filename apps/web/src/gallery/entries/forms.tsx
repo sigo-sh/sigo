@@ -75,12 +75,12 @@ function CheckboxGallery() {
   return (
     <>
       {(["sm", "md"] as const).map((size) => (
-        <GalleryState key={size} title={`尺寸 ${size}`}>
-          <Checkbox size={size} aria-label="未选" />
-          <Checkbox size={size} defaultChecked aria-label="已选" />
-          <Checkbox size={size} checked="indeterminate" aria-label="部分选中" />
-          <Checkbox size={size} disabled aria-label="禁用" />
-          <Checkbox size={size} disabled defaultChecked aria-label="禁用已选" />
+        <GalleryState key={size} title={`Size ${size}`}>
+          <Checkbox size={size} aria-label="Unchecked" />
+          <Checkbox size={size} defaultChecked aria-label="Checked" />
+          <Checkbox size={size} checked="indeterminate" aria-label="Indeterminate" />
+          <Checkbox size={size} disabled aria-label="Disabled" />
+          <Checkbox size={size} disabled defaultChecked aria-label="Disabled checked" />
         </GalleryState>
       ))}
     </>
@@ -91,18 +91,22 @@ function SwitchGallery() {
   return (
     <>
       {(["sm", "md"] as const).map((size) => (
-        <GalleryState key={size} title={`尺寸 ${size}`}>
-          <Switch size={size} aria-label="关" />
-          <Switch size={size} defaultChecked aria-label="开" />
-          <Switch size={size} disabled aria-label="禁用" />
+        <GalleryState key={size} title={`Size ${size}`}>
+          <Switch size={size} aria-label="Off" />
+          <Switch size={size} defaultChecked aria-label="On" />
+          <Switch size={size} disabled aria-label="Disabled" />
         </GalleryState>
       ))}
-      <GalleryState title="带标签与说明">
-        <Switch label="完成后通知" description="终端变成等你处理时推送到手机" defaultChecked />
+      <GalleryState title="With label and description">
+        <Switch
+          label="Notify when done"
+          description="Push to your phone when a terminal needs you"
+          defaultChecked
+        />
       </GalleryState>
-      <GalleryState title="分段" code="segmented">
-        <Switch variant="segmented" options={["列表", "网格"]} aria-label="视图" />
-        <Switch variant="segmented" options={["列表", "网格"]} defaultChecked aria-label="视图" />
+      <GalleryState title="Segmented" code="segmented">
+        <Switch variant="segmented" options={["List", "Grid"]} aria-label="View" />
+        <Switch variant="segmented" options={["List", "Grid"]} defaultChecked aria-label="View" />
       </GalleryState>
     </>
   );
@@ -111,12 +115,12 @@ function SwitchGallery() {
 function RadioGroupGallery() {
   return (
     <>
-      <GalleryState title="圆点">
-        <RadioGroup defaultValue="system" aria-label="主题">
+      <GalleryState title="Radio dot">
+        <RadioGroup defaultValue="system" aria-label="Theme">
           {[
-            ["system", "跟随系统"],
-            ["light", "浅色"],
-            ["dark", "深色"],
+            ["system", "System"],
+            ["light", "Light"],
+            ["dark", "Dark"],
           ].map(([value, label]) => (
             <div key={value} className="flex items-center gap-2">
               <RadioGroupItem value={value ?? ""} id={`gallery-radio-${value}`} />
@@ -125,15 +129,15 @@ function RadioGroupGallery() {
           ))}
           <div className="flex items-center gap-2">
             <RadioGroupItem value="off" id="gallery-radio-off" disabled />
-            <label htmlFor="gallery-radio-off">禁用</label>
+            <label htmlFor="gallery-radio-off">Disabled</label>
           </div>
         </RadioGroup>
       </GalleryState>
-      <GalleryState title="整行">
+      <GalleryState title="Full row">
         <GalleryBox>
-          <RadioGroup defaultValue="b" aria-label="终端">
+          <RadioGroup defaultValue="b" aria-label="Terminal">
             <RadioGroupRow value="a">claude · sigo</RadioGroupRow>
-            <RadioGroupRow value="b">codex · 中继</RadioGroupRow>
+            <RadioGroupRow value="b">codex · relay</RadioGroupRow>
             <RadioGroupRow value="c" disabled>
               zsh · herdr
             </RadioGroupRow>
@@ -147,17 +151,17 @@ function RadioGroupGallery() {
 function SliderGallery() {
   return (
     <>
-      <GalleryState title="单值与区间">
+      <GalleryState title="Single value and range">
         <GalleryBox>
-          <Slider defaultValue={[40]} max={100} thumbAriaLabel="字号" />
+          <Slider defaultValue={[40]} max={100} thumbAriaLabel="Font size" />
         </GalleryBox>
         <GalleryBox>
-          <Slider defaultValue={[20, 70]} max={100} thumbAriaLabel="范围" />
+          <Slider defaultValue={[20, 70]} max={100} thumbAriaLabel="Range" />
         </GalleryBox>
       </GalleryState>
-      <GalleryState title="禁用">
+      <GalleryState title="Disabled">
         <GalleryBox>
-          <Slider defaultValue={[60]} max={100} disabled thumbAriaLabel="禁用" />
+          <Slider defaultValue={[60]} max={100} disabled thumbAriaLabel="Disabled" />
         </GalleryBox>
       </GalleryState>
     </>
@@ -170,12 +174,12 @@ function RatioSliderGallery() {
     <>
       <GalleryState title="50%">
         <GalleryBox>
-          <RatioSlider value={value} onChange={setValue} ariaLabel="分栏比例" />
+          <RatioSlider value={value} onChange={setValue} ariaLabel="Split ratio" />
         </GalleryBox>
       </GalleryState>
-      <GalleryState title="禁用 20%">
+      <GalleryState title="Disabled 20%">
         <GalleryBox>
-          <RatioSlider value={20} onChange={noop} disabled ariaLabel="禁用比例" />
+          <RatioSlider value={20} onChange={noop} disabled ariaLabel="Disabled ratio" />
         </GalleryBox>
       </GalleryState>
     </>
@@ -185,39 +189,44 @@ function RatioSliderGallery() {
 function InputGallery() {
   return (
     <>
-      <GalleryState title="尺寸">
+      <GalleryState title="Sizes">
         {(["sm", "md", "lg"] as const).map((size) => (
           <GalleryBox key={size}>
-            <Input size={size} placeholder={`尺寸 ${size}`} aria-label={`尺寸 ${size}`} />
+            <Input size={size} placeholder={`Size ${size}`} aria-label={`Size ${size}`} />
           </GalleryBox>
         ))}
       </GalleryState>
-      <GalleryState title="标签、提示与图标">
+      <GalleryState title="Label, hint, and icon">
         <GalleryBox>
-          <Input label="电脑名" hint="显示在其他设备上" defaultValue="MacBook Pro" />
+          <Input label="Computer name" hint="Shown on other devices" defaultValue="MacBook Pro" />
         </GalleryBox>
         <GalleryBox>
           <Input
             leftIcon={<SearchIcon aria-hidden="true" />}
-            placeholder="搜索终端"
-            aria-label="搜索终端"
+            placeholder="Search terminals"
+            aria-label="Search terminals"
           />
         </GalleryBox>
       </GalleryState>
-      <GalleryState title="错误与禁用">
+      <GalleryState title="Error and disabled">
         <GalleryBox>
-          <Input label="中继地址" error="地址格式不对" defaultValue="relay" />
+          <Input label="Relay URL" error="Invalid URL format" defaultValue="relay" />
         </GalleryBox>
         <GalleryBox>
-          <Input label="禁用" disabled defaultValue="不可编辑" />
+          <Input label="Disabled" disabled defaultValue="Not editable" />
         </GalleryBox>
       </GalleryState>
-      <GalleryState title="bare 与 inside">
+      <GalleryState title="bare and inside">
         <GalleryBox>
-          <Input variant="bare" placeholder="无边" aria-label="无边" />
+          <Input variant="bare" placeholder="Borderless" aria-label="Borderless" />
         </GalleryBox>
         <GalleryBox>
-          <Input variant="inside" destructive defaultValue="内嵌错误" aria-label="内嵌错误" />
+          <Input
+            variant="inside"
+            destructive
+            defaultValue="Inline error"
+            aria-label="Inline error"
+          />
         </GalleryBox>
       </GalleryState>
     </>
@@ -227,41 +236,41 @@ function InputGallery() {
 function InputGroupGallery() {
   return (
     <>
-      <GalleryState title="前后缀">
+      <GalleryState title="Prefix and suffix">
         <GalleryBox>
           <InputGroup>
             <InputGroupAddon>
               <SearchIcon aria-hidden="true" />
             </InputGroupAddon>
-            <InputGroupInput placeholder="搜索" aria-label="搜索" />
+            <InputGroupInput placeholder="Search" aria-label="Search" />
             <InputGroupAddon align="inline-end">
-              <InputGroupText>12 项</InputGroupText>
+              <InputGroupText>12 items</InputGroupText>
             </InputGroupAddon>
           </InputGroup>
         </GalleryBox>
         <GalleryBox>
           <InputGroup>
-            <InputGroupInput defaultValue="relay.example.com" aria-label="中继" />
+            <InputGroupInput defaultValue="relay.example.com" aria-label="Relay" />
             <InputGroupAddon align="inline-end">
-              <InputGroupButton>复制</InputGroupButton>
+              <InputGroupButton>Copy</InputGroupButton>
             </InputGroupAddon>
           </InputGroup>
         </GalleryBox>
       </GalleryState>
-      <GalleryState title="多行">
+      <GalleryState title="Multiline">
         <GalleryBox>
           <InputGroup>
-            <InputGroupTextarea placeholder="回复 agent" aria-label="回复" />
+            <InputGroupTextarea placeholder="Reply to agent" aria-label="Reply" />
             <InputGroupAddon align="block-end">
-              <InputGroupButton size="sm">发送</InputGroupButton>
+              <InputGroupButton size="sm">Send</InputGroupButton>
             </InputGroupAddon>
           </InputGroup>
         </GalleryBox>
       </GalleryState>
-      <GalleryState title="扁平封装" code="FlatInputGroup">
+      <GalleryState title="Flat wrapper" code="FlatInputGroup">
         <GalleryBox>
           <FlatInputGroup>
-            <InputGroupInput placeholder="扁平" aria-label="扁平" />
+            <InputGroupInput placeholder="Flat" aria-label="Flat" />
           </FlatInputGroup>
         </GalleryBox>
       </GalleryState>
@@ -272,8 +281,8 @@ function InputGroupGallery() {
 function InputOTPGallery() {
   return (
     <>
-      <GalleryState title="分组">
-        <InputOTP maxLength={6} defaultValue="1234" aria-label="验证码">
+      <GalleryState title="Grouped">
+        <InputOTP maxLength={6} defaultValue="1234" aria-label="One-time code">
           <InputOTPGroup>
             <InputOTPSlot index={0} />
             <InputOTPSlot index={1} />
@@ -287,8 +296,8 @@ function InputOTPGallery() {
           </InputOTPGroup>
         </InputOTP>
       </GalleryState>
-      <GalleryState title="分离">
-        <InputOTP maxLength={4} defaultValue="12" aria-label="核对码">
+      <GalleryState title="Separated">
+        <InputOTP maxLength={4} defaultValue="12" aria-label="Verification code">
           <InputOTPGroup>
             {[0, 1, 2, 3].map((index) => (
               <InputOTPSlot key={index} index={index} variant="separated" />
@@ -303,17 +312,17 @@ function InputOTPGallery() {
 function TextareaGallery() {
   return (
     <>
-      <GalleryState title="默认与填写">
+      <GalleryState title="Default and filled">
         <GalleryBox>
-          <Textarea placeholder="写点什么" aria-label="空" />
+          <Textarea placeholder="Write something" aria-label="Empty" />
         </GalleryBox>
         <GalleryBox>
-          <Textarea defaultValue={"第一行\n第二行"} aria-label="已填" />
+          <Textarea defaultValue={"First line\nSecond line"} aria-label="Filled" />
         </GalleryBox>
       </GalleryState>
-      <GalleryState title="禁用">
+      <GalleryState title="Disabled">
         <GalleryBox>
-          <Textarea disabled defaultValue="不可编辑" aria-label="禁用" />
+          <Textarea disabled defaultValue="Cannot edit" aria-label="Disabled" />
         </GalleryBox>
       </GalleryState>
     </>
@@ -322,17 +331,17 @@ function TextareaGallery() {
 
 function NativeSelectGallery() {
   return (
-    <GalleryState title="默认、小号、禁用">
+    <GalleryState title="Default, small, disabled">
       {(["default", "sm"] as const).map((size) => (
-        <NativeSelect key={size} size={size} defaultValue="mac" aria-label={`电脑 ${size}`}>
-          <NativeSelectOptGroup label="电脑">
+        <NativeSelect key={size} size={size} defaultValue="mac" aria-label={`Computer ${size}`}>
+          <NativeSelectOptGroup label="Computers">
             <NativeSelectOption value="mac">MacBook Pro</NativeSelectOption>
-            <NativeSelectOption value="mini">迷你主机</NativeSelectOption>
+            <NativeSelectOption value="mini">Mac mini</NativeSelectOption>
           </NativeSelectOptGroup>
         </NativeSelect>
       ))}
-      <NativeSelect disabled aria-label="禁用">
-        <NativeSelectOption value="x">禁用</NativeSelectOption>
+      <NativeSelect disabled aria-label="Disabled">
+        <NativeSelectOption value="x">Disabled</NativeSelectOption>
       </NativeSelect>
     </GalleryState>
   );
@@ -342,11 +351,11 @@ function NumberFieldGallery() {
   const [value, setValue] = useState("13");
   return (
     <>
-      <GalleryState title="布局">
+      <GalleryState title="Layouts">
         {(["stacked", "inline", "floating"] as const).map((layout) => (
           <GalleryBox key={layout}>
             <NumberField
-              label={`字号 ${layout}`}
+              label={`Font size ${layout}`}
               layout={layout}
               value={value}
               onChange={setValue}
@@ -354,29 +363,29 @@ function NumberFieldGallery() {
           </GalleryBox>
         ))}
       </GalleryState>
-      <GalleryState title="后缀、错误、禁用">
+      <GalleryState title="Suffix, error, disabled">
         <GalleryBox>
           <NumberField
-            label="间隔"
+            label="Interval"
             value="30"
             onChange={noop}
             suffix={
               <>
-                <SuffixDivider />秒
+                <SuffixDivider />s
               </>
             }
           />
         </GalleryBox>
         <GalleryBox>
-          <NumberField label="端口" value="99999" onChange={noop} error="端口超出范围" />
+          <NumberField label="Port" value="99999" onChange={noop} error="Port out of range" />
         </GalleryBox>
         <GalleryBox>
-          <NumberField label="禁用" value="8" onChange={noop} disabled />
+          <NumberField label="Disabled" value="8" onChange={noop} disabled />
         </GalleryBox>
       </GalleryState>
-      <GalleryState title="扁平封装" code="FlatNumberField">
+      <GalleryState title="Flat wrapper" code="FlatNumberField">
         <GalleryBox>
-          <FlatNumberField label="扁平" value="42" onChange={noop} />
+          <FlatNumberField label="Flat" value="42" onChange={noop} />
         </GalleryBox>
       </GalleryState>
     </>
@@ -386,28 +395,28 @@ function NumberFieldGallery() {
 function FieldGallery() {
   return (
     <>
-      <GalleryState title="字段组">
+      <GalleryState title="Field set">
         <GalleryBox wide>
           <FieldSet>
-            <FieldLegend>新建终端</FieldLegend>
-            <FieldDescription>在当前 Space 打开一个终端。</FieldDescription>
+            <FieldLegend>New terminal</FieldLegend>
+            <FieldDescription>Open a terminal in the current Space.</FieldDescription>
             <FieldGroup>
               <Field>
-                <FieldLabel htmlFor="gallery-field-name">名称</FieldLabel>
+                <FieldLabel htmlFor="gallery-field-name">Name</FieldLabel>
                 <Input id="gallery-field-name" defaultValue="claude · sigo" />
-                <FieldDescription>显示在窗格标题栏。</FieldDescription>
+                <FieldDescription>Shown in the pane header.</FieldDescription>
               </Field>
-              <FieldSeparator>或者</FieldSeparator>
+              <FieldSeparator>or</FieldSeparator>
               <Field orientation="horizontal">
                 <Checkbox id="gallery-field-wt" defaultChecked />
                 <FieldContent>
-                  <FieldLabel htmlFor="gallery-field-wt">新建 worktree</FieldLabel>
-                  <FieldDescription>从当前分支切出。</FieldDescription>
+                  <FieldLabel htmlFor="gallery-field-wt">Create worktree</FieldLabel>
+                  <FieldDescription>Branch off the current checkout.</FieldDescription>
                 </FieldContent>
               </Field>
               <Field data-invalid="true">
-                <FieldTitle>分支名</FieldTitle>
-                <FieldError>分支已存在</FieldError>
+                <FieldTitle>Branch name</FieldTitle>
+                <FieldError>Branch already exists</FieldError>
               </Field>
             </FieldGroup>
           </FieldSet>
@@ -424,7 +433,7 @@ interface GalleryFormValues {
 function FormGallery() {
   const form = useForm<GalleryFormValues>({ defaultValues: { name: "MacBook Pro" } });
   return (
-    <GalleryState title="字段与说明">
+    <GalleryState title="Field and description">
       <GalleryBox>
         <Form {...form}>
           <FormField
@@ -432,11 +441,11 @@ function FormGallery() {
             name="name"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>电脑名</FormLabel>
+                <FormLabel>Computer name</FormLabel>
                 <FormControl>
                   <Input {...field} />
                 </FormControl>
-                <FormDescription>显示在其他设备上。</FormDescription>
+                <FormDescription>Shown on other devices.</FormDescription>
                 <FormMessage />
               </FormItem>
             )}
@@ -449,29 +458,29 @@ function FormGallery() {
 
 const SELECT_OPTIONS = [
   { value: "mac", label: "MacBook Pro" },
-  { value: "mini", label: "迷你主机" },
-  { value: "linux", label: "Linux 服务器", disabled: true },
+  { value: "mini", label: "Mac mini" },
+  { value: "linux", label: "Linux server", disabled: true },
 ];
 
 function SelectGallery() {
   return (
     <>
-      <GalleryState title="选项数组写法" code="options">
+      <GalleryState title="Options array" code="options">
         <GalleryBox>
-          <Select options={SELECT_OPTIONS} defaultValue="mac" label="电脑" />
+          <Select options={SELECT_OPTIONS} defaultValue="mac" label="Computer" />
         </GalleryBox>
         <GalleryBox>
-          <Select options={SELECT_OPTIONS} placeholder="选择电脑" label="选择电脑" />
+          <Select options={SELECT_OPTIONS} placeholder="Select computer" label="Select computer" />
         </GalleryBox>
         <GalleryBox>
-          <Select options={SELECT_OPTIONS} defaultValue="mac" label="错误" hasError />
+          <Select options={SELECT_OPTIONS} defaultValue="mac" label="Error" hasError />
         </GalleryBox>
       </GalleryState>
-      <GalleryState title="触发器变体">
+      <GalleryState title="Trigger variants">
         {(["unstyled", "bordered", "filled"] as const).map((variant) => (
           <GalleryBox key={variant}>
             <Select defaultValue="mac">
-              <SelectTrigger variant={variant} size="default" aria-label={`变体 ${variant}`}>
+              <SelectTrigger variant={variant} size="default" aria-label={`Variant ${variant}`}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -481,10 +490,10 @@ function SelectGallery() {
           </GalleryBox>
         ))}
       </GalleryState>
-      <GalleryState title="扁平触发器与禁用" code="FlatSelectTrigger">
+      <GalleryState title="Flat trigger and disabled" code="FlatSelectTrigger">
         <GalleryBox>
           <Select defaultValue="mac">
-            <FlatSelectTrigger variant="bordered" size="sm" aria-label="扁平">
+            <FlatSelectTrigger variant="bordered" size="sm" aria-label="Flat">
               <SelectValue />
             </FlatSelectTrigger>
             <SelectContent>
@@ -494,7 +503,7 @@ function SelectGallery() {
         </GalleryBox>
         <GalleryBox>
           <Select defaultValue="mac" disabled>
-            <SelectTrigger variant="bordered" size="default" aria-label="禁用">
+            <SelectTrigger variant="bordered" size="default" aria-label="Disabled">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -509,24 +518,24 @@ function SelectGallery() {
 
 function SelectOpenGallery() {
   return (
-    <GalleryState title="展开：分组、标签、分隔、禁用项">
+    <GalleryState title="Open: groups, labels, separator, disabled item">
       <GalleryBox>
         <Select defaultValue="mac" open>
-          <SelectTrigger variant="bordered" size="default" aria-label="电脑">
+          <SelectTrigger variant="bordered" size="default" aria-label="Computer">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectScrollUpButton />
             <SelectGroup>
-              <SelectLabel>电脑</SelectLabel>
+              <SelectLabel>Computers</SelectLabel>
               <SelectItem value="mac">MacBook Pro</SelectItem>
-              <SelectItem value="mini">迷你主机</SelectItem>
+              <SelectItem value="mini">Mac mini</SelectItem>
             </SelectGroup>
             <SelectSeparator />
             <SelectGroup>
-              <SelectLabel>服务器</SelectLabel>
+              <SelectLabel>Servers</SelectLabel>
               <SelectItem value="linux" disabled>
-                Linux 服务器
+                Linux server
               </SelectItem>
             </SelectGroup>
             <SelectScrollDownButton />
@@ -539,15 +548,15 @@ function SelectOpenGallery() {
 
 function FlatSelectOpenGallery() {
   return (
-    <GalleryState title="展开">
+    <GalleryState title="Open">
       <GalleryBox>
         <Select defaultValue="mac" open>
-          <FlatSelectTrigger variant="bordered" size="sm" aria-label="电脑">
+          <FlatSelectTrigger variant="bordered" size="sm" aria-label="Computer">
             <SelectValue />
           </FlatSelectTrigger>
           <FlatSelectContent>
             <SelectItem value="mac">MacBook Pro</SelectItem>
-            <SelectItem value="mini">迷你主机</SelectItem>
+            <SelectItem value="mini">Mac mini</SelectItem>
           </FlatSelectContent>
         </Select>
       </GalleryBox>
@@ -558,7 +567,7 @@ function FlatSelectOpenGallery() {
 function CalendarGallery() {
   return (
     <>
-      <GalleryState title="单选">
+      <GalleryState title="Single">
         <Calendar
           mode="single"
           defaultMonth={galleryDate(1)}
@@ -566,7 +575,7 @@ function CalendarGallery() {
           components={{ DayButton: CalendarDayButton }}
         />
       </GalleryState>
-      <GalleryState title="区间">
+      <GalleryState title="Range">
         <Calendar
           mode="range"
           defaultMonth={galleryDate(1)}
@@ -578,23 +587,23 @@ function CalendarGallery() {
 }
 
 const SHORTCUTS = [
-  { label: "最近 7 天", value: { from: galleryDate(13), to: galleryDate(20) } },
-  { label: "本月", value: { from: galleryDate(1), to: galleryDate(30) } },
+  { label: "Last 7 days", value: { from: galleryDate(13), to: galleryDate(20) } },
+  { label: "This month", value: { from: galleryDate(1), to: galleryDate(30) } },
 ];
 
 function DatePickerGallery() {
   return (
     <>
-      <GalleryState title="空、已选、禁用">
-        <DatePicker placeholder="选择日期" />
+      <GalleryState title="Empty, selected, disabled">
+        <DatePicker placeholder="Select date" />
         <DatePicker value={galleryDate(20)} />
         <DatePicker value={galleryDate(20)} disabled />
       </GalleryState>
-      <GalleryState title="区间">
+      <GalleryState title="Range">
         <DateRangePicker value={{ from: galleryDate(10), to: galleryDate(14) }} />
-        <DateRangePicker placeholder="选择区间" />
+        <DateRangePicker placeholder="Select range" />
       </GalleryState>
-      <GalleryState title="快捷项与底栏">
+      <GalleryState title="Shortcuts and footer">
         <GalleryBox>
           <DatePickerShortcuts shortcuts={SHORTCUTS} onSelect={noop} />
         </GalleryBox>
@@ -608,7 +617,7 @@ function DatePickerGallery() {
 
 function DatePickerOpenGallery() {
   return (
-    <GalleryState title="展开">
+    <GalleryState title="Open">
       <div data-gallery-trigger>
         <DatePicker value={galleryDate(20)} shortcuts={SHORTCUTS} showFooter />
       </div>

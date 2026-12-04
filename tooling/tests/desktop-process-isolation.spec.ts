@@ -94,7 +94,7 @@ test("Companion 单独退出：桌面标出 Companion 不可达且不调暗，�
     await page.setViewportSize({ width: 1440, height: 900 });
 
     const pane = page.locator('[data-slot="pane-card"]');
-    const output = pane.getByRole("list", { name: "终端输出" });
+    const output = pane.getByRole("list", { name: "Terminal output" });
     await expect(pane).toHaveCount(1, { timeout: 25_000 });
     await expect(output).toContainText("KEYS[", { timeout: 25_000 });
     expect(await opacity(page, ".workspace-tree")).toBe("1");

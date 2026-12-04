@@ -34,7 +34,7 @@ export function InboxEntryMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={`${entry.title} 的更多操作`}
+        aria-label={`More actions for ${entry.title}`}
         className="grid size-6 flex-none place-items-center rounded-capsule border-0 bg-transparent p-0 text-fg-subtle opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-fill-hover focus-visible:opacity-100 data-[state=open]:opacity-100"
       >
         <Ellipsis className="size-3.5" aria-hidden="true" />
@@ -42,11 +42,12 @@ export function InboxEntryMenu({
       <DropdownMenuContent align="end">
         <DropdownMenuItem disabled={mark.read} onSelect={() => onMark(entry, "read")}>
           <Check aria-hidden="true" />
-          标记已读
+          Mark as read
         </DropdownMenuItem>
         {entry.group === "attention" && mark.snoozedUntil === null && (
           <DropdownMenuItem onSelect={() => onMark(entry, "snooze")}>
-            <Clock aria-hidden="true" />1 小时后提醒
+            <Clock aria-hidden="true" />
+            Remind in 1 hour
           </DropdownMenuItem>
         )}
         <DropdownMenuItem
@@ -54,7 +55,7 @@ export function InboxEntryMenu({
           onSelect={() => onMark(entry, mark.muted ? "unmute" : "mute")}
         >
           <BellOff aria-hidden="true" />
-          {mark.muted ? "取消静音" : "静音这个终端"}
+          {mark.muted ? "Unmute this terminal" : "Mute this terminal"}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -64,9 +65,9 @@ export function InboxEntryMenu({
 /** 静音标记：标题后的小铃铛，读屏读「已静音」。 */
 export function MutedBadge() {
   return (
-    <span className="flex flex-none items-center text-fg-subtle" title="已静音">
+    <span className="flex flex-none items-center text-fg-subtle" title="Muted">
       <BellOff className="size-3" aria-hidden="true" />
-      <span className="sr-only">已静音</span>
+      <span className="sr-only">Muted</span>
     </span>
   );
 }

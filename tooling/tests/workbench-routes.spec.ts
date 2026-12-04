@@ -104,7 +104,7 @@ async function choose(palette: Locator, query: string, option: RegExp) {
   await expect(palette).toHaveCount(0);
 }
 
-test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一个空间；前进后退不断连接、保留侧栏折叠； Inbox 定位窗格，⌘K 打开独立终端页；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回", async ({
+test("local workbench uses /computers/<id>, reload keeps Space, history preserves connection and sidebar collapse, Inbox locates pane, Cmd+K opens standalone terminal, and invalid routes recover", async ({
   page,
   browser,
 }) => {
@@ -179,7 +179,7 @@ test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一
     await expect(shellFrame).toHaveAttribute("data-sidebar", "collapsed");
     expect(await sameDocument(page)).toEqual({ marker: "kept", navigations: 1 });
     await expect(page.getByText("Could not reach this computer")).toHaveCount(0);
-    await expect(page.getByText("Inbox 暂时断开，正在重连…")).toHaveCount(0);
+    await expect(page.getByText("Inbox disconnected, reconnecting…")).toHaveCount(0);
     expect(await reconnects()).toBe(before);
     page.off("request", onRequest);
     expect(accountCalls).toEqual([]);

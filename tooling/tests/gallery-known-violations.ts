@@ -1,8 +1,9 @@
 import type { GalleryId, GalleryTheme } from "../../apps/web/src/gallery/catalog.ts";
 
 /**
- * 组件 Gallery 的已知 axe 违规（SIGO-136 偏差）：组件或 token 层面的存量问题，本票只登记不修。
- * 每条限定页、规则、主题和最多节点数；节点数变多或换了规则仍然失败，修好一条后从这里删掉。
+ * Known axe violations in Component Gallery (SIGO-136 deviations): pre-existing component or token
+ * issues tracked here without blocking unrelated work. Each entry bounds the page, rule, theme,
+ * and max node count; remove entries once fixed.
  */
 export interface KnownViolation {
   readonly entry: GalleryId;
@@ -21,21 +22,22 @@ export const KNOWN_VIOLATIONS: readonly KnownViolation[] = [
     rule: "color-contrast",
     themes: light,
     nodes: 9,
-    reason: "浅色下彩色角标 = 状态色文字叠同色 /20 底，对比度 3.5–4.3，低于 4.5（token）",
+    reason:
+      "Light colored badges use status text over /20 tint (contrast 3.5–4.3, below 4.5; token issue)",
   },
   {
     entry: "card",
     rule: "color-contrast",
     themes: light,
     nodes: 1,
-    reason: "卡片动作区的 green 角标，同 badge",
+    reason: "Green badge in CardAction, same as badge",
   },
   {
     entry: "page-header",
     rule: "color-contrast",
     themes: light,
     nodes: 1,
-    reason: "工具栏里的 green 角标，同 badge",
+    reason: "Green badge in toolbar, same as badge",
   },
   {
     entry: "alert",
@@ -43,14 +45,14 @@ export const KNOWN_VIOLATIONS: readonly KnownViolation[] = [
     themes: light,
     nodes: 2,
     reason:
-      "destructive / destructive-banner 的说明文字 danger 叠卡片或 danger/10 底，4.1–4.3（token）",
+      "destructive / destructive-banner description uses danger text on card or danger/10 surface (4.1–4.3; token)",
   },
   {
     entry: "number-field",
     rule: "color-contrast",
     themes: light,
     nodes: 1,
-    reason: "错误态数值 danger 叠 fill-regular 井底，4.27（token）",
+    reason: "Error state value uses danger text on fill-regular surface (4.27; token)",
   },
   {
     entry: "request-card",
@@ -58,83 +60,86 @@ export const KNOWN_VIOLATIONS: readonly KnownViolation[] = [
     themes: light,
     nodes: 3,
     reason:
-      "浅色下「等你回复 · N 分钟」是 status-attention 叠 status-attention-dim，4.45，差一点到 4.5（token，与窗格等你回复条同一组合，SIGO-142 登记）",
+      'Light "Waiting for reply · N min" uses status-attention on status-attention-dim (4.45, just under 4.5; token, SIGO-142)',
   },
   {
     entry: "chat-thread",
     rule: "color-contrast",
     themes: light,
     nodes: 2,
-    reason: "同 request-card：对话视图里的请求卡片等待时长",
+    reason: "Same as request-card: request card wait label inside ChatThread",
   },
   {
     entry: "pane-card-chat",
     rule: "color-contrast",
     themes: light,
     nodes: 2,
-    reason: "同 request-card：卡片对话视图里的请求卡片等待时长",
+    reason: "Same as request-card: request card wait label inside PaneCard chat view",
   },
   {
     entry: "number-field",
     rule: "target-size",
     themes: both,
     nodes: 6,
-    reason: "NumberField 的清除按钮 ✕ 只有约 9×15px，小于 24px（组件）",
+    reason: "NumberField clear button is ~9×15px, smaller than 24px (component)",
   },
   {
     entry: "sidebar",
     rule: "target-size",
     themes: both,
     nodes: 1,
-    reason: "SidebarMenuAction 约 19px，小于 24px（组件，沿用 shadcn 尺寸）",
+    reason: "SidebarMenuAction is ~19px, smaller than 24px (component, shadcn size)",
   },
   {
     entry: "calendar",
     rule: "label-content-name-mismatch",
     themes: both,
     nodes: 70,
-    reason: "react-day-picker 日期按钮 aria-label 是完整日期，可见文字只有日号（库行为）",
+    reason:
+      "react-day-picker day buttons use full date as aria-label while visible text is day number (library)",
   },
   {
     entry: "date-picker-open",
     rule: "label-content-name-mismatch",
     themes: both,
     nodes: 35,
-    reason: "同 calendar：DatePicker 展开后的日期按钮来自 react-day-picker",
+    reason: "Same as calendar: react-day-picker day buttons in open DatePicker",
   },
   {
     entry: "command",
     rule: "aria-required-children",
     themes: both,
     nodes: 2,
-    reason: "cmdk 的 listbox 里放 role=separator；无结果时 listbox 为空（库行为）",
+    reason:
+      "cmdk places role=separator inside listbox and leaves listbox empty on no results (library)",
   },
   {
     entry: "navigation-menu",
     rule: "aria-hidden-focus",
     themes: both,
     nodes: 1,
-    reason: "Radix NavigationMenu 展开时的焦点代理 span 带 aria-hidden 和 tabindex=0（库行为）",
+    reason: "Radix NavigationMenu focus proxy span carries aria-hidden and tabindex=0 (library)",
   },
   {
     entry: "select-open",
     rule: "aria-hidden-focus",
     themes: both,
     nodes: 1,
-    reason: "Radix Select 展开时给 #root 加 aria-hidden，内部按钮仍可聚焦（库行为）",
+    reason: "Radix Select sets aria-hidden on #root while buttons remain focusable (library)",
   },
   {
     entry: "flat-select-open",
     rule: "aria-hidden-focus",
     themes: both,
     nodes: 1,
-    reason: "同 select-open",
+    reason: "Same as select-open",
   },
   {
     entry: "scroll-area",
     rule: "scrollable-region-focusable",
     themes: both,
     nodes: 2,
-    reason: "ScrollArea 视口不可聚焦，内容无可聚焦元素时键盘无法滚动（组件）",
+    reason:
+      "ScrollArea viewport is not focusable when content has no focusable elements (component)",
   },
 ];

@@ -33,8 +33,8 @@ const TERMINAL_COLUMNS: readonly DataTableColumn<GalleryTerminal>[] = [
   {
     id: "name",
     header: (
-      <DataTableSortButton direction="asc" aria-label="按名称排序">
-        名称
+      <DataTableSortButton direction="asc" aria-label="Sort by name">
+        Name
       </DataTableSortButton>
     ),
     cell: (terminal) => terminal.name,
@@ -51,14 +51,14 @@ const TERMINAL_COLUMNS: readonly DataTableColumn<GalleryTerminal>[] = [
   },
   {
     id: "status",
-    header: "状态",
+    header: "Status",
     cell: (terminal) => <StatusLabel status={terminal.status} />,
   },
   {
     id: "updated",
     header: (
-      <DataTableSortButton direction={null} align="end" aria-label="按更新时间排序">
-        更新
+      <DataTableSortButton direction={null} align="end" aria-label="Sort by updated time">
+        Updated
       </DataTableSortButton>
     ),
     cell: (terminal) => terminal.updated,
@@ -70,10 +70,10 @@ function DataTableGallery() {
   return (
     <>
       {(["default", "dense"] as const).map((density) => (
-        <GalleryState key={density} title={`表格 ${density}`}>
+        <GalleryState key={density} title={`Table ${density}`}>
           <GalleryBox wide>
             <DataTable
-              aria-label={`终端 ${density}`}
+              aria-label={`Terminals ${density}`}
               layout="table"
               density={density}
               columns={TERMINAL_COLUMNS}
@@ -83,10 +83,10 @@ function DataTableGallery() {
           </GalleryBox>
         </GalleryState>
       ))}
-      <GalleryState title="卡片布局">
+      <GalleryState title="Card layout">
         <GalleryBox wide>
           <DataTable
-            aria-label="终端卡片"
+            aria-label="Terminal cards"
             layout="card"
             cardColumns={2}
             columns={TERMINAL_COLUMNS}
@@ -95,15 +95,15 @@ function DataTableGallery() {
           />
         </GalleryBox>
       </GalleryState>
-      <GalleryState title="空数据">
+      <GalleryState title="Empty data">
         <GalleryBox wide>
           <DataTable
-            aria-label="空表"
+            aria-label="Empty table"
             layout="table"
             columns={TERMINAL_COLUMNS}
             data={[]}
             getRowKey={(terminal) => terminal.id}
-            emptyState="还没有终端"
+            emptyState="No terminals yet"
           />
         </GalleryBox>
       </GalleryState>
@@ -113,13 +113,13 @@ function DataTableGallery() {
 
 function EmptyStateGallery() {
   return (
-    <GalleryState title="图标、正文、动作">
+    <GalleryState title="Icon, copy, action">
       <GalleryBox wide>
         <EmptyState
           icon={<MonitorIcon aria-hidden="true" />}
-          action={<Button variant="accent">添加电脑</Button>}
+          action={<Button variant="accent">Add computer</Button>}
         >
-          还没有挂到账号的电脑。
+          No computers linked to this account yet.
         </EmptyState>
       </GalleryBox>
     </GalleryState>
@@ -129,25 +129,25 @@ function EmptyStateGallery() {
 function FilterBarGallery() {
   const [value, setValue] = useState("all");
   return (
-    <GalleryState title="选中、未选、禁用、右侧插槽">
+    <GalleryState title="Selected, unselected, disabled, trailing slot">
       <GalleryBox wide>
         <FilterBar
-          aria-label="电脑筛选"
+          aria-label="Filter computers"
           value={value}
           onValueChange={setValue}
           end={
             <Input
               size="sm"
               leftIcon={<SearchIcon aria-hidden="true" />}
-              placeholder="搜索"
-              aria-label="搜索电脑"
+              placeholder="Search"
+              aria-label="Search computers"
             />
           }
         >
-          <FilterBarItem value="all">全部</FilterBarItem>
-          <FilterBarItem value="online">在线</FilterBarItem>
+          <FilterBarItem value="all">All</FilterBarItem>
+          <FilterBarItem value="online">Online</FilterBarItem>
           <FilterBarItem value="offline" disabled>
-            离线
+            Offline
           </FilterBarItem>
         </FilterBar>
       </GalleryBox>
@@ -157,7 +157,7 @@ function FilterBarGallery() {
 
 function ListRowGallery() {
   return (
-    <GalleryState title="普通、选中、可点链接">
+    <GalleryState title="Default, selected, link row">
       <GalleryBox wide>
         <ListRowGroup>
           {GALLERY_TERMINALS.slice(0, 2).map((terminal, index) => (
@@ -170,8 +170,8 @@ function ListRowGallery() {
               selected={index === 1}
             />
           ))}
-          <ListRow asChild title="打开设置" description="链接行">
-            <a href="#settings">打开设置</a>
+          <ListRow asChild title="Open settings" description="Link row">
+            <a href="#settings">Open settings</a>
           </ListRow>
         </ListRowGroup>
       </GalleryBox>
@@ -181,14 +181,14 @@ function ListRowGallery() {
 
 function PageHeaderGallery() {
   return (
-    <GalleryState title="标题、副标题、动作、工具栏">
+    <GalleryState title="Title, subtitle, action, toolbar">
       <GalleryBox wide>
         <PageHeader
-          title="我的电脑"
-          subtitle="3 台设备"
+          title="My computers"
+          subtitle="3 devices"
           leading={<MonitorIcon aria-hidden="true" />}
-          actions={<Button variant="accent">添加电脑</Button>}
-          toolbar={<Badge color="green">全部在线</Badge>}
+          actions={<Button variant="accent">Add computer</Button>}
+          toolbar={<Badge color="green">All online</Badge>}
         />
       </GalleryBox>
     </GalleryState>
@@ -197,14 +197,14 @@ function PageHeaderGallery() {
 
 function PanelGallery() {
   return (
-    <GalleryState title="带标题与动作、无内边距">
+    <GalleryState title="With title and action, flush">
       <GalleryBox>
-        <Panel title="设备" actions={<Button size="small">管理</Button>}>
-          3 台设备已连接。
+        <Panel title="Devices" actions={<Button size="small">Manage</Button>}>
+          3 devices connected.
         </Panel>
       </GalleryBox>
       <GalleryBox>
-        <Panel flush title="终端">
+        <Panel flush title="Terminals">
           <ListRowGroup>
             <ListRow title="claude · sigo" />
           </ListRowGroup>
@@ -216,28 +216,28 @@ function PanelGallery() {
 
 function SettingsGallery() {
   return (
-    <GalleryState title="小节、行、单选卡">
+    <GalleryState title="Section, rows, choice cards">
       <GalleryBox wide>
         <SettingsSection
-          title="外观"
-          description="只影响这台设备。"
-          actions={<Button size="small">恢复默认</Button>}
+          title="Appearance"
+          description="Applies only to this device."
+          actions={<Button size="small">Reset</Button>}
         >
-          <SettingsChoiceGroup aria-label="主题" defaultValue="dark">
+          <SettingsChoiceGroup aria-label="Theme" defaultValue="dark">
             {(["system", "light", "dark"] as const).map((value) => (
               <SettingsChoiceCard
                 key={value}
                 value={value}
                 preview={<div className="h-12 rounded-inner bg-fill-regular" />}
               >
-                {value === "system" ? "跟随系统" : value === "light" ? "浅色" : "深色"}
+                {value === "system" ? "System" : value === "light" ? "Light" : "Dark"}
               </SettingsChoiceCard>
             ))}
           </SettingsChoiceGroup>
           <SettingsGroup>
             <SettingsRow
-              label="完成后通知"
-              description="终端等你处理时推送"
+              label="Notify when done"
+              description="Push to your phone when a terminal needs you"
               htmlFor="gallery-settings-notify"
             >
               <Switch id="gallery-settings-notify" defaultChecked />
@@ -248,7 +248,7 @@ function SettingsGallery() {
                 label={device.name}
                 description={device.kind}
                 leading={
-                  device.kind === "电脑" ? (
+                  device.kind === "Computer" ? (
                     <MonitorIcon aria-hidden="true" />
                   ) : (
                     <SmartphoneIcon aria-hidden="true" />

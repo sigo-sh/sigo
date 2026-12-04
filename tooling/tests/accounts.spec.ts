@@ -21,7 +21,7 @@ async function start(github: ReturnType<typeof fakeGitHub>) {
   return site.entry;
 }
 
-test("Web 用 GitHub 登录后看到空的「我的电脑」，刷新仍保持登录，退出后会话失效", async ({
+test("Web signs in with GitHub to empty My computers, stays signed in on reload, and invalidates session on sign out", async ({
   page,
 }) => {
   const github = fakeGitHub();

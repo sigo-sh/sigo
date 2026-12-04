@@ -138,7 +138,7 @@ test("sigo start 打印本机地址：不登录看到终端、Spaces、Inbox，�
       await expect(
         page
           .getByRole("navigation", { name: "Inbox and Spaces" })
-          .getByRole("button", { name: /已完成 1/ }),
+          .getByRole("button", { name: /Done 1/ }),
       ).toBeVisible();
 
     // 打开终端：先只看，探针没收到字节；首次输入即接管，按本页尺寸改 PTY。

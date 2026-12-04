@@ -51,7 +51,7 @@ async function webSession(page: Page, github: ReturnType<typeof fakeGitHub>, ent
   });
 }
 
-test("桌面「账号与设备」：账号与我的电脑、新设备已连接、批准与核对码、撤销、开关只写本地、退出登录 @desktop", async ({
+test("desktop Account and devices: account and computers, new device notice, approval with verification code, revoke, local-only toggle, sign out @desktop", async ({
   page,
 }) => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
@@ -147,7 +147,7 @@ test("桌面「账号与设备」：账号与我的电脑、新设备已连接�
   // Pending device notice shows badge on workbench footer avatar.
   await window.getByRole("button", { name: "Close settings" }).click();
   const avatar = window.getByLabel("Footer").getByRole("link", { name: /Account and devices/ });
-  await expect(avatar).toHaveAccessibleName(/1 条设备通知待处理/);
+  await expect(avatar).toHaveAccessibleName(/1 pending device notice/);
   await avatar.click();
   const request = devices.getByRole("status").filter({ hasText: "iPad Air requests access" });
   await expect(request).toBeVisible({ timeout: 10_000 });

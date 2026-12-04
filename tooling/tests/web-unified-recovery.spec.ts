@@ -492,7 +492,7 @@ test("经中继受信 Web：机器目标掉线仅隔离该目标，本机与另�
       await expect(rowNamed(pageA, "中继机器A")).toHaveAttribute("aria-pressed", "true", {
         timeout: 15_000,
       });
-      const paneA = pageA.getByRole("region", { name: "alpha-shell 终端" });
+      const paneA = pageA.getByRole("region", { name: "alpha-shell terminal" });
       await expect(paneA).toBeVisible({ timeout: 15_000 });
       await waitForScene(pageA, { until: "painted", target: paneA, read: screenA, text: "KEYS[" });
 
@@ -500,7 +500,7 @@ test("经中继受信 Web：机器目标掉线仅隔离该目标，本机与另�
       await expect(rowNamed(pageB, "中继机器B")).toHaveAttribute("aria-pressed", "true", {
         timeout: 15_000,
       });
-      const paneB = pageB.getByRole("region", { name: "beta-shell 终端" });
+      const paneB = pageB.getByRole("region", { name: "beta-shell terminal" });
       await expect(paneB).toBeVisible({ timeout: 15_000 });
       await waitForScene(pageB, { until: "painted", target: paneB, read: screenB, text: "KEYS[" });
 

@@ -72,7 +72,7 @@ test("本机工作台：目录响应超过 3 秒时保留窗格并标待同步�
     await page.goto(env.href);
 
     const pane = page.locator('[data-slot="pane-card"]');
-    const output = pane.getByRole("list", { name: "终端输出" });
+    const output = pane.getByRole("list", { name: "Terminal output" });
     await expect(pane).toHaveCount(1, { timeout: 20_000 });
     await expect(page.getByRole("button", { name: "慢目录测试" })).toBeVisible();
     await expect(page.getByRole("tab", { name: "主标签" })).toBeVisible();
@@ -171,7 +171,7 @@ test("桌面工作台：目录读取超时期间保住真实隔离 core 终端�
     await page.setViewportSize({ width: 1440, height: 900 });
 
     const pane = page.locator('[data-slot="pane-card"]');
-    const output = pane.getByRole("list", { name: "终端输出" });
+    const output = pane.getByRole("list", { name: "Terminal output" });
     await expect(pane).toHaveCount(1, { timeout: 20_000 });
     await expect(page.getByRole("button", { name: "慢目录测试" })).toBeVisible();
     await expect(page.getByRole("tab", { name: "主标签" })).toBeVisible();

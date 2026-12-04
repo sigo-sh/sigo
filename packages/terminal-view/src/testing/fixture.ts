@@ -127,7 +127,7 @@ export async function mountForTest(
     if (input.key?.action !== "release") inputs.push({ kind: input.kind, data: input.data });
   });
   const own = () => {
-    if (!terminal) throw new Error("自带模型替身时不能写 VT");
+    if (!terminal) throw new Error("Cannot write VT when using an external fake model");
     return terminal;
   };
   const decoder = new TextDecoder();

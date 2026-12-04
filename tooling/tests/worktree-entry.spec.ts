@@ -196,7 +196,7 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
     await expect(second).toHaveAttribute("aria-selected", "true");
     await waitForScene(page, {
       until: "interactive",
-      target: page.getByRole("region", { name: "second-shell 终端", exact: true }),
+      target: page.getByRole("region", { name: "second-shell terminal", exact: true }),
     });
 
     const dialog = await openWorktrees(page);

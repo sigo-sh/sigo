@@ -36,7 +36,7 @@ export class FakeScreenModel implements ExternalTerminalModel {
   }
 
   write(): void {
-    throw new Error("模型不解析 VT");
+    throw new Error("Model does not parse VT");
   }
   resize(): void {}
   free(): void {}

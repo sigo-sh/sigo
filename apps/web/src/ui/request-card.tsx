@@ -10,13 +10,13 @@ interface RequestOption {
   text: string;
 }
 
-/** 按键模式的一排键：`key` 是交给 `onKey` 的按键名，`glyph` 是键面，`label` 是读屏名。 */
+/** Keys row in key mode: `key` passed to `onKey`, `glyph` rendered on cap, `label` for screen readers. */
 const REQUEST_KEYS = [
-  { key: "1", glyph: "1", label: "发送按键 1" },
-  { key: "2", glyph: "2", label: "发送按键 2" },
-  { key: "3", glyph: "3", label: "发送按键 3" },
-  { key: "enter", glyph: "⏎", label: "发送回车" },
-  { key: "escape", glyph: "esc", label: "发送 esc" },
+  { key: "1", glyph: "1", label: "Send key 1" },
+  { key: "2", glyph: "2", label: "Send key 2" },
+  { key: "3", glyph: "3", label: "Send key 3" },
+  { key: "enter", glyph: "⏎", label: "Send Enter" },
+  { key: "escape", glyph: "esc", label: "Send Esc" },
 ] as const;
 
 interface RequestCardProps extends Omit<React.ComponentProps<"section">, "children"> {
@@ -55,7 +55,7 @@ function RequestCard({
   return (
     <section
       {...props}
-      aria-label="等你回复"
+      aria-label="Waiting for reply"
       data-slot="request-card"
       data-request-mode={options ? "options" : "keys"}
       className={cn(
@@ -66,12 +66,14 @@ function RequestCard({
       <div className="flex items-center gap-2 text-label">
         <StatusDot status="attention" className="h-4 w-3.5" />
         <span className="font-medium text-status-attention">
-          {waited ? `等你回复 · ${waited}` : "等你回复"}
+          {waited ? `Waiting for reply · ${waited}` : "Waiting for reply"}
         </span>
         <span className="flex-1" />
         {others > 0 && (
           <>
-            <span className="text-fg-muted">还有 {others} 个在等你</span>
+            <span className="text-fg-muted">
+              {others === 1 ? "1 more needs you" : `${others} more need you`}
+            </span>
             {/* 画板键帽：透明底加 `line` 细线；组件库 Kbd 的 fill-regular 底叠在琥珀底上对比度不够。 */}
             <kbd className="rounded-inner px-1.25 font-sans text-caption text-fg-muted ring-1 ring-line">
               ⌘J
@@ -86,15 +88,14 @@ function RequestCard({
             <button
               key={option.key}
               type="button"
-              aria-label={`${option.key} ${option.text}`}
               onClick={() => onKey(option.key)}
               className={cn(
                 REPLY_BUTTON,
                 "flex h-7.5 items-center gap-2.5 px-2.5 text-left text-body",
               )}
             >
-              <span className="font-mono text-caption text-fg-subtle">{option.key}</span>
-              {option.text}
+              <span className="font-mono text-caption text-fg-subtle">{option.key}</span>{" "}
+              <span>{option.text}</span>
             </button>
           ))}
         </div>
@@ -111,15 +112,15 @@ function RequestCard({
               {item.glyph}
             </button>
           ))}
-          {/* 画板是 fg-subtle；叠在琥珀底上深色对比度只有 4.0，改用 fg-muted。 */}
-          <span className="ml-1 text-label text-fg-muted">按键直接送到终端</span>
+          {/* Board uses fg-subtle; on the amber tint dark contrast is only 4.0, so use fg-muted. */}
+          <span className="ml-1 text-label text-fg-muted">Keys go directly to the terminal</span>
           <span className="flex-1" />
           <button
             type="button"
             onClick={onTerminal}
             className="h-6.5 rounded-capsule px-2 text-label font-medium text-accent hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
           >
-            在终端中处理
+            Handle in terminal
           </button>
         </div>
       )}

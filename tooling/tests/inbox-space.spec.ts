@@ -115,11 +115,15 @@ test("本机页面：Inbox 行副标题跟随共享布局，停放的 Agent 从�
     await page.goto(local.href);
     const sidebar = page.getByRole("complementary", { name: "Sidebar" });
     // 还没有终端上报 agent 状态：Inbox 是空态说明。
-    await expect(sidebar.getByText("这台电脑的终端还没有上报 agent 状态。")).toBeVisible({
+    await expect(
+      sidebar.getByText("No terminals on this computer have reported agent status yet."),
+    ).toBeVisible({
       timeout: 20_000,
     });
     report(address, "b");
-    await expect(sidebar.getByText("这台电脑的终端还没有上报 agent 状态。")).toHaveCount(0);
+    await expect(
+      sidebar.getByText("No terminals on this computer have reported agent status yet."),
+    ).toHaveCount(0);
     await expect(subtitle(sidebar, address)).toHaveCount(0);
 
     // 终端放进 alpha 的窗格：副标题变成 Space 名。

@@ -4,14 +4,14 @@ import { describe, expect, test } from "vitest";
 import { StatusDot, StatusLabel, statusTone } from "./status-badge.tsx";
 
 const CASES = [
-  ["attention", "text-status-attention", "等你处理"],
-  ["active", "text-status-active", "进行中"],
-  ["done", "text-status-done", "已完成"],
-  ["idle", "text-status-idle", "空闲"],
+  ["attention", "text-status-attention", "Needs you"],
+  ["active", "text-status-active", "In progress"],
+  ["done", "text-status-done", "Done"],
+  ["idle", "text-status-idle", "Idle"],
 ] as const;
 
 describe("StatusBadge", () => {
-  test.each(CASES)("%s 取 %s", (status, tone, label) => {
+  test.each(CASES)("%s uses %s", (status, tone, label) => {
     expect(statusTone(status)).toBe(tone);
 
     const { container } = render(
@@ -32,8 +32,8 @@ describe("StatusBadge", () => {
     expect(screen.getByText(label)).toHaveClass(tone);
   });
 
-  test("StatusLabel 可换文案，仍按状态着色", () => {
-    render(<StatusLabel status="attention">等你回复</StatusLabel>);
-    expect(screen.getByText("等你回复")).toHaveClass("text-status-attention");
+  test("StatusLabel supports custom copy while preserving status color", () => {
+    render(<StatusLabel status="attention">Waiting for reply</StatusLabel>);
+    expect(screen.getByText("Waiting for reply")).toHaveClass("text-status-attention");
   });
 });

@@ -15,13 +15,13 @@ export interface MouseOptions {
 /** 上屏的画面元素（交给渲染器的容器）：指针事件挂在它上面，坐标按它换算。 */
 export function canvasOf(mounted: Mounted): HTMLElement {
   const screen = mounted.renderer.container;
-  if (!screen) throw new Error("视图没有把容器交给渲染器");
+  if (!screen) throw new Error("View did not attach container to renderer");
   return screen;
 }
 
 export function textareaOf(mounted: Mounted): HTMLTextAreaElement {
   const textarea = mounted.host.querySelector("textarea");
-  if (!textarea) throw new Error("视图里没有输入框");
+  if (!textarea) throw new Error("View has no input textarea");
   return textarea;
 }
 

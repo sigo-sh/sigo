@@ -114,7 +114,7 @@ class View implements TerminalView {
         },
       },
       this.#root,
-      options.label ?? "终端输入",
+      options.label ?? "Terminal input",
       createInput,
     );
     this.#input.element.tabIndex = options.inputTabIndex ?? 0;
@@ -378,7 +378,7 @@ class View implements TerminalView {
 
   scrollTo(offset: number): void {
     this.#assertOpen();
-    if (!Number.isFinite(offset)) throw new RangeError(`滚动位置须为有限数：${offset}`);
+    if (!Number.isFinite(offset)) throw new RangeError(`Scroll offset must be finite: ${offset}`);
     this.#scroll.stop();
     this.#scroll.setOffset(Math.round(offset));
   }
@@ -443,7 +443,7 @@ class View implements TerminalView {
   }
 
   #assertOpen() {
-    if (this.#disposed) throw new Error("终端视图已销毁");
+    if (this.#disposed) throw new Error("Terminal view has been disposed");
   }
 
   #scrollbackLength() {

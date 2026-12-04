@@ -44,8 +44,8 @@ test.use({
   baseURL: galleryOrigin,
   viewport: { width: 1024, height: 768 },
   deviceScaleFactor: 1,
-  locale: "zh-CN",
-  timezoneId: "Asia/Shanghai",
+  locale: "en-US",
+  timezoneId: "UTC",
   // 截图基线是软件光栅（SwiftShader）出的：不吃 playwright.config.ts 给终端用例开的 GPU 开关（SIGO-192），
   // 否则 GPU 合成的抗锯齿差一两个像素，逐像素比较必挂。
   launchOptions: { args: [] },
@@ -142,7 +142,7 @@ function pageSettled(page: Page) {
 for (const entry of GALLERY_ENTRIES) {
   const open = "open" in entry ? entry.open : undefined;
   for (const theme of GALLERY_THEMES) {
-    test(`Gallery ${entry.title}（${theme === "light" ? "浅色" : "深色"}）截图不变且 axe 零违规`, async ({
+    test(`Gallery ${entry.title} (${theme}) matches snapshot with zero axe violations`, async ({
       page,
     }) => {
       await openEntry(page, entry.id, open, theme);
@@ -168,7 +168,7 @@ for (const entry of GALLERY_ENTRIES) {
   }
 }
 
-test("PaneCard 把当前表面交给主体：焦点 surface-card，非焦点 surface-card-dim（决策 0023）", async ({
+test("PaneCard exposes current surface to body: focused surface-card, unfocused surface-card-dim (decision 0023)", async ({
   page,
 }) => {
   await openEntry(page, "pane-card", undefined, "dark");

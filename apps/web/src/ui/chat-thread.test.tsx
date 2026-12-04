@@ -4,9 +4,9 @@ import { describe, expect, test, vi } from "vitest";
 import { ChatThread, type ChatEntry } from "./chat-thread.tsx";
 
 const ENTRIES: readonly ChatEntry[] = [
-  { kind: "separator", id: "s", label: "新对话", time: "10:12" },
-  { kind: "user", id: "u", text: "把 SIGO-13 收尾" },
-  { kind: "agent", id: "a", spans: ["已合入 ", { code: "5a993123" }, "。"] },
+  { kind: "separator", id: "s", label: "New conversation", time: "10:12" },
+  { kind: "user", id: "u", text: "Wrap up SIGO-13" },
+  { kind: "agent", id: "a", spans: ["Merged ", { code: "5a993123" }, "."] },
   {
     kind: "tools",
     id: "t",
@@ -19,13 +19,13 @@ const ENTRIES: readonly ChatEntry[] = [
         done: true,
         detail: "lint ✓",
       },
-      { id: "k", kind: "thinking", label: "思考 · 12 秒" },
+      { id: "k", kind: "thinking", label: "Thinking · 12 s" },
     ],
   },
   {
     kind: "checklist",
     id: "l",
-    title: "子票：",
+    title: "Sub-tickets:",
     items: [{ id: "SIGO-19", label: "mobile forms" }],
   },
 ];
@@ -37,66 +37,68 @@ function renderThread(overrides: Partial<Parameters<typeof ChatThread>[0]> = {})
 }
 
 describe("ChatThread", () => {
-  test("画消息、分隔线、行内代码、工具调用行和清单；不 bare 时自带 surface-card", () => {
+  test("renders messages, separator, inline code, tool rows, and checklist; uses surface-card when not bare", () => {
     renderThread();
     const root = document.querySelector('[data-slot="chat-thread"]');
     expect(root).toHaveClass("bg-surface-card");
-    expect(screen.getByRole("separator", { name: "新对话" })).toHaveTextContent("新对话 · 10:12");
-    expect(screen.getByText("把 SIGO-13 收尾")).toHaveClass("bg-fill-segment");
+    expect(screen.getByRole("separator", { name: "New conversation" })).toHaveTextContent(
+      "New conversation · 10:12",
+    );
+    expect(screen.getByText("Wrap up SIGO-13")).toHaveClass("bg-fill-segment");
     expect(screen.getByText("5a993123").tagName).toBe("CODE");
     expect(screen.getByRole("listitem")).toHaveTextContent("SIGO-19mobile forms");
-    expect(screen.queryByRole("region", { name: "等你回复" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Waiting for reply" })).toBeNull();
   });
 
-  test("bare 时透明跟随卡片表面", () => {
+  test("omits surface-card when bare", () => {
     renderThread({ bare: true });
     expect(document.querySelector('[data-slot="chat-thread"]')).not.toHaveClass("bg-surface-card");
   });
 
-  test("工具调用行默认折叠，点开 aria-expanded 变真并露出原文", () => {
+  test("tool row starts collapsed and reveals details when clicked", () => {
     renderThread();
     const row = screen.getByRole("button", { name: /pnpm check/ });
     expect(row).toHaveAttribute("aria-expanded", "false");
-    expect(row).toHaveAccessibleName(/已完成/);
+    expect(row).toHaveAccessibleName(/done/i);
     expect(screen.queryByText("lint ✓")).toBeNull();
     fireEvent.click(row);
     expect(row).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("lint ✓")).toBeInTheDocument();
   });
 
-  test("请求卡片固定在输入框上方，键和「在终端中处理」走回调", () => {
+  test("pins request card above composer and wires keys and Handle in terminal", () => {
     const { onKey, onTerminal } = renderThread({
-      request: { waitedSince: 0, now: 4 * 60_000, question: "推进 done 吗？", others: 0 },
+      request: { waitedSince: 0, now: 4 * 60_000, question: "Advance to done?", others: 0 },
     });
-    const card = screen.getByRole("region", { name: "等你回复" });
-    const input = screen.getByRole("textbox", { name: "给 claude 发消息" });
+    const card = screen.getByRole("region", { name: "Waiting for reply" });
+    const input = screen.getByRole("textbox", { name: "Message claude" });
     expect(card.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "发送 esc" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send Esc" }));
     expect(onKey).toHaveBeenCalledWith("escape");
-    fireEvent.click(screen.getByRole("button", { name: "在终端中处理" }));
+    fireEvent.click(screen.getByRole("button", { name: "Handle in terminal" }));
     expect(onTerminal).toHaveBeenCalledOnce();
   });
 
-  test("⏎ 发送去掉首尾空白并清空；⇧⏎ 和输入法组合中的回车不发送；空白不发送", () => {
+  test("Enter sends trimmed text and clears; Shift+Enter, IME composition, and blank input do not send", () => {
     const { onSend } = renderThread();
-    const input = screen.getByRole("textbox", { name: "给 claude 发消息" });
-    expect(input).toHaveAttribute("placeholder", "给 claude 发消息，发送即接管");
+    const input = screen.getByRole("textbox", { name: "Message claude" });
+    expect(input).toHaveAttribute("placeholder", "Message claude; sending takes control");
 
-    fireEvent.change(input, { target: { value: "  跑一下 check  " } });
+    fireEvent.change(input, { target: { value: "  run check  " } });
     fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
     fireEvent.keyDown(input, { key: "Enter", isComposing: true });
     expect(onSend).not.toHaveBeenCalled();
 
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(onSend).toHaveBeenCalledExactlyOnceWith("跑一下 check");
+    expect(onSend).toHaveBeenCalledExactlyOnceWith("run check");
     expect(input).toHaveValue("");
 
     fireEvent.change(input, { target: { value: "   " } });
-    fireEvent.click(screen.getByRole("button", { name: "发送" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(onSend).toHaveBeenCalledOnce();
 
-    fireEvent.change(input, { target: { value: "再来" } });
-    fireEvent.click(screen.getByRole("button", { name: "发送" }));
-    expect(onSend).toHaveBeenLastCalledWith("再来");
+    fireEvent.change(input, { target: { value: "again" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(onSend).toHaveBeenLastCalledWith("again");
   });
 });

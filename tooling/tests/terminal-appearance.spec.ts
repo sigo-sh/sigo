@@ -136,7 +136,9 @@ test("打开即按当前字宽接管，改字号不用先输入就按新字宽�
   }
 });
 
-test("四档配色：终端底和前景等于 token 调色板", async ({ page }) => {
+test("four terminal color schemes: background and foreground match token palettes", async ({
+  page,
+}) => {
   const root = mkdtempSync("/tmp/hb-ts-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let local: LocalEnvironment | undefined;

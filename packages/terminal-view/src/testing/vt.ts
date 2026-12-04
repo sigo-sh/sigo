@@ -14,7 +14,7 @@ let loaded: Promise<Vt> | undefined;
 export function loadVt(): Promise<Vt> {
   loaded ??= (async () => {
     const response = await fetch(wasmUrl);
-    if (!response.ok) throw new Error(`取不到 ghostty-vt.wasm：${response.status}`);
+    if (!response.ok) throw new Error(`Failed to fetch ghostty-vt.wasm: ${response.status}`);
     const module = await WebAssembly.compile(await response.arrayBuffer());
     return { runtime: await createVtRuntime(module), encoders: await createInputEncoders(module) };
   })();

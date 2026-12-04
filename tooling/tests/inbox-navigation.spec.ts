@@ -91,7 +91,7 @@ test("Inbox 已有快照时在轮询挂起期间完成交接，修饰键仍可�
       timeout: 10000,
     });
     await expect(
-      page.getByRole("region", { name: "进行中" }).getByRole("link", { name: /route-ask/ }),
+      page.getByRole("region", { name: "In progress" }).getByRole("link", { name: /route-ask/ }),
     ).toBeVisible({ timeout: 10000 });
     await expect(page).toHaveURL(href);
   } finally {
@@ -104,7 +104,7 @@ test("Inbox 已有快照时在轮询挂起期间完成交接，修饰键仍可�
     await entry.click();
     await expect(page).toHaveURL(/space=target/);
     await expect(
-      page.getByRole("region", { name: "route-ask 终端" }).locator("textarea"),
+      page.getByRole("region", { name: "route-ask terminal" }).locator("textarea"),
     ).toBeFocused();
     await page.keyboard.press("b");
     await page.keyboard.press("Enter");
@@ -162,7 +162,7 @@ for (const first of ["首读", "推送"] as const) {
       else watch.resolve();
       await expect(page).toHaveURL(/space=target/);
       await expect(
-        page.getByRole("region", { name: "route-ask 终端" }).locator("textarea"),
+        page.getByRole("region", { name: "route-ask terminal" }).locator("textarea"),
       ).toBeFocused();
     } finally {
       reading.release();
@@ -181,7 +181,7 @@ test.describe("就地呈现后布局在外部改变", () => {
       await entry.click();
       await expect(page).toHaveURL(/space=target/);
       await expect(
-        page.getByRole("region", { name: "route-ask 终端" }).locator("textarea"),
+        page.getByRole("region", { name: "route-ask terminal" }).locator("textarea"),
       ).toBeFocused();
       const layout = await holdLayout(page);
       try {

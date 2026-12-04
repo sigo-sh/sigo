@@ -140,7 +140,7 @@ test("本机工作台：冻结失联保留最后一帧并拦截输入，连接�
     await page.goto(env.href);
 
     const pane = page.locator('[data-slot="pane-card"]');
-    const output = pane.getByRole("list", { name: "终端输出" });
+    const output = pane.getByRole("list", { name: "Terminal output" });
     await expect(pane).toHaveCount(1, { timeout: 20_000 });
     await expect(output).toContainText("KEYS[", { timeout: 20_000 });
 
@@ -249,7 +249,7 @@ test("桌面真实隔离 core：睡眠不计失败与唤醒复核、冻结与重
     await page.setViewportSize({ width: 1440, height: 900 });
 
     const pane = page.locator('[data-slot="pane-card"]');
-    const output = pane.getByRole("list", { name: "终端输出" });
+    const output = pane.getByRole("list", { name: "Terminal output" });
     await expect(pane).toHaveCount(1, { timeout: 20_000 });
     await expect(output).toContainText("SIGO RECOVERY READY", { timeout: 20_000 });
 

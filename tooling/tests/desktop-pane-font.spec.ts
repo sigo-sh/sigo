@@ -268,7 +268,7 @@ test("Desktop enhanced keyboard still scrolls locally on primary screen and send
     await desktop.context().tracing.start({ screenshots: true, snapshots: true });
     const page = await desktop.firstWindow();
     const viewport = page
-      .getByRole("region", { name: "history-probe 终端" })
+      .getByRole("region", { name: "history-probe terminal" })
       .getByRole("region", { name: "Terminal screen" });
     const canvas = viewport.locator("canvas");
     const screen = await captureScreen(page);

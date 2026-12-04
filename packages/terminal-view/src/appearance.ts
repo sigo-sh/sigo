@@ -38,7 +38,7 @@ type ThemeSlot = (typeof BASE_SLOTS)[number] | AnsiSlot;
 // 包开了 isolatedDeclarations：导出类型引用的 schema 要写明 zod 类型（同 contexts/*/contract.ts 的做法）。
 const color: z.ZodString = z
   .string()
-  .regex(/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i, "颜色须为 #rgb 或 #rrggbb");
+  .regex(/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i, "Color must be #rgb or #rrggbb");
 
 // 键只收已知槽位（未知键报错），每个槽位都可省略；未给的槽位取 ghostty-web 默认值。
 const themeSchema: z.ZodRecord<z.ZodEnum<{ [K in ThemeSlot]: K }> & z.core.$partial, z.ZodString> =
@@ -88,7 +88,7 @@ export class InvalidTerminalAppearance extends Error {
   readonly issues: readonly string[];
 
   constructor(issues: readonly string[]) {
-    super(`终端外观不合法：${issues.join("；")}`);
+    super(`Invalid terminal appearance: ${issues.join("; ")}`);
     this.name = "InvalidTerminalAppearance";
     this.issues = issues;
   }
@@ -102,7 +102,7 @@ export function applyAppearanceUpdate(
   const result = updateSchema.safeParse(input);
   if (!result.success) {
     throw new InvalidTerminalAppearance(
-      result.error.issues.map((issue) => `${issue.path.join(".") || "(根)"}: ${issue.message}`),
+      result.error.issues.map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`),
     );
   }
   const update = result.data;
@@ -120,7 +120,7 @@ export function parseThemeColor(value: unknown): string {
   const result = color.safeParse(value);
   if (!result.success) {
     throw new InvalidTerminalAppearance(
-      result.error.issues.map((issue) => `${issue.path.join(".") || "(根)"}: ${issue.message}`),
+      result.error.issues.map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`),
     );
   }
   return result.data;

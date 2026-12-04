@@ -18,14 +18,14 @@ document.documentElement.classList.add(theme);
 function GalleryIndex() {
   return (
     <main>
-      <h1>组件 Gallery</h1>
+      <h1>Component Gallery</h1>
       <ul className="m-0 grid list-none grid-cols-3 gap-2 p-0">
         {GALLERY_ENTRIES.map(({ id, title }) => (
           <li key={id} className="flex gap-2">
             <span className="flex-1">{title}</span>
             {GALLERY_THEMES.map((value) => (
               <a key={value} href={galleryPath(id, value)}>
-                {value === "light" ? "浅色" : "深色"}
+                {value === "light" ? "Light" : "Dark"}
               </a>
             ))}
           </li>

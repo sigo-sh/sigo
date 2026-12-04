@@ -145,7 +145,7 @@ async function verifyCreated(
 
 const worktreeRows = (scope: Page | Locator) => scope.locator('[data-slot="worktree-row"]');
 
-test("本机页面：新建终端时新建 worktree，终端开在新工作树里，侧栏不新增磁盘工作树行，钩子不执行；同名分支被拒", async ({
+test("local workbench: creates worktree when opening terminal without adding disk worktree sidebar rows or running hooks, and rejects duplicate branch", async ({
   page,
 }) => {
   test.skip(!hc, "需要隔离测试用的 hc（SIGO_TEST_HC）。");
