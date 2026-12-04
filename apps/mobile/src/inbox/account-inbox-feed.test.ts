@@ -65,9 +65,9 @@ class FakeStreams {
 
 /**
  * 按条件等（轮询），不按固定时长：条件成立就返回。默认 1 秒上限在负载下会先到（SIGO-307），上限只作挂死兜底，
- * 放在用例时限（5 秒）之内，让它先失败并报出最后一次的断言。
+ * 放在用例时限（15 秒）之内，让它先失败并报出最后一次的断言。
  */
-const UNTIL = { timeout: 4_000, interval: 5 } as const;
+const UNTIL = { timeout: 12_000, interval: 5 } as const;
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 

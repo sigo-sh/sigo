@@ -100,8 +100,10 @@ test("主检出的分支、工作树、落后数正确，切分支、上游新�
     checkout: { path: feature, branch: "feat/x", head: null, behind: null, linked: true },
   });
 
-  let notified = 0;
-  projector.subscribe(() => (notified += 1));
+  // 监听通知本身：project() 每次现读，看到落后数变了不代表文件监听的通知已经发出，两者谁先谁后不定。
+  let notify!: () => void;
+  const notified = new Promise<void>((resolve) => (notify = resolve));
+  projector.subscribe(() => notify());
 
   // Another clone pushes two commits to origin; after main fetches, behind becomes 2 (computed from local tracking refs only; projector never fetches).
   const other = join(root, "other");
@@ -111,7 +113,7 @@ test("主检出的分支、工作树、落后数正确，切分支、上游新�
   git(other, "push", "-q", "origin", "main");
   git(main, "fetch", "-q", "origin");
   expect((await until([main], (p) => p?.checkout.behind === 2))?.checkout.behind).toBe(2);
-  expect(notified).toBeGreaterThan(0);
+  await notified;
 
   // Main worktree switches to a new branch without upstream: branch updates and behind becomes null.
   git(main, "switch", "-q", "-c", "topic");
