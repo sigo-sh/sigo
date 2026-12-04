@@ -11,29 +11,29 @@ import { checkProof, quickCheckProof, readQuickRecord } from "./check.mjs";
 import { workingTree } from "./git.mjs";
 import { runQuickCheck } from "./quick-check.mjs";
 
-test("快档独立运行时申请并释放共享锁，失败也释放", () => {
+test("quick check acquires and releases shared lock even when failing", () => {
   const calls = [];
   const result = runQuickCheck("/test", {
     held: false,
     lock: () => {
-      calls.push("锁");
-      return () => calls.push("释放");
+      calls.push("lock");
+      return () => calls.push("release");
     },
     run: () => {
-      calls.push("检查");
+      calls.push("check");
       return 1;
     },
   });
   assert.equal(result, 1);
-  assert.deepEqual(calls, ["锁", "检查", "释放"]);
+  assert.deepEqual(calls, ["lock", "check", "release"]);
 });
 
-test("完整质量门已持锁时快档不重复申请", () => {
+test("quick check skips acquiring lock when outer check already holds it", () => {
   assert.equal(
     runQuickCheck("/test", {
       held: true,
       lock: () => {
-        throw new Error("不应重复持锁");
+        throw new Error("should not acquire lock recursively");
       },
       run: () => 0,
     }),
@@ -41,7 +41,7 @@ test("完整质量门已持锁时快档不重复申请", () => {
   );
 });
 
-test("两个进程的快档不会同时运行", async () => {
+test("two quick-check processes serialize on the shared lock", async () => {
   const root = mkdtempSync(join(tmpdir(), "sigo-quick-check-"));
   try {
     execFileSync("git", ["init", "-q"], { cwd: root });
@@ -50,21 +50,21 @@ test("两个进程的快档不会同时运行", async () => {
 import { runQuickCheck } from ${JSON.stringify(new URL("./quick-check.mjs", import.meta.url).href)};
 const [cwd, log, id] = process.argv.slice(1);
 process.exitCode = runQuickCheck(cwd, { held: false, run() {
-  appendFileSync(log, id + ":开始\\n");
+  appendFileSync(log, id + ":start\\n");
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
-  appendFileSync(log, id + ":结束\\n");
+  appendFileSync(log, id + ":end\\n");
   return 0;
 } });`;
     const run = (id) =>
       new Promise((resolve, reject) => {
         const child = spawn(process.execPath, ["--input-type=module", "-e", script, root, log, id]);
         child.on("error", reject);
-        child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`退出 ${code}`))));
+        child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`exit ${code}`))));
       });
-    await Promise.all([run("甲"), run("乙")]);
+    await Promise.all([run("a"), run("b")]);
     const lines = readFileSync(log, "utf8").trim().split("\n");
-    assert.equal(lines[0].replace(":开始", ""), lines[1].replace(":结束", ""));
-    assert.equal(lines[2].replace(":开始", ""), lines[3].replace(":结束", ""));
+    assert.equal(lines[0].replace(":start", ""), lines[1].replace(":end", ""));
+    assert.equal(lines[2].replace(":start", ""), lines[3].replace(":end", ""));
     assert.notEqual(lines[0], lines[2]);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -83,7 +83,7 @@ function initGitRepo() {
   return root;
 }
 
-test("快档通过后按 tree hash 写独立记录，不冒充全量 check:full 凭据", () => {
+test("passing quick check records quick proof by tree hash without counting as full check:full proof", () => {
   const root = initGitRepo();
   try {
     const tree = workingTree(root);
@@ -98,7 +98,7 @@ test("快档通过后按 tree hash 写独立记录，不冒充全量 check:full 
   }
 });
 
-test("快档失败记录为未通过，工作区漂移时不写记录", () => {
+test("failing quick check records failure and skips recording when working tree drifts", () => {
   const root = initGitRepo();
   try {
     const tree = workingTree(root);

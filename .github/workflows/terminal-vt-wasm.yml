@@ -1,13 +1,13 @@
 name: Terminal VT wasm
-# wasm 版 libghostty-vt（ADR-0028，SIGO-283）：Linux 与 macOS 各从锁定的 Ghostty 提交、搜索补丁和
-# packages/terminal-vt/zig/sigo_vt.zig 编一遍，构建脚本在 CI 下核对 sha256 与 wasm.json 一致（不一致即不可复现，
-# 直接失败）。手动触发时填 release（如 terminal-vt-v0.1.0）就把产物发到同名 GitHub Release，供没装 Zig 的
-# 本地构建按 wasm.json 下载校验。
+# Wasm build of libghostty-vt (ADR-0028): builds on both Linux and macOS from the pinned Ghostty commit,
+# search patch, and packages/terminal-vt/zig/sigo_vt.zig, verifying sha256 against wasm.json in CI
+# (mismatches fail fast as non-reproducible). Manual dispatch with a release tag (e.g. terminal-vt-v0.1.0)
+# publishes the artifact to a matching GitHub Release for local builds without Zig.
 on:
   workflow_dispatch:
     inputs:
       release:
-        description: "发布 tag（留空只核对可复现并上传构件，不发布）"
+        description: "Release tag (leave empty to verify reproducibility and upload artifacts only)"
         required: false
   pull_request:
     paths:
@@ -47,7 +47,7 @@ jobs:
         with:
           version: 0.16.0
       - run: pnpm install --frozen-lockfile --filter @sigo/terminal-vt...
-      - name: 编译、核对 sha256 并另存发布物
+      - name: Build wasm, verify sha256, and stage release asset
         working-directory: packages/terminal-vt
         shell: bash
         env:
@@ -55,7 +55,7 @@ jobs:
         run: |
           pnpm exec tsdown
           node scripts/build.ts --asset "$GITHUB_WORKSPACE/wasm-assets" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: 引擎单测（Node 加载同一份 wasm）
+      - name: Run VT engine unit tests (Node loading the built wasm)
         working-directory: packages/terminal-vt
         run: pnpm exec vitest run
         env:
@@ -77,12 +77,12 @@ jobs:
         with:
           name: terminal-vt-wasm
           path: assets
-      - name: 发布到 GitHub Release
+      - name: Publish to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE: ${{ inputs.release }}
         run: |
           (cd assets && sha256sum ghostty-vt.wasm | tee SHA256SUMS)
           gh release view "$RELEASE" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
-            gh release create "$RELEASE" --repo "$GITHUB_REPOSITORY" --title "$RELEASE" --notes "wasm 版 libghostty-vt（ADR-0028）。sha256 见 SHA256SUMS，与 packages/terminal-vt/wasm.json 一致。"
+            gh release create "$RELEASE" --repo "$GITHUB_REPOSITORY" --title "$RELEASE" --notes "Wasm build of libghostty-vt (ADR-0028). See SHA256SUMS for checksums matching packages/terminal-vt/wasm.json."
           gh release upload "$RELEASE" assets/* --repo "$GITHUB_REPOSITORY" --clobber

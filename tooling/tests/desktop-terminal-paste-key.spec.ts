@@ -9,7 +9,7 @@ import { nativeKey } from "./desktop-keyboard.ts";
 
 for (const enhanced of [false, true]) {
   const mode = enhanced ? "kitty" : "legacy";
-  test(`桌面同机 Ctrl+V 按 ${mode} 键盘模式写入真实 PTY @desktop`, async () => {
+  test(`桌面同机 Ctrl+V 按 ${mode} 键盘模式写入真实 PTY @desktop @image-paste-desktop`, async () => {
     test.skip(
       process.env.SIGO_TEST_DESKTOP !== "1" ||
         !process.env.SIGO_TEST_HC ||

@@ -2,14 +2,15 @@ name: CI
 on: [push, pull_request]
 permissions:
   contents: read
-# 终端引擎 wasm（ADR-0028）用 wasm.json 锁定的发布物，下载后校验 sha256；构建输入改了而清单没更新会直接失败。
-# 可复现编译由 terminal-vt-wasm.yml 在改动 Zig 输入时负责。
+# Terminal engine wasm (ADR-0028) uses the release artifact pinned in wasm.json and verifies sha256;
+# changing build inputs without updating the manifest fails fast.
+# Reproducible builds are handled by terminal-vt-wasm.yml when Zig inputs change.
 env:
   SIGO_TERMINAL_VT_PREBUILT: "1"
 jobs:
   ci-ok:
     runs-on: ubuntu-latest
-    # 首次要用 cargo 编渲染器 wasm（无缓存约几分钟）。
+    # First run compiles renderer wasm via cargo (a few minutes without cache).
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -22,19 +23,19 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-          # 终端渲染器（ADR-0018）编成 wasm：缺这个目标时构建与 rust:check 直接失败。
+          # Terminal renderer (ADR-0018) compiles to wasm; missing this target fails build and rust:check.
           targets: wasm32-unknown-unknown
-      # 与 packages/terminal-renderer/Cargo.lock 同版本的 wasm-bindgen-cli 由构建脚本装进这里，缓存住免得每次重编。
+      # Cache wasm-bindgen-cli matching packages/terminal-renderer/Cargo.lock to avoid recompiling.
       - uses: actions/cache@v4
         with:
           path: ~/.cache/sigo/wasm-bindgen
           key: wasm-bindgen-${{ runner.os }}-${{ hashFiles('packages/terminal-renderer/Cargo.lock') }}
-      # webkit 供 @sigo/terminal-view 的 Vitest browser mode（接缝 A 覆盖 Safari 事件顺序）。
+      # WebKit is required by @sigo/terminal-view Vitest browser mode (covers Safari event order).
       - run: pnpm exec playwright install --with-deps chromium webkit
       - run: pnpm check
   e2e:
-    # 全量 Web 验收使用协议夹具；Web 真实 core 用例在本地按需开启 SIGO_TEST_HC。
-    # 桌面 project 继续由下面的 desktop job 串行跑。CI 是默认质量门，本地 daily 只跑 pnpm check + 相关 spec。
+    # Full Web E2E suite runs against protocol fixtures; real-core Web specs run locally via SIGO_TEST_HC.
+    # Desktop project runs serially in the desktop job below.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -45,7 +46,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # build:test 会构建渲染器，缺 cargo / wasm-bindgen 时整条 e2e 直接起不来。
+      # build:test compiles the renderer; missing cargo or wasm-bindgen breaks the e2e job.
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -58,7 +59,8 @@ jobs:
       - run: pnpm build:test
       - run: pnpm exec playwright test --config tooling/tests/playwright.config.ts --project=web
   desktop:
-    # 桌面 spec 默认跳过（需要 SIGO_TEST_DESKTOP=1 和图形会话），这里用 xvfb 补上，防止桌面断言在 main 上过期。
+    # Desktop specs are skipped by default (require SIGO_TEST_DESKTOP=1 and a graphical session);
+    # run under xvfb here so desktop assertions stay green on main.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -72,23 +74,23 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-          # 终端渲染器（ADR-0018）编成 wasm：缺这个目标时构建与 rust:check 直接失败。
+          # Terminal renderer (ADR-0018) compiles to wasm; missing this target fails build and rust:check.
           targets: wasm32-unknown-unknown
-      # 与 packages/terminal-renderer/Cargo.lock 同版本的 wasm-bindgen-cli 由构建脚本装进这里，缓存住免得每次重编。
+      # Cache wasm-bindgen-cli matching packages/terminal-renderer/Cargo.lock to avoid recompiling.
       - uses: actions/cache@v4
         with:
           path: ~/.cache/sigo/wasm-bindgen
           key: wasm-bindgen-${{ runner.os }}-${{ hashFiles('packages/terminal-renderer/Cargo.lock') }}
       - run: pnpm exec playwright install --with-deps chromium
-      # Ubuntu 24.04 的 AppArmor 默认禁止非特权 user namespace，Electron 沙箱起不来。
+      # Ubuntu 24.04 AppArmor restricts unprivileged user namespaces by default, breaking Electron's sandbox.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      # 先安装运行时，避免首次读取 Electron 路径时夹带下载日志。
+      # Pre-install Electron runtime so first path resolution does not interleave download logs.
       - run: pnpm --filter @sigo/desktop exec install-electron
       - run: pnpm build:test
       - run: xvfb-run -a pnpm test:e2e --project=desktop desktop
         env:
           SIGO_TEST_DESKTOP: "1"
-      - name: 安装真实 PTY 回归使用的隔离 core
+      - name: Install isolated herdr-core for real PTY regressions
         env:
           HC_VERSION: "0.1.22"
           HC_SHA256: 3054ec3992ce80c5715d721caa9dcefa6056721d15dc113f4750afce763ba5df
@@ -102,32 +104,32 @@ jobs:
           tar -xzf "$archive" -C "$core_dir" herdr-core
           test "$("$core_dir/herdr-core" --version)" = "hc $HC_VERSION"
           printf 'SIGO_TEST_HC=%s/herdr-core\n' "$core_dir" >> "$GITHUB_ENV"
-      - name: 验收本机与受信中继图片粘贴
+      - name: Verify local and trusted-relay web image paste
         run: |
           export PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/sigo-image-paste-web.json"
           pnpm test:e2e --project=web --workers=1 --forbid-only --reporter=line,json \
             terminal-clipboard.spec.ts relay-image-paste.spec.ts \
-            --grep '(本机浏览器原生事件形态使 core 落盘，PTY 仅收到一次图片路径|受信浏览器经中继粘贴图片：(成功|撤权))$'
+            --grep @image-paste-web
           jq -e '.stats | .skipped == 0 and .expected == 3' "$PLAYWRIGHT_JSON_OUTPUT_FILE"
-      - name: 验收桌面原生按键和菜单粘贴
+      - name: Verify desktop native key and menu image paste
         env:
           SIGO_TEST_DESKTOP: "1"
         run: |
           export PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/sigo-image-paste-desktop.json"
           xvfb-run -a pnpm test:e2e --project=desktop --forbid-only --reporter=line,json \
             desktop-terminal-paste-key.spec.ts terminal-clipboard.spec.ts \
-            --grep '(桌面同机 Ctrl\+V 按 (legacy|kitty) 键盘模式写入真实 PTY|桌面原生菜单和系统快捷键读取位图与复制的图片文件) @desktop$'
+            --grep @image-paste-desktop
           jq -e '.stats | .skipped == 0 and .expected == 3' "$PLAYWRIGHT_JSON_OUTPUT_FILE"
-      - name: 验收整窗切换与真实 PTY
+      - name: Verify full-window switch continuity with real PTY
         env:
           SIGO_TEST_DESKTOP: "1"
           SIGO_EVIDENCE_DIR: test-results/desktop-switch-evidence
         run: |
           export PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/sigo-desktop-switch.json"
           xvfb-run -a pnpm test:desktop:switch --grep-invert @switch-control --forbid-only --reporter=line,json
-          jq -e '.stats | if .skipped == 0 and .expected > 0 then . else error("桌面切换用例未执行或有跳过项") end' \
+          jq -e '.stats | if .skipped == 0 and .expected > 0 then . else error("Desktop switch tests did not run or had skipped tests") end' \
             "$PLAYWRIGHT_JSON_OUTPUT_FILE"
-      - name: 验收真实 PTY 跨格时的合成帧
+      - name: Verify real PTY resize composited frames
         env:
           SIGO_TEST_DESKTOP: "1"
         run: |
@@ -146,8 +148,8 @@ jobs:
             ${{ runner.temp }}/sigo-image-paste-desktop.json
           if-no-files-found: ignore
   gallery-linux:
-    # 组件 Gallery 的 linux 截图基线（SIGO-144）。固定 Playwright 官方镜像，不用 ubuntu-latest
-    # 裸跑：runner 镜像的字体包会漂移，截图基线就对不上。镜像 tag 必须等于 @playwright/test 的解析版本。
+    # Component Gallery Linux screenshot baseline. Pinned to the official Playwright container image
+    # so font packages do not drift across ubuntu-latest runner updates; tag must match @playwright/test.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     container:
@@ -159,14 +161,14 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile
-      # Gallery 直接从源码打包组件库，@sigo/design-tokens 需要先产出 dist。
+      # Gallery bundles UI components from source; @sigo/design-tokens must produce dist first.
       - run: pnpm --filter @sigo/design-tokens build
-      - name: 核对 Playwright 镜像版本与依赖一致
+      - name: Verify Playwright container image matches package version
         run: |
           version=$(node -p "require('@playwright/test/package.json').version")
           image=$(sed -n 's/.*playwright:v\([0-9.]*\)-noble.*/\1/p' .github/workflows/ci.yml | head -1)
           if [ "$version" != "$image" ]; then
-            echo "::error::@playwright/test=$version 与镜像 v$image 不一致：同步改 container.image 并用 pnpm gallery:linux --update-snapshots 重生基线"
+            echo "::error::@playwright/test=$version does not match container image v$image: update container.image and regenerate baselines with pnpm gallery:linux --update-snapshots"
             exit 1
           fi
       - run: pnpm exec playwright test --config tooling/tests/playwright.config.ts --project=web tooling/tests/gallery.spec.ts

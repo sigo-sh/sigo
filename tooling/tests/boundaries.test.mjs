@@ -182,12 +182,15 @@ test("transition 的时序键不写字面量，目标值和非字面量不拦", 
   assert.equal(motionLiteralScope(root, resolve(root, "apps/mobile/src/ui/tabs.tsx")), false);
 });
 
-test("壳代码界面文案用中文短句：纯英文报出，术语、命令、地址放行", async () => {
-  const { englishCopy } = await import("../oxlint-plugin-sigo.mjs");
-  for (const text of ["Sign out", "Retry", "All terminals", "Terminal output"]) {
-    assert.ok(englishCopy(text), text);
-  }
+test("UI 文案规则处于 expand 过渡期：纯英文与存量中文界面文案均放行", async () => {
+  const { default: plugin, uiCopyViolation } = await import("../oxlint-plugin-sigo.mjs");
+  const web = resolve(root, "apps/web/src/features/settings/settings-dialog.tsx");
+  const mobile = resolve(root, "apps/mobile/src/app/home.tsx");
   for (const text of [
+    "Sign out",
+    "Retry",
+    "All terminals",
+    "Terminal output",
     "退出这台电脑",
     "Space 预览",
     "Inbox",
@@ -196,6 +199,22 @@ test("壳代码界面文案用中文短句：纯英文报出，术语、命令�
     "12 px",
     "  ",
   ]) {
-    assert.equal(englishCopy(text), false, text);
+    assert.equal(uiCopyViolation(root, web, text), null, text);
+    assert.equal(uiCopyViolation(root, mobile, text), null, text);
   }
+  const reported = [];
+  const listeners = plugin.rules["ui-copy"].create({
+    cwd: root,
+    filename: web,
+    report: (issue) => reported.push(issue),
+  });
+  listeners.JSXText?.({
+    value: "Sign out",
+    parent: { openingElement: { name: { name: "button" } } },
+  });
+  listeners.JSXAttribute?.({
+    name: { name: "aria-label" },
+    value: { type: "Literal", value: "All terminals" },
+  });
+  assert.deepEqual(reported, []);
 });

@@ -71,7 +71,15 @@ describe("机器目标单点故障隔离与恢复状态判定", () => {
     expect(isMachineTargetDirectoryStale(directory.cores[2])).toBe(false);
     expect(machineTargetBannerText(machineA)).toContain("alpha");
     expect(machineTargetBannerText(machineA)).toContain("本机和其他目标不受影响");
+    expect(machineTargetPaneBarText(machineA, 1_000)).toContain("alpha 刚刚失联");
+    expect(machineTargetPaneBarText(machineA, 60_000)).toContain("alpha 刚刚失联");
     expect(machineTargetPaneBarText(machineA, 121_000)).toContain("alpha 失联 2 分钟");
+    expect(machineTargetPaneBarText(machineA, 1_000 + 2 * 3_600_000)).toContain(
+      "alpha 失联 2 小时",
+    );
+    expect(
+      machineTargetPaneBarText(makeMachine({ state: "unreachable", since: null }), 1_000),
+    ).toContain("alpha 连接中断");
   });
 
   it("机器目标恢复回 connected 时仅递增自身恢复代次，身份失配时不触发恢复", () => {

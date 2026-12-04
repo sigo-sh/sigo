@@ -456,7 +456,8 @@ export type {
   NumberInputRules,
 } from "./lib/number-input.ts";
 export { cn } from "./lib/utils.ts";
-export { waitedLabel } from "./lib/waited.ts";
+export { relativeElapsed, waitedLabel } from "./lib/waited.ts";
+export type { RelativeElapsed } from "./lib/waited.ts";
 export { keepOpenOnToastInteraction, TOASTER_SELECTOR } from "./lib/toast-layer.ts";
 export {
   OVERLAY_ANIMATION_CLASS,

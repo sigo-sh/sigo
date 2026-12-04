@@ -1,7 +1,7 @@
 import type { TerminalDirectory, TerminalMachine } from "@sigo/terminals/contract";
 import { useState } from "react";
 
-import { waitedLabel } from "../../ui/index.ts";
+import { relativeElapsed } from "../../ui/index.ts";
 
 // 机器目标单点故障隔离与恢复判定（SIGO-259）：
 // 单个 `hc machine` 目标掉线或永久身份变化只影响该目标的目录新鲜度与窗格，绝不牵连本机 core 或其他正常目标。
@@ -55,8 +55,13 @@ export function machineTargetPaneBarText(
     return `${machine.name} 正在重连 · 这是断线前的画面，本机和其他目标照常运行`;
   }
   if (machine.since) {
-    const span = waitedLabel(machine.since, now);
-    const lost = span === "刚刚" ? "刚刚失联" : `失联 ${span}`;
+    const span = relativeElapsed(machine.since, now);
+    const lost =
+      !span || span.kind === "just-now"
+        ? "刚刚失联"
+        : span.kind === "minutes"
+          ? `失联 ${span.count} 分钟`
+          : `失联 ${span.count} 小时`;
     return `${machine.name} ${lost} · 这是失联前的画面，本机和其他目标不受影响`;
   }
   return `${machine.name} 连接中断 · 这是断线前的画面，本机和其他目标不受影响`;

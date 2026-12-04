@@ -407,7 +407,9 @@ test("桌面剪贴板替身经原生菜单只投递一次，拒绝经 IPC 返回
   });
 });
 
-test("本机浏览器原生事件形态使 core 落盘，PTY 仅收到一次图片路径", async ({ page }) => {
+test("本机浏览器原生事件形态使 core 落盘，PTY 仅收到一次图片路径 @image-paste-web", async ({
+  page,
+}) => {
   test.skip(!hc, "需要隔离的真实 hc");
   await withClipboardProbe(page, async (local, probe, core) => {
     const { input } = await enterClipboardProbe(page, local);
@@ -603,7 +605,7 @@ for (const action of ["后续输入", "切换窗格", "终端实例替换"]) {
   });
 }
 
-test("桌面原生菜单和系统快捷键读取位图与复制的图片文件 @desktop", async () => {
+test("桌面原生菜单和系统快捷键读取位图与复制的图片文件 @desktop @image-paste-desktop", async () => {
   test.skip(!hc || process.env.SIGO_TEST_DESKTOP !== "1", "需要 Electron 图形会话和隔离 hc");
   await withNativeClipboardProbe(async (app, page, probe, core, root) => {
     const src = join(root, "复制的 图片.png");

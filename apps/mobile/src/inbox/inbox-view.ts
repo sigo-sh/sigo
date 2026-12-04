@@ -59,9 +59,13 @@ export function connectionMessage(
   now: number,
 ): string {
   const seen = !computer.online && computer.lastSeenAt ? computer.lastSeenAt.getTime() : null;
-  const since = elapsed(seen ?? failure?.disconnectedAt ?? null, now);
+  const span = elapsedSpan(seen ?? failure?.disconnectedAt ?? null, now);
   const activity = seen !== null ? "最后在线" : "连接断开";
-  const time = since === "刚刚" ? `刚刚${activity}。` : since ? `${since}前${activity}。` : "";
+  const time = !span
+    ? ""
+    : span.kind === "just-now"
+      ? `刚刚${activity}。`
+      : `${formatElapsedSpan(span)}前${activity}。`;
   const snapshot = !inbox
     ? "暂无失联前的 Inbox 状态。"
     : inbox.entries.length === 0
@@ -147,21 +151,36 @@ export function effectiveFilter(
     : filter;
 }
 
+export type ElapsedSpan =
+  | { readonly kind: "just-now" }
+  | { readonly kind: "minutes"; readonly count: number }
+  | { readonly kind: "hours"; readonly count: number }
+  | { readonly kind: "days"; readonly count: number };
+
+/** Structured elapsed time for numeric control-flow branching without matching formatted text. */
+export function elapsedSpan(since: number | null, now: number): ElapsedSpan | null {
+  if (since === null) return null;
+  const minutes = Math.floor(Math.max(0, now - since) / 60_000);
+  if (minutes < 1) return { kind: "just-now" };
+  if (minutes < 60) return { kind: "minutes", count: minutes };
+  if (minutes < 24 * 60) return { kind: "hours", count: Math.floor(minutes / 60) };
+  return { kind: "days", count: Math.floor(minutes / (24 * 60)) };
+}
+
+export function formatElapsedSpan(span: Exclude<ElapsedSpan, { kind: "just-now" }>): string {
+  const unit = span.kind === "minutes" ? "分钟" : span.kind === "hours" ? "小时" : "天";
+  return `${span.count} ${unit}`;
+}
+
 /**
  * 等待时长：Inbox 摘要卡在两端都按画板写「4 分钟」。
  * 没有 `status_ms`（core 未给出进入状态的时间）时不显示。
  */
 export function elapsed(since: number | null, now: number): string {
-  if (since === null) return "";
-  const minutes = Math.floor(Math.max(0, now - since) / 60_000);
-  if (minutes < 1) return "刚刚";
-  const [value, unit] =
-    minutes < 60
-      ? [minutes, "分钟"]
-      : minutes < 24 * 60
-        ? [Math.floor(minutes / 60), "小时"]
-        : [Math.floor(minutes / (24 * 60)), "天"];
-  return `${value} ${unit}`;
+  const span = elapsedSpan(since, now);
+  if (!span) return "";
+  if (span.kind === "just-now") return "刚刚";
+  return formatElapsedSpan(span);
 }
 
 const KINDS: Record<string, string> = {

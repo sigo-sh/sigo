@@ -8,7 +8,7 @@ import {
   type StaleRequest,
 } from "@sigo/terminals/contract";
 
-import { elapsed } from "./inbox-view.ts";
+import { elapsedSpan, formatElapsedSpan } from "./inbox-view.ts";
 
 // 快速回复页（IOSQuickReply）与过期页（IOSStateStale）的文案。按键只是字面的键，不推断 TUI 选项含义。
 
@@ -35,8 +35,10 @@ export function cardKeyLabel(key: QuickReplyKey): string {
 
 /** 「6 分钟前」；不足一分钟写「刚刚」。 */
 export function ago(at: number, now: number): string {
-  const span = elapsed(at, now);
-  return span === "刚刚" ? span : `${span}前`;
+  const span = elapsedSpan(at, now);
+  if (!span) return "";
+  if (span.kind === "just-now") return "刚刚";
+  return `${formatElapsedSpan(span)}前`;
 }
 
 /** 处理者的称呼：同机桌面工作台写电脑名，未命名的设备写「另一台设备」。 */

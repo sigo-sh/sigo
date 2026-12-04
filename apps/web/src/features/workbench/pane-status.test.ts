@@ -104,7 +104,7 @@ test("操作方：设备用显示名，未命名写另一台设备；本机在�
   expect(holderName({ kind: "computer" }, false)).toBe("这台电脑");
   expect(holderName({ kind: "computer" }, true)).toBe("另一个窗格");
   expect(otherInputLabel("iPhone")).toBe("iPhone 刚输入过");
-  expect(otherInputLabel("这台电脑")).toBe("这台电脑刚输入过");
+  expect(otherInputLabel("这台电脑")).toBe("这台电脑 刚输入过");
 });
 
 // G6a 窗格异常态的文案（DeskStatePanes 画板）。
@@ -114,6 +114,10 @@ test("退出条写代码和多久以前；被信号结束时不写代码", () =>
   expect(exitLabel(1, now - 2 * 60_000, now)).toBe("进程已退出 · 代码 1 · 2 分钟前");
   expect(exitLabel(0, now - 10_000, now)).toBe("进程已退出 · 代码 0 · 刚刚");
   expect(exitLabel(null, null, now)).toBe("进程已退出");
+  expect(agoLabel(null, now)).toBe("");
+  expect(agoLabel(now, now)).toBe("刚刚");
+  expect(agoLabel(now - 59_000, now)).toBe("刚刚");
+  expect(agoLabel(now - 60_000, now)).toBe("1 分钟前");
   expect(agoLabel(now - 2 * 3_600_000, now + 2 * 3_600_000)).toBe("4 小时前");
 });
 
@@ -125,12 +129,19 @@ test("失联条写电脑名和失联多久", () => {
   expect(lostLabel("小明的电脑", now, now)).toBe(
     "小明的电脑 刚刚失联 · 这是失联前的画面，agent 照常在跑",
   );
+  expect(lostLabel("小明的电脑", now - 59_000, now)).toBe(
+    "小明的电脑 刚刚失联 · 这是失联前的画面，agent 照常在跑",
+  );
+  expect(lostLabel("vps-tokyo", now - 2 * 3_600_000, now)).toBe(
+    "vps-tokyo 失联 2 小时 · 这是失联前的画面，agent 照常在跑",
+  );
 });
 
-test("别处输入提示：西文名后空一格；标题栏写「刚输入过」；只回显可见的短输入", () => {
+test("别处输入提示：统一空格分隔设备名与状态文案；只回显可见的短输入", () => {
   expect(otherInputLabel("iPhone 17 Pro")).toBe("iPhone 17 Pro 刚输入过");
-  expect(otherInputLabel("另一台设备")).toBe("另一台设备刚输入过");
+  expect(otherInputLabel("另一台设备")).toBe("另一台设备 刚输入过");
   expect(otherInputNoticeLabel("iPhone 17 Pro")).toBe("iPhone 17 Pro 刚在这个终端输入");
+  expect(otherInputNoticeLabel("这台电脑")).toBe("这台电脑 刚在这个终端输入");
   expect(undeliveredKey("y")).toBe("y");
   expect(undeliveredKey("y\r")).toBe("y");
   expect(undeliveredKey("\x1b[A")).toBeUndefined();

@@ -637,3 +637,46 @@ test("Expo 调用失败时不占住转发 id：同一 id 可以重试", async ()
   expect((await signedRequest(service, environment, "POST", sendPath, send)).status).toBe(200);
   expect((await signedRequest(service, environment, "POST", sendPath, send)).status).toBe(409);
 });
+
+test("push gateway accepts both English and legacy Chinese placeholder bodies and rejects arbitrary text", async () => {
+  const { service, environment, viaGateway } = await gatewayFixture();
+  expect(
+    (
+      await signedRequest(
+        service,
+        environment,
+        "PUT",
+        pushGatewayPath(environment.id, "registrations", "phone"),
+        { token: TOKEN, platform: "ios" },
+      )
+    ).status,
+  ).toBe(200);
+
+  const sendPath = pushGatewayPath(environment.id, "send");
+  const english = await signedRequest(service, environment, "POST", sendPath, {
+    id: randomUUID(),
+    device: "phone",
+    message: { ...sealedMessage(), body: "New notification. Open Sigo to view." },
+  });
+  expect(english.status).toBe(200);
+
+  const legacyChinese = await signedRequest(service, environment, "POST", sendPath, {
+    id: randomUUID(),
+    device: "phone",
+    message: { ...sealedMessage(), body: "有新提醒，打开应用查看。" },
+  });
+  expect(legacyChinese.status).toBe(200);
+
+  const arbitrary = await signedRequest(service, environment, "POST", sendPath, {
+    id: randomUUID(),
+    device: "phone",
+    message: { ...sealedMessage(), body: "Secret terminal output" },
+  });
+  expect(arbitrary.status).toBe(400);
+  expect(await arbitrary.json()).toEqual({ error: "invalid_request" });
+
+  expect(viaGateway.messages().map((message) => message.body)).toEqual([
+    "New notification. Open Sigo to view.",
+    "有新提醒，打开应用查看。",
+  ]);
+});

@@ -1,5 +1,5 @@
-// 快档与完整质量门共用锁；完整质量门持锁时直接执行，避免递归排队。
-// 独立运行且位于带 HEAD 的 git 仓库时，按工作区 tree hash 写入独立快档记录（quick-<tree>.json），供 close --in-review 复用。
+// Public quick quality-gate entrypoint (`pnpm check`), sharing the cross-worktree lock
+// with `pnpm check:full`. Skips acquiring the lock when the outer full check already holds it.
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import process from "node:process";
@@ -12,7 +12,7 @@ function tryWorkingTree(cwd) {
   try {
     return workingTree(cwd);
   } catch {
-    // 非 git 目录或尚无 HEAD 提交的空仓库跳过记录，不影响快档本身执行。
+    // Non-git directory or empty repo without HEAD: run checks without writing a record.
     return null;
   }
 }
@@ -35,7 +35,7 @@ export function runQuickCheck(
     if (tree !== null) {
       if (tryWorkingTree(cwd) !== tree) {
         process.stderr.write(
-          "✗ pnpm check 期间工作区内容变了，不写记录；确认改动后重跑 pnpm check\n",
+          "✗ Working tree changed during pnpm check; skipping record. Confirm changes and re-run pnpm check.\n",
         );
       } else {
         writeQuickRecord(cwd, {
@@ -47,7 +47,7 @@ export function runQuickCheck(
           durationMs: finishedAt.getTime() - startedAt.getTime(),
         });
         process.stderr.write(
-          `${status === 0 ? "✓" : "✗"} pnpm check 记录 tree ${tree.slice(0, 10)}\n`,
+          `${status === 0 ? "✓" : "✗"} pnpm check recorded tree ${tree.slice(0, 10)}\n`,
         );
       }
     }

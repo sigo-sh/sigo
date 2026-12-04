@@ -146,13 +146,13 @@ test("桌面与本机浏览器同时打开：同一个 Companion 裁决接管，
     await expect
       .poll(async () => (await core.probe()).keys, { timeout: 15_000 })
       .toContain(hex("D"));
-    // 浏览器再输入：同一个 Companion 收回桌面的输入权，桌面窗格写出「另一个窗格刚输入过」。
+    // 浏览器再输入：同一个 Companion 收回桌面的输入权，桌面窗格写出「另一个窗格 刚输入过」。
     await typeInto(page, path, "B");
     await expect
       .poll(async () => (await core.probe()).keys, { timeout: 15_000 })
       .toContain(hex("B"));
     await expect(desktop.locator('[data-slot="pane-other-input"]')).toHaveText(
-      "另一个窗格刚输入过",
+      "另一个窗格 刚输入过",
     );
     // 桌面接回：浏览器那边同样看到别处输入。
     await desktop.getByRole("region", { name: "终端画面" }).press("Enter");
@@ -160,7 +160,7 @@ test("桌面与本机浏览器同时打开：同一个 Companion 裁决接管，
     await expect
       .poll(async () => (await core.probe()).keys, { timeout: 15_000 })
       .toContain(hex("C"));
-    await expect(page.locator('[data-slot="pane-other-input"]')).toHaveText("另一个窗格刚输入过");
+    await expect(page.locator('[data-slot="pane-other-input"]')).toHaveText("另一个窗格 刚输入过");
   } finally {
     await cleanUp(
       () => context.close(),

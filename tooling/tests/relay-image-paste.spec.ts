@@ -34,7 +34,7 @@ async function enter(page: Page, linked: LinkedEnvironment) {
 }
 
 for (const scenario of ["成功", "撤权"] as const) {
-  test(`受信浏览器经中继粘贴图片：${scenario}`, async ({ page, browser }) => {
+  test(`受信浏览器经中继粘贴图片：${scenario} @image-paste-web`, async ({ page, browser }) => {
     test.setTimeout(60_000);
     const root = mkdtempSync("/tmp/sigo-relay-image-");
     const coreRoot = join(root, "core 终端");

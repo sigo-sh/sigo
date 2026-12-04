@@ -4,8 +4,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { checkProof, quickCheckProof } from "../check/check.mjs";
 import { auditTicket, formatAudit } from "./audit.mjs";
-import { checkProof, quickCheckProof } from "./check.mjs";
 import {
   checkEvidence,
   evidenceTemplate,

@@ -175,7 +175,7 @@ function stripComments(content) {
   return String(content).replace(/<!--[\s\S]*?-->\n?/g, "");
 }
 
-/** @param {import("./playwright-summary.mjs").PlaywrightSummary | undefined} summary */
+/** @param {import("../check/playwright-summary.mjs").PlaywrightSummary | undefined} summary */
 export function formatPlaywrightSummary(summary, { asList = false } = {}) {
   if (!summary) return [];
   const prefix = asList ? "  - " : "";
@@ -190,7 +190,7 @@ export function formatPlaywrightSummary(summary, { asList = false } = {}) {
 /**
  * 票面评论：标题 + 机器事实 + 执行者正文（去掉标题与注释）。
  * @param {{id: string, branch: string, commits: {sha: string, subject: string}[],
- *   check: {tree: string, durationMs: number, finishedAt: string, playwright?: import("./playwright-summary.mjs").PlaywrightSummary} | null, quickCheck?: boolean}} facts
+ *   check: {tree: string, durationMs: number, finishedAt: string, playwright?: import("../check/playwright-summary.mjs").PlaywrightSummary} | null, quickCheck?: boolean}} facts
  */
 export function renderEvidence(content, { id, branch, commits, check, quickCheck = false }) {
   const body = stripComments(content)

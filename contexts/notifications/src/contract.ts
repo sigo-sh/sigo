@@ -60,7 +60,15 @@ export const pushTargetSchema: z.ZodObject<{
 export const PUSH_ALERT_STATES = ["blocked", "error", "done"] as const;
 export type PushAlertState = (typeof PUSH_ALERT_STATES)[number];
 
-/** 推送的可见文案：不含任何终端内容，真正的内容在密封字段里由设备解密后替换。 */
+/**
+ * Visible placeholder copy for encrypted pushes (no terminal content; decrypted on device).
+ * Temporarily accepts both the new English placeholder and legacy Chinese placeholder so
+ * Relay Workers and Companions remain interoperable across rolling upgrades (ADR-0029).
+ */
+export const PUSH_PLACEHOLDER_BODIES = [
+  "New notification. Open Sigo to view.",
+  "有新提醒，打开应用查看。",
+] as const;
 export const PUSH_PLACEHOLDER = { title: "Sigo", body: "有新提醒，打开应用查看。" } as const;
 /** 设备解不开密封内容时显示的提示。 */
 export const PUSH_UNREADABLE = {
@@ -286,7 +294,12 @@ export const sealedPushMessageSchema: z.ZodObject<{
   priority: z.ZodEnum<{ high: "high"; normal: "normal" }>;
   data: typeof pushEnvelopeSchema;
   title: z.ZodOptional<z.ZodLiteral<"Sigo">>;
-  body: z.ZodOptional<z.ZodLiteral<"有新提醒，打开应用查看。">>;
+  body: z.ZodOptional<
+    z.ZodEnum<{
+      "New notification. Open Sigo to view.": "New notification. Open Sigo to view.";
+      "有新提醒，打开应用查看。": "有新提醒，打开应用查看。";
+    }>
+  >;
   mutableContent: z.ZodOptional<z.ZodLiteral<true>>;
   interruptionLevel: z.ZodOptional<
     z.ZodEnum<{ "time-sensitive": "time-sensitive"; active: "active"; passive: "passive" }>
@@ -304,7 +317,7 @@ export const sealedPushMessageSchema: z.ZodObject<{
     priority: z.enum(["high", "normal"]),
     data: pushEnvelopeSchema,
     title: z.literal(PUSH_PLACEHOLDER.title).optional(),
-    body: z.literal(PUSH_PLACEHOLDER.body).optional(),
+    body: z.enum(PUSH_PLACEHOLDER_BODIES).optional(),
     mutableContent: z.literal(true).optional(),
     interruptionLevel: z.enum(["time-sensitive", "active", "passive"]).optional(),
     badge: z.number().int().min(0).max(9999).optional(),

@@ -1,9 +1,9 @@
-// 质量门排队锁：在临时 git 仓库上验证，不碰本仓库的锁文件。
+// Quality-gate lock, recording, and decoupling tests (run against temporary git repos).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import process from "node:process";
 
 import { afterEach, beforeEach, test } from "vitest";
@@ -25,14 +25,28 @@ afterEach(() => rmSync(repo, { recursive: true, force: true }));
 
 const silent = () => {};
 
-test("拿到锁时写入本进程 pid，释放后删掉锁文件", () => {
+test("public check and check:full scripts do not depend on tooling/ticket", () => {
+  const root = process.cwd();
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  assert.doesNotMatch(pkg.scripts.check, /tooling\/ticket/);
+  assert.doesNotMatch(pkg.scripts["check:full"], /tooling\/ticket/);
+
+  const checkDir = resolve(root, "tooling/check");
+  for (const file of readdirSync(checkDir)) {
+    if (!file.endsWith(".mjs") || file.endsWith(".test.mjs")) continue;
+    const content = readFileSync(join(checkDir, file), "utf8");
+    assert.doesNotMatch(content, /tooling\/ticket|\.\.\/ticket\//, file);
+  }
+});
+
+test("acquiring the lock writes current pid and releasing removes the lock file", () => {
   const release = checkLock(repo, { log: silent });
   assert.equal(readFileSync(lockFile, "utf8").trim(), String(process.pid));
   release();
   assert.equal(existsSync(lockFile), false);
 });
 
-test("持有者还活着就排队，等它释放后再拿", () => {
+test("queues while lock holder is alive and acquires once released", () => {
   const release = checkLock(repo, { log: silent });
   writeFileSync(lockFile, "424242\n");
   const waits = [];
@@ -53,26 +67,26 @@ test("持有者还活着就排队，等它释放后再拿", () => {
   release();
 });
 
-test("持有者已退出的锁视为过期，直接接手", () => {
+test("takes over stale lock immediately when holder process has exited", () => {
   checkLock(repo, { log: silent });
   writeFileSync(lockFile, "424242\n");
   const release = checkLock(repo, {
     alive: () => false,
-    wait: () => assert.fail("过期锁不该等待"),
+    wait: () => assert.fail("stale lock should not wait"),
     log: silent,
   });
   assert.equal(readFileSync(lockFile, "utf8").trim(), String(process.pid));
   release();
 });
 
-test("释放时锁已被别人接手就不删", () => {
+test("does not delete lock file on release if another process took it over", () => {
   const release = checkLock(repo, { log: silent });
   writeFileSync(lockFile, "424242\n");
   release();
   assert.equal(readFileSync(lockFile, "utf8").trim(), "424242");
 });
 
-test("完整质量门保留实际 worker、项目重试上限和重试后通过的用例路径", () => {
+test("full check records actual workers, max project retries, and flaky test paths", () => {
   const playwright = summarizePlaywright({
     config: {
       workers: 8,
@@ -84,10 +98,10 @@ test("完整质量门保留实际 worker、项目重试上限和重试后通过�
         title: "resize.spec.ts",
         suites: [
           {
-            title: "网格",
+            title: "grid",
             specs: [
-              { title: "保留旧屏", tests: [{ projectName: "desktop", status: "flaky" }] },
-              { title: "接管", tests: [{ projectName: "web", status: "expected" }] },
+              { title: "keeps old screen", tests: [{ projectName: "desktop", status: "flaky" }] },
+              { title: "takeover", tests: [{ projectName: "web", status: "expected" }] },
             ],
           },
         ],
@@ -108,7 +122,7 @@ test("完整质量门保留实际 worker、项目重试上限和重试后通过�
       "-q",
       "--allow-empty",
       "-m",
-      "初始化测试仓库",
+      "init test repo",
     ],
     { cwd: repo },
   );
@@ -116,11 +130,11 @@ test("完整质量门保留实际 worker、项目重试上限和重试后通过�
   assert.deepEqual(readRecord(repo, workingTree(repo)).playwright, {
     workers: 1,
     retries: 2,
-    flaky: ["desktop › resize.spec.ts › 网格 › 保留旧屏"],
+    flaky: ["desktop › resize.spec.ts › grid › keeps old screen"],
   });
 });
 
-test("汇总发现重试统计缺项时报告错误", () => {
+test("summarizePlaywright throws when flaky test count disagrees with stats", () => {
   assert.throws(
     () =>
       summarizePlaywright({
@@ -128,6 +142,6 @@ test("汇总发现重试统计缺项时报告错误", () => {
         suites: [],
         stats: { flaky: 1 },
       }),
-    /重试通过的用例数量与汇总不一致/,
+    /flaky|不一致/,
   );
 });

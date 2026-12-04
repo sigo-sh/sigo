@@ -43,7 +43,11 @@ test("过期页：对得上处理者写设备名与时间，对不上写「已�
   expect(handlerName(handled.handler.holder, "MacBook Pro")).toBe("Ada 的 iPhone");
   expect(handlerName({ kind: "computer" }, "MacBook Pro")).toBe("MacBook Pro");
   expect(handlerName({ kind: "device", name: null }, "MacBook Pro")).toBe("另一台设备");
+  expect(ago(NOW, NOW)).toBe("刚刚");
+  expect(ago(NOW - 59_000, NOW)).toBe("刚刚");
+  expect(ago(NOW - 60_000, NOW)).toBe("1 分钟前");
   expect(ago(handled.handler.at, NOW)).toBe("6 分钟前");
+  expect(ago(NOW - 2 * 3_600_000, NOW)).toBe("2 小时前");
   expect(ago(NOW - 10_000, NOW)).toBe("刚刚");
   expect(describeInput(handled.handler.input)).toBe("按 2");
   expect(describeInput({ kind: "key", key: "enter" })).toBe("回车");

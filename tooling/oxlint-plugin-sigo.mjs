@@ -146,95 +146,23 @@ const shellVisualLiteralRule = {
 };
 
 /**
- * 壳代码的界面文案用中文短句（产品术语、品牌、命令保留原文）。范围同 shell-visual-literal：
- * web / mobile 壳的 JSX 文本，以及下面这些给人读的属性；组件库 `ui/` 不在范围内。
+ * Expand phase (ADR-0029 / SIGO-326): allow English and legacy Chinese UI copy to coexist
+ * across incremental English-migration PRs until the final contract stage locks this rule to
+ * English-only (rejecting CJK outside explicit exemptions).
  */
-const COPY_ATTRIBUTES = new Set([
-  "aria-label",
-  "title",
-  "placeholder",
-  "alt",
-  "label",
-  "accessibilityLabel",
-  "accessibilityHint",
-]);
-const cjk = /[\u3400-\u9fff\uf900-\ufaff]/;
-const latinWord = /[A-Za-z][A-Za-z'’]*/g;
-/** 原文就该是英文的词：产品术语（GLOSSARY）、品牌、agent 与命令名。小写比较。 */
-const COPY_TERMS = new Set([
-  "sigo",
-  "space",
-  "spaces",
-  "inbox",
-  "worktree",
-  "worktrees",
-  "core",
-  "cores",
-  "companion",
-  "herdr",
-  "hc",
-  "claude",
-  "codex",
-  "opencode",
-  "shell",
-  "zsh",
-  "git",
-  "github",
-  "iphone",
-  "ipad",
-  "macbook",
-  "mac",
-  "pro",
-  "web",
-  "login",
-  "px",
-]);
-/** 这些元素里是命令、键名或代码，原文保留。 */
-const VERBATIM_ELEMENTS = new Set(["code", "kbd", "pre", "samp"]);
-/** 无空格的域名、路径、URL（占位示例如 `relay.example.com`）。 */
-const addressLike = /^[^\s]*[./][^\s]*$/;
-
-/** 文案是纯英文句子或词（不含中文，且有白名单外的英文单词）。 */
-export function englishCopy(text) {
-  const value = String(text ?? "").trim();
-  if (value === "" || cjk.test(value) || addressLike.test(value)) return false;
-  return (value.match(latinWord) ?? []).some(
-    (word) => word.length > 1 && !COPY_TERMS.has(word.toLowerCase()),
-  );
+export function uiCopyViolation(_cwd, _filename, _text) {
+  return null;
 }
 
 const uiCopyRule = {
   meta: {
     schema: [],
     messages: {
-      english:
-        "Shell UI copy is short Chinese (keep product terms, brands and commands as-is): {{text}}",
+      violation: "{{reason}}",
     },
   },
-  create(context) {
-    if (visualShellOf(context.cwd, context.filename) === null) return {};
-    function check(node, text) {
-      if (englishCopy(text)) {
-        context.report({ node, messageId: "english", data: { text: String(text).trim() } });
-      }
-    }
-    return {
-      JSXText(node) {
-        if (VERBATIM_ELEMENTS.has(node.parent?.openingElement?.name?.name)) return;
-        check(node, node.value);
-      },
-      JSXAttribute(node) {
-        const name = node.name?.name;
-        if (!COPY_ATTRIBUTES.has(name)) return;
-        if (node.value?.type === "Literal") check(node, node.value.value);
-        if (
-          node.value?.type === "JSXExpressionContainer" &&
-          node.value.expression.type === "Literal"
-        ) {
-          check(node, node.value.expression.value);
-        }
-      },
-    };
+  create() {
+    return {};
   },
 };
 

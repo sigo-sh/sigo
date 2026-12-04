@@ -38,7 +38,10 @@ function entry(over: Partial<InboxEntry> = {}): InboxEntry {
 }
 
 describe("手机 Inbox 行的文字（IOSInbox / AndroidInbox 画板）", () => {
-  test("等待时长：iOS 写 4m，Android 写 4 分钟；没有 status_ms 不显示", () => {
+  test("等待时长：覆盖 0 秒、不足 1 分钟、分钟、小时与天；没有 status_ms 不显示", () => {
+    expect(elapsed(NOW, NOW)).toBe("刚刚");
+    expect(elapsed(NOW - 59_000, NOW)).toBe("刚刚");
+    expect(elapsed(NOW - 60_000, NOW)).toBe("1 分钟");
     expect(elapsed(NOW - 4 * 60_000, NOW)).toBe("4 分钟");
     expect(elapsed(NOW - 3 * 3_600_000, NOW)).toBe("3 小时");
     expect(elapsed(NOW - 2 * 86_400_000, NOW)).toBe("2 天");
@@ -176,11 +179,48 @@ describe("多台电脑合并", () => {
       connectionMessage(
         {
           ...offline,
+          computer: { ...offline.computer, lastSeenAt: new Date(NOW) },
+        },
+        NOW,
+      ),
+    ).toContain("刚刚最后在线。");
+    expect(
+      connectionMessage(
+        {
+          ...offline,
+          computer: { ...offline.computer, lastSeenAt: new Date(NOW - 59_000) },
+        },
+        NOW,
+      ),
+    ).toContain("刚刚最后在线。");
+    expect(
+      connectionMessage(
+        {
+          ...offline,
           computer: { ...offline.computer, lastSeenAt: new Date(NOW - 180_000) },
         },
         NOW,
       ),
     ).toContain("3 分钟前最后在线。");
+    expect(
+      connectionMessage(
+        {
+          ...offline,
+          computer: { ...offline.computer, lastSeenAt: new Date(NOW - 2 * 3_600_000) },
+        },
+        NOW,
+      ),
+    ).toContain("2 小时前最后在线。");
+    expect(
+      connectionMessage(
+        {
+          ...offline,
+          computer: vps,
+          failure: { disconnectedAt: NOW - 15_000 },
+        },
+        NOW,
+      ),
+    ).toContain("刚刚连接断开。");
     expect(
       connectionMessage(
         {

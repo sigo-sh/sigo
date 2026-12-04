@@ -34,9 +34,11 @@ test("各窗格的查看者合并去重，桌面和 Web 对「这台电脑」的
 test("在场文案：一个、两个、更多，以及没人在看", () => {
   expect(viewersLabel([])).toBeUndefined();
   expect(viewersLabel(["iPhone"])).toBe("iPhone 正在查看");
-  expect(viewersLabel(["这台电脑"])).toBe("这台电脑正在查看");
+  expect(viewersLabel(["这台电脑"])).toBe("这台电脑 正在查看");
   expect(viewersLabel(["iPhone", "iPad"])).toBe("iPhone、iPad 正在查看");
+  expect(viewersLabel(["这台电脑", "另一台设备"])).toBe("这台电脑、另一台设备 正在查看");
   expect(viewersLabel(["iPhone", "iPad", "Ada 的 iPhone"])).toBe("iPhone 等 3 台设备正在查看");
+  expect(viewersLabel(["这台电脑", "iPhone", "iPad"])).toBe("这台电脑 等 3 台设备正在查看");
   expect(onlineLabel(2)).toBe("2 台电脑在线");
 });
 

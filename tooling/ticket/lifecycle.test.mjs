@@ -15,11 +15,11 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, test, vi } from "vitest";
 
-import { checkProof, quickCheckProof, runCheck } from "./check.mjs";
+import { checkProof, quickCheckProof, runCheck } from "../check/check.mjs";
+import { runQuickCheck } from "../check/quick-check.mjs";
 import { dirtyPaths } from "./git.mjs";
 import { Blocked, cleanup, close, evidencePath, land, resolveBranch, start } from "./lifecycle.mjs";
 import { hasState, loadState, saveState } from "./pipeline/state.mjs";
-import { runQuickCheck } from "./quick-check.mjs";
 
 // 每个用例同步起多个真实 git 子进程（worktree、commit、check 记录），整套并发跑时会超过默认 5s。
 vi.setConfig({ testTimeout: 30_000 });

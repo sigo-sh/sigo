@@ -1,6 +1,6 @@
 name: Self-host package
-# 把自建一体包（apps/relay/scripts/pack-self-host.ts 的输出）发布到 `self-host` 分支。
-# 「Deploy to Cloudflare」按钮指向这个分支：Cloudflare 要求按钮仓库自包含，monorepo 子目录不行。
+# Publishes the standalone self-host bundle (output of apps/relay/scripts/pack-self-host.ts) to the `self-host` branch.
+# The "Deploy to Cloudflare" button points to this branch because Cloudflare requires a self-contained repository root.
 on:
   push:
     branches: [main]

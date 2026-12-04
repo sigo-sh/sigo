@@ -11,6 +11,7 @@ export default defineConfig({
       "apps/desktop/vitest.config.ts",
       "contexts/terminals/vitest.config.ts",
       "contexts/environment/vitest.config.ts",
+      "contexts/notifications/vitest.config.ts",
       "packages/brand/vitest.config.ts",
       "packages/design-tokens/vitest.config.ts",
       "packages/hc-rpc/vitest.config.ts",
@@ -25,6 +26,7 @@ export default defineConfig({
           name: "tooling",
           environment: "node",
           include: [
+            "tooling/check/**/*.test.mjs",
             "tooling/tests/**/*.test.mjs",
             "tooling/ticket/**/*.test.mjs",
             "tooling/bench/**/*.test.ts",

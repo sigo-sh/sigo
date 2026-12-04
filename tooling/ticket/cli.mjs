@@ -23,7 +23,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { runCheck } from "./check.mjs";
+import { runCheck } from "../check/check.mjs";
 import { git } from "./git.mjs";
 import { isTicketId, parentWarnings } from "./issue.mjs";
 import { audit, Blocked, cleanup, close, land, start, validateEvidence } from "./lifecycle.mjs";

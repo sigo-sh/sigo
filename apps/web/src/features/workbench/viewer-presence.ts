@@ -18,18 +18,13 @@ export function viewerNames(
   return [...names];
 }
 
-/** 名字以西文结尾时后面空一格再接中文（「iPhone 正在查看」），中文名直接接。 */
-function spaced(name: string): string {
-  return `${name}${/[!-~]$/.test(name) ? " " : ""}`;
-}
-
 /** 「iPhone 正在查看」「iPhone、iPad 正在查看」「iPhone 等 3 台设备正在查看」；没人在看时为空。 */
 export function viewersLabel(names: readonly string[]): string | undefined {
   const [first, second] = names;
   if (!first) return undefined;
-  if (names.length === 1) return `${spaced(first)}正在查看`;
-  if (names.length === 2 && second) return `${first}、${spaced(second)}正在查看`;
-  return `${spaced(first)}等 ${names.length} 台设备正在查看`;
+  if (names.length === 1) return `${first} 正在查看`;
+  if (names.length === 2 && second) return `${first}、${second} 正在查看`;
+  return `${first} 等 ${names.length} 台设备正在查看`;
 }
 
 /** 状态栏的「N 台电脑在线」。 */

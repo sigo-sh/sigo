@@ -8,7 +8,7 @@ import {
   type TerminalReference,
 } from "@sigo/terminals/contract";
 
-import { waitedLabel } from "../../ui/index.ts";
+import { relativeElapsed, waitedLabel } from "../../ui/index.ts";
 
 export { waitedLabel };
 
@@ -64,17 +64,20 @@ export function holderName(holder: ControlHolder | undefined, desktop: boolean):
   return holder?.name?.trim() || "另一台设备";
 }
 
-/** 「iPhone 刚输入过」：西文名后空一格，中文名直接接。 */
+/** 「<设备名> 刚输入过」。 */
 export function otherInputLabel(name: string): string {
-  return `${name}${/[!-~]$/.test(name) ? " " : ""}刚输入过`;
+  return `${name} 刚输入过`;
 }
 
 // G6a 窗格异常态（DeskStatePanes 画板）的文案：进程已退出、电脑失联、别处刚输入过。
 
 /** 「2 分钟前」；不到一分钟写「刚刚」，满一小时按小时。不知道时间时为空。 */
 export function agoLabel(at: number | null, now: number): string {
-  const span = waitedLabel(at, now);
-  return span === "刚刚" || !span ? span : `${span}前`;
+  const span = relativeElapsed(at, now);
+  if (!span) return "";
+  if (span.kind === "just-now") return "刚刚";
+  if (span.kind === "minutes") return `${span.count} 分钟前`;
+  return `${span.count} 小时前`;
 }
 
 /** 退出条：「进程已退出 · 代码 1 · 2 分钟前」；被信号结束（没有退出码）时不写代码。 */
@@ -86,14 +89,19 @@ export function exitLabel(code: number | null, at: number | null, now: number): 
 
 /** 失联条：「vps-tokyo 失联 3 分钟 · 这是失联前的画面，agent 照常在跑」；不到一分钟写「刚刚失联」。 */
 export function lostLabel(computer: string, since: number, now: number): string {
-  const span = waitedLabel(since, now);
-  const lost = span === "刚刚" ? "刚刚失联" : `失联 ${span}`;
+  const span = relativeElapsed(since, now);
+  const lost =
+    !span || span.kind === "just-now"
+      ? "刚刚失联"
+      : span.kind === "minutes"
+        ? `失联 ${span.count} 分钟`
+        : `失联 ${span.count} 小时`;
   return `${computer} ${lost} · 这是失联前的画面，agent 照常在跑`;
 }
 
-/** 别处刚输入提示：「iPhone 17 Pro 刚在这个终端输入」，西文名后空一格。 */
+/** 别处刚输入提示：「<设备名> 刚在这个终端输入」。 */
 export function otherInputNoticeLabel(name: string): string {
-  return `${name}${/[!-~]$/.test(name) ? " " : ""}刚在这个终端输入`;
+  return `${name} 刚在这个终端输入`;
 }
 
 /**

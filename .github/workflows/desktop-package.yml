@@ -18,30 +18,30 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: 校验桌面 tag 并读取版本
+      - name: Validate desktop tag and extract version
         id: validate
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           version=${GITHUB_REF_NAME#desktop-v}
           if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ || "$version" == 0.0.0 ]]; then
-            echo "::error::桌面 tag 必须是 desktop-vX.Y.Z，例如 desktop-v0.1.0。"
+            echo "::error::Desktop tag must be desktop-vX.Y.Z, e.g. desktop-v0.1.0."
             exit 1
           fi
           if ! git merge-base --is-ancestor HEAD "refs/remotes/origin/$DEFAULT_BRANCH"; then
-            echo "::error::桌面 tag 必须指向已进入默认分支的提交。"
+            echo "::error::Desktop tag must point to a commit reachable from the default branch."
             exit 1
           fi
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
 
   mac:
     needs: release-tag
-    # 签名凭据只放在 desktop-signing 环境，环境本身也要限制为桌面 tag。
+    # Signing secrets live only in the desktop-signing environment, which should be restricted to desktop tags.
     environment: ${{ vars.SIGO_DESKTOP_SIGNED == 'true' && 'desktop-signing' || 'desktop-preview' }}
     env:
       VERSION: ${{ needs.release-tag.outputs.version }}
       SIGO_DESKTOP_SIGNED: ${{ vars.SIGO_DESKTOP_SIGNED == 'true' }}
-      # 终端引擎 wasm 用 wasm.json 锁定的发布物（下载后校验 sha256），打包机不需要 Zig。
+      # Terminal engine wasm uses the artifact pinned in wasm.json (sha256 verified); packagers do not need Zig.
       SIGO_TERMINAL_VT_PREBUILT: "1"
     strategy:
       fail-fast: false
@@ -65,7 +65,7 @@ jobs:
           targets: wasm32-unknown-unknown
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec turbo run build --filter=@sigo/desktop...
-      - name: 打包 DMG
+      - name: Package DMG
         env:
           CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
@@ -74,7 +74,7 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           if [[ "$SIGO_DESKTOP_SIGNED" == true ]]; then
-            : "${APPLE_API_KEY_BASE64:?缺少 App Store Connect API 私钥}"
+            : "${APPLE_API_KEY_BASE64:?Missing App Store Connect API private key}"
             umask 077
             APPLE_API_KEY=$(mktemp "$RUNNER_TEMP/sigo-notary.XXXXXX")
             trap 'rm -f "$APPLE_API_KEY"' EXIT
@@ -83,7 +83,7 @@ jobs:
             unset APPLE_API_KEY_BASE64
           fi
           pnpm --filter @sigo/desktop package:mac "$VERSION"
-      - name: 从 DMG 启动工作台并验证托管与跨源隔离
+      - name: Launch workbench from DMG and verify hosting and cross-origin isolation
         env:
           ARCH: ${{ matrix.arch }}
         run: |
