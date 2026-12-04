@@ -149,8 +149,8 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     const renderer = stage.surface.createRenderer({
       report: false,
       onEvent(event) {
-        if (event.kind === "error") fail(`终端渲染器出错：${event.message}`);
-        if (event.kind === "unavailable") fail(`终端渲染器不可用：${event.reason}`);
+        if (event.kind === "error") fail(`Terminal renderer error: ${event.message}`);
+        if (event.kind === "unavailable") fail(`Terminal renderer unavailable: ${event.reason}`);
       },
     });
     releaseRenderer = await observeLocalVt(element, renderer, {

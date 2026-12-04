@@ -56,7 +56,7 @@ async function resolveAddress(
 ) {
   const { environmentId, service, target } = address;
   const workbench = workbenchForRoute(context, service, environmentId);
-  if (!workbench) throw new Error("找不到目标电脑。");
+  if (!workbench) throw new Error("Target computer not found.");
   const cache = context.queryClient;
   const query = environmentQuery(workbench.client, workbench.host, "terminals");
   if (retry) {
@@ -65,9 +65,9 @@ async function resolveAddress(
   signal.throwIfAborted();
   if (target) return target;
   const environment = await cache.ensureQueryData(query);
-  if (environment.kind !== "directory") throw new Error("无法访问目标电脑。");
+  if (environment.kind !== "directory") throw new Error("Cannot access target computer.");
   const core = environment.directory.cores[0];
-  if (!core) throw new Error("目标电脑还没有 core。");
+  if (!core) throw new Error("Target computer has no core yet.");
   const layout = await cache.ensureQueryData(layoutQuery(workbench.client, core.coreId));
   signal.throwIfAborted();
   const space = defaultSpaceSelection(computerSpaces([core], [layout]), core.coreId);

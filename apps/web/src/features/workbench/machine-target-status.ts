@@ -26,45 +26,45 @@ export function isMachineTargetDirectoryStale(core: CoreEntry | undefined): bool
   );
 }
 
-/** 机器目标工作区顶部的明确范围提示文案。 */
+/** Scoped workspace banner text for a remote machine target. */
 export function machineTargetBannerText(machine: TerminalMachine): string {
   if (machine.state === "identity_mismatch") {
-    return `机器目标 ${machine.name} 永久身份已变化，已停止连接以防止绑定到同址新 core。本机和其他目标不受影响。`;
+    return `Remote machine ${machine.name}'s permanent identity changed. Connection stopped to avoid binding to a new core at the same address. This computer and other targets are unaffected.`;
   }
   if (machine.rawState === "needs_login" || machine.state === "needs_login") {
-    return `机器目标 ${machine.name} 需要重新登录；本机和其他目标不受影响。`;
+    return `Remote machine ${machine.name} needs to sign in again. This computer and other targets are unaffected.`;
   }
   if (machine.state === "connecting" || machine.state === "reconnecting") {
-    return `机器目标 ${machine.name} 正在重连；本机和其他目标不受影响，恢复后自动回到原终端。`;
+    return `Remote machine ${machine.name} is reconnecting. This computer and other targets are unaffected; your terminal will resume automatically once restored.`;
   }
-  return `机器目标 ${machine.name} 连接中断，正在重连；本机和其他目标不受影响，恢复后自动补读最新布局并回到原终端。`;
+  return `Remote machine ${machine.name} lost connection and is reconnecting. This computer and other targets are unaffected; the latest layout and terminal will resume automatically once restored.`;
 }
 
-/** 机器目标单窗格底部的暂停/失联说明文案（保留最后一帧时显示）。 */
+/** Pane footer bar text for an unavailable remote machine target while keeping the last frame visible. */
 export function machineTargetPaneBarText(
   machine: TerminalMachine,
   now: number = Date.now(),
 ): string {
   if (machine.state === "identity_mismatch") {
-    return `${machine.name} 身份已变化 · 已停止连接，不会绑定到同址新 core`;
+    return `${machine.name} identity changed · connection stopped; will not bind to a new core at the same address`;
   }
   if (machine.rawState === "needs_login" || machine.state === "needs_login") {
-    return `${machine.name} 需要重新登录 · 这是断线前的画面，本机和其他目标照常运行`;
+    return `${machine.name} needs to sign in again · this is the view from before it disconnected; this computer and other targets keep running`;
   }
   if (machine.state === "connecting" || machine.state === "reconnecting") {
-    return `${machine.name} 正在重连 · 这是断线前的画面，本机和其他目标照常运行`;
+    return `${machine.name} is reconnecting · this is the view from before it disconnected; this computer and other targets keep running`;
   }
   if (machine.since) {
     const span = relativeElapsed(machine.since, now);
     const lost =
       !span || span.kind === "just-now"
-        ? "刚刚失联"
+        ? "just went unreachable"
         : span.kind === "minutes"
-          ? `失联 ${span.count} 分钟`
-          : `失联 ${span.count} 小时`;
-    return `${machine.name} ${lost} · 这是失联前的画面，本机和其他目标不受影响`;
+          ? `unreachable for ${span.count} min`
+          : `unreachable for ${span.count} hr`;
+    return `${machine.name} ${lost} · this is the view from before it went offline; this computer and other targets are unaffected`;
   }
-  return `${machine.name} 连接中断 · 这是断线前的画面，本机和其他目标不受影响`;
+  return `${machine.name} disconnected · this is the view from before it disconnected; this computer and other targets are unaffected`;
 }
 
 export interface MachineRecoveryTrack {

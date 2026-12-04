@@ -41,7 +41,7 @@ async function preparePage(page: Page) {
 /** 窗格标题栏标出的 core 行列。 */
 async function paneGrid(page: Page): Promise<[number, number] | undefined> {
   const label = await page.locator('[data-slot="pane-grid"]').first().getAttribute("aria-label");
-  const [, cols, rows] = /^(\d+) 列 (\d+) 行$/.exec(label ?? "") ?? [];
+  const [, cols, rows] = /^(\d+) columns, (\d+) rows$/.exec(label ?? "") ?? [];
   return cols && rows ? [Number(cols), Number(rows)] : undefined;
 }
 
@@ -147,7 +147,7 @@ test("本机回环页面的一个窗格走本地 VT：画面与 PTY 行列一致
     expect((await readProbe(monitor)).keys).toBe("");
 
     // 按键（字母、回车、Ctrl+C）、粘贴、输入法确认：字节按顺序到 PTY。
-    const output = page.getByRole("region", { name: "终端画面" });
+    const output = page.getByRole("region", { name: "Terminal screen" });
     await output.press("Enter");
     await page.keyboard.type("ab");
     await page.keyboard.press("Enter");
@@ -207,7 +207,7 @@ test("体验读数（不设门槛）：点开到首屏、按键到回显 p50/p95
     const started = await openTerminal(local, page, "local-vt-perf");
     await expect.poll(screen, { intervals: [5] }).toContain("KEYS[]");
     const firstScreenMs = Date.now() - started;
-    await page.getByRole("region", { name: "终端画面" }).press("Enter");
+    await page.getByRole("region", { name: "Terminal screen" }).press("Enter");
 
     // 探针把收到的字节一直累积着显示：期望值跨轮次接着拼。
     let keys = "";

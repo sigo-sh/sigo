@@ -125,8 +125,9 @@ export function useWorkspaceAdjustment({
   const resizeVertical = draft?.kind === "resize-split" ? draft.vertical : undefined;
 
   useLayoutEffect(() => {
-    if (adjustment === "layout-changed") toast.error("布局已变化，请重新开始调整。");
-    if (adjustment === "geometry-changed") toast.error("窗格尺寸已变化，请重新开始调整。");
+    if (adjustment === "layout-changed") toast.error("Layout changed. Start the adjustment again.");
+    if (adjustment === "geometry-changed")
+      toast.error("Pane size changed. Start the adjustment again.");
   }, [adjustment]);
   useLayoutEffect(() => {
     const divider = focusReturn.current?.fallback;
@@ -255,7 +256,8 @@ export function useWorkspaceAdjustment({
       return;
     }
     const intent = editedIntent(draft, spaceId, tab.id);
-    if (intent && !submit(intent, version)) toast.error("布局当前无法保存，请重新开始调整。");
+    if (intent && !submit(intent, version))
+      toast.error("Cannot save layout right now. Start the adjustment again.");
     stop();
   }
 
@@ -294,7 +296,7 @@ function AdjustmentDialog({
 }) {
   const content = useRef<HTMLDivElement>(null);
   const vertical = draft?.kind === "resize-split" && draft.vertical;
-  const [less, more] = vertical ? ["向上", "向下"] : ["向左", "向右"];
+  const [less, more] = vertical ? ["Up", "Down"] : ["Left", "Right"];
   function onKeyDown(event: KeyboardEvent) {
     if (!draft || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const [backward, forward] = vertical ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
@@ -340,16 +342,16 @@ function AdjustmentDialog({
         }}
       >
         <DialogHeader>
-          <DialogTitle>{draft?.kind === "move-tab" ? "移动标签" : "调整窗格大小"}</DialogTitle>
+          <DialogTitle>{draft?.kind === "move-tab" ? "Move tab" : "Resize pane"}</DialogTitle>
           <DialogDescription>
-            按方向键{less}或{more}预览。Enter 保存，Escape 取消。焦点在按钮上时，Enter
-            或空格激活该按钮。
+            Press arrow keys ({less} or {more}) to preview. Press Enter to save or Escape to cancel.
+            When a button is focused, Enter or Space activates it.
           </DialogDescription>
         </DialogHeader>
         <p role="status" className="text-sm text-fg-muted">
           {draft?.kind === "move-tab"
-            ? `${draft.name}，第 ${draft.index + 1} 个，共 ${draft.count} 个标签`
-            : ratio !== undefined && `两侧比例 ${ratio}% / ${100 - ratio}%`}
+            ? `${draft.name}, tab ${draft.index + 1} of ${draft.count}`
+            : ratio !== undefined && `Split ratio ${ratio}% / ${100 - ratio}%`}
         </p>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => step(-1)}>
@@ -361,9 +363,9 @@ function AdjustmentDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={stop}>
-            取消
+            Cancel
           </Button>
-          <Button onClick={confirm}>保存</Button>
+          <Button onClick={confirm}>Save</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

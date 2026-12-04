@@ -106,7 +106,7 @@ async function typeUntilProbed(window: Page, text: string) {
   await expect
     .poll(
       async () => {
-        await window.getByRole("region", { name: "终端画面" }).press("Enter");
+        await window.getByRole("region", { name: "Terminal screen" }).press("Enter");
         await window.keyboard.type(text);
         return (await core!.probe()).keys;
       },
@@ -151,13 +151,15 @@ test("CLI Companion running first: desktop connects to it, then takes over hosti
     history.pushState(null, "", target);
     dispatchEvent(new PopStateEvent("popstate"));
   }, path);
-  await expect(window.getByRole("region", { name: "终端画面" })).toBeVisible({ timeout: 20_000 });
+  await expect(window.getByRole("region", { name: "Terminal screen" })).toBeVisible({
+    timeout: 20_000,
+  });
   await typeUntilProbed(window, "A");
 
   // Tray and settings show Companion running via CLI with its PID.
   await expect.poll(() => trayStatus(app!)).toBe("Companion running via CLI");
   await window.evaluate(() => Reflect.set(globalThis, "sigoCliMarker", true));
-  await window.getByRole("link", { name: "账号与设备" }).click();
+  await window.getByRole("link", { name: "Account and devices" }).click();
   const hosting = window.getByRole("region", { name: "Companion" });
   await expect(hosting).toContainText("Companion is running from the CLI");
   await expect(hosting).toContainText(`PID ${cli.pid}`);
@@ -174,7 +176,7 @@ test("CLI Companion running first: desktop connects to it, then takes over hosti
 
   // Return to terminal, stop CLI: desktop takes over hosting and reconnects without reload.
   await window.goBack();
-  await expect(window.getByRole("region", { name: "终端画面" })).toBeVisible();
+  await expect(window.getByRole("region", { name: "Terminal screen" })).toBeVisible();
   await cli.stop();
   cli = undefined;
   await expect.poll(() => companionPids(app!), { timeout: 15_000 }).toHaveLength(1);
@@ -202,7 +204,7 @@ test("Desktop hosts Companion first: CLI exits with error and sigo status report
   // 不需要账号服务：给一个连不上的地址，桌面照常托管 Companion。
   app = await launchDesktop(root, new URL("http://127.0.0.1:9"));
   const window = await app.firstWindow({ timeout: 10_000 });
-  await window.getByRole("link", { name: "账号与设备" }).click();
+  await window.getByRole("link", { name: "Account and devices" }).click();
   await expect(window.getByRole("region", { name: "Companion" })).toContainText(
     "Companion is running",
   );

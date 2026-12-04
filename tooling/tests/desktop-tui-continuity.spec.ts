@@ -121,10 +121,10 @@ for (const entry of ["Tab", "Tab 从小网格打开", "Spaces", "Inbox", "命令
         }
         return rows;
       };
-      const palette = page.getByRole("dialog", { name: "命令面板" });
+      const palette = page.getByRole("dialog", { name: "Command palette" });
       if (entry === "命令面板独立终端") {
-        await page.getByRole("button", { name: "跳转到终端或 Space" }).click();
-        await palette.getByPlaceholder("搜索终端、Space 或命令").fill("real-vim");
+        await page.getByRole("button", { name: "Jump to terminal or Space" }).click();
+        await palette.getByPlaceholder("Search terminals, Spaces, or commands").fill("real-vim");
       }
       await page.evaluate(() => {
         const overlays: string[] = [];
@@ -188,7 +188,7 @@ for (const entry of ["Tab", "Tab 从小网格打开", "Spaces", "Inbox", "命令
         const baseline = await page.evaluate(() => history.length);
         for (let click = 0; click < 3; click++) {
           await target.click();
-          await expect(page.getByRole("textbox", { name: "终端输入" })).toBeFocused();
+          await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
           await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
         }
         expect(await page.evaluate(() => history.length)).toBe(baseline);

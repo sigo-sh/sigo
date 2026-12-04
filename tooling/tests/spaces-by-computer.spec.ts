@@ -133,7 +133,7 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   await expect(spaces.locator('[data-slot="computer-spaces"]')).toHaveCount(1);
   const group = spaces.getByRole("region", { name: hostname() });
   await expect(group.getByText(hostname(), { exact: true })).toBeVisible();
-  await expect(group.locator('[data-slot="status-dot"]')).toHaveAttribute("title", "在线");
+  await expect(group.locator('[data-slot="status-dot"]')).toHaveAttribute("title", "Online");
   await expect(spaceRows(group)).toHaveCount(23);
   for (const name of ["sigo", "docs", "berth"])
     await expect(spaceRows(group).filter({ hasText: name })).toHaveCount(1);
@@ -142,7 +142,7 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   for (const coreId of coreIds) expect(await exposedText(window)).not.toContain(coreId);
 
   // Spaces 段最多占侧栏 45%，Space 多时内容单独滚动，段头不动。
-  const nav = await window.getByRole("navigation", { name: "Inbox 与 Spaces" }).boundingBox();
+  const nav = await window.getByRole("navigation", { name: "Inbox and Spaces" }).boundingBox();
   const section = await spaces.boundingBox();
   expect(nav && section).toBeTruthy();
   expect(section!.height).toBeLessThanOrEqual(nav!.height * 0.45 + 1);
@@ -174,7 +174,7 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   // 主区焦点终端是 core-a 的探针（cwd 是 core-a 的根目录）：按它的实际 cwd 建，名称自动取目录名。
   const focusCwd = realpathSync(join(root, "a"));
   const autoName = basename(focusCwd);
-  await group.getByRole("button", { name: "在这台机器新建 Space" }).click();
+  await group.getByRole("button", { name: "New Space on this computer" }).click();
   await expect(spaceRows(group)).toHaveCount(24);
   const created = group.getByRole("button", { name: autoName, exact: true });
   await expect(created).toHaveAttribute("aria-pressed", "true");
@@ -197,14 +197,14 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   });
   expect((await readLayout(coreB.socketPath)).value.spaces).toHaveLength(1);
   // 主区换到新 Space：只有一个未命名标签（新 Space 不带标签名，按主窗格的程序显示），不再是 sigo 的「Main」。
-  const tabBar = window.getByRole("region", { name: "标签栏" });
+  const tabBar = window.getByRole("region", { name: "Tab bar" });
   await expect(tabBar.getByRole("tab")).toHaveCount(1);
   await expect(tabBar.getByRole("tab", { selected: true })).toBeVisible();
   await expect(tabBar.getByRole("tab", { name: "Main" })).toHaveCount(0);
   // 稍后重命名：双击面包屑改成本机新建，侧栏跟着变。
-  await window.locator('[data-slot="space-breadcrumb"]').dblclick();
-  await window.getByLabel("Space 名称").fill("本机新建");
-  await window.getByLabel("Space 名称").press("Enter");
+  await tabBar.locator('[data-slot="space-breadcrumb"]').dblclick();
+  await window.getByLabel("Space name").fill("本机新建");
+  await window.getByLabel("Space name").press("Enter");
   await expect(spaceRows(group).filter({ hasText: "本机新建" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -229,15 +229,18 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   ).toHaveText(["core-a", "core-b"]);
   for (const coreId of coreIds) expect(await exposedText(page)).not.toContain(coreId);
 
-  await webGroup.getByRole("button", { name: "在这台机器新建 Space" }).click();
+  await webGroup.getByRole("button", { name: "New Space on this computer" }).click();
   await expect(spaceRows(webGroup)).toHaveCount(25, { timeout: 20_000 });
   await expect(webGroup.getByRole("button", { name: autoName, exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await page.locator('[data-slot="space-breadcrumb"]').dblclick();
-  await page.getByLabel("Space 名称").fill("网页新建");
-  await page.getByLabel("Space 名称").press("Enter");
+  await page
+    .getByRole("region", { name: "Tab bar" })
+    .locator('[data-slot="space-breadcrumb"]')
+    .dblclick();
+  await page.getByLabel("Space name").fill("网页新建");
+  await page.getByLabel("Space name").press("Enter");
   await expect(spaceRows(webGroup).filter({ hasText: "网页新建" })).toHaveAttribute(
     "aria-pressed",
     "true",

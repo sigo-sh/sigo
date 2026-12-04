@@ -166,7 +166,7 @@ test("桌面本机 core 断开：横幅盖在调暗的最后一帧上，倒计�
       app!.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById("new-space")?.enabled),
     )
     .toBe(false);
-  const sidebarButton = page.getByRole("button", { name: "跳转到终端或 Space" });
+  const sidebarButton = page.getByRole("button", { name: "Jump to terminal or Space" });
   await sidebarButton.focus();
   await sidebarButton.evaluate((element) =>
     element.addEventListener("keydown", (event) => {
@@ -185,7 +185,7 @@ test("桌面本机 core 断开：横幅盖在调暗的最后一帧上，倒计�
   expect(await screen(pane.locator("canvas"))).toContain("FRAME");
   expect(await opacity(page, ".workspace-tree")).toBe("0.45");
   // Sidebar and footer stay usable.
-  await expect(page.getByLabel("底栏").getByRole("link", { name: "设置" })).toBeVisible();
+  await expect(page.getByLabel("Footer").getByRole("link", { name: "Settings" })).toBeVisible();
   expect(await opacity(page, ".workbench-sidebar")).toBe("1");
   await page.screenshot({ path: evidence("desktop-core-lost.png") });
 
@@ -244,7 +244,7 @@ test("桌面首次启动显示引导，走完后再启动直接进工作台 @des
   ).toBeVisible();
   await expect(welcome.getByRole("listitem", { name: "Sign in" })).toBeVisible();
   // Workbench stays hidden during onboarding.
-  await expect(page.getByRole("complementary", { name: "侧栏" })).toHaveCount(0);
+  await expect(page.getByRole("complementary", { name: "Sidebar" })).toHaveCount(0);
   await page.screenshot({ path: evidence("desktop-welcome.png") });
 
   await welcome.getByRole("button", { name: "Not now, use on this computer only" }).click();
@@ -260,7 +260,7 @@ test("桌面首次启动显示引导，走完后再启动直接进工作台 @des
     timeout: 20_000,
   });
   await expect(page.getByRole("main", { name: "Welcome to Sigo" })).toHaveCount(0);
-  await page.getByLabel("底栏").getByRole("link", { name: "设置" }).click();
+  await page.getByLabel("Footer").getByRole("link", { name: "Settings" }).click();
   await expect(page.getByRole("region", { name: "Local core" })).toContainText(
     "Connected to local herdr-core",
   );

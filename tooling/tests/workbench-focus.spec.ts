@@ -163,75 +163,75 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     await page.goto(local.href);
     const leftPane = paneByTitle(page, "focus-left");
     const rightPane = paneByTitle(page, "focus-right");
-    await expect(leftPane.getByRole("region", { name: "终端画面" })).toBeVisible({
+    await expect(leftPane.getByRole("region", { name: "Terminal screen" })).toBeVisible({
       timeout: 30_000,
     });
-    await expect(rightPane.getByRole("region", { name: "终端画面" })).toBeVisible({
+    await expect(rightPane.getByRole("region", { name: "Terminal screen" })).toBeVisible({
       timeout: 30_000,
     });
-    const tabBar = page.getByRole("region", { name: "标签栏" });
-    const newTerminal = page.getByRole("dialog", { name: "新建终端" });
-    const palette = page.getByRole("dialog", { name: "命令面板" });
+    const tabBar = page.getByRole("region", { name: "Tab bar" });
+    const newTerminal = page.getByRole("dialog", { name: "New terminal" });
+    const palette = page.getByRole("dialog", { name: "Command palette" });
 
     // B11：焦点窗格在右边时，键盘把焦点挪到左窗格的 `⋯`（菜单收起时 Radix 就是这样还焦点的），焦点窗格不变。
-    await rightPane.getByRole("region", { name: "终端画面" }).click();
+    await rightPane.getByRole("region", { name: "Terminal screen" }).click();
     await expect(rightPane).toHaveAttribute("data-focused", "true");
     // 焦点靠表面（决策 0023）：终端默认底色跟着卡片底走，整张卡片一起变亮。
     const cardSurface = await tokenRgb(page, "--surface-card");
     const dimSurface = await tokenRgb(page, "--surface-card-dim");
     await expect.poll(() => paneCanvasBackground(rightPane)).toEqual(cardSurface);
     await expect.poll(() => paneCanvasBackground(leftPane)).toEqual(dimSurface);
-    await leftPane.getByRole("button", { name: "窗格菜单" }).focus();
-    await expect(leftPane.getByRole("button", { name: "窗格菜单" })).toBeFocused();
+    await leftPane.getByRole("button", { name: "Pane menu" }).focus();
+    await expect(leftPane.getByRole("button", { name: "Pane menu" })).toBeFocused();
     await expect(rightPane).toHaveAttribute("data-focused", "true");
     await expect(leftPane).not.toHaveAttribute("data-focused", "true");
     // 完整走一遍：在左窗格菜单里选字号，菜单收起后马上点右窗格，焦点窗格留在右边。
-    await leftPane.getByRole("button", { name: "窗格菜单" }).click();
+    await leftPane.getByRole("button", { name: "Pane menu" }).click();
     await expect(leftPane).toHaveAttribute("data-focused", "true");
     // 焦点换到左边后两边底色跟着换，说明换表面没有重建终端（画面还在，见上面的 canvas 断言）。
     await expect.poll(() => paneCanvasBackground(leftPane)).toEqual(cardSurface);
     await expect.poll(() => paneCanvasBackground(rightPane)).toEqual(dimSurface);
-    await page.getByRole("menuitem", { name: "字号" }).hover();
+    await page.getByRole("menuitem", { name: "Font size" }).hover();
     await page.getByRole("menuitemradio", { name: "16 px" }).click();
-    await rightPane.getByRole("region", { name: "终端画面" }).click();
+    await rightPane.getByRole("region", { name: "Terminal screen" }).click();
     // 等过菜单收起的动画和还焦点的时机，再核对焦点窗格。
     await page.waitForTimeout(600);
     await expect(rightPane).toHaveAttribute("data-focused", "true");
     await expect(leftPane).not.toHaveAttribute("data-focused", "true");
 
     // B1：标签栏 `+` 打开、取消后焦点回到 `+`，不落 body。
-    const plus = tabBar.getByRole("button", { name: "新建终端" });
+    const plus = tabBar.getByRole("button", { name: "New terminal" });
     await plus.focus();
     await plus.press("Enter");
     await expect(newTerminal).toBeVisible();
-    await newTerminal.getByRole("button", { name: "取消" }).click();
+    await newTerminal.getByRole("button", { name: "Cancel" }).click();
     await expect(newTerminal).toHaveCount(0);
     await expect(plus).toBeFocused();
 
-    const paletteTrigger = page.getByRole("button", { name: "跳转到终端或 Space" });
+    const paletteTrigger = page.getByRole("button", { name: "Jump to terminal or Space" });
     // B1：从命令面板打开（打开前的元素是面板输入框，已随面板卸下），Esc 取消后焦点交还焦点窗格（右）的终端。
-    await rightPane.getByRole("region", { name: "终端画面" }).focus();
+    await rightPane.getByRole("region", { name: "Terminal screen" }).focus();
     await paletteTrigger.press("Enter");
     await expect(palette).toBeVisible();
-    await palette.getByPlaceholder("搜索终端、Space 或命令").fill("新建终端");
-    await palette.getByRole("option", { name: /^新建终端/ }).click();
+    await palette.getByPlaceholder("Search terminals, Spaces, or commands").fill("New terminal");
+    await palette.getByRole("option", { name: /^New terminal/ }).click();
     await expect(newTerminal).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(newTerminal).toHaveCount(0);
     await expect.poll(() => focusInside(rightPane)).toBe(true);
-    expect(await activeLabel(page)).toBe("终端画面");
+    expect(await activeLabel(page)).toBe("Terminal screen");
 
     // B2：键盘从侧栏打开面板，Escape 关闭后焦点回到入口。
     await paletteTrigger.focus();
     await paletteTrigger.press("Enter");
-    await expect(palette.getByPlaceholder("搜索终端、Space 或命令")).toBeFocused();
+    await expect(palette.getByPlaceholder("Search terminals, Spaces, or commands")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(palette).toHaveCount(0);
     await expect(paletteTrigger).toBeFocused();
 
     // B10：命中片段用强调色标出，原文大小写保留。
     await paletteTrigger.press("Enter");
-    await palette.getByPlaceholder("搜索终端、Space 或命令").fill("EXTRA");
+    await palette.getByPlaceholder("Search terminals, Spaces, or commands").fill("EXTRA");
     const extraRow = palette.getByRole("option", { name: /^focus-extra/ });
     await expect(extraRow.locator('[data-slot="palette-hit"]')).toHaveText("extra");
     await expect(extraRow.locator('[data-slot="palette-hit"]')).toHaveCSS(
@@ -246,7 +246,7 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
       }),
     );
     // B9：底栏写出 ⌘↵ 在右侧窗格打开；对 focus-extra 按 ⌘↵，焦点窗格（右）右侧多一格放它。
-    await expect(palette).toContainText("在右侧窗格打开");
+    await expect(palette).toContainText("Open in right pane");
     await expect(extraRow).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press(`${mod}+Enter`);
     await expect(palette).toHaveCount(0);
@@ -257,7 +257,7 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
       })
       .toEqual([left, right, extra]);
     const extraPane = paneByTitle(page, "focus-extra");
-    await expect(extraPane.getByRole("region", { name: "终端画面" })).toBeVisible({
+    await expect(extraPane.getByRole("region", { name: "Terminal screen" })).toBeVisible({
       timeout: 20_000,
     });
     await expect(extraPane).toHaveAttribute("data-focused", "true");
@@ -267,22 +267,22 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     await plus.click();
     await expect(newTerminal).toBeVisible();
     await newTerminal.getByRole("radio", { name: /shell/ }).click();
-    await newTerminal.getByLabel("任务名").fill("焦点任务");
-    await newTerminal.getByRole("button", { name: /创建/ }).click();
+    await newTerminal.getByLabel("Task name").fill("焦点任务");
+    await newTerminal.getByRole("button", { name: /Create/ }).click();
     await expect(newTerminal).toHaveCount(0);
     await expect(
-      page.getByRole("tablist", { name: "标签" }).getByRole("tab", { name: "焦点任务" }),
+      page.getByRole("tablist", { name: "Tabs" }).getByRole("tab", { name: "焦点任务" }),
     ).toHaveAttribute("aria-selected", "true", { timeout: 20_000 });
     const madePane = paneByTitle(page, "焦点任务");
-    await expect(madePane.getByRole("region", { name: "终端画面" })).toBeVisible({
+    await expect(madePane.getByRole("region", { name: "Terminal screen" })).toBeVisible({
       timeout: 20_000,
     });
     await expect.poll(() => focusInside(madePane), { timeout: 20_000 }).toBe(true);
 
     // B1（SIGO-197）：侧栏组头 `+` 一步新建 Space，不问名字；做成后新 Space 的首个终端拿到 DOM 焦点。
     // 焦点不留在 `+` 上（新建是异步的，完成后交给终端），再双击面包屑改成 Focus Made。
-    const sidebar = page.getByRole("complementary", { name: "侧栏" });
-    const spacePlus = sidebar.getByRole("button", { name: "在这台机器新建 Space" });
+    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
+    const spacePlus = sidebar.getByRole("button", { name: "New Space on this computer" });
     await spacePlus.click();
     await expect(page.locator('[data-slot="space-breadcrumb"]')).toBeVisible({
       timeout: 20_000,
@@ -292,14 +292,14 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
       '[data-scene-role="active"] .workspace-tree:not([hidden]) [data-slot="pane-card"]',
     );
     await expect(newSpacePane).toHaveCount(1, { timeout: 20_000 });
-    await expect(newSpacePane.getByRole("region", { name: "终端画面" })).toBeVisible({
+    await expect(newSpacePane.getByRole("region", { name: "Terminal screen" })).toBeVisible({
       timeout: 20_000,
     });
     await expect.poll(() => focusInside(newSpacePane), { timeout: 20_000 }).toBe(true);
-    await expect(newSpacePane.getByRole("button", { name: "窗格菜单" })).not.toBeFocused();
+    await expect(newSpacePane.getByRole("button", { name: "Pane menu" })).not.toBeFocused();
     await page.locator('[data-slot="space-breadcrumb"]').dblclick();
-    await page.getByLabel("Space 名称").fill("Focus Made");
-    await page.getByLabel("Space 名称").press("Enter");
+    await page.getByLabel("Space name").fill("Focus Made");
+    await page.getByLabel("Space name").press("Enter");
     await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText("Focus Made", {
       timeout: 20_000,
     });
@@ -320,19 +320,19 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
       timeout: 20_000,
     });
     await paletteTrigger.press("Enter");
-    await palette.getByPlaceholder("搜索终端、Space 或命令").fill("新建终端");
-    await palette.getByRole("option", { name: /^新建终端/ }).click();
+    await palette.getByPlaceholder("Search terminals, Spaces, or commands").fill("New terminal");
+    await palette.getByRole("option", { name: /^New terminal/ }).click();
     await expect(newTerminal).toBeVisible();
-    await expect(newTerminal.getByRole("button", { name: "在哪里" })).toContainText("Focus Space");
+    await expect(newTerminal.getByRole("button", { name: "Where" })).toContainText("Focus Space");
     await newTerminal.getByRole("radio", { name: /shell/ }).click();
-    await newTerminal.getByLabel("任务名").fill("终端页任务");
-    await newTerminal.getByRole("button", { name: /创建/ }).click();
+    await newTerminal.getByLabel("Task name").fill("终端页任务");
+    await newTerminal.getByRole("button", { name: /Create/ }).click();
     await expect(newTerminal).toHaveCount(0);
     await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText("Focus Space", {
       timeout: 20_000,
     });
     await expect(
-      page.getByRole("tablist", { name: "标签" }).getByRole("tab", { name: "终端页任务" }),
+      page.getByRole("tablist", { name: "Tabs" }).getByRole("tab", { name: "终端页任务" }),
     ).toHaveAttribute("aria-selected", "true", { timeout: 20_000 });
     const standalonePane = paneByTitle(page, "终端页任务");
     await expect.poll(() => focusInside(standalonePane), { timeout: 20_000 }).toBe(true);

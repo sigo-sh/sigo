@@ -104,7 +104,7 @@ async function launchWorkbench(directory: string) {
 /** 打开左右分屏的那个标签（侧栏 Space → 标签）。 */
 async function openSplit(window: Page) {
   await window.getByRole("button", { name: "本地呈现" }).first().click();
-  await expect(window.getByRole("region", { name: "终端画面" })).toHaveCount(2, {
+  await expect(window.getByRole("region", { name: "Terminal screen" })).toHaveCount(2, {
     timeout: 20_000,
   });
 }
@@ -128,7 +128,7 @@ async function paneGrid(window: Page, index: number): Promise<[number, number] |
     .locator('[data-slot="pane-card"] [data-slot="pane-grid"]')
     .nth(index)
     .getAttribute("aria-label");
-  const [, cols, rows] = /^(\d+) 列 (\d+) 行$/.exec(label ?? "") ?? [];
+  const [, cols, rows] = /^(\d+) columns, (\d+) rows$/.exec(label ?? "") ?? [];
   return cols && rows ? [Number(cols), Number(rows)] : undefined;
 }
 
@@ -190,7 +190,7 @@ async function verifyWorkbench(electron: ElectronApplication, window: Page) {
   }
 
   // 输入：点进左格，字母、回车、Ctrl+C 按序到探针，回显画上。
-  await window.getByRole("region", { name: "终端画面" }).first().press("Enter");
+  await window.getByRole("region", { name: "Terminal screen" }).first().press("Enter");
   await window.keyboard.type("ab");
   await window.keyboard.press("Enter");
   await window.keyboard.press("Control+c");

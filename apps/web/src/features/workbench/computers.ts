@@ -166,7 +166,7 @@ export function useComputers(
         ? [
             {
               environmentId: current.environmentId,
-              name: current.name || "这台电脑",
+              name: current.name || "This computer",
               local: true,
               current: true,
               status: currentError ? "offline" : "online",
@@ -189,7 +189,7 @@ export function useComputers(
   if (localDirectory || !remoteInMain)
     computers.push({
       environmentId: localDirectory?.environmentId ?? localEnvironmentId ?? self?.id ?? "",
-      name: localDirectory?.name || "这台电脑",
+      name: localDirectory?.name || "This computer",
       local: true,
       current: !remoteInMain,
       status: (remoteInMain ? localSidebarError : currentError) ? "offline" : "online",

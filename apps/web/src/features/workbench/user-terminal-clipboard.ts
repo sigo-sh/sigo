@@ -29,7 +29,7 @@ export function userTerminalClipboard(desktop: DesktopWorkbench | undefined) {
         const result = nativePaste.parse(await native.read());
         if (result.kind === "text") return result.text;
         if (result.kind === "too-large")
-          throw new ImagePasteFailure("未能上传图片。单张图片不能超过 8 MiB。");
+          throw new ImagePasteFailure("Could not upload image. Images must be 8 MiB or smaller.");
         return new Blob([new Uint8Array(result.bytes)], { type: result.type });
       },
       writeText: (text: string) => native.writeText(text),
@@ -77,16 +77,16 @@ export function clipboardFailure(
   desktop: boolean,
   reason: "unavailable" | "failed",
 ): string {
-  const label = action === "copy" ? "复制" : "粘贴";
-  const access = action === "copy" ? "写入" : "读取";
+  const label = action === "copy" ? "copy" : "paste";
+  const access = action === "copy" ? "write to" : "read from";
   const failure =
     reason === "unavailable"
-      ? `当前宿主无法${access}系统剪贴板。`
-      : `系统剪贴板${access}失败，请检查权限。`;
-  const fallback = desktop ? "试试系统编辑菜单" : "试试终端右键菜单";
+      ? `This host cannot ${access} the system clipboard.`
+      : `Could not ${access} the system clipboard. Check permissions.`;
+  const fallback = desktop ? "Try the system Edit menu" : "Try the terminal context menu";
   const systemPaste =
     !desktop && action === "paste"
-      ? `也可在终端输入区按系统粘贴键（${/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘V" : "Ctrl+V"}）。`
+      ? ` You can also use the system paste shortcut (${/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘V" : "Ctrl+V"}) in terminal input.`
       : "";
-  return `未能${label}。${failure}${fallback}中的「${label}」。${systemPaste}`;
+  return `Could not ${label}. ${failure} ${fallback} to ${label}.${systemPaste}`;
 }

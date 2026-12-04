@@ -81,14 +81,14 @@ test("local page signs in, opens remote computer over relay, keeps local direct,
     const url = await printedUrl(companionA);
     url.searchParams.set("service", service.origin);
     await page.goto(url.href);
-    await expect(page.getByRole("navigation", { name: "Inbox 与 Spaces" })).toBeVisible({
+    await expect(page.getByRole("navigation", { name: "Inbox and Spaces" })).toBeVisible({
       timeout: 20_000,
     });
     const localPath = new URL(page.url()).pathname;
     const localId = /^\/computers\/([^/]+)$/.exec(localPath)?.[1];
     expect(localId).toBeTruthy();
     await routeGitHub(page, github);
-    await page.getByRole("link", { name: /账号与设备/ }).click();
+    await page.getByRole("link", { name: /Account and devices/ }).click();
     await expect(page.getByRole("heading", { name: "Sign in to Sigo" })).toBeVisible();
     await page.getByRole("button", { name: "Continue with GitHub" }).click();
     // OAuth returns to the local origin and restores Account and devices.
@@ -151,7 +151,7 @@ test("local page signs in, opens remote computer over relay, keeps local direct,
     await page.getByRole("link", { name: "remote-probe" }).click();
     await expect.poll(screen, { timeout: 20_000 }).toContain("KEYS[]");
     expect((await remote.probe()).keys).toBe("");
-    const output = page.getByRole("region", { name: "终端画面" });
+    const output = page.getByRole("region", { name: "Terminal screen" });
     await output.press("Enter");
     await page.keyboard.type("B");
     await expect.poll(async () => (await remote.probe()).keys).toBe("42");

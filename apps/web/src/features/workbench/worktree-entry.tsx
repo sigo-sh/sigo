@@ -99,7 +99,7 @@ export function WorktreeDialog({
       return;
     }
     // 不带 folder：环境按 worktree 核对这个检出仍在，已删目录会拒绝而不是退回主目录（review K2）。
-    create({ worktree: choice.path }, "没有建成 Space，请重试。");
+    create({ worktree: choice.path }, "Could not create Space. Please try again.");
   }
 
   function create(
@@ -151,7 +151,7 @@ export function WorktreeDialog({
     // 工作树已建但终端启动失败时，重试仍从同一个基准检出和同一组名字出发：环境认出已建好的工作树并复用。
     create(
       { cwd: base.path, worktree: base.path, newWorktree: parsed.newWorktree },
-      "没有建成工作树 Space，请重试。",
+      "Could not create worktree Space. Please try again.",
     );
   }
 
@@ -181,23 +181,24 @@ export function WorktreeDialog({
         <form style={{ display: "block", maxWidth: "none", margin: 0 }} onSubmit={submit}>
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
-              <DialogTitle className="text-title font-semibold">工作树</DialogTitle>
+              <DialogTitle className="text-title font-semibold">Worktrees</DialogTitle>
               <DialogDescription className="text-body-sm text-fg-subtle">
-                当前 Space 所在仓库的检出：已有 Space 的直接进入，没有的在这个目录新建 Space。
+                Checkouts in the current Space&apos;s repository: open an existing Space or create a
+                new Space in that checkout.
               </DialogDescription>
             </div>
 
             {!repository || !base ? (
               <p data-slot="worktree-no-repository" className="m-0 text-body-sm text-fg-subtle">
                 {pending
-                  ? `还没确认 ${space.name} 所在的仓库，稍后再试。`
-                  : `${space.name} 不在 Git 仓库里。先在仓库里的 Space 打开工作树。`}
+                  ? `Could not confirm the repository for ${space.name} yet. Try again shortly.`
+                  : `${space.name} is not in a Git repository. Open worktrees from a Space inside a repository.`}
               </p>
             ) : (
               <>
                 <div className="flex flex-col gap-1.5">
                   <span id={ids.repository} className="text-body-sm font-medium text-fg-muted">
-                    {choices[0]?.name ?? base.name} 仓库的检出
+                    {choices[0]?.name ?? base.name} checkouts
                   </span>
                   <div
                     role="group"
@@ -223,7 +224,9 @@ export function WorktreeDialog({
                           <span className="flex min-w-0 items-baseline gap-1.5">
                             <span className="truncate font-medium">{choice.name}</span>
                             {choice.main && (
-                              <span className="flex-none text-caption text-fg-subtle">主检出</span>
+                              <span className="flex-none text-caption text-fg-subtle">
+                                Main checkout
+                              </span>
                             )}
                             {choice.branch && (
                               <span
@@ -244,7 +247,7 @@ export function WorktreeDialog({
                             variant="outline"
                             className="flex-none"
                           >
-                            已打开 · {choice.space.name}
+                            Open · {choice.space.name}
                           </Badge>
                         )}
                       </button>
@@ -263,7 +266,7 @@ export function WorktreeDialog({
                       setDraft({ name: "", branch: "" });
                     }}
                   >
-                    新建工作树
+                    New worktree
                   </Button>
                 ) : (
                   <div className="flex flex-col gap-2">
@@ -276,7 +279,7 @@ export function WorktreeDialog({
                       }}
                     />
                     <p className="m-0 text-label text-fg-subtle">
-                      建好后直接进入新的 Space，首个终端在这个工作树目录里。
+                      Creates a new Space and opens its first terminal in this worktree.
                     </p>
                   </div>
                 )}
@@ -292,7 +295,7 @@ export function WorktreeDialog({
 
           <div className="flex items-center justify-end gap-2 pt-4">
             <Button type="button" variant="secondary" onClick={onClose}>
-              取消
+              Cancel
             </Button>
             {draft !== undefined && (
               <Button
@@ -301,7 +304,7 @@ export function WorktreeDialog({
                 disabled={!base || createSpace.isPending}
                 loading={createSpace.isPending}
               >
-                新建并打开
+                Create and open
               </Button>
             )}
           </div>

@@ -91,7 +91,7 @@ test("桌面接力：只扫一眼不产生；聚焦超过 30 秒后锁屏出现�
     const window = await app.firstWindow({ timeout: 10_000 });
     const openProbe = () =>
       window
-        .getByRole("complementary", { name: "侧栏" })
+        .getByRole("complementary", { name: "Sidebar" })
         .getByRole("link", { name: "handoff-probe", exact: true })
         .press("Enter");
     try {
@@ -104,7 +104,7 @@ test("桌面接力：只扫一眼不产生；聚焦超过 30 秒后锁屏出现�
       await power("unlock-screen");
 
       // 回到终端列表（不再聚焦），再打开并停留超过 30 秒后锁屏：接力指向同一终端。
-      await window.getByRole("link", { name: "全部终端" }).press("Enter");
+      await window.getByRole("link", { name: "All terminals" }).press("Enter");
       await expect(window.getByRole("heading", { name: "handoff-probe" })).toBeHidden();
       await openProbe();
       const focusedAt = Date.now();

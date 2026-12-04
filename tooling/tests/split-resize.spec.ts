@@ -104,7 +104,7 @@ async function dragDivider(page: Page, socket: string, distance: number, request
   const edits = () => count("/api/layout/edit");
   const reads = () => count("/api/layout");
   const editsBefore = await edits();
-  const divider = page.getByRole("separator", { name: "调整窗格大小" });
+  const divider = page.getByRole("separator", { name: "Resize pane" });
   await expect(divider).toHaveCount(1, { timeout: 20_000 });
   await expect(divider).toHaveAttribute("aria-valuenow", "50");
   const line = await divider.boundingBox();

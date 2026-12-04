@@ -232,7 +232,7 @@ export class LocalVtAttention {
     this.#takingId = undefined;
     if (event.take !== "conflict" && event.take !== "unavailable") return;
     this.cancelRedraws();
-    this.#ports.setError("输入权刚被别的设备占用了，请再输入一次。");
+    this.#ports.setError("Another device just took control. Type again to take control back.");
     // 等第一屏时的接管没成：不再等新尺寸，按现有画面就绪。
     if (this.#preparing) {
       this.#preparing = false;

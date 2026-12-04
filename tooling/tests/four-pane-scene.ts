@@ -61,7 +61,7 @@ export async function fourPaneRegions(
       add("目标侧栏背景", document.querySelector('[data-space-id="BBBB"]')!, 15, 115, 5, 5);
       const selected = document.querySelector("[role=tab][aria-selected=true]")!;
       add("标签选中背景", selected, 5, selected.getBoundingClientRect().width + 2, 5, 3);
-      add("Space 标题", document.querySelector('[title="双击重命名 Space"]')!);
+      add("Space 标题", document.querySelector('[title="Double-click to rename Space"]')!);
       add("标签", document.querySelector("[role=tab][aria-selected=true] .truncate")!);
     }
     const panels = [

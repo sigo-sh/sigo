@@ -3,30 +3,30 @@ import { describe, expect, it } from "vitest";
 import { takeoverConflictMessage, takeoverFailureMessage } from "./terminal-takeover.ts";
 
 describe("takeoverConflictMessage", () => {
-  it("本地 Host 仲裁前已写入：说明输入已进终端，不再发第二遍", () => {
+  it("explains that input was already written when local host writes before arbitration", () => {
     expect(takeoverConflictMessage(true)).toBe(
-      "输入权刚被别的设备占用了。这次输入已经写进终端，不会再发第二遍；要接着输入，请先在这边重新接管。",
+      "Another device just took control. This input was already written to the terminal and will not be sent again; type here to take control back.",
     );
   });
 
-  it("远程 Host 等租约：说明输入没有发出", () => {
+  it("explains that input was not sent when remote host waits for lease", () => {
     expect(takeoverConflictMessage(false)).toBe(
-      "输入权刚被别的设备占用了。这次输入没有发出；要接着输入，请先在这边重新接管。",
+      "Another device just took control. This input was not sent; type here to take control back.",
     );
   });
 
-  it("分不清路径时按没发出说，不诱导重复输入", () => {
-    expect(takeoverConflictMessage(undefined)).toContain("这次输入没有发出");
+  it("defaults to not-sent wording when path is unknown", () => {
+    expect(takeoverConflictMessage(undefined)).toContain("This input was not sent");
   });
 });
 
 describe("takeoverFailureMessage", () => {
-  it("409 用冲突文案", () => {
+  it("uses conflict wording on 409", () => {
     expect(takeoverFailureMessage(true, true)).toBe(takeoverConflictMessage(true));
     expect(takeoverFailureMessage(true, false)).toBe(takeoverConflictMessage(false));
   });
 
-  it("其他失败请用户重试", () => {
-    expect(takeoverFailureMessage(false, true)).toBe("没能取得输入权，请重试。");
+  it("asks the user to retry on other failures", () => {
+    expect(takeoverFailureMessage(false, true)).toBe("Could not take control. Please try again.");
   });
 });

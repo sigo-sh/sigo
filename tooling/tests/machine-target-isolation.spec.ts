@@ -190,7 +190,7 @@ test("隔离多目标场景：切断机器 A 只隔离自身，本机与机器 B
     await waitForScene(pageB, { until: "painted", target: paneB, read: screenB, text: "KEYS[" });
 
     // 断线前先证明机器 A 输入通路正常。
-    const viewportA = pageA.getByRole("region", { name: "终端画面" });
+    const viewportA = pageA.getByRole("region", { name: "Terminal screen" });
     await viewportA.click();
     await viewportA.press("Enter");
     await pageA.keyboard.type("a");
@@ -256,7 +256,7 @@ test("隔离多目标场景：切断机器 A 只隔离自身，本机与机器 B
       read: screenLocal,
       text: "LOCAL_LIVE_TICK",
     });
-    const viewportLocal = pageLocal.getByRole("region", { name: "终端画面" });
+    const viewportLocal = pageLocal.getByRole("region", { name: "Terminal screen" });
     await viewportLocal.click();
     await viewportLocal.press("Enter");
     await pageLocal.keyboard.type("L");
@@ -275,7 +275,7 @@ test("隔离多目标场景：切断机器 A 只隔离自身，本机与机器 B
       read: screenB,
       text: "BETA_LIVE_TICK",
     });
-    const viewportB = pageB.getByRole("region", { name: "终端画面" });
+    const viewportB = pageB.getByRole("region", { name: "Terminal screen" });
     await viewportB.click();
     await viewportB.press("Enter");
     await pageB.keyboard.type("B");
@@ -325,7 +325,7 @@ test("隔离多目标场景：切断机器 A 只隔离自身，本机与机器 B
       read: screenA,
       text: "ALPHA_RECOVERED",
     });
-    const recoveredViewportA = pageA.getByRole("region", { name: "终端画面" });
+    const recoveredViewportA = pageA.getByRole("region", { name: "Terminal screen" });
     await recoveredViewportA.click();
     await recoveredViewportA.press("Enter");
     await pageA.keyboard.type("R");
@@ -380,7 +380,7 @@ test("同址/同名机器目标永久身份变化时标为 identity_mismatch，�
     const paneA = page.getByRole("region", { name: "alpha-shell 终端" });
     await waitForScene(page, { until: "painted", target: paneA, read: screen, text: "KEYS[" });
 
-    const viewportA = page.getByRole("region", { name: "终端画面" });
+    const viewportA = page.getByRole("region", { name: "Terminal screen" });
     await viewportA.click();
     await viewportA.press("Enter");
     await page.keyboard.type("a");
@@ -423,17 +423,17 @@ test("同址/同名机器目标永久身份变化时标为 identity_mismatch，�
       page.locator(
         '[data-slot="space-machine-status"][data-target="alpha"][data-state="identity_mismatch"]',
       ),
-    ).toContainText("身份已变化", { timeout: 15_000 });
+    ).toContainText("identity changed", { timeout: 15_000 });
     await expect(
       page.locator(
         '[data-slot="machine-disconnected"][data-target="alpha"][data-state="identity_mismatch"]',
       ),
-    ).toContainText("永久身份已变化");
+    ).toContainText("permanent identity changed");
     const lostBar = page.locator(
       '[data-slot="pane-lost-bar"][data-scope="machine_target"][data-target="alpha"][data-state="identity_mismatch"]',
     );
-    await expect(lostBar).toContainText("不会绑定到同址新 core");
-    await expect(lostBar.getByRole("button", { name: "重试" })).toHaveCount(0);
+    await expect(lostBar).toContainText("will not bind to a new core at the same address");
+    await expect(lostBar.getByRole("button", { name: "Retry" })).toHaveCount(0);
 
     // 尝试输入按键：绝不送达同址新 core 的 alpha/t1 探针。
     await page.keyboard.type("Q");
@@ -452,7 +452,7 @@ test("同址/同名机器目标永久身份变化时标为 identity_mismatch，�
       read: screen,
       text: "BETA_STILL_OK",
     });
-    const viewportB = page.getByRole("region", { name: "终端画面" });
+    const viewportB = page.getByRole("region", { name: "Terminal screen" });
     await viewportB.click();
     await viewportB.press("Enter");
     await page.keyboard.type("K");

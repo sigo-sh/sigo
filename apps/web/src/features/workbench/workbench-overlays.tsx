@@ -39,7 +39,7 @@ export function WorkbenchOverlaysProvider({ children }: { children: ReactNode })
   // 面板随侧栏挂载。关闭设置前先确认面板确实有入口，等待授权或没有目录时保留设置。
   const paletteUnavailable = targets.get("command-palette")?.available
     ? undefined
-    : "这台电脑的终端目录尚不可用";
+    : "This computer's terminal directory is not available yet";
   const sequence = useRef(0);
   const returnFocus = useRef<
     { generation: number; target: HTMLElement | null; input: boolean } | undefined
@@ -118,6 +118,6 @@ export function WorkbenchOverlaysProvider({ children }: { children: ReactNode })
 
 export function useWorkbenchOverlays() {
   const overlays = useContext(OverlayContext);
-  if (!overlays) throw new Error("工作台浮层尚未装配");
+  if (!overlays) throw new Error("Workbench overlays are not mounted");
   return overlays;
 }

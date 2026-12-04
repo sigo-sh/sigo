@@ -13,9 +13,9 @@ test.skip(process.platform !== "darwin" || !process.env.SIGO_TEST_HC, "需要 ma
 
 async function terminalInput(page: Page, name: string) {
   await page.getByRole("link", { name, exact: true }).click();
-  const output = page.getByRole("region", { name: "终端画面" });
+  const output = page.getByRole("region", { name: "Terminal screen" });
   await output.press("Enter");
-  const input = page.getByRole("textbox", { name: "终端输入" });
+  const input = page.getByRole("textbox", { name: "Terminal input" });
   await expect(input).toBeFocused();
   return input;
 }
@@ -151,9 +151,9 @@ test("macOS Electron 主进程注入的 Option 编辑键到达真实 PTY @deskto
     app = await launchDesktop(root, undefined, { env: { HC_SOCKET: core.socketPath } });
     const page = await app.firstWindow({ timeout: 10_000 });
     await page.getByRole("link", { name, exact: true }).click({ timeout: 10_000 });
-    await page.getByRole("region", { name: "终端画面" }).focus({ timeout: 10_000 });
+    await page.getByRole("region", { name: "Terminal screen" }).focus({ timeout: 10_000 });
     await nativeKey(app, "Enter");
-    await expect(page.getByRole("textbox", { name: "终端输入" })).toBeFocused();
+    await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
     await page.keyboard.press("a");
     await expect.poll(async () => (await probe()).keys).toBe("61");
     const before = await probe();

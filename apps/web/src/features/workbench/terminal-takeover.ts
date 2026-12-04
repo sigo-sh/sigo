@@ -8,14 +8,16 @@
  */
 export function takeoverConflictMessage(takesBeforeArbitration: boolean | undefined): string {
   return takesBeforeArbitration
-    ? "输入权刚被别的设备占用了。这次输入已经写进终端，不会再发第二遍；要接着输入，请先在这边重新接管。"
-    : "输入权刚被别的设备占用了。这次输入没有发出；要接着输入，请先在这边重新接管。";
+    ? "Another device just took control. This input was already written to the terminal and will not be sent again; type here to take control back."
+    : "Another device just took control. This input was not sent; type here to take control back.";
 }
 
-/** 接管失败的整体提示：409 按上面的规则说清这次输入的去向，其余一律「请重试」。 */
+/** Overall takeover failure notice: 409 explains whether input was sent; other failures ask to retry. */
 export function takeoverFailureMessage(
   conflict: boolean,
   takesBeforeArbitration: boolean | undefined,
 ): string {
-  return conflict ? takeoverConflictMessage(takesBeforeArbitration) : "没能取得输入权，请重试。";
+  return conflict
+    ? takeoverConflictMessage(takesBeforeArbitration)
+    : "Could not take control. Please try again.";
 }

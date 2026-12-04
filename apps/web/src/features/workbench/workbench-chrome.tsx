@@ -82,18 +82,18 @@ export function SidebarExpandButton({ onExpand }: { onExpand: () => void }) {
 export function SidebarSearchButton({ onOpen }: { onOpen: () => void }) {
   const hint = useShortcutHint("command-palette");
   return (
-    <div role="toolbar" aria-label="工作台命令" className="flex-none px-2 pb-1">
+    <div role="toolbar" aria-label="Workbench commands" className="flex-none px-2 pb-1">
       <button
         type="button"
-        aria-label="跳转到终端或 Space"
-        title="打开命令面板"
+        aria-label="Jump to terminal or Space"
+        title="Open command palette"
         data-palette-trigger=""
         aria-haspopup="dialog"
         onClick={onOpen}
         className="flex h-7.5 w-full items-center gap-2 rounded-capsule border border-line-hair bg-surface-card px-2 text-left text-body-sm text-fg-subtle hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
       >
         <Search aria-hidden="true" className="size-3.5 flex-none" />
-        <span className="min-w-0 flex-1 truncate">跳转到终端或 Space</span>
+        <span className="min-w-0 flex-1 truncate">Jump to terminal or Space</span>
         {hint && <Kbd>{hint}</Kbd>}
       </button>
     </div>
@@ -107,7 +107,7 @@ export function ToolbarPaletteButton() {
     <button
       type="button"
       data-palette-trigger=""
-      aria-label="打开命令面板"
+      aria-label="Open command palette"
       aria-haspopup="dialog"
       onClick={() => openPalette()}
       className="grid size-7 flex-none place-items-center rounded-capsule border-0 bg-transparent text-fg-subtle hover:bg-fill-hover"
@@ -129,10 +129,12 @@ export function WorkbenchFooter({
 }) {
   const account = useSettingsLink("account");
   const settings = useSettingsLink();
-  const accountLabel = noticeCount ? `账号与设备，${noticeCount} 条设备通知待处理` : "账号与设备";
+  const accountLabel = noticeCount
+    ? `Account and devices, ${noticeCount} pending ${noticeCount === 1 ? "device notice" : "device notices"}`
+    : "Account and devices";
   return (
     <div
-      aria-label="底栏"
+      aria-label="Footer"
       className="flex flex-none gap-0.5 border-t border-line-hair p-2"
       data-slot="workbench-footer"
     >
@@ -140,7 +142,7 @@ export function WorkbenchFooter({
       <Link
         {...account}
         aria-label={accountLabel}
-        title="账号与设备"
+        title="Account and devices"
         className={cn(SIDEBAR_FOOTER_ITEM, "relative", !addPhone && "flex-1")}
       >
         <AccountIcon />
@@ -154,8 +156,8 @@ export function WorkbenchFooter({
       </Link>
       <Link
         {...settings}
-        aria-label="设置"
-        title="设置"
+        aria-label="Settings"
+        title="Settings"
         className={cn(SIDEBAR_FOOTER_ITEM, "justify-center px-0", addPhone ? "w-7.5" : "flex-1")}
       >
         <Settings width={15} height={15} aria-hidden="true" />

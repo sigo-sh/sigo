@@ -188,7 +188,7 @@ export async function startLinkedEnvironment(
         // 侧栏只在本页经账号受信、读到目录后出现；先等每页都登记成设备再列，免得漏掉后登记的那台，
         // 它的「新设备已连接」会一直留在其他页上。
         for (const page of pages)
-          await expect(page.getByRole("complementary", { name: "侧栏" })).toBeAttached({
+          await expect(page.getByRole("complementary", { name: "Sidebar" })).toBeAttached({
             timeout: 15_000,
           });
         const listed = runDevices(env);

@@ -107,7 +107,9 @@ test("桌面协议直接托管产物：深层路径重新载入仍是工作台�
   expect(await home?.headerValue("x-content-type-options")).toBe("nosniff");
   expect(await home?.headerValue("cross-origin-opener-policy")).toBe("same-origin");
   expect(await home?.headerValue("cross-origin-embedder-policy")).toBe("require-corp");
-  await expect(page.getByRole("complementary", { name: "侧栏" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("complementary", { name: "Sidebar" })).toBeVisible({
+    timeout: 20_000,
+  });
 
   // 主进程不监听任何本机 TCP 端口：工作台 API 由协议 handler 转给 utility process 里 Companion 的 loopback 监听（ADR-0014）。
   // 托管的 Companion 跑在单独的 utility process 里，不在主进程的 pid 下。
@@ -156,18 +158,24 @@ test("桌面协议直接托管产物：深层路径重新载入仍是工作台�
   // 同一份壳回到根路径照常是工作台：根路径转到本机自己的环境工作台 `/computers/<本机环境 id>`。
   await page.goto(workbench);
   await expect(page).toHaveURL(/\/computers\/[0-9a-f-]{36}$/, { timeout: 20_000 });
-  await expect(page.getByRole("complementary", { name: "侧栏" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("complementary", { name: "Sidebar" })).toBeVisible({
+    timeout: 20_000,
+  });
   // 环境工作台这条深层路径：直接打开和重新载入都拿到 SPA 壳，显示的是同一台电脑的工作台本身（侧栏、Spaces 段），
   // 地址不变，不被送回根路径。
   const computer = page.url();
   const opened = await page.goto(computer);
   expect(opened?.status()).toBe(200);
   expect(await opened?.headerValue("content-security-policy")).toBe(csp);
-  await expect(page.getByRole("complementary", { name: "侧栏" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("complementary", { name: "Sidebar" })).toBeVisible({
+    timeout: 20_000,
+  });
   const again = await page.reload();
   expect(again?.status()).toBe(200);
   expect(page.url()).toBe(computer);
-  await expect(page.getByRole("complementary", { name: "侧栏" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("complementary", { name: "Sidebar" })).toBeVisible({
+    timeout: 20_000,
+  });
   await expect(page.locator('[data-slot="sidebar-spaces"]')).toBeVisible();
   expect(failures).toEqual([]);
 

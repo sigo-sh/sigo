@@ -106,11 +106,11 @@ async function typeAndTrace(
   shot: string,
 ) {
   await requireScreenText(page);
-  const front = page.getByRole("region", { name: "终端画面" }).first();
+  const front = page.getByRole("region", { name: "Terminal screen" }).first();
   const canvas = front.locator("canvas");
   await expect.poll(() => rowZero(canvas), { timeout: 30_000 }).toContain("KEYS[");
   await front.click();
-  await expect(page.getByRole("complementary", { name: "开发面板" })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Dev HUD" })).toBeVisible();
   // 点击后接管完成再开始计：第一次按键不该替接管买单（接管本身另有用例）。
   await page.waitForTimeout(500);
   await page.evaluate(() => (Reflect.get(window, "sigoDevHud") as { reset: () => void }).reset());
@@ -174,7 +174,7 @@ async function typeAndTrace(
   // 面板截图留证（开发者看到的样子）。
   if (process.env.SIGO_EVIDENCE_DIR)
     await page
-      .getByRole("complementary", { name: "开发面板" })
+      .getByRole("complementary", { name: "Dev HUD" })
       .screenshot({ path: join(process.env.SIGO_EVIDENCE_DIR, `dev-hud-${shot}.png`) });
   /** 独立计时 − 追踪器总延迟：正数表示独立计时更晚（它在渲染步骤之后的任务里读画布）。 */
   const signed = independent.map(

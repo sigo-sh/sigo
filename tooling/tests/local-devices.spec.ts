@@ -76,13 +76,13 @@ test("local browser manages devices: Add phone QR, approval toggle, code approva
     const url = await printedUrl(companion);
     url.searchParams.set("service", service.origin.origin);
     await page.goto(url.href);
-    await expect(page.getByRole("navigation", { name: "Inbox 与 Spaces" })).toBeVisible({
+    await expect(page.getByRole("navigation", { name: "Inbox and Spaces" })).toBeVisible({
       timeout: 20_000,
     });
     const localId = /^\/computers\/([^/]+)$/.exec(new URL(page.url()).pathname)?.[1];
     if (!localId) throw new Error("Did not open local workbench.");
     await routeGitHub(page, github);
-    await page.getByRole("link", { name: /账号与设备/ }).click();
+    await page.getByRole("link", { name: /Account and devices/ }).click();
     await page.getByRole("button", { name: "Continue with GitHub" }).click();
     await expect(page.getByRole("heading", { name: "Account and devices" })).toBeVisible({
       timeout: 20_000,

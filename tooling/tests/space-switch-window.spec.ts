@@ -215,7 +215,7 @@ test("四窗格实验路径的窗口呈现和输入时点 @desktop", async () =>
       if (production) {
         await expect(row).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
         const panel = page.locator(`[data-scene-space="${target}"]:not([hidden])`);
-        await expect(panel.getByRole("region", { name: "终端画面" })).toHaveCount(4);
+        await expect(panel.getByRole("region", { name: "Terminal screen" })).toHaveCount(4);
       } else {
         await page
           .waitForFunction(

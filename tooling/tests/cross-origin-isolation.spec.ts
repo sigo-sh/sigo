@@ -67,7 +67,7 @@ test("本机回环页面跨源隔离（COEP require-corp）：crossOriginIsolate
         { timeout: 30_000 },
       )
       .toContain("KEYS[");
-    await expect(page.getByText("终端无法显示")).toHaveCount(0);
+    await expect(page.getByText("Cannot display terminal")).toHaveCount(0);
     expect(problems).toEqual([]);
     expect(blocked).toEqual([]);
   } finally {

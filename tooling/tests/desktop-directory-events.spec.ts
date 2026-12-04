@@ -156,7 +156,7 @@ test("协议夹具 + 故障代理：事件流单独中断不断终端、missed �
         timeout: 10_000,
       })
       .toBe(1);
-    await expect(page.getByRole("region", { name: "连不上本机 core" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Can't reach local core" })).toHaveCount(0);
     expect(await opacity(page, ".workspace-tree")).toBe("1");
 
     // 等待自动重订阅完成并收到 resync 快照（复用同一条控制 framed 连接，不新增 framed 连接）。
@@ -358,7 +358,7 @@ test("桌面真实隔离 core：事件流驱动目录、稳态零周期性 termi
         ],
       },
     });
-    await expect(page.getByText(/代码 42/)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/code 42/)).toBeVisible({ timeout: 15_000 });
     await page.screenshot({ path: join(shots, "desktop-events-finished-terminal.png") });
 
     // 3. 先激活输入通道，再单独中断真实隔离 core 的事件通道（保留 channel 0 与终端通道）：
@@ -375,7 +375,7 @@ test("桌面真实隔离 core：事件流驱动目录、稳态零周期性 termi
     const subsBeforeDrop = proxy.stats().methodCounts["events.subscribe"] ?? 0;
     expect(proxy.closeEventStreams()).toBe(1);
 
-    await expect(page.getByRole("region", { name: "连不上本机 core" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Can't reach local core" })).toHaveCount(0);
     expect(await opacity(page, ".workspace-tree")).toBe("1");
 
     core.update("z");
@@ -398,7 +398,7 @@ test("桌面真实隔离 core：事件流驱动目录、稳态零周期性 termi
       .poll(() => proxy!.stats().methodCounts["events.subscribe"] ?? 0, { timeout: 10_000 })
       .toBeGreaterThan(subsBeforeDrop);
     expect(proxy.stats().framedConnections).toBe(framedBeforeDrop);
-    await expect(page.getByRole("region", { name: "连不上本机 core" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Can't reach local core" })).toHaveCount(0);
     await page.screenshot({ path: join(shots, "desktop-events-resubscribed.png") });
   } finally {
     await cleanUp(

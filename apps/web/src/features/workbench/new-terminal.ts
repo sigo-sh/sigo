@@ -51,7 +51,7 @@ export function dialogComputers(
   return [
     {
       environmentId: current.environmentId,
-      name: listed?.name || current.name || "这台电脑",
+      name: listed?.name || current.name || "This computer",
       cores: current.cores,
       ...(current.coreStatus && { coreStatus: current.coreStatus }),
     },
@@ -231,7 +231,7 @@ export function parseWorktreeDraft(
 ): { newWorktree: NewWorktree } | { problem: string } {
   const name = draft.name.trim();
   const branch = draft.branch.trim() || name;
-  if (!name) return { problem: "给新 worktree 起个名字。" };
+  if (!name) return { problem: "Enter a name for the new worktree." };
   const parsed = newWorktreeSchema.safeParse({ name, branch });
   if (parsed.success) return { newWorktree: parsed.data };
   return parsed.error.issues.some(({ path }) => path[0] === "name")
@@ -241,11 +241,13 @@ export function parseWorktreeDraft(
 
 /** 环境拒绝新建终端时的错误码（companion 的 WORKTREE_REJECTIONS）对应的提示。 */
 export const WORKTREE_FAILURES = {
-  invalid_worktree: "这个 worktree 已经不在了，请重新选择。",
-  invalid_worktree_name: "worktree 名字只能用小写字母、数字、- 和 _，最多 32 位。",
-  invalid_branch: "分支名不合法，换一个试试。",
-  worktree_exists: "同名的 worktree 目录或分支已经存在，换个名字。",
-  worktree_failed: "worktree 没有建成，请重试。",
+  invalid_worktree: "This worktree no longer exists. Choose another one.",
+  invalid_worktree_name:
+    "Worktree name must use lowercase letters, numbers, -, and _ (up to 32 characters).",
+  invalid_branch: "Invalid branch name. Try another one.",
+  worktree_exists:
+    "A worktree directory or branch with that name already exists. Choose another name.",
+  worktree_failed: "Could not create worktree. Please try again.",
 } as const;
 
 export function worktreeFailure(code: unknown): string | undefined {
@@ -257,14 +259,15 @@ export function worktreeFailure(code: unknown): string | undefined {
  * 接入失败码）对应的提示。
  */
 const ACCESS_FAILURES: Readonly<Record<string, string>> = {
-  control_denied: "这台电脑没有让本设备新建终端。",
-  session_required: "这台电脑没有让本设备新建终端。",
-  approval_pending: "这台电脑还没批准本设备，批准后再新建。",
-  approval_denied: "这台电脑拒绝了本设备。",
-  device_revoked: "这台电脑已撤销本设备。",
-  grant_rejected: "这台电脑拒绝了本设备。",
-  not_in_account: "这台电脑已不在账号里。",
-  computer_unreachable: "连不上这台电脑，稍后重试。",
+  control_denied: "This computer does not allow this device to create terminals.",
+  session_required: "This computer does not allow this device to create terminals.",
+  approval_pending:
+    "This computer has not approved this device yet. Approve it before creating terminals.",
+  approval_denied: "This computer rejected this device.",
+  device_revoked: "This computer revoked this device.",
+  grant_rejected: "This computer rejected this device.",
+  not_in_account: "This computer is no longer in your account.",
+  computer_unreachable: "Could not reach this computer. Try again later.",
 };
 
 /** 新建终端被拒时给用户看的提示；未知码返回 undefined（弹窗用通用的「没有建成」）。 */

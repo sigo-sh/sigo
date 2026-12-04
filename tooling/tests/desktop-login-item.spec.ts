@@ -137,5 +137,7 @@ test("开机启动时不打开窗口，只在后台运行 Companion；点 Dock �
     electronApp.emit("activate");
   });
   const window = await electron.firstWindow({ timeout: 10_000 });
-  await expect(window.getByLabel("底栏").getByRole("link", { name: /账号与设备/ })).toBeVisible();
+  await expect(
+    window.getByLabel("Footer").getByRole("link", { name: /Account and devices/ }),
+  ).toBeVisible();
 });

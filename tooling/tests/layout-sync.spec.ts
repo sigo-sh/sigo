@@ -82,7 +82,7 @@ const spaceRows = (page: Page) =>
 
 const rowNamed = (page: Page, name: string) => spaceRows(page).filter({ hasText: name });
 
-const tabBar = (page: Page) => page.getByRole("region", { name: "标签栏" });
+const tabBar = (page: Page) => page.getByRole("region", { name: "Tab bar" });
 
 /** 等这个 core 的推送流真正收到首帧；之后才能只靠推送断言，不靠兜底轮询。 */
 async function waitLive(page: Page, coreId: string) {
@@ -409,7 +409,7 @@ test("同机两个 core 里的同名 Space 各自打开自己的布局，一端�
   await expect(tabBar(page).getByRole("tab", { name: "B 标签" })).toBeVisible();
   await expect(tabBar(page).getByRole("tab", { name: "A 标签" })).toHaveCount(0);
 
-  const input = page.getByRole("textbox", { name: "终端输入" });
+  const input = page.getByRole("textbox", { name: "Terminal input" });
   await expect(input).toBeFocused();
   await page.keyboard.press("b");
   await expect.poll(async () => (await coreB.probe()).keys).toBe("62");

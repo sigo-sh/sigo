@@ -68,10 +68,10 @@ test("Web shortcut test shows only current press, clears on blur/close, and does
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     await local.signIn(page);
     await page.goto(local.href);
-    await page.getByRole("button", { name: "跳转到终端或 Space" }).press("Enter");
+    await page.getByRole("button", { name: "Jump to terminal or Space" }).press("Enter");
     await page
-      .getByRole("dialog", { name: "命令面板" })
-      .getByRole("button", { name: "快捷键设置" })
+      .getByRole("dialog", { name: "Command palette" })
+      .getByRole("button", { name: "Keyboard shortcuts" })
       .press("Enter");
     const settings = page.getByRole("dialog", { name: "Settings" });
     const before = await page.evaluate(() =>
@@ -90,7 +90,7 @@ test("Web shortcut test shows only current press, clears on blur/close, and does
     await expect(status).toContainText("App");
     await expect(status).toContainText("Unavailable now");
     await expect(settings).toBeVisible();
-    await expect(page.getByRole("region", { name: "搜索当前终端" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Search current terminal" })).toHaveCount(0);
 
     const probe = "SIGO_DIAGNOSTIC_CODE_4C9B";
     let exposed = false;
@@ -140,7 +140,7 @@ test("Web shortcut test shows only current press, clears on blur/close, and does
     await captureDiagnosticEvidence(page, "web");
     await settings.getByRole("button", { name: "Close settings" }).press("Enter");
     await page.getByRole("link", { name: "diagnostic-probe", exact: true }).click();
-    const output = page.getByRole("region", { name: "终端画面" });
+    const output = page.getByRole("region", { name: "Terminal screen" });
     await output.press("Enter");
     const beforeInput = await core.probe();
     await page.keyboard.press("x");
@@ -171,10 +171,10 @@ test("桌面试按焦点内不缩放，离开后同一组合只缩放一次 @des
     app = await launchDesktop(root, undefined, { env: { HC_SOCKET: core.socketPath } });
     const desktop = app;
     const page = await desktop.firstWindow();
-    await page.getByRole("button", { name: "跳转到终端或 Space" }).press("Enter");
+    await page.getByRole("button", { name: "Jump to terminal or Space" }).press("Enter");
     await page
-      .getByRole("dialog", { name: "命令面板" })
-      .getByRole("button", { name: "快捷键设置" })
+      .getByRole("dialog", { name: "Command palette" })
+      .getByRole("button", { name: "Keyboard shortcuts" })
       .press("Enter");
     const settings = page.getByRole("dialog", { name: "Settings" });
     await settings.getByRole("button", { name: "Test shortcut" }).press("Enter");

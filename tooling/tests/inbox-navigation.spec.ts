@@ -32,7 +32,7 @@ const test = base.extend<{ inbox: InboxScene }>({
       const entry = page.locator(`[data-slot="inbox-row"][data-inbox-entry*='"${ask}"']`);
       await expect(entry).toBeVisible();
       await expect(page.locator('[data-slot="layout-live"]')).toHaveAttribute("data-live", "true");
-      await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Terminal screen" })).toBeVisible();
       await use({ socket, ask, shell, entry, href: local.href, report: core.report });
     } finally {
       try {
@@ -78,7 +78,7 @@ test("Inbox 已有快照时在轮询挂起期间完成交接，修饰键仍可�
     await other.bringToFront();
     await expect(other).toHaveURL(new RegExp(`/terminals/[^/]+/${ask}$`));
     await expect(other.getByRole("heading", { name: "route-ask", exact: true })).toBeVisible();
-    await expect(other.getByRole("textbox", { name: "终端输入" })).toBeFocused();
+    await expect(other.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
     await other.keyboard.press("w");
     await other.keyboard.press("Enter");
     await page.bringToFront();
@@ -131,7 +131,7 @@ for (const first of ["首读", "推送"] as const) {
       await page.goto(new URL(source, page.url()).href);
       await expect(page.getByRole("heading", { name: "route-shell", exact: true })).toBeVisible();
       await reading.intercepted;
-      const opening = page.getByRole("status").filter({ hasText: "正在打开" });
+      const opening = page.getByRole("status").filter({ hasText: "Opening" });
       await expect(opening).toHaveCount(0);
       const firstFrame = entry.evaluate(
         (element) =>
@@ -144,7 +144,7 @@ for (const first of ["首读", "推送"] as const) {
                   read(
                     [...statuses].some(
                       (status) =>
-                        status.innerText.includes("正在打开") &&
+                        status.innerText.includes("Opening") &&
                         status.getBoundingClientRect().width > 0,
                     ),
                   );

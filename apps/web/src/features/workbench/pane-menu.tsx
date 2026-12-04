@@ -109,14 +109,14 @@ function PaneMenuItems({
       {view && (
         <>
           <RadioGroup
-            aria-label="视图"
+            aria-label="View"
             value={view.current}
             onValueChange={(value) => view.onView(value === "chat" ? "chat" : "terminal")}
           >
-            <RadioItem value="terminal">终端</RadioItem>
+            <RadioItem value="terminal">Terminal</RadioItem>
             <RadioItem value="chat" disabled={!view.chatAvailable}>
-              对话
-              {!view.chatAvailable && <span className="text-fg-subtle">（{view.reason}）</span>}
+              Chat
+              {!view.chatAvailable && <span className="text-fg-subtle"> ({view.reason})</span>}
             </RadioItem>
           </RadioGroup>
           <Separator />
@@ -124,20 +124,20 @@ function PaneMenuItems({
       )}
       <Item disabled={zoomDisabled} onSelect={onToggleExpand}>
         {expanded ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
-        {expanded ? "恢复拆分" : "放大窗格"}
+        {expanded ? "Restore split" : "Zoom pane"}
         {zoomHint && <Shortcut aria-hidden="true">{zoomHint}</Shortcut>}
       </Item>
       {resize && (
         <Item disabled={resize.disabled} onSelect={resize.onStart}>
           <Move aria-hidden="true" />
-          调整窗格大小
+          Resize pane
         </Item>
       )}
       {font && (
         <Sub>
           <SubTrigger>
             <Type aria-hidden="true" />
-            字号
+            Font size
           </SubTrigger>
           <SubContent>
             <RadioGroup
@@ -147,7 +147,7 @@ function PaneMenuItems({
               }
             >
               <RadioItem value={FOLLOW_APPEARANCE}>
-                跟随外观（{font.defaultSize} px）
+                Follow appearance ({font.defaultSize} px)
                 {resetHint && <Shortcut aria-hidden="true">{resetHint}</Shortcut>}
               </RadioItem>
               {PANE_FONT_SIZES.map((size) => (
@@ -173,14 +173,13 @@ function PaneMenuItems({
           <Separator />
           <Item disabled={close.disabled} onSelect={close.onClose}>
             <X aria-hidden="true" />
-            关闭窗格
-            <span className="text-fg-subtle">（保留运行）</span>
+            Close pane <span className="text-fg-subtle">(keep running)</span>
             {closeHint && <Shortcut>{closeHint}</Shortcut>}
           </Item>
           {end && (
             <Item variant="destructive" disabled={end.disabled} onSelect={end.onEnd}>
               <X aria-hidden="true" />
-              结束终端
+              End terminal
             </Item>
           )}
         </>
@@ -203,7 +202,7 @@ export function PaneMenuButton(props: PaneMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label="窗格菜单"
+        aria-label="Pane menu"
         data-pane-menu=""
         className="grid size-6 flex-none place-items-center rounded-capsule border-0 bg-transparent p-0 text-fg-subtle hover:bg-fill-hover data-[state=open]:bg-fill-hover"
       >

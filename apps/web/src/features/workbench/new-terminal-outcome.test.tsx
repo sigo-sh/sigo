@@ -120,7 +120,7 @@ describe("NewTerminalDialog 结果未知态、目录核对与迟到旧回执拦�
       </QueryClientProvider>,
     );
 
-    const submitButton = await screen.findByRole("button", { name: /创建/ });
+    const submitButton = await screen.findByRole("button", { name: /Create/ });
     await waitFor(() => expect(submitButton).not.toBeDisabled());
     fireEvent.click(submitButton);
 
@@ -144,10 +144,12 @@ describe("NewTerminalDialog 结果未知态、目录核对与迟到旧回执拦�
     );
 
     await waitFor(() =>
-      expect(screen.getByText(/创建结果未知，正在从共享目录核对/)).toBeInTheDocument(),
+      expect(
+        screen.getByText(/Creation outcome unknown\. Checking the shared directory/),
+      ).toBeInTheDocument(),
     );
     expect(editCalls).toBe(1);
-    expect(screen.getByRole("button", { name: /创建/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Create/ })).toBeDisabled();
 
     // 连接恢复并推送新共享目录快照（含新终端 t8）：自动核对收敛为 found_in_directory，绝不重发创建。
     view.rerender(
@@ -173,7 +175,9 @@ describe("NewTerminalDialog 结果未知态、目录核对与迟到旧回执拦�
 
     await waitFor(() =>
       expect(
-        screen.getByText(/已在共享目录中发现新建终端（t8），请勿重复创建/),
+        screen.getByText(
+          /Found the new terminal \(t8\) in the shared directory\. Do not create again\./,
+        ),
       ).toBeInTheDocument(),
     );
     expect(editCalls).toBe(1);
@@ -250,7 +254,7 @@ describe("NewTerminalDialog 结果未知态、目录核对与迟到旧回执拦�
       </QueryClientProvider>,
     );
 
-    const submitButton = await screen.findByRole("button", { name: /创建/ });
+    const submitButton = await screen.findByRole("button", { name: /Create/ });
     await waitFor(() => expect(submitButton).not.toBeDisabled());
     fireEvent.click(submitButton);
     await waitFor(() => expect(resolveLateEdit).toBeDefined());
@@ -348,7 +352,7 @@ describe("NewTerminalDialog 结果未知态、目录核对与迟到旧回执拦�
       </QueryClientProvider>,
     );
 
-    const submitButton = await screen.findByRole("button", { name: /创建/ });
+    const submitButton = await screen.findByRole("button", { name: /Create/ });
     await waitFor(() => expect(submitButton).not.toBeDisabled());
     fireEvent.click(submitButton);
     await waitFor(() => expect(rejectWithUnknown).toBeDefined());
@@ -376,7 +380,9 @@ describe("NewTerminalDialog 结果未知态、目录核对与迟到旧回执拦�
     rejectWithUnknown?.(new TypeError("Failed to fetch"));
     await waitFor(() =>
       expect(
-        screen.getByText(/已在共享目录中发现新建终端（t8），请勿重复创建/),
+        screen.getByText(
+          /Found the new terminal \(t8\) in the shared directory\. Do not create again\./,
+        ),
       ).toBeInTheDocument(),
     );
   });

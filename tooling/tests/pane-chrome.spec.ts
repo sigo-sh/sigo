@@ -116,7 +116,7 @@ const pane = (page: Page, title: string) =>
 
 /** 两种端共用的检查：标题栏各项、回复条与角标一致、状态变化后跟着变、输入即接管后行列仍与 core 一致。 */
 async function checkPanes(page: Page, core: Core, terminals: { ask: string; plain: string }) {
-  const sidebar = page.getByRole("complementary", { name: "侧栏" });
+  const sidebar = page.getByRole("complementary", { name: "Sidebar" });
   const ask = pane(page, "ask");
   const plain = pane(page, "plain");
   await expect(ask).toBeVisible({ timeout: 20_000 });
@@ -136,18 +136,18 @@ async function checkPanes(page: Page, core: Core, terminals: { ask: string; plai
     [plain, terminals.plain],
   ] as const) {
     await expect(frame.locator('[data-slot="pane-grid"]')).toHaveText(core.grid(address));
-    await expect(frame.getByRole("button", { name: "接管", exact: true })).toHaveCount(0);
-    await expect(frame.getByText("只读", { exact: true })).toHaveCount(0);
-    await expect(frame.getByText("本机操作中", { exact: true })).toHaveCount(0);
+    await expect(frame.getByRole("button", { name: "Take control", exact: true })).toHaveCount(0);
+    await expect(frame.getByText("Read-only", { exact: true })).toHaveCount(0);
+    await expect(frame.getByText("This computer", { exact: true })).toHaveCount(0);
   }
 
   // 两个都在等你：角标 2，每个窗格的回复条写「还有 1 个在等你」。
   await expect(sidebar.getByLabel("2 项等你处理")).toBeVisible();
   for (const frame of [ask, plain]) {
     const bar = frame.locator('[data-slot="pane-attention"]');
-    await expect(bar).toContainText(/^等你回复 · (刚刚|\d+ 分钟)/);
-    await expect(bar).toContainText("还有 1 个在等你");
-    await expect(bar.locator("kbd")).toHaveText(/^(⌘J|Ctrl\+J) 下一个$/);
+    await expect(bar).toContainText(/^Waiting for reply · (just now|\d+ min)/);
+    await expect(bar).toContainText("1 more needs you");
+    await expect(bar.locator("kbd")).toHaveText(/^(⌘J|Ctrl\+J) Next$/);
   }
 
   // plain 转为进行中：它的回复条消失，ask 的回复条不再写「还有」，角标跟着变成 1。
@@ -157,10 +157,10 @@ async function checkPanes(page: Page, core: Core, terminals: { ask: string; plai
   });
   await expect(plain.locator('[data-slot="pane-attention"]')).toHaveCount(0);
   await expect(sidebar.getByLabel("1 项等你处理")).toBeVisible();
-  await expect(ask.locator('[data-slot="pane-attention"]')).not.toContainText("还有");
+  await expect(ask.locator('[data-slot="pane-attention"]')).not.toContainText("more need");
 
   // 打开即按窗格尺寸接管（ADR-0016），按键直接送达；标题栏写出的行列与 `hc get` 一致。
-  const output = ask.getByRole("region", { name: "终端画面" });
+  const output = ask.getByRole("region", { name: "Terminal screen" });
   await output.press("Enter");
   await page.keyboard.type("x");
   await expect

@@ -80,9 +80,9 @@ function paneByTitle(page: Page, title: string) {
 }
 
 async function searchAction(page: Page, label: string) {
-  await page.getByRole("button", { name: "跳转到终端或 Space" }).click();
-  const palette = page.getByRole("dialog", { name: "命令面板" });
-  await palette.getByPlaceholder("搜索终端、Space 或命令").fill(label);
+  await page.getByRole("button", { name: "Jump to terminal or Space" }).click();
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await palette.getByPlaceholder("Search terminals, Spaces, or commands").fill(label);
   return palette.getByRole("option", { name: new RegExp(`^${label}(?:\\s|$)`) });
 }
 
@@ -99,11 +99,13 @@ test("Web 保留浏览器切标签键，命令面板选中实际末尾标签", a
     await local.signIn(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(local.href);
-    const leftOutput = paneByTitle(page, "nav-left").getByRole("region", { name: "终端画面" });
+    const leftOutput = paneByTitle(page, "nav-left").getByRole("region", {
+      name: "Terminal screen",
+    });
     await expect(leftOutput).toBeVisible();
     const original = { left: await left(), last: await last() };
     await leftOutput.press("Enter");
-    const input = paneByTitle(page, "nav-left").getByRole("textbox", { name: "终端输入" });
+    const input = paneByTitle(page, "nav-left").getByRole("textbox", { name: "Terminal input" });
     await expect(input).toBeFocused();
     const browserDefault = await input.evaluate((element) =>
       ["keydown", "keyup"].map((type) =>
@@ -123,14 +125,16 @@ test("Web 保留浏览器切标签键，命令面板选中实际末尾标签", a
     await page.keyboard.type("A");
     await expect.poll(async () => (await left()).keys).toBe("41");
 
-    const missing = await searchAction(page, "选择标签 3");
+    const missing = await searchAction(page, "Select tab 3");
     await expect(missing).toHaveAttribute("aria-disabled", "true");
-    await expect(missing).toContainText("该位置没有标签");
+    await expect(missing).toContainText("No tab at this position");
     await page.screenshot({ path: join(evidenceDir("SIGO-237"), "web-missing-tab.png") });
     await page.keyboard.press("Escape");
-    await (await searchAction(page, "选择最后一个标签")).click();
+    await (await searchAction(page, "Select last tab")).click();
     await expect(tab(page, "末尾")).toHaveAttribute("aria-selected", "true");
-    const destination = paneByTitle(page, "nav-last").getByRole("region", { name: "终端画面" });
+    const destination = paneByTitle(page, "nav-last").getByRole("region", {
+      name: "Terminal screen",
+    });
     await expect(destination).toBeFocused();
     await destination.press("Enter");
     await page.keyboard.type("B");
@@ -165,9 +169,9 @@ test("标签列表占满工具前的宽度，放不下时可横向滚到新建�
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(local.href);
 
-    const tabs = page.getByRole("tablist", { name: "标签", exact: true });
-    const split = page.getByRole("button", { name: "向右拆分" });
-    const add = tabs.getByRole("button", { name: "新建终端" });
+    const tabs = page.getByRole("tablist", { name: "Tabs", exact: true });
+    const split = page.getByRole("button", { name: "Split right" });
+    const add = tabs.getByRole("button", { name: "New terminal" });
     await expect(add).toBeInViewport({ ratio: 1 });
     const tabsBox = await tabs.boundingBox();
     const splitBox = await split.boundingBox();
@@ -212,7 +216,9 @@ test("macOS 原生方向键与末尾标签交接输入，无目标序号停用 @
     app = await launchDesktop(root, undefined, { env: { HC_SOCKET: core.socketPath } });
     const page = await app.firstWindow();
     await page.reload();
-    const leftOutput = paneByTitle(page, "nav-left").getByRole("region", { name: "终端画面" });
+    const leftOutput = paneByTitle(page, "nav-left").getByRole("region", {
+      name: "Terminal screen",
+    });
     await expect(leftOutput).toBeVisible();
     const original = { left: await left(), right: await right(), last: await last() };
     await leftOutput.press("Enter");
@@ -228,20 +234,22 @@ test("macOS 原生方向键与末尾标签交接输入，无目标序号停用 @
     await expect(tab(page, "起点")).toHaveAttribute("aria-selected", "true");
     await nativeKey(app, "Right", ["meta", "alt"]);
     await expect(
-      paneByTitle(page, "nav-right").getByRole("textbox", { name: "终端输入" }),
+      paneByTitle(page, "nav-right").getByRole("textbox", { name: "Terminal input" }),
     ).toBeFocused();
     await page.keyboard.type("B");
     await expect.poll(async () => (await right()).keys).toBe("42");
     await nativeKey(app, "P", ["meta", "shift"]);
-    const palette = page.getByRole("dialog", { name: "命令面板" });
-    await palette.getByPlaceholder("搜索终端、Space 或命令").fill("上一个窗格");
-    await palette.getByRole("option", { name: /^上一个窗格/ }).click();
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await palette.getByPlaceholder("Search terminals, Spaces, or commands").fill("Previous pane");
+    await palette.getByRole("option", { name: /^Previous pane/ }).click();
     await expect(
-      paneByTitle(page, "nav-left").getByRole("textbox", { name: "终端输入" }),
+      paneByTitle(page, "nav-left").getByRole("textbox", { name: "Terminal input" }),
     ).toBeFocused();
     await nativeKey(app, "9", ["meta"]);
     await expect(tab(page, "末尾")).toHaveAttribute("aria-selected", "true");
-    const destination = paneByTitle(page, "nav-last").getByRole("region", { name: "终端画面" });
+    const destination = paneByTitle(page, "nav-last").getByRole("region", {
+      name: "Terminal screen",
+    });
     await expect(destination).toBeFocused();
     await destination.press("Enter");
     await page.keyboard.type("C");

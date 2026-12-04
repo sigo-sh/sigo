@@ -270,8 +270,8 @@ describe("环境工作台路由", () => {
       `/computers/${OTHER}/terminals/c1/${"t".repeat(300)}?service=${encodeURIComponent(SERVICE)}`,
       queryClient,
     );
-    expect(await screen.findByRole("alert")).toHaveTextContent("终端链接已失效");
-    expect(screen.getByRole("link", { name: "返回工作台" })).toBeVisible();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Terminal link is no longer valid");
+    expect(screen.getByRole("link", { name: "Back to workbench" })).toBeVisible();
   });
 
   test("浏览器未登录打开终端地址，去登录页并带上原地址", async () => {
@@ -460,7 +460,7 @@ describe("本机环境连接 × Host 两个维度（ADR-0014）", () => {
     );
     const history = createMemoryHistory({ initialEntries: [`/computers/${LOCAL}`] });
     render(<RouterProvider router={createAppRouter(localBrowser(), history)} />);
-    expect(await screen.findByRole("heading", { name: "需要重新打开本机工作台" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Reopen local workbench" })).toBeVisible();
     expect(calls).toContainEqual({ url: ENVIRONMENT_STREAM_PATH, body: "{}" });
     expect(calls.some(({ url }) => url === "/api/challenge")).toBe(false);
     resetEnvironmentProjectionStores();

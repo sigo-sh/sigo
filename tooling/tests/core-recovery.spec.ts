@@ -156,10 +156,12 @@ test("本机工作台：冻结失联保留最后一帧并拦截输入，连接�
 
     // 1. 冻结控制通道（连 hello 探活也不回）：确认失联、保留最后一帧、显示最后画面时间、调暗主区。
     proxy.setFreezeControl(true);
-    const lost = page.getByRole("region", { name: "连不上本机 core" });
+    const lost = page.getByRole("region", { name: "Can't reach local core" });
     await expect(lost).toBeVisible({ timeout: 20_000 });
-    await expect(lost).toContainText("下面是断开前的画面，不能输入。");
-    await expect(lost).toContainText(/最后画面留于 \d{2}:\d{2}:\d{2}/);
+    await expect(lost).toContainText(
+      "Below is the view from before the disconnect; input is disabled.",
+    );
+    await expect(lost).toContainText(/Last frame captured at \d{2}:\d{2}:\d{2}/);
     expect(await opacity(page, ".workspace-tree")).toBe("0.45");
     await expect(pane).toHaveCount(1);
 
@@ -170,12 +172,14 @@ test("本机工作台：冻结失联保留最后一帧并拦截输入，连接�
     expect(countOccurrences((await core.probe()).keys, hex(blockedToken))).toBe(0);
 
     // 3. 检查结构化连接日志：区分阶段、带耗时，不含终端内容或用户输入。
-    await page.getByRole("button", { name: "查看连接日志" }).click();
-    const logDialog = page.getByRole("dialog", { name: "连接日志" });
-    const entries = logDialog.getByRole("list", { name: "连接记录" }).getByRole("listitem");
-    await expect(entries.first()).toContainText("连不上");
+    await page.getByRole("button", { name: "View connection log" }).click();
+    const logDialog = page.getByRole("dialog", { name: "Connection log" });
+    const entries = logDialog
+      .getByRole("list", { name: "Connection entries" })
+      .getByRole("listitem");
+    await expect(entries.first()).toContainText("Unreachable");
     await expect(entries.first()).toContainText(proxy.socketPath);
-    await expect(entries.first()).toContainText(/\[(心跳|握手|建连|关闭|RPC)\]/);
+    await expect(entries.first()).toContainText(/\[(Heartbeat|Handshake|Connect|Close|RPC)\]/);
     const logBody = await logDialog.textContent();
     expect(logBody).not.toContain(baseToken);
     expect(logBody).not.toContain(blockedToken);
@@ -254,7 +258,7 @@ test("桌面真实隔离 core：睡眠不计失败与唤醒复核、冻结与重
     await page.waitForTimeout(150);
     core.freeze();
     await page.waitForTimeout(2_300);
-    const lost = page.getByRole("region", { name: "连不上本机 core" });
+    const lost = page.getByRole("region", { name: "Can't reach local core" });
     await expect(lost).toHaveCount(0);
     core.thaw();
     await app.evaluate(({ powerMonitor }) => powerMonitor.emit("resume"));
@@ -264,16 +268,20 @@ test("桌面真实隔离 core：睡眠不计失败与唤醒复核、冻结与重
     // B. 真实冻结（SIGSTOP）：经独立探测确认失联、保留最后一帧与最后画面时间、拦截失联期输入。
     core.freeze();
     await expect(lost).toBeVisible({ timeout: 20_000 });
-    await expect(lost).toContainText("下面是断开前的画面，不能输入。");
-    await expect(lost).toContainText(/最后画面留于 \d{2}:\d{2}:\d{2}/);
+    await expect(lost).toContainText(
+      "Below is the view from before the disconnect; input is disabled.",
+    );
+    await expect(lost).toContainText(/Last frame captured at \d{2}:\d{2}:\d{2}/);
     expect(await opacity(page, ".workspace-tree")).toBe("0.45");
 
     await page.keyboard.type("SHOULD_NOT_REACH_FROZEN\n");
-    await page.getByRole("button", { name: "查看连接日志" }).click();
-    const logDialog = page.getByRole("dialog", { name: "连接日志" });
-    const logEntries = logDialog.getByRole("list", { name: "连接记录" }).getByRole("listitem");
-    await expect(logEntries.first()).toContainText("连不上");
-    await expect(logEntries.first()).toContainText(/\[(心跳|握手|建连)\]/);
+    await page.getByRole("button", { name: "View connection log" }).click();
+    const logDialog = page.getByRole("dialog", { name: "Connection log" });
+    const logEntries = logDialog
+      .getByRole("list", { name: "Connection entries" })
+      .getByRole("listitem");
+    await expect(logEntries.first()).toContainText("Unreachable");
+    await expect(logEntries.first()).toContainText(/\[(Heartbeat|Handshake|Connect)\]/);
     await page.screenshot({ path: join(shots, "desktop-recovery-frozen-log.png") });
     await logDialog.getByRole("button", { name: "Close" }).click();
     await expect(logDialog).toHaveCount(0);

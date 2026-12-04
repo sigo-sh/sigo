@@ -8,7 +8,7 @@ import { z } from "zod";
  */
 
 const LONG_FRAME_MS = 50;
-const UNATTRIBUTED = "（未归因）";
+const UNATTRIBUTED = "(unattributed)";
 
 const scriptSchema = z.object({
   invoker: z.string().optional(),

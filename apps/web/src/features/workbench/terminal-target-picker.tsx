@@ -47,7 +47,7 @@ export function TargetPicker({
             </span>
             <span className="text-fg-subtle">/</span>
             <span data-slot="target-worktree" className="flex-none font-medium">
-              {target.worktreeName ?? "主目录"}
+              {target.worktreeName ?? "Home directory"}
             </span>
           </>
         )}
@@ -99,7 +99,7 @@ function SpaceGroups({ items }: { items: readonly TerminalTarget[] }) {
         </DropdownMenuLabel>
         {own.map((item) => (
           <DropdownMenuRadioItem key={item.key} value={item.key}>
-            <span className="font-medium">{item.worktreeName ?? "主目录"}</span>
+            <span className="font-medium">{item.worktreeName ?? "Home directory"}</span>
             {item.branch && <span className="text-fg-subtle">{item.branch}</span>}
           </DropdownMenuRadioItem>
         ))}

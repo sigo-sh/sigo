@@ -63,7 +63,7 @@ function TerminalUnavailable({ environmentId, reason }: { environmentId: string;
       <section aria-labelledby="terminal-unavailable-heading" data-slot="terminal-unavailable">
         <CardHeader>
           <CardTitle>
-            <h1 id="terminal-unavailable-heading">终端不可用</h1>
+            <h1 id="terminal-unavailable-heading">Terminal unavailable</h1>
           </CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col items-start gap-3">
@@ -78,7 +78,7 @@ function TerminalUnavailable({ environmentId, reason }: { environmentId: string;
               "text-fg-on-primary! no-underline",
             )}
           >
-            返回工作台
+            Back to workbench
           </Link>
         </CardContent>
       </section>
@@ -137,7 +137,7 @@ export function TerminalView({ reference }: { reference: TerminalReference }) {
     return (
       <div role="status" className="flex items-center gap-3" data-slot="terminal-rechecking">
         <Skeleton className="h-4 w-48" />
-        <span className="sr-only">正在查找这个终端…</span>
+        <span className="sr-only">Looking for this terminal…</span>
       </div>
     );
   if (missing)
@@ -146,8 +146,8 @@ export function TerminalView({ reference }: { reference: TerminalReference }) {
         environmentId={environmentId}
         reason={
           core
-            ? "终端链接已失效：这个终端已不存在。"
-            : "终端链接已失效：终端所在的 core 已不在这台电脑上。"
+            ? "Terminal link is no longer valid: this terminal no longer exists."
+            : "Terminal link is no longer valid: its core is no longer on this computer."
         }
       />
     );
@@ -174,5 +174,7 @@ export function TerminalView({ reference }: { reference: TerminalReference }) {
 /** 路径参数不合法（例如超长）：同样给回到工作台的入口。 */
 export function TerminalRouteError() {
   const { environmentId } = useWorkbench();
-  return <TerminalUnavailable environmentId={environmentId} reason="终端链接已失效。" />;
+  return (
+    <TerminalUnavailable environmentId={environmentId} reason="Terminal link is no longer valid." />
+  );
 }

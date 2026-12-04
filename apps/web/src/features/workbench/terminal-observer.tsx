@@ -221,7 +221,7 @@ export function TerminalObserver({
     registered: activeTerminal,
     availableNow: () => session.current?.canRedraw() ?? false,
     target: actionTarget,
-    unavailableReason: "需要先在这个终端输入，持有输入权后才能重绘。",
+    unavailableReason: "Type in this terminal first to take control before redrawing.",
   });
 
   // 环境在重读（终端流断开后经中继重新接入）时，点「重新连接终端」先排队，读完再连：
@@ -312,7 +312,7 @@ export function TerminalObserver({
     >
       {!viewportKey && (
         <>
-          <Link {...workbenchLink(environmentId)}>全部终端</Link>
+          <Link {...workbenchLink(environmentId)}>All terminals</Link>
           <h1 id={headingId}>{title}</h1>
           <div className="core flex items-center gap-2">
             <code>{address}</code>
@@ -334,12 +334,12 @@ export function TerminalObserver({
       {!frame && banner}
       {exited && status === "connecting" && (
         <p role="status" className="text-label text-fg-subtle">
-          进程在打开前已退出，没有保留画面。
+          Process exited before opening; no saved view is available.
         </p>
       )}
       {status === "unavailable" && !pausedByLoss && !exited && (
         <Alert variant="destructive">
-          <AlertDescription>终端链接已失效。</AlertDescription>
+          <AlertDescription>Terminal link is no longer valid.</AlertDescription>
         </Alert>
       )}
       {status === "closed" && !pausedByLoss && !exited && (
@@ -349,7 +349,7 @@ export function TerminalObserver({
           data-scope="pane_stream"
           data-state={paneScope}
         >
-          <AlertDescription>终端连接已断开。</AlertDescription>
+          <AlertDescription>Terminal connection closed.</AlertDescription>
         </Alert>
       )}
       {status === "error" && !pausedByLoss && !exited && (
@@ -359,12 +359,14 @@ export function TerminalObserver({
           data-scope="pane_stream"
           data-state={paneScope}
         >
-          <AlertDescription>打不开这个终端，确认电脑在线后重试。</AlertDescription>
+          <AlertDescription>
+            Could not open this terminal. Make sure the computer is online and try again.
+          </AlertDescription>
         </Alert>
       )}
       {(imageError || operationError) && (
         <Alert
-          dismissLabel="关闭提示"
+          dismissLabel="Dismiss notice"
           onDismiss={() => (imageError ? setImageError("") : setOperationError(""))}
         >
           <AlertDescription>{imageError || operationError}</AlertDescription>
@@ -384,7 +386,7 @@ export function TerminalObserver({
           data-recovery-gated={recoveryGated || undefined}
           data-terminal-input-active={keyboard.inputActive || undefined}
           role="region"
-          aria-label="终端画面"
+          aria-label="Terminal screen"
           tabIndex={0}
           {...keyboard.viewportHandlers}
           onClick={(event) => {
@@ -415,8 +417,10 @@ export function TerminalObserver({
             size="small"
             iconOnly
             className="absolute top-2 right-2 z-10"
-            aria-label="搜索当前终端"
-            title={searchHint ? `搜索当前终端（${searchHint}）` : "搜索当前终端"}
+            aria-label="Search current terminal"
+            title={
+              searchHint ? `Search current terminal (${searchHint})` : "Search current terminal"
+            }
             onClick={search.open}
           >
             <Search aria-hidden="true" />

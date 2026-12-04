@@ -76,7 +76,7 @@ async function openWorkbench(page: Page, local: Awaited<ReturnType<typeof startL
 
 async function closeSplitTab(viewer: Page) {
   await viewer.getByRole("tab", { name: "拆分", exact: true }).click({ button: "right" });
-  await viewer.getByRole("menuitem", { name: "关闭标签（保留运行）" }).click();
+  await viewer.getByRole("menuitem", { name: "Close tab (keep running)" }).click();
 }
 
 test("Web 终端输入焦点放大与恢复，同 core 另一查看者仍显示拆分", async ({
@@ -105,8 +105,8 @@ test("Web 终端输入焦点放大与恢复，同 core 另一查看者仍显示�
     await page.keyboard.press(shortcut);
     await expect(visiblePanes(page)).toHaveCount(2);
     const left = visiblePanes(page).first();
-    await left.getByRole("region", { name: "终端画面" }).press("Enter");
-    const input = left.getByRole("textbox", { name: "终端输入" });
+    await left.getByRole("region", { name: "Terminal screen" }).press("Enter");
+    const input = left.getByRole("textbox", { name: "Terminal input" });
     await expect(input).toBeFocused();
 
     const before = { document: await read(), probes: await probes() };
@@ -151,12 +151,12 @@ test("Web 终端输入焦点放大与恢复，同 core 另一查看者仍显示�
         "true",
       );
     };
-    await left.getByRole("region", { name: "终端画面" }).press("Enter");
+    await left.getByRole("region", { name: "Terminal screen" }).press("Enter");
     await expect(input).toBeFocused();
     await page.keyboard.press(shortcut);
     await expect(visiblePanes(page)).toHaveCount(1);
     await removeSharedTab();
-    const successor = visiblePanes(page).getByRole("region", { name: "终端画面" });
+    const successor = visiblePanes(page).getByRole("region", { name: "Terminal screen" });
     await expect(successor).toBeFocused();
     expect((await read()).version).toBe(before.document.version + 3);
     expect((await probes()).map(({ pid, keys }) => [pid, keys])).toEqual(
@@ -165,11 +165,11 @@ test("Web 终端输入焦点放大与恢复，同 core 另一查看者仍显示�
     await fixture.write(before.document.version + 3, fixture.value);
     await tab.click();
     await expect(visiblePanes(page)).toHaveCount(2);
-    await left.getByRole("region", { name: "终端画面" }).press("Enter");
+    await left.getByRole("region", { name: "Terminal screen" }).press("Enter");
     await expect(input).toBeFocused();
     await page.keyboard.press(shortcut);
     await expect(visiblePanes(page)).toHaveCount(1);
-    const unrelated = page.getByRole("button", { name: "跳转到终端或 Space" });
+    const unrelated = page.getByRole("button", { name: "Jump to terminal or Space" });
     await unrelated.focus();
     await removeSharedTab();
     await expect(unrelated).toBeFocused();
@@ -185,9 +185,9 @@ test("Web 终端输入焦点放大与恢复，同 core 另一查看者仍显示�
 });
 
 async function paletteAction(page: Page, label: string) {
-  await page.getByRole("button", { name: "跳转到终端或 Space" }).click();
-  const palette = page.getByRole("dialog", { name: "命令面板" });
-  await palette.getByPlaceholder("搜索终端、Space 或命令").fill(label);
+  await page.getByRole("button", { name: "Jump to terminal or Space" }).click();
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await palette.getByPlaceholder("Search terminals, Spaces, or commands").fill(label);
   await palette.getByRole("option", { name: new RegExp(`^${label}`) }).click();
 }
 
@@ -224,54 +224,54 @@ test("公开布局草稿预览和取消不写共享文档，确认分别写一�
     });
     const start = await read();
     const before = await probes();
-    const divider = page.getByRole("separator", { name: "调整窗格大小" });
-    const adjusting = page.getByRole("dialog", { name: "调整窗格大小" });
+    const divider = page.getByRole("separator", { name: "Resize pane" });
+    const adjusting = page.getByRole("dialog", { name: "Resize pane" });
     await divider.focus();
     await page.keyboard.press("Enter");
     await expect(adjusting).toBeFocused();
     await page.keyboard.press("ArrowRight");
     await page.setViewportSize({ width: 640, height: 900 });
     await expect(adjusting).toHaveCount(0);
-    await expect(page.getByText("窗格尺寸已变化，请重新开始调整。")).toBeVisible();
+    await expect(page.getByText("Pane size changed. Start the adjustment again.")).toBeVisible();
     expect((await read()).version).toBe(start.version);
     expect(requests).toBe(0);
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(divider).toBeFocused();
     const geometryNotice = page.locator("[data-sonner-toast]").filter({
-      hasText: "窗格尺寸已变化，请重新开始调整。",
+      hasText: "Pane size changed. Start the adjustment again.",
     });
     await geometryNotice.getByRole("button", { name: "Close toast" }).click();
     await expect(geometryNotice).toHaveCount(0);
 
-    const tabs = page.getByRole("tablist", { name: "标签" });
+    const tabs = page.getByRole("tablist", { name: "Tabs" });
     const split = tabs.getByRole("tab", { name: "拆分", exact: true });
     await split.click({ button: "right" });
-    await page.getByRole("menuitem", { name: "移动标签" }).click();
-    const moving = page.getByRole("dialog", { name: "移动标签" });
+    await page.getByRole("menuitem", { name: "Move tab" }).click();
+    const moving = page.getByRole("dialog", { name: "Move tab" });
     await expect(moving).toBeFocused();
     await page.keyboard.press("ArrowRight");
-    await expect(moving.getByRole("status")).toContainText("第 2 个");
+    await expect(moving.getByRole("status")).toContainText("tab 2 of");
     await page.screenshot({ path: join(evidenceDir("SIGO-238"), "web-move-preview.png") });
     expect(await composingEnter(page)).toBe(true);
     await expect(moving).toBeVisible();
     expect(await read()).toEqual(start);
-    await moving.getByRole("button", { name: "向左" }).focus();
+    await moving.getByRole("button", { name: "Left" }).focus();
     await page.keyboard.press("Enter");
-    await expect(moving.getByRole("status")).toContainText("第 1 个");
+    await expect(moving.getByRole("status")).toContainText("tab 1 of");
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Escape");
     await expect(moving).toHaveCount(0);
     await expect(split).toBeFocused();
     expect(requests).toBe(0);
     expect(await read()).toEqual(start);
-    await paletteAction(page, "移动标签");
+    await paletteAction(page, "Move tab");
     await expect(moving).toBeFocused();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Enter");
     await expect.poll(async () => (await read()).version).toBe(start.version + 1);
     await expect(tabs.getByRole("tab").first()).toHaveText("另一标签");
     await expect(split).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("button", { name: "跳转到终端或 Space" })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Jump to terminal or Space" })).toBeFocused();
     expect((await read()).value?.spaces[0]?.tabs.map(({ id }) => id)).toEqual(["other", "split"]);
     expect(requests).toBe(1);
 
@@ -308,8 +308,8 @@ test("公开布局草稿预览和取消不写共享文档，确认分别写一�
       ["right", expect.closeTo(0.9, 2)],
     ]);
 
-    await paletteAction(page, "重命名标签");
-    const name = page.getByRole("textbox", { name: "标签名称" });
+    await paletteAction(page, "Rename tab");
+    const name = page.getByRole("textbox", { name: "Tab name" });
     await expect(name).toBeFocused();
     await name.fill("未提交");
     await page.screenshot({ path: join(evidenceDir("SIGO-238"), "web-rename.png") });
@@ -368,8 +368,8 @@ test("真实 CAS 冲突只发送一次，目标离开时撤销草稿且方向键
       await pending;
       await route.continue();
     });
-    await paletteAction(page, "移动标签");
-    const moving = page.getByRole("dialog", { name: "移动标签" });
+    await paletteAction(page, "Move tab");
+    const moving = page.getByRole("dialog", { name: "Move tab" });
     await expect(moving).toBeFocused();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Enter");
@@ -382,7 +382,7 @@ test("真实 CAS 冲突只发送一次，目标离开时撤销草稿且方向键
     );
     release();
     expect((await response).status()).toBe(409);
-    await expect(page.getByText("布局已变化，请重新开始调整。")).toBeVisible();
+    await expect(page.getByText("Layout changed. Start the adjustment again.")).toBeVisible();
     await page.screenshot({ path: join(evidenceDir("SIGO-238"), "web-conflict.png") });
     expect(edits).toEqual([
       { kind: "move-tab", spaceId: "layout-space", tabId: "split", index: 1 },
@@ -397,14 +397,14 @@ test("真实 CAS 冲突只发送一次，目标离开时撤销草稿且方向键
       },
       { times: 1 },
     );
-    await paletteAction(page, "移动标签");
+    await paletteAction(page, "Move tab");
     await expect(moving).toBeFocused();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Enter");
-    await expect(page.getByText("布局改动无效，未保存。")).toBeVisible();
+    await expect(page.getByText("Layout change was invalid and not saved.")).toBeVisible();
     expect(invalidRequests).toBe(1);
     expect((await read()).version).toBe(2);
-    await paletteAction(page, "移动标签");
+    await paletteAction(page, "Move tab");
     await expect(moving).toBeFocused();
     await page.keyboard.press("ArrowRight");
     await write(2, { spaces: [{ ...space, tabs: space.tabs.filter(({ id }) => id !== "split") }] });
@@ -495,8 +495,8 @@ test("调整尺寸遇到 409 后必须重新预览，普通布局改动仍可重
       },
       { times: 1 },
     );
-    const divider = page.getByRole("separator", { name: "调整窗格大小" });
-    const adjusting = page.getByRole("dialog", { name: "调整窗格大小" });
+    const divider = page.getByRole("separator", { name: "Resize pane" });
+    const adjusting = page.getByRole("dialog", { name: "Resize pane" });
     await expect(divider).toHaveAttribute("aria-valuenow", "50");
     await divider.press("Enter");
     await expect(adjusting).toBeFocused();
@@ -512,7 +512,7 @@ test("调整尺寸遇到 409 后必须重新预览，普通布局改动仍可重
     release();
     expect((await conflict).status()).toBe(409);
     await expect(
-      page.getByText("布局已变化，请重新开始调整。", { exact: true }).first(),
+      page.getByText("Layout changed. Start the adjustment again.", { exact: true }).first(),
     ).toBeVisible();
     await expect(adjusting).toHaveCount(0);
     await expect(divider).toHaveAttribute("aria-valuenow", "70");
@@ -536,8 +536,8 @@ test("调整尺寸遇到 409 后必须重新预览，普通布局改动仍可重
 
     const retry = page
       .getByRole("alert")
-      .filter({ hasText: "布局改动没有确认，请核对布局和终端状态。" })
-      .getByRole("button", { name: "重试", exact: true });
+      .filter({ hasText: "Layout change was not confirmed. Check the layout and terminal status." })
+      .getByRole("button", { name: "Retry", exact: true });
     let retryStatus: number | undefined;
     if (await retry.isVisible()) {
       const retried = nextEdit();
@@ -587,9 +587,9 @@ test("调整尺寸遇到 409 后必须重新预览，普通布局改动仍可重
       (route) => route.fulfill({ status: 503, json: { code: "unavailable" } }),
       { times: 1 },
     );
-    const spaceName = page.getByTitle("双击重命名 Space");
+    const spaceName = page.getByTitle("Double-click to rename Space");
     await spaceName.dblclick();
-    const name = page.getByRole("textbox", { name: "Space 名称" });
+    const name = page.getByRole("textbox", { name: "Space name" });
     await name.fill("普通重试");
     const failed = nextEdit();
     await name.press("Enter");
@@ -637,8 +637,8 @@ test("调整尺寸回执超时后必须重新预览，并发权重保留", async
     const before = await probes();
     const initial = await read();
     const editPath = "/api/layout/edit";
-    const divider = page.getByRole("separator", { name: "调整窗格大小" });
-    const adjusting = page.getByRole("dialog", { name: "调整窗格大小" });
+    const divider = page.getByRole("separator", { name: "Resize pane" });
+    const adjusting = page.getByRole("dialog", { name: "Resize pane" });
     await expect(divider).toHaveAttribute("aria-valuenow", "50");
     await divider.press("Enter");
     await expect(adjusting).toBeFocused();
@@ -655,7 +655,7 @@ test("调整尺寸回执超时后必须重新预览，并发权重保留", async
     expect(firstWrite.version).toBe(initial.version + 1);
     // 请求发出却没等到回执，归为结果未知（SIGO-260）：提示先核对布局，并重读布局，不自动重放。
     const notice = page.locator("[data-sonner-toast]").filter({
-      hasText: "无法确认布局是否已保存，请先核对当前布局。",
+      hasText: "Could not confirm whether the layout was saved. Check the current layout first.",
     });
     await expect(notice).toBeVisible({ timeout: 15_000 });
     expect(await api.held()).toBe(1);
@@ -668,8 +668,8 @@ test("调整尺寸回执超时后必须重新预览，并发权重保留", async
     await expect(divider).toHaveAttribute("aria-valuenow", "70");
     const retry = page
       .getByRole("alert")
-      .filter({ hasText: "布局改动没有确认，请核对布局和终端状态。" })
-      .getByRole("button", { name: "重试", exact: true });
+      .filter({ hasText: "Layout change was not confirmed. Check the layout and terminal status." })
+      .getByRole("button", { name: "Retry", exact: true });
     let retryStatus: number | undefined;
     if (await retry.isVisible()) {
       const retried = page.waitForResponse(`**${editPath}`);
@@ -697,7 +697,7 @@ test("调整尺寸回执超时后必须重新预览，并发权重保留", async
     expect(after.map(({ pid, keys }) => [pid, keys])).toEqual(
       before.map(({ pid, keys }) => [pid, keys]),
     );
-    // 旧草稿不会自己回来：要改尺寸得重新开始预览。
+    // The old draft does not return on its own: resizing requires starting a new preview.
     await expect(adjusting).toHaveCount(0);
   } finally {
     await cleanUp(
@@ -727,9 +727,9 @@ test("macOS Electron 放大组合和原生菜单各执行一次，保留原窗�
     await page.reload();
     await expect(visiblePanes(page)).toHaveCount(2);
     const left = visiblePanes(page).first();
-    await left.getByRole("region", { name: "终端画面" }).focus();
+    await left.getByRole("region", { name: "Terminal screen" }).focus();
     await nativeKey(app, "Enter");
-    const input = left.getByRole("textbox", { name: "终端输入" });
+    const input = left.getByRole("textbox", { name: "Terminal input" });
     await expect(input).toBeFocused();
     const before = { document: await read(), probes: await probes() };
     await nativeKey(app, "Enter", ["meta", "shift"], 3);

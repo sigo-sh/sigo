@@ -257,12 +257,12 @@ test("创建终端（terminal.run / doc.set）：回执丢失展示结果未知�
     const droppedRun = proxy.dropNextReply("terminal.run");
 
     // 打开「新建终端」弹窗并提交创建（选择 shell 预设）
-    await page.getByRole("button", { name: "新建终端" }).click();
-    const dialog = page.getByRole("dialog", { name: "新建终端" });
+    await page.getByRole("button", { name: "New terminal" }).click();
+    const dialog = page.getByRole("dialog", { name: "New terminal" });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("radio", { name: /shell/i }).click();
-    await dialog.getByLabel(/任务名/).fill("回执丢失核对A");
-    await dialog.getByRole("button", { name: /创建/ }).click();
+    await dialog.getByLabel(/Task name/).fill("回执丢失核对A");
+    await dialog.getByRole("button", { name: /Create/ }).click();
 
     // 等 terminal.run 已到达 core 且回执被故障代理丢弃，然后立即断链模拟连接中断。
     await droppedRun;
@@ -271,11 +271,14 @@ test("创建终端（terminal.run / doc.set）：回执丢失展示结果未知�
     // 界面进入结果未知核对流程，且连接恢复同步共享目录后，自动从目录发现新建终端并阻止重复提交。
     const banner = dialog.locator('[data-slot="create-outcome-banner"]');
     await expect(banner).toBeVisible({ timeout: 15_000 });
-    await expect(banner).toContainText(/已在共享目录中发现新建终端（.+），请勿重复创建/, {
-      timeout: 20_000,
-    });
+    await expect(banner).toContainText(
+      /Found the new terminal \(.+\) in the shared directory\. Do not create again\./,
+      {
+        timeout: 20_000,
+      },
+    );
     expect(await banner.getAttribute("data-outcome")).toBe("found_in_directory");
-    await expect(dialog.getByRole("button", { name: /创建/ })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: /Create/ })).toBeDisabled();
 
     // 核实 core 记录：terminal.run 恰好只发生 1 次，且 core 中新增终端恰好 1 个。
     expect((proxy.stats().methodCounts["terminal.run"] ?? 0) - runCountBeforeA).toBe(1);
@@ -284,7 +287,7 @@ test("创建终端（terminal.run / doc.set）：回执丢失展示结果未知�
     };
     expect(listAfterA.terminals.length).toBe(initialList.terminals.length + 1);
 
-    await dialog.getByRole("button", { name: "关闭" }).click();
+    await dialog.locator("form").getByRole("button", { name: "Close" }).click();
     await expect(dialog).toHaveCount(0);
 
     // ---- 场景 B：doc.set 发出后扣住回执（迟到回执）+ 超时返回 outcome_unknown + 恢复后布局与目录核对 ----
@@ -292,11 +295,11 @@ test("创建终端（terminal.run / doc.set）：回执丢失展示结果未知�
     const docSetBeforeB = proxy.stats().methodCounts["doc.set"] ?? 0;
     const heldDocSet = proxy.holdNextReply("doc.set");
 
-    await page.getByRole("button", { name: "新建终端" }).click();
+    await page.getByRole("button", { name: "New terminal" }).click();
     await expect(dialog).toBeVisible();
     await dialog.getByRole("radio", { name: /shell/i }).click();
-    await dialog.getByLabel(/任务名/).fill("布局回执丢失B");
-    await dialog.getByRole("button", { name: /创建/ }).click();
+    await dialog.getByLabel(/Task name/).fill("布局回执丢失B");
+    await dialog.getByRole("button", { name: /Create/ }).click();
 
     // 等待 doc.set 已写入 core 且回复被扣住；不手动断链，等待单次 RPC 超时（3s）返回 504 outcome_unknown。
     await heldDocSet.held;
@@ -304,9 +307,12 @@ test("创建终端（terminal.run / doc.set）：回执丢失展示结果未知�
     const bannerB = dialog.locator('[data-slot="create-outcome-banner"]');
     await expect(bannerB).toBeVisible({ timeout: 15_000 });
     // 因为 doc.set 已在 core 落盘且 createTerminal 未误杀刚开的终端，核对后确认在布局与目录中已建成。
-    await expect(bannerB).toContainText("已在共享目录与布局中确认终端已创建。", {
-      timeout: 20_000,
-    });
+    await expect(bannerB).toContainText(
+      "Confirmed in the shared directory and layout that the terminal was created.",
+      {
+        timeout: 20_000,
+      },
+    );
     expect(await bannerB.getAttribute("data-outcome")).toBe("found_in_layout");
 
     // 放行迟到的旧 doc.set 回执并断链重连一次，验证迟到旧回执被安全丢弃、不触发重放、不改新会话状态。
@@ -323,7 +329,7 @@ test("创建终端（terminal.run / doc.set）：回执丢失展示结果未知�
     expect(listAfterB.terminals.length).toBe(initialList.terminals.length + 2);
 
     // 点「打开新终端」直接切入已建好的窗格，不再次发起创建。
-    await dialog.getByRole("button", { name: "打开新终端" }).click();
+    await dialog.getByRole("button", { name: "Open new terminal" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole("tab", { name: "布局回执丢失B" })).toBeVisible({ timeout: 10_000 });
     expect((proxy.stats().methodCounts["terminal.run"] ?? 0) - runCountBeforeB).toBe(1);

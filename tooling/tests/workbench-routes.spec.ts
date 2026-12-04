@@ -20,14 +20,14 @@ import { isolatedCore, space, tab, writeSpaces } from "./workbench-route-fixture
 
 const hc = process.env.SIGO_TEST_HC;
 
-const sidebarOf = (page: Page) => page.getByRole("complementary", { name: "侧栏" });
+const sidebarOf = (page: Page) => page.getByRole("complementary", { name: "Sidebar" });
 const spaceRow = (page: Page, name: string) =>
   sidebarOf(page).locator('[data-slot="space-row"]').filter({ hasText: name });
 
 /** 选中的空间：侧栏行按下，主区面包屑是这个空间。 */
 async function expectSpace(page: Page, name: string) {
   await expect(spaceRow(page, name)).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
-  const tabs = page.getByRole("region", { name: "标签栏" });
+  const tabs = page.getByRole("region", { name: "Tab bar" });
   await expect(tabs.locator('[data-slot="space-breadcrumb"]')).toContainText(name, {
     timeout: 20_000,
   });
@@ -58,46 +58,48 @@ async function expectTerminal(page: Page, name: string, address: string) {
   const view = page.locator(".terminal-view");
   await expect(view.getByRole("heading", { name, exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(view.locator("code")).toHaveText(address);
-  await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Terminal screen" })).toBeVisible();
 }
 
 /** 单个终端页挂上后焦点在终端画面里（视口或渲染器的输入框），接着按的键直接进终端。 */
 async function expectTerminalFocused(page: Page) {
-  const output = page.getByRole("region", { name: "终端画面" });
+  const output = page.getByRole("region", { name: "Terminal screen" });
   await expect
     .poll(() =>
       output.evaluate((element) => {
         const active = document.activeElement;
-        if (active && element.contains(active)) return "终端画面";
+        if (active && element.contains(active)) return "Terminal screen";
         return active
           ? [active.tagName, active.getAttribute("aria-label"), active.getAttribute("data-slot")]
               .filter(Boolean)
               .join(" ")
-          : "无焦点";
+          : "no focus";
       }),
     )
-    .toBe("终端画面");
+    .toBe("Terminal screen");
 }
 
 /** 指向已不存在的终端或 core：错误态给「返回工作台」，不连终端流；点了回到这台电脑的工作台。 */
 async function expectUnavailable(page: Page, evidence?: string) {
   const unavailable = page.locator('[data-slot="terminal-unavailable"]');
-  await expect(unavailable.getByRole("alert")).toContainText("终端链接已失效", { timeout: 20_000 });
+  await expect(unavailable.getByRole("alert")).toContainText("Terminal link is no longer valid", {
+    timeout: 20_000,
+  });
   await expect(page.locator("canvas")).toHaveCount(0);
   await expect(sidebarOf(page)).toBeVisible();
   if (evidence) await page.screenshot({ path: evidence });
-  await unavailable.getByRole("link", { name: "返回工作台" }).click();
+  await unavailable.getByRole("link", { name: "Back to workbench" }).click();
 }
 
 async function openPalette(page: Page) {
-  await sidebarOf(page).getByRole("button", { name: "跳转到终端或 Space" }).click();
-  const palette = page.getByRole("dialog", { name: "命令面板" });
+  await sidebarOf(page).getByRole("button", { name: "Jump to terminal or Space" }).click();
+  const palette = page.getByRole("dialog", { name: "Command palette" });
   await expect(palette).toBeVisible();
   return palette;
 }
 
 async function choose(palette: Locator, query: string, option: RegExp) {
-  await palette.getByPlaceholder("搜索终端、Space 或命令").fill(query);
+  await palette.getByPlaceholder("Search terminals, Spaces, or commands").fill(query);
   await palette.getByRole("option", { name: option }).click();
   await expect(palette).toHaveCount(0);
 }
@@ -131,9 +133,9 @@ test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一
     // 选 beta：地址带上空间和所在 core，仍在这台电脑的工作台下；本机页面没有服务参数。
     await spaceRow(page, "beta").click();
     await expectSpace(page, "beta");
+    await expect.poll(() => place(page.url()).search).toMatchObject({ space: "sp-beta" });
     const beta = place(page.url());
     expect(beta.pathname).toBe(computer.pathname);
-    expect(beta.search).toMatchObject({ space: "sp-beta" });
     expect(beta.search.service).toBeUndefined();
     expect(beta.search.core).toBeTruthy();
 
@@ -147,8 +149,9 @@ test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一
     await markDocument(page);
     await spaceRow(page, "alpha").click();
     await expectSpace(page, "alpha");
+    await expect.poll(() => place(page.url()).search).toMatchObject({ space: "sp-alpha" });
     const alpha = place(page.url());
-    await sidebarOf(page).getByRole("button", { name: "收起侧栏" }).click();
+    await sidebarOf(page).getByRole("button", { name: "Collapse sidebar" }).click();
     const shellFrame = page.locator(".workbench-shell");
     await expect(shellFrame).toHaveAttribute("data-sidebar", "collapsed");
     // 同一文档里悄悄重连也算断：记下接入电脑（connect、grant，本机页面不该有）、重订 Inbox 流和读账号会话、
@@ -175,12 +178,12 @@ test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一
     expect(place(page.url())).toEqual(alpha);
     await expect(shellFrame).toHaveAttribute("data-sidebar", "collapsed");
     expect(await sameDocument(page)).toEqual({ marker: "kept", navigations: 1 });
-    await expect(page.getByText("连不上这台电脑")).toHaveCount(0);
+    await expect(page.getByText("Could not reach this computer")).toHaveCount(0);
     await expect(page.getByText("Inbox 暂时断开，正在重连…")).toHaveCount(0);
     expect(await reconnects()).toBe(before);
     page.off("request", onRequest);
     expect(accountCalls).toEqual([]);
-    await page.getByRole("button", { name: "展开侧栏" }).click();
+    await page.getByRole("button", { name: "Expand sidebar" }).click();
     await expect(shellFrame).toHaveAttribute("data-sidebar", "expanded");
 
     // Inbox 使用目标 Space 的地址。
@@ -195,7 +198,7 @@ test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一
     // ⌘K 仍打开独立终端页，地址可手动打开。
     await spaceRow(page, "beta").click();
     await expectSpace(page, "beta");
-    await choose(await openPalette(page), "route-ask", /route-ask/);
+    await choose(await openPalette(page), "route-ask", /^route-ask/);
     await expectTerminal(page, "route-ask", ask);
     const terminalPath = new RegExp(`^${computer.pathname}/terminals/([^/]+)/${ask}$`);
     await expect(page).toHaveURL(({ pathname }) => terminalPath.test(pathname));
@@ -216,7 +219,9 @@ test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一
     await page.goto(
       new URL(`${fromPalette.pathname}?${new URLSearchParams(fromPalette.search)}`, computer).href,
     );
-    await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("region", { name: "Terminal screen" })).toBeVisible({
+      timeout: 20_000,
+    });
     expect(place(page.url())).toEqual(fromPalette);
     await page.goto(new URL(`${beta.pathname}?${new URLSearchParams(beta.search)}`, computer).href);
     await expectSpace(page, "beta");
@@ -233,12 +238,12 @@ test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一
     await expectTerminal(page, "route-ask", ask);
     await expectTerminalFocused(page);
     expect(place(page.url())).toEqual(fromPalette);
-    await page.getByLabel("底栏").getByRole("link", { name: "设置" }).click();
-    await expect(page.getByRole("heading", { name: "外观" })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "设置" })).toBeVisible();
+    await page.getByLabel("Footer").getByRole("link", { name: "Settings" }).click();
+    await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Settings" })).toBeVisible();
     // 设置是叠在当前页上的弹窗（决策 0039）：背后的工作台链接不可达，关掉弹窗即回到这个终端。
-    await page.getByRole("button", { name: "关闭设置" }).click();
-    await expect(page.getByRole("dialog", { name: "设置" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Close settings" }).click();
+    await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
     await expectTerminal(page, "route-ask", ask);
     expect(place(page.url())).toEqual(fromPalette);
     const other = await browser.newPage();
@@ -275,9 +280,11 @@ test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一
     await expect(doneView.getByRole("heading", { name: "route-done", exact: true })).toBeVisible({
       timeout: 20_000,
     });
-    await expect(doneView.getByText("进程在打开前已退出，没有保留画面。")).toBeVisible();
+    await expect(
+      doneView.getByText("Process exited before opening; no saved view is available."),
+    ).toBeVisible();
     await expect(page.locator("canvas")).toHaveCount(0);
-    await expect(doneView.getByText("只读")).toHaveCount(0);
+    await expect(doneView.getByText("Read-only")).toHaveCount(0);
     await expect(page.locator('[data-slot="terminal-unavailable"]')).toHaveCount(0);
 
     // 终端地址指向已不存在的终端或 core：可返回的错误态，「返回工作台」回到这台电脑的工作台（第一个空间）。
@@ -369,7 +376,7 @@ test("Inbox 跨 Space 显示目标标签的全部窗格，恢复单窗格放大�
       "aria-selected",
       "true",
     );
-    await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(2);
+    await expect(page.getByRole("region", { name: "Terminal screen" })).toHaveCount(2);
     await expect(page.locator('[data-focused="true"] .terminal-viewport textarea')).toBeFocused();
     await expect(entry).toHaveAttribute("aria-current", "true");
     await page.keyboard.type("w");
@@ -389,10 +396,10 @@ test("Inbox 跨 Space 显示目标标签的全部窗格，恢复单窗格放大�
     const duplicateTab = page.getByRole("tab", { name: "Duplicate" });
     await duplicateTab.click();
     await expect(duplicateTab).toHaveAttribute("aria-selected", "true");
-    const panes = page.getByRole("region", { name: "终端画面" });
+    const panes = page.getByRole("region", { name: "Terminal screen" });
     await expect(panes).toHaveCount(2);
-    await page.getByRole("button", { name: "窗格菜单" }).last().click();
-    await page.getByRole("menuitem", { name: "展开窗格" }).click();
+    await page.getByRole("button", { name: "Pane menu" }).last().click();
+    await page.getByRole("menuitem", { name: "Zoom pane" }).click();
     await expect(panes).toHaveCount(1);
     await entry.click();
     await expectSpace(page, "gamma");

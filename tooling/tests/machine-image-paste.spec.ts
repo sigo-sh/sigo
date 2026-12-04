@@ -26,12 +26,12 @@ const files = (dir: string) => (existsSync(dir) ? readdirSync(dir) : []);
 
 async function focusInput(page: Page, name: string, app?: ElectronApplication) {
   await page.getByRole("link", { name, exact: true }).click();
-  const output = page.getByRole("region", { name: "终端画面" }).first();
+  const output = page.getByRole("region", { name: "Terminal screen" }).first();
   if (app) {
     await output.focus();
     await nativeKey(app, "Enter");
   } else await output.press("Enter");
-  const input = page.getByRole("textbox", { name: "终端输入" });
+  const input = page.getByRole("textbox", { name: "Terminal input" });
   await expect(input).toBeFocused();
   return input;
 }
@@ -66,7 +66,9 @@ test("Web 经 hc machine 交付图片，目标目录写失败后可以重试", a
       mkdirSync(dirname(targetFiles), { recursive: true });
       writeFileSync(targetFiles, "目标目录不可用");
       await pasteImage(input, image);
-      const error = page.getByRole("alert").filter({ hasText: "未能完成图片上传" });
+      const error = page
+        .getByRole("alert")
+        .filter({ hasText: "Could not finish uploading the image" });
       await expect(error).toBeVisible();
       expect(await destination.probe()).toMatchObject({ keys: before.keys });
       await error.screenshot({
@@ -129,7 +131,9 @@ for (const scenario of ["完成", "超时"] as const) {
         if (!release) throw new Error("未拦截到图片文件 RPC");
         await delay(11_000);
         expect(await destination.probe()).toMatchObject({ keys: before.keys });
-        const unknown = page.getByText("无法确认图片路径是否送达。请先检查终端。");
+        const unknown = page.getByText(
+          "Could not confirm whether the image path was delivered. Check the terminal first.",
+        );
         await expect(unknown).toHaveCount(0);
         if (scenario === "完成") {
           // 图片经数据通道交给 Companion（SIGO-288），路径写进 PTY 即完成。
@@ -138,7 +142,11 @@ for (const scenario of ["完成", "超时"] as const) {
           await input.press("x");
           await expect.poll(destination.probe).toMatchObject({ keys: keys + "78" });
         } else {
-          await expect(page.getByText("目标机图片传输超时。路径没有写入终端。")).toBeVisible({
+          await expect(
+            page.getByText(
+              "Could not finish uploading the image. Its path was not written to the terminal.",
+            ),
+          ).toBeVisible({
             timeout: TERMINAL_IMAGE_MACHINE_PUT_TIMEOUT_MS,
           });
           expect(files(targetFiles)).toEqual([]);
@@ -169,7 +177,9 @@ test("目标 core 返回不可粘贴的路径时，Web 保留文件并提示错�
         const before = await destination.probe();
         const host = await source.probe();
         await pasteImage(input, image);
-        const error = page.getByRole("alert").filter({ hasText: "目标机返回的路径无法粘贴" });
+        const error = page
+          .getByRole("alert")
+          .filter({ hasText: "the path returned by the target machine cannot be pasted" });
         await expect(error).toBeVisible();
         const [file] = files(targetFiles);
         expect(file).toBe("sigo-clipboard.png");
@@ -289,7 +299,7 @@ test("桌面 Ctrl+V 与显式粘贴经中继交付到另一环境 @desktop", asy
         await stubDesktopClipboard(app);
         await signInDesktop(app, page, linked.site.service, github);
         await expect(
-          page.getByRole("region", { name: "账号" }).getByRole("button", { name: "退出登录" }),
+          page.getByRole("region", { name: "Account" }).getByRole("button", { name: "Sign out" }),
         ).toBeVisible();
         await page.goto(new URL(`/computers/${linked.target.environmentId}`, page.url()).href);
         await page.getByRole("link", { name: machineProbeName, exact: true }).waitFor();

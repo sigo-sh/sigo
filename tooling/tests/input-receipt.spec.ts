@@ -67,7 +67,7 @@ test("代次过期时打的字被拒收，重新接管后按序送达：探针�
     await local.signIn(page);
     await page.goto(local.href.replace(local.origin, proxy.origin));
     await expect(page.locator(".workspace-stage")).toBeVisible();
-    await page.getByRole("region", { name: "终端画面" }).click();
+    await page.getByRole("region", { name: "Terminal screen" }).click();
     await page.keyboard.type("a");
     await expect.poll(async () => (await core!.probe()).keys).toBe(hex("a"));
     const takesBefore = (await localTakes(page)).length;
@@ -100,7 +100,7 @@ test("代次过期时打的字被拒收，重新接管后按序送达：探针�
     await page.waitForTimeout(500);
     expect((await core.probe()).keys).toBe(hex("abcde"));
     expect((await localTakes(page)).length - takesBefore).toBe(1);
-    await expect(page.getByText("输入没有发出。")).toHaveCount(0);
+    await expect(page.getByText("Input was not sent.")).toHaveCount(0);
     await page.screenshot({ path: join(evidence, "input-receipt-web.png") });
     other.close();
   } finally {

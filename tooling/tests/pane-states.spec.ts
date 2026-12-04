@@ -125,21 +125,23 @@ async function paneTerminal(socketPath: string) {
 async function checkExit(page: Page, core: Core, socket: string, first: string, evidence: string) {
   const pane = page.locator('[data-slot="pane-card"]');
   await expect(pane.locator('[data-slot="pane-grid"]')).toBeVisible({ timeout: 20_000 });
-  await expect(pane.getByRole("button", { name: "接管", exact: true })).toHaveCount(0);
+  await expect(pane.getByRole("button", { name: "Take control", exact: true })).toHaveCount(0);
   const before = core.facts(first);
   expect(before.state).toBe("live");
 
   core.fail(first);
   const bar = pane.locator('[data-slot="pane-exit"]');
-  await expect(bar).toContainText(/^进程已退出 · 代码 1 · (刚刚|\d+ 分钟前)/, { timeout: 15_000 });
+  await expect(bar).toContainText(/^Process exited · code 1 · (just now|\d+ min ago)/, {
+    timeout: 15_000,
+  });
   expect(core.facts(first)).toMatchObject({ state: "finished", exit_code: 1 });
   // 退出后：标题栏换成退出图标，不再给控制胶囊，画面留着。
   await expect(pane.locator('[data-slot="pane-exited"]')).toBeVisible();
-  await expect(pane.getByRole("button", { name: "接管", exact: true })).toHaveCount(0);
+  await expect(pane.getByRole("button", { name: "Take control", exact: true })).toHaveCount(0);
   await expect(pane.locator("canvas")).toHaveCount(1);
   await page.screenshot({ path: join(evidence, "exited.png") });
 
-  await bar.getByRole("button", { name: "重新运行" }).click();
+  await bar.getByRole("button", { name: "Rerun" }).click();
   await expect.poll(() => paneTerminal(socket), { timeout: 15_000 }).not.toBe(first);
   const second = (await paneTerminal(socket))!;
   const after = core.facts(second);
@@ -200,38 +202,41 @@ test("经中继：远端电脑失联时保留调暗的最后一帧，「重试�
     await linked.confirmDevices(page);
     // 布局里还没有 Space：从侧栏打开探针，单个终端页同样适用失联条。
     await openTerminalScene(page, page.getByRole("link", { name: "lost-probe", exact: true }));
-    const viewport = page.getByRole("region", { name: "终端画面" });
+    const viewport = page.getByRole("region", { name: "Terminal screen" });
     const readScreen = () => screen(viewport.locator("canvas"));
     core.update("a");
     await expect.poll(readScreen).toContain("KEYS[61]");
 
     await linked.companion.stop();
     const bar = page.locator('[data-slot="pane-lost-bar"]');
-    await expect(bar).toContainText(/(刚刚失联|失联 \d+ 分钟) · 这是失联前的画面，agent 照常在跑/, {
-      timeout: 30_000,
-    });
+    await expect(bar).toContainText(
+      /(just went unreachable|unreachable for \d+ min) · this is the view from before it went offline; the agent keeps running/,
+      {
+        timeout: 30_000,
+      },
+    );
     // 最后一帧还在（画布上的文字没变），并调暗；断线提示和「重新连接终端」都不出现。
     await expect.poll(readScreen).toContain("KEYS[61]");
     await expect(viewport).toHaveAttribute("data-lost", "true");
-    await expect(page.getByRole("button", { name: "重新连接终端" })).toHaveCount(0);
-    await expect(page.getByText("连不上这台电脑")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Reconnect terminal" })).toHaveCount(0);
+    await expect(page.getByText("Could not reach this computer")).toHaveCount(0);
     const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
     await page.screenshot({ path: join(evidence, "computer-lost.png") });
 
     // 电脑没回来时点「重试」：仍是失联，画面仍在。
-    await bar.getByRole("button", { name: "重试" }).click();
+    await bar.getByRole("button", { name: "Retry" }).click();
     await expect(bar).toBeVisible();
     await expect.poll(readScreen).toContain("KEYS[61]");
 
     await linked.restartCompanion();
     core.update("b");
     await expect(async () => {
-      if (await bar.isVisible()) await bar.getByRole("button", { name: "重试" }).click();
+      if (await bar.isVisible()) await bar.getByRole("button", { name: "Retry" }).click();
       await expect(bar).toHaveCount(0, { timeout: 10_000 });
     }).toPass({ timeout: 45_000 });
     await expect(viewport).not.toHaveAttribute("data-lost");
     await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByRole("button", { name: "接管", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Take control", exact: true })).toHaveCount(0);
     await expect.poll(readScreen, { timeout: 20_000 }).toContain("KEYS[6162]");
   } finally {
     await linked?.dispose();

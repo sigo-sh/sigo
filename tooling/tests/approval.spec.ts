@@ -150,7 +150,7 @@ test.afterAll(async () => {
 
 test("trusted Web enables new-device approval; cloud-signed grant only yields pending approval and cannot change policy", async () => {
   expect(runDevices(env).output).toContain("New-device approval: off");
-  await trusted.getByRole("link", { name: /账号与设备/ }).click();
+  await trusted.getByRole("link", { name: /Account and devices/ }).click();
   const toggle = trusted.getByRole("switch", { name: "New-device approval" });
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   await toggle.click();
@@ -390,9 +390,11 @@ test("pending approval page shows verification code; denying from trusted Web bl
     await banner.getByRole("button", { name: "Deny", exact: true }).click();
     await expect(banner).toHaveCount(0);
 
-    await expect(other.getByRole("heading", { name: "已拒绝" })).toBeVisible({ timeout: 10_000 });
+    await expect(other.getByRole("heading", { name: "Access denied" })).toBeVisible({
+      timeout: 10_000,
+    });
     await other.reload();
-    await expect(other.getByRole("heading", { name: "已拒绝" })).toBeVisible();
+    await expect(other.getByRole("heading", { name: "Access denied" })).toBeVisible();
     await expect(other.getByRole("link", { name: "approval-probe" })).toHaveCount(0);
   } finally {
     await context.close();

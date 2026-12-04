@@ -156,7 +156,7 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
     // 另一个没登录账号的浏览器打开同一地址看不到终端：环境工作台是受保护路由，先去登录页。
     const anonymous = await other.newPage();
     await anonymous.goto(linked.remoteHref);
-    await expect(anonymous.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
+    await expect(anonymous.getByRole("heading", { name: "Sign in to Sigo" })).toBeVisible();
     // 登录页带着原地址（path 加 search），登录后回到这台电脑的工作台。
     const login = new URL(anonymous.url());
     expect(login.pathname).toBe("/login");
@@ -169,9 +169,9 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
     await expect(anonymous.getByRole("link", { name: terminal.name, exact: true })).toHaveCount(0);
 
     // 退出后会话失效；重新连接凭设备钥直接接入，不再申请 grant。
-    await page.getByRole("link", { name: /账号与设备/ }).click();
-    await page.getByRole("button", { name: "退出这台电脑" }).click();
-    await expect(page.getByRole("heading", { name: "已退出这台电脑" })).toBeVisible();
+    await page.getByRole("link", { name: /Account and devices/ }).click();
+    await page.getByRole("button", { name: "Sign out of this computer" }).click();
+    await expect(page.getByRole("heading", { name: "Signed out of this computer" })).toBeVisible();
     const challenge = await environmentRequest(
       target,
       "/api/challenge",
@@ -180,7 +180,7 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
     );
     expect(challenge.status).toBe(401);
     // 退出后设置弹窗关掉，工作台自己给「重新连接」；连上后侧栏直接列出终端。
-    await page.getByRole("button", { name: "重新连接" }).click();
+    await page.getByRole("button", { name: "Reconnect" }).click();
     await expect(page.getByRole("link", { name: terminal.name, exact: true })).toBeVisible();
     expect(grants).toBe(1);
   } finally {

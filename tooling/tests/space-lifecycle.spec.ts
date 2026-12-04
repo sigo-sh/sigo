@@ -98,9 +98,9 @@ test("空窗格菜单禁用结束终端", async ({ page }) => {
   await local.signIn(page);
   await page.goto(local.href);
   const pane = page.locator('[data-slot="pane-card"]:visible');
-  await pane.getByRole("button", { name: "窗格菜单" }).click();
-  await expect(page.getByRole("menuitem", { name: "结束终端", exact: true })).toBeDisabled();
-  await expect(page.getByRole("menuitem", { name: /关闭窗格/ })).toBeEnabled();
+  await pane.getByRole("button", { name: "Pane menu" }).click();
+  await expect(page.getByRole("menuitem", { name: "End terminal", exact: true })).toBeDisabled();
+  await expect(page.getByRole("menuitem", { name: /Close pane/ })).toBeEnabled();
   await captureCloseState(page, "empty-pane-menu");
 });
 
@@ -118,8 +118,8 @@ test("关闭窗格后另一 Chromium 查看者接续同一 PTY", async ({ page, 
   const pane = page.locator('[data-slot="pane-card"]:visible');
   await expect(pane).toContainText("keep-probe");
   const before = await core.probe();
-  await pane.getByRole("button", { name: "窗格菜单" }).click();
-  await page.getByRole("menuitem", { name: /关闭窗格.*保留运行/ }).click();
+  await pane.getByRole("button", { name: "Pane menu" }).click();
+  await page.getByRole("menuitem", { name: /Close pane.*keep running/ }).click();
   await expect(pane).toHaveCount(0);
   expect((await layoutRpc(core.socketPath, "doc.get")).result).toMatchObject({
     version: 2,
@@ -134,7 +134,7 @@ test("关闭窗格后另一 Chromium 查看者接续同一 PTY", async ({ page, 
     const link = other.getByRole("link", { name: "keep-probe", exact: true });
     await expect(link).toHaveAttribute("href", /\/t7(?:\?|$)/);
     await link.click();
-    await other.getByRole("region", { name: "终端画面" }).press("Enter");
+    await other.getByRole("region", { name: "Terminal screen" }).press("Enter");
     await expect(other.locator("[data-terminal-input-active]")).toBeVisible();
     await other.keyboard.press("x");
     await expect.poll(core.probe).toMatchObject({ pid: before.pid, keys: `${before.keys}78` });
@@ -169,7 +169,7 @@ test("桌面关闭窗格连发只写一次布局 @desktop", async () => {
     const panes = page.locator('[data-slot="pane-card"]:visible');
     await expect(panes).toHaveCount(2);
     const target = panes.filter({ hasText: "close-probe" });
-    const output = target.getByRole("region", { name: "终端画面" });
+    const output = target.getByRole("region", { name: "Terminal screen" });
     await output.focus();
     await expect(target).toHaveAttribute("data-focused", "true");
     await expect
@@ -235,29 +235,31 @@ test("结束终端先确认，取消后继续运行", async ({ page }) => {
   ).toEqual({ version: 1 });
   const pane = page.locator('[data-slot="pane-card"]:visible');
   await expect(pane).toContainText("confirm-probe", { timeout: 20_000 });
-  await page.getByRole("button", { name: "跳转到终端或 Space" }).click();
-  const palette = page.getByRole("dialog", { name: "命令面板" });
-  await palette.getByPlaceholder("搜索终端、Space 或命令").fill("结束终端");
-  await palette.getByRole("option", { name: /^结束终端/ }).click();
-  const dialog = page.getByRole("dialog", { name: "结束终端？" });
+  await page.getByRole("button", { name: "Jump to terminal or Space" }).click();
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await palette.getByPlaceholder("Search terminals, Spaces, or commands").fill("End terminal");
+  await palette.getByRole("option", { name: /^End terminal/ }).click();
+  const dialog = page.getByRole("dialog", { name: "End terminal?" });
   await expect(dialog).toBeVisible();
   await captureCloseState(page, "confirm-end");
   expect(core.get(address).state).toBe("live");
-  await dialog.getByRole("button", { name: "取消" }).click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
   expect(core.get(address).state).toBe("live");
   expect(await core.probe()).toMatchObject({ pid: before.pid });
   expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(1);
-  await pane.getByRole("button", { name: "窗格菜单" }).click();
-  await page.getByRole("menuitem", { name: "结束终端" }).click();
+  await pane.getByRole("button", { name: "Pane menu" }).click();
+  await page.getByRole("menuitem", { name: "End terminal" }).click();
   await probe.lose("/api/layout/edit", '"disposition":"end"');
   await page
-    .getByRole("dialog", { name: "结束终端？" })
-    .getByRole("button", { name: "结束终端" })
+    .getByRole("dialog", { name: "End terminal?" })
+    .getByRole("button", { name: "End terminal" })
     .click();
   await expect.poll(() => coreTerminalAddresses(core.socketPath)).not.toContain(address);
   await expect.poll(() => processAlive(pid)).toBe(false);
   expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(2);
-  await expect(page.getByText("布局改动没有确认，请核对布局和终端状态。")).toBeVisible();
+  await expect(
+    page.getByText("Layout change was not confirmed. Check the layout and terminal status."),
+  ).toBeVisible();
   await captureCloseState(page, "end-unconfirmed");
   console.log("确认后真实退出", { address, pid: before.pid, listed: false, processAlive: false });
   expect(
@@ -296,18 +298,20 @@ test("确认 A 后同窗格换成 B，冲突后不结束 B 且要求重新确认
   ).toEqual({ version: 1 });
   const pane = page.locator('[data-slot="pane-card"]:visible');
   await expect(pane).toContainText("conflict-probe-a", { timeout: 20_000 });
-  await pane.getByRole("button", { name: "窗格菜单" }).click();
-  await page.getByRole("menuitem", { name: "结束终端" }).click();
-  const dialog = page.getByRole("dialog", { name: "结束终端？" });
+  await pane.getByRole("button", { name: "Pane menu" }).click();
+  await page.getByRole("menuitem", { name: "End terminal" }).click();
+  const dialog = page.getByRole("dialog", { name: "End terminal?" });
   await expect(dialog).toBeVisible();
   await probe.hold("/api/layout/edit", '"disposition":"end"');
-  await dialog.getByRole("button", { name: "结束终端" }).click();
+  await dialog.getByRole("button", { name: "End terminal" }).click();
   await expect.poll(() => probe.held()).toBe(1);
   expect(
     (await layoutRpc(core.socketPath, "doc.set", { version: 1, value: seed(addressB) })).result,
   ).toEqual({ version: 2 });
   await probe.release();
-  await expect(page.getByText("布局已变化，请重新选择终端并确认结束。")).toBeVisible();
+  await expect(
+    page.getByText("Layout changed. Select the terminal again and confirm ending it."),
+  ).toBeVisible();
   await expect(pane).toContainText("conflict-probe-b", { timeout: 20_000 });
   expect(core.get(addressA).state).toBe("live");
   expect(core.get(addressB).state).toBe("live");
@@ -354,13 +358,13 @@ test("「＋」按焦点 cwd 建 Space；关闭窗格保留运行并清共享标
     (await layoutRpc(core.socketPath, "doc.set", { version: 0, value: seed(probeAddress) })).result,
   ).toEqual({ version: 1 });
 
-  const sidebar = page.getByRole("complementary", { name: "侧栏" });
+  const sidebar = page.getByRole("complementary", { name: "Sidebar" });
   const group = page.locator('[data-slot="sidebar-spaces"]').getByRole("region", { name: /./ });
   await expect(group.locator('[data-slot="space-row"]')).toHaveCount(1, { timeout: 20_000 });
   await expect(page.locator('[data-slot="pane-card"]').first()).toContainText("life-probe", {
     timeout: 20_000,
   });
-  await group.getByRole("button", { name: "在这台机器新建 Space" }).click();
+  await group.getByRole("button", { name: "New Space on this computer" }).click();
 
   // 新 Space：自动名、folder 是焦点终端的实际 cwd、首个窗格有新终端并拿到焦点。
   await expect(sidebar.getByRole("button", { name: autoName, exact: true })).toHaveAttribute(
@@ -391,7 +395,9 @@ test("「＋」按焦点 cwd 建 Space；关闭窗格保留运行并清共享标
     labels: { "herdr.space": created.id, "herdr.tab": created.tabs[0]?.id },
   });
   await expect(
-    page.locator('[data-slot="pane-card"]:visible').getByRole("region", { name: "终端画面" }),
+    page
+      .locator('[data-slot="pane-card"]:visible')
+      .getByRole("region", { name: "Terminal screen" }),
   ).toBeVisible({ timeout: 20_000 });
   await expect
     .poll(
@@ -407,12 +413,12 @@ test("「＋」按焦点 cwd 建 Space；关闭窗格保留运行并清共享标
 
   // 稍后重命名；清空显式名称后恢复按目录自动命名。
   await page.locator('[data-slot="space-breadcrumb"]').dblclick();
-  await page.getByLabel("Space 名称").fill("临时名");
-  await page.getByLabel("Space 名称").press("Enter");
+  await page.getByLabel("Space name").fill("临时名");
+  await page.getByLabel("Space name").press("Enter");
   await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText("临时名");
   await page.locator('[data-slot="space-breadcrumb"]').dblclick();
-  await page.getByLabel("Space 名称").fill("");
-  await page.getByLabel("Space 名称").press("Enter");
+  await page.getByLabel("Space name").fill("");
+  await page.getByLabel("Space name").press("Enter");
   await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText(autoName);
   const renamed = (await layoutRpc(core.socketPath, "doc.get")).result.value as {
     spaces: { id: string; name?: string }[];
@@ -422,9 +428,9 @@ test("「＋」按焦点 cwd 建 Space；关闭窗格保留运行并清共享标
   // 关闭窗格（保留运行）：布局移走，终端仍在跑，共享标签被清掉，另一个客户端不会按遗留标签挂回。
   await page
     .locator('[data-slot="pane-card"]:visible')
-    .getByRole("button", { name: "窗格菜单" })
+    .getByRole("button", { name: "Pane menu" })
     .click();
-  await page.getByRole("menuitem", { name: "关闭窗格" }).click();
+  await page.getByRole("menuitem", { name: "Close pane" }).click();
   await expect(page.locator('[data-slot="pane-card"]')).toHaveCount(1, { timeout: 20_000 });
   expect(facts(address!)).toMatchObject({ state: "live" });
   expect(facts(address!).labels ?? {}).not.toHaveProperty("herdr.space");
@@ -433,7 +439,7 @@ test("「＋」按焦点 cwd 建 Space；关闭窗格保留运行并清共享标
   // 再建一个 Space 并结束它的终端：布局移走，程序结束、目录里也不再留着它。
   await page
     .locator('[data-slot="sidebar-spaces"]')
-    .getByRole("button", { name: "在这台机器新建 Space" })
+    .getByRole("button", { name: "New Space on this computer" })
     .click();
   await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText(autoName, {
     timeout: 20_000,
@@ -450,12 +456,12 @@ test("「＋」按焦点 cwd 建 Space；关闭窗格保留运行并清共享标
   expect(endedAddress).toMatch(/^t\d+$/);
   await page
     .locator('[data-slot="pane-card"]:visible')
-    .getByRole("button", { name: "窗格菜单" })
+    .getByRole("button", { name: "Pane menu" })
     .click();
-  await page.getByRole("menuitem", { name: "结束终端" }).click();
+  await page.getByRole("menuitem", { name: "End terminal" }).click();
   await page
-    .getByRole("dialog", { name: "结束终端？" })
-    .getByRole("button", { name: "结束终端" })
+    .getByRole("dialog", { name: "End terminal?" })
+    .getByRole("button", { name: "End terminal" })
     .click();
   await expect
     .poll(() => coreTerminalAddresses(core.socketPath), { timeout: 20_000 })
@@ -493,19 +499,19 @@ test("两个标签的 Space：关标签 A（保留运行）只清 A 的终端标
   await local.signIn(page);
   await page.goto(local.href);
   const sidebar = page.locator('[data-slot="sidebar-spaces"]');
-  await expect(sidebar.getByRole("button", { name: "在这台机器新建 Space" })).toBeVisible({
+  await expect(sidebar.getByRole("button", { name: "New Space on this computer" })).toBeVisible({
     timeout: 20_000,
   });
-  await sidebar.getByRole("button", { name: "在这台机器新建 Space" }).click();
+  await sidebar.getByRole("button", { name: "New Space on this computer" }).click();
   await expect(page.locator('[data-slot="space-breadcrumb"]')).toBeVisible({ timeout: 20_000 });
 
   // 新建终端放到第二个标签。
-  const tabBar = page.getByRole("region", { name: "标签栏" });
-  await tabBar.getByRole("button", { name: "新建终端" }).click();
-  const dialog = page.getByRole("dialog", { name: "新建终端" });
+  const tabBar = page.getByRole("region", { name: "Tab bar" });
+  await tabBar.getByRole("button", { name: "New terminal" }).click();
+  const dialog = page.getByRole("dialog", { name: "New terminal" });
   await dialog.getByRole("radio", { name: /shell/ }).click();
-  await dialog.getByLabel("任务名").fill("B");
-  await dialog.getByRole("button", { name: /创建/ }).click();
+  await dialog.getByLabel("Task name").fill("B");
+  await dialog.getByRole("button", { name: /Create/ }).click();
   await expect(tabBar.getByRole("tab")).toHaveCount(2, { timeout: 20_000 });
 
   const before = (await layoutRpc(core.socketPath, "doc.get")).result as {
@@ -535,7 +541,7 @@ test("两个标签的 Space：关标签 A（保留运行）只清 A 的终端标
 
   // 右键第一个标签关闭（保留运行）：只清它的终端标签，第二个标签的终端留在文档且标签不变。
   await tabBar.getByRole("tab").first().click({ button: "right" });
-  await page.getByRole("menuitem", { name: "关闭标签" }).click();
+  await page.getByRole("menuitem", { name: "Close tab" }).click();
   await expect(tabBar.getByRole("tab")).toHaveCount(1, { timeout: 20_000 });
   await expect(tabBar.getByRole("tab")).toHaveText(/B/);
   expect(facts(firstAddress!)).toMatchObject({ state: "live" });
@@ -613,7 +619,7 @@ test("真实 core：Sigo 新建 Space 时 rodeo 终端共用同一份 herdr-app�
 
     await page
       .locator('[data-slot="sidebar-spaces"]')
-      .getByRole("button", { name: "在这台机器新建 Space" })
+      .getByRole("button", { name: "New Space on this computer" })
       .click();
     await expect(
       page

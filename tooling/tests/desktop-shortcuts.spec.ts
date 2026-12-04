@@ -25,7 +25,7 @@ test("Repeated Desktop New Space shortcut creates only one Space @desktop", asyn
     app = await launchDesktop(root, undefined, { env: { HC_SOCKET: socket } });
     const page = await app.firstWindow();
     await page.getByRole("link", { name: "space-key-probe", exact: true }).click();
-    const output = page.getByRole("region", { name: "终端画面" });
+    const output = page.getByRole("region", { name: "Terminal screen" });
     await expect(output).toBeVisible();
     await output.focus();
     await nativeKey(app, "Enter");
@@ -92,7 +92,7 @@ test("Repeated Desktop New Space shortcut creates only one Space @desktop", asyn
     expect(oldTerminals).not.toContain(address);
     await expect.poll(() => list().terminals.length).toBe(oldTerminals.length + 1);
     expect(list().terminals.map((terminal) => terminal.address)).toContain(address);
-    await expect(page.getByRole("dialog", { name: "新建终端" })).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "New terminal" })).toHaveCount(0);
     expect((await core.probe()).pid).toBe(before.pid);
     await expect
       .poll(() =>
@@ -183,10 +183,10 @@ test("Desktop new tab and split shortcuts use workbench creation flow @desktop",
     ).toEqual({ version: 1 });
     app = await launchDesktop(root, undefined, { env: { HC_SOCKET: socket } });
     const page = await app.firstWindow();
-    const outputs = page.getByRole("region", { name: "终端画面" });
+    const outputs = page.getByRole("region", { name: "Terminal screen" });
     await expect(outputs).toHaveCount(1);
     await outputs.first().focus();
-    const dialog = page.getByRole("dialog", { name: "新建终端" });
+    const dialog = page.getByRole("dialog", { name: "New terminal" });
     const countTerminals = () =>
       z.object({ terminals: z.array(z.unknown()) }).parse(
         JSON.parse(
@@ -208,15 +208,15 @@ test("Desktop new tab and split shortcuts use workbench creation flow @desktop",
       ).terminals.length;
     const beforeTab = countTerminals();
     await nativeKey(app, "T", apple ? ["meta"] : ["control", "shift"]);
-    await expect(dialog.getByRole("radio", { name: "新标签" })).toHaveAttribute(
+    await expect(dialog.getByRole("radio", { name: "New tab" })).toHaveAttribute(
       "aria-checked",
       "true",
     );
     expect(countTerminals()).toBe(beforeTab);
     await dialog.getByRole("radio", { name: /shell/ }).click();
-    await dialog.getByRole("button", { name: /创建/ }).click();
+    await dialog.getByRole("button", { name: /Create/ }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.getByRole("tablist", { name: "标签" }).getByRole("tab")).toHaveCount(2);
+    await expect(page.getByRole("tablist", { name: "Tabs" }).getByRole("tab")).toHaveCount(2);
     await expect.poll(countTerminals).toBe(beforeTab + 1);
     await page.getByRole("tab", { name: "Main", exact: true }).click();
     const moved = await coreRpc(socket, "terminal.send", {
@@ -301,7 +301,7 @@ test("Native sidebar shortcut, menu item, and button share the active action @de
     await expect(collapse).toHaveAttribute("title", `Collapse sidebar ${shortcut}`);
 
     await page.getByRole("link", { name: "shortcut-probe", exact: true }).click();
-    const output = page.getByRole("region", { name: "终端画面" }).first();
+    const output = page.getByRole("region", { name: "Terminal screen" }).first();
     await expect(output.locator("canvas")).toBeVisible();
     await output.focus();
     await nativeKey(app, "Enter");
@@ -360,8 +360,8 @@ test("Native sidebar shortcut, menu item, and button share the active action @de
       item.click();
     });
     await expect(collapse).toBeVisible();
-    await page.getByRole("button", { name: "跳转到终端或 Space" }).click();
-    const palette = page.getByRole("dialog", { name: "命令面板" });
+    await page.getByRole("button", { name: "Jump to terminal or Space" }).click();
+    const palette = page.getByRole("dialog", { name: "Command palette" });
     await expect(palette).toBeVisible();
     await expect
       .poll(() =>
@@ -500,7 +500,7 @@ test("Stale native New terminal menu item cannot open new target after Space cha
     const page = await app.firstWindow();
     await page.getByRole("link", { name: "move-target-probe", exact: true }).click();
     await expect(page).toHaveURL(/\/terminals\//);
-    const output = page.getByRole("region", { name: "终端画面" });
+    const output = page.getByRole("region", { name: "Terminal screen" });
     await output.focus();
     const route = page.url();
     const menuId = () =>
@@ -530,7 +530,7 @@ test("Stale native New terminal menu item cannot open new target after Space cha
       const old: unknown = Reflect.get(globalThis, "oldNewTerminal");
       if (old instanceof Object && "click" in old && typeof old.click === "function") old.click();
     });
-    const dialog = page.getByRole("dialog", { name: "新建终端" });
+    const dialog = page.getByRole("dialog", { name: "New terminal" });
     await expect(dialog).toHaveCount(0);
     await app.evaluate(({ Menu }) => {
       Menu.getApplicationMenu()?.getMenuItemById("new-terminal")?.click();

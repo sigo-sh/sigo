@@ -8,9 +8,16 @@ import {
   type TerminalReference,
 } from "@sigo/terminals/contract";
 
-import { relativeElapsed, waitedLabel } from "../../ui/index.ts";
+import { relativeElapsed } from "../../ui/index.ts";
 
-export { waitedLabel };
+/** Duration shown in "Waiting for reply · N min"; under one minute is "just now", >=1h uses hours. */
+export function waitedLabel(since: number | null, now: number): string {
+  const span = relativeElapsed(since, now);
+  if (!span) return "";
+  if (span.kind === "just-now") return "just now";
+  if (span.kind === "minutes") return `${span.count} min`;
+  return `${span.count} hr`;
+}
 
 // 窗格标题栏和等你回复条（MainCards 画板，G3）的纯计算：窗格对应的 Inbox 条目、还有几个在等你、等了多久、
 // 谁在操作。数字口径与侧栏 Inbox 段的角标一致：「等你处理」的 Agent（含可见的子 Agent），静音和稍后提醒中的不算。
@@ -60,48 +67,48 @@ export function paneAttention(
  * 在桌面上就是本机另一个窗格或窗口。不知道是谁时写「另一台设备」。
  */
 export function holderName(holder: ControlHolder | undefined, desktop: boolean): string {
-  if (holder?.kind === "computer") return desktop ? "另一个窗格" : "这台电脑";
-  return holder?.name?.trim() || "另一台设备";
+  if (holder?.kind === "computer") return desktop ? "Another pane" : "This computer";
+  return holder?.name?.trim() || "Another device";
 }
 
-/** 「<设备名> 刚输入过」。 */
+/** "<Device> just typed". */
 export function otherInputLabel(name: string): string {
-  return `${name} 刚输入过`;
+  return `${name} just typed`;
 }
 
-// G6a 窗格异常态（DeskStatePanes 画板）的文案：进程已退出、电脑失联、别处刚输入过。
+// Pane error states copy (DeskStatePanes board): process exited, computer unreachable, another device typed.
 
-/** 「2 分钟前」；不到一分钟写「刚刚」，满一小时按小时。不知道时间时为空。 */
+/** "2 min ago"; under one minute is "just now", >=1h uses hours. Empty when timestamp is unknown. */
 export function agoLabel(at: number | null, now: number): string {
   const span = relativeElapsed(at, now);
   if (!span) return "";
-  if (span.kind === "just-now") return "刚刚";
-  if (span.kind === "minutes") return `${span.count} 分钟前`;
-  return `${span.count} 小时前`;
+  if (span.kind === "just-now") return "just now";
+  if (span.kind === "minutes") return `${span.count} min ago`;
+  return `${span.count} hr ago`;
 }
 
-/** 退出条：「进程已退出 · 代码 1 · 2 分钟前」；被信号结束（没有退出码）时不写代码。 */
+/** Exit bar: "Process exited · code 1 · 2 min ago"; omits code when terminated by signal. */
 export function exitLabel(code: number | null, at: number | null, now: number): string {
-  return ["进程已退出", code === null ? "" : `代码 ${code}`, agoLabel(at, now)]
+  return ["Process exited", code === null ? "" : `code ${code}`, agoLabel(at, now)]
     .filter(Boolean)
     .join(" · ");
 }
 
-/** 失联条：「vps-tokyo 失联 3 分钟 · 这是失联前的画面，agent 照常在跑」；不到一分钟写「刚刚失联」。 */
+/** Unreachable bar: "vps-tokyo unreachable for 3 min · this is the view from before it went offline; the agent keeps running". */
 export function lostLabel(computer: string, since: number, now: number): string {
   const span = relativeElapsed(since, now);
   const lost =
     !span || span.kind === "just-now"
-      ? "刚刚失联"
+      ? "just went unreachable"
       : span.kind === "minutes"
-        ? `失联 ${span.count} 分钟`
-        : `失联 ${span.count} 小时`;
-  return `${computer} ${lost} · 这是失联前的画面，agent 照常在跑`;
+        ? `unreachable for ${span.count} min`
+        : `unreachable for ${span.count} hr`;
+  return `${computer} ${lost} · this is the view from before it went offline; the agent keeps running`;
 }
 
-/** 别处刚输入提示：「<设备名> 刚在这个终端输入」。 */
+/** Takeover notice title: "<Device> just typed in this terminal". */
 export function otherInputNoticeLabel(name: string): string {
-  return `${name} 刚在这个终端输入`;
+  return `${name} just typed in this terminal`;
 }
 
 /**

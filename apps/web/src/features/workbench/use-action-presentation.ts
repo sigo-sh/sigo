@@ -33,7 +33,7 @@ export interface PresentedAction {
   condition: string;
   unavailable: string | undefined;
   bindings: readonly string[];
-  mode: "字符" | "物理位置" | "具名键" | "宿主事件" | undefined;
+  mode: "Character" | "Physical key" | "Named key" | "Host event" | undefined;
   /** 焦点动作由终端区直接处理。 */
   local: boolean;
   editableScopes?: readonly BindingScope[] | undefined;
@@ -93,45 +93,45 @@ export function useActionPresentation(): PresentedAction[] {
       const trigger = configuration.effective.bindings.find(({ action }) => action === id)?.trigger;
       const bindingStatus = issue
         ? issue.conflicts.length
-          ? `与${issue.conflicts.map((other) => `「${SHORTCUT_ACTIONS[other][0]}」`).join("、")}的键位重叠，已停用。`
+          ? `Overlaps with ${issue.conflicts.map((other) => `"${SHORTCUT_ACTIONS[other][0]}"`).join(", ")}; disabled.`
           : bindingIssueLabel[issue.reason]
         : override?.kind === "disabled"
-          ? "已禁用 · 无键"
+          ? "Disabled · Unbound"
           : override?.kind === "terminal"
-            ? "交给终端 · 无应用键"
+            ? "Passed to terminal · No app key"
             : override?.kind === "unbound"
-              ? "无键"
+              ? "Unbound"
               : undefined;
       const unavailable =
         id === "command-palette"
           ? paletteUnavailable
           : local
             ? !exit
-              ? "需先校准退出键"
+              ? "Calibrate exit key first"
               : !terminal
-                ? "没有当前终端"
+                ? "No active terminal"
                 : undefined
             : edit
               ? terminal
                 ? undefined
-                : "没有当前终端"
+                : "No active terminal"
               : action?.available
                 ? undefined
                 : (action?.unavailableReason ??
                   (id === "new-terminal" && !action
-                    ? "没有当前 Space"
+                    ? "No active Space"
                     : action || nativeKeys
                       ? condition
-                      : "尚未接入此入口"));
+                      : "Not available here"));
       return presentation({
         id,
         label:
           id === "toggle-sidebar" ? sidebarActionLabel(action?.sidebarCollapsed ?? false) : name,
         scope:
           override?.scope === "terminal" || (!host && bindings.length > 0 && !local)
-            ? "终端输入"
+            ? "Terminal input"
             : override?.scope === "workbench"
-              ? "工作台"
+              ? "Workbench"
               : shortcutScopeLabel(id),
         target: action?.targetLabel ?? defaultTarget,
         condition,
@@ -139,12 +139,12 @@ export function useActionPresentation(): PresentedAction[] {
         bindings,
         mode: bindings.length
           ? hostClipboard
-            ? "宿主事件"
+            ? "Host event"
             : local || trigger?.kind === "named"
-              ? "具名键"
+              ? "Named key"
               : trigger?.kind === "physical"
-                ? "物理位置"
-                : "字符"
+                ? "Physical key"
+                : "Character"
           : undefined,
         local: local || edit,
         editableScopes: configuration.supported.has(id)
@@ -158,10 +158,10 @@ export function useActionPresentation(): PresentedAction[] {
     rows.push(
       presentation({
         id: "add-phone",
-        label: "添加手机",
-        scope: "工作台",
-        target: "本机环境",
-        condition: "需要本机环境，连接时须登录账号",
+        label: "Add phone",
+        scope: "Workbench",
+        target: "Local environment",
+        condition: "Requires local environment; sign in to connect",
         unavailable: undefined,
         bindings: [],
         mode: undefined,

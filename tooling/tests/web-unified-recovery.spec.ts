@@ -180,7 +180,7 @@ test("本机浏览器：统一环境投影流无周期轮询、目录落后窗�
     expect(proxy.stats().methodCounts["terminal.list"] ?? 0).toBe(coreListBefore);
 
     // 2. 验证增量推送：在 core 中新建并结束一个终端，无需轮询即在投影中反映；先确认窗格 1 正常收发。
-    const primaryViewport = primaryPane.getByRole("region", { name: "终端画面" });
+    const primaryViewport = primaryPane.getByRole("region", { name: "Terminal screen" });
     await primaryViewport.click();
     await primaryViewport.press("Enter");
     await page.keyboard.type("L1");
@@ -234,7 +234,7 @@ test("本机浏览器：统一环境投影流无周期轮询、目录落后窗�
     await page.keyboard.type("GATEBLOCK");
     await page.waitForTimeout(300);
     expect(await readProbeKeys(core)).toBe(keysBeforeGate);
-    await primaryPane.getByRole("button", { name: "重新连接终端" }).click();
+    await primaryPane.getByRole("button", { name: "Reconnect terminal" }).click();
 
     // 等待新首帧与输入权均就绪、门控解除后再输入：探针恰好收到一份。
     await expect(primaryPane.locator('[data-slot="pane-stream-lost"]')).toHaveCount(0, {
@@ -325,7 +325,7 @@ test("经中继受信 Web：端到端加密环境流无明文泄漏，区分传�
     }
 
     // 确认经中继输入通路正常。
-    const viewport = pane.getByRole("region", { name: "终端画面" });
+    const viewport = pane.getByRole("region", { name: "Terminal screen" });
     await viewport.click();
     await viewport.press("Enter");
     await page.keyboard.type("R1");
@@ -358,7 +358,7 @@ test("经中继受信 Web：端到端加密环境流无明文泄漏，区分传�
       { timeout: 15_000 },
     );
 
-    const recoveredViewport = pane.getByRole("region", { name: "终端画面" });
+    const recoveredViewport = pane.getByRole("region", { name: "Terminal screen" });
     await recoveredViewport.click();
     await recoveredViewport.press("Enter");
     await page.keyboard.type("R2");
@@ -384,7 +384,7 @@ test("经中继受信 Web：端到端加密环境流无明文泄漏，区分传�
     await expect(async () => {
       const retry = page
         .locator('[data-slot="transport-lost-banner"]')
-        .getByRole("button", { name: "立即重试" });
+        .getByRole("button", { name: "Retry now" });
       if (await retry.isVisible()) await retry.click();
       await expect(page.locator('[data-slot="transport-lost-banner"]')).toHaveCount(0, {
         timeout: 10_000,
@@ -399,7 +399,7 @@ test("经中继受信 Web：端到端加密环境流无明文泄漏，区分传�
       "true",
       { timeout: 15_000 },
     );
-    const afterTransportViewport = pane.getByRole("region", { name: "终端画面" });
+    const afterTransportViewport = pane.getByRole("region", { name: "Terminal screen" });
     await afterTransportViewport.click();
     await afterTransportViewport.press("Enter");
     await page.keyboard.type("R3");
@@ -524,7 +524,7 @@ test("经中继受信 Web：机器目标掉线仅隔离该目标，本机与另�
         read: screenB,
         text: "RELAY_BETA_OK",
       });
-      const viewportB = pageB.getByRole("region", { name: "终端画面" });
+      const viewportB = pageB.getByRole("region", { name: "Terminal screen" });
       await viewportB.click();
       await viewportB.press("Enter");
       await pageB.keyboard.type("M");
@@ -539,7 +539,7 @@ test("经中继受信 Web：机器目标掉线仅隔离该目标，本机与另�
       });
       // 窗格按恢复代次重挂（ADR-0028 数据通道）：写给旧挂载的输出不会出现在新画面上，边写边等新画面画出来。
       await pageA.bringToFront();
-      const canvasA = paneA.getByRole("region", { name: "终端画面" }).locator("canvas");
+      const canvasA = paneA.getByRole("region", { name: "Terminal screen" }).locator("canvas");
       await expect
         .poll(
           async () => {
@@ -549,7 +549,7 @@ test("经中继受信 Web：机器目标掉线仅隔离该目标，本机与另�
           { timeout: 15_000 },
         )
         .toContain("RELAY_ALPHA_BACK");
-      const viewportA = pageA.getByRole("region", { name: "终端画面" });
+      const viewportA = pageA.getByRole("region", { name: "Terminal screen" });
       await viewportA.click();
       // 等待经中继的 takeScreen 完成、本次输入权就绪并解除恢复门控后再验证恰好一份输入送达。
       await expect(viewportA).not.toHaveAttribute("data-recovery-gated", "true", {
@@ -661,10 +661,12 @@ test("撤销 Access 会话后立即结束 /api/environment/stream 订阅，客�
       ).toBe(401);
 
       // 受信 Web 浏览器立即识别授权失效、清除受保护目录并停止静默重试。
-      await expect(page.getByRole("heading", { name: "无法打开这台电脑" })).toBeVisible({
-        timeout: 15_000,
-      });
-      await expect(page.getByText("已在电脑上被撤销")).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Could not open this computer" })).toBeVisible(
+        {
+          timeout: 15_000,
+        },
+      );
+      await expect(page.getByText("revoked on this computer")).toBeVisible();
       await expect(page.locator("canvas")).toHaveCount(0);
 
       const streamCountAfterRevoke = (await probe.requests(ENVIRONMENT_STREAM_PATH)).length;

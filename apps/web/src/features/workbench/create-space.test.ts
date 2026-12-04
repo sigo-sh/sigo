@@ -18,7 +18,7 @@ import { layoutQuery } from "./layout-api.ts";
 
 const ID = "0b9f3c1e-2a4d-4e8f-9a6b-1c2d3e4f5a6b";
 
-test("Space 创建只对明确拒绝断言未创建，其余结果未知", async () => {
+test("spaceCreationFailure reports definite rejection only on control_denied, otherwise uncertain", async () => {
   const http = (status: number, body: string) =>
     new HTTPError(
       new Response(body, { status, headers: { "Content-Type": "application/json" } }),
@@ -26,27 +26,27 @@ test("Space 创建只对明确拒绝断言未创建，其余结果未知", async
       {} as never,
     );
   expect(await spaceCreationFailure(http(403, '{"error":"control_denied"}'))).toEqual({
-    message: "没有创建 Space：这台电脑没有允许创建终端。",
+    message: "Space was not created: this computer does not allow creating terminals.",
     uncertain: false,
   });
   for (const error of [
-    new TypeError("网络断开"),
+    new TypeError("network lost"),
     http(503, '{"error":"layout_unavailable"}'),
     http(403, "not-json"),
     http(401, '{"error":"session_required"}'),
   ]) {
     expect(await spaceCreationFailure(error)).toEqual({
-      message: "无法确认是否已创建 Space，请先检查侧栏。",
+      message: "Could not confirm whether the Space was created. Check the sidebar first.",
       uncertain: true,
     });
   }
   expect(await spaceCreationFailure(http(403, '{"error":"control_denied"}'), true)).toEqual({
-    message: "无法确认是否已创建 Space，请先检查侧栏。",
+    message: "Could not confirm whether the Space was created. Check the sidebar first.",
     uncertain: true,
   });
 });
 
-test("拒绝回复的响应体已消费时仍提示结果未知", async () => {
+test("spaceCreationFailure reports uncertain when rejection response body was already consumed", async () => {
   const response = new Response('{"error":"control_denied"}', { status: 403 });
   await response.text();
   const error = new HTTPError(
@@ -55,7 +55,7 @@ test("拒绝回复的响应体已消费时仍提示结果未知", async () => {
     {} as never,
   );
   expect(await spaceCreationFailure(error)).toEqual({
-    message: "无法确认是否已创建 Space，请先检查侧栏。",
+    message: "Could not confirm whether the Space was created. Check the sidebar first.",
     uncertain: true,
   });
 });

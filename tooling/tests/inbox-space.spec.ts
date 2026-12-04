@@ -113,7 +113,7 @@ test("本机页面：Inbox 行副标题跟随共享布局，停放的 Agent 从�
     await local.signIn(page);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(local.href);
-    const sidebar = page.getByRole("complementary", { name: "侧栏" });
+    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
     // 还没有终端上报 agent 状态：Inbox 是空态说明。
     await expect(sidebar.getByText("这台电脑的终端还没有上报 agent 状态。")).toBeVisible({
       timeout: 20_000,

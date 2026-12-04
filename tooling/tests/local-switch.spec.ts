@@ -312,7 +312,7 @@ async function openWorkbench(page: Page, workbench: Workbench, backend: "auto" |
           );
           const fit = [
             ...(viewport.closest("[data-layout-pane]")?.querySelectorAll("button") ?? []),
-          ].some((button) => button.textContent === "完整画面");
+          ].some((button) => button.textContent === "Fit view");
           if (Math.abs(offset) > 24 || fit)
             blanks.push([
               performance.timeOrigin + performance.now(),
@@ -349,7 +349,7 @@ async function openWorkbench(page: Page, workbench: Workbench, backend: "auto" |
 const spaceRow = (page: Page, name: string) =>
   page.locator('[data-slot="sidebar-spaces"] [data-slot="space-row"]').filter({ hasText: name });
 const tabOf = (page: Page, name: string) =>
-  page.getByRole("region", { name: "标签栏" }).getByRole("tab", { name });
+  page.getByRole("region", { name: "Tab bar" }).getByRole("tab", { name });
 
 /** 屏幕上（截图里）现在是哪个场景。 */
 async function shownScene(page: Page, left: number): Promise<Scene | undefined> {
@@ -362,7 +362,7 @@ async function shownScene(page: Page, left: number): Promise<Scene | undefined> 
 }
 
 async function sidebarRight(page: Page) {
-  const box = await page.getByRole("complementary", { name: "侧栏" }).boundingBox();
+  const box = await page.getByRole("complementary", { name: "Sidebar" }).boundingBox();
   return Math.ceil((box?.x ?? 0) + (box?.width ?? 0)) + 2;
 }
 
@@ -661,11 +661,11 @@ test("连续快速点击、前进后退、命令面板只呈现最后意图；25
 
     // 命令面板：搜甲回车。
     await page
-      .getByRole("complementary", { name: "侧栏" })
-      .getByRole("button", { name: "跳转到终端或 Space" })
+      .getByRole("complementary", { name: "Sidebar" })
+      .getByRole("button", { name: "Jump to terminal or Space" })
       .click();
-    const palette = page.getByRole("dialog", { name: "命令面板" });
-    await palette.getByPlaceholder("搜索终端、Space 或命令").fill("甲");
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await palette.getByPlaceholder("Search terminals, Spaces, or commands").fill("甲");
     await palette.getByRole("option", { name: /^甲/ }).first().click();
     await expect.poll(() => shownScene(page, left)).toBe("a1");
     await expect.poll(url).toBe("sa");
@@ -684,7 +684,7 @@ test("连续快速点击、前进后退、命令面板只呈现最后意图；25
         visit: "revisit",
         ...(await switchOnce(page, sampler, spaceRow(page, target), spaceRow(page, old), from, to)),
       });
-    await page.getByRole("region", { name: "终端画面" }).first().click();
+    await page.getByRole("region", { name: "Terminal screen" }).first().click();
     let keys = "";
     const echoes: number[] = [];
     for (let index = 0; index < 30; index += 1) {

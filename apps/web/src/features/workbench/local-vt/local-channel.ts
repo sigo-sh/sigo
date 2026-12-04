@@ -37,7 +37,7 @@ export type RecordLinkSource = () => Promise<RecordLinkOffer>;
 /** 本地历史或搜索没有结果（挂载已卸、解析 worker 重建、通道断开）。 */
 export class LocalQueryFailed extends Error {
   constructor() {
-    super("本地终端读取失败");
+    super("Failed to read local terminal");
     this.name = "LocalQueryFailed";
   }
 }

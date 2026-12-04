@@ -53,14 +53,14 @@ test("Web 未校准也能点一下终端就输入，标题栏只有一行，校�
     await local.signIn(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(local.href);
-    const output = page.getByRole("region", { name: "终端画面" });
-    const input = page.getByRole("textbox", { name: "终端输入" });
-    const menu = page.getByRole("button", { name: "窗格菜单" });
+    const output = page.getByRole("region", { name: "Terminal screen" });
+    const input = page.getByRole("textbox", { name: "Terminal input" });
+    const menu = page.getByRole("button", { name: "Pane menu" });
     await waitForScene(page, { until: "interactive", target: page.locator("body") });
 
     // 对齐 Herdr App：没有底部键盘提示条，标题栏不换行，`终端 | 对话` 在窗格菜单里。
-    await expect(page.getByRole("button", { name: "进入终端输入" })).toHaveCount(0);
-    await expect(page.getByRole("group", { name: "视图" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Enter terminal input" })).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "View" })).toHaveCount(0);
     const head = page.locator('[data-slot="pane-card-head"]');
     expect(await head.evaluate((element) => getComputedStyle(element).flexWrap)).toBe("nowrap");
 
@@ -78,10 +78,12 @@ test("Web 未校准也能点一下终端就输入，标题栏只有一行，校�
     await page.keyboard.press("Shift+Enter");
     await expect(menu).toBeFocused();
     await menu.press("Enter");
-    const opened = page.getByRole("menu", { name: "窗格菜单" });
+    const opened = page.getByRole("menu", { name: "Pane menu" });
     await expect(opened).toBeVisible();
-    await expect(opened.getByRole("menuitemradio", { name: "终端", exact: true })).toBeChecked();
-    await expect(opened.getByRole("menuitemradio", { name: /对话/ })).toBeDisabled();
+    await expect(
+      opened.getByRole("menuitemradio", { name: "Terminal", exact: true }),
+    ).toBeChecked();
+    await expect(opened.getByRole("menuitemradio", { name: /Chat/ })).toBeDisabled();
     await page.keyboard.press("Escape");
     await output.focus();
     await output.press("Enter");
@@ -90,20 +92,22 @@ test("Web 未校准也能点一下终端就输入，标题栏只有一行，校�
     await expect.poll(async () => (await probe()).keys).toBe("6162");
 
     // 在快捷键设置里校准退出键后，输入时按它回到输出区。
-    await page.getByRole("button", { name: "跳转到终端或 Space" }).click();
+    await page.getByRole("button", { name: "Jump to terminal or Space" }).click();
     await page
-      .getByRole("dialog", { name: "命令面板" })
-      .getByRole("button", { name: "快捷键设置" })
+      .getByRole("dialog", { name: "Command palette" })
+      .getByRole("button", { name: "Keyboard shortcuts" })
       .press("Enter");
-    const settings = page.getByRole("dialog", { name: "设置" });
-    await settings.getByRole("searchbox", { name: "搜索动作、按键或作用域" }).fill("返回输出区");
-    await settings.getByRole("button", { name: "重新校准退出键" }).click();
-    const dialog = page.getByRole("dialog", { name: "校准退出快捷键" });
-    const capture = dialog.getByRole("region", { name: "试按退出组合" });
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings
+      .getByRole("searchbox", { name: "Search actions, keys or scope" })
+      .fill("Return to terminal output");
+    await settings.getByRole("button", { name: "Recalibrate exit key" }).click();
+    const dialog = page.getByRole("dialog", { name: "Calibrate exit shortcut" });
+    const capture = dialog.getByRole("region", { name: "Test exit combination" });
     await expect(capture).toBeFocused();
     const exitKey = calibratedExitKey;
     await capture.press(exitKey);
-    await dialog.getByRole("button", { name: "保存退出快捷键" }).press("Enter");
+    await dialog.getByRole("button", { name: "Save exit shortcut" }).press("Enter");
     await expect(dialog).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(settings).toHaveCount(0);
@@ -183,26 +187,29 @@ for (const scenario of ["另一窗口先确认", "原校准区离开"] as const)
       });
       const raw = () => other.evaluate((id) => localStorage.getItem(id), key);
       const before = await raw();
-      const calibration = (target: Page) => target.getByRole("dialog", { name: "校准退出快捷键" });
+      const calibration = (target: Page) =>
+        target.getByRole("dialog", { name: "Calibrate exit shortcut" });
       const save = (target: Page) =>
-        calibration(target).getByRole("button", { name: "保存退出快捷键" });
+        calibration(target).getByRole("button", { name: "Save exit shortcut" });
 
       async function attempt(target: Page, alternate = false) {
         // 退出键校准入口在快捷键设置里。
-        await target.getByRole("button", { name: "跳转到终端或 Space" }).click();
+        await target.getByRole("button", { name: "Jump to terminal or Space" }).click();
         await target
-          .getByRole("dialog", { name: "命令面板" })
-          .getByRole("button", { name: "快捷键设置" })
+          .getByRole("dialog", { name: "Command palette" })
+          .getByRole("button", { name: "Keyboard shortcuts" })
           .press("Enter");
-        const settings = target.getByRole("dialog", { name: "设置" });
+        const settings = target.getByRole("dialog", { name: "Settings" });
         await settings
-          .getByRole("searchbox", { name: "搜索动作、按键或作用域" })
-          .fill("返回输出区");
-        await settings.getByRole("button", { name: "重新校准退出键" }).click();
-        const capture = calibration(target).getByRole("region", { name: "试按退出组合" });
+          .getByRole("searchbox", { name: "Search actions, keys or scope" })
+          .fill("Return to terminal output");
+        await settings.getByRole("button", { name: "Recalibrate exit key" }).click();
+        const capture = calibration(target).getByRole("region", { name: "Test exit combination" });
         await capture.press(calibratedExitKey);
         if (alternate) {
-          await calibration(target).getByRole("button", { name: "试按另一个组合" }).click();
+          await calibration(target)
+            .getByRole("button", { name: "Try another combination" })
+            .click();
           await capture.press("Control+Shift+F9");
         }
         await expect(save(target)).toBeVisible();
@@ -221,7 +228,7 @@ for (const scenario of ["另一窗口先确认", "原校准区离开"] as const)
         await expect.poll(() => preferenceLocks(other, key, "held")).toBe(0);
         await expect(calibration(other)).toBeHidden();
         expect(JSON.parse((await raw()) ?? "null")).toMatchObject({ terminalExit: "F9" });
-        await expect(calibration(page).getByRole("status")).toContainText("已在另一处修改");
+        await expect(calibration(page).getByRole("status")).toContainText("changed elsewhere");
         return;
       }
 
@@ -262,8 +269,8 @@ test("桌面精确退出键经 Electron 返回同一个真实 PTY @desktop", asy
     app = await launchDesktop(root, undefined, { env: { HC_SOCKET: core.socketPath } });
     const page = await app.firstWindow();
     await page.getByRole("link", { name: "desktop-keyboard-probe", exact: true }).click();
-    const output = page.getByRole("region", { name: "终端画面" });
-    const input = page.getByRole("textbox", { name: "终端输入" });
+    const output = page.getByRole("region", { name: "Terminal screen" });
+    const input = page.getByRole("textbox", { name: "Terminal input" });
     await expect(output).toBeVisible();
     await output.focus();
     await nativeKey(app, "Enter");
@@ -295,26 +302,26 @@ test("桌面精确退出键经 Electron 返回同一个真实 PTY @desktop", asy
     });
 
     const desktop = app;
-    const settings = page.getByRole("dialog", { name: "设置", exact: true });
+    const settings = page.getByRole("dialog", { name: "Settings", exact: true });
     const exitRow = page
       .getByRole("listitem", { includeHidden: true })
-      .filter({ hasText: "返回输出区" });
-    const opener = exitRow.getByRole("button", { name: "重新校准退出键" });
-    const calibration = page.getByRole("dialog", { name: "校准退出快捷键" });
-    const capture = calibration.getByRole("region", { name: "试按退出组合" });
-    const save = calibration.getByRole("button", { name: "保存退出快捷键" });
+      .filter({ hasText: "Return to terminal output" });
+    const opener = exitRow.getByRole("button", { name: "Recalibrate exit key" });
+    const calibration = page.getByRole("dialog", { name: "Calibrate exit shortcut" });
+    const capture = calibration.getByRole("region", { name: "Test exit combination" });
+    const save = calibration.getByRole("button", { name: "Save exit shortcut" });
     const f12Bytes = "1b5b32343b367e";
 
     async function openSettings() {
-      await page.getByRole("button", { name: "跳转到终端或 Space" }).click();
+      await page.getByRole("button", { name: "Jump to terminal or Space" }).click();
       await page
-        .getByRole("dialog", { name: "命令面板" })
-        .getByRole("button", { name: "快捷键设置" })
+        .getByRole("dialog", { name: "Command palette" })
+        .getByRole("button", { name: "Keyboard shortcuts" })
         .click();
     }
 
     async function enterAfterSettings() {
-      await settings.getByRole("button", { name: "关闭设置" }).click();
+      await settings.getByRole("button", { name: "Close settings" }).click();
       await output.focus();
       await nativeKey(desktop, "Enter");
       await expect(input).toBeFocused();
@@ -330,7 +337,7 @@ test("桌面精确退出键经 Electron 返回同一个真实 PTY @desktop", asy
     await nativeKey(app, "F12", ["control", "shift"]);
     await expect(save).toBeVisible();
     await expect(exitRow).toContainText("Shift + Escape");
-    await calibration.getByRole("button", { name: "取消", exact: true }).click();
+    await calibration.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(opener).toBeFocused();
     await enterAfterSettings();
     await nativeKey(app, "F12", ["control", "shift"]);
@@ -341,7 +348,7 @@ test("桌面精确退出键经 Electron 返回同一个真实 PTY @desktop", asy
     await expect(output).toBeFocused();
 
     await openSettings();
-    const search = settings.getByRole("searchbox", { name: "搜索动作、按键或作用域" });
+    const search = settings.getByRole("searchbox", { name: "Search actions, keys or scope" });
     await search.fill("Shift + Escape");
     await opener.click();
     await expect(capture).toBeFocused();
@@ -353,21 +360,21 @@ test("桌面精确退出键经 Electron 返回同一个真实 PTY @desktop", asy
     await search.fill("");
     await expect(exitRow).toContainText("Ctrl + Shift + F12");
 
-    const diagnostic = settings.getByRole("region", { name: "快捷键诊断" });
-    await diagnostic.getByRole("button", { name: "试按快捷键" }).click();
-    const diagnosticArea = diagnostic.getByRole("button", { name: "试按区域" });
+    const diagnostic = settings.getByRole("region", { name: "Shortcut diagnostics" });
+    await diagnostic.getByRole("button", { name: "Test shortcut" }).click();
+    const diagnosticArea = diagnostic.getByRole("button", { name: "Test area" });
     await expect(diagnosticArea).toBeFocused();
     await nativeKey(app, "F12", ["control", "shift"]);
-    await expect(diagnostic.getByRole("status")).toContainText("终端：返回输出区");
+    await expect(diagnostic.getByRole("status")).toContainText("Terminal: Back to output area");
     await nativeKey(app, "Escape", ["shift"]);
-    await expect(diagnostic.getByRole("status")).not.toContainText("返回输出区");
-    await diagnostic.getByRole("button", { name: "关闭试按" }).click();
+    await expect(diagnostic.getByRole("status")).not.toContainText("Back to output area");
+    await diagnostic.getByRole("button", { name: "Close test" }).click();
     await expect(diagnostic.getByRole("status")).toBeHidden();
     await expect(exitRow).toContainText("Ctrl + Shift + F12");
 
-    await settings.getByRole("button", { name: "导入配置" }).click();
-    const importDialog = page.getByRole("dialog", { name: "导入键盘配置" });
-    await importDialog.getByLabel("键盘配置文件").setInputFiles({
+    await settings.getByRole("button", { name: "Import configuration" }).click();
+    const importDialog = page.getByRole("dialog", { name: "Import keyboard configuration" });
+    await importDialog.getByLabel("Keyboard configuration file").setInputFiles({
       name: "keyboard.json",
       mimeType: "application/json",
       buffer: Buffer.from(
@@ -388,16 +395,18 @@ test("桌面精确退出键经 Electron 返回同一个真实 PTY @desktop", asy
         }),
       ),
     });
-    await expect(importDialog.getByText("此组合是本机退出终端输入的路径，已停用。")).toBeVisible();
-    await expect(importDialog.getByText(/保留本机退出校准/)).toBeVisible();
-    await importDialog.getByRole("button", { name: "应用配置" }).click();
+    await expect(
+      importDialog.getByText("Reserved for exiting terminal input on this host; disabled."),
+    ).toBeVisible();
+    await expect(importDialog.getByText(/Local exit calibration is preserved/)).toBeVisible();
+    await importDialog.getByRole("button", { name: "Apply configuration" }).click();
     await expect(importDialog).toBeHidden();
     await expect(exitRow).toContainText("Ctrl + Shift + F12");
 
-    await settings.getByRole("button", { name: "恢复全部默认" }).click();
-    const restore = page.getByRole("dialog", { name: "恢复全部默认" });
+    await settings.getByRole("button", { name: "Restore all defaults" }).click();
+    const restore = page.getByRole("dialog", { name: "Restore all defaults" });
     await expect(restore).toContainText("Ctrl + Shift + F12");
-    await restore.getByRole("button", { name: "确认恢复全部" }).click();
+    await restore.getByRole("button", { name: "Confirm restore all" }).click();
     await expect(restore).toBeHidden();
     await page.reload();
     await expect(exitRow).toContainText("Ctrl + Shift + F12");
@@ -420,7 +429,7 @@ test("桌面精确退出键经 Electron 返回同一个真实 PTY @desktop", asy
 
     await openSettings();
     await opener.click();
-    await calibration.getByRole("button", { name: "试按另一个组合" }).click();
+    await calibration.getByRole("button", { name: "Try another combination" }).click();
     await expect(capture).toContainText("Shift + Escape");
     await expect(capture).toBeFocused();
     await nativeKey(app, "Escape", ["shift"]);
@@ -464,9 +473,9 @@ test("切到另一个标签时，已送达的按键在旧终端收到且只收�
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     await local.signIn(page);
     await page.goto(local.href);
-    const output = page.getByRole("region", { name: "终端画面" });
+    const output = page.getByRole("region", { name: "Terminal screen" });
     await output.press("Enter");
-    await expect(page.getByRole("textbox", { name: "终端输入" })).toBeFocused();
+    await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
     await page.keyboard.down("a");
     await expect.poll(async () => (await probe()).keys).toBe("1b5b393775");
     // 接管走数据通道（ADR-0028），读测试构建的埋点，按终端地址认旧终端。
@@ -507,7 +516,7 @@ test("DOM 仍聚焦时别处取得输入权，旧按键连发不重新接管", a
   await withKeyboardPane(
     page,
     async (probe) => {
-      const input = page.getByRole("textbox", { name: "终端输入" });
+      const input = page.getByRole("textbox", { name: "Terminal input" });
       const takes = () => localTakes(page);
       await page.keyboard.down("a");
       await expect.poll(async () => (await probe()).keys).toBe("1b5b393775");
@@ -566,7 +575,7 @@ test.describe("以 Linux Chromium 客户端验证页面路由", () => {
 
   test("地址栏与标签键放行而不写 PTY，Ctrl+Shift+E 仍向下拆分", async ({ page }) => {
     await withKeyboardPane(page, async (probe) => {
-      const input = page.getByRole("textbox", { name: "终端输入" });
+      const input = page.getByRole("textbox", { name: "Terminal input" });
       const delivered = await input.evaluate((element) => {
         const combos = [
           { key: "F4", code: "F4", ctrlKey: true },
@@ -588,8 +597,8 @@ test.describe("以 Linux Chromium 客户端验证页面路由", () => {
         keys: "61",
       });
       await page.keyboard.press("Control+Shift+e");
-      await expect(page.getByRole("dialog", { name: "新建终端" })).toHaveCount(0);
-      const outputs = page.getByRole("region", { name: "终端画面" });
+      await expect(page.getByRole("dialog", { name: "New terminal" })).toHaveCount(0);
+      const outputs = page.getByRole("region", { name: "Terminal screen" });
       await expect(outputs).toHaveCount(2);
       await expect(outputs.last()).toHaveAttribute("data-terminal-input-active", "true");
     });
@@ -597,7 +606,7 @@ test.describe("以 Linux Chromium 客户端验证页面路由", () => {
 
   test("输入后端正在组字时，缺少 DOM 组字标记的键不能拆分或退出", async ({ page }) => {
     await withKeyboardPane(page, async (probe) => {
-      const input = page.getByRole("textbox", { name: "终端输入" });
+      const input = page.getByRole("textbox", { name: "Terminal input" });
       const delivered = await input.evaluate((element) => {
         element.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
         return [
@@ -619,7 +628,7 @@ test.describe("以 Linux Chromium 客户端验证页面路由", () => {
       });
       expect(delivered).toEqual([true, true]);
       await expect(input).toBeFocused();
-      const outputs = page.getByRole("region", { name: "终端画面" });
+      const outputs = page.getByRole("region", { name: "Terminal screen" });
       await expect(outputs).toHaveCount(1);
       await input.dispatchEvent("compositionend", { data: "", bubbles: true });
       await page.keyboard.press(calibratedExitKey);
@@ -667,8 +676,8 @@ async function withKeyboardPane(
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     await local.signIn(page);
     await page.goto(local.href);
-    await page.getByRole("region", { name: "终端画面" }).press("Enter");
-    const input = page.getByRole("textbox", { name: "终端输入" });
+    await page.getByRole("region", { name: "Terminal screen" }).press("Enter");
+    const input = page.getByRole("textbox", { name: "Terminal input" });
     await expect(input).toBeFocused();
     await verify(probe);
   } finally {
@@ -725,7 +734,7 @@ test("别处把相邻窗格移出布局（分栏折叠），焦点留在剩下�
     await page.goto(local.href);
     const pane = (id: string) => page.locator(`[data-layout-pane="${id}"]`);
     await waitForScene(page, { until: "interactive", target: pane("left") });
-    const input = (id: string) => pane(id).getByRole("textbox", { name: "终端输入" });
+    const input = (id: string) => pane(id).getByRole("textbox", { name: "Terminal input" });
 
     // 左窗格在输入时，右窗格被移出：焦点留在左窗格，下一个按键照常写进它的 PTY。
     await pane("left").locator("canvas").first().click();

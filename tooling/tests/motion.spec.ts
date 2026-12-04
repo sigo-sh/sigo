@@ -41,7 +41,7 @@ async function openWorkbench(page: Page) {
     .then((response) => response.status())
     .catch(() => undefined);
   await page.goto(webOrigin);
-  await expect(page.getByRole("heading", { name: "打开 Sigo" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Open Sigo" })).toBeVisible();
   return { featuresStatus: await features, errors };
 }
 

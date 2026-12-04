@@ -114,14 +114,14 @@ async function fillNewWorktree(
   dialog: Locator,
   name: string,
   branch: string,
-  from = "sigo（main）",
+  from = "sigo (main)",
 ) {
-  await expect(dialog).toContainText("或 新建 worktree，给这个任务单独一个分支");
-  await dialog.getByRole("button", { name: "新建 worktree" }).click();
-  const group = dialog.getByRole("group", { name: "新建 worktree" });
-  await expect(group).toContainText(`从 ${from} 的 HEAD 新建`);
-  await group.getByLabel("worktree 名字").fill(name);
-  await group.getByLabel("分支").fill(branch);
+  await expect(dialog).toContainText("or New worktree, giving this task its own branch");
+  await dialog.getByRole("button", { name: "New worktree" }).click();
+  const group = dialog.getByRole("group", { name: "New worktree" });
+  await expect(group).toContainText(`Creates from HEAD of ${from}`);
+  await group.getByLabel("Worktree name").fill(name);
+  await group.getByLabel("Branch").fill(branch);
   await dialog.getByRole("radio", { name: /shell/ }).click();
 }
 
@@ -164,9 +164,9 @@ test("本机页面：新建终端时新建 worktree，终端开在新工作树�
     local = await startLocalEnvironment({ root, coreSocket: setup.socket, env: setup.env });
     await local.signIn(page);
     await page.goto(local.href);
-    const sidebar = page.getByRole("complementary", { name: "侧栏" });
+    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
     const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
-    await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(1, {
+    await expect(page.getByRole("region", { name: "Terminal screen" })).toHaveCount(1, {
       timeout: 20_000,
     });
     // Space 行写出仓库分支；磁盘上的工作树没有 Space 就没有行（SIGO-198）。
@@ -179,14 +179,14 @@ test("本机页面：新建终端时新建 worktree，终端开在新工作树�
     await expect(worktreeRows(sidebar)).toHaveCount(0);
 
     await page
-      .getByRole("region", { name: "标签栏" })
-      .getByRole("button", { name: "新建终端" })
+      .getByRole("region", { name: "Tab bar" })
+      .getByRole("button", { name: "New terminal" })
       .click();
-    const dialog = page.getByRole("dialog", { name: "新建终端" });
+    const dialog = page.getByRole("dialog", { name: "New terminal" });
     await fillNewWorktree(dialog, "sigo-23", "web/sigo-23");
     await page.screenshot({ path: join(evidence, "local-new-worktree-dialog.png") });
-    await dialog.getByLabel("任务名").fill("Web worktree 任务");
-    await dialog.getByRole("button", { name: /创建/ }).click();
+    await dialog.getByLabel("Task name").fill("Web worktree 任务");
+    await dialog.getByRole("button", { name: /Create/ }).click();
     await expect(dialog).toHaveCount(0, { timeout: 30_000 });
 
     const terminal = await terminalOfTab(setup.socket, "Web worktree 任务");
@@ -199,14 +199,16 @@ test("本机页面：新建终端时新建 worktree，终端开在新工作树�
 
     // 再开一次，用已存在的分支名：环境拒绝，弹窗给出提示，不建目录。
     await page
-      .getByRole("region", { name: "标签栏" })
-      .getByRole("button", { name: "新建终端" })
+      .getByRole("region", { name: "Tab bar" })
+      .getByRole("button", { name: "New terminal" })
       .click();
     await expect(dialog).toBeVisible();
     // 默认落点跟着焦点窗格，已经是新 worktree：分支从它的 HEAD 建。
-    await fillNewWorktree(dialog, "dup", "web/sigo-23", "sigo-23（web/sigo-23）");
-    await dialog.getByRole("button", { name: /创建/ }).click();
-    await expect(dialog.getByRole("alert")).toContainText("同名的 worktree 目录或分支已经存在");
+    await fillNewWorktree(dialog, "dup", "web/sigo-23", "sigo-23 (web/sigo-23)");
+    await dialog.getByRole("button", { name: /Create/ }).click();
+    await expect(dialog.getByRole("alert")).toContainText(
+      "A worktree directory or branch with that name already exists",
+    );
     expect(existsSync(join(root, "sigo.worktrees", "dup"))).toBe(false);
     console.log("本机页面新建 worktree", { terminal, target });
   } finally {

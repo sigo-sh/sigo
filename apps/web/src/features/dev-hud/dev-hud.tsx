@@ -32,17 +32,17 @@ function DevHudPanel() {
 
   return (
     <aside
-      aria-label="开发面板"
+      aria-label="Dev HUD"
       className="fixed right-2 bottom-2 z-(--z-tooltip) max-h-[70vh] w-96 overflow-auto rounded-card border border-line-hair bg-surface-modal p-2 font-mono text-caption text-fg shadow-lg"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-fg-muted">开发面板</span>
+        <span className="text-fg-muted">Dev HUD</span>
         <span className="flex gap-1">
           <Button size="small" variant="ghost" onClick={resetDevHud}>
-            清空
+            Clear
           </Button>
           <Button size="small" variant="ghost" onClick={() => setCollapsed(!collapsed)}>
-            {collapsed ? "展开" : "收起"}
+            {collapsed ? "Expand" : "Collapse"}
           </Button>
         </span>
       </div>

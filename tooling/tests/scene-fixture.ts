@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
 export function terminalCanvas(scope: Page | Locator) {
-  return scope.getByRole("region", { name: "终端画面" }).locator("canvas");
+  return scope.getByRole("region", { name: "Terminal screen" }).locator("canvas");
 }
 
 type SceneStage =
@@ -23,7 +23,7 @@ export async function waitForScene(page: Page, stage: SceneStage) {
     await expect(
       page.locator("[data-scene-handoff], .workspace-tree[data-scene-sizing]"),
     ).toHaveCount(0, { timeout: 15_000 });
-    await expect(stage.target.getByRole("textbox", { name: "终端输入" })).toBeEnabled();
+    await expect(stage.target.getByRole("textbox", { name: "Terminal input" })).toBeEnabled();
   }
 }
 

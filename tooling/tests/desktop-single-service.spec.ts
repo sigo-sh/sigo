@@ -61,7 +61,7 @@ async function typeInto(page: Page, path: string, text: string) {
       dispatchEvent(new PopStateEvent("popstate"));
     }, path);
   }
-  const output = page.getByRole("region", { name: "终端画面" });
+  const output = page.getByRole("region", { name: "Terminal screen" });
   await expect(output).toBeVisible({ timeout: 20_000 });
   await output.press("Enter");
   await page.keyboard.type(text);
@@ -118,9 +118,12 @@ test("桌面与本机浏览器同时打开：同一个 Companion 裁决接管，
     // Web 端先按 SIGO-228 预置退出键校准，否则终端输入不接收按键。
     await seedTerminalKeyboardCalibration(page, new URL(localUrl.href).origin);
     await page.goto(localUrl.href);
-    await expect(page.getByRole("contentinfo", { name: "状态栏" })).toContainText("1 台电脑在线", {
-      timeout: 20_000,
-    });
+    await expect(page.getByRole("contentinfo", { name: "Status bar" })).toContainText(
+      "1 computer online",
+      {
+        timeout: 20_000,
+      },
+    );
 
     // Inbox 标记只有一个写入者：浏览器标记已读，桌面经协议读到的同一条也已读。
     await expect.poll(() => probeRead(desktop), { timeout: 15_000 }).toBe(false);
@@ -152,15 +155,17 @@ test("桌面与本机浏览器同时打开：同一个 Companion 裁决接管，
       .poll(async () => (await core.probe()).keys, { timeout: 15_000 })
       .toContain(hex("B"));
     await expect(desktop.locator('[data-slot="pane-other-input"]')).toHaveText(
-      "另一个窗格 刚输入过",
+      "Another pane just typed",
     );
     // 桌面接回：浏览器那边同样看到别处输入。
-    await desktop.getByRole("region", { name: "终端画面" }).press("Enter");
+    await desktop.getByRole("region", { name: "Terminal screen" }).press("Enter");
     await desktop.keyboard.type("C");
     await expect
       .poll(async () => (await core.probe()).keys, { timeout: 15_000 })
       .toContain(hex("C"));
-    await expect(page.locator('[data-slot="pane-other-input"]')).toHaveText("另一个窗格 刚输入过");
+    await expect(page.locator('[data-slot="pane-other-input"]')).toHaveText(
+      "Another pane just typed",
+    );
   } finally {
     await cleanUp(
       () => context.close(),
@@ -202,7 +207,7 @@ test("Companion 进程被杀：画面短暂断开，宿主重启后自动重连�
 
     // 页面状态标记：重载会丢掉它。命令面板里打了一半的查询是页面里的草稿，开着它经历重启。
     await desktop.evaluate(() => Reflect.set(window, "sigoRestartMarker", true));
-    await desktop.getByRole("button", { name: "跳转到终端或 Space" }).click();
+    await desktop.getByRole("button", { name: "Jump to terminal or Space" }).click();
     const palette = desktop.getByRole("combobox");
     await expect(palette).toBeVisible();
     await palette.fill("single");
@@ -226,14 +231,14 @@ test("Companion 进程被杀：画面短暂断开，宿主重启后自动重连�
     await expect
       .poll(
         async () => {
-          await desktop.getByRole("region", { name: "终端画面" }).press("Enter");
+          await desktop.getByRole("region", { name: "Terminal screen" }).press("Enter");
           await desktop.keyboard.type("2");
           return (await core.probe()).keys;
         },
         { timeout: 30_000, intervals: [1_000] },
       )
       .toContain(hex("2"));
-    await expect(desktop.getByRole("region", { name: "连不上本机 core" })).toHaveCount(0);
+    await expect(desktop.getByRole("region", { name: "Can't reach local core" })).toHaveCount(0);
   } finally {
     await cleanUp(
       () => app?.close(),

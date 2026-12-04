@@ -182,15 +182,15 @@ test("「是我」收起提示；设备列表显示名称、类型、添加方�
   const notice = newDeviceNotice(trusted, "iPad Air");
   await expect(notice).toBeVisible({ timeout: 15_000 });
   await expect(
-    trusted.getByLabel("底栏").getByRole("link", { name: /账号与设备/ }),
-  ).toHaveAccessibleName(/1 条设备通知待处理/);
+    trusted.getByLabel("Footer").getByRole("link", { name: /Account and devices/ }),
+  ).toHaveAccessibleName(/1 pending device notice/);
   await notice.getByRole("button", { name: "That's me", exact: true }).click();
   await expect(notice).toHaveCount(0);
   await trusted.reload();
   await expect(trusted.getByRole("link", { name: "device-probe" })).toBeVisible();
   await expect(newDeviceNotice(trusted, "iPad Air")).toHaveCount(0);
 
-  await trusted.getByRole("link", { name: /账号与设备/ }).click();
+  await trusted.getByRole("link", { name: /Account and devices/ }).click();
   const list = trusted.getByRole("region", { name: "Devices that can access this computer" });
   const row = list.getByRole("listitem", { name: "iPad Air" });
   await expect(row).toContainText("Tablet");
@@ -238,14 +238,18 @@ test("sigo devices lists, confirms, and revokes devices; revoking disconnects br
     expect(revoked.code, revoked.output).toBe(0);
     expect(revoked.output).toContain("Revoked");
     await expect(other.locator("canvas")).toHaveCount(0, { timeout: 5_000 });
-    await expect(other.getByRole("heading", { name: "无法打开这台电脑" })).toBeVisible();
-    await expect(other.getByText("已在电脑上被撤销")).toBeVisible();
+    await expect(
+      other.getByRole("heading", { name: "Could not open this computer" }),
+    ).toBeVisible();
+    await expect(other.getByText("revoked on this computer")).toBeVisible();
     expect(runDevices(env).output).toContain("Devices that can access this computer (2):");
 
     // 其他受信设备不受影响。
     await trusted.getByRole("link", { name: "device-probe" }).click();
     // 单画布（ADR-0028）：舞台画布之外，窗格里还有自己的占位画布；看终端画面那块。
-    await expect(trusted.getByRole("region", { name: "终端画面" }).locator("canvas")).toBeVisible();
+    await expect(
+      trusted.getByRole("region", { name: "Terminal screen" }).locator("canvas"),
+    ).toBeVisible();
   } finally {
     await context.close();
   }

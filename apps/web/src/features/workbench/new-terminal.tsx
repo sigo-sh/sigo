@@ -345,7 +345,7 @@ export function NewTerminalDialog({
             return;
           }
           if (error instanceof LayoutWriteUnsent) {
-            setRejection("创建请求未发出，请检查连接后重试。");
+            setRejection("Create request was not sent. Check your connection and try again.");
             return;
           }
           if (!(error instanceof HTTPError)) return;
@@ -372,12 +372,12 @@ export function NewTerminalDialog({
     if (reconciliation.status === "checking") {
       outcomeBanner = {
         tone: "default",
-        text: "创建结果未知，正在从共享目录核对，请勿重复创建。",
+        text: "Creation outcome unknown. Checking the shared directory; do not create again.",
       };
     } else if (reconciliation.status === "found_in_layout") {
       outcomeBanner = {
         tone: "default",
-        text: "已在共享目录与布局中确认终端已创建。",
+        text: "Confirmed in the shared directory and layout that the terminal was created.",
         openCreated: {
           environmentId: pendingUnknown.environmentId,
           coreId: pendingUnknown.coreId,
@@ -389,20 +389,21 @@ export function NewTerminalDialog({
     } else if (reconciliation.status === "found_in_directory") {
       outcomeBanner = {
         tone: "default",
-        text: `已在共享目录中发现新建终端（${reconciliation.address}），请勿重复创建。`,
+        text: `Found the new terminal (${reconciliation.address}) in the shared directory. Do not create again.`,
       };
     } else {
       outcomeBanner = {
         tone: "destructive",
-        text: "连接恢复后已从共享目录核对，未发现新建终端；如需创建可重新提交。",
+        text: "Checked the shared directory after reconnecting and did not find a new terminal. You can submit again.",
       };
     }
   } else if (!targets.length && layouts.every(({ data }) => data))
-    problem = "这台电脑上还没有 Space，先在侧栏新建一个。";
+    problem = "No Spaces on this computer yet. Create one from the sidebar first.";
   else if (draftProblem) problem = draftProblem;
-  else if (layout.isError) problem = "读不到这个 Space 的布局，稍后重试。";
-  else if (edit.error) problem = rejection ?? "没有建成，请重试。";
-  else if (edit.data?.obsolete) problem = "要拆分的窗格已经不在了，请重新选择放在哪。";
+  else if (layout.isError) problem = "Could not read this Space's layout. Try again later.";
+  else if (edit.error) problem = rejection ?? "Could not create terminal. Please try again.";
+  else if (edit.data?.obsolete)
+    problem = "The pane to split is no longer there. Choose another placement.";
 
   const submitBlockedByUnknown =
     pendingUnknown !== undefined &&
@@ -422,10 +423,10 @@ export function NewTerminalDialog({
         }}
       >
         <div className="flex items-center justify-between px-5 pt-4 pb-1">
-          <DialogTitle className="text-title font-semibold">新建终端</DialogTitle>
+          <DialogTitle className="text-title font-semibold">New terminal</DialogTitle>
         </div>
         <DialogDescription className="sr-only">
-          在选中电脑的 core 里开一个新终端，放进布局。
+          Start a new terminal in the selected computer&apos;s core and place it in the layout.
         </DialogDescription>
         {/* styles.css 给全站 form 设了窄栏网格（不在 Tailwind 层里，类名压不过），这里用行内样式还原成整宽。 */}
         <form
@@ -436,11 +437,11 @@ export function NewTerminalDialog({
           <div className="flex flex-col gap-4.5 px-5 pt-3 pb-5">
             <div className="flex flex-col gap-1.5">
               <span id={ids.where} className="text-body-sm font-medium text-fg-muted">
-                在哪里
+                Where
               </span>
               <TargetPicker
                 labelledBy={ids.where}
-                computer={target?.computer ?? computers[0]?.name ?? "这台电脑"}
+                computer={target?.computer ?? computers[0]?.name ?? "This computer"}
                 targets={targets}
                 target={target}
                 onChoose={choose}
@@ -456,8 +457,8 @@ export function NewTerminalDialog({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <span className="text-body-sm font-medium text-fg-muted">运行</span>
-              <div role="radiogroup" aria-label="运行什么" className="grid grid-cols-4 gap-1.5">
+              <span className="text-body-sm font-medium text-fg-muted">Program</span>
+              <div role="radiogroup" aria-label="Program" className="grid grid-cols-4 gap-1.5">
                 {RUN_PRESETS.map((preset) => (
                   <button
                     key={preset.id}
@@ -470,21 +471,21 @@ export function NewTerminalDialog({
                     <span className="max-w-full truncate font-medium">{preset.label}</span>
                     <span className="text-label text-fg-subtle">
                       {preset.id === "shell"
-                        ? "登录 shell"
+                        ? "Login shell"
                         : preset.id === lastRun
-                          ? "上次用过"
+                          ? "Last used"
                           : ""}
                     </span>
                   </button>
                 ))}
               </div>
               <Label htmlFor={ids.command} className="sr-only">
-                命令
+                Command
               </Label>
               <Input
                 id={ids.command}
                 value={command}
-                placeholder="只开登录 shell，或输入要运行的命令"
+                placeholder="Start a login shell, or enter a command to run"
                 maxLength={1000}
                 spellCheck={false}
                 autoComplete="off"
@@ -495,23 +496,26 @@ export function NewTerminalDialog({
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={ids.name} className="text-body-sm font-medium text-fg-muted">
-                任务名 <span className="font-normal text-fg-subtle">可选，agent 会自己更新</span>
+                Task name{" "}
+                <span className="font-normal text-fg-subtle">
+                  optional; the agent updates it itself
+                </span>
               </Label>
               <Input
                 id={ids.name}
                 name="name"
                 maxLength={100}
-                placeholder="例如：SIGO-23 实现"
+                placeholder="e.g. SIGO-23 implementation"
                 autoComplete="off"
               />
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <span className="text-body-sm font-medium text-fg-muted">放在</span>
+              <span className="text-body-sm font-medium text-fg-muted">Place</span>
               <SegmentedToggleGroup
                 type="single"
                 segmentSize="sm"
-                aria-label="放在哪里"
+                aria-label="Placement"
                 className="w-full"
                 value={where}
                 onValueChange={(value) => {
@@ -519,13 +523,13 @@ export function NewTerminalDialog({
                 }}
               >
                 <SegmentedToggleGroupItem value="tab" className="flex-1">
-                  新标签
+                  New tab
                 </SegmentedToggleGroupItem>
                 <SegmentedToggleGroupItem value="right" className="flex-1" disabled={!splittable}>
-                  右侧拆分
+                  Split right
                 </SegmentedToggleGroupItem>
                 <SegmentedToggleGroupItem value="down" className="flex-1" disabled={!splittable}>
-                  下方拆分
+                  Split below
                 </SegmentedToggleGroupItem>
               </SegmentedToggleGroup>
             </div>
@@ -548,10 +552,10 @@ export function NewTerminalDialog({
 
           <div className="flex items-center gap-2 border-t border-line px-5 py-3">
             <span className="flex-1 text-body-sm text-fg-subtle">
-              终端跑在 core 里，关掉窗口也不会停
+              Terminals run in the core and keep running when the window is closed
             </span>
             <Button type="button" variant="secondary" onClick={onClose}>
-              {reconciliation?.status === "found_in_directory" ? "关闭" : "取消"}
+              {reconciliation?.status === "found_in_directory" ? "Close" : "Cancel"}
             </Button>
             {outcomeBanner?.openCreated ? (
               <Button
@@ -559,7 +563,7 @@ export function NewTerminalDialog({
                 variant="primary"
                 onClick={() => onCreated(outcomeBanner.openCreated!)}
               >
-                打开新终端
+                Open new terminal
               </Button>
             ) : (
               <Button
@@ -568,7 +572,7 @@ export function NewTerminalDialog({
                 disabled={!target || !layout.data || edit.isPending || submitBlockedByUnknown}
                 loading={edit.isPending || reconciliation?.status === "checking"}
               >
-                {reconciliation?.status === "not_found" ? "重新创建" : "创建"}{" "}
+                {reconciliation?.status === "not_found" ? "Create again" : "Create"}{" "}
                 <Kbd className="bg-transparent text-current opacity-70">
                   {isApple ? "⌘↵" : "Ctrl+↵"}
                 </Kbd>

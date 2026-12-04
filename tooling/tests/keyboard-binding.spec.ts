@@ -24,10 +24,10 @@ test("Web 编辑器可用键盘录制、拒绝退出键并确认重叠绑定", a
       path: createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
     });
     await page.goto(local.href);
-    await page.getByRole("button", { name: "跳转到终端或 Space" }).press("Enter");
+    await page.getByRole("button", { name: "Jump to terminal or Space" }).press("Enter");
     await page
-      .getByRole("dialog", { name: "命令面板" })
-      .getByRole("button", { name: "快捷键设置" })
+      .getByRole("dialog", { name: "Command palette" })
+      .getByRole("button", { name: "Keyboard shortcuts" })
       .press("Enter");
     const settings = page.getByRole("dialog", { name: "Settings" });
     await expect(settings).toBeVisible();
@@ -52,7 +52,9 @@ test("Web 编辑器可用键盘录制、拒绝退出键并确认重叠绑定", a
     await expect(editor.getByRole("status")).toHaveText("Recording canceled.");
     await capture.press("Enter");
     await capture.press("Control+Shift+F9");
-    await expect(editor.getByText("此组合由系统或浏览器保留。请选择其他组合。")).toBeVisible();
+    await expect(
+      editor.getByText("Reserved by the system or browser. Choose another shortcut."),
+    ).toBeVisible();
     await expect(editor.getByRole("button", { name: "Save binding" })).toBeDisabled();
 
     await editor.getByRole("radio", { name: "Physical position" }).check();
@@ -84,7 +86,7 @@ test("Web 编辑器可用键盘录制、拒绝退出键并确认重叠绑定", a
     await expect(settings.getByRole("status")).toContainText("Binding saved.");
     await search.fill("Split right");
     await expect(settings.getByRole("listitem").filter({ hasText: "Split right" })).toContainText(
-      "无键",
+      "Unbound",
     );
     await search.fill("Return to terminal output");
     const exit = settings.getByRole("listitem").filter({ hasText: "Return to terminal output" });
@@ -93,11 +95,11 @@ test("Web 编辑器可用键盘录制、拒绝退出键并确认重叠绑定", a
     await page.reload();
     await search.fill("Split right");
     await expect(settings.getByRole("listitem").filter({ hasText: "Split right" })).toContainText(
-      "无键",
+      "Unbound",
     );
     await settings.getByRole("button", { name: "Close settings" }).press("Enter");
     await page.getByRole("link", { name: "binding-web-probe", exact: true }).click();
-    const output = page.getByRole("region", { name: "终端画面" });
+    const output = page.getByRole("region", { name: "Terminal screen" });
     await output.press("Enter");
     await expect(output).toHaveAttribute("data-terminal-input-active", "true");
     const before = await core.probe();
@@ -209,16 +211,16 @@ test("桌面录制侧栏组合并同步菜单，把旧键和解除的组合交�
     const page = await app.firstWindow();
     const settings = page.getByRole("dialog", { name: "Settings" });
     const search = settings.getByRole("searchbox", { name: "Search actions, keys or scope" });
-    const output = page.getByRole("region", { name: "终端画面" }).first();
+    const output = page.getByRole("region", { name: "Terminal screen" }).first();
     const collapse = page.getByRole("button", { name: "Collapse sidebar" });
     const expand = page.getByRole("button", { name: "Expand sidebar" });
     const row = settings.getByRole("listitem").filter({ hasText: "Collapse sidebar" });
 
     async function editSidebar() {
-      await page.getByRole("button", { name: "跳转到终端或 Space" }).click();
+      await page.getByRole("button", { name: "Jump to terminal or Space" }).click();
       await page
-        .getByRole("dialog", { name: "命令面板" })
-        .getByRole("button", { name: "快捷键设置" })
+        .getByRole("dialog", { name: "Command palette" })
+        .getByRole("button", { name: "Keyboard shortcuts" })
         .click();
       await search.fill("Collapse sidebar");
       const edit = row.getByRole("button", { name: "Edit the Collapse sidebar shortcut" });
@@ -275,12 +277,12 @@ test("桌面录制侧栏组合并同步菜单，把旧键和解除的组合交�
 
     const edited = await editSidebar();
     await edited.editor.getByRole("button", { name: "Pass to terminal" }).press("Enter");
-    await expect(row).toContainText("交给终端 · 无应用键");
+    await expect(row).toContainText("Passed to terminal · No app key");
     await page.screenshot({ path: join(evidence, "desktop-pass-to-terminal.png") });
     await page.reload();
     await expect(settings.getByRole("heading", { name: "Shortcuts", exact: true })).toBeVisible();
     await search.fill("Collapse sidebar");
-    await expect(row).toContainText("交给终端 · 无应用键");
+    await expect(row).toContainText("Passed to terminal · No app key");
     await closeAndFocusTerminal();
     await expect.poll(sidebarMenuLabel).toBe("Collapse sidebar");
 
@@ -364,7 +366,7 @@ test("交给终端影响另一个作用域中的绑定时须先确认 @desktop",
     await search.fill("Command palette");
     await expect(
       settings.getByRole("listitem").filter({ hasText: "Command palette" }),
-    ).toContainText("无键");
+    ).toContainText("Unbound");
   } finally {
     await cleanUp(
       () => app?.close(),
@@ -390,7 +392,7 @@ test("面板 Ctrl+J 重绑不会抢走搜索框的下一项导航 @desktop", asy
     });
     app = await launchDesktop(root, undefined, { env: { HC_SOCKET: socket } });
     const page = await app.firstWindow();
-    const open = page.getByRole("button", { name: "跳转到终端或 Space" });
+    const open = page.getByRole("button", { name: "Jump to terminal or Space" });
     await expect(open).toBeVisible();
     await page.evaluate(() => {
       const ua = navigator.userAgent;
@@ -419,7 +421,7 @@ test("面板 Ctrl+J 重绑不会抢走搜索框的下一项导航 @desktop", asy
     });
     await page.reload();
     await open.click();
-    const palette = page.getByRole("dialog", { name: "命令面板" });
+    const palette = page.getByRole("dialog", { name: "Command palette" });
     const search = palette.getByRole("combobox");
     await expect(search).toBeFocused();
     await search.fill("binding-palette-");

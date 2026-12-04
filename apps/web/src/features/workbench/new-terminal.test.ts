@@ -191,7 +191,7 @@ describe("create-terminal intent", () => {
 describe("新建 worktree", () => {
   const [main, , misc] = terminalTargets(home, spaces);
 
-  test("分支留空时用名字；名字和分支按线上规则粗筛", () => {
+  test("branch defaults to name; validates name and branch against contract rules", () => {
     expect(parseWorktreeDraft({ name: " sigo-23 ", branch: "" })).toEqual({
       newWorktree: { name: "sigo-23", branch: "sigo-23" },
     });
@@ -199,20 +199,21 @@ describe("新建 worktree", () => {
       newWorktree: { name: "sigo-23", branch: "feat/sigo-23" },
     });
     expect(parseWorktreeDraft({ name: "", branch: "x" })).toEqual({
-      problem: "给新 worktree 起个名字。",
+      problem: "Enter a name for the new worktree.",
     });
     for (const name of ["../x", "/abs", "A", "a.b"])
       expect(parseWorktreeDraft({ name, branch: "ok" })).toEqual({
-        problem: "worktree 名字只能用小写字母、数字、- 和 _，最多 32 位。",
+        problem:
+          "Worktree name must use lowercase letters, numbers, -, and _ (up to 32 characters).",
       });
     for (const branch of ["-x", "@{-1}", "a b"])
       expect(parseWorktreeDraft({ name: "ok", branch })).toEqual({
-        problem: "分支名不合法，换一个试试。",
+        problem: "Invalid branch name. Try another one.",
       });
   });
 
-  test("intent 带上 newWorktree；没有仓库的落点不能新建", () => {
-    if (!main || !misc) throw new Error("缺少落点");
+  test("intent includes newWorktree; targets without a repository cannot create one", () => {
+    if (!main || !misc) throw new Error("missing target");
     const newWorktree = { name: "sigo-23", branch: "feat/sigo-23" };
     const base = {
       id: crypto.randomUUID(),
@@ -229,19 +230,23 @@ describe("新建 worktree", () => {
     expect(createTerminalIntent({ ...base, target: misc, newWorktree })).toBeUndefined();
   });
 
-  test("环境错误码对应提示，未知码不给提示", () => {
+  test("maps worktree failure codes to user-facing messages and ignores unknown codes", () => {
     expect(worktreeFailure("worktree_exists")).toBe(
-      "同名的 worktree 目录或分支已经存在，换个名字。",
+      "A worktree directory or branch with that name already exists. Choose another name.",
     );
-    expect(worktreeFailure("invalid_branch")).toBe("分支名不合法，换一个试试。");
+    expect(worktreeFailure("invalid_branch")).toBe("Invalid branch name. Try another one.");
     expect(worktreeFailure("toString")).toBeUndefined();
     expect(worktreeFailure(undefined)).toBeUndefined();
   });
 
-  test("那台电脑不让本设备新建时给出原因，worktree 错误码照旧，未知码不给提示", () => {
-    expect(createFailure("control_denied")).toBe("这台电脑没有让本设备新建终端。");
-    expect(createFailure("approval_pending")).toBe("这台电脑还没批准本设备，批准后再新建。");
-    expect(createFailure("invalid_branch")).toBe("分支名不合法，换一个试试。");
+  test("maps access and worktree failure codes to user-facing messages", () => {
+    expect(createFailure("control_denied")).toBe(
+      "This computer does not allow this device to create terminals.",
+    );
+    expect(createFailure("approval_pending")).toBe(
+      "This computer has not approved this device yet. Approve it before creating terminals.",
+    );
+    expect(createFailure("invalid_branch")).toBe("Invalid branch name. Try another one.");
     expect(createFailure("constructor")).toBeUndefined();
     expect(createFailure(403)).toBeUndefined();
   });

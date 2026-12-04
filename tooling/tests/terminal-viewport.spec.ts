@@ -22,7 +22,9 @@ async function open(local: LocalEnvironment, page: Page) {
   await local.signIn(page);
   await page.goto(local.href);
   await page.getByRole("link", { name: "viewport-probe" }).click();
-  await expect(page.getByRole("region", { name: "终端画面" }).locator("canvas")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Terminal screen" }).locator("canvas"),
+  ).toBeVisible();
 }
 
 test("单一滚动区域连续回看历史，新输出保留阅读位置，回到最新后恢复跟随", async ({ page }) => {
@@ -41,14 +43,14 @@ test("单一滚动区域连续回看历史，新输出保留阅读位置，回�
     await open(local, page);
     await expect.poll(async () => (await localTakes(page)).length).toBe(1);
     // 先完成首次尺寸确认，再注入内容，避免夹具的 resize 重绘清掉确定的历史。
-    await page.getByRole("textbox", { name: "终端输入" }).fill("z");
+    await page.getByRole("textbox", { name: "Terminal input" }).fill("z");
     await expect.poll(screen).toContain("KEYS[7a]");
     core.writeOutput(
       "\x1b[2J\x1b[H" +
         Array.from({ length: 120 }, (_, i) => `HISTORY-${String(i).padStart(3, "0")}`).join("\r\n"),
     );
     await expect.poll(screen).toContain("HISTORY-119");
-    const output = page.getByRole("region", { name: "终端画面" });
+    const output = page.getByRole("region", { name: "Terminal screen" });
     // 不接管也不送输入：本页经数据通道发出的接管数与 PTY 收到的字节都不变。
     const mutations = async () => ({
       takes: (await localTakes(page)).length,
@@ -64,7 +66,7 @@ test("单一滚动区域连续回看历史，新输出保留阅读位置，回�
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.wheel(0, -100_000);
     await expect.poll(screen).toContain("HISTORY-000");
-    await expect(page.getByRole("button", { name: "回到最新", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Jump to latest", exact: true })).toBeVisible();
     const reading = await output.evaluate((element) => element.scrollTop);
     core.writeOutput("\r\nNEW-OUTPUT");
     await expect.poll(() => output.evaluate((element) => element.scrollTop)).toBe(reading);
@@ -75,11 +77,11 @@ test("单一滚动区域连续回看历史，新输出保留阅读位置，回�
         height: element.clientHeight,
       })),
     ).toEqual(dimensions);
-    await page.getByRole("button", { name: "回到最新", exact: true }).click();
+    await page.getByRole("button", { name: "Jump to latest", exact: true }).click();
     await expect.poll(screen).toContain("NEW-OUTPUT");
     core.writeOutput("\r\nFOLLOWING");
     await expect.poll(screen).toContain("FOLLOWING");
-    await expect(page.getByRole("button", { name: "回到最新", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Jump to latest", exact: true })).toHaveCount(0);
     // 模拟合成器已滚到新增历史而页面仍未处理 scroll 的间隙，直接测视口内的画布位置。
     const displacement = await output.evaluate((element) => {
       const content = element.querySelector<HTMLElement>(".terminal-scroll-content")!;
@@ -103,7 +105,7 @@ test("单一滚动区域连续回看历史，新输出保留阅读位置，回�
     await expect.poll(screen).toContain("INLINE-ENHANCED");
     await page.mouse.wheel(0, -100_000);
     await expect.poll(screen).toContain("HISTORY-010");
-    await expect(page.getByRole("button", { name: "回到最新", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Jump to latest", exact: true })).toBeVisible();
     expect(await mutations()).toEqual(before);
     await page.screenshot({ path: join(evidenceDir("SIGO-232"), "web-inline-history.png") });
   } finally {
@@ -127,7 +129,7 @@ test("持有端缩窄列数后，正在读的唯一历史内容仍在首行", as
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     const screen = await captureScreen(page);
     await open(local, page);
-    await page.getByRole("textbox", { name: "终端输入" }).fill("z");
+    await page.getByRole("textbox", { name: "Terminal input" }).fill("z");
     await expect.poll(screen).toContain("KEYS[7a]");
     core.writeOutput(
       "\x1b[2J\x1b[H" +
@@ -137,7 +139,7 @@ test("持有端缩窄列数后，正在读的唯一历史内容仍在首行", as
         ).join("\r\n"),
     );
     await expect.poll(screen).toContain("ROW-099");
-    const output = page.getByRole("region", { name: "终端画面" });
+    const output = page.getByRole("region", { name: "Terminal screen" });
     const firstRow = async () => (await screen()).match(/^ROW-\d{3}/u)?.[0];
     await expect
       .poll(async () => {
@@ -149,7 +151,7 @@ test("持有端缩窄列数后，正在读的唯一历史内容仍在首行", as
       .toMatch(/^ROW-0[2-5]\d$/u);
     const first = await firstRow();
     core.resizeTerminal("t7", 42, 25);
-    await expect(page.getByLabel("42 列 25 行")).toBeVisible();
+    await expect(page.getByLabel("42 columns, 25 rows")).toBeVisible();
     await expect.poll(async () => (await screen()).split("\n")[1]).toMatch(/^x+$/u);
     await expect.poll(firstRow).toBe(first);
   } finally {
@@ -175,9 +177,9 @@ test("查看大画面默认原字号，完整画面固定适配时的比例，�
     await open(local, other);
     const otherPage = other;
     await expect.poll(async () => (await localTakes(otherPage)).length).toBe(1);
-    const fit = page.getByRole("button", { name: "完整画面", exact: true });
+    const fit = page.getByRole("button", { name: "Fit view", exact: true });
     await expect(fit).toBeVisible();
-    const output = page.getByRole("region", { name: "终端画面" });
+    const output = page.getByRole("region", { name: "Terminal screen" });
     const read = () => (core?.monitor ? readProbe(core.monitor) : core!.probe());
     const latest = (await localTakes(other)).at(-1);
     if (!latest) throw new Error("没有接管。");
@@ -227,7 +229,7 @@ test("查看大画面默认原字号，完整画面固定适配时的比例，�
     expect(await pictureWidth()).toBe(fittedWidth);
     await fit.click();
     await expect.poll(pictureWidth).toBeLessThan(fittedWidth);
-    await page.getByRole("button", { name: "原字号", exact: true }).click();
+    await page.getByRole("button", { name: "Actual size", exact: true }).click();
     await expect.poll(pictureWidth).toBe(originalWidth);
     expect(await mutations()).toEqual(requests);
     expect(await read()).toEqual(before);
@@ -236,13 +238,13 @@ test("查看大画面默认原字号，完整画面固定适配时的比例，�
     await page.screenshot({ path: ".scratch/terminal-viewport/fit.png" });
     // 查看端重新接管，真实 PTY 与可见网格都换到本端大小后，字格恢复原字号。
     await fit.click();
-    await expect(page.getByRole("button", { name: "原字号", exact: true })).toBeVisible();
-    await page.getByRole("textbox", { name: "终端输入" }).fill("z");
+    await expect(page.getByRole("button", { name: "Actual size", exact: true })).toBeVisible();
+    await page.getByRole("textbox", { name: "Terminal input" }).fill("z");
     await expect.poll(async () => (await read()).keys).toContain("7a");
     await expect.poll(async () => (await read()).grid[0]).toBeLessThan(grid.cols);
     const [cols, rows] = (await read()).grid;
     await expect(page.locator("[data-slot=pane-grid]")).toHaveText(`${cols}×${rows}`);
-    await expect(page.getByRole("button", { name: "原字号", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Actual size", exact: true })).toHaveCount(0);
     // 网格标签与画面尺寸分别提交（见上方完整适配的说明），以画面按新网格排好为准。
     await expect
       .poll(async () => Math.abs((await pictureWidth()) / cols - originalWidth / grid.cols))
@@ -279,19 +281,19 @@ test("查看者增大窗格字号后可恢复跟随外观，操作者和共享�
     const openWorkspace = async (viewer: Page) => {
       await environment.signIn(viewer);
       await viewer.goto(environment.href);
-      await expect(viewer.getByRole("button", { name: "窗格菜单" })).toBeVisible();
+      await expect(viewer.getByRole("button", { name: "Pane menu" })).toBeVisible();
     };
     await openWorkspace(page);
     other = await browser.newPage({ viewport: { width: 1480, height: 950 } });
     await openWorkspace(other);
-    const output = (viewer: Page) => viewer.getByRole("region", { name: "终端画面" });
+    const output = (viewer: Page) => viewer.getByRole("region", { name: "Terminal screen" });
     const writerViewport = output(other);
-    const writerLatest = other.getByRole("button", { name: "回到最新" });
+    const writerLatest = other.getByRole("button", { name: "Jump to latest" });
     const writerViewState = async () => ({
       top: await writerViewport.evaluate((element) => element.scrollTop),
       reviewing: await writerLatest.isVisible(),
     });
-    const writer = other.getByRole("textbox", { name: "终端输入" });
+    const writer = other.getByRole("textbox", { name: "Terminal input" });
     await writerViewport.press("Enter");
     await expect(writer).toBeFocused();
     await writer.fill("a");
@@ -307,24 +309,24 @@ test("查看者增大窗格字号后可恢复跟随外观，操作者和共享�
     });
     const requestsBefore = await mutations();
     const openFontMenu = async () => {
-      await page.getByRole("button", { name: "窗格菜单" }).click();
-      await page.getByRole("menuitem", { name: "字号", exact: true }).hover();
+      await page.getByRole("button", { name: "Pane menu" }).click();
+      await page.getByRole("menuitem", { name: "Font size", exact: true }).hover();
     };
 
     await expect(output(page)).toHaveAttribute("data-scene-font-size", "14");
     await openFontMenu();
-    await page.getByRole("menuitem", { name: "增大终端字号" }).click();
+    await page.getByRole("menuitem", { name: "Increase terminal font size" }).click();
     await expect(output(page)).toHaveAttribute("data-scene-font-size", "15");
     await expect(output(other)).toHaveAttribute("data-scene-font-size", "14");
     await openFontMenu();
-    await page.getByRole("menuitemradio", { name: "跟随外观（14 px）" }).click();
+    await page.getByRole("menuitemradio", { name: "Follow appearance (14 px)" }).click();
     await expect(output(page)).toHaveAttribute("data-scene-font-size", "14");
-    await page.getByRole("button", { name: "跳转到终端或 Space" }).press("Enter");
-    const palette = page.getByRole("dialog", { name: "命令面板" });
-    await palette.getByRole("combobox").fill("向上翻页");
-    await palette.getByRole("option", { name: /^向上翻页/ }).click();
+    await page.getByRole("button", { name: "Jump to terminal or Space" }).press("Enter");
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await palette.getByRole("combobox").fill("Page up");
+    await palette.getByRole("option", { name: /^Page up/ }).click();
     await expect(palette).toBeHidden();
-    await expect(page.getByRole("button", { name: "回到最新" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Jump to latest" })).toBeVisible();
     await expect.poll(writerViewState).toEqual(writerBefore);
     await output(page).screenshot({ path: testInfo.outputPath("viewer-history.png") });
     expect(await mutations()).toEqual(requestsBefore);
@@ -339,10 +341,10 @@ test("查看者增大窗格字号后可恢复跟随外观，操作者和共享�
     const settingsLocation = new URL(page.url());
     settingsLocation.searchParams.set("settings", "appearance");
     await page.goto(settingsLocation.href);
-    const slider = page.getByRole("slider", { name: "终端字号" });
+    const slider = page.getByRole("slider", { name: "Terminal font size" });
     await slider.press("ArrowRight");
     await expect(slider).toHaveAttribute("aria-valuenow", "15");
-    await page.getByRole("button", { name: "关闭设置" }).click();
+    await page.getByRole("button", { name: "Close settings" }).click();
     await expect(output(page)).toHaveAttribute("data-scene-font-size", "15");
     await expect(output(other)).toHaveAttribute("data-scene-font-size", "14");
   } finally {
@@ -372,23 +374,25 @@ test("备用屏恢复主屏的第一下回看留在查看端，不改变输入�
     const url = new URL(local.href);
     url.searchParams.set("settings", "keyboard");
     await page.goto(url.href);
-    const settings = page.getByRole("dialog", { name: "设置" });
-    await settings.getByRole("searchbox", { name: "搜索动作、按键或作用域" }).fill("向上翻页");
-    await settings.getByRole("button", { name: "编辑向上翻页的快捷键" }).click();
-    const editor = settings.getByRole("region", { name: "编辑向上翻页的快捷键" });
-    const capture = editor.getByRole("button", { name: "录制组合" });
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings
+      .getByRole("searchbox", { name: "Search actions, keys or scope" })
+      .fill("Page up");
+    await settings.getByRole("button", { name: "Edit the Page up shortcut" }).click();
+    const editor = settings.getByRole("region", { name: "Edit the Page up shortcut" });
+    const capture = editor.getByRole("button", { name: "Record combination" });
     await capture.press("Enter");
     await capture.press("Control+Shift+F8");
-    await editor.getByRole("button", { name: "保存绑定" }).click();
-    await settings.getByRole("button", { name: "关闭设置" }).click();
-    const viewport = page.getByRole("region", { name: "终端画面" });
-    const input = page.getByRole("textbox", { name: "终端输入" });
+    await editor.getByRole("button", { name: "Save binding" }).click();
+    await settings.getByRole("button", { name: "Close settings" }).click();
+    const viewport = page.getByRole("region", { name: "Terminal screen" });
+    const input = page.getByRole("textbox", { name: "Terminal input" });
     await viewport.press("Enter");
     await expect(input).toBeFocused();
     other = await browser.newPage({ viewport: { width: 1480, height: 950 } });
     await local.signIn(other);
     await other.goto(local.href);
-    await other.getByRole("region", { name: "终端画面" }).press("Enter");
+    await other.getByRole("region", { name: "Terminal screen" }).press("Enter");
     const historyRange = () =>
       viewport.evaluate((element) => element.scrollHeight - element.clientHeight);
     await expect.poll(historyRange).toBeGreaterThan(1_000);
@@ -444,7 +448,7 @@ test("备用屏恢复主屏的第一下回看留在查看端，不改变输入�
     }
     await expect
       .poll(async () => ({
-        reviewing: await page.getByRole("button", { name: "回到最新" }).isVisible(),
+        reviewing: await page.getByRole("button", { name: "Jump to latest" }).isVisible(),
         control: control.current(),
         requests: await requests(),
         pty: await probe(),

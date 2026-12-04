@@ -92,7 +92,7 @@ test("local browser runs onboarding, switches core, inspects connection log on d
     await expect(coreCard).toContainText("Connected to local herdr-core");
     await expect(coreCard).toContainText("2 cores");
     await expect(welcome.getByRole("listitem", { name: "Sign in" })).toBeVisible();
-    await expect(page.getByRole("contentinfo", { name: "状态栏" })).toHaveCount(0);
+    await expect(page.getByRole("contentinfo", { name: "Status bar" })).toHaveCount(0);
 
     // Switch to beta.
     await coreCard.getByRole("button", { name: "Change" }).click();
@@ -108,11 +108,11 @@ test("local browser runs onboarding, switches core, inspects connection log on d
 
     // Complete onboarding to enter the workbench; reload goes straight to workbench.
     await welcome.getByRole("button", { name: "Not now, use on this computer only" }).click();
-    await expect(page.getByRole("contentinfo", { name: "状态栏" })).toBeVisible({
+    await expect(page.getByRole("contentinfo", { name: "Status bar" })).toBeVisible({
       timeout: 20_000,
     });
     await page.reload();
-    await expect(page.getByRole("contentinfo", { name: "状态栏" })).toBeVisible({
+    await expect(page.getByRole("contentinfo", { name: "Status bar" })).toBeVisible({
       timeout: 20_000,
     });
     await expect(welcome).toHaveCount(0);
@@ -124,7 +124,7 @@ test("local browser runs onboarding, switches core, inspects connection log on d
       new URL(`/computers/${switched.environmentId}/terminals/${beta0!.coreId}/t7`, page.url())
         .href,
     );
-    const output = page.getByRole("region", { name: "终端画面" });
+    const output = page.getByRole("region", { name: "Terminal screen" });
     await expect(output).toBeVisible({ timeout: 20_000 });
     await output.press("Enter");
     await page.keyboard.type("B");
@@ -134,7 +134,7 @@ test("local browser runs onboarding, switches core, inspects connection log on d
 
     // beta 停了：主区顶部横幅「连不上本机 core」，连接日志里有改选与连不上的记录。
     await page.goto(new URL(`/computers/${switched.environmentId}`, page.url()).href);
-    await expect(page.getByRole("contentinfo", { name: "状态栏" })).toBeVisible({
+    await expect(page.getByRole("contentinfo", { name: "Status bar" })).toBeVisible({
       timeout: 20_000,
     });
     await beta.stop();
@@ -157,7 +157,7 @@ test("local browser runs onboarding, switches core, inspects connection log on d
       .getByRole("listitem", { name: "alpha" })
       .getByRole("button", { name: "Use" })
       .click();
-    await expect(page.getByRole("contentinfo", { name: "状态栏" })).toBeVisible({
+    await expect(page.getByRole("contentinfo", { name: "Status bar" })).toBeVisible({
       timeout: 20_000,
     });
     await expect(lost).toHaveCount(0, { timeout: 30_000 });

@@ -43,10 +43,10 @@ test("Desktop pane font menu is keyboard accessible and font shortcuts resize on
     app = desktop;
     await desktop.context().tracing.start({ screenshots: true, snapshots: true });
     const page = await desktop.firstWindow();
-    const viewport = page.getByRole("region", { name: "终端画面" });
-    const trigger = page.getByRole("button", { name: "窗格菜单" });
-    const submenu = page.getByRole("menuitem", { name: "字号", exact: true });
-    const terminal = page.getByRole("textbox", { name: "终端输入" });
+    const viewport = page.getByRole("region", { name: "Terminal screen" });
+    const trigger = page.getByRole("button", { name: "Pane menu" });
+    const submenu = page.getByRole("menuitem", { name: "Font size", exact: true });
+    const terminal = page.getByRole("textbox", { name: "Terminal input" });
     const zoom = () =>
       desktop.evaluate(
         ({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.zoomLevel,
@@ -76,7 +76,9 @@ test("Desktop pane font menu is keyboard accessible and font shortcuts resize on
       await trigger.press("Enter");
       await submenu.focus();
       await page.keyboard.press("ArrowRight");
-      await expect(page.getByRole("menuitemradio", { name: "跟随外观（14 px）" })).toBeFocused();
+      await expect(
+        page.getByRole("menuitemradio", { name: "Follow appearance (14 px)" }),
+      ).toBeFocused();
       for (const name of [10, 11, 12, 13, 14, 15, 16, 17, 18]) {
         await page.keyboard.press("ArrowDown");
         await expect(
@@ -205,7 +207,7 @@ test("Desktop pane font menu is keyboard accessible and font shortcuts resize on
         return observed;
       });
       await switchAndZoom("Tab", [], "+");
-      await expect.poll(() => zoomFocus.jsonValue()).toEqual({ focused: true, label: "窗格菜单" });
+      await expect.poll(() => zoomFocus.jsonValue()).toEqual({ focused: true, label: "Pane menu" });
       await expect.poll(zoom).toBe((outsideZoom ?? 0) + 0.5);
       await expect(viewport).toHaveAttribute("data-scene-font-size", "16");
     });
@@ -267,10 +269,10 @@ test("Desktop enhanced keyboard still scrolls locally on primary screen and send
     const page = await desktop.firstWindow();
     const viewport = page
       .getByRole("region", { name: "history-probe 终端" })
-      .getByRole("region", { name: "终端画面" });
+      .getByRole("region", { name: "Terminal screen" });
     const canvas = viewport.locator("canvas");
     const screen = await captureScreen(page);
-    const latest = page.getByRole("button", { name: "回到最新" });
+    const latest = page.getByRole("button", { name: "Jump to latest" });
     const top = () => viewport.evaluate((element) => element.scrollTop);
     const max = () => viewport.evaluate((element) => element.scrollHeight - element.clientHeight);
     const keys = async () => (await probe()).keys;
@@ -280,7 +282,7 @@ test("Desktop enhanced keyboard still scrolls locally on primary screen and send
     const enhanced = alternate + "e\x1b[5;9~\x1b[5;9:2~\x1b[5;9:3~";
     await expect(canvas).toBeVisible();
     await viewport.press("Enter");
-    await expect(page.getByRole("textbox", { name: "终端输入" })).toBeFocused();
+    await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
     await page.keyboard.press("a");
     await expect.poll(keys).toBe("61");
     const before = await probe();
@@ -311,7 +313,7 @@ test("Desktop enhanced keyboard still scrolls locally on primary screen and send
 
     await test.step("普通功能键原样发送，主屏增强键盘时滚轮和工作台翻页仍可回看", async () => {
       await viewport.press("Enter");
-      await expect(page.getByRole("textbox", { name: "终端输入" })).toBeFocused();
+      await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
       await nativeKey(desktop, "End", ["meta"]);
       await page.keyboard.press("PageUp");
       await page.keyboard.press("Home");
@@ -368,16 +370,20 @@ test("Desktop enhanced keyboard still scrolls locally on primary screen and send
       const url = new URL(page.url());
       url.searchParams.set("settings", "keyboard");
       await page.goto(url.href);
-      const settings = page.getByRole("dialog", { name: "设置" });
-      await settings.getByRole("searchbox", { name: "搜索动作、按键或作用域" }).fill("Settings");
-      await settings.getByRole("button", { name: "编辑Settings的快捷键", exact: true }).click();
-      const editor = settings.getByRole("region", { name: "编辑Settings的快捷键" });
-      await editor.getByLabel("作用域").selectOption("workbench");
-      await editor.getByRole("button", { name: "录制组合" }).press("Enter");
+      const settings = page.getByRole("dialog", { name: "Settings" });
+      await settings
+        .getByRole("searchbox", { name: "Search actions, keys or scope" })
+        .fill("Settings");
+      await settings
+        .getByRole("button", { name: "Edit the Settings shortcut", exact: true })
+        .click();
+      const editor = settings.getByRole("region", { name: "Edit the Settings shortcut" });
+      await editor.getByLabel("Scope").selectOption("workbench");
+      await editor.getByRole("button", { name: "Record combination" }).press("Enter");
       await nativeKey(desktop, "PageUp", ["meta"]);
-      await editor.getByRole("button", { name: "保存绑定" }).click();
+      await editor.getByRole("button", { name: "Save binding" }).click();
       await expect(editor).toBeHidden();
-      await settings.getByRole("button", { name: "关闭设置" }).click();
+      await settings.getByRole("button", { name: "Close settings" }).click();
       await expect(settings).toBeHidden();
       await viewport.focus();
       await expect(viewport).toBeFocused();

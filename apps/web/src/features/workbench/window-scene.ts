@@ -154,7 +154,7 @@ export class WindowSceneHandoff {
     } catch {
       // 解析同步抛出：与异步解析失败同一句提示（下面 then 的拒绝分支）。
       this.#set({ phase: "opening", request });
-      this.fail(request, "没能读取目标布局，请重试。");
+      this.fail(request, "Could not read target layout. Please try again.");
       return accepted;
     }
     if (resolved instanceof Promise) {
@@ -165,7 +165,7 @@ export class WindowSceneHandoff {
           this.#advance({ ...request, target });
           this.#watch(this.#state.request);
         },
-        () => this.fail(request, "没能读取目标布局，请重试。"),
+        () => this.fail(request, "Could not read target layout. Please try again."),
       );
     } else {
       // 能同步解析的目标先试就地呈现：做得到时点击这一帧不发任何交接通知。
@@ -191,7 +191,7 @@ export class WindowSceneHandoff {
       try {
         next = request.intent.revalidate!(current.target, request.signal);
       } catch {
-        this.fail(current, "没能核对目标布局，请重试。");
+        this.fail(current, "Could not verify target layout. Please try again.");
         return;
       }
       if (!sameTarget(current.target, next)) this.#advance({ ...current, target: next });
@@ -267,7 +267,7 @@ export class WindowSceneHandoff {
         this.#set({ phase: "idle" });
         if (target.kind === "terminal") focusTerminalPage(intent.focus);
       },
-      () => this.fail(request, "没能记录工作台地址，请重试。"),
+      () => this.fail(request, "Could not update workbench URL. Please try again."),
     );
   }
 
@@ -374,6 +374,6 @@ export const WindowSceneContext = createContext<WindowSceneHandoff | undefined>(
 export const WindowSceneRole = createContext<"active" | "source" | "hidden">("active");
 export function useWindowScene() {
   const scene = use(WindowSceneContext);
-  if (!scene) throw new Error("工作台窗口缺少场景交接。");
+  if (!scene) throw new Error("Workbench window is missing scene handoff.");
   return scene;
 }

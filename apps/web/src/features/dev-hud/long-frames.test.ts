@@ -45,13 +45,13 @@ describe("主线程长帧", () => {
     ]);
   });
 
-  it("不认识的条目被忽略，没有脚本的长帧记为未归因", () => {
+  it("ignores unknown entries and records scriptless long frames as unattributed", () => {
     const frames = createLongFrames({ supported: true });
     frames.record({ startTime: "x" });
     frames.record({ startTime: 0, duration: 80 });
     expect(frames.summary()).toMatchObject({
       count: 1,
-      top: [{ source: "（未归因）", count: 1, durationMs: 80 }],
+      top: [{ source: "(unattributed)", count: 1, durationMs: 80 }],
     });
     frames.reset();
     expect(frames.summary().count).toBe(0);

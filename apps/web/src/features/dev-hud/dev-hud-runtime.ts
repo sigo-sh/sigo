@@ -17,11 +17,11 @@ import { createLongFrames, observeLongFrames, supportsLongAnimationFrames } from
 export const DEV_HUD_SWITCH_KEY = "sigo:dev-hud";
 
 const HOP_LABELS: readonly (readonly [LatencyHop, string])[] = [
-  ["input", "input 按键→送出"],
-  ["uplink", "uplink 送出→core"],
-  ["core", "core core→回显"],
-  ["round-trip", "round-trip 送出→回显"],
-  ["paint", "paint 回显→画出"],
+  ["input", "input key→send"],
+  ["uplink", "uplink send→core"],
+  ["core", "core core→echo"],
+  ["round-trip", "round-trip send→echo"],
+  ["paint", "paint echo→paint"],
 ];
 
 const disabledTracer = createLatencyTracer({ enabled: false });
@@ -62,34 +62,34 @@ export function startDevHud() {
     observeLongFrames(frames),
     registerDevHudSection({
       id: "latency",
-      title: "按键延迟",
+      title: "Key latency",
       order: 10,
       rows: () => {
         const summary = active.summary();
         const rows: DevHudRow[] = [
           {
-            label: "样本",
-            value: `${summary.count}（p50 / p95 / p99 ms，和差 ${summary.maxSumError.toFixed(3)}）`,
+            label: "Samples",
+            value: `${summary.count} (p50 / p95 / p99 ms, sum err ${summary.maxSumError.toFixed(3)})`,
           },
         ];
         for (const [hop, label] of HOP_LABELS) {
           const distribution = summary.hops[hop];
           if (distribution) rows.push({ label, value: format(distribution) });
         }
-        if (summary.count) rows.push({ label: "总计 按键→画出", value: format(summary.total) });
+        if (summary.count) rows.push({ label: "Total key→paint", value: format(summary.total) });
         return rows;
       },
     }),
     registerDevHudSection({
       id: "long-frames",
-      title: "主线程长帧",
+      title: "Main thread long frames",
       order: 20,
       rows: () => {
         const summary = frames.summary(3);
         return [
           {
-            label: summary.supported ? "LoAF" : "rAF 间隔 > 50ms",
-            value: `${summary.count} 帧，${Math.round(summary.totalMs)}ms（阻塞 ${Math.round(summary.blockingMs)}ms）`,
+            label: summary.supported ? "LoAF" : "rAF gap > 50ms",
+            value: `${summary.count} ${summary.count === 1 ? "frame" : "frames"}, ${Math.round(summary.totalMs)}ms (blocking ${Math.round(summary.blockingMs)}ms)`,
           },
           ...summary.top.map(({ source, count, durationMs }) => ({
             label: source,

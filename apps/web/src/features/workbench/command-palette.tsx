@@ -100,19 +100,19 @@ function PaletteActionItem({
         </span>
         <span className="text-caption text-fg-muted">
           {action.scope} · {action.target} ·{" "}
-          {action.unavailable ? `不可用 · ${action.unavailable}` : action.condition}
+          {action.unavailable ? `Unavailable · ${action.unavailable}` : action.condition}
           {action.unavailable && action.unavailable !== action.condition
             ? ` · ${action.condition}`
             : ""}
-          {action.local && !action.unavailable ? " · 在终端区执行" : ""}
+          {action.local && !action.unavailable ? " · Runs in terminal" : ""}
         </span>
       </span>
       <CommandShortcut className="flex max-w-44 flex-wrap justify-end gap-x-2 whitespace-normal">
         {action.bindings.length > 0
           ? action.bindings.map((binding, index) => (
-              <span key={binding}>{index > 0 ? `别名 ${binding}` : binding}</span>
+              <span key={binding}>{index > 0 ? `Alias ${binding}` : binding}</span>
             ))
-          : "未绑定"}
+          : "Unbound"}
         {action.mode && <span>{action.mode}</span>}
       </CommandShortcut>
     </CommandItem>
@@ -233,8 +233,8 @@ export function CommandPalette({
       target: JSON.stringify([spaceHome.directory.environmentId, spaceHome.coreId]),
     }),
     ...(spaceHome
-      ? { targetLabel: spaceHome.directory.name || "这台电脑" }
-      : { unavailableReason: "没有可用的 core" }),
+      ? { targetLabel: spaceHome.directory.name || "This computer" }
+      : { unavailableReason: "No available core" }),
   });
   const actions = useActionPresentation();
   const terminalRows = filterPaletteRows(terminals, query);
@@ -386,12 +386,12 @@ export function CommandPalette({
           className="gap-0 overflow-hidden p-0"
         >
           <DialogHeader className="sr-only">
-            <DialogTitle>命令面板</DialogTitle>
-            <DialogDescription>搜索终端、Space 或命令</DialogDescription>
+            <DialogTitle>Command palette</DialogTitle>
+            <DialogDescription>Search terminals, Spaces, or commands</DialogDescription>
           </DialogHeader>
           <Command
             shouldFilter={false}
-            label="命令面板"
+            label="Command palette"
             value={selected}
             onValueChange={setSelected}
             onKeyDown={splitSelected}
@@ -403,8 +403,8 @@ export function CommandPalette({
             <CommandInput
               value={query}
               onValueChange={setQuery}
-              placeholder="搜索终端、Space 或命令"
-              aria-label="搜索终端、Space 或命令"
+              placeholder="Search terminals, Spaces, or commands"
+              aria-label="Search terminals, Spaces, or commands"
               autoFocus
               trailing={
                 <span
@@ -416,9 +416,9 @@ export function CommandPalette({
               }
             />
             <CommandList>
-              <CommandEmpty>没有找到结果</CommandEmpty>
+              <CommandEmpty>No results found</CommandEmpty>
               {terminalRows.length > 0 && (
-                <CommandGroup heading="终端">
+                <CommandGroup heading="Terminals">
                   {terminalRows.map((row) => (
                     <CommandItem
                       key={row.id}
@@ -441,7 +441,7 @@ export function CommandPalette({
                 </CommandGroup>
               )}
               {spaceRows.length > 0 && (
-                <CommandGroup heading="Space">
+                <CommandGroup heading="Spaces">
                   {spaceRows.map((row) => (
                     <CommandItem
                       key={row.id}
@@ -463,7 +463,7 @@ export function CommandPalette({
                 </CommandGroup>
               )}
               {actionRows.length > 0 && (
-                <CommandGroup heading="命令">
+                <CommandGroup heading="Commands">
                   {actionRows.map((row) => (
                     <PaletteActionItem
                       key={row.id}
@@ -476,9 +476,9 @@ export function CommandPalette({
               )}
             </CommandList>
             <div className="flex h-9 items-center gap-4 border-t border-line-hair px-4 text-caption text-fg-subtle">
-              <span>↑↓ 选择</span>
-              <span>↵ 打开</span>
-              {splitBeside && <span>{isApple ? "⌘↵" : "Ctrl+↵"} 在右侧窗格打开</span>}
+              <span>↑↓ Select</span>
+              <span>↵ Open</span>
+              {splitBeside && <span>{isApple ? "⌘↵" : "Ctrl+↵"} Open in right pane</span>}
               <span className="flex-1" />
               <Button
                 type="button"
@@ -489,9 +489,9 @@ export function CommandPalette({
                 }}
                 onClick={() => chooseShortcut("keyboard-settings")}
               >
-                快捷键设置
+                Keyboard shortcuts
               </Button>
-              <span>esc 关闭</span>
+              <span>esc Close</span>
             </div>
           </Command>
         </DialogContent>

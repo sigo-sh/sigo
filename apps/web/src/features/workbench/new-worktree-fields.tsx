@@ -19,40 +19,40 @@ export function NewWorktreeFields({
 }) {
   const ids = { name: useId(), branch: useId() };
   if (!target?.worktree) return null;
-  const from = `${target.worktreeName ?? ""}${target.branch ? `（${target.branch}）` : ""}`;
+  const from = `${target.worktreeName ?? ""}${target.branch ? ` (${target.branch})` : ""}`;
 
   if (!draft)
     return (
       <span className="text-body-sm text-fg-subtle">
-        或{" "}
+        or{" "}
         <button
           type="button"
           className="cursor-pointer text-accent underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
           onClick={() => onDraft({ name: "", branch: "" })}
         >
-          新建 worktree
+          New worktree
         </button>
-        ，给这个任务单独一个分支
+        , giving this task its own branch
       </span>
     );
 
   return (
     <div
       role="group"
-      aria-label="新建 worktree"
+      aria-label="New worktree"
       className="flex flex-col gap-2 rounded-card border border-line-input bg-surface-card p-2.5"
     >
       <div className="grid grid-cols-2 gap-2">
         <div className="flex min-w-0 flex-col gap-1">
           <Label htmlFor={ids.name} className="text-label text-fg-subtle">
-            worktree 名字
+            Worktree name
           </Label>
           <Input
             id={ids.name}
             value={draft.name}
             autoFocus
             maxLength={32}
-            placeholder="例如：sigo-23"
+            placeholder="e.g. sigo-23"
             spellCheck={false}
             autoComplete="off"
             className="font-mono"
@@ -61,13 +61,13 @@ export function NewWorktreeFields({
         </div>
         <div className="flex min-w-0 flex-col gap-1">
           <Label htmlFor={ids.branch} className="text-label text-fg-subtle">
-            分支
+            Branch
           </Label>
           <Input
             id={ids.branch}
             value={draft.branch}
             maxLength={255}
-            placeholder={draft.name.trim() || "留空时同名字"}
+            placeholder={draft.name.trim() || "Same as name if blank"}
             spellCheck={false}
             autoComplete="off"
             className="font-mono"
@@ -77,10 +77,10 @@ export function NewWorktreeFields({
       </div>
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-label text-fg-subtle">
-          从 {from} 的 HEAD 新建，放在仓库旁的 .worktrees 目录
+          Creates from HEAD of {from} in the sibling .worktrees directory
         </span>
         <Button type="button" variant="ghost" size="small" onClick={() => onDraft(undefined)}>
-          不新建
+          Don&apos;t create
         </Button>
       </div>
     </div>

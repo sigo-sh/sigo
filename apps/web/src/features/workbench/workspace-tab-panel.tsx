@@ -93,7 +93,7 @@ export class PaneActions implements PaneActionHandlers {
 }
 
 /** agent 终端的「对话」置灰原因：对话记录读取（ADR-0012 数据层）还没接上。 */
-const CHAT_NOT_CONNECTED_REASON = "还读不到这个 agent 的对话记录";
+const CHAT_NOT_CONNECTED_REASON = "Chat history is not available for this agent yet";
 
 export interface TabPanelProps {
   environmentId: string;
@@ -311,7 +311,7 @@ function WorkspacePane({
   const { entry: reported, attention } = usePaneInbox(reference);
   // 已上报的终端用 Inbox 里的前台 cwd（跟着 cd 变）；普通终端退回目录里的 cwd。
   const worktree = worktreeNameAt(repository, reported?.cwd ?? entry?.cwd);
-  const title = node.title || reported?.title || entry?.name || entry?.title || address || "窗格";
+  const title = node.title || reported?.title || entry?.name || entry?.title || address || "Pane";
   const menu: PaneMenuProps = {
     expanded,
     zoomDisabled,
@@ -327,7 +327,9 @@ function WorkspacePane({
       view: {
         current: "terminal",
         chatAvailable: false,
-        reason: reported?.agent ? CHAT_NOT_CONNECTED_REASON : "普通终端没有对话记录",
+        reason: reported?.agent
+          ? CHAT_NOT_CONNECTED_REASON
+          : "Regular terminals have no chat history",
         onView: () => undefined,
       },
     }),
@@ -408,7 +410,10 @@ function WorkspacePane({
       recovered={(machineTarget?.recoveries ?? 0) > 0}
     />
   ) : (
-    frame(undefined, <p role="status">{address ? `终端已不可用（${address}）` : "窗格没有内容"}</p>)
+    frame(
+      undefined,
+      <p role="status">{address ? `Terminal unavailable (${address})` : "Empty pane"}</p>,
+    )
   );
 }
 

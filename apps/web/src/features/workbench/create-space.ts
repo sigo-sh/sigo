@@ -25,12 +25,18 @@ export async function spaceCreationFailure(
     try {
       const body: unknown = await error.response.clone().json();
       if (deniedCreation.safeParse(body).success)
-        return { message: "没有创建 Space：这台电脑没有允许创建终端。", uncertain: false };
+        return {
+          message: "Space was not created: this computer does not allow creating terminals.",
+          uncertain: false,
+        };
     } catch {
-      // 响应不可读取时无法确认是否是启动前的拒绝。
+      // Cannot confirm pre-launch rejection if the response body is unreadable.
     }
   }
-  return { message: "无法确认是否已创建 Space，请先检查侧栏。", uncertain: true };
+  return {
+    message: "Could not confirm whether the Space was created. Check the sidebar first.",
+    uncertain: true,
+  };
 }
 
 // 一步新建 Space（SIGO-197，MainCards 画板 F2/F3）：侧栏组头 `+` 和 ⌘K「新建 Space」不再先问名字，

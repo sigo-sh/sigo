@@ -10,20 +10,20 @@ import type { ReconnectSnapshot } from "./core-link.ts";
 // 2. RemoteCoreLostBanner：经中继 Web 下明确标出「远端电脑上的宿主 core 失联」（中继与 Companion 仍连通）。
 
 function formatTime(at: number) {
-  return new Date(at).toLocaleTimeString("zh-CN", { hour12: false });
+  return new Date(at).toLocaleTimeString("en-US", { hour12: false });
 }
 
 function countdownText(retries: number, nextRetryAt: number | null, now: number): string {
-  if (nextRetryAt === null) return "正在重连…";
+  if (nextRetryAt === null) return "Reconnecting…";
   const seconds = Math.max(0, Math.ceil((nextRetryAt - now) / 1000));
-  if (retries <= 0) return `${seconds} 秒后重试`;
-  return `已重试 ${retries} 次，下次 ${seconds} 秒后`;
+  if (retries <= 0) return `Retrying in ${seconds}s`;
+  return `Retried ${retries} ${retries === 1 ? "time" : "times"}, next in ${seconds}s`;
 }
 
 function coreRetryText({ retries, secondsLeft }: ReconnectSnapshot): string {
-  if (secondsLeft === undefined) return "正在重连…";
-  if (retries <= 0) return `${secondsLeft} 秒后重连`;
-  return `已重试 ${retries} 次，下次 ${secondsLeft} 秒后`;
+  if (secondsLeft === undefined) return "Reconnecting…";
+  if (retries <= 0) return `Reconnecting in ${secondsLeft}s`;
+  return `Retried ${retries} ${retries === 1 ? "time" : "times"}, next in ${secondsLeft}s`;
 }
 
 export function TransportLostBanner({
@@ -52,14 +52,14 @@ export function TransportLostBanner({
 
   const title =
     transport === "companion_unavailable"
-      ? "Companion 连接中断"
-      : `${computerName || "这台电脑"}的环境传输已中断`;
+      ? "Companion connection lost"
+      : `Connection to ${computerName || "this computer"} lost`;
   const detail =
     transport === "companion_unavailable"
       ? desktop
-        ? "已打开的终端暂停输入，Companion 恢复后自动重连并同步目录与布局。"
-        : "正在等待本机 Companion 恢复，恢复后自动重新同步目录。"
-      : "中继或目标电脑的 Companion 暂时不可达，恢复后自动重连。";
+        ? "Input is paused for open terminals. Sigo will reconnect and resync the directory and layout automatically once Companion is back."
+        : "Waiting for local Companion to return. The directory will resync automatically once it is back."
+      : "The relay or the target computer's Companion is temporarily unreachable. Sigo will reconnect automatically once it is back.";
 
   return (
     <section
@@ -80,7 +80,7 @@ export function TransportLostBanner({
         </span>
       </span>
       <Button type="button" size="small" variant="outline" disabled={retrying} onClick={onRetry}>
-        立即重试
+        Retry now
       </Button>
     </section>
   );
@@ -104,7 +104,7 @@ export function RemoteCoreLostBanner({
   const state = coreStatus?.state ?? "unreachable";
   return (
     <section
-      aria-label="远端电脑的 core 失联"
+      aria-label="Remote computer core unreachable"
       data-slot="remote-core-lost-banner"
       data-scope="local_core"
       data-state={state}
@@ -113,18 +113,18 @@ export function RemoteCoreLostBanner({
       <AlertTriangle aria-hidden="true" className="size-4.5 flex-none text-status-attention" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span role="alert" className="flex flex-col gap-0.5">
-          <span className="font-semibold">{computerName} 上的 core 失联</span>
+          <span className="font-semibold">Core unreachable on {computerName}</span>
           <span className="text-body-sm text-fg-muted">
-            中继与 Companion 连接正常，正在等待这台电脑上的 herdr-core 恢复。
+            Relay and Companion are connected; waiting for herdr-core on this computer to recover.
           </span>
         </span>
         <span className="text-body-sm text-fg-muted">
           {coreRetryText(reconnect)}
-          {lastFrameAt ? `。最后画面留于 ${formatTime(lastFrameAt)}。` : "。"}
+          {lastFrameAt ? `. Last frame at ${formatTime(lastFrameAt)}.` : "."}
         </span>
       </span>
       <Button type="button" size="small" variant="primary" disabled={retrying} onClick={onRetry}>
-        立即重试
+        Retry now
       </Button>
     </section>
   );

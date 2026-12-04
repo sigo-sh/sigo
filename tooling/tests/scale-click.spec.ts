@@ -306,8 +306,8 @@ async function regions(page: Page) {
       return rect && { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
     };
     return {
-      side: box(document.querySelector('[aria-label="侧栏"]')),
-      tabbar: box(document.querySelector('[aria-label="标签栏"]')),
+      side: box(document.querySelector('[aria-label="Sidebar"]')),
+      tabbar: box(document.querySelector('[aria-label="Tab bar"]')),
       stage: box(document.querySelector(".workspace-stage")),
     };
   });
@@ -510,7 +510,7 @@ test("真实规模（63 个常挂终端）：Inbox / Space / Tab / 命令面板�
     const sampler = cdpSampler(page);
     const readings: Reading[] = [];
     const tabOf = (index: number) =>
-      page.getByRole("region", { name: "标签栏" }).getByRole("tab").nth(index);
+      page.getByRole("region", { name: "Tab bar" }).getByRole("tab").nth(index);
 
     // 1) 分屏标签首次显示：每个窗格接管 + RESIZE，PTY 回报新尺寸的耗时（按挂载排队，不串行累加）。
     for (const space of scale.spaces.slice(3)) {
@@ -553,7 +553,7 @@ test("真实规模（63 个常挂终端）：Inbox / Space / Tab / 命令面板�
     for (const name of SPACES.slice(0, 2)) {
       await spaceRow(name).click();
       await page.waitForTimeout(500);
-      const count = await page.getByRole("region", { name: "标签栏" }).getByRole("tab").count();
+      const count = await page.getByRole("region", { name: "Tab bar" }).getByRole("tab").count();
       for (let index = count - 1; index >= 0; index--)
         readings.push(await click(page, sampler, "tab", `${name}#${index}`, tabOf(index)));
     }
@@ -584,11 +584,11 @@ test("真实规模（63 个常挂终端）：Inbox / Space / Tab / 命令面板�
     // 4) 命令面板选别的 Space 里的终端。
     for (const query of ["p-20", "log-5", "p-33", "p-9"]) {
       await page
-        .getByRole("complementary", { name: "侧栏" })
-        .getByRole("button", { name: "跳转到终端或 Space" })
+        .getByRole("complementary", { name: "Sidebar" })
+        .getByRole("button", { name: "Jump to terminal or Space" })
         .click();
-      const palette = page.getByRole("dialog", { name: "命令面板" });
-      const input = palette.getByPlaceholder("搜索终端、Space 或命令");
+      const palette = page.getByRole("dialog", { name: "Command palette" });
+      const input = palette.getByPlaceholder("Search terminals, Spaces, or commands");
       await input.fill(query);
       await page.waitForTimeout(400);
       const option = palette.getByRole("option", { name: new RegExp(`^${query}`) }).first();

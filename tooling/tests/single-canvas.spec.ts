@@ -184,7 +184,7 @@ async function paneGrid(page: Page, name: string) {
     .locator('[data-slot="pane-grid"]')
     .first()
     .getAttribute("aria-label");
-  const [, cols, rows] = /^(\d+) 列 (\d+) 行$/.exec(label ?? "") ?? [];
+  const [, cols, rows] = /^(\d+) columns, (\d+) rows$/.exec(label ?? "") ?? [];
   return cols && rows ? [Number(cols), Number(rows)] : undefined;
 }
 
@@ -236,7 +236,7 @@ async function cellSize(page: Page, address: string) {
       ?.closest('[data-slot="pane-card"]')
       ?.querySelector('[data-slot="pane-grid"]')
       ?.getAttribute("aria-label");
-    const [, cols, rows] = /^(\d+) 列 (\d+) 行$/.exec(label ?? "") ?? [];
+    const [, cols, rows] = /^(\d+) columns, (\d+) rows$/.exec(label ?? "") ?? [];
     if (!marker || !cols || !rows) return undefined;
     const box = marker.getBoundingClientRect();
     return { width: box.width / Number(cols), height: box.height / Number(rows) };
@@ -428,7 +428,7 @@ for (const backend of BACKENDS) {
       await page.screenshot({ path: join(evidence, `single-canvas-${variant}.png`) });
 
       // 先切到另一个标签看一眼（本设备按窗格尺寸接管 t10），再切回来：t10 成了后台标签里本设备持有的终端。
-      const tabs = page.getByRole("region", { name: "标签栏" });
+      const tabs = page.getByRole("region", { name: "Tab bar" });
       await tabs.getByRole("tab", { name: "后台" }).click();
       await expect(tabs.getByRole("tab", { name: "后台" })).toHaveAttribute(
         "aria-selected",
@@ -456,7 +456,7 @@ for (const backend of BACKENDS) {
 
       // 拖动左右分屏的分隔线：每一步 DOM 卡片与画布同帧挪。
       let divider: Box | undefined;
-      for (const handle of await page.getByRole("separator", { name: "调整窗格大小" }).all()) {
+      for (const handle of await page.getByRole("separator", { name: "Resize pane" }).all()) {
         const box = await handle.boundingBox();
         if (box && box.height > box.width && box.height > 50) divider = box;
       }
@@ -504,10 +504,10 @@ for (const backend of BACKENDS) {
       const backgroundAfter = (await probeBackground()).grid;
 
       // 向右拆分聚焦的窗格（新建终端）：已有窗格让位与 DOM 同帧。
-      await page.getByRole("region", { name: "终端画面" }).first().click();
+      await page.getByRole("region", { name: "Terminal screen" }).first().click();
       readings.split = inspectFrames(
         await sample(page, async () => {
-          await page.getByRole("button", { name: "向右拆分" }).click();
+          await page.getByRole("button", { name: "Split right" }).click();
           await expect(page.locator('[data-slot="pane-card"]:visible')).toHaveCount(4);
           // 拆分让被拆的窗格换了父节点、重挂渲染器：等三个色标都回到画布上再收帧。
           await expect

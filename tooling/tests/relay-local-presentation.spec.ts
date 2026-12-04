@@ -148,11 +148,11 @@ function startShell(coreRoot: string, socket: string, script?: { name: string; c
 const spaceRow = (page: Page, name: string) =>
   page.locator('[data-slot="sidebar-spaces"] [data-slot="space-row"]').filter({ hasText: name });
 const tabOf = (page: Page, name: string) =>
-  page.getByRole("region", { name: "标签栏" }).getByRole("tab", { name });
+  page.getByRole("region", { name: "Tab bar" }).getByRole("tab", { name });
 
 async function sidebarRight(page: Page) {
   // 撤权后工作台可能整页换成提示、没有侧栏：不等它出现（boundingBox 会一直等）。
-  const sidebar = page.getByRole("complementary", { name: "侧栏" });
+  const sidebar = page.getByRole("complementary", { name: "Sidebar" });
   const box = (await sidebar.count()) ? await sidebar.boundingBox({ timeout: 5000 }) : null;
   return Math.ceil((box?.x ?? 0) + (box?.width ?? 0)) + 2;
 }

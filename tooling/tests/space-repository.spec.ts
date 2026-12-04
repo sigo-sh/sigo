@@ -136,7 +136,7 @@ test("Space 行显示所在检出的分支和 ↓N，切分支、cwd 变化后�
     local = await startLocalEnvironment({ root, coreSocket: socket, env });
     await local.signIn(page);
     await page.goto(local.href);
-    const sidebar = page.getByRole("complementary", { name: "侧栏" });
+    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
     const evidence = evidenceDir("SIGO-107");
 
     // 仓库 Space：所在检出的分支、落后 2；磁盘上的工作树没有 Space，侧栏只有这两个 Space。
@@ -145,7 +145,10 @@ test("Space 行显示所在检出的分支和 ↓N，切分支、cwd 变化后�
       timeout: 20_000,
     });
     await expect(sigo.locator('[data-slot="space-behind"]')).toHaveText("↓2");
-    await expect(sigo.locator('[data-slot="space-behind"]')).toHaveAttribute("title", "落后远端");
+    await expect(sigo.locator('[data-slot="space-behind"]')).toHaveAttribute(
+      "title",
+      "Behind remote",
+    );
     await expect(sidebar.locator('[data-slot="space-row"]')).toHaveCount(3);
     await expect(sidebar.locator('[data-slot="worktree-row"]')).toHaveCount(0);
     // 空名称 Space 先用首终端所在目录命名。

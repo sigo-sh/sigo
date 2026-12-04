@@ -102,11 +102,11 @@ test("本机工作台：目录响应超过 3 秒时保留窗格并标待同步�
 
     // 等待超过 3 秒的单次目录 RPC 超时后，界面显示「待同步」，但无全局 core 失联横幅、窗格不调暗。
     const freshness = page.locator('[data-slot="directory-freshness"]');
-    await expect(freshness).toContainText("待同步", { timeout: 15_000 });
+    await expect(freshness).toContainText("Syncing", { timeout: 15_000 });
     await expect(page.locator('[data-slot="status-directory-freshness"]')).toContainText(
-      "目录待同步",
+      "Directory syncing",
     );
-    await expect(page.getByRole("region", { name: "连不上本机 core" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Can't reach local core" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "慢目录测试" })).toBeVisible();
     await expect(page.getByRole("tab", { name: "主标签" })).toBeVisible();
     await expect(pane).toHaveCount(1);
@@ -129,14 +129,14 @@ test("本机工作台：目录响应超过 3 秒时保留窗格并标待同步�
     expect(afterInput.pid).toBe(beforeProbe.pid);
     expect(countOccurrences(afterInput.keys, hex(token))).toBe(1);
     await expect(output).toContainText(hex(token), { timeout: 10_000 });
-    await expect(page.getByRole("region", { name: "连不上本机 core" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Can't reach local core" })).toHaveCount(0);
 
     // 放行迟到的 terminal.list 回复（应在协议层被安全丢弃），随后显式补读成功并清除待同步。
     held.release();
     expect((await owner("/api/terminals", { refresh: true })).status).toBe(200);
     await expect(freshness).toHaveCount(0, { timeout: 15_000 });
     await expect(page.locator('[data-slot="status-directory-freshness"]')).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "连不上本机 core" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Can't reach local core" })).toHaveCount(0);
   } finally {
     await cleanUp(
       () => env?.dispose(),
@@ -187,8 +187,8 @@ test("桌面工作台：目录读取超时期间保住真实隔离 core 终端�
     await held.firstHeld;
 
     const freshness = page.locator('[data-slot="directory-freshness"]');
-    await expect(freshness).toContainText("待同步", { timeout: 15_000 });
-    await expect(page.getByRole("region", { name: "连不上本机 core" })).toHaveCount(0);
+    await expect(freshness).toContainText("Syncing", { timeout: 15_000 });
+    await expect(page.getByRole("region", { name: "Can't reach local core" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "慢目录测试" })).toBeVisible();
     await expect(page.getByRole("tab", { name: "主标签" })).toBeVisible();
     expect(await opacity(page, ".workspace-tree")).toBe("1");
@@ -214,7 +214,7 @@ test("桌面工作台：目录读取超时期间保住真实隔离 core 终端�
     held.release();
     expect(proxy.closeEventStreams()).toBeGreaterThanOrEqual(1);
     await expect(freshness).toHaveCount(0, { timeout: 15_000 });
-    await expect(page.getByRole("region", { name: "连不上本机 core" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Can't reach local core" })).toHaveCount(0);
     await page.screenshot({ path: join(shots, "desktop-slow-directory-recovered.png") });
   } finally {
     await cleanUp(

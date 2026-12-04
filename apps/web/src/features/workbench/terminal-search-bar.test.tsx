@@ -19,10 +19,10 @@ function searchProps() {
   };
 }
 
-test("换端口暂时不可用时，搜索草稿和焦点留在栏内", () => {
+test("preserves search draft and focus when search becomes temporarily unavailable", () => {
   const props = searchProps();
   const { rerender } = render(<TerminalSearchBar {...props} />);
-  const input = screen.getByRole("searchbox", { name: "查找终端内容" });
+  const input = screen.getByRole("searchbox", { name: "Find terminal content" });
   expect(input).toHaveFocus();
   rerender(<TerminalSearchBar {...props} available={false} />);
   expect(input).toHaveAttribute("readonly");
@@ -33,26 +33,28 @@ test("换端口暂时不可用时，搜索草稿和焦点留在栏内", () => {
   expect(input).toHaveFocus();
 });
 
-test("基础 Host 如实显示截断，分页 Host 显示已加载页和重试入口", () => {
+test("reports truncated results for basic hosts and loaded pages with retry for paged hosts", () => {
   const props = searchProps();
   const result = { query: "Err", index: 0, total: 1004, range: { start: 0, end: 1000 } };
   const { rerender } = render(
     <TerminalSearchBar {...props} result={{ ...result, status: "ready" }} />,
   );
   const status = screen.getByRole("status");
-  expect(status).toHaveTextContent("第 1 项，可遍历 1000 项，共 1004 项，结果已截断。");
+  expect(status).toHaveTextContent(
+    "Item 1, can step through 1000 of 1004 items; results truncated.",
+  );
   rerender(<TerminalSearchBar {...props} result={{ ...result, status: "ready", paged: true }} />);
-  expect(status).toHaveTextContent("第 1 项，共 1004 项，当前页已加载 1000 项。");
+  expect(status).toHaveTextContent("Item 1 of 1004; 1000 items loaded on the current page.");
   rerender(
     <TerminalSearchBar
       {...props}
       result={{ ...result, status: "page-error", paged: true, targetIndex: 1003 }}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "重试加载匹配" }));
+  fireEvent.click(screen.getByRole("button", { name: "Retry loading matches" }));
   expect(props.retryPage).toHaveBeenCalledOnce();
   rerender(<TerminalSearchBar {...props} result={{ ...result, status: "error", index: null }} />);
-  fireEvent.click(screen.getByRole("button", { name: "重试搜索" }));
+  fireEvent.click(screen.getByRole("button", { name: "Retry search" }));
   expect(props.search).toHaveBeenCalledWith("Err");
   expect(screen.getByRole("searchbox")).toHaveFocus();
 });

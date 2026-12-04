@@ -30,8 +30,8 @@ for (const enhanced of [false, true]) {
       app = await launchDesktop(root, undefined, { env: { HC_SOCKET: core.socketPath } });
       const page = await app.firstWindow();
       await page.getByRole("link", { name: "paste-key-probe", exact: true }).click();
-      const output = page.getByRole("region", { name: "终端画面" });
-      const input = page.getByRole("textbox", { name: "终端输入" });
+      const output = page.getByRole("region", { name: "Terminal screen" });
+      const input = page.getByRole("textbox", { name: "Terminal input" });
       await output.focus();
       const before = await probe();
       await nativeKey(app, "V", ["control"]);
@@ -57,7 +57,7 @@ for (const enhanced of [false, true]) {
       expect(after.pid).toBe(before.pid);
       // 组字期间页面不接 Ctrl+V，按键走浏览器默认动作。Linux 上 Ctrl+V 也是系统粘贴键：
       // 终端拒收这次粘贴并在终端上方提示，提示条占位会让 PTY 少几行；macOS 的 Ctrl+V 不是粘贴，画面不变。
-      const composingPaste = page.getByText("请先结束输入法组字。");
+      const composingPaste = page.getByText("Finish IME composition first.");
       if (process.platform === "linux") await expect(composingPaste).toBeVisible();
       else {
         await expect(composingPaste).toHaveCount(0);
@@ -108,10 +108,10 @@ test("Does not pass through Ctrl+V when directory is local but host attached via
     // 侧栏里的这个名称只由第二个 socket 发布，实际按键却到第一个 socket。
     await page.getByRole("link", { name: target, exact: true }).click();
     await expect(page).toHaveURL(/\/terminals\/direct-paste-probe\/t7/);
-    const output = page.getByRole("region", { name: "终端画面" });
+    const output = page.getByRole("region", { name: "Terminal screen" });
     await output.focus();
     await nativeKey(app, "Enter");
-    await expect(page.getByRole("textbox", { name: "终端输入" })).toBeFocused();
+    await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
     await nativeKey(app, "X");
     await expect.poll(async () => (await probe()).keys).toBe("78");
     await nativeKey(app, "V", ["control"]);

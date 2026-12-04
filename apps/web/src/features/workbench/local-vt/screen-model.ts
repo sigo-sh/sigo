@@ -88,7 +88,7 @@ export class ScreenModel implements ExternalTerminalModel {
   ) {
     this.#reader = new ScreenReader(buffer);
     this.#history = new HistoryCache({
-      fetch: fetchHistory ?? (() => Promise.reject(new Error("没有历史来源"))),
+      fetch: fetchHistory ?? (() => Promise.reject(new Error("No history source available"))),
       arrived: () => {
         this.#unreported = true;
         this.#full = true;

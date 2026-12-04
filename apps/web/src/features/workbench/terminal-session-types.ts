@@ -72,7 +72,7 @@ export interface TerminalChrome {
 /** 环境既没有 WebGPU 也没有 WebGL2：终端画不出来。 */
 export class TerminalRendererUnavailable extends Error {
   constructor() {
-    super("终端渲染器不可用：这个浏览器既没有 WebGPU 也没有 WebGL2");
+    super("Terminal renderer unavailable: this browser supports neither WebGPU nor WebGL2");
     this.name = "TerminalRendererUnavailable";
   }
 }
@@ -80,7 +80,9 @@ export class TerminalRendererUnavailable extends Error {
 /** 页面没有跨源隔离（拿不到 SharedArrayBuffer）：本地终端引擎跑不起来（ADR-0028）。 */
 export class TerminalPresentationUnavailable extends Error {
   constructor() {
-    super("终端无法显示：这个页面没有跨源隔离，浏览器不提供 SharedArrayBuffer");
+    super(
+      "Cannot display terminal: this page is not cross-origin isolated and does not provide SharedArrayBuffer",
+    );
     this.name = "TerminalPresentationUnavailable";
   }
 }

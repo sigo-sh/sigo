@@ -11,21 +11,21 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("开发悬浮面板", () => {
-  it("开关没打开时不渲染，追踪也不分配 ID", () => {
+describe("Dev HUD", () => {
+  it("does not render or allocate trace IDs when disabled", () => {
     startDevHud();
     render(<DevHud />);
-    expect(screen.queryByRole("complementary", { name: "开发面板" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Dev HUD" })).toBeNull();
     expect(latencyTracer().begin({}, 0)).toBeUndefined();
   });
 
-  it("只认开关值 1，别的值都按关闭处理", () => {
+  it("enables only when switch value is 1", () => {
     localStorage.setItem("sigo:dev-hud", "true");
     startDevHud();
     expect(latencyTracer().enabled).toBe(false);
   });
 
-  it("打开后显示按键逐跳分布，后来注册的分区按顺序追加，注销后消失", async () => {
+  it("shows per-hop key latency distribution and respects section order and unregister", async () => {
     vi.useFakeTimers();
     localStorage.setItem("sigo:dev-hud", "1");
     startDevHud();
@@ -41,17 +41,17 @@ describe("开发悬浮面板", () => {
       id: "host",
       title: "Host",
       order: 0,
-      rows: () => [{ label: "版本", value: "0.1.0 · ghostty abc123" }],
+      rows: () => [{ label: "Version", value: "0.1.0 · ghostty abc123" }],
     });
     await act(() => vi.advanceTimersByTimeAsync(300));
 
-    const panel = screen.getByRole("complementary", { name: "开发面板" });
+    const panel = screen.getByRole("complementary", { name: "Dev HUD" });
     expect(panel).toHaveTextContent("0.1.0 · ghostty abc123");
     expect(screen.getByRole("row", { name: /^paint/ })).toHaveTextContent("8.0");
-    expect(screen.getByRole("row", { name: /^总计/ })).toHaveTextContent("16.0");
-    // order 0 的 Host 排在内置的按键延迟分区之前。
+    expect(screen.getByRole("row", { name: /^Total/ })).toHaveTextContent("16.0");
+    // Host (order 0) appears before the built-in Key latency section.
     const titles = screen.getAllByRole("heading").map((heading) => heading.textContent);
-    expect(titles.slice(0, 2)).toEqual(["Host", "按键延迟"]);
+    expect(titles.slice(0, 2)).toEqual(["Host", "Key latency"]);
 
     unregister();
     await act(() => vi.advanceTimersByTimeAsync(300));

@@ -105,7 +105,7 @@ test("desktop core switch updates workbench and managed Companion and persists a
   // Companion 仍是换 core 前的同一个进程。
   const before = coreB.monitor ? await readProbe(coreB.monitor) : undefined;
   await terminalLink(page, "core-b").click();
-  await page.getByRole("region", { name: "终端画面" }).press("Enter");
+  await page.getByRole("region", { name: "Terminal screen" }).press("Enter");
   await page.keyboard.type("a");
   await page.keyboard.press("Enter");
   await expect.poll(screen).toContain("KEYS[610d]");

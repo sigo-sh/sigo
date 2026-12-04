@@ -77,7 +77,7 @@ export function useTerminalSearch({ target, active, focusOutput }: SearchTarget)
     registered: active,
     available,
     target,
-    unavailableReason: "当前终端暂不支持搜索。",
+    unavailableReason: "Search is not supported in the current terminal.",
   });
   useShortcut("search-next", () => step(1), {
     registered: active && opened,

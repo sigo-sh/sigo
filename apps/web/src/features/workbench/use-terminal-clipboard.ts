@@ -13,10 +13,11 @@ import {
 } from "./user-terminal-clipboard.ts";
 
 const pasteReason: Record<TerminalPasteFailure, string> = {
-  inactive: "请先进入当前终端的输入区。",
-  composing: "请先结束输入法组字。",
-  empty: "剪贴板中没有可粘贴的纯文本。",
-  "unsafe-paste": "未能粘贴。内容含无法安全清理的终端标记，请移除后重试。",
+  inactive: "Enter terminal input first.",
+  composing: "Finish IME composition first.",
+  empty: "Clipboard has no plain text to paste.",
+  "unsafe-paste":
+    "Could not paste. Content contains terminal sequences that cannot be safely sanitized; remove them and try again.",
 };
 
 export function useTerminalClipboard(
@@ -180,7 +181,7 @@ export function useTerminalClipboard(
       registered: active,
       available: hasSelection,
       target,
-      unavailableReason: "请先选中终端文本。",
+      unavailableReason: "Select terminal text first.",
     },
   );
   useShortcut(

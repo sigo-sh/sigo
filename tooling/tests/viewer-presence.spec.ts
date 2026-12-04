@@ -191,15 +191,15 @@ test("本机工作台：手机打开 Space 里的终端后标签栏写「Ada 的
     await page.goto(workbench);
     await expect(page.locator('[data-slot="pane-card"]')).toHaveCount(2, { timeout: 20_000 });
     await expect(page.locator('[data-slot="pane-grid"]').first()).toBeVisible({ timeout: 20_000 });
-    const tabs = page.getByRole("region", { name: "标签栏" });
+    const tabs = page.getByRole("region", { name: "Tab bar" });
     const chip = tabs.locator('[data-slot="viewer-presence"]');
     await expect(chip).toHaveCount(0);
     // 状态栏：一页只开一台电脑，写「1 台电脑在线」和 ⌘J 提示。命令面板提示只写有效绑定（SIGO-241）：
     // 浏览器里 ⌘K 留给浏览器（isWebHostKey），命令面板没有键位，只经侧栏「跳转到终端或 Space」打开，不写「命令」。
-    const status = page.getByRole("contentinfo", { name: "状态栏" });
-    await expect(status.locator('[data-slot="status-online"]')).toHaveText("1 台电脑在线");
-    await expect(status).toContainText("下一个等你处理");
-    await expect(status).not.toContainText("命令");
+    const status = page.getByRole("contentinfo", { name: "Status bar" });
+    await expect(status.locator('[data-slot="status-online"]')).toHaveText("1 computer online");
+    await expect(status).toContainText("Next needs you");
+    await expect(status).not.toContainText("Commands");
 
     const a = await observe(
       linked.target,
@@ -208,7 +208,7 @@ test("本机工作台：手机打开 Space 里的终端后标签栏写「Ada 的
       await probeCore(linked.target, phone, session),
     );
     try {
-      await expect(chip).toHaveText("Ada 的 iPhone 正在查看", { timeout: 15_000 });
+      await expect(chip).toHaveText("Ada 的 iPhone is observing", { timeout: 15_000 });
       // 手机这边看到「这台电脑」在看（本机主人的挂载）。
       await expect
         .poll(() => a.state.control?.viewers, { timeout: 15_000 })
@@ -234,7 +234,7 @@ test("本机工作台：手机打开 Space 里的终端后标签栏写「Ada 的
         .poll(() => b.state.control?.viewers, { timeout: 15_000 })
         .toEqual([{ kind: "computer" }]);
       await page.goto(new URL("/no-such-page", workbench).href);
-      await expect(page.getByRole("heading", { name: "找不到这个页面" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
       // 没有别的查看者时控制记录的 viewers 为空。
       await expect.poll(() => b.state.control?.viewers ?? [], { timeout: 15_000 }).toEqual([]);
     } finally {
@@ -282,7 +282,7 @@ test("桌面：渲染进程离开终端页后释放挂载，手机看到的在�
 
     const window = await app.firstWindow({ timeout: 10_000 });
     await window
-      .getByRole("complementary", { name: "侧栏" })
+      .getByRole("complementary", { name: "Sidebar" })
       .getByRole("link", { name: "desk-presence", exact: true })
       .press("Enter");
     await expect(window.locator('[data-slot="pane-grid"]')).toBeVisible({ timeout: 20_000 });

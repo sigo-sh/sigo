@@ -103,7 +103,7 @@ async function dragWriter(
     finalId = latest.id;
     count = sent.filter(({ id }) => id === finalId).length;
     const extent = await sample
-      .getByRole("region", { name: "终端画面" })
+      .getByRole("region", { name: "Terminal screen" })
       .evaluate((el, vertical) => (vertical ? el.clientHeight : el.clientWidth), vertical);
     const base = -Math.round(6 * cell);
     const nudge = (extent - 16) % cell < cell / 2 ? 1 : -1;
@@ -156,7 +156,7 @@ for (const desktop of [false, true]) {
       await requireScreenText(page);
       await page
         .locator('[data-layout-pane="sample"]')
-        .getByRole("textbox", { name: "终端输入" })
+        .getByRole("textbox", { name: "Terminal input" })
         .fill("a");
       await expect.poll(async () => (await core!.probe()).keys).toBe("61");
       const sizes = await recordSizes(page);

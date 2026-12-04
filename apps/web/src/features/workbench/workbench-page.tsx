@@ -78,11 +78,12 @@ import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
 import { Workspace, WorkbenchLayer } from "./workspace-layout.tsx";
 
 const REFUSALS: Record<RemoteRefusal, string> = {
-  not_in_account: "账号里没有这台电脑，或它已从账号解除。回到「我的电脑」看看。",
-  grant_rejected: "这台电脑没有接受本次连接凭据，请重试。",
+  not_in_account: "This computer is not in your account, or it was unlinked. Check My computers.",
+  grant_rejected: "This computer did not accept this connection credential. Please try again.",
   device_revoked:
-    "这个浏览器已在电脑上被撤销访问。是误操作的话，在电脑上运行 sigo devices restore 解除撤销后重新连接。",
-  approval_denied: "电脑上拒绝了这个浏览器的访问请求。不是你本人操作时，检查账号是否被盗用。",
+    "This browser's access was revoked on this computer. If this was a mistake, run sigo devices restore on the computer and reconnect.",
+  approval_denied:
+    "This computer denied this browser's access request. If that wasn't you, check whether your account was compromised.",
 };
 
 /**
@@ -313,7 +314,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
           className="fixed right-3 bottom-1 z-10 bg-surface-ground px-2 text-label text-fg"
           role="status"
         >
-          正在打开…
+          Opening…
         </div>
       )}
       {state.phase === "failed" && request && (
@@ -323,7 +324,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
         >
           {state.error}{" "}
           <Button type="button" size="small" onClick={() => void windowScene.open(request.intent)}>
-            重试
+            Retry
           </Button>
         </div>
       )}
@@ -378,9 +379,14 @@ function ComputerSlot({
   useLayoutEffect(() => {
     if (!request || !scene.isCurrent(request)) return;
     if (refused || (environment.isError && !environment.isFetching))
-      scene.fail(request, refused ? "已失去目标电脑的访问权限。" : "连不上目标电脑，请重试。");
+      scene.fail(
+        request,
+        refused
+          ? "Lost access to the target computer."
+          : "Could not reach the target computer. Please try again.",
+      );
     else if (missingCore && !environment.isFetching)
-      scene.fail(request, "目标 core 已离线，请重试。");
+      scene.fail(request, "Target core is offline. Please try again.");
   }, [request, refused, missingCore, environment.isError, environment.isFetching, scene]);
   // 打开别处没成（取消、失败）回到这一层时，焦点还给它的终端。
   const lastRole = useRef(role);
@@ -545,8 +551,11 @@ function ComputerMain({
       });
   }, [role, terminalPage, pageEnvironment, pageCore, pageAddress, pageCwd]);
   let errorText = "";
-  if (authorize.isError) errorText = refusal ? REFUSALS[refusal] : "连接失败，确认电脑在线后重试。";
-  if (logout.isError) errorText = "退出没有成功，请重试。";
+  if (authorize.isError)
+    errorText = refusal
+      ? REFUSALS[refusal]
+      : "Connection failed. Make sure the computer is online and try again.";
+  if (logout.isError) errorText = "Could not sign out. Please try again.";
 
   const workspacePage = result?.kind === "directory" && !terminalPage;
   const content = (
@@ -554,7 +563,9 @@ function ComputerMain({
       {environment.isPending && (
         <div role="status" className="flex items-center gap-3">
           <Skeleton className="h-4 w-48" />
-          <span className="sr-only">{local ? "正在查找本机 core…" : "正在核对这个浏览器…"}</span>
+          <span className="sr-only">
+            {local ? "Looking for local core…" : "Verifying this browser…"}
+          </span>
         </div>
       )}
       {errorText && (
@@ -567,13 +578,13 @@ function ComputerMain({
           <section aria-labelledby="unavailable-heading">
             <CardHeader>
               <CardTitle>
-                <h1 id="unavailable-heading">连不上这台电脑</h1>
+                <h1 id="unavailable-heading">Could not reach this computer</h1>
               </CardTitle>
             </CardHeader>
             <CardContent>
               <Alert variant="destructive">
                 <AlertDescription>
-                  确认电脑上的 Companion 和 core 正在运行，然后重试。
+                  Make sure Companion and core are running on this computer, then try again.
                 </AlertDescription>
               </Alert>
               <Button
@@ -582,7 +593,7 @@ function ComputerMain({
                 disabled={environment.isFetching}
                 onClick={() => void environment.refetch()}
               >
-                重试
+                Retry
               </Button>
             </CardContent>
           </section>
@@ -641,10 +652,10 @@ function ComputerMain({
               <CardTitle>
                 <h1 id="remote-heading">
                   {result.kind === "disconnected"
-                    ? "已退出这台电脑"
+                    ? "Signed out of this computer"
                     : result.reason === "approval_denied"
-                      ? "已拒绝"
-                      : "无法打开这台电脑"}
+                      ? "Access denied"
+                      : "Could not open this computer"}
                 </h1>
               </CardTitle>
             </CardHeader>
@@ -660,14 +671,14 @@ function ComputerMain({
                 disabled={authorize.isPending}
                 onClick={() => authorize.mutate()}
               >
-                重新连接
+                Reconnect
               </Button>
               {/* 浏览器上没有侧栏可回：给回「我的电脑」的入口。 */}
               <Link
                 to="/"
                 className={cn(buttonVariants({ variant: "secondary" }), "text-fg! no-underline")}
               >
-                回到我的电脑
+                Back to My computers
               </Link>
             </CardContent>
           </section>
@@ -678,14 +689,15 @@ function ComputerMain({
           <section aria-labelledby="local-owner-heading">
             <CardHeader>
               <CardTitle>
-                <h1 id="local-owner-heading">需要重新打开本机工作台</h1>
+                <h1 id="local-owner-heading">Reopen local workbench</h1>
               </CardTitle>
             </CardHeader>
             <CardContent>
               <Alert>
                 <AlertDescription>
-                  这个页面的本机凭据已失效（Companion 重启过，或地址里的一次性 token
-                  已用过）。在这台电脑上运行 sigo open，用新地址打开。
+                  This page&apos;s local credential is no longer valid (Companion restarted, or the
+                  one-time token in the URL was already used). Run sigo open on this computer to
+                  open a fresh URL.
                 </AlertDescription>
               </Alert>
             </CardContent>
@@ -696,7 +708,7 @@ function ComputerMain({
   );
 
   const computerDisplayName =
-    listedName || (result?.kind === "directory" ? result.directory.name : "") || "这台电脑";
+    listedName || (result?.kind === "directory" ? result.directory.name : "") || "This computer";
   // 横幅按四范围精准区分：环境传输中断（Companion/中继）vs 本机 core 失联 vs 远端电脑宿主 core 失联。
   const notices = (
     <>
@@ -759,7 +771,7 @@ function ComputerMain({
                   ? (activeCoreStatus?.state ?? "unreachable")
                   : scopes.transport,
                 ...(remoteCoreLost && {
-                  message: `${computerDisplayName} 上的 core 失联 · 这是失联前的画面`,
+                  message: `${computerDisplayName} core unreachable · showing last view before disconnect`,
                 }),
               }
             : undefined,
@@ -781,7 +793,7 @@ function ComputerMain({
       )}
       {!workspacePage && (
         <>
-          <section className="workbench-tabs" aria-label="标签栏">
+          <section className="workbench-tabs" aria-label="Tab bar">
             {leading}
             <div className="workbench-tabs-fill" />
             {current && (
@@ -810,7 +822,7 @@ function ComputerMain({
  */
 function LocalEntry(props: WorkbenchPageProps) {
   const onboarding = useOnboarding();
-  if (onboarding.isPending) return <div role="status">正在打开…</div>;
+  if (onboarding.isPending) return <div role="status">Opening…</div>;
   if (onboarding.data?.pending) return <DesktopWelcome />;
   return <WorkbenchFrame {...props} />;
 }

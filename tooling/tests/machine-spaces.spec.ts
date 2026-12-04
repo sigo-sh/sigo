@@ -133,7 +133,7 @@ test("同一台 hc machine 经多条入口发现只留可用的那条；打开�
 
   // 打开目标机的 Space：标签和窗格都来自远端布局，终端经本机 core 的 `tx/t1` 前缀接上。
   await rowNamed(page, "远端").click();
-  const tabBar = page.getByRole("region", { name: "标签栏" });
+  const tabBar = page.getByRole("region", { name: "Tab bar" });
   await expect(tabBar.getByRole("tab", { name: "远端标签" })).toBeVisible();
   const pane = page.getByRole("region", { name: "远端 shell 终端" });
   // 目标终端字节真的进了画布，不只断言标题。
@@ -226,7 +226,7 @@ test("在线但没有 Space 的机器有可见入口，新建落在目标机", a
   // 空机器没有 space-row，但仍要有组内可见入口。
   const entry = page.locator('[data-slot="space-machine-empty"][data-target="empty"]');
   await expect(entry).toBeVisible();
-  const create = entry.getByRole("button", { name: "在 empty 新建 Space" });
+  const create = entry.getByRole("button", { name: "New Space on empty" });
   await expect(create).toBeEnabled();
   const selected = rowNamed(page, "机器焦点");
   await selected.click();
@@ -316,7 +316,7 @@ test("在目标机新建 Space：终端与 folder 落在目标机，本机布局
   await rowNamed(page, "远端").click();
   await expect(rowNamed(page, "远端")).toHaveAttribute("aria-pressed", "true");
 
-  await page.getByRole("button", { name: "在这台机器新建 Space" }).click();
+  await page.getByRole("button", { name: "New Space on this computer" }).click();
 
   // 目标机文档多了一个 Space，folder 是远端解析出的实际目录；终端地址是目标机自己的 t2。
   await expect
@@ -359,7 +359,7 @@ test("目标断开时显示连接状态；恢复后补读断线期间在目标�
   await rowNamed(page, "远端").click();
   await expect(rowNamed(page, "远端")).toHaveAttribute("aria-pressed", "true");
   // 断线前先证明输入路径是通的：在窗格里键入的字节进到夹具终端。
-  const terminal = page.getByRole("region", { name: "终端画面" });
+  const terminal = page.getByRole("region", { name: "Terminal screen" });
   await expect(terminal.locator("canvas")).toBeVisible();
   await terminal.press("Enter");
   await page.keyboard.type("x");

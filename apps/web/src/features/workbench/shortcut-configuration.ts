@@ -21,15 +21,18 @@ import {
 } from "@sigo/keymap";
 
 export const bindingIssueLabel: Readonly<Record<BindingIssue, string>> = {
-  fixed: "此快捷键由宿主或终端焦点规则管理。",
-  "unsupported-scope": "此动作在当前宿主不支持此作用域。",
-  "host-reserved": "此组合由系统或浏览器保留。请选择其他组合。",
-  "host-reservation-unknown": "当前布局无法确认此物理键是否用于整页缩放，已停用。可在编辑器试按。",
-  "terminal-exit-reserved": "此组合是本机退出终端输入的路径，已停用。",
-  "protected-input": "此组合用于输入法或键盘导航，不能绑定。",
-  "confirm-program-input": "保存后，可执行的应用动作会拦截原本交给终端程序的输入。",
-  "possible-conflict": "当前布局无法确认 Shift 后的字符，可能与默认快捷键重叠。",
-  conflict: "绑定在重叠的作用域中有冲突，已停用。",
+  fixed: "Managed by the host or terminal focus rules.",
+  "unsupported-scope": "This scope is not supported for this action on the current host.",
+  "host-reserved": "Reserved by the system or browser. Choose another shortcut.",
+  "host-reservation-unknown":
+    "The current keyboard layout cannot confirm whether this physical key is used for page zoom, so it is disabled. Test it in the editor.",
+  "terminal-exit-reserved": "Reserved for exiting terminal input on this host; disabled.",
+  "protected-input": "Used for IME or keyboard navigation and cannot be bound.",
+  "confirm-program-input":
+    "Once saved, this runnable app action will intercept input normally sent to the terminal program.",
+  "possible-conflict":
+    "The current layout cannot confirm the shifted character; it may overlap with a default shortcut.",
+  conflict: "Conflicts with another binding in an overlapping scope; disabled.",
 };
 
 const nativeDefaults = new Set<ShortcutId>(DESKTOP_MENU_ACTIONS.map(({ id }) => id));

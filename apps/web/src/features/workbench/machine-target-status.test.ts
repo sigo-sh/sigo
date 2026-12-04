@@ -69,25 +69,27 @@ describe("机器目标单点故障隔离与恢复状态判定", () => {
     expect(isMachineTargetDirectoryStale(directory.cores[0])).toBe(false);
     expect(isMachineTargetDirectoryStale(directory.cores[1])).toBe(true);
     expect(isMachineTargetDirectoryStale(directory.cores[2])).toBe(false);
-    expect(machineTargetBannerText(machineA)).toContain("alpha");
-    expect(machineTargetBannerText(machineA)).toContain("本机和其他目标不受影响");
-    expect(machineTargetPaneBarText(machineA, 1_000)).toContain("alpha 刚刚失联");
-    expect(machineTargetPaneBarText(machineA, 60_000)).toContain("alpha 刚刚失联");
-    expect(machineTargetPaneBarText(machineA, 121_000)).toContain("alpha 失联 2 分钟");
+    expect(machineTargetBannerText(machineA)).toContain("Remote machine alpha");
+    expect(machineTargetBannerText(machineA)).toContain(
+      "This computer and other targets are unaffected",
+    );
+    expect(machineTargetPaneBarText(machineA, 1_000)).toContain("alpha just went unreachable");
+    expect(machineTargetPaneBarText(machineA, 60_000)).toContain("alpha just went unreachable");
+    expect(machineTargetPaneBarText(machineA, 121_000)).toContain("alpha unreachable for 2 min");
     expect(machineTargetPaneBarText(machineA, 1_000 + 2 * 3_600_000)).toContain(
-      "alpha 失联 2 小时",
+      "alpha unreachable for 2 hr",
     );
     expect(
       machineTargetPaneBarText(makeMachine({ state: "unreachable", since: null }), 1_000),
-    ).toContain("alpha 连接中断");
+    ).toContain("alpha disconnected");
   });
 
-  it("机器目标恢复回 connected 时仅递增自身恢复代次，身份失配时不触发恢复", () => {
+  it("increments recovery only when a machine target returns to connected, never on identity mismatch", () => {
     const online = makeMachine({ state: "connected", generation: 1 });
     let track = createMachineRecoveryTrack("machine-a", online);
     expect(track.recoveries).toBe(0);
 
-    // 掉线不递增恢复计数。
+    // Disconnecting does not increment recovery count.
     track = advanceMachineRecovery(
       track,
       "machine-a",
@@ -96,7 +98,7 @@ describe("机器目标单点故障隔离与恢复状态判定", () => {
     expect(track.recoveries).toBe(0);
     expect(track.wasOffline).toBe(true);
 
-    // 身份变化（identity_mismatch）绝不递增恢复计数，不会触发自动重附着。
+    // Identity mismatch never increments recovery count to prevent auto-attaching to a new core.
     const mismatched = makeMachine({
       state: "identity_mismatch",
       expectedId: "machine-a",
@@ -104,8 +106,10 @@ describe("机器目标单点故障隔离与恢复状态判定", () => {
       generation: 1,
     });
     expect(isMachineTargetIdentityMismatch(mismatched)).toBe(true);
-    expect(machineTargetBannerText(mismatched)).toContain("永久身份已变化");
-    expect(machineTargetPaneBarText(mismatched)).toContain("不会绑定到同址新 core");
+    expect(machineTargetBannerText(mismatched)).toContain("permanent identity changed");
+    expect(machineTargetPaneBarText(mismatched)).toContain(
+      "will not bind to a new core at the same address",
+    );
     track = advanceMachineRecovery(track, "machine-a", mismatched);
     expect(track.recoveries).toBe(0);
     expect(track.wasOffline).toBe(true);

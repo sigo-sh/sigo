@@ -132,7 +132,7 @@ test("侧栏 Inbox 按四色分组、独立折叠、未读加粗、helper 嵌套
     await local.signIn(page);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(local.href);
-    const sidebar = page.getByRole("complementary", { name: "侧栏" });
+    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
 
     // 降级：还没有任何终端上报。目录页和终端页都列出可直接打开的终端（主区不再有终端表格）。
     await expect(sidebar.getByText("这台电脑的终端还没有上报 agent 状态。")).toBeVisible({
@@ -142,7 +142,7 @@ test("侧栏 Inbox 按四色分组、独立折叠、未读加粗、helper 嵌套
     for (const name of ["plain", "ask-a", "build"])
       await expect(fallback.getByRole("link", { name, exact: true })).toBeVisible();
     await fallback.getByRole("link", { name: "plain", exact: true }).click();
-    await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Terminal screen" })).toBeVisible();
     await expect(fallback.getByRole("link", { name: "plain" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -254,7 +254,7 @@ test("侧栏 Inbox 按四色分组、独立折叠、未读加粗、helper 嵌套
       await output.focus();
       await expect(output).toBeFocused();
       await output.press("Enter");
-      await expect(output.getByRole("textbox", { name: "终端输入" })).toBeFocused();
+      await expect(output.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
       currentIndex = (currentIndex + 1) % order.length;
       const next = order[currentIndex]!;
       await page.keyboard.press("Meta+j");
@@ -263,7 +263,7 @@ test("侧栏 Inbox 按四色分组、独立折叠、未读加粗、helper 嵌套
         "data-inbox-entry",
         new RegExp(`"${next.address}"`),
       );
-      await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Terminal screen" })).toBeVisible();
     }
     if (process.platform !== "darwin")
       await sidebar.locator(`[data-inbox-entry*='"${askB}"']`).click();
@@ -299,7 +299,7 @@ test("外部客户端与 Sigo 通过 core 标签共享已完成轮次", async ({
     local = await startLocalEnvironment({ root, coreSocket: socket });
     await local.signIn(page);
     await page.goto(local.href);
-    const sidebar = page.getByRole("complementary", { name: "侧栏" });
+    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
     await expect(sidebar.getByText("这台电脑的终端还没有上报 agent 状态。")).toBeVisible();
     await report(shipped, "w", "working");
     await report(shipped, "d", "done");
@@ -377,8 +377,8 @@ test("Inbox 标记归环境：两个浏览器（各自的本机会话）看到�
     }
     for (const address of [ask, later, quiet]) await report(address, "b", "blocked");
 
-    const sidebarA = page.getByRole("complementary", { name: "侧栏" });
-    const sidebarB = deviceB.getByRole("complementary", { name: "侧栏" });
+    const sidebarA = page.getByRole("complementary", { name: "Sidebar" });
+    const sidebarB = deviceB.getByRole("complementary", { name: "Sidebar" });
     const row = (sidebar: Locator, address: string) =>
       sidebar.locator(`[data-inbox-entry*='"${address}"']`);
     const weight = (sidebar: Locator, address: string) =>
@@ -478,7 +478,7 @@ test("桌面工作台的侧栏 Inbox 经本机 Companion 读 core，⌘J 打开�
     await writeProbeSpaces(socket, ["ask", "busy"], [ask, busy]);
     app = await launchDesktop(root);
     const page = await app.firstWindow({ timeout: 10_000 });
-    const sidebar = page.getByRole("complementary", { name: "侧栏" });
+    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
     await expect(sidebar.getByText("这台电脑的终端还没有上报 agent 状态。")).toBeVisible({
       timeout: 20_000,
     });
@@ -506,7 +506,7 @@ test("桌面工作台的侧栏 Inbox 经本机 Companion 读 core，⌘J 打开�
       "data-inbox-entry",
       new RegExp(`"${ask}"`),
     );
-    const output = page.getByRole("region", { name: "终端画面" });
+    const output = page.getByRole("region", { name: "Terminal screen" });
     await expect(output).toBeVisible();
     await expect
       .poll(() => style(attention.locator("[data-slot=inbox-title]"), "fontWeight"))
@@ -519,7 +519,7 @@ test("桌面工作台的侧栏 Inbox 经本机 Companion 读 core，⌘J 打开�
     await expect(output).toBeFocused();
     await nativeKey(app, "J", ["meta"]);
     await expect(page).toHaveURL(terminalUrl(busy));
-    await page.getByRole("button", { name: "收起侧栏", exact: true }).click();
+    await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
     await expect(sidebar).toBeHidden();
     await output.focus();
     await nativeKey(app, "J", ["meta"]);

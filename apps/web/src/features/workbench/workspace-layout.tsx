@@ -138,7 +138,7 @@ export function Workspace({
         notices={notices}
         status={<WorkbenchStatusBar directory={directory} />}
       >
-        <p className="workspace-empty">这台电脑上还没有 core。</p>
+        <p className="workspace-empty">No core on this computer yet.</p>
       </WorkspaceFrame>
     );
   // 本机全部 core 的终端常挂（ADR-0028）：每个 core 一层，叠在主区同一格里，只显示选中的那层；换 core 是就地呈现。
@@ -198,7 +198,7 @@ function WorkspaceFrame({
   const { host } = useWorkbench();
   return (
     <>
-      <section className="workbench-tabs" aria-label="标签栏">
+      <section className="workbench-tabs" aria-label="Tab bar">
         {leading}
         {tabs}
         {tools}
@@ -325,9 +325,9 @@ function CoreWorkspace({
   const layoutUnavailable =
     layout.isError && !(layout.data && pushAvailable && layout.error instanceof TypeError);
   const layoutEditBlocked = edit.isPending
-    ? "正在保存布局改动"
+    ? "Saving layout changes"
     : !layout.data || layoutUnavailable
-      ? "当前布局不可编辑"
+      ? "Layout is currently not editable"
       : undefined;
   const disabled = layoutEditBlocked !== undefined;
   const editedIntent = edit.variables?.intent;
@@ -459,14 +459,14 @@ function CoreWorkspace({
         coreLink.lost ||
         (core.machine && core.machine.state !== "connected")
       )
-        return { failure: "工作台连接中断，请重新连接后重试。" };
+        return { failure: "Workbench connection lost. Reconnect and try again." };
       if (!layout.data) return "pending";
       // 布局缓存已经比这一帧渲染的新（刚建好 Space、终端时同步写进缓存）：等重渲染后经 offer 再开一次。
       const cached = cache.getQueryData(layoutQuery(client, core.coreId).queryKey);
       const gone =
         cached && cached !== layout.data
           ? ("pending" as const)
-          : { failure: "目标 Space、标签或窗格已删除，请重试。" };
+          : { failure: "Target Space, tab, or pane was removed. Please try again." };
       const nextSpace = spaces.find(({ id }) => id === target.spaceId);
       if (!nextSpace) return gone;
       const nextTab = target.tabId
@@ -609,8 +609,9 @@ function CoreWorkspace({
       {
         onSuccess: ({ obsolete, createdPaneId }) => {
           if (obsolete) {
-            if (directSplit) toast.error("要拆分的窗格已变化，请重试。");
-            else if (previewVersion !== undefined) toast.error("布局目标已离开，请重新开始调整。");
+            if (directSplit) toast.error("The pane to split changed. Please try again.");
+            else if (previewVersion !== undefined)
+              toast.error("Layout target is no longer there. Start the adjustment again.");
             return;
           }
           onApplied?.(createdPaneId);
@@ -618,36 +619,45 @@ function CoreWorkspace({
         onError: (error) => {
           if (directSplit) {
             if (error instanceof LayoutWriteOutcomeUnknown) {
-              toast.error("拆分结果未知，请先核对共享目录与当前布局，请勿重复拆分。");
+              toast.error(
+                "Split outcome unknown. Check the shared directory and current layout before splitting again.",
+              );
               refreshTerminals();
               refreshLayout();
               return;
             }
             if (error instanceof LayoutWriteUnsent) {
-              toast.error("拆分请求未发出，请检查连接后重试。");
+              toast.error("Split request was not sent. Check your connection and try again.");
               return;
             }
             const status = error instanceof HTTPError ? error.response.status : undefined;
             toast.error(
               status === 400
-                ? "这台电脑的 Sigo 版本不支持直接拆分。"
+                ? "This computer's Sigo version does not support direct splitting."
                 : status === 403
-                  ? "这台电脑没有让本设备新建终端。"
-                  : "无法确认拆分是否成功，请检查当前布局。",
+                  ? "This computer does not allow this device to create terminals."
+                  : "Could not confirm whether the split succeeded. Check the current layout.",
             );
             return;
           }
           if (previewVersion === undefined) return;
           if (error instanceof LayoutPreviewChanged) toast.error(error.message);
           else if (error instanceof LayoutWriteOutcomeUnknown) {
-            toast.error("无法确认布局是否已保存，请先核对当前布局。");
+            toast.error(
+              "Could not confirm whether the layout was saved. Check the current layout first.",
+            );
             refreshLayout();
           } else if (error instanceof HTTPError && error.response.status === 400)
-            toast.error("布局改动无效，未保存。", { description: "请重新开始调整。" });
-          else
-            toast.error("无法确认布局是否已保存，请检查当前布局。", {
-              description: "请重新开始调整。",
+            toast.error("Layout change was invalid and not saved.", {
+              description: "Start the adjustment again.",
             });
+          else
+            toast.error(
+              "Could not confirm whether the layout was saved. Check the current layout.",
+              {
+                description: "Start the adjustment again.",
+              },
+            );
         },
         onSettled: () => {
           submitting.current = false;
@@ -851,7 +861,7 @@ function CoreWorkspace({
   const splitDownHint = useShortcutHint("split-down", desktop);
   const spaceTarget = space && JSON.stringify([environmentId, core.coreId, space.id]);
   const paneTarget = tab && JSON.stringify([spaceTarget, tab.id, focused]);
-  const createBlocked = space ? layoutEditBlocked : "没有当前 Space";
+  const createBlocked = space ? layoutEditBlocked : "No active Space";
   function openNewTab() {
     if (createBlocked || submitting.current) return false;
     creatingOpener.current = captureFocus();
@@ -900,7 +910,7 @@ function CoreWorkspace({
     },
   );
   const endAddress = focusedNode?.type === "block" ? focusedNode.content?.terminal : undefined;
-  const endUnavailable = endAddress ? layoutEditBlocked : "当前窗格没有终端";
+  const endUnavailable = endAddress ? layoutEditBlocked : "No terminal in current pane";
   useShortcut("end-terminal", () => (focused ? endTerminal(focused) : false), {
     available: !endUnavailable,
     ...(paneTarget && endAddress && { target: JSON.stringify([paneTarget, endAddress]) }),
@@ -1009,12 +1019,14 @@ function CoreWorkspace({
   useShortcut("move-tab", () => (tab && adjustment.move(tab.id, namedTabs) ? undefined : false), {
     available: !moveBlocked,
     target: JSON.stringify([spaceTarget, tab?.id, layout.data?.version]),
-    ...(moveBlocked && { unavailableReason: "当前布局没有可移动的标签" }),
+    ...(moveBlocked && { unavailableReason: "No movable tab in current layout" }),
   });
   useShortcut("resize-split", () => (divider && adjustment.resize(divider) ? undefined : false), {
     available: !adjustmentBlocked && !!divider,
     target: JSON.stringify([paneTarget, divider, layout.data?.version]),
-    ...((adjustmentBlocked || !divider) && { unavailableReason: "当前窗格没有可调整的分隔线" }),
+    ...((adjustmentBlocked || !divider) && {
+      unavailableReason: "No resizable divider for current pane",
+    }),
   });
   const tabBar = space && spaceName && spaceTarget && (
     <WorkspaceTabBar
@@ -1047,14 +1059,14 @@ function CoreWorkspace({
     <>
       <ViewerPresence names={viewers} />
       <SplitButton
-        label="向右拆分"
+        label="Split right"
         hint={splitRightHint}
         icon={<SquareSplitHorizontal aria-hidden="true" />}
         disabled={!canSplit}
         onClick={() => split("right")}
       />
       <SplitButton
-        label="向下拆分"
+        label="Split down"
         hint={splitDownHint}
         icon={<SquareSplitVertical aria-hidden="true" />}
         disabled={!canSplit}
@@ -1152,7 +1164,9 @@ function CoreWorkspace({
           expanded={expanded}
           focused={focused}
           target={spaceTarget}
-          blocked={coreLink.lost || layoutUnavailable ? "当前工作区不可用" : undefined}
+          blocked={
+            coreLink.lost || layoutUnavailable ? "Current workspace is unavailable" : undefined
+          }
           selectTab={navigateTab}
           focusPane={({ paneId, element, input, resumeSource }) => {
             focusPane(paneId);
@@ -1174,15 +1188,17 @@ function CoreWorkspace({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>结束终端？</DialogTitle>
-            <DialogDescription>终端将停止运行，其他查看者也将断开连接。</DialogDescription>
+            <DialogTitle>End terminal?</DialogTitle>
+            <DialogDescription>
+              The terminal will stop running and other observers will be disconnected.
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="secondary" onClick={() => setEnding(undefined)}>
-              取消
+              Cancel
             </Button>
             <Button variant="destructive" disabled={!canConfirmEnd} onClick={confirmEnd}>
-              结束终端
+              End terminal
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1221,7 +1237,7 @@ function CoreWorkspace({
       )}
       {layout.isPending && (
         <p role="status" className="workspace-empty">
-          正在读取布局…
+          Loading layout…
         </p>
       )}
       {showsLayoutError({
@@ -1230,7 +1246,7 @@ function CoreWorkspace({
         machine: core.machine,
       }) && (
         <Alert variant="destructive">
-          <AlertDescription>读不到布局，正在重试…</AlertDescription>
+          <AlertDescription>Could not load layout. Retrying…</AlertDescription>
         </Alert>
       )}
       {showEditError && (
@@ -1238,8 +1254,8 @@ function CoreWorkspace({
           <AlertDescription>
             <span>
               {edit.error instanceof EndTargetChanged
-                ? "布局已变化，请重新选择终端并确认结束。"
-                : "布局改动没有确认，请核对布局和终端状态。"}
+                ? "Layout changed. Select the terminal again and confirm ending it."
+                : "Layout change was not confirmed. Check the layout and terminal status."}
             </span>
             {editedIntent &&
               editedIntent.kind !== "close-pane" &&
@@ -1251,7 +1267,7 @@ function CoreWorkspace({
                   disabled={disabled}
                   onClick={() => submit(editedIntent)}
                 >
-                  重试
+                  Retry
                 </Button>
               )}
           </AlertDescription>
@@ -1260,24 +1276,27 @@ function CoreWorkspace({
       {!!edit.data?.releaseFailures?.length && (
         <Alert variant="destructive">
           <AlertDescription>
-            布局已更新，但以下终端的收尾未确认，请核对状态：
+            Layout updated, but cleanup could not be confirmed for these terminals. Check their
+            status:
             {edit.data.releaseFailures.map(({ address, operation, reason }) => (
               <span key={`${operation}:${address}`}>
                 {" "}
-                {address}（
+                {address} (
                 {reason === "still_in_layout"
-                  ? "仍在布局中，未结束"
+                  ? "still in layout; not ended"
                   : operation === "end"
-                    ? "未确认是否结束"
-                    : "未确认是否清除共享标签"}
-                ）
+                    ? "could not confirm whether it ended"
+                    : "could not confirm whether shared tag was cleared"}
+                )
               </span>
             ))}
           </AlertDescription>
         </Alert>
       )}
-      {edit.data?.obsolete && <p role="status">布局已在别的设备上改动，请重新选择窗格或标签。</p>}
-      {layout.data && !space && <p className="workspace-empty">这台电脑上还没有 Space。</p>}
+      {edit.data?.obsolete && (
+        <p role="status">Layout changed on another device. Select the pane or tab again.</p>
+      )}
+      {layout.data && !space && <p className="workspace-empty">No Spaces on this computer yet.</p>}
       {space && (
         <PaneInboxContext value={paneInbox}>
           <div
@@ -1324,7 +1343,7 @@ function CoreWorkspace({
 function EmptySpacePanel({ spaceId }: { spaceId: string }) {
   return (
     <div className="workspace-tree" data-scene-space={spaceId} data-scene-tab="">
-      <p className="workspace-empty">这个 Space 还没有标签。</p>
+      <p className="workspace-empty">No tabs in this Space yet.</p>
     </div>
   );
 }

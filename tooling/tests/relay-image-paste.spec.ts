@@ -25,8 +25,8 @@ async function enter(page: Page, linked: LinkedEnvironment) {
   await page.goto(linked.remoteHref);
   await page.getByRole("link", { name: terminal, exact: true }).click();
   await linked.confirmDevices(page);
-  const output = page.getByRole("region", { name: "终端画面" }).first();
-  const input = page.getByRole("textbox", { name: "终端输入" });
+  const output = page.getByRole("region", { name: "Terminal screen" }).first();
+  const input = page.getByRole("textbox", { name: "Terminal input" });
   await expect(output).toBeVisible({ timeout: 15_000 });
   await output.press("Enter");
   await expect(input).toBeFocused();
@@ -76,7 +76,11 @@ for (const scenario of ["成功", "撤权"] as const) {
         expect(readFileSync(landedPath)).toEqual(image);
         await input.press("y");
         expectedKeys += "79";
-        await expect(page.getByText("无法确认图片路径是否送达。请先检查终端。")).toHaveCount(0);
+        await expect(
+          page.getByText(
+            "Could not confirm whether the image path was delivered. Check the terminal first.",
+          ),
+        ).toHaveCount(0);
         await expect
           .poll(started.probe)
           .toMatchObject({ pid: before.pid, grid: before.grid, keys: expectedKeys });
@@ -95,7 +99,7 @@ for (const scenario of ["成功", "撤权"] as const) {
         const [device] = [...listed.output.matchAll(/^\s*([0-9a-f]{12})\s/gm)];
         if (!device?.[1]) throw new Error("缺少已确认设备");
         expect(runDevices(linked.env, "revoke", device[1]).code).toBe(0);
-        await expect(page.getByText("已在电脑上被撤销")).toBeVisible();
+        await expect(page.getByText("revoked on this computer")).toBeVisible();
         // 撤权即回收：暂存被丢弃、不落盘，PTY 收不到路径。
         await expect.poll(files).toEqual([]);
         await expect.poll(started.probe).toMatchObject({ pid: before.pid, keys: expectedKeys });

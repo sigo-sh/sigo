@@ -38,7 +38,7 @@ const test = base.extend<{ scene: Scene }>({
       await local.signIn(page);
       await page.goto(local.href);
       await expect(page.locator('[data-slot="layout-live"]')).toHaveAttribute("data-live", "true");
-      await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Terminal screen" })).toBeVisible();
       await expect(page.locator('[data-space-id="source"]')).toHaveAttribute(
         "aria-pressed",
         "true",

@@ -25,7 +25,7 @@ export function PaneGrid({ grid, hidden = false }: { grid: TerminalGrid; hidden?
   return (
     <span
       data-slot="pane-grid"
-      aria-label={`${grid.cols} 列 ${grid.rows} 行`}
+      aria-label={`${grid.cols} columns, ${grid.rows} rows`}
       className={hidden ? "sr-only" : "font-mono text-caption text-fg-subtle tabular-nums"}
     >
       {grid.cols}×{grid.rows}
@@ -53,14 +53,14 @@ export function PaneControl({
   if (connection === "closed" || connection === "error")
     return (
       <Button type="button" variant="secondary" size="small" onClick={onRetry}>
-        重新连接终端
+        Reconnect terminal
       </Button>
     );
   if (connection === "unavailable") return null;
   if (connection === "connecting")
     return (
       <span role="status" className="text-caption text-fg-subtle">
-        正在打开…
+        Opening…
       </span>
     );
   if (!otherInput) return null;
@@ -83,10 +83,14 @@ export function PaneAttentionBar({ since, others }: { since: number | null; othe
       data-slot="pane-attention"
       className="flex h-8.5 flex-none items-center gap-2.5 border-t border-line-hair bg-status-attention-dim px-3.5 text-label font-medium text-status-attention"
     >
-      <span>{waited ? `等你回复 · ${waited}` : "等你回复"}</span>
+      <span>{waited ? `Waiting for reply · ${waited}` : "Waiting for reply"}</span>
       <span className="flex-1" />
-      {others > 0 && <span className="font-normal text-fg-subtle">还有 {others} 个在等你</span>}
-      {nextHint && <Kbd>{nextHint} 下一个</Kbd>}
+      {others > 0 && (
+        <span className="font-normal text-fg-subtle">
+          {others === 1 ? "1 more needs you" : `${others} more need you`}
+        </span>
+      )}
+      {nextHint && <Kbd>{nextHint} Next</Kbd>}
     </div>
   );
 }
@@ -116,10 +120,12 @@ export function TakeoverBanner({
         <span className="text-label text-fg-muted">
           {undelivered && (
             <>
-              你最后按的 <kbd className="font-mono">{undelivered}</kbd> 没有送达。
+              Your last keypress <kbd className="font-mono">{undelivered}</kbd> was not
+              delivered.{" "}
             </>
           )}
-          画面现在按对方的尺寸排版，在这里继续输入就切回本机尺寸。
+          The view now lays out at the other device&apos;s size; type here to switch back to this
+          computer&apos;s size.
         </span>
       </span>
     </div>
@@ -192,7 +198,7 @@ export function PaneExitBar({
             disabled={rerunning}
             loading={rerunning}
           >
-            重新运行
+            Rerun
           </Button>
           {onClose && (
             <Button
@@ -202,14 +208,14 @@ export function PaneExitBar({
               disabled={closeDisabled}
               onClick={onClose}
             >
-              关闭窗格
+              Close pane
             </Button>
           )}
         </>
       }
     >
       {exitLabel(code, at, now)}
-      {rerunError && <span className="text-danger"> · 没能重新运行，请重试</span>}
+      {rerunError && <span className="text-danger"> · Could not rerun; please try again</span>}
     </PaneStateBar>
   );
 }
@@ -256,7 +262,7 @@ export function PaneLostBar({
             disabled={retrying}
             loading={retrying}
           >
-            重试
+            Retry
           </Button>
         ) : null
       }

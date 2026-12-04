@@ -73,7 +73,7 @@ test("桌面重绘快捷键让程序收到一次缩一行再还原的尺寸变�
 
     app = await launchDesktop(root, undefined, { env: { HC_SOCKET: socket } });
     const page = await app.firstWindow();
-    const output = page.getByRole("region", { name: "终端画面" });
+    const output = page.getByRole("region", { name: "Terminal screen" });
     await expect(output).toHaveCount(1);
     await output.focus();
     const lines = () => {
@@ -105,7 +105,9 @@ test("桌面重绘快捷键让程序收到一次缩一行再还原的尺寸变�
     // 重绘不另发尺寸，也不重启程序。
     await page.waitForTimeout(500);
     expect(lines().slice(before)).toHaveLength(2);
-    await expect(page.getByText("需要先在这个终端输入")).toHaveCount(0);
+    await expect(
+      page.getByText("Type in this terminal first to take control before redrawing."),
+    ).toHaveCount(0);
   } finally {
     await cleanUp(
       () => app?.close(),

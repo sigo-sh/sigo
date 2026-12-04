@@ -150,7 +150,7 @@ test("四档配色：终端底和前景等于 token 调色板", async ({ page })
     const settings = await settingsWindow(page, local.origin);
 
     const { sigo, contrast, paper } = TERMINAL_SCHEMES;
-    const viewport = page.getByRole("region", { name: "终端画面" });
+    const viewport = page.getByRole("region", { name: "Terminal screen" });
     for (const [scheme, palette, colorScheme] of [
       ["sigo", sigo, "light"],
       ["contrast", contrast, "light"],

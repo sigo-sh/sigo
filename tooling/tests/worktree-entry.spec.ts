@@ -149,8 +149,8 @@ const row = (page: Page, id: string) =>
 
 /** 从组头打开工作树入口。 */
 async function openWorktrees(page: Page) {
-  await groupOf(page).getByRole("button", { name: "打开或新建工作树" }).click();
-  return page.getByRole("dialog", { name: "工作树" });
+  await groupOf(page).getByRole("button", { name: "Open or create worktree" }).click();
+  return page.getByRole("dialog", { name: "Worktrees" });
 }
 
 /** 弹窗里的一个检出按钮（按路径）。 */
@@ -190,7 +190,7 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
     await expect(row(page, "sp-main")).toHaveAttribute("aria-pressed", "true");
     const terminalsBefore = hc ? terminalCount(root, socket) : 0;
     // 同一个 Space 停在第二个标签：入口进入它时要先切回首个标签，否则首标签窗格没挂载、焦点落空。
-    const tabBar = page.getByRole("region", { name: "标签栏" });
+    const tabBar = page.getByRole("region", { name: "Tab bar" });
     const second = tabBar.getByRole("tab", { name: "Tab 2" });
     await second.click();
     await expect(second).toHaveAttribute("aria-selected", "true");
@@ -202,9 +202,9 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
     const dialog = await openWorktrees(page);
     // 三个真实检出都在；已有 Space 的两个标出对应 Space，没有 Space 的 idle 不标。
     await expect(dialog.locator('[data-slot="worktree-choice"]')).toHaveCount(3);
-    await expect(choice(dialog, repo.repo)).toContainText("主检出");
+    await expect(choice(dialog, repo.repo)).toContainText("Main checkout");
     await expect(choice(dialog, repo.repo).locator('[data-slot="worktree-opened"]')).toContainText(
-      "已打开",
+      "Open",
     );
     await expect(choice(dialog, repo.feat)).toHaveAttribute("data-opened", "true");
     await expect(choice(dialog, repo.idle)).not.toHaveAttribute("data-opened", "true");
@@ -221,7 +221,7 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
     );
     const mainPane = page.locator('[data-slot="pane-card"]').filter({ hasText: "main-shell" });
     // 终端视口拿到焦点；聚焦请求在兑现后撤掉，不会等以后切标签再抢焦点。
-    await expect(mainPane.getByRole("textbox", { name: "终端输入" })).toBeFocused({
+    await expect(mainPane.getByRole("textbox", { name: "Terminal input" })).toBeFocused({
       timeout: 20_000,
     });
     await expect(mainPane.locator('[data-focus-requested="true"]')).toHaveCount(0);
@@ -336,34 +336,39 @@ test("工作树入口：非法名字和同名分支有提示；工作树已建�
     const evidence = evidenceDir("SIGO-199");
 
     const dialog = await openWorktrees(page);
-    await dialog.getByRole("button", { name: "新建工作树" }).click();
-    const fields = dialog.getByRole("group", { name: "新建 worktree" });
-    await expect(fields).toContainText("从 sigo（main） 的 HEAD 新建");
-    const name = fields.getByLabel("worktree 名字");
-    const branch = fields.getByLabel("分支");
+    await dialog.getByRole("button", { name: "New worktree" }).click();
+    const fields = dialog.getByRole("group", { name: "New worktree" });
+    await expect(fields).toContainText("Creates from HEAD of sigo (main)");
+    const name = fields.getByLabel("Worktree name");
+    const branch = fields.getByLabel("Branch");
 
     // 非法名字：客户端先挡，环境不被调用。
     await name.fill("Bad Name");
     await branch.fill("feat/sigo-3");
-    await dialog.getByRole("button", { name: "新建并打开" }).click();
-    await expect(dialog.getByRole("alert")).toContainText("worktree 名字只能用");
+    await dialog.getByRole("button", { name: "Create and open" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("Worktree name must use");
     expect(runs).toHaveLength(0);
 
     // Git 冲突：同名工作树已在，换个分支也建不成，提示换名字。
     await name.fill("taken");
     await branch.fill("another");
-    await dialog.getByRole("button", { name: "新建并打开" }).click();
-    await expect(dialog.getByRole("alert")).toContainText("同名的 worktree 目录或分支已经存在");
+    await dialog.getByRole("button", { name: "Create and open" }).click();
+    await expect(dialog.getByRole("alert")).toContainText(
+      "A worktree directory or branch with that name already exists",
+    );
     expect(runs).toHaveLength(0);
     await page.screenshot({ path: join(evidence, "worktree-entry-conflict.png") });
 
     // 工作树能建，但首个 shell 启动失败：弹窗给出重试提示，还没有新 Space。
     await name.fill("sigo-3");
     await branch.fill("feat/sigo-3");
-    await dialog.getByRole("button", { name: "新建并打开" }).click();
-    await expect(dialog.getByRole("alert")).toContainText("没有建成工作树 Space，请重试。", {
-      timeout: 30_000,
-    });
+    await dialog.getByRole("button", { name: "Create and open" }).click();
+    await expect(dialog.getByRole("alert")).toContainText(
+      "Could not create worktree Space. Please try again.",
+      {
+        timeout: 30_000,
+      },
+    );
     expect(existsSync(repo.target("sigo-3"))).toBe(true);
     expect(git(repo.target("sigo-3"), "symbolic-ref", "--short", "HEAD").trim()).toBe(
       "feat/sigo-3",
@@ -372,7 +377,7 @@ test("工作树入口：非法名字和同名分支有提示；工作树已建�
     await page.screenshot({ path: join(evidence, "worktree-entry-start-failed.png") });
 
     // 重试同一个手势：复用已建好的工作树，只开一个 shell、只留一个 Space。
-    await dialog.getByRole("button", { name: "新建并打开" }).click();
+    await dialog.getByRole("button", { name: "Create and open" }).click();
     await expect(dialog).toHaveCount(0, { timeout: 30_000 });
     await expect(rows(page)).toHaveCount(2);
     expect(runs).toHaveLength(1);
@@ -431,7 +436,7 @@ test("工作树入口：已删目录的检出不回退到主目录，报错不�
     // 目录在弹窗打开后消失：点这个检出不带 folder，环境核对 worktree 路径失败后拒绝，不能退回主目录。
     rmSync(doomed, { recursive: true, force: true });
     await choice(dialog, doomed).click();
-    await expect(dialog.getByRole("alert")).toContainText("这个 worktree 已经不在了", {
+    await expect(dialog.getByRole("alert")).toContainText("This worktree no longer exists", {
       timeout: 30_000,
     });
     await expect(rows(page)).toHaveCount(1);
@@ -550,11 +555,11 @@ test.describe("真实 core", () => {
       // 新建工作树：建好后直接进入新 Space，首个真实终端的 cwd 是新工作树。
       await row(page, idleSpace!.id).click();
       const third = await openWorktrees(page);
-      await third.getByRole("button", { name: "新建工作树" }).click();
-      const fields = third.getByRole("group", { name: "新建 worktree" });
-      await fields.getByLabel("worktree 名字").fill("sigo-new");
-      await fields.getByLabel("分支").fill("feat/sigo-new");
-      await third.getByRole("button", { name: "新建并打开" }).click();
+      await third.getByRole("button", { name: "New worktree" }).click();
+      const fields = third.getByRole("group", { name: "New worktree" });
+      await fields.getByLabel("Worktree name").fill("sigo-new");
+      await fields.getByLabel("Branch").fill("feat/sigo-new");
+      await third.getByRole("button", { name: "Create and open" }).click();
       await expect(third).toHaveCount(0, { timeout: 60_000 });
       const target = repo.target("sigo-new");
       expect(git(target, "symbolic-ref", "--short", "HEAD").trim()).toBe("feat/sigo-new");

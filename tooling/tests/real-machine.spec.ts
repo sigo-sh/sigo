@@ -149,10 +149,12 @@ test("真实 hc machine：显示目标机布局、打开终端，并在目标机
   // 打开 Space：标签和终端来自目标机布局；终端经本机 core 的 machine/ 前缀接上。
   await rowNamed(page, "真机远端").click();
   await expect(
-    page.getByRole("region", { name: "标签栏" }).getByRole("tab", { name: "真机标签" }),
+    page.getByRole("region", { name: "Tab bar" }).getByRole("tab", { name: "真机标签" }),
   ).toBeVisible();
   await expect(page.locator('[data-slot="pane-card"]')).toContainText(/\d+×\d+/);
-  await expect(page.locator('[data-slot="pane-card"]')).not.toContainText("打不开这个终端");
+  await expect(page.locator('[data-slot="pane-card"]')).not.toContainText(
+    "Could not open this terminal",
+  );
   await page.screenshot({ path: `${evidence}/real-machine-terminal.png`, fullPage: true });
 
   // 外部（目标机一侧）改名：Sigo 轮询目标机的共享文档后跟着变。
@@ -168,7 +170,7 @@ test("真实 hc machine：显示目标机布局、打开终端，并在目标机
 
   // 在目标机新建 Space：目标机文档多一个 Space，本机 core 的共享布局仍为空。
   await rowNamed(page, "真机改名").click();
-  await page.getByRole("button", { name: "在这台机器新建 Space" }).click();
+  await page.getByRole("button", { name: "New Space on this computer" }).click();
   await expect
     .poll(async () => (await machineDoc(socketPath, machine)).value?.spaces.length, {
       timeout: 15_000,
@@ -307,14 +309,14 @@ test("真实 hc machine：远端仓库的检出查询和新建工作树都落在
       { timeout: 15_000 },
     );
     await rowNamed(page, "仓库测试").click();
-    await page.getByRole("button", { name: "打开或新建工作树" }).click();
+    await page.getByRole("button", { name: "Open or create worktree" }).click();
     await expect(
       page.locator(`[data-slot="worktree-choice"][data-worktree-path="${repo}"]`),
     ).toBeVisible();
-    await page.getByRole("button", { name: "新建工作树" }).click();
-    await page.getByLabel("worktree 名字").fill("sigo-200");
-    await page.getByLabel("分支").fill("sigo-200");
-    await page.getByRole("button", { name: "新建并打开" }).click();
+    await page.getByRole("button", { name: "New worktree" }).click();
+    await page.getByLabel("Worktree name").fill("sigo-200");
+    await page.getByLabel("Branch").fill("sigo-200");
+    await page.getByRole("button", { name: "Create and open" }).click();
 
     const target = `${worktrees}/sigo-200`;
     await expect
@@ -449,10 +451,10 @@ test("同机隔离的真实 hc machine 在同名布局之间交接选中项和�
   const source = rowNamed(page, "来源机器"),
     target = rowNamed(page, "目标机器");
   await expect(source).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("textbox", { name: "终端输入" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeVisible();
   const before = await readProbe(sockets[1]!);
-  await page.getByRole("region", { name: "终端画面" }).click();
-  await expect(page.getByRole("textbox", { name: "终端输入" })).toBeFocused();
+  await page.getByRole("region", { name: "Terminal screen" }).click();
+  await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
   await expect.poll(async () => (await readProbe(sockets[0]!)).grid).not.toEqual(before.grid);
   // 两台机器同属一个 Companion，目标在已有 Worker 通道上开自己的终端订阅。
   await page.evaluate(
@@ -483,7 +485,7 @@ test("同机隔离的真实 hc machine 在同名布局之间交接选中项和�
     "aria-selected",
     "true",
   );
-  await expect(page.getByRole("status").filter({ hasText: "正在打开…" }).first()).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Opening…" }).first()).toBeVisible();
   await page.keyboard.press("x");
   expect((await readProbe(sockets[1]!)).grid).toEqual(before.grid);
   await page.evaluate(() => Reflect.get(window, "resumeMachineScreen")());
@@ -492,7 +494,7 @@ test("同机隔离的真实 hc machine 在同名布局之间交接选中项和�
     "aria-selected",
     "true",
   );
-  await expect(page.getByRole("textbox", { name: "终端输入" })).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
   await page.keyboard.press("y");
   await expect.poll(async () => (await readProbe(sockets[1]!)).keys).toBe("79");
   const after = await readProbe(sockets[1]!);

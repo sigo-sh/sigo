@@ -17,9 +17,14 @@ const FLOOD = "long-history";
 
 const CASES = [
   // 每秒约 20 行：本地历史停在挂载时重放的行数，没被裁。
-  { name: "本地历史未被裁", rate: 1600, kind: "earliest", text: "已是最早的输出" },
+  { name: "本地历史未被裁", rate: 1600, kind: "earliest", text: "Earliest available output" },
   // 每秒约 7500 行：几秒内顶满 10000 行上限，最旧行被裁。
-  { name: "本地历史已被裁", rate: 600_000, kind: "trimmed", text: "更早的输出已超出保留范围" },
+  {
+    name: "本地历史已被裁",
+    rate: 600_000,
+    kind: "trimmed",
+    text: "Earlier output exceeded retention limit",
+  },
 ] as const;
 
 for (const { name, rate, kind, text } of CASES) {
@@ -51,7 +56,7 @@ for (const { name, rate, kind, text } of CASES) {
       page.on("request", (request) => requests.push(new URL(request.url()).pathname));
       await page.goto(local.href);
       await page.getByRole("link", { name: FLOOD, exact: true }).click();
-      const output = page.getByRole("region", { name: "终端画面" });
+      const output = page.getByRole("region", { name: "Terminal screen" });
       await expect(output.locator("canvas")).toBeVisible();
       await expect.poll(screen, { timeout: 15_000 }).toMatch(/flood \d{8}/);
       const boundary = page.getByRole("status").filter({ hasText: text });

@@ -62,7 +62,7 @@ async function opacity(page: Page, selector: string) {
 }
 
 async function enterTerminalInput(page: Page) {
-  const region = page.getByRole("region", { name: "终端画面" });
+  const region = page.getByRole("region", { name: "Terminal screen" });
   await region.focus();
   await region.press("Enter");
 }
@@ -118,11 +118,11 @@ test("Companion 单独退出：桌面标出 Companion 不可达且不调暗，�
       '[data-slot="transport-lost-banner"][data-scope="client_transport"][data-state="companion_unavailable"]',
     );
     await expect(transportBanner).toBeVisible({ timeout: 10_000 });
-    await expect(transportBanner).toContainText("Companion 连接中断");
-    await expect(transportBanner).toContainText("暂停输入");
+    await expect(transportBanner).toContainText("Companion connection lost");
+    await expect(transportBanner).toContainText("Input is paused");
 
     // 绝不误判为「连不上本机 core」，绝不调暗主区。
-    await expect(page.getByRole("region", { name: "连不上本机 core" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Can't reach local core" })).toHaveCount(0);
     expect(await opacity(page, ".workspace-tree")).toBe("1");
 
     // 3. Companion 离线期间：数据通道断开，键入不进入探针（不排队、不在恢复后重放）。
@@ -146,7 +146,7 @@ test("Companion 单独退出：桌面标出 Companion 不可达且不调暗，�
       )
       .toBe(true);
     await expect(transportBanner).toHaveCount(0, { timeout: 20_000 });
-    await expect(page.getByRole("region", { name: "连不上本机 core" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Can't reach local core" })).toHaveCount(0);
 
     core.update("l");
     await expect(output).toContainText(`KEYS[${hex("P1")}`, { timeout: 15_000 });

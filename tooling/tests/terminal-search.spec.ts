@@ -14,10 +14,10 @@ const screenshot = (name: string) => join(evidenceDir("SIGO-239"), name);
 
 function terminal(page: Page) {
   return {
-    output: page.getByRole("region", { name: "终端画面" }),
-    input: page.getByRole("textbox", { name: "终端输入" }),
-    search: page.getByRole("search", { name: "搜索当前终端" }),
-    query: page.getByRole("searchbox", { name: "查找终端内容" }),
+    output: page.getByRole("region", { name: "Terminal screen" }),
+    input: page.getByRole("textbox", { name: "Terminal input" }),
+    search: page.getByRole("search", { name: "Search current terminal" }),
+    query: page.getByRole("searchbox", { name: "Find terminal content" }),
   };
 }
 
@@ -61,8 +61,8 @@ test("浏览器在当前终端搜索、循环并恢复输入焦点", async ({ pa
     const apple = await page.evaluate(() => /Macintosh/.test(navigator.userAgent));
     const open = apple ? "Meta+f" : "Control+Shift+f";
 
-    await page.getByRole("button", { name: "跳转到终端或 Space" }).click();
-    const ordinary = page.getByRole("dialog", { name: "命令面板" }).getByRole("combobox");
+    await page.getByRole("button", { name: "Jump to terminal or Space" }).click();
+    const ordinary = page.getByRole("dialog", { name: "Command palette" }).getByRole("combobox");
     await expect(ordinary).toBeFocused();
     await ordinary.press(open);
     await expect(search).toHaveCount(0);
@@ -85,28 +85,30 @@ test("浏览器在当前终端搜索、循环并恢复输入焦点", async ({ pa
     }
     await input.press(open);
     await expect(query).toBeFocused();
-    await expect(search.getByRole("status")).toHaveText("搜索当前终端的屏幕与已加载历史");
+    await expect(search.getByRole("status")).toHaveText(
+      "Search the current terminal's screen and loaded history",
+    );
     await query.fill("keys[");
-    await expect(search.getByRole("status")).toHaveText("第 1 项，共 1 项");
+    await expect(search.getByRole("status")).toHaveText("Item 1 of 1");
     await query.fill("history-00");
-    await expect(search.getByRole("status")).toHaveText("第 1 项，共 10 项");
+    await expect(search.getByRole("status")).toHaveText("Item 1 of 10");
     await query.press("Shift+Enter");
-    await expect(search.getByRole("status")).toHaveText("第 10 项，共 10 项");
+    await expect(search.getByRole("status")).toHaveText("Item 10 of 10");
     await query.press("Enter");
-    await expect(search.getByRole("status")).toHaveText("第 1 项，共 10 项");
+    await expect(search.getByRole("status")).toHaveText("Item 1 of 10");
     if (apple) {
       await query.press("Meta+Shift+g");
-      await expect(search.getByRole("status")).toHaveText("第 10 项，共 10 项");
+      await expect(search.getByRole("status")).toHaveText("Item 10 of 10");
       await query.press("Meta+g");
-      await expect(search.getByRole("status")).toHaveText("第 1 项，共 10 项");
+      await expect(search.getByRole("status")).toHaveText("Item 1 of 10");
     }
 
-    const exact = search.getByRole("button", { name: "区分大小写" });
+    const exact = search.getByRole("button", { name: "Match case" });
     await exact.click();
     await expect(exact).toHaveAttribute("aria-pressed", "true");
-    await expect(search.getByRole("status")).toHaveText("没有匹配");
+    await expect(search.getByRole("status")).toHaveText("No matches");
     await query.fill("HISTORY-00");
-    await expect(search.getByRole("status")).toHaveText("第 1 项，共 10 项");
+    await expect(search.getByRole("status")).toHaveText("Item 1 of 10");
     await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
     await checkSearchAxe(search);
     await page.screenshot({
@@ -115,9 +117,9 @@ test("浏览器在当前终端搜索、循环并恢复输入焦点", async ({ pa
 
     if (core.writeOutput) {
       await query.fill("OUTPUT-LATER");
-      await expect(search.getByRole("status")).toHaveText("没有匹配");
+      await expect(search.getByRole("status")).toHaveText("No matches");
       core.writeOutput("\r\nOUTPUT-LATER\r\n");
-      await expect(search.getByRole("status")).toHaveText("第 1 项，共 1 项");
+      await expect(search.getByRole("status")).toHaveText("Item 1 of 1");
     }
 
     await query.press("Escape");
@@ -140,11 +142,11 @@ test("浏览器在当前终端搜索、循环并恢复输入焦点", async ({ pa
     await expect(page.locator("html")).toHaveClass(/\bdark\b/);
     await expect.poll(() => lightView.evaluate((element) => element.isConnected)).toBe(false);
     await expect(view.locator("canvas")).toBeVisible();
-    await page.getByRole("button", { name: "搜索当前终端" }).click();
+    await page.getByRole("button", { name: "Search current terminal" }).click();
     await expect(query).toBeEditable();
     await exact.click();
     await query.fill("HISTORY-00");
-    await expect(search.getByRole("status")).toHaveText("第 1 项，共 10 项");
+    await expect(search.getByRole("status")).toHaveText("Item 1 of 10");
     await checkSearchAxe(search);
     await page.screenshot({
       path: screenshot("search-web-matches.dark.png"),
@@ -183,18 +185,18 @@ test("桌面原生搜索快捷键只打开一次且恢复终端焦点 @desktop",
     await expect(query).toBeFocused();
     const status = search.getByRole("status");
     await query.fill("0000 needle-page");
-    await expect(status).toHaveText("第 1 项，共 1 项");
+    await expect(status).toHaveText("Item 1 of 1");
     await expect(query).toHaveValue("0000 needle-page");
     await page.screenshot({ path: screenshot("search-desktop-matches.png") });
     await query.fill("needle-page");
-    await expect(status).toHaveText("第 1 项，共 1004 项，当前页已加载 1000 项。");
-    await expect(search.getByRole("button", { name: "下一个匹配" })).toBeEnabled();
+    await expect(status).toHaveText("Item 1 of 1004; 1000 items loaded on the current page.");
+    await expect(search.getByRole("button", { name: "Next match" })).toBeEnabled();
     await page.screenshot({ path: join(evidenceDir("SIGO-242"), "search-desktop-large.png") });
     if (process.platform === "darwin") {
       await nativeKey(app, "G", ["meta", "shift"]);
-      await expect(status).toHaveText(/^第 1004 项，共 1004 项/);
+      await expect(status).toHaveText(/^Item 1004 of 1004/);
       await nativeKey(app, "G", ["meta"]);
-      await expect(status).toHaveText(/^第 1 项，共 1004 项/);
+      await expect(status).toHaveText(/^Item 1 of 1004/);
     }
     await nativeKey(app, "Escape");
     await expect(search).toHaveCount(0);
@@ -237,7 +239,7 @@ test("本地 VT：1004 个匹配一次给全，首尾循环并把当前项滚进
     await expect(output.locator("canvas")).toBeVisible();
     expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
     const before = await core.probe();
-    await page.getByRole("button", { name: "搜索当前终端" }).click({ timeout: 5000 });
+    await page.getByRole("button", { name: "Search current terminal" }).click({ timeout: 5000 });
     await expect(query).toBeEditable();
     core.writeOutput?.(
       Array.from(
@@ -249,26 +251,26 @@ test("本地 VT：1004 个匹配一次给全，首尾循环并把当前项滚进
     const status = search.getByRole("status");
     await query.fill("needle-page");
     // 匹配都在本地：不分页，没有「当前页已加载」。
-    await expect(status).toHaveText("第 1 项，共 1004 项");
+    await expect(status).toHaveText("Item 1 of 1004");
     const latestFirst = Date.now();
     await query.press("Shift+Enter");
-    await expect(status).toHaveText("第 1004 项，共 1004 项");
+    await expect(status).toHaveText("Item 1004 of 1004");
     // 最旧的匹配在本地历史深处：视图滚过去，渲染器画出按页读回的历史行。
     await expect.poll(screen).toContain("0000 needle-page");
     const revealMs = Date.now() - latestFirst;
     await checkSearchAxe(search);
     await page.screenshot({ path: join(evidenceDir("SIGO-287"), "search-local-large.light.png") });
     await query.press("Enter");
-    await expect(status).toHaveText("第 1 项，共 1004 项");
+    await expect(status).toHaveText("Item 1 of 1004");
     await expect.poll(screen).toContain("1003 NEEDLE-PAGE");
     await query.press("Shift+Enter");
     for (const index of [1003, 1002, 1001, 1000]) {
       await query.press("Shift+Enter");
-      await expect(status).toHaveText(`第 ${index} 项，共 1004 项`);
+      await expect(status).toHaveText(`Item ${index} of 1004`);
     }
     await expect.poll(screen).toContain("0003 NEEDLE-PAGE");
-    await search.getByRole("button", { name: "区分大小写" }).click();
-    await expect(status).toHaveText("第 1 项，共 1 项");
+    await search.getByRole("button", { name: "Match case" }).click();
+    await expect(status).toHaveText("Item 1 of 1");
     await expect.poll(screen).toContain("0000 needle-page");
     await query.press("Escape");
     await expect(search).toHaveCount(0);
@@ -306,38 +308,38 @@ test("本地 VT：持续输出保持当前项，同步输出期间等画面跟�
     const { output, query, search } = terminal(page);
     await expect(output.locator("canvas")).toBeVisible();
     const before = await probe();
-    await page.getByRole("button", { name: "搜索当前终端" }).press("Enter");
+    await page.getByRole("button", { name: "Search current terminal" }).press("Enter");
     await expect(query).toBeEditable();
     const status = search.getByRole("status");
 
     await query.fill("needle-page");
-    await expect(status).toHaveText("第 1 项，共 1004 项");
+    await expect(status).toHaveText("Item 1 of 1004");
     await query.press("Enter");
-    await expect(status).toHaveText("第 2 项，共 1004 项");
+    await expect(status).toHaveText("Item 2 of 1004");
     // 只改标题与一格光标的输出：重搜后仍停在同一项。
     core.update("q");
     await expect.poll(probe).toMatchObject({ keys: `${before.keys}71` });
     await page.waitForTimeout(500);
-    await expect(status).toHaveText("第 2 项，共 1004 项");
+    await expect(status).toHaveText("Item 2 of 1004");
     await query.press("Enter");
-    await expect(status).toHaveText("第 3 项，共 1004 项");
+    await expect(status).toHaveText("Item 3 of 1004");
 
     // 同步输出（DEC 2026）期间 SAB 不发布，搜索等画面跟上，不把终端里还没显示的字当结果。
     core.update("s");
     await expect.poll(probe).toMatchObject({ keys: `${before.keys}7173` });
     await query.fill("SYNC-ONLY");
-    await expect(status).toHaveText(/^(正在等待终端画面更新…|第 1 项，共 1 项)$/);
+    await expect(status).toHaveText(/^(Waiting for the terminal screen to update…|Item 1 of 1)$/);
     const waited = await status.textContent();
     core.update("e");
-    await expect(status).toHaveText("第 1 项，共 1 项");
+    await expect(status).toHaveText("Item 1 of 1");
     await expect.poll(screen).toContain("SYNC-ONLY");
 
     // 清掉历史与屏幕：本地历史缓存作废，结果换成新画面上的。
     await query.fill("needle-page");
-    await expect(status).toHaveText(/^第 1 项，共 100[34] 项$/);
+    await expect(status).toHaveText(/^Item 1 of 100[34]$/);
     core.update("r");
     await expect.poll(probe).toMatchObject({ tick: 16 });
-    await expect(status).toHaveText("第 1 项，共 1 项");
+    await expect(status).toHaveText("Item 1 of 1");
     await expect.poll(screen).toContain("REFRESHED NEEDLE-PAGE");
     await query.press("Escape");
     await expect(search).toHaveCount(0);

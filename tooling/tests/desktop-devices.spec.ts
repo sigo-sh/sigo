@@ -146,7 +146,7 @@ test("桌面「账号与设备」：账号与我的电脑、新设备已连接�
   const code = await verificationCode(target.pin, ipad.key, asked.challenge, asked.nonce);
   // Pending device notice shows badge on workbench footer avatar.
   await window.getByRole("button", { name: "Close settings" }).click();
-  const avatar = window.getByLabel("底栏").getByRole("link", { name: /账号与设备/ });
+  const avatar = window.getByLabel("Footer").getByRole("link", { name: /Account and devices/ });
   await expect(avatar).toHaveAccessibleName(/1 条设备通知待处理/);
   await avatar.click();
   const request = devices.getByRole("status").filter({ hasText: "iPad Air requests access" });
@@ -193,5 +193,5 @@ test("桌面「账号与设备」：账号与我的电脑、新设备已连接�
   await expect(devices.getByRole("listitem", { name: "Pixel 8" })).toBeVisible();
 
   await window.getByRole("button", { name: "Close settings" }).click();
-  await expect(window.getByRole("link", { name: "账号与设备" })).toBeVisible();
+  await expect(window.getByRole("link", { name: "Account and devices" })).toBeVisible();
 });

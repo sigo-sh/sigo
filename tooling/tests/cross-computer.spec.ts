@@ -497,31 +497,31 @@ test.describe("Web 经 Companion 的仓库投影", () => {
     await expect(two.locator('[data-slot="space-branch"]')).toHaveText("main");
     await expect(two.locator('[data-slot="space-behind"]')).toHaveText("↓1");
     // Web 一页只开一台电脑：没有「全部电脑」筛选。
-    await expect(page.getByRole("button", { name: "按电脑筛选" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Filter by computer" })).toHaveCount(0);
     // G7（SIGO-115）状态栏：一页一台电脑在线，焦点终端在主工作树 beta 的 main 上。
-    const status = page.getByRole("contentinfo", { name: "状态栏" });
-    await expect(status.locator('[data-slot="status-online"]')).toHaveText("1 台电脑在线");
+    const status = page.getByRole("contentinfo", { name: "Status bar" });
+    await expect(status.locator('[data-slot="status-online"]')).toHaveText("1 computer online");
     await expect(status.locator('[data-slot="status-branch"]')).toHaveText("beta · main");
     await page.screenshot({ path: join(evidence, "web-space-repository.png") });
 
     // 新建终端：在 beta 的 worktree feat/x 里开 shell，core 里核对 cwd。
     await page
-      .getByRole("region", { name: "标签栏" })
-      .getByRole("button", { name: "新建终端" })
+      .getByRole("region", { name: "Tab bar" })
+      .getByRole("button", { name: "New terminal" })
       .click();
-    const dialog = page.getByRole("dialog", { name: "新建终端" });
-    await dialog.getByRole("button", { name: "在哪里" }).click();
+    const dialog = page.getByRole("dialog", { name: "New terminal" });
+    await dialog.getByRole("button", { name: "Where" }).click();
     await page
       .getByRole("menuitemradio", { name: /beta-feat/ })
       .first()
       .click();
-    await expect(dialog.getByRole("button", { name: "在哪里" })).toContainText("feat/x");
+    await expect(dialog.getByRole("button", { name: "Where" })).toContainText("feat/x");
     await dialog.getByRole("radio", { name: /shell/ }).click();
-    await dialog.getByLabel("任务名").fill("wt-task");
-    await dialog.getByRole("button", { name: /创建/ }).click();
+    await dialog.getByLabel("Task name").fill("wt-task");
+    await dialog.getByRole("button", { name: /Create/ }).click();
     await expect(dialog).toHaveCount(0);
     await expect(
-      page.getByRole("tablist", { name: "标签" }).getByRole("tab", { name: "wt-task" }),
+      page.getByRole("tablist", { name: "Tabs" }).getByRole("tab", { name: "wt-task" }),
     ).toHaveAttribute("aria-selected", "true", { timeout: 20_000 });
     // 焦点落到新终端：状态栏的分支换成它所在的工作树 beta-feat 的 feat/x。
     await expect(status.locator('[data-slot="status-branch"]')).toHaveText("beta-feat · feat/x", {
@@ -656,8 +656,8 @@ test.describe("桌面汇总账号下的电脑", () => {
     delete env.SIGO_RELAY_ORIGIN;
     const login = runLogin(env);
     await page.goto((await login.verification).href);
-    await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
-    await page.getByRole("button", { name: "确认登录" }).click();
+    await page.getByRole("button", { name: "Continue with GitHub" }).click();
+    await page.getByRole("button", { name: "Confirm sign-in" }).click();
     const linked = await login.exit;
     expect(linked.code, linked.output).toBe(0);
     // 两台电脑在同一台测试机上，主机名相同：把另一台在账号里的名字改掉，组头和筛选里才分得清。
@@ -694,9 +694,9 @@ test.describe("桌面汇总账号下的电脑", () => {
     const url = new URL(browserLocal.href);
     url.searchParams.set("service", service.origin);
     await page.goto(url.href);
-    await page.getByRole("link", { name: /账号与设备/ }).click();
-    await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
-    await expect(page.getByRole("heading", { name: "账号与设备" })).toBeVisible({
+    await page.getByRole("link", { name: /Account and devices/ }).click();
+    await page.getByRole("button", { name: "Continue with GitHub" }).click();
+    await expect(page.getByRole("heading", { name: "Account and devices" })).toBeVisible({
       timeout: 20_000,
     });
     await page.goto(url.href);
@@ -770,17 +770,22 @@ test.describe("桌面汇总账号下的电脑", () => {
           : window.locator('[data-slot="inbox-row"]').filter({ hasText: "beta-agent" });
       await expect(target).toBeVisible({ timeout: 30_000 });
       const title = window
-        .getByRole("region", { name: "标签栏" })
+        .getByRole("region", { name: "Tab bar" })
         .locator('[data-slot="space-breadcrumb"]');
       await expect(title).toContainText("alpha");
       const area = await window.locator(".terminal-viewport:visible").first().boundingBox();
-      const sideArea = await window.getByRole("region", { name: "终端画面" }).nth(1).boundingBox();
+      const sideArea = await window
+        .getByRole("region", { name: "Terminal screen" })
+        .nth(1)
+        .boundingBox();
       const heading = await title.boundingBox();
       if (!area || !sideArea || !heading) throw new Error("缺少源窗格和标题");
       const localSocket = join(localRoot, "scene.sock");
       const targetSocket = join(remote.root, "scene.sock");
       const listed = runDevices(remote.env);
-      for (const [, id] of listed.output.matchAll(/^\s*([0-9a-f]{12})\s.*新设备，待确认$/gm)) {
+      for (const [, id] of listed.output.matchAll(
+        /^\s*([0-9a-f]{12})\s.*New device, unconfirmed$/gm,
+      )) {
         if (id) expect(runDevices(remote.env, "confirm", id).code).toBe(0);
       }
       const initial = await readProbe(targetSocket);
@@ -788,13 +793,13 @@ test.describe("桌面汇总账号下的电脑", () => {
       const gate = await holdRemoteScreen(window);
       const paletteEntry = entry === "Web 命令面板";
       if (paletteEntry) {
-        await window.getByRole("textbox", { name: "终端输入" }).first().focus();
+        await window.getByRole("textbox", { name: "Terminal input" }).first().focus();
         await window.keyboard.press(
           (await window.evaluate(() => /Mac/.test(navigator.userAgent)))
             ? "Meta+k"
             : "Control+Shift+k",
         );
-        const palette = window.getByRole("dialog", { name: "命令面板" });
+        const palette = window.getByRole("dialog", { name: "Command palette" });
         await palette.getByRole("combobox").fill("beta");
         await window.keyboard.press("End");
         await expect(palette.locator('[aria-selected="true"]')).toHaveAttribute(
@@ -812,7 +817,7 @@ test.describe("桌面汇总账号下的电脑", () => {
             );
             requestAnimationFrame(() => {
               document.documentElement.dataset.inboxFeedback = document.body.innerText.includes(
-                "正在打开",
+                "Opening",
               )
                 ? String(performance.timeOrigin + performance.now())
                 : "缺失";
@@ -821,7 +826,7 @@ test.describe("桌面汇总账号下的电脑", () => {
           { capture: true, once: true },
         );
       }, triggerEvent);
-      const oldInput = window.getByRole("textbox", { name: "终端输入" }).first();
+      const oldInput = window.getByRole("textbox", { name: "Terminal input" }).first();
       if (!paletteEntry)
         await oldInput.evaluate((el) => {
           el.dispatchEvent(new CompositionEvent("compositionstart", { data: "" }));
@@ -842,7 +847,7 @@ test.describe("桌面汇总账号下的电脑", () => {
       const beforeAction = paletteEntry ? undefined : await captureWorkbench(window);
       if (paletteEntry) await window.keyboard.press("Enter");
       else await target.click();
-      await expect(window.getByText(/正在打开/).first()).toBeVisible();
+      await expect(window.getByText(/Opening/).first()).toBeVisible();
       await expect(title).toContainText("alpha");
       await gate.wait();
       const stop = beforeAction ?? (await captureWorkbench(window));
@@ -852,7 +857,7 @@ test.describe("桌面汇总账号下的电脑", () => {
       expect((await readProbe(targetSocket)).keys).toBe("");
       await gate.release();
       await expect(title).toContainText("beta", { timeout: 20_000 });
-      await expect(window.getByRole("textbox", { name: "终端输入" }).first()).toBeFocused();
+      await expect(window.getByRole("textbox", { name: "Terminal input" }).first()).toBeFocused();
       await window.keyboard.press("y");
       await expect.poll(async () => (await readProbe(targetSocket)).keys).toBe("79");
       const firstKey = (await readProbe(targetSocket)).firstKeyAt;
@@ -908,7 +913,7 @@ test.describe("桌面汇总账号下的电脑", () => {
       }
       await window.locator('[data-slot="inbox-row"]').filter({ hasText: "alpha-agent" }).click();
       await expect(title).toContainText("alpha");
-      await expect(window.getByRole("textbox", { name: "终端输入" }).first()).toBeFocused();
+      await expect(window.getByRole("textbox", { name: "Terminal input" }).first()).toBeFocused();
       await window.keyboard.press("z");
       await expect.poll(async () => (await readProbe(localSocket)).keys).toBe("7a");
     });
@@ -944,7 +949,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     const viewport = await shown.elementHandle();
     if (!viewport) throw new Error("缺少来源窗格");
     await spaceRow(rows, "beta").click();
-    await expect(active.getByRole("region", { name: "标签栏" })).toContainText("beta");
+    await expect(active.getByRole("region", { name: "Tab bar" })).toContainText("beta");
     await settled("Main");
     await expect(page).toHaveURL(/space=sp-beta/);
     // 来源电脑的槽常挂在后台（ADR-0028），不卸载。
@@ -975,13 +980,13 @@ test.describe("桌面汇总账号下的电脑", () => {
     const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
     await coldScene(page);
     await openBrowser(page, localRoot, local.socket, service.origin);
-    const title = page.getByRole("region", { name: "标签栏" });
-    const input = page.getByRole("textbox", { name: "终端输入" }).first();
+    const title = page.getByRole("region", { name: "Tab bar" });
+    const input = page.getByRole("textbox", { name: "Terminal input" }).first();
     const row = page.locator('[data-slot="inbox-row"]').filter({ hasText: "beta-agent" });
     await expect(row).toBeVisible({ timeout: 30_000 });
     const localHref = page.url();
     const initialLength = await page.evaluate(() => history.length);
-    await page.getByRole("button", { name: "按电脑筛选" }).click();
+    await page.getByRole("button", { name: "Filter by computer" }).click();
     await page.getByRole("menuitemradio", { name: "vps-tokyo" }).click();
     const first = page.locator('[data-slot="inbox-row"]').first();
     const href = await first.getAttribute("href");
@@ -999,7 +1004,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     );
     await gate.wait();
     await expect(title).toContainText("alpha");
-    await expect(page.getByText("正在打开…").first()).toBeVisible();
+    await expect(page.getByText("Opening…").first()).toBeVisible();
     expect(page.url()).toBe(localHref);
     await page.keyboard.press("x");
     expect((await readProbe(localSocket)).keys).toBe("");
@@ -1026,7 +1031,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await page.goBack();
     await late.release();
     await expect(page).toHaveURL(localHref);
-    await expect(page.getByText("正在打开…")).toHaveCount(0);
+    await expect(page.getByText("Opening…")).toHaveCount(0);
     await expect(input).toBeFocused();
     await input.press("a");
     await expect.poll(async () => (await readProbe(localSocket)).keys).toBe("61");
@@ -1034,7 +1039,7 @@ test.describe("桌面汇总账号下的电脑", () => {
 
     await companion?.stop();
     await page.goForward();
-    const failure = page.getByRole("alert").filter({ hasText: "重试" });
+    const failure = page.getByRole("alert").filter({ hasText: "Retry" });
     await expect(failure).toBeVisible({ timeout: 20_000 });
     await expect(page).toHaveURL(localHref);
     await expect(title).toContainText("alpha");
@@ -1046,11 +1051,11 @@ test.describe("桌面汇总账号下的电脑", () => {
       .locator('[data-slot="status-dot"]')
       .first();
     // 等账号确认此次掉线，避免把重连前的旧「在线」当成新中继会话已经建立。
-    await expect(remoteStatus).toHaveAttribute("title", "离线", { timeout: 45_000 });
+    await expect(remoteStatus).toHaveAttribute("title", "Offline", { timeout: 45_000 });
     companion = runCompanion(remote.env);
     await companion.origin;
-    await expect(remoteStatus).toHaveAttribute("title", "在线", { timeout: 45_000 });
-    await failure.getByRole("button", { name: "重试" }).click();
+    await expect(remoteStatus).toHaveAttribute("title", "Online", { timeout: 45_000 });
+    await failure.getByRole("button", { name: "Retry" }).click();
     await expect(page).toHaveURL(remoteHref, { timeout: 20_000 });
     await expect(input).toBeFocused();
     expect(await page.evaluate(() => history.length)).toBe(count);
@@ -1058,17 +1063,17 @@ test.describe("桌面汇总账号下的电脑", () => {
     try {
       await direct.addInitScript(pauseRemoteScreen);
       await direct.goto(remoteHref);
-      await expect(direct.getByText("正在打开…").first()).toBeVisible({ timeout: 20_000 });
+      await expect(direct.getByText("Opening…").first()).toBeVisible({ timeout: 20_000 });
       await expect
         .poll(() => direct.evaluate(() => typeof Reflect.get(window, "resumeTargetScreen")))
         .toBe("function");
-      await expect(direct.getByRole("textbox", { name: "终端输入" })).toHaveCount(0);
+      await expect(direct.getByRole("textbox", { name: "Terminal input" })).toHaveCount(0);
       // 模拟首次通道真实打开失败：原 Worker 超时结束后，重试要在 30 秒负缓存期内另开连接。
-      await expect(direct.getByRole("alert").filter({ hasText: "重试" })).toBeVisible({
+      await expect(direct.getByRole("alert").filter({ hasText: "Retry" })).toBeVisible({
         timeout: 18_000,
       });
-      await direct.getByRole("alert").getByRole("button", { name: "重试" }).click();
-      const ready = direct.getByRole("textbox", { name: "终端输入" });
+      await direct.getByRole("alert").getByRole("button", { name: "Retry" }).click();
+      const ready = direct.getByRole("textbox", { name: "Terminal input" });
       await expect(ready).toBeFocused({ timeout: 20_000 });
       await ready.press("d");
       await expect.poll(async () => (await readProbe(socket)).keys).toBe("7264");
@@ -1090,10 +1095,10 @@ test.describe("桌面汇总账号下的电脑", () => {
       const row = (title: string) =>
         page.locator('[data-slot="inbox-row"]').filter({ hasText: title });
       const breadcrumb = page
-        .getByRole("region", { name: "标签栏" })
+        .getByRole("region", { name: "Tab bar" })
         .locator('[data-slot="space-breadcrumb"]');
       await expect(row("beta-agent")).toBeVisible({ timeout: 30_000 });
-      const input = page.getByRole("textbox", { name: "终端输入" }).first();
+      const input = page.getByRole("textbox", { name: "Terminal input" }).first();
       await expect(breadcrumb).toContainText("alpha");
       const spaces = page.locator('[data-slot="sidebar-spaces"]');
       await expect(row("alpha-agent")).toHaveAttribute("aria-current", "true");
@@ -1101,7 +1106,7 @@ test.describe("桌面汇总账号下的电脑", () => {
       const gate = await holdRemoteScreen(page);
       await remoteEntry.click();
       await gate.wait();
-      await expect(page.getByRole("status").filter({ hasText: /^正在打开…$/ })).toBeVisible();
+      await expect(page.getByRole("status").filter({ hasText: /^Opening…$/ })).toBeVisible();
       await expect(spaceRow(spaces, "alpha")).toHaveAttribute("aria-pressed", "true");
       await expect(row("alpha-agent")).toHaveAttribute("aria-current", "true");
       await expect(row("beta-agent")).not.toHaveAttribute("aria-current");
@@ -1116,7 +1121,7 @@ test.describe("桌面汇总账号下的电脑", () => {
       expect((await readProbe(join(remote.root, "scene.sock"))).keys).toBe("");
       await companion?.stop();
       await row("beta-agent").click();
-      const failure = page.getByRole("alert").filter({ hasText: "重试" });
+      const failure = page.getByRole("alert").filter({ hasText: "Retry" });
       await expect(failure).toBeVisible({ timeout: 20_000 });
       await expect(breadcrumb).toContainText("alpha");
       await expect(row("alpha-agent")).toHaveAttribute("aria-current", "true");
@@ -1126,10 +1131,10 @@ test.describe("桌面汇总账号下的电脑", () => {
         .filter({ hasText: "beta" })
         .locator('[data-slot="status-dot"]')
         .first();
-      await expect(remoteDot).toHaveAttribute("title", "离线", { timeout: 45_000 });
+      await expect(remoteDot).toHaveAttribute("title", "Offline", { timeout: 45_000 });
       companion = runCompanion(remote.env);
       await companion.origin;
-      await expect(remoteDot).toHaveAttribute("title", "在线", { timeout: 45_000 });
+      await expect(remoteDot).toHaveAttribute("title", "Online", { timeout: 45_000 });
       const selectionFrames = await page.evaluateHandle(() => {
         const frames = new Set<string>();
         let frame: number;
@@ -1147,7 +1152,7 @@ test.describe("桌面汇总账号下的电脑", () => {
           return [...frames];
         };
       });
-      await failure.getByRole("button", { name: "重试" }).click();
+      await failure.getByRole("button", { name: "Retry" }).click();
       await expect(breadcrumb).toContainText("beta", { timeout: 20_000 });
       await expect(spaceRow(spaces, "beta")).toHaveAttribute("aria-pressed", "true");
       await expect(row("beta-agent")).toHaveAttribute("aria-current", "true");
@@ -1161,7 +1166,7 @@ test.describe("桌面汇总账号下的电脑", () => {
       const id = /^\s*([0-9a-f]{12})\s/m.exec(runDevices(remote.env).output)?.[1];
       if (!id) throw new Error("隔离目标没有登记测试浏览器");
       expect(runDevices(remote.env, "revoke", id).code).toBe(0);
-      await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(0, {
+      await expect(page.getByRole("region", { name: "Terminal screen" })).toHaveCount(0, {
         timeout: 20_000,
       });
       await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
@@ -1176,7 +1181,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     const target = page.locator('[data-slot="inbox-row"]').filter({ hasText: "beta-agent" });
     const source = page.locator('[data-slot="inbox-row"]').filter({ hasText: "alpha-agent" });
     const title = page
-      .getByRole("region", { name: "标签栏" })
+      .getByRole("region", { name: "Tab bar" })
       .locator('[data-slot="space-breadcrumb"]');
     await expect(target).toBeVisible({ timeout: 30000 });
     await expect(target).toHaveAttribute("data-unread", "true");
@@ -1209,7 +1214,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     expect(runDevices(remote.env, "revoke", id).code).toBe(0);
     await expect(prepared).toHaveCount(0, { timeout: 20000 });
     if (await target.isVisible()) await target.click();
-    await expect(page.getByRole("region", { name: "标签栏" })).toContainText("alpha");
+    await expect(page.getByRole("region", { name: "Tab bar" })).toContainText("alpha");
     await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
     expect((await readProbe(join(remote.root, "scene.sock"))).keys).toBe("");
   });
@@ -1229,13 +1234,13 @@ test.describe("桌面汇总账号下的电脑", () => {
     if (!id) throw new Error("隔离目标没有登记测试浏览器");
     expect(runDevices(remote.env, "revoke", id).code).toBe(0);
     await gate.release();
-    await expect(page.getByRole("alert").filter({ hasText: "重试" })).toBeVisible({
+    await expect(page.getByRole("alert").filter({ hasText: "Retry" })).toBeVisible({
       timeout: 20_000,
     });
     await expect(page.locator('[data-scene-role="target"]')).toHaveCount(0);
     await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "标签栏" })).toContainText("alpha");
-    await expect(page.getByRole("textbox", { name: "终端输入" }).first()).toBeFocused();
+    await expect(page.getByRole("region", { name: "Tab bar" })).toContainText("alpha");
+    await expect(page.getByRole("textbox", { name: "Terminal input" }).first()).toBeFocused();
     expect((await readProbe(join(remote.root, "scene.sock"))).keys).toBe("");
   });
 
@@ -1254,7 +1259,7 @@ test.describe("桌面汇总账号下的电脑", () => {
         const row = (name: string) =>
           page.locator('[data-slot="inbox-row"]').filter({ hasText: name });
         const title = page
-          .getByRole("region", { name: "标签栏" })
+          .getByRole("region", { name: "Tab bar" })
           .locator('[data-slot="space-breadcrumb"]');
         await expect(row("beta-agent")).toBeVisible({ timeout: 30_000 });
         const front = page.locator('[data-scene-role="active"] .terminal-viewport canvas').first();
@@ -1275,7 +1280,7 @@ test.describe("桌面汇总账号下的电脑", () => {
         await take.release();
         await expect(title).toContainText("alpha");
         await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
-        const inputs = page.getByRole("textbox", { name: "终端输入" });
+        const inputs = page.getByRole("textbox", { name: "Terminal input" });
         await expect(cancel ? inputs.first() : inputs.last()).toBeFocused();
         await page.keyboard.press("a");
         const targetProbe = join(localRoot, cancel ? "scene.sock" : "scene-side.sock");
@@ -1306,20 +1311,20 @@ test.describe("桌面汇总账号下的电脑", () => {
     await page.keyboard.press("q");
     expect(await keys(remote.root)).toBe("");
     await companion?.stop();
-    await expect(page.getByRole("alert").filter({ hasText: "重试" })).toBeVisible({
+    await expect(page.getByRole("alert").filter({ hasText: "Retry" })).toBeVisible({
       timeout: 20_000,
     });
     await take.release();
-    await expect(page.getByRole("region", { name: "标签栏" })).toContainText("alpha");
+    await expect(page.getByRole("region", { name: "Tab bar" })).toContainText("alpha");
     await expect(source).toBeFocused();
     await expect(page).toHaveURL(url);
     expect(await page.evaluate(() => history.length)).toBe(length);
     await page.keyboard.press("a");
     await expect.poll(() => keys(localRoot)).toBe("7361");
     expect(await keys(remote.root)).toBe("");
-    await page.getByRole("link", { name: "设置", exact: true }).click();
-    await page.getByRole("button", { name: "关闭设置" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "重试" })).toBeVisible();
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Close settings" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Retry" })).toBeVisible();
     await expect(page).toHaveURL(url);
   });
 
@@ -1339,12 +1344,12 @@ test.describe("桌面汇总账号下的电脑", () => {
     const spaces = window.locator('[data-slot="sidebar-spaces"]');
     await expect(spaceRow(spaces, "alpha")).toBeVisible({ timeout: 20_000 });
     await expect(spaces.locator('[data-slot="computer-spaces"]')).toHaveCount(1);
-    await expect(window.getByRole("button", { name: "按电脑筛选" })).toHaveCount(0);
+    await expect(window.getByRole("button", { name: "Filter by computer" })).toHaveCount(0);
     await window.screenshot({ path: join(evidence, "cross-computer-signed-out.png") });
 
     // 登录同一账号：侧栏两组，本机在前；远端组头是账号里的名字和在线点，Space 带分支和落后数。
     await signInDesktop(app, window, service, github);
-    await expect(window.getByRole("region", { name: "账号" })).toContainText("Ada Lovelace");
+    await expect(window.getByRole("region", { name: "Account" })).toContainText("Ada Lovelace");
     await window.goto(new URL("/", window.url()).href);
     const localPath = await localWorkbench(window);
     await expect(spaces.locator('[data-slot="computer-spaces"]')).toHaveCount(2, {
@@ -1357,7 +1362,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(spaceRow(home, "beta")).toHaveCount(0);
     await expect(tokyo.locator('[data-slot="status-dot"]').first()).toHaveAttribute(
       "title",
-      "在线",
+      "Online",
       { timeout: 30_000 },
     );
     await expect(spaceRow(tokyo, "beta").locator('[data-slot="space-branch"]')).toHaveText("main", {
@@ -1373,16 +1378,16 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(agentRow("beta-agent").locator('[data-slot="inbox-space"]')).toHaveText("beta");
     await expect(agentRow("alpha-agent").locator('[data-slot="inbox-space"]')).toHaveText("alpha");
     // G7（SIGO-115）状态栏：两台电脑在线；主区本机 alpha 不在 git 仓库里，不写分支。
-    const status = window.getByRole("contentinfo", { name: "状态栏" });
-    await expect(status.locator('[data-slot="status-online"]')).toHaveText("2 台电脑在线", {
+    const status = window.getByRole("contentinfo", { name: "Status bar" });
+    await expect(status.locator('[data-slot="status-online"]')).toHaveText("2 computers online", {
       timeout: 30_000,
     });
     await expect(status.locator('[data-slot="status-branch"]')).toHaveCount(0);
     await window.screenshot({ path: join(evidence, "cross-computer-all.png") });
 
     // 筛到 vps-tokyo：Inbox 和 Spaces 只剩那台；⌘K 的范围标签写电脑名，只搜得到那台的 Space。
-    const filter = window.getByRole("button", { name: "按电脑筛选" });
-    await expect(filter).toHaveText("全部电脑");
+    const filter = window.getByRole("button", { name: "Filter by computer" });
+    await expect(filter).toHaveText("All computers");
     await filter.click();
     await window.getByRole("menuitemradio", { name: "vps-tokyo" }).click();
     await expect(filter).toHaveText("vps-tokyo");
@@ -1393,7 +1398,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(agentRow("alpha-agent")).toHaveCount(0);
     await window.screenshot({ path: join(evidence, "cross-computer-filtered.png") });
     await nativeKey(app, "K", ["meta"]);
-    const palette = window.getByRole("dialog", { name: "命令面板" });
+    const palette = window.getByRole("dialog", { name: "Command palette" });
     await expect(palette.locator('[data-slot="palette-scope"]')).toHaveText("vps-tokyo");
     await expect(palette.getByRole("option", { name: /beta/ }).first()).toBeVisible();
     await expect(palette.getByRole("option", { name: /alpha/ })).toHaveCount(0);
@@ -1401,11 +1406,14 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(palette).toHaveCount(0);
     // 筛选按设备记住：重新载入后仍是 vps-tokyo。
     await window.reload();
-    await expect(window.getByRole("button", { name: "按电脑筛选" })).toHaveText("vps-tokyo", {
-      timeout: 20_000,
-    });
-    await window.getByRole("button", { name: "按电脑筛选" }).click();
-    await window.getByRole("menuitemradio", { name: "全部电脑" }).click();
+    await expect(window.getByRole("button", { name: "Filter by computer" })).toHaveText(
+      "vps-tokyo",
+      {
+        timeout: 20_000,
+      },
+    );
+    await window.getByRole("button", { name: "Filter by computer" }).click();
+    await window.getByRole("menuitemradio", { name: "All computers" }).click();
     await expect(spaces.locator('[data-slot="computer-spaces"]')).toHaveCount(2, {
       timeout: 20_000,
     });
@@ -1423,7 +1431,9 @@ test.describe("桌面汇总账号下的电脑", () => {
       await expect(window).toHaveURL(/\/terminals\//, { timeout: 20_000 });
     }
     await expect(window).toHaveURL(remoteTerminal, { timeout: 20_000 });
-    await expect(window.getByRole("region", { name: "终端画面" })).toBeVisible({ timeout: 30_000 });
+    await expect(window.getByRole("region", { name: "Terminal screen" })).toBeVisible({
+      timeout: 30_000,
+    });
     const focused = window.locator(":focus");
     await expect(focused).toHaveAttribute("data-slot", "inbox-row");
     await expect(focused).toContainText("beta-agent");
@@ -1457,22 +1467,22 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(status.locator('[data-slot="status-branch"]')).toHaveText("beta · main", {
       timeout: 30_000,
     });
-    await expect(status.locator('[data-slot="status-online"]')).toHaveText("2 台电脑在线");
+    await expect(status.locator('[data-slot="status-online"]')).toHaveText("2 computers online");
 
     // 远端掉线：组头换成离线点，已读到的 Space 仍然列出；主区窗格保留最后一帧并显示失联条。
     await companion?.stop();
     await expect(group(spaces, 1).locator('[data-slot="status-dot"]').first()).toHaveAttribute(
       "title",
-      "离线",
+      "Offline",
       { timeout: 45_000 },
     );
     await expect(spaceRow(group(spaces, 1), "beta")).toBeVisible();
     await expect(window.locator('[data-slot="pane-lost-bar"]')).toContainText(
-      /vps-tokyo (刚刚失联|失联 \d+ 分钟) · 这是失联前的画面/,
+      /vps-tokyo (just went unreachable|unreachable for \d+ min) · this is the view from before it went offline/,
       { timeout: 45_000 },
     );
     // 主区那台电脑失联：状态栏只剩本机在线。
-    await expect(status.locator('[data-slot="status-online"]')).toHaveText("1 台电脑在线");
+    await expect(status.locator('[data-slot="status-online"]')).toHaveText("1 computer online");
     await window.screenshot({ path: join(evidence, "cross-computer-offline.png") });
   });
 
@@ -1493,7 +1503,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await window.goto(new URL("/", window.url()).href);
     const tokyo = group(spaces, 1);
     const dot = tokyo.locator('[data-slot="status-dot"]').first();
-    await expect(dot).toHaveAttribute("title", "在线", { timeout: 45_000 });
+    await expect(dot).toHaveAttribute("title", "Online", { timeout: 45_000 });
 
     // 在线点可能先按账号列表的在线状态亮起：等桌面真正经中继接入（读到那台电脑的 Space、设备列表里有它）。
     await expect(spaceRow(tokyo, "beta")).toBeVisible({ timeout: 45_000 });
@@ -1503,18 +1513,18 @@ test.describe("桌面汇总账号下的电脑", () => {
     const desktopDevice = listedDevice();
     expect(desktopDevice).toBeDefined();
     expect(runDevices(remote.env, "revoke", desktopDevice!).code).toBe(0);
-    await expect(dot).toHaveAttribute("title", "无法访问", { timeout: 45_000 });
+    await expect(dot).toHaveAttribute("title", "Unable to access", { timeout: 45_000 });
     const refused = tokyo.locator('[data-slot="computer-refused"]');
-    await expect(refused).toContainText("这台电脑拒绝了访问");
+    await expect(refused).toContainText("This computer refused access");
     await window.screenshot({ path: join(evidence, "remote-refused.png") });
 
     // 那台电脑解除撤销：被拒后组头不再自己轮询，仍是「无法访问」（不随 10 秒一次的轮询自己恢复）……
     expect(runDevices(remote.env, "restore", desktopDevice!).code).toBe(0);
     await window.waitForTimeout(12_000);
-    await expect(dot).toHaveAttribute("title", "无法访问");
+    await expect(dot).toHaveAttribute("title", "Unable to access");
     // ……点「重试」重新读目录、重新接入，回到在线。
-    await refused.getByRole("button", { name: "重试" }).click();
-    await expect(dot).toHaveAttribute("title", "在线", { timeout: 30_000 });
+    await refused.getByRole("button", { name: "Retry" }).click();
+    await expect(dot).toHaveAttribute("title", "Online", { timeout: 30_000 });
     await expect(refused).toHaveCount(0);
     await expect(spaceRow(tokyo, "beta")).toBeVisible({ timeout: 30_000 });
     await window.screenshot({ path: join(evidence, "remote-retried.png") });
@@ -1539,7 +1549,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(spaceRow(spaces, "alpha")).toBeVisible({ timeout: 20_000 });
     expect(existsSync(legacy)).toBe(false);
     // 那台电脑上还没有任何设备。
-    expect(runDevices(remote.env).output).toContain("还没有设备能访问这台电脑");
+    expect(runDevices(remote.env).output).toContain("No devices can access this computer yet");
 
     // 登录后侧栏经渲染进程的中继客户端接入那台电脑：中继 WebSocket 从工作台页面直接发出。
     const sockets: string[] = [];
@@ -1549,7 +1559,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     const tokyo = group(spaces, 1);
     await expect(tokyo.locator('[data-slot="status-dot"]').first()).toHaveAttribute(
       "title",
-      "在线",
+      "Online",
       { timeout: 45_000 },
     );
     await expect(spaceRow(tokyo, "beta")).toBeVisible({ timeout: 30_000 });
@@ -1558,12 +1568,15 @@ test.describe("桌面汇总账号下的电脑", () => {
       .find(Boolean);
     expect(remoteId, sockets.join("\n")).toBeDefined();
     // 那台电脑把桌面当作经账号新接入的设备：自报类型是「电脑」（不是按 User-Agent 猜的浏览器），待确认。
-    const notice = /新设备已连接：(.+)（电脑）刚通过你的账号连上这台电脑。/.exec(
-      companion?.output() ?? "",
-    );
+    const notice =
+      /New device connected: (.+) \(computer\) just connected to this computer through your account\./.exec(
+        companion?.output() ?? "",
+      );
     expect(notice, companion?.output()).not.toBeNull();
-    expect(notice?.[1]).not.toMatch(/Chrome|Electron|浏览器/);
-    expect(runDevices(remote.env).output).toMatch(/电脑 {2}账号登录.*新设备，待确认/);
+    expect(notice?.[1]).not.toMatch(/Chrome|Electron|browser/i);
+    expect(runDevices(remote.env).output).toMatch(
+      /computer {2}Account sign-in.*New device, unconfirmed/,
+    );
     // 设备钥在渲染进程的 IndexedDB 里（不可导出），主进程没有再写回旧文件。
     expect(existsSync(legacy)).toBe(false);
 
@@ -1589,7 +1602,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await window.goto(
       new URL(`/computers/${remoteId}/terminals/${coreId}/${probeAddress}`, window.url()).href,
     );
-    const output = window.getByRole("region", { name: "终端画面" });
+    const output = window.getByRole("region", { name: "Terminal screen" });
     await expect(output).toBeVisible({ timeout: 30_000 });
     await expect
       .poll(async () => (await readProbe(probeSocket)).keys, { timeout: 20_000 })
@@ -1626,39 +1639,45 @@ test.describe("桌面汇总账号下的电脑", () => {
     const home = group(spaces, 0);
     const tokyo = group(spaces, 1);
     const create = (computer: Locator) =>
-      computer.getByRole("button", { name: "在这台机器新建 Space" });
+      computer.getByRole("button", { name: "New Space on this computer" });
 
     // 那台电脑开着「新设备需批准」：组头是等批准的琥珀点和核对码，没有 `+`；新建终端的落点里也没有它。
     await expect(tokyo.locator('[data-slot="status-dot"]').first()).toHaveAttribute(
       "title",
-      "等待这台电脑批准",
+      "Waiting for approval on this computer",
       { timeout: 30_000 },
     );
     const approval = tokyo.locator('[data-slot="computer-approval"]');
-    await expect(approval).toContainText(/核对码 [0-9A-Z]{4}-[0-9A-Z]{4}/);
-    const code = /核对码 ([0-9A-Z]{4}-[0-9A-Z]{4})/.exec((await approval.textContent()) ?? "")?.[1];
+    await expect(approval).toContainText(/Verification code [0-9A-Z]{4}-[0-9A-Z]{4}/);
+    const code = /Verification code ([0-9A-Z]{4}-[0-9A-Z]{4})/.exec(
+      (await approval.textContent()) ?? "",
+    )?.[1];
     await expect(create(home)).toBeVisible();
     await expect(create(tokyo)).toHaveCount(0);
     await window.screenshot({ path: join(evidence, "remote-create-approval.png") });
     await nativeKey(app, "T", ["meta"]);
-    const dialog = window.getByRole("dialog", { name: "新建终端" });
+    const dialog = window.getByRole("dialog", { name: "New terminal" });
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: "在哪里" }).click();
-    await expect(window.getByRole("menuitemradio", { name: /alpha|主目录/ }).first()).toBeVisible();
+    await dialog.getByRole("button", { name: "Where" }).click();
+    await expect(
+      window.getByRole("menuitemradio", { name: /alpha|Home directory/ }).first(),
+    ).toBeVisible();
     await expect(window.getByRole("group", { name: "vps-tokyo" })).toHaveCount(0);
     await window.keyboard.press("Escape");
-    await dialog.getByRole("button", { name: "取消" }).click();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toHaveCount(0);
 
     // 在那台电脑上按核对码批准：组头转为在线，出现 `+`。
     const listed = runDevices(remote.env).output;
-    const pending = new RegExp(`^\\s*([0-9a-f]{12})\\s.*核对码 ${code}`, "m").exec(listed)?.[1];
+    const pending = new RegExp(`^\\s*([0-9a-f]{12})\\s.*Verification code ${code}`, "m").exec(
+      listed,
+    )?.[1];
     expect(pending, listed).toBeDefined();
     const approved = runDevices(remote.env, "approve", pending!);
     expect(approved.code, approved.output).toBe(0);
     await expect(tokyo.locator('[data-slot="status-dot"]').first()).toHaveAttribute(
       "title",
-      "在线",
+      "Online",
       { timeout: 45_000 },
     );
     await expect(create(tokyo)).toBeVisible({ timeout: 30_000 });
@@ -1689,8 +1708,8 @@ test.describe("桌面汇总账号下的电脑", () => {
       ),
     ).toBeVisible();
     await window.locator('[data-slot="space-breadcrumb"]').dblclick();
-    await window.getByLabel("Space 名称").fill("gamma");
-    await window.getByLabel("Space 名称").press("Enter");
+    await window.getByLabel("Space name").fill("gamma");
+    await window.getByLabel("Space name").press("Enter");
     await expect(spaceRow(group(spaces, 1), "gamma")).toHaveAttribute("aria-pressed", "true", {
       timeout: 30_000,
     });
@@ -1715,19 +1734,19 @@ test.describe("桌面汇总账号下的电脑", () => {
     const localTerminals = local.terminals();
     await nativeKey(app, "T", ["meta"]);
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: "在哪里" }).click();
+    await dialog.getByRole("button", { name: "Where" }).click();
     const remoteTargets = window.getByRole("group", { name: "vps-tokyo" });
     await expect(remoteTargets).toBeVisible({ timeout: 20_000 });
     await remoteTargets.getByRole("menuitemradio", { name: /beta-feat/ }).click();
-    const where = dialog.getByRole("button", { name: "在哪里" });
+    const where = dialog.getByRole("button", { name: "Where" });
     await expect(where).toContainText("vps-tokyo");
     await expect(where).toContainText("feat/x");
     // 落点不在主区的 Space：只能开新标签。
-    await expect(dialog.getByRole("radio", { name: "右侧拆分" })).toBeDisabled();
+    await expect(dialog.getByRole("radio", { name: "Split right" })).toBeDisabled();
     await dialog.getByRole("radio", { name: /shell/ }).click();
-    await dialog.getByLabel("任务名").fill("remote-task");
+    await dialog.getByLabel("Task name").fill("remote-task");
     await window.screenshot({ path: join(evidence, "remote-new-terminal-dialog.png") });
-    await dialog.getByRole("button", { name: /创建/ }).click();
+    await dialog.getByRole("button", { name: /Create/ }).click();
     await expect(dialog).toHaveCount(0, { timeout: 30_000 });
     await expect(window).toHaveURL((url) => isOtherComputer(url, localPath), { timeout: 20_000 });
     const task = (await readCoreLayout(remote.core.socket)).value.spaces

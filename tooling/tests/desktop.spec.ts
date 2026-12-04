@@ -118,9 +118,9 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       if (!found) throw new Error("区域不可见。");
       return found;
     };
-    const sidebarBox = await box(page.getByRole("complementary", { name: "侧栏" }));
-    const tabsBox = await box(page.getByRole("region", { name: "标签栏" }));
-    const statusBox = await box(page.getByRole("contentinfo", { name: "状态栏" }));
+    const sidebarBox = await box(page.getByRole("complementary", { name: "Sidebar" }));
+    const tabsBox = await box(page.getByRole("region", { name: "Tab bar" }));
+    const statusBox = await box(page.getByRole("contentinfo", { name: "Status bar" }));
     expect(sidebarBox).toMatchObject({ x: 0, y: 0, width: 264, height: viewport.height });
     expect(tabsBox).toMatchObject({ x: 264, y: 0, height: 44, width: viewport.width - 264 });
     expect(statusBox).toMatchObject({ x: 264, height: 28, y: viewport.height - 28 });
@@ -158,44 +158,46 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     }
 
     // 没有配置账号服务：只在本机使用，不显示登录入口。
-    await expect(page.getByRole("region", { name: "账号" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Account" })).toHaveCount(0);
 
     // 旧的「Sigo / Local core / 头像」顶栏已删：侧栏收在底栏，入口只有三个。
     await expect(page.getByText("Local core")).toHaveCount(0);
-    const footer = page.getByLabel("底栏");
-    await expect(footer.getByRole("button", { name: "添加手机" })).toBeVisible();
-    await expect(footer.getByRole("link", { name: /账号与设备/ })).toBeVisible();
-    await expect(footer.getByRole("link", { name: "设置" })).toBeVisible();
+    const footer = page.getByLabel("Footer");
+    await expect(footer.getByRole("button", { name: "Add phone" })).toBeVisible();
+    await expect(footer.getByRole("link", { name: /Account and devices/ })).toBeVisible();
+    await expect(footer.getByRole("link", { name: "Settings" })).toBeVisible();
 
     // 「添加手机」未登录也能打开，只提示先去登录。
-    await footer.getByRole("button", { name: "添加手机" }).click();
-    const addPhone = page.getByRole("dialog", { name: "添加手机" });
-    await expect(addPhone).toContainText("先登录账号");
-    await addPhone.getByRole("button", { name: "关闭" }).click();
+    await footer.getByRole("button", { name: "Add phone" }).click();
+    const addPhone = page.getByRole("dialog", { name: "Add phone" });
+    await expect(addPhone).toContainText("Sign in to your account");
+    await addPhone.getByRole("button", { name: "Close" }).click();
     await expect(addPhone).toHaveCount(0);
 
     // 头像进「账号与设备」，齿轮进设置。
-    await footer.getByRole("link", { name: /账号与设备/ }).click();
-    await expect(page.getByRole("navigation", { name: "设置" })).toBeVisible();
-    await expect(page.getByRole("dialog", { name: "设置" })).toContainText("没有配置账号服务");
-    await page.getByRole("button", { name: "关闭设置" }).click();
-    await expect(terminal()).toBeVisible();
-    await page.getByLabel("底栏").getByRole("link", { name: "设置" }).click();
-    await expect(page.getByRole("region", { name: "本机 core" })).toContainText(
-      "已连上本机 herdr-core",
+    await footer.getByRole("link", { name: /Account and devices/ }).click();
+    await expect(page.getByRole("navigation", { name: "Settings" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Settings" })).toContainText(
+      "No account service configured",
     );
-    await page.getByRole("button", { name: "关闭设置" }).click();
+    await page.getByRole("button", { name: "Close settings" }).click();
+    await expect(terminal()).toBeVisible();
+    await page.getByLabel("Footer").getByRole("link", { name: "Settings" }).click();
+    await expect(page.getByRole("region", { name: "Local core" })).toContainText(
+      "Connected to local herdr-core",
+    );
+    await page.getByRole("button", { name: "Close settings" }).click();
     await expect(terminal()).toBeVisible();
 
     // Collapsing shows the expand button on the left of the tab bar and persists across reload.
-    const sidebar = page.getByRole("complementary", { name: "侧栏" });
+    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
     await sidebar.getByRole("button", { name: "Collapse sidebar" }).click();
     await expect(sidebar).toBeHidden();
     const expand = page.getByRole("button", { name: "Expand sidebar" });
     await expect(expand).toBeVisible();
     // Wait for the grid column width to settle on the next frame after collapsing.
     await expect
-      .poll(() => box(page.getByRole("region", { name: "标签栏" })))
+      .poll(() => box(page.getByRole("region", { name: "Tab bar" })))
       .toMatchObject({ x: 0, width: viewport.width });
     expect(
       await expand.evaluate((element) => {
@@ -212,24 +214,24 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await expect(sidebar).toBeVisible();
     // 终端有焦点时 ⌘B 也生效。
     await page.getByRole("link", { name: "desktop-probe", exact: true }).click();
-    await page.getByRole("region", { name: "终端画面" }).first().focus();
+    await page.getByRole("region", { name: "Terminal screen" }).first().focus();
     await nativeKey(app, "B", ["meta"]);
     await expect(sidebar).toBeHidden();
     await nativeKey(app, "B", ["meta"]);
     await expect(sidebar).toBeVisible();
     // ⌘, 在终端有焦点时也打开设置。
-    await page.getByRole("region", { name: "终端画面" }).first().focus();
+    await page.getByRole("region", { name: "Terminal screen" }).first().focus();
     await nativeKey(app, ",", ["meta"]);
-    await expect(page.getByRole("region", { name: "本机 core" })).toContainText(
-      "已连上本机 herdr-core",
+    await expect(page.getByRole("region", { name: "Local core" })).toContainText(
+      "Connected to local herdr-core",
     );
     // 设置叠在终端页上，关掉仍在这个终端页（SIGO-125）；再经「全部终端」回到工作台。
-    await page.getByRole("button", { name: "关闭设置" }).click();
+    await page.getByRole("button", { name: "Close settings" }).click();
     await expect(
       page.locator(".terminal-view").getByRole("heading", { name: "desktop-probe" }),
     ).toBeVisible();
     expect(new URL(page.url()).pathname).toMatch(/\/terminals\/[^/]+\/[^/]+$/);
-    await page.getByRole("link", { name: "全部终端" }).click();
+    await page.getByRole("link", { name: "All terminals" }).click();
     await expect(terminal()).toBeVisible();
     await expect(page.locator(".terminal-view")).toHaveCount(0);
 
@@ -275,9 +277,9 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     for (const gone of ["New space", "New tab", "Refresh terminals", "Split right", "Close pane"])
       await expect(page.getByRole("button", { name: gone })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Terminals", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "本机 core" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Local core" })).toHaveCount(0);
     await expect(page.getByText(/Closing this window|Control applies/)).toHaveCount(0);
-    const outputs = page.getByRole("region", { name: "终端画面" });
+    const outputs = page.getByRole("region", { name: "Terminal screen" });
     await expect(outputs).toHaveCount(1, { timeout: 10_000 });
     const panesBox = await box(page.locator(".workbench-panes"));
     const paneFrames = page.locator('[data-slot="pane-card"]:visible');
@@ -290,7 +292,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       height: panesBox.height - 2 * GROUND,
     });
 
-    const tabs = page.getByRole("tablist", { name: "标签" });
+    const tabs = page.getByRole("tablist", { name: "Tabs" });
     await tabs.getByRole("tab", { name: "Second tab" }).press("Enter");
     await expect(tabs.getByRole("tab", { name: "Second tab" })).toHaveAttribute(
       "aria-selected",
@@ -298,7 +300,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     );
     // ⌘D 在焦点窗格旁直接开登录 shell 并取得输入焦点。
     await nativeKey(app, "D", ["meta"]);
-    const creating = page.getByRole("dialog", { name: "新建终端" });
+    const creating = page.getByRole("dialog", { name: "New terminal" });
     await expect(creating).toHaveCount(0);
     await expect(outputs).toHaveCount(2);
     await expect(paneFrames.last()).toHaveAttribute("data-focused", "true");
@@ -352,12 +354,12 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
 
     // 窗格菜单：展开 / 还原、字号、关闭。
     const menu = async (pane: ReturnType<typeof page.locator>, item: string) => {
-      await pane.getByRole("button", { name: "窗格菜单" }).click();
+      await pane.getByRole("button", { name: "Pane menu" }).click();
       await page.getByRole("menuitem", { name: item }).click();
     };
-    await menu(paneFrames.first(), "放大窗格");
+    await menu(paneFrames.first(), "Zoom pane");
     await expect(outputs).toHaveCount(1);
-    await menu(paneFrames.first(), "恢复拆分");
+    await menu(paneFrames.first(), "Restore split");
     await expect(outputs).toHaveCount(2);
     // 字号看字格宽度（画布宽 ÷ core 的列数）：这一格打开时已按获得注意接管（ADR-0016），换字号后行列按视口
     // 重算，画布宽度始终贴着视口，只比画布宽会量不出字号变化。
@@ -370,14 +372,14 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     };
     const before18 = await cellWidth();
     expect(before18).toBeGreaterThan(0);
-    await paneFrames.first().getByRole("button", { name: "窗格菜单" }).click();
-    await page.getByRole("menuitem", { name: "字号" }).click();
+    await paneFrames.first().getByRole("button", { name: "Pane menu" }).click();
+    await page.getByRole("menuitem", { name: "Font size" }).click();
     await page.getByRole("menuitemradio", { name: "18 px" }).click();
     await expect.poll(cellWidth).toBeGreaterThan(before18 * 1.2);
     // 菜单收起、焦点还给第一格的菜单按钮之后，再点最后一格：否则还焦点落在点击之后，焦点窗格被拉回第一格，
     // ⌘W 会关错窗格。
     await expect(page.getByRole("menu")).toHaveCount(0);
-    await expect(paneFrames.first().getByRole("button", { name: "窗格菜单" })).toBeFocused();
+    await expect(paneFrames.first().getByRole("button", { name: "Pane menu" })).toBeFocused();
     // ⌘W 关闭焦点窗格（新建的那格）；终端仍在 core 里运行。
     await paneFrames.last().click();
     await expect(paneFrames.last()).toHaveAttribute("data-focused", "true");
@@ -391,22 +393,22 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await expect(outputs).toHaveCount(1);
 
     // G2 标签栏：面包屑是 Space 首字母方块和名字，标签带状态点（探针终端没有 agent 上报，为空闲）。
-    const tabBar = page.getByRole("region", { name: "标签栏" });
+    const tabBar = page.getByRole("region", { name: "Tab bar" });
     await expect(tabBar.locator('[data-slot="space-breadcrumb"]')).toHaveText("EEngineering/");
     await expect(tabs.getByRole("tab", { name: "Main" })).toHaveAttribute("data-status", "idle");
     await expect(
       tabs.getByRole("tab", { name: "Main" }).locator('[data-slot="status-dot"]'),
     ).toHaveAttribute("data-tone", "idle");
     // 标签栏 `+` 打开新建终端弹窗，默认放新标签；取消后什么也不建。
-    await tabBar.getByRole("button", { name: "新建终端" }).click();
-    await expect(creating.getByRole("radio", { name: "新标签" })).toHaveAttribute(
+    await tabBar.getByRole("button", { name: "New terminal" }).click();
+    await expect(creating.getByRole("radio", { name: "New tab" })).toHaveAttribute(
       "aria-checked",
       "true",
     );
     await page.screenshot({
       path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-new-terminal.png"),
     });
-    await creating.getByRole("button", { name: "取消" }).click();
+    await creating.getByRole("button", { name: "Cancel" }).click();
     await expect(creating).toHaveCount(0);
     // ⌘⇧D 直接在下方开登录 shell，⌘W 再关闭新窗格。
     await nativeKey(app, "D", ["meta", "shift"]);
@@ -429,8 +431,8 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     const beforeEdit = (await layoutProbe.requests(editPath)).length;
     await layoutProbe.holdReply(editPath, '"rename"');
     await tabs.getByRole("tab", { name: "Main" }).dblclick();
-    await tabBar.getByLabel("标签名称").fill("主线");
-    await tabBar.getByLabel("标签名称").press("Enter");
+    await tabBar.getByLabel("Tab name").fill("主线");
+    await tabBar.getByLabel("Tab name").press("Enter");
     await expect.poll(layoutProbe.held).toBe(1);
     const tabControl = tabs.getByRole("tab", { selected: true });
     await tabControl.focus();
@@ -515,9 +517,9 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     ] as const)
       await nativeKey(app, key, [...modifiers]);
     // 登记的 ⇧⌘P 打开命令面板，探针不收到该按键。
-    const paletteDialog = page.getByRole("dialog", { name: "命令面板" });
+    const paletteDialog = page.getByRole("dialog", { name: "Command palette" });
     await expect(paletteDialog).toBeVisible();
-    await expect(page.getByRole("option", { name: /新建终端/ })).toContainText("⌘T");
+    await expect(page.getByRole("option", { name: /New terminal/ })).toContainText("⌘T");
     await nativeKey(app, "Escape");
     await expect(paletteDialog).toHaveCount(0);
     await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd0d031b5b411b040a");
@@ -553,11 +555,11 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await nativeKey(app, "T", ["meta"]);
     await expect(creating).toBeVisible();
     await creating
-      .getByRole("textbox", { name: "命令" })
+      .getByRole("textbox", { name: "Command" })
       // 输出自成一行：新标签获得注意即按窗格尺寸接管（ADR-0016），shell 收到 SIGWINCH 会清掉并重画提示符
       // 所在的那一行，和提示符同一行的输出会被一起抹掉。
       .fill("printf 'NEW-TAB-%s\\n' \"$HOME\"; exec sh");
-    await creating.getByLabel("任务名").fill("新标签任务");
+    await creating.getByLabel("Task name").fill("新标签任务");
     await nativeKey(app, "Enter", ["meta"]);
     await expect(tabs.getByRole("tab", { name: "新标签任务" })).toHaveAttribute(
       "aria-selected",
@@ -592,12 +594,12 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await expect(page.getByRole("tab", { name: "Second tab" })).toBeVisible();
     // 设置页「通用」里能改本机 core（工作台不再放 core 卡片）。
     await page.goto(new URL("/?settings=general", page.url()).href);
-    await expect(page.getByRole("region", { name: "本机 core" })).toContainText(
-      "已连上本机 herdr-core",
+    await expect(page.getByRole("region", { name: "Local core" })).toContainText(
+      "Connected to local herdr-core",
     );
-    await page.getByRole("button", { name: "关闭设置" }).click();
+    await page.getByRole("button", { name: "Close settings" }).click();
     await page
-      .getByRole("complementary", { name: "侧栏" })
+      .getByRole("complementary", { name: "Sidebar" })
       .getByRole("link", { name: "desktop-probe", exact: true })
       .click();
     await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible();
@@ -610,7 +612,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
         return page
           .locator('[data-slot="pane-grid"]')
           .getAttribute("aria-label")
-          .then((label) => label === `${cols} 列 ${rows} 行`);
+          .then((label) => label === `${cols} columns, ${rows} rows`);
       })
       .toBe(true);
   } finally {

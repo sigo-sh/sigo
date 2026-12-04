@@ -25,32 +25,37 @@ export { parseLayoutView, type LayoutView };
 /** 结束目标可能已经变化，必须展示新布局并由用户重新确认。 */
 export class EndTargetChanged extends Error {
   constructor() {
-    super("布局已变化，请重新选择终端并确认结束。");
+    super("Layout changed. Select the terminal again and confirm ending it.");
     this.name = "EndTargetChanged";
   }
 }
 
-/** 预览的版本已过期，旧草稿不能套在新布局上。 */
+/** Preview version is stale; the old draft cannot be applied to the new layout. */
 export class LayoutPreviewChanged extends Error {
   constructor() {
-    super("布局已变化，请重新开始调整。");
+    super("Layout changed. Start the adjustment again.");
     this.name = "LayoutPreviewChanged";
   }
 }
 
-/** 写操作（创建终端或编辑布局）已发出但回执丢失：严禁自动重放，由调用方经共享目录与布局核对。 */
+/** Write operation sent but receipt lost: never auto-replay; callers reconcile via directory and layout. */
 export class LayoutWriteOutcomeUnknown extends Error {
   readonly outcomeUnknown = true;
-  constructor(message = "操作结果未知，正在从共享目录核对，请勿重复提交。") {
+  constructor(
+    message = "Operation outcome unknown. Checking the shared directory; do not submit again.",
+  ) {
     super(message);
     this.name = "LayoutWriteOutcomeUnknown";
   }
 }
 
-/** 写操作在发出前即被取消或未能发出：可与明确拒绝和结果未知区分。 */
+/** Write operation cancelled or failed before sending: distinct from rejection and unknown outcome. */
 export class LayoutWriteUnsent extends Error {
   readonly unsent = true;
-  constructor(message = "请求未发出，请检查连接后重试。", cause?: unknown) {
+  constructor(
+    message = "Request was not sent. Check your connection and try again.",
+    cause?: unknown,
+  ) {
     super(message, cause !== undefined ? { cause } : undefined);
     this.name = "LayoutWriteUnsent";
   }
@@ -153,13 +158,19 @@ export function useLayout(computer: EnvironmentClient | undefined, coreId: strin
     }) => {
       let expected = version;
       for (let attempt = 0; attempt < 5; attempt++) {
-        if (!computer) throw new LayoutWriteUnsent("尚未连接到目标电脑，请求未发出。");
+        if (!computer)
+          throw new LayoutWriteUnsent(
+            "Not connected to the target computer; request was not sent.",
+          );
         let proof: Record<string, unknown>;
         try {
           proof = await workbenchProof(computer, "layout-edit");
         } catch (error) {
           if (error instanceof HTTPError) throw error;
-          throw new LayoutWriteUnsent("请求尚未发出，请检查连接后重试。", error);
+          throw new LayoutWriteUnsent(
+            "Request was not sent. Check your connection and try again.",
+            error,
+          );
         }
         try {
           const reply = await computer.api

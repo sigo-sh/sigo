@@ -195,7 +195,7 @@ test("Web 下载备份、取消和拒绝零变更，解决冲突后整份应用�
 
     await settings(page).getByRole("button", { name: "Close settings" }).press("Enter");
     await page.getByRole("link", { name: "backup-web-probe", exact: true }).click();
-    const output = page.getByRole("region", { name: "终端画面" });
+    const output = page.getByRole("region", { name: "Terminal screen" });
     await output.press("Enter");
     await expect(output).toHaveAttribute("data-terminal-input-active", "true");
     const before = await core.probe();
@@ -549,7 +549,7 @@ test("Web browser without cross-window locks explains limitations and preserves 
     await expect(sidebarEditor).toBeHidden();
     await settings(page).getByRole("button", { name: "Close settings" }).press("Enter");
     await page.getByRole("link", { name: "backup-fallback-probe", exact: true }).click();
-    const output = page.getByRole("region", { name: "终端画面" });
+    const output = page.getByRole("region", { name: "Terminal screen" });
     await output.press("Enter");
     await expect(output).toHaveAttribute("data-terminal-input-active", "true");
     await page.keyboard.press(calibratedExitKey);
@@ -611,7 +611,7 @@ test("桌面确认导入后重启仍有有效绑定，单项与全部恢复同�
     app = await launchDesktop(root, undefined, options);
     page = await app.firstWindow();
     await page.getByRole("link", { name: "backup-desktop-probe", exact: true }).click();
-    const output = page.getByRole("region", { name: "终端画面" });
+    const output = page.getByRole("region", { name: "Terminal screen" });
     expect(await rawPreferences(page, key)).toBe(saved);
     await expect.poll(() => sidebarMenuLabel(app!)).toContain(hint);
 
@@ -673,10 +673,10 @@ async function closeDesktopWindow(app: Awaited<ReturnType<typeof launchDesktop>>
 }
 
 async function openKeyboardSettings(page: Page) {
-  await page.getByRole("button", { name: "跳转到终端或 Space" }).click();
+  await page.getByRole("button", { name: "Jump to terminal or Space" }).click();
   await page
-    .getByRole("dialog", { name: "命令面板" })
-    .getByRole("button", { name: "快捷键设置" })
+    .getByRole("dialog", { name: "Command palette" })
+    .getByRole("button", { name: "Keyboard shortcuts" })
     .click();
 }
 

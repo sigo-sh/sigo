@@ -57,7 +57,7 @@ test("终端读屏：可见行进可访问树，新输出进播报区，键盘�
     await page.getByRole("link", { name: "reader-probe" }).click();
     await expect.poll(screen).toContain("KEYS[]");
 
-    const output = page.getByRole("region", { name: "终端画面" });
+    const output = page.getByRole("region", { name: "Terminal screen" });
     const lines = output.getByRole("list", { name: "终端输出" });
     await expect(lines.getByRole("listitem").filter({ hasText: "KEYS[]" })).toHaveCount(1);
     expect(await terminalViolations(page)).toEqual([]);

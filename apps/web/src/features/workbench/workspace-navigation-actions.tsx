@@ -120,13 +120,13 @@ export function WorkspaceNavigation({
         const candidate = tabNavigationTarget(tabIds, tabId, id);
         const cyclic = id === "previous-tab" || id === "next-tab";
         const reason = cyclic
-          ? "当前 Space 没有其他标签"
+          ? "No other tabs in this Space"
           : !candidate &&
               (id === "select-last-tab"
                 ? tabIds.at(-1) === tabId
                 : tabIds[TAB_NAVIGATION_ACTIONS.indexOf(id) - 2] === tabId)
-            ? "已经选中该标签"
-            : "该位置没有标签";
+            ? "This tab is already selected"
+            : "No tab at this position";
         return (
           <NavigationAction
             key={id}
@@ -151,8 +151,8 @@ export function WorkspaceNavigation({
               blocked ??
               (!candidate
                 ? id === "previous-pane" || id === "next-pane"
-                  ? "当前标签没有其他可见窗格"
-                  : "指定方向没有相邻窗格"
+                  ? "No other visible panes in this tab"
+                  : "No adjacent pane in that direction"
                 : undefined)
             }
             run={(paneId) => movePane(id, paneId)}

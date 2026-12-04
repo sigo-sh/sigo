@@ -23,29 +23,38 @@ interface SearchBarProps {
 }
 
 function statusText(available: boolean, result?: TerminalSearchState): string {
-  if (!available || result?.status === "unavailable") return "当前终端暂不支持搜索。";
-  if (!result || result.status === "idle") return "搜索当前终端的屏幕与已加载历史";
-  if (result.waitingForScreen) return "正在等待终端画面更新…";
-  if (result.status === "loading") return "正在搜索…";
-  if (result.status === "error") return "搜索失败，请重试。";
-  if (result.status === "refresh-error") return "终端画面仍在变化，请重试搜索。";
-  if (result.total === 0) return result.refreshed ? "终端输出已变化。没有匹配" : "没有匹配";
+  if (!available || result?.status === "unavailable")
+    return "Search is not supported in the current terminal.";
+  if (!result || result.status === "idle")
+    return "Search the current terminal's screen and loaded history";
+  if (result.waitingForScreen) return "Waiting for the terminal screen to update…";
+  if (result.status === "loading") return "Searching…";
+  if (result.status === "error") return "Search failed. Try again.";
+  if (result.status === "refresh-error")
+    return "The terminal screen is still changing. Try the search again.";
+  if (result.total === 0)
+    return result.refreshed ? "Terminal output changed. No matches" : "No matches";
   const { range, index, total } = result;
-  const reset = result.refreshed ? "终端输出已变化，已从第 1 项重新开始。" : "";
-  const current = index === null ? reset : `${reset}第 ${index + 1} 项，`;
+  const reset = result.refreshed ? "Terminal output changed; restarted from item 1. " : "";
+  const current = index === null ? reset : `${reset}Item ${index + 1}`;
   const returned = range.end - range.start;
   if (result.targetIndex !== undefined && index !== null) {
-    const position = `当前第 ${index + 1} 项，共 ${total} 项。`;
     if (result.status === "page-loading")
-      return `正在加载第 ${result.targetIndex + 1} 项…${position}`;
+      return `Loading item ${result.targetIndex + 1}… current item ${index + 1} of ${total}.`;
     if (result.status === "page-error")
-      return `第 ${result.targetIndex + 1} 项加载失败。${position}`;
+      return `Failed to load item ${result.targetIndex + 1}. Current item ${index + 1} of ${total}.`;
   }
   if (result.paged && returned < total)
-    return `${current}共 ${total} 项，当前页已加载 ${returned} 项。`;
+    return index === null
+      ? `${reset}${total} items; ${returned} items loaded on the current page.`
+      : `${current} of ${total}; ${returned} items loaded on the current page.`;
   return returned < total
-    ? `${current}可遍历 ${returned} 项，共 ${total} 项，结果已截断。`
-    : `${current}共 ${total} 项`;
+    ? index === null
+      ? `${reset}Can step through ${returned} of ${total} items; results truncated.`
+      : `${current}, can step through ${returned} of ${total} items; results truncated.`
+    : index === null
+      ? `${reset}${total} items`
+      : `${current} of ${total}`;
 }
 
 export function TerminalSearchBar({
@@ -98,7 +107,7 @@ export function TerminalSearchBar({
     <section
       role="search"
       data-terminal-search=""
-      aria-label="搜索当前终端"
+      aria-label="Search current terminal"
       onKeyDown={onKeyDown}
       className="absolute inset-x-2 top-2 z-20 ml-auto grid max-w-md gap-2 rounded-card border border-line bg-surface-card p-2 shadow-lift"
     >
@@ -107,9 +116,9 @@ export function TerminalSearchBar({
           ref={input}
           type="search"
           size="sm"
-          aria-label="查找终端内容"
+          aria-label="Find terminal content"
           aria-describedby={statusId}
-          placeholder="查找终端内容"
+          placeholder="Find terminal content"
           className="min-w-32 flex-1"
           value={query}
           maxLength={MAX_TERMINAL_SEARCH_QUERY}
@@ -137,13 +146,13 @@ export function TerminalSearchBar({
             if (available) changeCase();
           }}
         >
-          区分大小写
+          Match case
         </Button>
         <Button
           type="button"
           size="small"
           iconOnly
-          aria-label="上一个匹配"
+          aria-label="Previous match"
           aria-keyshortcuts={isApple ? "Shift+Enter Meta+Shift+G" : "Shift+Enter"}
           aria-disabled={!canStep}
           className="aria-disabled:opacity-50"
@@ -157,7 +166,7 @@ export function TerminalSearchBar({
           type="button"
           size="small"
           iconOnly
-          aria-label="下一个匹配"
+          aria-label="Next match"
           aria-keyshortcuts={isApple ? "Enter Meta+G" : "Enter"}
           aria-disabled={!canStep}
           className="aria-disabled:opacity-50"
@@ -172,7 +181,7 @@ export function TerminalSearchBar({
           type="button"
           size="small"
           iconOnly
-          aria-label="关闭搜索"
+          aria-label="Close search"
           onClick={close}
         >
           <X aria-hidden="true" />
@@ -192,7 +201,7 @@ export function TerminalSearchBar({
               else search(query);
             }}
           >
-            {pageFailed ? "重试加载匹配" : "重试搜索"}
+            {pageFailed ? "Retry loading matches" : "Retry search"}
           </Button>
         </div>
       )}

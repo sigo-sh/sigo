@@ -192,9 +192,9 @@ export class LocalVtStream {
         return this.#mountWhenReady();
       }
       case "unsent":
-        return this.#parts.ports.setError("输入没有发出。");
+        return this.#parts.ports.setError("Input was not sent.");
       case "unknown":
-        return this.#parts.ports.setError("输入结果未知，请先核对终端。");
+        return this.#parts.ports.setError("Input outcome unknown. Check the terminal first.");
       case "paste":
         return this.#input.pasted(event.pasteId, event.result);
       case "clipboard":
@@ -358,7 +358,7 @@ export class LocalVtStream {
     const view = mountTerminalView(element, {
       ...size,
       appearance: { fontSize: ports.fontSize(), fontFamily, theme },
-      label: "终端输入",
+      label: "Terminal input",
       inputTabIndex: -1,
       allowHostKey: isForwardedHostKey,
       ...terminalKeyPolicy,

@@ -215,7 +215,7 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
     local = await startLocalEnvironment({ root, coreSocket: socket });
     await local.signIn(page);
     await page.goto(local.href);
-    const sidebar = page.getByRole("complementary", { name: "侧栏" });
+    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
     const evidence = evidenceDir("SIGO-198");
     const rows = sidebar.locator('[data-slot="space-row"]');
     const order = () =>
@@ -290,7 +290,7 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
     // Git 信息不可用的 Space 仍能打开。
     await row(sidebar, "sp-missing").click();
     await expect(row(sidebar, "sp-missing")).toHaveAttribute("aria-pressed", "true");
-    expect(new URL(page.url()).searchParams.get("space")).toBe("sp-missing");
+    await expect.poll(() => new URL(page.url()).searchParams.get("space")).toBe("sp-missing");
 
     // 终端换目录到关联工作树 sigo-b：笔记归组到主检出下，侧栏和共享文档一起更新。
     core.type(noteShell, `cd ${join(root, "sigo-b")}`);
@@ -411,7 +411,9 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
           (selector) =>
             /^button\[data-space-id="[^"]+"\]$/.test(selector) ||
             // 组头两个 20px 按钮只按可访问名认，任何 20px 目标不能靠类名放过（SIGO-199 review K6）。
-            /^button\[aria-label="(打开或新建工作树|在这台机器新建 Space)"\]$/.test(selector),
+            /^button\[aria-label="(Open or create worktree|New Space on this computer)"\]$/.test(
+              selector,
+            ),
         ),
       ).toBe(true);
     }
@@ -476,7 +478,7 @@ test("真实 core：Sigo 与 rodeo 终端共用同一份 herdr-app，归组顺�
     local = await startLocalEnvironment({ root, coreSocket: socket });
     await local.signIn(page);
     await page.goto(local.href);
-    const sidebar = page.getByRole("complementary", { name: "侧栏" });
+    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
     const rows = sidebar.locator('[data-slot="space-row"]');
     const order = () =>
       rows.evaluateAll((elements) =>

@@ -160,10 +160,10 @@ async function stopBench(bench: Bench | undefined) {
 const spaceRow = (page: Page, name: string) =>
   page.locator('[data-slot="sidebar-spaces"] [data-slot="space-row"]').filter({ hasText: name });
 const tabOf = (page: Page, name: string) =>
-  page.getByRole("region", { name: "标签栏" }).getByRole("tab", { name });
+  page.getByRole("region", { name: "Tab bar" }).getByRole("tab", { name });
 
 async function sidebarRight(page: Page) {
-  const box = await page.getByRole("complementary", { name: "侧栏" }).boundingBox();
+  const box = await page.getByRole("complementary", { name: "Sidebar" }).boundingBox();
   return Math.ceil((box?.x ?? 0) + (box?.width ?? 0)) + 2;
 }
 

@@ -99,7 +99,7 @@ export function WorkspaceTabBar({
   )
     setEditing("invalidated");
   const reportInvalidated = useEffectEvent(() => {
-    toast.error("布局已变化，请重新打开标签名称。");
+    toast.error("Layout changed. Reopen tab rename.");
     if (document.activeElement === document.body && selectedTabId)
       returnFocus(tabButton(selectedTabId));
   });
@@ -174,14 +174,14 @@ export function WorkspaceTabBar({
             <SpaceTile name={space.name} />
             {activeEditing?.kind === "space" ? (
               <RenameField
-                label="Space 名称"
+                label="Space name"
                 value={space.name}
                 onDone={(name, restore) => rename({}, space.name, name, restore)}
                 onCancel={() => setEditing(undefined)}
               />
             ) : (
               <span
-                title="双击重命名 Space"
+                title="Double-click to rename Space"
                 onDoubleClick={() => !disabled && setEditing({ kind: "space" })}
               >
                 {space.name}
@@ -195,20 +195,20 @@ export function WorkspaceTabBar({
         <ContextMenuContent>
           <ContextMenuItem disabled={disabled} onSelect={() => setEditing({ kind: "space" })}>
             <Pencil aria-hidden="true" />
-            重命名 Space
+            Rename Space
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
       <div
         role="tablist"
-        aria-label="标签"
+        aria-label="Tabs"
         className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
       >
         {displayTabs.map((tab, index) =>
           activeEditing?.kind === "tab" && activeEditing.id === tab.id ? (
             <RenameField
               key={tab.id}
-              label="标签名称"
+              label="Tab name"
               value={tab.storedName}
               onDone={(name, restore) => rename({ tabId: tab.id }, tab.storedName, name, restore)}
               onCancel={(restore) => finishEditing(tab.id, restore)}
@@ -244,8 +244,8 @@ export function WorkspaceTabBar({
         {/* `+` 打开新建终端弹窗（ADR-0008），默认放新标签。 */}
         <button
           type="button"
-          aria-label="新建终端"
-          title={newTerminalHint ? `新建终端 ${newTerminalHint}` : "新建终端"}
+          aria-label="New terminal"
+          title={newTerminalHint ? `New terminal ${newTerminalHint}` : "New terminal"}
           disabled={disabled}
           onClick={onNewTerminal}
           className="grid size-7 flex-none cursor-pointer place-items-center rounded-capsule border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-50"
@@ -356,16 +356,16 @@ function TabMenu({
       <ContextMenuContent>
         <ContextMenuItem disabled={disabled} onSelect={onRename}>
           <Pencil aria-hidden="true" />
-          重命名标签
+          Rename tab
         </ContextMenuItem>
         <ContextMenuItem disabled={moveDisabled} onSelect={onStartMove}>
           <MoveHorizontal aria-hidden="true" />
-          移动标签
+          Move tab
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem variant="destructive" disabled={disabled} onSelect={onClose}>
           <X aria-hidden="true" />
-          关闭标签（保留运行）
+          Close tab (keep running)
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

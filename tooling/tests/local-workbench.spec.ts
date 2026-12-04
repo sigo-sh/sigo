@@ -57,11 +57,13 @@ async function printedUrl(companion: ReturnType<typeof runCompanion>) {
 
 /** 本机工作台已认证：侧栏有 Inbox 与 Spaces，这台电脑在线。 */
 async function expectWorkbench(page: Page) {
-  const sidebar = page.getByRole("navigation", { name: "Inbox 与 Spaces" });
+  const sidebar = page.getByRole("navigation", { name: "Inbox and Spaces" });
   await expect(sidebar).toBeVisible({ timeout: 20_000 });
   await expect(sidebar.getByRole("button", { name: "Inbox" })).toBeVisible();
   await expect(sidebar.getByRole("button", { name: "Spaces" })).toBeVisible();
-  await expect(page.getByRole("contentinfo", { name: "状态栏" })).toContainText("1 台电脑在线");
+  await expect(page.getByRole("contentinfo", { name: "Status bar" })).toContainText(
+    "1 computer online",
+  );
 }
 
 /** 页面以本机主人身份经同源 `/api` 读终端目录（cookie 由浏览器带上），找到探针 t7 的终端地址。 */
@@ -135,7 +137,7 @@ test("sigo start 打印本机地址：不登录看到终端、Spaces、Inbox，�
     if (!hc)
       await expect(
         page
-          .getByRole("navigation", { name: "Inbox 与 Spaces" })
+          .getByRole("navigation", { name: "Inbox and Spaces" })
           .getByRole("button", { name: /已完成 1/ }),
       ).toBeVisible();
 
@@ -144,7 +146,7 @@ test("sigo start 打印本机地址：不登录看到终端、Spaces、Inbox，�
     await page.goto(new URL(await probePath(page), url.origin).href);
     await expect.poll(screen).toContain("KEYS[]");
     expect((await core.probe()).keys).toBe("");
-    const output = page.getByRole("region", { name: "终端画面" });
+    const output = page.getByRole("region", { name: "Terminal screen" });
     await output.press("Enter");
     await page.keyboard.type("A");
     await expect.poll(async () => (await core.probe()).keys).toBe("41");
@@ -159,7 +161,7 @@ test("sigo start 打印本机地址：不登录看到终端、Spaces、Inbox，�
     // 刷新：cookie 仍有效，回到同一终端。
     await page.reload();
     await expect.poll(screen).toContain("KEYS[41]");
-    await expect(page.getByRole("heading", { name: "需要重新打开本机工作台" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Reopen local workbench" })).toHaveCount(0);
   } finally {
     await cleanUp(
       () => companion?.stop(),
@@ -187,7 +189,7 @@ test("Companion 重启后旧 cookie 失效，页面提示重新打开；sigo ope
     try {
       const again = await reuse.newPage();
       await again.goto(first.href);
-      await expect(again.getByRole("heading", { name: "需要重新打开本机工作台" })).toBeVisible({
+      await expect(again.getByRole("heading", { name: "Reopen local workbench" })).toBeVisible({
         timeout: 20_000,
       });
     } finally {
@@ -198,13 +200,13 @@ test("Companion 重启后旧 cookie 失效，页面提示重新打开；sigo ope
     await companion.stop();
     const stopped = runSigo(env, "open", "--print");
     expect(stopped.code).toBe(1);
-    expect(stopped.output).toContain("Companion 没有在运行");
+    expect(stopped.output).toContain("Companion is not running");
 
     // 同一状态目录重启（端口不同）：旧 cookie 不再被认。
     companion = runCompanion(env);
     const restarted = await printedUrl(companion);
     await page.goto(new URL(new URL(workbench).pathname, restarted.origin).href);
-    await expect(page.getByRole("heading", { name: "需要重新打开本机工作台" })).toBeVisible({
+    await expect(page.getByRole("heading", { name: "Reopen local workbench" })).toBeVisible({
       timeout: 20_000,
     });
 
@@ -249,7 +251,7 @@ test("同一浏览器里两个本机实例（同主机名、不同端口）：�
     for (const tab of [page, other]) {
       await tab.reload();
       await expectWorkbench(tab);
-      await expect(tab.getByRole("heading", { name: "需要重新打开本机工作台" })).toHaveCount(0);
+      await expect(tab.getByRole("heading", { name: "Reopen local workbench" })).toHaveCount(0);
     }
   } finally {
     await cleanUp(

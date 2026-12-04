@@ -59,11 +59,11 @@ test("没起名的标签按主窗格显示程序名，起过名的显示名字",
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     await local.signIn(page);
     await page.goto(local.href);
-    const tabs = page.getByRole("tablist", { name: "标签" });
+    const tabs = page.getByRole("tablist", { name: "Tabs" });
     await expect(tabs.getByRole("tab")).toHaveText(
       real ? ["Python", "Python", "开发"] : ["zsh", "fixture", "开发"],
     );
-    await expect(tabs.getByText(/^标签 \d+$/)).toHaveCount(0);
+    await expect(tabs.getByText(/^Tab \d+$/)).toHaveCount(0);
   } finally {
     await cleanUp(
       () => local?.dispose(),

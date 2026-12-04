@@ -281,7 +281,7 @@ function SplitDivider({
       className="layout-divider"
       data-divider-index={index}
       role="separator"
-      aria-label="调整窗格大小"
+      aria-label="Resize pane"
       aria-orientation={orientation}
       aria-valuemin={0}
       aria-valuemax={100}

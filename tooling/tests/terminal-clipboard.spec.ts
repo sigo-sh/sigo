@@ -63,10 +63,10 @@ async function withClipboardProbe(
 async function enterClipboardProbe(page: Page, local: LocalEnvironment) {
   await page.goto(local.href);
   await page.getByRole("link", { name: "clipboard-probe", exact: true }).click();
-  const output = page.getByRole("region", { name: "终端画面" }).first();
+  const output = page.getByRole("region", { name: "Terminal screen" }).first();
   await expect(output).toBeVisible();
   await output.press("Enter");
-  const input = page.getByRole("textbox", { name: "终端输入" });
+  const input = page.getByRole("textbox", { name: "Terminal input" });
   await expect(input).toBeFocused();
   return { output, input };
 }
@@ -131,16 +131,16 @@ test("真实工作台拖选只在打开自动复制时写一次正确的选区",
       await page.mouse.up();
     }
     async function toggleAutoCopy(expected: boolean) {
-      await page.getByRole("button", { name: "跳转到终端或 Space" }).click();
+      await page.getByRole("button", { name: "Jump to terminal or Space" }).click();
       await page
-        .getByRole("dialog", { name: "命令面板" })
-        .getByRole("button", { name: "快捷键设置" })
+        .getByRole("dialog", { name: "Command palette" })
+        .getByRole("button", { name: "Keyboard shortcuts" })
         .click();
-      const settings = page.getByRole("dialog", { name: "设置" });
-      const toggle = settings.getByRole("switch", { name: "选中即复制" });
+      const settings = page.getByRole("dialog", { name: "Settings" });
+      const toggle = settings.getByRole("switch", { name: "Copy on select" });
       await toggle.click();
       await expect(toggle).toBeChecked({ checked: expected });
-      await settings.getByRole("button", { name: "关闭设置" }).click();
+      await settings.getByRole("button", { name: "Close settings" }).click();
       await expect(settings).toBeHidden();
     }
 
@@ -185,12 +185,12 @@ test("浏览器拒绝主动读取剪贴板时提示系统粘贴入口", async ({
     );
     await enterClipboardProbe(page, local);
     const before = await probe();
-    await page.getByRole("button", { name: "跳转到终端或 Space" }).click();
-    const palette = page.getByRole("dialog", { name: "命令面板" });
-    await palette.getByRole("option", { name: /^粘贴/ }).click();
-    const message = page.getByRole("alert").filter({ hasText: "未能粘贴" });
-    await expect(message).toContainText("试试终端右键菜单中的「粘贴」");
-    await expect(message).toContainText("在终端输入区按系统粘贴键");
+    await page.getByRole("button", { name: "Jump to terminal or Space" }).click();
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await palette.getByRole("option", { name: /^Paste/ }).click();
+    const message = page.getByRole("alert").filter({ hasText: "Could not paste" });
+    await expect(message).toContainText("Try the terminal context menu to paste");
+    await expect(message).toContainText("use the system paste shortcut");
     expect((await probe()).keys).toBe(before.keys);
 
     await page.screenshot({ path: join(evidenceDir("SIGO-267"), "clipboard-read-denied.png") });
@@ -207,8 +207,8 @@ test("选中即复制设置可访问且刷新保留", async ({ page }) => {
     const url = new URL(page.url());
     url.searchParams.set("settings", "keyboard");
     await page.goto(url.href);
-    const dialog = page.getByRole("dialog", { name: "设置" });
-    const toggle = dialog.getByRole("switch", { name: "选中即复制" });
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    const toggle = dialog.getByRole("switch", { name: "Copy on select" });
     await expect(toggle).not.toBeChecked();
     await toggle.press("Space");
     await expect(toggle).toBeChecked();
@@ -254,7 +254,7 @@ async function withNativeClipboardProbe(
     app = await launchDesktop(coreRoot, undefined, { env: { HC_SOCKET: socket } });
     const page = await app.firstWindow();
     await page.getByRole("link", { name: "native-clipboard-probe", exact: true }).click();
-    const output = page.getByRole("region", { name: "终端画面" }).first();
+    const output = page.getByRole("region", { name: "Terminal screen" }).first();
     await output.focus();
     await nativeKey(app, "Enter");
     await expect(output).toHaveAttribute("data-terminal-input-active", "true");
@@ -385,8 +385,8 @@ test("Desktop clipboard stub delivers once via native menu and returns rejection
     await expect.poll(probe).toMatchObject({ pid: before.pid, keys: expected });
 
     await chooseNativePaste(app);
-    await expect(page.getByRole("alert").filter({ hasText: "未能粘贴" })).toContainText(
-      "试试系统编辑菜单中的「粘贴」",
+    await expect(page.getByRole("alert").filter({ hasText: "Could not paste" })).toContainText(
+      "Try the system Edit menu to paste",
     );
     expect((await probe()).keys).toBe(expected);
 
@@ -454,7 +454,7 @@ test("无效图片与过大图片走终端反馈区，纯文本和路径均未�
   await withClipboardProbe(page, async (local, probe) => {
     const { input } = await enterClipboardProbe(page, local);
     const before = await probe();
-    const alert = page.getByRole("alert").filter({ hasText: "未能上传图片" });
+    const alert = page.getByRole("alert").filter({ hasText: "Could not upload image" });
     // 旧的首尾签名检查会把这份宽高为零、没有 IDAT 的 45 字节文件认作 PNG。
     await pasteImage(
       input,
@@ -463,7 +463,7 @@ test("无效图片与过大图片走终端反馈区，纯文本和路径均未�
         "hex",
       ),
     );
-    await expect(alert).toContainText("图片格式无效");
+    await expect(alert).toContainText("image format is invalid");
     await alert.evaluate(async (element) => {
       const { axe } = window as typeof window & {
         axe: { run(context: Element, options: unknown): Promise<{ violations: unknown[] }> };
@@ -483,7 +483,7 @@ test("无效图片与过大图片走终端反馈区，纯文本和路径均未�
         new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }),
       );
     });
-    await expect(alert).toContainText("不能超过 8 MiB");
+    await expect(alert).toContainText("8 MiB or smaller");
     expect((await probe()).keys).toBe(before.keys);
   });
 });
@@ -515,7 +515,9 @@ for (const action of ["后续输入", "切换窗格", "终端实例替换"]) {
         const parts = join(dirname(core.socketPath), "herdr-core", "core 终端", "files", "t7");
         const files = () => (existsSync(parts) ? readdirSync(parts) : []);
         // 窗格发布偶尔晚于首个按键落定：那时粘贴按既有规则提示「终端状态已变化」，不算本用例的取消路径，重贴一次。
-        const changed = page.getByText("未能粘贴图片。终端状态已变化，请重试。");
+        const changed = page.getByText(
+          "Could not paste image. The terminal state changed; please try again.",
+        );
         for (let attempt = 0; ; attempt++) {
           await pasteImage(input, multiChunkPng());
           const outcome = await Promise.race([
@@ -559,8 +561,16 @@ for (const action of ["后续输入", "切换窗格", "终端实例替换"]) {
         // 取消后 Companion 发 put_abort，core 回收暂存；路径不写，也不报「结果未知」。是取消而不是落盘失败：
         // 不出「未能完成图片上传」。
         await expect.poll(files).toEqual([]);
-        await expect(page.getByText("无法确认图片路径是否送达。请先检查终端。")).toHaveCount(0);
-        await expect(page.getByText("未能完成图片上传。路径没有写入终端。")).toHaveCount(0);
+        await expect(
+          page.getByText(
+            "Could not confirm whether the image path was delivered. Check the terminal first.",
+          ),
+        ).toHaveCount(0);
+        await expect(
+          page.getByText(
+            "Could not finish uploading the image. Its path was not written to the terminal.",
+          ),
+        ).toHaveCount(0);
         if (action !== "终端实例替换") {
           await output.press("Enter");
           await input.press("y");
@@ -636,7 +646,7 @@ test("Desktop native menu and system shortcut read bitmap and copied image file 
       },
       { file: pathToFileURL(src).href, bytes: [...samplePng] },
     );
-    const input = page.getByRole("textbox", { name: "终端输入" });
+    const input = page.getByRole("textbox", { name: "Terminal input" });
     async function waitForPaste(previous: Awaited<ReturnType<typeof probe>>) {
       let reading = previous;
       // PTY 可以分段交付，等本次新增字节包含完整结束标记，再解析同一份读数。

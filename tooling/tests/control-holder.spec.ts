@@ -179,7 +179,7 @@ test("本机工作台标题栏写出刚输入设备的显示名和行列，继�
     await page.goto(await linked.signInLocal(page));
     await openTerminalScene(page, page.getByRole("link", { name: "pill-probe" }));
     await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible();
-    await expect(page.getByRole("button", { name: "接管", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Take control", exact: true })).toHaveCount(0);
 
     const a = await observe(
       linked.target,
@@ -191,12 +191,12 @@ test("本机工作台标题栏写出刚输入设备的显示名和行列，继�
       // 手机输入：标题栏写「Ada 的 iPhone 刚输入过」，尺寸跟着手机定下的行列。
       const receipt = await a.take();
       await expect(page.locator('[data-slot="pane-other-input"]')).toHaveText(
-        "Ada 的 iPhone 刚输入过",
+        "Ada 的 iPhone just typed",
       );
       await expect(page.locator('[data-slot="pane-grid"]')).toHaveText(`${GRID.cols}×${GRID.rows}`);
 
       // 本机第一次按键即接回：手机看到被「这台电脑」接走，旧回执不再送达。
-      const output = page.getByRole("region", { name: "终端画面" });
+      const output = page.getByRole("region", { name: "Terminal screen" });
       await output.press("Enter");
       await page.keyboard.type("x");
       await expect(page.locator('[data-slot="pane-other-input"]')).toHaveCount(0);
@@ -211,9 +211,9 @@ test("本机工作台标题栏写出刚输入设备的显示名和行列，继�
       const banner = page.locator('[data-slot="pane-takeover"]');
       await expect(banner).toHaveCount(0);
       const phoneAgain = await a.take();
-      await expect(banner).toContainText("Ada 的 iPhone 刚在这个终端输入");
+      await expect(banner).toContainText("Ada 的 iPhone just typed in this terminal");
       await expect(banner).toContainText(
-        "画面现在按对方的尺寸排版，在这里继续输入就切回本机尺寸。",
+        "The view now lays out at the other device's size; type here to switch back to this computer's size.",
       );
       await expect(banner.getByRole("button")).toHaveCount(0);
       // 在这里继续输入就切回本机尺寸，提示收起。
@@ -231,7 +231,7 @@ test("本机工作台标题栏写出刚输入设备的显示名和行列，继�
       await expect.poll(async () => (await probe.probe()).keys, { timeout: 15_000 }).toBe("787979");
       await expect.poll(() => a.state.keys).toBe("787979");
       await expect(page.locator('[data-slot="pane-other-input"]')).toHaveText(
-        "Ada 的 iPhone 刚输入过",
+        "Ada 的 iPhone just typed",
       );
       await expect(page.locator('[data-slot="pane-grid"]')).toHaveText(`${GRID.cols}×${GRID.rows}`);
     } finally {

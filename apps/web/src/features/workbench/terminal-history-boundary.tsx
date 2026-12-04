@@ -16,7 +16,7 @@ export function TerminalHistoryBoundary({ atTop, trimmed }: HistoryBoundaryProps
       data-terminal-history-boundary={trimmed ? "trimmed" : "earliest"}
       className="pointer-events-none absolute top-2 left-1/2 z-10 -translate-x-1/2 rounded-capsule border border-line bg-surface-card px-2 py-1 text-label text-fg-muted shadow-lift"
     >
-      {trimmed ? "更早的输出已超出保留范围" : "已是最早的输出"}
+      {trimmed ? "Earlier output exceeded retention limit" : "Earliest available output"}
     </p>
   );
 }

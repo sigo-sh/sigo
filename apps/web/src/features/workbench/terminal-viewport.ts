@@ -118,7 +118,7 @@ export class TerminalViewport {
   ) {
     this.#ownsGrid = ownsGrid;
     const content = host.closest<HTMLElement>(".terminal-scroll-content");
-    if (!content) throw new Error("终端画面缺少滚动内容容器。");
+    if (!content) throw new Error("Terminal view is missing scroll content container.");
     this.#viewport = viewport;
     this.#host = host;
     this.#content = content;

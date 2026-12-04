@@ -373,7 +373,7 @@ function dispatchPageZoom(
 ): boolean {
   const action = desktopPageZoomAction(event, isApple);
   if (!action) return false;
-  void zoom(action).catch(() => toast.error("无法调整整页缩放。"));
+  void zoom(action).catch(() => toast.error("Could not adjust page zoom."));
   return true;
 }
 
@@ -402,7 +402,7 @@ function executeShortcut(id: ShortcutId): "executed" | "unavailable" | "failed" 
     if (!(target.availableNow?.() ?? target.available)) return "unavailable";
     return target.run() === false ? "unavailable" : "executed";
   } catch {
-    toast.error("无法确认快捷键操作结果。");
+    toast.error("Could not confirm shortcut action result.");
     return "failed";
   }
 }

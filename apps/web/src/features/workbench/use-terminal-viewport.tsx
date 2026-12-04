@@ -96,7 +96,7 @@ export function useTerminalViewport(registered: boolean, target: string) {
           size="small"
           onClick={() => manager.current?.latest()}
         >
-          回到最新
+          Jump to latest
         </Button>
       )}
       {(state.canFit || !state.original) && (
@@ -104,15 +104,15 @@ export function useTerminalViewport(registered: boolean, target: string) {
           className="pointer-events-auto"
           size="small"
           aria-pressed={!state.original}
-          title="只调整本地显示，不改变终端尺寸；Shift＋滚轮平移画面"
+          title="Adjusts local view only without resizing the terminal; Shift+scroll to pan"
           onClick={() => selectMode("fit")}
         >
-          完整画面
+          Fit view
         </Button>
       )}
       {!state.original && (
         <Button className="pointer-events-auto" size="small" onClick={() => selectMode("original")}>
-          原字号
+          Actual size
         </Button>
       )}
     </div>

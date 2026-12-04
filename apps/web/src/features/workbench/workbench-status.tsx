@@ -35,7 +35,7 @@ export function WorkbenchStatusBar({
     ({ status, current }) => status === "online" && !(current && coreLink.lost),
   ).length;
   return (
-    <footer className="workbench-status" aria-label="状态栏">
+    <footer className="workbench-status" aria-label="Status bar">
       <span data-slot="status-online" className="flex items-center gap-1.5">
         <StatusDot status={online ? "done" : "idle"} variant="dot" />
         {onlineLabel(online)}
@@ -47,7 +47,7 @@ export function WorkbenchStatusBar({
           data-freshness={directory?.freshness}
           className="flex-none text-fg-muted"
         >
-          目录待同步
+          Directory syncing
         </span>
       )}
       {branch && (
@@ -62,11 +62,11 @@ export function WorkbenchStatusBar({
           title={devInstance.branch}
           className="min-w-0 truncate text-fg-muted"
         >
-          开发 · {devInstance.name}
+          Dev · {devInstance.name}
         </span>
       )}
-      {nextHint && <span className="flex-none">{nextHint} 下一个等你处理</span>}
-      {paletteHint && <span className="flex-none">{paletteHint} 命令</span>}
+      {nextHint && <span className="flex-none">{nextHint} Next needs you</span>}
+      {paletteHint && <span className="flex-none">{paletteHint} Commands</span>}
     </footer>
   );
 }
@@ -78,7 +78,7 @@ export function ViewerPresence({ names }: { names: readonly string[] }) {
   return (
     <span
       data-slot="viewer-presence"
-      title={names.join("、")}
+      title={names.join(", ")}
       className="flex h-6.5 min-w-0 flex-none items-center gap-1.5 rounded-capsule bg-fill-hover px-2.5 text-body-sm text-fg-muted"
     >
       <Eye aria-hidden="true" className="size-3.5 flex-none" />

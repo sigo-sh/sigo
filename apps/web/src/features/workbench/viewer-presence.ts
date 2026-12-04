@@ -18,18 +18,18 @@ export function viewerNames(
   return [...names];
 }
 
-/** 「iPhone 正在查看」「iPhone、iPad 正在查看」「iPhone 等 3 台设备正在查看」；没人在看时为空。 */
+/** "iPhone is observing", "iPhone and iPad are observing", "iPhone and 2 other devices are observing"; undefined if empty. */
 export function viewersLabel(names: readonly string[]): string | undefined {
   const [first, second] = names;
   if (!first) return undefined;
-  if (names.length === 1) return `${first} 正在查看`;
-  if (names.length === 2 && second) return `${first}、${second} 正在查看`;
-  return `${first} 等 ${names.length} 台设备正在查看`;
+  if (names.length === 1) return `${first} is observing`;
+  if (names.length === 2 && second) return `${first} and ${second} are observing`;
+  return `${first} and ${names.length - 1} other devices are observing`;
 }
 
-/** 状态栏的「N 台电脑在线」。 */
+/** Status bar online computer count. */
 export function onlineLabel(count: number): string {
-  return `${count} 台电脑在线`;
+  return count === 1 ? "1 computer online" : `${count} computers online`;
 }
 
 /**

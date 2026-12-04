@@ -44,10 +44,10 @@ function coreLayoutReadable(
 
 /** 组头状态点：在线绿、离线灰、等批准琥珀；无法访问也按离线显示，旁边写原因。 */
 const HEADER: Record<ComputerStatus, { dot: "done" | "idle" | "attention"; label: string }> = {
-  online: { dot: "done", label: "在线" },
-  offline: { dot: "idle", label: "离线" },
-  approval: { dot: "attention", label: "等待这台电脑批准" },
-  refused: { dot: "idle", label: "无法访问" },
+  online: { dot: "done", label: "Online" },
+  offline: { dot: "idle", label: "Offline" },
+  approval: { dot: "attention", label: "Waiting for approval on this computer" },
+  refused: { dot: "idle", label: "Unable to access" },
 };
 
 export function ComputerSpaces({
@@ -234,14 +234,14 @@ export function ComputerSpaces({
             data-freshness={directory?.freshness}
             className="flex-none text-caption text-fg-muted"
           >
-            待同步
+            Syncing
           </span>
         )}
         {canCreate && (
           <button
             type="button"
-            aria-label="打开或新建工作树"
-            title={entrySpace?.repository ? undefined : "当前 Space 不在 Git 仓库里"}
+            aria-label="Open or create worktree"
+            title={entrySpace?.repository ? undefined : "Current Space is not in a Git repository"}
             disabled={!entrySpace || !targetReachable}
             onClick={openWorktrees}
             className="grid size-5 flex-none cursor-pointer place-items-center rounded-capsule border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-40"
@@ -252,7 +252,7 @@ export function ComputerSpaces({
         {canCreate && (
           <button
             type="button"
-            aria-label="在这台机器新建 Space"
+            aria-label="New Space on this computer"
             disabled={cores.length === 0 || createSpace.isPending || !targetReachable}
             onClick={() => addSpace(targetCoreId, targetCwd)}
             className="grid size-5 flex-none cursor-pointer place-items-center rounded-capsule border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-40"
@@ -264,22 +264,22 @@ export function ComputerSpaces({
       {status === "approval" && (
         <p data-slot="computer-approval" className="m-0 px-2 text-body-sm text-fg-subtle">
           {computer.approvalCode
-            ? `在那台电脑上批准这台电脑，核对码 ${computer.approvalCode}`
-            : "在那台电脑上批准这台电脑"}
+            ? `Approve this computer on that computer. Verification code ${computer.approvalCode}`
+            : "Approve this computer on that computer"}
         </p>
       )}
       {status === "refused" && (
         <p data-slot="computer-refused" className="m-0 px-2 text-body-sm text-fg-subtle">
-          这台电脑拒绝了访问，或已不在账号里。
+          This computer refused access or is no longer in your account.
           {!computer.local && client.target.via === "relay" && (
             <Button type="button" variant="link" size="small" onClick={() => void retry()}>
-              重试
+              Retry
             </Button>
           )}
         </p>
       )}
       {!directory && status === "offline" && (
-        <p className="m-0 px-2 text-body-sm text-fg-subtle">离线，还没读到 Space。</p>
+        <p className="m-0 px-2 text-body-sm text-fg-subtle">Offline; Spaces not loaded yet.</p>
       )}
       {offlineMachines.map((machine) => (
         <p
@@ -301,13 +301,13 @@ export function ComputerSpaces({
           data-target={core.machine?.name}
           className="flex h-row-dense items-center gap-1.5 px-2 text-body-sm text-fg-subtle"
         >
-          <StatusDot status="done" variant="dot" title="在线" />
+          <StatusDot status="done" variant="dot" title="Online" />
           <span className="min-w-0 flex-1 truncate">{core.machine?.name}</span>
-          <span className="flex-none">在线 · 还没有 Space</span>
+          <span className="flex-none">Online · No Spaces yet</span>
           {canCreate && (
             <button
               type="button"
-              aria-label={`在 ${core.machine?.name ?? "这台机器"} 新建 Space`}
+              aria-label={`New Space on ${core.machine?.name ?? "this remote machine"}`}
               disabled={createSpace.isPending || !coreLayoutReadable(status, core)}
               onClick={() => addSpace(core.coreId, undefined)}
               className="grid size-5 flex-none cursor-pointer place-items-center rounded-capsule border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-40"
@@ -318,7 +318,7 @@ export function ComputerSpaces({
         </div>
       ))}
       {loaded && spaces.length === 0 && emptyMachines.length === 0 && (
-        <p className="m-0 px-2 text-body-sm text-fg-subtle">还没有 Space</p>
+        <p className="m-0 px-2 text-body-sm text-fg-subtle">No Spaces yet</p>
       )}
       {spaces.map((space) => (
         <SpaceRow
@@ -404,7 +404,7 @@ function SpaceRow({
       )}
       <span className="flex min-w-0 flex-1 items-baseline gap-2">
         <span className={space.nested ? "truncate" : "truncate font-medium"}>{space.name}</span>
-        {space.nested && <span className="sr-only">关联工作树</span>}
+        {space.nested && <span className="sr-only">Linked worktree</span>}
         {space.machine && (
           <span
             data-slot="space-machine"
@@ -428,7 +428,7 @@ function SpaceRow({
       {space.repository?.behind && (
         <span
           data-slot="space-behind"
-          title="落后远端"
+          title="Behind remote"
           className="flex-none font-mono text-caption text-status-attention"
         >
           ↓{space.repository.behind}

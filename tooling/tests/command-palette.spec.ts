@@ -108,12 +108,12 @@ async function writeSpaces(socketPath: string, spaces: object[]) {
   expect(reply.result).toEqual({ version: version + 1 });
 }
 
-const paletteOf = (page: Page) => page.getByRole("dialog", { name: "命令面板" });
+const paletteOf = (page: Page) => page.getByRole("dialog", { name: "Command palette" });
 
 async function openPalette(page: Page) {
   await page
-    .getByRole("complementary", { name: "侧栏" })
-    .getByRole("button", { name: "跳转到终端或 Space" })
+    .getByRole("complementary", { name: "Sidebar" })
+    .getByRole("button", { name: "Jump to terminal or Space" })
     .click();
   const palette = paletteOf(page);
   await expect(palette).toBeVisible();
@@ -122,7 +122,7 @@ async function openPalette(page: Page) {
 
 async function searchPalette(page: Page, query: string) {
   const palette = await openPalette(page);
-  await palette.getByPlaceholder("搜索终端、Space 或命令").fill(query);
+  await palette.getByPlaceholder("Search terminals, Spaces, or commands").fill(query);
   return palette;
 }
 
@@ -147,8 +147,8 @@ test("浏览器：从工具栏打开命令面板，搜索终端、Space 并执�
     const layoutProbe = await installApiProbe(page);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(local.href);
-    const sidebar = page.getByRole("complementary", { name: "侧栏" });
-    await expect(sidebar.getByRole("button", { name: "跳转到终端或 Space" })).toBeVisible({
+    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
+    await expect(sidebar.getByRole("button", { name: "Jump to terminal or Space" })).toBeVisible({
       timeout: 20_000,
     });
     // Inbox 的已上报终端和布局里的普通终端都等在侧栏。
@@ -158,14 +158,14 @@ test("浏览器：从工具栏打开命令面板，搜索终端、Space 并执�
 
     // 点搜索框打开；新建终端列出但不写 ⌘T（Web 上留给浏览器）；本机页面有本机环境连接，列出「添加手机」。
     let palette = await openPalette(page);
-    await expect(palette.getByRole("option", { name: /^新建终端/ })).toContainText("未绑定");
-    await expect(palette.getByRole("option", { name: /^添加手机/ })).toBeVisible();
-    await expect(palette.getByRole("option", { name: /^设置/ })).toBeVisible();
+    await expect(palette.getByRole("option", { name: /^New terminal/ })).toContainText("Unbound");
+    await expect(palette.getByRole("option", { name: /^Add phone/ })).toBeVisible();
+    await expect(palette.getByRole("option", { name: /^Settings/ })).toBeVisible();
 
     // 普通 live 终端：搜名字、选中打开。布局里有它时就地呈现（SIGO-298）：留在工作台、焦点落在它的窗格，
     // 不进单终端页。它就在当前显示的 Space：地址不变。
     const focusedCard = page.locator('[data-slot="pane-card"][data-focused="true"]:visible');
-    await palette.getByPlaceholder("搜索终端、Space 或命令").fill("palette-shell");
+    await palette.getByPlaceholder("Search terminals, Spaces, or commands").fill("palette-shell");
     await palette.getByRole("option", { name: /^palette-shell/ }).click();
     await expect(paletteOf(page)).toBeHidden();
     await expect(focusedCard).toContainText("palette-shell", { timeout: 20_000 });
@@ -175,20 +175,20 @@ test("浏览器：从工具栏打开命令面板，搜索终端、Space 并执�
     expect(page.url()).not.toContain("/terminals/");
 
     // Web 的 ⌘K 留给浏览器，命令面板仍可从工具栏进入。
-    await page.getByRole("region", { name: "终端画面" }).first().focus();
+    await page.getByRole("region", { name: "Terminal screen" }).first().focus();
     await page.keyboard.press("Meta+k");
     await expect(paletteOf(page)).toHaveCount(0);
-    await sidebar.getByRole("button", { name: "跳转到终端或 Space" }).press("Enter");
+    await sidebar.getByRole("button", { name: "Jump to terminal or Space" }).press("Enter");
     palette = paletteOf(page);
     await expect(palette).toBeVisible();
     // 上报过 agent 状态的终端（Inbox 条目）也能搜到；在另一个 Space：就地切过去。
-    await palette.getByPlaceholder("搜索终端、Space 或命令").fill("palette-agent");
+    await palette.getByPlaceholder("Search terminals, Spaces, or commands").fill("palette-agent");
     await palette.getByRole("option", { name: /^palette-agent/ }).click();
     await expect(page).toHaveURL(/space=sp-probe/, { timeout: 20_000 });
     await expect(focusedCard).toContainText("palette-agent");
     expect(page.url()).not.toContain("/terminals/");
     await page.goBack();
-    await expect(page.getByRole("region", { name: "标签栏" })).toContainText("Palette Space");
+    await expect(page.getByRole("region", { name: "Tab bar" })).toContainText("Palette Space");
 
     // Space：选中后主区切到该 Space。
     palette = await searchPalette(page, "Palette Space");
@@ -211,29 +211,27 @@ test("浏览器：从工具栏打开命令面板，搜索终端、Space 并执�
       return !event.defaultPrevented;
     }, process.platform === "darwin");
     expect(browserKept).toBe(true);
-    const newTerminal = page.getByRole("dialog", { name: "新建终端" });
+    const newTerminal = page.getByRole("dialog", { name: "New terminal" });
     await expect(newTerminal).toHaveCount(0);
     // 标签栏 `+` 的提示里也不写 ⌘T。
     await expect(
-      page.getByRole("region", { name: "标签栏" }).getByRole("button", { name: "新建终端" }),
-    ).toHaveAttribute("title", "新建终端");
+      page.getByRole("region", { name: "Tab bar" }).getByRole("button", { name: "New terminal" }),
+    ).toHaveAttribute("title", "New terminal");
 
     // 动作：新建终端打开弹窗，在新标签里开登录 shell，core 里核对 labels 和进程。
-    palette = await searchPalette(page, "新建终端");
-    await palette.getByRole("option", { name: /^新建终端/ }).click();
+    palette = await searchPalette(page, "New terminal");
+    await palette.getByRole("option", { name: /^New terminal/ }).click();
     await expect(newTerminal).toBeVisible();
-    await expect(newTerminal.getByRole("button", { name: "在哪里" })).toContainText(
-      "Palette Space",
-    );
+    await expect(newTerminal.getByRole("button", { name: "Where" })).toContainText("Palette Space");
     await newTerminal.getByRole("radio", { name: /shell/ }).click();
-    const title = newTerminal.getByLabel("任务名");
+    const title = newTerminal.getByLabel("Task name");
     await title.fill("网页任务");
     await title.dispatchEvent("keydown", { key: "Escape", code: "Escape", isComposing: true });
     await expect(newTerminal).toBeVisible();
-    await newTerminal.getByRole("button", { name: /创建/ }).click();
+    await newTerminal.getByRole("button", { name: /Create/ }).click();
     await expect(newTerminal).toHaveCount(0);
     await expect(
-      page.getByRole("tablist", { name: "标签" }).getByRole("tab", { name: "网页任务" }),
+      page.getByRole("tablist", { name: "Tabs" }).getByRole("tab", { name: "网页任务" }),
     ).toHaveAttribute("aria-selected", "true", { timeout: 20_000 });
     // 新终端的地址从布局里取（新标签的第一个窗格），再到 core 里核对。
     const layout = (await layoutRpc(socket, "doc.get")).result.value;
@@ -255,9 +253,9 @@ test("浏览器：从工具栏打开命令面板，搜索终端、Space 并执�
       path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "web-new-terminal.png"),
     });
 
-    palette = await searchPalette(page, "重命名标签");
-    await palette.getByRole("option", { name: /^重命名标签/ }).click();
-    const tabName = page.getByLabel("标签名称");
+    palette = await searchPalette(page, "Rename tab");
+    await palette.getByRole("option", { name: /^Rename tab/ }).click();
+    const tabName = page.getByLabel("Tab name");
     await expect(tabName).toBeFocused();
     await tabName.fill("未提交的名称");
     await tabName.press("Escape");
@@ -266,14 +264,14 @@ test("浏览器：从工具栏打开命令面板，搜索终端、Space 并执�
 
     await layoutProbe.holdReply("/api/layout/edit", '"close-tab"');
     try {
-      palette = await searchPalette(page, "关闭标签");
-      await palette.getByRole("option", { name: /^关闭标签/ }).click();
+      palette = await searchPalette(page, "Close tab");
+      await palette.getByRole("option", { name: /^Close tab/ }).click();
       await expect.poll(layoutProbe.held).toBe(1);
-      await expect(page.getByRole("button", { name: "新建终端", exact: true })).toBeDisabled();
-      palette = await searchPalette(page, "新建终端");
-      const pending = palette.getByRole("option", { name: /^新建终端/ });
+      await expect(page.getByRole("button", { name: "New terminal", exact: true })).toBeDisabled();
+      palette = await searchPalette(page, "New terminal");
+      const pending = palette.getByRole("option", { name: /^New terminal/ });
       await expect(pending).toHaveAttribute("aria-disabled", "true");
-      await expect(pending).toContainText("正在保存布局改动");
+      await expect(pending).toContainText("Saving layout changes");
       await palette.getByRole("combobox").press("Escape");
     } finally {
       await layoutProbe.release();
@@ -283,8 +281,8 @@ test("浏览器：从工具栏打开命令面板，搜索终端、Space 并执�
     expect(retained).toMatchObject({ state: "live", pid: facts.pid });
 
     // 动作（SIGO-197）：新建 Space 不再开对话框，直接建 Space、首个标签和 shell 并进入；名称按目录自动生成。
-    palette = await searchPalette(page, "新建 Space");
-    await palette.getByRole("option", { name: /^新建 Space/ }).click();
+    palette = await searchPalette(page, "New Space");
+    await palette.getByRole("option", { name: /^New Space/ }).click();
     await expect(page.locator('[data-slot="space-breadcrumb"]')).toBeVisible({
       timeout: 20_000,
     });
@@ -292,7 +290,7 @@ test("浏览器：从工具栏打开命令面板，搜索终端、Space 并执�
       timeout: 20_000,
     });
     await page.locator('[data-slot="space-breadcrumb"]').dblclick();
-    const name = page.getByLabel("Space 名称");
+    const name = page.getByLabel("Space name");
     await name.fill("Palette Made");
     await name.dispatchEvent("keydown", { key: "Enter", code: "Enter", isComposing: true });
     await expect(name).toBeVisible();
@@ -305,9 +303,11 @@ test("浏览器：从工具栏打开命令面板，搜索终端、Space 并执�
     });
 
     // 动作：设置进入 Web 设置壳。
-    palette = await searchPalette(page, "设置");
-    await palette.getByRole("option", { name: /^设置/ }).click();
-    await expect(page.getByRole("navigation", { name: "设置" })).toBeVisible({ timeout: 20_000 });
+    palette = await searchPalette(page, "Settings");
+    await palette.getByRole("option", { name: /^Settings/ }).click();
+    await expect(page.getByRole("navigation", { name: "Settings" })).toBeVisible({
+      timeout: 20_000,
+    });
     console.log("浏览器命令面板", { agent, shell, url: page.url() });
   } finally {
     try {
@@ -343,28 +343,30 @@ test("本机页面键盘访问快捷键设置和命令面板", async ({ page }) 
       path: createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
     });
     await page.goto(url.href);
-    const settings = page.getByRole("dialog", { name: "设置" });
-    const heading = settings.getByRole("heading", { name: "快捷键", exact: true });
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    const heading = settings.getByRole("heading", { name: "Shortcuts", exact: true });
     await expect
       .poll(async () => ({
         route: new URL(page.url()).searchParams.get("settings"),
         heading: await heading.isVisible(),
       }))
       .toEqual({ route: "keyboard", heading: true });
-    const search = settings.getByRole("searchbox", { name: "搜索动作、按键或作用域" });
-    await search.fill(process.platform === "darwin" ? "⌘D 终端输入" : "Ctrl+Shift+O 终端输入");
-    await expect(settings.getByRole("list", { name: "应用动作" })).toContainText("向右拆分");
-    await search.fill("快捷键设置");
-    const row = settings.getByRole("listitem").filter({ hasText: "快捷键设置" });
-    await expect(row).toContainText("未绑定");
-    await expect(row).not.toContainText("当前不可用");
+    const search = settings.getByRole("searchbox", { name: "Search actions, keys or scope" });
+    await search.fill(
+      process.platform === "darwin" ? "⌘D Terminal input" : "Ctrl+Shift+O Terminal input",
+    );
+    await expect(settings.getByRole("list", { name: "App actions" })).toContainText("Split right");
+    await search.fill("Keyboard shortcuts");
+    const row = settings.getByRole("listitem").filter({ hasText: "Keyboard shortcuts" });
+    await expect(row).toContainText("Unbound");
+    await expect(row).not.toContainText("Unavailable");
     await search.press("Enter");
     await expect(settings).toBeVisible();
     await search.press("Escape");
     await expect(settings).toBeHidden();
     expect(new URL(page.url()).searchParams.has("settings")).toBe(false);
 
-    const trigger = page.getByRole("toolbar", { name: "工作台命令" }).getByRole("button");
+    const trigger = page.getByRole("toolbar", { name: "Workbench commands" }).getByRole("button");
     await expect(trigger).toBeFocused();
     const printing = await trigger.evaluate((element) =>
       [false, true].flatMap((metaKey) =>
@@ -390,12 +392,12 @@ test("本机页面键盘访问快捷键设置和命令面板", async ({ page }) 
     const palette = paletteOf(page);
     const query = palette.getByRole("combobox");
     await expect(query).toBeFocused();
-    await expect(palette.getByRole("button", { name: "快捷键设置" })).toBeVisible();
-    await query.fill("新建终端");
-    const unavailable = palette.getByRole("option", { name: /^新建终端/ });
+    await expect(palette.getByRole("button", { name: "Keyboard shortcuts" })).toBeVisible();
+    await query.fill("New terminal");
+    const unavailable = palette.getByRole("option", { name: /^New terminal/ });
     await expect(unavailable).toHaveAttribute("aria-disabled", "true");
-    await expect(unavailable).toContainText("没有当前 Space");
-    await query.fill("快捷键设置");
+    await expect(unavailable).toContainText("No active Space");
+    await query.fill("Keyboard shortcuts");
     await query.dispatchEvent("keydown", { key: "Enter", code: "Enter", isComposing: true });
     await expect(palette).toBeVisible();
     await query.press("Enter");
@@ -411,25 +413,25 @@ test("本机页面键盘访问快捷键设置和命令面板", async ({ page }) 
       await expectModalAxe(page, '[role="dialog"][data-state="open"]');
       if (evidence)
         await page.screenshot({ path: join(evidence, `keyboard-settings-${colorScheme}.png`) });
-      await settings.getByRole("button", { name: "打开命令面板" }).press("Enter");
+      await settings.getByRole("button", { name: "Open command palette" }).press("Enter");
       await expect(query).toBeFocused();
       await expect(settings).toBeHidden();
       await expectModalAxe(page, "[data-command-palette]");
       if (evidence)
         await page.screenshot({ path: join(evidence, `keyboard-palette-${colorScheme}.png`) });
-      await query.fill("快捷键设置");
-      await expect(palette.getByRole("option", { name: /^快捷键设置/ })).toHaveAttribute(
+      await query.fill("Keyboard shortcuts");
+      await expect(palette.getByRole("option", { name: /^Keyboard shortcuts/ })).toHaveAttribute(
         "aria-selected",
         "true",
       );
       await query.press("Enter");
       await expect(heading).toBeVisible();
     }
-    await settings.getByRole("button", { name: "关闭设置" }).press("Enter");
+    await settings.getByRole("button", { name: "Close settings" }).press("Enter");
     await expect(trigger).toBeFocused();
 
-    await page.getByRole("button", { name: "收起侧栏" }).click();
-    const collapsedTrigger = page.getByRole("button", { name: "打开命令面板" });
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    const collapsedTrigger = page.getByRole("button", { name: "Open command palette" });
     await collapsedTrigger.press("Enter");
     await expect(query).toBeFocused();
     await query.press("Escape");
@@ -439,9 +441,9 @@ test("本机页面键盘访问快捷键设置和命令面板", async ({ page }) 
       route.fulfill({ status: 403, json: { error: "local_unauthorized" } }),
     );
     await page.goto(url.href);
-    await expect(page.getByText("需要重新打开本机工作台")).toBeAttached();
-    await expect(settings.getByRole("button", { name: "打开命令面板" })).toBeDisabled();
-    await expect(settings).toContainText("这台电脑的终端目录尚不可用");
+    await expect(page.getByText("Reopen local workbench")).toBeAttached();
+    await expect(settings.getByRole("button", { name: "Open command palette" })).toBeDisabled();
+    await expect(settings).toContainText("This computer's terminal directory is not available yet");
     expect(new URL(page.url()).searchParams.get("settings")).toBe("keyboard");
   } finally {
     try {
@@ -478,17 +480,17 @@ test("退场期间共享布局切换标签会取消重命名并归还焦点", as
       "aria-selected",
       "true",
     );
-    const trigger = page.getByRole("button", { name: "跳转到终端或 Space" });
+    const trigger = page.getByRole("button", { name: "Jump to terminal or Space" });
     await trigger.press("Enter");
 
     const dialog = paletteOf(page);
-    await dialog.getByRole("combobox").fill("重命名标签");
+    await dialog.getByRole("combobox").fill("Rename tab");
     const departing = page.locator("[data-command-palette]");
     // 只为给另端请求留确定的退场窗口，仍使用应用自己的退场动画。
     await departing.evaluate((element) => {
       element.style.animationDuration = "1200ms";
     });
-    await dialog.getByRole("option", { name: /^重命名标签/ }).click();
+    await dialog.getByRole("option", { name: /^Rename tab/ }).click();
     await expect(departing).toHaveAttribute("data-state", "closed");
 
     // 模拟同一隔离 core 的另一个客户端直接更新共享布局。
@@ -500,7 +502,7 @@ test("退场期间共享布局切换标签会取消重命名并归还焦点", as
     await expect(departing).toHaveAttribute("data-state", "closed");
     await expect(departing).toHaveCount(0);
     await expect(trigger).toBeFocused();
-    await expect(page.getByLabel("标签名称")).toHaveCount(0);
+    await expect(page.getByLabel("Tab name")).toHaveCount(0);
   } finally {
     try {
       await local?.dispose();
@@ -552,15 +554,15 @@ test("桌面：用平台组合键打开命令面板并将焦点还给终端 @des
     ]);
     app = await launchDesktop(root);
     const page = await app.firstWindow({ timeout: 10_000 });
-    const sidebar = page.getByRole("complementary", { name: "侧栏" });
-    await expect(sidebar.getByRole("button", { name: "跳转到终端或 Space" })).toBeVisible({
+    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
+    await expect(sidebar.getByRole("button", { name: "Jump to terminal or Space" })).toBeVisible({
       timeout: 20_000,
     });
     await expect(sidebar.locator(`[data-inbox-entry*='"${agent}"']`)).toBeVisible({
       timeout: 20_000,
     });
 
-    const searchButton = sidebar.getByRole("button", { name: "跳转到终端或 Space" });
+    const searchButton = sidebar.getByRole("button", { name: "Jump to terminal or Space" });
     await searchButton.focus();
     await nativeKey(app, "F8");
     await expect(searchButton).toBeFocused();
@@ -595,14 +597,14 @@ test("桌面：用平台组合键打开命令面板并将焦点还给终端 @des
       Menu.getApplicationMenu()?.getMenuItemById("keyboard-settings")?.click(),
     );
     await expect(page.locator("html")).toHaveAttribute("data-keyboard-menu-dispatches", "1");
-    const keyboardSettings = page.getByRole("dialog", { name: "设置" });
-    await expect(keyboardSettings.getByRole("heading", { name: "快捷键" })).toBeVisible();
-    await expect(keyboardSettings).toContainText("由系统管理");
-    await keyboardSettings.getByRole("button", { name: "关闭设置" }).click();
+    const keyboardSettings = page.getByRole("dialog", { name: "Settings" });
+    await expect(keyboardSettings.getByRole("heading", { name: "Shortcuts" })).toBeVisible();
+    await expect(keyboardSettings).toContainText("Managed by system");
+    await keyboardSettings.getByRole("button", { name: "Close settings" }).click();
     await expect(keyboardSettings).toBeHidden();
 
     // 同一组合打开与收起，收起后把焦点交还给终端。
-    const terminalOutput = page.getByRole("region", { name: "终端画面" }).first();
+    const terminalOutput = page.getByRole("region", { name: "Terminal screen" }).first();
     await terminalOutput.focus();
     await nativeKey(app, "K", [primary]);
     await expect(paletteOf(page)).toBeHidden();
@@ -627,11 +629,11 @@ test("桌面：用平台组合键打开命令面板并将焦点还给终端 @des
 
     await nativeKey(app, "P", paletteModifiers);
     await expect(palette).toBeVisible();
-    await expect(palette.getByRole("option", { name: /新建终端/ })).toContainText(
+    await expect(palette.getByRole("option", { name: /New terminal/ })).toContainText(
       apple ? "⌘T" : "Ctrl+Shift+T",
     );
-    await expect(palette.getByRole("option", { name: /^添加手机/ })).toBeVisible();
-    await palette.getByPlaceholder("搜索终端、Space 或命令").fill("palette-agent");
+    await expect(palette.getByRole("option", { name: /^Add phone/ })).toBeVisible();
+    await palette.getByPlaceholder("Search terminals, Spaces, or commands").fill("palette-agent");
     await palette.getByRole("option", { name: /^palette-agent/ }).click();
     // 布局里有它：就地切到它所在的 Space 与窗格（SIGO-298），不进单终端页。
     const focusedCard = page.locator('[data-slot="pane-card"][data-focused="true"]:visible');
@@ -642,14 +644,14 @@ test("桌面：用平台组合键打开命令面板并将焦点还给终端 @des
     });
     expect(page.url()).not.toContain("/terminals/");
     await page.goBack();
-    await expect(page.getByRole("region", { name: "标签栏" })).toContainText("Palette Space");
+    await expect(page.getByRole("region", { name: "Tab bar" })).toContainText("Palette Space");
 
     // 点搜索框打开；普通 terminal 和 Space 都能搜到。palette-shell 就在当前 Space：焦点落到它的窗格。
     palette = await searchPalette(page, "palette-shell");
     await palette.getByRole("option", { name: /^palette-shell/ }).click();
     await expect(focusedCard).toContainText("palette-shell", { timeout: 20_000 });
     expect(page.url()).not.toContain("/terminals/");
-    await expect(page.getByRole("region", { name: "标签栏" })).toContainText("Palette Space");
+    await expect(page.getByRole("region", { name: "Tab bar" })).toContainText("Palette Space");
 
     palette = await searchPalette(page, "Palette Space");
     await palette.getByRole("option", { name: /^Palette Space / }).click();
@@ -661,17 +663,17 @@ test("桌面：用平台组合键打开命令面板并将焦点还给终端 @des
     });
 
     // 动作：添加手机（未登录时提示先登录）和设置。
-    palette = await searchPalette(page, "添加手机");
-    await palette.getByRole("option", { name: /^添加手机/ }).click();
-    const addPhone = page.getByRole("dialog", { name: "添加手机" });
-    await expect(addPhone).toContainText("先登录账号");
-    await addPhone.getByRole("button", { name: "关闭" }).click();
+    palette = await searchPalette(page, "Add phone");
+    await palette.getByRole("option", { name: /^Add phone/ }).click();
+    const addPhone = page.getByRole("dialog", { name: "Add phone" });
+    await expect(addPhone).toContainText("Sign in to your account");
+    await addPhone.getByRole("button", { name: "Close" }).click();
     await expect(addPhone).toHaveCount(0);
 
-    palette = await searchPalette(page, "设置");
-    await palette.getByRole("option", { name: /^设置/ }).click();
-    await expect(page.getByRole("region", { name: "本机 core" })).toContainText(
-      "已连上本机 herdr-core",
+    palette = await searchPalette(page, "Settings");
+    await palette.getByRole("option", { name: /^Settings/ }).click();
+    await expect(page.getByRole("region", { name: "Local core" })).toContainText(
+      "Connected to local herdr-core",
       { timeout: 20_000 },
     );
     console.log("桌面命令面板", { agent, shell, url: page.url() });
@@ -723,8 +725,8 @@ test("真实 core：新建 Space 的同源回复丢失后显示错误且不自�
     local = await startLocalEnvironment({ root, coreSocket: socket });
     await local.signIn(page);
     await page.goto(local.href);
-    const sidebar = page.getByRole("complementary", { name: "侧栏" });
-    const create = sidebar.getByRole("button", { name: "在这台机器新建 Space" });
+    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
+    const create = sidebar.getByRole("button", { name: "New Space on this computer" });
     await expect(create).toBeVisible();
     let injected = false;
     await page.route("**/api/layout/edit", async (route) => {
@@ -772,7 +774,9 @@ test("真实 core：新建 Space 的同源回复丢失后显示错误且不自�
     expect(records[0]).toMatchObject({ status: 200, injected: true });
     expect(added).toHaveLength(1);
     expect(after.shell.pid).toBe(before.shell.pid);
-    await expect(page.getByText("无法确认是否已创建 Space，请先检查侧栏。")).toBeVisible();
+    await expect(
+      page.getByText("Could not confirm whether the Space was created. Check the sidebar first."),
+    ).toBeVisible();
     await page.waitForTimeout(2_000);
     expect(records).toHaveLength(1);
     expect(list()).toEqual(afterAddresses);
@@ -781,8 +785,12 @@ test("真实 core：新建 Space 的同源回复丢失后显示错误且不自�
     await page.locator("[data-sonner-toast]").getByRole("button", { name: "Close toast" }).click();
     await create.click();
     await expect.poll(() => records.length).toBe(2);
-    await expect(page.getByText("无法确认是否已创建 Space，请先检查侧栏。")).toBeVisible();
-    await expect(page.getByText("没有创建 Space：这台电脑没有允许创建终端。")).toHaveCount(0);
+    await expect(
+      page.getByText("Could not confirm whether the Space was created. Check the sidebar first."),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Space was not created: this computer does not allow creating terminals."),
+    ).toHaveCount(0);
     const firstIntent = (records[0]?.body as { intent: { id: string } }).intent;
     const secondIntent = (records[1]?.body as { intent: { id: string } }).intent;
     expect(secondIntent.id).toBe(firstIntent.id);
@@ -833,8 +841,8 @@ test("本机页面：明确拒绝新建 Space 时提示未创建且不启动终�
       await route.fulfill({ status: 403, json: { error: "control_denied" } });
     });
     await page
-      .getByRole("complementary", { name: "侧栏" })
-      .getByRole("button", { name: "在这台机器新建 Space" })
+      .getByRole("complementary", { name: "Sidebar" })
+      .getByRole("button", { name: "New Space on this computer" })
       .click();
     await expect.poll(() => requests).toBe(1);
     await page.evaluate(() => {
@@ -859,23 +867,25 @@ test("本机页面：明确拒绝新建 Space 时提示未创建且不启动终�
       .poll(() => page.evaluate(() => Reflect.get(window, "spaceFailureWaiting")))
       .toBe(true);
     await page
-      .getByRole("complementary", { name: "侧栏" })
-      .getByRole("button", { name: "在这台机器新建 Space" })
+      .getByRole("complementary", { name: "Sidebar" })
+      .getByRole("button", { name: "New Space on this computer" })
       .evaluate((button) => {
         if (button instanceof HTMLButtonElement) button.click();
       });
     expect(requests).toBe(1);
     await page
-      .getByRole("region", { name: "标签栏" })
-      .getByRole("button", { name: "新建终端" })
+      .getByRole("region", { name: "Tab bar" })
+      .getByRole("button", { name: "New terminal" })
       .click();
-    const dialog = page.getByRole("dialog", { name: "新建终端" });
+    const dialog = page.getByRole("dialog", { name: "New terminal" });
     await expect(dialog).toBeVisible();
     await page.evaluate(() => {
       const done: unknown = Reflect.get(window, "releaseSpaceFailure");
       if (typeof done === "function") done();
     });
-    await expect(page.getByText("没有创建 Space：这台电脑没有允许创建终端。")).toBeVisible();
+    await expect(
+      page.getByText("Space was not created: this computer does not allow creating terminals."),
+    ).toBeVisible();
     await page.locator("[data-sonner-toast]").getByRole("button", { name: "Close toast" }).click();
     await expect(dialog).toBeVisible();
     expect(requests).toBe(1);

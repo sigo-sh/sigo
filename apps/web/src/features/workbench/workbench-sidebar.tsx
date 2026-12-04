@@ -113,7 +113,8 @@ export function WorkbenchSidebar({
   const inbox = mergeInboxes(visible, inboxes);
   // Inbox 行副标题用「终端 → Space」映射，布局与 Spaces 段共用同一份查询。
   const spaceNames = useTerminalSpaceNames(visible);
-  const scope = visible.length === computers.length ? "全部电脑" : (visible[0]?.name ?? "全部电脑");
+  const scope =
+    visible.length === computers.length ? "All computers" : (visible[0]?.name ?? "All computers");
   const [inboxOpen, setInboxOpen] = useState(true);
   const { paletteOpen, paletteGeneration, openPalette, closePalette } = useWorkbenchOverlays();
   const settingsOpen = useSearch({ strict: false, select: (search) => !!search.settings });
@@ -122,7 +123,7 @@ export function WorkbenchSidebar({
     else return openPalette();
   });
   return (
-    <aside className="workbench-sidebar" aria-label="侧栏">
+    <aside className="workbench-sidebar" aria-label="Sidebar">
       {/* 顶行 44px：桌面的红绿灯由系统画在左侧，右侧是收起按钮；空白处可拖动窗口。 */}
       <div className="workbench-titlebar">
         <SidebarCollapseButton onCollapse={onCollapse} />
@@ -137,7 +138,7 @@ export function WorkbenchSidebar({
         />
       ))}
       <SplitSidebar
-        aria-label="Inbox 与 Spaces"
+        aria-label="Inbox and Spaces"
         top={{
           slot: "sidebar-inbox",
           title: "Inbox",
@@ -176,7 +177,9 @@ export function WorkbenchSidebar({
               />
             ))
           ) : (
-            <p className="m-0 px-2 text-body-sm text-fg-subtle">这台电脑上没有可用的 core。</p>
+            <p className="m-0 px-2 text-body-sm text-fg-subtle">
+              No available core on this computer.
+            </p>
           ),
         }}
       />

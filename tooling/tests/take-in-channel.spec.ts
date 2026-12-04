@@ -39,7 +39,7 @@ async function paneGrid(page: Page): Promise<Grid | undefined> {
     .locator('[data-slot="pane-card"]:visible [data-slot="pane-grid"]')
     .first()
     .getAttribute("aria-label");
-  const [, cols, rows] = /^(\d+) 列 (\d+) 行$/.exec(label ?? "") ?? [];
+  const [, cols, rows] = /^(\d+) columns, (\d+) rows$/.exec(label ?? "") ?? [];
   return cols && rows ? [Number(cols), Number(rows)] : undefined;
 }
 
@@ -66,7 +66,7 @@ async function openSpace(local: LocalEnvironment, page: Page) {
 }
 
 async function selectTab(page: Page, name: string) {
-  const tabs = page.getByRole("region", { name: "标签栏" });
+  const tabs = page.getByRole("region", { name: "Tab bar" });
   await tabs.getByRole("tab", { name }).click();
   await expect(tabs.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
 }
@@ -152,7 +152,7 @@ test("接管随数据通道：后台挂着不抢，切过去当帧画出、立�
     expect((await probeB()).keys).toBe("");
 
     // AC1 + AC2：切到别人持有的 t8，画面马上出现；不等 PTY，紧跟着打字。
-    const tabs = page.getByRole("region", { name: "标签栏" });
+    const tabs = page.getByRole("region", { name: "Tab bar" });
     const timing = await page.evaluate(async () => {
       const host = Reflect.get(window, "sigoTerminalScreen") as {
         screenText(element: Element): Promise<string | undefined>;
@@ -176,7 +176,7 @@ test("接管随数据通道：后台挂着不抢，切过去当帧画出、立�
     });
     await expect(tabs.getByRole("tab", { name: "乙" })).toHaveAttribute("aria-selected", "true");
     const typedAt = Date.now();
-    await page.getByRole("region", { name: "终端画面" }).click();
+    await page.getByRole("region", { name: "Terminal screen" }).click();
     await page.keyboard.type("xyz");
     await page.keyboard.press("Enter");
     await expect.poll(async () => (await probeB()).keys).toBe("78797a0d");
@@ -255,7 +255,7 @@ test("接管随数据通道：后台挂着不抢，切过去当帧画出、立�
     expect(await takesOf(page, "t8")).toBe(idleTakes);
 
     // 交替注意之后输入仍按序（本设备按键即接管）。
-    await page.getByRole("region", { name: "终端画面" }).click();
+    await page.getByRole("region", { name: "Terminal screen" }).click();
     await page.keyboard.type("q");
     await expect.poll(async () => (await probeB()).keys).toBe("78797a0d71");
 
