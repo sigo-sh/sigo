@@ -41,6 +41,9 @@ This guide applies to all open-source contributors and AI coding agents working 
 
 Before starting a task, load the matching `.agents/skills/<name>/SKILL.md` (`.claude/skills` is a symlink to the same directory). Shared verification rules live in [docs/agents/acceptance.md](./docs/agents/acceptance.md).
 
+- This repository uses the Matt Pocock skill flow (`/grill-with-docs` -> `/prototype` | `/to-spec` -> `/to-tickets` | `/implement` -> `/retro`; `/ask-matt` to route). After `/grill-with-docs` empties the frontier and confirms shared understanding, direct the user to the next workflow command (`/prototype`, `/to-spec`, `/implement`, or `/ask-matt`) instead of offering to edit code directly.
+- When `/implement` reaches its commit step, follow this repository's `commit` skill (`git add -- <paths>`, `scan-staged.sh`, Conventional Commits) and ask before committing if on `main` or when unrelated dirty files exist.
+
 ### General Engineering Skills
 
 | Task                                                                                                  | Skill              |
