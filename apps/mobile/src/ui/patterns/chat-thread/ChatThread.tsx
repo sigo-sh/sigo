@@ -1,6 +1,6 @@
-// iOS 对话视图（IOSChat 画板，决策 0028–0034）：导航栏下方的玻璃分段控件 `终端 | 对话`，消息贴底排列，
-// 终端等你回复时输入框上方固定请求卡片。输入框是系统输入框（中文输入法直接可用），对话里没有按键栏。
-// 只做展示：不读对话记录、不直接写终端，全部经回调交给调用方。页头（返回、标题、窗格地图）归屏幕壳。
+// iOS chat view (IOSChat board, decisions 0028-0034): glass segmented control `Terminal | Chat` below the nav bar, bottom-aligned messages,
+// and a request card pinned above the composer when the terminal awaits a reply. Uses the system text input (CJK IME works natively) with no key bar in chat.
+// Presentation only: does not read conversation logs or write directly to the terminal; delegates everything via callbacks. Page header (back, title, pane map) belongs to the screen shell.
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
@@ -12,22 +12,22 @@ import { ChatSurface } from "../chat/ChatSurface.tsx";
 import { RequestCard, type RequestCardProps } from "../request-card/RequestCard.tsx";
 import type { ChatEntry, ChatTool } from "./chatThreadTypes.ts";
 
-/** 请求卡片的数据；回调由 ChatThread 的 `onKey` / `onTerminal` / `onInbox` 给。 */
+/** Request card data; callbacks are supplied by ChatThread's `onKey` / `onTerminal` / `onInbox`. */
 export type ChatRequest = Omit<RequestCardProps, "onKey" | "onTerminal" | "onInbox">;
 
 export interface ChatThreadProps {
   readonly entries: readonly ChatEntry[];
-  /** 终端 blocked 时的请求卡片；`requestMode` 由有没有 `options` 决定。 */
+  /** Request card shown when the terminal is blocked; `requestMode` is determined by whether `options` is present. */
   readonly request?: ChatRequest | undefined;
-  /** 发送输入框里的文字（已去掉首尾空白，非空）。发送即接管，送到同一个终端。 */
+  /** Send text from the composer (trimmed, non-empty). Sending takes control and delivers to the same terminal. */
   readonly onSend: (text: string) => void;
-  /** 请求卡片上按下的键或选项。 */
+  /** Key or option pressed on the request card. */
   readonly onKey: (key: string) => void;
-  /** 分段控件「终端」和请求卡片「在终端处理」：切到终端页。 */
+  /** Segmented control "Terminal" and request card "Open in terminal": switch to the terminal view. */
   readonly onTerminal: () => void;
-  /** 请求卡片「还有 N 个」：跳回 Inbox。 */
+  /** Request card "N more": jump back to Inbox. */
   readonly onInbox: () => void;
-  /** 输入框左侧「附加图片或粘贴截图」；不传不显示。 */
+  /** "Attach image or paste screenshot" on the left of the composer; hidden if omitted. */
   readonly onAttach?: (() => void) | undefined;
 }
 
@@ -90,7 +90,7 @@ export function ChatThread({
   );
 }
 
-/** 玻璃分段控件：「对话」是当前页，「终端」切到终端页（IOSTerminal）。 */
+/** Glass segmented control: "Chat" is active, "Terminal" switches to the terminal view (IOSTerminal). */
 function ChatViewSwitch({ onTerminal }: { onTerminal: () => void }) {
   return (
     <View className="items-center pb-[12px] pt-[6px]">
@@ -153,8 +153,8 @@ function ChatEntryView({ entry }: { entry: ChatEntry }) {
               span
             ) : (
               <Text
-                // 片段没有稳定 id：整条消息只按块追加（决策 0033），不会中间插入，顺序就是身份。
-                // oxlint-disable-next-line react/no-array-index-key -- 片段按块追加，顺序即身份
+                // Spans have no stable id: messages are appended block by block (decision 0033) without mid-insertion, so order is identity.
+                // oxlint-disable-next-line react/no-array-index-key -- spans are appended by block, so order is identity
                 key={index}
                 className="rounded-sm bg-fill-key font-mono text-keycap text-accent"
               >

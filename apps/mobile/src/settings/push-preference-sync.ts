@@ -1,12 +1,12 @@
 import { getItemAsync, setItemAsync } from "expo-secure-store";
 import { z } from "zod";
 
-// 「完成 · 只在离开电脑时提醒」改过之后还没同步到的电脑（SecureStore，见存储数据字典）。
-// 偏好随推送登记存在每台电脑上，改开关时离线的电脑拿不到；这里记下它们，等电脑连上再补登记一次。
+// Computers not yet synced after changing "Done - notify only when away from computer" (SecureStore; see Storage Data Dictionary).
+// Preferences are stored per computer with push registration, so offline computers miss toggle changes; track them here to backfill on reconnect.
 
 export const PENDING_PREFERENCE_KEY = "sigo.push-preference-pending";
 
-/** 按服务 origin 分组的待同步电脑 id。 */
+/** Pending computer IDs grouped by service origin. */
 const pendingSchema = z.record(z.string(), z.array(z.string().min(1)));
 type Pending = z.infer<typeof pendingSchema>;
 
@@ -17,7 +17,7 @@ async function readPending(): Promise<Pending> {
   try {
     json = JSON.parse(stored);
   } catch {
-    // 存储内容损坏：当作没有待同步的电脑，下次改开关时重写。
+    // Corrupted storage entry: treat as no pending computers; will be rewritten on next toggle.
     return {};
   }
   const parsed = pendingSchema.safeParse(json);
@@ -28,7 +28,7 @@ async function writePending(pending: Pending): Promise<void> {
   await setItemAsync(PENDING_PREFERENCE_KEY, JSON.stringify(pending));
 }
 
-/** 同一时刻只跑一轮读改写，免得设置页与连上电脑的补登记互相覆盖。 */
+/** Serialize read-modify-write cycles so Settings edits and reconnect backfills do not overwrite each other. */
 let queue: Promise<unknown> = Promise.resolve();
 function serial<T>(task: () => Promise<T>): Promise<T> {
   const run = queue.then(task, task);
@@ -36,7 +36,7 @@ function serial<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** 记下这些电脑还没拿到当前偏好（覆盖同一服务下之前的记录）。 */
+/** Record computers that have not yet received the current preference (overwrites prior entries under the same service). */
 export function markPreferencePending(
   service: URL,
   environmentIds: readonly string[],
@@ -48,8 +48,9 @@ export function markPreferencePending(
 }
 
 /**
- * 为已连上、且还没拿到当前偏好的电脑补登记。`sync` 返回 false 表示系统没允许通知、没有登记：
- * 这时保留记录，等允许后电脑再连上时补。登记失败的电脑也保留，错误继续抛给调用方。
+ * Backfill registration for connected computers that have not yet received the current preference.
+ * When `sync` returns false (system notifications not permitted), keep the records to retry on reconnect after permission is granted.
+ * Computers whose registration fails are also retained, and errors are rethrown to the caller.
  */
 export function flushPreferencePending(
   service: URL,
@@ -69,7 +70,7 @@ export function flushPreferencePending(
         synced.add(id);
       }
     } finally {
-      // 读改写都在 serial 里，期间不会有新的标记：只删掉这轮补登记成功的电脑。
+      // Read-modify-write runs inside serial so no new marks occur concurrently: remove only computers synced in this pass.
       if (synced.size > 0)
         await writePending({
           ...pending,

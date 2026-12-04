@@ -3,12 +3,12 @@ import { expect, test, vi } from "vitest";
 
 import { streamInbox } from "../src/workbench.ts";
 
-// 工作台流的生命周期（SIGO-121）：桌面主进程不再经本机监听转发，协议 handler 直接返回这里的 `Response`。
-// 它把工作台窗口的 lifetime 接到 `access.watch`（写法与 apps/desktop/src/local-workbench.ts 相同）：窗口关闭即 lifetime 中止，
-// 进行中的 Inbox 流要在服务端结束、放掉投影订阅；消费方取消（渲染进程放弃读取）同样放掉。终端画面走数据通道
-// （ADR-0028），见 terminal-data-channel.test.ts。
+// Workbench stream lifecycle (SIGO-121): the desktop main process no longer forwards over a local listener; protocol handlers return this `Response` directly.
+// It wires the workbench window's lifetime to `access.watch` (same pattern as apps/desktop/src/local-workbench.ts): closing the window aborts lifetime,
+// ending any active Inbox stream on the server and releasing its projection subscription; consumer cancellation (renderer dropping the read) also releases it.
+// Terminal screens go through the data channel (ADR-0028); see terminal-data-channel.test.ts.
 
-/** 与桌面主进程同样的窗口生命周期接线。 */
+/** Window lifetime wiring matching the desktop main process. */
 function workbenchWindow() {
   const lifetime = new AbortController();
   const { signal } = lifetime;
@@ -43,7 +43,7 @@ async function readLines(reader: ReadableStreamDefaultReader<string>, count: num
     .map((line): unknown => JSON.parse(line));
 }
 
-/** Inbox 投影替身：记着当前订阅数，`publish` 换一份 Inbox 并通知订阅者。 */
+/** Fake Inbox projection: tracks subscriber count, replaces the Inbox on `publish`, and notifies subscribers. */
 function fakeInbox() {
   let inbox: TerminalInbox = { entries: [], fallback: null };
   const listeners = new Set<() => void>();
@@ -91,7 +91,7 @@ test("Inbox 流积压超过上限：以错误断开并放掉订阅，客户端�
   const agents = fakeInbox();
   const response = streamInbox(agents.source, workbenchWindow().access);
   const reader = response.body?.getReader();
-  // 消费方不读：每次换一份标题不同的大 fallback（降级列表变了就发整份快照），直到积压超过上限。
+  // Consumer does not read: each time swap in a large fallback with a different title (a changed fallback list sends a full snapshot) until backlog exceeds the limit.
   for (let round = 0; round < 40 && agents.listeners.size; round++)
     agents.publish({
       entries: [],
@@ -106,7 +106,7 @@ test("Inbox 流积压超过上限：以错误断开并放掉订阅，客户端�
   await expect(reader?.read()).rejects.toThrow("inbox stream backlog");
 });
 
-/** 一条进行中的 Inbox 条目；标题撑到 64 KiB，几条就能把积压推过上限。 */
+/** An active Inbox entry whose title is padded to 64 KiB so a few entries push backlog past the limit. */
 function bulkyEntry(address: string): InboxEntry {
   return {
     reference: { environmentId: "env-1", coreId: "core-1", address },
@@ -133,7 +133,7 @@ test("一次投影变化的增量把积压推过上限：流断开后不再写�
   const reader = response.body?.getReader();
   const after = vi.fn();
   agents.source.subscribe(after);
-  // 消费方不读；20 条 64 KiB 的条目增量（共 1.25 MiB）在同一次通知里写出，写到一半就超限。
+  // Consumer does not read; a delta of 20 x 64 KiB entries (1.25 MiB total) is written in one notification and overflows mid-write.
   const entries = Array.from({ length: 20 }, (_, index) => bulkyEntry(`t${index}`));
   expect(() => agents.publish({ entries, fallback: null })).not.toThrow();
   expect(after).toHaveBeenCalledTimes(1);

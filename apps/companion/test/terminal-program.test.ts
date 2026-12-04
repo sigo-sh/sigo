@@ -10,7 +10,7 @@ import {
 } from "@sigo/terminals/server";
 import { afterEach, describe, expect, it } from "vitest";
 
-// 期望值取自 herdr-app `src/programs.rs` 的规则与 `defaults/programs.json` 的显示名。
+// Expected values are taken from herdr-app `src/programs.rs` rules and `defaults/programs.json` display names.
 const programOf = programResolver(HERDR_PROGRAMS);
 
 describe("terminalProgram（与 herdr-app programs::resolve 一致）", () => {

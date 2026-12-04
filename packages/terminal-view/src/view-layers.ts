@@ -1,5 +1,5 @@
-// 交互图层与画面外围（SIGO-185）：选区、悬停链接、滚动条、预编辑、预测与回看搜索整份推给渲染器，
-// 与上次一样就不推。
+// Interaction layers and chrome around the screen (SIGO-185): push selection, hovered link, scrollbar, preedit, prediction, and scrollback search to the renderer as a whole,
+// skipping the push when unchanged from the previous frame.
 import { buildOverlay, sameOverlay } from "./external-overlay.ts";
 import type { Preedit } from "./input/backend.ts";
 import type {
@@ -12,30 +12,30 @@ import type { ViewportLink } from "./pointer/link-hover.ts";
 import type { CellMetrics } from "./pointer/paint.ts";
 import type { ViewportSelection } from "./pointer/selection.ts";
 
-/** 一帧的视图状态：图层所需的全部输入都在这里，图层自己不回读视图。 */
+/** View state for one frame: holds all inputs needed by layers so layers never read back from the view. */
 export interface LayerFrame {
   readonly terminal: TerminalModel;
   readonly cols: number;
   readonly rows: number;
   readonly cell: CellMetrics;
   readonly offset: number;
-  /** 亚行滚动（SIGO-192）：在 `offset` 之上再往上滚的行数（0 ≤ fraction < 1）。 */
+  /** Sub-line scroll (SIGO-192): fractional rows scrolled up beyond `offset` (0 <= fraction < 1). */
   readonly fraction: number;
   readonly selection: ViewportSelection | null;
   readonly link: ViewportLink | null;
-  /** 组合中的预编辑串；不在组合中为 null。 */
+  /** Preedit string during composition; null when not composing. */
   readonly preedit: Preedit | null;
-  /** 视口里的搜索匹配（视口坐标）。 */
+  /** Search matches inside the viewport (viewport coordinates). */
   readonly matches: { readonly spans: Uint32Array; readonly active: number } | null;
 }
 
 export class ViewLayers {
   readonly #renderer: ExternalTerminalRenderer;
-  /** 上次推给渲染器的交互图层（没变就不再推）。 */
+  /** Last interaction overlay pushed to the renderer (skipped if unchanged). */
   #overlay: ExternalRendererOverlay | undefined;
-  /** 本地预测回显（SIGO-191，宿主算好）：随交互图层推给渲染器。 */
+  /** Local echo prediction (SIGO-191, computed by host): pushed to renderer with interaction overlay. */
   #prediction: TerminalPrediction | null = null;
-  /** 最近一帧的滚动条不透明度（图层在帧外推送时沿用）。 */
+  /** Latest frame scrollbar opacity (reused for out-of-frame overlay pushes). */
   #scrollbarOpacity = 0;
 
   constructor(renderer: ExternalTerminalRenderer) {
@@ -46,12 +46,12 @@ export class ViewLayers {
     this.#prediction = prediction;
   }
 
-  /** 每帧从指针层取一次滚动条不透明度；帧外的图层推送沿用这个值。 */
+  /** Sample scrollbar opacity from the pointer layer once per frame; out-of-frame pushes reuse this value. */
   nextScrollbarOpacity(opacity: number): void {
     this.#scrollbarOpacity = opacity;
   }
 
-  /** 把交互图层整份推给渲染器；与上次一样就不推。 */
+  /** Push the interaction overlay to the renderer as a whole; skip if identical to the last push. */
   publish(frame: LayerFrame, force = false): void {
     const { width, height } = frame.cell;
     const cursor = frame.terminal.getCursor();

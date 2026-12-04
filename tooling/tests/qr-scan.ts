@@ -1,10 +1,10 @@
 import type { Locator } from "@playwright/test";
 import jsqr from "jsqr";
 
-// 像手机相机一样读页面上画出的二维码：取 SVG 里的深色模块按像素放大、加留白后交给 jsQR 解码，
-// 不读页面里的链接文本（桌面与本机浏览器的「添加手机」共用）。
+// Decode the rendered QR SVG just like a phone camera: extract dark modules, scale by pixel, add a quiet zone, and pass to jsQR,
+// without reading link text from the page (shared by desktop and local browser "Add phone" flows).
 
-/** 读二维码 SVG 里的深色模块，按像素放大并加留白后交给 jsQR 解码。 */
+/** Read dark modules from the QR SVG, scale pixels with a quiet zone, and decode with jsQR. */
 export async function scanQrCode(qr: Locator): Promise<string> {
   const { size, cells } = await qr.evaluate((svg) => {
     const box = svg.getAttribute("viewBox")?.split(" ").map(Number) ?? [];
@@ -28,7 +28,7 @@ export async function scanQrCode(qr: Locator): Promise<string> {
         pixels[offset + 1] = 0;
         pixels[offset + 2] = 0;
       }
-  // jsqr 是 CommonJS，Node 的默认导入拿到的是 module.exports，函数在其 default 上。
+  // jsqr is CommonJS: Node's default import yields module.exports, with the function on .default.
   const decoded = jsqr.default(pixels, width, width);
   if (!decoded) throw new Error("QR code not readable.");
   return decoded.data;

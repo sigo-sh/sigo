@@ -4,8 +4,8 @@ import { expect, test } from "vitest";
 
 import { handleWorkbenchApi, TerminalReruns } from "../src/workbench.ts";
 
-// 布局写入的错误码（SIGO-97 review A6）：不认得的 intent 种类（SIGO-111 删掉的 create-space / create-tab）
-// 回 400 unsupported_intent，和形状不对的 400 invalid_request 区分开；两者都在碰 core 之前拒绝。
+// Layout write error codes (SIGO-97 review A6): unrecognized intent kinds (removed in SIGO-111: create-space / create-tab)
+// return 400 unsupported_intent, distinct from malformed 400 invalid_request; both reject before touching core.
 
 async function edit(intent: unknown) {
   const coreSessions = new CoreSessions(() => {

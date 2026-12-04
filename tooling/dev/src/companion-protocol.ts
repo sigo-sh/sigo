@@ -1,11 +1,11 @@
 import { z } from "zod";
 
-// 开发入口与 Companion 子进程之间的 IPC 消息。
+// IPC messages between the dev entrypoint and the Companion child process.
 
 export const companionConfigSchema = z.object({
   stateDirectory: z.string(),
   coreSocket: z.string(),
-  /** 0 由系统分配；重启时沿用第一次分到的端口，Vite 代理不用改。 */
+  /** 0 lets the OS assign a port; on restarts, reuse the first assigned port so the Vite proxy does not need to change. */
   port: z.number().int().min(0).max(65535),
   pageOrigins: z.array(z.string()),
   localSecret: z.string(),

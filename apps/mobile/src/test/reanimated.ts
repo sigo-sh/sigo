@@ -1,4 +1,4 @@
-/** `react-native-reanimated` 的测试替身工厂：每份测试文件自己 `vi.mock` 后 `await import` 本文件。 */
+/** Test double factory for `react-native-reanimated`: each test file calls `vi.mock` and then `await import` on this module. */
 import { useState } from "react";
 
 type SharedValue<T> = { value: T; set: (next: T) => void };

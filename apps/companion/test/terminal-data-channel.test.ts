@@ -25,9 +25,9 @@ import { TerminalDataChannels } from "../src/terminal-data-channel.ts";
 import type { OpenImageLanding } from "../src/terminal-data-images.ts";
 import type { WorkbenchAccess } from "../src/workbench.ts";
 
-// 终端数据通道（SIGO-284，ADR-0028）与传输无关的一层：一条通道挂多个终端、按 Access 授权、撤权即结束。
-// core 用协议替身（终端字节逐字节可控）；受信设备用真实 Access（临时状态目录、真实签名的 ticket 与证明）。
-// 真实 core 与 WebSocket 传输见 tooling/tests/terminal-data-channel.spec.ts。
+// Transport-agnostic layer of Terminal data channels (SIGO-284, ADR-0028): one channel hosts multiple terminals, authorizes via Access, and closes immediately on revocation.
+// Core uses a protocol stub (byte-for-byte controllable terminal bytes); Trusted devices use real Access (temp state directory, real signed tickets and proofs).
+// Real core and WebSocket transport tests live in tooling/tests/terminal-data-channel.spec.ts.
 
 const ENVIRONMENT = "env-1";
 const reference = (address: string) => ({ environmentId: ENVIRONMENT, coreId: "core-1", address });
@@ -41,7 +41,7 @@ function unused(): never {
   throw new Error("这个测试用不到。");
 }
 
-/** 图片落盘替身：记下每一片与收尾，`hold` 让第一片停住（模拟 core 落盘慢），路径固定。 */
+/** Image landing stub: records each chunk and finish; `hold` pauses the first chunk (simulating slow core disk write) with a fixed path. */
 function fakeLanding(path = "/tmp/core 终端/sigo-clipboard.png") {
   const events: string[] = [];
   let release: (() => void) | undefined;
@@ -69,26 +69,26 @@ function fakeLanding(path = "/tmp/core 终端/sigo-clipboard.png") {
   };
 }
 
-/** 一个 core 替身：t1、t2 两个运行中终端，各自先给尺寸再给 `outputs` 里的字节；接管后记下写入的命令。 */
+/** Core stub: two running terminals t1 and t2, each emitting size first then bytes from `outputs`; records written commands after takeover. */
 function fakeCore(
   outputs: Record<string, Uint8Array[]>,
   openImageLanding?: OpenImageLanding,
-  /** 给出时这些终端的查看流发完字节就结束，`terminal.get` 回这里的状态（流断但终端仍在 vs 终端结束）。 */
+  /** When given, observe streams for these terminals end after sending bytes, and `terminal.get` returns this state (stream dropped while live vs terminal exited). */
   streamEnds?: Record<string, "live" | "finished">,
-  /** 给出时每段字节之间等它（模拟 core 套接字一段段读到，每段一轮事件循环）。 */
+  /** When given, awaited between chunks (simulating incremental reads from the core socket, one event-loop turn per chunk). */
   between?: () => Promise<void>,
-  /** 为真时接管后写进的输入字节原样作为该终端的输出回来（回显）。 */
+  /** When true, input bytes written after takeover are echoed back verbatim as that terminal's output. */
   echoes = false,
 ) {
-  /** 回显：按地址把字节塞回查看流。 */
+  /** Echo buffer: pushes bytes back into the observe stream by address. */
   const echoed = new Map<string, Uint8Array[]>();
   const wake = new Map<string, () => void>();
-  /** 按地址扣住 core 的 openActive（模拟真实 core 上 230–280 ms 的接管），`release` 放行。 */
+  /** Hold core's openActive per address (simulating 230-280 ms takeover on real core); `release` unblocks it. */
   const held = new Map<string, Promise<void>>();
   const releases = new Map<string, () => void>();
   const written: { address: string; command: string }[] = [];
   const released: string[] = [];
-  /** 每次查看要的历史行数（没要历史为 undefined）。 */
+  /** History line count requested per observe call (undefined if not requested). */
   const history: { address: string; lines: number | undefined }[] = [];
   const core: CoreSession = {
     coreId: "core-1",
@@ -124,7 +124,7 @@ function fakeCore(
         send(command) {
           if (echoes && command.kind === "data") {
             echoed.set(address, [...(echoed.get(address) ?? []), command.data]);
-            // 回显隔两轮事件循环才回来（真实 core 要经 PTY 与程序），不和这次输入的回执同一批发出。
+            // Echo returns two event-loop turns later (real core goes through PTY and program), not in the same batch as this input's receipt.
             setImmediate(() => setImmediate(() => wake.get(address)?.()));
           }
           written.push({
@@ -175,7 +175,7 @@ function fakeCore(
   };
 }
 
-/** 本机主人的访问（`owner:<会话>`），`end()` 模拟会话失效。 */
+/** Local owner access (`owner:<session>`); `end()` simulates session expiry. */
 function ownerAccess(): WorkbenchAccess & { end(): void } {
   const lifetime = new AbortController();
   return {
@@ -193,7 +193,7 @@ function ownerAccess(): WorkbenchAccess & { end(): void } {
   };
 }
 
-/** 一条通道的对端：收下行记录、记下结束原因。 */
+/** Channel peer: collects downstream records and records the close reason. */
 function peer() {
   const reader = new TerminalRecordReader(decodeDownstreamRecord);
   const records: DownstreamRecord[] = [];
@@ -211,7 +211,7 @@ function peer() {
         ended.push(reason);
       },
     },
-    /** 某个挂载收到的终端字节（拼接，十六进制）。 */
+    /** Terminal bytes received by a mount (concatenated, hex). */
     output(mountId: number) {
       return Buffer.concat(
         records.flatMap((record) =>
@@ -298,13 +298,13 @@ test("客户端声明流量上限后，Companion 按上限延后转发输出：�
         (total, record) => total + (record.kind === "output" ? record.data.length : 0),
         0,
       );
-    // 下行记录在本轮事件循环末尾合批发出（setImmediate 不受假时钟控制）：推进时钟后再等一轮。
+    // Downstream records flush in a batch at the end of this event-loop turn (setImmediate is not controlled by fake timers): advance clock then wait one turn.
     const advance = async (ms: number) => {
       await vi.advanceTimersByTimeAsync(ms);
       await new Promise((resolve) => setImmediate(resolve));
     };
     await advance(10);
-    // 第一秒的额度：1000 字节。
+    // First second's budget: 1000 bytes.
     expect(delivered()).toBe(1000);
     await advance(1000);
     expect(delivered()).toBe(2000);
@@ -320,11 +320,11 @@ test("客户端声明流量上限后，Companion 按上限延后转发输出：�
 });
 
 test("下行记录按间隔合批成少数几条传输消息：刷屏时 core 一段段给的字节不逐段过端口（SIGO-296）", async () => {
-  // 时钟按段推进（每段之间 0.5 ms），不随机器负载变：真实计时下慢机器每轮更久，合批条数跟着漂。
+  // Advance the clock per piece (0.5 ms between pieces) so results do not vary with machine load: under real timers slow machines take longer per turn and batch counts drift.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date", "performance"] });
   try {
     const pieces = Array.from({ length: 50 }, (_, index) => new Uint8Array(4096).fill(index));
-    // 每段之间隔一轮事件循环：只按轮合批仍是逐段一条。
+    // One event-loop turn between pieces: per-turn batching alone would still send one message per piece.
     const turn = () =>
       new Promise<void>((resolve) =>
         setImmediate(() => {
@@ -343,7 +343,7 @@ test("下行记录按间隔合批成少数几条传输消息：刷屏时 core �
       },
     });
     send(channel, { kind: "mount", mountId: 1, visible: true, reference: reference("t1") });
-    // core 每段推进一次时钟；这里只空转事件循环等它给完，再推过最后一个合批间隔。
+    // core advances the clock once per piece; spin the event loop until it finishes, then advance past the final batch interval.
     const idle = () => new Promise<void>((resolve) => setImmediate(resolve));
     for (let index = 0; index < 200; index += 1) await idle();
     vi.advanceTimersByTime(2);
@@ -357,7 +357,7 @@ test("下行记录按间隔合批成少数几条传输消息：刷屏时 core �
 });
 
 test("有输入的终端的回显不等合批间隔：别的终端刷屏的输出在等间隔时，回显本轮末尾就发出（SIGO-296）", async () => {
-  // 冻住时钟与合批间隔的定时器（setImmediate 照常）：刷屏输出只能攒满 64 KB 才走，回显不能跟着等。
+  // Freeze timers for clock and batch interval (while setImmediate still runs): flood output can only flush upon hitting 64 KB, whereas echo must not wait for it.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date", "performance"] });
   try {
     const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -391,7 +391,7 @@ test("有输入的终端的回显不等合批间隔：别的终端刷屏的输�
       data: Uint8Array.of(0x61),
     });
     expect(await until(() => client.output(1) === "61")).toBe(true);
-    // 刷屏的输出还攒着（不到 64 KB、间隔定时器被冻住），说明回显没有跟着等。
+    // Flood output is still buffered (< 64 KB while interval timer is frozen), proving echo did not wait behind it.
     expect(client.output(2).length).toBeLessThan(flood.length * 200);
   } finally {
     vi.useRealTimers();
@@ -406,7 +406,7 @@ test("合批不越过结束：通道结束前攒着的记录先发出，end 记�
   send(channel, { kind: "mount", mountId: 1, visible: true, reference: reference("t1") });
   await expect.poll(() => client.output(1)).toBe("41");
   send(channel, { kind: "unmount", mountId: 1 });
-  // 卸下在挂载队列的微任务里处理，回复攒进本轮合批；本轮还没结束通道就结束了。
+  // Unmount runs in the mount queue microtask, queuing its reply in the current batch; the channel ends before the current turn finishes.
   for (let tick = 0; tick < 5; tick += 1) await Promise.resolve();
   access.end();
   expect(client.records.slice(-2)).toEqual([
@@ -447,7 +447,7 @@ test("接管+RESIZE 一条记录：回执带 takeId 与新代次，之后的输�
   await expect
     .poll(() => written.map(({ command }) => command))
     .toEqual(["resize 100x30", "data 61", "data 620d", "resize 90x20"]);
-  // 每条输入都有回执（SIGO-300）：旧代次的那条被拒并给出原因，不靠重发控制状态让客户端猜。
+  // Every input has a receipt (SIGO-300): the stale-epoch one is rejected with a reason instead of resending control state and making the client guess.
   expect(client.records.filter((record) => record.kind === "input_receipt")).toEqual([
     { kind: "input_receipt", mountId: 1, seq: 1, result: "accepted" },
     { kind: "input_receipt", mountId: 1, seq: 2, result: "rejected", reason: "stale_epoch" },
@@ -506,7 +506,7 @@ test("接管按挂载各自排队：一个终端等 core 接管时，别的终�
     { kind: "input", mountId: 1, epoch: 2, seq: 4, data: Uint8Array.of(0x61) },
     { kind: "take", mountId: 2, takeId: 1, cols: 50, rows: 30 },
   );
-  // t1 的接管还卡在 core，t2 的接管已回执。
+  // t1's takeover is still blocked in core while t2's takeover has already acknowledged.
   await expect
     .poll(() =>
       client.records.find(
@@ -533,7 +533,7 @@ test("接管按挂载各自排队：一个终端等 core 接管时，别的终�
   await expect
     .poll(() => written.map(({ address, command }) => `${address} ${command}`))
     .toEqual(["t2 resize 50x30", "t2 data 62"]);
-  // 放行 t1：它的输入排在自己的接管之后写进去。
+  // Unblock t1: its input is written right after its own takeover completes.
   release("t1");
   await expect
     .poll(() => written.map(({ address, command }) => `${address} ${command}`))
@@ -550,7 +550,7 @@ test("本机持有的终端转到后台（ADR-0016 修订）：输入挂起，PT
   await expect
     .poll(() => client.records.some((record) => record.kind === "control" && record.takeId === 1))
     .toBe(true);
-  // 标签转到后台：控制状态变成没人可输入（挂起），代次前进。
+  // Tab moves to background: control state becomes unholdable for input (suspended), and generation advances.
   send(channel, { kind: "visibility", mountId: 1, visible: false });
   await expect.poll(() => client.records.at(-1)).toMatchObject({ kind: "control", owner: "none" });
   const hidden = client.records.at(-1);
@@ -560,12 +560,12 @@ test("本机持有的终端转到后台（ADR-0016 修订）：输入挂起，PT
     { kind: "resize", mountId: 1, epoch: hidden.epoch, cols: 90, rows: 20 },
     { kind: "input", mountId: 1, epoch: hidden.epoch, seq: 6, data: Uint8Array.of(0x61) },
   );
-  // 尺寸写进 core，输入不写（后台不算获得注意）。
+  // Size writes to core, input does not (background does not count as attention).
   await expect
     .poll(() => written.map(({ command }) => command))
     .toEqual(["resize 100x30", "resize 90x20"]);
 
-  // 另一台设备接管后，后台这份尺寸不再写。
+  // Once another device takes control, background resizes no longer write.
   const other = peer();
   const otherChannel = channels.open(
     { ...ownerAccess(), controlScopeId: "owner:session-2" },
@@ -600,7 +600,7 @@ test("后台挂载的接管是预定尺寸（SIGO-299）：PTY 按本设备尺�
     (record) => record.kind === "control" && record.takeId === 1,
   );
   if (presized?.kind !== "control") throw new Error("没有预定尺寸的回执。");
-  // 后台不算获得注意：输入不写；窗格尺寸再变照写（挂起的本端租约）。
+  // Background does not count as attention: input is not written; subsequent pane resizes still write (suspended local lease).
   send(
     channel,
     { kind: "input", mountId: 1, epoch: presized.epoch, seq: 1, data: Uint8Array.of(0x61) },
@@ -609,7 +609,7 @@ test("后台挂载的接管是预定尺寸（SIGO-299）：PTY 按本设备尺�
   await expect
     .poll(() => written.map(({ command }) => command))
     .toEqual(["resize 100x30", "resize 90x30"]);
-  // 点开：变为可见后接管，持有输入权，PTY 已是这个尺寸。
+  // Open it: becomes visible then takes control, holding input while PTY already matches this size.
   send(
     channel,
     { kind: "visibility", mountId: 1, visible: true },
@@ -630,7 +630,7 @@ test("后台挂载的接管是预定尺寸（SIGO-299）：PTY 按本设备尺�
   await expect
     .poll(() => written.map(({ command }) => command))
     .toEqual(["resize 100x30", "resize 90x30", "resize 90x30", "data 62"]);
-  // 挂起租约上的输入被拒（not_held，客户端可重新接管后重发），可见接管后的输入已写入（SIGO-300）。
+  // Input on the suspended lease is rejected (not_held, so client can retake and resend); input after visible takeover is written (SIGO-300).
   await expect
     .poll(() => client.records.filter((record) => record.kind === "input_receipt"))
     .toEqual([
@@ -661,7 +661,7 @@ test("后台预定尺寸不抢别的设备持有的终端（SIGO-299）：回 co
   await expect
     .poll(() => client.records.find((record) => record.kind === "control" && record.takeId === 1))
     .toMatchObject({ take: "conflict", owner: "other" });
-  // 持有方转到后台（租约挂起）也不抢：它的尺寸仍是它的。
+  // Even when the holder moves to background (lease suspended), do not steal: its size remains active.
   send(holderChannel, { kind: "visibility", mountId: 1, visible: false });
   await expect.poll(() => holder.records.at(-1)).toMatchObject({ owner: "none" });
   send(channel, { kind: "take", mountId: 1, takeId: 2, cols: 100, rows: 30 });
@@ -758,7 +758,7 @@ test("本机主人会话失效：通道以 session_ended 结束", async () => {
   expect(client.records.at(-1)).toEqual({ kind: "end", reason: "session_ended" });
 });
 
-// ---- 受信设备：真实 Access ----
+// ---- Trusted device: real Access ----
 
 function signedProof(
   purpose: ProofPurpose,
@@ -777,7 +777,7 @@ function signedProof(
   };
 }
 
-/** 真实 Access 上一台经 ticket 接入的受信设备：返回会话与设备钥。 */
+/** A Trusted device joined via ticket on real Access: returns session and device key. */
 async function trustedDevice() {
   const root = mkdtempSync(join(tmpdir(), "sigo-data-channel-"));
   roots.push(root);
@@ -790,7 +790,7 @@ async function trustedDevice() {
   if (typeof redeemed === "string") throw new Error(`ticket 兑换失败：${redeemed}`);
   const deviceId = access.listDevices()[0]?.id;
   if (!deviceId) throw new Error("没有受信设备。");
-  /** 这台设备的会话出示 `observe` 证明。 */
+  /** Present an `observe` proof for this device's session. */
   const observeProof = () => {
     const issued = access.issueChallenge("observe", redeemed.session);
     if (!issued) throw new Error("拿不到挑战。");
@@ -811,7 +811,7 @@ test("受信设备出示 observe 证明才能打开；撤权时已开通道立�
   const device = await trustedDevice();
   try {
     const workbench = deviceWorkbenchAccess(device.access, device.session);
-    // 没有证明、证明不对、没有会话：都打不开。
+    // Missing proof, wrong proof, or missing session: none can open.
     expect(channels.authorize(workbench, undefined)).toBe("invalid_request");
     const other = generateKeyPairSync("ec", { namedCurve: "P-256" });
     const forged = signedProof(
@@ -834,7 +834,7 @@ test("受信设备出示 observe 证明才能打开；撤权时已开通道立�
     expect(client.ended).toEqual(["access_revoked"]);
     expect(client.records.at(-1)).toEqual({ kind: "end", reason: "access_revoked" });
     await expect.poll(() => released).toEqual(["t1"]);
-    // 撤权之后同一会话再出示证明也打不开。
+    // After revocation, presenting a proof with the same session still cannot open.
     expect(channels.authorize(workbench, undefined)).toBe("session_required");
   } finally {
     device.access.close();
@@ -844,7 +844,7 @@ test("受信设备出示 observe 证明才能打开；撤权时已开通道立�
 test("另一个进程（sigo devices revoke）撤销设备：已开通道在 100 ms 内以 access_revoked 结束", async () => {
   const { channels } = fakeCore({ t1: [Uint8Array.of(0x41)] });
   const device = await trustedDevice();
-  // 命令行在自己的进程里打开同一个状态目录撤销，Companion 这边的 Access 收不到进程内回调。
+  // CLI opens the same state directory in its own process to revoke; Companion's Access does not receive an in-process callback.
   const cli = new Access(device.root);
   try {
     const workbench = deviceWorkbenchAccess(device.access, device.session);
@@ -874,7 +874,7 @@ test("受信设备的会话到期：通道在到期那一刻以 access_revoked �
     const { channels } = fakeCore({ t1: [] });
     const device = await trustedDevice();
     try {
-      // 会话签发后过半秒才打开通道：按秒轮询的检查会比到期晚半秒。
+      // Channel opens half a second after session issuance: per-second polling would fire half a second after expiry.
       vi.advanceTimersByTime(500);
       const workbench = deviceWorkbenchAccess(device.access, device.session);
       const client = peer();
@@ -891,14 +891,14 @@ test("受信设备的会话到期：通道在到期那一刻以 access_revoked �
   }
 });
 
-// ---- 图片粘贴（SIGO-288，ADR-0027）----
+// ---- Image paste (SIGO-288, ADR-0027) ----
 
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMQrXj9HwAElgJ4oi6TDwAAAABJRU5ErkJggg==",
   "base64",
 );
 
-/** 挂上 t1 并接管，返回通道与新代次。 */
+/** Mount t1 and take control, returning channel and new epoch. */
 async function takenMount(open: OpenImageLanding) {
   const core = fakeCore({ t1: [] }, open);
   const client = peer();
@@ -914,7 +914,7 @@ async function takenMount(open: OpenImageLanding) {
   return { ...core, client, channel, epoch: taken.epoch };
 }
 
-/** 一张图切成两片 image 记录（首片 40 字节）。 */
+/** Split an image into two image records (first chunk 40 bytes). */
 function imageRecords(epoch: number, bytes: Buffer, seq = 1, bracketed = true): UpstreamRecord[] {
   const base = { kind: "image", mountId: 1, pasteId: 3, epoch, imageType: "image/png" } as const;
   return [
@@ -954,7 +954,7 @@ test("图片粘贴：分片按序交给同一 core 实例落盘，收齐核对�
   const { channel, client, written, epoch } = await takenMount(landing.open);
   send(channel, ...imageRecords(epoch, png));
   await expect.poll(() => pasteResult(client.records)).toEqual(["done"]);
-  // 图片分片与输入一样逐片回执（review B6）。
+  // Image chunks are acknowledged per chunk like input (review B6).
   expect(receipts(client.records)).toEqual([1, 2]);
   expect(landing.events).toEqual([
     `open t1 pid41 sigo-clipboard.png ${png.length}`,
@@ -1003,7 +1003,7 @@ test("图片分片代次过期或没有输入权：逐片回执被拒并给原�
   const { channel, client, written, epoch } = await takenMount(landing.open);
   send(channel, ...imageRecords(epoch + 1, png, 1));
   await expect.poll(() => receipts(client.records)).toEqual(["1:stale_epoch", "2:stale_epoch"]);
-  // 被拒后同一张图从头重发（新代次、新序号）照常落盘写路径。
+  // After rejection, resending the same image from the start (new epoch, new seq) lands and writes the path normally.
   send(channel, ...imageRecords(epoch, png, 3));
   await expect.poll(() => pasteResult(client.records)).toEqual(["done"]);
   expect(receipts(client.records)).toEqual(["1:stale_epoch", "2:stale_epoch", 3, 4]);
@@ -1035,7 +1035,7 @@ test("挂载失败前到的接管：回 unmounted，不留悬而未决的接管"
     { kind: "mount", mountId: 1, visible: true, reference: reference("missing") },
     { kind: "take", mountId: 1, takeId: 1, cols: 90, rows: 30 },
   );
-  // 挂载已不在时迟到的接管照常回 unmounted（客户端据此收尾），没有接管回执也不会一直等着。
+  // A take arriving when the mount is already gone still replies unmounted (so the client cleans up) and never leaves a pending take without a control reply.
   await expect
     .poll(() => client.records.find((record) => record.kind === "unmounted"))
     .toEqual({ kind: "unmounted", mountId: 1, reason: "terminal_unavailable" });
@@ -1043,19 +1043,19 @@ test("挂载失败前到的接管：回 unmounted，不留悬而未决的接管"
 });
 
 test("中继隧道转发的数据通道路径与子协议与本机数据通道一致（SIGO-293）", () => {
-  // 环境 context 不依赖终端 context，中继连接器另声明一份；两边不一致时隧道接不上本机数据通道。
+  // Environment context does not depend on terminals context, so Relay connector declares its own constants; mismatch breaks tunneling to the local data channel.
   expect(RELAY_RECORDS_PATH).toBe("/api/terminal/records");
   expect(RELAY_RECORDS_PATH).toBe(TERMINAL_RECORDS_PATH);
   expect(RELAY_RECORDS_PROTOCOL).toBe(TERMINAL_RECORDS_PROTOCOL);
 });
 
-// ---- 输出微批合包与聚焦/小包优先调度（SIGO-323）----
+// ---- Output micro-batching and focused/small-packet priority scheduling (SIGO-323) ----
 
 type StreamEvent =
   | { kind: "data"; data: Uint8Array }
   | { kind: "resize"; cols: number; rows: number };
 
-/** 可按步推进事件的 core 替身：支持同一终端多个观察者各自独立收到推送事件。 */
+/** Step-controllable core stub: supports multiple independent observers on the same terminal receiving pushed events. */
 function pushCore(addresses: readonly string[]) {
   const subscribers = new Map<string, Set<{ queue: StreamEvent[]; wake?: () => void }>>();
   const closed = new Set<string>();
@@ -1139,7 +1139,7 @@ function pushCore(addresses: readonly string[]) {
   };
 }
 
-/** 可控背压与发包统计的对端：`setBackpressure(true)` 模拟对端暂未 ack，`drain()` 排空。 */
+/** Peer with controllable backpressure and packet stats: `setHoldAck(true)` simulates unacked peer, `drain()` drains. */
 function meteredPeer() {
   const reader = new TerminalRecordReader(decodeDownstreamRecord);
   const records: DownstreamRecord[] = [];
@@ -1204,13 +1204,13 @@ test("输出微批合包（SIGO-323）：空载小包零额外延迟直发；突
     await flushMicrotasks();
     expect(client.records.some((record) => record.kind === "size")).toBe(true);
 
-    // 1. 空载小包：不推进任何定时器，直接同步刷出。
+    // 1. Idle small packet: flushed synchronously without advancing any timer.
     core.push("t1", { kind: "data", data: Uint8Array.of(0x78) });
     await flushMicrotasks();
     expect(client.output(1)).toBe("78");
     expect(outputSends()).toHaveLength(1);
 
-    // 2. 突发期连续小块（同一毫秒内多小块到达）：在微批窗口内合并为单条 output，严格保字节顺序。
+    // 2. Burst of small chunks (multiple arriving in the same ms): merged into one output within the micro-batch window, preserving byte order.
     const sendsBeforeBurst = outputSends().length;
     const burst = [
       Uint8Array.of(0x61, 0x62),
@@ -1220,17 +1220,17 @@ test("输出微批合包（SIGO-323）：空载小包零额外延迟直发；突
     ];
     for (const part of burst) core.push("t1", { kind: "data", data: part });
     await flushMicrotasks();
-    // 定时器尚未到期前尚未刷出（说明已进入微批缓冲而非逐包直发）。
+    // Not yet flushed before timer expires (proving it entered the micro-batch buffer rather than flushing per packet).
     expect(outputSends()).toHaveLength(sendsBeforeBurst);
 
     await vi.advanceTimersByTimeAsync(2);
     expect(client.output(1)).toBe("786162636465666768");
-    // 4 个突发小块合并成 1 次 transport.send 与 1 条 output 记录。
+    // 4 burst chunks merged into 1 transport.send call and 1 output record.
     const burstSends = outputSends().slice(sendsBeforeBurst);
     expect(burstSends).toHaveLength(1);
     expect(burstSends[0]?.records).toHaveLength(1);
 
-    // 3. 突发期凑满 64 KiB 阈值：不推进定时器，立即刷出且每条 output 载荷 ≤ 64 KiB。
+    // 3. Burst reaches 64 KiB threshold: flushes immediately without advancing timer, each output payload <= 64 KiB.
     const sendsBeforeThreshold = outputSends().length;
     const half = new Uint8Array(MAX_TERMINAL_OUTPUT_CHUNK_BYTES / 2).fill(0x31);
     const secondHalf = new Uint8Array(MAX_TERMINAL_OUTPUT_CHUNK_BYTES / 2).fill(0x32);
@@ -1246,7 +1246,7 @@ test("输出微批合包（SIGO-323）：空载小包零额外延迟直发；突
     expect(thresholdOutputs[0]?.data[0]).toBe(0x31);
     expect(thresholdOutputs[0]?.data[MAX_TERMINAL_OUTPUT_CHUNK_BYTES - 1]).toBe(0x32);
 
-    // 4. 空载窗口过后再次收到小包：依旧无需推进定时器即刻刷出。
+    // 4. Another small packet after an idle gap: again flushes immediately without advancing timers.
     await vi.advanceTimersByTimeAsync(20);
     const sendsBeforeIdleAgain = outputSends().length;
     core.push("t1", { kind: "data", data: Uint8Array.of(0x7a) });
@@ -1272,7 +1272,7 @@ test("刷屏背压下聚焦/小包交互挂载优先出队（SIGO-323）：不�
   );
   await expect.poll(() => client.records.filter((r) => r.kind === "size").length).toBe(5);
 
-  // 第 5 挂载接管并输入，标记为聚焦交互挂载。
+  // Mount 5 takes control and sends input, marking it as the focused interactive mount.
   send(channel, { kind: "take", mountId: 5, takeId: 1, cols: 80, rows: 24 });
   await expect
     .poll(() =>
@@ -1294,7 +1294,7 @@ test("刷屏背压下聚焦/小包交互挂载优先出队（SIGO-323）：不�
     .poll(() => client.records.some((r) => r.kind === "input_receipt" && r.mountId === 5))
     .toBe(true);
 
-  // 开启背压：4 个刷屏挂载各灌入 512 KiB（共 2 MiB），迅速触发普通刷屏水位阻塞。
+  // Enable backpressure: feed 512 KiB to each of the 4 flooding mounts (2 MiB total), quickly hitting normal flood watermark blocking.
   client.setHoldAck(true);
   const floodBlock = (fill: number) => new Uint8Array(64 * 1024).fill(fill);
   for (let round = 0; round < 8; round += 1) {
@@ -1304,11 +1304,11 @@ test("刷屏背压下聚焦/小包交互挂载优先出队（SIGO-323）：不�
     core.push("f4", { kind: "data", data: floodBlock(0x71 + round) });
   }
   await expect.poll(() => client.pending).toBeGreaterThan(0);
-  // 让 4 路刷屏充分运行数轮微任务，确认普通刷屏被限制在低水位（远低于 1 MiB），不把传输管道塞满。
+  // Let the 4 flooding mounts run several microtask rounds, confirming normal flooding stays capped at the low watermark (well below 1 MiB) without filling the pipe.
   await new Promise((resolve) => setTimeout(resolve, 15));
   expect(client.pending).toBeLessThan(512 * 1024);
 
-  // 刷屏流此时被普通高水位暂停，尚未排空；聚焦挂载连续收到 2 次 1 字节回显，均必须立即插队发出而不被 drained() 饿死。
+  // Flooding streams are paused at normal high water and not yet drained; focused mount receives 2 consecutive 1-byte echoes that must cut in immediately without starving behind drained().
   core.push("focus", { kind: "data", data: Uint8Array.of(0x78) });
   await expect.poll(() => client.output(5)).toBe("78");
   send(channel, {
@@ -1321,20 +1321,20 @@ test("刷屏背压下聚焦/小包交互挂载优先出队（SIGO-323）：不�
   core.push("focus", { kind: "data", data: Uint8Array.of(0x79) });
   await expect.poll(() => client.output(5)).toBe("7879");
 
-  // 验证此时 4 路刷屏确实尚未全部发完（说明第 5 路是插队而非等全部刷屏结束）。
+  // Verify the 4 flooding mounts have not finished sending yet (proving mount 5 cut in instead of waiting for all floods to finish).
   const floodDeliveredWhileHeld = [1, 2, 3, 4].reduce(
     (sum, id) => sum + client.output(id).length / 2,
     0,
   );
   expect(floodDeliveredWhileHeld).toBeLessThan(4 * 8 * 64 * 1024);
 
-  // 放开背压，验证 4 路刷屏剩余字节全部完整送达且严格保序。
+  // Release backpressure and verify all remaining bytes from the 4 flooding mounts arrive completely in strict order.
   client.setHoldAck(false);
   client.drain();
   await expect
     .poll(() => [1, 2, 3, 4].map((id) => client.output(id).length / 2))
     .toEqual([512 * 1024, 512 * 1024, 512 * 1024, 512 * 1024]);
-  // 校验 f1 每块填充字节顺序未乱（首字节 0x41 .. 末块 0x48）。
+  // Verify f1 fill byte order per chunk is intact (first byte 0x41 .. last chunk 0x48).
   const f1Hex = client.output(1);
   expect(f1Hex.slice(0, 2)).toBe("41");
   expect(f1Hex.slice(-2)).toBe("48");
@@ -1351,7 +1351,7 @@ test("刷屏与聚焦大输出同时因高水位等待 drained() 时，恢复后
   );
   await expect.poll(() => client.records.filter((r) => r.kind === "size").length).toBe(2);
 
-  // 先标记 mount 2 为聚焦挂载。
+  // Mark mount 2 as the focused mount first.
   send(channel, { kind: "take", mountId: 2, takeId: 1, cols: 80, rows: 24 });
   await expect
     .poll(() =>
@@ -1359,13 +1359,13 @@ test("刷屏与聚焦大输出同时因高水位等待 drained() 时，恢复后
     )
     .toMatchObject({ take: "taken", owner: "self" });
 
-  // 把 pending 推过 1 MiB 高水位，令两侧大块输出都暂停等待 drained()。
+  // Push pending past the 1 MiB high watermark so large outputs on both sides pause waiting for drained().
   client.setHoldAck(true);
   for (let i = 0; i < 20; i += 1)
     core.push("focus", { kind: "data", data: new Uint8Array(64 * 1024).fill(0x61) });
   await expect.poll(() => client.pending).toBeGreaterThanOrEqual(1024 * 1024);
 
-  // 双方在背压等待期间都继续压入新块（flood 先入队，focus 后入队，但 > 4 KiB 也需等 drained）。
+  // Both sides enqueue new chunks while waiting on backpressure (flood enqueues first, focus second, but > 4 KiB also waits for drained).
   core.push("flood", { kind: "data", data: new Uint8Array(64 * 1024).fill(0x42) });
   core.push("focus", { kind: "data", data: new Uint8Array(16 * 1024).fill(0x63) });
   await new Promise((resolve) => setTimeout(resolve, 15));
@@ -1375,7 +1375,7 @@ test("刷屏与聚焦大输出同时因高水位等待 drained() 时，恢复后
   client.drain();
   await expect.poll(() => client.output(1).length / 2).toBe(64 * 1024);
 
-  // drain 恢复后第一批发出的 output 必须先服务聚焦挂载（mountId=2），再发刷屏挂载（mountId=1）。
+  // First batch of outputs emitted after drain recovery must serve the focused mount (mountId=2) before the flooding mount (mountId=1).
   const afterDrainOutputs = client.records
     .slice(recordsBeforeDrain)
     .filter((record) => record.kind === "output");
@@ -1397,7 +1397,7 @@ test("同一底层终端同时存在聚焦挂载与后台挂载时，后台挂�
     await flushMicrotasks();
     send(channel, { kind: "take", mountId: 1, takeId: 1, cols: 80, rows: 24 });
     await flushMicrotasks();
-    // 后台挂载连续灌入 4 × 64 KiB：因与聚焦挂载同属底层终端 t1，不进入竞争节拍等待，无需推进定时器即全部刷出。
+    // Background mount receives 4 x 64 KiB back-to-back: since it shares underlying terminal t1 with the focused mount, it skips contention ticks and flushes all without advancing timers.
     const block = new Uint8Array(MAX_TERMINAL_OUTPUT_CHUNK_BYTES).fill(0x58);
     for (let i = 0; i < 4; i += 1) core.push("t1", { kind: "data", data: block });
     await flushMicrotasks(64);
@@ -1423,7 +1423,7 @@ test("控制记录与生命周期保序（SIGO-323）：size 前先刷出缓冲�
       expect(client.records.filter((record) => record.kind === "size")).toHaveLength(2),
     );
 
-    // 1. t1 先发首包进入突发态，再发缓冲小包，紧接着发 resize：缓冲输出必须在 size 之前到达。
+    // 1. t1 sends an initial packet to enter burst state, then a buffered small packet, followed immediately by resize: buffered output must arrive before size.
     core.push("t1", { kind: "data", data: Uint8Array.of(0x41) });
     await vi.waitFor(() => expect(client.output(1)).toBe("41"));
     core.push("t1", { kind: "data", data: Uint8Array.of(0x42) });
@@ -1448,7 +1448,7 @@ test("控制记录与生命周期保序（SIGO-323）：size 前先刷出缓冲�
     ).toString("hex");
     expect(outputsBeforeResize).toBe("4142");
 
-    // 2. t2 进入突发缓冲后客户端发 unmount：立即回 unmounted，微批到期后绝不再补发旧 output。
+    // 2. Client sends unmount right after t2 enters burst buffering: replies unmounted immediately, and stale output is never flushed when micro-batch expires.
     core.push("t2", { kind: "data", data: Uint8Array.of(0x51) });
     await vi.waitFor(() => expect(client.output(2)).toBe("51"));
     core.push("t2", { kind: "data", data: Uint8Array.of(0x52) });
@@ -1471,7 +1471,7 @@ test("控制记录与生命周期保序（SIGO-323）：size 前先刷出缓冲�
       .some((record) => record.kind === "output" && record.mountId === 2);
     expect(t2OutputAfterUnmount).toBe(false);
 
-    // 3. t1 再入突发缓冲后直接 close()：定时器被清理，推进时间后 transport.send 绝不再被调用。
+    // 3. Call close() directly after t1 re-enters burst buffering: timers are cleared, and advancing time never invokes transport.send again.
     core.push("t1", { kind: "data", data: Uint8Array.of(0x43) });
     await vi.waitFor(() => expect(client.output(1)).toBe("414243"));
     core.push("t1", { kind: "data", data: Uint8Array.of(0x44) });

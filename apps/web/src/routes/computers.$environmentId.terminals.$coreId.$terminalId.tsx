@@ -3,9 +3,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { terminalParamsSchema } from "../features/terminals/terminal-links.ts";
 import { TerminalRouteError, TerminalRoutePage } from "../features/terminals/terminal-page.tsx";
 
-// 单个终端的查看页，嵌套在所在电脑的工作台下：复制、刷新、在另一个受信浏览器里打开都落在同一个终端上。
-// 守卫（环境 id、登录）由父路由做；侧栏、连接状态和中继隧道归父路由的工作台，切终端不重连电脑。
-// 终端流和输入是长连接，留在页面组件里，不放进 loader。
+// Single Terminal view nested under its Computer's workbench: copying, refreshing, or opening in another Trusted browser lands on the same Terminal.
+// Guards (Environment id, sign-in) live on the parent route; sidebar, connection state, and Relay tunnel belong to the parent workbench so switching Terminals does not reconnect the Computer.
+// Terminal streams and input are long-lived connections that stay in the page component rather than the loader.
 export const Route = createFileRoute("/computers/$environmentId/terminals/$coreId/$terminalId")({
   params: {
     parse: (raw) => terminalParamsSchema.parse(raw),

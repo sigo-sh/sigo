@@ -1,9 +1,9 @@
-//! wgpu 绘制：格子一条实例化管线（底色、下划线、删除线、光标），字形另一趟（[`crate::gpu_glyphs`]，两页图集）。
-//! 顺序：格子 → 字形 → 光标（实心块光标盖住字形，与现有渲染器一致）。与平台无关：画到调用方给的纹理上——wasm 上
-//! 是 WebGPU 画布的当前纹理（`web.rs`），原生上是 CAMetalLayer 的 drawable（SIGO-190）。
+//! wgpu rendering: one instanced pipeline for cells (background, underline, strikethrough, cursor) and another pass for glyphs ([`crate::gpu_glyphs`], two-page atlas).
+//! Order: cells -> glyphs -> cursor (solid block cursor covers glyphs, matching the existing renderer). Platform-independent: renders into a caller-supplied texture--on wasm,
+//! the WebGPU canvas current texture (`web.rs`); on native, a CAMetalLayer drawable (SIGO-190).
 //!
-//! 一个设备画多个窗格（SIGO-187）：[`GpuShared`] 持有设备、队列、两条管线与错误槽，建一次；每个窗格一个
-//! [`GpuRenderer`]，只持有自己的 uniform、实例缓冲与图集纹理。窗格释放时这些随之释放，设备与管线留给其余窗格。
+//! One device draws multiple panes (SIGO-187): [`GpuShared`] holds the device, queue, two pipelines, and error slot, created once; each pane has a
+//! [`GpuRenderer`] holding only its own uniforms, instance buffers, and atlas textures. When a pane is dropped, those are released while the device and pipelines remain for other panes.
 
 use std::fmt;
 use std::sync::{Arc, Mutex};
@@ -34,9 +34,9 @@ struct Uniforms {
     viewport: [f32; 2],
     underline: [f32; 2],
     strike: [f32; 2],
-    /// `[0]` 是亚行滚动的下移量（设备像素，SIGO-192）。
+    /// `[0]` is the sub-row scroll downward offset (device pixels, SIGO-192).
     scroll: [f32; 2],
-    /// 格子原点在视口里的位置（设备像素）：单画布上窗格的视口是整块裁剪区，格子从留白之后画起（SIGO-286）。
+    /// Cell origin position within the viewport (device pixels): on single-canvas, a pane's viewport is its full clip rect, and cells start after padding (SIGO-286).
     origin: [f32; 2],
     pad: [f32; 2],
 }
@@ -50,7 +50,7 @@ impl Uniforms {
             viewport: [norm(viewport[0]), norm(viewport[1])],
             underline: [norm(underline.0), norm(underline.1)],
             strike: [norm(strike.0), norm(strike.1)],
-            // 取整到设备像素：格子边与字形纹素都对齐像素格，滚动中不糊。
+            // Round to device pixels: cell edges and glyph texels align to the pixel grid so scrolling stays sharp.
             scroll: [norm((scroll * metrics.dpr).round()), 0.0],
             origin: [norm(origin[0]), norm(origin[1])],
             pad: [0.0; 2],
@@ -81,12 +81,12 @@ const INSTANCE_ATTRIBUTES: [wgpu::VertexAttribute; 4] = wgpu::vertex_attr_array!
     3 => Uint32,
 ];
 
-/// 图集页的初始边长：ASCII 四种样式在 2x DPR 下一页就够，CJK / emoji 多了再翻倍。
+/// Initial atlas page side length: one page holds all 4 ASCII styles at 2x DPR; doubles when more CJK/emoji are added.
 const ATLAS_INITIAL: u32 = 512;
-/// 图集页边长上限（再受设备限制）：单通道 4096² = 16 MiB、彩色 64 MiB；装满就回收。
+/// Maximum atlas page side length (also capped by device limits): 4096^2 = 16 MiB for single-channel, 64 MiB for color; reclaimed when full.
 const ATLAS_LIMIT: u32 = 4096;
 
-/// 一个设备上全部窗格共用的部分：设备、队列、画面格式、两条管线与设备错误槽。克隆只加引用计数。
+/// Shared across all panes on a device: device, queue, surface format, two pipelines, and device error slot. Cloning only increments refcounts.
 #[derive(Clone)]
 pub struct GpuShared {
     device: wgpu::Device,
@@ -95,35 +95,35 @@ pub struct GpuShared {
     pipeline: wgpu::RenderPipeline,
     bind_layout: wgpu::BindGroupLayout,
     glyphs: GlyphPipeline,
-    /// 设备报上来的第一个未捕获错误（校验错误、设备丢失等），由调用方取走上报。
+    /// First uncaptured error reported by the device (validation error, device lost, etc.), taken and reported by the caller.
     error: Arc<Mutex<Option<String>>>,
 }
 
-/// 一个窗格的 GPU 资源：uniform（视口尺寸随画布变）、格子实例缓冲与字形实例缓冲（图集纹理见 [`GlyphPages`]）。
+/// Per-pane GPU resources: uniforms (viewport size changes with canvas), cell instance buffer, and glyph instance buffers (atlas textures live in [`GlyphPages`]).
 pub struct GpuRenderer {
     shared: GpuShared,
     uniforms: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
     glyphs: GlyphPass,
-    /// 单画布上铺满窗格裁剪区的底色（一个实例，SIGO-286）。
+    /// Backdrop color filling the pane's clip rect on single-canvas (one instance, SIGO-286).
     backdrop: wgpu::Buffer,
     instances: wgpu::Buffer,
     instance_count: u32,
-    /// 格子实例数：之后的光标与图层实例画在字形之上。
+    /// Cell instance count: subsequent cursor and overlay instances are drawn above glyphs.
     cell_count: u32,
-    /// 视口之上那一行的格子实例（SIGO-192），与格子一起画在字形之前。
+    /// Cell instances for the row just above the viewport (SIGO-192), drawn with cells before glyphs.
     above: std::ops::Range<u32>,
-    /// 视口之上那一行当前是否处于非空激活态（未激活时跳过空 draw call）。
+    /// Whether the row above the viewport is currently non-empty and active (skips empty draw calls when inactive).
     above_active: bool,
-    /// 亚行滚动的下移量（CSS 像素，SIGO-192）。
+    /// Sub-row scroll downward offset (CSS pixels, SIGO-192).
     scroll: f32,
-    /// 上一次写入 GPU 的 uniform 与底色实例（未变时跳过 queue.write_buffer）。
+    /// Last uniforms and backdrop instance written to the GPU (skips `queue.write_buffer` when unchanged).
     last_uniforms: Option<Uniforms>,
     last_backdrop: Option<Instance>,
 }
 
-/// 请求一个高性能适配器与设备。WebGPU 与原生不绑定 surface（画布由各形态自己管）；WebGL2 的适配器
-/// 跟一块画布的 GL 上下文绑定，要给 `surface`（SIGO-187 回退）。
+/// Request a high-performance adapter and device. WebGPU and native do not bind to a surface (each target manages its own canvas); WebGL2 adapters
+/// are bound to a canvas's GL context and require `surface` (SIGO-187 fallback).
 pub async fn request_device(
     instance: &wgpu::Instance,
     surface: Option<&wgpu::Surface<'_>>,
@@ -150,8 +150,8 @@ pub async fn request_device(
 }
 
 impl GpuShared {
-    /// 在给定设备上建管线。`format` 是画面纹理格式（应取非 sRGB：着色器在 gamma 空间混色，与 Canvas 2D
-    /// 合成一致）。设备的未捕获错误由这里接管（一个设备只能有一个接收者）。
+    /// Build pipelines on the given device. `format` is the surface texture format (should be non-sRGB: the shader blends in gamma space to match Canvas 2D
+    /// compositing). Device uncaptured errors are handled here (a device can only have one handler).
     pub fn new(device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat) -> Self {
         let error: Arc<Mutex<Option<String>>> = Arc::default();
         let sink = Arc::clone(&error);
@@ -226,7 +226,7 @@ impl GpuShared {
         }
     }
 
-    /// 取走设备报上来的错误（有的话）。
+    /// Take the reported device error, if any.
     pub fn take_error(&self) -> Option<String> {
         self.error.lock().ok().and_then(|mut slot| slot.take())
     }
@@ -247,21 +247,21 @@ impl GpuShared {
         ATLAS_LIMIT.min(self.device.limits().max_texture_dimension_2d)
     }
 
-    /// 图集页的 (初始边长, 上限)：CPU 侧 [`Atlas`] 按这两个数建。
+    /// Atlas page (initial side length, limit): CPU-side [`Atlas`] is built with these two sizes.
     pub fn atlas_sizes(&self) -> (u16, u16) {
         let limit = self.limit();
         let clamp = |value: u32| u16::try_from(value).unwrap_or(u16::MAX);
         (clamp(ATLAS_INITIAL.min(limit)), clamp(limit))
     }
 
-    /// 一份新的图集纹理（两页，初始边长）。
+    /// Allocate a new set of atlas textures (two pages at initial side length).
     pub fn glyph_pages(&self) -> GlyphPages {
         GlyphPages::new(&self.device, ATLAS_INITIAL.min(self.limit()))
     }
 }
 
 impl GpuRenderer {
-    /// 在共用设备上给一个窗格建资源；字形从 `pages` 取样。
+    /// Create resources for a pane on the shared device; glyphs are sampled from `pages`.
     pub fn new(shared: &GpuShared, pages: &GlyphPages) -> Self {
         let device = &shared.device;
         let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
@@ -298,7 +298,7 @@ impl GpuRenderer {
         }
     }
 
-    /// 共用部分（设备、队列、管线）。
+    /// Shared state (device, queue, pipelines).
     pub fn shared(&self) -> &GpuShared {
         &self.shared
     }
@@ -312,14 +312,14 @@ impl GpuRenderer {
         })
     }
 
-    /// 新字形写进图集纹理（图集页变大时先扩纹理），绑定组跟上图集页。`switched`：这个窗格刚换到另一份图集。
+    /// Write new glyphs into the atlas textures (growing textures first if pages grew), and update bind groups to match. `switched`: this pane just switched to another atlas.
     pub fn upload_glyphs(&mut self, pages: &mut GlyphPages, atlas: &mut Atlas, switched: bool) {
         pages.upload_atlas(&self.shared.device, &self.shared.queue, atlas);
         self.glyphs
             .bind_pages(&self.shared.device, &self.uniforms, pages, switched);
     }
 
-    /// 只上传变了的实例区间；网格尺寸变了就重建缓冲整体上传。
+    /// Upload only changed instance ranges; if the grid resized, recreate the buffer and upload everything.
     pub fn upload_instances(&mut self, scene: &Scene, update: &Update) {
         let instances = scene.instances();
         if update.resized {
@@ -361,13 +361,13 @@ impl GpuRenderer {
         }
     }
 
-    /// 亚行滚动（SIGO-192）：格子与字形整体下移 `pixels` CSS 像素（滚动条不动），下一次绘制生效。
+    /// Sub-row scroll (SIGO-192): shifts cells and glyphs down by `pixels` CSS pixels (scrollbar stays put), taking effect on the next draw.
     pub fn set_scroll(&mut self, pixels: f32) {
         self.scroll = pixels;
     }
 
-    /// 绘制前准备 uniform 与窗格底色实例：与上次写入完全相同时跳过 `queue.write_buffer`。
-    /// 裁剪区宽或高为 0 时返回 false。
+    /// Prepare uniforms and the pane backdrop instance before drawing: skips `queue.write_buffer` when identical to the last write.
+    /// Returns false if the clip width or height is 0.
     pub fn prepare_draw(
         &mut self,
         clip: [u32; 4],
@@ -397,7 +397,7 @@ impl GpuRenderer {
         true
     }
 
-    /// 在调用方已开启的单画布 RenderPass 中录制本窗格：底色 → 格子 → 视口之上行 → 字形 → 光标与图层 → 图层字形。
+    /// Record this pane into the caller's active single-canvas RenderPass: backdrop -> cells -> above-viewport row -> glyphs -> cursor & overlay -> overlay glyphs.
     pub fn record_pane(&self, pass: &mut wgpu::RenderPass<'_>, clip: [u32; 4]) {
         let [x, y, width, height] = clip;
         if width == 0 || height == 0 {

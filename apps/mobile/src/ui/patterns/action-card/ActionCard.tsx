@@ -1,6 +1,6 @@
-// 可点的提示卡片：上下两行文字（说明 + 主句），右侧一枚强调色「动作」胶囊，整张卡片是一个按钮。
-// iOS 按 IOSInbox 接力卡片（圆角 20、左侧强调色淡底图标方块、600 字重、34pt 胶囊），
-// Android 按 AndroidInbox 接力卡片（M3 surface-container 卡片，圆角 16、无图标方块、500 字重、40dp 胶囊）。
+// Tappable prompt card: two stacked lines of text (eyebrow + title) with an accent action pill on the right; the whole card is a button.
+// iOS matches the IOSInbox relay card (radius 20, tinted icon tile on the left, weight 600, 34pt pill);
+// Android matches the AndroidInbox relay card (M3 surface-container card, radius 16, no icon tile, weight 500, 40dp pill).
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useMobilePlatform } from "../../../platform/theme/themeState.ts";
@@ -9,13 +9,13 @@ import type { IconName } from "../../foundation/iconName.ts";
 import { Icon } from "../../primitives/icon/Icon.tsx";
 
 interface ActionCardProps {
-  /** 上行说明，次要色小字。 */
+  /** Top eyebrow line in muted small text. */
   eyebrow: string;
-  /** 下行主句。 */
+  /** Bottom main line. */
   title: string;
-  /** 右侧胶囊上的动作名。 */
+  /** Action label inside the right pill. */
   action: string;
-  /** iOS 左侧图标方块；Android 画板没有方块，不显示。 */
+  /** Left icon tile on iOS; omitted on Android per design board. */
   icon: IconName;
   disabled: boolean;
   onPress: () => void;

@@ -1,6 +1,7 @@
-// 验收（SIGO-192）：回看历史按像素平滑滚动——停在两行之间时画面整体下移那么多像素，顶上露出上一行历史的
-// 下半截，滚动条不跟着动；搜索匹配按 Ghostty 的默认高亮色画。期望值取自滚动前的截图（同一画面平移）与
-// Ghostty 的默认 search-background（#FFE082）。
+// Acceptance (SIGO-192): pixel-smooth scrollback scrolling -- when stopped mid-line, the screen shifts down by that many
+// pixels, revealing the lower half of the previous history line at the top while the scrollbar stays in sync; search matches
+// use Ghostty's default highlight color. Expected values come from the pre-scroll screenshot (same image translated) and
+// Ghostty's default search-background (#FFE082).
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { page } from "vitest/browser";
 
@@ -14,12 +15,12 @@ const MARKER_COLUMN = 16;
 const HISTORY_MARKER: Rgb = [0xcb, 0x49, 0x91];
 const SCREEN_MARKER: Rgb = [0x23, 0xbd, 0x87];
 
-/** 标记放在逐像素比较区域外，用它确认哪一行已经显示在截图顶部。 */
+/** Marker placed outside the pixel-comparison region to verify which line appears at the top of the screenshot. */
 function marker(color: Rgb) {
   return `\x1b[${MARKER_COLUMN + 1}G\x1b[48;2;${color.join(";")}m  \x1b[0m`;
 }
 
-/** 30 行历史（H00–H29）后接 6 行屏幕内容（S0–S5，光标停在最后一行末尾）。 */
+/** 30 history lines (H00-H29) followed by 6 screen lines (S0-S5, cursor at the end of the last line). */
 const SCREEN = [
   ...Array.from(
     { length: 30 },
@@ -91,7 +92,7 @@ function pixel(image: Pixels, x: number, y: number): Rgb {
   return [image.data[at] ?? 0, image.data[at + 1] ?? 0, image.data[at + 2] ?? 0];
 }
 
-/** `after` 的第 y 行与 `before` 的第 y - shift 行逐像素比（只看左边 width 像素），返回超过 limit 的像素数。 */
+/** Compare row y of `after` against row y - shift of `before` (left `width` pixels only) pixel by pixel; return count exceeding `limit`. */
 function shiftedMismatch(before: Pixels, after: Pixels, shift: number, width: number, limit = 8) {
   let bad = 0;
   for (let y = shift; y < after.height; y++)
@@ -100,7 +101,7 @@ function shiftedMismatch(before: Pixels, after: Pixels, shift: number, width: nu
   return bad;
 }
 
-/** 一段像素行里离底色最远的距离（有没有墨）。 */
+/** Maximum color distance from background across a band of pixel rows (whether ink is present). */
 function bandInk(image: Pixels, top: number, bottom: number, width: number) {
   const base = hexToRgb(PROBE_THEME.background);
   let most = 0;
@@ -120,11 +121,11 @@ describe("平滑滚动", () => {
     const after = await snapAt(pane, HISTORY_MARKER, 0.25);
     const scale = after.height / (GRID.rows * height);
     const shift = Math.round(height * 0.5 * scale);
-    // 只比左边 12 格（避开右边的滚动条）。
+    // Compare only the leftmost 12 cells (avoiding the scrollbar on the right).
     const width = Math.round(12 * pane.view.cellSize.width * scale);
     const total = (after.height - shift) * width;
     expect(shiftedMismatch(before, after, shift, width)).toBeLessThan(total * 0.01);
-    // 顶上那一截是历史最近一行（H29 history）的下半截：有墨。
+    // Top strip shows the lower half of the most recent history line (H29 history): contains ink.
     expect(bandInk(after, 0, shift, width)).toBeGreaterThan(48);
     expect(pane.view.getScroll().offset).toBe(0);
   });
@@ -157,7 +158,7 @@ describe("搜索高亮", () => {
   test("匹配格铺 Ghostty 默认的搜索底色（#FFE082）", async (context) => {
     if (skip) return context.skip(skip);
     const pane = await mount();
-    // 不经视图的搜索：直接推一份带匹配的交互图层（视口第 5 行第 0–1 格）。
+    // Bypass view search: push an overlay with matches directly (viewport row 5, cols 0-1).
     pane.renderer.overlay({
       history: null,
       selection: null,
@@ -167,8 +168,9 @@ describe("搜索高亮", () => {
       matches: { spans: Uint32Array.of(5, 0, 5, 1), active: -1 },
     });
     await settle(pane);
-    // Worker 已处理图层变更。WebKit 仍可能先截到上一帧，等到这两个格子同时符合预期；按截图轮数等、不按墙钟
-    // （负载高时 expect.poll 的一秒时限先到，轮数不受影响）。
+    // Worker has processed the overlay change. WebKit may still capture the previous frame first, so poll until both
+    // cells match expectations; count screenshot rounds rather than wall clock (under load, expect.poll's 1s timeout
+    // expires too early, whereas round count is unaffected).
     let worst = Number.POSITIVE_INFINITY;
     for (let attempt = 0; attempt < 30 && worst > 2; attempt += 1) {
       await nextFrames(2);

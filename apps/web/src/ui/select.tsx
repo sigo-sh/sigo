@@ -5,7 +5,7 @@ import * as React from "react";
 
 import { cn } from "./lib/utils.ts";
 
-// 浮层面与行的样式来自 overlay 契约；Sigo 先在本文件内联，等 SIGO-17 迁入完整浮层组件后复用它。
+// Overlay surface and item styles come from the overlay contract; inlined here until SIGO-17 migrates full overlay components.
 const OVERLAY_CONTENT_CLASS =
   "bg-surface-popover text-fg-on-popover border-line-overlay shadow-overlay z-(--z-overlay) border outline-hidden rounded-card p-1.5 [--line:var(--line-overlay-divider)]";
 const OVERLAY_ITEM_BASE_CLASS =

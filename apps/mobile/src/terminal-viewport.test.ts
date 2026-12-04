@@ -2,8 +2,8 @@ import { describe, expect, test } from "vitest";
 
 import { viewportSize, type CellMetrics } from "./terminal-viewport.ts";
 
-// 模拟原生一侧的最坏情况（iOS 模拟器实测 55×35 → 34 行）：RN 把尺寸吸附到物理像素，
-// 恰好半个像素时可能向下吸附；结果以 float32 存储，Ghostty 再按物理像素向下截断算行列。
+// Simulate the native worst case (measured 55x35 -> 34 rows on iOS Simulator): RN snaps sizes to
+// physical pixels and may round down on exact half-pixels; stored as float32, then Ghostty floors by physical pixels to compute rows/cols.
 function nativeGrid(size: { width: number; height: number }, cell: CellMetrics) {
   const scale = 1 / cell.pixel;
   const snap = (points: number) => Math.fround(Math.ceil(points * scale - 0.5) / scale);

@@ -12,9 +12,9 @@ import { describe, expect, test } from "vitest";
 import { coreTerminalLauncher } from "../src/workbench.ts";
 import { memoryDocuments } from "./memory-documents.ts";
 
-// 新建终端（ADR-0008，SIGO-111）的布局 server：create-terminal 先开终端再写布局，写布局失败时收回刚开的终端；
-// 工作树标识只认 Space 所在仓库投影里的工作树。文档是按 doc.set 语义的内存替身；新终端的 cwd、进程、labels 和
-// 登录 shell 的 PATH 在真实 core 上核对，见 tooling/tests/create-terminal.spec.ts。
+// Layout server for terminal creation (ADR-0008, SIGO-111): create-terminal starts the terminal first and writes the layout afterward, killing the terminal if layout write fails;
+// worktree identifiers only match worktrees in the Space's repository projection. Documents use an in-memory doc.set stub; cwd, process, labels,
+// and login shell PATH of the created terminal are verified against a real core in tooling/tests/create-terminal.spec.ts.
 
 const SHELL = "/bin/zsh";
 
@@ -46,7 +46,7 @@ function create(
   version: number,
   intent: Omit<CreateEdit["intent"], "kind" | "id"> & { id?: string },
 ) {
-  // 经线上 schema 解析，和环境收到的请求体一样。
+  // Parse through the wire schema, matching the request body received by the environment.
   const edit = layoutEditSchema.parse({
     coreId: "core",
     version,
@@ -56,7 +56,7 @@ function create(
   return { ...edit, intent: edit.intent };
 }
 
-/** 记下开过和收回的终端；cwd 固定返回 /work（工作树解析由下面的仓库用例单独验）。 */
+/** Record launched and killed terminals; cwd defaults to /work (worktree resolution is tested by the repository test below). */
 function fakeLauncher(cwd: (worktree: string | null) => string | undefined = () => "/work") {
   const runs: { argv: string[]; cwd: string | null; labels: Record<string, string> }[] = [];
   const kills: string[] = [];
@@ -74,7 +74,7 @@ function fakeLauncher(cwd: (worktree: string | null) => string | undefined = () 
   return { launcher, runs, kills };
 }
 
-// 断言里按路径取未知字段。
+// Access unknown fields by path in assertions.
 type Loose = any;
 
 describe("create-terminal 接布局文档", () => {
@@ -319,7 +319,7 @@ describe("create-terminal 接布局文档", () => {
     });
   });
 
-  // 冲突重放、目标被删、重试用完见 create-terminal-placement.test.ts。
+  // Conflict replay, missing target, and retry exhaustion are covered in create-terminal-placement.test.ts.
   test("新 Space 带 folder（SIGO-197）：用客户端给的实际 cwd，写进 folder；名称留空按目录自动命名", async () => {
     const runs: { cwd: string | null }[] = [];
     const launcher: TerminalLauncher = {
@@ -554,7 +554,7 @@ test("工作树标识只认 Space 所在仓库的工作树；没有仓库的 Spa
     const noRepo = space("sp-plain", "t2");
     expect(await launcher.cwd(inRepo, repo)).toBe(repo);
     expect(await launcher.cwd(inRepo, linked)).toBe(linked);
-    // 别的仓库的工作树、任意目录、带 .. 的路径、不给标识：都不属于这个 Space。
+    // Worktrees of other repos, arbitrary directories, paths with .., and null do not belong to this Space.
     expect(await launcher.cwd(inRepo, other)).toBeUndefined();
     expect(await launcher.cwd(inRepo, "/etc")).toBeUndefined();
     expect(await launcher.cwd(inRepo, `${linked}/../../other`)).toBeUndefined();
@@ -563,7 +563,7 @@ test("工作树标识只认 Space 所在仓库的工作树；没有仓库的 Spa
     expect(await launcher.cwd(noRepo, repo)).toBeUndefined();
     expect(await launcher.cwd(undefined, null)).toBe("/home/u");
 
-    // 经 createTerminal：标识被拒时整条请求被拒，不开终端。
+    // Via createTerminal: when the identifier is rejected, the whole request is rejected without launching a terminal.
     const documents: CoreDocuments = {
       read: async () => ({ version: 1, value: { spaces: [inRepo] } }),
       write: async () => {

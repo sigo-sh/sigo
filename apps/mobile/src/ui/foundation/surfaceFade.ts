@@ -1,11 +1,11 @@
-// 浮起控件外层的渐隐底：浮层从所在屏底色淡出，内容滚到它下方时被柔和盖住而不是一刀切。
-// 只收实色 hex（屏底色恒为实心），尾补 `00` 得同色全透明——直接写 `transparent`
-// 会插值成发灰的过渡带。
+// Outer fade backdrop for floating controls: fades from the screen background so scrolled content
+// softens underneath instead of clipping sharply. Accepts solid hex only (screen backgrounds are always
+// solid) and appends `00` for same-hue full transparency - using `transparent` interpolates through gray.
 type FadeEdge = "top" | "bottom";
 
 /**
- * RN `experimental_backgroundImage` 的竖向线性渐变串：`solid` 那一侧实心，`at`（自上而下的百分比）
- * 是实心段的边界，越过它往另一侧淡出。
+ * Vertical linear gradient string for RN `experimental_backgroundImage`: `solid` side is opaque,
+ * and `at` (top-to-bottom percentage) marks the solid boundary before fading toward the opposite edge.
  */
 export function surfaceFade(color: string, solid: FadeEdge, at: number): string {
   const clear = `${color}00`;

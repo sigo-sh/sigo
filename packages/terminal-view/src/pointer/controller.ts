@@ -1,13 +1,13 @@
-// 指针交互（SIGO-152）：拖选与复制、右键菜单、链接、鼠标上报、滚动条。
+// Pointer interaction (SIGO-152): drag selection & copy, context menu, links, mouse reporting, scrollbar.
 //
-// 选区管理器复用结论：自写，不用 ghostty-web 0.4.0 的 SelectionManager，也不包适配器。
-// - 它构造时在 document 上挂的 mousedown 是匿名函数，dispose 摘不掉；canvas 上的六个监听同样匿名。
-//   每销毁一个视图就留下一个闭包，连带引用 wasm 终端与渲染器，工作台频繁开关终端会持续泄漏。
-// - contextmenu 与复制失败回退都会借用并挪动输入框（改成 position: fixed、改 value、聚焦），
-//   直接破坏「唯一隐藏输入框跟随光标格」（ADR-0013）和 SIGO-151 的预编辑定位。
-// - 程序开启鼠标上报后本地选区必须让路，它没有开关，只能在捕获阶段抢事件，和它的 document 监听互相打架。
-// - 它真正有价值的部分（两端坐标、取文本、视口换算）不到两百行；渲染器只经四个方法读选区，
-//   自写的选区模型按同样形状交给画面（`PointerPaint.setSelection`）即可，不必构造它。
+// SelectionManager reuse decision: custom implementation, neither using ghostty-web 0.4.0 SelectionManager nor wrapping an adapter.
+// - Its constructor attaches an anonymous mousedown listener on document that dispose cannot remove, plus six anonymous listeners on canvas.
+//   Every disposed view would leak a closure referencing the wasm terminal and renderer, leaking continuously as the workbench opens/closes terminals.
+// - contextmenu and copy-failure fallback borrow and move the textarea (changing to position: fixed, mutating value, focusing),
+//   directly breaking "single hidden textarea tracks cursor cell" (ADR-0013) and SIGO-151 preedit positioning.
+// - Local selection must yield when a program enables mouse reporting; it has no toggle and would fight its own document listener in capture phase.
+// - Its genuinely useful logic (endpoint coordinates, text extraction, viewport conversion) is under 200 lines; the renderer reads selection
+//   through only four methods, so a custom selection model matching that shape (`PointerPaint.setSelection`) avoids constructing it.
 import type { TerminalModel } from "../model.ts";
 import type { TerminalMouseEvent } from "../view-api.ts";
 import type { CellPoint } from "./cells.ts";
@@ -26,36 +26,36 @@ import { smartRangeAt } from "./smart-word.ts";
 
 export interface PointerHost {
   readonly root: HTMLElement;
-  /** 上屏的画面元素（CanvasRenderer 的画布，或外部渲染器的容器）：只用来挂指针事件、换算坐标。 */
+  /** Rendered screen element (CanvasRenderer canvas or external renderer container): used only for pointer events and coordinate conversion. */
   readonly canvas: HTMLElement;
-  /** 输入层的唯一焦点元素。 */
+  /** Single focusable element for the input layer. */
   readonly input: HTMLElement;
   inputComposing(): boolean;
-  /** 宿主提供统一原生滚动区域时隐藏引擎滚动条（SIGO-195）。 */
+  /** Hide the engine scrollbar when the host provides a unified native scroll region (SIGO-195). */
   readonly externalScroll?: boolean;
-  /** 画面：格子度量与选区、悬停链接的去处（CanvasRenderer 或外部渲染器的适配）。 */
+  /** Paint surface: destination for cell metrics, selection, and hovered link (CanvasRenderer or external renderer adapter). */
   readonly paint: PointerPaint;
   terminal(): TerminalModel;
   historyScrollbackLength(): number;
   offset(): number;
-  /** 亚行滚动（SIGO-192）：在 `offset` 之上再往上滚的行数（0 ≤ fraction < 1），画面整体下移这么多。 */
+  /** Sub-line scroll (SIGO-192): fractional rows scrolled further up above `offset` (0 <= fraction < 1); the screen shifts down by this amount. */
   fraction(): number;
   setOffset(offset: number): void;
   rows(): number;
   cols(): number;
   focusInput(): void;
-  /** 重新按光标格摆放输入框。 */
+  /** Reposition the textarea to the cursor cell. */
   placeCaret(): void;
   requestRender(): void;
   emitSelection(text: string): void;
-  /** 鼠标上报，算用户输入：语义化事件（SIGO-186），字节由宿主按程序要的上报格式编码。 */
+  /** Mouse report, treated as user input: semantic event (SIGO-186); bytes are encoded by the host per the program's requested reporting format. */
   emitMouse(event: TerminalMouseEvent): void;
 }
 
 type Drag =
   | {
       readonly kind: "select";
-      /** 按下前是否已有选区：单击清除时据此决定要不要发空选区事件。 */
+      /** Whether a selection existed before pointer down: determines whether a click-clear emits an empty selection event. */
       readonly hadSelection: boolean;
       moved: boolean;
     }
@@ -67,12 +67,12 @@ type Drag =
       readonly startOffset: number;
     };
 
-/** 把像素位置夹到第 `index` 格内（与按格子算出的坐标一致）。 */
+/** Clamp a pixel offset inside cell `index` (matching coordinates computed from cell index). */
 function withinCell(offset: number, cell: number, index: number): number {
   return Math.min(Math.max(offset, index * cell), (index + 1) * cell - 0.001);
 }
 
-/** 本地上报的按钮号 → 语义化事件的按钮（3 = 移动时没按键）。 */
+/** Local report button code -> semantic event button (3 = motion with no button pressed). */
 const MOUSE_BUTTONS: Readonly<Record<number, TerminalMouseEvent["button"]>> = {
   0: "left",
   1: "middle",
@@ -81,9 +81,9 @@ const MOUSE_BUTTONS: Readonly<Record<number, TerminalMouseEvent["button"]>> = {
   65: "wheelDown",
 };
 
-// 滚轮换成上报时，一次滚动最多报几下（与全屏程序里换方向键的上限一致）。
+// Maximum wheel reports per scroll gesture when converting wheel events to mouse reports (matches arrow-key cap in full-screen apps).
 const MAX_WHEEL_REPORTS = 5;
-// 拖选越过上下边缘时每隔多久滚一行。
+// Interval for scrolling one line when drag-selecting past the top or bottom edge.
 const AUTO_SCROLL_INTERVAL_MS = 50;
 
 export class PointerController {
@@ -104,7 +104,7 @@ export class PointerController {
       rows: () => host.rows(),
       cols: () => host.cols(),
     });
-    // 渲染器只调用 hasSelection / getSelectionCoords / getDirtySelectionRows / clearDirtySelectionRows。
+    // The renderer only calls hasSelection / getSelectionCoords / getDirtySelectionRows / clearDirtySelectionRows.
     host.paint.setSelection(this.#selection.renderTarget);
     this.#links = new LinkHover({
       root: host.root,
@@ -126,7 +126,7 @@ export class PointerController {
     host.input.addEventListener("copy", this.#onCopy);
   }
 
-  /** 右键菜单准备期间输入框停在鼠标处，视图不要按光标格挪它。 */
+  /** During context menu preparation the textarea stays at the pointer; the view should not move it to the cursor cell. */
   get holdsCaret(): boolean {
     return this.#menu.active;
   }
@@ -142,12 +142,12 @@ export class PointerController {
     this.#host.emitSelection("");
   }
 
-  /** 这次滚轮会被换成鼠标上报（程序开了上报且没按 Shift）。 */
+  /** Whether this wheel event will be converted to a mouse report (program enabled reporting and Shift is not held). */
   reportsWheel(event: WheelEvent): boolean {
     return !event.shiftKey && this.#reporting();
   }
 
-  /** 上报已换算的整行数，负数向上。 */
+  /** Report converted integer line count, negative for up. */
   reportWheel(event: WheelEvent, lines: number): void {
     const button = lines < 0 ? 64 : 65;
     for (let index = 0; index < Math.min(Math.abs(lines), MAX_WHEEL_REPORTS); index++) {
@@ -156,8 +156,9 @@ export class PointerController {
   }
 
   /**
-   * 每帧问一次滚动条：有回看历史、不在全屏程序里，且指针在视图上、正在回看或正在拖动时显示。
-   * 从显示变成隐藏时，竖条盖住的格子要整帧重画（`repaint`）。
+   * Queried once per frame for the scrollbar: shown when scrollback exists, not in an alternate screen app,
+   * and the pointer is over the view, scrolled back, or dragging. When transitioning from shown to hidden,
+   * cells covered by the vertical bar need a full frame repaint (`repaint`).
    */
   scrollbarFrame(): { opacity: number; repaint: boolean } {
     const shown =
@@ -169,7 +170,7 @@ export class PointerController {
     return { opacity: shown ? 1 : 0, repaint };
   }
 
-  /** 外部渲染器要画的指针状态（SIGO-185）：视口坐标的选区与悬停链接。 */
+  /** Pointer state for the external renderer (SIGO-185): selection and hovered link in viewport coordinates. */
   layers(): { selection: ViewportSelection | null; link: ViewportLink | null } {
     return {
       selection: this.#selection.renderTarget.getSelectionCoords(),
@@ -177,14 +178,14 @@ export class PointerController {
     };
   }
 
-  /** 写入终端输出；顺带记下 OSC 8 链接的位置。 */
+  /** Write terminal output and record OSC 8 link positions. */
 
-  /** 视口滚动后悬停的链接位置失效，等下一次移动再算。 */
+  /** Hovered link position is invalidated after viewport scroll; recompute on next pointer move. */
   onScroll(): void {
     this.#links.hover(null);
   }
 
-  /** 终端状态被重建或改尺寸：旧坐标不再可信。 */
+  /** Terminal state was rebuilt or resized: old coordinates are no longer valid. */
   reset(): void {
     this.clearSelection();
     this.#links.reset();
@@ -201,7 +202,7 @@ export class PointerController {
     this.#host.input.removeEventListener("copy", this.#onCopy);
   }
 
-  /** 指针下的视口格（亚行滚动时画面下移了 `fraction` 行，顶上露出的那一行是第 -1 行）。 */
+  /** Viewport cell under the pointer (during sub-line scroll the screen shifts down by `fraction` rows, exposing row -1 at the top). */
   #cellAt(event: MouseEvent): { col: number; row: number } {
     const { x, y } = this.#position(event);
     const top = this.#host.fraction() > 0 ? -1 : 0;
@@ -211,10 +212,10 @@ export class PointerController {
     };
   }
 
-  /** 指针在视口里按格算的位置（带格内小数；未夹取）。 */
+  /** Pointer position in the viewport measured in cells (with sub-cell fraction; unclamped). */
   #position(event: MouseEvent): { x: number; y: number } {
     const rect = this.#host.canvas.getBoundingClientRect();
-    // 用实际显示矩形反算格子：查看端等比缩放（SIGO-195）后，选区、链接与鼠标上报仍指向同一格。
+    // Derive cell from the actual display rect so selection, links, and mouse reports still hit the same cell when the viewer is uniformly scaled (SIGO-195).
     return {
       x: ((event.clientX - rect.left) / rect.width) * this.#host.cols(),
       y: ((event.clientY - rect.top) / rect.height) * this.#host.rows() - this.#host.fraction(),
@@ -238,8 +239,9 @@ export class PointerController {
   }
 
   /**
-   * 同一次上报的语义化事件（SIGO-186）：网格内的 CSS 像素位置（夹到网格内，与格子坐标一致）与格子尺寸。
-   * 修饰键与本地编码相同，只报 Alt 和 Ctrl（Shift 用来绕过上报走本地选区）。
+   * Semantic event for the same report (SIGO-186): CSS pixel position within the grid (clamped to the grid to match
+   * cell coordinates) and cell dimensions. Modifiers match local encoding, reporting only Alt and Ctrl
+   * (Shift is reserved to bypass reporting and use local selection).
    */
   #mouseEvent(
     event: MouseEvent,
@@ -290,14 +292,14 @@ export class PointerController {
       return;
     }
     if (!event.shiftKey && event.button <= 2 && this.#reporting()) {
-      // 程序接管鼠标：不做本地选区；默认行为由视图根元素拦下，焦点照常落到输入框。
+      // Program took over the mouse: skip local selection; default behavior is prevented by the view root and focus still lands on the textarea.
       event.preventDefault();
       this.#report(event, "press", event.button);
       this.#startDrag({ kind: "report", button: event.button });
       return;
     }
     const mac = isMacPlatform();
-    // macOS 的 Ctrl + 左键就是右键：浏览器随后弹原生菜单，这里按右键准备，不打开链接也不起选区。
+    // On macOS, Ctrl + left-click is right-click: the browser will show a native context menu, so prepare for it here without opening links or starting selection.
     if (event.button === 2 || (mac && event.button === 0 && event.ctrlKey)) {
       this.#menu.prepare(event, this.#selection.text());
       return;
@@ -318,7 +320,7 @@ export class PointerController {
     });
   };
 
-  /** 双击选词：落在 URL / 路径上时选整段（Ghostty Surface 的双击规则，SIGO-192），否则按词。 */
+  /** Double-click word selection: select the entire span when over a URL / path (Ghostty Surface double-click rule, SIGO-192), otherwise by word. */
   #selectWord(point: CellPoint) {
     const smart = smartRangeAt(this.#host.terminal(), point);
     if (smart)
@@ -389,7 +391,7 @@ export class PointerController {
     else this.#stopAutoScroll();
   };
 
-  /** 拖选越过边缘：按方向逐行滚动，选区头跟到视口首行或末行。-1 向上（更早的历史）。 */
+  /** Drag selection past an edge: scroll line-by-line in that direction with selection extending to the first or last viewport row. -1 is up (older history). */
   #startAutoScroll(direction: -1 | 1) {
     if (this.#autoScroll?.direction === direction) return;
     this.#stopAutoScroll();
@@ -425,7 +427,7 @@ export class PointerController {
       return;
     }
     if (!drag.moved) {
-      // 单击：清掉选区，不留单格高亮。
+      // Single click: clear selection without leaving a single-cell highlight.
       this.#selection.clear();
       this.#host.requestRender();
       if (drag.hadSelection) this.#host.emitSelection("");
@@ -437,11 +439,11 @@ export class PointerController {
 
   #onContextMenu = (event: MouseEvent) => {
     if (!event.shiftKey && this.#reporting()) {
-      // 右键已作为上报交给程序。
+      // Right-click was already forwarded to the program as a mouse report.
       event.preventDefault();
       return;
     }
-    // 键盘菜单键等没有先经过 mousedown 的入口，这里补一次准备。
+    // Prepare here for triggers that did not go through mousedown first, such as the keyboard menu key.
     if (!this.#menu.active) this.#menu.prepare(event, this.#selection.text());
   };
 

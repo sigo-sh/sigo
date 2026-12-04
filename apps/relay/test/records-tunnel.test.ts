@@ -9,8 +9,8 @@ import {
 } from "@sigo/relay/contract";
 import { test } from "vitest";
 
-// 经中继的终端数据通道（SIGO-293）：上行一条消息拆成若干后续请求帧（首字节 0 = 还有、1 = 最后一段），
-// Companion 拼回原消息交给本机数据通道。每帧加上首字节与 16 字节 AES-GCM 标签后不超过一帧隧道帧。
+// Terminal data channel over Relay (SIGO-293): an outbound message is split into continuation frames (first byte 0 = more, 1 = final piece),
+// and Companion reassembles the original message for the local data channel. Each piece plus the leading byte and 16-byte AES-GCM tag fits in a single tunnel frame.
 
 function filled(length: number) {
   const bytes = new Uint8Array(length);
@@ -29,7 +29,7 @@ test("小消息一段发完，大消息按上限切段，拼回后与原消息�
   assert.equal(pieces[0]?.[0], 1);
   assert.deepEqual(new RecordsMessageAssembler().push(pieces[0] ?? new Uint8Array()), small);
 
-  // 一条 64 KiB 输入记录（4 字节长度 + 类型 + 字段）比一段大：切成两段。
+  // A 64 KiB input record (4-byte length + type + fields) exceeds one piece: split into two pieces.
   const large = filled(64 * 1024 + 20);
   const split = splitRecordsMessage(large);
   assert.deepEqual(
@@ -42,7 +42,7 @@ test("小消息一段发完，大消息按上限切段，拼回后与原消息�
   const assembler = new RecordsMessageAssembler();
   assert.equal(assembler.push(split[0] ?? new Uint8Array()), undefined);
   assert.deepEqual(assembler.push(split[1] ?? new Uint8Array()), large);
-  // 拼完一条后从头开始下一条。
+  // After assembling one message, reset to start the next one.
   assert.deepEqual(assembler.push(Uint8Array.of(1, 7)), Uint8Array.of(7));
 });
 

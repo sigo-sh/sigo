@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { CoreIdentityChangedError, CoreRpcSession, encodeFrame, FRAME_KIND } from "@sigo/hc-rpc";
 import { expect, test } from "vitest";
 
-// 长期 framed 会话与事件订阅的显式关闭（SIGO-196 review F2 / SIGO-264）：
-// 身份不符时立即销毁刚建立的 socket；调用方提前 close 订阅通道或会话时立即释放资源且可重复调用。
+// Explicit close for long-lived framed sessions and event subscriptions (SIGO-196 review F2 / SIGO-264):
+// destroy the newly established socket immediately on identity mismatch; release resources immediately when caller closes a subscription channel or session, idempotently.
 
-/** 一个只说 framed hello / events.subscribe 的 core：记录每条连接和退订 CLOSE 帧。 */
+/** Minimal core supporting only framed hello / events.subscribe: tracks connections and unsubscribe CLOSE frames. */
 async function fakeFramedCore() {
   const root = mkdtempSync("/tmp/hb-subscribe-close-");
   const path = join(root, "core.sock");
@@ -22,7 +22,7 @@ async function fakeFramedCore() {
     let framed = false;
     let buffer: Buffer = Buffer.alloc(0);
 
-    // 与真实 hc 一致：控制通道一帧一条，事件通道每条以换行结尾。
+    // Matches real hc: one frame per message on the control channel, newline-delimited on event channels.
     const sendFrame = (channel: number, payload: object) => {
       const json = JSON.stringify(payload);
       socket.write(

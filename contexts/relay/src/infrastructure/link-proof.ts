@@ -13,8 +13,8 @@ function decodeBase64Url(value: string) {
 }
 
 /**
- * 校验登记 EnvironmentLink 的持钥证明：环境私钥对 environmentLinkMessage 的 ECDSA P-256 签名。
- * 公钥不是合法曲线点、签名格式不对或验签失败都返回 false（fail closed）。
+ * Verifies the proof of key possession for registering an EnvironmentLink: an ECDSA P-256 signature from the environment private key over environmentLinkMessage.
+ * Returns false (fail closed) if the public key is not a valid curve point, the signature is malformed, or verification fails.
  */
 export function verifyEnvironmentLinkProof(input: {
   serviceOrigin: string;
@@ -31,8 +31,8 @@ export function verifyEnvironmentLinkProof(input: {
 }
 
 /**
- * 校验 Companion 对中继挑战的应答：登记的环境公钥对 companionChallengeMessage 的签名。
- * 同样 fail closed。
+ * Verifies Companion's response to a Relay challenge: signature of companionChallengeMessage using the registered environment public key.
+ * Also fails closed.
  */
 export function verifyCompanionChallenge(input: {
   environmentId: string;
@@ -48,8 +48,8 @@ export function verifyCompanionChallenge(input: {
 }
 
 /**
- * 校验环境签名的 HTTP 请求（`ENVIRONMENT_REQUEST_SCHEME`）：用登记的环境公钥验方法、路径、时间戳和请求体摘要。
- * 头缺失、格式不对、时间戳超出窗口或验签失败都返回 false（fail closed）。`body` 是已读出的请求体原文。
+ * Verifies an environment-signed HTTP request (`ENVIRONMENT_REQUEST_SCHEME`): verifies method, path, timestamp, and body digest using the registered environment public key.
+ * Returns false (fail closed) if the header is missing, malformed, outside the timestamp window, or fails verification. `body` is the raw request body already read.
  */
 export async function verifyEnvironmentRequest(input: {
   publicKey: string;
@@ -101,7 +101,7 @@ async function verifyEnvironmentSignature(publicKey: string, signature: string, 
       new TextEncoder().encode(message),
     );
   } catch {
-    // 公钥或签名无法解析：按证明无效处理。
+    // Unparseable public key or signature: treat proof as invalid.
     return false;
   }
 }

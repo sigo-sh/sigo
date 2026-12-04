@@ -1,5 +1,5 @@
-// 单选下沉 sheet：一列选项 + 当前档打勾；不传 value 即动作列表（无选中态）。
-// 本件只回调、不自关——关闭策略归容器（选择可能被业务不变量拒绝）。
+// Single-select bottom sheet: option list with a checkmark on the current choice; omitting `value` renders an action list (no selection state).
+// Only fires callbacks without closing itself -- dismissal belongs to the container (selection may be rejected by domain invariants).
 import type { ReactNode } from "react";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 
@@ -14,16 +14,16 @@ export interface ChoiceOption<T extends string> {
   readonly value: T;
   readonly label: string;
   readonly description?: string;
-  /** 覆盖派生的 `${testID}-${value}`。 */
+  /** Overrides the derived `${testID}-${value}`. */
   readonly testID?: string;
-  /** 语义色；`destructive` = 破坏性动作。 */
+  /** Semantic tone; `destructive` indicates a destructive action. */
   readonly tone?: Extract<TextTone, "destructive">;
 }
 
 interface ChoiceSheetProps<T extends string> {
   readonly title: ReactNode;
   readonly options: ReadonlyArray<ChoiceOption<T>>;
-  /** 当前档；不传即动作列表——行是 menuitem、无勾无选中态。 */
+  /** Selected value; omit to render an action list (rows use menuitem role with no checkmark or selected state). */
   readonly value?: T;
   readonly onSelect: (value: T) => void;
   readonly testID: string;

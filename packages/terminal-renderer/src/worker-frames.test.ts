@@ -1,5 +1,5 @@
-// 帧调度与批量行同步单测（SIGO-324）：验证未脏窗格跳过 prepare、图集重置补 prepare、后台窗格不触发
-// 前台画布提交、多行脏经 applyRows 批量跨界，以及无 report 时不过度调用 gpuIdle。
+// Frame scheduling and batch row sync unit tests (SIGO-324): verify clean panes skip prepare, atlas reset triggers catch-up prepare,
+// background panes skip foreground surface submit, multiple dirty rows batch across FFI via applyRows, and gpuIdle is not over-called when report is false.
 import { ScreenWriter, type PackedFrame } from "@sigo/terminal-vt/screen";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
@@ -194,12 +194,12 @@ describe("单画布脏窗格调度与批量行同步（SIGO-324）", () => {
       },
       (run) => queueMicrotask(run),
     );
-    // 初始已领先未读（frame=0, applied=-1），先拉一次同步到 frame=0 并挂起 waitAsync。
+    // Initially ahead and unread (frame=0, applied=-1); pull once to sync to frame=0 and arm waitAsync.
     expect(pullScreen(screen, renderer)).toBe(true);
     screen.resume?.();
     const wakesAfterInit = wakes;
 
-    // 连续发布 5 帧而不拉屏：只应唤醒 1 次，避免刷屏期每秒数千次空转微任务。
+    // Publish 5 consecutive frames without pulling: should wake only once to avoid thousands of idle microtasks per second during bursts.
     for (let i = 0; i < 5; i += 1) {
       writer.publish(makeFrame(4, 2, [`f${i}`, "ok"]), "");
     }
@@ -207,7 +207,7 @@ describe("单画布脏窗格调度与批量行同步（SIGO-324）", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(wakes).toBe(wakesAfterInit + 1);
 
-    // 拉屏并 resume 后，新发布的一帧必须立刻再次唤醒。
+    // After pulling and calling resume, a newly published frame must wake immediately again.
     expect(pullScreen(screen, renderer)).toBe(true);
     screen.resume?.();
     writer.publish(makeFrame(4, 2, ["next", "ok"]), "");
@@ -247,7 +247,7 @@ describe("单画布脏窗格调度与批量行同步（SIGO-324）", () => {
     cleanupIds.surfaces.push(surfaceId);
     cleanupIds.panes.push(paneAId, paneBId);
 
-    // 首帧两个窗格均未 prepared，各 prepare 一次并画满两个窗格。
+    // First frame: neither pane is prepared yet; prepare both once and draw both panes.
     drawNow();
     expect(aMock.calls.prepare).toBe(1);
     expect(bMock.calls.prepare).toBe(1);
@@ -255,7 +255,7 @@ describe("单画布脏窗格调度与批量行同步（SIGO-324）", () => {
     expect(surfaceMock.calls.drawPane).toBe(2);
     expect(surfaceMock.calls.finish).toBe(1);
 
-    // 仅标脏 A：B 必须跳过 prepare，但画布仍完整重画 A、B 两个窗格。
+    // Mark only A dirty: B must skip prepare, while the surface still redraws both A and B.
     markDirty(paneA);
     drawNow();
     expect(aMock.calls.prepare).toBe(2);
@@ -263,7 +263,7 @@ describe("单画布脏窗格调度与批量行同步（SIGO-324）", () => {
     expect(surfaceMock.calls.begin).toBe(2);
     expect(surfaceMock.calls.drawPane).toBe(4);
 
-    // A prepare 触发共用图集重置，B 变为 glyphsStale：本帧必须为 B 补一次 prepare。
+    // A's prepare triggers a shared atlas reset so B becomes glyphsStale: this frame must run catch-up prepare for B.
     resetNext = true;
     markDirty(paneA);
     drawNow();
@@ -288,13 +288,13 @@ describe("单画布脏窗格调度与批量行同步（SIGO-324）", () => {
     cleanupIds.surfaces.push(surfaceId);
     cleanupIds.panes.push(visibleId, hiddenId);
 
-    // 首帧画完前台窗格。
+    // First frame draws foreground pane.
     drawNow();
     expect(surfaceMock.calls.begin).toBe(1);
     expect(visibleMock.calls.prepare).toBe(1);
     expect(hiddenMock.calls.prepare).toBe(0);
 
-    // 仅后台窗格标脏：后台窗格完成 prepare，前台单画布不重绘。
+    // Only background pane marked dirty: background pane runs prepare, foreground single surface does not redraw.
     markDirty(hiddenPane);
     drawNow();
     expect(hiddenMock.calls.prepare).toBe(1);
@@ -302,7 +302,7 @@ describe("单画布脏窗格调度与批量行同步（SIGO-324）", () => {
     expect(surfaceMock.calls.begin).toBe(1);
     expect(surfaceMock.calls.finish).toBe(1);
 
-    // 布局重新标脏时，单画布恢复重绘。
+    // When layout is marked dirty again, the single surface resumes redrawing.
     markSurfaceDirty(surface);
     drawNow();
     expect(surfaceMock.calls.begin).toBe(2);
@@ -371,16 +371,16 @@ describe("单画布脏窗格调度与批量行同步（SIGO-324）", () => {
     cleanupIds.surfaces.push(surfaceId);
     cleanupIds.panes.push(paneId);
 
-    // 帧 1 提交：挂上第 1 次去重 gpuIdle 监视。
+    // Frame 1 submitted: attach first deduplicated gpuIdle watch.
     drawNow();
     expect(idleResolvers).toHaveLength(1);
 
-    // 帧 1 尚在途期间提交尾帧（帧 2）：不得立即堆叠第 2 次 gpuIdle，而应登记尾帧补查。
+    // Tail frame (frame 2) submitted while frame 1 is in flight: must not stack a second gpuIdle immediately, instead mark pending catch-up check.
     markDirty(pane);
     drawNow();
     expect(idleResolvers).toHaveLength(1);
 
-    // 帧 1 正常完成无错；尾帧在 GPU 上随后产生异步错误。
+    // Frame 1 completes cleanly; tail frame subsequently produces an async GPU error.
     idleResolvers.shift()?.();
     await expect.poll(() => idleResolvers.length).toBe(1);
     deviceError = "tail frame lost";

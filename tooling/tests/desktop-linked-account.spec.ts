@@ -9,9 +9,9 @@ import { routeGitHub, startAccountSite, type AccountSite } from "./account-fixtu
 import { runLogin } from "./companion-fixture.ts";
 import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
 
-// SIGO-66：先用 `sigo login` 把这台电脑挂到账号，再打开桌面。桌面没有账号会话，「账号与设备」页显示
-// 「已挂到账号，桌面未登录」并给出登录入口；托管的 Companion 照常按账号链接接入中继。之后在桌面登录同一账号，
-// 沿用已有的 EnvironmentLink：服务端仍只有一条链接，配额计数不变。
+// SIGO-66: Link this computer to an account with `sigo login` first, then launch desktop. Desktop has no account session, so "Account and devices" shows
+// "Linked to account; desktop signed out" with a sign-in button; managed Companion still connects to the relay via the environment link. Signing into the same account on desktop
+// reuses the existing EnvironmentLink: the server still has only one link and quota count stays unchanged.
 
 let site: AccountSite | undefined;
 let root: string | undefined;

@@ -97,7 +97,7 @@ export function TerminalSystemPaste({
           if (kind === "start") {
             const control = view.current;
             bind(id, () => {
-              // 视图可能已从原生树移除，原生视图同时在离窗时自行取消。
+              // The view may already be detached from the native tree; the native view also cancels itself on window detach.
               void control?.cancel(id).catch(() => undefined);
             });
           } else if (pending.current?.id === id) pending.current.finish(parsed.data);

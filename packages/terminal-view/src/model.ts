@@ -1,7 +1,8 @@
 /**
- * 一格：颜色是已解析的 RGB，默认底色为 0,0,0（渲染器不画底）；`width` 0 是宽字符尾格；`grapheme_len > 0`
- * 时完整文字经 `getGraphemeString` 取。`flags` 是样式位（与 @sigo/terminal-vt 打包格子的低 8 位同值：粗 1、斜 2、下划线 4、删除线 8、
- * 反显 16、隐藏 32、暗淡 128）。
+ * A single cell: colors are resolved RGB, with default background as 0,0,0 (renderer skips filling background);
+ * `width` 0 marks the trailing cell of a wide character; when `grapheme_len > 0`, the full string is retrieved
+ * via `getGraphemeString`. `flags` holds style bits (matching the low 8 bits of packed cells in @sigo/terminal-vt:
+ * bold 1, italic 2, underline 4, strikethrough 8, inverse 16, invisible 32, faint 128).
  */
 export interface TerminalCell {
   codepoint: number;
@@ -18,11 +19,12 @@ export interface TerminalCell {
 }
 
 /**
- * 视图读的终端状态：屏幕模型（本地呈现路径读 @sigo/terminal-vt 的屏幕 SAB，ADR-0028）。只列视图、指针层与读屏层实际用到的成员。
+ * Terminal state read by the view: screen model (local rendering path reads @sigo/terminal-vt screen SAB, ADR-0028).
+ * Lists only the members actually used by the view, pointer layer, and screen reader layer.
  */
 export interface TerminalModel {
   readonly cols: number;
-  /** 活动屏 kitty 键盘标志。 */
+  /** Active screen kitty keyboard flags. */
   readonly kittyKeyboardFlags: number;
   getViewport(): TerminalCell[];
   getLine(y: number): TerminalCell[] | null;
@@ -38,27 +40,28 @@ export interface TerminalModel {
   isAlternateScreen(): boolean;
   hasBracketedPaste(): boolean;
   getMode(mode: number, isAnsi?: boolean): boolean;
-  /** 格子 `hyperlink_id` 对应的 OSC 8 链接目标（SIGO-193）；没有这个能力的模型只认文本里的 URL。 */
+  /** OSC 8 link target for cell `hyperlink_id` (SIGO-193); models without this capability only match URLs in text. */
   hyperlinkUri?(id: number): string | undefined;
 }
 
-/** 主题色（0xRRGGBB）：默认前景与 16 色调色板，按 ANSI 槽位顺序。 */
+/** Theme colors (0xRRGGBB): default foreground and 16-color palette in ANSI slot order. */
 export interface TerminalModelColors {
   readonly foreground?: number;
   readonly palette?: readonly number[];
 }
 
 /**
- * 外部持有的终端状态（屏幕模型）：视图不解析 VT、不重建它，换主题时只把主题色交给它；内容变化后由
- * 持有方调 `TerminalView.refresh()` 请求重画。
+ * Externally owned terminal state (screen model): the view neither parses VT nor recreates it, only passing theme colors
+ * when the theme changes; the owner calls `TerminalView.refresh()` to request a redraw when content changes.
  */
 export interface ExternalTerminalModel extends TerminalModel {
   setColors(colors: TerminalModelColors): void;
 }
 
 /**
- * 交给外部渲染器的外观（SIGO-182）：格子度量是 CSS 像素（视图自己量，与 `cellSize` 同源，另带基线），颜色是 0xRRGGBB，
- * 调色板按 ANSI 槽位顺序；`background` 是实际要铺的默认底色（窗格表面优先于主题底色）。
+ * Appearance passed to the external renderer (SIGO-182): cell metrics are in CSS pixels (measured by the view from
+ * the same source as `cellSize`, plus baseline), colors are 0xRRGGBB, palette is in ANSI slot order, and `background`
+ * is the actual default background to paint (pane surface takes precedence over theme background).
  */
 export interface ExternalRendererLook {
   readonly cols: number;
@@ -75,30 +78,36 @@ export interface ExternalRendererLook {
   readonly palette: readonly number[];
   readonly cursorStyle: "block" | "bar" | "underline";
   readonly focused: boolean;
-  /** 光标闪烁（SIGO-185）：渲染器自己按 530ms 的节拍切亮暗，只重画光标。 */
+  /** Cursor blink (SIGO-185): the renderer toggles on/off on a 530ms beat and redraws only the cursor. */
   readonly cursorBlink: boolean;
-  /** 选区底色与字色（0xRRGGBB；主题没给时取 #d4d4d4 / #1e1e1e）。 */
+  /** Selection background and foreground colors (0xRRGGBB; defaults to #d4d4d4 / #1e1e1e when omitted by theme). */
   readonly selectionBackground: number;
   readonly selectionForeground: number;
 }
 
 /**
- * 交给外部渲染器的交互图层（SIGO-185）：状态都归视图（指针层、输入层、滚动位置），每次变化整份推过去。
- * 坐标一律是视口格坐标（0 起）或视口内 CSS 像素；没有某一项时为 null。
+ * Interactive overlay passed to the external renderer (SIGO-185): all state belongs to the view (pointer layer, input layer,
+ * scroll position) and is pushed as a whole whenever it changes. Coordinates are viewport cell coordinates (0-based) or
+ * CSS pixels within the viewport; any absent item is null.
  *
- * - `history`：回看时视口顶部 `rows` 行的历史（主线程从屏幕模型取，颜色已按主题解析）。每格 3 个字
- *   `[前景 0xRRGGBB, 底色 0xRRGGBB, 样式位 | 宽度 << 8 | 字数 << 16]`，各格文字按码点依次拼在 `text` 里。
- *   屏幕行随之下移 `rows` 行；有历史时不画光标（与 CanvasRenderer 一致）。
- * - `selection`：选区（闭区间，起点在前）。`link`：悬停链接所在行与列段（闭区间）。
- * - `scrollbar`：竖条左边、轨道与滑块的纵向位置（CSS 像素，与指针层命中检测同一套几何）与不透明度。
- * - `preedit`：预编辑串按格排好的字素，每个 3 个字 `[列, 行, 宽度 | 输入法选中 << 8 | 字数 << 16]`。
- * - `scroll`（SIGO-192）：亚行滚动，视口在 `history` 之上再往上滚的 CSS 像素（不足一行）。大于 0 时 `history` 的第一行是
- *   视口第 0 行之上那一行（渲染器把它画在视口之上，格子与字形整体下移 `scroll`，滚动条不动）。可省略（等同 0）。
- * - `matches`（SIGO-192）：回看搜索的匹配，`spans` 每个 4 个字 `[起行, 起列, 止行, 止列]`（视口坐标，闭区间），`active`
- *   是当前项在其中的下标（-1 = 当前项不在视口里）。可省略（等同 null）。
- * - `selection.rectangle`（SIGO-192）：矩形选区（两端是左上与右下两角）。
- * - `prediction`（SIGO-191）：本地预测回显的字，每个 3 个字 `[列, 行, 宽度 | 字数 << 16]`（屏幕格坐标）与预测光标；
- *   渲染器按预测样式画（字 + 底部细线），光标改画在 `cursor`。回看中不推。可省略（等同 null）。
+ * - `history`: top `rows` lines of scrollback when scrolled back (fetched on the main thread from the screen model with
+ *   theme-resolved colors). Each cell is 3 words `[fg 0xRRGGBB, bg 0xRRGGBB, flags | width << 8 | codeUnits << 16]`,
+ *   with cell text concatenated in `text` by code units. Screen rows shift down by `rows` lines; the cursor is not
+ *   drawn when history is present (matching CanvasRenderer).
+ * - `selection`: selection range (closed interval, start first). `link`: hovered link row and column span (closed interval).
+ * - `scrollbar`: vertical bar left edge, track/thumb vertical positions (CSS pixels, sharing geometry with pointer hit-testing),
+ *   and opacity.
+ * - `preedit`: preedit graphemes laid out on the grid, 3 words each `[col, row, width | imeSelected << 8 | codeUnits << 16]`.
+ * - `scroll` (SIGO-192): sub-line scroll, CSS pixels scrolled further up above `history` (less than one row). When > 0, the
+ *   first row of `history` is the row above viewport row 0 (the renderer draws it above the viewport, shifting cells and
+ *   glyphs down by `scroll` while the scrollbar stays fixed). Optional (defaults to 0).
+ * - `matches` (SIGO-192): scrollback search matches; `spans` has 4 words each `[startRow, startCol, endRow, endCol]`
+ *   (viewport coordinates, closed interval), and `active` is the active match index (-1 = active match is outside viewport).
+ *   Optional (defaults to null).
+ * - `selection.rectangle` (SIGO-192): rectangular selection (endpoints are top-left and bottom-right corners).
+ * - `prediction` (SIGO-191): locally predicted echo text, 3 words each `[col, row, width | codeUnits << 16]` (screen cell
+ *   coordinates) plus predicted cursor; the renderer draws with prediction style (text + thin underline) and draws the
+ *   cursor at `cursor`. Not pushed while scrolled back. Optional (defaults to null).
  */
 export interface ExternalRendererOverlay {
   readonly history: {
@@ -138,8 +147,9 @@ export interface ExternalRendererOverlay {
 }
 
 /**
- * 本地预测回显（SIGO-191）：高延迟时按键先以预测样式画在光标处，等程序真正回显后撤下。坐标是屏幕格坐标（0 起，
- * 贴底时即视口坐标）；`cursor` 是光标该显示的位置（最后一个预测字之后），没有预测时整份为 null。
+ * Local prediction echo (SIGO-191): under high latency, typed keys are drawn at the cursor with prediction style and
+ * cleared once the program echoes them back. Coordinates are screen cell coordinates (0-based, matching viewport
+ * coordinates when pinned at bottom); `cursor` is where the cursor should appear (after the last predicted char), or null when idle.
  */
 export interface TerminalPrediction {
   readonly cells: readonly { readonly col: number; readonly row: number; readonly text: string }[];
@@ -147,13 +157,14 @@ export interface TerminalPrediction {
 }
 
 /**
- * 渲染器（Rust + wgpu 渲染器，在 Worker 里画，ADR-0018）：视图给它一个按网格尺寸铺好的容器，画布由它在
- * 容器里自己建（尺寸变化时可能换画布），视图不绘制，只在外观、尺寸、焦点变化时推一次外观。画面内容由持有方
- * 直接交给渲染器（与模型读同一块屏幕 SAB）。渲染器归调用方所有：视图销毁时不释放它。
+ * Renderer (Rust + wgpu renderer running in a Worker, ADR-0018): the view gives it a grid-sized container and it creates
+ * its own canvas inside (and may swap canvases on resize). The view does not draw; it only pushes look when appearance,
+ * size, or focus changes. Screen content is passed directly to the renderer by the owner (sharing the same screen SAB
+ * as the model). Owned by the caller: the view does not dispose it.
  */
 export interface ExternalTerminalRenderer {
   attach(container: HTMLElement): void;
   configure(look: ExternalRendererLook): void;
-  /** 交互图层变了（SIGO-185）：与画面内容走同一条通道，按发送顺序生效。 */
+  /** Interactive overlay changed (SIGO-185): shares the same channel as screen content and applies in send order. */
   overlay(state: ExternalRendererOverlay): void;
 }

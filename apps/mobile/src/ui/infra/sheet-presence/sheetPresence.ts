@@ -1,15 +1,16 @@
-// sheet 在场与遮挡的全局观察面——只汇总「有没有 sheet / 是否实际盖满页面 / 何时全部关闭」，
-// 不承载业务内容与状态。用自建外部 store 代替 zustand，避免为这一个信号增加依赖。
+// Global presence and occlusion surface for sheets -- summarizes only whether any sheet is open,
+// whether it actually covers the screen, and when all sheets close; holds no feature state.
+// Uses a custom external store instead of zustand to avoid adding a dependency for this single signal.
 import { useSyncExternalStore } from "react";
 
 export interface SheetPresence {
-  /** 已向原生发出呈现、尚未收到关闭完成（呈现中 / 在场 / 关闭中）。 */
+  /** Presentation has been sent to native and dismiss has not finished yet (presenting / open / dismissing). */
   readonly active: boolean;
-  /** sheet 顶边按实际位置盖满了背后页面（半高 sheet 为 false）。 */
+  /** Sheet top edge covers the underlying screen in its actual position (false for half-height sheets). */
   readonly covering: boolean;
-  /** 叠放父层的发布源 id；根层为 null。 */
+  /** Publisher id of the parent sheet in a stacked hierarchy; null at the root. */
   readonly parentId: string | null;
-  /** 让出呈现位：互不相关的新 sheet 要呈现时请本源关闭（结果按取消结算）。 */
+  /** Yield presentation slot: ask this publisher to dismiss when an unrelated sheet presents (resolves as cancelled). */
   readonly release?: () => void;
 }
 
@@ -41,7 +42,7 @@ export function withdrawSheetPresence(id: string): void {
   publish({ entries: rest });
 }
 
-/** 发布源上报：既不在场也不遮挡即撤销条目，否则发布。 */
+/** Report from publisher: withdraw entry if neither active nor covering, otherwise publish. */
 export function reportSheetPresence(id: string, presence: SheetPresence): void {
   if (!presence.active && !presence.covering) withdrawSheetPresence(id);
   else publishSheetPresence(id, presence);
@@ -62,7 +63,7 @@ const subscribe = (listener: Listener): (() => void) => {
 
 const getSnapshot = (): PresenceState => state;
 
-/** 命令式读「当前是否有 sheet 在场」。 */
+/** Imperatively read whether any sheet is currently open. */
 export function isSheetOpen(): boolean {
   return anyActive(state.entries);
 }
@@ -71,12 +72,12 @@ export function useIsSheetOpen(): boolean {
   return anyActive(useSyncExternalStore(subscribe, getSnapshot, getSnapshot).entries);
 }
 
-/** 背后页面是否被 sheet 整块盖住（与「开着」是两回事）。 */
+/** Whether the underlying screen is fully covered by a sheet (distinct from simply being open). */
 export function useIsSheetOccludingScreen(): boolean {
   return anyCovering(useSyncExternalStore(subscribe, getSnapshot, getSnapshot).entries);
 }
 
-/** 订阅「全部 sheet 关闭」：在场集合从非空变为空时回调。返回退订函数。 */
+/** Subscribe to "all sheets closed": fires when the active set transitions from non-empty to empty. Returns unsubscribe. */
 export function subscribeSheetIdle(listener: () => void): () => void {
   const transition: TransitionListener = (next, previous) => {
     if (!anyActive(next.entries) && anyActive(previous.entries)) listener();
@@ -87,7 +88,7 @@ export function subscribeSheetIdle(listener: () => void): () => void {
 
 const TEST_OCCLUDER_ID = "test-occluder";
 
-/** 测试直写遮挡态；生产里遮挡只由 sheet 实际位置驱动。 */
+/** Test-only direct write of occlusion state; in production occlusion is driven by actual sheet position. */
 export function setSheetOccludingScreen(occluding: boolean): void {
   if (occluding) {
     publishSheetPresence(TEST_OCCLUDER_ID, { active: false, covering: true, parentId: null });
@@ -113,10 +114,10 @@ function blockersOf(id: string, parentId: string | null, entries: PresenceState[
   );
 }
 
-/** 还在等呈现位的请求的撤销口（`dismissAllSheets` 用）。 */
+/** Revokers for requests still waiting on a presentation slot (used by `dismissAllSheets`). */
 const pendingSlotRevokers = new Set<() => void>();
 
-/** 整栈收起：请全部在场 sheet 关闭（结果按取消结算），等呈现位的请求立即撤销。 */
+/** Dismiss the entire stack: ask all active sheets to close (cancelled) and immediately revoke pending slot requests. */
 export function dismissAllSheets(): void {
   [...pendingSlotRevokers].forEach((revoke) => revoke());
   for (const entry of Object.values(state.entries)) {
@@ -125,14 +126,14 @@ export function dismissAllSheets(): void {
 }
 
 export interface PresentationSlot {
-  /** 其他无关 sheet 全部收到原生关闭完成后 resolve；`abort` 后永不 resolve。 */
+  /** Resolves once all unrelated sheets finish native dismissal; never resolves after `abort`. */
   readonly ready: Promise<void>;
   readonly abort: () => void;
 }
 
 /**
- * 申请呈现位：叠放父链上的 sheet 保留，其余在场 sheet 一律请其让出，
- * 等它们的原生关闭完成事件都到齐再放行。
+ * Acquire a presentation slot: keep sheets on the parent stack chain,
+ * ask all other active sheets to yield, and wait for their native didDismiss events.
  */
 export function acquirePresentationSlot(
   id: string,

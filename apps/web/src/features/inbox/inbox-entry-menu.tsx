@@ -10,10 +10,11 @@ import {
 import type { ComputerScope } from "../environment/environment-api.ts";
 import { markInbox } from "./inbox-api.ts";
 
-// 侧栏 Inbox 条目菜单（IOSQuickReply 画板的长按菜单在 Web / 桌面上的对应）：标记已读、1 小时后提醒、
-// 静音这个终端。标记存在环境上，结果经 Inbox 流回来，所有受信设备一致。
+// Sidebar Inbox entry menu (Web/desktop counterpart to the long-press menu on the IOSQuickReply board):
+// mark as read, remind in 1 hour, or mute this terminal. Marks are stored on the Environment and propagate via
+// the Inbox stream so all Trusted devices stay consistent.
 
-/** 记一次标记；失败时交给 `onError` 提示，不在本地先改样式。 */
+/** Applies an Inbox mark; delegates error reporting to `onError` without mutating local styles optimistically. */
 export function applyMark(
   client: ComputerScope,
   entry: InboxEntry,
@@ -62,7 +63,7 @@ export function InboxEntryMenu({
   );
 }
 
-/** 静音标记：标题后的小铃铛，读屏读「已静音」。 */
+/** Muted badge: small bell icon after the title, announced as "Muted" to screen readers. */
 export function MutedBadge() {
   return (
     <span className="flex flex-none items-center text-fg-subtle" title="Muted">

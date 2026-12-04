@@ -1,15 +1,15 @@
 type BareCore = { coreId: string };
 
-// 新建 Space 的目标 core（SIGO-195 review A2）：侧栏组头 `+`、⌘K 和工作树入口共用同一条规则。
-// 先看主区焦点终端所在的 core，再看侧栏选中的 Space，最后退回这台电脑的第一个 core。
-// 这样从机器终端页按组头不会落到本机 core，cwd 也不会退回主目录。
+// Target core for creating a new Space (SIGO-195 review A2): sidebar group header `+`, Cmd+K, and worktree entry share the same rule.
+// Check the focused terminal's core in the main area first, then the selected Space in the sidebar, and finally fall back to this Computer's first core.
+// This ensures clicking the group header from a Machine target terminal page does not fall back to the local core or home directory cwd.
 
 export interface SpaceTargetFocus {
   environmentId: string;
   coreId: string;
 }
 
-/** 焦点终端和选中 Space 只在这台电脑上时才参与；都不属于时用第一个 core。 */
+/** Focused terminal and selected Space only apply if they belong to this Computer; otherwise use the first core. */
 export function resolveSpaceCore({
   cores,
   focusedCoreId,
@@ -25,7 +25,7 @@ export function resolveSpaceCore({
   return cores[0]?.coreId;
 }
 
-/** 焦点和选中项都带环境；换到别的电脑时忽略。 */
+/** Both focus and selection carry an Environment; ignore when switched to another Computer. */
 export function spaceTargetCore({
   directory,
   focus,

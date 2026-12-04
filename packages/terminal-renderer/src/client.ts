@@ -1,11 +1,11 @@
-// 主线程一侧（React-free）：渲染宿主管一个渲染模块与它的消息；渲染模块跑在主线程里（ADR-0028：主线程提交，单画布
-// 与 DOM 同一帧上屏；解析仍在解析 worker）。
-// 主区全部窗格画在宿主开出的单画布上（surface.ts），每个窗格的渲染器满足 @sigo/terminal-view 的
-// `ExternalTerminalRenderer`（attach / configure / overlay / release），由使用方交给终端视图。窗格内容直接读解析
-// worker 的屏幕 SAB（ADR-0028）。
+// Main-thread side (React-free): the renderer host manages one renderer module and its messages; the module runs on the main thread (ADR-0028: main-thread submission so the single canvas
+// presents in the same frame as DOM; parsing remains in the parser worker).
+// All panes in the main area render onto the single canvas opened by the host (surface.ts); each pane's renderer satisfies @sigo/terminal-view's
+// `ExternalTerminalRenderer` (attach / configure / overlay / release) and is passed to the terminal view by the caller. Pane content reads directly from the parser
+// worker's screen SAB (ADR-0028).
 //
-// 本文件管渲染宿主；单画布与窗格见 surface.ts，DPR 跟踪见 dpr.ts，按元素读屏幕文字见 attached.ts，
-// 公开类型见 client-types.ts。
+// This file manages the renderer host; see surface.ts for the single canvas and panes, dpr.ts for DPR tracking, attached.ts for reading screen text by element,
+// and client-types.ts for public types.
 import type { PaneSink } from "./attached.ts";
 import type {
   RendererCore,
@@ -49,28 +49,28 @@ function defaultCore(): Promise<RendererCore> {
   return import("./worker-core.ts");
 }
 
-// 渲染模块是页面里的单例（主线程提交，ADR-0028）：各渲染宿主共用它的窗格表与画面表，所以窗格号、画面号在全页
-// 分配，事件按号分给登记它的宿主。
+// The renderer module is a page singleton (main-thread submission, ADR-0028): renderer hosts share its pane and surface tables, so pane and surface IDs
+// are allocated page-wide and events are routed to the host that registered each ID.
 let nextHost = 1;
 let nextPane = 1;
 let nextSurface = 1;
-/** 窗格号 → 收它事件的窗格。 */
+/** Pane ID -> pane receiving its events. */
 const paneSinks = new Map<number, PaneSink>();
-/** 画面号 → 收它 presented 的画面。 */
+/** Surface ID -> surface receiving its presented events. */
 const presentedListeners = new Map<
   number,
   (event: Extract<RendererEvent, { kind: "presented" }>) => void
 >();
-/** 宿主号 → 宿主收后端与「整个宿主不可用」的入口。 */
+/** Host ID -> entry point for backend settlement and whole-host unavailability events. */
 const hostRoutes = new Map<number, HostRoute>();
 
 interface HostRoute {
   settleBackend(backend: RendererBackend | undefined): void;
-  /** 发给这个宿主的全部窗格。 */
+  /** Broadcasts an event to all panes of this host. */
   broadcast(event: RendererEvent): void;
 }
 
-/** 渲染模块发来的事件（放在微任务里调，不在渲染模块的调用栈里重入）。 */
+/** Dispatches events from the renderer module (scheduled in a microtask to avoid re-entering the module's call stack). */
 function dispatch(data: unknown) {
   const parsed = rendererEventSchema.safeParse(data);
   if (!parsed.success) return;
@@ -110,17 +110,17 @@ export function createTerminalRendererHost(
   const id = nextHost;
   nextHost += 1;
   let core: RendererCore | undefined;
-  /** 渲染模块加载完之前的消息。 */
+  /** Messages queued before the renderer module finishes loading. */
   const queued: RendererRequest[] = [];
   let disposed = false;
-  /** 这个宿主开的窗格与画面（释放宿主时在渲染模块里一并关掉）。 */
+  /** Panes and surfaces opened by this host (closed together inside the renderer module when the host is disposed). */
   const sinks = new Map<number, PaneSink>();
   const surfaces = new Set<number>();
   let settleBackend: (backend: RendererBackend | undefined) => void = ignoreBackend;
   const backend = new Promise<RendererBackend | undefined>((resolve) => {
     settleBackend = resolve;
   });
-  /** 已经读过（或正在读）的本机字体族：同族只读一次，渲染模块里各窗格共用。 */
+  /** Local font families already read (or currently reading): read once per family and shared across all panes in the module. */
   const localFontFamilies = new Set<string>();
 
   const broadcast = (event: RendererEvent) => {
@@ -151,7 +151,7 @@ export function createTerminalRendererHost(
     },
   );
 
-  /** 读本机字体交给渲染模块（异步，同族只读一次）。 */
+  /** Reads local fonts and forwards them to the renderer module (async, once per family). */
   const loadLocalFonts = async (family: string) => {
     if (localFontFamilies.has(family)) return;
     localFontFamilies.add(family);
@@ -199,7 +199,7 @@ export function createTerminalRendererHost(
     },
     dispose() {
       if (disposed) return;
-      // 渲染模块全页共用：这个宿主还开着的窗格与画面在里面关掉，不留给别的宿主。
+      // The renderer module is shared page-wide: close any panes and surfaces still open on this host so none leak to other hosts.
       for (const pane of sinks.keys()) post({ kind: "close", pane });
       for (const surface of surfaces) post({ kind: "surfaceClose", surface });
       disposed = true;
@@ -215,5 +215,5 @@ export function createTerminalRendererHost(
   return host;
 }
 
-/** backend 兑现之前的占位（Promise 构造函数会同步换成真正的 resolve）。 */
+/** Placeholder before backend settles (the Promise constructor synchronously swaps this for the real resolve). */
 function ignoreBackend(_backend: RendererBackend | undefined) {}

@@ -50,7 +50,7 @@ const Slider = React.forwardRef<React.ElementRef<typeof SliderPrimitive.Root>, S
         )}
         {...props}
       >
-        {/* 轨道线只有 2px，用 Track 上的透明伪元素向下上各扩 7px 补命中区。 */}
+        {/* The track line is only 2px tall; expand the hit target 7px above and below using a transparent pseudo-element on Track. */}
         <SliderPrimitive.Track
           data-slot="slider-track"
           className={cn(

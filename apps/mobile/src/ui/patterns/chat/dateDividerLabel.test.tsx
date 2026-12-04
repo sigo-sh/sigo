@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { dateDividerLabel } from "./dateDividerLabel.ts";
 
-// 日期分隔按本机时区算「今天 / 昨天」与时间：用例的时刻都按本机时区造，CI（UTC）与本机（+08:00）结果一致。
+// Date dividers compute "Today / Yesterday" and time in the local timezone; fixture timestamps use local time so CI (UTC) and local (+08:00) match.
 const local = (year: number, month: number, day: number, hour: number, minute = 0) =>
   new Date(year, month - 1, day, hour, minute);
 const NOW = local(2026, 11, 24, 12).getTime();

@@ -3,13 +3,13 @@ import CryptoKit
 import SwiftUI
 import WidgetKit
 
-// Sigo 锁屏实时活动（画板 IOSLockScreen）：「Sigo · N 台电脑」、等你处理 / 进行中 / 今天完成三个计数，
-// 下面是最前一条等你处理的标题和问题。最前一条是密文，渲染时用主 App 写在 App Group 文件里的展示密钥解密
-//（Widget 读不到钥匙串，SIGO-73）；解不开就只显示计数。点开进 Inbox，不放按键。
-// 状态色用系统 orange / blue / green，即 design-tokens 的 status-attention / active / done 在 iOS 深色下的值。
+// Sigo Lock Screen Live Activity (board IOSLockScreen): "Sigo - N computers", three counts (Needs you / In progress / Done today),
+// followed by the title and prompt of the front item needing attention. The front item is encrypted and decrypted at render time
+// using the display key written by the main app to the App Group file (the Widget cannot read the Keychain, SIGO-73); if decryption fails, show only counts. Tapping opens Inbox; no action buttons.
+// Status colors use system orange / blue / green, matching design-tokens status-attention / active / done in iOS dark mode.
 
 private let appGroup = "group.sh.sigo.app"
-/// 与 modules/live-activity/ios/LiveActivityModule.swift 写的文件名一致。
+/// Matches the filename written by modules/live-activity/ios/LiveActivityModule.swift.
 private let keyFile = "live-activity-key.json"
 private let inboxURL = URL(string: "sigo://inbox")!
 
@@ -19,7 +19,7 @@ struct LiveActivityFront: Decodable {
 }
 
 enum FrontDecryption {
-  /// 用 App Group 文件里的展示密钥解开最前一条；文件缺失、安装号不符或密文被改动都返回 nil。
+  /// Decrypt the front item using the display key in the App Group file; returns nil if the file is missing, installation mismatches, or ciphertext was tampered with.
   static func open(_ sealed: String?, installation: String) -> LiveActivityFront? {
     guard let sealed,
       let combined = Data(base64Encoded: sealed),

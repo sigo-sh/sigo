@@ -16,7 +16,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { startCompanion, type Companion } from "../src/daemon.ts";
 
-// SIGO-257：验证 Companion 公开 HTTP 边界上的本机 core 真失联恢复、电源休眠/唤醒复核、身份核对与结构化诊断日志。
+// SIGO-257: Verify real local core disconnect recovery, sleep/wake re-verification, identity checks, and structured diagnostic logs across Companion's public HTTP boundary.
 
 let root: string;
 let companion: Companion | undefined;
@@ -206,17 +206,17 @@ test("POST /api/core/power 支持休眠暂停不计失败与唤醒立即复核�
   companion = started.companion;
   const api = await ownerApi(state, companion);
 
-  // 非法参数返回 400。
+  // Invalid parameters return 400.
   const invalid = await api(CORE_POWER_PATH, { event: "reboot", at: Date.now() });
   expect(invalid).toEqual({ status: 400, body: { error: "invalid_request" } });
 
-  // 建立连接。
+  // Establish connection.
   const first = await api("/api/terminals");
   expect(first.status).toBe(200);
   const initialGen = terminalDirectorySchema.parse(first.body).coreStatus?.generation ?? 0;
   expect(initialGen).toBeGreaterThanOrEqual(1);
 
-  // 上报 suspend 后即使冻住 core 超过多轮心跳，不判失联。
+  // After reporting suspend, do not mark core unreachable even if frozen across multiple heartbeat rounds.
   const suspended = await api(CORE_POWER_PATH, { event: "suspend", at: Date.now() });
   expect(suspended.status).toBe(200);
   expect(corePowerReplySchema.parse(suspended.body)).toEqual({ ok: true, state: "suspended" });
@@ -226,7 +226,7 @@ test("POST /api/core/power 支持休眠暂停不计失败与唤醒立即复核�
   const logWhileSuspended = coreLogSchema.parse((await api(CORE_LOG_PATH)).body);
   expect(logWhileSuspended.entries.some((entry) => entry.kind === "unreachable")).toBe(false);
 
-  // 唤醒前解冻：resume 立即主动复核，保持同一代次。
+  // Unfreeze before wake: resume proactively re-verifies immediately and preserves the same generation.
   core.setFrozen(false);
   const resumed = await api(CORE_POWER_PATH, { event: "resume", at: Date.now() });
   expect(resumed.status).toBe(200);
@@ -252,13 +252,13 @@ test("core 关闭与重启后自动恢复推进代次，连接日志结构化记
   const firstDir = terminalDirectorySchema.parse(first.body);
   const gen1 = firstDir.coreStatus?.generation ?? 0;
 
-  // 停止 core 模拟连接关闭。
+  // Stop core to simulate connection close.
   await core.stop();
   await new Promise((resolve) => setTimeout(resolve, 120));
   const lost = await api("/api/terminals");
   expect(lost).toEqual({ status: 503, body: { error: "core_unavailable" } });
 
-  // 重启同身份 core，自动退避重连恢复。
+  // Restart core with the same identity; automatically reconnect with backoff and recover.
   core.setTerminals([
     { address: "t1", name: "shell", state: "live" },
     { address: "t2", name: "restarted", state: "live" },

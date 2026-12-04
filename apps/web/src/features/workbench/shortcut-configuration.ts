@@ -54,7 +54,7 @@ export function createShortcutConfiguration(
   const apple = desktop ? browser.platform === "macos" : isAppleKeyboard(userAgent);
   const environment = {
     ...browser,
-    // 沿用桌面快捷键的平台识别；非桌面用户代理出现在测试和移动 Web。
+    // Reuse desktop shortcut platform detection; non-desktop user agents appear in tests and mobile Web.
     platform: desktop && browser.platform === "other" ? "linux" : browser.platform,
     host: desktop ? "desktop" : "web",
     apple,

@@ -66,7 +66,7 @@ function paletteUsesKey(event: KeyboardEvent): boolean {
     )
   )
     return true;
-  // cmdk 默认用这些 Ctrl 组合移动搜索结果。
+  // cmdk navigates search results with these Ctrl combinations by default.
   if (event.ctrlKey && /^[njpk]$/.test(event.key)) return true;
   if (!(event.ctrlKey || event.metaKey)) return /^\P{C}$/u.test(event.key);
   return !event.altKey && /^[acvxyz]$/i.test(event.key);
@@ -164,7 +164,7 @@ export function startDesktopShortcuts(
       const next = readState();
       if (published === next.generation) return;
       published = next.generation;
-      // 关闭或重新载入时，Host 会拒绝上一份文档发来的 IPC。
+      // Host rejects IPC from a previous document during close or reload.
       void host.sync(next).catch(() => undefined);
     });
   }
@@ -221,7 +221,7 @@ export function startDesktopShortcuts(
     void host.result({ ...command, outcome }).catch(() => undefined);
   });
 
-  // 终端视口的输入标记在 DOM 焦点事件后提交，尤其不能依赖缺失的布局事件来刷新菜单。
+  // Terminal viewport input markers commit after DOM focus events, so menu refresh cannot rely on missing layout events.
   const scopeChanges = new MutationObserver((records) => {
     const active = document.activeElement;
     if (active && records.some(({ target }) => target.contains(active))) publish();
@@ -256,7 +256,7 @@ export function startDesktopShortcuts(
         "toggle-sidebar",
       ]);
       if (sidebarChord && mapped === "b" && delivered) {
-        // 只用实际按键的证据改变确认。同一张候选表的定期读回不会改变判断。
+        // Only update confirmation from actual key press evidence. Periodic readbacks of the same candidate table do not change the verdict.
         const refuted = delivered === "b" ? undefined : layoutSignature;
         if (refuted !== refutedSidebarLayout) {
           refutedSidebarLayout = refuted;
@@ -286,7 +286,7 @@ export function startDesktopShortcuts(
             current.scope === "terminal" &&
             !!sidebarChord &&
             delivered !== undefined &&
-            // 候选键位与别的 Latin 字母冲突时，把实际的宿主组合留给系统。
+            // When the candidate key conflicts with another Latin letter, leave the actual host chord to the system.
             (delivered === "b" ||
               (mapped === "b" &&
                 /^\p{Letter}$/u.test(delivered) &&

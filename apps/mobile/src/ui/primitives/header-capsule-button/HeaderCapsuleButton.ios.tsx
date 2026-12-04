@@ -5,8 +5,8 @@ import {
   glassEffect,
   accessibilityLabel as swiftAccessibilityLabel,
 } from "@expo/ui/swift-ui/modifiers";
-// 导航栏标题胶囊（iOS 26+）：SwiftUI `Button`(plain) + 可交互 `glassEffect(.regular, capsule)`。
-// RN 内容经 `RNHostView` 托进 SwiftUI label；点按归 SwiftUI Button。
+// Navigation bar title capsule (iOS 26+): SwiftUI `Button` (plain) + interactive `glassEffect(.regular, capsule)`.
+// RN content is hosted in the SwiftUI label via `RNHostView`; presses are handled by the SwiftUI Button.
 import type { ReactNode } from "react";
 import { View } from "react-native";
 

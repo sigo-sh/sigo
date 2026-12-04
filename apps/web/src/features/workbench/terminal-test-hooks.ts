@@ -1,12 +1,12 @@
 import { readTerminalRendererText } from "@sigo/terminal-renderer/client";
 
-// 验收埋点 `window.sigoTerminalScreen.screenText`：读某块画布上渲染器为某个窗格画的文字（画面在渲染器里，验收
-// 没法再拦 fillText）。只在开发服务器与测试构建（`VITE_SIGO_TEST_HOOKS=1`，`pnpm build:test`）里有，正式构建
-// 里整段折叠掉，页面上的脚本读不到终端画面文字。
+// Acceptance hook `window.sigoTerminalScreen.screenText`: reads text drawn by the renderer for a Pane on a canvas
+// (rendering happens inside the renderer, so acceptance can no longer intercept fillText). Only present in dev server and test builds (`VITE_SIGO_TEST_HOOKS=1`, `pnpm build:test`);
+// folded out in production builds so page scripts cannot read terminal screen text.
 
 let exposed = false;
 
-/** 第一次挂终端时调；重复调不重复挂。 */
+/** Call on first terminal mount; subsequent calls are no-ops. */
 export function exposeTerminalScreenHooks(): void {
   if (exposed) return;
   exposed = true;
@@ -18,8 +18,9 @@ export function exposeTerminalScreenHooks(): void {
 }
 
 /**
- * 验收埋点 `window.sigoPanelCommits`：每个标签面板（`空间:标签`）重渲染提交的次数（SIGO-298）。常挂的标签面板
- * 按 memo 跳过，点击切换时只有换进换出前台的标签计数增加。只在开发服务器与测试构建里有。
+ * Acceptance hook `window.sigoPanelCommits`: re-render commit count per Tab panel (`space:tab`, SIGO-298).
+ * Mounted Tab panels are skipped via memo; switching tabs only increments counts for the outgoing and incoming Tabs.
+ * Present only in dev server and test builds.
  */
 const panelCommits = new Map<string, number>();
 

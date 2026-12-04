@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 
-// 本地终端引擎：Node 加载同一份 wasm，测解析、打包读屏、历史、搜索、事件、worker 池与性能门槛。
+// Local terminal engine: Node loads the same wasm to test parsing, packed screen reads, scrollback, search, events, worker pool, and perf thresholds.
 export default defineConfig({
   test: {
     name: "terminal-vt",

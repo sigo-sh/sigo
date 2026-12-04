@@ -2,7 +2,7 @@ import { format, setMonth, type Locale } from "date-fns";
 import type { KeyboardEvent } from "react";
 import type { DateRange, Matcher } from "react-day-picker";
 
-/** 快捷范围项；公开入口原样导出这个类型。 */
+/** Shortcut range item; re-exported as-is from the public entrypoint. */
 export interface ShortcutItem {
   label: string;
   value: DateRange;

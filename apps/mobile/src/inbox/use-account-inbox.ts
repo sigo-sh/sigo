@@ -11,7 +11,7 @@ import {
   type ComputerInbox,
 } from "./account-inbox-feed.ts";
 
-/** 对账要看的全部输入：哪些电脑已连上，以及它们各自还有哪些等你处理的请求。 */
+/** Inputs for notification reconciliation: which computers are connected and which Needs you requests each still holds. */
 function pendingRequestsKey(inboxes: readonly ComputerInbox[]) {
   return JSON.stringify(
     inboxes
@@ -31,9 +31,9 @@ function refusalOf(error: unknown): string | undefined {
 }
 
 /**
- * 账号下每台电脑各一条 Inbox 流（经中继），在手机上合并。`computers` 来自「我的电脑」查询：
- * 电脑上线即订阅，离线停掉但保留最后的条目；App 在后台时（`active` 为 false）全部停掉。
- * 换服务时上层按服务重新挂载，这里不跟随 `service` 变化。
+ * One Inbox stream per computer under the account (via Relay), merged on mobile. `computers` comes from the "My computers" query:
+ * subscribes when online, stops when offline while keeping last entries, and pauses all streams when `active` is false (backgrounded).
+ * Remounted per service by the caller rather than reacting to `service` changes here.
  */
 export function useAccountInbox(
   service: URL,
@@ -53,13 +53,13 @@ export function useAccountInbox(
     feed.resume();
     return () => feed.suspend();
   }, [feed, active]);
-  // React Query 的结构共享让内容不变的刷新保持同一个数组，只有电脑列表真的变了才重新对齐。
+  // React Query's structural sharing preserves array identity across unchanged refetches, so sync runs only when the computer list actually changes.
   useEffect(() => {
     if (computers) feed.sync(computers);
   }, [feed, computers]);
   const inboxes = useSyncExternalStore(feed.subscribe, feed.snapshot);
-  // 打开 App 时把已显示的通知和 Inbox 对一遍：连上的电脑里已经没有的请求，从通知中心清掉。
-  // 只在连上的电脑或它们的等你处理请求变化时重跑，避免每帧都去解密。
+  // Reconcile presented notifications against Inbox on app open: clear requests from Notification Center if the connected computer no longer has them.
+  // Re-run only when connected computers or their Needs you requests change, avoiding per-frame decryption.
   const reconcileKey = active ? pendingRequestsKey(inboxes) : undefined;
   useEffect(() => {
     if (reconcileKey === undefined) return;

@@ -1,4 +1,4 @@
-// Gallery：组合件——表单字段、菜单、sheet 内容、页头与导航。
+// Gallery: composite patterns -- form fields, menus, sheet content, headers, and navigation.
 import { useState } from "react";
 import { Text, View } from "react-native";
 

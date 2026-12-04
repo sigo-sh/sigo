@@ -1,15 +1,15 @@
 import type { Preedit } from "./backend.ts";
 import { graphemeCells } from "./cell-width.ts";
 
-// 预编辑串的格子布局：从光标格起逐字素排（宽字符 2 格），超出行尾折到下一行行首。
-// DOM 覆盖层（现有渲染器）与外部渲染器的图层（SIGO-185）共用这一套规则。
+// Cell layout for preedit strings: place each grapheme starting at the cursor cell (wide chars take 2 cells), wrapping to column 0 of the next line at end-of-line.
+// Shared by both the DOM overlay (current renderer) and the external renderer layer (SIGO-185).
 
 export interface PreeditCellLayout {
   readonly text: string;
   readonly col: number;
   readonly row: number;
   readonly width: 1 | 2;
-  /** 输入法选中的分节（反色显示）。 */
+  /** Segment selected by the IME (rendered inverted). */
   readonly selected: boolean;
 }
 

@@ -34,15 +34,15 @@ import { useComputerClient } from "./workbench-context.ts";
 import type { PanePosition } from "./workspace-position.ts";
 import { worktreeNameAt } from "./worktree-rows.ts";
 
-// 一个标签的窗格区（单画布舞台上的一棵布局树）。全部 Space 的全部标签常挂（ADR-0028），点击切换时只有换进、换出
-// 前台的两个标签要重渲染（SIGO-298）：这里的 props 只放这个标签自己的值（后台标签的焦点、放大、调整都是常量），
-// 回调经稳定的 `PaneActions` 走，组件用 `memo` 包住——63 个常挂终端规模下，整树重渲染一次 12–21 ms（生产构建，
-// 日常 core 实测 `.scratch/sigo-282/real-core-bench`），React Compiler 只记忆组件内部，挡不住父组件对每个标签重建元素。
+// Pane region of a Tab (one layout tree on the single-canvas stage). All Tabs of all Spaces stay mounted (ADR-0028), so switching only re-renders
+// the outgoing and incoming foreground Tabs (SIGO-298): props here carry only this Tab's own values (focus, zoom, resize are constants for background Tabs),
+// callbacks route through a stable `PaneActions` instance, and the component is wrapped in `memo` -- at 63 mounted terminals, a full-tree re-render takes 12-21 ms (production build,
+// measured on daily core in `.scratch/sigo-282/real-core-bench`); React Compiler memoizes inside the component only and cannot prevent the parent from recreating elements for every Tab.
 
 type Terminal = TerminalDirectory["cores"][number]["terminals"][number];
 type Machine = NonNullable<TerminalDirectory["cores"][number]["machine"]>;
 
-/** 窗格对工作区的操作：工作区每次提交后换上最新实现，引用本身不变（标签面板的 memo 才不会因回调失效）。 */
+/** Pane operations on the workbench: the workbench swaps in the latest implementation on each commit while keeping the reference stable (so Tab panel memoization is not invalidated by callbacks). */
 export interface PaneActionHandlers {
   focus(paneId: string): void;
   toggleZoom(paneId: string): void;
@@ -50,7 +50,7 @@ export interface PaneActionHandlers {
   end(paneId: string): void;
   viewers(paneId: string, viewers: readonly ControlHolder[]): void;
   startResize(root: LayoutNode, paneId: string): void;
-  /** 键盘调整分隔线（返回是否开始了调整）。 */
+  /** Adjust divider via keyboard (returns whether adjustment started). */
   adjust(target: DividerTarget, element: HTMLElement): boolean;
   resizeSplit(spaceId: string, tabId: string, change: SplitResize): void;
   refreshTerminals(): void;
@@ -73,7 +73,7 @@ const IDLE: PaneActionHandlers = {
 export class PaneActions implements PaneActionHandlers {
   #handlers = IDLE;
 
-  /** 工作区每次提交时调（插入阶段）：之后的事件与子组件 effect 用这次渲染的实现。 */
+  /** Called by the workbench on each commit (insertion phase) so subsequent events and child effects use this render's implementation. */
   update(handlers: PaneActionHandlers): void {
     this.#handlers = handlers;
   }
@@ -92,7 +92,7 @@ export class PaneActions implements PaneActionHandlers {
   refreshLayout = () => this.#handlers.refreshLayout();
 }
 
-/** agent 终端的「对话」置灰原因：对话记录读取（ADR-0012 数据层）还没接上。 */
+/** Disabled reason for the agent terminal's Chat view: conversation log reading (ADR-0012 data layer) is not wired yet. */
 const CHAT_NOT_CONNECTED_REASON = "Chat history is not available for this agent yet";
 
 export interface TabPanelProps {
@@ -100,31 +100,31 @@ export interface TabPanelProps {
   coreId: string;
   spaceId: string;
   tab: { id: string; root: LayoutNode };
-  /** 单画布舞台（SIGO-286）：这棵树的卡片位置由布局引擎给。 */
+  /** Single-canvas stage (SIGO-286): card positions for this tree are supplied by the layout engine. */
   stage: CanvasStage | undefined;
   layoutVersion: number | undefined;
-  /** 标签在前台。 */
+  /** Whether this Tab is in the foreground. */
   visible: boolean;
-  /** 前台且页面可见、core 连着：窗格可以获得注意（接管）。后台标签恒为 false。 */
+  /** Foreground, page visible, and core connected: Panes can gain attention (take control). Always false for background Tabs. */
   live: boolean;
-  /** 前台标签的焦点窗格；后台标签为 undefined。 */
+  /** Focused Pane of the foreground Tab; undefined for background Tabs. */
   focused: string | undefined;
-  /** 前台标签里放大的窗格。 */
+  /** Zoomed Pane in the foreground Tab. */
   expanded: string | undefined;
-  /** 前台标签且能放大。 */
+  /** Foreground Tab and zoomable. */
   canZoom: boolean;
-  /** 前台标签且能调整分隔线。 */
+  /** Foreground Tab and divider-adjustable. */
   adjustable: boolean;
   splitPreview: SplitPreview | undefined;
-  /** 布局不能编辑（保存中、读不到）。 */
+  /** Layout cannot be edited (saving or unreadable). */
   disabled: boolean;
   terminals: readonly Terminal[];
   repository: RepositoryProjection | undefined;
-  /** 本机 core 断开后恢复的次数：换 key 重新挂载窗格。 */
+  /** Number of recoveries after local core disconnects: rotate key to remount Panes. */
   recoveries: number;
-  /** 这个 core 是 `hc machine` 目标时的目标状态：单目标掉线只暂停这些窗格（SIGO-259）。 */
+  /** Target state when this core is an `hc machine` target: single-target disconnects only pause these Panes (SIGO-259). */
   machine: Machine | undefined;
-  /** 该机器目标断开后恢复的次数：只换这些窗格的 key 重新附着。 */
+  /** Number of recoveries after this machine target disconnects: rotate key on only these Panes to reattach. */
   machineRecoveries: number;
   actions: PaneActions;
 }
@@ -153,7 +153,7 @@ export const WorkspaceTabPanel = memo(function WorkspaceTabPanel({
 }: TabPanelProps) {
   const host = useRef<HTMLDivElement>(null);
   const { root } = tab;
-  // 单画布：标签树、放大窗格与可见性交给布局引擎，在 React 提交 DOM 的同一个任务里重排卡片与画布。
+  // Single-canvas: hand the Tab tree, zoomed Pane, and visibility to the layout engine so cards and canvas reflow in the same task as React DOM commit.
   const key = tabKey(spaceId, tab.id);
   useLayoutEffect(() => {
     countPanelCommit(`${spaceId}:${tab.id}`);
@@ -193,7 +193,7 @@ export const WorkspaceTabPanel = memo(function WorkspaceTabPanel({
           const viewportKey = `sigo:viewport:${JSON.stringify([environmentId, coreId, tab.id, node.id, address])}`;
           return (
             <WorkspacePane
-              // 本机 core 或该机器目标断开后恢复：换 key 重新挂载，窗格重新连上终端流。
+              // Local core or this machine target recovered after disconnect: rotate key to remount and reconnect the Pane to the terminal stream.
               key={`${viewportKey}:${recoveries}:${machineRecoveries}`}
               viewportKey={viewportKey}
               node={node}
@@ -256,9 +256,9 @@ function WorkspacePane({
   node: LayoutNode;
   reference: { environmentId: string; coreId: string; address: string };
   entry: Terminal | undefined;
-  /** 仅当窗格属于 `hc machine` 目标时传入，用于单目标断线隔离与独立恢复重附着。 */
+  /** Passed only when the Pane belongs to an `hc machine` target, for single-target disconnect isolation and independent recovery reattach. */
   machineTarget: { machine: Machine; recoveries: number } | undefined;
-  /** 当前 Space 所在仓库的投影；副标题的 worktree 和后续 F5 数据从这里取。 */
+  /** Projection of the current Space's repository; supplies Worktree for the subtitle and upcoming F5 data. */
   repository: RepositoryProjection | undefined;
   focused: boolean;
   visible: boolean;
@@ -270,17 +270,17 @@ function WorkspacePane({
   onToggleExpand: () => void;
   closeDisabled: boolean;
   onClose: () => void;
-  /** 结束终端（不只是关窗格）。 */
+  /** End the terminal (not just close the Pane). */
   onEnd: () => void;
   refreshTerminals: () => void;
-  /** 重新运行后环境已把窗格改放新终端，立刻重读布局。 */
+  /** After rerun, Environment has replaced the Pane with a new terminal; re-read layout immediately. */
   refreshLayout: () => void;
   onViewers: (viewers: readonly ControlHolder[]) => void;
 }) {
   const { address } = reference;
   const live = entry?.state === "live" && !!address;
   const font = usePaneFontSize(`${viewportKey}:font`, live && visible && focused);
-  // 进程已退出（DeskStatePanes）：保留画面，底部给退出码、「重新运行」和「关闭窗格」。
+  // Process has exited (DeskStatePanes): keep the screen and show exit code, Rerun, and Close pane in the footer.
   const exited = entry?.state === "finished" && !!address;
   const coreLink = useCoreLink();
   const now = useNow();
@@ -301,15 +301,15 @@ function WorkspacePane({
   const client = useComputerClient(reference.environmentId);
   const rerun = useMutation({
     mutationFn: () => rerunTerminal(client, reference),
-    // 新终端由环境写进布局：重读布局后窗格换成新终端（换 key 重新挂载），目录也跟着刷新。
+    // New terminal is written into layout by Environment: re-reading layout swaps the Pane to the new terminal (remounted via key), and refreshes the directory too.
     onSuccess: () => {
       refreshLayout();
       refreshTerminals();
     },
   });
-  // Inbox 条目：标题栏的状态图标、agent 名和等你回复条都从这里取；只订阅这个终端的那一份。
+  // Inbox entry: titlebar status icon, agent name, and Needs-you bar come from here; subscribes only to this terminal.
   const { entry: reported, attention } = usePaneInbox(reference);
-  // 已上报的终端用 Inbox 里的前台 cwd（跟着 cd 变）；普通终端退回目录里的 cwd。
+  // Reported terminals use the foreground cwd from Inbox (tracks cd); regular terminals fall back to cwd from the directory.
   const worktree = worktreeNameAt(repository, reported?.cwd ?? entry?.cwd);
   const title = node.title || reported?.title || entry?.name || entry?.title || address || "Pane";
   const menu: PaneMenuProps = {
@@ -322,7 +322,7 @@ function WorkspacePane({
       close: { disabled: closeDisabled, onClose },
       end: { disabled: closeDisabled || !address, onEnd },
     }),
-    // 对话视图的数据层（ADR-0012）还没接上：菜单里「对话」置灰写原因，不隐藏。
+    // Chat view data layer (ADR-0012) is not wired yet: keep Chat disabled in the menu with a reason instead of hiding it.
     ...(live && {
       view: {
         current: "terminal",
@@ -334,14 +334,14 @@ function WorkspacePane({
       },
     }),
   };
-  // 头部只有一行（对齐 Herdr App）：状态图标、标题、副标题、控制提示，最右是窗格菜单；`终端 | 对话` 在菜单里。
+  // Single-row header (aligned with Herdr App): status icon, title, subtitle, control hint, and Pane menu on the far right; Terminal | Chat sits inside the menu.
   function frame(chrome: TerminalChrome | undefined, content: ReactNode) {
     const offline = !exited && lost && Boolean(chrome?.footer);
     return (
       <PaneContextMenu {...menu}>
         <PaneCard
           className="layout-pane"
-          // 底部状态条的种类：舞台给从没显示过的后台窗格借同外观的留边，预定尺寸才对（SIGO-296）。
+          // Footer bar kind: stage borrows chrome insets from a matching appearance for never-shown background Panes so reserved sizes stay accurate (SIGO-296).
           data-pane-chrome={
             exited ? "exit" : chrome?.footer ? "footer" : attention ? "attention" : ""
           }
@@ -356,7 +356,7 @@ function WorkspacePane({
                   .join(" · ")
           }
           offline={offline}
-          // 窗格菜单收起时 Radix 把焦点还给 `⋯`；那不算用户聚焦这个窗格，否则刚点了别的窗格会被拉回来。
+          // When the Pane menu closes, Radix returns focus to the trigger button; that is not the user focusing this Pane and would otherwise pull focus back after clicking another Pane.
           onFocusCapture={(event) => {
             if (!isPaneMenuTrigger(event.target)) onFocus();
           }}
@@ -421,12 +421,12 @@ function isPaneMenuTrigger(target: EventTarget) {
   return target instanceof Element && target.closest("[data-pane-menu]") !== null;
 }
 
-/** 卡片间距档（决策 0022）：超过 4 个窗格收紧间距保列数；一个窗格也是卡片。 */
+/** Card spacing tier (decision 0022): tighten gaps above 4 Panes to preserve column count; a single Pane is still a card. */
 function paneDensity(count: number): "cards" | "dense" {
   return count > 4 ? "dense" : "cards";
 }
 
-/** 布局树里所有窗格的 id（深度优先）。 */
+/** All Pane ids in the layout tree (depth-first). */
 export function paneIds(node: LayoutNode): string[] {
   if (node.type === "row" || node.type === "column") return (node.children ?? []).flatMap(paneIds);
   return [node.id];

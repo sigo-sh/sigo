@@ -28,9 +28,9 @@ import { ViewRenderer } from "./view-renderer.ts";
 import { ScrollPosition } from "./view-scroll.ts";
 import { ViewSearch } from "./view-search.ts";
 
-// 终端视图（ADR-0013 / ADR-0018）：终端状态读宿主给的屏幕模型（ADR-0028），画面交给 Worker 里的 Rust 渲染器；视图只管
-// 输入、指针、读屏三层，把外观与交互图层推给渲染器（SIGO-187 起没有本地 VT 解析与主线程画布）。
-// 职责见 view-input / view-scroll / view-search / view-look / view-renderer / view-layers / view-gestures / view-loop。
+// Terminal view (ADR-0013 / ADR-0018): reads terminal state from the host-provided screen model (ADR-0028) and delegates drawing to the Rust renderer in a Worker;
+// the view manages only input, pointer, and screen-reader layers, pushing appearance and interaction overlays to the renderer (no local VT parser or main-thread canvas since SIGO-187).
+// Responsibilities live in view-input / view-scroll / view-search / view-look / view-renderer / view-layers / view-gestures / view-loop.
 
 export function mountTerminalView(host: HTMLElement, options: TerminalViewOptions): TerminalView {
   return new View(host, options, createTextareaBackend);
@@ -39,16 +39,16 @@ export function mountTerminalView(host: HTMLElement, options: TerminalViewOption
 class View implements TerminalView {
   readonly #events = new Emitter<TerminalViewEvents>();
   readonly #root: HTMLDivElement;
-  /** 交给渲染器的容器（画布由渲染器在里面建、换）。指针层按它换算坐标。 */
+  /** Container handed to the renderer (renderer creates/swaps canvases inside it). Pointer layer maps coordinates against it. */
   readonly #screen: HTMLDivElement;
   readonly #input: ViewInput;
   readonly #pointer: PointerController;
-  /** 宿主提供统一的原生滚动区域（SIGO-195）：关掉引擎自己的历史滚轮与滚动条。 */
+  /** Host provides a unified native scroll area (SIGO-195): disable the engine's own history wheel and scrollbar. */
   readonly #externalScroll: boolean;
-  /** 上一次看到的滚动范围和不可回看原因，仅在变化时通知宿主。 */
+  /** Last observed scrollback range and block reason, notifying host only when changed. */
   #lastScrollback = 0;
   #lastHistoryScrollBlock: TerminalHistoryScrollBlock | undefined;
-  /** 屏幕模型（本地呈现路径读屏幕 SAB）。 */
+  /** Screen model (local presentation path reads from the screen SAB). */
   readonly #terminal: ExternalTerminalModel;
   readonly #renderer: ViewRenderer;
   readonly #look: ViewAppearance;
@@ -61,7 +61,7 @@ class View implements TerminalView {
   readonly #layers: ViewLayers;
   readonly #loop: ViewLoop;
   #disposed = false;
-  /** 读屏层（SIGO-188）：可见行的隐藏 DOM 镜像与新输出播报，节流更新，不进绘制。 */
+  /** Screen-reader layer (SIGO-188): hidden DOM mirror of visible lines and throttled output announcements, excluded from drawing. */
   readonly #reader: ScreenReaderLayer;
 
   constructor(host: HTMLElement, options: TerminalViewOptions, createInput: CreateInputBackend) {
@@ -243,7 +243,7 @@ class View implements TerminalView {
       this.#scroll.stop();
       this.#scroll.setOffset(0);
     }
-    // 回看时按新增历史行数跟进。模式变化时，外部视口即使已经贴底也要更新滚动范围。
+    // Follow newly added history lines when scrolled back. When mode changes, update the external viewport's scroll range even if already at the bottom.
     this.#scroll.followScrollback(scrollback);
     if (scrollback !== this.#lastScrollback || block !== this.#lastHistoryScrollBlock) {
       this.#lastScrollback = scrollback;
@@ -253,7 +253,7 @@ class View implements TerminalView {
     if (search && this.#search.active) this.#search.scheduleRefresh();
     this.#reader.invalidate(frame);
     if (this.#loop.visible) {
-      // 渲染器读同一块屏幕 SAB 自己画：输入框与图层当场跟上（与帧同一任务发出），不等下一帧。
+      // Renderer draws on its own from the same screen SAB: update input box and layers immediately (same task as frame) instead of waiting for next frame.
       const layers = this.#layerFrame();
       this.#placeCaret();
       this.#layers.publish(layers, frame === "snapshot");
@@ -361,14 +361,14 @@ class View implements TerminalView {
 
   setSurface(color: string): void {
     this.#assertOpen();
-    // 只换渲染器的默认底色：空格子和没有显式底的格子跟着变，画面内容不动。
+    // Change only the renderer default background color: empty cells and cells without an explicit background follow it while screen content stays intact.
     if (this.#look.setSurface(color)) this.#syncRenderer();
   }
 
   setPrediction(prediction: TerminalPrediction | null): void {
     this.#assertOpen();
     this.#layers.setPrediction(prediction);
-    // 与新帧同一任务推出：确认回显的那一帧里预测同时撤下，不闪。
+    // Push in the same task as the new frame so prediction retracts on the confirmed-echo frame without flicker.
     if (this.#loop.visible) this.#layers.publish(this.#layerFrame());
   }
 
@@ -450,12 +450,12 @@ class View implements TerminalView {
     return this.#disposed || this.historyScrollBlocked ? 0 : this.#terminal.getScrollbackLength();
   }
 
-  /** 把外观推给渲染器，并按格子度量铺好容器的 CSS 尺寸。 */
+  /** Push appearance to the renderer and size container CSS dimensions to cell metrics. */
   #syncRenderer() {
     this.#look.configure(this.#cols, this.#rows, this.#input.focused);
   }
 
-  /** 一帧的图层状态。 */
+  /** Layer state for one frame. */
   #layerFrame(): LayerFrame {
     const { selection, link } = this.#pointer.layers();
     return {
@@ -472,7 +472,7 @@ class View implements TerminalView {
     };
   }
 
-  /** 每帧：画面由渲染器在 Worker 里画；主线程只让输入框跟住光标，并把交互图层推过去（光标闪烁也归渲染器）。 */
+  /** Per frame: renderer draws screen content in Worker; main thread only tracks cursor with the input box and pushes interaction layers (cursor blink is also owned by renderer). */
   #draw() {
     if (this.#disposed) return;
     this.#layers.nextScrollbarOpacity(this.#pointer.scrollbarFrame().opacity);
@@ -481,7 +481,7 @@ class View implements TerminalView {
     this.#layers.publish(frame);
   }
 
-  /** 输入框跟随真实光标（程序隐藏光标时也一样）；预编辑串由渲染器画在光标格（图层）。 */
+  /** Keep input box aligned with the real cursor (even when cursor is hidden by the program); renderer draws preedit at cursor cell (overlay). */
   #placeCaret() {
     this.#input.followCursor(
       this.#terminal.getCursor(),

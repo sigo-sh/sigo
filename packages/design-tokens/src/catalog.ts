@@ -1,6 +1,6 @@
 /**
- * 语义 token 总目录：语义色（`COLOR_TOKENS`）与阴影（`ELEVATION`，CSS 名 `elevation-<name>`）。
- * `tokens:check` 的各项检查、token 参考 Markdown 与 DTCG JSON 都从这里枚举。
+ * Master semantic token catalog: semantic colors (`COLOR_TOKENS`) and shadows (`ELEVATION`, CSS name `elevation-<name>`).
+ * `tokens:check` checks, the token reference Markdown, and the DTCG JSON all enumerate from here.
  */
 import type { ModeValues } from "./modes.ts";
 import { ELEVATION, ELEVATION_USAGE, elevationTokenName } from "./rules.ts";
@@ -9,18 +9,18 @@ import { COLOR_TOKENS, type ColorToken } from "./semantic.ts";
 export type TokenKind = "color" | "shadow";
 
 export interface TokenEntry {
-  /** CSS 变量名（不含 `--`）：`fg-muted`、`elevation-lift`。 */
+  /** CSS variable name (without `--`): `fg-muted`, `elevation-lift`. */
   readonly name: string;
   readonly kind: TokenKind;
   readonly usage: string;
-  /** 什么时候不用（英文，与 usage 同语）。 */
+  /** When not to use (English, same language as usage). */
   readonly avoid: string;
   readonly values: ModeValues;
 }
 
 /**
- * 壳、组件库、画板都没引用、但暂不删除的 token，键为 CSS 名，值写保留原因。
- * 悬空检查放行这里的 token；一旦有了引用，这条原因过期，检查要求删掉它。
+ * Tokens not referenced by shells, UI component libraries, or boards, kept intentionally for now; key is CSS name, value explains why it is retained.
+ * The dangling-token check allows tokens listed here; once referenced, the reason is stale and the check requires removing it.
  */
 export const RETAINED_TOKENS: Readonly<Record<string, string>> = {
   "status-active-dim":
@@ -35,8 +35,8 @@ export const RETAINED_TOKENS: Readonly<Record<string, string>> = {
 };
 
 /**
- * Web 上已废弃的 token（基础规范标「废弃」）：值留给 mobile 和存量代码，web / desktop 壳新代码改用 `replacement`。
- * `tokens:check` 按 `docs/design/deprecated-token-references.baseline.json` 只许存量变少。
+ * Tokens deprecated on Web (marked deprecated in foundations): values remain for mobile and legacy code, while new web / desktop shell code should use `replacement`.
+ * `tokens:check` enforces via `docs/design/deprecated-token-references.baseline.json` that legacy counts can only decrease.
  */
 export const DEPRECATED_WEB_TOKENS: Readonly<
   Record<string, { readonly replacement: string; readonly reason: string }>
@@ -61,7 +61,7 @@ const ELEVATION_AVOID: Readonly<Record<keyof typeof ELEVATION, string>> = {
   floating: "Not for in-flow cards or sheets; only for glass floating over content.",
 };
 
-/** 按类前缀给出默认的「何时不用」；容易混用的 token 在 `ColorToken.avoid` 写明。 */
+/** Default "when not to use" note by category prefix; easily confused tokens specify `ColorToken.avoid`. */
 function defaultAvoid(name: string): string {
   const onFill = /^fg-on-(.+)$/.exec(name);
   if (onFill) return `Not on any fill other than ${onFill[1]}.`;
@@ -87,7 +87,7 @@ function colorEntry(name: string, token: ColorToken): TokenEntry {
   };
 }
 
-/** 按声明顺序：语义色在前，阴影在后。 */
+/** In declaration order: semantic colors first, shadows second. */
 export function tokenCatalog(
   colors: Readonly<Record<string, ColorToken>> = COLOR_TOKENS,
 ): readonly TokenEntry[] {

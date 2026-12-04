@@ -8,19 +8,19 @@ import { captureScreen, layoutRpc } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
 
-// G6b（SIGO-108）：本机 core 断开时，横幅压在调暗的最后一帧上（DeskStateCoreLost），按指数退避自动重连，
-// 「查看连接日志」打开日志；core 恢复后横幅消失、窗格重新连上终端流。首次启动显示引导（DeskCoreMissing），
-// 走完后再启动直接进工作台。core 是隔离的（临时 HOME/XDG、显式 socket），用例结束时停掉。
+// G6b (SIGO-108): When the local core disconnects, a banner overlays the dimmed last frame (DeskStateCoreLost), reconnects with exponential backoff,
+// "View connection log" opens the log, and once core recovers the banner disappears and panes reattach to the terminal stream. First launch shows onboarding (DeskCoreMissing),
+// and subsequent launches open the workbench directly. The core is isolated (temporary HOME/XDG, explicit socket) and stopped when the test finishes.
 
 const hc = process.env.SIGO_TEST_HC;
-// 账号服务不在本用例范围：给一个连不上的地址，桌面只在本机用。
+// Account service is out of scope here: pass an unreachable origin so desktop runs locally only.
 const noService = new URL("http://127.0.0.1:9");
 
 let root: string | undefined;
 let app: ElectronApplication | undefined;
 let coreRunning = false;
 
-/** 隔离 core：socket 放在桌面本机扫描的 `$XDG_RUNTIME_DIR/herdr-core` 下。 */
+/** Isolated core: place the socket under `$XDG_RUNTIME_DIR/herdr-core` scanned locally by desktop. */
 function isolatedCore(directory: string) {
   const socket = join(directory, "herdr-core", "default.sock");
   const home = join(directory, "core-home");
@@ -52,7 +52,7 @@ function isolatedCore(directory: string) {
       run("server", "stop");
       coreRunning = false;
     },
-    /** 冻住 core 进程（SIGSTOP）：socket 还在、终端程序还活着，但 core 不再响应，读目录 3 秒超时。 */
+    /** Freeze the core process (SIGSTOP): socket and terminal process stay alive, but core stops responding and directory reads time out after 3s. */
     freeze() {
       pid = (JSON.parse(run("server", "status", "--json")) as { pid: number }).pid;
       process.kill(pid, "SIGSTOP");
@@ -62,7 +62,7 @@ function isolatedCore(directory: string) {
       if (pid) process.kill(pid, "SIGCONT");
       frozen = false;
     },
-    /** 起一个先打印固定文字、再把输入原样回显的终端，返回地址。 */
+    /** Start a terminal that prints fixed text then echoes input verbatim; return its address. */
     terminal(name: string, text: string) {
       const reply = run(
         "run",
@@ -81,7 +81,7 @@ function isolatedCore(directory: string) {
   };
 }
 
-/** 布局里放一个 Space、一个窗格显示给定终端。 */
+/** Put one Space and one pane showing the given terminal into the layout. */
 async function writeLayout(socket: string, address: string) {
   const { version } = (await layoutRpc(socket, "doc.get")).result as { version: number };
   const value = {
@@ -146,7 +146,7 @@ test("desktop local core disconnect: banner overlays dimmed last frame with reco
   app = await launchDesktop(root, noService);
   const page = await app.firstWindow({ timeout: 10_000 });
   await page.setViewportSize({ width: 1440, height: 900 });
-  // 读画面的钩子在页面载入前装上，重载一次让它生效。
+  // Install the screen-capture hook before page load, then reload once for it to take effect.
   const screen = await captureScreen(page);
   await page.reload();
   const pane = page.locator('[data-slot="pane-card"]');
@@ -207,8 +207,8 @@ test("desktop local core disconnect: banner overlays dimmed last frame with reco
   await log.getByRole("button", { name: "Close" }).click();
   await expect(log).toHaveCount(0);
 
-  // core 恢复：不用点按钮，退避重连读到目录后横幅消失、窗格不再调暗，窗格重新连上同一个终端的流：
-  // 恢复后发的输入回显到画面上。
+  // Core recovers: without clicking a button, backoff reconnect reads the directory, clears the banner, undims the pane, and reattaches the same terminal stream:
+  // input sent after recovery echoes onto the screen.
   core.thaw();
   await expect(lost).toHaveCount(0, { timeout: 40_000 });
   expect(await opacity(page, ".workspace-tree")).toBe("1");

@@ -3,16 +3,17 @@ import { markLocalEnvironment, WebAssets } from "@sigo/companion/web-assets";
 import { workbenchHeaders } from "./workbench-headers.ts";
 
 export interface WorkbenchAssetsOptions {
-  /** 账号服务：页面 CSP 放行它的中继 WebSocket（SIGO-167）。 */
+  /** Account service: page CSP allows its Relay WebSocket (SIGO-167). */
   service?: URL;
   /**
-   * 本机环境 id：写进 SPA 壳的本机环境标记，与 Companion 托管的本机页面同一种（ADR-0014），
-   * Web 据此判定「有本机环境连接」，不从 Host 接口读。
+   * Local environment id: written into the SPA shell's local environment marker, matching the
+   * Companion-hosted local page (ADR-0014), so Web knows a local Environment is connected without
+   * reading from a Host API.
    */
   environmentId?: string;
 }
 
-/** 桌面工作台的静态资源（ADR-0011）：协议 handler 直接从 web 产物目录返回文件，不经本机监听。 */
+/** Static assets for the desktop workbench (ADR-0011): protocol handler serves files directly from the web build output without going through a local listener. */
 export class WorkbenchAssets extends WebAssets {
   constructor(directory: string, options: WorkbenchAssetsOptions = {}) {
     const { service, environmentId } = options;

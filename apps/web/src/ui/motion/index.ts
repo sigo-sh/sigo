@@ -1,14 +1,14 @@
 /**
- * 全站动画基建的唯一入口（ADR-0010）。
+ * Single entrypoint for site-wide motion infrastructure (ADR-0010).
  *
- * 壳和组件库一律从这里取，禁止直接 import `motion` / `motion/*` / `framer-motion`
- * （`sigo/motion` 规则拦截）：版本单点锁在这里，减少动态效果、默认过渡和测试跳过动画
- * 由 app 根的 `MotionProvider` 统一接管。
+ * Both shell and UI library must import from here; direct imports of `motion`, `motion/*`, or `framer-motion`
+ * are blocked by `sigo/motion`. Version pinning lives here, while reduced motion, default transitions,
+ * and test animation skipping are managed centrally by `MotionProvider` at the app root.
  *
- * - 组件用 `m.*`（`motion/react-m` 的命名空间，含兼容 LazyMotion 的 `m.Reorder`）；
- *   刻意不导出整包 `motion`，`LazyMotion strict` 下误用会直接报错。
- * - 过渡与进出场用 `transitions` / `presence` 预设，时长缓动弹簧只来自 `@sigo/design-tokens`。
- * - 本文件不在 `ui/index.ts` 主入口里导出，免得没用动画的页面把它拉进首屏。
+ * - Use `m.*` (`motion/react-m` namespace, including LazyMotion-compatible `m.Reorder`);
+ *   the full `motion` export is intentionally omitted because misusing it under `LazyMotion strict` throws at runtime.
+ * - Use `transitions` / `presence` presets for enter/exit and transitions; durations, easings, and springs come only from `@sigo/design-tokens`.
+ * - Not re-exported from `ui/index.ts` so pages without animations do not pull it into the initial bundle.
  */
 export * as m from "motion/react-m";
 

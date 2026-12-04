@@ -127,7 +127,7 @@ export interface CoreFileTransfer {
   close(): void;
 }
 
-/** 独立连接按片上传。关闭前通知 core 丢弃尚未完成的传输。 */
+/** Chunked upload over a dedicated connection. Tells core to discard any incomplete transfer before closing. */
 export async function openCoreFileTransfer(
   path: string,
   coreId: string,
@@ -242,7 +242,7 @@ export async function openCoreFileTransfer(
   }
 }
 
-/** 宿主 core 的 terminal.put 经已配置的机器连接分块转发，由目标 core 保存文件。 */
+/** Host core's terminal.put forwards chunks over the configured machine connection so the target core saves the file. */
 export async function putMachineTerminalFile(
   socketPath: string,
   route: {
@@ -324,7 +324,7 @@ export type CoreObserveEvent =
   | { kind: "resize"; cols: number; rows: number }
   | { kind: "data"; data: Uint8Array };
 
-/** PTY 尺寸：列数和行数。 */
+/** PTY dimensions: columns and rows. */
 export type Grid = { cols: number; rows: number };
 export type ViewerCommand = { kind: "data"; data: Uint8Array } | ({ kind: "resize" } & Grid);
 export type SendViewerCommand = (command: ViewerCommand) => boolean;
@@ -335,10 +335,10 @@ export interface CoreAttachedInstance {
 }
 
 export interface ObserveCoreOptions {
-  /** 可选复用已有的本机 core 共享控制会话，避免远端/旧 core 尺寸轮询额外建连。 */
+  /** Optional shared control session to the local core to reuse, avoiding extra connections when polling remote/legacy core sizes. */
   session?: CoreRpcSession;
   onInstance?: (instance: CoreAttachedInstance) => void;
-  /** attach 时请 core 在首画前先重放的主屏历史行数（SIGO-287，本地 VT 用）。 */
+  /** Number of main-screen history lines core should replay before the first screen draw on attach (SIGO-287, for local VT). */
   history?: number;
 }
 
@@ -381,7 +381,7 @@ export async function openActiveCore(
   const first = await viewer.next();
   if (first.done || !send) throw new CoreProtocolError("Active viewer closed before attach.");
 
-  // 画面仍由查看流转发。读取 active 流以归还 credit 并检测关闭。
+  // Screen output is still forwarded by the observing stream. Read the active stream to return credit and detect closure.
   const closed = (async () => {
     while (!(await viewer.next()).done) {
       if (signal.aborted) {
@@ -394,8 +394,8 @@ export async function openActiveCore(
 }
 
 /**
- * 远端 / 旧 core 的观察流靠轮询终端事实跟踪尺寸；未变化时退到 3 秒一次。
- * 复用独立 framed RPC 会话读取终端尺寸（避免在 attach 画面帧通道混入 RPC 回复），画面流结束立即中止。
+ * Observing streams for remote / legacy cores track dimensions by polling terminal facts, backing off to every 3s when unchanged.
+ * Reuses a separate framed RPC session to read terminal size (avoiding mixing RPC replies onto the attach screen frame channel) and aborts immediately when the screen stream ends.
  */
 const GRID_POLL_MS = 1000;
 const GRID_POLL_MAX_MS = 3000;
@@ -413,7 +413,7 @@ function waitFor(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-/** 合并两条观察事件流：谁先来就先交出去；结束时收掉另一条。 */
+/** Merge two observation event streams: yield whichever arrives first, and close the other on completion. */
 async function* mergeObserve(
   frames: AsyncGenerator<CoreObserveEvent>,
   grids: AsyncGenerator<CoreObserveEvent>,
@@ -455,7 +455,7 @@ async function* readViewer(
     RPC_TIMEOUT_MS,
   );
   try {
-    // 在实际 attach 的同一条连接上核对身份，防止目录查询后 socket 被替换。
+    // Verify identity on the same connection used for attach so a swapped socket after directory lookup is rejected.
     if ((await helloFramed(socket, reader)) !== coreId) return;
     socket.write(
       encodeFrame(
@@ -527,8 +527,8 @@ async function* readViewer(
       typeof result.terminal.rows === "number"
         ? { cols: result.terminal.cols, rows: result.terminal.rows }
         : undefined;
-    // 旧 core 和经 `hc machine` 转发的远端核心不理解 resize 通知（`resize_notifications: false`）；
-    // core 文档要求观察方自己跟踪尺寸，这里按周期读终端事实，变化时补一条 resize（SIGO-200）。
+    // Legacy cores and remote cores forwarded via `hc machine` do not support resize notifications (`resize_notifications: false`);
+    // core docs require observers to track dimensions themselves, so we poll terminal facts periodically and emit a resize when changed (SIGO-200).
     const tracksGrid =
       !active && (!("resize_notifications" in result) || result.resize_notifications !== true);
     let hasGrid = false;
@@ -545,7 +545,7 @@ async function* readViewer(
         if (command.kind === "data") {
           socket.write(encodeFrame(channel, DATA, Buffer.from(command.data)));
         } else {
-          // 接管后本端行列已经应用，回给 core 的同时记下来，避免下一次轮询再报一遍旧尺寸。
+          // After taking control our rows/cols are already applied; record them alongside sending to core so the next poll does not re-emit the old size.
           lastGrid = { cols: command.cols, rows: command.rows };
           const size = Buffer.allocUnsafe(4);
           size.writeUInt16LE(command.cols);
@@ -568,13 +568,13 @@ async function* readViewer(
       try {
         yield* frameEvents();
       } finally {
-        // 画面流先结束（终端关闭、连接断开）时不用等下一次轮询或 terminal.get 超时。
+        // When the screen stream ends first (terminal closed, connection dropped), do not wait for the next poll or terminal.get timeout.
         pollAbort.abort();
       }
     }
 
-    // 下游接收后才归还 credit，同一轮里接收的帧攒成一条归还（SIGO-296）：刷屏时 core 一帧几 KB、一秒几千帧，
-    // 逐帧回一条 CREDIT 就是几千次小写入。攒到这一轮的宏任务结束再写，限流语义不变（只晚一轮）。
+    // Return credit only after downstream consumes frames, batching all frames consumed in the same turn into one CREDIT (SIGO-296):
+    // during output floods core sends a few KB per frame at thousands of frames/sec, so sending one CREDIT per frame means thousands of tiny writes; flushing at the end of this macrotask preserves flow-control semantics (only one turn later).
     let owed = 0;
     let returning: ReturnType<typeof setImmediate> | undefined;
     const returnCredit = () => {
@@ -609,7 +609,7 @@ async function* readViewer(
         } else if (message.kind === DATA && (active || hasGrid)) {
           clearTimeout(timeout);
           yield { kind: "data", data: message.data };
-          // 下游接收这一帧后才归还 credit，限制慢连接的缓存。
+          // Return credit only after downstream consumes this frame, limiting buffering on slow connections.
           owed += message.data.length;
           returning ??= setImmediate(returnCredit);
         } else {
@@ -670,7 +670,7 @@ async function* readViewer(
             continue;
           }
           if (lastGrid?.cols === cols && lastGrid.rows === rows) {
-            // 没变就退到 3 秒一次，少给机器目标加 ssh 往返。
+            // Back off to every 3s when unchanged to avoid unnecessary SSH round-trips to machine targets.
             delay = Math.min(delay * 2, GRID_POLL_MAX_MS);
             continue;
           }

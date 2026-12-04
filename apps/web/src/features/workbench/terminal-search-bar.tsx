@@ -5,7 +5,7 @@ import { useId, useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { Button, Input } from "../../ui/index.ts";
 import { consumeFocusKey, isApple, runShortcut } from "./shortcuts.ts";
 
-/** 搜索词上限（字符）：本地终端引擎逐屏扫描，过长的搜索词没有意义。 */
+/** Search query limit (characters): the local terminal engine scans screen by screen, so overly long queries are pointless. */
 const MAX_TERMINAL_SEARCH_QUERY = 1024;
 
 interface SearchBarProps {

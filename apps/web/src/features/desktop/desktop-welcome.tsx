@@ -14,10 +14,13 @@ import { linkText, DesktopSignIn } from "./desktop-account.tsx";
 import { DesktopCoreCard } from "./desktop-core.tsx";
 import { useDesktopAccount } from "./use-desktop.ts";
 
-// DeskCoreMissing 画板：桌面首次启动的引导。第 1 步是本机 core（已连上与「更改」，没找到时提示启动），
-// 第 2 步是登录；「暂不登录」或登录后「进入工作台」都记为走完，之后的启动直接进工作台，改 core 去设置页。
-// 完成标记在本机环境里（`/api/onboarding`）：桌面窗口与本机浏览器谁先走完，另一边都不再出现。
-// 本机浏览器没有 Host：第 2 步去登录页登录所选服务，登录后在这里把这台电脑挂到账号（与「账号与设备」同一组件）。
+// DeskCoreMissing board: Desktop first-run onboarding. Step 1 handles the local core (connected status and
+// "Change", or instructions to start one if not found). Step 2 handles sign-in; choosing "Not now" or
+// clicking "Open workbench" after signing in marks onboarding complete so future launches open the workbench
+// directly (core switching moves to settings). The completion flag lives in the local environment
+// (`/api/onboarding`): whichever of Desktop or local browser completes it first suppresses it for both.
+// The local browser has no Host: step 2 navigates to the login page for the selected Service, then links
+// this computer to the Account here (shared component with Account and devices).
 
 function StepMark({ done, index }: { done: boolean; index: number }) {
   return done ? (
@@ -57,7 +60,7 @@ function Step({
   );
 }
 
-/** 第 1 步：连上了就是「已连上本机 herdr-core」卡片；没找到时提示先启动 core 再重新查找。 */
+/** Step 1: shows the "Connected to local herdr-core" card, or instructions to start core and scan again. */
 function CoreStep() {
   const core = useLocalCore();
   const reachable = core.data?.current.state === "reachable";
@@ -90,7 +93,7 @@ function CoreStep() {
   );
 }
 
-/** 本机浏览器：当前账号会话；没有所选服务时为 undefined。 */
+/** Local browser: current Account session; undefined when no Service is selected. */
 function useBrowserAccount(service: URL | undefined) {
   const options = service && accountSessionQuery(service);
   return useQuery({
@@ -102,7 +105,7 @@ function useBrowserAccount(service: URL | undefined) {
   });
 }
 
-/** 第 2 步（本机浏览器）：去登录页登录所选服务；已登录时把这台电脑挂到账号。 */
+/** Step 2 (local browser): navigate to sign in to the selected Service, or link this computer when signed in. */
 function BrowserAccountStep({ service }: { service: URL | undefined }) {
   const session = useBrowserAccount(service);
   const navigate = useNavigate();

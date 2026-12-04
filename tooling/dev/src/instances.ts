@@ -5,16 +5,16 @@ import { z } from "zod";
 
 import type { DevHome } from "./dev-core.ts";
 
-// 运行中的 `pnpm dev` 实例登记在 `<开发目录>/instances/<pid>.json`，`pnpm dev:core status` 据此列出谁连着哪个 core。
-// 实例正常退出时删掉自己的登记；被强杀留下的登记在下次列出时按进程已不在清掉。
+// Running `pnpm dev` instances register at `<dev-home>/instances/<pid>.json`, which `pnpm dev:core status` reads to list core connections.
+// Instances remove their registration on clean exit; stale entries left by SIGKILL are pruned on the next listing when the process is gone.
 
 const instanceSchema = z.object({
   pid: z.number().int().positive(),
-  /** 实例名：worktree 目录名。 */
+  /** Instance name: worktree directory name. */
   name: z.string(),
   branch: z.string(),
   worktree: z.string(),
-  /** 页面地址（不带 token）。 */
+  /** Page URL (without token). */
   page: z.string(),
   companionPort: z.number().int(),
   core: z.object({ kind: z.enum(["daily", "shared", "isolated", "explicit"]), socket: z.string() }),
@@ -28,29 +28,29 @@ function alive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error: unknown) {
-    // EPERM：进程在，只是不属于我们。
+    // EPERM: process exists, just owned by another user.
     return error instanceof Error && "code" in error && error.code === "EPERM";
   }
 }
 
-/** 登记本实例；返回撤销登记的函数。 */
+/** Register this instance; returns an unregister callback. */
 export function registerInstance(home: DevHome, instance: DevInstance): () => void {
   mkdirSync(home.instances, { recursive: true, mode: 0o700 });
   const path = join(home.instances, `${instance.pid}.json`);
-  // 先写临时文件再改名：并发的 status 读不到半截内容。
+  // Write to a temporary file then rename so concurrent status reads never see partial content.
   const temporary = `${path}.tmp`;
   writeFileSync(temporary, JSON.stringify(instance, null, 2), { mode: 0o600 });
   renameSync(temporary, path);
   return () => rmSync(path, { force: true });
 }
 
-/** 列出还活着的实例（按启动时间），顺手清掉进程已不在或内容坏掉的登记。 */
+/** List live instances ordered by start time, pruning entries whose process is dead or content is corrupt. */
 export function listInstances(home: DevHome): DevInstance[] {
   let names: string[];
   try {
     names = readdirSync(home.instances);
   } catch {
-    // 还没有任何实例登记过。
+    // No instances have registered yet.
     return [];
   }
   const instances: DevInstance[] = [];
@@ -60,7 +60,7 @@ export function listInstances(home: DevHome): DevInstance[] {
     try {
       parsed = instanceSchema.safeParse(JSON.parse(readFileSync(path, "utf8")));
     } catch {
-      // 读到一半或已被删掉：按坏登记处理。
+      // Partially read or already deleted: treat as a corrupt registration.
       parsed = undefined;
     }
     if (parsed?.success && alive(parsed.data.pid)) instances.push(parsed.data);

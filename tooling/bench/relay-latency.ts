@@ -1,18 +1,18 @@
-// SIGO-156 中继基准。从仓库根目录运行，需 .nvmrc 指定的 Node.js、hc、Python 3 及 pnpm build。
+// SIGO-156 Relay benchmark. Run from the repo root; requires Node.js per .nvmrc, hc, Python 3, and pnpm build.
 //
-// 本机直连与本地 Worker（同一台机器）：
+// Direct loopback and local Worker (same machine):
 //   node tooling/bench/relay-latency.ts local \
-//     --site '城市 / 本机' --output .scratch/relay-local.json
+//     --site 'City / Local' --output .scratch/relay-local.json
 //
-// 已部署 Worker：在 Companion 所在机器用专用测试账号确认 CLI 短码，保存输出的描述文件。
+// Deployed Worker: confirm the CLI short code on the Companion machine with a dedicated test account and save the output target descriptor.
 //   node tooling/bench/relay-latency.ts deployed-host \
-//     --service https://relay.example.com --site '城市 / Companion 网络' \
-//     --deployment 'Cloudflare 部署版本' --output .scratch/relay-target.json
-// 保持 host 进程运行，把描述文件复制到观测点。用同一测试账号的 Web Bearer 会话设置
-// SIGO_BENCH_ACCOUNT_BEARER（见报告），然后从观测点运行：
+//     --service https://relay.example.com --site 'City / Companion Network' \
+//     --deployment 'Cloudflare deployment version' --output .scratch/relay-target.json
+// Keep the host process running and copy the descriptor file to the vantage point. Set
+// SIGO_BENCH_ACCOUNT_BEARER from the same test account's Web Bearer session (see report), then run from the vantage point:
 //   node tooling/bench/relay-latency.ts deployed-client \
-//     --target .scratch/relay-target.json --site '城市 / 运营商' --output .scratch/relay-remote.json
-// 每个观测点用新起的探针。同一 host 机器及 Worker 版本可比较不同观测点，结束后 Ctrl+C。
+//     --target .scratch/relay-target.json --site 'City / ISP' --output .scratch/relay-remote.json
+// Use a fresh probe per vantage point. Keep the same host machine and Worker version to compare vantage points; Ctrl+C when done.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { arch, platform, release } from "node:os";
 import { dirname } from "node:path";

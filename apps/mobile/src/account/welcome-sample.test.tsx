@@ -9,7 +9,7 @@ vi.mock("react-native", () => ({
   View: "View",
   StyleSheet: { create: <T,>(styles: T) => styles },
 }));
-// 只测本件的结构与文案，不把整个组件库（含原生模块）拉进测试环境。
+// Only test this component's structure and copy without pulling native UI modules into the test environment.
 vi.mock("../ui/index.ts", () => ({ Card: "Card", Divider: "Divider", StatusDot: "StatusDot" }));
 
 function render(node: ReactElement) {
@@ -48,8 +48,8 @@ function textContent(value: unknown): string {
 }
 
 /**
- * 按 React Native 的读屏规则生成可读文本：`accessibilityElementsHidden` 或
- * `importantForAccessibility="no-hide-descendants"` 的整棵子树都不念。
+ * Collects screen-reader-visible text per React Native rules: subtrees with `accessibilityElementsHidden`
+ * or `importantForAccessibility="no-hide-descendants"` are skipped.
  */
 function screenReaderTexts(renderer: ReturnType<typeof render>): string[] {
   function walk(node: TestNode): string[] {

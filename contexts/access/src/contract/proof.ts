@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// 设备持钥证明的线上形状：挑战、用途、设备公钥与签名，以及设备自报的名称与类型。
+// Wire shapes for device proof-of-possession: challenge, purpose, device public key and signature, plus self-reported device name and kind.
 
 export const token: z.ZodString = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
@@ -44,9 +44,11 @@ export const purposeSchema: z.ZodEnum<{
 export type ProofPurpose = z.infer<typeof purposeSchema>;
 
 /**
- * `/api/challenge` 请求体。`grant` 用途必须带设备承诺 `commitment`（见 `grantCommitmentMessage`）：
- * 设备锁定环境公钥（pin）后先生成随机数并交出承诺，环境才发挑战；兑换时揭示的随机数与设备钥必须对得上承诺，
- * 这样看到挑战之后，中间人再换设备钥或随机数去碰核对码都会被拒。
+ * `/api/challenge` request body. The `grant` purpose must carry a device `commitment` (see
+ * `grantCommitmentMessage`): after pinning the Environment public key, the device generates a nonce
+ * and submits its commitment before the Environment issues a challenge; the nonce and device key
+ * revealed on redemption must match the commitment so a MITM cannot swap them after seeing the
+ * challenge to force a matching verification code.
  */
 export const challengeRequestSchema: z.ZodUnion<
   [
@@ -79,7 +81,7 @@ export const proofSchema: z.ZodObject<{
   signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
 });
 export type DeviceProof = z.infer<typeof proofSchema>;
-/** 设备类型：决定列表里的图标与「手机 / 平板 / 电脑 / 浏览器」文案。 */
+/** Device kind: determines the icon and "Phone / Tablet / Computer / Browser" label in the list. */
 export const deviceKindSchema: z.ZodEnum<{
   phone: "phone";
   tablet: "tablet";
@@ -88,7 +90,7 @@ export const deviceKindSchema: z.ZodEnum<{
 }> = z.enum(["phone", "tablet", "computer", "browser"]);
 export type DeviceKind = z.infer<typeof deviceKindSchema>;
 
-/** 设备自报的名称与类型，只用于在设备列表和「新设备已连接」里辨认，不参与信任判断。 */
+/** Self-reported device name and kind, used only for identification in the device list and "New device connected", not for trust decisions. */
 export const deviceLabelSchema: z.ZodObject<{
   name: z.ZodString;
   kind: z.ZodEnum<{

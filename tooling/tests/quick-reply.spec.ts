@@ -18,10 +18,10 @@ import {
 } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
-// SIGO-78 快速回复对照真实隔离 core：探针把终端设成 raw 模式，原样记下收到的每个字节；
-// 状态由测试经 FIFO 指挥（不占用终端输入）。断言探针字节与快速回复发出的逐字节一致，
-// 过期请求一个字节都不送达，白名单以外的输入被拒绝，过期说明里的处理者只认 Sigo 自己看到的接管。
-// （另一台设备经中继接管再答复的情形随旧观察流删除，SIGO-295；处理者为快速回复设备的情形见下方第三个请求。）
+// SIGO-78 Quick reply against an isolated real core: the probe sets the terminal to raw mode and logs every received byte verbatim;
+// state is driven by the test via a FIFO (without consuming terminal input). Asserts that probe bytes match Quick reply output byte-for-byte,
+// Stale requests deliver zero bytes, inputs outside the allowlist are rejected, and handler metadata in stale responses only credits take control observed by Sigo.
+// (The case where another device takes control via Relay and replies was removed along with the legacy observation stream, SIGO-295; the case where the Quick reply device is the handler is tested in the third request below.)
 
 const PROBE = String.raw`
 import base64, os, sys, threading, tty
@@ -73,7 +73,7 @@ test("快速回复逐字节送达当前请求；过期请求不送达并说明�
   writeFileSync(join(root, "probe.py"), PROBE);
   writeFileSync(log, "");
   execFileSync("mkfifo", [ctl]);
-  /** 探针至今收到的全部字节（十六进制）。 */
+  /** All bytes received by the probe so far (hex). */
   const received = () => readFileSync(log).toString("hex");
   let linked: LinkedEnvironment | undefined;
   let coreStarted = false;
@@ -107,7 +107,7 @@ test("快速回复逐字节送达当前请求；过期请求不送达并说明�
       const proof = await proveDevice(target, device, "inbox", session);
       return environmentRequest(target, path, { ...body, ...proof }, session);
     }
-    /** 指挥探针进入 blocked，等它出现在 Inbox 里，返回这次请求的身份。 */
+    /** Drive the probe into blocked, wait for it to appear in Inbox, and return this request's identity. */
     async function block(previous?: InboxRequest): Promise<InboxRequest> {
       writeFileSync(ctl, "b\n");
       let request: InboxRequest | null | undefined;
@@ -119,7 +119,7 @@ test("快速回复逐字节送达当前请求；过期请求不送达并说明�
           .entries.find(({ reference }) => reference.address === address);
         request = entry?.state === "blocked" ? entry.request : undefined;
         expect(request).toBeTruthy();
-        // 投影可能还停在上一次 blocked：等到新请求的身份出现。
+        // The projection may still reflect the previous blocked state: wait until the new request's identity appears.
         expect(request!.blockedAt).not.toBe(previous?.blockedAt);
       }).toPass({ timeout: 20_000 });
       return request!;
@@ -136,7 +136,7 @@ test("快速回复逐字节送达当前请求；过期请求不送达并说明�
     const first = await block();
     const coreId = first.reference.coreId;
 
-    // preview：请求仍有效，带回终端末尾几行与 agent 状态。
+    // preview: request is still current; returns trailing terminal lines and agent state.
     const preview = await call(phone, phoneSession, "/api/inbox/preview", { request: first });
     expect(preview.status).toBe(200);
     const shown = inboxPreviewSchema.parse(preview.body);
@@ -145,7 +145,7 @@ test("快速回复逐字节送达当前请求；过期请求不送达并说明�
       expect.arrayContaining(["? 要继续推送吗？", "  1 推送", "  2 先等等"]),
     );
 
-    // 白名单以外的输入：一律 400，探针一个字节都没收到。
+    // Inputs outside the allowlist: always 400, probe receives zero bytes.
     for (const input of [
       { kind: "key", key: "x" },
       { kind: "key", key: "0" },
@@ -163,7 +163,7 @@ test("快速回复逐字节送达当前请求；过期请求不送达并说明�
     }
     expect(received()).toBe("");
 
-    // 当前请求：每次发送逐字节送达，按键次数一致；回执带最新状态。
+    // Current request: each send arrives byte-for-byte with matching key counts; reply includes updated state.
     const sends: [unknown, string][] = [
       [{ kind: "key", key: "2" }, "32"],
       [{ kind: "key", key: "enter" }, "0d"],
@@ -187,7 +187,7 @@ test("快速回复逐字节送达当前请求；过期请求不送达并说明�
     }
     await settle("idle");
 
-    // 新请求替代旧请求：旧请求的回复返回 superseded，探针不收字节。
+    // New request supersedes the old one: replying to the old request returns superseded and the probe receives no bytes.
     const second = await block(first);
     expect(second.blockedAt).not.toBe(first.blockedAt);
     const superseded = await reply(first, { kind: "key", key: "1" });
@@ -197,7 +197,7 @@ test("快速回复逐字节送达当前请求；过期请求不送达并说明�
       agent: { state: "blocked" },
     });
 
-    // Sigo 之外答复（hc keys 直接输入）：对不上处理者，handler 为 null（「已在别处处理」）。
+    // Replied outside Sigo (direct `hc keys` input): does not match any handler, so handler is null ("Handled elsewhere").
     core("keys", address, "1");
     expected += "31";
     await expect.poll(received).toBe(expected);
@@ -210,7 +210,7 @@ test("快速回复逐字节送达当前请求；过期请求不送达并说明�
       handler: null,
     });
 
-    // 快速回复后的过期说明带上那次发了什么。
+    // Stale response after a Quick reply carries what was sent in that reply.
     const third = await block(second);
     expect((await reply(third, { kind: "key", key: "3" })).status).toBe(200);
     expected += "33";
@@ -226,7 +226,7 @@ test("快速回复逐字节送达当前请求；过期请求不送达并说明�
       },
     });
 
-    // 终端结束：terminal_unavailable，不送达。
+    // Terminal ended: terminal_unavailable, nothing delivered.
     const fourth = await block(third);
     core("kill", address);
     await expect.poll(() => JSON.parse(core("get", address, "--json")).state).toBe("finished");

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { forgetRelayConnections } from "../environment/relay.ts";
 import { loadServiceChoice, saveServiceChoice } from "./service-choice.ts";
 
-/** 当前用的 Sigo 服务：启动时读上次的选择，切换后立即生效并记住。 */
+/** Active Sigo service: loads the last selection on startup and persists changes immediately. */
 export function useServiceChoice() {
   const [choice, setChoice] = useState<{ ready: boolean; service?: URL }>({ ready: false });
 
@@ -18,7 +18,7 @@ export function useServiceChoice() {
   }, []);
 
   function choose(service: URL) {
-    // 中继连接按服务缓存，换服务后不再复用旧服务的隧道。
+    // Relay connections are cached per service; do not reuse old tunnels after switching services.
     forgetRelayConnections();
     setChoice({ ready: true, service });
     void saveServiceChoice(service).catch(() => undefined);

@@ -1,5 +1,5 @@
-//! 字形这一趟绘制（SIGO-184）：两页图集纹理（R8 覆盖度、RGBA8 预乘彩色）、字形实例缓冲与管线。
-//! 图集页变大时建新纹理并把旧内容拷过去（槽位不动），之后照常写入新字形。
+//! Glyph rendering pass (SIGO-184): two atlas texture pages (R8 coverage, RGBA8 premultiplied color), glyph instance buffers, and pipeline.
+//! When an atlas page grows, a new texture is created and old contents are copied over (slots stay unchanged), then new glyphs are written as normal.
 
 use std::ops::Range;
 
@@ -39,7 +39,7 @@ impl Page {
         Self { texture, format }
     }
 
-    /// 长到 `size`：新纹理，旧内容拷进左上角。返回是否换了纹理（要重建绑定组）。
+    /// Grow to `size`: allocate new texture and copy old contents to top-left corner. Returns whether the texture changed (bind group must be rebuilt).
     fn grow(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, size: u32) -> bool {
         let old = self.texture.width();
         if size <= old {
@@ -91,7 +91,7 @@ impl Page {
     }
 }
 
-/// 一组字形实例的 GPU 缓冲。
+/// GPU buffer for a batch of glyph instances.
 struct Batch {
     buffer: wgpu::Buffer,
     count: u32,
@@ -105,7 +105,7 @@ impl Batch {
         }
     }
 
-    /// 整组上传（容量不够就换更大的缓冲，按 1.5 倍留余量）。
+    /// Upload the whole batch (reallocate a larger buffer with 1.5x headroom if capacity is insufficient).
     fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, glyphs: &[GlyphInstance]) {
         let needed = size_of_val(glyphs) as u64;
         if needed > self.buffer.size() {
@@ -117,7 +117,7 @@ impl Batch {
         self.count = u32::try_from(glyphs.len()).unwrap_or(u32::MAX);
     }
 
-    /// 增量上传变了的字形区间；需要扩容时新建缓冲并整组上传。
+    /// Incrementally upload changed glyph ranges; if reallocation is needed, create a new buffer and upload the whole batch.
     fn upload_ranges(
         &mut self,
         device: &wgpu::Device,
@@ -148,24 +148,24 @@ impl Batch {
     }
 }
 
-/// 画哪一组字形。
+/// Which batch of glyphs to draw.
 #[derive(Clone, Copy)]
 pub enum Layer {
-    /// 屏幕格子的字形（格子之后、光标之前）。
+    /// Screen cell glyphs (after cells, before cursor).
     Cells,
-    /// 交互图层之上的字形（预编辑串）。
+    /// Glyphs above the interaction overlay (preedit string).
     Overlay,
 }
 
-/// 字形管线与绑定组布局：一个设备建一次，全部窗格共用（SIGO-187）。
+/// Glyph pipeline and bind group layout: created once per device and shared across all panes (SIGO-187).
 #[derive(Clone)]
 pub struct GlyphPipeline {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
 }
 
-/// 字形图集的两页 GPU 纹理（R8 覆盖度、RGBA8 预乘彩色）。单画布上同一字形度量的窗格共用一份（SIGO-286），
-/// 独立画布的窗格各自一份。纹理换了（增长）`generation` 加一，用它的窗格据此重建绑定组。
+/// Two GPU texture pages of the glyph atlas (R8 coverage, RGBA8 premultiplied color). Shared by panes with the same glyph metrics on single-canvas (SIGO-286);
+/// separate-canvas panes each have their own. `generation` increments when a texture is replaced (grown), so panes using it know to rebuild their bind groups.
 pub struct GlyphPages {
     coverage: Page,
     color: Page,
@@ -181,7 +181,7 @@ impl GlyphPages {
         }
     }
 
-    /// 图集页跟上 CPU 侧的边长（必要时拷贝增长），再写入新字形。
+    /// Sync atlas page sizes with the CPU side (copy-growing if needed), then write new glyphs.
     pub fn upload_atlas(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, atlas: &mut Atlas) {
         let grew_coverage = self
             .coverage
@@ -202,11 +202,11 @@ impl GlyphPages {
     }
 }
 
-/// 一个窗格的字形资源：绑定组（窗格自己的 uniform + 图集两页）与两组实例缓冲。
+/// Per-pane glyph resources: bind group (pane's own uniform + two atlas pages) and two instance buffers.
 pub struct GlyphPass {
     pipeline: GlyphPipeline,
     bind_group: wgpu::BindGroup,
-    /// 绑定组建在图集页的哪一代上。
+    /// Atlas page generation this bind group was built against.
     bound: u64,
     cells: Batch,
     overlay: Batch,
@@ -250,8 +250,8 @@ impl GlyphPipeline {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        // 预乘 alpha：out = 源 + 底 × (1 − 源 alpha)。覆盖度字形在着色器里出 (字色 × a, a)，与 Canvas 2D 的
-        // gamma 空间合成一致（画面格式非 sRGB）。
+        // Premultiplied alpha: out = src + dst * (1 - src_alpha). Coverage glyphs output (text_color * a, a) in the shader, matching Canvas 2D's
+        // gamma-space compositing (non-sRGB surface format).
         let blend = wgpu::BlendComponent {
             src_factor: wgpu::BlendFactor::One,
             dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
@@ -355,7 +355,7 @@ impl GlyphPass {
         })
     }
 
-    /// 图集页换过纹理（或这个窗格换到了另一份图集）：重建绑定组。
+    /// Atlas pages replaced a texture (or this pane switched to another atlas): rebuild bind group.
     pub fn bind_pages(
         &mut self,
         device: &wgpu::Device,
@@ -370,7 +370,7 @@ impl GlyphPass {
         self.bound = pages.generation;
     }
 
-    /// 整组上传一层的字形实例。
+    /// Upload the full batch of glyph instances for a layer.
     pub fn upload_instances(
         &mut self,
         device: &wgpu::Device,
@@ -384,7 +384,7 @@ impl GlyphPass {
         }
     }
 
-    /// 按增量区间上传屏幕格子的字形实例（扩容时整组重传）。
+    /// Incrementally upload screen-cell glyph instances by range (re-uploads everything on reallocation).
     pub fn upload_cell_ranges(
         &mut self,
         device: &wgpu::Device,

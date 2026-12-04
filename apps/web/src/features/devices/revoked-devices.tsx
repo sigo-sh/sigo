@@ -2,8 +2,9 @@ import type { RevokedDevice } from "@sigo/access/contract";
 
 import { Button } from "../../ui/index.ts";
 
-// 撤销或拒绝过的设备与「解除撤销」（`sigo devices restore` 的页面入口）。DeskDevices 画板没有这一块，
-// 沿用设备行的样式放在设备框里，偏差记在 manifest（SIGO-166）。撤销时设备记录已删除，只剩标识与撤销时间。
+// Revoked or denied devices and "Restore" (UI entry point for `sigo devices restore`). DeskDevices omits
+// this section; it reuses device-row styling inside the devices card with the deviation recorded in
+// manifest (SIGO-166). Revocation deletes the device record, leaving only its ID and revocation time.
 
 const SHORT_ID = 12;
 

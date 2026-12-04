@@ -5,11 +5,12 @@ import { defineConfig } from "vite";
 
 import { externalizeShellScripts } from "./shell-csp-plugin.ts";
 
-// ADR-0011：TanStack Start 只开 SPA 模式。构建期在 Node 里预渲染 SPA 壳，写成产物根目录的 `index.html`；
-// 不做运行时 SSR，不用 server functions / server routes。客户端产物直接落在 `dist/`（`@sigo/web/assets`），
-// 预渲染用的服务端产物放进 node_modules 缓存，不进部署物。
-// React Compiler 走 Oxc 原生（oxc-transform-react），插件放在 tanstackStart() 之后；
-// 行为与 Babel 不一致时按 ADR-0005 回退到 @rolldown/plugin-babel。
+// ADR-0011: TanStack Start runs in SPA mode only. The SPA shell is prerendered in Node at build
+// time and written to `index.html` at the output root; there is no runtime SSR, server functions,
+// or server routes. Client assets go directly to `dist/` (`@sigo/web/assets`), and SSR assets used
+// for prerendering go into node_modules cache rather than the deployable output.
+// React Compiler uses native Oxc (oxc-transform-react), placed after tanstackStart(); fall back to
+// @rolldown/plugin-babel per ADR-0005 if behavior diverges from Babel.
 export default defineConfig({
   plugins: [
     tanstackStart({
@@ -24,6 +25,6 @@ export default defineConfig({
     client: { build: { outDir: "dist" } },
     ssr: { build: { outDir: "node_modules/.cache/start-ssr", emptyOutDir: true } },
   },
-  // manifest 给 tooling/tests/web-bundle.test.mjs 核对首屏 chunk 的组成（如 motion 特性包懒加载）。
+  // Manifest lets tooling/tests/web-bundle.test.mjs verify initial chunk composition (e.g., lazy loading of motion feature chunks).
   build: { manifest: true },
 });

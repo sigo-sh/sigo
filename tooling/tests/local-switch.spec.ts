@@ -16,10 +16,12 @@ import {
   type SampledFrame,
 } from "./window-frames.ts";
 
-// SIGO-290（ADR-0028）：本机终端全部常挂，Space / Tab / Inbox 切换就地呈现。真实隔离 core，每个探针终端第二行一条
-// 独立色标（sceneMarkers continuous，第四行每 150 ms 一个 TICK）。逐帧采样：侧栏（或标签栏）的选中底色与主区色标在
-// 同一帧换过去，主区没有中间帧（旧场景、新场景之外的帧：空白、混画、缺色标）。读数分首次与回访。
-// 两把尺：CDP screencast（默认）与 ScreenCaptureKit 录有头窗口（`SIGO_TEST_WINDOW_CAPTURE`，独立对照）。
+// SIGO-290 (ADR-0028): All local Terminals stay mounted, and Space / Tab / Inbox switching renders in place.
+// Using a real isolated core, each probe Terminal draws a unique color marker on line 2 (sceneMarkers continuous,
+// with a TICK every 150 ms on line 4). Frame-by-frame sampling verifies that sidebar/Tab selection background
+// and the main scene color marker switch in the same frame, with no intermediate frames (blank, mixed, or missing markers).
+// Readings split first visit vs revisit. Two rulers: CDP screencast (default) and ScreenCaptureKit recording
+// a headed window (`SIGO_TEST_WINDOW_CAPTURE` as an independent reference).
 
 test.setTimeout(300_000);
 
@@ -36,11 +38,11 @@ type Rgb = readonly [number, number, number];
 type Image = ReturnType<typeof decodePng>;
 type Point = { x: number; y: number };
 
-/** 探针色标（probe.py：序号 < 4 偏红，其余偏蓝）；序号 0 是 t7，之后按 extraTerminals 顺序。 */
+/** Probe color marker (probe.py: index < 4 is reddish, others bluish); index 0 is t7, followed by extraTerminals in order. */
 function markerColor(index: number): Rgb {
   return index < 4 ? [180, 50 + 42 * (index % 4), 60] : [35, 50 + 42 * (index % 4), 190];
 }
-/** Inbox 里那个 agent 终端自己画的色标。 */
+/** Color marker drawn by the agent Terminal in Inbox. */
 const ASK_COLOR: Rgb = [90, 200, 120];
 const COLORS: Rgb[] = [0, 1, 2, 3, 4].map(markerColor).concat([ASK_COLOR]);
 const SCENES = {
@@ -54,7 +56,7 @@ type Scene = keyof typeof SCENES;
 
 const pane = (id: string, terminal: string) => ({ id, type: "block", content: { terminal } });
 
-/** 主区（侧栏右边）里出现了哪些色标（每种至少 200 个像素）。 */
+/** Which color markers appear in the main area (to the right of sidebar), each with at least 200 pixels. */
 function markersIn(image: Image, left: number): boolean[] {
   const counts = COLORS.map(() => 0);
   for (let y = 0; y < image.height; y += 1)
@@ -82,25 +84,25 @@ interface SwitchReading {
   name: string;
   visit: "first" | "revisit";
   frames: number;
-  /** 松开到首个变化帧（侧栏或主区，毫秒）。 */
+  /** Time from pointer release to first changed frame (sidebar or main area, ms). */
   firstChangeMs: number | undefined;
-  /** 松开到主区首个新场景帧。 */
+  /** Time from pointer release to first new-scene frame in the main area. */
   mainMs: number | undefined;
-  /** 松开到选中态写进 DOM（MutationObserver，页面内计时）。 */
+  /** Time from pointer release until selection state is written to DOM (MutationObserver, measured in-page). */
   selectionMs?: number | undefined;
-  /** 页面内逐帧核对的异常帧：可见窗格画面没贴着视口顶，或出现「完整画面」。 */
+  /** Anomalous frames checked in-page per frame: visible Pane canvas not aligned to viewport top, or "Fit view" button shown. */
   blanks?: string[];
-  /** 选中态首次换过去的帧与主区首个新场景帧是否同一帧。 */
+  /** Whether the frame where selection first changed matches the first new-scene frame in the main area. */
   sameFrame: boolean;
-  /** 选中态与主区不一致的帧数。 */
+  /** Number of frames where selection state disagrees with the main area. */
   splitFrames: number;
-  /** 主区中间帧：新旧之外，或出现新场景后又回到旧场景。 */
+  /** Intermediate main-area frames: neither old nor new, or reverting to old after new appeared. */
   intermediate: number[];
-  /** 逐帧：主区 / 选中态（old / new / mid）与相对松开的毫秒。 */
+  /** Per-frame timeline: main / selection (old / new / mid) and ms relative to pointer release. */
   timeline: string[];
 }
 
-/** 逐帧判定一次切换。`indicators` 是选中态会变的两个点（旧选中、新选中），按页面 CSS 坐标。 */
+/** Evaluate one switch frame by frame. `indicators` are two CSS-coordinate points whose selection color changes (old, new). */
 function inspectSwitch(
   frames: readonly SampledFrame[],
   sampler: FrameSampler,
@@ -123,8 +125,8 @@ function inspectSwitch(
     const fromAny = from.some((index) => seen[index]);
     const toAny = to.some((index) => seen[index]);
     const main = fromSeen && !toAny ? "old" : toSeen && !fromAny ? "new" : "mid";
-    // 选中态看旧选中的那一行 / 标签：它没被鼠标悬停，底色从「选中」变回普通即是换过去了（新目标在鼠标下，
-    // 悬停底色与选中底色可能分不开）。
+    // For selection state, inspect the previously selected row/Tab: it is not hovered, so its background changing from selected back to normal
+    // proves the switch (the new target is under the cursor, where hover and selected backgrounds may be indistinguishable).
     const [previous] = indicators;
     const side =
       previous && distance(at(image, previous), base[0]!) > 6 ? ("new" as const) : ("old" as const);
@@ -158,12 +160,12 @@ function inspectSwitch(
   };
 }
 
-/** 页面里最近一次指针松开的墙钟时间（epoch 毫秒）。 */
+/** Wall-clock timestamp of the most recent pointerup in the page (epoch ms). */
 async function lastRelease(page: Page): Promise<number> {
   return page.evaluate(() => (Reflect.get(window, "__releases") as number[]).at(-1) ?? 0);
 }
 
-/** 松开之后 `ms` 毫秒内的异常帧（空白、错位或出现「完整画面」）。 */
+/** Anomalous frames within `ms` after pointer release (blank, misaligned, or showing "Fit view"). */
 async function blankFrames(page: Page, released: number, ms = 600): Promise<string[]> {
   return page.evaluate(
     ([after, span]) =>
@@ -174,7 +176,7 @@ async function blankFrames(page: Page, released: number, ms = 600): Promise<stri
   );
 }
 
-/** 松开之后选中态第一次写进 DOM 的毫秒数。 */
+/** Milliseconds after pointer release until selection state is first written to the DOM. */
 async function selectionWritten(page: Page, released: number): Promise<number | undefined> {
   const written = await page.evaluate(
     (after) => (Reflect.get(window, "__selections") as number[]).find((time) => time >= after),
@@ -189,7 +191,7 @@ async function center(selector: ReturnType<Page["locator"]>): Promise<Point> {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-/** 选中态取样点：行或标签左侧内边距里（不压文字、图标）。 */
+/** Selection sample point: inside the left padding of a row or Tab (avoiding text and icons). */
 async function padPoint(selector: ReturnType<Page["locator"]>): Promise<Point> {
   const box = await selector.boundingBox();
   if (!box) throw new Error("元素不可见");
@@ -200,12 +202,12 @@ interface Workbench {
   core: Awaited<ReturnType<typeof startCore>>;
   local: LocalEnvironment;
   root: string;
-  /** 各终端探针的 PTY 行列（t7..t11）。 */
+  /** PTY cols/rows of each Terminal probe (t7..t11). */
   grids(): Promise<string[]>;
   ticks(): Promise<number[]>;
 }
 
-/** 起隔离 core、写布局：甲（甲一分屏 t7|t8、甲二 t9）、乙（乙一 t10、乙二 t11、乙三 Inbox agent）[、丙刷屏]。 */
+/** Start an isolated core and write layout: first Space (split t7|t8, t9), second Space (t10, t11, Inbox agent)[, third Space flood]. */
 async function startWorkbench(flood: boolean): Promise<Workbench> {
   const root = mkdtempSync("/tmp/hb-switch-");
   const core = await startCore(join(root, "core"), "a-1", undefined, {
@@ -214,7 +216,7 @@ async function startWorkbench(flood: boolean): Promise<Workbench> {
     floods: flood ? [{ name: "flood", history: 2000, rate: 25 * 1024 * 1024 }] : [],
   });
   const env = { ...process.env, HC_SOCKET: core.socketPath };
-  // 上报 agent 状态（OSC 7501 blocked）的终端：Inbox 里出现一行，点它切到所在的 Space / 标签 / 窗格。
+  // Terminal reporting agent state (OSC 7501 blocked): appears as a row in Inbox; clicking it switches to its Space / Tab / Pane.
   const script = join(root, "ask.py");
   writeFileSync(
     script,
@@ -298,8 +300,8 @@ async function openWorkbench(page: Page, workbench: Workbench, backend: "auto" |
         (event) => releases.push(performance.timeOrigin + event.timeStamp),
         true,
       );
-      // 每帧核对可见窗格：画面第一行贴着视口顶（旧画面从原点画出，没露出大网格底部的空行或历史顶部），
-      // 也没有「完整画面」按钮。只记异常帧（时间、窗格地址、画面原点相对视口的偏移、是否有按钮）。
+      // Verify visible Panes every frame: first row aligns to viewport top (drawing from origin without exposing
+      // empty rows at the bottom of a large grid or top of scrollback) and no "Fit view" button appears. Record anomalies only.
       const blanks: [number, string][] = [];
       Reflect.set(window, "__blanks", blanks);
       const watch = () => {
@@ -322,7 +324,7 @@ async function openWorkbench(page: Page, workbench: Workbench, backend: "auto" |
         requestAnimationFrame(watch);
       };
       requestAnimationFrame(watch);
-      // 选中态写进 DOM 的时刻（侧栏行、标签的 data-selected 变化），读数用来拆分「React 写选中态」的耗时。
+      // Timestamp when selection state is written to DOM (data-selected changes on sidebar rows and Tabs) to separate React commit latency.
       const selections: number[] = [];
       Reflect.set(window, "__selections", selections);
       new MutationObserver(() =>
@@ -338,7 +340,7 @@ async function openWorkbench(page: Page, workbench: Workbench, backend: "auto" |
   await expect(page.locator(".workspace-stage[data-canvas-stage]")).toBeVisible();
   if (backend === "webgl2")
     await expect(page.locator(".workspace-stage")).toHaveAttribute("data-canvas-backend", "webgl2");
-  // 全部本机终端常挂：五个探针加 agent 终端（加刷屏终端）都接上了本地 VT。
+  // All local Terminals stay mounted: 5 probes plus agent Terminal (and flood Terminal if enabled) connect to local VT.
   await expect
     .poll(() => page.locator("canvas[data-surface-pane]").count(), { timeout: 30_000 })
     .toBeGreaterThanOrEqual(6);
@@ -351,7 +353,7 @@ const spaceRow = (page: Page, name: string) =>
 const tabOf = (page: Page, name: string) =>
   page.getByRole("region", { name: "Tab bar" }).getByRole("tab", { name });
 
-/** 屏幕上（截图里）现在是哪个场景。 */
+/** Which Workbench scene is currently shown on screen (in the screenshot). */
 async function shownScene(page: Page, left: number): Promise<Scene | undefined> {
   const seen = markersIn(decodePng(await page.screenshot()), left);
   return (Object.keys(SCENES) as Scene[]).find((scene) =>
@@ -366,7 +368,7 @@ async function sidebarRight(page: Page) {
   return Math.ceil((box?.x ?? 0) + (box?.width ?? 0)) + 2;
 }
 
-/** 一次切换：先把鼠标停到目标上（悬停底色不算变化），采样期间按下松开。 */
+/** One switch: hover over the target first (so hover background is not counted as a change), then press and release during sampling. */
 async function switchOnce(
   page: Page,
   sampler: FrameSampler,
@@ -386,7 +388,7 @@ async function switchOnce(
   });
   const released = await lastRelease(page);
   const selectionMs = await selectionWritten(page, released);
-  // 移开鼠标，下一次取样不带悬停。
+  // Move cursor away so the next sample does not start with hover state.
   await page.mouse.move(600, 10);
   await expect.poll(() => shownScene(page, left)).toBe(to);
   return {
@@ -396,7 +398,7 @@ async function switchOnce(
   };
 }
 
-/** 主场景：Space、Tab、Inbox 切换（首次与回访）各采一次；中途核对后台更新与 PTY 尺寸。 */
+/** Main scenario: sample Space, Tab, and Inbox switches (first visit and revisit); check background updates and PTY dimensions mid-run. */
 async function runSwitches(page: Page, sampler: FrameSampler, workbench: Workbench) {
   const readings: SwitchReading[] = [];
   const record = async (
@@ -407,7 +409,7 @@ async function runSwitches(page: Page, sampler: FrameSampler, workbench: Workben
   const space = (name: string) => spaceRow(page, name);
   const tab = (name: string) => tabOf(page, name);
 
-  // 本地路径不再走旧的场景交接：切换期间不出现暂存（preparing）、预热、投机挂载的标记。
+  // Local path no longer uses legacy scene handoff: preparing, prewarm, and speculative markers never appear during switches.
   await page.evaluate(() => {
     const seen: string[] = [];
     Reflect.set(window, "__oldHandoff", seen);
@@ -430,7 +432,7 @@ async function runSwitches(page: Page, sampler: FrameSampler, workbench: Workben
     for (const name of names) if (document.querySelector(`[${name}]`)) seen.push(name);
   });
 
-  // 后台标签持续更新：甲二从没显示过，它的终端画面（SAB）里的 TICK 跟探针一致。
+  // Background Tab updates continuously: the second Tab of the first Space has never been shown, yet its SAB TICK matches the probe.
   const left = await sidebarRight(page);
   await page.waitForTimeout(1200);
   const hiddenTick = await page.evaluate(async () => {
@@ -460,7 +462,7 @@ async function runSwitches(page: Page, sampler: FrameSampler, workbench: Workben
     "first",
     switchOnce(page, sampler, tab("甲二"), tab("甲一"), "a1", "a2"),
   );
-  // 首次显示后 PTY 尺寸由本机按窗格尺寸定下；之后来回切换不再变。
+  // After first display, PTY size is settled locally to the Pane size and stays unchanged across back-and-forth switches.
   await page.waitForTimeout(500);
   await record(
     "tab 甲二→甲一",
@@ -489,7 +491,7 @@ async function runSwitches(page: Page, sampler: FrameSampler, workbench: Workben
   );
   await page.waitForTimeout(500);
   const settled = await workbench.grids();
-  // Inbox：点 agent 那一行切到乙三（同 Space 的另一个标签），再从甲回来点一次（跨 Space）。
+  // Inbox: click the agent row to switch to the third Tab in the second Space (same Space), then switch from the first Space (cross-Space).
   const inbox = page.locator('[data-slot="inbox-row"]').filter({ hasText: "ask" });
   await expect(inbox).toBeVisible();
   await record("inbox →乙三", "first", switchOnce(page, sampler, inbox, tab("乙二"), "b2", "b3"));
@@ -508,14 +510,14 @@ async function runSwitches(page: Page, sampler: FrameSampler, workbench: Workben
     "revisit",
     switchOnce(page, sampler, space("甲"), space("乙"), "b3", "a1"),
   );
-  // 本机来回切换 PTY 尺寸不变（真实探针）。
+  // Local back-and-forth switches keep PTY dimensions unchanged (real probe).
   expect(await workbench.grids()).toEqual(settled);
   expect(await shownScene(page, left)).toBe("a1");
   expect(await page.evaluate(() => Reflect.get(window, "__oldHandoff") as string[])).toEqual([]);
   return { readings, settled };
 }
 
-// 渲染只在主线程提交（ADR-0028）；WebGPU 与强制 WebGL2（SIGO-292）跑同一套断言。
+// Rendering commits only on the main thread (ADR-0028); run identical assertions for WebGPU and forced WebGL2 (SIGO-292).
 const BACKENDS = ["auto", "webgl2"] as const;
 
 function summarize(readings: readonly SwitchReading[]) {
@@ -567,7 +569,7 @@ for (const backend of BACKENDS) {
         expect(reading.firstChangeMs, `${reading.name} 有变化帧`).toBeDefined();
         expect(reading.intermediate, `${reading.name} 主区中间帧`).toEqual([]);
         expect(reading.blanks, `${reading.name} 空白或「完整画面」帧`).toEqual([]);
-        // 主线程提交：侧栏 / 标签选中态与主区同帧。
+        // Main-thread commit: sidebar/Tab selection and main area land in the same frame.
         expect(reading.sameFrame, `${reading.name} 同帧`).toBe(true);
         test.info().annotations.push({
           type: `${variant} ${reading.name}（${reading.visit}）`,
@@ -633,7 +635,7 @@ test("连续快速点击、前进后退、命令面板只呈现最后意图；25
     const sampler = cdpSampler(page);
     const url = () => new URL(page.url()).searchParams.get("space");
 
-    // 连点乙、甲、乙：停在乙，地址也是乙。
+    // Rapid clicks across Spaces 2 -> 1 -> 2: settles on Space 2, and URL matches Space 2.
     const rapid = await sampler.sample(async () => {
       for (const name of ["乙", "甲", "乙"]) {
         const point = await center(spaceRow(page, name));
@@ -652,14 +654,14 @@ test("连续快速点击、前进后退、命令面板只呈现最后意图；25
       );
     });
 
-    // 后退：回到甲；前进：回到乙。
+    // Browser back returns to Space 1; forward returns to Space 2.
     await page.goBack();
     await expect.poll(() => shownScene(page, left)).toBe("a1");
     await expect(spaceRow(page, "甲")).toHaveAttribute("aria-pressed", "true");
     await page.goForward();
     await expect.poll(() => shownScene(page, left)).toBe("b1");
 
-    // 命令面板：搜甲回车。
+    // Command palette: search for first Space and select it.
     await page
       .getByRole("complementary", { name: "Sidebar" })
       .getByRole("button", { name: "Jump to terminal or Space" })
@@ -670,7 +672,7 @@ test("连续快速点击、前进后退、命令面板只呈现最后意图；25
     await expect.poll(() => shownScene(page, left)).toBe("a1");
     await expect.poll(url).toBe("sa");
 
-    // 刷屏（丙里的终端常挂、后台持续收字节）：切换照常同帧无中间帧，甲一左窗格的回显 p95 在一帧左右。
+    // Flood (Terminal in third Space stays mounted receiving bytes in background): switches stay same-frame without intermediate frames, and left Pane echo p95 stays around one frame.
     await page.waitForTimeout(1500);
     const before = workbench.core.floodBytes("flood");
     const floodStarted = Date.now();
@@ -713,7 +715,7 @@ test("连续快速点击、前进后退、命令面板只呈现最后意图；25
       JSON.stringify({ ...reading, echoes }, null, 2),
     );
     console.log("SIGO-290 意图与刷屏", JSON.stringify(reading));
-    // 只呈现最后意图：最后一帧是乙，且中途没有混画帧。
+    // Only the final intent renders: last frame is Space 2 with no mixed frames in between.
     expect(rapidScenes.at(-1)).toBe("b1");
     expect(rapidScenes.filter((scene) => scene === "mid")).toEqual([]);
     for (const flooded of floodReadings) expect(flooded.intermediate).toEqual([]);
@@ -728,7 +730,7 @@ test("连续快速点击、前进后退、命令面板只呈现最后意图；25
   }
 });
 
-/** 按一次键（合成到焦点输入框），等渲染器画上的文字出现 `expected`，返回毫秒。 */
+/** Press a key once (synthesized on the focused input), wait for `expected` in renderer text, and return elapsed ms. */
 function echo(page: Page, key: string, expected: string) {
   return page.evaluate(
     async ([key, expected]) => {

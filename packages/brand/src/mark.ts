@@ -1,24 +1,24 @@
 /**
- * Sigo 网点圆 S 标识的几何。参数以 `docs/design/BrandHalftone.dc.html`（品牌 · Sigo 标识（定稿））为准，
- * 决策见 `docs/design/decisions/0042-brand-mark-halftone-s.md`。坐标都在 24 × 24 单位画布里，圆心 (12, 12)。
+ * Geometry of the Sigo halftone circle S mark. Parameters follow `docs/design/BrandHalftone.dc.html` (Brand - Sigo mark, finalized),
+ * with decisions recorded in `docs/design/decisions/0042-brand-mark-halftone-s.md`. Coordinates are in a 24 x 24 unit canvas centered at (12, 12).
  */
 
-/** 一个网点：圆心与半径，单位同 24 × 24 画布。 */
+/** A single halftone dot: center and radius in 24 x 24 canvas units. */
 export type MarkDot = { x: number; y: number; r: number };
 
-/** 主版网点额外带的量：`k` 是贴近 S（或旋臂）的程度 0…1，配色用。 */
+/** Extra field on main-mark dots: `k` in 0..1 indicates proximity to the S (or spiral arms), used for coloring. */
 export type MainMarkDot = MarkDot & { k: number };
 
-/** 画布中心，也是外圆圆心。 */
+/** Canvas center, also the outer circle center. */
 export const MARK_CENTER = 12;
-/** 所有点都在这个圆里：点中心到圆心距离 + 点半径 ≤ 它。 */
+/** All dots stay inside this circle: distance from dot center to canvas center + dot radius <= this value. */
 export const MARK_OUTER_RADIUS = 10.5;
 
 const CONTRAST = 0.55;
 const ARMS = 0.12;
-/** S 上下两个圆的半径；各走 270°。 */
+/** Radius of the upper and lower S circles; each spans 270 deg. */
 const S_RADIUS = 3.9;
-/** 方格网点铺满的半宽：13 × 13 个点，格距 20 / 12。 */
+/** Half-width of the square dot grid: 13 x 13 dots with pitch 20 / 12. */
 const GRID_HALF = 10;
 const GRID_COUNT = 13;
 
@@ -30,7 +30,7 @@ const smoothstep = (t: number) => {
   return u * u * (3 - 2 * u);
 };
 
-/** S 中线：上圆从右侧逆时针走 270°，下圆从顶上顺时针走 270°。 */
+/** Centerline of the S: upper circle runs 270 deg counterclockwise from the right; lower circle runs 270 deg clockwise from the top. */
 function sLine(): Point[] {
   const out: Point[] = [];
   const c = MARK_CENTER;
@@ -45,7 +45,7 @@ function sLine(): Point[] {
   return out;
 }
 
-/** 旋臂：S 两头顺同一方向外绕，中心对称两条，角度 −45° 起 115°，半径 5.5 → 8.9。 */
+/** Spiral arms: extending outward from both ends of the S in the same direction, centrally symmetric pair from -45 deg over 115 deg, radius 5.5 -> 8.9. */
 function armLine(): Point[] {
   const out: Point[] = [];
   const c = MARK_CENTER;
@@ -69,8 +69,8 @@ function nearest(line: readonly Point[], x: number, y: number): number {
 }
 
 /**
- * 主版：13 × 13 方格网点，点大小按离 S 的远近柔和渐变（对比 0.55），旋臂 0.12，背景点靠边渐隐。
- * 每次调用结果相同，按列优先（x 再 y）排序。
+ * Main mark: 13 x 13 square dot grid with dot sizes smoothly graded by distance to the S (contrast 0.55), spiral arms 0.12, and background dots fading near the edge.
+ * Deterministic on every call, ordered column-major (x then y).
  */
 export function mainMarkDots(): MainMarkDot[] {
   const c = MARK_CENTER;
@@ -90,7 +90,7 @@ export function mainMarkDots(): MainMarkDot[] {
       k = Math.max(k, ARMS * Math.pow(clamp(1 - nearest(ARM_LINE, x, y) / 2.4), gamma));
       let r = step * (lo + (hi - lo) * k);
       r *= 0.9 + 0.1 * (1 - Math.min(dc, GRID_HALF) / GRID_HALF);
-      // 背景点靠边慢慢变小；S 上的点少受影响。
+      // Background dots shrink gradually near the edge; dots on the S are affected less.
       const edge = smoothstep((MARK_OUTER_RADIUS - dc) / 3.2);
       r *= edge + (1 - edge) * k * 0.6;
       r = Math.min(r, MARK_OUTER_RADIUS - dc);
@@ -100,14 +100,14 @@ export function mainMarkDots(): MainMarkDot[] {
   return dots;
 }
 
-/** 小尺寸版 S 点的半径、外环点的半径与个数。 */
+/** Radius of S dots and radius/count of outer ring dots for the small variant. */
 const SMALL_S_DOT = 1.05;
 const SMALL_RING_DOT = 0.75;
 const SMALL_RING_COUNT = 20;
 
 /**
- * 小尺寸版（32px 及以下）：六边形格距 2.6，只留离 S 不到 1.5 的点（半径 1.05），
- * 外加半径 10.5 上的 20 个外环点（半径 0.75）。外环点会伸出 10.5 的圆，但不出 24 单位画布。
+ * Small variant (32px and below): hexagonal grid with pitch 2.6 keeping only dots within 1.5 of the S (radius 1.05),
+ * plus 20 outer ring dots at radius 10.5 (radius 0.75). Outer ring dots extend past the 10.5 circle while staying inside the 24-unit canvas.
  */
 export function smallMarkDots(): MarkDot[] {
   const c = MARK_CENTER;
@@ -135,7 +135,7 @@ export function smallMarkDots(): MarkDot[] {
 
 const fixed = (n: number) => n.toFixed(2);
 
-/** 把网点写成一条 SVG 路径（每个点两段弧），两位小数，与定稿画板逐字一致。 */
+/** Serialize dots into a single SVG path (two arcs per dot) with two decimal places, matching the finalized board verbatim. */
 export function dotsPath(dots: readonly MarkDot[]): string {
   return dots
     .map(({ x, y, r }) => {
@@ -145,11 +145,11 @@ export function dotsPath(dots: readonly MarkDot[]): string {
     .join(" ");
 }
 
-/** 星云色环：从左上起绕圆一圈。 */
+/** Nebula color ring: wraps full circle starting from top-left. */
 export const NEBULA_STOPS = ["#5B63F0", "#8B5CF6", "#EC4899", "#22D3EE", "#5B63F0"] as const;
-/** 16px 小尺寸版的星云单色。 */
+/** Solid nebula color for the 16px small variant. */
 export const NEBULA_SMALL = "#B9A6FF";
-/** 浅底压暗的目标墨色。 */
+/** Target ink color for darkening on light backgrounds. */
 const NEBULA_INK = "#111113";
 
 type Rgb = [number, number, number];
@@ -176,8 +176,8 @@ function ramp(t: number): string {
 }
 
 /**
- * 星云彩色版里一个点的颜色：按点相对圆心的方位在色环上取色（起点左上），
- * 深底按贴近 S 的程度向白提亮 55%，浅底向 #111113 压 35%。返回小写 `#rrggbb`。
+ * Dot color for the multicolor nebula variant: sampled along the color ring by angle from center (starting top-left),
+ * brightened 55% toward white on dark backgrounds and darkened 35% toward #111113 on light backgrounds based on proximity to the S. Returns lowercase `#rrggbb`.
  */
 export function nebulaColor(dot: MainMarkDot, background: "dark" | "light"): string {
   const angle = Math.atan2(dot.y - MARK_CENTER, dot.x - MARK_CENTER);
@@ -188,8 +188,8 @@ export function nebulaColor(dot: MainMarkDot, background: "dark" | "light"): str
 }
 
 /**
- * 把网点画成 `size × size` 的覆盖率位图（逐行，0…255），4 × 4 超采样抗锯齿。
- * 给不读图片资源、在代码里生成位图的场景用（如桌面托盘）。
+ * Rasterize dots into a `size x size` coverage bitmap (row-major, 0..255) with 4 x 4 supersampling antialiasing.
+ * Used where bitmaps are generated in code instead of reading image assets (such as the desktop tray).
  */
 export function markCoverage(dots: readonly MarkDot[], size: number): Uint8Array {
   const unit = size / 24;

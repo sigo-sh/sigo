@@ -1,4 +1,4 @@
-// `react-native-pager-view` 的测试替身：只渲染子节点、透传 props（onPageSelected 等由用例直接调）。
+// Test double for `react-native-pager-view`: renders children and forwards props (tests invoke onPageSelected etc. directly).
 import { createElement, type ReactNode } from "react";
 
 function PagerView({ children, ...props }: { children?: ReactNode }) {

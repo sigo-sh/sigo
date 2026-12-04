@@ -1,31 +1,31 @@
-// 视图的回看滚动位置（SIGO-181 / SIGO-192）：整行偏移、亚行小数与按行 / 按页滚轮的缓动。
-// 位置一律按「离底部多少行」计；变动经回调交回视图（指针层、读屏层、重画与 scroll 事件）。
+// View scrollback position (SIGO-181 / SIGO-192): integer row offset, sub-line fraction, and line/page wheel easing.
+// Position is always measured in rows from the bottom; changes propagate back to the view via callbacks (pointer layer, screen-reader layer, redraw, and scroll event).
 
-/** 缓动的时间常数（毫秒）：每帧走完剩余距离的 1 - e^(-dt/τ)。 */
+/** Easing time constant (ms): each frame advances 1 - e^(-dt/tau) of remaining distance. */
 const SMOOTH_TAU_MS = 50;
-/** 停在两行之间的最小有效偏移（行）：更小的当作整行，免得多推一行历史。 */
+/** Minimum meaningful offset between lines (rows): smaller fractions snap to whole lines to avoid pushing an extra history row. */
 const FRACTION_EPSILON = 0.001;
 
 export interface ScrollHooks {
-  /** 模型当前的历史行数（视图已销毁时为 0）。 */
+  /** Current model history line count (0 when view is disposed). */
   scrollbackLength(): number;
-  /** 整行偏移变了。 */
+  /** Integer row offset changed. */
   offsetChanged(): void;
-  /** 只有亚行小数变了（整行未动）。 */
+  /** Only sub-line fraction changed (integer row unchanged). */
   fractionChanged(): void;
-  /** 要再画一帧（亚行小数变了、或缓动没走完）。 */
+  /** Request another frame (sub-line fraction changed or easing not finished). */
   requestRender(): void;
 }
 
 export class ScrollPosition {
   readonly #hooks: ScrollHooks;
   #offset = 0;
-  /** 亚行滚动（SIGO-192）：在 `#offset` 之上再往上滚的行数（0 ≤ fraction < 1）。 */
+  /** Sub-line scroll (SIGO-192): fractional rows scrolled up beyond `#offset` (0 <= fraction < 1). */
   #fraction = 0;
-  /** 缓动目标（行，`offset + fraction` 口径）；没有动画时为 null。 */
+  /** Easing target (rows, in `offset + fraction` units); null when no animation is active. */
   #target: number | null = null;
   #clock = 0;
-  /** 上次跟进时模型的历史行数（回看时按增量下移视口）。 */
+  /** Model history line count at last follow (shifts viewport down by new lines while scrolled back). */
   #knownScrollback = 0;
 
   constructor(hooks: ScrollHooks) {
@@ -40,17 +40,17 @@ export class ScrollPosition {
     return this.#fraction;
   }
 
-  /** 是否停在回看历史里（不在底部）。 */
+  /** Whether currently scrolled back into history (not at bottom). */
   get scrolledBack(): boolean {
     return this.#offset > 0 || this.#fraction > 0;
   }
 
-  /** 停掉缓动。 */
+  /** Stop easing. */
   stop(): void {
     this.#target = null;
   }
 
-  /** 模型的历史增长了（SIGO-181）：回看中按新增的历史行数下移视口，保持看着同一段内容。 */
+  /** Model history grew (SIGO-181): shift viewport down by newly added lines while scrolled back to stay on the same content. */
   followScrollback(after: number): void {
     const grown = Math.max(0, after - this.#knownScrollback);
     if (this.scrolledBack) {
@@ -60,7 +60,7 @@ export class ScrollPosition {
     this.#knownScrollback = after;
   }
 
-  /** 整行滚动位置；`keepFraction` 时保留亚行偏移（历史增长下移视口），否则落到整行上。 */
+  /** Integer scroll position; keeps sub-line fraction when `keepFraction` is true (shifting viewport on history growth), otherwise snaps to whole lines. */
   setOffset(offset: number, keepFraction = false): void {
     const scrollback = this.#hooks.scrollbackLength();
     const next = Math.max(0, Math.min(scrollback, offset));
@@ -74,7 +74,7 @@ export class ScrollPosition {
     this.#hooks.offsetChanged();
   }
 
-  /** 平滑滚动的位置（行，离底部；带亚行小数，SIGO-192）。 */
+  /** Smooth scroll position (rows from bottom, including sub-line fraction; SIGO-192). */
   #position(): number {
     return this.#offset + this.#fraction;
   }
@@ -97,7 +97,7 @@ export class ScrollPosition {
     }
   }
 
-  /** 滚一段距离（行，正数往历史里滚）：按像素的增量直接跟手，按行 / 按页的缓动过去。 */
+  /** Scroll by a distance (rows, positive scrolls into history): pixel deltas track directly, line/page deltas ease. */
   scrollBy(rows: number, animate: boolean): void {
     if (!animate) {
       this.#target = null;
@@ -111,7 +111,7 @@ export class ScrollPosition {
     this.#hooks.requestRender();
   }
 
-  /** 每帧推进缓动；到了就停。 */
+  /** Advance easing each frame; stop upon arrival. */
   step(now: number): void {
     const target = this.#target;
     if (target === null) return;

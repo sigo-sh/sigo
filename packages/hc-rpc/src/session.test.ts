@@ -215,15 +215,15 @@ describe("CoreRpcSession", () => {
         );
       });
 
-      // 会话仍保持打开，且待处理请求已清理。
+      // Session remains open and pending requests are cleaned up.
       expect(session.state).toBe("open");
       expect(session.pendingCount).toBe(0);
 
-      // 迟到的 terminal.list 回复和未知 id 回复都应被安全丢弃。
+      // Late terminal.list reply and unknown-id reply must both be safely discarded.
       slowReplies[0]?.();
       lastPeer?.sendReply(99_999, { bogus: true });
 
-      // 同一会话上的后续请求仍准确收到自己的回复。
+      // Subsequent requests on the same session still receive their exact replies.
       await expect(session.call("doc.get", { name: "herdr-app" })).resolves.toEqual({
         version: 3,
         value: { ok: true },
@@ -262,7 +262,7 @@ describe("CoreRpcSession", () => {
       expect(session.state).toBe("open");
       expect(session.pendingCount).toBe(0);
 
-      // 迟到回复到达后安全丢弃。
+      // Late reply arriving later is safely discarded.
       held[0]?.peer.sendReply(held[0].id, { stale: true });
 
       await expect(session.call("ping", {})).resolves.toEqual({ ok: "ping" });
@@ -301,7 +301,7 @@ describe("CoreRpcSession", () => {
         return;
       }
       if (req.method === "terminal.run") {
-        // 收到写请求后直接断链，模拟回执丢失。
+        // Drop the connection immediately after receiving a write request to simulate a lost acknowledgment.
         peer.socket.destroy();
       }
     });
@@ -326,14 +326,14 @@ describe("CoreRpcSession", () => {
   });
 
   test("建连失败、握手超时与身份不匹配返回对应类型化错误", async () => {
-    // 建连失败
+    // Connection failure
     await expect(
       CoreRpcSession.connect(join(root, "missing.sock"), { connectTimeoutMs: 500 }),
     ).rejects.toSatisfy(
       (error: unknown) => error instanceof CoreSessionError && error.stage === "connect",
     );
 
-    // 握手超时
+    // Handshake timeout
     const hung = await startFramedCore(() => {}, { hangHello: true });
     await expect(CoreRpcSession.connect(hung.path, { handshakeTimeoutMs: 80 })).rejects.toSatisfy(
       (error: unknown) =>
@@ -342,7 +342,7 @@ describe("CoreRpcSession", () => {
         error.code === "timeout",
     );
 
-    // 身份变化
+    // Identity changed
     const other = await startFramedCore(() => {}, { coreId: "core-new" });
     await expect(
       CoreRpcSession.connect(other.path, { expectedCoreId: "core-old" }),
@@ -390,7 +390,7 @@ describe("CoreRpcSession", () => {
           return;
         }
         if (listAttempts === 2) {
-          // 模拟慢响应触发单次调用超时
+          // Simulate a slow response to trigger a per-call timeout
           return;
         }
         peer.sendError(req.id, "method_not_found", "unsupported");
@@ -423,13 +423,13 @@ describe("CoreRpcSession", () => {
       );
       expect(session.state).toBe("open");
 
-      // 同一会话其他 RPC 继续可用
+      // Other RPCs on the same session remain usable
       await expect(session.call("terminal.get", { terminal: "t1" })).resolves.toEqual({
         address: "t1",
         state: "live",
       });
 
-      // core 明确返回业务错误时原样抛出 CoreRpcError，不破坏会话
+      // Explicit business error from core throws CoreRpcError as-is without breaking the session
       await expect(readSessionMachines(session)).rejects.toBeInstanceOf(CoreRpcError);
       expect(session.state).toBe("open");
     } finally {
@@ -465,11 +465,11 @@ describe("CoreRpcSession", () => {
       const p4 = session.call("slow", { tag: 4 }, { timeoutMs: 2_000 });
 
       await new Promise((resolve) => setTimeout(resolve, 30));
-      // 只有前 2 条发往 core，后 2 条排队
+      // Only the first 2 are sent to core; the last 2 remain queued
       expect(held.map((h) => h.tag)).toEqual([1, 2]);
       expect(session.pendingCount).toBe(2);
 
-      // 排队期间取消写请求：未写入 socket，因此 outcomeUnknown 应为 false
+      // Cancelled while queued: never written to the socket, so outcomeUnknown must be false
       abort3.abort();
       await expect(p3).rejects.toSatisfy((error: unknown) => {
         return (
@@ -480,7 +480,7 @@ describe("CoreRpcSession", () => {
         );
       });
 
-      // 完成第 1 条后，第 4 条（跳过已取消的第 3 条）立即发出
+      // Once #1 completes, #4 (skipping cancelled #3) is dispatched immediately
       held[0]?.peer.sendReply(held[0].id, { done: 1 });
       await expect(p1).resolves.toEqual({ done: 1 });
       await new Promise((resolve) => setTimeout(resolve, 30));
@@ -510,7 +510,7 @@ describe("CoreRpcSession", () => {
       maxInFlight: 64,
     });
     try {
-      // 暂停对端读取并连续写入大载荷，促发客户端 socket 写缓冲满并等待 drain
+      // Pause peer reads and write large payloads consecutively to fill the client socket write buffer and wait for drain
       const payload = "x".repeat(64 * 1024);
       const calls: Promise<unknown>[] = [];
       for (let i = 0; i < 20; i += 1) {
@@ -655,9 +655,9 @@ describe("CoreRpcSession", () => {
         }
       }
       expect(gridCalls).toBeGreaterThanOrEqual(1);
-      // 只有共享控制连接 + 1 条 viewer 画面流连接，没有为 pollGrids 再开第 3 条连接
+      // Only the shared control connection + 1 viewer screen stream connection; no 3rd connection opened for pollGrids
       expect(totalConnections).toBe(2);
-      // 观察流结束后外部共享 session 仍保持打开
+      // Shared external session stays open after the observe stream ends
       expect(sharedSession.state).toBe("open");
     } finally {
       sharedSession.close();
@@ -719,7 +719,7 @@ describe("CoreRpcSession", () => {
                 terminal: { address: "m/t1", cols: 80, rows: 24 },
               },
             });
-            // 刷屏：一次写出很多帧（core 按 PTY 读的粒度一帧帧发，常常一起到）。
+            // Flood screen: write many frames at once (core sends per-PTY-read frames that often arrive together).
             socket.write(encodeFrame(1, FRAME_KIND.RESIZE, Buffer.from([80, 0, 24, 0])));
             socket.write(
               Buffer.concat(
@@ -744,7 +744,7 @@ describe("CoreRpcSession", () => {
     })().catch(() => undefined);
     await expect.poll(() => received).toBe(FRAMES * SIZE);
     await expect.poll(() => credits.reduce((sum, bytes) => sum + bytes, 0)).toBe(FRAMES * SIZE);
-    // 逐帧归还是 50 条；按轮攒，条数只随数据跨了几轮宏任务（socket 读块）走。
+    // Per-frame return would emit 50 frames; batching per turn emits only one CREDIT per macrotask turn (socket read chunk).
     expect(credits.length).toBeLessThanOrEqual(FRAMES / 5);
     abort.abort();
     await reading;

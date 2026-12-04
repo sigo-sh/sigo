@@ -8,9 +8,9 @@ import {
 } from "../contract.ts";
 import { createSession, digest, newToken, transaction } from "./access-database.ts";
 
-// AddDeviceTicket（「添加手机」二维码）：环境本机签发，扫码的设备兑换后直接成为已确认的受信设备。
+// AddDeviceTicket ("Add phone" QR code): issued locally by the environment; scanning devices redeem it to become confirmed trusted devices.
 
-/** 过期或已兑换的 ticket 再保留一小时，桌面据此显示「已连接」或「已过期」。 */
+/** Retain expired or redeemed tickets for an extra hour so the desktop can show "Connected" or "Expired". */
 const TICKET_RETENTION_MS = 60 * 60 * 1000;
 
 export class AddDeviceTickets {
@@ -20,7 +20,7 @@ export class AddDeviceTickets {
     this.#db = db;
   }
 
-  /** 签发：只存摘要，5 分钟内有效。顺手清掉过期超过一小时的旧 ticket。 */
+  /** Issues a ticket: stores only its digest, valid for 5 minutes. Also prunes tickets expired for over an hour. */
   issue(): { ticket: string; expiresAt: number } {
     const ticket = newToken();
     const now = Date.now();
@@ -35,9 +35,10 @@ export class AddDeviceTickets {
   }
 
   /**
-   * 兑换（等同已批准）：同一事务里消费 ticket、把设备登记为已确认的受信设备
-   * （已受信的设备改为已确认），撤回它可能在等的批准请求，并建 AccessSession。
-   * ticket 不存在、已用过或已过期返回 "invalid"；设备被本机撤销过返回 "revoked"，ticket 不消耗。
+   * Redeems a ticket (equivalent to approval): in a single transaction, consumes the ticket,
+   * registers the device as a confirmed trusted device (or marks an already-trusted device as confirmed),
+   * withdraws any pending approval requests for it, and creates an AccessSession.
+   * Returns "invalid" if the ticket is missing, already redeemed, or expired; returns "revoked" if the device was revoked locally without consuming the ticket.
    */
   redeem(
     ticket: string,
@@ -75,7 +76,7 @@ export class AddDeviceTickets {
     });
   }
 
-  /** 本机查看：等待中、已被哪台设备兑换、或已过期（查不到也算过期）。 */
+  /** Local status lookup: waiting, redeemed by which device, or expired (missing counts as expired). */
   status(ticket: string): TicketStatus {
     const row = this.#db
       .prepare(
@@ -97,7 +98,7 @@ export class AddDeviceTickets {
     return { state: "expired" };
   }
 
-  /** 作废尚未兑换的 ticket（关掉二维码、换新码时）。 */
+  /** Cancels an unredeemed ticket (when closing the QR code or generating a new one). */
   cancel(ticket: string): void {
     this.#db
       .prepare(

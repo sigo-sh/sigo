@@ -51,8 +51,9 @@ async function post(
 }
 
 /**
- * 带持钥证明的请求。没有 AccessSession（首次打开、冷启动或会话过期）时先接入环境再重试一次。
- * 取挑战与出示证明走同一个会话租约：挑战绑定签发时的会话，别处同时接入换了会话也不会让证明落空。
+ * Request with proof of key possession. Joins the environment and retries once if there is no AccessSession
+ * (first open, cold start, or expired session). Challenge and proof share the same session lease so
+ * concurrent joins elsewhere cannot invalidate the challenge's bound session.
  */
 async function postWithDevice(
   environment: EnvironmentConnection,
@@ -88,16 +89,16 @@ async function postWithDevice(
   return attempt(environment.lease());
 }
 
-/** 环境的终端目录（按 core 分组）。 */
+/** Environment terminal directory grouped by core. */
 export async function listTerminals(environment: EnvironmentConnection, signal: AbortSignal) {
   const reply = await postWithDevice(environment, "/api/terminals", "directory", {}, signal);
   return terminalDirectorySchema.parse(await readJson(reply));
 }
 
 /**
- * 订阅统一环境投影流（`POST /api/environment/stream`，NDJSON）：
- * 首帧下发带 `(generation, revision)` 的全量快照，随后按序下发 `delta` / `status` / `heartbeat`。
- * 复用 Access `directory` 证明；设备授权被撤销时服务端主动关闭流或返回 401/403。
+ * Subscribe to the unified environment projection stream (`POST /api/environment/stream`, NDJSON):
+ * first frame carries a full snapshot with `(generation, revision)`, followed by ordered `delta` / `status` / `heartbeat` events.
+ * Reuses the Access `directory` proof; server closes the stream or returns 401/403 when device authorization is revoked.
  */
 export async function* subscribeEnvironment(
   environment: EnvironmentConnection,
@@ -112,7 +113,7 @@ export async function* subscribeEnvironment(
   yield* readEnvironmentStreamEvents(text());
 }
 
-/** 一个 core 的共享布局和仓库投影；旧版 Companion 的旧投影逐条丢弃（SIGO-201）。 */
+/** Shared layout and repository projection for a core; stale projections from older Companions are discarded (SIGO-201). */
 export async function listLayout(
   environment: EnvironmentConnection,
   coreId: string,
@@ -122,24 +123,24 @@ export async function listLayout(
   return parseLayoutView(await readJson(reply));
 }
 
-/** 等待批准的设备凭 `/api/grant` 下发的 token 查询状态（这个 token 还不是 AccessSession，不带证明）。 */
+/** Pending device polls status using the token from `/api/grant` (not an AccessSession yet, so no proof is attached). */
 export async function readApprovalStatus(environment: EnvironmentConnection, signal: AbortSignal) {
   const reply = await post(environment, "/api/approval", {}, signal);
   return approvalStatusSchema.parse(await readJson(reply));
 }
 
-/** 等待页「取消」：环境撤回这个 token 未处理的批准请求。 */
+/** "Cancel" on the waiting screen: asks the environment to withdraw the pending approval request for this token. */
 export async function cancelApproval(environment: EnvironmentConnection, signal: AbortSignal) {
   await (await post(environment, "/api/logout", {}, signal)).discard();
 }
 
-/** 受信设备读设备列表、AccessPolicy 与等待批准的请求。 */
+/** Trusted device reads the device list, AccessPolicy, and pending approval requests. */
 export async function listDevices(environment: EnvironmentConnection, signal: AbortSignal) {
   const reply = await postWithDevice(environment, "/api/devices", "devices", {}, signal);
   return trustedDevicesSchema.parse(await readJson(reply));
 }
 
-/** 受信设备批准或拒绝一台新设备（核对码一致才批准）。 */
+/** Trusted device approves or denies a new device (approved only when verification codes match). */
 export async function decideApproval(
   environment: EnvironmentConnection,
   deviceId: string,
@@ -156,7 +157,7 @@ export async function decideApproval(
   await reply.discard();
 }
 
-/** 订阅这台电脑的 Inbox 流：每收到一帧交出更新后的完整 Inbox；流结束即返回。 */
+/** Subscribe to this computer's Inbox stream: yields the updated full Inbox per frame until the stream ends. */
 export async function* subscribeInbox(
   environment: EnvironmentConnection,
   signal: AbortSignal,
@@ -175,8 +176,8 @@ export async function* subscribeInbox(
 }
 
 /**
- * 记一次 Inbox 标记（已读、1 小时后提醒）；标记存在那台电脑上，结果经 Inbox 流回来。
- * 锁屏动作手里只有请求身份，用 `requestIdentity` 换成条目身份。
+ * Record an Inbox mark (read or snooze 1 hour); marks live on that computer and arrive back via the Inbox stream.
+ * Lock-screen actions only have a request identity, so `inboxEntryIdentity` maps it to the entry identity.
  */
 export async function markInboxEntry(
   environment: EnvironmentConnection,
@@ -196,7 +197,7 @@ export async function markInboxEntry(
   await reply.discard();
 }
 
-/** 快速回复页：核对请求仍有效并读终端末尾几行；过期时拿到过期说明。 */
+/** Quick reply screen: checks that the request is still valid and reads the last few terminal lines, or returns expiration details. */
 export async function previewInboxRequest(
   environment: EnvironmentConnection,
   request: InboxRequest,
@@ -213,8 +214,8 @@ export async function previewInboxRequest(
 }
 
 /**
- * 快速回复：电脑核对请求仍有效后，以这台设备的身份接管并发送按键或文本。结果未知（断线、超时）时
- * 不自动重发，由调用方提示用户打开终端核对。
+ * Quick reply: after verifying the request is still valid, the computer takes control as this device and sends keys or text.
+ * Does not auto-retry when outcome is unknown (disconnect/timeout); caller prompts the user to open the terminal to check.
  */
 export async function replyInboxRequest(
   environment: EnvironmentConnection,

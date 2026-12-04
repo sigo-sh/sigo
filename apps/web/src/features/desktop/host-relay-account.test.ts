@@ -5,8 +5,10 @@ import { ZodError } from "zod";
 import type { DesktopWorkbench } from "./desktop-workbench.ts";
 import { hostRelayAccount, readDesktopService } from "./host-relay-account.ts";
 
-// 桌面渲染进程经 Web 的中继客户端打开其他电脑（SIGO-167）：账号材料由主进程经 IPC 代办。IPC 回的是外部输入，
-// 形状不对一律失败；主进程说未登录 / 不肯签时转成与浏览器相同的错误类型，接入流程按「账号里没有这台电脑」处理。
+// Desktop renderer opens other computers through Web's Relay client (SIGO-167): account material is
+// brokered by the main process over IPC. IPC responses are external input, so invalid shapes fail; when
+// the main process reports signed-out or refuses to sign, map to the same error types as the browser so
+// the connection flow treats it as "computer not in Account".
 
 const COMPUTER = "0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d";
 const KEY = { kty: "EC", crv: "P-256", x: "x", y: "y" } as const;

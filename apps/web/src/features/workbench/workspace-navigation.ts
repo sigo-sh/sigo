@@ -40,7 +40,7 @@ function directionalDistance(from: PaneBounds, to: PaneBounds, direction: PaneDi
   return distance >= 0 ? distance : undefined;
 }
 
-/** 输入顺序来自可视布局树，等距候选保留第一项。 */
+/** Input order follows the visible layout tree; ties keep the first candidate. */
 export function paneNavigationTarget(
   panes: readonly VisiblePane[],
   current: string,

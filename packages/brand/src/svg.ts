@@ -1,26 +1,26 @@
 import { dotsPath, mainMarkDots, nebulaColor, smallMarkDots } from "./mark.ts";
 
-/** 标的画法：主版或小尺寸版；单色给颜色（含 `currentColor`），彩色用深底星云版。 */
+/** Mark rendering style: main or small variant; monochrome takes a color (including `currentColor`), multicolor uses dark-background nebula. */
 export type MarkPaint = { kind: "mono"; color: string } | { kind: "nebula" };
 
-/** 主版可单色可星云；小尺寸版只有单色（星云版 16px 也用单色 `NEBULA_SMALL`）。 */
+/** Main variant supports monochrome or nebula; small variant is monochrome only (16px nebula also uses solid `NEBULA_SMALL`). */
 export type MarkVariant =
   | { variant: "main"; paint: MarkPaint }
   | { variant: "small"; paint: Extract<MarkPaint, { kind: "mono" }> };
 
 export type MarkSvgOptions = MarkVariant & {
-  /** 输出画布边长（像素或 viewBox 单位）。 */
+  /** Output canvas side length (in pixels or viewBox units). */
   size: number;
-  /** 标所占的方框边长，居中；默认铺满画布。 */
+  /** Side length of the square bounding box for the centered mark; defaults to full canvas. */
   box?: number;
-  /** 底板：圆角矩形，默认铺满画布；`stroke` 是内描边（如深色图标的一圈亮边）。 */
+  /** Backing plate: rounded rectangle filling the canvas by default; `stroke` is an inner border (such as the bright rim on dark icons). */
   plate?: {
     color: string;
     inset?: number;
     radius?: number;
     stroke?: { color: string; width: number };
   };
-  /** 额外写进 `<svg>` 的 `<style>`，如 favicon 跟随深浅色。 */
+  /** Extra `<style>` inserted into `<svg>`, e.g. for favicons following light/dark color schemes. */
   style?: string;
 };
 
@@ -56,7 +56,7 @@ function plateElement(options: MarkSvgOptions): string {
   );
 }
 
-/** 一张完整的 SVG：可选底板加居中的标。输出确定，同一组参数逐字相同。 */
+/** Complete SVG image: optional backing plate with centered mark. Output is deterministic and identical for identical options. */
 export function markSvg(options: MarkSvgOptions): string {
   const size = num(options.size);
   const style = options.style ? `<style>${options.style}</style>` : "";

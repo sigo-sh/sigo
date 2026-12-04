@@ -1,6 +1,6 @@
-// 单画布的生命周期（ADR-0028，SIGO-286）：建画面、换画布 / 改尺寸、收布局、关画面。一帧怎么画见 worker-frames.ts
-// 的 drawSurface。布局（这一帧画哪些窗格、各在哪）一次整份给出，收到即画，不等下一个动画帧：窗格与 DOM 标题栏
-// 要同帧重排。
+// Single-surface lifecycle (ADR-0028, SIGO-286): create surface, swap canvas / resize, receive layout, close surface.
+// Frame rendering is handled by drawSurface in worker-frames.ts. Layout (which panes to draw and where) is provided wholesale and drawn immediately on receipt
+// without waiting for rAF, so panes reflow in the same frame as DOM titlebars.
 import type { WebSurface } from "#wasm";
 
 import type { RendererBackend, SurfacePlacement } from "./contract.ts";
@@ -11,7 +11,7 @@ import type { Surface } from "./worker-panes.ts";
 
 const ready = new Map<number, Promise<WebSurface | undefined>>();
 
-/** 建好（或建不出来）这块画面时兑现；建不出来时窗格按渲染器不可用处理。 */
+/** Resolves when this surface is created (or undefined if creation fails, in which case panes treat the renderer as unavailable). */
 export function surfaceReady(id: number): Promise<WebSurface | undefined> {
   return ready.get(id) ?? Promise.resolve(undefined);
 }
@@ -63,7 +63,7 @@ export function openSurface(id: number, canvas: HTMLCanvasElement, backend: Rend
   );
 }
 
-/** 换画布（WebGPU）：画布像素尺寸变了，主线程按新尺寸建好再交过来。 */
+/** Swap canvas (WebGPU): when pixel dimensions change, the main thread creates a canvas at the new size and passes it here. */
 export function swapSurfaceCanvas(id: number, canvas: HTMLCanvasElement): void {
   const surface = surfaces.get(id);
   if (!surface) return;
@@ -80,7 +80,7 @@ export function swapSurfaceCanvas(id: number, canvas: HTMLCanvasElement): void {
   markSurfaceDirty(surface);
 }
 
-/** 改画布像素尺寸（WebGL2）。 */
+/** Resize canvas pixel dimensions (WebGL2). */
 export function resizeSurface(id: number, width: number, height: number): void {
   const surface = surfaces.get(id);
   if (!surface) return;
@@ -97,7 +97,7 @@ export function resizeSurface(id: number, width: number, height: number): void {
   markSurfaceDirty(surface);
 }
 
-/** 这一帧画哪些窗格、各在哪：整份替换，收到即画。 */
+/** Panes and positions for this frame: replace wholesale and draw immediately. */
 export function layoutSurface(
   id: number,
   seq: number,

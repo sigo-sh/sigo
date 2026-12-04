@@ -2,8 +2,8 @@ import { describe, expect, test } from "vitest";
 
 import { sessionStoragePrefix } from "./service-storage.ts";
 
-// 每台服务的会话 cookie 分开存：切到自建服务再切回官方，官方的登录还在。
-// SecureStore 的 key 只允许字母、数字、`.`、`-`、`_`。
+// Session cookies are stored per Service: switching to a self-hosted Service and back preserves the official sign-in.
+// SecureStore keys only allow letters, digits, `.`, `-`, and `_`.
 describe("sessionStoragePrefix", () => {
   test("官方服务沿用原来的前缀", () => {
     const official = new URL("https://relay.sigo.test");

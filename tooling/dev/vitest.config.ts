@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 
-// 开发入口的纯逻辑：参数、core 选择与环境清理、实例登记、源码映射。
+// Pure logic for dev entrypoints: arguments, core selection and env scrubbing, instance registration, and source mapping.
 export default defineConfig({
   test: {
     name: "dev",

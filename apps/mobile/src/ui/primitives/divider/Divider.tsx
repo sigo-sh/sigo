@@ -1,4 +1,4 @@
-// 分隔线：1px hair 色细线，纯装饰、对读屏隐身。
+// Divider: 1px hairline separator, purely decorative and hidden from screen readers.
 import { View } from "react-native";
 
 type DividerOrientation = "horizontal" | "vertical";
@@ -10,7 +10,7 @@ const ORIENTATION_STYLE: Record<DividerOrientation, string> = {
 
 interface DividerProps {
   readonly orientation?: DividerOrientation;
-  /** 只收布局类（外边距 / 竖线高度 / 定位）。 */
+  /** Accepts layout classes only (margins / vertical height / positioning). */
   readonly className?: string;
   readonly testID?: string;
 }

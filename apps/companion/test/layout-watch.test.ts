@@ -19,10 +19,10 @@ import { expect, test } from "vitest";
 import { LayoutWatchHub, type SharedDocInvalidationSource } from "../src/layout-watch.ts";
 import { handleWorkbenchApi, TerminalReruns } from "../src/workbench.ts";
 
-// 布局推送（SIGO-196 / SIGO-264）：LayoutWatchHub 统一挂载共享事件源 `SharedDocInvalidationSource`，
-// 收到文档失效信号时补读；同版本不重复推送，重连/missed 时补读最新文档，身份变化立即停止。
+// Layout watch (SIGO-196 / SIGO-264): LayoutWatchHub attaches a single shared event source `SharedDocInvalidationSource`,
+// re-reading on document invalidation; duplicate versions are not pushed again, reconnect/missed triggers a catch-up read, and identity changes stop immediately.
 
-/** 内存文档 + 共享失效源：`emit` 触发失效事件，`failNextRead` 模拟一次读失败后的退避重读。 */
+/** In-memory documents + shared invalidation source: `emit` fires an invalidation event, `failNextRead` simulates a failed read followed by backoff retry. */
 function fakeLayoutContext(coreId = "core-1") {
   let current = { version: 1, value: { spaces: [] } as LayoutDocument };
   const listeners = new Set<(event: DocInvalidatedEvent) => void>();
@@ -75,7 +75,7 @@ function fakeLayoutContext(coreId = "core-1") {
     sharedEvents,
     emit,
     counts: () => ({ subscriptions, unsubscriptions, reads }),
-    /** 外部客户端直接写一版（不经 server），并发出共享失效信号。 */
+    /** External client writes a version directly (bypassing server) and emits a shared invalidation signal. */
     async replace(value: LayoutDocument, reason: DocInvalidatedEvent["reason"] = "event") {
       current = { version: current.version + 1, value };
       emit(reason, reason === "event" ? current.version : undefined);
@@ -96,7 +96,7 @@ async function nextWithin<T>(generator: AsyncGenerator<T>, ms = 2000) {
   ]);
 }
 
-/** 一个 core，文档读写由内存替身提供；`machine` 存在时用于验证机器目标回 501。 */
+/** A core whose document reads/writes are backed by the in-memory stub; when `machine` is present, verifies that machine targets return 501. */
 function fakeCore(
   documents: (signal: AbortSignal) => CoreDocuments,
   options?: { machine?: boolean },
@@ -146,7 +146,7 @@ test("先给当前快照，文档变化时再给新快照；同一版本不重�
   await layout.replace({ spaces: [] });
   expect((await nextWithin(sub.snapshots)).value).toMatchObject({ version: 2 });
 
-  // 重复通知同一版本：不再推送，界面不会闪回旧布局。
+  // Duplicate notification for the same version: do not push again so the UI does not flash back to stale layout.
   layout.emit("event", 2);
   layout.emit("resync");
   await expect(
@@ -170,7 +170,7 @@ test("重连或 missed 失效触发补读，补齐断开期间写入的最新文
   );
   expect((await nextWithin(sub.snapshots)).value).toMatchObject({ version: 1 });
 
-  // 断开期间补读先失败一次，退避重试后拿到最新版本。
+  // Catch-up read fails once during disconnect, then retries with backoff to fetch the latest version.
   layout.failNextRead(new Error("Core connection closed."));
   await layout.replace({ spaces: [] }, "resync");
   const recovered = await nextWithin(sub.snapshots);
@@ -195,7 +195,7 @@ test("core 身份变化时结束 feed，不再无限重读旧快照（SIGO-195 r
   layout.failNextRead(new CoreIdentityChangedError());
   layout.emit("resync");
   await expect(nextWithin(sub.snapshots)).resolves.toEqual({ done: true, value: undefined });
-  // 首次读 + 失效触发的那一次读，之后立即停止不再重读。
+  // Initial read + the one triggered by invalidation, then stops immediately with no further retries.
   expect(layout.counts().reads).toBe(2);
 });
 
@@ -666,13 +666,13 @@ test("挂载共享 EnvironmentProjection.onDocInvalidated：零独立 watchCoreD
       value: { spaces: [expect.objectContaining({ name: "初始机器" })] },
     });
 
-    // 1. 零独立 watchCoreDocument 连接：复用共享 framed 控制连接与唯一 events.subscribe。
+    // 1. Zero standalone watchCoreDocument connections: reuses the shared framed control connection and single events.subscribe.
     expect(dedicatedDocSubscribeCalls).toBe(0);
     expect(plainConnections).toBe(0);
     expect(framedConnections).toBe(1);
     expect(subscribeCalls).toBe(1);
 
-    // 2. 经 /api/layout/edit 写入本机新版本，再以旧版本写入应返回 409 且不覆盖新布局。
+    // 2. Write a new local version via /api/layout/edit, then attempt a stale write expecting 409 without overwriting the newer layout.
     const editOk = await handleWorkbenchApi(
       {
         method: "POST",
@@ -712,7 +712,7 @@ test("挂载共享 EnvironmentProjection.onDocInvalidated：零独立 watchCoreD
     });
     expect(localDoc.value.spaces[0]?.name).toBe("端A新布局");
 
-    // 3. missed 发生时，本机和机器目标布局均自动重新核对并收敛。
+    // 3. On missed, both local and machine target layouts automatically reconcile and converge.
     localDoc = {
       version: 3,
       value: { spaces: [{ id: "sp-local", name: "missed后本机", folder: "", tabs: [] }] },
@@ -740,7 +740,7 @@ test("挂载共享 EnvironmentProjection.onDocInvalidated：零独立 watchCoreD
       value: { spaces: [expect.objectContaining({ name: "missed后机器" })] },
     });
 
-    // 4. 底层会话断开并重连：断线期间本机和机器布局同时被修改，重连后双目标均自动收敛且无短连接回退。
+    // 4. Underlying session disconnects and reconnects: both local and machine layouts modified while offline auto-converge with no short-lived fallback connections.
     localDoc = {
       version: 4,
       value: { spaces: [{ id: "sp-local", name: "重连后本机", folder: "", tabs: [] }] },

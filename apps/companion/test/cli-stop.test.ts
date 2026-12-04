@@ -10,8 +10,9 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, expect, test } from "vitest";
 
-// `sigo start` 收到 SIGTERM 后要及时退出：中继连接的关闭握手得不到回应时，进程也不能挂着等它。
-// 中继替身接受 WebSocket 升级后不发挑战、不回关闭帧，模拟负载下迟迟不响应的中继。
+// `sigo start` must exit promptly on SIGTERM: even if the Relay connection close handshake gets no response,
+// the process must not hang waiting for it. The Relay stub accepts the WebSocket upgrade without sending a
+// challenge or close frame, simulating an unresponsive Relay under load.
 
 const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
 let root: string | undefined;
@@ -19,7 +20,7 @@ let relay: Server | undefined;
 const relaySockets = new Set<Socket>();
 let child: ChildProcess | undefined;
 
-/** 接受升级、此后一言不发的中继替身；第一条连接升级完成时 resolve。 */
+/** Relay stub that accepts the upgrade and stays silent afterward; `connected` resolves when the first upgrade finishes. */
 async function silentRelay() {
   let upgraded: () => void = () => {};
   const connected = new Promise<void>((resolve) => {

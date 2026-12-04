@@ -29,7 +29,7 @@ const SIX = {
   "android-light": "#FFFFFF",
 } as const satisfies ModeValues;
 
-/** 与 SIX 反相：深色档白、浅色档黑，在 SIX 面上过 4.5:1。 */
+/** Inverse of SIX: white in dark modes, black in light modes, passing 4.5:1 on SIX surfaces. */
 const INV = {
   "web-dark": "#FFFFFF",
   "web-light": "#000000",
@@ -47,7 +47,7 @@ function summary(issues: readonly TokenIssue[]): string[] {
   return issues.map((issue) => `${issue.check} ${issue.token} ${issue.mode ?? "*"}`);
 }
 
-// —— 每档 mode 槽位齐全 ——
+// -- Mode slot completeness --
 
 test("槽位：漏写 mode 报出 token 名和缺的那一档", () => {
   const { "ios-light": _dropped, ...rest } = SIX;
@@ -64,7 +64,7 @@ test("槽位：absent 不写原因、空字面量、多出的 mode 都报", () =
     "desktop-dark": "#000000",
   } as unknown as ModeValues;
   const issues = checkModeSlots([entry("fill-x", values)]);
-  // 未知 mode 不是六档之一，不写进 issue.mode，只在消息里点名。
+  // Unknown mode is not one of the six modes, so it is omitted from issue.mode and named only in the message.
   assert.deepEqual(summary(issues), [
     "mode-slots fill-x web-dark",
     "mode-slots fill-x android-light",
@@ -85,7 +85,7 @@ test("槽位：齐全且 absent 有原因时不报", () => {
   assert.deepEqual(checkModeSlots([entry("fg", { ...SIX, "web-dark": absent("理由") })]), []);
 });
 
-// —— 对比度 ——
+// -- Contrast --
 
 function color(values: ModeValues, contrast?: ColorToken["contrast"]): ColorToken {
   return { usage: "test", values, ...(contrast && { contrast }) };
@@ -129,7 +129,7 @@ test("对比度：豁免只放宽到声明的下限", () => {
   assert.deepEqual(checkContrast(table), []);
 });
 
-// —— 画板引用 ——
+// -- Board references --
 
 const CATALOG = [
   entry("fg"),
@@ -189,7 +189,7 @@ test("画板引用：画板本地定义的变量和拼接前缀不算缺失，�
   });
 });
 
-// —— 画板重定义 token ——
+// -- Board token redefinitions --
 
 const SHADOWING = {
   path: "docs/design/IOSX.dc.html",
@@ -246,7 +246,7 @@ test("画板重定义：基线文件写坏时报出原因", () => {
   }
 });
 
-// —— 废弃引用 ——
+// -- Deprecated references --
 
 const DEPRECATED = {
   "surface-sidebar": { replacement: "surface-ground", reason: "决策 0021" },
@@ -295,7 +295,7 @@ test("废弃引用：基线内放行，超出报错，减少或文件消失后�
   for (const item of stale) assert.match(item.message, /收紧/);
 });
 
-// —— 悬空 token ——
+// -- Dangling tokens --
 
 test("悬空：壳、组件库、画板都没引用的 token 报出名字", () => {
   const issues = checkDanglingTokens(
@@ -337,7 +337,7 @@ test("悬空：英文单词不算引用，带保留原因的放行，原因过�
   assert.deepEqual(summary(issues), ["dangling line *", "dangling fg *", "dangling fill-gone *"]);
 });
 
-// —— 壳引用 ——
+// -- Shell references --
 
 const THEME = `:root { --fg: #000; --fg-muted: #111; --elevation-lift: none; --duration-fast: 1ms; }
 @theme inline { --color-fg: var(--fg); --color-fg-muted: var(--fg-muted); --color-tile-1: var(--tile-1); --shadow-lift: var(--elevation-lift); }

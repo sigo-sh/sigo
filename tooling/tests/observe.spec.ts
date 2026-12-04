@@ -14,17 +14,17 @@ import { openDeviceRecords } from "./records-channel.ts";
 import { openTerminalScene, terminalCanvas, waitForScene } from "./scene-fixture.ts";
 import { calibratedExitKey } from "./terminal-keyboard-fixture.ts";
 
-// 浏览器工作台的观察、接管与布局。以浏览器为主的场景打本机工作台（`sigo start` 的本机页面 + 隔离 core，
-// 本机主人身份，ADR-0014）；撤销、经中继打开、断线恢复这些账号与中继路径用 `sigo login` 挂到账号的真实
-// Companion，浏览器经中继的端到端加密隧道打开电脑（与线上同一路径）。
+// Observing, Take control, and layout in the browser workbench. Browser-centric scenarios hit the Local workbench (`sigo start` local page + isolated core,
+// Local owner identity, ADR-0014); revocation, Relay access, and disconnect recovery use a real Companion linked to an account via `sigo login`,
+// with the browser opening the computer through Relay's E2E-encrypted tunnel (same path as production).
 
-/** 以账号所有者经中继打开这台电脑。 */
+/** Open this computer via Relay as the account owner. */
 async function openComputer(linked: LinkedEnvironment, page: Page, href = linked.remoteHref) {
   await linked.signIn(page);
   await page.goto(href);
 }
 
-/** 以本机主人打开本机工作台（同一 BrowserContext 共用一个本机会话）。 */
+/** Open the Local workbench as the Local owner (one shared local session per BrowserContext). */
 async function openLocal(local: LocalEnvironment, page: Page, href = local.href) {
   await local.signIn(page);
   await page.goto(href);
@@ -32,13 +32,13 @@ async function openLocal(local: LocalEnvironment, page: Page, href = local.href)
 
 test.setTimeout(120_000);
 
-/** 地址的 path 与 search（按参数比较，不受编码写法影响）。 */
+/** URL pathname and search params (compared as key/value pairs regardless of encoding). */
 function placeOf(href: string) {
   const url = new URL(href);
   return { pathname: url.pathname, search: Object.fromEntries(url.searchParams) };
 }
 
-/** 登录页地址里 `redirect` 指向的应用内地址。 */
+/** In-app target pointed to by `redirect` on the login URL. */
 function redirectOf(loginHref: string, origin: string) {
   const redirect = new URL(loginHref).searchParams.get("redirect");
   expect(redirect).toBeTruthy();
@@ -72,7 +72,7 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
     const revokedSession = (await pageAccessSession(revoked)) ?? null;
     const before = core.monitor && (await readProbe(core.monitor));
 
-    // 底栏：Web 没有「添加手机」，齿轮开设置弹窗（只有外观与账号与设备），头像开账号与设备。
+    // Footer: Web omits "Add phone"; gear opens Settings dialog (Appearance and Account and devices only); avatar opens Account and devices.
     const footer = page.getByLabel("Footer");
     await expect(footer.getByRole("button", { name: "Add phone" })).toHaveCount(0);
     await footer.getByRole("link", { name: "Settings" }).click();
@@ -111,7 +111,7 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
     await expect(page.getByRole("link", { name: "revocation-probe" })).toBeVisible();
     core.update("r");
     await expect.poll(retainedScreen).toContain("KEYS[72]");
-    // 同一程序、按键送达；尺寸跟持有输入权的窗格走（ADR-0016），窗格高度变了会重排，不比。
+    // Same process and delivered keys; PTY size follows the pane holding input control (ADR-0016), and pane height changes reflow so grid is not compared.
     if (core.monitor && before) {
       const monitor = core.monitor;
       await expect
@@ -125,7 +125,7 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
       retained.getByRole("region", { name: "Terminal screen" }).locator("canvas"),
     ).toBeVisible();
     await expect(retained.getByRole("alert")).toHaveCount(0);
-    // AccessSession 按标签页保存：退出这一页不影响同一浏览器另一页的查看。
+    // AccessSession is stored per tab: signing out in this page does not affect observing in another page of the same browser.
     await page.getByRole("link", { name: /Account and devices/ }).click();
     await page.getByRole("button", { name: "Sign out of this computer" }).click();
     await expect(page.getByRole("heading", { name: "Signed out of this computer" })).toBeVisible();
@@ -182,7 +182,7 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
 
     const pathA = new URL((await linkA.getAttribute("href")) ?? "", origin);
     const pathB = new URL((await linkB.getAttribute("href")) ?? "", origin);
-    // 终端链接指向所在电脑工作台下的终端地址 `/computers/<环境 id>/terminals/<core id>/<终端地址>`（ADR-0011）。
+    // Terminal link points to `/computers/<environment id>/terminals/<core id>/<terminal address>` under the computer's workbench (ADR-0011).
     const terminalPath = /^\/computers\/([^/]+)\/terminals\/([^/]+)\/([^/]+)$/;
     const [, environmentId, coreA, addressA] = terminalPath.exec(pathA.pathname) ?? [];
     const [, environmentB, coreB, addressB] = terminalPath.exec(pathB.pathname) ?? [];
@@ -202,7 +202,7 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
     await page.goto(pathB.href);
     await expect.poll(screen).toContain("KEYS[62]");
     await page.setViewportSize({ width: 360, height: 720 });
-    // 被看着的一端按本窗格尺寸接管（ADR-0016）：窄屏后 PTY 跟着变窄，不横向溢出；程序和按键不变。
+    // Observed end takes control at its pane dimensions (ADR-0016): narrowing the viewport narrows the PTY without horizontal overflow; process and keys stay intact.
     const output = page.getByRole("region", { name: "Terminal screen" });
     await expect
       .poll(() => output.evaluate((element) => element.scrollWidth > element.clientWidth))
@@ -220,7 +220,7 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
     await expect.poll(screen).toContain("KEYS[6263]");
     await sameProgram("6263");
 
-    // 终端地址指向已不存在的 core 或终端：可返回的错误态，不连终端流。
+    // Terminal URL pointing to a nonexistent core or terminal: shows a navigable error state without opening a terminal stream.
     for (const pathname of [
       `/computers/${environmentId}/terminals/missing-core/t7`,
       `/computers/${environmentId}/terminals/${coreB}/t99`,
@@ -244,15 +244,15 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
   }
 });
 
-/** 接缝 B 关心的请求顺序：接管（带尺寸）与输入命令。 */
+/** Request sequence of interest for Seam B: Take control (with dimensions) and input commands. */
 interface SentRequest {
   kind: "control" | "data" | "resize";
   grid?: { cols: number; rows: number };
 }
 
 /**
- * 唯一输入元素（候选框锚点）落在第几行第几列：按它相对画布的偏移和格子尺寸换算。
- * 格子尺寸取画布尺寸除以 core 报的行列（窗格标题栏的「列×行」），不读视图内部。
+ * Row and column of the single input element (IME candidate anchor), computed from its offset relative to the canvas and cell size.
+ * Cell size is canvas dimensions divided by core-reported cols x rows (pane header grid), without reading view internals.
  */
 async function caretCell(page: Page) {
   const label = await page.locator('[data-slot="pane-grid"]').first().getAttribute("aria-label");
@@ -282,9 +282,9 @@ test("直接在终端里输入：中文候选回车和 Web 退出键不进终端
     core = await startCore(join(root, "core"), "reconnect-probe");
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     const screen = await captureScreen(page);
-    // 输入与接管经数据通道（Worker 里）交给 Companion（ADR-0028）：接管读测试构建的埋点，送到 core 的字节以
-    // 夹具 / 探针为准。
-    /** 页面经数据通道发出的接管，按发出顺序。 */
+    // Input and Take control go over the data channel (in the Worker) to Companion (ADR-0028): Take control reads test-build instrumentation,
+    // while bytes reaching core are verified via fixture / probe.
+    /** Take-control events sent by the page over the data channel, in send order. */
     const terminalRequests = async () =>
       (await localTakes(page)).map(({ cols, rows }): SentRequest => ({
         kind: "control",
@@ -293,18 +293,18 @@ test("直接在终端里输入：中文候选回车和 Web 退出键不进终端
     await openLocal(local, page);
     await page.getByRole("link", { name: "reconnect-probe" }).click();
     await expect.poll(screen).toContain("KEYS[]");
-    // 打开即按本窗格尺寸接管（ADR-0016）：先有一次带本页尺寸的接管，之后只看这之后的请求。
+    // Take control on open at this pane's dimensions (ADR-0016): expect one initial control request with page size, then inspect subsequent ones.
     await expect
       .poll(async () => (await terminalRequests()).map(({ kind }) => kind))
       .toEqual(["control"]);
     const opened = (await terminalRequests())[0]?.grid;
     const afterOpen = async () => (await terminalRequests()).slice(1);
-    // 桌面和 Web 没有回复框，只在手机端保留。
+    // Desktop and Web have no reply draft box (retained only on mobile).
     await expect(page.getByRole("textbox", { name: "Reply draft" })).toHaveCount(0);
     const output = page.getByRole("region", { name: "Terminal screen" });
     await output.press("Enter");
     await expect(output).not.toBeFocused();
-    // 接缝 B（SIGO-153）：候选框锚点（唯一的输入元素）贴住程序输出的光标。探针画 `KEYS[]` 后光标在第 0 行第 6 列。
+    // Seam B (SIGO-153): candidate anchor (the single input element) tracks the program's cursor. After printing `KEYS[]`, cursor is at row 0, col 6.
     await expect.poll(() => caretCell(page)).toEqual({ col: 6, row: 0 });
     const gridBefore = core.monitor ? (await readProbe(core.monitor)).grid : undefined;
     const cdp = await page.context().newCDPSession(page);
@@ -313,11 +313,11 @@ test("直接在终端里输入：中文候选回车和 Web 退出键不进终端
       selectionStart: 5,
       selectionEnd: 5,
     });
-    // 组合不算输入：不发请求、不改 PTY 尺寸、不送字节。预编辑串由 Rust 渲染器画在光标处（SIGO-185 的
-    // GPU 预编辑层，渲染器测试里验），不再是 DOM 文字；这里只看锚点仍在光标格。
+    // Composition is not input: sends no request, keeps PTY dimensions, sends no bytes. Preedit text is drawn at the cursor by the Rust renderer
+    // (SIGO-185 GPU preedit layer, covered in renderer tests), no longer as DOM text; here we only verify the anchor stays at the cursor cell.
     await expect.poll(() => caretCell(page)).toEqual({ col: 6, row: 0 });
-    // 「没发生」不靠等待证明：下面确认后新请求恰好只有「文字」，组合期间若发过请求必然排在它前面。
-    // 这里的即时检查只是提前给出更直白的失败信息。
+    // Absence is not proved by waiting: after committing below, the only new request is the text, so any request sent during composition would precede it.
+    // This immediate check just gives a clearer failure message early.
     expect(await afterOpen()).toEqual([]);
     if (core.monitor) expect((await readProbe(core.monitor)).grid).toEqual(gridBefore);
     const candidateEnter = {
@@ -334,9 +334,9 @@ test("直接在终端里输入：中文候选回车和 Web 退出键不进终端
       ...candidateEnter,
       type: "keyUp",
     });
-    // 选字的回车不进终端，只有确认的文字进。
+    // Candidate-selection Enter does not enter the terminal; only the committed text does.
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd]");
-    // 已持有输入权：确认后不再接管，只送这次确认的文字，PTY 仍是打开时接管的本页尺寸；探针字节只有「你好」。
+    // Already holds input control: committing does not re-take control and only sends the committed CJK text at the open-time PTY size.
     expect(await afterOpen()).toEqual([]);
     expect((await core.probe()).keys).toBe("e4bda0e5a5bd");
     expect(opened).toBeDefined();
@@ -345,13 +345,13 @@ test("直接在终端里输入：中文候选回车和 Web 退出键不进终端
       expect(probed.keys).toBe("e4bda0e5a5bd");
       expect(probed.grid).toEqual([opened?.cols, opened?.rows]);
     }
-    // 程序重画后光标落在 `KEYS[e4bda0e5a5bd]` 之后：第 0 行第 18 列，候选框锚点跟过去。
+    // After the program redraws, the cursor sits after `KEYS[e4bda0e5a5bd]` at row 0, col 18, and the candidate anchor follows.
     await expect.poll(() => caretCell(page)).toEqual({ col: 18, row: 0 });
 
-    // 输入按序走数据通道，没有逐条回执（通道断了按断线处理），所以没有「不确定是否送达」这一态。
+    // Input flows sequentially over the data channel without per-message acks (channel drop triggers disconnect handling), so there is no "delivery uncertain" state.
     await page.keyboard.press("Enter");
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d]");
-    // 程序自己输出（断线恢复在下面经中继的用例里验）。
+    // Program outputs on its own (disconnect recovery is verified in the Relay test below).
     core.update("d");
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d64]");
     if (core.monitor) expect((await readProbe(core.monitor)).keys).toBe("e4bda0e5a5bd0d64");
@@ -364,14 +364,14 @@ test("直接在终端里输入：中文候选回车和 Web 退出键不进终端
     await page.keyboard.type("x");
     await page.keyboard.press("Control+c");
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d64717803]");
-    // 普通 Escape 和 Ctrl+D 仍由终端处理。
+    // Plain Escape and Ctrl+D are still handled by the terminal.
     for (const key of ["Escape", "Control+d"]) await page.keyboard.press(key);
     await page.keyboard.press("Control+j");
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d647178031b040a]");
     await page.keyboard.press(calibratedExitKey);
     await expect(output).toBeFocused();
 
-    // 粘贴不回归：Enter 回到终端，粘贴的文字原样送达（探针没开 bracketed paste，不带括号）。
+    // Paste non-regression: Enter returns to terminal, and pasted text arrives verbatim (probe has bracketed paste disabled, so no wrapper sequences).
     await output.press("Enter");
     await page.evaluate((text) => {
       const data = new DataTransfer();
@@ -381,7 +381,7 @@ test("直接在终端里输入：中文候选回车和 Web 退出键不进终端
       );
     }, "粘");
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d647178031b040ae7b298]");
-    // 右键菜单不回归：右键后焦点仍在终端里，下一次按键照常送达，候选框锚点回到光标格（第 0 行第 42 列）。
+    // Context menu non-regression: after right-click, focus stays in terminal, next key arrives normally, and candidate anchor returns to cursor cell (row 0, col 42).
     await output.locator("canvas").click({ button: "right", position: { x: 40, y: 40 } });
     await page.keyboard.type("y");
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d647178031b040ae7b29879]");
@@ -409,7 +409,7 @@ test("经中继：电脑失联时调暗并给「重试」，恢复后再输入�
   try {
     core = await startCore(join(root, "core"), "reconnect-probe");
     linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
-    // 经中继的输入走数据通道隧道（SIGO-293）；送到 core 的字节以夹具 / 探针为准。
+    // Input over Relay travels through the data-channel tunnel (SIGO-293); bytes reaching core are verified via fixture / probe.
     const screen = await captureScreen(page);
     await openComputer(linked, page);
     await page.getByRole("link", { name: "reconnect-probe" }).click();
@@ -420,7 +420,7 @@ test("经中继：电脑失联时调暗并给「重试」，恢复后再输入�
     await page.keyboard.type("a");
     await expect.poll(screen).toContain("KEYS[61]");
 
-    // 电脑失联（SIGO-110）：画面留着并调暗，底部给「重试」；电脑回来后点「重试」恢复查看。
+    // Computer unreachable (SIGO-110): screen stays visible and dimmed with a "Retry" bar at the bottom; clicking "Retry" after recovery resumes observation.
     await linked.companion.stop();
     const lostBar = page.locator('[data-slot="pane-lost-bar"]');
     await expect(lostBar).toBeVisible({ timeout: 30_000 });
@@ -440,16 +440,16 @@ test("经中继：电脑失联时调暗并给「重试」，恢复后再输入�
       console.log("真实断线探针", after);
     }
 
-    // 恢复查看后第一次按键：先接管，再送达。
+    // First keypress after resuming observation: takes control first, then delivers input.
     await output.press("Enter");
     await page.keyboard.type("q");
     await expect.poll(screen).toContain("KEYS[616471]");
 
-    // 从页面之外结束访问会话，浏览器凭设备钥重新接入后恢复查看，再输入即重新接管。
+    // End the access session from outside the page; the browser reconnects with its device key to resume observing, and typing takes control again.
     const session = (await pageAccessSession(page)) ?? null;
     expect((await environmentRequest(linked.target, "/api/logout", {}, session)).status).toBe(200);
-    // 断开时不给「重新连接终端」以外的控制提示：真正接回来才算。流断开后页面经中继重新接入、换新会话；
-    // 在这之前点的重连要等它接完再连，点一次就要回来（SIGO-97 B12：以前第一次必然 401、要再点一次）。
+    // When disconnected, show no control prompt other than "Reconnect terminal" until actually reconnected. After stream drop, the page reconnects via Relay for a new session;
+    // clicking Reconnect before that finishes must wait for reconnection and succeed on the first click (SIGO-97 B12: previously the first click failed with 401).
     await reconnect.click();
     await expect(reconnect).toHaveCount(0, { timeout: 30_000 });
     await expect(page.locator("canvas")).toHaveCount(1);
@@ -478,18 +478,18 @@ test("组合中的退出键不退回视口：Chromium 与 Safari 的事件顺序
     await output.press("Enter");
     await expect(output).not.toBeFocused();
 
-    // Chromium：组合中输入法占用的按键 keydown 带 isComposing、keyCode 229。
+    // Chromium: keydown consumed by IME during composition carries isComposing and keyCode 229.
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Input.imeSetComposition", { text: "ni", selectionStart: 2, selectionEnd: 2 });
     const imeEscape = { key: "F12", code: "F12", windowsVirtualKeyCode: 229, modifiers: 10 };
     await cdp.send("Input.dispatchKeyEvent", { ...imeEscape, type: "rawKeyDown" });
     await cdp.send("Input.dispatchKeyEvent", { ...imeEscape, type: "keyUp" });
-    // 接着确认一个字。焦点若被退出键带回视口，这个字就进不了终端。
+    // Then commit a character. If the exit key moved focus back to the viewport, this character would not reach the terminal.
     await cdp.send("Input.insertText", { text: "你" });
     await expect.poll(screen).toContain("KEYS[e4bda0]");
     await expect(output).not.toBeFocused();
 
-    // 模拟 Safari 在 compositionend 后仍用 keyCode 229 标记由输入法接管的键。
+    // Simulate Safari marking an IME-intercepted key with keyCode 229 even after compositionend.
     const stayed = await page.evaluate(() => {
       const input = document.activeElement;
       if (!input) return false;
@@ -512,7 +512,7 @@ test("组合中的退出键不退回视口：Chromium 与 Safari 的事件顺序
     });
     expect(stayed).toBe(true);
 
-    // 不在组合中时，校准过的组合照常退回视口。
+    // Outside composition, the calibrated exit shortcut returns focus to the viewport as expected.
     await page.keyboard.press(calibratedExitKey);
     await expect(output).toBeFocused();
   } finally {
@@ -534,18 +534,18 @@ test("全屏程序里滚轮与点击不接管：未持有输入权时不发请�
   let local: LocalEnvironment | undefined;
   let other: Page | undefined;
   try {
-    // 探针像 vim 一样进 alt screen 并开 SGR 鼠标上报。
+    // Probe enters alt screen and enables SGR mouse reporting like vim.
     core = await startCore(join(root, "core"), "wheel-probe", undefined, { mode: "fullscreen" });
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     const screen = await captureScreen(page);
-    // 接管经数据通道，读测试构建的埋点；按键、鼠标在本页编码，送到程序的字节以夹具 / 探针为准。
+    // Take control goes over the data channel and reads test-build instrumentation; keys and mouse are encoded on this page, verified via fixture / probe.
     const terminalRequests = async () => (await localTakes(page)).map(() => "control");
     const keys = async () => (await core?.probe())?.keys ?? "";
     await openLocal(local, page);
     await page.getByRole("link", { name: "wheel-probe" }).click();
     await expect.poll(screen).toContain("KEYS[]");
-    // 打开即按本窗格尺寸接管（ADR-0016）。另一台设备随后打开、接走尺寸，本页回到未持有输入权；
-    // 之后只看这之后的请求。
+    // Take control on open at this pane's dimensions (ADR-0016). Another device opens next and takes the size, returning this page to Observing;
+    // only check requests after that handoff.
     await expect.poll(terminalRequests).toEqual(["control"]);
     other = await browser.newPage({ viewport: { width: 640, height: 720 } });
     await openLocal(local, other);
@@ -567,14 +567,14 @@ test("全屏程序里滚轮与点击不接管：未持有输入权时不发请�
     await page.mouse.click(box.x + 40, box.y + 40);
     if (core.monitor) expect((await readProbe(core.monitor)).grid).toEqual(gridBefore);
 
-    // 屏障：接着按一个键。页面按事件顺序处理，滚轮或点击若会接管或送字节，必然排在这次按键之前；
-    // 所以接管恰好一次、程序收到的字节恰好是这个键，就证明滚轮与点击既没接管也没送字节。
+    // Barrier: type a key next. The page processes events in order, so if wheel or click triggered Take control or sent bytes, they would precede this key;
+    // seeing exactly one Take control and only this key proves wheel and click neither took control nor sent bytes.
     await page.keyboard.type("z");
     await expect.poll(screen).toContain("KEYS[7a]");
     expect(await afterHandoff()).toEqual(["control"]);
     expect(await keys()).toBe("7a");
 
-    // 本机持有输入权后，滚轮照常编码成鼠标上报送给程序（SGR，按钮 64 = 向上，`\x1b[<64;` 的十六进制）。
+    // Once this client holds input control, wheel events encode into mouse reports for the program as usual (SGR, button 64 = up, hex of `\x1b[<64;`).
     await page.mouse.wheel(0, -200);
     await expect.poll(keys).toMatch(/^7a1b5b3c36343b/);
     expect(await afterHandoff()).toEqual(["control"]);
@@ -589,20 +589,20 @@ test("全屏程序里滚轮与点击不接管：未持有输入权时不发请�
   }
 });
 
-// SIGO-193：本地 VT 解析出 OSC 8 链接区段，按链接目标认出整段链接。
+// SIGO-193: Local VT parses OSC 8 link spans and identifies the full link by its target.
 test("终端里的 OSC 8 链接：⌘ / Ctrl + 点击打开，普通点击不打开", async ({ page }) => {
   const root = mkdtempSync("/tmp/hb-ln-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let local: LocalEnvironment | undefined;
   try {
-    // 探针在第二行画 OSC 8 链接「docs」→ https://sigo.example/doc。
+    // Probe draws an OSC 8 link "docs" -> https://sigo.example/doc on the second line.
     core = await startCore(join(root, "core"), "link-probe", undefined, { mode: "link" });
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     const screen = await captureScreen(page);
     await openLocal(local, page);
     await page.getByRole("link", { name: "link-probe" }).click();
     await expect.poll(screen).toContain("docs");
-    // 真实 core 给新接入者的快照会丢掉 OSC 8（只剩文字），所以让程序重画一次，链接经实时流到达。
+    // Real core's snapshot for new subscribers strips OSC 8 (leaving plain text), so trigger a Redraw so the link arrives on the live stream.
     core.update("x");
     await expect.poll(screen).toContain("KEYS[78]");
     await page.evaluate(() => {
@@ -622,13 +622,13 @@ test("终端里的 OSC 8 链接：⌘ / Ctrl + 点击打开，普通点击不打
       .locator("canvas")
       .boundingBox();
     if (!box || !cols || !rows) throw new Error("终端画布没有布局");
-    // 「docs」第 1 行第 1 列的格子中心。
+    // Center of cell at row 1, col 1 inside "docs".
     const x = box.x + (1.5 * box.width) / Number(cols);
     const y = box.y + (1.5 * box.height) / Number(rows);
 
     await page.mouse.click(x, y);
     expect(await opened()).toEqual([]);
-    // macOS 用 ⌘（Ctrl + 左键在 macOS 是右键），其他平台用 Ctrl。
+    // Use Cmd on macOS (Ctrl+left-click is context click on macOS), Ctrl elsewhere.
     const modifier = process.platform === "darwin" ? "Meta" : "Control";
     await page.keyboard.down(modifier);
     await page.mouse.click(x, y);
@@ -644,18 +644,18 @@ test("终端里的 OSC 8 链接：⌘ / Ctrl + 点击打开，普通点击不打
   }
 });
 
-/** 打开窗格的 `⋯` 菜单，点一项。 */
+/** Open the pane's `...` menu and click an item. */
 async function paneMenu(pane: Locator, item: string) {
   await pane.getByRole("button", { name: "Pane menu" }).click();
   await pane.page().getByRole("menuitem", { name: item }).click();
 }
 
-/** 窗格菜单「字号」里选中的一项（「跟随外观（N px）」或「N px」）。 */
+/** Selected item in the pane's "Font size" menu ("Follow appearance (N px)" or "N px"). */
 async function paneFont(pane: Locator) {
   const page = pane.page();
   await pane.getByRole("button", { name: "Pane menu" }).click();
   await page.getByRole("menuitem", { name: "Font size" }).hover();
-  // 字号子菜单里选中的一项；主菜单里的「终端 | 对话」视图单选不算。
+  // Checked radio item in the Font size submenu; ignore the "Terminal | Conversation" view radio in the main menu.
   const checked = page
     .getByRole("menu", { name: "Font size" })
     .locator('[role="menuitemradio"][aria-checked="true"]');
@@ -799,9 +799,9 @@ test("两个浏览器共享空间：标签栏拆分、窗格菜单关闭，关�
       await openLocal(local, client);
       await expect(client.getByRole("link", { name: "layout-probe" })).toBeVisible();
     }
-    // 新建 Space 的入口归侧栏 `+`（SIGO-101）：这里直接写进 core 的布局。
+    // Creating a Space lives on sidebar `+` (SIGO-101): here we write directly into core's layout.
     const href = await page.getByRole("link", { name: "layout-probe" }).getAttribute("href");
-    // 终端链接 `/computers/<环境 id>/terminals/<core id>/<终端地址>`：末段是终端地址。
+    // Terminal link `/computers/<environment id>/terminals/<core id>/<terminal address>`: last segment is the terminal address.
     const terminal = new URL(href ?? "", local.href).pathname.split("/").at(-1);
     if (!terminal) throw new Error("侧栏链接缺少终端地址。");
     const pane = { id: "p-eng", type: "block", content: { terminal } };
@@ -826,7 +826,7 @@ test("两个浏览器共享空间：标签栏拆分、窗格菜单关闭，关�
       });
     const before = core.monitor ? await readProbe(core.monitor) : undefined;
 
-    // 拆分在标签栏右侧，作用于焦点窗格，新窗格放新开的终端；另一台浏览器看到同一布局。
+    // Split from tab bar targets the focused pane and places a new terminal in the new pane; the other browser sees the same layout.
     await page.getByRole("button", { name: "Split right" }).click();
     await expect(page.getByRole("dialog", { name: "New terminal" })).toHaveCount(0);
     await expect(phone.getByRole("region", { name: "Terminal screen" })).toHaveCount(2, {
@@ -836,7 +836,7 @@ test("两个浏览器共享空间：标签栏拆分、窗格菜单关闭，关�
     await expect(page.getByRole("region", { name: "Terminal screen" })).toHaveCount(1, {
       timeout: 10_000,
     });
-    // 右键菜单与 `⋯` 是同一组菜单项。
+    // Context menu shares the same items as `...`.
     await panes(phone).first().click({ button: "right" });
     await phone.getByRole("menuitem", { name: "Close pane" }).click();
     await expect(page.getByRole("button", { name: "Engineering", exact: true })).toHaveCount(0, {
@@ -844,7 +844,7 @@ test("两个浏览器共享空间：标签栏拆分、窗格菜单关闭，关�
     });
     await page.getByRole("link", { name: "layout-probe" }).click();
     await expect(page.getByRole("region", { name: "Terminal screen" })).toBeVisible();
-    // 同一程序、按键不丢；尺寸跟最近被看着的窗格走（ADR-0016），窗格重挂会重新接管，不比。
+    // Same process, no lost keys; size follows the most recently observed pane (ADR-0016), and pane remount re-takes control so grid is not compared.
     if (core.monitor && before) {
       const { pid, keys } = await readProbe(core.monitor);
       expect({ pid, keys }).toEqual({ pid: before.pid, keys: before.keys });
@@ -920,8 +920,8 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     const desktopScreen = await captureScreen(page);
     const phoneScreen = await captureScreen(phone);
     const phoneProbe = await installApiProbe(phone);
-    // 这条只验布局与窗格记忆：两个窗口都当作在后台、没被看着，不按自己的尺寸接管（ADR-0016），
-    // PTY 保持 core 的初始尺寸，窄窗格照旧横向滚动。
+    // This test verifies layout and pane memory only: treat both windows as background/unobserved so neither takes control at its own size (ADR-0016);
+    // PTY keeps core's initial size and narrow panes scroll horizontally as expected.
     for (const client of [page, phone])
       await client.addInitScript(() => {
         Document.prototype.hasFocus = () => false;
@@ -933,8 +933,8 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     }
     const before = core.monitor ? await readProbe(core.monitor) : undefined;
 
-    // 固定两个设备提交同一版本的顺序，避免依赖请求碰巧重叠：手机的修改先扣在页面里。
-    // 两边都拆分焦点窗格（没点过时是第一个窗格 p-first）。
+    // Pin the submission order of two devices on the same version rather than relying on overlapping requests: hold phone's edit on the page first.
+    // Both sides split the focused pane (the first pane p-first when none has been clicked).
     const editPath = "/api/layout/edit";
     const lastEdit = async () =>
       (await phoneProbe.requests(editPath)).at(-1)?.body as { version: number } | undefined;
@@ -944,24 +944,24 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
       await expect.poll(phoneProbe.held).toBe(1);
       expect((await lastEdit())?.version).toBe(1);
       await page.getByRole("button", { name: "Split right" }).click();
-      // 电脑的修改已写进 core（版本 2）就放行手机：扣住的请求要在页面的请求超时（10 s）内送出，
-      // 不等新窗格在页面上出现（真实 core 下新终端进目录要等下一轮刷新，放行后两边都要看到三个窗格）。
+      // Once desktop's edit is written to core (version 2), release phone: the held request must go out within the page's request timeout (10 s),
+      // without waiting for the new pane to render (with real core, new terminals enter the directory on the next refresh; after release both sides see 3 panes).
       await expect
         .poll(async () => (await layoutRpc(core!.socketPath, "doc.get")).result.version)
         .toBe(2);
     } finally {
       await phoneProbe.release();
     }
-    // 版本 1 的修改撞上版本 2：页面按新快照重放，再以版本 2 提交。
+    // Version 1 edit collides with version 2: page replays on the fresh snapshot and submits at version 2.
     await expect.poll(async () => (await lastEdit())?.version, { timeout: 20_000 }).toBe(2);
     for (const client of [page, phone])
       await expect(client.getByRole("region", { name: "Terminal screen" })).toHaveCount(3, {
         timeout: 10_000,
       });
     const afterConflict = (await layoutRpc(core.socketPath, "doc.get")).result;
-    // 两个新窗格各放一个新开的终端（夹具从 t8 起编号），不是已有的 t7。
+    // Two new panes each host a newly launched terminal (fixture numbers from t8 upward), not the existing t7.
     const newTerminal = expect.stringMatching(/^t(?!7$)\d+$/);
-    // 被扣住的那次以版本 1 提交时环境直接回冲突、不开终端，重放后才开：一共只开了两个。
+    // The held version-1 submission gets a direct conflict from the environment without launching a terminal, and launches only on replay: 2 total.
     if (core.runs) expect(core.runs.map(({ argv }) => argv?.slice(1))).toEqual([["-l"], ["-l"]]);
     expect(Object.hasOwn(afterConflict.value, "__proto__")).toBe(true);
     expect(afterConflict.value["__proto__"]).toEqual({ keep: true });
@@ -1029,13 +1029,13 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
       expect(await readPhone()).toContain("HISTORY-00");
     }
     await setPaneFont(panes(phone).first(), "18 px");
-    // 窄屏保留设定字号，超出本地视口的当前屏幕支持平移。
+    // Narrow viewport preserves the configured font size and allows panning when content exceeds local viewport width.
     await expect
       .poll(() => phoneOutput.evaluate((output) => output.scrollWidth - output.clientWidth))
       .toBeGreaterThan(0);
     await paneMenu(panes(phone).first(), "Restore split");
     await expect(phone.getByRole("region", { name: "Terminal screen" })).toHaveCount(3);
-    // 没调过字号的窗格跟随外观。
+    // Panes without a custom font size follow appearance.
     expect(await paneFont(panes(phone).nth(1))).toMatch(/^Follow appearance/);
     expect(await paneFont(panes(phone).first())).toBe("18 px");
     expect(await paneFont(panes(page).first())).toMatch(/^Follow appearance/);
@@ -1057,7 +1057,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
       )
       .toBe(0);
 
-    // 调过字号的窗格切回「跟随外观」：外观字号改了，窗格画面随之变大，刷新后仍跟随。
+    // Switching a customized pane back to "Follow appearance": changing appearance font size scales the pane canvas accordingly and persists across reload.
     await setPaneFont(panes(phone).first(), "Follow appearance (14 px)");
     expect(await paneFont(panes(phone).first())).toMatch(/^Follow appearance/);
     const phoneCanvas = phone
@@ -1068,7 +1068,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
       phoneCanvas.evaluate((element) => Number.parseFloat(element.style.width));
     await expect.poll(canvasWidth).toBeGreaterThan(0);
     const following = await canvasWidth();
-    // phone 是 browser.newPage() 的独立上下文，开不了同源第二页：写存储后派发另一个窗口会收到的 storage 事件。
+    // phone is an isolated browser.newPage() context that cannot open a second same-origin tab: write storage and dispatch the storage event another window would get.
     await phone.evaluate(() => {
       const key = "sigo:appearance";
       const newValue = JSON.stringify({ terminalFontSize: 20 });
@@ -1084,7 +1084,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     });
     expect(await paneFont(panes(phone).first())).toMatch(/^Follow appearance/);
     expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(3);
-    // 手机拆分失效窗格（先点它取得焦点）扣在页面里，同时电脑经窗格菜单关掉这个窗格：手机的修改过期。
+    // Hold phone's split of the stale pane (click first to focus it) while desktop closes that pane via the pane menu: phone's edit becomes stale.
     const stale = (device: Page) =>
       panes(device).filter({ hasText: "Terminal unavailable (t99999)" });
     await stale(phone).click();
@@ -1098,7 +1098,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     } finally {
       await phoneProbe.release();
     }
-    // 环境发现要拆分的窗格已不在，提示失败且不开终端。
+    // Environment detects the target pane is gone, reports failure, and opens no terminal.
     await expect(
       phone.getByText("The pane to split changed. Please try again.", { exact: true }),
     ).toBeVisible();
@@ -1106,7 +1106,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     if (core.runs) expect(core.runs).toHaveLength(2);
     expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(4);
 
-    // G2 标签操作写回布局，另一台设备随之看到：电脑双击改名、拖动排序，手机经右键菜单关闭。
+    // G2 tab operations write back to layout and sync to the other device: desktop double-clicks to rename and drags to reorder; mobile closes via context menu.
     const current = (await layoutRpc(core.socketPath, "doc.get")).result;
     const notes = {
       id: "tb-notes",
@@ -1139,7 +1139,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
       "tb-notes",
     ]);
     expect(afterTabs.value.futureLayout).toEqual(value.futureLayout);
-    // Web 上关窗格的 ⌘W 留给浏览器：窗格菜单里不写这个键位。
+    // Cmd+W on Web is reserved for the browser to close the tab: omit that shortcut from the pane menu.
     await panes(page).first().getByRole("button", { name: "Pane menu" }).click();
     await expect(page.getByRole("menuitem", { name: "Close pane" })).toHaveText(
       "Close pane (keep running)",
@@ -1170,7 +1170,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
 
   try {
     core = await startCore(join(root, "core"), "relay-probe");
-    // 环境经 `sigo login` 挂到账号；Companion 凭环境密钥应答中继挑战，没有任何共享密钥。
+    // Environment links to the account via `sigo login`; Companion answers Relay challenges using the environment key with no shared secret.
     linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
     const { site, owner: account } = linked;
     const { service } = site;
@@ -1207,21 +1207,21 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
       if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/grant"))
         grantRequests++;
     });
-    // 检查远程工作台没有回退到 Companion 的本机监听。
+    // Verify the remote workbench does not fall back to Companion's local listener.
     await page.route(`${localOrigin}/**`, (request) => request.abort());
 
-    // 另一台受信浏览器先打开，作为对照和之后撤销本页的一方。
+    // Another trusted browser opens first as the control peer that will later revoke this page.
     await openComputer(linked, direct);
     await direct.getByRole("link", { name: "relay-probe" }).click();
     await expect.poll(directScreen).toContain("KEYS[]");
 
-    // 登录 → 我的电脑 → 打开：新设备经中继代签的 grant 接入。
+    // Sign in -> My computers -> Open: new device joins via a Relay-delegated grant.
     await page.goto(site.entry);
     await page.getByRole("listitem", { name: hostname() }).getByRole("link").click();
     await page.getByRole("link", { name: "relay-probe" }).click();
     await expect.poll(remoteScreen).toContain("KEYS[]");
     expect(grantRequests).toBe(1);
-    // 打开即按本窗格尺寸接管（ADR-0016），按键直接送达。
+    // Take control on open at this pane's dimensions (ADR-0016); keys are delivered directly.
     await page.getByRole("region", { name: "Terminal screen" }).press("Enter");
     await page.keyboard.type("a");
     await page.keyboard.press("Enter");
@@ -1229,7 +1229,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     await expect.poll(directScreen).toContain("KEYS[610d]");
     const running = core.monitor && (await readProbe(core.monitor));
     if (core.monitor && running) {
-      // 接管后 PTY 尺寸跟随远程浏览器：缩小窗口，探针读到的真实 PTY 同步变小。
+      // After Take control, PTY dimensions follow the remote browser: shrink viewport and verify the probe reads a smaller real PTY.
       const monitor = core.monitor;
       await page.setViewportSize({ width: 480, height: 520 });
       await expect
@@ -1245,9 +1245,9 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     let offline: Awaited<ReturnType<typeof readProbe>> | undefined;
     const lostBar = page.locator('[data-slot="pane-lost-bar"]');
     await service.restart(async () => {
-      // 中继不在：电脑失联（SIGO-110），画面留着并调暗，底部给「重试」。
+      // Relay down: computer unreachable (SIGO-110); screen stays visible and dimmed with a "Retry" bar at the bottom.
       await expect(lostBar).toBeVisible({ timeout: 30_000 });
-      // 中继不在时两台浏览器都断开，core 照常运行。
+      // Both browsers disconnect while Relay is down, while core keeps running normally.
       core?.update("z");
       offline = core?.monitor ? await readProbe(core.monitor) : undefined;
       if (resized && offline) {
@@ -1265,13 +1265,13 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     await expect.poll(remoteScreen).toContain("KEYS[610d7a]");
     await expect(page.getByRole("button", { name: "Take control", exact: true })).toHaveCount(0);
     await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible();
-    // 恢复后同一程序、按键不重送；重连的窗格会重新接管尺寸（ADR-0016），不比。
+    // After recovery, same process and no replayed keys; reconnecting pane re-takes dimensions (ADR-0016), so grid is not compared.
     if (core.monitor && offline) {
       const { pid, keys } = await readProbe(core.monitor);
       expect({ pid, keys }).toEqual({ pid: offline.pid, keys: offline.keys });
     }
 
-    // 中继只见密文：终端字节、AccessSession 都不以明文出现在浏览器与中继之间的帧里。
+    // Relay sees ciphertext only: neither terminal bytes nor AccessSession appear in plaintext in browser<->Relay WebSocket frames.
     const accessSession = await page.evaluate(
       () =>
         Object.entries(sessionStorage).find(([key]) => key.startsWith("sigo-relay-session:"))?.[1],
@@ -1283,7 +1283,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     for (const plaintext of ["KEYS[", "S0VZU1s", accessSession ?? ""])
       expect(captured.indexOf(plaintext)).toBe(-1);
 
-    // 已受信设备再次打开：凭设备密钥直接连接，不再申请 grant。
+    // Trusted device reopens later: connects directly with its device key without requesting another grant.
     const terminalUrl = page.url();
     await page.getByRole("link", { name: /Account and devices/ }).click();
     await page.getByRole("button", { name: "Sign out of this computer" }).click();
@@ -1294,8 +1294,8 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     await expect.poll(remoteScreen).toContain("KEYS[610d7a]");
     expect(grantRequests).toBe(1);
 
-    // 深链接的访问控制：没登录账号的浏览器打开终端深链看不到终端，环境工作台是受保护路由，先去登录页，
-    // 登录页带着原地址（path 加 search）；隧道里没有会话拿不到 observe 挑战。
+    // Deep-link access control: an unauthenticated browser cannot see terminals via a deep link; the environment workbench is a protected route and redirects to login
+    // with the original URL (path + search); without a session in the tunnel, an observe challenge is rejected.
     const deepLink = new URL(terminalUrl);
     const coreId = /^\/computers\/[^/]+\/terminals\/([^/]+)\/t7$/.exec(deepLink.pathname)?.[1];
     expect(coreId).toBeTruthy();
@@ -1313,7 +1313,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     } finally {
       await anonymous.close();
     }
-    // 拿着本页的 AccessSession 伪造持钥证明也打不开数据通道。
+    // Forging a key-possession proof with this page's AccessSession still cannot open a data channel.
     const pageSession = (await pageAccessSession(page)) ?? null;
     const challenge = await environmentRequest(
       linked.target,
@@ -1330,13 +1330,13 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     });
     expect(forgery.status).not.toBe(200);
     expect(forgery.channel).toBeUndefined();
-    // 环境 id 是路径段：不合法时回「我的电脑」，不当成失效的终端链接。
+    // Environment id is a path segment: an invalid id redirects to "My computers" instead of being treated as a stale terminal link.
     const badComputer = new URL(deepLink);
     badComputer.pathname = "/computers/missing-environment";
     await page.goto(badComputer.href);
     await expect(page.getByRole("heading", { name: "My computers" })).toBeVisible();
     expect(new URL(page.url()).pathname).toBe("/");
-    // 格式合法、但不在这个账号下的环境 id（用户故事 8、9）：说明账号里没有这台电脑，能回「我的电脑」，不白屏。
+    // Validly formatted environment id not in this account (user stories 8, 9): explains the computer is not in the account and returns to "My computers" without a blank screen.
     const strangerComputer = new URL(deepLink);
     strangerComputer.pathname = "/computers/0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d";
     await page.goto(strangerComputer.href);
@@ -1352,7 +1352,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     await expect.poll(remoteScreen).toContain("KEYS[610d7a]");
     expect(grantRequests).toBe(1);
 
-    // 篡改中继转发的环境问候：握手失败，看不到终端。
+    // Tamper with the environment greeting forwarded by Relay: handshake fails and terminals remain hidden.
     const tampered = await untrusted.newPage();
     await signInAs(tampered, service, account.sessionToken);
     await tampered.routeWebSocket(`${relaySocketOrigin}/**`, (socket) => {
@@ -1370,7 +1370,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     ).toBeVisible();
     await expect(tampered.locator("canvas")).toHaveCount(0);
 
-    // 在新握手上重放旧请求密文，环境应拒绝。
+    // Replay old request ciphertext on a new handshake: environment must reject it.
     const oldRequest = relayRequests[0];
     if (!oldRequest) throw new Error("Missing relay request capture.");
     const replayed = await browser.newContext();
@@ -1389,7 +1389,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
       await replayed.close();
     }
 
-    // 本机撤销后远程浏览器立即失去访问，账号也不能再为它代签。
+    // After local revocation, the remote browser loses access immediately and the account can no longer delegate grants for it.
     await direct.getByRole("link", { name: /Account and devices/ }).click();
     await direct.getByRole("button", { name: "Revoke", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Could not open this computer" })).toBeVisible();
@@ -1397,7 +1397,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     await expect(page.locator("canvas")).toHaveCount(0);
     await page.getByRole("button", { name: "Reconnect" }).click();
     await expect(page.getByText("revoked on this computer")).toBeVisible();
-    // 设置叠在终端页上：关掉后回工作台再重新打开这个终端，读到的是当前画面。
+    // Settings overlay sits over the terminal page: closing it and returning to the workbench to reopen the terminal shows the current screen.
     await direct.getByRole("button", { name: "Close settings" }).click();
     await direct.goto(direct.url().replace(/\/terminals\/[^?]*/, ""));
     await direct.getByRole("link", { name: "relay-probe" }).click();

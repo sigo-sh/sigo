@@ -1,4 +1,4 @@
-// Gallery：聊天组合件。消息、时间、反应都来自固定 fixture。
+// Gallery: chat composite components. Messages, timestamps, and reactions come from fixed fixtures.
 import { useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 
@@ -44,7 +44,7 @@ import type { GalleryEntry } from "../gallery-types.ts";
 
 const ACTIONS: readonly ChatAction[] = ["copy", "reply", "react", "remove"];
 
-/** 卡片渲染由壳注册；Gallery 只放一个读 fixture 文案的请求卡。 */
+/** Card renderers are registered by the shell; Gallery registers a minimal request card reading fixture copy. */
 const REGISTRY: ChatCardRegistry = {
   renderers: {
     request: () => (

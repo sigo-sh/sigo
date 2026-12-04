@@ -32,7 +32,7 @@ describe("布局引擎：按布局树算窗格卡片与分隔线的几何（与�
       { root: row("r", [block("a", 1), block("b", 3)]) },
       { width: 412, height: 300, gap: 6, dpr: 2 },
     );
-    // 内容区 400 宽，分隔线 6，余 394：1/4 = 98.5，3/4 = 295.5。
+    // Content area width 400, divider 6, remaining 394: 1/4 = 98.5, 3/4 = 295.5.
     expect(geometry.panes.get("a")).toEqual({ x: 6, y: 6, width: 98.5, height: 288 });
     expect(geometry.panes.get("b")).toEqual({ x: 110.5, y: 6, width: 295.5, height: 288 });
     expect(geometry.dividers).toEqual([
@@ -59,10 +59,10 @@ describe("布局引擎：按布局树算窗格卡片与分隔线的几何（与�
       expect(a.x + a.width).toBe(first.rect.x);
       expect(first.rect.x + first.rect.width).toBe(b.x);
     }
-    // (92 − 8) / 3 = 28 → 第一块右边 4 + 28 = 32，不需要取整；第二块从 36 到 64。
+    // (92 - 8) / 3 = 28 -> first right edge 4 + 28 = 32 (exact); second runs from 36 to 64.
     expect(whole.panes.get("b")).toEqual({ x: 36, y: 4, width: 28, height: 42 });
     const odd = layoutTab(tree, { width: 101, height: 50, gap: 4, dpr: 2 });
-    // (93 − 8) / 3 = 28.333… → 右边 32.333… 取到 32.5（2x 下的设备像素格）。
+    // (93 - 8) / 3 = 28.333... -> right edge 32.333... snaps to 32.5 (device pixel grid at 2x).
     expect(odd.panes.get("a")?.width).toBe(28.5);
   });
 

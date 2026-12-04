@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createLongFrames } from "./long-frames.ts";
 
-// 条目形状按 Long Animation Frames API（PerformanceLongAnimationFrameTiming.toJSON()）。
+// Entry shape follows the Long Animation Frames API (`PerformanceLongAnimationFrameTiming.toJSON()`).
 describe("主线程长帧", () => {
   it("按脚本归因汇总：同一来源合并次数与耗时，按耗时从高到低", () => {
     const frames = createLongFrames({ supported: true });

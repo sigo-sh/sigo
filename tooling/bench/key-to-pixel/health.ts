@@ -1,4 +1,4 @@
-// 实时采样健康检查：在预热后的首批样本与相邻采样间隔上做 fail-fast，避免 ROI 裁偏或动画干扰空跑几分钟。
+// Real-time sample health check: fail fast on early post-warmup samples and inter-sample intervals to avoid wasting minutes on misconfigured ROIs or animation noise.
 import { detectGlyph, type Detection, type DetectOptions, type KeySample } from "./detect.ts";
 
 export type IndexedSample = KeySample & {

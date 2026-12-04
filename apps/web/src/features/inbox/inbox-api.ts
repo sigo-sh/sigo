@@ -22,10 +22,10 @@ import {
 } from "../environment/local-projection-streams.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 
-/** 流断开后重新订阅的间隔。 */
+/** Re-subscribe interval after the stream disconnects. */
 const RESUBSCRIBE_MS = 3000;
 
-/** 订阅一台电脑的 Inbox 流（NDJSON）：经中继带设备证明，本机经桌面协议或同源 `/api`。 */
+/** Subscribes to a computer's Inbox stream (NDJSON): includes device proof via Relay, or uses desktop protocol / same-origin `/api` locally. */
 async function* inboxEvents(client: EnvironmentClient, signal: AbortSignal) {
   const proof = await workbenchProof(client, "inbox", signal);
   const response = await client.api.post("/api/inbox/stream", {
@@ -61,7 +61,7 @@ function pause(ms: number, signal: AbortSignal) {
   });
 }
 
-/** 一直跟着 Inbox 流：流结束或失败（core 断开、会话失效）后稍等再从新快照开始。 */
+/** Continuously follows the Inbox stream: after stream end or failure (core disconnect, session expiry), waits briefly and restarts from a fresh snapshot. */
 async function followInbox(
   client: EnvironmentClient,
   signal: AbortSignal,
@@ -70,7 +70,7 @@ async function followInbox(
 ) {
   while (!signal.aborted) {
     let inbox: TerminalInbox | undefined;
-    // 多个工作台共用本机 HTTP 连接池时，每轮只读最新快照，再把连接让给 Host。
+    // When multiple workbenches share the local HTTP connection pool, read only the latest snapshot per cycle to yield the connection to Host.
     const snapshotOnly = client.target.via === "local" && !localProjectionStreams();
     const cycle = new AbortController();
     const reading = AbortSignal.any([signal, cycle.signal]);
@@ -90,7 +90,7 @@ async function followInbox(
         }
       }
     } catch {
-      // 连接条件变化时下一轮直接按新方式订阅。
+      // When connection conditions change, the next cycle automatically switches to the new subscription mode.
     } finally {
       stop?.();
     }
@@ -103,14 +103,15 @@ async function followInbox(
 
 export interface InboxState {
   inbox: TerminalInbox | undefined;
-  /** 最近一次订阅断开，正在重连；已有的 Inbox 保留到新快照到来。 */
+  /** Most recent subscription disconnected and is reconnecting; existing Inbox stays visible until a new snapshot arrives. */
   disconnected: boolean;
 }
 
-// 每台电脑一条 Inbox 订阅，侧栏汇总、标签栏状态点和 ⌘K 共用：第一个使用者挂上时开始跟流，
-// 最后一个卸下后稍等再停（重新渲染时订阅函数会换一次，不能因此断流重连）。
+// One Inbox subscription per computer, shared across the sidebar summary, tab bar status dots, and Cmd+K:
+// starts streaming when the first consumer mounts, and delays teardown briefly after the last consumer unmounts
+// so re-renders that swap the subscription callback do not drop and reconnect the stream.
 const EMPTY_INBOX: InboxState = { inbox: undefined, disconnected: false };
-/** 最后一个使用者卸下后多久停掉这台电脑的流。 */
+/** Delay before stopping this computer's stream after the last consumer unmounts. */
 const RELEASE_MS = 2_000;
 
 interface InboxStore {
@@ -172,7 +173,7 @@ function subscribeInbox(client: EnvironmentClient, listener: () => void) {
   };
 }
 
-/** 一台电脑的 Inbox；还不知道是哪台电脑时为空。 */
+/** Inbox for a single computer; returns empty when no computer is selected yet. */
 export function useComputerInbox(environmentId: string | undefined): InboxState {
   const current = useWorkbench();
   const client = environmentId ? computerClient(current, environmentId) : undefined;
@@ -182,8 +183,8 @@ export function useComputerInbox(environmentId: string | undefined): InboxState 
   );
 }
 
-// 多台电脑的快照：各台状态都没变时返回同一个数组，useSyncExternalStore 才不会反复重渲染。
-// 按电脑组合分开缓存：侧栏和 ⌘K 可能同时订阅不同的组合。
+// Snapshots across multiple computers: returns the same array reference when no computer's state changed so
+// useSyncExternalStore avoids unnecessary re-renders. Cached per computer set since sidebar and Cmd+K may subscribe to different sets.
 const snapshots = new Map<string, readonly InboxState[]>();
 
 function inboxSnapshot(clients: readonly EnvironmentClient[]): readonly InboxState[] {
@@ -195,7 +196,7 @@ function inboxSnapshot(clients: readonly EnvironmentClient[]): readonly InboxSta
   return states;
 }
 
-/** 侧栏按电脑汇总：各台电脑的 Inbox，顺序与传入的环境 id 一致。 */
+/** Sidebar summary across computers: Inbox state for each computer in the same order as the input Environment IDs. */
 export function useInboxes(environmentIds: readonly string[]): readonly InboxState[] {
   const current = useWorkbench();
   const clients = environmentIds.map((environmentId) => computerClient(current, environmentId));
@@ -211,8 +212,8 @@ export function useInboxes(environmentIds: readonly string[]): readonly InboxSta
 }
 
 /**
- * 记一次 Inbox 标记（已读、1 小时后提醒、静音、取消静音）。标记存在环境上，结果经 Inbox 流回来，
- * 所有受信设备一致；这里不在本地先改，失败时由调用方提示。
+ * Records an Inbox mark (read, remind in 1 hour, mute, unmute). Marks are stored on the Environment and arrive
+ * back through the Inbox stream so all Trusted devices stay consistent; no optimistic local edit, caller surfaces errors.
  */
 export async function markInbox(
   current: ComputerScope,

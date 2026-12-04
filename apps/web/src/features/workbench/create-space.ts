@@ -16,7 +16,7 @@ import { layoutQuery, mergeLayoutView, type LayoutView } from "./layout-api.ts";
 
 const deniedCreation = z.object({ error: z.literal("control_denied") });
 
-/** 只有环境在启动前明确拒绝时，才断言 Space 没有创建。 */
+/** Only declare that the Space was not created when the environment explicitly rejects it before launch. */
 export async function spaceCreationFailure(
   error: unknown,
   previouslyUnknown = false,
@@ -39,28 +39,28 @@ export async function spaceCreationFailure(
   };
 }
 
-// 一步新建 Space（SIGO-197，MainCards 画板 F2/F3）：侧栏组头 `+` 和 ⌘K「新建 Space」不再先问名字，
-// 直接在这台电脑上建 Space、首个标签和一个登录 shell，建好后进入新 Space、焦点交给首个终端。
-// 名称留空按首终端当前所在的检出/目录自动命名；启动目录用目标机上焦点终端的实际 cwd，没有时由环境退回主目录。
+// One-step Space creation (SIGO-197, MainCards board F2/F3): sidebar group header `+` and Cmd+K "New Space" no longer prompt for a name first;
+// they directly create the Space, first tab, and a login shell on this computer, enter the new Space, and focus the first terminal.
+// Name is left blank to auto-name from the first terminal's checkout/folder; startup directory uses the focused terminal's actual cwd on the target computer, or falls back to home.
 
 export interface NewSpaceRequest {
   client: EnvironmentClient;
   environmentId: string;
   coreId: string;
-  /** 触发这次手势时保留的 id：超时重试复用同一个 id，环境按 id 去重，不会开出第二个 Space/终端。 */
+  /** Id preserved when triggering this gesture: timeout retries reuse the same id so the environment deduplicates it and avoids creating a second Space/terminal. */
   id: string;
-  /** 目标机上焦点终端的实际 cwd；不在那台 core 上时为空。 */
+  /** Actual cwd of the focused terminal on the target computer; undefined if focus is not on that core. */
   cwd: string | undefined;
   /**
-   * 新建工作树时的基准检出（仓库投影里的工作树路径，SIGO-199）。给了 `newWorktree` 时必填；
-   * 已有检出直接建 Space 时不需要。工作树已建但终端启动失败后重试复用同一个基准和名字。
+   * Base checkout when creating a new worktree (worktree path in repository projection, SIGO-199). Required when `newWorktree` is set;
+   * omitted when creating a Space directly in an existing checkout. Retries after worktree creation but terminal launch failure reuse the same base and name.
    */
   worktree?: string;
-  /** 先在该仓库新建工作树，再在它的目录里建 Space（SIGO-199）；名字、分支由调用方先校过。 */
+  /** Create a new worktree in this repository first, then create a Space in its directory (SIGO-199); name and branch are validated by the caller. */
   newWorktree?: NewWorktree;
 }
 
-/** 同一次手势重试复用同一个 id；成功后调用方清掉，下一次手势换新 id。 */
+/** Reuse the same id for retries of the same gesture; cleared by caller on success so the next gesture gets a fresh id. */
 export function creationIdFor(previous: string | undefined): string {
   return previous ?? crypto.randomUUID();
 }
@@ -70,14 +70,14 @@ export interface CreatedSpace {
   environmentId: string;
   coreId: string;
   spaceId: string;
-  /** 首个窗格 id（布局里找得到时），用来把 DOM 焦点交给它的终端。 */
+  /** First pane id (when found in the layout), used to hand DOM focus to its terminal. */
   paneId: string | undefined;
   tabId: string | undefined;
 }
 
 /**
- * 一次「＋」的布局 intent：空名称（自动命名）、首个终端跑登录 shell、目录由环境核对。
- * 工作树入口（SIGO-199）建新工作树时把基准检出作为 worktree，环境先建好工作树再在当前目录起 shell。
+ * Layout intent for one "+" action: blank name (auto-named), login shell in the first terminal, directory resolved by the environment.
+ * For the worktree entry (SIGO-199) creating a new worktree, passes the base checkout as worktree so the environment creates the worktree before starting a shell in that directory.
  */
 export function newSpaceIntent(
   id: string,
@@ -94,7 +94,7 @@ export function newSpaceIntent(
   };
 }
 
-/** 布局里某个 Space 的首个窗格：优先「＋」算出的窗格 id，外部客户端先挂载时退回第一个标签的第一个窗格。 */
+/** First pane of a Space in layout: prefers the pane id computed for "+", falling back to the first pane of the first tab if another client mounted first. */
 export function firstPaneInSpace(
   snapshot: LayoutSnapshot,
   spaceId: string,
@@ -115,7 +115,7 @@ function containsPane(node: LayoutNode, paneId: string): boolean {
   return (node.children ?? []).some((child) => containsPane(child, paneId));
 }
 
-/** 布局里一个 Space 的第一个标签、第一个窗格：工作树入口打开已有 Space 时把焦点交给原来的终端。 */
+/** First tab and first pane of a Space in layout: hands focus to the existing terminal when opening an existing Space via the worktree entry. */
 export function firstPaneOfSpace(
   snapshot: LayoutSnapshot,
   spaceId: string,
@@ -136,8 +136,8 @@ function firstPane(node: LayoutNode): string | undefined {
 }
 
 /**
- * 写一次新建终端：同一个 id 重试不会开出第二个终端（环境按 id 去重），CAS 冲突时按最新版本重试。
- * 回执快照写回布局缓存，侧栏和其它端立刻看到。
+ * Submit one terminal creation: retrying with the same id never opens a second terminal (environment deduplicates by id), retrying on CAS conflict with the latest version.
+ * Writes the receipt snapshot back to the layout cache so the sidebar and other places see it immediately.
  */
 export async function createSpaceInLayout(
   queryClient: QueryClient,
@@ -180,7 +180,7 @@ export async function createSpaceInLayout(
   throw new Error("Layout kept changing.");
 }
 
-/** 侧栏组头 `+` 和 ⌘K 共用：一个在途的新建，失败由调用方提示重试。 */
+/** Shared by sidebar group header `+` and Cmd+K: one in-flight creation; caller prompts to retry on failure. */
 export function useCreateSpace() {
   const queryClient = useQueryClient();
   return useMutation({

@@ -1,18 +1,18 @@
-// 点击兜底的「程序按新尺寸重画完」（SIGO-299）：在数据通道 worker 里按 core 的记录判断——PTY 尺寸记录到了
-// 目标尺寸之后又来了程序的输出（收到 SIGWINCH 开始重画），且输出停顿 32 ms，即算画好。core 改完尺寸紧跟着发的
-// 整屏重同步（`CAN ESC [ ! p` 开头，实测在尺寸记录后 1 ms 内）是 core 按旧内容 reflow 的画面，不算；本地
-// reflow 不经 core，也不算。PTY 又被改走时重新等。等待上限由主线程给（REDRAW_WAIT_MS）。纯逻辑，定时器经参数交入。
+// Fallback "program finished redrawing at new size" wait (SIGO-299): tracks core records in the data channel worker --
+// once the PTY size reaches the target size, subsequent program output (redraw triggered by SIGWINCH) that stays quiet for 32 ms counts as done.
+// The full-screen resync sent by core right after resizing (`CAN ESC [ ! p` prefix, observed within 1 ms after size update) is a reflow of old content by core and does not count;
+// local reflow does not go through core and also does not count. Resets if the PTY is resized away. Timeout upper bound is set by the main thread (REDRAW_WAIT_MS). Pure logic; timer passed via parameter.
 import type { TerminalGrid } from "@sigo/terminals/contract";
 
-/** 重画输出停下这么久算画好。 */
+/** Redraw is considered complete after output stays quiet for this duration. */
 export const REDRAW_QUIET_MS = 32;
 
 type Schedule = (ms: number, run: () => void) => () => void;
 
-/** core 的整屏重同步以 CAN（中止进行中的序列）+ DECSTR 开头。 */
+/** core's full-screen resync starts with CAN (cancel in-progress sequence) + DECSTR. */
 const SNAPSHOT_PREFIX = [0x18, 0x1b, 0x5b, 0x21, 0x70];
 
-/** 这段输出是 core 改尺寸后紧跟着发的整屏重同步（不是程序的字）。 */
+/** Whether this output is core's immediate post-resize full-screen resync rather than program text. */
 export function isCoreSnapshot(data: Uint8Array): boolean {
   return SNAPSHOT_PREFIX.every((byte, index) => data[index] === byte);
 }
@@ -25,7 +25,7 @@ export class RedrawWait {
   readonly #schedule: Schedule;
   #resolve!: () => void;
   #atTarget = false;
-  /** 刚到目标尺寸、core 的整屏重同步还没来。 */
+  /** Target size just reached, awaiting core's full-screen resync. */
   #snapshotDue = false;
   #quiet: (() => void) | undefined;
 
@@ -35,7 +35,7 @@ export class RedrawWait {
     this.done = new Promise((resolve) => (this.#resolve = resolve));
   }
 
-  /** core 回报的 PTY 尺寸。 */
+  /** PTY size reported by core. */
   size(grid: TerminalGrid): void {
     const reached = same(grid, this.target);
     if (reached && !this.#atTarget) this.#snapshotDue = true;
@@ -45,7 +45,7 @@ export class RedrawWait {
     this.#quiet = undefined;
   }
 
-  /** core 转来一段终端输出。 */
+  /** Chunk of terminal output forwarded by core. */
   output(data: Uint8Array): void {
     if (!this.#atTarget) return;
     const snapshot = this.#snapshotDue && isCoreSnapshot(data);
@@ -55,7 +55,7 @@ export class RedrawWait {
     this.#quiet = this.#schedule(REDRAW_QUIET_MS, () => this.#resolve());
   }
 
-  /** 不用再等（挂载结束、换了目标）。 */
+  /** Stop waiting (mount ended or target changed). */
   cancel(): void {
     this.#quiet?.();
     this.#resolve();

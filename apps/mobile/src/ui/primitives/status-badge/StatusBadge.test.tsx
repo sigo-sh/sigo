@@ -39,7 +39,7 @@ describe("StatusBadge", () => {
         expect(STATUSES.slice(0, 3).map((status) => palette[statusColor(status)])).toEqual(
           expected[os][scheme],
         );
-        // 空闲 = 第三级文字色。
+        // Idle uses the tertiary foreground color.
         expect(palette[statusColor("idle")]).toBe(palette.fgSubtle);
       }
   });

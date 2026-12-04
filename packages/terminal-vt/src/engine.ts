@@ -1,5 +1,5 @@
-// 本地终端引擎（ADR-0028）：主线程侧的解析 worker 池。对外只有挂载 / 卸载、喂字节、按终端拿屏幕 SAB、
-// 读历史、搜索和事件。React-free，平台差异（怎么起 worker）由调用方经 `spawn` 传入。
+// Local terminal engine (ADR-0028): main-thread parser worker pool. Exposes only mount/unmount, byte feeding, per-terminal screen SAB,
+// scrollback reads, search, and events. React-free; platform differences (how workers are spawned) are provided via `spawn`.
 import {
   parseFromWorker,
   parseHistory,
@@ -16,18 +16,18 @@ import {
   type StampedSearch,
 } from "./vt.ts";
 
-/** 主线程这一侧的 worker 口：浏览器 Worker 和 Node worker_threads 各自适配。 */
+/** Main-thread worker port: adapted separately by browser Worker and Node worker_threads. */
 export interface WorkerPort {
   postMessage(message: ToWorker, transfer?: Transferable[]): void;
   listen(handler: (message: unknown) => void): void;
   terminate(): void;
 }
 
-/** 历史档位：可见与最近访问的终端留 10000 行，后台终端留 2000 行。 */
+/** Scrollback retention tier: 10000 lines for visible/recent terminals, 2000 lines for background terminals. */
 export type HistoryTier = "recent" | "background";
 
 export type EngineEvent =
-  /** 这个终端的屏幕换了一块 SAB（挂载、网格超出容量、重建之后）。旧的不再更新。 */
+  /** Screen switched to a new SAB for this terminal (after mount, grid capacity overflow, or rebuild). Old buffer stops updating. */
   | { readonly kind: "screen"; readonly id: string; readonly buffer: SharedArrayBuffer }
   | { readonly kind: "title"; readonly id: string; readonly title: string }
   | { readonly kind: "bell"; readonly id: string }
@@ -38,8 +38,8 @@ export type EngineEvent =
       readonly text: string;
     }
   /**
-   * worker 超过内存上限或崩溃后已重建：这些终端已按原尺寸重新挂上（空白），调用方要重新挂流
-   * （从 core 重新取一屏完整画面再续上字节）。重建前未完成的历史、搜索请求以失败结束。
+   * Worker was recreated after hitting the memory limit or crashing: these terminals were remounted blank at their previous dimensions;
+   * callers must re-stream (fetch a fresh full screen from core and resume byte stream). In-flight history/search requests fail.
    */
   | {
       readonly kind: "remount";
@@ -48,13 +48,13 @@ export type EngineEvent =
     };
 
 export interface EngineOptions {
-  /** 已编译的 wasm 版 libghostty-vt（`@sigo/terminal-vt/ghostty-vt.wasm`）。 */
+  /** Compiled wasm build of libghostty-vt (`@sigo/terminal-vt/ghostty-vt.wasm`). */
   readonly module: WebAssembly.Module;
-  /** 起一个解析 worker（脚本入口调用 `startVtWorker`）。 */
+  /** Spawn a parser worker (entrypoint calls `startVtWorker`). */
   readonly spawn: () => WorkerPort;
-  /** worker 数，2–4；默认按 CPU 核数的一半。 */
+  /** Worker count, 2-4; defaults to half of CPU cores. */
   readonly workers?: number;
-  /** 每个 worker 的 wasm 内存上限（字节），超过即重建。默认 512 MiB。 */
+  /** Wasm memory limit per worker (bytes); exceeding it triggers recreation. Defaults to 512 MiB. */
   readonly memoryLimitBytes?: number;
   readonly onEvent?: (event: EngineEvent) => void;
 }
@@ -66,7 +66,7 @@ export interface MountOptions {
 }
 
 export interface WriteOptions {
-  /** 调用方不再复用这段字节时可转移其独占 ArrayBuffer，省去跨 worker 结构化克隆拷贝。 */
+  /** Transfer exclusive ArrayBuffer zero-copy when the caller will not reuse these bytes, avoiding structured clone across workers. */
   readonly transfer?: boolean;
 }
 
@@ -99,7 +99,7 @@ function scrollbackOf(tier: HistoryTier): number {
   return tier === "recent" ? RECENT_SCROLLBACK_LINES : BACKGROUND_SCROLLBACK_LINES;
 }
 
-/** 重建前未完成的请求。 */
+/** In-flight request aborted by worker recreation. */
 export class EngineRebuilt extends Error {
   constructor() {
     super("Parser worker was recreated before the request finished.");
@@ -113,8 +113,9 @@ export class TerminalEngine {
   readonly #slots: Slot[] = [];
   readonly #terminals = new Map<string, TerminalState>();
   /**
-   * 本轮还没交给 worker 的字节，按终端攒（SIGO-296）：数据通道一条消息里常有同一终端的十几段输出，逐段 postMessage
-   * 让解析 worker 每秒处理上万条消息。本轮结束（微任务）时每个终端合成一条；其他操作先把攒着的发出去，先后不变。
+   * Bytes queued in the current turn per terminal before posting to workers (SIGO-296): data channel messages often carry
+   * a dozen output chunks for the same terminal, and posting each individually would flood workers with 10k+ messages/sec.
+   * Coalesced into one message per terminal at microtask end; other operations flush queued writes first to preserve ordering.
    */
   readonly #writes = new Map<string, { bytes: Uint8Array; transfer: boolean }[]>();
   #writesQueued = false;
@@ -142,7 +143,7 @@ export class TerminalEngine {
     const port = this.#options.spawn();
     port.listen((raw) => {
       const current = slot();
-      if (current.port !== port) return; // 已被替换的旧 worker
+      if (current.port !== port) return; // Stale worker already replaced
       const message = parseFromWorker(raw);
       if (message) this.#receive(current, message);
     });
@@ -204,7 +205,7 @@ export class TerminalEngine {
     }
   }
 
-  /** 换掉这个 worker：旧的终止，新的按原尺寸重新挂上同样的终端，再请调用方重新挂流。 */
+  /** Replace this worker: terminate the old one, remount the same terminals at their previous sizes, and ask callers to re-stream. */
   #rebuild(slot: Slot, reason: "memory" | "crash") {
     if (this.#disposed) return;
     slot.port.terminate();
@@ -229,7 +230,7 @@ export class TerminalEngine {
     if (ids.length > 0) this.#emit({ kind: "remount", ids, reason });
   }
 
-  /** 把攒着的字节交给各自的 worker（每个终端一条，按到达顺序拼接；独占缓冲可零拷贝转移）。 */
+  /** Deliver queued bytes to their respective workers (one message per terminal, concatenated in arrival order; exclusive buffers transfer zero-copy). */
   #drainWrites(): void {
     this.#writesQueued = false;
     for (const [id, parts] of this.#writes) {
@@ -295,7 +296,7 @@ export class TerminalEngine {
     });
   }
 
-  /** 挂上一个终端（已挂载则按新尺寸重来）。屏幕 SAB 经 `screen` 事件给出，也可用 `screen(id)` 取。 */
+  /** Mount a terminal (restarts at new dimensions if already mounted). Screen SAB arrives via `screen` event or `screen(id)`. */
   mount(id: string, { cols, rows, history = "recent" }: MountOptions): void {
     if (this.#disposed) throw new Error("Terminal engine has been disposed.");
     this.#drainWrites();
@@ -323,7 +324,7 @@ export class TerminalEngine {
     send(state.slot.port, { t: "unmount", id });
   }
 
-  /** 标记当前聚焦/交互终端，让所在解析 worker 优先于同 worker 内的刷屏终端调度它（SIGO-323）。 */
+  /** Mark the focused/interactive terminal so its parser worker prioritizes it over flooding terminals in the same worker (SIGO-323). */
   setPriority(id: string | undefined): void {
     if (this.#disposed) return;
     const nextState = id !== undefined ? this.#terminals.get(id) : undefined;
@@ -338,8 +339,8 @@ export class TerminalEngine {
   }
 
   /**
-   * 喂入 core 给的终端字节（传 `transfer: true` 且为独占 ArrayBuffer 时零拷贝转移）。
-   * 本轮内同一终端的多段合成一条交给 worker；worker 按 ≤64 KB 切片、各终端轮流处理。
+   * Feed terminal bytes from core (pass `transfer: true` with an exclusive ArrayBuffer for zero-copy transfer).
+   * Multiple chunks for the same terminal in one turn coalesce into a single worker message; workers slice into <=64 KB chunks and round-robin across terminals.
    */
   write(id: string, bytes: Uint8Array, options?: WriteOptions): void {
     if (!this.#terminals.has(id) || bytes.byteLength === 0) return;
@@ -370,12 +371,12 @@ export class TerminalEngine {
     send(state.slot.port, { t: "scrollback", id, lines: scrollbackOf(tier) });
   }
 
-  /** 当前的屏幕 SAB（读法见 `ScreenReader`）；还没到或正在重建时为 undefined。 */
+  /** Current screen SAB (read via `ScreenReader`); undefined before arrival or during rebuild. */
   screen(id: string): SharedArrayBuffer | undefined {
     return this.#terminals.get(id)?.buffer;
   }
 
-  /** 历史第 `start` 行起（0 最旧）的 `count` 行，打包格式同屏幕；带读取时 SAB 的帧号与历史行数。 */
+  /** Fetch `count` scrollback lines starting at `start` (0 = oldest), packed in screen format with the SAB frame and scrollback count at read time. */
   history(id: string, start: number, count: number): Promise<StampedHistory> {
     return this.#request(
       this.#state(id).slot,
@@ -396,7 +397,7 @@ export class TerminalEngine {
     );
   }
 
-  /** 等所有 worker 处理完已送达的字节并发布到 SAB。 */
+  /** Wait until all workers have processed delivered bytes and published to SABs. */
   async flush(): Promise<void> {
     await Promise.all(
       this.#slots.map((slot) =>
@@ -409,7 +410,7 @@ export class TerminalEngine {
     );
   }
 
-  /** 各 worker 的 wasm 内存与终端数。 */
+  /** Per-worker wasm memory and terminal count. */
   stats(): Promise<WorkerStats[]> {
     return Promise.all(
       this.#slots.map((slot) => this.#request(slot, (req) => ({ t: "stats", req }), parseStats)),
@@ -428,7 +429,7 @@ export class TerminalEngine {
   }
 }
 
-/** 建一个本地终端引擎：起 2–4 个解析 worker，各自加载同一份 wasm。 */
+/** Create a local terminal engine: spawns 2-4 parser workers, each loading the same wasm module. */
 export function createTerminalEngine(options: EngineOptions): TerminalEngine {
   return new TerminalEngine(options);
 }

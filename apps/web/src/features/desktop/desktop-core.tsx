@@ -13,9 +13,11 @@ import {
 } from "../../ui/index.ts";
 import { useLocalCore, useSelectCore } from "../environment/use-local-environment.ts";
 
-// 本机 core 选择：DeskCoreMissing 画板第 1 步（「已连上本机 herdr-core」与「更改」，首次启动引导和
-// 设置页共用）和 DeskStateCoreLost 画板的「换一个 socket」（见 desktop-core-lost.tsx）。桌面与本机浏览器同一份：
-// 候选来自本机 Companion 的扫描（`/api/core`），选中后 Companion 保存选择、改用新 core（不重启进程），页面整页重新载入。
+// Local core selection: step 1 of DeskCoreMissing ("Connected to local herdr-core" and "Change", shared
+// between first-run onboarding and settings) and "Use another socket" on DeskStateCoreLost (see
+// desktop-core-lost.tsx). Shared between Desktop and local browser: candidates come from the local
+// Companion scan (`/api/core`); once selected, Companion persists the choice and switches to the new
+// core without restarting the process, and the page reloads.
 
 export function sourceSockets(core: CoreState) {
   return core.current.source.sockets;

@@ -24,9 +24,9 @@ function getServerSnapshot() {
   return false;
 }
 
-/** 任意 media query 的响应式布尔；SSR 快照恒 false。按 query 字符串缓存 `MediaQueryList`。 */
+/** Reactive boolean for any media query; SSR snapshot is always false. Caches `MediaQueryList` per query string. */
 export function useMediaQuery(query: string): boolean {
-  // useSyncExternalStore 的 subscribe 必须是稳定引用，否则每次渲染都会重订阅外部系统。
+  // useSyncExternalStore requires a stable subscribe reference; otherwise it re-subscribes on every render.
   const subscribeToQuery = React.useCallback(
     (onStoreChange: () => void) => subscribe(query, onStoreChange),
     [query],

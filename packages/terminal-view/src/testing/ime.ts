@@ -1,7 +1,7 @@
-// 接缝 A 的输入法驱动：Chromium 走 CDP 真实组合（Input.imeSetComposition / Input.insertText），
-// WebKit 没有 CDP，按 Safari 的事件顺序派发合成的 composition / input / keydown。
+// IME driver for Seam A: Chromium uses real CDP composition (Input.imeSetComposition / Input.insertText);
+// WebKit has no CDP, so dispatch synthetic composition / input / keydown in Safari event order.
 /// <reference types="@vitest/browser-playwright" />
-// ↑ 引入 provider 类型，让 cdp() 带上 Playwright CDPSession 的 send 签名。
+// ^ Import provider types so cdp() includes Playwright CDPSession send signatures.
 import { cdp, server } from "vitest/browser";
 
 import type { Mounted } from "./fixture.ts";
@@ -24,9 +24,9 @@ function dispatchInput(inputType: string, data: string | null, isComposing: bool
   );
 }
 
-/** 合成的 keydown；返回是否被取消（视图处理了就会 preventDefault）。 */
+/** Synthetic keydown; returns whether it was canceled (preventDefault called when handled by view). */
 export function dispatchKey(key: string, keyCode: number, isComposing: boolean): boolean {
-  // 带上真实的 code：输入法占用的按键在 Safari 里同样有物理键码，不能靠缺 code 让编码器漏掉。
+  // Include real code: IME-intercepted keys still carry a physical key code in Safari, so encoders must not skip them due to missing code.
   const event = new KeyboardEvent("keydown", {
     bubbles: true,
     cancelable: true,
@@ -42,8 +42,8 @@ export function dispatchKey(key: string, keyCode: number, isComposing: boolean):
 let syntheticComposing = false;
 
 /**
- * 组合更新：开始或改写预编辑串。selection 是输入法选中的分节（相对预编辑串的下标）。
- * WebKit 下按 Safari 顺序：keydown 229 → compositionstart（首次）→ compositionupdate → input。
+ * Composition update: start or rewrite preedit string. `selection` is the IME-selected clause (offsets relative to preedit string).
+ * On WebKit, Safari order is: keydown 229 -> compositionstart (first) -> compositionupdate -> input.
  */
 export async function compose(
   text: string,
@@ -67,8 +67,8 @@ export async function compose(
 }
 
 /**
- * 选字确认。WebKit 下按 Safari 顺序：compositionupdate → input(insertCompositionText) →
- * compositionend → 回车的 keydown 晚于 compositionend 到达（keyCode 229，isComposing=false）。
+ * Candidate commit. On WebKit, Safari order is: compositionupdate -> input(insertCompositionText) ->
+ * compositionend -> Enter keydown arriving after compositionend (keyCode 229, isComposing=false).
  */
 export async function commit(text: string): Promise<void> {
   if (isChromium) {
@@ -82,7 +82,7 @@ export async function commit(text: string): Promise<void> {
   dispatchKey("Enter", 229, false);
 }
 
-/** 取消组合（Esc 清空预编辑串）。 */
+/** Cancel composition (Esc clears preedit string). */
 export async function cancel(): Promise<void> {
   if (isChromium) {
     await cdp().send("Input.imeSetComposition", { text: "", selectionStart: 0, selectionEnd: 0 });
@@ -104,7 +104,7 @@ export interface Rect {
   height: number;
 }
 
-/** 当前聚焦输入元素相对画面容器左上角的矩形（系统候选框锚定的元素），取整到像素（格子尺寸本身是整数）。 */
+/** Bounding rect of the currently focused input element relative to screen container top-left (anchor for OS candidate window), rounded to pixels (cell sizes are integers). */
 export function focusedInputRect(mounted: Mounted): Rect {
   const screen = mounted.renderer.container;
   if (!screen) throw new Error("View has no screen container");
@@ -118,7 +118,7 @@ export function focusedInputRect(mounted: Mounted): Rect {
   };
 }
 
-/** 第 col 列、第 row 行格子相对画面容器左上角的矩形。 */
+/** Bounding rect of cell at column `col`, row `row` relative to screen container top-left. */
 export function cellRect(mounted: Mounted, col: number, row: number): Rect {
   const { width, height } = mounted.view.cellSize;
   return { left: col * width, top: row * height, width, height };

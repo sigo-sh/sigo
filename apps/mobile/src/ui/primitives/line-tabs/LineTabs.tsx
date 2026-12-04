@@ -1,5 +1,5 @@
-// 下划线 tab：文字触发器 + 跟手指示条；可横滚并可自动滚选到选中项。
-// Sigo 词表：激活色 = 中性 `primary`，未激活 = `fg-subtle`。
+// Underline tabs: text triggers + tracking indicator; supports horizontal scrolling and auto-scroll to selected item.
+// Sigo palette: active = neutral `primary`, inactive = `fg-subtle`.
 import { useRef, type ReactNode } from "react";
 import {
   Pressable,
@@ -15,7 +15,7 @@ import { useLineTabsIndicator } from "./useLineTabsIndicator.ts";
 
 type LineTabOption<Value extends string> = Value | { value: Value; label: string };
 
-/** 尺寸档只换字号 / 字重 / 间距，避免布尔组合出非法版式。 */
+/** Size presets swap font size, weight, and spacing together to prevent invalid boolean combinations. */
 export type LineTabSize = "sm" | "md" | "kit" | "lg";
 
 const SIZE_TEXT: Record<LineTabSize, { active: string; idle: string }> = {
@@ -60,9 +60,9 @@ interface LineTabsProps<Value extends string> {
   showBorder?: boolean | undefined;
   testID?: string | undefined;
   right?: ReactNode;
-  /** 左右留 16pt 屏边距，底边线仍贯穿全宽。 */
+  /** Adds 16pt horizontal screen gutter while keeping the bottom border full-width. */
   gutter?: boolean | undefined;
-  /** 分数 tab 位（`page + offset`）；给了就由 pager 接管指示条位移。 */
+  /** Fractional tab position (`page + offset`); when provided, the pager drives the indicator offset. */
   position?: SharedValue<number> | undefined;
 }
 

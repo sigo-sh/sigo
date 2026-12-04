@@ -1,5 +1,5 @@
-// 解析 worker：一个 wasm 实例挂若干终端，喂字节、读屏写进各自的 SAB、转发事件（ADR-0028）。
-// 平台无关：浏览器 Worker 与 Node worker_threads 都经 WorkerScope 接进来。
+// Parser worker: hosts multiple terminals in one wasm instance, feeds bytes, captures screens into each terminal's SAB, and forwards events (ADR-0028).
+// Platform-independent: browser Worker and Node worker_threads both connect via WorkerScope.
 import { INFO, modeBit } from "./layout.ts";
 import { parseToWorker, type FromWorker, type ToWorker } from "./protocol.ts";
 import { ScreenWriter } from "./screen.ts";
@@ -11,24 +11,25 @@ import {
   type VtTerminal,
 } from "./vt.ts";
 
-/** worker 这一侧的收发口。 */
+/** Worker-side messaging endpoint. */
 export interface WorkerScope {
   postMessage(message: FromWorker, transfer?: Transferable[]): void;
   onMessage(handler: (message: unknown) => void): void;
 }
 
-/** 程序打开同步输出（DEC 2026）后最多这么久不发布新画面，超时照常发布（与 Host 的放行一致）。 */
+/** Maximum duration to hold screen publishes while synchronized output (DEC 2026) is active; publishes normally on timeout (matches host behavior). */
 export const SYNC_OUTPUT_TIMEOUT_MS = 1000;
-/** 空载或聚焦交互小包阈值：不超过此大小且本终端无积压时直接同步解析发布，省去多余宏任务跳转。 */
+/** Threshold for idle or focused interactive small writes: parsed and published synchronously without extra macrotask hops when the terminal has no backlog. */
 const IMMEDIATE_WRITE_BYTES = 4 * 1024;
 /**
- * 同一终端持续输出/积压期间两次 SAB 发布之间的最小间隔（约 120Hz 帧周期；SIGO-296 & SIGO-323）。
- * 距上次发布已过间隔（回显、安静后的第一段）或聚焦交互小包立即发布，间隔内到的非聚焦连续输出合并到间隔末尾一起发布。
+ * Minimum interval between SAB publishes for a terminal during continuous output or backlog (~120Hz frame period; SIGO-296 & SIGO-323).
+ * Publishes immediately once the interval has elapsed (echo, first chunk after idle) or for focused small packets;
+ * unfocused continuous output within the interval coalesces at the end of the interval.
  */
 export const PUBLISH_INTERVAL_MS = 8;
-/** 单终端独占积压时单轮 pump 最多连续喂入的 64 KiB 切片数，减少调度开销且避免阻塞消息插队。 */
+/** Max 64 KiB slices fed consecutively per pump turn when a single terminal has an exclusive backlog, reducing scheduling overhead without starving control messages. */
 const PUMP_MAX_SLICES_PER_TURN = 4;
-/** 单轮 pump 连续喂入的时间预算（ms），超出即让出事件循环。 */
+/** Time budget (ms) per pump turn for consecutive slice feeding before yielding to the event loop. */
 const PUMP_SLICE_BUDGET_MS = 2;
 
 interface Mounted {
@@ -37,15 +38,15 @@ interface Mounted {
   readonly queue: Uint8Array[];
   queued: number;
   dirty: boolean;
-  /** 同步输出开始的时刻；没在同步输出时为 undefined。 */
+  /** Timestamp when synchronized output began; undefined when inactive. */
   heldSince: number | undefined;
-  /** 同步输出期间读走过脏行，结束后要整屏发布一次。 */
+  /** Dirty rows were consumed during synchronized output; requires a full screen publish once released. */
   needsFull: boolean;
-  /** 上次发布的时刻（performance.now）；合并间隔从这里算。 */
+  /** Timestamp of the last publish (performance.now); coalescing interval is measured from here. */
   publishedAt: number;
 }
 
-/** 屏幕缓冲按网格留余量，窗口小幅变大时不必换 SAB。 */
+/** Pad screen buffer capacity relative to grid size so small window resizes avoid reallocating the SAB. */
 function capacity(value: number): number {
   return Math.ceil((value * 5) / 4 / 8) * 8;
 }
@@ -59,7 +60,7 @@ export function startVtWorker(scope: WorkerScope): void {
   const flushes: number[] = [];
   let priorityId: string | undefined;
   let scheduled = false;
-  /** 合并间隔末尾补发布的定时器。 */
+  /** Timer for deferred publish at the end of the coalescing interval. */
   let deferred: ReturnType<typeof setTimeout> | undefined;
   const yielder = new MessageChannel();
   yielder.port1.addEventListener("message", () => {
@@ -130,7 +131,7 @@ export function startVtWorker(scope: WorkerScope): void {
     }
   }
 
-  /** 聚焦终端排空时或已过发布间隔时发布；非聚焦连续输出按间隔合并。 */
+  /** Publish when the focused terminal drains or the publish interval has elapsed; coalesce unfocused continuous output across the interval. */
   function maybePublish(id: string, entry: Mounted, isPriority: boolean) {
     if (!entry.dirty) return;
     if (
@@ -140,7 +141,7 @@ export function startVtWorker(scope: WorkerScope): void {
       publish(id, entry);
   }
 
-  /** 给一个终端喂至多 `budget` 字节的积压。 */
+  /** Feed up to `budget` bytes of backlog to a terminal. */
   function feed(entry: Mounted, budget: number) {
     while (budget > 0 && entry.queue.length > 0) {
       const head = entry.queue[0];
@@ -155,7 +156,7 @@ export function startVtWorker(scope: WorkerScope): void {
     }
   }
 
-  /** 优先处理聚焦与小队列终端，再处理持续刷屏终端；连续输出按合并间隔发布，flush 时全部补发。 */
+  /** Process focused and small-queue terminals before bulk flooding terminals; coalesce continuous output by interval, and publish all remaining on flush. */
   function pump() {
     if (stopped || !runtime) return;
     const priorityEntries: [string, Mounted][] = [];
@@ -231,7 +232,7 @@ export function startVtWorker(scope: WorkerScope): void {
     }
   }
 
-  /** 结果对应的 SAB 帧；同步输出压着发布（读走的脏行还没整屏补发）时 SAB 落后于终端，标为 held。 */
+  /** SAB frame corresponding to the result; marked held when synchronized output holds publishing (dirty rows consumed before full redraw) so SAB lags behind terminal state. */
   function stamp(entry: Mounted): ScreenStamp {
     return {
       frame: entry.screen.frame,
@@ -285,8 +286,8 @@ export function startVtWorker(scope: WorkerScope): void {
       case "write": {
         const entry = terminals.get(message.id);
         if (!entry || message.bytes.byteLength === 0) return;
-        // 空载或聚焦终端的小包回显直接同步解析并发布进 SAB，省去多余宏任务跳转与刷屏排队；
-        // 非聚焦终端在发布间隔内连续到的小包仍按 PUBLISH_INTERVAL_MS 合并发布。
+        // Parse and publish small echo packets synchronously for idle or focused terminals, avoiding extra macrotask hops and flood queuing;
+        // small packets arriving for unfocused terminals within the publish interval still coalesce per PUBLISH_INTERVAL_MS.
         if (
           entry.queue.length === 0 &&
           message.bytes.byteLength <= IMMEDIATE_WRITE_BYTES &&
@@ -319,7 +320,7 @@ export function startVtWorker(scope: WorkerScope): void {
       case "history":
         return reply(message.req, () => {
           const entry = mounted(message.id);
-          // 先喂完之前送达的字节并发布：读历史会吸收终端的脏标记；结果也要和 SAB 的同一帧对得上。
+          // Feed and publish previously delivered bytes first: reading history consumes terminal dirty flags, and results must align with the same SAB frame.
           feed(entry, entry.queued);
           publish(message.id, entry);
           return { ...entry.vt.history(message.start, message.count), ...stamp(entry) };
@@ -327,7 +328,7 @@ export function startVtWorker(scope: WorkerScope): void {
       case "search":
         return reply(message.req, () => {
           const entry = mounted(message.id);
-          // 匹配覆盖之前送达的全部字节；坐标按此刻的终端算，先发布，调用方才能套到同一帧的画面上（SIGO-287）。
+          // Matches cover all previously delivered bytes; coordinates reflect current terminal state, so publish first for the caller to align with the same frame (SIGO-287).
           feed(entry, entry.queued);
           publish(message.id, entry);
           return {

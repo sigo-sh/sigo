@@ -325,7 +325,7 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
   test("单连接唯一逻辑事件订阅：增量推送、doc 失效回调、已结束终端补读与防竞态覆盖/复活", async () => {
     const socketPath = join(root, "core.sock");
     const core = await startFakeProjectionCore(socketPath);
-    // 先扣住首帧后的 terminal.list { all: true } 补读，以制造并发更新与删除竞态。
+    // Hold the post-initial terminal.list { all: true } supplementary read to create concurrent update and delete races.
     core.setHoldList(true);
 
     const sessions = new CoreSessions([socketPath], {
@@ -348,36 +348,36 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
       expect(core.stats().framedConnections).toBe(1);
       expect(core.stats().subscribeCalls).toBe(1);
 
-      // 等待补读请求已经发出并被扣在途中（此时 listTerminals 仍是旧 title 且包含 t2 与已结束的 t3）。
+      // Wait until the supplementary read request is sent and held in flight (listTerminals still has old title, t2, and finished t3).
       await core.waitListHeld();
 
-      // 在补读返回前，事件流推送并发更新（t1 改标题）、删除（t2 removed）和 doc 变更。
+      // Before the supplementary read returns, push concurrent update (t1 title), removal (t2 removed), and doc change over the event stream.
       core.pushEvent("title", "t1", { title: "concurrent-new-title" });
       core.pushEvent("removed", "t2", null);
       core.pushEvent("doc", "", { name: "herdr-app", version: 5 });
 
-      // 等待微任务/socket 消费事件。
+      // Wait for microtasks/socket to consume events.
       await new Promise((resolve) => setTimeout(resolve, 40));
 
-      // 放行迟到的 terminal.list { all: true } 响应（包含旧 t1 title "initial"、已删 t2、以及已结束 t3）。
+      // Release the delayed terminal.list { all: true } response (containing stale t1 title "initial", deleted t2, and finished t3).
       core.releaseHeldLists();
       await new Promise((resolve) => setTimeout(resolve, 50));
 
       const after = projection.getSnapshot()!;
       const terminals = after.directory.cores[0]?.terminals ?? [];
 
-      // 1) t1 保留并发更新后的新标题，未被迟到的旧 terminal.list 覆盖！
+      // 1) t1 preserves the concurrent updated title instead of being overwritten by the stale terminal.list!
       expect(terminals.find((t) => t.address === "t1")?.title).toBe("concurrent-new-title");
-      // 2) t2 保持已删除状态，未被迟到的旧 terminal.list 复活！
+      // 2) t2 stays deleted instead of being resurrected by the stale terminal.list!
       expect(terminals.find((t) => t.address === "t2")).toBeUndefined();
-      // 3) 事件快照未覆盖的已结束终端 t3 通过补读正确展示退出码与结束时间！
+      // 3) Finished terminal t3 not covered by the event snapshot gets its exitCode and finishedAt via supplementary read!
       expect(terminals.find((t) => t.address === "t3")).toMatchObject({
         address: "t3",
         state: "finished",
         exitCode: 137,
         finishedAt: 9_000,
       });
-      // 4) doc 失效回调收到 version: 5，delta 正确区分 snapshot 与 event 来源。
+      // 4) doc invalidation callback receives version: 5, and deltas distinguish snapshot vs event origin.
       expect(docInvalidations).toContainEqual({
         coreId: "core-proj-1",
         docName: "herdr-app",
@@ -387,18 +387,18 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
       expect(deltas.some((d) => d.origin === "snapshot")).toBe(true);
       expect(deltas.some((d) => d.origin === "event" && d.changedAddress === "t1")).toBe(true);
 
-      // 5) 稳态调用 list() 与 find() 走共享投影，绝不额外发起 terminal.list，且实际操作由 core 核验状态。
+      // 5) Steady-state list() and find() read from the shared projection without extra terminal.list calls; actual ops verify state in core.
       const listsBefore = core.stats().listCalls;
       const found = await sessions.find("core-proj-1", AbortSignal.timeout(2_000));
       expect(found?.coreId).toBe("core-proj-1");
       await sessions.list(AbortSignal.timeout(2_000), { finished: true });
       expect(core.stats().listCalls).toBe(listsBefore);
 
-      // 实际输入发往 core：向已结束的 t3 发送输入由 core 核验拒绝并抛 CoreInputUnavailable。
+      // Real input goes to core: sending input to finished t3 is rejected by core with CoreInputUnavailable.
       await expect(
         found!.input("t3", { text: "hello" }, AbortSignal.timeout(2_000)),
       ).rejects.toBeInstanceOf(CoreInputUnavailable);
-      // 向不存在的 t999 发送输入也由 core 拒绝。
+      // Sending input to non-existent t999 is also rejected by core.
       await expect(
         found!.input("t999", { text: "hello" }, AbortSignal.timeout(2_000)),
       ).rejects.toBeInstanceOf(CoreInputUnavailable);
@@ -431,7 +431,7 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
       expect(core.stats().framedConnections).toBe(1);
       expect(core.stats().subscribeCalls).toBe(1);
 
-      // 服务端单独关闭事件通道（不关 channel 0）：保留上次目录，状态保持 connected 且标 syncing。
+      // Server closes only the event channel (keeping channel 0 open): retain last directory, stay connected, and mark syncing.
       core.setSnapshotTerminals([
         { address: "t1", name: "shell", title: "after-resub", state: "live" },
       ]);
@@ -446,7 +446,7 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
       expect(duringSync.localCore.freshness).toBe("syncing");
       expect(duringSync.directory.cores[0]?.terminals.length).toBeGreaterThanOrEqual(2);
 
-      // 等待退避自动重订阅完成：复用同一条 framed 连接，freshness 回到 fresh。
+      // Wait for backoff auto-resubscribe to finish: reuses the same framed connection and freshness returns to fresh.
       await new Promise((resolve) => setTimeout(resolve, 120));
       expect(core.stats().framedConnections).toBe(1);
       expect(core.stats().subscribeCalls).toBe(2);
@@ -457,7 +457,7 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
         "after-resub",
       );
 
-      // 下发 missed 快照：校正目录、标记 origin === "missed" 并发出布局失效信号。
+      // Push missed snapshot: reconcile directory, mark origin === "missed", and emit layout invalidation signal.
       core.setListTerminals([
         { address: "t5", name: "missed-live", state: "live" },
         { address: "t6", name: "missed-fin", state: "finished", exit_code: 1, finished_ms: 5_000 },
@@ -519,20 +519,20 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
         .poll(() => deltas.some((d) => d.machines?.some((m) => m.id === "machine-tx")))
         .toBe(true);
 
-      // currentDeltas 返回当前已就绪核心的原始事实与机器列表。
+      // currentDeltas returns raw terminal facts and machine list for currently ready cores.
       const current = projection.currentDeltas();
       expect(current).toHaveLength(1);
       expect(current[0]?.coreId).toBe("core-proj-1");
       expect(current[0]?.machines?.map((m) => m.id)).toEqual(["machine-tx"]);
 
-      // readTerminal 复用共享控制会话（零新建 framed 连接）。
+      // readTerminal reuses the shared control session (zero new framed connections).
       const framedBefore = core.stats().framedConnections;
       const fetched = await projection.readTerminal("core-proj-1", "t1");
       expect(fetched).toMatchObject({ address: "t1", name: "shell" });
       expect(core.stats().framedConnections).toBe(framedBefore);
       expect(core.stats().getCalls).toBe(1);
 
-      // missed 发生后，本机 core 和已连接的机器目标都收到 docInvalidated 信号。
+      // After missed, both local core and connected machine targets receive docInvalidated signals.
       docInvalidations.length = 0;
       core.pushMissed([{ address: "t1", name: "shell", state: "live" }]);
       await expect
@@ -544,7 +544,7 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
         )
         .toEqual(["core-proj-1", "machine-tx"]);
 
-      // reset 时向 delta 订阅者发出 removed 信号。
+      // On reset, emit a removed signal to delta subscribers.
       projection.reset();
       expect(deltas.at(-1)).toMatchObject({
         coreId: "core-proj-1",
@@ -595,7 +595,7 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
         )
         .toBe(true);
 
-      // 模拟同名机器换了永久身份并收到 missed：必须锁定为 identity_mismatch，绝不向失配目标发 docInvalidated。
+      // Simulate same-named machine changing permanent identity followed by missed: must lock to identity_mismatch and never emit docInvalidated for the mismatched target.
       docInvalidations.length = 0;
       core.setListMachines([makeMachine("machine-tx-new")]);
       core.pushMissed([
@@ -628,7 +628,7 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
   test("events.subscribe 首包与增量事件及 CLOSE 同 chunk 到达时不丢事件、不触发 TDZ 且自动重订阅（Spec C1）", async () => {
     const socketPath = join(root, "core-same-chunk-race.sock");
     const core = await startFakeProjectionCore(socketPath);
-    // 扣住补读，避免补读把同包事件覆盖，专门验证 events.subscribe 首包 + 同包增量事件 + CLOSE 的顺序。
+    // Hold supplementary read so it cannot overwrite same-chunk events, isolating the sequence of events.subscribe initial frame + same-chunk delta event + CLOSE.
     core.setHoldList(true);
     core.setCoalesceFirstSubscribe({
       event: { type: "title", terminal: "t1", data: { title: "same-chunk-title" } },
@@ -653,10 +653,10 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
 
     try {
       await projection.ensureReady();
-      // 同包增量事件必须在首包初始化之后被消费，而不是先写入再被 terminals.clear() 抹掉。
+      // Same-chunk delta events must be consumed after initial frame initialization instead of being written first and wiped by terminals.clear().
       expect(seenTitles).toContain("same-chunk-title");
 
-      // 同包 CLOSE 必须触发同会话自动重订阅，而不是 TDZ 崩溃或永久卡住。
+      // Same-chunk CLOSE must trigger same-session auto-resubscribe rather than hitting a TDZ crash or stalling permanently.
       await expect
         .poll(() => core.stats().subscribeCalls, { timeout: 2_000 })
         .toBeGreaterThanOrEqual(2);
@@ -715,8 +715,8 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
         )
         .toEqual(["t1", "t2"]);
 
-      // 模拟机器恢复后的全量补读：tx/t2 已在远端退出删除，只剩 tx/t1；
-      // 同时在补读发出后、回复返回前，经实时事件新建了 tx/t3（seq > startSeq）。
+      // Simulate full supplementary read after machine recovery: tx/t2 exited and was removed remotely, leaving only tx/t1;
+      // meanwhile, after the read was sent and before its reply arrived, tx/t3 was created via live events (seq > startSeq).
       core.setHoldList(true);
       core.setListTerminals([
         { address: "t1", name: "shell", title: "local", state: "live" },

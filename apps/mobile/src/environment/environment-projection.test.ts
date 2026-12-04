@@ -178,7 +178,7 @@ describe("MobileEnvironmentProjectionStore", () => {
     expect(store.getSnapshot().projection?.revision).toBe(1);
     expect(store.getSnapshot().projection?.directory.cores[0]?.terminals).toHaveLength(1);
 
-    // 增量添加新终端
+    // Incrementally add a new terminal
     stream.push({
       kind: "delta",
       revision: 2,
@@ -193,7 +193,7 @@ describe("MobileEnvironmentProjectionStore", () => {
       store.getSnapshot().projection?.directory.cores[0]?.terminals.map((t) => t.address),
     ).toEqual(["t1", "t2"]);
 
-    // 仅 status 更新机器目标状态与本机新鲜度
+    // Status-only update for Machine target state and local core freshness
     const machineDown: MachineTargetStatus = {
       id: "machine-a",
       name: "alpha",
@@ -218,7 +218,7 @@ describe("MobileEnvironmentProjectionStore", () => {
     expect(store.getSnapshot().projection?.localCore.freshness).toBe("stale");
     expect(store.getSnapshot().projection?.machines[0]?.state).toBe("unreachable");
 
-    // 正常 heartbeat 不触发重同步
+    // Normal heartbeat does not trigger resync
     stream.push({ kind: "heartbeat", revision: 3, generation: 1, at: 3_000 });
     await flush();
     expect(subscribe).toHaveBeenCalledTimes(1);
@@ -246,7 +246,7 @@ describe("MobileEnvironmentProjectionStore", () => {
     first.push(snapshotEvent({ revision: 1, generation: 1 }));
     await flush();
 
-    // 跳号 delta（revision 5 != 2）触发 resyncRequired
+    // Out-of-order delta (revision 5 != 2) triggers resyncRequired
     first.push({
       kind: "delta",
       revision: 5,
@@ -311,15 +311,15 @@ describe("MobileEnvironmentProjectionStore", () => {
     expect(store.getSnapshot().phase).toBe("ready");
     expect(first.aborted).toBe(false);
 
-    // 进后台（全部订阅者释放）
+    // Backgrounding (all subscribers released)
     release1();
     await flush();
     expect(first.aborted).toBe(true);
-    // 保留最近一次投影快照，不进入 failed
+    // Retain the latest projection snapshot without entering failed state
     expect(store.getSnapshot().phase).toBe("ready");
     expect(store.getSnapshot().projection?.directory.cores[0]?.terminals[0]?.address).toBe("t1");
 
-    // 回前台重新订阅
+    // Foregrounding re-subscribes
     const release2 = store.retain();
     await flush();
     expect(subscribe).toHaveBeenCalledTimes(2);
@@ -373,7 +373,7 @@ describe("MobileEnvironmentProjectionStore", () => {
     first.push(snapshotEvent());
     await flush();
 
-    // 模拟环境传输中断
+    // Simulate environment transport drop
     first.fail(new Error("relay socket dropped"));
     await flush();
 
@@ -382,7 +382,7 @@ describe("MobileEnvironmentProjectionStore", () => {
     expect(store.getSnapshot().projection?.directory.cores).toHaveLength(1);
     expect(subscribe).toHaveBeenCalledTimes(1);
 
-    // 网络恢复唤醒
+    // Wake up on network recovery
     store.reconnectNow();
     await flush();
     expect(subscribe).toHaveBeenCalledTimes(2);
@@ -416,7 +416,7 @@ describe("MobileEnvironmentProjectionStore", () => {
     expect(store.getSnapshot().phase).toBe("ready");
     expect(store.getSnapshot().projection).toBeDefined();
 
-    // 服务端因撤销 AccessSession 主动关闭 /api/environment/stream（正常 EOF）
+    // Server proactively closes /api/environment/stream (clean EOF) due to AccessSession revocation
     first.end();
     await flush(8);
 
@@ -425,7 +425,7 @@ describe("MobileEnvironmentProjectionStore", () => {
     expect(store.getSnapshot().transport).toBe("unauthorized");
     expect(store.getSnapshot().projection).toBeUndefined();
 
-    // 等一段时间并触发前后台切换，绝不再重新订阅
+    // Wait briefly and toggle foreground/background; must never re-subscribe
     await new Promise((resolve) => setTimeout(resolve, 40));
     release();
     const releaseAgain = store.retain();
@@ -468,7 +468,7 @@ describe("MobileEnvironmentProjectionStore", () => {
       yield* stream.events(signal);
     });
     let approvalCalls = 0;
-    // 首次轮询挂在闸门上，断言 waiting 初值时不受机器负载下 10ms 轮询抢先的影响
+    // Gate the first poll so the initial waiting assertion is not raced by the 10ms poll under machine load
     let openGate = () => {};
     const gate = new Promise<void>((resolve) => {
       openGate = resolve;
@@ -550,12 +550,12 @@ describe("MobileEnvironmentProjectionStore", () => {
     expect(subscribe).toHaveBeenCalledTimes(1);
     expect(stream.aborted).toBe(false);
 
-    // 切到全屏终端，Spaces 释放保留：终端仍在使用，流不能断开
+    // Switch to full-screen terminal, Spaces releases retention: terminal is still active so stream must stay open
     releaseSpaces();
     await flush();
     expect(stream.aborted).toBe(false);
 
-    // 进后台，终端也释放保留：立即中止流省电
+    // Backgrounded, terminal also releases retention: immediately abort stream to save battery
     releaseTerminal();
     await flush();
     expect(stream.aborted).toBe(true);
@@ -580,12 +580,12 @@ describe("MobileEnvironmentProjectionStore", () => {
     const release = store.retain();
     await flush();
 
-    // 首次 503 core_unavailable：不进入 failed，不归因为 relay_disconnected，而是标记 coreUnavailable 并继续退避重连
+    // First 503 core_unavailable: do not enter failed or attribute to relay_disconnected; mark coreUnavailable and keep retrying with backoff
     expect(store.getSnapshot().phase).toBe("loading");
     expect(store.getSnapshot().transport).toBe("connected");
     expect(store.getSnapshot().coreUnavailable).toBe(true);
 
-    // 等待自动退避重试到第 3 次并收到首帧快照
+    // Wait for automatic backoff retry to reach the 3rd attempt and receive the initial snapshot
     await new Promise((resolve) => setTimeout(resolve, 90));
     expect(subscribe).toHaveBeenCalledTimes(3);
 

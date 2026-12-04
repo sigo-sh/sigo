@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-// 真实 `hc machine` 目标上的 Space 经 Sigo 工作台接续（SIGO-200）。
-// 只在显式设置 SIGO_TEST_MACHINE_SOCKET（已配置机器目标的隔离 core socket）和 SIGO_TEST_MACHINE（hc machine 名）
-// 时运行；缺任一个变量就显式 skip 并写明原因。用隔离 core，不碰日常 core。
-// 远端目录默认是 /home/ubuntu（目标机是 Linux），需要别的落点时改这两个用例里的路径。
+// Real `hc machine` target Spaces resumed via the Sigo workbench (SIGO-200).
+// Runs only when both SIGO_TEST_MACHINE_SOCKET (isolated core socket configured with a Machine target) and SIGO_TEST_MACHINE (hc machine name)
+// are explicitly set; skips with a clear reason if either is missing. Uses an isolated core and never touches the daily core.
+// Remote directory defaults to /home/ubuntu (assuming a Linux target); adjust paths in these two tests if using a different layout.
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,7 +28,7 @@ test.afterEach(async () => {
   root = undefined;
 });
 
-/** 两个变量都缺失时跳过；测试体里拿到收窄后的值。 */
+/** Skip when either env var is missing; returns narrowed values inside tests. */
 function requireEnvironment(): { socketPath: string; machine: string } {
   test.skip(
     !socket || !machineName,
@@ -52,7 +52,7 @@ async function machineDoc(socketPath: string, machine: string) {
   };
 }
 
-/** 在目标机上直接跑一个程序（`machine.exec`），返回退出码和输出。 */
+/** Run a command directly on the Machine target (`machine.exec`) and return exit code and output. */
 async function remoteExec(socketPath: string, machine: string, argv: string[], cwd?: string) {
   const reply = await coreRpc(socketPath, "machine.exec", {
     on: machine,
@@ -74,7 +74,7 @@ async function remoteExec(socketPath: string, machine: string, argv: string[], c
 test("真实 hc machine：显示目标机布局、打开终端，并在目标机新建 Space", async ({ page }) => {
   const { socketPath, machine } = requireEnvironment();
   test.setTimeout(180_000);
-  // 目标机上建一个可识别的 shell；记录地址，最后清掉。
+  // Start an identifiable shell on the Machine target; save its address to clean up at the end.
   const opened = await coreRpc(socketPath, "terminal.run", {
     argv: ["/bin/sh", "-l"],
     on: machine,
@@ -122,7 +122,7 @@ test("真实 hc machine：显示目标机布局、打开终端，并在目标机
       })
     ).result,
   ).toBeTruthy();
-  // 隔离 core 可能被上一轮验收用过：把本机共享布局也清空，才能断言这次只写目标机。
+  // Isolated core may be left over from a previous run: clear local shared layout as well so we can assert this run writes only to the Machine target.
   const localBefore = (await layoutRpc(socketPath, "doc.get")).result as {
     version: number;
     value: Loose | null;
@@ -146,7 +146,7 @@ test("真实 hc machine：显示目标机布局、打开终端，并在目标机
   const evidence = evidenceDir("SIGO-200");
   await page.screenshot({ path: `${evidence}/real-machine-space.png`, fullPage: true });
 
-  // 打开 Space：标签和终端来自目标机布局；终端经本机 core 的 machine/ 前缀接上。
+  // Open Space: tabs and terminals come from the Machine target layout; terminals connect via local core's machine/ prefix.
   await rowNamed(page, "真机远端").click();
   await expect(
     page.getByRole("region", { name: "Tab bar" }).getByRole("tab", { name: "真机标签" }),
@@ -157,7 +157,7 @@ test("真实 hc machine：显示目标机布局、打开终端，并在目标机
   );
   await page.screenshot({ path: `${evidence}/real-machine-terminal.png`, fullPage: true });
 
-  // 外部（目标机一侧）改名：Sigo 轮询目标机的共享文档后跟着变。
+  // External rename on the Machine target side: Sigo updates after polling the Machine target's shared doc.
   const changedVersion = (await machineDoc(socketPath, machine)).version;
   await layoutRpc(socketPath, "doc.set", {
     on: machine,
@@ -168,7 +168,7 @@ test("真实 hc machine：显示目标机布局、打开终端，并在目标机
   });
   await expect(rowNamed(page, "真机改名")).toBeVisible({ timeout: 15_000 });
 
-  // 在目标机新建 Space：目标机文档多一个 Space，本机 core 的共享布局仍为空。
+  // Create a new Space on the Machine target: Machine target doc gains a Space while local core's shared layout stays empty.
   await rowNamed(page, "真机改名").click();
   await page.getByRole("button", { name: "New Space on this computer" }).click();
   await expect
@@ -185,7 +185,7 @@ test("真实 hc machine：显示目标机布局、打开终端，并在目标机
   expect(localDoc.value?.spaces ?? []).toEqual([]);
   await page.screenshot({ path: `${evidence}/real-machine-create.png`, fullPage: true });
 
-  // 清掉本次在目标机建的终端和布局，避免留下验收垃圾；要留给 rodeo/Herdr 核对时跳过。
+  // Clean up terminals and layout created on the Machine target to avoid leaving test artifacts; skip when preserving for rodeo/Herdr inspection.
   if (process.env.SIGO_KEEP_MACHINE) return;
   const createdAddress = created.tabs[0].root.children[0].content.terminal as string;
   await coreRpc(socketPath, "terminal.kill", { terminal: `${machine}/${createdAddress}` });
@@ -303,7 +303,7 @@ test("真实 hc machine：远端仓库的检出查询和新建工作树都落在
     await local.signIn(page);
     await page.goto(local.href);
 
-    // 侧栏分支来自目标机的只读 git，而不是本机同名目录。
+    // Sidebar branch comes from git inspection on the Machine target, not a same-named local directory.
     await expect(rowNamed(page, "仓库测试").locator('[data-slot="space-branch"]')).toHaveText(
       "main",
       { timeout: 15_000 },
@@ -456,7 +456,7 @@ test("同机隔离的真实 hc machine 在同名布局之间交接选中项和�
   await page.getByRole("region", { name: "Terminal screen" }).click();
   await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
   await expect.poll(async () => (await readProbe(sockets[0]!)).grid).not.toEqual(before.grid);
-  // 两台机器同属一个 Companion，目标在已有 Worker 通道上开自己的终端订阅。
+  // Both machines share one Companion; the target opens its terminal subscription over the existing Worker channel.
   await page.evaluate(
     ({ coreId, address }) => {
       const original = Worker.prototype.postMessage;

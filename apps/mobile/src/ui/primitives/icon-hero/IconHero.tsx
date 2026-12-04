@@ -1,4 +1,4 @@
-// 头图：带色底图标块 + 标题 + 正文，竖向堆叠。列表空态走组合件 `ListEmpty`。
+// Hero block: tinted icon tile + title + body stacked vertically. Use `ListEmpty` for list empty states.
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 
@@ -8,17 +8,17 @@ import type { IconName } from "../../foundation/iconName.ts";
 import { Icon } from "../icon/Icon.tsx";
 
 /**
- * tone 决定图标块底色与图标色：
- * - `destructive` —— 危险 / 不可逆；
- * - `success` —— 成功回执（`status-done`）；
- * - `accent` —— 说明类提示（品牌强调色）；
- * - `warning` —— 等你处理（`status-attention` 琥珀，如等待批准）；
- * - `neutral` —— 空态 / 占位（底是 `fill-faint`，只铺在页面底上）。
+ * `tone` determines the tile background and icon color:
+ * - `destructive` -- dangerous / irreversible actions;
+ * - `success` -- success confirmation (`status-done`);
+ * - `accent` -- informational prompt (brand accent);
+ * - `warning` -- needs attention (`status-attention` amber, e.g. pending approval);
+ * - `neutral` -- empty / placeholder state (`fill-faint` background, only on page canvas).
  */
 export type IconHeroTone = "success" | "destructive" | "accent" | "warning" | "neutral";
 
 /**
- * 尺寸档：`sm` = 44 图标块 · `md` = 56 图标块（默认）· `lg` = 56 图标块 + headline 标题。
+ * Size presets: `sm` = 44 tile, `md` = 56 tile (default), `lg` = 56 tile + headline title.
  */
 export type IconHeroSize = "sm" | "md" | "lg";
 
@@ -68,15 +68,15 @@ interface IconHeroProps {
   readonly icon: IconName;
   readonly tone: IconHeroTone;
   readonly size?: IconHeroSize;
-  /** 标题（读屏 header 角色）；sheet 头已有标题时可省。 */
+  /** Title (screen-reader header role); optional when the sheet header already has a title. */
   readonly title?: ReactNode;
-  /** 标题与正文之间的标识行，原样渲染。 */
+  /** Metadata row between title and body, rendered as-is. */
   readonly meta?: ReactNode;
-  /** 正文，包在一个弱化色 `Text` 里。 */
+  /** Body content, wrapped in a muted `Text`. */
   readonly children?: ReactNode;
   readonly align?: "center" | "start";
   readonly testID?: string;
-  /** 只收布局类（外边距 / 宽度），不覆盖颜色、字号、圆角与内边距。 */
+  /** Layout classes only (margin / width); do not override colors, font sizes, radius, or padding. */
   readonly className?: string;
 }
 
@@ -128,7 +128,7 @@ export function IconHero({
   );
 }
 
-/** 正文上边距：前面有标识行 ⇒ 与标识块拉开 12；只有标题 ⇒ 按档；正文打头 ⇒ 0。 */
+/** Top margin for body: 12 when preceded by meta, preset gap after title only, 0 when body is first. */
 function bodyGapOf(afterTitle: string, hasTitle: boolean, hasMeta: boolean): string {
   if (hasMeta) return "mt-3";
   return hasTitle ? afterTitle : "";

@@ -4,8 +4,8 @@ import { GITHUB_AUTHORIZE_URL, type fakeGitHub } from "./fake-github.ts";
 import { CookieJar, type TestService } from "./service.ts";
 
 /**
- * 替系统浏览器走一遍桌面登录：打开桌面给出的登录地址 → GitHub 授权 → 回调 → 交接页 → 深链回到桌面。
- * 返回最后一跳的深链地址与浏览器里剩下的 cookie。
+ * Walks desktop sign-in as the system browser would: open the sign-in URL given by desktop -> GitHub authorize -> callback -> handoff page -> deep link back to desktop.
+ * Returns the final deep-link URL and the remaining browser cookies.
  */
 export async function followDesktopSignIn(
   service: TestService,

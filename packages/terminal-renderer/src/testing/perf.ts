@@ -1,5 +1,5 @@
-// 接缝 3 的测量工具（SIGO-182）：分布统计、本机标尺、模拟 agent 输出。标尺与输出行沿用 SIGO-154 接缝 A 门禁
-// 的写法（该门禁随旧渲染器在 SIGO-187 删除），归一化值与旧基线可以对照。
+// Seam 3 measurement helpers (SIGO-182): distribution stats, local calibration baseline, and simulated agent output.
+// Calibration and output lines follow the SIGO-154 seam A gate (removed with the old renderer in SIGO-187) so normalized values stay comparable to the old baseline.
 
 export interface Distribution {
   readonly p50: number;
@@ -33,7 +33,7 @@ export function distribution(samples: readonly number[]): Distribution {
   };
 }
 
-/** 等下一帧，返回该帧回调开始时的时间。 */
+/** Wait for the next animation frame and return the callback start timestamp. */
 export function frame(): Promise<number> {
   return new Promise((resolve) => {
     requestAnimationFrame(() => resolve(performance.now()));
@@ -41,8 +41,8 @@ export function frame(): Promise<number> {
 }
 
 /**
- * 本机标尺：80×24 格整屏 Canvas 2D 绘制（底色块 + 字形）的中位耗时，与 terminal-view 门禁同一算法。
- * 门禁比较「耗时 / 标尺」，抵消机器与浏览器后端的绝对速度差。
+ * Local calibration baseline: median Canvas 2D draw time for an 80x24 full screen (background fills + glyphs),
+ * matching the terminal-view gate algorithm. Gates compare "duration / baseline" to cancel out machine and browser backend speed differences.
  */
 export function calibrate(
   cellSize: { width: number; height: number },
@@ -90,7 +90,7 @@ export function calibrate(
   return distribution(samples).p50;
 }
 
-/** 模拟 agent 输出的一行（与 terminal-view 门禁相同）：SGR 颜色、中英混排、行尾换行。 */
+/** Simulated agent output line (matching the terminal-view gate): SGR colors, mixed CJK/Latin, and trailing newline. */
 export function outputLine(seed: number): string {
   const colors = [31, 32, 33, 34, 35, 36, 0];
   const words = ["const", "value", "终端", "render", "=>", "await", "输入法", "frame", "42", "{}"];

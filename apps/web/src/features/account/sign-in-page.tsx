@@ -13,7 +13,7 @@ import { leaveApp } from "./page-location.ts";
 import { selectedService } from "./service-choice.ts";
 import { ServiceFooter, serviceProblemMessage } from "./service-switch.tsx";
 
-// 登录页（WebPair 画板，路由 `/login`）。登录后回到 `returnPath`（守卫带来的原地址），没有时回「我的电脑」。
+// Sign-in page (WebPair board, route `/login`). After sign-in, returns to `returnPath` (original path from the guard) or falls back to "My computers".
 
 export const PROVIDERS = {
   github: { label: "Continue with GitHub", icon: <GitHubMark />, variant: "primary" },
@@ -112,7 +112,7 @@ function SignInPage({
 
 const route = getRouteApi("/login");
 
-/** `/login` 路由的页面：提示经 history state 带来，原地址在 search 的 `redirect` 里。 */
+/** Page for `/login`: notices arrive via history state and the original path arrives via the `redirect` search param. */
 export function LoginPage() {
   const search = route.useSearch();
   const service = selectedService(search);

@@ -1,6 +1,6 @@
 import { SpaceTile, spaceTileTone } from "../ui/index.ts";
 
-/** 首字母方块：字母和四色都按终端/Space 名取，同名同色（与 Inbox、桌面同一算法）。 */
+/** Monogram tile: letter and four-tone palette are derived from the terminal/Space name (same algorithm as Inbox and desktop). */
 export function TerminalTile({ label }: { label: string }) {
   const first = label.codePointAt(0);
   const letter = first === undefined ? "" : String.fromCodePoint(first).toUpperCase();

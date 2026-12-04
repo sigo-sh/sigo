@@ -9,12 +9,14 @@ import { captureScreen, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { calibratedExitKey } from "./terminal-keyboard-fixture.ts";
 
-// 终端读屏（SIGO-188）：画面在 canvas 里，读屏靠视图里视觉隐藏的「终端输出」列表与 aria-live 播报区。
-// 打本机工作台（隔离 core + 探针），验：可见行进可访问树、新输出进播报区、键盘导航（Enter 进输入、
-// Shift+Esc 回输出）不变、终端区域 axe 零违规。VoiceOver 实听无法自动化，手测步骤见票证据。
+// Terminal screen reader (SIGO-188): visuals are rendered on a canvas, so screen readers rely on a visually hidden
+// "Terminal output" list and an aria-live announcement region inside the view. Runs against the local workbench
+// (isolated core + probe) to verify: visible lines enter the accessibility tree, new output enters the live region,
+// keyboard navigation (Enter to enter input, Shift+Esc back to output) is preserved, and the terminal region has zero
+// axe violations. Actual VoiceOver speech cannot be automated; manual test steps are in the ticket evidence.
 
 test.setTimeout(120_000);
-// 本机页的 CSP 不放行内联脚本；axe 只在测试里注入。
+// The local page's CSP blocks inline scripts; axe is injected only in tests.
 test.use({ bypassCSP: true });
 
 const axeSource = readFileSync(
@@ -26,7 +28,7 @@ const axeViolationsSchema = z.array(
   z.object({ id: z.string(), help: z.string(), nodes: z.array(z.object({ html: z.string() })) }),
 );
 
-/** 只对终端区域跑 axe（页面其余部分由 Gallery 守）。 */
+/** Run axe only on the terminal region (the rest of the page is guarded by Gallery). */
 async function terminalViolations(page: Page) {
   await page.addScriptTag({ content: axeSource });
   const violations = await page.evaluate(async (tags) => {
@@ -62,7 +64,7 @@ test("终端读屏：可见行进可访问树，新输出进播报区，键盘�
     await expect(lines.getByRole("listitem").filter({ hasText: "KEYS[]" })).toHaveCount(1);
     expect(await terminalViolations(page)).toEqual([]);
 
-    // 键盘导航：视口 Enter 进输入；打的字经探针回显成新输出，进播报区。
+    // Keyboard navigation: Enter on viewport enters input; typed character echoes from probe as new output into the live region.
     await output.focus();
     await output.press("Enter");
     await expect(output).not.toBeFocused();
@@ -73,13 +75,13 @@ test("终端读屏：可见行进可访问树，新输出进播报区，键盘�
     const probe = core.probe;
     const beforeExit = await probe();
 
-    // 使用当地校准过的组合回到输出导航；读屏层不加 Tab 停靠点。
+    // Use the locally calibrated exit combo to return to output navigation; the screen-reader layer adds no extra Tab stops.
     await page.keyboard.press(calibratedExitKey);
     await expect(output).toBeFocused();
     await expect(lines.locator("[tabindex]")).toHaveCount(0);
     expect(await terminalViolations(page)).toEqual([]);
 
-    // 返回同一终端再输入，探针必须只多收到一个普通字符。
+    // Return to the same terminal and type again; probe must receive only one more plain character.
     await output.press("Enter");
     await page.keyboard.type("b");
     await expect.poll(async () => (await probe()).keys).toBe("6162");

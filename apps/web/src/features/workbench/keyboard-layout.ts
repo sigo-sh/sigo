@@ -48,7 +48,7 @@ export function isKeyboardLayoutPending(): boolean {
   return pending;
 }
 
-/** 页面只保有一份布局监听；最后一个订阅者离开时清理。 */
+/** Keep only one layout listener per page; clean up when the last subscriber leaves. */
 export function subscribeKeyboardLayout(listener: () => void): () => void {
   listeners.add(listener);
   if (!stopWatching) {
@@ -105,7 +105,7 @@ export function subscribeKeyboardLayout(listener: () => void): () => void {
   };
 }
 
-/** 用实际交付字符与当前布局确认桌面默认字符键。 */
+/** Confirm a desktop default character key using the delivered key and current layout. */
 export function semanticCharacter(
   layout: Layout,
   event: KeyboardEvent,

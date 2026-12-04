@@ -11,7 +11,7 @@ import { selectedService } from "../features/account/service-choice.ts";
 import { LoginPage } from "../features/account/sign-in-page.tsx";
 import { enforceShell } from "../features/environment/shell-guard.ts";
 
-// 登录：`redirect` 是守卫带来的原地址，登录完成后回到那里；已登录时直接去。桌面在设置里登录，由壳守卫转到「账号与设备」。
+// Sign-in: `redirect` holds the original path supplied by the guard so sign-in returns there (or navigates immediately if already signed in). Desktop signs in via Settings, redirected by the shell guard to Account & Devices.
 const loginSearchSchema = z.object({
   redirect: returnPathSchema.optional().catch(undefined),
 });

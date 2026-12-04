@@ -1,20 +1,20 @@
 import * as Clipboard from "expo-clipboard";
-// 复制到剪贴板：写剪贴板 + 限时「已复制」态 + 失败态。
-// 已复制态按值记——同屏多个复制点互不串；同值再点会重新计时。
+// Copy to clipboard: writes to clipboard + timed "copied" state + error state.
+// Copied state is keyed by value -- multiple copy targets on screen stay isolated, and tapping the same value again resets the timer.
 import { useEffect, useState } from "react";
 
 const COPIED_FLASH_MS = 1400;
 
 interface CopiedFlash {
   readonly value: string;
-  /** 同值连点时让 effect 依赖变化，计时器重启。 */
+  /** Incremented on repeated taps of the same value so the effect dependency triggers a timer restart. */
   readonly seq: number;
 }
 
 export interface CopyApi {
   readonly copy: (value: string) => void;
   readonly isCopied: (value: string) => boolean;
-  /** 最近一次写入失败的值；成功后清空。 */
+  /** Most recent value that failed to write; cleared on success. */
   readonly error: string | null;
 }
 

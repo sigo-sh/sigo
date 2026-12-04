@@ -1,4 +1,4 @@
-// 终态失败卡：断网图标 + 红字说明 + 可选提示语 + 重试（带在途态）。
+// Terminal failure card: offline icon + danger message + optional hint + retry row (with in-flight state).
 import { Text, View } from "react-native";
 
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";

@@ -114,7 +114,7 @@ describe("selectedTabFor", () => {
 type WindowSceneState = ReturnType<WindowSceneHandoff["snapshot"]>;
 
 describe("按行订阅准备中的选择（SIGO-296）", () => {
-  // 只用到 subscribe / snapshot 的场景替身：每次 #set 都换一个新快照对象，与真实交接一致。
+  // Scene stub using only subscribe / snapshot: every set replaces the snapshot object, matching the real handoff.
   function scene() {
     let state: WindowSceneState = { phase: "idle" };
     const listeners = new Set<() => void>();

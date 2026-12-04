@@ -1,8 +1,9 @@
 import type { CoreLogEntry } from "@sigo/environment/contract";
 
-// 桌面主进程结构化诊断日志（SIGO-255 Spec A2）：
-// 记录 Companion 退出/重启/恢复（终端数据通道经 Companion，ADR-0028，不再有独立的终端 Host 进程）；
-// 严格字段白名单，不记录凭据、终端内容或用户输入字节。
+// Structured diagnostic log for the desktop main process (SIGO-255 Spec A2):
+// Records Companion exit/restart/recovery (the terminal data channel goes through Companion per
+// ADR-0028; there is no separate terminal Host process). Strict field allowlist; never logs
+// credentials, terminal contents, or user input bytes.
 
 const MAX_ENTRIES = 200;
 

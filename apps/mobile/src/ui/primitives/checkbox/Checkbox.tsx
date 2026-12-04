@@ -1,9 +1,9 @@
-// 勾选方框 —— 纯视觉：未选 = 透明底 + 1px `fg-subtle` 边；选中 = `--fill-primary` 实底 + 勾。
-// 未选边吃 `fg-subtle`（而非全局 `border`）：深色档的 border 对 bg 只有约 1.1:1，
-// 方框会整块隐形；text-3 通过 WCAG 1.4.11 控件边界 3:1。
+// Checkbox box -- purely visual: unchecked = transparent background + 1px `fg-subtle` border; checked = `--fill-primary` solid fill + checkmark.
+// Unchecked border uses `fg-subtle` (not global `border`): in dark themes `border` vs bg is only ~1.1:1,
+// making the box nearly invisible; text-3 meets WCAG 1.4.11 3:1 non-text contrast.
 //
-// 🔒 不带 Pressable、不带 a11y：可点与 `accessibilityRole="checkbox"` 归外层行，
-// 原语再套一层可点节点会让读屏把同一个控件念两遍。
+// No Pressable and no a11y: press handling and `accessibilityRole="checkbox"` belong on the outer row;
+// nesting a pressable inside the primitive causes screen readers to announce the control twice.
 import { View } from "react-native";
 
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
@@ -25,7 +25,7 @@ export function Checkbox({
   const { box, icon } = SIZE_STYLES[size];
   return (
     <View
-      // 两态都有 1px 边，只有边色与底色随勾选切换。
+      // Both states keep a 1px border; only border color and background toggle with checked state.
       className={`items-center justify-center border ${box} ${
         checked ? "border-fill-primary bg-fill-primary" : "border-fg-subtle"
       }`}

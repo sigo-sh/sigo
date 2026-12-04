@@ -8,10 +8,11 @@ import {
 import { createLongFrames, observeLongFrames, supportsLongAnimationFrames } from "./long-frames.ts";
 
 /**
- * 开发悬浮面板的开关与运行时（SIGO-176）。React-free。
+ * Toggle and runtime for the developer HUD overlay (SIGO-176). React-free.
  *
- * 开关：`localStorage["sigo:dev-hud"] === "1"`，页面加载时读一次（改了要刷新）。生产构建同样默认关闭；
- * 关闭时追踪器是空操作，面板不渲染，不采长帧。打开后挂 `window.sigoDevHud`，供验收脚本读报告。
+ * Toggle: `localStorage["sigo:dev-hud"] === "1"`, read once on page load (reload after changing). Also off
+ * by default in production builds; when off, the tracer is a no-op, the panel does not render, and long
+ * frames are not collected. When enabled, exposes `window.sigoDevHud` for acceptance scripts to read reports.
  */
 
 export const DEV_HUD_SWITCH_KEY = "sigo:dev-hud";
@@ -29,7 +30,7 @@ let tracer: LatencyTracer = disabledTracer;
 let stop: (() => void) | undefined;
 let resetSamples: (() => void) | undefined;
 
-/** 当前追踪器；开关关闭时是空操作的那一个。 */
+/** Current tracer; a no-op instance when the HUD toggle is off. */
 export function latencyTracer() {
   return tracer;
 }
@@ -42,7 +43,7 @@ function readSwitch() {
   try {
     return localStorage.getItem(DEV_HUD_SWITCH_KEY) === "1";
   } catch {
-    // 存储不可用（隐私模式、被禁用）时按关闭处理。
+    // Treat as disabled when storage is unavailable (e.g., private mode or blocked storage).
     return false;
   }
 }
@@ -51,7 +52,7 @@ function format({ p50, p95, p99 }: LatencyDistribution) {
   return [p50, p95, p99].map((value) => value.toFixed(1)).join(" / ");
 }
 
-/** 入口调用一次：按开关决定是否启用追踪、长帧采集与内置分区。 */
+/** Called once at entry: enables tracing, long-frame collection, and built-in sections according to the toggle. */
 export function startDevHud() {
   stopDevHud();
   if (!readSwitch()) return;
@@ -116,7 +117,7 @@ export function startDevHud() {
   };
 }
 
-/** 停掉运行时并回到关闭状态（测试与热更新用）。 */
+/** Stops the runtime and resets to the disabled state (for tests and HMR). */
 export function stopDevHud() {
   stop?.();
   stop = undefined;
@@ -124,7 +125,7 @@ export function stopDevHud() {
   tracer = disabledTracer;
 }
 
-/** 清空样本（面板「清空」按钮）。 */
+/** Clears collected samples (panel "Clear" button). */
 export function resetDevHud() {
   resetSamples?.();
 }

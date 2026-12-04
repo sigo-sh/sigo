@@ -6,12 +6,13 @@ import { loadDeviceKey, signChallenge } from "./device-key.ts";
 import { remoteConnection, type RelayAccount, type RemoteConnection } from "./remote-connection.ts";
 
 /**
- * 工作台要打开的那台电脑，以及怎么连过去（ADR-0014）：
- * - `local`：本机，经同源 `/api` 连本机 Companion，以本机主人身份，不带设备证明。本机浏览器凭 cookie 直连
- *   loopback；桌面窗口的同源请求由工作台协议（`sigo-local://`）转给 Companion；
- * - `relay`：经所选服务的中继，以受信设备身份；账号材料由 `account` 提供（浏览器直接请求账号服务，
- *   桌面由主进程代办，SIGO-167）。
- * 由路由参数和 router context 求出，不从地址栏读常量。
+ * Target computer to open in the workbench and how to connect to it (ADR-0014):
+ * - `local`: local computer, connecting to the local Companion via same-origin `/api` as the Local owner
+ *   without device proof. The local browser sends cookies directly over loopback; same-origin requests
+ *   from the desktop window are forwarded to Companion over the workbench protocol (`sigo-local://`);
+ * - `relay`: via the selected Service's Relay as a Trusted device; account credentials are provided by
+ *   `account` (the browser requests the account Service directly; desktop delegates via the main process, SIGO-167).
+ * Derived from route params and router context rather than reading constants from the address bar.
  */
 export type EnvironmentTarget =
   | { readonly via: "local"; readonly environmentId: string }
@@ -22,17 +23,17 @@ export type EnvironmentTarget =
       readonly account: RelayAccount;
     };
 
-/** 一台电脑的环境接口与经中继时的连接材料；同一目标共用一份（会话、隧道材料都按目标缓存）。 */
+/** Environment client for a computer and its Relay connection material; shared per target (session and tunnel material are cached by target). */
 export interface EnvironmentClient {
   readonly target: EnvironmentTarget;
   readonly api: KyInstance;
-  /** 经中继时账号给出的环境公钥与 JWT；本机不需要，为 undefined。 */
+  /** Environment public key and JWT provided by the account when connecting via Relay; undefined for local. */
   readonly connection: RemoteConnection | undefined;
-  /** 设备钥在 IndexedDB 里的范围：不同服务、不同环境看到的是不同的设备公钥。 */
+  /** Scope of the device key in IndexedDB: different Services and Environments see different device public keys. */
   readonly keyScope: string;
 }
 
-/** 浏览器经中继的 fetch：每个 `/api/*` 请求开一条端到端加密隧道（relay-api 懒加载）。 */
+/** Browser fetch via Relay: opens an end-to-end encrypted tunnel for each `/api/*` request (lazy-loads relay-api). */
 function relayFetch(
   remote: { service: URL; environmentId: string },
   connection: RemoteConnection,
@@ -43,14 +44,14 @@ function relayFetch(
   return async (input, init) => (await transport)(input, init);
 }
 
-/** 目标的身份：同一台服务上的同一台电脑共用一份接口和会话。 */
+/** Target identity: the same Environment on the same Service shares one client and session. */
 export function environmentKey(target: EnvironmentTarget): string {
   if (target.via === "local") return `local:${target.environmentId}`;
   return `browser:${target.service.origin}:${target.environmentId}`;
 }
 
 function createClient(target: EnvironmentTarget): EnvironmentClient {
-  // 本机：同源 `/api`（本机浏览器的 cookie 由浏览器带上，桌面由工作台协议转发）；不用设备钥。
+  // Local: same-origin `/api` (browser attaches cookies automatically; desktop forwards via workbench protocol); no device key needed.
   if (target.via === "local")
     return { target, api: ky.create({ retry: 0 }), connection: undefined, keyScope: "local" };
   const connection = remoteConnection(target, target.account);
@@ -64,7 +65,7 @@ function createClient(target: EnvironmentTarget): EnvironmentClient {
 
 const clients = new Map<string, EnvironmentClient>();
 
-/** 某台电脑的环境接口；应用内在电脑之间导航时各自保留，不整页重载。 */
+/** Environment client for a computer; preserved across in-app navigation between computers without a full page reload. */
 export function environmentClient(target: EnvironmentTarget): EnvironmentClient {
   const key = environmentKey(target);
   let client = clients.get(key);
@@ -75,21 +76,22 @@ export function environmentClient(target: EnvironmentTarget): EnvironmentClient 
   return client;
 }
 
-/** 求其他电脑接口所需的工作台信息（`Workbench` 满足它）。 */
+/** Workbench context required to resolve clients for other computers (satisfied by `Workbench`). */
 export interface ComputerScope {
-  /** 主区这台电脑的接口。 */
+  /** Client for the computer in the main pane. */
   readonly client: EnvironmentClient;
-  /** 本机环境连接下本机的环境 id。 */
+  /** Local Environment ID under a local environment connection. */
   readonly localEnvironmentId: string | undefined;
-  /** 经中继打开其他电脑的服务：浏览器所选的服务，桌面是所配的账号服务。 */
+  /** Service used to open other computers via Relay: selected Service in browser, or configured account Service on desktop. */
   readonly service: URL | undefined;
-  /** 经中继打开其他电脑时账号材料从哪来；没有服务时为 undefined。 */
+  /** Source of account credentials when opening other computers via Relay; undefined if no Service is configured. */
   readonly relayAccount: RelayAccount | undefined;
 }
 
 /**
- * 侧栏按电脑汇总时某台电脑的接口：本机走同源 `/api`（桌面与本机浏览器同一种），账号下其他电脑一律经
- * Web 的中继客户端（ADR-0014，桌面与本机浏览器同一套）。托管 Web 一页只打开一台电脑，就是主区那台。
+ * Resolves a computer's client when grouping by computer in the sidebar: local uses same-origin `/api`
+ * (shared between desktop and local browser), while other computers under the account use the web Relay
+ * client (ADR-0014, shared between desktop and local browser). Hosted web opens one computer per page (the main one).
  */
 export function computerClient(scope: ComputerScope, environmentId: string): EnvironmentClient {
   const current = scope.client;
@@ -111,7 +113,7 @@ export async function proveDevice(
   purpose: ProofPurpose,
   key: CryptoKeyPair,
   signal?: AbortSignal,
-  /** `grant` 用途必须带设备承诺（见 `commitGrant`）。 */
+  /** `grant` purpose must include a device commitment (see `commitGrant`). */
   commitment?: string,
 ) {
   const reply = await client.api
@@ -124,7 +126,7 @@ export async function proveDevice(
   return signChallenge(key, purpose, challenge);
 }
 
-/** 工作台请求的持钥证明：本机主人不需要，经中继用本设备在这台电脑上的密钥签。 */
+/** Key-possession proof for workbench requests: not needed for Local owner; signed via Relay with this device's key on the target Environment. */
 export async function workbenchProof(
   client: EnvironmentClient,
   purpose: "directory" | "layout-read" | "layout-edit" | "observe" | "inbox",
@@ -136,7 +138,7 @@ export async function workbenchProof(
   return proveDevice(client, purpose, key, signal);
 }
 
-/** 重新运行已退出的程序：环境起新终端并让布局里的窗格改显示它，返回新终端地址。 */
+/** Reruns an exited program: the Environment starts a new terminal and updates the layout pane to display it, returning the new terminal address. */
 export async function rerunTerminal(
   client: EnvironmentClient,
   reference: TerminalReference,

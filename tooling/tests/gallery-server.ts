@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { cwd, env } from "node:process";
 
-// 组件 Gallery（SIGO-136）的静态站：用 vite.gallery.config.ts 构建再 preview。
-// 端口按检出路径散列，几个 worktree 同时跑 Playwright 也不撞；SIGO_GALLERY_PORT 可覆盖。
+// Static site for the component Gallery (SIGO-136): built with vite.gallery.config.ts and served via preview.
+// Port is hashed from the checkout path so multiple worktrees running Playwright do not collide; override with SIGO_GALLERY_PORT.
 function defaultPort() {
   const digest = createHash("sha256").update(cwd()).digest();
   return 41_000 + (digest.readUInt16BE(0) % 2000);

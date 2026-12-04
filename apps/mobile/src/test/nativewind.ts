@@ -1,4 +1,4 @@
-/** NativeWind 测试替身：组件测试只断言 className，不需要真实样式注册表。 */
+/** NativeWind test double: component tests only assert className and do not need a real style registry. */
 export function vars(values: Record<string, string>) {
   return values;
 }

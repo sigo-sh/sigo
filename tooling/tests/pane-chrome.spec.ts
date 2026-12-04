@@ -7,9 +7,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { layoutRpc } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// G3（SIGO-104）：窗格标题栏（状态图标、标题、agent 名、列×行、控制胶囊）和等你回复条。
-// 期望值来自独立来源：agent 名和状态由探针按 OSC 7501 上报，行列读 `hc get`，布局直接写进 core 的
-// herdr-app 文档；「还有 N 个在等你」和侧栏角标对照。打本机页面（本机主人，ADR-0014）；桌面连同一个 Companion API，不再单独跑。
+// G3 (SIGO-104): Pane header chrome (status icon, title, agent name, cols x rows, control capsule) and waiting-for-reply bar.
+// Expectations come from independent sources: agent name and state are reported by the probe via OSC 7501, grid dimensions come from `hc get`, layout is written directly to
+// core's herdr-app document, and "N more need you" is cross-checked against the sidebar badge. Targets Local workbench (Local owner, ADR-0014); Desktop shares the same Companion API and is not run separately.
 
 const hc = process.env.SIGO_TEST_HC;
 
@@ -55,7 +55,7 @@ function isolatedCore(root: string, socket: string) {
       ) as { address: string }
     ).address;
   return {
-    /** 起 core 和两个探针：`ask` 上报时带 agent 类型，`plain` 不带。 */
+    /** Start core and two probes: `ask` reports with an agent type; `plain` does not. */
     start() {
       core("server", "start");
       return { ask: run("ask"), plain: run("plain") };
@@ -63,7 +63,7 @@ function isolatedCore(root: string, socket: string) {
     report(address: string, command: string) {
       core("keys", address, command, "enter");
     },
-    /** core 记的实际行列。 */
+    /** Actual cols x rows recorded by core. */
     grid(address: string) {
       const { cols, rows } = JSON.parse(core("get", address, "--json")) as {
         cols: number;
@@ -79,7 +79,7 @@ function isolatedCore(root: string, socket: string) {
 
 type Core = ReturnType<typeof isolatedCore>;
 
-/** 一个 Space、一个标签，左右两个窗格各放一个探针终端。 */
+/** One Space, one Tab, with two side-by-side Panes each hosting a probe Terminal. */
 async function writeLayout(socketPath: string, ask: string, plain: string) {
   const { version } = (await layoutRpc(socketPath, "doc.get")).result as { version: number };
   const value = {
@@ -114,7 +114,7 @@ const pane = (page: Page, title: string) =>
     has: page.locator('[data-slot="pane-title"]', { hasText: new RegExp(`^${title}$`) }),
   });
 
-/** 两种端共用的检查：标题栏各项、回复条与角标一致、状态变化后跟着变、输入即接管后行列仍与 core 一致。 */
+/** Shared assertions for both clients: header fields, reply bar matching badge, reactive state updates, and core-matching grid after implicit Take control. */
 async function checkPanes(page: Page, core: Core, terminals: { ask: string; plain: string }) {
   const sidebar = page.getByRole("complementary", { name: "Sidebar" });
   const ask = pane(page, "ask");
@@ -122,7 +122,7 @@ async function checkPanes(page: Page, core: Core, terminals: { ask: string; plai
   await expect(ask).toBeVisible({ timeout: 20_000 });
   await expect(plain).toBeVisible();
 
-  // 状态图标、agent 名：上报了类型的显示 claude，没上报的不显示副标题。
+  // Status icon and agent name: show "claude" when reported, omit subtitle when unreported.
   await expect(ask.locator('[data-slot="status-dot"]')).toHaveAttribute("data-tone", "attention", {
     timeout: 15_000,
   });
@@ -130,7 +130,7 @@ async function checkPanes(page: Page, core: Core, terminals: { ask: string; plai
   await expect(ask.locator('[data-slot="pane-subtitle"]')).toHaveText("claude");
   await expect(plain.locator('[data-slot="pane-subtitle"]')).toHaveCount(0);
 
-  // 列×行与 core 一致；没有接管按钮、只读标签或「本机操作中」。
+  // Cols x rows match core; no Take control button, Observing/read-only badge, or "This computer" label.
   for (const [frame, address] of [
     [ask, terminals.ask],
     [plain, terminals.plain],
@@ -141,7 +141,7 @@ async function checkPanes(page: Page, core: Core, terminals: { ask: string; plai
     await expect(frame.getByText("This computer", { exact: true })).toHaveCount(0);
   }
 
-  // 两个都在等你：角标 2，每个窗格的回复条写「还有 1 个在等你」。
+  // Both need attention: badge shows 2, each pane's reply bar shows "1 more needs you".
   await expect(sidebar.getByLabel("2 items need you")).toBeVisible();
   for (const frame of [ask, plain]) {
     const bar = frame.locator('[data-slot="pane-attention"]');
@@ -150,7 +150,7 @@ async function checkPanes(page: Page, core: Core, terminals: { ask: string; plai
     await expect(bar.locator("kbd")).toHaveText(/^(⌘J|Ctrl\+J) Next$/);
   }
 
-  // plain 转为进行中：它的回复条消失，ask 的回复条不再写「还有」，角标跟着变成 1。
+  // Plain transitions to In progress: its reply bar disappears, ask's bar drops "more need", and badge updates to 1.
   core.report(terminals.plain, "w");
   await expect(plain.locator('[data-slot="status-dot"]')).toHaveAttribute("data-tone", "active", {
     timeout: 15_000,
@@ -159,7 +159,7 @@ async function checkPanes(page: Page, core: Core, terminals: { ask: string; plai
   await expect(sidebar.getByLabel("1 item needs you")).toBeVisible();
   await expect(ask.locator('[data-slot="pane-attention"]')).not.toContainText("more need");
 
-  // 打开即按窗格尺寸接管（ADR-0016），按键直接送达；标题栏写出的行列与 `hc get` 一致。
+  // Take control at pane dimensions on open (ADR-0016), keys delivered directly; header grid matches `hc get`.
   const output = ask.getByRole("region", { name: "Terminal screen" });
   await output.press("Enter");
   await page.keyboard.type("x");

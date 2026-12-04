@@ -1,20 +1,20 @@
-// 破坏性动作确认门：iOS 系统 action sheet（说明 + 红色确认 + 独立取消）；Android 系统 Alert。
-// 只在点确认时回调；取消 / 点背景都不回调。删除类不可撤销动作一律走它。
+// Destructive action confirmation gate: iOS system action sheet (message + destructive button + separate cancel); Android system Alert.
+// Invokes the callback only on confirmation; cancel / backdrop tap never triggers it. All irreversible delete actions must use this.
 import { ActionSheetIOS, Alert, Platform } from "react-native";
 
 import { useResolvedTheme } from "../../../platform/theme/themeState.ts";
 
 export interface ConfirmDestructiveRequest {
-  /** 说明句：做什么、连带删什么、能不能撤销。 */
+  /** Explanation sentence: what it does, what else gets deleted, and whether it can be undone. */
   readonly message: string;
-  /** 可选标题（iOS action sheet 的粗体首行）。 */
+  /** Optional title (bold header line in iOS action sheet). */
   readonly title?: string;
-  /** 红色确认键（动词 + 对象）。 */
+  /** Destructive confirm button label (verb + object). */
   readonly confirmLabel: string;
   readonly onConfirm: () => void;
-  /** 可选的第二个破坏性选项，排在确认键之后、取消之前，同样标红。 */
+  /** Optional second destructive option placed after confirm and before cancel, also styled destructive. */
   readonly alternative?: { readonly label: string; readonly onPress: () => void };
-  /** 取消键文案，默认「取消」。 */
+  /** Cancel button label, defaults to "Cancel". */
   readonly cancelLabel?: string;
 }
 

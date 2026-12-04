@@ -21,8 +21,9 @@ import { findOpenedSpace } from "./space-views.ts";
 import { useComputerLayouts } from "./use-computer-layouts.ts";
 import { useApprovalRequests, useComputerAccess } from "./use-computer.ts";
 
-// 打开一台电脑：经中继订阅统一环境投影流（已受信设备直接连接，首次打开由账号代签 grant），列出它的终端。
-// 电脑开了「新设备需批准」时先停在等待批准页；本机已受信时顺带显示其他设备的批准请求。
+// Opens a computer: subscribes to the unified Environment projection stream via Relay (Trusted devices connect
+// directly; first access gets an Account-signed grant) and lists its Terminals.
+// If the computer has "new device requires approval" enabled, stops at the waiting screen first; once trusted, also displays approval requests from other devices.
 
 export const refusalMessages: Record<ComputerRefusal, string> = {
   not_in_account: "This computer is no longer linked to your account.",
@@ -46,13 +47,13 @@ export function ComputerScreen({
   service: URL;
   environmentId: string;
   computerName: string;
-  /** Spaces 当前可见且 App 在前台；不可见时停止目录投影流、布局和批准轮询。 */
+  /** Spaces is currently visible and app is foregrounded; pauses directory projection stream, layouts, and approval polling when inactive. */
   active: boolean;
-  /** 网络恢复计数：恢复时立即唤醒环境投影流重连对齐快照。 */
+  /** Network recovery counter: immediately wakes the Environment projection stream to reconnect and align with the snapshot on recovery. */
   networkEpoch?: number | undefined;
-  /** `title`：列表里显示的终端名；`place`：前台 cwd 与电脑名，iPad 右栏副标题用它。 */
+  /** `title`: Terminal name shown in the list; `place`: foreground cwd and computer name for the iPad right-pane subtitle. */
   onOpenTerminal: (reference: TerminalReference, title: string, place?: TerminalPlace) => void;
-  /** 等待页「取消」后回到「我的电脑」。 */
+  /** Returns to "My computers" after cancelling from the waiting screen. */
   onLeave: () => void;
 }) {
   const connection = relayConnectionFor(service, environmentId);
@@ -70,7 +71,7 @@ export function ComputerScreen({
   function cancel() {
     if (cancelling) return;
     setCancelling(true);
-    // 撤回失败也离开：请求 10 分钟后自然过期，下次打开会换新码。
+    // Leave even if cancel fails: the request expires naturally after 10 minutes and issues a new code next time.
     cancelApproval(connection, AbortSignal.timeout(10_000))
       .catch(() => undefined)
       .then(onLeave, onLeave);
@@ -140,7 +141,7 @@ export function ComputerScreen({
   );
 }
 
-/** 已接入后的 Spaces：列表按共享布局展示 Space 与关联工作树，点开 Space 再看标签和窗格。 */
+/** Connected Spaces view: lists Spaces and associated Worktrees from the shared layout; opening a Space shows its Tabs and Panes. */
 function ComputerSpaces({
   connection,
   directory,
@@ -164,7 +165,7 @@ function ComputerSpaces({
 }) {
   const [opened, setOpened] = useState<{ coreId: string; spaceId: string }>();
   const [closedNotice, setClosedNotice] = useState(false);
-  // 环境传输中断或本机 core 失联时暂停布局轮询、保留已读布局；恢复时由 recoveries 立即补读。
+  // Pause layout polling and keep the cached layout when Environment transport drops or the local core disconnects; recoveries triggers an immediate refetch.
   const layoutsActive = active && banner?.scope !== "transport" && banner?.scope !== "local_core";
   const layouts = useComputerLayouts(connection, directory.cores, layoutsActive, recoveries);
   const rows = computerSpaces(directory.cores, layouts.views);
@@ -172,11 +173,11 @@ function ComputerSpaces({
   const openedIndex = openedSpace
     ? directory.cores.findIndex(({ coreId }) => coreId === openedSpace.coreId)
     : -1;
-  // 打开着的 Space 被另一端删掉时，rows 里没有它：清掉选择并短暂提示，而不是静默回列表（reviewer N1）。
+  // When the opened Space is deleted from another device, it disappears from rows: clear selection and show a brief notice instead of silently jumping back (reviewer N1).
   const openedMissing = Boolean(opened) && !openedSpace && !layouts.failed && !layouts.loading;
   useEffect(() => {
     if (!openedMissing) return;
-    // 等这一帧渲染完再清选择，避免在 effect 里同步 setState 造成级联渲染。
+    // Wait until after this frame renders before clearing selection to avoid a synchronous setState cascade inside the effect.
     const timer = setTimeout(() => {
       setOpened(undefined);
       setClosedNotice(true);

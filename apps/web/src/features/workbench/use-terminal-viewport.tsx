@@ -10,7 +10,7 @@ import {
   type TerminalViewportState,
 } from "./terminal-viewport.ts";
 
-/** 终端实例和 DOM 交给视口管理器；React 只呈现显示模式与回到最新的操作。 */
+/** Delegate the terminal instance and DOM to TerminalViewport; React only renders display mode and jump-to-latest controls. */
 export function useTerminalViewport(registered: boolean, target: string) {
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);

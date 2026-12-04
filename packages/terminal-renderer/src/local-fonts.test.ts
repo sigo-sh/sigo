@@ -63,7 +63,7 @@ describe("本机字体挑选", () => {
   });
 
   test("没授权「本地字体」时什么都不读，也不弹授权框", async () => {
-    // 测试浏览器里这个权限不是 granted（WebKit 没有 queryLocalFonts）：返回空，渲染模块用内置字体。
+    // In the test browser this permission is not granted (WebKit lacks queryLocalFonts): returns empty so the renderer uses built-in fonts.
     await expect(readLocalFonts('"SF Mono", monospace')).resolves.toEqual([]);
   });
 });

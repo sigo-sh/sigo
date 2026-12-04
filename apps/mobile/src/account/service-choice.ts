@@ -1,11 +1,11 @@
 import { readRelayOrigin } from "@sigo/relay/contract";
 import { deleteItemAsync, getItemAsync, setItemAsync } from "expo-secure-store";
 
-// 登录页「官方 / 自定义服务」：官方服务地址构建期注入，自建服务由用户在登录页填写并保存在本机。
+// Welcome screen "official / custom Service": the official Service URL is injected at build time, while a self-hosted Service is entered by the user and saved locally.
 
 /**
- * 官方服务，构建时由 EXPO_PUBLIC_SIGO_SERVICE_ORIGIN 注入；开发构建可用 http://127.0.0.1。
- * 没有配置时只能用自建服务。
+ * Official Service, injected at build time via EXPO_PUBLIC_SIGO_SERVICE_ORIGIN; dev builds may use http://127.0.0.1.
+ * When unconfigured, only self-hosted Services can be used.
  */
 export const officialService: URL | undefined = readRelayOrigin(
   process.env.EXPO_PUBLIC_SIGO_SERVICE_ORIGIN,
@@ -17,13 +17,13 @@ export function isOfficial(service: URL): boolean {
   return officialService?.origin === service.origin;
 }
 
-/** 上次选的服务；没选过或存储读不到时用官方服务。 */
+/** Last selected Service; falls back to the official Service if unset or unreadable. */
 export async function loadServiceChoice(): Promise<URL | undefined> {
   const stored = await getItemAsync(SERVICE_KEY).catch(() => null);
   return readRelayOrigin(stored) ?? officialService;
 }
 
-/** 记住选的服务；切回官方时清掉记录，之后跟随构建里的官方地址。 */
+/** Remembers the selected Service; clears the stored override when switching back to official so it tracks the build-time URL. */
 export async function saveServiceChoice(service: URL): Promise<void> {
   if (isOfficial(service)) await deleteItemAsync(SERVICE_KEY);
   else await setItemAsync(SERVICE_KEY, service.origin);

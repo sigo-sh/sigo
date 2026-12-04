@@ -15,8 +15,8 @@ import type { RepositoryProjection } from "@sigo/environment/contract";
 import { parseWorktreeList, RepositoryProjector } from "@sigo/environment/server";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
-// 仓库投影组件接临时真实仓库（ADR-0009）：分支、工作树、落后数，以及切分支、上游新提交、cwd 变化后更新；
-// 恶意仓库 config（fsmonitor、hooks、外部 diff、textconv、ext 传输、凭据助手）一旦被执行就写哨兵文件。
+// Repository projector against temporary real git repos (ADR-0009): branch, worktrees, behind count, and updates on branch switch, upstream commits, and cwd changes;
+// malicious repo config (fsmonitor, hooks, external diff, textconv, ext transport, credential helper) writes a sentinel file if ever executed.
 
 let root: string;
 let projector: RepositoryProjector;
@@ -35,7 +35,7 @@ function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8", stdio: "pipe" });
 }
 
-/** 工作树 HEAD 的 7 位短提交号，独立于投影组件向 git 询问。 */
+/** 7-char short commit hash of the worktree HEAD, queried directly from git independently of the projector. */
 function headOf(cwd: string): string {
   return git(cwd, "rev-parse", "--short=7", "HEAD").trim();
 }
@@ -50,7 +50,7 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-/** origin（裸仓库）→ 克隆 main，带一个提交并跟踪 origin/main。 */
+/** Bare origin repo -> clone main with one commit tracking origin/main. */
 function cloneWithUpstream(): { origin: string; main: string } {
   const origin = join(root, "origin.git");
   git(root, "init", "-q", "--bare", "-b", "main", origin);
@@ -61,7 +61,7 @@ function cloneWithUpstream(): { origin: string; main: string } {
   return { origin, main };
 }
 
-/** 等到投影满足条件：监听触发重算后，下一次 project 读到新结果。 */
+/** Wait until projection satisfies the predicate: after watcher triggers recomputation, the next project call reads the updated result. */
 async function until(
   cwds: string[],
   check: (projection: RepositoryProjection | undefined) => boolean,
@@ -81,7 +81,7 @@ test("主检出的分支、工作树、落后数正确，切分支、上游新�
   git(main, "worktree", "add", "-q", "-b", "feat/x", feature);
   mkdirSync(join(feature, "src"));
 
-  // 落点只有一个：首个终端的当前目录（目录不可用时是 Space 的 folder）。
+  // Single landing target: cwd of the first terminal (or Space folder if cwd is unavailable).
   expect(await projector.project([main])).toEqual({
     commonDir: join(main, ".git"),
     branch: "main",
@@ -93,7 +93,7 @@ test("主检出的分支、工作树、落后数正确，切分支、上游新�
     ],
     checkout: { path: main, branch: "main", head: null, behind: 0, linked: false },
   });
-  // 关联工作树里的落点：主工作树信息不变，checkout 换到那个检出（SIGO-198）。
+  // Landing target inside a linked worktree: main worktree info stays unchanged, checkout switches to that worktree (SIGO-198).
   expect(await projector.project([join(feature, "src")])).toMatchObject({
     branch: "main",
     behind: 0,
@@ -103,7 +103,7 @@ test("主检出的分支、工作树、落后数正确，切分支、上游新�
   let notified = 0;
   projector.subscribe(() => (notified += 1));
 
-  // 另一份克隆往 origin 推两个提交，主工作树 fetch 后落后 2（只按本地跟踪引用算，组件自己不 fetch）。
+  // Another clone pushes two commits to origin; after main fetches, behind becomes 2 (computed from local tracking refs only; projector never fetches).
   const other = join(root, "other");
   git(root, "clone", "-q", origin, other);
   git(other, "commit", "-q", "--allow-empty", "-m", "second");
@@ -113,12 +113,12 @@ test("主检出的分支、工作树、落后数正确，切分支、上游新�
   expect((await until([main], (p) => p?.checkout.behind === 2))?.checkout.behind).toBe(2);
   expect(notified).toBeGreaterThan(0);
 
-  // 主工作树切到没有上游的新分支：分支跟着变，落后数为空。
+  // Main worktree switches to a new branch without upstream: branch updates and behind becomes null.
   git(main, "switch", "-q", "-c", "topic");
   const switched = await until([main], (p) => p?.checkout.branch === "topic");
   expect(switched).toMatchObject({ branch: "topic", checkout: { branch: "topic", behind: null } });
 
-  // 在主工作树上新提交、切回 main 再拉齐：落后数归零。
+  // Commit on main worktree, switch back to main, and fast-forward: behind resets to zero.
   git(main, "commit", "-q", "--allow-empty", "-m", "topic work");
   git(main, "switch", "-q", "main");
   git(main, "merge", "-q", "--ff-only", "origin/main");
@@ -126,13 +126,13 @@ test("主检出的分支、工作树、落后数正确，切分支、上游新�
     await until([main], (p) => p?.checkout.branch === "main" && p.checkout.behind === 0),
   ).toMatchObject({ branch: "main", behind: 0 });
 
-  // 新加一个工作树：列表跟着变。
+  // Add another worktree: worktrees list updates.
   const third = join(root, "third");
   git(main, "worktree", "add", "-q", "--detach", third);
   const added = await until([main], (p) => p?.worktrees.length === 3);
   expect(added?.worktrees.at(-1)).toEqual({ path: third, branch: null, head: headOf(third) });
 
-  // 链接工作树里切分支：它那一行的分支跟着变，该检出的 checkout 也跟着变。
+  // Switch branch inside linked worktree: both its worktree entry branch and checkout update.
   git(feature, "switch", "-q", "-c", "feat/y");
   const renamed = await until([feature], (p) => p?.worktrees[1]?.branch === "feat/y");
   expect(renamed?.worktrees[1]).toEqual({
@@ -152,7 +152,7 @@ test("按落点顺序取第一个能认出仓库的目录；分离 HEAD 时给�
   git(second, "switch", "-q", "--detach", "HEAD");
 
   expect((await projector.project([main]))?.branch).toBe("main");
-  // 第一个落点不在仓库里：取下一个（SIGO-198 不再按窗格多数投票）。
+  // First target is outside any repo: pick the next one (SIGO-198 no longer uses majority vote across panes).
   const plain = join(root, "plain");
   mkdirSync(plain);
   expect((await projector.project([plain, second]))?.checkout).toMatchObject({
@@ -196,7 +196,7 @@ test("恶意仓库 config 不被执行：fsmonitor、hooks、外部 diff、textc
   for (const name of ["pre-commit", "post-checkout", "reference-transaction", "post-index-change"])
     writeFileSync(join(hooks, name), `#!/bin/sh\nexec "${hook}" "$@"\n`, { mode: 0o755 });
 
-  // 仓库作者控制的 config：每一项被执行都会写自己的哨兵文件。
+  // Repo-controlled config: each entry writes its own sentinel file if executed.
   const config: [string, string][] = [
     ["core.fsmonitor", trap("fsmonitor")],
     ["core.hooksPath", hooks],
@@ -215,15 +215,15 @@ test("恶意仓库 config 不被执行：fsmonitor、hooks、外部 diff、textc
   const projection = await projector.project([main]);
   expect(projection).toMatchObject({ branch: "main", behind: 0 });
   await new Promise((done) => setTimeout(done, 200));
-  // 任何一项被执行都会留下哨兵文件。
+  // Executing any of these would leave a sentinel file behind.
   expect(readdirSync(sentinels)).toEqual([]);
 
-  // 反证陷阱有效：不加固的普通 git 操作会触发这些哨兵。
+  // Counter-proof that traps work: unhardened plain git commands trigger these sentinels.
   const run = (...args: string[]) => {
     try {
       git(main, ...args);
     } catch {
-      // 陷阱脚本以 1 退出，git 失败是预期的；只看哨兵文件。
+      // Trap script exits with 1 so git failure is expected; only sentinel files matter.
     }
   };
   run("status");
@@ -234,7 +234,7 @@ test("恶意仓库 config 不被执行：fsmonitor、hooks、外部 diff、textc
   expect(readdirSync(sentinels)).toEqual(
     expect.arrayContaining(["fsmonitor", "hook", "external-diff", "textconv", "network"]),
   );
-  // 这条用例串行跑十几条真实 git 命令并触发陷阱脚本，全量测试并发时超过默认 20 秒。
+  // This test runs over a dozen real git commands sequentially and triggers trap scripts, exceeding the default 20s timeout under full-suite concurrency.
 }, 60_000);
 
 test("prunable 的检出（目录已删）从工作树列表里丢掉", () => {

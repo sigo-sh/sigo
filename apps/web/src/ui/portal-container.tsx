@@ -1,6 +1,6 @@
 import * as React from "react";
 
-// 浮层 portal 的默认挂载点。缺省 null ⇒ Radix 回落 document.body。
+// Default mount point for overlay portals. Defaults to null => Radix falls back to document.body.
 const PortalContainerContext = React.createContext<HTMLElement | null>(null);
 
 function PortalContainerProvider({
@@ -15,16 +15,16 @@ function PortalContainerProvider({
   );
 }
 
-/** 供各浮层 Portal 取默认挂载点；返回 undefined 让 Radix 用默认 body。 */
+/** Returns default portal mount point for overlays; returns undefined so Radix falls back to body. */
 function usePortalContainer(): HTMLElement | undefined {
   return React.useContext(PortalContainerContext) ?? undefined;
 }
 
-// 每个挂载点自成一个“文档”：同一块板上并排摆多个舞台时，各自模态级层级互不干扰。
+// Each mount point acts as its own "document": when multiple stages sit side by side on one board, modal stacking stays isolated per stage.
 const scopeIds = new WeakMap<HTMLElement, number>();
 let nextScopeId = 1;
 
-/** 挂载点的稳定标识；缺省（portal 到 body）= "body"。供弹窗栈按挂载点分栈。 */
+/** Stable ID for a mount point; defaults (portaled to body) to "body". Used to partition modal stacks per mount point. */
 function portalScopeId(container: HTMLElement | null | undefined): string {
   if (!container) return "body";
   let id = scopeIds.get(container);

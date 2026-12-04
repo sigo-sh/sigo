@@ -3,16 +3,16 @@ import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-// access.sqlite 的打开与迁移，以及各仓储共用的令牌摘要、事务与会话写入。
+// Opening and migrating access.sqlite, plus shared token hashing, transactions, and session writes across stores.
 
 export const SESSION_LIFETIME_SECONDS: number = 8 * 60 * 60;
-/** 最近活跃时间的写入粒度：同一设备一分钟内的多次请求只写一次。 */
+/** Write granularity for last-active timestamps: at most one write per minute per device. */
 const ACTIVITY_RESOLUTION_MS = 60 * 1000;
 
-/** 旧版本机配对加入的设备在 added_via 里的取值；启动时清理。 */
+/** Value in `added_via` for devices paired via the legacy local flow; cleaned up on startup. */
 const LEGACY_ADDITION = "invite";
 
-/** 旧库的 devices 只有 id：补上名称、类型、添加方式与时间、最近活跃、是否已确认。旧行视为已确认。 */
+/** Legacy `devices` tables only had `id`: add name, kind, addition method/time, last active time, and confirmed flag. Legacy rows are treated as confirmed. */
 const DEVICE_COLUMNS = {
   name: "name TEXT",
   kind: "kind TEXT",
@@ -31,10 +31,11 @@ export function digest(token: string): string {
 }
 
 /**
- * 撤销设备时要在同一事务里一并删除的、其他 context 按设备登记的行（例如推送登记）。
- * 那张表在同一状态目录的另一个 SQLite 文件里：AccessStore 以 `name` 附加该文件，
- * 撤销事务里执行 `DELETE FROM <name>.<table> WHERE <column> = 设备标识`（表还没建时跳过）。
- * 两个文件都是回滚日志模式，SQLite 用超级日志保证跨文件提交原子。
+ * Per-device rows in another context (e.g., push registrations) to delete in the same transaction
+ * when revoking a device. That table lives in another SQLite file in the same state directory:
+ * AccessStore attaches it as `name` and runs `DELETE FROM <name>.<table> WHERE <column> = <deviceId>`
+ * during revocation (skipped if the table does not exist yet). Both files use rollback journal mode
+ * so SQLite's super-journal guarantees atomic cross-file commits.
  */
 export interface RevocationCascade {
   name: string;
@@ -45,10 +46,10 @@ export interface RevocationCascade {
 
 const IDENTIFIER = /^[a-z_]+$/;
 
-/** 状态目录里的访问库文件名（WAL、journal 等附属文件以它开头）。 */
+/** Access database filename in the state directory (WAL, journal, and sibling files share this prefix). */
 export const ACCESS_DATABASE_FILE = "access.sqlite";
 
-/** 打开（必要时创建并迁移）状态目录里的 access.sqlite，并附加撤销要联动的库。 */
+/** Open (creating and migrating as needed) access.sqlite in the state directory and attach cascading databases for revocation. */
 export function openAccessDatabase(
   directory: string,
   cascades: readonly RevocationCascade[],
@@ -94,8 +95,9 @@ export function openAccessDatabase(
   for (const [column, definition] of Object.entries(DEVICE_COLUMNS)) {
     if (!existing.has(column)) db.exec(`ALTER TABLE devices ADD COLUMN ${definition}`);
   }
-  // 旧版本机配对留下的数据：配对表直接删；那样加入的设备，设备钥所在的本机直连入口已经不存在，
-  // 连同会话一起清掉（之后它们经账号重新接入）。
+  // Legacy local-pairing data: drop the invites table; the local direct-connect entrypoint for
+  // devices added that way no longer exists, so clear those devices and their sessions (they can
+  // re-join via Account later).
   db.exec(`
     DROP TABLE IF EXISTS invites;
     DELETE FROM sessions WHERE device_id IN (SELECT id FROM devices WHERE added_via = '${LEGACY_ADDITION}');
@@ -104,7 +106,7 @@ export function openAccessDatabase(
   return db;
 }
 
-/** 在一个 IMMEDIATE 事务里执行；抛错时回滚。 */
+/** Execute inside an IMMEDIATE transaction; rolls back on throw. */
 export function transaction<T>(db: DatabaseSync, run: () => T): T {
   db.exec("BEGIN IMMEDIATE");
   try {
@@ -117,7 +119,7 @@ export function transaction<T>(db: DatabaseSync, run: () => T): T {
   }
 }
 
-/** 记下设备最近活跃时间，按分钟粒度写入。 */
+/** Record device last-active time at one-minute granularity. */
 export function touchDevice(db: DatabaseSync, deviceId: string): void {
   const now = Date.now();
   db.prepare(
@@ -125,7 +127,7 @@ export function touchDevice(db: DatabaseSync, deviceId: string): void {
   ).run(now, deviceId, now - ACTIVITY_RESOLUTION_MS);
 }
 
-/** 为受信设备建一条 AccessSession（顺手清掉过期会话）；设备不存在时返回 undefined。 */
+/** Create an AccessSession for a TrustedDevice (cleaning up expired sessions); returns undefined if the device does not exist. */
 export function createSession(db: DatabaseSync, deviceId: string): string | undefined {
   const session = newToken();
   const now = Date.now();

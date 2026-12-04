@@ -7,8 +7,8 @@ import { desktopLoginItemSchema, type DesktopWorkbench } from "../desktop/deskto
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { DesktopCompanion } from "./desktop-companion.tsx";
 
-// 「通用」设置页（桌面与本机浏览器）。没有对应画板（DeskAppearance 的导航里有「通用」项）：沿用设置页的分节和
-// 「新设备需批准」那一行的开关样式。
+// "General" settings page (desktop and local browser). No dedicated board (DeskAppearance nav includes "General"):
+// reuses Settings section headings and the switch row styling from "Require approval for new devices".
 
 const loginItemKey = ["desktop-login-item"] as const;
 
@@ -18,7 +18,7 @@ async function readLoginItem(desktop: DesktopWorkbench | undefined) {
   return state.data;
 }
 
-/** 开机启动开关；登录或退出登录让主进程自动改了它时重读。 */
+/** Launch-at-login toggle; refetches when sign-in or sign-out causes the main process to update it automatically. */
 function useLoginItem() {
   const desktop = useDesktopBridge();
   const queryClient = useQueryClient();
@@ -52,8 +52,8 @@ function useSetLoginItem() {
 }
 
 /**
- * 「通用」页：开机时在后台启动 Sigo（只有桌面）；本机 core（工作台不再放 core 卡片，改 core 在这里）。
- * 本机浏览器没有 Host：没有开机启动，Companion 状态放在这里（桌面在「账号与设备」）。
+ * "General" page: launch Sigo in the background at login (desktop only) and local core (core card moved here from workbench).
+ * Local browser has no Host: no launch-at-login toggle, and Companion status lives here (on desktop it is under "Account & devices").
  */
 export function DesktopGeneral() {
   const desktop = useDesktopBridge();

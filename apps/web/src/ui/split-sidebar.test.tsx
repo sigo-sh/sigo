@@ -40,7 +40,7 @@ describe("SplitSidebar", () => {
     expect(screen.queryByText("spaces 内容")).toBeNull();
     expect(inbox).toHaveAttribute("aria-expanded", "true");
 
-    // keepMounted：收起后内容仍在，只是隐藏。
+    // keepMounted: content remains mounted after collapsing and is only hidden.
     await user.click(inbox);
     expect(inbox).toHaveAttribute("aria-expanded", "false");
     const content = screen.getByText("inbox 内容").parentElement;

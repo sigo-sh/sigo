@@ -13,8 +13,8 @@ import {
 import { MissingService } from "./account-states.tsx";
 import { selectedService } from "./service-choice.ts";
 
-// `sigo login` 的确认页（路由 `/device?user_code=`）：用户核对终端里的短码后批准或拒绝。没有专门画板，
-// 沿用 WebPair 的窄栏布局与 WebEnvironments 的顶栏（设计稿 README「连接与账号」）。
+// Confirmation page for `sigo login` (route `/device?user_code=`): user verifies the code shown in the terminal and approves or denies.
+// Shares the narrow column layout from WebPair and the top bar from WebEnvironments (design README "Connection & Account").
 
 function Finished({ title, children }: { title: string; children: string }) {
   return (
@@ -154,7 +154,7 @@ function DeviceConfirmPage({
 
 const route = getRouteApi("/device");
 
-/** `/device` 路由的页面：守卫已确认登录，短码由路由 search 校验后给出。 */
+/** Page for `/device`: auth guard already ensured sign-in, and the route search validates the device code. */
 export function DeviceRoutePage() {
   const search = route.useSearch();
   const service = selectedService(search);
@@ -165,7 +165,7 @@ export function DeviceRoutePage() {
 
 function SignedInDevicePage({ service, userCode }: { service: URL; userCode: string | undefined }) {
   const session = useSuspenseQuery(accountSessionQuery(service)).data;
-  // 退出登录后跳去登录页之前的一瞬，会话已经清空。
+  // Session is cleared for a brief moment right after sign-out before navigating to the sign-in page.
   if (!session) return null;
   return (
     <DeviceConfirmPage service={service} userCode={userCode} accountName={session.user.name} />

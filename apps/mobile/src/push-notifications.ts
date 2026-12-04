@@ -48,9 +48,9 @@ import { loadPreferences } from "./settings/preferences.ts";
 
 const privateStorage = { keychainAccessible: WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 /**
- * 推送密钥放进与 Notification Service Extension 共享的钥匙串（App Group 即访问组），
- * 锁屏时扩展也要能读，所以用「首次解锁后」可读。service、account 与
- * `plugins/notification-service/NotificationService.swift` 里的查询一致，改动要两边同步。
+ * Store the push key in the keychain shared with the Notification Service Extension (via App Group).
+ * The extension needs read access while the screen is locked, so use AFTER_FIRST_UNLOCK.
+ * Service and account queries must stay in sync with `plugins/notification-service/NotificationService.swift`.
  */
 const pushKeyStorage = {
   keychainService: "sigo.push",
@@ -58,11 +58,11 @@ const pushKeyStorage = {
   ...(Platform.OS === "ios" && { accessGroup: "group.sh.sigo.app" }),
 };
 const keySlot = (id: string) => `sigo.push-key.${id}`;
-/** Android 收到 data 消息后在后台解密并显示的任务名。 */
+/** Background task name for decrypting and displaying Android data messages upon arrival. */
 const PUSH_TASK = "sigo.push-decrypt";
 const computerSlot = (id: string) => `sigo.push-computer.${id}`;
 
-/** 推送登记属于哪台电脑（SecureStore 里的 JSON）：点开提醒时据此经中继连回去。 */
+/** Computer associated with a push registration (JSON in SecureStore): used to reconnect via Relay when tapping a reminder. */
 const pushComputerSchema = z.object({ service: z.string(), environmentId: z.string().min(1) });
 type PushComputer = z.infer<typeof pushComputerSchema>;
 
@@ -72,7 +72,7 @@ function readComputer(stored: string | null) {
   try {
     json = JSON.parse(stored);
   } catch {
-    // 存储内容损坏：按找不到这条登记处理。
+    // Corrupted storage entry: treat as registration not found.
     return;
   }
   const parsed = pushComputerSchema.safeParse(json);
@@ -82,17 +82,17 @@ function readComputer(stored: string | null) {
 }
 
 /**
- * Android 12（API 31）以下系统不支持「解锁才执行」的通知动作：按键和回复改为打开 App，
- * 在快速回复页确认后再发（ADR-0007 的设计偏差）。
+ * Systems below Android 12 (API 31) do not support notification actions that require unlock first:
+ * key and reply actions open the app and confirm on the Quick reply page instead (deviation from ADR-0007).
  */
 export const CONFIRM_ACTIONS_IN_APP = Platform.OS === "android" && Platform.Version < 31;
 
-/** 登记等你处理提醒的通知类别（按键、回复、已读、稍后提醒）；重复登记是覆盖，可安全重跑。 */
+/** Register notification categories for Needs you reminders (keys, reply, mark as read, snooze); overwriting is idempotent and safe to re-run. */
 export async function registerPushCategories(): Promise<void> {
   await setNotificationCategoryAsync(PUSH_REQUEST_CATEGORY, pushActions(CONFIRM_ACTIONS_IN_APP));
 }
 
-/** 向账号下的一台电脑登记加密提醒（经中继，与查看终端同一条连接）。 */
+/** Register encrypted reminders with a computer under the account (via Relay, sharing the terminal viewing connection). */
 export async function enablePush(service: URL, environmentId: string, signal: AbortSignal) {
   if (Platform.OS === "android") {
     await setNotificationChannelAsync("inbox", {
@@ -120,15 +120,15 @@ export async function enablePush(service: URL, environmentId: string, signal: Ab
   if (!registration || !key) {
     registration = randomUUID();
     key = await (await AESEncryptionKey.generate()).encoded("base64");
-    // 先保存定位和解密信息，避免服务器登记成功后回执丢失。
+    // Save location and decryption info first to avoid losing receipts after server registration succeeds.
     await setItemAsync(keySlot(registration), key, pushKeyStorage);
     await setItemAsync(computerSlot(registration), JSON.stringify(computer), privateStorage);
     await setItemAsync(idSlot, registration, privateStorage);
   }
-  // 支持实时活动的 iOS 顺带交出展示密钥：电脑用它密封实时活动里的最前一条等你处理。
+  // On iOS devices supporting Live Activities, include the display key so the computer seals the top Needs you item in Live Activity.
   const liveActivity = await liveActivityKey();
   const platform = Platform.OS === "ios" ? "ios" : "android";
-  // 登录自建服务时附上官方网关凭据：电脑经官方网关发锁屏通知和实时活动（SIGO-83）。
+  // Attach the official gateway credential when signed in to a custom service so the computer sends lock-screen notifications and Live Activities via the official gateway (SIGO-83).
   const gatewayCredential = await gatewayCredentialFor(
     service,
     { registration, token, platform },
@@ -151,7 +151,7 @@ export async function enablePush(service: URL, environmentId: string, signal: Ab
   return "enabled";
 }
 
-/** 依次为每台电脑登记；系统不允许通知时停下并返回 false。 */
+/** Register each computer in sequence; stop and return false if system notifications are not permitted. */
 export async function registerPushAll(
   service: URL,
   environmentIds: readonly string[],
@@ -163,8 +163,8 @@ export async function registerPushAll(
 }
 
 /**
- * 推送偏好改了：系统已允许通知时，为这些电脑各重新登记一次（偏好随登记存在电脑上），返回 true。
- * 还没允许通知时不弹系统授权，只留本机偏好，等用户登记提醒时一并带上，返回 false。
+ * Push preference changed: when system notifications are permitted, re-register each computer (preferences are stored per computer with the registration) and return true.
+ * When notifications are not yet permitted, do not prompt for OS permission; keep the local preference to send on next registration and return false.
  */
 export async function syncPushPreference(
   service: URL,
@@ -175,7 +175,7 @@ export async function syncPushPreference(
   return registerPushAll(service, environmentIds, signal);
 }
 
-/** 解开一条推送的密封内容，并找回它属于哪台电脑。密钥或登记找不到、内容被篡改时抛错。 */
+/** Decrypt the sealed content of a push notification and identify its computer. Throws if the key/registration is missing or content is tampered with. */
 export async function decryptPush(data: unknown) {
   const { registration, sealed } = pushEnvelopeSchema.parse(data);
   const [stored, key] = await Promise.all([
@@ -186,7 +186,7 @@ export async function decryptPush(data: unknown) {
   if (!computer || !key) throw new Error("Device key for this notification was not found.");
   const plaintext = await aesDecryptAsync(
     AESSealedData.fromCombined(sealed),
-    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- import() 是 expo-crypto 的官方静态工厂，返回真实实例。
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- import() is expo-crypto's official static factory returning a real instance.
     await AESEncryptionKey.import(key, "base64"),
     {
       additionalData: new TextEncoder().encode(pushAssociatedData(registration)),
@@ -205,7 +205,7 @@ export async function decodePush(data: unknown) {
   };
 }
 
-/** 在系统交来的通知负载里找密封信封：Expo 把 data 放在 `body` 或 `data`，可能是 JSON 字符串。 */
+/** Locate the sealed envelope in the OS notification payload: Expo places data in `body` or `data`, possibly as a JSON string. */
 export function findEnvelope(payload: unknown, depth = 0): unknown {
   let value = payload;
   if (typeof value === "string") {
@@ -226,8 +226,8 @@ export function findEnvelope(payload: unknown, depth = 0): unknown {
 }
 
 /**
- * Android：服务端只发 data 消息，这里在显示前解密，再以解密后的标题和正文发一条本地通知；
- * 通知的 data 仍是密封信封，点开时与 iOS 走同一条 `decodePush` 核对路径。解不开就显示明确提示。
+ * Android: the server sends data-only messages, so decrypt before display and schedule a local notification with decrypted title and body.
+ * The notification data remains the sealed envelope so tapping follows the same `decodePush` verification path as iOS. Show a clear fallback if decryption fails.
  */
 defineTask(PUSH_TASK, async ({ data, error }) => {
   if (Platform.OS !== "android" || error) return;
@@ -242,9 +242,9 @@ defineTask(PUSH_TASK, async ({ data, error }) => {
     collapse = content.collapse;
     blocked = content.state === "blocked";
   } catch {
-    // 密钥丢失或内容被篡改：保留提示，让用户打开 App 重新登记。
+    // Missing key or tampered content: keep the fallback prompt so the user re-registers on app open.
   }
-  // 同一请求的提醒用替换键作 tag：「已在别处处理」到达时替换原通知。只有等你处理带按键。
+  // Use the collapse key as the tag for reminders of the same request so "handled elsewhere" replaces the original notification. Only Needs you carries action buttons.
   await scheduleNotificationAsync({
     ...(collapse && { identifier: collapse }),
     content: {
@@ -257,8 +257,8 @@ defineTask(PUSH_TASK, async ({ data, error }) => {
 });
 
 /**
- * 打开 App 时把已显示的通知和 Inbox 对一遍（撤回推送只是尽力而为）：只看属于当前服务的 Sigo 提醒，
- * 已在别处处理、或电脑的 Inbox 里已经没有这项请求的，从通知中心清掉。解不开的不动。
+ * On app open, reconcile presented notifications against Inbox (best-effort retraction): only inspect Sigo reminders belonging to the current service,
+ * and dismiss those already handled elsewhere or no longer present in the computer's Inbox. Leave undecryptable ones untouched.
  */
 export async function clearStalePresented(
   service: URL,
@@ -277,7 +277,7 @@ export async function clearStalePresented(
         content,
       });
     } catch {
-      // 解不开的提醒留给用户。
+      // Leave undecryptable reminders to the user.
     }
   }
   const stale = stalePresented(decoded, inboxes);

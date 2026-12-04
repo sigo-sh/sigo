@@ -1,5 +1,5 @@
-// Space 首字母方块：四色（绿 / 青 / 粉 / 琥珀）取自 tile-1…4 槽。
-// iOS 画板是 36pt 圆角 10 的方块，Android 画板是 40dp 圆形；形状按平台，色值只走 token。
+// Space initial tile: four colors (green / teal / pink / amber) from tile-1..4 slots.
+// iOS board uses a 36pt square with radius 10; Android board uses a 40dp circle; shape follows platform, colors use tokens only.
 import type { SpaceTileTone } from "@sigo/design-tokens";
 import { Text, View } from "react-native";
 

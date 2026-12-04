@@ -9,8 +9,9 @@ import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { routeGitHub, signInAs, startAccountSite, type AccountSite } from "./account-fixture.ts";
 import { runLogin } from "./companion-fixture.ts";
 
-// `sigo login`：真实 Companion CLI 申请设备码，用户在 Web 确认页批准，环境挂到账号后出现在「我的电脑」。
-// 服务是本地 Worker（Miniflare + 已提交迁移），GitHub 由替身扮演。CLI 按服务给的 5 秒间隔轮询。
+// `sigo login`: real Companion CLI requests a device code, the user approves on the Web confirmation page,
+// and the Environment appears in "My computers" once linked to the Account.
+// The Service is a local Worker (Miniflare + applied migrations) with GitHub mocked. CLI polls at the 5s interval returned by the Service.
 
 let site: AccountSite | undefined;
 let root: string | undefined;
@@ -38,12 +39,12 @@ function startLogin(service: URL) {
 
 async function openConfirmation(page: Page, cli: ReturnType<typeof runLogin>) {
   const url = await cli.verification;
-  // 服务签出的确认地址是 Web 的 `/device?service=…&user_code=…`。
+  // Confirmation URL issued by the Service is Web's `/device?service=...&user_code=...`.
   expect(url.pathname).toBe("/device");
   expect(url.searchParams.get("service")).toBe(site?.service.origin.origin);
   const code = url.searchParams.get("user_code") ?? "";
   expect(code).toMatch(/^[A-Z2-9]{8}$/);
-  // 终端里显示的短码与确认页上的一致（XXXX-XXXX）。
+  // Short code shown in the terminal matches the confirmation page (XXXX-XXXX).
   const shown = `${code.slice(0, 4)}-${code.slice(4)}`;
   expect(cli.output()).toContain(shown);
   await page.goto(url.href);

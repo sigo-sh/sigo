@@ -1,4 +1,4 @@
-"""用独立 PTY 启动真实 hc attach，并在连接期间报告该 PTY 的状态。"""
+"""Launch a real hc attach in an isolated PTY and report the PTY status while connected."""
 
 import fcntl
 import os

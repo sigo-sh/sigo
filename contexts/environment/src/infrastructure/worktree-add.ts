@@ -5,18 +5,18 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 import type { RepositoryProjection } from "../contract.ts";
 import type { GitRunner } from "./git.ts";
 
-// 新建 worktree（ADR-0008）：目录固定为 `<仓库父目录>/<仓库名>.worktrees/<名字>`，分支先经
-// `git check-ref-format --branch` 校验，再从所选工作树的 HEAD 用 `git worktree add -b` 创建。
-// 这是环境唯一一次写仓库的 git 调用：在 ADR-0009 的覆盖项之外，再关掉 checkout 会执行的仓库级
-// filter 驱动、子模块递归和自动 gc，hooks 由覆盖项里的 `core.hooksPath=/dev/null` 关掉。
+// Create worktree (ADR-0008): fixed target `<repo-parent>/<repo-name>.worktrees/<name>`, validate branch via
+// `git check-ref-format --branch`, then create from the selected worktree HEAD with `git worktree add -b`.
+// This is the environment's only write git invocation: beyond ADR-0009 overrides, disable repo-level
+// filter drivers, submodule recursion, and auto gc during checkout; hooks are disabled via `core.hooksPath=/dev/null`.
 
-/** 和 `@sigo/layout/contract` 的 worktreeNameSchema 同一条规则；环境不信任调用方已经校验过。 */
+/** Same rule as worktreeNameSchema in `@sigo/layout/contract`; environment never trusts caller validation. */
 const NAME = /^[a-z0-9_-]{1,32}$/;
 
-/** checkout 一个大仓库可能远超只读命令的超时。 */
+/** Checking out a large repository can exceed the read-only command timeout. */
 const ADD_TIMEOUT_MS = 60_000;
 
-/** 用户自己配置的 filter（如全局的 git-lfs）照常生效；仓库里写的（local、worktree 及其 include）一律关掉。 */
+/** User-configured filters (such as global git-lfs) still apply; repo-scoped ones (local, worktree, and includes) are disabled. */
 const TRUSTED_SCOPES = new Set(["system", "global", "command"]);
 
 export interface NewWorktreeRequest {
@@ -30,21 +30,21 @@ export type WorktreeAddOutcome =
   | { kind: "added"; target: string }
   | { kind: "rejected"; reason: WorktreeRejection };
 
-/** 新 worktree 的目录：主工作树（投影里第一个）旁边的 `<仓库名>.worktrees/<名字>`。 */
+/** Target directory for a new worktree: `<repo-name>.worktrees/<name>` next to the main worktree (first in projection). */
 export function worktreeTarget(projection: RepositoryProjection, name: string): string | undefined {
   const main = projection.worktrees[0]?.path;
   if (!main || !isAbsolute(main) || !NAME.test(name)) return undefined;
   return join(dirname(main), `${basename(main)}.worktrees`, name);
 }
 
-/** 两个路径是不是同一个目录（按真实路径比，`/tmp` 和 `/private/tmp` 这类符号链接算同一个）。 */
+/** Check whether two paths refer to the same directory (resolved via realpath, so symlinks like `/tmp` and `/private/tmp` match). */
 export async function samePath(a: string, b: string): Promise<boolean> {
   if (a === b) return true;
   const [left, right] = await Promise.all([realpath(a).catch(() => a), realpath(b).catch(() => b)]);
   return left === right;
 }
 
-/** 仓库自己配置的 filter 驱动：逐个把 smudge / clean / process 置空、required 置 false。驱动名不能安全写进 `-c` 时返回 undefined。 */
+/** Repo-configured filter drivers: blank out smudge / clean / process and set required=false per driver. Returns undefined if any driver name cannot be safely passed via `-c`. */
 function untrustedFilterOverrides(listing: string): string[] | undefined {
   const drivers = new Set<string>();
   const fields = listing.split("\0");
@@ -53,7 +53,7 @@ function untrustedFilterOverrides(listing: string): string[] | undefined {
     const key = (fields[index + 1] ?? "").split("\n", 1)[0] ?? "";
     if (TRUSTED_SCOPES.has(scope) || !key.toLowerCase().startsWith("filter.")) continue;
     const dot = key.lastIndexOf(".");
-    // 没有子节的 `filter.<键>` 不定义驱动，git 不会用它。
+    // `filter.<key>` without a subsection does not define a driver; git ignores it.
     if (dot <= "filter".length) continue;
     const driver = key.slice("filter.".length, dot);
     if (driver.includes("=")) return undefined;
@@ -72,9 +72,9 @@ function untrustedFilterOverrides(listing: string): string[] | undefined {
 }
 
 /**
- * 在 base 所属仓库新建 worktree。base 是投影里的某个工作树路径，projection 是该仓库当前的投影。
- * 同名目录已经是这个仓库的工作树且分支一致时视为已建好（同一次新建终端的重试）。
- * `files` 让远端目标把真实路径和存在性检查也放到目标机上（SIGO-200）；省略时用本机文件系统。
+ * Create a new worktree in the repository of `base` (a worktree path in `projection`).
+ * If the target directory is already a worktree of this repo on the same branch, treat it as already created (idempotent retry).
+ * `files` lets remote targets run realpath and existence checks on the target machine (SIGO-200); defaults to local fs.
  */
 export async function addWorktree(
   git: GitRunner,

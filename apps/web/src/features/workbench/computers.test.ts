@@ -9,7 +9,7 @@ import {
   type Computer,
 } from "./computers.ts";
 
-// 侧栏按电脑汇总（SIGO-112）：组头状态、「全部电脑」筛选、多台电脑的 Inbox 合并。期望值按票面和路线文档手写。
+// Sidebar aggregation by computer (SIGO-112): group header status, "All computers" filter, multi-computer Inbox merge. Expected values match tickets and roadmap docs.
 
 function directory(environmentId: string): TerminalDirectory {
   return { environmentId, name: environmentId, cores: [] };

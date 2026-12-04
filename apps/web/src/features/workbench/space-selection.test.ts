@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 
 import { defaultSpaceSelection, resolveSpaceSelection } from "./space-selection.ts";
 
-// 地址里的空间按目录和布局解析：期望值按 SIGO-123 review 的规则手写（无效时侧栏和主区一起回到第一个空间）。
+// Space selection in URL is resolved against directory and layout: expected values follow SIGO-123 review rules (when invalid, both sidebar and main area fall back to the first Space).
 
 const directory = {
   environmentId: "env",
@@ -15,7 +15,7 @@ const beta = { coreId: "core-b", spaceId: "sp-beta" };
 
 describe("defaultSpaceSelection", () => {
   test("默认 Space 取第一个 core 在归组后顺序里的第一行", () => {
-    // 归组把关联工作树 Space 挪到主检出 Space 后面：默认项必须是侧栏第一行，而不是文档原始顺序的第一个。
+    // Grouping moves linked worktree Spaces after the main checkout Space: default must be the first sidebar row, not the first in raw document order.
     expect(
       defaultSpaceSelection(
         [

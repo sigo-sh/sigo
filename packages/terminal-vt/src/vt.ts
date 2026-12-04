@@ -1,5 +1,5 @@
-// wasm 版 libghostty-vt 的单线程封装：一个 wasm 实例里挂多个终端。解析 worker 与 Node 测试共用。
-// React-free，只用 WebAssembly 与 TextEncoder/TextDecoder。
+// Single-threaded wrapper around wasm libghostty-vt: hosts multiple terminals in one wasm instance. Shared by the parser worker and Node tests.
+// React-free, uses only WebAssembly and TextEncoder/TextDecoder.
 
 import {
   CELL_WORDS,
@@ -14,12 +14,12 @@ import {
 } from "./layout.ts";
 import { bindWasmExports } from "./wasm-exports.ts";
 
-/** 单次喂入 wasm 的最大字节数（ADR-0028：写入按 ≤64 KB 切片）。 */
+/** Maximum bytes fed into wasm in a single call (ADR-0028: slice writes into <=64 KB chunks). */
 export const WRITE_SLICE_BYTES: number = 64 * 1024;
 
-/** 可见与最近访问的终端保留的历史行数。 */
+/** Scrollback lines retained for visible and recently visited terminals. */
 export const RECENT_SCROLLBACK_LINES = 10_000;
-/** 后台终端保留的历史行数。 */
+/** Scrollback lines retained for background terminals. */
 export const BACKGROUND_SCROLLBACK_LINES = 2000;
 
 interface VtExports {
@@ -66,7 +66,7 @@ const FUNCTIONS = [
   "sigo_vt_search",
 ] as const;
 
-/** 程序经 VT 要终端做的事。剪贴板只收 OSC 52 写入的文本表示；读取一律拒绝。 */
+/** Program actions requested via VT. Clipboard only accepts text written by OSC 52; reads are always rejected. */
 export type VtEvent =
   | { readonly kind: "bell" }
   | { readonly kind: "title"; readonly title: string }
@@ -86,8 +86,8 @@ export interface VtCursor {
 }
 
 /**
- * 一次读屏的结果。`cells`、`extras`、`dirty` 是 wasm 内存上的视图，只在下一次调用本运行时之前有效：
- * 调用方要立刻拷走。`dirty[y] === 1` 的行本次重新打包过。
+ * Result of a screen capture. `cells`, `extras`, and `dirty` are views into wasm memory valid only until the next runtime call:
+ * callers must copy them immediately. Rows with `dirty[y] === 1` were re-packed in this capture.
  */
 export interface VtFrame {
   readonly cols: number;
@@ -100,7 +100,7 @@ export interface VtFrame {
   readonly dirty: Uint8Array;
 }
 
-/** 打包好的历史行（拷贝，可长期持有）：`rows` 行 × `cols` 列，格式同屏幕。 */
+/** Packed scrollback rows (copied, safe to retain): `rows` rows x `cols` columns, same format as screen. */
 export interface VtHistory {
   readonly start: number;
   readonly rows: number;
@@ -111,7 +111,7 @@ export interface VtHistory {
 
 export interface SearchPoint {
   readonly x: number;
-  /** 整屏坐标：0 是最旧的一行历史。 */
+  /** Full coordinate: 0 is the oldest scrollback line. */
   readonly y: number;
 }
 
@@ -122,14 +122,14 @@ export interface SearchMatch {
 
 export interface SearchResult {
   readonly total: number;
-  /** 从新到旧（按起点倒序），最多 `limit` 个。 */
+  /** Ordered newest to oldest (descending start), at most `limit` matches. */
   readonly matches: readonly SearchMatch[];
 }
 
 /**
- * 历史与搜索结果对应的屏幕 SAB 状态（SIGO-287）：worker 先把积压的画面发布再读，`frame` 是此刻 SAB 的帧号，
- * `scrollback` 是同一帧的历史行数。`held` 为真时程序开着同步输出（DEC 2026），SAB 暂未跟上终端状态，
- * 结果的坐标不能套到当前画面上，调用方稍后重试。
+ * Screen SAB state corresponding to a history or search result (SIGO-287): the worker publishes pending screen updates before reading;
+ * `frame` is the SAB frame number at that moment and `scrollback` is its scrollback count. When `held` is true, the program has
+ * synchronized output (DEC 2026) enabled so the SAB lags behind terminal state and result coordinates do not match the current screen; retry later.
  */
 export interface ScreenStamp {
   readonly frame: number;
@@ -144,7 +144,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const CLIPBOARD_TARGETS = ["standard", "selection", "primary"] as const;
 
-/** 一个 wasm 实例。内存只增不减，`memoryBytes` 供调用方按上限重建。 */
+/** One wasm instance. Memory only grows; `memoryBytes` lets callers recreate on limit. */
 export class VtRuntime {
   readonly #x: VtExports;
   readonly #scratch: number;
@@ -179,7 +179,7 @@ export class VtRuntime {
   }
 }
 
-/** 从已编译的模块建一个运行时（wasm 不需要任何导入）。 */
+/** Create a runtime from a compiled module (wasm requires no imports). */
 export async function createVtRuntime(module: WebAssembly.Module): Promise<VtRuntime> {
   const instance = await WebAssembly.instantiate(module, {});
   return new VtRuntime(instance);
@@ -208,7 +208,7 @@ export class VtTerminal {
     return this.#handle;
   }
 
-  /** 喂入 VT 字节（可在任意位置截断，解析状态跨调用保留）。按 ≤64 KB 切片写入。 */
+  /** Feed VT bytes (may split at any boundary; parser state persists across calls). Sliced into <=64 KB chunks. */
   write(bytes: Uint8Array): void {
     const handle = this.#live();
     for (let offset = 0; offset < bytes.byteLength; offset += WRITE_SLICE_BYTES) {
@@ -222,12 +222,12 @@ export class VtTerminal {
     this.#x.sigo_vt_resize(this.#live(), clampSize(cols), clampSize(rows));
   }
 
-  /** 历史最多约 `lines` 行（库按页裁剪，实际略多），字节上限始终去掉。 */
+  /** Retain up to roughly `lines` scrollback lines (trimmed by page, slightly more in practice); byte limit is always disabled. */
   setScrollback(lines: number): void {
     this.#x.sigo_vt_set_scrollback(this.#live(), Math.max(0, Math.floor(lines)));
   }
 
-  /** 读屏：`full` 时整屏，否则只打包脏行。 */
+  /** Capture screen: full screen when `full` is true, otherwise only pack dirty rows. */
   capture(full = false): VtFrame {
     const handle = this.#live();
     const result = this.#x.sigo_vt_capture(handle, full ? 1 : 0);
@@ -252,7 +252,7 @@ export class VtTerminal {
     };
   }
 
-  /** 取走自上次以来的事件（响铃、标题、OSC 52）。 */
+  /** Drain events since the last call (bell, title, OSC 52). */
   takeEvents(): VtEvent[] {
     const handle = this.#live();
     const length = this.#x.sigo_vt_events_len(handle);
@@ -285,14 +285,14 @@ export class VtTerminal {
     return events;
   }
 
-  /** 程序用 OSC 0/2 设的标题（随事件更新；没设过为空串）。 */
+  /** Title set by OSC 0/2 (updated with events; empty string if unset). */
   get title(): string {
     return this.#title;
   }
 
   /**
-   * 历史第 `start` 行起（0 最旧）的 `count` 行，打包格式同屏幕。先读屏再读历史（两份 render_state 共用终端
-   * 的脏标记，读历史前没读走的脏行会丢）。
+   * Read `count` scrollback lines starting at `start` (0 = oldest), packed in screen format. Capture screen before reading scrollback
+   * (both render_state instances share terminal dirty flags, so uncaptured dirty rows are lost on scrollback reads).
    */
   history(start: number, count: number): VtHistory {
     const handle = this.#live();
@@ -335,7 +335,7 @@ export class VtTerminal {
     return { start: Math.max(0, Math.floor(start)), rows, cols, cells, extras };
   }
 
-  /** 搜索屏幕与历史；空串清除。匹配按起点从新到旧，最多 `limit` 个。 */
+  /** Search screen and scrollback; empty string clears. Matches are ordered newest to oldest by start, up to `limit`. */
   search(
     needle: string,
     { caseSensitive = false, limit = 1000 }: { caseSensitive?: boolean; limit?: number } = {},
@@ -343,7 +343,7 @@ export class VtTerminal {
     const handle = this.#live();
     const bytes = encoder.encode(needle);
     const cap = Math.max(0, Math.floor(limit));
-    // 先取全部匹配再排序截断：库按页给出，不保证顺序。
+    // Fetch all matches first, then sort and slice: the library yields by page without ordering guarantees.
     const needlePtr = bytes.byteLength > 0 ? this.#x.ghostty_wasm_alloc(bytes.byteLength) : 0;
     try {
       if (bytes.byteLength > 0)
@@ -394,7 +394,7 @@ export class VtTerminal {
   }
 }
 
-/** 读屏结果里的光标。 */
+/** Cursor state from a screen capture. */
 export function frameCursor(info: Uint32Array): VtCursor {
   const flags = info[INFO.cursorFlags] ?? 0;
   return {
@@ -408,8 +408,8 @@ export function frameCursor(info: Uint32Array): VtCursor {
 }
 
 /**
- * 打包行的文字（测试与复制用），去掉行尾空白。`unwrap` 时软换行的行与下一行拼成一个逻辑行（同 core 的
- * `terminal.read`）。
+ * Text of packed rows (for tests and copy), with trailing whitespace trimmed. When `unwrap` is true, soft-wrapped lines
+ * are joined with the following row into a single logical line (matching core's `terminal.read`).
  */
 export function packedLines(
   cells: Uint32Array,

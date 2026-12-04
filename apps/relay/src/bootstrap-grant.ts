@@ -16,8 +16,8 @@ import { isEnvironmentLinked } from "@sigo/relay/server";
 
 import type { Database } from "./database.ts";
 
-// BootstrapGrant 代签（bootstrapGrantPath）：accounts 认出 Bearer 会话的账号，relay 确认它就是 EnvironmentLink
-// 的所属账号，再用服务签名钥签一次性 grant。中继只签凭据，不持有也不转交 AccessSession。
+// BootstrapGrant delegation (bootstrapGrantPath): accounts identifies the Bearer session's account, relay verifies it owns the
+// EnvironmentLink, and signs a one-time grant with the service signing key. Relay only issues the credential and never holds or forwards AccessSession.
 
 const MAX_BODY = 1024;
 
@@ -52,7 +52,7 @@ export async function handleBootstrapGrant(
   if (!accountId) return reply({ error: "session_required" }, 401, headers);
   const parsed = bootstrapGrantRequestSchema.safeParse(await readJsonBody(request, MAX_BODY));
   if (!parsed.success) return reply({ error: "invalid_request" }, 400, headers);
-  // 只给链接所属账号签；环境不存在与属于别人同样回 404，不透露归属。
+  // Only issue to the account that owns the link; return 404 for both missing and foreign environments to avoid leaking ownership.
   if (!(await isEnvironmentLinked(db, environmentId, accountId)))
     return reply({ error: "unknown_environment" }, 404, headers);
 

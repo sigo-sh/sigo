@@ -1,15 +1,15 @@
-// 终端模式跟踪：镜像按键栏和受保护粘贴需要的模式，不替代原生 surface 自己的解析。
+// Terminal mode tracking: mirrors modes needed by the key bar and bracketed paste without replacing the native surface's own parser.
 //
-// - DECCKM（应用光标键，`ESC [ ? 1 h` / `l`）：普通方向键从 CSI（`ESC [ A`）变成 SS3（`ESC O A`）。
-// - kitty 键盘协议（`ESC [ > flags u` 等）：开了协议后 Ctrl / Alt + Tab、Enter、Esc、退格用
-//   CSI-u 编码，不再发旧的 ESC 前缀 / 控制字符。
+// - DECCKM (application cursor keys, `ESC [ ? 1 h` / `l`): plain arrow keys switch from CSI (`ESC [ A`) to SS3 (`ESC O A`).
+// - kitty keyboard protocol (`ESC [ > flags u`, etc.): when enabled, Ctrl / Alt + Tab, Enter, Esc, and Backspace use
+//   CSI-u encoding instead of legacy ESC prefixes or control characters.
 //
-// 终端的输出是分块的，转义序列可能被切开，所以保留最后一段未完成的 CSI 再和下一块拼接。
+// Terminal output arrives in chunks and escape sequences may split across boundaries, so any trailing incomplete CSI is buffered and prepended to the next chunk.
 
 export interface TerminalModes {
-  /** DECCKM：应用光标键模式。 */
+  /** DECCKM: application cursor keys mode. */
   readonly applicationCursorKeys: boolean;
-  /** kitty 键盘协议当前 flags；0 表示没开。 */
+  /** Current kitty keyboard protocol flags; 0 means disabled. */
   readonly kittyKeyboardFlags: number;
 }
 
@@ -51,7 +51,7 @@ class ModeTracker implements TerminalModeTracker {
     this.pending = "";
   }
 
-  /** 消费一块输出；模式有变化时返回 true。`data` 是原始字节按 Latin-1 解出的字符串。 */
+  /** Consume one chunk of output; returns true if modes changed. `data` is a Latin-1 decoded string of raw bytes. */
   consume(data: string): boolean {
     const before = this.state;
     const text = this.pending + data;
@@ -66,7 +66,7 @@ class ModeTracker implements TerminalModeTracker {
       let end = start + 2;
       while (end < text.length && !isCsiFinal(text.charCodeAt(end))) end += 1;
       if (end >= text.length) {
-        // 序列还没收完，留到下一块；限制长度，防止异常输出一直攒着。
+        // Incomplete sequence: hold until the next chunk, capped to avoid unbounded buffering on malformed output.
         this.pending = text.slice(start, start + MAX_PENDING);
         break;
       }
@@ -82,7 +82,7 @@ class ModeTracker implements TerminalModeTracker {
 
   private applyCsi(parameters: string, final: number): void {
     if (final === 0x68 || final === 0x6c) {
-      // h / l：DEC 私有模式。只跟踪 DECCKM 和 bracketed paste，支持组合参数。
+      // h / l: DEC private modes. Tracks only DECCKM and bracketed paste, supporting combined parameters.
       if (!parameters.startsWith("?")) return;
       for (const mode of parameters.slice(1).split(";")) {
         if (mode === "1") this.applicationCursorKeys = final === 0x68;
@@ -90,7 +90,7 @@ class ModeTracker implements TerminalModeTracker {
       }
       return;
     }
-    if (final !== 0x75) return; // u：kitty 键盘协议
+    if (final !== 0x75) return; // u: kitty keyboard protocol
     if (parameters.startsWith(">")) {
       const flags = Number.parseInt(parameters.slice(1).split(";")[0] ?? "", 10);
       if (Number.isFinite(flags)) this.kittyStack.push(flags);
@@ -116,7 +116,7 @@ class ModeTracker implements TerminalModeTracker {
   }
 }
 
-/** 终端模式跟踪器：每个观察连接一份，不要跨连接复用。 */
+/** Terminal mode tracker: one instance per observer connection; do not share across connections. */
 export function createTerminalModeTracker(): TerminalModeTracker {
   return new ModeTracker();
 }

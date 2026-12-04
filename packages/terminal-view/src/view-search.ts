@@ -1,5 +1,5 @@
-// 视图的回看搜索（SIGO-192）：关键词交给宿主搜（本地呈现路径是 libghostty-vt 的 search），视图只记匹配、当前项，把当前项滚进视口，
-// 并把落在视口里的匹配换成渲染器图层用的视口坐标。
+// View scrollback search (SIGO-192): delegates keyword matching to the host (libghostty-vt search on local presentation path); view tracks matches, active item, scrolls the active item into view,
+// and converts visible matches into viewport coordinates for the renderer overlay.
 import type {
   TerminalRange,
   TerminalSearchState,
@@ -8,7 +8,7 @@ import type {
   TerminalViewSearchPage,
 } from "./view-api.ts";
 
-/** 持续输出时合并这段时间内的重搜请求。 */
+/** Coalesce re-search requests within this window while output continues. */
 const SEARCH_REFRESH_MS = 200;
 const SEARCH_DISPLAY_WAIT_MS = 2_000;
 const EMPTY_RANGE = { start: 0, end: 0 };
@@ -85,15 +85,15 @@ function waitForDisplay(signal: AbortSignal): Promise<void> {
 export interface SearchHooks {
   readonly host: TerminalViewHost | undefined;
   disposed(): boolean;
-  /** 视口：整行偏移、亚行小数、行列与模型的历史行数。 */
+  /** Viewport: integer row offset, sub-line fraction, grid dimensions, and model history line count. */
   offset(): number;
   fraction(): number;
   rows(): number;
   cols(): number;
   scrollbackLength(): number;
-  /** 停掉缓动并滚到这个整行偏移。 */
+  /** Stop easing and scroll to this integer row offset. */
   jump(offset: number): void;
-  /** 搜索状态变了（图层、重画与 search 事件）。 */
+  /** Search state changed (layers, redraw, and search event). */
   changed(state: TerminalSearchState): void;
 }
 
@@ -184,7 +184,7 @@ export class ViewSearch {
     if (signal.aborted || this.#hooks.disposed()) return this.#state();
     session.pending = false;
 
-    // 输出先于回执到达时，页的序号与视图坐标都可能过期。
+    // When output arrives before the search receipt, page indices and view coordinates may be stale.
     if (outcome?.status === "pending") {
       if (performance.now() >= waitUntil) return this.#refreshError(session);
       session.pending = true;
@@ -313,7 +313,7 @@ export class ViewSearch {
   #move(session: SearchSession, index: number, snapshot: string): TerminalSearchState {
     session.state = { ...session.state, status: "page-loading", targetIndex: index };
     const state = this.#changed();
-    // 已有后台刷新时，由刷新后的调度尝试这一步，保持同一个只读目标。
+    // When a background refresh is already pending, let the post-refresh schedule handle this step while keeping the same target.
     if (!session.pending) void this.#load(session, { index, snapshot }, true);
     return state;
   }
@@ -327,7 +327,7 @@ export class ViewSearch {
     if (search) void this.search(search.query, search.options);
   }
 
-  /** 视图销毁：清理宿主缓存，释放查询回执和待发重搜。 */
+  /** View disposed: clear host cache, cancel pending receipt, and drop scheduled re-searches. */
   dispose(): void {
     this.#reset(false);
   }
@@ -338,12 +338,12 @@ export class ViewSearch {
     if (notify) this.#changed();
     const host = this.#hooks.host;
     if (!host) return;
-    // 发出清理再立即释放本地回执，清理本身不需要等待。
+    // Dispatch clear and immediately abort the local handle; clearing itself does not need to wait.
     const clear = new AbortController();
     try {
       void host.search("", undefined, clear.signal).catch(() => undefined);
     } catch {
-      // 端口已关时，订阅会随连接回收。
+      // When the port is closed, the subscription is reclaimed with the connection.
     } finally {
       clear.abort();
     }
@@ -366,7 +366,7 @@ export class ViewSearch {
     return state;
   }
 
-  /** 当前项不在视口里时滚过去，放在视口中间。 */
+  /** Scroll the active match into the middle of the viewport when outside view. */
   #reveal() {
     const search = this.#search;
     if (!search || search.state.index === null) return;
@@ -380,7 +380,7 @@ export class ViewSearch {
     hooks.jump(Math.floor(rows / 2) - match.start.row + scrollback);
   }
 
-  /** 输出继续时合并刷新。前一次请求未返时，记下这一轮输出，在收到回执后再查。 */
+  /** Coalesce refreshes while output continues. If a prior request is still in flight, mark this round dirty and re-query after its receipt arrives. */
   scheduleRefresh(): void {
     const search = this.#search;
     if (!search || !this.available) return;
@@ -408,7 +408,7 @@ export class ViewSearch {
     }, SEARCH_REFRESH_MS);
   }
 
-  /** 落在视口里的匹配（视口坐标），当前项单独标出。 */
+  /** Matches falling inside the viewport (viewport coordinates), with the active index marked. */
   viewportMatches(): { spans: Uint32Array; active: number } | null {
     const search = this.#search;
     if (!search?.matches.length || search.invalidated || search.isCurrent?.() === false)

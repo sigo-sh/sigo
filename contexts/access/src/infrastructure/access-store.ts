@@ -25,9 +25,9 @@ import {
 } from "./access-database.ts";
 import { AddDeviceTickets } from "./ticket-store.ts";
 
-/** 已拒绝或过期的批准请求再保留一小时，等待中的设备据此看到「已拒绝」或「已过期」。 */
+/** Retain denied or expired approval requests for one hour so waiting devices can observe "denied" or "expired". */
 const APPROVAL_RETENTION_MS = 60 * 60 * 1000;
-/** 设备表里的一行（未含 online，online 由运行中的连接决定）。 */
+/** A row from the devices table (excluding `online`, which is determined by active connections). */
 export interface StoredDevice {
   id: string;
   name: string | null;
@@ -68,14 +68,14 @@ function pendingApproval(row: Record<string, unknown>): PendingApproval | undefi
   };
 }
 
-/** 兑换 grant 的结果：直接受信（含已受信设备重新取会话）、进入批准、或被拒。 */
+/** Outcome of redeeming a grant: trusted directly (including an existing TrustedDevice refreshing its session), pending approval, or rejected. */
 export type GrantRedemptionResult =
   | { kind: "trusted"; session: string; newDevice: boolean }
   | { kind: "pending"; session: string; request: PendingApproval }
   | "replayed"
   | "revoked";
 
-/** access.sqlite 上的设备、会话、grant、AccessPolicy 与批准请求；ticket 见 `tickets`。 */
+/** Devices, sessions, grants, AccessPolicy, and approval requests in access.sqlite; see `tickets` for tickets. */
 export class AccessStore {
   readonly #db: DatabaseSync;
   readonly #cascades: readonly RevocationCascade[];
@@ -90,11 +90,13 @@ export class AccessStore {
   }
 
   /**
-   * 兑换 BootstrapGrant：记下已用 jti 与信任设备（或建 PendingApproval）在同一事务里。
-   * jti 已用过返回 "replayed"，设备被本机撤销或拒绝过返回 "revoked"（账号代签不能推翻本机的决定）。
-   * 已受信的设备直接建 AccessSession。新设备按 AccessPolicy：`trust` 时以「未确认」入列并建会话
-   * （`newDevice` 为 true）；`approve` 时建 PendingApproval（同一设备的旧请求被替换），下发的 token
-   * 要等批准事务才登记为 AccessSession。
+   * Redeem a BootstrapGrant: record the used jti and trust the device (or create a PendingApproval)
+   * in one transaction. Returns `"replayed"` if the jti was already used, or `"revoked"` if the
+   * device was revoked or denied locally (Account-signed grants cannot override local decisions).
+   * Already-trusted devices receive an AccessSession directly. New devices follow AccessPolicy:
+   * `"trust"` inserts them as unconfirmed and creates a session (`newDevice: true`); `"approve"`
+   * creates a PendingApproval (replacing any prior request for the same device), whose issued token
+   * is not registered as an AccessSession until the approval transaction runs.
    */
   redeemGrant(
     grant: { jti: string; expiresAt: number },
@@ -147,7 +149,7 @@ export class AccessStore {
     });
   }
 
-  /** AccessPolicy；从未设置过时为 `trust`（默认直接信任）。 */
+  /** AccessPolicy; defaults to `"trust"` (trust directly) when unset. */
   policy(): AccessPolicy {
     const parsed = accessPolicySchema.safeParse(
       this.#db.prepare("SELECT policy FROM access_policy WHERE singleton = 1").get()?.policy,
@@ -159,7 +161,7 @@ export class AccessStore {
     this.#db.prepare("INSERT OR REPLACE INTO access_policy VALUES (1, ?)").run(policy);
   }
 
-  /** 尚未过期、未被拒绝的批准请求，按请求先后排列。 */
+  /** Unexpired, un-denied approval requests ordered by request time. */
   pendingApprovals(): PendingApproval[] {
     return this.#db
       .prepare(
@@ -170,8 +172,9 @@ export class AccessStore {
   }
 
   /**
-   * 批准：同一事务里消费 PendingApproval、建 TrustedDevice（已确认）、把请求时下发的 token 登记为 AccessSession。
-   * 请求不存在、已过期或已被拒绝时返回 false。
+   * Approve: in one transaction, consume PendingApproval, create a confirmed TrustedDevice, and
+   * register the token issued with the request as an AccessSession. Returns false if the request is
+   * missing, expired, or already denied.
    */
   approve(deviceId: string): boolean {
     return transaction(this.#db, () => {
@@ -200,8 +203,9 @@ export class AccessStore {
   }
 
   /**
-   * 拒绝：同一事务里把请求标为已拒绝（等待中的设备据此显示「已拒绝」），并记入撤销表，
-   * 账号再代签也不能让它进来。请求不存在、已过期或已处理时返回 false。
+   * Deny: in one transaction, mark the request denied (so waiting devices show "denied") and add the
+   * device to the revocation table so further Account grants cannot admit it. Returns false if the
+   * request is missing, expired, or already handled.
    */
   deny(deviceId: string): boolean {
     return transaction(this.#db, () => {
@@ -218,7 +222,7 @@ export class AccessStore {
     });
   }
 
-  /** 等待中的设备凭请求时下发的 token 查状态；token 已是有效会话即已批准，查不到视为已过期。 */
+  /** Waiting device polls status using the token issued with the request; returns approved once it is a valid session, or expired if not found. */
   approvalStatus(session: string): ApprovalStatus {
     if (this.sessionDevice(session)) return { state: "approved" };
     const row = this.#db
@@ -237,7 +241,7 @@ export class AccessStore {
       .flatMap(({ id }) => (typeof id === "string" ? [id] : []));
   }
 
-  /** 能访问这台电脑的设备，按接入先后排列（旧库没有添加时间的排在最前）。 */
+  /** Devices allowed to access this Computer, ordered by connection time (legacy rows without `added_at` come first). */
   devices(): StoredDevice[] {
     return this.#db
       .prepare(
@@ -247,7 +251,7 @@ export class AccessStore {
       .flatMap((row) => storedDevice(row) ?? []);
   }
 
-  /** 「是我」：把经账号自动信任的设备标为已确认；设备不存在返回 false。 */
+  /** "This was me": mark an Account auto-trusted device as confirmed; returns false if the device does not exist. */
   confirmDevice(deviceId: string): boolean {
     return (
       this.#db.prepare("UPDATE devices SET confirmed = 1 WHERE id = ?").run(deviceId).changes === 1
@@ -255,8 +259,9 @@ export class AccessStore {
   }
 
   /**
-   * 撤销设备：同一事务里删全部会话、删设备、记入撤销表，并删除附加库里按设备登记的行（推送登记）。
-   * 设备本不受信时返回 false（仍记撤销）。
+   * Revoke device: in one transaction, delete all sessions, delete the device, record it in the
+   * revocation table, and delete per-device rows in attached databases (push registrations). Returns
+   * false if the device was not trusted (still records the revocation).
    */
   revokeDevice(deviceId: string): boolean {
     return transaction(this.#db, () => {
@@ -277,7 +282,7 @@ export class AccessStore {
     });
   }
 
-  /** 本机撤销或拒绝过的设备，最近的在前。 */
+  /** Devices revoked or denied locally, most recent first. */
   revokedDevices(): { id: string; revokedAt: number }[] {
     return this.#db
       .prepare("SELECT id, revoked_at FROM revoked_devices ORDER BY revoked_at DESC, id")
@@ -290,8 +295,9 @@ export class AccessStore {
   }
 
   /**
-   * 解除撤销（本机所有者的明确操作）：删撤销记录和已拒绝的批准请求，设备之后可以再经账号接入，
-   * 仍按当前 AccessPolicy 决定直接信任还是要核对码。没有该撤销记录时返回 false。
+   * Un-revoke (explicit action by the Local owner): remove the revocation entry and any denied
+   * approval request so the device can join via Account again later, still governed by the current
+   * AccessPolicy (direct trust vs verification code). Returns false if no revocation entry exists.
    */
   restoreDevice(deviceId: string): boolean {
     return transaction(this.#db, () => {
@@ -305,8 +311,9 @@ export class AccessStore {
   }
 
   /**
-   * 库文件被改动时回调（含别的进程，例如 `sigo devices revoke` 在命令行里打开同一个库撤销）。文件系统通知，
-   * 不轮询；回调可能多发，调用方按库里的现状重新核对。
+   * Invoke callback when the database file changes (including from another process, e.g. `sigo devices revoke`
+   * opening the same database from the CLI). Uses filesystem notifications without polling; callbacks
+   * may fire multiple times, so callers should re-check current database state.
    */
   watchChanges(onChange: () => void): () => void {
     const watcher = watch(this.#directory, (_event, name) => {
@@ -323,7 +330,7 @@ export class AccessStore {
     return typeof deviceId === "string" ? deviceId : undefined;
   }
 
-  /** 会话的到期时刻（毫秒）；会话无效时为 undefined。 */
+  /** Session expiry timestamp (ms); undefined if the session is invalid. */
   sessionExpiresAt(session: string): number | undefined {
     const expiresAt = this.#db
       .prepare("SELECT expires_at FROM sessions WHERE digest = ? AND expires_at > ?")
@@ -331,7 +338,7 @@ export class AccessStore {
     return typeof expiresAt === "number" ? expiresAt : undefined;
   }
 
-  /** 退出：删会话；等待批准的设备取消时一并撤回它的请求。 */
+  /** Disconnect: delete the session, and withdraw any pending approval request when cancelled by a waiting device. */
   disconnect(session: string): void {
     this.#db.prepare("DELETE FROM sessions WHERE digest = ?").run(digest(session));
     this.#db
@@ -347,7 +354,7 @@ export class AccessStore {
     return createSession(this.#db, deviceId);
   }
 
-  /** 记下设备最近活跃时间，按分钟粒度写入。 */
+  /** Record device last-active time at one-minute granularity. */
   touchDevice(deviceId: string): void {
     touchDevice(this.#db, deviceId);
   }

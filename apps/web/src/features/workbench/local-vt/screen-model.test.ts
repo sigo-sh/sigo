@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 
 import { ScreenModel } from "./screen-model.ts";
 
-// 屏幕 SAB 按 terminal-vt layout 的打包格式手写（不经 wasm）：每格 [码位, 前景, 背景, 样式]，
-// 行附加区 word0 = 已用 word 数，记录 [kind<<24 | 字节数, x | xEnd<<16, UTF-8 按小端装进 u32]。
+// Hand-crafted screen SAB in terminal-vt layout packed format (without wasm): each cell is [codepoint, fg, bg, style],
+// row extras word0 = used word count, records are [kind<<24 | byteLen, x | xEnd<<16, UTF-8 little-endian packed into u32].
 
 const COLS = 12;
 const ROWS = 2;
@@ -61,7 +61,7 @@ describe("ScreenModel 的 OSC 8 超链接", () => {
     expect(first.slice(4, 8).map((cell) => cell.hyperlink_id)).toEqual([id, id, id, id]);
     expect(first.slice(0, 4).map((cell) => cell.hyperlink_id)).toEqual([0, 0, 0, 0]);
     expect(model.hyperlinkUri(id)).toBe("https://sigo.example/doc");
-    // 同一目标在别的行上也是同一个编号。
+    // The same target on another row shares the same id.
     expect(model.getLine(1)?.[6]?.hyperlink_id).toBe(id);
   });
 

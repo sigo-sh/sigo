@@ -56,7 +56,7 @@ const accountChannels = {
   cancelAddDeviceLogin: "account-cancel-add-device-login",
   changed: "account-changed",
 } as const;
-/** Companion 生命周期事件（Host 能力）：在服务与否变化时推给窗口，窗口据此重连终端流、补报焦点。 */
+/** Companion lifecycle event (Host capability): pushed to the window when serving state changes so it reconnects terminal streams and re-reports focus. */
 const companionChangedChannel = "companion-changed";
 const loginItemChannels = {
   state: "login-item-state",
@@ -68,7 +68,7 @@ const relayChannels = {
   grant: "relay-grant",
 } as const;
 
-/** 桌面作为设备接入别的电脑时自报的名字：这台电脑的主机名（与「我的电脑」里的名字同一来源）。 */
+/** Name Desktop reports when enrolling as a device on other Environments: this computer's hostname (same source as in "My computers"). */
 function deviceName() {
   return hostname().slice(0, 64) || "Sigo";
 }
@@ -98,15 +98,15 @@ protocol.registerSchemesAsPrivileged([
 
 app.setName("Sigo");
 
-// `pnpm dev:desktop`（SIGO-168）：页面取自 Vite，userData 放在开发实例目录，与日常 Sigo 互不占单实例锁。
+// `pnpm dev:desktop` (SIGO-168): pages come from Vite and userData lives in the dev instance directory so single-instance lock does not collide with daily Sigo.
 const dev = readDevWorkbench(process.env, app.isPackaged);
 if (dev) {
   app.setPath("userData", dev.userData);
-  // Electron 收到 SIGTERM 只关窗口，托盘 App 关窗后照样常驻；开发入口结束桌面窗口时要它真正退出。
+  // Electron only closes windows on SIGTERM and tray apps stay resident after closing windows; force quit when the dev runner stops Desktop.
   process.once("SIGTERM", () => app.quit());
 }
 
-// 深链（登录回调）和再次启动都交给已运行的实例；macOS 的 open-url 可能早于 ready 到达，先排队。
+// Deep links (sign-in callbacks) and second launches are handed to the running instance; macOS open-url may arrive before ready, so queue them.
 const deepLinks: string[] = [];
 let deliverDeepLink: ((url: string) => void) | undefined;
 function receiveDeepLink(url: string) {
@@ -147,14 +147,14 @@ async function start() {
   const stateDirectory = process.env.SIGO_STATE_DIR || join(homedir(), ".sigo");
   const companionRestartDelayMs = testRestartDelay("SIGO_TEST_COMPANION_RESTART_MS");
 
-  // 当前工作台窗口；托管状态等回调可能在窗口打开前同步触发，先声明。
+  // Current workbench window; declared early because host state callbacks may fire synchronously before a window opens.
   let window:
     | { view: BrowserWindow; lifetime: AbortController; companion: OwnerSession }
     | undefined;
-  // 托盘在账号就绪后创建；在那之前的状态变化由创建时的首次刷新补上。
+  // Tray is created once Account is ready; earlier state changes are picked up by its initial refresh.
   let tray: SigoTray | undefined;
   let trayRevision = 0;
-  // 托盘状态同时取决于托管状态和账号状态；账号状态要异步读，只采用最后一次刷新的结果。
+  // Tray status depends on both CompanionHost state and Account state; Account state is async, so apply only the latest refresh.
   async function refreshTray() {
     if (!tray) return;
     const revision = ++trayRevision;
@@ -165,35 +165,35 @@ async function start() {
       console.error(error);
     }
   }
-  // 桌面主进程结构化诊断日志：记录 Companion 退出与重启恢复，经 IPC 与 Companion 日志合并展示。
+  // Structured diagnostic log for the desktop main process: records Companion exits and restart recoveries, merged with Companion logs via IPC.
   const processLog = new DesktopProcessLog();
 
-  // Companion 在 utility process 里常驻：关窗后仍在线，退出 App 时先让它优雅停止。
+  // Companion stays resident in a utility process: remains online after closing the window, and is gracefully stopped when quitting the app.
   const companion = new CompanionHost(
     fileURLToPath(new URL("./companion-process.js", import.meta.url)),
     {
       onStateChange: () => {
         window?.view.webContents.send(companionChangedChannel, companion.serving);
         void refreshTray();
-        // Companion 重启或换了宿主后不记得桌面的离开状态：按最近一次重新报告（窗口自己补报焦点）。
+        // After Companion restarts or changes host, it forgets Desktop's away state: re-report the latest one (the window re-reports focus itself).
         if (companion.serving && presence) reportPresence(presence);
       },
       onDiagnostic: (event) => processLog.recordCompanion(event),
-      // 命令行的 Companion 先在运行：经状态目录里的本机凭据确认，直接连它，不起子进程抢锁。
+      // CLI Companion already running: verify via local credentials in the state directory and connect directly without spawning a competing child process.
       probe: (signal) => findServingCompanion(stateDirectory, signal),
       ...(companionRestartDelayMs !== undefined && { restartDelayMs: companionRestartDelayMs }),
     },
   );
-  // 一台电脑一个环境服务（ADR-0014）：工作台窗口与主进程都是 Companion 的本机主人客户端，主进程不持有环境状态。
-  // 命令行的 Companion 先在运行时，同一个状态目录上它在服务，桌面照样经本机凭据连它（external）。
+  // One Environment service per computer (ADR-0014): the workbench window and main process are both Local owner clients of Companion, and the main process holds no Environment state.
+  // When a CLI Companion is already serving the same state directory, Desktop still connects to it via local credentials (external).
   const companionClient = new CompanionClient({
     stateDirectory,
-    // 开发模式由 `pnpm dev` 起好的 Companion 服务这个状态目录：直接连，不等托管状态。
+    // In dev mode, `pnpm dev` runs Companion on this state directory: connect directly without waiting for host state.
     whenServing: (signal) => (dev ? Promise.resolve() : companion.whenServing(signal)),
   });
-  /** 主进程自己的请求（电脑离开状态、关窗清焦点、环境 id、挂账号）用的会话。 */
+  /** Session for the main process's own requests (computer away state, clearing focus on window close, Environment id, Account linking). */
   const hostSession = companionClient.session();
-  // 环境 id 与挂账号都问 Companion：主进程不读写环境状态目录（ADR-0014）。
+  // Query Companion for Environment id and Account linking: the main process never reads or writes the Environment state directory directly (ADR-0014).
   const environment = new CompanionEnvironment(hostSession);
   async function hostRequest(path: string, json: unknown) {
     const response = await hostSession.fetch({
@@ -210,25 +210,25 @@ async function start() {
     const body: unknown = await response.json();
     return body;
   }
-  /** 最近一次电脑离开状态（powerMonitor）；Companion 重启就绪后补报。 */
+  /** Latest computer away state (from powerMonitor); re-reported after Companion restarts. */
   let presence: HandoffPresence | undefined;
   function reportPresence(report: HandoffPresence) {
     presence = report;
     hostRequest("/api/handoff/presence", report).catch((error: unknown) => console.error(error));
   }
-  /** 通知 Companion 系统睡眠/唤醒，暂停心跳并在唤醒后立即复核本机 core 会话（SIGO-257）。 */
+  /** Notify Companion of system suspend/resume so it pauses heartbeats and re-verifies the local core session immediately on wake (SIGO-257). */
   function reportCorePower(event: CorePowerEventKind, at: number) {
     hostRequest(CORE_POWER_PATH, { event, at }).catch((error: unknown) => console.error(error));
   }
-  // 开发模式不托管第二个 Companion：它会和开发入口的 Companion 抢状态目录（开发 Companion 重启的间隙）。
+  // Do not host a second Companion in dev mode: it would race for the state directory with the dev runner's Companion (e.g. during dev Companion restarts).
   if (!dev) void companion.launch();
-  // 所有退出路径（托盘、应用菜单、Dock、Cmd+Q）：在线时先确认，再停掉 Companion 放行。
+  // Unified quit paths (tray, app menu, Dock, Cmd+Q): confirm while online, then stop Companion before allowing exit.
   const quitGuard = new QuitGuard({
     needsConfirmation: () => tray?.status.kind === "online",
     beforeExit: () => companion.stop(),
   });
 
-  // 开机启动开关：用户没改过时随账号走，登录开、退出关。
+  // Launch-at-login toggle: follows Account state unless overridden by the user (on at sign-in, off at sign-out).
   const loginItem = new LoginItem({
     onChange: () => window?.view.webContents.send(loginItemChannels.changed),
   });
@@ -245,14 +245,14 @@ async function start() {
       void refreshTray();
     },
   });
-  // 账号下其他电脑由渲染进程经 Web 的中继客户端打开（SIGO-167）：主进程不持设备钥，升级前存的那份删掉。
+  // Other Environments under the Account are opened by the renderer via Web's Relay client (SIGO-167): the main process holds no device keys, so delete any pre-upgrade file.
   forgetLegacyDeviceKeys(app.getPath("userData"));
   loginItem.followAccount(account.signedIn);
   deliverDeepLink = (url) => void account.handleDeepLink(url);
   for (const url of deepLinks.splice(0)) deliverDeepLink(url);
-  // 静态资源由协议 handler 直接从 web 产物目录返回（ADR-0011）。
-  // SPA 壳带本机环境标记（与 Companion 托管的本机页面同一种）：本机环境 id 经页面给出，不经 Host 接口。
-  // id 向 Companion 要，第一次托管页面时等它在服务；拿到后不再变。
+  // Static assets are served directly from the web build output directory by the protocol handler (ADR-0011).
+  // The SPA shell includes the local environment marker (same format as Companion's hosted local page): the local Environment id is provided via the page, not a Host API.
+  // The id is fetched from Companion when first serving a page (waiting until Companion is serving), then remains constant.
   let assets: Promise<WorkbenchAssets> | undefined;
   function workbenchAssets() {
     assets ??= environment.local().then(
@@ -270,15 +270,15 @@ async function start() {
   }
 
   const desktopSession = session.fromPartition("persist:sigo-workbench");
-  // 只放行终端渲染器读本机字体（SIGO-187），其余权限一律拒绝。
+  // Only allow local font reads for the terminal renderer (SIGO-187); deny all other permissions.
   desktopSession.setPermissionRequestHandler((_contents, permission, callback, details) =>
     callback(grantsWorkbenchPermission(permission, details.requestingUrl, isWorkbench)),
   );
   desktopSession.setPermissionCheckHandler((_contents, permission, origin) =>
     grantsWorkbenchPermission(permission, origin, isWorkbench),
   );
-  // 终端数据通道（ADR-0028，SIGO-289）：托管时经 MessagePort 直达 Companion，未托管时 worker 直连回环 WebSocket；
-  // 主进程只交接端口或补握手 cookie，不经手终端字节。
+  // Terminal data channel (ADR-0028, SIGO-289): directly to Companion via MessagePort when managed, or directly from the worker over loopback WebSocket when unmanaged;
+  // the main process only hands off the port or injects the handshake cookie and never touches terminal bytes.
   const records = new TerminalRecords({
     openHosted: (port, cookie) => companion.openRecords(port, cookie),
     window: () =>
@@ -292,23 +292,23 @@ async function start() {
   desktopSession.protocol.handle(scheme, async (request) => {
     const current = window;
     const url = new URL(request.url);
-    // 窗口身份：协议只服务当前打开着的工作台窗口（session 分区只有它在用），窗口关闭后一律拒绝。
+    // Window identity: this protocol only serves the currently open workbench window (sole user of this session partition); reject once closed.
     if (!current || current.lifetime.signal.aborted || !isWorkbench(request.url))
       return refuse(403);
-    // `/api/` 是协议里唯一的非页面前缀：其余 GET 都是页面或静态文件，找不到文件时回退 SPA 壳。
+    // `/api/` is the sole non-page prefix in this protocol: all other GETs are pages or static files, falling back to the SPA shell when missing.
     if (!isApiPath(url.pathname)) {
       if (request.method !== "GET") return refuse(405);
-      // 开发模式：页面与静态文件转给 Vite（热更新）；打包产物不会进这里。
+      // Dev mode: forward pages and static files to Vite (HMR); packaged builds never enter here.
       if (dev) return serveDevPage(request, dev.webOrigin, account.service);
       try {
         return await (await workbenchAssets()).serve(url.pathname);
       } catch (error: unknown) {
-        // Companion 一直不在服务：认不出本机环境，页面稍后重新载入再试。
+        // Companion stayed unavailable: local Environment cannot be identified, so let the page reload and retry later.
         console.error(error);
         return refuse(503);
       }
     }
-    // 本机接口转给 Companion（ADR-0011、ADR-0014）；另一台电脑由渲染进程经中继自己打开。
+    // Local APIs are forwarded to Companion (ADR-0011, ADR-0014); other Environments are opened by the renderer via Relay.
     return serveWorkbenchApi(request, current);
   });
 
@@ -371,8 +371,8 @@ async function start() {
     assertWorkbench(event);
     return account.environments();
   });
-  // 渲染进程经中继打开账号下其他电脑要的账号材料（SIGO-167）：Bearer 不出主进程，只给中继放行用的短期 JWT
-  // 和为渲染进程设备公钥代签的一次性 grant。
+  // Account material needed by the renderer to open other Environments under the Account via Relay (SIGO-167):
+  // Bearer never leaves the main process; only issue a short-lived JWT for Relay admission and a one-time grant signed for the renderer's device public key.
   ipcMain.handle(relayChannels.credential, (event) => {
     assertWorkbench(event);
     return readRelayCredential(account);
@@ -381,8 +381,8 @@ async function start() {
     assertWorkbench(event);
     return issueRelayGrant(account, environmentId, key);
   });
-  // 「添加手机」的一次性登录交接凭据：账号会话在主进程（Host 能力），ticket 由窗口经 API 向 Companion 要。
-  // 未登录或这台电脑没挂到账号时不签（返回 undefined）。
+  // One-time login handoff credential for "Add phone": the Account session stays in the main process (Host capability), while tickets are requested from Companion via API by the window.
+  // Returns undefined when signed out or when this Environment is not linked to an Account.
   ipcMain.handle(accountChannels.issueAddDeviceLogin, async (event) => {
     assertWorkbench(event);
     const owner = await account.addDeviceAccount();
@@ -401,9 +401,9 @@ async function start() {
     return account.cancelAddDeviceLogin(token);
   });
 
-  // 接力：窗口自己经 API 报告最后聚焦的终端；电脑离开状态来自 powerMonitor，由主进程经 API 报告。
-  // watchPresence 起步时按实际空闲 / 锁屏状态报一次，之后只报翻转。Companion 据此区分「有桌面且在场」与
-  // 「命令行宿主、没人看」，决定已完成要不要推（只在离开电脑时提醒）。
+  // Handoff: the window reports the last focused Terminal via API; computer away state comes from powerMonitor and is reported by the main process via API.
+  // watchPresence reports once at startup using the actual idle/locked state, then only on transitions. Companion uses this to distinguish "Desktop present" from
+  // "CLI host / unattended" and decide whether to push Done notifications (only notify when away from computer).
   const stopPresence = watchPresence(reportPresence, reportCorePower);
 
   ipcMain.handle("desktop-process-log", (event) => {
@@ -438,7 +438,7 @@ async function start() {
       title: "Sigo",
       width: 1280,
       height: 900,
-      // MainCards 画板：没有系统标题栏，红绿灯落在侧栏顶部 44px 的行里（纵向居中）。
+      // MainCards board: no system title bar; traffic lights sit vertically centered in the 44px top sidebar row.
       ...(process.platform === "darwin" && {
         titleBarStyle: "hiddenInset" as const,
         trafficLightPosition: { x: 16, y: 16 },
@@ -446,7 +446,7 @@ async function start() {
       webPreferences: {
         session: desktopSession,
         preload: fileURLToPath(new URL("./preload.cjs", import.meta.url)),
-        // 账号服务与本机名（Host 的账号会话）：渲染进程经中继打开其他电脑时连这个服务，兑换 grant 时自报这台电脑的名字（SIGO-167）。
+        // Account service and local device name (Host Account session): renderer connects to this service when opening other Environments via Relay and reports this computer's name when redeeming grants (SIGO-167).
         additionalArguments: [
           ...(account.service ? [`--sigo-service=${account.service.origin}`] : []),
           `--sigo-device-name=${deviceName()}`,
@@ -458,9 +458,9 @@ async function start() {
     });
     quitGuard.watch(view);
     const lifetime = new AbortController();
-    // 每个窗口一个本机主人会话：独立的接管范围，关窗后它的查看流随 lifetime 断开。
+    // One Local owner session per window: independent takeover scope; its observation streams close with `lifetime` on window close.
     window = { view, lifetime, companion: companionClient.session() };
-    // 不开新窗口；终端里点的网页、邮件链接交给系统浏览器。
+    // Never open new windows; web and mailto links clicked in a Terminal are handed to the system browser.
     view.webContents.setWindowOpenHandler(({ url }) => {
       const target = externalLinkTarget(url);
       if (target) void shell.openExternal(target).catch(() => undefined);
@@ -473,7 +473,7 @@ async function start() {
     view.once("closed", () => {
       lifetime.abort();
       window = undefined;
-      // 窗口关了就没有聚焦的终端。
+      // No focused Terminal once the window is closed.
       hostRequest("/api/handoff/focus", { terminal: null, since: Date.now() }).catch(
         (error: unknown) => console.error(error),
       );
@@ -497,9 +497,9 @@ async function start() {
     const link = findDeepLink(argv);
     if (link) receiveDeepLink(link);
   });
-  // 关掉所有窗口不退出：Companion 继续在线。所有平台都能从托盘（macOS 菜单栏）找回窗口或退出，macOS 另可从 Dock 找回。
+  // Closing all windows does not quit: Companion stays online. Users on all platforms can reopen the window or quit from the tray (macOS menu bar), and macOS users can also reopen from the Dock.
   app.on("window-all-closed", () => undefined);
-  // 账号状态可能要等账号服务回应，先按「重启中」画出托盘，马上用实际状态刷新。
+  // Account state may take a moment from the Account service; initialize the tray as restarting, then refresh immediately with the actual status.
   tray = new SigoTray(
     { kind: "restarting" },
     {
@@ -509,6 +509,6 @@ async function start() {
   );
   void refreshTray();
   app.once("will-quit", stopPresence);
-  // 开机启动时不开窗口：只有 Companion 在后台；从 Dock 或托盘再打开工作台。
+  // Do not open a window on login launch: only Companion runs in the background; open the workbench later from the Dock or tray.
   if (!launchedAtLogin(process.argv)) openWindow();
 }

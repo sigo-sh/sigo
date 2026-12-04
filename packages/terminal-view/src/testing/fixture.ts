@@ -1,6 +1,6 @@
-// 接缝 A 测试夹具：只经公开接口挂载视图。终端状态是本地呈现路径的屏幕模型：测试写的 VT 文本由同一线程里的
-// wasm libghostty-vt 解析并发布到屏幕 SAB（../test-terminal），视图读它；画面交给记录用的渲染器替身，断言读它收到的
-// 外观与交互图层。
+// Seam A test fixture: mounts the view exclusively through the public API. Terminal state comes from a local presentation path screen model:
+// VT text written by tests is parsed by same-thread wasm libghostty-vt and published to the screen SAB (../test-terminal); the view reads it,
+// and drawing goes to a recording renderer stub whose received appearance and interaction overlays are asserted.
 import { mountTerminalView } from "../index.ts";
 import type {
   ExternalRendererLook,
@@ -16,7 +16,7 @@ import type { TerminalViewHost } from "../index.ts";
 import { VtTestTerminal } from "../test-terminal/index.ts";
 import { loadVt } from "./vt.ts";
 
-/** 传统模式下编辑绑定发出的字节（readline / zle 的默认绑定）。 */
+/** Bytes emitted by edit bindings in legacy mode (readline / zle defaults). */
 const LEGACY_EDIT_BYTES: Record<TerminalLegacyEdit, string> = {
   "word-left": "\x1bb",
   "word-right": "\x1bf",
@@ -26,7 +26,7 @@ const LEGACY_EDIT_BYTES: Record<TerminalLegacyEdit, string> = {
   "delete-line": "\x15",
 };
 
-/** 测试用主题：背景、前景与红色彼此远离。 */
+/** Test theme: background, foreground, and red are clearly distinct. */
 export const TEST_THEME = {
   background: "#101010",
   foreground: "#f0f0f0",
@@ -34,7 +34,7 @@ export const TEST_THEME = {
   red: "#ff0000",
 } as const;
 
-/** 渲染器替身：记下视图推来的容器、外观与交互图层。 */
+/** Renderer stub: records the container, appearance looks, and interaction overlays pushed by the view. */
 export class RecordingRenderer implements ExternalTerminalRenderer {
   container: HTMLElement | undefined;
   looks: ExternalRendererLook[] = [];
@@ -52,12 +52,12 @@ export class RecordingRenderer implements ExternalTerminalRenderer {
     this.overlays.push(state);
   }
 
-  /** 最近一份交互图层。 */
+  /** Latest interaction overlay. */
   get layer(): ExternalRendererOverlay | undefined {
     return this.overlays.at(-1);
   }
 
-  /** 最近一份外观。 */
+  /** Latest appearance look. */
   get last(): ExternalRendererLook | undefined {
     return this.looks.at(-1);
   }
@@ -68,19 +68,19 @@ export interface Mounted {
   view: TerminalView;
   renderer: RecordingRenderer;
   /**
-   * 输入事件的 `kind` 与 `data`（去掉随时间变化的 `at` 与语义化字段，便于按字面量比较；松开按键的 release
-   * 事件不带字节，不收）。
+   * Input event `kind` and `data` (strips time-varying `at` and semantic fields for literal comparison;
+   * key release events carry no bytes and are excluded).
    */
   inputs: TerminalInput[];
-  /** 原样记录的输入事件（含 `at`、`key`、`mouse`）。 */
+  /** Verbatim recorded input events (including `at`, `key`, `mouse`). */
   rawInputs: TerminalInput[];
-  /** 把记录下来的语义键按终端此刻的模式编码（与工作台同一个 libghostty-vt 按键编码器）。 */
+  /** Encode recorded semantic keys using the terminal's current mode (same libghostty-vt key encoder as Local workbench). */
   encodeKeys(): Promise<string[]>;
-  /** 写一段 VT 输出：解析、发布到屏幕 SAB 并 refresh（与工作台收到新帧一样）。自带模型时不可用。 */
+  /** Write VT output: parse, publish to screen SAB, and refresh (same as Local workbench receiving a new frame). Unavailable with external model. */
   write(text: string): Promise<void>;
-  /** 多段输出按 `gapMs` 的间隔逐段写入（节流、播报这类按时间判断的测试用）。 */
+  /** Write segments sequentially separated by `gapMs` (for timing-sensitive tests like throttling and announcements). */
   play(texts: readonly string[], gapMs: number): Promise<void>;
-  /** 像 PTY 改尺寸：终端改网格并整屏发布，视图跟着 resize。 */
+  /** Resize like PTY resize: terminal resizes grid and publishes full screen, then view resizes. */
   resize(cols: number, rows: number): Promise<void>;
   cleanup(): void;
 }
@@ -89,9 +89,9 @@ export async function mountForTest(
   options: Partial<Omit<TerminalViewOptions, "model" | "renderer">> & {
     model?: ExternalTerminalModel;
     renderer?: RecordingRenderer;
-    /** 挂视图之前就写进终端的输出（挂上时已有的内容）。 */
+    /** VT output written to the terminal before mounting the view (initial screen content at mount time). */
     initial?: string;
-    /** 接上回看搜索（libghostty-vt 的 search，与工作台本地呈现路径一致）。 */
+    /** Wire scrollback search (libghostty-vt search, matching Local workbench local presentation path). */
     withSearch?: boolean;
   } = {},
 ): Promise<Mounted> {
@@ -139,7 +139,7 @@ export async function mountForTest(
     rawInputs,
     async encodeKeys() {
       const modes = own().model.keyModes();
-      // 同工作台本地呈现路径：传统模式下按下 / 连发的编辑绑定直接发对应的控制字节，其余交给按键编码器。
+      // Matches Local workbench local presentation path: in legacy mode, press/repeat edit bindings emit their control bytes directly, and everything else goes through the key encoder.
       return rawInputs.flatMap(({ key }) => {
         if (!key) return [];
         if (key.legacyEdit && modes.kittyFlags === 0 && key.action !== "release")

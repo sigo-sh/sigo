@@ -2,8 +2,9 @@ import { Direction } from "radix-ui";
 import * as React from "react";
 
 /**
- * 读写 Radix 的文本方向上下文。Sigo 暂无 RTL 装配，但通用组件（滑块、菜单、
- * 方向敏感的浮层定位）需要可显式声明的 `dir`，避免散落到调用点。
+ * Reads and provides Radix text direction context. Sigo does not ship RTL layouts yet,
+ * but shared primitives (sliders, menus, direction-aware overlays) need an explicit `dir`
+ * instead of scattering it across call sites.
  */
 function DirectionProvider({
   dir,

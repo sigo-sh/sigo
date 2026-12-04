@@ -1,4 +1,4 @@
-/** 测试构建记录各段起止，事件只携带标签身份与时间。 */
+/** Records phase boundaries in test builds; events carry only tab identity and timing. */
 export function sceneTiming(
   node: Element | null | undefined,
   phase: string,

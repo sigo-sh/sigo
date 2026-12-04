@@ -1,5 +1,5 @@
-// 吞吐基准帧检测与汇总（SIGO-318）：从 ScreenCaptureKit 落盘的原始帧序列里判定
-// 结束色标首次稳定上屏的时刻，计算端到端墙钟耗时（ms）与有效吞吐（MiB/s）。
+// Throughput benchmark frame detection and aggregation (SIGO-318): determines from ScreenCaptureKit raw frame sequences
+// when the end color marker first stabilizes on screen, computing end-to-end wall-clock duration (ms) and effective throughput (MiB/s).
 import { z } from "zod";
 
 const NS_PER_MS = 1_000_000;
@@ -45,7 +45,7 @@ export interface ThroughputSummary {
   readonly medianMiBPerSec: number;
 }
 
-/** 判定单次吞吐样本：开始前色标已存在判为脏基线，开始后首帧达阈值记为上屏完成。 */
+/** Evaluate a single throughput sample: treat an existing pre-start marker as dirty_baseline, and the first post-start frame meeting threshold as done. */
 export function detectThroughputRun(
   sample: ThroughputSample,
   options: ThroughputDetectOptions,
@@ -69,7 +69,7 @@ export function detectThroughputRun(
   return { kind: "timeout" };
 }
 
-/** 汇总多轮吞吐墙钟时间（取真实中位数及对应 MiB/s）。 */
+/** Summarize wall-clock durations across multiple throughput runs (using the exact median and corresponding MiB/s). */
 export function summarizeThroughputRuns(
   durationsMs: readonly number[],
   payloadBytes: number,

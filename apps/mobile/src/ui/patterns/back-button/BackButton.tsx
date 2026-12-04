@@ -1,5 +1,5 @@
-// 全 App 统一返回按钮（页头之外的落点：多段 sheet 的「回上一段」等）。
-// iOS 26+ 走系统玻璃圆；旧系统 / Android 退回 36×36 无底圆形直箭头 JS 件（hitSlop 补到 44）。
+// Unified back button across the app (for non-header placements such as "back to previous step" in multi-step sheets).
+// iOS 26+ uses the system glass circle; older iOS / Android falls back to a 36x36 borderless circular arrow button (hitSlop expanded to 44).
 import { Platform } from "react-native";
 
 import { supportsLiquidGlass } from "../../foundation/liquidGlass.ts";

@@ -15,7 +15,7 @@ import {
 import { runCompanion, runLogin } from "./companion-fixture.ts";
 import { captureScreen, startCore } from "./core-fixture.ts";
 
-// 登录页「官方 / 自定义服务」切换：本地 Worker 扮演自建服务，GitHub 由替身扮演，不走真实 OAuth。
+// Sign-in page "Official / Custom server" switch: a local Worker acts as the self-hosted Service and a fake acts as GitHub without real OAuth.
 
 const cleanups: (() => unknown)[] = [];
 test.afterEach(async () => {
@@ -115,7 +115,7 @@ test("switching to a self-hosted service signs in, lists the computer, and opens
   page,
 }) => {
   test.setTimeout(90_000);
-  // 真实 core 的 socket 路径受 104 字节限制，macOS 的 TMPDIR 太长，用 /tmp。
+  // Real core socket paths are limited to 104 bytes; macOS TMPDIR is too long, so use /tmp.
   const root = mkdtempSync("/tmp/sigo-sh-");
   cleanups.push(() => rmSync(root, { recursive: true, force: true }));
   const official = await site();
@@ -125,7 +125,7 @@ test("switching to a self-hosted service signs in, lists the computer, and opens
     github,
     persistRoot: join(root, "service"),
   });
-  // core 放在隔离 HOME 的 XDG 运行目录里，`sigo start` 不设 HC_SOCKET，靠本机扫描找到它。
+  // Place core inside the isolated HOME's XDG runtime directory; `sigo start` omits HC_SOCKET and finds it via local scan.
   const runtime = join(root, "run");
   mkdirSync(join(runtime, "herdr-core"), { recursive: true, mode: 0o700 });
   const core = await startCore(
@@ -169,7 +169,7 @@ test("switching to a self-hosted service signs in, lists the computer, and opens
 
   const home = new URL(official.entry);
   home.searchParams.set("service", own.address.origin);
-  // 「我的电脑」定时刷新，电脑接入中继后自动变成可打开。
+  // "My computers" refreshes periodically and automatically becomes openable once the computer connects to the Relay.
   await page.goto(home.href);
   const computer = page.getByRole("listitem", { name: hostname() }).getByRole("link");
   await expect(computer).toBeVisible({ timeout: 20_000 });

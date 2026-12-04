@@ -7,8 +7,8 @@ import { probeService, type ServiceProbe } from "./account-api.ts";
 import { leaveApp } from "./page-location.ts";
 import { isOfficial, officialService, serviceHome } from "./service-choice.ts";
 
-// WebPair 画板底部的「服务器 · 官方 / 使用自建服务器」：填地址 → 读 `/.well-known/sigo` 校验
-// → 通过才跳到那台服务的登录页；不通过时留在原服务并说明原因。
+// "Server · Official / Use self-hosted server" at the bottom of the WebPair board: enter address -> read `/.well-known/sigo` to validate
+// -> redirect to that service's sign-in page only if valid; otherwise stay on the current service and explain why.
 
 export type ServiceProblem = Extract<ServiceProbe, { ok: false }>;
 

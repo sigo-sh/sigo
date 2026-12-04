@@ -1,20 +1,20 @@
 import { generatedThemeClassTokens } from "./palette.generated.ts";
 import type { ThemePalette } from "./palette.ts";
 
-/** className token → NativeWind CSS 变量名。 */
+/** className token -> NativeWind CSS variable name. */
 export function themeVarName(token: string): string {
   return `--color-${token}`;
 }
 
-/** 实心 hex → `"R G B"` 通道串：只有通道串形态才吃得下 `bg-fill-primary/15` 这类 alpha 修饰符。 */
+/** Solid hex -> `"R G B"` channel string: alpha modifiers like `bg-fill-primary/15` only work with channel strings. */
 function channels(value: string): string {
   return [1, 3, 5].map((index) => parseInt(value.slice(index, index + 2), 16)).join(" ");
 }
 
 /**
- * 调色板 → CSS 变量。生成器标了 `channels` 的 token（四档都是实心 hex）写通道串，
- * 与 tailwind 的 `rgb(var(--x) / <alpha-value>)` 对上；其余原样透传。
- * 该平台没有的槽（可选键）不写变量。
+ * Palette -> CSS variables. Tokens marked `channels` by the generator (solid hex across all four variants)
+ * are written as channel strings to match tailwind's `rgb(var(--x) / <alpha-value>)`; others pass through verbatim.
+ * Slots absent on the current platform (optional keys) are omitted.
  */
 export function toThemeVars(palette: ThemePalette): Record<string, string> {
   return Object.fromEntries(

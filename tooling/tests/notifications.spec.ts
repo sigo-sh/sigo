@@ -17,9 +17,9 @@ import {
 } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
-// 待处理事项与加密提醒：设备经账号代签接入后，经中继的端到端加密隧道读取和登记（与手机同一路径）。
+// Inbox items and encrypted alerts: after joining via an account-delegated grant, devices read Inbox and register push through Relay's E2E-encrypted tunnel (same path as mobile).
 
-/** 受信设备在隧道里带会话和持钥证明调用环境；返回状态码与 JSON 体。 */
+/** Trusted device calls the environment inside the tunnel with session and key-possession proof; returns status code and JSON body. */
 function deviceOn(linked: LinkedEnvironment, device: TestDevice, session: string) {
   const state = { session };
   async function proved(path: string, purpose: string, data: object = {}) {
@@ -245,7 +245,7 @@ test("加密提醒可重复打开，且每次以真实 core 核实当前事项",
     });
     expect(await open(notification)).toEqual(first);
 
-    // Companion 重启后投递记录仍在；设备凭自己的密钥重新连接，不再需要 grant。
+    // After Companion restarts, delivery records persist; the device reconnects with its own key without needing a grant.
     await linked.restartCompanion();
     const reconnected = await environmentRequest(
       linked.target,
@@ -393,7 +393,7 @@ test("提醒按状态分级、带末尾几行，新一轮请求照常推送", as
       expect(Buffer.byteLength(raw[index]!)).toBeLessThanOrEqual(4096);
     }
 
-    // 等你处理：time-sensitive，密封内容带问题原文与屏幕末尾几行。
+    // Needs you: time-sensitive; sealed payload carries original question text and tail lines from the screen.
     core("keys", address, "b", "enter");
     await expect.poll(() => raw.length, { timeout: 10_000 }).toBe(1);
     expectNoPlaintext(0);
@@ -417,7 +417,7 @@ test("提醒按状态分级、带末尾几行，新一轮请求照常推送", as
     });
     expect(blocked.tail).toContain("screen-line: private-diff +42");
 
-    // 出错：active，且等你处理的请求已不再有效，原通知用同一替换键换成「已在别处处理」；已完成：passive。
+    // Error: active, and the pending Request is no longer valid so the original notification is replaced via collapseId with "handled elsewhere"; Done: passive.
     core("keys", address, "e", "enter");
     await expect.poll(() => raw.length, { timeout: 10_000 }).toBe(3);
     core("keys", address, "d", "enter");
@@ -442,7 +442,7 @@ test("提醒按状态分级、带末尾几行，新一轮请求照常推送", as
     expect(decrypt(byState("done"))).toMatchObject({ state: "done" });
     expect(new Set([0, 1, 2, 3].map((index) => decrypt(index).thread)).size).toBe(1);
 
-    // 新的一轮（core 在进入 working 时开始新 turn）：新请求照常推送。
+    // New turn (core starts a new turn upon entering working): new Request pushes normally.
     core("keys", address, "w", "enter");
     await expect.poll(state).toBe("working");
     core("keys", address, "b", "enter");
@@ -450,7 +450,7 @@ test("提醒按状态分级、带末尾几行，新一轮请求照常推送", as
     expectNoPlaintext(4);
     expect(decrypt(4)).toMatchObject({ state: "blocked", message: question });
     expect(decrypt(4).request.turn).not.toBe(firstRequest.turn);
-    // 点开新推来的提醒，核对到的是当前请求。
+    // Opening the newly pushed alert verifies it points to the current Request.
     const latest = await proved("/api/inbox/open", "inbox", { deliveryId: decrypt(4).deliveryId });
     expect(latest.body).toMatchObject({
       status: "current",

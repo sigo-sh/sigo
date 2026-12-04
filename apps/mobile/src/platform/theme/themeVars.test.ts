@@ -42,7 +42,7 @@ test("通道串只给四档都是 hex 的 token，rgba 原样透传，缺槽不�
   assert.equal(iosDark["--color-fg-muted"], generatedPalettes.ios.dark.fgMuted);
   assert.equal(iosDark["--color-surface-glass"], generatedPalettes.ios.dark.surfaceGlass);
   const androidDark = toThemeVars(generatedPalettes.android.dark);
-  // Android 的 muted 是 hex，但 iOS 是 rgba：同一 token 必须同一种编码。
+  // Android's muted is hex while iOS's is rgba: the same token must use one consistent encoding across variants.
   assert.equal(androidDark["--color-fg-muted"], "#C6C5D0");
   assert.equal(androidDark["--color-surface-glass"], undefined);
 });

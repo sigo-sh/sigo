@@ -1,7 +1,9 @@
-// 验收：探针画面（ASCII、16 色、256 色、真彩色、样式、光标三种形状与失焦空心框）按固定期望逐格读上屏像素。
-// SIGO-187 删掉旧渲染器后不再并排比较：底色期望来自测试主题（PROBE_THEME）与 xterm 256 色定义，字色期望
-// 来自主题调色板，光标期望来自主题光标色。颜色规则沿用旧行为：纯黑底（调色板 0 / 256 色 16）露出窗格底色，
-// 反显的默认色换成「前景作底」（color.rs）。
+// Acceptance: read presented pixels cell by cell from the probe screen (ASCII, 16-color, 256-color, truecolor,
+// styles, three cursor shapes, and unfocused hollow outline) against fixed expectations.
+// After SIGO-187 removed the legacy renderer, side-by-side comparison is no longer used: background expectations come
+// from the test theme (PROBE_THEME) and xterm 256-color definitions, foreground from the theme palette, and cursor
+// from the theme cursor color. Color rules match legacy behavior: pure black background (palette 0 / 256-color 16)
+// exposes the pane background, and inverse default colors swap to foreground-as-background (color.rs).
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { page } from "vitest/browser";
 
@@ -22,7 +24,7 @@ let skip: string | undefined;
 const panes: Pane[] = [];
 
 beforeAll(async () => {
-  // 探针 48 列约 480 CSS 像素：视口放宽，截图不被测试 iframe 裁掉。
+  // Probe is 48 columns (~480 CSS px): widen viewport so the test iframe does not clip screenshots.
   await page.viewport(1200, 800);
   skip = await prerequisites();
 });
@@ -58,7 +60,7 @@ const PALETTE = [
   PROBE_THEME.brightWhite,
 ].map(hex);
 
-/** xterm 256 色：16–231 是 6×6×6 色立方（0, 95, 135, 175, 215, 255），232–255 是灰阶 8 + 10n。 */
+/** xterm 256 colors: 16-231 form a 6x6x6 cube (0, 95, 135, 175, 215, 255); 232-255 are grayscale 8 + 10n. */
 function xterm256(index: number): Rgb {
   if (index >= 232) {
     const level = 8 + (index - 232) * 10;
@@ -73,32 +75,32 @@ function xterm256(index: number): Rgb {
   ];
 }
 
-/** 纯黑底露出窗格底色（与旧渲染器一致的颜色规则）。 */
+/** Pure black background exposes the pane background (matching legacy renderer color rules). */
 function shown(color: Rgb): Rgb {
   return color[0] === 0 && color[1] === 0 && color[2] === 0 ? BACKGROUND : color;
 }
 
-/** 底色期望：(列, 行) → 颜色；没列出的格子不比底色。 */
+/** Expected backgrounds: (col, row) -> RGB; unlisted cells are not checked for background. */
 function expectedGrounds(): Map<string, Rgb> {
   const grounds = new Map<string, Rgb>();
   for (let col = 0; col < COLS; col += 1) grounds.set(`${col},0`, BACKGROUND);
-  // 第 2 行：16 色底，每色两格（序号与空格）。
+  // Row 2: 16-color backgrounds, two cells per color (hex digit and space).
   for (let index = 0; index < 16; index += 1) {
     const color = shown(PALETTE[index] ?? BACKGROUND);
     grounds.set(`${index * 2},2`, color);
     grounds.set(`${index * 2 + 1},2`, color);
   }
-  // 第 4 行：256 色底；第 6 行：真彩色底（255−r, 64, r）。
+  // Row 4: 256-color backgrounds; row 6: truecolor backgrounds (255-r, 64, r).
   for (let col = 0; col < COLS; col += 1) {
     const index = col < 40 ? 16 + col * 5 : 232 + (col - 40) * 3;
     grounds.set(`${col},4`, shown(xterm256(index)));
     const r = Math.round((col / (COLS - 1)) * 255);
     grounds.set(`${col},6`, [255 - r, 64, r]);
   }
-  // 第 7 行：「inverse」（第 25–31 列）默认色反显 → 前景作底；「red」（第 39–41 列）反显红字 → 红底。
+  // Row 7: "inverse" (cols 25-31) inverse default -> foreground as background; "red" (cols 39-41) inverse red -> red background.
   for (let col = 25; col <= 31; col += 1) grounds.set(`${col},7`, FOREGROUND);
   for (let col = 39; col <= 41; col += 1) grounds.set(`${col},7`, PALETTE[1] ?? BACKGROUND);
-  // 空行底色。
+  // Blank row backgrounds.
   for (let col = 0; col < COLS; col += 1) {
     grounds.set(`${col},8`, BACKGROUND);
     grounds.set(`${col},10`, BACKGROUND);
@@ -107,7 +109,7 @@ function expectedGrounds(): Map<string, Rgb> {
   return grounds;
 }
 
-/** 光标位置：最后一行「$ cursor here」之后。 */
+/** Cursor position: immediately after "$ cursor here" on the last content row. */
 const CURSOR_AT = { col: 13, row: 9 } as const;
 
 function read(image: Pixels, col: number, row: number): CellReading {
@@ -143,12 +145,12 @@ async function mountProbe(cursorStyle: "block" | "bar" | "underline", focused: b
   }
   const canvas = pane.host.querySelector("canvas");
   if (!canvas) throw new Error("视图里没有画布");
-  // Playwright WebKit：新建的 WebGPU 画布在页面第一次截图里恒为白，先空截一张。
+  // Playwright WebKit: the first screenshot of a newly created WebGPU canvas on the page is always white; discard one shot first.
   await shoot(canvas);
   return shoot(canvas);
 }
 
-/** 不合期望的格子（底色差、字色差）。 */
+/** Cells failing expectations (background or ink mismatch). */
 function offenders(image: Pixels): string[] {
   const out: string[] = [];
   for (const [key, color] of expectedGrounds()) {
@@ -158,7 +160,7 @@ function offenders(image: Pixels): string[] {
     if (distance(ground, color) > GROUND_LIMIT)
       out.push(`(${col},${row}) 底色 ${ground.join(",")}，应为 ${color.join(",")}`);
   }
-  // 第 0 行：ASCII 文字都有前景色的墨（空格除外）。
+  // Row 0: all ASCII characters have foreground-colored ink (except spaces).
   const ascii = "ASCII The quick brown fox 0123456789 ~!@#$%^&*()";
   for (let col = 0; col < ascii.length; col += 1) {
     const cell = read(image, col, 0);
@@ -167,7 +169,7 @@ function offenders(image: Pixels): string[] {
     if (!blank && (!cell.ink || distance(cell.ink, FOREGROUND) > 48))
       out.push(`(${col},0) 字色 ${cell.ink?.map(Math.round).join(",") ?? "无墨"}`);
   }
-  // 第 1 行：16 色字「Aa」，墨色接近调色板（黑字在深底上没有墨，跳过）。
+  // Row 1: 16-color "Aa" glyphs whose ink matches the palette (skip index 0 since black ink on dark background has no contrast).
   for (let index = 1; index < 16; index += 1) {
     const expected = PALETTE[index] ?? FOREGROUND;
     for (const col of [index * 2, index * 2 + 1]) {

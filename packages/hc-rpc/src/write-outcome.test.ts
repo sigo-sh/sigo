@@ -149,7 +149,7 @@ describe("写操作结果未知语义（SIGO-260）", () => {
       defaultRpcTimeoutMs: 60,
     });
     try {
-      // 1. terminal.run 超时 -> outcomeUnknown = true，且绝不自动重试
+      // 1. terminal.run times out -> outcomeUnknown = true, and never auto-retry
       await expect(
         runSessionTerminal(session, {
           argv: ["/bin/sh"],
@@ -163,7 +163,7 @@ describe("写操作结果未知语义（SIGO-260）", () => {
           isWriteOutcomeUnknown(error) && error.stage === "rpc" && error.code === "timeout",
       );
 
-      // 2. doc.set 超时 -> outcomeUnknown = true，且绝不自动重试
+      // 2. doc.set times out -> outcomeUnknown = true, and never auto-retry
       await expect(
         callSessionDocument(session, "doc.set", {
           name: "herdr-app",
@@ -175,16 +175,16 @@ describe("写操作结果未知语义（SIGO-260）", () => {
           isWriteOutcomeUnknown(error) && error.stage === "rpc" && error.code === "timeout",
       );
 
-      // 3. terminal.keys 与 terminal.send 发出后中途断链 -> outcomeUnknown = true
+      // 3. terminal.keys and terminal.send disconnect mid-flight -> outcomeUnknown = true
       const keysCall = sendSessionInput(session, "t1", { keys: ["a"] });
       const sendCall = sendSessionInput(session, "t1", { text: "hello" });
       await expect.poll(() => held.length).toBe(4);
 
-      // 迟到回复在旧超时后到达，必须安全丢弃
+      // Late replies arriving after the old timeout must be safely discarded
       held[0]?.peer.sendReply(held[0].id, { address: "t99" });
       held[1]?.peer.sendReply(held[1].id, { version: 2 });
 
-      // 断开连接，使在途的 keys/send 回执丢失
+      // Drop the connection so in-flight keys/send acknowledgments are lost
       held[2]?.peer.socket.destroy();
 
       await expect(keysCall).rejects.toSatisfy(
@@ -196,7 +196,7 @@ describe("写操作结果未知语义（SIGO-260）", () => {
           isWriteOutcomeUnknown(error) && error.stage === "stream" && error.code === "closed",
       );
 
-      // 每种写操作恰好只发送了 1 次，零自动重放
+      // Each write operation was sent exactly once, with zero automatic replay
       expect(core.methodCounts["terminal.run"]).toBe(1);
       expect(core.methodCounts["doc.set"]).toBe(1);
       expect(core.methodCounts["terminal.keys"]).toBe(1);
@@ -224,7 +224,7 @@ describe("写操作结果未知语义（SIGO-260）", () => {
 
     const session = await CoreRpcSession.connect(core.path, { requireFramed: true });
     try {
-      // 发出前已 abort -> 未发送（outcomeUnknown = false）
+      // Aborted before send -> not sent (outcomeUnknown = false)
       const preAborted = AbortSignal.abort(new Error("cancelled before send"));
       await expect(sendSessionInput(session, "t1", { keys: ["x"] }, preAborted)).rejects.toSatisfy(
         (error: unknown) =>
@@ -235,7 +235,7 @@ describe("写操作结果未知语义（SIGO-260）", () => {
       );
       expect(core.methodCounts["terminal.keys"]).toBeUndefined();
 
-      // core 明确拒绝 -> CoreInputUnavailable / CoreRpcError / conflict，绝非 outcomeUnknown
+      // Explicit rejection by core -> CoreInputUnavailable / CoreRpcError / conflict, never outcomeUnknown
       await expect(sendSessionInput(session, "t1", { keys: ["x"] })).rejects.toSatisfy(
         (error: unknown) => error instanceof CoreInputUnavailable && !isWriteOutcomeUnknown(error),
       );
@@ -261,7 +261,7 @@ describe("写操作结果未知语义（SIGO-260）", () => {
         }),
       ).resolves.toEqual({ kind: "conflict" });
 
-      // 会话关闭后再调用写操作 -> 未发送（outcomeUnknown = false）
+      // Calling write operations after session close -> not sent (outcomeUnknown = false)
       session.close();
       await expect(
         runSessionTerminal(session, {

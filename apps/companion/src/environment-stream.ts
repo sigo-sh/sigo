@@ -20,11 +20,11 @@ const DEFAULT_HEARTBEAT_MS = 15_000;
 const SESSION_CHECK_MS = 1_000;
 
 export interface EnvironmentStreamOptions {
-  /** 流缓冲高水位字节数，默认 16 KiB。 */
+  /** Stream buffer high-water mark in bytes; defaults to 16 KiB. */
   highWaterBytes?: number;
-  /** 积压事件条数达到该上限时折叠为消费落后标记，恢复读取时补发新快照（默认 32）。 */
+  /** Collapse into a lagged marker when pending events reach this limit and resend a fresh snapshot once reading resumes (default 32). */
   maxPendingEvents?: number;
-  /** 空闲心跳周期（毫秒），默认 15000。 */
+  /** Idle heartbeat interval in milliseconds; defaults to 15000. */
   heartbeatMs?: number;
 }
 
@@ -55,10 +55,10 @@ function toSnapshotEvent(
 }
 
 /**
- * 统一环境投影流端点处理（`POST /api/environment/stream`，NDJSON）：
- * - 支持本机主人与受信设备（复用 Access `directory` 证明 + `watchAccessSession` 撤销立即断流）。
- * - 首帧下发带 `revision` / `generation` 的全量快照，随后按序下发 `delta` / `status` / `heartbeat`。
- * - 消费方读取落后时自动折叠中间增量，待其恢复读取后立即补发最新 `snapshot`（`reason: "lagged"`）收敛。
+ * Unified Environment projection stream endpoint (`POST /api/environment/stream`, NDJSON):
+ * - Supports Local owner and Trusted device (reuses Access `directory` proof + `watchAccessSession` to terminate immediately on revocation).
+ * - Sends a full snapshot with `revision` / `generation` as the first frame, followed by ordered `delta` / `status` / `heartbeat` events.
+ * - Collapses intermediate deltas when the consumer lags and sends a fresh `snapshot` (`reason: "lagged"`) once reading resumes to converge.
  */
 export async function handleEnvironmentStream(
   request: WorkbenchRequest,
@@ -83,8 +83,8 @@ export async function handleEnvironmentStream(
   try {
     initial = await projection.ensureReady(signal);
   } catch {
-    // 若 core 曾连上但此刻正在自动重连，返回带 reconnecting 状态的快照让客户端即时展示并等待恢复；
-    // 从未连上过或请求已被中止时返回 503 / 401。
+    // If core was previously connected and is reconnecting, return a snapshot with reconnecting state so the client can display it and wait for recovery;
+    // return 503 / 401 if never connected or if the request was aborted.
     initial = projection.getSnapshot();
     if (!initial || signal.aborted || !access.active()) {
       unwatch();
@@ -140,7 +140,7 @@ export async function handleEnvironmentStream(
           try {
             sink.close();
           } catch {
-            // 流已关闭或取消时忽略。
+            // Ignore if the stream is already closed or canceled.
           }
         }
 
@@ -183,7 +183,7 @@ export async function handleEnvironmentStream(
           }
         }
 
-        // 首帧发送带版本的全量快照。
+        // Send versioned full snapshot as the first frame.
         writeNow(toSnapshotEvent(initial, "initial"));
 
         unsubscribe = projection.subscribeStream((event) => {
@@ -199,13 +199,13 @@ export async function handleEnvironmentStream(
             return;
           }
 
-          // 若客户端消费畅通且之前没有落后积压，直接下发。
+          // Send immediately if the consumer is keeping up and there is no lag backlog.
           if (!needsLagSnapshot && pendingQueue.length === 0 && (sink.desiredSize ?? 0) > 0) {
             writeNow(event);
             return;
           }
 
-          // 消费方出现背压：若新事件本身已是 snapshot 则直接替换积压队列；否则累计到上限后折叠为滞后快照。
+          // Consumer backpressure: if the incoming event is already a snapshot, replace the backlog; otherwise accumulate up to the limit before collapsing into a lagged snapshot.
           if (event.kind === "snapshot") {
             needsLagSnapshot = false;
             pendingQueue.length = 0;
@@ -248,7 +248,7 @@ export async function handleEnvironmentStream(
         if (signal.aborted) finish();
         else signal.addEventListener("abort", finish, { once: true });
 
-        // 保存 flush 给 pull 回调调用。
+        // Store flush for the pull callback.
         pullHandler = () => flush();
       },
       pull() {

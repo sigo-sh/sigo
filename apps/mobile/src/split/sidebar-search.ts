@@ -3,14 +3,14 @@ import type { TerminalReference } from "@sigo/terminals/contract";
 import type { ComputerInbox } from "../inbox/account-inbox-feed.ts";
 import { folderName, isOffline } from "../inbox/inbox-view.ts";
 
-// 侧栏顶部「跳转到终端或 Space」（IPadSplit）：在账号下各电脑的 Inbox 里找终端（含 helper 和
-// 没有上报状态的降级终端），在「我的电脑」里找电脑。真实 Space 先按电脑浏览，搜索不索引全部电脑的布局
-// （SIGO-201），所以 Space 仍只命中电脑。
+// Sidebar top "Jump to terminal or Space" (IPadSplit): searches terminals across each account computer's Inbox
+// (including helper and degraded terminals without reported state), and searches computers in "My computers".
+// Real Spaces are browsed per computer first since search does not index layouts across all computers (SIGO-201), so Spaces still match computers only.
 
 export interface TerminalHit {
   reference: TerminalReference;
   title: string;
-  /** 工作目录最后一段；右栏副标题用，不代表 Space。 */
+  /** Last segment of working directory; used for right-pane subtitle, does not represent a Space. */
   folder: string | undefined;
   computerName: string;
   offline: boolean;

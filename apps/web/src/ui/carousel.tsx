@@ -42,7 +42,7 @@ function getServerCarouselNavigationSnapshot() {
 }
 
 function useCarouselNavigation(api: CarouselApi) {
-  // subscribe 闭包住了 api，useSyncExternalStore 需要稳定引用才不会每次渲染都重订阅。
+  // subscribe closes over api; useSyncExternalStore needs a stable reference to avoid resubscribing on every render.
   const subscribe = React.useCallback(
     (onStoreChange: () => void) => {
       if (!api) return () => undefined;

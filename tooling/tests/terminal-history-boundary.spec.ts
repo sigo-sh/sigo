@@ -7,18 +7,20 @@ import { expect, test } from "@playwright/test";
 import { captureScreen, cleanUp, evidenceDir, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// SIGO-301（ADR-0028「本地历史」）：herdr-core 只保留约 2630 行，挂载时本地已重放更多，没有更早的输出可补拉。
-// 滚到本地历史顶端只显示诚实的边界提示，且分两种：本地历史没被裁（行数未到 10000 上限）时顶端就是挂载时 core 给的
-// 最早一行，说「已是最早的输出」；刷屏把本地历史顶满上限、最旧行被引擎裁掉后说「更早的输出已超出保留范围」。
-// 真实隔离 core：刷屏终端先写 12000 行带序号的历史，之后按 rate 字节/秒继续输出。
+// SIGO-301 (ADR-0028 "Local history"): herdr-core retains only ~2630 lines; local VT already replays more on mount,
+// so there is no earlier output to backfill. Scrolling to the top of local history shows an honest boundary notice
+// in two variants: when local history has not been trimmed (line count below the 10000 cap), the top is the earliest
+// line core provided at mount ("Earliest available output"); once output floods past the cap and the oldest lines are
+// evicted by the engine, it shows "Earlier output exceeded retention limit".
+// Real isolated core: the flood terminal first writes 12000 numbered history lines, then continues at `rate` bytes/s.
 
 const hc = process.env.SIGO_TEST_HC;
 const FLOOD = "long-history";
 
 const CASES = [
-  // 每秒约 20 行：本地历史停在挂载时重放的行数，没被裁。
+  // ~20 lines/s: local history stays at the line count replayed on mount without trimming.
   { name: "本地历史未被裁", rate: 1600, kind: "earliest", text: "Earliest available output" },
-  // 每秒约 7500 行：几秒内顶满 10000 行上限，最旧行被裁。
+  // ~7500 lines/s: hits the 10000-line cap within seconds and trims the oldest lines.
   {
     name: "本地历史已被裁",
     rate: 600_000,

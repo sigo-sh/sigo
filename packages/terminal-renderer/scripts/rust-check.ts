@@ -1,5 +1,5 @@
-// 终端渲染器的 Rust 质量门（进 `pnpm check`）：cargo fmt --check、原生与 wasm32 两个目标的 clippy（拒绝警告）、
-// cargo test（原生：屏幕行、颜色、图集、场景）。缺 cargo 或 wasm32 目标时本机跳过并说明，CI 直接失败。
+// Rust quality gate for terminal-renderer (runs in `pnpm check`): cargo fmt --check, clippy for native and wasm32 targets (warnings denied),
+// and cargo test (native: screen rows, colors, atlas, scenes). Skips with a message locally when cargo or wasm32 target is missing; fails on CI.
 import { execFileSync } from "node:child_process";
 
 import { WASM_TARGET, hasCargo, hasWasmTarget, packageRoot } from "./toolchain.ts";

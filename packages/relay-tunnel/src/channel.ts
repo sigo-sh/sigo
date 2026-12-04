@@ -14,7 +14,7 @@ const pointLength = 65;
 const signatureLength = 64;
 const tagLength = 16;
 const responseContext = encoder.encode("Sigo relay v1 response");
-// 隧道里的后续请求（SIGO-189，远程 Host 通道的上行）：与响应方向分开的密钥和计数器。
+// Subsequent requests on the tunnel (SIGO-189, uplink on the remote host channel): separate key and counter from the response direction.
 const followUpContext = encoder.encode("Sigo relay v1 follow-up");
 export const MAX_RESPONSE_CHUNK: number = MAX_TUNNEL_FRAME - tagLength - 1;
 
@@ -44,7 +44,7 @@ export async function openBrowserChannel(
 ): Promise<{
   encrypted: Uint8Array<ArrayBuffer>;
   decrypt: (data: Uint8Array<ArrayBuffer>) => Promise<Uint8Array<ArrayBuffer>>;
-  /** 加密同一条隧道上的后续请求（按序，Companion 用 `open` 解）。 */
+  /** Encrypt subsequent requests on the same tunnel (in order; Companion decrypts with `open`). */
   seal: (data: Uint8Array<ArrayBuffer>) => Promise<Uint8Array<ArrayBuffer>>;
 }> {
   if (greeting.length !== pointLength + signatureLength)
@@ -81,7 +81,7 @@ export async function openCompanionChannel(
   accept(encrypted: Uint8Array<ArrayBuffer>): Promise<{
     request: Uint8Array<ArrayBuffer>;
     encrypt: (data: Uint8Array<ArrayBuffer>) => Promise<Uint8Array<ArrayBuffer>>;
-    /** 解密浏览器在同一条隧道上的后续请求（按序）。 */
+    /** Decrypt subsequent browser requests on the same tunnel (in order). */
     open: (data: Uint8Array<ArrayBuffer>) => Promise<Uint8Array<ArrayBuffer>>;
   }>;
 }> {
@@ -107,7 +107,7 @@ export async function openCompanionChannel(
   };
 }
 
-// 每个请求从 HPKE exporter 派生独立的响应密钥（后续请求另一把）。顺序计数器也验证帧顺序。
+// Derive a separate response key from the HPKE exporter per request (and another for follow-up requests). Sequence counters also verify frame order.
 async function responseCipher(operation: "encrypt" | "decrypt", material: ArrayBuffer) {
   const key = await crypto.subtle.importKey("raw", material, "AES-GCM", false, [operation]);
   let sequence = 0n;

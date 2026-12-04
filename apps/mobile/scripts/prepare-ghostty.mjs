@@ -21,7 +21,7 @@ execFileSync(process.execPath, [join(root, "scripts", script)], {
 
 if (platform === "ios") checkIosProject();
 
-// 已生成的 ios/ 不会随 app.json 或新下载的 GhosttyKit 更新：包名不符就停下，Pods 过期就重装。
+// Generated ios/ does not update with app.json or a newly downloaded GhosttyKit: stop on bundle ID mismatch and reinstall stale Pods.
 function checkIosProject() {
   const app = new URL("../", import.meta.url).pathname;
   const ios = join(app, "ios");

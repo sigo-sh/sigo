@@ -1,18 +1,18 @@
 import type { ApnsEnvironment } from "../contract.ts";
 import { base64url } from "./base64url.ts";
 
-// APNs 直连（token 认证，.p8）：实时活动推送只对 token 认证的连接开放，Expo Push 代发不了。
-// 只用 WebCrypto 与 fetch，Worker 内可跑。APNs 只收 HTTP/2：线上 Worker 的外发经 Cloudflare 升到
-// HTTP/2；本地 workerd 只有 HTTP/1.1，本地验收经 `origin` 指到本机转发器。
+// Direct APNs client (token auth, .p8): Live Activity pushes require token-authenticated connections and cannot go through Expo Push.
+// Uses only WebCrypto and fetch so it runs inside a Worker. APNs requires HTTP/2: production Workers upgrade outbound calls via Cloudflare;
+// local workerd only speaks HTTP/1.1, so local verification points `origin` at a local forwarder.
 
 export interface ApnsConfig {
   keyId: string;
   teamId: string;
-  /** .p8 的 PEM 原文（PKCS#8 P-256 私钥）。 */
+  /** Raw PEM text of the .p8 key (PKCS#8 P-256 private key). */
   privateKey: string;
-  /** App 的 bundle id；实时活动的 topic 是 `<bundle>.push-type.liveactivity`。 */
+  /** App bundle ID; the Live Activity topic is `<bundle>.push-type.liveactivity`. */
   bundleId: string;
-  /** 只给本地验收和测试：替换 APNs 主机（必须是 http://127.0.0.1）。 */
+  /** For local verification and tests only: override the APNs host (must be http://127.0.0.1). */
   origin?: string | undefined;
 }
 
@@ -25,14 +25,14 @@ export interface ApnsRequest {
 
 export type ApnsResult =
   | { ok: true }
-  /** token 已失效（410，或 400 BadDeviceToken）：不再用它。 */
+  /** Token is invalid (410 or 400 BadDeviceToken): stop using it. */
   | { ok: false; gone: boolean; status: number; reason: string | undefined };
 
 const HOSTS: Record<ApnsEnvironment, string> = {
   sandbox: "https://api.sandbox.push.apple.com",
   production: "https://api.push.apple.com",
 };
-/** Apple 要求 provider token 20–60 分钟内复用，超过 1 小时作废。 */
+/** Apple requires reusing provider tokens for 20-60 minutes and invalidates them after 1 hour. */
 const TOKEN_REUSE_MS = 40 * 60 * 1000;
 const APNS_TIMEOUT_MS = 10_000;
 
@@ -41,7 +41,7 @@ function pkcs8(pem: string) {
   return Uint8Array.from(atob(body), (char) => char.charCodeAt(0));
 }
 
-/** 检查本地 origin 覆盖：只认本机 http，线上一律用 Apple 的主机。 */
+/** Validate local origin override: allow only loopback http; production always uses Apple's hosts. */
 function readOrigin(origin: string | undefined) {
   if (origin === undefined) return;
   const url = new URL(origin);
@@ -88,7 +88,7 @@ export class ApnsClient {
     return value;
   }
 
-  /** 发一条 `liveactivity` 推送。网络失败时抛错，由调用方下次重试。 */
+  /** Send one `liveactivity` push. Network errors throw so the caller can retry later. */
   async sendLiveActivity(request: ApnsRequest, now: number = Date.now()): Promise<ApnsResult> {
     const origin = this.#origin ?? HOSTS[request.environment];
     const response = await fetch(`${origin}/3/device/${request.token}`, {
@@ -99,7 +99,7 @@ export class ApnsClient {
         "apns-topic": this.liveActivityTopic,
         "apns-priority": String(request.priority),
         "content-type": "application/json",
-        // 本地转发器据此选 sandbox / production 主机；APNs 忽略未知请求头。
+        // Local forwarder selects sandbox / production host from this header; APNs ignores unknown headers.
         ...(this.#origin && { "x-sigo-apns-environment": request.environment }),
       },
       body: JSON.stringify(request.payload),
@@ -118,7 +118,7 @@ export class ApnsClient {
           : undefined,
       )
       .catch(() => undefined);
-    // 403 ExpiredProviderToken / InvalidProviderToken：下次重新签。
+    // 403 ExpiredProviderToken / InvalidProviderToken: re-sign on the next call.
     if (response.status === 403) this.#token = undefined;
     return {
       ok: false,

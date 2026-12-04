@@ -11,10 +11,11 @@ import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey, type Modifier } from "./desktop-keyboard.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// F3（SIGO-106）：工作台工具栏与桌面 ⇧⌘P 打开命令面板；能搜普通 live 终端、上报过 agent 状态的终端和 Space，
-// 动作（新建终端、新建 Space、设置、添加手机）能执行；Web 上 ⌘T 留给浏览器，新建终端走命令面板。
-// 期望值来自独立来源：终端名和地址由 hc 启动时给出，Space 直接写 core 的 herdr-app 布局文档。
-// 浏览器打本机工作台（本机主人身份，ADR-0014）跑一遍；桌面只验原生壳能力：终端有焦点时 ⇧⌘P 经 Electron WebContents 派发，以及桌面独有的 ⌘T 提示。本机页面与桌面一样有「添加手机」（有本机环境连接即有，SIGO-166）。
+// F3 (SIGO-106): workbench toolbar and Desktop Shift+Cmd+P open the command palette; searches plain live terminals,
+// agent-reported terminals, and Spaces; actions (new terminal, new Space, settings, add phone) work. On Web, Cmd+T stays with the browser so new terminals use the command palette.
+// Expected values come from independent sources: terminal names/addresses are passed to hc at launch, and Spaces are written directly to core's herdr-app layout doc.
+// Browser runs against Local workbench (Local owner identity, ADR-0014); Desktop tests only native shell capabilities: Shift+Cmd+P dispatched via Electron WebContents while terminal is focused,
+// plus Desktop-only Cmd+T hint. Local page shares "Add phone" with Desktop (available whenever local environment is connected, SIGO-166).
 
 const hc = process.env.SIGO_TEST_HC;
 
@@ -153,19 +154,19 @@ test("browser: opens command palette from toolbar, searches terminals and Spaces
     await expect(sidebar.getByRole("button", { name: "Jump to terminal or Space" })).toBeVisible({
       timeout: 20_000,
     });
-    // Inbox 的已上报终端和布局里的普通终端都等在侧栏。
+    // Both Inbox reported terminals and layout plain terminals are visible in the sidebar.
     await expect(sidebar.locator(`[data-inbox-entry*='"${agent}"']`)).toBeVisible({
       timeout: 20_000,
     });
 
-    // 点搜索框打开；新建终端列出但不写 ⌘T（Web 上留给浏览器）；本机页面有本机环境连接，列出「添加手机」。
+    // Click search box to open; New terminal appears without Cmd+T (reserved by browser on Web); local page has local environment connection so "Add phone" is listed.
     let palette = await openPalette(page);
     await expect(palette.getByRole("option", { name: /^New terminal/ })).toContainText("Unbound");
     await expect(palette.getByRole("option", { name: /^Add phone/ })).toBeVisible();
     await expect(palette.getByRole("option", { name: /^Settings/ })).toBeVisible();
 
-    // 普通 live 终端：搜名字、选中打开。布局里有它时就地呈现（SIGO-298）：留在工作台、焦点落在它的窗格，
-    // 不进单终端页。它就在当前显示的 Space：地址不变。
+    // Plain live terminal: search by name and select to open. Present in layout -> focus in-place (SIGO-298) inside workbench,
+    // without navigating to a single-terminal page. Already in the visible Space so URL stays unchanged.
     const focusedCard = page.locator('[data-slot="pane-card"][data-focused="true"]:visible');
     await palette.getByPlaceholder("Search terminals, Spaces, or commands").fill("palette-shell");
     await palette.getByRole("option", { name: /^palette-shell/ }).click();
@@ -176,14 +177,14 @@ test("browser: opens command palette from toolbar, searches terminals and Spaces
     });
     expect(page.url()).not.toContain("/terminals/");
 
-    // Web 的 ⌘K 留给浏览器，命令面板仍可从工具栏进入。
+    // On Web, Cmd+K stays reserved for the browser; command palette remains reachable from the toolbar.
     await page.getByRole("region", { name: "Terminal screen" }).first().focus();
     await page.keyboard.press("Meta+k");
     await expect(paletteOf(page)).toHaveCount(0);
     await sidebar.getByRole("button", { name: "Jump to terminal or Space" }).press("Enter");
     palette = paletteOf(page);
     await expect(palette).toBeVisible();
-    // 上报过 agent 状态的终端（Inbox 条目）也能搜到；在另一个 Space：就地切过去。
+    // Agent-reported terminal (Inbox entry) is also searchable; in another Space -> switches in-place.
     await palette.getByPlaceholder("Search terminals, Spaces, or commands").fill("palette-agent");
     await palette.getByRole("option", { name: /^palette-agent/ }).click();
     await expect(page).toHaveURL(/space=sp-probe/, { timeout: 20_000 });
@@ -192,14 +193,14 @@ test("browser: opens command palette from toolbar, searches terminals and Spaces
     await page.goBack();
     await expect(page.getByRole("region", { name: "Tab bar" })).toContainText("Palette Space");
 
-    // Space：选中后主区切到该 Space。
+    // Space: selecting it switches the main area to that Space.
     palette = await searchPalette(page, "Palette Space");
     await palette.getByRole("option", { name: /^Palette Space / }).click();
     await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText("Palette Space", {
       timeout: 20_000,
     });
 
-    // Web 上 ⌘T 由浏览器保留：页面不拦（不 preventDefault），也不打开新建终端弹窗。
+    // On Web, Cmd+T is kept by the browser: page does not preventDefault and does not open the New terminal dialog.
     const browserKept = await page.evaluate((apple) => {
       const event = new KeyboardEvent("keydown", {
         key: "t",
@@ -215,12 +216,12 @@ test("browser: opens command palette from toolbar, searches terminals and Spaces
     expect(browserKept).toBe(true);
     const newTerminal = page.getByRole("dialog", { name: "New terminal" });
     await expect(newTerminal).toHaveCount(0);
-    // 标签栏 `+` 的提示里也不写 ⌘T。
+    // Tab bar `+` button tooltip omits Cmd+T as well.
     await expect(
       page.getByRole("region", { name: "Tab bar" }).getByRole("button", { name: "New terminal" }),
     ).toHaveAttribute("title", "New terminal");
 
-    // 动作：新建终端打开弹窗，在新标签里开登录 shell，core 里核对 labels 和进程。
+    // Action: New terminal opens dialog, starts a login shell in a new tab, and labels/process are verified in core.
     palette = await searchPalette(page, "New terminal");
     await palette.getByRole("option", { name: /^New terminal/ }).click();
     await expect(newTerminal).toBeVisible();
@@ -235,7 +236,7 @@ test("browser: opens command palette from toolbar, searches terminals and Spaces
     await expect(
       page.getByRole("tablist", { name: "Tabs" }).getByRole("tab", { name: "网页任务" }),
     ).toHaveAttribute("aria-selected", "true", { timeout: 20_000 });
-    // 新终端的地址从布局里取（新标签的第一个窗格），再到 core 里核对。
+    // Read the new terminal's address from the layout (first pane of the new tab), then verify in core.
     const layout = (await layoutRpc(socket, "doc.get")).result.value;
     const madeTab = layout.spaces[0].tabs.find(({ name }: { name: string }) => name === "网页任务");
     const made = { address: madeTab?.root.children[0].content.terminal as string };
@@ -282,7 +283,7 @@ test("browser: opens command palette from toolbar, searches terminals and Spaces
     const retained = JSON.parse(core("get", made.address, "--json"));
     expect(retained).toMatchObject({ state: "live", pid: facts.pid });
 
-    // 动作（SIGO-197）：新建 Space 不再开对话框，直接建 Space、首个标签和 shell 并进入；名称按目录自动生成。
+    // Action (SIGO-197): New Space opens no dialog; immediately creates a Space, initial tab, and shell and enters it, auto-naming from directory.
     palette = await searchPalette(page, "New Space");
     await palette.getByRole("option", { name: /^New Space/ }).click();
     await expect(page.locator('[data-slot="space-breadcrumb"]')).toBeVisible({
@@ -304,7 +305,7 @@ test("browser: opens command palette from toolbar, searches terminals and Spaces
       path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "web-palette-space.png"),
     });
 
-    // 动作：设置进入 Web 设置壳。
+    // Action: Settings opens the Web settings shell.
     palette = await searchPalette(page, "Settings");
     await palette.getByRole("option", { name: /^Settings/ }).click();
     await expect(page.getByRole("navigation", { name: "Settings" })).toBeVisible({
@@ -324,7 +325,7 @@ test("browser: opens command palette from toolbar, searches terminals and Spaces
   }
 });
 
-// SIGO-231：深链、键盘往返、缺少 Space 的原因和 Web 打印归宿。
+// SIGO-231: deep links, keyboard round-trips, disabled reason when Space is missing, and Web printing fallback.
 test("本机页面键盘访问快捷键设置和命令面板", async ({ page }) => {
   test.skip(!hc, "需要隔离的真实 hc");
   const root = mkdtempSync("/tmp/sigo-keyboard-settings-");
@@ -460,7 +461,7 @@ test("本机页面键盘访问快捷键设置和命令面板", async ({ page }) 
   }
 });
 
-// SIGO-231：另一端在退场期间移除标签时，延迟动作不能改到替补标签。
+// SIGO-231: when the other peer removes a tab during exit animation, delayed actions must not target the replacement tab.
 test("退场期间共享布局切换标签会取消重命名并归还焦点", async ({ page }) => {
   test.skip(!hc, "需要隔离的真实 hc");
   const root = mkdtempSync("/tmp/sigo-palette-target-");
@@ -488,14 +489,14 @@ test("退场期间共享布局切换标签会取消重命名并归还焦点", as
     const dialog = paletteOf(page);
     await dialog.getByRole("combobox").fill("Rename tab");
     const departing = page.locator("[data-command-palette]");
-    // 只为给另端请求留确定的退场窗口，仍使用应用自己的退场动画。
+    // Extend exit window only to give the peer request a deterministic window while keeping the app's own exit animation.
     await departing.evaluate((element) => {
       element.style.animationDuration = "1200ms";
     });
     await dialog.getByRole("option", { name: /^Rename tab/ }).click();
     await expect(departing).toHaveAttribute("data-state", "closed");
 
-    // 模拟同一隔离 core 的另一个客户端直接更新共享布局。
+    // Simulate another client on the same isolated core updating the shared layout directly.
     await writeSpaces(socket, [{ ...initial, tabs: next.tabs }]);
     await expect(page.getByRole("tab", { name: "替补标签", includeHidden: true })).toHaveAttribute(
       "aria-selected",
@@ -605,7 +606,7 @@ test("desktop: opens command palette with platform shortcut and restores focus t
     await keyboardSettings.getByRole("button", { name: "Close settings" }).click();
     await expect(keyboardSettings).toBeHidden();
 
-    // 同一组合打开与收起，收起后把焦点交还给终端。
+    // Same shortcut opens and dismisses the palette, returning focus to the terminal on dismiss.
     const terminalOutput = page.getByRole("region", { name: "Terminal screen" }).first();
     await terminalOutput.focus();
     await nativeKey(app, "K", [primary]);
@@ -617,7 +618,7 @@ test("desktop: opens command palette with platform shortcut and restores focus t
     await expect(palette).toBeHidden();
     await expect(terminalOutput).toBeFocused();
 
-    // 在真实退场动效内重开，晚到的关闭回调不能清掉新面板的回焦记录。
+    // Reopen during real exit animation: a late close callback must not clear the newly opened palette's focus-restore target.
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await nativeKey(app, "P", paletteModifiers);
     await expect(palette.getByRole("combobox")).toBeFocused();
@@ -637,7 +638,7 @@ test("desktop: opens command palette with platform shortcut and restores focus t
     await expect(palette.getByRole("option", { name: /^Add phone/ })).toBeVisible();
     await palette.getByPlaceholder("Search terminals, Spaces, or commands").fill("palette-agent");
     await palette.getByRole("option", { name: /^palette-agent/ }).click();
-    // 布局里有它：就地切到它所在的 Space 与窗格（SIGO-298），不进单终端页。
+    // Present in layout: switches in-place to its Space and pane (SIGO-298) without entering the single-terminal page.
     const focusedCard = page.locator('[data-slot="pane-card"][data-focused="true"]:visible');
     await expect(page).toHaveURL(/space=sp-probe/, { timeout: 20_000 });
     await expect(focusedCard).toContainText("palette-agent");
@@ -648,7 +649,7 @@ test("desktop: opens command palette with platform shortcut and restores focus t
     await page.goBack();
     await expect(page.getByRole("region", { name: "Tab bar" })).toContainText("Palette Space");
 
-    // 点搜索框打开；普通 terminal 和 Space 都能搜到。palette-shell 就在当前 Space：焦点落到它的窗格。
+    // Click search box to open; both plain terminals and Spaces are searchable. palette-shell is in the current Space so focus moves to its pane.
     palette = await searchPalette(page, "palette-shell");
     await palette.getByRole("option", { name: /^palette-shell/ }).click();
     await expect(focusedCard).toContainText("palette-shell", { timeout: 20_000 });
@@ -664,7 +665,7 @@ test("desktop: opens command palette with platform shortcut and restores focus t
       path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-palette-space.png"),
     });
 
-    // 动作：添加手机（未登录时提示先登录）和设置。
+    // Actions: Add phone (prompts to sign in when signed out) and Settings.
     palette = await searchPalette(page, "Add phone");
     await palette.getByRole("option", { name: /^Add phone/ }).click();
     const addPhone = page.getByRole("dialog", { name: "Add phone" });
@@ -755,12 +756,12 @@ test("真实 core：新建 Space 的同源回复丢失后显示错误且不自�
       record.receipt = await response.json();
       record.injected = true;
       writeFileSync(join(output, "web-route-events.json"), JSON.stringify(records, null, 2));
-      // 服务端真实完成后，仅丢弃这条交付给页面的回复。
+      // Drop only the reply delivered to the page after the server actually completes the request.
       await route.abort("failed");
     });
     await create.click();
     await expect.poll(() => records.filter((record) => record.injected).length).toBe(1);
-    // 在原产品断言前写证据，即使提示缺失也保留请求、服务端回执和真实 core 样本。
+    // Write evidence before product assertions so request, server receipt, and real core state are preserved even if the toast is missing.
     const afterAddresses = list();
     const added = afterAddresses.filter((address) => !before.addresses.includes(address));
     const after = {

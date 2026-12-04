@@ -24,12 +24,12 @@ describe("只在离开电脑时提醒：离线电脑的补登记", () => {
       return true;
     };
 
-    // 改开关时 mac-a 在线、mac-b 离线。
+    // mac-a is online and mac-b is offline when toggling the switch.
     await markPreferencePending(service, ["mac-a", "mac-b"]);
     await flushPreferencePending(service, ["mac-a"], signal, sync);
     expect(registered).toEqual(["mac-a"]);
 
-    // mac-b 上线：补登记它；再触发一次不重复。
+    // mac-b comes online: backfill registration once; subsequent triggers do not duplicate.
     await flushPreferencePending(service, ["mac-a", "mac-b"], signal, sync);
     await flushPreferencePending(service, ["mac-a", "mac-b"], signal, sync);
     expect(registered).toEqual(["mac-a", "mac-b"]);

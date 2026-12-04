@@ -1,6 +1,6 @@
-// 桌面夹具用 `-r` 预加载进 Electron 主进程（早于桌面入口）：
-// - 记下最近一次设置的托盘菜单，测试经 `globalThis.sigoTrayMenu` 读状态行、点菜单项。不改托盘本身，系统托盘照常显示。
-// - 数主进程 fork 了几次 Companion 的 utility process（`globalThis.sigoUtilityForks`）：命令行 Companion 先在运行时桌面不该起子进程抢锁。
+// Preloaded into the Electron main process via `-r` by the desktop fixture (before the desktop entrypoint):
+// - Records the most recently set tray menu so tests can read the status line and click menu items via `globalThis.sigoTrayMenu`, leaving the native tray intact.
+// - Counts main-process forks of the Companion utility process (`globalThis.sigoUtilityForks`) to verify desktop does not compete for the lock when CLI Companion is running first.
 const { Tray, utilityProcess } = require("electron");
 
 const setContextMenu = Tray.prototype.setContextMenu;

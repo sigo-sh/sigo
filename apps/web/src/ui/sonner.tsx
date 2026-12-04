@@ -7,10 +7,10 @@ import { Toaster as Sonner, type ToasterProps } from "sonner";
 import { TOASTER_SELECTOR } from "./lib/toast-layer.ts";
 
 /**
- * sonner 布局补丁：
- * 1. toaster 显式恢复指针事件：modal 打开时 Radix 给 body 挂 `pointer-events: none`；
- * 2. icon 与标题顶部对齐；
- * 3. 有 action / cancel 按钮时切换 grid 布局，让按钮独占一行。
+ * Sonner layout patch:
+ * 1. Explicitly restore pointer events on toaster: Radix sets `pointer-events: none` on body while a modal is open;
+ * 2. Top-align icon with title;
+ * 3. Switch to grid layout when action / cancel buttons are present so buttons sit on their own row.
  */
 const SONNER_LAYOUT_PATCH = `
 ${TOASTER_SELECTOR} { pointer-events: auto; }
@@ -32,7 +32,7 @@ ${TOASTER_SELECTOR} { pointer-events: auto; }
 [data-sonner-toast]:has([data-button]):has([data-icon]):not(:has([data-cancel])) > [data-action] { grid-column: 2; }
 `;
 
-/** 视口边距：右/左 18、底/顶 12；mobileOffset 管 sonner 内置 ≤600px 全宽模式。 */
+/** Viewport margins: 18px left/right, 12px top/bottom; mobileOffset governs Sonner's built-in <=600px full-width mode. */
 const TOASTER_OFFSET = { top: 12, right: 18, bottom: 12, left: 18 } as const;
 
 const Toaster = ({ containerAriaLabel = "Notifications", ...props }: ToasterProps) => {
@@ -43,7 +43,7 @@ const Toaster = ({ containerAriaLabel = "Notifications", ...props }: ToasterProp
         theme="dark"
         className="toaster group"
         position="bottom-right"
-        // 多条并存时纵向展开成整卡列，每条终态都可读。
+        // Expand vertically into a full stack when multiple toasts coexist so each final state stays readable.
         expand
         duration={7_000}
         offset={TOASTER_OFFSET}

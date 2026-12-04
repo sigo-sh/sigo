@@ -8,21 +8,21 @@ import {
 
 import type { Database } from "./database.ts";
 
-// 锁屏实时活动入口：手机用账号会话（Bearer）登记安装；网关的 APNs 配置也在这里从 Worker 变量读出。
-// 手机不是浏览器，不开 CORS。
+// Lock-screen Live Activity entrypoint: mobile registers an installation using its Account session (Bearer); APNs config for the gateway is also read from Worker bindings here.
+// Mobile is not a browser, so CORS is disabled.
 
 export interface ApnsBindings {
   APNS_KEY_ID?: string;
   APNS_TEAM_ID?: string;
-  /** .p8 原文（PEM），用 `wrangler secret put` 设置，不进仓库。 */
+  /** Raw `.p8` key contents (PEM), set via `wrangler secret put` and never committed to the repo. */
   APNS_PRIVATE_KEY?: string;
-  /** 默认 sh.sigo.app。 */
+  /** Defaults to sh.sigo.app. */
   APNS_BUNDLE_ID?: string;
-  /** 只给本地验收：本机 HTTP/2 转发器（workerd 本地只有 HTTP/1.1）。 */
+  /** Local verification only: local HTTP/2 forwarder (local workerd only supports HTTP/1.1). */
   APNS_ORIGIN?: string;
 }
 
-/** 缺 key 时为 undefined：网关照常记账，不发实时活动推送。 */
+/** Undefined when keys are missing: the gateway still tracks registrations without sending Live Activity pushes. */
 export function readApns(env: ApnsBindings): ApnsClient | undefined {
   if (!env.APNS_KEY_ID || !env.APNS_TEAM_ID || !env.APNS_PRIVATE_KEY) return;
   return new ApnsClient({

@@ -6,10 +6,11 @@ import { expect, test, type Page } from "@playwright/test";
 import { evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { localTakes, startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// SIGO-291（ADR-0016 修订、ADR-0028）：接管随数据通道，不阻塞切换。
-// 两个 BrowserContext 各兑换一个本机主人会话，即两台设备（两个接管范围）。真实隔离 core：PTY 行列与送达的
-// 字节只信探针（probe.py）。接管走数据通道 worker 的 WebSocket，页面探针看不到：本页发出的接管读测试构建的
-// 埋点 `sigoLocalTakes`；点击路径上不能出现数据通道以外的终端 HTTP 请求。
+// SIGO-291 (ADR-0016 revision, ADR-0028): Take control rides the data channel without blocking switches.
+// Two BrowserContexts each redeem a Local owner session, acting as two devices (two control scopes). Real isolated core:
+// trust only the probe (probe.py) for PTY dimensions and delivered bytes. Take control goes over the data channel
+// worker's WebSocket, invisible to page probes: read the test-build instrumentation `sigoLocalTakes` for takes sent by
+// this page; no terminal HTTP requests outside the data channel may appear on click paths.
 
 test.setTimeout(240_000);
 
@@ -30,10 +31,10 @@ const pane = (id: string, terminal: string) => ({ id, type: "block", content: { 
 
 type Grid = [number, number];
 
-/** 没有 active 客户端时 core 给 PTY 的默认尺寸（接管交接时旧流断开的那一下）。 */
+/** Default PTY size assigned by core when no active client is attached (briefly during handoff when the old stream disconnects). */
 const CORE_DETACHED_GRID = "200x120";
 
-/** 可见窗格标题栏标出的 core 行列。 */
+/** Core columns and rows displayed in the visible pane's title bar. */
 async function paneGrid(page: Page): Promise<Grid | undefined> {
   const label = await page
     .locator('[data-slot="pane-card"]:visible [data-slot="pane-grid"]')
@@ -43,12 +44,12 @@ async function paneGrid(page: Page): Promise<Grid | undefined> {
   return cols && rows ? [Number(cols), Number(rows)] : undefined;
 }
 
-/** 本页对某个终端发出过的接管次数。 */
+/** Number of take-control requests sent by this page for a given terminal. */
 async function takesOf(page: Page, address: string) {
   return (await localTakes(page)).filter((take) => take.address === address).length;
 }
 
-/** 窗口回到前台（获得注意）：页面收到 focus 事件。两个上下文的页面都处于聚焦模拟下，hasFocus 为真。 */
+/** Window returns to foreground (gains attention): page receives focus event. Both context pages are under focus emulation where hasFocus is true. */
 function attend(page: Page) {
   return page.evaluate(() => window.dispatchEvent(new Event("focus")));
 }
@@ -56,7 +57,7 @@ function attend(page: Page) {
 async function openSpace(local: LocalEnvironment, page: Page) {
   await local.signIn(page);
   await page.goto(local.href);
-  // 只有这一个 Space：打开电脑即选中它（窄窗口里侧栏的粘性标题会挡住点击，不再点）。
+  // Only this single Space exists: opening the computer selects it immediately (narrow-window sticky sidebar header would cover clicks, so skip clicking).
   await expect(
     page
       .locator('[data-slot="sidebar-spaces"] [data-slot="space-row"]')
@@ -71,7 +72,7 @@ async function selectTab(page: Page, name: string) {
   await expect(tabs.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
 }
 
-/** 在一段时间里反复读探针：PTY 行列始终是 `grid`（没被来回抢）。 */
+/** Poll the probe over a period: PTY dimensions remain steady at `grid` without ping-ponging. */
 async function holdsSteady(read: () => Promise<Grid>, grid: Grid, ms = 1500) {
   const seen = new Set<string>();
   const end = Date.now() + ms;
@@ -126,7 +127,7 @@ test("接管随数据通道：后台挂着不抢，切过去当帧画出、立�
           controlRequests.push(request.url());
       });
 
-    // 另一台设备（other）打开 乙：按它的窗格尺寸接管 t8。
+    // The other device opens the second tab: takes control of t8 at its pane size.
     await openSpace(local, other);
     await selectTab(other, "乙");
     await expect
@@ -134,16 +135,16 @@ test("接管随数据通道：后台挂着不抢，切过去当帧画出、立�
       .toBe(true);
     const otherGrid = await ptyB();
 
-    // 本设备（page）先看一眼 乙 再回 甲：t8 留在后台标签里。
+    // This device (page) peeks at the second tab then returns to the first tab: t8 stays in a background tab.
     await openSpace(local, page);
     await selectTab(page, "乙");
     await expect.poll(async () => (await ptyB()).join() !== otherGrid.join()).toBe(true);
     await selectTab(page, "甲");
-    // 另一台设备重新获得注意：把 t8 接回去。
+    // The other device regains attention and takes control of t8 back.
     await attend(other);
     await expect.poll(ptyB).toEqual(otherGrid);
 
-    // AC3：后台挂着的 t8 不改 PTY、不抢输入权——本设备缩窗口、窗口回到前台都不算对 t8 获得注意。
+    // AC3: Background-mounted t8 does not resize PTY or steal input control: resizing this window or refocusing it does not count as attention on t8.
     const backgroundTakes = await takesOf(page, "t8");
     await page.setViewportSize({ width: 1100, height: 760 });
     await attend(page);
@@ -151,7 +152,7 @@ test("接管随数据通道：后台挂着不抢，切过去当帧画出、立�
     expect(await takesOf(page, "t8")).toBe(backgroundTakes);
     expect((await probeB()).keys).toBe("");
 
-    // AC1 + AC2：切到别人持有的 t8，画面马上出现；不等 PTY，紧跟着打字。
+    // AC1 + AC2: Switching to t8 held by another viewer paints immediately; type right away without waiting for PTY.
     const tabs = page.getByRole("region", { name: "Tab bar" });
     const timing = await page.evaluate(async () => {
       const host = Reflect.get(window, "sigoTerminalScreen") as {
@@ -180,7 +181,7 @@ test("接管随数据通道：后台挂着不抢，切过去当帧画出、立�
     await page.keyboard.type("xyz");
     await page.keyboard.press("Enter");
     await expect.poll(async () => (await probeB()).keys).toBe("78797a0d");
-    // PTY 行列改为本窗格（缩过窗口后的）尺寸：与标题栏一致，且离开了对方的尺寸。
+    // PTY dimensions update to this pane's size (after window resize): matches the title bar and differs from the other device's size.
     await expect
       .poll(async () => {
         const pty = await ptyB();
@@ -190,9 +191,9 @@ test("接管随数据通道：后台挂着不抢，切过去当帧画出、立�
     const ptyAfter = Date.now() - typedAt;
     const pageGrid = await ptyB();
 
-    // AC4：两端交替获得注意。每次只有获得注意的那一端发一次接管；被接走的一端挂上提示条、窗格变矮，
-    // 也不抢回来，PTY 行列在两次注意之间保持不变。
-    // 窗格高度可能随「正在查看」等提示变：每轮以获得注意那一端此刻标题栏的行列为准。
+    // AC4: Both sides alternate attention. Each time only the newly focused side takes control once; the displaced side shows a banner and its pane shrinks,
+    // without stealing control back, and PTY dimensions remain steady between attention shifts.
+    // Pane height may change with banners like "Observing": compare against the title bar dimensions of whichever side gained attention.
     const rounds: { who: string; grid: Grid; takes: [number, number]; winches: string[] }[] = [];
     let previous = pageGrid;
     for (let round = 0; round < 2; round += 1) {
@@ -211,8 +212,8 @@ test("接管随数据通道：后台挂着不抢，切过去当帧画出、立�
             );
           })
           .toBe(true);
-        // 获得注意的一端先撤掉自己的提示条（被接走时挂的），按撤掉后的窗格高度接管：程序只收到一次 SIGWINCH
-        // （SIGO-290 收口；之前按带提示条的高度接管、提示条撤掉后再改一次，两次）。
+        // The side gaining attention dismisses its own banner (shown when displaced) first and takes control at the post-dismissal pane height: program receives only one SIGWINCH
+        // (SIGO-290 fix; previously took control at banner height and resized again after dismissal, causing two).
         await new Promise((resolve) => setTimeout(resolve, 500));
         await expect
           .poll(async () => (await ptyB()).join() === (await paneGrid(device))?.join())
@@ -228,8 +229,8 @@ test("接管随数据通道：后台挂着不抢，切过去当帧画出、立�
         const probed = await probeB();
         const count = (probed.winches ?? 0) - winchesBefore;
         const resized = count > 0 ? (probed.winchGrids ?? []).slice(-count) : [];
-        // 旧的 active 流断开时 core 先把 PTY 退回默认尺寸（core 侧行为，不归客户端）；客户端这一端只改一次，
-        // 一步到撤掉提示条后的窗格尺寸。
+        // When the old active stream disconnects, core resets PTY to its default size (core behavior, not client-side); this client only requests one resize,
+        // directly to the post-dismissal pane dimensions.
         const requested = resized.filter((size) => size !== CORE_DETACHED_GRID);
         expect(requested, `${who} 获得注意后 PTY 尺寸只改一次`).toEqual([grid.join("x")]);
         rounds.push({ who, grid, takes: after, winches: resized });
@@ -237,10 +238,10 @@ test("接管随数据通道：后台挂着不抢，切过去当帧画出、立�
       }
     }
 
-    // 对方接走后把 t8 切到后台（它的租约挂起，本端看到的是「没人持有」）：本端缩窗口只是窗格尺寸变化，
-    // 不算获得注意，不能把对方后台持有的终端改成本端尺寸。
+    // After the other side takes control and moves t8 to the background (its lease suspends, so this side sees no holder): resizing this window only changes pane size,
+    // which is not attention and must not resize the terminal held in the other side's background.
     await attend(other);
-    // 接管要等提示条撤掉后的那一帧：先等 PTY 离开本端的尺寸，再核对它是对方标题栏的行列。
+    // Take control waits for the frame after banner dismissal: first wait for PTY to leave this side's dimensions, then verify it matches the other side's title bar.
     await expect
       .poll(async () => {
         const pty = await ptyB();
@@ -254,12 +255,12 @@ test("接管随数据通道：后台挂着不抢，切过去当帧画出、立�
     expect(await holdsSteady(ptyB, suspendedGrid)).toBe(true);
     expect(await takesOf(page, "t8")).toBe(idleTakes);
 
-    // 交替注意之后输入仍按序（本设备按键即接管）。
+    // After alternating attention, typing stays in order (typing on this device takes control).
     await page.getByRole("region", { name: "Terminal screen" }).click();
     await page.keyboard.type("q");
     await expect.poll(async () => (await probeB()).keys).toBe("78797a0d71");
 
-    // AC5：整轮点击与切换都没有接管 HTTP 请求。
+    // AC5: Zero take-control HTTP requests across the whole round of clicks and switches.
     expect(controlRequests).toEqual([]);
 
     writeFileSync(

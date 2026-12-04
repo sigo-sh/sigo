@@ -6,14 +6,14 @@ import type {
   TerminalPrediction,
 } from "./model.ts";
 
-// 终端视图的公开接口形状；实现在 view.ts。
+// Public interface shapes for the terminal view; implementation lives in view.ts.
 
 /**
- * 一次按键（语义化，SIGO-186）：只说按了什么，不编码。形状同 @sigo/terminal-vt/input 的 `KeyInput`（另带 `legacyEdit`）。
- * - `code`：W3C `KeyboardEvent.code`（物理键）。
- * - `mods`：按位或，shift 1、ctrl 2、alt 4、super 8、capsLock 16、numLock 32。
- * - `text`：这次按键产生的文字，保留 Shift 后的字形；功能键与松开省略。
- * - `unshifted`：不按 Shift 时这个键的码点；视图看不出时省略（编码器按美式布局补）。
+ * A key event (semantic, SIGO-186): describes only what was pressed without encoding bytes. Same shape as @sigo/terminal-vt/input `KeyInput` (plus `legacyEdit`).
+ * - `code`: W3C `KeyboardEvent.code` (physical key).
+ * - `mods`: bitmask -- shift 1, ctrl 2, alt 4, super 8, capsLock 16, numLock 32.
+ * - `text`: text produced by this key press, preserving shifted glyph; omitted for function keys and release.
+ * - `unshifted`: codepoint of this key without Shift; omitted when unknown to the view (encoder falls back to US layout).
  */
 export interface TerminalKeyEvent {
   readonly action: "press" | "repeat" | "release";
@@ -21,7 +21,7 @@ export interface TerminalKeyEvent {
   readonly mods: number;
   readonly text?: string;
   readonly unshifted?: number;
-  /** 仅在宿主最终写入时仍处于传统模式才应用。 */
+  /** Applied only if the host is still in legacy mode when finally writing. */
   readonly legacyEdit?: TerminalLegacyEdit;
 }
 
@@ -41,8 +41,8 @@ export interface TerminalOptionKey {
 }
 
 /**
- * 一次鼠标事件（语义化，SIGO-186）：位置是相对网格左上角的 CSS 像素，带当时的格子尺寸。
- * 不按键的移动省略 `button`；滚轮是 `wheelUp` / `wheelDown` 的按下。
+ * A mouse event (semantic, SIGO-186): position in CSS pixels relative to grid top-left, paired with current cell dimensions.
+ * Motion without buttons omits `button`; wheel events are `wheelUp` / `wheelDown` presses.
  */
 export interface TerminalMouseEvent {
   readonly action: "press" | "release" | "motion";
@@ -55,40 +55,40 @@ export interface TerminalMouseEvent {
 }
 
 /**
- * 用户输入。`kind` 区分来源，供工作台判断接管：
- * - `key`：非组合按键（语义化，见 `key`；字节由宿主编码）。
- * - `paste`：粘贴；终端开了 bracketed paste 时已带括号。
- * - `text`：确认的文字：输入法选字确认（每段只发一次），或表情面板、听写等不经按键到达的文本。
- *   组合中的预编辑串不发出，组合本身不算输入。
- * - `mouse`：程序开启鼠标上报后的点击、拖动与滚轮（语义化，见 `mouse`；SIGO-152）。
- * - `wheel`：程序处理滚动但没有鼠标上报时，滚轮换成的语义化方向键。
+ * User input. `kind` distinguishes the source so Local workbench can decide control takeover:
+ * - `key`: non-composition key event (semantic, see `key`; host encodes bytes).
+ * - `paste`: paste text; already wrapped when bracketed paste is enabled on the terminal.
+ * - `text`: committed text -- IME candidate commit (emitted once per segment), or text arriving without key events such as emoji picker or dictation.
+ *   In-progress preedit strings are not emitted; composition itself does not count as input.
+ * - `mouse`: clicks, drags, and wheel when the program enables mouse reporting (semantic, see `mouse`; SIGO-152).
+ * - `wheel`: semantic arrow keys translated from wheel when the program handles scrolling without mouse reporting.
  *
- * `mouse` 与 `wheel` 来自指针，不是用户有意的键盘输入；工作台据此决定只在已持有输入权时送出、不隐式接管。
+ * `mouse` and `wheel` originate from pointer gestures rather than intentional keyboard input; Local workbench sends them only while already holding control without implicitly taking control.
  */
 export interface TerminalInput {
   readonly kind: "key" | "paste" | "text" | "mouse" | "wheel";
   /**
-   * 粘贴与文字是要写给程序的字节；`key` 的 `data` 只是这次按键打出的字（功能键、Ctrl 组合与松开为空串，
-   * 供提示用），指针输入为空串。按键和指针输入由宿主按 `key` / `mouse` 编码。
+   * For `paste` and `text`, the bytes to write to the program; for `key`, `data` is only the typed character (empty for function keys, Ctrl chords, and releases,
+   * for hints), and empty for pointer inputs. Key and pointer inputs are encoded by the host from `key` / `mouse`.
    */
   readonly data: string;
-  /** 粘贴使用的 DEC 2004 状态（`kind` 为 `paste` 时带）。 */
+  /** DEC 2004 state used for pasting (present when `kind` is `paste`). */
   readonly pasteMode?: TerminalPasteMode;
-  /** 语义化按键（`kind` 为 `key` 或 `wheel` 时带）。 */
+  /** Semantic key event (present when `kind` is `key` or `wheel`). */
   readonly key?: TerminalKeyEvent;
-  /** 语义化鼠标事件（`kind` 为 `mouse` 时带）。 */
+  /** Semantic mouse event (present when `kind` is `mouse`). */
   readonly mouse?: TerminalMouseEvent;
-  /** 产生这次输入的 DOM 事件时间戳（`performance.now()` 时基）；目前只有 `key` 带，供按键延迟追踪用作起点。 */
+  /** DOM event timestamp that triggered this input (`performance.now()` timebase); currently attached only to `key` as the start point for key latency tracking. */
   readonly at?: number;
 }
 
-/** 视口滚动位置。`offset` 是视口顶离底部回看了多少行（0 = 跟随最新输出）。 */
+/** Viewport scroll position. `offset` is how many lines the viewport top is scrolled back from the bottom (0 = following latest output). */
 export interface TerminalScroll {
   readonly offset: number;
   readonly scrollbackLength: number;
 }
 
-/** 视口当前不能回看本地历史的原因。 */
+/** Reason why the viewport cannot currently scroll back into local history. */
 export type TerminalHistoryScrollBlock = "alternate-screen";
 
 export type TerminalPasteBlock = "inactive" | "composing";
@@ -97,36 +97,36 @@ export type TerminalPasteMode = "plain" | "bracketed";
 
 export interface TerminalViewEvents {
   input: TerminalInput;
-  /** 一次粘贴在提交输入前被拒绝，无需查询写入回执。 */
+  /** A paste was rejected before submitting input; no need to query write receipt. */
   pasteRejected: TerminalPasteFailure;
   scroll: TerminalScroll;
-  /** 选区变化（拖选结束、双击选词、清除）；内容为选中文本，清除时为空串。 */
+  /** Selection changed (drag end, double-click word selection, or cleared); value is selected text, or empty string when cleared. */
   selection: string;
-  /** 回看搜索的状态变了（SIGO-192）：结果到了、换了当前项、结束。 */
+  /** Scrollback search state changed (SIGO-192): results arrived, active item changed, or search ended. */
   search: TerminalSearchState;
-  /** 搜索宿主更换或重新通告搜索能力。 */
+  /** Search host swapped or re-announced search capability. */
   searchAvailability: boolean;
   /**
-   * 终端得到 / 失去焦点（SIGO-193）：输入框聚焦且窗口在前台算得到。宿主据此给程序报焦点（DEC 1004）。
+   * Terminal gained / lost focus (SIGO-193): gained when input box is focused and window is in foreground. Host reports focus to the program accordingly (DEC 1004).
    */
   focus: boolean;
 }
 
-/** 一个搜索匹配（视图行号，两端都含、起点在前）。 */
+/** One search match (view row numbers, inclusive at both ends, start before end). */
 export interface TerminalRange {
   readonly start: { readonly row: number; readonly col: number };
   readonly end: { readonly row: number; readonly col: number };
   readonly rectangle: boolean;
 }
 
-/** 回看搜索的结果：总数与当前页（最新在前）。 */
+/** Scrollback search outcome: total count and current page (newest first). */
 export interface TerminalSearchOutcome {
   readonly total: number;
   readonly matches: readonly TerminalRange[];
   readonly range?: { readonly start: number; readonly end: number } | undefined;
   readonly snapshot?: string | undefined;
   readonly status?: "unavailable" | "error" | "stale" | "pending" | undefined;
-  /** 同一订阅和画面已确认；应用结果前再次核对。可省略。 */
+  /** Same subscription and screen confirmed; re-check before applying results. Optional. */
   readonly isCurrent?: () => boolean;
 }
 
@@ -140,8 +140,8 @@ export interface TerminalViewSearchOptions {
 }
 
 /**
- * 宿主的回看搜索（SIGO-192，本地呈现路径用 libghostty-vt 的 search，SIGO-287）：结果按视图行号（历史 0..长度-1
- * 之后接屏幕行）给出。不给时没有搜索。选区始终由视图按本地规则算。
+ * Host scrollback search (SIGO-192; local presentation path uses libghostty-vt search, SIGO-287): results use view row numbers (history 0..length-1
+ * followed by screen rows). Omit when search is unavailable. Selection is always computed by the view using local rules.
  */
 export interface TerminalViewHost {
   search(
@@ -153,7 +153,7 @@ export interface TerminalViewHost {
   searchAvailable?(): boolean;
 }
 
-/** 回看搜索的状态：关键词、总数（宿主搜到的全部）、当前项（最新为 0，往旧数；没有为 null）。 */
+/** Scrollback search state: query, total (all host matches), active index (0 is newest, increasing toward older; null if none). */
 export interface TerminalSearchState {
   readonly query: string;
   readonly total: number;
@@ -167,7 +167,7 @@ export interface TerminalSearchState {
     | "page-loading"
     | "page-error"
     | "refresh-error";
-  /** 当前页的半开范围。只返回一页的宿主可省略分页。 */
+  /** Half-open range of the current page. Hosts returning a single page may omit pagination. */
   readonly range: { readonly start: number; readonly end: number };
   readonly paged?: true;
   readonly targetIndex?: number | undefined;
@@ -179,52 +179,52 @@ export interface TerminalViewOptions {
   cols: number;
   rows: number;
   appearance?: TerminalAppearanceUpdate;
-  /** 输入框的读屏名称。 */
+  /** Accessible label for the input box. */
   label?: string;
-  /** 宿主管理输入入口时，从外层显式聚焦输入框。 */
+  /** When host manages input entry, explicitly focus the input box from outside. */
   inputTabIndex?: -1 | 0;
-  /** 宿主提供统一的原生滚动区域时，关闭引擎滚动条和普通历史滚轮；程序鼠标上报仍保留。 */
+  /** When host provides a unified native scroll area, disable engine scrollbar and normal history wheel; program mouse reporting remains active. */
   externalScroll?: boolean;
   /**
-   * 宿主先看按键：返回 false 时视图不处理这次按键，事件照常冒泡给宿主
-   * （例如工作台的 Shift+Esc 退回视口）。
+   * Host key pre-check: returning false lets the view ignore this key event so it bubbles normally to the host
+   * (e.g., Local workbench Shift+Esc returning to viewport).
    */
   shouldHandleKey?: (event: KeyboardEvent) => boolean;
-  /** 宿主明确交给终端的单次按下。连发和松开仍以视图持有的按键为准。 */
+  /** Single press explicitly delegated to the terminal by the host. Repeat and release still follow key ownership held by the view. */
   allowHostKey?: (event: KeyboardEvent) => boolean;
-  /** 已由应用绑定解析确认的终端编辑动作。视图按当前模型模式决定是否附给原始键。 */
+  /** Terminal editing action already resolved by application bindings. View decides whether to attach to raw key based on current model mode. */
   legacyEdit?: (event: KeyboardEvent) => TerminalLegacyEdit | undefined;
   optionMode?: () => TerminalOptionMode;
-  /** 宿主能够确认的当前布局字符；未知时保留浏览器产字。 */
+  /** Current layout character confirmed by the host; keeps browser-produced character when unknown. */
   optionKey?: (event: KeyboardEvent) => TerminalOptionKey | undefined;
-  /** 来自同一输入焦点内的真实修饰键按下、松开。 */
+  /** Real modifier key press/release observed within the same input focus. */
   optionSideObserved?: (side: "left" | "right") => void;
   /**
-   * 屏幕模型（本地呈现路径读屏幕 SAB，ADR-0028）：视图不解析 VT，终端状态只读模型；内容变了由调用方调
-   * {@link TerminalView.refresh}。按键与鼠标发语义化事件，由宿主按终端此刻的模式编码（SIGO-186）。
+   * Screen model (local presentation path reads screen SAB, ADR-0028): the view does not parse VT and reads terminal state only from the model; callers call
+   * {@link TerminalView.refresh} when content changes. Key and mouse inputs emit semantic events encoded by the host per current terminal mode (SIGO-186).
    */
   model: ExternalTerminalModel;
   /**
-   * 渲染器（Worker 里的 Rust 渲染器，ADR-0018）：视图把容器交给它，自己不绘制，只推外观与交互图层。
-   * 画面内容由持有方直接交给渲染器（与模型读同一块屏幕 SAB）。
+   * Renderer (Rust renderer in Worker, ADR-0018): the view hands over the container, does no drawing itself, and pushes only appearance and interaction overlays.
+   * Screen content is handed directly to the renderer by the owner (reads the same screen SAB as the model).
    */
   renderer: ExternalTerminalRenderer;
-  /** 宿主的回看搜索（SIGO-192）。 */
+  /** Host scrollback search (SIGO-192). */
   host?: TerminalViewHost;
 }
 
 export interface TerminalView {
   readonly cols: number;
   readonly rows: number;
-  /** 全屏程序使用独立屏幕，没有可回看的主屏历史。 */
+  /** Alternate-screen programs use a separate buffer with no scrollable primary-screen history. */
   readonly alternateScreen: boolean;
   readonly historyScrollBlocked: TerminalHistoryScrollBlock | undefined;
-  /** 当前格子尺寸（CSS 像素），随字体与字号变化。 */
+  /** Current cell dimensions (CSS pixels); changes with font family and font size. */
   readonly cellSize: { readonly width: number; readonly height: number };
-  /** 模型变化后同步交互图层。完整快照可建立读屏基线，纯光标或标题更新可跳过搜索。 */
+  /** Sync interaction overlays after model changes. Full snapshots establish screen-reader baseline; cursor-only or title updates may skip search. */
   refresh(options?: "snapshot" | { readonly frame?: "snapshot"; readonly search?: boolean }): void;
   resize(cols: number, rows: number): void;
-  /** 在可见网格不变时，按新快照坐标准备回看行与输入法图层。 */
+  /** Prepare scrollback row and IME overlays using new snapshot coordinates while the visible grid is unchanged. */
   overlayForGrid(
     cols: number,
     rows: number,
@@ -233,51 +233,51 @@ export interface TerminalView {
   ): ExternalRendererOverlay;
   readonly pasteBlocked: TerminalPasteBlock | undefined;
   readonly pasteMode: TerminalPasteMode;
-  /** 按终端模式构造一次粘贴输入，submitted 表示交给订阅者处理。 */
+  /** Construct a paste input per terminal mode; `submitted` means handed to subscribers. */
   paste(text: string): "submitted" | TerminalPasteFailure;
-  /** 异步剪贴板读取结束后补发一次按下与松开，由宿主按当前模式编码。 */
+  /** After an async clipboard read finishes, replay a press and release encoded by the host under current modes. */
   tapKey(event: KeyboardEvent): void;
-  /** 关闭时禁止聚焦和提交键盘、组字与粘贴，输出、选区和滚动仍可用。 */
+  /** When disabled, prevents focusing and submitting keyboard, composition, and paste while output, selection, and scrolling stay active. */
   setInputEnabled(enabled: boolean): void;
   focus(): void;
   blur(): void;
   cancelComposition(): void;
   hasFocus(): boolean;
-  /** 当前输入后端正在处理组合，宿主应将这段按键留给输入法。 */
+  /** Current input backend is handling composition; host should leave these keystrokes to the IME. */
   isComposing(): boolean;
-  /** 当前写入通道已失效，清除旧按键归属并保留输入焦点。 */
+  /** Current write channel became invalid; clear stale key ownership while keeping input focus. */
   resetKeyOwnership(): void;
-  /** 隐藏时暂停推图层并退出输入；恢复时用最新状态刷新画面。 */
+  /** Pause overlay pushes and exit input while hidden; refresh screen with latest state when shown. */
   setVisible(visible: boolean): void;
-  /** 部分更新外观，输入先校验。换主题只换模型解析颜色用的主题色，画面内容不动。 */
+  /** Partially update appearance after validating input. Changing theme updates only model color-resolution theme colors without altering screen content. */
   setAppearance(update: TerminalAppearanceUpdate): void;
   /**
-   * 只换默认底色（没有显式底色的格子），不重建终端状态、不清屏。
-   * 窗格卡片按焦点换表面时用（决策 0023）；颜色须 `#rgb` / `#rrggbb`。
+   * Change only the default background color (cells without an explicit background) without rebuilding terminal state or clearing the screen.
+   * Used when pane cards switch surface by focus (Decision 0023); color must be `#rgb` / `#rrggbb`.
    */
   setSurface(color: string): void;
   /**
-   * 本地预测回显（SIGO-191）：高延迟时由宿主算好要叠画的预测字，交给外部渲染器按预测样式画；null 撤空。
-   * 只在有外部渲染器时生效（现有 Canvas 渲染器不画预测）。
+   * Local echo prediction (SIGO-191): under high latency, host computes predicted characters to overlay and hands them to the external renderer to draw with prediction style; null clears.
+   * Effective only with an external renderer (existing Canvas renderer does not draw predictions).
    */
   setPrediction(prediction: TerminalPrediction | null): void;
   getScroll(): TerminalScroll;
-  /** 设置视口离底部的行数，超出范围时夹到 [0, scrollbackLength]。 */
+  /** Set viewport row offset from bottom; clamped to [0, scrollbackLength] when out of range. */
   scrollTo(offset: number): void;
-  /** 当前选中的文本；没有选区时为空串。 */
+  /** Currently selected text; empty string when there is no selection. */
   getSelection(): string;
   clearSelection(): void;
   /**
-   * 回看搜索（SIGO-192）：交给宿主搜历史与屏幕（ASCII 不分大小写），高亮视口里的匹配，当前项是最新的那个并滚到可见。
-   * 输出继续时结果跟着刷新。空串等同 {@link clearSearch}。
+   * Scrollback search (SIGO-192): asks the host to search history and screen (ASCII case-insensitive), highlights matches in viewport, and scrolls the newest active match into view.
+   * Results refresh as output continues. Empty string is equivalent to {@link clearSearch}.
    */
   search(query: string, options?: TerminalViewSearchOptions): Promise<TerminalSearchState>;
   searchAvailable(): boolean;
   updateSearchAvailability(): void;
-  /** 换到下一个（`1`，更旧）或上一个（`-1`，更新）匹配并滚到可见，首尾循环。 */
+  /** Move to next (`1`, older) or previous (`-1`, newer) match and scroll into view, wrapping around ends. */
   searchStep(direction: 1 | -1): TerminalSearchState;
   retrySearchPage(): void;
-  /** 结束搜索：撤掉高亮。 */
+  /** End search and clear highlights. */
   clearSearch(): void;
   on<K extends keyof TerminalViewEvents>(
     type: K,
@@ -286,7 +286,7 @@ export interface TerminalView {
   dispose(): void;
 }
 
-/** 终端行列须为正整数（视图构造与 resize 的入参校验）。 */
+/** Terminal columns and rows must be positive integers (input validation for view constructor and resize). */
 export function assertTerminalGrid(cols: number, rows: number): void {
   if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 1 || rows < 1) {
     throw new RangeError(`Terminal columns and rows must be positive integers: ${cols}×${rows}`);

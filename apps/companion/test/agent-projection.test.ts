@@ -11,9 +11,10 @@ import { arrangeInbox, type TerminalInbox } from "@sigo/terminals/contract";
 import { AgentProjection, type InboxProjectionOrigin } from "@sigo/terminals/server";
 import { afterEach, expect, test } from "vitest";
 
-// Agent 投影经共享 EnvironmentProjection + framed core 协议替身验证（SIGO-261 / SIGO-264）：
-// 单连接单订阅、快照加增量、事件缺字段时经共享会话按需补读 terminal.get、missed 与断线重连换快照、
-// 机器改名与宿主切换实时收敛、补读防复活。
+// Agent projection verified via shared EnvironmentProjection + framed core protocol stub (SIGO-261 / SIGO-264):
+// single connection and single subscription, snapshot plus deltas, on-demand `terminal.get` backfill over the shared
+// session when events omit fields, snapshot swap on missed/disconnect/reconnect, live convergence on machine rename
+// and host switch, and backfill anti-resurrection.
 
 interface FakeTerminal {
   address: string;
@@ -26,7 +27,7 @@ interface FakeTerminal {
   status_ms: number | null;
   turn: number;
   parent: string | null;
-  /** 目录/事实里的当前目录；已结束终端没有前台进程时靠它（SIGO-195 review C3）。 */
+  /** Current working directory from directory/fact state; relied on when an exited terminal has no foreground process (SIGO-195 review C3). */
   cwd?: string;
   foreground: { cwd: string } | null;
 }
@@ -387,7 +388,7 @@ test("missed 与断线都换成新快照，不残留旧条目", async () => {
   });
   await expect.poll(async () => (await inbox())?.entries.map((e) => e.group)).toEqual(["active"]);
 
-  // 订阅者落后：core 发 missed 加新快照，此前的 t1 已被移除、新出现 t3。
+  // Subscriber fell behind: core emits missed plus a fresh snapshot where t1 was removed and t3 appeared.
   core.terminals.delete("t1");
   core.terminals.set("t3", terminal("t3", { reported: true, status: { state: "done" } }));
   core.pushMissed();
@@ -395,7 +396,7 @@ test("missed 与断线都换成新快照，不残留旧条目", async () => {
     .poll(async () => (await inbox())?.entries.map((e) => [e.reference.address, e.group]))
     .toEqual([["t3", "done"]]);
 
-  // 订阅被打断：断线期间 t3 结束、t4 上报 error；重连后只剩新快照里的事实。
+  // Subscription interrupted: during disconnect t3 finished and t4 reported error; after reconnect only the fresh snapshot facts remain.
   core.terminals.delete("t3");
   core.terminals.set("t4", terminal("t4", { reported: true, status: { state: "error" } }));
   core.dropAll();
@@ -416,7 +417,7 @@ test("Kept 终端等待替代 shell（没有前台）时终端仍算在：静音
   const marks = new InboxMarks(root, "env-1");
   try {
     marks.mark("mute", entry!);
-    // 原有前台进程退出，core 还没起替代 shell。
+    // Previous foreground process exited, and core has not started the replacement shell yet.
     core.terminals.set("t1", terminal("t1", { foreground: null }));
     core.pushMissed();
     await expect.poll(async () => (await inbox())?.fallback).toEqual([]);
@@ -425,7 +426,7 @@ test("Kept 终端等待替代 shell（没有前台）时终端仍算在：静音
     expect(projected.resolve(entry!.request!)).toEqual({ status: "terminal_unavailable" });
     marks.settle(projection);
     expect(marks.decorate({ entries: [entry!], fallback: null }).entries[0]?.mark.muted).toBe(true);
-    // 终端结束：静音随之删除。
+    // Terminal finished: mute mark is removed along with it.
     core.terminals.set("t1", terminal("t1", { state: "finished", foreground: null }));
     core.pushMissed();
     await expect
@@ -473,7 +474,7 @@ test("机器改名后共享投影按新机器名收敛终端事实", async () =>
   });
   await expect.poll(() => projection.cwds("machine-1").get("t1")).toBe("/remote");
 
-  // `hc machine rename tx tx2`：改名后经共享同步拿到新机器名与新终端。
+  // `hc machine rename tx tx2`: after rename, shared sync picks up the new machine name and new terminal.
   core.machine = { id: "machine-1", name: "tx2", state: "connected" };
   core.machineTerminals.clear();
   core.machineTerminals.set("t2", terminal("t2", { foreground: { cwd: "/renamed" } }));
@@ -586,12 +587,12 @@ test("共享事件源模式：单连接单订阅、无重复 subscribeCore、明
       )
       .toEqual(["machine-1:t2"]);
 
-    // 1. 即使存在本机 core 和机器目标，只建立 1 条共享 framed 连接和 1 条逻辑 events.subscribe 订阅。
+    // 1. Even with both a local core and a Machine target, only 1 shared framed connection and 1 logical `events.subscribe` subscription are opened.
     expect(framedCore.framedConnections).toBe(1);
     expect(framedCore.subscribeCalls).toBe(1);
     expect(projection.current()?.origin).toBe("snapshot");
 
-    // 2. 新增量 status 事件：按需经共享会话补读 status_ms 并发布 origin === "event"，不新建连接。
+    // 2. New incremental status event: backfills `status_ms` on demand over the shared session and publishes `origin === "event"` without opening a new connection.
     framedCore.report("t1", { state: "blocked", app: "codex", msg: "本地新问题" }, 6000, 1);
     await expect
       .poll(
@@ -602,7 +603,7 @@ test("共享事件源模式：单连接单订阅、无重复 subscribeCore、明
     expect(framedCore.framedConnections).toBe(1);
     expect(framedCore.subscribeCalls).toBe(1);
 
-    // 3. 并发补读防复活：t1 触发 terminal.get 在途期间被 removed，迟到回包不得复活 t1。
+    // 3. Concurrent backfill anti-resurrection: if t1 is removed while `terminal.get` is in flight, the late reply must not resurrect t1.
     framedCore.holdNextGet = true;
     framedCore.report("t1", { state: "done", app: "codex" }, 7000, 1);
     await framedCore.waitGetHeld();
@@ -617,7 +618,7 @@ test("共享事件源模式：单连接单订阅、无重复 subscribeCore、明
       false,
     );
 
-    // 4. missed 快照：刷新为新快照并标记 origin === "missed"。
+    // 4. `missed` snapshot: refreshes to the new snapshot and sets `origin === "missed"`.
     framedCore.terminals.set(
       "t3",
       terminal("t3", {
@@ -636,7 +637,7 @@ test("共享事件源模式：单连接单订阅、无重复 subscribeCore、明
       history.some((item) => item.origin === "missed" && item.addresses.includes("shared-core:t3")),
     ).toBe(true);
 
-    // 5. 底层连接断开并重连：自动恢复最新状态且标记 origin === "snapshot"，无需另开独立订阅。
+    // 5. Underlying connection drops and reconnects: automatically recovers the latest state with `origin === "snapshot"`, without opening a separate subscription.
     framedCore.terminals.delete("t3");
     framedCore.terminals.set(
       "t4",

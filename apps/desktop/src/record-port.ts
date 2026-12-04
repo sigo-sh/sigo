@@ -1,30 +1,33 @@
 import { recordPortUpstreamSchema, type ChannelEndReason } from "@sigo/terminals/contract";
 
-// 托管 Companion 一侧的数据通道端口（ADR-0028，SIGO-289）：主进程把 MessagePort 的一头交给托管 Companion，
-// 另一头经 preload 交给页面的数据通道 worker；终端字节只在这两头之间走，主进程不经手。
-// 这里把 Electron 的 MessagePortMain 适配成数据通道的传输（`RecordTransport`）。端口没有发送缓冲可查，
-// 待写字节按「已发 − 客户端已确认」算，背压语义与 WebSocket 相同。不依赖 Electron，单测用替身端口。
+// Data channel port on the managed Companion side (ADR-0028, SIGO-289): the main process gives
+// one end of a MessagePort to managed Companion and the other via preload to the page's data
+// channel worker; terminal bytes travel only between these two ends without passing through the
+// main process. Adapts Electron's MessagePortMain into a data channel `RecordTransport`. Since the
+// port exposes no send buffer size, pending bytes are computed as (sent - client acked), matching
+// WebSocket backpressure semantics. Electron-free; unit tests use a stub port.
 
 /**
- * 数据通道要的传输（与 Companion 的 `RecordTransport` 同形；桌面主进程不依赖 Companion 包，只有托管进程入口
- * `companion-process.ts` 把两者接上）。
+ * Transport expected by the data channel (structurally identical to Companion's `RecordTransport`;
+ * the desktop main process does not depend on the Companion package except in `companion-process.ts`,
+ * which wires the two together).
  */
 export interface RecordTransport {
-  /** 发出一段记录字节，返回此刻待写的字节数。 */
+  /** Send a chunk of record bytes and return the current number of pending bytes. */
   send(bytes: Uint8Array): number;
-  /** 待写字节排空（或连接已断）时 resolve。 */
+  /** Resolve when pending bytes drain (or the connection closes). */
   drained(): Promise<void>;
-  /** 结束连接（`end` 记录已发出）；只调用一次。 */
+  /** End the connection (`end` record already sent); called at most once. */
   close(reason: ChannelEndReason): void;
 }
 
-/** 打开的数据通道（与 Companion 的 `OpenChannel` 同形）。 */
+/** Open data channel (structurally identical to Companion's `OpenChannel`). */
 export interface OpenChannel {
   receive(bytes: Uint8Array): void;
   close(): void;
 }
 
-/** Electron `MessagePortMain` 用到的部分。 */
+/** Subset of Electron `MessagePortMain` used here. */
 export interface RecordPortEnd {
   postMessage(message: unknown): void;
   on(event: "message", listener: (event: { data: unknown }) => void): void;
@@ -34,9 +37,11 @@ export interface RecordPortEnd {
 }
 
 /**
- * 在端口上打开一条数据通道：`open` 返回 undefined（不是本机主人会话、Companion 正在停止）时关掉端口，返回 false。
- * 之后任一端结束都会关掉另一端：客户端关端口 → 数据通道结束；数据通道结束（已发 `end`）→ 关端口。
- * 不合格的消息或超过已发字节的确认按协议错误处理：结束通道、关端口，后续消息不再处理。
+ * Open a data channel on the port: if `open` returns undefined (not a Local owner session or
+ * Companion is stopping), close the port and return false. Thereafter closing either side closes
+ * the other: client closes port -> data channel ends; data channel closes (after sending `end`) ->
+ * port closes. Malformed messages or acks exceeding sent bytes are treated as protocol errors: end
+ * the channel, close the port, and ignore subsequent messages.
  */
 export function serveRecordPort(
   port: RecordPortEnd,

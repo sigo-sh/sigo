@@ -1,17 +1,17 @@
-// 消息正文渲染器：只认本地 RichText AST。类型上没有 src / 远程资源，这里也不产出
-// Image / 裸 URL 打开：链接是带 onPress 的 Text，点开交给壳。
+// Message body renderer: accepts only a local RichText AST. No src or remote assets exist in the types, and it never renders
+// Image or opens bare URLs directly: links render as pressable Text delegated to the host shell.
 import { Text, View } from "react-native";
 
 import type { Entity, RichBlock, RichInline, RichText as RichTextAst } from "./chatTypes.ts";
 
 type Tone = "mine" | "theirs";
 
-/** 行内内容的长度签名：AST 不重排，key 只求同一节点跨渲染稳定。 */
+/** Length signature for inline nodes: the AST is not reordered, so keys only need stability across renders for the same node. */
 function inlinesSignature(inlines: readonly RichInline[]): string {
   return inlines.map((inline) => `${inline.kind}:${inline.text.length}`).join(",");
 }
 
-/** 块级内容签名：块不可重排，签名 + 出现序号即可作稳定 key。 */
+/** Block-level content signature: blocks are not reordered, so signature + occurrence index yields a stable key. */
 function inlinesSignatureOfBlock(block: RichBlock): string {
   if (block.kind === "list")
     return block.items
@@ -24,7 +24,7 @@ function inlinesSignatureOfBlock(block: RichBlock): string {
   return inlinesSignature(block.inlines);
 }
 
-/** 内容派生的稳定 key；同签名的重复节点补出现序号。 */
+/** Content-derived stable keys; duplicate signatures are disambiguated with an occurrence index. */
 function contentKeys(signatures: readonly string[]): readonly string[] {
   const counts = new Map<string, number>();
   return signatures.map((signature) => {
@@ -204,7 +204,7 @@ export function RichText({
   readonly text: RichTextAst;
   readonly tone?: Tone;
   readonly onOpenEntity?: (entity: Entity) => void;
-  /** 这个 entity 当前能不能点（缺省 = 能）。 */
+  /** Whether this entity can currently be opened (defaults to true). */
   readonly isEntityOpenable?: (entity: Entity) => boolean;
 }) {
   const blockKeys = contentKeys(

@@ -16,7 +16,7 @@ import {
 import { useWorkbench } from "./workbench-context.ts";
 import { workspacePosition } from "./workspace-position.ts";
 
-/** 带修饰键及中键的链接由浏览器处理，保留复制和新窗口的语义。 */
+/** Let the browser handle modified clicks and middle-clicks to preserve copy and new-window behavior. */
 export function opensHere(event: MouseEvent) {
   return !(
     event.defaultPrevented ||
@@ -28,7 +28,7 @@ export function opensHere(event: MouseEvent) {
   );
 }
 
-/** 所有入口在完整画面发布后才写地址。同一个 Space 的 Tab 只进 history.state，分享链接仍指向 Space。 */
+/** All entry points update the URL only after the full scene is published. Tabs in the same Space go into history.state so shared links still point to the Space. */
 export function useSceneNavigation() {
   const router = useRouter();
   return async (target: WindowSceneTarget) => {
@@ -43,7 +43,7 @@ export function useSceneNavigation() {
   };
 }
 
-/** 重选前台目标时沿用实时画面；若另一次切换正在准备，取消它。 */
+/** Keep the live view when reselecting the foreground target; cancel any other in-flight transition. */
 export function keepDisplayedScene(scene: WindowSceneHandoff, target: WindowSceneTarget) {
   const { phase, request } = scene.snapshot();
   const displayed = scene.displayed();

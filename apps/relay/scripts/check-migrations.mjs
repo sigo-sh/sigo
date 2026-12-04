@@ -1,6 +1,6 @@
-// 质量门：schema 改了却没提交对应迁移时失败。
-// 把已提交的 migrations/ 复制到临时目录，在副本上跑 drizzle-kit generate；
-// 副本里出现任何新文件或改动，说明 schema 与迁移漂移。
+// Quality gate: fail if schema changed without committing matching migrations.
+// Copies committed migrations/ to a temp directory and runs drizzle-kit generate on the copy;
+// any new or modified file in the copy means the schema and migrations have drifted.
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const app = fileURLToPath(new URL("..", import.meta.url));
 const committed = join(app, "migrations");
-// drizzle-kit 会给 out 加 "./" 前缀，只能用相对路径；放在被忽略的 node_modules/.cache 下。
+// drizzle-kit prepends "./" to out, so it must be a relative path under the gitignored node_modules/.cache.
 const cache = join(app, "node_modules", ".cache");
 mkdirSync(cache, { recursive: true });
 const scratch = mkdtempSync(join(cache, "sigo-migrations-"));

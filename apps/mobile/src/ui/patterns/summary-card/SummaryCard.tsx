@@ -1,7 +1,7 @@
-// Inbox 摘要卡（决策 0036）：每行一张卡，字段与桌面摘要卡（0035）一致——状态、标题、问题或最后摘要、
-// 耗时、worktree。iOS 按 IOSInbox 画板（圆角 20、内边距 14、等你处理时琥珀细环）；Android 按
-// AndroidInbox 画板（Material 3：圆角 16、内边距 16、同一细环）。请求文本带「?」前缀且最多三行。
-// 卡内动作（回复按键）放在正文跳转区之外的 footer：点按键不触发整卡导航。
+// Inbox summary card (decision 0036): one card per row, matching the desktop summary card fields (0035) -- status, title, question or last summary,
+// elapsed time, and worktree. iOS follows the IOSInbox board (radius 20, padding 14, amber thin ring when attention is needed); Android follows
+// the AndroidInbox board (Material 3: radius 16, padding 16, same thin ring). Request text has a "?" prefix and up to three lines.
+// In-card actions (reply keys) live in a footer outside the main pressable area so tapping a key does not trigger card navigation.
 import type { ReactNode } from "react";
 import {
   Pressable,
@@ -28,32 +28,32 @@ interface SummaryCardReplyKey {
 }
 
 export interface SummaryCardProps {
-  /** 行首方块（SpaceTile）。 */
+  /** Leading square tile (SpaceTile). */
   leading: ReactNode;
-  /** 标题元素（通常是 UnreadTitle），占满标题行剩余宽度。 */
+  /** Title element (typically UnreadTitle), filling remaining width in the title row. */
   title: ReactNode;
-  /** 状态点；iOS 放标题行，Android 放说明行。 */
+  /** Status dot; placed on the title row on iOS and the meta row on Android. */
   status: ReactNode;
-  /** 已过时长；空串不显示。等你处理时用注意色。 */
+  /** Elapsed duration; hidden when empty. Uses attention color when waiting on you. */
   time: string;
-  /** 问题（等你处理）或最后摘要；没有时传 null。 */
+  /** Question (when Needs you) or last summary; pass null when absent. */
   request: string | null;
-  /** 说明行前的标签（等你处理 / 出错的种类）。 */
+  /** Tag before the meta line (Needs you / error category). */
   tag?: ReactNode;
-  /** 说明行文字（worktree 目录、helper、进度、电脑）。 */
+  /** Meta line text (worktree directory, helper, progress, computer). */
   meta: string;
-  /** 等你处理：琥珀细环 + 请求加「?」并放宽到三行。 */
+  /** Needs you: amber thin ring + "?" prefix on request, expanded to 3 lines. */
   attention?: boolean;
-  /** 正文下方的回复按键，每键独立读屏；在跳转区之外。 */
+  /** Quick reply keys below the body, each independently accessible; outside the card pressable area. */
   replyKeys?: readonly SummaryCardReplyKey[];
   replyKeysTestID?: string;
-  /** 回复按键下的提示；在跳转区之外。 */
+  /** Footer hint below reply keys; outside the card pressable area. */
   footer?: ReactNode;
-  /** 侧栏卡共用内缩与圆角，切换选中态时不移动正文。 */
+  /** Sidebar card shares inset and corner radius so switching selection does not shift content. */
   variant?: "sidebar";
-  /** 右栏正在看的条目：accent 淡底。 */
+  /** Item currently shown in the detail pane: subtle accent tint background. */
   selected?: boolean;
-  /** 不可用（如电脑离线）：整卡淡化。 */
+  /** Unavailable (e.g., computer offline): dims the whole card. */
   dimmed?: boolean;
   disabled?: boolean;
   onPress: () => void;
@@ -62,7 +62,7 @@ export interface SummaryCardProps {
   accessibilityState?: AccessibilityState;
   accessibilityActions?: PressableProps["accessibilityActions"];
   onAccessibilityAction?: PressableProps["onAccessibilityAction"];
-  /** 落在此卡正文可点区；动作键用 `${testID}-key-…` 自行命名。 */
+  /** Attached to the card body pressable; action keys use `${testID}-key-...` naming. */
   testID?: string;
 }
 
@@ -205,7 +205,7 @@ export function SummaryCard({
   );
 }
 
-/** 时长字号按画板：iOS label / 600，Android label / 500；等你处理用注意色。 */
+/** Duration text style per board: iOS label / 600, Android label / 500; uses attention color when waiting on you. */
 function timeClass(platform: "ios" | "android", attention: boolean): string {
   const weight = platform === "ios" ? "font-semibold" : "font-medium";
   return attention
@@ -213,7 +213,7 @@ function timeClass(platform: "ios" | "android", attention: boolean): string {
     : `shrink-0 text-label text-fg-subtle`;
 }
 
-// 320pt 侧栏里的普通键可略窄于 44pt，利用相邻键的 8pt 间距补足。
+// Regular keys in a 320pt sidebar can be slightly narrower than 44pt, padded via the 8pt gap between adjacent keys.
 const KEY_HIT_SLOP = { left: 2, right: 2 };
 
 const styles = {

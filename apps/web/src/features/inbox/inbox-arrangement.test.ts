@@ -7,7 +7,7 @@ import {
 } from "@sigo/terminals/contract";
 import { describe, expect, test } from "vitest";
 
-// 侧栏排列：分组顺序、helper 挂父条目、⌘J 顺序。期望值按 Herdr 优先级规则手写。
+// Sidebar arrangement: section order, helpers nested under parent entries, and Cmd+J order. Expected values follow Herdr priority rules.
 
 const GROUP_OF: Record<string, InboxGroup> = {
   blocked: "attention",
@@ -73,7 +73,7 @@ describe("arrangeInbox", () => {
 
   test("子 Agent 按树排列；没有可见祖先时只有占窗格的 Agent 能单独成行", () => {
     const parent = sections[0]!.rows.find((row) => row.entry.reference.address === "t1")!;
-    // t9 的父是 t3，按树的深度优先顺序展示。
+    // t9's parent is t3, displayed in depth-first tree order.
     expect(addresses(parent.helpers)).toEqual(["t8", "t4", "t3", "t9"]);
     expect(sections[2]!.rows.find((row) => row.entry.reference.address === "t10")).toBeDefined();
   });

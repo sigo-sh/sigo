@@ -15,8 +15,8 @@ import { CookieJar, startService, type TestService } from "./service.ts";
 const WEB = "https://web.test";
 
 /**
- * 按浏览器的顺序走一遍 Web 登录：顶层跳到服务 → GitHub 授权 → 回调 → 交接页 → 回到 Web。
- * 返回 Web 地址片段里的结果：一次性 token，或登录失败。
+ * Walk through Web sign-in in browser order: top-level redirect to Service -> GitHub authorize -> callback -> handoff page -> back to Web.
+ * Returns the result from the Web URL fragment: a one-time token or a sign-in error.
  */
 async function signInWithGitHub(service: TestService, github: ReturnType<typeof fakeGitHub>) {
   const jar = new CookieJar();
@@ -30,7 +30,7 @@ async function signInWithGitHub(service: TestService, github: ReturnType<typeof 
   callback.searchParams.set("code", github.authorize());
   callback.searchParams.set("state", authorize.searchParams.get("state") ?? "");
 
-  // 在服务域内跟随重定向，直到落回 Web。
+  // Follow redirects within the Service origin until landing back on Web.
   let next = callback;
   for (let hop = 0; next.origin === service.origin.origin; hop++) {
     assert.ok(hop < 4, "服务域内重定向过多");
@@ -41,7 +41,7 @@ async function signInWithGitHub(service: TestService, github: ReturnType<typeof 
     jar.store(response);
     next = new URL(response.headers.get("location") ?? "", service.origin);
   }
-  // 交接后服务域不再保留 cookie 会话，Web 只持有 Bearer。
+  // After handoff, the Service origin keeps no cookie session; Web holds only the Bearer token.
   assert.equal(jar.header(), "");
   assert.equal(
     next.origin + next.pathname + next.search,
@@ -51,7 +51,7 @@ async function signInWithGitHub(service: TestService, github: ReturnType<typeof 
   return { handoff: fragment.get("handoff"), error: fragment.get("error") };
 }
 
-/** Web 用一次性 token 换 Bearer 会话 token（读 set-auth-token 响应头）。 */
+/** Web exchanges the one-time token for a Bearer session token (read from the set-auth-token response header). */
 function redeem(service: TestService, token: string) {
   return service.fetch("/api/auth/one-time-token/verify", {
     method: "POST",
@@ -66,7 +66,7 @@ function getSession(service: TestService, bearer: string) {
   });
 }
 
-// Seam 1：云服务 HTTP 入口。Miniflare 跑已构建的 Worker，D1 套用已提交迁移，不 mock 数据库。
+// Seam 1: cloud Service HTTP entrypoint. Miniflare runs the built Worker with D1 applying committed migrations, no database mocks.
 describe("accounts 服务入口", () => {
   let service: TestService | undefined;
   afterEach(async () => {
@@ -170,7 +170,7 @@ describe("accounts 服务入口", () => {
     assert.equal(payload.sub, account.accountId);
     assert.equal((payload.exp ?? 0) - (payload.iat ?? 0), 15 * 60);
     assert.equal("email" in payload, false);
-    // 夹具的固定公钥可直接验签，后续票不必先拉 JWKS。
+    // Fixture's static public key verifies directly, so later tests need not fetch JWKS first.
     await jwtVerify(token, await testSigningPublicKey(), options);
 
     const [header, , signature] = token.split(".");
@@ -221,8 +221,8 @@ describe("accounts 服务入口", () => {
     assert.notEqual(first?.bearer, second?.bearer);
   });
 
-  // ADR-0003 后果实测：drizzleAdapter 关闭 transaction 后，首次登录依次写 accounts → account_identities →
-  // account_sessions，任一步失败前面的行都会留下。用 SQLite 触发器让指定表的插入失败，再撤掉触发器重试。
+  // Consequence of ADR-0003: with transactions disabled in drizzleAdapter, first sign-in writes accounts -> account_identities ->
+  // account_sessions sequentially, leaving earlier rows behind if any step fails. Use a SQLite trigger to fail an insert, then drop it and retry.
   test.each([
     {
       table: "accounts",
@@ -231,21 +231,21 @@ describe("accounts 服务入口", () => {
       retry: { accounts: 1, account_identities: 1, account_sessions: 1 },
     },
     {
-      // 写身份失败会先留下没有登录身份的孤儿账号；回调失败后服务删掉本次新建的孤儿账号，重试正常新建。
+      // Failing on identity insert initially leaves an orphan account with no login identity; the callback cleanup deletes the newly created orphan so retry succeeds.
       table: "account_identities",
       emailVerified: true,
       left: { accounts: 0, account_identities: 0, account_sessions: 0 },
       retry: { accounts: 1, account_identities: 1, account_sessions: 1 },
     },
     {
-      // 同上，GitHub 邮箱未验证时 better-auth 不自动关联已有账号；若孤儿账号留下，email 唯一约束会让重试永远失败。
+      // Same as above when GitHub email is unverified: better-auth does not auto-link to an existing account, so a leftover orphan would fail retries via the unique email constraint.
       table: "account_identities",
       emailVerified: false,
       left: { accounts: 0, account_identities: 0, account_sessions: 0 },
       retry: { accounts: 1, account_identities: 1, account_sessions: 1 },
     },
     {
-      // 账号与身份完整、只缺会话；重试走已有账号路径，正常登录。
+      // Account and identity exist, only the session is missing; retry takes the existing-account path and signs in normally.
       table: "account_sessions",
       emailVerified: true,
       left: { accounts: 1, account_identities: 1, account_sessions: 0 },
@@ -269,7 +269,7 @@ describe("accounts 服务入口", () => {
       await d1.exec(
         `CREATE TRIGGER fail_insert BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT, 'injected'); END;`,
       );
-      // 失败统一落回 Web 的错误片段，不停在服务域的 500 页。
+      // Failures always land on Web's error fragment rather than staying on a Service 500 page.
       assert.deepEqual(await signInWithGitHub(service, github), {
         handoff: null,
         error: "sign_in_failed",

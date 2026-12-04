@@ -1,4 +1,4 @@
-/** 连上的 core 与预期身份不一致：调用方应结束当前订阅，等目录给出新 core 后重新开始（SIGO-195 review C5）。 */
+/** Connected core identity does not match expected: caller should end the current subscription and restart once the directory provides a new core (SIGO-195 review C5). */
 export class CoreIdentityChangedError extends Error {
   override name: string = "CoreIdentityChangedError";
   readonly stage: CoreSessionErrorStage = "identity";
@@ -13,12 +13,12 @@ export class CoreIdentityChangedError extends Error {
   }
 }
 
-/** 终端不存在、已结束或暂时不能输入（Kept 终端等待替代 shell）时，输入调用以它失败。 */
+/** Input calls fail with this when the terminal does not exist, has finished, or temporarily cannot accept input (Kept terminal awaiting a replacement shell). */
 export class CoreInputUnavailable extends Error {
   override name: string = "CoreInputUnavailable";
 }
 
-/** core 明确返回的 JSON-RPC 业务错误（如 `not_found`、`conflict`、`unavailable`）。 */
+/** JSON-RPC business error explicitly returned by core (e.g. `not_found`, `conflict`, `unavailable`). */
 export class CoreRpcError extends Error {
   override name: string = "CoreRpcError";
   readonly kind: unknown;
@@ -40,7 +40,7 @@ export class CoreRpcError extends Error {
   }
 }
 
-/** 会话错误发生的阶段：便于区分建连、握手、单次 RPC、心跳探测、连接流关闭与身份变化。 */
+/** Stage where the session error occurred: distinguishes connect, handshake, single RPC, heartbeat probe, stream close, and identity change. */
 export type CoreSessionErrorStage =
   | "connect"
   | "handshake"
@@ -49,7 +49,7 @@ export type CoreSessionErrorStage =
   | "stream"
   | "identity";
 
-/** 稳定的会话错误码。 */
+/** Stable session error code. */
 export type CoreSessionErrorCode =
   | "connect_failed"
   | "handshake_failed"
@@ -69,15 +69,15 @@ export interface CoreSessionErrorOptions {
 }
 
 /**
- * 长期 framed RPC 会话的类型化错误。
- * 调用方可按 `stage` 与 `code` 区分单次 RPC 超时（会话仍活）与连接关闭/建连失败（需要重连）。
+ * Typed error for long-lived framed RPC sessions.
+ * Callers can inspect `stage` and `code` to tell a single RPC timeout (session still alive) from a closed or failed connection (needs reconnect).
  */
 export class CoreSessionError extends Error {
   override name: string = "CoreSessionError";
   readonly stage: CoreSessionErrorStage;
   readonly code: CoreSessionErrorCode;
   readonly method: string | undefined;
-  /** 写操作发出后因连接关闭等原因丢失回执时为 true，调用方不得自动重放。 */
+  /** True when a write was sent and its acknowledgement was lost due to connection close etc.; callers must not auto-replay. */
   readonly outcomeUnknown: boolean;
   readonly durationMs: number | undefined;
 
@@ -101,25 +101,25 @@ export class CoreSessionError extends Error {
   }
 }
 
-/** 是否为单次 RPC 超时（不等同于整个 core 会话失联）。 */
+/** Whether this is a single RPC timeout (not equivalent to losing the entire core session). */
 export function isCoreRpcTimeout(error: unknown): error is CoreSessionError {
   return error instanceof CoreSessionError && error.stage === "rpc" && error.code === "timeout";
 }
 
-/** 写操作已发出但回执丢失（超时、连接关闭或发送后取消）：调用方严禁自动重放。 */
+/** A write was sent but its acknowledgement was lost (timeout, connection close, or abort after send): callers must never auto-replay. */
 export function isWriteOutcomeUnknown(error: unknown): error is CoreSessionError {
   return error instanceof CoreSessionError && error.outcomeUnknown;
 }
 
-/** core 回的东西不合协议（帧不完整、回复缺字段、握手不认识）：对调用方而言这台 core 此刻不可用。 */
+/** Core response violated the protocol (incomplete frame, missing reply fields, unrecognized handshake): this core is unusable for the caller right now. */
 export class CoreProtocolError extends Error {
   override name = "CoreProtocolError";
 }
 
 /**
- * 这个异常是不是「core 此刻不可用」：协议错误、core 拒绝、会话错误（建连、握手、超时、关闭）、身份变了、
- * 终端不能输入、连接层系统错误（ECONNREFUSED、ENOENT、EPIPE…）、中止或超时。
- * 其余（TypeError 等）是调用方自己的缺陷，应继续抛出。
+ * Whether this exception indicates "core is currently unavailable": protocol error, core rejection, session error (connect, handshake, timeout, closed),
+ * identity changed, terminal input unavailable, connection-layer system error (ECONNREFUSED, ENOENT, EPIPE...), abort, or timeout.
+ * Everything else (TypeError, etc.) is a caller bug and should be rethrown.
  */
 export function isCoreFailure(error: unknown): boolean {
   if (

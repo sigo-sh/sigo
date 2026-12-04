@@ -6,13 +6,15 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 
 import { WorkbenchAssets } from "../src/workbench-assets.ts";
 
-// 桌面工作台协议的静态托管（ADR-0011、SIGO-118 B3）：只返回产物目录内的普通文件，页面路径回退 SPA 壳，
-// 穿越、编码分隔符、NUL、指到目录外的符号链接一律读不到；每个响应都带安全头。期望值来自测试自己写的临时文件。
+// Static serving for the desktop workbench protocol (ADR-0011, SIGO-118 B3): returns only regular
+// files inside the build output directory, falls back to the SPA shell for page paths, and blocks
+// traversal, encoded separators, NULs, and symlinks pointing outside; every response carries security
+// headers. Expected values come from temporary files created by the test itself.
 
 const SHELL = "<!doctype html><title>Sigo</title>";
 const SCRIPT = "console.log('asset')";
 const SECRET = "outside the build output";
-// 页面与静态文件（含 worker 脚本）放行回环 WebSocket：Companion 不由桌面托管时数据通道 worker 直连它（SIGO-289）。
+// Pages and static files (including worker scripts) allow loopback WebSocket: data channel workers connect directly when Companion is not managed by Desktop (SIGO-289).
 const CSP =
   "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; frame-ancestors 'none'; frame-src 'none'; form-action 'self'; connect-src 'self' ws://127.0.0.1:*;";
 
@@ -38,7 +40,7 @@ afterAll(() => {
 function expectSecurityHeaders(response: Response) {
   expect(response.headers.get("content-security-policy")).toBe(CSP);
   expect(response.headers.get("x-content-type-options")).toBe("nosniff");
-  // 跨源隔离（ADR-0028）：屏幕 SharedArrayBuffer 要求页面 crossOriginIsolated。
+  // Cross-origin isolation (ADR-0028): screen SharedArrayBuffer requires the page to be crossOriginIsolated.
   expect(response.headers.get("cross-origin-opener-policy")).toBe("same-origin");
   expect(response.headers.get("cross-origin-embedder-policy")).toBe("require-corp");
 }
@@ -102,7 +104,7 @@ describe("WorkbenchAssets", () => {
     expect(await response.text()).toBe(
       '<meta name="sigo-local-environment" content="0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d"><!doctype html><title>Sigo</title>',
     );
-    // 静态文件原样返回。
+    // Static files are returned verbatim.
     expect(await (await marked.serve("/assets/app.js")).text()).toBe(SCRIPT);
   });
 

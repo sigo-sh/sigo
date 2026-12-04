@@ -5,10 +5,11 @@ import { Platform } from "react-native";
 
 import { LiveActivityNative } from "../modules/live-activity/index.ts";
 
-// 实时活动的账号层安装号与展示密钥（SIGO-82）。推送凭据（SIGO-83）在支持实时活动的 iPhone 上
-// 也用这个安装号，所以单独成模块，免得推送凭据和实时活动同步互相引用。
+// Account-level installation ID and display key for Live Activities (SIGO-82). Push credentials (SIGO-83)
+// on iPhones that support Live Activities share this installation ID, so it lives in its own module to
+// avoid circular imports between push credentials and Live Activity sync.
 
-/** 安装号与展示密钥只在 App 里读写；App Group 文件是给 Widget 的那份。 */
+/** Installation ID and display key are read/written only in the app; the App Group file is the copy for the Widget. */
 const storage = { keychainAccessible: AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 const INSTALLATION_SLOT = "sigo.live-activity.installation";
 const KEY_SLOT = "sigo.live-activity.display-key";
@@ -21,8 +22,9 @@ export function native(): typeof LiveActivityNative | undefined {
 let preparing: Promise<LiveActivityKey | undefined> | undefined;
 
 /**
- * 这台手机的实时活动登记：不支持实时活动（Android、iOS 17.2 以下、用户关掉了）时为 undefined。
- * 第一次调用时生成安装号和展示密钥；每次都把密钥重写进 App Group 文件（重装或文件丢失后补回）。
+ * Live Activity registration for this phone: undefined when unsupported (Android, below iOS 17.2, or disabled by user).
+ * Generates the installation ID and display key on first call; rewrites the key to the App Group file every time
+ * (to restore it after reinstall or file loss).
  */
 export function liveActivityKey(): Promise<LiveActivityKey | undefined> {
   preparing ??= (async () => {

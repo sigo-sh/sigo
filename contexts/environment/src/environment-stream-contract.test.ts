@@ -79,7 +79,7 @@ describe("统一环境投影流契约", () => {
     expect(current?.revision).toBe(1);
     expect(current?.directory.cores[0]?.terminals).toHaveLength(1);
 
-    // 增量新增 + 更新已结束退出码。
+    // Delta upsert + update finished exit code.
     const delta2 = environmentStreamEventSchema.parse({
       kind: "delta",
       revision: 2,
@@ -109,7 +109,7 @@ describe("统一环境投影流契约", () => {
       }),
     );
 
-    // 增量删除 t1。
+    // Delta remove t1.
     const delta3 = environmentStreamEventSchema.parse({
       kind: "delta",
       revision: 3,
@@ -122,7 +122,7 @@ describe("统一环境投影流契约", () => {
     current = r3.state;
     expect(current?.directory.cores[0]?.terminals.map((t) => t.address)).toEqual(["t2"]);
 
-    // status 更新新鲜度为 syncing 时保留既有终端目录。
+    // Status freshness update to syncing preserves existing terminal directory.
     const status4 = environmentStreamEventSchema.parse({
       kind: "status",
       revision: 4,
@@ -141,7 +141,7 @@ describe("统一环境投影流契约", () => {
     expect(current?.directory.freshness).toBe("syncing");
     expect(current?.directory.cores[0]?.terminals).toHaveLength(1);
 
-    // 跳号 delta（revision 6 != 4 + 1）触发 resyncRequired。
+    // Revision gap delta (revision 6 != 4 + 1) triggers resyncRequired.
     const gap = environmentStreamEventSchema.parse({
       kind: "delta",
       revision: 6,
@@ -153,7 +153,7 @@ describe("统一环境投影流契约", () => {
     expect(rGap.resyncRequired).toBe(true);
     expect(rGap.state).toBe(current);
 
-    // 新代次快照直接替换并重置版本。
+    // Newer generation snapshot replaces state and resets revision.
     const snapGen2 = makeSnapshot(10, 2, [{ address: "t9", name: "fresh", state: "live" }]);
     const rGen2 = applyEnvironmentStreamEvent(current, snapGen2);
     expect(rGen2.resyncRequired).toBe(false);
@@ -161,7 +161,7 @@ describe("统一环境投影流契约", () => {
     expect(current?.generation).toBe(2);
     expect(current?.directory.cores[0]?.terminals.map((t) => t.address)).toEqual(["t9"]);
 
-    // 旧代次快照被安全丢弃。
+    // Stale generation snapshot is safely discarded.
     const staleSnap = makeSnapshot(99, 1, [{ address: "old", state: "live" }]);
     const rStale = applyEnvironmentStreamEvent(current, staleSnap);
     expect(rStale.resyncRequired).toBe(false);
@@ -272,7 +272,7 @@ describe("统一环境投影流契约", () => {
     });
     let state = applyEnvironmentStreamEvent(undefined, initial).state;
 
-    // 仅机器 A 失配/失联：本机和机器 B 保持 fresh/connected。
+    // Only machine A mismatches/disconnects: local core and machine B stay fresh/connected.
     const statusUpdate = environmentStreamEventSchema.parse({
       kind: "status",
       revision: 2,
@@ -322,7 +322,7 @@ describe("统一环境投影流契约", () => {
     expect(betaCore?.freshness).toBe("fresh");
     expect(betaCore?.machine?.state).toBe("connected");
 
-    // 仅机器 A 的 delta 带 freshness: "stale" 不会污染本机 core 的 freshness。
+    // Machine A delta with freshness: "stale" does not pollute local core freshness.
     const machineDelta = environmentStreamEventSchema.parse({
       kind: "delta",
       revision: 3,

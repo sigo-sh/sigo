@@ -1,9 +1,9 @@
 /**
- * mode = platform × scheme。六档并排，同名 token 在不同 mode 取不同值。
+ * mode = platform x scheme. Six modes side by side; the same token name resolves to different values per mode.
  *
- * 画板本来就分三族：Desk / Web（Linear 式）、iOS（iOS 27）、Android（Material 3）。
- * web 档同时服务 desktop（Electron 渲染 web）；mobile 生成器给 ios 和 android 各出一份调色板，
- * `ThemeProvider` 按 `Platform.OS` 选用。组件不再判断平台，平台差异只写在 mode 值里。
+ * The design boards split into three families: Desk / Web (Linear-style), iOS (iOS 27), and Android (Material 3).
+ * The web mode also serves desktop (Electron renders web); the mobile generator emits one palette each for ios and android,
+ * and `ThemeProvider` picks based on `Platform.OS`. Components do not branch on platform; platform differences live solely in mode values.
  */
 export const PLATFORMS = ["web", "ios", "android"] as const;
 export type Platform = (typeof PLATFORMS)[number];
@@ -34,8 +34,8 @@ export function platformOf(mode: Mode): Platform {
 }
 
 /**
- * 该 mode 下这个壳没有这个槽。必须写理由，不能靠漏写 key 表达。
- * web 生成 CSS 时跳过；mobile 生成调色板时跳过。
+ * This shell does not have this slot in this mode. Must include a reason instead of omitting the key.
+ * Skipped when web generates CSS; skipped when mobile generates palettes.
  */
 export interface Absent {
   readonly absent: string;
@@ -47,14 +47,14 @@ export function absent(reason: string): Absent {
 
 export type TokenValue = string | Absent;
 
-/** 六档必须齐全：少写任何一个 mode，tsc 报错。 */
+/** All six modes must be present: omitting any mode fails tsc. */
 export type ModeValues = Readonly<Record<Mode, TokenValue>>;
 
 export function isAbsent(value: TokenValue): value is Absent {
   return typeof value === "object" && "absent" in value;
 }
 
-/** 某档的字面量；absent 返回 undefined（该壳不产出这个槽）。 */
+/** Literal value for a mode; absent returns undefined (the shell does not emit this slot). */
 export function resolveTokenValue(value: TokenValue): string | undefined {
   return isAbsent(value) ? undefined : value;
 }

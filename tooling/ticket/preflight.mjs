@@ -6,7 +6,7 @@ const hash = (data) => `sha256:${createHash("sha256").update(data).digest("hex")
 
 export const isBoardName = (name) => /^[A-Za-z][A-Za-z0-9_-]*$/.test(name);
 
-// Matches both English ("Source hash: `sha256:...`") and legacy Chinese ("源码哈希：`sha256:...`").
+// Matches both English ("Source hash: `sha256:...`") and its legacy Chinese equivalent.
 const SOURCE_HASH_RE = /(?:Source hash|源码哈希)[：:]\s*`(sha256:[0-9a-f]{16})`/i;
 
 /**

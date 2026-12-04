@@ -1,9 +1,9 @@
-//! 把屏幕镜像换成 GPU 实例：每格一个格子实例（底色 + 下划线/删除线），末尾 4 个光标实例；字形另成一组
-//! 字形实例（[`crate::glyphs`]，SIGO-184），可以越出自己的格子（斜体、连字、宽字形）。绘制顺序是格子、字形、光标。
+//! Turns the screen mirror into GPU instances: one cell instance per cell (background + underline/strikethrough), with 4 cursor instances at the end; glyphs form a separate group of
+//! glyph instances ([`crate::glyphs`], SIGO-184) that can extend beyond their own cell (italics, ligatures, wide glyphs). Draw order is cells, glyphs, then cursor.
 //!
-//! 只重建脏行，返回变了的格子实例区间，GPU 侧只上传这些区间；字形实例有变化时整组上传。几何、光标形状与现有 CanvasRenderer 一致：
-//! 实心块 / 竖线（宽 max(2, ⌊格宽×0.15⌋)）/ 下划线（高 max(2, ⌊格高×0.15⌋)），失焦时 1px 空心框；
-//! 下划线是基线下 2px 处 1px 的线，删除线在格高一半处。坐标一律是设备像素。
+//! Only dirty rows are rebuilt, returning changed cell instance ranges so the GPU uploads only those ranges; glyph instances are uploaded as a whole group when changed. Geometry and cursor shapes match CanvasRenderer:
+//! solid block / bar (width max(2, floor(cell_width * 0.15))) / underline (height max(2, floor(cell_height * 0.15))), and a 1px hollow box when unfocused;
+//! underline is a 1px line 2px below the baseline, and strikethrough is at half the cell height. All coordinates are in device pixels.
 
 use std::ops::Range;
 
@@ -16,21 +16,21 @@ use crate::glyphs::{self, GlyphInstance, GlyphScratch};
 use crate::grid::{Cell, Grid, UnderlineStyle, attrs};
 use crate::overlay::Overlay;
 
-/// 格子实例标志位（着色器里同名常量）。
+/// Cell instance flags (matching constants of the same name in the shader).
 pub mod flags {
     pub const SOLID: u32 = 2;
     pub const UNDERLINE: u32 = 4;
     pub const STRIKE: u32 = 8;
-    /// 不随亚行滚动平移（滚动条，SIGO-192）。
+    /// Do not translate with sub-row scrolling (scrollbar, SIGO-192).
     pub const PINNED: u32 = 16;
-    /// 下划线样式（bit 8–10，与 UNDERLINE 一起置；单线不另置）。
+    /// Underline style (bits 8-10, set together with UNDERLINE; single underline sets no extra bits).
     pub const UNDERLINE_DOUBLE: u32 = 2 << 8;
     pub const UNDERLINE_CURLY: u32 = 3 << 8;
     pub const UNDERLINE_DOTTED: u32 = 4 << 8;
     pub const UNDERLINE_DASHED: u32 = 5 << 8;
 }
 
-/// 一个格子实例：矩形（设备像素 x, y, w, h）、线色（下划线/删除线，含覆盖度乘数）、底色、标志。
+/// A single cell instance: rect (device pixels x, y, w, h), line color (underline/strikethrough, including coverage multiplier), background color, and flags.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct Instance {
@@ -41,15 +41,15 @@ pub struct Instance {
     pub pad: u32,
 }
 
-/// 每帧光标占的实例数（空心框四条边）。
+/// Number of instances reserved for the cursor per frame (four edges of a hollow box).
 pub const CURSOR_INSTANCES: usize = 4;
 
-/// 打包成 r | g<<8 | b<<16 | a<<24（着色器用 unpack4x8unorm 拆）。
+/// Pack into r | g<<8 | b<<16 | a<<24 (unpacked with unpack4x8unorm in the shader).
 pub fn pack(rgb: Rgb, alpha: u8) -> u32 {
     u32::from(rgb.0) | u32::from(rgb.1) << 8 | u32::from(rgb.2) << 16 | u32::from(alpha) << 24
 }
 
-/// 格子度量（CSS 像素，与 CanvasRenderer.getMetrics 同义）与设备像素比。
+/// Cell metrics (CSS pixels, equivalent to CanvasRenderer.getMetrics) and device pixel ratio.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Metrics {
     pub cell_width: f32,
@@ -74,13 +74,13 @@ impl Metrics {
         (self.cell_width * self.dpr, self.cell_height * self.dpr)
     }
 
-    /// 一格槽位的设备像素（向上取整）。
+    /// Size of one cell slot in device pixels (rounded up).
     pub fn slot(&self) -> (u16, u16) {
         let (width, height) = self.device_cell();
         (width.ceil() as u16, height.ceil() as u16)
     }
 
-    /// 下划线所在的带（格内设备像素纵坐标，[起, 止)）：基线下 2px、线宽 1px 居中。
+    /// Underline band (cell-local device pixel Y coordinates, [start, end)): centered 1px line 2px below the baseline.
     pub fn underline(&self) -> (f32, f32) {
         (
             (self.baseline + 1.5) * self.dpr,
@@ -88,7 +88,7 @@ impl Metrics {
         )
     }
 
-    /// 第 `index` 条格线的设备像素位置（四舍五入）：相邻格共用同一条线，几何字形首尾相接、不留缝。
+    /// Device pixel position of grid line `index` (rounded): adjacent cells share the same line so geometric glyphs join seamlessly without gaps.
     pub fn column_edge(&self, index: usize) -> i32 {
         (index as f32 * self.cell_width * self.dpr).round() as i32
     }
@@ -97,14 +97,14 @@ impl Metrics {
         (index as f32 * self.cell_height * self.dpr).round() as i32
     }
 
-    /// 删除线所在的带：格高一半处、线宽 1px 居中。
+    /// Strikethrough band: centered 1px line at half the cell height.
     pub fn strike(&self) -> (f32, f32) {
         let middle = self.cell_height / 2.0;
         ((middle - 0.5) * self.dpr, (middle + 0.5) * self.dpr)
     }
 }
 
-/// 外观设置里的光标形状（失焦一律画空心框）。
+/// Cursor shape from appearance settings (always drawn as a hollow box when unfocused).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CursorStyle {
     Block,
@@ -127,92 +127,92 @@ impl Default for CursorLook {
     }
 }
 
-/// 一次 [`Scene::update`] 的结果。
+/// Result of a [`Scene::update`] call.
 #[derive(Debug, Default, PartialEq)]
 pub struct Update {
-    /// 实例数变了（网格尺寸变化），GPU 侧要重建实例缓冲并整体上传。
+    /// Instance count changed (grid resized); the GPU must recreate the instance buffer and upload it in full.
     pub resized: bool,
-    /// 变了的实例区间（已合并相邻区间）。
+    /// Changed instance ranges (adjacent ranges merged).
     pub ranges: Vec<Range<usize>>,
-    /// 屏幕字形实例有变化（数量或内容变了），GPU 侧按 [`Self::glyph_ranges`] 增量上传。
+    /// Screen glyph instances changed (count or content); the GPU uploads incrementally per [`Self::glyph_ranges`].
     pub glyphs: bool,
-    /// 屏幕字形实例中需要写入 GPU 的区间（已合并相邻区间）。
+    /// Ranges of screen glyph instances to write to the GPU (adjacent ranges merged).
     pub glyph_ranges: Vec<Range<usize>>,
-    /// 交互图层字形（预编辑 / 预测回显）有变化，需要重新上传。
+    /// Overlay glyph instances (preedit / predictive echo) changed and need re-uploading.
     pub overlay_glyphs: bool,
 }
 
-/// 场景构建要的全部输入。
+/// All inputs required to build the scene.
 pub struct Inputs<'a> {
     pub theme: &'a Theme,
     pub metrics: Metrics,
     pub cursor: CursorLook,
     pub atlas: &'a mut Atlas,
     pub fonts: &'a mut FontStack,
-    /// 字体栈里没有的字素簇交给它（wasm：浏览器字体栈）。
+    /// Fallback for grapheme clusters missing from the font stack (wasm: browser font stack).
     pub rasterizer: &'a mut dyn Rasterizer,
-    /// 交互图层（选区、链接、滚动条、闪烁、预编辑、回看历史；SIGO-185）。
+    /// Interactive overlay (selection, links, scrollbar, blink, preedit, scrollback history; SIGO-185).
     pub overlay: &'a Overlay,
 }
 
 #[derive(Default)]
 pub struct Scene {
     instances: Vec<Instance>,
-    /// 每行的字形实例；`glyphs` 是按行拼起来的整组。
+    /// Per-row glyph instances; `glyphs` is the flattened list concatenated by row.
     row_glyphs: Vec<Vec<GlyphInstance>>,
-    /// 每行字形在 `glyphs` 里的起始偏移与长度，用于增量覆盖与局部上传。
+    /// Start offset and length of each row's glyphs within `glyphs`, for incremental patching and partial uploads.
     row_glyph_offsets: Vec<usize>,
     row_glyph_lens: Vec<usize>,
     glyphs: Vec<GlyphInstance>,
-    /// 图层之上的字形（预编辑串）：内容变化时才重传，画在图层实例之后。
+    /// Glyphs above the overlay (preedit string): re-uploaded only on content change, drawn after overlay instances.
     overlay_glyphs: Vec<GlyphInstance>,
     next_overlay_glyphs: Vec<GlyphInstance>,
     cols: u16,
     rows: u16,
-    /// 交互图层占的实例槽（排在光标之后；按需倍增，见 [`Overlay::layer_len`]）。
+    /// Instance slots reserved for the interactive overlay (after cursor; doubled on demand, see [`Overlay::layer_len`]).
     layer: usize,
-    /// 亚行滚动时视口之上那一行的字形（SIGO-192）；格子实例在 [`Self::above_range`]。
+    /// Glyphs for the row just above the viewport during sub-row scrolling (SIGO-192); cell instances are in [`Self::above_range`].
     above_glyphs: Vec<GlyphInstance>,
-    /// 视口之上那一行当前是否处于非空激活状态（非亚行滚动时跳过每帧清零与上传）。
+    /// Whether the row above the viewport is currently non-empty and active (skip per-frame clearing and upload when not sub-row scrolling).
     above_active: bool,
-    /// 预计算的每列设备像素边界，避免每格重复浮点乘法与取整。
+    /// Precomputed device pixel boundaries per column to avoid repeated float multiplication and rounding per cell.
     col_edges: Vec<f32>,
     col_edges_metrics: Option<Metrics>,
-    /// 光标 + 交互图层实例暂存区，用于检测是否变化。
+    /// Scratch buffer for cursor + overlay instances used to detect changes.
     cursor_layer_scratch: Vec<Instance>,
-    /// 本帧重建过的行号（复用缓冲）。
+    /// Row indices rebuilt in the current frame (reused buffer).
     dirty_rows: Vec<usize>,
-    /// 复用的字形构建临时工作区。
+    /// Reused scratch workspace for building glyphs.
     glyph_scratch: GlyphScratch,
 }
 
 impl Scene {
-    /// 格子实例与末尾的光标实例。
+    /// Cell instances with cursor instances at the end.
     pub fn instances(&self) -> &[Instance] {
         &self.instances
     }
 
-    /// 字形实例（画在格子之后、光标之前）。
+    /// Glyph instances (drawn after cells and before the cursor).
     pub fn glyphs(&self) -> &[GlyphInstance] {
         &self.glyphs
     }
 
-    /// 格子实例的个数：之后是光标与图层实例（画在字形之上）。
+    /// Number of cell instances; followed by cursor and overlay instances (drawn on top of glyphs).
     pub fn cell_count(&self) -> usize {
         usize::from(self.cols) * usize::from(self.rows)
     }
 
-    /// 视口之上那一行的格子实例（SIGO-192，亚行滚动时露出一部分）：排在图层之后，与格子一起画在字形之前。
+    /// Cell instances for the row above the viewport (SIGO-192, partially exposed during sub-row scrolling): placed after the overlay and drawn with cells before glyphs.
     pub fn above_range(&self) -> Range<usize> {
         self.instances.len() - usize::from(self.cols)..self.instances.len()
     }
 
-    /// 视口之上那一行当前是否需要绘制（非亚行滚动时可跳过空 draw call）。
+    /// Whether the row above the viewport currently needs drawing (skips an empty draw call when not sub-row scrolling).
     pub fn above_active(&self) -> bool {
         self.above_active
     }
 
-    /// 图层之上的字形实例（预编辑串，SIGO-185），变化时重传。
+    /// Glyph instances above the overlay (preedit string, SIGO-185), re-uploaded on change.
     pub fn overlay_glyphs(&self) -> &[GlyphInstance] {
         &self.overlay_glyphs
     }
@@ -241,7 +241,7 @@ impl Scene {
         self.next_overlay_glyphs.clear();
         let overlay = inputs.overlay;
         let theme = inputs.theme;
-        // 预测回显（SIGO-191）在下、预编辑在上。
+        // Predictive echo (SIGO-191) below, preedit on top.
         for cell in overlay.prediction(grid) {
             let paint = Paint {
                 background: theme.background,
@@ -264,7 +264,7 @@ impl Scene {
                 text: color,
                 coverage: 255,
             };
-            // 图集满了就只画底和下划线（下一帧场景会回收图集重建）。
+            // If the atlas is full, draw only background and underline (the next frame will recycle the atlas and rebuild).
             let _ = glyphs::place_cell(
                 grid,
                 cell.text,
@@ -282,7 +282,7 @@ impl Scene {
         true
     }
 
-    /// 按网格的脏行重建实例，清掉网格的脏标记。
+    /// Rebuild instances for dirty rows of the grid and clear the grid's dirty flags.
     pub fn update(&mut self, grid: &mut Grid, inputs: &mut Inputs<'_>) -> Update {
         let mut update = Update::default();
         let layer = inputs.overlay.layer_len();
@@ -313,8 +313,8 @@ impl Scene {
         let mut full_glyph_rebuild = update.resized;
         self.dirty_rows.clear();
         if self.rebuild_rows(grid, inputs, &mut update.ranges).is_err() {
-            // 图集到了上限：回收（清空），按当前屏幕整屏重建一次，只留下还在用的字形；
-            // 一屏的字形都放不下时（极端情况）放不下的就不画。
+            // Atlas reached capacity: recycle (clear) and rebuild the current screen once, keeping only active glyphs;
+            // in the extreme case where even one screen of glyphs does not fit, omit the ones that do not fit.
             inputs.atlas.reset();
             grid.invalidate();
             update.ranges.clear();
@@ -326,7 +326,7 @@ impl Scene {
         let mut above_changed = false;
         let mut above_len_changed = false;
         if rebuilt {
-            // 格子有重建（含整屏失效）时顶上那一行跟着重建：它只在历史变了时变，历史变了会整屏失效。
+            // Rebuild the top row whenever cells are rebuilt (including full invalidation): it only changes when history changes, which invalidates the full screen.
             let prev_above_len = self.above_glyphs.len();
             let prev_above_active = self.above_active;
             let _ = self.build_above(grid, inputs);
@@ -463,7 +463,7 @@ impl Scene {
         failed
     }
 
-    /// 亚行滚动时视口之上那一行（SIGO-192）：按第 0 行排好再整体上移一行，不套选区色。没有时仅从激活态退出时清空。
+    /// Row above the viewport during sub-row scrolling (SIGO-192): lay out as row 0 then shift up by one row without selection restyling. When absent, clear only when transitioning out of active state.
     fn build_above(&mut self, grid: &Grid, inputs: &mut Inputs<'_>) -> Result<(), AtlasFull> {
         let start = self.above_range().start;
         let cols = usize::from(self.cols);
@@ -501,7 +501,7 @@ impl Scene {
         self.fill_row(row.unwrap_or(&[]), y, Some(y), inputs, start);
     }
 
-    /// 把一行格子写成第 `y` 行位置上的实例；`restyle` 给出视口行号时套选区 / 匹配色。
+    /// Write a row of cells as instances at row `y`; apply selection/match restyling when `restyle` provides a viewport row index.
     fn fill_row(
         &mut self,
         row: &[Cell],
@@ -542,7 +542,7 @@ impl Scene {
                     instance_flags |= flags::STRIKE;
                 }
             }
-            // 格子按预计算取整格线铺：相邻格不重叠、不留缝。
+            // Lay out cells along precomputed rounded grid lines: adjacent cells neither overlap nor leave gaps.
             let left = self.col_edges[col];
             let right = self.col_edges[col + usize::from(cell.width)];
             *slot = Instance {
@@ -557,7 +557,7 @@ impl Scene {
 
     fn build_cursor(grid: &Grid, inputs: &Inputs<'_>, slots: &mut [Instance]) {
         let visible = grid.cursor().visible;
-        // 有预测回显时光标画在最后一个预测字之后（SIGO-191）。
+        // Draw the cursor after the last predicted character when predictive echo is active (SIGO-191).
         let (cursor_x, cursor_y) = inputs.overlay.cursor_position(grid);
         slots.fill(Instance::default());
         if !visible
@@ -575,7 +575,7 @@ impl Scene {
         } = inputs.metrics;
         let x = f32::from(cursor_x) * cell_width;
         let y = f32::from(cursor_y) * cell_height;
-        // CSS 像素的矩形；栈数组零分配，放进实例时乘 DPR。
+        // Rectangles in CSS pixels; zero-allocation stack array, multiplied by DPR when writing instances.
         let (rects, count): ([[f32; 4]; CURSOR_INSTANCES], usize) = if inputs.cursor.focused {
             let rect = match inputs.cursor.style {
                 CursorStyle::Block => [x, y, cell_width, cell_height],

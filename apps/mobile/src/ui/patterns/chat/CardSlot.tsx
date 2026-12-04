@@ -1,12 +1,12 @@
-// 卡片插槽：界面不认识任何业务卡片，壳按 kind（`terminal/…`、`bot/…`）注册渲染器。
-// 没注册的 kind 画壳给的兜底（缺省不画），不猜载荷。
+// Card slot: the UI knows no domain cards; the shell registers renderers by kind (`terminal/...`, `bot/...`).
+// Unregistered kinds render the shell-provided fallback (nothing by default) without guessing the payload.
 import { createContext, use, type ReactNode } from "react";
 
 export type ChatCardRenderer = (payload: unknown) => ReactNode;
 
 export interface ChatCardRegistry {
   readonly renderers: Readonly<Record<string, ChatCardRenderer>>;
-  /** 没注册的 kind 怎么画（缺省 = 不画）。 */
+  /** How to render an unregistered kind (default = render nothing). */
   readonly fallback?: (kind: string) => ReactNode;
 }
 

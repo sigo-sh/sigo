@@ -40,13 +40,13 @@ describe("payload", () => {
       const contentA = await readFile(fileA, "utf8");
       const contentB = await readFile(fileB, "utf8");
       expect(contentA).toBe(contentB);
-      // 覆盖 ANSI SGR 转义（前景色/背景色/重置）以及中、日、韩三类字符
+      // Covers ANSI SGR escapes (foreground/background/reset) as well as Chinese, Japanese, and Korean characters.
       expect(contentA).toContain("\x1b[38;2;");
       expect(contentA).toContain("\x1b[0m");
       expect(contentA).toMatch(/[\u4e00-\u9fff]/);
       expect(contentA).toMatch(/[\u3040-\u30ff]/);
       expect(contentA).toMatch(/[\uac00-\ud7af]/);
-      // 载荷本体绝不含结束标记的签名背景色，避免提前误触发
+      // Payload body must never contain the end marker's signature background color to avoid false triggers.
       expect(contentA).not.toContain("48;2;0;255;128");
     } finally {
       await rm(dir, { recursive: true, force: true });

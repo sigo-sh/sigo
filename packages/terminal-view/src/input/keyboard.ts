@@ -1,8 +1,8 @@
 import type { TerminalKeyEvent, TerminalOptionKey } from "../view-api.ts";
 
-// 非组合按键 → 语义化按键，交给宿主编码（SIGO-186，ADR-0013）。
+// Non-composition keys -> semantic keys, handed off to the host for encoding (SIGO-186, ADR-0013).
 
-/** 视图认的物理键（KeyboardEvent.code → Ghostty Key 的数值，同 libghostty-vt key/event.h 的顺序；只用来判断认不认这个键）。 */
+/** Physical keys recognized by the view (KeyboardEvent.code -> Ghostty Key numeric value, matching libghostty-vt key/event.h order; used only to check recognition). */
 const KEY_BY_CODE: Readonly<Record<string, number>> = {
   KeyA: 20,
   KeyB: 21,
@@ -132,29 +132,29 @@ export function shortcutMods(event: KeyboardEvent): number {
   return mods;
 }
 
-/** 无 Ctrl / Alt / Meta 的单字符按键：直接发字符本身（含 Shift 后的大写与符号）。 */
+/** Single-character key without Ctrl / Alt / Meta: send the character directly (including uppercase and symbols after Shift). */
 function isPrintable(event: KeyboardEvent): boolean {
   if (event.ctrlKey || event.altKey || event.metaKey) return false;
   const { key } = event;
-  // 单个码点：BMP 字符长 1，补充平面字符（代理对）长 2。
+  // Single code point: BMP characters have length 1; supplementary plane characters (surrogate pairs) have length 2.
   return key.length === 1 || (key.length === 2 && (key.codePointAt(0) ?? 0) > 0xffff);
 }
 
 /**
- * 交给浏览器或宿主的按键：⌘ 组合（工作台快捷键、⌘C/⌘V 复制粘贴）与 Ctrl+V
- * （Windows/Linux 粘贴，交给 paste 事件）。返回 null 表示视图不处理。
+ * Keys handed over to the browser or host: Cmd combinations (workbench shortcuts, Cmd+C/Cmd+V copy/paste)
+ * and Ctrl+V (Windows/Linux paste, handled by the paste event). Returning null means the view ignores it.
  */
 function isHostKey(event: KeyboardEvent): boolean {
   if (event.metaKey) return true;
   return event.ctrlKey && !event.altKey && event.key.toLowerCase() === "v";
 }
 
-/** 语义化按键的修饰键位（与 libghostty-vt `GhosttyMods` 同值）。 */
+/** Modifier bitflags for semantic keys (matching libghostty-vt `GhosttyMods`). */
 const SEMANTIC_MODS = { capsLock: 16, numLock: 32 } as const;
 
 export function terminalKeyMods(event: KeyboardEvent, textChord: boolean): number {
   let mods = shortcutMods(event);
-  // Shift 也可能参与 AltGr 或原生 Option 产字。清掉产字用的修饰，让编码器继续编码文字。
+  // Shift may also participate in AltGr or native Option text production. Clear text-producing modifiers so the encoder still encodes the text.
   if (textChord) mods &= ~(MODS.shift | MODS.ctrl | MODS.alt);
   if (event.getModifierState("CapsLock")) mods |= SEMANTIC_MODS.capsLock;
   if (event.getModifierState("NumLock")) mods |= SEMANTIC_MODS.numLock;
@@ -165,7 +165,7 @@ export function isStandaloneModifier(code: string): boolean {
   return /^(?:Shift|Control|Alt)(?:Left|Right)$/.test(code);
 }
 
-/** AltGr 或可疑 Ctrl+Alt 产生的可打印字符总是保留为文本。 */
+/** Printable characters produced by AltGr or suspect Ctrl+Alt are always preserved as text. */
 export function isTerminalTextChord(event: KeyboardEvent): boolean {
   if (event.metaKey) return false;
   if (!(event.getModifierState("AltGraph") || (event.ctrlKey && event.altKey))) return false;
@@ -188,7 +188,7 @@ function isPrintableCharacter(key: string): boolean {
   return codepoint !== undefined && codepoint >= 32 && (codepoint < 127 || codepoint > 159);
 }
 
-/** 单个码点的 key（BMP 长 1，补充平面长 2）。 */
+/** Single-code-point key (BMP length 1, supplementary plane length 2). */
 function singleCodepoint(key: string): number | undefined {
   const codepoint = key.codePointAt(0);
   if (codepoint === undefined) return undefined;
@@ -196,8 +196,9 @@ function singleCodepoint(key: string): number | undefined {
 }
 
 /**
- * 不按 Shift 时这个键的码点（kitty 协议用）。只在从 `key` 看得出时给：没按 Alt（macOS 的 Option 会改字），
- * 且没按 Shift 或是字母（Shift 后的大写取小写）。其余（如 Shift+1 的 `!`）交给编码器按美式布局补。
+ * Unshifted code point of this key (for the kitty protocol). Only provided when inferable from `key`:
+ * Alt is not held (macOS Option alters characters), and either Shift is not held or it is a letter
+ * (use lowercase for Shift-uppercased letters). Others (e.g. `!` from Shift+1) are left to the encoder's US layout fallback.
  */
 function unshiftedOf(event: KeyboardEvent): number | undefined {
   if (event.altKey) return undefined;
@@ -209,8 +210,8 @@ function unshiftedOf(event: KeyboardEvent): number | undefined {
 }
 
 /**
- * 把一次 keydown 换成语义化按键（SIGO-186，由宿主编码）；视图不处理时返回 null。
- * ⌘ 组合与 Ctrl+V 留给宿主；可打印字符和产生文字的组合键保留实际字形。
+ * Convert a keydown event into a semantic key (SIGO-186, encoded by the host); returns null if the view does not handle it.
+ * Cmd chords and Ctrl+V are left to the host; printable characters and text-producing key chords keep their actual glyph.
  */
 export function keyEventOf(
   event: KeyboardEvent,
@@ -231,7 +232,7 @@ export function keyEventOf(
   else if (event.key.length === 1 && event.key.charCodeAt(0) < 128) text = event.key;
   const unshifted = textChord
     ? singleCodepoint(event.key)
-    : // 物理 KeyV 可能是布局中的其他字符。保留实际码点，免得编码器按美式位置把它当成 V。
+    : // Physical KeyV may map to another character in the active layout. Keep the actual code point so the encoder does not treat it as V by US position.
       text === undefined && !allowHostKey && !(event.ctrlKey && code === "KeyV")
       ? undefined
       : unshiftedOf(event);

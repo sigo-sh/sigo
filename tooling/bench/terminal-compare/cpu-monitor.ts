@@ -1,4 +1,4 @@
-// 进程树 CPU 周期采样器（SIGO-318）：在基准测量期间按固定间隔调用 ps 采集目标进程树 CPU 占用。
+// Periodic process-tree CPU sampler (SIGO-318): invokes ps at fixed intervals during benchmark measurement to collect target process-tree CPU usage.
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
@@ -38,7 +38,7 @@ async function sampleOnce(rootPid: number): Promise<TreeCpuSnapshot> {
   return sumProcessTreeCpu(parsePsOutput(stdout), rootPid);
 }
 
-/** 启动后台 CPU 采样，返回 stop() 句柄以获取原始采样序列与峰值/均值汇总。 */
+/** Start background CPU sampling and return a stop() handle to retrieve the raw sample sequence and peak/mean summary. */
 export function startCpuMonitor(rootPid: number, intervalMs = 200): CpuMonitorHandle {
   const samples: CpuSamplePoint[] = [];
   const startAt = Date.now();
@@ -52,7 +52,7 @@ export function startCpuMonitor(rootPid: number, intervalMs = 200): CpuMonitorHa
         if (!stopped) samples.push({ ...snap, atMs: Date.now() - startAt });
       })
       .catch(() => {
-        // 采样单次失败跳过，避免打断主测量流程。
+        // Skip a single failed sample to avoid interrupting the main measurement flow.
       })
       .finally(() => {
         inFlight = undefined;

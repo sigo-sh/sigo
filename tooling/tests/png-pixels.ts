@@ -1,6 +1,6 @@
 import { inflateSync } from "node:zlib";
 
-/** 每行选一次滤波器。Paeth 距离相等时按左、上、左上顺序取值。 */
+/** One filter selected per row. On equal Paeth distances, tie-break in left, up, upper-left order. */
 const predictors = [
   () => 0,
   (left: number) => left,
@@ -15,7 +15,7 @@ const predictors = [
   },
 ] as const;
 
-/** 最小的 PNG 解码：8 位 RGB / RGBA、不隔行（Chromium 截图就是这种）。 */
+/** Minimal PNG decoder: 8-bit RGB / RGBA, non-interlaced (as produced by Chromium screenshots). */
 export function decodePng(png: Buffer) {
   let offset = 8;
   let width = 0;

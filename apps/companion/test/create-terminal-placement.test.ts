@@ -6,9 +6,9 @@ import { expect, test } from "vitest";
 import { coreTerminalLauncher } from "../src/workbench.ts";
 import { memoryDocuments } from "./memory-documents.ts";
 
-// 新建终端写布局（ADR-0008，SIGO-97 review A1/A3）：core run 已经开出终端后，写布局遇到版本冲突按最新文档
-// 重新放置；放置目标没了、重试用完或写失败才收回终端，收回不受请求中止影响。
-// 布局文档和 core 都是进程内替身：这里守的是编排顺序，不是 hc 线协议（真实 core 见 create-terminal.spec.ts）。
+// Layout write on terminal creation (ADR-0008, SIGO-97 review A1/A3): once core run opens a terminal, re-place it against
+// the latest document on version conflict; kill it only if placement target disappears, retries exhaust, or write fails (kill ignores request abort).
+// Layout documents and core are in-process stubs: this guards orchestration order, not hc wire protocol (see create-terminal.spec.ts for real core).
 
 const ID = "0b9f3c1e-2a4d-4e8f-9a6b-1c2d3e4f5a6b";
 
@@ -71,7 +71,7 @@ function newSpace(version: number): LayoutEdit & { intent: { kind: "create-termi
   };
 }
 
-/** 外部客户端（Herdr App / rodeo）按 herdr.space 标签把终端挂进布局后的文档。 */
+/** Document after an external client (Herdr App / rodeo) adopts the terminal into layout via the herdr.space tag. */
 function adopted(spaceId: string, terminal: string): LayoutDocument {
   return {
     spaces: [
@@ -162,7 +162,7 @@ test("一直冲突：有限次重试后收回终端，回复冲突和最新快�
 
   expect(result).toMatchObject({ kind: "conflict" });
   expect(killed).toEqual(["t9"]);
-  // 三次写入各被抢先一次。
+  // Three write attempts, each preempted once.
   expect(layout.beforeWrite).toHaveLength(7);
   expect(terminalsOf(layout.current().value)).toEqual(['"terminal":"t1"']);
 });
@@ -178,7 +178,7 @@ test("冲突期间外部客户端先按 herdr 标签挂进共享布局：不追�
   const result = await createTerminal(layout.documents, launcher, "/bin/sh", newSpace(1));
 
   expect(result).toMatchObject({ kind: "settled", obsolete: false, snapshot: { version: 2 } });
-  // 终端已经在共享布局里：不收回，也不再写一份同 id 的 Space。
+  // Terminal is already in the shared layout: do not kill it or write a duplicate Space with the same id.
   expect(killed).toEqual([]);
   const { value } = layout.current();
   expect(value.spaces.filter(({ id }) => id === spaceId)).toHaveLength(1);
@@ -206,7 +206,7 @@ test("请求已中止时写布局失败：收回仍用独立的 signal 发到 co
   const documents: CoreDocuments = {
     read: layout.documents.read,
     async write() {
-      // 设备在 run 之后、写布局之前断开：请求的 signal 中止，写布局随之失败。
+      // Device disconnects after run and before layout write: request signal aborts, causing layout write to fail.
       request.abort();
       throw new Error("aborted");
     },

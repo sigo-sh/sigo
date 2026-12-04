@@ -1,10 +1,11 @@
-// 同一 core 的 Space 布局实时互通（SIGO-196）：Herdr App、rodeo 这类外部客户端直接写 core 的
-// `herdr-app` 文档；Sigo 经 Companion 的布局流收变更通知，重读文档后即时更新侧栏、标签和窗格，
-// 不用手动刷新。这里默认用协议夹具（没有 SIGO_TEST_HC 也跑），覆盖文档更新、并发改动、过期响应、
-// 断线重连，以及同机多个 core 里的同名 Space 各自打开正确的布局。
+// Real-time Space layout sync on the same core (SIGO-196): external clients such as Herdr App or rodeo write
+// core's `herdr-app` document directly; Sigo receives change notifications via Companion's layout stream,
+// re-reads the document, and updates sidebar, Tabs, and Panes immediately without a manual reload.
+// Uses the protocol fixture by default (runs even without SIGO_TEST_HC), covering document updates,
+// concurrent edits, stale responses, reconnect catch-up, and same-named Spaces across multiple local cores.
 //
-// 夹具在 doc.set 之后给订了文档的连接发 `event`（只带名字和版本，和真实 core 一致）；
-// `disconnect()` 关掉订阅连接，模拟 core 重启后客户端重连补读。
+// The fixture emits `event` (name and version only, matching real core) to subscribers after `doc.set`;
+// `disconnect()` closes the subscription connection to simulate a core restart followed by client reconnect catch-up.
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -57,14 +58,14 @@ async function writeDocument(socketPath: string, version: number, value: Loose) 
   });
 }
 
-/** 在文档副本里改一个 Space 的名字，其它字段（包括未知字段）原样保留。 */
+/** Rename one Space in a document copy while preserving all other fields (including unknown fields) verbatim. */
 function renameSpace(value: Loose, spaceId: string, name: string) {
   const next = structuredClone(value);
   for (const item of next.spaces as Loose[]) if (item.id === spaceId) item.name = name;
   return next;
 }
 
-/** 用页面里的本机主人会话读目录，拿本机 core 的 id。 */
+/** Read local core IDs from the directory using the page's local-owner session. */
 async function coreIds(page: Page) {
   return page.evaluate(async () => {
     const response = await fetch("/api/terminals", {
@@ -84,7 +85,7 @@ const rowNamed = (page: Page, name: string) => spaceRows(page).filter({ hasText:
 
 const tabBar = (page: Page) => page.getByRole("region", { name: "Tab bar" });
 
-/** 等这个 core 的推送流真正收到首帧；之后才能只靠推送断言，不靠兜底轮询。 */
+/** Wait for this core's push stream to receive its first frame before asserting push-only updates without fallback polling. */
 async function waitLive(page: Page, coreId: string) {
   await expect(page.locator(`[data-slot="layout-live"][data-core="${coreId}"]`)).toHaveAttribute(
     "data-live",
@@ -92,12 +93,12 @@ async function waitLive(page: Page, coreId: string) {
   );
 }
 
-/** 首读和推送都就绪后掐掉轮询：后续更新只可能来自推送，用例才不会被 5 秒轮询假绿。 */
+/** Abort polling once initial read and push stream are ready so updates can only come from push (preventing 5s polling false greens). */
 async function onlyPush(page: Page) {
   await page.route(/\/api\/layout$/, (route) => route.abort());
 }
 
-/** 一个 Space 的布局，标签名和窗格里的终端可由测试指定。 */
+/** Layout for a single Space with test-specified Terminal and Tab name. */
 function basicSpace(id: string, name: string, terminal: string, tabName: string): Loose {
   return space(id, name, [
     tab(tabName, tabName, {
@@ -116,7 +117,7 @@ test("外部改名、标签和分屏即时出现在工作台；Sigo 编辑保留
     extraTerminals: ["second"],
   });
   cores.push(core);
-  // 上游文档：Space 和标签带未知字段，另有一个 Sigo 渲染不了的节点类型（外部客户端的 webview）。
+  // Upstream document: Space and Tab carry unknown fields, plus an unrenderable node type for Sigo (external client webview).
   const seed: Loose = {
     futureLayout: { keep: true },
     spaces: [
@@ -164,7 +165,7 @@ test("外部改名、标签和分屏即时出现在工作台；Sigo 编辑保留
   await waitLive(page, firstCore);
   await onlyPush(page);
 
-  // 外部客户端改名 Space、改名标签，并把一个窗格拆成两格（第二个终端是夹具的 t8）。
+  // External client renames Space, renames Tab, and splits one Pane into two (second Terminal is fixture's t8).
   const before = await readDocument(core.socketPath);
   const next = structuredClone(before.value);
   next.spaces[0].name = "外部改名";
@@ -177,18 +178,18 @@ test("外部改名、标签和分屏即时出现在工作台；Sigo 编辑保留
   };
   await writeDocument(core.socketPath, before.version, next);
 
-  // 不刷新页面：侧栏、标签栏和窗格区都跟着文档变。
+  // Without reloading: sidebar, Tab bar, and Pane area update with the document.
   await expect(rowNamed(page, "外部改名")).toBeVisible({ timeout: 5000 });
   await expect(rowNamed(page, "sigo")).toHaveCount(0);
   await expect(tabBar(page).getByRole("tab", { name: "外部标签" })).toBeVisible();
   await expect(page.locator(`[data-slot="pane-card"]${SHOWN}`)).toHaveCount(2);
 
-  // 无法渲染的节点不挡住其它 Space：打开上游内容 Space，标签还在，页面不崩。
+  // Unrenderable node does not block other Spaces: opening the upstream-content Space shows its Tab without crashing.
   await rowNamed(page, "上游内容").click();
   await expect(tabBar(page).getByRole("tab", { name: "接口" })).toBeVisible();
 
-  // Sigo 自己改名（同一个工作台接口），写回后上游未知字段和 webview 节点都原样保留。
-  // 版本直接取 core 的最新文档（与页面的推送同步版本一致），不再读 /api/layout。
+  // Sigo renames via the same workbench API; upstream unknown fields and the webview node are preserved on write-back.
+  // Take version directly from core's latest document (matching the page's push-synced version) without reading /api/layout.
   const beforeEdit = await readDocument(core.socketPath);
   const rename = await page.evaluate(
     async ({ coreId, version }) => {
@@ -233,7 +234,7 @@ test("外部改名、标签和分屏即时出现在工作台；Sigo 编辑保留
   });
   await expect(rowNamed(page, "本端改名")).toBeVisible();
 
-  // 折叠 Spaces 段后推送不跟着卸载：主区的 Space 名仍即时更新，不用等轮询。
+  // Collapsing the Spaces section does not unmount push: Space name in the main area still updates immediately without polling.
   await page.getByRole("button", { name: "Spaces" }).click();
   const collapsed = await readDocument(core.socketPath);
   await writeDocument(
@@ -285,10 +286,10 @@ test("两个页面各自停在不同的 Space；过期写入不覆盖较新文�
     await onlyPush(pageA);
     await onlyPush(pageB);
 
-    // 当前 Space 是各端自己的视图：A 停在乙，B 停在甲。
+    // Current Space is per-client view state: A stays on second Space, B stays on first Space.
     await rowNamed(pageA, "乙").click();
     await rowNamed(pageB, "甲").click();
-    // 并行跑全量套件时两个页面都要先等终端画上目标 Space 才提交选择，比单跑慢。
+    // When running the full suite in parallel, both pages wait for Terminals to paint the target Space before committing selection, which is slower than solo runs.
     await expect(rowNamed(pageA, "乙")).toHaveAttribute("aria-pressed", "true", {
       timeout: 15_000,
     });
@@ -298,7 +299,7 @@ test("两个页面各自停在不同的 Space；过期写入不覆盖较新文�
     await expect(tabBar(pageA).getByRole("tab", { name: "B 标签" })).toBeVisible();
     await expect(tabBar(pageB).getByRole("tab", { name: "A 标签" })).toBeVisible();
 
-    // 外部客户端同时改两个 Space：两端都即时更新，但各自停的 Space 和标签不变。
+    // External client renames both Spaces concurrently: both pages update immediately while keeping their active Space and Tab.
     const before = await readDocument(core.socketPath);
     const renamed = structuredClone(before.value);
     renamed.spaces[0].name = "甲·外部";
@@ -313,7 +314,7 @@ test("两个页面各自停在不同的 Space；过期写入不覆盖较新文�
     await expect(tabBar(pageA).getByRole("tab", { name: "B 标签" })).toBeVisible();
     await expect(tabBar(pageB).getByRole("tab", { name: "A 标签" })).toBeVisible();
 
-    // 过期请求：页面按旧版本写，409 回最新快照；文档不丢外部刚做的改名。
+    // Stale request: page writes with old version, gets 409 with latest snapshot; document preserves the external rename.
     const stale = await pageA.evaluate(
       async ({ version, coreId }) => {
         const response = await fetch("/api/layout/edit", {
@@ -332,7 +333,7 @@ test("两个页面各自停在不同的 Space；过期写入不覆盖较新文�
     expect(stale.status).toBe(409);
     expect(stale.body).toMatchObject({ version: before.version + 1 });
 
-    // 按最新版本重放同一个操作（工作台客户端遇到 409 的做法）：双方的改动都保留。
+    // Replay the same operation against the latest version (how the workbench client handles 409): both edits are preserved.
     const latest = await readDocument(core.socketPath);
     await writeDocument(
       core.socketPath,
@@ -345,7 +346,7 @@ test("两个页面各自停在不同的 Space；过期写入不覆盖较新文�
       "并发改名",
     ]);
 
-    // 断线：订阅连接断开后外部又写了一次；重连时补读，页面不用刷新就拿到新名字。
+    // Disconnect: external edit occurs while subscription is down; reconnect catches up and shows the new name without reload.
     core.disconnect();
     const offline = await readDocument(core.socketPath);
     await writeDocument(
@@ -398,7 +399,7 @@ test("同机两个 core 里的同名 Space 各自打开自己的布局，一端�
   await expect(rowA).toContainText("sigo");
   await expect(rowB).toContainText("sigo");
 
-  // 同名 Space 点开后是各自 core 的标签和终端。
+  // Clicking same-named Spaces opens each core's own Tab and Terminal.
   await rowA.click();
   await expect(rowA).toHaveAttribute("aria-pressed", "true");
   await expect(tabBar(page).getByRole("tab", { name: "A 标签" })).toBeVisible();
@@ -415,7 +416,7 @@ test("同机两个 core 里的同名 Space 各自打开自己的布局，一端�
   await expect.poll(async () => (await coreB.probe()).keys).toBe("62");
   expect((await coreA.probe()).keys).toBe("");
 
-  // 另一个 core 的改名即时出现在自己的行上，当前停留的 core 和标签不变。
+  // Rename on the other core appears immediately on its row without affecting the active core or Tab.
   const beforeB = await readDocument(coreB.socketPath);
   await writeDocument(
     coreB.socketPath,

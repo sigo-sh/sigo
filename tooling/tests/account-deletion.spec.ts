@@ -10,9 +10,9 @@ import { signInAs, startAccountSite, type AccountSite } from "./account-fixture.
 import { runCompanion, runDevices, runLogin, runStatus } from "./companion-fixture.ts";
 import { createDevice, environmentRequest, proveGrant } from "./environment-client.ts";
 
-// 删除账号：Web 上删号后云端解除全部 EnvironmentLink；环境本机 `sigo status` 显示「账号已解除」，
-// 环境上已信任的设备不受云端影响，仍能凭自己的密钥建立 AccessSession。
-// 服务是本地 Worker（Miniflare + 已提交迁移），账号由夹具直接写入；Companion 与 CLI 都是真实进程。
+// Account deletion: deleting an account in Web unlinks all EnvironmentLinks in the cloud; local `sigo status`
+// shows "Account unlinked", and TrustedDevices on the environment remain unaffected and can still establish AccessSessions with their keys.
+// Service is a local Worker (Miniflare + applied migrations) with accounts seeded directly; Companion and CLI are real processes.
 
 let site: AccountSite | undefined;
 let root: string | undefined;
@@ -33,11 +33,11 @@ test.afterEach(async () => {
   login = undefined;
 });
 
-/** 只应答 hello 与空目录的 core 夹具；本用例不涉及终端。 */
+/** Core fixture that only answers hello and an empty directory; this test does not use terminals. */
 async function startCore(socketPath: string) {
   const server = createServer((socket) => {
     let pending = "";
-    // Companion 断开连接（重连、停止）后夹具还可能回写：EPIPE 不是被测行为，忽略，免得整个测试进程报错。
+    // The fixture may still write after Companion disconnects (reconnect, stop): ignore EPIPE so it does not fail the test runner.
     socket.on("error", () => undefined);
     socket.setEncoding("utf8");
     socket.on("data", (chunk: string) => {
@@ -91,7 +91,7 @@ test("deleting account in Web unlinks environment while keeping trusted devices 
     output: expect.stringContaining("This computer is linked to an account"),
   });
 
-  // 一台设备经账号代签接入，成为环境本机的 TrustedDevice。
+  // A device joins via account grant and becomes a local TrustedDevice on the environment.
   companion = runCompanion(env);
   await companion.origin;
   const listed = async () => {

@@ -1,3 +1,3 @@
-# 统一 diff 的空白上下文行需要保留前导空格。
+# Preserve leading spaces on blank context lines in unified diffs.
 patches/*.patch -whitespace
 patches/ghostty-search-case-sensitive.patch text eol=lf

@@ -10,9 +10,9 @@ export type RelayDatabase = DrizzleD1Database<Record<string, unknown>>;
 export type LinkResult = "linked" | "different_key" | "quota_reached";
 
 /**
- * 登记环境与账号的链接。配额判断与插入在同一条语句里完成，
- * 并和改名、回读放进同一个 D1 batch（隐式事务），并发登记不会超配额。
- * 已挂在本账号、同一 key 的环境重新登记只更新名字，不占新配额。
+ * Registers an environment-to-account link. Quota check and insert happen in a single statement,
+ * combined with rename and read-back in one D1 batch (implicit transaction) so concurrent registrations cannot exceed quota.
+ * Re-registering an environment already linked to this account with the same key only updates the name and does not consume new quota.
  */
 export async function linkEnvironment(
   db: RelayDatabase,
@@ -62,7 +62,7 @@ export async function linkEnvironment(
   ]);
   const link = rows[0];
   if (!link) return "quota_reached";
-  // 一个环境只属于一个账号，且不能换 key 重链。
+  // An environment belongs to only one account and cannot be re-linked with a different key.
   return link.accountId === accountId && link.publicKey === publicKey ? "linked" : "different_key";
 }
 
@@ -85,7 +85,7 @@ export interface AccountEnvironment {
   linkedAt: Date;
 }
 
-/** 按账号列出已挂的环境，按挂上时间排序。 */
+/** List environments linked to an account, ordered by link time. */
 export function listAccountEnvironments(
   db: RelayDatabase,
   accountId: string,
@@ -102,7 +102,7 @@ export function listAccountEnvironments(
     .orderBy(environmentLinks.linkedAt);
 }
 
-/** 按环境 id 读链接：归属账号与登记的环境公钥。中继据此认 Companion 的密钥和浏览器的账号。 */
+/** Look up a link by environment ID: owning account and registered environment public key. The Relay uses this to identify Companion's key and the browser's account. */
 export async function findEnvironmentLink(
   db: RelayDatabase,
   environmentId: string,
@@ -115,7 +115,7 @@ export async function findEnvironmentLink(
   return row;
 }
 
-/** 解除账号的全部 EnvironmentLink（删号时）。环境上已有的 TrustedDevice 不在云端，不受影响。 */
+/** Unlink all EnvironmentLinks for an account (on account deletion). Existing TrustedDevices on the environment are not in the cloud and remain unaffected. */
 export async function unlinkAccountEnvironments(
   db: RelayDatabase,
   accountId: string,
@@ -123,7 +123,7 @@ export async function unlinkAccountEnvironments(
   await db.delete(environmentLinks).where(eq(environmentLinks.accountId, accountId));
 }
 
-/** 环境是否仍挂在这个账号上。 */
+/** Whether the environment is still linked to this account. */
 export async function isEnvironmentLinked(
   db: RelayDatabase,
   environmentId: string,

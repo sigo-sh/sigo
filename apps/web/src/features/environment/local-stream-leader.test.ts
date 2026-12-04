@@ -185,16 +185,16 @@ describe("LocalStreamCoordinator", () => {
     });
 
     await new Promise((resolve) => setTimeout(resolve, 10));
-    // tab2 尚未成为 Leader，但通过 sync 已收到 tab1 广播的投影状态。
+    // tab2 is not Leader yet, but already received the projection state broadcast by tab1 via sync.
     expect(events).toEqual(["tab1:leader"]);
     expect(receivedByTab2).toHaveLength(1);
     expect(receivedByTab2[0]?.projection?.revision).toBe(2);
 
-    // Follower 触发重连请求，会转发给 Leader。
+    // A reconnect request triggered by a Follower is forwarded to the Leader.
     tab2.requestReconnect();
     expect(events).toEqual(["tab1:leader", "tab1:reconnect"]);
 
-    // tab1 释放后，tab2 自动接任 Leader。
+    // After tab1 releases leadership, tab2 automatically takes over as Leader.
     tab1State = undefined;
     tab1.dispose();
     await new Promise((resolve) => setTimeout(resolve, 10));

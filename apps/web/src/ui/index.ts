@@ -383,7 +383,7 @@ export type { TooltipContentProps } from "./tooltip.tsx";
 export { UnreadTitle } from "./unread-title.tsx";
 export type { UnreadTitleProps } from "./unread-title.tsx";
 
-// 模式组件：无领域逻辑的组合件。
+// Pattern components: domain-free composite components.
 export {
   DataTable,
   DataTableSortButton,
@@ -421,7 +421,7 @@ export type {
   SettingsSectionProps,
 } from "./patterns/index.ts";
 
-// 通用 hook：只在 web 壳内使用。
+// Shared hooks: for use within the web shell only.
 export { useCloseDialogOnRouteChange } from "./hooks/use-close-dialog-on-route-change.ts";
 export { useDraggable } from "./hooks/use-draggable.ts";
 export { useIsCompactViewport } from "./hooks/use-is-compact-viewport.ts";
@@ -474,5 +474,5 @@ export {
 } from "./lib/overlay-shell.ts";
 export type { OverlayContentVariants } from "./lib/overlay-shell.ts";
 
-// 动画不从这里导出：避免主入口把 `motion` 拉进首屏 bundle。
-// 消费方从 `./ui/motion/index.js` 取 `m` / `LazyMotion` / `motionDuration` 等。
+// Do not export animation primitives here so the main entry does not pull `motion` into the initial bundle.
+// Consumers import `m`, `LazyMotion`, `motionDuration`, etc. from `./ui/motion/index.js`.

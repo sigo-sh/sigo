@@ -1,4 +1,4 @@
-# Zig 构建目录与打过补丁的 Ghostty 源码。
+# Zig build output and patched Ghostty source.
 target/
-# 下载的预编译 wasm（按 wasm.json 校验）；二进制不入库，见 ADR-0028。
+# Downloaded prebuilt wasm (verified against wasm.json); binaries are not committed, see ADR-0028.
 prebuilds/

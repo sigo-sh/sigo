@@ -1,4 +1,4 @@
-// 指针测试夹具：按格子坐标派发鼠标事件。坐标取格子中心，换算只依赖公开的 cellSize 与画面容器的位置。
+// Pointer test fixture: dispatch mouse events by cell coordinates. Coordinates use cell center, relying only on public cellSize and screen container position.
 import type { Mounted } from "./fixture.ts";
 
 export interface MouseOptions {
@@ -8,11 +8,11 @@ export interface MouseOptions {
   metaKey?: boolean;
   altKey?: boolean;
   detail?: number;
-  /** 按住的键位掩码；默认只在 mousedown 时带上本次按下的键。 */
+  /** Held button bitmask; by default includes only the pressed button on mousedown. */
   buttons?: number;
 }
 
-/** 上屏的画面元素（交给渲染器的容器）：指针事件挂在它上面，坐标按它换算。 */
+/** Attached screen element (container handed to the renderer): pointer events attach here and coordinates map against it. */
 export function canvasOf(mounted: Mounted): HTMLElement {
   const screen = mounted.renderer.container;
   if (!screen) throw new Error("View did not attach container to renderer");
@@ -30,7 +30,7 @@ export interface ClientPoint {
   readonly y: number;
 }
 
-/** 格子中心的视口坐标。 */
+/** Viewport coordinates of the cell center. */
 export function cellPoint(mounted: Mounted, col: number, row: number): ClientPoint {
   const rect = canvasOf(mounted).getBoundingClientRect();
   const { width, height } = mounted.view.cellSize;
@@ -66,7 +66,7 @@ export function mouseAt(
   return event;
 }
 
-/** 从一格拖到另一格（按下、途经终点、松开）。 */
+/** Drag from one cell to another (mousedown, move to target, mouseup). */
 export function drag(
   mounted: Mounted,
   from: [number, number],
@@ -94,7 +94,7 @@ export function click(
   mouseAt(canvas, "click", point, options);
 }
 
-/** 在输入框上派发 copy，返回写进剪贴板数据的文本。 */
+/** Dispatch copy on the input element and return the text written to clipboard data. */
 export function copyFrom(element: HTMLElement): string {
   const clipboardData = new DataTransfer();
   element.dispatchEvent(

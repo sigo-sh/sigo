@@ -6,17 +6,17 @@ import { listLayout } from "../environment-api.ts";
 import type { EnvironmentConnection } from "../environment/connection.ts";
 import { layoutFailureState, type LayoutCore } from "./space-views.ts";
 
-/** 布局轮询间隔：手机没有文档推送，按上游交接用 5 秒补读；断线恢复后也会由投影流恢复信号立刻补读。 */
+/** Layout polling interval: mobile has no document push, so it polls every 5s and also refreshes immediately on projection recovery. */
 const LAYOUT_REFRESH_MS = 5_000;
 
 export interface ComputerLayouts {
-  /** 按传入 core 的顺序给出布局；还没读到时是 undefined。 */
+  /** Layouts in the same order as the input cores; undefined until fetched. */
   views: (LayoutView | undefined)[];
-  /** 本机 core 的布局读取失败：界面据此显示全局「正在重连」。机器失败由机器自己的状态行说明。 */
+  /** Local core layout fetch failed: UI shows a global reconnecting banner. Machine failures use their own status rows. */
   failed: boolean;
-  /** 读取失败的 core；机器目标只看这一项，不升级成整台电脑的失败条。 */
+  /** Core IDs whose layout fetch failed; machine targets use this instead of escalating to a whole-computer failure banner. */
   failedCoreIds: ReadonlySet<string>;
-  /** 至少一个 core 的布局还没读到。 */
+  /** At least one core's layout has not loaded yet. */
   loading: boolean;
   retry: () => void;
 }
@@ -28,10 +28,10 @@ function isCoreQueryable(core: LayoutCore): boolean {
 }
 
 /**
- * 一台电脑上各 core 的共享布局（SIGO-201 / SIGO-263）。同一份查询缓存按电脑和 core 区分；
- * - `enabled` 在 Spaces 不可见、App 在后台、或环境/本机 core 已知失联时为 false，不继续打中继；
- * - 离线/身份失配的机器目标暂停布局请求、保留旧布局，待机器目标恢复在线后自动续读；
- * - `recoveryToken` 在环境投影流断线/core 失联恢复时递增，立刻补读最新布局而不必干等下一轮间隔。
+ * Shared layouts for each core on a computer (SIGO-201 / SIGO-263). Query cache is keyed by computer and core:
+ * - `enabled` is false when Spaces is hidden, the app is backgrounded, or the environment/local core is known offline, avoiding relay traffic;
+ * - offline or identity-mismatched machine targets pause layout requests, preserve stale layouts, and resume automatically when back online;
+ * - `recoveryToken` increments when the environment projection stream or core recovers, triggering an immediate refetch without waiting for the next interval.
  */
 export function useComputerLayouts(
   connection: EnvironmentConnection,

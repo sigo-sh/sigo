@@ -1,10 +1,10 @@
-// SIGO-263 移动端统一环境投影流、四范围故障隔离与恢复、设备撤销断流端到端验收：
-// 1. 受信手机设备经真实中继 E2E 加密隧道订阅 `POST /api/environment/stream`：
-//    验证首帧快照、实时增量 delta、稳态零 `/api/terminals` 轮询、前后台切停与回前台新快照对齐；
-// 2. 分别注入环境传输中断（重启 Companion）、机器目标掉线/身份失配、单窗格断流：
-//    验证四范围状态与影响范围严格匹配，恢复后等待新首帧、隐式接管并送达真实探针输入（PID 不变、不重放）；
-// 3. 在电脑上撤销设备授权（`sigo devices revoke`）：
-//    验证 `/api/environment/stream` 立即断开，探测连接返回 `device_revoked`，后续受保护目录读取被拒绝。
+// SIGO-263 Mobile unified environment projection stream, four-scope fault isolation and recovery, and device-revocation stream termination E2E acceptance:
+// 1. Trusted mobile device subscribes to `POST /api/environment/stream` over a real Relay E2E-encrypted tunnel:
+//    verifies initial snapshot, live incremental deltas, zero steady-state `/api/terminals` polling, and background/foreground pause and resync to fresh snapshot;
+// 2. Injects environment transport interruption (Companion restart), machine target disconnect/identity mismatch, and single-pane stream drop:
+//    verifies four-scope states and blast radii match strictly, and after recovery waits for fresh snapshot, takes control implicitly, and delivers real probe input (same PID, no replay);
+// 3. Revokes device authorization on the computer (`sigo devices revoke`):
+//    verifies `/api/environment/stream` disconnects immediately, connect probe returns `device_revoked`, and subsequent protected directory reads are rejected.
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -73,7 +73,7 @@ interface RelayProjectionClient {
   dispose(): void;
 }
 
-/** 模拟手机端通过中继 E2E 隧道消费 `/api/environment/stream`（与移动端 store 协议一致）。 */
+/** Simulate mobile client consuming `/api/environment/stream` over Relay E2E tunnel (matching mobile store protocol). */
 function startMobileRelayProjection(
   linked: LinkedEnvironment,
   device: TestDevice,
@@ -126,7 +126,7 @@ function startMobileRelayProjection(
       }
       const err = (reply.body as { error?: string } | undefined)?.error;
       if (err === "untrusted_device") {
-        // 与真实移动端 joinEnvironment 一致：被撤销设备尝试换 grant 时由环境返回 403 device_revoked。
+        // Matches mobile joinEnvironment: when a revoked device attempts to exchange a grant, the environment returns 403 device_revoked.
         const grantRes = await linked.site.service.fetch(
           `/v1/account/environments/${target.environmentId}/grant`,
           {
@@ -275,7 +275,7 @@ function findMachine(
   };
 }
 
-/** 经中继数据通道挂上终端（ADR-0028）：保持通道打开直到调用方 abort()。 */
+/** Attach terminal over Relay data channel (ADR-0028): keeps channel open until caller invokes abort(). */
 interface RelayTerminal {
   channel: RecordsChannel;
   mountId: number;
@@ -284,7 +284,7 @@ interface RelayTerminal {
   abort: () => void;
 }
 
-/** 经中继打开数据通道挂上终端，等到第一份控制状态与首帧画面。 */
+/** Open Relay data channel, mount terminal, and wait for first control status and initial screen frame. */
 async function openRelayTerminalToFirstFrame(
   target: EnvironmentTarget,
   device: TestDevice,
@@ -314,7 +314,7 @@ async function openRelayTerminalToFirstFrame(
   };
 }
 
-/** 在这条数据通道上按 80x24 接管，等回执后带新代次发一次输入。 */
+/** Take control on this data channel at 80x24, wait for acknowledgment, then send input with the new epoch. */
 async function takeAndSendThroughRelay(terminal: RelayTerminal, text: string): Promise<void> {
   const { channel, mountId } = terminal;
   channel.send({ kind: "take", mountId, takeId: 1, cols: 80, rows: 24 });
@@ -341,7 +341,7 @@ test("中继受信手机会话：快照与增量、前后台重连、环境传�
     client = startMobileRelayProjection(linked, device, session);
     client.start();
 
-    // 1. 首帧快照落地，稳态零 /api/terminals 轮询
+    // 1. Initial snapshot lands with zero steady-state /api/terminals polling.
     await expect.poll(() => client?.getState().phase, { timeout: 15_000 }).toBe("ready");
     expect(client.getState().transport).toBe("connected");
     expect(client.getState().projection?.localCore.state).toBe("connected");
@@ -352,7 +352,7 @@ test("中继受信手机会话：快照与增量、前后台重连、环境传�
     const probeAddress = probeTerminal!.address;
     expect(client.paths.filter((p) => p === "/api/terminals")).toHaveLength(0);
 
-    // 2. 实时增量 delta：隔离 core 新建终端，投影流自动收到更新
+    // 2. Live incremental delta: creating a terminal in the isolated core updates the projection stream automatically.
     const added = await coreRpc(core.socketPath, "terminal.run", {
       argv: ["/bin/sh", "-c", "sleep 60"],
       name: "mobile-delta-term",
@@ -372,7 +372,7 @@ test("中继受信手机会话：快照与增量、前后台重连、环境传�
       .toBe(true);
     expect(client.paths.filter((p) => p === "/api/terminals")).toHaveLength(0);
 
-    // 3. 前后台切换：进后台中止流并保留快照，后台新增终端后回前台重连对齐新快照
+    // 3. Background/foreground transition: suspending stops the stream while keeping snapshot; resuming reconciles newly added background terminals.
     client.suspend();
     expect(client.getState().phase).toBe("ready");
     const afterBg = await coreRpc(core.socketPath, "terminal.run", {
@@ -395,7 +395,7 @@ test("中继受信手机会话：快照与增量、前后台重连、环境传�
       .toBe(true);
     expect(client.getState().transport).toBe("connected");
 
-    // 4. 注入环境传输中断（重启 Companion）：保留目录并自动重连恢复
+    // 4. Inject environment transport interruption (Companion restart): retains directory and reconnects automatically.
     const recoveriesBefore = client.getState().recoveries;
     await linked.restartCompanion();
     await expect
@@ -404,7 +404,7 @@ test("中继受信手机会话：快照与增量、前后台重连、环境传�
     expect(client.getState().transport).toBe("connected");
     expect(client.getState().projection?.localCore.state).toBe("connected");
 
-    // 5. 注入单窗格断流：环境与本机 core 仍正常；重连后等待新代次首帧、隐式接管并送达探针输入
+    // 5. Inject single-pane stream drop: environment and local core remain healthy; after reconnect, wait for new-epoch first frame, take control implicitly, and deliver probe input.
     const reference = {
       environmentId: linked.target.environmentId,
       coreId: localCore!.coreId,
@@ -417,12 +417,12 @@ test("中继受信手机会话：快照与增量、前后台重连、环境传�
       .poll(async () => (await core!.probe()).keys, { timeout: 10_000 })
       .toContain(hex("FIRST\r"));
 
-    // 模拟单窗格断流：环境流与本机 core 保持 connected
+    // Simulate single-pane stream drop: environment stream and local core stay connected.
     firstObs.abort();
     expect(client.getState().transport).toBe("connected");
     expect(client.getState().projection?.localCore.state).toBe("connected");
 
-    // 单窗格恢复：换新 streamId、等首帧就绪、重新接管并送达输入（PID 不变、无重放）
+    // Single-pane recovery: reconnect with a new streamId, wait for first frame, take control again, and deliver input (same PID, no replay).
     const secondObs = await openRelayTerminalToFirstFrame(
       linked.target,
       device,
@@ -440,7 +440,7 @@ test("中继受信手机会话：快照与增量、前后台重连、环境传�
     expect(countOccurrences(probeAfter.keys, hex("RECOVERED\r"))).toBe(1);
     secondObs.abort();
 
-    // 6. 撤销设备授权：服务端主动断流，客户端停止订阅、清空受保护目录，后续读取返回 401/403
+    // 6. Revoke device authorization: server drops stream, client stops subscribing and clears protected directory, subsequent reads return 401/403.
     const listed = runDevices(linked.env);
     expect(listed.code, listed.output).toBe(0);
     const match = /^\s*([0-9a-f]{12})\s+Mobile SIGO-263\b/m.exec(listed.output);
@@ -453,7 +453,7 @@ test("中继受信手机会话：快照与增量、前后台重连、环境传�
     expect(client.getState().transport).toBe("unauthorized");
     expect(client.getState().projection).toBeUndefined();
 
-    // 确认撤销后不再重连，且无法再读取受保护目录
+    // Verify no reconnect attempts happen after revocation and protected directory remains inaccessible.
     const callsAfterRevoke = client.paths.filter((p) => p === ENVIRONMENT_STREAM_PATH).length;
     await new Promise((resolve) => setTimeout(resolve, 1_000));
     expect(client.paths.filter((p) => p === ENVIRONMENT_STREAM_PATH).length).toBe(callsAfterRevoke);
@@ -522,7 +522,7 @@ test("中继受信手机会话：机器目标掉线与身份失配只隔离该�
       .poll(() => client?.getState().projection?.machines.length ?? 0, { timeout: 15_000 })
       .toBe(2);
 
-    // 切断机器 alpha（第三个参数是断开时间戳 since_ms）
+    // Disconnect machine target alpha (third argument is since_ms timestamp).
     core.setMachineState?.("alpha", "unreachable", Date.now() - 120_000);
     await expect
       .poll(() => findMachine(client?.getState().projection, "machine-a")?.state, {
@@ -530,12 +530,12 @@ test("中继受信手机会话：机器目标掉线与身份失配只隔离该�
       })
       .toBe("unreachable");
 
-    // 本机与 beta 保持 connected，不受 alpha 影响
+    // Local core and beta stay connected, unaffected by alpha.
     expect(client.getState().transport).toBe("connected");
     expect(client.getState().projection?.localCore.state).toBe("connected");
     expect(findMachine(client.getState().projection, "machine-b")?.state).toBe("connected");
 
-    // alpha 掉线期间，beta 终端经中继正常查看、接管与送达探针输入
+    // While alpha is unreachable, beta terminal continues observing, taking control, and delivering probe input via Relay.
     const betaObs = await openRelayTerminalToFirstFrame(linked.target, device, session, {
       environmentId: linked.target.environmentId,
       coreId: "machine-b",
@@ -547,7 +547,7 @@ test("中继受信手机会话：机器目标掉线与身份失配只隔离该�
       .toContain(hex("BETA_OK\r"));
     betaObs.abort();
 
-    // 恢复 alpha：投影同步回 connected，alpha 终端重新首帧就绪并送达探针输入
+    // Recover alpha: projection transitions back to connected; alpha terminal becomes ready and delivers probe input.
     core.setMachineState?.("alpha", "connected", null);
     await expect
       .poll(() => findMachine(client?.getState().projection, "machine-a")?.state, {
@@ -566,7 +566,7 @@ test("中继受信手机会话：机器目标掉线与身份失配只隔离该�
       .toContain(hex("ALPHA_BACK\r"));
     alphaObs.abort();
 
-    // 注入 alpha 永久身份变化：识别为 identity_mismatch，本机与 beta 不受影响
+    // Inject permanent identity change on alpha: detected as identity_mismatch while local core and beta stay unaffected.
     core.setMachineIdentity?.("alpha", "machine-a-impostor");
     await expect
       .poll(() => findMachine(client?.getState().projection, "machine-a")?.state, {

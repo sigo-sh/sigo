@@ -3,8 +3,8 @@ import {
   Button as SwiftButton,
   ContextMenu as SwiftContextMenu,
 } from "@expo/ui/swift-ui";
-// 长按上下文菜单（iOS）：原生 SwiftUI `ContextMenu`（Trigger / Preview / Items 三槽）。
-// Android 与测试走 `ContextMenu.tsx` 的 ChoiceSheet 退化实现。
+// Long-press context menu (iOS): native SwiftUI `ContextMenu` (Trigger / Preview / Items slots).
+// Android and tests fall back to the ChoiceSheet implementation in `ContextMenu.tsx`.
 import { useState, type ComponentProps, type ReactElement } from "react";
 import { Pressable, View } from "react-native";
 

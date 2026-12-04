@@ -1,6 +1,7 @@
-// 从同一工作台接续 `hc machine` 上的 Spaces（SIGO-200）：目标机的共享布局、标签和终端经本机 core 的
-// `machine/` 前缀路由；同一目标经多条入口发现时只显示一次；断线显示状态，恢复后补读最新布局。
-// 默认用协议夹具（没有 SIGO_TEST_HC 也跑）。真实 core 没有预先添加的机器目标，这里只覆盖夹具场景。
+// Continue Spaces on `hc machine` from the same workbench (SIGO-200): a Machine target's shared layout,
+// Tabs, and Terminals route via the local core's `machine/` prefix; duplicate discovery entries for the
+// same target collapse to one; disconnect shows status and recovery catches up with the latest layout.
+// Uses protocol fixture by default (runs without SIGO_TEST_HC). Real core has no pre-configured Machine targets, so this covers fixture scenarios.
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -88,7 +89,7 @@ test("同一台 hc machine 经多条入口发现只留可用的那条；打开�
   };
   const core = await startCore(join(root, "core-a"), "probe-a", join(root, "core-a.sock"), {
     machines: [
-      // 同 id 的旧入口先出现且断线：不能盖住后面可用的 connected 入口。
+      // Older unreachable entry with the same ID appears first: must not shadow the later connected entry.
       {
         name: "tx",
         id: "machine-tx",
@@ -102,7 +103,7 @@ test("同一台 hc machine 经多条入口发现只留可用的那条；打开�
         document: machineDoc,
         terminals: [{ address: "t1", name: "远端 shell", cwd: "/srv/app" }],
       },
-      // 同一台机器经另一个名字再发现一次：永久 id 相同，必须归并成一条。
+      // Same machine discovered again under another name: same permanent ID must merge into one entry.
       {
         name: "tx-alias",
         id: "machine-tx",
@@ -120,7 +121,7 @@ test("同一台 hc machine 经多条入口发现只留可用的那条；打开�
   const screen = await captureScreen(page);
   await page.goto(local.href);
 
-  // 同一目标只出现一次：两台机器名里只有 tx 的 Space 行，目录里也只有一条机器 core。
+  // Same target appears once: only tx's Space row appears among machine names, and directory lists one machine core.
   await expect(rowNamed(page, "远端")).toHaveCount(1);
   await expect(rowNamed(page, "本地")).toHaveCount(1);
   await expect(rowNamed(page, "远端").locator('[data-slot="space-machine"]')).toHaveText("tx-ok");
@@ -131,14 +132,14 @@ test("同一台 hc machine 经多条入口发现只留可用的那条；打开�
     state: "connected",
   });
 
-  // 打开目标机的 Space：标签和窗格都来自远端布局，终端经本机 core 的 `tx/t1` 前缀接上。
+  // Open Machine target's Space: Tab and Pane come from remote layout, Terminal connects via local core's `tx/t1` prefix.
   await rowNamed(page, "远端").click();
   const tabBar = page.getByRole("region", { name: "Tab bar" });
   await expect(tabBar.getByRole("tab", { name: "远端标签" })).toBeVisible();
   const pane = page.getByRole("region", { name: "远端 shell terminal" });
-  // 目标终端字节真的进了画布，不只断言标题。
+  // Verify target Terminal bytes actually reach the canvas, not just the title.
   await waitForScene(page, { until: "painted", target: pane, read: screen, text: "KEYS[" });
-  // 机器观察流 `resize_notifications:false`：接管方改尺寸后，观察端靠轮询事实更新行列。
+  // Machine observation stream has `resize_notifications:false`: after controller resizes, observer updates dimensions via polling.
   await expect(pane).toContainText("200×120");
   core.resizeTerminal?.("tx-ok/t1", 120, 40);
   await expect(pane).toContainText("120×40", { timeout: 10_000 });
@@ -171,19 +172,19 @@ test("两台机器上相同路径、同名 Space 和相同布局 ID 各自独立
   await local.signIn(page);
   await page.goto(local.href);
 
-  // 同名 Space 分属两台机器：两行都在，各自带机器名。
+  // Same-named Spaces across two machines: both rows appear, each tagged with its machine name.
   const rows = rowNamed(page, "同名");
   await expect(rows).toHaveCount(2);
   const alpha = rows.filter({ hasText: "alpha" });
   const beta = rows.filter({ hasText: "beta" });
   await expect(alpha).toHaveCount(1);
   await expect(beta).toHaveCount(1);
-  // 机器行只显示机器名，不再把同名 core 名附一遍（review L12）。
+  // Machine row shows only the machine name without repeating an identical core name (review L12).
   await expect(alpha.locator('[data-slot="space-machine"]')).toHaveText("alpha");
   await expect(alpha.locator('[data-slot="space-core"]')).toHaveCount(0);
   await expect(rows.getByText("alpha alpha")).toHaveCount(0);
 
-  // 两台机器各一层常挂（ADR-0028）：只看露在前面的那层。
+  // Both machines stay mounted in separate layers (ADR-0028): inspect only the foreground layer.
   const panes = page.locator(`[data-slot="pane-card"]${SHOWN}`);
   await rows.filter({ hasText: "alpha" }).click();
   await expect(panes).toContainText("alpha shell");
@@ -210,7 +211,7 @@ test("在线但没有 Space 的机器有可见入口，新建落在目标机", a
     ],
   });
   cores.push(core);
-  // 本机先有一个带焦点终端的 Space：空机器入口不能把这个 core 的 cwd 带到目标机（review M1）。
+  // Local host already has a Space with a focused Terminal: empty machine entry must not leak that core's cwd to the Machine target (review M1).
   await layoutRpc(core.socketPath, "doc.set", {
     version: 0,
     value: { spaces: [space("sp-local-focus", "本地焦点", "t8", "/local-cwd")] },
@@ -223,7 +224,7 @@ test("在线但没有 Space 的机器有可见入口，新建落在目标机", a
   await rowNamed(page, "本地焦点").click();
   await expect(page.locator(`[data-slot="pane-card"]${SHOWN}`)).toBeVisible();
 
-  // 空机器没有 space-row，但仍要有组内可见入口。
+  // An empty machine has no space-row, yet still provides a visible entry inside its group.
   const entry = page.locator('[data-slot="space-machine-empty"][data-target="empty"]');
   await expect(entry).toBeVisible();
   const create = entry.getByRole("button", { name: "New Space on empty" });
@@ -239,7 +240,7 @@ test("在线但没有 Space 的机器有可见入口，新建落在目标机", a
     page.locator('[data-slot="space-machine-status"][data-target="selected"]'),
   ).toBeVisible();
   await expect(create).toBeEnabled();
-  // 宿主 core 断链期间空机器入口随环境状态置灰，恢复后重新可用（目录经 /api/environment/stream 同步）。
+  // While host core is disconnected, empty machine entry disables with Environment state and re-enables on recovery (directory syncs via /api/environment/stream).
   proxy.setFreezeControl(true);
   proxy.closeAllConnections();
   await expect(create).toBeDisabled({ timeout: 20_000 });
@@ -318,7 +319,7 @@ test("在目标机新建 Space：终端与 folder 落在目标机，本机布局
 
   await page.getByRole("button", { name: "New Space on this computer" }).click();
 
-  // 目标机文档多了一个 Space，folder 是远端解析出的实际目录；终端地址是目标机自己的 t2。
+  // Target document gains a Space with folder resolved remotely and Terminal address using target's own t2.
   await expect
     .poll(async () => (await readMachineDocument(core.socketPath, "tx")).value.spaces.length, {
       timeout: 10_000,
@@ -330,7 +331,7 @@ test("在目标机新建 Space：终端与 folder 落在目标机，本机布局
   expect(created.tabs[0].root.children[0].content.terminal).toBe("t2");
   expect(core.machineAddresses?.("tx")).toEqual(["t1", "t2"]);
 
-  // 本机 core 的共享布局没有多出 Space：新建只发生在目标机。
+  // Local core's shared layout gains no Space: creation occurred only on the Machine target.
   const localDocument = (await layoutRpc(core.socketPath, "doc.get")).result as {
     value: Loose;
   };
@@ -358,7 +359,7 @@ test("目标断开时显示连接状态；恢复后补读断线期间在目标�
   await page.goto(local.href);
   await rowNamed(page, "远端").click();
   await expect(rowNamed(page, "远端")).toHaveAttribute("aria-pressed", "true");
-  // 断线前先证明输入路径是通的：在窗格里键入的字节进到夹具终端。
+  // Before disconnect, prove input path works: typed bytes reach the fixture Terminal.
   const terminal = page.getByRole("region", { name: "Terminal screen" });
   await expect(terminal.locator("canvas")).toBeVisible();
   await terminal.press("Enter");
@@ -377,7 +378,7 @@ test("目标断开时显示连接状态；恢复后补读断线期间在目标�
     )
     .toBe("unreachable");
   await expect(page.locator('[data-slot="machine-disconnected"]')).toBeVisible();
-  // SIGO-259：单机器目标掉线时窗格保留最后一帧并暂停输入，底部显示该机器的失联条。
+  // SIGO-259: When a single Machine target drops, the Pane keeps the last frame, pauses input, and shows that machine's lost bar at the bottom.
   await expect(page.locator('[data-slot="pane-lost-bar"][data-target="tx"]')).toBeVisible();
   await expect(page.locator('.terminal-viewport[data-lost="true"]')).toBeVisible();
   await page.keyboard.type("y");
@@ -385,7 +386,7 @@ test("目标断开时显示连接状态；恢复后补读断线期间在目标�
     .poll(async () => (await core.probe()).keys, { timeout: 1_000, intervals: [100] })
     .toBe(keysBeforeDrop);
 
-  // 断线期间远端被别的客户端改名：恢复后不需要刷新，布局轮询补读最新文档。
+  // Renamed remotely by another client while disconnected: after recovery, layout polling catches up with the latest document without reload.
   core.writeMachineDocument?.("tx", {
     spaces: [space("sp-remote", "恢复后", "t1", "/srv/app")],
   });

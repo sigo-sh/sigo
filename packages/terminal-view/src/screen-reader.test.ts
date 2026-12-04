@@ -5,7 +5,8 @@ import { FakeScreenModel } from "./testing/fake-screen-model.ts";
 import { mountForTest } from "./testing/fixture.ts";
 import type { Mounted } from "./testing/fixture.ts";
 
-// 读屏层（SIGO-188）：可见行的视觉隐藏 DOM 镜像 + aria-live 增量播报。只经公开接口挂载，按无障碍角色读 DOM。
+// Screen reader layer (SIGO-188): visually hidden DOM mirror of visible rows + incremental aria-live announcements.
+// Mounts only through public APIs and reads the DOM by accessibility roles.
 
 let mounted: Mounted | undefined;
 afterEach(() => {
@@ -31,7 +32,7 @@ function liveOf(host: HTMLElement): Element {
   return live;
 }
 
-/** 记下播报区新增的每一条（读屏只读新增的节点）。 */
+/** Record each item added to the announcement region (screen readers only read newly added nodes). */
 function recordAnnouncements(host: HTMLElement): string[] {
   const said: string[] = [];
   new MutationObserver((records) => {
@@ -45,14 +46,14 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** 先清屏、光标回左上角，提示符从第 0 行起。 */
+/** Clear screen first and home the cursor so the prompt starts at row 0. */
 const CLEAR = "\x1b[2J\x1b[H";
 
-/** 等读屏层同步完、攒着的播报也发出去（节流 100ms + 安静 150ms，留足余量）。 */
+/** Wait for the screen reader layer to sync and queued announcements to flush (100ms throttle + 150ms quiet window, with ample margin). */
 const settle = () => sleep(600);
 
 async function mountWithPrompt(): Promise<Mounted> {
-  // 提示符是挂上时已有的内容（挂之前写进终端），不算新输出。
+  // The prompt is pre-existing content on mount (written before mounting), not new output.
   mounted = await mountForTest({ cols: 20, rows: 5, initial: `${CLEAR}$ ` });
   await expect.poll(() => rowsOf(mounted!.host)[0]).toBe("$");
   return mounted;
@@ -80,7 +81,7 @@ describe("可见行镜像", () => {
     const changes: MutationRecord[] = [];
     const observer = new MutationObserver((records) => changes.push(...records));
     observer.observe(listOf(m.host), { subtree: true, childList: true, characterData: true });
-    // 帧到达（write 结束时镜像 apply + refresh）的同一任务里镜像 DOM 不动，节流到点才改。
+    // In the same task where the frame arrives (mirror apply + refresh at write end), the mirror DOM does not mutate; it updates only when the throttle fires.
     await m.write("ls");
     expect([...changes, ...observer.takeRecords()]).toHaveLength(0);
     await expect.poll(() => rowsOf(m.host)[0]).toBe("$ ls");

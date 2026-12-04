@@ -1,9 +1,9 @@
-// 本机（`sigo devices …`）按设备标识前缀找东西：前缀至少 MIN_DEVICE_PREFIX 位十六进制。
+// Look up items locally (`sigo devices ...`) by device ID prefix: requires at least MIN_DEVICE_PREFIX hex digits.
 
-/** 本机按前缀找设备时至少要输入的十六进制位数。 */
+/** Minimum number of hex digits required when matching a device locally by prefix. */
 export const MIN_DEVICE_PREFIX = 8;
 
-/** 按前缀在 `items` 里找唯一一项；前缀太短或不是十六进制时当作找不到。 */
+/** Find the unique match in `items` by prefix; treats too-short or non-hex prefixes as not_found. */
 export function matchDevicePrefix<T>(
   items: readonly T[],
   prefix: string,

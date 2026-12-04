@@ -98,11 +98,11 @@ describe("Companion 与领域层写操作结果未知语义（SIGO-260）", () =
     await expect(
       createTerminal(unknownDocs, launcher, "/bin/zsh", createEdit(1, "未知任务")),
     ).rejects.toSatisfy((error: unknown) => isWriteOutcomeUnknown(error));
-    // doc.set 可能已在 core 成功，绝不能误杀刚启动的终端，也不重放 terminal.run。
+    // doc.set may have already succeeded in core, so never kill the newly started terminal or replay terminal.run.
     expect(runs).toHaveLength(1);
     expect(kills).toEqual([]);
 
-    // 对照：写布局前明确失败（非 outcomeUnknown）照常收回刚开的终端。
+    // Control case: a definite failure before writing the layout (not outcomeUnknown) still tears down the newly started terminal.
     const definiteFailDocs: CoreDocuments = {
       read: layout.documents.read,
       write: async () => {
@@ -131,7 +131,7 @@ describe("Companion 与领域层写操作结果未知语义（SIGO-260）", () =
       terminal: async () => undefined,
       run: async () => {
         runCalls += 1;
-        // 模拟写操作已发出期间会话突然失效且回执丢失：仍必须回 504 outcome_unknown，绝不回 401。
+        // Simulate the session becoming invalid with a lost receipt while the write is in flight: must still return 504 outcome_unknown, never 401.
         active = false;
         throw new CoreSessionError("stream", "closed", {
           method: "terminal.run",
@@ -223,17 +223,17 @@ describe("Companion 与领域层写操作结果未知语义（SIGO-260）", () =
       );
       if (taken === "conflict" || taken === "unavailable") throw new Error("take failed");
 
-      // HTTP 输入入口已由数据通道取代（ADR-0028）：语义落在 TerminalControl.input 的结果上，
-      // 数据通道把 "unknown" 回执成 outcome_unknown、"unavailable" 回执成 unavailable。
+      // HTTP input was replaced by the data channel (ADR-0028): semantics live on TerminalControl.input return values,
+      // and the data channel maps "unknown" to outcome_unknown and "unavailable" to unavailable.
       const version = { ...latestEvent!, generation: taken.generation, receipt: taken.receipt };
-      // 1. 写入过程断链 -> unknown（结果未知，不重放）
+      // 1. Link broken during write -> unknown (outcome unknown, do not replay)
       expect(control.input("owner-1", version, Buffer.from("ls\n"))).toBe("unknown");
 
-      // 2. 写入前 socket 不可写 -> unavailable（未发送）
+      // 2. Socket unwritable before write -> unavailable (not sent)
       sendMode = "false";
       expect(control.input("owner-1", version, Buffer.from("a"))).toBe("unavailable");
 
-      // 3. 过期代次 -> conflict（明确拒绝）
+      // 3. Stale generation -> conflict (explicitly rejected)
       expect(
         control.input("owner-1", { ...version, generation: crypto.randomUUID() }, Buffer.from("b")),
       ).toBe("conflict");

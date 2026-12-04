@@ -7,15 +7,15 @@ import { createTestAccount, seedSigningKey } from "./accounts.ts";
 import { fakeGitHub, GITHUB_AUTHORIZE_URL } from "./fake-github.ts";
 import { CookieJar, startService, type TestService } from "./service.ts";
 
-// Seam 1：手机用 @better-auth/expo 登录。App 内 fetch 发起 sign-in/social（带 expo-origin），系统浏览器经
-// expo-authorization-proxy 去 GitHub，回调后服务把会话 Set-Cookie 放进 `sigo://` 深链交回 App；
-// 会话 token（Set-Cookie 里的值）当 Bearer 读「我的电脑」和账号 JWT，账号 JWT 以 App 的来源开中继隧道。
+// Seam 1: mobile signs in with @better-auth/expo. In-app fetch initiates sign-in/social (with expo-origin), system browser goes through
+// expo-authorization-proxy to GitHub, and on callback the service returns the session Set-Cookie via a `sigo://` deep link to the App;
+// the session token (from Set-Cookie) is used as a Bearer token to read "My computers" and exchange for an account JWT, which opens the Relay tunnel from the App's origin.
 
 const MOBILE_ORIGIN = "sigo://";
 const CALLBACK = "sigo://auth";
 const RELAY_PROTOCOL = "sigo-v1";
 
-/** App 侧 fetch（expoClient 的行为）：带 expo-origin，不带浏览器 Origin，cookie 存在 App 自己的罐子里。 */
+/** App-side fetch (expoClient behavior): sends expo-origin without a browser Origin, and stores cookies in the App's own jar. */
 async function startFromApp(service: TestService, app: CookieJar) {
   const response = await service.fetch("/api/auth/sign-in/social", {
     method: "POST",
@@ -26,7 +26,7 @@ async function startFromApp(service: TestService, app: CookieJar) {
   return { status: response.status, body: (await response.json()) as { url?: string } };
 }
 
-/** 系统浏览器：打开 expo-authorization-proxy → GitHub 授权 → 回调，返回最后跳回 App 的地址。 */
+/** System browser: open expo-authorization-proxy -> GitHub authorize -> callback, returning the final redirect URL back to the App. */
 async function followInBrowser(
   service: TestService,
   github: ReturnType<typeof fakeGitHub>,
@@ -50,7 +50,7 @@ async function followInBrowser(
   return new URL(response.headers.get("location") ?? "");
 }
 
-/** 深链 `cookie` 参数是服务的 Set-Cookie 原文；会话 token 是其中 session_token 的值。 */
+/** The deep-link `cookie` param is the service's raw Set-Cookie header; the session token is the value of session_token inside it. */
 function sessionToken(setCookie: string) {
   const match = /(?:^|[\s,;])(?:__Secure-)?better-auth\.session_token=([^;,\s]+)/.exec(setCookie);
   assert.ok(match?.[1], setCookie);
@@ -140,12 +140,12 @@ describe("App 以自己的来源开中继隧道", () => {
       })
     ).json()) as { token: string };
     const path = `/v1/environments/${environmentId}/browser`;
-    // 环境不在线时 DO 回 503；能走到 DO 就说明 Worker 的来源与账号检查已放行。
+    // DO returns 503 when the environment is offline; reaching the DO proves the Worker's origin and account checks allowed it.
     assert.notEqual(await upgrade(path, MOBILE_ORIGIN, jwt.token), 403);
-    // 桌面工作台渲染进程复用 Web 的中继客户端（SIGO-167），来源是工作台协议页面的规范 origin。
+    // Desktop workbench renderer reuses Web's Relay client (SIGO-167), using the canonical origin of the workbench protocol page.
     assert.notEqual(await upgrade(path, "sigo-local://workbench", jwt.token), 403);
-    // 只放行这一个规范串：主进程不再开中继连接，旧的深链来源同样拒绝；同 scheme 的其他主机、带端口或路径、
-    // 大小写变体都不算。
+    // Allow only this exact canonical string: the main process no longer opens Relay connections, legacy deep-link origins are rejected,
+    // and other hosts on the same scheme, ports, paths, or case variants are all rejected.
     for (const origin of [
       "https://evil.test",
       "sh.sigo.desktop://",

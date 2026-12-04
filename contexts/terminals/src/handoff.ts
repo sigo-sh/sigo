@@ -2,25 +2,25 @@ import { z } from "zod";
 
 import { terminalReferenceSchema, type TerminalReference } from "./reference.ts";
 
-// 接力（Handoff，ADR-0007）：桌面焦点在一个终端上停留超过 HANDOFF_DWELL_MS，之后电脑锁屏或空闲超过
-// HANDOFF_IDLE_MS 就算「已离开」；此后 HANDOFF_TTL_MS 内 Inbox 流带上接力条目，手机 Inbox 顶部显示
-// 「刚离开 某电脑 · 接着看 某终端」。在别的设备上打开过这个终端或回到电脑后，条目消失。
+// Handoff (ADR-0007): when desktop focus stays on a terminal longer than HANDOFF_DWELL_MS, and the computer then locks or idles past
+// HANDOFF_IDLE_MS, it counts as "left"; for HANDOFF_TTL_MS afterwards the Inbox stream carries a handoff entry so mobile Inbox shows
+// "Just left <computer> · continue <terminal>". The entry disappears once opened on another device or upon returning to the computer.
 
-/** 焦点至少停留这么久，离开时才产生接力；只扫一眼不算。 */
+/** Minimum focus dwell time to produce a handoff on departure; brief glances do not qualify. */
 export const HANDOFF_DWELL_MS: number = 30_000;
-/** 系统空闲这么久算离开（锁屏立即算）。 */
+/** System idle duration considered away (screen lock counts immediately). */
 export const HANDOFF_IDLE_MS: number = 5 * 60_000;
-/** 离开后接力条目保留这么久。 */
+/** How long the handoff entry remains after departure. */
 export const HANDOFF_TTL_MS: number = 2 * 60 * 60_000;
 
-/** Inbox 流里的接力条目：离开电脑时聚焦的终端。电脑名由手机按账号的「我的电脑」显示。 */
+/** Handoff entry in the Inbox stream: the terminal focused when leaving the computer. Mobile looks up the computer name from "My computers". */
 export interface Handoff {
   reference: TerminalReference;
-  /** 终端名：Agent 用 `status.title`，否则依次用终端名、终端标题、地址。 */
+  /** Terminal title: uses `status.title` for agents, otherwise falls back through terminal name, terminal title, and address. */
   title: string;
-  /** 离开电脑的时间（毫秒）。 */
+  /** Time when the user left the computer (ms). */
   leftAt: number;
-  /** 到这个时间条目消失。 */
+  /** Time when this entry expires (ms). */
   expiresAt: number;
 }
 
@@ -33,7 +33,7 @@ export const handoffSchema: z.ZodType<Handoff> = z.object({
   expiresAt: timestamp,
 });
 
-/** 接力上报端点（ADR-0007、ADR-0014）：只对本机主人开放。 */
+/** Handoff reporting endpoints (ADR-0007, ADR-0014): open only to the Local owner. */
 export const HANDOFF_PATHS: {
   readonly focus: "/api/handoff/focus";
   readonly presence: "/api/handoff/presence";
@@ -43,8 +43,8 @@ export const HANDOFF_PATHS: {
 };
 
 /**
- * 本机主人报告最后聚焦的终端（`POST /api/handoff/focus`，ADR-0014）：没有聚焦任何终端时为 null，
- * `since` 是聚焦起点（毫秒）。Companion 重启后客户端按原起点补报，接力结果不变。
+ * Local owner reports the last focused terminal (`POST /api/handoff/focus`, ADR-0014): null when no terminal is focused,
+ * `since` is the focus start timestamp (ms). After Companion restarts, the client re-reports with the original `since` so the handoff outcome stays the same.
  */
 export interface HandoffFocus {
   terminal: Pick<TerminalReference, "coreId" | "address"> | null;
@@ -56,7 +56,7 @@ export const handoffFocusSchema: z.ZodType<HandoffFocus> = z.object({
   since: timestamp,
 });
 
-/** 本机主人报告电脑锁屏 / 空闲（away）或用户回来，与发生时间（`POST /api/handoff/presence`）。 */
+/** Local owner reports computer lock/idle (away) or user return, along with the event timestamp (`POST /api/handoff/presence`). */
 export interface HandoffPresence {
   away: boolean;
   at: number;

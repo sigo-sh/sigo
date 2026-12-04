@@ -12,8 +12,10 @@ import {
 import { useEnvironmentProjection } from "../environment/environment-projection.ts";
 import { useLocalClient } from "../environment/use-local-environment.ts";
 
-// 桌面设置「账号与设备」分区的账号与「我的电脑」两节：DeskDevices 画板。账号与「我的电脑」来自账号服务（主进程持 Bearer），
-// 设备、批准请求与「新设备需批准」开关来自环境本机（主进程转给托管的 Companion），不登录也能管理。
+// Account and "My computers" sections of the "Account & devices" settings tab (DeskDevices board): Account and
+// "My computers" come from the Account Service (main process holds Bearer), while devices, approval requests,
+// and the "Require approval for new devices" toggle come from the local Environment (main process forwards to
+// the managed Companion) and work even without signing in.
 
 const PROVIDER_NAMES: Partial<Record<AccountProvider, string>> = {
   github: "GitHub",

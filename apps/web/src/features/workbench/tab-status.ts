@@ -1,10 +1,10 @@
 import type { LayoutNode } from "@sigo/layout/contract";
 import { INBOX_GROUPS, type InboxEntry, type InboxGroup } from "@sigo/terminals/contract";
 
-// 标签的状态点：取标签里所有窗格终端在 Inbox 里最严重的分组（等你处理 > 已完成 > 进行中 > 空闲）。
-// 分组由 Inbox 投影给出（inboxGroupOf），这里只比较，不自行映射 agent 状态。
+// Tab status dot: takes the highest-priority Inbox group across all Pane terminals in the Tab (Needs you > Done > In progress > Idle).
+// Grouping comes from the Inbox projection (inboxGroupOf); this only compares ranks rather than remapping agent states.
 
-/** 布局树里各窗格显示的终端地址（深度优先，可能重复）。 */
+/** Terminal addresses shown by Panes in the layout tree (depth-first, duplicates possible). */
 export function paneTerminals(node: LayoutNode): string[] {
   if (node.type === "row" || node.type === "column")
     return (node.children ?? []).flatMap(paneTerminals);
@@ -12,7 +12,7 @@ export function paneTerminals(node: LayoutNode): string[] {
   return terminal ? [terminal] : [];
 }
 
-/** 标签里没有任何已上报终端时为空闲。 */
+/** Defaults to Idle when no terminal in the Tab has reported status. */
 export function tabStatus(
   root: LayoutNode,
   core: { environmentId: string; coreId: string },

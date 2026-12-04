@@ -1,5 +1,5 @@
-// 真实隔离 core：临时 HOME / XDG、显式 HC_SOCKET，结束时停掉本次 core 并删目录（docs/agents/acceptance.md）。
-// 只在设了 SIGO_TEST_HC 时使用。
+// Real isolated core: temporary HOME / XDG, explicit HC_SOCKET, stops the core and removes the directory on exit (docs/agents/acceptance.md).
+// Used only when SIGO_TEST_HC is set.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,17 +13,17 @@ export interface CoreRead {
   readonly cols: number;
   readonly rows: number;
   readonly text: string;
-  /** core 是否给全了要的历史行；为假时 core 自己的历史上限更小，只给了它留着的那些。 */
+  /** Whether core returned all requested scrollback lines; if false, core has a smaller scrollback cap and returned only what it kept. */
   readonly complete: boolean;
   readonly version: string;
 }
 
 /**
- * 把 `bytes` 原样灌进隔离 core 的一个终端（`stty raw` 关掉输出加工，PTY 不改写换行），等画面稳定后用
- * `hc read --lines` 读出屏幕与历史的文字。
+ * Feed `bytes` verbatim into a terminal in an isolated core (`stty raw` disables output processing so the PTY does not rewrite newlines),
+ * wait for the screen to settle, then read screen and scrollback text via `hc read --lines`.
  */
 export function readThroughCore(hc: string, bytes: Uint8Array, historyLines: number): CoreRead {
-  // socket 路径有长度上限，放 /tmp 而不是更深的临时目录。
+  // Socket paths have a length limit, so use /tmp instead of a deeper temp directory.
   const root = mkdtempSync("/tmp/sigo-vt-core.");
   const env = {
     PATH: process.env.PATH,
@@ -69,7 +69,7 @@ export function readThroughCore(hc: string, bytes: Uint8Array, historyLines: num
     try {
       run("server", "stop");
     } catch {
-      // core 已经退出时 stop 会失败，无需处理。
+      // Stop fails if core has already exited; safe to ignore.
     }
     rmSync(root, { recursive: true, force: true });
   }

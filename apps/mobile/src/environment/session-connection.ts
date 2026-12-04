@@ -7,12 +7,12 @@ import type {
   SessionLease,
 } from "./connection.ts";
 
-// 带 AccessSession 的环境连接：会话由环境在（加密）响应头里下发，只留在内存，每个请求带上当前会话。
-// 字节怎么走（经中继的端到端加密隧道、测试替身）由传输决定，这里只管会话。
+// Environment connection with AccessSession: the session is issued in the (encrypted) response header by the environment, kept only in memory, and sent on every request.
+// Transport decides how bytes travel (Relay E2E encrypted tunnel, test stub); this layer manages only the session.
 
 export interface SessionTransportResponse {
   status: number;
-  /** 响应头里下发的会话：字符串换新，null 清除，undefined 不变。 */
+  /** Session returned in the response header: string updates it, null clears it, undefined leaves it unchanged. */
   session: string | null | undefined;
   body: AsyncGenerator<Uint8Array, void, undefined>;
   close(): void;
@@ -33,11 +33,11 @@ export interface SessionConnectionOptions {
   id: string;
   transport: SessionTransport;
   device(): Promise<DeviceSigner | undefined>;
-  /** 用这条连接的 post 建立 AccessSession（`/api/connect` 或 grant 兑换）。 */
+  /** Establish an AccessSession via this connection's post (`/api/connect` or grant redemption). */
   join(post: EnvironmentPost, signal: AbortSignal): Promise<void>;
 }
 
-/** 等一个共享的承诺，自己的 signal 中止时先行离开（不影响别的等待者）。 */
+/** Await a shared promise, rejecting early if the caller's signal aborts (without affecting other waiters). */
 function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) return Promise.reject(signal.reason);
   return new Promise<T>((resolve, reject) => {
@@ -47,7 +47,7 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-/** 进行中的一次接入：等待者都中止后才中止它。 */
+/** An in-flight join: aborted only once all waiters have aborted. */
 interface JoinFlight {
   promise: Promise<void>;
   controller: AbortController;
@@ -55,14 +55,14 @@ interface JoinFlight {
 }
 
 /**
- * 冷启动时 Inbox 流、终端目录与终端数据通道会各自发现没有会话并接入（SIGO-294）。挑战绑定签发时的会话，
- * 所以：带证明的请求经 `lease()` 固定会话；接入合并成一次，被拒请求所用的会话已被别处换掉时不再接入。
+ * On cold start, the Inbox stream, terminal directory, and terminal data channel each discover the missing session and join (SIGO-294).
+ * Since challenges bind to the issuing session: proof-bearing requests pin their session via `lease()`, and joins coalesce into one while skipping re-join if the rejected request's session has already been replaced.
  */
 export function sessionConnection(options: SessionConnectionOptions): EnvironmentConnection {
   const { transport } = options;
   let session: string | null = null;
   let joining: JoinFlight | undefined;
-  /** 每个租约固定的会话（`join` 的 `stale` 据此判断会话是否已换过）。 */
+  /** Session pinned to each lease (used by `join`'s `stale` check to detect if the session has already rotated). */
   const leased = new WeakMap<SessionLease, string | null>();
 
   function postWith(current: () => string | null): EnvironmentConnection["post"] {

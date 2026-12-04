@@ -13,8 +13,8 @@ import { startCoreFaultProxy, type CoreFaultProxy } from "./core-fault-fixture.t
 import { cleanUp, coreRpc, layoutRpc, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// SIGO-260 端到端验收：写操作回执丢失时显示结果未知、严禁自动重放、恢复后经共享目录核对并拒绝迟到旧回执。
-// 同时支持默认协议夹具与真实隔离 `hc`（设置 `SIGO_TEST_HC=/abs/path/to/hc`）。
+// SIGO-260 E2E acceptance: show unknown write outcome when receipt is lost, strictly forbid auto-replay, reconcile via shared directory after recovery, and reject late stale receipts.
+// Supports both the default protocol fixture and a real isolated `hc` (set `SIGO_TEST_HC=/abs/path/to/hc`).
 
 const hex = (text: string) => Buffer.from(text).toString("hex");
 
@@ -92,7 +92,7 @@ test("输入写操作（terminal.keys / terminal.send）：丢弃回执返回结
       .toBe(true);
     const probeBefore = await core.probe();
 
-    // 1. 对照组 A：发出前取消 -> outcomeUnknown === false（未发送），core 收到 0 次调用。
+    // 1. Control A: aborted before send -> outcomeUnknown === false (not sent), core receives 0 calls.
     const preAborted = AbortSignal.abort(new Error("cancelled before send"));
     const preAbortError = await captureRejection(
       session!.input(probeAddress, { keys: ["z"] }, preAborted),
@@ -101,26 +101,26 @@ test("输入写操作（terminal.keys / terminal.send）：丢弃回执返回结
     expect(isWriteOutcomeUnknown(preAbortError)).toBe(false);
     expect(proxy.stats().methodCounts["terminal.keys"] ?? 0).toBe(0);
 
-    // 2. 对照组 B：core 明确拒绝（不存在的终端）-> CoreInputUnavailable（非 outcomeUnknown）。
+    // 2. Control B: explicit core rejection (nonexistent terminal) -> CoreInputUnavailable (not outcomeUnknown).
     const missingError = await captureRejection(
       session!.input("t9999", { keys: ["q"] }, AbortSignal.timeout(5_000)),
     );
     expect(missingError).toBeInstanceOf(CoreInputUnavailable);
     expect(isWriteOutcomeUnknown(missingError)).toBe(false);
 
-    // 3. 故障注入：terminal.keys 发出后丢弃回执 -> 调用方得到 outcomeUnknown = true。
+    // 3. Fault injection: drop receipt after terminal.keys is sent -> caller gets outcomeUnknown = true.
     const keysBefore = proxy.stats().methodCounts["terminal.keys"] ?? 0;
     const droppedKeys = proxy.dropNextReply("terminal.keys");
     const keysPending = captureRejection(
       session!.input(probeAddress, { keys: ["k"] }, AbortSignal.timeout(5_000)),
     );
     await droppedKeys;
-    // 紧接着主动断链，验证在途写操作立即进入 outcomeUnknown 且断线重连/重订阅绝不自动重放。
+    // Immediately drop the connection to verify the in-flight write enters outcomeUnknown at once and reconnect/resubscribe never auto-replays.
     proxy.closeAllConnections();
     const keysError = await keysPending;
     expect(isWriteOutcomeUnknown(keysError)).toBe(true);
 
-    // 等待共享会话自动重连并恢复到新代次，同时重订阅事件流。
+    // Wait for shared session to reconnect automatically to a new generation and resubscribe to the event stream.
     await expect
       .poll(
         async () => {
@@ -133,13 +133,13 @@ test("输入写操作（terminal.keys / terminal.send）：丢弃回执返回结
       )
       .toBe(true);
 
-    // 探针与故障代理统计共同证明：terminal.keys 恰好发生 1 次，断线重连与重订阅零重放。
+    // Probe and fault proxy counters jointly prove: terminal.keys ran exactly once with zero replay across reconnect and resubscribe.
     await expect
       .poll(async () => countOccurrences((await core!.probe()).keys, hex("k")), { timeout: 10_000 })
       .toBe(1);
     expect((proxy.stats().methodCounts["terminal.keys"] ?? 0) - keysBefore).toBe(1);
 
-    // 4. 故障注入：terminal.send 发出后丢弃回执（迟到/超时），不重放且探针仅收到恰好 1 份字节。
+    // 4. Fault injection: drop/hold receipt after terminal.send is sent (late/timeout) -> no replay and probe receives the bytes exactly once.
     const [recoveredSession] = await sessions.list(AbortSignal.timeout(10_000));
     expect(recoveredSession).toBeDefined();
     const sendToken = "ONCE260";
@@ -152,7 +152,7 @@ test("输入写操作（terminal.keys / terminal.send）：丢弃回执返回结
     const sendError = await sendPending;
     expect(isWriteOutcomeUnknown(sendError)).toBe(true);
 
-    // 放行迟到旧回执并再次触发断链重连，确认旧回执被安全丢弃且探针仍恰好只有 1 份字节。
+    // Release the late stale receipt and trigger another disconnect/reconnect to verify the stale receipt is safely discarded and probe still holds the bytes exactly once.
     heldSend.release();
     proxy.closeAllConnections();
     await expect
@@ -223,7 +223,7 @@ test("创建终端（terminal.run / doc.set）：回执丢失展示结果未知�
     const coreId = cores[0]?.coreId;
     expect(coreId).toBeTruthy();
 
-    // ---- 对照组：明确拒绝（非法 worktree / 不存在 core）绝不返回 outcome_unknown ----
+    // ---- Control: explicit rejections (invalid worktree / nonexistent core) never return outcome_unknown ----
     const rejectedWorktree = await owner("/api/layout/edit", {
       coreId,
       version: 1,
@@ -252,11 +252,11 @@ test("创建终端（terminal.run / doc.set）：回执丢失展示结果未知�
     expect(missingCore.status).toBe(404);
     await expect(missingCore.json()).resolves.toEqual({ error: "core_unavailable" });
 
-    // ---- 场景 A：terminal.run 发出后丢弃回执 + 断线重连 ----
+    // ---- Scenario A: drop receipt after terminal.run + disconnect/reconnect ----
     const runCountBeforeA = proxy.stats().methodCounts["terminal.run"] ?? 0;
     const droppedRun = proxy.dropNextReply("terminal.run");
 
-    // 打开「新建终端」弹窗并提交创建（选择 shell 预设）
+    // Open the "New terminal" dialog and submit creation (selecting the shell preset).
     await page.getByRole("button", { name: "New terminal" }).click();
     const dialog = page.getByRole("dialog", { name: "New terminal" });
     await expect(dialog).toBeVisible();
@@ -264,11 +264,11 @@ test("创建终端（terminal.run / doc.set）：回执丢失展示结果未知�
     await dialog.getByLabel(/Task name/).fill("回执丢失核对A");
     await dialog.getByRole("button", { name: /Create/ }).click();
 
-    // 等 terminal.run 已到达 core 且回执被故障代理丢弃，然后立即断链模拟连接中断。
+    // Wait until terminal.run has reached core and the fault proxy dropped its reply, then sever connections to simulate a drop.
     await droppedRun;
     proxy.closeAllConnections();
 
-    // 界面进入结果未知核对流程，且连接恢复同步共享目录后，自动从目录发现新建终端并阻止重复提交。
+    // UI enters unknown-outcome reconciliation; once reconnected and shared directory syncs, it discovers the new terminal and prevents duplicate submission.
     const banner = dialog.locator('[data-slot="create-outcome-banner"]');
     await expect(banner).toBeVisible({ timeout: 15_000 });
     await expect(banner).toContainText(
@@ -280,7 +280,7 @@ test("创建终端（terminal.run / doc.set）：回执丢失展示结果未知�
     expect(await banner.getAttribute("data-outcome")).toBe("found_in_directory");
     await expect(dialog.getByRole("button", { name: /Create/ })).toBeDisabled();
 
-    // 核实 core 记录：terminal.run 恰好只发生 1 次，且 core 中新增终端恰好 1 个。
+    // Verify core records: terminal.run ran exactly once and core has exactly 1 new terminal.
     expect((proxy.stats().methodCounts["terminal.run"] ?? 0) - runCountBeforeA).toBe(1);
     const listAfterA = (await coreRpc(core.socketPath, "terminal.list", { all: true })).result as {
       terminals: { address: string }[];
@@ -290,7 +290,7 @@ test("创建终端（terminal.run / doc.set）：回执丢失展示结果未知�
     await dialog.locator("form").getByRole("button", { name: "Close" }).click();
     await expect(dialog).toHaveCount(0);
 
-    // ---- 场景 B：doc.set 发出后扣住回执（迟到回执）+ 超时返回 outcome_unknown + 恢复后布局与目录核对 ----
+    // ---- Scenario B: hold receipt after doc.set (late receipt) + timeout returns outcome_unknown + reconcile layout and directory after recovery ----
     const runCountBeforeB = proxy.stats().methodCounts["terminal.run"] ?? 0;
     const docSetBeforeB = proxy.stats().methodCounts["doc.set"] ?? 0;
     const heldDocSet = proxy.holdNextReply("doc.set");
@@ -301,12 +301,12 @@ test("创建终端（terminal.run / doc.set）：回执丢失展示结果未知�
     await dialog.getByLabel(/Task name/).fill("布局回执丢失B");
     await dialog.getByRole("button", { name: /Create/ }).click();
 
-    // 等待 doc.set 已写入 core 且回复被扣住；不手动断链，等待单次 RPC 超时（3s）返回 504 outcome_unknown。
+    // Wait until doc.set is written in core and the reply is held; do not sever connections, let the single RPC timeout (3s) return 504 outcome_unknown.
     await heldDocSet.held;
 
     const bannerB = dialog.locator('[data-slot="create-outcome-banner"]');
     await expect(bannerB).toBeVisible({ timeout: 15_000 });
-    // 因为 doc.set 已在 core 落盘且 createTerminal 未误杀刚开的终端，核对后确认在布局与目录中已建成。
+    // Since doc.set persisted in core and createTerminal did not kill the newly opened terminal, reconciliation confirms it in both layout and directory.
     await expect(bannerB).toContainText(
       "Confirmed in the shared directory and layout that the terminal was created.",
       {
@@ -315,7 +315,7 @@ test("创建终端（terminal.run / doc.set）：回执丢失展示结果未知�
     );
     expect(await bannerB.getAttribute("data-outcome")).toBe("found_in_layout");
 
-    // 放行迟到的旧 doc.set 回执并断链重连一次，验证迟到旧回执被安全丢弃、不触发重放、不改新会话状态。
+    // Release the late stale doc.set reply and trigger one disconnect/reconnect to verify the stale reply is safely discarded without replay or altering the new session state.
     heldDocSet.release();
     proxy.closeAllConnections();
     await page.waitForTimeout(400);
@@ -328,7 +328,7 @@ test("创建终端（terminal.run / doc.set）：回执丢失展示结果未知�
     };
     expect(listAfterB.terminals.length).toBe(initialList.terminals.length + 2);
 
-    // 点「打开新终端」直接切入已建好的窗格，不再次发起创建。
+    // Click "Open new terminal" to jump straight to the created Pane without creating again.
     await dialog.getByRole("button", { name: "Open new terminal" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole("tab", { name: "布局回执丢失B" })).toBeVisible({ timeout: 10_000 });

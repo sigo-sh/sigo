@@ -7,8 +7,8 @@ import { afterEach, describe, test } from "vitest";
 import { fakeGitHub } from "./fake-github.ts";
 import { CookieJar, startService, type TestService } from "./service.ts";
 
-// 本机工作台页面（SIGO-163）：Sigo 服务的 Web 来源允许列表除了 SIGO_WEB_ORIGIN，还接受回环来源
-// （http://127.0.0.1、http://localhost，任意端口，RFC 8252 §7.3 的回环约定）。其他未登记来源照旧拒绝。
+// Local workbench pages (SIGO-163): the Sigo service Web origin allowlist accepts loopback origins in addition to SIGO_WEB_ORIGIN
+// (http://127.0.0.1 and http://localhost on any port, per RFC 8252 §7.3). All other unregistered origins remain rejected.
 
 const WEB = "https://web.test";
 const PAGE = "http://127.0.0.1:43123";
@@ -29,7 +29,7 @@ function preflight(service: TestService, origin: string) {
   });
 }
 
-/** 浏览器顺序走一遍 Web 登录，返回最终落点（服务域外的第一个地址）。 */
+/** Walk through Web sign-in in order as a browser does, returning the final landing URL (first address outside the service origin). */
 async function signIn(service: TestService, github: ReturnType<typeof fakeGitHub>, query = "") {
   const jar = new CookieJar();
   const start = await service.fetch(`/v1/web/sign-in/github${query}`);
@@ -86,7 +86,7 @@ describe("回环来源允许列表", () => {
     );
     const handoff = new URLSearchParams(local.landing.hash.slice(1)).get("handoff");
     assert.ok(handoff);
-    // 本机页面用一次性 token 换 Bearer：回环来源的 CORS 头随响应回来。
+    // Local page exchanges the one-time token for a Bearer token: CORS header for the loopback origin is returned with the response.
     const redeemed = await service.fetch("/api/auth/one-time-token/verify", {
       method: "POST",
       headers: { Origin: PAGE, "Content-Type": "application/json" },
@@ -96,7 +96,7 @@ describe("回环来源允许列表", () => {
     assert.equal(redeemed.headers.get("access-control-allow-origin"), PAGE);
     assert.ok(redeemed.headers.get("set-auth-token"));
 
-    // 托管 Web 自己的 origin 照常可用；没带 origin 时落回 SIGO_WEB_ORIGIN。
+    // Hosted Web's own origin still works; omitting origin falls back to SIGO_WEB_ORIGIN.
     const web = await signIn(service, github, `?origin=${encodeURIComponent(WEB)}`);
     assert.equal(web.landing?.origin, WEB);
     const plain = await signIn(service, github);
@@ -123,7 +123,7 @@ describe("回环来源允许列表", () => {
           },
         },
       );
-    // 过了来源检查才看账号 JWT：回环来源拿到 401（凭据无效），不是 403。
+    // Account JWT is checked only after passing the origin check: loopback origins get 401 (invalid credentials), not 403.
     for (const origin of LOOPBACK) assert.equal((await open(origin)).status, 401, origin);
     for (const origin of REFUSED) assert.equal((await open(origin)).status, 403, origin);
   });

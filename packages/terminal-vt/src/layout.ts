@@ -1,13 +1,13 @@
-// 打包格子与行附加区的格式（与 zig/sigo_vt.zig 一致，改动两边同步）。React-free，渲染端与解析 worker 共用。
+// Packed cell and row-extra layout (must match zig/sigo_vt.zig; keep both sides in sync). React-free, shared by renderer and parser worker.
 
-/** 每格 4 个 u32：码位、前景、背景、样式。 */
+/** 4 u32 words per cell: codepoint, foreground, background, style. */
 export const CELL_WORDS = 4;
-/** 每行附加区（多码位字素、超链接）的 u32 数。 */
+/** Number of u32 words per row extra section (multi-codepoint graphemes, hyperlinks). */
 export const EXTRA_WORDS = 256;
-/** 行附加区头部 word 低 30 位：有效载荷的 u32 数量（高 2 位为 truncated 与 wrapped 标志）。 */
+/** Low 30 bits of row extra header word: payload u32 count (top 2 bits are truncated and wrapped flags). */
 export const EXTRA_USED_MASK = 0x3fff_ffff;
 
-/** wasm 侧 info 数组的槽位。 */
+/** Slots in the wasm-side info array. */
 export const INFO = {
   cols: 0,
   rows: 1,
@@ -22,18 +22,18 @@ export const INFO = {
   altScreen: 10,
   scrollback: 11,
   historyCols: 13,
-  /** 按键编码要看的非 DEC 模式状态，位见 {@link KEY_FLAGS}。 */
+  /** Non-DEC mode state needed for key encoding; bits defined in {@link KEY_FLAGS}. */
   keyFlags: 14,
 } as const;
 
-/** info.keyFlags 的位。 */
+/** Bits in info.keyFlags. */
 export const KEY_FLAGS = {
-  /** xterm modifyOtherKeys 第 2 级（CSI > 4 ; 2 m）。 */
+  /** xterm modifyOtherKeys level 2 (CSI > 4 ; 2 m). */
   modifyOtherKeys2: 1,
 } as const;
 export const INFO_WORDS = 32;
 
-/** info.modes 的位序：第 i 位是 TRACKED_MODES[i] 这个 DEC 私有模式。 */
+/** Bit order for info.modes: bit i corresponds to DEC private mode TRACKED_MODES[i]. */
 export const TRACKED_MODES = [
   1, 66, 2004, 9, 1000, 1002, 1003, 1005, 1006, 1015, 1004, 25, 1016, 2026, 7, 6, 12, 45, 67, 1035,
   1036,
@@ -44,7 +44,7 @@ export function modeBit(mode: TrackedMode): number {
   return 1 << TRACKED_MODES.indexOf(mode);
 }
 
-/** 样式位。 */
+/** Style bit flags. */
 export const STYLE = {
   bold: 1,
   italic: 2,
@@ -75,7 +75,7 @@ export function cellWidth(style: number): number {
   return (style >>> 8) & 3;
 }
 
-/** 下划线样式：0 无、1 单线、2 双线、3 波浪、4 点线、5 虚线。 */
+/** Underline style: 0 none, 1 single, 2 double, 3 curly, 4 dotted, 5 dashed. */
 export function underlineStyle(style: number): number {
   return (style >>> 13) & 7;
 }
@@ -92,7 +92,7 @@ export function decodeColor(word: number): CellColor {
   return { kind: "default" };
 }
 
-/** 光标标志位（info.cursorFlags）。 */
+/** Cursor flags (info.cursorFlags). */
 export const CURSOR = {
   inViewport: 1,
   visible: 2,
@@ -104,14 +104,14 @@ export const CURSOR = {
 export const CURSOR_STYLES = ["bar", "block", "underline", "block_hollow"] as const;
 export type CursorStyle = (typeof CURSOR_STYLES)[number];
 
-/** 行附加区里的一条超链接：覆盖 `x..xEnd`（含）。 */
+/** Hyperlink entry in row extras: spans `x..xEnd` (inclusive). */
 export interface RowLink {
   readonly x: number;
   readonly xEnd: number;
   readonly uri: string;
 }
 
-/** 行附加区解出的内容。`truncated` 表示 wasm 侧放不下、丢弃过记录；`wrapped` 表示本行软换行到下一行。 */
+/** Decoded row extras. `truncated` means wasm-side overflow dropped entries; `wrapped` means this row soft-wrapped onto the next row. */
 export interface RowExtras {
   readonly wrapped: boolean;
   readonly graphemes: ReadonlyMap<number, readonly number[]>;
@@ -121,7 +121,7 @@ export interface RowExtras {
 
 const decoder = new TextDecoder();
 
-/** 解一行的附加区。`extras` 从该行附加区起点开始（至少 EXTRA_WORDS 个 u32）。 */
+/** Decode one row's extras. `extras` starts at that row's extra section (at least EXTRA_WORDS u32s). */
 export function decodeExtras(extras: Uint32Array, offset = 0): RowExtras {
   const head = extras[offset] ?? 0;
   const used = Math.min(head & EXTRA_USED_MASK, EXTRA_WORDS - 1);
@@ -156,14 +156,14 @@ export function decodeExtras(extras: Uint32Array, offset = 0): RowExtras {
 }
 
 /**
- * 一行的文字：宽字符尾格与行尾占位格跳过，空格子当空格，多码位字素拼回去，去掉行尾空白。
- * `cells` 从该行第一格起（cols × CELL_WORDS 个 u32）。
+ * Text of a row: skips wide-character spacer tails and wrap spacers, treats empty cells as spaces, reassembles multi-codepoint graphemes, and trims trailing whitespace.
+ * `cells` starts at the first cell of the row (cols * CELL_WORDS u32s).
  */
 export function rowText(cells: Uint32Array, cols: number, extras: RowExtras, offset = 0): string {
   return rawRowText(cells, cols, extras, offset).trimEnd();
 }
 
-/** 同 rowText，但保留行尾空白（软换行拼接时，行尾空格属于这一逻辑行）。 */
+/** Same as rowText, but preserves trailing whitespace (trailing spaces belong to the logical line when unwrapping soft-wrapped lines). */
 export function rawRowText(
   cells: Uint32Array,
   cols: number,

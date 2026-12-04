@@ -22,8 +22,9 @@ import {
 import { useSettingsLink } from "./use-settings-link.ts";
 import { WebSettingsAccount } from "./web-settings-account.tsx";
 
-// 设置弹窗：叠在工作台上，左侧分区导航，右侧当前分区；打开与否、哪个分区都由地址里的 `settings` 决定
-// （见 settings-links.ts）。桌面与 Web 同一个弹窗，窄屏撑满视口、导航改成顶部一行。改动即时生效，没有保存按钮。
+// Settings dialog: overlays the workbench with section navigation on the left and the active section on the right;
+// open state and active section are driven by the `settings` query param (see settings-links.ts). Shared across
+// desktop and Web; on narrow viewports it fills the screen with a top navigation bar. Changes apply immediately with no Save button.
 
 const LABELS: Record<SettingsSection, string> = {
   general: "General",
@@ -50,8 +51,8 @@ function CloseIcon() {
 }
 
 /**
- * 设置导航（DeskSettingsNav）：各分区一行，选中项 `aria-current="page"`。切分区替换当前历史记录，
- * 后退直接关掉弹窗，不在分区之间来回。
+ * Settings navigation (DeskSettingsNav): one row per section with `aria-current="page"` on the active item.
+ * Switching sections replaces the current history entry so Back closes the dialog directly without cycling through sections.
  */
 export function DeskSettingsNav({
   section,
@@ -108,11 +109,11 @@ function SectionBody({ section }: { section: SettingsSection }) {
 }
 
 /**
- * 工作台上的设置弹窗。分区由地址给出，不属于这个壳的分区（托管 Web 的「通用」）回落到默认分区。
- * 只能放在工作台里（WorkbenchContext 之内）。
+ * Workbench settings dialog. Section comes from the URL; sections unsupported in the current shell (e.g. "General"
+ * on hosted Web) fall back to the default section. Must be mounted inside the workbench (within WorkbenchContext).
  */
 export function SettingsDialog() {
-  // 根路由已校验过 `settings`；非严格模式下类型是各路由 search 的并集，这里再收窄一次。
+  // Root route already validated `settings`; under non-strict mode its type is a union across route searches, so narrow it again.
   const requested = settingsParamSchema.parse(
     useSearch({ strict: false, select: (search) => search.settings }),
   );
@@ -130,7 +131,7 @@ export function SettingsDialog() {
 function OpenSettingsDialog({ section, local }: { section: SettingsSection; local: boolean }) {
   const navigate = useNavigate();
   const { openPalette, paletteUnavailable, captureFocus, restoreFocus } = useWorkbenchOverlays();
-  // 这个实例只承载一次打开，切分区不替换实例，关闭重开会获得新的代次。
+  // This instance spans one open session; switching sections keeps it mounted, while closing and reopening starts a new generation.
   const generation = useRef<number | undefined>(undefined);
   const paletteReason = useId();
   return (
@@ -159,7 +160,7 @@ function OpenSettingsDialog({ section, local }: { section: SettingsSection; loca
         }}
         aria-describedby={undefined}
         className={cn(
-          // 画板 DeskAppearance / DeskDevices（决策 0039）：底色 card-dim，比窗口 ground 亮一档，分组卡片 card 仍高一层。
+          // Boards DeskAppearance / DeskDevices (ADR-0039): surface card-dim sits one step brighter than window ground, with group cards one layer higher.
           "flex gap-0 overflow-hidden border-line-hair bg-surface-card-dim p-0 shadow-modal",
           "max-sm:top-0 max-sm:flex-col max-sm:rounded-none",
           "sm:h-170 sm:max-h-[calc(100dvh-4rem)] sm:max-w-240 sm:rounded-panel",

@@ -14,14 +14,14 @@ import { z } from "zod";
 
 import { matchRoute } from "./routes.ts";
 
-/** Worker 查过 D1 后把登记的环境公钥经这个请求头交给 DO；外来请求的同名头在 Worker 里被覆盖。 */
+/** After querying D1, the Worker passes the registered Environment public key to the DO via this header; any external request header with the same name is overwritten by the Worker. */
 export const ENVIRONMENT_KEY_HEADER = "X-Sigo-Environment-Key";
 
-/** 未在期限内应答挑战的连接会被关闭。 */
+/** Connections that do not answer the challenge within this deadline are closed. */
 const PROOF_TIMEOUT_MS = 10_000;
 const LAST_SEEN_KEY = "lastSeenAt";
 
-// WebSocket attachment 跨休眠持久化，恢复后按 schema 收窄，不直接断言。
+// WebSocket attachments persist across hibernation; narrow them with the schema on wakeup instead of asserting.
 const connectionSchema = z.discriminatedUnion("role", [
   z.object({
     role: z.literal("pending"),
@@ -62,9 +62,9 @@ export interface EnvironmentStatus {
 }
 
 /**
- * 每个环境一个 DO：只持有 Companion 连接、浏览器隧道和在线状态，不查库。
- * 鉴权（环境是否登记、密钥是否一致、账号是否拥有环境）由 Worker 读 D1 完成；
- * Companion 持有登记密钥的证明在这里用挑战-应答完成。
+ * One DO per Environment: holds only the Companion connection, browser tunnels, and online status without querying the database.
+ * Authorization (whether the Environment is registered, key matches, and Account owns it) is checked by the Worker against D1;
+ * proof that the Companion holds the registered key happens here via challenge-response.
  */
 export class EnvironmentRelay extends DurableObject<object> {
   constructor(ctx: DurableObjectState, env: object) {
@@ -149,7 +149,7 @@ export class EnvironmentRelay extends DurableObject<object> {
       return response;
     }
 
-    // 隧道 id 只发给通过挑战的 Companion；持有它即可接上等待中的浏览器，内容仍由端到端握手保护。
+    // Tunnel IDs are sent only to a challenged Companion; possessing one connects to the waiting browser, and traffic remains protected by the end-to-end handshake.
     if (route.role !== "tunnel") return new Response(null, { status: 404 });
     const { tunnelId } = route;
     const sockets = this.ctx
@@ -219,7 +219,7 @@ export class EnvironmentRelay extends DurableObject<object> {
       socket.close(1008, "Invalid environment proof");
       return;
     }
-    // 新接入的 Companion 顶替旧连接，旧代次的隧道随之关闭。
+    // A newly connected Companion supersedes the old connection, closing tunnels from the previous generation.
     for (const [other, previous] of this.connections())
       if (other !== socket && previous.role === "companion") this.closeCompanion(other, previous);
     socket.serializeAttachment({
@@ -271,7 +271,7 @@ export class EnvironmentRelay extends DurableObject<object> {
     if (connection.role === "pending") return;
     if (connection.role === "companion") {
       this.closeGeneration(connection.generation, socket);
-      // 记上次在线时间；被新连接顶替时状态仍按新连接显示在线。
+      // Record last seen timestamp; if superseded by a new connection, status still reports online from the new connection.
       await this.ctx.storage.put(LAST_SEEN_KEY, Date.now());
       return;
     }

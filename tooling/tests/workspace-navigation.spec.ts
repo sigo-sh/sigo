@@ -8,7 +8,7 @@ import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
 import { startLocalEnvironment } from "./local-environment.ts";
 
-// 用实际 PTY 区分源窗格、相邻窗格和另一标签。缓存交接由原有四窗格用例单独验证。
+// Distinguish the source pane, adjacent pane, and another tab using real PTYs. Cache handoff is verified separately by the existing four-pane case.
 async function navigationCore(
   root: string,
   { deferRight = false, emptySource = false, tabNames = ["起点", "末尾"] } = {},

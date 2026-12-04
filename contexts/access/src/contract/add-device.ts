@@ -4,15 +4,17 @@ import { z } from "zod";
 
 import { deviceKindSchema, deviceLabelSchema, proofSchema, token } from "./proof.ts";
 
-// AddDeviceTicket：环境本机签发、扫码兑换的一次性凭据（「添加手机」二维码）。
+// AddDeviceTicket: one-time credential issued locally by the Environment and redeemed by scanning ("Add phone" QR code).
 
-/** 二维码 5 分钟内有效。 */
+/** QR code is valid for 5 minutes. */
 export const ADD_DEVICE_TICKET_LIFETIME_MS: number = 5 * 60 * 1000;
 
 /**
- * `/api/ticket`：扫码的设备在端到端加密隧道里出示 AddDeviceTicket 与 `ticket` 用途的持钥证明。
- * 兑换等同已批准：不论 AccessPolicy，设备直接成为已确认的受信设备并拿到 AccessSession（200 `{ trusted: true }`）。
- * ticket 不存在、已用过或已过期 403 `invalid_ticket`；设备被本机撤销过 403 `device_revoked`（ticket 不消耗）。
+ * `/api/ticket`: the scanning device presents an AddDeviceTicket and a `ticket`-purpose
+ * proof-of-possession inside the E2EE tunnel. Redemption counts as pre-approved: regardless of
+ * AccessPolicy, the device immediately becomes a confirmed TrustedDevice and receives an AccessSession
+ * (200 `{ trusted: true }`). Returns 403 `invalid_ticket` if missing, used, or expired, or 403
+ * `device_revoked` if revoked locally (ticket is not consumed).
  */
 export const ticketRedemptionSchema: z.ZodObject<{
   challenge: z.ZodString;
@@ -29,7 +31,7 @@ export const ticketRedemptionSchema: z.ZodObject<{
 export type TicketRedemption = z.infer<typeof ticketRedemptionSchema>;
 export type TicketRejection = "invalid_ticket" | "device_revoked";
 
-/** 环境本机查看自己签出的 ticket：等待扫码、已被某台设备兑换、或已过期（含被作废）。 */
+/** Environment checks a ticket it issued locally: waiting to be scanned, redeemed by a device, or expired (including cancelled). */
 export const ticketStatusSchema: z.ZodDiscriminatedUnion<
   [
     z.ZodObject<{ state: z.ZodLiteral<"waiting">; expiresAt: z.ZodNumber }>,
@@ -54,9 +56,11 @@ export const ticketStatusSchema: z.ZodDiscriminatedUnion<
 export type TicketStatus = z.infer<typeof ticketStatusSchema>;
 
 /**
- * 添加设备二维码的内容：服务、环境、环境公钥指纹（`environmentKeyFingerprint`）、AddDeviceTicket、
- * 一次性账号登录交接凭据，以及给扫码方确认页显示的账号名、登录方式、电脑名和账号里的电脑数。
- * 显示字段只用于让用户辨认「是不是我的电脑」，不参与任何信任判断。
+ * Contents of the AddDevice QR code: Service, Environment, Environment public key fingerprint
+ * (`environmentKeyFingerprint`), AddDeviceTicket, one-time Account login handoff credential, and
+ * display fields (Account name, sign-in provider, Computer name, and Computer count) shown on the
+ * scanner's confirmation page. Display fields only help the user recognize "is this my computer" and
+ * play no part in trust decisions.
  */
 export const addDeviceCodeSchema: z.ZodObject<{
   service: z.ZodString;
@@ -91,10 +95,10 @@ export const addDeviceCodeSchema: z.ZodObject<{
 });
 export type AddDeviceCode = z.infer<typeof addDeviceCodeSchema>;
 
-/** 二维码里的深链主机名：`sigo://add?…`。 */
+/** Deep-link hostname in the QR code: `sigo://add?...`. */
 const ADD_DEVICE_HOST = "add";
 
-/** 二维码内容：`sigo://add?s=&e=&k=&t=&l=&a=&p=&c=&n=`（短参数名让二维码更稀疏、好扫）。 */
+/** QR code payload: `sigo://add?s=&e=&k=&t=&l=&a=&p=&c=&n=` (short parameter names keep the QR code sparse and easy to scan). */
 export function addDeviceLink(code: AddDeviceCode): string {
   const params = new URLSearchParams({
     s: code.service,
@@ -110,7 +114,7 @@ export function addDeviceLink(code: AddDeviceCode): string {
   return `${MOBILE_SCHEME}://${ADD_DEVICE_HOST}?${params.toString()}`;
 }
 
-/** 读扫到的二维码或深链；不是添加设备链接或字段不合法时返回 undefined。 */
+/** Parse a scanned QR code or deep link; returns undefined if it is not an AddDevice link or has invalid fields. */
 export function readAddDeviceLink(link: string): AddDeviceCode | undefined {
   let url: URL;
   try {
@@ -147,8 +151,9 @@ function encodeBase64url(bytes: Uint8Array): string {
 }
 
 /**
- * 环境公钥指纹：raw P-256 公钥（pin 的 base64url 解码）的 SHA-256，base64url。
- * 哈希由调用方提供（环境 node:crypto，手机 noble），本函数保持纯函数。
+ * Environment public key fingerprint: SHA-256 of the raw P-256 public key (base64url-decoded pin),
+ * encoded as base64url. Hashing is provided by the caller (node:crypto on Environment, noble on
+ * mobile), keeping this function pure.
  */
 export async function environmentKeyFingerprint(
   pin: string,

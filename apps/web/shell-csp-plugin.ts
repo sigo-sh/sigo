@@ -7,9 +7,9 @@ import type { Plugin } from "vite";
 const INLINE_SCRIPT = /<script(?<attrs>(?:\s[^>]*)?)>(?<body>[\s\S]*?)<\/script\s*>/gi;
 
 /**
- * 改写后的壳必须满足 CSP：每个 `<script>` 开标签都带 `src`、标签之间没有内容，任何标签都没有 `on*=` 内联事件属性。
- * 只看开标签本身（`<script\b[^>]*>`）：属性值里带 `>`、大写标签、单引号属性这类改写正则没认出来的写法，
- * 在这里一律因为找不到 `src` 或带了内容而失败，构建停下，不会带着内联脚本发布。
+ * The rewritten shell must satisfy CSP: every `<script>` opening tag has `src`, there is no inline content between tags, and no tag has `on*=` inline event attributes.
+ * Inspects only the opening tag (`<script\b[^>]*>`): any edge case missed by the rewrite regex (such as `>` inside attribute values, uppercase tags, or single-quoted attributes)
+ * fails here due to missing `src` or non-empty body, halting the build instead of shipping inline scripts.
  */
 export function assertShellScriptsExternal(html: string): void {
   for (const [tag] of html.matchAll(/<script\b[^>]*>/gi)) {
@@ -23,21 +23,21 @@ export function assertShellScriptsExternal(html: string): void {
 }
 
 /**
- * 把 SPA 壳 `index.html` 里 Start 写的内联脚本（路由脱水数据、流边界清理）挪成同源外链文件。
+ * Externalizes inline scripts emitted by Start in the SPA shell `index.html` (dehydrated router data, stream boundary cleanup) into same-origin script files.
  *
- * 静态站（`public/_headers`）和桌面工作台的 CSP 都是 `script-src 'self'`，不放行内联脚本；
- * 预渲染发生在构建期，没有运行时可签 nonce，所以在 Start 预渲染之后改写产物。
- * 脚本靠 `document.currentScript` 定位自己，外链的经典脚本同样可用。
+ * Both the static site (`public/_headers`) and the desktop workbench enforce CSP `script-src 'self'` without allowing inline scripts;
+ * prerendering happens at build time when no runtime nonce can be issued, so the output is rewritten after Start prerenders.
+ * Scripts locate themselves via `document.currentScript`, which works identically for external classic scripts.
  *
- * 内联脚本在解析时同步执行，一定早于入口模块；外链后要等下载，`async` 的入口模块可能在排在它后面的
- * 壳脚本（流边界清理会移除自己）执行前就开始水合，水合时多出一个节点。所以同时去掉入口模块的 `async`：
- * 不带 `async` 的模块按 defer 在文档解析完后执行，晚于全部同步脚本，恢复内联时的顺序。
+ * Inline scripts execute synchronously during parsing, always before the entry module; once externalized they must download, so an `async` entry module
+ * could start hydrating before a trailing shell script (whose stream boundary cleanup removes itself) runs, leaving an extra node during hydration.
+ * Therefore `async` is also stripped from entry module scripts so they defer until after document parsing and run after all synchronous scripts, restoring inline execution order.
  */
 export function externalizeShellScripts(): Plugin {
   return {
     name: "sigo:externalize-shell-scripts",
     apply: "build",
-    // Start 在 `enforce: "post"` 插件的 buildApp post 阶段预渲染 index.html；本插件同样 post 且排在它之后。
+    // Start prerenders index.html in the buildApp post phase of an `enforce: "post"` plugin; this plugin is also post and ordered after it.
     enforce: "post",
     buildApp: {
       order: "post",

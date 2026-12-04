@@ -7,8 +7,9 @@ import { describe, expect, test, vi } from "vitest";
 import { handleWorkbenchApi, TerminalReruns } from "../src/workbench.ts";
 import { memoryDocuments } from "./memory-documents.ts";
 
-// 关窗格/标签后的终端收尾（SIGO-197 review H1/H3/H5）：只处理目标标签里的终端，写完后只释放不再出现在
-// 文档里的地址；请求方断开也要收尾；结束终端要求接管权限。
+// Terminal cleanup after closing a Pane/Tab (SIGO-197 review H1/H3/H5): process only terminals in
+// the target Tab, release only addresses no longer present in the document after writing, still clean up
+// if the caller disconnects, and require control permission to end a terminal.
 
 const pane = (id: string, terminal: string) => ({
   id,
@@ -347,14 +348,14 @@ describe("关窗格/标签后的收尾", () => {
       },
     );
     expect(response.status).toBe(200);
-    // t1 还在 tb-b 的窗格里：不清标签、不结束；t2 完全不涉及。
+    // t1 is still in a Pane of tb-b: keep its labels and do not end it; t2 is untouched.
     expect(labels).toEqual([]);
     expect(kills).toEqual([]);
   });
 
   test("写入后另一客户端把同一终端 split 回来：重读最新文档，不清共享标签（SIGO-195 review C4）", async () => {
     const layout = memoryDocuments(seed());
-    // 本次关闭写入成功后，另一端立刻在新标签里放回 t1。
+    // After this close write succeeded, another client immediately put t1 back in a new Tab.
     layout.afterWrite.push((value) => ({
       spaces: value.spaces.map((space) => ({
         ...space,
@@ -405,7 +406,7 @@ describe("关窗格/标签后的收尾", () => {
       },
     );
     expect(response.status).toBe(200);
-    // 最新文档里 t1 又出现了：保留它的标签和程序。
+    // t1 reappeared in the latest document: keep its labels and process.
     expect(labels).toEqual([]);
     expect(kills).toEqual([]);
   });
@@ -419,7 +420,7 @@ describe("关窗格/标签后的收尾", () => {
       {
         labels,
         kills,
-        // 第一次检查（请求开始）仍有效，写完后再查已经失效。
+        // First check (request start) is valid; subsequent check after write is already invalid.
         active: () => calls++ === 0,
         mayControl: () => true,
       },

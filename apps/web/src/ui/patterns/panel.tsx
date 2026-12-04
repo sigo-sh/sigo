@@ -3,18 +3,18 @@ import * as React from "react";
 import { cn } from "../lib/utils.ts";
 
 interface PanelProps extends Omit<React.ComponentProps<"section">, "title"> {
-  /** 标题栏标题（`title` 600，h2）；不传则无标题栏 */
+  /** Header bar title (`title` 600, h2); omits header bar when undefined */
   title?: React.ReactNode;
-  /** 标题栏右侧动作 */
+  /** Actions on the right side of the header bar */
   actions?: React.ReactNode;
-  /** 体内去掉 `--panel-p` 内边距：放 DataTable / 列表这类自带边距的内容 */
+  /** Remove `--panel-p` body padding for self-padded content like DataTable / lists */
   flush?: boolean;
   bodyClassName?: string;
 }
 
 /**
- * 面板：`--surface-card` 底、`container` 圆角、描边；可选标题栏高 `--row-comfy`、下发 border，
- * 体内边距 `--panel-p`。有标题时以标题为名暴露为 region。
+ * Panel: `--surface-card` background, `container` radius, border; optional `--row-comfy` header bar with bottom border,
+ * and `--panel-p` body padding. Exposed as a landmark region named by its title when present.
  */
 function Panel({
   title,

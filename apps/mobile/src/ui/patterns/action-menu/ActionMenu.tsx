@@ -1,5 +1,5 @@
-// 动作型 pull-down 菜单（Android / 非 iOS 退化）：点触发件开动作列表 ChoiceSheet，
-// 无选中值、不画图标；onAction 在原生关闭完成后才落。
+// Action pull-down menu (Android / non-iOS fallback): tapping the trigger opens an action list ChoiceSheet,
+// with no selected value and no icons; onAction fires after native dismissal finishes.
 import type { ReactElement } from "react";
 import { Pressable } from "react-native";
 
@@ -10,9 +10,9 @@ import { ChoiceSheet } from "../choice-sheet/ChoiceSheet.tsx";
 export interface ActionMenuAction<K extends string> {
   readonly key: K;
   readonly label: string;
-  /** iOS 行首 SF Symbol（Android sheet 不画图标）；Sigo 公开 API 用字符串名。 */
+  /** Leading SF Symbol on iOS (not rendered in Android sheet); public Sigo API accepts string names. */
   readonly systemImage?: string;
-  /** `destructive` = 破坏性动作。 */
+  /** `destructive` = destructive action. */
   readonly tone?: "destructive";
 }
 

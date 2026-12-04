@@ -15,7 +15,7 @@ export interface WebKeyboardHost {
   readonly platform: "macos" | "linux" | "windows" | "other";
 }
 
-/** iPad 和 iPhone 使用 Apple 键位，设备偏好仍归自己的平台分区。 */
+/** iPad and iPhone use Apple keybindings while keeping device preferences in their own platform partition. */
 export function isAppleKeyboard(userAgent: string): boolean {
   return /Mac|iPhone|iPad/.test(userAgent);
 }
@@ -79,7 +79,7 @@ export function matchWebShortcut(
   );
 }
 
-/** 浏览器收到这些组合时，页面不拦截，也不把它们交给 PTY。 */
+/** When the browser receives these chords, the page neither intercepts them nor forwards them to the PTY. */
 export function isWebHostKey(event: WebKey, apple: boolean, host?: WebKeyboardHost): boolean {
   const { key, code, ctrlKey, altKey, metaKey, shiftKey } = event;
   const browser = host?.browser;

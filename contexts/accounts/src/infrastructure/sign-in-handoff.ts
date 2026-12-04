@@ -24,20 +24,21 @@ import {
 import { readJsonBody } from "./http.ts";
 import { accountSessions } from "./schema.ts";
 
-/** 原生 Apple 登录的请求体上限：identity token 与授权码合计远小于此。 */
+/** Body size limit for native Apple sign-in requests: identity token plus authorization code are well below this. */
 const MAX_APPLE_SIGN_IN_BODY = 16 * 1024;
 
-// 登录交接：Web 与桌面经服务域发起第三方登录，回调后把会话换成一次性凭据交回客户端；iOS 原生 Apple 登录转成 better-auth 的 idToken 登录。
+// Sign-in handoff: Web and desktop initiate third-party sign-in through the service origin, then convert the callback session into a one-time token returned to the client;
+// iOS native Apple sign-in is translated into better-auth's idToken sign-in.
 
 /**
- * iOS 原生 Apple 登录（见 apple.ts 的 signInNatively）。转成 better-auth 的 idToken 登录时仍经 handler，
- * 受按 IP 的登录限流约束；App 的来源头（expo-origin）原样转交。
+ * iOS native Apple sign-in (see signInNatively in apple.ts). Routed through the handler when translated into better-auth's idToken sign-in
+ * so IP-based sign-in rate limiting still applies; forwards the app origin header (expo-origin) as-is.
  */
 export async function signInWithApple(
   db: AccountsDatabase,
   request: Request,
   config: AccountServiceConfig,
-  /** 经 better-auth handler 处理一个转成的登录请求（受按 IP 的登录限流约束）。 */
+  /** Processes a translated sign-in request via the better-auth handler (subject to IP-based sign-in rate limiting). */
   forward: (request: Request) => Promise<Response>,
 ): Promise<Response> {
   const apple = config.apple;
@@ -72,8 +73,8 @@ export async function signInWithApple(
 const signInResponseSchema = z.object({ url: z.url() });
 
 /**
- * Web 顶层跳到这里，服务在自己的域上写 OAuth state cookie，再跳去第三方授权页。
- * 内部转成 better-auth 的 POST /sign-in/social 并经 handler 处理，这样仍受按 IP 的登录限流约束。
+ * Web navigates here at top level; the service sets an OAuth state cookie on its own origin and redirects to the third-party authorization page.
+ * Internally translates to better-auth's POST /sign-in/social through the handler so IP-based sign-in rate limiting still applies.
  */
 export function startWebSignIn(
   auth: AuthRuntime,
@@ -81,8 +82,8 @@ export function startWebSignIn(
   provider: string,
   config: AccountServiceConfig,
 ): Promise<Response> {
-  // 本机工作台页面（回环来源）带上自己的 origin，登录完成后落回它；只接受 SIGO_WEB_ORIGIN 或回环来源。
-  // 落点写进 better-auth 的 callbackURL，随 OAuth state 存在服务端，回调时不能被改。
+  // Local workbench pages (loopback origins) pass their own origin to return to after sign-in; only SIGO_WEB_ORIGIN or loopback origins are accepted.
+  // The landing target is written into better-auth's callbackURL and stored server-side with OAuth state so it cannot be altered on callback.
   const origin = new URL(request.url).searchParams.get(WEB_SIGN_IN_ORIGIN_PARAM);
   if (origin === null) return startSignIn(auth, request, provider, WEB_HANDOFF_PATH);
   if (!isAllowedWebOrigin(config.webOrigin, origin))
@@ -91,7 +92,7 @@ export function startWebSignIn(
   return startSignIn(auth, request, provider, handoff);
 }
 
-/** 交接页的落点：callbackURL 里带的回环来源，或配置的 Web origin；再核对一次，不合格时回 Web。 */
+/** Handoff landing target: loopback origin from callbackURL or configured Web origin; re-validated and falls back to Web if invalid. */
 function webLanding(request: Request, config: AccountServiceConfig): string {
   const origin = new URL(request.url).searchParams.get(WEB_SIGN_IN_ORIGIN_PARAM);
   return origin !== null && isAllowedWebOrigin(config.webOrigin, origin)
@@ -100,8 +101,9 @@ function webLanding(request: Request, config: AccountServiceConfig): string {
 }
 
 /**
- * 桌面在系统浏览器里打开这里。state 与 code_challenge 原样交给 electron 插件：它在服务域记下这次请求，
- * 回调建立会话后签出授权码，交接页再深链回桌面。
+ * Desktop opens this URL in the system browser. Forwards state and code_challenge directly to the electron plugin:
+ * it records the request on the service origin, issues an authorization code once the callback creates a session,
+ * and the handoff page deep-links back to the desktop app.
  */
 export function startDesktopSignIn(
   auth: AuthRuntime,
@@ -157,8 +159,9 @@ async function startSignIn(
 }
 
 /**
- * OAuth 回调后落到这里：把服务域上的 cookie 会话换成一次性 token，放进 Web 地址片段交给 Web，
- * 并清掉服务域 cookie。落点是配置的 Web origin，或登录起点登记的回环来源（`webLanding`），只取 origin、不接受路径。
+ * Landing point after OAuth callback: converts the service-origin cookie session into a one-time token in the Web URL fragment
+ * and clears service-origin cookies. Lands on the configured Web origin or the loopback origin registered at sign-in start (`webLanding`),
+ * using only the origin without accepting any path.
  */
 export async function completeWebSignIn(
   auth: AuthRuntime,
@@ -169,7 +172,7 @@ export async function completeWebSignIn(
   target.searchParams.set("service", config.serviceOrigin);
   const headers = new Headers({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
   const cookies = await auth.cookies();
-  // 清掉服务域上的会话与 OAuth state cookie：成功时会话已交给 Web，失败时也不留残余。
+  // Clear session and OAuth state cookies on the service origin: on success the session has been handed off to Web, and on failure no residue remains.
   expireCookies(headers, [cookies.session, cookies.state]);
   const failed = new URL(request.url).searchParams.has("error");
   const account = failed ? undefined : await auth.sessionAccount(request.headers);
@@ -183,7 +186,7 @@ export async function completeWebSignIn(
   return new Response(null, { status: 302, headers });
 }
 
-/** 清掉服务域上的 cookie（Max-Age=0）：交接完成后浏览器里不留会话和中间状态。 */
+/** Clears cookies on the service origin (Max-Age=0) so no session or intermediate state remains in the browser after handoff. */
 function expireCookies(headers: Headers, cookies: AuthCookie[], httpOnly = true) {
   for (const cookie of cookies)
     headers.append(
@@ -199,7 +202,7 @@ function readCookie(request: Request, name: string) {
   }
 }
 
-/** 插件写的授权码是带填充、经 URL 编码的 base64url；深链里放去掉填充的形式。 */
+/** The authorization code written by the plugin is URL-encoded padded base64url; the deep link carries the unpadded form. */
 function readDesktopCode(request: Request) {
   const raw = readCookie(request, DESKTOP_CODE_COOKIE);
   if (!raw || !/^[A-Za-z0-9_-]{16,1024}(%3D){0,2}$/.test(raw)) return;
@@ -207,9 +210,10 @@ function readDesktopCode(request: Request) {
 }
 
 /**
- * OAuth 回调后落到这里：electron 插件已在服务域写下授权码 cookie（JSON{identifier,state} 的 base64url），
- * 原样放进深链片段交给桌面，并清掉服务域上的会话与中间 cookie。来源会话行保留到桌面兑换，
- * 插件兑换时要求它仍然有效；浏览器里已没有它的 cookie。落点固定为桌面回调地址。
+ * Landing point after OAuth callback: the electron plugin has written the authorization code cookie (base64url JSON {identifier,state})
+ * on the service origin; puts it verbatim in the deep-link fragment for desktop and clears the session and intermediate cookies on the service origin.
+ * The source session row stays valid until desktop redeems it (required by the plugin), while its cookie is gone from the browser.
+ * Always lands on the fixed desktop callback URL.
  */
 export async function completeDesktopSignIn(
   auth: AuthRuntime,

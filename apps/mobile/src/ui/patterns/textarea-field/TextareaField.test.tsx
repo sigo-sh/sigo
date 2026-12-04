@@ -1,4 +1,4 @@
-// 多行盒式输入：label / 读屏名契约、多行本体、字数计。
+// Multiline boxed input: label / accessibility label contract, multiline input body, character counter.
 import { act, type ReactElement } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";

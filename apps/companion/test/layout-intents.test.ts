@@ -5,8 +5,8 @@ import { describe, expect, test } from "vitest";
 
 import { memoryDocuments } from "./memory-documents.ts";
 
-// 布局 server 的标签 intent（close-tab、rename、move-tab）和分隔线 intent（resize-split）：成功写回、
-// 版本冲突、目标过期。文档是按 doc.set 语义的内存替身；真实 core 的写回见 tooling/tests/layout-intents.spec.ts。
+// Tab intents (close-tab, rename, move-tab) and split intent (resize-split) on the layout server: successful write-back,
+// version conflicts, and obsolete targets. Documents use an in-memory doc.set stub; real-core write-back is in tooling/tests/layout-intents.spec.ts.
 
 const pane = (id: string) => ({ id, type: "block", content: { terminal: "t7" } });
 const tab = (id: string, name: string) => ({
@@ -30,11 +30,11 @@ const seed = {
 };
 
 function edit(version: number, intent: LayoutIntent): LayoutEdit {
-  // 经线上 schema 解析，和 Companion 收到的请求体一样。
+  // Parse through the wire schema, matching the request body received by Companion.
   return layoutEditSchema.parse({ coreId: "core", version, intent });
 }
 
-// 断言里按路径取未知字段。
+// Access unknown fields by path in assertions.
 type Loose = any;
 
 describe("标签 intent", () => {
@@ -74,7 +74,7 @@ describe("标签 intent", () => {
     ).toMatchObject({ kind: "settled", obsolete: false, snapshot: { version: 3 } });
     expect(current().version).toBe(3);
 
-    // 清空名称（SIGO-197）：写回空名，展示层恢复按目录自动命名。
+    // Clearing the name (SIGO-197): writes empty string so the presentation layer falls back to directory-based auto-naming.
     expect(
       await editLayout(documents, edit(3, { kind: "rename", spaceId: "sp-a", name: "  " })),
     ).toMatchObject({ kind: "settled", obsolete: false, snapshot: { version: 4 } });
@@ -123,7 +123,7 @@ describe("标签 intent", () => {
       { kind: "rename", spaceId: "sp-a", tabId: "tb-1", name: "改名" },
       { kind: "move-tab", spaceId: "sp-a", tabId: "tb-1", index: 2 },
     ];
-    // 另一台设备先把文档推到版本 2。
+    // Another device advances the document to version 2 first.
     expect(
       await editLayout(documents, edit(1, { kind: "rename", spaceId: "sp-b", name: "berth-2" })),
     ).toMatchObject({ kind: "settled", snapshot: { version: 2 } });
@@ -135,7 +135,7 @@ describe("标签 intent", () => {
     }
     expect(tabIds()).toEqual(["tb-1", "tb-2", "tb-3"]);
 
-    // 读到最新版本后、写入前，别的设备又写了一次：写入被拒，返回最新快照。
+    // After reading the latest version and before writing, another device writes again: write is rejected and latest snapshot is returned.
     for (const intent of intents) {
       const version = current().version;
       beforeWrite.push((value) => value);
@@ -162,7 +162,7 @@ describe("标签 intent", () => {
         obsolete: true,
         snapshot: { version: 1 },
       });
-    // 别的设备先关掉标签：这台设备按新版本发的重命名、排序都过期。
+    // Another device closes the tab first: rename and move intents issued by this device at the new version become obsolete.
     await editLayout(documents, edit(1, { kind: "close-tab", spaceId: "sp-a", tabId: "tb-2" }));
     for (const intent of [
       { kind: "rename", spaceId: "sp-a", tabId: "tb-2", name: "改名" },
@@ -178,7 +178,7 @@ describe("标签 intent", () => {
   });
 });
 
-// 一个标签：左边一格，右边上下两格（嵌套 column）。权重和 size 里的未知字段要原样保留。
+// One tab: single pane on the left, two stacked panes on the right (nested column). Unknown fields in weights and size must be preserved verbatim.
 const splitSeed = {
   spaces: [
     {
@@ -240,7 +240,7 @@ describe("分隔线 intent", () => {
         ),
       ),
     ).toMatchObject({ kind: "settled", obsolete: false, snapshot: { version: 2 } });
-    // 嵌套的 column 单独调整，不动外层。
+    // Nested column adjusts independently without altering the outer group.
     const nested = resize("g-right", [
       ["p-top", 0.25],
       ["p-bottom", 1.75],
@@ -281,7 +281,7 @@ describe("分隔线 intent", () => {
       ["p-left", 3],
       ["g-right", 1],
     ]);
-    // 另一台设备先把这组拖成 1:3。
+    // Another device drags this group to 1:3 first.
     await editLayout(
       documents,
       edit(
@@ -299,7 +299,7 @@ describe("分隔线 intent", () => {
       weight: 3,
     });
 
-    // 读到版本 2 后、写入前，别的设备又写了一次：写入被拒，返回最新快照。
+    // After reading version 2 and before writing, another device writes again: write is rejected and latest snapshot is returned.
     beforeWrite.push((value) => value);
     const result = await editLayout(documents, edit(2, intent));
     expect(result.kind).toBe("conflict");
@@ -320,9 +320,9 @@ describe("分隔线 intent", () => {
       resize("g-gone", sizes),
       resize("tb-s", sizes, { tabId: "tb-gone" }),
       resize("tb-s", sizes, { spaceId: "sp-gone" }),
-      // 窗格不是分组。
+      // Pane is not a split group.
       resize("p-left", sizes),
-      // 子节点顺序、数量和起拖时不同（别的设备拆分、关闭或换了位置）。
+      // Child order or count differs from drag start (another device split, closed, or moved panes).
       resize("tb-s", [
         ["g-right", 1],
         ["p-left", 2],

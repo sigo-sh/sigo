@@ -1,10 +1,11 @@
 import { createServer, request, type IncomingMessage } from "node:http";
 import { connect, type AddressInfo, type Socket } from "node:net";
 
-// 验收用的同机反向代理（SIGO-300）：页面从代理地址打开，HTTP 与 WebSocket 原样转给 Companion（Origin 改写成
-// Companion 的地址，它只认本机页面来源）。`hold()` 之后，指定路径上 WebSocket 的下行字节先扣在代理里，
-// `release()` 时按原顺序放行——在 TCP 层扣，不拆帧，顺序与内容不变。数据通道在 worker 里，Playwright 的
-// WebSocket 路由看不到它，所以用代理。
+// Same-host reverse proxy for acceptance tests (SIGO-300): the page loads from the proxy origin, forwarding HTTP and WebSocket
+// traffic to Companion as-is (rewriting Origin to Companion's address, since it only accepts local page origins). After `hold()`,
+// downstream WebSocket bytes on the target path are buffered in the proxy and released in original order on `release()` -- held
+// at the TCP layer without splitting frames, preserving order and content. Data channels run in a worker, invisible to Playwright
+// WebSocket routing, so this proxy is used instead.
 
 export interface HoldProxy {
   origin: string;

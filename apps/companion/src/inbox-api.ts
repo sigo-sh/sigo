@@ -27,15 +27,16 @@ import type {
 import { readJson, reject, send, writeResponse } from "./http-io.ts";
 import { streamInbox } from "./workbench.ts";
 
-// Inbox 与推送登记（ADR-0007、ADR-0014）。本机主人不带证明、以「这台电脑」答复；受信设备每次带设备证明，
-// 以设备身份答复，并记下提醒的投递与已读。推送登记只属于受信设备。
+// Inbox and push registration (ADR-0007, ADR-0014). Local owner sends no proof and replies as "This computer";
+// Trusted devices include device proof on every call, reply as the device, and record alert delivery and read state.
+// Push registration belongs to Trusted devices only.
 
-/** 快速回复最多等 core 这么久（核对、发送、重读三次往返）。 */
+/** Maximum wait time for core during a Quick reply (verify, send, and re-read round trips). */
 const QUICK_REPLY_TIMEOUT_MS = 15_000;
 
 /**
- * 快速回复的两个端点：`preview` 核对请求并给末尾几行，`reply` 核对后以这台设备的身份接管并发送。
- * 请求过期时都返回 200 和过期说明（谁、何时处理过、agent 现在的状态），不发任何字节。
+ * Quick reply endpoints: `preview` verifies the Request and returns trailing lines; `reply` verifies, takes control as this device, and sends.
+ * On a Stale request, both return 200 with stale details (who handled it, when, and current agent state) without sending any bytes.
  */
 async function quickReply(
   path: string,
@@ -56,8 +57,8 @@ async function quickReply(
   const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(QUICK_REPLY_TIMEOUT_MS)]);
   const context = { coreSessions, environmentId, control: terminalControl };
   try {
-    // 先记下这台设备在答复：发送后 core 状态一变，推送循环就会撤回，这台设备不该再收到「已在别处处理」。
-    // 请求已过期时它会收到本地的过期提示，同样不需要撤回通知。
+    // Record that this device is replying first: once core state changes after sending, the push loop withdraws alerts, and this device should not receive "handled elsewhere".
+    // If the Request is already stale, it receives the local stale notice and also needs no withdrawal alert.
     if (reply?.success) device.replied(reply.data.request);
     const result = reply?.success
       ? await replyToRequest(context, reply.data.request, reply.data.input, device.holder, signal)
@@ -68,7 +69,7 @@ async function quickReply(
     if (result === "outcome_unknown") {
       return send(response, 504, { error: "outcome_unknown", outcomeUnknown: true });
     }
-    // 回复可能已经发出：会话此刻失效时不回 401，免得客户端按「先接入再重试」把同一输入再发一次。
+    // The reply may have already been sent: if the session ended meanwhile, avoid returning 401 so the client does not reconnect and resend the same input.
     if (!device.active())
       return reply
         ? reject(response, 410, "session_ended")
@@ -115,7 +116,7 @@ async function applyInboxMark(
   return send(response, 200, { marked: true });
 }
 
-// ---- 本机主人 ----
+// ---- Local owner ----
 
 const ownerInbox: OwnerHandler = async ({ response, options }) => {
   const projected = options.inbox.current();
@@ -133,7 +134,7 @@ const ownerQuickReply: OwnerHandler = async ({ request, response, options, calle
 const ownerOpen: OwnerHandler = async ({ request, response, options, caller }) => {
   const target = inboxTargetSchema.safeParse(await readJson(request));
   if (!target.success) return reject(response, 400, "invalid_request");
-  // 提醒投递只属于设备；本机主人只按请求或终端打开。
+  // Alert deliveries belong to devices only; Local owner opens by Request or Terminal only.
   if ("deliveryId" in target.data) return reject(response, 404, "delivery_unavailable");
   const pending = "request" in target.data ? target.data.request : target.data.terminal;
   const result = await readInbox(options.coreSessions, options.environmentId).then(
@@ -144,16 +145,16 @@ const ownerOpen: OwnerHandler = async ({ request, response, options, caller }) =
   return send(response, 200, result);
 };
 
-// ---- 受信设备 ----
+// ---- Trusted device ----
 
-/** 受信设备的 Inbox 请求：已有会话、带合法证明的那台通知设备，以及原样的请求体。 */
+/** Trusted device Inbox request: active session, notification device verified with a valid proof, and raw request body. */
 type DeviceInboxHandler = (
   context: DeviceContext & { session: string },
   device: string,
   body: unknown,
 ) => Promise<void>;
 
-/** 受信设备的 Inbox 与推送登记共用的前置：要会话、要设备证明，按用途核对通知设备。 */
+/** Shared guard for Trusted device Inbox and push registration: requires a session and device proof, authorizing the notification device by purpose. */
 function deviceInbox(purpose: "inbox" | "push-register", run: DeviceInboxHandler): DeviceHandler {
   return async (context) => {
     const { request, response, options, session } = context;
@@ -194,7 +195,7 @@ const deviceQuickReply = deviceInbox(
     quickReply(path, response, options, body, {
       holder: { kind: "device", name: options.access.sessionDeviceName(session) ?? null },
       active: () => options.access.hasSession(session),
-      // 这台设备在答复：它收到的提醒算已读，之后不再给它发「已在别处处理」。
+      // This device is replying: mark its received alert as read so it will not receive "handled elsewhere" afterward.
       replied: (answered) => options.notifications.recordReplied(device, answered),
     }),
 );
@@ -236,7 +237,7 @@ const deviceOpen = deviceInbox("inbox", async ({ response, options, session }, d
     () => ({ status: "core_unavailable" }) as const,
   );
   if (!access.hasSession(session)) return reject(response, 401, "session_required");
-  // 从提醒点开、请求仍有效：这条在所有设备上都算已读。
+  // Opened from an alert while the Request is still current: mark as read across all devices.
   if (deliveryId && result.status === "current" && "createdAt" in pending)
     options.marks.mark("read", requestIdentity(pending));
   return send(response, 200, {
@@ -245,7 +246,7 @@ const deviceOpen = deviceInbox("inbox", async ({ response, options, session }, d
   });
 });
 
-/** Inbox 与推送登记的路由。 */
+/** Routes for Inbox and push registration. */
 export const INBOX_ROUTES: Readonly<Record<string, ApiRoute>> = {
   [INBOX_PATHS.inbox]: { owner: ownerInbox, device: deviceInboxList },
   [INBOX_PATHS.stream]: {

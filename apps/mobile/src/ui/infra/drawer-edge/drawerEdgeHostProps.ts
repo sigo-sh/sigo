@@ -1,5 +1,5 @@
-// 抽屉左边缘手势门的共用契约。Sigo 没有原生抽屉 / 边缘识别器，当前两端直通；
-// 接抽屉后只在原生实现里消费 `onEdgePan`，本签名不变。
+// Shared contract for the drawer left-edge gesture gate. Sigo has no native drawer or edge recognizer yet, so both platforms pass through;
+// once wired, only native implementations consume `onEdgePan` while keeping this signature unchanged.
 import type { ReactNode } from "react";
 
 export type DrawerEdgePanState = "began" | "changed" | "ended" | "cancelled";

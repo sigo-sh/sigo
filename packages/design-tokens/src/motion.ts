@@ -1,14 +1,14 @@
 /**
- * 动效 token（ADR-0010）。两壳共用一份刻度：web 产出 CSS 变量 + `@sigo/design-tokens` 的 TS 常量，
- * mobile 产出 `motion.generated.ts` 给 `ui/foundation/motionTokens.ts` 按组件语义取档。
+ * Motion tokens (ADR-0010). Both shells share the same scale: web emits CSS variables + TS constants in `@sigo/design-tokens`,
+ * and mobile emits `motion.generated.ts` for `ui/foundation/motionTokens.ts` to pick tiers by component semantics.
  *
- * 取值形态对齐 W3C Design Tokens Community Group 格式（DTCG）：时长 = `duration` 类型
- * `{ value, unit: "ms" }`，缓动 = `cubicBezier` 类型 `[x1, y1, x2, y2]`。弹簧 DTCG 没有对应类型，
- * 单独放在 `MOTION_SPRING`（只给 web 的 motion 用；mobile 的 CSS transition 没有物理弹簧）。
+ * Value shapes follow the W3C Design Tokens Community Group format (DTCG): duration = `duration` type
+ * `{ value, unit: "ms" }`, easing = `cubicBezier` type `[x1, y1, x2, y2]`. Springs have no DTCG counterpart,
+ * so they live separately in `MOTION_SPRING` (web motion only; mobile CSS transitions do not have physical springs).
  *
- * 口径（Motion 官方 best-practices，ADR-0010「为什么」）：
- * - 交易界面不要可见过冲——缓动的 y 落在 [0, 1]，弹簧过冲 ≤ 1%（`src/tokens.test.ts` 机器把关）。
- * - 小元素 150–300ms，大面板最多约 400ms；循环动画（骨架呼吸）单列 `pulse`。
+ * Guidelines (Motion official best practices, ADR-0010 rationale):
+ * - No visible overshoot in transaction UIs -- easing y stays in [0, 1], spring overshoot <= 1% (enforced by `src/tokens.test.ts`).
+ * - Small elements 150-300ms, large panels up to ~400ms; looping animations (skeleton pulse) use dedicated `pulse`.
  */
 
 export interface Duration {
@@ -49,26 +49,26 @@ export const MOTION_DURATION_USAGE: Readonly<Record<keyof typeof MOTION_DURATION
 } as const satisfies Readonly<Record<keyof typeof MOTION_DURATION, string>>;
 
 export const MOTION_EASING: {
-  /** 元素留在屏上、只是换状态（Tailwind 默认 `ease-in-out` 同值）。 */
+  /** Element stays on screen and only changes state (same value as Tailwind default `ease-in-out`). */
   readonly standard: readonly [0.4, 0, 0.2, 1];
-  /** 进场 / 展开：快出、软停（CSS `ease-out` 与 motion `"easeOut"` 同值）。 */
+  /** Enter / expand: fast start, soft settle (same value as CSS `ease-out` and motion `"easeOut"`). */
   readonly enter: readonly [0, 0, 0.58, 1];
-  /** 退场 / 收起：慢起、快走（CSS `ease-in`）。 */
+  /** Exit / collapse: slow start, fast exit (CSS `ease-in`). */
   readonly exit: readonly [0.42, 0, 1, 1];
-  /** 强调进场：比 `enter` 更早到位，给浮动 label、滑块这类要「立刻跟手」的位移。 */
+  /** Emphasized enter: settles earlier than `enter`, for floating labels and sliders that must respond immediately. */
   readonly emphasized: readonly [0.22, 0.7, 0.24, 1];
-  /** 循环呼吸（Tailwind `animate-pulse` 原值）。 */
+  /** Looping pulse (raw Tailwind `animate-pulse` curve). */
   readonly pulse: readonly [0.4, 0, 0.6, 1];
 } = {
-  /** 元素留在屏上、只是换状态（Tailwind 默认 `ease-in-out` 同值）。 */
+  /** Element stays on screen and only changes state (same value as Tailwind default `ease-in-out`). */
   standard: [0.4, 0, 0.2, 1],
-  /** 进场 / 展开：快出、软停（CSS `ease-out` 与 motion `"easeOut"` 同值）。 */
+  /** Enter / expand: fast start, soft settle (same value as CSS `ease-out` and motion `"easeOut"`). */
   enter: [0, 0, 0.58, 1],
-  /** 退场 / 收起：慢起、快走（CSS `ease-in`）。 */
+  /** Exit / collapse: slow start, fast exit (CSS `ease-in`). */
   exit: [0.42, 0, 1, 1],
-  /** 强调进场：比 `enter` 更早到位，给浮动 label、滑块这类要「立刻跟手」的位移。 */
+  /** Emphasized enter: settles earlier than `enter`, for floating labels and sliders that must respond immediately. */
   emphasized: [0.22, 0.7, 0.24, 1],
-  /** 循环呼吸（Tailwind `animate-pulse` 原值）。 */
+  /** Looping pulse (raw Tailwind `animate-pulse` curve). */
   pulse: [0.4, 0, 0.6, 1],
 } as const satisfies Readonly<Record<string, CubicBezier>>;
 
@@ -87,16 +87,16 @@ export interface Spring {
   readonly mass: number;
 }
 
-/** motion（web）的物理弹簧档；可被打断的位移（拨动切换器）用弹簧，不用时长 + 缓动。 */
+/** Physical spring presets for motion (web); interruptible slides (toggles) use springs rather than duration + easing. */
 export const MOTION_SPRING: {
-  /** 阻尼比 ≈ 0.88，过冲约 0.3%（肉眼不可见）、约 250ms 结算——对应 mobile `moderate` + `emphasized`。 */
+  /** Damping ratio ~ 0.88, overshoot ~ 0.3% (imperceptible), settles in ~250ms -- corresponds to mobile `moderate` + `emphasized`. */
   readonly snappy: {
     readonly stiffness: 400;
     readonly damping: 35;
     readonly mass: 1;
   };
 } = {
-  /** 阻尼比 ≈ 0.88，过冲约 0.3%（肉眼不可见）、约 250ms 结算——对应 mobile `moderate` + `emphasized`。 */
+  /** Damping ratio ~ 0.88, overshoot ~ 0.3% (imperceptible), settles in ~250ms -- corresponds to mobile `moderate` + `emphasized`. */
   snappy: { stiffness: 400, damping: 35, mass: 1 },
 } as const satisfies Readonly<Record<string, Spring>>;
 

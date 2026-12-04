@@ -7,10 +7,11 @@ import {
 
 import type { ComputerInbox } from "./inbox/account-inbox-feed.ts";
 
-// 锁屏通知动作（ADR-0007「iOS / Android 锁屏通知」）的纯逻辑：动作清单、动作到回复输入的换算，
-// 以及打开 App 时哪些已显示的通知该清掉。不含 React 与原生调用，便于单测。
+// Pure logic for lock-screen notification actions (ADR-0007 "iOS / Android Lock-Screen Notifications"):
+// action list, mapping actions to reply inputs, and determining which presented notifications to clear on app open.
+// React-free and native-call-free for easy unit testing.
 
-/** 等你处理通知上的动作标识：按键和文本回复要解锁，已读和稍后提醒不用。 */
+/** Action identifiers on "Needs you" notifications: keys and text replies require unlock; mark as read and snooze do not. */
 export const PUSH_ACTION = {
   key1: "sigo.key.1",
   key2: "sigo.key.2",
@@ -21,8 +22,8 @@ export const PUSH_ACTION = {
 } as const;
 
 /**
- * 通知类别里的动作，顺序同设计稿（1、2、⏎、回复…），之后是已读和稍后提醒。
- * `confirmInApp`：Android 12 以下系统不支持「解锁才执行」，按键和回复改为打开 App 进快速回复页确认。
+ * Actions in the notification category, matching the design board order (1, 2, Enter, Reply...), followed by mark as read and snooze.
+ * `confirmInApp`: systems below Android 12 do not support "require unlock before action", so keys and replies open the app to the quick reply page for confirmation.
  */
 export function pushActions(confirmInApp: boolean) {
   const guarded = {
@@ -45,7 +46,7 @@ export function pushActions(confirmInApp: boolean) {
   ];
 }
 
-/** 一次动作要做的事：发送按键或文本、记 Inbox 标记，或者什么都不做（未知动作、空回复）。 */
+/** Intent of a single action: send a key or text reply, mark in Inbox, or do nothing (unknown action, empty reply). */
 export type PushActionIntent =
   | { kind: "reply"; input: QuickReplyInput }
   | { kind: "mark"; action: Extract<InboxMarkAction, "read" | "snooze"> }
@@ -61,7 +62,7 @@ export function pushActionIntent(identifier: string, userText?: string): PushAct
   if (identifier in KEYS)
     return { kind: "reply", input: { kind: "key", key: KEYS[identifier as keyof typeof KEYS] } };
   if (identifier === PUSH_ACTION.reply) {
-    // 回复只发单行：换行折成空格，控制字符由电脑端的校验拒绝。
+    // Replies send a single line only: collapse newlines into spaces; control characters are rejected by validation on the computer side.
     const text = (userText ?? "").replace(/\s*[\r\n]+\s*/g, " ").trim();
     return text ? { kind: "reply", input: { kind: "text", text } } : { kind: "none" };
   }
@@ -71,8 +72,9 @@ export function pushActionIntent(identifier: string, userText?: string): PushAct
 }
 
 /**
- * 打开 App 时的对账：已显示的通知里，「已在别处处理」一律清掉；等你处理的，只要它那台电脑的
- * Inbox 已连上且里面已经没有这项请求，也清掉。电脑没连上时不动，出错和已完成的提醒留给用户自己清。
+ * Reconciliation on app open: among presented notifications, always clear "handled elsewhere";
+ * for "Needs you", clear if that computer's Inbox is connected and no longer contains the request.
+ * Leave untouched if the computer is disconnected; let the user clear error and done reminders themselves.
  */
 export function stalePresented(
   presented: readonly { environmentId: string; content: PushContent }[],

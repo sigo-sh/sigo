@@ -13,8 +13,8 @@ import { DeviceRoutePage } from "../features/account/device-confirm.tsx";
 import { selectedService } from "../features/account/service-choice.ts";
 import { enforceShell } from "../features/environment/shell-guard.ts";
 
-// `sigo login` 的设备码确认页：服务签出的 verification_uri_complete 是 `/device?service=…&user_code=…`。
-// 短码缺失或格式不对时为 undefined，页面直接说明短码无效。全数字的短码会被 search 解析成数字，先转回字符串。
+// Device code confirmation page for `sigo login`: Service issues `verification_uri_complete` as `/device?service=...&user_code=...`.
+// Missing or malformed codes resolve to undefined so the page explains the code is invalid. All-digit codes are parsed as numbers by search, so coerce back to string first.
 const deviceSearchSchema = z.object({
   user_code: z
     .preprocess(
@@ -37,10 +37,10 @@ export const Route = createFileRoute("/device")({
   loaderDeps: ({ search }) => ({ service: search.service, userCode: search.user_code }),
   loader: async ({ context: { queryClient }, deps, location, preload }) => {
     const service = selectedService(deps);
-    // 读短码即把它认领到当前账号：只在真正打开确认页时读，预加载（悬停、预取）一律不读。
+    // Reading the short code claims it for the current Account: only fetch when genuinely opening the confirmation page, never on preload (hover/prefetch).
     if (preload || !service || !deps.userCode) return;
     const userCode = deps.userCode;
-    // 配额提示读不到时不提示，不拦确认页。
+    // If quota hints fail to load, omit them without blocking confirmation.
     void queryClient.prefetchQuery(accountEnvironmentsQuery(service));
     await withAccountSession({ queryClient, service, location }, () =>
       queryClient.ensureQueryData(deviceReviewQuery(service, userCode)),

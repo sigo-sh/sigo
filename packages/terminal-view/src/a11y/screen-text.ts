@@ -1,5 +1,5 @@
-// 读屏层的文字来源（SIGO-188）：按行读视口与屏幕的纯文字，并比较两次屏幕算出「新输出」。
-// 行号口径同指针层（pointer/cells.ts）：绝对行 = 回看历史 0..len-1 之后接屏幕行。
+// Text source for screen-reader layer (SIGO-188): read plain text of viewport and screen lines, and diff two screens to compute "new output".
+// Row indexing matches the pointer layer (pointer/cells.ts): absolute row = scrollback 0..len-1 followed by screen rows.
 import type { TerminalModel } from "../model.ts";
 import { readText } from "../pointer/cells.ts";
 
@@ -9,8 +9,8 @@ function lineText(terminal: TerminalModel, row: number, cols: number): string {
 }
 
 /**
- * 视口里看得见的 `rows` 行文字：贴底时是屏幕行；回看时顶部是历史行、屏幕行随之下移
- * （与 CanvasRenderer、外部渲染器图层同一口径：视口第 y 行 = 绝对行 `历史长度 - offset + y`）。
+ * Visible `rows` lines in the viewport: screen rows when pinned at bottom; when scrolled back, top rows are history and screen rows shift down
+ * (matches CanvasRenderer and external renderer overlay: viewport row y = absolute row `scrollbackLength - offset + y`).
  */
 export function viewportLines(
   terminal: TerminalModel,
@@ -22,22 +22,22 @@ export function viewportLines(
   return Array.from({ length: rows }, (_, y) => lineText(terminal, first + y, cols));
 }
 
-/** 屏幕上的 `rows` 行文字（不随回看变化，用来判断新输出）。 */
+/** The `rows` lines currently on the screen (unaffected by scrollback offset, used to detect new output). */
 export function screenLines(terminal: TerminalModel, cols: number, rows: number): string[] {
   const first = terminal.getScrollbackLength();
   return Array.from({ length: rows }, (_, y) => lineText(terminal, first + y, cols));
 }
 
 export interface NewOutput {
-  /** 新出现的文字片段，按屏幕自上而下；同一行续写时只含续上的部分。 */
+  /** Newly appeared text fragments from top to bottom; for continuations on the same line, includes only the appended suffix. */
   readonly chunks: readonly string[];
-  /** 估计的新增行数：片段数加上两次比较之间滚出屏幕、已经读不到的行数。 */
+  /** Estimated number of new lines: fragment count plus lines that scrolled off-screen between checks and can no longer be read. */
   readonly lines: number;
 }
 
 /**
- * 屏幕上移了几行：历史长度增长了就按增长量（夹到屏幕高度）；历史没长（全屏程序、历史已满）时找最小的
- * 上移量 s，使旧屏第 s 行起与新屏逐行一致（最后一行重叠行可能被续写，不要求相等），且至少有一行非空。
+ * How many lines the screen shifted up: if scrollback grew, use the growth clamped to screen height; otherwise (alt-screen apps, full scrollback),
+ * find the smallest upward shift s such that the old screen from row s matches the new screen line-for-line (allowing the last overlapping row to be extended), with at least one non-empty row.
  */
 function shiftOf(previous: readonly string[], next: readonly string[], scrolled: number): number {
   const rows = Math.min(previous.length, next.length);
@@ -58,9 +58,9 @@ function shiftOf(previous: readonly string[], next: readonly string[], scrolled:
 }
 
 /**
- * 两次屏幕之间的新输出。`scrolled` 是这段时间历史长度的增量。逐行对比上移后的旧屏与新屏：
- * 内容不变跳过；旧行是新行的前缀（续写、回显）只取续上的部分；新行是旧行的前缀（退格删除）跳过；
- * 其余整行算新输出。空串不算。
+ * New output between two screen snapshots. `scrolled` is the scrollback length delta. Compare the shifted old screen against the new screen line by line:
+ * unchanged lines are skipped; when the old line is a prefix of the new line (continuation/echo), emit only the appended suffix; when the new line is a prefix of the old line (backspace erasure), skip;
+ * otherwise emit the full line. Empty lines are ignored.
  */
 export function newOutput(
   previous: readonly string[],
@@ -75,7 +75,7 @@ export function newOutput(
     if (line.startsWith(old)) chunks.push(line.slice(old.length));
     else if (!old.startsWith(line)) chunks.push(line);
   }
-  // 上移的 shift 行原本就在旧屏上；历史里多出来的其余行是两次比较之间滚过去、已经读不到的新输出。
+  // The shifted rows were already on the old screen; extra lines added to scrollback are new output that scrolled past between checks.
   const lost = Math.max(0, scrolled - shift);
   return { chunks, lines: chunks.length + lost };
 }

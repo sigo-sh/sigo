@@ -1,11 +1,11 @@
-// 居中加载：版式未定时占住内容位的「转圈 + 可选一句说明」。
+// Centered loading panel: spinner + optional label placeholder while layout is unresolved.
 import { Text, View } from "react-native";
 
 import { Spinner } from "../../primitives/spinner/Spinner.tsx";
 
 interface LoadingPanelProps {
   readonly testID?: string;
-  /** 转圈下的一句说明，同时充当读屏名；不传只有转圈，读屏念「正在加载…」。 */
+  /** Single-line label below the spinner, also used as accessibility label; if omitted, only the spinner renders and screen readers announce "Loading...". */
   readonly label?: string;
   readonly fill?: boolean;
 }

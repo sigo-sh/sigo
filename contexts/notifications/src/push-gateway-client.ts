@@ -4,29 +4,29 @@ import { ENVIRONMENT_REQUEST_SCHEME, environmentRequestMessage } from "@sigo/rel
 
 import { pushGatewayErrorSchema, type PushGatewayError } from "./contract.ts";
 
-/** 环境侧调用推送网关所需：环境身份、此刻挂着的服务和环境私钥签名。 */
+/** Environment-side requirements for calling the push gateway: environment identity, currently linked service, and environment private-key signing. */
 export interface PushGatewayConfig {
   environmentId: string;
-  /** 此刻挂着的账号服务；没挂账号（或已解除）时 undefined，推送直连 Expo。 */
+  /** Currently linked account service; undefined when unlinked (or detached), in which case pushes go directly to Expo. */
   service(): URL | undefined;
-  /** 用环境私钥（ECDSA P-256、SHA-256）签名，返回 P1363 签名的 base64url。 */
+  /** Sign with the environment private key (ECDSA P-256, SHA-256) and return base64url of the P1363 signature. */
   sign(message: string): Promise<string>;
 }
 
 export type GatewayReply =
   | { kind: "ok"; body: unknown }
-  /** 服务没有网关路由（切换期的旧版服务）：改为直连 Expo。 */
+  /** Service lacks gateway routes (older service during transition): fall back to calling Expo directly. */
   | { kind: "unsupported" }
   | { kind: "error"; status: number; error: PushGatewayError["error"] | undefined };
 
-/** 判定服务没有网关后，多久再试一次。 */
+/** How long to wait before retrying after a service is marked unsupported. */
 const UNSUPPORTED_RETRY_MS = 60 * 60 * 1000;
 const GATEWAY_TIMEOUT_MS = 5000;
 
-/** 向服务端推送网关发环境签名的请求。 */
+/** Send environment-signed requests to the service push gateway. */
 export class PushGatewayClient {
   readonly #config: PushGatewayConfig;
-  /** 没有网关的服务 origin → 到这个时间前不再尝试。 */
+  /** Service origins without gateway support -> timestamp until which we skip retrying. */
   readonly #unsupported = new Map<string, number>();
 
   constructor(config: PushGatewayConfig) {
@@ -37,7 +37,7 @@ export class PushGatewayClient {
     return this.#config.environmentId;
   }
 
-  /** 此刻该走的网关服务；没挂账号或服务没有网关时 undefined。 */
+  /** Gateway service to use right now; undefined when unlinked or when the service lacks gateway support. */
   service(): URL | undefined {
     const service = this.#config.service();
     if (!service) return;
@@ -74,8 +74,8 @@ export class PushGatewayClient {
   }
 
   /**
-   * 拿推送凭据向（官方）网关发请求（SIGO-83）：不签名，凭据就是授权。网关没有凭据路由（旧版）时
-   * 与 {@link request} 一样记为 unsupported，一小时内不再走这个网关。
+   * Send a push-credential request to the (official) gateway (SIGO-83): no signature needed, as the credential itself is authorization.
+   * If the gateway lacks credential routes (older version), mark unsupported for an hour just like {@link request}.
    */
   async credentialRequest(
     gateway: URL,
@@ -96,7 +96,7 @@ export class PushGatewayClient {
     );
   }
 
-  /** 这个网关此刻能不能走：一小时内判定过没有网关路由的不走。 */
+  /** Whether this gateway can be used right now: false if marked unsupported within the last hour. */
   supports(gateway: URL): boolean {
     const until = this.#unsupported.get(gateway.origin);
     return until === undefined || until <= Date.now();

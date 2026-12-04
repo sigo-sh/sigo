@@ -1,5 +1,5 @@
-// 渲染模块的帧节拍：交互图层先攒在窗格里，屏幕 SAB 的新帧只记一个脏标记，都在下一个绘制批次里读进来并绘制；
-// 同一批次里有新内容的窗格一起画、一起提交，等 GPU 做完后逐个报耗时。
+// Renderer module frame pacing: interactive overlays queue on each pane, and new screen SAB frames only set a dirty flag;
+// both are read and drawn in the next draw batch. Panes with new content in the same batch draw and submit together, then report timings once GPU work finishes.
 import type { WebDevice, WebRenderer, WebSurface } from "#wasm";
 
 import type { RendererOverlay } from "./contract.ts";
@@ -9,8 +9,8 @@ import type { Pane, Surface } from "./worker-panes.ts";
 import { pullScreen, screenChanged } from "./worker-screen.ts";
 
 /**
- * 距上次绘制超过这么久（120Hz 的一帧）时，新内容到达就立刻画（下一个宏任务，先收齐同一批消息），不等动画帧：
- * 内容在帧中间到达时要多等将近一整帧（P0 基线里 paint 一跳的「多等一帧」）。连续输出时两次绘制间隔不足这个数，退回动画帧合并，一帧最多画一次。
+ * When elapsed time since the last draw exceeds this threshold (one 120Hz frame), new content draws immediately (next macrotask to coalesce messages in the same batch) without waiting for rAF:
+ * waiting for rAF when content arrives mid-frame adds nearly a full extra frame of latency. During continuous output, intervals below this threshold fall back to rAF coalescing (at most one draw per frame).
  */
 const IMMEDIATE_AFTER_MS = 1000 / 120;
 
@@ -19,9 +19,9 @@ const NONE_F32 = new Float32Array(0);
 
 let scheduled = false;
 let lastDraw = Number.NEGATIVE_INFINITY;
-/** 无 report 帧的异步 GPU 错误监视是否已在途（去重，避免每帧堆叠 onSubmittedWorkDone）。 */
+/** Whether an async GPU error watch for non-report frames is already in flight (deduplicated to avoid stacking onSubmittedWorkDone every frame). */
 let errorWatchInFlight = false;
-/** 监视在途期间又提交了无 report 帧：前一次 gpuIdle() 完成后补查一轮，防止漏检尾帧异步错误。 */
+/** Another non-report frame was submitted while a watch was in flight: run a follow-up check after gpuIdle() completes so tail-frame async errors are not missed. */
 let errorWatchPending = false;
 
 export function nextFrame(callback: () => void): void {
@@ -58,10 +58,10 @@ function applyOverlay(target: WebRenderer, overlay: RendererOverlay) {
     preedit?.cells ?? NONE,
     preedit?.text ?? "",
   );
-  // 亚行滚动与搜索匹配（SIGO-192）：各一个入口，没有时清零 / 清空。
+  // Sub-row scroll and search matches (SIGO-192): one entry point each, reset/clear when absent.
   target.setScroll(overlay.scroll ?? 0);
   target.setMatches(overlay.matches?.spans ?? NONE, overlay.matches?.active ?? -1);
-  // 预测回显（SIGO-191）：单独一个入口，没有时清空。
+  // Predictive echo (SIGO-191): separate entry point, clear when absent.
   const prediction = overlay.prediction;
   target.setPrediction(
     prediction?.cells ?? NONE,
@@ -79,7 +79,7 @@ interface Drawn {
   readonly renderMs: number;
 }
 
-/** 读屏幕 SAB 里变了的行，再按收到的顺序应用攒下的图层（图层要配合同一时刻的网格尺寸）。 */
+/** Read changed rows from screen SAB, then apply queued overlays in arrival order (overlays match the grid dimensions at that moment). */
 function pullContent(pane: Pane, target: WebRenderer) {
   const screen = pane.screen;
   if (screen) {
@@ -90,7 +90,7 @@ function pullContent(pane: Pane, target: WebRenderer) {
         pane.applyMs += performance.now() - begin;
         screen.resume?.();
       } else {
-        // 写者正写到一半：这一帧先画旧内容，下一帧重读。
+        // Writer is mid-update: draw stale content this frame and re-read next frame.
         nextFrame(() => {
           if (panes.get(pane.id) === pane) markDirty(pane);
         });
@@ -103,7 +103,7 @@ function pullContent(pane: Pane, target: WebRenderer) {
     applyOverlay(target, item);
 }
 
-/** 这一帧画完了：记下回执要的数，清零累计。 */
+/** Frame finished drawing: snapshot metrics needed for the receipt and reset accumulators. */
 function drawnItem(pane: Pane, renderMs: number): Drawn {
   const drawn = {
     pane,
@@ -118,7 +118,7 @@ function drawnItem(pane: Pane, renderMs: number): Drawn {
   return drawn;
 }
 
-/** 回读文字请求：网格就是刚画上的那份（有待画内容时 drawAll 画完再回）。 */
+/** Reply to read-text requests: the grid matches what was just drawn (deferred until drawAll completes if content is pending). */
 export function answerReads(pane: Pane): void {
   for (const id of pane.reads.splice(0))
     post({ kind: "text", pane: pane.id, id, text: pane.renderer?.text() ?? "" });
@@ -134,7 +134,7 @@ function paneNeedsPrepare(pane: Pane, renderer: WebRenderer, isDirty: boolean): 
   );
 }
 
-/** 仅对本帧有内容变化、未初始化或图集失效的窗格拉屏并 prepare；未脏的在屏窗格完全跳过。 */
+/** Pull screen and prepare only panes that have new content, are uninitialized, or have a stale atlas; skip clean visible panes entirely. */
 function prepareSurfacePanes(
   surface: Surface,
   placedIds: ReadonlySet<number>,
@@ -161,7 +161,7 @@ function prepareSurfacePanes(
     }
   }
   if (!atlasReset) return { prepared, placedPrepared };
-  // 共用图集在本帧装满并清空过：同一画布上所有受影响窗格须补一次 prepare。
+  // Shared atlas filled and reset this frame: all affected panes on the same surface must run a catch-up prepare.
   const preparedSet = new Set(prepared);
   for (const pane of panes.values()) {
     const renderer = pane.renderer;
@@ -184,7 +184,7 @@ function prepareSurfacePanes(
   return { prepared, placedPrepared };
 }
 
-/** 录制并提交一块单画布的当前布局；WebGL2 过期返回 false（已排下一帧），异常时标记画布与受影响窗格失败。 */
+/** Record and submit the current layout of a single surface; returns false if WebGL2 context is stale (next frame scheduled), or marks surface and affected panes failed on error. */
 function presentSurface(
   surface: Surface,
   target: WebSurface,
@@ -193,7 +193,7 @@ function presentSurface(
 ): boolean {
   try {
     if (!target.begin()) {
-      // WebGL2 画布过期：下一帧再画。
+      // WebGL2 canvas stale: redraw next frame.
       nextFrame(() => markSurfaceDirty(surface));
       return false;
     }
@@ -219,8 +219,8 @@ function presentSurface(
 }
 
 /**
- * 画一块单画布（SIGO-286 / SIGO-296 / SIGO-324）：只对本帧脏或图集失效的窗格建场景，跳过未脏在屏窗格的 prepare；
- * 仅后台隐藏窗格脏时照常 prepare 供读屏，跳过前台画布 GPU 提交。
+ * Draw a single surface (SIGO-286 / SIGO-296 / SIGO-324): build scenes only for panes that are dirty or have a stale atlas, skipping prepare for clean visible panes;
+ * when only hidden background panes are dirty, still prepare them for screen-reader text while skipping foreground surface GPU submission.
  */
 function drawSurface(
   surface: Surface,
@@ -252,7 +252,7 @@ function drawSurface(
     post({ kind: "presented", surface: surface.id, seq: surface.seq, drawMs: renderMs });
 }
 
-/** 一个绘制批次：画全部有新内容的单画布（共用 WebGPU 设备合并单次 submit），再结算错误与耗时。 */
+/** One draw batch: draw all single surfaces with new content (shared WebGPU device merges into one submit), then settle errors and timings. */
 function drawAll() {
   scheduled = false;
   const begin = performance.now();
@@ -320,7 +320,7 @@ function watchSharedDeviceError(shared: WebDevice) {
     });
 }
 
-/** 无 report 窗格时的轻量错误检查：同步检查全部窗格，WebGPU 保持单条去重异步监视并在尾帧补查。 */
+/** Lightweight error check for panes without report: check all panes synchronously, maintain a single deduplicated async WebGPU watch with tail-frame catch-up. */
 function checkNoReportErrors(drawn: readonly Drawn[]) {
   const shared = resolvedSharedDevice();
   const deviceError = shared?.takeError();
@@ -339,21 +339,21 @@ function checkNoReportErrors(drawn: readonly Drawn[]) {
   watchSharedDeviceError(shared);
 }
 
-/** 单画布布局变了：整块重画。 */
+/** Single surface layout changed: redraw the entire surface. */
 export function markSurfaceDirty(surface: Surface): void {
   surface.dirty = true;
   schedule();
 }
 
-/** 立刻画一个批次（单画布收到新布局：与 DOM 同帧重排，不等动画帧）。 */
+/** Draw a batch immediately (single surface received new layout: reflow in the same frame as DOM without waiting for rAF). */
 export function drawNow(): void {
   drawAll();
 }
 
 async function settleBatch(drawn: readonly Drawn[], begin: number) {
   const shared = await sharedDevice()?.catch(() => undefined);
-  // WebGPU 窗格共用一个设备，等一次就够；WebGL2 窗格按所在单画布的 GL 设备等（提交即同步，等待立即兑现）。
-  // 设备中途丢失时等待会拒绝：这批窗格按 GPU 报错失败，不留一个永远等不到的回执。
+  // WebGPU panes share one device so one wait suffices; WebGL2 panes wait on their own surface's GL device (submission is synchronous, wait resolves immediately).
+  // If the device is lost mid-flight, waiting rejects: fail those panes as GPU errors instead of leaving a receipt pending forever.
   let lost: string | undefined;
   try {
     const waits: Promise<unknown>[] = [];
@@ -395,7 +395,7 @@ function schedule() {
   else nextFrame(drawAll);
 }
 
-/** 窗格有新内容：排进下一个绘制批次。 */
+/** Pane has new content: schedule in the next draw batch. */
 export function markDirty(pane: Pane): void {
   pane.dirty = true;
   schedule();

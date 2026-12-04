@@ -1,11 +1,11 @@
-// 视图事件的最小发射器：按事件名分组，订阅返回退订函数。
+// Minimal event emitter for view events: grouped by event name, subscribe returns an unsubscribe callback.
 
 export type Listener<T> = (payload: T) => void;
 
 type ListenerSets<Events> = { [K in keyof Events]?: Set<Listener<Events[K]>> };
 
 export class Emitter<Events extends object> {
-  // 按事件名映射到各自类型的监听集合，存取都不需要类型断言。
+  // Mapped by event name to typed listener sets so reads and writes need no type assertions.
   #listeners: ListenerSets<Events> = {};
 
   on<K extends keyof Events>(type: K, listener: Listener<Events[K]>): () => void {
@@ -19,7 +19,7 @@ export class Emitter<Events extends object> {
   emit<K extends keyof Events>(type: K, payload: Events[K]): void {
     const set = this.#listeners[type];
     if (!set) return;
-    // 先拷贝：监听者可能在回调里退订。
+    // Snapshot first: listeners may unsubscribe inside their callback.
     for (const listener of Array.from(set)) listener(payload);
   }
 

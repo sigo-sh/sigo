@@ -10,11 +10,12 @@ import { runCompanion, runCompanionToExit, runLogin, runStatus } from "./compani
 import { startCore } from "./core-fixture.ts";
 import { launchDesktop, trayStatus } from "./desktop-fixture.ts";
 
-// SIGO-164：一台电脑一个环境服务（ADR-0014），命令行与桌面两种启动方式共存。
-// - 命令行先起：桌面不起第二个 Companion，作为客户端经本机凭据连上命令行的那个，工作台照常查看与输入；
-//   托盘和「账号与设备」页写「Companion 由命令行运行」；Web「我的电脑」一直在线（只有一条中继连接，不互相踢）。
-//   停掉命令行后桌面接手托管，窗格自动重连回原终端，输入照常落到探针，Web 仍在线。
-// - 桌面先起：命令行报错退出，`sigo status` 显示持有者是桌面 App。
+// SIGO-164: One Environment service per computer (ADR-0014), supporting both CLI and desktop launches.
+// - CLI launched first: desktop does not spawn a second Companion; it connects to the CLI one via local credentials,
+//   and the workbench observes and sends input as usual; the tray and "Account and devices" show
+//   "Companion running via CLI"; Web "My computers" stays online (single relay connection, no mutual kick).
+//   After CLI stops, desktop takes over hosting, panes reconnect to the same terminal, input reaches the probe, and Web stays online.
+// - Desktop launched first: CLI exits with an error, and `sigo status` reports Desktop app as the holder.
 
 let site: AccountSite | undefined;
 let root: string | undefined;
@@ -38,7 +39,7 @@ test.afterEach(async () => {
   root = undefined;
 });
 
-/** 主进程里托管 Companion 的 utility process。 */
+/** Companion utility process hosted by the main process. */
 function companionPids(electron: ElectronApplication) {
   return electron.evaluate(({ app: electronApp }) =>
     electronApp
@@ -48,12 +49,12 @@ function companionPids(electron: ElectronApplication) {
   );
 }
 
-/** 主进程至今 fork 过几次 utility process（托盘探针记下）。 */
+/** Number of utility process forks made by the main process so far (recorded by the tray probe). */
 function utilityForks(electron: ElectronApplication) {
   return electron.evaluate(() => Reflect.get(globalThis, "sigoUtilityForks") as number);
 }
 
-/** 与桌面夹具同一套隔离目录：命令行 Companion 和桌面读同一个状态目录、扫描同一个 core 目录。 */
+/** Same isolated directories as the desktop fixture: CLI Companion and desktop share one state directory and core scan directory. */
 function cliEnv(root: string, service?: URL): NodeJS.ProcessEnv {
   return {
     PATH: process.env.PATH,
@@ -80,7 +81,7 @@ function hex(text: string) {
   return Buffer.from(text).toString("hex");
 }
 
-/** 桌面窗口经协议读目录，拼出探针终端页的路径（本机环境 id + core id）。 */
+/** Read directory from the desktop window via protocol and build the probe terminal path (local environment id + core id). */
 async function probePath(window: Page) {
   let path: string | undefined;
   await expect(async () => {
@@ -101,7 +102,7 @@ async function probePath(window: Page) {
   return path!;
 }
 
-/** 在当前终端页点进画面后输入，直到探针读到这段字节（首次输入即接管；断开重连期间重试）。 */
+/** Focus the current terminal page and type until the probe receives these bytes (first input takes control; retries during reconnect). */
 async function typeUntilProbed(window: Page, text: string) {
   await expect
     .poll(
@@ -121,14 +122,14 @@ test("CLI Companion running first: desktop connects to it, then takes over hosti
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
   test.setTimeout(180_000);
   root = mkdtempSync("/tmp/hbdb-");
-  // 探针终端放在桌面与命令行都会扫描的 `$XDG_RUNTIME_DIR/herdr-core/` 下。
+  // Place the probe terminal under `$XDG_RUNTIME_DIR/herdr-core/`, which both desktop and CLI scan.
   mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
   core = await startCore(join(root, "core"), "cli-probe", join(root, "herdr-core", "default.sock"));
   const github = fakeGitHub();
   site = await startAccountSite({ github });
   const env = cliEnv(root, site.service.origin);
 
-  // 命令行挂到账号并起守护进程，Web「我的电脑」里这台电脑在线。
+  // Link the CLI to the account and start the daemon; this computer appears online in Web "My computers".
   await routeGitHub(page, github);
   login = runLogin(env);
   await page.goto((await login.verification).href);
@@ -141,8 +142,8 @@ test("CLI Companion running first: desktop connects to it, then takes over hosti
   await page.getByRole("link", { name: "View my computers" }).click();
   await expectOnline(page);
 
-  // 起桌面（同一个状态目录）：先经本机凭据确认命令行的 Companion 在服务，不起子进程去抢锁；
-  // 工作台经它打开探针终端，输入落到探针。
+  // Launch desktop (same state directory): verify via local credentials that CLI Companion is serving, do not fork to compete for the lock;
+  // workbench opens the probe terminal through it and input reaches the probe.
   app = await launchDesktop(root, site.service.origin);
   const window = await app.firstWindow({ timeout: 10_000 });
   const path = await probePath(window);
@@ -201,7 +202,7 @@ test("Desktop hosts Companion first: CLI exits with error and sigo status report
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
   test.setTimeout(60_000);
   root = mkdtempSync("/tmp/hbdb-");
-  // 不需要账号服务：给一个连不上的地址，桌面照常托管 Companion。
+  // No account service needed: pass an unreachable origin so desktop still hosts Companion.
   app = await launchDesktop(root, new URL("http://127.0.0.1:9"));
   const window = await app.firstWindow({ timeout: 10_000 });
   await window.getByRole("link", { name: "Account and devices" }).click();
@@ -220,6 +221,6 @@ test("Desktop hosts Companion first: CLI exits with error and sigo status report
   expect(runStatus(env).output).toContain(
     `Companion is running: Desktop app (PID ${desktopCompanion},`,
   );
-  // 命令行被挡下后，桌面托管不受影响。
+  // After CLI is blocked, desktop hosting remains unaffected.
   expect(await companionPids(app)).toEqual([desktopCompanion]);
 });

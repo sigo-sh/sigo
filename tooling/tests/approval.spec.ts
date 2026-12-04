@@ -20,10 +20,10 @@ import {
   type TestDevice,
 } from "./environment-client.ts";
 
-// Seam 2：真实 Companion（`sigo login` 挂到账号）+ 隔离 core（SIGO_TEST_HC 时为真实 core，否则协议夹具）
-// + 本地 Worker。环境开启「新设备需批准」后，账号代签的 grant 只换来 PendingApproval：
-// 新设备与批准方（环境本机 CLI、受信 Web）各自算出同一个核对码，批准同事务建立 TrustedDevice 与 AccessSession；
-// 过期与拒绝都让该设备无法访问；开关只能在本机或受信设备上改，云端代签的凭据改不了。
+// Seam 2: real Companion (linked to account via `sigo login`) + isolated core (real core when SIGO_TEST_HC is set, otherwise protocol fixture)
+// + local Worker. Once the environment enables "New-device approval", account-signed grants only yield PendingApproval:
+// the new device and the approver (local CLI or trusted Web) derive the same verification code, and approval atomically creates TrustedDevice and AccessSession.
+// Expiration and denial block access; the toggle can only be changed locally or from a trusted device, not via a cloud-signed credential.
 
 test.describe.configure({ mode: "serial" });
 test.setTimeout(90_000);
@@ -48,7 +48,7 @@ async function accountToken(account: TestAccount) {
   return ((await response.json()) as { token: string }).token;
 }
 
-/** 新设备请中继代签 grant 并在隧道里出示；返回环境的回复与设备签过的 grant 挑战（核对码的握手记录）。 */
+/** New device requests a Relay-signed grant and presents it through the tunnel; returns the environment reply and the device-signed grant challenge (handshake record for the verification code). */
 async function requestAccess(device: TestDevice, label: { name: string; kind: string }) {
   const response = await site.service.fetch(
     `/v1/account/environments/${target.environmentId}/grant`,
@@ -72,7 +72,7 @@ function approvalStatus(session: string | null) {
   return environmentRequest(target, "/api/approval", {}, session);
 }
 
-/** 把某台设备的 PendingApproval 到期时间拨到过去，模拟 10 分钟已过（Companion 的时钟不可控）。 */
+/** Backdate a device's PendingApproval expiration into the past to simulate 10 minutes elapsed (Companion's clock cannot be controlled directly). */
 function expireApprovals() {
   const db = new DatabaseSync(join(root, "state", "access.sqlite"));
   try {
@@ -138,7 +138,7 @@ test.beforeAll(async ({ browser }) => {
   href.pathname = `/computers/${environment.id}`;
   remoteHref = href.href;
 
-  // 开关默认关闭：第一台设备（受信 Web）直接经 grant 接入。
+  // Toggle defaults to off: the first device (trusted Web) connects directly via grant.
   await trusted.goto(remoteHref);
   await expect(trusted.getByRole("link", { name: "approval-probe" })).toBeVisible();
 });
@@ -266,13 +266,13 @@ test("verification codes match on both sides; sigo devices approve creates Trust
       .status,
   ).toBe(200);
   await expect(banner).toHaveCount(0, { timeout: 15_000 });
-  // 批准过的设备不再出现在请求列表里，也不能再被批准一次。
+  // Approved devices no longer appear in the pending request list and cannot be approved a second time.
   expect(runDevices(env, "approve", shortId(listed.output, "Pixel 8")).code).toBe(1);
 });
 
 test("攻击者无法预先撞码：grant 挑战要先交设备承诺，看到挑战后换设备钥或随机数都被拒", async () => {
-  // 旧口径下挑战接口不鉴权，被攻破的服务先拿到真挑战，再离线换设备钥去碰 40 位码。
-  // 新口径要求设备在锁定 pin 后先交承诺（设备钥 + 随机数），挑战发出后能变的输入就都被承诺钉死了。
+  // Under the old protocol, the challenge endpoint was unauthenticated so a compromised Service could obtain a real challenge and grind device keys offline against the 40-bit code.
+  // The current protocol requires the device to submit a commitment (device key + nonce) after pinning; once the challenge is issued, every variable input is bound by the commitment.
   const bare = await environmentRequest(target, "/api/challenge", { purpose: "grant" });
   expect.soft(bare.status).toBe(400);
 
@@ -291,7 +291,7 @@ test("攻击者无法预先撞码：grant 挑战要先交设备承诺，看到�
     return ((await response.json()) as { grant: string }).grant;
   }
 
-  // 中间人：先为一把钥交承诺拿到真挑战，再离线换钥，直到环境一侧的码首字符碰上受害设备的码。
+  // MITM: commit one key to get a real challenge, then swap keys offline until the environment-side code shares a first character with the victim's code.
   const victimCode = await verificationCode(
     randomToken(),
     (await createDevice()).key,
@@ -321,7 +321,7 @@ test("攻击者无法预先撞码：grant 挑战要先交设备承诺，看到�
   expect.soft(swapped.status).toBe(403);
   expect.soft(swapped.body).toEqual({ error: "invalid_grant" });
 
-  // 同一把钥，揭示的随机数对不上承诺：同样拒绝。
+  // Same key, but revealed nonce does not match the commitment: also rejected.
   const honest = await createDevice();
   const proof = await proveGrant(target, honest);
   const reroll = await environmentRequest(target, "/api/grant", {

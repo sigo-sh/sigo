@@ -1,21 +1,26 @@
-// 账号路径的本地验收环境（verify-mobile、verify-web skill 用）：本地 Worker（账号服务 + 中继）、独立端口上的 Web 静态站、
-// GitHub 替身、真实 Companion（`sigo login` 挂到同一个账号）。不走真实 OAuth。
+// Local acceptance environment for the Account path (used by verify-mobile and verify-web skills):
+// local Worker (Account Service + Relay), static Web site on its own port, fakeGitHub, and a real Companion
+// linked to the same Account via `sigo login`. Does not hit real OAuth.
 //
 //   node tooling/tests/mobile-account-site.ts
 //
-// 环境变量：HC_SOCKET（隔离 core，必填）、SIGO_STATE_DIR（Companion 状态目录，必填）、
-// MOBILE_SERVICE_PORT（对 App 暴露的端口，默认 8788）、WEB_PORT（Web 静态站端口，默认 8789），给 0 时自动挑空闲端口；
-// MOBILE_SITE_COMPUTER=none（不预先挂电脑，验「还没有电脑」空状态，再在手机上确认 `sigo login` 的短码）；
-// MOBILE_SITE_SECOND_COMPUTER=<名字> 再挂第二台电脑（多电脑 Inbox 汇总），另需 MOBILE_SITE_SECOND_CORE（第二个隔离
-// core 的 socket）与 MOBILE_SITE_SECOND_STATE（第二个 Companion 的状态目录）；`kill -USR1 <pid>` 停掉 / 重启它的 Companion。
-// 挂了电脑时还会打印一行 `ADD_PHONE sigo://add?…`：桌面「添加手机」二维码的同款内容（环境本机签发的 ticket +
-// 替身账号的一次性登录交接），模拟器没有相机时用 `xcrun simctl openurl` 注入；`kill -USR2 <pid>` 再签一张新的。App 构建时设
-// EXPO_PUBLIC_SIGO_SERVICE_ORIGIN=http://127.0.0.1:<端口>；Android 另需 adb reverse 该端口。
-// 锁屏实时活动（SIGO-82）：设 APNS_KEY_ID、APNS_TEAM_ID、APNS_PRIVATE_KEY_FILE（.p8 路径）、APNS_ORIGIN
-//（本机 tooling/apns-forwarder 的地址，本地 workerd 连不了 APNs 的 HTTP/2）时传给 Worker，去 APNS_ORIGIN 的外发放行。
+// Environment variables: HC_SOCKET (isolated core, required), SIGO_STATE_DIR (Companion state dir, required),
+// MOBILE_SERVICE_PORT (port exposed to the App, default 8788), WEB_PORT (static Web port, default 8789), 0 picks a free port;
+// MOBILE_SITE_COMPUTER=none (skip pre-linking a computer to verify the "No computers yet" empty state, then confirm `sigo login` code on mobile);
+// MOBILE_SITE_SECOND_COMPUTER=<name> links a second computer (multi-computer Inbox aggregation), also requiring
+// MOBILE_SITE_SECOND_CORE (second isolated core socket) and MOBILE_SITE_SECOND_STATE (second Companion state dir);
+// `kill -USR1 <pid>` stops / restarts its Companion.
+// When a computer is linked, also prints `ADD_PHONE sigo://add?...` matching Desktop's "Add phone" QR payload
+// (a host-issued ticket + one-time login handoff for the fake Account); inject via `xcrun simctl openurl` when the simulator
+// has no camera; `kill -USR2 <pid>` issues a fresh link. When building the App set
+// EXPO_PUBLIC_SIGO_SERVICE_ORIGIN=http://127.0.0.1:<port>; Android also needs `adb reverse` on that port.
+// Lock-screen Live Activities (SIGO-82): when APNS_KEY_ID, APNS_TEAM_ID, APNS_PRIVATE_KEY_FILE (.p8 path), and APNS_ORIGIN
+// (local tooling/apns-forwarder URL, since local workerd cannot speak HTTP/2 to APNs) are set, they are passed to the Worker
+// and outbound requests to APNS_ORIGIN are allowed.
 //
-// 系统浏览器里去 GitHub 授权那一跳由本脚本的前置代理改写：服务把浏览器送去 github.com 授权页时，
-// 直接改成带授权码的回调，相当于用户在 GitHub 点了「授权」。其余请求和 WebSocket 原样转给 Worker。
+// The system browser's jump to GitHub authorization is rewritten by this script's front proxy: when the Service sends
+// the browser to github.com's authorize page, it rewrites the redirect to the callback with an auth code, simulating
+// the user clicking "Authorize" on GitHub. All other requests and WebSockets are forwarded to the Worker verbatim.
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer, request as httpRequest } from "node:http";
@@ -49,7 +54,7 @@ async function freePort() {
 
 const coreSocket = required("HC_SOCKET");
 const stateDir = required("SIGO_STATE_DIR");
-// 端口给 0 时由系统挑一个空闲端口（多个验收并行时用）。
+// Pick a free port from the OS when 0 is given (used when running multiple verifications in parallel).
 const port = Number(process.env.MOBILE_SERVICE_PORT ?? 8788) || (await freePort());
 const front = `http://127.0.0.1:${port}`;
 const apnsOrigin = process.env.APNS_ORIGIN;
@@ -77,7 +82,7 @@ const service = await startService({
   ...(apns && { bindings: apns }),
 });
 
-// Web 工作台：与服务分开托管的静态站（apps/web/dist，先 pnpm build）。
+// Web workbench: static site hosted separately from Service (apps/web/dist; run pnpm build first).
 const webRoot = fileURLToPath(new URL("../../apps/web/dist/", import.meta.url));
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -105,7 +110,7 @@ const web = createServer((incoming, outgoing) => {
 });
 await new Promise<void>((resolve) => web.listen(webPort, "127.0.0.1", resolve));
 
-/** 服务把浏览器送去 GitHub 授权页时，改写成带授权码的回调。 */
+/** Rewrite redirects to GitHub's authorize page into callbacks carrying an authorization code. */
 function rewriteLocation(location: string | undefined) {
   if (!location?.startsWith(GITHUB_AUTHORIZE_URL)) return location;
   const authorize = new URL(location);
@@ -137,7 +142,7 @@ const proxy = createServer((incoming, outgoing) => {
   forward.on("error", () => outgoing.destroy());
   incoming.pipe(forward);
 });
-// WebSocket（Companion 接入、手机隧道）按原始字节转发。
+// Forward WebSocket upgrades (Companion ingress, mobile tunnel) as raw bytes.
 proxy.on("upgrade", (incoming, socket, head) => {
   const upstream = connect(internal, "127.0.0.1", () => {
     let raw = `${incoming.method} ${incoming.url} HTTP/1.1\r\n`;
@@ -153,7 +158,7 @@ proxy.on("upgrade", (incoming, socket, head) => {
 });
 await new Promise<void>((resolve) => proxy.listen(port, "127.0.0.1", resolve));
 
-/** 以 GitHub 替身用户走一遍手机登录（与 App 同一条 expo 流程），拿到该账号的 Bearer。 */
+/** Run mobile sign-in once as the fake GitHub user (same expo flow as the App) and return the Account Bearer. */
 async function signInAsGitHubUser() {
   const app = new CookieJar();
   const started = await fetch(`${front}/api/auth/sign-in/social`, {
@@ -188,7 +193,7 @@ const env: NodeJS.ProcessEnv = {
   SIGO_SERVICE_ORIGIN: front,
 };
 delete env.SIGO_RELAY_ORIGIN;
-/** Web 入口：独立托管的工作台，带上服务地址。 */
+/** Web entry URL: separately hosted workbench with the Service origin query parameter. */
 function webEntry() {
   const entry = new URL("/", webOrigin);
   entry.searchParams.set("service", front);
@@ -200,7 +205,7 @@ if (process.env.MOBILE_SITE_COMPUTER === "none") {
   await linkComputer();
 }
 
-/** `sigo login` 挂到替身账号并启动 Companion，「我的电脑」里出现一台在线的电脑。 */
+/** Link via `sigo login` to the fake Account and start Companion so one online computer appears under "My computers". */
 async function linkComputer() {
   const bearer = await signInAsGitHubUser();
   const login = runLogin(env);
@@ -220,7 +225,7 @@ async function linkComputer() {
   await companion.origin;
   console.log(`READY service=${front} web=${webEntry()} companion=${await companion.origin}`);
   stopCompanion = () => companion.stop();
-  // 基准脚本经父子进程 IPC 获取替身账号会话，避免把会话写进日志。
+  // Benchmark script retrieves the fake Account session over parent-child IPC to avoid writing sessions to logs.
   if (process.env.MOBILE_SITE_BENCHMARK === "1") {
     if (!process.send) throw new Error("基准模式需要父进程 IPC。");
     process.send({ service: front, webOrigin, origin: await companion.origin, bearer });
@@ -231,7 +236,7 @@ async function linkComputer() {
   process.on("SIGUSR2", () => void printAddPhoneLink(bearer));
 }
 
-/** 第二台电脑：用指定名字登记到同一账号，起它自己的 Companion；USR1 停掉或重启它（验离线与恢复）。 */
+/** Second computer: register under the given name on the same Account and start its own Companion; USR1 stops or restarts it (to test offline and recovery). */
 async function linkSecondComputer(bearer: string) {
   const name = required("MOBILE_SITE_SECOND_COMPUTER");
   const secondEnv: NodeJS.ProcessEnv = {
@@ -249,7 +254,7 @@ async function linkSecondComputer(bearer: string) {
     name,
     onCode: (code) => showCode(code.user_code),
   });
-  // 与第一台一样：替身账号在「网页」上确认短码。空闲连接可能已被代理关掉，失败时换新连接重试一次。
+  // Same as the first computer: fake Account confirms the short code on the "web". An idle connection may have been closed by the proxy, so retry once on a fresh connection on failure.
   const approve = async (code: string) => {
     await fetch(`${front}/api/auth/device?user_code=${code}`, { headers: authorization });
     const approved = await fetch(`${front}/api/auth/device/approve`, {
@@ -283,7 +288,7 @@ async function linkSecondComputer(bearer: string) {
   });
 }
 
-/** 桌面「添加手机」二维码的同款内容：本机签 ticket，替身账号签一次性登录交接。 */
+/** Same payload as Desktop's "Add phone" QR code: host-signed ticket plus a one-time login handoff signed by the fake Account. */
 async function printAddPhoneLink(bearer: string) {
   const authorization = { Authorization: `Bearer ${bearer}` };
   const listed = (await (

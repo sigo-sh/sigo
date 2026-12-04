@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// herdr-core 0.1.22 的单文件上限。每片编码后仍低于桌面协议的 64 KiB 请求上限。
+// Single-file limit in herdr-core 0.1.22. Each encoded chunk still stays under the desktop protocol's 64 KiB request limit.
 export const MAX_TERMINAL_IMAGE_BYTES: number = 8 * 1024 * 1024;
 export const TERMINAL_IMAGE_CHUNK_BYTES: number = 32 * 1024;
 export const TERMINAL_IMAGE_MACHINE_PUT_TIMEOUT_MS: number = 30_000;

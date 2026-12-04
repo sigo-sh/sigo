@@ -31,7 +31,7 @@ export function useTerminalKeyboardAccess(
 ) {
   const desktop = !!useDesktopBridge();
   const calibration = useTerminalKeyboardCalibration(desktop ? "desktop" : "web");
-  // 和 Herdr App 一样点一下终端就输入：不再要求先校准退出键。校准过的退出键仍可把焦点送回输出区。
+  // Click the terminal to start typing just like Herdr App: exit key calibration is no longer required first, though a calibrated exit key still returns focus to the output region.
   const exit = effectiveTerminalExit(calibration);
   const enabled = visible;
   const [inputActive, setInputActive] = useState(false);
@@ -71,7 +71,7 @@ export function useTerminalKeyboardAccess(
       !event.ctrlKey &&
       !event.metaKey
     ) {
-      // 窗格菜单在卡片标题栏里，从输出区往上找所属卡片。
+      // The pane menu lives in the card header; walk up from the output region to find its card.
       const trigger = viewport.current
         ?.closest("[data-slot='pane-card']")
         ?.querySelector<HTMLButtonElement>(

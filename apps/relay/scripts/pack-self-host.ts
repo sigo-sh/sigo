@@ -1,11 +1,12 @@
-// 自建一体包：把已构建的 Worker（账号服务 + 中继，同一个 Worker，D1 + DO）连同 wrangler 配置、D1 迁移、
-// 密钥清单打成一个自包含目录。Cloudflare「Deploy to Cloudflare」按钮要求仓库（或子目录）自包含，
-// 而 apps/relay 依赖 workspace 包，所以按钮指向由 CI 发布这个目录的 `self-host` 分支。
+// Self-hosted all-in-one bundle: packages the built Worker (account service + relay in a single Worker with D1 + DO)
+// together with wrangler config, D1 migrations, and the secrets checklist into a self-contained directory.
+// Cloudflare's "Deploy to Cloudflare" button requires a self-contained repo or subdirectory, while apps/relay
+// depends on workspace packages, so the button points to the `self-host` branch published by CI from this output.
 //
 //   pnpm turbo run build --filter @sigo/relay-worker
-//   node apps/relay/scripts/pack-self-host.ts <输出目录>
+//   node apps/relay/scripts/pack-self-host.ts <output-directory>
 //
-// 配置从 apps/relay/wrangler.jsonc 派生，不手写第二份：compatibility、binding、DO 迁移与官方部署一致。
+// Config is derived from apps/relay/wrangler.jsonc rather than maintained twice: compatibility, bindings, and DO migrations match the official deploy.
 import {
   copyFileSync,
   existsSync,
@@ -26,7 +27,7 @@ const bundle = join(relay, "dist", "index.js");
 if (!existsSync(bundle))
   throw new Error("Build the relay Worker first: apps/relay/dist/index.js is missing.");
 
-/** apps/relay/wrangler.jsonc 只有整行注释和尾逗号两种 JSONC 扩展。 */
+/** apps/relay/wrangler.jsonc only uses full-line comments and trailing commas as JSONC extensions. */
 function readJsonc(path: string): Record<string, unknown> {
   const text = readFileSync(path, "utf8")
     .split("\n")
@@ -42,11 +43,11 @@ function readJsonc(path: string): Record<string, unknown> {
 const source = readJsonc(join(relay, "wrangler.jsonc"));
 const wrangler = {
   ...source,
-  // 已是 wrangler 打好的单文件 ESM，部署时不再打包（better-auth 里的变量动态 import 会让二次打包报错）。
-  // 放进子目录：no_bundle 时 wrangler 会把入口目录下的其他文件当附加模块上传，迁移 SQL 不该进 Worker。
+  // Already bundled into a single ESM file by wrangler; skip re-bundling on deploy (dynamic imports in better-auth fail if bundled twice).
+  // Place inside a subdirectory: with no_bundle, wrangler uploads sibling files in the entry directory as extra modules, and migration SQL should not enter the Worker.
   main: "worker/index.js",
   no_bundle: true,
-  // 部署按钮按 vars 提示填写；留空时账号路由与中继一律不可用（fail closed），不会以错误地址上线。
+  // The deploy button prompts for vars; when left empty, account routes and relay fail closed so nothing goes live with a wrong origin.
   vars: { SIGO_WEB_ORIGIN: "", SIGO_SERVICE_ORIGIN: "" },
 };
 

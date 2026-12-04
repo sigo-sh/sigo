@@ -5,8 +5,8 @@ import { expect, test } from "vitest";
 
 import { watchHolderExit } from "../src/holder-exit.ts";
 
-// 命令行 Companion 在服务时桌面只是它的客户端：盯住持有者进程，它一退出就接手托管，
-// 期间不再反复起探测进程去抢锁。
+// Desktop acts only as a client while a CLI Companion is serving: watch the holder process and
+// take over management as soon as it exits, without repeatedly spawning probe processes to race for the lock.
 
 function holder() {
   const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1_000)"], {

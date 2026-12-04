@@ -1,15 +1,15 @@
 import { z } from "zod";
 
-// 终端数据通道的 MessagePort 传输（ADR-0028，SIGO-289）：桌面托管的 Companion 经一条 MessagePort 直达
-// 客户端的数据通道 worker，记录格式与 WebSocket 完全相同（见 `records.ts`）。
+// MessagePort transport for the terminal data channel (ADR-0028, SIGO-289): desktop-hosted Companion reaches
+// the client's data channel worker directly over a MessagePort using the exact same record format as WebSocket (see `records.ts`).
 //
-// - Companion → 客户端：每条消息是一段 `Uint8Array`（一条或多条下行记录）。
-// - 客户端 → Companion：一段 `Uint8Array`（上行记录），或 `{ ack }`：客户端已处理的下行字节数（增量）。
-//   MessagePort 没有发送缓冲可查，Companion 用「已发 − 已确认」当待写字节做背压，与 WebSocket 的待写量同义。
-// - 结束：任一端 `close()` 端口；另一端收到端口的 close 事件（Electron 的 MessagePort 扩展）。Companion 关之前
-//   先发 `end` 记录。
+// - Companion -> client: each message is a `Uint8Array` (one or more downstream records).
+// - Client -> Companion: a `Uint8Array` (upstream records), or `{ ack }`: incremental downstream byte count processed by the client.
+//   MessagePort has no send buffer to inspect, so Companion uses (sent - acked) as pending bytes for backpressure, equivalent to WebSocket bufferedAmount.
+// - Close: either side calls `close()` on the port; the other side receives the port close event (Electron MessagePort extension). Companion sends
+//   an `end` record before closing.
 
-/** 客户端攒够这么多已处理字节就回一次确认（不到也在本轮消息处理完后回）。 */
+/** Client sends an ack after accumulating this many processed bytes (or after the current message batch if lower). */
 export const RECORD_PORT_ACK_BYTES: number = 64 * 1024;
 
 export interface RecordPortAck {
@@ -19,7 +19,7 @@ export const recordPortAckSchema: z.ZodType<RecordPortAck> = z.strictObject({
   ack: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
 });
 
-/** 客户端 → Companion 的一条端口消息。 */
+/** One port message from client -> Companion. */
 export type RecordPortUpstream = Uint8Array | RecordPortAck;
 export const recordPortUpstreamSchema: z.ZodType<RecordPortUpstream> = z.union([
   z.instanceof(Uint8Array),

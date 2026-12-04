@@ -8,8 +8,9 @@ import { createTestAccount } from "../../apps/relay/test/accounts.ts";
 import { signInAs, startAccountSite, type AccountSite } from "./account-fixture.ts";
 import { runCompanion, runLogin } from "./companion-fixture.ts";
 
-// 真实 Companion：`sigo login` 挂到账号后，守护进程用环境密钥接入本地 Worker 的 EnvironmentRelay，
-// 不配置任何共享密钥。「我的电脑」显示在线和延迟；停掉 Companion 显示离线；中继重启后 Companion 自动重连。
+// Real Companion: after `sigo login` links to an Account, the daemon connects to the local Worker's EnvironmentRelay
+// using its Environment key without any shared secret. "My computers" shows online status and latency; stopping Companion
+// shows offline; Companion reconnects automatically after the Relay restarts.
 
 let site: AccountSite | undefined;
 let root: string | undefined;
@@ -43,7 +44,7 @@ test("挂到账号的电脑用环境密钥连中继：在线带延迟、停掉�
     SIGO_STATE_DIR: join(root, "state"),
     SIGO_SERVICE_ORIGIN: service.origin.origin,
   };
-  // 确保不会走旧的显式中继配置。
+  // Ensure legacy explicit Relay configuration is not used.
   delete env.SIGO_RELAY_ORIGIN;
 
   login = runLogin(env);
@@ -56,7 +57,7 @@ test("挂到账号的电脑用环境密钥连中继：在线带延迟、停掉�
   await page.goto(site.entry);
   await expect(row).toContainText("Offline");
 
-  // 中继地址取自 login 记下的服务；HC_SOCKET 指向不存在的 core 不影响中继接入。
+  // Relay URL comes from the Service recorded by login; HC_SOCKET pointing to a non-existent core does not affect Relay connection.
   companion = runCompanion({
     ...env,
     HC_SOCKET: join(root, "missing-core.sock"),
@@ -66,7 +67,7 @@ test("挂到账号的电脑用环境密钥连中继：在线带延迟、停掉�
   await expect(row).toContainText(/Online · \d+ ms/, { timeout: 20_000 });
 
   await service.restart();
-  // 重启后 DO 里没有任何连接；能回到在线只能是 Companion 自己重连并重新应答了挑战。
+  // After restart the DO has no connections; returning to online means Companion reconnected on its own and re-answered the challenge.
   await expect(async () => {
     const response = await fetch(new URL("/v1/account/environments", service.origin), {
       headers: { Authorization: `Bearer ${account.sessionToken}` },

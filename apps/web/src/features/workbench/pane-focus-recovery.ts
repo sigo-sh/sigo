@@ -1,14 +1,16 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 
-// 布局被别处改动（Herdr App 结束程序后移走窗格、另一台设备关窗格）时，持有焦点的元素可能随窗格卸下：
-// 相邻窗格移走后分栏折叠，剩下的窗格换了父节点会重新挂载；持焦点的窗格自己被移走也一样。浏览器把焦点
-// 落到 body，按键不再进任何终端。和 Herdr App 一致，焦点交给布局里当前的焦点窗格，原来在输入的继续输入。
+// When layout is changed elsewhere (Herdr App closes a pane after a program exits, or another device
+// closes a pane), the focused element may unmount with its pane: removing an adjacent pane collapses
+// a split so the remaining pane reparents and remounts, or the focused pane itself is removed. The
+// browser drops focus to body and keys stop reaching any terminal. Consistent with Herdr App, focus
+// goes to the current focused pane in layout, keeping input active if it was active before.
 
 interface HeldFocus {
   spaceId: string;
   tabId: string;
   element: Element;
-  /** 焦点在终端输入框里（不只是输出区）。 */
+  /** Focus was inside the terminal input textarea (not just the output viewport). */
   input: boolean;
 }
 
@@ -18,9 +20,11 @@ export interface PaneFocusRecoveryTarget {
 }
 
 /**
- * 记下主区里最后持有焦点的元素；提交后它已不在文档里、焦点落回 body 时，调 `restore` 把焦点交给当前标签的焦点窗格。
- * 用户自己把焦点移出主区（点侧栏、点空白处）时元素仍在文档里，不会触发。`deferred()` 为真（本机的布局改动还在途、
- * 自己会安排焦点）时先不动，留到之后的提交再核对。
+ * Tracks the last focused element inside the main stage; if a commit leaves it detached and focus
+ * drops to body, calls `restore` to hand focus to the current tab's focused pane. Moving focus out
+ * of the stage intentionally (clicking the sidebar or empty space) keeps the element connected and
+ * does not trigger recovery. When `deferred()` is true (a local layout change is still in flight
+ * and will manage focus itself), skips recovery until a later commit.
  */
 export function usePaneFocusRecovery(
   stage: HTMLElement | null,
@@ -48,7 +52,7 @@ export function usePaneFocusRecovery(
     if (previous.spaceId !== current?.spaceId || previous.tabId !== current.tabId) return;
     restore(previous.input);
   });
-  // 每次提交后核对：卸下发生在提交里，窗格重新挂载的元素此时已在文档里。
+  // Verify after each commit: unmounting happens during commit, and remounted panes are already connected here.
   useLayoutEffect(() => {
     recover();
   });

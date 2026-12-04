@@ -3,20 +3,20 @@ export const DEFAULT_RECONNECT_MAX_DELAY_MS = 30_000;
 export const DEFAULT_RECONNECT_JITTER_RATIO = 0.25;
 
 export interface ReconnectBackoffOptions {
-  /** 首次重连基础退避（毫秒），默认 1000。 */
+  /** Base backoff delay for the first reconnect attempt (ms), default 1000. */
   baseDelayMs?: number;
-  /** 退避上限（毫秒），默认 30000。 */
+  /** Maximum backoff delay (ms), default 30000. */
   maxDelayMs?: number;
   /**
-   * 抖动比例（0 ~ 1），默认 0.25。
-   * 最终延迟落在 `[capped * (1 - jitterRatio), capped]` 内，确保带随机抖动且永不突破上限。
+   * Jitter ratio (0..1), default 0.25.
+   * Final delay falls within `[capped * (1 - jitterRatio), capped]`, ensuring jitter without exceeding the cap.
    */
   jitterRatio?: number;
-  /** 可注入随机源（0 ~ 1），默认 `Math.random`。 */
+  /** Injectable random source (0..1), defaults to `Math.random`. */
   random?: () => number;
 }
 
-/** 计算第 `attempt` 次重连（从 0 计）的等待时长：指数增长、有上限、带随机抖动。 */
+/** Compute wait time for reconnect `attempt` (0-indexed): exponential growth, capped, with random jitter. */
 export function computeReconnectDelay(
   attempt: number,
   options: ReconnectBackoffOptions = {},

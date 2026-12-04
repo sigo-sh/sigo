@@ -1,5 +1,5 @@
-// 重试行：「重试」按钮 + 在途时的一行播报。StatePanel / ErrorCard / DegradedNotice 共用。
-// 在途另起一条 live region 文本，不换按钮文案——按钮的 accessibilityLabel 会盖住子文本。
+// Retry row: "Retry" button + in-flight announcement. Shared by StatePanel, ErrorCard, and DegradedNotice.
+// Uses a separate live-region text while retrying instead of changing the button label, because the button's accessibilityLabel overrides child text.
 import { Text, View } from "react-native";
 
 import { Button } from "../../primitives/button/Button.tsx";
@@ -7,7 +7,7 @@ import { Button } from "../../primitives/button/Button.tsx";
 export interface RetryRowProps {
   readonly onRetry: () => void;
   readonly isRetrying?: boolean | undefined;
-  /** 具名读屏名（同屏多处重试时区分）；省略即读按钮文案。 */
+  /** Specific accessibility label (to disambiguate multiple retries on one screen); defaults to the button label if omitted. */
   readonly accessibilityLabel?: string | undefined;
   readonly testID?: string | undefined;
 }

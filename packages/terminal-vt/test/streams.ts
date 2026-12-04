@@ -1,5 +1,5 @@
-// 测试用的确定性 VT 流。刷屏流与终端 Host 的 differ-perf.test.ts 同一生成器（同种子、同写法），
-// 便于性能门槛与 Host 基线对照。
+// Deterministic VT streams for tests. The flood stream matches the generator (same seed and structure) in the terminal host's differ-perf.test.ts
+// for direct comparison between performance thresholds and host baselines.
 const WORDS = [
   "const",
   "value",
@@ -18,7 +18,7 @@ const WORDS = [
   "warning",
 ];
 
-/** 确定性伪随机（mulberry32）。 */
+/** Deterministic PRNG (mulberry32). */
 export function random(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
@@ -63,8 +63,9 @@ function redraw(next: () => number, rows: number): string {
 }
 
 /**
- * differ-perf 的刷屏流：滚动区是上面 rows-1 行、底部一行状态行；每批若干行输出、状态行改写、
- * 隔几批进度行回车改写与光标显隐，每 40 批整屏重画。240×70、160 批时第一批加 160 批共 161 段。
+ * Flood stream from differ-perf: top rows-1 scroll region with a single status bar at the bottom; each batch emits output lines,
+ * updates the status bar, periodically rewrites a progress line with CR and toggles cursor visibility, and redraws the full screen every 40 batches.
+ * At 240x70 with 160 batches, the initial batch plus 160 batches yields 161 chunks.
  */
 export function floodStream(cols: number, rows: number, batches = 160): string[] {
   void cols;
@@ -84,7 +85,7 @@ export function floodStream(cols: number, rows: number, batches = 160): string[]
   return out;
 }
 
-/** 一段覆盖常见编辑操作的流：宽字符、组合字素、emoji、制表、光标移动、行内擦除、插删字符、长行软换行。 */
+/** Stream covering common editing operations: wide chars, combining graphemes, emoji, tabs, cursor movement, inline erase, insert/delete chars, and soft-wrapped long lines. */
 export function featureStream(): string {
   let s = "plain ascii line\r\n";
   s += "宽字符：终端与输入法 ok\r\n";

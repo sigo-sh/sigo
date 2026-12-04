@@ -31,13 +31,13 @@ export function isSessionPurpose(purpose: ProofPurpose): purpose is SessionPurpo
   return purpose !== "grant" && purpose !== "connect" && purpose !== "ticket";
 }
 
-/** 环境当前所链接的服务与账号（`sigo login` 写下）；没挂账号或已解除时为 undefined。 */
+/** Service and Account currently linked by this Environment (written by `sigo login`); undefined when unlinked or unlinked later. */
 export interface LinkedAccount {
   service: string;
   accountId: string;
 }
 
-/** 「新设备已连接」：设备经账号代签的 grant 首次被信任。 */
+/** "New device connected": a device became trusted for the first time via an Account-issued grant. */
 export interface NewDevice {
   id: string;
   label: DeviceLabel | undefined;
@@ -45,41 +45,41 @@ export interface NewDevice {
 
 export interface AccessOptions {
   environmentId: string;
-  /** 环境公钥（raw P-256 base64url，与中继登记、设备 pin 的同一把），用来算核对码。 */
+  /** Environment public key (raw P-256 base64url, the same key registered with the Relay and pinned by devices), used to derive verification codes. */
   environmentKey: string;
-  /** 每次兑换时读取，账号解除后立即不再接受 grant。 */
+  /** Read on every redemption so grants are rejected immediately once the Account is unlinked. */
   linkedAccount: () => LinkedAccount | undefined;
-  /** 新设备首次经账号接入后调用（事务已提交），环境本机据此提示。 */
+  /** Called after a new device joins via Account for the first time (transaction committed), so the Environment notifies locally. */
   onNewDevice?: (device: NewDevice) => void;
-  /** 扫码的设备兑换了 AddDeviceTicket 后调用（事务已提交），桌面据此显示「已连接」。 */
+  /** Called after a scanning device redeems an AddDeviceTicket (transaction committed), so desktop shows "Connected". */
   onTicketRedeemed?: () => void;
-  /** 「新设备需批准」时新设备发来请求后调用（事务已提交），环境本机据此提示核对码。 */
+  /** Called after a new device submits an approval request under "New devices require approval" (transaction committed), so the Environment displays the verification code locally. */
   onApprovalRequest?: (request: PendingApproval) => void;
-  /** 设备被撤销后调用（事务已提交，推送登记已级联删除），推送据此同步网关登记。 */
+  /** Called after a device is revoked (transaction committed and push registrations cascade-deleted), so push syncs the gateway registration. */
   onDeviceRevoked?: (deviceId: string) => void;
 }
 
-/** 兑换 grant 后：直接受信拿到会话，或进入批准（token 在批准前不可用）。 */
+/** Outcome of redeeming a grant: either trusted immediately with a session, or pending approval (token is unusable until approved). */
 export type GrantOutcome =
   | { session: string }
   | { pending: { session: string; expiresAt: number } };
 
-/** 本机按标识前缀找批准请求的结果。 */
+/** Result of looking up an approval request locally by ID prefix. */
 export type LocalApprovalMatch = { request: PendingApproval } | "not_found" | "ambiguous";
 
-/** 本机（持有状态目录的所有者）按设备标识前缀找设备的结果。 */
+/** Result of looking up a device locally (as the owner holding the state directory) by device ID prefix. */
 export type LocalDeviceMatch = { device: StoredDevice } | "not_found" | "ambiguous";
 
 export class Access {
   readonly #store: AccessStore;
   readonly #challenges = new Challenges(isSessionPurpose);
   readonly #activeConnections = new Map<AbortController, { session: string; deviceId: string }>();
-  /** 有连接在盯时监听库文件：别的进程撤销、退出登录也当场中止（`#recheck`）。 */
+  /** Watch the database file while connections are open so revocations or sign-outs from another process abort immediately (`#recheck`). */
   #unwatchStore: (() => void) | undefined;
   readonly #options: AccessOptions | undefined;
   readonly #serviceKeys = new ServiceKeys();
 
-  /** `cascades`：撤销设备时同事务删除的其他按设备登记的行（推送登记），见 `RevocationCascade`。 */
+  /** `cascades`: additional per-device rows (such as push registrations) deleted in the same transaction on device revocation; see `RevocationCascade`. */
   constructor(
     directory: string,
     options?: AccessOptions,
@@ -89,7 +89,7 @@ export class Access {
     this.#options = options;
   }
 
-  /** 签发挑战。`grant` 用途必须带设备承诺（`challengeRequestSchema` 已在入口校验）。 */
+  /** Issue a challenge. The `grant` purpose requires a device commitment (validated at the boundary by `challengeRequestSchema`). */
   issueChallenge(purpose: ProofPurpose, session?: string, commitment?: string): string | undefined {
     if ((purpose === "grant") !== (commitment !== undefined)) return undefined;
     if (isSessionPurpose(purpose) && (!session || !this.hasSession(session))) return undefined;
@@ -97,10 +97,14 @@ export class Access {
   }
 
   /**
-   * 兑换中继代签的 BootstrapGrant：先消费 grant 用途的挑战，再用所链接服务的 JWKS 验签，
-   * 校验 typ、iss、sub、aud、cnf 与有效期，最后在一个事务里登记 jti，并按 AccessPolicy 信任设备建 AccessSession，
-   * 或建 PendingApproval（核对码由环境公钥、设备公钥、这次 grant 挑战与设备揭示的承诺随机数派生）。
-   * 设备钥或随机数对不上取挑战时交的承诺即拒绝：看到挑战后换值碰码的中间人走不到这里之后。
+   * Redeem a Relay-signed BootstrapGrant: consume a `grant`-purpose challenge, verify the signature
+   * against the linked Service's JWKS, validate typ, iss, sub, aud, cnf, and expiry, then in one
+   * transaction record the jti and either trust the device and create an AccessSession or create a
+   * PendingApproval according to AccessPolicy (deriving the verification code from the Environment
+   * public key, device public key, this grant challenge, and the commitment nonce revealed by the
+   * device). Rejects if the device key or nonce does not match the commitment submitted when
+   * requesting the challenge, stopping a MITM from swapping values after seeing the challenge to
+   * match codes.
    */
   async redeemGrant(
     redemption: GrantRedemption,
@@ -148,14 +152,16 @@ export class Access {
     return { session: result.session };
   }
 
-  /** 环境本机签发 AddDeviceTicket（「添加手机」二维码）。 */
+  /** Issue an AddDeviceTicket locally on the Environment ("Add phone" QR code). */
   issueTicket(): { ticket: string; expiresAt: number } {
     return this.#store.tickets.issue();
   }
 
   /**
-   * 兑换 AddDeviceTicket：先消费 `ticket` 用途的挑战，再在一个事务里消费 ticket、建受信设备与 AccessSession。
-   * 扫码时所有者就在电脑前，所以等同已批准，不看 AccessPolicy、不走核对码。
+   * Redeem an AddDeviceTicket: consume a `ticket`-purpose challenge, then in one transaction consume
+   * the ticket and create the TrustedDevice and AccessSession. Because the owner is in front of the
+   * Computer when scanning, redemption counts as already approved without checking AccessPolicy or
+   * a verification code.
    */
   redeemTicket(redemption: TicketRedemption): { session: string } | TicketRejection {
     const deviceId = this.#verify("ticket", redemption);
@@ -175,7 +181,7 @@ export class Access {
     this.#store.tickets.cancel(ticket);
   }
 
-  /** 等待批准的设备凭 `/api/grant` 下发的 token 查询状态。 */
+  /** A device awaiting approval polls status using the token issued by `/api/grant`. */
   approvalStatus(session: string): ApprovalStatus {
     return this.#store.approvalStatus(session);
   }
@@ -184,19 +190,19 @@ export class Access {
     return this.#store.policy();
   }
 
-  /** 受信设备修改 AccessPolicy；没有有效会话或证明时拒绝（云端代签的凭据拿不到会话）。 */
+  /** A TrustedDevice updates AccessPolicy; rejects without a valid session or proof (cloud-issued credentials cannot obtain a session). */
   changePolicy(session: string, proof: DeviceProof, policy: AccessPolicy): boolean {
     if (!this.#authorizeSession("policy", session, proof)) return false;
     this.#store.setPolicy(policy);
     return true;
   }
 
-  /** 本机（`sigo devices approval`）修改 AccessPolicy。 */
+  /** Update AccessPolicy locally (`sigo devices approval`). */
   setLocalPolicy(policy: AccessPolicy): void {
     this.#store.setPolicy(policy);
   }
 
-  /** 受信设备核对码一致后批准，或拒绝。 */
+  /** A TrustedDevice approves after confirming matching verification codes, or denies. */
   decideApproval(
     session: string,
     proof: DeviceProof,
@@ -209,23 +215,23 @@ export class Access {
     return decided ? "decided" : "unknown_request";
   }
 
-  /** 尚未过期的批准请求。 */
+  /** Unexpired pending approval requests. */
   pendingApprovals(): PendingApproval[] {
     return this.#store.pendingApprovals();
   }
 
-  /** 本机按标识前缀找尚未过期的批准请求，前缀至少 MIN_DEVICE_PREFIX 位。 */
+  /** Look up an unexpired approval request locally by ID prefix (at least MIN_DEVICE_PREFIX characters). */
   findLocalApproval(prefix: string): LocalApprovalMatch {
     const found = matchDevicePrefix(this.#store.pendingApprovals(), prefix, (r) => r.deviceId);
     return typeof found === "string" ? found : { request: found.match };
   }
 
-  /** 本机批准：与受信设备批准同一事务语义。 */
+  /** Approve locally with the same transaction semantics as a TrustedDevice approval. */
   approveLocal(deviceId: string): boolean {
     return this.#store.approve(deviceId);
   }
 
-  /** 本机拒绝：请求标为已拒绝，设备记入撤销表。 */
+  /** Deny locally: marks the request denied and records the device in the revocation table. */
   denyLocal(deviceId: string): boolean {
     return this.#store.deny(deviceId);
   }
@@ -240,14 +246,15 @@ export class Access {
   }
 
   /**
-   * 这条访问会话能否接管终端：受信设备的有效会话即可。新建终端和接管共用这一个判定（ADR-0008），
-   * 以后收紧接管时新建一起收紧。
+   * Whether this access session may take control of Terminals: requires a valid session from a
+   * TrustedDevice. Terminal creation and Take control share this single check (ADR-0008), so
+   * tightening Take control later will tighten creation alongside it.
    */
   mayControlTerminals(session: string): boolean {
     return this.hasSession(session);
   }
 
-  /** AccessSession 所属受信设备的显示名（未命名为 null）；会话无效时为 undefined。 */
+  /** Display name of the TrustedDevice owning the AccessSession (null if unnamed); undefined if the session is invalid. */
   sessionDeviceName(session: string): string | null | undefined {
     const deviceId = this.#store.sessionDevice(session);
     if (!deviceId) return undefined;
@@ -285,7 +292,7 @@ export class Access {
     };
   }
 
-  /** 受信设备对「新设备已连接」选「是我」。 */
+  /** A TrustedDevice selects "This was me" for "New device connected". */
   confirmDevice(
     session: string,
     proof: DeviceProof,
@@ -307,7 +314,7 @@ export class Access {
     return "revoked";
   }
 
-  /** 能访问这台电脑的设备。online 只反映本进程里打开着的连接（CLI 进程里恒为 false）。 */
+  /** Devices allowed to access this Computer. `online` reflects only open connections in this process (always false in CLI processes). */
   listDevices(): TrustedDevice[] {
     const online = new Set([...this.#activeConnections.values()].map(({ deviceId }) => deviceId));
     return this.#store
@@ -315,43 +322,45 @@ export class Access {
       .map((device) => Object.assign(device, { online: online.has(device.id) }));
   }
 
-  /** 本机（`sigo devices`）按标识前缀找设备，前缀至少 MIN_DEVICE_PREFIX 位。 */
+  /** Look up a device locally (`sigo devices`) by ID prefix (at least MIN_DEVICE_PREFIX characters). */
   findLocalDevice(prefix: string): LocalDeviceMatch {
     const found = matchDevicePrefix(this.#store.devices(), prefix, (device) => device.id);
     return typeof found === "string" ? found : { device: found.match };
   }
 
-  /** 本机「是我」。 */
+  /** Confirm locally ("This was me"). */
   confirmLocalDevice(deviceId: string): boolean {
     return this.#store.confirmDevice(deviceId);
   }
 
   /**
-   * 本机撤销：同事务删会话、设备与推送登记。另一个进程（守护进程）里打开着的流在下一次会话检查时断开。
+   * Revoke locally: deletes sessions, the device, and push registrations in one transaction. Open
+   * streams in another process (daemon) disconnect on the next session check.
    */
   revokeLocalDevice(deviceId: string): boolean {
     return this.#revoke(deviceId);
   }
 
-  /** 本机撤销或拒绝过的设备（账号代签不能让它们再接入）。 */
+  /** Devices revoked or denied locally (Account-issued grants cannot re-connect them). */
   revokedDevices(): { id: string; revokedAt: number }[] {
     return this.#store.revokedDevices();
   }
 
-  /** 本机按标识前缀找撤销过的设备，前缀至少 MIN_DEVICE_PREFIX 位。 */
+  /** Look up a revoked device locally by ID prefix (at least MIN_DEVICE_PREFIX characters). */
   findRevokedDevice(prefix: string): { id: string } | "not_found" | "ambiguous" {
     const found = matchDevicePrefix(this.#store.revokedDevices(), prefix, (device) => device.id);
     return typeof found === "string" ? found : { id: found.match.id };
   }
 
-  /** 本机解除撤销：设备之后可以再经账号接入，仍受 AccessPolicy 约束。 */
+  /** Un-revoke locally: the device can join again via Account later, still subject to AccessPolicy. */
   restoreLocalDevice(deviceId: string): boolean {
     return this.#store.restoreDevice(deviceId);
   }
 
   /**
-   * 盯住一条会话上的连接：撤销设备、退出登录时立即中止，会话到期的那一刻也中止（定时，不靠调用方轮询）。
-   * 会话此刻已无效时当场中止。
+   * Watch a connection bound to a session: aborts immediately on device revocation or sign-out, and
+   * on a timer at the exact moment the session expires without polling by the caller. Aborts
+   * immediately if the session is already invalid.
    */
   watchAccessSession(session: string, connection: AbortController): () => void {
     const deviceId = this.#store.sessionDevice(session);
@@ -372,7 +381,7 @@ export class Access {
     };
   }
 
-  /** 库被改过（可能是别的进程）：会话已不在的连接当场中止。 */
+  /** Store changed (possibly by another process): abort any connection whose session is gone. */
   #recheck() {
     for (const [connection, active] of this.#activeConnections)
       if (this.#store.sessionDevice(active.session) !== active.deviceId) connection.abort();

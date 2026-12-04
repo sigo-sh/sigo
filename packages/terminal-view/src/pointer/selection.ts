@@ -1,5 +1,5 @@
-// 选区模型（SIGO-152）。没有复用 ghostty-web 的 SelectionManager，理由见 controller.ts 顶部。
-// 这里只存两端的绝对位置；渲染器通过 `renderTarget` 读视口坐标，形状与 SelectionManager 被渲染器调用的四个方法一致。
+// Selection model (SIGO-152). Did not reuse ghostty-web's SelectionManager; see top of controller.ts for rationale.
+// Stores only absolute endpoint positions; the renderer reads viewport coordinates via `renderTarget`, matching the four methods called by SelectionManager.
 
 import type { TerminalModel } from "../model.ts";
 import { cellText, comparePoints, lineAt, readText } from "./cells.ts";
@@ -7,13 +7,13 @@ import type { CellPoint } from "./cells.ts";
 
 export interface SelectionViewport {
   terminal(): TerminalModel;
-  /** 视口离底部回看的行数。 */
+  /** Number of rows scrolled back from the bottom of the viewport. */
   offset(): number;
   rows(): number;
   cols(): number;
 }
 
-/** 渲染器读取选区用的视口坐标（闭区间）；`rectangle` 时两端是左上与右下两角（SIGO-192）。 */
+/** Viewport coordinates used by the renderer to read selection (closed interval); for `rectangle`, endpoints are top-left and bottom-right corners (SIGO-192). */
 export interface ViewportSelection {
   startCol: number;
   startRow: number;
@@ -22,7 +22,7 @@ export interface ViewportSelection {
   rectangle: boolean;
 }
 
-/** CanvasRenderer 实际调用的选区接口。 */
+/** Selection interface actually called by CanvasRenderer. */
 export interface SelectionRenderTarget {
   hasSelection(): boolean;
   getSelectionCoords(): ViewportSelection | null;
@@ -37,7 +37,7 @@ export class Selection {
   readonly #dirtyRows = new Set<number>();
   #anchor: CellPoint | null = null;
   #head: CellPoint | null = null;
-  /** 矩形选区（SIGO-192）。 */
+  /** Rectangular selection (SIGO-192). */
   #rectangle = false;
 
   readonly renderTarget: SelectionRenderTarget = {
@@ -68,7 +68,7 @@ export class Selection {
     return lines.join("\n");
   }
 
-  /** 视口行列转绝对位置。 */
+  /** Convert viewport row and column to absolute position. */
   toAbsolute(viewportRow: number, col: number): CellPoint {
     const scrollback = this.#viewport.terminal().getScrollbackLength();
     return { row: scrollback + viewportRow - this.#viewport.offset(), col };
@@ -94,7 +94,7 @@ export class Selection {
     const isWord = (col: number): boolean => {
       const cell = cells[col];
       if (!cell) return false;
-      // 宽字符的占位格算作前一个字的一部分。
+      // Trailing placeholder cell of a wide character counts as part of the preceding character.
       if (cell.width === 0) return col > 0 && isWord(col - 1);
       return WORD.test(cellText(terminal, at.row, col, cell));
     };
@@ -139,7 +139,7 @@ export class Selection {
     let endCol = range.end.col;
     if (endRow < 0 || startRow > last) return null;
     const rectangle = this.#rectangle;
-    // 矩形选区越出视口时只裁行，列不变。
+    // For rectangular selection overflowing the viewport, clamp only rows and leave columns unchanged.
     if (startRow < 0) {
       startRow = 0;
       if (!rectangle) startCol = 0;

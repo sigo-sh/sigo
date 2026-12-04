@@ -1,7 +1,7 @@
 /**
- * 从 `@sigo/brand` 的定稿几何导出全部品牌资产（`pnpm brand:generate`）：
- * 先写 SVG，再由 sharp 栅格化出 PNG，macOS `.icns` 由 PNG 直接拼装。输出确定，可重跑。
- * 参数与用途见 docs/design/decisions/0042-brand-mark-halftone-s.md。
+ * Export all brand assets from the finalized `@sigo/brand` geometry (`pnpm brand:generate`):
+ * write SVG first, rasterize PNGs via sharp, and assemble macOS `.icns` directly from PNGs. Output is deterministic and re-runnable.
+ * See docs/design/decisions/0042-brand-mark-halftone-s.md for parameters and usage.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -12,15 +12,15 @@ import sharp from "sharp";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
-/** 小尺寸版的分界：边长不超过它就用小尺寸版。 */
+/** Size threshold for the small variant: use the small variant when side length is at most this value. */
 const SMALL_MAX = 32;
 const BLACK = "#000000";
-/** 标在图标底板里占的比例，和画板「应用图标」一致（128 的块里标 96）。 */
+/** Proportion of the mark within the icon backing plate, matching the App Icon board (96 mark in 128 tile). */
 const MARK_IN_ICON = 0.75;
-/** 圆角块的圆角与边长之比，和画板图标一致。 */
+/** Corner radius to side length ratio of the rounded plate, matching the board icon. */
 const ICON_CORNER = 0.225;
 
-/** 桌面应用图标（macOS）：1024 画布里 824 的圆角底板（Apple 图标模板），标占底板 75%。 */
+/** Desktop app icon (macOS): 824 rounded plate on a 1024 canvas (Apple icon template), mark occupies 75% of the plate. */
 function macIcon(size: number): MarkSvgOptions {
   const plate = (size * 824) / 1024;
   const frame = {
@@ -38,7 +38,7 @@ function macIcon(size: number): MarkSvgOptions {
     : { ...frame, variant: "main", paint: { kind: "nebula" } };
 }
 
-/** 方形满版图标（iOS 主屏、apple-touch-icon）：系统自己切圆角，黑底，标占 75%。 */
+/** Full-bleed square icon (iOS home screen, apple-touch-icon): OS clips corners, black background, mark occupies 75%. */
 function squareIcon(size: number): MarkSvgOptions {
   return {
     size,
@@ -49,7 +49,7 @@ function squareIcon(size: number): MarkSvgOptions {
   };
 }
 
-/** 浏览器标签页 PNG 退路：黑色圆角块加白色小尺寸版，深浅标签栏都看得清。 */
+/** Browser tab PNG fallback: black rounded tile with white small variant, legible on both light and dark tab bars. */
 function faviconPng(size: number): MarkSvgOptions {
   return {
     size,
@@ -60,7 +60,7 @@ function faviconPng(size: number): MarkSvgOptions {
   };
 }
 
-/** favicon SVG：小尺寸版单色，浅色标签栏黑、深色标签栏白。 */
+/** Favicon SVG: monochrome small variant, black on light tab bars and white on dark tab bars. */
 const FAVICON_SVG: MarkSvgOptions = {
   size: 24,
   variant: "small",
@@ -69,21 +69,21 @@ const FAVICON_SVG: MarkSvgOptions = {
 };
 
 /**
- * Android 自适应图标前景：108dp 画布，系统遮罩只保证中间 66dp 的圆可见。
- * 标的外圆直径 = box × 21 / 24，取 box = 0.625 × 画布，外圆落在安全圆内。
+ * Android adaptive icon foreground: 108dp canvas; system mask only guarantees the center 66dp circle is visible.
+ * Mark outer circle diameter = box * 21 / 24, so box = 0.625 * canvas keeps the outer circle inside the safe zone.
  */
 function androidForeground(size: number): MarkSvgOptions {
   return { size, variant: "main", paint: { kind: "nebula" }, box: size * 0.625 };
 }
 
 /**
- * `png` 有值时栅格化成 PNG（边长取 `svg.size`），否则写 SVG。
- * `opaque` 去掉 alpha 通道：满版黑底的 iOS 主屏图标和 apple-touch-icon，App Store 不收带 alpha 的图标。
+ * When `png` is set, rasterize to PNG (side length `svg.size`); otherwise write SVG.
+ * `opaque` strips the alpha channel: for full-bleed black iOS home screen icons and apple-touch-icon, since App Store rejects icons with alpha.
  */
 type Output = { path: string; svg: MarkSvgOptions; png?: "alpha" | "opaque" };
 
 const OUTPUTS: Output[] = [
-  // 母版：其他场景（文档、官网、画板）引用。
+  // Master SVGs: referenced in other contexts (docs, website, design boards).
   {
     path: "packages/brand/assets/mark.svg",
     svg: { size: 24, variant: "main", paint: { kind: "mono", color: "currentColor" } },
@@ -102,12 +102,12 @@ const OUTPUTS: Output[] = [
   { path: "apps/web/public/favicon-32.png", svg: faviconPng(32), png: "alpha" },
   { path: "apps/web/public/favicon-16.png", svg: faviconPng(16), png: "alpha" },
   { path: "apps/web/public/apple-touch-icon.png", svg: squareIcon(180), png: "opaque" },
-  // 手机（Expo app.json 引用）
+  // Mobile (referenced by Expo app.json)
   { path: "apps/mobile/assets/icon.png", svg: squareIcon(1024), png: "opaque" },
   { path: "apps/mobile/assets/adaptive-icon.png", svg: androidForeground(1024), png: "alpha" },
 ];
 
-/** macOS `.icns` 条目：OSType 与像素边长。 */
+/** macOS `.icns` entries: OSType and pixel side length. */
 const ICNS_ENTRIES: [string, number][] = [
   ["icp4", 16],
   ["icp5", 32],
@@ -128,7 +128,7 @@ async function rasterize(options: MarkSvgOptions, opaque = false): Promise<Buffe
     .toBuffer();
 }
 
-/** `.icns` 的 8 字节块头：4 字节 OSType + 4 字节含头总长（大端）。 */
+/** 8-byte `.icns` chunk header: 4-byte OSType + 4-byte total length including header (big-endian). */
 function icnsHeader(type: string, bodyLength: number): Buffer {
   const header = Buffer.alloc(8);
   header.write(type, 0, "ascii");
@@ -136,7 +136,7 @@ function icnsHeader(type: string, bodyLength: number): Buffer {
   return header;
 }
 
-/** 把 PNG 条目拼成 `.icns`：`icns` 头 + 每条 4 字节类型 + 4 字节长度 + PNG 数据。 */
+/** Assemble PNG entries into `.icns`: `icns` header + each entry's 4-byte type + 4-byte length + PNG data. */
 async function icns(): Promise<Buffer> {
   const chunks: Buffer[] = [];
   for (const [type, size] of ICNS_ENTRIES) {

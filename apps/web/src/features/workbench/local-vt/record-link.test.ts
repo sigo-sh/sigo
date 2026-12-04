@@ -5,8 +5,8 @@ import { expect, test } from "vitest";
 
 import { openPortLink, openRelayLink } from "./record-link.ts";
 
-// 数据通道 worker 的端口传输（SIGO-289）：桌面托管 Companion 时记录经 MessagePort 直达 worker。
-// 另一头（Companion）用真实 MessageChannel 的对端观察：worker 处理完下行字节回确认，关端口两头都知道。
+// Port transport for the data channel worker (SIGO-289): when Desktop hosts Companion, records arrive straight at the worker over MessagePort.
+// The other side (Companion) is observed via a real MessageChannel peer: worker acks after processing downstream bytes, and closing the port notifies both ends.
 
 function nextMessage(port: MessagePort) {
   return new Promise<unknown>((resolve) =>
@@ -14,13 +14,13 @@ function nextMessage(port: MessagePort) {
   );
 }
 
-/** Companion 一侧发一条消息（MessagePort.postMessage 没有 targetOrigin）。 */
+/** Send a message from the Companion side (MessagePort.postMessage has no targetOrigin). */
 function deliver(port: MessagePort, data: unknown) {
   port.postMessage(data);
 }
 
 function setup() {
-  // jsdom 没有 MessageChannel：用 Node 的（同样是 EventTarget 接口，关掉一头另一头收到 close）。
+  // jsdom lacks MessageChannel: use Node's (same EventTarget interface; closing one end delivers close to the other).
   const channel = new NodeMessageChannel();
   const companion = channel.port1 as unknown as MessagePort;
   const worker = channel.port2 as unknown as MessagePort;
@@ -86,7 +86,7 @@ test("不是字节的下行消息：按协议错误关闭", async () => {
   expect(received).toEqual([]);
 });
 
-// ---- 经中继的远程电脑（SIGO-293）----
+// ---- Remote environment via Relay (SIGO-293) ----
 
 const relayOffer = {
   service: "https://service.test/",

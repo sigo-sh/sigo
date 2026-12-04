@@ -4,10 +4,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { EnvironmentClient } from "../environment/environment-api.ts";
 import { requireLocalClient, useLocalClient } from "../environment/use-local-environment.ts";
 
-// 本机主人管理这台电脑的设备（ADR-0014）：桌面窗口与本机浏览器都经 Companion 的 `/api/access/*`，
-// 不带设备证明（传输层已认证本机主人）。数据与 `sigo devices` 同一份 Access。
+// Local owner managing devices on this computer (ADR-0014): both Desktop and local browser go through
+// Companion `/api/access/*` without device proof (transport already authenticates the Local owner).
+// Reads and writes the same Access state as `sigo devices`.
 
-/** 设备列表多久重读一次：在线状态、最近活跃、新设备和批准请求只能轮询得到。 */
+/** How often to poll the device list: online state, last active time, new devices, and approval requests can only be learned via polling. */
 const DEVICES_REFRESH_MS = 5_000;
 const devicesKey = ["owner-devices"] as const;
 
@@ -19,7 +20,7 @@ async function readOwnerDevices(client: EnvironmentClient | undefined, signal: A
   );
 }
 
-/** 这台电脑的设备、批准请求、撤销过的设备与「新设备需批准」开关；没有本机环境连接时不读。 */
+/** Devices, approval requests, revoked devices, and "New-device approval" toggle for this computer; disabled without a local environment connection. */
 export function useOwnerDevices() {
   const client = useLocalClient();
   return useQuery({
@@ -31,14 +32,14 @@ export function useOwnerDevices() {
   });
 }
 
-/** 本机主人对设备的操作；`policy` 是「新设备需批准」开关。 */
+/** Local owner device actions; `policy` is the "New-device approval" toggle. */
 export type OwnerDeviceAction =
   | { action: "confirm" | "revoke" | "restore" | "approve" | "deny"; deviceId: string }
   | { action: "policy"; policy: AccessPolicy };
 
 async function runOwnerAction(client: EnvironmentClient | undefined, request: OwnerDeviceAction) {
   const api = requireLocalClient(client).api;
-  // 设备或请求已不存在（例如请求刚过期）回 404：ky 抛错，页面提示看过最新列表后再操作。
+  // Device or request no longer exists (e.g., request just expired) returns 404: ky throws and the page prompts to check the updated list.
   if (request.action === "policy")
     await api.post(OWNER_ACCESS_PATHS.policy, { json: { policy: request.policy } });
   else
@@ -47,7 +48,7 @@ async function runOwnerAction(client: EnvironmentClient | undefined, request: Ow
     });
 }
 
-/** 「是我」、撤销、解除撤销、批准、拒绝与开关：只写环境本地。结果未知时不自动重试。 */
+/** "That's me", revoke, restore, approve, deny, and policy toggle: writes locally to the environment only; no automatic retry on unknown outcome. */
 export function useOwnerDeviceAction() {
   const client = useLocalClient();
   const queryClient = useQueryClient();
@@ -57,7 +58,7 @@ export function useOwnerDeviceAction() {
   });
 }
 
-/** 让设备列表立即重读（例如手机刚扫码兑换）。 */
+/** Immediately refreshes the device list (e.g., right after a phone redeems a QR code). */
 export function useRefreshOwnerDevices(): () => void {
   const queryClient = useQueryClient();
   return () => void queryClient.invalidateQueries({ queryKey: devicesKey });

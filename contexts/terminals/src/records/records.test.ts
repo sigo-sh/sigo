@@ -14,11 +14,11 @@ import {
   type UpstreamRecord,
 } from "../contract.ts";
 
-// 二进制记录契约（ADR-0028）：每条记录 = u32 LE 长度（其后字节数）+ u8 类型 + 字段（整数一律小端）。
-// 期望字节按 docs 里的格式手写（十六进制字面量），不用编码器反推。
+// Binary record contract (ADR-0028): each record = u32 LE length (byte count after it) + u8 type + fields (all integers little-endian).
+// Expected wire bytes are hand-written from the docs format (hex literals) rather than derived via the encoder.
 
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
-/** 去掉便于阅读的空格。 */
+/** Strip readability whitespace. */
 const wire = (value: string) => value.replace(/\s+/g, "");
 const bytes = (value: string) => new Uint8Array(Buffer.from(value.replace(/\s+/g, ""), "hex"));
 
@@ -105,11 +105,11 @@ describe("往返编解码", () => {
   });
 
   test("线上字节与格式定义一致", () => {
-    // 长度 0x19 = 类型 1 + mountId 4 + flags 1 + 三段 str16（2+5、2+6、2+2），逐字段手写。
+    // Length 0x19 = type 1 + mountId 4 + flags 1 + three str16 fields (2+5, 2+6, 2+2), hand-written field by field.
     expect(hex(encodeTerminalRecord({ kind: "mount", mountId: 1, visible: true, reference }))).toBe(
       wire("19000000 01 01000000 01 0500656e762d31 0600636f72652d31 02007437"),
     );
-    // SIGO-294：flags bit1 = 只要当前屏幕（手机）。
+    // SIGO-294: flags bit1 = screen-only (mobile).
     expect(
       hex(
         encodeTerminalRecord({
@@ -121,7 +121,7 @@ describe("往返编解码", () => {
         }),
       ),
     ).toBe(wire("19000000 01 01000000 02 0500656e762d31 0600636f72652d31 02007437"));
-    // SIGO-300：输入带客户端序号（epoch 之后）。
+    // SIGO-300: input carries client sequence number (after epoch).
     expect(
       hex(
         encodeTerminalRecord({
@@ -133,11 +133,11 @@ describe("往返编解码", () => {
         }),
       ),
     ).toBe(wire("0e000000 06 02000000 03000000 05000000 41"));
-    // 通道级的流量上限声明 0x09（没有 mountId）：每秒字节数，0 为不限。
+    // Channel-level rate limit declaration 0x09 (no mountId): bytes per second, 0 for unlimited.
     expect(hex(encodeTerminalRecord({ kind: "budget", bytesPerSecond: 2 * 1024 * 1024 }))).toBe(
       wire("05000000 09 00002000"),
     );
-    // 图片分片同样带序号（epoch 之后），逐片回执（review B6）。
+    // Image chunks also carry a sequence number (after epoch), receipted per chunk (review B6).
     expect(
       hex(
         encodeTerminalRecord({
@@ -155,7 +155,7 @@ describe("往返编解码", () => {
         }),
       ),
     ).toBe(wire("1d000000 07 02000000 07000000 03000000 06000000 01 01 02000000 00000000 8950"));
-    // 输入回执 0x49：结果 1 已写入（原因 0）、2 被拒（原因 1 代次过期 … 4 挂载已不在）。
+    // Input receipt 0x49: result 1 accepted (reason 0), 2 rejected (reason 1 stale_epoch .. 4 unmounted).
     expect(
       hex(encodeTerminalRecord({ kind: "input_receipt", mountId: 2, seq: 5, result: "accepted" })),
     ).toBe(wire("0b000000 49 02000000 05000000 01 00"));
@@ -176,7 +176,7 @@ describe("往返编解码", () => {
     expect(hex(encodeTerminalRecord({ kind: "end", reason: "access_revoked" }))).toBe(
       wire("02000000 48 02"),
     );
-    // SIGO-288：取消图片粘贴 0x08，结果码按追加顺序（已写入 1 … 路径无法粘贴 6）。
+    // SIGO-288: cancel image paste 0x08; result codes follow append order (done 1 .. path_invalid 6).
     expect(hex(encodeTerminalRecord({ kind: "paste_cancel", mountId: 2, pasteId: 7 }))).toBe(
       wire("09000000 08 02000000 07000000"),
     );
@@ -212,11 +212,11 @@ describe("非法输入一律失败，不跳过继续", () => {
     expect(failure(() => decodeTerminalRecords(bytes("09000000 45 01000000 5000"), "down"))).toBe(
       "truncated",
     );
-    // 长度声称 3 字节，但 size 记录要 9 字节字段：记录内截断。
+    // Length declares 3 bytes, but size record needs 9 bytes of fields: intra-record truncation.
     expect(failure(() => decodeTerminalRecords(bytes("03000000 45 0100"), "down"))).toBe(
       "truncated",
     );
-    // 第一条完整、第二条截断：整段失败，不交出第一条。
+    // First record complete, second truncated: fail the entire batch without yielding the first record.
     const wire = Buffer.concat([
       encodeTerminalRecord({ kind: "mounted", mountId: 1 }),
       bytes("09000000 45"),
@@ -262,7 +262,7 @@ describe("非法输入一律失败，不跳过继续", () => {
   test("未知类型：没登记的类型码，以及另一方向的类型", () => {
     expect(failure(() => decodeTerminalRecords(bytes("01000000 7f"), "up"))).toBe("unknown_type");
     expect(failure(() => decodeTerminalRecords(bytes("01000000 00"), "down"))).toBe("unknown_type");
-    // 下行的 mounted 出现在上行里。
+    // Downstream `mounted` appearing in upstream direction.
     const mounted = encodeTerminalRecord({ kind: "mounted", mountId: 1 });
     expect(failure(() => decodeTerminalRecords(mounted, "up"))).toBe("unknown_type");
     const input = encodeTerminalRecord({
@@ -298,9 +298,9 @@ describe("非法输入一律失败，不跳过继续", () => {
     ["拒绝原因越界", "down", "0b000000 49 01000000 01000000 02 06"],
     ["回执序号为 0", "down", "0b000000 49 01000000 00000000 01 00"],
     ["接管 takeId 为 0", "up", "0d000000 04 01000000 00000000 5000 1800"],
-    // control：takeId 为 0 却带接管结果。
+    // control: takeId is 0 yet carries a non-none take result.
     ["无 takeId 的接管结果", "down", "10000000 46 01000000 01000000 00000000 01 00 00"],
-    // control：owner 为 other 却没有 holder（下一字节是 viewers 计数 0，被当成 holder 种类 0）。
+    // control: owner is other without a holder (next byte is viewers count 0, read as holder kind 0).
     ["持有者种类越界", "down", "10000000 46 01000000 01000000 00000000 00 02 00"],
   ] as const)("越界：%s", (_name, direction, wire) => {
     expect(failure(() => decodeTerminalRecords(bytes(wire), direction))).toBe("out_of_range");
@@ -321,7 +321,7 @@ describe("非法输入一律失败，不跳过继续", () => {
       data: Uint8Array.of(1, 2, 3),
     } as const;
     expect(failure(() => encodeTerminalRecord(chunk))).toBe("out_of_range");
-    // 末片没有正好结束在总长上。
+    // Final chunk does not end exactly at declared total length.
     expect(
       failure(() => encodeTerminalRecord({ ...chunk, offset: 0, last: true, data: bytes("01") })),
     ).toBe("out_of_range");

@@ -1,8 +1,8 @@
 import type { ButtonVariant } from "@sigo/design-tokens";
-// 按钮 —— Sigo 版 Berth `Btn`：NativeWind className，变体 / 尺寸 / 全宽 / 禁用 / loading / 左右图标。
-// 词表来自 @sigo/design-tokens 的 ButtonVariant（去掉交易方向与预测结果档）；
-// 纯文字档（ghost / link）不描边、不吃横向内边距，触达面由 hitSlop 补。
-// `accent`（品牌强调色填充 + accent-foreground）是主 CTA 的默认变体（IOS* 画板的 `--tint` 填充）。
+// Button -- Sigo port of Berth `Btn`: NativeWind className, variant / size / full width / disabled / loading / leading & trailing icons.
+// Variant names come from @sigo/design-tokens ButtonVariant (excluding trading-direction and prediction-outcome variants);
+// text-only variants (ghost / link) have no border or horizontal padding and rely on hitSlop for touch target size.
+// `accent` (brand accent fill + accent-foreground) is the default primary CTA variant (matching `--tint` fill on IOS* boards).
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
@@ -21,25 +21,25 @@ type Size = ButtonSize;
 interface ButtonProps {
   children: ReactNode;
   onPress?: (() => void) | undefined;
-  /** 按下 / 松手（长按交互用）。 */
+  /** Press down / release callbacks (for long-press interactions). */
   onPressIn?: (() => void) | undefined;
   onPressOut?: (() => void) | undefined;
   variant?: Variant;
   size?: Size;
-  /** 文案左侧图标；颜色与尺寸随 variant / size，调用点不选色。loading 时让位给转圈。 */
+  /** Leading icon; color and size follow variant / size (never caller-chosen). Replaced by spinner when loading. */
   leftIcon?: IconName | undefined;
-  /** 文案右侧图标。 */
+  /** Trailing icon. */
   rightIcon?: IconName | undefined;
   full?: boolean;
   disabled?: boolean;
-  /** 异步动作在途：文案前加转圈、不响应点按、读屏报 busy；底色仍保持变体本色。 */
+  /** Async action in flight: shows spinner before label, ignores presses, reports busy to screen readers; keeps variant background color. */
   loading?: boolean | undefined;
-  /** 只收布局类（外边距 / 对齐 / flex），颜色 / 字号 / 圆角归变体。 */
+  /** Accepts layout classes only (margins / alignment / flex); colors, font sizes, and radii belong to the variant. */
   className?: string | undefined;
   style?: StyleProp<ViewStyle>;
   testID?: string | undefined;
   accessibilityLabel?: string | undefined;
-  /** 主文案下的一行小字；按钮高仍由档位钉死。 */
+  /** Secondary line below the main label; button height stays fixed by size. */
   sub?: string | null;
 }
 
@@ -53,7 +53,7 @@ const VARIANT_BG = {
   destructive: "bg-danger",
 } satisfies Record<Variant, string>;
 
-// 同一颗按钮里转圈、图标与文字同色：className 与 imperative token 并排写死在一张表里。
+// Keep spinner, icon, and text colors unified per button: className and imperative token live side by side in one table.
 const VARIANT_FOREGROUND = {
   accent: { text: "text-fg-on-accent", token: "fgOnAccent" },
   primary: { text: "text-fg-on-primary", token: "fgOnPrimary" },
@@ -131,7 +131,7 @@ export function Button({
   sub,
 }: ButtonProps) {
   const colors = useThemeColors();
-  // loading 压过 disabled 的视觉：在途按钮保持变体本色，只是按不动。
+  // `loading` overrides `disabled` visually: in-flight buttons keep their variant fill while remaining non-interactive.
   const dimmed = disabled && !loading;
   const inert = Boolean(disabled || loading);
   const textOnly = variant === "ghost" || variant === "link";

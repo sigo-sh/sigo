@@ -2,8 +2,8 @@ import { expect, test } from "vitest";
 
 import { RemoteMountPolicy } from "./remote-mounts.ts";
 
-// 远程电脑的挂载策略（ADR-0028「挂载策略」，SIGO-293）：当前 Space 的终端全挂，另按最近访问留 8 个。
-// 流量上限由 Companion 执行（数据通道的 budget 记录，见 apps/companion 的测试），策略里不再按流量断挂载。
+// Mount policy for remote environments (ADR-0028 "Mount policy", SIGO-293): keep all terminals in the current Space mounted, plus 8 most recently viewed.
+// Traffic limits are enforced by Companion (budget records on the data channel, see apps/companion tests); the policy no longer unmounts by traffic.
 
 function setup(options: { recent?: number } = {}) {
   const policy = new RemoteMountPolicy(options);
@@ -37,7 +37,7 @@ test("当前 Space 的终端全挂；不在当前 Space、也没看过的不挂"
 test("切到别的 Space 后，看过的终端按最近访问保留 8 个，更早看过的卸下", () => {
   const { policy, lease } = setup();
   const leases = Array.from({ length: 10 }, (_, index) => lease(`t${index}`));
-  // 依次看过 t0…t9。
+  // Viewed t0..t9 in order.
   for (const item of leases) item.viewed();
   policy.setSpace(new Set());
   expect(leases.map((item) => item.mounted)).toEqual([
@@ -52,7 +52,7 @@ test("切到别的 Space 后，看过的终端按最近访问保留 8 个，更�
     true,
     true,
   ]);
-  // 再看一次 t0：它变成最近的，t2 掉出 8 个。
+  // View t0 again: it becomes the most recent, evicting t2 from the 8 kept.
   leases[0]?.viewed();
   expect(leases[0]?.mounted).toBe(true);
   expect(leases[2]?.mounted).toBe(false);
@@ -92,7 +92,7 @@ test("切到未挂载的终端：先挂上它，第一屏全部收齐才兑现�
   const b = lease("b");
   expect(a.mounted || b.mounted).toBe(false);
   const waiting = policy.whenReady(["a", "b"], new AbortController().signal);
-  // 算看了它们：随即挂上。
+  // Counts as viewed: mounted immediately.
   expect(a.mounted && b.mounted).toBe(true);
   let settled: boolean | undefined;
   void waiting.then((ready) => {
@@ -103,7 +103,7 @@ test("切到未挂载的终端：先挂上它，第一屏全部收齐才兑现�
   expect(settled).toBeUndefined();
   policy.screenReady("b", true);
   expect(await waiting).toBe(true);
-  // 已就绪的直接兑现。
+  // Already ready resolves immediately.
   expect(await policy.whenReady(["a"], new AbortController().signal)).toBe(true);
 
   policy.screenReady("a", false);

@@ -1,9 +1,9 @@
-// 本地回看历史的主线程缓存（ADR-0028，SIGO-287）：历史不在屏幕 SAB 里，按页向解析 worker 要，
-// 回来前视图先画空行，到了再整屏重画（与原 Host 镜像同一种「先空后补」）。
+// Main-thread cache for local scrollback history (ADR-0028, SIGO-287): history is not in the screen SAB and is requested by page from the parse worker;
+// the view renders blank lines until arrival, then redraws the full screen (same "blank-then-fill" pattern as the original Host mirror).
 //
-// 行号：0 是最旧的一行，与引擎的 `history(start)`、搜索坐标同一套。新输出只在末尾追加历史，已缓存的行号不变；
-// 历史变短（清屏、重排）时整份作废。历史长到引擎上限后最旧的行会被裁掉、行号整体前移，这时无法从行数看出
-// 挪了多少，缓存标为过期：照常拿旧内容先画，访问到的页重新要（不闪空白，下一帧对齐）。
+// Line numbers: 0 is the oldest line, matching the engine's `history(start)` and search coordinates. New output only appends at the end so cached line numbers stay valid;
+// when history shrinks (screen clear, reflow), invalidate everything. Once history reaches the engine cap, oldest lines are trimmed and line numbers shift forward;
+// since the shift amount cannot be inferred from line count, mark cache stale: render old content as usual and re-fetch accessed pages (aligning next frame without blank flash).
 import {
   CELL_WORDS,
   decodeExtras,
@@ -12,19 +12,19 @@ import {
   type RowExtras,
 } from "@sigo/terminal-vt/layout";
 
-/** 一页多少行。 */
+/** Lines per page. */
 export const HISTORY_PAGE_LINES = 128;
-/** 缓存最多留这么多页（最近用过的优先）。 */
+/** Max pages kept in cache (LRU order). */
 const MAX_PAGES = 120;
 
-/** 一行历史：格子（cols × 4 个 u32）与解好的附加区。 */
+/** One history line: cells (cols x 4 u32 words) and decoded row extras. */
 export interface HistoryLine {
   readonly cols: number;
   readonly cells: Uint32Array;
   readonly extras: RowExtras;
 }
 
-/** 解析 worker 读回的一页（`LocalHistory` 的子集）。 */
+/** One page read back from parse worker (subset of `LocalHistory`). */
 export interface HistoryPage {
   readonly start: number;
   readonly rows: number;
@@ -37,30 +37,30 @@ export interface HistoryPage {
 
 interface CachedPage {
   readonly lines: readonly HistoryLine[];
-  /** 读回这页时的缓存代次；小于当前代次即过期（照常可读，访问时重新要）。 */
+  /** Cache generation when this page was read; stale if below current generation (still readable, re-fetched on access). */
   readonly generation: number;
 }
 
 export interface HistoryCacheOptions {
-  /** 向解析 worker 要 `[start, start + count)`。 */
+  /** Fetch `[start, start + count)` from the parse worker. */
   readonly fetch: (start: number, count: number) => Promise<HistoryPage>;
-  /** 有页到了（视图要整屏重画）。 */
+  /** A page arrived (view should redraw full screen). */
   readonly arrived: () => void;
-  /** 历史长到这个行数后可能开始裁最旧的行。 */
+  /** Line count at which oldest lines may start being trimmed. */
   readonly trimFrom: number;
 }
 
 export class HistoryCache {
   readonly #options: HistoryCacheOptions;
-  /** 页首行号 → 页；Map 顺序即最近使用顺序。 */
+  /** First line index -> page; Map order tracks LRU order. */
   readonly #pages = new Map<number, CachedPage>();
-  /** 已发出、还没回的页首行号。 */
+  /** First line indices of in-flight page requests. */
   readonly #requested = new Set<number>();
   #length = 0;
   #cols = 0;
-  /** 作废一次加一：之前发出的请求回来时直接丢弃。 */
+  /** Incremented on full invalidation: discard replies from earlier requests. */
   #epoch = 0;
-  /** 过期一次加一：已缓存的页访问时重新要。 */
+  /** Incremented on staleness: re-fetch cached pages on access. */
   #generation = 0;
 
   constructor(options: HistoryCacheOptions) {
@@ -72,8 +72,8 @@ export class HistoryCache {
   }
 
   /**
-   * 跟上 SAB 这一帧的历史行数与列数（每帧画面变了时调）。`changed` 为真表示这一帧有新输出：历史长到上限后
-   * 新输出会挪动行号，旧缓存标为过期。
+   * Track SAB history line count and column count for this frame (called when frame changes). `changed` true means new output arrived this frame:
+   * once history reaches the cap, new output shifts line numbers, so mark cached pages stale.
    */
   observe(length: number, cols: number, changed: boolean): void {
     if (cols !== this.#cols || length < this.#length) this.clear();
@@ -83,14 +83,14 @@ export class HistoryCache {
     this.#length = length;
   }
 
-  /** 整份作废（换了屏幕缓冲、重排、清屏）。 */
+  /** Full invalidation (screen buffer switched, reflow, screen clear). */
   clear(): void {
     this.#pages.clear();
     this.#requested.clear();
     this.#epoch += 1;
   }
 
-  /** 第 `index` 行（0 最旧）；没缓存时为 undefined，并按页发一次读取。过期的页照常返回并重新要。 */
+  /** Line at `index` (0 is oldest); undefined when uncached and triggers a page fetch. Stale pages return normally and re-fetch. */
   line(index: number): HistoryLine | undefined {
     if (index < 0 || index >= this.#length) return undefined;
     const first = index - (index % HISTORY_PAGE_LINES);
@@ -105,13 +105,13 @@ export class HistoryCache {
     return undefined;
   }
 
-  /** 第 `index` 行的文字（去行尾空白）；没缓存时为 undefined 并发起读取。 */
+  /** Text of line `index` (trimmed trailing whitespace); undefined when uncached and triggers a fetch. */
   text(index: number): string | undefined {
     const line = this.line(index);
     return line && rowText(line.cells, line.cols, line.extras);
   }
 
-  /** 只在已缓存的行里找唯一包含 `fragment` 的行，不发读取。 */
+  /** Find the unique line containing `fragment` among cached lines only, without fetching. */
   findCached(fragment: string): number | undefined {
     if (!fragment.trim()) return undefined;
     let found: number | undefined;
@@ -134,7 +134,7 @@ export class HistoryCache {
       (page) => {
         if (epoch !== this.#epoch) return;
         this.#requested.delete(first);
-        // 同步输出压着发布时，读到的行号对不上画面：丢掉，下次访问再要。
+        // When sync-output holds publishing, line numbers read do not match the visible screen: drop and re-fetch on next access.
         if (page.held || page.cols !== this.#cols) return;
         this.#store(first, page, generation);
         this.#options.arrived();

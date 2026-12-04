@@ -1,17 +1,17 @@
-// 屏幕 SAB info 数组的模式位解码（ADR-0028）：主线程屏幕模型与测试模型共用，按键与鼠标编码都从这里取终端此刻的模式。
-// React-free，只读 layout 的槽位格式。
+// Mode bit decoding for screen SAB info array (ADR-0028): shared by the main-thread screen model and test models; key and mouse encoders read terminal modes from here.
+// React-free, reads only the layout slot format.
 import type { KeyModes } from "./input.ts";
 import { INFO, KEY_FLAGS, modeBit, type TrackedMode } from "./layout.ts";
 import type { MouseModes } from "./mouse.ts";
 
 type Info = ArrayLike<number>;
 
-/** info 里某个 DEC 私有模式是否打开。 */
+/** Whether a given DEC private mode is enabled in info. */
 export function frameMode(info: Info, mode: TrackedMode): boolean {
   return ((info[INFO.modes] ?? 0) & modeBit(mode)) !== 0;
 }
 
-/** 按键编码要的终端模式。 */
+/** Terminal modes required for key encoding. */
 export function keyModesFromInfo(info: Info): KeyModes {
   return {
     cursorKeys: frameMode(info, 1),
@@ -25,8 +25,8 @@ export function keyModesFromInfo(info: Info): KeyModes {
 }
 
 /**
- * 鼠标上报的模式与格式。格式在 Ghostty 里是一个字段（最后开的那个算）；SAB 只有各模式的开关，
- * 同时开着时按 1016 > 1006 > 1015 > 1005 取（程序实际只会开一个）。
+ * Mouse reporting tracking mode and format. Ghostty tracks format as a single field (last enabled wins);
+ * the SAB only stores individual mode flags, so when multiple are set we prioritize 1016 > 1006 > 1015 > 1005 (apps normally enable only one).
  */
 export function mouseModesFromInfo(info: Info, cols: number, rows: number): MouseModes {
   const on = (mode: TrackedMode) => frameMode(info, mode);

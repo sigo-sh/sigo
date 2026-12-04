@@ -15,11 +15,12 @@ import { useShortcutHint } from "./shortcuts.ts";
 import { useNow } from "./use-now.ts";
 import { useWorkbench } from "./workbench-context.ts";
 
-// 窗格卡片（PaneCard）头部右侧的各项、提示条和底部条（PaneCard 画板，路线文档 G3）。
+// Pane card (PaneCard) header right-side items, banners, and bottom bars (PaneCard board, roadmap G3).
 
 /**
- * core 实际的 `列×行`：只读时是别人定的尺寸，操作中是按本窗格算出并被 core 接受的尺寸。
- * 窗格标题栏对齐 Herdr App 不显示它，只留给读屏；单个终端页仍然可见。
+ * Core's actual `cols x rows`: when Observing, this is the size set by the other party; when in
+ * control, this is the size computed for this pane and accepted by core. Hidden in the pane title
+ * bar to match Herdr App (kept for screen readers), still visible on the single-terminal page.
  */
 export function PaneGrid({ grid, hidden = false }: { grid: TerminalGrid; hidden?: boolean }) {
   return (
@@ -36,8 +37,9 @@ export function PaneGrid({ grid, hidden = false }: { grid: TerminalGrid; hidden?
 export type PaneConnection = "connecting" | "viewing" | "unavailable" | "closed" | "error";
 
 /**
- * 控制状态：别处刚输入过时在标题栏用次要色写「<设备名> 刚输入过」；连接断开时给「重新连接」。
- * 没有接管按钮、只读标签和「本机操作中」。
+ * Control state: shows "<Device> just typed" in secondary text when another party typed recently,
+ * and "Reconnect terminal" when disconnected. No take-control button, Observing badge, or local
+ * control badge.
  */
 export function PaneControl({
   connection,
@@ -45,7 +47,7 @@ export function PaneControl({
   onRetry,
 }: {
   connection: PaneConnection;
-  /** 别的设备刚输入过；10 秒后由终端清空。 */
+  /** Another device typed recently; cleared by the terminal after 10 seconds. */
   otherInput: { holder: ControlHolder | undefined } | undefined;
   onRetry: () => void;
 }) {
@@ -72,7 +74,7 @@ export function PaneControl({
   );
 }
 
-/** 等你回复条：窗格底部，「等你回复 · N 分钟 / 还有 N 个在等你 / ⌘J 下一个」。 */
+/** Attention bar at the bottom of a pane: "Waiting for reply · N min / N more need you / Cmd+J Next". */
 export function PaneAttentionBar({ since, others }: { since: number | null; others: number }) {
   const now = useNow();
   const desktop = useWorkbench().host;
@@ -96,15 +98,16 @@ export function PaneAttentionBar({ since, others }: { since: number | null; othe
 }
 
 /**
- * 别处输入提示（DeskStatePanes「iPhone 17 Pro 刚在这个终端输入」）：本窗格持有输入时被别的设备输入，
- * 挂在标题栏下方；本机再输入或停留 10 秒后收起。没有「接回来」按钮和键位。
+ * Other-input banner (DeskStatePanes "<Device> just typed in this terminal"): shown below the title
+ * bar when another device types while this pane held input; dismissed when this computer types again
+ * or after 10 seconds. No "Take back" button or shortcut hint.
  */
 export function TakeoverBanner({
   holder,
   undelivered,
 }: {
   holder: ControlHolder | undefined;
-  /** 被接管时没送达的那次输入；没有时不写这一句。 */
+  /** Keypress that was not delivered during takeover; omitted if none. */
   undelivered?: string | undefined;
 }) {
   const name = holderName(holder, useWorkbench().localEnvironmentId !== undefined);
@@ -132,7 +135,7 @@ export function TakeoverBanner({
   );
 }
 
-/** 窗格底部的一条异常说明（退出、失联）：左边一句话，右边按钮，`fill-segment` 底，和等你回复条同位。 */
+/** Bottom error/status bar for a pane (exited, unreachable): message on the left, actions on the right, `fill-segment` background, matching the attention bar slot. */
 function PaneStateBar({
   slot,
   role,
@@ -165,7 +168,7 @@ function PaneStateBar({
   );
 }
 
-/** 退出条（DeskStatePanes「进程已退出 · 代码 1 · 2 分钟前」）：「重新运行」起新进程，「关闭窗格」关掉。 */
+/** Exit bar (DeskStatePanes "Process exited · code 1 · 2 min ago"): "Rerun" starts a new process, "Close pane" closes the pane. */
 export function PaneExitBar({
   code,
   at,
@@ -180,7 +183,7 @@ export function PaneExitBar({
   rerunning: boolean;
   rerunError: boolean;
   onRerun: () => void;
-  /** 终端页没有窗格可关时不给「关闭窗格」。 */
+  /** Omit "Close pane" on single-terminal pages where there is no pane to close. */
   closeDisabled?: boolean;
   onClose?: (() => void) | undefined;
 }) {
@@ -220,7 +223,7 @@ export function PaneExitBar({
   );
 }
 
-/** 失联条（DeskStatePanes「vps-tokyo 失联 3 分钟 · 这是失联前的画面」）：画面留着并调暗，「重试」重读目标。 */
+/** Unreachable bar (DeskStatePanes "vps-tokyo unreachable for 3 min · this is the view from before it went offline"): dims the retained view; "Retry" re-reads the target. */
 export function PaneLostBar({
   computer,
   since,
@@ -236,9 +239,9 @@ export function PaneLostBar({
   since: number;
   retrying: boolean;
   onRetry: () => void;
-  /** 机器目标单点故障时覆写明确范围文案（区分机器目标掉线与身份变化）。 */
+  /** Overrides copy with scoped message for single machine target failures (distinguishing unreachable vs identity mismatch). */
   message?: string | undefined;
-  /** 身份变化等拒绝静默绑定的场景下隐藏重试按钮。 */
+  /** Hides Retry button when silent rebinding is rejected (e.g. identity mismatch). */
   allowRetry?: boolean | undefined;
   scope?: string | undefined;
   target?: string | undefined;

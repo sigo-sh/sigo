@@ -56,7 +56,7 @@ export function checkBoundary(root, file, specifier) {
     }
     return null;
   }
-  // Vite 资源后缀（`?url`、`?worker` 等）不属于导出路径。
+  // Vite asset suffixes (`?url`, `?worker`, etc.) are not part of export paths.
   const match = /^@sigo\/([^/?]+)(\/[^?]*)?(?:\?.*)?$/.exec(specifier);
   if (!match) return null;
   const [, name, entry] = match;
@@ -70,7 +70,7 @@ export function checkBoundary(root, file, specifier) {
   if (source.tier === "apps" && ["web", "mobile"].includes(source.name) && entry === "/server") {
     return "Client code may import the contract entry, not the server entry.";
   }
-  // 一台电脑一个环境服务（ADR-0014）：桌面主进程不持有环境状态，环境服务只在 utility process 里的 Companion。
+  // One Environment service per computer (ADR-0014): the desktop main process holds no Environment state; the Environment service runs only in the Companion inside the utility process.
   if (
     source.tier === "apps" &&
     source.name === "desktop" &&
@@ -85,7 +85,7 @@ export function checkBoundary(root, file, specifier) {
   return null;
 }
 
-/** 环境服务端入口：桌面里只有托管 Companion 的 utility process 入口能用。 */
+/** Environment server entrypoints: in desktop, only the utility process entrypoint hosting Companion may use them. */
 const environmentServices = new Set([
   "@sigo/companion/daemon",
   "@sigo/environment/server",
@@ -95,8 +95,8 @@ const environmentServices = new Set([
 ]);
 
 /**
- * 设备一侧的接入与中继客户端：桌面里它们只在渲染进程（复用 Web 的中继客户端，SIGO-167），主进程不持设备钥、
- * 不开中继连接。
+ * Device-side Access and Relay clients: in desktop, these live only in the renderer process (reusing Web's Relay client, SIGO-167);
+ * the main process holds no device key and opens no Relay connection.
  */
 const deviceClients = new Set(["@sigo/relay/client", "@sigo/access/client"]);
 

@@ -3,7 +3,7 @@ import * as React from "react";
 
 import { cn } from "./lib/utils.ts";
 
-// 输入井（底 + 边 + 聚焦边）：胶囊形描边凹井（决策 0055），聚焦只提亮边色、不画彩色 ring。
+// Input well (fill + border + focus border): capsule-shaped outlined well (ADR-0055); focus brightens border only without a colored ring.
 const inputVariants = cva(
   [
     "flex w-full items-center gap-4 overflow-clip rounded-capsule transition-colors outline-none",
@@ -50,15 +50,15 @@ const inputVariants = cva(
 
 type InputProps = Omit<React.ComponentPropsWithoutRef<"input">, "size"> &
   VariantProps<typeof inputVariants> & {
-    /** 左侧图标 */
+    /** Left icon. */
     leftIcon?: React.ReactNode;
-    /** 右侧附加内容（如下拉选项） */
+    /** Trailing content (such as a dropdown selector). */
     suffix?: React.ReactNode;
-    /** 标签文本 */
+    /** Label text. */
     label?: React.ReactNode;
-    /** 提示文本（正常状态显示） */
+    /** Hint text (shown in normal state). */
     hint?: React.ReactNode;
-    /** 错误文本（优先级高于 hint，显示时自动启用 destructive 样式） */
+    /** Error text (takes precedence over hint; enables destructive styling when present). */
     error?: React.ReactNode;
   };
 

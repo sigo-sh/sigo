@@ -1,13 +1,13 @@
-// 字段错误 —— 输入框下 / 提交钮上的那行红字：字段校验原因、提交失败摘要共用一份。
-// 带底色框的提示属反馈组件；可重试的读取失败另走状态组件。
+// Field error -- single red line below an input or next to a submit button: shared by field validation reasons and submit failure summaries.
+// Tinted banner notices belong in feedback components; retryable load failures belong in state components.
 import type { ReactNode } from "react";
 import { Text } from "react-native";
 
 /**
- * 字号跟着所在表单的密度走：
- * - `sm`（caption）—— 紧凑表单；
- * - `md`（label，默认）—— sheet / 资金表单；
- * - `lg`（body）—— 钱包 / 账户的全屏表单。
+ * Font size follows the form's density:
+ * - `sm` (caption) -- compact forms;
+ * - `md` (label, default) -- sheet / funding forms;
+ * - `lg` (body) -- full-screen wallet / account forms.
  */
 type FieldErrorSize = "sm" | "md" | "lg";
 
@@ -18,13 +18,13 @@ const SIZE_TEXT: Record<FieldErrorSize, string> = {
 };
 
 interface FieldErrorProps {
-  /** 文案。 */
+  /** Message text. */
   readonly children: ReactNode;
   readonly size?: FieldErrorSize;
-  /** 居中（挂在整宽提交钮上下时）；默认左对齐贴字段。 */
+  /** Center-aligned (when placed above or below a full-width submit button); left-aligned next to fields by default. */
   readonly centered?: boolean;
   readonly testID?: string;
-  /** 只收布局类（外边距 / 宽度），不覆盖颜色、字号与内边距。 */
+  /** Accepts layout classes only (margins / width); does not override color, font size, or padding. */
   readonly className?: string;
 }
 
@@ -35,7 +35,7 @@ export function FieldError({
   testID,
   className,
 }: FieldErrorProps) {
-  // 错误句出现即播报（iOS 认 alert 角色、Android 认 live region）；polite 不打断正在输入的读屏。
+  // Announce error text immediately on appearance (iOS uses alert role, Android uses live region); polite avoids interrupting active input.
   return (
     <Text
       testID={testID}

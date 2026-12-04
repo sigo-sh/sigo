@@ -96,8 +96,8 @@ import {
 } from "./workspace-tab-panel.tsx";
 import { WorkspaceTabBar } from "./workspace-tabs.tsx";
 
-// 工作台的标签栏和窗格区（MainCards 画板主区，路线文档线 G）。当前 core 由侧栏选中的 Space 决定；
-// 选中的标签、焦点窗格和展开的窗格是本机视图状态，放在这一层，标签栏、窗格和快捷键共用，不写进布局。
+// Workbench Tab bar and Pane area (MainCards board main region, roadmap track G). The active core is determined by the Space selected in the sidebar;
+// the selected Tab, focused Pane, and expanded Pane are local view state kept in this layer, shared by the Tab bar, Panes, and shortcuts without writing to layout.
 
 type Core = TerminalDirectory["cores"][number];
 type TabSelection = { spaceId: string; tabId?: string };
@@ -110,18 +110,18 @@ export function Workspace({
   notices,
 }: {
   directory: TerminalDirectory;
-  /** 侧栏 Spaces 里选中的 Space（地址栏里的 `space`）；没选时显示第一个 core 的第一个 Space。 */
+  /** Space selected in sidebar Spaces (the `space` URL param); defaults to the first Space of the first core. */
   selectedSpace: { coreId: string; spaceId: string } | undefined;
   refreshTerminals: () => void;
-  /** 标签栏最左侧的控件（侧栏收起后的展开按钮）。 */
+  /** Control at the far left of the Tab bar (expand button when sidebar is collapsed). */
   leading: ReactNode;
-  /** 窗格区顶部的提示（连接错误、新设备等）。 */
+  /** Notices above the Pane area (connection errors, new device, etc.). */
   notices: ReactNode;
 }) {
   const { environmentId } = directory;
   const role = use(WindowSceneRole);
   const { selection } = useWindowScene();
-  // 就地呈现到这台电脑的哪个 core（选中态 store）；没有时按地址。只订阅 core，换 Space、换标签不重渲染这里。
+  // Which core of this Computer is presented in place (selection store); falls back to URL. Subscribes only to core so switching Spaces or Tabs does not re-render here.
   const chosenCore = useSyncExternalStore(selection.subscribe, () => {
     const choice = selection.choice();
     return choice?.environmentId === environmentId ? choice.coreId : undefined;
@@ -141,7 +141,7 @@ export function Workspace({
         <p className="workspace-empty">No core on this computer yet.</p>
       </WorkspaceFrame>
     );
-  // 本机全部 core 的终端常挂（ADR-0028）：每个 core 一层，叠在主区同一格里，只显示选中的那层；换 core 是就地呈现。
+  // Keep terminals for all local cores mounted (ADR-0028): one layer per core stacked in the same main grid cell, showing only the selected layer; switching cores presents in place.
   return directory.cores.map((core) => {
     const front = core.coreId === shown.coreId;
     return (
@@ -161,7 +161,7 @@ export function Workspace({
   });
 }
 
-/** 主区里常挂的一层：后台时照常排版，只是裁掉、不收输入、读屏跳过。 */
+/** A mounted layer in the main area: lays out normally in the background, just clipped, inert to input, and skipped by screen readers. */
 export function WorkbenchLayer({ hidden, children }: { hidden: boolean; children: ReactNode }) {
   return (
     <div
@@ -175,7 +175,7 @@ export function WorkbenchLayer({ hidden, children }: { hidden: boolean; children
   );
 }
 
-/** 标签栏 + 窗格区 + 状态栏三块，落在工作台壳的 grid 区域里。 */
+/** Three sections -- Tab bar, Pane area, and status bar -- placed in the workbench shell grid areas. */
 function WorkspaceFrame({
   panes,
   tabs,
@@ -187,11 +187,11 @@ function WorkspaceFrame({
 }: {
   panes?: RefObject<HTMLDivElement | null>;
   tabs: ReactNode;
-  /** 标签栏右侧作用于焦点窗格的按钮（拆分）。 */
+  /** Buttons on the right side of the Tab bar acting on the focused Pane (split). */
   tools: ReactNode;
   leading: ReactNode;
   notices: ReactNode;
-  /** 底部状态栏：焦点终端的分支在这一层才知道。 */
+  /** Bottom status bar: the focused terminal's branch is only known at this layer. */
   status: ReactNode;
   children: ReactNode;
 }) {
@@ -229,26 +229,26 @@ function CoreWorkspace({
 }) {
   const { environmentId } = directory;
   const windowRole = use(WindowSceneRole);
-  // 本机环境连接下「这台电脑」是另一个窗格（桌面、本机浏览器）。
+  // Under a local Environment connection, "This computer" is another Pane (Desktop or local browser).
   const workbench = useWorkbench();
   const desktop = workbench.host;
   const onThisComputer = workbench.localEnvironmentId !== undefined;
   const openWorkspace = useOpenScene();
   const client = useComputerClient(environmentId);
-  // 全部 Space 的全部标签常挂（ADR-0028），切换就地呈现（SIGO-290），不经场景准备与发布闸门。
+  // All Tabs of all Spaces stay mounted (ADR-0028); switching presents in place (SIGO-290) without going through scene preparation and publish gates.
   const windowScene = useWindowScene();
-  // 选中态 store（SIGO-290）：侧栏行、标签、Inbox 行各自订阅，点击这一帧只重渲染它们；整个工作区（全部常挂的
-  // 标签与窗格）按延后的值重渲染，不挤进点击这一帧。标签栏换 Space 时要同帧换成新 Space 的标签，按当下的值。
-  // 工作区不订阅选中态 store（SIGO-298）：就地呈现在点击处理函数里同步改本组件的状态（显示哪个 Space、标签、
-  // 焦点窗格），常挂的标签面板按 memo 跳过，只有换进换出前台的两个标签重渲染；侧栏行、标签、Inbox 行各自订阅
-  // store。`presented` 是就地呈现先于地址显示的 Space，地址跟上后与它一致。
+  // Selection store (SIGO-290): sidebar rows, Tabs, and Inbox rows each subscribe individually so a click frame only re-renders them;
+  // the whole workbench (all mounted Tabs and Panes) re-renders on a deferred value instead of crowding the click frame. When the Tab bar switches Spaces, it needs the new Space's Tabs in the same frame using the immediate value.
+  // The workbench does not subscribe to the selection store (SIGO-298): in-place presentation synchronously updates this component's state (which Space, Tab, and focused Pane are shown) inside the click handler;
+  // mounted Tab panels skip via memo so only the outgoing and incoming foreground Tabs re-render, while sidebar rows, Tabs, and Inbox rows each subscribe to the store.
+  // `presented` is the Space shown by in-place presentation ahead of the URL, matching once the URL catches up.
   const [presented, setPresented] = useState<string | undefined>(() => {
     const choice = windowScene.selection.choice();
     return choice?.environmentId === environmentId && choice.coreId === core.coreId
       ? choice.spaceId
       : undefined;
   });
-  // 选择被撤销（完整交接发布、工作台注销）：退回按地址显示。只在撤销时改状态，不随每次选择重渲染。
+  // Selection cleared (full handoff published, workbench unmounted): fall back to URL-driven display. Only updates state when cleared, avoiding re-renders on every selection.
   useEffect(
     () =>
       windowScene.selection.subscribe(() => {
@@ -256,22 +256,22 @@ function CoreWorkspace({
       }),
     [windowScene],
   );
-  // 本机 core 断开时由工作台横幅说明，布局读不到的提示不再重复。
+  // When the local core disconnects, the workbench banner explains it; avoid duplicating unreadable-layout notices.
   const coreLink = useCoreLink();
   const machineOffline = isMachineTargetOffline(core.machine);
   const machineRecoveries = useMachineTargetRecovery(core.coreId, core.machine);
-  // 电脑或机器不可达时不轮询布局，恢复后由 coreLink 和 machine.state 重新启用（SIGO-195 review A5）。
+  // Do not poll layout while the Computer or machine is unreachable; coreLink and machine.state re-enable polling upon recovery (SIGO-195 review A5).
   const {
     layout,
     edit,
     refresh: refreshLayout,
   } = useLayout(client, core.coreId, !coreLink.lost && layoutReadable("online", core.machine));
   const cache = useQueryClient();
-  // 新建终端可以落在账号下其他在线电脑上（F6b）；建好后经 router 换到那台电脑的工作台。
+  // New terminals can target other online Computers under the Account (F6b); after creation, router switches to that Computer's workbench.
   const { computers } = useComputers(directory);
   const { inbox } = useComputerInbox(environmentId);
-  // Space 由侧栏经地址栏选；这里只记每个 Space 里选的标签。从终端页或别的 core 新建终端后换到这里时，
-  // 选中等着拿焦点的新窗格所在的标签（布局读到前还不知道是哪个标签，按窗格 id 记）。
+  // Space is selected from the sidebar via the URL; this only tracks the selected Tab per Space. When switching here after creating a terminal from a terminal page or another core,
+  // select the Tab containing the new Pane waiting for focus (which Tab that is is unknown until layout loads, so track by paneId).
   const [selection, setSelection] = useState<
     TabSelection & { remembered: ReadonlyMap<string, string> }
   >(() => ({ spaceId: "", remembered: new Map() }));
@@ -296,9 +296,9 @@ function CoreWorkspace({
     | undefined
   >(undefined);
   const [focusedPane, focusPane] = useState<string>();
-  // 在场投影（SIGO-115）：各窗格收到的「还有谁在看」，按窗格 id 记；标签栏合并选中标签里的。
+  // Presence projection (SIGO-115): other viewers received per Pane, keyed by paneId; the Tab bar merges those in the selected Tab.
   const [paneViewers, setPaneViewers] = useState<Record<string, readonly ControlHolder[]>>({});
-  // 新建终端弹窗（ADR-0008）：`+`、⌘T、⌘K 打开时默认放新标签。
+  // New terminal dialog (ADR-0008): opened via `+`, Cmd+T, or Cmd+K, defaulting to a new Tab.
   const [creating, setCreating] = useState(false);
   const [ending, setEnding] = useState<{
     spaceId: string;
@@ -306,22 +306,22 @@ function CoreWorkspace({
     paneId: string;
     address: string;
   }>();
-  // 打开新建终端弹窗前的焦点；取消时还回去（弹窗没有 Trigger，Radix 自己还不了）。
+  // Focus before opening the New Terminal dialog; restored on cancel (the dialog has no Trigger so Radix cannot restore it itself).
   const creatingOpener = useRef<HTMLElement | null>(null);
   const submitting = useRef(false);
 
   const spaces = layout.data?.value?.spaces ?? [];
-  // 就地呈现的选择先于地址：地址更新跟在后面。
+  // In-place selection leads the URL: URL updates follow behind.
   const shownSpaceId = presented ?? spaceId;
   const space = spaces.find(({ id }) => id === shownSpaceId) ?? spaces[0];
-  // 没起名时的展示名与侧栏 Spaces 一致：按检出/首终端落点自动命名，再退回 Space N。
+  // Unnamed display name matches sidebar Spaces: auto-named from checkout/first-terminal location, falling back to Space N.
   const spaceName = space && resolveSpaceName(space, spaces.indexOf(space), layout.data ?? {});
   const selectedTab =
     space &&
     (selection.spaceId === space.id ? selection.tabId : selection.remembered.get(space.id));
   const tab = space?.tabs.find(({ id }) => id === selectedTab) ?? space?.tabs[0];
   const pushAvailable = useLayoutPushAvailable(client, core.coreId);
-  // 查询传输失败时，已收到快照的活动推送仍有权更新布局；权限、协议错误继续阻止交接。
+  // When query transport fails, an active push stream with a received snapshot may still update layout; permission and protocol errors continue to block handoffs.
   const layoutUnavailable =
     layout.isError && !(layout.data && pushAvailable && layout.error instanceof TypeError);
   const layoutEditBlocked = edit.isPending
@@ -348,7 +348,7 @@ function CoreWorkspace({
       ? zoom.paneId
       : undefined;
   if (zoom && !expanded) setZoom(undefined);
-  // 没点过任何窗格时，焦点落在第一个窗格。
+  // When no Pane has been clicked yet, focus falls on the first Pane.
   const focused =
     tab &&
     (expanded ??
@@ -374,7 +374,7 @@ function CoreWorkspace({
       return;
     focusLayoutPane(false);
   });
-  /** 聚焦当前标签的焦点窗格：先给窗格容器，画面到了再由窗格接到终端（`input` 时进输入）。 */
+  /** Focus the current Tab's focused Pane: focus the Pane container first, then hand off to the terminal once painted (entering input when `input` is true). */
   function focusLayoutPane(input: boolean) {
     if (!space || !tab || !focused) return;
     const anchor = visiblePanel(space.id, tab.id)?.querySelector<HTMLElement>(
@@ -419,21 +419,21 @@ function CoreWorkspace({
     };
   }, [zoom]);
   const panes = useRef<HTMLDivElement>(null);
-  // 单画布（ADR-0028，SIGO-286）：主区一块画布、布局由客户端布局引擎算。
+  // Single canvas (ADR-0028, SIGO-286): one canvas in the main region with layout computed by the client layout engine.
   const [stageElement, setStageElement] = useState<HTMLDivElement | null>(null);
   const stage = useCanvasStage(stageElement);
-  // 别处改布局卸下了持焦点的窗格（相邻窗格移走后分栏折叠、焦点窗格被移走）：焦点交给剩下的焦点窗格。
-  // 本机的布局改动在途（拆分等回执后自己安排焦点）或已排好焦点去向（pendingPaneFocus）时先由它们接手。
+  // When an external layout change unmounts the focused Pane (split collapses after removing a neighbor, or the focused Pane itself is removed), hand focus to the remaining focused Pane.
+  // While a local layout change is in flight (splits arrange focus after their receipt) or a focus destination is already queued (pendingPaneFocus), let them take over first.
   usePaneFocusRecovery(
     stageElement,
     space && tab && { spaceId: space.id, tabId: tab.id },
     focusLayoutPane,
     () => submitting.current || !!pendingPaneFocus.current,
   );
-  // 这层藏在单终端页或别的 core 后面时，布局不是这台设备看到的：不按它预定后台终端尺寸（SIGO-299）。
+  // While this layer is hidden behind a single-terminal page or another core, its layout is not what this device sees: do not reserve background terminal dimensions from it (SIGO-299).
   useEffect(() => stage?.setActive(windowRole !== "hidden"), [stage, windowRole]);
   const pageVisible = usePageVisible();
-  // 本机 core 的全部标签常挂（ADR-0028），只有选中的标签在前台。
+  // All Tabs of the local core stay mounted (ADR-0028); only the selected Tab is in the foreground.
   const panels = spaces.flatMap((item) =>
     item.tabs.map((entry) => ({
       space: item,
@@ -441,12 +441,12 @@ function CoreWorkspace({
       visible: item.id === space?.id && entry.id === tab?.id,
     })),
   );
-  // 就地呈现（SIGO-290）：窗口交接的 open() 在处理函数里同步调到这里——写选中态、命令画布切场景，
-  // React 按选中态重渲染与地址更新都跟在后面。本机全部 core、看过的电脑都常挂（ADR-0028），每个工作区都登记；
-  // 这一层在后台时，写选中态就让窗口把它换到前台。
+  // In-place presentation (SIGO-290): window handoff open() calls synchronously here from the handler -- writes selection state and commands the canvas to switch scenes,
+  // with React re-rendering on selection and URL updates following behind. All local cores and visited Computers stay mounted (ADR-0028), with every workbench registered;
+  // when this layer is in the background, writing selection state lets the window bring it to the foreground.
   const remoteMounts = client.target.via === "relay";
   useRemoteSpaceMounts(remoteMounts, environmentId, core.coreId, space);
-  /** 等待已结束（远程第一屏已到，或本机终端已按新尺寸重画完、到上限，SIGO-299）、正在当帧切过去：这次不再等。 */
+  /** Wait has settled (remote first screen arrived, or local terminal finished redrawing at the new size / hit timeout, SIGO-299) and we are switching on this frame: do not wait again. */
   const waitSettled = useRef(false);
   const presentFocus = useRef<
     { spaceId: string; tabId: string | undefined; focus: "output" | undefined } | undefined
@@ -461,7 +461,7 @@ function CoreWorkspace({
       )
         return { failure: "Workbench connection lost. Reconnect and try again." };
       if (!layout.data) return "pending";
-      // 布局缓存已经比这一帧渲染的新（刚建好 Space、终端时同步写进缓存）：等重渲染后经 offer 再开一次。
+      // Layout cache is already newer than this render frame (written synchronously when creating a Space or terminal): wait for re-render and try again via offer.
       const cached = cache.getQueryData(layoutQuery(client, core.coreId).queryKey);
       const gone =
         cached && cached !== layout.data
@@ -476,7 +476,7 @@ function CoreWorkspace({
           : spaceEntryTab(nextSpace, selection.remembered);
       if (target.tabId && !nextTab) return gone;
       if (target.paneId && !(nextTab && containsPane(nextTab.root, target.paneId))) return gone;
-      // 等到了再经窗口交接开一次（这时已就绪，就地呈现当帧切过去），地址随后跟上。
+      // Once ready, open again via window handoff (now ready, so in-place presentation switches on this frame), with the URL following afterward.
       const openWhenReady = () => {
         waitSettled.current = true;
         try {
@@ -485,17 +485,17 @@ function CoreWorkspace({
           waitSettled.current = false;
         }
       };
-      // 等待期间画面、选中态与地址都留在当前场景（同 Space 换标签时地址一变，标签选择就会先切过去），到了再一起切。
+      // While waiting, keep screen, selection, and URL on the current scene (switching Tabs within the same Space would switch Tab selection as soon as URL changes), then switch together once ready.
       const waitStage = stage;
-      // 远程电脑（SIGO-293）：目标标签里还有终端没有第一屏时，先挂上、主区保留旧画面，第一屏到了再当帧切过去。
+      // Remote Computer (SIGO-293): if any terminal in the target Tab lacks its first screen, mount ahead while keeping the old screen in main, then switch on the frame the first screen arrives.
       if (
         remoteMounts &&
         !waitSettled.current &&
         awaitRemoteTab(environmentId, core.coreId, nextTab?.root, openWhenReady)
       )
         return "waiting";
-      // 本机电脑（SIGO-299 兜底）：目标标签里有终端的 PTY 尺寸还不是窗格尺寸（别的客户端收回过、刚挂上未及预定）
-      // 时先按窗格尺寸改，主区与侧栏保留旧画面，程序重画完（≤150 ms）再当帧切过去，主区只变一次。
+      // Local Computer (SIGO-299 fallback): when a terminal in the target Tab does not yet have the Pane's PTY size (reclaimed by another client or just mounted before reservation),
+      // resize to the Pane's size first while keeping main and sidebar on the old screen, then switch on the frame redraw completes (<= 150 ms) so main updates only once.
       if (
         !remoteMounts &&
         !waitSettled.current &&
@@ -509,7 +509,7 @@ function CoreWorkspace({
         )
       )
         return "holding";
-      // 新场景的焦点窗格（与渲染时的取法一致）：Inbox 行这一帧就按它高亮。
+      // Focused Pane of the new scene (matching render-time selection): Inbox rows highlight against it on this frame.
       const nextPane =
         nextTab &&
         (target.paneId ??
@@ -525,8 +525,8 @@ function CoreWorkspace({
         terminal: nextNode?.type === "block" ? nextNode.content?.terminal : undefined,
       });
       stage?.present(nextTab ? tabKey(nextSpace.id, nextTab.id) : undefined);
-      // 工作区自己的状态在点击这一帧同步提交（SIGO-298）：标签面板 memo，只有换进换出前台的标签重渲染；
-      // 焦点窗格（边框、光标）与侧栏同帧。
+      // Commit workbench's own state synchronously on the click frame (SIGO-298): Tab panel is memoized so only the outgoing and incoming foreground Tabs re-render;
+      // focused Pane (border, cursor) updates in the same frame as the sidebar.
       setPresented(nextSpace.id);
       if (nextTab) select({ spaceId: nextSpace.id, tabId: nextTab.id });
       if (!!target.paneId || nextSpace.id !== space?.id || nextTab?.id !== tab?.id)
@@ -543,18 +543,18 @@ function CoreWorkspace({
       ),
     [environmentId, core.coreId, windowScene],
   );
-  // 还在等这个工作区的打开意图（刚挂上、布局刚读到、连接恢复）：再试一次。
+  // Pending open intent for this workbench (just mounted, layout just loaded, or connection recovered): try again.
   const presentable = !!layout.data && !layoutUnavailable && !coreLink.lost;
   useLayoutEffect(() => {
     windowScene.offer(environmentId, core.coreId);
   }, [windowScene, environmentId, core.coreId, presentable, layout.data]);
-  // 地址不是经就地呈现变的（重定向、前进后退落在别处）：这个工作区正被选中时，选择让给地址。
+  // URL changed outside in-place presentation (redirect, back/forward landing elsewhere): yield selection to the URL when this workbench is active.
   const routedSpace = useRef(spaceId);
   useLayoutEffect(() => {
     if (routedSpace.current === spaceId) return;
     routedSpace.current = spaceId;
     const choice = windowScene.selection.choice();
-    // 撤销选择经上面的订阅把 `presented` 退回地址。
+    // Clearing selection restores `presented` to the URL via the subscription above.
     if (
       choice?.environmentId === environmentId &&
       choice.coreId === core.coreId &&
@@ -564,7 +564,7 @@ function CoreWorkspace({
     )
       windowScene.selection.clear();
   }, [spaceId, presented, windowScene, environmentId, core.coreId]);
-  // 就地呈现后焦点交给新场景的焦点窗格（与完整交接发布后一致）。
+  // Hand focus to the new scene's focused Pane after in-place presentation (consistent with post-handoff publish).
   useLayoutEffect(() => {
     const wanted = presentFocus.current;
     if (!wanted || wanted.spaceId !== space?.id || wanted.tabId !== tab?.id) return;
@@ -572,7 +572,7 @@ function CoreWorkspace({
     if (!tab) return;
     const spaceKey = space.id;
     const tabKeyId = tab.id;
-    // 测试构建的切换时间戳：新场景这一帧提交（published / live），上屏之后可输入（interactive）。
+    // Switch timestamps for test builds: new scene commits on this frame (published / live) and becomes interactive after paint (interactive).
     const committed = document.querySelector(
       `.workspace-tree[data-scene-space="${CSS.escape(spaceKey)}"][data-scene-tab="${CSS.escape(tabKeyId)}"]`,
     );
@@ -684,7 +684,7 @@ function CoreWorkspace({
       )
     : [];
 
-  // 布局里出现目录还没有的终端（别的设备刚新建的终端）时重读一次目录，窗格才能连上它。
+  // When layout references a terminal not yet in the directory (just created by another device), re-fetch the directory so the Pane can connect to it.
   const unknownTerminals = (tab ? paneTerminals(tab.root) : [])
     .filter((address) => !core.terminals.some((terminal) => terminal.address === address))
     .join(" ");
@@ -693,7 +693,7 @@ function CoreWorkspace({
     if (unknownTerminals && !machineOffline) refreshDirectory();
   }, [unknownTerminals, machineOffline]);
 
-  /** 取消新建：焦点还给打开前的元素；它已不在（例如从 ⌘K 打开）时交还焦点窗格的终端。 */
+  /** Cancel creation: restore focus to the opener element; if gone (e.g. opened from Cmd+K), return focus to the focused Pane's terminal. */
   function cancelCreating() {
     setCreating(false);
     const fallback = focused;
@@ -714,7 +714,7 @@ function CoreWorkspace({
     creatingOpener.current = null;
   }
 
-  /** 直接拆分焦点窗格，在同一目录开登录 shell。 */
+  /** Split the focused Pane directly, opening a login shell in the same directory. */
   function split(direction: "right" | "down"): void | false {
     if (!canSplit || !space || !tab || !focused) return false;
     const opener = captureFocus();
@@ -760,7 +760,7 @@ function CoreWorkspace({
     );
   }
 
-  // ⌘K 里对已有终端按 ⌘↵：拆分焦点窗格，在右侧新窗格里打开它（split-pane intent），焦点跟过去。
+  // Pressing Cmd+Enter on an existing terminal in Cmd+K: split the focused Pane and open it in a new right Pane (split-pane intent), moving focus along.
   useProvideSplitBeside(
     windowRole === "active" && canSplit && space && tab && focused
       ? { environmentId, coreId: core.coreId }
@@ -794,7 +794,7 @@ function CoreWorkspace({
     },
   );
 
-  /** 新终端建成：同一个 core 里直接选中它所在的标签和窗格；换了 Space 或电脑时跟着切过去。 */
+  /** New terminal created: inside the same core, select its Tab and Pane directly; across Spaces or Computers, switch to that workbench. */
   function created({
     environmentId: computer,
     coreId,
@@ -815,7 +815,7 @@ function CoreWorkspace({
     });
   }
 
-  /** 关闭窗格（保留运行，SIGO-197）：从布局移走并清掉共享标签，终端仍由 core 持有、其它客户端仍可接续。 */
+  /** Close Pane (keep running, SIGO-197): remove from layout and clear shared label; the terminal stays owned by core and reachable by other clients. */
   function close(paneId: string) {
     if (!space || !tab || findPane(tab.root, paneId)?.type !== "block") return false;
     return submit({
@@ -827,7 +827,7 @@ function CoreWorkspace({
     });
   }
 
-  /** 结束终端（Herdr App 的 pane.close）：先移出布局，再让环境结束程序。 */
+  /** End terminal (Herdr App's pane.close): remove from layout first, then ask Environment to end the process. */
   function endTerminal(paneId: string) {
     const node = tab && findPane(tab.root, paneId);
     const address = node?.type === "block" ? node.content?.terminal : undefined;
@@ -954,7 +954,7 @@ function CoreWorkspace({
       return;
     const active = captureFocus();
     if (active && active !== request.opener) return;
-    // 画面未到时先聚焦窗格容器，迟到的画面只在容器仍持有焦点时接续。
+    // Focus the Pane container before the screen arrives; a late-arriving screen only takes over while the container still holds focus.
     const anchor = visiblePanel(request.spaceId, request.tabId)?.querySelector<HTMLElement>(
       `[data-layout-pane="${CSS.escape(request.paneId)}"]`,
     );
@@ -973,7 +973,7 @@ function CoreWorkspace({
       );
   }, [environmentId, core.coreId, space?.id, tab?.id, focused]);
 
-  /** 关掉选中的标签后选它右边的（没有就左边的），和浏览器标签一致。 */
+  /** After closing the selected Tab, select the Tab to its right (or left if none), matching browser tabs. */
   function closeTab(tabId: string, inSpace = space, current = tab?.id) {
     if (!inSpace) return;
     const index = inSpace.tabs.findIndex(({ id }) => id === tabId);
@@ -983,7 +983,7 @@ function CoreWorkspace({
     });
   }
 
-  // 标签名与 herdr-app 一致：起过名用名字，否则跟随主窗格的 agent 标题或程序名（tabLabel）。
+  // Tab names match herdr-app: use explicit name if set, otherwise follow the primary Pane's agent title or program name (tabLabel).
   const tabsOf = (item: (typeof spaces)[number] | undefined, zoomedTab: string | undefined) =>
     (item?.tabs ?? []).map(({ id, name, root }) => ({
       id,
@@ -1011,7 +1011,7 @@ function CoreWorkspace({
       false
     )
       return false;
-    // 首次打开时可能只是隐式选中首标签；重排前固定原来的选择。
+    // On initial open, the first Tab may only be implicitly selected; pin the prior selection before reordering.
     select({ spaceId: space.id, tabId: tab.id });
   }
   const moveBlocked = adjustmentBlocked || !tab || namedTabs.length < 2;
@@ -1079,7 +1079,7 @@ function CoreWorkspace({
   const focusedCwd = focusedAddress
     ? core.terminals.find(({ address }) => address === focusedAddress)?.cwd
     : undefined;
-  // 状态栏的「worktree · 分支」：已上报的终端用 Inbox 里的前台 cwd（跟着 cd 变），普通终端退回目录里的。
+  // Status bar "worktree · branch": reported terminals use foreground cwd from Inbox (tracks cd); regular terminals fall back to directory cwd.
   const focusedReported = focusedAddress
     ? paneEntry(inbox?.entries ?? [], {
         environmentId,
@@ -1091,7 +1091,7 @@ function CoreWorkspace({
     ? focusedBranchLabel(layout.data?.repositories?.[space.id], focusedReported?.cwd ?? focusedCwd)
     : undefined;
 
-  // 绘制前登记已显示窗格的焦点，让 Inbox 和 Space 在同一帧更新。
+  // Register focus on the displayed Pane before paint so Inbox and Space update on the same frame.
   const focusAddress = focusedNode?.type === "block" ? focusedNode.content?.terminal : undefined;
   const focusCwd = focusedReported?.cwd ?? focusedCwd ?? null;
   useLayoutEffect(() => {
@@ -1102,7 +1102,7 @@ function CoreWorkspace({
       address: focusAddress,
       cwd: focusCwd,
     });
-    // 焦点终端已登记：Inbox 改跟它，撤掉就地呈现时带的提示。
+    // Focused terminal registered: Inbox now follows it, clearing any in-place presentation hint.
     windowScene.selection.settleFocus();
     return () =>
       clearFocusedTerminal({
@@ -1112,7 +1112,7 @@ function CoreWorkspace({
       });
   }, [environmentId, core.coreId, focusAddress, focusCwd, windowRole, windowScene]);
 
-  // 窗格的操作经稳定引用交给 memo 的标签面板（SIGO-298），每次提交后换上这次渲染的实现。
+  // Pane operations are passed to memoized Tab panels via a stable reference (SIGO-298), swapping in this render's implementation after each commit.
   const handlers: PaneActionHandlers = {
     focus(paneId) {
       if (windowRole !== "active") return;
@@ -1134,13 +1134,13 @@ function CoreWorkspace({
     refreshLayout,
   };
   const [paneActions] = useState(() => new PaneActions());
-  // 窗格各自订阅自己终端的 Inbox 条目（SIGO-298 偏差 3）：条目变化不经标签面板的 props，常挂面板不重渲染。
+  // Each Pane subscribes to its own terminal's Inbox entry (SIGO-298 deviation 3): entry changes bypass Tab panel props so mounted panels do not re-render.
   const [paneInbox] = useState(() => new PaneInbox());
   const inboxEntries = inbox?.entries;
   useLayoutEffect(() => {
     paneInbox.set(inboxEntries ?? []);
   }, [paneInbox, inboxEntries]);
-  // 插入阶段换上：先于子组件的 layout effect（窗格挂上时就可能报在场者）。
+  // Swap during insertion phase: runs before child layout effects (Panes may report viewers on mount).
   useInsertionEffect(() => {
     paneActions.update(handlers);
   });
@@ -1377,7 +1377,7 @@ function SplitButton({
   );
 }
 
-/** 布局树里第一个窗格（深度优先）。 */
+/** First Pane in the layout tree (depth-first). */
 function firstPane(node: LayoutNode): string {
   if (node.type === "row" || node.type === "column") {
     const [child] = node.children ?? [];
@@ -1398,7 +1398,7 @@ function subscribeVisibility(change: () => void) {
   return () => document.removeEventListener("visibilitychange", change);
 }
 
-/** 页面在前台：藏到后台的页面不算窗格可见（不接管）。 */
+/** Page is in the foreground: pages hidden in the background do not count as Pane-visible (do not take control). */
 function usePageVisible() {
   return useSyncExternalStore(
     subscribeVisibility,

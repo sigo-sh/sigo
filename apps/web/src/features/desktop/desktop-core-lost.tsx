@@ -19,9 +19,11 @@ import { useCoreLog, useLocalCore } from "../environment/use-local-environment.t
 import type { ReconnectSnapshot } from "../workbench/core-link.ts";
 import { CorePicker, sourceSockets } from "./desktop-core.tsx";
 
-// DeskStateCoreLost 画板：本机 core 断开时，横幅压在主区顶部，下面是调暗的最后一帧（不能输入），
-// 底部一行说明和「查看连接日志」。侧栏和底栏照常可用（账号与设置入口）。横幅只盖主区，不替换整块。
-// 桌面与本机浏览器共用：候选、改选与连接日志都来自本机 Companion。
+// DeskStateCoreLost board: when the local core disconnects, the banner overlays the top of the main area
+// above a dimmed last frame (input disabled), with an explanation and "View connection log" in the footer.
+// The sidebar and bottom bar remain usable (account and settings entry points). The banner only covers the
+// main area instead of replacing the whole view. Shared between Desktop and local browser: candidates,
+// core switching, and connection logs all come from the local Companion.
 
 function retryText({ retries, secondsLeft }: ReconnectSnapshot) {
   if (secondsLeft === undefined) return "Reconnecting…";

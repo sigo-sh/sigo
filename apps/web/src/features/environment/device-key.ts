@@ -17,7 +17,7 @@ function readDeviceKey(database: IDBDatabase, scope: string): Promise<CryptoKeyP
   });
 }
 
-/** 设备钥按 `scope`（服务与环境，见 EnvironmentClient.keyScope）分开存。 */
+/** Device keys are stored separately per `scope` (Service + Environment, see `EnvironmentClient.keyScope`). */
 export async function loadDeviceKey(scope: string): Promise<CryptoKeyPair | undefined> {
   const database = await openDeviceDatabase();
   try {
@@ -39,7 +39,7 @@ export async function getOrCreateDeviceKey(scope: string): Promise<CryptoKeyPair
       ["sign", "verify"],
     );
     return await new Promise((resolve, reject) => {
-      // 生成密钥期间另一标签页也可能完成创建。在读写事务中选定同一把密钥。
+      // Another tab may have finished generating a key in the meantime; pick a single key in a readwrite transaction.
       const transaction = database.transaction("keys", "readwrite");
       const store = transaction.objectStore("keys");
       const request = store.get(scope);
@@ -56,7 +56,7 @@ export async function getOrCreateDeviceKey(scope: string): Promise<CryptoKeyPair
   }
 }
 
-/** 设备公钥的 JWK 坐标（证明与 grant 承诺里出示的同一把）。 */
+/** JWK coordinates of the device public key (the same key presented in device proofs and grant commitments). */
 export async function devicePublicKey(keys: CryptoKeyPair): Promise<DeviceProof["key"]> {
   const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
   if (!jwk.x || !jwk.y) throw new Error("Invalid browser device key.");

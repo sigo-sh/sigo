@@ -1,6 +1,6 @@
 /**
- * 等宽字体 family 名（= fonts.ts 里 useFonts 注册的 key；tailwind.config.js 逐字引用）。
- * sans 用系统字体（iOS SF、Android Roboto），不注册自定义 sans。
+ * Monospace font family names (= keys registered via useFonts in fonts.ts; referenced verbatim in tailwind.config.js).
+ * Sans uses the system font (iOS SF, Android Roboto) without registering a custom sans font.
  */
 export const FONT_FAMILY = {
   mono: {

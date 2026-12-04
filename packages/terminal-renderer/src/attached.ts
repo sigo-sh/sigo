@@ -1,13 +1,13 @@
-// 页面元素 → 画在里面的窗格渲染器：开发埋点与验收按元素找窗格读屏幕文字。
+// DOM element -> pane renderer drawn inside it: dev instrumentation and acceptance tests locate a pane by element to read screen text.
 import type { TerminalRenderer } from "./client-types.ts";
 import type { RendererEvent } from "./contract.ts";
 
-/** 容器 → 画在里面的渲染器（开发埋点按页面元素找窗格）。 */
+/** Container -> renderer drawn inside it (dev instrumentation locates a pane by DOM element). */
 const attached = new WeakMap<Element, TerminalRenderer>();
 
 /**
- * 读某个终端视图画上的屏幕文字：`element` 是窗格的占位画布或装它的容器。不是新渲染器的窗格时返回 undefined。
- * 常驻开发埋点（工作台挂在 window 上）：验收读画面不再靠拦截 2D 画布的 fillText。
+ * Reads screen text drawn by a terminal view: `element` is the pane placeholder canvas or its enclosing container. Returns undefined if it is not a new-renderer pane.
+ * Persistent dev instrumentation (exposed on window by the workbench): acceptance tests read screen content without intercepting 2D canvas fillText.
  */
 export function readTerminalRendererText(element: Element): Promise<string | undefined> {
   const renderer =
@@ -15,12 +15,12 @@ export function readTerminalRendererText(element: Element): Promise<string | und
   return renderer ? renderer.readText() : Promise.resolve(undefined);
 }
 
-/** 登记容器上的渲染器（单画布的窗格 attach 时调，SIGO-286）。 */
+/** Registers the renderer on its container (called when a single-canvas pane attaches, SIGO-286). */
 export function registerAttached(element: Element, renderer: TerminalRenderer): void {
   attached.set(element, renderer);
 }
 
-/** 窗格在宿主里登记的回调。 */
+/** Host-registered callback sink for a pane. */
 export interface PaneSink {
   onEvent(event: RendererEvent): void;
 }

@@ -4,8 +4,8 @@ use crate::glyphs::{GlyphInstance, glyph_flags};
 use crate::overlay::{FIXED_LAYER_INSTANCES as LAYER, Overlay};
 use crate::test_screen::{DEFAULT, Screen};
 
-/// 测试平台光栅器：记下被画的字素簇与给的位图尺寸；`彩` 出彩色位图，其余出覆盖度。
-/// 墨迹只占左边 2/3 宽（场景多给一格宽，裁掉右边空列后应正好是字符自己的格子）。
+/// Test platform rasterizer: records drawn grapheme clusters and requested bitmap dimensions; the color test glyph emits a color bitmap, others emit coverage.
+/// Ink occupies only the left 2/3 of the width (the scene grants one extra cell of width; trimming trailing empty columns should match the character's own cells).
 #[derive(Default)]
 struct Platform(Vec<(String, u16, u16)>);
 
@@ -69,7 +69,7 @@ fn grid() -> Grid {
     grid
 }
 
-/// 一行文字的网格（默认色）。
+/// Single-line text grid (default colors).
 fn text_grid(text: &[(u8, &str)]) -> Grid {
     let mut grid = Grid::new(1, 1);
     let screen = Screen::new(text.len() as u16, 1)
@@ -129,21 +129,21 @@ fn first_update_lays_out_every_cell_in_device_pixels() {
     let result = update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
     assert!(result.resized);
     assert!(result.glyphs);
-    // 首次构建且未在亚行滚动：包含格子 + 光标 + 图层；resized 时 GPU 会整块上传全部实例。
+    // Initial build without sub-row scrolling: includes cells + cursor + overlay; when resized, the GPU uploads all instances in one batch.
     assert_eq!(result.ranges, vec![0..6 + CURSOR_INSTANCES + LAYER]);
     let cells = scene.instances();
-    // 第 0 行：红字（未给调色板时的 xterm 红）、默认底露出主题表面、带下划线。
+    // Row 0: red text (default xterm red when no palette is set), default background showing theme surface, with underline.
     assert_eq!(cells[0].rect, [0.0, 0.0, 20.0, 40.0]);
     assert_eq!(cells[0].flags, flags::UNDERLINE);
     assert_eq!(cells[0].fg, pack(Rgb(0xcd, 0x00, 0x00), 255));
     assert_eq!(cells[0].bg, pack(Rgb(0x10, 0x10, 0x10), 255));
     assert_eq!(cells[1].flags, flags::UNDERLINE);
     assert_eq!(cells[2].rect, [40.0, 0.0, 20.0, 40.0]);
-    // 第 1 行：宽字符占两格宽，尾格不画；真彩色底。
+    // Row 1: wide character spans two cells, trailing cell is not drawn; truecolor background.
     assert_eq!(cells[3].rect, [0.0, 40.0, 40.0, 40.0]);
     assert_eq!(cells[3].bg, pack(Rgb(9, 8, 7), 255));
     assert_eq!(cells[4], Instance::default());
-    // 光标：聚焦实心块，在 (1, 0)。
+    // Cursor: focused solid block at (1, 0).
     let cursor = &cells[6];
     assert_eq!(cursor.rect, [20.0, 0.0, 20.0, 40.0]);
     assert_eq!(cursor.flags, flags::SOLID);
@@ -158,10 +158,10 @@ fn letters_become_font_glyphs_on_their_cells_and_spaces_draw_nothing() {
     let mut scene = Scene::default();
     update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
     let glyphs = scene.glyphs();
-    // a、b（字体）+ 中（平台光栅器，两格宽）。
+    // a, b (font) + wide CJK glyph (platform rasterizer, two cells wide).
     assert_eq!(glyphs.len(), 3, "{glyphs:?}");
     let [a, b, wide] = [glyphs[0], glyphs[1], glyphs[2]];
-    // 基线在格内 15px × DPR 2 = 30；小写 a 的字身约 0.55 em（32px 下约 17px），落在基线上方。
+    // Baseline is at 15px * DPR 2 = 30 inside the cell; lowercase 'a' has height ~0.55 em (~17px at 32px), sitting above the baseline.
     let a_bottom = a.rect[1] + a.rect[3];
     assert!((29.0..=32.0).contains(&a_bottom), "a 的底边贴着基线：{a:?}");
     assert!(
@@ -194,7 +194,7 @@ fn ligatures_keep_one_glyph_per_cell() {
     let mut scene = Scene::default();
     update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
     let glyphs = scene.glyphs();
-    // JetBrains Mono 的 -> 连字是「空白占位 + 横跨两格的连字字形」：墨迹从第 0 格画到第 1 格，x 留在第 2 格。
+    // JetBrains Mono's `->` ligature is "blank placeholder + two-cell ligature glyph": ink spans from cell 0 to cell 1, and 'x' stays in cell 2.
     let (ligature, rest): (Vec<&GlyphInstance>, Vec<&GlyphInstance>) =
         glyphs.iter().partition(|glyph| glyph.rect[0] < 40.0);
     let left = ligature
@@ -215,7 +215,7 @@ fn ligatures_keep_one_glyph_per_cell() {
 
 #[test]
 fn box_drawing_fills_whole_cells_so_lines_join_across_cells() {
-    // 格宽 10.5 × DPR 2 = 21px，三格的格线在 0、21、42、63：几何字形按每格实际宽度画。
+    // Cell width 10.5 * DPR 2 = 21px, grid lines for three cells at 0, 21, 42, 63: geometric glyphs are drawn at each cell's actual width.
     let mut grid = text_grid(&[(1, "─"), (1, "─"), (1, "┐")]);
     let mut fixture = Fixture::new();
     let mut scene = Scene::default();
@@ -269,19 +269,19 @@ fn later_updates_only_touch_dirty_rows_and_changed_cursor() {
     let result = update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
     assert!(!result.resized);
     assert!(result.glyphs);
-    // 第 0 行不脏，光标与图层也没变，且未在亚行滚动：只上传第 1 行（3..6），字形区间只覆盖第 1 行（2..3）。
+    // Row 0 is clean, cursor and overlay are unchanged, and no sub-row scrolling: upload only row 1 (3..6), and glyph range covers only row 1 (2..3).
     assert_eq!(result.ranges, vec![3..6]);
     assert_eq!(result.glyph_ranges, vec![2..3]);
     assert!(!result.overlay_glyphs);
 
-    // 网格、光标、图层均未变化：零实例区间、零字形区间、零图层字形重传。
+    // Grid, cursor, and overlay all unchanged: zero instance ranges, zero glyph ranges, and zero overlay glyph re-uploads.
     let idle = update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
     assert_eq!(idle.ranges, Vec::<Range<usize>>::new());
     assert_eq!(idle.glyph_ranges, Vec::<Range<usize>>::new());
     assert!(!idle.glyphs, "无变化时不重传字形");
     assert!(!idle.overlay_glyphs, "无变化时不重传图层字形");
 
-    // 仅失焦改变光标外形：只上传光标+图层槽，不重建字形。
+    // Losing focus only changes cursor appearance: upload only cursor + overlay slots without rebuilding glyphs.
     let unfocused = update(
         &mut scene,
         &mut grid,
@@ -325,7 +325,7 @@ fn incremental_glyph_update_handles_length_changes_and_word_ligatures() {
     let row0_count = scene.glyphs().len() - 2;
     assert!(row0_count >= 3, "第 0 行含 a、-> 连字和 b");
 
-    // 只改第 0 行使字形数变短，第 1 行的 x y 必须完整前移，且结果与整屏重建一致。
+    // Shortening row 0's glyph count must shift row 1's x/y glyphs forward intact, matching a full-screen rebuild.
     Screen::new(6, 2)
         .cursor((0, 0, 0), 0)
         .line(
@@ -366,7 +366,7 @@ fn cursor_styles_match_the_canvas_renderer_geometry() {
         style,
         focused: true,
     };
-    // 格宽 10、格高 20（CSS），DPR 2；下划线高 max(2, ⌊3⌋) = 3，竖线宽 max(2, ⌊1.5⌋) = 2。
+    // Cell width 10, height 20 (CSS), DPR 2; underline height max(2, floor(3)) = 3, bar width max(2, floor(1.5)) = 2.
     assert_eq!(
         rects(focused(CursorStyle::Underline)),
         [[20.0, 34.0, 20.0, 6.0]]
@@ -406,7 +406,7 @@ fn hidden_cursor_draws_nothing() {
 #[test]
 fn full_atlas_is_recycled_and_the_screen_rebuilt() {
     let mut grid = grid();
-    // 上限只放得下一个宽字形的图集：装不下时回收重来，仍放不下的字形不画但不崩，网格的脏标记清掉。
+    // Atlas with capacity for only one wide glyph: recycle and retry when full, omit glyphs that still do not fit without panicking, and clear grid dirty flags.
     let mut fixture = Fixture::with_atlas(Atlas::new(40, 40));
     let mut scene = Scene::default();
     let result = update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
@@ -415,7 +415,7 @@ fn full_atlas_is_recycled_and_the_screen_rebuilt() {
     assert!(scene.glyphs().len() < 3);
 }
 
-/// 粗测（不进 CI）：240×70 满屏带色文字，整屏重建一次的耗时。`cargo test --release -- --ignored --nocapture bench`
+/// Rough benchmark (excluded from CI): time for one full rebuild of a 240x70 colored text screen. `cargo test --release -- --ignored --nocapture bench`
 #[test]
 #[ignore]
 fn bench_full_rebuild_240x70() {
@@ -442,7 +442,7 @@ fn bench_full_rebuild_240x70() {
 
 #[test]
 fn underline_styles_ride_on_the_instance_flags() {
-    // 本地呈现路径的打包行带下划线样式（SIGO-288 留下）：单线只有 UNDERLINE 位，其余样式另编进 bit 8–10。
+    // Packed rows on the local rendering path carry underline styles (left by SIGO-288): single underline only sets the UNDERLINE bit; other styles are encoded in bits 8-10.
     let mut grid = Grid::new(1, 1);
     crate::packed::set_screen(
         &mut grid,

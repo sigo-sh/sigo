@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-// Account.environmentQuota：每个账号能挂的电脑数，由中继在登记 EnvironmentLink 时执行。
-// 计费出现前用静态配置（领域模型 §8）；手机和浏览器不占配额。
+// Account.environmentQuota: max environments per account, enforced by the Relay when registering an EnvironmentLink.
+// Uses static config until billing exists (domain model section 8); phones and browsers do not count toward the quota.
 
-/** 未配置时每个账号最多挂 3 台电脑。 */
+/** Maximum environments per account when unconfigured. */
 const DEFAULT_ENVIRONMENT_QUOTA = 3;
 
 const quotaSchema = z.object({
@@ -14,7 +14,7 @@ const quotaSchema = z.object({
     .optional(),
 });
 
-/** 从 Worker 变量读取电脑配额；未配置或格式不对时用默认值。 */
+/** Read the environment quota from Worker env vars; falls back to the default when missing or invalid. */
 export function readEnvironmentQuota(env: unknown): number {
   const parsed = quotaSchema.safeParse(env);
   return (

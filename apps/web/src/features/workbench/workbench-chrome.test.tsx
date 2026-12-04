@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 
 import { useSidebarCollapsed } from "./workbench-chrome.tsx";
 
-// 侧栏收起状态按设备存在 localStorage（sigo:sidebar-collapsed），重开页面仍按上次收起/展开。
+// Sidebar collapsed state is stored per device in localStorage (sigo:sidebar-collapsed) and persists across reloads.
 
 function SidebarState() {
   const { collapsed, toggle } = useSidebarCollapsed();

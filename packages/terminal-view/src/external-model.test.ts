@@ -4,8 +4,8 @@ import { FakeScreenModel } from "./testing/fake-screen-model.ts";
 import { mountForTest, nextFrame, TEST_THEME } from "./testing/fixture.ts";
 import type { Mounted } from "./testing/fixture.ts";
 
-// 外部屏幕模型（SIGO-179）：视图不解析 VT，终端状态只读镜像；换主题只把主题色交给镜像。
-// 替身镜像按「调色板序号 → 主题色」解析，与真镜像同一约定。
+// External screen model (SIGO-179): the view does not parse VT, reading terminal state only from the mirror; theme changes pass theme colors to the mirror.
+// The fake mirror resolves by "palette index -> theme color", matching the real mirror's convention.
 
 let mounted: Mounted | undefined;
 afterEach(() => {

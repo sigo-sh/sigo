@@ -1,4 +1,4 @@
-// 盒式输入框：外框 / 浮动 label / 槽位 / 度量档。错误文案由调用方的 FieldError 承担。
+// Boxed input field: outer box / floating label / slots / size presets. Error copy is handled by the caller's FieldError.
 import { act, type ReactElement } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";

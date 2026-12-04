@@ -8,11 +8,11 @@ import {
 import { paneTerminals, type LayoutSnapshot } from "@sigo/layout/contract";
 import { readLayout } from "@sigo/layout/server";
 
-// 每个 core 一条布局推送（SIGO-196 / SIGO-261 / SIGO-264）：
-// - 所有窗口/标签页与 Inbox 统一挂载共享 `EnvironmentProjection.onDocInvalidated`，
-//   零独立文档订阅连接。
-// - 重连与 `missed` 时由共享事件源触发重新核对，本机与机器目标布局均可立即收敛。
-// - 最后一个消费方离开时中止上游并删掉这份 feed。
+// One layout push stream per core (SIGO-196 / SIGO-261 / SIGO-264):
+// - All windows/tabs and Inbox attach to the shared `EnvironmentProjection.onDocInvalidated`,
+//   with zero standalone document subscription connections.
+// - On reconnect and `missed`, the shared event source triggers reconciliation so both local and Machine target layouts converge immediately.
+// - Aborts upstream and deletes the feed when the last consumer leaves.
 
 const LAYOUT_DOCUMENT = "herdr-app";
 const RETRY_MIN_MS = 250;
@@ -38,7 +38,7 @@ interface Feed {
 
 export interface LayoutSubscription {
   snapshots: AsyncGenerator<LayoutSnapshot>;
-  /** 放掉这个消费方；可重复调用，最后一个离开时一并关闭上游监听。 */
+  /** Release this consumer; idempotent, and closes the upstream listener when the last consumer leaves. */
   close(): void;
 }
 
@@ -64,9 +64,9 @@ function placed({ value }: LayoutSnapshot): ReadonlySet<string> {
 }
 
 /**
- * 布局推送的共享 hub：按 coreId 合并订阅，完全由共享事件源 `SharedDocInvalidationSource` 驱动。
- * `subscribe` 先读一次当前文档（core 不在时直接抛错，由接口回 404/503），再挂到共享 feed 上；
- * 每个订阅从最新快照开始，落后时只拿最新一份。
+ * Shared hub for layout push streams: coalesces subscriptions by coreId, driven solely by `SharedDocInvalidationSource`.
+ * `subscribe` reads the current document first (throwing if core is absent so the endpoint returns 404/503), then attaches to the shared feed;
+ * each subscription starts from the latest snapshot and receives only the newest one when lagging.
  */
 export class LayoutWatchHub {
   readonly #feeds = new Map<string, Feed>();
@@ -78,12 +78,12 @@ export class LayoutWatchHub {
     this.#coreSessions = coreSessions;
   }
 
-  /** 是否支持为该 core 提供 HTTP 布局推送（本机 core 挂共享事件源；机器目标回 501 避免占满浏览器 HTTP/1.1 连接池）。 */
+  /** Whether HTTP layout push is supported for this core (local core uses shared event source; Machine targets return 501 to avoid exhausting the browser HTTP/1.1 connection pool). */
   canWatch(core: CoreSession, _signal?: AbortSignal): boolean {
     return !core.machine;
   }
 
-  /** 同进程写布局成功后同步最新快照到已有订阅，避免重复补读并让机器目标多端实时互通。 */
+  /** Sync the latest snapshot to existing subscribers after an in-process layout write, avoiding redundant re-reads and keeping Machine target clients updated in real time. */
   notify(coreId: string, snapshot: LayoutSnapshot): void {
     const feed = this.#feeds.get(coreId);
     if (!feed || feed.done) return;
@@ -96,9 +96,9 @@ export class LayoutWatchHub {
   async subscribe(core: CoreSession, signal: AbortSignal): Promise<LayoutSubscription> {
     let feed = this.#feeds.get(core.coreId);
     if (!feed || feed.done) {
-      // 首次读文档失败时不要留下 feed：接口按 layout_unavailable 回复，下一次请求重新试。
+      // Do not leave a feed behind if the initial document read fails: the endpoint replies with layout_unavailable and the next request retries.
       const latest = await readLayout(core.documents(signal));
-      // 两个请求同时到达时只留先建好的那份。
+      // Keep only the first feed created when two requests arrive concurrently.
       const shared = this.#feeds.get(core.coreId);
       feed = shared && !shared.done ? shared : this.#create(core, latest);
     }
@@ -134,7 +134,7 @@ export class LayoutWatchHub {
     return { snapshots: snapshots(), close };
   }
 
-  /** Inbox 和布局流共用共享文档失效事件；远端机器在共享失效之外保留低频兜底复核外部写入。 */
+  /** Inbox and layout streams share document invalidation events; remote machines keep a low-frequency fallback poll alongside shared invalidation to catch external writes. */
   async *placements(core: CoreSession, signal: AbortSignal): AsyncGenerator<ReadonlySet<string>> {
     while (!signal.aborted) {
       const pollStop = new AbortController();
@@ -152,7 +152,7 @@ export class LayoutWatchHub {
         }
       } catch {
         pollStop.abort();
-        // 布局暂时不可读仍可投影终端事实；下次读到后再更新窗格归属。
+        // Terminal facts can still be projected while layout is temporarily unreadable; pane ownership updates once it becomes readable again.
       }
       await delay(1_000, undefined, { signal });
     }
@@ -171,7 +171,7 @@ export class LayoutWatchHub {
         const snapshot = await readLayout(latestCore.documents(signal));
         this.notify(core.coreId, snapshot);
       } catch {
-        // 机器目标暂时不可达时跳过本轮，待恢复信号或下轮复核。
+        // Skip this round when the Machine target is temporarily unreachable; wait for recovery signal or next poll.
       }
     }
   }
@@ -226,7 +226,7 @@ export class LayoutWatchHub {
         while (!signal.aborted && !feed.done) {
           pending = false;
           try {
-            // 每次补读优先从 CoreSessions 查最新代次会话（重连后直接复用新 CoreRpcSession，零短连接回退）。
+            // Prefer the latest generation session from CoreSessions on each re-read (reuses the new CoreRpcSession directly after reconnect with zero short-lived connection fallback).
             const activeCore = (await this.#coreSessions?.find(feed.coreId, signal)) ?? initialCore;
             const snapshot = await readLayout(activeCore.documents(signal));
             retryDelay = RETRY_MIN_MS;

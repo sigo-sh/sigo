@@ -16,8 +16,9 @@ import {
   sharedCoreEnvironment,
 } from "./dev-core.ts";
 
-// 开发入口默认连日常 core 看真实数据；`--dev-core` 连共享开发 core（SIGO-161）。从 herdr 终端或日常 shell 里跑
-// `pnpm dev`，继承来的 HC_SOCKET / HC_TERMINAL_SOCKET 指向别的 core 时，日常 core 路径与发给开发 core 的环境都不受它影响。
+// Dev entrypoints connect to the daily core by default to inspect real data; `--dev-core` connects to the shared dev core (SIGO-161).
+// When running `pnpm dev` from a herdr terminal or daily shell where inherited HC_SOCKET / HC_TERMINAL_SOCKET point to another core,
+// neither the daily core path nor the environment passed to the dev core is affected.
 
 const DAILY_SOCKET = "/Users/someone/.local/state/herdr-core/default/default.sock";
 const inheritedFromDailyTerminal = {
@@ -52,7 +53,7 @@ test("defaults to daily core at herdr-core default session, ignoring inherited H
   expect(dailyCoreSocket({ HOME: "/Users/someone", XDG_STATE_HOME: "/state" })).toBe(
     "/state/herdr-core/default/default.sock",
   );
-  // 相对的 XDG_STATE_HOME 不算数，回落到 ~/.local/state。
+  // Relative XDG_STATE_HOME is ignored and falls back to ~/.local/state.
   expect(dailyCoreSocket({ HOME: "/Users/someone", XDG_STATE_HOME: "state" })).toBe(DAILY_SOCKET);
 });
 
@@ -73,7 +74,7 @@ test("sharedCoreEnvironment replaces inherited daily core variables", () => {
   for (const name of ["HC_TERMINAL_SOCKET", "HC_TERMINAL_ID", "HC_SCOPE", "SIGO_CORE_SOCKETS"])
     expect(env[name]).toBeUndefined();
   expect(Object.values(env)).not.toContain(DAILY_SOCKET);
-  // 开发 core 里的 shell 沿用用户自己的 HOME。
+  // Shells inside the dev core inherit the user's own HOME.
   expect(env["HOME"]).toBe("/Users/someone");
 });
 

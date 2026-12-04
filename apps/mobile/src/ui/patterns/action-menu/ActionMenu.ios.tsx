@@ -3,8 +3,8 @@ import {
   accessibilityIdentifier,
   accessibilityLabel as swiftAccessibilityLabel,
 } from "@expo/ui/swift-ui/modifiers";
-// 动作型 pull-down 菜单（iOS）：原生 SwiftUI `Menu` + `Button(systemImage:)`。
-// Android 与测试走 `ActionMenu.tsx` 的 ChoiceSheet 退化实现。
+// Action pull-down menu (iOS): native SwiftUI `Menu` + `Button(systemImage:)`.
+// Android and tests fall back to the ChoiceSheet implementation in `ActionMenu.tsx`.
 import type { ComponentProps, ReactElement } from "react";
 
 import { SwiftUIHost } from "../../infra/swift-ui-host/SwiftUIHost.tsx";

@@ -1,25 +1,26 @@
 /**
- * 端到端按键延迟追踪（SIGO-176，SIGO-175 P0）。React-free。
+ * End-to-end key latency tracer (SIGO-176, SIGO-175 P0). React-free.
  *
- * 每次按键分配一个追踪 ID，沿链路在固定点位打时间戳（点位命名见 `LATENCY_POINTS`）。时间都在
- * 渲染端 `performance.now()` 时基上；core 一侧的时间戳由调用方从墙钟换算过来。
- * 开关关闭时 `begin` 返回 undefined，其余调用对 undefined 都是空操作，热路径只多一次判断。
+ * Each keystroke gets a trace ID and records timestamps at fixed hops along the pipeline (named in
+ * `LATENCY_POINTS`). All times use the renderer `performance.now()` timebase; core-side timestamps are
+ * converted from wall-clock time by the caller. When disabled, `begin` returns undefined and all other
+ * calls with undefined are no-ops, adding only a single branch on the hot path.
  */
 
 /**
- * 追踪点位，按链路顺序：
- * - `key`：按键事件发生（DOM keydown 的 `timeStamp`）。
- * - `send`：输入离开渲染端（写进终端数据通道）。
- * - `core`：输入交给 core（Companion 把字节写进 core 套接字之后）。
- * - `echo`：这次按键之后第一段输出回到渲染端（数据通道上的输出记录到达）。
- * - `paint`：带着这段输出的那一帧画完（渲染器在 rAF 里提交之后）。
+ * Trace points in pipeline order:
+ * - `key`: keydown event occurred (DOM keydown `timeStamp`).
+ * - `send`: input left the renderer (written to the terminal data channel).
+ * - `core`: input handed to core (after Companion writes bytes to the core socket).
+ * - `echo`: first output after this keystroke arrived back in the renderer (output record received on data channel).
+ * - `paint`: frame carrying that output finished painting (after renderer commits in rAF).
  */
 export const LATENCY_POINTS = ["key", "send", "core", "echo", "paint"] as const;
 export type LatencyPoint = (typeof LATENCY_POINTS)[number];
 
 /**
- * 相邻点位之间的跳。本机路径四跳；中继路径拿不到 core 时间戳，`uplink` 与 `core` 合成 `round-trip`。
- * 各跳之和恒等于 `key → paint` 的总延迟。
+ * Hops between adjacent trace points. Local path has four hops; Relay path lacks core timestamps, so
+ * `uplink` and `core` merge into `round-trip`. The sum of hops always equals total `key -> paint` latency.
  */
 export const LATENCY_HOPS = {
   input: ["key", "send"],
@@ -36,7 +37,7 @@ const ALL_HOPS: readonly LatencyHop[] = ["input", "uplink", "core", "round-trip"
 
 export interface LatencySample {
   readonly id: number;
-  /** `local`：拿到了 core 时间戳；`relay`：没有（经中继时只记总延迟与往返）。 */
+  /** `local`: core timestamp available; `relay`: unavailable (records only total and round-trip over Relay). */
   readonly path: "local" | "relay";
   readonly points: Readonly<Partial<Record<LatencyPoint, number>>>;
   readonly hops: Readonly<Partial<Record<LatencyHop, number>>>;
@@ -54,20 +55,20 @@ export interface LatencySummary {
   readonly count: number;
   readonly hops: Readonly<Partial<Record<LatencyHop, LatencyDistribution>>>;
   readonly total: LatencyDistribution;
-  /** 各样本「各跳之和 − 总延迟」的最大绝对值（ms），验收要求 ≤ 1ms。 */
+  /** Max absolute value of `(sum of hops - total latency)` across samples (ms); acceptance requires <= 1ms. */
   readonly maxSumError: number;
 }
 
 export interface LatencyTracer {
   readonly enabled: boolean;
-  /** 一次按键开始；`scope` 是承接这次输入的窗格连接，回显按它归属。 */
+  /** Starts a keystroke trace; `scope` is the pane connection handling this input, used to attribute echoes. */
   begin(scope: object, key: number): number | undefined;
   mark(trace: number | undefined, point: "send", at: number): void;
-  /** 输入回执到了：`at` 是 core 收到输入的时间；拿不到时传 undefined（中继路径）。 */
+  /** Input receipt arrived: `at` is when core received the input, or undefined when unavailable (Relay path). */
   settleCore(trace: number | undefined, at: number | undefined): void;
-  /** 输入没送出（失去输入权、请求失败）：丢掉这次追踪。 */
+  /** Input was not sent (lost control or request failed): drop this trace. */
   abandon(trace: number | undefined): void;
-  /** 窗格收到一段输出：归给已经送出、还没等到回显的按键，返回它们，等画出后交给 `painted`。 */
+  /** Pane received output: attributes it to sent keystrokes still awaiting echo and returns their IDs for `painted` after drawing. */
   echo(scope: object, at: number): number[];
   painted(traces: readonly number[], at: number): void;
   samples(): readonly LatencySample[];
@@ -79,7 +80,7 @@ interface OpenTrace {
   readonly id: number;
   readonly scope: object;
   readonly points: Partial<Record<LatencyPoint, number>>;
-  /** 输入回执已到（不论有没有 core 时间戳）。 */
+  /** Input receipt arrived (whether or not a core timestamp was included). */
   coreSettled: boolean;
 }
 
@@ -90,7 +91,7 @@ export function createLatencyTracer({
 }: {
   enabled: boolean;
   capacity?: number;
-  /** 按键后这么久还没完成就丢掉，免得之后的输出误归给它。 */
+  /** Drop traces that have not completed this long after keydown so later output is not misattributed to them. */
   timeoutMs?: number;
 }): LatencyTracer {
   let nextId = 1;
@@ -183,7 +184,7 @@ export function createLatencyTracer({
   };
 }
 
-/** 最近秩分位数：排序后取第 ⌈n·q⌉ 个。 */
+/** Nearest-rank quantile: picks the ceil(n * q)-th element from a sorted array. */
 function quantile(sorted: readonly number[], q: number) {
   return sorted[Math.max(0, Math.ceil(sorted.length * q) - 1)] ?? 0;
 }

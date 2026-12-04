@@ -1,7 +1,7 @@
 import { Rectangle } from "@expo/ui/swift-ui";
 import { foregroundStyle, glassEffect } from "@expo/ui/swift-ui/modifiers";
-// Liquid Glass 背板（iOS 26+）：走 `@expo/ui` 的 SwiftUI `glassEffect`。
-// 透明 `Rectangle` 挂玻璃——玻璃画在视图背后，内容透明故只剩材质；Rectangle 贪婪撑满 Host。
+// Liquid Glass backdrop (iOS 26+): uses `@expo/ui` SwiftUI `glassEffect`.
+// Transparent `Rectangle` carries the glass effect behind the view so only the material shows; Rectangle greedily fills the Host.
 import { StyleSheet } from "react-native";
 
 import { SwiftUIHost } from "../../infra/swift-ui-host/SwiftUIHost.tsx";

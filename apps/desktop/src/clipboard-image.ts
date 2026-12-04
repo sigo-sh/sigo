@@ -20,7 +20,7 @@ const imageByExtension = new Map<string, TerminalImageType>([
 const MAX_URI_LIST_BYTES = 32 * 1024;
 
 async function readImageFile(path: string) {
-  // 打开后按句柄判断，避免复制目录、管道或随读取增长的文件占用主进程。
+  // Inspect via file descriptor after opening so copying directories, pipes, or growing files cannot block the main process.
   const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
     const { size } = await file.stat().then((stats) => {
@@ -56,7 +56,7 @@ async function readImageReferences(list: Blob) {
         ? ({ kind: "image", type, bytes: image.bytes } as const)
         : image;
     } catch {
-      // 文件被移动或无法打开时还可尝试同一次复制中的其他条目。
+      // If a file was moved or cannot be opened, keep trying other entries from the same copy operation.
     }
   }
 }

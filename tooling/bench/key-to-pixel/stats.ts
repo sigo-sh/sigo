@@ -1,4 +1,4 @@
-// 延迟样本的分布统计：最近秩百分位，样本按毫秒计。
+// Latency sample distribution statistics: nearest-rank percentiles in milliseconds.
 
 export type LatencySummary = {
   n: number;
@@ -10,7 +10,7 @@ export type LatencySummary = {
   p99: number;
 };
 
-// 最近秩法：第 ceil(q·n) 个（1 起）有序样本，不插值，结果总是一个真实样本。
+// Nearest-rank method: the ceil(q * n)-th (1-based) sorted sample, without interpolation, so the result is always an actual sample.
 function nearestRank(sorted: readonly number[], q: number): number {
   const rank = Math.max(1, Math.ceil(q * sorted.length));
   const value = sorted[rank - 1];

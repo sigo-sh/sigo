@@ -74,7 +74,7 @@ function shortcutTarget(id: ShortcutId) {
 const pageZoomKey = Symbol();
 let nativePasteGesture: { target: EventTarget; identity: string } | undefined;
 const consumedKeys = new Map<string, ShortcutId | typeof pageZoomKey | null>();
-// 只给同一次 DOM 事件授权。连发和松开由已经收到按下的终端视图负责。
+// Grant permission only for this DOM event; key repeat and release belong to the terminal view that received keydown.
 const forwardedHostKeys = new WeakSet<KeyboardEvent>();
 const editingKeys = new WeakMap<KeyboardEvent, (typeof TERMINAL_EDIT_SHORTCUTS)[number]>();
 
@@ -96,12 +96,12 @@ interface TerminalKeyboardState {
 }
 
 const terminalCompositions = new WeakMap<EventTarget, TerminalKeyboardState>();
-// 处理器挂上或卸下时通知订阅者：⌘K 里的同名动作只在有处理器时列出（例如单个终端页没有窗格区）。
+// Notify subscribers when handlers mount or unmount: duplicate Cmd+K actions only appear while a handler is active (e.g., standalone terminal page has no Pane area).
 const listeners = new Set<() => void>();
 
 let actionTargets: ReadonlyMap<ShortcutId, RegisteredShortcut> = new Map();
 let configuration = createShortcutConfiguration(false, [], []);
-/** 生成当前绑定时用的动作集合（逗号拼接，比较用）。 */
+/** Comma-joined action set used to compute current bindings (for change comparison). */
 let boundActions = "";
 let bindingsQueued = false;
 
@@ -130,8 +130,9 @@ function changed() {
       return target ? [[id, target]] : [];
     }),
   );
-  // 绑定只取决于「哪些动作有目标」。点击切换时工作区一批快捷键换目标（先注销再注册），动作集合中途反复变又
-  // 变回来：攒到这一批提交之后的微任务里算一次（SIGO-298：逐个重算占点击任务约 2 ms）。读配置的入口先补算。
+  // Bindings depend only on "which actions have targets". Clicking to switch workspaces unregisters and re-registers a batch of shortcuts,
+  // flipping the action set back and forth mid-commit: coalesce into one microtask after the commit batch (SIGO-298: recomputing per change cost ~2ms on click).
+  // Readers of the configuration recompute eagerly if needed.
   if (!bindingsQueued && actionKeys() !== boundActions) {
     bindingsQueued = true;
     queueMicrotask(() => {
@@ -157,7 +158,7 @@ function consume(event: KeyboardEvent) {
   event.stopPropagation();
 }
 
-/** 全局捕获层与终端焦点动作共用对应视口的真实组字态。 */
+/** Global capture layer and terminal focus actions share the viewport's true composition state. */
 export function registerTerminalComposition(
   viewport: HTMLElement,
   isComposing: () => boolean,
@@ -196,7 +197,7 @@ function keyIdentity(event: KeyboardEvent): string | undefined {
   return undefined;
 }
 
-/** 保留首次按下的原生行为，例如 Enter 激活按钮，后续连发和松开仍由当前控件拥有。 */
+/** Preserve native behavior on initial keydown (e.g. Enter activating a button); repeats and keyup remain owned by the current control. */
 export function retainFocusKey(event: KeyboardEvent): boolean {
   const identity = keyIdentity(event);
   if (!identity || event.repeat || !canRunShortcut(event)) return false;
@@ -204,7 +205,7 @@ export function retainFocusKey(event: KeyboardEvent): boolean {
   return true;
 }
 
-/** 视口焦点动作由视口匹配，按下后的归属仍随整个窗口。 */
+/** Viewport focus actions are matched by the viewport; post-keydown ownership still tracks at the window level. */
 export function consumeFocusKey(event: KeyboardEvent): boolean {
   if (!retainFocusKey(event)) return false;
   consume(event);
@@ -241,7 +242,7 @@ function onKeyDown(
       consume(event);
       return;
     }
-    // 归属在按下时决定。组字、焦点等变化只影响是否还能重复执行动作。
+    // Ownership is decided at keydown; composition or focus changes only affect whether the action may repeat.
     const repeatAction =
       consumed !== null &&
       (isNavigationShortcut(consumed) || isTerminalViewShortcut(consumed)) &&
@@ -293,7 +294,7 @@ function onKeyDown(
   consume(event);
 }
 
-/** Electron 的终端输入区直接使用原生剪贴板，其余编辑区保留系统粘贴。 */
+/** Electron terminal input uses the native clipboard directly; other editable areas preserve system paste. */
 function desktopSystemPaste(event: KeyboardEvent) {
   return (
     configuration.environment.platform === "macos" &&
@@ -383,7 +384,7 @@ function onKeyUp(event: KeyboardEvent) {
   if (identity && consumedKeys.delete(identity)) consume(event);
 }
 
-/** 只消费同一原生粘贴手势在同一输入目标随后产生的一次 paste。 */
+/** Consume only the single subsequent paste event on the same input target from this native paste gesture. */
 export function consumeNativePaste(event: Event): boolean {
   if (!nativePasteGesture || nativePasteGesture.target !== event.target) return false;
   nativePasteGesture = undefined;
@@ -412,12 +413,12 @@ export function shortcutAvailableNow(id: ShortcutId): boolean {
   return target ? (target.availableNow?.() ?? target.available) : false;
 }
 
-/** 已进入动作即保留本次消费，失败时不再把原始按键送进终端。 */
+/** Once an action has entered execution, keep it consumed so a failing raw key is not sent to the terminal. */
 export function runShortcut(id: ShortcutId): boolean {
   return executeShortcut(id) !== "unavailable";
 }
 
-/** 面板退场后执行的动作必须仍指向选择时的业务目标。 */
+/** Actions executed after palette dismissal must still point to the target chosen at selection time. */
 export function captureTargetedShortcut(id: ShortcutId): (() => boolean) | undefined {
   const registration = shortcutTarget(id);
   if (!registration?.available || registration.target === undefined) return;
@@ -433,7 +434,7 @@ function terminalIsComposing() {
   return terminalKeyboardState(document.activeElement)?.isComposing() ?? false;
 }
 
-/** 开始收快捷键；返回停止函数（测试用）。整个页面只调一次。 */
+/** Start listening for shortcuts; returns a stop function (for tests). Call only once per page. */
 export function startShortcuts(
   desktop: Pick<DesktopWorkbench, "shortcuts"> | undefined,
 ): () => void {
@@ -477,7 +478,7 @@ export function startShortcuts(
         ),
       passes: (press) =>
         explicitlyPassesShortcut(configuration.effective, configuration.environment, press) ||
-        // Meta 默认不交给 PTY。已识别的字号和回看组合无可执行动作时仍保留原键。
+        // Meta never goes to PTY by default; recognized font-size and scrollback combos still retain the raw key when unavailable.
         (configuration.environment.platform === "macos" &&
           press.metaKey &&
           matchEffectiveShortcut(
@@ -523,7 +524,7 @@ export function startShortcuts(
   };
 }
 
-/** 只有当前唯一可用的目标执行动作。 */
+/** Only the single currently available target executes the action. */
 export function useShortcut(
   id: ShortcutId,
   handler: () => void | false,
@@ -588,7 +589,7 @@ function subscribeBindings(listener: () => void) {
 }
 
 export function readShortcutConfiguration() {
-  // 还没到微任务时读：先按当前动作集合补算（不通知，通知留给微任务）。
+  // Read before the microtask runs: recompute eagerly for the current action set without notifying (notification stays in the microtask).
   if (bindingsQueued && actionKeys() !== boundActions) computeBindings();
   return configuration;
 }
@@ -597,7 +598,7 @@ export function useShortcutConfiguration() {
   return useSyncExternalStore(subscribeBindings, readShortcutConfiguration);
 }
 
-/** 每份配置各算一次主提示：订阅提示的组件很多（每个窗格、每个分组标题），快照读取不重复过滤绑定。 */
+/** Compute the primary hint once per configuration: many components subscribe (each Pane and group header), so snapshot reads avoid re-filtering bindings. */
 const hints = new WeakMap<ShortcutConfiguration, Map<ShortcutId, string>>();
 
 function readShortcutHint(id: ShortcutId): string {
@@ -616,8 +617,8 @@ function readShortcutHint(id: ShortcutId): string {
 }
 
 /**
- * 菜单与工具栏用同一有效主绑定；一览同时展示别名。只订阅这一条提示的字符串（SIGO-296）：点击切 Space 时动作集合
- * 变化会重算整份配置，提示没变的组件不跟着重渲染。
+ * Menus and toolbars share the same effective primary binding; the overview also shows aliases. Subscribe only to this hint string (SIGO-296):
+ * clicking to switch Space changes the action set and recomputes the whole configuration, while components whose hint did not change avoid re-rendering.
  */
 export function useShortcutHint(id: ShortcutId, _desktop?: boolean): string {
   return useSyncExternalStore(subscribeBindings, () => readShortcutHint(id));

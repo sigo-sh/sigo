@@ -1,4 +1,4 @@
-"""在隔离 PTY 中回显单字节并写出可校验的大量输出。"""
+"""Echo single bytes in an isolated PTY and write verifiable bulk output."""
 
 import os
 import sys

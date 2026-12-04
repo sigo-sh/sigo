@@ -1,23 +1,23 @@
-// FormScrollView 两端共用的契约。
-// 键盘避让：iOS 走 RN 原生 `automaticallyAdjustKeyboardInsets`；Android 依赖窗口
-// `adjustResize` 与壳层 KeyboardAvoidingView（Sigo 未安装 react-native-keyboard-controller）。
+// Shared contract for FormScrollView across platforms.
+// Keyboard avoidance: iOS uses RN's native `automaticallyAdjustKeyboardInsets`; Android relies on
+// window `adjustResize` and shell KeyboardAvoidingView (Sigo does not install react-native-keyboard-controller).
 import type { ComponentRef, Ref } from "react";
 import type { ScrollView, ScrollViewProps } from "react-native";
 
-/** 聚焦输入框与键盘顶边之间留的呼吸位（保留 Berth 契约；本实现不直接消费）。 */
+/** Breathing space between the focused input and the keyboard top edge (kept for Berth contract compatibility; unused here). */
 export const KEYBOARD_BOTTOM_OFFSET = 16;
 
-/** 底层 `ScrollView` 的命令式把手（`scrollTo`）。 */
+/** Imperative handle for the underlying `ScrollView` (`scrollTo`). */
 export type FormScrollViewRef = ComponentRef<typeof ScrollView>;
 
 export type FormScrollViewProps = ScrollViewProps & {
   readonly className?: string;
   readonly contentContainerClassName?: string;
   /**
-   * 滚动容器之外、却会被键盘一起盖住的底部遮挡高 + 呼吸位。
-   * 保留 Berth 公开契约；Sigo 版没有 keyboard-controller，Android 由壳层避让。
+   * Bottom occlusion height outside the scroll container plus breathing room that would also be covered by the keyboard.
+   * Kept for Berth public contract compatibility; Sigo has no keyboard-controller, and Android relies on the shell.
    */
   readonly bottomOffset?: number;
-  /** React 19 下 `ref` 是普通 prop；显式写进契约，读者才知道这件转发 ref。 */
+  /** In React 19 `ref` is a regular prop; declare it explicitly in the contract so readers know this component forwards ref. */
   readonly ref?: Ref<FormScrollViewRef>;
 };

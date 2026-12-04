@@ -26,7 +26,7 @@ const symbols: Readonly<Record<string, string>> = {
   Equal: "=",
 };
 
-// 数字锁关闭时，code 保留数字键盘位置，key 切到导航键。
+// When NumLock is off, code retains the numpad position while key switches to the navigation key.
 const keypadNamedKeys: Readonly<Record<string, string>> = {
   NumpadEnter: "Enter",
   Numpad0: "Insert",
@@ -183,7 +183,7 @@ export function shortcutTriggersOverlap(
     )
   )
     return false;
-  // getLayoutMap 只给无修饰字形，无法据此排除 Option 产出的字符。
+  // getLayoutMap only returns unshifted base glyphs, so it cannot rule out characters produced with Option.
   if (physical.modifiers.includes("Alt")) return true;
   const observed = layout?.get(physical.code);
   if (observed === undefined) return true;

@@ -9,15 +9,16 @@ import {
 
 import { loadEnvironmentId } from "./environment-identity.ts";
 
-// 环境本机记下的账号链接（`sigo login` 写入）。账号被删除或解除链接时，云端删掉 EnvironmentLink，
-// 环境查询到后在本机记下「账号已解除」；已信任的设备在环境本机，云端不碰，由用户决定是否撤销。
+// Account link stored locally on the Environment (written by `sigo login`). When the Account is deleted or unlinked,
+// the cloud removes the EnvironmentLink; once the Environment observes this, it records "unlinked" locally.
+// Trusted devices remain stored locally on the Environment and are left untouched by the cloud for the user to revoke.
 
 export interface AccountLink {
-  /** 环境挂在哪个 Sigo 服务上（origin）。 */
+  /** Sigo Service origin this Environment is linked to. */
   service: string;
   accountId: string;
   linkedAt: Date;
-  /** 查询到服务已解除链接的时间；仍挂着时没有该字段。 */
+  /** Timestamp when the Service reported the link removed; omitted while still linked. */
   unlinkedAt?: Date;
 }
 
@@ -25,7 +26,7 @@ export type AccountLinkState =
   | { kind: "not_linked" }
   | { kind: "linked"; link: AccountLink }
   | { kind: "unlinked"; link: AccountLink & { unlinkedAt: Date } }
-  /** 服务暂时不可达或响应异常，无法确认。 */
+  /** Service is temporarily unreachable or returned an invalid response; status cannot be confirmed. */
   | { kind: "unknown"; link: AccountLink };
 
 function openLinkDatabase(directory: string): DatabaseSync {
@@ -38,14 +39,14 @@ function openLinkDatabase(directory: string): DatabaseSync {
       unlinked_at INTEGER
     );
   `);
-  // SIGO-37 建的表没有 unlinked_at：补列，原有链接视为仍挂着。
+  // Tables created in SIGO-37 lack unlinked_at: add the column and treat existing links as still linked.
   const columns = database.prepare("PRAGMA table_info(account_link)").all();
   if (!columns.some((column) => column.name === "unlinked_at"))
     database.exec("ALTER TABLE account_link ADD COLUMN unlinked_at INTEGER");
   return database;
 }
 
-/** `sigo login` 成功后记下链接；重新登录会清掉此前的「账号已解除」。 */
+/** Record the link after a successful `sigo login`; re-logging in clears any prior unlinked state. */
 export function saveAccountLink(
   directory: string,
   link: { service: string; accountId: string },
@@ -73,7 +74,7 @@ function markUnlinked(directory: string, now: Date): void {
   }
 }
 
-/** 环境当前挂在哪个服务的哪个账号上；没有 `sigo login` 过时返回 undefined。 */
+/** Return the Service and Account this Environment is currently linked to; undefined if never linked via `sigo login`. */
 export function loadAccountLink(directory: string): AccountLink | undefined {
   loadEnvironmentId(directory);
   const database = openLinkDatabase(directory);
@@ -124,14 +125,14 @@ async function queryLinked(
     return status.success ? status.data.linked : undefined;
   } catch (error) {
     if (signal?.aborted) throw error;
-    // 断网、超时或非 JSON：无法确认，按 unknown 处理，不改本机记录。
+    // Network failure, timeout, or non-JSON: cannot confirm, treat as unknown without altering local state.
     return undefined;
   }
 }
 
 /**
- * 向所链接的服务确认环境是否仍挂在账号上。已记下解除的不再查询；
- * 服务答复已解除时在本机记下，之后离线也能显示「账号已解除」。
+ * Verify with the linked Service whether this Environment is still linked to the Account. Skips querying if already
+ * recorded as unlinked; persists the unlinked state locally when the Service reports it so offline views can still show it.
  */
 export async function checkAccountLink(
   directory: string,

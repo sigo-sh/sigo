@@ -4,18 +4,20 @@ import { MessageChannelMain, type MessagePortMain, type Session, type WebContent
 import type { OwnerSession } from "./companion-client.ts";
 import { recordsHandshakeHeaders } from "./records-handshake.ts";
 
-// 终端数据通道的接线（ADR-0028，SIGO-289）：主进程只负责让页面的数据通道 worker 连上这台电脑唯一的 Companion
-// （ADR-0014），终端字节不经主进程。
+// Terminal data channel wiring (ADR-0028, SIGO-289): the main process only connects the page's
+// data channel worker to this computer's sole Companion (ADR-0014); terminal bytes do not pass
+// through the main process.
 //
-// - 桌面托管着 Companion：新建一对 MessagePort，一头连同窗口本机主人会话的 cookie 交给托管 Companion，
-//   一头经 preload 交给页面（再转给 worker）。
-// - 没托管（命令行先起的 Companion、开发模式）：告诉页面 Companion 的回环 WebSocket 地址，worker 同浏览器一样直连；
-//   本机主人 cookie 不给页面，由这里在握手时补上（见 `records-handshake.ts`）。
+// - Managed Companion: create a MessagePort pair; hand one end with the window's Local owner
+//   session cookie to managed Companion, and pass the other via preload to the page (for the worker).
+// - Unmanaged (CLI-started Companion or dev mode): tell the page Companion's loopback WebSocket URL
+//   so the worker connects directly just like a browser; the Local owner cookie is kept from the
+//   page and injected here during the handshake (see `records-handshake.ts`).
 
 export const terminalRecordsChannels = {
-  /** 渲染端 → 主进程：要一条数据通道（worker 开通道或断线重连时）。 */
+  /** Renderer -> main process: request a data channel (when worker opens or reconnects). */
   connect: "terminal-records-connect",
-  /** 主进程 → preload：回一条数据通道，带端口（`port`）或回环地址（`websocket`），连不上时 `unavailable`。 */
+  /** Main process -> preload: return a data channel with a `port`, `websocket` URL, or `unavailable`. */
   link: "terminal-records-link",
 } as const;
 
@@ -24,7 +26,7 @@ export type RecordLinkOffer =
   | { kind: "websocket"; url: string }
   | { kind: "unavailable" };
 
-/** 协议只服务的那个工作台窗口与它的本机主人会话。 */
+/** The single workbench window served by this protocol and its Local owner session. */
 export interface RecordsWindow {
   readonly contents: WebContents;
   readonly owner: OwnerSession;
@@ -32,15 +34,15 @@ export interface RecordsWindow {
 }
 
 export interface TerminalRecordsOptions {
-  /** 把端口交给托管 Companion；没在托管时返回 false。 */
+  /** Hand the port to managed Companion; returns false when not managed. */
   openHosted(port: MessagePortMain, cookie: string): boolean;
-  /** 当前工作台窗口；没有时 undefined。 */
+  /** Current workbench window, or undefined if none. */
   window(): RecordsWindow | undefined;
 }
 
-/** 回环握手的 URL 过滤：只看发往 127.0.0.1 的 WebSocket，余下由 `recordsHandshakeHeaders` 逐条核对。 */
+/** URL filter for loopback handshakes: inspect WebSockets to 127.0.0.1; `recordsHandshakeHeaders` validates each request. */
 const LOOPBACK_SOCKETS = ["ws://127.0.0.1:*/*"];
-/** 等本机主人会话（Companion 在服务、cookie 兑换）最多这么久。 */
+/** Maximum wait for the Local owner session (Companion serving + cookie exchange). */
 const OWNER_TIMEOUT_MS = 20_000;
 
 export class TerminalRecords {
@@ -50,7 +52,7 @@ export class TerminalRecords {
     this.#options = options;
   }
 
-  /** 工作台会话里的回环握手：发往当前 Companion 数据通道、出自当前窗口的补上 cookie，其余一律取消。 */
+  /** Loopback handshake in the workbench session: inject cookie for requests from the current window to the current Companion data channel; cancel all others. */
   install(session: Session): void {
     session.webRequest.onBeforeSendHeaders({ urls: LOOPBACK_SOCKETS }, (details, callback) => {
       const current = this.#options.window();
@@ -69,7 +71,7 @@ export class TerminalRecords {
     });
   }
 
-  /** 给窗口回一条数据通道（端口或回环地址）；回复经 preload 投到页面。 */
+  /** Reply to the window with a data channel (port or loopback URL); delivered to the page via preload. */
   async connect(current: RecordsWindow): Promise<void> {
     const deliver = (offer: RecordLinkOffer, ports: MessagePortMain[] = []) => {
       if (!current.contents.isDestroyed())

@@ -14,35 +14,35 @@ import {
 import type { InboxState } from "../inbox/inbox-api.ts";
 import { useWorkbench } from "./workbench-context.ts";
 
-// 侧栏按电脑汇总（路线文档「电脑与 core」、SIGO-112 / SIGO-262）：登录账号后桌面和本机浏览器列出账号下所有电脑，
-// 本机与账号下其他电脑统一共享 `/api/environment/stream` 投影流（与主区共用同一份模块级 store，不再做周期性
-// `/api/terminals` 轮询）。托管 Web 一页只打开一台电脑，就是这一台。
+// Sidebar aggregation by computer (roadmap "Computers & core", SIGO-112 / SIGO-262): once signed in, desktop and local browser list all computers under the account.
+// Local and other account computers share the `/api/environment/stream` projection stream (sharing the same module-level store as the main area, replacing periodic
+// `/api/terminals` polling). Hosted Web opens one computer per page, so that is the single computer listed.
 
 export type ComputerStatus =
-  /** 读得到目录。 */
+  /** Directory is readable. */
   | "online"
-  /** 中继说不在线，或这次读不到；已读到的 Space 和 Inbox 照常列出。 */
+  /** Relay reports offline or read failed; previously read Spaces and Inbox entries remain listed. */
   | "offline"
-  /** 那台电脑开了「新设备需批准」，在等它批准这台电脑。 */
+  /** That computer enabled "New devices require approval" and is waiting to approve this device. */
   | "approval"
-  /** 那台电脑拒绝或撤销了这台电脑，或账号里已没有它。 */
+  /** That computer denied or revoked this device, or is no longer in the account. */
   | "refused";
 
 export interface Computer {
   environmentId: string;
   name: string;
-  /** 桌面的本机；Web 上是当前打开的那台。 */
+  /** Local computer on desktop; the currently opened computer on Web. */
   local: boolean;
-  /** 主区正在显示这台。 */
+  /** Currently shown in the main area. */
   current: boolean;
   status: ComputerStatus;
-  /** 等那台电脑批准时，本设备算出的核对码（在那台电脑上核对）。 */
+  /** Verification code computed by this device while waiting for that computer's approval (verified on that computer). */
   approvalCode: string | undefined;
-  /** 最近一次读到的目录；从没读到过时为空。 */
+  /** Most recently read directory; undefined if never read. */
   directory: TerminalDirectory | undefined;
 }
 
-/** 读不到另一台电脑的目录：接入失败的原因，等待批准时另带核对码。 */
+/** Failed to read another computer's directory: access failure reason, plus verification code when waiting for approval. */
 export class ComputerUnavailable extends Error {
   override name = "ComputerUnavailable";
   readonly reason: string;
@@ -56,7 +56,7 @@ export class ComputerUnavailable extends Error {
 
 const REFUSALS = new Set(["not_in_account", "grant_rejected", "device_revoked", "approval_denied"]);
 
-/** 接入失败的原因归到组头状态。 */
+/** Map access failure reason to group header status. */
 export function computerStatus(
   error: unknown,
   listedOnline: boolean,
@@ -91,8 +91,8 @@ function projectionComputerStatus(
 }
 
 /**
- * 本机浏览器登录了所选服务时，账号「我的电脑」里的电脑（SIGO-163）。托管 Web 与桌面不读（`service` 为
- * undefined）：托管 Web 一页一台，桌面的账号会话在主进程，经 IPC 读。与账号页共用同一份会话与列表缓存。
+ * Computers under the account's "My computers" when local browser is signed into the selected service (SIGO-163). Hosted Web and desktop skip this (`service` is
+ * undefined): hosted Web shows one computer per page, and desktop's account session lives in the main process via IPC. Shares session and list cache with the account page.
  */
 function useBrowserAccountComputers(service: URL | undefined) {
   const sessionOptions = service && accountSessionQuery(service);
@@ -115,15 +115,15 @@ function useBrowserAccountComputers(service: URL | undefined) {
 }
 
 /**
- * 侧栏的电脑列表：本机（或 Web 当前那台）在前，其余按账号「我的电脑」的顺序。
- * `current` 是主区正在显示的那台电脑的目录。
+ * Sidebar computer list: local computer (or current Web computer) first, followed by the rest in "My computers" order.
+ * `current` is the directory of the computer currently displayed in the main area.
  */
 export function useComputers(
   current: TerminalDirectory | undefined,
   currentError = false,
 ): {
   computers: Computer[];
-  /** 已登录账号：显示「全部电脑」筛选。 */
+  /** Signed into an account: show the "All computers" filter. */
   signedIn: boolean;
 } {
   const workbench = useWorkbench();
@@ -149,7 +149,7 @@ export function useComputers(
     subscribeLocalSidebar,
   );
 
-  // 所有远端电脑与主区共享同一份 `/api/environment/stream` store，零周期性 `/api/terminals` 轮询。
+  // All remote computers share the `/api/environment/stream` store with the main area with zero periodic `/api/terminals` polling.
   const remoteStreams = useEnvironmentProjections(
     remotes.map(({ id }) => ({
       client: computerClient(workbench, id),
@@ -158,7 +158,7 @@ export function useComputers(
     })),
   );
 
-  // 托管 Web：一页只列主区这台电脑。
+  // Hosted Web: list only the computer in the main area on this page.
   if (!host && !localBrowser)
     return {
       signedIn: false,
@@ -227,12 +227,12 @@ function readFilter() {
     const stored = localStorage.getItem(FILTER_KEY);
     return isRelayId(stored) ? stored : "all";
   } catch {
-    // 存储不可用：每次打开都从「全部电脑」开始。
+    // Storage unavailable: start from "All computers" on each open.
     return "all";
   }
 }
 
-/** 「全部电脑」筛选：`all` 或某台电脑的环境 id，按设备记住。 */
+/** "All computers" filter: `"all"` or a computer's environment id, persisted per device. */
 export function useComputerFilter() {
   const [filter, setFilterState] = useState(readFilter);
   function setFilter(next: string) {
@@ -240,19 +240,19 @@ export function useComputerFilter() {
     try {
       localStorage.setItem(FILTER_KEY, next);
     } catch {
-      // 存不下时只在本次打开里生效。
+      // Only applies to the current session if storage cannot persist.
     }
   }
   return { filter, setFilter };
 }
 
-/** 按筛选留下的电脑；筛的那台已不在列表里（退出账号、解除链接）时回到全部。 */
+/** Computers remaining after filtering; returns all computers if the filtered one is no longer listed (signed out or unlinked). */
 export function visibleComputers(computers: readonly Computer[], filter: string): Computer[] {
   const chosen = computers.filter(({ environmentId }) => environmentId === filter);
   return chosen.length ? chosen : [...computers];
 }
 
-/** 各台电脑的 Inbox 合成一份；「断开重连中」只看主区那台，其他电脑掉线由组头的离线点表示。 */
+/** Merge each computer's Inbox into one; "Reconnecting" follows only the main area's computer, while other computers' disconnections show as offline dots on group headers. */
 export function mergeInboxes(
   computers: readonly Computer[],
   states: readonly InboxState[],

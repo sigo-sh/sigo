@@ -1,5 +1,5 @@
-// 终端观察窗格的连接副作用：一个 effect 建会话，另一个跟随可见性。
-// 组件只拿会话引用，业务在 terminal-session.ts。
+// Connection effects for a terminal observation pane: one effect creates the session, another tracks visibility.
+// Components only hold the session ref; logic lives in terminal-session.ts.
 import type { ControlHolder, TerminalGrid, TerminalReference } from "@sigo/terminals/contract";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
@@ -18,9 +18,9 @@ export interface TerminalConnectionOptions {
   connection: RefObject<ViewerConnection | null>;
   visible: boolean;
   preparing: boolean;
-  /** 依赖的 core 或机器目标失联（SIGO-257/259）：保留最后一帧、暂停输入。 */
+  /** Dependent core or machine target lost (SIGO-257/259): keep the last frame and pause input. */
   coreLost: boolean;
-  /** 这次挂载是失联恢复后的自动重附着：沿用接管仲裁，不抢别的设备持有的输入权（SIGO-257）。 */
+  /** This mount is an automatic reattach after disconnect recovery: follow takeover arbitration without stealing control held by another device (SIGO-257). */
   recovery: boolean;
   fontSize: number;
   fontFamily: string;
@@ -31,10 +31,10 @@ export interface TerminalConnectionOptions {
   setGrid: (grid: TerminalGrid | undefined) => void;
   setError: Dispatch<SetStateAction<string>>;
   setNotice: Dispatch<SetStateAction<TakeoverNotice | undefined>>;
-  /** 恢复门控（SIGO-257）：新首帧与本次输入权就绪前为 true。 */
+  /** Recovery gate (SIGO-257): true until the new first frame and current control state are ready. */
   setRecoveryGated?: ((gated: boolean) => void) | undefined;
   reportViewers: (viewers: readonly ControlHolder[]) => void;
-  /** 每画出一屏新画面上报时间（失联横幅展示最后一帧的时间）。 */
+  /** Report timestamp whenever a new frame renders (shown by the disconnect banner as the last frame time). */
   onFrame?: ((at: number) => void) | undefined;
   attachViewport: AttachTerminalViewport;
   onConnectionEnd: () => void;
@@ -82,7 +82,7 @@ export function useTerminalConnection(
   const fontFamilyAtMount = useEffectEvent(() => fontFamily);
   const exitedAtMount = useEffectEvent(() => exited);
 
-  // 连接与输入：建连接对象、挂视图、挂上数据通道（ADR-0028）。
+  // Connection and input: build connection object, attach viewport, and wire data channel (ADR-0028).
   useEffect(() => {
     if (!host.current || exitedAtMount()) return;
     const current = startTerminalSession({
@@ -114,8 +114,8 @@ export function useTerminalConnection(
       session.current = null;
       current.dispose();
     };
-    // Effect Event 按 React 约定不进依赖；放进依赖会让连接在每次渲染后重建（实测 638 次订阅）。
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reportViewers 是 Effect Event，不参与重跑
+    // Effect Events are excluded from deps per React rules; including them rebuilds the connection every render (638 subscriptions observed).
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reportViewers is an Effect Event and must not retrigger this effect
   }, [
     client,
     windowScene,
@@ -134,13 +134,13 @@ export function useTerminalConnection(
     setNotice,
   ]);
 
-  // 可见性：隐藏时退出输入；显示时获得注意（会话经数据通道接管）。
+  // Visibility: exit input when hidden; gain attention when shown (session takes control over the data channel).
   const applyVisibility = useEffectEvent(() => session.current?.applyVisibility());
   useLayoutEffect(() => {
     applyVisibility();
   }, [visible, preparing]);
 
-  // core 或机器目标失联：撤掉焦点与未提交的输入（恢复后由上层换 key 重新附着）。
+  // Core or machine target lost: drop focus and pending input (parent remounts via key upon recovery).
   const applyCoreLost = useEffectEvent(() => session.current?.applyCoreLost());
   useEffect(() => {
     applyCoreLost();

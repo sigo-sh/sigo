@@ -1,28 +1,28 @@
-// 预编辑串的格宽：东亚宽字符（Unicode EastAsianWidth = W / F）与常见表情占 2 格，其余占 1 格。
-// 只用于画预编辑覆盖层，与 Ghostty 对 CJK、谚文、全角符号的判定一致；罕见区段按 1 格处理。
+// Cell width of preedit strings: East Asian wide characters (Unicode EastAsianWidth = W / F) and common emojis take 2 cells; others take 1 cell.
+// Used only for drawing the preedit overlay, matching Ghostty's classification for CJK, Hangul, and full-width symbols; rare blocks are treated as 1 cell.
 
-/** [起, 止] 闭区间，按起点升序。 */
+/** Closed [start, end] ranges sorted ascending by start. */
 const WIDE_RANGES: readonly (readonly [number, number])[] = [
-  [0x1100, 0x115f], // 谚文初声
+  [0x1100, 0x115f], // Hangul Jamo initial consonants
   [0x231a, 0x231b],
   [0x2329, 0x232a],
   [0x23e9, 0x23ec],
-  [0x2e80, 0x303e], // CJK 部首、康熙部首、CJK 符号与标点
-  [0x3041, 0x33ff], // 平假名、片假名、注音、谚文兼容字母、CJK 兼容
-  [0x3400, 0x4dbf], // CJK 扩展 A
-  [0x4e00, 0x9fff], // CJK 统一汉字
-  [0xa000, 0xa4cf], // 彝文
-  [0xa960, 0xa97f], // 谚文初声扩展 A
-  [0xac00, 0xd7a3], // 谚文音节
-  [0xf900, 0xfaff], // CJK 兼容汉字
-  [0xfe10, 0xfe19], // 竖排标点
-  [0xfe30, 0xfe6f], // CJK 兼容形式、小写变体
-  [0xff00, 0xff60], // 全角 ASCII
-  [0xffe0, 0xffe6], // 全角符号
-  [0x1f300, 0x1f64f], // 杂项符号与象形、表情
-  [0x1f680, 0x1f6ff], // 交通与地图
-  [0x1f900, 0x1f9ff], // 补充符号与象形
-  [0x20000, 0x3fffd], // CJK 扩展 B 及以后
+  [0x2e80, 0x303e], // CJK Radicals, Kangxi Radicals, CJK Symbols and Punctuation
+  [0x3041, 0x33ff], // Hiragana, Katakana, Bopomofo, Hangul Compatibility Jamo, CJK Compatibility
+  [0x3400, 0x4dbf], // CJK Unified Ideographs Extension A
+  [0x4e00, 0x9fff], // CJK Unified Ideographs
+  [0xa000, 0xa4cf], // Yi Syllables and Radicals
+  [0xa960, 0xa97f], // Hangul Jamo Extended-A
+  [0xac00, 0xd7a3], // Hangul Syllables
+  [0xf900, 0xfaff], // CJK Compatibility Ideographs
+  [0xfe10, 0xfe19], // Vertical Forms
+  [0xfe30, 0xfe6f], // CJK Compatibility Forms and Small Form Variants
+  [0xff00, 0xff60], // Fullwidth ASCII
+  [0xffe0, 0xffe6], // Fullwidth symbols
+  [0x1f300, 0x1f64f], // Miscellaneous Symbols and Pictographs, Emoticons
+  [0x1f680, 0x1f6ff], // Transport and Map Symbols
+  [0x1f900, 0x1f9ff], // Supplemental Symbols and Pictographs
+  [0x20000, 0x3fffd], // CJK Extension B and beyond
 ];
 
 function isWide(codePoint: number): boolean {
@@ -39,7 +39,7 @@ function isWide(codePoint: number): boolean {
   return false;
 }
 
-/** 一个字素簇占几格：按首个码点判定。 */
+/** Cell width of a grapheme cluster, determined by its first code point. */
 export function graphemeCells(grapheme: string): 1 | 2 {
   const codePoint = grapheme.codePointAt(0);
   return codePoint !== undefined && isWide(codePoint) ? 2 : 1;

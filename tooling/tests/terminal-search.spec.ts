@@ -36,7 +36,8 @@ async function checkSearchAxe(search: Locator) {
 }
 
 /**
- * 搜索在解析 worker 里的 libghostty 完成（ADR-0028），接管经数据通道：以探针的 PTY 读数为准。
+ * Search runs in libghostty inside the parser worker (ADR-0028), and take control goes via the data channel:
+ * use the probe's PTY reading as ground truth.
  */
 test("browser searches current terminal, wraps matches, and restores input focus", async ({
   page,
@@ -46,7 +47,7 @@ test("browser searches current terminal, wraps matches, and restores input focus
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let local: LocalEnvironment | undefined;
   try {
-    // 回环断言使用静止历史；持续输出与代次重置由下方用例单独验证。
+    // Wraparound assertions use static history; streaming output and generation resets are verified by the test below.
     core = await startCore(join(root, "core"), probeName, undefined, { mode: "history-keys" });
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -136,7 +137,7 @@ test("browser searches current terminal, wraps matches, and restores input focus
       contentType: "application/json",
     });
 
-    // 夹具注入的历史不进入重连快照。用真实 core 在新视图上重建同一视觉状态。
+    // Fixture-injected history does not enter reconnect snapshots; with a real core, rebuild the same visual state on the new view.
     if (core.writeOutput) return;
     const view = output.locator("[data-terminal-view]");
     const lightView = await view.elementHandle({ timeout: 5_000 });
@@ -254,12 +255,12 @@ test("local VT: returns all 1004 matches, wraps around ends, and scrolls active 
     );
     const status = search.getByRole("status");
     await query.fill("needle-page");
-    // 匹配都在本地：不分页，没有「当前页已加载」。
+    // All matches are local: no pagination and no "loaded on the current page" suffix.
     await expect(status).toHaveText("Item 1 of 1004");
     const latestFirst = Date.now();
     await query.press("Shift+Enter");
     await expect(status).toHaveText("Item 1004 of 1004");
-    // 最旧的匹配在本地历史深处：视图滚过去，渲染器画出按页读回的历史行。
+    // Oldest match is deep in local history: viewport scrolls there and renderer draws history lines paged back in.
     await expect.poll(screen).toContain("0000 needle-page");
     const revealMs = Date.now() - latestFirst;
     await checkSearchAxe(search);
@@ -320,7 +321,7 @@ test("local VT: keeps active match during streaming output, waits during synchro
     await expect(status).toHaveText("Item 1 of 1004");
     await query.press("Enter");
     await expect(status).toHaveText("Item 2 of 1004");
-    // 只改标题与一格光标的输出：重搜后仍停在同一项。
+    // Output that only updates title and moves cursor one cell: re-search stays on the same item.
     core.update("q");
     await expect.poll(probe).toMatchObject({ keys: `${before.keys}71` });
     await page.waitForTimeout(500);
@@ -328,7 +329,7 @@ test("local VT: keeps active match during streaming output, waits during synchro
     await query.press("Enter");
     await expect(status).toHaveText("Item 3 of 1004");
 
-    // 同步输出（DEC 2026）期间 SAB 不发布，搜索等画面跟上，不把终端里还没显示的字当结果。
+    // During synchronized output (DEC 2026), SAB is not published; search waits for the screen to catch up instead of matching text not yet rendered.
     core.update("s");
     await expect.poll(probe).toMatchObject({ keys: `${before.keys}7173` });
     await query.fill("SYNC-ONLY");
@@ -338,7 +339,7 @@ test("local VT: keeps active match during streaming output, waits during synchro
     await expect(status).toHaveText("Item 1 of 1");
     await expect.poll(screen).toContain("SYNC-ONLY");
 
-    // 清掉历史与屏幕：本地历史缓存作废，结果换成新画面上的。
+    // Clear history and screen: local history cache is invalidated and results update to the new screen.
     await query.fill("needle-page");
     await expect(status).toHaveText(/^Item 1 of 100[34]$/);
     core.update("r");

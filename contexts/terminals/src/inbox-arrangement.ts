@@ -1,7 +1,7 @@
 import { compareInboxEntries, INBOX_GROUPS, type InboxEntry, type InboxGroup } from "./inbox.ts";
 import { sameTerminalReference, type TerminalReference } from "./reference.ts";
 
-/** 一行 Inbox：有窗格的 Agent，以及按树顺序展示的子 Agent。 */
+/** One Inbox row: an Agent with a Pane, followed by its helper sub-agents in tree order. */
 export interface InboxRow {
   entry: InboxEntry;
   helpers: InboxEntry[];
@@ -22,7 +22,7 @@ function urgency({ entry, helpers }: InboxRow): InboxGroup {
   return entry.group;
 }
 
-/** 有窗格的 Agent 作为树根；子 Agent 能提高紧急程度，自己的完成消息留在子条目上。 */
+/** Agents with a Pane serve as tree roots; sub-agents can escalate urgency while keeping their own Done message on the child entry. */
 export function arrangeInbox(entries: readonly InboxEntry[]): InboxSection[] {
   const sorted = [...entries].sort(compareInboxEntries);
   const byAddress = new Map(sorted.map((entry) => [key(entry.reference), entry]));
@@ -55,7 +55,7 @@ export function arrangeInbox(entries: readonly InboxEntry[]): InboxSection[] {
     sections.get(urgency(row))?.push(row);
   }
   for (const entry of roots) add(entry);
-  // 如果父链没有可显示的根（例如父终端已停放），仍显示实际占有窗格的子 Agent。
+  // If no ancestor in the parent chain has a visible root (e.g., parent terminal was parked), still show sub-agents that own a Pane.
   for (const entry of sorted) if (!entry.detached && !shown.has(entry)) add(entry);
 
   return [...sections].map(([group, rows]) => ({
@@ -66,7 +66,7 @@ export function arrangeInbox(entries: readonly InboxEntry[]): InboxSection[] {
   }));
 }
 
-/** 等你处理的条目按显示顺序排开，⌘J 依次走过。 */
+/** Entries needing attention in display order, stepped through via Cmd+J. */
 export function attentionOrder(sections: readonly InboxSection[]): InboxEntry[] {
   return sections.flatMap(({ rows }) =>
     rows.flatMap(({ entry, helpers }) =>
@@ -75,7 +75,7 @@ export function attentionOrder(sections: readonly InboxSection[]): InboxEntry[] 
   );
 }
 
-/** 当前终端之后的下一个等你处理条目；当前不在列表里时从第一个开始，到末尾后回到开头。 */
+/** Next Needs you entry after the current terminal; starts from the first if current is not in the list, and wraps back to the start after the end. */
 export function nextAttention(
   sections: readonly InboxSection[],
   current: TerminalReference | undefined,

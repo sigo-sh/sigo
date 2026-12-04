@@ -24,10 +24,11 @@ import { openNotificationSettings, useNotificationStatus } from "./notification-
 import { setPreference, usePreferences } from "./preferences.ts";
 import { flushPreferencePending, markPreferencePending } from "./push-preference-sync.ts";
 
-// 设置页（IOSSettings 画板）：账号、电脑、通知、输入四组。iOS 右上「完成」加大标题，Android 用 M3
-// top app bar 带返回。与画板的偏差（局域网直连、按键栏自定义、听写、锁屏摘要开关、图标底色）见设计稿 README。
+// Settings screen (IOSSettings board): four groups for Account, Computers, Notifications, and Input.
+// iOS uses top-right "Done" + large title; Android uses M3 top app bar with back button.
+// See design README for board deviations (LAN direct connect, key bar customization, dictation, lock-screen preview toggle, icon background).
 
-/** 一台电脑这一行的副标题：在线时带上它的 Inbox 里有几个终端。 */
+/** Subtitle for a computer row: when online, include the number of terminals in its Inbox. */
 function computerSub(computer: Computer, inbox: ComputerInbox | undefined, now: number) {
   const status = computerStatus(computer, now);
   if (!computer.online || !inbox?.inbox) return status;
@@ -90,11 +91,11 @@ export function SettingsScreen({
   service: URL;
   account: { name: string; email: string };
   computers: readonly Computer[] | undefined;
-  /** 电脑列表读到的时间：离线时长按它算。 */
+  /** Timestamp when the computer list was read: used to compute offline duration. */
   readAt: number;
   inboxes: readonly ComputerInbox[];
   onDone: () => void;
-  /** 账号行：进现有的账号页（Spaces 的「我的电脑」）。 */
+  /** Account row: opens the existing account screen ("My computers" under Spaces). */
   onOpenAccount: () => void;
   onOpenComputer: (computer: Computer) => void;
 }) {
@@ -104,7 +105,7 @@ export function SettingsScreen({
   const [syncing, setSyncing] = useState<AbortController>();
   useEffect(() => () => syncing?.abort(), [syncing]);
 
-  // Android 系统返回关掉设置页。
+  // Close Settings on Android hardware back press.
   useEffect(() => {
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
       onDone();
@@ -122,7 +123,7 @@ export function SettingsScreen({
     const all = (computers ?? inboxes.map(({ computer }) => computer)).map(({ id }) => id);
     try {
       await setPreference("doneOnlyWhenAway", on);
-      // 先把账号下每台电脑记成待同步，再补登记在线的；离线的等连上时由 usePushPreferenceSync 补。
+      // Mark all computers under the account as pending sync first, then backfill online ones; offline ones are backfilled by usePushPreferenceSync on reconnect.
       await markPreferencePending(service, all);
       await flushPreferencePending(service, online, controller.signal, (ids, signal) =>
         syncPushPreference(service, ids, signal),

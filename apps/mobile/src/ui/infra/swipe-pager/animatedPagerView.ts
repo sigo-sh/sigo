@@ -1,4 +1,4 @@
-// `PagerView` 的 reanimated 包装：横滑版式共用同一只，避免同一原生组件在树里有两种身份。
+// Reanimated wrapper around `PagerView`: shared across swipe layouts so the same native component does not have two identities in the tree.
 import PagerView from "react-native-pager-view";
 import Animated from "react-native-reanimated";
 

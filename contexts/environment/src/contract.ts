@@ -1,16 +1,16 @@
 import { z } from "zod";
 
-// Environment 的跨进程结构：Companion 单实例锁的持有者、桌面对 Companion 的托管状态，以及 core 来源与候选。
-// Companion、桌面主进程与 Web 渲染进程都从这里推导类型，各端仍按外部输入 safeParse。
+// Cross-process Environment shapes: Companion single-instance lock holder, Desktop's hosting state for Companion, and core source/candidates.
+// Companion, Desktop main process, and Web renderer derive types from here, while each side still safeParses as external input.
 
-/** 谁在托管 Companion；Companion 只记录，不按它改变行为。 */
+/** Who is hosting Companion; Companion only records this and does not change behavior based on it. */
 export const companionHostKindSchema: z.ZodEnum<{ desktop: "desktop"; cli: "cli" }> = z.enum([
   "desktop",
   "cli",
 ]);
 export type CompanionHostKind = z.infer<typeof companionHostKindSchema>;
 
-/** 已在运行的 Companion（单实例锁的持有者）：宿主、进程号和毫秒启动时间。 */
+/** Running Companion instance (holder of the single-instance lock): host, PID, and start time in ms. */
 export const companionHolderSchema: z.ZodObject<{
   host: typeof companionHostKindSchema;
   pid: z.ZodNumber;
@@ -23,9 +23,9 @@ export const companionHolderSchema: z.ZodObject<{
 export type CompanionHolder = z.infer<typeof companionHolderSchema>;
 
 /**
- * 桌面对 Companion 的托管状态。`restarting` 包括启动中和意外退出后等待退避重启；
- * `external` 表示状态目录上已有另一个 Companion 在服务（通常是命令行的 sigo）：桌面作为客户端经本机凭据连它，
- * 不负责它的生命周期，它退出后桌面接手托管。
+ * Desktop's hosting state for Companion. `restarting` covers starting up and waiting for backoff restart after an unexpected exit;
+ * `external` means another Companion (typically CLI sigo) already serves the state directory: Desktop connects as a client via
+ * local credentials without managing its lifecycle, and takes over hosting after it exits.
  */
 export const companionHostStateSchema: z.ZodDiscriminatedUnion<
   [
@@ -58,12 +58,12 @@ export function describeCompanionHolder({ host, pid, startedAt }: CompanionHolde
   };
 }
 
-/** core socket 路径的长度上限；绝对路径的判断在 `/server`（依赖 Node 的路径规则）。 */
+/** Maximum length of a core socket path; absolute-path checks live in `/server` (dependent on Node path rules). */
 export const MAX_CORE_SOCKET_PATH = 4096;
 
 const coreSocketSchema = z.string().min(1).max(MAX_CORE_SOCKET_PATH);
 
-/** core socket 从哪来：explicit 是 HC_SOCKET（或调用方固定的列表），selected 是保存的选择，scanned 是本机扫描。 */
+/** Where core sockets come from: explicit is HC_SOCKET (or caller-pinned list), selected is a saved choice, scanned is local scan. */
 export const coreSourceSchema: z.ZodObject<{
   kind: z.ZodEnum<{ explicit: "explicit"; selected: "selected"; scanned: "scanned" }>;
   sockets: z.ZodArray<z.ZodString>;
@@ -73,7 +73,7 @@ export const coreSourceSchema: z.ZodObject<{
 });
 export type CoreSource = z.infer<typeof coreSourceSchema>;
 
-/** 一次可达性检查：reachable 时给出各 core 的 coreId。 */
+/** Single reachability check: includes coreIds for each core when reachable. */
 export const coreReportSchema: z.ZodDiscriminatedUnion<
   [
     z.ZodObject<{
@@ -95,9 +95,9 @@ export const coreReportSchema: z.ZodDiscriminatedUnion<
 export type CoreReport = z.infer<typeof coreReportSchema>;
 
 /**
- * 一个已添加的 `hc machine` 目标（SIGO-200）：本机 core 经 ssh 连到另一台机器上的 core。
- * `id` 是远端 core 的永久身份，与 `name`（本机 core 对它的称呼、地址前缀）一起用于路由和归并重复入口。
- * `state` 沿用 core 的 `connecting` / `connected` / `needs_login` / `unreachable`；断线时 `since_ms` 是断开时刻。
+ * A configured `hc machine` target (SIGO-200): the local core connects over SSH to a core on another machine.
+ * `id` is the remote core's permanent identity, paired with `name` (local core's alias and address prefix) for routing and deduplication.
+ * `state` mirrors core's `connecting` / `connected` / `needs_login` / `unreachable`; `since_ms` is the disconnect timestamp when offline.
  */
 export const coreMachineSchema: z.ZodObject<{
   id: z.ZodString;
@@ -118,12 +118,12 @@ export const coreMachineSchema: z.ZodObject<{
 });
 export type CoreMachine = z.infer<typeof coreMachineSchema>;
 
-/** 目标是否在线：只有 `connected` 能读写布局、起终端和读目录。 */
+/** Whether the target is online: only `connected` supports reading/writing layout, starting terminals, and reading the directory. */
 export function machineConnected(machine: Pick<CoreMachine, "state">): boolean {
   return machine.state === "connected";
 }
 
-/** 本机扫描到的一个 core：连得上时带 coreId 和终端数。 */
+/** Locally scanned core candidate: includes coreId and terminal count when reachable. */
 export const coreCandidateSchema: z.ZodDiscriminatedUnion<
   [
     z.ZodObject<{
@@ -147,8 +147,8 @@ export const coreCandidateSchema: z.ZodDiscriminatedUnion<
 export type CoreCandidate = z.infer<typeof coreCandidateSchema>;
 
 /**
- * core 的展示名，取 socket 文件名：`default.sock` 显示为「默认 core」。一台电脑上有多个 core 时
- * 用它区分同名 Space 和候选；界面不显示 coreId。
+ * Display name for a core derived from its socket filename: `default.sock` displays as "Default core".
+ * Used to disambiguate same-named Spaces and candidates when a Computer has multiple cores; UI never exposes coreId.
  */
 export function coreDisplayName(socket: string): string {
   const name =
@@ -184,8 +184,8 @@ type RepositoryProjectionSchema = z.ZodObject<{
 }>;
 
 /**
- * 仓库的一个工作树：检出目录、当前分支（分离 HEAD 或裸仓库时为 null）和 HEAD 的 7 位短提交号。
- * 分离 HEAD 时界面用 `head` 代替分支名。
+ * A repository worktree: checkout directory, current branch (null on detached HEAD or bare repo), and 7-char short HEAD commit.
+ * UI displays `head` instead of branch name when HEAD is detached.
  */
 export const repositoryWorktreeSchema: RepositoryWorktreeSchema = z.object({
   path: repositoryPath,
@@ -195,9 +195,9 @@ export const repositoryWorktreeSchema: RepositoryWorktreeSchema = z.object({
 export type RepositoryWorktree = z.infer<typeof repositoryWorktreeSchema>;
 
 /**
- * Space 所在的检出（SIGO-198）：首个终端的当前目录落在哪个工作树里（目录不可用时取 Space 的 folder）。
- * `path` 是这个工作树的根目录；`linked` 为真表示它是关联工作树，仓库另有主检出；`branch`/`head`/`behind`
- * 都是这个检出自己的，不是主工作树的。仓库身份按 `commonDir`（Git 公共目录）和所属目标区分。
+ * Checkout where a Space lives (SIGO-198): which worktree contains the first terminal's cwd (or the Space folder if unavailable).
+ * `path` is that worktree's root; `linked` is true for a linked worktree when the repo has a main checkout; `branch`/`head`/`behind`
+ * belong to this checkout, not the main worktree. Repository identity is keyed by `commonDir` (Git common dir) and owning target.
  */
 export const repositoryCheckoutSchema: RepositoryCheckoutSchema = z.object({
   path: repositoryPath,
@@ -209,10 +209,10 @@ export const repositoryCheckoutSchema: RepositoryCheckoutSchema = z.object({
 export type RepositoryCheckout = z.infer<typeof repositoryCheckoutSchema>;
 
 /**
- * Space 所在仓库的投影（ADR-0009）：由环境用只读 git 算出，随布局投影下发。
- * `commonDir` 是仓库身份（Git 公共目录）；`branch`、`head`、`behind` 是主工作树的；
- * `checkout` 是该 Space 实际所在检出的分支、短提交号和落后数（SIGO-198）；
- * `worktrees` 是 `git worktree list` 的全部工作树，主工作树在第一个。
+ * Repository projection for a Space (ADR-0009): computed by Environment via read-only git and delivered with layout projection.
+ * `commonDir` is the repository identity (Git common dir); `branch`, `head`, `behind` describe the main worktree;
+ * `checkout` holds the branch, short commit, and behind count of the Space's actual checkout (SIGO-198);
+ * `worktrees` lists all worktrees from `git worktree list`, with the main worktree first.
  */
 export const repositoryProjectionSchema: RepositoryProjectionSchema = z.object({
   commonDir: repositoryPath,
@@ -225,10 +225,11 @@ export const repositoryProjectionSchema: RepositoryProjectionSchema = z.object({
 export type RepositoryProjection = z.infer<typeof repositoryProjectionSchema>;
 
 /**
- * 本机主人把这台电脑挂到账号（与 `sigo login` 同一实现：拿到账号会话后用环境身份登记 EnvironmentLink，挂上即重连中继）。
- * `POST /api/account/link {service}` 开始一轮设备码登录（本机页面；替掉进行中的那轮）；带 `bearer` 时直接用调用方已有的
- * 账号会话登记（桌面主进程：PKCE 登录换来的会话），回复时这一轮已结束。`POST /api/account/link/status` 读当前状态。
- * 只对本机主人开放。
+ * Local owner links this Computer to an Account (same implementation as `sigo login`: obtains an Account session, registers an
+ * EnvironmentLink with the Environment identity, then reconnects Relay). `POST /api/account/link {service}` starts a device-code
+ * flow (local page; replaces any in-progress round); passing `bearer` registers directly using the caller's existing Account session
+ * (Desktop main process: PKCE login session) and completes in the response. `POST /api/account/link/status` reads current status.
+ * Open to Local owner only.
  */
 export const ACCOUNT_LINK_PATH = "/api/account/link";
 export const ACCOUNT_LINK_STATUS_PATH = "/api/account/link/status";
@@ -238,11 +239,11 @@ export const accountLinkRequestSchema: z.ZodObject<{
   bearer: z.ZodOptional<z.ZodString>;
 }> = z.object({
   service: z.string().max(2048),
-  /** 调用方已有的账号会话 token：Companion 只用它登记这一次，不落盘、不注销（会话仍归调用方）。 */
+  /** Caller's existing Account session token: Companion uses it once for registration without persisting or signing it out (session remains caller-owned). */
   bearer: z.string().min(1).max(4096).optional(),
 });
 
-/** 一轮挂账号的进展：等待确认、已挂上，或以某个原因结束。 */
+/** Progress of an Account link round: awaiting confirmation, linked, or finished with a reason. */
 export const accountLinkLoginStateSchema: z.ZodEnum<{
   pending: "pending";
   linked: "linked";
@@ -275,9 +276,9 @@ export const accountLinkStatusSchema: z.ZodObject<{
     }>
   >;
 }> = z.object({
-  /** 这台电脑此刻挂着的服务与账号；没挂或已解除时为 null。 */
+  /** Service and Account currently linked to this Computer; null if not linked or unlinked. */
   linked: z.object({ service: z.string(), accountId: z.string() }).nullable(),
-  /** 本次运行里最近一轮页面发起的挂账号；没有时为 null。短码等只在 `pending` 时有值。 */
+  /** Most recent page-initiated link round in this run; null if none. Fields like userCode are only populated while `pending`. */
   login: z
     .object({
       state: accountLinkLoginStateSchema,
@@ -285,7 +286,7 @@ export const accountLinkStatusSchema: z.ZodObject<{
       userCode: z.string().nullable(),
       verificationUri: z.string().nullable(),
       expiresAt: z.number().int().nullable(),
-      /** `quota_reached` 时账号的电脑配额。 */
+      /** Computer quota on the Account when `quota_reached`. */
       quota: z.number().int().nonnegative().optional(),
     })
     .nullable(),
@@ -293,8 +294,9 @@ export const accountLinkStatusSchema: z.ZodObject<{
 export type AccountLinkStatus = z.infer<typeof accountLinkStatusSchema>;
 
 /**
- * `POST /api/environment`：这台电脑的环境 id 与名字（「我的电脑」里显示的主机名）。只对本机主人开放：
- * 桌面主进程据此给工作台页面写本机环境标记、在「我的电脑」里标出自己，不自己读环境状态目录（ADR-0014）。
+ * `POST /api/environment`: this Computer's Environment id and name (hostname shown in "My computers"). Local owner only:
+ * Desktop main process uses this to tag the workbench page with the local Environment and highlight itself in "My computers",
+ * rather than reading the Environment state directory directly (ADR-0014).
  */
 export const LOCAL_ENVIRONMENT_PATH = "/api/environment";
 
@@ -307,8 +309,8 @@ export const localEnvironmentSchema: z.ZodObject<{ id: z.ZodString; name: z.ZodS
 export type LocalEnvironment = z.infer<typeof localEnvironmentSchema>;
 
 /**
- * 本机环境的运行状态接口（SIGO-165，ADR-0014）：core 选择、连接日志、Companion 状态与首次启动引导。
- * 都是 `POST`、只对本机主人开放（桌面窗口、本机浏览器）；受信设备经隧道调 → 403 `owner_only`。
+ * Local Environment runtime status endpoints (SIGO-165, ADR-0014): core selection, connection log, Companion status, and onboarding.
+ * All are `POST` and open to Local owner only (Desktop window, local browser); Trusted devices calling through Relay get 403 `owner_only`.
  */
 export const CORE_STATE_PATH = "/api/core";
 export const CORE_SELECT_PATH = "/api/core/select";
@@ -318,7 +320,7 @@ export const COMPANION_STATUS_PATH = "/api/companion";
 export const ONBOARDING_PATH = "/api/onboarding";
 export const ONBOARDING_COMPLETE_PATH = "/api/onboarding/complete";
 
-/** 桌面主进程上报给 Companion 的系统睡眠/唤醒事件（SIGO-257）。 */
+/** System sleep/resume event reported by Desktop main process to Companion (SIGO-257). */
 export const corePowerEventKindSchema: z.ZodEnum<{ suspend: "suspend"; resume: "resume" }> = z.enum(
   ["suspend", "resume"],
 );
@@ -342,7 +344,7 @@ export const corePowerReplySchema: z.ZodObject<{
 });
 export type CorePowerReply = z.infer<typeof corePowerReplySchema>;
 
-/** `POST /api/core`：当前来源能否连上，以及本机扫描到的候选。 */
+/** `POST /api/core`: whether the current source is reachable and locally scanned candidates. */
 export const coreStateSchema: z.ZodObject<{
   current: typeof coreReportSchema;
   candidates: z.ZodArray<typeof coreCandidateSchema>;
@@ -352,14 +354,14 @@ export const coreStateSchema: z.ZodObject<{
 });
 export type CoreState = z.infer<typeof coreStateSchema>;
 
-/** `POST /api/core/select {socket}`：socket 必须是本机候选之一。 */
+/** `POST /api/core/select {socket}`: socket must be one of the local candidates. */
 export const coreSelectRequestSchema: z.ZodObject<{ socket: z.ZodString }> = z.object({
   socket: coreSocketSchema,
 });
 
 /**
- * 保存选择的结果：`selected` 已保存并切过去（连向旧 core 的流随之结束），`explicit` 表示 core 由 HC_SOCKET
- * 或启动参数固定、不能改选，`not_found` 表示该 socket 已不在本机候选里。
+ * Selection result: `selected` saved and switched (streams to the old core close), `explicit` means core is pinned by HC_SOCKET
+ * or startup flags and cannot be changed, `not_found` means the socket is no longer among local candidates.
  */
 export const coreSelectOutcomeSchema: z.ZodEnum<{
   selected: "selected";
@@ -371,7 +373,7 @@ export type CoreSelectOutcome = z.infer<typeof coreSelectOutcomeSchema>;
 export const coreSelectReplySchema: z.ZodObject<{ outcome: typeof coreSelectOutcomeSchema }> =
   z.object({ outcome: coreSelectOutcomeSchema });
 
-/** 连接日志的故障范围：区分本机 core、Companion、终端 Host、机器目标与单窗格。 */
+/** Fault scope in the connection log: distinguishes local core, Companion, terminal host, machine target, and pane. */
 export const coreLogScopeSchema: z.ZodEnum<{
   local_core: "local_core";
   companion: "companion";
@@ -381,7 +383,7 @@ export const coreLogScopeSchema: z.ZodEnum<{
 }> = z.enum(["local_core", "companion", "terminal_host", "machine_target", "pane"]);
 export type CoreLogScope = z.infer<typeof coreLogScopeSchema>;
 
-/** 连接日志的阶段：区分建连、握手、单次 RPC、心跳探测、连接关闭、身份核对与改选。 */
+/** Stage in the connection log: connect, handshake, single RPC, heartbeat probe, close, identity check, and core selection. */
 export const coreLogStageSchema: z.ZodEnum<{
   connect: "connect";
   handshake: "handshake";
@@ -393,7 +395,7 @@ export const coreLogStageSchema: z.ZodEnum<{
 }> = z.enum(["connect", "handshake", "rpc", "heartbeat", "close", "identity", "select"]);
 export type CoreLogStage = z.infer<typeof coreLogStageSchema>;
 
-/** 连接日志条目类型。 */
+/** Connection log entry kind. */
 export const coreLogKindSchema: z.ZodEnum<{
   connected: "connected";
   unreachable: "unreachable";
@@ -403,7 +405,7 @@ export const coreLogKindSchema: z.ZodEnum<{
 }> = z.enum(["connected", "unreachable", "selected", "reconnecting", "degraded"]);
 export type CoreLogKind = z.infer<typeof coreLogKindSchema>;
 
-/** 连接日志的恢复/诊断结果。 */
+/** Recovery or diagnostic outcome in the connection log. */
 export const coreLogOutcomeSchema: z.ZodEnum<{
   ok: "ok";
   recovered: "recovered";
@@ -427,7 +429,7 @@ export const coreLogOutcomeSchema: z.ZodEnum<{
 ]);
 export type CoreLogOutcome = z.infer<typeof coreLogOutcomeSchema>;
 
-/** 连接日志的一条：结构化记录范围、阶段、稳定错误码、耗时、重连次数与恢复结果，排除凭据/终端内容/输入。 */
+/** Single connection log entry: structured scope, stage, stable error code, duration, retry attempt, and outcome; excludes credentials, terminal content, and input. */
 export const coreLogEntrySchema: z.ZodObject<{
   at: z.ZodNumber;
   kind: typeof coreLogKindSchema;
@@ -453,15 +455,15 @@ export const coreLogEntrySchema: z.ZodObject<{
 });
 export type CoreLogEntry = z.infer<typeof coreLogEntrySchema>;
 
-/** `POST /api/core/log`：Companion 这次启动以来的连接记录，按时间先后。 */
+/** `POST /api/core/log`: chronological connection records since this Companion started. */
 export const coreLogSchema: z.ZodObject<{ entries: z.ZodArray<typeof coreLogEntrySchema> }> =
   z.object({ entries: z.array(coreLogEntrySchema) });
 
-/** `POST /api/companion`：正在服务的这个 Companion 由谁运行（桌面托管或命令行）、进程号与启动时间。 */
+/** `POST /api/companion`: who is running the active Companion (Desktop-hosted or CLI), PID, and start time. */
 export const companionStatusSchema: typeof companionHolderSchema = companionHolderSchema;
 export type CompanionStatus = CompanionHolder;
 
-/** `POST /api/onboarding`（与 `/complete`）：首次启动引导是否还没走完；完成标记在环境状态目录，各客户端共用。 */
+/** `POST /api/onboarding` (and `/complete`): whether first-launch onboarding is still pending; completion flag lives in the state directory and is shared across clients. */
 export const onboardingStateSchema: z.ZodObject<{ pending: z.ZodBoolean }> = z.object({
   pending: z.boolean(),
 });

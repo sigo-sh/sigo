@@ -1,7 +1,7 @@
 /**
- * motion 的动画特性包，只经 `provider.tsx` 的动态 `import()` 加载，独立成 chunk，不进首屏。
+ * Motion feature bundle loaded solely via dynamic `import()` in `provider.tsx` as a separate chunk, excluded from initial load.
  *
- * 用 `domMax`（含 layout / layoutId / drag）而不是 `domAnimation`：特性登记是全局的，
- * 懒加载后体积不影响首屏，没必要再为布局动画拆第二档。
+ * Uses `domMax` (including layout / layoutId / drag) rather than `domAnimation`: feature registration is global,
+ * and lazy-loaded bundle size does not affect initial load, so there is no need for a separate layout-animation tier.
  */
 export { domMax as motionFeatures } from "motion/react";

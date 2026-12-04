@@ -1,5 +1,6 @@
-// 单画布舞台（ADR-0028，SIGO-286）：工作台主区与单个终端页（`.workspace-stage`）各建一块单画布与布局引擎；窗格连接按页面元素找到它（canvasStageFor），在它上面开渲染器。
-// 渲染在主线程提交（解析仍在 worker），与侧栏、标签栏同一帧上屏（ADR-0028）。
+// Single-canvas stage (ADR-0028, SIGO-286): the workbench main area and standalone terminal page (`.workspace-stage`) each create one single canvas and layout engine;
+// Pane connections locate it from the DOM element (canvasStageFor) and open a renderer on top of it.
+// Rendering commits on the main thread (parsing stays in the worker) so it presents in the same frame as the sidebar and Tab bar (ADR-0028).
 import {
   createTerminalRendererHost,
   type RendererBackendPreference,
@@ -9,9 +10,9 @@ import { useLayoutEffect, useState } from "react";
 import { CanvasStage } from "./canvas-stage.ts";
 
 /**
- * 强制渲染后端的测试与排障入口（SIGO-292，ADR-0028）：本页 localStorage 里它为 `webgl2` 时不试 WebGPU，单画布用
- * WebGL2 的一个上下文画全部窗格；e2e 的 WebGL2 变体靠它跑同一套断言。选定的后端写在主区的 `data-canvas-backend` 上。
- * 不是用户设置。
+ * Test and troubleshooting override to force the rendering backend (SIGO-292, ADR-0028): when set to `webgl2` in localStorage,
+ * skip probing WebGPU and draw all Panes using a single WebGL2 context on the single canvas; E2E WebGL2 variants rely on this.
+ * The chosen backend is recorded on `data-canvas-backend` on the main area. Not a user setting.
  */
 export const RENDER_BACKEND_DEBUG_KEY = "sigo:debug:render-backend";
 
@@ -19,7 +20,7 @@ export function renderBackend(): RendererBackendPreference {
   try {
     return localStorage.getItem(RENDER_BACKEND_DEBUG_KEY) === "webgl2" ? "webgl2" : "auto";
   } catch {
-    // 存储被禁用：按默认先试 WebGPU。
+    // Storage disabled: default to trying WebGPU first.
     return "auto";
   }
 }
@@ -31,7 +32,7 @@ interface Pending {
 
 const pending = new WeakMap<Element, Pending>();
 
-/** Promise 构造函数会同步换成真正的 resolve；这是之前的占位。 */
+/** Promise constructor synchronously replaces this with the real resolve; placeholder until then. */
 function unresolved(_stage: CanvasStage | undefined) {}
 const stages = new WeakMap<Element, CanvasStage>();
 
@@ -48,10 +49,10 @@ function slot(element: Element): Pending {
   return entry;
 }
 
-/** 舞台还没建起来时最多等这么久：之后窗格按渲染器不可用处理（不让窗格卡住）。 */
+/** Maximum time to wait if the stage is not ready yet: after this, the Pane treats the renderer as unavailable instead of hanging. */
 const STAGE_WAIT_MS = 3000;
 
-/** 窗格所在主区（或单个终端页）的单画布舞台；不在舞台里或舞台没建起来时 undefined。 */
+/** Single-canvas stage for the Pane's main area (or standalone terminal page); undefined if outside a stage or not ready. */
 export async function canvasStageFor(element: Element): Promise<CanvasStage | undefined> {
   const host = element.closest(".workspace-stage");
   if (!host) return undefined;
@@ -67,8 +68,8 @@ export async function canvasStageFor(element: Element): Promise<CanvasStage | un
 }
 
 /**
- * 在主区元素上建单画布舞台；关掉、换元素或卸载时释放。主区随 Space 出现才挂上，元素用 callback ref 存的
- * state 传进来，挂上时 effect 才重跑。
+ * Creates a single-canvas stage on the main area element and disposes it on close, element change, or unmount.
+ * The main area mounts only when a Space appears; passing the element via callback-ref state ensures the effect reruns on mount.
  */
 export function useCanvasStage(host: HTMLDivElement | null): CanvasStage | undefined {
   const [stage, setStage] = useState<CanvasStage>();
@@ -81,7 +82,7 @@ export function useCanvasStage(host: HTMLDivElement | null): CanvasStage | undef
     void renderer.backend.then((backend) => {
       if (backend && stages.get(host) === created) host.dataset.canvasBackend = backend;
     });
-    // oxlint-disable-next-line react-hooks-js/set-state-in-effect, react/set-state-in-effect -- 舞台依赖提交后的主区元素与外部渲染宿主，只能在 effect 里建好再交给渲染
+    // oxlint-disable-next-line react-hooks-js/set-state-in-effect, react/set-state-in-effect -- stage depends on the committed host element and external renderer host, so it must be created inside the effect before handing it to render
     setStage(created);
     return () => {
       stages.delete(host);

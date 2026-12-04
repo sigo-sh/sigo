@@ -19,28 +19,28 @@ import type { AccountEnvironments, DeviceKey } from "@sigo/relay/contract";
 import { app, safeStorage, shell } from "electron";
 import { z } from "zod";
 
-// 桌面账号：主进程持有账号会话（Bearer），渲染进程只经 IPC 读到展示用的状态。
-// 登录走 @better-auth/electron 的服务端协议：系统浏览器登录 → 深链带回授权码 → 主进程凭 PKCE verifier 换会话。
-// 换到会话后立即经本机主人 API 把会话交给 Companion 登记 EnvironmentLink（与本机页面、`sigo login` 同一实现），
-// Companion 挂上后自己按新链接接入中继。主进程不读写环境状态目录（ADR-0014）。
+// Desktop account: main process holds the Account session (Bearer), and the renderer reads display state only over IPC.
+// Sign-in uses @better-auth/electron's server protocol: system browser sign-in -> deep link returns auth code -> main process exchanges it with the PKCE verifier.
+// Once exchanged, the session is immediately passed to Companion via the Local owner API to register EnvironmentLink (same implementation as the local page and `sigo login`),
+// and Companion connects to Relay using the new link on its own. Main process never reads or writes the environment state directory (ADR-0014).
 
-/** 渲染进程看到的账号状态；不含任何凭据。 */
+/** Account state seen by the renderer; contains no credentials. */
 export type DesktopAccountState =
   | { kind: "unavailable" }
   | {
       kind: "signed_out";
       providers: AccountProvider[];
       failed?: DesktopSignInFailure;
-      /** 这台电脑已挂到该服务的账号（`sigo login` 或此前的桌面登录），只是桌面没有账号会话。 */
+      /** Account on this Service already linked to this Computer (`sigo login` or prior desktop sign-in), even without a desktop Account session. */
       linked?: { server: string };
     }
   | { kind: "signing_in"; provider: AccountProvider }
   | {
       kind: "signed_in";
       account: { name: string; email: string };
-      /** 登录方式；升级前保存的会话没有记录。 */
+      /** Sign-in provider; absent for sessions saved before upgrade. */
       provider?: AccountProvider;
-      /** 账号服务的主机名（「服务器」）。 */
+      /** Hostname of the Account Service ("Server"). */
       server: string;
       link: "linked" | "quota_reached" | "environment_taken" | "failed";
       quota?: number;
@@ -61,10 +61,10 @@ type LinkResult = {
   quota?: number;
 };
 
-/** 这台电脑此刻挂着的账号（Companion 报告）；没挂为 null。 */
+/** The Account currently linked to this Computer (reported by Companion), or null if unlinked. */
 type EnvironmentLinked = AccountLinkStatus["linked"];
 
-/** 挂账号的结果按桌面账号状态收窄：还在等或以别的原因结束都算失败。 */
+/** Narrow the account-linking result to desktop Account state: still pending or any other termination counts as failed. */
 function linkResult(status: AccountLinkStatus): LinkResult {
   const login = status.login;
   switch (login?.state) {
@@ -78,17 +78,17 @@ function linkResult(status: AccountLinkStatus): LinkResult {
   }
 }
 
-/** 读挂账号状态最多等这么久：Companion 重启期间托盘与设置页不长时间卡住，按上次读到的显示。 */
+/** Max wait for reading link status: keeps tray and settings responsive during Companion restarts by falling back to the last read value. */
 const LINK_STATUS_TIMEOUT_MS = 3_000;
 
-/** 「我的电脑」：账号下的电脑与配额，`self` 标出这台电脑。 */
+/** "My computers": computers and quota under the Account, with `self` marking this Computer. */
 export type DesktopEnvironments = Omit<AccountEnvironments, "environments"> & {
   environments: (AccountEnvironments["environments"][number] & { self: boolean })[];
 };
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
-/** 设计稿：桌面只提供 GitHub、Google；Sign in with Apple 只在 iOS（和 Web）上提供。 */
+/** Design spec: desktop offers only GitHub and Google; Sign in with Apple is only offered on iOS (and Web). */
 function onDesktop(provider: AccountProvider) {
   return provider !== "apple";
 }
@@ -102,21 +102,21 @@ function pkce() {
   };
 }
 
-/** 这台电脑的环境：环境 id 与挂账号都经 Companion（本机主人 API）。 */
+/** This Computer's Environment: environment ID and account linking go through Companion (Local owner API). */
 export interface DesktopEnvironmentPort {
-  /** 环境 id，用来在「我的电脑」里标出自己。 */
+  /** Environment ID used to mark this Computer in "My computers". */
   id(): Promise<string>;
-  /** 此刻挂着的账号与最近一轮挂账号的结果。 */
+  /** Currently linked Account and the result of the latest link attempt. */
   linkStatus(signal: AbortSignal): Promise<AccountLinkStatus>;
-  /** 用账号会话把这台电脑挂到账号；挂上后 Companion 自己重连中继。 */
+  /** Link this Computer to the Account using an Account session; once linked, Companion reconnects to Relay on its own. */
   link(service: URL, bearer: string): Promise<AccountLinkStatus>;
 }
 
 export interface DesktopAccountOptions {
-  /** 账号服务 origin；未配置时桌面只在本机使用，不提供登录。 */
+  /** Account Service origin; when unset, desktop runs locally without sign-in. */
   service: URL | undefined;
   environment: DesktopEnvironmentPort;
-  /** 状态变化时调用，用于通知窗口刷新。 */
+  /** Invoked on state changes to notify windows to refresh. */
   onChange(): void;
 }
 
@@ -125,7 +125,7 @@ export class DesktopAccount {
   readonly #sessionFile: string;
   #session: StoredSession | undefined;
   #link: LinkResult | undefined;
-  /** 最近一次从 Companion 读到的账号链接；读不到时沿用。 */
+  /** Latest account link read from Companion; retained when unreadable. */
   #linked: EnvironmentLinked | undefined;
   #pending: { provider: AccountProvider; state: string; verifier: string } | undefined;
   #failed: DesktopSignInFailure | undefined;
@@ -138,12 +138,12 @@ export class DesktopAccount {
     this.#session = this.#readSession();
   }
 
-  /** 本机是否持有账号会话（开机启动的默认值随它走）。 */
+  /** Whether this machine holds an Account session (the launch-at-login default follows this). */
   get signedIn(): boolean {
     return this.#session !== undefined;
   }
 
-  /** 当前状态；首次读取时向服务查询可用登录方式，失败时按 GitHub、Google 显示。 */
+  /** Current state; queries available sign-in providers from Service on first read, falling back to GitHub and Google on failure. */
   async state(): Promise<DesktopAccountState> {
     const { service } = this.#options;
     if (!service) return { kind: "unavailable" };
@@ -168,7 +168,7 @@ export class DesktopAccount {
     };
   }
 
-  /** 打开系统浏览器开始登录；结果经深链回到 handleDeepLink。 */
+  /** Open the system browser to begin sign-in; result returns via deep link to handleDeepLink. */
   async signIn(provider: unknown): Promise<void> {
     const { service } = this.#options;
     const parsed = accountProviderSchema.safeParse(provider);
@@ -184,14 +184,14 @@ export class DesktopAccount {
     await shell.openExternal(url.href, { activate: true });
   }
 
-  /** 放弃等待中的登录（用户关掉了浏览器之类）。 */
+  /** Abandon an in-progress sign-in (e.g. user closed the browser). */
   cancelSignIn(): void {
     if (!this.#pending) return;
     this.#pending = undefined;
     this.#options.onChange();
   }
 
-  /** 处理 `sh.sigo.desktop:/auth/callback#…` 深链；与等待中的登录不匹配时忽略。 */
+  /** Handle `sh.sigo.desktop:/auth/callback#...` deep link; ignore if it does not match the pending sign-in. */
   async handleDeepLink(link: string): Promise<void> {
     const handoff = readDesktopHandoff(link);
     const pending = this.#pending;
@@ -221,13 +221,13 @@ export class DesktopAccount {
   }
 
   /**
-   * 「我的电脑」：用账号会话读账号下的电脑与配额。未登录返回 undefined；
-   * 会话已失效（401）时清掉本地会话回到未登录，其他失败抛错。
+   * "My computers": read computers and quota under the Account using the Account session. Returns undefined if signed out;
+   * clears the local session and returns to signed_out when expired (401); throws on other failures.
    */
   async environments(): Promise<DesktopEnvironments | undefined> {
     const body = await this.#withSession((api) => api.readEnvironments());
     if (!body) return;
-    // Companion 正在重启时认不出自己：照常列出，只是这一次不标「这台电脑」。
+    // Unable to identify self while Companion is restarting: still list all computers, just without marking "This computer" this time.
     const self = await this.#options.environment.id().catch(() => undefined);
     return {
       quota: body.quota,
@@ -237,20 +237,20 @@ export class DesktopAccount {
     };
   }
 
-  /** 账号服务 origin；未配置时桌面只在本机使用。 */
+  /** Account Service origin; when unset, desktop is local-only. */
   get service(): URL | undefined {
     return this.#options.service;
   }
 
-  /** 渲染进程经中继打开账号下另一台电脑时给中继看的账号 JWT；未登录或会话已失效时为 undefined。 */
+  /** Account JWT presented to Relay when the renderer opens another Computer under the Account; undefined if signed out or expired. */
   async relayCredential(signal: AbortSignal): Promise<string | undefined> {
     if (!this.#options.service) return;
     return this.#withSession((api) => api.readAccountToken(signal));
   }
 
   /**
-   * 为渲染进程在另一台电脑上的设备公钥申请一次性 BootstrapGrant（SIGO-167，设备钥在渲染进程）。账号会话失效时清掉本地会话，
-   * 错误照常抛出（AccountSessionExpired / GrantRefused），由接入流程按「账号里没有这台电脑」处理。
+   * Request a one-time BootstrapGrant for the renderer's device public key on another Computer (SIGO-167; device key lives in the renderer).
+   * Clears the local session on expiry and lets errors propagate (AccountSessionExpired / GrantRefused) so the connect flow handles "Computer not in Account".
    */
   async issueGrant(environmentId: string, key: DeviceKey, signal: AbortSignal): Promise<string> {
     const session = this.#session;
@@ -265,7 +265,7 @@ export class DesktopAccount {
     }
   }
 
-  /** 已登录且这台电脑已挂到该账号时，放进「添加手机」二维码的账号信息。 */
+  /** Account info embedded in the "Add phone" QR code when signed in and this Computer is linked to the Account. */
   async addDeviceAccount(): Promise<
     { service: URL; name: string; provider: AccountProvider | undefined } | undefined
   > {
@@ -281,14 +281,14 @@ export class DesktopAccount {
   }
 
   /**
-   * 「添加手机」：凭账号会话请服务签一张一次性登录交接凭据（5 分钟）。未登录返回 undefined；
-   * 会话已失效时清掉本地会话回到未登录。
+   * "Add phone": ask Service to issue a one-time sign-in handoff token (5 min) using the Account session. Returns undefined if signed out;
+   * clears the local session and returns to signed_out when expired.
    */
   issueAddDeviceLogin(): Promise<AddDeviceLogin | undefined> {
     return this.#withSession((api) => api.issueAddDeviceLogin());
   }
 
-  /** 关掉二维码或换新码时作废没用上的登录交接凭据（尽力而为，凭据 5 分钟后也会自然失效）。 */
+  /** Revoke an unused sign-in handoff token when closing or refreshing the QR code (best-effort; tokens also expire naturally after 5 min). */
   async cancelAddDeviceLogin(token: string): Promise<void> {
     const api = this.#api();
     if (!api) return;
@@ -300,8 +300,8 @@ export class DesktopAccount {
   }
 
   /**
-   * 退出登录：在服务上注销会话（尽力而为，离线时也清本地），删掉本机保存的会话。
-   * 这台电脑仍挂在账号上（和 `sigo login` 过的服务器一样，环境链接不依赖登录会话），手机照常能打开它。
+   * Sign out: revoke session on Service (best-effort; clears locally even offline) and delete the locally stored session.
+   * This Computer stays linked to the Account (just like a server linked via `sigo login`; EnvironmentLink does not depend on the sign-in session), so mobile can still open it.
    */
   async signOut(): Promise<void> {
     const session = this.#session;
@@ -310,13 +310,13 @@ export class DesktopAccount {
     try {
       await api.signOut();
     } catch (error: unknown) {
-      // 服务不可达：会话 7 天后自然过期，本机照样退出。
+      // Service unreachable: session expires naturally after 7 days; still sign out locally.
       console.error(error);
     }
     if (this.#session === session) this.#forgetSession();
   }
 
-  /** 用本机保存的账号会话请求账号服务；未登录时为 undefined。 */
+  /** Build an AccountApi client using the locally stored Account session; undefined when signed out. */
   #api(): AccountApi | undefined {
     const { service } = this.#options;
     const token = this.#session?.token;
@@ -324,7 +324,7 @@ export class DesktopAccount {
     return new AccountApi(service, { bearer: () => token, redirect: "error" });
   }
 
-  /** 带会话的请求：未登录返回 undefined；会话已失效时清掉本地会话回到未登录，其他失败抛错。 */
+  /** Execute a session-authenticated request: returns undefined if signed out; clears local session when expired and throws on other failures. */
   async #withSession<T>(run: (api: AccountApi) => Promise<T>): Promise<T | undefined> {
     const session = this.#session;
     const api = this.#api();
@@ -378,7 +378,7 @@ export class DesktopAccount {
     }
   }
 
-  /** Companion 报告的账号链接；读不到（正在重启）时沿用上次读到的。 */
+  /** Account link reported by Companion; reuses the last read value if unreadable (during restart). */
   async #readLinked(): Promise<EnvironmentLinked> {
     try {
       const status = await this.#options.environment.linkStatus(
@@ -386,17 +386,17 @@ export class DesktopAccount {
       );
       this.#linked = status.linked;
     } catch {
-      // Companion 不在服务：下次再读，这次按上次读到的。
+      // Companion is not serving: retry next time and keep the last read value for now.
     }
     return this.#linked ?? null;
   }
 
-  /** 环境挂在当前服务的账号上且没有被解除；与桌面是否有会话无关。 */
+  /** Environment is linked to an Account on the current Service and not unlinked; independent of whether desktop has a session. */
   async #linkedWithoutSession(service: URL): Promise<boolean> {
     return (await this.#readLinked())?.service === service.origin;
   }
 
-  /** 重启后没有本次登记结果：以环境记下的链接为准。 */
+  /** No current registration result after restart: fall back to the link recorded on the Environment. */
   async #storedLink(): Promise<LinkResult> {
     const link = await this.#readLinked();
     return {
@@ -410,7 +410,7 @@ export class DesktopAccount {
   }
 
   async #readProviders(service: URL): Promise<AccountProvider[]> {
-    // 离线或服务不可用（probe 不抛错，回报连不上）：仍显示默认登录方式，点击后由浏览器显示错误。
+    // Offline or Service unavailable (probe does not throw, returns unreachable): still show default providers so clicking shows the error in browser.
     const probe = await new AccountApi(service, { bearer: () => undefined, redirect: "error" })
       .probe()
       .catch((error: unknown) => {
@@ -421,7 +421,7 @@ export class DesktopAccount {
     return providers.length > 0 ? providers : accountProviderSchema.options.filter(onDesktop);
   }
 
-  /** 第一次登录时才把本 App 注册为深链处理程序，不登录的用户不改系统设置。 */
+  /** Register this app as the deep-link handler only on first sign-in, leaving system settings untouched for users who never sign in. */
   #registerProtocol() {
     if (this.#protocolRegistered) return;
     this.#protocolRegistered = true;
@@ -434,7 +434,7 @@ export class DesktopAccount {
     if (!registered) console.error(`Could not register ${DESKTOP_PROTOCOL}: links.`);
   }
 
-  /** 会话用系统钥匙串加密后落盘；系统不支持加密时只保留在内存里。 */
+  /** Encrypt session with the OS keychain and persist to disk; keep in memory only when OS encryption is unavailable. */
   #readSession(): StoredSession | undefined {
     const service = this.#options.service;
     if (!service || !safeStorage.isEncryptionAvailable()) return;
@@ -443,7 +443,7 @@ export class DesktopAccount {
       const parsed = storedSessionSchema.safeParse(JSON.parse(decrypted));
       return parsed.success && parsed.data.service === service.origin ? parsed.data : undefined;
     } catch {
-      // 没有保存过、文件损坏或钥匙串变了：按未登录处理。
+      // Not saved yet, file corrupted, or keychain changed: treat as signed out.
       return;
     }
   }

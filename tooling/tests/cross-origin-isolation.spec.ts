@@ -6,12 +6,13 @@ import { expect, test } from "@playwright/test";
 import { startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// SIGO-295：本地呈现要 SharedArrayBuffer，页面必须 crossOriginIsolated。Safari/WebKit 不认 COEP credentialless，
-// 所以 Companion 回环页面、托管 Web（_headers）、Electron、Vite 开发服务器统一用 COEP require-corp + CORP。
-// 本用例在任意引擎上跑；WebKit 复跑：
+// SIGO-295: Local rendering requires SharedArrayBuffer, so the page must be crossOriginIsolated.
+// Safari/WebKit does not support COEP credentialless, so Companion loopback pages, hosted Web (_headers),
+// Electron, and the Vite dev server all use COEP require-corp + CORP.
+// This test runs on any engine; re-run on WebKit with:
 //   SIGO_TEST_BROWSER_NAME=webkit SIGO_TEST_HC="$(command -v hc)" pnpm exec playwright test \
 //     --config tooling/tests/playwright.config.ts cross-origin-isolation --project web
-// 断言：响应头是 require-corp + CORP same-origin，页面 crossOriginIsolated，没有资源被拦，终端画面画出来。
+// Assert: response headers are require-corp + CORP same-origin, page is crossOriginIsolated, no resources are blocked, and the terminal screen renders.
 
 test.setTimeout(120_000);
 
@@ -38,7 +39,7 @@ test("本机回环页面跨源隔离（COEP require-corp）：crossOriginIsolate
     const blocked: string[] = [];
     const origin = new URL(local.origin).origin;
     page.on("response", (response) => {
-      // require-corp 下页面引用的每个资源都得同源或带 CORP；记下跨源且没有 CORP 的。
+      // Under require-corp, every resource referenced by the page must be same-origin or carry CORP; record cross-origin ones missing CORP.
       const url = new URL(response.url());
       if (url.protocol.startsWith("http") && url.origin !== origin)
         if (!response.headers()["cross-origin-resource-policy"]) blocked.push(response.url());
@@ -53,7 +54,7 @@ test("本机回环页面跨源隔离（COEP require-corp）：crossOriginIsolate
     expect(await page.evaluate(() => typeof SharedArrayBuffer)).toBe("function");
 
     await page.getByRole("link", { name: "coi" }).click();
-    // 画面由渲染器读屏幕 SAB 画出（screenText 埋点只在测试构建里有）。
+    // The screen is drawn by the renderer reading the screen SAB (the screenText hook only exists in test builds).
     await expect
       .poll(
         () =>

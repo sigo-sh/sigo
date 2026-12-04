@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 export const migrationsDir = fileURLToPath(new URL("../migrations", import.meta.url).href);
 
 /**
- * 按 `wrangler d1 migrations apply` 的顺序（文件名升序）把已提交迁移套到测试库。
- * 测试库每次全新创建，所以不记录 d1_migrations 表。
+ * Apply committed migrations to the test database in `wrangler d1 migrations apply` order (ascending filename).
+ * Test databases are created fresh each run, so no d1_migrations table is recorded.
  */
 export async function applyMigrations<Statement>(d1: {
   prepare(query: string): Statement;

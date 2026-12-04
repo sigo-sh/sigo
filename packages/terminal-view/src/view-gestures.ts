@@ -1,5 +1,5 @@
-// 视图根元素上的本地手势（SIGO-152 / SIGO-192）：点按一律落到唯一输入元素；滚轮在程序没接管鼠标且
-// 不在全屏程序时滚回看历史（按像素跟手、按行 / 按页缓动），全屏程序里换成方向键送给程序。
+// Local gestures on the view root element (SIGO-152 / SIGO-192): clicks always focus the single input element; wheel scrolls
+// history when the program does not capture the mouse and is not in alternate screen (pixel-direct or line/page easing), or sends arrow keys in alternate-screen programs.
 import type { PointerController } from "./pointer/controller.ts";
 import type { TerminalHistoryScrollBlock } from "./view-api.ts";
 import type { ScrollPosition } from "./view-scroll.ts";
@@ -13,7 +13,7 @@ export interface GestureHost {
   focusInput(): void;
   historyScrollBlocked(): TerminalHistoryScrollBlock | undefined;
   wheelArrow(code: "ArrowUp" | "ArrowDown"): void;
-  /** 宿主提供统一原生滚动区域（SIGO-195）：历史滚轮与滚动条交给宿主，这里只保留程序鼠标上报与全屏方向键。 */
+  /** Host provides a unified native scroll area (SIGO-195): history wheel and scrollbar belong to host; keep only program mouse reporting and alternate-screen arrow keys here. */
   externalScroll: boolean;
 }
 
@@ -35,7 +35,7 @@ export class ViewGestures {
   }
 
   #onMouseDown = (event: MouseEvent) => {
-    // 点进终端一律落到唯一的输入元素；阻止默认行为，免得焦点落到画布或页面上。
+    // Clicks in the terminal always focus the single input element; prevent default so focus does not land on canvas or page.
     event.preventDefault();
     this.#host.focusInput();
   };
@@ -44,7 +44,7 @@ export class ViewGestures {
     const { pointer, scroll } = this.#host;
     const external = this.#host.externalScroll;
     if (!external) event.preventDefault();
-    // Shift / Ctrl / 横向手势明确交给本地视口（平移、缩放），不变成历史回滚或程序方向键。
+    // Explicitly leave Shift / Ctrl / horizontal gestures to the local viewport (pan, zoom) rather than history scroll or program arrow keys.
     if (
       external &&
       (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY))
@@ -66,7 +66,7 @@ export class ViewGestures {
       return;
     }
     if (external) return;
-    // 像素增量直接跟手，按行或按页滚轮用缓动。
+    // Pixel deltas track directly; line or page wheel deltas use easing.
     const pixels = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL;
     const rows =
       event.deltaMode === WheelEvent.DOM_DELTA_LINE

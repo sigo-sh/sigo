@@ -4,8 +4,9 @@ const BASE_POLICY =
   "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; frame-ancestors 'none'; frame-src 'none'; form-action 'self'";
 
 /**
- * 桌面工作台协议（`sigo-local://workbench/`）每个响应都带的安全头：页面、静态文件、拒绝与本机接口一律带上。
- * 内容与原来本机私有监听下发的一致（ADR-0011）。
+ * Security headers included on every desktop workbench protocol (`sigo-local://workbench/`) response:
+ * pages, static files, denials, and local API responses. Matches what the local private listener
+ * previously served (ADR-0011).
  */
 export const WORKBENCH_HEADERS: Readonly<Record<string, string>> = {
   "X-Content-Type-Options": "nosniff",
@@ -13,9 +14,10 @@ export const WORKBENCH_HEADERS: Readonly<Record<string, string>> = {
 };
 
 /**
- * 跨源隔离（ADR-0028）：终端屏幕经 SharedArrayBuffer 在解析 worker 与渲染之间共享，页面必须 crossOriginIsolated。
- * 与 Companion 回环页面、托管 Web 同一组值（统一 require-corp，SIGO-295）；CSP 只放行同源资源，require-corp 不挡
- * 任何现有加载。
+ * Cross-origin isolation (ADR-0028): the terminal screen is shared via SharedArrayBuffer between
+ * the parser worker and renderer, so the page must be crossOriginIsolated. Same values as the
+ * Companion loopback page and hosted Web (unified require-corp, SIGO-295); CSP only allows
+ * same-origin resources, so require-corp does not block any existing loads.
  */
 export const CROSS_ORIGIN_ISOLATION_HEADERS: Readonly<Record<string, string>> = {
   "Cross-Origin-Opener-Policy": "same-origin",
@@ -24,16 +26,20 @@ export const CROSS_ORIGIN_ISOLATION_HEADERS: Readonly<Record<string, string>> = 
 };
 
 /**
- * 数据通道的回环 WebSocket 来源（SIGO-289）：Companion 不由桌面托管（命令行先起、开发模式）时，页面的数据通道
- * worker 直连它的本机监听 `ws://127.0.0.1:<端口>/api/terminal/records`。端口随 Companion 重启而变，按主机放行；
- * 本机主人 cookie 由主进程在握手时补上，页面拿不到（见 `terminal-records.ts`）。
+ * Loopback WebSocket source for the data channel (SIGO-289): when Companion is not managed by
+ * Desktop (started from CLI or in dev mode), the page's data channel worker connects directly
+ * to its local listener `ws://127.0.0.1:<port>/api/terminal/records`. The port changes when
+ * Companion restarts, so allow by host; the main process injects the Local owner cookie during
+ * the handshake so the page never sees it (see `terminal-records.ts`).
  */
 export const RECORDS_CONNECT_SOURCE = "ws://127.0.0.1:*";
 
 /**
- * 工作台页面与静态文件（含 worker 脚本）的安全头：跨源隔离；`connect-src` 放行数据通道的回环 WebSocket，
- * 配了账号服务时另放行它的中继 WebSocket 来源（`wss://` 或本地开发的 `ws://`，SIGO-167：渲染进程自己经中继打开
- * 账号下其他电脑）；账号接口仍由主进程代办，不放行 https 抓取。
+ * Security headers for workbench pages and static files (including worker scripts): cross-origin
+ * isolated; `connect-src` allows the loopback WebSocket for the data channel, and when an Account
+ * service is configured, also allows its Relay WebSocket source (`wss://` or `ws://` for local dev,
+ * SIGO-167: the renderer connects to other Environments under the Account via Relay directly);
+ * Account API calls remain proxied by the main process, so https fetch is not allowed.
  */
 export function workbenchHeaders(service: URL | undefined): Readonly<Record<string, string>> {
   const relay = service ? ` ${relayConnectSource(service)}` : "";
@@ -44,7 +50,7 @@ export function workbenchHeaders(service: URL | undefined): Readonly<Record<stri
   };
 }
 
-/** 账号服务的中继 WebSocket 来源（`wss://<主机>`，本地开发服务为 `ws://`），给 `connect-src` 用。 */
+/** Relay WebSocket origin for the Account service (`wss://<host>`, or `ws://` for local dev), used in `connect-src`. */
 export function relayConnectSource(service: URL): string {
   const relay = relaySocketUrl(service, "/");
   return `${relay.protocol}//${relay.host}`;

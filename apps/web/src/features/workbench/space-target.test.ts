@@ -2,8 +2,8 @@ import { expect, test } from "vitest";
 
 import { resolveSpaceCore, spaceTargetCore } from "./space-target.ts";
 
-// SIGO-195 review A2：侧栏组头、⌘K 和工作树入口共用落点规则。
-// 焦点终端 core → 选中 Space core → 这台电脑的第一个 core；别的电脑上的焦点/选中都不算。
+// SIGO-195 review A2: sidebar group header, Cmd+K, and worktree entry share the target-core rule.
+// Focused terminal core -> selected Space core -> first core on this Computer; focus/selection on other Computers is ignored.
 
 const cores = [{ coreId: "local" }, { coreId: "machine" }];
 

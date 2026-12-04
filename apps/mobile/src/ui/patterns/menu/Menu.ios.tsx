@@ -6,8 +6,8 @@ import {
   tag,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
-// pull-down 菜单（iOS）：原生 SwiftUI `Menu` + inline `Picker`，勾选由系统画。
-// Android 与测试走 `Menu.tsx` 的 ChoiceSheet 退化实现。
+// Pull-down menu (iOS): native SwiftUI `Menu` + inline `Picker`; checkmarks are rendered by the system.
+// Android and tests fall back to the ChoiceSheet implementation in `Menu.tsx`.
 import type { ReactElement } from "react";
 
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";

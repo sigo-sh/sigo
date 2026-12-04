@@ -28,18 +28,19 @@ import type { InboxState } from "./inbox-api.ts";
 import { applyMark, InboxEntryMenu, MutedBadge } from "./inbox-entry-menu.tsx";
 import { useInboxNavigation } from "./use-inbox-navigation.ts";
 
-// MainCards 画板的侧栏 Inbox：四色分组（状态色只经 StatusDot / statusTone 取 status-* 槽），
-// 每个分组独立折叠，子 Agent 挂在父条目下，未读标题加粗（UnreadTitle）。
-// 已读、稍后提醒、静音来自环境侧的 Inbox 标记（条目的 `mark`），所有受信设备一致；
-// 稍后提醒中的条目收进折叠行，到点后由环境放回未读。
+// Sidebar Inbox from the MainCards board: four status sections (colors come exclusively from status-* tokens via
+// StatusDot / statusTone), each independently collapsible, with helper agents nested under parent entries and
+// unread titles bolded (UnreadTitle). Read, snooze, and mute states come from Environment-side Inbox marks (`mark`
+// on each entry) so all Trusted devices stay consistent; snoozed entries move to a collapsed row and return to
+// unread when their timer expires on the Environment.
 
 function entryKey({ reference }: { reference: TerminalReference }) {
   return JSON.stringify([reference.environmentId, reference.coreId, reference.address]);
 }
 
 /**
- * 从条目打开终端时顺带标成已读（记不下也照常打开，下次打开再记）。条目可能在另一台电脑上（SIGO-112），
- * 链接指向那台电脑的工作台，经 router 在应用内导航。
+ * Marks an entry as read when opened (still opens if marking fails; retries next open). The entry may reside on
+ * another computer (SIGO-112), so the link targets that computer's workbench for in-app router navigation.
  */
 function useReadOnOpen() {
   const client = useWorkbench();
@@ -76,8 +77,9 @@ function currentMarker(current: CurrentInboxItem | undefined, reference: Termina
 }
 
 /**
- * 读屏用已提交的场景；底色在点击后的下一帧跟随准备中的选择（ADR-0025 修订）。本地呈现就地切换时每行只订阅
- * 「自己是不是将获得焦点的终端」（SIGO-290），点击这一帧就换过去，工作区登记焦点后跟随焦点终端。
+ * Screen readers follow the committed scene; background highlight follows the pending selection on the next frame
+ * after click (ADR-0025 revision). When local presentation switches in place, each row subscribes only to whether
+ * it is about to receive focus (SIGO-290), updating immediately on click and following the focused terminal once registered.
  */
 function useRowCurrent(current: CurrentInboxItem | undefined, reference: TerminalReference) {
   const marker = currentMarker(current, reference);
@@ -92,7 +94,7 @@ interface RowProps {
   now: number;
   onMark: (entry: InboxEntry, action: InboxMarkAction) => void;
   onOpen: OpenEntry;
-  /** 终端所在 Space 的名字（F4）；不在任何窗格里时为 undefined，副标题退回目录名。 */
+  /** Name of the Space containing this terminal (F4); undefined if not in any Pane, falling back to directory name. */
   spaceNames: ReadonlyMap<string, string>;
 }
 
@@ -182,7 +184,7 @@ function GroupList({
   spaceNames,
 }: {
   section: InboxSection;
-  /** 组名；稍后提醒那一组不按状态分组，单独命名。 */
+  /** Group label; Snoozed is named separately rather than by status group. */
   label?: string;
   open: boolean;
   onToggle: () => void;
@@ -240,7 +242,7 @@ function GroupList({
   );
 }
 
-/** ⌘J 打开下一个待处理终端，焦点落在可见的 Inbox 条目或目标输出区。 */
+/** Cmd+J opens the next terminal needing attention and focuses the visible Inbox row or target output area. */
 function useNextAttention(
   sections: InboxSection[],
   current: TerminalReference | undefined,
@@ -252,12 +254,12 @@ function useNextAttention(
   const readOnOpen = useReadOnOpen();
   const focused = useFocusedTerminal();
   const next = nextAttention(sections, current ?? focused);
-  // 只有找到下一个条目时才消费按键。
+  // Consume the keystroke only when a next entry is found.
   useShortcut(
     "next-attention",
     () => {
       if (!next) return false;
-      // 目标在「已完成 · 空闲」折叠行里（挂在那里的 helper）时一并展开。
+      // Also expand if the target is inside the collapsed "Done / Idle" section (e.g. a helper nested there).
       const visible = sections
         .slice(0, 2)
         .some(({ rows }) => rows.some((row) => row.entry === next || row.helpers.includes(next)));
@@ -284,9 +286,9 @@ function useNextAttention(
   }, [focusKey, current]);
 }
 
-/** Inbox 段标题后的角标：等你处理的条目数（静音的不计）。 */
+/** Badge after the Inbox section heading: count of entries needing attention (excluding muted entries). */
 export function InboxBadge({ state }: { state: InboxState }) {
-  // 窗格的「还有 N 个在等你」用同一口径（pane-status.ts）。
+  // Uses the same count definition as the Pane's "N more waiting" indicator (pane-status.ts).
   const count = waitingEntries(state.inbox?.entries ?? []).length;
   if (count === 0) return null;
   return (
@@ -307,12 +309,12 @@ export function InboxPanel({
   onReveal,
 }: {
   state: InboxState;
-  /** 当前打开的独立终端页，同时作为 ⌘J 的起点。 */
+  /** Currently open standalone terminal page, also used as the starting point for Cmd+J. */
   current: TerminalReference | undefined;
   sidebarCollapsed: boolean;
-  /** 终端 → Space 名（F4），Inbox 行副标题优先显示 Space 名。 */
+  /** Terminal -> Space name (F4); Inbox row subtitles prioritize Space name. */
   spaceNames: ReadonlyMap<string, string>;
-  /** ⌘J 跳到的条目需要露出来：展开 Inbox 段。 */
+  /** Reveals the Inbox section when Cmd+J jumps to an entry. */
   onReveal: () => void;
 }) {
   const client = useWorkbench();

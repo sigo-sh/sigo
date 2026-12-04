@@ -17,7 +17,7 @@ describe("modal stack store", () => {
     expect(listener).toHaveBeenCalledTimes(2);
 
     unregisterSecond();
-    // 注销延迟到下一帧：关闭动画期间订阅者仍看到旧栈。
+    // Unregistering is deferred to the next frame so subscribers still see the previous stack during close animations.
     expect(store.getSnapshot()).toEqual(["body|first", "body|second"]);
     expect(schedule).toHaveLength(1);
 

@@ -1,6 +1,6 @@
-// 带前导方块的列表行骨架：iOS 按 IOSInbox 画板（前导下移 12、正文带 hairline 底线），
-// Android 按 AndroidInbox 画板（Material 3 三行 list item，最小高 72，前导与正文间距 16，无分隔线）。
-// 只管布局、分隔与离线淡化，内容由调用方给；平台差异经 useMobilePlatform() 取，不在页面里分叉样式。
+// List row skeleton with leading block: iOS follows the IOSInbox board (leading offset down by 12, hairline bottom border on body),
+// Android follows the AndroidInbox board (Material 3 three-line list item, min height 72, 16px gap, no divider).
+// Handles only layout, dividers, and offline dimming; content comes from callers and platform differences come from useMobilePlatform().
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View, type PressableProps } from "react-native";
 
@@ -8,7 +8,7 @@ import { androidMetrics } from "../../../platform/theme/shape.generated.ts";
 import { useMobilePlatform, type MobilePlatform } from "../../../platform/theme/themeState.ts";
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
 
-/** 挂在行下的缩进：nested 给子行（helper），footer 给列表尾的折叠行，都按前导方块对齐。 */
+/** Sub-row indentation: `nested` aligns helper sub-rows and `footer` aligns collapsed footer rows with the leading block. */
 const INSETS = {
   ios: { nested: 38, footer: 64 },
   android: { nested: 36, footer: 16 },
@@ -21,9 +21,9 @@ export function useListItemInsets(): { nested: number; footer: number } {
 interface ListItemProps extends Omit<PressableProps, "style" | "children"> {
   leading: ReactNode;
   children: ReactNode;
-  /** 不可用（如电脑离线）时整行淡化。 */
+  /** Dims the row when unavailable (e.g., computer offline). */
   dimmed?: boolean;
-  /** iPad 侧栏里右栏正在看的那一行：accent 淡底（IPadSplit，线 D Q3）。 */
+  /** Active row shown in the right pane of the iPad sidebar: subtle accent background (IPadSplit, track D Q3). */
   selected?: boolean;
 }
 
@@ -42,7 +42,7 @@ export function ListItem({
       {...pressable}
       style={[spec.row, { backgroundColor: colors.surfaceCanvas }, dimmed && styles.common.dimmed]}
     >
-      {/* 淡底叠在不透明的 background 上：行下面是左滑动作，直接换成半透明底会透出来。 */}
+      {/* Overlay tint on top of an opaque background so swipe-left actions underneath do not bleed through. */}
       {selected && (
         <View
           pointerEvents="none"

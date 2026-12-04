@@ -16,8 +16,8 @@ import { useEnvironment } from "../environment/use-environment.ts";
 import { WorkbenchContext } from "../workbench/workbench-context.ts";
 import { closeSettingsLink } from "./settings-links.ts";
 
-// Web 设置弹窗的「账号与设备」分区：账号名与退出登录并入这里，连同本机的设备与批准开关。
-// 数据与桌面同一份（账号服务 + 环境 Access）；操作只写环境和账号，不经别的客户端。
+// "Account and devices" section of the Web settings dialog: combines account name and sign-out here along with this computer's devices and approval toggle.
+// Shares data with desktop (account service + environment Access); actions mutate only the environment and account without going through another client.
 
 function AccountSection({ service }: { service: URL }) {
   const account = useQuery(accountSessionQuery(service));
@@ -191,8 +191,8 @@ function ComputerSection() {
 }
 
 /**
- * 「这台电脑」一节：本机工作台页面打开的是本机（本机主人），这里把它挂到账号（SIGO-163），并像桌面一样管理
- * 能访问它的设备与「添加手机」（SIGO-166）。经中继打开的电脑以受信设备身份管理它的设备。
+ * "This computer" section: a local workbench opens the local computer (Local owner), linking it to an Account here (SIGO-163) and managing
+ * allowed devices and "Add phone" like desktop (SIGO-166). A computer opened via Relay manages its devices as a Trusted device.
  */
 function ThisComputer({ service }: { service: URL }) {
   const local = use(WorkbenchContext)?.client.target.via === "local";
@@ -205,7 +205,7 @@ function ThisComputer({ service }: { service: URL }) {
   );
 }
 
-/** Web 设置弹窗的「账号与设备」分区：账号、本机设备与批准开关（设置只在工作台里打开，总有一台电脑）。 */
+/** "Account and devices" section of the Web settings dialog: Account, local devices, and approval toggle (settings only open inside the workbench, so there is always a computer). */
 export function WebSettingsAccount({ service }: { service: URL }) {
   return (
     <>

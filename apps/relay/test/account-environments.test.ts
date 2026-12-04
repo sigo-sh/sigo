@@ -22,7 +22,7 @@ async function list(service: TestService, account: TestAccount) {
   };
 }
 
-// Seam 1：Companion 用账号会话登记 EnvironmentLink，Web 按账号列出环境。
+// Seam 1: Companion registers EnvironmentLink using an Account session, and Web lists Environments by Account.
 describe("账号下的环境", () => {
   let service: TestService | undefined;
   afterEach(async () => {
@@ -41,7 +41,7 @@ describe("账号下的环境", () => {
     assert.deepEqual(linked, { status: 200, body: { environmentId: environment.id } });
     const listed = await list(service, owner);
     assert.equal(listed.quota, 3);
-    // 环境公钥随列表下发，设备打开环境时用它核对端到端握手。
+    // Environment public key is returned with the list; devices use it to verify the end-to-end handshake when opening an Environment.
     assert.deepEqual(
       listed.environments.map(({ id, name, publicKey }) => ({ id, name, publicKey })),
       [{ id: environment.id, name: "vps-tokyo", publicKey: environment.publicKey }],
@@ -100,7 +100,7 @@ describe("账号下的环境", () => {
     assert.equal(anonymous.status, 401);
     assert.equal((await link(service, expired, environment)).status, 401);
 
-    // 证明签给了别的账号、别的环境，或由别的密钥签出，都不能登记。
+    // Proofs issued for another account, another environment, or signed by another key must all be rejected.
     const stranger = createEnvironment();
     for (const proof of [
       prove(environment, expired.accountId),

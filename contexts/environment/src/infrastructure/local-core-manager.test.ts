@@ -183,7 +183,7 @@ describe("LocalCoreSessionManager 自动恢复状态机", () => {
       expect(initial.status.state).toBe("connected");
       expect(initial.status.generation).toBe(1);
 
-      // 模拟 core 停止关闭连接：应立刻进入重连状态并记录 nextRetryAt。
+      // Simulate core stopping and closing the connection: should immediately enter reconnecting and record nextRetryAt.
       await core.stop();
       await waitFor(() => manager.status(socketPath)?.state === "reconnecting");
       const reconnecting = manager.status(socketPath);
@@ -191,7 +191,7 @@ describe("LocalCoreSessionManager 自动恢复状态机", () => {
       expect(reconnecting?.lastErrorStage).toBe("stream");
       expect(reconnecting?.lastErrorCode).toBe("closed");
 
-      // 重启同一身份 core：退避自动重连并推进代次。
+      // Restart core with the same identity: automatic backoff reconnect advances session generation.
       core.setTerminals([
         { address: "t1", name: "shell", state: "live" },
         { address: "t2", name: "after-restart", state: "live" },
@@ -204,7 +204,7 @@ describe("LocalCoreSessionManager 自动恢复状态机", () => {
       expect(recovered?.nextRetryAt).toBeNull();
       expect(recovered?.lastRecoveredAt).not.toBeNull();
 
-      // 日志里应区分 close、connect 失败/重连与 recovered。
+      // Log should distinguish close, connect failure/retry, and recovered.
       const entries = log.entries();
       expect(entries.some((entry) => entry.stage === "close")).toBe(true);
       expect(entries.some((entry) => entry.outcome === "recovered")).toBe(true);
@@ -229,7 +229,7 @@ describe("LocalCoreSessionManager 自动恢复状态机", () => {
       await manager.readDirectory(socketPath);
       expect(manager.status(socketPath)?.state).toBe("connected");
 
-      // 冻住 core：不关 socket，但空闲心跳主动探测超时后应进入重连。
+      // Freeze core without closing socket: idle heartbeat probe timeout should trigger reconnecting.
       core.setFrozen(true);
       await waitFor(() => manager.status(socketPath)?.state === "reconnecting", 2_000);
       expect(manager.status(socketPath)?.lastErrorStage).toBe("heartbeat");
@@ -238,7 +238,7 @@ describe("LocalCoreSessionManager 自动恢复状态机", () => {
         log.entries().some((entry) => entry.stage === "heartbeat" && entry.code === "timeout"),
       ).toBe(true);
 
-      // 解冻后自动恢复并推进代次。
+      // Automatically recovers and advances generation after unfreezing.
       core.setFrozen(false);
       await waitFor(() => manager.status(socketPath)?.state === "connected", 2_000);
       expect(manager.status(socketPath)?.generation).toBeGreaterThanOrEqual(2);
@@ -261,7 +261,7 @@ describe("LocalCoreSessionManager 自动恢复状态机", () => {
       await manager.readDirectory(socketPath);
       expect(manager.status(socketPath)?.state).toBe("connected");
 
-      // 系统进入睡眠后即使 core 长时间冻结，也不应判失联或累加 attempt。
+      // During system suspend, even prolonged core freeze must not mark unreachable or increment attempt.
       await manager.notifyPower("suspend", Date.now());
       expect(manager.status(socketPath)?.suspended).toBe(true);
       core.setFrozen(true);
@@ -269,14 +269,14 @@ describe("LocalCoreSessionManager 自动恢复状态机", () => {
       expect(manager.status(socketPath)?.state).toBe("connected");
       expect(manager.status(socketPath)?.attempt).toBe(0);
 
-      // 唤醒前恢复 core：唤醒复核立即通过，会话代次不变。
+      // Unfreeze core before resume: resume recheck passes immediately with unchanged session generation.
       core.setFrozen(false);
       await manager.notifyPower("resume", Date.now());
       expect(manager.status(socketPath)?.suspended).toBe(false);
       expect(manager.status(socketPath)?.state).toBe("connected");
       expect(manager.status(socketPath)?.generation).toBe(1);
 
-      // 再次睡眠，期间 core 重启；唤醒后立即复核并无睡眠惩罚地重连恢复。
+      // Suspend again while core restarts; on resume, recheck immediately and reconnect without sleep penalty.
       await manager.notifyPower("suspend", Date.now());
       core.closeAllConnections();
       await new Promise((resolve) => setTimeout(resolve, 120));
@@ -313,7 +313,7 @@ describe("LocalCoreSessionManager 自动恢复状态机", () => {
       await manager.readDirectory(socketPath);
       expect(manager.status(socketPath)?.state).toBe("connected");
 
-      // 更换 core 身份后重启。
+      // Restart with a changed core identity.
       core.setCoreId("core-new-id");
       await core.restart();
 
@@ -330,7 +330,7 @@ describe("LocalCoreSessionManager 自动恢复状态机", () => {
           .entries()
           .some((entry) => entry.stage === "identity" && entry.code === "identity_changed"),
       ).toBe(true);
-      // 不会静默把新 core 暴露为旧 coreId。
+      // Must not silently expose the new core as the old coreId.
       expect(manager.getOpenByCoreId([socketPath], "core-old-id")).toBeUndefined();
       expect(manager.getOpenByCoreId([socketPath], "core-new-id")).toBeUndefined();
     } finally {

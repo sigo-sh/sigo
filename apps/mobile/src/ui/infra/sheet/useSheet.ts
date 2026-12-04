@@ -2,20 +2,21 @@ import { useState } from "react";
 
 import { SheetSession, type SheetController, type SheetOutcome } from "./sheetSession.ts";
 
-/** 创建功能持有的 sheet 控制器（交给同组件里的 `<Sheet controller>`）；生命周期跟随调用组件。 */
+/** Create a feature-owned sheet controller (passed to `<Sheet controller>` in the same component); lifetime follows the calling component. */
 export function useSheet<T = void>(): SheetController<T> {
   const [session] = useState(() => new SheetSession<T>());
   return session.controller;
 }
 
-/** 带主体的 sheet：body 渲染 `subject`，`present(subject)` 呈现它。 */
+/** Sheet with a subject: the body renders `subject`, and `present(subject)` presents it. */
 export interface SubjectSheet<S, T> {
   readonly controller: SheetController<T>;
-  /** 当前 / 最近一次呈现的主体；从未呈现为 `null`。 */
+  /** Current or most recently presented subject; `null` if never presented. */
   readonly subject: S | null;
   /**
-   * 呈现 `subject`。主体只在本请求被接纳、轮到它呈现时才提交；sheet 在场时的新请求被
-   * `declined`，正在看的内容不会被换掉。关闭中的请求排队，接续呈现时才换主体。
+   * Present `subject`. The subject is committed only when this request is accepted and about to present;
+   * new requests while the sheet is open are `declined` so visible content is not swapped mid-view.
+   * Requests made while dismissing queue up and update the subject only when the next presentation starts.
    */
   readonly present: (subject: S) => Promise<SheetOutcome<T>>;
 }
@@ -23,7 +24,7 @@ export interface SubjectSheet<S, T> {
 export function useSheetWith<S, T = void>(): SubjectSheet<S, T> {
   const [session] = useState(() => new SheetSession<T>());
   const [subject, setSubject] = useState<S | null>(null);
-  // 引用稳定的命令句柄，调用方可把 present 放进 effect 依赖。
+  // Stable command handle so callers can include present in effect dependencies.
   const [present] = useState(() => (next: S) => session.request(() => setSubject(() => next)));
   return { controller: session.controller, subject, present };
 }

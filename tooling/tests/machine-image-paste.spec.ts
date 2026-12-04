@@ -136,7 +136,7 @@ for (const scenario of ["完成", "超时"] as const) {
         );
         await expect(unknown).toHaveCount(0);
         if (scenario === "完成") {
-          // 图片经数据通道交给 Companion（SIGO-288），路径写进 PTY 即完成。
+          // The image goes to Companion over the data channel (SIGO-288); completing once the path is written to the PTY.
           release();
           const keys = await expectImage(destination.probe, before.keys, targetFiles);
           await input.press("x");

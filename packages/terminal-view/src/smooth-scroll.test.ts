@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { mountForTest, nextFrame } from "./testing/fixture.ts";
 import type { Mounted } from "./testing/fixture.ts";
 
-// SIGO-192：回看历史按像素平滑滚动。期望值按 5 行终端写 30 行编号输出（L00..L29，25 行进历史）手算。
+// SIGO-192: pixel-level smooth scrolling in scrollback. Expectations are hand-calculated from 30 numbered lines (L00..L29, 25 in scrollback) in a 5-row terminal.
 
 let mounted: Mounted | undefined;
 afterEach(() => {
@@ -34,12 +34,12 @@ describe("平滑滚动", () => {
     wheel(m, -height * 0.25);
     await nextFrame();
     expect(m.view.getScroll().offset).toBe(0);
-    // 顶上露出历史最近一行 L24 的下面四分之一。
+    // Exposes the bottom quarter of the most recent history row L24 at the top.
     expect(m.renderer.layer?.history?.rows).toBe(1);
     expect(m.renderer.layer?.history?.text).toBe("L24");
     expect(m.renderer.layer?.scroll).toBeCloseTo(height * 0.25, 5);
 
-    // 再滚一行半（共 1.75 行）：整行回看 1 行（视口第 0 行是 L24），再往上 0.75 行，顶上露出 L23。
+    // Scroll 1.5 more rows (1.75 total): integer offset is 1 row (viewport row 0 is L24) plus 0.75 rows up, exposing L23 at the top.
     wheel(m, -height * 1.5);
     await nextFrame();
     expect(m.view.getScroll().offset).toBe(1);
@@ -70,11 +70,11 @@ describe("平滑滚动", () => {
     expect(m.renderer.layer?.scroll).toBe(0);
   });
 
-  // 途中停在两行之间由 view-scroll.test.ts 按时间戳验（不看真实帧间隔）；这里只验视图接上缓动后的终态。
+  // Stopping mid-way between two lines is verified by timestamp in view-scroll.test.ts (ignoring real frame intervals); here we only verify the final settled state with view easing.
   test("按行的滚轮缓动过去，最后落到整行", async () => {
     const m = await filled();
     wheel(m, -3, WheelEvent.DOM_DELTA_LINE);
-    // 按帧数等（60Hz 下约 15 帧走完），不按墙钟：负载高时帧变慢、每帧走得更远，帧数只会更少。
+    // Wait by frame count (~15 frames at 60Hz) instead of wall clock: under high load frames slow down and advance farther per frame, requiring even fewer frames.
     for (let frame = 0; frame < 120 && m.view.getScroll().offset !== 3; frame += 1)
       await nextFrame();
     expect(m.view.getScroll().offset).toBe(3);

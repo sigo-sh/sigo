@@ -20,7 +20,7 @@ import {
   useLayoutPushAvailable,
 } from "./layout-api.ts";
 
-// 布局查询（SIGO-97 B6）：新建终端弹窗没有落点时 coreId 为空，不能拿空 coreId 去请求环境。
+// Layout query (SIGO-97 B6): when the new-terminal modal has no placement, coreId is empty and must not request the environment with an empty coreId.
 
 const requests = vi.hoisted(() => [] as { coreId: unknown }[]);
 
@@ -28,7 +28,7 @@ vi.mock("../environment/environment-api.ts", () => ({
   workbenchProof: async () => ({}),
 }));
 
-/** 假的电脑接口：只记下请求里的 coreId。 */
+/** Mock computer client: only records coreId from requests. */
 const computer = {
   target: { via: "local", environmentId: "env" },
   api: {
@@ -142,7 +142,7 @@ test.each([
 test("没有 core 或电脑时不请求", async () => {
   const empty = renderHook(() => useLayout(computer, ""), { wrapper });
   const noComputer = renderHook(() => useLayout(undefined, "core-1"), { wrapper });
-  // 对照组：同一时间里有 core 的查询已经发出请求，空 coreId 的那两个仍然一次都没有。
+  // Control group: at the same time the query with a core already sent a request, while the two with empty coreId sent none.
   const control = renderHook(() => useLayout(computer, "core-2"), { wrapper });
   await waitFor(() => expect(control.result.current.layout.data?.version).toBe(1));
   expect(requests).toEqual([{ coreId: "core-2" }]);
@@ -161,7 +161,7 @@ test("电脑离线或机器断线时布局查询不轮询，恢复后重新读�
   await new Promise((done) => setTimeout(done, 50));
   expect(requests).toHaveLength(0);
   expect(query.result.current.layout.fetchStatus).toBe("idle");
-  // 恢复在线（enabled 变 true）后同一个查询立刻开始读。
+  // Immediately starts reading via the same query once back online (enabled becomes true).
   query.rerender({ enabled: true });
   await waitFor(() => expect(query.result.current.layout.data?.version).toBe(1));
   expect(requests).toEqual([{ coreId: "core-1" }]);
@@ -218,13 +218,13 @@ test("旧版 Companion 的仓库投影解析失败只丢那一项，布局读取
     repositories: { "sp-old": oldProjection, "sp-new": projection },
     pendingRepositories: ["sp-old"],
   });
-  // 布局本身照常可用（侧栏、改名、关窗格都依赖它），旧形状的投影只让那一行没有分支。
+  // Layout itself remains usable (sidebar, rename, and closing panes depend on it); invalid old projection only drops the branch for that row.
   expect(view.value?.spaces.map(({ name }) => name)).toEqual(["旧环境", "新环境"]);
   expect(view.version).toBe(4);
   expect(view.repositories?.["sp-old"]).toBeUndefined();
   expect(view.repositories?.["sp-new"]).toMatchObject({ commonDir: "/repo/sigo/.git" });
   expect(view.pendingRepositories).toEqual(["sp-old"]);
-  // 缺 repositories 的老环境也能解析。
+  // Older environments missing repositories still parse.
   expect(parseLayoutView({ version: 1, value: { spaces: [] } }).repositories).toBeUndefined();
 });
 
@@ -247,7 +247,7 @@ test("完整读取和推送替换落点，写入回执沿用上一份", () => {
     places: { "sp-a": "/repo/a" },
     home: "/Users/developer",
   };
-  // 推送带新落点：直接替换，Space 换目录后名称跟着变。
+  // Push with new places: replace directly so Space name updates when directory changes.
   const pushed = mergeLayoutView(current, {
     version: 4,
     value: current.value,
@@ -255,7 +255,7 @@ test("完整读取和推送替换落点，写入回执沿用上一份", () => {
     home: "/Users/developer",
   });
   expect(pushed.places).toEqual({ "sp-a": "/repo/b" });
-  // 写入回执没有落点：沿用上一份，避免改名后短暂退回 folder。
+  // Write receipt lacks places: keep the previous one to avoid briefly reverting to folder after rename.
   const receipt = mergeLayoutView(pushed, { version: 5, value: current.value });
   expect(receipt.places).toEqual({ "sp-a": "/repo/b" });
   expect(receipt.home).toBe("/Users/developer");
@@ -276,12 +276,12 @@ test("完整读取把待定落点归一为空，推送快照沿用上一份（SI
     repositories: { "sp-a": projection },
     pendingRepositories: ["sp-a"],
   };
-  // 推送只带布局：待定落点和仓库投影都沿用上一份读取。
+  // Push carries layout only: keep pendingRepositories and repositories from the previous read.
   const pushed = mergeLayoutView(current, { version: 4, value: current.value });
   expect(pushed.pendingRepositories).toEqual(["sp-a"]);
   expect(pushed.repositories?.["sp-a"]?.commonDir).toBe("/repo/sigo/.git");
 
-  // 落点恢复后的完整读取：服务端会给空的 pendingRepositories；即使旧服务省略，也归一为空。
+  // Full read after place recovery: server returns empty pendingRepositories; normalize to empty even if older services omit it.
   const recovered = mergeLayoutView(current, {
     version: 4,
     value: current.value,
@@ -301,13 +301,13 @@ test("旧查询结果不覆盖推送已经落地的新版本", () => {
   const current = { version: 3, value: { spaces: [] } };
   const stale = { version: 2, value: { spaces: [] } };
   expect(mergeLayoutView(current, stale)).toBe(current);
-  // layoutQuery 的 structuralSharing 用同一个合并：React Query 拿到旧响应也保留新快照。
+  // layoutQuery's structuralSharing uses the same merge: React Query keeps the newer snapshot even when a stale response arrives.
   const sharing = layoutQuery(computer, "core-1").structuralSharing;
   expect(typeof sharing).toBe("function");
   if (typeof sharing !== "function") throw new Error("layoutQuery 没有合并函数。");
   expect(sharing(current, stale)).toBe(current);
   expect(sharing(stale, current)).toEqual(current);
-  // 同版本、内容相同：保留旧对象引用，空闲轮询和重复回执不触发重渲。
+  // Same version and content: preserve the old object reference so idle polling and duplicate receipts do not trigger re-renders.
   const same = { version: 3, value: { spaces: [] } };
   expect(mergeLayoutView(current, same)).toBe(current);
   expect(sharing(current, same)).toBe(current);
@@ -338,7 +338,7 @@ test("推送连上后立刻断开时逐步退避，不按最短间隔反复重�
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(calls).toHaveLength(1);
-    // 第一次重连要等 500ms；如果收到 200 就复位，会在这里立刻再连一次。
+    // First reconnect waits 500ms; if receiving 200 reset backoff, it would reconnect immediately here.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(499);
     });
@@ -347,7 +347,7 @@ test("推送连上后立刻断开时逐步退避，不按最短间隔反复重�
       await vi.advanceTimersByTimeAsync(1);
     });
     expect(calls).toHaveLength(2);
-    // 第二次是 1 秒。
+    // Second reconnect waits 1 s.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(999);
     });
@@ -413,7 +413,7 @@ test("create-terminal 遇服务端 504 outcome_unknown 或发出后断线抛出 
     worktree: null,
   };
 
-  // 1. 服务端返回 504 outcome_unknown -> LayoutWriteOutcomeUnknown，仅发出 1 次
+  // 1. Server returns 504 outcome_unknown -> LayoutWriteOutcomeUnknown, sent only once
   await expect(
     act(async () => {
       await result.current.edit.mutateAsync({ version: 1, intent });
@@ -421,7 +421,7 @@ test("create-terminal 遇服务端 504 outcome_unknown 或发出后断线抛出 
   ).rejects.toBeInstanceOf(LayoutWriteOutcomeUnknown);
   expect(editCalls).toBe(1);
 
-  // 2. 发出后网络中断 -> LayoutWriteOutcomeUnknown，仅发出 1 次
+  // 2. Network drops after sending -> LayoutWriteOutcomeUnknown, sent only once
   mode = "network_drop";
   await expect(
     act(async () => {
@@ -430,7 +430,7 @@ test("create-terminal 遇服务端 504 outcome_unknown 或发出后断线抛出 
   ).rejects.toBeInstanceOf(LayoutWriteOutcomeUnknown);
   expect(editCalls).toBe(2);
 
-  // 3. 明确拒绝（403）-> 保持 HTTPError（非 LayoutWriteOutcomeUnknown / 非 LayoutWriteUnsent）
+  // 3. Definite rejection (403) -> stays HTTPError (not LayoutWriteOutcomeUnknown / not LayoutWriteUnsent)
   mode = "definite_reject";
   let caught: unknown;
   await act(async () => {
@@ -444,7 +444,7 @@ test("create-terminal 遇服务端 504 outcome_unknown 或发出后断线抛出 
   expect(caught).not.toBeInstanceOf(LayoutWriteUnsent);
   expect(editCalls).toBe(3);
 
-  // 4. 发出前缺少 computer -> LayoutWriteUnsent（未发送）
+  // 4. Missing computer before sending -> LayoutWriteUnsent (not sent)
   const disconnected = renderHook(() => useLayout(undefined, "core-1"), { wrapper });
   await expect(
     act(async () => {

@@ -16,20 +16,21 @@ import {
   type WorktreeRejection,
 } from "./worktree-add.ts";
 
-// 仓库投影（ADR-0009）：由 Space 的落点（首个终端 cwd，目录不可用时取 Space 的 folder）推出所在仓库和检出，
-// 算该检出的分支、落差，以及仓库的工作树列表。只跑只读命令，每次调用都覆盖仓库 config 里能执行代码的项；
-// 不 fetch、不跑 status。结果按仓库（公共 git 目录）缓存，监听 HEAD、refs、packed-refs、worktrees 变化后防抖重算。
-// SIGO-198 起按落点决定归属：不再让各窗格的 cwd 投票，关联工作树因此可以和主检出分开显示。
+// Repository projection (ADR-0009): derive the repository and checkout from a Space's place (first Terminal cwd,
+// falling back to Space folder if unavailable), computing checkout branch, behind count, and repository worktrees.
+// Runs only read-only commands with overrides blocking executable repo config options; never fetches or runs status.
+// Results are cached per repository (git common dir) and recomputed after debounced watches on HEAD, refs, packed-refs, and worktrees.
+// Since SIGO-198, ownership follows the place rather than pane voting, allowing linked worktrees to appear separately from the main checkout.
 
 const COMMAND_TIMEOUT_MS = 3000;
 const DEBOUNCE_MS = 150;
-/** cwd → 仓库的解析结果只缓存这么久：目录里新建或删掉 `.git` 后，过一会儿就能认出来。 */
+/** Short TTL for cwd -> repository resolution so creating or deleting `.git` in a directory is picked up soon. */
 const CWD_TTL_MS = 30_000;
-/** 这么久没人问的仓库停止监听、丢掉缓存。 */
+/** Stop watching and drop cache for repositories not queried within this idle window. */
 const REPOSITORY_IDLE_MS = 10 * 60_000;
 
 export interface RepositoryProjectorOptions {
-  /** git 可执行文件；默认在 PATH 里找 `git`。 */
+  /** Path to git executable; defaults to resolving `git` on PATH. */
   git?: string;
   timeoutMs?: number;
   debounceMs?: number;
@@ -40,14 +41,14 @@ interface CwdEntry {
   repository: Promise<RepositoryLocation | undefined>;
 }
 
-/** 一个落点所属仓库：公共 git 目录（身份）和它所在的检出根目录。 */
+/** Repository containing a place: git common dir (identity) and its checkout root directory. */
 interface RepositoryLocation {
   commonDir: string;
   top: string;
 }
 
 interface CheckoutEntry {
-  /** 算这个落后数时代仓库投影的代号；重算后旧值不再用。 */
+  /** Repository projection generation when this behind count was computed; stale values are discarded after recompute. */
   generation: number;
   behind: Promise<number | null>;
 }
@@ -59,13 +60,13 @@ interface RepositoryEntry {
   watchers: FSWatcher[];
   worktreesWatcher: FSWatcher | undefined;
   timer: ReturnType<typeof setTimeout> | undefined;
-  /** 防抖期间又来了变化：当前这轮算完后再算一次。 */
+  /** Changes arrived during debounce: recompute once more after the current round finishes. */
   generation: number;
-  /** 各检出的落后数，按检出目录缓存；仓库一变就清掉。 */
+  /** Behind count per checkout directory; cleared whenever the repository changes. */
   checkouts: Map<string, CheckoutEntry>;
 }
 
-/** 由工作树列表的 `-z` 输出解析出工作树；每条记录以空字段结束。`prunable` 的工作树目录已经不在，整条丢掉。 */
+/** Parse worktrees from `git worktree list -z` output; records end with an empty field. `prunable` worktrees are dropped. */
 export function parseWorktreeList(
   output: string,
 ): (RepositoryWorktree & { head: string | null })[] {
@@ -92,14 +93,15 @@ export function parseWorktreeList(
   return worktrees;
 }
 
-/** 两个路径是不是同一个检出根目录：忽略末尾斜杠，别的写法差异交给项目调用方按真实路径处理。 */
+/** Check whether two paths have the same checkout root: ignores trailing slashes; callers handle realpath differences. */
 function sameRoot(a: string, b: string): boolean {
   return a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
 }
 
 /**
- * 环境侧的仓库投影组件。`project(places)` 按落点顺序取第一个能认出仓库的落点，返回它的仓库和检出投影
- * （SIGO-198）；没有仓库时为 undefined。仓库变化重算后通知订阅者。React-free，桌面主进程和 Companion 共用。
+ * Environment-side repository projector. `project(places)` picks the first place that resolves to a repository and returns
+ * its repository and checkout projection (SIGO-198), or undefined outside a repo. Notifies subscribers on changes.
+ * React-free, shared by desktop main process and Companion.
  */
 export class RepositoryProjector {
   readonly #git: GitRunner;
@@ -115,8 +117,8 @@ export class RepositoryProjector {
   }
 
   /**
-   * Space 所在仓库和检出的投影：落点通常只有一个（首个终端的当前目录，没有时是 Space 的 folder）；
-   * 多个时按顺序取第一个能认出仓库的，不再按窗格投票。任何一步失败都只让这一项为空，不抛错。
+   * Project the repository and checkout for a Space: usually given one place (first Terminal cwd, or Space folder),
+   * or falls through in order without pane voting. Failures yield undefined without throwing.
    */
   async project(places: readonly string[]): Promise<RepositoryProjection | undefined> {
     if (this.#closed) return undefined;
@@ -135,8 +137,9 @@ export class RepositoryProjector {
   }
 
   /**
-   * 在 base 所属仓库新建 worktree（ADR-0008），建好后立即重算该仓库的投影，返回新工作树在投影里的路径
-   * （即工作树标识），之后 create-terminal 和侧栏都按这个投影认它。base 必须是投影里的工作树。
+   * Create a new worktree in `base`'s repository (ADR-0008), immediately recompute that repository's projection,
+   * and return the new worktree path from the projection (used as its identifier by create-terminal and sidebar).
+   * `base` must be an existing worktree in the projection.
    */
   async addWorktree(
     base: string,
@@ -159,7 +162,7 @@ export class RepositoryProjector {
     return failed;
   }
 
-  /** 某个仓库重算出不同的投影后调用 listener；返回取消订阅。 */
+  /** Invoke `listener` when a repository recomputes to a different projection; returns an unsubscribe function. */
   subscribe(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => {
@@ -179,7 +182,7 @@ export class RepositoryProjector {
     return this.#git.run(args, cwd);
   }
 
-  /** 落点所属仓库的公共 git 目录和检出根目录（都是真实路径），不在仓库里时为 undefined。 */
+  /** Git common dir and checkout root (both realpaths) for a place, or undefined if not in a repository. */
   #repositoryOf(cwd: string): Promise<RepositoryLocation | undefined> {
     if (!isAbsolute(cwd)) return Promise.resolve(undefined);
     const now = Date.now();
@@ -204,8 +207,9 @@ export class RepositoryProjector {
   }
 
   /**
-   * 落点所在检出的分支、短提交号和落后数（SIGO-198）。工作树列表里一般已经有分支和 HEAD；
-   * 匹配不到（并发改动、路径写法不同）时直接问 git。落后数按这个检出的 HEAD 和上游算，主检出沿用仓库投影里那次计算。
+   * Branch, short SHA, and behind count for the place's checkout (SIGO-198). Worktree listing usually already has
+   * branch and HEAD; falls back to querying git directly on concurrent edits or path format mismatches.
+   * Behind count compares this checkout's HEAD to upstream; main checkout reuses the repository projection's count.
    */
   async #checkout(
     entry: RepositoryEntry,
@@ -230,12 +234,12 @@ export class RepositoryProjector {
       branch,
       head,
       behind: await this.#behind(entry, location.top, known),
-      // 主检出的公共目录就是它自己的 `.git`；不一样就是关联工作树（与 Herdr App 的判定一致）。
+      // Main checkout's common dir is its own `.git`; anything else is a linked worktree (matching Herdr App).
       linked: location.commonDir !== join(location.top, ".git"),
     };
   }
 
-  /** 某个检出的落后数，按仓库投影的代号缓存；`known` 直接给出时不再跑 git。 */
+  /** Behind count for a checkout, cached by repository projection generation; skips git when `known` is provided. */
   #behind(
     entry: RepositoryEntry,
     path: string,
@@ -274,7 +278,7 @@ export class RepositoryProjector {
   }
 
   async #compute(commonDir: string): Promise<RepositoryProjection | undefined> {
-    // 在公共目录里跑：不依赖某个工作树还在，`HEAD` 就是主工作树的 HEAD。
+    // Run inside commonDir so it does not depend on any worktree still existing; HEAD is the main worktree's HEAD.
     const listed = await this.#run(["worktree", "list", "--porcelain", "-z"], commonDir);
     if (listed === undefined) return undefined;
     const worktrees = parseWorktreeList(listed);
@@ -297,7 +301,7 @@ export class RepositoryProjector {
         branch,
         head: head ? head.slice(0, 7) : null,
       })),
-      // 缓存里放主检出的视图；`project()` 再按 Space 的实际落点换成那个检出（SIGO-198）。
+      // Cache holds the main checkout view; `project()` swaps it for the Space's actual checkout (SIGO-198).
       checkout: {
         path: main.path,
         branch: main.branch,
@@ -320,7 +324,7 @@ export class RepositoryProjector {
         watcher.on("error", () => watcher.close());
         return watcher;
       } catch {
-        // 目录不存在或不可读：这一路不监听，投影仍按请求时的结果。
+        // Missing or unreadable directory: skip watching here and compute on demand.
         return undefined;
       }
     };
@@ -333,7 +337,7 @@ export class RepositoryProjector {
     this.#watchWorktrees(entry, changed);
   }
 
-  /** 链接工作树的 HEAD 在 `worktrees/<名字>/HEAD`；只关心 HEAD 和工作树的增删，忽略 index 等频繁写入。 */
+  /** Linked worktree HEAD lives at `worktrees/<name>/HEAD`; watch only HEAD and worktree additions/removals, ignoring frequent index writes. */
   #watchWorktrees(entry: RepositoryEntry, changed: () => void): void {
     entry.worktreesWatcher?.close();
     entry.worktreesWatcher = undefined;
@@ -347,7 +351,7 @@ export class RepositoryProjector {
       watcher.on("error", () => watcher.close());
       entry.worktreesWatcher = watcher;
     } catch {
-      // 同上：监听不到就只靠下次请求。
+      // Same as above: if watching fails, fall back to the next request.
     }
   }
 
@@ -360,7 +364,7 @@ export class RepositoryProjector {
   async #recompute(entry: RepositoryEntry): Promise<void> {
     entry.timer = undefined;
     const generation = ++entry.generation;
-    // 分支、上游可能都变了：各检出的落后数沿用旧值没有意义。
+    // Branch and upstream may have changed: stale per-checkout behind counts are no longer valid.
     entry.checkouts.clear();
     const before = await entry.projection;
     const next = this.#compute(entry.commonDir);

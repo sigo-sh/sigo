@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
 /**
- * 工作台整窗外壳：侧栏和主区（标签栏 / 窗格区 / 底栏）共用一套网格。
- * 有没有侧栏都渲染同一个根元素，主区在树里的位置不变，侧栏出现时不重新挂载。
+ * Full-window workbench shell: sidebar and main area (tab bar / pane area / status bar) share one grid.
+ * Renders the same root element whether or not the sidebar is present, keeping the main area's tree position stable so it does not remount when the sidebar appears.
  */
 export function DeskShell({
   sidebar,
@@ -10,13 +10,13 @@ export function DeskShell({
   dimMain,
   children,
 }: {
-  /** 侧栏；不传时根元素只做透明容器（`contents`），不占网格。 */
+  /** Sidebar; when omitted, the root acts as a transparent container (`contents`) occupying no grid track. */
   sidebar?: ReactNode;
-  /** 侧栏是否收起：只在有侧栏时生效。 */
+  /** Whether the sidebar is collapsed; applies only when the sidebar is present. */
   sidebarCollapsed: boolean;
-  /** 主区是否调暗（本机 core 断开），侧栏和底栏不变。 */
+  /** Whether to dim the main area (local core disconnected); sidebar and status bar stay unchanged. */
   dimMain: boolean;
-  /** 主区：标签栏、窗格区和底栏。 */
+  /** Main area: tab bar, pane area, and status bar. */
   children: ReactNode;
 }) {
   const hasSidebar = Boolean(sidebar);

@@ -4,14 +4,14 @@ import { Alert, AlertDescription, Button, Switch } from "../../ui/index.ts";
 import type { WaitingApproval } from "../environment/remote-access.ts";
 import { DeviceIcon, KIND_LABELS } from "./device-views.tsx";
 
-// 「新设备需批准」：受信设备上的请求横幅与开关（DeskDevices 画板 showRequest 分支与底部开关），
-// 以及新设备的等待批准页（IOSStateApproval 画板的 Web 对应）。
+// "New-device approval": request banners and toggle on a Trusted device (showRequest branch and bottom
+// switch of DeskDevices), plus the pending-approval screen on the new device (Web counterpart of IOSStateApproval).
 
 function minutesLeft(expiresAt: number, now: number) {
   return Math.max(1, Math.ceil((expiresAt - now) / 60_000));
 }
 
-/** 「X 请求访问」：核对新设备上显示的码，一致才批准。 */
+/** "X requests access": compare against the code shown on the new device before approving. */
 export function ApprovalRequests({
   requests,
   now,
@@ -51,7 +51,7 @@ export function ApprovalRequests({
   );
 }
 
-/** 一条「X 请求访问」横幅（DeskDevices 画板 showRequest）：琥珀底，核对码等宽显示。 */
+/** Single "X requests access" banner (DeskDevices showRequest): amber background, monospace verification code. */
 export function ApprovalBanner({
   request,
   now,

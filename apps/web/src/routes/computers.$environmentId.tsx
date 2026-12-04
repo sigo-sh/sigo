@@ -6,14 +6,14 @@ import { selectedService } from "../features/account/service-choice.ts";
 import { ComputerWorkbench } from "../features/workbench/computer-workbench.tsx";
 import { workbenchSearchSchema } from "../features/workbench/workbench-links.ts";
 
-// 某台电脑的工作台：本机经桌面协议或同源 `/api`，其余经 Web 的中继客户端打开，本机也用真实的环境 id（ADR-0011）。
-// 非法的环境 id 回「我的电脑」（有本机环境连接时回本机）；经中继打开时、或浏览器打开「账号与设备」时，未登录去登录页并带上原地址。
-// 终端流、中继隧道、Inbox 流都是长连接，留在页面和 headless hook 里，不放进 loader。
+// Workbench for a Computer: local opens via desktop protocol or same-origin `/api`, others via Web Relay client; local also uses its real Environment id (ADR-0011).
+// Invalid Environment ids redirect back to My computers (or local when connected to a local Environment); when opened via Relay or opening Account & Devices in a browser, unauthenticated users are sent to sign-in with the return URL.
+// Terminal streams, Relay tunnels, and Inbox streams are long-lived connections that stay in the page and headless hooks rather than the loader.
 export const Route = createFileRoute("/computers/$environmentId")({
   validateSearch: workbenchSearchSchema,
   beforeLoad: async ({ context, location, params, search }) => {
     if (!isRelayId(params.environmentId)) throw redirect({ to: "/", search: {}, replace: true });
-    // 浏览器的「账号与设备」先要登录（本机浏览器打开本机也一样）：未登录去登录页，登录后回到这个分区。
+    // Browser Account & Devices requires sign-in first (including local browser viewing the local Computer): redirect to sign-in if unauthenticated, then return to this section.
     if (!context.host && search.settings === "account")
       await requireAccount({
         queryClient: context.queryClient,
@@ -21,9 +21,9 @@ export const Route = createFileRoute("/computers/$environmentId")({
         location,
       });
     if (context.local) {
-      // preload 没给出本机环境 id 属于装配错误，交给路由错误态。
+      // Missing local Environment id from preload is an assembly error; let the route error state handle it.
       if (!context.local.environmentId) throw new Error("Missing local environment id.");
-      // 桌面的账号会话在主进程（其他电脑的中继材料经 IPC 代办）；本机浏览器打开本机不需要账号。
+      // Desktop stores the Account session in the main process (Relay credentials for other Computers are proxied via IPC); local browser viewing local does not need an Account.
       if (context.host || params.environmentId === context.local.environmentId) return;
     }
     const service = selectedService(search);

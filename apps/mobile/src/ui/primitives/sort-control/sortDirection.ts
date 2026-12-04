@@ -1,10 +1,10 @@
-// 排序方向与箭头字形 / 读屏名（`SortControl` / `SortHeader` 共用）。
+// Sort direction, arrow glyph, and screen-reader label (shared by `SortControl` / `SortHeader`).
 import type { IconName } from "../../foundation/iconName.ts";
 
-/** 排序方向。 */
+/** Sort direction. */
 export type SortDirection = "asc" | "desc";
 
-/** 方向箭头的字形名：两件排序原语同一套字形。 */
+/** Glyph names for direction arrows: shared across both sort primitives. */
 export const SORT_ARROW_ICON: Readonly<Record<SortDirection, IconName>> = {
   asc: "arrow-up",
   desc: "arrow-down",

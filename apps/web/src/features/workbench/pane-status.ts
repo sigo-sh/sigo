@@ -12,10 +12,11 @@ import { relativeElapsed } from "../../ui/index.ts";
 
 export { waitedLabel } from "../../ui/index.ts";
 
-// 窗格标题栏和等你回复条（MainCards 画板，G3）的纯计算：窗格对应的 Inbox 条目、还有几个在等你、等了多久、
-// 谁在操作。数字口径与侧栏 Inbox 段的角标一致：「等你处理」的 Agent（含可见的子 Agent），静音和稍后提醒中的不算。
+// Pure calculations for pane title bars and attention bars (MainCards board, G3): the pane's Inbox
+// entry, how many others are waiting, elapsed wait time, and who is in control. Counts match the
+// sidebar Inbox badge: agents in "Needs you" (including visible sub-agents), excluding muted and snoozed entries.
 
-/** 侧栏角标的数字：等你处理的条目，静音和稍后提醒中的不计。 */
+/** Sidebar badge count: entries in "Needs you", excluding muted and snoozed entries. */
 export function waitingEntries(entries: readonly InboxEntry[]): InboxEntry[] {
   return attentionOrder(arrangeInbox(partitionSnoozed(entries).entries)).filter(
     ({ mark }) => !mark.muted,
@@ -25,8 +26,9 @@ export function waitingEntries(entries: readonly InboxEntry[]): InboxEntry[] {
 const AGENT_LABELS: ReadonlyMap<string, string> = new Map([["claude-code", "claude"]]);
 
 /**
- * agent 在界面上的名字。core 原样转发 `status.app`：Claude Code 上报的是 `claude-code`，显示成预设里的
- * `claude`；其余值（codex、opencode 和不认识的）原样显示。窗格副标题和 ⌘K 共用。
+ * Display name of an agent in the UI. Core forwards `status.app` verbatim: Claude Code reports
+ * `claude-code`, which maps to the preset label `claude`; other values (codex, opencode, unknown)
+ * display as-is. Shared by pane subtitles and Cmd+K.
  */
 export function agentLabel(app: string | null): string | null {
   const name = app?.trim();
@@ -34,7 +36,7 @@ export function agentLabel(app: string | null): string | null {
   return AGENT_LABELS.get(name) ?? name;
 }
 
-/** 窗格终端在 Inbox 里的条目；没上报过状态的终端没有条目。 */
+/** Inbox entry for this pane's terminal; undefined if the terminal has never reported status. */
 export function paneEntry(
   entries: readonly InboxEntry[],
   reference: TerminalReference,
@@ -42,7 +44,7 @@ export function paneEntry(
   return entries.find((entry) => sameTerminalReference(entry.reference, reference));
 }
 
-/** 等你回复条：窗格终端处于等你处理时给出进入状态的时间和「还有 N 个在等你」的 N。 */
+/** Attention bar data: timestamp when the pane entered "Needs you", and count `others` in "N more need you". */
 export function paneAttention(
   entries: readonly InboxEntry[],
   reference: TerminalReference,
@@ -56,8 +58,9 @@ export function paneAttention(
 }
 
 /**
- * 别处在操作时胶囊里的名字。设备用它在环境里的显示名；`computer` 在 Web 上是「这台电脑」，
- * 在桌面上就是本机另一个窗格或窗口。不知道是谁时写「另一台设备」。
+ * Control holder label shown when another party is typing. Devices use their display name in the
+ * Environment; `computer` renders as "This computer" on Web and "Another pane" on desktop. Falls
+ * back to "Another device" when unknown.
  */
 export function holderName(holder: ControlHolder | undefined, desktop: boolean): string {
   if (holder?.kind === "computer") return desktop ? "Another pane" : "This computer";
@@ -106,8 +109,9 @@ export function otherInputNoticeLabel(name: string): string {
 }
 
 /**
- * 被接管时没送达的那次输入，画板写「你最后按的 y 没有送达」。只回显可见的短输入（一个字符或一个词），
- * 控制序列和粘贴的长文本不回显。
+ * Undelivered input echo shown when control is taken ("Your last keypress y was not delivered").
+ * Echoes only short visible input (a single character or short word); omits control sequences and
+ * long pasted text.
  */
 export function undeliveredKey(value: string): string | undefined {
   const trimmed = value.trim();

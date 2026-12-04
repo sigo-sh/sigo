@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { MOBILE_LAYOUT } from "@sigo/design-tokens";
 import { describe, expect, it } from "vitest";
 
-// Inset 的 `px-gutter` 要在 mobile 的 Tailwind 配置里有定义，否则 NativeWind 丢掉这个类、左右没有留白。
+// Inset's `px-gutter` must be defined in mobile's Tailwind config; otherwise NativeWind drops the class and leaves no horizontal padding.
 const require = createRequire(import.meta.url);
 
 describe("mobile Tailwind 布局间距", () => {

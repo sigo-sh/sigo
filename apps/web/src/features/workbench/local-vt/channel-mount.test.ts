@@ -4,9 +4,9 @@ import { afterEach, expect, test, vi } from "vitest";
 import { ChannelMount, TAKE_RECEIPT_TIMEOUT_MS } from "./channel-mount.ts";
 import type { FromChannel } from "./channel-protocol.ts";
 
-// 数据通道 worker 里一个挂载的接管与尺寸（SIGO-291，ADR-0016 修订）：接管加 RESIZE 一条记录发出、不等回执，
-// 本地画面当场按新尺寸 reflow；代次确认前的输入排队，确认后按原顺序带新代次发出。
-// 断言只看挂载对外的三样效果：发给 Companion 的上行记录、回主线程的消息、本地引擎的网格。
+// Per-mount control takeover and sizing in the data-channel worker (SIGO-291, ADR-0016 rev): take + RESIZE is sent as one record without waiting for a receipt,
+// and local display reflows immediately to the new size; inputs before epoch confirmation are queued and sent in order with the new epoch once confirmed.
+// Assertions only observe the mount's three external effects: upstream records sent to Companion, messages posted to main thread, and local engine grid.
 
 const other: ControlHolder = { kind: "device", name: "手机" };
 const REFERENCE = { environmentId: "env-1", coreId: "core-1", address: "t7" };
@@ -63,11 +63,11 @@ test("切到别人持有的终端：接管加 RESIZE 一条记录发出，本地
 
   mount.take(1, { cols: 120, rows: 40 });
   expect(sent).toEqual([{ kind: "take", mountId: 7, takeId: 1, cols: 120, rows: 40 }]);
-  // 回执还没到，引擎与视图已经是本窗格的尺寸。
+  // Receipt has not arrived yet, but engine and view already have this pane's size.
   expect(engine.at(-1)).toEqual({ cols: 120, rows: 40 });
   expect(grids().at(-1)).toEqual([120, 40]);
 
-  // 回执前 core 再报一次旧尺寸（对方仍持有时的输出）：本地不退回去。
+  // Core reports the old size again before receipt (output while other device still holds control): local display does not revert.
   mount.size(80, 24);
   expect(engine.at(-1)).toEqual({ cols: 120, rows: 40 });
 });
@@ -80,7 +80,7 @@ test("代次确认前的输入排队，回执到后按原顺序带新代次发�
   mount.input(bytes("a"));
   mount.input(bytes("b"));
   expect(inputs()).toEqual([]);
-  // 别的设备期间又动了一下（代次变了，但不是本端回执）：仍排着。
+  // Another device acted meanwhile (epoch changed, but not our receipt): stay queued.
   control("other", 2);
   mount.input(bytes("c"));
   expect(inputs()).toEqual([]);
@@ -110,7 +110,7 @@ test("接管成功后 PTY 跟上本地尺寸：本地先定的尺寸让位给 co
   control("self", 2, { takeId: 1, take: "taken" });
   mount.size(120, 40);
   const settled = engine.length;
-  // 之后别的设备接走、改成它的尺寸：画面跟对方的 PTY（另一端留白）。
+  // Later another device takes control and resizes to its dimensions: display tracks their PTY (other side pads).
   control("other", 3);
   mount.size(90, 30);
   expect(engine.slice(settled)).toEqual([{ cols: 90, rows: 30 }]);
@@ -152,8 +152,8 @@ test("没有输入权也没在接管时输入不写，报没发出", () => {
   expect(posted).toContainEqual({ t: "unsent", mountId: 7, bytes: 1 });
 });
 
-// SIGO-300：每条输入都有回执。被拒的不丢：代次过期或未持有时请主线程按 ADR-0016 重新接管，回执到后按原顺序重发；
-// 重发不了时报没发出（窗格里提示），不静默。
+// SIGO-300: every input has a receipt. Rejected items are not dropped: on stale_epoch or not_held, ask main thread to retake per ADR-0016 and resend in order after receipt;
+// report unsent (shown in pane) if resending fails, never silently.
 
 test("每条输入带按挂载递增的序号", () => {
   const { mount, control, seqs } = setup();
@@ -173,10 +173,10 @@ test("代次过期被拒：被拒那条和之后在途的输入留下，请主�
   mount.input(bytes("c"));
   receipt(1);
   receipt(2, "stale_epoch");
-  // 同一代次的后一条也会被拒：它已在重发队列里，不重复请求接管。
+  // Next item in the same epoch will also be rejected: already in resend queue, do not request retake again.
   receipt(3, "stale_epoch");
   expect(posted.filter((message) => message.t === "retake")).toEqual([{ t: "retake", mountId: 7 }]);
-  // 主线程接管之前用户又按了一个键：排在重发的后面。
+  // User pressed another key before main thread took control: queues behind the resent items.
   control("other", 2);
   mount.input(bytes("d"));
   mount.take(4, { cols: 80, rows: 24 });
@@ -283,7 +283,7 @@ test("图片分片带序号并逐片回执；代次过期被拒时整张图放�
   receipt(1);
   receipt(2, "stale_epoch");
   expect(posted.filter((m) => m.t === "retake")).toHaveLength(1);
-  // 迟到的同图回执不再算数，也不报粘贴失败。
+  // Late receipt for the same image no longer counts and does not report paste failure.
   receipt(2, "stale_epoch");
   mount.take(4, { cols: 80, rows: 24 });
   control("self", 3, { takeId: 4, take: "taken" });
@@ -355,15 +355,15 @@ test("引擎重建后重新挂流：卸下再挂上同一挂载，旧流迟到�
     { kind: "unmount", mountId: 7 },
     { kind: "mount", mountId: 7, visible: true, reference: REFERENCE },
   ]);
-  // 旧流的字节不写进重建后的空白终端。
+  // Old stream bytes must not be written into the rebuilt blank terminal.
   expect(mount.accepts("output")).toBe(false);
-  // 卸下的回复被吞掉，挂载照旧在。
+  // Unmount reply is swallowed; mount remains active.
   expect(mount.unmounted()).toBe(false);
   expect(mount.accepts("output")).toBe(true);
-  // 新流的第一条控制：本端不再持有，请主线程按 ADR-0016 重新接管。
+  // First control on new stream: this client no longer holds control, ask main thread to retake per ADR-0016.
   control("none", 1);
   expect(posted.filter((m) => m.t === "retake")).toHaveLength(1);
-  // 之后的 unmounted 是真的。
+  // Subsequent unmounted is real.
   expect(mount.unmounted()).toBe(true);
 });
 

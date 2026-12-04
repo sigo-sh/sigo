@@ -1,13 +1,13 @@
-// 吞吐基准的固定载荷生成（SIGO-318）：确定性写出含 SGR 颜色与中日韩字符的文本文件，
-// 并提供末尾高对比度结束色块序列，供 ScreenCaptureKit 精确判定最后一屏已上屏。
+// Deterministic payload generator for throughput benchmarks (SIGO-318): writes a deterministic text file with SGR colors and CJK characters,
+// plus a trailing high-contrast end color-bar sequence so ScreenCaptureKit can accurately detect when the final screen is presented.
 import { createWriteStream } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 
-/** 默认彩色 + 中日韩吞吐载荷体积（50 MiB）。 */
+/** Default color + CJK throughput payload size (50 MiB). */
 export const DEFAULT_CJK_SGR_BYTES = 50 * 1024 * 1024;
 
-/** 结束标记的高对比度签名色（纯亮绿青，避免与常规代码/日志配色冲突）。 */
+/** High-contrast signature color for the end marker (pure bright cyan-green to avoid colliding with typical code/log palettes). */
 export const END_MARKER_RGB = { r: 0, g: 255, b: 128 } as const;
 
 export interface PayloadMeta {
@@ -34,14 +34,14 @@ const CJK_SNIPPETS = [
   "混合ASCII_2026-12-03/path/to/terminal-renderer.rs:142",
 ] as const;
 
-/** 末尾结束标记：多行满宽签名背景色块，供屏幕采集端稳定识别最后一屏上屏。 */
+/** Trailing end marker: multi-line full-width signature background color bar for reliable final-screen presentation detection by screen capture. */
 export function endMarkerSequence(rows = 6, cols = 80): string {
   const { r, g, b } = END_MARKER_RGB;
   const bar = `\x1b[48;2;${r};${g};${b}m${" ".repeat(cols)}\x1b[0m\n`;
   return `\x1b[0m${bar.repeat(rows)}`;
 }
 
-/** 构造单行载荷文本（不含结束标记签名色）。 */
+/** Build a single payload line (without the end marker signature color). */
 function buildLine(index: number): string {
   const p1 = SGR_PREFIXES[index % SGR_PREFIXES.length] ?? SGR_PREFIXES[0];
   const p2 = SGR_PREFIXES[(index + 3) % SGR_PREFIXES.length] ?? SGR_PREFIXES[1];
@@ -50,7 +50,7 @@ function buildLine(index: number): string {
   return `${p1}[${tag}]\x1b[0m ${p2}${snippet}\x1b[0m status=ok latency=${(index % 97) + 1}ms\n`;
 }
 
-/** 确定性写出至少 targetBytes 字节的 SGR + 中日韩载荷文件。 */
+/** Deterministically write an SGR + CJK payload file of at least targetBytes bytes. */
 export async function writeSgrCjkPayload(
   filePath: string,
   targetBytes: number = DEFAULT_CJK_SGR_BYTES,

@@ -22,10 +22,10 @@ import { searchSidebar } from "./split/sidebar-search.ts";
 import type { TerminalPlace } from "./terminal-link.ts";
 import { HomeTabBar, Icon, SearchField, type TabBarItem } from "./ui/index.ts";
 
-// 登录后的首页：手机屏幕放不下桌面的侧栏，用 Inbox / Spaces 底部标签，名字与桌面一致（设计决策）。
-// 底部导航与 Sigla 一致：HomeTabBar 内的 NativeTabs 承担系统玻璃 / Material 3 和标签页容器。
-// 宽窗口（iPad 双栏，IPadSplit）是侧栏：顶部「跳转到终端或 Space」，Inbox 在上、Spaces 停靠底部（最多 45%），
-// 两段同时可见、各自滚动，Spaces 可折叠；没有底部标签。外壳持有标签选择和 Spaces 展开状态。
+// Signed-in home screen: phone screens cannot fit the desktop sidebar, so bottom tabs named Inbox / Spaces match desktop (design decision).
+// Bottom navigation aligns with Sigla: NativeTabs inside HomeTabBar handles system glass / Material 3 and the tab container.
+// Wide windows (iPad split view, IPadSplit) use a sidebar: "Jump to terminal or Space" at top, Inbox above, Spaces docked at bottom (max 45%);
+// both sections stay visible and scroll independently, and Spaces is collapsible with no bottom tabs. The shell owns tab selection and Spaces expansion state.
 
 export type HomeTab = "inbox" | "spaces";
 
@@ -62,30 +62,30 @@ export function HomeTabs({
   onExpired,
 }: {
   service: URL;
-  /** 宽窗口的侧栏布局（iPad 双栏）；否则是手机的底部标签。 */
+  /** Sidebar layout for wide windows (iPad split); otherwise bottom tabs on phones. */
   split: boolean;
-  /** 侧栏里高亮的终端：右栏正在看的那个。 */
+  /** Terminal highlighted in the sidebar: the one currently viewed in the right pane. */
   selected: TerminalReference | undefined;
   viewed: TerminalReference | undefined;
-  /** 宽窗口下快速回复在右栏内联打开，不弹页。 */
+  /** In wide windows, Quick reply opens inline in the right pane instead of a modal sheet. */
   onInlineReply: ((reply: InlineQuickReply) => void) | undefined;
-  /** App 在前台：后台时停掉所有 Inbox 流。 */
+  /** App is in foreground: pause all Inbox streams when backgrounded. */
   active: boolean;
-  /** 宽窗口 Spaces 段是否展开；外壳据此决定是否继续轮询（SIGO-195 review A9）。 */
+  /** Whether the Spaces section is expanded in wide windows; the shell uses this to decide whether to keep polling (SIGO-195 review A9). */
   spacesOpen: boolean;
   onSpacesOpen: (open: boolean) => void;
   tab: HomeTab;
   onTab: (tab: HomeTab) => void;
-  /** 点按推送带来的请求，进 Inbox 后先核对。 */
+  /** Request carried by tapping a push notification; verified upon entering Inbox. */
   verification: InboxVerification | undefined;
   spaces: ReactNode;
-  /** `title`：侧栏点开时已知的终端标题；`place`：工作目录与电脑名，右栏副标题用它。 */
+  /** `title`: known terminal title when opened from sidebar; `place`: working directory and computer name for the right-pane subtitle. */
   openTerminal: (reference: TerminalReference, title?: string, place?: TerminalPlace) => void;
-  /** 切到 Spaces 并打开这台电脑。 */
+  /** Switch to Spaces and open this computer. */
   showInSpaces: (computer: { id: string; name: string }) => void;
-  /** 设置页账号组显示的账号。 */
+  /** Account shown in the Settings account section. */
   account: { name: string; email: string };
-  /** 设置页账号行：切到 Spaces 的「我的电脑」（账号页）。 */
+  /** Settings account row: switch to "My computers" in Spaces (account screen). */
   onOpenAccount: () => void;
   onExpired: () => void;
 }) {
@@ -94,7 +94,7 @@ export function HomeTabs({
   const { feed, inboxes, retry } = useAccountInbox(service, computers?.environments, active);
   usePushPreferenceSync(service, inboxes);
   const attention = accountInboxView(inboxes, { kind: "all" }).attention;
-  /** 设置页盖在两个标签上；标签保持挂载，关掉后筛选和展开状态还在。 */
+  /** Settings overlays both tabs while keeping them mounted so filters and expansion state are preserved on close. */
   const [settings, setSettings] = useState(false);
   const [query, setQuery] = useState("");
   const seen = useRef<string>(undefined);
@@ -228,7 +228,7 @@ export function HomeTabs({
                     color={colors.fgMuted}
                   />
                 </Pressable>
-                {/* iPad 侧栏的 Spaces 独立滚动；手机的安全区由原生标签页提供。 */}
+                {/* Spaces in the iPad sidebar scrolls independently; safe area on phones is handled by native tabs. */}
                 <View
                   className="bg-surface-grouped"
                   style={spacesOpen ? styles.spacesContent : styles.hidden}
@@ -257,7 +257,7 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  /** Spaces 停靠底部，最多占侧栏 45%（设计决策）；内容自己滚动。 */
+  /** Spaces is docked at the bottom up to 45% of sidebar height (design decision); content scrolls inside. */
   docked: { maxHeight: "45%", flexShrink: 1 },
   spacesContent: { flexShrink: 1 },
 });

@@ -9,7 +9,7 @@ import {
 
 type Impact = { action: ShortcutId; browserAction: string; chord: string };
 
-/** 已确认的浏览器默认，仅作预览，不改变实际快捷键的保留或派发。 */
+/** Confirmed browser defaults for preview only; does not alter actual shortcut reservation or dispatch. */
 export function isDesktopMacBrowser(
   environment: ShortcutBindingEnvironment,
   platform: string,

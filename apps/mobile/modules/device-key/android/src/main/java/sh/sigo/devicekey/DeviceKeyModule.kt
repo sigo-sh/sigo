@@ -19,14 +19,14 @@ import java.security.Signature
 import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
 
-// 设备钥：P-256 私钥在 Android Keystore 里生成并签名（有 StrongBox 时放 StrongBox，否则 TEE），
-// 私钥材料不进应用进程。别名与 JS 侧的作用域别名一一对应。
+// Device key: P-256 private key is generated and signs inside Android Keystore (StrongBox when available, otherwise TEE);
+// private key material never enters the app process. Each alias maps 1:1 to a scoped alias on the JS side.
 
 internal class DeviceKeyException(message: String, cause: Throwable? = null) :
   CodedException("Device key operation failed: $message", cause)
 
 class DeviceKeyModule : Module() {
-  /** 「查找或新建」串行执行：同一别名并发调用不会生成两把钥。 */
+  /** Serialize "find or create" so concurrent calls with the same alias never generate two keys. */
   private val lock = Any()
 
   private val keyStore: KeyStore by lazy { KeyStore.getInstance(PROVIDER).apply { load(null) } }
@@ -68,7 +68,7 @@ class DeviceKeyModule : Module() {
     try {
       generate(alias, strongBox)
     } catch (error: StrongBoxUnavailableException) {
-      // 声明了 StrongBox 但这次分配失败：退回 TEE，仍是不可导出的 Keystore 钥。
+      // StrongBox was advertised but allocation failed this time: fall back to TEE, still a non-exportable Keystore key.
       generate(alias, false)
     }
     return find(alias) ?: throw DeviceKeyException("key was not stored")
@@ -86,7 +86,7 @@ class DeviceKeyModule : Module() {
     }
   }
 
-  /** 公钥（未压缩点）、保护层级，以及私钥是否能以编码形式取出。 */
+  /** Public key (uncompressed point), protection level, and whether the private key can be extracted in encoded form. */
   private fun describe(entry: KeyStore.PrivateKeyEntry): Map<String, Any> {
     val publicKey = entry.certificate.publicKey as? ECPublicKey
       ?: throw DeviceKeyException("not an EC key")

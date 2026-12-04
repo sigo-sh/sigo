@@ -1,4 +1,4 @@
-// 链接的悬停高亮与打开：悬停时画下划线、指针变手形，⌘ / Ctrl + 点击时打开。
+// Link hover highlighting and opening: underline and pointer cursor on hover, open on Cmd / Ctrl + click.
 import type { TerminalModel } from "../model.ts";
 import type { CellPoint } from "./cells.ts";
 import { linkAt } from "./links.ts";
@@ -25,7 +25,7 @@ function sameLink(left: Link | null, right: Link | null): boolean {
   );
 }
 
-/** 悬停链接在视口里的一段（行与列都是视口坐标，列为闭区间）。 */
+/** Span of a hovered link in the viewport (row and cols are viewport coordinates; cols are a closed interval). */
 export interface ViewportLink {
   readonly row: number;
   readonly startCol: number;
@@ -40,7 +40,7 @@ export class LinkHover {
     this.#host = host;
   }
 
-  /** 终端状态被重建或改尺寸：旧位置不再可信。 */
+  /** Terminal state was rebuilt or resized: old coordinates are no longer valid. */
   reset(): void {
     this.hover(null);
   }
@@ -49,16 +49,16 @@ export class LinkHover {
     this.hover(linkAt(this.#host.terminal(), point));
   }
 
-  /** 打开该格上的链接；没有链接时返回 false。 */
+  /** Open the link at this cell; returns false if there is no link. */
   open(point: CellPoint): boolean {
     const link = linkAt(this.#host.terminal(), point);
     if (!link) return false;
-    // 同整包 Terminal：在新窗口打开，不带 opener。
+    // Matches the Terminal package: open in a new window without an opener.
     window.open(link.uri, "_blank", "noopener,noreferrer");
     return true;
   }
 
-  /** 悬停的链接在视口里的位置（外部渲染器画下划线用，SIGO-185）；没有悬停时为 null。 */
+  /** Hovered link position in viewport coordinates (for external renderer underlining, SIGO-185); null when none. */
   get hovered(): ViewportLink | null {
     const link = this.#hovered;
     if (!link) return null;

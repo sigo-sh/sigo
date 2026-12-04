@@ -1,31 +1,31 @@
-// 当前所在的功能自持 sheet：`<Sheet>` 给 body 提供，供共享件判宿主与接线——
-// `SheetHeader` 把顶栏发布到原生 header 槽、它的关闭键取消本 sheet、`SheetScrollView` /
-// `SheetFlashList` 把自己登记成原生 sheet 的 scrollable、子 `<Sheet>` 据此叠放在父层之上。
-// 叶子模块（只依赖 react），不把原生库拖进每个组件。
+// Current feature-owned sheet scope: provided by `<Sheet>` to its body for host detection and wiring --
+// `SheetHeader` publishes the top bar to the native header slot and its close button cancels this sheet,
+// `SheetScrollView` / `SheetFlashList` claim themselves as the native sheet's scrollable, and child `<Sheet>` instances stack on top.
+// Leaf module (depends only on react) so native libraries are not pulled into every component.
 import { createContext, useContext, type ReactNode } from "react";
 
-/** 原生 sheet 能接管的滚动容器实例（ScrollView / FlatList ref）。 */
+/** Scroll container instance that the native sheet can adopt (ScrollView / FlatList ref). */
 export type SheetScrollable = object;
 
 export interface SheetScope {
   readonly id: string;
   readonly cancel: () => void;
-  /** 把滚动容器登记为原生 sheet 的 scrollable；返回撤销。引用稳定。 */
+  /** Claim a scroll container as the native sheet's scrollable; returns a release callback. Stable reference. */
   readonly claimScrollable: (scrollable: SheetScrollable) => () => void;
-  /** 把顶栏渲染到原生 header 槽；返回撤销。引用稳定。 */
+  /** Render a top bar into the native header slot; returns a release callback. Stable reference. */
   readonly publishHeader: (header: ReactNode) => () => void;
 }
 
 export const SheetScopeContext = createContext<SheetScope | null>(null);
 
-/** 当前所在的功能自持 sheet；不在其中 = `null`。 */
+/** Current feature-owned sheet scope; `null` when outside any sheet. */
 export function useSheetScope(): SheetScope | null {
   return useContext(SheetScopeContext);
 }
 
 /**
- * 一只 sheet 的 scrollable 登记簿：原生侧同一时刻只认一个 scrollable，后登记者生效，
- * 撤销后回落到仍在场的上一位。
+ * Scrollable claim registry for a sheet: native recognizes only one scrollable at a time;
+ * the latest claimant takes effect, and releasing falls back to the previous active one.
  */
 export class SheetScrollableClaims {
   private readonly claims: SheetScrollable[] = [];
@@ -57,7 +57,7 @@ export class SheetScrollableClaims {
   }
 }
 
-/** 一只 sheet 的顶栏槽：body 里的 `SheetHeader` 发布、`<Sheet>` 渲染进原生 header 槽。 */
+/** Header slot for a sheet: `SheetHeader` in the body publishes to it and `<Sheet>` renders into the native header slot. */
 export class SheetHeaderSlot {
   private header: ReactNode = null;
   private owner: object | null = null;

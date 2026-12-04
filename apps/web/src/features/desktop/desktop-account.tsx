@@ -4,7 +4,7 @@ import { PROVIDERS } from "../account/sign-in-page.tsx";
 import type { DesktopAccountState } from "./desktop-workbench.ts";
 import { useDesktopBridge } from "./use-desktop-bridge.ts";
 
-// 桌面登录入口，文案取自 DeskCoreMissing 画板第 2 步。账号会话留在主进程，这里只显示状态并发起登录。
+// Desktop sign-in entry; copy matches step 2 of the DeskCoreMissing board. The account session stays in the main process; this component only displays status and triggers sign-in.
 
 export function linkText(state: Extract<DesktopAccountState, { kind: "signed_in" }>) {
   switch (state.link) {

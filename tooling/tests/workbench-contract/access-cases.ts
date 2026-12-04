@@ -8,11 +8,11 @@ import {
 import type { ContractCase } from "./cases.ts";
 import type { WorkbenchClient } from "./harness.ts";
 
-// 设备管理与 AccessPolicy 的契约（SIGO-166）：本机主人经 `/api/access/*` 不带证明管理设备、开关与「添加手机」
-// ticket；受信设备调这组端点一律 403 owner_only，仍按原规则用带证明的 `/api/devices`、`/api/policy`；
-// 本机主人调设备专用端点 403 device_only。传输不同、判定相同。
+// Device management and AccessPolicy contract (SIGO-166): the Local owner manages devices, toggles, and "Add phone"
+// tickets via `/api/access/*` without proof; Trusted devices calling these endpoints always get 403 owner_only and
+// continue using proof-authenticated `/api/devices` and `/api/policy`; Local owner calling device-only endpoints gets 403 device_only. Same judgment across transports.
 
-/** 不存在的设备标识（形状合法）。 */
+/** Nonexistent device ID (valid shape). */
 const UNKNOWN_DEVICE = "a".repeat(64);
 
 const isOwner = (client: WorkbenchClient) => client.holder.kind === "computer";
@@ -38,7 +38,7 @@ export const ACCESS_CASES: readonly ContractCase[] = [
         expect(refused).toEqual(
           Array.from({ length: 4 }, () => ({ status: 403, body: { error: "owner_only" } })),
         );
-        // 被拒的开关请求没有生效：受信设备照原规则读到的仍是默认策略。
+        // Rejected toggle request did not take effect: Trusted device still reads the default policy under the original rule.
         const own = await client.request("/api/devices");
         expect(own.status).toBe(200);
         expect(trustedDevicesSchema.parse(own.body).policy).toBe("trust");
@@ -61,7 +61,7 @@ export const ACCESS_CASES: readonly ContractCase[] = [
         status: 200,
         body: { policy: "trust" },
       });
-      // 设备或请求已不存在：404，不报成功；请求体不合法：400。
+      // Nonexistent device or request: 404 (not success); invalid request body: 400.
       const replies = [];
       for (const [path, body] of [
         ["/api/access/devices/confirm", { deviceId: UNKNOWN_DEVICE }],
@@ -82,7 +82,7 @@ export const ACCESS_CASES: readonly ContractCase[] = [
         { status: 400, body: { error: "invalid_request" } },
         { status: 400, body: { error: "invalid_request" } },
       ]);
-      // 撤销不存在的设备不留下撤销记录。
+      // Revoking a nonexistent device leaves no revocation record.
       expect(
         ownerDevicesSchema.parse((await client.request("/api/access/devices")).body).revoked,
       ).toEqual([]);

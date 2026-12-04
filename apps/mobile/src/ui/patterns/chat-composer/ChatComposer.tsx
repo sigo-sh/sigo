@@ -1,7 +1,7 @@
-// 聊天输入栏：多行输入 + 发送 / 停止二态。圆形发送键收在框内；进行中发送键让位给框外的
-// 圆形停止键。外层向上从屏底色渐隐、自带底部安全区——宿主把它绝对定位贴屏底、浮在消息列表上
-//（经 onLayout 量高度给列表补底距）；键盘避让仍归宿主容器。
-// 纯视觉：发不发、停不停由调用方决定；空白草稿或 ready=false 时发送键禁用，输入框照常可打字。
+// Chat composer bar: multiline input + send / stop toggle. Circular send button sits inside the pill; when busy, it yields to an outer
+// circular stop button. Outer container fades upward from the screen background and includes bottom safe area -- host positions it
+// at the screen bottom floating over the message list (adding bottom padding via onLayout); keyboard avoidance remains the host container's responsibility.
+// Pure presentation: caller decides when to send or stop; send button is disabled for blank drafts or ready=false while the input remains editable.
 import type { ReactNode } from "react";
 import {
   ActivityIndicator,
@@ -19,22 +19,22 @@ import { hitSlopFor } from "../../foundation/hitTarget.ts";
 import { surfaceFade } from "../../foundation/surfaceFade.ts";
 import { Icon } from "../../primitives/icon/Icon.tsx";
 
-/** 无 home indicator（或键盘弹起时宿主扣掉安全区）时的最小底距。 */
+/** Minimum bottom spacing when there is no home indicator (or when the host subtracts safe area while keyboard is open). */
 const MIN_BOTTOM = 12;
 
-/** 已选 / 已上传的附件。 */
+/** Selected or uploaded attachment. */
 export interface ChatComposerAttachment {
   readonly fileName: string;
-  /** 右侧弱化说明：文件大小，上传中由调用方传「上传中…」。 */
+  /** Muted detail on the right: file size, or caller-provided "Uploading..." while in progress. */
   readonly detail: string;
-  /** chip 下方一行：安全提示，或超限 / 失败的错误。 */
+  /** Line below the chip: security note, or limit/failure error. */
   readonly note: string;
-  /** 错误态：chip 描红、提示用错误色。 */
+  /** Error state: red border on chip and danger color for note. */
   readonly invalid?: boolean;
   readonly onRemove: () => void;
 }
 
-/** 框内左侧附件键（不传就不显示）。 */
+/** Leading attachment button inside the pill (hidden if omitted). */
 export interface ChatComposerAttachmentAction {
   readonly label: string;
   readonly onPress: () => void;
@@ -45,51 +45,51 @@ export interface ChatComposerProps {
   readonly onChangeText: (text: string) => void;
   readonly selection?: TextInputProps["selection"];
   readonly onSelectionChange?: TextInputProps["onSelectionChange"];
-  /** 占位文字，兼读屏可访问名。 */
+  /** Placeholder text, also used as accessibility label. */
   readonly placeholder: string;
   readonly onSend: () => void;
   readonly onStop: () => void;
-  /** 进行中：发送键换成框外的圆形停止键。 */
+  /** Busy: replaces the send button with an outer circular stop button. */
   readonly busy: boolean;
-  /** 能发（连接已就绪）；false 时发送键置灰，输入框照常可打字。 */
+  /** Ready to send (connection ready); when false, send button is dimmed while input remains editable. */
   readonly ready: boolean;
-  /** 允许空草稿发送。 */
+  /** Allow sending an empty draft. */
   readonly allowEmptySend?: boolean;
-  /** 锁住：不可编辑、不可发送，`placeholder` 由调用方换成锁住原因。 */
+  /** Locked: non-editable and non-sendable; caller replaces `placeholder` with the lock reason. */
   readonly locked?: boolean;
-  /** 只读：保留草稿原样显示，不可编辑、不可发送；用于终端已失效但仍要用户核对草稿。 */
+  /** Read-only: preserves the draft as-is, non-editable and non-sendable; used when the terminal is gone but the user still needs to inspect the draft. */
   readonly readOnly?: boolean;
-  /** 输入框上方的附件 chip；null / 不传 = 没有附件。 */
+  /** Attachment chip above the input; null / omitted = no attachment. */
   readonly attachment?: ChatComposerAttachment | null;
-  /** 输入框内的附件键；不传 = 这个输入栏不支持附件。 */
+  /** Attachment button inside the input; omitted = this composer does not support attachments. */
   readonly onPickUpload?: ChatComposerAttachmentAction;
-  /** 需要系统手势授权的原生动作放在附件键的位置。 */
+  /** Native action requiring system gesture authorization placed in the attachment button slot. */
   readonly leadingAction?: ReactNode;
-  /** 替换胶囊里的输入框（如技能芯片嵌进文字流）；`value` 仍是发出去的纯文本。 */
+  /** Replaces the input inside the pill (e.g., skill chips inline in text); `value` remains the plain text sent. */
   readonly field?: ReactNode;
-  /** 胶囊上方的附加区（终端页放可展开按键栏）；不传 = 没有。 */
+  /** Extra area above the pill (e.g., expandable key bar on the terminal page); omitted = none. */
   readonly header?: ReactNode;
-  /** 胶囊里「显示 / 收起终端按键」键；不传 = 这个输入栏没有按键栏。 */
+  /** "Show / hide terminal keys" button inside the pill; omitted = this composer has no key bar. */
   readonly onToggleKeys?: () => void;
-  /** 按键栏是否展开，只影响读屏状态和键的读屏名。 */
+  /** Whether the key bar is expanded; affects only accessibility state and button label. */
   readonly keysExpanded?: boolean;
-  /** 正在发送 / 接管：发送键换成同尺寸转圈，并禁止重复发送。 */
+  /** Sending / taking control: replaces the send button with a same-size spinner and prevents duplicate sends. */
   readonly sending?: boolean;
-  /** 发送中读屏名；默认「正在发送」。 */
+  /** Accessibility label while sending; defaults to "Sending". */
   readonly sendingLabel?: string;
-  /** 输入框自动大写策略；终端输入传 `none`。 */
+  /** Input auto-capitalization policy; pass `none` for terminal input. */
   readonly autoCapitalize?: TextInputProps["autoCapitalize"];
-  /** 输入框自动纠错；终端输入传 false。 */
+  /** Input auto-correction; pass false for terminal input. */
   readonly autoCorrect?: boolean;
-  /** `float` 时向上渐隐的底色；默认屏底色，终端页传终端底色。 */
+  /** Upward fade base color when `placement="float"`; defaults to screen background, terminal page passes terminal background. */
   readonly fadeColor?: string;
   readonly sendLabel: string;
-  /** 停止键读屏名（键上不印文字）。 */
+  /** Accessibility label for the stop button (no text rendered on the button). */
   readonly stopLabel: string;
   readonly onLayout?: (event: LayoutChangeEvent) => void;
-  /** `float`（默认）：贴屏底浮在列表上，向上渐隐 + 底部安全区；`inline`：嵌在内容流里，只留胶囊。 */
+  /** `float` (default): floats at screen bottom over the list with upward fade + bottom safe area; `inline`: embedded in content flow with only the pill. */
   readonly placement?: "float" | "inline";
-  /** 命名前缀：输入 `${testID}-input`，键 `${testID}-send` / `${testID}-stop`，附件 `${testID}-upload*`。 */
+  /** Naming prefix: input `${testID}-input`, buttons `${testID}-send` / `${testID}-stop`, attachment `${testID}-upload*`. */
   readonly testID: string;
 }
 

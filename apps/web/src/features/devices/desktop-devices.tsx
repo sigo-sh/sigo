@@ -5,10 +5,11 @@ import { DeviceRow, NewDeviceBanner } from "./device-views.tsx";
 import { useOwnerDeviceAction, useOwnerDevices } from "./owner-devices.ts";
 import { RevokedDevices } from "./revoked-devices.tsx";
 
-// 本机主人的「能访问这台电脑的设备」：DeskDevices 画板的设备一节，桌面与本机浏览器共用。数据与操作都经
-// Companion 的 `/api/access/*` 写环境本地，横幅、设备行、撤销过的设备和「新设备需批准」开关放在同一个框里。
+// Local owner's "Devices that can access this computer": devices section from DeskDevices, shared between
+// Desktop and local browser. Data and actions write locally to the environment via Companion `/api/access/*`;
+// banners, device rows, revoked devices, and the "New-device approval" toggle live in one card.
 
-/** 设置页里的设备一节。 */
+/** Devices section in settings. */
 export function DesktopDevices() {
   const devices = useOwnerDevices();
   const act = useOwnerDeviceAction();
@@ -101,7 +102,7 @@ export function DesktopDevices() {
   );
 }
 
-/** 待处理的设备通知数（新设备待确认、批准请求）：工作台的账号入口上带角标。没有本机环境连接时为 0。 */
+/** Pending device notice count (unconfirmed new devices + approval requests) shown as a badge on the workbench account entry; 0 when disconnected from local environment. */
 export function useDeviceNoticeCount() {
   const data = useOwnerDevices().data;
   if (!data) return 0;

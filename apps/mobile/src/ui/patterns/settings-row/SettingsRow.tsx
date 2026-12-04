@@ -1,4 +1,4 @@
-// 设置行：值 / 箭头 / pull-down 菜单 / 控件；destructive 红字。
+// Settings row: value / chevron / pull-down menu / control; destructive renders in danger color.
 import type { ReactNode } from "react";
 import { Pressable, Text, View, type PressableProps } from "react-native";
 
@@ -7,7 +7,7 @@ import { toneClass } from "../../foundation/toneClass.ts";
 import { Icon } from "../../primitives/icon/Icon.tsx";
 import { Menu, type MenuOption } from "../menu/Menu.tsx";
 
-/** 右侧 pull-down 菜单：触发件 = 当前档标签 + 上下箭头。 */
+/** Trailing pull-down menu: trigger shows current option label + expand chevron. */
 export interface SettingsRowMenu<T extends string> {
   readonly title: string;
   readonly options: ReadonlyArray<MenuOption<T>>;
@@ -22,7 +22,7 @@ export interface SettingsRowProps<T extends string = string> {
   control?: ReactNode;
   value?: ReactNode;
   chevron?: boolean;
-  /** 右侧挂 pull-down 菜单；行点按归菜单，别再给 onPress。 */
+  /** Trailing pull-down menu; row tap opens the menu, so do not also pass onPress. */
   menu?: SettingsRowMenu<T>;
   dot?: boolean;
   leading?: ReactNode;

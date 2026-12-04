@@ -7,7 +7,7 @@ export function HomeTabScreen({ tab }: { readonly tab: HomeTabKey }) {
   const context = useHomeTabContext();
   const { bottom } = useSafeAreaInsets();
   return (
-    // iOS 的标签页安全区包含底栏；Android 由 NativeTabs 的原生 SafeAreaView 让出底栏，不重复补。
+    // On iOS, tab safe area includes the tab bar; on Android, NativeTabs' native SafeAreaView reserves it so we avoid double-insetting.
     <HomeTabBottomInsetContext value={Platform.OS === "ios" ? bottom : 0}>
       <View
         style={styles.fill}

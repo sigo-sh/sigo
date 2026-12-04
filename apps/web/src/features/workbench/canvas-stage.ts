@@ -1,12 +1,12 @@
-// 单画布舞台（ADR-0028，SIGO-286）：工作台主区一块画布、一个布局引擎，React-free。
-// - 布局引擎（pane-layout.ts）在这里为窗口内全部已挂载的标签算窗格几何；
-// - 同一次重排里同步做三件事：给 DOM 卡片与分隔线写位置（窗格标题栏在卡片里，跟着走）、把可见标签的窗格位置整份
-//   交给单画布（渲染模块收到即画）、把每个窗格的行列告诉它的连接（前台持有输入权的终端当场改 PTY 尺寸）。
-// - 后台标签的终端不跟每次重排改尺寸：行列连续约 1 s 不变后按布局预定（pane-presize.ts，SIGO-299，ADR-0016
-//   2026-12-03 修订），与 herdr-app 的 fit_hidden_tabs 同构。
-// - 重排的触发：窗口 resize 事件（帧开头，先于布局）、舞台 ResizeObserver（侧栏收起等）、拖动分隔线（pointermove
-//   里同步）、标签树或可见性变了（React 提交后的 layout effect 里同步）。
-// 主区以外（单个终端页）不经这里，窗格仍各自一块画布。
+// Single-canvas stage (ADR-0028, SIGO-286): one canvas and one layout engine for the workbench main area, React-free.
+// - The layout engine (pane-layout.ts) computes pane geometry here for all mounted tabs in the window;
+// - In the same relayout pass, it synchronously does three things: writes positions to DOM cards and dividers (pane title bars live inside cards and follow),
+//   hands the complete set of visible-tab pane positions to the single canvas (renderer draws immediately on receipt), and reports each pane's rows/cols to its connection (foreground input-holding terminals resize their PTY immediately).
+// - Background-tab terminals do not resize on every relayout: once rows/cols stay unchanged for ~1 s, they are pre-sized to layout (pane-presize.ts, SIGO-299, ADR-0016
+//   amended 2026-12-03), isomorphic to herdr-app's fit_hidden_tabs.
+// - Relayout triggers: window resize events (at frame start, before layout), stage ResizeObserver (e.g. sidebar collapse), divider dragging (synchronously in pointermove),
+//   and tab tree or visibility changes (synchronously in React post-commit layout effect).
+// Outside the main area (standalone terminal page), panes still keep their own individual canvas.
 import type { LayoutNode } from "@sigo/layout/contract";
 import type {
   SurfacePane,
@@ -33,66 +33,66 @@ import {
 import { PresizePlanner, type PresizeRun } from "./pane-presize.ts";
 import { MIN_PANE_PIXELS, type DragStart } from "./split-weights.ts";
 
-/** 一个标签交给舞台的输入。 */
+/** Input provided to the stage for one tab. */
 export interface StageTab {
   readonly root: LayoutNode;
   readonly expanded: string | undefined;
-  /** 前台可见（不是准备槽里的、不是后台保留的）：只有它的窗格画在画布上。 */
+  /** Visible in the foreground (not in the preparation slot or kept in background): only its panes draw on the canvas. */
   readonly presented: boolean;
-  /** 标签的树元素（`.workspace-tree`）：读卡片间距。 */
+  /** Tab's tree element (`.workspace-tree`): used to read card gap. */
   readonly element: HTMLElement;
 }
 
-/** 窗格连接交给舞台的东西。 */
+/** Interface provided by a pane connection to the stage. */
 export interface StagePaneBinding {
   readonly renderer: TerminalRenderer;
-  /** 外层视口（`.terminal-viewport`）：量它在卡片里的内边距与画面原点。 */
+  /** Outer viewport (`.terminal-viewport`): measures its insets inside the card and screen origin. */
   readonly viewport: HTMLElement;
-  /** 格子度量（视图挂上之前为 0）。 */
+  /** Cell metrics (0 before the view attaches). */
   cell(): { readonly width: number; readonly height: number };
-  /** 布局引擎给出这个窗格的行列（每次重排都给，调用方自己比较）。 */
+  /** Grid dimensions computed by the layout engine for this pane (sent on every relayout; caller diffs as needed). */
   onGrid(grid: TerminalGrid): void;
   /**
-   * 就地切场景时窗格所在的标签换到前台（true）或后台（false）：在 `present()` 里同步调，先于画布重排。
-   * 窗格借此在同一任务里获得注意（接管）并排好视口，画布这一帧就按排好的位置画（SIGO-290）。
+   * Called synchronously in `present()` before canvas relayout when this pane's tab moves to foreground (true) or background (false) during an in-place scene switch.
+   * Lets the pane take control via attention and lay out its viewport in the same task so the canvas draws the updated position in this frame (SIGO-290).
    */
   onPresented?(presented: boolean): void;
   /**
-   * 几何稳定后按布局预定这个终端的 PTY 尺寸（SIGO-299）：后台挂着的本机终端提前改尺寸，程序在看不见的地方重画。
-   * 前台的、别的设备持有的、远程电脑的由连接自己跳过。
+   * Pre-size this terminal's PTY to the layout once geometry stabilizes (SIGO-299): resizes background local terminals ahead of time so programs redraw offscreen.
+   * Foreground terminals, those held by other devices, and remote computers are skipped by the connection itself.
    */
   presize?: PresizeRun;
   /**
-   * 点开前尺寸仍不一致（别的客户端收回过、刚挂上未及预定）：按布局改尺寸并等程序重画完。已一致返回 undefined。
-   * `signal` 中止时（又点了别处）撤掉这次准备。
+   * If size still mismatches right before switching to this tab (reclaimed by another client, or just attached before pre-sizing): resize to layout and wait for redraw. Returns undefined if already matching.
+   * Cancels preparation if `signal` aborts (user clicked elsewhere).
    */
   prepare?(signal: AbortSignal): Promise<void> | undefined;
 }
 
-/** 卡片里视口的位置：视口内容盒相对卡片四边的距离，画面原点相对视口内容盒的位置（CSS 像素）。 */
+/** Viewport position inside a card: distances from viewport content box to card edges, and screen origin relative to viewport content box (CSS pixels). */
 interface StagePane extends StagePaneBinding {
-  /** 布局里的窗格 id。 */
+  /** Pane id in the layout. */
   readonly pane: string;
-  /** 所在标签。 */
+  /** Owning tab. */
   readonly tab: TabKey;
   insets: MeasuredInsets | undefined;
-  /** 最近一次量到的字格（隐藏的视图量不出字格，沿用这份）。 */
+  /** Most recently measured cell metrics (hidden views cannot measure cells and reuse this). */
   lastCell?: { width: number; height: number };
   readonly observer: ResizeObserver;
-  /** 画布宿主的行内偏移（跟随底部、回看）改了：格子原点跟着变。 */
+  /** Canvas host inline offset (follow-bottom, scrollback) changed: cell origin moves accordingly. */
   readonly shifts: MutationObserver;
 }
 
 interface TabState extends Omit<StageTab, "presented"> {
   presented: boolean;
-  /** React 上次报的显隐（与 `presented` 不同时是 `present()` 就地换过、React 还没跟上）。 */
+  /** Visibility last reported by React (when different from `presented`, `present()` switched in place and React has not caught up yet). */
   reported: boolean;
   readonly drafts: Map<string, SplitDraft>;
   geometry: TabGeometry | undefined;
   gap: number;
 }
 
-/** 重排一次的读数（逐帧采样、开发埋点用）。 */
+/** Readings from one relayout pass (for per-frame sampling and dev instrumentation). */
 export interface StageReport {
   readonly seq: number;
   readonly width: number;
@@ -103,8 +103,8 @@ export interface StageReport {
 const NARROW = "(max-width: 680px)";
 
 /**
- * 舞台里一个标签的键：Space 与标签 id。同一对总是同一个对象（按对驻留），可直接作 Map 键与 effect 依赖。驻留表
- * 只随窗口里出现过的标签增长。
+ * Key for a tab on the stage: Space and Tab id pair. The same pair always yields the same interned object, so it works directly as a Map key and effect dependency.
+ * The intern table grows only with tabs seen in the window.
  */
 export interface TabKey {
   readonly space: string;
@@ -127,7 +127,7 @@ export function tabKey(space: string, tab: string): TabKey {
   return key;
 }
 
-/** 两级键的表：标签 → 标签里的 id → 值。 */
+/** Two-level keyed table: tab -> id within tab -> value. */
 class TabTable<K, V> {
   readonly #tabs = new Map<TabKey, Map<K, V>>();
 
@@ -159,7 +159,7 @@ class TabTable<K, V> {
   }
 }
 
-/** 分隔线在标签里的键：所在拆分与序号。 */
+/** Divider key within a tab: owning split and index. */
 function dividerKey(splitId: string, index: number) {
   return `${index}:${splitId}`;
 }
@@ -179,7 +179,7 @@ export class CanvasStage {
   readonly #panes = new TabTable<string, StagePane>();
   readonly #observer: ResizeObserver;
   readonly #insets = new PaneInsetsMemory();
-  /** 最近量到的字格（各窗格同一份字号设置）。 */
+  /** Most recently measured cell metrics (all panes share the same font size setting). */
   #typicalCell: { width: number; height: number } | undefined;
   #size = { width: 0, height: 0 };
   #seq = 0;
@@ -191,7 +191,7 @@ export class CanvasStage {
     },
     rank: (pane) => this.#rank(pane),
   });
-  /** 最近一次重排（逐帧采样读它）。 */
+  /** Most recent relayout pass (read by per-frame sampling). */
   last: StageReport | undefined;
 
   constructor(element: HTMLElement, surface: TerminalRendererSurface) {
@@ -207,13 +207,13 @@ export class CanvasStage {
     return this.#surface;
   }
 
-  /** 窗口尺寸变了：帧开头就按舞台新尺寸重排（读一次布局），不等 ResizeObserver。 */
+  /** Window resized: relayout at the start of the frame using the new stage dimensions (one layout read), without waiting for ResizeObserver. */
   readonly #onResize = () => this.relayout(true);
 
   setTab(key: TabKey, tab: StageTab): void {
     const previous = this.#tabs.get(key);
-    // 显隐只在 React 自己的值变了时才采用：`present()` 就地换过场景后，React 按延后的选中态重渲染之前报的仍是
-    // 旧值，不能把画面拉回旧场景（SIGO-290）。
+    // Adopt visibility only when React's own value changed: after `present()` switches scenes in place, React still reports the stale value before its deferred selection re-render,
+    // so it must not pull the screen back to the old scene (SIGO-290).
     const reported = tab.presented;
     const presented = previous && previous.reported === reported ? previous.presented : reported;
     const drafts = previous?.drafts ?? new Map<string, SplitDraft>();
@@ -237,9 +237,8 @@ export class CanvasStage {
   }
 
   /**
-   * 就地切场景（SIGO-290）：在点击的处理函数里同步把 `key` 这个标签换到前台——标签树的显隐与画布布局在同一个
-   * 任务里改，随后 React 按选中态重渲染时得到同样的结果（setTab 比较后不再重排）。`undefined` 时全部藏起
-   * （切到没有标签的 Space）。
+   * In-place workbench scene switch (SIGO-290): synchronously brings `key` to the foreground inside the click handler -- tab tree visibility and canvas layout update in the same task,
+   * and when React subsequently re-renders for the updated selection it matches (`setTab` compares equal and skips relayout). Passing `undefined` hides all tabs (switching to an empty Space).
    */
   present(key: TabKey | undefined): void {
     const changed = new Map<TabKey, boolean>();
@@ -253,7 +252,7 @@ export class CanvasStage {
       if (shown) element.removeAttribute("aria-hidden");
       else element.setAttribute("aria-hidden", "true");
     }
-    // 换到前台的窗格先同步接管、排好视口（隐藏时没排过版），画布再按排好的位置重排；换到后台的撤掉注意。
+    // Panes moving to foreground synchronously take control and lay out their viewport first (not laid out while hidden), then the canvas relayouts with the updated positions; panes moving to background drop attention.
     for (const entry of this.#panes.values()) {
       const shown = changed.get(entry.tab);
       if (shown !== undefined) entry.onPresented?.(shown);
@@ -262,8 +261,8 @@ export class CanvasStage {
   }
 
   /**
-   * 点开 `key` 这个标签之前（SIGO-299 兜底）：标签里尺寸仍不一致的终端按布局改尺寸、等程序重画完。全部已一致时返回
-   * undefined（当帧切过去）；等待上限由调用方给。
+   * Before switching to `key` (SIGO-299 fallback): resize any terminals in the tab whose dimensions still mismatch and wait for redraws.
+   * Returns undefined when all match (switches in the same frame); wait timeout is enforced by the caller.
    */
   prepare(key: TabKey, signal: AbortSignal): Promise<void> | undefined {
     const waits: Promise<void>[] = [];
@@ -275,7 +274,7 @@ export class CanvasStage {
     return waits.length ? Promise.all(waits).then(() => undefined) : undefined;
   }
 
-  /** 预定的先后：当前标签、当前 Space 的其他标签、其余。 */
+  /** Pre-sizing priority: current tab, other tabs in the current Space, everything else. */
   #rank(pane: StagePane): number {
     const { tab } = pane;
     let presented: TabKey | undefined;
@@ -289,13 +288,13 @@ export class CanvasStage {
     if (this.#tabs.delete(key)) this.relayout();
   }
 
-  /** 舞台所在的工作台层藏起来（单终端页、别的 core 在前）或露出：藏起时不预定后台终端尺寸。露出时重排一次。 */
+  /** Stage's workbench layer hidden (standalone terminal page, another core active) or shown: skip pre-sizing background terminals while hidden; relayout once when shown. */
   setActive(active: boolean): void {
     this.#presize.setActive(active);
     if (active) this.relayout();
   }
 
-  /** 拖动分隔线的草稿：同步重排（卡片、画布与行列在同一个 pointermove 里改）。 */
+  /** Divider drag draft: synchronously relayout (cards, canvas, and grids update in the same pointermove). */
   setDraft(tab: TabKey, splitId: string, weights: readonly number[]): void {
     const state = this.#tabs.get(tab);
     const node = state && findNode(state.root, splitId);
@@ -304,7 +303,7 @@ export class CanvasStage {
     this.relayout();
   }
 
-  /** 起拖时分隔线两侧的尺寸与下限（引擎几何，不读 DOM）。 */
+  /** Sizes and lower bounds on both sides of the divider at drag start (engine geometry, no DOM read). */
   dragStart(
     tab: TabKey,
     splitId: string,
@@ -354,7 +353,7 @@ export class CanvasStage {
     if (divider) place(element, divider.rect);
   }
 
-  /** 窗格连接挂上画面：按视口所在的卡片找到它在布局里的位置。返回解除登记的函数。 */
+  /** Bind a pane connection to the surface: locate its layout position from the card containing the viewport. Returns an unregister function. */
   registerPane(binding: StagePaneBinding): (() => void) | undefined {
     const leaf = binding.viewport.closest<HTMLElement>("[data-layout-pane]");
     const tree = binding.viewport.closest<HTMLElement>("[data-scene-tab]");
@@ -378,7 +377,7 @@ export class CanvasStage {
     };
     this.#panes.set(tab, pane, entry);
     observer.observe(binding.viewport);
-    // 占位画布随行列变尺寸；宿主的 style（行内偏移）变了也要重量原点。
+    // Placeholder canvas resizes with rows/cols; host style (inline offset) changes also require re-measuring the origin.
     const marker = binding.viewport.querySelector("canvas[data-surface-pane]");
     if (marker) observer.observe(marker);
     shifts.observe(binding.viewport, {
@@ -397,7 +396,7 @@ export class CanvasStage {
     };
   }
 
-  /** 量视口在卡片里的位置（只在视口真的排着版时）；变了返回 true。 */
+  /** Measure viewport position inside its card (only while actually laid out); returns true if changed. */
   #measure(entry: StagePane): boolean {
     const viewport = entry.viewport;
     const leaf = viewport.closest<HTMLElement>("[data-layout-pane]");
@@ -422,7 +421,7 @@ export class CanvasStage {
     return true;
   }
 
-  /** 按当前舞台尺寸重排全部标签；`measure` 时先读一次舞台尺寸（窗口 resize 事件里）。 */
+  /** Relayout all tabs at the current stage size; reads stage dimensions first when `measure` is true (e.g. window resize). */
   relayout(measure = true): void {
     if (this.#disposed) return;
     if (measure) {
@@ -432,7 +431,7 @@ export class CanvasStage {
     const dpr = window.devicePixelRatio || 1;
     const stackRows = window.matchMedia?.(NARROW).matches ?? false;
     const area = { ...this.#size, dpr, stackRows };
-    // 视口在卡片里的位置与格子原点按上一次排版量（只看相对卡片的偏移，与这次写的卡片位置无关）。
+    // Measure viewport position inside its card and cell origin using the previous layout pass (only relative offsets matter, independent of the card positions written below).
     if (measure) for (const entry of this.#panes.values()) this.#measure(entry);
     const placements: SurfacePane[] = [];
     for (const [key, tab] of this.#tabs) {
@@ -451,8 +450,8 @@ export class CanvasStage {
       if (!geometry) continue;
       for (const [pane, rect] of geometry.panes) {
         const entry = this.#panes.get(key, pane);
-        // 没排过版的窗格（从没显示过的后台标签）借同外观的窗格量到的留边（SIGO-296：底部状态条差一行条高），
-        // 行列先按它算，后台终端按它预定尺寸（SIGO-299）。
+        // Panes not yet laid out (never-shown background tabs) borrow measured insets from panes with matching chrome (SIGO-296: bottom status bar differs by one bar height),
+        // computing grids first so background terminals can pre-size (SIGO-299).
         if (!entry) continue;
         const insets = this.#insets.insetsFor(
           entry.insets,
@@ -476,8 +475,8 @@ export class CanvasStage {
           entry.lastCell = measured;
           this.#typicalCell = measured;
         }
-        // 从没显示过的窗格（视图隐藏时量不到格子）借别的窗格的格子：字号同一份设置，行列先按它算，
-        // 首次显示时接管目标当场就有（SIGO-290）。
+        // Never-shown panes (cells unmeasurable while view is hidden) borrow another pane's cell metrics (same font size setting),
+        // computing grids first so the take-control target is ready immediately on first display (SIGO-290).
         const cell = entry.lastCell ?? this.#typicalCell;
         if (!cell) continue;
         const grid = paneGridFor(clip, cell);
@@ -499,7 +498,7 @@ export class CanvasStage {
     if (element) place(element, divider.rect);
   }
 
-  /** 布局给出的某个窗格卡片位置（测试与开发埋点）。 */
+  /** Computed layout position of a pane card (for tests and dev instrumentation). */
   paneRect(tab: TabKey, pane: string): Rect | undefined {
     return this.#tabs.get(tab)?.geometry?.panes.get(pane);
   }

@@ -4,13 +4,13 @@ import type { DeviceSigner, EnvironmentConnection, EnvironmentReply } from "./co
 import { ApprovalPending } from "./join.ts";
 import { openComputer } from "./open-computer.ts";
 
-// 原生模块只在 import 期需要；这里的连接是替身，不会读写设备钥。
+// Native module is only needed at import time; the connection here is a stub and never reads or writes device keys.
 vi.mock("./device-key.ts", () => ({ loadOrCreateDevice: vi.fn(), loadDevice: vi.fn() }));
 vi.mock("./direct.ts", () => ({ directConnection: vi.fn() }));
 
-// 打开一台电脑（IOSStateApproval）：环境替身按 Companion 的 HTTP 契约回复——
-// 等待批准时 token 不是 AccessSession（/api/terminals 401），`/api/approval` 报告状态；
-// 再次 join 会换掉请求和码。
+// Opening a computer (IOSStateApproval): the environment stub replies per Companion's HTTP contract:
+// while waiting for approval the token is not an AccessSession (/api/terminals 401) and `/api/approval` reports status;
+// calling join again replaces the request and verification code.
 
 const device: DeviceSigner = {
   key: { kty: "EC", crv: "P-256", x: "x".repeat(43), y: "y".repeat(43) },

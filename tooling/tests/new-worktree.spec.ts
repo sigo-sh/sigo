@@ -15,10 +15,10 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { layoutRpc } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// G5b（SIGO-113）：新建终端弹窗里「或 新建 worktree」。期望值来自独立来源：测试自己用 git 造仓库，
-// 新建后用 git 和 `hc get` 核对目录、分支和新终端的 cwd；仓库里放 post-checkout 钩子，被执行就写哨兵文件。
-// 打本机页面（本机主人，ADR-0014）；桌面连同一个 Companion API、共用弹窗组件，⌘T / ⌘↵ 的主进程截获由
-// desktop.spec 覆盖。用隔离真实 core（临时 HOME/XDG、显式 socket），结束时停掉。
+// G5b (SIGO-113): "or New worktree" in the New terminal dialog. Expectations come from independent sources: the test creates a git repo,
+// verifies directory, branch, and new terminal cwd via git and `hc get`, and places a post-checkout hook that writes a sentinel file if executed.
+// Targets Local workbench (Local owner, ADR-0014); Desktop shares the Companion API and dialog component, while main-process interception of Cmd+T / Cmd+Enter
+// is covered by desktop.spec. Uses an isolated real core (temp HOME/XDG, explicit socket) stopped at the end.
 
 const hc = process.env.SIGO_TEST_HC;
 
@@ -60,7 +60,7 @@ function isolatedCore(root: string) {
   return { socket, env, core, git };
 }
 
-/** 仓库 `<root>/sigo`（一个提交），装上被执行就写哨兵的 post-checkout 钩子；返回仓库、哨兵和 HEAD。 */
+/** Create repo `<root>/sigo` with one commit and a post-checkout hook writing a sentinel if invoked; return repo, sentinel, and HEAD. */
 function repository(root: string, git: ReturnType<typeof isolatedCore>["git"]) {
   const repo = join(root, "sigo");
   git(root, "init", "-q", "-b", "main", repo);
@@ -74,7 +74,7 @@ function repository(root: string, git: ReturnType<typeof isolatedCore>["git"]) {
   return { repo, sentinel, head: git(repo, "rev-parse", "HEAD").trim() };
 }
 
-/** 一个 Space、一个标签，放着在仓库里开的登录 shell。 */
+/** One Space, one Tab, containing a login shell opened inside the repo. */
 async function seedSpace(socket: string, terminal: string) {
   const reply = await layoutRpc(socket, "doc.set", {
     version: 0,
@@ -102,14 +102,14 @@ async function seedSpace(socket: string, terminal: string) {
   expect(reply.result).toEqual({ version: 1 });
 }
 
-/** 布局里任务名为 name 的新标签放着的终端地址。 */
+/** Terminal address placed in the new tab named `name` in the layout. */
 async function terminalOfTab(socket: string, name: string) {
   const { value } = (await layoutRpc(socket, "doc.get")).result;
   const tab = value.spaces[0].tabs.find((item: { name?: string }) => item.name === name);
   return tab?.root.children[0].content.terminal as string | undefined;
 }
 
-/** 在弹窗里填好「新建 worktree」：先确认链接写着画板文案，再填名字和分支。 */
+/** Fill "New worktree" in the dialog: verify board copy on the link first, then fill name and branch. */
 async function fillNewWorktree(
   dialog: Locator,
   name: string,
@@ -125,7 +125,7 @@ async function fillNewWorktree(
   await dialog.getByRole("radio", { name: /shell/ }).click();
 }
 
-/** 新建后的核对：目录、分支、HEAD、新终端 cwd、钩子没跑。 */
+/** Post-creation checks: directory, branch, HEAD, new terminal cwd, and hook did not run. */
 async function verifyCreated(
   setup: ReturnType<typeof isolatedCore>,
   repo: ReturnType<typeof repository>,
@@ -169,7 +169,7 @@ test("local workbench: creates worktree when opening terminal without adding dis
     await expect(page.getByRole("region", { name: "Terminal screen" })).toHaveCount(1, {
       timeout: 20_000,
     });
-    // Space 行写出仓库分支；磁盘上的工作树没有 Space 就没有行（SIGO-198）。
+    // Space row shows repo branch; disk worktrees without a Space have no sidebar row (SIGO-198).
     await expect(
       sidebar
         .locator('[data-slot="space-row"]')
@@ -192,18 +192,18 @@ test("local workbench: creates worktree when opening terminal without adding dis
     const terminal = await terminalOfTab(setup.socket, "Web worktree 任务");
     if (!terminal) throw new Error("布局里没有新标签。");
     const { target } = await verifyCreated(setup, repo, root, terminal, "web/sigo-23");
-    // 新终端放在现有 Space 的新标签里：侧栏仍然是那一个真实 Space，不为磁盘上的工作树新增行。
+    // New terminal is placed in a new tab of the existing Space: sidebar keeps one real Space and adds no disk worktree row.
     await expect(sidebar.locator('[data-slot="space-row"]')).toHaveCount(1);
     await expect(worktreeRows(sidebar)).toHaveCount(0);
     await page.screenshot({ path: join(evidence, "local-new-worktree-created.png") });
 
-    // 再开一次，用已存在的分支名：环境拒绝，弹窗给出提示，不建目录。
+    // Open again with an existing branch name: environment rejects it, dialog shows an alert, and no directory is created.
     await page
       .getByRole("region", { name: "Tab bar" })
       .getByRole("button", { name: "New terminal" })
       .click();
     await expect(dialog).toBeVisible();
-    // 默认落点跟着焦点窗格，已经是新 worktree：分支从它的 HEAD 建。
+    // Default target follows the focused pane, which is already the new worktree: branch creates from its HEAD.
     await fillNewWorktree(dialog, "dup", "web/sigo-23", "sigo-23 (web/sigo-23)");
     await dialog.getByRole("button", { name: /Create/ }).click();
     await expect(dialog.getByRole("alert")).toContainText(

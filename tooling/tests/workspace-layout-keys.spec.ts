@@ -324,7 +324,7 @@ test("公开布局草稿预览和取消不写共享文档，确认分别写一�
     await page.keyboard.press("Enter");
     await expect.poll(async () => (await read()).version).toBe(start.version + 3);
     expect((await read()).value?.spaces[0]?.tabs.find(({ id }) => id === "split")?.name).toBe("");
-    // 清空名字后标签按主窗格的程序显示（与 herdr-app 一致），焦点仍在原位置。
+    // After clearing the name, the tab displays by the primary pane's program (consistent with herdr-app), while focus stays in place.
     await expect(tabs.getByRole("tab").nth(1)).toBeFocused();
     expect(requests).toBe(3);
     const after = await probes();
@@ -506,7 +506,7 @@ test("调整尺寸遇到 409 后必须重新预览，普通布局改动仍可重
     await page.keyboard.press("Enter");
     await expect.poll(() => held).toBe(true);
 
-    // 另一端在旧草稿真正到达 Companion 前写入不同的分隔比例。
+    // Another side writes a different split ratio before the stale draft reaches Companion.
     const { space, split, left, right } = await writeConcurrentSplit(fixture, initial.version);
     const latest = await read();
     release();
@@ -581,7 +581,7 @@ test("调整尺寸遇到 409 后必须重新预览，普通布局改动仍可重
       resized.value?.spaces[0]?.tabs[0]?.root.children?.map(({ size }) => size?.weight),
     ).toEqual([expect.closeTo(1.5, 2), expect.closeTo(0.5, 2)]);
 
-    // Space 改名沿普通布局提交，失败后仍可由原来的重试入口补交。
+    // Space rename submits via normal layout edit; if it fails, it can still be retried from the original retry entry.
     await page.route(
       editPath,
       (route) => route.fulfill({ status: 503, json: { code: "unavailable" } }),
@@ -645,7 +645,7 @@ test("调整尺寸回执超时后必须重新预览，并发权重保留", async
     await page.keyboard.press("ArrowRight");
     await expect(adjusting.getByRole("status")).toContainText("55% / 45%");
 
-    // 保留 Companion 的真实 200，浏览器继续等回执，直到生产客户端超时。
+    // Hold Companion's real 200 response so the browser keeps waiting for acknowledgement until the production client times out.
     await api.holdReply(editPath);
     const saved = page.waitForResponse(`**${editPath}`);
     await page.keyboard.press("Enter");
@@ -653,7 +653,7 @@ test("调整尺寸回执超时后必须重新预览，并发权重保留", async
     await expect.poll(api.held).toBe(1);
     const firstWrite = await read();
     expect(firstWrite.version).toBe(initial.version + 1);
-    // 请求发出却没等到回执，归为结果未知（SIGO-260）：提示先核对布局，并重读布局，不自动重放。
+    // Request sent without receiving acknowledgement is treated as unknown outcome (SIGO-260): prompt to check the layout first and re-read it without auto-replaying.
     const notice = page.locator("[data-sonner-toast]").filter({
       hasText: "Could not confirm whether the layout was saved. Check the current layout first.",
     });

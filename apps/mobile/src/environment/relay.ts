@@ -15,14 +15,14 @@ import { AccessRefused, joinEnvironment } from "./join.ts";
 import { countRelayTraffic } from "./relay-traffic.ts";
 import { sessionConnection } from "./session-connection.ts";
 
-// 经中继连接账号下的电脑：每个 `/api/*` 请求一条端到端加密隧道，终端数据通道是一条长隧道（与 Web 共用
-// @sigo/relay/client）。
-// 环境公钥（pin）和账号 JWT 来自账号服务；默认模式下 App 信任服务给出的 pin（ADR-0002「后果」）。
+// Connect to a computer under the account via Relay: one E2E encrypted tunnel per `/api/*` request, and one long-lived tunnel for the terminal data channel (shared with Web via
+// @sigo/relay/client).
+// The environment public key (pin) and account JWT come from the account service; by default the app trusts the pin returned by the service (ADR-0002 "Consequences").
 
-/** 账号 JWT 15 分钟过期；提前换新，避免握手时恰好过期。 */
+/** Account JWT expires after 15 minutes; refresh early so it does not expire mid-handshake. */
 const TOKEN_REFRESH_MS = 10 * 60 * 1000;
 
-/** RN 的 WebSocket 第三个参数可带请求头；DOM 类型没有这个重载。 */
+/** React Native's WebSocket accepts request headers in its 3rd argument; DOM types lack this overload. */
 type NativeWebSocket = new (
   url: string,
   protocols: string[],
@@ -30,14 +30,14 @@ type NativeWebSocket = new (
 ) => WebSocket;
 
 function openSocket(url: URL, protocols: string[]) {
-  // RN 运行时的 WebSocket 构造函数比 DOM 类型多一个 options 参数。
+  // React Native's runtime WebSocket constructor accepts an extra options argument beyond the DOM type.
   const Socket = WebSocket as unknown as NativeWebSocket;
-  // 中继只放行 Web 站点和 App 自己的来源；App 显式带上自己的 scheme。
+  // Relay only allows Web origins and the app's own origin; the app explicitly passes its own scheme.
   return new Socket(url.href, protocols, { headers: { Origin: MOBILE_APP_ORIGIN } });
 }
 
 /**
- * `knownPin`：已经核对过的环境公钥（扫码时与二维码里的指纹一致），这条连接只用它，不再向账号服务读取。
+ * `knownPin`: a verified environment public key (matching the QR code fingerprint when scanning); this connection uses only this pin without fetching from the account service.
  */
 export function relayConnection(
   service: URL,
@@ -56,7 +56,7 @@ export function relayConnection(
       if (!found) throw new AccessRefused("not_in_account");
       return found.publicKey;
     });
-    // 失败不缓存，下次重新读取。
+    // Do not cache failures so the next attempt retries.
     pin.catch(() => {
       pin = undefined;
     });
@@ -122,7 +122,7 @@ export function relayConnection(
 
 const connections = new Map<string, EnvironmentConnection>();
 
-/** 同一台电脑复用一条连接，AccessSession 与账号 JWT 缓存随之共享。 */
+/** Reuse one connection per computer so AccessSession and account JWT caches are shared. */
 export function relayConnectionFor(service: URL, environmentId: string): EnvironmentConnection {
   const key = `${service.origin}|${environmentId}`;
   let connection = connections.get(key);
@@ -134,7 +134,7 @@ export function relayConnectionFor(service: URL, environmentId: string): Environ
 }
 
 /**
- * 扫码添加：用与二维码指纹核对过的环境公钥建这台电脑的连接并替换缓存，之后本次运行里打开它都用这把公钥。
+ * Add via QR scan: create a connection for this computer using the environment public key verified against the QR fingerprint and replace the cache, so subsequent opens in this run use this key.
  */
 export function pinnedRelayConnection(
   service: URL,
@@ -146,7 +146,7 @@ export function pinnedRelayConnection(
   return connection;
 }
 
-/** 退出账号后丢掉缓存的连接（AccessSession、账号 JWT）与共享环境投影流。设备钥保留，下次登录仍是同一台受信设备。 */
+/** Drop cached connections (AccessSession, account JWT) and shared environment projection streams on sign-out. Device keys are kept so the next sign-in remains the same Trusted device. */
 export function forgetRelayConnections(): void {
   resetEnvironmentProjectionStores();
   connections.clear();

@@ -1,7 +1,7 @@
-// 一条消息：自己的靠右、对方的靠左；引用摘录、有序内容块（卡片 → `CardSlot`、
-// 附件 → 壳注入、文字 → `RichText`）、右滑回复 / 长按动作、表情条、状态行
-// （已编辑 / 发送失败重试 / 未送达 + 壳追加的 meta）。只认 `ChatMessageView`，
-// 不 import 任何 context；来源相关文案由壳经 `labels` 给。
+// Single message row: mine right-aligned, theirs left-aligned; reply quote, ordered content blocks (card -> `CardSlot`,
+// attachments -> shell-injected, text -> `RichText`), swipe-right reply / long-press actions, reaction bar, and status line
+// (edited / failed retry / not delivered + shell-appended meta). Depends only on `ChatMessageView`,
+// imports no contexts; source-specific copy is passed by the shell via `labels`.
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -16,8 +16,8 @@ import { ReplyQuote } from "./ReplyPreview.tsx";
 import { RichText } from "./RichText.tsx";
 
 /**
- * 内容块 key：消息内容只追加、不重排，用块内容签名；
- * 同签名的重复块补出现序号，避免拿数组下标当 key。
+ * Content block key: message content only appends and never reorders, so we key by block signature;
+ * duplicate signatures append an occurrence index to avoid using array indices as keys.
  */
 function contentBlockKeys(content: ChatMessageView["content"]): readonly string[] {
   const counts = new Map<string, number>();
@@ -43,37 +43,37 @@ function contentBlockKeys(content: ChatMessageView["content"]): readonly string[
 }
 
 export interface MessageRowLabels {
-  /** 墓碑文案；缺省「消息已撤回」。 */
+  /** Tombstone copy; defaults to "Message removed". */
   readonly removed?: string;
-  /** 别人待审消息的占位；缺省「此消息正在审核中。」。 */
+  /** Placeholder for another user's message under review; defaults to "This message is under review.". */
   readonly hidden?: string;
-  /** 未送达（`rejected`）的说明；缺省「未送达，此消息无法发送。」；`null` = 壳自己画。 */
+  /** Undelivered (`rejected`) notice; defaults to "Not delivered. This message could not be sent."; `null` = shell renders its own. */
   readonly rejected?: string | null;
-  /** 引用目标不可见；缺省「消息不可用」。 */
+  /** Unavailable reply target copy; defaults to "Message unavailable". */
   readonly replyUnavailable?: string;
 }
 
 export interface MessageRowProps {
   readonly message: ChatMessageView;
   readonly mine: boolean;
-  /** 来源算好的可做操作（`actionsOf`）。 */
+  /** Allowed actions computed by the source (`actionsOf`). */
   readonly actions: readonly ChatAction[];
   readonly onAction: (action: ChatAction) => void;
   readonly onReact: (emoji: string) => void;
-  /** 长按打开动作菜单；缺省 = 没有菜单入口。 */
+  /** Long-press to open action menu; omitted = no menu trigger. */
   readonly onOpenActions?: (message: ChatMessageView) => void;
-  /** 点开正文里的 entity；缺省 = 只读。 */
+  /** Open an entity in message body; omitted = read-only. */
   readonly onOpenEntity?: (entity: Entity) => void;
-  /** 这个 entity 当前能不能点；缺省 = 能。 */
+  /** Whether this entity can currently be tapped; omitted = tappable. */
   readonly isEntityOpenable?: (entity: Entity) => boolean;
-  /** 附件块怎么画（壳注入：取图要走来源的媒体端口）。 */
+  /** How to render an attachments block (shell-injected because fetching images uses the source's media port). */
   readonly renderAttachments?: (items: readonly ChatAttachment[]) => ReactNode;
-  /** 正在原位编辑：替换整条消息的内容（壳给编辑器）。 */
+  /** Active inline edit: replaces the message content (shell supplies the editor). */
   readonly editor?: ReactNode;
   readonly labels?: MessageRowLabels;
-  /** 状态行末尾壳追加的项（已读 / 已发送请求）。 */
+  /** Items appended by the shell at the end of the status line (read receipt / sent request). */
   readonly meta?: ReactNode;
-  /** 消息最下方壳追加的块（操作失败提示、审核中说明、发送拒收行…）。 */
+  /** Block appended by the shell below the message (action failure notice, review note, send rejection row, etc.). */
   readonly footer?: ReactNode;
 }
 
@@ -122,7 +122,7 @@ export function MessageRow({
   const menu = hasMenuActions(actions) && onOpenActions !== undefined;
   const lastTextIndex = message.content.findLastIndex((block) => block.type === "text");
   const blockKeys = contentBlockKeys(message.content);
-  // 有序内容块原序渲染：文字 / 卡片 / 附件交替时顺序不丢。
+  // Render ordered content blocks in original order so interleaved text, cards, and attachments keep their sequence.
   const content = (
     <>
       {message.replyTo !== null && (
@@ -184,7 +184,7 @@ export function MessageRow({
         );
         if (!menu) return bubble;
         return (
-          // 长按只挂在文字气泡上：卡片有自己的点按，不该被消息动作菜单吃掉。
+          // Attach long-press only to text bubbles: cards have their own tap targets and must not be swallowed by the message action menu.
           <Pressable
             key={blockKeys[index]}
             accessibilityRole="button"

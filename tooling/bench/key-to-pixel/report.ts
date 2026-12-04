@@ -1,4 +1,4 @@
-// 把若干轮测量渲染成 Markdown 报告：终端 × 刷新率分列的延迟分布、环境与复跑命令。
+// Render multiple measurement runs into a Markdown report: latency distribution by terminal x refresh rate, environment, and rerun commands.
 import { compareCalibration, type Calibration } from "./calibration.ts";
 import { detectGlyph, type DetectOptions } from "./detect.ts";
 import type { RunFile } from "./run-file.ts";
@@ -32,7 +32,7 @@ export function analyzeRun(run: RunFile, options: DetectOptions): RunAnalysis {
   return { run, latenciesMs, misses, unstable, summary };
 }
 
-// 票面要求每个终端每种刷新率至少 100 个样本
+// Ticket requires at least 100 samples per terminal and refresh rate.
 const MIN_SAMPLES = 100;
 
 const ms = (value: number): string => value.toFixed(1);

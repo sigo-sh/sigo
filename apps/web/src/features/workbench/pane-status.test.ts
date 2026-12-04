@@ -17,7 +17,7 @@ import {
   waitingEntries,
 } from "./pane-status.ts";
 
-// G3 窗格标题栏和等你回复条：「还有 N 个在等你」与侧栏角标同一口径，时长按分钟，胶囊里的操作方名字。
+// G3 pane title bar and attention bar: "N more need you" matches sidebar badge counts, durations in minutes, and holder labels.
 
 const STATE = { attention: "blocked", active: "working", done: "done", idle: "idle" } as const;
 
@@ -72,7 +72,7 @@ test("还有 N 个在等你：侧栏角标的数减去自己，计入需要处�
     entry("t6", "active"),
     entry("t7", "attention", { coreId: "other" }),
   ];
-  // t5 的请求使父行进入需要处理，计的是 t5 这项请求。
+  // Request on t5 puts the parent row into Needs you; the t5 request itself is counted.
   expect(waitingEntries(entries).map(({ reference }) => reference.address)).toEqual([
     "t1",
     "t2",
@@ -80,7 +80,7 @@ test("还有 N 个在等你：侧栏角标的数减去自己，计入需要处�
     "t7",
   ]);
   expect(paneAttention(entries, at("t1"))).toEqual({ since: 5, others: 3 });
-  // 自己是静音的：仍显示回复条，角标里本来就没有它。
+  // Self is muted: still shows the attention bar, though excluded from the badge count.
   expect(paneAttention(entries, at("t3"))).toEqual({ since: 0, others: 4 });
   expect(paneAttention([entry("t1", "attention")], at("t1"))).toEqual({ since: 0, others: 0 });
 });
@@ -150,7 +150,7 @@ test("other-input notice uses single-space separation and echoes only short visi
 });
 
 test("agent 名：claude-code 显示成 claude，其余原样，没上报为空", () => {
-  // `claude-code` 是真实 Claude Code 经 core 上报的 status.app（hc get 核实）。
+  // `claude-code` is the status.app reported by real Claude Code via core (verified with hc get).
   expect(agentLabel("claude-code")).toBe("claude");
   expect(agentLabel("codex")).toBe("codex");
   expect(agentLabel("opencode")).toBe("opencode");

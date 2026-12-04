@@ -1,16 +1,16 @@
-// 外观 → 屏幕镜像与渲染器要的颜色和度量：主题色转成 wasm 颜色，主题缺的颜色补默认值。
+// Appearance -> colors and metrics for screen mirror and renderer: convert theme colors to wasm colors and fill defaults for missing colors.
 import { ANSI_SLOTS, wasmColor } from "./appearance.ts";
 import type { TerminalAppearance, TerminalTheme } from "./appearance.ts";
 import type { ExternalRendererLook, TerminalModelColors } from "./model.ts";
 import type { CellMetrics } from "./pointer/paint.ts";
 
-/** 主题没给时的默认底色、光标色与选区色（沿用 ghostty-web 渲染器的默认值，界面观感不变）。 */
+/** Default background, cursor, and selection colors when omitted by theme (matches ghostty-web renderer defaults so look stays unchanged). */
 const DEFAULT_BACKGROUND = "#1e1e1e";
 const DEFAULT_CURSOR = "#ffffff";
 const DEFAULT_SELECTION_BACKGROUND = "#d4d4d4";
 const DEFAULT_SELECTION_FOREGROUND = "#1e1e1e";
 
-/** 交给屏幕镜像的主题色：默认前景 + 16 色调色板（0 表示主题没给）。 */
+/** Theme colors for the screen mirror: default foreground + 16-color palette (0 when omitted by theme). */
 export function modelColors(theme: TerminalTheme): TerminalModelColors {
   return {
     foreground: wasmColor(theme.foreground),
@@ -23,13 +23,13 @@ export interface RendererLookInput {
   readonly rows: number;
   readonly cell: CellMetrics;
   readonly appearance: TerminalAppearance;
-  /** 覆盖默认底色（窗格卡片表面）；undefined 时跟主题。 */
+  /** Override default background color (pane card surface); follows theme when undefined. */
   readonly surface: string | undefined;
   readonly focused: boolean;
   readonly dpr: number;
 }
 
-/** 推给渲染器的外观：网格行列、格子度量、字体、主题色（缺的补默认值）与光标状态。 */
+/** Appearance pushed to the renderer: grid dimensions, cell metrics, font, theme colors (with defaults for missing entries), and cursor state. */
 export function rendererLook({
   cols,
   rows,

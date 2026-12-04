@@ -1,4 +1,4 @@
-// 消息下的表情聚合条：点一个 = 加 / 取消同款；不能回应时只展示。
+// Emoji reaction bar under a message: tapping adds or toggles the user's reaction; display-only when readOnly.
 import { Pressable, Text, View } from "react-native";
 
 import type { ChatReaction } from "./chatTypes.ts";

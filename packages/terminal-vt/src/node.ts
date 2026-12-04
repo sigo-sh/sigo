@@ -1,11 +1,11 @@
-// Node 侧：读包内的 wasm、把 worker_threads 接成解析 worker 端口。只在 Node（测试、工具）里用。
+// Node side: locate the bundled wasm and adapt worker_threads into a parser worker port. Node-only (tests and tooling).
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 
 import type { WorkerPort } from "./engine.ts";
 
-/** 包内 wasm 的路径：构建产物在 dist/ 旁，源码运行（测试）时去 dist/ 找；都没有时为 undefined。 */
+/** Path to the bundled wasm: next to dist/ in builds, or in ../dist/ when running from source (tests); undefined if missing. */
 export function vtWasmPath(): string | undefined {
   for (const candidate of [
     new URL("./ghostty-vt.wasm", import.meta.url),
@@ -17,7 +17,7 @@ export function vtWasmPath(): string | undefined {
   return undefined;
 }
 
-/** 编译包内（或给定路径）的 wasm。 */
+/** Compile the bundled wasm (or the wasm at a given path). */
 export async function loadVtModule(
   path: string | undefined = vtWasmPath(),
 ): Promise<WebAssembly.Module> {
@@ -28,7 +28,7 @@ export async function loadVtModule(
   return WebAssembly.compile(readFileSync(path));
 }
 
-/** 用 worker_threads 起一个解析 worker（默认是包内的 node-worker 入口）。 */
+/** Spawn a parser worker using worker_threads (defaults to the package node-worker entrypoint). */
 export function nodeWorkerPort(
   script: URL = new URL(
     import.meta.url.endsWith(".ts") ? "./node-worker.ts" : "./node-worker.js",

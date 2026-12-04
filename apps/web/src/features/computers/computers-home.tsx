@@ -6,7 +6,7 @@ import { MissingService } from "../account/account-states.tsx";
 import { selectedService } from "../account/service-choice.ts";
 import { MyComputersPage } from "./my-computers-page.tsx";
 
-// `/` 路由的页面：浏览器的「我的电脑」（桌面在守卫里已转到本机工作台）。
+// Page for the `/` route: browser "My computers" (Desktop redirects to the Local workbench in the route guard).
 
 const route = getRouteApi("/");
 
@@ -18,7 +18,7 @@ export function ComputersHome() {
 
 function SignedInHome({ service }: { service: URL }) {
   const session = useSuspenseQuery(accountSessionQuery(service)).data;
-  // 退出登录后跳去登录页之前的一瞬，会话已经清空。
+  // Brief moment right after sign-out where the session is cleared before navigating to the login page.
   if (!session) return null;
   return <MyComputersPage service={service} name={session.user.name} />;
 }

@@ -14,7 +14,7 @@ export interface WindowWorkspaceTarget {
   tabId?: string;
   paneId?: string;
 }
-/** 还没有 Space 的工作台：交接不挂窗格，只把地址和空状态提交出去。 */
+/** Workbench with no Spaces yet: hand off without mounting panes, committing only the URL and empty state. */
 export interface WindowEmptyTarget {
   kind: "empty";
   environmentId: string;
@@ -62,7 +62,7 @@ export function sameTarget(a: WindowSceneTarget, b: WindowSceneTarget) {
 
 export interface WindowSceneIntent {
   focus?: "output";
-  /** 用户点的入口，解析前就已知；入口据此立即切换视觉高亮（见 `pending-choice.ts`）。 */
+  /** Entry clicked by the user, known before resolution; entries switch visual highlight immediately from this (see `pending-choice.ts`). */
   choice?: WindowSceneTarget;
   resolve(signal: AbortSignal, retry: boolean): Promise<WindowSceneTarget> | WindowSceneTarget;
   revalidate?(target: WindowSceneTarget, signal: AbortSignal): WindowSceneTarget;
@@ -74,37 +74,37 @@ export interface WindowSceneRequest {
   intent: WindowSceneIntent;
   signal: AbortSignal;
   target?: WindowSceneTarget;
-  /** 已交给目标工作区等远程第一屏（全系统唯一的等待）：工作区到时自己再开一次，这里不再重试。 */
+  /** Handed off to the target workspace to wait for the remote first screen (the only wait in the system); the workspace reopens itself on arrival, so no retry here. */
   waiting?: boolean;
 }
 
 interface WindowSceneState {
   request?: WindowSceneRequest;
-  /** `holding`：本机重画等待（≤150 ms），入口、画面、地址都不动（重画完同帧切），也不挡输入。 */
+  /** `holding`: local redraw wait (<= 150 ms); entries, view, and URL stay put (switching in one frame after redraw) without blocking input. */
   phase: "idle" | "holding" | "opening" | "failed";
   error?: string;
 }
 
-/** 单终端页焦点：等它在主区挂出来，最多等这么多帧。 */
+/** Standalone terminal page focus: maximum animation frames to wait for it to mount in the main area. */
 const TERMINAL_FOCUS_FRAMES = 120;
 
 /**
- * 窗口持有打开意图（ADR-0028）。所有终端常挂、画面在本地，打开只有三种走法：
- * - 工作区目标：交给目标所在的工作区就地呈现（选中态 store + 画布），地址跟在这一帧上屏之后；
- * - 工作区还没挂上（别的电脑、刚出现的 core）或布局没读到：留在「正在打开」，工作区挂上、读到后 `offer` 再试；
- * - 单终端页与空工作台：直接改地址，由路由画出来。
- * 远程终端第一屏没到时，工作区返回 `"waiting"`：主区保留旧画面，到了再开一次——这是全系统唯一的等待。
+ * Window-level open-scene handoff (ADR-0028). All terminals stay mounted locally, so opening takes one of three paths:
+ * - Workspace target: present in place via the target workspace (selection store + canvas), then update the URL after paint;
+ * - Workspace not mounted yet (another computer or new core) or layout unloaded: stay in "opening" and retry via `offer` once ready;
+ * - Standalone terminal page or empty workbench: navigate directly and let the router render.
+ * When a remote terminal's first screen has not arrived, the workspace returns `"waiting"`: keep the previous main view and reopen when ready (the only wait in the system).
  */
 export class WindowSceneHandoff {
   #controller: AbortController | undefined;
   #accepted: ((opened: boolean) => void) | undefined;
   #listeners = new Set<() => void>();
   #state: WindowSceneState = { phase: "idle" };
-  /** 最近一次打开完成的目标（就地呈现不发通知，只记下来给「重选当前目标」与前进后退比较）。 */
+  /** Most recently completed target (in-place presentation skips notifications and records this for reselection and history comparison). */
   #displayed: WindowSceneTarget | undefined;
-  /** 选中态与就地呈现入口（SIGO-290）。 */
+  /** Selection state and in-place presentation registry (SIGO-290). */
   readonly selection = new WorkbenchSelection();
-  /** 意图的代次：就地呈现后延到下一帧的地址更新只在仍是最后一次意图时执行。 */
+  /** Intent generation: deferred URL update after in-place presentation runs only if this is still the latest intent. */
   #presentation = 0;
 
   snapshot = () => this.#state;
@@ -139,7 +139,7 @@ export class WindowSceneHandoff {
 
   open(intent: WindowSceneIntent): Promise<boolean> {
     const retry = this.#state.phase === "failed" && this.#state.request?.intent === intent;
-    // 新的意图让之前就地呈现还没跟上的地址更新作废。
+    // A newer intent invalidates any pending URL update from an earlier in-place presentation.
     this.#presentation += 1;
     this.#accepted?.(false);
     this.#controller?.abort();
@@ -152,7 +152,7 @@ export class WindowSceneHandoff {
     try {
       resolved = intent.resolve(request.signal, retry);
     } catch {
-      // 解析同步抛出：与异步解析失败同一句提示（下面 then 的拒绝分支）。
+      // Synchronous resolution threw: use the same error message as the async rejection branch below.
       this.#set({ phase: "opening", request });
       this.fail(request, "Could not read target layout. Please try again.");
       return accepted;
@@ -168,14 +168,14 @@ export class WindowSceneHandoff {
         () => this.fail(request, "Could not read target layout. Please try again."),
       );
     } else {
-      // 能同步解析的目标先试就地呈现：做得到时点击这一帧不发任何交接通知。
+      // Try presenting synchronously resolvable targets in place first to avoid handoff notifications on the click frame.
       this.#advance({ ...request, target: resolved });
       this.#watch(this.#state.request);
     }
     return accepted;
   }
 
-  /** 目标还在准备时逐帧核对：布局变了（终端移走、删除）就按新位置重来。 */
+  /** Revalidate frame-by-frame while preparing: if layout changed (terminal moved or deleted), retry with the updated target. */
   #watch(request: WindowSceneRequest | undefined) {
     if (!request?.target || !request.intent.revalidate) return;
     const check = () => {
@@ -200,7 +200,7 @@ export class WindowSceneHandoff {
     requestAnimationFrame(check);
   }
 
-  /** 按目标推进一次：就地呈现、等工作区挂上，或直接改地址。 */
+  /** Advance once for the target: present in place, wait for workspace mount, or navigate directly. */
   #advance(request: WindowSceneRequest & { target: WindowSceneTarget }) {
     const { target } = request;
     if (target.kind !== "workspace") {
@@ -218,8 +218,8 @@ export class WindowSceneHandoff {
       return;
     }
     if (result === "holding") {
-      // 本机重画等待（≤150 ms）：画面、选择、地址都不动，也不挡输入；入口也不先切（侧栏与主区同帧），
-      // 工作区重画完自己再开一次。
+      // Local redraw hold (<= 150 ms): keep view, selection, URL, and entry highlights unchanged without blocking input (sidebar and main area switch in one frame);
+      // the workspace reopens itself once the redraw finishes.
       this.#accepted?.(false);
       this.#accepted = undefined;
       this.#set({ phase: "holding", request });
@@ -235,7 +235,7 @@ export class WindowSceneHandoff {
     this.#presented(result, request.intent);
   }
 
-  /** 工作区已经切好画面与选中态：撤掉准备，地址等这一帧上屏之后跟上。 */
+  /** Workspace has already switched view and selection: clear opening state and update the URL after this frame paints. */
   #presented(shown: WindowWorkspaceTarget, intent: WindowSceneIntent) {
     this.#accepted?.(true);
     this.#accepted = undefined;
@@ -251,14 +251,14 @@ export class WindowSceneHandoff {
     );
   }
 
-  /** 单终端页与空工作台：改地址后由路由画出来，焦点交给新页面的终端。 */
+  /** Standalone terminal page and empty workbench: update the URL for router rendering and focus the new terminal. */
   #commitAddress(request: WindowSceneRequest & { target: WindowSceneTarget }) {
     if (this.#state.request !== request) this.#set({ phase: "opening", request });
     const { target, intent } = request;
     void intent.navigate(target).then(
       () => {
         if (!this.isCurrent(request)) return;
-        // 地址已是这个页面：工作区的就地选择让给地址。
+        // URL now matches this page: yield workspace in-place selection to the URL.
         this.selection.clear();
         this.#displayed = target;
         this.#accepted?.(true);
@@ -271,7 +271,7 @@ export class WindowSceneHandoff {
     );
   }
 
-  /** 工作区挂上、布局读到或恢复时调：还在等这个工作区的打开意图再试一次。 */
+  /** Called when a workspace mounts, loads layout, or recovers: retry any open intent still waiting on this workspace. */
   offer(environmentId: string, coreId: string) {
     const { phase, request } = this.#state;
     const target = request?.target;
@@ -306,7 +306,7 @@ export class WindowSceneHandoff {
   }
 }
 
-/** 单终端页挂出来后把焦点交给它的终端（输入框，`focus: "output"` 时是输出区）。 */
+/** Focus the standalone terminal page once mounted (its input box, or the output region when `focus: "output"`). */
 function focusTerminalPage(focus: WindowSceneIntent["focus"]) {
   focusWhenReady(
     () =>
@@ -318,8 +318,9 @@ function focusTerminalPage(focus: WindowSceneIntent["focus"]) {
 }
 
 /**
- * 新场景上屏后把焦点交给它的焦点窗格。窗格可能还没挂出来（刚建的终端、刚换到前台的电脑），逐帧再找，最多等
- * `TERMINAL_FOCUS_FRAMES` 帧；期间焦点被用户挪到别处（不在 body、不在打开前的元素上）就不再抢。
+ * Focus the target scene's focused pane after paint. If the pane is not mounted yet (newly created terminal or
+ * newly foregrounded computer), retry frame-by-frame up to `TERMINAL_FOCUS_FRAMES` frames; stop if the user
+ * moves focus elsewhere (neither body nor the opener element).
  */
 export function focusWhenReady(find: () => Element | null, focus: WindowSceneIntent["focus"]) {
   const opener = document.activeElement;
@@ -327,12 +328,12 @@ export function focusWhenReady(find: () => Element | null, focus: WindowSceneInt
   const attempt = () => {
     const panel = find();
     const active = document.activeElement;
-    // 焦点被用户挪到别处（不在 body、不在打开前的元素、也不在目标里）：不抢。
+    // User moved focus elsewhere (not on body, opener, or inside target): do not steal it.
     if (active && active !== opener && active !== document.body && !panel?.contains(active)) return;
     const viewport = panel?.querySelector<HTMLElement>(".terminal-viewport");
     if (panel && viewport && viewport.clientWidth > 0) {
       focusScene(panel, focus);
-      // 输入框要等终端连上才可用：先停在输出区，可用后再进输入框。
+      // Input box stays disabled until the terminal connects: land on output first, then move into input once ready.
       const landed = document.activeElement;
       if (landed && panel.contains(landed) && (focus === "output" || landed.matches("textarea")))
         return;
@@ -343,7 +344,7 @@ export function focusWhenReady(find: () => Element | null, focus: WindowSceneInt
   attempt();
 }
 
-/** 把焦点交给场景里的焦点窗格：默认进输入框，`focus: "output"` 时停在输出区。浮层、表单占着焦点时不抢。 */
+/** Move focus to the scene's focused pane (input box by default, or output region when `focus: "output"`). Do not steal focus from overlays or form fields. */
 export function focusScene(panel: Element, focus?: WindowSceneIntent["focus"]) {
   const active = document.activeElement;
   if (
@@ -368,8 +369,8 @@ export function focusScene(panel: Element, focus?: WindowSceneIntent["focus"]) {
 
 export const WindowSceneContext = createContext<WindowSceneHandoff | undefined>(undefined);
 /**
- * 一层主区在窗口里的角色：`active` 是显示着的那层；`source` 是打开别处期间保留的旧画面（不收输入）；
- * `hidden` 是常挂在后台的层（别的电脑、别的 core、单终端页下面的工作区），挂着终端但不显示、不接管。
+ * Role of a main-area layer in the window: `active` is currently visible; `source` is the prior view retained while
+ * opening elsewhere (no input); `hidden` stays mounted in the background (another computer, another core, or the workspace under a terminal page) without displaying or taking control.
  */
 export const WindowSceneRole = createContext<"active" | "source" | "hidden">("active");
 export function useWindowScene() {

@@ -1,4 +1,4 @@
-// 外观与尺寸（SIGO-182）：字体、主题与默认底色的部分更新，格子度量，以及整份推给渲染器的外观。
+// Appearance and dimensions (SIGO-182): partial updates for font, theme, and default surface, cell metrics, and full appearance push to renderer.
 import { applyAppearanceUpdate, DEFAULT_APPEARANCE, parseThemeColor } from "./appearance.ts";
 import type { TerminalAppearance, TerminalAppearanceUpdate } from "./appearance.ts";
 import { measureCell } from "./metrics.ts";
@@ -7,7 +7,7 @@ import type { CellMetrics } from "./pointer/paint.ts";
 import { modelColors } from "./view-look.ts";
 import type { ViewRenderer } from "./view-renderer.ts";
 
-/** 一次外观更新的结果：有没有变、字体变了没、主题变了没。 */
+/** Outcome of one appearance update: whether anything changed, whether font changed, and whether theme changed. */
 export interface AppearanceChange {
   readonly changed: boolean;
   readonly fontChanged: boolean;
@@ -18,9 +18,9 @@ export class ViewAppearance {
   readonly #renderer: ViewRenderer;
   readonly #terminal: ExternalTerminalModel;
   #appearance: TerminalAppearance;
-  /** 覆盖默认底色（窗格卡片表面）；undefined 时跟主题。只影响渲染器，不改终端状态。 */
+  /** Override default background color (pane card surface); follows theme when undefined. Affects only renderer, not terminal state. */
   #surface: string | undefined;
-  /** 视图自己量的格子（字体变了重量）。 */
+  /** Cell metrics measured by the view itself (remeasured when font changes). */
   #cell: CellMetrics;
 
   constructor(
@@ -32,7 +32,7 @@ export class ViewAppearance {
     this.#terminal = terminal;
     this.#appearance = applyAppearanceUpdate(DEFAULT_APPEARANCE, update ?? {});
     this.#cell = measureCell(this.#appearance.fontFamily, this.#appearance.fontSize);
-    // 屏幕镜像按颜色来源保存格子：先把主题色交给它，内容不动。
+    // Screen mirror stores cells by color source: pass theme colors first while keeping content untouched.
     terminal.setColors(modelColors(this.#appearance.theme));
   }
 
@@ -44,7 +44,7 @@ export class ViewAppearance {
     return this.#cell;
   }
 
-  /** 部分更新外观；字体变了要同步输入框字号，主题变了要把主题色交给屏幕镜像。 */
+  /** Partially update appearance; font changes sync input box size, and theme changes update screen mirror theme colors. */
   update(input: TerminalAppearanceUpdate): AppearanceChange {
     const previous = this.#appearance;
     const next = applyAppearanceUpdate(previous, input);
@@ -61,12 +61,12 @@ export class ViewAppearance {
     }
     this.#appearance = next;
     if (fontChanged) this.#cell = measureCell(next.fontFamily, next.fontSize);
-    // 屏幕镜像按颜色来源保存格子：换主题只换解析用的主题色，内容不动。
+    // Screen mirror stores cells by color source: changing theme only updates resolved theme colors, keeping content untouched.
     if (themeChanged) this.#terminal.setColors(modelColors(next.theme));
     return { changed: true, fontChanged, themeChanged };
   }
 
-  /** 只换渲染器的默认底色；颜色没变返回 false。 */
+  /** Change only the renderer default background color; returns false if unchanged. */
   setSurface(color: string): boolean {
     const next = parseThemeColor(color);
     if (next === this.#surface) return false;
@@ -74,7 +74,7 @@ export class ViewAppearance {
     return true;
   }
 
-  /** 把外观推给渲染器，并按格子度量铺好容器的 CSS 尺寸。 */
+  /** Push appearance to renderer and size container CSS dimensions to cell metrics. */
   configure(cols: number, rows: number, focused: boolean): void {
     this.#renderer.configure({
       cols,

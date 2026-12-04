@@ -7,7 +7,7 @@ vi.mock("./push-credential.ts", () => ({ registerLiveActivityWithGateway: vi.fn(
 
 const { endedOnGateway } = await import("./live-activity.ts");
 
-// 回到前台时据登记回应决定是否在本地结束实时活动：只有网关明确说已不在时才结束。
+// On foregrounding, decide from the registration response whether to end local Live Activities: end only when the gateway explicitly says none are active.
 test("网关回 active: false 时结束本地实时活动", async () => {
   expect(await endedOnGateway(Response.json({ registered: true, active: false }))).toBe(true);
 });

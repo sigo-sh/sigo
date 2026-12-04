@@ -1,12 +1,11 @@
-// 手机终端按键栏的键位与字节编码（IOSTerminal 画板、决策 0015）。
+// Key definitions and byte encodings for the mobile terminal key bar (IOSTerminal board, decision 0015).
 //
-// 画板第 1 页只画了 esc / ctrl / alt / tab / ⇧tab；本批按「3 页 · 18 键」补出控制键与符号页。
-// 每页 5 个键面 + 方向控制，共 18 个位置。按键只送现有终端能接收的字节：控制字符、CSI 方向键
-// 和普通 UTF-8 可见字符；不新增协议，也不在本地模拟 TUI 状态。
+// The board only shows page 1 (esc / ctrl / alt / tab / shift-tab); this implementation adds control and symbol pages for a 3-page, 18-key layout.
+// Each page has 6 keycaps plus the arrow control, totaling 18 slots. Keys only send bytes accepted by the terminal: control characters, CSI arrows,
+// and plain printable UTF-8 characters; no new protocol is added and no TUI state is simulated locally.
 //
-// 修饰键是一次性锁：点一下 Ctrl / Alt 变亮，按下一个键时生效并自动松开；再点一下取消。
-// 终端开了 DECCKM 或 kitty 键盘协议时，方向键 / 带修饰的功能键会切换编码；模式来自
-// TerminalModeTracker 对 PTY 输出的镜像。
+// Modifiers act as one-shot locks: tapping Ctrl / Alt highlights the key, applies it to the next key press, then releases; tapping again cancels.
+// When DECCKM or the kitty keyboard protocol is active, arrow keys / modified functional keys switch encodings based on modes mirrored from PTY output by TerminalModeTracker.
 
 import { DEFAULT_TERMINAL_MODES, type TerminalModes } from "./terminalModes.ts";
 
@@ -15,17 +14,17 @@ export type TerminalArrowDirection = "up" | "down" | "left" | "right";
 
 export interface TerminalKeyDefinition {
   readonly id: string;
-  /** 键面字形。 */
+  /** Keycap glyph. */
   readonly glyph: string;
-  /** 读屏名；字形读不清时写动作。 */
+  /** Accessibility label; describes the action when the glyph is ambiguous. */
   readonly label: string;
-  /** 基础字节；修饰键自身为空。 */
+  /** Base bytes; empty for modifier keys. */
   readonly bytes: readonly number[];
-  /** 修饰键：只切换锁定态，不直接发送字节。 */
+  /** Modifier key: toggles lock state only without sending bytes directly. */
   readonly modifier?: TerminalModifier;
-  /** 按住可重复发送（退格）。 */
+  /** Repeats while held (backspace). */
   readonly repeat?: boolean;
-  /** 基础字节已经带 Ctrl（⌃C 这类组合键），Ctrl 锁不再重复处理。 */
+  /** Base bytes already include Ctrl (e.g. Ctrl+C combos); Ctrl lock does not double-apply. */
   readonly control?: boolean;
 }
 
@@ -38,7 +37,7 @@ const ESC = 0x1b;
 const LEFT_BRACKET = 0x5b;
 const SEMICOLON = 0x3b;
 
-/** 第 1 页按画板；第 2 页常用控制组合；第 3 页 shell / TUI 常用符号。 */
+/** Page 1 follows the board; page 2 has common control combos; page 3 has common shell / TUI symbols. */
 export const TERMINAL_KEY_PAGES: readonly TerminalKeyPage[] = [
   {
     id: "common",
@@ -80,10 +79,10 @@ export const TERMINAL_KEY_PAGES: readonly TerminalKeyPage[] = [
   },
 ];
 
-/** 方向键是固定控制，不在三页键面里重复画；每页都保留同一个入口。 */
+/** Arrow pad is a fixed control shared across all pages instead of being repeated per page. */
 export const TERMINAL_ARROW_DEFAULTS = ["up", "down", "left", "right"] as const;
 
-/** 右侧独立回车：普通回车送 CR；Alt 锁生效时按惯例加 ESC 前缀。 */
+/** Dedicated Enter key on the right: sends CR normally; prepends ESC by convention when Alt lock is active. */
 export const TERMINAL_ENTER_KEY: TerminalKeyDefinition = {
   id: "enter",
   glyph: "⏎",
@@ -97,12 +96,11 @@ export interface TerminalModifiers {
 }
 
 /**
- * 键面 → 实际送出的字节。
+ * Key definition -> actual bytes sent.
  *
- * - Alt 按终端惯例加 ESC 前缀（`ESC + 键`）。
- * - Ctrl 对退格送 BS（0x08），对已带 Ctrl 的组合键和 Esc / Tab / Enter 不重复处理；符号没有通用控制码，
- *   保持原字节。
- * - 修饰键自身不产生字节。
+ * - Alt prepends ESC (`ESC + key`) by terminal convention.
+ * - Ctrl sends BS (0x08) for Backspace and leaves pre-Ctrl combos and Esc / Tab / Enter unchanged; symbols have no standard control code and keep their raw bytes.
+ * - Modifier keys themselves produce no bytes.
  */
 export function encodeTerminalKey(
   key: TerminalKeyDefinition,
@@ -123,7 +121,7 @@ export function encodeTerminalKey(
   return modifiers.alt ? [ESC, ...bytes] : bytes;
 }
 
-/** kitty 协议里 Tab / Enter / Esc / 退格的键码；其他键（含符号、预组合控制键）不在本表。 */
+/** Keycodes for Tab / Enter / Esc / Backspace in the kitty protocol; other keys (symbols, pre-combined control keys) are excluded. */
 function kittyKeycode(key: TerminalKeyDefinition): number | undefined {
   switch (key.id) {
     case "tab":
@@ -140,7 +138,7 @@ function kittyKeycode(key: TerminalKeyDefinition): number | undefined {
   }
 }
 
-/** kitty 修饰位：1 + shift(1) / alt(2) / ctrl(4)。 */
+/** kitty modifier bitmask: 1 + shift(1) / alt(2) / ctrl(4). */
 function kittyModifier(key: TerminalKeyDefinition, modifiers: TerminalModifiers): number {
   let bits = 0;
   if (key.id === "shift-tab") bits |= 1;
@@ -155,8 +153,8 @@ function csiU(keycode: number, modifier: number): readonly number[] {
 }
 
 /**
- * 方向键 → CSI 序列。普通方向是 `ESC [ A/B/C/D`；带修饰走 xterm 的 `ESC [ 1 ; 5 A`
- * 形式（5 Ctrl、3 Alt、7 Ctrl+Alt）。
+ * Arrow direction -> CSI sequence. Plain arrows use `ESC [ A/B/C/D`; modified arrows use xterm `ESC [ 1 ; 5 A`
+ * form (5 Ctrl, 3 Alt, 7 Ctrl+Alt).
  */
 export function encodeTerminalArrow(
   direction: TerminalArrowDirection,
@@ -166,13 +164,13 @@ export function encodeTerminalArrow(
   const final = { up: 0x41, down: 0x42, right: 0x43, left: 0x44 }[direction];
   const modifier = modifiers.ctrl && modifiers.alt ? 7 : modifiers.ctrl ? 5 : modifiers.alt ? 3 : 0;
   if (modifier === 0) {
-    // DECCKM：应用光标键用 SS3（ESC O A-D），普通模式用 CSI（ESC [ A-D）。
+    // DECCKM: application cursor keys use SS3 (ESC O A-D); normal mode uses CSI (ESC [ A-D).
     return modes.applicationCursorKeys ? [ESC, 0x4f, final] : [ESC, LEFT_BRACKET, final];
   }
   return [ESC, LEFT_BRACKET, 0x31, SEMICOLON, 0x30 + modifier, final];
 }
 
-/** 一次按键之后修饰锁的下一个状态：修饰键自己切换，其他键消费掉已锁的修饰。 */
+/** Next modifier lock state after a key press: modifier keys toggle themselves; other keys consume active locks. */
 export function nextModifiers(
   key: TerminalKeyDefinition,
   modifiers: TerminalModifiers,

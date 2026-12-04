@@ -3,7 +3,7 @@ import type * as React from "react";
 
 import { cn } from "./lib/utils.ts";
 
-// 四色：绿 / 青 / 粉 / 琥珀。蓝只表示「进行中」，不进方块。
+// Four tones: green / cyan / pink / amber. Blue is reserved for "In progress" and is not used on tiles.
 const TONE = {
   1: "bg-tile-1 text-fg-on-tile-1",
   2: "bg-tile-2 text-fg-on-tile-2",
@@ -16,7 +16,7 @@ interface SpaceTileProps extends Omit<React.ComponentProps<"span">, "children"> 
   tone?: SpaceTileTone;
 }
 
-/** Space 首字母方块：18px、`mark` 圆角，纯装饰（名字由旁边的文字给出）。 */
+/** Space initial tile: 18px with `mark` radius, purely decorative (name is shown in adjacent text). */
 function SpaceTile({ name, tone = spaceTileTone(name), className, ...props }: SpaceTileProps) {
   const [initial = ""] = name.trim();
   return (

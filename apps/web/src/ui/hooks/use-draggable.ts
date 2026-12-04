@@ -22,11 +22,11 @@ const INTERACTIVE_SELECTOR = [
 ].join(",");
 
 /**
- * 让浮层内容可拖拽：把手取 `data-slot="dialog-header"` 或 `[data-drag-trigger]`，
- * 限制在父容器（flex wrapper）内，并把位置写成 `transform`。
+ * Makes overlay content draggable using `data-slot="dialog-header"` or `[data-drag-trigger]` as the handle,
+ * constrained within its parent container (flex wrapper) and positioned via `transform`.
  *
- * 绑定放在 callback ref 里：浮层 content 常在 portal 中延迟挂载，`useEffect` 跑的时候
- * 元素还不存在，必须等 ref 回调拿到节点。callback ref 需要稳定引用，否则每帧重挂事件。
+ * Listeners attach inside a callback ref because overlay content often mounts lazily in a portal
+ * and does not exist yet when `useEffect` runs. The callback ref must remain stable to avoid rebinding every frame.
  */
 export function useDraggable(enabled: boolean) {
   const offsetRef = useRef({ x: 0, y: 0 });
@@ -48,7 +48,7 @@ export function useDraggable(enabled: boolean) {
 
       const onPointerDown = (e: PointerEvent) => {
         if (e.button !== 0) return;
-        // 命中交互元素：放行原生事件，不开启拖拽（避免吞掉 checkbox / button / input 的 click）
+        // Interactive element hit: allow native event through without starting drag (avoids swallowing checkbox/button/input clicks).
         const target = e.target as Element | null;
         if (target?.closest(INTERACTIVE_SELECTOR)) {
           return;
@@ -66,8 +66,8 @@ export function useDraggable(enabled: boolean) {
           let newX = startOffsetX + ev.clientX - startX;
           let newY = startOffsetY + ev.clientY - startY;
 
-          // 限制在父容器内。按 content 未位移时的布局位置（offsetLeft/Top 不含 transform）
-          // 算边界，居中与顶部锚定两种排布都成立。
+          // Constrain within parent container using content's untransformed layout position (offsetLeft/Top exclude transform),
+          // which works for both centered and top-anchored layouts.
           const parent = content.parentElement;
           if (parent) {
             const minX = Math.min(0, -content.offsetLeft);

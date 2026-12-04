@@ -3,9 +3,9 @@
   "send_metrics": false,
   "main": "src/index.ts",
   "compatibility_date": "2026-02-01",
-  // better-auth 依赖 node:crypto 与 AsyncLocalStorage。
+  // better-auth depends on node:crypto and AsyncLocalStorage.
   "compatibility_flags": ["nodejs_compat"],
-  // 不提交 database_id：首次部署由 wrangler 按 database_name 自动创建，自建部署同样适用。
+  // Do not commit database_id: wrangler creates it automatically from database_name on first deploy, including self-hosted setups.
   "d1_databases": [
     {
       "binding": "DB",
@@ -13,12 +13,12 @@
       "migrations_dir": "migrations",
     },
   ],
-  // 锁屏实时活动的定时清扫（归零结束、8 小时到期）。
+  // Scheduled cleanup for Lock Screen Live Activities (end when counts hit zero, expire after 8 hours).
   "triggers": { "crons": ["*/5 * * * *"] },
   "durable_objects": {
     "bindings": [{ "name": "ENVIRONMENT_RELAY", "class_name": "EnvironmentRelay" }],
   },
-  // v2：中继从按账号一个 DO 改为按环境一个 DO（SIGO-38）；旧实例只有连接，没有要迁移的数据。
+  // v2: Relay switched from one DO per Account to one DO per Environment (SIGO-38); old instances held only connections with no data to migrate.
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["AccountRelay"] },
     {

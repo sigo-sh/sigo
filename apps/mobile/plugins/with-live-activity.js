@@ -1,8 +1,8 @@
-// Sigo 自写的 config plugin：给 iOS 加锁屏实时活动的 Widget Extension（SigoActivityWidget；
-// 不能叫 SigoLiveActivity，否则扩展的 Swift 模块会遮住同名的原生模块 pod）。
-// 实时活动由服务端网关经 APNs push-to-start 启动，Widget 渲染时用 App Group 文件里的展示密钥
-// 解密最前一条等你处理（Widget 读不到钥匙串，SIGO-73）。主 App 声明支持实时活动；
-// App Group 由 with-notification-service.js 加。重复 prebuild 时不重复添加 target。
+// Custom Sigo config plugin: adds the iOS lock-screen Live Activity Widget Extension (SigoActivityWidget;
+// cannot be named SigoLiveActivity or the extension's Swift module would shadow the native module pod).
+// Live Activities are started by the server gateway via APNs push-to-start, and the widget uses the display key
+// in the App Group file to decrypt the top "Needs you" item during rendering (Widgets cannot read Keychain, SIGO-73).
+// Main app declares Live Activities support; App Group is added by with-notification-service.js. Does not duplicate target on repeated prebuild.
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -12,7 +12,7 @@ const TARGET = "SigoActivityWidget";
 const SOURCE = path.join(__dirname, "live-activity");
 const SWIFT = ["SigoLiveActivityWidget.swift", "SigoActivityAttributes.swift"];
 const FILES = [...SWIFT, "Info.plist", `${TARGET}.entitlements`];
-/** push-to-start 需要 iOS 17.2；扩展单独设部署版本，主 App 不受影响。 */
+/** push-to-start requires iOS 17.2; set deployment target on the extension alone so the main app is unaffected. */
 const DEPLOYMENT_TARGET = "17.2";
 
 function withLiveActivitySupport(config) {
@@ -45,7 +45,7 @@ function withExtensionTarget(config) {
     const target = project.addTarget(TARGET, "app_extension", TARGET, bundleId);
     project.addBuildPhase(SWIFT, "PBXSourcesBuildPhase", "Sources", target.uuid);
     project.addBuildPhase([], "PBXResourcesBuildPhase", "Resources", target.uuid);
-    // WidgetKit / SwiftUI / ActivityKit 由 Swift 的 import 自动链接。
+    // WidgetKit / SwiftUI / ActivityKit are auto-linked via Swift imports.
     project.addBuildPhase([], "PBXFrameworksBuildPhase", "Frameworks", target.uuid);
 
     const configurations = project.pbxXCBuildConfigurationSection();

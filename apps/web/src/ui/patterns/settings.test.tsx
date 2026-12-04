@@ -119,7 +119,7 @@ describe("Settings 模式", () => {
     expect(screen.getByRole("radio", { name: "跟随系统" })).toHaveFocus();
     expect(screen.getByRole("radio", { name: "深色" })).toHaveAttribute("tabindex", "-1");
 
-    // 浏览器里方向键移焦即选中；jsdom 只移焦，选中用空格确认（同 radio-group.test）。
+    // In browsers arrow keys move focus and select; in jsdom they only move focus, so confirm with Space (same as radio-group.test).
     await user.keyboard("{ArrowRight}");
     const dark = screen.getByRole("radio", { name: "深色" });
     expect(dark).toHaveFocus();

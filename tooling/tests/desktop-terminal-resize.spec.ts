@@ -9,7 +9,7 @@ import { launchDesktop } from "./desktop-fixture.ts";
 import { decodePng } from "./png-pixels.ts";
 import { captureWorkbench } from "./space-switch-frames.ts";
 
-// 真实程序收到 SIGWINCH 后先清屏，110 ms 后画出新色标。
+// Real process clears the screen upon SIGWINCH, then draws a new color marker 110 ms later.
 const probe = String.raw`
 import os, signal, sys, time
 from pathlib import Path
@@ -77,8 +77,8 @@ async function dragAndCapture(
   const markers = frames.map(({ png }) => marker(png, point));
   expect(markers, "逐帧采样覆盖重绘前后的合成画面").toContain("旧色标");
   expect(markers, "逐帧采样覆盖重绘前后的合成画面").toContain("新色标");
-  // ADR-0028 删去了重绘等待：程序收到 SIGWINCH 后的清屏与重画按普通增量画上，中间的空白帧是程序自己的输出。
-  // 新画面出现后不再闪回旧画面，最后停在程序重画的新色标上。
+  // ADR-0028 removed redraw waiting: clear-screen and repaint from the process after SIGWINCH render as normal incremental updates, so intermediate blank frames are the process's own output.
+  // Once the new frame appears it never flashes back to the old frame, settling on the newly drawn marker.
   const redrawn = markers.indexOf("新色标");
   expect(markers.slice(redrawn), "程序重画后不闪回旧画面").not.toContain("旧色标");
   expect(markers.at(-1), "合成画面停在程序重画的新色标").toBe("新色标");

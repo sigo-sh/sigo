@@ -1,6 +1,6 @@
 import { isAbsolute } from "node:path";
 
-// `pnpm dev` 的参数。默认连日常 core，看真实终端数据；`--dev-core`、`--isolated` 与 `--core` 三选一。
+// Arguments for `pnpm dev`. Connects to the daily core by default to inspect real terminal data; `--dev-core`, `--isolated`, and `--core` are mutually exclusive.
 
 export type CoreChoice =
   | { kind: "daily" }
@@ -10,9 +10,9 @@ export type CoreChoice =
 
 export interface DevArguments {
   core: CoreChoice;
-  /** 启动后是否在浏览器里打开页面。 */
+  /** Whether to open the page in a browser after startup. */
   open: boolean;
-  /** 同时起桌面窗口（Electron 加载本实例的 Vite，连本实例的 Companion）。 */
+  /** Also launch the desktop window (Electron loads this instance's Vite and connects to its Companion). */
   desktop: boolean;
 }
 
@@ -42,7 +42,7 @@ export function parseDevArguments(argv: readonly string[]): DevArguments {
   };
   for (let index = 0; index < argv.length; index++) {
     const argument = argv[index];
-    // pnpm 把 `pnpm dev -- --isolated` 里的 `--` 原样传进来。
+    // pnpm passes through the `--` from `pnpm dev -- --isolated` verbatim.
     if (argument === "--") continue;
     if (argument === "--dev-core") choose({ kind: "shared" });
     else if (argument === "--isolated") choose({ kind: "isolated" });

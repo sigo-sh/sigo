@@ -1,8 +1,8 @@
 /**
- * motion 用的 token 投影：时长从 design-tokens 的毫秒换算成 motion `transition.duration`
- * 需要的秒，缓动与弹簧直接复用同一份值。
+ * Motion token projection: converts durations from design-tokens milliseconds into seconds for motion's
+ * `transition.duration`, while reusing easing and spring values directly.
  *
- * `tokens.test.ts` 断言这里与 `@sigo/design-tokens` 保持同步；改 token 只需改源。
+ * `tokens.test.ts` asserts this stays in sync with `@sigo/design-tokens`; edit tokens at the source only.
  */
 import type { Duration } from "@sigo/design-tokens";
 import { MOTION_DURATION, MOTION_EASING, MOTION_SPRING } from "@sigo/design-tokens";

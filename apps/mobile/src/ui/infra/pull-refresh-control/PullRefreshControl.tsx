@@ -1,7 +1,7 @@
-// 下拉刷新控件：RN 内置 `RefreshControl` 的主题化外壳。
-// `refreshing` 是受控 prop：必须由真实 query 的 isRefetching 驱动，不准自己 setTimeout 关掉。
-// 其余 props（尤其 style 与 children）原样透传：Android 上 ScrollView 会把 refreshControl
-// clone 成 SwipeRefreshLayout 外壳，丢了 children 内层滚动器就不会挂载。
+// Pull-to-refresh control: themed wrapper around RN's built-in `RefreshControl`.
+// `refreshing` is controlled: drive it from a real query's `isRefetching`, never clear it with `setTimeout`.
+// Forward all remaining props (especially style and children) verbatim: on Android ScrollView clones
+// `refreshControl` into a SwipeRefreshLayout wrapper, and dropping `children` prevents the inner scroller from mounting.
 import { RefreshControl, type RefreshControlProps } from "react-native";
 
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";

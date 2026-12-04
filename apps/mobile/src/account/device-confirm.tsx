@@ -5,8 +5,8 @@ import { Text, View } from "react-native";
 import { Button, Callout, Card, Field, FormScrollView, IconHero } from "../ui/index.ts";
 import { accountApi, AccountSessionExpired } from "./account-api.ts";
 
-// 在手机上确认 `sigo login`：输入电脑终端里显示的短码，核对后批准或拒绝。
-// 没有专门画板（IOSStateNoMachine 的脚注指向这里），沿用 Web 确认页的文案与 iOS 分组样式。
+// Confirm `sigo login` on mobile: enter the device code shown in the computer's Terminal, then approve or deny after verification.
+// No dedicated board (the IOSStateNoMachine footnote points here); reuses Web confirmation copy and iOS grouped styling.
 
 type Step =
   | { kind: "enter"; error?: string }
@@ -15,15 +15,15 @@ type Step =
 
 const SESSION_EXPIRED = "Sign-in expired. Go back to My computers and sign in again.";
 
-/** 请求失败的提示：会话失效要重新登录；其他（网络、超时、服务出错）给出 `fallback`。 */
+/** Prompt for a failed request: expired sessions require signing in again; other errors (network, timeout, service failure) show `fallback`. */
 function failureMessage(error: unknown, fallback: string): string {
   if (error instanceof AccountSessionExpired) return SESSION_EXPIRED;
-  // fetch 的网络失败、超时和服务错误都是 Error；不是 Error 的异常不是这里能处理的。
+  // Fetch network failures, timeouts, and service errors are all Error instances; non-Error throws are outside this handler's scope.
   if (error instanceof Error) return fallback;
   throw error;
 }
 
-/** 读短码（读取即认领到当前账号）：能确认时进入核对页，否则留在输入页并说明原因。 */
+/** Reads the device code (which claims it for the current Account): proceeds to confirmation if valid, otherwise stays on entry with the reason. */
 async function review(service: URL, code: string): Promise<Step> {
   try {
     const result = await accountApi(service).readDeviceReview(code);

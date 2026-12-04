@@ -1,29 +1,29 @@
 import { MAX_TUNNEL_FRAME } from "@sigo/relay-tunnel/limits";
 
-// 经中继的终端数据通道（ADR-0028，SIGO-293）：浏览器在一条端到端加密隧道里请求 `RELAY_RECORDS_PATH`，
-// Companion 把它接到本机监听上的数据通道 WebSocket（受信设备身份 + observe 持钥证明），两头转发同一种二进制记录。
-// - 首个请求体是 observe 持钥证明的 JSON（Companion 原样放进 WebSocket 握手的查询串 `proof`）。
-// - 下行：每条本机 WebSocket 消息按响应数据帧转发（可能把一条记录切成几帧；浏览器用流式读记录）。
-// - 上行：一条数据通道消息拆成若干后续请求帧，每帧首字节标明是否最后一段，Companion 拼回一条消息再交给本机数据通道。
-// 隧道不解析记录内容：记录格式归 `@sigo/terminals/contract`，这里只管搬运。
+// Terminal data channel over the Relay (ADR-0028, SIGO-293): the browser requests `RELAY_RECORDS_PATH` inside an end-to-end encrypted tunnel,
+// and Companion connects it to the local listener's data-channel WebSocket (trusted device identity + observe proof of key possession), forwarding the same binary records on both ends.
+// - Initial request body is JSON for the observe proof of key possession (Companion passes it verbatim in the WebSocket handshake query param `proof`).
+// - Downstream: each local WebSocket message is forwarded as response data frames (a single record may be split across frames; the browser reads records as a stream).
+// - Upstream: a data-channel message is split into continuation request frames, each prefixed with a byte indicating whether it is the last piece; Companion reassembles it before handing it to the local data channel.
+// The tunnel does not parse record contents: record format belongs to `@sigo/terminals/contract`; this module only transports them.
 
-/** 与 `@sigo/terminals/contract` 的 `TERMINAL_RECORDS_PATH` 相同（环境 context 不依赖终端 context，单独声明）。 */
+/** Same as `TERMINAL_RECORDS_PATH` in `@sigo/terminals/contract` (declared separately because the environment context does not depend on terminals). */
 export const RELAY_RECORDS_PATH = "/api/terminal/records";
-/** 与 `@sigo/terminals/contract` 的 `TERMINAL_RECORDS_PROTOCOL` 相同。 */
+/** Same as `TERMINAL_RECORDS_PROTOCOL` in `@sigo/terminals/contract`. */
 export const RELAY_RECORDS_PROTOCOL = "sigo.terminal-records.v1";
-/** 数据通道响应头里的内容类型。 */
+/** Content-Type header for data-channel responses. */
 export const RELAY_RECORDS_CONTENT_TYPE = "application/vnd.sigo.terminal-records";
 
-/** 上行一条消息的上限，与 Companion 数据通道 WebSocket 的单条消息上限一致。 */
+/** Max size of a single upstream message, matching the Companion data-channel WebSocket message limit. */
 export const MAX_RELAY_RECORDS_MESSAGE: number = 1024 * 1024;
 
-/** 上行分段的首字节。 */
+/** First-byte marker for upstream pieces. */
 export const recordsPiece = { more: 0, last: 1 } as const;
 
-/** 每段（不含首字节）的上限：加上首字节与 16 字节 AES-GCM 标签后仍是一帧隧道帧。 */
+/** Max size per piece (excluding the leading flag byte): fits inside a single tunnel frame together with the flag byte and 16-byte AES-GCM tag. */
 export const MAX_RECORDS_PIECE: number = MAX_TUNNEL_FRAME - 16 - 1;
 
-/** 把一条上行消息拆成后续请求帧的明文（首字节 more / last）。空消息不发。 */
+/** Split an upstream message into plaintext continuation request frames (leading more/last byte). Empty messages are not sent. */
 export function splitRecordsMessage(message: Uint8Array): Uint8Array<ArrayBuffer>[] {
   if (message.byteLength === 0) return [];
   if (message.byteLength > MAX_RELAY_RECORDS_MESSAGE)
@@ -39,12 +39,12 @@ export function splitRecordsMessage(message: Uint8Array): Uint8Array<ArrayBuffer
   return pieces;
 }
 
-/** 把后续请求帧拼回上行消息：首字节不对、空段、超过单条上限都抛错（调用方关隧道）。 */
+/** Reassembles continuation request frames into an upstream message: throws on invalid leading byte, empty piece, or exceeding max message size (caller closes the tunnel). */
 export class RecordsMessageAssembler {
   #parts: Uint8Array[] = [];
   #length = 0;
 
-  /** 收一段；是最后一段时返回拼好的整条消息。 */
+  /** Receive one piece; returns the assembled message when the last piece arrives. */
   push(piece: Uint8Array): Uint8Array<ArrayBuffer> | undefined {
     const flag = piece[0];
     if ((flag !== recordsPiece.more && flag !== recordsPiece.last) || piece.byteLength < 2)

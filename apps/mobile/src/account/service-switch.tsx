@@ -7,12 +7,12 @@ import { accountApi } from "./account-api.ts";
 import { isOfficial, officialService } from "./service-choice.ts";
 import type { ServiceProblem } from "./use-account.ts";
 
-// IOSStateEmpty 画板底部的「服务器 · 官方」：点开填自建服务地址，读 `/.well-known/sigo` 校验通过才切换；
-// 不通过时留在原服务并说明原因。
+// "Server · official" at the bottom of the IOSStateEmpty board: opens an input for a self-hosted Service address,
+// validates via `/.well-known/sigo` before switching, and stays on the current Service with an error message on failure.
 
 type ChoiceProblem = ServiceProblem | { ok: false; reason: "invalid_address" };
 
-/** 填错服务地址或服务配错时给用户看的原因。 */
+/** User-facing explanation when the Service address or server configuration has an error. */
 export function serviceProblemText(problem: ChoiceProblem): string {
   switch (problem.reason) {
     case "invalid_address":
@@ -45,7 +45,7 @@ async function chooseService(input: string): Promise<URL | ChoiceProblem> {
   return probe.ok ? service : probe;
 }
 
-/** 填写并校验服务地址；通过后交给 onChoose。 */
+/** Validates the entered Service address and passes it to onChoose on success. */
 export function ServiceForm({
   onChoose,
   onCancel,
@@ -97,7 +97,7 @@ export function ServiceForm({
   );
 }
 
-/** 登录页底部：当前服务器与切换入口。 */
+/** Bottom of the welcome screen: current server indicator and switch entry. */
 export function ServiceSwitch({
   service,
   onChange,

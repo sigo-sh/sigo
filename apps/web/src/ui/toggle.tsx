@@ -47,15 +47,15 @@ type ToggleProps = Omit<
   "children" | "pressed" | "defaultPressed"
 > &
   VariantProps<typeof toggleVariants> & {
-    /** 是否选中（受控） */
+    /** Whether checked (controlled) */
     checked?: boolean;
-    /** 默认是否选中（非受控） */
+    /** Whether checked by default (uncontrolled) */
     defaultChecked?: boolean;
-    /** 选中状态变化回调 */
+    /** Callback when checked state changes */
     onCheckedChange?: (checked: boolean) => void;
-    /** 图标 */
+    /** Icon element */
     iconInstance?: React.ReactNode;
-    /** 文字标签，为空时为纯 icon 模式 */
+    /** Text label; omit for icon-only mode */
     label?: React.ReactNode;
   };
 

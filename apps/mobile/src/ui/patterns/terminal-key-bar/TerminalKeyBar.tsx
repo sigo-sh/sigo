@@ -1,8 +1,8 @@
-// 手机终端可展开按键栏（IOSTerminal 画板、决策 0015）：玻璃胶囊里 3 页键面、一个方向控制和右侧独立回车。
+// Expandable mobile terminal key bar (IOSTerminal board, decision 0015): 3 key pages, an arrow pad, and an isolated Enter button inside glass capsules.
 //
-// 按下键面即把真实终端字节交给调用方；修饰键是一次性锁，点一下变亮，下一个键生效后自动松开。
-// 退格和方向键按住会重复，松开、切页、收起、App 退到后台都会停；本件只产生字节，不判断接管状态，
-// 也不缓存字节——断线和失败由 TerminalObserver 丢弃，不在恢复后重放。
+// Pressing a keycap forwards raw terminal bytes to the caller; modifiers are one-shot locks that highlight on tap and release after the next key takes effect.
+// Backspace and arrow keys repeat while held and stop on release, page change, collapse, or app backgrounding. This component only emits bytes; it does not check
+// control ownership or buffer bytes -- disconnects and failures are dropped by TerminalObserver and never replayed on recovery.
 import { useEffect, useRef, useState } from "react";
 import {
   AppState,
@@ -54,7 +54,7 @@ function isArrowAction(name: string): name is TerminalArrowDirection {
   return ARROW_ACTIONS.some((action) => action.name === name);
 }
 
-/** 初始页码收进 0..页数-1；负数和越界都绕回。 */
+/** Normalize initial page index into 0..(pages - 1); wraps negative and out-of-range values. */
 function normalizePage(page: number): number {
   const length = TERMINAL_KEY_PAGES.length;
   return ((Math.trunc(page) % length) + length) % length;
@@ -71,15 +71,15 @@ function clearRepeat(repeat: {
 }
 
 interface TerminalKeyBarProps {
-  /** 没有输入权、尺寸未就绪或断线时禁用；只是不让按，不改变布局。 */
+  /** Disabled when lacking input control, dimensions are unready, or disconnected; disables presses without changing layout. */
   readonly disabled?: boolean;
-  /** 终端当前的 DECCKM / kitty 键盘模式；方向键和带修饰的功能键据此换编码。 */
+  /** Current terminal DECCKM / kitty keyboard modes; determines encoding for arrow keys and modified functional keys. */
   readonly modes?: TerminalModes;
-  /** 收到要送到终端的字节；调用方负责隐式接管和丢弃断线时的队列。 */
+  /** Receives bytes to send to the terminal; caller handles implicit takeover and dropping queued input while disconnected. */
   readonly onKeys: (bytes: readonly number[]) => void;
-  /** 初始页码（0 起，默认第 1 页）。只作初始值，之后由分页按钮控制；Gallery 截第 2 / 3 页用。 */
+  /** Initial 0-based page index (defaults to page 1). Initial value only; controlled by the page button thereafter (used by Gallery to capture pages 2 / 3). */
   readonly initialPage?: number;
-  /** 初始修饰锁，默认都不锁。只作初始值；Gallery 截修饰锁定态用。 */
+  /** Initial modifier locks, all off by default. Initial value only; used by Gallery to capture locked modifier states. */
   readonly initialModifiers?: TerminalModifiers;
   readonly testID?: string;
 }
@@ -100,7 +100,7 @@ export function TerminalKeyBar({
   const keyRepeat = useRef<{
     timeout: ReturnType<typeof setTimeout> | undefined;
     interval: ReturnType<typeof setInterval> | undefined;
-    /** 按下（onPressIn）已经发过字节的键 id；同一次按压的 onPress 不再重复发送。 */
+    /** Key IDs that already emitted bytes on onPressIn; skips duplicate send in onPress for the same press. */
     sentByPressIn: Set<string>;
   }>({ timeout: undefined, interval: undefined, sentByPressIn: new Set() });
   const arrowRepeat = useRef<{
@@ -174,7 +174,7 @@ export function TerminalKeyBar({
 
   useEffect(() => {
     if (!disabled) return;
-    // 禁用时停掉按住重复；按压态由 disabled 的视觉覆盖，不在这里回写 state。
+    // Stop hold-to-repeat when disabled; pressed visual state is overridden by disabled styling without writing state back here.
     clearRepeat(keyRepeat.current);
     keyRepeat.current.sentByPressIn.clear();
     clearRepeat(arrowRepeat.current);
@@ -187,7 +187,7 @@ export function TerminalKeyBar({
     const appState = AppState.addEventListener("change", (state) => {
       if (state !== "active") {
         clearRepeat(keyRepeat.current);
-        // 退到后台算这次按压被取消：清掉按下已发送的记录，回前台后第一下不能被吞。
+        // Backgrounding cancels the current press: clear sentByPressIn so the first press after returning to foreground is not swallowed.
         keyRepeat.current.sentByPressIn.clear();
         clearRepeat(arrowRepeat.current);
         arrowRepeat.current.direction = undefined;
@@ -218,7 +218,7 @@ export function TerminalKeyBar({
   }
 
   function handleKeyPress(key: TerminalKeyDefinition) {
-    // 只跳过同一次按下已经发过的那个键；别的键（多指、后台恢复后的第一下）照常发送。
+    // Only skip the key that already fired during this press; other keys (multi-touch or first tap after background recovery) send normally.
     if (keyRepeat.current.sentByPressIn.delete(key.id)) return;
     sendKey(key);
   }

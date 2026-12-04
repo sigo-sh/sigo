@@ -1,6 +1,6 @@
-// 新建终端（ADR-0008，SIGO-111）接真实 core：连隔离的 core（临时 HOME/XDG、显式 HC_SOCKET），核对新终端的
-// cwd、进程和 labels、登录 shell 的 PATH，以及写布局失败时刚开的终端被收回。没有 SIGO_TEST_HC 时跳过。
-// 放置、冲突重放、工作树校验等分支逻辑在 apps/companion/test/create-terminal*.test.ts。
+// Create terminal (ADR-0008, SIGO-111) against a real core: connect to an isolated core (temporary HOME/XDG, explicit HC_SOCKET),
+// verify the new terminal's cwd, process, labels, login shell PATH, and reclamation of the newly opened terminal if layout write fails.
+// Skipped when SIGO_TEST_HC is unset. Branch logic for placement, conflict replay, and worktree validation is in apps/companion/test/create-terminal*.test.ts.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { userInfo } from "node:os";
@@ -45,7 +45,7 @@ function create(
   version: number,
   intent: Omit<CreateEdit["intent"], "kind" | "id"> & { id?: string },
 ) {
-  // 经线上 schema 解析，和环境收到的请求体一样。
+  // Parse through the production schema, matching the request body received by the Environment.
   const edit = layoutEditSchema.parse({
     coreId: "core",
     version,
@@ -116,10 +116,10 @@ test("真实 core：新终端的 cwd、进程和 labels 落在 core 里，命令
       },
     });
     expect(facts.pid).toBeGreaterThan(0);
-    // 进程真实存在，且是登录 shell（或它 exec 成的命令）。
+    // Process actually exists and is the login shell (or the command it exec'd into).
     expect(() => process.kill(facts.pid, 0)).not.toThrow();
 
-    // 期望 PATH 来自独立来源：用同一份环境直接跑一次登录 shell。
+    // Expected PATH comes from an independent source: run a login shell directly with the same environment.
     await expect
       .poll(() => (existsSync(out) ? readFileSync(out, "utf8") : ""), { timeout: 10_000 })
       .not.toBe("");
@@ -136,8 +136,8 @@ test("真实 core：新终端的 cwd、进程和 labels 落在 core 里，命令
       labels: facts.labels,
     });
 
-    // 写布局失败：刚开的终端被 kill 并移出目录，布局版本不变。记下 run 开出的地址，并在 core 里确认它
-    // 确实开过（live），否则「目录前后一样」也可能只是根本没开。
+    // Layout write failure: the newly opened terminal is killed and removed from the directory, and layout version is unchanged.
+    // Record the address opened by run and confirm in core that it actually became live; otherwise "unchanged directory" could just mean it never opened.
     const before = JSON.parse(run("ls", "--all", "--json")).terminals.map(
       ({ address }: { address: string }) => address,
     );

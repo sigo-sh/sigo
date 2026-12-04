@@ -8,7 +8,7 @@ edition = "2024"
 license = "Apache-2.0"
 publish = false
 
-# 渲染器在 Worker 里每帧都跑：wasm 按速度优化（不按体积），LTO 让 wgpu 的 web 后端内联进来。
+# The renderer runs every frame inside a Worker: optimize wasm for speed (not size), and use LTO to inline wgpu's web backend.
 [profile.release]
 opt-level = 3
 lto = "fat"

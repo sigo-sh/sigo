@@ -11,14 +11,15 @@ import {
 } from "@sigo/environment/contract";
 import { z } from "zod";
 
-// 状态目录的单实例锁。用 SQLite（WAL）的写锁做互斥：持有者整段运行期间开着一个写事务，
-// 进程退出或崩溃时由操作系统释放，不靠进程号判断残留。WAL 下读不受写锁阻塞，
-// 所以拿不到锁的一方仍能读到持有者已提交的记录。
+// Single-instance lock for the state directory. Uses a SQLite (WAL) write lock for mutual exclusion:
+// the holder keeps a write transaction open for its entire lifetime, released by the OS on exit or crash
+// without relying on PID checks for leftovers. Readers in WAL mode are not blocked by the write lock,
+// so a contender can still read the committed holder record.
 
 export interface InstanceLock {
-  /** 本进程写下的持有者记录（`/api/companion` 报告给本机主人）。 */
+  /** Holder record written by this process (reported to Local owner by `/api/companion`). */
   readonly holder: CompanionHolder;
-  /** 删除持有者记录并释放锁；可重复调用。 */
+  /** Delete the holder record and release the lock; idempotent. */
   release(): void;
 }
 
@@ -31,7 +32,7 @@ type Attempt =
   | { kind: "held"; holder: CompanionHolder }
   | { kind: "retry" };
 
-/** holder 表的一行：列名按表结构，读回后收窄成持有者加本次尝试的标识。 */
+/** Row in the holder table: column names match table schema; narrowed after reading to holder plus attempt ID. */
 const holderRowSchema = z
   .object({
     host: companionHolderSchema.shape.host,
@@ -41,7 +42,7 @@ const holderRowSchema = z
   })
   .transform(({ started_at: startedAt, ...holder }) => ({ ...holder, startedAt }));
 
-/** 读回持有者记录；行缺失或字段不合法时返回 undefined。 */
+/** Read the holder record; returns undefined if the row is missing or has invalid fields. */
 function readHolder(database: DatabaseSync): (CompanionHolder & { attempt: string }) | undefined {
   try {
     const row = database
@@ -50,7 +51,7 @@ function readHolder(database: DatabaseSync): (CompanionHolder & { attempt: strin
     const holder = holderRowSchema.safeParse(row);
     return holder.success ? holder.data : undefined;
   } catch {
-    // 表还没建好或恰逢 WAL 恢复：按「暂时读不到」处理，由调用方重试。
+    // Table not created yet or WAL recovery in progress: treat as temporarily unreadable so caller retries.
     return;
   }
 }
@@ -60,7 +61,7 @@ function isAlive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error: unknown) {
-    // EPERM：进程存在，只是属于别的用户。
+    // EPERM: process exists, owned by another user.
     return error instanceof Error && "code" in error && error.code === "EPERM";
   }
 }
@@ -70,7 +71,7 @@ function isBusy(error: unknown): boolean {
     error instanceof Error &&
     "errcode" in error &&
     typeof error.errcode === "number" &&
-    // SQLITE_BUSY、SQLITE_LOCKED 及其扩展码。
+    // SQLITE_BUSY, SQLITE_LOCKED, and their extended result codes.
     ((error.errcode & 0xff) === 5 || (error.errcode & 0xff) === 6)
   );
 }
@@ -82,8 +83,8 @@ function open(stateDirectory: string): DatabaseSync {
 }
 
 /**
- * 拿不到写锁时读持有者。刚抢到锁的一方可能还没提交自己的记录，此时读到的是上一任
- * （已不在的进程）或自己这次尝试写下的记录，都要等一会儿再读。
+ * Read the holder when the write lock cannot be acquired. A process that just grabbed the lock may not have committed its record yet,
+ * so reading a prior (dead) process or this attempt's own record requires waiting briefly and retrying.
  */
 function heldBy(database: DatabaseSync, ownAttempt?: string): Attempt {
   const holder = readHolder(database);
@@ -113,7 +114,7 @@ function tryAcquire(database: DatabaseSync, host: CompanionHostKind): Attempt {
   database
     .prepare("INSERT OR REPLACE INTO holder VALUES (1, ?, ?, ?, ?)")
     .run(holder.host, holder.pid, holder.startedAt, attempt);
-  // 先提交记录让别人读得到，再重新取写锁并一直持有；中间被别人抢走就按对方持有处理。
+  // Commit the record first so others can read it, then reacquire and hold the write lock; if another process grabs it first, treat it as held.
   database.exec("COMMIT");
   try {
     database.exec("BEGIN IMMEDIATE");
@@ -133,7 +134,7 @@ function tryAcquire(database: DatabaseSync, host: CompanionHostKind): Attempt {
           database.prepare("DELETE FROM holder WHERE attempt = ?").run(attempt);
           database.exec("COMMIT");
         } finally {
-          // DELETE 或 COMMIT 失败时也要关库：关闭连接会回滚事务并交还写锁。
+          // Close the database even if DELETE or COMMIT fails: closing the connection rolls back the transaction and releases the write lock.
           database.close();
         }
       },
@@ -141,7 +142,7 @@ function tryAcquire(database: DatabaseSync, host: CompanionHostKind): Attempt {
   };
 }
 
-/** 对状态目录取单实例锁；已有活着的持有者时返回它。状态目录须已存在。 */
+/** Acquire the single-instance lock for the state directory; returns the existing live holder if already held. The state directory must exist. */
 export async function acquireInstanceLock(
   stateDirectory: string,
   host: CompanionHostKind,
@@ -166,7 +167,7 @@ export async function acquireInstanceLock(
   throw new Error("The Companion instance lock is busy but its holder is unknown.");
 }
 
-/** 当前持有者；没有 Companion 在运行时返回 undefined。只读，不占锁。 */
+/** Current holder, or undefined if no Companion is running. Read-only; does not acquire the lock. */
 export async function readInstanceHolder(
   stateDirectory: string,
 ): Promise<CompanionHolder | undefined> {

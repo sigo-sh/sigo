@@ -6,7 +6,7 @@ import {
 } from "@sigo/terminals/contract";
 import { z } from "zod";
 
-/** 推送登记来自哪个平台：iOS 带占位文案由 Notification Service Extension 改写，Android 走 data 消息。 */
+/** Platform of the push registration: iOS carries placeholder copy rewritten by Notification Service Extension; Android uses data messages. */
 export const PUSH_PLATFORMS = ["ios", "android"] as const;
 export type PushPlatform = (typeof PUSH_PLATFORMS)[number];
 
@@ -25,18 +25,18 @@ export const pushRegistrationSchema: z.ZodObject<{
     .regex(/^(?:Expo|Exponent)PushToken\[[A-Za-z0-9_-]+\]$/),
   platform: z.enum(PUSH_PLATFORMS),
   /**
-   * 设置页「完成 · 只在离开电脑时提醒」：开着时，电脑有人在用（桌面报告未离开）就不推已完成。
-   * 旧版 App 的登记没有这个字段，按默认开处理。
+   * Settings "Done - Only notify when away": when enabled, skip Done pushes while the computer is in use (desktop reports active).
+   * Older app registrations lack this field and default to enabled.
    */
   doneOnlyWhenAway: z.boolean().default(true),
 });
 export type PushRegistration = z.infer<typeof pushRegistrationSchema>;
-/** 登记的输入形状：`doneOnlyWhenAway` 可缺省（旧版 App）。 */
+/** Registration input shape: `doneOnlyWhenAway` may be omitted (older app versions). */
 export type PushRegistrationInput = z.input<typeof pushRegistrationSchema>;
 
 /**
- * 密封内容（base64）的上限。APNs 与 Expo 限制整条推送 4 KB，密文之外还要放 `aps` 与登记号，
- * 所以密文本身留 3 KB；超了由发送方先截掉末尾几行。
+ * Maximum length of sealed payload (base64). APNs and Expo cap total push size at 4 KB; with `aps` and registration ID included,
+ * 3 KB is reserved for the ciphertext itself, and the sender trims trailing lines if exceeded.
  */
 export const MAX_SEALED_PUSH_LENGTH = 3072;
 
@@ -56,7 +56,7 @@ export const pushTargetSchema: z.ZodObject<{
   deliveryId: z.ZodUUID;
 }> = z.object({ deliveryId: z.uuid() });
 
-/** 会推送的三种状态，各自一档提醒：等你处理、出错、已完成。 */
+/** Three pushable agent states, each with its own alert tier: Needs you, Error, and Done. */
 export const PUSH_ALERT_STATES = ["blocked", "error", "done"] as const;
 export type PushAlertState = (typeof PUSH_ALERT_STATES)[number];
 
@@ -79,21 +79,20 @@ export const PUSH_UNREADABLE = {
   body: "Unable to decrypt this notification. Open Sigo to re-enable notifications.",
 } as const;
 
-/** 密封内容的状态：三档提醒之外，`handled` 是请求被别处处理后替换原通知用的那条。 */
+/** States allowed in sealed content: in addition to the three alert tiers, `handled` replaces the original notification after handling elsewhere. */
 export const PUSH_CONTENT_STATES = ["blocked", "error", "done", "handled"] as const;
 export type PushContentState = (typeof PUSH_CONTENT_STATES)[number];
 
 /**
- * iOS 通知类别：等你处理的提醒带按键（1、2、⏎）、文本回复、已读和稍后提醒。iOS 用推送里的
- * `categoryId` 挂上，Android 在显示前解密时挂上；NSE 在替换成「已在别处处理」时去掉。
+ * iOS notification category: Needs you alerts include action buttons (1, 2, Return), text reply, mark read, and snooze.
+ * Attached via `categoryId` in the push on iOS, attached upon decryption before display on Android, and stripped by NSE when replacing with "Handled elsewhere".
  */
 export const PUSH_REQUEST_CATEGORY = "sigo.request";
 
 /**
- * 密封在推送里的明文：投递号、状态、标题、问题文本和末尾几行。`thread` 是终端的不透明标识，
- * 同一终端的提醒按它归组。`request` 只有等你处理（和替换它的 `handled`）带，锁屏动作据此直接回复；
- * `collapse` 是同一请求的不透明替换键：iOS 经 `collapseId`、Android 作通知 tag，
- * 请求被别处处理后用它把原通知替换掉。
+ * Plaintext sealed inside a push: delivery ID, state, title, question text, and trailing lines. `thread` is an opaque terminal identifier
+ * used to group notifications from the same terminal. `request` is present only for Needs you (and its replacement `handled`) to support lock-screen quick reply;
+ * `collapse` is an opaque replacement key for the same request: used as `collapseId` on iOS and notification tag on Android to replace the original notification once handled elsewhere.
  */
 export interface PushContent {
   deliveryId: string;
@@ -113,7 +112,7 @@ export const pushContentSchema: z.ZodType<PushContent> = z.object({
   message: z.string().nullable(),
   tail: z.array(z.string()),
   thread: z.string(),
-  // SIGO-80 之前的推送没有这两项。
+  // Pushes prior to SIGO-80 omit these two fields.
   request: inboxRequestSchema.nullable().default(null),
   collapse: z.string().max(64).nullable().default(null),
 });
@@ -125,7 +124,7 @@ const STATE_LABELS: Record<PushContentState, string> = {
   handled: "Handled elsewhere",
 };
 
-/** 解密后显示的标题和正文；iOS 扩展里的 Swift 实现与此保持同一格式。 */
+/** Decrypted alert title and body; the Swift implementation in the iOS extension matches this exact format. */
 export function pushAlertText(content: PushContent): { title: string; body: string } {
   if (content.state === "handled") return { title: content.title, body: STATE_LABELS.handled };
   return {
@@ -135,8 +134,8 @@ export function pushAlertText(content: PushContent): { title: string; body: stri
 }
 
 /**
- * Companion 的 Inbox 与推送登记端点。Inbox 两类调用方都能用（受信设备带证明、本机主人不带）；
- * 推送登记只属于受信设备。
+ * Companion Inbox and push registration endpoints. Inbox endpoints serve both callers (trusted devices with proof, local owner without);
+ * push registration belongs exclusively to trusted devices.
  */
 export const INBOX_PATHS: {
   readonly inbox: "/api/inbox";
@@ -200,7 +199,7 @@ export const deliverySchema: z.ZodObject<{
   readAt: z.ZodNullable<z.ZodNumber>;
   handledAt: z.ZodNullable<z.ZodNumber>;
 }> = z.object({
-  // suppressed：当时有设备在前台查看这个终端，或电脑有人在用而设备只要离开时的已完成；没有推送，只留下去重记录。
+  // suppressed: a device was viewing this terminal in the foreground, or the computer was active when the device only wanted Done-when-away; no push sent, recorded only for deduplication.
   state: z.enum(["pending", "submitted", "provider_accepted", "failed", "unknown", "suppressed"]),
   readAt: z.number().int().nullable(),
   handledAt: z.number().int().nullable(),
@@ -246,9 +245,9 @@ export const inboxOpenResponseSchema: z.ZodIntersection<
   }>
 > = inboxResolutionSchema.and(z.object({ delivery: deliverySchema.optional() }));
 
-// ---- 推送网关（服务端 notifications）：Companion 把密封投递交给网关，网关换上 token 转给 Expo Push。----
-// 路径都在 `/v1/push/environments/<环境 id>/` 下，请求由环境私钥签名（relay 的 `environmentRequestMessage`）。
-// 网关只保存推送 token 和转发记录；去重、已读、核对都留在环境。
+// ---- Push gateway (service notifications): Companion hands sealed deliveries to the gateway, which swaps in the token and forwards to Expo Push. ----
+// All paths live under `/v1/push/environments/<environmentId>/` and are signed by the environment's private key (relay's `environmentRequestMessage`).
+// The gateway stores only push tokens and forwarding records; deduplication, read state, and resolution remain on the environment.
 
 export const PUSH_GATEWAY_PREFIX = "/v1/push/environments/";
 
@@ -258,7 +257,7 @@ export type PushGatewayRoute =
 
 const GATEWAY_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
-/** `PUT` / `DELETE` 某台设备的登记，`POST` send / receipts，`PUT` / `DELETE` 实时活动上报。 */
+/** `PUT` / `DELETE` a device registration, `POST` send / receipts, `PUT` / `DELETE` Live Activity reports. */
 export function pushGatewayPath(
   environmentId: string,
   ...rest: ["registrations", string] | ["send"] | ["receipts"] | ["live-activity"]
@@ -281,7 +280,7 @@ export function readPushGatewayPath(pathname: string): PushGatewayRoute | undefi
     return { environmentId, action };
 }
 
-/** `PUT registrations/<设备>`：只有 token 和平台，密钥留在环境。 */
+/** `PUT registrations/<device>`: carries only token and platform; encryption keys stay on the environment. */
 export const pushGatewayRegistrationSchema: z.ZodObject<{
   token: z.ZodString;
   platform: z.ZodEnum<{ ios: "ios"; android: "android" }>;
@@ -289,8 +288,8 @@ export const pushGatewayRegistrationSchema: z.ZodObject<{
 export type PushGatewayRegistration = z.infer<typeof pushGatewayRegistrationSchema>;
 
 /**
- * 交给网关的 Expo Push 消息（不带 `to`）：只接受环境生成的密封提醒，可见文案只能是占位文案，
- * 网关因此不会被拿去转发明文。
+ * Expo Push message sent to the gateway (without `to`): accepts only environment-sealed alerts with placeholder visible copy,
+ * preventing the gateway from being abused to forward plaintext.
  */
 export const sealedPushMessageSchema: z.ZodObject<{
   ttl: z.ZodNumber;
@@ -333,7 +332,7 @@ export const sealedPushMessageSchema: z.ZodObject<{
   .strict();
 export type SealedPushMessage = z.infer<typeof sealedPushMessageSchema>;
 
-/** `POST send`：`id` 是这次转发的标识（转发记录的主键，重放即拒绝），`device` 指向网关里的登记。 */
+/** `POST send`: `id` identifies this forward (primary key of the forward record; replays are rejected), and `device` points to the gateway registration. */
 export const pushGatewaySendSchema: z.ZodObject<{
   id: z.ZodUUID;
   device: z.ZodString;
@@ -343,12 +342,12 @@ export const pushGatewaySendSchema: z.ZodObject<{
   .strict();
 export type PushGatewaySend = z.infer<typeof pushGatewaySendSchema>;
 
-/** `POST receipts`：只查本环境经网关转发过的 ticket。 */
+/** `POST receipts`: query only tickets forwarded by this environment through the gateway. */
 export const pushGatewayReceiptsSchema: z.ZodObject<{
   ids: z.ZodArray<z.ZodString>;
 }> = z.object({ ids: z.array(z.string().min(1).max(128)).min(1).max(1000) }).strict();
 
-/** 网关自己的错误；路由不存在（旧服务没有网关）时是没有 JSON 体的 404。 */
+/** Gateway-specific error responses; missing routes (older services without the gateway) return a plain 404 without a JSON body. */
 export const pushGatewayErrorSchema: z.ZodObject<{
   error: z.ZodEnum<{
     invalid_request: "invalid_request";
@@ -372,14 +371,14 @@ export const pushGatewayErrorSchema: z.ZodObject<{
 });
 export type PushGatewayError = z.infer<typeof pushGatewayErrorSchema>;
 
-// ---- 锁屏实时活动（ADR-0007）：每个账号一个，汇总所有电脑。----
-// 明文只有电脑数和三个计数；最前一条等你处理（标题、问题）由环境用手机的展示密钥密封，
-// Widget Extension 从 App Group 文件取同一把密钥解密，解不开只显示计数。
+// ---- Lock-screen Live Activity (ADR-0007): one per account, aggregating all computers. ----
+// Plaintext contains only computer count and three counts; the leading Needs you item (title, question) is sealed by the environment using the phone's display key.
+// Widget Extension reads the same key from the App Group file to decrypt; if decryption fails, only counts are shown.
 
-/** ActivityKit 的属性类型名：push-to-start 的 `attributes-type`，与 Swift 里的结构体同名。 */
+/** ActivityKit attribute type name: `attributes-type` for push-to-start, matching the Swift struct name. */
 export const LIVE_ACTIVITY_ATTRIBUTES_TYPE = "SigoActivityAttributes";
 
-/** 手机的一份实时活动登记：账号层的安装号，和只给实时活动用的展示密钥（不复用推送密钥）。 */
+/** A phone's Live Activity registration: account-level installation ID and a dedicated display key (never reusing the push key). */
 export const liveActivityKeySchema: z.ZodObject<{
   installation: z.ZodUUID;
   displayKey: z.ZodString;
@@ -389,7 +388,7 @@ export const liveActivityKeySchema: z.ZodObject<{
 });
 export type LiveActivityKey = z.infer<typeof liveActivityKeySchema>;
 
-/** 推送登记附带的实时活动登记（只有支持实时活动的 iOS 带）；旧 Companion 会忽略这一项。 */
+/** Live Activity registration attached to a push registration (sent only by Live-Activity-capable iOS devices); older Companions ignore this field. */
 export const pushRegistrationWithLiveActivitySchema: z.ZodObject<{
   registration: z.ZodUUID;
   encryptionKey: z.ZodString;
@@ -406,7 +405,7 @@ export function liveActivityAssociatedData(installation: string): string {
   return `Sigo live activity v1\n${installation}`;
 }
 
-/** 密封在实时活动里的最前一条等你处理。Swift 端的解码与此保持一致。 */
+/** Leading Needs you item sealed inside Live Activity. Matches Swift-side decoding. */
 export interface LiveActivityFront {
   title: string;
   message: string | null;
@@ -417,9 +416,9 @@ export const liveActivityFrontSchema: z.ZodType<LiveActivityFront> = z.object({
   message: z.string().nullable(),
 });
 
-/** 每台安装一份的密封最前一条（base64）上限：整条实时活动推送不超过 4 KB。 */
+/** Per-installation cap on the sealed leading item (base64): keeps total Live Activity push size within 4 KB. */
 export const MAX_SEALED_FRONT_LENGTH = 1024;
-/** 一台电脑一次上报里最多带几台安装的密文：一个账号的手机不会更多，同时卡住请求体大小。 */
+/** Maximum number of installation ciphertexts included in one computer's report: one account will not have more phones, and this caps request body size. */
 export const MAX_LIVE_ACTIVITY_INSTALLATIONS = 6;
 
 const count = z.number().int().min(0).max(9999);
@@ -432,8 +431,8 @@ export const liveActivityCountsSchema: z.ZodObject<{
 export type LiveActivityCounts = z.infer<typeof liveActivityCountsSchema>;
 
 /**
- * 环境 `PUT live-activity`：这台电脑此刻的计数，和最前一条等你处理的密文（按安装号各一份）。
- * `since` 是那一条进入等你处理的时间，网关只用它在多台电脑之间挑最前一条，不发给 APNs。
+ * Environment `PUT live-activity`: this computer's current counts and ciphertexts for the leading Needs you item (one per installation).
+ * `since` is when that item entered Needs you; the gateway uses it only to pick the leading item across computers and never sends it to APNs.
  */
 export const liveActivityReportSchema: z.ZodObject<{
   counts: typeof liveActivityCountsSchema;
@@ -460,8 +459,8 @@ export const liveActivityReportSchema: z.ZodObject<{
 export type LiveActivityReport = z.infer<typeof liveActivityReportSchema>;
 
 /**
- * 实时活动的 `content-state`：Swift 里 `SigoActivityAttributes.ContentState` 的同名字段。
- * `front` 是给这台安装密封的最前一条，没有等你处理或这台安装没登记密钥时为 null。
+ * Live Activity `content-state`: matches `SigoActivityAttributes.ContentState` fields in Swift.
+ * `front` is the leading item sealed for this installation, or null if nothing needs you or no key is registered for this installation.
  */
 export interface LiveActivityState {
   computers: number;
@@ -471,15 +470,15 @@ export interface LiveActivityState {
   front: string | null;
 }
 
-/** 签发实时活动 token 的 APNs 环境：跟随构建签名的 `aps-environment`，发错主机会 BadDeviceToken。 */
+/** APNs environment that issued the Live Activity token: must match the build's `aps-environment` or sending to the wrong host yields BadDeviceToken. */
 export const APNS_ENVIRONMENTS = ["sandbox", "production"] as const;
 export type ApnsEnvironment = (typeof APNS_ENVIRONMENTS)[number];
 
 const apnsToken = z.string().regex(/^[0-9a-fA-F]{32,512}$/);
 
 /**
- * 手机（账号会话）`PUT /v1/live-activity/installations/<安装号>`：登记或更新 push-to-start token，
- * 以及当前实时活动的更新 token。`activity: null` 表示实时活动已结束（被用户划掉或系统结束）。
+ * Phone (account session) `PUT /v1/live-activity/installations/<installation>`: register or update the push-to-start token
+ * and the active Live Activity update token. `activity: null` indicates the Live Activity ended (dismissed by user or ended by system).
  */
 export const liveActivityInstallationSchema: z.ZodObject<{
   apnsEnvironment: z.ZodEnum<{ sandbox: "sandbox"; production: "production" }>;
@@ -495,8 +494,8 @@ export const liveActivityInstallationSchema: z.ZodObject<{
 export type LiveActivityInstallation = z.infer<typeof liveActivityInstallationSchema>;
 
 /**
- * 登记安装的回应。`active` 为 false：网关这边实时活动已结束或计数已归零，App 可以在本地结束它。
- * 旧版服务不回 `active`，App 当作不知道、不动本地的实时活动。
+ * Installation registration response. `active: false` means the gateway considers the Live Activity ended or counts zeroed, so the app may end it locally.
+ * Older services omit `active`, in which case the app treats state as unknown and leaves local Live Activities untouched.
  */
 export const liveActivityRegisteredSchema: z.ZodObject<{
   registered: z.ZodLiteral<true>;
@@ -516,13 +515,14 @@ export function readLiveActivityInstallationPath(pathname: string): string | und
   return z.uuid().safeParse(installation).success ? installation : undefined;
 }
 
-// ---- 自建服务经官方网关（ADR-0007、SIGO-83）----
-// 官方 App 在官方网关登记一个安装（安装号 + 只有手机知道的安装密钥），为每台电脑（每份推送登记）
-// 领一份推送凭据。凭据随推送登记经端到端加密交给电脑；自建服务的 Companion 拿它把密封投递和实时活动
-// 上报交给官方网关。网关只认凭据，不认来源服务器，按凭据限流；电脑撤销设备或 App 退出时凭据失效。
-// 网关只存安装密钥和凭据的 SHA-256，不存原文。
+// ---- Self-hosted services via the official gateway (ADR-0007, SIGO-83) ----
+// The official app registers an installation with the official gateway (installation ID + installation secret known only to the phone)
+// and issues one push credential per computer (per push registration). The credential is sent to the computer end-to-end encrypted inside the push registration;
+// a self-hosted service's Companion uses it to submit sealed deliveries and Live Activity reports to the official gateway.
+// The gateway authenticates only by credential (ignoring the origin server) and rate-limits per credential; credentials are revoked when the computer revokes the device or the app signs out.
+// The gateway stores only SHA-256 hashes of installation secrets and credentials, never plaintext.
 
-/** 32 字节随机数的 base64url：安装密钥和推送凭据都是这个形状。 */
+/** 32-byte random secret encoded as base64url: used for both installation secrets and push credentials. */
 const gatewaySecret = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
 export const pushInstallationSecretSchema: z.ZodString = gatewaySecret;
@@ -531,7 +531,7 @@ export const pushCredentialSchema: z.ZodString = gatewaySecret;
 export const PUSH_INSTALLATIONS_PREFIX = "/v1/push/installations/";
 export const PUSH_CREDENTIAL_PATH = "/v1/push/credential";
 
-/** 手机（安装密钥）调用的路由：`DELETE` 整个安装、`POST credentials` 领凭据、`PUT live-activity` 登记实时活动 token。 */
+/** Routes called by the phone (with installation secret): `DELETE` the whole installation, `POST credentials` to issue a credential, `PUT live-activity` to register Live Activity tokens. */
 export interface PushInstallationRoute {
   installation: string;
   action: "installation" | "credentials" | "live-activity";
@@ -552,7 +552,7 @@ export function readPushInstallationPath(pathname: string): PushInstallationRout
   if (action === "credentials" || action === "live-activity") return { installation, action };
 }
 
-/** Companion（推送凭据）调用的路由：`DELETE` 凭据本身、`POST send` / `receipts`、`PUT` / `DELETE live-activity`。 */
+/** Routes called by Companion (with push credential): `DELETE` the credential itself, `POST send` / `receipts`, `PUT` / `DELETE live-activity`. */
 export type PushCredentialAction = "credential" | "send" | "receipts" | "live-activity";
 
 export function pushCredentialPath(
@@ -569,8 +569,9 @@ export function readPushCredentialPath(pathname: string): PushCredentialAction |
 }
 
 /**
- * 手机 `POST installations/<安装号>/credentials`：为一份推送登记（一台电脑）领凭据。同一登记再领一次
- * 会换新凭据（旧的随即失效）并更新 token。第一次领凭据时安装随之建立，安装密钥从此固定。
+ * Phone `POST installations/<installation>/credentials`: issue a credential for one push registration (one computer).
+ * Re-issuing for the same registration rotates the credential (invalidating the previous one) and updates the token.
+ * The first issuance creates the installation and locks in its installation secret.
  */
 export const pushCredentialRequestSchema: z.ZodObject<{
   registration: z.ZodUUID;
@@ -583,7 +584,7 @@ export const pushCredentialIssuedSchema: z.ZodObject<{ credential: z.ZodString }
   credential: pushCredentialSchema,
 });
 
-/** 推送登记里附带的凭据：哪个官方网关签发的，以及凭据本身。只有登录自建服务的官方 App 带。 */
+/** Credential attached to a push registration: which official gateway issued it and the credential itself. Only sent by the official app signed into a self-hosted service. */
 export const gatewayCredentialSchema: z.ZodObject<{
   gateway: z.ZodString;
   credential: z.ZodString;
@@ -609,7 +610,7 @@ export const gatewayCredentialSchema: z.ZodObject<{
   .strict();
 export type GatewayCredential = z.infer<typeof gatewayCredentialSchema>;
 
-/** 带实时活动登记和官方网关凭据的推送登记；旧 Companion 会忽略这两项。 */
+/** Push registration extended with Live Activity registration and an official gateway credential; older Companions ignore both fields. */
 export const pushRegistrationForGatewaySchema: z.ZodObject<{
   registration: z.ZodUUID;
   encryptionKey: z.ZodString;
@@ -622,10 +623,10 @@ export const pushRegistrationForGatewaySchema: z.ZodObject<{
   gatewayCredential: gatewayCredentialSchema.optional(),
 });
 export type PushRegistrationForGateway = z.infer<typeof pushRegistrationForGatewaySchema>;
-/** 登记的输入形状：`doneOnlyWhenAway` 可缺省（旧版 App）。 */
+/** Registration input shape: `doneOnlyWhenAway` may be omitted (older app versions). */
 export type PushRegistrationForGatewayInput = z.input<typeof pushRegistrationForGatewaySchema>;
 
-/** 凭据 `POST send`：设备由凭据决定，请求里只有转发 id 和密封消息。 */
+/** Credential `POST send`: device is determined by the credential, so the request carries only the forward ID and sealed message. */
 export const pushCredentialSendSchema: z.ZodObject<{
   id: z.ZodUUID;
   message: typeof sealedPushMessageSchema;

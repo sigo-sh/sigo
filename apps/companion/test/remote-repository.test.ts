@@ -7,8 +7,8 @@ import type { CoreMachineTarget } from "@sigo/environment/server";
 import { RemoteRepositoryProjector } from "@sigo/environment/server";
 import { expect, test } from "vitest";
 
-// SIGO-200：`hc machine` 目标的仓库投影全部经目标机的 `machine.exec` 执行。
-// 这里用本机 git 模拟目标机，并把 `worktree list -z` 打回失败，覆盖 Ubuntu 22.04（git 2.34）不认 `-z` 的退路。
+// SIGO-200: Repository projection for `hc machine` targets runs entirely via the target's `machine.exec`.
+// Local git simulates the target machine here, failing `worktree list -z` to cover the fallback for Ubuntu 22.04 (git 2.34) which lacks `-z`.
 
 const gitEnv = {
   ...process.env,
@@ -60,7 +60,7 @@ function remoteMachine({
           else signal.addEventListener("abort", done, { once: true });
         });
       }
-      // git 2.34 的 `worktree list` 不认 `-z`：让这条命令失败，投影应退回按行解析。
+      // git 2.34 `worktree list` does not support `-z`: fail this command so projection falls back to line-based parsing.
       if (legacyGit && argv.includes("worktree") && argv.includes("-z")) {
         return {
           code: 129,
@@ -121,7 +121,7 @@ test("远端仓库投影按目标机路径算检出，旧 git 不认 -z 时按�
     });
     expect(projection?.worktrees.map(({ path }) => path)).toEqual([repo, linked]);
 
-    // TTL 覆盖布局轮询间隔（SIGO-195 review C7）：同一检出在 10 秒内重复读取不再走 ssh，分支/落后数也一样。
+    // TTL spans the layout poll interval (SIGO-195 review C7): repeated reads of the same checkout within 10s skip ssh, with identical branch/behind counts.
     const requests = machine.requests.length;
     const again = await projector.project([linked]);
     expect(again).toEqual(projection);
@@ -133,7 +133,7 @@ test("远端仓库投影按目标机路径算检出，旧 git 不认 -z 时按�
     expect(added.path).toBe(join(root, "sigo.worktrees", "task"));
     expect(existsSync(added.path)).toBe(true);
     expect(git(repo, "worktree", "list", "--porcelain").toString()).toContain(added.path);
-    // 远端 git 也带只读、不提示凭据的开关（review L8）。
+    // Remote git also disables optional locks and credential prompts (review L8).
     expect(
       machine.requests.some(
         ({ argv, env }) =>
@@ -141,7 +141,7 @@ test("远端仓库投影按目标机路径算检出，旧 git 不认 -z 时按�
       ),
     ).toBe(true);
 
-    // A 的会话取消只让这次读取算不出；下一次读取重新算，不继承被中止的缓存（review M3）。
+    // Canceling A's session only drops that read's result; the next read recomputes without reusing an aborted cache entry (review M3).
     const aborting = new RemoteRepositoryProjector(remoteMachine({ holdFirst: true }));
     const controller = new AbortController();
     const first = aborting.project([repo], controller.signal);

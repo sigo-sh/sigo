@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
 import type { PanePosition } from "./workspace-position.ts";
 
-// 弹窗和拆分操作在当前标签内交还 DOM 焦点；跨场景目标统一经窗口交接。
+// Dialogs and split operations return DOM focus within the current tab; cross-scene targets hand off through WindowScene.
 const listeners = new Set<() => void>();
 
 function notify() {
@@ -29,7 +29,7 @@ let focusRequest: PaneFocusRequest | undefined;
 const pausedInputs = new WeakMap<Element, object>();
 const paneInputSuspensions = new WeakMap<Element, () => void>();
 
-/** 每个终端会话按实际视口提供同步撤权，重连前后共用同一视口上的暂停状态。 */
+/** Each terminal session registers synchronous input suspension for its active viewport; pause state survives reconnects on the same viewport. */
 export function registerPaneInputSuspension(viewport: Element, suspend: () => void) {
   paneInputSuspensions.set(viewport, suspend);
   return () => {
@@ -50,7 +50,7 @@ export function pausePaneInput(viewport: Element) {
   };
 }
 
-/** 请某个窗格（按布局里的窗格 id）在挂上或已挂着时拿到焦点。后一次请求覆盖前一次。 */
+/** Requests focus for a pane (by layout pane ID) once mounted or while mounted. Later requests replace earlier ones. */
 export function requestPaneFocus(
   pane: Omit<PaneFocusRequest, "input" | "navigation">,
   input = false,
@@ -76,7 +76,7 @@ export function usePaneFocusRequest(reference: TerminalReference, pane: PanePosi
   });
 }
 
-/** 窗格拿到焦点后撤掉请求，之后重新挂载不再抢焦点。 */
+/** Clears the focus request once the pane receives focus so subsequent remounts do not steal focus. */
 export function settlePaneFocus(request: PaneFocusRequest): void {
   if (focusRequest !== request) return;
   focusRequest = undefined;
@@ -84,13 +84,13 @@ export function settlePaneFocus(request: PaneFocusRequest): void {
   notify();
 }
 
-/** 用户已去往其他窗格或标签时，作废仍在等待的导航焦点请求。 */
+/** Cancels any pending navigation focus request once the user moves to another pane or tab. */
 export function cancelPaneNavigation(focused?: string) {
   const request = focusRequest;
   if (request?.navigation && request.paneId !== focused) settlePaneFocus(request);
 }
 
-/** 能在右侧打开已有终端的地方：主区那个 core 的焦点窗格。 */
+/** Target where an existing terminal can be split open to the right: the focused pane of the active core in the main stage. */
 export interface SplitBeside {
   environmentId: string;
   coreId: string;
@@ -99,12 +99,12 @@ export interface SplitBeside {
 
 let splitBeside: SplitBeside | undefined;
 
-/** ⌘K 读：此刻能不能把终端开在焦点窗格右侧，能的话开在哪台电脑的哪个 core。 */
+/** Read by Cmd+K: whether a terminal can be opened beside the focused pane, and on which computer and core. */
 export function useSplitBeside(): SplitBeside | undefined {
   return useSyncExternalStore(subscribe, () => splitBeside);
 }
 
-/** 主区登记：焦点窗格能拆分时给出所在 core；`place` 为空表示现在不能拆。 */
+/** Registered by the main stage: provides the active core when the focused pane can be split; undefined when splitting is unavailable. */
 export function useProvideSplitBeside(
   place: { environmentId: string; coreId: string } | undefined,
   split: (address: string) => void,

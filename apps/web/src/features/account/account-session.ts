@@ -12,22 +12,23 @@ import {
 } from "./account-api.ts";
 import { selectedService } from "./service-choice.ts";
 
-// 账号路径的路由数据与认证守卫：会话与「我的电脑」由路由 loader 预取，组件用 useSuspenseQuery 读同一份缓存。
-// 未登录访问受保护页面时去 /login 并带上原地址；第三方登录的落点固定是服务配置的 Web 首页（服务不接受跳转地址），
-// 所以原地址在点登录按钮时记进本标签页的 sessionStorage，交接回来后由守卫取出跳回去。
+// Route data and auth guards for account routes: session and "My computers" are prefetched by route loaders and read from the same cache via useSuspenseQuery.
+// Unauthenticated visits to protected routes redirect to /login with the original URL; third-party sign-in always lands on the service's configured Web home
+// (the service does not accept a redirect target), so the return path is saved to tab sessionStorage on sign-in click and restored by the guard after handoff.
 
-/** 登录页顶部的一次性提示（经 history state 带到 `/login`）：第三方登录没完成，或刚删除了账号。 */
+/** One-time banner at the top of the sign-in page (passed via history state to `/login`): third-party sign-in failed, or the account was just deleted. */
 export type AccountNotice = "sign-in-failed" | "account-deleted";
 
-/** history state 是外部输入（刷新后由浏览器读回），只认这两个值。 */
+/** History state is external input (read back by the browser after refresh); accept only these two values. */
 export function readAccountNotice(value: unknown): AccountNotice | undefined {
   return value === "sign-in-failed" || value === "account-deleted" ? value : undefined;
 }
 
 /**
- * 账号会话：读一次后常驻缓存，不过期也不回收。工作台里没有会话的订阅者，按默认 5 分钟回收的话，
- * 之后每次导航守卫都要阻塞重取，一次取失败就把整页换成错误态（侧栏、Inbox、终端流全部卸载）。
- * 会话变化都有显式入口：退出、删号与服务判定失效时置空，登录交接和账号错误态重试时移除重读。
+ * Account session: read once and keep cached permanently without expiration or GC. The workbench has no active subscriber for the session,
+ * so with the default 5-minute gcTime, subsequent route guards would block on re-fetching the session, and a single fetch failure would
+ * replace the whole page with an error state (unmounting the sidebar, Inbox, and terminal streams).
+ * All session changes have explicit triggers: cleared on sign-out, account deletion, or service check failure; invalidated/removed on handoff or error retry.
  */
 export function accountSessionQuery(service: URL) {
   return queryOptions({
@@ -39,10 +40,10 @@ export function accountSessionQuery(service: URL) {
   });
 }
 
-/** 状态刷新间隔：Companion 心跳 10 秒上报一次延迟。 */
+/** Status refresh interval: Companion heartbeats report latency every 10 seconds. */
 const STATUS_REFRESH_MS = 10_000;
 
-/** 账号的电脑配额与已挂的环境（「我的电脑」）。 */
+/** Account computer quota and linked environments ("My computers"). */
 export function accountEnvironmentsQuery(service: URL) {
   return queryOptions({
     queryKey: ["account-environments", service.origin],
@@ -53,8 +54,8 @@ export function accountEnvironmentsQuery(service: URL) {
 }
 
 /**
- * `sigo login` 短码的当前状态；短码过期或无效时为 null（React Query 不接受 undefined 作数据）。
- * 读取即认领短码；结果只读一次，不随窗口聚焦重读。
+ * Current status of a `sigo login` device code; null when expired or invalid (React Query rejects undefined as query data).
+ * Reading claims the device code; fetched once without refetching on window focus.
  */
 export function deviceReviewQuery(service: URL, userCode: string) {
   return queryOptions({
@@ -66,8 +67,8 @@ export function deviceReviewQuery(service: URL, userCode: string) {
 }
 
 /**
- * 应用内地址（`/` 开头的 path + search）：不能是 `//host` 或 `/\host` 这类协议相对地址，也不回到登录页本身。
- * 地址栏和 sessionStorage 读回的值都是外部输入，经它校验后才用于跳转。
+ * In-app path (`/`-prefixed path + search): must not be a protocol-relative URL like `//host` or `/\host`, and must not loop back to `/login`.
+ * Values from the URL bar and sessionStorage are external inputs and must pass this schema before redirecting.
  */
 export const returnPathSchema = z
   .string()
@@ -77,19 +78,19 @@ export const returnPathSchema = z
 
 const RETURN_KEY = "sigo-sign-in-return:";
 
-/** 点登录按钮时记下登录后要回到的地址；存储不可用时登录后回「我的电脑」。 */
+/** Record the post-sign-in return path when clicking a sign-in button; falls back to "My computers" if storage is unavailable. */
 export function saveReturnPath(service: URL, path: string | undefined) {
   try {
     if (path) sessionStorage.setItem(RETURN_KEY + service.origin, path);
     else sessionStorage.removeItem(RETURN_KEY + service.origin);
   } catch {
-    // 存储被禁用：登录仍能完成，只是回到「我的电脑」。
+    // Storage disabled: sign-in still succeeds, just falls back to "My computers".
   }
 }
 
 /**
- * 登录后可以回去的地址：应用内地址，且指向同一台服务（地址里的 `service` 缺省时按官方服务算）。
- * 在服务 A 登录不能借 `redirect` 跳到服务 B 的页面；不合格时返回 undefined，调用方回「我的电脑」。
+ * Valid post-sign-in return target: an in-app path pointing to the same service (omitted `service` defaults to the official service).
+ * Signing in on service A must not allow `redirect` to jump to a page on service B; returns undefined if invalid so callers fall back to "My computers".
  */
 export function returnPathFor(service: URL, path: unknown): string | undefined {
   const parsed = returnPathSchema.safeParse(path);
@@ -99,10 +100,10 @@ export function returnPathFor(service: URL, path: unknown): string | undefined {
   return targetService?.origin === service.origin ? parsed.data : undefined;
 }
 
-/** 同一个交接结果（按地址片段）只取一次存储；守卫重跑或并发时拿到同一个地址，不会第二次读到空而回首页。 */
+/** Take from storage at most once per handoff (keyed by URL hash); guard re-runs or concurrent calls get the same path instead of seeing empty on the second read. */
 const takenReturnPaths = new Map<string, string | undefined>();
 
-/** 取出并清掉登录前记下的地址；没有或不合格时返回 undefined。 */
+/** Read and remove the path saved before sign-in; returns undefined if missing or invalid. */
 function takeReturnPath(service: URL, handoffKey: string): string | undefined {
   const key = RETURN_KEY + service.origin;
   const cacheKey = `${service.origin}${handoffKey}`;
@@ -112,14 +113,14 @@ function takeReturnPath(service: URL, handoffKey: string): string | undefined {
     saved = sessionStorage.getItem(key);
     sessionStorage.removeItem(key);
   } catch {
-    // 存储不可用：登录后回「我的电脑」。
+    // Storage unavailable: return to "My computers" after sign-in.
   }
   const path = returnPathFor(service, saved);
   takenReturnPaths.set(cacheKey, path);
   return path;
 }
 
-/** 原地址：只有 `service` 的首页不必带回（登录后默认就去那里）。 */
+/** Original path: a home URL with only `service` does not need to be carried back (sign-in lands there by default). */
 function returnPathOf(location: ParsedLocation): string | undefined {
   const path = location.pathname + location.searchStr;
   if (location.pathname === "/" && Object.keys(location.search).every((key) => key === "service"))
@@ -129,10 +130,10 @@ function returnPathOf(location: ParsedLocation): string | undefined {
 }
 
 /**
- * 认证守卫（受保护路由的 `beforeLoad`）：
- * - 地址片段带登录交接结果时先兑换，成功后回到登录前记下的地址（片段里的一次性 token 不留在地址栏），失败回登录页并提示；
- * - 未登录时去 `/login`，`redirect` 带上原地址。
- * 没有可用服务时不拦，由页面提示从服务链接进入。
+ * Auth guard (protected route `beforeLoad`):
+ * - When the URL hash carries a sign-in handoff result, redeem it first, then return to the saved pre-sign-in path (keeping the one-time token out of the URL), or go to `/login` with a notice on failure;
+ * - When unauthenticated, redirect to `/login` with `redirect` set to the original path.
+ * Does not block when no service is available; the page prompts the user to open a service link.
  */
 export async function requireAccount({
   queryClient,
@@ -169,8 +170,8 @@ function toSignIn(location: ParsedLocation) {
 }
 
 /**
- * 账号路由的 loader 包一层：服务说会话已失效（AccountSessionExpired，本地 token 已清）时，
- * 把缓存里的会话也置空再去登录页，守卫下次不会再信任旧会话；其他错误原样抛给错误态。
+ * Wrapper for account route loaders: when the service reports an expired session (AccountSessionExpired, local token already cleared),
+ * also clear the cached session and redirect to `/login` so the guard does not trust the stale session; rethrow other errors for the error boundary.
  */
 export async function withAccountSession<T>(
   {

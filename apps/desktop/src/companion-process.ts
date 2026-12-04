@@ -7,12 +7,15 @@ import { readRelayOrigin } from "@sigo/relay/contract";
 import { hostMessageSchema } from "./companion-messages.ts";
 import { serveRecordPort } from "./record-port.ts";
 
-// 桌面托管的 Companion：在 Electron utility process 里运行，关窗后继续在线，退出 App 时由主进程要求停止。
-// core 每次连接前按「HC_SOCKET → 保存的选择 → 本机扫描」重新取；改选经本机主人 API（`/api/core/select`）。
-// 设备管理与「添加手机」的 ticket 由工作台窗口经 API（本机主人）调用，不经宿主消息。
+// Desktop-managed Companion: runs inside an Electron utility process, stays online after the
+// window closes, and is asked to stop by the main process when the app quits.
+// Before each connection, core is re-resolved in order: HC_SOCKET -> saved selection -> local scan;
+// switching selection goes through the Local owner API (`/api/core/select`).
+// Device management and "Add phone" tickets are called by the workbench window via the API
+// (as Local owner), not through host messages.
 
 function post(message: unknown) {
-  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Electron ParentPort 不是 window.postMessage，没有 targetOrigin 参数。
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Electron ParentPort is not window.postMessage and has no targetOrigin parameter.
   process.parentPort.postMessage(message);
 }
 
@@ -20,13 +23,15 @@ const relayOrigin = readRelayOrigin(process.env.SIGO_RELAY_ORIGIN);
 const started = await startCompanion({
   host: "desktop",
   stateDirectory: process.env.SIGO_STATE_DIR || join(homedir(), ".sigo"),
-  // 本机监听服务桌面窗口（主进程经 loopback 以本机主人身份转发，ADR-0014）与中继隧道转入；
-  // 端口由系统分配，主进程从状态目录里的本机凭据读到地址。
+  // Local listener serves the desktop window (main process forwards over loopback as Local owner,
+  // ADR-0014) and incoming Relay tunnels; the port is OS-assigned and the main process reads the
+  // address from local credentials in the state directory.
   port: 0,
   ...(relayOrigin && { relayOrigin }),
 });
-// 状态目录已被另一个 Companion 持有（例如命令行的 sigo）：不启动第二个，把持有者告诉主进程，
-// 由 CompanionHost 进入 external（桌面改作客户端连它）、请本进程停止，等持有者退出再接手。
+// State directory is already held by another Companion (e.g., CLI sigo): do not start a second
+// one; report the holder to the main process so CompanionHost enters external mode (Desktop
+// connects as a client), asks this process to stop, and takes over once the holder exits.
 const companion = started.kind === "started" ? started.companion : undefined;
 if (started.kind === "already_running") post({ kind: "already-running", holder: started.holder });
 
@@ -37,7 +42,8 @@ process.parentPort.on("message", ({ data, ports }) => {
     for (const extra of ports) extra.close();
     return;
   }
-  // 数据通道端口（SIGO-289）：终端记录在这条端口与窗口的数据通道 worker 之间直达，主进程不经手。
+  // Data channel port (SIGO-289): terminal records flow directly between this port and the
+  // window's data channel worker without passing through the main process.
   if (message.data !== "stop") {
     if (!port) return;
     const { cookie } = message.data;

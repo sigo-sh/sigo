@@ -1,15 +1,15 @@
-// 按键到像素采集端（macOS）。由 cli.ts 编译并调用，不直接手跑。
+// Key-to-pixel capture helper (macOS). Compiled and invoked by cli.ts; do not run directly.
 //
-// 做三件事：
-// 1. 把目标终端窗口调到统一尺寸（辅助功能 API），确认它在最前；
-// 2. 用 ScreenCaptureKit 以显示器刷新率采集窗口内测量区域，每帧算出相对基线的变化像素数；
-// 3. 经 HID 事件流注入合成按键，记录注入时刻，按键后在超时窗口内收集所有帧，再注入退格清掉字符。
+// Performs three steps:
+// 1. Resize the target terminal window to a uniform size (via Accessibility API) and verify it is frontmost;
+// 2. Capture the measurement ROI in the window at display refresh rate with ScreenCaptureKit, counting changed pixels vs baseline per frame;
+// 3. Inject synthetic keystrokes via HID event stream, record the injection timestamp, collect all frames within the timeout window, and send backspace to clear the character.
 //
-// stdout 每行一个 JSON：先一行 {"type":"env",...}，之后每个样本一行 {"type":"sample",...}。
-// 时间戳都是 mach 绝对时间换算的纳秒，与 SCStreamFrameInfo.displayTime 同一时钟。
-// 判定「字符何时出现」不在这里做，由 detect.ts 读原始帧序列完成，阈值可事后调。
+// Outputs one JSON object per line on stdout: first {"type":"env",...}, then one {"type":"sample",...} per sample.
+// All timestamps are nanoseconds converted from mach absolute time, sharing the same clock as SCStreamFrameInfo.displayTime.
+// Determining "when the character appeared" is done in detect.ts from the raw frame sequence so thresholds can be tuned later.
 //
-// 需要：屏幕录制权限（采集）与辅助功能权限（调窗口、注入按键），授予给运行它的终端或宿主进程。
+// Requires: Screen Recording permission (capture) and Accessibility permission (window resize, key injection) granted to the running terminal or host process.
 
 import AppKit
 import ApplicationServices
@@ -23,19 +23,19 @@ struct Options {
   var preflight = false
   var prompt = false
   var bundleId = ""
-  // 指定进程（同一 bundle id 有多个实例时，如日常 Electron 与本次起的 Electron；SIGO-190）
+  // Target a specific process (when multiple instances share a bundle ID, e.g. daily Electron and the test Electron instance; SIGO-190)
   var pid: pid_t? = nil
   var samples = 120
   var warmup = 5
   var windowSize = CGSize(width: 1200, height: 800)
-  // 测量区域，相对窗口左上角，单位 pt；nil 表示整窗去掉顶部 titleInset
+  // Measurement ROI relative to the window top-left in pt; nil uses the full window minus titleInset
   var roi: CGRect? = nil
   var titleInset: CGFloat = 52
   var keyCode: CGKeyCode = 7  // kVK_ANSI_X
   var eraseKeyCode: CGKeyCode = 51  // kVK_Delete
   var settleMs = 150
   var timeoutMs = 500
-  // 单像素亮度差超过它才算变化，滤掉合成器的微小色差
+  // Per-pixel luma delta threshold to count as changed, filtering out minor compositor color drift
   var lumaThreshold = 32
 }
 
@@ -99,7 +99,7 @@ var timebase: mach_timebase_info_data_t = {
 func machToNs(_ ticks: UInt64) -> UInt64 { ticks * UInt64(timebase.numer) / UInt64(timebase.denom) }
 func nowNs() -> UInt64 { machToNs(mach_absolute_time()) }
 
-// MARK: - 窗口
+// MARK: - Window
 
 func focusedWindowFrame(pid: pid_t, resizeTo size: CGSize) -> CGRect {
   let app = AXUIElementCreateApplication(pid)
@@ -107,7 +107,7 @@ func focusedWindowFrame(pid: pid_t, resizeTo size: CGSize) -> CGRect {
   guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &value) == .success,
     let raw = value, CFGetTypeID(raw) == AXUIElementGetTypeID()
   else { fail("读不到目标应用的焦点窗口（辅助功能权限？窗口是否打开？）") }
-  let window = raw as! AXUIElement  // CFGetTypeID 已校验
+  let window = raw as! AXUIElement  // Verified via CFGetTypeID
   var target = size
   if let sizeValue = AXValueCreate(.cgSize, &target) {
     AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sizeValue)
@@ -118,10 +118,10 @@ func focusedWindowFrame(pid: pid_t, resizeTo size: CGSize) -> CGRect {
   var pos: CFTypeRef?
   var sz: CFTypeRef?
   if AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &pos) == .success, let pos {
-    AXValueGetValue(pos as! AXValue, .cgPoint, &position)  // AX 位置属性固定是 AXValue
+    AXValueGetValue(pos as! AXValue, .cgPoint, &position)  // AX position attribute is always an AXValue
   }
   if AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &sz) == .success, let sz {
-    AXValueGetValue(sz as! AXValue, .cgSize, &actual)  // AX 尺寸属性固定是 AXValue
+    AXValueGetValue(sz as! AXValue, .cgSize, &actual)  // AX size attribute is always an AXValue
   }
   return CGRect(origin: position, size: actual)
 }
@@ -132,10 +132,10 @@ func screen(for displayID: CGDirectDisplayID) -> NSScreen? {
   }
 }
 
-// MARK: - 采集
+// MARK: - Capture
 
 final class FrameSink: NSObject, SCStreamOutput, @unchecked Sendable {
-  // 所有可变状态只在 queue 上访问
+  // All mutable state is accessed only on queue
   let queue = DispatchQueue(label: "k2p.frames")
   private let lumaThreshold: Int
   private var current: [UInt8] = []
@@ -231,8 +231,8 @@ func postKey(_ code: CGKeyCode) {
 
 func sleepMs(_ ms: Int) async { try? await Task.sleep(nanoseconds: UInt64(ms) * 1_000_000) }
 
-// 当前输入源是否为直接出字的键盘布局（ABC、U.S. 等）。拼音之类输入法会把注入的 x 收进组字（画面只出预编辑或候选窗，
-// shell 收不到），测出来的不是回显；输入源跟随前台应用，须在目标在最前时检查（SIGO-296）。
+// Check whether the current input source is a direct keyboard layout (ABC, U.S., etc.). IMEs like Pinyin capture injected 'x' into composition
+// (showing only preedit or candidate window so the shell receives nothing), which does not measure echo; input source follows the frontmost app, so check when target is frontmost (SIGO-296).
 func plainKeyboardLayout() -> (ok: Bool, name: String) {
   guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else { return (false, "未知") }
   func property(_ key: CFString) -> String? {
@@ -243,12 +243,12 @@ func plainKeyboardLayout() -> (ok: Bool, name: String) {
   return (property(kTISPropertyInputSourceType) == (kTISTypeKeyboardLayout as String), name)
 }
 
-// 等 ROI 内像素静止：最近 settleMs 内没有像素变化（避免同屏其他刷屏窗格触发的 0px 帧把 waitQuiet 拖到 3s 超时，SIGO-323）。
-// since 是刚注入按键的时刻：按键引起的那一帧可能还没到，只看「上次变化多久以前」会在空闲画面上立刻返回（SIGO-296）。
+// Wait until pixels in the ROI settle: no pixel change within settleMs (avoiding 0px frames from other busy panes on screen dragging waitQuiet to the 3s timeout, SIGO-323).
+// since is the timestamp when a key was just injected: the resulting frame may not have arrived yet, and checking only "time since last change" would return immediately on an idle screen (SIGO-296).
 func waitQuiet(_ sink: FrameSink, settleMs: Int, since: UInt64 = 0) async {
   let deadline = nowNs() + 3_000_000_000
   while nowNs() < deadline {
-    // displayTime 是该帧预定上屏的时刻，可能晚于现在：先比大小再减，免得 UInt64 下溢陷阱（SIGO-190 修）
+    // displayTime is the scheduled presentation time of the frame and may be later than now: compare before subtracting to avoid UInt64 underflow (fixed in SIGO-190)
     let now = nowNs()
     let last = max(sink.snapshot().lastChangeNs, since)
     if now > last && now - last >= UInt64(settleMs) * 1_000_000 { return }
@@ -326,7 +326,7 @@ struct Capture {
 
     let config = SCStreamConfiguration()
     config.sourceRect = roi.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
-    // 按 pt 采集（1x），字形仍有几十个像素变化，又把每帧比较量压到最小
+    // Capture at pt resolution (1x): glyphs still change dozens of pixels while minimizing per-frame comparison cost
     config.width = Int(roi.width)
     config.height = Int(roi.height)
     config.minimumFrameInterval = CMTime(value: 1, timescale: 240)
@@ -352,9 +352,9 @@ struct Capture {
     ])
 
     for index in 0..<(o.warmup + o.samples) {
-      // 防止把按键打进别的应用：每次注入前确认目标仍在最前
-      // 别的应用短暂抢走前台（同机并行跑的桌面测试开关窗口）时，先被动等它把前台还回来（最多 60 秒，不去抢，
-      // 免得打断别人的测试），还不回来再激活一次目标。注入前的判断不变：只在目标在最前时发键（SIGO-190）。
+      // Prevent sending keystrokes to another app: confirm the target is still frontmost before each injection.
+      // If another app briefly steals focus (e.g., parallel desktop tests opening/closing windows), passively wait up to 60s for it to return focus without stealing it back
+      // (to avoid disrupting other tests), then re-activate the target once. Pre-injection guard remains unchanged: only send keys when target is frontmost (SIGO-190).
       if NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier {
         var waited = 0
         while waited < 120 && NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier {
@@ -386,7 +386,7 @@ struct Capture {
       if index >= o.warmup {
         emit(["type": "sample", "index": index - o.warmup, "keyDownAt": keyDownAt, "frames": frames])
       }
-      // 退格同样只在目标在最前时发（等它回来；拿不回就停止，别把退格打进别的应用）
+      // Likewise send backspace only when target is frontmost (wait for it to return; stop if not regained, to avoid backspacing in another app)
       var erasable = 0
       while erasable < 120 && NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier {
         await sleepMs(500)
@@ -399,8 +399,8 @@ struct Capture {
       let erasedAt = nowNs()
       let beforeEraseChanges = sink.snapshot().changeCount
       postKey(o.eraseKeyCode)
-      // 等退格真正让 ROI 内像素变化至少一帧（最长 450ms，覆盖高负载多窗格 ~260ms 延迟），避免 waitQuiet
-      // 把上一轮静止期误判为退格已完成而导致退格与下一轮按键串扰。
+      // Wait until backspace actually changes pixels in the ROI for at least one frame (up to 450ms, covering ~260ms high-load multi-pane latency),
+      // so waitQuiet does not mistake the previous idle period for completed erasure and cause cross-talk with the next keystroke.
       let eraseDeadline = nowNs() + 450_000_000
       while nowNs() < eraseDeadline && sink.snapshot().changeCount == beforeEraseChanges {
         await sleepMs(10)

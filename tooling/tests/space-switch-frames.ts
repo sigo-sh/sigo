@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 
 export { classifyWorkbench, type SceneRegions } from "../bench/space-switch/frame-classifier.ts";
 
-/** Chromium 发出的整页合成帧。合成器可以合并帧，时间戳间隙随原图一起保留。 */
+/** Full-page compositor frames emitted by Chromium. The compositor may coalesce frames; timestamp gaps are preserved with the raw images. */
 export async function captureWorkbench(page: Page) {
   const session = await page.context().newCDPSession(page);
   const frames: { png: Buffer; time: number }[] = [];

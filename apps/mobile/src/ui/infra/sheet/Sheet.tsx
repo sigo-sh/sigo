@@ -3,15 +3,16 @@ import {
   type PositionChangeEvent,
   type TrueSheetProps,
 } from "@lodev09/react-native-true-sheet";
-// 功能自持的原生 bottom sheet（双端 TrueSheet 4.0.1）。
+// Feature-owned native bottom sheet (cross-platform TrueSheet 4.0.1).
 //
-// 用法：功能组件 `const sheet = useSheet<T>()`，在同一处声明 `<Sheet controller={sheet}>…</Sheet>`，
-// 触发点 `await sheet.present()` 拿结果。实例、body 与业务状态都归功能——body 就在功能的 React 子树里。
-// 呈现顺序：父 sheet 的 body 里再声明的 `<Sheet>` 叠放其上；互不相关的 sheet 先请当前在场者关闭，
-// 按原生关闭完成事件接续呈现。
+// Usage: feature component calls `const sheet = useSheet<T>()`, renders `<Sheet controller={sheet}>...</Sheet>`,
+// and awaits `sheet.present()` at the trigger site. Instance, body, and feature state belong to the feature --
+// the body lives directly in the feature's React subtree.
+// Presentation order: a `<Sheet>` rendered inside a parent sheet's body stacks above it; unrelated sheets
+// ask the currently active sheet to dismiss first and proceed once native dismissal finishes.
 //
-// 不画把手：全仓 sheet 都是单档（auto 或满高）。
-// TrueSheet 的 import 只准出现在本文件（单一底座出口）。
+// No grabber: all sheets in this repo are single-detent (auto or full height).
+// TrueSheet imports are allowed only in this file (single base adapter).
 import {
   Component,
   useEffect,
@@ -35,7 +36,7 @@ import {
 } from "./sheetScope.ts";
 import { sessionOf, type SheetController } from "./sheetSession.ts";
 
-/** 高度档：`content` = 按内容自适应；`large` = 盖满可用高度，body 用列表。 */
+/** Height detent: `content` = fit to content; `large` = fill available height with a scrollable list body. */
 export type SheetSize = "content" | "large";
 export type SheetSurface = "plain" | "grouped";
 
@@ -43,7 +44,7 @@ export interface SheetProps<T> {
   readonly controller: SheetController<T>;
   readonly children: ReactNode;
   readonly size?: SheetSize;
-  /** body 的屏型；Sigo 当前只有单一深色 / 浅色背景，保留字段对齐 Berth API。 */
+  /** Body surface style; Sigo currently has a single dark/light background, kept for Berth API parity. */
   readonly surface?: SheetSurface;
   readonly dismissible?: boolean;
   readonly testID?: string;
@@ -149,7 +150,7 @@ export function Sheet<T>({
   );
 }
 
-/** 渲染期异常：关本 sheet（按取消结算），不炸宿主屏。 */
+/** Render-time error boundary: closes this sheet (settled as cancelled) without crashing the host screen. */
 class SheetBodyBoundary extends Component<
   { readonly children: ReactNode; readonly onCaught: () => void },
   { readonly failed: boolean }
@@ -169,7 +170,7 @@ class SheetBodyBoundary extends Component<
   }
 }
 
-/** 原生 header 槽里的顶栏出口：只订阅顶栏槽。 */
+/** Top bar outlet inside the native header slot: subscribes only to the header slot. */
 function SheetHeaderOutlet({
   slot,
   background,

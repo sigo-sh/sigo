@@ -1,6 +1,6 @@
-// Liquid Glass 背板（Android / iOS < 26 退化）：铺满父容器、垫在子节点底下的实色 `float` 面。
-// iOS 26+ 由 metro 取 `GlassBackdrop.ios.tsx` 的真实 SwiftUI 玻璃。父容器自己给尺寸 / 圆角与内容，
-// 本件只画材质、不吃触摸。只准用在控件与导航层，内容层不上玻璃。
+// Liquid Glass backdrop (Android / iOS < 26 fallback): solid `float` surface filling the parent behind child nodes.
+// iOS 26+ resolves `GlassBackdrop.ios.tsx` via Metro for real SwiftUI glass. Parent provides size, corner radius, and content;
+// this component only renders the material and ignores touches. Use only on controls and navigation layers, never content layers.
 import { StyleSheet, View } from "react-native";
 
 export type GlassBackdropShape = "capsule" | "circle" | { readonly cornerRadius: number };

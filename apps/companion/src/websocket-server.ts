@@ -2,8 +2,9 @@ import { createHash } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 
-// 本机监听上的最小 WebSocket 服务端（RFC 6455），只给终端数据通道用：只收发二进制消息，不协商扩展，
-// 客户端帧必须带掩码，单条消息有上限。文本消息、未知操作码、保留位、超长消息一律关闭连接，不跳过继续。
+// Minimal WebSocket server (RFC 6455) on the local listener, dedicated to the terminal data channel:
+// binary messages only, no extensions negotiated, client frames must be masked, and per-message size is capped.
+// Text messages, unknown opcodes, reserved bits, and oversized messages close the connection without skipping.
 
 const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const OPCODE = { continuation: 0, text: 1, binary: 2, close: 8, ping: 9, pong: 10 } as const;
@@ -19,7 +20,7 @@ const STATUS_TEXT = new Map([
   [503, "Service Unavailable"],
 ]);
 
-/** 握手失败时回的 HTTP 错误（JSON 错误码，与 HTTP API 同一形状），随后断开。 */
+/** HTTP error returned on handshake failure (JSON error code matching the HTTP API), then closes the socket. */
 export function refuseUpgrade(socket: Duplex, status: number, error: string): void {
   const body = JSON.stringify({ error });
   socket.end(
@@ -29,7 +30,7 @@ export function refuseUpgrade(socket: Duplex, status: number, error: string): vo
   );
 }
 
-/** 请求是否是合法的 WebSocket 升级；不是时给出拒绝原因。 */
+/** Checks whether the request is a valid WebSocket upgrade; returns a refusal reason otherwise. */
 export function upgradeRefusal(request: IncomingMessage): string | undefined {
   const key = request.headers["sec-websocket-key"];
   if (request.method !== "GET") return "method_not_allowed";
@@ -39,31 +40,32 @@ export function upgradeRefusal(request: IncomingMessage): string | undefined {
   return undefined;
 }
 
-/** 客户端在 `Sec-WebSocket-Protocol` 里提供的子协议。 */
+/** Subprotocols offered by the client in `Sec-WebSocket-Protocol`. */
 export function offeredProtocols(request: IncomingMessage): string[] {
   const header = request.headers["sec-websocket-protocol"];
   return typeof header === "string" ? header.split(",").map((value) => value.trim()) : [];
 }
 
 export interface BinaryWebSocket {
-  /** 排入一条二进制消息；连接已关时忽略。返回此刻待写字节数（调用方据此背压）。 */
+  /** Enqueue a binary message; ignored if closed. Returns current writable buffered bytes for backpressure. */
   send(data: Uint8Array): number;
-  /** 待写字节降到 0 或连接关闭时 resolve。 */
+  /** Resolves when writable buffered bytes drop to 0 or the connection closes. */
   drained(): Promise<void>;
-  /** 发关闭帧并结束连接。 */
+  /** Send a close frame and terminate the connection. */
   close(code: number, reason: string): void;
   readonly closed: boolean;
 }
 
 export interface WebSocketHandlers {
   message(data: Uint8Array): void;
-  /** 连接结束（任一方关闭、协议错误、底层断开），只调用一次。 */
+  /** Connection ended (closed by either side, protocol error, or transport disconnect); invoked once. */
   close(): void;
 }
 
 /**
- * 完成握手并返回连接。调用方先用 `upgradeRefusal` 校验请求、选好子协议；`maxMessageBytes` 是单条消息
- * （分片拼起来后）的上限，超过即以 1009 关闭。
+ * Completes the handshake and returns the connection. Callers validate the request with `upgradeRefusal`
+ * and pick a subprotocol first; `maxMessageBytes` caps a single message (after reassembling fragments),
+ * closing with 1009 if exceeded.
  */
 export function acceptWebSocket(
   request: IncomingMessage,
@@ -126,7 +128,7 @@ export function acceptWebSocket(
     connection.close(code, reason);
   }
 
-  /** 解出缓冲里所有完整帧；不完整的留到下次。 */
+  /** Parse all complete frames in the buffer; incomplete trailing bytes wait for the next chunk. */
   function parse() {
     for (;;) {
       if (connection.closed || pending.length < 2) return;
@@ -161,7 +163,7 @@ export function acceptWebSocket(
     }
   }
 
-  /** 处理一帧；连接因此结束时返回 false。 */
+  /** Handle a single frame; returns false if the connection ended as a result. */
   function handleFrame(fin: boolean, opcode: number, payload: Buffer): boolean {
     switch (opcode) {
       case OPCODE.ping:
@@ -189,14 +191,14 @@ export function acceptWebSocket(
         return !closed;
       }
       default:
-        // 文本消息与未知操作码：这条通道只收二进制记录。
+        // Text messages and unknown opcodes: this channel accepts binary records only.
         fail(1003, "binary_only");
         return false;
     }
   }
 
   handler = handlers(connection);
-  // 处理函数建立期间连接就结束了（例如通道一打开就发现会话已失效）：补一次收尾。
+  // Connection ended while handlers were being constructed (e.g. session already expired on open): finalize once.
   if (closed) handler.close();
   socket.on("data", (chunk: Buffer) => {
     pending = pending.length ? Buffer.concat([pending, chunk]) : chunk;
@@ -209,7 +211,7 @@ export function acceptWebSocket(
   return connection;
 }
 
-/** 服务端帧不带掩码。 */
+/** Server frames are unmasked. */
 function frame(opcode: number, payload: Uint8Array): Buffer {
   const length = payload.length;
   const header =

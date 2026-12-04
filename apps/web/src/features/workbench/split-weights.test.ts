@@ -25,7 +25,7 @@ describe("dragWeights", () => {
   });
 
   it("只改分隔线两侧那一对，两者权重之和不变", () => {
-    // 三格 1:1:2，第一条分隔线两侧各 300px，向右拖 150px：前两格变成 450:150。
+    // Three Panes at 1:1:2 with 300px on each side of the first divider, dragged 150px right: first two become 450:150.
     const weights = dragWeights({ index: 0, weights: [1, 1, 2], before: 300, after: 300 }, 150);
     expect(weights).toEqual([1.5, 0.5, 2]);
   });

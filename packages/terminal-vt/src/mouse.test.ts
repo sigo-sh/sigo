@@ -4,8 +4,8 @@ import { createInputEncoders } from "./input.ts";
 import type { MouseEncoder, MouseInput, MouseModes } from "./mouse.ts";
 import { loadVtModule, vtWasmPath } from "./node.ts";
 
-// 期望字节都是 xterm 鼠标上报规范里的已知字面量（X10 / SGR 1006 / URXVT 1015），不由实现推算。
-// 位置按格子：格宽 8、格高 16 的 CSS 像素，(x, y) = (col*8+1, row*16+1) 落在 (col, row) 格内。
+// Expected bytes are known literals from xterm mouse reporting specs (X10 / SGR 1006 / URXVT 1015), not derived from the implementation.
+// Coordinates are cell-based: CSS pixels with cellWidth 8 and cellHeight 16, so (x, y) = (col*8+1, row*16+1) lands in cell (col, row).
 const available = vtWasmPath() !== undefined || process.env.CI !== undefined;
 let mouse: MouseEncoder;
 

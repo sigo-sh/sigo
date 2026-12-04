@@ -3,22 +3,23 @@ import { useState } from "react";
 
 import { unreachableDurationLabel } from "./pane-status.ts";
 
-// 机器目标单点故障隔离与恢复判定（SIGO-259）：
-// 单个 `hc machine` 目标掉线或永久身份变化只影响该目标的目录新鲜度与窗格，绝不牵连本机 core 或其他正常目标。
+// Single-point failure isolation and recovery detection for machine targets (SIGO-259):
+// An individual `hc machine` target going offline or changing its permanent identity only affects that
+// target's directory freshness and panes, never the local core or other healthy targets.
 
 type CoreEntry = TerminalDirectory["cores"][number];
 
-/** 该机器目标是否不可用（掉线、重连中、需要重新登录或永久身份失配）。 */
+/** Whether this machine target is unavailable (unreachable, reconnecting, needs login, or identity mismatch). */
 export function isMachineTargetOffline(machine: TerminalMachine | undefined): boolean {
   return Boolean(machine && machine.state !== "connected");
 }
 
-/** 该机器目标是否因同址/同名返回不同永久 id 而被锁定为身份失配。 */
+/** Whether this machine target is locked due to an identity mismatch at the same address/name. */
 export function isMachineTargetIdentityMismatch(machine: TerminalMachine | undefined): boolean {
   return machine?.state === "identity_mismatch";
 }
 
-/** 该机器目标的目录是否处于待同步状态（仅针对机器目标，不代表本机 core 失联）。 */
+/** Whether this machine target's directory is waiting to sync (scoped to the machine target, not local core loss). */
 export function isMachineTargetDirectoryStale(core: CoreEntry | undefined): boolean {
   if (!core?.machine) return false;
   return (
@@ -80,9 +81,10 @@ export function createMachineRecoveryTrack(
 }
 
 /**
- * 推进单个机器目标的恢复计数：
- * - 只有当同一个机器目标从离线恢复回 `connected`（且非 `identity_mismatch`）或服务端推进其独立代次时递增；
- * - 身份变化（`identity_mismatch`）绝不递增恢复计数，避免触发自动重附着到同址新 core。
+ * Advances the recovery counter for a single machine target:
+ * - Increments only when the same machine target recovers from offline to `connected` (and not `identity_mismatch`),
+ *   or when the server advances its independent generation.
+ * - Identity changes (`identity_mismatch`) never increment the recovery counter, preventing auto-reattach to a new core at the same address.
  */
 export function advanceMachineRecovery(
   previous: MachineRecoveryTrack,
@@ -138,7 +140,7 @@ export function advanceMachineRecovery(
   };
 }
 
-/** 追踪单个机器目标从断线恢复到在线（且身份校验通过）的次数；不影响本机或其他目标。 */
+/** Tracks how many times a single machine target recovers from offline to online (with verified identity); does not affect this computer or other targets. */
 export function useMachineTargetRecovery(
   coreId: string,
   machine: TerminalMachine | undefined,

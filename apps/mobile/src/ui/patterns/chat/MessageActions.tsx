@@ -1,6 +1,6 @@
-// 一条消息的动作菜单：入口只按调用方算好的 `actions` 显示，界面不判权限。
-// 首行快捷表情 + 「+」开系统表情键盘；下面 Copy / Reply / Edit / 撤回 / 举报。
-// 来源特有的菜单项由壳经 `menuExtras` 追加。内容放进屏持有的 sheet 里。
+// Action menu for a message: renders entries strictly from caller-computed `actions` without checking permissions in the UI.
+// Top row has quick reactions + "+" to open the system emoji keyboard; below are Copy / Reply / Edit / Remove / Report.
+// Source-specific menu items are appended by the shell via `menuExtras`. Content is placed inside a screen-owned sheet.
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 
@@ -9,7 +9,7 @@ import type { IconName } from "../../foundation/iconName.ts";
 import { Icon } from "../../primitives/icon/Icon.tsx";
 import type { ChatAction, ChatReaction } from "./chatTypes.ts";
 
-/** 完整表情面板 = 系统表情键盘：一个只收首个表情字符的输入框，输入即反应并收起 sheet。 */
+/** Full emoji picker = system emoji keyboard: an input accepting only the first emoji character, reacting immediately and closing the sheet. */
 export function firstEmojiOf(text: string): string | null {
   const chars = Array.from(text.trim());
   if (chars.length === 0) return null;
@@ -38,11 +38,11 @@ export function firstEmojiOf(text: string): string | null {
 }
 
 export interface ChatMessageActionLabels {
-  /** 撤回项。 */
+  /** Remove action label. */
   readonly remove?: string;
-  /** 举报作者项。 */
+  /** Report author action label. */
   readonly reportAuthor?: string;
-  /** 存为技能项。 */
+  /** Save as skill action label. */
   readonly saveSkill?: string;
 }
 
@@ -58,10 +58,10 @@ export function MessageActions({
 }: {
   readonly actions: readonly ChatAction[];
   readonly reactions: readonly ChatReaction[];
-  /** 首行快捷表情。 */
+  /** Top-row quick reactions. */
   readonly quickReactions: readonly string[];
   readonly labels?: ChatMessageActionLabels;
-  /** 来源特有的菜单项；`close` 收起菜单。 */
+  /** Source-specific menu items; `close` dismisses the menu. */
   readonly menuExtras?: (close: () => void) => ReactNode;
   readonly onAction: (action: ChatAction) => void;
   readonly onReact: (emoji: string) => void;

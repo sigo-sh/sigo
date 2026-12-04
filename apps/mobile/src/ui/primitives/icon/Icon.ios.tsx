@@ -1,5 +1,5 @@
-// 图标单门的 iOS 实现：expo-symbols 的 SymbolView 画 SF Symbol，字形由 foundation/iconName 映射。
-// Android 与测试解析到同目录 Icon.tsx。
+// Single iOS icon entrypoint: expo-symbols SymbolView renders SF Symbols mapped from foundation/iconName.
+// Android and tests resolve to Icon.tsx in the same directory.
 import { SymbolView } from "expo-symbols";
 
 import { ICON_SF_SYMBOLS } from "../../foundation/iconName.ts";

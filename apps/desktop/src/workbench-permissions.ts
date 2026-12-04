@@ -1,9 +1,10 @@
-// 工作台会话的权限（SIGO-187）：终端渲染器的字体栈要读本机字体文件（`queryLocalFonts`，ADR-0018「Rust 字体栈」），
-// 所以放行 `local-fonts`，且只对工作台自己的页面；其余权限一律拒绝。
+// Workbench session permissions (SIGO-187): the terminal renderer's font stack needs to read
+// local font files (`queryLocalFonts`, ADR-0018 "Rust Font Stack"), so allow `local-fonts`
+// only for the workbench's own pages; reject all other permissions.
 
 const GRANTED = new Set(["local-fonts"]);
 
-/** 某来源（页面地址或 origin）请求或查询的权限是否放行。 */
+/** Whether a permission request or query from an origin (page URL or origin) is allowed. */
 export function grantsWorkbenchPermission(
   permission: string,
   origin: string,

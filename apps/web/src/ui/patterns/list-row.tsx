@@ -4,8 +4,8 @@ import type * as React from "react";
 import { cn } from "../lib/utils.ts";
 
 /**
- * 列表行的容器：描边 + `container` 圆角、内边距 4，行圆角同心 10 − 4 = 6（`control`）。
- * 设备、终端目录这类「行即入口」的列表用它；行之间不画分隔线。
+ * Container for list rows: bordered with `container` radius and 4px padding, yielding concentric 10 - 4 = 6px (`control`) row radius.
+ * Used for "row as entry point" lists such as devices and terminal directories; no dividers between rows.
  */
 function ListRowGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
@@ -18,24 +18,24 @@ function ListRowGroup({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 interface ListRowProps extends Omit<React.ComponentProps<"div">, "title"> {
-  /** 左侧图标 / 头像（建议 16 图标或 28 头像） */
+  /** Leading icon / avatar (16px icon or 28px avatar recommended) */
   leading?: React.ReactNode;
-  /** 主文字（`body` 500） */
+  /** Primary text (`body` 500) */
   title: React.ReactNode;
-  /** 次文字（`label` muted） */
+  /** Secondary text (`label` muted) */
   description?: React.ReactNode;
-  /** 右侧 meta / chip */
+  /** Trailing meta / chip */
   trailing?: React.ReactNode;
-  /** 选中：`--fill-strong` 底 + `aria-current` */
+  /** Selected state: `--fill-strong` background + `aria-current` */
   selected?: boolean;
   /**
-   * 把行样式落到唯一子元素上（`<a>` / `<Link>` / `<button>`），整行可点。
-   * 此时 children 只放那个空元素，内容一律走 props。
+   * Merges row styling onto its single child (`<a>` / `<Link>` / `<button>`) so the whole row is clickable.
+   * When true, pass only that empty element as children and supply all content via props.
    */
   asChild?: boolean;
 }
 
-/** 列表行：最小高 `--row-comfy`；可点行悬停 `--fill-faint`，选中 `--fill-strong` */
+/** List row: minimum height `--row-comfy`; `--fill-faint` on hover when clickable, `--fill-strong` when selected */
 function ListRow({
   leading,
   title,

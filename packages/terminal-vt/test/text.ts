@@ -1,4 +1,4 @@
-// 从引擎读出的「历史 + 屏幕」文字，软换行拼成逻辑行、去掉尾部空行，与 core 的 `terminal.read` 同形。
+// Text read from the engine ("scrollback + screen"), soft-wrapped into logical lines with trailing empty lines stripped to match core's `terminal.read`.
 import { CELL_WORDS, EXTRA_WORDS, INFO } from "../src/layout.ts";
 import { packedLines, type VtTerminal } from "../src/vt.ts";
 

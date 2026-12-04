@@ -1,18 +1,23 @@
-// 渲染器性能门禁（接缝 3，SIGO-182）：测试终端（wasm libghostty-vt）把 VT 输出逐段写进屏幕 SAB，渲染器直接读
-// 同一块 SAB（ADR-0028），在 Chromium 与 WebKit 里测
-// - 大屏流式输出（240×70，每帧 3 行带色输出、整屏滚动）每帧耗时：Worker 里拉 SAB 行 + 建场景上传提交，
-//   到 GPU 做完这一帧为止（`gpuMs`）；SIGO-187 删掉旧渲染器后不再有「快于现有渲染器」的对照；
-//   1x 与 2x DPR 各测一遍（SIGO-184：字形由 Rust 字体栈光栅，2x 下图集与像素量都是四倍）；
-// - 回显延迟（80×24，每次一格）：从主线程写入 VT 输出、发布到 SAB 到这一帧 GPU 做完；
-// - P2 退出标准（SIGO-187）：4K 单窗格（2x DPR、3840×2160 设备像素铺满）每帧总耗时要在 120Hz 一帧（8.33ms）内；
-//   四个大窗格（4K 屏四等分，各 1920×1080 设备像素）挂在同一个设备上同时刷屏，每批四个窗格一起画完要在
-//   60Hz 一帧（16.7ms）内。4K 单窗格进基线比较；四窗格一批要等四块画布的 GPU 完成，和 check 里其他浏览器测试
-//   抢 GPU 时波动到数倍（WebKit 实测 2.5ms → 10ms），只报告不比较。P2 是否达标另打报告（绝对值随机器变，不硬断言）。
-// - 回看平滑滚动（SIGO-192）：240×70、带几百行历史，像素滚轮每次滚 0.37 行（多数帧停在两行之间、隔几帧跨一行），
-//   每帧从视图推图层到 GPU 做完的耗时与 Worker CPU；只改亚行平移的帧不重建格子。
-// 换算成本机标尺倍数后与 perf/<浏览器>-<平台>.json 比，方法同 SIGO-154：2.5 倍阈值、1ms 余量、超阈值重测一次。
-// 墙钟读数随负载波动，不进 `pnpm check`；在仓库根目录 `pnpm perf` 跑（同时跑本地终端引擎的吞吐基准）。
-// 更新基线（仓库根目录）：SIGO_PERF=1 SIGO_PERF_UPDATE=1 pnpm exec vitest run --project terminal-renderer packages/terminal-renderer/src/perf.test.ts
+// Renderer performance gate (seam 3, SIGO-182): the test terminal (wasm libghostty-vt) feeds VT output in chunks into
+// the screen SAB, which the renderer reads directly (ADR-0028), measured in Chromium and WebKit:
+// - Large-screen streaming (240x70, 3 colored lines per frame, full-screen scroll) per-frame cost: from Worker pulling
+//   SAB rows + scene upload/submit until GPU finishes the frame (`gpuMs`); after SIGO-187 removed the legacy renderer,
+//   the "faster than legacy" comparison no longer exists; measured at both 1x and 2x DPR (SIGO-184: glyphs are rasterized
+//   by the Rust font stack, so 2x has 4x the atlas and pixel area);
+// - Echo latency (80x24, one cell at a time): from main thread writing VT output and publishing to SAB until GPU finishes the frame;
+// - P2 exit criteria (SIGO-187): 4K single pane (2x DPR, full 3840x2160 device pixels) must stay within one 120Hz frame
+//   (8.33ms); four large panes (4K quadrant split, 1920x1080 device pixels each) streaming on the same device must finish
+//   each batch of four panes within one 60Hz frame (16.7ms). 4K single pane is compared against baseline; four-pane batch
+//   waits for GPU completion on four canvases and fluctuates several-fold when contending with other browser tests in check
+//   (measured 2.5ms -> 10ms on WebKit), so it is reported without regression gating. P2 compliance is reported separately
+//   (absolute values vary by machine, no hard assertion).
+// - Smooth scrollback scrolling (SIGO-192): 240x70 with several hundred history lines, pixel wheel scrolling 0.37 rows per
+//   step (most frames stop mid-line, crossing a line every few frames), measuring per-frame cost from view overlay push to
+//   GPU completion and Worker CPU; frames changing only sub-row offset do not rebuild cells.
+// Normalized by local calibration baseline and compared against perf/<browser>-<platform>.json using the SIGO-154 method:
+// 2.5x threshold, 1ms slack, retry once on threshold breach.
+// Wall-clock readings fluctuate with load, so excluded from `pnpm check`; run `pnpm perf` at repo root (also runs local terminal engine throughput benchmarks).
+// Update baseline (repo root): SIGO_PERF=1 SIGO_PERF_UPDATE=1 pnpm exec vitest run --project terminal-renderer packages/terminal-renderer/src/perf.test.ts
 import { afterEach, beforeAll, describe, expect, inject, test } from "vitest";
 import { commands, page, server } from "vitest/browser";
 import { z } from "zod";
@@ -29,16 +34,16 @@ const ECHO_SAMPLES = 60;
 const HIDE_CURSOR = "\x1b[2J\x1b[H\x1b[?25l";
 
 let skip: string | undefined;
-/** 流式输出：每段一帧（第一段清屏、藏光标）。 */
+/** Streaming output: one chunk per frame (first chunk clears screen and hides cursor). */
 let stream: string[] = [];
 const ECHO = ["\x1b[2J\x1b[H$ ", ...Array.from({ length: ECHO_SAMPLES }, () => "a")];
-/** 4K 单窗格与四分之一 4K 窗格的网格（按测试字体量出的格子算）。 */
+/** Grid sizes for 4K single pane and quarter-4K pane (computed from measured test font cell size). */
 let fullGrid = { cols: 0, rows: 0 };
 let quarterGrid = { cols: 0, rows: 0 };
-/** 4K 屏的 CSS 像素（2x DPR 下 3840×2160 设备像素）。 */
+/** 4K screen in CSS pixels (3840x2160 device pixels at 2x DPR). */
 const SCREEN_4K = { width: 1920, height: 1080 } as const;
 const FRAME_120HZ_MS = 1000 / 120;
-/** 测试字体 16px 的格子（本机标尺按它画 80×24）。 */
+/** Cell size for 16px test font (local baseline draws 80x24 at this size). */
 let probeCell = { width: 10, height: 20 };
 const FRAME_60HZ_MS = 1000 / 60;
 const panes: Pane[] = [];
@@ -54,7 +59,7 @@ beforeAll(async () => {
     for (let line = 0; line < 3; line += 1) chunk += outputLine((seed += 1));
     stream.push(chunk);
   }
-  // 网格按视图量出的格子铺满屏幕（与工作台按视口算行列同一口径）。
+  // Size the grid to fill the screen using the view's measured cell size (same method as workbench viewport sizing).
   const probe = await mountPane({ ...SMALL, host: testHost() });
   const cell = probe.view.cellSize;
   probeCell = cell;
@@ -74,8 +79,8 @@ afterEach(() => {
 });
 
 /**
- * 在给定 DPR 下跑：视图与两个渲染器都在挂载时读 `window.devicePixelRatio`，测试里改写它就能在 1x 屏上测 2x
- * 的像素量（画布、图集、光栅都按 2x）。跑完恢复。
+ * Run under a given DPR: both the view and renderer read `window.devicePixelRatio` on mount, so overriding it in tests
+ * simulates 2x pixel volume (canvas, atlas, and rasterization at 2x) on a 1x display. Restored afterward.
  */
 async function atDpr<T>(dpr: number, run: () => Promise<T>): Promise<T> {
   const own = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
@@ -104,7 +109,7 @@ function release(pane: Pane) {
   panes.splice(panes.indexOf(pane), 1);
 }
 
-/** 新渲染器：每段输出写进去，等这一帧画完，取 Worker 报的耗时。 */
+/** Renderer: write each chunk, wait for frame completion, and collect Worker-reported timings. */
 async function streamGpu(chunks: readonly string[], size: Size = LARGE) {
   const pane = await mount(size);
   const [first = "", ...rest] = chunks;
@@ -124,8 +129,8 @@ async function streamGpu(chunks: readonly string[], size: Size = LARGE) {
 }
 
 /**
- * 四个窗格挂在同一个设备上同时刷屏：每段输出给四个窗格各写一份，等四个都画完（同一绘制批次、同一次 GPU 完成），
- * 取这一批从写入到 GPU 做完的总耗时，以及 Worker 报的绘制批次耗时（四个窗格里最长的一个）。
+ * Four panes on the same device streaming simultaneously: write one chunk to all four panes, wait for all four to finish
+ * (same draw batch, same GPU completion), and collect total batch latency plus Worker batch duration (max across the four).
  */
 async function streamFour(chunks: readonly string[], size: Size) {
   const four = await Promise.all([0, 1, 2, 3].map(() => mount(size)));
@@ -146,11 +151,11 @@ async function streamFour(chunks: readonly string[], size: Size) {
   return { batch: distribution(batch), worker: distribution(worker) };
 }
 
-/** 每次滚轮滚的行数（不整除：多数帧停在两行之间，隔两三帧跨过一行）。 */
+/** Rows scrolled per wheel tick (non-integer so most frames stop mid-line and cross a line every 2-3 frames). */
 const SCROLL_STEP_ROWS = 0.37;
 const SCROLL_FRAMES = 120;
 
-/** 回看平滑滚动（SIGO-192）：喂完整段输出（几百行历史）后逐帧向上滚，取每帧 Worker 报的耗时。 */
+/** Smooth scrollback scrolling (SIGO-192): feed all chunks (hundreds of history lines), then scroll up frame by frame and collect Worker timings. */
 async function scrollGpu(chunks: readonly string[], size: Size = LARGE) {
   const pane = await mount(size);
   for (const chunk of chunks) pane.write(chunk);
@@ -164,7 +169,7 @@ async function scrollGpu(chunks: readonly string[], size: Size = LARGE) {
     canvas.dispatchEvent(
       new WheelEvent("wheel", { deltaY: -step, deltaMode: 0, bubbles: true, cancelable: true }),
     );
-    // 视图在下一个显示帧把图层推给 Worker：等它推出去再等这一帧画完。
+    // View pushes overlay changes to the Worker on the next animation frame: wait for push, then wait for frame completion.
     await nextFrames(1);
     const event = await pane.settle();
     if (!event) throw new Error("新渲染器没有报耗时");
@@ -176,7 +181,7 @@ async function scrollGpu(chunks: readonly string[], size: Size = LARGE) {
   return { frame: distribution(total), cpu: distribution(cpu) };
 }
 
-/** 回显延迟：主线程写入一格输出、发布到 SAB → 新渲染器这一帧 GPU 做完。 */
+/** Echo latency: main thread writes one cell and publishes to SAB -> renderer finishes GPU work for that frame. */
 async function echoGpu(chunks: readonly string[]) {
   const pane = await mount(SMALL);
   const [first = "", ...rest] = chunks;
@@ -198,25 +203,25 @@ interface Report {
   readonly browser: string;
   readonly platform: string;
   readonly unitMs: number;
-  /** 新渲染器 240×70 流式输出（1x DPR）：每帧总耗时（到 GPU 做完）与 Worker CPU 耗时。 */
+  /** Renderer 240x70 streaming (1x DPR): total frame duration (to GPU done) and Worker CPU time. */
   readonly gpuStreamingLarge: { frame: Distribution; cpu: Distribution };
-  /** 同上，2x DPR。 */
+  /** Same as above at 2x DPR. */
   readonly gpuStreamingLarge2x: { frame: Distribution; cpu: Distribution };
-  /** 新渲染器 80×24 回显：写入输出到 GPU 做完。 */
+  /** Renderer 80x24 echo: from output write to GPU completion. */
   readonly gpuEcho: { latency: Distribution };
-  /** P2：4K 单窗格（2x DPR）流式输出每帧总耗时与 Worker CPU。 */
+  /** P2: 4K single pane (2x DPR) streaming total frame duration and Worker CPU time. */
   readonly gpuStreaming4k: { frame: Distribution; cpu: Distribution };
   /**
-   * P2：四个四分之一 4K 窗格（2x DPR）同一设备同时刷屏。`worker`：一个绘制批次画完四个窗格到 GPU 做完的耗时
-   * （判 60fps 用）；`batch`：主线程写入到四个都画完，含等 Worker 的垂直同步，只作参考。
+   * P2: four quarter-4K panes (2x DPR) streaming concurrently on one device. `worker`: time for one draw batch to finish
+   * all four panes through GPU completion (used for 60fps check); `batch`: main-thread write to all four done, including Worker vsync wait (reference only).
    */
   readonly gpuStreamingFour: { batch: Distribution; worker: Distribution };
-  /** 240×70 回看平滑滚动（1x DPR，SIGO-192）：每帧总耗时（到 GPU 做完）与 Worker CPU。 */
+  /** 240x70 smooth scrollback scrolling (1x DPR, SIGO-192): total frame duration (to GPU done) and Worker CPU time. */
   readonly gpuScrollback: { frame: Distribution; cpu: Distribution };
   readonly grids: { full: Size; quarter: Size };
 }
 
-/** 本机标尺在 1x DPR 下量（与 SIGO-182 基线同口径）。 */
+/** Measure local calibration baseline at 1x DPR (consistent with SIGO-182 baseline). */
 function atDpr1<T>(run: () => T): T {
   const own = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
   Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () => 1 });
@@ -251,7 +256,7 @@ async function measure(): Promise<Report> {
   };
 }
 
-/** P2 退出标准的判定（报告用）：p95 在一帧内即不掉帧。 */
+/** P2 exit criteria verdict (for reporting): p95 within one frame budget means no dropped frames. */
 function p2Verdict(report: Report) {
   const verdict = (name: string, value: number, limit: number) =>
     `${name} p95 ${value.toFixed(2)}ms（一帧 ${limit.toFixed(2)}ms）${value <= limit ? "达标" : "未达标"}`;
@@ -263,7 +268,7 @@ function p2Verdict(report: Report) {
       report.gpuStreaming4k.frame.p95,
       FRAME_120HZ_MS,
     ),
-    // 一批四个窗格的绘制成本（Worker 从开始画到 GPU 做完）；主线程口径的 batch 含等垂直同步，只作参考。
+    // Draw cost of a batch of four panes (Worker draw start to GPU completion); main-thread batch includes vsync wait, reference only.
     verdict(
       `四窗格 4×${report.grids.quarter.cols}×${report.grids.quarter.rows} 60Hz`,
       report.gpuStreamingFour.worker.p95,
@@ -331,7 +336,7 @@ describe("渲染器性能基线", () => {
     const report = await measure();
     console.log(`[perf] ${JSON.stringify(report)}`);
     console.log(`[perf] P2 ${server.browser}：${p2Verdict(report).join("；")}`);
-    // 设了 SIGO_EVIDENCE_DIR 就把整份报告与 P2 判定落盘（证据用）。
+    // When SIGO_EVIDENCE_DIR is set, write the full report and P2 verdict to disk for evidence.
     const evidence = inject("evidenceDir");
     if (evidence)
       await commands.writeFile(
@@ -345,7 +350,7 @@ describe("渲染器性能基线", () => {
     }
     const baseline = await readBaseline();
     if (!baseline) {
-      // 新平台第一次跑：没有基线就只报告不比较（CI 的 Linux 基线要在该平台上生成，见证据「偏差」）。
+      // First run on a new platform: report without comparing when baseline is missing (CI Linux baseline must be generated on that platform; see evidence "deviation").
       console.warn(`[perf] 缺少基线 ${baselinePath()}：用 SIGO_PERF_UPDATE=1 在该平台上生成`);
       return;
     }

@@ -1,8 +1,8 @@
-// 逐帧采样的两把尺（SIGO-290）：
-// - `cdp`：Chromium 的 `Page.startScreencast`（合成器产出的整页帧，时间戳是帧交换时刻）；
-// - `sck`：macOS ScreenCaptureKit 录 Chromium 的有头窗口（WindowServer 实际合成上屏的窗口帧，displayTime），
-//   与 CDP 完全独立，用来判断「画布与 DOM 差 1 帧」是真实现象还是 screencast 的采样伪影。
-// 两种都返回同一形状：PNG 与帧上屏的墙钟时间（epoch 毫秒），以及页面视口在帧里的纵向偏移（窗口帧带浏览器顶栏）。
+// Two rulers for per-frame sampling (SIGO-290):
+// - `cdp`: Chromium's `Page.startScreencast` (compositor-produced full-page frames timestamped at frame swap);
+// - `sck`: macOS ScreenCaptureKit recording Chromium's headed window (frames actually composited to screen by WindowServer, displayTime),
+//   completely independent of CDP, used to tell whether a "1-frame gap between canvas and DOM" is real or a screencast sampling artifact.
+// Both return the same shape: PNG, wall-clock display time (epoch ms), and vertical/horizontal viewport offset inside the frame (window frames include browser chrome).
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,15 +14,15 @@ import { captureWorkbench } from "./space-switch-frames.ts";
 
 export interface SampledFrame {
   readonly png: Buffer;
-  /** 帧上屏（交换）的墙钟时间，epoch 毫秒。 */
+  /** Wall-clock time (epoch ms) when the frame was presented (swapped). */
   readonly time: number;
 }
 
 export interface FrameSampler {
   readonly kind: "cdp" | "sck";
-  /** 页面视口左上角在帧里的位置（CSS 像素，帧按每 CSS 像素一个像素输出）。 */
+  /** Top-left position of the page viewport in the frame (CSS pixels; frames are output at 1 pixel per CSS pixel). */
   readonly offset: { x: number; y: number };
-  /** 采一段动作期间上屏的每一帧（动作前先采到静止帧，动作完等 `settleMs`）。 */
+  /** Sample every frame presented during an action (captures a static baseline before the action and waits `settleMs` after). */
   sample(action: () => Promise<void>, settleMs?: number): Promise<SampledFrame[]>;
 }
 
@@ -45,7 +45,7 @@ export function cdpSampler(page: Page): FrameSampler {
   };
 }
 
-/** SCK 采样器要的外部条件：编译好的 capture.swift（`SIGO_TEST_WINDOW_CAPTURE`）与屏幕录制权限。 */
+/** External prerequisites for the SCK sampler: compiled capture.swift (`SIGO_TEST_WINDOW_CAPTURE`) and Screen Recording permission. */
 export const windowCaptureBinary = process.env.SIGO_TEST_WINDOW_CAPTURE;
 
 interface HeadedBrowser {
@@ -54,7 +54,7 @@ interface HeadedBrowser {
   close(): Promise<void>;
 }
 
-/** 起一个有头 Chromium（SCK 要按 PID 与原生窗口号录窗口）。 */
+/** Launch a headed Chromium (SCK records by PID and native window ID). */
 export async function launchHeaded(args: readonly string[]): Promise<HeadedBrowser> {
   const server = await chromium.launchServer({ headless: false, args: [...args] });
   const pid = server.process().pid;
@@ -77,7 +77,7 @@ const windowListing = (binary: string, pid: number) =>
     .map((line) => JSON.parse(line) as Record<string, unknown>)
     .filter((event) => event.type === "window");
 
-/** 按页面标题找到它所在的浏览器窗口，录这个窗口。 */
+/** Locate the browser window containing the page by its title and record that window. */
 export async function sckSampler(binary: string, pid: number, page: Page): Promise<FrameSampler> {
   const marker = `sigo-capture-${Date.now()}`;
   await page.evaluate((title) => {
@@ -101,7 +101,7 @@ export async function sckSampler(binary: string, pid: number, page: Page): Promi
       try {
         await capture.ready();
         const before = await capture.synchronize();
-        // hrtime 与墙钟的对应：同一时刻各读一次。
+        // Correspondence between hrtime and wall clock: read both at the same instant.
         const hr = process.hrtime.bigint();
         const wall = Date.now();
         await page.waitForTimeout(150);
@@ -109,7 +109,7 @@ export async function sckSampler(binary: string, pid: number, page: Page): Promi
         await page.waitForTimeout(settleMs);
         const after = await capture.synchronize();
         await capture.stop();
-        // mach 与 hrtime 的偏移：取前后两轮里往返最短的那次，区间中点。
+        // Offset between mach and hrtime: take the midpoint of the round with the shortest RTT across before/after samples.
         const best = [...before, ...after].toSorted((a, b) => a.rtt - b.rtt)[0];
         if (!best) throw new Error("窗口采样没有时钟对照");
         const machMinusHr = (best.low + best.high) / 2;

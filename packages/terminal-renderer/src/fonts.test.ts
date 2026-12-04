@@ -1,6 +1,6 @@
-// 字体栈验收（SIGO-184）：渲染器画中英混排、emoji、Powerline、连字、方框线与块元素，按上屏像素断言
-// ——方框线跨格不断、宽字符两半都有墨、emoji 是彩色的、Powerline 箭头贴着前一格的底色、2x DPR 线宽翻倍、
-// DPR 变化（跨屏）后画布跟着重定像素尺寸。
+// Font stack acceptance (SIGO-184): the renderer draws mixed CJK/Latin, emoji, Powerline, ligatures, box-drawing, and block elements, asserting on presented pixels:
+// box-drawing lines remain unbroken across cells, wide characters have ink in both halves, emoji are colored, Powerline arrows meet the previous cell's background seamlessly, 2x DPR doubles stroke width,
+// and the canvas resizes its pixel dimensions when DPR changes (moving across displays).
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { page } from "vitest/browser";
 
@@ -18,7 +18,7 @@ import { SAMPLE_AT, SAMPLE_COLS, SAMPLE_ROWS, fontSampleScreen } from "./testing
 type Rgb = readonly [number, number, number];
 
 const BACKGROUND: Rgb = [0x10, 0x14, 0x18];
-/** 离底色这么远才算「有墨」。 */
+/** Distance from the background color required to count as inked. */
 const INK = 96;
 const PRESENTATION_MARKER = {
   col: SAMPLE_COLS - 4,
@@ -57,7 +57,7 @@ function inked(image: Pixels, x: number, y: number): boolean {
 }
 
 /**
- * WebKit 在 GPU 回执后可能还没上屏。等同一份样本里独立的底色标记，避免把旧画面或未完整合成的像素当作样本。
+ * WebKit may not have presented to the screen yet after the GPU acknowledgment. Wait for an independent background marker in the same sample to avoid reading stale frames or partially composited pixels.
  */
 async function shootPresented(viewport: Element): Promise<Pixels> {
   const { col, row, color } = PRESENTATION_MARKER;
@@ -71,7 +71,7 @@ async function shootPresented(viewport: Element): Promise<Pixels> {
   throw new Error("字体样本的底色标记未上屏。");
 }
 
-/** 按 DPR 挂一个新渲染器窗格、喂样本、截图。 */
+/** Mounts a new-renderer pane at the given DPR, feeds the sample screen, and captures a screenshot. */
 async function sample(dpr: number) {
   const own = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
   Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () => dpr });
@@ -96,7 +96,7 @@ async function sample(dpr: number) {
   }
 }
 
-/** 截图里一格的像素范围（截图的像素比可能与画布不同，按比例换算）。 */
+/** Pixel bounds of a cell in the screenshot (the screenshot DPR may differ from the canvas, so scale proportionally). */
 function cellBox(image: Pixels, col: number, row: number, cells = 1) {
   const cellWidth = image.width / SAMPLE_COLS;
   const cellHeight = image.height / SAMPLE_ROWS;
@@ -123,11 +123,11 @@ describe("新渲染器字体栈", () => {
     test(`${dpr}x DPR：方框线跨格不断、线宽按 DPR`, async (context) => {
       if (skip) return context.skip(skip);
       const { canvas, image } = await sample(dpr);
-      // 单画布按 DPR 定像素尺寸（截图按页面真实像素比取，2x 画布在 1x 页面上会被缩小显示，线宽在 Rust 单测里验）。
+      // Single canvas sizes pixels by DPR (screenshots use the page's actual pixel ratio, so a 2x canvas is downscaled on a 1x page; stroke width is verified in Rust unit tests).
       expect(
         Math.abs(canvas.width - Number.parseFloat(canvas.style.width) * dpr),
       ).toBeLessThanOrEqual(1);
-      // 横线：第 0 行第 1–20 列的 ─，线所在的像素行从左到右每个像素都有墨（格与格之间不断）。
+      // Horizontal line: box-drawing horizontal segments on row 0 cols 1-20; the inked pixel row has ink at every pixel from left to right (continuous across cell boundaries).
       const { col, row, width } = SAMPLE_AT.boxTop;
       const line = cellBox(image, col + 1, row, width - 2);
       const lineRows = inkRows(image, line);
@@ -138,7 +138,7 @@ describe("新渲染器字体栈", () => {
           expect(inked(image, x, y), `横线在 (${x},${y}) 断开`).toBe(true);
         }
       }
-      // 竖线：第 0 列从第 0 行（┌ 的下半）经第 1、2 行（│）到第 3 行（└ 的上半），某一像素列上下连续。
+      // Vertical line: col 0 from row 0 (lower half of top-left corner) through rows 1-2 (vertical bar) to row 3 (upper half of bottom-left corner) has a vertically continuous inked pixel column.
       const top = cellBox(image, 0, 0);
       const bottom = cellBox(image, 0, SAMPLE_AT.boxBottom.row);
       const middleY0 = Math.round((top.y0 + top.y1) / 2) + 2;
@@ -176,13 +176,13 @@ describe("新渲染器字体栈", () => {
     const { image } = await sample(2);
     const arrow = cellBox(image, SAMPLE_AT.powerline.col, SAMPLE_AT.powerline.row);
     const before = pixel(image, arrow.x0 - 1, (arrow.y0 + arrow.y1) / 2);
-    // 箭头最左一列（中段）与前一格的蓝底同色，没有缝。
+    // Leftmost column of the arrow (middle segment) matches the previous cell's blue background with no gap.
     for (let y = arrow.y0 + 4; y < arrow.y1 - 4; y += 1) {
       expect(distance(pixel(image, arrow.x0, y), before), `(${arrow.x0},${y})`).toBeLessThanOrEqual(
         8,
       );
     }
-    // 尖端在右边中间，右上角是底色。
+    // The tip is at the middle-right; the top-right corner is background color.
     expect(distance(pixel(image, arrow.x1 - 1, arrow.y0), BACKGROUND)).toBeLessThan(INK);
   });
 
@@ -191,7 +191,7 @@ describe("新渲染器字体栈", () => {
     const { image } = await sample(2);
     const box = cellBox(image, SAMPLE_AT.ligature.col, SAMPLE_AT.ligature.row, 2);
     const middle = Math.round((box.x0 + box.x1) / 2);
-    // 两格交界处那一列有墨（连字的横线连过去）；不连字的「-」「>」之间是空的。
+    // The column at the boundary between the two cells has ink (ligature bar spans across); unligated '-' and '>' leave an empty gap between them.
     let joined = false;
     for (let y = box.y0; y < box.y1 && !joined; y += 1)
       joined = inked(image, middle, y) && inked(image, middle - 1, y);
@@ -200,7 +200,7 @@ describe("新渲染器字体栈", () => {
 
   test("DPR 变化（窗口跨屏）后单画布按新 DPR 重定像素尺寸", async (context) => {
     if (skip) return context.skip(skip);
-    // 媒体查询换成可手动触发的替身（挂视图之前换上，渲染器的跟踪用的就是它）：模拟窗口拖到 2x 屏。
+    // Replace matchMedia with a manually triggerable stub (installed before mounting the view so the renderer's watcher uses it) to simulate dragging the window to a 2x display.
     const original = window.matchMedia;
     const queries: EventTarget[] = [];
     window.matchMedia = (query: string) => {
@@ -216,7 +216,7 @@ describe("新渲染器字体栈", () => {
       for (const query of queries.splice(0)) query.dispatchEvent(new Event("change"));
       await pane.settle();
       expect(pane.surfaceCanvas().width).toBe(Math.round(before * 2));
-      // 换了查询（2dppx），再变回 1x 也能收到。
+      // Replaced with a 2dppx query so reverting to 1x is also observed.
       expect(queries.length).toBeGreaterThan(0);
     } finally {
       window.matchMedia = original;

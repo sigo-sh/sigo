@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 
-// 官方 Web 站点的静态托管配置（apps/web/wrangler.jsonc）：测试夹具用 Miniflare 托管 apps/web/dist 时直接读它，
-// 不再手抄一份；站点改了回退规则，夹具跟着变。
+// Static hosting config for the official Web site (apps/web/wrangler.jsonc): test fixtures serving apps/web/dist via
+// Miniflare read it directly instead of duplicating it, so fallback rule changes propagate automatically.
 
-/** 去掉 JSONC 的注释和结尾逗号（跳过字符串里的内容），得到标准 JSON。 */
+/** Strip JSONC comments and trailing commas (skipping string contents) to produce standard JSON. */
 export function stripJsonc(source: string): string {
   let output = "";
   for (let index = 0; index < source.length; index++) {
@@ -25,7 +25,7 @@ export function stripJsonc(source: string): string {
   return output.replace(/,(\s*[}\]])/g, "$1");
 }
 
-/** wrangler.jsonc 里 `assets.not_found_handling` 的值，原样交给 Miniflare 的 `assetConfig`。 */
+/** Value of `assets.not_found_handling` in wrangler.jsonc, passed verbatim to Miniflare's `assetConfig`. */
 export function webAssetConfig(): {
   not_found_handling: "single-page-application" | "404-page" | "none";
 } {

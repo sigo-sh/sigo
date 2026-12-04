@@ -1,4 +1,4 @@
-// 只读取明确指定的单个窗口。仅查询已有权限，无窗口激活、按键注入或授权请求。
+// Captures only a single explicitly specified window. Only queries existing permissions; no window activation, key injection, or permission prompts.
 import CoreGraphics
 import AppKit
 import Accelerate
@@ -24,7 +24,7 @@ func emit(_ event: [String: Any]) {
 func secondsClock(_ ticks: UInt64) -> String {
   var base = mach_timebase_info_data_t()
   mach_timebase_info(&base)
-  // 分开商和余数，避免长时间开机时先乘造成溢出。
+  // Split quotient and remainder to avoid multiplication overflow after long system uptime.
   let d = UInt64(base.denom), n = UInt64(base.numer)
   return String(ticks / d * n + ticks % d * n / d)
 }
@@ -41,7 +41,7 @@ func statusName(_ raw: Int) -> String {
   }
 }
 
-// 无滤波 RGBA + 快速无损压缩。按帧并行编码，避免 PNG 滤波器在 120 Hz 的采集队列中阻塞。
+// Unfiltered RGBA + fast lossless compression. Encode per frame in parallel so PNG filtering does not block the 120 Hz capture queue.
 func integer(_ value: UInt32) -> Data {
   var big = value.bigEndian
   return withUnsafeBytes(of: &big) { Data($0) }
@@ -144,7 +144,7 @@ final class Sink: NSObject, SCStreamOutput, SCStreamDelegate {
     }
     let sources = TISCreateInputSourceList(nil, false).takeRetainedValue() as NSArray
     let chineseInputSources = sources.compactMap { item -> String? in
-      // TISCreateInputSourceList 的元素均是 TISInputSource。
+      // Elements of TISCreateInputSourceList are all TISInputSource.
       let source = item as! TISInputSource
       guard let category = TISGetInputSourceProperty(source, kTISPropertyInputSourceType),
         let languages = TISGetInputSourceProperty(source, kTISPropertyInputSourceLanguages),
@@ -171,7 +171,7 @@ final class Sink: NSObject, SCStreamOutput, SCStreamDelegate {
       return
     }
     emit(["type": "preflight", "screenCapture": allowed, "requestedPermission": false])
-    // 列出某个进程在屏上的窗口（浏览器窗口没有 Electron 那样的原生窗口号接口，按标题找）。
+    // List on-screen windows of a process (browser windows lack Electron-style native window ID APIs, so match by title).
     if allowed, args.count == 2, args[0] == "--windows", let pid = Int32(args[1]), pid > 0 {
       _ = NSApplication.shared
       let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
@@ -182,11 +182,11 @@ final class Sink: NSObject, SCStreamOutput, SCStreamDelegate {
       }
       return
     }
-    // 可选第 5 个参数 `--srgb`：按 sRGB 输出（网页内容本就是 sRGB，逐像素比对色标时不被显示器色域换算扰动）。
+    // Optional 5th arg `--srgb`: output in sRGB (web content is already sRGB; avoids display color gamut conversion affecting per-pixel color marker comparisons).
     let srgb = args.count == 5 && args[4] == "--srgb"
     guard allowed, args.count == 4 || srgb, args[0] == "--capture", let pid = Int32(args[1]), pid > 0,
       let id = UInt32(args[2]), id > 0 else { exit(2) }
-    // 命令行进程显式建立 AppKit 的 WindowServer 连接。
+    // Explicitly establish AppKit's WindowServer connection in this CLI process.
     _ = NSApplication.shared
     let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
     guard let window = content.windows.first(where: {

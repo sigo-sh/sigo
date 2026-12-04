@@ -1,7 +1,7 @@
-// sigo/motion：动效基建的守门规则（ADR-0010），单测在 tooling/tests/boundaries.test.mjs。
-// - 入口：motion 系列包只能在 apps/web/src/ui/motion/ 里 import，别处一律经那个入口；mobile 用 reanimated。
-// - 字面量：web 壳和组件库在 `transition` 里不写时长、缓动、弹簧字面量，改用 transitions / presence 预设。
-//   位移、缩放这类目标值（`y: 4`）不拦。`useAnimate` 的 `animate(el, keyframes, options)` 第三参不在范围内。
+// sigo/motion: guard rule for motion infrastructure (ADR-0010); unit tests live in tooling/tests/boundaries.test.mjs.
+// - Entrypoint: motion packages may only be imported inside apps/web/src/ui/motion/; everywhere else must go through it; mobile uses reanimated.
+// - Literals: web shell and UI library must not hardcode duration, easing, or spring literals in `transition`; use transitions / presence presets.
+//   Target transform values like `y: 4` are allowed. The 3rd argument `options` of `useAnimate`'s `animate(el, keyframes, options)` is out of scope.
 import { relative, sep } from "node:path";
 
 const motionPackage = /^(?:motion|framer-motion|motion-dom|motion-utils)(?:\/|$)/;
@@ -22,7 +22,7 @@ function repoPath(cwd, filename) {
   return relative(cwd, filename).split(sep).join("/");
 }
 
-/** import 来源违反 motion 入口约定时返回提示，否则 null。 */
+/** Return a violation message when an import breaks the motion entrypoint rule, or null. */
 export function motionImportViolation(cwd, filename, source) {
   if (typeof source !== "string" || !motionPackage.test(source)) return null;
   const path = repoPath(cwd, filename);
@@ -33,12 +33,12 @@ export function motionImportViolation(cwd, filename, source) {
   return "Import motion through apps/web/src/ui/motion/index.ts, not the motion packages directly.";
 }
 
-/** 文件是否在 transition 字面量检查范围内（web 壳与组件库，除动效入口和测试）。 */
+/** Whether the file is in scope for transition literal checks (web shell and UI library, excluding motion entrypoint and tests). */
 export function motionLiteralScope(cwd, filename) {
   return literalScope.test(repoPath(cwd, filename));
 }
 
-/** `transition` 里的时序键取了字面量（数字、字符串或纯数字数组）。 */
+/** Whether a timing key inside `transition` uses a literal (number, string, or numeric literal array). */
 export function isTimingLiteral(key, value) {
   if (!timingKeys.has(key)) return false;
   if (value.type === "Literal")
@@ -58,7 +58,7 @@ function keyName(node) {
   return typeof node.key.value === "string" ? node.key.value : undefined;
 }
 
-/** 对象字面量是否挂在 `transition` 下：`transition={{…}}`、`transition: {…}`，含逐值过渡的嵌套层。 */
+/** Whether an object literal is nested under `transition`: `transition={{...}}`, `transition: {...}`, including per-property nested maps. */
 function insideTransition(objectNode) {
   let current = objectNode;
   while (current?.type === "ObjectExpression") {

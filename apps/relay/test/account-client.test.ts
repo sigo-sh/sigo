@@ -13,8 +13,8 @@ import { createTestAccount, seedSigningKey } from "./accounts.ts";
 import { createEnvironment, link } from "./environments.ts";
 import { startService, type TestService } from "./service.ts";
 
-// Seam 1：Web、手机、桌面共用的 AccountApi 对着真实 Worker（Miniflare + D1）请求。
-// 要会话的请求在没有会话或会话失效时一律抛 AccountSessionExpired；代签只在电脑不属于本账号时抛 GrantRefused。
+// Seam 1: shared AccountApi used by Web, mobile, and desktop issuing requests against the real Worker (Miniflare + D1).
+// Session-authenticated calls throw AccountSessionExpired when missing or expired; grant delegation throws GrantRefused only when the computer belongs to another account.
 
 function deviceKey() {
   const jwk = generateKeyPairSync("ec", { namedCurve: "P-256" }).publicKey.export({
@@ -23,7 +23,7 @@ function deviceKey() {
   return { kty: "EC" as const, crv: "P-256" as const, x: jwk.x ?? "", y: jwk.y ?? "" };
 }
 
-/** 让 AccountApi 的全局 fetch 落到 Miniflare 里的 Worker。 */
+/** Route AccountApi's global fetch into the Worker running inside Miniflare. */
 function routeFetch(service: TestService) {
   vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
     const url = new URL(input);
@@ -82,7 +82,7 @@ describe("AccountApi", () => {
         AccountSessionExpired,
       );
       await assert.rejects(api.decideDevice("ABCDEFGH", "approve"), AccountSessionExpired);
-      // 退出时会话已不在，同样视为已退出。
+      // Sign-out when the session is already gone still counts as signed out.
       await api.signOut();
     }
   });
@@ -94,7 +94,7 @@ describe("AccountApi", () => {
     await seedSigningKey(d1);
     const owner = await createTestAccount(d1);
     const other = await createTestAccount(d1);
-    // 会话签发于两天前：删号要求重新登录。
+    // Session issued two days ago: account deletion requires re-authentication.
     await d1
       .prepare("UPDATE account_sessions SET created_at = ? WHERE token = ?")
       .bind(Date.now() - 2 * 24 * 60 * 60 * 1000, other.sessionToken)

@@ -1,6 +1,7 @@
-// Sigo 自写的 config plugin：给 iOS 加 Notification Service Extension（SigoNotificationService），
-// 让锁屏提醒在显示前解密。主 App 与扩展共用 App Group「group.sh.sigo.app」作钥匙串访问组，
-// 推送密钥存在那里；主 App 另加 time-sensitive 通知权限。重复 prebuild 时不重复添加 target。
+// Custom Sigo config plugin: adds the iOS Notification Service Extension (SigoNotificationService)
+// so lock-screen notifications are decrypted before display. Main app and extension share the
+// "group.sh.sigo.app" App Group as a Keychain access group where push keys are stored; main app also
+// enables time-sensitive notifications. Does not duplicate the target on repeated prebuild.
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -56,7 +57,7 @@ function withExtensionTarget(config) {
     project.addBuildPhase([], "PBXFrameworksBuildPhase", "Frameworks", target.uuid);
 
     const configurations = project.pbxXCBuildConfigurationSection();
-    // 跟随主 App 的部署版本与签名团队。
+    // Inherit deployment target and signing team from the main app.
     const appSettings = Object.values(configurations).find(
       (entry) => entry?.buildSettings?.PRODUCT_BUNDLE_IDENTIFIER === config.ios.bundleIdentifier,
     )?.buildSettings;

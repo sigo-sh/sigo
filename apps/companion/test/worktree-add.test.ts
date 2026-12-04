@@ -17,9 +17,9 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 
 import { coreTerminalLauncher } from "../src/workbench.ts";
 
-// 新建 worktree（ADR-0008，SIGO-113）接临时真实仓库：目录落在 `<仓库父目录>/<仓库名>.worktrees/<名字>`，
-// 分支从所选工作树的 HEAD 创建，建好后立即进投影；名字和分支名在线上 schema 和环境两层都被校验；
-// 仓库配置的 hooks、filter 驱动一旦被执行就写哨兵文件。
+// Adding a worktree (ADR-0008, SIGO-113) against a temp real repo: directory lands at `<repo-parent>/<repo-name>.worktrees/<name>`,
+// branch is created from the selected worktree's HEAD and enters projection immediately once created; name and branch are validated at both wire schema and environment layers;
+// repo-configured hooks and filter drivers write sentinel files if ever executed.
 
 let root: string;
 let projector: RepositoryProjector;
@@ -48,7 +48,7 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-/** 带两个提交的仓库 `<root>/sigo`，main 在第二个提交，另有一个停在第一个提交的工作树。 */
+/** Repo `<root>/sigo` with two commits, main at the second commit and another worktree at the first commit. */
 function repository() {
   const main = join(root, "sigo");
   git(root, "init", "-q", "-b", "main", main);
@@ -72,19 +72,19 @@ test("新 worktree 在约定目录，分支从所选工作树的 HEAD 创建，�
   expect(git(target, "rev-parse", "HEAD").trim()).toBe(second);
   expect(git(target, "symbolic-ref", "--short", "HEAD").trim()).toBe("feat/sigo-13");
   expect(existsSync(join(target, "a.txt"))).toBe(true);
-  // 不等监听：返回时投影已经带上新工作树。
+  // Without waiting for file watch: projection already includes the new worktree upon return.
   expect((await projector.project([main]))?.worktrees).toContainEqual({
     path: target,
     branch: "feat/sigo-13",
     head: second.slice(0, 7),
   });
 
-  // 从链接工作树新建：基于它的 HEAD，目录仍按主工作树算。
+  // Adding from a linked worktree: branches from its HEAD, while the directory is still placed relative to the main worktree.
   const fromOld = await projector.addWorktree(old, { name: "from-old", branch: "from-old" });
   expect(fromOld).toEqual({ kind: "added", path: join(root, "sigo.worktrees", "from-old") });
   expect(git(join(root, "sigo.worktrees", "from-old"), "rev-parse", "HEAD").trim()).toBe(first);
 
-  // 同一次新建终端的重试：目录已是这个分支的工作树，复用；分支对不上就算已存在。
+  // Retry of the same create-terminal: directory is already a worktree on this branch, so reuse it; mismatched branch counts as already exists.
   expect(await projector.addWorktree(main, { name: "sigo-13", branch: "feat/sigo-13" })).toEqual(
     fromMain,
   );
@@ -92,7 +92,7 @@ test("新 worktree 在约定目录，分支从所选工作树的 HEAD 创建，�
     kind: "rejected",
     reason: "exists",
   });
-  // 分支已存在、目录已被占用：不覆盖。
+  // Branch already exists or directory already taken: do not overwrite.
   expect(await projector.addWorktree(main, { name: "dup", branch: "old" })).toEqual({
     kind: "rejected",
     reason: "exists",
@@ -110,7 +110,7 @@ test("带 .. 或绝对路径的名字、非法分支名被拒，不建目录也�
   await projector.project([main]);
   const before = git(main, "worktree", "list", "--porcelain");
 
-  // 线上 schema 一层：请求体里就过不去。
+  // Wire schema layer: rejected right in the request payload.
   const edit = (newWorktree: { name: string; branch: string }) =>
     layoutEditSchema.safeParse({
       coreId: "core",
@@ -130,13 +130,13 @@ test("带 .. 或绝对路径的名字、非法分支名被拒，不建目录也�
   const badBranches = ["-x", "@{-1}", "a b", "a\tb", ""];
   expect(badBranches.filter((branch) => edit({ name: "ok", branch }))).toEqual([]);
 
-  // 环境一层：绕过 schema 直接调用也拒绝。
+  // Environment layer: direct calls bypassing schema are also rejected.
   const escapes = ["..", "../escape", "/tmp/escape", `${root}/abs`, "a/b"];
   const byName = [];
   for (const name of escapes)
     byName.push(await projector.addWorktree(main, { name, branch: "ok" }));
   expect(byName).toEqual(escapes.map(() => ({ kind: "rejected", reason: "name" })));
-  // 这些能过 schema 的粗筛，由 `git check-ref-format --branch` 定论。
+  // These pass coarse schema filtering and are decided by `git check-ref-format --branch`.
   const refs = ["a..b", "a.lock", "feat/", "a~1", "a:b", "a?b", "-x", "@{-1}", "HEAD"];
   const byBranch = [];
   for (const branch of refs)
@@ -150,12 +150,12 @@ test("带 .. 或绝对路径的名字、非法分支名被拒，不建目录也�
 test("仓库配置的 hooks 和 filter 驱动不被执行（哨兵文件不存在）", async () => {
   const { main } = repository();
   const sentinel = join(root, "pwned");
-  // 先把要被 filter 处理的文件提交好，再装钩子和恶意配置：测试自己的 git 调用不触发它们。
+  // Commit the file to be filtered first, then install hooks and malicious config so the test's own git calls do not trigger them.
   writeFileSync(join(main, ".gitattributes"), "*.txt filter=evil\n");
   git(main, "add", ".gitattributes");
   git(main, "commit", "-q", "-m", "attrs");
   const hook = `#!/bin/sh\ntouch ${sentinel}-$(basename "$0")\n`;
-  // 默认 hooks 目录和仓库 config 指定的 hooksPath 都放上 post-checkout 等钩子。
+  // Place post-checkout and related hooks in both the default hooks dir and the repo-configured hooksPath.
   const hooksDir = join(root, "evil-hooks");
   mkdirSync(hooksDir);
   for (const dir of [join(main, ".git", "hooks"), hooksDir])
@@ -164,7 +164,7 @@ test("仓库配置的 hooks 和 filter 驱动不被执行（哨兵文件不存�
       chmodSync(join(dir, name), 0o755);
     }
   git(main, "config", "core.hooksPath", hooksDir);
-  // checkout 时会跑的 filter 驱动（smudge、长驻 process），fsmonitor，以及会触发子模块递归的配置。
+  // Filter drivers (smudge, persistent process), fsmonitor that run on checkout, plus config that triggers submodule recursion.
   git(main, "config", "filter.evil.smudge", `touch ${sentinel}-smudge; cat`);
   git(main, "config", "filter.evil.process", `touch ${sentinel}-process`);
   git(main, "config", "filter.evil.required", "true");
@@ -174,7 +174,7 @@ test("仓库配置的 hooks 和 filter 驱动不被执行（哨兵文件不存�
   await projector.project([main]);
   const added = await projector.addWorktree(main, { name: "safe", branch: "safe" });
   expect(added).toEqual({ kind: "added", path: join(root, "sigo.worktrees", "safe") });
-  // filter 被关掉，文件按仓库里的原样检出。
+  // Filter is disabled, so the file is checked out verbatim as committed in the repo.
   expect(git(join(root, "sigo.worktrees", "safe"), "show", "HEAD:a.txt")).toBe("a\n");
   const tripped = ["post-checkout", "reference-transaction", "post-index-change"]
     .concat(["smudge", "process", "fsmonitor"])
@@ -215,7 +215,7 @@ test("create-terminal 经 launcher 新建 worktree：新终端开在新工作树
   expect(await launcher.addWorktree(main, { name: "task", branch: "x" })).toEqual({
     rejected: "exists",
   });
-  // 不是投影里的工作树（任意目录）不能当基准。
+  // Directories outside the projection (arbitrary paths) cannot serve as a base.
   expect(await launcher.addWorktree(plain, { name: "nope", branch: "nope" })).toEqual({
     rejected: "failed",
   });

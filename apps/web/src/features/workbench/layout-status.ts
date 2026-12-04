@@ -1,8 +1,8 @@
 import type { ComputerStatus } from "./computers.ts";
 
-// 布局读取何时该挂推送和轮询（SIGO-195 review A4/A5）：电脑离线、等待批准、被拒，或 `hc machine`
-// 目标不在线时不重复请求；恢复后由 status/machine.state 变化重新启用。断开的机器已经有自己的
-// 「连接中断」提示，不再叠一条「读不到布局」。
+// When layout reading should attach push and polling (SIGO-195 review A4/A5): do not poll repeatedly when the computer is offline, awaiting approval, rejected,
+// or the `hc machine` target is offline; re-enable via status/machine.state changes after recovery. A disconnected machine target already has its own
+// "connection interrupted" notice, so do not stack an "unable to read layout" notice.
 
 function machineReadable(machine: { state: string } | undefined): boolean {
   return !machine || machine.state === "connected";

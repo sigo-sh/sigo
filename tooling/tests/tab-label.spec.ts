@@ -6,10 +6,11 @@ import { expect, test } from "@playwright/test";
 import { cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment } from "./local-environment.ts";
 
-// 标签名与 herdr-app 一致：起过名用名字；没起名跟随主窗格（第一个 agent 窗格，没有就第一个窗格）：
-// agent 没有有信息的标题时显示 agent 名，普通终端显示程序名（shell 显示 shell 自己的名字）。
+// Tab labels match herdr-app: use explicit name if set; otherwise follow the primary pane (first agent pane,
+// or first pane if none): show the agent name when an agent has no informative title, or the program name for a
+// normal terminal (shells show the shell's own name).
 test("没起名的标签按主窗格显示程序名，起过名的显示名字", async ({ page }) => {
-  // 夹具给定 argv 与 agent 上报；真实 core 的探针是 `python3 probe.py`，按 herdr-app 的程序表显示 Python。
+  // Fixture supplies argv and agent status; real core runs `python3 probe.py`, shown as Python per herdr-app's program map.
   const real = !!process.env.SIGO_TEST_HC;
   const root = mkdtempSync("/tmp/sigo-tab-label-");
   const core = await startCore(join(root, "core"), "tab-label", undefined, {

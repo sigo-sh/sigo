@@ -8,9 +8,10 @@ import {
 } from "../../../apps/desktop/src/workbench-protocol.ts";
 import { localOwnerClient, type WorkbenchTransport } from "./harness.ts";
 
-// 桌面协议（`sigo-local://workbench/api/…`，ADR-0011、ADR-0014）：协议 handler 把请求经 loopback 转给这台电脑
-// 唯一的 Companion，以本机主人身份。这里不起 Electron，直接以同一入口驱动：窗口身份（独占分区、当前窗口）
-// 由协议 handler 核对，适配器只开「窗口」——每个窗口一个本机主人会话，与本机浏览器、中继共用同一个裁决者。
+// Desktop protocol (`sigo-local://workbench/api/...`, ADR-0011, ADR-0014): the protocol handler forwards requests
+// over loopback to this Computer's single Companion as the Local owner. Driven directly from the same entry without Electron:
+// window identity (exclusive partition, active window) is verified by the protocol handler, while the adapter only opens "windows" -
+// each window is a Local owner session sharing the same arbiter with local browsers and the Relay.
 
 export const desktopProtocol: WorkbenchTransport = {
   name: "桌面协议",
@@ -24,7 +25,7 @@ export const desktopProtocol: WorkbenchTransport = {
       host: "desktop",
       stateDirectory,
       coreSockets: [core.socketPath],
-      // 状态目录没挂账号、也不给中继地址：只有本机监听。
+      // State directory has no account attached and no Relay URL: local listener only.
       port: 0,
     });
     if (started.kind !== "started") throw new Error("Companion 没有启动。");

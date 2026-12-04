@@ -94,7 +94,7 @@ export function inspectKeyboardBackup(
     const issue = issues.get(action);
     if (issue) row.issue = issue.reason;
     const conflicts = new Set(issue?.conflicts);
-    // 交给终端的条目也可能是另一动作的冲突来源。
+    // Entries delegated to the terminal can also be the conflict source for another action.
     for (const [other, problem] of issues) {
       if (!problem.conflicts.includes(action)) continue;
       conflicts.add(other);

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import { spacesPollingActive } from "./spaces-activity.ts";
 
-// SIGO-195 review A9：iPad 收起 Spaces 后不再每 5 秒轮询布局。
+// SIGO-195 review A9: stop polling layouts every 5s once Spaces is collapsed on iPad.
 
 test("宽窗口只有 Spaces 展开时才轮询；收起后停", () => {
   expect(

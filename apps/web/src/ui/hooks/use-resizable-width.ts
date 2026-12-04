@@ -1,36 +1,36 @@
 import { useEffect, useRef, useState } from "react";
 
 interface UseResizableWidthOptions {
-  /** 默认宽度（支持数字或百分比字符串，如 300 或 "30%"） */
+  /** Default width (number in px or percentage string such as 300 or "30%"). */
   defaultWidth: number | string;
-  /** 最小宽度（像素） */
+  /** Minimum width in pixels. */
   minWidth?: number;
-  /** 最大宽度（像素） */
+  /** Maximum width in pixels. */
   maxWidth?: number;
-  /** 已记忆的宽度（`300px` / `30%`）；`null` / 缺省 = 用 `defaultWidth`。记忆归调用方持有。 */
+  /** Persisted width (`300px` / `30%`); `null` / omitted falls back to `defaultWidth`. Persistence is owned by the caller. */
   value?: string | null;
-  /** 拖拽松手时回写新宽度，调用方据此持久化 */
+  /** Called on drag release with the committed width so the caller can persist it. */
   onValueCommit?: (value: string) => void;
-  /** 是否反向拖拽（当拖拽手柄在右侧时为 true，在左侧时为 false）默认为 false */
+  /** Whether to reverse drag direction (true when handle is on the right, false when on the left). Defaults to false. */
   reverse?: boolean;
 }
 
 interface UseResizableWidthReturn {
-  /** 当前容器宽度（带单位的字符串，如 "30%" 或 "300px"） */
+  /** Current container width with unit (e.g. "30%" or "300px"). */
   width: string;
-  /** 是否正在拖拽 */
+  /** Whether dragging is active. */
   isDragging: boolean;
-  /** 容器引用 */
+  /** Container ref. */
   containerRef: React.RefObject<HTMLDivElement | null>;
-  /** 拖拽手柄的 onMouseDown 事件处理器 */
+  /** onMouseDown handler for the drag handle. */
   handleMouseDown: (e: React.MouseEvent) => void;
 }
 
 /**
- * 可调整宽度的拖拽 Hook。
+ * Drag-to-resize width hook.
  *
- * 宽度记忆归调用方：`value` 是已记忆值，拖拽松手时通过 `onValueCommit` 回写；
- * 拖动过程只改本地 pending，松手后回到受控值。
+ * Width persistence is owned by the caller: `value` is the persisted value and `onValueCommit` writes back on release;
+ * during dragging only local pending state updates, reverting to the controlled value after release.
  */
 export const useResizableWidth = (options: UseResizableWidthOptions): UseResizableWidthReturn => {
   const {
@@ -45,12 +45,12 @@ export const useResizableWidth = (options: UseResizableWidthOptions): UseResizab
   const [isDragging, setIsDragging] = useState(false);
   const [dragStartX, setDragStartX] = useState(0);
   const [dragStartWidth, setDragStartWidth] = useState(0);
-  // 拖拽中尚未提交的宽度；松手交给 `onValueCommit` 后清空，回到受控 `value`。
+  // Uncommitted width while dragging; cleared after handing off to `onValueCommit` on release to return to controlled `value`.
   const [pendingValue, setPendingValue] = useState<string | null>(null);
   const widthValue = pendingValue ?? value ?? defaultWidth;
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // 当前显示的宽度（拖拽时用像素，非拖拽时用存储的值）
+  // Currently displayed width (pixels while dragging, stored value otherwise).
   const [dragWidth, setDragWidth] = useState<number | null>(null);
 
   const width = (() => {
@@ -58,7 +58,7 @@ export const useResizableWidth = (options: UseResizableWidthOptions): UseResizab
       return `${dragWidth}px`;
     }
 
-    // 非拖拽状态，使用 clamp 确保 min/max 限制生效
+    // When not dragging, use clamp to enforce min/max bounds.
     const valueStr = String(widthValue);
     if (valueStr.endsWith("%")) {
       return `clamp(${minWidth}px, ${valueStr}, ${maxWidth}px)`;
@@ -66,12 +66,12 @@ export const useResizableWidth = (options: UseResizableWidthOptions): UseResizab
     return valueStr;
   })();
 
-  // 处理拖拽状态变化
+  // Handle dragging cursor state.
   useEffect(() => {
     document.body.style.cursor = isDragging ? "col-resize" : "default";
   }, [isDragging]);
 
-  // 处理鼠标移动和释放事件
+  // Handle mousemove and mouseup events.
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       if (!isDragging || !containerRef.current) return;
@@ -79,14 +79,14 @@ export const useResizableWidth = (options: UseResizableWidthOptions): UseResizab
       const parentWidth = containerRef.current.parentElement?.clientWidth || 0;
       if (!parentWidth) return;
 
-      // reverse 为 false 时：拖拽手柄在左侧，向左拖拽宽度增加；reverse 为 true 时相反。
+      // When reverse is false, the handle is on the left and dragging left increases width; reverse=true flips this.
       const deltaX = reverse ? e.clientX - dragStartX : dragStartX - e.clientX;
       const newPixelWidth = Math.max(minWidth, Math.min(maxWidth, dragStartWidth + deltaX));
 
-      // 拖拽时临时显示像素值
+      // Display temporary pixel width while dragging.
       setDragWidth(newPixelWidth);
 
-      // 计算新宽度应该存储的格式
+      // Compute the storage format for the new width.
       let valueToStore: string;
       if (newPixelWidth <= minWidth) {
         valueToStore = `${minWidth}px`;
@@ -107,14 +107,14 @@ export const useResizableWidth = (options: UseResizableWidthOptions): UseResizab
         onValueCommit?.(pendingValue);
       }
       setPendingValue(null);
-      // 恢复 iframe 的指针事件
+      // Restore iframe pointer events.
       document.querySelectorAll("iframe").forEach((iframe) => {
         iframe.style.pointerEvents = "auto";
       });
     };
 
     if (isDragging) {
-      // 禁用 iframe 的指针事件，避免干扰拖拽
+      // Disable iframe pointer events so they do not interfere with dragging.
       document.querySelectorAll("iframe").forEach((iframe) => {
         iframe.style.pointerEvents = "none";
       });
@@ -125,7 +125,7 @@ export const useResizableWidth = (options: UseResizableWidthOptions): UseResizab
     return () => {
       document.removeEventListener("mousemove", handleMouseMove);
       document.removeEventListener("mouseup", handleMouseUp);
-      // 清理时恢复 iframe 的指针事件
+      // Restore iframe pointer events on cleanup.
       document.querySelectorAll("iframe").forEach((iframe) => {
         iframe.style.pointerEvents = "auto";
       });

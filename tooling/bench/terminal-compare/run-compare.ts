@@ -1,14 +1,14 @@
-// SIGO-318 一键同机对比编排脚本：
-// 在同一台 Mac、同一个隔离 core、同一字号与字体（JetBrains Mono 14）、同一窗口尺寸（1200×800 pt）下，
-// 依次对 Ghostty 1.4.0 与 Sigo 桌面执行：
-//   1. 按键到上屏（key-to-pixel，60Hz 与 120Hz 各一轮，样本 120，有效 ≥ 100）
-//   2. 吞吐（seq 1 2000000 与 ~50 MiB SGR+CJK，屏幕结束色标墙钟时间，各 5 次取中位数）
-//   3. 多窗格（4 窗格/分屏循环刷 50 MiB 载荷时，第 5 窗格/分屏 60Hz 按键到上屏）
-//   4. 全程采集 Ghostty 与 Sigo 进程树（含渲染进程、GPU 进程）CPU 峰值与均值
+// SIGO-318 one-shot same-machine comparison orchestrator:
+// On the same Mac, same isolated core, same font family & size (JetBrains Mono 14), and same window size (1200x800 pt),
+// sequentially runs the following on Ghostty 1.4.0 and Sigo desktop:
+//   1. Key-to-pixel (one run each at 60Hz and 120Hz, 120 samples, valid >= 100)
+//   2. Throughput (seq 1 2000000 and ~50 MiB SGR+CJK, wall-clock time to end color marker on screen, median of 5 runs each)
+//   3. Multi-pane (60Hz key-to-pixel on the 5th pane/split while 4 panes/splits continuously flood a 50 MiB payload)
+//   4. Continuous CPU peak & mean collection for Ghostty and Sigo process trees (including renderer and GPU processes)
 //
-// 需在已授予「屏幕与系统音频录制」和「辅助功能」权限的终端内运行：
+// Must be run in a terminal granted Screen & System Audio Recording and Accessibility permissions:
 //   node tooling/bench/terminal-compare/run-compare.ts
-// 可选：--only ghostty|sigo|k2p|throughput|multipane   --out <目录>
+// Optional: --only ghostty|sigo|k2p|throughput|multipane   --out <dir>
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -153,7 +153,7 @@ function ghosttyPids(): Set<number> {
         .filter((n) => Number.isInteger(n) && n > 0),
     );
   } catch {
-    // 系统中尚无运行中的 Ghostty 进程时 pgrep 返回退出码 1，视为空集合
+    // pgrep exits 1 when no Ghostty process is running; treat as an empty set.
     return new Set();
   }
 }
@@ -188,7 +188,7 @@ async function launchIsolatedGhostty(attachScript: string): Promise<number> {
 }
 
 function sendGhosttySequence(gpid: number, steps: readonly string[]): void {
-  // 直接使用已授权的 CGEvent（postEvents: true），避免 AppleScript System Events 触发额外 Automation 弹窗
+  // Use already-authorized CGEvent directly (postEvents: true) to avoid triggering extra Automation prompts from AppleScript System Events.
   const swift = `
 import AppKit
 import CoreGraphics
@@ -221,7 +221,7 @@ func press(_ code: CGKeyCode, flags: CGEventFlags = []) {
   let src = CGEventSource(stateID: .hidSystemState)
   let d = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: true)
   let u = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: false)
-  // 显式清空未用修饰键位，避免 Shift/Cmd 状态泄漏到后续按键
+  // Explicitly clear unused modifier flags so Shift/Cmd state does not leak into subsequent keystrokes.
   d?.flags = flags
   u?.flags = flags
   d?.post(tap: .cghidEventTap)
@@ -324,7 +324,7 @@ async function paneRoi(page: Page, paneIndex: number): Promise<string> {
     .locator(".terminal-viewport")
     .boundingBox();
   if (!box) throw new Error(`读不到窗格 ${paneIndex} 的矩形区域`);
-  // 内缩 4pt 避开卡片边框或圆角边缘
+  // Inset by 4pt to avoid the card border or rounded corners.
   const inset = 4;
   return `${Math.round(box.x + inset)},${Math.round(box.y + inset)},${Math.round(box.width - inset * 2)},${Math.round(box.height - inset * 2)}`;
 }
@@ -340,7 +340,7 @@ async function main(): Promise<void> {
     },
   });
 
-  // 1. 权限预检与切换 ASCII 英文输入法（避免中文 IME 弹出候选框污染按键延迟与命令输入）
+  // 1. Permission preflight and switch to ASCII English input source (avoid Chinese IME candidate popups polluting key latency and command input).
   await runAsync(process.execPath, ["tooling/bench/key-to-pixel/cli.ts", "preflight"]);
   const previousInputSource = currentInputSource();
   if (previousInputSource !== "com.apple.keylayout.ABC") {
@@ -378,7 +378,7 @@ async function main(): Promise<void> {
     `显示器：120Hz=${hz120.name} (${pos120.x},${pos120.y}) | 60Hz=${hz60.name} (${pos60.x},${pos60.y})`,
   );
 
-  // 使用纯小写目录名，避免 HID 键入命令路径时涉及 Shift 修饰键
+  // Use an all-lowercase directory name so typing command paths via HID does not require the Shift modifier.
   const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const root = `/tmp/sigo-cmp-${suffix}`;
   mkdirSync(join(root, "herdr-core"), { recursive: true, mode: 0o700 });
@@ -413,7 +413,7 @@ async function main(): Promise<void> {
       value: { spaces: buildBenchSpaces(mainAddr, floodAddrs) },
     });
 
-    // 写 Ghostty attach 脚本（连同一个隔离 core；刷屏命令统一由 Node 经 hc send 发真 CR 启动，与 Sigo 完全一致）
+    // Write Ghostty attach scripts (connecting to the same isolated core; flood commands are started uniformly by Node via hc send with real CR, matching Sigo).
     const makeAttach = async (name: string, addr: string) => {
       const p = join(root, `attach-${name}.sh`);
       const lines = [
@@ -444,7 +444,7 @@ async function main(): Promise<void> {
       if (doK2p || doThroughput) {
         console.error("\n=== Ghostty 1.4.0（单窗格）===");
         ghosttySinglePid = await launchIsolatedGhostty(attachMain);
-        // Ghostty 标题栏约 28pt，首行提示符在 y≈32..50pt；从 y=30 起采可完整覆含第 0 行并排除标题栏与四角圆角
+        // Ghostty titlebar is ~28pt and the first prompt line is at y ~= 32..50pt; starting from y=30 captures row 0 completely while excluding the titlebar and rounded corners.
         const ghosttySingleRoi = "16,30,1168,750";
 
         if (doK2p) {
@@ -542,7 +542,7 @@ async function main(): Promise<void> {
         try {
           process.kill(ghosttySinglePid, "SIGTERM");
         } catch {
-          // 已退出
+          // Already exited.
         }
         ghosttySinglePid = undefined;
         await new Promise((r) => setTimeout(r, 800));
@@ -562,7 +562,7 @@ async function main(): Promise<void> {
           "1200x800",
         ]);
         await setupGhosttyFiveSplits(ghosttyMultiPid, attachMain, attachFloods);
-        // 统一由 Node 经 hc send 启动 4 个刷屏终端的循环载荷（与 Sigo 完全一致）
+        // Start loop payloads on the 4 flooding terminals uniformly via Node hc send (matching Sigo).
         for (const addr of floodAddrs) {
           runHc(ctx, ["send", addr, `sh ${manifest.loop.script}\r`]);
         }
@@ -589,14 +589,14 @@ async function main(): Promise<void> {
         try {
           process.kill(ghosttyMultiPid, "SIGTERM");
         } catch {
-          // 已退出
+          // Already exited.
         }
         ghosttyMultiPid = undefined;
         await new Promise((r) => setTimeout(r, 800));
       }
     }
 
-    // ===== Part B: Sigo 桌面 =====
+    // ===== Part B: Sigo Desktop =====
     if (runSigo) {
       console.error("\n=== Sigo 桌面（隔离 core，单窗格 & 4+1 多窗格）===");
       sigoApp = await launchDesktop(root, undefined, { env: { HC_SOCKET: ctx.socket } });
@@ -725,7 +725,7 @@ async function main(): Promise<void> {
           .waitFor({ state: "visible", timeout: 15_000 });
         await moveSigo(pos60);
 
-        // 启动 4 个刷屏窗格
+        // Start the 4 flooding panes.
         for (const addr of floodAddrs) {
           runHc(ctx, ["send", addr, `sh ${manifest.loop.script}\r`]);
         }
@@ -761,7 +761,7 @@ async function main(): Promise<void> {
       }
     }
 
-    // 生成 key-to-pixel 官方报告
+    // Generate official key-to-pixel report.
     await runAsync(process.execPath, [
       "tooling/bench/key-to-pixel/cli.ts",
       "report",
@@ -777,14 +777,14 @@ async function main(): Promise<void> {
       try {
         process.kill(ghosttySinglePid, "SIGTERM");
       } catch {
-        // 已退出
+        // Already exited.
       }
     }
     if (ghosttyMultiPid) {
       try {
         process.kill(ghosttyMultiPid, "SIGTERM");
       } catch {
-        // 已退出
+        // Already exited.
       }
     }
     await sigoApp?.close().catch(() => undefined);
@@ -792,7 +792,7 @@ async function main(): Promise<void> {
       try {
         runHc(ctx, ["server", "stop"]);
       } catch {
-        // 隔离 core 已退出
+        // Isolated core already exited.
       }
     }
     if (previousInputSource && previousInputSource !== "com.apple.keylayout.ABC") {
@@ -800,7 +800,7 @@ async function main(): Promise<void> {
         selectInputSource(previousInputSource);
         console.error(`已恢复原输入法：${previousInputSource}`);
       } catch {
-        // 恢复输入法失败不阻断清理
+        // Do not block cleanup if restoring the input source fails.
       }
     }
     rmSync(root, { recursive: true, force: true });

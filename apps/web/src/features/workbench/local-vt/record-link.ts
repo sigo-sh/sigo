@@ -1,7 +1,7 @@
-// 数据通道 worker 的传输（ADR-0028，SIGO-289）：记录格式一样，传输按所在壳不同——浏览器与未托管 Companion 的桌面
-// 用 Companion 回环 WebSocket；桌面托管 Companion 时用主进程交来的 MessagePort（端口协议见
-// `@sigo/terminals/contract` 的 record-port）；经中继的远程电脑用端到端加密隧道（SIGO-293）。
-// 各种传输都保证 `close` 事件恰好一次。
+// Transport for the data channel worker (ADR-0028, SIGO-289): same record format across different shell transports --
+// browser and unmanaged Companion desktop use Companion loopback WebSocket; Desktop-hosted Companion uses a MessagePort passed from the main process
+// (port protocol in `@sigo/terminals/contract` record-port); remote environments via Relay use an end-to-end encrypted tunnel (SIGO-293).
+// Every transport guarantees `close` fires at most once.
 import { openRecordsThroughRelay, type RelayRecordsTunnel } from "@sigo/relay/client";
 import {
   RECORD_PORT_ACK_BYTES,
@@ -10,20 +10,20 @@ import {
 } from "@sigo/terminals/contract";
 
 export interface RecordLink {
-  /** 发出一段上行记录字节；已关闭时丢弃。 */
+  /** Send a chunk of upstream record bytes; dropped if closed. */
   send(bytes: Uint8Array<ArrayBuffer>): void;
-  /** 结束传输（协议错误或不再需要）；`close` 事件随后到达（端口立即到达）。 */
+  /** End the transport (protocol error or no longer needed); `close` follows (immediately for ports). */
   close(): void;
 }
 
 export interface RecordLinkEvents {
   open(): void;
-  /** 一段下行字节（可能含多条记录或半条）。 */
+  /** A chunk of downstream bytes (may contain multiple records or a partial record). */
   message(bytes: Uint8Array): void;
   close(): void;
 }
 
-/** Companion 回环 WebSocket（`ws://<主机>/api/terminal/records`，同源 cookie 或桌面主进程在握手时补上）。 */
+/** Companion loopback WebSocket (`ws://<host>/api/terminal/records`, with same-origin cookie or Desktop main process injecting it during handshake). */
 export function openSocketLink(url: string, events: RecordLinkEvents): RecordLink {
   const socket = new WebSocket(url, TERMINAL_RECORDS_PROTOCOL);
   socket.binaryType = "arraybuffer";
@@ -44,7 +44,7 @@ export function openSocketLink(url: string, events: RecordLinkEvents): RecordLin
   };
 }
 
-/** 结构化克隆来的字节：按内部类型认，不依赖 realm（测试里端口来自 Node，`instanceof` 认不出）。 */
+/** Structured-cloned bytes: check internal tag rather than instanceof across realms (test ports come from Node). */
 function isBytes(value: unknown): value is Uint8Array {
   return (
     ArrayBuffer.isView(value) && Object.prototype.toString.call(value) === "[object Uint8Array]"
@@ -52,8 +52,8 @@ function isBytes(value: unknown): value is Uint8Array {
 }
 
 /**
- * 主进程交来的 MessagePort（另一头是托管 Companion）：一接上就算打开。下行字节处理完回确认（攒够
- * `RECORD_PORT_ACK_BYTES` 立即回，否则本轮消息处理完后回），Companion 据此做背压。
+ * MessagePort passed from the main process (peer is hosted Companion): opens immediately on connect. Sends ack after processing downstream bytes
+ * (immediately once `RECORD_PORT_ACK_BYTES` accumulates, otherwise after the current turn), which Companion uses for backpressure.
  */
 export function openPortLink(port: MessagePort, events: RecordLinkEvents): RecordLink {
   let closed = false;
@@ -86,7 +86,7 @@ export function openPortLink(port: MessagePort, events: RecordLinkEvents): Recor
     if (unacked >= RECORD_PORT_ACK_BYTES) flush();
     else flushing ??= setTimeout(flush, 0);
   });
-  // Electron 给 MessagePort 加的 close 事件：另一头关掉或所在进程退出（托管 Companion 重启）。
+  // Electron's close event on MessagePort: peer closed or its process exited (hosted Companion restarted).
   port.addEventListener("close", finish);
   port.start();
   queueMicrotask(() => {
@@ -100,7 +100,7 @@ export function openPortLink(port: MessagePort, events: RecordLinkEvents): Recor
   };
 }
 
-/** 经中继的远程电脑（SIGO-293）：隧道握手完成、Companion 接上本机数据通道（响应头 200）才算打开。 */
+/** Remote environment via Relay (SIGO-293): opens once tunnel handshake finishes and Companion attaches to the local data channel (200 response). */
 export interface RelayLinkOffer {
   readonly service: string;
   readonly environmentId: string;

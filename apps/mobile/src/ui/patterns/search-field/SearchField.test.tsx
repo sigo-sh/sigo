@@ -1,4 +1,4 @@
-// 搜索输入框：左放大镜常驻、有值出清除 ×、读屏名取 placeholder。
+// SearchField: persistent leading search icon, clear button shown only when non-empty, accessibility label from placeholder.
 import { act, type ReactElement } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";

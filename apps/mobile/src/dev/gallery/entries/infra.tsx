@@ -1,5 +1,5 @@
-// Gallery：底座（原生 sheet、滚动容器、虚拟列表、横滑页、滑动动作、下拉刷新）。
-// 容器类组件给固定高度，避免在 Gallery 的外层 ScrollView 里无限伸展。
+// Gallery: infrastructure primitives (native sheet, scroll containers, virtual list, horizontal pager, swipe actions, pull-to-refresh).
+// Container components use fixed heights so they do not expand unboundedly inside Gallery's outer ScrollView.
 import { useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import type PagerView from "react-native-pager-view";

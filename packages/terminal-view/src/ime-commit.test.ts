@@ -25,7 +25,7 @@ async function focused(options: Parameters<typeof mountForTest>[0] = {}) {
   return mounted;
 }
 
-/** 组合中按下的键：Chromium 经 CDP 发真实按键（组合中浏览器标 isComposing），WebKit 合成 keyCode 229。 */
+/** Key pressed during composition: Chromium dispatches real key events via CDP (browser marks isComposing during composition), WebKit synthesizes keyCode 229. */
 async function keyDuringComposition(key: "Escape" | "Backspace" | "Enter") {
   if (isChromium) {
     const codes = { Escape: 27, Backspace: 8, Enter: 13 } as const;

@@ -8,15 +8,15 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { startCompanion, type Companion } from "../src/daemon.ts";
 
-// 停止时不等 core 回复：进行中的请求卡在 core 上（doc.get 永远不回），stop() 也要及时返回。
-// 经 startCompanion 公开入口，以本机主人身份（一次性 token 换 cookie）发起布局读取。
+// Do not wait for core replies during stop: even if an in-flight request is stuck on core (doc.get never replies), stop() must return promptly.
+// Starts via the public startCompanion entrypoint and triggers a layout read as the local owner (redeeming a one-time token for a cookie).
 
 let root: string;
 let core: Server | undefined;
 const coreSockets = new Set<Socket>();
 let companion: Companion | undefined;
 
-/** 回 hello 与 terminal.list，收到 doc.get 只记下、永远不回。 */
+/** Replies to hello and terminal.list, records doc.get without ever replying. */
 async function silentDocumentCore(socketPath: string) {
   let documentRequested: () => void = () => {};
   const requested = new Promise<void>((resolve) => {
@@ -55,7 +55,7 @@ async function silentDocumentCore(socketPath: string) {
   return { requested };
 }
 
-/** 本机主人客户端：带上 Origin，用一次性 token 换来的本机主人 cookie。 */
+/** Local owner client: sends Origin and uses the local owner cookie redeemed from the one-time token. */
 function localClient(port: number) {
   const origin = `http://127.0.0.1:${port}`;
   let cookie: string | undefined;
@@ -117,7 +117,7 @@ test("core 不回复时 stop() 中止进行中的请求并及时返回", async (
   const started = performance.now();
   await companion.stop();
   companion = undefined;
-  // core RPC 自带 3 秒超时；停止必须明显早于它，而不是等请求超时。
+  // core RPC has a 3-second timeout; stopping must finish well before that instead of waiting for the request to time out.
   expect(performance.now() - started).toBeLessThan(1_000);
   await layout;
 });

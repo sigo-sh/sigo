@@ -1,15 +1,16 @@
 import { redirect } from "@tanstack/react-router";
 
-// 壳守卫（ADR-0011）：有些页面只属于没有原生壳（Host）的浏览器。桌面在设置弹窗的「账号与设备」里登录，
-// 没有登录页；设备码确认也只在浏览器。桌面打开这些页面时转到本机工作台并打开「账号与设备」。
+// Shell guard (ADR-0011): some routes belong only to browsers without a native shell (Host). Desktop signs in under
+// Settings -> "Account & devices" and has no login page; device-code confirmation is browser-only too. Redirect
+// desktop to the Local workbench with "Account & devices" open.
 //
-// | 页面                 | 有 Host（桌面）                                         | 没有 Host（浏览器） |
-// | -------------------- | ------------------------------------------------------- | ------------------- |
-// | `/login`、`/device`  | `/computers/<本机环境 id>?settings=account`             | 本页                |
+// | Route                | With Host (Desktop)                                    | Without Host (Browser) |
+// | -------------------- | ------------------------------------------------------ | ---------------------- |
+// | `/login`, `/device`  | `/computers/<local-environment-id>?settings=account`   | Stay on page           |
 
 /**
- * 在 `beforeLoad` 里调用：桌面打开浏览器专属页面时抛出 redirect（replace，不留历史记录），其余什么都不做。
- * 桌面缺本机环境 id 属于装配错误，交给路由错误态。
+ * Call in `beforeLoad`: throws a redirect (replace, no history entry) when desktop opens a browser-only route;
+ * no-op otherwise. Missing local environment ID on desktop indicates a wiring error and bubbles to the route error state.
  */
 export function enforceShell(context: {
   host?: unknown;

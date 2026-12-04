@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// 按 `@sigo/companion` 声明的 `bin.sigo` 找入口，测试跑的就是装好后的 `sigo` 命令。
+// Resolve entrypoint via `@sigo/companion`'s declared `bin.sigo` so tests invoke the packaged `sigo` command.
 const companionPackage = new URL("../../apps/companion/package.json", import.meta.url);
 const declared: unknown = JSON.parse(readFileSync(companionPackage, "utf8"));
 const bin =
@@ -17,15 +17,16 @@ if (!entry) throw new Error("@sigo/companion must declare bin.sigo.");
 const sigo = fileURLToPath(new URL(entry, companionPackage));
 
 /**
- * 在 Companion 状态目录里记下首次启动引导已走完（完成标记属于环境，桌面与本机浏览器共用）：只验工作台的用例
- * 打开本机页面直接进工作台。引导本身由 local-workbench.spec 与 desktop-core-lost.spec 从空目录验。
+ * Mark first-run onboarding as completed in Companion's state directory (completion flag belongs to the environment,
+ * shared by Desktop and local browser): workbench-only tests open the local page straight into the workbench.
+ * Onboarding itself is verified from an empty directory by local-workbench.spec and desktop-core-lost.spec.
  */
 export function skipLocalOnboarding(stateDirectory: string) {
   mkdirSync(stateDirectory, { recursive: true, mode: 0o700 });
   writeFileSync(join(stateDirectory, "onboarding.json"), JSON.stringify({ completedAt: 0 }));
 }
 
-/** 同步运行一次 `sigo …`，返回退出码与合并后的 stdout、stderr。 */
+/** Run `sigo ...` synchronously and return exit code plus combined stdout and stderr. */
 export function runSigo(env: NodeJS.ProcessEnv, ...args: string[]) {
   const result = spawnSync(process.execPath, [sigo, ...args], {
     env,
@@ -35,7 +36,7 @@ export function runSigo(env: NodeJS.ProcessEnv, ...args: string[]) {
   return { code: result.status, output: result.stdout + result.stderr };
 }
 
-/** 运行 `sigo start`，等它打印本机监听地址。 */
+/** Run `sigo start` and wait for it to print its local listening origin. */
 export function runCompanion(env: NodeJS.ProcessEnv) {
   const child = spawn(process.execPath, [sigo, "start"], {
     env,
@@ -58,7 +59,7 @@ export function runCompanion(env: NodeJS.ProcessEnv) {
   return {
     origin,
     pid: child.pid,
-    /** 守护进程至今的 stdout（本机提示，如「新设备已连接」）。 */
+    /** Daemon stdout accumulated so far (local notices like "new device connected"). */
     output: () => printed,
     async stop() {
       if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return;
@@ -70,8 +71,8 @@ export function runCompanion(env: NodeJS.ProcessEnv) {
 }
 
 /**
- * 运行 `sigo login`：从输出里读到确认地址后交给测试，进程结束时给出退出码和全部输出。
- * stdout、stderr 合在一起读，CLI 的提示走哪一路都能断言。
+ * Run `sigo login`: resolve `verification` once the confirmation URL is printed, and resolve `exit` with exit code and full output.
+ * Combines stdout and stderr so CLI prompts can be asserted regardless of stream.
  */
 export function runLogin(env: NodeJS.ProcessEnv) {
   const child = spawn(process.execPath, [sigo, "login"], {
@@ -101,17 +102,17 @@ export function runLogin(env: NodeJS.ProcessEnv) {
   };
 }
 
-/** 运行 `sigo start` 并等它自行退出（例如已有 Companion 在运行时）。 */
+/** Run `sigo start` and wait for it to exit on its own (e.g. when Companion is already running). */
 export function runCompanionToExit(env: NodeJS.ProcessEnv) {
   return runSigo(env, "start");
 }
 
-/** 运行 `sigo status`。 */
+/** Run `sigo status`. */
 export function runStatus(env: NodeJS.ProcessEnv) {
   return runSigo(env, "status");
 }
 
-/** 运行 `sigo devices …`。 */
+/** Run `sigo devices ...`. */
 export function runDevices(env: NodeJS.ProcessEnv, ...args: string[]) {
   return runSigo(env, "devices", ...args);
 }

@@ -1,7 +1,7 @@
-// 解析 worker 入口（ADR-0028）：由数据通道 worker 里的本地终端引擎起，跑 wasm 版 libghostty-vt，屏幕写进 SAB。
+// Parse worker entrypoint (ADR-0028): spawned by the local terminal engine in the data channel worker, runs wasm libghostty-vt and writes the screen to SAB.
 import { startVtWorker } from "@sigo/terminal-vt/worker";
 
-/** Worker 全局里用到的部分（web 按 DOM lib 编译，不引入 WebWorker lib）。 */
+/** Subset of Worker global scope used here (web compiles with DOM lib, without WebWorker lib). */
 interface ParseScope {
   postMessage(message: unknown, transfer: Transferable[]): void;
   addEventListener(type: "message", listener: (event: MessageEvent<unknown>) => void): void;

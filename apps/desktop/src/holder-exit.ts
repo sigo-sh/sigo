@@ -1,4 +1,4 @@
-/** 进程是否还在；EPERM 表示存在但属于别的用户。 */
+/** Whether the process is still running; EPERM means it exists under another user. */
 function alive(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -9,8 +9,9 @@ function alive(pid: number): boolean {
 }
 
 /**
- * 盯住单实例锁持有者（例如命令行的 Companion）：进程退出后回调一次。
- * 锁随持有者进程退出由操作系统释放，所以进程不在了就可以去接手托管。返回取消函数。
+ * Watches the single-instance lock holder (e.g. a CLI-started Companion) and invokes `onExit` once
+ * after it exits. The OS releases the lock when the holder process exits, allowing Desktop to take
+ * over management. Returns a cancel function.
  */
 export function watchHolderExit(pid: number, onExit: () => void, intervalMs = 500): () => void {
   const timer = setInterval(() => {

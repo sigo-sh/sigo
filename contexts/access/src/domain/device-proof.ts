@@ -16,7 +16,7 @@ export function identifyDevice(purpose: ProofPurpose, proof: DeviceProof): strin
         .update(key.export({ type: "spki", format: "der" }))
         .digest("hex");
   } catch {
-    // 坐标通过线格式校验后仍可能不构成有效椭圆曲线公钥。
+    // Coordinates may pass wire-format validation yet still fail to form a valid elliptic-curve public key.
     return undefined;
   }
   return undefined;

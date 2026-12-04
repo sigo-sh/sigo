@@ -22,13 +22,13 @@ function json(body: unknown) {
   return { "Content-Type": "application/json", body: JSON.stringify(body) };
 }
 
-/** CLI（`sigo login`）申请设备码：不带 Origin，也没有会话。 */
+/** CLI (`sigo login`) requests a device code: no Origin header and no session. */
 async function requestCode(service: TestService, clientId = CLIENT_ID) {
   const { body, ...headers } = json({ client_id: clientId });
   return service.fetch("/api/auth/device/code", { method: "POST", headers, body });
 }
 
-/** CLI 轮询一次。 */
+/** CLI polls once. */
 async function poll(service: TestService, deviceCode: string) {
   const { body, ...headers } = json({
     grant_type: DEVICE_GRANT,
@@ -43,7 +43,7 @@ async function poll(service: TestService, deviceCode: string) {
   return { status: response.status, body: (await response.json()) as Record<string, unknown> };
 }
 
-/** Web 确认页：带 Bearer 读取短码状态（同时把短码认领到当前账号），再批准或拒绝。 */
+/** Web confirmation page: fetches code status with Bearer (claiming the code for the current account), then approves or denies. */
 function webRequest(service: TestService, account: TestAccount, path: string, payload?: unknown) {
   return service.fetch(path, {
     method: payload === undefined ? "GET" : "POST",
@@ -69,7 +69,7 @@ function decide(
   return webRequest(service, account, `/api/auth/device/${decision}`, { userCode });
 }
 
-/** 跳过轮询间隔：把上次轮询时间往前拨，代替真实等待 5 秒。 */
+/** Skip the polling interval by backdating the last poll timestamp instead of waiting 5 real seconds. */
 async function skipInterval(service: TestService, deviceCode: string) {
   const d1 = await service.d1();
   await d1
@@ -78,7 +78,7 @@ async function skipInterval(service: TestService, deviceCode: string) {
     .run();
 }
 
-// Seam 1：`sigo login` 的设备码（RFC 8628）完整轮询，全部经 Worker 的 HTTP 入口。
+// Seam 1: full device code polling flow (RFC 8628) for `sigo login`, all through the Worker's HTTP entrypoint.
 describe("设备码登录", () => {
   let service: TestService | undefined;
   afterEach(async () => {
@@ -171,7 +171,7 @@ describe("设备码登录", () => {
     service = await startService();
     const code = (await (await requestCode(service)).json()) as DeviceCode;
     const d1 = await service.d1();
-    // 每轮把设备码上次轮询时间和限流计数的上次请求时间都往前拨 5 秒，代替真实等待。
+    // Each round, backdate both the device code's last_polled_at and the rate limit's last_request by 5s instead of waiting in real time.
     for (let round = 0; round < code.expires_in / code.interval; round += 1) {
       await d1.batch([
         d1

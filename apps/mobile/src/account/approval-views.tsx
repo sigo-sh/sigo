@@ -4,8 +4,8 @@ import { Text, View } from "react-native";
 import type { WaitingApproval } from "../environment/join.ts";
 import { Button, Callout, Card, FormScrollView, IconHero, Spinner } from "../ui/index.ts";
 
-// 「新设备需批准」的两端：新设备的等待批准页（IOSStateApproval 画板），
-// 以及受信手机上「X 请求访问」的批准卡片（DeskDevices showRequest 分支的手机对应，没有专门画板）。
+// Both sides of "new device requires approval": the waiting-for-approval screen on the new device (IOSStateApproval board)
+// and the "<device> requests access" approval card on a Trusted device (mobile counterpart to DeskDevices showRequest, no dedicated board).
 
 const KIND_LABELS: Record<DeviceKind, string> = {
   phone: "phone",
@@ -33,7 +33,7 @@ function Step({ index, children, last }: { index: number; children: string; last
   );
 }
 
-/** 等待批准：显示本设备算出的核对码；批准后由轮询自动打开，过期自动换码。 */
+/** Waiting for approval: displays the verification code computed by this device; polling opens automatically once approved and refreshes on expiry. */
 export function WaitingForApproval({
   computerName,
   deviceName,
@@ -111,7 +111,7 @@ export function WaitingForApproval({
   );
 }
 
-/** 受信手机上的「X 请求访问」：核对新设备上显示的码，一致才批准。 */
+/** "<device> requests access" on a Trusted device: approve only after verifying the code matches the new device. */
 export function ApprovalRequests({
   requests,
   now,

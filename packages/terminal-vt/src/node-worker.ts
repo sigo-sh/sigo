@@ -1,4 +1,4 @@
-// Node worker_threads 的解析 worker 入口（测试与工具用）。
+// Node worker_threads parser worker entrypoint (for tests and tooling).
 import { parentPort } from "node:worker_threads";
 
 import { startVtWorker } from "./worker.ts";

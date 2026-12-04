@@ -1,16 +1,16 @@
-// Icon 两份平台实现共用的 props 契约。
+// Shared props contract for both Icon platform implementations.
 import type { StyleProp, ViewStyle } from "react-native";
 
 import type { IconName } from "../../foundation/iconName.ts";
 
 export interface IconProps {
   readonly name: IconName;
-  /** 边长（pt）：Ionicons 是字号，SF Symbol 是方框边长。 */
+  /** Size (pt): font size for Ionicons, bounding box side length for SF Symbol. */
   readonly size: number;
   readonly color: string;
-  /** 只布局用（margin / 定位 / transform）。 */
+  /** Layout styles only (margin / positioning / transform). */
   readonly style?: StyleProp<ViewStyle>;
-  /** 纯装饰图标传 false，读屏跳过。 */
+  /** Pass false for purely decorative icons so screen readers skip them. */
   readonly accessible?: boolean;
   readonly accessibilityLabel?: string;
   readonly testID?: string;

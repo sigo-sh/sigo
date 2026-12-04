@@ -1,5 +1,5 @@
-// ui 唯一公开入口：外部只准 `import { … } from "../ui/index.ts"`，不要深 import 子目录。
-// foundation：token 消费面（命中区 / 圆角 / 动效 / tone / 平台判定）。
+// Single public entrypoint for ui: external callers must `import { ... } from "../ui/index.ts"` instead of deep-importing subdirectories.
+// foundation: token consumption surface (hit targets / radius / motion / tone / platform checks).
 export { hitSlopFor, verticalHitSlop, MIN_HIT_TARGET } from "./foundation/hitTarget.ts";
 export { capsule, capsuleShape, concentric, RAD } from "./foundation/radius.ts";
 export { motionDurations, motionEasings } from "./foundation/motionTokens.ts";
@@ -7,7 +7,7 @@ export { surfaceFade } from "./foundation/surfaceFade.ts";
 export { toneClass, type TextTone } from "./foundation/toneClass.ts";
 export { supportsLiquidGlass, type PlatformInfo } from "./foundation/liquidGlass.ts";
 
-// primitives：纯视觉、零业务。
+// primitives: purely visual, zero business logic.
 export { Button } from "./primitives/button/Button.tsx";
 export { Card, type CardPadding, type CardRadius } from "./primitives/card/Card.tsx";
 export { Icon } from "./primitives/icon/Icon.tsx";
@@ -43,7 +43,7 @@ export {
   type GlassBackdropShape,
 } from "./primitives/glass-backdrop/GlassBackdrop.tsx";
 
-// 线 D（SIGO-87）：状态徽标、未读标题、Space 方块、终端按键。
+// Track D (SIGO-87): status badge, unread title, Space tile, terminal key cap.
 export {
   STATUS_LABEL,
   StatusDot,
@@ -61,7 +61,7 @@ export { SpaceTile } from "./primitives/space-tile/SpaceTile.tsx";
 export { spaceTileTone, type SpaceTileTone } from "@sigo/design-tokens";
 export { KeyCap } from "./primitives/key-cap/KeyCap.tsx";
 
-// 数据展示：布局、键值行、空态、排序。
+// Data display: layout, key-value rows, empty states, sorting.
 export { Inset } from "./primitives/inset/Inset.tsx";
 export { Row, type RowSize, type RowTone } from "./primitives/row/Row.tsx";
 export { SectionTitle } from "./primitives/section-title/SectionTitle.tsx";
@@ -82,10 +82,10 @@ export { SortControl } from "./primitives/sort-control/SortControl.tsx";
 export { SortHeader, type SortHeaderSize } from "./primitives/sort-header/SortHeader.tsx";
 export type { SortDirection } from "./primitives/sort-control/sortDirection.ts";
 
-// 二维码。
+// QR code.
 export { QrCard, type QrCardSize } from "./primitives/qr-card/QrCard.tsx";
 
-// patterns：组合其他原语、仍零业务。
+// patterns: composed primitives, still zero business logic.
 export { Field, type FieldProps, type FieldSize } from "./patterns/field/Field.tsx";
 export { SearchField, type SearchFieldProps } from "./patterns/search-field/SearchField.tsx";
 export {
@@ -133,7 +133,7 @@ export { SwipeTabs, type SwipeTabSpec } from "./patterns/swipe-tabs/SwipeTabs.ts
 export { ActionCard } from "./patterns/action-card/ActionCard.tsx";
 export { ListItem, useListItemInsets } from "./patterns/list-item/ListItem.tsx";
 export { ListSectionHeader } from "./patterns/list-section-header/ListSectionHeader.tsx";
-// Inbox 摘要卡（决策 0036）与带筛选的页头。
+// Inbox summary card (decision 0036) and filterable header.
 export { SummaryCard, type SummaryCardProps } from "./patterns/summary-card/SummaryCard.tsx";
 export { FilterHeader } from "./patterns/filter-header/FilterHeader.tsx";
 export type {
@@ -141,14 +141,14 @@ export type {
   FilterHeaderProps,
   HeaderAction,
 } from "./patterns/filter-header/filterHeaderProps.ts";
-// Android 页面顶栏（M3 small top app bar）；iOS 用大标题，不引用它。
+// Android top app bar (M3 small top app bar); iOS uses large titles and does not import this.
 export { TopAppBar } from "./patterns/top-app-bar/TopAppBar.android.tsx";
-// 首页底部标签栏：iOS / Android 共用系统 NativeTabs。
+// Home bottom tab bar: iOS / Android share system NativeTabs.
 export { HomeTabBar } from "./patterns/home-tab-bar/HomeTabBar.tsx";
 export { useHomeTabBottomInset } from "./patterns/home-tab-bar/homeTabContext.ts";
 export type { TabBarItem, TabBarProps } from "./patterns/home-tab-bar/tabBarProps.ts";
 
-// 聊天组合件：只认结构类型，不 import 业务 context；卡片渲染由壳注册。
+// Chat components: structural types only, no business context imports; card renderers are registered by the shell.
 export { Bubble } from "./patterns/chat/Bubble.tsx";
 export {
   CardSlot,
@@ -227,7 +227,7 @@ export {
   type TerminalModifiers,
 } from "./patterns/terminal-key-bar/terminalKeys.ts";
 
-// infra：底座与门（原生 sheet、pager、平台退化、破坏性确认）。
+// infra: foundations and gates (native sheet, pager, platform fallbacks, destructive confirmation).
 export { Sheet, type SheetProps, type SheetSize, type SheetSurface } from "./infra/sheet/Sheet.tsx";
 export { useSheet, useSheetWith, type SubjectSheet } from "./infra/sheet/useSheet.ts";
 export { useSheetBodyAlive } from "./infra/sheet/useSheetBodyAlive.ts";
@@ -261,7 +261,7 @@ export type {
 } from "./infra/drawer-edge/drawerEdgeHostProps.ts";
 export { Screen, type ScreenSurface } from "./infra/screen/Screen.tsx";
 
-// 底座：虚拟化列表、横滑页身、滑动动作、下拉刷新、剪贴板。
+// Infrastructure: virtualized list, swipe pager, swipe actions, pull-to-refresh, clipboard.
 export {
   FlashList,
   type FlashListRef,

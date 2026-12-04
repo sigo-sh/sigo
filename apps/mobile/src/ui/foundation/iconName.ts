@@ -1,14 +1,14 @@
-// 🔒 图标单一映射源：原语图标槽收的字形名 = 本表的键（Ionicons 名），
-// Android 原样渲染 Ionicons，iOS 经本表换成 SF Symbols。`Icon` 原语与 `EmptyState`（ContentUnavailableView）都从这里取。
+// Single source of truth for icon mapping: icon slot glyph names = keys of this table (Ionicons names).
+// Android renders Ionicons directly; iOS maps via this table to SF Symbols. Both `Icon` and `EmptyState` (ContentUnavailableView) read from here.
 //
-// - 键必须是 Ionicons 真有的字形（`satisfies` 对 glyphMap 校验），值必须是 SF Symbols 4.2 里有的符号
-//   （iOS 16.4 = 最低支持版本）：新系统才有的符号在类型上就进不来，不会在旧系统上画空白。
-// - 表外的名字过不了类型检查，故不存在「iOS 没有对照、静默回落 Ionicons」这条路；新图标先在这里补一行。
-// - outline / 实心两档按 Ionicons 原意各自对照（`-outline` ⇒ 描边符号，无后缀 ⇒ `.fill`）；
-//   SF 没有实心款的（箭头 / chevron / xmark 等线性字形）两档同名。
-// - Ionicons 竖排省略号在 iOS 取横排 `ellipsis`：iOS 的「更多」惯例就是横排。
-// - 设计稿 Mobile kit 的 `MobileIcon` 也从本表取 SF 名（`tooling/design-canvas/src/gen_kit.py` 生成时读本文件并断言全覆盖），
-//   故个别键（如 `scan-outline`）只有稿在用。
+// - Keys must be valid Ionicons glyphs (checked via `satisfies` against glyphMap); values must exist in SF Symbols 4.2
+//   (iOS 16.4 minimum supported version), so newer symbols cannot pass type checking or render blank on older OSes.
+// - Names outside this table fail type checking, so there is no silent fallback to Ionicons on iOS; add new icons here first.
+// - Outline / filled variants map per Ionicons intent (`-outline` -> outlined symbol, no suffix -> `.fill`);
+//   linear glyphs without filled SF variants (arrows / chevron / xmark) use the same name for both.
+// - Ionicons vertical ellipsis maps to horizontal `ellipsis` on iOS, matching iOS "More" conventions.
+// - Design board Mobile kit `MobileIcon` also reads SF names from this table (`tooling/design-canvas/src/gen_kit.py` asserts full coverage),
+//   so a few keys (such as `scan-outline`) are used only by design boards.
 import type { Ionicons } from "@expo/vector-icons";
 import type { SFSymbols4_2 } from "sf-symbols-typescript";
 

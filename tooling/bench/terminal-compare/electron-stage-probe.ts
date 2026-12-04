@@ -1,12 +1,12 @@
-// Sigo 桌面真实隔离 core 分段探针（SIGO-318）：
-// 不改 Sigo 生产代码，通过 Playwright page.addInitScript 观察真实 Electron 桌面渲染进程：
-// - GPUQueue.prototype.submit 与 onSubmittedWorkDone()（记录主线程提交与 GPU 完成耗时）
-// - requestAnimationFrame 帧间隔、keydown -> next rAF 与 PerformanceObserver longtask
-// - 进程树 CPU（总 / 渲染进程 / GPU 进程）
+// Stage probe for Sigo desktop against a real isolated core (SIGO-318):
+// Without modifying Sigo production code, observes the real Electron desktop renderer via Playwright page.addInitScript:
+// - GPUQueue.prototype.submit and onSubmittedWorkDone() (recording main-thread submission and GPU completion latency)
+// - requestAnimationFrame frame intervals, keydown -> next rAF, and PerformanceObserver longtask
+// - Process-tree CPU (total / renderer / GPU process)
 //
-// 用法：
-//   node tooling/bench/terminal-compare/electron-stage-probe.ts              # 默认 120Hz 主屏全套
-//   node tooling/bench/terminal-compare/electron-stage-probe.ts --hz 60      # 切到 60Hz 外接屏测单键与多窗格分段
+// Usage:
+//   node tooling/bench/terminal-compare/electron-stage-probe.ts              # Default 120Hz primary display full suite
+//   node tooling/bench/terminal-compare/electron-stage-probe.ts --hz 60      # Switch to 60Hz external display for single-key & multi-pane stages
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -60,7 +60,7 @@ async function installStageProbe(page: Page) {
     const proto = (globalThis as unknown as { GPUQueue?: { prototype: GPUQueue } }).GPUQueue
       ?.prototype;
     if (proto) {
-      // oxlint-disable-next-line typescript/unbound-method -- 保存原方法后通过 Reflect.apply 显式绑定 this
+      // oxlint-disable-next-line typescript/unbound-method -- save original method and bind this explicitly via Reflect.apply
       const origSubmit = proto.submit;
       proto.submit = function (commandBuffers) {
         const at = performance.now();
@@ -85,7 +85,7 @@ async function installStageProbe(page: Page) {
         });
         observer.observe({ entryTypes: ["longtask"] });
       } catch {
-        // 环境不支持 longtask 时跳过
+        // Skip when the environment does not support longtask.
       }
     }
   });
@@ -144,7 +144,7 @@ async function resetProbe(page: Page) {
   });
 }
 
-/** 测单窗格按键：keydown -> 首次 GPUQueue.submit -> onSubmittedWorkDone() -> next rAF。 */
+/** Measure single-pane key latency: keydown -> first GPUQueue.submit -> onSubmittedWorkDone() -> next rAF. */
 async function measureSingleKeyStages(page: Page, samples = 60) {
   const card = await waitForPaneReady(page, 0);
   await card.locator(".terminal-viewport").click();
@@ -206,7 +206,7 @@ async function measureSingleKeyStages(page: Page, samples = 60) {
     }
   } finally {
     await cdp.detach().catch(() => {
-      // 页面或 CDP 会话已关闭时忽略
+      // Ignore if the page or CDP session is already closed.
     });
   }
 
@@ -221,7 +221,7 @@ async function measureSingleKeyStages(page: Page, samples = 60) {
   };
 }
 
-/** 轮询标志文件直至命令结束，非 ENOENT 错误直接上抛。 */
+/** Poll for the flag file until the command finishes; rethrow non-ENOENT errors immediately. */
 async function waitForFlagFile(flagPath: string, deadline: number): Promise<boolean> {
   while (Date.now() < deadline) {
     try {
@@ -235,7 +235,7 @@ async function waitForFlagFile(flagPath: string, deadline: number): Promise<bool
   return false;
 }
 
-/** 测单窗格吞吐：命令触发 -> PTY 写完 vs 最后一次 GPUQueue.submit + onSubmittedWorkDone 完成。 */
+/** Measure single-pane throughput: command trigger -> PTY write completion vs last GPUQueue.submit + onSubmittedWorkDone completion. */
 async function measureSingleThroughputStages(
   page: Page,
   scriptPath: string,
@@ -329,7 +329,7 @@ async function measureSingleThroughputStages(
   };
 }
 
-/** 将 Electron 窗口定位到目标刷新率所在的显示器并设为 1200×800 pt。 */
+/** Position the Electron window on the display matching targetHz and resize it to 1200x800 pt. */
 async function positionWindowByHz(app: ElectronApplication, targetHz: number) {
   return app.evaluate(({ BrowserWindow, screen }, hz) => {
     const win = BrowserWindow.getAllWindows()[0];
@@ -513,13 +513,13 @@ async function main() {
     console.log(JSON.stringify(report, null, 2));
   } finally {
     await app?.close().catch(() => {
-      // Electron 进程已退出时忽略
+      // Ignore if the Electron process has already exited.
     });
     if (coreStarted) {
       try {
         runHc(ctx, ["server", "stop"]);
       } catch {
-        // 隔离 core 已退出
+        // Isolated core already exited.
       }
     }
     rmSync(root, { recursive: true, force: true });

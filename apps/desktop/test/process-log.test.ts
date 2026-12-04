@@ -8,7 +8,7 @@ describe("DesktopProcessLog 结构化诊断日志（Spec A2）", () => {
     let now = 1_700_000_000_000;
     const log = new DesktopProcessLog(() => (now += 100));
 
-    // 首次正常启动不刷冗余记录
+    // Do not emit a redundant entry on initial normal startup
     log.recordCompanion({ kind: "running", attempt: 0, recovered: false });
     expect(log.entries()).toHaveLength(0);
 

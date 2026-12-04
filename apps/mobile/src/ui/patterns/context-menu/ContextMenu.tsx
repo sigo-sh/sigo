@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
-// 长按上下文菜单（Android / 非 iOS 退化）：长按开动作列表 ChoiceSheet，选中即关。
-// Android 没有预览，preview 不渲染；短按若传了 onPress 仍可用。
+// Long-press context menu (Android / non-iOS fallback): long press opens an action-list ChoiceSheet and closes on selection.
+// Android has no preview, so `preview` is ignored; short press still triggers `onPress` if provided.
 import { Pressable } from "react-native";
 
 import { Sheet } from "../../infra/sheet/Sheet.tsx";
@@ -10,7 +10,7 @@ import { ChoiceSheet, type ChoiceOption } from "../choice-sheet/ChoiceSheet.tsx"
 export interface ContextMenuAction<K extends string> {
   readonly key: K;
   readonly label: string;
-  /** iOS 行首 SF Symbol（Android sheet 不画图标）。 */
+  /** Leading SF Symbol on iOS (Android sheet does not render icons). */
   readonly systemImage?: string;
   readonly tone?: ChoiceOption<K>["tone"];
 }

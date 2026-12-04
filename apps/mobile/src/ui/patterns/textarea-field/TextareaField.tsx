@@ -1,10 +1,10 @@
-// 多行盒式输入 —— 「输入框」的第四件：`Field` 是定高单行盒，装不下几百字的说明文字。
-// 本件同 `Field` 的 label / a11y 契约：`label` 必填（静态在框上方，多行框里浮动 label 会压住首行），
-// 读屏名默认取它；输入本体仍是 `Input`。
-// 给了 `maxLength` 就在框下右侧显示「已用 / 上限」。
+// Multiline boxed input -- fourth member of the input family: `Field` is a fixed-height single-line box that cannot fit long descriptions.
+// Shares `Field`'s label / a11y contract: `label` is required (static above the box, since a floating label would overlap the first line),
+// and defaults to the accessibility label; the underlying input remains `Input`.
+// When `maxLength` is set, displays "used / limit" at the bottom-right of the box.
 //
-// 🔴 `min-h` 必须挂在 `Input` 上，不能只垫外层 View：RN `TextInput` 默认按内容高布局，
-// 空内容时只有 placeholder 一行可点，外层垫高的空白区点不到 focus。
+// IMPORTANT: `min-h` must be applied directly to `Input`, not only on the outer View: RN `TextInput` sizes to content by default,
+// so when empty only the single placeholder line is tappable and tapping the outer padding does not focus the input.
 import { Text, View } from "react-native";
 
 import { Input } from "../../primitives/input/Input.tsx";
@@ -12,20 +12,20 @@ import { Input } from "../../primitives/input/Input.tsx";
 export interface TextareaFieldProps {
   readonly value: string;
   readonly onChangeText: (text: string) => void;
-  /** 可见 label（框上方），默认充当读屏可访问名。 */
+  /** Visible label (above the field); also used as the default accessibility label. */
   readonly label: string;
   readonly placeholder?: string;
-  /** native 层吞超长按键；同时显示字数计。 */
+  /** Native layer enforces the character cap; also enables the character counter. */
   readonly maxLength?: number;
-  /** 仅在读屏可读名 ≠ 可见 label 时传。 */
+  /** Pass only when the screen reader label differs from the visible label. */
   readonly accessibilityLabel?: string;
-  /** 输入本体的 testID。 */
+  /** testID for the underlying input. */
   readonly testID?: string;
-  /** 布局类（外边距 / flex）。 */
+  /** Layout classes (outer margins / flex). */
   readonly className?: string;
-  /** `box`（默认）= label 在框上方 + fill 底；`grouped` = HIG 分组卡。 */
+  /** `box` (default) = label above box + filled background; `grouped` = HIG grouped card. */
   readonly variant?: "box" | "grouped";
-  /** 分组注释（只 `grouped`）：卡片下方一段灰字。 */
+  /** Group footer (`grouped` variant only): muted text below the card. */
   readonly footer?: string;
 }
 
@@ -51,7 +51,7 @@ export function TextareaField({
       onChangeText={onChangeText}
       multiline
       textAlignVertical="top"
-      // 可点区跟视觉灰盒同高
+      // Keep tappable area equal to the visual box height.
       className={
         variant === "grouped"
           ? "max-h-48 min-h-[110px] text-body text-fg"

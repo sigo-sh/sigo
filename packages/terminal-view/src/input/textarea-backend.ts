@@ -1,25 +1,25 @@
 import type { CaretRect, CreateInputBackend, InputBackend } from "./backend.ts";
 import { ScrollGuard } from "./scroll-guard.ts";
 
-// 隐藏 textarea 后端：透明、不可见，但留在布局里并贴住光标格（宽高与格子一致、字号与终端一致），
-// 这样系统输入法的候选框锚在光标格下沿。
+// Hidden textarea backend: transparent and invisible, yet kept in layout and anchored to the cursor cell (same width/height as the cell, same font size as the terminal),
+// so the system IME candidate popup anchors to the bottom edge of the cursor cell.
 //
-// 组合处理参考了 xterm.js 的 CompositionHelper 与 Ovis 终端输入层（均为 MIT）的事件顺序分析，
-// 代码为本仓库自写。与 xterm.js 不同：确认在 compositionend 里同步发出，不用 setTimeout 推迟。
+// Composition handling references event ordering analysis from xterm.js CompositionHelper and the Ovis terminal input layer (both MIT),
+// implemented independently in this repo. Unlike xterm.js, commits are emitted synchronously in compositionend without setTimeout deferral.
 //
-// 各浏览器的事件顺序（选字回车）：
-// - Chromium：keydown(229, isComposing) → compositionupdate → input(isComposing) → compositionend
-// - Safari：compositionupdate → input(isComposing) → compositionend → keydown(229, isComposing=false)，
-//   部分版本在 compositionend 之后再补一个 input(insertFromComposition, isComposing=false)
-// 所以：keyCode 229 一律不编码；compositionend 之后补发的同一段文字吞掉，只发一次。
+// Browser event order (pressing Enter to commit a candidate):
+// - Chromium: keydown(229, isComposing) -> compositionupdate -> input(isComposing) -> compositionend
+// - Safari: compositionupdate -> input(isComposing) -> compositionend -> keydown(229, isComposing=false),
+//   with some versions emitting a trailing input(insertFromComposition, isComposing=false) after compositionend
+// Therefore: keyCode 229 is never encoded; duplicate text emitted after compositionend is swallowed so it is sent only once.
 
-/** 最近一次 keydown 之后，非组合 input 事件该怎么处理。 */
+/** How a non-composition input event after the latest keydown should be handled. */
 type PendingKey =
-  /** 没有未完成的按键：input 来自表情面板、听写等，按确认的文字发出。 */
+  /** No pending key: input came from emoji picker, dictation, etc.; emit as committed text. */
   | "none"
-  /** keydown 229：输入法不经组合直接插入（如 Safari 的谚文），同样按确认的文字发出。 */
+  /** keydown 229: IME inserts directly without composition (e.g. Hangul on Safari); also emit as committed text. */
   | "ime"
-  /** 视图或宿主没处理的按键：它的默认插入不算终端输入，丢弃。 */
+  /** Unhandled key by view or host: its default insertion is not terminal input; discard it. */
   | "unhandled";
 
 export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink }) => {
@@ -55,9 +55,9 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
 
   let composing = false;
   let canceled = false;
-  /** 组合开始时 textarea 里的插入点；预编辑串从这里起。 */
+  /** Caret offset in textarea when composition started; the preedit string starts here. */
   let compositionOffset = 0;
-  /** 刚确认的文字。浏览器在 compositionend 之后补发的同一段 input 据此吞掉，直到下一次按键或组合。 */
+  /** Most recently committed text. Trailing input events with the same text after compositionend are swallowed until the next key or composition. */
   let lastCommit: string | null = null;
   let pendingKey: PendingKey = "none";
 
@@ -67,8 +67,8 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (textarea.inert) return;
-    // 组合中的按键（含 Esc、退格、回车）只作用于组合；keyCode 229 是输入法占用的按键，
-    // Safari 选字回车的 keydown 晚于 compositionend 到达，isComposing 已是 false，也靠 229 认出。
+    // Keys during composition (including Esc, Backspace, Enter) only affect composition; keyCode 229 is an IME-reserved key.
+    // On Safari, keydown for candidate commit arrives after compositionend with isComposing already false, so 229 identifies it too.
     if (composing || event.isComposing || event.keyCode === 229 || event.key === "Dead") {
       pendingKey = "ime";
       return;
@@ -84,7 +84,7 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
   };
 
   const onKeyUp = (event: KeyboardEvent) => {
-    // 视图只补已转发按下的松开；物理键可能是在开始组字之前按住的。
+    // The view only emits keyUp for forwarded keydowns; physical keys may have been held before composition started.
     sink.keyUp?.(event);
   };
 
@@ -104,7 +104,7 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
     sink.compositionStart();
   };
 
-  /** 预编辑串以事件数据为准；textarea 里同样的文字时，分节选中范围取自它的选区。 */
+  /** Preedit text comes from event data; when textarea holds the same text, segment selection is taken from its selection range. */
   const updatePreedit = (text: string) => {
     const inTextarea = textarea.value.slice(compositionOffset);
     const selected =
@@ -147,7 +147,7 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
   const onInput = (event: Event) => {
     const input = event instanceof InputEvent ? event : null;
     if (composing || input?.isComposing) {
-      // 组合中：等 textarea 更新后再取分节选区。
+      // Composing: wait for textarea update before reading segment selection.
       scrollGuard.restore();
       if (composing && preeditText) updatePreedit(preeditText);
       return;
@@ -156,12 +156,12 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
     const inputType = input?.inputType ?? "insertText";
     reset();
     if (lastCommit !== null && (data === lastCommit || inputType === "deleteCompositionText")) {
-      // compositionend 之后补发的确认文字（Safari 的 insertFromComposition 等），已经发过一次。
+      // Trailing committed text after compositionend (e.g. Safari insertFromComposition); already sent once.
       if (data === lastCommit) lastCommit = null;
       return;
     }
-    // 丢弃取消的组字事件；如果宿主在 compositionend 后用普通 insertText 补发同一串，
-    // 上面的 lastCommit 负责消重。听写等独立插入不需要先发生 keydown。
+    // Drop canceled composition events; if the host re-emits the same string as plain insertText after compositionend,
+    // lastCommit above deduplicates it. Standalone insertions like dictation do not require a prior keydown.
     if (canceled && inputType.includes("Composition")) return;
     const fromKey = pendingKey;
     pendingKey = "none";

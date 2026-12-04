@@ -21,8 +21,9 @@ import {
 } from "./appearance.ts";
 import { TERMINAL_FONTS, terminalFontAvailable } from "./terminal-appearance.ts";
 
-// DeskAppearance「终端」分节：字体、字号、配色。只改本机渲染偏好；字号在只读时只缩放本地画面，
-// 接管后才按新字宽改电脑上的 PTY 尺寸（见 terminal-observer.tsx）。
+// DeskAppearance "Terminal" section: font, font size, and color scheme. Only updates local rendering preferences;
+// while observing, font size only scales the local view, and only after taking control does the new glyph width
+// update the PTY size on the computer (see terminal-observer.tsx).
 
 const SCHEMES: { value: TerminalSchemePreference; label: string }[] = [
   { value: "sigo", label: "Sigo" },
@@ -56,7 +57,7 @@ function SchemePreview({ scheme }: { scheme: TerminalSchemePreference }) {
       <SchemeSample palette={terminalPalette(scheme, "dark")} className="h-14 rounded-inner" />
     );
   }
-  // 跟随主题：左半深色（Sigo）、右半浅色（纸张）。
+  // Follow theme: dark (Sigo) on the left half, light (Paper) on the right half.
   return (
     <span className="flex h-14 overflow-hidden rounded-inner">
       <SchemeSample palette={terminalPalette("theme", "dark")} className="flex-1" />

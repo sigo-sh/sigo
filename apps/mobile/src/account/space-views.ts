@@ -5,16 +5,16 @@ import { tabLabel, type TerminalDirectory } from "@sigo/terminals/contract";
 import { folderName } from "../inbox/inbox-view.ts";
 import type { TerminalPlace } from "../terminal-link.ts";
 
-// 手机 Spaces 的纯视图投影（SIGO-201）：把共享布局的 Space/Tab/Pane 和终端目录对齐，
-// 让列表只展示真实 Space、详情能认出标签和窗格；不写布局，也不改变桌面的焦点。
+// Pure view projections for mobile Spaces (SIGO-201): aligns Space/Tab/Pane from the shared layout
+// with the terminal directory so the list shows only real Spaces and detail resolves tabs and panes without mutating layout or desktop focus.
 
 export type Core = TerminalDirectory["cores"][number];
 export type Terminal = Core["terminals"][number];
 export type LayoutCore = { coreId: string; machine?: unknown };
 
 /**
- * 区分本机 core 与 `hc machine` 目标：机器断开是单台机器的可预期状态，不应让整台电脑的 Space
- * 列表一直显示「布局暂时读不到」并让重试必然再失败（reviewer N2）。
+ * Distinguishes the local core from `hc machine` targets: a disconnected remote machine is an expected per-machine state
+ * and should not keep the entire computer's Space list stuck showing "layout unavailable" or make retries fail (reviewer N2).
  */
 export function layoutFailureState(
   cores: readonly LayoutCore[],
@@ -29,13 +29,13 @@ export function layoutFailureState(
   };
 }
 
-/** 一个标签里的窗格：终端地址和该地址在这台电脑目录里的展示。布局可能比目录新。 */
+/** Pane within a tab: terminal address and its display info from the computer directory (layout may be newer than directory). */
 export interface SpacePaneView {
   address: string;
-  /** 终端名；目录里没有这个地址时退回地址。 */
+  /** Terminal name; falls back to address when absent from the directory. */
   label: string;
   live: boolean;
-  /** 终端页副标题上下文：cwd 目录名 + 电脑名；目录里没有这个地址时为空。 */
+  /** Terminal screen subtitle context: cwd folder name + computer name; undefined if missing from directory. */
   place: TerminalPlace | undefined;
 }
 
@@ -45,17 +45,17 @@ export interface SpaceTabView {
   panes: SpacePaneView[];
 }
 
-/** 目录里仍运行、但没有任何 Space 窗格引用的终端；旧版手机从终端列表还能打开它们。 */
+/** Terminals still running in the directory that are not referenced by any Space pane, keeping legacy unplaced terminals accessible on mobile. */
 export interface UnplacedTerminal {
   coreId: string;
-  /** 机器目标优先显示机器名，本机 core 用 core 展示名。 */
+  /** Machine targets prefer the machine name; local core uses the core display name. */
   coreName: string;
   terminal: Terminal;
 }
 
 /**
- * 在线但还没有 Space 的机器行：布局读失败的 core 不算「还没有 Space」，否则同一台机器会同时
- * 出现「布局暂时读不到」和「在线 · 还没有 Space」（SIGO-195 review A8）。
+ * Rows for online remote machines with no Spaces yet: cores whose layout failed to load are excluded
+ * so the same machine does not show both "layout unavailable" and "Online · No Spaces yet" (SIGO-195 review A8).
  */
 export function emptyMachineCores(
   directory: TerminalDirectory,
@@ -75,7 +75,7 @@ export function emptyMachineCores(
   );
 }
 
-/** 一张 Space 卡片：关联工作树 Space 缩进在主检出 Space 的卡片里。 */
+/** A Space card: linked worktree Spaces indent under the primary checkout Space card. */
 export interface SpaceCard {
   space: ComputerSpace;
   worktrees: ComputerSpace[];
@@ -95,7 +95,7 @@ function terminalAt(
     ?.terminals.find(({ address: item }) => item === address);
 }
 
-/** 终端页副标题上下文：前台 cwd 的目录名 + 电脑名；cwd 旧版 core 可能不带。 */
+/** Terminal screen subtitle context: foreground cwd folder name + computer name (older cores may omit cwd). */
 export function terminalPlaceOf(
   terminal: { cwd?: string | null | undefined },
   computer: string,
@@ -114,7 +114,7 @@ function paneView(directory: TerminalDirectory, coreId: string, address: string)
   };
 }
 
-/** 布局里一个 Space 的标签和窗格；布局读不到或 Space 已被另一端关闭时为空。 */
+/** Tabs and panes for a Space in the layout; empty if layout is unavailable or Space was closed remotely. */
 export function spaceTabs(
   layout: LayoutView | undefined,
   spaceId: string,
@@ -123,7 +123,7 @@ export function spaceTabs(
 ): SpaceTabView[] {
   const space = layout?.value?.spaces.find(({ id }) => id === spaceId);
   if (!space) return [];
-  // 标签名与 herdr-app 一致：起过名用名字，否则跟随主窗格的 agent 标题或程序名。
+  // Tab name matches herdr-app: explicit name if set, otherwise follows the main pane's agent title or program name.
   const terminals = directory.cores.find(({ coreId: id }) => id === coreId)?.terminals ?? [];
   return space.tabs.map((tab) => ({
     id: tab.id,
@@ -132,7 +132,7 @@ export function spaceTabs(
   }));
 }
 
-/** 布局文档里的原始 Space（详情页判断是否已被另一端关闭用）。 */
+/** Raw Space from the layout document (used by the detail view to detect remote closure). */
 export function layoutSpace(
   layout: LayoutView | undefined,
   spaceId: string,
@@ -140,7 +140,7 @@ export function layoutSpace(
   return layout?.value?.spaces.find(({ id }) => id === spaceId);
 }
 
-/** 在归组后的行里找打开着的 Space；另一端关掉后返回 undefined（reviewer N1）。 */
+/** Finds the currently open Space in grouped rows; returns undefined if closed remotely (reviewer N1). */
 export function findOpenedSpace(
   rows: readonly ComputerSpace[],
   opened: { coreId: string; spaceId: string } | undefined,
@@ -151,8 +151,8 @@ export function findOpenedSpace(
 }
 
 /**
- * 目录里仍运行、但不在任何 Space 窗格里的终端：`hc run` 起的临时终端不再从手机上消失（reviewer N3）。
- * 布局还没读到的 core 先不猜，免得把已有 Space 的终端误报成未放入。
+ * Live directory terminals not placed in any Space pane: keeps ephemeral `hc run` terminals visible on mobile (reviewer N3).
+ * Skips cores whose layout has not loaded yet to avoid misreporting existing Space terminals as unplaced.
  */
 export function unplacedTerminals(
   directory: TerminalDirectory,
@@ -172,7 +172,7 @@ export function unplacedTerminals(
   });
 }
 
-/** 把归组后的扁平行变成卡片：关联工作树行挂到前一张卡片下；没有主检出 Space 时它自己是一张卡。 */
+/** Groups flat rows into cards: linked worktree rows attach to the preceding card, or form their own card if no primary checkout exists. */
 export function spaceCards(spaces: readonly ComputerSpace[]): SpaceCard[] {
   const cards: SpaceCard[] = [];
   for (const space of spaces) {
@@ -183,7 +183,7 @@ export function spaceCards(spaces: readonly ComputerSpace[]): SpaceCard[] {
   return cards;
 }
 
-/** 一个 Space 的标签数、窗格数；列表的辅助说明用。 */
+/** Tab and pane counts for a Space, used for list metadata. */
 export function spaceCounts(
   layout: LayoutView | undefined,
   spaceId: string,

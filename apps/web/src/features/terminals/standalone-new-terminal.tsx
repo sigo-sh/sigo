@@ -12,15 +12,15 @@ import { useShortcut } from "../workbench/shortcuts.ts";
 import { useOpenScene } from "../workbench/use-open-scene.ts";
 import { useComputerClient } from "../workbench/workbench-context.ts";
 
-// 单个终端页的新建终端（SIGO-97 B3）：终端页没有窗格区，⌘T 和 ⌘K「新建终端」由这里接。
-// 默认落在这个终端所在的 Space，新终端放新标签；建好后换到那个 Space，新窗格拿到焦点。
+// New terminal on the standalone terminal page (SIGO-97 B3): the terminal page has no pane area, so Cmd+T and Cmd+K "New terminal" are handled here.
+// Defaults to this terminal's Space with the new terminal in a new tab; after creation, switches to that Space and focuses the new pane.
 
 export function StandaloneNewTerminal({
   directory,
   reference,
 }: {
   directory: TerminalDirectory;
-  /** 页面上打开的终端：默认落点取它所在的 Space 和 cwd。 */
+  /** Terminal opened on this page: defaults placement to its Space and cwd. */
   reference: TerminalReference;
 }) {
   const { computers } = useComputers(directory);
@@ -52,7 +52,7 @@ export function StandaloneNewTerminal({
 
   function created({ environmentId, coreId, spaceId, tabId, paneId }: CreatedTerminal) {
     setOpen(false);
-    // 落在另一台电脑上时换到那台电脑的工作台，否则留在这台电脑里换到新 Space。
+    // If created on another computer, switch to that computer's workbench; otherwise stay on this computer and switch to the new Space.
     openScene({
       kind: "workspace",
       environmentId,

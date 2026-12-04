@@ -1,13 +1,13 @@
 /**
- * 规则层：派生函数与非颜色刻度。两壳从这里取数，而不是各自写死。
+ * Rules layer: derivation helpers and non-color scales. Both shells read values from here rather than hardcoding them.
  */
 import { absent, type Absent, type ModeValues } from "./modes.ts";
 
 /**
- * 圆角三类（对齐 iOS 27）：
- * - fixed：容器与文本输入外壳取具名档；
- * - capsule：固定高度控件一律 h/2，见 `capsuleRadius`；
- * - concentric：嵌套块与外框同心，内 = 外 − 内边距，见 `concentricRadius`。
+ * Three radius categories (aligned with iOS 27):
+ * - fixed: containers and text input shells use named tiers;
+ * - capsule: fixed-height controls always use h/2, see `capsuleRadius`;
+ * - concentric: nested blocks match their outer shell, inner = outer - inset, see `concentricRadius`.
  */
 export const RADIUS = {
   xs: 4,
@@ -36,29 +36,29 @@ export const RADIUS_USAGE: Readonly<Record<keyof typeof RADIUS, string>> = {
   full: "Capsule when the height is unknown (dots, avatars). Known heights use capsuleRadius(h).",
 } as const satisfies Readonly<Record<keyof typeof RADIUS, string>>;
 
-/** capsule 类：圆角 = 高 / 2（iOS 按钮、分段控件、开关实测均如此）。 */
+/** capsule category: radius = height / 2 (observed across iOS buttons, segmented controls, and switches). */
 export function capsuleRadius(height: number): number {
   return height / 2;
 }
 
-/** concentric 类：内圆角 = 外圆角 − 内边距，下限 0。 */
+/** concentric category: inner radius = outer radius - inset, floored at 0. */
 export function concentricRadius(outer: number, inset: number): number {
   return Math.max(0, outer - inset);
 }
 
 /**
- * web 圆角档（决策 0056）。同心规则：外层 → 内层一律减 `CONCENTRIC_INSET`，
- * 同一层的兄弟表面取同一档；固定高度控件一律胶囊。
+ * Web radius tiers (ADR-0056). Concentric rule: outer -> inner always subtracts `CONCENTRIC_INSET`,
+ * sibling surfaces at the same layer share the same tier; fixed-height controls are always capsule.
  *
- * 生成 `--radius-<name>` 与 Tailwind `rounded-<name>`。主题里清空 Tailwind 默认档
- * （`--radius-*: initial`），`rounded-lg` / `rounded` / `rounded-full` 一类不再可用，只认这里的名字。
+ * Emits `--radius-<name>` and Tailwind `rounded-<name>`. The theme clears Tailwind's default scale
+ * (`--radius-*: initial`), so `rounded-lg` / `rounded` / `rounded-full` are unavailable and only names defined here are valid.
  */
 export const CONCENTRIC_INSET = 6;
 
 export const WEB_RADIUS = {
   panel: 16,
   card: 12,
-  // row = panel − inset，inner = card − inset；isolatedDeclarations 不允许在这里调函数，tokens.test.ts 断言。
+  // row = panel - inset, inner = card - inset; isolatedDeclarations disallows calling functions here, asserted in tokens.test.ts.
   row: 10,
   inner: 6,
   bubble: 24,
@@ -80,10 +80,10 @@ export const WEB_RADIUS_USAGE: Readonly<
     "Fixed-height controls and round marks: buttons, segmented controls, inputs, selects, badges, chips, avatars, dots.",
 } as const;
 
-/** 方形标记的比例圆角：边长 × 22.5%。百分比圆角在正方形上等于圆形角。 */
+/** Proportional radius for square marks: side x 22.5%. Percentage radius on a square produces circular corners. */
 export const TILE_RADIUS = "22.5%";
 
-/** 胶囊：大于任何控件高度的一半，浏览器按 h/2 收敛。 */
+/** Capsule: larger than half the height of any control, so browsers clamp to h/2. */
 export const CAPSULE_RADIUS = "9999px";
 
 export interface WebRadiusDeclaration {
@@ -94,7 +94,7 @@ export interface WebRadiusDeclaration {
 
 const px = (value: number) => `${value}px`;
 
-/** web 壳与画板样式表产出的圆角声明，顺序从外到内。 */
+/** Radius declarations emitted for the web shell and board stylesheets, ordered outer to inner. */
 export function webRadiusDeclarations(): WebRadiusDeclaration[] {
   return [
     ...(["panel", "card", "row", "inner", "bubble"] as const).map((name) => ({
@@ -108,8 +108,8 @@ export function webRadiusDeclarations(): WebRadiusDeclaration[] {
 }
 
 /**
- * web 布局 token（px）。生成 `:root` 的 `--<name>` 与 Tailwind spacing 桥接
- * （`p-panel-p`、`px-page-x`、`h-page-header-h`、`min-h-row` …）。mobile 不消费。
+ * Web layout tokens (px). Emit `--<name>` on `:root` and Tailwind spacing bridges
+ * (`p-panel-p`, `px-page-x`, `h-page-header-h`, `min-h-row` ...). Not consumed by mobile.
  */
 export const WEB_LAYOUT = {
   "shell-gap": 8,
@@ -141,16 +141,16 @@ export const WEB_LAYOUT_USAGE: Readonly<Record<keyof typeof WEB_LAYOUT, string>>
 } as const satisfies Readonly<Record<keyof typeof WEB_LAYOUT, string>>;
 
 /**
- * web 密度作用域：DeskAppearance「舒适 / 紧凑」。舒适 = `WEB_LAYOUT` 默认值；
- * 紧凑在 `[data-density="compact"]` 作用域里覆写这些布局 token（侧栏与标签行高）。
- * 画板只给了文案，紧凑值按 4px 网格各降一档。
+ * Web density scopes: DeskAppearance Comfortable / Compact. Comfortable = `WEB_LAYOUT` defaults;
+ * Compact overrides these layout tokens (sidebar and tab row heights) inside `[data-density="compact"]`.
+ * The board only provides copy, so compact values step down one rung on the 4px grid.
  */
 export const WEB_DENSITY = {
   compact: { row: 32, "row-dense": 24 },
 } as const;
 
 /**
- * mobile 布局 token（pt）。生成 `apps/mobile` Tailwind 的 spacing 扩展（`px-gutter` …）。web 不消费。
+ * Mobile layout tokens (pt). Emit Tailwind spacing extensions for `apps/mobile` (`px-gutter` ...). Not consumed by web.
  */
 export const MOBILE_LAYOUT = {
   gutter: 16,
@@ -167,7 +167,7 @@ export const MOBILE_LAYOUT_USAGE: Readonly<Record<keyof typeof MOBILE_LAYOUT, st
   "dot-offset": "Top offset that centres a 10pt status dot on the first body line of a state card.",
 } as const satisfies Readonly<Record<keyof typeof MOBILE_LAYOUT, string>>;
 
-/** 控件高度刻度（px）。 */
+/** Control height scale (px). */
 export const CONTROL_HEIGHTS = {
   web: { sm: 26, default: 34, lg: 40, xl: 48 },
   mobile: { small: 28, regular: 34.33, large: 50.33 },
@@ -204,7 +204,7 @@ export const CONTROL_HEIGHTS_USAGE: {
 };
 
 /**
- * mobile iOS 27 实测尺寸（px / pt）。后续 mobile 组件库按此取数，不写死数值。
+ * Measured mobile iOS 27 metrics (px / pt). Subsequent mobile UI library components read from here instead of hardcoding numbers.
  */
 export const IOS_METRICS = {
   "hit-target": 44,
@@ -225,7 +225,7 @@ export const IOS_METRICS = {
   "slider-thumb-width": 37,
   "slider-thumb-height": 24,
   "search-field": 44,
-  // 与 RADIUS.grouped 同值（isolatedDeclarations 不允许引用常量），tokens.test.ts 断言两者一致。
+  // Same value as RADIUS.grouped (isolatedDeclarations forbids referencing constants); tokens.test.ts asserts equality.
   "grouped-radius": 22,
   "sheet-radius": 38,
   "sheet-radius-bottom": 54,
@@ -276,7 +276,7 @@ export const IOS_METRICS_USAGE: Readonly<Record<keyof typeof IOS_METRICS, string
 } as const satisfies Readonly<Record<keyof typeof IOS_METRICS, string>>;
 
 /**
- * mobile Android（Material 3）实测尺寸（dp），与 `IOS_METRICS` 对称。
+ * Measured mobile Android (Material 3) metrics (dp), symmetric with `IOS_METRICS`.
  */
 export const ANDROID_METRICS = {
   "navigation-bar-height": 80,
@@ -294,7 +294,7 @@ export const ANDROID_METRICS_USAGE: Readonly<Record<keyof typeof ANDROID_METRICS
     "M3 three-line list item minimum height (leading avatar, title, supporting text).",
 } as const satisfies Readonly<Record<keyof typeof ANDROID_METRICS, string>>;
 
-/** 间距：Tailwind 默认 4px 网格，两壳同一套。 */
+/** Spacing: Tailwind default 4px grid, shared across both shells. */
 export const SPACING_UNIT_PX = 4;
 
 export const SPACING_USAGE = {
@@ -308,13 +308,13 @@ export const SPACING_USAGE = {
 } as const;
 
 export interface TypeStep {
-  /** px。web 产物换算成 rem（跟随浏览器字号设置）；mobile 原样写 px。 */
+  /** px. Web output converts to rem (following browser font size setting); mobile writes px as-is. */
   readonly size: number;
   readonly lineHeight: number;
   readonly usage: string;
 }
 
-/** web 字号阶梯：按角色命名、px 档、每档带行高，正文基准 13（Desk / Web 画板）。 */
+/** Web type ramp: named by role, px steps with line-height per step, body base 13 (Desk / Web boards). */
 export const WEB_TYPE_RAMP = {
   caption: {
     size: 11,
@@ -373,20 +373,20 @@ export const WEB_TYPE_RAMP = {
   },
 } as const;
 
-/** web 产物的 rem 换算（root 16px）。 */
+/** Convert px to rem for web output (16px root). */
 export function webRem(px: number): string {
   return `${px / 16}rem`;
 }
 
 /**
- * mobile 字号阶梯：语义名两端相同，值按 OS 投影。
- * - ios：Apple text styles（caption1 12/16、footnote 13/18、subheadline 15/20、headline 17/22、
- *   title3 20/25、title2 22/28、title1 28/34、largeTitle 34/41）。caption2 11/13 与 callout 16/21
- *   没有对应语义名，画板里只零星出现。`caption-sm` 是标签栏条目字（UITabBarItem 10pt），
- *   `keycap` 是终端按键栏的等宽键面字（不叫 key，免得和颜色槽 fill-key 混读）（IOSTerminal 画板 14px），两者都不是 Apple text style。
- * - android：Material 3 type scale（labelSmall 11/16、bodySmall 12/16、bodyMedium 14/20、
- *   titleMedium 16/24、titleLarge 22/28、headlineSmall 24/32、headlineMedium 28/36、
- *   headlineLarge 32/40、displaySmall 36/44）。
+ * Mobile type ramp: semantic names match across platforms, values project per OS.
+ * - ios: Apple text styles (caption1 12/16, footnote 13/18, subheadline 15/20, headline 17/22,
+ *   title3 20/25, title2 22/28, title1 28/34, largeTitle 34/41). caption2 11/13 and callout 16/21
+ *   have no direct semantic counterpart and only appear sporadically on boards. `caption-sm` is the tab bar item label (UITabBarItem 10pt),
+ *   and `keycap` is the monospace glyph on the terminal key bar (not named key to avoid confusion with color slot fill-key) (IOSTerminal board 14px); neither is an Apple text style.
+ * - android: Material 3 type scale (labelSmall 11/16, bodySmall 12/16, bodyMedium 14/20,
+ *   titleMedium 16/24, titleLarge 22/28, headlineSmall 24/32, headlineMedium 28/36,
+ *   headlineLarge 32/40, displaySmall 36/44).
  */
 export const MOBILE_TYPE_RAMP = {
   ios: {
@@ -516,8 +516,8 @@ export const MOBILE_TYPE_RAMP = {
 } as const;
 
 /**
- * 层级刻度：浮层恒高于模态——浮层由已可见的东西触发，弹窗不可能由浮层触发。
- * toast 不在这条刻度里（sonner 自带层级）。
+ * Z-index scale: overlays are always above modals -- overlays are triggered by something already visible, whereas modals cannot be triggered by overlays.
+ * Toasts are outside this scale (sonner manages its own z-index).
  */
 export const Z_INDEX = { modal: 60, overlay: 70, tooltip: 80 } as const;
 
@@ -529,12 +529,12 @@ export const Z_INDEX_USAGE: Readonly<Record<keyof typeof Z_INDEX, string>> = {
 
 const ELEVATION_PREFIX = "elevation-";
 
-/** 阴影档的 CSS token 名：`lift` → `elevation-lift`。 */
+/** CSS token name for an elevation level: `lift` -> `elevation-lift`. */
 export function elevationTokenName(level: string): string {
   return `${ELEVATION_PREFIX}${level}`;
 }
 
-/** CSS token 名里的阴影档：`elevation-lift` → `lift`。 */
+/** Elevation level from a CSS token name: `elevation-lift` -> `lift`. */
 export function elevationLevel(tokenName: string): string {
   return tokenName.startsWith(ELEVATION_PREFIX)
     ? tokenName.slice(ELEVATION_PREFIX.length)
@@ -542,8 +542,8 @@ export function elevationLevel(tokenName: string): string {
 }
 
 /**
- * 抬升阴影（按 mode）。web 生成 `--elevation-*`，经 `@theme inline` 桥成 `shadow-*`；
- * mobile 是 RN `boxShadow` 串。dark 的层级主要靠 elevated 面色，阴影只收边。
+ * Elevation shadows (per mode). Web emits `--elevation-*`, bridged via `@theme inline` to `shadow-*`;
+ * mobile uses RN `boxShadow` strings. Dark mode conveys depth primarily via elevated surface colors, with shadows only outlining edges.
  */
 export const ELEVATION: {
   readonly overlay: {

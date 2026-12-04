@@ -1,5 +1,5 @@
-// 带筛选的页头，iOS（IOSInbox 画板）：左上角玻璃胶囊「当前项 ⌄」下拉，右上角玻璃胶囊里的图标动作，
-// 下面是大标题。
+// Filter header, iOS (IOSInbox board): top-left glass capsule "<current> v" dropdown, top-right glass capsule icon actions,
+// and a large title below.
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
@@ -12,7 +12,7 @@ const NO_ACTIONS: readonly HeaderAction[] = [];
 
 export function FilterHeader({ title, filter, actions = NO_ACTIONS }: FilterHeaderProps) {
   const colors = useThemeColors();
-  // 当前值不在列表里（筛选的那台电脑已移除）时，胶囊显示第一项（「全部」）。
+  // When the current value is absent from options (e.g. the filtered computer was removed), fall back to the first option ("All").
   const current =
     filter?.options.find((option) => option.value === filter.value) ?? filter?.options[0];
   const currentLabel = current ? (current.triggerLabel ?? current.label) : "";

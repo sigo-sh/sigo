@@ -1,14 +1,14 @@
 /**
- * `tokens:check` 的各项检查，全部是纯函数：输入 token 目录与文件内容，输出问题清单。
- * I/O（列文件、读画板）在 `scripts/generate.ts`；单测用构造的坏输入驱动。
+ * Pure check functions for `tokens:check`: take the token catalog and file contents, return a list of issues.
+ * I/O (listing files, reading boards) lives in `scripts/generate.ts`; unit tests drive these with synthetic bad inputs.
  *
- * - 槽位：每个 token 六档齐全，缺的必须是带原因的 `absent`；`var(--x)` 引用在同档可解析。
- * - 对比度：`fg` / `fg-*` 必须声明承载面；声明了的逐 mode × 承载面过阈值。
- * - 画板引用：画板里的每个 `var(--x)` 是 token、画板本地变量或 token 名拼接前缀。
- * - 画板重定义：画板不在本地重新定义 token 同名变量；存量记在基线里，只许变少。
- * - 悬空：壳、组件库、画板都没引用的 token 报错，除非 `RETAINED_TOKENS` 写了保留原因。
- * - 壳引用：web 壳里的 Tailwind 颜色类与 `var(--x)` 指向 theme.css 里真实存在的 token。
- * - 废弃引用：web 壳里引用 Web 已废弃 token 的处数不超过基线；存量只许变少。
+ * - mode-slots: every token has all six modes, any missing mode is `absent` with a reason, and `var(--x)` references resolve in the same mode.
+ * - contrast: `fg` / `fg-*` must declare backing surfaces; declared tokens pass thresholds for every mode x backing surface.
+ * - board-reference: every `var(--x)` in a board is a token, a board-local variable, or a concatenated token prefix.
+ * - board-redefinition: boards do not locally redefine variables sharing a token name; legacy occurrences are tracked in the baseline and can only decrease.
+ * - dangling: tokens unreferenced by shells, UI libraries, or boards fail unless listed in `RETAINED_TOKENS` with a reason.
+ * - shell-reference: Tailwind color classes and `var(--x)` in the web shell point to tokens that actually exist in theme.css.
+ * - deprecated-reference: occurrences of Web-deprecated tokens in the web shell do not exceed the baseline; legacy counts can only decrease.
  */
 import type { TokenEntry } from "./catalog.ts";
 import { composite, contrastRatio, type Rgba, withAlpha } from "./color.ts";
@@ -28,14 +28,14 @@ export type TokenCheck =
 
 export interface TokenIssue {
   readonly check: TokenCheck;
-  /** token 名（CSS 名，不含 `--`）；画板引用的不存在变量也写在这里。 */
+  /** Token name (CSS name without `--`); undefined variables referenced by boards are also recorded here. */
   readonly token: string;
-  /** 只在某一档出的问题写 mode；与档无关（全部档）时省略。 */
+  /** Set mode when the issue occurs in a specific mode; omit when mode-independent (all modes). */
   readonly mode?: Mode;
   readonly message: string;
 }
 
-/** 文件内容（相对仓库根的路径 + 文本）。 */
+/** File content (repo-relative path + text). */
 export interface SourceFile {
   readonly path: string;
   readonly content: string;
@@ -51,7 +51,7 @@ function issue(check: TokenCheck, token: string, message: string, mode?: Mode): 
   return mode === undefined ? { check, token, message } : { check, token, mode, message };
 }
 
-// —— 槽位 ——
+// -- Mode slots --
 
 function hasAbsentReason(value: unknown): boolean {
   if (typeof value !== "object" || value === null || !("absent" in value)) return false;
@@ -91,11 +91,11 @@ export function checkModeSlots(entries: readonly TokenEntry[]): TokenIssue[] {
   return issues;
 }
 
-// —— 对比度 ——
+// -- Contrast --
 
 const FOREGROUND = /^fg(?:-|$)/;
 
-/** 承载面落成不透明色：token 面叠在 surface-canvas 上（面本身可能半透明）；合成面先叠 tint。 */
+/** Resolve a backing surface to an opaque color: composite surface tokens over surface-canvas (surfaces may be translucent); composite tint first for tinted surfaces. */
 function surfaceColor(surface: Surface, mode: Mode, table: ColorTokenTable): Rgba | undefined {
   const base = tokenColor("surface-canvas", mode, table);
   if (!base) return undefined;
@@ -157,11 +157,11 @@ export function checkContrast(table: ColorTokenTable): TokenIssue[] {
   return issues;
 }
 
-// —— 画板引用 ——
+// -- Board references --
 
 const LOCAL_DEF = /(?<![\w-])--([\w-]+)\s*:/g;
 
-/** 画板挂 `.sd-*` 取 web 档、挂 `.si-*` 取 ios 档；都没挂时按任一档存在判断。 */
+/** Boards with `.sd-*` use web modes, `.si-*` use ios modes; otherwise check existence in any mode. */
 function boardPlatform(content: string): Platform | undefined {
   if (/\bsd-(?:dark|light)\b/.test(content)) return "web";
   if (/\bsi-(?:dark|light)\b/.test(content)) return "ios";
@@ -169,13 +169,13 @@ function boardPlatform(content: string): Platform | undefined {
 }
 
 export interface BoardReferences {
-  /** 引用到的 token（含拼接前缀，如 `tile-`）。 */
+  /** Referenced tokens (including concatenated prefixes such as `tile-`). */
   readonly tokens: readonly string[];
-  /** 只在画板本地定义的变量（如 `fill-grabber`），不是 token。 */
+  /** Variables defined only locally on the board (such as `fill-grabber`), not tokens. */
   readonly local: readonly string[];
-  /** 既不是 token 也没在画板定义的变量。 */
+  /** Variables that are neither tokens nor defined on the board. */
   readonly missing: readonly string[];
-  /** 画板本地重新定义的 token 同名变量（`--fg: #fff`），会盖掉生成样式表的值。 */
+  /** Board-local redefinitions of token names (`--fg: #fff`) that shadow generated stylesheet values. */
   readonly redefined: readonly string[];
 }
 
@@ -197,7 +197,7 @@ export function classifyBoardReferences(
   };
 }
 
-/** `sheetNames`：画板样式表额外产出、不属于颜色 token 的变量（圆角、字体）。 */
+/** `sheetNames`: extra variables emitted by board stylesheets that are not color tokens (radii, fonts). */
 export function checkBoardReferences(
   boards: readonly SourceFile[],
   entries: readonly TokenEntry[],
@@ -239,16 +239,16 @@ export function checkBoardReferences(
   return issues;
 }
 
-// —— 画板重定义 ——
+// -- Board redefinitions --
 
-/** 画板 → token 名 → 本地定义处数。只许变少。 */
+/** Board -> token name -> local definition count. Can only decrease. */
 export type RedefinitionBaseline = Readonly<Record<string, Readonly<Record<string, number>>>>;
 
 export type RedefinitionBaselineRead =
   | { readonly ok: true; readonly boards: RedefinitionBaseline }
   | { readonly ok: false; readonly problem: string };
 
-/** 画板名：文件名去掉目录和 `.dc.html`，与 literal-colors 基线同一口径。 */
+/** Board name: filename without directory and `.dc.html`, matching the literal-colors baseline convention. */
 export function boardName(path: string): string {
   return (path.split("/").pop() ?? path).replace(/\.dc\.html$/, "");
 }
@@ -258,8 +258,8 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 }
 
 /**
- * 校验「分组 → token → 处数」基线文件：默认 `{ boards: { <画板>: { <token>: 正整数 } } }`；
- * 废弃引用基线用 `key = "files"`，分组是源码路径。
+ * Validate a "group -> token -> count" baseline file: defaults to `{ boards: { <board>: { <token>: positiveInt } } }`;
+ * the deprecated-reference baseline sets `key = "files"` where groups are source paths.
  */
 export function parseRedefinitionBaseline(raw: unknown, key = "boards"): RedefinitionBaselineRead {
   if (!isRecord(raw) || !isRecord(raw[key])) {
@@ -279,7 +279,7 @@ export function parseRedefinitionBaseline(raw: unknown, key = "boards"): Redefin
   return { ok: true, boards };
 }
 
-/** 一张画板里每个 token 同名变量被本地定义的处数。 */
+/** Count of local definitions per token name inside a single board. */
 export function countBoardRedefinitions(
   board: SourceFile,
   entries: readonly TokenEntry[],
@@ -344,7 +344,7 @@ export function checkBoardRedefinitions(
   return issues;
 }
 
-/** 按当前画板收紧基线：每项取「基线处数」与「现有处数」的较小值，清零的删掉；永不放宽。 */
+/** Tighten the baseline from current boards: take min(baseline, current) per entry, drop zeros; never relax. */
 export function shrinkRedefinitionBaseline(
   baseline: RedefinitionBaseline,
   current: RedefinitionBaseline,
@@ -365,13 +365,13 @@ export function shrinkRedefinitionBaseline(
   return boards;
 }
 
-// —— 废弃引用 ——
+// -- Deprecated references --
 
 export type DeprecatedTokens = Readonly<
   Record<string, { readonly replacement: string; readonly reason: string }>
 >;
 
-/** 一个文件里每个废弃 token 的引用处数：CSS 变量 `--x` / `--color-x` 与 Tailwind 工具类 `<前缀>-x`。 */
+/** Count references per deprecated token in one file: CSS variables `--x` / `--color-x` and Tailwind utilities `<prefix>-x`. */
 export function countDeprecatedReferences(
   source: SourceFile,
   deprecated: DeprecatedTokens,
@@ -388,7 +388,7 @@ export function countDeprecatedReferences(
   return counts;
 }
 
-/** 当前每个文件的废弃引用处数（`tokens:baseline` 收紧用）。 */
+/** Current deprecated-reference counts per file (used by `tokens:baseline` when tightening). */
 export function currentDeprecatedReferences(
   sources: readonly SourceFile[],
   deprecated: DeprecatedTokens,
@@ -440,7 +440,7 @@ export function checkDeprecatedReferences(
   return issues;
 }
 
-// —— 悬空 ——
+// -- Dangling tokens --
 
 function camel(name: string): string {
   return name.replace(/-([a-z0-9])/g, (_match, char: string) => char.toUpperCase());
@@ -451,10 +451,10 @@ function escape(text: string): string {
 }
 
 /**
- * 一个 token 在源码里的引用形态：CSS 变量 `--x` / `--color-x`、Tailwind 工具类 `<前缀>-x`、
- * 字符串 `"x"`；阴影另有 `shadow-<档>`；mobile 另认 camelCase 键（`colors.fgMuted`、`.floating`、
- * 解构 `{ floating }`）。
- * 裸英文单词（`line`、`accent`）不算引用。
+ * Reference forms of a token in source files: CSS variables `--x` / `--color-x`, Tailwind utilities `<prefix>-x`,
+ * string literals `"x"`; shadows also match `shadow-<level>`; mobile also matches camelCase keys (`colors.fgMuted`, `.floating`,
+ * destructuring `{ floating }`).
+ * Bare English words (`line`, `accent`) do not count as references.
  */
 function referencePatterns(entry: TokenEntry): { readonly any: RegExp; readonly mobile: RegExp } {
   const short = entry.kind === "shadow" ? elevationLevel(entry.name) : entry.name;
@@ -524,9 +524,9 @@ export function checkDanglingTokens(
   return issues;
 }
 
-// —— 壳引用 ——
+// -- Shell references --
 
-/** 带颜色取值的 Tailwind 工具类前缀；`border-t` 这类方向变体一并认。 */
+/** Tailwind utility prefixes that take color values; directional variants like `border-t` are included. */
 const COLOR_UTILITY = String.raw`text|bg|border(?:-[xytblrse])?|ring(?:-offset)?|outline|fill|stroke|divide|placeholder|decoration|caret|from|via|to|shadow`;
 
 const UTILITY_CLASS = new RegExp(
@@ -534,7 +534,7 @@ const UTILITY_CLASS = new RegExp(
   "g",
 );
 
-/** 颜色工具类前缀后的非颜色取值：宽度、字号、对齐、线型、方向、关键字色等。 */
+/** Non-color suffixes after color utility prefixes: widths, sizes, alignments, line styles, directions, keyword colors, etc. */
 const NON_COLOR = new RegExp(
   "^(?:" +
     [
@@ -552,21 +552,21 @@ const NON_COLOR = new RegExp(
     ")$",
 );
 
-/** 壳里写定义的 CSS 变量：CSS 声明 `--x:` 与 style 对象键 `"--x":`。 */
+/** CSS variables defined in the shell: CSS declarations `--x:` and style object keys `"--x":`. */
 const VAR_DEFINITION = /(?<![\w-])--([\w-]+)["'`]?\s*:/g;
 const CSS_CLASS = /(?<![\w-])\.([a-z][\w-]*)/g;
 
-/** Tailwind 自带、theme.css 不重复声明的主题变量。 */
+/** Tailwind built-in theme variables not redeclared in theme.css. */
 const TAILWIND_BUILTIN_VARS = new Set(["spacing"]);
 
-/** 归 design-tokens 管的变量命名空间：token 族与 theme.css 的 Tailwind 主题变量。 */
+/** Variable namespaces owned by design-tokens: token families and theme.css Tailwind theme variables. */
 const TOKEN_NAMESPACE =
   /^(?:fg|surface|line|fill|status|accent|danger|tile|elevation|color|radius|shadow|ease|spacing|text|font|duration|z)(?:-|$)/;
 
 /**
- * web 壳（含组件库与 Gallery）里的 Tailwind 颜色类和 `var(--x)` 必须指向 theme.css 里存在的变量。
- * Tailwind 对不认识的类静默不产出样式，改名漏网（`text-text-2`）只能靠这里发现。
- * 非 token 命名空间的变量（`--radix-*`）和壳自己定义的变量、CSS 类不管。
+ * Tailwind color classes and `var(--x)` in the web shell (including UI library and Gallery) must point to variables present in theme.css.
+ * Tailwind silently drops unknown classes, so leftover renames (`text-text-2`) can only be caught here.
+ * Non-token namespace variables (`--radix-*`) and shell-defined variables or CSS classes are ignored.
  */
 export function checkShellReferences(
   sources: readonly SourceFile[],
@@ -598,7 +598,7 @@ export function checkShellReferences(
     NON_COLOR.test(suffix) ||
     (utility === "text" && themeVars.has(`text-${suffix}`)) ||
     (utility === "shadow" && themeVars.has(`shadow-${suffix}`)) ||
-    // `fill-hover` 这类 token 名本身以工具类前缀开头，作为字符串出现时不是类。
+    // Token names like `fill-hover` start with a utility prefix and are not utility classes when used as string literals.
     colors.includes(`${utility}-${suffix}`) ||
     cssClasses.has(`${utility}-${suffix}`);
 

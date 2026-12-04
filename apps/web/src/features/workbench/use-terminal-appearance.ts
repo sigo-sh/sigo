@@ -1,4 +1,4 @@
-// 终端观察窗格的外观副作用：字体与字号就地改渲染器、焦点换卡片表面、配色变化时重连。三个来源各一个 effect。
+// Appearance effects for a terminal observation pane: update renderer font/size in place, swap card surface on focus, and reconnect on palette change (one effect per source).
 import type { RefObject } from "react";
 import { useEffect, useEffectEvent } from "react";
 
@@ -22,13 +22,13 @@ export function useTerminalAppearance(options: TerminalAppearanceOptions): void 
   const { session, connection, viewport, visible, fontSize, fontFamily, cardFocused, look, retry } =
     options;
 
-  // 字体和字号就地改渲染器。未持有输入权时只缩放本地画面，不发尺寸，电脑上的 PTY 不变。
+  // Update font family and size directly on the renderer. When not holding control, scale locally without sending a resize so the computer's PTY stays unchanged.
   const applyFont = useEffectEvent(() => session.current?.applyFont());
   useEffect(() => {
     applyFont();
   }, [fontSize, fontFamily, visible]);
 
-  // 焦点换窗格时只换终端默认底色（renderer），不重建终端、不清屏。
+  // When focus moves between panes, update only the terminal default background on the renderer without recreating or clearing.
   const applyCardSurface = useEffectEvent(() => {
     const container = viewport.current;
     const terminal = connection.current?.terminal;
@@ -41,9 +41,10 @@ export function useTerminalAppearance(options: TerminalAppearanceOptions): void 
     applyCardSurface();
   }, [cardFocused, visible]);
 
-  // 终端配色随外观偏好和主题：重连拿新快照，按新配色重画（就地换色要重建终端状态，画面会清空）。
-  // 持有输入权时也重连：重连后窗格挂上即获得注意，按本端尺寸重新接管（ADR-0016）。
-  // 正在接管、有排队输入时不重连，免得丢掉这次输入；下次换色或打开时再换。
+  // Terminal palette follows appearance preferences and theme: reconnect for a fresh snapshot and repaint
+  // (recoloring in place resets terminal state and clears the screen).
+  // Also reconnect while holding control: the remounted pane gains attention and takes control at local dimensions (ADR-0016).
+  // Skip reconnecting while taking control or with queued input so that input is not lost; apply on the next color change or open.
   const repaintForLook = useEffectEvent(() => {
     const viewer = connection.current;
     if (visible && viewer?.terminal && viewer.look !== look) retry();

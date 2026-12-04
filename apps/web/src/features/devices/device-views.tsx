@@ -3,7 +3,7 @@ import type { DeviceKind, TrustedDevice, TrustedDevices } from "@sigo/access/con
 import { Alert, AlertDescription, Button, cn } from "../../ui/index.ts";
 import { LaptopIcon } from "../account/account-chrome.tsx";
 
-// 设备列表与「新设备已连接」提示，对照 DeskDevices 画板「能访问这台电脑的设备」一节。
+// Device list and "new device connected" notices, matching the "Devices that can access this computer" section of DeskDevices.
 
 export const KIND_LABELS: Record<DeviceKind, string> = {
   phone: "Phone",
@@ -179,7 +179,7 @@ export function DeviceList({
   );
 }
 
-/** 「新设备已连接」：经账号自动信任、还没人确认的其他设备，每台一条，可选「是我」或「不是我，撤销」。 */
+/** "New device connected": other devices auto-trusted via Account awaiting confirmation, one banner each with "That's me" or "Not me, revoke". */
 export function NewDeviceNotices({
   devices,
   pending,
@@ -214,7 +214,7 @@ export function NewDeviceNotices({
   );
 }
 
-/** 一条「新设备已连接」横幅。 */
+/** Single "new device connected" banner. */
 export function NewDeviceBanner({
   device,
   pending,

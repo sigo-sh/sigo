@@ -1,12 +1,16 @@
-// 程序收到 SIGWINCH 会不会重画（SIGO-296）：在数据通道 worker 里按 core 的记录学——PTY 尺寸变了之后（挂上后的
-// 第一份尺寸不算）程序在 WINCH_RESPONSE_MS 内出了字就算会重画，没出字就算不重画；core 改尺寸后紧跟的整屏重同步
-// 不算程序的字。点击兜底（redraw-wait.ts）只对会重画的程序有用：静态输出（日志、跑完的命令）等不来重画，等满上限
-// 白白拖慢切换。主线程据此跳过等待。每次尺寸变化都重新学（程序会换），结论变了才报。纯逻辑，定时器经参数交入。
+// Learns whether a program redraws on SIGWINCH (SIGO-296) in the data-channel worker from core
+// records: if the program outputs bytes within WINCH_RESPONSE_MS after a PTY size change (excluding
+// the initial size on attach), it redraws; otherwise it does not. Core's full-screen resync right
+// after resizing does not count as program output. Click fallback (redraw-wait.ts) only helps
+// programs that redraw: static output (logs, finished commands) never redraws, so waiting until the
+// cap slows switching down for nothing. The main thread skips waiting based on this. Re-learned on
+// every size change (the program may change) and reported only when the conclusion changes. Pure
+// logic; timers are injected as parameters.
 import type { TerminalGrid } from "@sigo/terminals/contract";
 
 import { isCoreSnapshot } from "./redraw-wait.ts";
 
-/** 尺寸变了以后等程序出字的时长：与点击兜底的上限（REDRAW_WAIT_MS）一致，到时还没出字的程序等了也没用。 */
+/** Wait duration for program output after a resize: matches click fallback cap (REDRAW_WAIT_MS); waiting longer is futile if nothing arrives. */
 export const WINCH_RESPONSE_MS = 150;
 
 type Schedule = (ms: number, run: () => void) => () => void;
@@ -15,9 +19,9 @@ export class WinchResponse {
   readonly #schedule: Schedule;
   readonly #report: (redraws: boolean) => void;
   #size: TerminalGrid | undefined;
-  /** 正在看这次尺寸变化之后程序出不出字。 */
+  /** Watching for program output after this size change. */
   #watching: (() => void) | undefined;
-  /** 刚变尺寸、core 的整屏重同步还没来。 */
+  /** Size just changed; core's full-screen resync has not arrived yet. */
   #snapshotDue = false;
   #known: boolean | undefined;
 
@@ -26,7 +30,7 @@ export class WinchResponse {
     this.#report = report;
   }
 
-  /** core 回报的 PTY 尺寸。 */
+  /** PTY size reported by core. */
   size(grid: TerminalGrid): void {
     const previous = this.#size;
     this.#size = grid;
@@ -36,7 +40,7 @@ export class WinchResponse {
     this.#watching = this.#schedule(WINCH_RESPONSE_MS, () => this.#settle(false));
   }
 
-  /** core 转来一段终端输出。 */
+  /** Chunk of terminal output forwarded by core. */
   output(data: Uint8Array): void {
     if (!this.#watching) return;
     const snapshot = this.#snapshotDue && isCoreSnapshot(data);

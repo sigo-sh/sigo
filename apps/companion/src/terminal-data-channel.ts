@@ -24,31 +24,32 @@ import { OutputBudget } from "./terminal-output-budget.ts";
 import { TerminalOutputScheduler } from "./terminal-output-scheduler.ts";
 import type { WorkbenchAccess } from "./workbench.ts";
 
-// 终端数据通道（SIGO-284，ADR-0028）：一条通道承载多个终端，core 的原始字节按二进制记录直接转发，
-// 不经 JSON 或 base64。这一层与传输无关：本机监听上是 WebSocket（`terminal-records-socket.ts`），
-// 之后的 MessagePort、中继转发复用同一个 `open`。
+// Terminal data channel (SIGO-284, ADR-0028): one channel carries multiple terminals, forwarding raw bytes
+// from core directly in binary records without JSON or base64. This layer is transport-agnostic: the local
+// listener uses WebSocket (`terminal-records-socket.ts`), and MessagePort or Relay forwarding can reuse the same `open`.
 //
-// 授权沿用 Access：打开前 `authorize` 核对会话（受信设备另要 `observe` 用途的持钥证明）；打开后
-// `access.watch` 接住撤权、会话失效与换 core，立即结束整条通道并给出结束原因。客户端在通道里用
-// mount 记录声明要挂的终端；接管、输入经 TerminalControl 仲裁，接管代次（epoch）由这里按挂载单调分配，
-// 客户端按 takeId 对账。
+// Authorization reuses Access: `authorize` checks the session before opening (Trusted devices also need an
+// `observe`-purpose proof-of-possession); once open, `access.watch` receives revocation, session expiry, and
+// core switches, ending the entire channel immediately with an end reason. Clients declare terminals via
+// `mount` records; takeover and input are arbitrated by `TerminalControl`, with takeover epochs assigned
+// monotonically per mount here and reconciled by the client via `takeId`.
 
-/** 一条通道最多同时挂的终端（本机全挂，ADR-0028）。超出的 mount 回 `unmounted limit`。 */
+/** Max simultaneous mounts on one channel (all mounted locally, ADR-0028). Overflow mounts receive `unmounted limit`. */
 const MAX_MOUNTS = 512;
-/** 待写字节超过这个值时，终端输出暂停转发，等传输层排空。 */
+/** Pause terminal output forwarding above this pending-byte threshold until transport drains. */
 const HIGH_WATER_BYTES = 1024 * 1024;
-/** 多挂载竞争时非聚焦刷屏流的高水位：限制通道内积压至单块 64 KiB，避免阻塞聚焦回显（SIGO-323）。 */
+/** High-water mark for competing unfocused bulk streams: cap in-channel backlog to one 64 KiB chunk to avoid blocking focused echo (SIGO-323). */
 const BULK_HIGH_WATER_BYTES = 64 * 1024;
-/** 待写字节超过这个值（控制记录不受背压，仍可能堆积）：以 backlog 结束，客户端重连后重新挂载。 */
+/** Above this pending-byte limit (control records are not backpressured and may still accumulate), end with `backlog` so the client reconnects and remounts. */
 const MAX_BACKLOG_BYTES = 16 * 1024 * 1024;
 
-/** 通道的对端：传输层实现。 */
+/** Remote peer of the channel: implemented by the transport layer. */
 export interface RecordTransport {
-  /** 发出一段记录字节，返回此刻待写的字节数。 */
+  /** Send encoded record bytes and return current pending writable bytes. */
   send(bytes: Uint8Array): number;
-  /** 待写字节排空（或连接已断）时 resolve。 */
+  /** Resolves when pending bytes drain (or connection closes). */
   drained(): Promise<void>;
-  /** 结束连接（`end` 记录已发出）；只调用一次。 */
+  /** Close the connection (after `end` record has been sent); called once. */
   close(reason: ChannelEndReason): void;
 }
 
@@ -56,19 +57,19 @@ export interface TerminalDataChannelOptions {
   coreSessions: CoreSessions;
   environmentId: string;
   terminalControl: TerminalControl;
-  /** Companion 正在停止：此时结束的通道报 `shutdown`，不报换 core。 */
+  /** Companion is stopping: channels ending now report `shutdown` instead of core change. */
   shuttingDown?: () => boolean;
-  /** 图片粘贴的落盘（默认经 herdr-core 文件 RPC；测试换替身）。 */
+  /** Landing handler for image paste (defaults to herdr-core file RPC; tests provide a stub). */
   openImageLanding?: OpenImageLanding;
 }
 
-/** 打开的通道：传输层把收到的消息交给 `receive`，对端断开时调 `close`。 */
+/** Opened channel: transport passes incoming messages to `receive` and calls `close` on peer disconnect. */
 export interface OpenChannel {
   receive(bytes: Uint8Array): void;
   close(): void;
 }
 
-/** 针对某个挂载的上行记录（通道级的 budget 不排进挂载队列）。 */
+/** Upstream record targeting a specific mount (channel-level `budget` bypasses per-mount queues). */
 type MountRecord = Exclude<UpstreamRecord, { kind: "budget" }>;
 
 export type ChannelRefusal = "session_required" | "invalid_request" | "invalid_proof";
@@ -84,19 +85,19 @@ interface Mount {
   reference: TerminalReference;
   controller: AbortController;
   visible: boolean;
-  /** 首屏不带历史（mount 记录 bit1）。 */
+  /** Omit history on initial screen (mount record bit 1). */
   screenOnly: boolean;
   visibilityRevision: number;
-  /** TerminalControl 给这条查看流的身份与当前代次（第一条控制事件到达后才有）。 */
+  /** Stream identity and current generation assigned by TerminalControl (available after the first control event). */
   streamId?: string;
   generation?: string;
   epoch: number;
   last?: ControlRecord;
   lease?: Lease;
-  /** 正在查看的 core 实例（图片落盘要核对同一实例）。 */
+  /** Core instance currently being observed (image landing checks this stays the same instance). */
   route?: CoreObservationRoute;
   images?: MountImages;
-  /** 控制投影就绪（第一条控制事件到达）或挂载已结束时兑现：早于它到的接管等它（review B8）。 */
+  /** Resolves once the control projection is ready (first control event) or the mount ends; early takes wait for it (review B8). */
   watching: Promise<void>;
   settleWatching: () => void;
 }
@@ -109,18 +110,18 @@ export class TerminalDataChannels {
     this.#options = options;
   }
 
-  /** 当前开着的通道数。 */
+  /** Number of currently open channels. */
   get size(): number {
     return this.#channels.size;
   }
 
-  /** 打开前的授权：会话有效；受信设备另要 `observe` 用途的持钥证明（本机主人不要证明）。 */
+  /** Pre-open authorization: session valid; Trusted devices also require an `observe`-purpose proof-of-possession (Local owner needs no proof). */
   authorize(access: WorkbenchAccess, proof: unknown): ChannelRefusal | undefined {
     if (!access.active()) return "session_required";
     return access.authorize("observe", proof);
   }
 
-  /** 打开一条通道（调用方已 `authorize`）：先发 hello，之后按收到的记录挂载、接管、输入。 */
+  /** Open a channel (caller has already called `authorize`): sends `hello` first, then mounts, takes, and writes input per received records. */
   open(access: WorkbenchAccess, transport: RecordTransport): OpenChannel {
     const channel = new DataChannel(this.#options, access, transport, () =>
       this.#channels.delete(channel),
@@ -130,9 +131,9 @@ export class TerminalDataChannels {
     return channel;
   }
 
-  /** 结束全部通道（Companion 停止）。 */
+  /** End all channels (Companion stopping). */
   closeAll(reason: ChannelEndReason): void {
-    // 结束时通道把自己移出集合；Set 迭代中删除当前项是安全的。
+    // Each channel removes itself from the Set on end; deleting the current entry during Set iteration is safe.
     for (const channel of this.#channels) channel.end(reason);
   }
 }
@@ -145,14 +146,15 @@ class DataChannel implements OpenChannel {
   readonly #mounts = new Map<number, Mount>();
   readonly #release: () => void;
   /**
-   * 按挂载各自排队（SIGO-298）：同一终端的接管、输入、尺寸按到达顺序（接管完成前后面的输入不越过它）；
-   * 一个终端等 core 接管（openActive 数百毫秒）时不挡别的终端。
+   * Queued independently per mount (SIGO-298): take, input, and resize for the same terminal execute in
+   * arrival order (subsequent input cannot overtake an in-flight take), while one terminal waiting on core
+   * takeover (`openActive` takes hundreds of ms) does not block others.
    */
   readonly #queues = new Map<number, Promise<void>>();
   readonly #outputScheduler: TerminalOutputScheduler;
   #ended = false;
   #cleanup: (() => void) | undefined;
-  /** 客户端声明的输出流量上限（经中继的电脑）；没有声明时不限。 */
+  /** Output rate limit declared by the client (computers behind Relay); unlimited when omitted. */
   #budget: OutputBudget | undefined;
 
   constructor(
@@ -179,7 +181,7 @@ class DataChannel implements OpenChannel {
       version: TERMINAL_RECORDS_VERSION,
       maxRecordBytes: MAX_TERMINAL_RECORD_BYTES,
     });
-    // 撤权、退出登录、会话到期、换 core、Companion 停止都由 access.watch 推过来、当场中止 lifetime（不轮询）。
+    // Revocation, sign-out, session expiry, core switch, and Companion stop are pushed via `access.watch` to abort `lifetime` immediately (no polling).
     this.#cleanup = this.#access.watch(this.#lifetime);
     const lost = () => this.end(this.#lostReason());
     if (this.#lifetime.signal.aborted) lost();
@@ -201,7 +203,7 @@ class DataChannel implements OpenChannel {
       else this.#enqueue(record);
   }
 
-  /** 排进该挂载自己的队列；队列空了就移出表。 */
+  /** Enqueue onto this mount's queue; remove the entry once the queue drains. */
   #enqueue(record: MountRecord) {
     const { mountId } = record;
     const tail = (this.#queues.get(mountId) ?? Promise.resolve()).then(() =>
@@ -214,7 +216,7 @@ class DataChannel implements OpenChannel {
     void tail.then(settle, settle);
   }
 
-  /** 对端已断开：收掉全部挂载，不再发送。 */
+  /** Peer disconnected: tear down all mounts without sending further records. */
   close() {
     this.#finish(undefined);
   }
@@ -247,7 +249,7 @@ class DataChannel implements OpenChannel {
     return "core_changed";
   }
 
-  /** 发出编码后的记录字节，返回待写字节数；积压超限时结束通道。 */
+  /** Send encoded record bytes and return pending byte count; end channel if backlog exceeds limit. */
   #sendRaw(bytes: Uint8Array): number {
     if (this.#ended) return 0;
     const pending = this.#transport.send(bytes);
@@ -255,7 +257,7 @@ class DataChannel implements OpenChannel {
     return pending;
   }
 
-  /** 发一条下行控制记录（不进输出微批），返回待写字节数；积压超限时结束通道。 */
+  /** Send a downstream control record (bypasses output micro-batching) and return pending byte count; end channel on excessive backlog. */
   #send(record: DownstreamRecord): number {
     const pending = this.#sendRaw(encodeTerminalRecord(record));
     this.#outputScheduler.notePending(pending);
@@ -267,7 +269,7 @@ class DataChannel implements OpenChannel {
       return this.#mount(record.mountId, record.reference, record.visible, record.screenOnly);
     const mount = this.#mounts.get(record.mountId);
     if (!mount) {
-      // 已卸载或已结束的挂载上迟到的记录：告诉客户端它已不在，不结束整条通道；输入与图片分片照样给回执。
+      // Late records on an unmounted or ended mount: tell the client it is gone without closing the channel; input and image chunks still receive receipts.
       if (record.kind === "input" || record.kind === "image")
         this.#rejectInput(record, "unmounted");
       this.#send({ kind: "unmounted", mountId: record.mountId, reason: "unmounted" });
@@ -300,7 +302,7 @@ class DataChannel implements OpenChannel {
                 { cols: record.cols, rows: record.rows },
               )
             : "conflict";
-        // 后台标签里本端持有的终端（租约挂起）：尺寸照写（ADR-0016 修订）。
+        // Terminal held by this client in a background Tab (lease suspended): resize still applies (ADR-0016 amendment).
         if (
           result !== "accepted" &&
           !mount.visible &&
@@ -313,7 +315,7 @@ class DataChannel implements OpenChannel {
           ) === "accepted"
         )
           return;
-        // 代次已过期或写不进去：尺寸不写，重发当前控制状态，客户端据此重新接管。
+        // Stale epoch or write rejected: do not apply resize; resend current control state so client can re-take.
         if (result !== "accepted" && mount.last) this.#send(mount.last);
         return;
       }
@@ -327,12 +329,13 @@ class DataChannel implements OpenChannel {
   }
 
   /**
-   * 写一条输入并回执（SIGO-300）：每条恰好一条 `input_receipt`。被拒时字节不写，带上原因；代次过期与未持有时
-   * 客户端重新接管后按序重发，其余（写不进、挂载已不在）在客户端提示没有发出。
+   * Write an input record and send a receipt (SIGO-300): exactly one `input_receipt` per record. On rejection,
+   * bytes are not written and a reason is included; on stale epoch or not held, the client re-takes and replays
+   * in order, while other failures (write failure or mount gone) warn the user that input was not sent.
    */
   #input(mount: Mount, record: Extract<UpstreamRecord, { kind: "input" }>) {
     this.#outputScheduler.markInteractive(mount.id);
-    // 用户后来的输入优先：尚未提交的图片粘贴取消（ADR-0027）。
+    // Newer user input takes precedence: cancel uncommitted image pastes (ADR-0027).
     mount.images?.supersede();
     const { lease, streamId } = mount;
     if (!lease || !streamId) return this.#rejectInput(record, "not_held");
@@ -344,8 +347,8 @@ class DataChannel implements OpenChannel {
     );
     if (result === "accepted")
       this.#send({ kind: "input_receipt", mountId: mount.id, seq: record.seq, result: "accepted" });
-    // conflict：租约已不在本端或已挂起（转到后台、别处接管后代次还没传到这里）。
-    // unknown：字节已交给 core 但回执丢失（SIGO-260），客户端提示结果未知、不重放。
+    // conflict: lease is no longer held here or is suspended (moved to background, or another client took over before the epoch reached here).
+    // unknown: bytes were handed to core, but the confirmation was lost (SIGO-260); client warns outcome unknown without replaying.
     else
       this.#rejectInput(
         record,
@@ -358,8 +361,9 @@ class DataChannel implements OpenChannel {
   }
 
   /**
-   * 图片分片与输入同一条回执路（review B6）：到达时核对代次与输入权，逐片回执。被拒的那次粘贴就此撤掉（不再另回
-   * paste 结果），客户端按回执重新接管后从头重发。收下的分片不等落盘，图片在自己的串行链上进行。
+   * Image chunks share the input receipt path (review B6): verify epoch and control lease on arrival, replying
+   * per chunk. A rejected paste is aborted immediately (no separate `paste` result), and the client re-takes
+   * and resends from the start. Accepted chunks proceed asynchronously on the image serial chain without waiting for landing.
    */
   #image(mount: Mount, record: Extract<UpstreamRecord, { kind: "image" }>) {
     this.#outputScheduler.markInteractive(mount.id);
@@ -372,7 +376,7 @@ class DataChannel implements OpenChannel {
     this.#send({ kind: "input_receipt", mountId: mount.id, seq: record.seq, result: "accepted" });
   }
 
-  /** 以这个代次能不能写：没有租约或租约挂起为 not_held，代次不是当前租约为 stale_epoch。 */
+  /** Whether writing is allowed at this epoch: `not_held` if no lease or suspended, `stale_epoch` if epoch does not match current lease. */
   #holdRejection(mount: Mount, epoch: number): InputRejection | undefined {
     const { lease, streamId } = mount;
     if (!lease || !streamId || !this.#access.mayControl()) return "not_held";
@@ -453,9 +457,9 @@ class DataChannel implements OpenChannel {
   async #run(mount: Mount) {
     const { coreSessions, environmentId, terminalControl } = this.#options;
     const signal = AbortSignal.any([this.#lifetime.signal, mount.controller.signal]);
-    // 本地 VT 要在首画前拿到 core 的近期历史，回看与搜索才不只剩一屏（SIGO-287）。重放量按客户端引擎的档位：
-    // 可见挂载 recent、后台挂载 background（review B1）；herdr-core 实测只留约 2630 行，recent 已覆盖全部。
-    // 手机只要当前屏幕（SIGO-294）。
+    // Local VT needs recent history from core before the first paint so scrollback and search show more than one screen (SIGO-287).
+    // Replay depth follows the client engine tier: `recent` for visible mounts, `background` for background mounts (review B1);
+    // herdr-core empirically retains ~2630 lines, so `recent` covers everything. Mobile requests current screen only (SIGO-294).
     const events = observeTerminal(
       coreSessions,
       environmentId,
@@ -464,7 +468,7 @@ class DataChannel implements OpenChannel {
       (route) => {
         const previous = mount.route;
         mount.route = route;
-        // 同一地址换了实例（keep 重启等）：尚未提交的图片粘贴取消，路径不交给新实例（ADR-0027）。
+        // Instance changed under the same address (e.g. `keep` restart): cancel uncommitted image pastes so paths are not written to the new instance (ADR-0027).
         if (previous && (previous.pid !== route.pid || previous.createdMs !== route.createdMs))
           mount.images?.supersede();
       },
@@ -478,7 +482,7 @@ class DataChannel implements OpenChannel {
       let next = await events.next();
       if (!next.done && !signal.aborted) {
         this.#send({ kind: "mounted", mountId: mount.id });
-        // 先按第一条事件定下挂载成功，再挂控制投影：它的快照紧跟 mounted。
+        // Confirm mount succeeded on the first event before attaching the control projection: its snapshot immediately follows `mounted`.
         unwatch = terminalControl.watch(
           mount.reference,
           this.#access.controlScopeId,
@@ -490,7 +494,7 @@ class DataChannel implements OpenChannel {
       while (!next.done && !signal.aborted) {
         const event = next.value;
         if (event.kind === "resize") {
-          // 尺寸变化前先刷出该挂载缓冲的输出，保持 size 与 output 相对顺序不变。
+          // Flush buffered output for this mount before size change so relative order between `size` and `output` is preserved.
           this.#outputScheduler.flushMount(mount.id);
           this.#send({ kind: "size", mountId: mount.id, cols: event.cols, rows: event.rows });
         } else {
@@ -514,7 +518,7 @@ class DataChannel implements OpenChannel {
     this.#send({ kind: "unmounted", mountId: mount.id, reason });
   }
 
-  /** 终端字节经输出调度器微批合包与优先出队；有流量上限时先扣减额度再直发（只拖慢，不丢字节）。 */
+  /** Terminal bytes go through the output scheduler for micro-batching and priority dequeuing; under a rate budget, deduct quota before direct send (throttles without dropping bytes). */
   #output(mountId: number, data: Uint8Array, signal: AbortSignal): Promise<void> | undefined {
     if (this.#budget) return this.#outputBudgeted(mountId, data, signal);
     return this.#outputScheduler.push(mountId, data, signal);
@@ -529,7 +533,7 @@ class DataChannel implements OpenChannel {
     }
   }
 
-  /** TerminalControl 的控制事件 → control 记录；代次变化时 epoch 加一（服务端单调分配）。 */
+  /** Control event from TerminalControl -> control record; increments `epoch` on generation change (monotonically assigned by server). */
   #control(mount: Mount, event: TerminalControlEvent) {
     mount.streamId = event.streamId;
     if (event.generation !== mount.generation) {
@@ -555,12 +559,13 @@ class DataChannel implements OpenChannel {
   }
 
   /**
-   * 接管加 RESIZE（ADR-0016 修订）：可见挂载的接管是获得注意；后台挂载的接管只预定尺寸（SIGO-299）。成功后回执带 takeId 与
-   * 新代次；冲突或 core 不可用时回执带结果与当前状态。不自动重试。
+   * Take control plus RESIZE (ADR-0016 amendment): taking a visible mount acquires attention; taking a
+   * background mount only presizes (SIGO-299). Replies with `takeId` and the new epoch on success, or with
+   * the outcome and current state on conflict or core unavailability. Never retries automatically.
    */
   async #take(mount: Mount, takeId: number, grid: { cols: number; rows: number }) {
-    // 挂载后立刻到的接管（客户端排好版就 presize）：等控制投影就绪再接，回执不能因为还没有 control 而落空。
-    // 挂载在此之前失败时已回 unmounted，客户端据此收尾。
+    // Immediate take right after mount (client presizes once layout is ready): wait for control projection so the
+    // receipt is not dropped before `control` arrives. If the mount failed earlier, `unmounted` was already sent.
     if (!mount.last) {
       await mount.watching;
       if (this.#mounts.get(mount.id) !== mount || !mount.last) return;
@@ -571,7 +576,8 @@ class DataChannel implements OpenChannel {
     };
     const { streamId, generation } = mount;
     if (!streamId || !generation || !this.#access.mayControl()) return reply("unavailable");
-    // 后台挂载的接管是预定尺寸（SIGO-299）：改 PTY 尺寸、租约挂起，不算获得注意；获得注意的接管先报可见。
+    // Take on a background mount is a presize (SIGO-299): updates PTY dimensions with a suspended lease without
+    // acquiring attention; an attention-acquiring take reports visible first.
     if (!mount.visible) {
       const presized = await this.#options.terminalControl.presize(
         this.#access.controlScopeId,
@@ -587,7 +593,7 @@ class DataChannel implements OpenChannel {
     this.#outputScheduler.markInteractive(mount.id, false);
     const result = await this.#options.terminalControl.take(
       this.#access.controlScopeId,
-      // 设为可见可能推进代次，按此刻的代次接管。
+      // Marking visible may advance generation; take using the current generation.
       { streamId, generation: mount.generation ?? generation },
       grid,
       this.#access.holder(),

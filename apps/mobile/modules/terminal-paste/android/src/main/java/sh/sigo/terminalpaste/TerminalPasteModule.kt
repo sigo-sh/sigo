@@ -137,7 +137,7 @@ class TerminalPasteModule : Module() {
         failure = preferredFailure(failure, candidate.getValue("kind"))
       }
 
-      // 同一个提供器可能把原文件声明为通用类型，另行提供经过授权的图片表示。
+      // The same provider may declare the original file as a generic type while exposing an authorized image representation separately.
       val typed = runCatching { resolver.getStreamTypes(uri, "image/*") }.getOrNull().orEmpty()
       for (type in typed.distinct()) {
         if (type !in formats) continue
@@ -191,7 +191,7 @@ class TerminalPasteModule : Module() {
         val block = ByteArray(32 * 1024)
         while (true) {
           read.signal.throwIfCanceled()
-          // 达到上限后仍读取一个字节，以区分恰好达到上限与超限。
+          // Read one extra byte past the limit to distinguish reaching the limit exactly from exceeding it.
           val count = stream.read(block, 0, minOf(block.size, MAX_BYTES + 1 - bytes.size()))
           if (count == -1) break
           if (bytes.size() + count > MAX_BYTES) return result("too-large")

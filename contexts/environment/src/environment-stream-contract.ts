@@ -1,11 +1,11 @@
 import { z } from "zod";
 
-// 统一环境投影流与本机 core 会话状态契约（SIGO-258 冻结，供 Stage 4 机器目标/布局/Inbox 与 Stage 5 Web/Mobile 共用）：
-// - 端点路径满足中继 3 段小写正则 `/^\/api\/[a-z]+(?:\/[a-z]+){0,2}$/`。
-// - 首帧为带 `revision` / `generation` 的全量快照，随后按序下发增量（`delta`）或状态（`status`）与心跳（`heartbeat`）。
-// - 客户端消费落后或重连时由服务端发送新 `snapshot` 收敛。
+// Unified environment projection stream and local core session status contract (frozen in SIGO-258, shared by Stage 4 machine targets/layout/Inbox and Stage 5 Web/Mobile):
+// - Endpoint path matches the Relay 3-segment lowercase regex `/^\/api\/[a-z]+(?:\/[a-z]+){0,2}$/`.
+// - First frame is a full snapshot with `revision` / `generation`, followed sequentially by `delta` or `status` and `heartbeat`.
+// - When the client falls behind or reconnects, the server emits a new `snapshot` to converge.
 
-/** 本机 core 共享控制会话的连接状态（由 Companion 统一判定，供各端消费）。 */
+/** Connection state of the shared local core control session (determined by Companion and consumed by all clients). */
 export const localCoreConnectionStateSchema: z.ZodEnum<{
   connecting: "connecting";
   connected: "connected";
@@ -14,7 +14,7 @@ export const localCoreConnectionStateSchema: z.ZodEnum<{
 }> = z.enum(["connecting", "connected", "reconnecting", "unreachable"]);
 export type LocalCoreConnectionState = z.infer<typeof localCoreConnectionStateSchema>;
 
-/** 目录投影的数据新鲜度：`stale` / `syncing` 表示保留上次快照但本机 core 会话仍活或正在校正。 */
+/** Directory projection freshness: `stale` / `syncing` indicates retaining the last snapshot while the local core session is live or reconciling. */
 export const directoryFreshnessSchema: z.ZodEnum<{
   fresh: "fresh";
   stale: "stale";
@@ -22,7 +22,7 @@ export const directoryFreshnessSchema: z.ZodEnum<{
 }> = z.enum(["fresh", "stale", "syncing"]);
 export type DirectoryFreshness = z.infer<typeof directoryFreshnessSchema>;
 
-/** core 会话失败阶段（与 `@sigo/hc-rpc` 对齐，供连接状态和后续诊断日志共用）。 */
+/** Core session failure stage (aligned with `@sigo/hc-rpc`, shared by connection status and diagnostic logs). */
 export const coreSessionStageSchema: z.ZodEnum<{
   connect: "connect";
   handshake: "handshake";
@@ -33,7 +33,7 @@ export const coreSessionStageSchema: z.ZodEnum<{
 }> = z.enum(["connect", "handshake", "rpc", "heartbeat", "stream", "identity"]);
 export type CoreSessionStage = z.infer<typeof coreSessionStageSchema>;
 
-/** 本机 core 会话连接状态与目录新鲜度摘要（供目录响应与环境投影流共用）。 */
+/** Summary of local core session connection status and directory freshness (shared by directory responses and the environment projection stream). */
 export const localCoreStatusSchema: z.ZodObject<{
   state: typeof localCoreConnectionStateSchema;
   generation: z.ZodNumber;
@@ -59,12 +59,12 @@ export const localCoreStatusSchema: z.ZodObject<{
 });
 export type LocalCoreStatus = z.infer<typeof localCoreStatusSchema>;
 
-/** 统一环境投影流端点（NDJSON，POST）。 */
+/** Unified environment projection stream endpoint (NDJSON, POST). */
 export const ENVIRONMENT_STREAM_PATH = "/api/environment/stream";
 
 const referencePart = z.string().min(1).max(128);
 
-/** 投影中终端正在运行的程序（与 `@sigo/terminals/contract` 的 `terminalProgramSchema` 结构一致）。 */
+/** Program running in a projected terminal (matches `terminalProgramSchema` in `@sigo/terminals/contract`). */
 export const projectedTerminalProgramSchema: z.ZodObject<{
   key: z.ZodString;
   name: z.ZodString;
@@ -76,7 +76,7 @@ export const projectedTerminalProgramSchema: z.ZodObject<{
 });
 export type ProjectedTerminalProgram = z.infer<typeof projectedTerminalProgramSchema>;
 
-/** 投影中的单个终端条目（与 `@sigo/terminals/contract` 的 `terminalSchema` 结构一致）。 */
+/** Single terminal entry in the projection (matches `terminalSchema` in `@sigo/terminals/contract`). */
 export const projectedTerminalSchema: z.ZodObject<{
   address: z.ZodString;
   name: z.ZodDefault<z.ZodNullable<z.ZodString>>;
@@ -98,7 +98,7 @@ export const projectedTerminalSchema: z.ZodObject<{
 });
 export type ProjectedTerminal = z.infer<typeof projectedTerminalSchema>;
 
-/** 机器目标规范连接状态：区分在线、重连中、不可达与永久身份失配（SIGO-259）。 */
+/** Canonical machine target connection state: distinguishes connected, reconnecting, unreachable, and permanent identity_mismatch (SIGO-259). */
 export const machineTargetConnectionStateSchema: z.ZodEnum<{
   connected: "connected";
   reconnecting: "reconnecting";
@@ -107,7 +107,7 @@ export const machineTargetConnectionStateSchema: z.ZodEnum<{
 }> = z.enum(["connected", "reconnecting", "unreachable", "identity_mismatch"]);
 export type MachineTargetConnectionState = z.infer<typeof machineTargetConnectionStateSchema>;
 
-/** 将 core 原始机器状态词规范化为四态连接模型；未知词一律按不可达处理。 */
+/** Normalize raw core machine state strings into the 4-state connection model; unknown strings map to unreachable. */
 export function normalizeMachineTargetState(state: string): MachineTargetConnectionState {
   if (state === "connected") return "connected";
   if (state === "connecting" || state === "reconnecting") return "reconnecting";
@@ -115,7 +115,7 @@ export function normalizeMachineTargetState(state: string): MachineTargetConnect
   return "unreachable";
 }
 
-/** 投影中的机器目标摘要（与 `@sigo/terminals/contract` 的 `coreMachineSchema` 结构一致）。 */
+/** Machine target summary in the projection (matches `coreMachineSchema` in `@sigo/terminals/contract`). */
 export const projectedMachineSchema: z.ZodObject<{
   id: z.ZodString;
   name: z.ZodString;
@@ -145,7 +145,7 @@ export const projectedMachineSchema: z.ZodObject<{
 });
 export type ProjectedMachine = z.infer<typeof projectedMachineSchema>;
 
-/** 投影中的单个 core 目录（本机 core 或 `hc machine` 目标）。 */
+/** Single core directory in the projection (local core or `hc machine` target). */
 export const projectedCoreDirectorySchema: z.ZodObject<{
   coreId: z.ZodString;
   name: z.ZodDefault<z.ZodString>;
@@ -161,7 +161,7 @@ export const projectedCoreDirectorySchema: z.ZodObject<{
 });
 export type ProjectedCoreDirectory = z.infer<typeof projectedCoreDirectorySchema>;
 
-/** 投影中的完整环境目录（与 `TerminalDirectory` 字段逐一对应）。 */
+/** Full environment directory in the projection (field-for-field aligned with `TerminalDirectory`). */
 export const environmentDirectorySchema: z.ZodObject<{
   environmentId: z.ZodString;
   name: z.ZodDefault<z.ZodString>;
@@ -177,7 +177,7 @@ export const environmentDirectorySchema: z.ZodObject<{
 });
 export type EnvironmentDirectory = z.infer<typeof environmentDirectorySchema>;
 
-/** 四范围状态 · 机器目标独立状态（SIGO-259 完善，供三端按机器目标隔离展示与恢复）。 */
+/** Four-scope status: independent machine target status (refined in SIGO-259 for isolated per-target display and recovery across clients). */
 export const machineTargetStatusSchema: z.ZodObject<{
   id: z.ZodString;
   name: z.ZodString;
@@ -211,7 +211,7 @@ export const machineTargetStatusSchema: z.ZodObject<{
 });
 export type MachineTargetStatus = z.infer<typeof machineTargetStatusSchema>;
 
-/** 四范围状态 · 客户端到环境的传输范围（客户端本地维护，供 Stage 5 统一呈现）。 */
+/** Four-scope status: client-to-environment transport scope (maintained client-side for unified Stage 5 presentation). */
 export const clientTransportScopeSchema: z.ZodEnum<{
   connected: "connected";
   reconnecting: "reconnecting";
@@ -227,7 +227,7 @@ export const clientTransportScopeSchema: z.ZodEnum<{
 ]);
 export type ClientTransportScope = z.infer<typeof clientTransportScopeSchema>;
 
-/** 四范围状态 · 单窗格终端流范围（客户端本地维护，供 Stage 5 统一呈现）。 */
+/** Four-scope status: per-pane terminal stream scope (maintained client-side for unified Stage 5 presentation). */
 export const paneStreamScopeSchema: z.ZodEnum<{
   live: "live";
   paused: "paused";
@@ -237,7 +237,7 @@ export const paneStreamScopeSchema: z.ZodEnum<{
 }> = z.enum(["live", "paused", "host_unavailable", "disconnected", "finished"]);
 export type PaneStreamScope = z.infer<typeof paneStreamScopeSchema>;
 
-/** 快照下发原因：首帧、事件重同步、消费落后校正、重连或 core `missed`。 */
+/** Snapshot emission reason: initial frame, event resync, lagged consumer catch-up, reconnect, or core `missed`. */
 export const environmentSnapshotReasonSchema: z.ZodEnum<{
   initial: "initial";
   resync: "resync";
@@ -323,7 +323,7 @@ const environmentStreamHeartbeatSchema: EnvironmentStreamHeartbeatSchema = z.obj
   at: z.number().int().nonnegative(),
 });
 
-/** `/api/environment/stream` 单条 NDJSON 事件 schema。 */
+/** Schema for a single `/api/environment/stream` NDJSON event. */
 export const environmentStreamEventSchema: z.ZodDiscriminatedUnion<
   [
     EnvironmentStreamSnapshotSchema,
@@ -340,7 +340,7 @@ export const environmentStreamEventSchema: z.ZodDiscriminatedUnion<
 ]);
 export type EnvironmentStreamEvent = z.infer<typeof environmentStreamEventSchema>;
 
-/** 客户端持有的环境投影状态。 */
+/** Client-held environment projection state. */
 export interface EnvironmentProjectionState {
   readonly revision: number;
   readonly generation: number;
@@ -406,9 +406,9 @@ function applyCoreDelta(
 }
 
 /**
- * 将单条 `/api/environment/stream` 事件应用到本地环境投影状态：
- * - 严格按 `(generation, revision)` 排序，丢弃旧代次/重复事件；
- * - 收到跳号增量或代次跳跃时返回 `resyncRequired: true`，由客户端重新对齐快照。
+ * Apply a single `/api/environment/stream` event to the local environment projection state:
+ * - Strictly orders by `(generation, revision)` and drops stale-generation or duplicate events;
+ * - Returns `resyncRequired: true` on revision gaps or generation jumps so the client resynchronizes a snapshot.
  */
 export function applyEnvironmentStreamEvent(
   current: EnvironmentProjectionState | undefined,
@@ -539,7 +539,7 @@ export function applyEnvironmentStreamEvent(
 
 const MAX_ENVIRONMENT_STREAM_EVENT_BYTES = 6 * 1024 * 1024;
 
-/** 逐行解析 `/api/environment/stream` 的 NDJSON 事件流；超限或截断时抛错，不跳过继续。 */
+/** Line-by-line NDJSON parser for `/api/environment/stream`; throws on oversized or truncated events instead of skipping. */
 export async function* readEnvironmentStreamEvents(
   chunks: AsyncIterable<string>,
 ): AsyncGenerator<EnvironmentStreamEvent, void, unknown> {

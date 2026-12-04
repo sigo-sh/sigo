@@ -1,6 +1,6 @@
 /**
- * expoClient 存会话 cookie 的 key 前缀（`<前缀>_cookie`）。官方服务沿用 `sigo`，
- * 其他服务按 origin 各存一份，切换服务不会串用或覆盖别的服务的会话。
+ * Key prefix (`<prefix>_cookie`) used by expoClient to store session cookies. The official Service keeps
+ * `sigo`, while other Services store separately by origin so switching Services never mixes or overwrites sessions.
  */
 export function sessionStoragePrefix(service: URL, official: URL | undefined): string {
   if (official?.origin === service.origin) return "sigo";

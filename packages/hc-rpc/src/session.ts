@@ -22,13 +22,13 @@ import {
 export const DEFAULT_CONNECT_TIMEOUT_MS = 3_000;
 export const DEFAULT_HANDSHAKE_TIMEOUT_MS = 3_000;
 export const DEFAULT_RPC_TIMEOUT_MS = 3_000;
-/** 空闲心跳/主动探测默认预算（毫秒）：参考 core 15 秒心跳周期。 */
+/** Default idle heartbeat / active probe budget (ms), matching core's 15s heartbeat interval. */
 export const DEFAULT_IDLE_HEARTBEAT_MS = 15_000;
-/** 独立主动探测默认超时（毫秒）。 */
+/** Default timeout (ms) for an independent active probe. */
 export const DEFAULT_PROBE_TIMEOUT_MS = 2_000;
-/** 单条控制会话默认最大在途并发 RPC 数，防止慢对端时无界堆积。 */
+/** Default maximum in-flight concurrent RPCs on a control session to prevent unbounded buildup against slow peers. */
 export const DEFAULT_MAX_IN_FLIGHT = 64;
-/** 事件订阅未注册监听时的最大缓冲条数，溢出时安全关闭事件通道由上游重同步。 */
+/** Maximum buffered events before an event listener is registered; closes the event channel safely on overflow so upstream can resync. */
 export const DEFAULT_MAX_BUFFERED_EVENTS = 1_024;
 
 export interface CoreSessionCreditEvent {
@@ -76,19 +76,19 @@ export type CoreEventNotification =
     };
 
 export interface CoreEventSubscribeOptions {
-  /** 仅订阅指定共享文档（为空或省略时按 core 规则订阅全部终端与文档事件）。 */
+  /** Subscribe only to specific shared docs (when empty or omitted, subscribes to all terminal and doc events per core rules). */
   docs?: readonly string[];
-  /** `events.subscribe` RPC 本身的超时（毫秒）。 */
+  /** Timeout (ms) for the `events.subscribe` RPC itself. */
   timeoutMs?: number;
-  /** 中止本次订阅建立。 */
+  /** Abort establishing this subscription. */
   signal?: AbortSignal;
-  /** 事件通道空闲超时（毫秒）；超时仅关闭事件通道，不销毁底层控制会话。 */
+  /** Idle timeout (ms) for the event channel; closes only the event channel without tearing down the underlying control session. */
   idleTimeoutMs?: number;
-  /** 未注册 `onEvent` 前允许缓存的最大事件条数，默认 1024；超限时安全关闭事件订阅触发上游重同步。 */
+  /** Maximum events buffered before `onEvent` is registered (default 1024); closes the subscription safely on overflow to trigger upstream resync. */
   maxBufferedEvents?: number;
-  /** 同步注册事件回调（确保与回复同包到达的首条事件不丢帧）。 */
+  /** Synchronously registered event callback (ensures the first event arriving in the same packet as the reply is not dropped). */
   onEvent?: (notification: CoreEventNotification) => void;
-  /** 事件通道关闭回调（包括服务端单独 CLOSE、空闲超时、主动 close 或底层会话关闭）。 */
+  /** Event channel close callback (covers server CLOSE, idle timeout, caller close, or underlying session close). */
   onClose?: (error: CoreSessionError) => void;
 }
 
@@ -111,42 +111,42 @@ export type CoreSessionCloseListener = (error: CoreSessionError) => void;
 export type CoreSessionHeartbeatListener = (event: CoreHeartbeatEvent) => void;
 
 export interface CoreRpcSessionOptions {
-  /** 中止建连与握手。 */
+  /** Abort connection and handshake. */
   signal?: AbortSignal;
-  /** 建连超时（毫秒），默认 3000。 */
+  /** Connection timeout (ms), default 3000. */
   connectTimeoutMs?: number;
-  /** hello 握手超时（毫秒），默认 3000。 */
+  /** Hello handshake timeout (ms), default 3000. */
   handshakeTimeoutMs?: number;
-  /** 单次 RPC 默认超时（毫秒），默认 3000。 */
+  /** Default per-RPC timeout (ms), default 3000. */
   defaultRpcTimeoutMs?: number;
-  /** 预期 core 永久身份；不一致时关闭连接并抛 `CoreIdentityChangedError`。 */
+  /** Expected permanent core ID; closes the connection and throws `CoreIdentityChangedError` on mismatch. */
   expectedCoreId?: string;
-  /** 会话代次，默认 1；用于拒绝旧代次消息与状态串扰。 */
+  /** Session generation, default 1; prevents stale messages and state cross-talk from older generations. */
   generation?: number;
-  /** 持续无活动触发独立主动探测的时限（毫秒）；不设时不自动启定时器。 */
+  /** Inactivity duration (ms) before triggering an independent active probe; no timer starts if omitted. */
   idleHeartbeatMs?: number;
-  /** 独立主动探测超时（毫秒），默认 2000。 */
+  /** Independent active probe timeout (ms), default 2000. */
   probeTimeoutMs?: number;
-  /** 控制通道允许的最大在途并发 RPC 数，默认 64；超出后排队等待槽位与 socket drain。 */
+  /** Maximum concurrent in-flight RPCs on the control channel, default 64; excess calls queue for a slot and socket drain. */
   maxInFlight?: number;
-  /** 要求对端必须支持 framed 模式；默认协商（对端回复 `framed: true` 则用 framed，否则退回同连接 plain）。 */
+  /** Require the peer to support framed mode; defaults to negotiation (uses framed if peer replies `framed: true`, else plain on the same connection). */
   requireFramed?: boolean;
-  /** 预留给事件订阅（`event` / `missed` / `heartbeat`）的服务端通知回调。 */
+  /** Server notification callback reserved for event subscriptions (`event` / `missed` / `heartbeat`). */
   onNotification?: CoreSessionNotificationListener;
-  /** 独立主动探测结果回调（用于结构化心跳诊断日志）。 */
+  /** Callback for independent active probe outcomes (for structured heartbeat diagnostic logging). */
   onHeartbeat?: CoreSessionHeartbeatListener;
-  /** 协议层 `CREDIT` 背压授信回调。 */
+  /** Protocol-layer `CREDIT` flow-control credit callback. */
   onCredit?: CoreSessionCreditListener;
-  /** 会话关闭（对端断开、协议错误或主动 close）时触发。 */
+  /** Triggered when the session closes (peer disconnect, protocol error, or caller close). */
   onClose?: CoreSessionCloseListener;
 }
 
 export interface CoreRpcCallOptions {
-  /** 本次调用的独立超时（毫秒）；超时只清理本次调用，不关闭会话。 */
+  /** Per-call timeout (ms); timeout cleans up only this call without closing the session. */
   timeoutMs?: number;
-  /** 本次调用的取消信号；取消只清理本次调用，不关闭会话。 */
+  /** Per-call cancellation signal; cancellation cleans up only this call without closing the session. */
   signal?: AbortSignal;
-  /** 是否为会产生副作用的写操作；发送后若底层连接关闭，错误将标出 `outcomeUnknown: true`。 */
+  /** Whether this is a side-effecting write; if the underlying connection closes after dispatch, the error marks `outcomeUnknown: true`. */
   write?: boolean;
 }
 
@@ -182,10 +182,10 @@ interface ActiveEventChannel {
 }
 
 /**
- * 长期 framed RPC 会话：一条 Unix Socket 承载 `channel 0` 多路复用并发 RPC 与服务端通知。
- * - 每次 `call` 有独立时限与取消作用域，超时或取消只清理该调用，绝不销毁底层会话。
- * - 迟到或未知 `id` 的回复安全丢弃，不会串扰其他请求。
- * - 底层 socket 关闭或协议损坏时结束会话并拒绝所有在途请求。
+ * Long-lived framed RPC session: multiplexes concurrent RPCs and server notifications over `channel 0` on a single Unix socket.
+ * - Each `call` has an independent timeout and cancellation scope; timeouts or cancellations clean up only that call without destroying the session.
+ * - Late replies or replies with unknown `id`s are safely discarded without affecting other requests.
+ * - Underlying socket closure or protocol corruption terminates the session and rejects all in-flight requests.
  */
 export class CoreRpcSession {
   readonly path: string;
@@ -203,7 +203,7 @@ export class CoreRpcSession {
   readonly #pending = new Map<number, PendingRpc>();
   readonly #writeQueue: QueuedRpc[] = [];
   readonly #eventChannels = new Map<number, ActiveEventChannel>();
-  /** 本端已发 CLOSE、还没等到回显的事件通道：期间在途的帧丢弃，回显后通道号作废。 */
+  /** Event channels where this side has sent CLOSE and is awaiting the echo: discard in-flight frames meanwhile and retire the channel ID once echoed. */
   readonly #closingChannels = new Set<number>();
   readonly #notificationListeners = new Set<CoreSessionNotificationListener>();
   readonly #heartbeatListeners = new Set<CoreSessionHeartbeatListener>();
@@ -287,7 +287,7 @@ export class CoreRpcSession {
     return this.#lastActivityAt;
   }
 
-  /** 建立长期会话：分阶段执行建连、hello 握手与身份核对，任一阶段失败返回类型化错误。 */
+  /** Connects a long-lived session: connects socket, runs hello handshake, and verifies identity in stages, returning a typed error on any failure. */
   static async connect(path: string, options: CoreRpcSessionOptions = {}): Promise<CoreRpcSession> {
     const connectTimeoutMs = options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
     const handshakeTimeoutMs = options.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS;
@@ -334,15 +334,15 @@ export class CoreRpcSession {
     }
   }
 
-  /** 在 `channel 0` 上发起一条 RPC，独立计时与取消。 */
+  /** Sends an RPC on `channel 0` with independent timing and cancellation. */
   call(method: string, params: object = {}, options: CoreRpcCallOptions = {}): Promise<unknown> {
     return this.#callInternal(method, params, options);
   }
 
   /**
-   * 在当前长期控制会话上建立逻辑 `events.subscribe` 订阅：
-   * - framed 模式下 core 返回独立 `channel >= 1`，事件/missed/heartbeat 经该通道到达；
-   * - 事件通道单独关闭或空闲超时不会销毁底层控制会话，调用方可在同一会话上直接重订阅。
+   * Establishes a logical `events.subscribe` subscription on this long-lived control session:
+   * - In framed mode, core returns a dedicated `channel >= 1` over which event/missed/heartbeat messages arrive.
+   * - Event channel closure or idle timeout does not destroy the underlying control session; callers can resubscribe on the same session.
    */
   async subscribeEvents(options: CoreEventSubscribeOptions = {}): Promise<CoreEventSubscription> {
     const params = options.docs?.length ? { docs: [...options.docs] } : {};
@@ -408,7 +408,7 @@ export class CoreRpcSession {
       for (const listener of eventListeners) listener(notification);
     };
 
-    // 事件通道是按行的字节流（一帧多条、一条跨帧），按行切开再逐条解析（SIGO-296）。
+    // The event channel is a line-delimited byte stream (multiple messages per frame, or one spanning frames); split lines and parse each (SIGO-296).
     const lines = new JsonLines();
     const active: ActiveEventChannel = {
       channel: null,
@@ -480,7 +480,7 @@ export class CoreRpcSession {
             this.#socket.write(encodeFrame(active.channel, FRAME_KIND.CLOSE, Buffer.alloc(0)));
             this.#closingChannels.add(active.channel);
           } catch {
-            // 连接写失败由底层 socket 事件统一收口。
+            // Write failures are handled uniformly by the underlying socket events.
           }
         }
         for (const listener of closeListeners) listener(error);
@@ -535,7 +535,7 @@ export class CoreRpcSession {
       closed,
       onEvent(listener) {
         if (subState === "closed") {
-          // 同 chunk 到达 reply + 增量事件 + CLOSE 时，关闭前已缓存的事件仍需按序交由首个监听方处理。
+          // When reply + incremental events + CLOSE arrive in the same chunk, buffered events before close still go to the first listener in order.
           if (buffered.length > 0) {
             for (const queued of buffered.splice(0)) {
               listener(queued);
@@ -637,8 +637,8 @@ export class CoreRpcSession {
         if (removed.dispatched) {
           this.#flushWriteQueue();
         }
-        // 启用心跳监测的持久化会话遇到单次 RPC 超时且期间无其他会话活动时，后台触发一次独立主动探测：
-        // 若期间同会话已有其他回复或探测立即通过，会话不断；若 core 已冻结则及时确认失联。
+        // On a persistent session with heartbeat monitoring enabled, if a single RPC times out with no other session activity during that window, trigger an independent active probe in the background:
+        // if another reply arrived or the probe passes immediately, the session stays open; if core is frozen, disconnect is detected promptly.
         if (
           removed.dispatched &&
           this.#state === "open" &&
@@ -746,7 +746,7 @@ export class CoreRpcSession {
     this.#flushWriteQueue();
   };
 
-  /** 注册协议层 `CREDIT` 授信监听器。 */
+  /** Registers a protocol-layer `CREDIT` flow-control listener. */
   addCreditListener(listener: CoreSessionCreditListener): () => void {
     this.#creditListeners.add(listener);
     return () => {
@@ -754,7 +754,7 @@ export class CoreRpcSession {
     };
   }
 
-  /** 注册服务端通知监听器（`event` / `missed` / `heartbeat`）。 */
+  /** Registers a server notification listener (`event` / `missed` / `heartbeat`). */
   addNotificationListener(listener: CoreSessionNotificationListener): () => void {
     this.#notificationListeners.add(listener);
     return () => {
@@ -762,7 +762,7 @@ export class CoreRpcSession {
     };
   }
 
-  /** 注册心跳探测事件监听器。 */
+  /** Registers a heartbeat probe event listener. */
   addHeartbeatListener(listener: CoreSessionHeartbeatListener): () => void {
     this.#heartbeatListeners.add(listener);
     return () => {
@@ -770,7 +770,7 @@ export class CoreRpcSession {
     };
   }
 
-  /** 注册关闭监听器。 */
+  /** Registers a close listener. */
   addCloseListener(listener: CoreSessionCloseListener): () => void {
     this.#closeListeners.add(listener);
     return () => {
@@ -778,7 +778,7 @@ export class CoreRpcSession {
     };
   }
 
-  /** 暂停空闲心跳监测（系统睡眠期间不计入无活动与连续失败）。 */
+  /** Pauses idle heartbeat monitoring (system sleep does not count toward inactivity or consecutive failures). */
   pauseHeartbeat(): void {
     if (this.#state !== "open") return;
     this.#paused = true;
@@ -786,8 +786,8 @@ export class CoreRpcSession {
   }
 
   /**
-   * 恢复空闲心跳监测（系统唤醒时调用）。
-   * 默认立即执行一次独立主动复核，返回会话是否仍存活且身份未变化。
+   * Resumes idle heartbeat monitoring (called on system wake).
+   * By default performs an immediate independent active check and returns whether the session is still alive with the same identity.
    */
   async resumeHeartbeat(options: { probe?: boolean; signal?: AbortSignal } = {}): Promise<boolean> {
     if (this.#state !== "open") return false;
@@ -801,14 +801,14 @@ export class CoreRpcSession {
       await this.probeNow("wake", options.signal);
       return this.#state === "open";
     } catch {
-      // 探测失败已在 probeNow 内按对应阶段终结会话，这里统一返回 false。
+      // Probe failure has already terminated the session at the corresponding stage inside probeNow; return false consistently here.
       return false;
     }
   }
 
   /**
-   * 执行一次独立主动探测：新建短连接做 `hello` 握手并核对永久身份。
-   * 并发调用共享同一轮探测，避免同时发起多条探活连接。
+   * Runs an independent active probe: opens a short-lived connection for a `hello` handshake and verifies permanent identity.
+   * Concurrent calls share the same probe round to avoid opening multiple probe connections at once.
    */
   probeNow(
     trigger: CoreHeartbeatTrigger = "manual",
@@ -882,7 +882,7 @@ export class CoreRpcSession {
     return run;
   }
 
-  /** 主动关闭会话（幂等）。 */
+  /** Closes the session proactively (idempotent). */
   close(reason?: string): void {
     this.#terminate("stream", "closed", reason ?? "Core session closed by caller.");
   }
@@ -968,12 +968,12 @@ export class CoreRpcSession {
               continue;
             }
             if (this.#closingChannels.has(channel)) {
-              // 本端关掉的通道：core 收到 CLOSE 前已发出的帧照常到达，丢弃；等到回显 CLOSE 才作废通道号。
+              // Channel closed by this side: frames sent by core before receiving CLOSE still arrive normally and are discarded; retire the channel ID only when CLOSE is echoed.
               if (kind === FRAME_KIND.CLOSE) this.#closingChannels.delete(channel);
               continue;
             }
             if (kind === FRAME_KIND.CLOSE || kind === FRAME_KIND.CREDIT) {
-              // 主动退订发送 CLOSE 后收到的对端 CLOSE/CREDIT 回显：安全忽略，保持控制会话打开。
+              // Peer CLOSE/CREDIT echo received after actively unsubscribing with CLOSE: safely ignore and keep the control session open.
               continue;
             }
           }
@@ -1033,7 +1033,7 @@ export class CoreRpcSession {
 
     const entry = this.#pending.get(message.id);
     if (!entry) {
-      // 超时/取消后的迟到回复或未知 id：安全丢弃，不中断会话也不串扰其他请求。
+      // Late reply after timeout/cancellation or unknown id: discard safely without breaking the session or affecting other requests.
       return;
     }
     this.#pending.delete(message.id);
@@ -1091,7 +1091,7 @@ export class CoreRpcSession {
       this.#idleTimer = undefined;
       if (this.#state !== "open" || this.#paused) return;
       void this.probeNow("idle").catch(() => {
-        // 探测失败时 probeNow 已按对应阶段关闭会话并通知监听方，不产生未处理拒绝。
+        // On probe failure, probeNow already closed the session at the corresponding stage and notified listeners; avoid unhandled rejection.
       });
     }, this.#idleHeartbeatMs);
   }
@@ -1179,7 +1179,7 @@ export class CoreRpcSession {
   }
 }
 
-/** 独立主动探测：新开短连接仅做 `hello` 握手并核对身份，用于空闲心跳超时、单次 RPC 慢或唤醒后的存活确认。 */
+/** Independent active probe: opens a short-lived connection only for a `hello` handshake and identity check, used after idle heartbeat timeout, slow RPCs, or system wake. */
 export async function probeCoreAlive(
   path: string,
   options: {

@@ -2,8 +2,9 @@ import { describe, expect, test } from "vitest";
 
 import { grantsWorkbenchPermission } from "../src/workbench-permissions.ts";
 
-// 工作台会话的权限（SIGO-187）：只放行终端渲染器读本机字体（`local-fonts`，queryLocalFonts），且只对工作台自己的
-// 页面；其余权限一律拒绝，与之前「全部拒绝」一致。
+// Workbench session permissions (SIGO-187): allow only the terminal renderer to read local fonts
+// (`local-fonts`, queryLocalFonts) on the workbench's own pages; deny all other permissions,
+// matching the previous deny-all behavior.
 const isWorkbench = (url: string) => url.startsWith("sigo-workbench://app/");
 
 describe("grantsWorkbenchPermission", () => {

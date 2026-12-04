@@ -1,5 +1,5 @@
-// 屏底操作栏：hairline 顶边 + home indicator 安全区 + 子项排布。
-// 屏上自己让 home indicator；原生 sheet 内安全区归原生，只留呼吸位。
+// Screen bottom action bar: hairline top border + home indicator safe area + child layout.
+// Adds home indicator inset on screens; inside a native sheet, safe area is managed natively so only breathing room is added.
 import { Children, isValidElement, type ReactNode } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

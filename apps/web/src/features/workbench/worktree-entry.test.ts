@@ -9,7 +9,7 @@ import {
   type WorktreeChoice,
 } from "./worktree-entry.ts";
 
-// 工作树入口（SIGO-199）：按仓库投影列出检出，并认出落在某个检出上的 Space。
+// Worktree entry (SIGO-199): list checkouts from repository projection and recognize the Space on a checkout.
 
 const repository = {
   commonDir: "/r/sigo/.git",
@@ -65,7 +65,7 @@ describe("spaceAtCheckout", () => {
       "sp-pending",
     );
     expect(spaceAtCheckout([pending], "core-a", "/r/sigo")).toBeUndefined();
-    // 路径段比较：前缀相同的另一个目录不算这个检出。
+    // Segment comparison: another directory sharing a string prefix does not match this checkout.
     expect(spaceAtCheckout([pending], "core-a", "/r/sigo.worktrees/sigo-30")).toBeUndefined();
   });
 });
@@ -134,7 +134,7 @@ describe("gestureCreation", () => {
     expect(moved.id).not.toBe(first.id);
     const renamed = gestureCreation(first, { ...worktree, name: "other" }, newId);
     expect(renamed.id).not.toBe(first.id);
-    // 同名工作树的同一次请求仍复用。
+    // The same request for a same-named Worktree is still reused.
     expect(gestureCreation(first, worktree, newId)).not.toBe(first);
   });
 });

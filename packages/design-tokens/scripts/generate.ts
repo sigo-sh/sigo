@@ -40,7 +40,7 @@ const targets = [
   { path: "docs/design-system/tokens.dtcg.json", content: renderDtcgJson() },
 ];
 
-/** 按 git pathspec 读取工作区：包含未忽略的新文件，跳过尚未暂存删除的文件。 */
+/** Read workspace files by git pathspec: includes unignored new files and skips unstaged deleted files. */
 function trackedFiles(pathspecs: readonly string[]): SourceFile[] {
   return execFileSync(
     "git",
@@ -53,16 +53,16 @@ function trackedFiles(pathspecs: readonly string[]): SourceFile[] {
     .map((path) => ({ path, content: readFileSync(join(repo, path), "utf8") }));
 }
 
-/** 生成物、测试、组件 Gallery 不算引用：它们按构造引用全部 token 或全部组件。 */
+/** Generated artifacts, tests, and component Gallery are excluded from references: by construction they reference all tokens or components. */
 const GENERATED_OR_TEST =
   /\.generated\.|\.test\.|^packages\/design-tokens\/|\/sigo-(?:desk|ios)\.css$|^apps\/web\/src\/gallery\/|^apps\/mobile\/src\/dev\//;
 
-/** 画板本地重定义 token 的存量基线（SIGO-129 review）：只许变少，`pnpm tokens:baseline` 收紧。 */
+/** Legacy baseline for local token redefinitions in design boards (SIGO-129 review): must only shrink, tightened via `pnpm tokens:baseline`. */
 const REDEFINITION_BASELINE_PATH = "docs/design/token-redefinitions.baseline.json";
 const REDEFINITION_BASELINE_COMMENT =
   "画板不许在本地重新定义 token 同名变量（会盖掉 sigo-desk.css / sigo-ios.css / sigo-android.css 的值）。这里记的是存量，只许变少：清掉后运行 pnpm tokens:baseline 收紧，不要手加条目。";
 
-/** web 壳引用 Web 已废弃 token 的存量基线（SIGO-157）：只许变少，`pnpm tokens:baseline` 收紧。 */
+/** Legacy baseline for deprecated Web token references in web shells (SIGO-157): must only shrink, tightened via `pnpm tokens:baseline`. */
 const DEPRECATED_BASELINE_PATH = "docs/design/deprecated-token-references.baseline.json";
 const DEPRECATED_BASELINE_COMMENT =
   "web / desktop 壳里引用 Web 已废弃 token（packages/design-tokens/src/catalog.ts 的 DEPRECATED_WEB_TOKENS）的存量处数，只许变少：改用替代 token 后运行 pnpm tokens:baseline 收紧，不要手加条目。";
@@ -72,7 +72,7 @@ function readCountBaseline(path: string, key: string): RedefinitionBaseline {
   try {
     text = readFileSync(join(repo, path), "utf8");
   } catch {
-    // 没有基线文件等于没有存量。
+    // Missing baseline file means zero legacy count.
     return {};
   }
   let raw: unknown;
@@ -89,7 +89,7 @@ function readCountBaseline(path: string, key: string): RedefinitionBaseline {
 const readRedefinitionBaseline = () => readCountBaseline(REDEFINITION_BASELINE_PATH, "boards");
 const readDeprecatedBaseline = () => readCountBaseline(DEPRECATED_BASELINE_PATH, "files");
 
-/** web / desktop 壳源码（含 Gallery），除生成物和测试。 */
+/** Web / desktop shell sources (including Gallery), excluding generated files and tests. */
 const webShellFiles = () =>
   trackedFiles(["apps/web/src", "apps/web/index.html", "apps/desktop/src"]).filter(
     (file) => !/\.generated\.|\.test\./.test(file.path),
@@ -108,7 +108,7 @@ function runChecks(): TokenIssue[] {
     "apps/mobile/tailwind.config.js",
     "docs/design/*.dc.html",
   ]).filter((file) => !GENERATED_OR_TEST.test(file.path));
-  // 壳引用检查连 Gallery 一起扫：Gallery 的类名同样会被 Tailwind 静默丢弃。
+  // Shell reference check scans Gallery too: Tailwind silently drops unknown class names in Gallery as well.
   const webShell = webShellFiles();
   const local = new Set(
     boards.flatMap((board) => classifyBoardReferences(board, entries, boardShapeNames()).local),
@@ -160,7 +160,7 @@ if (process.argv.includes("--baseline")) {
     try {
       actual = readFileSync(join(repo, target.path), "utf8");
     } catch {
-      // 文件缺失按不同步处理。
+      // Treat missing file as out of sync.
     }
     if (actual !== target.content) stale.push(target.path);
   }

@@ -65,7 +65,7 @@ fn ligature_sequences_shape_to_different_glyphs_but_stay_on_their_cells() {
         plain,
         "-> 应替换成连字字形"
     );
-    // 不构成连字的字符保持原字形。
+    // Non-ligature characters keep their original glyphs.
     let word = stack.shape(face, &cells("ab")).to_vec();
     assert_eq!(word[0].glyph, stack.glyph_id(face, 'a'));
     assert_eq!(word[1].glyph, stack.glyph_id(face, 'b'));
@@ -96,7 +96,7 @@ fn rasterizes_grayscale_coverage_sized_by_the_pixel_font_size() {
         small.data.len(),
         usize::from(small.width) * usize::from(small.height)
     );
-    // JetBrains Mono 的大写字高 730/1000 em：16px 约 11.7px、32px 约 23.4px（位图含抗锯齿边，各多一点）。
+    // JetBrains Mono cap height is 730/1000 em: ~11.7px at 16px, ~23.4px at 32px (slightly taller in the bitmap due to anti-aliased edges).
     assert!(
         (11..=13).contains(&small.top),
         "16px 的 H 顶到基线上 {}px",
@@ -107,7 +107,7 @@ fn rasterizes_grayscale_coverage_sized_by_the_pixel_font_size() {
         "32px 的 H 顶到基线上 {}px",
         large.top
     );
-    // 灰阶抗锯齿：有中间值，不是二值。
+    // Grayscale anti-aliasing: contains intermediate alpha values, not binary.
     assert!(large.data.iter().any(|alpha| (32..224).contains(alpha)));
 }
 
@@ -123,7 +123,7 @@ fn space_rasterizes_to_nothing() {
 fn local_font_becomes_primary_when_it_leads_the_family_list() {
     let mut stack = FontStack::new();
     stack.set_families("\"Test Mono\", \"JetBrains Mono\", monospace");
-    // 还没读到字节：交给平台画，保持用户选的字体。
+    // Bytes not yet loaded: delegate to the platform to preserve the user-selected font.
     assert_eq!(stack.resolve("a", 0), Resolved::Platform);
     assert_eq!(stack.resolve("─", 0), Resolved::Sprite('─'));
     let id = stack
@@ -133,7 +133,7 @@ fn local_font_becomes_primary_when_it_leads_the_family_list() {
         stack.resolve("a", 0),
         Resolved::Face(id, Synthesis::default())
     );
-    // 这一族只有常规体：粗体由它合成，不换回内置字体。
+    // This family only has a regular face: synthesize bold from it instead of falling back to the built-in font.
     assert_eq!(
         stack.resolve("a", Style::BOLD),
         Resolved::Face(
@@ -153,7 +153,7 @@ fn local_fallback_family_fills_glyphs_the_primary_lacks() {
     let mut stack = FontStack::new();
     stack.set_families("\"JetBrains Mono\", monospace");
     let id = stack.add_face(BUILTIN_BOLD.to_vec(), "Symbols", 0).unwrap();
-    // 内置字体有 a：主字体优先。
+    // Built-in font has 'a': primary font takes precedence.
     let (face, _) = face_of(&mut stack, "a", 0);
     assert_ne!(face, id);
 }
@@ -192,7 +192,7 @@ fn digits_fast_path_matches_full_shaping_without_polluting_cache() {
         stack.shaped.is_empty(),
         "数字快路径不应把高频变化行号塞进整形缓存"
     );
-    // 空括号 `[]` 仍走完整整形以保留编程字体连字。
+    // Empty brackets `[]` still go through full shaping to preserve programming font ligatures.
     let mut brackets = Vec::new();
     stack.shape_into(face, &[('[', 0), (']', 1)], &mut brackets);
     assert!(!stack.shaped.is_empty());

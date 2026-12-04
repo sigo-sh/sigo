@@ -3,9 +3,9 @@ import { useId } from "react";
 import { Button, Input, Label } from "../../ui/index.ts";
 import type { TerminalTarget, WorktreeDraft } from "./new-terminal.ts";
 
-// 新建终端弹窗「在哪里」下面的「或 新建 worktree，给这个任务单独一个分支」（DeskNewTerminal 画板，ADR-0008）。
-// 点开后填名字和分支（分支留空时用名字），分支从所选工作树的 HEAD 创建；目录由环境决定，这里只做说明。
-// 所选落点没有仓库（主目录）时不出现链接。
+// "or New worktree, giving this task its own branch" under "Where" in the New terminal dialog (DeskNewTerminal board, ADR-0008).
+// Expanding shows name and branch fields (branch defaults to name when blank), branching from the selected worktree's HEAD;
+// directory layout is decided by the Environment and only described here. Hidden when the selected target has no repository (home directory).
 
 export function NewWorktreeFields({
   target,
@@ -13,7 +13,7 @@ export function NewWorktreeFields({
   onDraft,
 }: {
   target: TerminalTarget | undefined;
-  /** undefined 表示没在新建，只显示链接。 */
+  /** undefined when not creating a worktree (shows the toggle link only). */
   draft: WorktreeDraft | undefined;
   onDraft: (draft: WorktreeDraft | undefined) => void;
 }) {

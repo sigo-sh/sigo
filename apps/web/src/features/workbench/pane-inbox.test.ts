@@ -4,7 +4,8 @@ import { expect, test, vi } from "vitest";
 
 import { PaneInbox } from "./pane-inbox.ts";
 
-// 窗格只订阅自己终端的 Inbox 条目（SIGO-298 偏差 3）：别的终端的条目变化时，这个窗格读到的还是同一个对象。
+// Panes subscribe only to their own terminal's Inbox entry (SIGO-298 deviation 3): when another
+// terminal's entry changes, this pane still receives the identical object reference.
 
 const STATE = { attention: "blocked", active: "working", done: "done", idle: "idle" } as const;
 
@@ -42,12 +43,12 @@ test("别的终端的条目变化时，窗格读到同一个对象；自己的�
   const listener = vi.fn();
   inbox.subscribe(listener);
 
-  // 只有 b 变了（结构共享下 a 还是同一个对象）。
+  // Only b changed (under structural sharing, a remains the same object).
   inbox.set([a, entry("b", "done")]);
   expect(listener).toHaveBeenCalledTimes(1);
   expect(inbox.read(at("a"))).toBe(first);
 
-  // a 自己进了等你处理：换成新对象，带等你回复条。
+  // a entered Needs you: replaced with a new object including the attention bar.
   const blocked = entry("a", "attention");
   inbox.set([blocked, entry("b", "done")]);
   const next = inbox.read(at("a"));

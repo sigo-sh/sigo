@@ -54,7 +54,7 @@ export function locateTerminal(
   return spaceMatch ?? firstMatch;
 }
 
-/** 还没有快照时，请求与推送谁先给出布局就用谁；此意图取消不影响其他布局订阅。 */
+/** When no snapshot exists yet, use whichever layout arrives first from fetch or push; cancelling this intent does not affect other layout subscriptions. */
 function firstLayout(
   cache: QueryClient,
   query: ReturnType<typeof layoutQuery>,
@@ -84,7 +84,7 @@ function firstLayout(
   });
 }
 
-/** 普通点击由窗口交接到目标场景；修饰键继续使用终端的独立链接。 */
+/** Plain click hands off to the target scene in-window; modified clicks still follow the standalone terminal link. */
 export function useInboxNavigation(destination: "layout" | "terminal" = "layout") {
   const open = useTerminalNavigation(destination);
   return (event: MouseEvent, reference: TerminalReference, onOpen?: () => void) => {
@@ -95,8 +95,8 @@ export function useInboxNavigation(destination: "layout" | "terminal" = "layout"
 }
 
 /**
- * 打开一个终端：布局里有它时切到它所在的 Space / 标签 / 窗格（本机常挂时就地呈现），没有时进单终端页。
- * Inbox 行与命令面板共用（SIGO-298）。
+ * Opens a terminal: switches to its Space / Tab / Pane if present in layout (presenting in place when locally
+ * mounted), or opens the standalone terminal page otherwise. Shared by Inbox rows and the command palette (SIGO-298).
  */
 export function useTerminalNavigation(destination: "layout" | "terminal" = "layout") {
   const navigate = useSceneNavigation();
@@ -115,7 +115,7 @@ export function useTerminalNavigation(destination: "layout" | "terminal" = "layo
     function latestTarget(): WindowSceneTarget {
       const snapshot = cache.getQueryData(query.queryKey);
       if (!snapshot) throw new Error("Could not read the Space for this terminal.");
-      // 投影未变时复用上次定位，准备期间不在每一帧遍历所有 Space。
+      // Reuse the previous target while the projection is unchanged to avoid scanning all Spaces every frame during preparation.
       if (previous?.document === snapshot.value) return previous.target;
       const pane = locateTerminal(snapshot.value, address, current);
       const target: WindowSceneTarget = pane

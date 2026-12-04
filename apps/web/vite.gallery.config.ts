@@ -2,16 +2,18 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// 组件 Gallery（SIGO-136）：开发专用的独立入口，输出到 node_modules 缓存目录，不进生产 dist。
-// 生产构建（vite.config.ts）由 TanStack Start 预渲染 SPA 壳，不引用 gallery.html，Gallery 与 fixture
-// 不会被打进去；tooling/tests/web-bundle.test.mjs 核对这一点。Gallery 只渲染组件库，不需要路由与 Start 插件，
-// 所以这里不继承生产配置，只复用同一套 Tailwind 与 React Compiler。Playwright 用本配置 build + preview 起静态站。
+// Component Gallery (SIGO-136): standalone dev-only entry, written to node_modules cache and
+// excluded from production dist. Production build (vite.config.ts) prerenders the SPA shell via
+// TanStack Start without referencing gallery.html, so Gallery and fixtures are not bundled;
+// tooling/tests/web-bundle.test.mjs verifies this. Gallery only renders the component library and
+// needs no router or Start plugins, so it does not inherit production config and only shares
+// Tailwind and React Compiler. Playwright runs build + preview with this config to serve the static site.
 export default defineConfig({
   plugins: [tailwindcss(), react({ compiler: true })],
   build: {
     outDir: "node_modules/.cache/sigo-gallery",
     emptyOutDir: true,
-    // Gallery 把整个组件库打进一个入口，体积告警对开发站没有意义。
+    // Gallery bundles the entire component library into one entry; bundle size warnings are irrelevant for the dev site.
     chunkSizeWarningLimit: 8192,
     rolldownOptions: { input: "gallery.html" },
   },

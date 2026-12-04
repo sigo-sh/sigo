@@ -31,20 +31,22 @@ export {
   type WaitingApproval,
 } from "./client/join.ts";
 
-// 扫码设备一侧的「添加设备」流程（React-free，手机与 Seam 2 测试共用）：
-// 一次性登录交接换账号会话 → 读账号服务给的环境公钥并与二维码里的指纹核对 → 只有一致才用这把公钥
-// 开端到端加密隧道，出示 AddDeviceTicket 与持钥证明。二维码是在电脑前直接拿到的，服务换掉公钥做中间人时这里拒绝。
+// Device-side "Add device" flow (React-free, shared by mobile and Seam 2 tests):
+// Redeem one-time login handoff for an Account session -> read the Environment public key from the
+// Account Service and verify it against the QR code fingerprint -> only if they match, open the E2EE
+// tunnel using that key and present the AddDeviceTicket with a proof-of-possession. Because the QR
+// code was obtained directly in front of the Computer, this rejects if the Service swaps keys as a MITM.
 
 export type AddDeviceRefusal =
-  /** 一次性登录交接凭据无效、已用过或已过期。 */
+  /** One-time login handoff credential is invalid, already used, or expired. */
   | "login_rejected"
-  /** 登录后的账号里没有二维码上的这台电脑。 */
+  /** Signed-in Account does not contain the Computer from the QR code. */
   | "not_in_account"
-  /** 账号服务给的环境公钥与二维码里的指纹不一致：不连接。 */
+  /** Environment public key returned by the Account Service does not match the QR code fingerprint: refuse to connect. */
   | "key_mismatch"
-  /** 环境拒绝了 ticket（已用过、已过期或被作废）。 */
+  /** Environment rejected the ticket (already used, expired, or cancelled). */
   | "invalid_ticket"
-  /** 这台设备在电脑上被撤销过。 */
+  /** This device was previously revoked on the Computer. */
   | "device_revoked";
 
 export class AddDeviceRefused extends Error {
@@ -61,17 +63,17 @@ export interface AddDeviceReply {
   body: unknown;
 }
 
-/** 平台相关的能力：账号服务、哈希、经中继的环境请求和本设备的签名钥。 */
+/** Platform capabilities: Account Service, hashing, relayed Environment requests, and this device's signing key. */
 export interface AddDevicePort {
-  /** 用一次性登录交接凭据登录账号；凭据被拒时返回 false。 */
+  /** Sign into the Account with a one-time login handoff credential; returns false if rejected. */
   signIn(login: string, signal: AbortSignal): Promise<boolean>;
-  /** 账号服务列出的这台电脑的环境公钥（pin）；账号里没有它时返回 undefined。 */
+  /** Environment public key (pin) listed by the Account Service for this Computer; returns undefined if absent from the Account. */
   environmentKey(signal: AbortSignal): Promise<string | undefined>;
   sha256(bytes: Uint8Array): Uint8Array | Promise<Uint8Array>;
-  /** 用（已核对的）pin 经中继发一个环境 `/api/*` 请求，读完 JSON 响应。 */
+  /** Send one Environment `/api/*` request over the Relay using the verified pin and read the JSON response. */
   post(pin: string, path: string, body: object, signal: AbortSignal): Promise<AddDeviceReply>;
   device: { key: DeviceProof["key"]; sign(message: Uint8Array): Promise<Uint8Array> };
-  /** 兑换时自报的名称与类型，电脑上的设备列表和「已连接」据此显示。 */
+  /** Self-reported name and kind presented during redemption, shown in the Computer's device list and "Connected". */
   label?: DeviceLabel;
 }
 
@@ -86,8 +88,9 @@ function errorCode(body: unknown) {
 }
 
 /**
- * 按二维码登录并让本设备成为这台电脑的受信设备。成功后返回核对过的环境公钥；
- * 被拒时抛 AddDeviceRefused，网络或协议错误照常抛出。
+ * Sign in via QR code and register this device as a TrustedDevice on the Computer. Returns the
+ * verified Environment public key on success; throws AddDeviceRefused on refusal, and propagates
+ * network or protocol errors as usual.
  */
 export async function addDeviceWithCode(
   code: AddDeviceCode,

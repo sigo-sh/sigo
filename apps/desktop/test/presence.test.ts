@@ -3,8 +3,9 @@ import { expect, test } from "vitest";
 
 import { trackPresence, type IdleState } from "../src/presence.ts";
 
-// 接力用的「已离开」判定：锁屏 / 睡眠 / 空闲算离开，解锁 / 唤醒后活动 / 恢复活动算回来。
-// 起步时按当时的空闲状态先报一次（下面以 active 起步的用例里，第一项 false 就是这次）。
+// "Away" detection for handoff: lock-screen, suspend, and idle mark away; unlock, activity after wake,
+// and returning active mark back. Reports once at startup using the current idle state (hence the first
+// `false` in tests starting from active).
 
 function start(initial: IdleState = "active") {
   let state = initial;
@@ -26,7 +27,7 @@ test("没设锁屏的睡眠：唤醒时系统已活动就算回来", () => {
   const { presence, changes } = start();
   presence.suspend();
   expect(changes).toEqual([false, true]);
-  // 唤醒：没有解锁事件，空闲状态一直是 active。
+  // Resume: no unlock event, idle state stays active.
   presence.resume();
   expect(changes).toEqual([false, true, false]);
   presence.poll();
@@ -86,7 +87,7 @@ test("系统睡眠与唤醒事件无论是否锁屏都会通知电源回调", ()
     (event) => powerEvents.push(event),
   );
   presence.suspend();
-  // 唤醒时即使仍处于锁屏，也必须通知 Companion 复核本机 core 会话。
+  // Even if still locked on wake, must notify Companion to re-verify the local core session.
   presence.resume();
   state = "active";
   presence.unlockScreen();

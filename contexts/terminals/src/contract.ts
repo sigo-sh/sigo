@@ -45,24 +45,24 @@ export const terminalSchema: z.ZodObject<{
   name: z.string().nullable().default(null),
   title: z.string().default(""),
   state: z.enum(["live", "finished"]),
-  /** 前台进程当前目录；窗格副标题据此找到 worktree。旧版 core 不带时为 undefined。 */
+  /** Current working directory of the foreground process; pane subtitles use this to locate the worktree. Undefined when omitted by older core versions. */
   cwd: z.string().max(4096).optional(),
   /**
-   * 已结束终端的退出码（core run 结束后保留）；被信号结束时为 null。运行中的终端和旧版环境不带。
-   * 窗格据此显示「进程已退出 · 代码 N」。
+   * Exit code of a finished terminal (preserved after `core run` ends); null when killed by a signal. Omitted for live terminals and older environments.
+   * Panes render this as "Process exited · code N".
    */
   exitCode: z.number().int().nullable().optional(),
-  /** 已结束终端的结束时间（毫秒时间戳）；不知道时不带。 */
+  /** Timestamp (ms) when the terminal finished; omitted if unknown. */
   finishedAt: z.number().int().nonnegative().nullable().optional(),
   /**
-   * 终端里跑的程序（Companion 按 herdr-app 的程序表认出）：标签没起名时据此显示。旧版 Companion 不带。
+   * Program running inside the terminal (identified by Companion from herdr-app's program table): used for display when the tab is unnamed. Omitted by older Companion versions.
    */
   program: terminalProgramSchema.optional(),
 });
 
 /**
- * 一个 `hc machine` 目标（SIGO-200）：远端 core 的永久身份、本机 core 对它的称呼和连接状态。
- * 本机 core 没有这一项。
+ * An `hc machine` target (SIGO-200): the remote core's permanent identity, the local core's alias for it, and connection state.
+ * Not present for the local core.
  */
 export const coreMachineSchema: z.ZodObject<{
   id: z.ZodString;
@@ -101,11 +101,11 @@ export const coreDirectorySchema: z.ZodObject<{
   terminals: z.ZodArray<typeof terminalSchema>;
 }> = z.object({
   coreId: referencePart,
-  /** core 的展示名（socket 文件名或机器名）；同一台电脑上出现同名 Space 时用它区分，界面不显示 coreId。 */
+  /** Display name for the core (socket filename or machine name); disambiguates Spaces with the same name on one computer; coreId is never shown in UI. */
   name: z.string().max(256).default(""),
-  /** 远端 `hc machine` 目标；本机 core 不带。 */
+  /** Remote `hc machine` target; omitted for the local core. */
   machine: coreMachineSchema.optional(),
-  /** 该目标目录的新鲜度；单次目录读取超时但 core 会话仍活时为 `stale`。 */
+  /** Freshness of this target's directory; `stale` when a single directory read times out while the core session remains alive. */
   freshness: directoryFreshnessSchema.optional(),
   terminals: z.array(terminalSchema),
 });
@@ -118,18 +118,18 @@ export const terminalDirectorySchema: z.ZodObject<{
   cores: z.ZodArray<typeof coreDirectorySchema>;
 }> = z.object({
   environmentId: referencePart,
-  /** 电脑名（环境的主机名，与挂账号时同一来源），侧栏 Spaces 分组头显示它。 */
+  /** Computer name (the environment's hostname, from the same source as account linking), shown in the sidebar Spaces section header. */
   name: z.string().max(64).default(""),
-  /** 本环境目录投影的整体新鲜度；任一本机 core 正在待同步时为 `stale` 或 `syncing`。 */
+  /** Overall freshness of this environment's directory projection; `stale` or `syncing` whenever any local core is pending sync. */
   freshness: directoryFreshnessSchema.optional(),
-  /** 本机 core 共享控制会话状态；供工作台区分目录待同步与 core 真失联。 */
+  /** Shared local core control session status; helps the workbench distinguish pending directory sync from a truly disconnected core. */
   coreStatus: localCoreStatusSchema.optional(),
   cores: z.array(coreDirectorySchema),
 });
 
 export type TerminalDirectory = z.infer<typeof terminalDirectorySchema>;
 
-/** `/api/terminal/rerun` 的回复：重新运行起的新终端地址（同一 core），布局里的窗格已改显示它。 */
+/** Response from `/api/terminal/rerun`: address of the newly started terminal (same core); the pane in the layout already points to it. */
 export const terminalRerunReceiptSchema: z.ZodObject<{ address: z.ZodString }> = z.object({
   address: referencePart,
 });
@@ -162,7 +162,7 @@ export const controlReceiptSchema: z.ZodObject<{
 });
 export type ControlReceipt = z.infer<typeof controlReceiptSchema>;
 
-/** 在场投影里一个终端最多列出的查看者。 */
+/** Maximum number of viewers listed per terminal in presence projections. */
 export const MAX_VIEWERS = 32;
 
 export const terminalControlEventSchema: z.ZodObject<{
@@ -181,11 +181,11 @@ export const terminalControlEventSchema: z.ZodObject<{
 }> = controlVersionSchema.extend({
   kind: z.literal("control"),
   owner: z.enum(["none", "self", "other"]),
-  /** owner 为 other 时带上接手的一方。 */
+  /** Present when owner is `other`, identifying the party holding control. */
   holder: controlHolderSchema.optional(),
   /**
-   * 在场投影：此刻还有谁开着这个终端的查看流（不含收到事件的这一方）。只经受信的查看流下发；
-   * 没有别人在看时省略。
+   * Presence projection: other viewers currently observing this terminal (excluding the recipient). Sent only over trusted observe streams;
+   * omitted when no one else is viewing.
    */
   viewers: z.array(controlHolderSchema).max(MAX_VIEWERS).optional(),
   visibilityRevision: z.int().positive().optional(),

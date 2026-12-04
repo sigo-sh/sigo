@@ -20,7 +20,7 @@ export function TerminalViewportScroll({ grid, onLayout, children }: TerminalVie
 
   const overflow = contentWidth - frame.width;
   const position = clampOffset(offset, overflow);
-  // 原生画布为物理像素取整预留半字符时，空白边缘不算列溢出。
+  // Blank margin reserved by the native canvas for physical-pixel rounding does not count as column overflow.
   const visible =
     grid &&
     Number.isFinite(position) &&
@@ -39,7 +39,7 @@ export function TerminalViewportScroll({ grid, onLayout, children }: TerminalVie
         nestedScrollEnabled
         onLayout={(event) => {
           const { width, height } = event.nativeEvent.layout;
-          // 布局变宽时原生偏移会被夹紧，某些布局更新不发 scroll 事件。
+          // Native offset gets clamped when the layout widens, and some layout updates do not emit a scroll event.
           if (contentWidth > 0) setOffset((current) => clampOffset(current, contentWidth - width));
           setFrame({ width, height });
           onLayout(event);

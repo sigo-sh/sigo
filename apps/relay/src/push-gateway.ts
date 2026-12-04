@@ -17,10 +17,11 @@ import { findEnvironmentLink, verifyEnvironmentRequest } from "@sigo/relay/serve
 
 import type { Database } from "./database.ts";
 
-// 推送网关入口：Companion 直接调用（不经中继、不开 CORS），用 EnvironmentLink 登记的环境公钥验签后
-// 交给 notifications 网关。环境没挂在账号上或签名不对一律 401，不区分原因。
+// Push gateway entrypoint: called directly by Companion (bypassing the Relay, no CORS), verifies signature using the Environment
+// public key registered in EnvironmentLink before delegating to the notifications gateway. Unlinked environments or invalid signatures
+// always receive 401 without revealing the reason.
 
-/** 每个出口 IP 每分钟的网关请求数；一台电脑的提醒远低于此。 */
+/** Gateway requests per egress IP per minute; a single computer's notifications are well below this limit. */
 const PUSH_RATE_LIMIT: RateLimitRule = { bucket: "push", max: 600, windowSeconds: 60 };
 
 function reject(error: "invalid_request" | "invalid_signature" | "rate_limited", status: number) {
@@ -60,7 +61,7 @@ export async function handlePushGatewayRequest(
   return handlePushGateway(request, route, body, { db, expoAccessToken });
 }
 
-/** 手机为推送凭据调用的路由每个 IP 每分钟的次数：开 App、登记电脑时才调用。 */
+/** Requests per IP per minute for mobile push-credential routes: called only on app launch or computer registration. */
 const PUSH_INSTALLATION_RATE_LIMIT: RateLimitRule = {
   bucket: "push-installation",
   max: 60,
@@ -74,8 +75,8 @@ async function readBody(request: Request): Promise<string | undefined> {
 }
 
 /**
- * 官方 App 用安装密钥管理推送安装：领推送凭据、登记实时活动 token、退出时删除（SIGO-83）。
- * 不要账号会话：登录自建服务的手机在官方服务上没有账号。
+ * Official app manages push installations with an installation key: fetches push credentials, registers Live Activity tokens, and deletes on sign-out (SIGO-83).
+ * Does not require an Account session: a phone signed into a self-hosted Service has no Account on the official Service.
  */
 export async function handlePushInstallationRequest(
   request: Request,
@@ -91,8 +92,8 @@ export async function handlePushInstallationRequest(
 }
 
 /**
- * 凭据路由每个 IP 每分钟的次数：在查凭据之前先挡住拿伪造凭据刷库的请求。一个出口后面可能有多台
- * 自建服务的电脑，取得比单份凭据的上限（每分钟 120 次）宽得多。
+ * Requests per IP per minute on the credential route: blocks credential-stuffing sweeps before looking up credentials.
+ * Multiple computers behind a self-hosted Service may share one egress IP, so this is much wider than the per-credential limit (120/min).
  */
 const PUSH_CREDENTIAL_IP_RATE_LIMIT: RateLimitRule = {
   bucket: "push-credential",
@@ -100,7 +101,7 @@ const PUSH_CREDENTIAL_IP_RATE_LIMIT: RateLimitRule = {
   windowSeconds: 60,
 };
 
-/** 自建服务的 Companion 拿推送凭据转发：网关只认凭据、按凭据限流，不看来源服务器（SIGO-83）。 */
+/** Self-hosted Companion forwards pushes with a push credential: gateway only validates and rate-limits by credential, regardless of origin server (SIGO-83). */
 export async function handlePushCredentialRequest(
   request: Request,
   action: PushCredentialAction,

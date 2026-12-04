@@ -1,5 +1,5 @@
-// 玻璃圆按钮（iOS 26+）：`@expo/ui` SwiftUI `Button` + SF Symbol + `glass` / `glassProminent`。
-// 字形、玻璃材质、按压态与无障碍回退全部归系统；Android 与旧 iOS 走 `GlassIconButton.tsx` 的实底圆。
+// Glass circle button (iOS 26+): `@expo/ui` SwiftUI `Button` + SF Symbol + `glass` / `glassProminent`.
+// Glyph, glass material, pressed state, and accessibility fallback are handled by the system; Android and older iOS use the solid circle in `GlassIconButton.tsx`.
 import { Image, Button as SwiftButton } from "@expo/ui/swift-ui";
 import {
   accessibilityIdentifier,
@@ -41,9 +41,9 @@ export function GlassIconButton({
   testID,
 }: GlassIconButtonProps) {
   const colors = useThemeColors();
-  // 置灰的 prominent 退回常规玻璃：系统把深填充整体调淡后字形近乎隐形。
+  // Disabled prominent falls back to regular glass; system dimming makes the glyph nearly invisible on a dark fill.
   const prominent = variant === "prominent" && !disabled;
-  // testID 只挂 SwiftUI Button；两处都挂会让 a11y 树同 id 出现两个可点节点。
+  // Attach testID only to the SwiftUI Button; attaching to both produces two clickable nodes with the same id in the a11y tree.
   return (
     <SwiftUIHost matchContents>
       <SwiftButton

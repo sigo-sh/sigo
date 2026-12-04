@@ -1,11 +1,11 @@
-// 吞吐基准采集端（macOS，SIGO-318）。由 throughput.ts 编译并调用。
+// Throughput benchmark capture helper (macOS, SIGO-318). Compiled and invoked by throughput.ts.
 //
-// 流程：
-// 1. 激活目标应用，按需移动并调整窗口尺寸到统一值（默认 1200×800 pt）；
-// 2. 用 ScreenCaptureKit 采集 ROI，每帧统计命中结束签名色（RGB 0,255,128）的像素数与相对前帧变化像素数；
-// 3. 每轮先清屏并等待结束色标归零且画面静止，输入预设 ASCII 命令串，记录注入 Return 的 mach 绝对时间，
-//    持续采集直到结束色标达到阈值并稳定，或超时；
-// 4. stdout 每行输出一个 JSON（env / run），原始帧序列全部落盘，供事后复核。
+// Workflow:
+// 1. Activate the target app, and move/resize its window to a uniform size as needed (default 1200x800 pt);
+// 2. Capture the ROI via ScreenCaptureKit, counting pixels matching the end marker color (RGB 0,255,128) and pixels changed from the previous frame;
+// 3. Before each run, clear the screen and wait until the end marker disappears and the screen is idle, type the preset ASCII command, record the mach absolute time when Return is injected,
+//    and continue capturing until the end marker reaches the threshold and stabilizes, or times out;
+// 4. Emit one JSON object per line on stdout (env / run), and write all raw frame sequences to disk for post-hoc verification.
 
 import AppKit
 import ApplicationServices
@@ -173,7 +173,7 @@ final class ThroughputSink: NSObject, SCStreamOutput, @unchecked Sendable {
     return n
   }
 
-  // 同时统计降采样 luma 与命中结束色标 (R=0,G=255,B=128) 的像素数（按 2x2 步进足够精确且极低开销）
+  // Simultaneously compute downsampled luma and count pixels matching the end marker color (R=0,G=255,B=128) (2x2 stride is accurate enough with minimal overhead)
   private static func analyze(_ buffer: CVPixelBuffer) -> ([UInt8], Int) {
     CVPixelBufferLockBaseAddress(buffer, .readOnly)
     defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
@@ -198,9 +198,9 @@ final class ThroughputSink: NSObject, SCStreamOutput, @unchecked Sendable {
         let g = Int(p[1])
         let r = Int(p[2])
         luma[oy * outW + ox] = UInt8((r * 77 + g * 150 + b * 29) >> 8)
-        // 同时兼容 sRGB (0,255,128) 与 macOS Display P3 转换后的实测值 (117,251,142)
+        // Compatible with both sRGB (0,255,128) and macOS Display P3 converted measured values (117,251,142)
         if g > 200 && (g - r) > 100 && (g - b) > 70 {
-          marker += 4  // 2x2 采样按原像素面积折算
+          marker += 4  // Scale 2x2 subsampling back to original pixel area
         }
         x += 2
         ox += 1
@@ -230,7 +230,7 @@ final class ThroughputSink: NSObject, SCStreamOutput, @unchecked Sendable {
   }
 }
 
-// ASCII → macOS US 键码映射，确保命令行输入不依赖输入法状态
+// ASCII -> macOS US keycode map to keep CLI input independent of input method state
 let asciiKeyMap: [Character: (CGKeyCode, Bool)] = [
   "a": (0, false), "b": (11, false), "c": (8, false), "d": (2, false), "e": (14, false),
   "f": (3, false), "g": (5, false), "h": (4, false), "i": (34, false), "j": (38, false),
@@ -254,7 +254,7 @@ func postKey(_ code: CGKeyCode, shift: Bool = false) {
   let source = CGEventSource(stateID: .hidSystemState)
   let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true)
   let up = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)
-  // 显式清空修饰键位，避免继承或残留 Shift/Cmd 状态导致后续按键变大写或触发组合键
+  // Explicitly clear modifier flags so residual Shift/Cmd state does not uppercase subsequent keys or trigger shortcuts
   let flags: CGEventFlags = shift ? .maskShift : []
   down?.flags = flags
   up?.flags = flags

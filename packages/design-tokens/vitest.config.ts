@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 
-// token 闸：生成物一致、对比度、语义槽完整，纯 node。
+// Token gate: output consistency, contrast, semantic slot completeness, pure Node.
 export default defineConfig({
   test: {
     name: "design-tokens",

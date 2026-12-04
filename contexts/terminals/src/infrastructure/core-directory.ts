@@ -18,7 +18,7 @@ import { loadProgramResolver } from "./program-table.ts";
 
 export class TerminalUnavailable extends Error {}
 
-/** 观察流断了但终端仍在运行（core 连接或单窗格流中断）：调用方按连接断开处理、可重连，不当作终端结束。 */
+/** Observation stream dropped while the terminal is still running (core connection or single-pane stream interrupted): callers treat this as a reconnectable disconnect rather than terminal termination. */
 export class TerminalStreamLost extends Error {
   constructor() {
     super("Terminal observation stream interrupted");
@@ -26,7 +26,7 @@ export class TerminalStreamLost extends Error {
   }
 }
 
-/** core `terminal.list` 的终端记录里本层用得上的字段；其余字段 coreDirectorySchema 会丢掉。 */
+/** Fields from core `terminal.list` records used by this layer; coreDirectorySchema drops all other fields. */
 const coreTerminalSchema = z.object({
   address: z.string(),
   name: z.string().nullable().optional(),
@@ -51,9 +51,9 @@ function projectCoreDirectory(
   programOf?: ProgramResolver,
 ) {
   const listed = coreTerminalListSchema.safeParse(directory);
-  // 前台进程的 cwd 比启动目录新；窗格副标题用它在仓库投影里找 worktree。
-  // 已结束的终端带上退出码和结束时间（窗格的「进程已退出 · 代码 N」）；运行中的不带。
-  // 程序按 herdr-app 的规则认：agent 上报的 app 优先，再看前台进程的 argv，最后是启动命令。
+  // Foreground process cwd is fresher than the launch directory; pane subtitles use it to find worktrees in repository projection.
+  // Finished terminals include exit code and finish timestamp (for "Process exited · Code N" in panes); live terminals omit them.
+  // Program resolution matches herdr-app: agent-reported app wins, then foreground process argv, then launch command.
   const terminals = listed.success
     ? listed.data.terminals?.map(
         ({ foreground, argv, status, exit_code, finished_ms, ...terminal }) => {
@@ -152,7 +152,7 @@ export async function findLiveTerminal(
   if (reference.environmentId !== environmentId) throw new TerminalUnavailable();
   const core = await coreSessions.find(reference.coreId, signal);
   if (!core) throw new TerminalUnavailable();
-  // 机器目标离线或永久身份失配时直接拒绝附着，绝不向同址新 core 发起连接。
+  // Refuse attachment immediately when a machine target is offline or permanently identity-mismatched; never connect to a replacement core at the same address.
   if (
     core.machine &&
     (core.machine.state !== "connected" || core.machine.targetStatus?.state === "identity_mismatch")
@@ -162,7 +162,7 @@ export async function findLiveTerminal(
   const { terminals } = projectCoreDirectory(core);
   const candidate = terminals.find(({ address }) => address === reference.address);
   if (candidate?.state === "live") {
-    // 共享投影处于待同步时，先向 core 核验目标仍为 live，避免过期投影放行已结束/已删除的终端。
+    // While the shared projection is still syncing, verify with core that the target is still live so a stale projection cannot admit ended or deleted terminals.
     if (core.status && core.status.freshness !== "fresh") {
       const facts = liveTerminalStateSchema.safeParse(
         await core.terminal(reference.address, signal),
@@ -173,14 +173,14 @@ export async function findLiveTerminal(
     return core;
   }
   if (core.status) {
-    // 共享投影可能尚未收到刚创建终端的事件；单终端 terminal.get 直接由 core 核验身份与最新状态，不触发全量 terminal.list。
+    // Shared projection may not yet have received events for a newly created terminal; single-terminal terminal.get verifies identity and latest state directly with core without triggering a full terminal.list.
     const facts = liveTerminalStateSchema.safeParse(await core.terminal(reference.address, signal));
     if (facts.success && facts.data.state === "live") return core;
   }
   throw new TerminalUnavailable();
 }
 
-/** `terminal.get` 里重新运行要沿用的字段。 */
+/** Fields from `terminal.get` carried over when rerunning. */
 const finishedTerminalSchema = z.object({
   state: z.enum(["live", "finished"]),
   argv: z.array(z.string()).min(1),
@@ -191,8 +191,8 @@ const finishedTerminalSchema = z.object({
 });
 
 /**
- * 按已结束终端的原命令、目录、名字和标签在同一 core 上再起一个，返回新终端的地址和所在 core。
- * 终端不存在、还在运行、没有可沿用的命令，或 `admit` 在起新终端前否决时抛 `TerminalUnavailable`。
+ * Rerun a finished terminal on the same core with its original command, directory, name, and labels, returning the new terminal's address and core.
+ * Throws `TerminalUnavailable` if the terminal is missing, still live, has no reusable command, or if `admit` rejects launching the new terminal.
  */
 export async function rerunTerminal(
   coreSessions: CoreSessions,
@@ -237,8 +237,8 @@ export async function* observeTerminal(
   }
   if (!attached) throw new TerminalUnavailable();
   if (signal.aborted) return;
-  // 流在没有终端结束的情况下断了（core 那头的观察通道被切断，SIGO-262）：终端还活着就报流中断，
-  // 让窗格显示断流并可重连，而不是「终端链接已失效」。
+  // Stream ended without the terminal finishing (observation channel closed on the core side, SIGO-262): if still live, report stream loss
+  // so the pane shows disconnect/reconnect rather than "terminal link invalid".
   const facts = liveTerminalStateSchema.safeParse(
     await core.terminal(reference.address, signal).catch(() => undefined),
   );
@@ -246,7 +246,7 @@ export async function* observeTerminal(
 }
 
 /**
- * 终端屏幕末尾的若干非空行（去掉行尾空白），用于提醒里的上下文；终端已不在时返回空数组。
+ * Last few non-empty lines of the terminal screen (with trailing whitespace trimmed) for notification context; returns an empty array if the terminal is gone.
  */
 export async function readTerminalTail(
   coreSessions: CoreSessions,

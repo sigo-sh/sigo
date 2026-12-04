@@ -3,21 +3,21 @@ import type * as React from "react";
 import { cn } from "../lib/utils.ts";
 
 interface PageHeaderProps extends Omit<React.ComponentProps<"header">, "title"> {
-  /** 页面标题：渲染为页面唯一的 h1（`title-lg` 600） */
+  /** Page title: rendered as the page's sole h1 (`title-lg` 600) */
   title: React.ReactNode;
-  /** 标题左侧的头像 / 图标 */
+  /** Leading avatar / icon to the left of the title */
   leading?: React.ReactNode;
-  /** 标题下一行小字（`label` 次要色） */
+  /** Small secondary line beneath the title (`label` muted color) */
   subtitle?: React.ReactNode;
-  /** 标题行右侧动作（Button / 图标钮） */
+  /** Actions on the right side of the title row (Button / icon button) */
   actions?: React.ReactNode;
-  /** 副行：tab / FilterBar / 搜索，位于标题行下方 */
+  /** Secondary row below the title row: tabs / FilterBar / search */
   toolbar?: React.ReactNode;
 }
 
 /**
- * 页头：标题行高 `--page-header-h`、左边距 `--page-x`，下发 border；
- * 可选副行放 tab / FilterBar。
+ * Page header: title row height `--page-header-h`, left inset `--page-x`, bottom border;
+ * optional secondary row for tabs / FilterBar.
  */
 function PageHeader({
   title,

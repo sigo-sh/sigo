@@ -8,13 +8,14 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 
 import { startCompanion, type Companion } from "../src/daemon.ts";
 
-// 本机工作台页面「挂到账号」（SIGO-163）：本机主人经 `/api/account/link` 让 Companion 走 `sigo login` 同一套
-// 设备码流程，挂好后 SPA 壳带上账号所在的服务。账号服务用本机 HTTP 替身，只经本机监听观察。
+// Local workbench "link to Account" flow (SIGO-163): the Local owner invokes `/api/account/link` so Companion
+// runs the same device-code flow as `sigo login`, and once linked the SPA shell embeds the Account's Service.
+// The Account Service uses a local HTTP stub, observed solely via the local listener.
 
 let root: string;
 let assets: string;
 let service: Server | undefined;
-/** 账号服务替身收到的请求：路径与 Bearer。 */
+/** Requests received by the Account Service stub: path and Bearer header. */
 let calls: { path: string | undefined; bearer: string | undefined }[] = [];
 const running: Companion[] = [];
 
@@ -45,7 +46,7 @@ async function drain(request: IncomingMessage) {
   for await (const chunk of request) void chunk;
 }
 
-/** 账号服务替身：第一次轮询 pending，第二次给出会话；登记 EnvironmentLink 成功。 */
+/** Account Service stub: returns pending on the first poll, issues a session on the second, and succeeds on EnvironmentLink registration. */
 async function startFakeService() {
   let polls = 0;
   service = createServer((request, response) => {

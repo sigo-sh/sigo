@@ -1,15 +1,15 @@
 import { z } from "zod";
 
-// 渲染宿主 ↔ 渲染模块的消息（两头都按外部输入校验）。React-free、DOM 类型只在运行时判断。
-// 渲染模块是页面里的单例（主线程提交，ADR-0028），各渲染宿主共用；一个页面一个 WebGPU 设备；主区全部窗格画在一块
-// 单画布上（SIGO-286），窗格号、画面号全页唯一，窗格消息都带窗格号 `pane`。
-// 宿主：init 为这个宿主选后端（带宿主号，第一条）；surface（带宿主选定的后端）/ surfaceCanvas / surfaceResize / layout / surfaceClose 管单画布；
-// openOnSurface 在画布上开窗格，look 推外观，screen 挂上解析 worker 的屏幕 SAB（ADR-0028），overlay 推交互图层
-// （SIGO-185），close 关窗格；localFonts（模块级）交来经 queryLocalFonts 读出的某个字体族的本机字体文件
-// （SIGO-184），同族窗格共用；read 读窗格画上的屏幕文字。
-// 渲染模块：backend（给某个宿主选定的后端）/ ready / unavailable（没有 WebGPU 也没有 WebGL2，或 wasm 未构建，调用方
-// 终端视图报「渲染器不可用」；不带 pane 时归该宿主或全部窗格）/ error（坏行、设备错误等终态错误；不带 pane 时归全部窗格）
-// / presented（单画布画完一帧）/ rendered（开了 report 时每画一帧报一次耗时，性能门禁用）/ text（read 的回复）。
+// Messages between renderer host <-> renderer module (validated as external input on both sides). React-free; DOM types are checked only at runtime.
+// The renderer module is a page singleton (main-thread submission, ADR-0028) shared across hosts; one WebGPU device per page; all main-area panes draw onto a single
+// canvas (SIGO-286), with page-unique pane and surface IDs, and every pane message carries `pane`.
+// Host: init selects the backend for this host (carries host ID, sent first); surface (with the host's chosen backend) / surfaceCanvas / surfaceResize / layout / surfaceClose manage the single canvas;
+// openOnSurface opens a pane on the surface, look pushes appearance, screen attaches the parser worker's screen SAB (ADR-0028), overlay pushes the interaction overlay
+// (SIGO-185), close closes a pane; localFonts (module-level) supplies local font files for a font family read via queryLocalFonts
+// (SIGO-184) and shared across panes of that family; read reads screen text drawn on a pane.
+// Renderer module: backend (chosen backend for a host) / ready / unavailable (neither WebGPU nor WebGL2 available, or wasm not built; the caller's
+// terminal view reports renderer unavailable; without pane, applies to that host or all panes) / error (terminal error such as invalid row or device loss; without pane, applies to all panes)
+// / presented (single canvas finished drawing a frame) / rendered (timing report per drawn frame when report is enabled, for performance gates) / text (reply to read).
 
 const rgb: z.ZodNumber = z.number().int().min(0).max(0xffffff);
 
@@ -35,29 +35,29 @@ const lookSchema: z.ZodObject<
   },
   z.core.$strict
 > = z.strictObject({
-  /** 格子度量（CSS 像素，终端视图量的，与视图 cellSize 同源）。 */
+  /** Cell metrics (CSS pixels, measured by the terminal view from the same source as cellSize). */
   cellWidth: z.number().positive().max(512),
   cellHeight: z.number().positive().max(512),
   baseline: z.number().min(0).max(512),
   dpr: z.number().positive().max(8),
   fontFamily: z.string().min(1),
   fontSize: z.number().positive().max(256),
-  /** 0xRRGGBB：默认前景、窗格底色、光标色、16 色调色板。 */
+  /** 0xRRGGBB: default foreground, pane background, cursor color, and 16-color palette. */
   foreground: rgb,
   background: rgb,
   cursor: rgb,
   palette: z.array(rgb).length(16),
   cursorStyle: z.enum(RENDERER_CURSOR_STYLES),
   focused: z.boolean(),
-  /** 光标闪烁：渲染模块自己按 530ms 切亮暗，只重画光标（SIGO-185）。 */
+  /** Cursor blink: the renderer module toggles visibility every 530ms and redraws only the cursor (SIGO-185). */
   cursorBlink: z.boolean(),
   selectionBackground: rgb,
   selectionForeground: rgb,
 });
-/** 渲染模块画一个窗格要的外观。 */
+/** Appearance required by the renderer module to draw a pane. */
 export type RendererLook = z.infer<typeof lookSchema>;
 
-/** 本机字体文件的上限（单个）：再大的（整套 CJK 字体集合）不进 Rust 字体栈，交给浏览器字体栈画。 */
+/** Per-file size cap for local font files: larger collections (such as full CJK font suites) stay out of the Rust font stack and fall back to browser font rendering. */
 export const LOCAL_FONT_MAX_BYTES: number = 32 * 1024 * 1024;
 
 const arrayBuffer = z.custom<ArrayBuffer>(
@@ -65,7 +65,7 @@ const arrayBuffer = z.custom<ArrayBuffer>(
   "须为 ArrayBuffer",
 );
 
-/** 一个本机字体文件：族名、样式（1 粗体、2 斜体）与字节。 */
+/** One local font file: family name, style (1 bold, 2 italic), and raw bytes. */
 const localFontSchema: z.ZodObject<
   { family: z.ZodString; style: z.ZodNumber; data: z.ZodCustom<ArrayBuffer> },
   z.core.$strict
@@ -86,18 +86,18 @@ const uint32Array = z.custom<Uint32Array>(
   (value) => value instanceof Uint32Array,
   "须为 Uint32Array",
 );
-/** 视口内的格坐标。 */
+/** Cell coordinate within the viewport. */
 const cellIndex: z.ZodNumber = z.number().int().min(0).max(0xffff);
-/** 视口内的 CSS 像素。 */
+/** CSS pixels within the viewport. */
 const cssPixel: z.ZodNumber = z.number().min(-0x10000).max(0x10000);
 
-/** 字素编码的格子：每格 3 个字，文字按码点拼在 text 里（格式见 @sigo/terminal-view 的 ExternalRendererOverlay）。 */
+/** Grapheme-encoded cells: 3 words per cell, with code points concatenated in text (format defined by ExternalRendererOverlay in @sigo/terminal-view). */
 const packedCells: z.ZodObject<
   { cells: z.ZodCustom<Uint32Array>; text: z.ZodString },
   z.core.$strict
 > = z.strictObject({ cells: uint32Array, text: z.string() });
 
-/** 预测回显（SIGO-191）：预测字按格编码（同 packedCells）与预测光标。 */
+/** Predictive echo (SIGO-191): predicted cells (same encoding as packedCells) and predicted cursor. */
 const predictionSchema: z.ZodObject<
   {
     cells: z.ZodCustom<Uint32Array>;
@@ -111,7 +111,7 @@ const predictionSchema: z.ZodObject<
   cursor: z.strictObject({ col: cellIndex, row: cellIndex }).nullable(),
 });
 
-/** 搜索匹配（SIGO-192）：每个 4 个字 `[起行, 起列, 止行, 止列]`（视口坐标），`active` 是当前项下标（-1 = 没有）。 */
+/** Search matches (SIGO-192): 4 words each `[startRow, startCol, endRow, endCol]` (viewport coordinates); `active` is the active match index (-1 = none). */
 const matchesSchema: z.ZodObject<
   { spans: z.ZodCustom<Uint32Array>; active: z.ZodNumber },
   z.core.$strict
@@ -185,18 +185,18 @@ const overlaySchema: z.ZodObject<
     .nullable(),
   preedit: packedCells.nullable(),
   prediction: predictionSchema.nullable().optional(),
-  // SIGO-192：亚行滚动（CSS 像素，不足一行）与搜索匹配。
+  // SIGO-192: sub-row scroll offset (CSS pixels, less than one row) and search matches.
   scroll: z.number().min(0).max(0x10000).optional(),
   matches: matchesSchema.nullable().optional(),
 });
-/** 交互图层（SIGO-185）：选区、悬停链接、滚动条、预编辑与回看历史，主线程终端视图整份推来。 */
+/** Interaction overlay (SIGO-185): selection, hovered link, scrollbar, preedit, and scrollback history pushed as a whole from the main-thread terminal view. */
 export type RendererOverlay = z.infer<typeof overlaySchema>;
 
-/** 渲染后端：WebGPU（一个设备画全部窗格），或没有 WebGPU 时回退的 WebGL2（一块单画布一个 GL 上下文）。 */
+/** Rendering backend: WebGPU (one device draws all panes), or WebGL2 fallback when WebGPU is unavailable (one GL context per single canvas). */
 export const RENDERER_BACKENDS: readonly ["webgpu", "webgl2"] = ["webgpu", "webgl2"] as const;
 export type RendererBackend = (typeof RENDERER_BACKENDS)[number];
 
-/** 选后端：auto 先试 WebGPU、拿不到适配器回退 WebGL2；webgl2 强制回退（测试与排障）。 */
+/** Backend preference: auto tries WebGPU first and falls back to WebGL2 if no adapter is available; webgl2 forces fallback (for tests and troubleshooting). */
 export const RENDERER_BACKEND_PREFERENCES: readonly ["auto", "webgl2"] = [
   "auto",
   "webgl2",
@@ -204,21 +204,21 @@ export const RENDERER_BACKEND_PREFERENCES: readonly ["auto", "webgl2"] = [
 export type RendererBackendPreference = (typeof RENDERER_BACKEND_PREFERENCES)[number];
 
 const paneId: z.ZodNumber = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
-/** 渲染宿主号：渲染模块是页面里的单例，各宿主各自选后端（init / backend 带它）。 */
+/** Renderer host ID: the renderer module is a page singleton while each host selects its own backend (carried on init / backend). */
 const hostId: z.ZodNumber = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
 const canvasPixels: z.ZodNumber = z.number().int().min(1).max(16_384);
 
-/** 单画布的画布（SIGO-286）：页面里的 `<canvas>`，渲染模块在主线程提交（与 DOM 同一帧上屏，ADR-0028）。 */
+/** Backing `<canvas>` for the single canvas (SIGO-286): a page `<canvas>` submitted by the renderer module on the main thread (presents in the same frame as DOM, ADR-0028). */
 const surfaceCanvas = z.custom<HTMLCanvasElement>(
   (value) => typeof HTMLCanvasElement !== "undefined" && value instanceof HTMLCanvasElement,
   "须为 <canvas>",
 );
 const surfaceId: z.ZodNumber = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
-/** 画面内的设备像素坐标与尺寸。 */
+/** Device-pixel coordinates and dimensions within a surface. */
 const devicePixel: z.ZodNumber = z.number().int().min(-0x10000).max(0x10000);
 const deviceOffset: z.ZodNumber = z.number().min(-0x10000).max(0x10000);
 
-/** 单画布上一个窗格这一帧画在哪：裁剪区（设备像素）与格子原点在裁剪区里的位置。 */
+/** Where a pane is drawn on the single canvas for this frame: clip rect (device pixels) and grid origin within the clip rect. */
 const surfacePlacement: z.ZodObject<
   {
     pane: z.ZodNumber;
@@ -303,14 +303,14 @@ export const rendererRequestSchema: z.ZodDiscriminatedUnion<
     backend: z.enum(RENDERER_BACKEND_PREFERENCES),
   }),
   z.strictObject({ kind: z.literal("look"), pane: paneId, look: lookSchema }),
-  // 交互图层（SIGO-185）：在下一次绘制前应用，按发送顺序。
+  // Interaction overlay (SIGO-185): applied before the next draw, in send order.
   z.strictObject({ kind: z.literal("overlay"), pane: paneId, overlay: overlaySchema }),
-  // 屏幕 SAB 输入（SIGO-285，ADR-0028）：窗格改为直接读解析 worker 的共享屏幕；null 卸下。
+  // Screen SAB input (SIGO-285, ADR-0028): the pane switches to reading the parser worker's shared screen directly; null detaches.
   z.strictObject({ kind: z.literal("screen"), pane: paneId, buffer: sharedBuffer.nullable() }),
   z.strictObject({ kind: z.literal("close"), pane: paneId }),
-  // 单画布（SIGO-286）：surface 建画面并交出画布；surfaceCanvas 换画布（WebGPU，像素尺寸变了）；surfaceResize 改画布
-  // 像素尺寸（WebGL2）；layout 一次给出这一帧全部要画的窗格与位置（不在其中的窗格照常收内容、不画），收到即画；
-  // surfaceClose 关画面；openOnSurface 在画面上开窗格（不带自己的画布）。
+  // Single canvas (SIGO-286): surface creates a surface and hands over its canvas; surfaceCanvas replaces the canvas (WebGPU, after pixel size changes); surfaceResize updates canvas
+  // pixel dimensions (WebGL2); layout specifies all panes and positions to draw this frame (omitted panes still receive updates without drawing) and draws on receipt;
+  // surfaceClose closes the surface; openOnSurface opens a pane on the surface (without its own canvas).
   z.strictObject({
     kind: z.literal("surface"),
     surface: surfaceId,
@@ -337,9 +337,9 @@ export const rendererRequestSchema: z.ZodDiscriminatedUnion<
     surface: surfaceId,
     report: z.boolean(),
   }),
-  // 读这个窗格画上的屏幕文字（验收与开发埋点）：有待画的内容时等这一帧画完再回。
+  // Read screen text drawn on this pane (acceptance tests and dev instrumentation): waits for the current frame if a draw is pending.
   z.strictObject({ kind: z.literal("read"), pane: paneId, id: z.number().int().min(0) }),
-  // 一个字体族的本机字体整组替换：字体设置（look.fontFamily）与之相同的窗格先清掉之前登记的本机字体再逐个登记。
+  // Replace all local fonts for a font family at once: panes whose look.fontFamily matches clear previously registered local fonts before registering the new ones.
   z.strictObject({
     kind: z.literal("localFonts"),
     family: z.string().min(1),
@@ -386,14 +386,14 @@ export const rendererEventSchema: z.ZodDiscriminatedUnion<
 > = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("backend"), host: hostId, backend: z.enum(RENDERER_BACKENDS) }),
   z.strictObject({ kind: z.literal("ready"), pane: paneId }),
-  // 单画布画完一帧（SIGO-286）：seq 是这一帧用上的最新 layout；drawMs 是建场景、编码、提交的耗时。
+  // Single canvas finished presenting a frame (SIGO-286): seq is the latest layout applied in this frame; drawMs is time spent building the scene, encoding, and submitting.
   z.strictObject({
     kind: z.literal("presented"),
     surface: surfaceId,
     seq: z.number().int().min(0),
     drawMs: duration,
   }),
-  // 不带 pane：带 host 时归这个宿主的全部窗格（它选不出后端），都不带时归全部窗格。
+  // Without pane: if host is set, applies to all panes of that host (backend selection failed); otherwise applies to all panes.
   z.strictObject({
     kind: z.literal("unavailable"),
     pane: paneId.optional(),
@@ -410,17 +410,17 @@ export const rendererEventSchema: z.ZodDiscriminatedUnion<
   z.strictObject({
     kind: z.literal("rendered"),
     pane: paneId,
-    /** 绘制这帧时渲染模块已收到的窗格更新数，含 openOnSurface，跳过文字回读。主线程用它确认外观已画上。 */
+    /** Count of pane updates received by the renderer module when drawing this frame, including openOnSurface, skipping text readbacks. Used on the main thread to confirm appearance is drawn. */
     seq: z.number().int().min(0),
-    /** 这一帧画上的屏幕 SAB 帧号（-1 = 还没挂屏幕或没读到）。主线程用它确认 SAB 里的内容已画上。 */
+    /** Screen SAB sequence number drawn in this frame (-1 = no screen attached or nothing read yet). Used on the main thread to confirm SAB contents are drawn. */
     screen: z.number().int().min(-1),
-    /** 这一帧从屏幕 SAB 拉了几次（帧号变了才拉）。 */
+    /** Number of pulls from the screen SAB during this frame (pulled only when the sequence number changed). */
     frames: z.number().int().min(0),
-    /** 拉这些 SAB 行交给 wasm 的耗时（毫秒，渲染模块内）。 */
+    /** Time spent pulling those SAB rows and passing them to wasm (ms, inside the renderer module). */
     applyMs: duration,
-    /** 建场景、上传、编码并提交的耗时。 */
+    /** Time spent building the scene, uploading, encoding, and submitting. */
     renderMs: duration,
-    /** 从绘制批次开始到 GPU 做完这一帧的总耗时（同一绘制批次的窗格共用同一次 GPU 完成）。 */
+    /** Total time from the start of the draw batch until the GPU completes this frame (panes in the same batch share one GPU completion). */
     gpuMs: duration,
   }),
 ]);

@@ -41,7 +41,7 @@ async function startFramedEventCore(socketPath: string) {
   let useNullChannel = false;
   let eventBeforeCloseEcho = false;
 
-  // 与真实 hc 一致：控制通道（0）一帧一条 JSON；事件通道是按行的 JSON 字节流，每条以换行结尾。
+  // Matches real hc: control channel (0) carries one JSON object per frame; event channel is a line-delimited JSON byte stream ending each item with a newline.
   const sendFramed = (socket: Socket, framed: boolean, channel: number, payload: object) => {
     const json = Buffer.from(JSON.stringify(payload));
     const line = Buffer.concat([json, Buffer.from("\n")]);
@@ -71,7 +71,7 @@ async function startFramedEventCore(socketPath: string) {
           buf = buf.subarray(9 + length);
           if (kind === FRAME_KIND.CLOSE) {
             closedByClient.push(channel);
-            // 真实 hc 收到 CLOSE 前已排进发送队列的事件照发，随后才回显 CLOSE。
+            // Real hc flushes events already queued before receiving CLOSE, then echoes CLOSE.
             if (eventBeforeCloseEcho)
               socket.write(
                 encodeFrame(
@@ -196,7 +196,7 @@ async function startFramedEventCore(socketPath: string) {
       if (!activeSocket) throw new Error("No active socket");
       activeSocket.write(encodeFrame(channel, FRAME_KIND.CREDIT, Buffer.from([1, 2])));
     },
-    /** 事件通道上直接写一帧原始字节（真实 hc 突发时一帧里攒多条，按信用切帧时一条也可能跨帧）。 */
+    /** Write a raw frame on the event channel (real hc coalesces multiple items per frame during bursts, or splits one item across frames on credit boundaries). */
     sendRawOnChannel(channel: number, bytes: Buffer) {
       if (!activeSocket) throw new Error("No active socket");
       activeSocket.write(encodeFrame(channel, FRAME_KIND.DATA, bytes));
@@ -267,7 +267,7 @@ describe("CoreRpcSession framed events.subscribe", () => {
       sub.close();
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(core.stats().closedByClient).toEqual([1]);
-      // 收到服务端 CLOSE 回显后控制会话仍保持打开。
+      // Control session stays open after receiving server CLOSE echo.
       expect(session.state).toBe("open");
     } finally {
       session.close();
@@ -287,9 +287,9 @@ describe("CoreRpcSession framed events.subscribe", () => {
           method: "event",
           params: { seq, type: "size", terminal: "t1", data: { cols: 80, rows: seq } },
         })}\n`;
-      // 突发时 hc 把多条事件攒进一帧（实测 resize 风暴一帧多达 33 条）。
+      // During bursts hc batches multiple events into one frame (observed up to 33 events/frame during resize storms).
       core.sendRawOnChannel(1, Buffer.from(line(11) + line(12)));
-      // 按字节信用切帧时，一条事件可能跨两帧。
+      // When splitting frames by byte credit, a single event may span two frames.
       const split = line(13) + line(14);
       core.sendRawOnChannel(1, Buffer.from(split.slice(0, 30)));
       core.sendRawOnChannel(1, Buffer.from(split.slice(30)));
@@ -316,7 +316,7 @@ describe("CoreRpcSession framed events.subscribe", () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(core.stats().closedByClient).toEqual([1]);
       expect(session.state).toBe("open");
-      // 回显之后通道号作废：再来的数据帧仍按协议错误处理。
+      // Channel ID is invalidated after the echo: subsequent data frames are still treated as protocol errors.
       core.sendOnChannel(1, { jsonrpc: "2.0", method: "heartbeat", params: {} });
       const closed = await session.closed;
       expect(closed.code).toBe("protocol_error");
@@ -345,12 +345,12 @@ describe("CoreRpcSession framed events.subscribe", () => {
       expect(err.code).toBe("closed");
       expect(closedError).toBe(err);
 
-      // 控制连接依然存活且能正常执行 RPC。
+      // Control connection remains alive and can execute RPCs normally.
       expect(session.state).toBe("open");
       const doc = await session.call("doc.get", { name: "herdr-app" });
       expect(doc).toEqual({ version: 3, value: { spaces: [] } });
 
-      // 在同一条 CoreRpcSession 上重新建立逻辑事件订阅，分配到新通道 2。
+      // Re-establish a logical event subscription on the same CoreRpcSession, assigned new channel 2.
       const received2: CoreEventNotification[] = [];
       const sub2 = await session.subscribeEvents({
         onEvent: (event) => received2.push(event),
@@ -464,7 +464,7 @@ describe("CoreRpcSession framed events.subscribe", () => {
       const sub = await session.subscribeEvents({ maxBufferedEvents: 2 });
       expect(sub.channel).toBe(1);
 
-      // 不注册 onEvent，让缓冲超过上限 2（第 3 条触发背压保护）
+      // Omit onEvent so buffered events exceed limit 2 (the 3rd event triggers backpressure protection).
       for (const seq of [11, 12, 13]) {
         core.sendOnChannel(1, {
           jsonrpc: "2.0",
@@ -506,7 +506,7 @@ describe("CoreRpcSession framed events.subscribe", () => {
       expect(session.state).toBe("open");
       expect(sub.state).toBe("open");
 
-      // 事件通道收到非法 CREDIT 长度时仅关闭该事件通道，不影响控制会话。
+      // Invalid CREDIT length on the event channel closes only that event channel without affecting the control session.
       core.sendInvalidCredit(1);
       const err = await sub.closed;
       expect(err.stage).toBe("stream");

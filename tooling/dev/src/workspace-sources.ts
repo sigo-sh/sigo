@@ -1,22 +1,22 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-// 开发入口直接跑工作区源码：`@sigo/<包>/<入口>` 的 exports 指向 `./dist/<x>.js`，
-// 各包的 tsdown 都按 `src/<x>.ts` 逐文件输出到 `dist/<x>.js`，这里反过来映射回源码。
-// 这样改 contexts / packages 不用先 build：Companion 重启即用新代码，Vite 热更新也跟得上。
+// Dev entrypoint runs workspace sources directly: `@sigo/<pkg>/<entry>` exports point to `./dist/<x>.js`,
+// and each package's tsdown outputs `src/<x>.ts` 1-to-1 to `dist/<x>.js`, so this maps back to source.
+// Editing contexts / packages needs no build step: Companion uses new code on restart and Vite HMR picks it up.
 
 const TIERS = ["apps", "contexts", "packages"] as const;
 
-/** 仓库根：本文件在 `tooling/dev/src/` 下。 */
+/** Repository root: this file lives under `tooling/dev/src/`. */
 export const repositoryRoot: string = resolve(import.meta.dirname, "../../..");
 
-/** 包名 → 包目录与 exports（只收字符串形式的入口）。 */
+/** Package name -> package directory and exports (string entries only). */
 export type WorkspacePackages = ReadonlyMap<
   string,
   { directory: string; exports: Readonly<Record<string, string>> }
 >;
 
-/** 读工作区里 `apps/*`、`contexts/*`、`packages/*` 的 package.json。 */
+/** Read package.json files across `apps/*`, `contexts/*`, and `packages/*` in the workspace. */
 export function readWorkspacePackages(root: string = repositoryRoot): WorkspacePackages {
   const packages = new Map<string, { directory: string; exports: Record<string, string> }>();
   for (const tier of TIERS) {
@@ -24,7 +24,7 @@ export function readWorkspacePackages(root: string = repositoryRoot): WorkspaceP
     try {
       names = readdirSync(join(root, tier));
     } catch {
-      // 目录不存在：这一层没有包。
+      // Directory missing: no packages in this tier.
       continue;
     }
     for (const name of names) {
@@ -49,8 +49,8 @@ const specifierPattern = /^(@sigo\/[^/]+)(\/.+)?$/;
 const distEntry = /^\.\/dist\/(.+)\.js$/;
 
 /**
- * `@sigo/<包>[/<入口>]` 对应的源码文件绝对路径；入口不是 `./dist/*.js`（如 `@sigo/web/assets`、
- * css）或源码文件不存在时返回 undefined，调用方按常规解析。
+ * Absolute source file path for `@sigo/<pkg>[/<entry>]`; returns undefined when the entry is not `./dist/*.js`
+ * (e.g. `@sigo/web/assets`, css) or the source file does not exist, falling back to normal resolution.
  */
 export function workspaceSource(
   packages: WorkspacePackages,

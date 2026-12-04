@@ -12,9 +12,9 @@ import {
   type SQLiteTimestampBuilderInitial,
 } from "drizzle-orm/sqlite-core";
 
-// accounts context 在共享 D1 库里的表。better-auth 经 drizzleAdapter 读写，模型名到表的映射见 auth.ts。
-// 表名按领域语言：better-auth 的 user 是 Account，session 是 AccountSession，account 是第三方登录身份。
-// 列名显式写 snake_case；isolatedDeclarations 要求导出带显式类型，下面的别名只为缩短这些注解。
+// Tables owned by the accounts context in the shared D1 database. Accessed by better-auth via drizzleAdapter; see auth.ts for model-to-table mapping.
+// Table names follow domain terminology: better-auth's user is Account, session is AccountSession, and account is a third-party sign-in identity.
+// Column names are explicitly snake_case; isolatedDeclarations requires explicit type annotations on exports, so these aliases keep them concise.
 
 type Text<N extends string> = SQLiteTextBuilderInitial<
   N,
@@ -83,7 +83,7 @@ export const accountSessions: Table<
   (table) => [index("account_sessions_account_id_idx").on(table.accountId)],
 );
 
-/** 账号绑定的第三方登录身份（GitHub、Google、Apple）。better-auth 称为 account。 */
+/** Third-party sign-in identity linked to an account (GitHub, Google, Apple). Called `account` by better-auth. */
 export const accountIdentities: Table<
   "account_identities",
   {
@@ -105,7 +105,7 @@ export const accountIdentities: Table<
   "account_identities",
   {
     id: text("id").primaryKey(),
-    // JS 键不能叫 accountId：better-auth 的身份模型自带同名字段（第三方 id），映射会串。
+    // JS property cannot be named accountId: better-auth's identity model has its own field with that name (third-party id), which would collide in mapping.
     ownerAccountId: text("account_id")
       .notNull()
       .references(() => accounts.id, { onDelete: "cascade" }),
@@ -117,19 +117,19 @@ export const accountIdentities: Table<
     accessTokenExpiresAt: timestamp("access_token_expires_at"),
     refreshTokenExpiresAt: timestamp("refresh_token_expires_at"),
     scope: text("scope"),
-    // better-auth 的必备列；Sigo 不做密码登录，始终为空。
+    // Required column for better-auth; Sigo does not support password sign-in, so this is always null.
     password: text("password"),
     createdAt: timestamp("created_at").notNull(),
     updatedAt: timestamp("updated_at").notNull(),
   },
   (table) => [
     index("account_identities_account_id_idx").on(table.ownerAccountId),
-    // 同一个第三方身份只能挂在一个账号上。
+    // Each third-party identity can only be linked to a single account.
     uniqueIndex("account_identities_provider_idx").on(table.providerId, table.providerAccountId),
   ],
 );
 
-/** OAuth state、一次性交接 token 等短期凭据。 */
+/** Short-lived credentials such as OAuth state and one-time handoff tokens. */
 export const authVerifications: Table<
   "auth_verifications",
   {
@@ -153,7 +153,7 @@ export const authVerifications: Table<
   (table) => [index("auth_verifications_identifier_idx").on(table.identifier)],
 );
 
-/** 账号 JWT 的签名钥（JWKS）。私钥由 better-auth 用服务密钥加密后存放。 */
+/** Signing keys (JWKS) for account JWTs. Private keys are encrypted by better-auth using the service secret. */
 export const signingKeys: Table<
   "signing_keys",
   {
@@ -175,7 +175,7 @@ export const signingKeys: Table<
   expiresAt: timestamp("expires_at"),
 });
 
-/** 限流计数；key 含 cf-connecting-ip 与路径。 */
+/** Rate-limit counters; keys include cf-connecting-ip and path. */
 export const rateLimits: Table<
   "rate_limits",
   {
@@ -191,7 +191,7 @@ export const rateLimits: Table<
   lastRequest: integer("last_request").notNull(),
 });
 
-/** `sigo login` 的设备码（RFC 8628，DeviceAuthorization）。better-auth 称为 deviceCode。 */
+/** Device codes for `sigo login` (RFC 8628, DeviceAuthorization). Called `deviceCode` by better-auth. */
 export const deviceAuthorizations: Table<
   "device_authorizations",
   {
@@ -210,7 +210,7 @@ export const deviceAuthorizations: Table<
   id: text("id").primaryKey(),
   deviceCode: text("device_code").notNull().unique(),
   userCode: text("user_code").notNull().unique(),
-  // Web 确认页认领短码的账号；确认前为空。
+  // Account that claimed the short code on the Web confirmation page; null before confirmation.
   accountId: text("account_id").references(() => accounts.id, { onDelete: "cascade" }),
   expiresAt: timestamp("expires_at").notNull(),
   status: text("status").notNull(),

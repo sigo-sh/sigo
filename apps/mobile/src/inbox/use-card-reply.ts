@@ -6,20 +6,20 @@ import type { EnvironmentConnection } from "../environment/connection.ts";
 import { relayConnectionFor } from "../environment/relay.ts";
 import { sendCardReply, type CardReplyOutcome } from "./card-reply.ts";
 
-/** 回复经中继要核对、发送两次往返；文本粘贴后 core 还要等约 5 秒判断这一轮是否开始。 */
+/** Replying via Relay takes two round trips (verify and send); after pasting text, core waits ~5s to detect turn start. */
 const REPLY_TIMEOUT_MS = 25_000;
 
 export type CardReplyState = CardReplyOutcome | { kind: "idle" } | { kind: "checking" };
 
 export interface CardReply {
   state: CardReplyState;
-  /** 正在发送或刚发送成功的键；有值时所有回复键都按不动。 */
+  /** Key currently sending or just sent; disables all reply keys while set. */
   sending: QuickReplyKey | undefined;
-  /** 按一个回复键：先向电脑核对请求仍有效，再发送；过期、核对失败都不发送。 */
+  /** Press a reply key: verify with the computer that the request is still active before sending; skips send if stale or verification fails. */
   reply: (key: QuickReplyKey) => void;
 }
 
-/** 卡内回复可以在环境断开时拦下未发出的按键；其他参数用来注入测试替身。 */
+/** Inline card reply can block unsent keypresses when the environment disconnects; other fields inject test stubs. */
 export interface CardReplyOptions {
   preview?: typeof previewInboxRequest;
   send?: typeof replyInboxRequest;
@@ -29,8 +29,8 @@ export interface CardReplyOptions {
 }
 
 /**
- * Inbox 摘要卡的卡内回复：按键直接发，不先弹快速回复页；发送即由这台设备隐式接管（ADR-0016）。
- * 发送成功（sent）后保持禁用，直到换 turn / 换问题重挂卡片；结果未知时不自动重发，交用户核对。
+ * Inline reply on Inbox summary cards: sends keys directly without opening Quick reply first, triggering implicit Take control from this device (ADR-0016).
+ * Keeps keys disabled after `sent` until the card remounts on turn/question change; on unconfirmed delivery, does not auto-resend and leaves checking to the user.
  */
 export function useCardReply(
   service: URL,
@@ -92,7 +92,7 @@ export function useCardReply(
       }
       setState(outcome);
       if (outcome.kind === "sent") {
-        // 已送出：保留键的禁用与「已发送」提示，等 entryKey 变化重挂再开放。
+        // Sent: keep keys disabled and show the "Sent" notice until entryKey changes and remounts.
         inFlight.current = true;
       } else {
         inFlight.current = false;

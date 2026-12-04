@@ -19,14 +19,14 @@ const SIDEBAR_WIDTH_MOBILE = "18rem";
 const SIDEBAR_WIDTH_ICON = "3rem";
 const SIDEBAR_MENU_SKELETON_WIDTH = "70%";
 
-// floating：浮在窗口内的半透明圆角面板（决策 0055）。不支持 backdrop-filter 时退回 surface-sidebar 不透明底；
-// macOS 桌面由原生 vibrancy 透出系统材质，不走这里的 CSS 模糊。
+// floating: translucent curved-corner panel floating inside the window (decision 0055). Falls back to opaque surface-sidebar when backdrop-filter is unsupported;
+// macOS desktop exposes native vibrancy for system material instead of CSS blur here.
 const FLOATING_PANEL =
   "rounded-panel shadow-sidebar supports-backdrop-filter:bg-surface-vibrancy supports-backdrop-filter:backdrop-blur-2xl supports-backdrop-filter:backdrop-saturate-180";
 const FLOATING_PANEL_IN_GROUP =
   "group-data-[variant=floating]:rounded-panel group-data-[variant=floating]:shadow-sidebar group-data-[variant=floating]:supports-backdrop-filter:bg-surface-vibrancy group-data-[variant=floating]:supports-backdrop-filter:backdrop-blur-2xl group-data-[variant=floating]:supports-backdrop-filter:backdrop-saturate-180";
 
-// 侧栏私有视口判断；不导出，避免与后续通用 use-mobile 重复。
+// Private sidebar viewport query; kept unexported to avoid duplicating the shared use-mobile hook.
 const MOBILE_QUERY = "(max-width: 767px)";
 
 function subscribeMobileViewport(onChange: () => void) {
@@ -89,7 +89,7 @@ function SidebarProvider({
   const isMobile = useIsMobileViewport();
   const [openMobile, setOpenMobile] = React.useState(false);
 
-  // 侧栏开合的内部状态；受控时以 openProp 为准。
+  // Internal open/collapsed state; controlled openProp takes precedence when provided.
   const [_open, _setOpen] = React.useState(defaultOpen);
   const open = openProp ?? _open;
   function setOpen(value: boolean) {
@@ -99,7 +99,7 @@ function SidebarProvider({
       _setOpen(value);
     }
 
-    // 把选择写进 cookie，刷新后保持。
+    // Persist choice in a cookie across reloads.
     document.cookie = `${SIDEBAR_COOKIE_NAME}=${value}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`;
   }
 
@@ -107,7 +107,7 @@ function SidebarProvider({
     return isMobile ? setOpenMobile((value) => !value) : setOpen(!open);
   }
 
-  // 快捷键只在 @sigo/keymap 登记（统一键位层），组件库不自带全局按键监听。
+  // Shortcuts are registered only in @sigo/keymap (unified keymap layer); UI components do not attach global key listeners.
 
   const state: SidebarContextProps["state"] = open ? "expanded" : "collapsed";
 
@@ -211,7 +211,7 @@ function Sidebar({
       data-side={side}
       data-slot="sidebar"
     >
-      {/* 桌面端占位，负责侧栏收起时的宽度过渡 */}
+      {/* Desktop spacer that animates width when the sidebar collapses */}
       <div
         data-slot="sidebar-gap"
         className={cn(
@@ -469,7 +469,7 @@ const sidebarMenuButtonVariants = cva(
         default: "h-8 text-body",
         sm: "h-7 text-label",
         lg: "h-12 text-body group-data-[collapsible=icon]:p-0!",
-        // 两行行（决策 0055）：头像 32 + 名字 / 最后一句话，行高 50，配 SidebarMenuLines。
+        // Two-line row (decision 0055): 32px avatar + name / last message, height 50, paired with SidebarMenuLines.
         "two-line": "h-12.5 gap-2.5 px-2 py-2 group-data-[collapsible=icon]:p-0!",
       },
     },
@@ -532,8 +532,8 @@ function SidebarMenuButton({
 }
 
 /**
- * 两行行的文字块：第一行名字 + 右侧时间，第二行最后一句话 + 右侧徽标（如等你处理计数）。
- * 放在 `SidebarMenuButton size="two-line"` 的最后，前面是 32 的头像。
+ * Text block for a two-line row: first line has name + trailing timestamp; second line has last message + trailing badge (e.g. Needs you count).
+ * Placed last inside `SidebarMenuButton size="two-line"`, preceded by a 32px avatar.
  */
 function SidebarMenuLines({
   title,
@@ -630,7 +630,7 @@ function SidebarMenuSkeleton({
 }: React.ComponentProps<"div"> & {
   showIcon?: boolean;
 }) {
-  // 本票不引入通用 Skeleton（SIGO-18），这里只用 token 内联占位。
+  // This ticket does not introduce a shared Skeleton (SIGO-18); inline placeholder tokens are used here.
   return (
     <div
       data-slot="sidebar-menu-skeleton"

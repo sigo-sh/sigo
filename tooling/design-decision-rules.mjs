@@ -1,12 +1,12 @@
-// 可机检的设计决策（SIGO-147），单测在 tooling/tests/design-decision-rules.test.mjs：
-// - blue-in-progress-only（决策 0008）：蓝色只表示「进行中」。`status-active*` 只在状态映射表里出现，
-//   渲染层不写 Tailwind 蓝系调色板类（blue / sky / cyan）。靛蓝品牌色（0017）不是蓝色状态，不拦。
-// - no-unread-dot（决策 0009）：未读只用标题加粗，不由未读条件渲染彩色小圆点或 Dot / Badge 件。
-// - no-dim-unfocused-pane（决策 0023）：不按焦点 / 非焦点条件降不透明度。`disabled:`、hover、
-//   `focus-visible:` 这类交互态不在范围内。
-// - no-emoji-icon（决策 0019）：渲染层字符串不写 emoji 或 ✓✕✔✖ 这类当图标用的符号字形；
-//   注释不查，键帽字形（⏎ ⌘ ⇧ ⌄）不算图标，`emoji` / `reaction` 命名下的用户内容数据豁免。
-// 范围：web / mobile / desktop 渲染层 ts/tsx（含组件库 ui/），除测试、测试替身和生成产物。
+// Machine-checkable design decisions (SIGO-147), unit-tested in tooling/tests/design-decision-rules.test.mjs:
+// - blue-in-progress-only (Decision 0008): blue only indicates "In progress". `status-active*` appears only in the status mapping table,
+//   and the rendering layer must not use Tailwind blue palette classes (blue / sky / cyan). Indigo brand color (0017) is not a status blue and is allowed.
+// - no-unread-dot (Decision 0009): unread is indicated only by bold titles, not by conditionally rendering colored dots or Dot / Badge components.
+// - no-dim-unfocused-pane (Decision 0023): do not reduce opacity conditionally based on focus/unfocused state. Interactive states like `disabled:`, hover,
+//   and `focus-visible:` are out of scope.
+// - no-emoji-icon (Decision 0019): rendering strings must not use emoji or icon-like symbol glyphs such as ✓✕✔✖;
+//   comments are excluded, keycap glyphs (⏎ ⌘ ⇧ ⌄) do not count as icons, and user content under `emoji` / `reaction` names is exempt.
+// Scope: web / mobile / desktop rendering layer ts/tsx (including ui/ component libraries), excluding tests, test doubles, and generated artifacts.
 import { relative, sep } from "node:path";
 
 const RENDER_SCOPE = /^apps\/(?:web|mobile|desktop)\/src\/.*\.(?:ts|tsx|cts|mts)$/;
@@ -17,13 +17,13 @@ function repoPath(cwd, filename) {
   return relative(cwd, filename).split(sep).join("/");
 }
 
-/** 文件是否在设计决策规则范围内（渲染层源码，除测试和生成产物）。 */
+/** Whether the file is within design-decision rule scope (rendering source, excluding tests and generated artifacts). */
 export function designRuleScope(cwd, filename) {
   const path = repoPath(cwd, filename);
   return RENDER_SCOPE.test(path) && !RENDER_EXCLUDED.test(path);
 }
 
-/** 遍历子节点（跳过 parent 回指与位置信息）。 */
+/** Traverse child AST nodes (skipping parent back-references and location metadata). */
 function children(node) {
   const result = [];
   for (const key of Object.keys(node)) {
@@ -44,7 +44,7 @@ function some(node, predicate) {
   return children(node).some((child) => some(child, predicate));
 }
 
-/** 子树里的全部字符串字面量与模板片段。 */
+/** All string literals and template quasis in the subtree. */
 function strings(node) {
   const result = [];
   some(node, (current) => {
@@ -69,14 +69,14 @@ const FUNCTION_TYPES = new Set([
   "ArrowFunctionExpression",
 ]);
 
-/** `node` 在 `ancestor` 的哪个直接子位置（找条件分支用）。 */
+/** Direct child of `ancestor` containing `node` (used to locate conditional branches). */
 function within(ancestor, node) {
   let current = node;
   while (current && current.parent !== ancestor) current = current.parent;
   return current;
 }
 
-/** 从 `node` 向外找条件：`test && …` 的右侧、`test ? … : …` 的分支；止于函数边界。 */
+/** Walk outward from `node` to collect guarding conditions (`test && ...` right side, `test ? ... : ...` branches), stopping at function boundaries. */
 function guardingTests(node) {
   const tests = [];
   let current = node.parent;
@@ -93,7 +93,7 @@ function guardingTests(node) {
 
 // ---------------------------------------------------------------- blue-in-progress-only
 
-/** 唯一允许引用 `status-active*` 的状态映射表。 */
+/** Status mapping files uniquely permitted to reference `status-active*`. */
 const STATUS_MAP_FILES = new Set([
   "apps/web/src/ui/status-badge.tsx",
   "apps/mobile/src/ui/primitives/status-badge/StatusBadge.tsx",
@@ -102,7 +102,7 @@ const blueUtility = /(?:^|[^a-z0-9])(?:[a-z]+-)+(?:blue|sky|cyan)-(?:50|[1-9]00|
 const statusActiveClass = /\bstatus-active(?:-dim)?\b(?!-)/;
 const statusActiveKey = /^statusActive(?:Dim)?$/;
 
-/** 字符串里的蓝色违规提示；`statusMap` 为 true 时放行 `status-active*`。 */
+/** Blue violation message for string literals; allows `status-active*` when `statusMap` is true. */
 export function blueStringViolation(text, statusMap) {
   if (blueUtility.test(text)) {
     return "Blue only means in progress (0008): take colors from semantic tokens, not blue / sky / cyan palette classes.";
@@ -113,7 +113,7 @@ export function blueStringViolation(text, statusMap) {
   return null;
 }
 
-/** 标识符里的蓝色违规提示（mobile 调色板键 `statusActive`）。 */
+/** Blue violation message for identifiers (mobile palette key `statusActive`). */
 export function blueIdentifierViolation(name, statusMap) {
   if (statusMap || !statusActiveKey.test(name)) return null;
   return "Blue only means in progress (0008): `statusActive` comes from statusColor(status), not read directly.";
@@ -146,12 +146,12 @@ const blueRule = {
 const smallSize = /(?:^|\s)(?:size|h|w)-(?:0\.5|1|1\.5|2|2\.5|3|\[(?:[1-9]|10)px\])(?=\s|$)/;
 const filled = /(?:^|\s)bg-(?!transparent\b|none\b)[a-z]/;
 
-/** 类名是彩色小圆点：`rounded-capsule` + 填充色 + 小尺寸（≤12px）。 */
+/** Class name represents a colored small dot: `rounded-capsule` + filled color + small size (<=12px). */
 export function isDotClass(text) {
   return /(?:^|\s)rounded-capsule(?=\s|$)/.test(text) && filled.test(text) && smallSize.test(text);
 }
 
-/** 条件表达式在说「未读」：`unread*` 标识符、`!x.read` / `!isRead`、`unreadCount > 0` 等。 */
+/** Condition expression refers to "unread": `unread*` identifiers, `!x.read` / `!isRead`, `unreadCount > 0`, etc. */
 export function mentionsUnread(node) {
   return some(node, (current) => {
     const name = nameOf(current);
@@ -170,7 +170,7 @@ function jsxAttribute(element, name) {
   );
 }
 
-/** JSX 元素是圆点：小圆点类名，或 `*Dot` / `*Badge` 组件。 */
+/** JSX element is a dot: dot class name or a `*Dot` / `*Badge` component. */
 function isDotElement(element) {
   const name = nameOf(element.openingElement.name) ?? "";
   if (/(?:Dot|Badge)$/.test(name)) return true;
@@ -206,12 +206,12 @@ const unreadDotRule = {
 const opacityClass = /(?:^|\s)opacity-(?:\d+|\[[^\]]+\])(?=\s|$)/;
 const focusVariantOpacity = /(?:^|\s)[^\s]*(?:data|aria)-\[[^\]]*focus[^\]]*\][^\s]*:opacity-/;
 
-/** 类名用焦点数据属性变体降不透明度（`data-[focused=false]:opacity-60`）。 */
+/** Class name dims opacity via a focus data-attribute variant (`data-[focused=false]:opacity-60`). */
 export function focusVariantDim(text) {
   return focusVariantOpacity.test(text);
 }
 
-/** 条件在说焦点：`focused`、`isFocused`、`pane.focus` 等（`focusVisible` 这类交互态除外）。 */
+/** Condition refers to focus: `focused`, `isFocused`, `pane.focus`, etc. (excluding interactive states like `focusVisible`). */
 export function mentionsFocus(node) {
   return some(node, (current) => {
     const name = nameOf(current);
@@ -225,7 +225,7 @@ function propertyName(property) {
   return typeof property.key.value === "string" ? property.key.value : undefined;
 }
 
-/** 分支里施加了不透明度：`opacity-*` 类名或样式对象的 `opacity` 键。 */
+/** Branch applies opacity via an `opacity-*` class name or a style object's `opacity` property. */
 function appliesOpacity(node) {
   if (strings(node).some((text) => opacityClass.test(text))) return true;
   return some(
@@ -262,7 +262,7 @@ const dimUnfocusedRule = {
         if (appliesOpacity(node.consequent) || appliesOpacity(node.alternate)) report(node);
       },
       Property(node) {
-        // style 的 `opacity: focused ? 1 : 0.6`，以及 cn({ "opacity-60": !focused })。
+        // Style `opacity: focused ? 1 : 0.6`, as well as `cn({ "opacity-60": !focused })`.
         const key = propertyName(node);
         if (key === "opacity") {
           if (mentionsFocus(node.value)) report(node);
@@ -276,15 +276,15 @@ const dimUnfocusedRule = {
 
 // ---------------------------------------------------------------- no-emoji-icon
 
-/** 当图标用的符号字形；键帽字形（⏎ ⌘ ⇧ ⌥ ⇥ ⌄）不算。 */
+/** Symbol glyphs used as icons; keycap glyphs (⏎ ⌘ ⇧ ⌥ ⇥ ⌄) are excluded. */
 const ICON_SYMBOLS = /[✓✕✗✘]/u;
 const pictographic = /\p{Extended_Pictographic}/u;
-/** 排版符号 © ® ™ 属于 Extended_Pictographic，但不是图标。 */
+/** Typographic symbols © ® ™ belong to Extended_Pictographic, but are not icons. */
 const typographic = /[©®™]/gu;
-/** 用户内容数据（reaction 表、表情选择）的命名：这些位置的 emoji 是内容，不是图标。 */
+/** Naming for user content data (reaction tables, emoji pickers): emoji here are content, not icons. */
 const USER_CONTENT_NAME = /emoji|reaction/i;
 
-/** 字符串含 emoji 或图标符号字形。 */
+/** Whether the string contains an emoji or an icon symbol glyph. */
 export function hasIconGlyph(text) {
   const value = String(text).replace(typographic, "");
   return pictographic.test(value) || ICON_SYMBOLS.test(value);
@@ -295,12 +295,12 @@ function ownerName(node) {
   if (node.type === "VariableDeclarator") return nameOf(node.id);
   if (node.type === "JSXAttribute") return node.name?.name;
   if (node.type === "PropertyDefinition") return nameOf(node.key);
-  // `namedReactions["👍"]`：按被索引的对象名判断。
+  // `namedReactions["👍"]`: judge by the indexed object name.
   if (node.type === "MemberExpression" && node.computed) return nameOf(node.object);
   return undefined;
 }
 
-/** 字面量挂在 `emoji` / `reaction` 命名的属性、变量、JSX 属性或索引对象下（逐层向外看，止于函数边界）。 */
+/** Literal nested under an `emoji` / `reaction`-named property, variable, JSX attribute, or indexed object (walking outward to function boundaries). */
 export function isUserContent(node) {
   let current = node.parent;
   while (current && !FUNCTION_TYPES.has(current.type)) {
@@ -331,7 +331,7 @@ const emojiIconRule = {
       Literal(node) {
         if (typeof node.value !== "string") return;
         if (node.parent?.type === "Property" && node.parent.key === node) {
-          // 键是 reaction 表的 emoji（`{ "👍": "赞" }`）时按所在对象判断。
+          // When a key is an emoji in a reaction map (`{ "👍": "thumbs up" }`), inspect its parent object.
           check(node.parent, node.value);
           return;
         }

@@ -6,7 +6,7 @@ declare global {
   }
 }
 
-/** 暂缓 Worker 向页面交付接管回执，真实中继仍照常仲裁。 */
+/** Defer delivering the take-control reply from the Worker to the page while the real Relay still arbitrates normally. */
 export async function installScreenTakeGate(page: Page) {
   await page.addInitScript(() => {
     let holding = false;

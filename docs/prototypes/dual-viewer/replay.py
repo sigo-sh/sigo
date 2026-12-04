@@ -1,4 +1,4 @@
-"""在全新的本地 core 上，以两个真实的 framed attach 客户端复跑。"""
+"""Replay against a fresh local core using two real framed attach clients."""
 
 import json
 import os
@@ -74,7 +74,7 @@ class Viewer:
         self.send(self.channel, RESIZE, GRID.pack(*size))
 
     def disconnect(self):
-        # 直接断开传输，保留 core、PTY 和另一条 viewer 连接。
+        # Close only the transport directly, keeping the core, PTY, and the other viewer connection alive.
         self.reader.close()
         self.sock.close()
 

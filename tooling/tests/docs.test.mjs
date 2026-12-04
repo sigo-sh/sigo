@@ -105,7 +105,7 @@ export function findHygieneViolations(file, text) {
 
 const external = /^(?:[a-z][a-z0-9+.-]*:|#|\/\/)/i;
 
-// 去掉围栏代码块和行内代码，代码里的方括号不是链接。
+// Strip fenced code blocks and inline code; brackets inside code are not links.
 function proseOf(text) {
   return text.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, "").replace(/`[^`\n]*`/g, "");
 }
@@ -115,7 +115,7 @@ export function brokenLinks(file, text) {
   for (const match of proseOf(text).matchAll(/\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g)) {
     const target = match[1];
     if (external.test(target)) continue;
-    // 去掉锚点、查询和编辑器行号后缀（`file.ts:42`）。
+    // Strip anchors, query strings, and editor line suffixes (`file.ts:42`).
     const path = decodeURIComponent(target.replace(/[#?].*$/, "").replace(/:\d+(?:-\d+)?$/, ""));
     if (!path) continue;
     const absolute = path.startsWith("/") ? join(root, path) : resolve(root, dirname(file), path);

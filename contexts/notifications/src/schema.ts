@@ -1,4 +1,4 @@
-// notifications context（推送网关）在共享 D1 库里拥有的表。由 apps/relay 汇总后交给 drizzle-kit 生成迁移。
+// Tables owned by the notifications context (push gateway) in the shared D1 database. Aggregated by apps/relay for drizzle-kit migrations.
 export {
   liveActivityInstallations,
   liveActivityReports,

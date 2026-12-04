@@ -1,6 +1,8 @@
-// 一个本地终端窗格的输入层（主线程，ADR-0028）：按键用主线程的 libghostty 编码器、按 SAB 里此刻的模式编码，
-// 编码后直接写进数据通道；没有输入权时先接管，之后的字节在通道 worker 里排到回执之后（ADR-0016 修订）。
-// 鼠标上报只在本端持有时编码（SIGO-288）；图片粘贴整张交给数据通道，Companion 落盘后按代次写路径（ADR-0027）。
+// Input layer for a local terminal pane (main thread, ADR-0028): keys are encoded with the main-thread libghostty encoder
+// using the current mode in SAB, then written directly to the data channel; when lacking input ownership, take control first
+// and queue subsequent bytes in the channel worker after the ack (ADR-0016 revision).
+// Mouse reporting is encoded only when this client holds control (SIGO-288); image paste is handed off whole to the data channel,
+// and Companion writes the path by generation after saving to disk (ADR-0027).
 import type { TerminalInput } from "@sigo/terminal-view";
 import {
   checkTerminalImageSize,
@@ -16,7 +18,7 @@ import type { LocalChannel, LocalMount } from "./local-channel.ts";
 import type { LocalVtAttention } from "./local-vt-attention.ts";
 import type { ScreenModel } from "./screen-model.ts";
 
-/** 传统模式下的编辑键（kitty 键盘协议没开时，Option/Ctrl 组合的编辑动作写这组字节）。 */
+/** Legacy edit keys (when kitty keyboard protocol is off, Option/Ctrl edit combos emit these bytes). */
 const LEGACY_EDIT_BYTES = {
   "word-left": "\x1bb",
   "word-right": "\x1bf",
@@ -29,7 +31,7 @@ const LEGACY_EDIT_BYTES = {
 const encoder = new TextEncoder();
 
 export interface InputPorts {
-  /** 终端视图挂在的元素：藏起来（inert / hidden）时只放行松开。 */
+  /** Element the terminal view is mounted on: only key releases pass through while hidden (inert / hidden). */
   readonly element: HTMLElement;
   readonly channel: LocalChannel;
   readonly viewer: ViewerConnection;
@@ -37,24 +39,24 @@ export interface InputPorts {
   readonly mount: () => LocalMount | undefined;
   readonly model: () => ScreenModel | undefined;
   readonly setError: Dispatch<SetStateAction<string>>;
-  /** 依赖的 core 或机器目标失联（SIGO-257/259）：除松开外的输入都不送、不接管。 */
+  /** Backing core or machine target disconnected (SIGO-257/259): block all input except key releases and skip takeover. */
   readonly paused: () => boolean;
 }
 
 export class LocalVtInput {
   readonly #ports: InputPorts;
-  /** 等 Companion 回结果的图片粘贴。 */
+  /** Pending image pastes awaiting result from Companion. */
   readonly #pastes = new Map<number, (result: PasteResult | "unknown") => void>();
 
   constructor(ports: InputPorts) {
     this.#ports = ports;
   }
 
-  /** 终端视图交来的输入。 */
+  /** Input delivered from the terminal view. */
   readonly input = (input: TerminalInput): void => {
     const model = this.#ports.model();
     const { kind, key } = input;
-    // 窗格藏起来（切到别的标签）之后只放行松开：已送达的按下要在原终端收到一次松开。
+    // Once the pane is hidden (switched to another tab), only key releases pass through so pressed keys still deliver a release to the original terminal.
     if (
       !model ||
       (key?.action !== "release" &&
@@ -64,15 +66,15 @@ export class LocalVtInput {
     if (kind === "mouse") return this.#mouse(input, model);
     const { attention } = this.#ports;
     if (kind === "wheel" && !attention.ownsInput()) return;
-    // 后来的按键、文字、粘贴优先：尚未提交的图片粘贴取消（ADR-0027）。松开不算（粘贴快捷键的松开跟在粘贴之后）。
+    // Subsequent key presses, text, or pastes take priority: cancel any unsubmitted image paste (ADR-0027). Releases excluded (paste shortcut release follows paste).
     if ((kind === "key" && key?.action !== "release") || kind === "text" || kind === "paste")
       this.#ports.viewer.cancelClipboard?.();
     if (key) return this.#key(key, model);
-    // 粘贴（已按 DEC 2004 带好括号）与输入法确认的文字：UTF-8 原样写。
+    // Pasted text (already bracketed per DEC 2004) and IME-committed text: write raw UTF-8.
     this.write(encoder.encode(input.data));
   };
 
-  /** 指针派生的输入不算有意输入（GLOSSARY「接管」）：本机持有输入权才送，按程序此刻的上报模式编码。 */
+  /** Pointer-derived input is not intentional input (GLOSSARY "takeover"): send only when holding control, encoded with the program's current reporting mode. */
   #mouse({ mouse }: TerminalInput, model: ScreenModel) {
     if (!mouse || !this.#ports.attention.ownsInput()) return;
     const bytes = this.#ports.channel.mouse.encode(mouse, model.mouseModes());
@@ -81,8 +83,8 @@ export class LocalVtInput {
 
   #key(key: NonNullable<TerminalInput["key"]>, model: ScreenModel) {
     const { attention, channel } = this.#ports;
-    // 没有输入权时，松开与连发都不是新的有意输入：不接管、不送（别处接管后旧按键的连发不抢回来）。
-    // 本端接管还在等回执时照常排队：按下已排在回执之后，松开要跟上。
+    // Without input ownership, key releases and repeats are not new intentional input: do not take control or send (repeats of an old key must not steal control back after another client took over).
+    // While our own takeover is still awaiting ack, queue as usual: press is already queued after the ack, so release must follow.
     if (key.action !== "press" && !attention.ownsInput() && !attention.taking) return;
     const modes = model.keyModes();
     const legacy =
@@ -92,7 +94,7 @@ export class LocalVtInput {
     this.write(legacy ? encoder.encode(legacy) : channel.keys.encode(key, modes));
   }
 
-  /** 焦点变化：先通知本地通道提升解析优先级（SIGO-323）；程序开了 DEC 1004 且持有输入权时再上报焦点序列。 */
+  /** Focus change: notify the local channel first to boost parse priority (SIGO-323); report focus sequence if DEC 1004 is enabled and we hold control. */
   focus(focused: boolean, model: ScreenModel): void {
     if (focused) this.#ports.mount()?.focus();
     if (this.#ports.attention.ownsInput() && model.getMode(1004))
@@ -107,8 +109,8 @@ export class LocalVtInput {
   }
 
   /**
-   * 图片粘贴（ADR-0027）：用户发起的粘贴算有意输入，没有输入权时与按键一样先接管。`signal` 中止（切换窗格、
-   * 失焦、后续操作）时取消尚未提交的那次。
+   * Image paste (ADR-0027): user-initiated paste counts as intentional input and takes control first just like keys.
+   * Cancels any unsubmitted paste when `signal` aborts (pane switch, blur, or subsequent action).
    */
   readonly pasteImage = async (image: Blob, bracketed: boolean, signal: AbortSignal) => {
     checkTerminalImageSize(image.size);
@@ -130,18 +132,18 @@ export class LocalVtInput {
         { once: true },
       );
     });
-    // 路径可能已写进终端（SIGO-260）：报结果未知，不重发。
+    // Path may already be written to the terminal (SIGO-260): report unknown outcome and do not resend.
     if (result === "unknown") throw new ImagePasteFailure(terminalImageNotice.unknown);
     return terminalImagePasteResult(result);
   };
 
-  /** Companion 回了一次图片粘贴的结果。 */
+  /** Companion returned a result for an image paste. */
   pasted(pasteId: number, result: PasteResult | "unknown"): void {
     this.#pastes.get(pasteId)?.(result);
     this.#pastes.delete(pasteId);
   }
 
-  /** 挂载结束：等结果的粘贴都算没写入。 */
+  /** Mount ended: treat any pending pastes as not written. */
   settlePastes(): void {
     for (const settle of this.#pastes.values()) settle("rejected");
     this.#pastes.clear();

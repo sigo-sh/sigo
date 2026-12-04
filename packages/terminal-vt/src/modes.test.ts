@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { INFO, INFO_WORDS, KEY_FLAGS, modeBit, type TrackedMode } from "./layout.ts";
 import { frameMode, keyModesFromInfo, mouseModesFromInfo } from "./modes.ts";
 
-// 期望值按 DEC 模式号的含义手写（1 → 光标键、1006 → SGR 等），info 按 layout 的槽位格式拼。
+// Expected values are written directly from DEC mode definitions (1 -> cursor keys, 1006 -> SGR, etc.); info is packed per layout slot format.
 function info(modes: readonly TrackedMode[], extra: { kitty?: number; keyFlags?: number } = {}) {
   const words = new Uint32Array(INFO_WORDS);
   words[INFO.modes] = modes.reduce((bits, mode) => bits | modeBit(mode), 0);

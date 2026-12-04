@@ -114,7 +114,7 @@ describe("机器目标单点故障隔离与恢复状态判定", () => {
     expect(track.recoveries).toBe(0);
     expect(track.wasOffline).toBe(true);
 
-    // 原身份恢复回 connected 时递增恢复计数以触发自动重附着原终端。
+    // Increments recovery count when original identity returns to connected, triggering auto-reattach to the original terminal.
     track = advanceMachineRecovery(
       track,
       "machine-a",
@@ -123,7 +123,7 @@ describe("机器目标单点故障隔离与恢复状态判定", () => {
     expect(track.recoveries).toBe(1);
     expect(track.wasOffline).toBe(false);
 
-    // 稳态同代次保持 connected 不重复递增。
+    // Staying connected at the same generation does not increment repeatedly.
     const steady = advanceMachineRecovery(
       track,
       "machine-a",
@@ -131,7 +131,7 @@ describe("机器目标单点故障隔离与恢复状态判定", () => {
     );
     expect(steady.recoveries).toBe(1);
 
-    // 切换到另一目标时独立重置。
+    // Resets independently when switching to another target.
     const other = advanceMachineRecovery(
       steady,
       "machine-b",

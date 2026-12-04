@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 
-// 唯一的单元测试入口：web（jsdom）、mobile（RN 替身）、relay（Miniflare + 真实 D1 迁移）、companion（进程内 startCompanion）、desktop（主进程纯逻辑）、terminals（终端线上契约）、brand（标识几何）、design-tokens（token 闸）、keymap（快捷键登记表）、terminal-renderer（wgpu 渲染器，真实浏览器 WebGPU）、terminal-vt（wasm 版 libghostty-vt 本地终端引擎）、terminal-view（真实浏览器）、design-harness（design:check）、dev（pnpm dev 入口）、tooling。
+// Single unit-test entry point: web (jsdom), mobile (RN stubs), relay (Miniflare + real D1 migrations), companion (in-process startCompanion), desktop (pure main-process logic), terminals (terminal wire contract), brand (logo geometry), design-tokens (token gates), keymap (shortcut registry), terminal-renderer (wgpu renderer, real browser WebGPU), terminal-vt (wasm libghostty-vt local terminal engine), terminal-view (real browser), design-harness (design:check), dev (pnpm dev entry), tooling.
 export default defineConfig({
   test: {
     projects: [

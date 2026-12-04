@@ -1,7 +1,7 @@
-// TrueSheet 的测试替身（vitest alias `@lodev09/react-native-true-sheet` → 本文件）+ 控制面 `nativeSheetFake`。
-// 只模拟 JS 可见的契约：懒挂载 body（header 槽排在 body 前一起挂）、present()/dismiss() Promise、
-// will/did 事件与位置事件。默认 `autoSettle`：呈现 / 关闭在下一个 microtask 自动完成。
-// 🔴 本替身不能证明原生输入投递与真实关闭动画，只证明公开状态机接线。
+// Test double for TrueSheet (vitest alias `@lodev09/react-native-true-sheet` -> this file) plus `nativeSheetFake` controls.
+// Simulates only the JS-visible contract: lazy body mount (header slot mounts before body),
+// present()/dismiss() promises, will/did events, and position events. `autoSettle` defaults to true: present/dismiss complete on the next microtask.
+// Note: this fake does not prove native input delivery or real dismiss animations, only public state-machine wiring.
 import { Component, createElement, type ReactNode } from "react";
 
 interface FakeProps {

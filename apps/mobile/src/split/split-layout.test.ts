@@ -2,8 +2,8 @@ import { describe, expect, test } from "vitest";
 
 import { splitLayout } from "./split-layout.ts";
 
-// 断点 960 = 侧栏最小宽 320 + 80 列 × 8pt（iPad 模拟器默认字号实测的单元格宽，见 SIGO-95 票评论）。
-// 期望值用 iPad 窗口的已知点宽：11 英寸 834 × 1194，13 英寸 1032 × 1376。
+// Breakpoint 960 = min sidebar width 320 + 80 columns * 8pt (cell width measured on iPad simulator at default font size; see SIGO-95 ticket comments).
+// Expected values use known iPad window point widths: 11-inch 834 x 1194, 13-inch 1032 x 1376.
 
 describe("iPad 双栏断点", () => {
   test("11 英寸竖屏全屏（834）和两窗并排都太窄，退回底部标签", () => {

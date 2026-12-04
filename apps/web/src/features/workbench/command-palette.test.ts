@@ -10,7 +10,7 @@ import {
 } from "./command-palette.ts";
 import { terminalSpaceKey } from "./terminal-spaces.ts";
 
-// ⌘K 行数据（SIGO-106）：Inbox 条目 + 普通 live 终端、Space、动作；查询按空白拆词，中文按子串。
+// Cmd+K row data (SIGO-106): Inbox entries + regular live terminals, Spaces, actions; queries split on whitespace, CJK matches by substring.
 
 const environmentId = "env-1";
 
@@ -140,7 +140,7 @@ describe("查询", () => {
       "env-1",
     );
     expect(rows.map(({ meta }) => meta)).toEqual(["MacBook Pro", "MacBook Pro · work"]);
-    // 行记下所在电脑：选中后打开那台电脑上的 Space（SIGO-112）。
+    // Row records the computer it belongs to: selecting it opens the Space on that computer (SIGO-112).
     expect(rows.map(({ environmentId }) => environmentId)).toEqual(["env-1", "env-1"]);
     expect(filterPaletteRows(rows, "pro work")).toHaveLength(1);
   });
@@ -206,7 +206,7 @@ describe("新建 Space 落点（SIGO-97 B7/B8）", () => {
     expect(
       newSpaceTarget([twoCores], true, { environmentId: "env-vps", coreId: "core-2" }),
     ).toMatchObject({ coreId: "core-2" });
-    // 焦点终端属于别的电脑：仍落这台电脑的第一个 core。
+    // Focused terminal belongs to another computer: still fall back to this computer's first core.
     expect(
       newSpaceTarget([twoCores], true, { environmentId: "env-local", coreId: "core-2" }),
     ).toMatchObject({ coreId: "core-1" });
@@ -228,7 +228,7 @@ describe("新建 Space 落点（SIGO-97 B7/B8）", () => {
         coreId: "core-2",
       }),
     ).toMatchObject({ coreId: "core-2" });
-    // 焦点终端优先于选中 Space。
+    // Focused terminal takes precedence over the selected Space.
     expect(
       newSpaceTarget(
         [twoCores],

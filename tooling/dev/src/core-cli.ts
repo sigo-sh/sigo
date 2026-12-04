@@ -1,8 +1,8 @@
 import { devHome, sharedCoreStatus, stopSharedCore } from "./dev-core.ts";
 import { listInstances, type DevInstance } from "./instances.ts";
 
-// `pnpm dev:core status | stop`：共享开发 core 的状态与显式停止（SIGO-161）。
-// 起它不需要单独命令：第一个 `pnpm dev` 发现它没在跑就会起。
+// `pnpm dev:core status | stop`: status and explicit stop for the shared dev core (SIGO-161).
+// Starting it needs no separate command: the first `pnpm dev` starts it if it is not running.
 
 const USAGE = `Usage: pnpm dev:core <status | stop>
 

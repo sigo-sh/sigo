@@ -47,7 +47,7 @@ describe("四范围连接状态区分（SIGO-262）", () => {
 
   test("本机 Companion 不可达归类为 client_transport，绝不误判为本机 core 失联或调暗桌面原生窗格", () => {
     const directory = makeDirectory();
-    // 桌面端 Companion 退出：原生 TerminalHost 窗格继续工作，不调暗主区、不暂停窗格。
+    // Desktop when Companion exits: native TerminalHost panes continue working without dimming the main area or pausing panes.
     expect(
       resolveConnectionScopes({
         local: true,
@@ -65,7 +65,7 @@ describe("四范围连接状态区分（SIGO-262）", () => {
       pausesPanes: false,
     });
 
-    // 本机浏览器 Companion 不可达：标出 companion_unavailable，不误判为本机 core 失联。
+    // Local browser when Companion is unreachable: report companion_unavailable without misclassifying as local core loss.
     expect(
       resolveConnectionScopes({
         local: true,
@@ -114,7 +114,7 @@ describe("四范围连接状态区分（SIGO-262）", () => {
       pausesPanes: true,
     });
 
-    // 启动时 Companion 可达但明确返回 503 core_unavailable。
+    // On startup when Companion is reachable but explicitly returns 503 core_unavailable.
     expect(
       resolveConnectionScopes({
         local: true,
@@ -153,7 +153,7 @@ describe("四范围连接状态区分（SIGO-262）", () => {
       pausesPanes: true,
     });
 
-    // 中继畅通，但远端 Companion 推送其本机 core 正在重连。
+    // Relay is healthy, but the remote Companion reports its local core is reconnecting.
     const remoteCoreDown = makeDirectory({
       freshness: "stale",
       coreStatus: {

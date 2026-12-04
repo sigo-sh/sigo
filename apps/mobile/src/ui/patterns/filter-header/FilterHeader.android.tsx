@@ -1,5 +1,5 @@
-// 带筛选的页头，Android（AndroidInbox 画板）：M3 top app bar 加一排可横向滚动的筛选 chip，
-// 选中的 chip 前带对勾。
+// Filter header, Android (AndroidInbox board): M3 top app bar plus a horizontally scrollable row of filter chips,
+// with a checkmark on the selected chip.
 import { ScrollView, StyleSheet, View } from "react-native";
 
 import { Chip } from "../../primitives/chip/Chip.tsx";

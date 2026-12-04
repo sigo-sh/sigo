@@ -8,42 +8,43 @@ import {
   type TunnelResponseHead,
 } from "@sigo/relay/contract";
 
-// 中继隧道 ↔ 本机数据通道（ADR-0028，SIGO-293）：浏览器经中继请求 `RELAY_RECORDS_PATH` 时，Companion 的中继连接器
-// 不走 HTTP，而是以受信设备身份（`X-Sigo-Tunnel` + AccessSession cookie + 查询串里的 observe 持钥证明）打开本机
-// 监听上的数据通道 WebSocket，两头搬运记录字节：授权、撤权、接管仲裁都由本机数据通道按设备身份执行，这里不解析记录。
+// Relay tunnel <-> local data channel (ADR-0028, SIGO-293): when the browser requests `RELAY_RECORDS_PATH` via Relay,
+// Companion's relay connector opens a local data-channel WebSocket as a trusted device (`X-Sigo-Tunnel` + AccessSession cookie
+// + observe holder proof in query string) instead of HTTP, relaying record bytes both ways. Authorization, revocation, and takeover
+// arbitration are enforced by the local data channel per device identity; this bridge does not inspect records.
 
 const encoder = new TextEncoder();
 
-/** 往中继发但还没发出去的下行字节上限：超过说明浏览器那头收不动，关掉通道（客户端重连后重新挂载）。 */
+/** Upper bound on unsent downstream bytes toward Relay: exceeding it indicates a stalled browser, so close the channel (client reattaches on reconnect). */
 const MAX_PENDING_DOWNSTREAM = 8 * 1024 * 1024;
 
 /**
- * Node 的 WebSocket（undici）另接受 `{ protocols, headers }`：受信设备的身份头只能在握手时带上。DOM 的类型里没有这个
- * 重载，这里按 Node 的实际签名描述一次。
+ * Node's WebSocket (undici) accepts `{ protocols, headers }` so trusted-device headers can be sent on handshake.
+ * DOM types lack this overload, so declare Node's actual signature here.
  */
 type NodeWebSocketConstructor = new (
   url: URL,
   init: { protocols: string[]; headers: Record<string, string> },
 ) => WebSocket;
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Node 运行时的 WebSocket 支持 init 对象，DOM 类型没有这个重载
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Node runtime WebSocket supports the init object, which DOM types omit
 const NodeWebSocket = WebSocket as unknown as NodeWebSocketConstructor;
 
 export interface RecordsBridgeOptions {
-  /** 本机监听（数据通道 WebSocket 所在端口）与它的 origin。 */
+  /** Local listener (port hosting the data-channel WebSocket) and its origin. */
   local: { port: number; origin: URL; tunnelKey: string };
-  /** 首个请求体：observe 持钥证明的 JSON。 */
+  /** Initial request body: JSON of the observe holder proof. */
   proof: string;
-  /** 这条隧道的 AccessSession cookie。 */
+  /** AccessSession cookie for this tunnel. */
   cookie: string | undefined;
-  /** 隧道活着的期间；中止时关掉本机 WebSocket。 */
+  /** Tunnel lifetime signal; closes the local WebSocket when aborted. */
   signal: AbortSignal;
-  /** 发一帧响应（头、数据、结束），按序加密发出。 */
+  /** Send one response frame (headers, data, end), encrypted in order. */
   send(kind: number, content?: Uint8Array<ArrayBuffer>): Promise<void>;
-  /** 依次读浏览器的后续请求明文（上行分段）。隧道关闭时抛错或结束。 */
+  /** Sequential plaintext chunks from follow-up browser requests (upstream frames). Throws or ends when the tunnel closes. */
   followUps: AsyncIterable<Uint8Array<ArrayBuffer>>;
 }
 
-/** 本机数据通道 WebSocket 的地址：证明原样以 base64url 放进查询串（握手没有请求体）。 */
+/** Local data-channel WebSocket URL: encodes the proof verbatim as base64url in the query string (handshakes have no body). */
 export function localRecordsUrl(port: number, proof: string): URL {
   const url = new URL(RELAY_RECORDS_PATH, `ws://127.0.0.1:${port}`);
   if (proof) url.searchParams.set("proof", Buffer.from(proof).toString("base64url"));
@@ -51,8 +52,8 @@ export function localRecordsUrl(port: number, proof: string): URL {
 }
 
 /**
- * 搬运一条数据通道直到任一头结束。本机 WebSocket 打不开（证明不对、会话失效、Companion 拒绝）时回 502；
- * 打开后回 200，之后本机 WebSocket 关闭即发结束帧。
+ * Bridge a data channel until either side closes. Returns 502 if the local WebSocket fails to open
+ * (invalid proof, expired session, or rejected by Companion); otherwise returns 200 and sends an end frame on close.
  */
 export async function bridgeRecords(options: RecordsBridgeOptions): Promise<void> {
   const { local, signal } = options;
@@ -68,8 +69,8 @@ export async function bridgeRecords(options: RecordsBridgeOptions): Promise<void
   socket.binaryType = "arraybuffer";
   const stop = () => socket.close();
   signal.addEventListener("abort", stop, { once: true });
-  // 下行搬运在握手前就挂好：Companion 在 open 之后立刻发 hello，若等响应头发完再挂 message 监听，
-  // 这之间到的记录会丢。消息先排在 `headersSent` 之后，响应头（200）发出后才依次转发。
+  // Attach downstream handling before handshake: Companion sends `hello` immediately on open, so waiting until
+  // response headers finish would drop early records. Messages queue behind `headersSent` and flush after 200 headers.
   let pending = 0;
   let sendHeaders!: () => void;
   const headersSent = new Promise<void>((resolve) => {

@@ -78,14 +78,14 @@ export function sectionOf(content, name) {
   return [inline, ...body].filter(Boolean);
 }
 
-/** Section entries with bullets/numbering stripped; standalone "None" or legacy "无" is ignored. */
+/** Section entries with bullets/numbering stripped; standalone "None" or legacy Chinese empty marker is ignored. */
 export function itemsOf(section) {
   return (section ?? [])
     .map((line) => line.replace(/^(?:[-*]|\d+[.)、])\s*/, "").trim())
     .filter((line) => line && !EMPTY_MARKER.test(line));
 }
 
-/** Item numbers appearing in a section (`1.`, `2)`, `3、`). */
+/** Item numbers appearing in a section (`1.`, `2)`, or `3` followed by a CJK ideographic comma). */
 export function numbersOf(section) {
   return new Set(
     (section ?? []).flatMap((line) => {

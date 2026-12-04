@@ -1,13 +1,13 @@
 import { companionHolderSchema } from "@sigo/environment/contract";
 import { z } from "zod";
 
-// 主进程与托管 Companion（utility process）之间的宿主消息（ADR-0014）。两端互为外部输入，都按 schema 收窄。
-// 只剩生命周期（ready / stop / already-running）。core 选择（SIGO-165）、挂账号（挂上后 Companion 自己重连中继）、接管、查看、
-// 焦点、在场、设备管理与「添加手机」都由窗口或主进程作为 Companion 的普通客户端（本机主人）经 API 完成。
+// Host messages between the main process and the managed Companion utility process (ADR-0014). Both sides treat each other as external input and narrow by schema.
+// Only lifecycle messages remain (ready / stop / already-running). Core selection (SIGO-165), account linking (once linked, Companion reconnects to Relay on its own), takeover, viewing,
+// focus, presence, device management, and "Add phone" are all handled via the API by the window or main process acting as a normal Companion client (Local owner).
 
 /**
- * 主进程 → Companion。`records` 随消息转来一条 MessagePort：窗口的数据通道 worker 在另一头（SIGO-289），
- * `cookie` 是这个窗口本机主人会话的 cookie（`名=值`），Companion 据此认出本机主人与接管范围。
+ * Main process -> Companion. `records` transfers a MessagePort alongside the message: the window's data channel worker is on the other end (SIGO-289),
+ * and `cookie` is the Local owner session cookie (`name=value`) for this window, which Companion uses to identify the Local owner and takeover scope.
  */
 export const hostMessageSchema = z.union([
   z.literal("stop"),
@@ -15,7 +15,7 @@ export const hostMessageSchema = z.union([
 ]);
 export type HostMessage = z.infer<typeof hostMessageSchema>;
 
-/** Companion → 主进程。 */
+/** Companion -> Main process. */
 export const companionMessageSchema = z.union([
   z.literal("ready"),
   z.object({ kind: z.literal("already-running"), holder: companionHolderSchema }),

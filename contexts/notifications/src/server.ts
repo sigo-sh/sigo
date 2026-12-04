@@ -52,27 +52,28 @@ export {
 export type { PushGatewayConfig } from "./push-gateway-client.ts";
 
 /**
- * 推送怎么发出去。切换期几条路并存：有 `gateway` 时，手机登记附了官方网关凭据（登录自建服务的官方 App）
- * 就拿凭据交给官方网关；否则挂着的服务有网关时，设备登记同步到网关、投递交给网关转发；服务没有网关
- *（旧版）或没挂账号时直连 Expo Push。
+ * How push notifications are sent. Multiple paths coexist during transition: when `gateway` is configured and the phone
+ * attached an official gateway credential (official app signed in to a self-hosted service), deliveries use that credential via the official gateway;
+ * otherwise, if the linked service has a gateway, device registrations sync to it and deliveries route through it;
+ * if the service has no gateway (legacy) or no account is linked, notifications go directly to Expo Push.
  */
 export interface NotificationsOptions {
-  /** 直连 Expo Push 的地址：只认 https://exp.host 和本机测试地址。 */
+  /** Direct Expo Push origin: accepts only https://exp.host and localhost test origins. */
   expoOrigin?: string | undefined;
   expoAccessToken?: string | undefined;
   gateway?: PushGatewayConfig | undefined;
 }
 
-/** 推送循环向环境要的三件事：终端是否正被设备在前台查看、电脑是否没人在用，以及屏幕末尾几行。 */
+/** Three things the push loop asks of the environment: whether a terminal is actively viewed on a device, whether the computer is unattended, and trailing screen lines. */
 export interface PushContext {
-  /** 有受信设备正在前台查看这个终端时为 true，此时不推送。 */
+  /** True while a Trusted device is actively viewing this terminal in the foreground; suppresses push notifications. */
   viewing(reference: TerminalReference): boolean;
   /**
-   * 电脑此刻没人在用：桌面报告锁屏 / 空闲，或根本没有桌面报告离开状态（命令行宿主）。
-   * 登记了「只在离开电脑时提醒」的设备，只在这时收到已完成。
+   * True when no one is using the computer: desktop reports screen lock/idle, or no desktop reports away presence at all (CLI host).
+   * Devices registered with "Notify only when away" receive Done alerts only when this is true.
    */
   away(): boolean;
-  /** 终端屏幕末尾至多 `lines` 行；读不到时返回空数组。 */
+  /** Up to `lines` trailing lines from the terminal screen; returns an empty array if unreadable. */
   tail(reference: TerminalReference, lines: number, signal: AbortSignal): Promise<string[]>;
 }
 
@@ -91,7 +92,7 @@ const ticketSchema = z.object({
 const recipientSchema = pushRegistrationSchema.extend({
   device: z.string(),
   registeredAt: z.number().int(),
-  // SQLite 没有布尔：列里存 0 / 1。
+  // SQLite has no boolean type: stored as 0 / 1.
   doneOnlyWhenAway: z
     .number()
     .int()
@@ -105,19 +106,19 @@ const receiptRequestSchema = z.object({
   token: z.string(),
   via: z.string(),
 });
-/** 有待查回执时最短的唤醒间隔。 */
+/** Minimum wake interval when receipts are pending. */
 const RECEIPT_MIN_WAIT_MS = 1000;
 const PUSH_TTL_SECONDS = 24 * 60 * 60;
 const RECEIPT_RETRY_MS = 60_000;
-/** 提醒里最多带的屏幕末尾行数。 */
+/** Maximum number of trailing screen lines included in a notification. */
 const TAIL_LINES = 6;
-/** AES-GCM 的 IV 与认证标签在明文之外占的字节。 */
+/** Bytes added by the AES-GCM IV and auth tag beyond the plaintext. */
 const SEAL_OVERHEAD_BYTES = 12 + 16;
-/** base64 之前，密封明文最多能有的字节数。 */
+/** Maximum plaintext byte length before sealing and base64 encoding. */
 const MAX_PUSH_PLAINTEXT_BYTES = (MAX_SEALED_PUSH_LENGTH / 4) * 3 - SEAL_OVERHEAD_BYTES;
 
 /**
- * 三档提醒：等你处理打断专注（time-sensitive），出错正常提醒（active），已完成静默进通知中心（passive）。
+ * Three alert tiers: Needs you interrupts focus (time-sensitive), Error uses normal alert (active), Done enters notification center silently (passive).
  */
 const ALERT_TIERS: Record<
   PushAlertState,
@@ -141,21 +142,21 @@ function requestKey({ reference, createdAt, turn }: InboxRequest) {
 }
 
 /**
- * 同一请求的不透明替换键（iOS `apns-collapse-id` 不超过 64 字节，也作 Android 通知 tag）：
- * 原提醒、稍后提醒的补推和「已在别处处理」共用一个，后到的替换先到的。
+ * Opaque replacement key for the same request (iOS `apns-collapse-id` max 64 bytes, also used as Android notification tag):
+ * shared by the original alert, snooze reminder re-push, and "handled elsewhere" replacement so newer alerts replace older ones.
  */
 function collapseOf(request: InboxRequest) {
   return createHash("sha256").update(requestKey(request)).digest("base64url").slice(0, 32);
 }
 
-/** 请求核对成这几种结果时，撤回已送达的提醒。 */
+/** Withdraw delivered alerts when the request resolves to any of these statuses. */
 const WITHDRAWN: ReadonlySet<InboxResolution["status"]> = new Set([
   "handled",
   "superseded",
   "terminal_unavailable",
 ]);
 
-/** 同一终端的提醒共用的不透明归组标识（不暴露地址）。 */
+/** Opaque grouping identifier shared by notifications for the same terminal (does not expose address). */
 function threadOf(reference: TerminalReference) {
   return createHash("sha256")
     .update(JSON.stringify(referenceKey(reference)))
@@ -165,15 +166,15 @@ function threadOf(reference: TerminalReference) {
 
 interface Alert {
   state: PushAlertState;
-  /** 去重键：blocked 按请求身份，error / done 按「终端 × turn × 状态」。 */
+  /** Deduplication key: request identity for blocked, or (terminal, turn, state) for error / done. */
   key: string;
-  /** 点开提醒时核对的对象：blocked 是请求，其余是终端。 */
+  /** Target verified when tapping the alert: the request for blocked, or the terminal otherwise. */
   target: InboxRequest | { terminal: TerminalReference };
 }
 
 function baseAlert(entry: InboxEntry): Alert | undefined {
   if (entry.state === "blocked") {
-    // 身份不全的 blocked 无法核对，不推送。
+    // Blocked entries without full request identity cannot be verified; do not push.
     if (!entry.request) return;
     return { state: "blocked", key: requestKey(entry.request), target: entry.request };
   }
@@ -187,8 +188,8 @@ function baseAlert(entry: InboxEntry): Alert | undefined {
 }
 
 /**
- * 点开提醒时的核对：blocked 核对请求是否仍有效；出错 / 已完成没有可「处理」的请求，
- * 终端还 live 就是当前的，直接进终端。
+ * Verification on tapping an alert: blocked verifies whether the request is still current; error / done have no request to handle,
+ * so if the terminal is still live it resolves as current and opens the terminal directly.
  */
 export function resolveAlert(
   target: InboxRequest | TerminalReference,
@@ -199,14 +200,14 @@ export function resolveAlert(
   return { status: "current", reference: target };
 }
 
-/** 稍后提醒到点后补推的那一条：去重键带上到点时间，每台设备只补一次。 */
+/** Follow-up push when a snooze expires: deduplication key includes the reminder timestamp so each device is alerted once more. */
 function reminderKey(key: string, remindedAt: number) {
   return JSON.stringify([key, "remind", remindedAt]);
 }
 
 /**
- * 条目这一刻要推的提醒（按 Inbox 标记过滤）：静音、已读、稍后提醒中的都不推；
- * 稍后提醒到点且请求仍有效时，除原提醒外再补推一次。
+ * Alerts eligible to push for this entry right now (filtered by Inbox marks): muted, read, and actively snoozed entries are skipped;
+ * when a snooze has fired and the request is still current, emit a follow-up alert in addition to the original.
  */
 function alertsOf(entry: InboxEntry): Alert[] {
   const { mark } = entry;
@@ -224,14 +225,15 @@ function byteLength(content: PushContent) {
   return encoder.encode(JSON.stringify(content)).length;
 }
 
-/** 按 UTF-16 码元截短，不切开代理对。 */
+/** Truncate by UTF-16 code units without splitting surrogate pairs. */
 function shorten(text: string, length: number) {
   const cut = text.slice(0, Math.max(length, 0));
   return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
 }
 
 /**
- * 让密封后的内容不超过上限：先从最早的一行起丢掉末尾几行，仍然超就截短问题文本，最后截短标题。
+ * Shrinks content so the sealed payload fits within the byte limit: drops trailing lines starting from the oldest first,
+ * then truncates the prompt message, and finally truncates the title.
  */
 export function fitPushContent(
   content: PushContent,
@@ -242,7 +244,7 @@ export function fitPushContent(
   for (const field of ["message", "title"] as const) {
     let excess = byteLength(fitted) - maxBytes;
     for (let text = fitted[field]; excess > 0 && text; text = fitted[field]) {
-      // 每个码元最多 3 字节（JSON 转义另计），按超出量估算再逐步收紧；多减 1 给省略号留位。
+      // Each code unit is at most 3 bytes (excluding JSON escaping); estimate from excess and tighten iteratively, reserving 1 unit for the ellipsis.
       const kept = shorten(text, text.length - Math.ceil(excess / 3) - 1);
       if (field === "message") fitted.message = kept ? kept + "…" : null;
       else fitted.title = kept ? kept + "…" : "";
@@ -252,7 +254,7 @@ export function fitPushContent(
   return fitted;
 }
 
-/** AES-256-GCM 密封：iv | 密文 | tag，base64。 */
+/** AES-256-GCM sealing: iv | ciphertext | tag, encoded as base64. */
 function sealWith(key: string, associatedData: string, plaintext: string) {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", Buffer.from(key, "base64"), iv);
@@ -274,10 +276,10 @@ function seal(registration: PushRegistration, content: PushContent) {
   return { registration: registration.registration, sealed };
 }
 
-/** 实时活动最前一条的明文上限：密封后的 base64 不超过 MAX_SEALED_FRONT_LENGTH。 */
+/** Plaintext byte limit for the front Live Activity item: sealed base64 must stay within MAX_SEALED_FRONT_LENGTH. */
 const MAX_FRONT_PLAINTEXT_BYTES = (MAX_SEALED_FRONT_LENGTH / 4) * 3 - SEAL_OVERHEAD_BYTES;
 
-/** 让最前一条放得进实时活动：先截短问题，再截短标题。 */
+/** Shrinks the front item to fit Live Activity limits: truncates the message first, then the title. */
 export function fitLiveActivityFront(
   front: LiveActivityFront,
   maxBytes: number = MAX_FRONT_PLAINTEXT_BYTES,
@@ -296,7 +298,7 @@ export function fitLiveActivityFront(
   return fitted;
 }
 
-/** 电脑本地时区的日期：「今天完成」按它跨零点清零。 */
+/** Calendar date in the computer's local timezone: "Done today" resets across midnight using this. */
 function localDay(now: number) {
   const date = new Date(now);
   return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
@@ -308,8 +310,8 @@ function nextMidnight(now: number) {
 }
 
 /**
- * Expo Push 消息。iOS 发占位文案并带 `mutableContent`，由 Notification Service Extension 解密后改写；
- * Android 发只有 data 的消息，App 在显示前解密。可见字段里没有标题、问题或终端内容。
+ * Builds an Expo Push message. iOS sends placeholder copy with `mutableContent` so the Notification Service Extension decrypts and rewrites it;
+ * Android sends a data-only message that the app decrypts before displaying. No title, prompt, or terminal content appears in cleartext fields.
  */
 export function pushMessage(
   recipient: { token: string; platform: PushPlatform },
@@ -317,8 +319,8 @@ export function pushMessage(
   content: Pick<PushContent, "state" | "collapse">,
   badge: number,
 ): { to: string } & SealedPushMessage {
-  // 「已在别处处理」安静地替换原通知（passive），但必须高优先级：APNs priority 5 会被 iOS 延后甚至丢弃，
-  // 锁屏上的原通知就一直留着（SIGO-80 真机实测；priority 10 + passive 原地替换）。
+  // "Handled elsewhere" quietly replaces the original notification (passive), but must use high priority: APNs priority 5 may be delayed or dropped by iOS,
+  // leaving the original notification on the lock screen (verified on device in SIGO-80; priority 10 + passive replaces in place).
   const tier =
     content.state === "handled"
       ? ({ interruptionLevel: "passive", priority: "high" } as const)
@@ -329,7 +331,7 @@ export function pushMessage(
     priority: tier.priority,
     data: envelope,
   };
-  // Android 是 data 消息，替换靠 App 解密后用 `collapse` 作 tag，Expo 的 tag 字段不起作用。
+  // Android uses data messages; replacement relies on the app using `collapse` as the tag after decryption, since Expo's tag field has no effect.
   if (recipient.platform === "android") return common;
   return {
     ...common,
@@ -344,8 +346,8 @@ export function pushMessage(
 }
 
 /**
- * 推送登记跟随设备撤销删除：Access 在撤销事务里附加 `notifications.sqlite` 删除这台设备的登记，
- * 未送达的推送随外键级联删除（与 `Notifications.revoke` 同语义）。
+ * Delete push registrations when a device is revoked: Access attaches `notifications.sqlite` in the revocation transaction and deletes that device's row,
+ * cascading to undelivered deliveries via foreign key (same semantics as `Notifications.revoke`).
  */
 export const PUSH_REGISTRATION_CASCADE = {
   name: "notifications",
@@ -356,18 +358,18 @@ export const PUSH_REGISTRATION_CASCADE = {
 
 export class Notifications {
   readonly #db: DatabaseSync;
-  /** 上次成功报给网关的实时活动内容（不落盘）：相同就只按心跳重报。 */
+  /** Last Live Activity payload reported to the gateway (in-memory only): unchanged payloads re-report only on heartbeat. */
   #liveActivity: { service: string; signature: string; at: number } | undefined;
   readonly #provider: URL;
   readonly #accessToken: string | undefined;
   readonly #gateway: PushGatewayClient | undefined;
-  /** 登录自建服务的手机附来的官方网关凭据；直连 Expo 时不用。 */
+  /** Official gateway credentials attached by phones signed in to a self-hosted service; unused when calling Expo directly. */
   readonly #credentials: GatewayCredentials | undefined;
-  /** 唤醒推送循环：投影变化、新登记、设备撤销或还有未发完的投递。 */
+  /** Wakes the push loop on projection changes, new registrations, device revocations, or pending deliveries. */
   #wake = new AbortController();
-  /** 经初始/重连/missed 快照恢复同步到的历史状态基线：绝不当成新提醒重发（SIGO-261）。 */
+  /** Baseline of known historical states synced via initial/reconnect/missed snapshots: never re-sent as new alerts (SIGO-261). */
   readonly #snapshotBaseline = new Set<string>();
-  /** 经实时 `origin === "event"` 确认的新条目键，防止异步发送前插队的 snapshot 将其吞入基线。 */
+  /** Keys of new entries confirmed via live `origin === "event"` updates, preventing an interleaving snapshot before async send from swallowing them into the baseline. */
   readonly #confirmedEventKeys = new Set<string>();
 
   constructor(directory: string, options: NotificationsOptions = {}) {
@@ -394,25 +396,25 @@ export class Notifications {
         UNIQUE (device, request_key)
       );
     `);
-    // SIGO-76 新增的列：登记平台与时间、投递的提醒状态。
-    // 旧登记不知道平台：记为 unknown，不再推送，直到手机重新登记；
-    // 登记时间按迁移时刻补齐，升级前就有的出错 / 已完成不补推；旧投递都是 blocked。
+    // Columns added in SIGO-76: registration platform and timestamp, and delivery alert state.
+    // Legacy registrations have unknown platform and stop receiving pushes until the phone re-registers;
+    // backfill registration timestamp to migration time so pre-upgrade error/done entries are not pushed; legacy deliveries default to blocked.
     this.#addColumn("registrations", "platform", "TEXT NOT NULL DEFAULT 'unknown'");
     if (this.#addColumn("registrations", "registered_at", "INTEGER NOT NULL DEFAULT 0"))
       this.#db.prepare("UPDATE registrations SET registered_at = ?").run(Date.now());
     this.#addColumn("deliveries", "alert", "TEXT NOT NULL DEFAULT 'blocked'");
-    // SIGO-80：请求被别处处理后，已送达的通知替换成「已在别处处理」的时间（每条只替换一次）。
+    // SIGO-80: timestamp when a delivered alert was replaced with "Handled elsewhere" after being handled elsewhere (replaced once per row).
     this.#addColumn("deliveries", "replaced_at", "INTEGER");
-    // SIGO-81：投递经哪条路发出（空串为直连 Expo，否则是网关服务的 origin），回执按同一条路查。
+    // SIGO-81: route used for delivery (empty string for direct Expo, or gateway service origin); receipts are checked via the same route.
     this.#addColumn("deliveries", "via", "TEXT NOT NULL DEFAULT ''");
-    // 已同步到网关的设备登记（不随设备撤销级联删除：留着才知道要去网关删哪台设备）。
+    // Device registrations synced to the gateway (not cascade-deleted on device revocation so we still know which gateway device to delete).
     this.#db.exec(`
       CREATE TABLE IF NOT EXISTS gateway_registrations (
         device TEXT PRIMARY KEY, service TEXT NOT NULL, token TEXT NOT NULL, platform TEXT NOT NULL
       );
     `);
-    // SIGO-82：手机给实时活动的展示密钥（随登记级联删除），以及今天进入过 done 的 turn
-    //（只存不透明键，按天清掉，数行数就是「今天完成」）。
+    // SIGO-82: Live Activity display keys supplied by phones (cascade-deleted with registration), plus turns that reached done today
+    // (stores opaque keys only, purged daily; row count gives "Done today").
     this.#db.exec(`
       CREATE TABLE IF NOT EXISTS live_activity_keys (
         device TEXT PRIMARY KEY REFERENCES registrations(device) ON DELETE CASCADE,
@@ -422,13 +424,13 @@ export class Notifications {
         day TEXT NOT NULL, turn TEXT NOT NULL, PRIMARY KEY (day, turn)
       );
     `);
-    // SIGO-83：官方网关签发的推送凭据。
+    // SIGO-83: push credentials issued by the official gateway.
     this.#credentials = this.#gateway && new GatewayCredentials(this.#db, this.#gateway);
-    // SIGO-93：「完成 · 只在离开电脑时提醒」。旧登记没有这项偏好，按默认开（1）处理。
+    // SIGO-93: "Done · Notify only when away". Legacy registrations lack this preference and default to enabled (1).
     this.#addColumn("registrations", "done_only_when_away", "INTEGER NOT NULL DEFAULT 1");
   }
 
-  /** 列不存在时补上，返回是否新加了列。 */
+  /** Adds the column if missing; returns whether a column was added. */
   #addColumn(table: string, column: string, definition: string): boolean {
     const columns = this.#db.prepare(`PRAGMA table_info(${table})`).all();
     if (columns.some(({ name }) => name === column)) return false;
@@ -475,12 +477,12 @@ export class Notifications {
     this.#wake.abort();
   }
 
-  /** 设备信任有变（例如 Access 撤销了设备）：唤醒推送循环，把网关登记同步过去。 */
+  /** Device trust changed (e.g., Access revoked a device): wake the push loop to sync gateway registrations. */
   sync(): void {
     this.#wake.abort();
   }
 
-  /** 提醒对应的核对对象：blocked 是请求身份，出错和已完成是终端；核对用 {@link resolveAlert}。 */
+  /** Target to verify when opening a notification: request identity for blocked, or terminal for error and done; verified via {@link resolveAlert}. */
   open(device: string, deliveryId: string): InboxRequest | TerminalReference | undefined {
     const stored = this.#db
       .prepare("SELECT request FROM deliveries WHERE id = ? AND device = ?")
@@ -522,8 +524,8 @@ export class Notifications {
   }
 
   /**
-   * 这台设备经快速回复（含锁屏动作）答复了这项请求：它收到的那几条提醒都算已读，
-   * 请求随后变为已处理时也不再给这台设备发「已在别处处理」。
+   * This device answered the request via Quick reply (including lock-screen actions): mark all alerts it received as read
+   * so it will not receive "Handled elsewhere" when the request subsequently transitions to handled.
    */
   recordReplied(device: string, request: InboxRequest): void {
     const key = requestKey(request);
@@ -541,8 +543,8 @@ export class Notifications {
   }
 
   /**
-   * 推送循环：投影每次变化、设备新登记时各跑一轮，对可核对的等你处理、出错和已完成推送；
-   * 不轮询 core。回执按 Expo 给的到期时间唤醒查询。
+   * Push loop: runs a pass on every projection update and new device registration to push verifiable Needs you, Error, and Done alerts;
+   * never polls core. Wakes to check receipts according to Expo's due timestamps.
    */
   async run(
     source: InboxSource,
@@ -550,10 +552,10 @@ export class Notifications {
     context: PushContext,
     signal: AbortSignal,
   ): Promise<void> {
-    // 上次进程在收到 Expo 回执前退出时，发送结果未知，保留去重记录。
+    // If the previous process exited before receiving Expo's receipt, delivery outcome is unknown; preserve deduplication record.
     this.#db.prepare("UPDATE deliveries SET state = 'unknown' WHERE state = 'pending'").run();
-    // 同步捕获初始与后续每次快照/missed 恢复的已知状态基线，以及实时 event 确认的新条目，
-    // 防止同 tick 紧跟的 event 误发历史提醒，或异步发送前插队的 snapshot 吞掉实时新提醒。
+    // Synchronously capture the known-state baseline for initial and subsequent snapshot/missed recoveries, plus live event-confirmed new entries,
+    // preventing same-tick trailing events from re-sending historical alerts or an interleaving snapshot before async send from swallowing live alerts.
     this.#syncProjectionBaseline(source.current());
     const unsubscribe = source.subscribe(() => {
       this.#syncProjectionBaseline(source.current());
@@ -566,7 +568,7 @@ export class Notifications {
         try {
           more = await this.#pass(source, trustedDeviceIds, context, signal);
         } catch {
-          // 推送服务暂时不可用；下次投影变化或回执到期时重试。
+          // Push provider temporarily unavailable; retry on next projection update or receipt due time.
         }
         if (!more && !signal.aborted) await this.#sleep(signal, wake);
       }
@@ -597,7 +599,7 @@ export class Notifications {
       return typeof row?.registration === "string" ? row.registration : undefined;
     }, signal);
     await this.#reportLiveActivity(source, trusted, signal).catch(() => {
-      // 网关暂时不可用：下一轮重报。
+      // Gateway temporarily unavailable: retry on next pass.
       this.#liveActivity = undefined;
     });
     if (!devices.some(({ device }) => typeof device === "string" && trusted.has(device)))
@@ -616,7 +618,7 @@ export class Notifications {
     return this.#sendPending(projected.inbox.entries, trustedDeviceIds, context, signal);
   }
 
-  /** 等到被唤醒，或最早一条待查回执到期。 */
+  /** Sleep until woken or until the earliest pending receipt check is due. */
   #sleep(signal: AbortSignal, wake: AbortSignal): Promise<void> {
     const due = this.#db
       .prepare(
@@ -624,7 +626,7 @@ export class Notifications {
       )
       .get(Date.now() - PUSH_TTL_SECONDS * 1000);
     const receipt = typeof due?.due === "number" ? due.due : undefined;
-    // 实时活动：跨零点清零「今天完成」，并按心跳重报。
+    // Live Activity: reset "Done today" across midnight and re-report on heartbeat.
     const heartbeats = [
       this.#liveActivity && this.#liveActivity.at + LIVE_ACTIVITY_HEARTBEAT_MS,
       this.#credentials?.nextHeartbeat(),
@@ -656,8 +658,8 @@ export class Notifications {
   }
 
   /**
-   * 把这台电脑此刻的实时活动计数报给网关：等你处理（不含稍后提醒中的）、进行中、今天完成，静音的终端不计；
-   * 最前一条等你处理用每台登记了展示密钥的手机各密封一份。内容没变时只按心跳重报。
+   * Reports this computer's current Live Activity counts to the gateway: Needs you (excluding snoozed), In progress, and Done today, omitting muted terminals;
+   * the top Needs you entry is sealed individually for each phone with a registered display key. Re-reports only on heartbeat when unchanged.
    */
   async #reportLiveActivity(
     source: InboxSource,
@@ -729,7 +731,7 @@ export class Notifications {
           }
         : null,
     });
-    // 经凭据的手机各报一份，只带它自己的密文（SIGO-83）。
+    // Report once per credentialed phone, carrying only its own ciphertext (SIGO-83).
     await this.#credentials?.reportLiveActivity(
       keys,
       report,
@@ -756,7 +758,7 @@ export class Notifications {
       reply.kind === "ok" ? { service: service.origin, signature, at: now } : undefined;
   }
 
-  /** 推送循环停下（Companion 退出）时，从网关撤掉这台电脑的计数。尽力而为，过期也会被网关忽略。 */
+  /** When the push loop stops (Companion exits), remove this computer's counts from the gateway. Best-effort; expired entries are ignored by the gateway anyway. */
   async #retireLiveActivity() {
     await this.#credentials?.retireLiveActivity();
     const gateway = this.#gateway;
@@ -792,9 +794,9 @@ export class Notifications {
   }
 
   /**
-   * 撤回：请求已被别处处理（或被新请求替代、终端已结束），而这台设备还没读过的提醒，用同一个替换键
-   * 再发一条「已在别处处理」，把锁屏上的原通知换掉。只尽力一次；App 打开时的对账清理和点开时的核对
-   * 才是保证。core 暂时不可用或无法核对时不撤回。
+   * Withdrawal: when a request has been handled elsewhere (or superseded, or the terminal finished), replace unread alerts on each device
+   * with "Handled elsewhere" using the same collapse key. Best-effort once; reconciliation on app open and verification on tap
+   * remain the guarantee. Skipped if core is temporarily unavailable or verification cannot run.
    */
   async #withdrawHandled(
     entries: TerminalInbox["entries"],
@@ -816,7 +818,7 @@ export class Notifications {
     if (!rows.length) return;
     const replaced = this.#db.prepare("UPDATE deliveries SET replaced_at = ? WHERE id = ?");
     const badges = this.#badges(entries);
-    /** 同一请求的原提醒和补推共用替换键：每台设备每个请求只发一条。 */
+    /** Original alert and snooze re-push share a collapse key: send at most one replacement per request per device. */
     const sent = new Set<string>();
     const sending: Promise<void>[] = [];
     for (const row of rows) {
@@ -842,7 +844,7 @@ export class Notifications {
         request,
         collapse,
       });
-      // 网关的转发记录按转发 id 去重，撤回与原提醒是两次转发，用新的 id。
+      // Gateway forwarding records deduplicate by forward id; withdrawal is a separate forward from the original alert, so use a new id.
       sending.push(
         this.#deliver(
           recipient,
@@ -884,14 +886,14 @@ export class Notifications {
       for (const alert of alertsOf(entry)) {
         signal.throwIfAborted();
         if (this.#snapshotBaseline.has(alert.key)) continue;
-        // 有设备正在前台看这个终端：只记去重、视为已读，不推送；查看结束后新的提醒照常推送。
+        // A device is actively viewing this terminal in the foreground: record for deduplication and mark as read without pushing; new alerts afterwards push normally.
         const viewing = context.viewing(entry.reference);
-        // 电脑有人在用时，登记了「只在离开电脑时提醒」的设备不收已完成：同样只记去重，之后离开也不补推。
+        // While someone is at the computer, devices registered with "Notify only when away" do not receive Done alerts: also record for deduplication without re-pushing on later departure.
         const present = alert.state === "done" && !context.away();
         const now = Date.now();
         const due: { recipient: Recipient; id: string }[] = [];
         for (const recipient of recipients) {
-          // 出错和已完成只提醒登记之后发生的，避免首次登记时把旧结果全推一遍。
+          // Only alert for error and done events that occurred after registration, avoiding a flood of old results on first registration.
           if (alert.state !== "blocked" && (entry.since ?? 0) < recipient.registeredAt) continue;
           const quiet = viewing || (present && recipient.doneOnlyWhenAway);
           const id = randomUUID();
@@ -908,7 +910,7 @@ export class Notifications {
           ).changes;
           if (reserved && !quiet) due.push({ recipient, id });
         }
-        // 已写入 deliveries 去重表后即可释放实时确认标记，交由持久化去重表接管。
+        // Once persisted to the deliveries deduplication table, release the live confirmation flag and hand over to persistent deduplication.
         if (recipients.length > 0) {
           this.#confirmedEventKeys.delete(alert.key);
         }
@@ -939,8 +941,8 @@ export class Notifications {
   }
 
   /**
-   * 每台设备的角标：仍在等你处理、没被环境标成已读 / 静音 / 稍后提醒，且推给这台设备后它还没读过的请求数。
-   * 前台查看时没推的（suppressed）不算；在投递之后才算，所以要在发送时（投递已落库）现算。
+   * Badge count per device: requests still in Needs you, not marked read/muted/snoozed by the environment, that were pushed to this device and remain unread.
+   * Foreground-suppressed alerts are excluded; computed at send time (after delivery rows are persisted) since counts reflect delivered alerts.
    */
   #badges(entries: TerminalInbox["entries"]): (device: string) => number {
     const keys = new Map<string, string[]>();
@@ -1016,8 +1018,8 @@ export class Notifications {
     if (!deliveries.length) return;
     const postpone = this.#db.prepare("UPDATE deliveries SET receipt_due = ? WHERE id = ?");
     for (const { id } of deliveries) postpone.run(now + RECEIPT_RETRY_MS, id);
-    // 回执按投递发出的那条路查：直连的问 Expo，经网关的问同一个网关；换了服务就查不到，到期作罢。
-    // 经凭据的再按设备分：每台设备用自己的凭据查。
+    // Check receipts along the exact route used for delivery: direct queries Expo, gateway queries the same gateway; give up on expiry if the service changed.
+    // Credentialed routes are further grouped by device so each device checks with its own credential.
     const routes = new Map<string, typeof deliveries>();
     for (const delivery of deliveries) {
       const key = delivery.via.startsWith(CREDENTIAL_VIA_PREFIX)
@@ -1043,12 +1045,12 @@ export class Notifications {
           if (receipt.details?.error === "DeviceNotRegistered") this.#removeToken(device, token);
         }
       } catch {
-        // 回执查询可安全重试。
+        // Receipt checks are safe to retry.
       }
     }
   }
 
-  /** 经凭据的回执用这台设备此刻的凭据查（换过凭据也查得到同一登记的转发）。 */
+  /** Check credentialed receipts using the device's current credential (works even after credential rotation for forwards under the same registration). */
   async #credentialReceipts(
     via: string,
     device: string | undefined,
@@ -1083,8 +1085,8 @@ export class Notifications {
   }
 
   /**
-   * 把设备登记同步到网关：受信、有 token 的设备 PUT 到此刻挂着的服务；撤销了、token 失效了，
-   * 或登记在别的服务上的，到原服务 DELETE。网络失败的留到下一轮重试。
+   * Sync device registrations to the gateway: PUT trusted devices with tokens to the currently linked service;
+   * DELETE revoked devices, invalidated tokens, or registrations on other services from their original service. Network failures retry on the next pass.
    */
   async #syncGateway(trusted: ReadonlySet<string>, signal: AbortSignal) {
     const gateway = this.#gateway;
@@ -1126,7 +1128,7 @@ export class Notifications {
           signal,
         )
         .catch(() => undefined);
-      // 401：环境已不在那个服务的账号上，网关随 EnvironmentLink 删掉了登记。
+      // 401: environment is no longer under that service's account; gateway removed the registration along with EnvironmentLink.
       if (reply && (reply.kind !== "error" || reply.status === 401)) forget.run(row.device);
     }
     if (!service) return;
@@ -1152,8 +1154,8 @@ export class Notifications {
   }
 
   /**
-   * 发一条 Expo Push 消息：网关上有这台设备（同一服务、同一 token）的登记就交给网关，
-   * 否则直连 Expo。返回 Expo 的响应体和实际走的路。
+   * Sends one Expo Push message: routes through the gateway if the device is registered there (same service and token),
+   * otherwise sends directly to Expo. Returns Expo's response body and the actual route used.
    */
   async #deliver(
     recipient: Recipient,
@@ -1162,7 +1164,7 @@ export class Notifications {
     signal: AbortSignal,
   ): Promise<{ body: unknown; via: string }> {
     const { to: _to, ...sealed } = message;
-    // 登录自建服务的官方 App 附了凭据：交给官方网关。凭据作废或网关是旧版时往下走原来的路。
+    // Official app signed in to a self-hosted service attached a credential: route via official gateway; fall back to standard path if revoked or legacy gateway.
     const route = this.#credentials?.route(recipient.device, recipient.registration);
     if (route) {
       const reply = await this.#credentials?.send(route, forwardId, sealed, signal);
@@ -1190,7 +1192,7 @@ export class Notifications {
       );
       if (reply.kind === "ok") return { body: reply.body, via: service.origin };
       if (reply.kind === "error") {
-        // 网关丢了这台设备的登记：下一轮重新同步。
+        // Gateway lost this device's registration: re-sync on the next pass.
         if (reply.error === "device_not_registered") {
           this.#db
             .prepare("DELETE FROM gateway_registrations WHERE device = ?")
@@ -1204,7 +1206,7 @@ export class Notifications {
   }
 
   #removeToken(device: string, token: string) {
-    // 保留历史回执，同时让失效 token 停止接收新提醒。
+    // Preserve historical receipts while stopping an invalidated token from receiving new alerts.
     this.#db
       .prepare("UPDATE registrations SET token = '' WHERE device = ? AND token = ?")
       .run(device, token);
@@ -1242,7 +1244,7 @@ export class Notifications {
       const alert = baseAlert(entry);
       if (alert) activeBaseKeys.add(alert.key);
     }
-    // 清理已消失条目的陈旧基线与确认标记，避免集合持续增长或误吞后续同名新变化。
+    // Prune stale baseline entries and confirmation flags for disappeared entries so the sets do not grow unboundedly or swallow future changes with the same key.
     for (const key of this.#snapshotBaseline) {
       if (!activeBaseKeys.has(key)) this.#snapshotBaseline.delete(key);
     }
@@ -1260,7 +1262,7 @@ export class Notifications {
     }
     if (projected.origin === "snapshot" || projected.origin === "missed") {
       for (const key of activeBaseKeys) {
-        // 已由实时 event 确认、尚未完成发送的新提醒绝不被后续插队的 snapshot/missed 覆盖进基线。
+        // New alerts confirmed by live events and not yet sent must never be overwritten into the baseline by an interleaving snapshot/missed recovery.
         if (this.#confirmedEventKeys.has(key)) continue;
         this.#snapshotBaseline.add(key);
       }

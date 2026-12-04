@@ -87,8 +87,8 @@ const REFUSALS: Record<RemoteRefusal, string> = {
 };
 
 /**
- * 地址里选的空间按目录和所选 core 的布局解析（resolveSpaceSelection），侧栏和主区用同一份结果。
- * 指向已不存在的 core 或空间时按没选处理，并把 search 里的无效值换掉（replace，不留历史记录）。
+ * Resolve the URL-selected Space against the directory and selected core layout (`resolveSpaceSelection`) so sidebar and main area share the same result.
+ * Treat references to missing cores or Spaces as unselected and replace invalid search params without adding a history entry.
  */
 function useSelectedSpace(
   requested: SpaceSelection | undefined,
@@ -98,8 +98,8 @@ function useSelectedSpace(
   const { client } = useWorkbench();
   const core = requested && directory?.cores.find((core) => core.coreId === requested.coreId);
   const coreId = core ? core.coreId : "";
-  // 与侧栏 Spaces 段同一个布局查询（同一份缓存）；重读期间不下结论，新建的空间写回缓存前不会被当成无效。
-  // 电脑离线或机器断线时不轮询，恢复后 core/status 变化会重新启用（SIGO-195 review A5）。
+  // Shares the same layout query cache as the sidebar Spaces section; avoid concluding while refetching so newly created Spaces are not treated as invalid before cache writeback.
+  // Do not poll when the computer or machine target is offline; core/status updates re-enable it on recovery (SIGO-195 review A5).
   const layout = useQuery(
     layoutQuery(
       coreId ? client : undefined,
@@ -116,16 +116,16 @@ function useSelectedSpace(
 }
 
 /**
- * 工作台外框：侧栏、键位和侧栏收起状态。换电脑（Inbox、⌘K、⌘J、前进后退）时外框不重新挂载，
- * 侧栏的段落折叠、Inbox 焦点和各电脑的 Inbox 流都保留；主区按电脑各挂一层（各电脑的连接状态互不串）。
- * 环境查询按环境身份缓存，外框读到的目录与主区是同一份。
+ * Workbench outer frame: sidebar, shortcuts, and sidebar collapsed state. Switching computers (Inbox, Cmd+K, Cmd+J, history back/forward)
+ * keeps the frame mounted so sidebar section collapse, Inbox focus, and per-computer Inbox streams persist; the main area mounts one layer per computer so connection states stay isolated.
+ * Environment queries are keyed by environment identity, so the frame and main area read the same directory.
  */
 interface WorkbenchPageProps {
   search: WorkbenchSearch;
   initial: WindowSceneTarget | undefined;
 }
 
-/** 地址里的 Space 已失效（删掉了、core 没了）：换成只指这台电脑的地址（replace，不留历史记录）。 */
+/** URL Space is invalid (deleted or core gone): replace with a computer-only URL without adding a history entry. */
 function useInvalidSpaceRedirect(
   environmentId: string,
   requested: string | undefined,
@@ -153,7 +153,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   const request = state.request;
   const current = useCurrentTerminal();
   const workbench = useWorkbench();
-  // 读不到电脑时环境查询保留上次的数据（失联、本机 core 断开），所以「读到过目录」与主区显示的目录一致。
+  // Environment query retains prior data when the computer is unreachable (disconnect or local core lost), so "had directory" matches what the main area shows.
   const data = environment.data;
   const directory = data?.kind === "directory" ? data.directory : undefined;
   const companionPresence = useCompanionPresence();
@@ -172,7 +172,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
       ? { coreId: search.core, spaceId: search.space }
       : undefined;
   const resolved = useSelectedSpace(requestedSpace, directory, !directoryOffline);
-  // 地址里没选 Space 时的默认项只算一次：侧栏高亮和主区显示同一个归组后的 Space（SIGO-195 review A7）。
+  // Compute the default Space once when none is in the URL so sidebar highlight and main area show the same grouped Space (SIGO-195 review A7).
   const defaultLayouts = useQueries({
     queries: (directory?.cores ?? []).map((core) =>
       layoutQuery(client, core.coreId, !directoryOffline && layoutReadable("online", core.machine)),
@@ -191,7 +191,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
     requestedSpace?.spaceId,
     resolved.invalid && state.phase === "idle",
   );
-  // 新窗口直达的目标（共享链接、修饰键打开的新标签）也经窗口交接打开一次：焦点交给目标终端，标签按链接选好。
+  // Direct-entry targets in a new window (shared links or modified-click tabs) also go through window handoff once: focus the target terminal and select the linked tab.
   const entered = useRef(false);
   const cache = useQueryClient();
   const initialCore =
@@ -210,7 +210,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
         !resolved.invalid;
   useLayoutEffect(() => {
     if (!initial || !initialLive || entered.current || state.phase !== "idle") return;
-    // 修饰键打开的新标签可能留在后台：等页面可见时再交焦点。
+    // Modified-click tabs may open in the background: wait until the page is visible before moving focus.
     function start() {
       if (!initial || document.hidden || entered.current) return;
       entered.current = true;
@@ -230,35 +230,35 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
     document.addEventListener("visibilitychange", start);
     return () => document.removeEventListener("visibilitychange", start);
   }, [initial, initialLive, state.phase, windowScene, client, cache, host]);
-  // 就地呈现到哪台电脑（选中态 store）；没有时按地址。只订阅电脑，换 Space、换标签不重渲染外框。
+  // Which computer is presented in place (selection store), falling back to the URL. Subscribe only to environmentId so switching Spaces or tabs does not rerender the frame.
   const { selection } = windowScene;
   const chosenEnvironment = useSyncExternalStore(
     selection.subscribe,
     () => selection.choice()?.environmentId,
   );
   const shownEnvironmentId = chosenEnvironment ?? environmentId;
-  // 正在打开、等目标电脑挂上的工作区目标（别的电脑第一次打开）。
+  // Workspace target currently opening and waiting for the target computer to mount (first open of another computer).
   const openingEnvironment =
     state.phase !== "idle" && request?.target?.kind === "workspace"
       ? request.target.environmentId
       : undefined;
-  // 主区常挂（ADR-0028）：看过的电脑都留着一层，再回去是就地呈现；远程电脑的流量由挂载策略管。
+  // Keep main-area layers mounted (ADR-0028): visited computers stay mounted for in-place return, while remote traffic is governed by the mount policy.
   const [mounted, setMounted] = useState<readonly string[]>(() => [environmentId]);
   const wanted = [environmentId, shownEnvironmentId, openingEnvironment].filter(
     (id): id is string => !!id && !mounted.includes(id),
   );
   if (wanted.length > 0) setMounted([...mounted, ...new Set(wanted)]);
   const isTrusted = data?.kind === "directory" || data?.kind === "devices";
-  // 受信设备（经中继）在工作台各页都能看到「新设备已连接」；本机主人与桌面不经设备证明，不读这一项。
+  // Trusted devices (via Relay) see new-device notices across workbench pages; Local owner and desktop skip device proof and do not read this.
   const newDevices = useNewDevices(isTrusted && client.target.via === "relay");
-  // 本机主人（桌面、本机浏览器）的新设备与批准请求在设置页「账号与设备」处理，账号入口上带待处理数。
+  // Local owner (desktop and local browser) handles new devices and approval requests in Settings -> Account and devices, badged on the account entry.
   const deviceNotices = useDeviceNoticeCount();
-  // 底栏入口与角标：经中继打开的电脑数受信设备看到的通知，其余数本机的；有本机环境连接才能添加手机。
+  // Footer entries and badge: count trusted-device notices for Relay-opened computers and local notices otherwise; Add phone requires a local environment connection.
   const webNoticeCount = newDevices.data
     ? newDevices.data.approvals.length + newDevices.data.devices.length
     : 0;
-  // Main 画板：受信后工作台左侧是 Inbox 与 Spaces 侧栏（目录页和终端页都有）。
-  // 桌面连不上本机 core（或读不到主区那台电脑）时也保留侧栏和底栏，账号、设置和别的电脑才有入口。
+  // Main board: once trusted, show the Inbox and Spaces sidebar on the left (on both directory and terminal pages).
+  // Keep sidebar and footer on desktop even when the local core or main computer is unreachable so Account, Settings, and other computers remain accessible.
   const sidebar = (directory || desktop) && (
     <WorkbenchSidebar
       directory={directory}
@@ -275,14 +275,14 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
       onCollapse={toggleSidebar}
     />
   );
-  // 侧栏收起后，展开按钮放在标签栏最左侧。
+  // When the sidebar is collapsed, place the expand button at the far left of the tab bar.
   const leading = sidebarCollapsed ? (
     <>
       <SidebarExpandButton onExpand={toggleSidebar} />
       <ToolbarPaletteButton />
     </>
   ) : null;
-  // 有没有侧栏都渲染同一个外层元素，主区在树里的位置不变，侧栏出现时不重新挂载。
+  // Render the same outer wrapper with or without a sidebar so the main area keeps its tree position and does not remount when the sidebar appears.
   return (
     <DeskShell sidebar={sidebar} sidebarCollapsed={sidebarCollapsed} dimMain={frameScopes.dimMain}>
       {mounted.map((id) => {
@@ -335,7 +335,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
 type CurrentTerminal = ReturnType<typeof useCurrentTerminal>;
 const NO_TERMINAL: CurrentTerminal = { page: false, reference: undefined };
 
-/** 地址里打开的终端（嵌套的终端路由）；不在终端页时 page 为 false。 */
+/** Terminal opened by the URL (nested terminal route); `page` is false outside terminal pages. */
 function useCurrentTerminal() {
   const terminalMatch = useMatch({ from: TERMINAL_ROUTE, shouldThrow: false });
   return {
@@ -344,7 +344,7 @@ function useCurrentTerminal() {
   };
 }
 
-/** 一台电脑的主区一层。显示着的在上面；后台的照常挂着（ADR-0028），打开它时就地换到前台。 */
+/** Main-area layer for one computer. The active layer sits in front while background layers stay mounted (ADR-0028) for in-place foregrounding. */
 function ComputerSlot({
   request,
   role,
@@ -354,11 +354,11 @@ function ComputerSlot({
   selectedSpace,
   leading,
 }: {
-  /** 正在打开、目标在这台电脑上的意图：这台电脑拒绝或连不上时由这里判失败。 */
+  /** Open intent targeting this computer: fail here if this computer refuses or is unreachable. */
   request: WindowSceneRequest | undefined;
   role: "source" | "active" | "hidden";
   sidebar: boolean;
-  /** 地址指的就是这台电脑。 */
+  /** Whether the URL currently points to this computer. */
   routed: boolean;
   terminal: CurrentTerminal;
   selectedSpace: SpaceSelection | undefined;
@@ -388,7 +388,7 @@ function ComputerSlot({
     else if (missingCore && !environment.isFetching)
       scene.fail(request, "Target core is offline. Please try again.");
   }, [request, refused, missingCore, environment.isError, environment.isFetching, scene]);
-  // 打开别处没成（取消、失败）回到这一层时，焦点还给它的终端。
+  // Return focus to this layer's terminal when an open elsewhere is cancelled or fails.
   const lastRole = useRef(role);
   useLayoutEffect(() => {
     if (lastRole.current === "source" && role === "active" && root.current)
@@ -419,7 +419,7 @@ function ComputerSlot({
   );
 }
 
-/** 一台电脑的主区：连接、授权、失联与重连状态都属于这台电脑，换电脑时随 key 重新挂载。 */
+/** Main area for one computer: owns connection, authorization, disconnect, and reconnect state, remounted by key per computer. */
 function ComputerMain({
   environment,
   sidebar: hasSidebar,
@@ -430,24 +430,24 @@ function ComputerMain({
   leading,
 }: {
   environment: ReturnType<typeof useEnvironmentQuery>;
-  /** 外框是否画了侧栏：有侧栏时主区按 Main 画板分成标签栏、窗格区和状态栏。 */
+  /** Whether the outer frame renders a sidebar: with a sidebar, the main area splits into tab bar, pane stage, and status bar per the Main board. */
   sidebar: boolean;
-  /** 地址指的就是这台电脑。 */
+  /** Whether the URL points to this computer. */
   routed: boolean;
-  /** 地址里打开的单个终端（只对地址所在的电脑）。 */
+  /** Standalone terminal opened by the URL (only for the routed computer). */
   terminal: CurrentTerminal;
   selectedSpace: { coreId: string; spaceId: string } | undefined;
   newDevices: ReturnType<typeof useNewDevices>;
-  /** 标签栏最左侧（侧栏收起时的展开按钮）。 */
+  /** Leftmost slot of the tab bar (expand button when the sidebar is collapsed). */
   leading: ReactNode;
 }) {
   const { host, environmentId, local, localEnvironmentId, client } = useWorkbench();
   const desktop = host;
   const { authorize, logout } = useEnvironmentActions("terminals");
   const { confirm, revoke, approve, deny } = useDeviceActions();
-  // 工作台内导航（Inbox、⌘J、侧栏 Space）经 router 改地址，不整页重载：选中的空间在 search 里，
-  // 单个终端是嵌套的终端路由（`/terminals/$coreId/$terminalId`），由下面的 Outlet 渲染。
-  // 就地呈现到这台电脑的工作区时（地址随后跟上），单终端页先让给工作区。
+  // In-workbench navigation (Inbox, Cmd+J, sidebar Spaces) updates the URL via router without full reload: selected Space lives in search,
+  // and standalone terminals live on the nested child route (`/terminals/$coreId/$terminalId`) rendered by Outlet below.
+  // Yield the standalone terminal page to the workspace immediately on in-place presentation (URL catches up right after).
   const { selection } = useWindowScene();
   const chosenHere = useSyncExternalStore(
     selection.subscribe,
@@ -455,12 +455,12 @@ function ComputerMain({
   );
   const terminalPage = routed && terminal.page && !chosenHere;
   const current = terminalPage ? terminal.reference : undefined;
-  // 单个终端页的在场投影（SIGO-115）：标签栏右侧写「iPhone 正在查看」。
+  // Presence projection for a standalone terminal page (SIGO-115): shows "iPhone is observing" on the right of the tab bar.
   const [pageViewers, setPageViewers] = useState<readonly ControlHolder[]>([]);
-  // 终端断线时保留已打开的视图，访问会话恢复期间画面留在当前页面。
-  // 桌面连不上本机 core 时也保留上次读到的目录：工作台调暗留在原处，横幅压在上面（DeskStateCoreLost）。
-  // Web 读不到远端电脑但之前读到过目录：工作台留在原处，窗格保留最后一帧并调暗，底部写失联多久（DeskStatePanes）。
-  // 桌面主区看账号下另一台电脑（SIGO-112）时同样处理：那台电脑失联不是本机 core 断开。
+  // Keep open views across terminal disconnects so the screen stays put while the access session recovers.
+  // Also retain the last directory on desktop when local core is unreachable: dim the workbench in place under a banner (DeskStateCoreLost).
+  // On Web when a remote computer is unreachable after a prior directory load: keep the workbench in place with panes dimmed on their last frame and disconnect duration at the bottom (DeskStatePanes).
+  // Apply the same handling when desktop views another computer on the account (SIGO-112): that computer disconnecting is not local core loss.
   const companionPresence = useCompanionPresence();
   const existingDirectory =
     environment.data?.kind === "directory" ? environment.data.directory : undefined;
@@ -504,7 +504,7 @@ function ComputerMain({
   function reportFrame(at: number) {
     lastFrameAtRef.current = at;
   }
-  // 桌面看另一台电脑时，失联条写账号「我的电脑」里的名字（与侧栏组头一致），不写那台电脑报的主机名。
+  // When desktop views another computer, show its name from Account "My computers" (matching the sidebar group header) in the disconnect bar rather than its reported hostname.
   const listed = useDesktopEnvironments(desktopComputer).data?.environments;
   const listedName = listed?.find(({ id }) => id === environmentId)?.name;
   const activeCoreStatus = result?.kind === "directory" ? result.directory.coreStatus : undefined;
@@ -515,7 +515,7 @@ function ComputerMain({
     fallbackNextRetryAt: environment.nextRetryAt,
     onRetry: environment.refetch,
   });
-  // 终端数据通道经 Companion（ADR-0028）：Companion 重启后本机窗格（桌面与本机浏览器）都递增 recoveries 重新附着。
+  // Terminal data channels run through Companion (ADR-0028): when Companion restarts, local panes (desktop and local browser) increment recoveries to reattach.
   const recoveries =
     reconnect.snapshot.recoveries +
     computer.recoveries +
@@ -523,7 +523,7 @@ function ComputerMain({
   const isTrusted = result?.kind === "directory" || result?.kind === "devices";
   const refusal = authorize.isError ? remoteRefusal(authorize.error) : undefined;
 
-  // 单个终端页也算焦点终端（SIGO-197）：从 Inbox 或 ⌘K 打开后按「＋」仍沿用它的实际 cwd。
+  // Standalone terminal pages also count as the focused terminal (SIGO-197): pressing "+" after opening via Inbox or Cmd+K inherits its actual cwd.
   const pageTerminal =
     result?.kind === "directory" && current
       ? result.directory.cores
@@ -673,7 +673,7 @@ function ComputerMain({
               >
                 Reconnect
               </Button>
-              {/* 浏览器上没有侧栏可回：给回「我的电脑」的入口。 */}
+              {/* Browser has no sidebar here: offer a link back to My computers. */}
               <Link
                 to="/"
                 className={cn(buttonVariants({ variant: "secondary" }), "text-fg! no-underline")}
@@ -709,7 +709,7 @@ function ComputerMain({
 
   const computerDisplayName =
     listedName || (result?.kind === "directory" ? result.directory.name : "") || "This computer";
-  // 横幅按四范围精准区分：环境传输中断（Companion/中继）vs 本机 core 失联 vs 远端电脑宿主 core 失联。
+  // Distinguish banners precisely across scopes: environment transport loss (Companion/Relay) vs local core loss vs remote computer host core loss.
   const notices = (
     <>
       {scopes.transportLost &&
@@ -749,8 +749,8 @@ function ComputerMain({
       {coreLost && <DesktopCoreLostFooter />}
     </>
   );
-  // Main 画板四块：侧栏 ｜ 标签栏 / 窗格区 / 状态栏。各块内容归线 F（侧栏）和线 G（标签栏、窗格区、状态栏）。
-  // 目录页的标签栏和窗格区由 Workspace 给出（选中的标签、焦点窗格在那一层）；终端页只有一个终端。
+  // Four Main board regions: Sidebar | Tab bar / Pane stage / Status bar, aligned to track F (sidebar) and track G (tab bar, pane stage, status bar).
+  // Directory pages get tab bar and pane stage from Workspace (active tab and focused pane live there); terminal pages show a single terminal.
   if (!hasSidebar) return content;
   return (
     <CoreLinkContext
@@ -777,7 +777,7 @@ function ComputerMain({
             : undefined,
       }}
     >
-      {/* 单终端页下面工作区照常挂着（ADR-0028：终端常挂），从这一页点回 Space、标签也是就地呈现。 */}
+      {/* Keep Workspace mounted underneath the standalone terminal page (ADR-0028: terminals stay mounted) so clicking back to a Space or Tab presents in place. */}
       {result?.kind === "directory" && (
         <WorkbenchLayer hidden={!workspacePage}>
           <WindowSceneRole value={workspacePage ? role : "hidden"}>
@@ -806,7 +806,7 @@ function ComputerMain({
           <WorkbenchStatusBar
             directory={result?.kind === "directory" ? result.directory : undefined}
           />
-          {/* 终端页没有窗格区：⌘T 与 ⌘K「新建终端」由这里打开新建终端弹窗。 */}
+          {/* Standalone terminal pages have no pane stage: Cmd+T and Cmd+K "New terminal" open the new-terminal dialog from here. */}
           {result?.kind === "directory" && current && (
             <StandaloneNewTerminal directory={result.directory} reference={current} />
           )}
@@ -817,8 +817,8 @@ function ComputerMain({
 }
 
 /**
- * 本机入口（桌面、本机浏览器）：首次启动先走引导（DeskCoreMissing），走完后直接进工作台。
- * 完成标记在本机环境里，两边共用；读不到引导状态时不拦着。
+ * Local entry (desktop and local browser): run first-launch onboarding (DeskCoreMissing) before entering the workbench.
+ * The completion flag lives in the local environment and is shared by both; do not block if onboarding state cannot be read.
  */
 function LocalEntry(props: WorkbenchPageProps) {
   const onboarding = useOnboarding();
@@ -828,8 +828,8 @@ function LocalEntry(props: WorkbenchPageProps) {
 }
 
 /**
- * `/computers/$environmentId` 的页面：本机工作台（桌面、本机浏览器，先过首次引导）或经中继打开的电脑。
- * 工作台身份由外层的 WorkbenchContext 给出；设置是叠在工作台上的弹窗（地址里的 `settings`）。
+ * Page for `/computers/$environmentId`: either the local workbench (desktop or local browser, after onboarding) or a computer opened via Relay.
+ * Workbench identity comes from the outer WorkbenchContext; Settings is a modal overlaid on the workbench (`settings` in URL search).
  */
 export function WorkbenchPage(props: WorkbenchPageProps) {
   const { localEnvironmentId } = useWorkbench();

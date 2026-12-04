@@ -112,7 +112,7 @@ export function startLocalRelay(env: NodeJS.ProcessEnv, signal: AbortSignal) {
     stdio: ["ignore", "ignore", "inherit", "ipc"],
     detached: true,
   });
-  // 本地账号登录在 IPC 消息之前，给整个启动过程一个时限。
+  // Local account login happens before the IPC message; give the whole startup a timeout.
   return {
     async ready() {
       const waiting = new AbortController();
@@ -138,7 +138,7 @@ export function startLocalRelay(env: NodeJS.ProcessEnv, signal: AbortSignal) {
 async function stopGroup(child: ChildProcess) {
   if (child.pid === undefined) return;
   const done = child.exitCode !== null || child.signalCode !== null;
-  // 进程组仅含本次启动的 Worker 和它的 Companion/登录子进程。
+  // The process group only contains the Worker started here and its Companion/login child processes.
   try {
     process.kill(-child.pid, "SIGTERM");
   } catch (error) {

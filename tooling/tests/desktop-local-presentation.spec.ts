@@ -7,10 +7,10 @@ import { runCompanion } from "./companion-fixture.ts";
 import { evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 
-// SIGO-289（ADR-0028）：桌面工作台走本地 VT 新路径。窗口跨源隔离；终端数据通道由页面的 worker 直接持有——
-// 桌面托管 Companion 时经主进程交接的 MessagePort 直达托管 Companion，命令行先起 Companion 时 worker 直连它的回环
-// WebSocket（握手 cookie 由主进程补上）。主进程不转发终端字节，也没有终端 Host 进程（SIGO-295 删除）。
-// 真实隔离 core：字节与 PTY 尺寸只信探针；画面以渲染器画上的文字（screenText）为准。
+// SIGO-289 (ADR-0028): Desktop workbench uses the new local VT path. Window is cross-origin isolated; the terminal data channel is held directly by the page's worker:
+// when desktop hosts Companion, a MessagePort handed off via the main process connects straight to managed Companion; when CLI runs Companion first, the worker connects directly to its loopback
+// WebSocket (handshake cookie supplied by the main process). The main process never forwards terminal bytes, and there is no Terminal Host process (removed in SIGO-295).
+// Real isolated core: bytes and PTY dimensions trust only the probe; screen content is verified via renderer screenText.
 
 const hc = process.env.SIGO_TEST_HC;
 
@@ -30,7 +30,7 @@ test.afterEach(async () => {
   root = undefined;
 });
 
-/** 主进程起过的 utility process 名字（托管 Companion、终端 Host）。 */
+/** Utility process names started by the main process (managed Companion, Terminal Host). */
 function utilities(electron: ElectronApplication) {
   return electron.evaluate(({ app: electronApp }) =>
     electronApp
@@ -40,7 +40,7 @@ function utilities(electron: ElectronApplication) {
   );
 }
 
-/** 探针终端放在桌面与命令行都会扫描的 `$XDG_RUNTIME_DIR/herdr-core/` 下，另起一个右侧终端，布局放左右两格。 */
+/** Place the probe terminal under `$XDG_RUNTIME_DIR/herdr-core/` scanned by both desktop and CLI, start a second right terminal, and lay out two side-by-side panes. */
 async function prepareCore() {
   root = mkdtempSync("/tmp/hbdl-");
   mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
@@ -79,7 +79,7 @@ async function prepareCore() {
   return root;
 }
 
-/** 启动桌面，记下主进程回给页面的数据通道是哪一种（端口还是回环地址）。 */
+/** Launch desktop and record which data-channel link kind the main process returns to the page (port or loopback URL). */
 async function launchWorkbench(directory: string) {
   app = await launchDesktop(directory);
   const window = await app.firstWindow({ timeout: 10_000 });
@@ -101,7 +101,7 @@ async function launchWorkbench(directory: string) {
   return { electron: app, window };
 }
 
-/** 打开左右分屏的那个标签（侧栏 Space → 标签）。 */
+/** Open the split-pane tab (sidebar Space -> tab). */
 async function openSplit(window: Page) {
   await window.getByRole("button", { name: "本地呈现" }).first().click();
   await expect(window.getByRole("region", { name: "Terminal screen" })).toHaveCount(2, {
@@ -109,7 +109,7 @@ async function openSplit(window: Page) {
   });
 }
 
-/** 第 index 个窗格的渲染器画上的文字。 */
+/** Text rendered by the renderer for the pane at index. */
 function paneText(window: Page, index: number) {
   return window.evaluate(async (at) => {
     const host = Reflect.get(window, "sigoTerminalScreen") as
@@ -122,7 +122,7 @@ function paneText(window: Page, index: number) {
   }, index);
 }
 
-/** 第 index 个窗格标出的 core 行列。 */
+/** Core rows/cols displayed on the pane at index. */
 async function paneGrid(window: Page, index: number): Promise<[number, number] | undefined> {
   const label = await window
     .locator('[data-slot="pane-card"] [data-slot="pane-grid"]')
@@ -132,7 +132,7 @@ async function paneGrid(window: Page, index: number): Promise<[number, number] |
   return cols && rows ? [Number(cols), Number(rows)] : undefined;
 }
 
-/** 按一次键，等左窗格画上 `expected`，返回毫秒（按键在页面里合成，回显以渲染器画上的文字为准）。 */
+/** Press one key and wait until `expected` is drawn in the left pane, returning ms (key is synthesized in-page; echo verified via rendered screenText). */
 function echoLatency(window: Page, key: string, expected: string) {
   return window.evaluate(
     async ([key, expected]) => {
@@ -163,8 +163,8 @@ function percentile(values: readonly number[], p: number) {
 }
 
 /**
- * 共用核对：跨源隔离、主进程没起 Host、两格画面与各自 PTY 行列一致、输入按序到左边探针且回显画上；
- * 返回按键到回显的读数。
+ * Shared checks: cross-origin isolated, main process spawns no Host, both panes' screens and PTY dimensions match, input reaches left probe in order and echoes on screen;
+ * returns key-to-echo latency readings.
  */
 async function verifyWorkbench(electron: ElectronApplication, window: Page) {
   const hostRequests: string[] = [];
@@ -178,7 +178,7 @@ async function verifyWorkbench(electron: ElectronApplication, window: Page) {
   await expect.poll(() => paneText(window, 0), { timeout: 20_000 }).toContain("KEYS[]");
   await expect.poll(() => paneText(window, 1), { timeout: 20_000 }).toContain("KEYS[]");
 
-  // 打开即按本窗格尺寸接管（ADR-0016）：两格各自的 PTY 行列等于窗格标出的行列，没送任何按键。
+  // Opening takes control at this pane's dimensions (ADR-0016): each pane's PTY dimensions match its displayed grid without sending any keys.
   const probes = [() => core!.probe(), () => core!.probeExtra!(0)];
   for (const [index, probe] of probes.entries()) {
     await expect
@@ -189,7 +189,7 @@ async function verifyWorkbench(electron: ElectronApplication, window: Page) {
     expect((await probe()).keys).toBe("");
   }
 
-  // 输入：点进左格，字母、回车、Ctrl+C 按序到探针，回显画上。
+  // Input: click left pane; letters, Enter, and Ctrl+C reach probe in order and echo on screen.
   await window.getByRole("region", { name: "Terminal screen" }).first().press("Enter");
   await window.keyboard.type("ab");
   await window.keyboard.press("Enter");
@@ -204,12 +204,12 @@ async function verifyWorkbench(electron: ElectronApplication, window: Page) {
     const letter = "abcdefghij"[index % 10] as string;
     keys += letter.charCodeAt(0).toString(16);
     const ms = await echoLatency(window, letter, `KEYS[${keys}`);
-    // 前 3 次热身。
+    // First 3 iterations are warmup.
     if (index >= 3) samples.push(ms);
   }
   await expect.poll(async () => (await core!.probe()).keys).toBe(keys);
 
-  // 主进程不起终端 Host、页面不走 Host 的画面 / 查看 / 输入接口：终端字节只在数据通道上。
+  // Main process spawns no Terminal Host, and page hits no Host screen/observe/input endpoints: terminal bytes flow only on the data channel.
   expect(await utilities(electron)).not.toContain("Sigo Terminal Host");
   expect(hostRequests).toEqual([]);
   return {
@@ -231,7 +231,7 @@ test("desktop managed Companion: window is cross-origin isolated, data channel r
   const { electron, window } = await launchWorkbench(directory);
   await expect.poll(() => utilities(electron), { timeout: 15_000 }).toContain("Sigo Companion");
   const reading = await verifyWorkbench(electron, window);
-  // 主进程回的是一条端口（托管），不是回环地址。
+  // Main process returns a port (managed), not a loopback URL.
   expect(await window.evaluate(() => Reflect.get(window, "__recordLinks"))).toEqual(["port:1"]);
   await window.screenshot({ path: join(evidenceDir("SIGO-289"), "hosted-split.png") });
   writeFileSync(

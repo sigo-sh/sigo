@@ -13,9 +13,9 @@ import {
 } from "@sigo/terminals/contract";
 import { afterEach, expect, test } from "vitest";
 
-// 环境侧 Inbox 标记：已读按条目身份记、新 turn 变回未读；稍后提醒到点时请求仍有效就放回未读并留下
-// 「已提醒」，过期就丢掉；静音按终端（地址 + 创建时间）记，终端结束后删除，新终端不受影响。
-// 两个 InboxMarks 打开同一目录，模拟 Companion 与桌面主进程各自的连接。
+// Environment-side Inbox marks: read state is keyed by entry identity and resets on a new turn; when a snooze expires and the request is still active, it returns to unread
+// with a "reminded" mark, or is discarded if expired; mute is keyed by terminal (address + createdAt), deleted after terminal exit, without affecting new terminals.
+// Two InboxMarks instances open the same directory to simulate separate connections from Companion and the desktop main process.
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -49,7 +49,7 @@ function entry(address: string, patch: Partial<InboxEntry> = {}): InboxEntry {
   };
 }
 
-/** 可控的投影：`live` 里的地址算 live 终端（不论是否进 Inbox），其余是已结束。 */
+/** Controllable projection: addresses in `live` count as live terminals (whether in Inbox or not); all others are finished. */
 function projection() {
   let inbox: TerminalInbox = { entries: [], fallback: null };
   const live = new Set<string>();
@@ -98,13 +98,13 @@ test("已读按条目身份记：同一请求保持已读，新 turn 或换了�
   const { marks } = open();
   marks.mark("read", entry("t1"));
   expect(markOf(marks, entry("t1"))).toEqual({ ...NO_INBOX_MARK, read: true });
-  // 新 turn：请求身份变了。
+  // New turn: request identity changed.
   expect(markOf(marks, entry("t1", { turn: 2 }))?.read).toBe(false);
-  // 同一 turn 进入 working：状态变了。
+  // Same turn entering working: state changed.
   expect(markOf(marks, entry("t1", { state: "working", group: "active", since: 2000 }))?.read).toBe(
     false,
   );
-  // 同一地址上的新终端。
+  // New terminal at the same address.
   expect(markOf(marks, entry("t1", { createdAt: 200 }))?.read).toBe(false);
 });
 
@@ -146,7 +146,7 @@ test("稍后提醒：到点前收起；到点时请求仍有效就回到未读�
     muted: false,
   });
   expect(marks.nextDue()).toBeUndefined();
-  // 请求随后被处理（进入新状态）：已提醒作废。
+  // Request subsequently handled (entered a new state): reminded mark is cleared.
   set([entry("t1", { state: "working", group: "active", since: 80_000, request: null })]);
   marks.settle(source);
   expect(markOf(marks, entry("t1"))?.remindedAt).toBeNull();
@@ -161,7 +161,7 @@ test("稍后提醒期间请求被处理：到点时直接丢掉，不回到未�
   set([entry("t1", { turn: 2, since: 500, request: null, state: "working", group: "active" })]);
   now = 1000;
   marks.settle(source);
-  // 原请求又出现也不再提醒：稍后提醒那一行已删除。
+  // Original request reappearing will not remind again: the snooze row was deleted.
   expect(markOf(marks, entry("t1"))).toEqual(NO_INBOX_MARK);
 });
 
@@ -170,10 +170,10 @@ test("静音按终端记，终端结束后删除；同一地址上的新终端�
   const { source, set } = projection();
   set([entry("t1")]);
   marks.mark("mute", entry("t1"));
-  // 新 turn 仍是同一终端，仍然静音。
+  // New turn is still the same terminal, remains muted.
   expect(markOf(marks, entry("t1", { turn: 5 }))?.muted).toBe(true);
   expect(markOf(marks, entry("t1", { createdAt: 300 }))?.muted).toBe(false);
-  // 终端结束：core 还在，终端不在。
+  // Terminal finished: core is still present, terminal is gone.
   set([]);
   marks.settle(source);
   set([entry("t1", { createdAt: 100 })]);

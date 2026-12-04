@@ -25,7 +25,7 @@ function entry(environmentId: string, address: string, over: Partial<InboxEntry>
   };
 }
 
-/** 手动推送的 Inbox 流：每台电脑一条，可推快照、可断开。 */
+/** Manually pushed Inbox streams: one per computer, supporting snapshot pushes and disconnects. */
 class FakeStreams {
   readonly #queues = new Map<string, { push: (inbox: TerminalInbox | Error) => void }>();
   readonly opened: string[] = [];

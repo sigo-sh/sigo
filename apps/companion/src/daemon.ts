@@ -63,74 +63,74 @@ import { markLocalEnvironment, WebAssets } from "./web-assets.ts";
 import type { WorkbenchTarget } from "./workbench.ts";
 
 export interface CompanionOptions {
-  /** 宿主类型，记入单实例锁供 `sigo status` 和后到的一方显示；Companion 不按它改变行为。 */
+  /** Host kind, recorded in the single-instance lock for `sigo status` and later callers to display; Companion does not alter behavior based on it. */
   host: CompanionHostKind;
   stateDirectory: string;
   /**
-   * 固定的 core socket 列表（命令行 `SIGO_CORE_SOCKETS` 多 core 时）。不设时每次连接前按
-   * 「HC_SOCKET → 状态目录里保存的选择 → 本机扫描」重新取，与桌面工作台同一个来源。
+   * Fixed core socket list (for CLI `SIGO_CORE_SOCKETS` multi-core mode). When unset, resolves before each
+   * connection in order: HC_SOCKET -> saved selection in state directory -> local scan, matching the desktop workbench.
    */
   coreSockets?: readonly string[];
-  /** 本机回环监听端口（本机工作台页面、API 与中继隧道转入）；0 由系统分配。只绑 127.0.0.1。 */
+  /** Local loopback listening port (Local workbench page, APIs, and Relay tunnel); 0 lets the OS assign one. Binds to 127.0.0.1 only. */
   port: number;
-  /** Web 构建产物目录；不设时用 `@sigo/web/assets` 所在目录。 */
+  /** Web build assets directory; defaults to the `@sigo/web/assets` package directory. */
   webAssets?: string;
   /**
-   * 额外放行的本机页面来源（必须是 `http://127.0.0.1:<端口>` 或 `http://localhost:<端口>`）：
-   * 开发服务器把 `/api` 代理过来时，请求的 Origin 是开发服务器的地址（SIGO-161）。
+   * Extra allowed local page origins (must be `http://127.0.0.1:<port>` or `http://localhost:<port>`):
+   * when the dev server proxies `/api`, the request Origin is the dev server address (SIGO-161).
    */
   pageOrigins?: readonly string[];
   /**
-   * 沿用的本机凭据 secret（43 个 base64url 字符）。不设时每次启动新生成；开发入口（SIGO-161）在 Companion
-   * 自动重启间传同一份，已打开的页面的本机主人 cookie 继续有效。
+   * Reused local credential secret (43 base64url chars). When unset, generated fresh on each start; the dev entrypoint
+   * (SIGO-161) passes the same secret across Companion restarts so Local owner cookies in open pages remain valid.
    */
   localSecret?: string;
-  /** 显式中继地址；不设时用 `sigo login` 或桌面登录挂上的服务。 */
+  /** Explicit Relay origin; when unset, uses the Service linked via `sigo login` or desktop sign-in. */
   relayOrigin?: URL;
   /**
-   * 直连 Expo Push 的配置（本地夹具或自带 Expo access token）。设了任一项就只直连 Expo；
-   * 都不设时，挂着账号就经服务的推送网关发，服务没有网关或没挂账号时直连 https://exp.host。
+   * Direct Expo Push configuration (local fixture or custom Expo access token). Setting either sends directly to Expo;
+   * otherwise uses the Service's push gateway when linked, or falls back directly to https://exp.host when no gateway or no account link exists.
    */
   pushOrigin?: string;
   pushAccessToken?: string;
-  /** 「稍后提醒」的时长，默认 1 小时；验收时缩短以观察到点补推。 */
+  /** Snooze duration (default 1 hour); shortened during acceptance to observe scheduled re-pushes. */
   inboxSnoozeMs?: number;
 }
 
 export interface Companion {
-  /** 实际监听端口。 */
+  /** Actual listening port. */
   port: number;
-  /** 本机工作台地址，带现签的一次性 token（`sigo start` 打印、`sigo open` 同款）。 */
+  /** Local workbench URL with a freshly signed single-use token (same as printed by `sigo start` and used by `sigo open`). */
   localWorkbenchUrl(): URL;
-  /** 此刻用哪个来源的 core、能不能连上；保存的 core 不在时报告 unreachable，不回退到扫描。 */
+  /** Which core source is active and whether it is reachable; reports unreachable without falling back to scan if a saved core is missing. */
   core(signal?: AbortSignal): Promise<CoreReport>;
-  /** 这台电脑的环境 id。 */
+  /** Environment ID of this computer. */
   environmentId: string;
   /**
-   * 以本机主人身份在一个进程内传输上打开终端数据通道（SIGO-289：桌面托管时经 MessagePort 直达客户端的数据通道 worker）。
-   * `cookie` 是本机主人会话的 cookie（`名=值`，与这个窗口经 loopback 转发 HTTP 时用的同一个，接管范围一致）；
-   * 不是有效的本机主人会话或正在停止时返回 undefined，调用方关掉传输。
+   * Open a Terminal data channel as Local owner over an in-process transport (SIGO-289: MessagePort direct to the client data-channel worker in desktop host).
+   * `cookie` is the Local owner session cookie (`name=value`, matching HTTP calls over loopback from this window for consistent control scope);
+   * returns undefined if not a valid Local owner session or shutting down, and the caller closes the transport.
    */
   openLocalRecords(cookie: string, transport: RecordTransport): OpenChannel | undefined;
-  /** 停止监听和中继连接，中止等待 core 的请求；已开始的 API 收尾后关闭本地存储。 */
+  /** Stop listeners and Relay connection, abort in-flight core requests, and close local storage once active API calls finish. */
   stop(): Promise<void>;
 }
 
 /**
- * 启动结果。同一个状态目录同一时刻只能运行一个 Companion：已有活着的持有者时不启动，
- * 返回 `already_running` 和持有者；持有者进程已不在时接管它留下的锁。
+ * Start result. Only one Companion may run per state directory at a time: returns `already_running` with the
+ * existing live holder if active, or takes over a stale lock if the previous holder process is gone.
  */
 export type CompanionStart =
   | { kind: "started"; companion: Companion }
   | { kind: "already_running"; holder: CompanionHolder };
 
-/** 本机监听入口的拒绝回复（JSON 错误码）。 */
+/** Rejection reply (JSON error code) for the local listener entrypoint. */
 function refuse(response: ServerResponse, status: number, error: string) {
   response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
   response.end(JSON.stringify({ error }));
 }
 
-/** 环境私钥签名（ECDSA P-256、SHA-256；WebCrypto 输出即 P1363），base64url。 */
+/** Sign with the environment private key (ECDSA P-256, SHA-256; WebCrypto outputs P1363), base64url-encoded. */
 async function signEnvironmentMessage(
   signingKey: Awaited<ReturnType<typeof loadRelayIdentity>>["signingKey"],
   message: string,
@@ -153,11 +153,11 @@ export function unlinkedNotice(service: string, trustedDevices: number): string 
 }
 
 /**
- * 启动 Companion 守护进程：本机 HTTP 服务、推送轮询，以及按账号链接出站连接中继。
- * 先对状态目录取单实例锁，`stop()` 关闭本地存储后释放；启动中途失败也释放。
+ * Start the Companion daemon: local HTTP server, push loop, and outbound Relay connection based on account link.
+ * Acquires the state directory's single-instance lock first, releasing it in `stop()` after closing local storage or on startup failure.
  */
 export async function startCompanion(options: CompanionOptions): Promise<CompanionStart> {
-  // 同时确保状态目录存在且私有。
+  // Also ensures the state directory exists and is private.
   const environmentId = loadEnvironmentId(options.stateDirectory);
   const lock = await acquireInstanceLock(options.stateDirectory, options.host);
   if (lock.kind === "held") return { kind: "already_running", holder: lock.holder };
@@ -192,7 +192,7 @@ async function runCompanion(
     fixedSockets
       ? Promise.resolve({ kind: "explicit", sockets: fixedSockets })
       : resolveCoreSource(stateDirectory);
-  // 本机环境的运行状态与结构化诊断日志（SIGO-165 / SIGO-257）：直接接收本机 core 会话状态机的阶段诊断事件。
+  // Local environment runtime state and structured diagnostic log (SIGO-165 / SIGO-257): receives phase diagnostic events directly from the local core session state machine.
   const coreLog = new CoreLog();
   const resolveProgram = await loadProgramResolver();
   const coreSessions = new CoreSessions(fixedSockets ?? coreSocketSource(stateDirectory), {
@@ -203,7 +203,7 @@ async function runCompanion(
     onIdentityChanged: () => abortCoreStreams(),
   });
   const identity = await loadRelayIdentity(stateDirectory);
-  // BootstrapGrant 只认环境此刻所链接的服务和账号；账号解除后不再接受任何 grant（桌面退出登录只清登录会话，不解除链接）。
+  // BootstrapGrant accepts only the Service and Account currently linked to this environment; once unlinked, no grants are accepted (signing out on desktop clears only the login session, not the link).
   const access = new Access(
     stateDirectory,
     {
@@ -221,7 +221,7 @@ async function runCompanion(
       onApprovalRequest(request) {
         console.log(approvalRequestNotice(request));
       },
-      // 推送登记已随撤销删除；让推送循环立刻去网关删掉这台设备的 token。
+      // Push registrations are deleted upon revocation; trigger the push loop to remove the device token from the gateway immediately.
       onDeviceRevoked: () => notifications.sync(),
     },
     [PUSH_REGISTRATION_CASCADE],
@@ -247,18 +247,18 @@ async function runCompanion(
   const agents = new AgentProjection(coreSessions, environmentId, (core, signal) =>
     layoutWatches.placements(core, signal),
   );
-  // 仓库投影（ADR-0009）：与桌面主进程同一组件，用只读 git 按终端 cwd 算各 Space 的分支、worktree 和落后数，
-  // 随布局读取经中继发给受信设备（布局读取要受信设备的持钥证明）。cwd 取自同一份 Agent 投影。
+  // Repository projection (ADR-0009): shared component with desktop main process; runs read-only git per Terminal cwd
+  // to compute branch, Worktree, and behind count for each Space, sent to Trusted devices on layout reads (which require device proof). Cwd comes from the same Agent projection.
   const repositoryProjector = new RepositoryProjector();
-  /** 每台机器只保留当前身份下的一个投影器：key 变了就地替换，旧缓存随之丢掉（review M5）。 */
+  /** Keep one projector per machine under its current identity: replace in place when the key changes so stale caches are discarded (review M5). */
   const remoteProjectors = new Map<string, { key: string; projector: RemoteRepositoryProjector }>();
   const repositories = {
     cwds: (coreId: string) => agents.cwds(coreId),
-    // 本机 core 用本机 git；`hc machine` 目标经 core 在目标机上跑只读 git（SIGO-200）。
+    // Local core uses local git; `hc machine` targets run read-only git on the target machine via core (SIGO-200).
     projectorFor: (target: WorkbenchTarget) => {
       if (!target.machine) return repositoryProjector;
-      // 键带本机 core、远端 id 和本机对它的称呼：core 重启换 id 或 `hc machine rename` 后
-      // 旧投影器的 exec 闭包会一直打到旧名字/旧 core，必须换一个新的（SIGO-200 review L2）。
+      // Key includes local core, remote ID, and local alias: after a core restart changes ID or `hc machine rename`,
+      // the old projector's exec closure would keep targeting the old name/core and must be replaced (SIGO-200 review L2).
       const key = `${target.machine.sourceCoreId}:${target.machine.id}:${target.machine.name}`;
       const existing = remoteProjectors.get(target.machine.id);
       if (existing?.key === key) return existing.projector;
@@ -267,7 +267,7 @@ async function runCompanion(
       return projector;
     },
   };
-  // 接力：离开时查一次终端名（Agent 用 Inbox 里的标题，与手机 Inbox 行一致），终端已不在就不产生。
+  // Handoff: look up Terminal name on departure (Agents use their Inbox title to match mobile Inbox rows); skip if the Terminal is already gone.
   const handoff = new HandoffTracker(environmentId, async (target, signal) => {
     const entry = agents
       .current()
@@ -283,24 +283,24 @@ async function runCompanion(
       ?.terminals.find(({ address, state }) => address === target.address && state === "live");
     return terminal && (terminal.name || terminal.title || terminal.address);
   });
-  // 一台电脑只有这一个 TerminalControl（ADR-0014）：桌面窗口、本机浏览器与设备的接管、查看都在这里裁决。
-  // 有设备打开了接力指向的终端（点了接力卡片或从别处打开）：接力消失；本机主人自己打开不算。
+  // Single TerminalControl per computer (ADR-0014): arbitrates Take control and Observe across desktop window, local browser, and devices.
+  // Clear handoff when a device opens the target Terminal (via handoff card or elsewhere); Local owner opening it does not clear handoff.
   const terminalControl = new TerminalControl(coreSessions, environmentId, {
     onObserve: (target, viewer) => {
       if (viewer.kind === "device") handoff.opened(target);
     },
   });
   const reruns = new TerminalReruns(coreSessions, environmentId);
-  // 终端数据通道（SIGO-284，ADR-0028）：本机监听上的二进制 WebSocket，一条通道挂多个终端。
+  // Terminal data channels (SIGO-284, ADR-0028): binary WebSocket on local listener multiplexing multiple Terminals.
   const dataChannels = new TerminalDataChannels({
     coreSessions,
     environmentId,
     terminalControl,
     shuttingDown: () => shutdown.signal.aborted,
   });
-  /** 本机主人（桌面）最近一次报告的离开状态；undefined 是没人报告过（命令行宿主），按离开处理。 */
+  /** Most recent away state reported by Local owner (desktop); undefined when never reported (CLI host), treated as away. */
   let desktopAway: boolean | undefined;
-  /** 接力上报（本机主人经 API）：桌面最后聚焦的终端与电脑离开状态。 */
+  /** Handoff reports (from Local owner via API): desktop's last focused Terminal and computer away state. */
   const handoffReports = {
     focus: (target: TerminalTarget | null, since: number) => handoff.focus(target, since),
     presence(away: boolean, at: number) {
@@ -311,11 +311,11 @@ async function runCompanion(
   const marks = new InboxMarks(stateDirectory, environmentId, {
     ...(options.inboxSnoozeMs !== undefined && { snoozeMs: options.inboxSnoozeMs }),
   });
-  // Inbox 列表、Inbox 流和推送都读套上标记的投影。
+  // Inbox list, Inbox stream, and push notifications all read from the marked projection.
   const inbox = marks.marked(agents);
-  // Inbox 列表与 Inbox 流另带接力条目；推送不看接力。
+  // Inbox list and Inbox stream also include handoff entries; push notifications ignore handoff.
   const inboxWithHandoff = handoff.attach(inbox);
-  // 接管记录随终端结束删除：只留仍在 Inbox 里的终端（快速回复和过期页只用得到这些）。
+  // Drop control records when Terminals exit: keep only Terminals still in Inbox (needed only for Quick reply and stale notices).
   agents.subscribe(() => {
     const projected = agents.current();
     if (projected)
@@ -323,7 +323,7 @@ async function runCompanion(
   });
   const pendingApi = new Set<Promise<void>>();
   const shutdown = new AbortController();
-  // 打开着 core 流的请求；换 core 或停止时一起中止。
+  // Requests with open core streams; aborted together on core switch or shutdown.
   const coreStreams = new Set<AbortController>();
   function watchCore(controller: AbortController) {
     if (shutdown.signal.aborted) controller.abort();
@@ -336,13 +336,13 @@ async function runCompanion(
     for (const controller of coreStreams) controller.abort();
     coreStreams.clear();
   }
-  /** 换了 core 选择：中止连向旧 core 的流，重置受管控制会话，Agent 投影按新来源重连。 */
+  /** Core selection changed: abort streams to the old core, reset managed core sessions, and refresh Agent projection from the new source. */
   function switchCore() {
     abortCoreStreams();
     coreSessions.reset();
     agents.refresh();
   }
-  // 本机环境的运行状态（SIGO-165）：经本机主人 API 给桌面窗口与本机浏览器。
+  // Local environment runtime state (SIGO-165): exposed to desktop window and local browser via Local owner API.
   const localRuntime: LocalRuntime = {
     core: new CoreChoice({
       stateDirectory,
@@ -356,7 +356,7 @@ async function runCompanion(
     companion: lock.holder,
     onboarding: new Onboarding(stateDirectory),
   };
-  /** 读目录的成败记进连接日志；日志只是辅助，读不到来源时按「没找到 socket」记。 */
+  /** Record directory read outcome in the connection log; logging is best-effort and records "no sockets found" if source lookup fails. */
   function logDirectoryRead(result: { live: number } | { error: unknown }) {
     void coreSessions.sockets().then(
       (sockets) => record(sockets),
@@ -368,7 +368,7 @@ async function runCompanion(
     }
   }
   let origin = new URL(`http://127.0.0.1:${options.port}`);
-  // 本机主人（ADR-0014）：本轮凭据在监听起来后写进状态目录；中继隧道转入的请求凭内存里的隧道密钥识别。
+  // Local owner (ADR-0014): current round's credential is written to the state directory after listen starts; Relay tunnel requests are identified by the in-memory tunnel key.
   const localOwner = new LocalOwnerAuth(stateDirectory, options.localSecret);
   const tunnelKey = randomBytes(32).toString("base64url");
   const pageOrigins = readPageOrigins(options.pageOrigins);
@@ -376,11 +376,11 @@ async function runCompanion(
     options.webAssets ?? dirname(fileURLToPath(import.meta.resolve("@sigo/web/assets")));
   const assets = new WebAssets(assetsDirectory, {
     headers: pageHeaders(assetsDirectory),
-    // 账号所在的服务随挂账号变化，每次托管壳时现读。
+    // Linked Account's Service changes upon linking, so read it dynamically on each shell serve.
     transformShell: (html) => markLocalEnvironment(html, environmentId, relayOrigin()),
   });
   let port = options.port;
-  // 挂上账号后按新的链接重连中继（refreshRelay 在监听起来后才定义，这里经函数声明提升调用）。
+  // Reconnect Relay with the new link once linked to an account (refreshRelay is defined after listen starts and invoked via function hoisting).
   const accountLink = new AccountLinker({
     stateDirectory,
     name: environmentName(),
@@ -388,7 +388,7 @@ async function runCompanion(
     onLinked: () => refreshRelay(),
   });
 
-  /** 本机直连（不是中继隧道）的 API 调用方：只认本实例的本机主人 cookie。 */
+  /** Local direct (non-Relay-tunnel) API caller: accepts only this instance's Local owner cookie. */
   function localCaller(request: IncomingMessage): ApiCaller | undefined {
     return localOwnerCaller(request.headers.cookie);
   }
@@ -446,7 +446,7 @@ async function runCompanion(
       track(handleLocalSession(request, response, localOwner), response);
       return;
     } else caller = localCaller(request);
-    // 本机直连没有有效的本机主人 cookie：一律 403。受信设备只经中继隧道进来。
+    // Local direct request without a valid Local owner cookie: always 403. Trusted devices arrive via Relay tunnel only.
     if (!caller) {
       request.resume();
       return refuse(response, 403, "local_owner_required");
@@ -481,7 +481,7 @@ async function runCompanion(
       api: { access, watchCore, origin },
       refusal: (upgrade) =>
         loopbackRefusal(
-          // 升级请求按非 GET 核对 Origin：跨站页面不能借本机 cookie 打开数据通道。
+          // Validate Upgrade Origin as non-GET so cross-site pages cannot open a data channel using local cookies.
           { method: "UPGRADE", host: upgrade.headers.host, origin: upgrade.headers.origin },
           port,
           pageOrigins,
@@ -506,7 +506,7 @@ async function runCompanion(
     shutdown.signal,
   );
   const closed = new Promise<void>((resolve) => server.once("close", resolve)).then(async () => {
-    // 套接字关闭后，已开始的 API 仍可能需要检查访问会话。
+    // In-flight API calls may still inspect Access sessions after the socket closes.
     await Promise.allSettled([...pendingApi, notifying, marking, projecting]);
     notifications.close();
     marks.close();
@@ -520,9 +520,9 @@ async function runCompanion(
   function stop() {
     if (!shutdown.signal.aborted) {
       shutdown.abort();
-      // 不等 core 回复：进行中的观察、文档读写和受管控制会话立即中止，存储和锁随后按时释放。
+      // Do not wait for core replies: immediately abort active Observe, document I/O, and managed core sessions so storage and lock release on time.
       abortCoreStreams();
-      // 升级后的连接不归 HTTP 服务器管，closeAllConnections 关不到，单独结束。
+      // Upgraded connections are outside the HTTP server's closeAllConnections; close them explicitly.
       dataChannels.closeAll("shutdown");
       coreSessions.close();
       server.close();
@@ -541,14 +541,14 @@ async function runCompanion(
   const credential = localOwner.publish(origin);
   console.log(`Listening at ${origin.origin}`);
 
-  /** 中继地址：显式配置优先，否则用账号链接的服务（中继与账号服务同一个 Worker）。 */
+  /** Relay origin: explicit configuration takes precedence, otherwise use the linked Account's Service (Relay and Account service share a Worker). */
   function relayOrigin() {
     if (options.relayOrigin) return options.relayOrigin;
     const link = loadAccountLink(stateDirectory);
     return link && readRelayOrigin(link.service);
   }
   let relay: AbortController | undefined;
-  /** 按当前账号链接（重新）接入中继：启动时一次，挂上账号后一次；仍没有中继地址时只在本机服务。 */
+  /** (Re)connect Relay based on the current account link: once at startup and once after linking; stays local-only if no Relay origin exists. */
   function refreshRelay() {
     relay?.abort();
     relay = undefined;
@@ -566,7 +566,7 @@ async function runCompanion(
     });
   }
 
-  /** 启动时确认账号链接；已解除时在本机提示一次。 */
+  /** Verify account link on startup; print a local notice once if unlinked. */
   void checkAccountLink(stateDirectory, { signal: shutdown.signal })
     .then((state) => {
       if (state.kind === "unlinked")
@@ -577,7 +577,7 @@ async function runCompanion(
     });
   refreshRelay();
 
-  /** 「添加手机」：环境本机签 AddDeviceTicket，带上二维码要的环境身份与电脑名（本机主人经 API 调用）。 */
+  /** "Add phone": issues an AddDeviceTicket locally with the environment identity and computer name needed for the QR code (called by Local owner via API). */
   async function issueTicket(): Promise<IssuedTicket> {
     const fingerprint = await environmentKeyFingerprint(identity.publicKey, (bytes) =>
       createHash("sha256").update(bytes).digest(),

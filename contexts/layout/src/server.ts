@@ -70,7 +70,7 @@ function findPane(
   return undefined;
 }
 
-/** 拆分或关闭某个窗格；新窗格放 `terminal`（拆分时必填）。 */
+/** Split or close a pane; the new pane hosts `terminal` (required when splitting). */
 interface PaneEdit {
   kind: "split-pane" | "close-pane";
   id?: string;
@@ -111,7 +111,7 @@ function editPane(node: LayoutNode, intent: PaneEdit): LayoutNode | null | undef
 
 type ResizeSplit = Extract<LayoutIntent, { kind: "resize-split" }>;
 
-/** 改 splitId 那组子节点的权重；节点不在或子节点对不上时返回 undefined（过期）。 */
+/** Update child weights under `splitId`; return undefined (stale) if missing or children mismatch. */
 function resizeSplit(node: LayoutNode, intent: ResizeSplit): LayoutNode | undefined {
   if (node.type !== "row" && node.type !== "column") return undefined;
   const children = node.children ?? [];
@@ -150,7 +150,7 @@ function newTab(tabId: string, paneId: string, terminal: string, name?: string, 
 type CreateTerminal = Extract<LayoutIntent, { kind: "create-terminal" }>;
 type Space = LayoutDocument["spaces"][number];
 
-/** 新建终端的放置目标还在不在：新 Space 总在；新标签要 Space 在；拆分要 Space、标签和窗格都在。 */
+/** Check if the placement target exists: new Space always does; new Tab needs Space; split needs Space, Tab, and Pane. */
 function placementTarget(document: LayoutDocument, { placement }: CreateTerminal) {
   if (placement.kind === "space") return { space: undefined };
   const space = document.spaces.find(({ id }) => id === placement.spaceId);
@@ -165,7 +165,7 @@ function placementTarget(document: LayoutDocument, { placement }: CreateTerminal
   return { space, sourceTerminal };
 }
 
-/** 把已经开好的终端按 placement 放进布局；目标不在时返回 undefined。 */
+/** Insert an already-started terminal into the layout per `placement`; return undefined if the target is gone. */
 function placeTerminal(
   document: LayoutDocument,
   intent: CreateTerminal,
@@ -181,8 +181,8 @@ function placeTerminal(
         ...document.spaces,
         {
           id: spaceId,
-          // 没有显式名称时保留自动命名：folder 只在首终端位置不可用时兜底（SIGO-197）。
-          // 实际启动目录未知时省略，不能写空串冒充主目录（SIGO-200 review L11）。
+          // Omit explicit name to preserve auto-naming; folder is a fallback only when the first terminal's location is unavailable (SIGO-197).
+          // Omit when the actual launch cwd is unknown rather than faking a home directory with an empty string (SIGO-200 review L11).
           ...(placement.name?.trim() && { name: placement.name.trim() }),
           ...(cwd ? { folder: cwd } : {}),
           tabs: [newTab(tabId, paneId, address, undefined, name)],
@@ -225,8 +225,9 @@ type AppliedIntent =
   | (Extract<LayoutIntent, { kind: "split-pane" }> & { title?: string });
 
 /**
- * 按给定顺序重排 Space（SIGO-198）。只重排、不增删：顺序里必须恰好是文档现有的全部 id，
- * 少一个、多一个或重复都按过期处理（返回 undefined，不写）；顺序已经一致时不写。
+ * Reorder Spaces by the given order (SIGO-198). Reorder only, no additions/deletions: `order` must contain
+ * the exact set of existing IDs; missing, extra, or duplicate IDs are treated as stale (return undefined without writing).
+ * Skip writing if already in order.
  */
 function reorderSpaces(
   document: LayoutDocument,
@@ -256,7 +257,7 @@ function applyIntent(document: LayoutDocument, intent: AppliedIntent): LayoutDoc
 
   const tab = space.tabs.find(({ id }) => id === intent.tabId);
   if (!tab) return undefined;
-  // 和关闭最后一个窗格一致：Space 的最后一个标签关掉后，Space 一并去掉。
+  // Match closing the last pane: remove the Space once its last tab is closed.
   if (intent.kind === "close-tab") {
     const tabs = space.tabs.filter((item) => item !== tab);
     return withSpace(document, space, tabs.length ? { ...space, tabs } : undefined);
@@ -298,37 +299,37 @@ function applyIntent(document: LayoutDocument, intent: AppliedIntent): LayoutDoc
   return withSpace(document, space, tabs.length ? { ...space, tabs } : undefined);
 }
 
-/** 新终端写进 core 的共享标签：所属 Space 和标签（与 Herdr App、rodeo 相同的 `herdr.*` 语义）。 */
+/** Shared core labels written for new terminals: owning Space and Tab (matching Herdr App and rodeo `herdr.*` semantics). */
 export const HERDR_SPACE_LABEL = "herdr.space";
 export const HERDR_TAB_LABEL = "herdr.tab";
-/** Sigo 自己的任务名标签，不参与其他客户端的布局挂载。 */
+/** Sigo's own task name label; ignored by other clients' layout mounting. */
 export const TERMINAL_NAME_LABEL = "sigo.name";
 
-/** 环境一侧开终端的能力：解析工作树、经 core run 开终端、收回终端。 */
+/** Environment-side capability to launch terminals: resolve worktrees, start via core run, and reclaim terminals. */
 export interface TerminalLauncher {
   /**
-   * 工作树标识对应的 cwd。`space` 为 undefined 表示新 Space（还没有仓库）：
-   * 工作树入口打开一个已有检出但还没有 Space 时，标识是那个检出目录，环境必须核对它仍然存在；
-   * 标识不属于该 Space 所在仓库（或 Space 没有仓库却给了标识）时返回 undefined。
+   * Resolve the cwd for a worktree identifier. `space` is undefined for a new Space (no repo yet):
+   * when opening an existing checkout without a Space, the identifier is that checkout path and the environment must verify it still exists;
+   * return undefined if the identifier does not belong to the Space's repo (or if given when the Space has no repo).
    */
   cwd(space: Space | undefined, worktree: string | null): Promise<string | null | undefined>;
-  /** 客户端给的新 Space 启动目录（通常是焦点终端的实际 cwd）；不可用时返回 undefined，退回主目录。 */
+  /** Client-provided starting directory for a new Space (usually the focused terminal's cwd); return undefined to fall back to home. */
   folder?(folder: string): Promise<string | undefined>;
-  /** 读取同一 core 上源终端的当前目录，可用时供直接拆分继承。 */
+  /** Read the current directory of a source terminal on the same core for direct-split inheritance when available. */
   terminalCwd?(address: string): Promise<string | undefined>;
-  /** 目标机的用户主目录，用于直接拆分的目录回退。 */
+  /** Target machine's user home directory, used as a directory fallback for direct splits. */
   homeDirectory?(): Promise<string | undefined>;
   /**
-   * 在 base（已经由 `cwd` 认过的工作树）所属仓库新建 worktree，返回新工作树的 cwd。
-   * 名字、分支不合法，同名目录或分支已存在，或 git 失败时给出原因。
+   * Create a new worktree in the repository owning `base` (already validated by `cwd`) and return its cwd.
+   * Return a rejection reason if the name/branch is invalid, the directory/branch already exists, or git fails.
    */
   addWorktree(
     base: string,
     request: NewWorktree,
   ): Promise<{ cwd: string } | { rejected: WorktreeRejection }>;
   /**
-   * 起终端，返回地址和实际启动目录（写进 Space 的 folder）。`cwd` 为 null 时由目标 core 决定
-   * （`hc machine` 目标用它落到那台机器自己的主目录，SIGO-200）。
+   * Start the terminal and return its address and actual launch cwd (written to Space `folder`). When `cwd` is null,
+   * the target core decides (used by `hc machine` targets to land in that machine's own home directory, SIGO-200).
    */
   run(request: {
     argv: string[];
@@ -341,20 +342,20 @@ export interface TerminalLauncher {
 }
 
 /**
- * 新终端的 argv：一律包成用户登录 shell，拿到和用户 shell 一致的 PATH；只开 shell 时不带 `-c`。
+ * Build argv for a new terminal: always wrap in the user's login shell to match their PATH; omit `-c` when opening a plain shell.
  */
 export function terminalArgv(shell: string, run: CreateTerminal["run"]): string[] {
   return run.kind === "shell" ? [shell, "-l"] : [shell, "-l", "-c", run.command];
 }
 
-/** 新建 worktree 被拒的原因：名字不合法、分支名不合法、目录或分支已存在、git 执行失败。 */
+/** Reason a new worktree was rejected: invalid name, invalid branch, existing path/branch, or git command failure. */
 export type WorktreeRejection = "name" | "branch" | "exists" | "failed";
 
 type CreateResult =
   | EditResult
   | { kind: "rejected"; reason: "worktree" | `worktree-${WorktreeRejection}` };
 
-/** 同一个 id 的新建终端已经放进布局：新 Space 已在，或新窗格已在某个标签里。 */
+/** Whether a new terminal with the same ID is already in the layout: new Space exists, or new Pane is already in a Tab. */
 function alreadyPlaced(document: LayoutDocument, intent: CreateTerminal): boolean {
   const { spaceId, paneId } = layoutIds(intent);
   return document.spaces.some(
@@ -363,15 +364,15 @@ function alreadyPlaced(document: LayoutDocument, intent: CreateTerminal): boolea
   );
 }
 
-/** 写布局遇到版本冲突时，按最新文档重新放置的次数上限（含第一次）。 */
+/** Maximum placement attempts (including the first) when layout writes hit version conflicts. */
 const PLACE_ATTEMPTS = 3;
 
 /**
- * 原子的新建终端（ADR-0008）：核对版本和放置目标，解析工作树（要新建 worktree 时先建好），经 core run
- * 开终端，再写布局。写布局遇到版本冲突时重读文档：放置目标还在就按最新文档重新放置，有限次重试；
- * 目标已不在（obsolete）、同一个 id 已被并发的同一次请求放好、重试用完或写布局失败时 kill 刚开的终端，
- * 布局不变。同一个 id 已经放进布局时不再开终端。
- * 已经建好的 worktree 不回收（删除 worktree 不在 ADR-0008 范围内），同一次的重试会复用它。
+ * Atomically create a terminal (ADR-0008): verify version and placement target, resolve worktree (create new worktree first if requested),
+ * start the terminal via core run, then write the layout. On version conflict, re-read the document and retry placement a bounded number of times
+ * if the target still exists; if the target is gone (obsolete), the same ID was already placed concurrently, retries are exhausted, or the write fails,
+ * kill the newly started terminal and leave the layout unchanged. Skip starting a terminal if the same ID is already placed.
+ * A newly created worktree is not rolled back (worktree deletion is out of scope for ADR-0008) and will be reused by retries of the same request.
  */
 export async function createTerminal(
   documents: CoreDocuments,
@@ -389,7 +390,7 @@ export async function createTerminal(
   const inherit = placement.kind === "split-current-directory";
   if (inherit && (intent.worktree !== null || intent.newWorktree))
     return { kind: "rejected", reason: "worktree" };
-  // 新 Space 可以带启动目录。直接拆分从目标布局找源终端，目录不可用时回到目标机主目录。
+  // A new Space may carry a starting folder. Direct splits locate the source terminal from the target layout and fall back to the target machine's home directory.
   const requested =
     placement.kind === "space" && placement.folder
       ? await launcher.folder?.(placement.folder)
@@ -407,7 +408,7 @@ export async function createTerminal(
     return { kind: "rejected", reason: "worktree" };
   }
   if (intent.newWorktree) {
-    // 新 worktree 只能建在 Space 所在仓库上：没有仓库（worktree 为 null，cwd 是主目录）时拒绝。
+    // A new worktree can only be created inside the Space's repository: reject if there is no repo (worktree is null and cwd is home).
     if (intent.worktree === null || cwd === null) return { kind: "rejected", reason: "worktree" };
     const added = await launcher.addWorktree(cwd, intent.newWorktree);
     if ("rejected" in added) return { kind: "rejected", reason: `worktree-${added.rejected}` };
@@ -424,7 +425,7 @@ export async function createTerminal(
     ...(splitHome !== undefined && splitHome !== cwd && { fallbackCwd: splitHome }),
     ...(inherit && intent.run.kind === "shell" && { targetLoginShell: true }),
     labels: {
-      // Herdr App / rodeo 认得这两个共享标签：按 herdr.tab 放进对应标签，缺省时在该 Space 新建标签。
+      // Herdr App / rodeo recognize these shared labels: place into the matching herdr.tab, or create a new Tab in that Space if missing.
       [HERDR_SPACE_LABEL]: targetSpaceId,
       [HERDR_TAB_LABEL]: targetTabId,
       [HERDR_SEEN_LABEL]: "0",
@@ -435,7 +436,7 @@ export async function createTerminal(
   try {
     placed = await placeWithRetry(documents, intent, started.address, started.cwd, snapshot);
   } catch (error) {
-    // 写布局（doc.set）已发出但回执丢失时，布局可能已经落盘，不能误杀刚开的终端。
+    // If the layout write (doc.set) was sent but its ack was lost, the layout may already be persisted; do not mistakenly kill the new terminal.
     if (!isWriteOutcomeUnknown(error)) await reclaim(launcher, started.address);
     throw error;
   }
@@ -443,7 +444,7 @@ export async function createTerminal(
   return placed.result;
 }
 
-/** 把已开好的终端写进布局；版本冲突时按最新文档重新放置。`placed` 为 false 时终端没进布局，由调用方收回。 */
+/** Persist an already-started terminal into the layout, retrying placement on version conflicts. When `placed` is false, the caller reclaims the terminal. */
 async function placeWithRetry(
   documents: CoreDocuments,
   intent: CreateTerminal,
@@ -454,7 +455,7 @@ async function placeWithRetry(
   let current = initial;
   for (let attempt = 1; ; attempt++) {
     const value = placeTerminal(current.value ?? { spaces: [] }, intent, address, cwd);
-    // 放置目标在冲突期间被删掉了：和一开始就不在一样，按过期处理。
+    // The placement target was deleted during the conflict: treat as obsolete just as if it were missing initially.
     if (!value)
       return { result: { kind: "settled", snapshot: current, obsolete: true }, placed: false };
     const result = await documents.write(DOCUMENT, current.version, value);
@@ -468,8 +469,8 @@ async function placeWithRetry(
         placed: true,
       };
     const latest = await readLayout(documents);
-    // 外部客户端（Herdr App、rodeo）按 herdr.* 标签先把同一个终端挂进了共享布局：
-    // 它已经在布局里，不能再收回，也不要再追加一份（SIGO-197）。
+    // An external client (Herdr App, rodeo) already mounted this terminal into the shared layout via herdr.* labels:
+    // it is already placed, so do not reclaim it and do not append a duplicate (SIGO-197).
     if (layoutShowsTerminal(latest.value, address)) {
       const { placement } = intent;
       const tab =
@@ -489,7 +490,7 @@ async function placeWithRetry(
         placed: true,
       };
     }
-    // 同一个 id 已被并发的同一次请求放好：回复和那次一致，这次开的终端多余。
+    // The same ID was already placed by a concurrent copy of this request: match that response and treat this started terminal as redundant.
     if (alreadyPlaced(latest.value ?? { spaces: [] }, intent))
       return { result: { kind: "settled", snapshot: latest, obsolete: false }, placed: false };
     if (attempt >= PLACE_ATTEMPTS)
@@ -498,12 +499,12 @@ async function placeWithRetry(
   }
 }
 
-/** 收回没放进布局的终端；收回本身失败不掩盖原来的错误。 */
+/** Reclaim a terminal that was not placed into the layout; reclaim failure must not mask the original error. */
 async function reclaim(launcher: TerminalLauncher, address: string) {
   try {
     await launcher.kill(address);
   } catch {
-    // 收回是尽力而为：core 断开时终端也随之不可达，调用方照常收到写布局失败。
+    // Reclaim is best-effort: when the core disconnects, the terminal becomes unreachable anyway and the caller still receives the layout write failure.
   }
 }
 
@@ -519,7 +520,7 @@ function swapTerminal(node: LayoutNode, from: string, to: string): LayoutNode {
   return { ...node, content: { ...node.content, terminal: to } };
 }
 
-/** 文档里所有放着 `from` 的窗格改放 `to`；没有这样的窗格时原样返回。 */
+/** Replace all panes hosting `from` with `to` in the document; return the original document unchanged if none match. */
 function replaceInDocument(document: LayoutDocument, from: string, to: string): LayoutDocument {
   let changed = false;
   const spaces = document.spaces.map((space) => {
@@ -536,19 +537,19 @@ function replaceInDocument(document: LayoutDocument, from: string, to: string): 
 
 const REPLACE_ATTEMPTS = 3;
 
-/** 文档里有没有窗格放着这个终端。 */
+/** Check whether any pane in the document hosts this terminal. */
 export function layoutShowsTerminal(document: LayoutDocument | null, address: string): boolean {
   return !!document && replaceInDocument(document, address, "") !== document;
 }
 
-/** 关窗格/标签时要处理的终端：按当前布局取目标里的终端地址（同一个终端放两处只算一次）。 */
+/** Collect terminal addresses affected when closing a pane or tab from the current layout (deduplicated if a terminal appears twice). */
 export function closingTerminals(document: LayoutDocument | null, intent: LayoutIntent): string[] {
   if (intent.kind !== "close-pane" && intent.kind !== "close-tab") return [];
   const space = document?.spaces.find(({ id }) => id === intent.spaceId);
   if (!space) return [];
   const tab = space.tabs.find(({ id }) => id === intent.tabId);
   if (!tab) return [];
-  // close-tab 只涉及这个标签里的终端；别把同一 Space 其它标签的终端一起清标签或结束（SIGO-197 review）。
+  // close-tab only affects terminals inside that tab; do not clear labels or kill terminals in other tabs of the same Space (SIGO-197 review).
   if (intent.kind === "close-tab") return [...new Set(collectTerminalAddresses(tab.root, []))];
   const node = findLayoutNode(tab.root, intent.paneId);
   if (node?.type !== "block") return [];
@@ -573,9 +574,9 @@ function collectTerminalAddresses(node: LayoutNode, into: string[]): string[] {
 }
 
 /**
- * 重新运行后让原来显示旧终端的窗格改显示新终端（窗格 id、尺寸、标题不变）。不是用户发起的 intent，
- * 由环境在起完新终端后写入；版本冲突时按最新文档重试几次。文档里已经没有窗格放着旧终端（被关掉，
- * 或已被并发的重新运行替换）时返回 undefined，由调用方收回新终端。
+ * After re-running, update panes that displayed the old terminal to show the new one (preserving pane ID, size, and title).
+ * Not a user-initiated intent: written by the environment after starting the new terminal, retrying on version conflicts.
+ * Returns undefined if no pane hosts the old terminal (already closed or replaced concurrently), letting the caller reclaim the new terminal.
  */
 export async function replaceTerminal(
   documents: CoreDocuments,

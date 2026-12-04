@@ -9,8 +9,8 @@ import type { DesktopWorkbench } from "./features/desktop/desktop-workbench.ts";
 import { resetEnvironmentProjectionStores } from "./features/environment/environment-projection.ts";
 import { createAppRouter, detectRouterContext, type RouterContext } from "./router.tsx";
 
-// 路由工厂：注入假的 router context（壳、预置会话的 QueryClient），用 memory history 导航，不起浏览器。
-// 只断言外部可观察的结果：最终地址、search 与页面上的可访问名称。
+// Router factory: inject mock router context (shell, QueryClient with pre-seeded session) and navigate with memory history without launching a browser.
+// Assert only externally observable results: final URL, search params, and accessible names on the page.
 
 const SERVICE = "https://relay.example.com";
 
@@ -19,7 +19,7 @@ const ADA: AccountSession = {
   session: { expiresAt: new Date("2030-01-01T00:00:00Z") },
 };
 
-/** 预置账号会话（null = 未登录）与页面数据，路由守卫和 loader 直接读缓存，不发请求。 */
+/** Pre-seed Account session (null = unauthenticated) and page data so route guards and loaders read directly from cache without making network requests. */
 function seededClient(account: AccountSession | null) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(["account", SERVICE], account);
@@ -39,7 +39,7 @@ function deviceHref(userCode: string) {
 }
 
 beforeEach(() => {
-  // 守卫与 loader 都读预置缓存；页面里的后台请求（服务元数据、定时刷新）一律失败，不出网。
+  // Both guards and loaders read from pre-seeded cache; background requests inside pages (Service metadata, periodic refresh) always fail with no network access.
   vi.stubGlobal(
     "fetch",
     vi.fn(() => Promise.reject(new TypeError("offline"))),
@@ -180,7 +180,7 @@ describe("auth guards", () => {
   });
 });
 
-/** 只跑守卫和 search 校验、不渲染页面（工作台页面会连电脑）：返回跟完重定向后的地址和校验后的 search。 */
+/** Run only route guards and search validation without rendering the page (workbench pages connect to a Computer): returns the final URL after redirects and validated search params. */
 async function loadAt(path: string, context: RouterContext) {
   const history = createMemoryHistory({ initialEntries: [path] });
   const router = createAppRouter(context, history);
@@ -196,7 +196,7 @@ const LOCAL = "6f1c2b0a-5d3e-4f7a-9b8c-1d2e3f4a5b6c";
 const OTHER = "0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d";
 
 function desktopContext(localEnvironmentId: string | undefined = LOCAL): RouterContext {
-  // 守卫只读 router context 里校验过的本机环境 id，不调用 bridge。
+  // Guards read only the validated local Environment id from router context without calling the bridge.
   const desktop = { titleBar: "native" } as unknown as DesktopWorkbench;
   return {
     host: desktop,
@@ -256,7 +256,7 @@ describe("环境工作台路由", () => {
   });
 
   test("终端地址参数不合法时显示可返回工作台的错误态，不白屏", async () => {
-    // 预置这台电脑的目录：工作台直接显示终端页这一块，不等连接（后台重读离线失败时保留这份目录）。
+    // Pre-seed this Computer's directory so the workbench renders the terminal view immediately without waiting to connect (and preserves it if background re-fetch fails offline).
     const queryClient = seededClient(ADA);
     queryClient.setQueryData(["environment", "terminals", `browser:${SERVICE}:${OTHER}`], {
       kind: "directory",
@@ -297,7 +297,7 @@ describe("设置弹窗", () => {
   const withService = (path: string, extra: Record<string, string> = {}) =>
     `${path}?${new URLSearchParams({ service: SERVICE, ...extra })}`;
 
-  /** 预置这台电脑的目录：工作台直接渲染，不等连接。 */
+  /** Pre-seed this Computer's directory so the workbench renders immediately without waiting to connect. */
   function seededWorkbench() {
     const queryClient = seededClient(ADA);
     queryClient.setQueryData(["environment", "terminals", `browser:${SERVICE}:${OTHER}`], {
@@ -330,7 +330,7 @@ describe("设置弹窗", () => {
     const back = new URL(String(location.search.redirect), "http://web.test");
     expect(back.pathname).toBe(`/computers/${LOCAL}`);
     expect(back.searchParams.get("settings")).toBe("account");
-    // 其他分区不要求登录。
+    // Other sections do not require sign-in.
     const appearance = await loadAt(
       withService(`/computers/${LOCAL}`, { settings: "appearance" }),
       {
@@ -404,7 +404,7 @@ describe("unknown routes", () => {
 });
 
 describe("本机环境连接 × Host 两个维度（ADR-0014）", () => {
-  /** 本机浏览器：有本机环境连接、没有 Host、没有账号会话。 */
+  /** Local browser: has a local Environment connection, no Host, and no Account session. */
   const localBrowser = (): RouterContext => ({
     local: { environmentId: LOCAL },
     queryClient: seededClient(null),
@@ -437,7 +437,7 @@ describe("本机环境连接 × Host 两个维度（ADR-0014）", () => {
 
   test("本机工作台的主区走同源 /api：本机读目录不带设备证明，读回 403 时提示用 sigo open 重新打开", async () => {
     const calls: { url: string; body: string }[] = [];
-    // 浏览器按页面地址解析相对 URL；Node 的 Request 不会，测试里补上这一步。
+    // Browsers resolve relative URLs against the page URL; Node's Request does not, so patch that in the test.
     const NodeRequest = Request;
     vi.stubGlobal(
       "Request",

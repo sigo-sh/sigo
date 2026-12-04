@@ -109,7 +109,7 @@ export function WorkspaceNavigation({
       .find(({ id }) => id === focused)
       ?.element.querySelector(".terminal-viewport");
     const resumeSource = source ? pausePaneInput(source) : undefined;
-    // 目标尚未画出时，焦点先停在可见窗格容器，等待这一代的输入焦点请求兑现。
+    // While the target is not painted yet, keep focus on the visible Pane container until this generation's input focus request settles.
     destination.element.focus({ preventScroll: true });
     focusPane({ paneId: expected, element: destination.element, input, resumeSource });
   }

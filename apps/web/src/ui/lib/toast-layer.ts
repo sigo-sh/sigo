@@ -1,15 +1,15 @@
 /**
- * toast 与 modal 的交互契约。
+ * Interaction contract between toasts and modals.
  *
- * `<Toaster />` 挂在应用根、位于所有弹窗 portal 之外。modal 打开时 Radix DismissableLayer：
- * 1. 给 `body` 挂 `pointer-events: none`，toaster 继承后点不到；由 `sonner.tsx` 显式恢复 `auto`；
- * 2. 把落在弹窗外的 pointerdown / focus 判为 outside 并关闭弹窗；点 toast 不该算，
- *    由本文件拦下。
+ * `<Toaster />` mounts at the app root outside all dialog portals. When a modal is open, Radix DismissableLayer:
+ * 1. Sets `pointer-events: none` on `body`, which the toaster inherits unless `sonner.tsx` restores `auto`;
+ * 2. Treats pointerdown / focus outside the modal as an outside interaction and closes the modal; clicking a toast
+ *    should not close it, so this helper intercepts it.
  *
- * 两件缺一不可：只恢复指针事件，点 toast 关闭键仍会顺带关掉弹窗。
+ * Both pieces are required: restoring pointer events alone would still close the modal when clicking a toast close button.
  */
 
-/** sonner toaster 根的选择器（sonner 渲染的 `<section>` / `<ol>` 都带此属性）。 */
+/** Selector for the sonner toaster root (both `<section>` and `<ol>` rendered by sonner carry this attribute). */
 export const TOASTER_SELECTOR = "[data-sonner-toaster]";
 
 interface OutsideEvent {
@@ -18,7 +18,7 @@ interface OutsideEvent {
 }
 
 /**
- * 包一层 `onInteractOutside`：目标落在 toaster 内时 `preventDefault`，其余原样交给调用方。
+ * Wraps `onInteractOutside`: calls `preventDefault` when the target is inside the toaster, otherwise forwards to the caller.
  */
 export function keepOpenOnToastInteraction<E extends OutsideEvent>(
   handler?: (event: E) => void,

@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 const REDRAW = new TextEncoder().encode("\x1b[2J\x1b[Hredraw");
-/** core 改完尺寸紧跟着发的整屏重同步（CAN + DECSTR 开头），不是程序的重画。 */
+/** Full-screen resync sent by core right after resizing (starts with CAN + DECSTR), not a program redraw. */
 const SNAPSHOT = new TextEncoder().encode("\x18\x1b[!p\x1b[?25lsnapshot");
 
 const schedule = (ms: number, run: () => void) => {
@@ -25,8 +25,9 @@ function setup() {
   return { response, reports };
 }
 
-// SIGO-296：点击兜底只对收到 SIGWINCH 会重画的程序有用。静态输出（日志、跑完的命令）PTY 改了尺寸也不出字，
-// 等满上限白白多 150 ms；worker 从每次 PTY 尺寸变化后程序有没有出字学到这一点，主线程据此跳过等待。
+// SIGO-296: click fallback only helps programs that redraw on SIGWINCH. Static output (logs,
+// finished commands) produces no bytes on PTY resize, so waiting until the cap wastes 150 ms.
+// The worker learns this from whether output follows each PTY resize, so the main thread can skip waiting.
 
 test("挂上后第一份尺寸不算尺寸变化：什么都不报", () => {
   const { response, reports } = setup();

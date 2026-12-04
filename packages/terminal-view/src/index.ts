@@ -1,5 +1,5 @@
-// @sigo/terminal-view 公开入口：Web 与桌面唯一的终端视图实现（ADR-0013）。
-// 不暴露内部输入框、指针层或读屏层。
+// Public entrypoint of @sigo/terminal-view: the single terminal view implementation for Web and desktop (ADR-0013).
+// Does not expose internal input element, pointer layer, or screen-reader layer.
 export { ANSI_SLOTS, InvalidTerminalAppearance } from "./appearance.ts";
 export type {
   AnsiSlot,

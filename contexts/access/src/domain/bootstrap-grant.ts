@@ -10,11 +10,12 @@ import { z } from "zod";
 
 import type { DeviceProof } from "../contract.ts";
 
-// BootstrapGrant 的校验规则（ADR-0002）：服务签名钥（Ed25519，JWKS 公开）签、专用 typ、
-// iss 为所链接的服务、sub 为所链接的账号、aud 为本环境、cnf 绑定出示证明的设备公钥、60 秒内有效。
-// 只做无状态判断；jti 是否用过由 AccessStore 在兑换事务里判定。
+// BootstrapGrant validation rules (ADR-0002): signed by the Service's signing key (Ed25519,
+// published via JWKS), dedicated typ, iss matching the linked Service, sub matching the linked
+// Account, aud matching this Environment, cnf bound to the device public key presenting the proof,
+// and valid for 60s. Stateless checks only; jti replay is checked in AccessStore during redemption.
 
-/** 允许的时钟偏差（秒）：环境与服务的时钟不必严格同步。 */
+/** Allowed clock skew (seconds): Environment and Service clocks do not need tight sync. */
 const CLOCK_SKEW_SECONDS = 30;
 
 const headerSchema = z.object({
@@ -23,7 +24,7 @@ const headerSchema = z.object({
   kid: z.string().min(1).max(256),
 });
 
-/** JWKS 里的 Ed25519 公钥（better-auth jwt 插件的默认钥型）。 */
+/** Ed25519 public key in JWKS (default key type of the better-auth jwt plugin). */
 export const serviceKeySchema: z.ZodObject<{
   kid: z.ZodString;
   kty: z.ZodLiteral<"OKP">;
@@ -38,18 +39,18 @@ export const serviceKeySchema: z.ZodObject<{
 export type ServiceKey = z.infer<typeof serviceKeySchema>;
 
 export interface GrantExpectation {
-  /** 环境所链接的服务 origin，即 grant 的 iss。 */
+  /** Origin of the Service linked to this Environment, i.e., grant `iss`. */
   issuer: string;
-  /** 环境所链接的账号 id，即 grant 的 sub。 */
+  /** ID of the Account linked to this Environment, i.e., grant `sub`. */
   accountId: string;
   environmentId: string;
-  /** 当前时间（秒）。 */
+  /** Current time (seconds). */
   now: number;
 }
 
 export interface AcceptedGrant {
   jti: string;
-  /** 过期时间（毫秒），已用 jti 记录保留到这之后。 */
+  /** Expiry timestamp (ms), until which the used jti record is retained. */
   expiresAt: number;
 }
 
@@ -61,19 +62,19 @@ function decodeJson(part: string): unknown {
   }
 }
 
-/** grant 的 kid；外形不对时返回 undefined。 */
+/** Grant `kid`; returns undefined if malformed. */
 export function grantKeyId(grant: string): string | undefined {
   const [header] = grant.split(".");
   const parsed = headerSchema.safeParse(header && decodeJson(header));
   return parsed.success ? parsed.data.kid : undefined;
 }
 
-/** 设备公钥的 RFC 7638 指纹，与 grant 的 `cnf.jkt` 比对。 */
+/** RFC 7638 thumbprint of the device public key, matched against the grant's `cnf.jkt`. */
 export function deviceKeyThumbprint(key: DeviceProof["key"]): string {
   return createHash("sha256").update(deviceKeyThumbprintInput(key)).digest("base64url");
 }
 
-/** 验签并检查全部声明；任何一项不符都返回 undefined（fail closed）。 */
+/** Verify signature and validate all claims; returns undefined on any mismatch (fail closed). */
 export function verifyBootstrapGrant(
   grant: string,
   key: ServiceKey,
@@ -100,7 +101,7 @@ export function verifyBootstrapGrant(
     )
       return;
   } catch {
-    // 公钥或签名编码无效：按验签失败处理。
+    // Invalid public key or signature encoding: treat as verification failure.
     return;
   }
   const claims = bootstrapGrantClaimsSchema.safeParse(decodeJson(payload));

@@ -9,7 +9,7 @@ function ButtonSpinner() {
   return <Spinner className="size-4" />;
 }
 
-// 词表来自 design-tokens 的类型契约：少一个名字即 tsc 红。
+// Vocabulary comes from design-tokens type contracts: any missing name fails tsc.
 const VARIANT_CLASS = {
   accent: "bg-accent text-fg-on-accent hover:bg-accent/90",
   primary: "bg-fill-primary text-fg-on-primary hover:bg-fill-primary/90",
@@ -33,7 +33,7 @@ const ICON_ONLY_CLASS = {
   large: "size-10 p-0",
 } satisfies Record<ButtonSize, string>;
 
-// 决策 0056：按钮一律胶囊，不提供圆角变体。
+// Decision 0056: buttons are always pill-shaped; no corner radius variants.
 const buttonVariants = cva(
   "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-capsule font-medium whitespace-nowrap transition-all outline-none focus-visible:border-line-focus focus-visible:ring-[3px] focus-visible:ring-line-focus/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {

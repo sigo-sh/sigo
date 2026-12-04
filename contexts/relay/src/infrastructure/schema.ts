@@ -7,7 +7,7 @@ import {
   type SQLiteTableWithColumns,
 } from "drizzle-orm/sqlite-core";
 
-// 列名显式写 snake_case，运行时与 drizzle-kit 都不依赖 casing 配置。
+// Column names use explicit snake_case so neither runtime nor drizzle-kit depends on casing configuration.
 export const environmentLinks: SQLiteTableWithColumns<{
   name: "environment_links";
   schema: undefined;
@@ -127,10 +127,10 @@ export const environmentLinks: SQLiteTableWithColumns<{
   "environment_links",
   {
     environmentId: text("environment_id").primaryKey(),
-    // accounts context 落地后补外键；现在先存账号标识文本。
+    // Add foreign key once the accounts context lands; store account identifier text for now.
     accountId: text("account_id").notNull(),
     publicKey: text("public_key").notNull(),
-    // 「我的电脑」里显示的名字，由环境登记时上报（主机名）；更早登记的行可能为空。
+    // Name shown in "My computers", reported on environment registration (hostname); older rows may be null.
     name: text("name"),
     linkedAt: integer("linked_at", { mode: "timestamp_ms" }).notNull(),
   },

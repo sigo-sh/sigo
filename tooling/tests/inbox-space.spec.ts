@@ -7,9 +7,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { layoutRpc } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// F4（SIGO-102）：Inbox 行副标题显示终端所属的 Space 名；终端需要有窗格才成为独立条目。
-// 期望值来自独立来源：直接写 core 的 herdr-app 布局文档，再看页面；不经过 UI 造布局。
-// 打本机页面（本机主人，ADR-0014）；桌面连同一个 Companion API，不再单独跑。
+// F4 (SIGO-102): Inbox row subtitle shows the terminal's Space name; a terminal needs a Pane to become a standalone entry.
+// Expectations come from an independent source: write core's herdr-app layout document directly and inspect the page without creating layout via UI.
+// Runs against the local page (Local owner, ADR-0014); Desktop uses the same Companion API and is not run separately.
 
 const hc = process.env.SIGO_TEST_HC;
 
@@ -114,7 +114,7 @@ test("本机页面：Inbox 行副标题跟随共享布局，停放的 Agent 从�
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(local.href);
     const sidebar = page.getByRole("complementary", { name: "Sidebar" });
-    // 还没有终端上报 agent 状态：Inbox 是空态说明。
+    // No terminal has reported agent state yet: Inbox shows empty-state copy.
     await expect(
       sidebar.getByText("No terminals on this computer have reported agent status yet."),
     ).toBeVisible({
@@ -126,15 +126,15 @@ test("本机页面：Inbox 行副标题跟随共享布局，停放的 Agent 从�
     ).toHaveCount(0);
     await expect(subtitle(sidebar, address)).toHaveCount(0);
 
-    // 终端放进 alpha 的窗格：副标题变成 Space 名。
+    // Place terminal into alpha's Pane: subtitle updates to the Space name.
     await writeSpaces(socket, [space("sp-alpha", "alpha", address)]);
     await expect(subtitle(sidebar, address)).toHaveText("alpha", { timeout: 15_000 });
 
-    // 把终端移到 beta：副标题跟着更新。
+    // Move terminal to beta: subtitle updates accordingly.
     await writeSpaces(socket, [space("sp-beta", "beta", address)]);
     await expect(subtitle(sidebar, address)).toHaveText("beta", { timeout: 15_000 });
 
-    // 终端从共享布局取下后，独立行消失。
+    // Once the terminal is detached from the shared layout, its standalone row disappears.
     await writeSpaces(socket, [space("sp-beta", "beta", "t-other")]);
     await expect(subtitle(sidebar, address)).toHaveCount(0, { timeout: 15_000 });
 

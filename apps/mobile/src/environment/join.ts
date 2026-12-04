@@ -8,8 +8,8 @@ import {
 import type { DeviceLabel } from "@sigo/access/contract";
 import { AccountSessionExpired, GrantRefused } from "@sigo/accounts/client";
 
-// 接入环境（ADR-0002）：流程与桌面主进程共用 @sigo/access/client，手机这里只绑上 noble 的 SHA-256
-// 和账号服务的拒签错误。
+// Join environment (ADR-0002): flow is shared with the desktop main process via @sigo/access/client; mobile only wires noble's SHA-256
+// and account service grant refusal errors.
 
 export {
   AccessRefused,
@@ -20,21 +20,21 @@ export {
   type WaitingApproval,
 } from "@sigo/access/client";
 
-/** 经中继接入时核对码要用的环境公钥。 */
+/** Environment public key used to compute the verification code when joining via Relay. */
 export interface ApprovalContext {
   pin(signal: AbortSignal): Promise<string>;
 }
 
 /**
- * 接入环境：已受信设备凭自己的密钥连接；连接被拒时向账号服务申请 grant 并在
- * 端到端加密隧道里兑换，之后这台设备就是受信设备，下次直接连接。
+ * Join an environment: a Trusted device connects with its own key; if rejected, requests a grant from the account service
+ * and redeems it inside the E2E encrypted tunnel, making this device a Trusted device for direct connection next time.
  */
 export function joinEnvironment(
   post: EnvironmentPost,
   device: DeviceSigner,
   issueGrant: GrantIssuer,
   signal: AbortSignal,
-  /** 兑换 grant 时自报的名称与类型，只用于电脑上的设备列表辨认。 */
+  /** Self-reported name and type when redeeming a grant, used only to identify the device in the computer's device list. */
   label?: DeviceLabel,
   approval?: ApprovalContext,
 ): Promise<void> {

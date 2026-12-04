@@ -7,15 +7,16 @@ import { runCompanion } from "./companion-fixture.ts";
 import { cleanUp, startCore } from "./core-fixture.ts";
 import { seedTerminalKeyboardCalibration } from "./terminal-keyboard-fixture.ts";
 
-// SIGO-165：本机浏览器里的环境能力（ADR-0014）。core 选择、连接日志、Companion 状态与首次启动引导都来自本机
-// Companion 的本机主人接口，与桌面同一组画板（DeskCoreMissing、DeskStateCoreLost）和组件。
-// 断言外部结果：页面可访问名称、经同源 `/api` 读到的目录、core 探针收到的按键；不读 Companion 内部状态。
+// SIGO-165: Environment capabilities in the local browser (ADR-0014). Core selection, connection log,
+// Companion status, and first-run onboarding all come from the local Companion's local-owner API,
+// sharing the same design boards (DeskCoreMissing, DeskStateCoreLost) and components as Desktop.
+// Assert external outcomes: page accessible names, directory read via same-origin `/api`, and keys received by the core probe; do not inspect Companion internals.
 
 test.setTimeout(150_000);
 
 const hc = process.env.SIGO_TEST_HC;
 
-/** 一个 `sigo start`：不设 HC_SOCKET，core 由本机扫描（`$XDG_RUNTIME_DIR/herdr-core/*.sock`）与保存的选择决定。 */
+/** A `sigo start` instance without HC_SOCKET: core is chosen by local scan (`$XDG_RUNTIME_DIR/herdr-core/*.sock`) and persisted selection. */
 function companionEnv(root: string): NodeJS.ProcessEnv {
   return {
     PATH: process.env.PATH,
@@ -42,7 +43,7 @@ async function printedUrl(companion: ReturnType<typeof runCompanion>) {
   return url!;
 }
 
-/** 页面以本机主人身份经同源 `/api` 读目录：各 core 的探针名（夹具与真实 core 都把探针命名为 t7 的终端名）。 */
+/** Page reads the directory via same-origin `/api` as the local owner: probe name for each core (both fixture and real core name the probe Terminal t7). */
 async function probeNames(page: Page) {
   const directory = (await page.evaluate(async () => {
     const response = await fetch("/api/terminals", {
@@ -117,7 +118,7 @@ test("local browser runs onboarding, switches core, inspects connection log on d
     });
     await expect(welcome).toHaveCount(0);
 
-    // 输入落到 beta 的探针：首次输入即接管，alpha 一个字节也没收到。
+    // Input reaches beta's probe: first input takes control, and alpha receives zero bytes.
     const [beta0] = switched.cores;
     await seedTerminalKeyboardCalibration(page, url.origin);
     await page.goto(
@@ -132,7 +133,7 @@ test("local browser runs onboarding, switches core, inspects connection log on d
     expect((await alpha.probe()).keys).toBe("");
     if (hc) expect((await beta.probe()).pid).not.toBe((await alpha.probe()).pid);
 
-    // beta 停了：主区顶部横幅「连不上本机 core」，连接日志里有改选与连不上的记录。
+    // When beta stops: top banner "Can't reach local core" appears in main area, and connection log records the switch and unreachable entries.
     await page.goto(new URL(`/computers/${switched.environmentId}`, page.url()).href);
     await expect(page.getByRole("contentinfo", { name: "Status bar" })).toBeVisible({
       timeout: 20_000,

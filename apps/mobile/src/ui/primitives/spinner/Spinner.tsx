@@ -1,4 +1,4 @@
-// 转圈的唯一出处；颜色只按 tone 取主题色，调用点不传色值。
+// Single source of truth for spinners; colors come only from theme tokens by tone, never passed by callers.
 import { ActivityIndicator } from "react-native";
 
 import type { ThemePalette } from "../../../platform/theme/palette.ts";
@@ -14,7 +14,7 @@ const TONE_COLOR: Record<SpinnerTone, keyof ThemePalette> = {
 interface SpinnerProps {
   readonly tone?: SpinnerTone;
   readonly testID?: string;
-  /** 读屏名称；不传时转圈不进 a11y 树。 */
+  /** Screen-reader label; omitted spinners are excluded from the a11y tree. */
   readonly accessibilityLabel?: string;
 }
 
@@ -28,7 +28,7 @@ export function Spinner({ tone = "accent", testID, accessibilityLabel }: Spinner
   );
 }
 
-/** 填充面上的转圈：只给 ui 内部（Button 按 variant 推导），不进公开入口。 */
+/** Spinner on filled surfaces: internal to UI primitives only (Button derives from variant), not publicly exported. */
 export function OnFillSpinner({ foreground }: { readonly foreground: keyof ThemePalette }) {
   return <ThemedSpinner color={foreground} />;
 }

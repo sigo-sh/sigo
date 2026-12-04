@@ -84,7 +84,7 @@ test("合成粘贴经真实 PTY 只发一份纯文本，剔除伪造的结束标
         new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
       );
     });
-    // 跨同一 Host 通道再发一键，证明它之前的粘贴没有多发 V 或重复提交。
+    // Send one more key across the same Host channel to prove the preceding paste did not send an extra V or duplicate submission.
     await input.press("x");
     const expected = Buffer.from("\x1b[200~一次\x1b[201~x").toString("hex");
     await expect.poll(probe).toMatchObject({ pid: before.pid, keys: before.keys + expected });
@@ -293,7 +293,7 @@ async function focusNativeClipboardWindow(app: Awaited<ReturnType<typeof launchD
 
 async function chooseNativePaste(app: Awaited<ReturnType<typeof launchDesktop>>) {
   await focusNativeClipboardWindow(app);
-  // 菜单在主进程按原生焦点派发。DOM 焦点与菜单的 enabled 快照都可能先于它就绪。
+  // The menu dispatches based on native focus in the main process; both DOM focus and menu enabled snapshots may become ready before it.
   await app.evaluate(({ BrowserWindow, Menu }) => {
     const item = Menu.getApplicationMenu()?.getMenuItemById("paste");
     if (!BrowserWindow.getAllWindows()[0]?.isFocused() || !item?.enabled)
@@ -361,7 +361,7 @@ test("Desktop Terminal menu pastes from system clipboard once @desktop", async (
 test("Desktop clipboard stub delivers once via native menu and returns rejections over IPC @desktop", async () => {
   test.skip(!hc || process.env.SIGO_TEST_DESKTOP !== "1", "需要 Electron 图形会话和隔离 hc");
   await withNativeClipboardProbe(async (app, page, probe) => {
-    // 只替换此 Electron 主进程的原生剪贴板边界，系统剪贴板不参与。
+    // Stub only this Electron main process's native clipboard boundary; the system clipboard is not involved.
     await app.evaluate(({ clipboard }) => {
       Object.defineProperty(clipboard, "read", { value: async () => [] });
       let reads = 0;
@@ -455,7 +455,7 @@ test("无效图片与过大图片走终端反馈区，纯文本和路径均未�
     const { input } = await enterClipboardProbe(page, local);
     const before = await probe();
     const alert = page.getByRole("alert").filter({ hasText: "Could not upload image" });
-    // 旧的首尾签名检查会把这份宽高为零、没有 IDAT 的 45 字节文件认作 PNG。
+    // Legacy header/footer signature checks would misidentify this 45-byte zero-dimension PNG with no IDAT chunk.
     await pasteImage(
       input,
       Buffer.from(
@@ -496,9 +496,10 @@ function gate<T>() {
   return { promise, resolve };
 }
 
-// 本地呈现路径（SIGO-288）：图片经数据通道交给 Companion，由它分块落盘。隔离 core 前插一个转发，扣住第一片
-// `terminal.put_chunk`（落盘进行中），此时后续输入、切换窗格或终端实例替换都要取消这次粘贴：暂存文件回收，
-// 路径不写进任何 PTY，之后的按键照常送达。
+// Local render path (SIGO-288): image is sent over the data channel to Companion, which stages it in chunks.
+// A forwarder before the isolated core holds the first `terminal.put_chunk` (staging in progress); subsequent input,
+// pane switching, or terminal instance replacement must cancel the paste: staged file is cleaned up, path is not
+// written to any PTY, and subsequent keys still arrive normally.
 for (const action of ["后续输入", "切换窗格", "终端实例替换"]) {
   test(`数据通道图片落盘期间${action}后回收暂存，迟到路径不写入`, async ({ page }) => {
     test.skip(!hc, "需要隔离的真实 hc");
@@ -508,13 +509,13 @@ for (const action of ["后续输入", "切换窗格", "终端实例替换"]) {
       page,
       async (local, probe, core) => {
         const { input, output } = await enterClipboardProbe(page, local);
-        // 先等一个按键送达：窗格发布与接管都已落定（发布未完成时图片粘贴按规则直接拒绝），再开始粘贴。
+        // Wait for one keystroke to arrive first: pane publication and take-control are settled (before publication completes, image paste is rejected by rule), then start pasting.
         await input.press("z");
         await expect.poll(async () => (await probe()).keys).toMatch(/7a$/);
         const before = await probe();
         const parts = join(dirname(core.socketPath), "herdr-core", "core 终端", "files", "t7");
         const files = () => (existsSync(parts) ? readdirSync(parts) : []);
-        // 窗格发布偶尔晚于首个按键落定：那时粘贴按既有规则提示「终端状态已变化」，不算本用例的取消路径，重贴一次。
+        // Pane publication occasionally trails the first keystroke: if so, paste rejects with "terminal state changed" per rule rather than exercising the cancel path, so retry once.
         const changed = page.getByText(
           "Could not paste image. The terminal state changed; please try again.",
         );
@@ -526,7 +527,7 @@ for (const action of ["后续输入", "切换窗格", "终端实例替换"]) {
           ]);
           if (outcome === "held") break;
           expect(attempt).toBeLessThan(3);
-          // 新一次粘贴开始时清掉这条提示（use-terminal-clipboard），下一轮等的是新提示。
+          // Starting a new paste clears this alert (use-terminal-clipboard), so the next iteration waits for a fresh one.
           await page.waitForTimeout(500);
         }
         await expect.poll(files).toEqual([expect.stringMatching(/^\.hc-put-/)]);
@@ -558,8 +559,8 @@ for (const action of ["后续输入", "切换窗格", "终端实例替换"]) {
             })
             .toEqual(expect.any(Number));
         }
-        // 取消后 Companion 发 put_abort，core 回收暂存；路径不写，也不报「结果未知」。是取消而不是落盘失败：
-        // 不出「未能完成图片上传」。
+        // After cancellation, Companion sends put_abort and core cleans up staging; path is not written, and neither "result unknown"
+        // nor "could not finish uploading" (this is a cancel, not an upload failure) is shown.
         await expect.poll(files).toEqual([]);
         await expect(
           page.getByText(
@@ -580,7 +581,7 @@ for (const action of ["后续输入", "切换窗格", "终端实例替换"]) {
           const { recoveryMonitor } = core;
           if (!recoveryMonitor) throw new Error("缺少替代实例的专用探针");
           const replacementProbe = () => readProbe(recoveryMonitor);
-          // 替代实例的探针起来要几秒（python 冷启动，负载高时更慢）。
+          // Replacement instance's probe takes a few seconds to start (Python cold start, slower under load).
           await expect
             .poll(async () => (await replacementProbe()).pid, { timeout: 15_000 })
             .not.toBe(before.pid);
@@ -596,7 +597,7 @@ for (const action of ["后续输入", "切换窗格", "终端实例替换"]) {
           JSON.stringify(
             {
               before,
-              // 实例替换后原探针已退出，改记替代实例。
+              // Original probe has exited after instance replacement; record the replacement instance instead.
               after: replacement ? undefined : await probe(),
               replacement,
               stageFilesAfter: files(),
@@ -649,7 +650,7 @@ test("Desktop native menu and system shortcut read bitmap and copied image file 
     const input = page.getByRole("textbox", { name: "Terminal input" });
     async function waitForPaste(previous: Awaited<ReturnType<typeof probe>>) {
       let reading = previous;
-      // PTY 可以分段交付，等本次新增字节包含完整结束标记，再解析同一份读数。
+      // PTY may deliver in chunks; wait until new bytes end with the full closing marker before parsing the same reading.
       await expect
         .poll(async () => {
           reading = await probe();
@@ -667,7 +668,7 @@ test("Desktop native menu and system shortcut read bitmap and copied image file 
     expect(readFileSync(first)).toEqual(samplePng);
     await expect(input).toBeFocused();
 
-    // 原生按键经 Electron 送到工作台。主进程只读替身，系统剪贴板保持原样。
+    // Native keystrokes reach the workbench via Electron; the main process only reads the stub, leaving the system clipboard untouched.
     if (process.platform === "darwin") {
       await focusNativeClipboardWindow(app);
       await nativeKey(app, "V", ["meta"]);

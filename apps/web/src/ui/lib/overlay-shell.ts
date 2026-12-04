@@ -1,11 +1,12 @@
 import { cva, type VariantProps } from "class-variance-authority";
 
 /**
- * 浮层（popover / dropdown / context-menu / menubar / navigation-menu / hover-card / command）
- * 面与几何的统一样式源，避免每个组件各写一套圆角、内距和描边。
+ * Shared surface and geometry source of truth for overlays
+ * (popover / dropdown / context-menu / menubar / navigation-menu / hover-card / command),
+ * avoiding duplicated radius, padding, and border rules per component.
  *
- * 面用 `--surface-popover`，比页面卡片更暗；“浮起”由 `shadow-overlay` 与 `--line-overlay` 发丝承担。
- * 浮层根局部重绑 `--line`，内部行态（`bg-fill-strong` / `border-line`）自动跟随。
+ * Surface uses `--surface-popover`, darker than page cards; elevation relies on `shadow-overlay` and the `--line-overlay` hairline.
+ * The overlay root locally rebinds `--line` so nested row states (`bg-fill-strong` / `border-line`) follow automatically.
  */
 export const overlayContentVariants = cva(
   [
@@ -15,9 +16,9 @@ export const overlayContentVariants = cva(
   {
     variants: {
       /**
-       * - `menu`（默认）：菜单，圆角 card、内距 1.5，菜单行 inner = card − 6 同心；
-       * - `panel`：带 header 的浮层，圆角 card、内距 4；
-       * - `bare`：浮层里装自带布局的子系统（命令面板、搜索结果），内距归子系统管。
+       * - `menu` (default): menu container, `rounded-card`, `p-1.5`, menu row `inner = card - 6` concentric;
+       * - `panel`: overlay with a header, `rounded-card`, `p-4`;
+       * - `bare`: overlay wrapping a self-managed layout subsystem (command palette, search results) that owns its own padding.
        */
       variant: {
         menu: "rounded-card p-1.5",
@@ -33,7 +34,7 @@ export const overlayContentVariants = cva(
 
 export type OverlayContentVariants = VariantProps<typeof overlayContentVariants>;
 
-/** 浮层开合动画的共用片段；各 Radix 原语的 transform-origin 变量由组件自己拼。 */
+/** Shared enter/exit animation classes for overlays; each Radix primitive supplies its own transform-origin variable. */
 export const OVERLAY_ANIMATION_CLASS = [
   "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
   "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95",
@@ -41,7 +42,7 @@ export const OVERLAY_ANIMATION_CLASS = [
   "data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
 ].join(" ");
 
-/** 浮层内一行的几何基座（圆角、内距、字重、图标对齐）。 */
+/** Base geometry for a row inside an overlay (radius, padding, font weight, icon alignment). */
 export const OVERLAY_ITEM_BASE_CLASS = [
   "rounded-inner relative flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5",
   "text-fg-muted text-body-lg font-medium outline-hidden select-none",
@@ -49,8 +50,8 @@ export const OVERLAY_ITEM_BASE_CLASS = [
 ].join(" ");
 
 /**
- * 可选行：hover / 键盘游标只提亮字；当前选中用 700 + `text-fill-primary` + 行尾对勾。
- * 两种状态分开，避免相邻行连成一块。
+ * Selectable row: hover / keyboard cursor only brightens text; selected state uses weight 700 + `text-fill-primary` + trailing checkmark.
+ * Keeping the two states distinct prevents adjacent rows from blending together.
  */
 export const OVERLAY_ITEM_CLASS = [
   OVERLAY_ITEM_BASE_CLASS,
@@ -60,26 +61,26 @@ export const OVERLAY_ITEM_CLASS = [
   "data-[disabled]:text-fg-muted data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
 ].join(" ");
 
-/** 单选行尾对勾：绝对定位在 right-2，行右内距常驻 pr-8，切换选中时行宽不跳。 */
+/** Trailing checkmark for single-select rows: positioned at right-2 with persistent pr-8 so row width does not jump on selection. */
 export const OVERLAY_CHECK_ITEM_CLASS = "pr-8";
 export const OVERLAY_CHECK_SLOT_CLASS =
   "pointer-events-none absolute right-2 flex size-4 items-center justify-center";
 export const OVERLAY_CHECK_ICON_CLASS = "size-4 text-current";
 
-/** 带左侧指示器的行（checkbox）：指示器定位在 left-2，左内距让到 pl-8。 */
+/** Row with leading indicator (checkbox): indicator is positioned at left-2 with pl-8 padding. */
 export const OVERLAY_INDICATOR_ITEM_CLASS = [
   OVERLAY_ITEM_CLASS,
   "pr-2.5 pl-8 [&_svg:not([class*='size-'])]:size-4",
 ].join(" ");
 
-/** 子菜单触发器：展开态是路径高亮，不是当前选中，故不跳 primary / 700。 */
+/** Submenu trigger: expanded state highlights the active path rather than a selected item, so omit primary / 700. */
 export const OVERLAY_SUB_TRIGGER_CLASS = [
   OVERLAY_ITEM_CLASS,
   "data-[state=open]:bg-fill-strong data-[state=open]:text-fg",
 ].join(" ");
 
-/** 浮层内分隔线：负外边距抵消 `menu` 档内距；改内距时同步这里。 */
+/** Divider inside overlays: negative margin offsets `menu` padding; keep in sync if padding changes. */
 export const OVERLAY_SEPARATOR_CLASS = "bg-line -mx-1.5 my-1 h-px";
 
-/** 浮层内分组标题：横内距与行对齐。 */
+/** Group label inside overlays: horizontal padding aligns with rows. */
 export const OVERLAY_LABEL_CLASS = "px-2.5 py-1.5 data-[inset]:pl-8";

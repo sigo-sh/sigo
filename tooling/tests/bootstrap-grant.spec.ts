@@ -21,9 +21,9 @@ import {
   type TestDevice,
 } from "./environment-client.ts";
 
-// Seam 2：真实 Companion（`sigo login` 挂到账号）+ 本地 Worker + 账号夹具。设备经中继与环境端到端握手，
-// 在加密隧道里出示 BootstrapGrant 与持钥证明；Access 兑换后建立 TrustedDevice 与 AccessSession。
-// 被拒场景（重放、aud 指向别的环境、cnf 与设备密钥不符、其他账号）都打真实 Companion。
+// Seam 2: real Companion (linked to account via `sigo login`) + local Worker + account fixture. Devices handshake end-to-end with the environment via Relay,
+// presenting a BootstrapGrant and proof-of-possession in the encrypted tunnel; Access redeems it into TrustedDevice and AccessSession.
+// Rejection cases (replay, wrong `aud` environment, `cnf` mismatching device key, other account) all hit real Companion.
 
 test.describe.configure({ mode: "serial" });
 test.setTimeout(60_000);
@@ -60,7 +60,7 @@ async function grantFor(device: TestDevice, environmentId = target.environmentId
   return body.grant;
 }
 
-/** 在隧道里出示 grant：先取 grant 用途的挑战并签名。 */
+/** Present the grant inside the tunnel by fetching and signing a grant-purpose challenge first. */
 async function redeem(device: TestDevice, grant: string) {
   const proof = await proveGrant(target, device);
   return environmentRequest(target, "/api/grant", { ...proof, grant });
@@ -74,7 +74,7 @@ test.beforeAll(async ({ browser }) => {
   root = mkdtempSync("/tmp/hb-grant-");
   site = await startAccountSite();
   const d1 = await site.service.d1();
-  // 固定签名钥须在服务签第一个 JWT 之前预置，伪造凭据的用例才能用同一把钥签。
+  // Fixed signing key must be seeded before the Service signs its first JWT so forged-token tests can sign with the same key.
   await seedSigningKey(d1);
   owner = await createTestAccount(d1, { name: "ada" });
   const env: NodeJS.ProcessEnv = {
@@ -143,7 +143,7 @@ test("grant 兑换成 AccessSession；已受信设备之后凭自己的密钥直
   expect(devices.status).toBe(200);
   expect((devices.body as { devices: unknown[] }).devices).toHaveLength(1);
 
-  // 不再出示 grant：凭设备密钥换新的 AccessSession。
+  // Present no grant: exchange device key directly for a fresh AccessSession.
   const again = await connect(device);
   expect(again.status).toBe(200);
   expect(again.session).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -161,7 +161,7 @@ test("同一张 grant 重放被拒", async () => {
 });
 
 test("aud 指向别的环境的 grant 被拒", async () => {
-  // 同一账号的另一台电脑：中继会为它正常签 grant，但不能拿来进这台。
+  // Another computer on the same account: Relay signs a grant for it normally, but it cannot be redeemed against this computer.
   const elsewhere = createEnvironment();
   expect((await link(site.service, owner, elsewhere, "other-box")).status).toBe(200);
   const device = await createDevice();
@@ -185,7 +185,7 @@ test("其他账号申请 grant 被中继拒绝；即使拿到给别的账号签�
   const device = await createDevice();
   expect((await requestGrant(other, target.environmentId, device)).status).toBe(404);
 
-  // 服务被攻破或签错时才会出现：服务签名钥签的、sub 为别的账号、其余声明都对的 grant。
+  // Only occurs if the Service is compromised or mis-signs: a grant signed by the Service key for another account's `sub`, with all other claims valid.
   const thumbprint = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(
@@ -209,7 +209,7 @@ test("其他账号申请 grant 被中继拒绝；即使拿到给别的账号签�
   expect(rejected.status).toBe(403);
   expect(rejected.body).toEqual({ error: "invalid_grant" });
 
-  // 对照：同一夹具签的、sub 为所属账号的 grant 能兑换，说明拒绝只因账号不符。
+  // Control check: a grant signed by the same fixture with the owning account's `sub` redeems cleanly, proving rejection is solely due to account mismatch.
   const genuine = await signWithTestKey(
     {
       iss: site.service.origin.origin,

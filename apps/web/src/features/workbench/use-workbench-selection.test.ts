@@ -6,7 +6,7 @@ import { useSpaceChosen, useTabChosen, useTerminalChosen } from "./use-workbench
 import { WindowSceneContext, type WindowSceneHandoff } from "./window-scene.ts";
 import type { WorkbenchChoice } from "./workbench-selection.ts";
 
-// SIGO-296：每行只订阅「自己是否选中」。选择从无到有、却没落到这一行时，结果没变，这一行不该重渲染。
+// SIGO-296: each row subscribes only to whether it is selected. When selection changes from none to another row, this row's result is unchanged and must not rerender.
 
 function store() {
   let choice: WorkbenchChoice | undefined;

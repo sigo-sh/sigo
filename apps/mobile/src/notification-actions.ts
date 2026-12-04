@@ -27,15 +27,15 @@ import {
   registerPushCategories,
 } from "./push-notifications.ts";
 
-// 锁屏通知动作（不进 App 执行）：按键和文本回复由系统在解锁后交给 App 后台执行，走与快速回复同一个
-// `inbox/reply` 核对；过期或结果未知时换成一条本地通知，点开进快速回复页看过期说明或现状。
-// 已读、稍后提醒不需要解锁；锁着时读不到设备钥和登记（钥匙串「解锁时可读」），先记下，下次回到前台补发。
+// Lock-screen notification actions (run without opening the app): key and text replies run in the background after unlock via the same
+// `inbox/reply` check as Quick reply; stale or unconfirmed outcomes post a local notice that opens Quick reply to show details or current state.
+// Mark read and snooze do not require unlock; when locked and device keys/registrations are unreadable ("accessible after first unlock"), queue them and flush on next foreground.
 
-/** 回复经中继要核对、发送、重读三次往返；与快速回复页同一上限。 */
+/** Reply over Relay takes three round trips (verify, send, re-read); matches the Quick reply timeout. */
 const REPLY_TIMEOUT_MS = 25_000;
-/** 后台记标记的上限：iOS 只给后台执行几十秒。 */
+/** Timeout for background mark actions: iOS grants only a few dozen seconds for background execution. */
 const MARK_TIMEOUT_MS = 10_000;
-/** 锁着时没能送出的已读 / 稍后提醒：只存密封信封和动作，首次解锁后可读。 */
+/** Read/snooze marks that could not be sent while locked: stores only the sealed envelope and action, readable after first unlock. */
 const PENDING_MARKS = "sigo.push-pending-marks";
 const pendingStorage = { keychainAccessible: AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 const pendingMarksSchema = z.array(
@@ -43,8 +43,8 @@ const pendingMarksSchema = z.array(
 );
 
 /**
- * iOS：系统为后台动作拉起 App 后，原生层（`patches/expo-notifications@58.1.9.patch`）先不交还后台时间，
- * 等这里处理完再结束，否则 App 会在经中继发出按键前被挂起。最长约 25 秒由原生层兜底。
+ * iOS: after launching the app in the background for a notification action, the native layer (`patches/expo-notifications@58.1.9.patch`)
+ * holds the background assertion until we finish here so the app is not suspended before sending the key over Relay. Capped at ~25s natively.
  */
 const emitter = requireOptionalNativeModule<{ finishNotificationResponse?: (key: string) => void }>(
   "ExpoNotificationsEmitter",
@@ -57,7 +57,7 @@ function finishResponse(response: NotificationResponse) {
   );
 }
 
-/** 本地通知 data 上的标记：点开它进快速回复页（看过期说明或现状），而不是核对后进终端。 */
+/** Flag on local notification data: tapping it opens Quick reply (to show stale explanation or current state) instead of opening the Terminal after verification. */
 export const OPEN_QUICK_REPLY = "sigo.quickReply";
 
 async function readPendingMarks() {
@@ -73,7 +73,7 @@ async function readPendingMarks() {
 
 type PendingMark = z.infer<typeof pendingMarksSchema>[number];
 
-/** 待补发队列的读改写串行执行：补发写回时不会覆盖期间新记下的标记。 */
+/** Serialize read-modify-write operations on the pending mark queue so flushing does not overwrite marks added concurrently. */
 let queue: Promise<void> = Promise.resolve();
 
 function withQueue(task: () => Promise<void>): Promise<void> {
@@ -106,7 +106,7 @@ async function sendMark(envelope: unknown, action: "read" | "snooze") {
 
 let flushing: Promise<void> | undefined;
 
-/** 回到前台时补发锁着时记下的已读 / 稍后提醒；还发不出去的留到下次。同时只有一次补发。 */
+/** Flush read/snooze marks queued while locked when returning to foreground; ones that still fail stay queued. Single flush at a time. */
 export function flushPendingMarks(): Promise<void> {
   flushing ??= flush().finally(() => {
     flushing = undefined;
@@ -122,11 +122,11 @@ async function flush() {
       await sendMark(mark.envelope, mark.action);
       sent.push(JSON.stringify(mark));
     } catch {
-      // 还发不出去：留在队列里。
+      // Still cannot send: keep in the queue.
     }
   }
   if (!sent.length) return;
-  // 发送期间可能又记下了新标记：重新读队列，只删掉已发出的那几条。
+  // New marks may have been queued while sending: re-read the queue and remove only the sent entries.
   await withQueue(async () => {
     const left = [];
     for (const mark of await readPendingMarks()) {
@@ -138,7 +138,7 @@ async function flush() {
   });
 }
 
-/** 换成一条本地通知，点开进快速回复页；替换键相同的旧通知（Android tag）被它替换。 */
+/** Post a local notice that opens Quick reply; replaces any prior notice with the same collapse key (Android tag). */
 async function notifyOutcome(
   envelope: unknown,
   title: string,
@@ -164,7 +164,7 @@ async function reply(envelope: unknown, input: Parameters<typeof replyInboxReque
   try {
     decrypted = await decryptPush(envelope);
   } catch {
-    // 解不开（设备钥丢失、登记已撤销）：没拿到标题和替换键，用占位标题提示去 App 里核对。
+    // Cannot decrypt (device key missing or registration revoked): title and collapse key are unavailable, so use the placeholder title to prompt checking in the app.
     await notifyOutcome(envelope, PUSH_PLACEHOLDER.title, UNCONFIRMED, null);
     return;
   }
@@ -186,19 +186,19 @@ async function reply(envelope: unknown, input: Parameters<typeof replyInboxReque
       content.collapse,
     );
   } catch {
-    // 断线或超时：可能送达也可能没有，不自动重发。
+    // Disconnected or timed out: delivery is uncertain, so do not auto-retry.
     await notifyOutcome(envelope, content.title, UNCONFIRMED, content.collapse);
   }
 }
 
-/** 处理一次不进 App 的通知动作；点按通知本身和需要进 App 确认的动作留给界面。 */
+/** Handle a background notification action; tapping the notification itself and actions requiring in-app confirmation are left to the UI. */
 async function handle(response: NotificationResponse) {
   const { actionIdentifier, userText, notification } = response;
   const intent = pushActionIntent(actionIdentifier, userText);
   if (intent.kind === "none" || (intent.kind === "reply" && CONFIRM_ACTIONS_IN_APP)) return;
   const envelope = findEnvelope(notification.request.content.data);
   if (!envelope) return;
-  // Android 点动作按钮不会自动收起通知；iOS 已收起，这里重复调用无害。
+  // Android does not auto-dismiss notifications on action tap; iOS already dismissed it and calling again is a no-op.
   await dismissNotificationAsync(notification.request.identifier).catch(() => undefined);
   if (intent.kind === "reply") {
     await reply(envelope, intent.input).catch(() => undefined);
@@ -214,7 +214,7 @@ async function handle(response: NotificationResponse) {
 let handled: string | undefined;
 
 function receive(response: NotificationResponse) {
-  // 冷启动时同一条响应既是 last response 又会触发监听：按通知和动作去重。
+  // On cold launch, the same response appears both as last response and via the listener: deduplicate by notification and action.
   const key = `${response.notification.request.identifier}\n${response.actionIdentifier}`;
   if (handled === key) return;
   handled = key;
@@ -222,8 +222,8 @@ function receive(response: NotificationResponse) {
 }
 
 /**
- * 在 JS 入口最早处调用：系统为通知动作在后台拉起 App 时，界面可能还没挂载，监听要先装上。
- * 同时补登记通知类别（升级后旧安装也有按键）。
+ * Call as early as possible in the JS entry point: when the OS wakes the app in the background for a notification action,
+ * UI may not be mounted yet, so the listener must be attached first. Also re-registers notification categories for upgraded installs.
  */
 export function listenNotificationActions(): void {
   addNotificationResponseReceivedListener(receive);

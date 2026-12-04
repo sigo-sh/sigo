@@ -5,7 +5,7 @@ import {
   type DeviceProof,
 } from "../contract.ts";
 
-// 设备一侧 grant 握手的承诺与核对码（React-free）。
+// Device-side commitment and verification code for the grant handshake (React-free).
 
 function base64url(bytes: Uint8Array) {
   let binary = "";
@@ -13,18 +13,18 @@ function base64url(bytes: Uint8Array) {
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 
-/** 平台的 SHA-256：Web 用 `crypto.subtle`，手机用 noble。 */
+/** Platform SHA-256: `crypto.subtle` on Web, noble on mobile. */
 export type Sha256 = (bytes: Uint8Array) => Uint8Array | Promise<Uint8Array>;
 
-/** 设备一侧的 grant 握手：随机数在兑换时揭示，承诺随 `grant` 挑战请求交给环境。 */
+/** Device-side grant handshake: nonce is revealed on redemption; commitment is sent with the `grant` challenge request. */
 export interface GrantHandshake {
   nonce: string;
   commitment: string;
 }
 
 /**
- * 设备锁定环境公钥（pin）之后、取 grant 挑战之前调用：生成 32 字节随机数并算出承诺。
- * 每次 grant 都要新生成，不要复用。
+ * Call after pinning the Environment public key and before requesting the `grant` challenge:
+ * generates a 32-byte random nonce and computes the commitment. Generate fresh per grant; never reuse.
  */
 export async function commitGrant(
   key: DeviceProof["key"],
@@ -36,8 +36,9 @@ export async function commitGrant(
 }
 
 /**
- * 设备一侧的核对码：账号给出的环境公钥（隧道 pin）、本设备公钥、它签过的 grant 挑战和自己揭示的随机数。
- * 绝不采用环境回的码：中间人换了 pin，两侧的码就对不上。
+ * Device-side verification code: derived from the Account-provided Environment public key (tunnel
+ * pin), this device's public key, the signed grant challenge, and the device's revealed nonce.
+ * Never accept a code returned by the Environment: if a MITM swaps the pin, the two sides' codes will not match.
  */
 export async function deviceVerificationCode(
   pin: string,

@@ -87,14 +87,14 @@ describe.runIf(available)("本地终端引擎（解析 worker 池）", () => {
     await target.flush();
     const screen = reader(target, "a");
     const before = read(screen).frame;
-    // 刷屏时 core 按 PTY 读的粒度（几 KB）一段段、隔零点几毫秒转来：逐段发布会让解析 worker 反复读屏、
-    // 主线程反复被唤醒。这里 200 段铺开在约 60 ms 里，按间隔合并最多十几帧。
+    // During floods, core forwards data in PTY-read chunks (a few KB) spaced fractions of a millisecond apart; publishing every chunk
+    // would make the parser worker re-read the screen and wake the main thread repeatedly. Here 200 chunks spread over ~60 ms coalesce into at most a dozen frames.
     const begin = performance.now();
     for (let line = 0; line < 200; line += 1) {
       target.write("a", encoder.encode(`line ${line}\r\n`));
       const until = performance.now() + 0.3;
       while (performance.now() < until) {
-        // 忙等：模拟数据通道一段段到达的节奏。
+        // Busy wait to simulate chunked arrival over the data channel.
       }
     }
     const spread = performance.now() - begin;
@@ -137,7 +137,7 @@ describe.runIf(available)("本地终端引擎（解析 worker 池）", () => {
     ]);
     const screen = reader(target, "a");
     read(screen);
-    // 50 个 a 先按 20 列写满（溢出进历史），再缩到 10 列，最后一行是 after。
+    // 50 'a's fill 20 columns (overflowing into scrollback), then shrink to 10 columns; the last line is "after".
     expect(screen.lines().at(-1)).toBe("after");
     const other = reader(target, "b");
     read(other);
@@ -224,7 +224,7 @@ describe.runIf(available)("本地终端引擎（解析 worker 池）", () => {
     let text = "";
     for (let line = 0; line < 10; line += 1) text += `line ${line}\r\n`;
     target.write("a", encoder.encode(text));
-    // 不 flush：搜索要自己先发布积压的画面，坐标才对得上 SAB。
+    // Don't flush: search must publish backlogged frames first so coordinates align with the SAB.
     const found = await target.search("a", "line 2");
     const snapshot = read(reader(target, "a"));
     expect(found).toMatchObject({
@@ -257,7 +257,7 @@ describe.runIf(available)("本地终端引擎（解析 worker 池）", () => {
     const limit = baseline + 8 * 1024 * 1024;
     const target = start(events, { memoryLimitBytes: limit });
     const stream = encoder.encode(featureStream());
-    // 最少负载分配：a → worker 0，b → worker 1，c → worker 0。
+    // Least-loaded assignment: a -> worker 0, b -> worker 1, c -> worker 0.
     target.mount("a", { cols: 60, rows: 20 });
     target.mount("b", { cols: 60, rows: 20 });
     target.mount("c", { cols: 200, rows: 50 });
@@ -269,7 +269,7 @@ describe.runIf(available)("本地终端引擎（解析 worker 池）", () => {
     const expected = before.lines();
     const bBuffer = target.screen("b");
 
-    // c 灌满带色历史，把 worker 0 推过上限。
+    // Flood c with colored scrollback to push worker 0 over the memory limit.
     let flood = "";
     for (let line = 0; line < 20000; line += 1)
       flood += `\x1b[3${line % 8};4${(line + 3) % 8}m${String(line).padStart(6)} ${"█▓▒░".repeat(45)}\x1b[0m\r\n`;
@@ -278,7 +278,7 @@ describe.runIf(available)("本地终端引擎（解析 worker 池）", () => {
 
     const remount = events.find((event) => event.kind === "remount");
     expect(remount).toEqual({ kind: "remount", ids: ["a", "c"], reason: "memory" });
-    // 调用方按约定重新挂流：从头喂同一段字节。
+    // Caller re-streams as specified: replay the same bytes from the beginning.
     target.write("a", stream);
     await target.flush();
     const after = reader(target, "a");

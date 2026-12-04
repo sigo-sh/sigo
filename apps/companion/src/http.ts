@@ -19,11 +19,11 @@ import { handleWorkbenchApi, MAX_WORKBENCH_BODY_BYTES } from "./workbench.ts";
 
 export type { ApiCaller, ApiOptions, LocalRuntime } from "./api-context.ts";
 
-// Companion API 入口（ADR-0014）：一张路由表「路径 → 调用方类型 → 处理函数」。传输层（本机监听、中继隧道）已认证
-// 调用方；路由表里没有的路径都是工作台接口（终端目录、布局、历史、重跑……），两类调用方共用一份实现，
-// 只是访问方式（证明、holder、生命周期）不同。
+// Companion API entry point (ADR-0014): one route table mapping path -> caller kind -> handler. Transport (local listener,
+// Relay tunnel) authenticates the caller; paths absent from the route table are workbench APIs (Terminal directory, layout,
+// history, rerun, ...), sharing one implementation across caller kinds with different access rules (proof, holder, lifecycle).
 
-/** 路由表：本机主人接口、受信设备接入与 Access、Inbox 与推送登记。 */
+/** Route table: Local owner endpoints, Trusted device onboarding and Access, Inbox and push registration. */
 const API_ROUTES: Readonly<Record<string, ApiRoute>> = {
   ...OWNER_ROUTES,
   ...DEVICE_ROUTES,
@@ -31,8 +31,8 @@ const API_ROUTES: Readonly<Record<string, ApiRoute>> = {
 };
 
 /**
- * `/api/access/` 下路由表里没有的路径：受信设备照样 403 `owner_only`（整组都只属于本机主人），
- * 本机主人按未知接口交给工作台接口（404）。
+ * Unlisted paths under `/api/access/`: Trusted devices still get 403 `owner_only` (the entire group belongs to Local owner),
+ * while Local owner falls through to workbench APIs as unknown endpoints (404).
  */
 const OWNER_ACCESS_UNKNOWN: ApiRoute = {
   owner: ({ request, response, options, access }) => workbench(request, response, options, access),
@@ -65,7 +65,7 @@ export async function handleApi(
     response.setHeader("Allow", "POST");
     return reject(response, 405, "method_not_allowed");
   }
-  // 请求体上限与桌面协议、中继隧道一致：超过就 413，不交给任何接口（工作台 API 契约测试）。
+  // Body size limit matches desktop protocol and Relay tunnel: reject with 413 before dispatching (workbench API contract test).
   const path = request.url ?? "/";
   if (Number(request.headers["content-length"]) > MAX_WORKBENCH_BODY_BYTES) {
     request.resume();
@@ -122,8 +122,8 @@ async function handleDevice(
 const localSessionSchema = z.object({ token: z.string().max(200) });
 
 /**
- * 本机认证端点 `POST /api/local/session {token}`：一次性 token 换本机主人 cookie。
- * token 无效、过期或已兑换过一律 403，不区分原因。Host / Origin 已由监听入口核对。
+ * Local auth endpoint `POST /api/local/session {token}`: exchanges a single-use token for a Local owner cookie.
+ * Invalid, expired, or already-redeemed tokens always return 403 without distinguishing the cause. Host / Origin are checked by the listener.
  */
 export async function handleLocalSession(
   request: IncomingMessage,

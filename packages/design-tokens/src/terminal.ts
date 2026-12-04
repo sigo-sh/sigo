@@ -1,11 +1,11 @@
-// 桌面终端配色四档（DeskAppearance）：三套固定调色板加「跟随主题」。
+// Four desktop terminal color schemes (DeskAppearance): three fixed palettes plus "follow theme".
 import { TERMINAL_SCHEMES, type TerminalPalette } from "./primitives.ts";
 
-/** 终端配色偏好：Sigo、高对比、纸张、跟随主题。 */
+/** Terminal color preference: Sigo, High Contrast, Paper, or follow theme. */
 export const TERMINAL_SCHEME_NAMES = ["sigo", "contrast", "paper", "theme"] as const;
 export type TerminalScheme = (typeof TERMINAL_SCHEME_NAMES)[number];
 
-/** 落到调色板的配色：「跟随主题」深色用 Sigo、浅色用纸张。 */
+/** Resolved palette name: "follow theme" maps dark to Sigo and light to Paper. */
 export type TerminalPaletteName = keyof typeof TERMINAL_SCHEMES;
 
 export function terminalPaletteName(

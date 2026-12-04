@@ -15,7 +15,7 @@ test("删除内层结束标记后拼出的结束标记也不会进入终端", as
 
 test("默认拖选终端文本后保留系统剪贴板中的原有内容", async ({ onTestFinished }) => {
   let clipboardText = "先前复制的内容";
-  // 只替换系统剪贴板边界。拖选由真实视图处理，避免修改本机剪贴板。
+  // Mock only the system clipboard boundary. Selection dragging runs through the real view without mutating the host clipboard.
   const writeText = vi.spyOn(navigator.clipboard, "writeText").mockImplementation((text) => {
     clipboardText = text;
     return Promise.resolve();

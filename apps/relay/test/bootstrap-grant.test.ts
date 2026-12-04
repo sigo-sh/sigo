@@ -10,7 +10,7 @@ import { startService, type TestService } from "./service.ts";
 
 const WEB = "https://web.test";
 
-/** 设备公钥（浏览器 IndexedDB 里不可导出的 P-256 钥的公钥部分）。 */
+/** Device public key (public half of a non-extractable P-256 key stored in browser IndexedDB). */
 function deviceKey() {
   const jwk = generateKeyPairSync("ec", { namedCurve: "P-256" }).publicKey.export({
     format: "jwk",
@@ -18,7 +18,7 @@ function deviceKey() {
   return { kty: "EC", crv: "P-256", x: jwk.x ?? "", y: jwk.y ?? "" };
 }
 
-/** RFC 7638 指纹：按字典序的必需成员 JSON 的 SHA-256，base64url。独立于实现手写。 */
+/** RFC 7638 thumbprint: base64url SHA-256 of lexicographically sorted required members JSON, written independently of the implementation. */
 function thumbprint(key: ReturnType<typeof deviceKey>) {
   const canonical = `{"crv":"P-256","kty":"EC","x":"${key.x}","y":"${key.y}"}`;
   return createHash("sha256").update(canonical).digest("base64url");
@@ -40,7 +40,7 @@ async function requestGrant(
   });
 }
 
-// Seam 1：中继只为 EnvironmentLink 所属账号的会话代签 BootstrapGrant。
+// Seam 1: Relay signs BootstrapGrant only for sessions belonging to the Account that owns the EnvironmentLink.
 describe("BootstrapGrant 代签", () => {
   let service: TestService | undefined;
   afterEach(async () => {

@@ -13,8 +13,8 @@ import {
 import type { TerminalTarget } from "./new-terminal.ts";
 
 /**
- * 「在哪里」：画板的面包屑按钮（电脑 / Space / worktree 分支），点开按 Space 列出各工作树；
- * 有多台电脑时先按电脑分段（F6b），段头是电脑名。
+ * "Where": breadcrumb button in the dialog (Computer / Space / worktree branch) that opens a list of worktrees grouped by Space;
+ * when multiple Computers are present, group by Computer first (F6b) with Computer names as section headers.
  */
 export function TargetPicker({
   labelledBy,
@@ -84,7 +84,7 @@ export function TargetPicker({
   );
 }
 
-/** 一台电脑上的落点：按 Space 分组，段头是 Space 图块和名字。 */
+/** Targets on a single Computer: grouped by Space with Space tile and name as section headers. */
 function SpaceGroups({ items }: { items: readonly TerminalTarget[] }) {
   const spaces = [...new Set(items.map(({ coreId, spaceId }) => `${coreId}\n${spaceId}`))];
   return spaces.map((space) => {

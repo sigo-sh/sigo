@@ -26,10 +26,10 @@ function hasSameEntries(left: readonly string[], right: readonly string[]) {
 }
 
 /**
- * 弹窗栈：同一 portal 挂载点内按打开顺序登记，最后登记的是栈顶。
+ * Modal stack: registers modals in open order within the same portal mount point, with the last registered entry on top.
  *
- * mutable stack 与 published snapshot 分离：注销后到下一次 publication 之间，
- * 订阅者仍看到旧栈，避免关闭动画期间层级跳变。
+ * Separates the mutable stack from the published snapshot: between unregistering and the next publication,
+ * subscribers still read the previous stack to avoid z-index jumps during close animations.
  */
 export function createModalStackStore(
   schedulePublication: SchedulePublication = publishAfterAnimationFrame,

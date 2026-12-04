@@ -18,24 +18,24 @@ import {
 } from "./expo.ts";
 import { pushForwards, pushRegistrations } from "./schema.ts";
 
-// 推送网关：环境（已由调用方按 EnvironmentLink 验过签）登记设备 token、提交密封投递、查回执。
-// 网关把 token 换进消息转给 Expo Push；只保存 token 和转发记录，消息本身不落库。
+// Push gateway: environments (signature already verified by caller via EnvironmentLink) register device tokens, submit sealed deliveries, and check receipts.
+// The gateway injects the token and forwards to Expo Push; it persists only tokens and forward records, never message payloads.
 
 export type PushGatewayDatabase = DrizzleD1Database<Record<string, unknown>>;
 
 export interface PushGatewayOptions {
   db: PushGatewayDatabase;
-  /** Expo 项目开启增强推送安全时需要的 access token。 */
+  /** Access token required when the Expo project enables enhanced push security. */
   expoAccessToken?: string | undefined;
   now?: () => number;
 }
 
-/** 网关请求体上限：一条密封提醒不超过 4 KB，留出 JSON 外壳。 */
+/** Gateway request body limit: a sealed alert fits under 4 KB, leaving room for the JSON wrapper. */
 export const MAX_PUSH_GATEWAY_BODY = 8192;
-/** 转发记录保留时长：覆盖 Expo 回执可查的时间（约一天）并留余量。 */
+/** Forward record retention: covers the Expo receipt lookup window (~1 day) with margin. */
 export const PUSH_FORWARD_RETENTION_MS: number = 7 * 24 * 60 * 60 * 1000;
 /**
- * 处理一条已验签的网关请求。`body` 是调用方读出并参与验签的请求体原文。
+ * Handle a signature-verified gateway request. `body` is the raw request body read and verified by the caller.
  */
 export async function handlePushGateway(
   request: Request,
@@ -112,7 +112,7 @@ export async function handlePushGateway(
         await expo("send", { ...send.message, to: registration.token }, options.expoAccessToken),
       ));
     } catch {
-      // 没转发出去：放掉占下的 id，同一 id 可以重试。
+      // Forward failed: release the reserved ID so the same ID can be retried.
       await db.delete(pushForwards).where(forward);
       return failure("provider_unavailable", 502);
     }
@@ -120,7 +120,7 @@ export async function handlePushGateway(
       .update(pushForwards)
       .set({ ticket: ticket.id ?? null })
       .where(forward);
-    // token 已失效：网关不再为这台设备持有它，环境下次登记时换上新 token。
+    // Token invalidated: stop holding it for this device; the environment will supply a new token on next registration.
     if (ticket.details?.error === "DeviceNotRegistered")
       await removeToken(db, environmentId, send.device, registration.token);
     return json({ data: ticket });
@@ -154,7 +154,7 @@ export async function handlePushGateway(
     const receipt = data[ticket];
     if (!receipt) continue;
     visible[ticket] = receipt;
-    // 只删发这条时的 token：环境此后重新登记的新 token 不受旧回执影响。
+    // Delete only if the registration still holds the token used for this send: newer tokens registered since then are unaffected by stale receipts.
     if (receipt.details?.error === "DeviceNotRegistered" && token)
       await removeToken(db, environmentId, device, token);
   }

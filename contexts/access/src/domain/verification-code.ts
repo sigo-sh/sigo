@@ -7,7 +7,7 @@ import {
   type DeviceProof,
 } from "../contract.ts";
 
-/** 环境一侧的核对码：环境自己的公钥、设备公钥、环境签发的 grant 挑战与设备揭示的承诺随机数。 */
+/** Environment-side verification code: the Environment's own public key, device public key, Environment-issued grant challenge, and device-revealed commitment nonce. */
 export function verificationCode(
   environmentKey: string,
   deviceKey: DeviceProof["key"],
@@ -21,7 +21,7 @@ export function verificationCode(
   );
 }
 
-/** 揭示的随机数与设备钥是否对得上取挑战时交的承诺。 */
+/** Whether the revealed nonce and device key match the commitment submitted when requesting the challenge. */
 export function opensCommitment(
   commitment: string,
   deviceKey: DeviceProof["key"],

@@ -1,33 +1,37 @@
 import { CompanionUnavailable, type OwnerSession } from "./companion-client.ts";
 import { WORKBENCH_HEADERS } from "./workbench-headers.ts";
 
-// 桌面工作台协议里 `/api/…` 的转发（ADR-0011、ADR-0014）：主进程不持有任何环境状态，本机接口原样转给
-// 这台电脑唯一的环境服务 Companion（loopback，以本机主人身份），路径不改写：页面与本机浏览器一样只用同源 `/api`。
-// 账号下另一台电脑由渲染进程经 Web 的中继客户端自己打开（SIGO-167），主进程不开中继连接。
-// 这里不依赖 Electron，窗口身份由调用方（协议 handler）核对后传入；工作台 API 契约测试以同一入口驱动
-// 「桌面协议」传输。
+// Forwarding for `/api/...` in the desktop workbench protocol (ADR-0011, ADR-0014): the main
+// process holds no Environment state; local API requests are forwarded verbatim to this computer's
+// sole Environment service, Companion (over loopback, as Local owner), without rewriting paths so
+// the page uses same-origin `/api` just like a local browser. Other Environments under the Account
+// are opened by the renderer via Web's Relay client (SIGO-167); the main process opens no Relay
+// connections. Electron-free: the caller (protocol handler) verifies window identity first, and
+// workbench API contract tests drive the "desktop protocol" transport through the same entry point.
 
-// 终端字节不经主进程（ADR-0028，SIGO-289）：画面与输入只走数据通道（托管时 MessagePort 直达 worker，否则回环
-// WebSocket），协议只转发普通的工作台请求。
+// Terminal bytes do not pass through the main process (ADR-0028, SIGO-289): frames and input flow
+// only over the data channel (MessagePort directly to the worker when managed, otherwise loopback
+// WebSocket); this protocol only forwards regular workbench requests.
 
-/** 请求体读取上限：真正的上限（4096 字节）由 Companion 判定并回 413；这里只防渲染进程把主进程内存撑爆。 */
+/** Read cap for request bodies: the real limit (4096 bytes) is enforced by Companion with 413; this only prevents the renderer from exhausting main process memory. */
 const MAX_FORWARDED_BODY_BYTES = 64 * 1024;
 
-/** 协议只服务的那个工作台窗口：关闭时 lifetime 中止，进行中的转发与流随之结束。 */
+/** The single workbench window served by this protocol: closing aborts `lifetime`, terminating in-flight forwards and streams. */
 export interface WorkbenchWindow {
   lifetime: AbortController;
-  /** 这个窗口的本机主人会话（独立的接管范围）。 */
+  /** Local owner session for this window (independent takeover scope). */
   companion: OwnerSession;
 }
 
-/** 协议拒绝的响应：空体，带与页面相同的安全头。 */
+/** Protocol denial response: empty body with the same security headers as pages. */
 export function refuse(status: number): Response {
   return new Response(null, { status, headers: WORKBENCH_HEADERS });
 }
 
 /**
- * 转发回来的回复补上协议统一的安全头。Companion 下发的 cookie 不交给渲染进程（本机主人 cookie 只在主进程）。
- * 流体原样交回：渲染进程放弃时 Electron 取消它，loopback 连接随之断开。
+ * Attach uniform protocol security headers to forwarded responses. Cookies set by Companion are
+ * stripped (the Local owner cookie stays in the main process). The response stream is returned as-is:
+ * when the renderer cancels, Electron cancels the stream and the loopback connection closes.
  */
 function protect(response: Response) {
   const headers = new Headers(response.headers);
@@ -69,24 +73,27 @@ async function readBody(request: Request) {
 }
 
 /**
- * 协议里一条 `/api/…` 请求（调用方已核对窗口身份、确认路径落在 `/api/` 下），原样转给本机 Companion。
- * 方法、请求体上限、未知接口都由 Companion 判定，与本机浏览器、中继拿到的回复一致。
+ * Forwards an `/api/...` protocol request (caller has verified window identity and confirmed the
+ * path falls under `/api/`) verbatim to the local Companion. Method, body limit, and unknown routes
+ * are decided by Companion, matching responses seen by a local browser or Relay.
  */
 export async function serveWorkbenchApi(
   request: Request,
   window: WorkbenchWindow,
 ): Promise<Response> {
   const url = new URL(request.url);
-  // 接口只认字面的 `/api/<接口>`；`/api` 本身、首段编码过（`/%61pi/`）或大小写不同的写法按未知接口拒绝，
-  // 不转给 Companion（它会把不在 `/api/` 下的路径当页面）。
+  // Only literal `/api/<endpoint>` paths are accepted; `/api` itself, encoded first segments
+  // (`/%61pi/`), or different casing are rejected as unknown endpoints rather than forwarded to
+  // Companion (which treats non-`/api/` paths as pages).
   if (!url.pathname.startsWith("/api/")) return refuse(404);
-  // 本机认证端点只给浏览器用：桌面窗口靠进程边界证明身份，cookie 由主进程兑换。
+  // Local auth endpoints are for browsers only: the desktop window proves identity via the process boundary, and the main process exchanges the cookie.
   if (url.pathname.startsWith("/api/local/")) return refuse(404);
 
   const body = await readBody(request);
   if (body === undefined) return refuse(413);
-  // 渲染进程放弃请求或窗口关闭都中止转发。Electron 45 实测不中止 request.signal，而是取消回复的流体
-  // （回复已返回或稍后才返回都会取消），流体取消即断开转发；request.signal 留着按 Fetch 语义兜底。
+  // Abort forwarding if the renderer cancels the request or the window closes. Electron 45 does not
+  // abort `request.signal` and instead cancels the response stream (whether returned already or
+  // later), which aborts the forward; `request.signal` stays as a Fetch-spec fallback.
   const signal = AbortSignal.any([request.signal, window.lifetime.signal]);
   try {
     return protect(
@@ -99,7 +106,7 @@ export async function serveWorkbenchApi(
       }),
     );
   } catch (error: unknown) {
-    // 窗口已关闭或渲染进程已放弃时转发被中止，不算故障；Companion 正在重启回 503，页面按断开处理后重连。
+    // Aborted because the window closed or renderer cancelled is not a failure; return 503 while Companion is restarting so the page treats it as disconnected and reconnects.
     if (signal.aborted || error instanceof CompanionUnavailable) return refuse(503);
     console.error(error);
     return refuse(500);

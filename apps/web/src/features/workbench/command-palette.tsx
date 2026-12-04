@@ -50,11 +50,11 @@ import {
   runShortcut,
   useShortcut,
 } from "./shortcuts.ts";
-// ⌘K 命令面板（MainCards 画板 F3 / DeskPalette）：侧栏搜索框和 ⌘K 共用。
-// 搜当前可见电脑上的终端（Inbox 条目加普通 live 终端）、Space，以及新建终端、新建 Space、设置、添加手机这些动作。
-// 「可见电脑」跟随侧栏的「全部电脑」筛选（SIGO-112），输入框右侧的标签写出当前范围。
-// 新建终端和 ⌘T 是同一个动作：交给主区打开 DeskNewTerminal 弹窗；没有接上 ⌘T 处理器时不列。
-// 对终端行按 ⌘↵（Windows / Linux 上 Ctrl+↵）在主区焦点窗格右侧打开它（split-pane），只限主区那个 core 的终端。
+// Cmd+K command palette (MainCards board F3 / DeskPalette): shared by the sidebar search trigger and Cmd+K.
+// Searches terminals (Inbox entries plus regular live terminals) and Spaces on visible computers, plus actions like New terminal, New Space, Settings, and Add phone.
+// "Visible computers" follows the sidebar's "All computers" filter (SIGO-112); the pill on the right of the input shows the current scope.
+// "New terminal" is the same action as Cmd+T, delegating to the main area to open DeskNewTerminal; omitted when no Cmd+T handler is wired.
+// Pressing Cmd+Enter (Ctrl+Enter on Windows/Linux) on a terminal row opens it to the right of the main area's focused pane (split-pane), limited to the main area's core.
 import { useActionPresentation, type PresentedAction } from "./use-action-presentation.ts";
 import { useOpenScene } from "./use-open-scene.ts";
 import { useWorkbench } from "./workbench-context.ts";
@@ -62,7 +62,7 @@ import { useWorkbenchOverlays } from "./workbench-overlays.tsx";
 
 const EMPTY_SPACE_NAMES: ReadonlyMap<string, string> = new Map();
 
-/** 行标题里的命中片段用强调色（DeskPalette 画板）。 */
+/** Highlight matched substring in row title with accent color (DeskPalette board). */
 function Highlighted({ text, query }: { text: string; query: string }): ReactNode {
   const { pre, hit, post } = highlightMatch(text, query);
   if (!hit) return text;
@@ -119,7 +119,7 @@ function PaletteActionItem({
   );
 }
 
-/** ⌘↵ / Ctrl+↵；输入法组字时的回车不算。 */
+/** Cmd+Enter / Ctrl+Enter; Enter during IME composition does not count. */
 function isSplitEnter(event: KeyboardEvent) {
   return (
     event.key === "Enter" &&
@@ -142,23 +142,23 @@ export function CommandPalette({
   open: boolean;
   generation: number;
   onOpenChange: () => void;
-  /** 按筛选可见的电脑；读不到目录的电脑只剩动作可用。 */
+  /** Computers visible under the active filter; computers without a readable directory only expose actions. */
   computers: readonly Computer[];
-  /** 搜索范围：「全部电脑」或筛选出的那台电脑名。 */
+  /** Search scope: "All computers" or the filtered computer's name. */
   scope: string;
-  /** 侧栏筛选到了一台电脑：新建 Space 落在那台，否则落本机。 */
+  /** Sidebar is filtered to one computer: New Space targets that computer; otherwise targets the local computer. */
   filtered: boolean;
-  /** 可见电脑合起来的 Inbox 条目（与侧栏同一份）。 */
+  /** Combined Inbox entries across visible computers (shared with the sidebar). */
   entries: readonly InboxEntry[];
-  /** 终端 → Space 名（F4）；与侧栏 Inbox 共用同一份映射。 */
+  /** Terminal -> Space name map (F4), shared with the sidebar Inbox. */
   spaceNames?: ReadonlyMap<string, string>;
-  /** 侧栏选中的 Space：⌘K 新建 Space 与组头 `+` 共用落点规则（SIGO-195 review A2）。 */
+  /** Selected Space in the sidebar: Cmd+K New Space shares placement rules with the group header `+` (SIGO-195 review A2). */
   selectedSpace?: { environmentId: string; coreId: string } | undefined;
 }) {
   const [query, setQuery] = useState("");
-  // cmdk 当前选中的行；⌘↵ 作用于它。
+  // Row currently selected by cmdk; Cmd+Enter acts on it.
   const [selected, setSelected] = useState("");
-  // 面板关上时清查询。以打开代次重挂焦点陷阱，退场动画里重开也会聚焦搜索框。
+  // Clear query when closing. Remount the focus trap by open generation so reopening during exit animation still focuses the search input.
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
@@ -166,9 +166,9 @@ export function CommandPalette({
   }
   const [addingPhone, setAddingPhone] = useState<number>();
   const createSpace = useCreateSpace();
-  // 连点两下只发一次：mutation 的 isPending 要等下一次渲染。
+  // Prevent duplicate submission on double-click: mutation.isPending waits for the next render.
   const creating = useRef(false);
-  // 同一次手势的 id 保留到成功：响应丢失后用户再点「＋」复用同一个 id，不会建第二个 Space/终端。
+  // Keep the gesture id until success: if the response is lost and the user clicks "+" again, reuse the same id so no duplicate Space/terminal is created.
   const pendingId = useRef<string | undefined>(undefined);
   const pendingUnknown = useRef(false);
   const workbench = useWorkbench();
@@ -186,8 +186,8 @@ export function CommandPalette({
   const shown = computers.flatMap(({ directory, name, status }) =>
     directory ? [{ directory, name, status }] : [],
   );
-  // 与侧栏 Spaces 段共用同一组布局查询，结果进 React Query 缓存，不额外请求；
-  // 离线电脑和断线机器不挂轮询（SIGO-195 review A5）。
+  // Share the same layout queries with the sidebar Spaces section via React Query cache without extra requests;
+  // do not poll offline computers or disconnected machines (SIGO-195 review A5).
   const cores = shown.flatMap(({ directory, status }) =>
     directory.cores.map((core) => ({
       environmentId: directory.environmentId,
@@ -223,7 +223,7 @@ export function CommandPalette({
       spaceNames,
     }),
   );
-  // 新建 Space 落在筛选出的那台电脑，「全部电脑」时落本机；组内优先焦点终端所在的 core。
+  // New Space targets the filtered computer, or the local computer under "All computers"; within a computer, prefer the focused terminal's core.
   const focus = useFocusedTerminal();
   const spaceHome = newSpaceTarget(computers, filtered, focus, selectedSpace);
   const splitBeside = useSplitBeside();
@@ -255,7 +255,7 @@ export function CommandPalette({
     onOpenChange();
   }
 
-  /** ⌘↵：选中的是主区那个 core 的终端时，在焦点窗格右侧打开；其他行照常由 ↵ 处理。 */
+  /** Cmd+Enter: if the selected row is a terminal on the main area's core, open it to the right of the focused pane; other rows use normal Enter. */
   function splitSelected(event: KeyboardEvent<HTMLDivElement>) {
     if (!isSplitEnter(event) || !canRunShortcut(event.nativeEvent) || !splitBeside) return;
     const row = terminalRows.find(({ id }) => id === selected);
@@ -272,7 +272,7 @@ export function CommandPalette({
 
   function chooseTerminal(row: PaletteTerminal) {
     closeForNavigation();
-    // 与 Inbox 行同一条路（SIGO-298）：布局里有它就切到它的窗格（本机就地呈现，无中间帧），否则进单终端页。
+    // Same path as Inbox rows (SIGO-298): if it is in the layout, switch to its pane (in-place on local without an intermediate frame), otherwise open the standalone terminal page.
     void openTerminal(row.reference);
   }
 
@@ -286,7 +286,7 @@ export function CommandPalette({
     });
   }
 
-  /** 一步新建（SIGO-197）：直接建 Space、首个标签和 shell；目标机上焦点终端的 cwd 作为启动目录。 */
+  /** One-step creation (SIGO-197): create Space, first tab, and shell directly; uses the focused terminal's cwd on the target computer as the initial directory. */
   function createSpaceNow() {
     if (!spaceHome || creating.current) return false;
     creating.current = true;
@@ -346,7 +346,7 @@ export function CommandPalette({
       id === "resize-split" ||
       isNavigationShortcut(id)
     ) {
-      // 动作要把焦点交给面板外的目标，先撤掉焦点陷阱。
+      // Actions move focus to a target outside the palette, so tear down the focus trap first.
       const run = captureTargetedShortcut(id);
       if (!run) return;
       closeAction.current = { generation, run };

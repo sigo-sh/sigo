@@ -1,27 +1,27 @@
 import { EXTRA_USED_MASK, HEADER, ScreenReader } from "@sigo/terminal-vt/screen";
 
-// 屏幕 SAB 输入（ADR-0028，SIGO-285）：窗格直接读解析 worker 写的共享屏幕。
-// 写者每发布一帧就在帧号上 `Atomics.notify`；这里用 `Atomics.waitAsync` 等帧号变化后把窗格排进下一个绘制批次，
-// 没有 waitAsync 的浏览器退回每个动画帧看一次帧号。绘制时只把帧号变了的行交给 wasm（`setScreen` + `applyRow`）。
+// Screen SAB input (ADR-0028, SIGO-285): panes read directly from the shared screen written by the parser worker.
+// The writer calls `Atomics.notify` on the frame counter for each published frame; here `Atomics.waitAsync` waits for frame changes and schedules the pane in the next draw batch,
+// falling back to polling the frame counter every animation frame when waitAsync is unavailable. Only rows with changed frame numbers are passed to wasm (`setScreen` + `applyRow`).
 import type { WebRenderer } from "#wasm";
 
-/** 一个窗格挂着的屏幕：读者、等待用的 Int32 视图、是否被写者打断要重读。 */
+/** Screen attached to a pane: reader, Int32 view for waiting, and lifecycle callbacks. */
 export interface PaneScreen {
   readonly reader: ScreenReader;
   readonly words: Int32Array;
-  /** 已交给 wasm 的帧号。 */
+  /** Frame number already handed to wasm. */
   applied: number;
-  /** 已换掉或窗格已关：等待循环停下。 */
+  /** Replaced or pane closed: stop the wait loop. */
   stopped: boolean;
-  /** 标脏后暂停 waitAsync，拉屏完成后调用此回调恢复监听下一帧。 */
+  /** Pause waitAsync once marked dirty; call this callback after pulling screen to resume watching the next frame. */
   resume: (() => void) | undefined;
 }
 
-/** info 槽位（与 @sigo/terminal-vt 的 layout.ts INFO 一致）。 */
+/** info slot indices (must match @sigo/terminal-vt layout.ts INFO). */
 const INFO = { cursorX: 4, cursorY: 5, cursorFlags: 6, cursorStyle: 7, modes: 8 } as const;
 const EMPTY_U32 = new Uint32Array(0);
 
-/** 批量跨界上传脏行的复用缓冲（按需扩容，避免每帧分配 TypedArray）。 */
+/** Reusable buffers for batch-uploading dirty rows across FFI (grown on demand to avoid per-frame TypedArray allocations). */
 let batchRows = new Uint16Array(0);
 let batchCells = new Uint32Array(0);
 let batchExtras = new Uint32Array(0);
@@ -39,7 +39,7 @@ function growU32(current: Uint32Array<ArrayBuffer>, needed: number): Uint32Array
   return next;
 }
 
-/** 提取一行附加区的有效切片：无附加记录时返回空视图，跳过 1 KiB 无效拷贝。 */
+/** Extract the active slice of a row's extras buffer: returns an empty view when unused, skipping a 1 KiB no-op copy. */
 function activeExtras(words: Uint32Array): Uint32Array {
   const used = (words[0] ?? 0) & EXTRA_USED_MASK;
   if (used === 0) return EMPTY_U32;
@@ -56,14 +56,14 @@ export function openScreen(buffer: SharedArrayBuffer): PaneScreen {
   };
 }
 
-/** 帧号变了没有（绘制前问一次，没变就不读）。 */
+/** Whether the frame number has changed (checked once before drawing; skips reading if unchanged). */
 export function screenChanged(screen: PaneScreen): boolean {
   return Atomics.load(screen.words, HEADER.frame) !== screen.applied;
 }
 
 /**
- * 把帧号变了的行交给渲染器。写者正写到一半时返回 false（调用方下一帧再来），读完返回 true。
- * 行数据是另一个线程写的共享内存：wasm 侧逐行核对长度与行号，坏行抛错由调用方按窗格错误处理。
+ * Forward rows whose frame changed to the renderer. Returns false if the writer is mid-update (caller retries next frame), or true once read.
+ * Row data lives in shared memory written by another thread: wasm validates length and row index per row, throwing on malformed rows so the caller fails the pane.
  */
 export function pullScreen(screen: PaneScreen, target: WebRenderer): boolean {
   const snapshot = screen.reader.read();
@@ -80,7 +80,7 @@ export function pullScreen(screen: PaneScreen, target: WebRenderer): boolean {
     info[INFO.cursorStyle] ?? 1,
     info[INFO.modes] ?? 0,
   );
-  // 尺寸变了时 wasm 清空网格：读者在尺寸变化时也会交回全部行。
+  // When dimensions change, wasm clears the grid; the reader also returns all rows on resize.
   const count = changedRows.length;
   if (count === 1) {
     const y = changedRows[0];
@@ -132,8 +132,8 @@ type WaitAsync = (
 ) => { async: boolean; value: Promise<string> | string };
 
 /**
- * 监听屏幕 SAB 帧号变化：发现新帧时调用一次 `wake` 后暂停监听，直到渲染端拉屏后调用 `screen.resume?.()` 再续挂
- * `Atomics.waitAsync`。这样刷屏期不会在已标脏等待动画帧的窗口内每秒被唤醒数千次，空载单键仍零延迟唤醒。
+ * Watch screen SAB frame changes: call `wake` once on a new frame and pause watching until the renderer calls `screen.resume?.()` after pulling,
+ * then re-arm `Atomics.waitAsync`. This avoids thousands of wakeups per second during bursts while dirty and waiting for rAF, with zero latency on idle single keystrokes.
  */
 export function watchScreen(
   screen: PaneScreen,
@@ -157,7 +157,7 @@ export function watchScreen(
       });
       return;
     }
-    // 带超时：SAB 被换掉时旧的等待不会永远挂着。
+    // With timeout: an old wait does not hang forever if the SAB is replaced.
     const result = waitAsync(screen.words, HEADER.frame, seen, WAIT_TIMEOUT_MS);
     waiting = true;
     if (result.async && typeof result.value !== "string") {

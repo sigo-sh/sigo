@@ -1,4 +1,4 @@
-// 验证当前设备整份配置在公开设置入口的下载、取消、拒绝、替换、刷新和重启。
+// Verifies download, cancel, reject, replace, refresh, and restart for the current device's full config via public settings.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -235,7 +235,7 @@ test("Web 下载备份、取消和拒绝零变更，解决冲突后整份应用�
     await page.keyboard.press("a");
     await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
     expect((await probe()).keys).toBe(after.keys);
-    // 收起侧栏可能重算网格，观察结果随 PTY 探针归档。
+    // Collapsing the sidebar may recompute the grid; archive observed results with the PTY probe.
     writeFileSync(
       evidencePath(testInfo, `web-${browserName}-probe.json`),
       JSON.stringify({ before, after }),
@@ -267,8 +267,9 @@ test("两个同源窗口同时确认时只提交一份完整配置", async ({ pa
     second = other;
     await other.goto(page.url());
     const base = { version: 3, host: "web", platform, autoCopy: true };
-    // 用字符触发：物理键位在拿不到键盘布局时（Linux 无头 Chromium）可能产出任意字符，会与默认的字符快捷键
-    // 判成冲突、预览不让应用；这条用例验并发确认，不验布局。
+    // Use a character trigger: physical keycodes without a keyboard layout (headless Linux Chromium) can produce arbitrary
+    // characters that conflict with default character shortcuts and block applying in preview; this test verifies concurrent
+    // confirmation, not keyboard layout.
     const winner = {
       ...base,
       bindings: [

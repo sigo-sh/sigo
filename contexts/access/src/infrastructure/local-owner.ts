@@ -12,46 +12,50 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-// 本机主人（Local owner，ADR-0014）：拿到状态目录里本机凭据的人就是这台电脑的主人。
-// Companion 每次启动生成新凭据写进 0600 文件；`sigo start` / `sigo open`（以及同机的其他进程）读它签一次性 token，
-// 浏览器在本机页面把 token 兑换成 HttpOnly、SameSite=Strict 的 cookie。会话值由本轮凭据签名，凭据一换（重启）即失效；
-// 开发入口（`pnpm dev`，SIGO-161）在 Companion 自动重启间沿用同一份凭据，已打开的页面不用重新兑换。
+// Local owner (ADR-0014): whoever can read the local credential in the state directory is the owner
+// of this Computer. Companion generates a fresh credential on each startup and writes it to a 0600
+// file; `sigo start` / `sigo open` (and other local processes) read it to sign one-time tokens, and
+// browsers on the local page exchange the token for an HttpOnly, SameSite=Strict cookie. Session
+// values are signed by the current credential and become invalid when it rotates on restart; the
+// dev entrypoint (`pnpm dev`, SIGO-161) reuses the same credential across Companion auto-restarts so
+// already-open pages do not need to re-exchange.
 
-/** 本机凭据文件名（`$SIGO_STATE_DIR/local-credential.json`，0600）。 */
+/** Local credential filename (`$SIGO_STATE_DIR/local-credential.json`, mode 0600). */
 export const LOCAL_CREDENTIAL_FILE = "local-credential.json";
 
-/** 一次性 token 的有效期。 */
+/** Lifetime of a one-time token. */
 export const LOCAL_TOKEN_TTL_MS: number = 5 * 60_000;
 
-/** 本机主人 cookie 的 Max-Age：凭据随 Companion 重启轮换，会话通常先于它失效。 */
+/** Max-Age for the Local owner cookie; credentials rotate on Companion restarts, so sessions usually expire earlier. */
 const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
 const base64url = /^[A-Za-z0-9_-]+$/;
 
-/** 凭据文件的形状（读回时按外部输入校验）。 */
+/** Credential file shape (validated as external input when read back). */
 const storedCredentialSchema = z.object({
   secret: z.string().length(43).regex(base64url),
   origin: z.string().regex(/^http:\/\/127\.0\.0\.1:\d{1,5}$/),
 });
 
-/** 本机凭据：签 token 的 secret 与本机工作台地址。 */
+/** Local credential: signing secret for tokens and the Local workbench origin. */
 export interface LocalCredential {
-  /** 32 字节随机 secret，base64url。 */
+  /** 32-byte random secret, base64url. */
   secret: string;
-  /** 本机工作台的地址（`http://127.0.0.1:<端口>`）。 */
+  /** Local workbench origin (`http://127.0.0.1:<port>`). */
   origin: URL;
 }
 
 /**
- * 读本机凭据；文件不存在、内容不合法时返回 undefined（Companion 没在运行或还没写好）。
- * 只有能读状态目录的人（文件 0600、目录 0700）读得到。
+ * Read the local credential; returns undefined if the file is missing or invalid (Companion is not
+ * running or has not finished writing it). Readable only by users who can access the state directory
+ * (0600 file in a 0700 directory).
  */
 export function readLocalCredential(stateDirectory: string): LocalCredential | undefined {
   let text: string;
   try {
     text = readFileSync(join(stateDirectory, LOCAL_CREDENTIAL_FILE), "utf8");
   } catch {
-    // 不存在或读不到：按 Companion 没在运行处理。
+    // Missing or unreadable: treat as Companion not running.
     return undefined;
   }
   let raw: unknown;
@@ -78,7 +82,7 @@ function sessionMac(secret: string, nonce: string): string {
     .digest("base64url");
 }
 
-/** 常量时间比较两个 base64url 串。 */
+/** Constant-time comparison of two base64url strings. */
 function sameMac(given: string, expected: string): boolean {
   const a = Buffer.from(given);
   const b = Buffer.from(expected);
@@ -86,8 +90,9 @@ function sameMac(given: string, expected: string): boolean {
 }
 
 /**
- * 用本机凭据签一个一次性 token（`<到期毫秒>.<随机数>.<HMAC>`）。在任何读得到凭据的进程里都能签，
- * 由 Companion 兑换时核对：HMAC、到期时间与「只兑换一次」。
+ * Sign a one-time token (`<expiresMs>.<nonce>.<HMAC>`) using the local credential. Any process able
+ * to read the credential can sign one; Companion verifies the HMAC, expiry, and single-use semantics
+ * upon redemption.
  */
 export function issueLocalOwnerToken(
   credential: Pick<LocalCredential, "secret">,
@@ -97,7 +102,7 @@ export function issueLocalOwnerToken(
   return `${payload}.${tokenMac(credential.secret, payload)}`;
 }
 
-/** 带一次性 token 的本机工作台地址；浏览器打开后页面把 token 换成 cookie 并从地址栏清掉。 */
+/** Local workbench URL carrying a one-time token; when opened in a browser, the page exchanges the token for a cookie and strips it from the address bar. */
 export function localWorkbenchUrl(credential: LocalCredential, token: string): URL {
   const url = new URL("/", credential.origin);
   url.searchParams.set("token", token);
@@ -105,8 +110,9 @@ export function localWorkbenchUrl(credential: LocalCredential, token: string): U
 }
 
 /**
- * 本机主人 cookie 名：带由状态目录派生的实例标识。浏览器 cookie 只按主机名隔离、不按端口，
- * 同一台电脑上多个本机工作台（多个 worktree、`sigo start`）各用各的名字，互不覆盖。
+ * Local owner cookie name, carrying an instance ID derived from the state directory. Because browser
+ * cookies are scoped by host rather than port, multiple Local workbenches on the same Computer
+ * (multiple worktrees, `sigo start`) use distinct names and do not overwrite each other.
  */
 export function localOwnerCookieName(stateDirectory: string): string {
   const instance = createHash("sha256")
@@ -117,24 +123,26 @@ export function localOwnerCookieName(stateDirectory: string): string {
 }
 
 const tokenPattern = /^(\d{13})\.([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/;
-/** 会话值 `<随机数>.<HMAC>`：由本轮凭据签名，Companion 不必记住每个会话。 */
+/** Session value `<nonce>.<HMAC>`: signed by the current credential so Companion does not need to store individual sessions. */
 const sessionPattern = /^([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/;
 
 /**
- * Companion 进程里的本机主人认证：持有本轮凭据，兑换一次性 token，签发并核对由此建立的会话。
- * 构造时生成新凭据（开发入口可传入沿用的 secret）；`publish` 写进状态目录后其他进程才能签 token；
- * `close` 让会话失效并删掉自己写的凭据文件。
+ * Local owner authentication inside the Companion process: holds the current credential, redeems
+ * one-time tokens, and issues and verifies resulting sessions. Generates a fresh credential on
+ * construction (or accepts a reused secret from the dev entrypoint); `publish` writes it to the
+ * state directory so other processes can sign tokens; `close` invalidates sessions and deletes the
+ * credential file it wrote.
  */
 export class LocalOwnerAuth {
   readonly cookieName: string;
   readonly #stateDirectory: string;
   readonly #secret: string;
-  /** 已兑换过的 token 随机数 → 到期时间；过期后清掉（过期 token 本来就兑换不了）。 */
+  /** Redeemed token nonces -> expiry timestamp; pruned once expired (expired tokens cannot be redeemed anyway). */
   readonly #redeemed = new Map<string, number>();
   #closed = false;
   #published = false;
 
-  /** `secret` 不设时新生成；设了必须是 32 字节的 base64url（43 个字符），否则抛错。 */
+  /** Generates a fresh secret when omitted; when provided, it must be 32 bytes in base64url (43 chars) or it throws. */
   constructor(stateDirectory: string, secret?: string) {
     if (secret !== undefined && !storedCredentialSchema.shape.secret.safeParse(secret).success)
       throw new Error("Local owner secret must be 43 base64url characters.");
@@ -143,12 +151,12 @@ export class LocalOwnerAuth {
     this.cookieName = localOwnerCookieName(stateDirectory);
   }
 
-  /** 本轮凭据（进程内签 token 用，如 `sigo start` 打印地址）。 */
+  /** Current-round credential (used to sign tokens in-process, e.g. when `sigo start` prints the URL). */
   get credential(): Pick<LocalCredential, "secret"> {
     return { secret: this.#secret };
   }
 
-  /** 把本轮凭据和本机工作台地址写进状态目录（0600，先写临时文件再改名，读者看不到半截内容）。 */
+  /** Write the current credential and Local workbench origin to the state directory (0600, written to a temp file then renamed so readers never see partial content). */
   publish(origin: URL): LocalCredential {
     const credential = { secret: this.#secret, origin: origin.origin };
     const path = join(this.#stateDirectory, LOCAL_CREDENTIAL_FILE);
@@ -164,14 +172,15 @@ export class LocalOwnerAuth {
     return { secret: this.#secret, origin: new URL(origin.origin) };
   }
 
-  /** 签一个一次性 token。 */
+  /** Sign a one-time token. */
   issueToken(now: number = Date.now()): string {
     return issueLocalOwnerToken(this.credential, now);
   }
 
   /**
-   * 兑换一次性 token：HMAC 对、未过期、没兑换过才建一个新会话并返回会话值，否则返回 undefined。
-   * 每次兑换都是新会话（新标签页、新窗口各自独立接管）。
+   * Redeem a one-time token: creates and returns a new session value only if the HMAC matches, the
+   * token is unexpired, and it has not been redeemed before; otherwise returns undefined. Each
+   * redemption creates an independent session (for separate tabs/windows to Take control independently).
    */
   redeem(token: unknown, now: number = Date.now()): string | undefined {
     if (typeof token !== "string") return undefined;
@@ -189,7 +198,7 @@ export class LocalOwnerAuth {
     return `${sessionNonce}.${sessionMac(this.#secret, sessionNonce)}`;
   }
 
-  /** 从 Cookie 请求头里读本实例的本机主人会话；有效才返回。 */
+  /** Read this instance's Local owner session from the Cookie header; returns it only if valid. */
   session(cookieHeader: string | undefined): string | undefined {
     const value = cookieHeader
       ?.split(";")
@@ -199,7 +208,7 @@ export class LocalOwnerAuth {
     return value && this.has(value) ? value : undefined;
   }
 
-  /** 会话是否仍有效：本轮凭据签的、本实例还没关闭。 */
+  /** Whether the session is still valid: signed by the current credential and not yet closed. */
   has(session: string): boolean {
     const match = sessionPattern.exec(session);
     if (this.#closed || !match) return false;
@@ -207,12 +216,12 @@ export class LocalOwnerAuth {
     return sameMac(mac, sessionMac(this.#secret, nonce));
   }
 
-  /** 建立会话的 Set-Cookie 值。 */
+  /** Set-Cookie header value establishing the session. */
   setCookie(session: string): string {
     return `${this.cookieName}=${session}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_MAX_AGE_SECONDS}`;
   }
 
-  /** 让全部会话失效，并删掉自己写的凭据文件（文件已被下一轮覆盖时不动）。 */
+  /** Invalidate all sessions and delete the credential file written by this instance (no-op if overwritten by a newer round). */
   close(): void {
     this.#closed = true;
     if (!this.#published) return;
@@ -221,7 +230,7 @@ export class LocalOwnerAuth {
     try {
       unlinkSync(join(this.#stateDirectory, LOCAL_CREDENTIAL_FILE));
     } catch {
-      // 已被删掉：目标状态已达成。
+      // Already deleted: target state already reached.
     }
   }
 }

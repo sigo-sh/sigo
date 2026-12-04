@@ -205,7 +205,7 @@ describe("ComputerScreen unified environment projection stream and failure scope
     );
     await flush();
 
-    // 首帧快照：含本机与一台掉线机器目标 alpha
+    // Initial snapshot: includes the local computer and an unreachable Machine target alpha.
     stream.push({
       kind: "snapshot",
       revision: 1,
@@ -257,7 +257,7 @@ describe("ComputerScreen unified environment projection stream and failure scope
     });
     await flush();
 
-    // 不调用旧的 listTerminals；本机正常、只有 alpha 机器状态行，不挂整台电脑横幅
+    // Does not call legacy listTerminals; local core is healthy and only alpha shows a machine status row without a computer-wide banner.
     expect(listTerminalsMock).not.toHaveBeenCalled();
     expect(byTestID(renderer, "space-machine-alpha")).toBeDefined();
     expect(byTestID(renderer, "unplaced-terminal-core-local-t1")).toBeDefined();
@@ -267,7 +267,7 @@ describe("ComputerScreen unified environment projection stream and failure scope
       ),
     ).toHaveLength(0);
 
-    // 增量添加终端 t2
+    // Delta adds Terminal t2.
     stream.push({
       kind: "delta",
       revision: 2,
@@ -278,7 +278,7 @@ describe("ComputerScreen unified environment projection stream and failure scope
     await flush();
     expect(byTestID(renderer, "unplaced-terminal-core-local-t2")).toBeDefined();
 
-    // 目录滞后：显示目录正在同步中性条，保留已有终端列表
+    // Directory stale: shows the syncing-directory neutral banner while preserving the existing Terminal list.
     stream.push({
       kind: "status",
       revision: 3,
@@ -363,7 +363,7 @@ describe("ComputerScreen unified environment projection stream and failure scope
     await flush();
     expect(byTestID(renderer, "unplaced-terminal-core-local-t1")).toBeDefined();
 
-    // 服务端撤销会话后主动关闭流
+    // Server proactively closes the stream after session revocation.
     stream.end();
     await flush(8);
 

@@ -11,7 +11,7 @@ import { previewInboxRequest, replyInboxRequest } from "../environment-api.ts";
 import { InboxConnectionChanged } from "../environment/connection.ts";
 import { relayConnectionFor } from "../environment/relay.ts";
 
-/** 回复经中继要核对、发送、重读三次往返；文本粘贴后 core 还要等约 5 秒判断这一轮是否开始。 */
+/** Quick reply over Relay takes three round trips (verify, send, re-read); after paste, core waits ~5s to see if this turn starts. */
 const REPLY_TIMEOUT_MS = 25_000;
 
 export type QuickReplyView =
@@ -21,8 +21,9 @@ export type QuickReplyView =
   | { kind: "failed" };
 
 /**
- * 一项请求的快速回复：先 preview 核对并读末尾几行，发送后若 agent 仍在等就重读画面，
- * 不再等了就交给 `onAnswered`；任一步发现请求过期都转到过期页。回复的结果未知时不自动重发。
+ * Quick reply for a request: preview to verify and read the tail lines first; after sending, re-read
+ * if the agent is still waiting, or call `onAnswered` once done. Redirects to the stale view if any
+ * step finds a stale request, and does not auto-retry when the send outcome is unknown.
  */
 export function useQuickReply(
   service: URL,
@@ -75,10 +76,10 @@ export function useQuickReply(
   return {
     view,
     sending: send.isPending,
-    /** 上一次发送没拿到回执：可能送达也可能没有。 */
+    /** Last send did not get a receipt: delivery is uncertain. */
     unconfirmed: send.isError,
     reload: () => void preview.refetch(),
-    /** 回复即接管：发送时由这台设备隐式取得输入权，不弹确认。 */
+    /** Replying takes control implicitly on this device without a confirmation prompt. */
     reply: (input: QuickReplyInput, onSent?: () => void) => {
       const token = connectionToken();
       if (!token || send.isPending) return;

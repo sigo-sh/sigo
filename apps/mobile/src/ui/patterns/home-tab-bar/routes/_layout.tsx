@@ -8,7 +8,7 @@ import { useThemeColors } from "../../../../platform/theme/useThemeColors.ts";
 import { useHomeTabContext } from "../homeTabContext.ts";
 import { badgeText, tabAccessibilityLabel } from "../tabBarProps.ts";
 
-// 框架路由入口必须默认导出；业务状态和内容由 HomeTabs 提供。
+// Framework route entry must be a default export; business state and content are supplied by HomeTabs.
 export default function HomeTabLayout() {
   const { items, selected, onSelect, hidden } = useHomeTabContext();
   const colors = useThemeColors();
@@ -16,7 +16,7 @@ export default function HomeTabLayout() {
   const router = useRouter();
   const pathname = usePathname();
 
-  // 推送、终端返回与「在 Spaces 中查看」从外壳选择标签时，同步原生导航。
+  // Keep native navigation in sync when push notifications, terminal back navigation, or "View in Spaces" switches tabs from the shell.
   useEffect(() => {
     const target = selected === "spaces" ? "/spaces" : "/";
     if (pathname !== target) router.navigate(target);

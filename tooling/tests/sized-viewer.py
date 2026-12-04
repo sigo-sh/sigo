@@ -1,8 +1,8 @@
-"""模拟 herdr-app（SIGO-299 验收）：用独立 PTY 跑 `hc attach`，按给定行列持有终端。stdin 每行一条命令：
-`reclaim` 让 hc attach 把自己的尺寸重发给 core（像 herdr-app 点击终端时收回尺寸）；EOF 结束。
-hc attach 不重发没变的尺寸，所以先把行数减一再改回。
+"""Simulates herdr-app (SIGO-299 acceptance): runs `hc attach` in an isolated PTY, holding the terminal at the given cols and rows. One command per line on stdin:
+`reclaim` makes hc attach resend its dimensions to core (like clicking a terminal in herdr-app to reclaim size); exits on EOF.
+hc attach does not resend unchanged dimensions, so decrement rows by 1 and then restore it.
 
-用法：sized-viewer.py <hc> <address> <cols> <rows>
+Usage: sized-viewer.py <hc> <address> <cols> <rows>
 """
 
 import fcntl

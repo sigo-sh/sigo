@@ -4,14 +4,14 @@ directories:
   output: ../../.scratch/desktop-package
 files:
   - dist/**/*
-  # 工作区依赖只取编译产物和包元数据，排除源码、缓存与本地配置。
+  # Include only compiled artifacts and package metadata for workspace dependencies, excluding source, caches, and local config.
   - "!**/node_modules/@sigo/*/!(dist|package.json|LICENSE*|node_modules){,/**}"
 npmRebuild: false
 protocols:
   - name: Sigo
     schemes: [sh.sigo.desktop]
 mac:
-  # 由 pnpm brand:generate 从标识几何导出（SIGO-275），不手改。
+  # Exported from brand geometry by pnpm brand:generate (SIGO-275); do not edit manually.
   icon: build/icon.icns
   target: dmg
   category: public.app-category.developer-tools

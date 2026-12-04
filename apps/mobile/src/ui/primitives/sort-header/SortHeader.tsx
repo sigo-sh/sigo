@@ -1,6 +1,6 @@
-// 可排序列头：表头里的一格「列名 + 排序指示」，整格可点。
-// 当前排序列 ⇒ 列名提亮 + 升 / 降箭头；其余可排序列 ⇒ 弱化列名 + 双向箭头。
-// 点击后的排序规则归调用方，本件只认 `direction` 与 `onPress`。
+// Sortable column header: a "column label + sort indicator" cell in a table header, clickable as a whole.
+// Active sort column => highlighted label + asc/desc arrow; other sortable columns => muted label + bidirectional arrow.
+// Sort rules on press belong to the caller; this component only consumes `direction` and `onPress`.
 import { Pressable, Text, type Insets } from "react-native";
 
 import { useTypeRamp } from "../../../platform/theme/typeRamp.ts";
@@ -15,7 +15,7 @@ import {
 
 export type SortHeaderSize = "xs" | "sm";
 
-/** 每档的类名、图标尺寸与字号阶梯档（hitSlop 按该档行高补足 44）。 */
+/** Class name, icon size, and type scale step per size (hitSlop pads to 44 using that step's line height). */
 const SIZE = {
   xs: { text: "text-caption", icon: 10, step: "caption" },
   sm: { text: "text-label", icon: 11, step: "label" },
@@ -31,16 +31,16 @@ function hitSlopFor(lineHeight: number): Insets {
 }
 
 interface SortHeaderProps {
-  /** 列名（可见文案，同时充当读屏名；当前排序列另以 accessibilityValue 念出方向）。 */
+  /** Column label (visible copy and screen-reader label; active sort column also announces direction via accessibilityValue). */
   readonly label: string;
-  /** 本列是当前排序列时的方向；`null` = 可排序但当前未按它排。 */
+  /** Direction when this column is the active sort column; `null` = sortable but not currently sorted by this column. */
   readonly direction: SortDirection | null;
   readonly onPress: () => void;
   readonly testID: string;
-  /** xs = caption（密排表头）· sm = label（默认）。 */
+  /** xs = caption (dense table headers), sm = label (default). */
   readonly size?: SortHeaderSize;
   readonly align?: "start" | "end";
-  /** 只收布局类（宽度 / flex / margin）。 */
+  /** Layout classes only (width / flex / margin). */
   readonly className?: string;
 }
 

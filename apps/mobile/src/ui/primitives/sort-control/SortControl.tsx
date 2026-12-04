@@ -1,5 +1,5 @@
-// 排序控件：列表头右侧的「当前排序列名 + 升降箭头」。
-// 点列名 ⇒ 调用方开排序面板换列；点箭头 ⇒ 同列翻转升降序。两个触点各自独立可点、各自有读屏名。
+// Sort control: "current sort column + asc/desc arrow" on the right side of a list header.
+// Pressing the column label opens the caller's sort sheet to switch columns; pressing the arrow flips direction on the same column. Both targets are independently pressable with separate a11y labels.
 import { Pressable, Text, View } from "react-native";
 
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
@@ -7,16 +7,16 @@ import { Icon } from "../icon/Icon.tsx";
 import { SORT_ARROW_ICON, sortDirectionLabel, type SortDirection } from "./sortDirection.ts";
 
 interface SortControlProps {
-  /** 当前排序列名（可见文案）；读屏名 = 「按 {label} 排序」。 */
+  /** Current sort column name (visible copy); screen reader announces "Sort by {label}". */
   readonly label: string;
   readonly direction: SortDirection;
-  /** 点列名：开排序面板换列。 */
+  /** Press label: open sort sheet to switch columns. */
   readonly onPressLabel: () => void;
-  /** 点箭头：同列翻转升降序。 */
+  /** Press arrow: toggle asc/desc on the current column. */
   readonly onToggleDirection: () => void;
-  /** 前缀：列名触点 = `${testID}-trigger`，箭头触点 = `${testID}-direction`。 */
+  /** Prefix: label target = `${testID}-trigger`, arrow target = `${testID}-direction`. */
   readonly testID: string;
-  /** 只收布局类（margin / flex / 宽度 / 定位）。 */
+  /** Layout classes only (margin / flex / width / positioning). */
   readonly className?: string;
 }
 

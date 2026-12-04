@@ -1,16 +1,16 @@
-// 终端的显示路径（ADR-0028，SIGO-285 起；SIGO-295 起唯一）：本机电脑与经中继的远程电脑都走这里。
-// - 数据通道 worker 直接持有 WebSocket，core 的原始字节进解析 worker 里的 wasm 版 libghostty-vt，主线程不经手；
-// - 渲染器直接读解析 worker 写的屏幕 SAB（帧号一变 Worker 自己画）；
-// - 输入层在主线程：按键用主线程的 libghostty 编码器、按 SAB 里此刻的模式编码，编码后直接写进数据通道；
-// - 接管按 ADR-0016 修订（SIGO-291）：后台挂着不算获得注意，窗格变为可见（`viewer.localVt.visibilityChanged(true)`、
-//   挂上时可见、窗口回到前台）才发一条「接管 + RESIZE」，不等回执；本地画面在通道 worker 里当场按窗格尺寸 reflow，
-//   之后的输入排到这次接管确认（新代次）之后。窗格尺寸变化、别处接手都不算获得注意，两端不来回抢尺寸。
-// - 预定尺寸（SIGO-299，ADR-0016 2026-12-03 修订）：本机电脑后台挂着的终端在窗口几何稳定后由舞台按布局预定 PTY
-//   尺寸（后台挂载的接管：租约挂起、不收输入），程序在看不见的地方重画；别的设备持有的不动。点开时尺寸仍不一致
-//   （别的客户端收回过）由舞台的 prepare 兜底：保留旧画面，等程序按新尺寸重画完再切过去。
-// - 回看历史按页从解析 worker 读（ScreenModel），搜索交给解析 worker 里的 libghostty（local-search.ts，SIGO-287）。
-// SIGO-288：鼠标上报（主线程 libghostty mouse encoder，按 SAB 模式位）、OSC 8 超链接、modifyOtherKeys，
-// 图片粘贴经数据通道交给 Companion 落盘再写路径（ADR-0027）。尚未接入：预测回显。
+// Terminal display path (ADR-0028, since SIGO-285; sole path since SIGO-295): used by both the local environment and remote environments via Relay.
+// - The data channel worker owns the WebSocket directly; raw bytes from core go into wasm libghostty-vt in the parse worker without touching the main thread;
+// - The renderer reads the screen SAB written by the parse worker directly (the worker draws whenever the generation changes);
+// - The input layer runs on the main thread: keys are encoded by the main-thread libghostty encoder using the current SAB mode and written straight to the data channel;
+// - Takeover follows the ADR-0016 revision (SIGO-291): background mounts do not count as gaining attention; only when a pane becomes visible (`viewer.localVt.visibilityChanged(true)`,
+//   visible on mount, or window foregrounded) is a single "takeover + RESIZE" sent without waiting for ack; the local screen reflows immediately to the pane size in the channel worker,
+//   and subsequent input is queued after that takeover ack (new epoch). Pane resizes or another client taking control do not count as gaining attention, avoiding ping-pong resizing.
+// - Presized PTY (SIGO-299, ADR-0016 2026-12-03 revision): for background-mounted terminals in the local environment, after window geometry settles, the stage presizes the PTY
+//   per layout (background mount takeover: lease suspended, no input accepted) so programs redraw off-screen; terminals held by other devices are left alone. If size still mismatches on click
+//   (reclaimed by another client), stage prepare handles fallback: keep the old screen and switch once the program finishes redrawing at the new size.
+// - Scrollback is read page-by-page from the parse worker (ScreenModel); search runs in libghostty inside the parse worker (local-search.ts, SIGO-287).
+// SIGO-288: mouse reporting (main-thread libghostty mouse encoder using SAB mode bits), OSC 8 hyperlinks, modifyOtherKeys,
+// image paste sent via the data channel to Companion to write to disk and insert path (ADR-0027). Not yet wired: predictive echo.
 import type { TerminalRenderer } from "@sigo/terminal-renderer/client";
 import type { ControlHolder, TerminalGrid, TerminalReference } from "@sigo/terminals/contract";
 import type { Dispatch, SetStateAction } from "react";
@@ -26,7 +26,7 @@ import { LocalVtStream } from "./local-vt-stream.ts";
 import type { RemoteMountPolicy } from "./remote-mounts.ts";
 
 export interface LocalVtPorts {
-  /** 主区的单画布舞台（SIGO-286）：窗格位置与行列由它的布局引擎给。单个终端页没有。 */
+  /** Single-canvas stage in the main area (SIGO-286): pane position and grid come from its layout engine. Absent on standalone terminal pages. */
   readonly stage?: CanvasStage | undefined;
   readonly viewer: ViewerConnection;
   readonly signal: AbortSignal;
@@ -40,31 +40,31 @@ export interface LocalVtPorts {
   readonly setError: Dispatch<SetStateAction<string>>;
   readonly setNotice: Dispatch<SetStateAction<TakeoverNotice | undefined>>;
   readonly reportViewers: (viewers: readonly ControlHolder[]) => void;
-  /** 依赖的 core 或机器目标失联（SIGO-257/259）：输入暂停，画面留着最后一帧。 */
+  /** Backing core or machine target disconnected (SIGO-257/259): input paused, last frame retained. */
   readonly inputPaused?: (() => boolean) | undefined;
-  /** 失联恢复后的自动重附着（SIGO-257）：首次接管沿用接管仲裁，别的设备持有时不抢。 */
+  /** Auto-reattach after disconnect recovery (SIGO-257): initial takeover follows takeover arbitration and yields if another device holds control. */
   readonly recovery?: boolean | undefined;
-  /** 恢复门控：新首帧与本次输入权就绪前为 true。 */
+  /** Recovery gate: true until both the new first frame and current input ownership are ready. */
   readonly setRecoveryGated?: ((gated: boolean) => void) | undefined;
-  /** 每画出一屏新画面时上报。 */
+  /** Reported whenever a new frame is painted. */
   readonly onFrame?: ((at: number) => void) | undefined;
   readonly expireHidden: () => void;
   /**
-   * 经中继的远程电脑（SIGO-293）：数据流按挂载策略挂卸（当前 Space 全挂、最近访问 8 个、每台电脑 2 MB/s），
-   * 断线自动重挂、撤权清画面；没有时是本机电脑（常挂）。
+   * Remote environment via Relay (SIGO-293): streams mount/unmount per policy (all in current Space, 8 most recently viewed, 2 MB/s per environment),
+   * auto-remounts on drop, and clears screen on revocation; omitted for the local environment (always mounted).
    */
   readonly remote?: RemoteVtPorts | undefined;
 }
 
 export interface RemoteVtPorts {
   readonly policy: RemoteMountPolicy;
-  /** 这台电脑的传输材料（每次开通道调用一次）。 */
+  /** Transport material for this environment (called once per channel open). */
   readonly link: RecordLinkSource;
-  /** 传输断了（不是撤权）：画面留着自动重挂，同时让工作台重读这台电脑，读不到就显示失联条。 */
+  /** Transport dropped (not revoked): retain screen for auto-remount while prompting workbench to re-fetch this environment and show the offline banner if unreachable. */
   readonly dropped: () => void;
 }
 
-/** 开始观察：挂上数据通道，屏幕与尺寸都到了再挂视图。返回释放渲染器的回调。 */
+/** Start observing: mount the data channel and attach the view once screen and size arrive. Returns a callback to dispose the renderer. */
 export async function observeLocalVt(
   element: HTMLDivElement,
   renderer: TerminalRenderer,
@@ -100,11 +100,11 @@ export async function observeLocalVt(
       if (!visible) attention.hidden();
       stream.lease?.setVisible(visible);
       stream.mount?.setVisible(stream.drawing());
-      // 窗格变为可见就是获得注意：按本窗格尺寸接管（不等回执）。
+      // Pane becoming visible counts as gaining attention: take control at this pane's size (without waiting for ack).
       if (visible) attention.claim(true);
     },
     cellChanged() {
-      // 窗格尺寸没变，ResizeObserver 不会触发：舞台按新字格重排（followLayout 给行列），单终端页按视口重量。
+      // Pane size did not change, so ResizeObserver will not fire: stage relayouts with the new cell size (followLayout provides grid), or standalone terminal re-measures viewport.
       if (ports.stage) ports.stage.relayout();
       else attention.resized();
     },
@@ -126,7 +126,7 @@ export async function observeLocalVt(
   return () => stream.release();
 }
 
-/** 尺寸跟窗格：持有输入权时窗格变了就改 PTY 尺寸；获得注意（窗口回到前台、页面变可见）时接管。 */
+/** Match size to pane and monitor attention: resize PTY when holding control; take control on attention (window foregrounded, page visible). */
 function listenForAttention(ports: LocalVtPorts, attention: LocalVtAttention): () => void {
   const resizeObserver = new ResizeObserver(() => attention.resized());
   const container = ports.viewport();
@@ -144,7 +144,7 @@ function listenForAttention(ports: LocalVtPorts, attention: LocalVtAttention): (
   };
 }
 
-/** 登记远程电脑的传输来源（每台电脑一次）。 */
+/** Register transport source for a remote environment (once per environment). */
 const routedComputers = new WeakMap<LocalChannel, Set<string>>();
 function routeRemote(channel: LocalChannel, environmentId: string, link: RecordLinkSource) {
   let routed = routedComputers.get(channel);

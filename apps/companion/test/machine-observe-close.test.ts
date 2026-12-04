@@ -7,9 +7,9 @@ import { join } from "node:path";
 import { observeCore } from "@sigo/hc-rpc";
 import { afterEach, expect, test, vi } from "vitest";
 
-// SIGO-200 review M4：机器观察流用轮询跟踪尺寸；画面流先关闭时必须立刻停掉轮询，
-// 不能再等一秒或开第二条连接。计时器换成假时钟、不推进：流能结束就说明没有等轮询间隔；
-// 结束后不留计时器、推进时钟也不开新连接，就说明轮询已停。不看墙钟，负载高时结论不变。
+// SIGO-200 review M4: machine observation streams poll to track dimensions; when the screen stream closes first, polling must stop immediately
+// without waiting a second or opening a second connection. Fake timers are not advanced: if the stream ends, it did not wait for the poll interval;
+// if no timers remain and advancing clocks opens no new connection, polling has stopped. Independent of wall-clock timing under high load.
 
 let server: Server | undefined;
 let root: string | undefined;
@@ -100,7 +100,7 @@ test("attach 后马上 CLOSE：观察流不等轮询间隔就结束，不再开�
   expect(events).toEqual(["resize"]);
   expect(vi.getTimerCount()).toBe(0);
 
-  // 推进过最长轮询间隔后，再开一条探针连接：若轮询还在，会先于探针连上。
+  // After advancing past the longest poll interval, open a probe connection: if polling were still active, it would connect before the probe.
   await vi.advanceTimersByTimeAsync(10_000);
   vi.useRealTimers();
   const probe = createConnection(socketPath);

@@ -4,7 +4,7 @@ import { cn } from "./lib/utils.ts";
 import { waitedLabel } from "./lib/waited.ts";
 import { StatusDot } from "./status-badge.tsx";
 
-/** core 给出的一条请求选项：`key` 是要送进终端的按键（`1`、`2`…），`text` 是选项原文。 */
+/** Request option emitted by core: `key` is the keystroke sent to the terminal (`1`, `2`, ...), `text` is the option label. */
 interface RequestOption {
   key: string;
   text: string;
@@ -20,25 +20,25 @@ const REQUEST_KEYS = [
 ] as const;
 
 interface RequestCardProps extends Omit<React.ComponentProps<"section">, "children"> {
-  /** 开始等你的时刻（毫秒时间戳）；「等你回复 · N 分钟」在组件里按 `now` 算。 */
+  /** Timestamp (ms) when waiting began; "Waiting for reply · N min" is computed inside the component using `now`. */
   waitedSince: number | null;
-  /** 当前时刻，由调用方的时钟给出，组件保持纯渲染。 */
+  /** Current timestamp provided by the caller's clock so the component stays pure. */
   now: number;
-  /** 问题文本（`status.msg`）。 */
+  /** Prompt question text (`status.msg`). */
   question: string;
-  /** 除这一个以外还在等你的终端数；0 时不画「还有 N 个在等你 ⌘J」。 */
+  /** Number of other terminals waiting for you; hides "N more need you ⌘J" when 0. */
   others: number;
-  /** core 给出的选项；传了就是选项模式（整行选项按钮），不传是按键模式（`1`–`3`、`⏎`、`esc`）。 */
+  /** Options emitted by core; switches to options mode (full-row option buttons) when provided, otherwise key mode (`1`-`3`, `⏎`, `esc`). */
   options?: readonly RequestOption[] | undefined;
-  /** 按下一个键或选项：参数是要送进终端的按键名（`1`、`enter`、`escape`，或选项的 `key`）。 */
+  /** Invoked when a key or option is pressed: receives the key name to send to the terminal (`1`, `enter`, `escape`, or option `key`). */
   onKey: (key: string) => void;
-  /** 「在终端中处理」：切回终端视图。 */
+  /** "Handle in terminal": switches back to terminal view. */
   onTerminal: () => void;
 }
 
 /**
- * 桌面请求卡片（RequestCard 画板 `platform=desk`，决策 0031）：终端 blocked 时固定在对话输入框上方，
- * 琥珀底和描边只表示等你处理。任何模式都不推断、不高亮选项。
+ * Desktop request card (RequestCard board `platform=desk`, decision 0031): pinned above the chat composer when the terminal
+ * is blocked, with amber tint and ring indicating Needs you. Never infers or highlights options in any mode.
  */
 function RequestCard({
   waitedSince,
@@ -74,7 +74,7 @@ function RequestCard({
             <span className="text-fg-muted">
               {others === 1 ? "1 more needs you" : `${others} more need you`}
             </span>
-            {/* 画板键帽：透明底加 `line` 细线；组件库 Kbd 的 fill-regular 底叠在琥珀底上对比度不够。 */}
+            {/* Board keycap style: transparent background with `line` ring; Kbd's fill-regular lacks contrast over the amber tint. */}
             <kbd className="rounded-inner px-1.25 font-sans text-caption text-fg-muted ring-1 ring-line">
               ⌘J
             </kbd>
@@ -128,7 +128,7 @@ function RequestCard({
   );
 }
 
-/** 键和选项按钮共用：`surface-card` 底加一圈 `line`，不用琥珀填充。 */
+/** Shared by key and option buttons: `surface-card` background with a `line` ring, avoiding amber fill. */
 const REPLY_BUTTON =
   "rounded-capsule bg-surface-card text-fg ring-1 ring-line hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none";
 

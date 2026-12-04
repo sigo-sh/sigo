@@ -1,5 +1,5 @@
-// 渲染器客户端的公开类型：窗格渲染器、渲染宿主与它们的选项、事件。由 client.ts 原样导出。窗格都开在单画布上
-// （SIGO-286），见 surface.ts。
+// Public types for the renderer client: pane renderer, renderer host, and their options and events. Re-exported verbatim by client.ts.
+// All panes render onto a single canvas (SIGO-286); see surface.ts.
 import type {
   RendererBackend,
   RendererBackendPreference,
@@ -9,17 +9,17 @@ import type {
 } from "./contract.ts";
 import type { TerminalRendererSurface } from "./surface.ts";
 
-/** 一帧的耗时报告。 */
+/** Timing report for a single rendered frame. */
 export type RenderedEvent = Omit<Extract<RendererEvent, { kind: "rendered" }>, "pane">;
 
-/** 交给窗格使用方的事件（窗格号已去掉；模块级的 backend 不在其中）。 */
+/** Events delivered to pane consumers (pane index stripped; module-level backend events are excluded). */
 export type TerminalRendererEvent =
   | { readonly kind: "ready" }
   | { readonly kind: "unavailable"; readonly reason: string }
   | { readonly kind: "error"; readonly message: string }
   | RenderedEvent;
 
-/** 视图交来的外观：渲染模块要的外观加网格行列（定画布尺寸）。 */
+/** Appearance supplied by the view: the look needed by the renderer module plus grid columns/rows (to size the canvas). */
 export type TerminalRendererLook = RendererLook & {
   readonly cols: number;
   readonly rows: number;
@@ -30,22 +30,22 @@ export type TerminalRendererStatus =
   | { readonly kind: "unavailable"; readonly reason: string };
 
 export interface TerminalRendererOptions {
-  /** 每画一帧报一次耗时（`rendered` 事件）；性能门禁与测试用，默认关。 */
+  /** Emit a timing report (`rendered` event) for every drawn frame; for performance gates and tests, off by default. */
   readonly report?: boolean;
-  /** 这个窗格的每个事件（已校验）。 */
+  /** Receives every validated event for this pane. */
   readonly onEvent?: (event: TerminalRendererEvent) => void;
 }
 
 export interface TerminalRendererHostOptions {
-  /** 选后端：auto（默认）先试 WebGPU，拿不到适配器回退 WebGL2；webgl2 强制回退（测试、排障）。 */
+  /** Select backend: auto (default) tries WebGPU first and falls back to WebGL2 if no adapter is available; webgl2 forces fallback (testing/troubleshooting). */
   readonly backend?: RendererBackendPreference;
-  /** 加载渲染模块；默认加载包内的 worker-core.js。测试从源码跑时传入。 */
+  /** Loads the renderer module; defaults to the bundled worker-core.js. Passed explicitly when tests run from source. */
   readonly loadCore?: () => Promise<RendererCore>;
 }
 
 /**
- * 渲染模块（worker-core）的入口：跑在主线程，client 直接调（ADR-0028：主线程提交，单画布与 DOM 同一帧上屏；
- * 解析仍在解析 worker）。
+ * Entrypoint of the renderer module (worker-core): runs on the main thread and is called directly by client (ADR-0028: main-thread submission so the single canvas presents in the same frame as DOM;
+ * parsing remains in the parser worker).
  */
 export interface RendererCore {
   receive(data: unknown): void;
@@ -53,38 +53,38 @@ export interface RendererCore {
 }
 
 export interface TerminalRenderer {
-  /** 在容器里放一块透明的占位画布（与格子同尺寸）；画面画在单画布上。只能调一次。 */
+  /** Places a transparent placeholder canvas (matching cell dimensions) in the container; content renders on the single canvas. May be called only once. */
   attach(container: HTMLElement): void;
   configure(look: TerminalRendererLook): void;
-  /** 交互图层（SIGO-185）：在下一次绘制前应用（结构化克隆，调用方可以继续持有）。 */
+  /** Interaction overlay (SIGO-185): applied before the next draw (structured-cloned so the caller may retain ownership). */
   overlay(state: RendererOverlay): void;
   /**
-   * 直接读解析 worker 的屏幕 SAB（SIGO-285，ADR-0028）：帧号一变渲染模块自己画；屏幕换了一块 SAB 时再调一次，
-   * null 卸下。
+   * Reads the parser worker's screen SAB directly (SIGO-285, ADR-0028): the renderer draws automatically when the frame counter changes; call again if the screen swaps to a new SAB,
+   * or pass null to detach.
    */
   attachScreen(buffer: SharedArrayBuffer | null): void;
-  /** 渲染模块在单画布上建好这个窗格后兑现 ready；没有 WebGPU 也没有 WebGL2、或 wasm 未构建时兑现 unavailable。 */
+  /** Resolves to ready once the renderer module creates this pane on the single canvas; resolves to unavailable if neither WebGPU nor WebGL2 is available or wasm is not built. */
   readonly status: Promise<TerminalRendererStatus>;
   /**
-   * 到目前为止发出的外观、图层与屏幕 SAB 里已发布的内容全都画上（GPU 做完）时兑现这一帧的耗时报告；渲染器报错
-   * 时拒绝。要 `report: true`（测试、性能门禁用）。窗格要在单画布的 layout 里才会画。
+   * Resolves with the frame timing report once all appearance, overlay, and published screen SAB contents so far are drawn (GPU work complete);
+   * rejects on renderer error. Requires `report: true` (for tests and performance gates). The pane only renders while in the single canvas layout.
    */
   whenRendered(signal?: AbortSignal): Promise<RenderedEvent>;
-  /** 最近一次提交的绘制外观，包含画布实际采用的 DPR 和网格。 */
+  /** Most recently submitted draw appearance, including the canvas's effective DPR and grid. */
   readonly appearance?: TerminalRendererLook | undefined;
-  /** 读这个窗格画上的屏幕文字（每行去尾空白、去末尾空行；有待画内容时等画完）。验收与开发埋点用。 */
+  /** Reads screen text drawn on this pane (trailing spaces per line and trailing blank lines stripped; waits if a draw is pending). For acceptance tests and dev instrumentation. */
   readText(): Promise<string>;
   dispose(): void;
 }
 
-/** 一个渲染宿主：一个渲染模块（主线程）、一个 GPU 设备，画开在它上面的全部单画布。 */
+/** One renderer host: one renderer module (main thread) and one GPU device, driving all single-canvas surfaces created on it. */
 export interface TerminalRendererHost {
-  /** 渲染模块选定的后端（第一块单画布开出来时选；都不可用时兑现 undefined）。 */
+  /** Backend chosen by the renderer module (selected when the first single canvas opens; resolves to undefined if none is available). */
   readonly backend: Promise<RendererBackend | undefined>;
-  /** 开着的窗格数。 */
+  /** Number of open panes. */
   readonly panes: number;
-  /** 开一块单画布（SIGO-286）：主区全部窗格画在它上面。 */
+  /** Opens a single canvas (SIGO-286): all panes in the main area render onto it. */
   createSurface(): TerminalRendererSurface;
-  /** 关掉全部窗格，停掉渲染模块的消息。 */
+  /** Closes all panes and stops messaging the renderer module. */
   dispose(): void;
 }

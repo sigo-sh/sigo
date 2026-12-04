@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { legacyControlKeys } from "./terminal-keys.ts";
 
-// 期望字节取自 iPad 模拟器实测：硬件键盘按 ctrl-c / ctrl-a / ctrl-d，探针收到 ESC[3;5u、ESC[1;5u、ESC[4;5u。
+// Expected bytes measured on iPad simulator: pressing ctrl-c / ctrl-a / ctrl-d on a hardware keyboard yielded ESC[3;5u, ESC[1;5u, ESC[4;5u at the probe.
 
 const bytes = (text: string) => Array.from(text, (char) => char.charCodeAt(0));
 

@@ -8,7 +8,7 @@ export type ShortcutScope =
   | "search"
   | "pane-entry";
 
-/** 终端视口焦点外，由桌面宿主处理的整页缩放组合。 */
+/** Page-level zoom chords handled by the desktop host outside terminal viewport focus. */
 export function desktopPageZoomAction(
   key: TerminalFocusKey,
   apple: boolean,
@@ -28,7 +28,7 @@ type PlatformDefaults = readonly [
   linux: string,
 ];
 
-// 每列独立声明。逗号分隔同一动作的组合，空列表示没有默认键。
+// Each column is declared independently. Commas separate chords for the same action; an empty column means no default binding.
 export const DESKTOP_DEFAULTS = {
   "new-space": ["workbench", "Meta+n", "Ctrl+Shift+n", "Ctrl+Shift+n"],
   "new-terminal": ["space", "Meta+t", "Ctrl+Shift+t", "Ctrl+Shift+t"],

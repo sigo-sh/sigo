@@ -8,12 +8,13 @@ import { startAccountSite, type AccountSite } from "./account-fixture.ts";
 import { runCompanion } from "./companion-fixture.ts";
 import { launchDesktop, signInDesktop, skipOnboarding } from "./desktop-fixture.ts";
 
-// SIGO-158 review S1：桌面登录后经 Companion API 挂账号（与本机页面、`sigo login` 同一实现），不再由主进程直写环境
-// 链接再发宿主消息让托管子进程重连中继。所以桌面不托管 Companion 的两种情况下，挂上账号后服务这台电脑的 Companion
-// 也立即接入中继：
-// - 命令行 Companion 先在运行（桌面处于 external）；
-// - `pnpm dev:desktop`（开发模式不托管 Companion，页面取自开发服务器；这里用命令行 Companion 的本机页面充当）。
-// 观测点是账号服务给出的「我的电脑」：这台电脑的 `online` 来自中继上的实际连接，不是桌面自己算的。
+// SIGO-158 review S1: After desktop sign-in, the account is linked via the Companion API (same implementation
+// as the local page and `sigo login`), instead of having the main process write the environment link directly and
+// send a host message to reconnect the managed subprocess to the relay. So in both modes where desktop does not
+// host Companion, Companion serving this computer still connects to the relay immediately after linking:
+// - CLI Companion already running (desktop is in external mode);
+// - `pnpm dev:desktop` (dev mode does not host Companion and loads from the dev server; simulated here using CLI Companion's local page).
+// Observation point is "My computers" from the account service: `online` reflects the actual relay connection, not a desktop-side calculation.
 
 let site: AccountSite | undefined;
 let root: string | undefined;
@@ -31,7 +32,7 @@ test.afterEach(async () => {
   root = undefined;
 });
 
-/** 与桌面夹具同一套隔离目录：命令行 Companion 和桌面读同一个状态目录。 */
+/** Same isolated directories as the desktop fixture: CLI Companion and desktop share one state directory. */
 function cliEnv(root: string, service: URL): NodeJS.ProcessEnv {
   return {
     PATH: process.env.PATH,
@@ -47,7 +48,7 @@ function cliEnv(root: string, service: URL): NodeJS.ProcessEnv {
   };
 }
 
-/** 渲染进程经 Host 接口读「我的电脑」里这台电脑；未登录或还没挂上时为 undefined。 */
+/** Read this computer from "My computers" via the host bridge in the renderer; undefined if signed out or not yet linked. */
 async function selfEnvironment(app: ElectronApplication) {
   const [window] = app.windows();
   if (!window) return undefined;
@@ -90,7 +91,7 @@ for (const mode of ["external", "dev"] as const) {
     await signInDesktop(app, window, site.service, github);
     await expect(account).toContainText("Ada Lovelace");
     await expect(account.getByRole("alert")).toHaveCount(0);
-    // 挂上即接入：不等命令行 Companion 重启或自己的重连周期。
+    // Connect on link: do not wait for CLI Companion restart or its reconnect cycle.
     await expect
       .poll(async () => (await selfEnvironment(app!))?.online, { timeout: 15_000 })
       .toBe(true);

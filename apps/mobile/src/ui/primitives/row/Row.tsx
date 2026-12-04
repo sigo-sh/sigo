@@ -1,4 +1,4 @@
-// 键值行：label 左、value 右。
+// Key-value row: label on left, value on right.
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -6,15 +6,15 @@ import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
 import { toneClass, type TextTone } from "../../foundation/toneClass.ts";
 import { Icon } from "../icon/Icon.tsx";
 
-/** 数值的语义色：不传 = 前景色；`neutral` = 三级弱化色（无值 / 恒弱化 / 不可用）。 */
+/** Semantic color for value: omitted = foreground color; `neutral` = tertiary muted color (no value / always muted / unavailable). */
 export type RowTone = TextTone;
 
 /**
- * 尺寸档（字号 + 行距一起定）：
- * - `xs` —— label 字号、无行距：列表卡片里由 gap 堆起来的紧凑键值，数值单行截断；
- * - `sm` —— body、上下 5px：确认弹窗那类长摘要；
- * - `md` —— body、上下 9px：默认，表单摘要 / 详情 sheet；
- * - `lg` —— body、上下 14px：独立成列表的行。
+ * Size presets (font size + vertical spacing):
+ * - `xs` -- label size, no vertical padding: compact key-value pairs stacked by gap inside list cards, single-line truncated value;
+ * - `sm` -- body, 5px vertical padding: long summaries such as confirmation dialogs;
+ * - `md` -- body, 9px vertical padding: default, form summaries / detail sheets;
+ * - `lg` -- body, 14px vertical padding: standalone list rows.
  */
 export type RowSize = "xs" | "sm" | "md" | "lg";
 
@@ -27,40 +27,40 @@ const SIZE_STYLE: Record<RowSize, { readonly row: string; readonly text: string 
 
 interface RowProps {
   readonly label: ReactNode;
-  /** 已格式化的数值；可以是节点。不给 = 纯跳转行（配 `chevron` + `onPress`）。 */
+  /** Formatted value; can be a node. Omit for navigation-only rows (with `chevron` + `onPress`). */
   readonly value?: ReactNode;
   readonly size?: RowSize;
   readonly tone?: RowTone;
-  /** 数值用 mono，默认 true；非数字内容传 false 换比例字体 + tabular-nums。 */
+  /** Use monospace for value, default true; pass false for non-numeric content to use proportional font + tabular-nums. */
   readonly mono?: boolean;
-  /** 数值后的次要补充（如单位 / 折算），灰显。 */
+  /** Secondary annotation after value (e.g. unit / conversion), muted. */
   readonly sub?: ReactNode;
-  /** 行顶 hair 分隔线：逐行分隔的列表里除首行外都开。 */
+  /** Top hairline divider: enable on all rows except the first in a divided list. */
   readonly divider?: boolean;
-  /** 左右 14px 内边距：行直接放在 `Card pad="none"` 里、要与卡缘留白时开。 */
+  /** 14px horizontal padding: enable when placing rows directly inside `Card pad="none"` and needing edge inset. */
   readonly inset?: boolean;
-  /** 数值后的附件槽（读中骨架条 / 复制钮等非文字节点）。 */
+  /** Trailing accessory slot after value (loading skeleton bar, copy button, or other non-text node). */
   readonly trailing?: ReactNode;
-  /** 数值后的右箭头（跳转行）。 */
+  /** Right chevron after value (navigation row). */
   readonly chevron?: boolean;
-  /** 整行可点。给了则 `testID` 落在整行按钮上，数值派生 `${testID}-value`。 */
+  /** Whole-row press handler. When provided, `testID` is attached to the row button and value derives `${testID}-value`. */
   readonly onPress?: () => void;
   /**
-   * 测试锚点：默认落在数值节点上；给了 `onPress` 时落在整行按钮上，数值改挂 `${testID}-value`。
+   * Test anchor: defaults to the value node; when `onPress` is set, moves to the row button and value gets `${testID}-value`.
    */
   readonly testID?: string;
   readonly subTestID?: string;
-  /** 整行按钮的读屏名（与 `onPress` 一起用）。 */
+  /** Screen-reader label for the row button (used with `onPress`). */
   readonly accessibilityLabel?: string;
-  /** 数值的读屏名：颜色承载了语义时补念出来。 */
+  /** Screen-reader label for value: announce semantics when conveyed by color. */
   readonly valueAccessibilityLabel?: string;
-  /** 标签可点时的 a11y hint。 */
+  /** A11y hint when label is pressable. */
   readonly infoHint?: string;
-  /** 只有标签可点：标签带下划线 + ⓘ。 */
+  /** Only the label is pressable: underlined label + info icon. */
   readonly onLabelPress?: () => void;
   readonly labelAccessibilityLabel?: string;
   readonly labelTestID?: string;
-  /** 只收布局类（外边距 / flex）。 */
+  /** Layout classes only (margin / flex). */
   readonly className?: string;
 }
 

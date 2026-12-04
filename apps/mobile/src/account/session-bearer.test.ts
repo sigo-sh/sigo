@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { sessionBearer } from "./session-bearer.ts";
 
-// expoClient.getCookie() 的输出形如 `name=value; name=value`；会话 token（签名过的 cookie 值）就是 Bearer。
+// expoClient.getCookie() returns `name=value; name=value`; the session token (signed cookie value) is the Bearer token.
 describe("sessionBearer", () => {
   test("取会话 cookie 的值，忽略 OAuth state 等其他 cookie", () => {
     expect(

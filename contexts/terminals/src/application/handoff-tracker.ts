@@ -2,7 +2,7 @@ import { HANDOFF_DWELL_MS, HANDOFF_TTL_MS, type Handoff } from "../handoff.ts";
 import type { TerminalInbox } from "../inbox.ts";
 import type { TerminalTarget } from "./terminal-control.ts";
 
-/** 查终端此刻的显示名；终端已不在或不是 live 时返回 undefined（不产生接力）。 */
+/** Resolves the terminal's current display title; returns undefined if the terminal is gone or not live (produces no handoff). */
 export type ResolveHandoffTitle = (
   target: TerminalTarget,
   signal: AbortSignal,
@@ -14,7 +14,7 @@ export interface HandoffTrackerOptions {
   ttlMs?: number;
 }
 
-/** 带 Inbox 的投影来源（Companion 里是套上 Inbox 标记的 Agent 投影）。 */
+/** Source of projections carrying Inbox state (in Companion, the Agent projection wrapped with Inbox markers). */
 export interface InboxProjectionSource<T extends { inbox: TerminalInbox }> {
   current(): T | undefined;
   subscribe(listener: () => void): () => void;
@@ -25,9 +25,11 @@ function sameTarget(a: TerminalTarget, b: TerminalTarget) {
 }
 
 /**
- * 桌面焦点与离开状态（环境持有、瞬态）推出的接力条目。桌面经宿主通道报告最后聚焦的终端（连同聚焦起点）
- * 和离开 / 回来；离开时焦点已停留够久就查一次终端名，得到接力条目，到期、回到电脑或有设备打开了这个终端时清掉。
- * 时间都来自同一台电脑的时钟，宿主重启 Companion 后按原时间补发，结果不变。
+ * Handoff entries derived from desktop focus and away presence (held by the environment, transient).
+ * Desktop reports the last focused terminal (with focus start time) and away/return via the host channel;
+ * if focus lasted long enough on departure, resolves the terminal title once to create a handoff entry,
+ * which clears on expiry, upon returning to the computer, or when another device opens the terminal.
+ * All timestamps come from the same computer's clock, so re-reporting after a host restarts Companion yields the same result.
  */
 export class HandoffTracker {
   readonly #environmentId: string;
@@ -39,7 +41,7 @@ export class HandoffTracker {
   #focus: { target: TerminalTarget; since: number } | undefined;
   #awaySince: number | undefined;
   #handoff: Handoff | undefined;
-  /** 正在查终端名的那次离开；回来、打开或关闭时中止。 */
+  /** Pending title lookup for the current departure; aborted on return, open, or close. */
   #pending: { target: TerminalTarget; controller: AbortController } | undefined;
   #expiry: ReturnType<typeof setTimeout> | undefined;
 
@@ -55,14 +57,14 @@ export class HandoffTracker {
     this.#ttlMs = options.ttlMs ?? HANDOFF_TTL_MS;
   }
 
-  /** 桌面最后聚焦的终端（`null` 表示没有聚焦任何终端）与聚焦起点；不影响已产生的接力。 */
+  /** Last terminal focused on desktop (`null` if none) and focus start time; does not affect an existing handoff. */
   focus(target: TerminalTarget | null, since: number): void {
     this.#focus = target
       ? { target: { coreId: target.coreId, address: target.address }, since }
       : undefined;
   }
 
-  /** 电脑锁屏 / 空闲（away）或用户回来。回来即清掉接力；重复的离开不重算。 */
+  /** Computer lock/idle (away) or user return. Returning clears any handoff; duplicate away reports do not recompute. */
   presence(away: boolean, at: number): void {
     if (!away) {
       this.#awaySince = undefined;
@@ -91,13 +93,13 @@ export class HandoffTracker {
         });
       },
       () => {
-        // 查不到（core 断开等）就不产生接力；不重试，用户回来再离开时重新算。
+        // Lookup failed (e.g., core disconnected): skip creating a handoff; do not retry, recompute on next departure.
         if (this.#pending?.controller === controller) this.#pending = undefined;
       },
     );
   }
 
-  /** 有设备经本 Companion 打开了某个终端：接力指向它时清掉。 */
+  /** A device opened a terminal via this Companion: clear the handoff if it points to this terminal. */
   opened(target: TerminalTarget): void {
     if (this.#pending && sameTarget(this.#pending.target, target)) this.#cancelPending();
     if (this.#handoff && sameTarget(this.#handoff.reference, target)) this.#set(undefined);
@@ -114,7 +116,7 @@ export class HandoffTracker {
     };
   }
 
-  /** 给 Inbox 来源带上接力条目：投影或接力变化都通知。 */
+  /** Attaches the handoff entry to an Inbox projection source: notifies on changes to either the projection or the handoff. */
   attach<T extends { inbox: TerminalInbox }>(
     source: InboxProjectionSource<T>,
   ): InboxProjectionSource<T> {

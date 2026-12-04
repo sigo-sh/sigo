@@ -40,17 +40,17 @@ import { useVerification, type InboxVerification } from "./use-inbox-verificatio
 
 export { useVerification, type InboxVerification } from "./use-inbox-verification.ts";
 
-// 手机 Inbox 标签（IOSInbox / AndroidInbox）：在线条目按 agent 状态合并，离线条目按电脑显示失联前的状态；
-// 顶部按电脑筛选。点按推送或 blocked 条目时先向那台电脑核对请求，仍有效才进终端。
-// 已读、稍后提醒存在各自那台电脑上（Inbox 标记），所有受信设备一致；这里只发标记，结果经 Inbox 流回来。
+// Mobile Inbox tab (IOSInbox / AndroidInbox): online entries merge by agent state, offline entries show pre-disconnect state grouped by computer;
+// top header filters by computer. Tapping a notification or blocked entry first verifies with that computer that the request is still active before opening the terminal.
+// Read and snooze marks live on each computer (Inbox marks) and stay consistent across Trusted devices; this view sends marks and receives updates over the Inbox stream.
 
 function sameTerminal(a: TerminalReference, b: TerminalReference) {
   return a.environmentId === b.environmentId && a.coreId === b.coreId && a.address === b.address;
 }
 
 /**
- * 宽窗口（iPad 双栏）里在右栏内联打开的快速回复：条目、请求和菜单动作都由 Inbox 交出去，
- * 右栏照手机的快速回复渲染（同一套核对、过期页和接管确认），只是不弹页。
+ * Quick reply opened inline in the right pane on wide windows (iPad split): Inbox hands off the entry, request, and menu actions,
+ * and the right pane renders the same Quick reply flow (verification, Stale request panel, and takeover confirmation) without a modal sheet.
  */
 export interface InlineQuickReply {
   feed: AccountInboxFeed;
@@ -61,7 +61,7 @@ export interface InlineQuickReply {
   onShowInSpaces: () => void;
 }
 
-/** 每 30 秒走一次的当前时间：Inbox 与快速回复的等待时长用。 */
+/** Current timestamp ticking every 30s for wait durations in Inbox and Quick reply. */
 export function useNow(): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -89,23 +89,23 @@ export function InboxScreen({
   feed: AccountInboxFeed;
   onRetry: (environmentId: string) => void;
   initialVerification?: InboxVerification | undefined;
-  /** 宽窗口侧栏里高亮的条目（右栏正在看的终端）。 */
+  /** Highlighted entry in the wide-window sidebar (terminal currently viewed in the right pane). */
   selected?: TerminalReference | undefined;
   sidebar?: boolean;
-  /** 给出时（宽窗口）长按快速回复交给右栏内联打开，不弹页。 */
+  /** When provided (wide windows), long-press Quick reply opens inline in the right pane instead of a modal sheet. */
   onInlineReply?: ((reply: InlineQuickReply) => void) | undefined;
-  /** `title`：点开条目时已知的终端标题；`place`：真实工作目录与电脑名，页头副标题用。 */
+  /** `title`: known terminal title when tapping an entry; `place`: actual working directory and computer name for header subtitle. */
   openTerminal: (reference: TerminalReference, title?: string, place?: TerminalPlace) => void;
-  /** 快速回复菜单「在 Space 中显示」：切到 Spaces 并打开这台电脑。 */
+  /** Quick reply menu "Show in Space": switch to Spaces and open this computer. */
   showInSpaces: (computer: { id: string; name: string }) => void;
-  /** 顶栏右上角齿轮。 */
+  /** Top-right gear button. */
   onSettings: () => void;
 }) {
   const tabInset = useHomeTabBottomInset();
   const [chosen, setFilter] = useState<ComputerFilter>({ kind: "all" });
-  /** 打开的快速回复：长按等你处理条目，或从推送带来的请求（条目是同一终端现在的那条）。 */
+  /** Open Quick reply: triggered by long-pressing a Needs you entry or from a notification (entry is the current one for that terminal). */
   const [replying, setReplying] = useState<{ entry: InboxEntry; request: InboxRequest }>();
-  /** 推送要打开快速回复页，等那台电脑的 Inbox 到了再找条目。 */
+  /** Notification wants to open Quick reply; wait for that computer's Inbox to arrive before finding the entry. */
   const [pendingReply, setPendingReply] = useState(
     initialVerification?.reply ? initialVerification : undefined,
   );
@@ -124,7 +124,7 @@ export function InboxScreen({
       const entry = computer.inbox?.entries.find(({ reference }) =>
         sameTerminal(reference, reply.reference),
       );
-      // 终端已不在：退回核对，说明原因。
+      // Terminal is gone: fall back to verification to explain why.
       if (entry) setReplying({ entry, request: reply });
       else verification.verify({ environmentId, target: { request: reply } });
     }
@@ -139,7 +139,7 @@ export function InboxScreen({
     return !!feed.connectionToken(reference.environmentId);
   }
 
-  /** 发一次标记；失败时提示，不在本地先改样式（标记以电脑为准）。 */
+  /** Send a mark once; show a notice on failure without optimistically mutating local style (the computer is source of truth). */
   function mark(entry: InboxEntry, action: InboxMarkAction, quiet = false) {
     const token = feed.connectionToken(entry.reference.environmentId);
     if (!token) return;
@@ -155,7 +155,7 @@ export function InboxScreen({
     });
   }
 
-  /** 终端页副标题只取真实目录名和电脑名；缺目录时交给页头回落地址 · core。 */
+  /** Terminal subtitle uses only actual folder basename and computer name; if cwd is missing, the header falls back to address · core. */
   function placeOf(entry: InboxEntry) {
     const computer = inboxes.find(
       ({ computer: candidate }) => candidate.id === entry.reference.environmentId,
@@ -163,11 +163,11 @@ export function InboxScreen({
     return terminalPlace(entry, computer?.name);
   }
 
-  /** 核对成功后只拿得到终端引用：回到 Inbox 里找回条目，恢复标题与目录；找不到才用地址兜底。 */
+  /** After verification returns only a terminal reference, look up the Inbox entry to restore title and cwd; fall back to address if not found. */
   function openVerified(reference: TerminalReference) {
     const snapshot = feed.snapshot();
     const status = snapshot.find(({ computer }) => computer.id === reference.environmentId);
-    // 首次订阅尚未就绪时，独立核对仍可打开终端；已知失联或撤权则留在 Inbox。
+    // Before initial subscription settles, standalone verification may still open the terminal; if known offline, refused, or failed, stay in Inbox.
     if (status && (!status.computer.online || status.refused || status.failure)) return;
     const entry = inboxEntryForReference(snapshot, reference);
     if (entry) return openTerminal(entry.reference, entry.title, placeOf(entry));
@@ -178,10 +178,10 @@ export function InboxScreen({
 
   function open(entry: InboxEntry) {
     if (!isConnected(entry.reference)) return;
-    // 点开即已读；记不下也照常打开，下次打开再记。
+    // Mark read on tap; if saving fails, still open the terminal and retry on next tap.
     if (!entry.mark.read && entry.group !== "done") mark(entry, "read", true);
     if (entry.state !== "blocked") {
-      // 用户已经改看别的终端：取消在途核对，迟到的结果不能再切走导航（SIGO-202 A5）。
+      // User switched to another terminal: cancel in-flight verification so a late result cannot hijack navigation (SIGO-202 A5).
       verification.cancel();
       return openTerminal(entry.reference, entry.title, placeOf(entry));
     }
@@ -331,8 +331,8 @@ export function InboxScreen({
         <InboxSections view={view} context={context} />
         <InboxPushRegistration service={service} inboxes={inboxes} />
       </ScrollView>
-      {/* 放在 ScrollView 之外：Modal 在 React 树里仍算 Inbox 列表的子节点，列表的 ScrollView
-          会把键盘弹起时的第一次点按拿去收键盘，快速回复里的按钮就收不到。 */}
+      {/* Rendered outside ScrollView: a Modal inside the React tree still counts as a ScrollView child,
+          and ScrollView would consume the first tap while the keyboard is up to dismiss it, blocking Quick reply buttons. */}
       {replying && (
         <QuickReply
           key={JSON.stringify(replying.request)}

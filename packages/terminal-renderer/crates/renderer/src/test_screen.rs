@@ -1,5 +1,5 @@
-// 测试用屏幕构造器：按 @sigo/terminal-vt 打包格子的格式（见 packed.rs）手写一次读屏，经 [`crate::packed`]
-// 写进网格（与 Worker 读屏幕 SAB 同一条路）。写法沿用区段：同一样式、颜色的一串格子。
+// Test screen builder: manually constructs a screen snapshot in @sigo/terminal-vt's packed cell format (see packed.rs) and writes it into the grid via [`crate::packed`]
+// (same path as the Worker reading the screen SAB). Uses runs: a sequence of cells sharing the same style and colors.
 
 use crate::grid::Grid;
 use crate::packed::{Screen as Header, apply_packed_row, set_screen};
@@ -7,11 +7,11 @@ use crate::packed::{Screen as Header, apply_packed_row, set_screen};
 const EXTRA_WORDS: usize = 256;
 const STYLE_GRAPHEME: u32 = 1 << 11;
 
-/// 默认色。
+/// Default color.
 pub const DEFAULT: &[u8] = &[0];
 
-/// 一个区段：样式位、前景色、背景色（`[0]` 默认、`[1, n]` 调色板、`[2, r, g, b]` 真彩色）、各格（宽度 0 尾格 /
-/// 1 窄 / 2 宽、文字）。
+/// A run: style bits, foreground color, background color (`[0]` default, `[1, n]` palette, `[2, r, g, b]` truecolor), and cells (width 0 trailing /
+/// 1 narrow / 2 wide, text).
 pub type Run<'a> = (u8, &'a [u8], &'a [u8], &'a [(u8, &'a str)]);
 
 pub struct Screen {
@@ -28,7 +28,7 @@ fn color(bytes: &[u8]) -> u32 {
 }
 
 impl Screen {
-    /// `cols × rows` 的一次读屏；尺寸与网格相同时只写给出的行（等同增量）。
+    /// A `cols x rows` screen snapshot; when dimensions match the grid, only the given rows are written (incremental).
     pub fn new(cols: u16, rows: u16) -> Self {
         Self {
             header: Header {
@@ -44,7 +44,7 @@ impl Screen {
         }
     }
 
-    /// 光标 `(x, y, 位)`：bit0 可见，bit1–2 形状（0 竖线、1 实心块、2 下划线、3 空心块）；模式位。
+    /// Cursor `(x, y, bits)`: bit 0 visible, bits 1-2 shape (0 bar, 1 solid block, 2 underline, 3 hollow block); mode bits.
     pub fn cursor(mut self, cursor: (u16, u16, u8), modes: u32) -> Self {
         self.header.cursor_x = cursor.0;
         self.header.cursor_y = cursor.1;
@@ -86,7 +86,7 @@ impl Screen {
         self
     }
 
-    /// 写进网格：先头部（尺寸变了清空），再逐行。
+    /// Write into the grid: header first (clears on resize), then row by row.
     pub fn apply(&self, grid: &mut Grid) {
         set_screen(grid, &self.header);
         for (y, cells, extras) in &self.lines {

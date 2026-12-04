@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 
-/** 一个组件的一种状态：标签写变体 / 状态取值，渲染只用固定 fixture。 */
+/** One state of a component: label lists variant/state values and render uses fixed fixtures only. */
 export interface GalleryState {
   readonly label: string;
   readonly render: () => ReactNode;
 }
 
-/** 一个组件的全部状态。`component` 必须是 `ui/index.ts` 导出的组件名（覆盖测试按它核对）。 */
+/** All states for a component. `component` must match an export from `ui/index.ts` (checked by the coverage test). */
 export interface GalleryEntry {
   readonly component: string;
   readonly states: readonly GalleryState[];

@@ -1,14 +1,14 @@
-//! 字体栈（SIGO-184）：选字体、rustybuzz 整形、swash 光栅、几何字形。与平台无关（wasm 与原生共用）。
+//! Font stack (SIGO-184): font selection, rustybuzz shaping, swash rasterization, and geometric sprites. Platform-independent (shared by wasm and native).
 //!
-//! - 内置字体：JetBrains Mono 常规 / 粗 / 斜 / 粗斜四个静态字重编进二进制（`fonts/`，OFL），两个浏览器、
-//!   原生形态都一样，与随包的 Web 字体是同一个设计。
-//! - 本机字体：调用方把字体文件字节交进来（wasm 形态由主线程经 `queryLocalFonts` 读取），按族名分组。
-//! - 每个字符按下面的顺序找字体：几何字形（[`sprite`]）→ 主字体 → 本机回退族（Nerd Font 等）→ 内置字体
-//!   → 交给平台光栅器（[`Resolved::Platform`]：wasm 上是浏览器字体栈，负责中日韩与彩色 emoji）。
-//!   主字体是 CSS 字体族列表里第一个能用的：随包 / 通用族名用内置字体，读到了字节的本机族用本机字体，
-//!   读不到字节的本机族（没有授权、WebKit 没有 `queryLocalFonts`）整段交给平台光栅器，不擅自换字体。
-//! - 整形以一行里连续、同一字体同一样式的格子为一段，每个码点的 cluster 就是它的格子序号，连字与组合字符
-//!   按格子定位（每个字形放在自己 cluster 那一格，加整形给的偏移，不累加 advance，格子不会被挤歪）。
+//! - Built-in fonts: four static weights of JetBrains Mono (Regular / Bold / Italic / BoldItalic) compiled into the binary (`fonts/`, OFL),
+//!   identical across browsers and native targets, matching the bundled Web fonts.
+//! - Local fonts: callers pass in font file bytes (on wasm, read by the main thread via `queryLocalFonts`), grouped by family name.
+//! - Each character is resolved in order: geometric sprite ([`sprite`]) -> primary font -> local fallback families (Nerd Font, etc.) -> built-in fonts
+//!   -> platform rasterizer ([`Resolved::Platform`]: browser font stack on wasm, handling CJK and color emoji).
+//!   The primary font is the first usable entry in the CSS font-family list: bundled/generic families use built-in fonts, local families with bytes use local fonts,
+//!   and local families without bytes (no permission, or WebKit lacking `queryLocalFonts`) delegate the whole run to the platform rasterizer without silently substituting another font.
+//! - Shaping operates on runs of consecutive cells with the same face and style within a line; each code point's cluster is its cell index,
+//!   and ligatures and combining marks are positioned by cell (each glyph is placed at its cluster's cell plus shaping offsets without accumulating advance, so cells never drift).
 
 pub mod sprite;
 
@@ -35,7 +35,7 @@ const BUILTIN: [(&[u8], u8); 4] = [
     ),
 ];
 
-/// 内置字体在 CSS 里可能叫的名字（小写）；通用族名也归内置字体。
+/// Possible CSS names for the built-in font (lowercase); generic families also map to built-in fonts.
 const BUILTIN_NAMES: [&str; 8] = [
     "jetbrains mono",
     "jetbrains mono variable",
@@ -47,7 +47,7 @@ const BUILTIN_NAMES: [&str; 8] = [
     "-apple-system",
 ];
 
-/// 粗体 / 斜体位（与 [`crate::atlas::GlyphStyle`] 同值）。
+/// Bold / italic bitflags (same values as [`crate::atlas::GlyphStyle`]).
 pub struct Style;
 
 impl Style {
@@ -55,7 +55,7 @@ impl Style {
     pub const ITALIC: u8 = 2;
 }
 
-/// 字体文件不能用。
+/// Unusable font file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FontError(pub String);
 
@@ -67,70 +67,70 @@ impl std::fmt::Display for FontError {
 
 impl std::error::Error for FontError {}
 
-/// 字体栈里的一个字体（下标）。
+/// Index of a font face in the font stack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FaceId(pub u16);
 
-/// 缺的字重或斜体用算法补：swash 加粗笔画、错切。
+/// Missing weights or italics are synthesized algorithmically: swash emboldening and skew.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Synthesis {
     pub bold: bool,
     pub italic: bool,
 }
 
-/// 一个字符（字素簇）该由谁画。
+/// Determines how a character (grapheme cluster) should be drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Resolved {
-    /// 几何字形，按格子尺寸画。
+    /// Geometric sprite drawn at cell dimensions.
     Sprite(char),
-    /// 字体栈里的字体（参与整形）。
+    /// Face from the font stack (participates in shaping).
     Face(FaceId, Synthesis),
-    /// 字体栈里没有：交给平台光栅器。
+    /// Absent from the font stack: delegate to platform rasterizer.
     Platform,
 }
 
-/// 整形结果里的一个字形（相对整段起点）。
+/// One glyph from shaping output (relative to run start).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ShapedGlyph {
-    /// 字形所在的格子（段内序号，即 cluster）。
+    /// Cell containing this glyph (run-relative index, i.e. cluster).
     pub cell: u16,
     pub glyph: u16,
-    /// 相对格子原点（基线上）的偏移，设备像素；y 向下为正。
+    /// Offset relative to cell origin (on baseline) in device pixels; +y is downward.
     pub x: f32,
     pub y: f32,
 }
 
-/// 光栅出来的字形：`left`/`top` 是位图左上角相对原点（基线）的偏移，`top` 向上为正（swash 约定）。
+/// Rasterized glyph: `left`/`top` are offsets of the bitmap top-left relative to the baseline origin, with +`top` upward (swash convention).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RasterGlyph {
     pub left: i32,
     pub top: i32,
     pub width: u16,
     pub height: u16,
-    /// 彩色（预乘 RGBA，4 字节一像素）；否则单通道覆盖度。
+    /// Color (premultiplied RGBA, 4 bytes per pixel); otherwise single-channel coverage.
     pub color: bool,
     pub data: Vec<u8>,
 }
 
 struct Face {
-    /// rustybuzz 的字体借用 `bytes`；字段按声明顺序析构，它先于 `bytes` 释放。
+    /// The rustybuzz face borrows `bytes`; fields drop in declaration order, so it is dropped before `bytes`.
     shaper: rustybuzz::Face<'static>,
     plans: HashMap<[u8; 4], rustybuzz::ShapePlan>,
     bytes: Arc<[u8]>,
     index: u32,
     family: Option<String>,
     style: u8,
-    /// 可打印 ASCII 的 cmap 字形号（0 表示字体缺该字符）。
+    /// Printable ASCII cmap glyph IDs (0 means the character is missing in this face).
     ascii_glyphs: [u16; 128],
-    /// 构造时已由 rustybuzz 实测验证：`[0-9]+` 与 `[` + `[0-9]+` + `]` 无 GSUB 替换且零偏移，可走 O(1) 快路径。
+    /// Verified by rustybuzz at construction time: `[0-9]+` and `[` + `[0-9]+` + `]` have no GSUB substitutions and zero offsets, allowing an O(1) fast path.
     digits_plain: bool,
 }
 
 impl Face {
     fn new(bytes: Arc<[u8]>, family: Option<String>, style: u8) -> Result<Self, FontError> {
         let index = 0;
-        // SAFETY: `data` 指向 `bytes` 这块 Arc 分配，它与 `shaper` 存在同一个结构体里、不会被移动或改写；
-        // `shaper` 声明在 `bytes` 之前，析构时先释放，借用不会悬空。
+        // SAFETY: `data` points into the Arc allocation owned by `bytes`, which lives alongside `shaper` in the same struct and is never moved or mutated;
+        // `shaper` is declared before `bytes`, so it drops first and the borrow never dangles.
         let data: &'static [u8] =
             unsafe { std::slice::from_raw_parts(bytes.as_ptr(), bytes.len()) };
         let shaper = rustybuzz::Face::from_slice(data, index)
@@ -142,7 +142,7 @@ impl Face {
         for code in 0x21u8..=0x7eu8 {
             ascii_glyphs[usize::from(code)] = charmap.map(char::from(code));
         }
-        // 构造时一次性用 rustybuzz 核验 `[0123456789]` 是否无连字/偏移，保证刷屏行号快路径与完整整形逐像素一致。
+        // Verify once at construction with rustybuzz that `[0123456789]` has no ligatures or offsets, ensuring the fast path for rapid line numbers matches full shaping pixel-for-pixel.
         let digits_plain = Self::verify_plain(&shaper, &ascii_glyphs, "[0123456789]");
         Ok(Self {
             shaper,
@@ -184,7 +184,7 @@ impl Face {
     }
 
     fn swash(&self) -> swash::FontRef<'_> {
-        // 构造时已校验过能读。
+        // Verified readable at construction time.
         swash::FontRef::from_index(&self.bytes, self.index as usize)
             .unwrap_or_else(|| unreachable!("字体在构造时校验过"))
     }
@@ -205,28 +205,28 @@ enum Primary {
     Platform,
 }
 
-/// 整形缓存的键：段内的 (字符, 格子) 序列的哈希；命中后再逐个比对，防哈希碰撞。
+/// Shaping cache key: hash of the `(char, cell)` sequence in the run; collisions are checked element-by-element on hit.
 struct ShapeEntry {
     face: FaceId,
     text: Box<[(char, u16)]>,
     glyphs: Vec<ShapedGlyph>,
 }
 
-/// 整形缓存的上限（段数）；超过就整个清掉（换屏、长时间滚动后命中率才会掉下来）。
+/// Shaping cache cap (number of runs); cleared wholesale when exceeded (hit rate only drops after screen switches or long scrollback).
 const SHAPE_CACHE_LIMIT: usize = 8192;
 
 pub struct FontStack {
     faces: Vec<Face>,
-    /// 内置字体之后的本机字体从这里开始。
+    /// Local faces start at this index, after the built-in faces.
     builtin_count: usize,
     families: Vec<String>,
     primary: Primary,
-    /// 主字体是本机族时的族名（小写）。
+    /// Family name (lowercase) when the primary font is a local family.
     primary_family: Option<String>,
-    /// 像素字号（CSS 字号 × DPR）。
+    /// Pixel font size (CSS font size * DPR).
     size: f32,
     resolved: HashMap<(char, u8), Resolved>,
-    /// ASCII 的解析结果直接查表（每帧每格都要问一次，比哈希表快）。
+    /// Direct lookup table for ASCII resolution results (queried per cell per frame; faster than a hash map).
     ascii: [[Option<Resolved>; 128]; 4],
     shaped: HashMap<u64, ShapeEntry>,
     scale: ScaleContext,
@@ -263,7 +263,7 @@ impl FontStack {
         }
     }
 
-    /// 像素字号（CSS 字号 × DPR）。变了要清图集。
+    /// Pixel font size (CSS font size * DPR). Clear the atlas when changed.
     pub fn set_size(&mut self, size: f32) {
         if size != self.size && size.is_finite() && size > 0.0 {
             self.size = size;
@@ -275,13 +275,13 @@ impl FontStack {
         self.size
     }
 
-    /// CSS 字体族列表（逗号分隔，可带引号）：决定主字体。
+    /// CSS font-family list (comma-separated, optionally quoted): determines the primary font.
     pub fn set_families(&mut self, list: &str) {
         self.families = parse_families(list);
         self.choose_primary();
     }
 
-    /// 登记一个本机字体文件。`family` 是族名，`style` 是 [`Style`] 位。登记后重新选主字体。
+    /// Registers a local font file. `family` is the family name and `style` is [`Style`] bitflags. Re-selects the primary font after registration.
     pub fn add_face(
         &mut self,
         bytes: Vec<u8>,
@@ -291,7 +291,7 @@ impl FontStack {
         self.add_shared_face(Arc::from(bytes), family, style)
     }
 
-    /// 同 [`FontStack::add_face`]，字节由调用方共享（一个 Worker 里多个窗格各有一份字体栈，本机字体文件只存一份，SIGO-187）。
+    /// Same as [`FontStack::add_face`], with bytes shared by the caller (multiple panes in one Worker each hold a FontStack while storing only one copy of local font bytes, SIGO-187).
     pub fn add_shared_face(
         &mut self,
         bytes: Arc<[u8]>,
@@ -309,7 +309,7 @@ impl FontStack {
         Ok(id)
     }
 
-    /// 去掉全部本机字体（换字体设置时由调用方重新登记）。
+    /// Removes all local faces (re-registered by the caller when font settings change).
     pub fn clear_local(&mut self) {
         self.faces.truncate(self.builtin_count);
         self.choose_primary();
@@ -322,8 +322,8 @@ impl FontStack {
     }
 
     fn choose_primary(&mut self) {
-        // 只看列表里的第一个族：它是用户选的字体（随包 / 通用族名即内置字体）；读得到字节就用它，读不到
-        // （没授权、WebKit 没有 queryLocalFonts）交给平台光栅器画，保持用户选的字体。
+        // Inspect only the first family in the list: it is the user's chosen font (bundled/generic maps to built-in); use its bytes if available,
+        // otherwise (no permission, or WebKit without queryLocalFonts) delegate to the platform rasterizer to preserve the user's chosen font.
         let primary = match self.families.first() {
             Some(name) if self.has_local_family(name) => (Primary::Local, Some(name.clone())),
             Some(name) if !BUILTIN_NAMES.contains(&name.as_str()) => (Primary::Platform, None),
@@ -335,7 +335,7 @@ impl FontStack {
         self.shaped.clear();
     }
 
-    /// 在一组字体里按样式挑：先找样式完全一致的，没有就用常规体补出缺的粗 / 斜。
+    /// Picks a face by style within a set of faces: prefers an exact style match, falling back to regular with synthesized bold/italic.
     fn pick(&self, family: Option<&str>, style: u8, c: char) -> Option<(FaceId, Synthesis)> {
         let candidates = || {
             self.faces
@@ -361,7 +361,7 @@ impl FontStack {
         Some((FaceId(index as u16), synthesis))
     }
 
-    /// 这个字素簇（首字符 `c`，全文 `text`）由谁画。结果按 (首字符, 样式) 缓存，多码点字素簇不缓存。
+    /// Determines how to draw this grapheme cluster (first char `c`, full text `text`). Cached by (first char, style); multi-code-point clusters are not cached.
     pub fn resolve(&mut self, text: &str, style: u8) -> Resolved {
         let mut chars = text.chars();
         let Some(first) = chars.next() else {
@@ -390,14 +390,14 @@ impl FontStack {
         if sprite::is_sprite(first) {
             return Resolved::Sprite(first);
         }
-        // 多码点字素簇（emoji 序列、组合字符）要求字体有其中每个非控制码点，否则交给平台。
+        // Multi-code-point grapheme clusters (emoji sequences, combining marks) require the face to cover every non-control code point, otherwise delegate to the platform.
         let covers = |id: FaceId| {
             let face = &self.faces[usize::from(id.0)];
             text.chars()
                 .filter(|c| !matches!(c, '\u{200d}' | '\u{fe0e}' | '\u{fe0f}'))
                 .all(|c| face.has(c))
         };
-        // 要彩色呈现的 emoji（带 VS16）不用文字字体。
+        // Emoji requested in color presentation (with VS16) skip text faces.
         if text.contains('\u{fe0f}') {
             return Resolved::Platform;
         }
@@ -407,7 +407,7 @@ impl FontStack {
             Primary::Local => order.push(self.primary_family.as_deref()),
             Primary::Builtin => {}
         }
-        // 本机回退族：主字体之外登记进来的族（Nerd Font 等），按登记顺序。
+        // Local fallback families: families registered beyond the primary font (Nerd Font, etc.), in registration order.
         let mut seen: Vec<&str> = Vec::new();
         for face in &self.faces[self.builtin_count..] {
             if let Some(name) = face.family.as_deref()
@@ -434,7 +434,7 @@ impl FontStack {
         Resolved::Platform
     }
 
-    /// 整形一段：`cells` 是 (字符, 段内格子序号)，同一格的多个码点（组合字符）给同一个序号。
+    /// Shapes a run: `cells` are `(char, run-relative cell index)`; multiple code points in the same cell (combining marks) share the same index.
     pub fn shape(&mut self, face: FaceId, cells: &[(char, u16)]) -> &[ShapedGlyph] {
         let key = shape_hash(face, cells);
         let hit = self
@@ -458,9 +458,9 @@ impl FontStack {
         self.shaped.get(&key).map_or(&[], |entry| &entry.glyphs)
     }
 
-    /// 整形一段并写入调用方复用的 `out` 缓冲，避免热路径上每段 `.to_vec()` 分配。
-    /// 纯数字（含 `[0123456]` 这类带方括号行号）在字体经校验无连字/偏移时直接 O(1) 查表，
-    /// 避免刷屏行号反复触发 rustybuzz 与抖动整形缓存。
+    /// Shapes a run into a caller-reused `out` buffer, avoiding per-run `.to_vec()` allocations on the hot path.
+    /// Plain digits (including bracketed line numbers like `[0123456]`) use O(1) lookup when the face is verified to have no ligatures/offsets,
+    /// avoiding repeated rustybuzz calls and shaping cache churn on rapidly scrolling line numbers.
     pub fn shape_into(&mut self, face: FaceId, cells: &[(char, u16)], out: &mut Vec<ShapedGlyph>) {
         out.clear();
         if self.try_shape_digits(face, cells, out) {
@@ -509,7 +509,7 @@ impl FontStack {
             buffer.add(*c, u32::from(*cell));
         }
         buffer.guess_segment_properties();
-        // 终端不做双向排版：一律从左到右。
+        // Terminals do not perform bidirectional layout: always shape left-to-right.
         buffer.set_direction(rustybuzz::Direction::LeftToRight);
         let script = buffer.script();
         let face = &mut self.faces[usize::from(id.0)];
@@ -540,12 +540,12 @@ impl FontStack {
         glyphs
     }
 
-    /// 字体里这个字符的字形号（测试与诊断用）。
+    /// Glyph ID for this character in the face (for tests and diagnostics).
     pub fn glyph_id(&self, face: FaceId, c: char) -> u16 {
         self.faces[usize::from(face.0)].swash().charmap().map(c)
     }
 
-    /// 用 swash 光栅一个字形：彩色字形（COLR、sbix/CBDT 位图）出预乘 RGBA，其余出灰阶覆盖度。空字形返回 `None`。
+    /// Rasterizes a glyph with swash: color glyphs (COLR, sbix/CBDT bitmaps) produce premultiplied RGBA, others produce grayscale coverage. Returns `None` for empty glyphs.
     pub fn rasterize(
         &mut self,
         face: FaceId,
@@ -563,7 +563,7 @@ impl FontStack {
         let mut render = Render::new(&sources);
         render.format(Format::Alpha);
         if synthesis.bold {
-            // 与浏览器合成粗体相近：笔画两侧各加约 1/24 em。
+            // Matches browser synthetic bold closely: adds roughly 1/24 em to each side of strokes.
             render.embolden((self.size / 24.0).max(0.5));
         }
         if synthesis.italic {
@@ -605,7 +605,7 @@ impl FontStack {
     }
 }
 
-/// 未预乘的 RGBA 就地换成预乘（着色器按预乘 alpha 混合）。
+/// Converts unpremultiplied RGBA to premultiplied in place (shaders blend with premultiplied alpha).
 pub fn premultiply(rgba: &mut [u8]) {
     for pixel in rgba.as_chunks_mut::<4>().0 {
         let alpha = u16::from(pixel[3]);
@@ -615,7 +615,7 @@ pub fn premultiply(rgba: &mut [u8]) {
     }
 }
 
-/// CSS 字体族列表拆成小写族名。
+/// Splits a CSS font-family list into lowercase family names.
 pub fn parse_families(list: &str) -> Vec<String> {
     list.split(',')
         .map(|name| name.trim().trim_matches(['"', '\'']).trim().to_lowercase())
@@ -623,7 +623,7 @@ pub fn parse_families(list: &str) -> Vec<String> {
         .collect()
 }
 
-/// FNV-1a，够快、没有分配（整形缓存每帧都要算）。
+/// FNV-1a: fast and allocation-free (computed every frame for the shaping cache).
 fn shape_hash(face: FaceId, cells: &[(char, u16)]) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325u64 ^ u64::from(face.0);
     for (c, cell) in cells {

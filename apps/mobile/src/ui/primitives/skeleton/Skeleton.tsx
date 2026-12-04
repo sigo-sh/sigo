@@ -1,5 +1,5 @@
-// 骨架色块：零新依赖，脉冲走 Reanimated 4 原生 CSS animation。
-// 本仓骨架的价值是占住与就绪态一致的版式，不是 shimmer；调用方逐块对着就绪态排。
+// Skeleton block: zero new dependencies, pulse uses Reanimated 4 native CSS animation.
+// Skeletons here preserve the ready-state layout rather than shimmering; callers align each block to the ready layout.
 import { createContext, use, type ReactNode } from "react";
 import { Text } from "react-native";
 import Animated, { css, useReducedMotion } from "react-native-reanimated";
@@ -19,7 +19,7 @@ const PULSE_STYLE = {
   animationIterationCount: "infinite",
 } as const;
 
-/** 外层 SkeletonBlocks 已统一驱动脉冲时，内层 Skeleton 不再各起一条。 */
+/** When an outer SkeletonBlocks drives the pulse centrally, inner Skeletons do not start separate animations. */
 const PulseOwnedByBlocksContext = createContext(false);
 
 function usePulseStyle(allowed: boolean) {
@@ -28,8 +28,8 @@ function usePulseStyle(allowed: boolean) {
 }
 
 /**
- * 骨架容器：对读屏整块隐形，并统一驱动整块的脉冲。容器内只放骨架色块。
- * 隐形属性挂在内层 View：iOS 上挂到根节点会把外层进度条 label 一起吞掉。
+ * Skeleton container: hides the whole block from screen readers and drives a unified pulse. Only place Skeleton blocks inside.
+ * Accessibility hiding is placed on the inner View; attaching it on the root on iOS swallows outer progress bar labels.
  */
 export function SkeletonBlocks({
   className,
@@ -58,14 +58,14 @@ export function Skeleton({
   matchText,
   children,
 }: {
-  /** 尺寸 / 圆角 / 间距——照就绪态那一块逐字排。 */
+  /** Size / radius / spacing -- match the corresponding ready-state block directly. */
   className: string;
-  /** false = 静态色块，不脉冲（市场不可用这类永久态）。 */
+  /** false = static block without pulse (for permanent states like unavailable market). */
   animated?: boolean;
   testID?: string;
-  /** 就绪态那行字的 className（字号 / 字重 / 行高，不含颜色）——原样复刻成透明 Text 量高。 */
+  /** ClassName of the ready-state text line (font size / weight / line-height, excluding color) -- cloned as transparent Text to measure height. */
   matchText?: string;
-  /** 量高用的透明文字，优先级高于 matchText。 */
+  /** Transparent text used for height measurement; takes precedence over matchText. */
   children?: ReactNode;
 }) {
   const pulseOwnedByBlocks = use(PulseOwnedByBlocksContext);

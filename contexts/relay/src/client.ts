@@ -15,29 +15,30 @@ import {
   splitRecordsMessage,
 } from "./contract.ts";
 
-// 设备侧的中继客户端（Web 与手机共用，React-free，只用 WebSocket 与 WebCrypto）：每个环境 API 请求开一条
-// 经中继的端到端加密隧道。中继凭账号 JWT 放行，只见密文；AccessSession 在加密响应头里下发，由调用方保存。
+// Device-side Relay client (shared by Web and mobile, React-free, using only WebSocket and WebCrypto):
+// opens one end-to-end encrypted tunnel through the Relay per environment API request.
+// The Relay admits requests via account JWT and sees only ciphertext; AccessSession is returned in encrypted response headers and saved by the caller.
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-/** 打开中继 WebSocket：浏览器直接 `new WebSocket`，App 另带自己的 Origin 头。 */
+/** Opens a Relay WebSocket: browsers call `new WebSocket` directly; native apps attach their own Origin header. */
 export type OpenRelaySocket = (url: URL, protocols: string[]) => WebSocket;
 
 export interface RelayTunnelTarget {
-  /** 账号服务（同时是中继）的 origin。 */
+  /** Origin of the Account Service (which also acts as the Relay). */
   service: URL;
   environmentId: string;
-  /** 环境公钥（账号服务列出的 publicKey），核对环境在握手里的签名。 */
+  /** Environment public key (listed by the Account Service), used to verify the environment's signature during the handshake. */
   pin: string;
-  /** 账号 JWT，中继据此放行隧道。 */
+  /** Account JWT used by the Relay to authorize the tunnel. */
   credential: string;
   openSocket: OpenRelaySocket;
 }
 
 export interface RelayTunnelResponse {
   head: TunnelResponseHead;
-  /** 依次产出响应体分块；读完、出错或调用方提前结束时关闭隧道。 */
+  /** Yields response body chunks sequentially; closes the tunnel on completion, error, or early caller return. */
   body: AsyncGenerator<Uint8Array<ArrayBuffer>, void, undefined>;
   close(): void;
 }
@@ -67,7 +68,7 @@ function readHeaders(bytes: Uint8Array<ArrayBuffer>): TunnelResponseHead {
   };
 }
 
-/** 握手到加密响应头：开中继 WebSocket、核对环境签名、发出首个请求、读回响应头。 */
+/** Handshake through encrypted response headers: open Relay WebSocket, verify environment signature, send initial request, and read response headers. */
 async function openTunnel(
   target: RelayTunnelTarget,
   request: TunnelRequest,
@@ -102,7 +103,7 @@ async function openTunnel(
   }
 }
 
-/** 逐帧解密响应体：跳过心跳，读到结束帧返回；每帧有空闲超时。结束（含出错、提前退出）时关隧道。 */
+/** Decrypts the response body frame by frame: skips heartbeats and returns on the end frame; each frame has an idle timeout. Closes the tunnel on exit (including errors or early return). */
 async function* readBody(
   tunnel: TunnelSocket,
   decrypt: (data: Uint8Array<ArrayBuffer>) => Promise<Uint8Array<ArrayBuffer>>,
@@ -123,7 +124,7 @@ async function* readBody(
   }
 }
 
-/** 把发送串起来：加密计数器要求按序逐个加密、发出。 */
+/** Serializes sends: encryption counters require frames to be encrypted and sent sequentially. */
 function serialSender() {
   let sending = Promise.resolve();
   return (task: () => Promise<void>) => {
@@ -134,9 +135,10 @@ function serialSender() {
 }
 
 /**
- * 经中继向环境发一个 `/api/*` 请求，等到加密响应头后返回；响应体按需逐帧解密。
- * `signal` 管整个请求的生命周期（含读响应体）；握手和每帧空闲各有超时。
- * `beforeSend` 在发送初始请求帧前同步执行，可抛错拦下已失效的操作。
+ * Sends one `/api/*` request to an environment through the Relay, returning once encrypted response headers arrive;
+ * the response body is decrypted frame by frame on demand.
+ * `signal` governs the entire request lifecycle (including reading the body); handshake and per-frame idle each have timeouts.
+ * `beforeSend` runs synchronously right before sending the initial request frame and may throw to abort stale operations.
  */
 export async function requestThroughRelay(
   target: RelayTunnelTarget,
@@ -152,19 +154,19 @@ export async function requestThroughRelay(
   };
 }
 
-/** 经中继的终端数据通道（SIGO-293，见 `records-tunnel.ts`）。 */
+/** Terminal data channel over the Relay (SIGO-293, see `records-tunnel.ts`). */
 export interface RelayRecordsTunnel {
   head: TunnelResponseHead;
-  /** 下行记录字节（分块不按记录对齐）；读完、出错或提前结束时关闭隧道。 */
+  /** Downstream record bytes (chunks are not aligned to record boundaries); closes the tunnel on completion, error, or early exit. */
   body: AsyncGenerator<Uint8Array<ArrayBuffer>, void, undefined>;
-  /** 发一条上行消息（一条或多条完整记录）：按调用顺序分段加密发出。隧道已关时拒绝。 */
+  /** Sends an upstream message (one or more complete records): splits and encrypts pieces in call order. Rejects if the tunnel is closed. */
   send(message: Uint8Array): Promise<void>;
   close(): void;
 }
 
 /**
- * 打开经中继的终端数据通道：`proof` 是 observe 用途的持钥证明 JSON（Companion 放进本机数据通道握手），
- * `session` 是这台电脑的 AccessSession。响应头 200 表示本机数据通道已接上，其余状态由调用方按打不开处理。
+ * Opens a terminal data channel over the Relay: `proof` is the JSON observe proof of key possession (passed by Companion into the local data-channel handshake),
+ * and `session` is the AccessSession for this computer. A 200 response header means the local data channel is connected; callers treat other statuses as failed to open.
  */
 export async function openRecordsThroughRelay(
   target: RelayTunnelTarget,

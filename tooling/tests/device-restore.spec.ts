@@ -14,9 +14,9 @@ import {
 } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
-// 撤销与拒绝之后的恢复路径（取代旧的本机邀请）：只有环境本机的 `sigo devices restore` 能解除，
-// 解除只删撤销记录，设备仍要经账号代签重新接入，并照常受「新设备需批准」约束。
-// 另验证旧版本机配对留下的数据在启动时被清掉。
+// Recovery path after revocation or denial (replaces legacy local invites): only `sigo devices restore` on the Environment host
+// can clear it; restoring only deletes the revocation record, so the device must still reconnect via Account-signed grant and
+// remains subject to new-device approval. Also verifies legacy local-pairing data is cleaned up on startup.
 
 test.describe.configure({ mode: "serial" });
 test.setTimeout(90_000);
@@ -24,7 +24,7 @@ test.setTimeout(90_000);
 let root: string;
 let linked: LinkedEnvironment;
 
-/** 请中继代签 grant 并在隧道里出示，返回环境的答复。 */
+/** Requests a Relay-signed grant and presents it in the tunnel, returning the Environment's reply. */
 async function requestAccess(device: TestDevice) {
   const { site, owner, target } = linked;
   const response = await site.service.fetch(
@@ -47,7 +47,7 @@ async function requestAccess(device: TestDevice) {
   });
 }
 
-/** 设备在 `sigo devices` 里的 12 位短标识。 */
+/** 12-char short device ID shown in `sigo devices`. */
 async function shortId(device: TestDevice) {
   const jwk = { crv: device.key.crv, kty: device.key.kty, x: device.key.x, y: device.key.y };
   const key = await crypto.subtle.importKey(
@@ -65,7 +65,7 @@ async function shortId(device: TestDevice) {
 
 test.beforeAll(async ({ browser }) => {
   root = mkdtempSync("/tmp/hb-rs-");
-  // 旧版本机配对留下的库：只有 id 列的 devices、配对表和一条会话。
+  // Legacy local-pairing database: devices table with only id column, pairing table, and one session.
   mkdirSync(join(root, "state"), { recursive: true, mode: 0o700 });
   const legacy = new DatabaseSync(join(root, "state", "access.sqlite"));
   legacy.exec(`
@@ -123,7 +123,7 @@ test("撤销后账号代签被拒；本机 restore 解除后可再经账号接�
   expect(restored.code, restored.output).toBe(0);
   expect(restored.output).toContain(`Restored ${id}`);
   expect(runDevices(linked.env).output).not.toContain("Revoked or denied");
-  // 撤销记录已经删掉，再解除一次找不到。
+  // Revocation record was already deleted; restoring again finds nothing.
   expect(runDevices(linked.env, "restore", id).code).toBe(1);
 
   const rejoined = await requestAccess(phone);
@@ -143,7 +143,7 @@ test("「新设备需批准」时，被拒绝的设备解除后仍要核对码�
     const restored = runDevices(linked.env, "restore", id);
     expect(restored.code, restored.output).toBe(0);
     expect(restored.output).toContain("after matching the verification code and being approved");
-    // 解除撤销不等于信任：重新请求仍进入等待批准，拿不到访问会话。
+    // Clearing revocation does not grant trust: a new request still enters pending approval without an access session.
     const pending = await requestAccess(tablet);
     expect(pending.status).toBe(202);
     const session = pending.session ?? null;

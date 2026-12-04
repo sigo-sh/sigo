@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 
-// 登记表：键位唯一、菜单完整、按键匹配与加速键，纯 node。
+// Registry tests: unique keybindings, menu completeness, key matching, and accelerators (pure node).
 export default defineConfig({
   test: {
     name: "keymap",

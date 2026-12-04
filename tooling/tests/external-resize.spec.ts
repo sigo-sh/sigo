@@ -7,24 +7,26 @@ import { expect, test, type Page } from "@playwright/test";
 import { captureScreen, readProbe, startCore } from "./core-fixture.ts";
 import { localTakes, startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// 尺寸跟随注意力（GLOSSARY「接管」，ADR-0016）：被看着的一端不用先输入就按自己的尺寸接管，
-// 外部客户端（Herdr app、`hc attach`）改走尺寸后，窗口重新获得焦点就拿回来；别处接手后不自动抢回。
-// 外部尺寸由真实 `hc attach`（独立 PTY）造成；期望值读探针报告的 PTY 实际行列，和页面经数据通道发出的接管比对。
+// PTY sizing follows attention (GLOSSARY "Take control", ADR-0016): whichever viewer is watching takes control with its own dimensions
+// without needing to type first; after an external client (Herdr app, `hc attach`) changes the size, refocusing the window reclaims it;
+// once another viewer takes control, this window does not automatically steal it back.
+// External resizing comes from real `hc attach` (a separate PTY); expected values read the actual PTY grid reported by the probe and
+// compare against take-control requests sent by the page over the data channel.
 
 const hc = process.env.SIGO_TEST_HC;
 
-/** 页面最近一次经数据通道发出的接管里的行列（测试构建埋点 `sigoLocalTakes`）。 */
+/** Columns and rows from the page's most recent take-control request over the data channel (test-build hook `sigoLocalTakes`). */
 async function lastRequestedGrid(page: Page) {
   const last = (await localTakes(page)).at(-1);
   return last && ([last.cols, last.rows] as [number, number]);
 }
 
-/** 模拟用户切回这个窗口：窗口重新获得焦点。 */
+/** Simulates the user switching back to this window: window regains focus. */
 function refocus(page: Page) {
   return page.evaluate(() => window.dispatchEvent(new Event("focus")));
 }
 
-/** 一段时间内 PTY 尺寸都没被改回去（没有来回抢）。 */
+/** Verifies the PTY size stays unchanged over a period (no tug-of-war). */
 async function expectSteady(monitor: string, grid: [number, number]) {
   for (let index = 0; index < 6; index++) {
     expect((await readProbe(monitor)).grid).toEqual(grid);
@@ -54,14 +56,14 @@ test("打开即按本窗格尺寸接管；外部客户端改走后重新获得�
     await page.getByRole("link", { name: "external-resize" }).click();
     await expect.poll(screen).toContain("KEYS[]");
 
-    // 1. 只打开不输入：PTY 已按本窗格尺寸接管，且没有送出任何按键。
+    // 1. Open without typing: PTY already took control at this Pane's size, and no keys were sent.
     await expect.poll(() => lastRequestedGrid(page)).toBeDefined();
     const sigo = (await lastRequestedGrid(page)) as [number, number];
     expect(sigo).not.toEqual(original);
     await expect.poll(async () => (await readProbe(monitor)).grid).toEqual(sigo);
     expect((await readProbe(monitor)).keys).toBe("");
 
-    // 2. 外部客户端按 57×19 接上并保持连着（像 Herdr app 一直开着）：尺寸归它，Sigo 不自动抢回。
+    // 2. External client attaches at 57x19 and stays connected (like Herdr app staying open): it owns the size and Sigo does not steal it back.
     const cli = core.direct(57, 19);
     const closed = once(cli, "exit");
     try {
@@ -70,7 +72,7 @@ test("打开即按本窗格尺寸接管；外部客户端改走后重新获得�
       await expect.poll(async () => (await readProbe(monitor)).grid).toEqual([57, 19]);
       await expectSteady(monitor, [57, 19]);
 
-      // 3. 切回 Sigo 窗口：不用输入，PTY 回到本窗格尺寸。
+      // 3. Switch back to the Sigo window: without typing, PTY returns to this Pane's dimensions.
       await refocus(page);
       await expect.poll(async () => (await readProbe(monitor)).grid).toEqual(sigo);
     } finally {
@@ -78,7 +80,7 @@ test("打开即按本窗格尺寸接管；外部客户端改走后重新获得�
       await closed;
     }
 
-    // 4. 另一台设备打开同一终端：它被看着，尺寸归它；本页收到「别处接手」后不抢回。
+    // 4. Another device opens the same terminal: it is being watched so it owns the size; after receiving "Controlled elsewhere", this page does not steal it back.
     await local.signIn(other);
     await other.goto(local.href);
     await other.getByRole("link", { name: "external-resize" }).click();
@@ -88,7 +90,7 @@ test("打开即按本窗格尺寸接管；外部客户端改走后重新获得�
     await expect.poll(async () => (await readProbe(monitor)).grid).toEqual(second);
     await expectSteady(monitor, second);
 
-    // 5. 本页再获得焦点：拿回尺寸（标题栏下挂着接手提示条，行数可能比第 1 步少，以本页这次请求为准）。
+    // 5. This page regains focus: reclaims size (with the takeover banner below the title bar, row count may be smaller than step 1; use this request's dimensions).
     const requested = (await localTakes(page)).length;
     await refocus(page);
     await expect.poll(async () => (await localTakes(page)).length).toBeGreaterThan(requested);

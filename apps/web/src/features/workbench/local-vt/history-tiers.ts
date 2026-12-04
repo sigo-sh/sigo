@@ -1,18 +1,18 @@
-// 本地历史档位（ADR-0028）：可见与最近访问的终端在解析引擎里留 10000 行历史（recent），其余后台常挂的终端
-// 留 2000 行（background），几十个常挂终端的内存才压得住。档位按挂载在数据通道 worker 里决定，变化时
-// `engine.setHistory`。Companion 挂载时重放的历史行数按同一档位（可见挂载 recent，后台挂载 background）。
+// Local history tiers (ADR-0028): keep 10000 history lines (recent) in the parse engine for visible and recently visited terminals,
+// and 2000 lines (background) for other background-mounted terminals so memory stays bounded with dozens of mounted terminals.
+// Tiers are decided per mount in the data-channel worker and call `engine.setHistory` on change. Companion replays the same line count on mount (recent for visible, background for hidden).
 import type { HistoryTier } from "@sigo/terminal-vt/engine";
 
-/** 转到后台后仍按 recent 留历史的最近访问终端个数（与远程挂载策略留的最近访问数一致）。 */
+/** Number of recently visited terminals that still keep recent history after moving to background (matches the remote mount policy). */
 export const RECENT_VISITS = 8;
 
 export class HistoryTiers {
   readonly #visible = new Set<number>();
-  /** 看过的终端，最近看的在前。 */
+  /** Visited terminals, most recently viewed first. */
   readonly #visits: number[] = [];
   readonly #tiers = new Map<number, HistoryTier>();
 
-  /** 挂上一个终端，给出它的初始档位。 */
+  /** Mount a terminal and return its initial tier. */
   mount(id: number, visible: boolean): HistoryTier {
     if (visible) this.#visit(id);
     const tier = this.#tierOf(id);
@@ -31,7 +31,7 @@ export class HistoryTiers {
     return this.#tiers.get(id);
   }
 
-  /** 可见性变了：返回档位因此变化的终端（按挂载顺序）。 */
+  /** Visibility changed: return terminals whose tier changed as a result (in mount order). */
   visibility(id: number, visible: boolean): Map<number, HistoryTier> {
     if (!this.#tiers.has(id)) return new Map();
     if (visible) this.#visit(id);

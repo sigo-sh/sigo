@@ -5,12 +5,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { readAppearance, startAppearance } from "./appearance.ts";
 import { DesktopAppearance } from "./desktop-appearance.tsx";
 
-// DeskAppearance：主题、密度、已完成折叠写进 localStorage，并落到根元素（`.dark`、`data-density`），
-// token 的 dark 作用域和 `[data-density="compact"]` 作用域据此生效。
+// DeskAppearance: theme, density, and done-collapsed state persist to localStorage and apply `.dark` and
+// `data-density` on the root element, activating the token dark scope and `[data-density="compact"]` scope.
 
 const root = document.documentElement;
 
-/** jsdom 没有 matchMedia：用一个可切换的系统深浅色代替，change 事件照真实 MediaQueryList 派发。 */
+/** jsdom lacks matchMedia: substitute a switchable system scheme that dispatches `change` events like a real MediaQueryList. */
 function fakeSystemScheme(initial: "dark" | "light") {
   const query = new EventTarget() as EventTarget & { matches: boolean };
   query.matches = initial === "dark";

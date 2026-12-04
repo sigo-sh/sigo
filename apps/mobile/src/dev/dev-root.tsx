@@ -1,5 +1,5 @@
-// 开发构建的根：平时就是 Sigo；收到 `sigo://dev/gallery` 深链或点开发菜单「组件 Gallery」时换成 Gallery。
-// 只由 index.js 在 `__DEV__` 分支 require，生产包不含本文件及 Gallery（`bundle:check` 核对）。
+// Dev build root: renders Sigo normally; switches to Gallery on `sigo://dev/gallery` deep link or the dev menu "Component Gallery" item.
+// Required only inside the `__DEV__` branch of index.js; excluded from production bundles (verified by `bundle:check`).
 import { useEffect, useState } from "react";
 import { DevSettings, Linking, StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";

@@ -24,11 +24,11 @@ import {
   type SampledFrame,
 } from "./window-frames.ts";
 
-// SIGO-299（ADR-0016 2026-12-03 修订）：本机 core 的常挂终端在窗口几何稳定后按本设备布局预定 PTY 尺寸（对齐
-// herdr-app 的 fit_hidden_tabs），首次点开主区只变一次。真实隔离 core；「另一个以不同尺寸持有终端的客户端」由
-// 独立 PTY 里的 `hc attach`（sized-viewer.py）模拟 herdr-app，「另一台 Sigo 设备」是另一个浏览器上下文。
-// 终端程序 presize-tui.py 按 PTY 尺寸排版（四边色框 + 右下色块），收到 SIGWINCH 后停 60 ms 再整屏重画。
-// 逐帧：CDP screencast，设了 SIGO_TEST_WINDOW_CAPTURE 时再用 ScreenCaptureKit 录有头窗口对照。
+// SIGO-299 (ADR-0016 2026-12-03 revision): live Terminals of local core presize their PTY to this device's layout after window geometry settles (matching
+// herdr-app's fit_hidden_tabs), so first click switches the main area once. Isolated real core; "another client holding the terminal at a different size"
+// is simulated via `hc attach` in an independent PTY (sized-viewer.py) for herdr-app, and "another Sigo device" is another browser context.
+// The terminal program presize-tui.py renders based on PTY size (4-edge colored border + bottom-right block) and pauses 60 ms after SIGWINCH before a full Redraw.
+// Frame-by-frame capture: CDP screencast, plus ScreenCaptureKit headed window recording when SIGO_TEST_WINDOW_CAPTURE is set.
 
 test.setTimeout(240_000);
 
@@ -43,10 +43,10 @@ test.use({ launchOptions: { args: GPU_ARGS } });
 
 const TUI = fileURLToPath(new URL("./presize-tui.py", import.meta.url));
 const VIEWER = fileURLToPath(new URL("./sized-viewer.py", import.meta.url));
-/** herdr-app 那一端的尺寸。 */
+/** Dimensions on the herdr-app side. */
 const HERDR: [number, number] = [57, 19];
 const VIEWPORT = { width: 1200, height: 760 };
-/** 预定尺寸的稳定期（1 s）再留余量。 */
+/** Presize settle window (1 s) plus margin. */
 const SETTLE_MS = 2500;
 
 type Grid = [number, number];
@@ -59,10 +59,10 @@ interface Bench {
   root: string;
   core: Awaited<ReturnType<typeof startCore>>;
   local: LocalEnvironment;
-  /** 甲二（A）、乙一（B）、乙二（C）三个全屏程序的地址。 */
+  /** Addresses of the three fullscreen programs for tabs A, B, and C. */
   addresses: { a: string; b: string; c: string };
   state(name: "a" | "b" | "c"): TuiState;
-  /** 模拟 herdr-app 持有 A、B。 */
+  /** Simulate herdr-app holding A and B. */
   viewers: { a: ChildProcessWithoutNullStreams; b: ChildProcessWithoutNullStreams };
 }
 
@@ -182,19 +182,19 @@ async function padPoint(locator: Locator): Promise<Point> {
 interface ClickReading {
   name: string;
   frames: number;
-  /** 主区逐帧：old（与点击前一致）/ new（与最终一致）/ mid（都不是）及相对松开的毫秒。 */
+  /** Main-area frame sequence: old (matches pre-click) / new (matches final) / mid (neither) and ms relative to release. */
   timeline: string[];
-  /** 主区中间帧（mid，或到过 new 之后又回 old）。 */
+  /** Intermediate main-area frames (mid, or returning to old after reaching new). */
   intermediate: number;
-  /** 主区换过去的次数（old→new 计一次；有中间帧时 >1）。 */
+  /** Number of main-area transitions (old->new counts as 1; >1 when intermediate frames exist). */
   changes: number;
-  /** 松开到主区首个变化帧。 */
+  /** Ms from pointer release to the first changed main-area frame. */
   mainMs: number | undefined;
-  /** 选中态（旧选中项底色）与主区在同一帧换过去。 */
+  /** Selection state (previously selected item background) switches on the exact same frame as the main area. */
   sameFrame: boolean;
 }
 
-/** 主区与参照帧差异的像素数（隔 2 取样，任一通道差 > 24 算不同）。 */
+/** Pixel count where main area differs from reference frame (stride 2, any channel diff > 24). */
 function differs(
   image: ReturnType<typeof decodePng>,
   reference: ReturnType<typeof decodePng>,
@@ -227,7 +227,7 @@ function inspect(
   if (!first || !last) throw new Error("没有采到帧");
   const mainLeft = left + sampler.offset.x;
   const top = sampler.offset.y;
-  // 视口底部 30 px 不比：有头浏览器悬停链接时左下角的地址气泡会伸缩（浏览器自身的界面）。
+  // Exclude bottom 30 px of viewport: headed browsers animate a bottom-left URL bubble on link hover (browser chrome).
   const bottom = top + VIEWPORT.height - 30;
   const tolerance = 40;
   const side = (image: ReturnType<typeof decodePng>) => {
@@ -295,7 +295,7 @@ async function clickOnce(
   );
   await page.mouse.move(600, 10);
   const reading = inspect(name, frames, sampler, indicator, left, released);
-  // 有中间帧时留下逐帧截图备查。
+  // Save per-frame screenshots for inspection whenever intermediate frames appear.
   if (reading.intermediate)
     frames.forEach(({ png }, index) =>
       writeFileSync(
@@ -328,15 +328,15 @@ async function openSigo(page: Page, bench: Bench) {
     .toBeGreaterThanOrEqual(4);
 }
 
-/** 另一台 Sigo 设备：单独打开 C 的终端页并持有它（小窗口，尺寸与本机工作台不同）。 */
+/** Another Sigo device: opens C's terminal page alone and holds it (small window, different dimensions from Local workbench). */
 async function holdOnOtherDevice(page: Page, bench: Bench): Promise<Grid> {
   await bench.local.signIn(page);
   await page.goto(bench.local.href);
-  // 整页打开 C 的终端页（不留工作台：工作台自己也会预定后台终端的尺寸）。
+  // Open C's terminal page directly (without leaving the workbench open, as the workbench also presizes background terminals).
   const link = await page.getByRole("link", { name: "c" }).first().getAttribute("href");
   if (!link) throw new Error("找不到 C 的终端页地址");
   await page.goto(new URL(link, bench.local.href).href);
-  // 接管计数是测试构建的埋点；生产构建里它恒为空，先报缺埋点，不在下面的轮询里超时。
+  // Take-control count is instrumented only in test builds; fail fast if missing rather than timing out in the poll below.
   await requireScreenText(page);
   await expect.poll(async () => (await localTakes(page)).length).toBeGreaterThan(0);
   const take = (await localTakes(page)).at(-1)!;
@@ -351,11 +351,11 @@ async function scenario(
   bench: Bench,
   makeSampler: () => Promise<FrameSampler>,
 ) {
-  // 另一台 Sigo 设备先持有 C。
+  // Another Sigo device holds C first.
   const held = await holdOnOtherDevice(other, bench);
   const heldWinches = bench.state("c").winches;
 
-  // 1. 打开工作台（甲一在前台）；几何稳定后，后台的 A、B 按本设备布局预定尺寸，C 不动。
+  // 1. Open workbench (tab A1 in foreground); after geometry settles, background A and B presize to this device's layout while C stays untouched.
   await openSigo(page, bench);
   await page.waitForTimeout(SETTLE_MS);
   const presizes = await localPresizes(page);
@@ -374,7 +374,7 @@ async function scenario(
   expect(bench.state("c").grid, "C 的 PTY 仍是持有方的尺寸").toEqual(held);
   expect(bench.state("c").winches).toBe(heldWinches);
 
-  // 2. herdr-app 点了 B（收回尺寸）；之后 Sigo 窗口来回失焦、聚焦（不点终端）：后台终端的 PTY 尺寸都不变。
+  // 2. herdr-app clicks B (reclaiming dimensions); then Sigo window blurs and focuses repeatedly without clicking terminals: background PTY sizes stay unchanged.
   bench.viewers.b.stdin.write("reclaim\n");
   await expect.poll(() => bench.state("b").grid).toEqual(HERDR);
   const before = {
@@ -405,7 +405,7 @@ async function scenario(
   expect(windowSwitch.presizes).toBe(before.presizes);
 
   const sampler = await makeSampler();
-  // 3. 首次点开已预定的甲二：主区只变一次、无中间帧、标签栏同帧；PTY 不再改（没有新的 SIGWINCH）。
+  // 3. First click on presized tab A2: main area changes once with zero intermediate frames, tab bar updates on the same frame, and PTY sees no new SIGWINCH.
   const winchesA = bench.state("a").winches;
   const tabClick = await clickOnce(
     page,
@@ -417,7 +417,7 @@ async function scenario(
   await page.waitForTimeout(300);
   expect(bench.state("a").winches, "点开已预定的终端不再 SIGWINCH").toBe(winchesA);
 
-  // 4. 兜底：点开被 herdr-app 收回尺寸的乙一（B）：保留旧画面，等重画完（≤150 ms）一次切过去。
+  // 4. Fallback: click space B whose tab B1 was reclaimed by herdr-app: keep old frame until redraw completes (<= 150 ms) then switch cleanly in one frame.
   const spaceClick = await clickOnce(
     page,
     sampler,
@@ -426,7 +426,7 @@ async function scenario(
     spaceRow(page, "甲"),
   );
   await expect.poll(() => bench.state("b").grid).toEqual(gridB);
-  // 5. 点开他设备持有的乙二（C）：获得注意，接管并重画后一次切过去。
+  // 5. Click tab B2 held by another device: gains attention, takes control, redraws, and switches cleanly in one frame.
   const heldClick = await clickOnce(
     page,
     sampler,

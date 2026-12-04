@@ -1,9 +1,10 @@
 import type { CellMetrics } from "./pointer/paint.ts";
 
 /**
- * 量格子（CSS 像素）：外部渲染器的格子度量来源（SIGO-187）。算法与现有 CanvasRenderer 的 measureFont 相同
- * （量 "M" 的宽、上下伸，行高 = 上伸 + 下伸取整再加 2，基线 = 上伸取整再加 1），两条路径的网格、指针换算、
- * 输入框位置逐像素一致；换字体栈度量（如 Ghostty 的行高）另议。
+ * Measure cell dimensions (CSS pixels): cell metrics source for the external renderer (SIGO-187).
+ * Uses the same algorithm as the existing CanvasRenderer measureFont (measure "M" width, ascent, descent;
+ * line height = ceil(ascent + descent) + 2; baseline = ceil(ascent) + 1) so grid, pointer conversion,
+ * and input box position match pixel-for-pixel across both paths; font stack metric changes (e.g. Ghostty line height) are separate.
  */
 export function measureCell(fontFamily: string, fontSize: number): CellMetrics {
   const context = document.createElement("canvas").getContext("2d");

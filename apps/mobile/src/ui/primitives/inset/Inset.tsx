@@ -1,10 +1,10 @@
-// 横向内缩容器：统一列表 / 区块左右留白（16px，`px-gutter`）。
+// Horizontal inset container: standardizes left/right padding (16px, `px-gutter`) for lists and sections.
 import type { ReactNode } from "react";
 import { View, type StyleProp, type ViewStyle } from "react-native";
 
 interface InsetProps {
   readonly children: ReactNode;
-  /** 只收布局类（gap / flex / 外边距），左右留白归本原语。 */
+  /** Layout classes only (gap / flex / margin); horizontal padding belongs to this primitive. */
   readonly className?: string;
   readonly style?: StyleProp<ViewStyle>;
 }

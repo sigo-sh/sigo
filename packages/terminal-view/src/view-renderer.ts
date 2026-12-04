@@ -1,4 +1,4 @@
-// 渲染器接线（ADR-0018）：容器按网格铺好 CSS 尺寸，外观（字体、度量、颜色、焦点）整份推给渲染器。
+// Renderer wiring (ADR-0018): size the container CSS dimensions to the grid and push appearance (font, metrics, colors, focus) to the renderer as a whole.
 import type { TerminalAppearance } from "./appearance.ts";
 import type { ExternalTerminalRenderer } from "./model.ts";
 import type { CellMetrics } from "./pointer/paint.ts";
@@ -9,7 +9,7 @@ export interface RendererState {
   readonly rows: number;
   readonly cell: CellMetrics;
   readonly appearance: TerminalAppearance;
-  /** 覆盖默认底色（窗格卡片表面）；undefined 时跟主题。 */
+  /** Override default background color (pane card surface); follows theme when undefined. */
   readonly surface: string | undefined;
   readonly focused: boolean;
 }
@@ -23,7 +23,7 @@ export class ViewRenderer {
     this.#screen = screen;
   }
 
-  /** 按格子度量铺好容器尺寸，并把外观推给渲染器。 */
+  /** Size the container to cell metrics and push appearance to the renderer. */
   configure(state: RendererState): void {
     const { width, height } = state.cell;
     this.#screen.style.width = `${state.cols * width}px`;

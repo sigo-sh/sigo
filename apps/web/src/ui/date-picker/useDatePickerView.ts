@@ -11,8 +11,8 @@ function initialYearPageStart(date: Date): number {
 }
 
 /**
- * 日期 / 范围选择器共用面板导航：当前显示月、日 / 月 / 年视图、年份分页起点。
- * `reset` 在弹层打开时对齐到传入日期，两个选择器的打开行为保持一致。
+ * Shared panel navigation for date and range pickers: visible month, day/month/year view, and year page start.
+ * `reset` aligns to the passed date on open so both pickers behave consistently.
  */
 export function useDatePickerView(initialDate?: Date) {
   const [displayMonth, setDisplayMonth] = React.useState(() => initialDate ?? new Date());

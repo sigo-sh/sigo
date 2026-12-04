@@ -1,33 +1,34 @@
 /**
- * 数字输入的纯规则 —— 零 React / 零 DOM。
+ * Pure rules for numeric input - zero React / zero DOM.
  *
- * 表现层（`ui/number-field.tsx`）只负责渲染与事件接线；「什么算合法编辑态」集中在这里。
+ * The presentation layer (`ui/number-field.tsx`) handles only rendering and event wiring;
+ * what counts as a valid editing state lives here.
  */
 
-/** `onChange` 的否决返回值。返回它 = 这次编辑不被接纳，受控值保持原样并展示 message。 */
+/** Rejection return value for `onChange`. Returning it rejects the edit, keeps the controlled value unchanged, and displays `message`. */
 export interface NumberInputRejection {
   readonly rejected: true;
   readonly message?: string | undefined;
 }
 
-/** 构造否决结果。`onChange` 里 `return rejectEdit(msg)` 即可。 */
+/** Builds a rejection result. In `onChange`, simply `return rejectEdit(msg)`. */
 export function rejectEdit(message?: string): NumberInputRejection {
   return { rejected: true, message };
 }
 
 /**
- * 清洗策略（只管逐键清洗后的形态，与多字符插入的整块闸无关）。
- * - `permissive`：只滤掉非数字字符，保留用户的中间态（如 `00.5`）。
- * - `strict-decimal`：额外规范前导零（`00.5` → `0.5`）。
+ * Sanitization strategy (controls per-keystroke sanitized output only, independent of the bulk-insert gate).
+ * - `permissive`: strips only non-numeric characters and preserves intermediate user states (such as `00.5`).
+ * - `strict-decimal`: also normalizes leading zeroes (`00.5` -> `0.5`).
  */
 export type NumberInputParse = "permissive" | "strict-decimal";
 
 export interface NumberInputRules {
   readonly allowNegative?: boolean;
   readonly parse?: NumberInputParse;
-  /** `false` 仅收整数：清洗阶段滤掉小数点，插入块整块闸里含 `.` 直接拒收。默认 `true`。 */
+  /** `false` accepts integers only: strips decimal points during sanitization and rejects bulk chunks containing `.`. Defaults to `true`. */
   readonly allowDecimal?: boolean;
-  /** 小数位数上限：逐键清洗时截断超出位数（不舍入），单键与粘贴一视同仁。 */
+  /** Max decimal places: truncates excess digits during sanitization (no rounding), consistently for typing and pasting. */
   readonly maxDecimals?: number;
 }
 
@@ -43,7 +44,7 @@ function stripNonNumeric(raw: string, allowNegative: boolean, allowDecimal: bool
   return negative ? `-${decimal}` : decimal;
 }
 
-/** `00.5` → `0.5`；保留 `""` / `.` / `-` 这类合法中间态。 */
+/** `00.5` -> `0.5`; preserves valid intermediate states such as `""`, `.`, and `-`. */
 function normalizeLeadingZeroes(value: string): string {
   if (value === "" || value === "." || value === "-") return value;
   const negative = value.startsWith("-");
@@ -55,14 +56,14 @@ function normalizeLeadingZeroes(value: string): string {
   return negative ? `-${normalized}` : normalized;
 }
 
-/** 小数位数截断（不舍入）；无小数点或未设上限时原样返回。 */
+/** Truncates decimal places without rounding; returns unchanged if there is no decimal point or no limit. */
 function truncateDecimals(value: string, maxDecimals: number): string {
   const dot = value.indexOf(".");
   if (dot === -1) return value;
   return value.slice(0, dot + 1 + maxDecimals);
 }
 
-/** 把任意输入串清洗成合法的编辑态数字串。 */
+/** Sanitizes any input string into a valid editing-state numeric string. */
 export function sanitizeNumberInput(raw: string, rules: NumberInputRules = {}): string {
   const { allowNegative = false, parse = "permissive", allowDecimal = true, maxDecimals } = rules;
   const stripped = stripNonNumeric(raw, allowNegative, allowDecimal);
@@ -71,8 +72,8 @@ export function sanitizeNumberInput(raw: string, rules: NumberInputRules = {}): 
 }
 
 /**
- * 插入块是否合法：去掉千分位逗号后必须是标准十进制。
- * 夹杂任何其他字符（字母 / 空格 / 指数）都整块拒收，不剥字符提取数字。
+ * Checks whether an inserted chunk is valid: after stripping grouping commas, it must be a standard decimal.
+ * Any mixed non-numeric characters (letters / spaces / exponents) reject the entire chunk rather than stripping characters.
  */
 export function isInsertedChunkAcceptable(
   chunk: string,
@@ -88,7 +89,7 @@ export function isInsertedChunkAcceptable(
     : /^\d*(?:\.\d*)?$/.test(withoutGrouping);
 }
 
-/** 新旧值去掉公共前后缀，剩下的就是本次插入块（替换选区时同样成立）。 */
+/** Strips shared prefix and suffix between previous and next values to isolate the inserted chunk (also works when replacing a selection). */
 export function diffInsertedChunk(previous: string, next: string): string {
   const limit = Math.min(previous.length, next.length);
   let prefix = 0;
@@ -103,7 +104,7 @@ export function diffInsertedChunk(previous: string, next: string): string {
   return next.slice(prefix, next.length - suffix);
 }
 
-/** 本身就意味着「一次插入一整块」的 inputType（粘贴 / 拖放 / 自动更正 / 自动填充）。 */
+/** `inputType` values that inherently insert a whole chunk at once (paste / drop / autocorrect / autofill). */
 const BULK_INSERT_INPUT_TYPES: ReadonlySet<string> = new Set([
   "insertFromPaste",
   "insertFromPasteAsQuotation",
@@ -112,22 +113,22 @@ const BULK_INSERT_INPUT_TYPES: ReadonlySet<string> = new Set([
   "insertReplacementText",
 ]);
 
-/** 原生 `InputEvent` 上与插入块相关的两个字段。 */
+/** The two fields on native `InputEvent` relevant to inserted-chunk detection. */
 export interface EditInsertionHint {
   readonly inputType?: string | undefined;
   readonly data?: string | null | undefined;
 }
 
-/** 从原生 `input` 事件读出插入提示。 */
+/** Reads insertion hint fields from a native `input` event. */
 export function readInsertionHint(nativeEvent: Event): EditInsertionHint {
   const { inputType, data } = nativeEvent as Partial<InputEvent>;
   return { inputType, data };
 }
 
 /**
- * 多字符插入整块闸：本次编辑若一次插入了不止一个字符（或 inputType 本身就是块插入），
- * 插入块必须过 `isInsertedChunkAcceptable`，否则整次编辑拒收、受控值不变。
- * 单字符键入恒放行，交 `sanitizeNumberInput` 逐键清洗。
+ * Multi-character bulk-insert gate: when an edit inserts more than one character at once (or `inputType` is itself a bulk insert),
+ * the inserted chunk must pass `isInsertedChunkAcceptable`; otherwise the whole edit is rejected and the controlled value stays unchanged.
+ * Single-character typing is always allowed through to `sanitizeNumberInput`.
  */
 export function isEditAcceptable(
   previous: string,
@@ -142,7 +143,7 @@ export function isEditAcceptable(
   return !bulk || isInsertedChunkAcceptable(chunk, rules);
 }
 
-/** 非聚焦展示投影（裸串，不加千分位）；格式化函数抛错时回落原值。 */
+/** Blurred display projection (raw string, no grouping commas); falls back to the raw value if the formatter throws. */
 export function formatForDisplay(value: string, display?: (v: string) => string): string {
   if (!display) return value;
   try {

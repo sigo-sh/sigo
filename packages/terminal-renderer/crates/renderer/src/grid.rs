@@ -1,8 +1,8 @@
-//! 渲染端的屏幕网格：屏幕 SAB 的行经 [`crate::packed`] 写进来（ADR-0028），记脏行。
+//! Renderer-side screen grid: rows from the screen SAB are written here via [`crate::packed`] (ADR-0028), tracking dirty rows.
 
 use std::collections::HashMap;
 
-/// 格子颜色，保留来源（主题在渲染时解析）。
+/// Cell color, preserving its source (resolved against the theme at render time).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Color {
     Default,
@@ -10,7 +10,7 @@ pub enum Color {
     Rgb(u8, u8, u8),
 }
 
-/// 光标形状（屏幕里带的程序要求的形状；当前渲染按外观设置画，见 [`crate::scene::CursorLook`]）。
+/// Cursor shape (shape requested by the program in the screen buffer; currently rendered according to appearance settings, see [`crate::scene::CursorLook`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CursorShape {
     Bar,
@@ -27,7 +27,7 @@ pub struct Cursor {
     pub shape: CursorShape,
 }
 
-/// 一格的文字：单码点直接存码点；多码点字素簇存进驻留表，键带最高位。0 是空白格。
+/// Text for one cell: single code points are stored directly; multi-codepoint grapheme clusters are interned with the high bit set. 0 is a blank cell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TextKey(pub u32);
 
@@ -36,7 +36,7 @@ impl TextKey {
     const CLUSTER: u32 = 0x8000_0000;
 }
 
-/// 样式位（与 @sigo/terminal-vt 打包格子的低 8 位同值）。
+/// Style bits (same values as the low 8 bits of @sigo/terminal-vt packed cells).
 pub mod attrs {
     pub const BOLD: u8 = 1;
     pub const ITALIC: u8 = 2;
@@ -47,8 +47,8 @@ pub mod attrs {
     pub const FAINT: u8 = 128;
 }
 
-/// 下划线样式（与 ghostty 的 `SgrUnderline` 同值，打包行 bit 13–15）。没有样式而有 [`attrs::UNDERLINE`] 时
-/// 按单线画。
+/// Underline style (same values as ghostty's `SgrUnderline`, bits 13-15 of a packed row). When `None` while [`attrs::UNDERLINE`] is set,
+/// draws as a single underline.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum UnderlineStyle {
     #[default]
@@ -76,10 +76,10 @@ impl UnderlineStyle {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cell {
     pub text: TextKey,
-    /// 0 是宽字符尾格（不画），1 窄，2 宽。
+    /// 0 is a wide-char trailing cell (not drawn), 1 is narrow, 2 is wide.
     pub width: u8,
     pub attrs: u8,
-    /// 下划线样式；[`UnderlineStyle::None`] 而 attrs 有下划线位时按单线画。
+    /// Underline style; when [`UnderlineStyle::None`] with the underline attr bit set, draws as a single underline.
     pub underline: UnderlineStyle,
     pub fg: Color,
     pub bg: Color,
@@ -157,7 +157,7 @@ impl Grid {
         &self.cells[start..start + cols]
     }
 
-    /// 一格的文字（空白格是空串）。
+    /// Text of one cell (empty for a blank cell).
     pub fn text(&self, key: TextKey) -> TextRef<'_> {
         if key == TextKey::BLANK {
             TextRef::Blank
@@ -169,13 +169,13 @@ impl Grid {
         }
     }
 
-    /// 屏幕文字（与 `hc read` 同写法：每行去尾空白、宽字符尾格跳过、去掉末尾空行）。
-    /// 渲染器画的就是这份网格：验收与开发埋点据此读「画上了什么」（SIGO-187）。
+    /// Screen text (same format as `hc read`: trim trailing spaces per row, skip wide-char trailing cells, drop trailing blank lines).
+    /// This is the exact grid the renderer draws: acceptance and dev instrumentation read "what was drawn" from here (SIGO-187).
     pub fn screen_text(&self) -> String {
         self.text_of((0..self.rows).map(|y| self.row(y)))
     }
 
-    /// 按 [`Grid::screen_text`] 的写法把若干行格子（文字键属于这个网格）拼成文字。
+    /// Format a sequence of cell rows (whose text keys belong to this grid) as text using [`Grid::screen_text`] rules.
     pub fn text_of<'a>(&self, rows: impl IntoIterator<Item = &'a [Cell]>) -> String {
         let mut lines: Vec<String> = rows
             .into_iter()
@@ -209,7 +209,7 @@ impl Grid {
         self.full || self.dirty.get(usize::from(y)).copied().unwrap_or(false)
     }
 
-    /// 标记整屏要重画（换主题、换字体、换光标外观之后）。
+    /// Mark the entire screen for redraw (after changing theme, font, or cursor look).
     pub fn invalidate(&mut self) {
         self.full = true;
     }
@@ -219,7 +219,7 @@ impl Grid {
         self.dirty.fill(false);
     }
 
-    /// 换网格尺寸（SAB 输入，SIGO-285）：清空并等整屏。
+    /// Resize the grid (SAB input, SIGO-285): clear cells and mark the whole screen dirty.
     pub(crate) fn reshape(&mut self, cols: u16, rows: u16) {
         self.cols = cols;
         self.rows = rows;
@@ -228,7 +228,7 @@ impl Grid {
         self.full = true;
     }
 
-    /// 放光标与模式位（SAB 输入）：光标离开与到达的行都要重画。
+    /// Update cursor and mode bits (SAB input): both the previous and new cursor rows need redraw.
     pub(crate) fn place_cursor(&mut self, cursor: Cursor, modes: u32) {
         let previous = self.cursor.y;
         if self.cursor != cursor {
@@ -242,20 +242,20 @@ impl Grid {
         self.modes = modes;
     }
 
-    /// 原地写一格到第 `y` 行第 `x` 列（调用方保证行列在范围内）；用于打包行零分配写入。
+    /// Write a cell in place at row `y`, column `x` (caller guarantees bounds); used for zero-allocation packed row writes.
     #[inline]
     pub(crate) fn set_cell(&mut self, y: u16, x: usize, cell: Cell) {
         let index = usize::from(y) * usize::from(self.cols) + x;
         self.cells[index] = cell;
     }
 
-    /// 标记第 `y` 行为脏（调用方保证行号在范围内）。
+    /// Mark row `y` as dirty (caller guarantees bounds).
     #[inline]
     pub(crate) fn mark_row_dirty(&mut self, y: u16) {
         self.dirty[usize::from(y)] = true;
     }
 
-    /// 驻留一段字素簇，得到与屏幕格子同一套键（交互图层的历史行、预编辑串用，SIGO-185）。
+    /// Intern a grapheme cluster to obtain a key compatible with screen cells (used for interaction overlay history rows and preedit strings, SIGO-185).
     pub fn intern_text(&mut self, text: &str) -> TextKey {
         self.intern(text)
     }
@@ -278,7 +278,7 @@ impl Grid {
     }
 }
 
-/// 一格文字的借用视图。
+/// Borrowed view of a cell's text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextRef<'a> {
     Blank,

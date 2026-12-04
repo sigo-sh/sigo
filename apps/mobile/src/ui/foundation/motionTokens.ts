@@ -1,7 +1,7 @@
-// 动画时长 / 缓动 token。新动画从这里取值，别再写字面量（ADR-0122 决策 3）。
-// 取值来自两壳共用的刻度 `platform/theme/motion.generated.ts`（源 packages/design-tokens，ADR-0010）；
-// 这里只做「组件语义 → 刻度档」的映射：同档不同名是故意的，调一个组件换档不会顺手改到别的组件。
-// 纯视觉零业务常量，落 src/ui/（与 palette.ts 去 platform/theme 不冲突：主题有 provider/hook/runtime 切换，时长没有）。
+// Animation duration / easing tokens. Use values from here for new animations instead of literals (ADR-0122 decision 3).
+// Values come from the shared scale `platform/theme/motion.generated.ts` (sourced from packages/design-tokens, ADR-0010);
+// this maps "component semantics -> scale tier": distinct names on the same tier are intentional so tuning one component never shifts another.
+// Purely visual, zero-business constants live in src/ui/ (consistent with palette.ts in platform/theme: themes switch at runtime via provider/hook, durations do not).
 import { cubicBezier } from "react-native-reanimated";
 
 import {
@@ -10,35 +10,35 @@ import {
 } from "../../platform/theme/motion.generated.ts";
 
 export const motionDurations = {
-  /** 远端 logo 交叉淡入（expo-image transition） */
+  /** Remote logo cross-fade (expo-image transition) */
   imageFade: D.instant,
-  /** 面板内容淡入淡出 */
+  /** Panel content fade in/out */
   fade: D.fast,
-  /** tab 指示条位移 */
+  /** Tab indicator translation */
   indicator: D.base,
-  /** 盒式输入框浮动 label 的两态过渡（ADR-0136 决策 2）。 */
+  /** Boxed input floating label two-state transition (ADR-0136 decision 2). */
   fieldLabel: D.base,
-  /** 开关（`Toggle`）滑块位移 / 按下拉长 / 轨道换色的过渡，配 `motionEasings.toggle`。 */
+  /** Toggle thumb slide, press stretch, and track color transition, paired with `motionEasings.toggle`. */
   toggle: D.moderate,
-  /** 骨架屏呼吸一周期（对齐 Tailwind `animate-pulse` 的 2s） */
+  /** Skeleton pulse cycle (aligned with Tailwind `animate-pulse` 2s) */
   skeletonPulse: D.pulse,
-  /** 抽屉退场 */
+  /** Sheet exit */
   sheetExit: D.base,
-  /** 抽屉入场 */
+  /** Sheet enter */
   sheetEnter: D.moderate,
-  /** 全局抽屉在「减少动态效果」下的淡入淡出（ADR-0286 §5：不平移，只淡入淡出 200ms）。 */
+  /** Global drawer fade in/out under "Reduce Motion" (ADR-0286 section 5: fade 200ms without translation). */
   drawerFade: D.base,
 } as const;
 
-// 缓动 token（Reanimated 4 的 CSS `transitionTimingFunction`）。交易界面不过冲（ADR-0010）：
-// 刻度里的曲线 y 都落在 [0, 1]，由 packages/design-tokens 的 motion.test.ts 把关。
+// Easing tokens (Reanimated 4 CSS `transitionTimingFunction`). No overshoot in interactive surfaces (ADR-0010):
+// all scale curve y-values stay within [0, 1], guarded by motion.test.ts in packages/design-tokens.
 export const motionEasings = {
-  /** 浮动 label 的两态过渡曲线（设计稿 `cubic-bezier(.22,.7,.24,1)`，ADR-0136 决策 2）。 */
+  /** Floating label two-state transition curve (design `cubic-bezier(.22,.7,.24,1)`, ADR-0136 decision 2). */
   fieldLabel: cubicBezier(...E.emphasized),
-  /** `Toggle` 滑块：快出、软停。 */
+  /** `Toggle` thumb: fast out, soft settle. */
   toggle: cubicBezier(...E.emphasized),
-  /** 全局抽屉「减少动态效果」下的淡入淡出：元素留在屏上换状态。 */
+  /** Global drawer fade under "Reduce Motion": element changes state in place. */
   drawerFade: cubicBezier(...E.standard),
-  /** 骨架屏呼吸曲线（Tailwind `animate-pulse` 原值）。 */
+  /** Skeleton pulse curve (from Tailwind `animate-pulse`). */
   skeletonPulse: cubicBezier(...E.pulse),
 } as const;

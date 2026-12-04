@@ -6,14 +6,14 @@
 @import "./ui/styles/base.css";
 @import "./ui/styles/reduced-motion.css";
 
-/* 元素级全局样式放进 Tailwind 的 base 层（排在 preflight 之后），组件 utilities 能覆盖它们；
-   未分层时 `p { color }` 等规则会压过组件的颜色 utility（SIGO-145）。 */
+/* Element-level global styles live in Tailwind's base layer (after preflight) so component utilities can override them;
+   when unlayered, rules like `p { color }` override component color utilities (SIGO-145). */
 @layer base {
   :root {
     font:
       15px/1.5 system-ui,
       sans-serif;
-    /* 界面字体栈来自 design-tokens 的 --font-sans：系统字体（SF Pro / 苹方），回退 Inter（决策 0055）。 */
+    /* UI font stack comes from design-tokens --font-sans: system font (SF Pro / PingFang), falling back to Inter (decision 0055). */
     font-family: var(--font-sans);
     background: var(--surface-canvas);
     color: var(--fg);
@@ -23,7 +23,7 @@
     margin: 0;
   }
 
-  /* 页面顶栏；组件库里带 data-slot 的 header（窗格标题栏等）不套这套样式。 */
+  /* Page top bar; component-library headers with data-slot (such as pane title bars) do not receive these styles. */
   header:not([data-slot]) {
     min-height: 56px;
     padding: 0 24px;
@@ -44,7 +44,7 @@
     padding: 48px 24px;
     margin: auto;
   }
-  /* 账号页的栏宽与留白按 WebPair、WebEnvironments 画板（内容宽 360 / 880）。 */
+  /* Account page column widths and spacing follow the WebPair and WebEnvironments boards (content width 360 / 880). */
   main[data-layout="sign-in"] {
     max-width: 392px;
     padding: 104px 16px 48px;
@@ -154,7 +154,7 @@
   overflow: clip;
   padding: 8px;
 }
-/* 跟随与回看共用原生滚动锚点。切换阅读位置时只移动行内偏移，保持 GPU 画布的合成层。 */
+/* Live-follow and scrollback share a native scroll anchor. Switching reading position moves only the inline offset, preserving the GPU canvas compositor layer. */
 .terminal-scroll-anchor {
   position: sticky;
   top: 8px;
@@ -169,7 +169,7 @@
 .terminal-viewport:not(:has(canvas)) {
   display: none;
 }
-/* 远端电脑失联（DeskStatePanes）：保留失联前的最后一帧，调暗去色，不能再操作。 */
+/* Remote computer disconnected (DeskStatePanes): keep the last frame before disconnect, dim and desaturate, and disable interaction. */
 .terminal-viewport[data-lost] {
   opacity: 0.4;
   filter: saturate(0);
@@ -188,7 +188,7 @@
   margin: 0;
 }
 
-/* 工作台主区（MainCards 画板）：窗格区铺满，没有最大宽度；提示（连接错误、新设备）在窗格上方。 */
+/* Workbench main area (MainCards board): pane area fills the full width with no max-width; notices (connection error, new device) sit above the panes. */
 .workbench {
   max-width: none;
   margin: 0;
@@ -197,8 +197,8 @@
   flex-direction: column;
   gap: 8px;
 }
-/* 终端页：单个终端和布局树里的单窗格一样，是放在 ground 上的焦点卡片（决策 0022），外圈 pane-gap 由舞台的布局引擎留出
-   （single-terminal-stage.tsx，与主区同一块单画布）。 */
+/* Terminal page: a single terminal, like a single pane in the layout tree, is a focused card on the ground (decision 0022);
+   the outer pane-gap is reserved by the stage layout engine (single-terminal-stage.tsx, sharing the same single canvas as the main area). */
 .workbench:has(> .terminal-page-stage) {
   flex: 1 1 0;
   min-height: 0;
@@ -231,8 +231,8 @@
   margin: 0;
   padding: 24px;
 }
-/* 窗格卡片放在 ground 上（决策 0022）：卡片间距 6，超过 4 个窗格收到 4；只有一个窗格时同样留 6 的边做卡片。布局树撑满窗格区。
-   间距由外圈留边和分隔线的宽度给出，分隔线就是卡片之间的空隙。 */
+/* Pane cards sit on the ground (decision 0022): card gap is 6, tightening to 4 beyond 4 panes; even a single pane keeps an outer margin of 6 as a card.
+   The layout tree fills the pane area. Gap is formed by the outer padding and divider widths; dividers are the spaces between cards. */
 .workspace-tree {
   --pane-gap: var(--spacing-pane-gap);
   flex: 1 1 0;
@@ -267,7 +267,7 @@
 .layout-leaf {
   display: flex;
 }
-/* 分隔线占卡片间距那么宽，命中区向两侧各多 4px；悬停、拖动、键盘焦点时在间距正中显出一条强调色线。 */
+/* Dividers match the card gap width with a hit area extending 4px to each side; on hover, drag, or keyboard focus, an accent line appears down the center of the gap. */
 .layout-divider {
   position: relative;
   z-index: 2;
@@ -319,8 +319,8 @@
 .layout-divider[aria-disabled="true"]::after {
   opacity: 0;
 }
-/* 单画布（SIGO-286）：卡片与分隔线的位置由布局引擎算好写在元素上（含外圈留边），分支元素不占盒子；
-   窗格画面在主区一块画布上，画布盖在卡片之上（窗格之外透明、不接指针）。 */
+/* Single canvas (SIGO-286): card and divider positions are computed by the layout engine and written onto elements (including outer margin); branch elements take no box.
+   Pane surfaces render onto one canvas in the main area, layered over cards (transparent outside panes, ignores pointer events). */
 .workspace-stage[data-canvas-stage] {
   overflow: clip;
 }
@@ -336,12 +336,12 @@
 .workspace-tree[data-engine-layout] :is(.layout-leaf, .layout-divider) {
   position: absolute;
 }
-/* 画布（z-index 1，主区第一个子元素）要盖在卡片底色之上、卡片里带 z-index 的浮层（搜索条、历史边界提示、
-   回到底部）之下：卡片不能自成层叠上下文，聚焦卡片的 z-1 在这里不生效（卡片之间不重叠，只差阴影先后）。 */
+/* The canvas (z-index 1, first child of main area) must sit above card backgrounds and below z-indexed overlays inside cards (search bar, history boundary hint,
+   jump-to-bottom): cards cannot create their own stacking context, so z-1 on the focused card does not apply here (cards never overlap, differing only in shadow order). */
 .workspace-tree[data-engine-layout] [data-slot="pane-card"] {
   z-index: auto;
 }
-/* 卡片外观（表面、阴影、头部、焦点态）由 PaneCard 给出；终端铺满卡片主体，不限高。 */
+/* Card appearance (surface, shadow, header, focus state) is provided by PaneCard; the terminal fills the card body with no height cap. */
 .layout-pane {
   flex: 1 1 0;
   overflow-wrap: anywhere;
@@ -373,7 +373,7 @@
 }
 
 @media (max-width: 680px) {
-  /* 竖排拆分空间不足时，由窗格区滚动，让标题、工具栏和换行的键盘指南保有实际高度。 */
+  /* When vertical split space is tight, the pane area scrolls so headers, toolbars, and wrapped keyboard guides keep their natural height. */
   .workbench-panes[data-web] .workspace-tree:has(.layout-divider) {
     &,
     &
@@ -387,7 +387,7 @@
       ) {
       min-height: min-content;
     }
-    /* 终端画面保留最小可用高度，滚动历史不计入窗格的最小高度。 */
+    /* Keep a minimum usable height for the terminal viewport; scrollback history does not count toward a pane's minimum height. */
     & .layout-pane .terminal-viewport {
       contain: size;
       min-height: var(--spacing-row);
@@ -409,9 +409,9 @@
     inset: calc(50% - 1px) 0;
   }
 }
-/* 设置弹窗与引导页的元素规则同在 base 层：压过上面的通用元素样式，但让组件 utilities 生效。 */
+/* Settings dialog and welcome page element rules stay in the base layer: they override the generic element styles above while letting component utilities win. */
 @layer base {
-  /* 首次启动引导（DeskCoreMissing）的步骤标题与设置页同字号：两步标题一致。 */
+  /* First-launch welcome (DeskCoreMissing) step headings match the settings page font size: both step headings are consistent. */
   [data-layout="settings"] h2,
   main[data-layout="welcome"] h2 {
     margin: 0;
@@ -423,8 +423,8 @@
   }
 }
 
-/* MainCards 画板四块：侧栏（264px，全高）｜ 标签栏 44px / 窗格区 / 状态栏 28px。窄屏时侧栏叠在上方。
-   外壳直接放在 ground 上，侧栏、标签栏、状态栏不画底色和分隔线，只有窗格是卡片（决策 0021）。 */
+/* MainCards board has four regions: sidebar (264px, full height) | tab bar 44px / pane area / status bar 28px. On narrow viewports the sidebar stacks on top.
+   The shell sits directly on the ground; sidebar, tab bar, and status bar draw no background or dividers; only panes are cards (decision 0021). */
 .workbench-shell {
   display: grid;
   grid-template-columns: 264px minmax(0, 1fr);
@@ -448,8 +448,8 @@
   min-height: 0;
   min-width: 0;
 }
-/* 常挂的主区层（ADR-0028）：别的电脑、别的 core、单终端页下面的工作区都挂着，叠在同一格里；显示着的在上面，
-   后台的照常排版（窗格尺寸、预定尺寸不变），只是裁掉看不见、不收指针。 */
+/* Persistent main-area layers (ADR-0028): other computers, other cores, and the workspace beneath the single-terminal page stay mounted in the same grid cell;
+   the visible one sits on top, while background layers keep laying out normally (pane sizes and reserved dimensions stay intact) and are simply clipped out and ignore pointer events. */
 .workbench-layer {
   display: grid;
   grid-column: 1 / -1;
@@ -479,7 +479,7 @@
   font-size: 13px;
   line-height: 18px;
 }
-/* 侧栏顶行与标签栏同高：桌面的红绿灯落在左侧，右侧是收起按钮。 */
+/* Sidebar top row matches tab bar height: desktop traffic lights sit on the left, collapse button on the right. */
 .workbench-titlebar {
   flex: none;
   height: 44px;
@@ -488,7 +488,7 @@
   justify-content: flex-end;
   padding: 0 12px;
 }
-/* 收起侧栏：整栏隐藏，主区占满；展开按钮进标签栏最左侧（见 Workbench）。 */
+/* Collapse sidebar: hide the entire column so the main area fills the width; the expand button moves to the far left of the tab bar (see Workbench). */
 .workbench-shell[data-sidebar="collapsed"] {
   grid-template-columns: 0 minmax(0, 1fr);
 }
@@ -504,7 +504,7 @@
   padding: 0 10px 0 8px;
   font-size: 13px;
 }
-/* 选中的标签与窗格在同次发布切换；子元素的继承色也必须在该帧生效。 */
+/* Selected tab and pane switch in the same commit; inherited colors on child elements must also take effect on that frame. */
 .workbench-tabs [role="tab"],
 .workbench-tabs [role="tab"] *,
 .workbench-sidebar [data-slot="space-row"] {
@@ -522,8 +522,8 @@
   flex-direction: column;
   overflow: auto;
 }
-/* DeskStateCoreLost：本机 core 断开时，横幅在窗格区顶部、说明行在底部，中间的最后一帧调暗去色、不接受指针。
-   标签栏同样调暗（侧栏收起时的展开按钮除外）；侧栏和底栏照常可用。 */
+/* DeskStateCoreLost: when the local core disconnects, a banner sits at the top of the pane area and a caption row at the bottom, while the last frame in between is dimmed, desaturated, and ignores pointer events.
+   The tab bar is dimmed the same way (except the expand button when the sidebar is collapsed); sidebar and status bar remain usable. */
 .core-lost-footer {
   order: 1;
   margin-top: auto;
@@ -574,13 +574,13 @@
   }
 }
 
-/* macOS 桌面窗口没有系统标题栏（hiddenInset）：侧栏顶行、标签栏空白处和顶栏可拖动窗口，
-   顶栏左侧给红绿灯留位；里面的控件不参与拖动。 */
+/* macOS desktop window has no system title bar (hiddenInset): the sidebar top row, empty tab bar space, and top header drag the window,
+   leaving room on the left of the header for traffic lights; interactive controls inside do not drag. */
 .window-drag {
   display: none;
 }
 :root[data-titlebar="inset"] {
-  /* Electron 仍会登记被裁剪的后台标签栏，其拖拽区会覆盖前台按钮。 */
+  /* Electron still registers clipped background tab bars whose drag regions would cover foreground buttons. */
   &
     :is(.workbench-titlebar, .workbench-tabs, body > #root > header, .window-drag):not(
       [data-scene-role="hidden"] *,
@@ -592,7 +592,7 @@
       -webkit-app-region: no-drag;
     }
   }
-  /* 侧栏收起后标签栏顶到窗口左边：给红绿灯留位，展开按钮排在它后面。 */
+  /* When the sidebar is collapsed, the tab bar reaches the left edge of the window: leave room for traffic lights and place the expand button after them. */
   & .workbench-shell[data-sidebar="collapsed"] .workbench-tabs {
     padding-left: 84px;
   }
@@ -607,7 +607,7 @@
   }
 }
 
-/* 整窗交接：后台目标与前台占同一矩形，仅在发布任务内露出。 */
+/* Full-window handoff: background target occupies the same rectangle as foreground, revealed only during commit tasks. */
 .workspace-stage {
   display: flex;
   flex: 1 1 0;

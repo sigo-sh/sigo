@@ -1,4 +1,4 @@
-// 文字气泡：自己的靠右主色、对方的灰底；只认 `mine` 与状态，不认任何 context。
+// Text bubble: primary-filled and right-aligned for mine, gray-filled for theirs; depends only on `mine` and status, not on any context.
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
@@ -12,9 +12,9 @@ export function Bubble({
   children,
 }: {
   readonly mine: boolean;
-  /** 发送中：半透明。 */
+  /** Sending: semi-transparent. */
   readonly dimmed?: boolean;
-  /** 占位文案用斜体。 */
+  /** Placeholder copy uses italic. */
   readonly italic?: boolean;
   readonly testID?: string;
   readonly children: ReactNode;

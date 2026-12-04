@@ -1,5 +1,5 @@
-// 主线程与解析 worker 之间的消息（postMessage 结构化克隆）。两边都按 schema 收窄后再用。
-// 类型手写（isolatedDeclarations 需要显式类型），schema 标注为 z.ZodType<类型>，编译期核对两者一致。
+// Messages between the main thread and parser worker (structured clone via postMessage). Both sides narrow with Zod schemas before use.
+// Types are hand-written (required by isolatedDeclarations); schemas are annotated with z.ZodType<T> so the compiler verifies parity.
 import { z } from "zod";
 
 import type { StampedHistory, StampedSearch } from "./vt.ts";
@@ -51,7 +51,7 @@ export type FromWorker =
     }
   | { readonly t: "reply"; readonly req: number; readonly value: unknown }
   | { readonly t: "failed"; readonly req: number; readonly reason: string }
-  /** wasm 内存超过上限：worker 停止处理，等主线程重建。 */
+  /** Wasm memory exceeded the limit: worker stops processing and waits for main-thread recreation. */
   | { readonly t: "overflow"; readonly memoryBytes: number }
   | { readonly t: "crash"; readonly reason: string };
 

@@ -171,7 +171,7 @@ describe("subscribeEnvironment", () => {
 
     const read = async () => {
       for await (const _ of subscribeEnvironment(environment, new AbortController().signal)) {
-        // 不会产出任何事件
+        // Yields no events
       }
     };
     await expect(read()).rejects.toBeInstanceOf(AccessRefused);

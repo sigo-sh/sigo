@@ -1,6 +1,6 @@
-// mobile Gallery：组件库每个组件 × 每个状态，主题可切深 / 浅。只在开发构建挂载（见 index.js）。
-// 切主题用 `Appearance.setColorScheme`：ThemeProvider 的 CSS 变量和 SwiftUI / 原生控件一起换，
-// 与真机切系统外观的路径一致；离开 Gallery 时还原成跟随系统。
+// Mobile Gallery: every UI component x every state with Dark/Light theme switching. Mounted only in dev builds (see index.js).
+// Theme switching uses `Appearance.setColorScheme` so ThemeProvider CSS variables update alongside SwiftUI/native controls,
+// matching device system appearance changes; restored to follow system when leaving Gallery.
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { Appearance, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -14,7 +14,7 @@ import { primitiveControlEntries } from "./entries/primitives-controls.tsx";
 import { primitiveDisplayEntries } from "./entries/primitives-display.tsx";
 import type { GalleryEntry, GalleryGroup, GalleryState } from "./gallery-types.ts";
 
-/** 生产包核对用的标识：`scripts/check-bundle.mjs` 断言 release bundle 里没有它。 */
+/** Marker used for production bundle verification: `scripts/check-bundle.mjs` asserts it is absent from release bundles. */
 export const GALLERY_SCREEN_TEST_ID = "sigo-dev-gallery-screen";
 
 export const GALLERY_GROUPS: readonly GalleryGroup[] = [
@@ -33,7 +33,7 @@ const SCHEME_OPTIONS = [
   { value: "light", label: "Light" },
 ] as const;
 
-/** 单个状态渲染失败时就地显示错误，不让一个组件拖垮整屏；开发构建仍会弹红框。 */
+/** Renders an error inline when a single state throws so one component does not crash the whole screen; dev builds still show the redbox. */
 class StateBoundary extends Component<
   { readonly id: string; readonly children: ReactNode },
   { readonly error: string | null }

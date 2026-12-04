@@ -1,14 +1,14 @@
-// 主线程鼠标上报编码（ADR-0028，SIGO-288）：与按键编码共用主线程那份 wasm 实例，用 libghostty-vt 的
-// mouse encoder。终端此刻的上报模式与格式从屏幕 SAB 的模式位读（调用方换算成 `MouseModes`），不跨线程等待。
-// 像素换算沿用原终端 Host 的规则（SIGO-295 已删除）：格子尺寸取整，位置按「第几格 + 格内比例」换算。
-// React-free，只用 WebAssembly。
+// Main-thread mouse reporting encoder (ADR-0028, SIGO-288): shares the main-thread wasm instance with the key encoder and uses libghostty-vt's
+// mouse encoder. Current reporting mode and format are read from the screen SAB mode bits (converted to `MouseModes` by the caller) without cross-thread waiting.
+// Pixel conversion follows the legacy terminal host rules (SIGO-295 removed): cell dimensions are rounded, and position scales as cell index plus intra-cell fraction.
+// React-free, WebAssembly-only.
 
-/** 一次鼠标事件（语义化）：位置是相对网格左上角的 CSS 像素，连同渲染端当时的格子尺寸。 */
+/** Semantic mouse event: position is in CSS pixels relative to the grid's top-left corner, along with current renderer cell size. */
 export interface MouseInput {
   readonly action: "press" | "release" | "motion";
-  /** 没按任何键的移动不带。 */
+  /** Omitted for motion with no button pressed. */
   readonly button?: "left" | "middle" | "right" | "wheelUp" | "wheelDown" | undefined;
-  /** 修饰键位（Shift 1、Ctrl 2、Alt 4、Super 8），与按键同一套。 */
+  /** Modifier bitmask (Shift 1, Ctrl 2, Alt 4, Super 8), matching key input. */
   readonly mods: number;
   readonly x: number;
   readonly y: number;
@@ -16,22 +16,22 @@ export interface MouseInput {
   readonly cellHeight: number;
 }
 
-/** 编码要看的终端状态（从屏幕 SAB 读）。 */
+/** Terminal state needed for encoding (read from screen SAB). */
 export interface MouseModes {
-  /** 9 → x10、1000 → normal、1002 → button、1003 → any。 */
+  /** 9 -> x10, 1000 -> normal, 1002 -> button, 1003 -> any. */
   readonly tracking: "none" | "x10" | "normal" | "button" | "any";
-  /** 1005 → utf8、1006 → sgr、1015 → urxvt、1016 → sgrPixels，都没开为 x10。 */
+  /** 1005 -> utf8, 1006 -> sgr, 1015 -> urxvt, 1016 -> sgrPixels; x10 if none enabled. */
   readonly format: "x10" | "utf8" | "sgr" | "urxvt" | "sgrPixels";
   readonly cols: number;
   readonly rows: number;
 }
 
 export interface MouseEncoder {
-  /** 按 `modes` 编码一次鼠标事件；程序没开上报或这类事件不报时返回空数组。 */
+  /** Encode a mouse event per `modes`; returns empty array if reporting is off or this event kind is not reported. */
   encode(input: MouseInput, modes: MouseModes): Uint8Array;
 }
 
-/** 鼠标编码用到的 wasm 导出（与按键编码同一个实例）。 */
+/** Wasm exports used for mouse encoding (same instance as key encoding). */
 export interface MouseExports {
   readonly memory: WebAssembly.Memory;
   ghostty_wasm_alloc(len: number): number;
@@ -49,7 +49,7 @@ export interface MouseExports {
   ghostty_mouse_event_set_button(event: number, button: number): void;
   ghostty_mouse_event_clear_button(event: number): void;
   ghostty_mouse_event_set_mods(event: number, mods: number): void;
-  /** 结构体按值传参在 wasm32 C ABI 里是指针。 */
+  /** Struct-by-value parameters are passed as pointers in the wasm32 C ABI. */
   ghostty_mouse_event_set_position(event: number, position: number): void;
 }
 
@@ -65,14 +65,14 @@ export const MOUSE_FUNCTIONS = [
   "ghostty_mouse_event_set_position",
 ] as const;
 
-// include/ghostty/vt/mouse/encoder.h 与 mouse/event.h 的枚举值（锁定提交）。
+// Enum values from include/ghostty/vt/mouse/encoder.h and mouse/event.h (pinned commit).
 const OPT = { event: 0, format: 1, size: 2, anyButtonPressed: 3 } as const;
 const TRACKING = { none: 0, x10: 1, normal: 2, button: 3, any: 4 } as const;
 const FORMAT = { x10: 0, utf8: 1, sgr: 2, urxvt: 3, sgrPixels: 4 } as const;
 const ACTIONS = { press: 0, release: 1, motion: 2 } as const;
 const BUTTONS = { left: 1, right: 2, middle: 3, wheelUp: 4, wheelDown: 5 } as const;
 const MODS_MASK = 0x0f;
-/** GhosttyMouseEncoderSize：wasm32 上 size_t 4 字节，加 8 个 u32。 */
+/** GhosttyMouseEncoderSize: 4-byte size_t on wasm32 plus 8 u32s. */
 const SIZE_BYTES = 36;
 const OUT_BYTES = 128;
 
@@ -90,7 +90,7 @@ function handle(wasm: MouseExports, slot: number, create: (out: number) => numbe
   return new DataView(wasm.memory.buffer).getUint32(slot, true);
 }
 
-/** 在已实例化的 wasm 上建一个鼠标编码器（`slot` 是 4 字节暂存，建好后可复用）。 */
+/** Create a mouse encoder on an instantiated wasm module (`slot` is 4-byte scratch; encoder is reusable once created). */
 export function mouseEncoderFor(wasm: MouseExports, slot: number): MouseEncoder {
   const encoder = handle(wasm, slot, (out) => wasm.ghostty_mouse_encoder_new(0, out));
   const event = handle(wasm, slot, (out) => wasm.ghostty_mouse_event_new(0, out));
@@ -136,7 +136,7 @@ export function mouseEncoderFor(wasm: MouseExports, slot: number): MouseEncoder 
       view.setFloat32(position + 4, scale(input.y, input.cellHeight, cellHeight), true);
       wasm.ghostty_mouse_event_set_position(event, position);
       const result = wasm.ghostty_mouse_encoder_encode(encoder, event, out, OUT_BYTES, written);
-      // 鼠标序列最长几十字节，128 字节放得下；编不出来就当没有输出。
+      // Mouse sequences are at most a few dozen bytes and fit in 128 bytes; treat encoding failure as no output.
       if (result !== 0) return new Uint8Array(0);
       const length = new DataView(wasm.memory.buffer).getUint32(written, true);
       return new Uint8Array(wasm.memory.buffer, out, length).slice();

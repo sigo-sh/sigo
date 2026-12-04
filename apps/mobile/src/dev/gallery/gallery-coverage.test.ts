@@ -1,5 +1,5 @@
-// Gallery 覆盖面：ui 公开入口导出的每个组件都要在 Gallery 有条目，条目也不能指向不存在的组件。
-// 只读源码文本比对，不渲染：渲染要原生模块，Gallery 本身在 iOS 模拟器验收（verify-mobile skill）。
+// Gallery coverage: every component exported by the ui public entrypoint must have a Gallery entry, and entries must not reference nonexistent components.
+// Compares source text directly without rendering (rendering requires native modules; Gallery itself is verified in the iOS Simulator via verify-mobile).
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 const src = join(import.meta.dirname, "..", "..");
 
-/** `export { A, B as C, type T } from "…"` 里的值导出名；`export type { … }` 整句跳过。 */
+/** Value export names from `export { A, B as C, type T } from "..."`; skips `export type { ... }` statements. */
 function exportedValueNames(source: string): string[] {
   const names: string[] = [];
   for (const match of source.matchAll(/export\s+(type\s+)?\{([^}]*)\}/g)) {
@@ -22,7 +22,7 @@ function exportedValueNames(source: string): string[] {
   return names;
 }
 
-/** 组件 = PascalCase 值导出（常量是全大写，hook / 函数是小驼峰）。 */
+/** Components = PascalCase value exports (constants are UPPER_CASE; hooks and functions are camelCase). */
 function componentNames(source: string): string[] {
   return exportedValueNames(source).filter((name) => /^[A-Z][a-z]/.test(name));
 }
@@ -43,7 +43,7 @@ describe("mobile Gallery 覆盖面", () => {
   const covered = galleryEntryNames();
 
   it("能从 ui 入口读出组件名", () => {
-    // 已知字面量：入口里确定存在的几个组件，防止解析退化成空集合而假绿。
+    // Known literals: several components guaranteed in the entrypoint to guard against degenerate empty-set parsing false greens.
     expect(exported).toEqual(expect.arrayContaining(["Button", "Sheet", "MessageRow", "Screen"]));
     expect(exported).not.toContain("STATUS_LABEL");
     expect(exported).not.toContain("useSheet");

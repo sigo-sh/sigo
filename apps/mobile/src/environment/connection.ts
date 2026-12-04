@@ -1,8 +1,8 @@
 import type { DeviceSigner, EnvironmentReply } from "@sigo/access/client";
 
-// 手机到环境的连接：经中继打开账号下的电脑（端到端加密隧道）。
-// 上层的环境 API（证明、终端数据通道）只认这个接口，不关心字节走哪条路。
-// 回复、错误与签名钥的形状和桌面主进程共用（@sigo/access/client）。
+// Mobile-to-environment connection: opens a computer under the account through the Relay (E2E encrypted tunnel).
+// Upper-layer environment APIs (proofs, terminal data channel) only depend on this interface, regardless of transport.
+// Reply, error, and signing key shapes are shared with the desktop main process (@sigo/access/client).
 
 export {
   EnvironmentError,
@@ -13,10 +13,10 @@ export {
   type EnvironmentReply,
 } from "@sigo/access/client";
 
-/** Inbox 写入在发送前失去发起操作时的连接，确定没有送达。 */
+/** Inbox write lost its initiating connection before sending and is guaranteed not to have been delivered. */
 export class InboxConnectionChanged extends Error {}
 
-/** 终端数据通道的隧道（ADR-0028）：下行记录字节分块不按记录对齐；上行一次一条或多条完整记录。 */
+/** Terminal data channel tunnel (ADR-0028): downstream record bytes are not aligned to record boundaries; upstream sends one or more complete records per message. */
 export interface RecordsTunnel {
   head: { status: number };
   body: AsyncIterable<Uint8Array>;
@@ -25,8 +25,9 @@ export interface RecordsTunnel {
 }
 
 /**
- * 一条 AccessSession 上的请求：环境的挑战绑定签发时的会话，取挑战与出示证明必须走同一个租约，
- * 期间别处重新接入换了连接的当前会话也不受影响。
+ * Request on a single AccessSession: environment challenges bind to the session at issuance,
+ * so fetching a challenge and presenting a proof must share the same lease, unaffected if
+ * the active session reconnects elsewhere in the meantime.
  */
 export interface SessionLease {
   post: EnvironmentConnection["post"];
@@ -34,7 +35,7 @@ export interface SessionLease {
 }
 
 export interface EnvironmentConnection {
-  /** 连接身份：服务与环境 id；用于设备钥的存储键。 */
+  /** Connection identity: service and environment ID; used as the device key storage key. */
   readonly id: string;
   post: (
     path: string,
@@ -42,16 +43,17 @@ export interface EnvironmentConnection {
     signal: AbortSignal,
     beforeSend?: () => void,
   ) => Promise<EnvironmentReply>;
-  /** 打开终端数据通道：`proof` 是 observe 用途持钥证明的 JSON。 */
+  /** Open the terminal data channel: `proof` is the JSON possession proof for the `observe` purpose. */
   openRecords?: (proof: string, signal: AbortSignal) => Promise<RecordsTunnel>;
-  /** 本设备在这台环境上的签名钥。 */
+  /** This device's signing key for this environment. */
   device(): Promise<DeviceSigner | undefined>;
-  /** 租下当前会话：带持钥证明的请求（取挑战 + 出示证明）整个走这个租约。 */
+  /** Lease the current session: proof-bearing requests (fetch challenge + present proof) run entirely under this lease. */
   lease(): SessionLease;
   /**
-   * 建立 AccessSession：已受信设备凭自己的密钥连接；新设备先请账号服务代签 grant。
-   * 同时发起的接入合并成一次；`stale` 是被拒请求用的租约，连接在那之后已换过会话时不再接入、直接返回。
-   * 无法接入时抛 EnvironmentError(401) 或 AccessRefused。
+   * Establish an AccessSession: a Trusted device connects with its own key; a new device first asks the account service to sign a grant.
+   * Concurrent join calls coalesce into one; `stale` is the lease used by the rejected request, so if the connection has since switched
+   * sessions it skips re-joining and returns immediately.
+   * Throws EnvironmentError(401) or AccessRefused if joining fails.
    */
   join(signal: AbortSignal, stale?: SessionLease): Promise<void>;
 }

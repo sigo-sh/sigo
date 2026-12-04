@@ -30,11 +30,11 @@ import { elapsed, entryMeta, kindLabel, tileLetter, tileName } from "./inbox-vie
 import { CARD_REPLY_KEYS, cardKeyLabel, keyGlyph, staleCopy } from "./quick-reply-view.ts";
 import { useCardReply } from "./use-card-reply.ts";
 
-// Inbox 的分组与摘要卡（决策 0036）：iOS 按 IOSInbox、Android 按 AndroidInbox 画板。
-// 卡片字段来自现成的 Inbox 投影：组名、状态点、标题、问题 / 最后摘要、耗时和 entryMeta（cwd 目录名 +
-// 电脑名）。等你处理的卡直接带 1–3 / ⏎ / esc 回复键，不高亮任何选项；点卡片进终端，长按看终端末尾。
-// 左滑只放无害操作：已读、1 小时后（只对等你处理）；读屏用户经同名的无障碍动作做同样的事。
-// 行骨架、组名、缩进归组件库 ListSectionHeader / SummaryCard，两端都显示中文时长。
+// Inbox groups and summary cards (decision 0036): iOS follows IOSInbox and Android follows AndroidInbox design boards.
+// Card fields come from the Inbox projection: group name, status dot, title, question / last summary, elapsed time, and entryMeta (cwd basename +
+// computer name). Needs you cards expose 1-3 / Enter / Esc reply keys without highlighting any option; tap opens the terminal, long-press peeks terminal tail.
+// Left swipe offers only non-destructive actions: Mark read and Remind in 1 hour (Needs you only); screen reader users perform the same via named accessibility actions.
+// Row skeleton, section labels, and insets belong to ListSectionHeader / SummaryCard; both platforms share duration formatting.
 
 export interface RowContext {
   service: URL;
@@ -42,20 +42,20 @@ export interface RowContext {
   now: number;
   disabled: boolean;
   sidebar: boolean;
-  /** 宽窗口侧栏里高亮的终端（右栏正在看的那个）。 */
+  /** Highlighted terminal in the wide-window sidebar (the one currently viewed in the right pane). */
   selected: TerminalReference | undefined;
   connectionToken: (reference: TerminalReference) => symbol | undefined;
   onOpen: (entry: InboxEntry) => void;
-  /** 直接打开终端，不再向 core 核对请求（核对会把已处理的请求挡在「这项请求已处理」）。 */
+  /** Open the terminal directly without verifying the request against core (verifying would block already-handled requests on Stale request). */
   onOpenTerminal: (entry: InboxEntry) => void;
   onMark: (entry: InboxEntry, action: InboxMarkAction) => void;
-  /** 长按等你处理的请求：打开快速回复看终端末尾。 */
+  /** Long-press a Needs you request: opens Quick reply to view the terminal tail. */
   onQuickReply: (entry: InboxEntry) => void;
-  /** 访问已失效时去 Spaces 重新打开这台电脑。 */
+  /** Reopen this computer in Spaces when access has been revoked. */
   onShowInSpaces: (entry: InboxEntry) => void;
 }
 
-/** 条目可做的无害标记：没读过的可标已读，等你处理且没在稍后提醒中的可 1 小时后提醒。 */
+/** Non-destructive mark actions for an entry: unread entries can be marked read; unsnoozed Needs you entries can be snoozed for 1 hour. */
 function markActions(entry: InboxEntry, context: RowContext): SwipeAction<InboxMarkAction>[] {
   const actions: SwipeAction<InboxMarkAction>[] = [];
   if (!entry.mark.read)
@@ -81,7 +81,7 @@ function entryTestId(entry: InboxEntry) {
   return `inbox-entry-${entry.reference.environmentId}-${entry.reference.address}`;
 }
 
-/** 卡内回复的提示：过期不发送、核对失败、结果未知都不自动重发，给出的下一步各有出口。 */
+/** Inline reply feedback: never auto-resends on stale, verification failure, or unconfirmed outcomes; each provides its own next action. */
 function ReplyNotice({
   entry,
   context,
@@ -253,7 +253,7 @@ function EntryRow({
   );
 }
 
-/** helper 挂在父条目下：缩进的一行，状态点 + 标题 + 时长。 */
+/** Helper attached under a parent entry: indented row with status dot, title, and elapsed time. */
 function HelperRow({ entry, context }: { entry: InboxEntry; context: RowContext }) {
   const colors = useThemeColors();
   const insets = useListItemInsets();
@@ -287,7 +287,7 @@ function HelperRow({ entry, context }: { entry: InboxEntry; context: RowContext 
   );
 }
 
-/** 条目在列表里的 key：换 turn 或换问题就换一张卡，卡内回复与提示随之复位。 */
+/** List key for an entry: resets inline reply and notices whenever the turn or blocked request changes. */
 function entryKey(entry: InboxEntry): string {
   return `${JSON.stringify(entry.reference)}:${entry.turn}:${entry.request?.blockedAt ?? ""}`;
 }
@@ -300,7 +300,7 @@ export function GroupSection({
   initiallyOpen = true,
 }: {
   section: InboxSection;
-  /** 组名；稍后提醒那一组不按状态分组，单独命名。 */
+  /** Section label; the snoozed group is named separately rather than grouped by agent state. */
   label?: string;
   testID?: string;
   context: RowContext;

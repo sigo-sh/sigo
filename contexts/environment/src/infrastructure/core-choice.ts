@@ -6,19 +6,19 @@ import {
   saveCoreSelection,
 } from "./core-source.ts";
 
-// core 选择（「首次启动」的「更改」、「连不上 core」的「换一个 socket」）：Companion 经本机主人 API 提供。
-// 选择写进状态目录，Companion 每次连接按「HC_SOCKET → 保存的选择 → 本机扫描」重新取来源。
+// Core selection ("Change" on first launch, "Switch socket" when core is unreachable): provided by Companion via the Local owner API.
+// The selection is written to the state directory; Companion resolves the source on each connect in order: HC_SOCKET -> saved selection -> local scan.
 
-/** 来源本身就是本机扫描时，候选直接用这次扫描的结果，不再扫第二遍。 */
+/** When the source itself is a local scan, reuse those scan results for candidates instead of scanning twice. */
 function scannedBy(source: CoreSource): { scanned?: readonly string[] } {
   return source.kind === "scanned" ? { scanned: source.sockets } : {};
 }
 
 export interface CoreChoiceOptions {
   stateDirectory: string;
-  /** 此刻的 core 来源（固定列表时恒为 explicit）。 */
+  /** Current core source (always "explicit" when given a fixed list). */
   source: () => Promise<CoreSource>;
-  /** 选择写入后调用：中止连向旧 core 的流，下次连接重新取来源。 */
+  /** Called after the selection is written: aborts streams to the old core so the next connection re-resolves the source. */
   onSelect: (socket: string) => void;
 }
 
@@ -39,9 +39,10 @@ export class CoreChoice {
   }
 
   /**
-   * 保存选择。只接受本机扫描到的候选；core 由 HC_SOCKET 或启动参数固定时保存也不会生效，直接拒绝。
-   * 选中的 core 此刻连不上也照样保存，由「连不上 core」页提示并允许再改选。`input` 是外部输入，
-   * 不是绝对路径时抛 `TypeError`。
+   * Save the selection. Only accepts candidates found by local scan; rejects immediately if the core is pinned
+   * by HC_SOCKET or startup arguments since saving would have no effect. Saves even if the selected core is
+   * currently unreachable; the "Core unreachable" view reports it and lets the user pick another. `input` is
+   * external input and throws `TypeError` if not an absolute path.
    */
   async select(input: string): Promise<CoreSelectOutcome> {
     const socket = coreSocketPathSchema.safeParse(input);

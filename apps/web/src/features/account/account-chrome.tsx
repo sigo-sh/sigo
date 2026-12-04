@@ -6,7 +6,7 @@ import { signOut } from "./account-api.ts";
 import { accountSessionQuery } from "./account-session.ts";
 import { SigoMark } from "./brand-icons.tsx";
 
-// 账号页共用的外框：品牌、已登录账号与退出（WebEnvironments 画板的顶栏）以及线框图标。
+// Shared chrome for account pages: brand mark, signed-in account with sign-out (WebEnvironments board header), and line icons.
 
 export function Brand() {
   return (
@@ -60,7 +60,7 @@ export function AccountHeader({ service, name }: { service: URL; name: string })
   );
 }
 
-/** 账号用人像圆圈（设计决策：设置用齿轮，账号用人像圆圈）。 */
+/** Account icon using a portrait circle (design decision: gear for settings, portrait circle for account). */
 export function AccountIcon() {
   return (
     <svg

@@ -1,7 +1,9 @@
-// 数据通道的输出流量上限（ADR-0028「挂载策略」）：客户端用 budget 记录声明每秒字节数，Companion 按它延后转发
-// 终端输出。令牌桶，容量为一秒的额度；超出时按请求先后排队放行，字节不丢、不乱序，只是变慢。
-// 哪些终端挂着由客户端的挂载策略决定（当前 Space 全挂、最近访问 8 个）；挂着的终端合起来仍超出时，各挂载按到达先后
-// 轮流拿额度，画面完整但变慢，不断流。
+// Output rate limit for the data channel (ADR-0028 mount policy): the client declares bytes/sec
+// with a budget record, and Companion delays forwarding terminal output accordingly. Token bucket with
+// 1-second capacity; overflow requests queue FIFO without dropping or reordering bytes, just slower.
+// Which terminals stay mounted is decided by the client mount policy (all in the current Space, plus
+// the 8 most recently visited); when combined mounts exceed the budget, each mount takes turns drawing
+// quota in arrival order so frames stay complete without stalling the stream.
 
 export class OutputBudget {
   readonly #bytesPerSecond: number;
@@ -15,7 +17,7 @@ export class OutputBudget {
     this.#at = Date.now();
   }
 
-  /** 等到可以再发 `bytes` 字节；`signal` 中止时以它的原因拒绝。 */
+  /** Wait until `bytes` more bytes can be sent; rejects with `signal.reason` when aborted. */
   take(bytes: number, signal: AbortSignal): Promise<void> {
     const turn = this.#turn.then(() => this.#wait(bytes, signal));
     this.#turn = turn.catch(() => undefined);

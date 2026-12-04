@@ -18,7 +18,7 @@ export interface PaneFontSize {
   decrease: () => false | void;
 }
 
-/** 窗格标识改变时由 WorkspacePane 重新挂载，保留同一窗格的本机覆盖。 */
+/** Remounted by WorkspacePane when the pane identifier changes, preserving local overrides for the same pane. */
 export function usePaneFontSize(fontKey: string, registered: boolean): PaneFontSize {
   const defaultSize = useAppearance().terminalFontSize;
   const [size, setSize] = useState(() => {
@@ -40,7 +40,7 @@ export function usePaneFontSize(fontKey: string, registered: boolean): PaneFontS
   }
 
   function step(delta: 1 | -1) {
-    // 同一批连发从已接受的值递进，即使 React 尚未提交下一次渲染。
+    // Step from the latest accepted value across rapid repeats, even before React commits the next render.
     const next = (selected.current ?? defaultSize) + delta;
     if (next < TERMINAL_FONT_SIZE.min || next > TERMINAL_FONT_SIZE.max) return false;
     change(next);

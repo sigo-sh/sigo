@@ -7,9 +7,9 @@ import { startAccountSite, type AccountSite } from "./account-fixture.ts";
 import { layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 
-// DeskAppearance（SIGO-88）：「外观」页切到紧凑后根元素 data-density=compact，工作台侧栏 Space 行变矮；
-// 主题手动选浅色后根元素去掉 dark class，重开窗口仍按存下的外观显示。
-// 行高期望来自画板（Main 的 Space 行 28px；紧凑按 4px 网格降一档到 24px），不读实现里的 token。
+// DeskAppearance (SIGO-88): Switching Appearance to Compact sets data-density=compact on the root element and
+// shrinks sidebar Space rows; choosing Light removes the dark class and persists across window reloads.
+// Expected row heights come from the design board (28px in Main; 24px one step down on the 4px grid in Compact), not from implementation tokens.
 
 let site: AccountSite | undefined;
 let root: string | undefined;
@@ -41,7 +41,7 @@ test("appearance settings switch density to compact and theme to light and persi
   app = await launchDesktop(root, site.service.origin);
   const window = await app.firstWindow({ timeout: 10_000 });
 
-  // 布局里有一个 Space，侧栏 Spaces 段出现一行（新建 Space 的入口归侧栏 `+`，SIGO-101）。
+  // Layout has one Space so the sidebar Spaces section shows one row (new Space entry is sidebar `+`, SIGO-101).
   const core = cores[0]!;
   const seeded = await layoutRpc(core.socketPath, "doc.set", {
     version: 0,

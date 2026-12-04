@@ -1,8 +1,8 @@
-// LineTabs 指示条动画 + scrollable 自动滚选的接线层。只做两件事：把 onLayout 量到的布局表
-// 喂给 lineTabsMath，再把结论同步到两个外部系统——UI 线程 shared value 与 ScrollView 的 scrollTo。
+// Wiring layer for LineTabs indicator animation and scrollable auto-reveal. Only does two things:
+// feeds onLayout measurements into lineTabsMath, and syncs the results to two external systems -- the UI-thread shared value and ScrollView.scrollTo.
 //
-// 指示条位移只有一个 shared value：分数 tab 位。没接 pager 时本 hook 自己 withTiming 推它；
-// 接了 pager（SwipeTabs）时改由 onPageScroll 每帧喂，指示条自然跟手。
+// Indicator movement uses a single shared value: fractional tab position. Without a pager this hook drives it with withTiming;
+// with a pager (SwipeTabs), onPageScroll feeds it every frame so the indicator tracks the swipe directly.
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type {
   LayoutChangeEvent,
@@ -31,10 +31,10 @@ import {
 const INDICATOR_TIMING = { duration: motionDurations.indicator };
 
 /**
- * @param optionKeys 当前 option 值，按渲染顺序；用于排除已消失 option 的旧测量。
- * @param scrollRef `scrollable` 时挂在 ScrollView 上的 ref，由调用方持有。
- * @param externalPosition 外部 pager 驱动的分数 tab 位；给了就由它接管指示条位移。
- * @param contentInset scrollable 时滚动内容左右各留的边距（pt）。
+ * @param optionKeys Current option values in render order; used to ignore stale measurements from removed options.
+ * @param scrollRef Ref attached to the ScrollView when `scrollable` is true, owned by the caller.
+ * @param externalPosition Fractional tab position driven by an external pager; when provided, it takes over indicator offset.
+ * @param contentInset Horizontal padding (pt) on each side of scroll content when scrollable.
  */
 export function useLineTabsIndicator(
   optionKeys: readonly string[],
@@ -60,7 +60,7 @@ export function useLineTabsIndicator(
 
   const ordered = orderedMetrics(layouts, optionKeys);
   const published = useRef<readonly (LineTabMetrics | null)[]>([]);
-  // 布局表进 UI 线程。ordered 每次渲染都是新数组，按值比对再写，避免每帧跨线程写入。
+  // Publish layout table to the UI thread. `ordered` is a fresh array each render, so compare by value first to avoid per-frame cross-thread writes.
   useEffect(() => {
     if (sameOrderedMetrics(published.current, ordered)) return;
     published.current = ordered;

@@ -1,7 +1,7 @@
 /**
- * 胶囊分段切换（决策 0055）：浅底胶囊里套一个白色滑块，项常态 muted，选中是浮层面滑块 + 细环。
- * - `xs`（默认）：收藏栏 `$` / `%` 那类行内小切换，项高 18。
- * - `sm`：设置行右侧的单选切换（DeskAppearance「舒适 / 紧凑」「折叠 / 展开」）、窗格标题栏「终端 / 对话」，项高 26。
+ * Capsule segmented toggle (decision 0055): light capsule well with a white sliding thumb; items are muted by default and use a floating surface thumb + subtle ring when active.
+ * - `xs` (default): small inline toggles such as `$` / `%` in watchlist bars, item height 18.
+ * - `sm`: single-select toggles on the right of settings rows (DeskAppearance "Comfortable / Compact", "Collapsed / Expanded") and pane header "Terminal / Chat", item height 26.
  */
 import { createContext, use, type ComponentProps } from "react";
 
@@ -14,7 +14,7 @@ const SegmentSizeContext = createContext<SegmentSize>("xs");
 
 const WELL = "rounded-capsule bg-fill-regular p-0.5";
 
-// 滑块：web 的 surface-float 即 surface-popover（浅色白、深色抬起一档），细环取 elevation-rest。
+// Thumb: web's surface-float is surface-popover (white in light mode, elevated one step in dark mode); subtle ring uses elevation-rest.
 const THUMB =
   "data-[state=on]:bg-surface-popover data-[state=on]:text-fg data-[state=on]:shadow-rest";
 

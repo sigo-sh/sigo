@@ -3,8 +3,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { DesktopWorkbench } from "../desktop/desktop-workbench.ts";
 import { computerWorkbench, resolveWorkbench } from "./workbench-context.ts";
 
-// 本机电脑怎么连只看「本机环境连接」一个维度（ADR-0014）：桌面窗口与本机浏览器都走同源 `/api`，
-// 桌面的同源请求由工作台协议转给 Companion；Host 只决定原生壳能力和账号材料从哪来。
+// How the local computer connects depends only on the local environment connection dimension (ADR-0014):
+// both the desktop window and a local browser use same-origin `/api` (desktop forwards same-origin requests to Companion via the workbench protocol); Host only determines native shell capabilities and where account credentials come from.
 
 const LOCAL = "6f1c2b0a-5d3e-4f7a-9b8c-1d2e3f4a5b6c";
 

@@ -1,10 +1,10 @@
-// 四状态徽标：状态点 + 状态名。取值与 web 相同（等你处理 / 进行中 / 已完成 / 空闲），
-// 色值来自 design-tokens 的 status-* 专用槽，平台差异只在 token mode 里，本件不判断平台。
+// Four-state status badge: status dot + status label. Values match web (Needs you / In progress / Done / Idle);
+// colors come from dedicated design-tokens status-* slots, with platform differences handled in token mode rather than here.
 import { Text, View } from "react-native";
 
 import type { ThemeColorKey } from "../../../platform/theme/palette.ts";
 
-/** Inbox 四个分组的状态；与 `@sigo/terminals` 的 `InboxGroup` 同值，组件库不依赖领域包。 */
+/** Status for the four Inbox groups; matches `@sigo/terminals` `InboxGroup`, kept decoupled from domain packages. */
 export type Status = "attention" | "active" | "done" | "idle";
 
 const STATUS_TOKEN = {
@@ -25,14 +25,14 @@ export const STATUS_LABEL: Record<Status, string> = {
   idle: "Idle",
 };
 
-/** 状态对应的调色板键：需要 imperative 取色（SVG、原生控件）时用 `colors[statusColor(s)]`。 */
+/** Palette key for the status color: use `colors[statusColor(s)]` when imperative color access (SVG, native controls) is needed. */
 export function statusColor(status: Status): ThemeColorKey {
   return STATUS_TOKEN[status].color;
 }
 
 const DOT_SIZE = { sm: "h-[6px] w-[6px]", md: "h-[8px] w-[8px]" } as const;
 
-/** 状态点：纯装饰，读屏文案由所在行自己拼。 */
+/** Decorative status dot; screen-reader text is composed by the containing row. */
 export function StatusDot({
   status,
   size = "md",
@@ -49,7 +49,7 @@ export function StatusDot({
   );
 }
 
-/** 状态名文字，用状态色。 */
+/** Status label text using the status color. */
 export function StatusLabel({ status, className }: { status: Status; className?: string }) {
   return (
     <Text className={`text-label font-medium ${STATUS_TOKEN[status].text} ${className ?? ""}`}>

@@ -1,18 +1,18 @@
-// LineTabs 指示条 / 自动滚选几何——React-free 纯函数，与渲染解耦、可单测。
-// 坐标都是布局 px：x 以滚动内容左缘为原点，offset 为 ScrollView 已滚距离。
+// LineTabs indicator / auto-scroll geometry -- React-free pure functions, decoupled from rendering and unit-testable.
+// Coordinates are in layout px: x is relative to scroll content left edge, offset is ScrollView scroll distance.
 
-/** 单个 trigger 在内容坐标系里的横向几何（onLayout 量得）。 */
+/** Horizontal geometry of a single trigger in content coordinates (measured via onLayout). */
 export interface LineTabMetrics {
   readonly x: number;
   readonly width: number;
 }
 
-/** 选中项滚进视口时两侧留的余量（px）——让相邻 tab 露头，提示还有内容。 */
+/** Padding (px) kept on either side when scrolling the selected item into view, peeking adjacent tabs. */
 export const REVEAL_PADDING = 16;
 
 /**
- * 布局表 → 选中项的指示条几何。
- * 该项还没量到（首帧 / options 刚换）或量到零宽时返回 null，调用方据此按兵不动，别把指示条甩到 x=0。
+ * Layout map -> indicator geometry for the selected item.
+ * Returns null if unmeasured (first frame / options just changed) or zero-width so callers stay put instead of jumping to x=0.
  */
 export function indicatorMetrics(
   layouts: Readonly<Record<string, LineTabMetrics>>,
@@ -24,8 +24,8 @@ export function indicatorMetrics(
 }
 
 /**
- * 布局表 → 按渲染顺序排好的测量副本，没量到的位置留 `null`。
- * 留空位而不是过滤掉：指示条按分数 tab 位插值，压缩缺测量项会让后面所有项的下标前移。
+ * Layout map -> measured array ordered by render sequence, keeping `null` for unmeasured slots.
+ * Keeps placeholders instead of filtering: the indicator interpolates by fractional tab index, so dropping missing items shifts subsequent indices.
  */
 export function orderedMetrics(
   layouts: Readonly<Record<string, LineTabMetrics>>,
@@ -34,7 +34,7 @@ export function orderedMetrics(
   return optionKeys.map((key) => indicatorMetrics(layouts, key));
 }
 
-/** 两份排好序的测量是否等价——写 UI 线程副本前的 bailout 比对。 */
+/** Checks whether two ordered measurement arrays are equivalent -- bailout comparison before writing the UI-thread copy. */
 export function sameOrderedMetrics(
   a: readonly (LineTabMetrics | null)[],
   b: readonly (LineTabMetrics | null)[],
@@ -49,8 +49,8 @@ export function sameOrderedMetrics(
 }
 
 /**
- * 分数 tab 位 → 指示条几何：在相邻两项之间线性插值。
- * 越界钳到端项；相邻项缺测量时退回另一项；两项都没量到返回 null。
+ * Fractional tab position -> indicator geometry: linearly interpolates between adjacent items.
+ * Clamps out-of-bounds to endpoints; falls back to the other item if one neighbor lacks measurements; returns null if both are unmeasured.
  */
 export function indicatorAtPosition(
   metrics: readonly (LineTabMetrics | null)[],
@@ -72,7 +72,7 @@ export function indicatorAtPosition(
   };
 }
 
-/** 当前这批 option 覆盖到的内容右缘；只认 `optionKeys` 里的键，排除已消失 option 的旧测量。 */
+/** Right edge covered by the current options; only considers keys in `optionKeys`, ignoring stale measurements from removed options. */
 export function contentExtent(
   layouts: Readonly<Record<string, LineTabMetrics>>,
   optionKeys: readonly string[],
@@ -87,7 +87,7 @@ export function contentExtent(
   return extent;
 }
 
-/** 一次滚动决策所需的视口态。 */
+/** Viewport state needed for a scroll decision. */
 export interface LineTabsViewport {
   readonly viewportWidth: number;
   readonly contentWidth: number;
@@ -95,8 +95,8 @@ export interface LineTabsViewport {
 }
 
 /**
- * 选中项不完整可见时的目标 scroll offset；已完整可见（或算出来还是当前位置）返回 null = 不滚。
- * 左出界优先于右出界：项比视口还宽时贴左缘，保证标签起始处可读。
+ * Target scroll offset when the selected item is not fully visible; returns null (no scroll) if already fully visible or already at target.
+ * Left overflow takes precedence over right overflow: items wider than the viewport align to the left edge so the label start stays readable.
  */
 export function scrollOffsetToReveal(
   item: LineTabMetrics,

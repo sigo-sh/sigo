@@ -1,7 +1,7 @@
-// 外部屏幕模型的最小替身（SIGO-179 / 182 的视图测试共用）。
+// Minimal external screen model stub (shared by SIGO-179 / 182 view tests).
 import type { ExternalTerminalModel, TerminalCell, TerminalModelColors } from "../index.ts";
 
-/** 最小替身：一屏格子，`R` 用调色板 1（红），记下收到的主题色。 */
+/** Minimal stub: one screen of cells, `R` uses palette slot 1 (red), and records received theme colors. */
 export class FakeScreenModel implements ExternalTerminalModel {
   colors: TerminalModelColors[] = [];
   text: string[] = ["R", "", "", "", ""];
@@ -10,7 +10,7 @@ export class FakeScreenModel implements ExternalTerminalModel {
   readonly cols: number = 20;
   kittyKeyboardFlags: number = 0;
   history: number = 0;
-  /** 光标位置（测试可改，模拟新一帧移动光标）。 */
+  /** Cursor position (mutable by tests to simulate cursor movement on a new frame). */
   cursor: { x: number; y: number; visible: boolean } = { x: 0, y: 4, visible: false };
 
   setColors(colors: TerminalModelColors): void {

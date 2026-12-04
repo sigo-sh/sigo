@@ -8,12 +8,14 @@ import { installApiProbe } from "./api-probe.ts";
 import { layoutRpc } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// G4（SIGO-105）：拖动窗格之间的分隔线。拖动过程中画面跟手、core 的布局版本不动（不发 intent）；
-// 松手后只写一次 resize-split，权重落进 core 的 herdr-app 文档，第二个客户端和刷新后的页面按同一比例显示。
-// 期望值来自独立来源：版本和权重直接读 core 文档，窗格尺寸读浏览器实际布局，发了几次写布局请求读页面实际发出的
-// `/api` 请求。打本机页面（本机主人，ADR-0014）；桌面连同一个 Companion API，关窗重开由 desktop.spec 覆盖。
+// G4 (SIGO-105): Drag the split divider between panes. The UI tracks the pointer smoothly during the drag
+// without changing the core layout version (no intent sent); on release, resize-split is written once,
+// weights are persisted to core's herdr-app document, and both a second client and a reloaded page render
+// at the same ratio. Expected values come from independent sources: version and weights directly from the core
+// document, pane sizes from browser layout, and layout-write request counts from actual `/api` requests.
+// Uses the local page (Local owner, ADR-0014); Desktop uses the same Companion API, and window close/reopen is covered by desktop.spec.
 
-/** 页面依次发出的环境请求路径。 */
+/** Environment request paths sent by the page in order. */
 type RequestLog = () => Promise<string[]>;
 
 const hc = process.env.SIGO_TEST_HC;
@@ -48,7 +50,7 @@ function isolatedCore(root: string, socket: string) {
   };
 }
 
-/** 一个标签，左右两格，不带权重（各占一半）。 */
+/** One tab, left and right panes, with no weights (50/50 split). */
 async function writeLayout(socket: string, left: string, right: string) {
   const { version } = (await layoutRpc(socket, "doc.get")).result as { version: number };
   const value = {
@@ -97,7 +99,7 @@ async function paneWidths(page: Page) {
   return { left: left.width, right: right.width, ratio: left.width / (left.width + right.width) };
 }
 
-/** 拖动分隔线：按住后分步移动，中途核对画面跟手且 core 文档版本不变，最后松手。 */
+/** Drag the divider: move in steps while holding, verify smooth tracking and unchanged core doc version, then release. */
 async function dragDivider(page: Page, socket: string, distance: number, requests: RequestLog) {
   const count = async (suffix: string) =>
     (await requests()).filter((path) => path.endsWith(suffix)).length;
@@ -116,7 +118,7 @@ async function dragDivider(page: Page, socket: string, distance: number, request
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + distance / 2, y, { steps: 8 });
-  // 跟手：左格随指针变宽，右格同量变窄。
+  // Smooth tracking: left pane widens with pointer while right pane narrows by the same amount.
   await expect
     .poll(async () => Math.abs((await paneWidths(page)).left - before.left - distance / 2))
     .toBeLessThanOrEqual(1);
@@ -126,17 +128,17 @@ async function dragDivider(page: Page, socket: string, distance: number, request
     .toBeLessThanOrEqual(1);
   const during = await paneWidths(page);
   expect(Math.abs(during.right - (before.right - distance))).toBeLessThanOrEqual(1);
-  // 按住期间以页面下一次布局读取（3 秒轮询）为屏障：拖动中页面没有发写布局请求，core 文档版本也不变。
+  // Use the page's next layout read (3s poll) as a barrier while held: no layout-write requests sent during drag and core doc version stays unchanged.
   const readsHeld = await reads();
   await expect.poll(reads, { timeout: 10_000 }).toBeGreaterThan(readsHeld);
   expect(await edits()).toBe(editsBefore);
   expect((await readDocument(socket)).version).toBe(version);
   await page.mouse.up();
-  // 松手只写一次：页面发出一次写布局请求，core 版本加一。
+  // Single write on release: page sends one layout-write request and core version increments by 1.
   await expect.poll(edits).toBe(editsBefore + 1);
   await expect.poll(async () => (await readDocument(socket)).version).toBe(version + 1);
   const written = await readDocument(socket);
-  // 写回之后再以下一次布局读取为屏障：没有补发第二次写。
+  // Use the next layout read after writeback as a barrier: no duplicate second write sent.
   const readsWritten = await reads();
   await expect.poll(reads, { timeout: 10_000 }).toBeGreaterThan(readsWritten);
   expect(await edits()).toBe(editsBefore + 1);
@@ -144,7 +146,7 @@ async function dragDivider(page: Page, socket: string, distance: number, request
   const [left, right] = written.weights;
   if (typeof left !== "number" || typeof right !== "number") throw new Error("没有写回权重。");
   expect(left + right).toBeCloseTo(2, 3);
-  // 写回的比例与松手时的画面一致。
+  // Persisted ratio matches the visual ratio at release.
   expect(left / (left + right)).toBeCloseTo(during.ratio, 2);
   await expect(divider).toHaveAttribute("aria-valuenow", String(Math.round(during.ratio * 100)));
   return { before, during, weights: written.weights, version: version + 1 };
@@ -186,9 +188,9 @@ test("本机页面：拖动分隔线跟手、松手写回一次，第二个浏�
     const result = await dragDivider(page, socket, 200, async () =>
       (await probe.requests()).map(({ path }) => path),
     );
-    // 第二个浏览器（窗口宽度不同）按同一比例显示。
+    // Second browser (with a different window width) renders at the same ratio.
     await expectRatio(other, result.during.ratio);
-    // 刷新后仍是这个比例。
+    // Reloading preserves the same ratio.
     await page.reload();
     await expectRatio(page, result.during.ratio);
     await page.screenshot({ path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "web-split.png") });

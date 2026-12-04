@@ -20,30 +20,30 @@ import {
   pushInstallations,
 } from "./schema.ts";
 
-// 锁屏实时活动（ADR-0007）：每个账号一个，汇总所有电脑。环境上报计数和按安装密封的最前一条，
-// 手机登记 push-to-start 与更新 token；网关按账号汇总，决定启动、更新或结束，直连 APNs。
-// 网关和 APNs 只看得到计数与密文。登录自建服务的手机没有官方账号，实时活动按安装汇总它的推送凭据上报（SIGO-83）。
+// Lock-screen Live Activity (ADR-0007): one per account, aggregating all computers. Environments report counts and the leading item sealed per installation;
+// phones register push-to-start and update tokens; the gateway aggregates per account, decides start/update/end, and talks directly to APNs.
+// Both gateway and APNs see only counts and ciphertexts. Phones signed into a self-hosted service have no official account, so Live Activity aggregates their push credential reports by installation (SIGO-83).
 
-/** 超过这个时间没刷新的电脑上报不计入（Companion 意外退出时不让计数一直挂着）。 */
+/** Computer reports older than this without a refresh are excluded (prevents stuck counts if Companion exits unexpectedly). */
 export const LIVE_ACTIVITY_REPORT_TTL_MS: number = 30 * 60 * 1000;
-/** 等你处理和进行中都归零这么久后结束实时活动。 */
+/** End the Live Activity after both Needs you and In progress stay at zero for this long. */
 export const LIVE_ACTIVITY_IDLE_END_MS: number = 30 * 60 * 1000;
-/** 系统让实时活动最多活跃 8 小时；之后要等新请求再 push-to-start。 */
+/** System caps Live Activities at 8 hours; after that, a new request is needed to push-to-start again. */
 export const LIVE_ACTIVITY_MAX_MS: number = 8 * 60 * 60 * 1000;
 /**
- * start / update 带的 stale-date：这么久没有新内容，系统把实时活动标成过期。上报 TTL 之后网关已不再
- * 计入这台电脑、再归零这么久就会结束；App 没上报更新 token 时网关发不了 end，靠它不让旧计数一直当真。
+ * `stale-date` sent on start/update: mark the Live Activity stale if no update arrives within this window.
+ * After report TTL expires, the gateway stops counting that computer and ends after idle timeout; when the app never sent an update token, the gateway cannot send `end`, so stale-date prevents old counts from lingering.
  */
 export const LIVE_ACTIVITY_STALE_MS: number =
   LIVE_ACTIVITY_REPORT_TTL_MS + LIVE_ACTIVITY_IDLE_END_MS;
-/** 过期上报的清理线：远超 TTL，只为不留垃圾行。 */
+/** Retention cutoff for expired reports: well past TTL, purely to garbage-collect stale rows. */
 const REPORT_RETENTION_MS = 24 * 60 * 60 * 1000;
-/** 上报与安装登记的请求体上限。 */
+/** Request body size limit for reports and installation registrations. */
 export const MAX_LIVE_ACTIVITY_BODY = 8192;
 
 export interface LiveActivityGatewayOptions {
   db: PushGatewayDatabase;
-  /** 没配 APNs key 时为 undefined：照常记账，不发推送。 */
+  /** Undefined when APNs keys are not configured: track state normally without sending pushes. */
   apns: ApnsClient | undefined;
   now?: () => number;
 }
@@ -55,7 +55,7 @@ interface Summary {
   waiting: number;
   working: number;
   doneToday: number;
-  /** 最前一条：哪台电脑、何时进入等你处理，以及按安装号密封的密文。 */
+  /** Leading item: which computer, when it entered Needs you, and ciphertexts sealed per installation ID. */
   front: { key: string; sealed: Record<string, string> } | null;
 }
 
@@ -74,7 +74,7 @@ type ReportRow = { source: string } & {
   [K in keyof typeof reportColumns]: (typeof liveActivityReports.$inferSelect)[K];
 };
 
-/** 账号下每台电脑（经 EnvironmentLink）此刻有效的上报。 */
+/** Active reports at this moment for each computer under the account (via EnvironmentLink). */
 function accountReports(
   db: PushGatewayDatabase,
   accountId: string,
@@ -95,7 +95,7 @@ function accountReports(
     );
 }
 
-/** 一台安装的每份推送凭据（每台自建服务的电脑）此刻有效的上报。 */
+/** Active reports at this moment for each push credential (each self-hosted computer) of an installation. */
 function installationReports(
   db: PushGatewayDatabase,
   installation: string,
@@ -131,7 +131,7 @@ function summarize(reports: ReportRow[]): Summary {
     summary.waiting += report.waiting;
     summary.working += report.working;
     summary.doneToday += report.doneToday;
-    // Inbox 里等你处理按进入时间由新到旧排，最前一条是最新的那条。
+    // Inbox sorts Needs you newest-first, so the leading item is the most recent one.
     if (report.frontSince !== null && report.frontSealed && report.frontSince > frontSince) {
       const sealed = sealedSchema.safeParse(JSON.parse(report.frontSealed));
       if (!sealed.success) continue;
@@ -142,7 +142,7 @@ function summarize(reports: ReportRow[]): Summary {
   return summary;
 }
 
-/** 上报请求体换成要写进上报表的一行；不合法时 undefined。 */
+/** Convert a report request body into a row for the reports table; return undefined if invalid. */
 export function readLiveActivityReport(
   body: string,
   now: number,
@@ -178,7 +178,7 @@ type Push =
 
 interface Plan {
   push: Push | undefined;
-  /** 推送成功（或无需推送）后写回的字段。 */
+  /** Fields persisted back after push succeeds (or when no push is needed). */
   next: Partial<PlanFields>;
 }
 
@@ -188,10 +188,10 @@ type PlanFields = Pick<
 >;
 
 /**
- * 一台安装这一刻该做什么：
- * - 没有进行中的实时活动、出现新的等你处理（最前一条换了或数量变多）时用 push-to-start 启动；
- * - 进行中时 content-state 变了就更新：等你处理（数量或最前一条）变了用 priority 10，其余用 5；
- * - 等你处理和进行中都归零 30 分钟后结束；系统 8 小时到期后视为已结束，等下一个新请求。
+ * Plan what an installation should do right now:
+ * - If no Live Activity is active and a new Needs you item appears (leading item changed or count grew), start via push-to-start.
+ * - While active, update whenever `content-state` changes: priority 10 if Needs you (count or leading item) changed, priority 5 otherwise.
+ * - End after Needs you and In progress stay at zero for 30 minutes; after the 8-hour system cap, treat as ended and wait for the next request.
  */
 export function planLiveActivity(row: InstallationRow, summary: Summary, now: number): Plan {
   const state = stateFor(summary, row.installation);
@@ -205,7 +205,7 @@ export function planLiveActivity(row: InstallationRow, summary: Summary, now: nu
   const staleDate = timestamp + LIVE_ACTIVITY_STALE_MS / 1000;
 
   if (!active) {
-    // 没有进行中的实时活动时不计归零时间，免得定时清扫一直重算这个账号。
+    // Do not track zeroSince while no Live Activity is active, avoiding unnecessary recalculations during periodic sweeps.
     Object.assign(seen, { zeroSince: null });
     const ended = { startedAt: null, activityToken: null, sentState: null };
     const fresh =
@@ -277,7 +277,7 @@ export function planLiveActivity(row: InstallationRow, summary: Summary, now: nu
   };
 }
 
-/** 重新算一个账号的实时活动，并给每台安装发该发的推送。 */
+/** Recompute an account's Live Activity and send any required pushes to each installation. */
 export async function refreshLiveActivities(
   accountId: string,
   options: LiveActivityGatewayOptions,
@@ -291,7 +291,7 @@ export async function refreshLiveActivities(
   await pushPlans(rows, summarize(await accountReports(options.db, accountId, now)), options, now);
 }
 
-/** 重新算一台没有官方账号（登录自建服务）的安装的实时活动：计数来自它的推送凭据上报。 */
+/** Recompute Live Activity for an accountless installation (signed into a self-hosted service): counts come from its push credential reports. */
 export async function refreshInstallationLiveActivity(
   installation: string,
   options: LiveActivityGatewayOptions,
@@ -334,16 +334,16 @@ async function pushPlans(
           now,
         );
       } catch {
-        // APNs 暂时连不上：不写回，下次上报或定时清扫时重算重发。
+        // APNs temporarily unreachable: skip persisting so the next report or sweep recomputes and retries.
         continue;
       }
       if (!result.ok) {
-        // token 失效：push-to-start 的等手机重新登记，更新 token 的视为实时活动已结束。
+        // Token invalidated: for push-to-start, wait for phone re-registration; for update tokens, treat the Live Activity as ended.
         if (plan.push.kind === "start") next = result.gone ? { startToken: null } : {};
         else next = result.gone ? { startedAt: null, activityToken: null, sentState: null } : {};
       }
     } else if (plan.push) {
-      // 没配 APNs：只记看到的计数，不假装已经启动或更新。
+      // APNs not configured: record observed counts only without pretending a start or update was sent.
       next = { frontSeen: plan.next.frontSeen ?? null, waitingSeen: plan.next.waitingSeen ?? 0 };
     }
     if (!Object.keys(next).length) continue;
@@ -354,7 +354,7 @@ async function pushPlans(
   }
 }
 
-/** 已验签的环境 `PUT` / `DELETE live-activity`：记下或删掉这台电脑的上报，再重算它所在的账号。 */
+/** Signature-verified environment `PUT` / `DELETE live-activity`: store or delete this computer's report, then recompute its account. */
 export async function handleLiveActivityReport(
   request: Request,
   environmentId: string,
@@ -381,10 +381,10 @@ export async function handleLiveActivityReport(
 }
 
 /**
- * 手机 `PUT` / `DELETE` 一台安装：`accountId` 是账号会话认出的账号；登录自建服务的手机用安装密钥证明身份，
- * `accountId` 为 null。同一安装换了账号（或在官方与自建之间切换）时，旧的实时活动状态作废。
- * 新的更新 token 意味着新的实时活动：清掉上次发出的状态，马上补发一次当前计数。
- * `PUT` 的回应带 `active`：网关这边实时活动已结束或计数已归零时为 false，App 回到前台时据此在本地结束。
+ * Phone `PUT` / `DELETE` for an installation: `accountId` comes from the account session; phones on a self-hosted service authenticate via installation secret with `accountId = null`.
+ * If the same installation changes account (or switches between official and self-hosted), previous Live Activity state is discarded.
+ * A new update token indicates a fresh Live Activity: clear last sent state so the current counts are pushed immediately.
+ * `PUT` responds with `active`: false when the gateway considers the Live Activity ended or counts zeroed, so the app can end it locally on foreground.
  */
 export async function handleLiveActivityInstallation(
   request: Request,
@@ -449,8 +449,8 @@ export async function handleLiveActivityInstallation(
 }
 
 /**
- * 定时清扫：归零计时、8 小时到期、过期上报都不会自己产生请求，由 Worker 的定时任务每几分钟重算一次
- * 有进行中实时活动或正在归零计时的账号，并清理早已过期的上报。
+ * Periodic sweep: idle timers, 8-hour caps, and expired reports do not trigger requests on their own.
+ * Run via Worker cron every few minutes to recompute accounts with active or zeroing Live Activities and clean up expired reports.
  */
 export async function sweepLiveActivities(options: LiveActivityGatewayOptions): Promise<void> {
   const { db } = options;
@@ -478,7 +478,7 @@ export async function sweepLiveActivities(options: LiveActivityGatewayOptions): 
   for (const accountId of accounts) await refreshLiveActivities(accountId, options);
 }
 
-/** 账号删除时：删掉它的所有安装。电脑上报随 EnvironmentLink 级联删除。 */
+/** Account deleted: remove all its installations. Computer reports cascade-delete with EnvironmentLink. */
 export async function forgetLiveActivityAccount(
   db: PushGatewayDatabase,
   accountId: string,
@@ -489,8 +489,8 @@ export async function forgetLiveActivityAccount(
 }
 
 /**
- * App 退出（或换了安装密钥）时删掉一台推送安装：凭据、经凭据的转发记录和上报随之级联删除，
- * 没有官方账号的实时活动安装一并删掉。
+ * Delete a push installation on app sign-out (or installation secret rotation): credentials, credential forwards, and reports cascade-delete,
+ * and any accountless Live Activity installation is deleted alongside.
  */
 export async function forgetPushInstallation(
   db: PushGatewayDatabase,

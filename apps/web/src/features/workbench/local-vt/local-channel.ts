@@ -1,7 +1,7 @@
 import wasmUrl from "@sigo/terminal-vt/ghostty-vt.wasm?url";
-// 本地呈现路径的主线程一侧（ADR-0028，SIGO-285）：一页一个数据通道 worker；主线程编译一次 wasm 版
-// libghostty-vt，交给 worker 里的解析引擎，自己再起一个只做按键编码的小实例。主线程不收终端字节：
-// worker 只回屏幕 SAB、PTY 尺寸与控制状态。
+// Main-thread side of the local presentation path (ADR-0028, SIGO-285): one data channel worker per page;
+// the main thread compiles wasm libghostty-vt once, passes it to the worker's parse engine, and keeps a small
+// instance solely for key encoding. The main thread never receives raw terminal bytes: the worker returns only screen SAB, PTY size, and control state.
 import { createInputEncoders, type KeyEncoder, type MouseEncoder } from "@sigo/terminal-vt/input";
 import {
   TERMINAL_RECORDS_PATH,
@@ -23,18 +23,18 @@ type Reply = Extract<FromChannel, { t: "history" | "search" | "failed" }>;
 export type LocalHistory = Extract<FromChannel, { t: "history" }>;
 export type LocalSearch = Extract<FromChannel, { t: "search" }>;
 
-/** 一个挂载收到的事件（已按挂载分发）。 */
+/** Events received by a single mount (already dispatched by mountId). */
 export type LocalMountEvent =
   | Exclude<FromChannel, { t: "end" | "link" } | Reply>
   | { t: "end"; reason: string };
 
 /**
- * 某台电脑的传输从哪来（SIGO-293）：没登记的电脑按本页所在壳给本机传输；经中继的远程电脑登记自己的隧道材料
- * （每次开通道调用一次，证明是一次性的）。
+ * Where an environment's transport comes from (SIGO-293): unregistered environments use the shell-appropriate local transport;
+ * remote environments via Relay register their tunnel offer (invoked once per channel open, since proofs are single-use).
  */
 export type RecordLinkSource = () => Promise<RecordLinkOffer>;
 
-/** 本地历史或搜索没有结果（挂载已卸、解析 worker 重建、通道断开）。 */
+/** Local scrollback or search produced no result (mount detached, parse worker rebuilt, or channel closed). */
 export class LocalQueryFailed extends Error {
   constructor() {
     super("Failed to read local terminal");
@@ -44,30 +44,30 @@ export class LocalQueryFailed extends Error {
 
 export interface LocalMount {
   readonly id: number;
-  /** 接管加 RESIZE（不等回执，ADR-0016 修订）；返回 takeId。 */
+  /** Take control + RESIZE (without waiting for ack, ADR-0016 revision); returns takeId. */
   take(cols: number, rows: number): number;
   /**
-   * 预定尺寸（SIGO-299）：后台挂载的接管，Companion 只改 PTY 尺寸、租约挂起，不算获得注意。与 take 同一条
-   * 记录（挂载此刻不可见），回执同样按 takeId 对账；埋点单独记。
+   * Presize (SIGO-299): background mount takeover where Companion updates PTY size with a suspended lease, not counting as gaining attention.
+   * Uses the same record as take (mount is invisible at this moment), reconciles ack by takeId, and records telemetry separately.
    */
   presize(cols: number, rows: number): number;
-  /** 点击兜底（SIGO-299）：程序按这个尺寸重画完时来一条 `redrawn` 事件。 */
+  /** Click fallback (SIGO-299): emits a `redrawn` event once the program finishes redrawing at this size. */
   redraw(cols: number, rows: number): void;
   resize(cols: number, rows: number): void;
   setVisible(visible: boolean): void;
-  /** 窗格获得焦点时通知本地通道与解析 worker 提升该挂载调度优先级（SIGO-323）。 */
+  /** Notify local channel and parse worker when pane gains focus to boost scheduling priority for this mount (SIGO-323). */
   focus(): void;
-  /** 已编码好的输入字节；没有输入权时 worker 排到接管回执之后。 */
+  /** Pre-encoded input bytes; queued behind the takeover ack in the worker when lacking input ownership. */
   input(data: Uint8Array): void;
-  /** 回应 `retake`：这次接管不了，被拒的输入丢弃（worker 回 `unsent`）。 */
+  /** Reply to `retake`: unable to take control right now, drop rejected input (worker responds with `unsent`). */
   dropUnsent(): void;
-  /** 一整张图片交给通道（与输入同一条队列）；返回 pasteId，结果以 `paste` 事件回来。 */
+  /** Hand a whole image to the channel (on the same queue as input); returns pasteId, with result arriving as a `paste` event. */
   pasteImage(type: TerminalImageType, bracketed: boolean, data: Uint8Array<ArrayBuffer>): number;
-  /** 取消尚未提交的图片粘贴。 */
+  /** Cancel an unsubmitted image paste. */
   cancelPaste(pasteId: number): void;
-  /** 本地历史第 `start` 行起（0 最旧）至多 `count` 行，带读取时的 SAB 帧号（SIGO-287）。 */
+  /** Up to `count` lines of local scrollback starting at `start` (0 = oldest), tagged with the SAB generation at read time (SIGO-287). */
   history(start: number, count: number): Promise<LocalHistory>;
-  /** 在本地屏幕与历史里搜索，匹配从新到旧（SIGO-287）。 */
+  /** Search across local screen and scrollback, returning matches newest-to-oldest (SIGO-287). */
   search(needle: string, options: { caseSensitive: boolean; limit: number }): Promise<LocalSearch>;
   dispose(): void;
 }
@@ -80,21 +80,21 @@ export interface LocalChannel {
     visible: boolean,
     onEvent: (event: LocalMountEvent) => void,
   ): LocalMount;
-  /** 登记某台远程电脑的传输来源（SIGO-293）；返回注销函数。 */
+  /** Register transport source for a remote environment (SIGO-293); returns an unregister callback. */
   route(environmentId: string, source: RecordLinkSource): () => void;
 }
 
 /**
- * 本页能不能显示终端：解析 worker 与渲染器共享屏幕 SAB，要跨源隔离（ADR-0028）。Companion 回环页面、桌面壳与
- * 托管 Web 站都返回 COOP same-origin + COEP require-corp，Safari 同样成立。
+ * Whether this page can render terminals: the parse worker and renderer share the screen SAB, which requires cross-origin isolation (ADR-0028).
+ * Companion loopback pages, Desktop shell, and hosted Web all serve COOP same-origin + COEP require-corp (also holds on Safari).
  */
 export function localPresentationAvailable(): boolean {
   return typeof crossOriginIsolated === "boolean" && crossOriginIsolated;
 }
 
 /**
- * 数据通道的传输：桌面向主进程要（托管 Companion 时是直达它的 MessagePort，否则是它的回环 WebSocket）；
- * 浏览器是本页同源的 WebSocket（cookie 同源自动带上）。
+ * Data channel transport: Desktop asks the main process (direct MessagePort when hosting Companion, otherwise its loopback WebSocket);
+ * browser uses same-origin WebSocket (cookies sent automatically).
  */
 async function recordLink(): Promise<RecordLinkOffer> {
   const desktop = readDesktopBridge();
@@ -107,7 +107,7 @@ async function recordLink(): Promise<RecordLinkOffer> {
 
 let channel: Promise<LocalChannel> | undefined;
 
-/** 页面共用的数据通道（第一次用时建）。 */
+/** Page-shared data channel (created on first use). */
 export function localChannel(): Promise<LocalChannel> {
   channel ??= createLocalChannel();
   return channel;
@@ -124,13 +124,13 @@ async function createLocalChannel(): Promise<LocalChannel> {
     worker.postMessage(message, transfer);
   post({ t: "init", module });
   const listeners = new Map<number, (event: LocalMountEvent) => void>();
-  /** 每个挂载在哪台电脑的传输上（整条传输结束时只通知它上面的挂载）。 */
+  /** Which environment transport each mount rides on (notify only mounts on that transport when the whole transport ends). */
   const mountRoutes = new Map<number, string>();
   const sources = new Map<string, RecordLinkSource>();
-  // 验收埋点（只在开发服务器与测试构建里）：本页经数据通道发出的接管，按发出顺序（终端地址与行列）。
-  // 接管记录在 worker 的 WebSocket 里，页面探针看不到。
+  // Acceptance telemetry (dev server and test builds only): takeovers sent over the data channel from this page, in send order (address and grid).
+  // Takeover records travel inside the worker's WebSocket and are invisible to page probes.
   const takes: { address: string; cols: number; rows: number }[] = [];
-  /** 预定尺寸（SIGO-299）单独记，接管计数不受影响。 */
+  /** Presizes (SIGO-299) tracked separately so takeover counts are unaffected. */
   const presizes: { address: string; cols: number; rows: number }[] = [];
   if (import.meta.env.DEV || import.meta.env.VITE_SIGO_TEST_HOOKS === "1") {
     Reflect.set(globalThis, "sigoLocalTakes", takes);
@@ -171,7 +171,7 @@ async function createLocalChannel(): Promise<LocalChannel> {
     if (message.t === "end") {
       for (const waiting of pending.values()) waiting.reject(new LocalQueryFailed());
       pending.clear();
-      // 这台电脑的整条通道结束：它上面挂着的窗格都按断开处理（之后新挂载会重开通道）。
+      // Entire channel for this environment ended: treat all mounts on it as disconnected (new mounts will reopen the channel).
       for (const [id, route] of mountRoutes) {
         if (route !== message.route) continue;
         listeners.get(id)?.(message);

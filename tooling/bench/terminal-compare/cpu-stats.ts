@@ -1,4 +1,4 @@
-// 进程与进程树 CPU 占用采样解析与统计（SIGO-318）：记录 Sigo 渲染进程 / Electron 整树与 Ghostty 的 CPU 峰值和均值。
+// Process and process-tree CPU sampling parser and statistics (SIGO-318): records peak and mean CPU for the Sigo renderer / full Electron tree and Ghostty.
 
 export interface PsRow {
   readonly pid: number;
@@ -22,7 +22,7 @@ export interface CpuSummary {
   readonly min: number;
 }
 
-/** 解析 `ps -axo pid=,ppid=,pcpu=,command=` 的输出。 */
+/** Parse the output of `ps -axo pid=,ppid=,pcpu=,command=`. */
 export function parsePsOutput(raw: string): PsRow[] {
   const rows: PsRow[] = [];
   for (const line of raw.split("\n")) {
@@ -40,7 +40,7 @@ export function parsePsOutput(raw: string): PsRow[] {
   return rows;
 }
 
-/** 按根 PID 遍历整棵子进程树，汇总总 CPU、渲染进程 CPU 与 GPU 进程 CPU。 */
+/** Traverse the child process tree from root PID and aggregate total CPU, renderer CPU, and GPU process CPU. */
 export function sumProcessTreeCpu(rows: readonly PsRow[], rootPid: number): TreeCpuSnapshot {
   const byParent = new Map<number, PsRow[]>();
   const byPid = new Map<number, PsRow>();
@@ -84,7 +84,7 @@ export function sumProcessTreeCpu(rows: readonly PsRow[], rootPid: number): Tree
   };
 }
 
-/** 汇总 CPU 采样序列的均值、峰值与最小值。 */
+/** Summarize the mean, peak, and minimum of a CPU sample sequence. */
 export function summarizeCpuSamples(samples: readonly number[]): CpuSummary {
   if (samples.length === 0) throw new Error("没有 CPU 采样点，无法统计");
   let peak = Number.NEGATIVE_INFINITY;

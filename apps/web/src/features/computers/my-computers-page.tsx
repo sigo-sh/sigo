@@ -8,10 +8,12 @@ import { DeleteAccountSection } from "../account/account-deletion.tsx";
 import { accountEnvironmentsQuery } from "../account/account-session.ts";
 import { workbenchLink } from "../workbench/workbench-links.ts";
 
-// 「我的电脑」（路由 `/`）：WebEnvironments 画板。列表由路由 loader 预取，读不到时走路由的加载态与错误态；
-// 之后每 10 秒刷新一次，后台刷新失败时保留上一次的列表。在线、延迟和上次在线来自中继：Companion 用环境密钥接入
-// EnvironmentRelay 后在线，延迟是 Companion 到中继的往返时间。在线的电脑可以「打开 →」：经中继代签凭据、
-// 端到端加密打开它的终端。
+// "My computers" (route `/`): WebEnvironments design board. The list is prefetched by the route loader,
+// falling back to route loading/error states when unavailable; it refreshes every 10 seconds and keeps
+// the previous list if a background refresh fails. Online status, latency, and last-seen time come from
+// the Relay: Companion comes online after connecting to EnvironmentRelay with the environment key, and
+// latency is the round-trip time from Companion to the Relay. Online computers show "Open ->", which
+// issues a Relay-signed grant and opens their terminals over E2E encryption.
 
 type Environment = AccountEnvironments["environments"][0];
 

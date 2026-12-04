@@ -9,15 +9,15 @@ import { evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { waitForScene } from "./scene-fixture.ts";
 
-// SIGO-199：工作树入口。侧栏电脑组头列出当前 Space 实际仓库里的检出：
-// 已有 Space 的直接进入原 Space 和终端，不开第二个 shell；没有 Space 的以该检出目录新建 Space；
-// 新建工作树成功后直接进入它的 Space，失败可重试且复用已建好的工作树。
-// 期望值来自独立来源：测试自己用 git 造仓库和工作树，布置由 core 的计划给出，新建后用 git 和布局文档核对
-// 目录、分支、终端 cwd 和 Space 数量。默认跑协议夹具（terminal.run 可注入启动失败）；真实 core 用例需 SIGO_TEST_HC。
+// SIGO-199: Worktree entry. Sidebar Computer header lists checkouts in the current Space's real repository:
+// checkouts that already have a Space enter the existing Space and terminal without opening a second shell; checkouts without a Space create one at that checkout directory;
+// creating a new Worktree enters its Space directly, and failures can be retried while reusing the already-created Worktree.
+// Expected values come from independent sources: the test creates git repos and Worktrees itself, layout comes from core's plan, and directory, branch, terminal cwd, and Space count are verified against git and the layout document.
+// Defaults to protocol fixture (terminal.run can inject startup failures); real core cases require SIGO_TEST_HC.
 
 const hc = process.env.SIGO_TEST_HC;
 
-// 工作树弹窗的无障碍：对弹窗跑 axe（WCAG 2.x A/AA），只认这一段里的违规。
+// Worktree dialog accessibility: run axe (WCAG 2.x A/AA) on the dialog and check violations only within this scope.
 const axeSource = readFileSync(
   createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
   "utf8",
@@ -27,7 +27,7 @@ const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 type AxeViolation = { id: string; nodes: { target: unknown[] }[] };
 
 async function dialogViolations(page: Page): Promise<AxeViolation[]> {
-  // 工作台页面有 CSP，内联 script 被拦；evaluate 走运行时求值。
+  // Workbench page has a CSP that blocks inline scripts; evaluate via runtime execution.
   await page.evaluate(axeSource);
   return page.evaluate(async (tags) => {
     const { axe } = window as unknown as {
@@ -57,7 +57,7 @@ function gitRunner(root: string): Git {
   return (cwd, ...args) => execFileSync("git", args, { env, cwd, encoding: "utf8", stdio: "pipe" });
 }
 
-/** 主检出 `<root>/sigo`，带一个关联工作树 `sigo-feat`（feat/x）和一个没有 Space 的 `sigo-idle`。 */
+/** Main checkout `<root>/sigo` with a linked Worktree `sigo-feat` (feat/x) and a `sigo-idle` without a Space. */
 function repository(root: string, git: Git) {
   const repo = join(root, "sigo");
   git(root, "init", "-q", "-b", "main", repo);
@@ -72,7 +72,7 @@ function repository(root: string, git: Git) {
   };
 }
 
-/** 一个 Space；给多个终端时每个终端一个标签，主标签名是 Main。 */
+/** One Space; when given multiple terminals, each gets one Tab with the first Tab named Main. */
 function space(id: string, name: string, terminals: string | readonly string[], folder: string) {
   const list = typeof terminals === "string" ? [terminals] : terminals;
   return {
@@ -119,7 +119,7 @@ function coreCliEnv(root: string, socket: string) {
   };
 }
 
-/** 真实 core 模式下核对终端数量和 cwd；夹具模式用 `core.runs`。 */
+/** Verify terminal count and cwd in real core mode; fixture mode uses `core.runs`. */
 function terminalCount(root: string, socket: string): number {
   return (
     JSON.parse(
@@ -147,13 +147,13 @@ const rows = (page: Page) => page.locator('[data-slot="space-row"]');
 const row = (page: Page, id: string) =>
   page.locator(`[data-slot="space-row"][data-space-id="${id}"]`);
 
-/** 从组头打开工作树入口。 */
+/** Open the Worktree entry from the group header. */
 async function openWorktrees(page: Page) {
   await groupOf(page).getByRole("button", { name: "Open or create worktree" }).click();
   return page.getByRole("dialog", { name: "Worktrees" });
 }
 
-/** 弹窗里的一个检出按钮（按路径）。 */
+/** A checkout button in the dialog (by path). */
 const choice = (dialog: ReturnType<Page["getByRole"]>, path: string) =>
   dialog.locator(`[data-slot="worktree-choice"][data-worktree-path="${path}"]`);
 
@@ -182,14 +182,14 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
     local = await startLocalEnvironment({ root, coreSocket: socket });
     await local.signIn(page);
     await page.goto(local.href);
-    // 当前 Space 是第一个 Space（主检出）；仓库投影读到主检出和两个关联工作树。
+    // Current Space is the first Space (main checkout); repo projection reads the main checkout and both linked Worktrees.
     await expect(row(page, "sp-main").locator('[data-slot="space-branch"]')).toHaveText("main", {
       timeout: 20_000,
     });
     await row(page, "sp-main").click();
     await expect(row(page, "sp-main")).toHaveAttribute("aria-pressed", "true");
     const terminalsBefore = hc ? terminalCount(root, socket) : 0;
-    // 同一个 Space 停在第二个标签：入口进入它时要先切回首个标签，否则首标签窗格没挂载、焦点落空。
+    // Same Space is currently on the second Tab: entering it via Worktree entry must switch back to the first Tab first, otherwise the first Tab's Pane is unmounted and focus misses.
     const tabBar = page.getByRole("region", { name: "Tab bar" });
     const second = tabBar.getByRole("tab", { name: "Tab 2" });
     await second.click();
@@ -200,7 +200,7 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
     });
 
     const dialog = await openWorktrees(page);
-    // 三个真实检出都在；已有 Space 的两个标出对应 Space，没有 Space 的 idle 不标。
+    // All three real checkouts are present; the two with Spaces are marked with their Spaces, while idle without a Space is unmarked.
     await expect(dialog.locator('[data-slot="worktree-choice"]')).toHaveCount(3);
     await expect(choice(dialog, repo.repo)).toContainText("Main checkout");
     await expect(choice(dialog, repo.repo).locator('[data-slot="worktree-opened"]')).toContainText(
@@ -212,7 +212,7 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
     const evidence = evidenceDir("SIGO-199");
     await page.screenshot({ path: join(evidence, "worktree-entry-dialog.png") });
 
-    // 进入已有 Space（当前停在第二个标签）：切回首标签并把焦点交给原终端，聚焦请求不残留。
+    // Enter an existing Space (currently on the second Tab): switches back to the first Tab, focuses the original terminal, and leaves no pending focus request.
     await choice(dialog, repo.repo).click();
     await expect(dialog).toHaveCount(0);
     await expect(tabBar.getByRole("tab", { name: "Main" })).toHaveAttribute(
@@ -220,7 +220,7 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
       "true",
     );
     const mainPane = page.locator('[data-slot="pane-card"]').filter({ hasText: "main-shell" });
-    // 终端视口拿到焦点；聚焦请求在兑现后撤掉，不会等以后切标签再抢焦点。
+    // Terminal viewport receives focus; the focus request clears once fulfilled so later Tab switches will not steal focus again.
     await expect(mainPane.getByRole("textbox", { name: "Terminal input" })).toBeFocused({
       timeout: 20_000,
     });
@@ -229,7 +229,7 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
     if (hc) expect(terminalCount(root, socket)).toBe(terminalsBefore);
     else expect(runs).toHaveLength(0);
 
-    // 选择另一个已有 Space 的检出：进入原来的 Space 和终端，夹具没有收到任何 terminal.run。
+    // Pick another checkout that already has a Space: enters the original Space and terminal, and the fixture receives zero terminal.run calls.
     const featDialog = await openWorktrees(page);
     await choice(featDialog, repo.feat).click();
     await expect(featDialog).toHaveCount(0);
@@ -240,10 +240,10 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
     if (hc) expect(terminalCount(root, socket)).toBe(terminalsBefore);
     else expect(runs).toHaveLength(0);
 
-    // 没有 Space 的检出：以它自己的目录新建 Space，只开一个 shell，首个终端 cwd 就是这个检出。
+    // Checkout without a Space: creates a Space at its own directory, opens only one shell, and the first terminal's cwd is that checkout.
     const again = await openWorktrees(page);
     await expect(choice(again, repo.idle)).not.toHaveAttribute("data-opened", "true");
-    // 窄视口与无障碍：检出按钮仍是原生按钮，键盘聚焦后回车即可新建；弹窗没有 WCAG A/AA 违规。
+    // Narrow viewport and accessibility: checkout buttons remain native buttons so Enter creates after keyboard focus; dialog has zero WCAG A/AA violations.
     await page.setViewportSize({ width: 760, height: 620 });
     await expect(choice(again, repo.idle)).toBeInViewport();
     expect(await dialogViolations(page)).toEqual([]);
@@ -258,7 +258,7 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
     expect(created?.tabs).toHaveLength(1);
     const createdTerminal = JSON.stringify(created!.tabs).match(/"terminal":"([^"]+)"/)?.[1];
     expect(createdTerminal).toBeTruthy();
-    // 首个终端在目标检出里启动，带共享的 herdr.space / herdr.tab 标签，Herdr App 和 rodeo 按同一份文档挂载。
+    // First terminal launches in the target checkout with shared herdr.space / herdr.tab labels so Herdr App and rodeo mount from the same document.
     if (hc) {
       expect(terminalFacts(root, socket, createdTerminal!)).toMatchObject({
         state: "live",
@@ -274,7 +274,7 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
       });
     }
     await expect(row(page, created!.id)).toHaveAttribute("aria-pressed", "true");
-    // 侧栏按既定规则归组：新建的关联工作树 Space 缩进在第一个主检出 Space 下。
+    // Sidebar groups by the established rule: the new linked Worktree Space nests indented under the first main-checkout Space.
     await expect(row(page, created!.id)).toHaveAttribute("data-nested", "true", {
       timeout: 20_000,
     });
@@ -300,14 +300,14 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
 test("工作树入口：非法名字和同名分支有提示；工作树已建但 shell 启动失败后重试复用，只留一个 Space", async ({
   page,
 }) => {
-  // 启动失败注入只对协议夹具有效：真实 core 的登录 shell 来自系统账号，无法安全地只失败一次；
-  // 真实 core 的现有/新建工作树、导航和 cwd 由第 1、3 条用例覆盖。
+  // Startup failure injection only works on the protocol fixture: real core's login shell comes from the system account and cannot safely fail just once;
+  // real core existing/new Worktree, navigation, and cwd are covered by cases 1 and 3.
   test.skip(Boolean(hc), "启动失败注入只对协议夹具生效。");
   test.setTimeout(120_000);
   const root = realpathSync(mkdtempSync("/tmp/sigo-worktree-entry-fail-"));
   const git = gitRunner(root);
   const repo = repository(root, git);
-  // 已存在的同名工作树：用另一个分支名再建会被 git 拒绝（worktree_exists）。
+  // Pre-existing Worktree directory with the same name: creating again with another branch name is rejected by git (worktree_exists).
   git(
     repo.repo,
     "worktree",
@@ -318,7 +318,7 @@ test("工作树入口：非法名字和同名分支有提示；工作树已建�
     join(root, "sigo.worktrees", "taken"),
   );
   const socket = join(root, "core", "core.sock");
-  // 第一次 terminal.run 失败：模拟工作树已建好、shell 没起来。
+  // First terminal.run fails: simulates a Worktree created successfully while the shell fails to start.
   const core = await startCore(join(root, "core"), "worktree-entry-fail", socket, {
     extraTerminals: [{ name: "main-shell", cwd: repo.repo }],
     failRuns: 1,
@@ -342,14 +342,14 @@ test("工作树入口：非法名字和同名分支有提示；工作树已建�
     const name = fields.getByLabel("Worktree name");
     const branch = fields.getByLabel("Branch");
 
-    // 非法名字：客户端先挡，环境不被调用。
+    // Invalid name: blocked client-side before calling the Environment.
     await name.fill("Bad Name");
     await branch.fill("feat/sigo-3");
     await dialog.getByRole("button", { name: "Create and open" }).click();
     await expect(dialog.getByRole("alert")).toContainText("Worktree name must use");
     expect(runs).toHaveLength(0);
 
-    // Git 冲突：同名工作树已在，换个分支也建不成，提示换名字。
+    // Git conflict: a Worktree with that name already exists; switching branch still fails and prompts to pick another name.
     await name.fill("taken");
     await branch.fill("another");
     await dialog.getByRole("button", { name: "Create and open" }).click();
@@ -359,7 +359,7 @@ test("工作树入口：非法名字和同名分支有提示；工作树已建�
     expect(runs).toHaveLength(0);
     await page.screenshot({ path: join(evidence, "worktree-entry-conflict.png") });
 
-    // 工作树能建，但首个 shell 启动失败：弹窗给出重试提示，还没有新 Space。
+    // Worktree is created, but the first shell fails to start: dialog shows retry prompt and no new Space exists yet.
     await name.fill("sigo-3");
     await branch.fill("feat/sigo-3");
     await dialog.getByRole("button", { name: "Create and open" }).click();
@@ -376,7 +376,7 @@ test("工作树入口：非法名字和同名分支有提示；工作树已建�
     expect(await readSpaces(socket)).toHaveLength(1);
     await page.screenshot({ path: join(evidence, "worktree-entry-start-failed.png") });
 
-    // 重试同一个手势：复用已建好的工作树，只开一个 shell、只留一个 Space。
+    // Retry the same gesture: reuses the already-created Worktree, opens only one shell, and leaves only one Space.
     await dialog.getByRole("button", { name: "Create and open" }).click();
     await expect(dialog).toHaveCount(0, { timeout: 30_000 });
     await expect(rows(page)).toHaveCount(2);
@@ -433,7 +433,7 @@ test("工作树入口：已删目录的检出不回退到主目录，报错不�
     });
     const dialog = await openWorktrees(page);
     await expect(dialog.locator('[data-slot="worktree-choice"]')).toHaveCount(4);
-    // 目录在弹窗打开后消失：点这个检出不带 folder，环境核对 worktree 路径失败后拒绝，不能退回主目录。
+    // Directory disappears after the dialog opens: clicking this checkout without a folder fails Environment Worktree path validation and rejects instead of falling back to the main directory.
     rmSync(doomed, { recursive: true, force: true });
     await choice(dialog, doomed).click();
     await expect(dialog.getByRole("alert")).toContainText("This worktree no longer exists", {
@@ -441,7 +441,7 @@ test("工作树入口：已删目录的检出不回退到主目录，报错不�
     });
     await expect(rows(page)).toHaveCount(1);
     expect(runs).toHaveLength(0);
-    // 触发一次仓库重算：parseWorktreeList 丢掉 prunable 条目，已删目录不再出现在弹窗里。
+    // Trigger repository recomputation: parseWorktreeList drops prunable entries so the deleted directory disappears from the dialog.
     git(repo.repo, "commit", "-q", "--allow-empty", "-m", "refresh projections");
     await expect(dialog.locator('[data-slot="worktree-choice"]')).toHaveCount(3, {
       timeout: 20_000,
@@ -523,7 +523,7 @@ test.describe("真实 core", () => {
       await row(page, "sp-main").click();
       const evidence = evidenceDir("SIGO-199");
 
-      // 已有 Space 的检出：进入原来的标签和终端，core 里的终端数量不变。
+      // Checkout with an existing Space: enters the original Tab and terminal while terminal count in core stays unchanged.
       const before = (JSON.parse(core("ls", "--json", "--all")) as { terminals: unknown[] })
         .terminals.length;
       const dialog = await openWorktrees(page);
@@ -536,7 +536,7 @@ test.describe("真实 core", () => {
         (JSON.parse(core("ls", "--json", "--all")) as { terminals: unknown[] }).terminals.length,
       ).toBe(before);
 
-      // 空闲检出：以它自己的目录新建 Space，真实终端的 cwd 就是这个检出。
+      // Idle checkout: creates a Space at its own directory and the real terminal's cwd is that checkout.
       const again = await openWorktrees(page);
       await choice(again, repo.idle).click();
       await expect(again).toHaveCount(0, { timeout: 60_000 });
@@ -552,7 +552,7 @@ test.describe("真实 core", () => {
       });
       await page.screenshot({ path: join(evidence, "worktree-entry-hc-idle.png") });
 
-      // 新建工作树：建好后直接进入新 Space，首个真实终端的 cwd 是新工作树。
+      // New Worktree: once created, enters the new Space directly and the first real terminal's cwd is the new Worktree.
       await row(page, idleSpace!.id).click();
       const third = await openWorktrees(page);
       await third.getByRole("button", { name: "New worktree" }).click();

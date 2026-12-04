@@ -12,7 +12,7 @@ afterEach(() => {
   mounted = undefined;
 });
 
-/** 30 行编号输出写进 5 行终端：25 行进入回看历史。 */
+/** Write 30 numbered lines into a 5-row terminal: 25 lines move into scrollback history. */
 async function fillHistory(mounted: Mounted) {
   const lines = Array.from({ length: 30 }, (_, index) => `L${String(index).padStart(2, "0")}`);
   await mounted.write(lines.join("\r\n"));
@@ -31,7 +31,7 @@ function wheel(mounted: Mounted, lines: number) {
   return event;
 }
 
-/** 视口顶部推给渲染器的回看历史文字（贴底时为空）。 */
+/** Scrollback history text at the top of the viewport pushed to the renderer (empty when pinned to bottom). */
 function topHistory(mounted: Mounted) {
   return mounted.renderer.layer?.history?.text ?? "";
 }
@@ -118,7 +118,7 @@ describe("滚动历史", () => {
     expect(event.defaultPrevented).toBe(true);
     expect(mounted.view.getScroll()).toEqual({ offset: 3, scrollbackLength: 25 });
     expect(scrolls).toEqual([{ offset: 3, scrollbackLength: 25 }]);
-    // 视口顶部三行换成历史里最近的三行（L22–L24）。
+    // Top 3 viewport rows are replaced by the 3 most recent history rows (L22-L24).
     expect(topHistory(mounted)).toBe("L22L23L24");
 
     wheel(mounted, 3);

@@ -22,9 +22,9 @@ import {
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 import { openDeviceRecords } from "./records-channel.ts";
 
-// 接力（SIGO-79）：桌面托管的 Companion 收到工作台的焦点与电脑离开状态，在经中继的 Inbox 流里带上接力条目。
-// 锁屏用 powerMonitor 的 lock-screen / unlock-screen 事件注入（不锁真实屏幕）。手机一侧用 Node 侧受信设备
-// 订阅 Inbox 流、打开查看流，与手机 App 走同一条隧道和同一组 API。
+// Handoff (SIGO-79): Desktop's managed Companion receives workbench focus and computer away state, and includes handoff entries in the relayed Inbox stream.
+// Screen lock is injected via powerMonitor lock-screen / unlock-screen events (without locking the real screen). On the phone side, a Node trusted device
+// subscribes to the Inbox stream and opens the view stream through the same tunnel and APIs as the mobile app.
 
 test.setTimeout(150_000);
 
@@ -50,7 +50,7 @@ test("desktop handoff: brief glance emits nothing; focusing over 30s then lockin
     const phone = await createDevice();
     const session = await linked.trust(phone, { name: "Ada 的 iPhone", kind: "phone" });
 
-    // 换成桌面托管的 Companion（同一状态目录，已挂到账号）：只有它会收到工作台焦点。
+    // Switch to desktop's managed Companion (same state directory, already linked to account): only it receives workbench focus.
     await linked.companion.stop();
     app = await launchDesktop(root, linked.site.service.origin);
     const desktop = app;
@@ -73,7 +73,7 @@ test("desktop handoff: brief glance emits nothing; focusing over 30s then lockin
     }).toPass({ timeout: 20_000 });
     const reference = { environmentId: target.environmentId, coreId, address: "t7" };
 
-    // 手机的 Inbox 流：后台按事件更新本地 Inbox。
+    // Phone's Inbox stream: updates local Inbox in the background from events.
     const inboxProof = await proveDevice(target, phone, "inbox", session);
     const stream = await environmentStream(target, "/api/inbox/stream", inboxProof, session);
     expect(stream.status).toBe(200);
@@ -83,7 +83,7 @@ test("desktop handoff: brief glance emits nothing; focusing over 30s then lockin
         for await (const line of stream.lines)
           phoneInbox.inbox = applyInboxEvent(phoneInbox.inbox, inboxEventSchema.parse(line));
       } catch {
-        // 测试结束关隧道时流以错误结束；断言只看收到的事件。
+        // Stream ends with an error when closing the tunnel at test end; assertions only check received events.
       }
     })();
     await expect.poll(() => phoneInbox.inbox).toBeDefined();
@@ -98,7 +98,7 @@ test("desktop handoff: brief glance emits nothing; focusing over 30s then lockin
         .getByRole("link", { name: "handoff-probe", exact: true })
         .press("Enter");
     try {
-      // 只扫一眼：打开终端几秒就锁屏，没有接力。
+      // Brief glance: open terminal for a few seconds and lock screen -> no handoff.
       await openProbe();
       await expect(window.getByRole("heading", { name: "handoff-probe" })).toBeVisible();
       await power("lock-screen");
@@ -106,7 +106,7 @@ test("desktop handoff: brief glance emits nothing; focusing over 30s then lockin
       expect(handoff()).toBeUndefined();
       await power("unlock-screen");
 
-      // 回到终端列表（不再聚焦），再打开并停留超过 30 秒后锁屏：接力指向同一终端。
+      // Return to terminal list (unfocus), then reopen and dwell over 30s before locking -> handoff points to the same terminal.
       await window.getByRole("link", { name: "All terminals" }).press("Enter");
       await expect(window.getByRole("heading", { name: "handoff-probe" })).toBeHidden();
       await openProbe();
@@ -122,11 +122,11 @@ test("desktop handoff: brief glance emits nothing; focusing over 30s then lockin
       expect(leftAt).toBeLessThanOrEqual(lockedAt);
       expect(expiresAt - leftAt).toBe(HANDOFF_TTL_MS);
 
-      // 回到电脑（解锁）：消失。
+      // Return to computer (unlock) -> handoff clears.
       await power("unlock-screen");
       await expect.poll(handoff, { timeout: 10_000 }).toBeUndefined();
 
-      // 焦点没变、仍停留够久：再锁屏又出现；手机打开这个终端后消失。
+      // Focus unchanged and still dwelt long enough: locking again resurfaces handoff; opening that terminal on phone clears it.
       await power("lock-screen");
       await expect.poll(handoff, { timeout: 10_000 }).toMatchObject({ reference });
       const { status, channel: viewer } = await openDeviceRecords(target, phone, session);

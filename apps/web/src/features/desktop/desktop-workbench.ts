@@ -8,21 +8,24 @@ import { accountEnvironmentsSchema, type DeviceKey } from "@sigo/relay/contract"
 import { z } from "zod";
 
 /**
- * Host 接口（ADR-0014）：桌面 preload 给出的 `window.desktopWorkbench`，只含原生壳能力（标题栏、菜单快捷键截获、
- * 开机自启、Companion 进程生命周期）和留在主进程的桌面账号会话（PKCE + 深链登录、账号 Bearer 不出主进程，
- * 经它代办中继放行凭据、grant 与「添加手机」的登录交接）。环境能力一律经同源 `/api` 由 Companion 提供，不进这里；
- * 本机环境 id 来自页面上的本机环境标记。
+ * Host interface (ADR-0014): `window.desktopWorkbench` exposed by Desktop preload. Contains only native
+ * shell capabilities (title bar, menu shortcut interception, launch at login, Companion process lifecycle)
+ * and the Desktop Account session kept in the main process (PKCE + deep-link sign-in; the Account bearer
+ * token never leaves the main process and is used to broker Relay credentials, grants, and "Add phone"
+ * login handoffs). Environment capabilities all go through same-origin `/api` served by Companion; the
+ * local Environment ID comes from the page's local-environment meta tag.
  */
 export interface DesktopWorkbench {
-  /** 所配的账号服务 origin（未校验，未配置时 undefined）；经中继打开其他电脑时连它（SIGO-167）。 */
+  /** Configured Account Service origin (unvalidated, undefined when unset); used when opening other computers via Relay (SIGO-167). */
   service: unknown;
-  /** 这台电脑的名字（未校验）：经中继接入其他电脑时自报的设备名。 */
+  /** Name of this computer (unvalidated): device label advertised when connecting to other computers via Relay. */
   deviceName: unknown;
-  /** `inset`：macOS 窗口没有系统标题栏，红绿灯压在页面左上角，页面要留位置并给出拖动区。 */
+  /** `inset`: macOS window has no system title bar; traffic lights overlap the top-left corner, so the page must reserve space and provide a drag region. */
   titleBar: "inset" | "native";
   /**
-   * 终端数据通道（ADR-0028，SIGO-289）：`connect` 向主进程要一条，回复随后以 `{sigo: "terminal-records-link"}` 消息
-   * 投到 window（托管 Companion 时带 MessagePort）。见 `terminal-records.ts`。
+   * Terminal data channel (ADR-0028, SIGO-289): `connect` requests a link from the main process, which
+   * replies asynchronously via a `{sigo: "terminal-records-link"}` window message (carrying a MessagePort
+   * when Companion is managed). See `terminal-records.ts`.
    */
   terminalRecords?: { connect(): void };
   shortcuts: {
@@ -40,33 +43,36 @@ export interface DesktopWorkbench {
   signIn(provider: string): Promise<void>;
   cancelSignIn(): Promise<void>;
   signOut(): Promise<void>;
-  /** 「我的电脑」；未登录时为 undefined。 */
+  /** "My computers"; undefined when signed out. */
   environments(): Promise<unknown>;
   /**
-   * 经中继打开账号下其他电脑要的账号材料（SIGO-167）：账号 Bearer 不出主进程。`credential` 回账号 JWT 或
-   * null（未登录）；`grant` 回 `{grant}` 或 `{refused: "not_in_account"}`。
+   * Account material required to open other computers on the Account via Relay (SIGO-167): the Account bearer
+   * never leaves the main process. `credential` returns an Account JWT or null (signed out); `grant` returns
+   * `{grant}` or `{refused: "not_in_account"}`.
    */
   relay: {
     credential(): Promise<unknown>;
     grant(environmentId: string, key: DeviceKey): Promise<unknown>;
   };
   /**
-   * 「添加手机」的一次性登录交接凭据（连同服务与账号显示名）；未登录或这台电脑没挂到账号时为 undefined。
-   * ticket 由窗口经 Companion API 要，二维码在渲染进程拼。
+   * One-time login handoff credential for "Add phone" (along with Service and Account display name); undefined
+   * when signed out or when this computer is not linked to the Account. The ticket is requested from
+   * Companion API by the window, and the QR code is assembled in the renderer.
    */
   addDeviceLogin: { issue(): Promise<unknown>; cancel(token: string): Promise<void> };
   /**
-   * 本机 Companion 的生命周期（宿主托管的 utility process）在服务与否变化时回调，`serving` 未校验；返回取消订阅。
-   * Companion 的状态本身（由谁运行）经本机 API `/api/companion` 读。
+   * Local Companion lifecycle callback (host-managed utility process) invoked when serving state changes;
+   * `serving` is unvalidated. Returns an unsubscribe function. Companion ownership status itself is read
+   * via the local `/api/companion` endpoint.
    */
   onCompanionChange(listener: (serving: unknown) => void): () => void;
-  /** 主进程托管的 Companion 与终端 Host 退出/重启脱敏诊断日志（经 IPC 获取，供连接日志对话框合并展示）。 */
+  /** Sanitized exit/restart diagnostics for main-process-managed Companion and Terminal Host (fetched via IPC for the connection log dialog). */
   processLog?: () => Promise<unknown>;
-  /** 「开机时在后台启动 Sigo」：读写系统登录项。 */
+  /** "Start Sigo in background on login": reads and updates the system login item. */
   loginItem: { state(): Promise<unknown>; set(openAtLogin: boolean): Promise<unknown> };
-  /** 开机启动开关随账号自动改变时回调；返回取消订阅。 */
+  /** Invoked when the launch-at-login setting changes automatically with the Account; returns an unsubscribe function. */
   onLoginItemChange(listener: () => void): () => void;
-  /** 主进程账号状态变化时回调；返回取消订阅。 */
+  /** Invoked when the main-process Account state changes; returns an unsubscribe function. */
   onAccountChange(listener: () => void): () => void;
 }
 
@@ -76,19 +82,19 @@ declare global {
   }
 }
 
-/** 读 preload 给出的桌面 bridge；只在启动入口和 router context 识别壳时调用。构建期预渲染没有 `window`。 */
+/** Reads the Desktop bridge exposed by preload; called only at startup entry points and router context shell detection. No `window` exists during build-time prerendering. */
 export function readDesktopBridge(): DesktopWorkbench | undefined {
   return typeof window === "undefined" ? undefined : window.desktopWorkbench;
 }
 
-/** 桌面主进程经 IPC 给出的账号状态（不含凭据）；渲染端仍按外部输入校验。 */
+/** Account state exposed by the Desktop main process over IPC (no credentials); still validated as external input in the renderer. */
 export const desktopAccountSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("unavailable") }),
   z.object({
     kind: z.literal("signed_out"),
     providers: z.array(accountProviderSchema),
     failed: z.enum(["sign_in_failed", "service_unreachable"]).optional(),
-    /** 这台电脑已挂到账号（如 `sigo login`），但桌面没有账号会话。 */
+    /** This computer is already linked to an Account (e.g., via `sigo login`), while Desktop has no Account session. */
     linked: z.object({ server: z.string() }).optional(),
   }),
   z.object({ kind: z.literal("signing_in"), provider: accountProviderSchema }),
@@ -103,7 +109,7 @@ export const desktopAccountSchema = z.discriminatedUnion("kind", [
 ]);
 export type DesktopAccountState = z.infer<typeof desktopAccountSchema>;
 
-/** 「我的电脑」：账号下的电脑与配额，`self` 是这台电脑。 */
+/** "My computers": computers and quota under the Account, with `self` marking this computer. */
 export const desktopEnvironmentsSchema = accountEnvironmentsSchema
   .extend({
     environments: z.array(
@@ -113,5 +119,5 @@ export const desktopEnvironmentsSchema = accountEnvironmentsSchema
   .optional();
 export type DesktopEnvironments = NonNullable<z.infer<typeof desktopEnvironmentsSchema>>;
 
-/** 开机启动开关的当前值（以系统登录项为准）。 */
+/** Current value of the launch-at-login toggle (reflecting the system login item). */
 export const desktopLoginItemSchema = z.object({ openAtLogin: z.boolean() });

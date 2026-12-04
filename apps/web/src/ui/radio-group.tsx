@@ -28,7 +28,7 @@ const RadioGroupItem = React.forwardRef<
       ref={ref}
       data-slot="radio-group-item"
       className={cn(
-        // 透明底，环用 inset 阴影画——未选 1.5px control-edge，选中 5px primary 粗环。
+        // Transparent background, ring drawn with inset box-shadow -- 1.5px control-edge unchecked, 5px primary thick ring checked.
         "aspect-square size-4 shrink-0 rounded-capsule bg-transparent ring-[1.5px] ring-line-control transition-shadow outline-none ring-inset",
         "data-[state=checked]:ring-[5px] data-[state=checked]:ring-fill-primary",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-focus/50",
@@ -41,7 +41,7 @@ const RadioGroupItem = React.forwardRef<
 });
 RadioGroupItem.displayName = "RadioGroupItem";
 
-/** 整行可选的单选（选项是一列文字时用）：选中打勾，不画圆环。 */
+/** Full-row selectable radio option (for text list choices): shows a checkmark when checked instead of a circular ring. */
 const RadioGroupRow = React.forwardRef<
   React.ElementRef<typeof RadioGroupPrimitive.Item>,
   React.ComponentPropsWithoutRef<typeof RadioGroupPrimitive.Item>

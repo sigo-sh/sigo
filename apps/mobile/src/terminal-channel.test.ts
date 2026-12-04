@@ -26,7 +26,7 @@ vi.mock("./environment/join.ts", () => ({
 
 const reference = { environmentId: "env", coreId: "core", address: "t1" };
 
-/** 假隧道：下行按需推记录字节（可拆半条），上行解码记下。 */
+/** Fake tunnel: pushes downstream record bytes on demand (including split records) and decodes/records upstream writes. */
 class FakeTunnel implements RecordsTunnel {
   head: { status: number };
   sent: UpstreamRecord[] = [];
@@ -89,7 +89,7 @@ function environment(...tunnels: FakeTunnel[]) {
   const connection: EnvironmentConnection = {
     id: "env",
     post: vi.fn(),
-    // 签名钥只交给被替身掉的 proveDevice，内容无关。
+    // Signing key is only passed to the mocked proveDevice, so its contents do not matter.
     device: vi.fn(async () => ({}) as DeviceSigner),
     join: vi.fn(async () => undefined),
     openRecords: open,
@@ -141,7 +141,7 @@ describe("openTerminalChannel", () => {
       cols: 80,
       rows: 24,
     });
-    // 一条记录被隧道切成两段也能拼回。
+    // A single record split across two chunks by the tunnel is still reassembled.
     tunnel.pushBytes(output.subarray(0, 5));
     tunnel.pushBytes(output.subarray(5));
     tunnel.push({ kind: "end", reason: "session_ended" });

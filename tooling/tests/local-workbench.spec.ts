@@ -9,18 +9,19 @@ import { localTakes } from "./local-environment.ts";
 import { seedTerminalKeyboardCalibration } from "./terminal-keyboard-fixture.ts";
 import { space } from "./workbench-route-fixture.ts";
 
-// SIGO-160：`sigo start` 在 127.0.0.1 上提供本机工作台（ADR-0014）。浏览器打开它打印的带一次性 token 的地址，
-// 不需要账号就以本机主人身份看到这台电脑的终端、Spaces 与 Inbox，首次输入即接管。
-// 断言外部结果：页面可访问名称、浏览器 cookie、探针 keys / grid；不读 Companion 内部状态。
+// SIGO-160: `sigo start` serves the local workbench on 127.0.0.1 (ADR-0014). Opening its printed URL with
+// a one-time token lets the browser view this computer's Terminals, Spaces, and Inbox as the local owner without
+// an Account, and Take control on first input. Assert external outcomes: accessible names, browser cookies,
+// and probe keys/grid; do not inspect Companion internals.
 
 test.setTimeout(120_000);
 
 const hc = process.env.SIGO_TEST_HC;
 const PROBE = "local-probe";
-/** 夹具 t7 上报的 Agent 状态：Inbox 里出现这一条。真实 core 的探针不上报 Agent 状态。 */
+/** Agent state reported by fixture t7: appears in Inbox. The real core probe does not report agent state. */
 const AGENT: FixtureAgent = { state: "done", createdMs: 1_000, statusMs: 2_000, turn: 1 };
 
-/** 一个 `sigo start`：独立的状态目录，连给定的 core。默认记下引导已走完；`firstLaunch` 时按空目录来。 */
+/** A `sigo start` instance with an isolated state dir connected to the given core. Marks onboarding complete by default; `firstLaunch` starts from an empty dir. */
 function companionEnv(
   root: string,
   name: string,
@@ -41,7 +42,7 @@ function companionEnv(
   };
 }
 
-/** `sigo start` 打印的本机工作台地址（带一次性 token）。 */
+/** Local workbench URL printed by `sigo start` (with one-time token). */
 async function printedUrl(companion: ReturnType<typeof runCompanion>) {
   const origin = await companion.origin;
   let url: URL | undefined;
@@ -55,7 +56,7 @@ async function printedUrl(companion: ReturnType<typeof runCompanion>) {
   return url!;
 }
 
-/** 本机工作台已认证：侧栏有 Inbox 与 Spaces，这台电脑在线。 */
+/** Local workbench is authenticated: sidebar shows Inbox and Spaces, and this computer is online. */
 async function expectWorkbench(page: Page) {
   const sidebar = page.getByRole("navigation", { name: "Inbox and Spaces" });
   await expect(sidebar).toBeVisible({ timeout: 20_000 });
@@ -66,7 +67,7 @@ async function expectWorkbench(page: Page) {
   );
 }
 
-/** 页面以本机主人身份经同源 `/api` 读终端目录（cookie 由浏览器带上），找到探针 t7 的终端地址。 */
+/** Page reads the Terminal directory via same-origin `/api` as the local owner (cookie sent by browser) and finds probe t7's path. */
 async function probePath(page: Page) {
   const directory = (await page.evaluate(async () => {
     const response = await fetch("/api/terminals", {
@@ -93,7 +94,7 @@ test("sigo start 打印本机地址：不登录看到终端、Spaces、Inbox，�
   const core = await startCore(join(root, "core"), PROBE, undefined, hc ? {} : { agent: AGENT });
   let companion: ReturnType<typeof runCompanion> | undefined;
   try {
-    // 已完成分组只展示在共享布局中有窗格的根 Agent。
+    // The Done group only displays root agents that have a Pane in the shared layout.
     if (!hc) {
       const seeded = await layoutRpc(core.socketPath, "doc.set", {
         version: 0,
@@ -109,7 +110,7 @@ test("sigo start 打印本机地址：不登录看到终端、Spaces、Inbox，�
     companion = runCompanion(companionEnv(root, "state", core.socketPath));
     const url = await printedUrl(companion);
     const screen = await captureScreen(page);
-    // 本机页面不经设备证明：没有挑战、没有 grant。
+    // Local page does not use device proof: no challenge, no grant.
     const deviceRequests: string[] = [];
     page.on("request", (request) => {
       const { pathname } = new URL(request.url());
@@ -119,10 +120,10 @@ test("sigo start 打印本机地址：不登录看到终端、Spaces、Inbox，�
 
     await page.goto(url.href);
     await expectWorkbench(page);
-    // token 已从地址栏清掉，地址是本机电脑的工作台。
+    // Token has been stripped from the address bar; URL points to this computer's local workbench.
     expect(new URL(page.url()).searchParams.has("token")).toBe(false);
     expect(new URL(page.url()).pathname).toMatch(/^\/computers\/[A-Za-z0-9_-]+$/);
-    // 本机主人 cookie：HttpOnly、SameSite=Strict、Path=/，名字带实例标识。
+    // Local-owner cookie: HttpOnly, SameSite=Strict, Path=/, with instance ID in the name.
     const cookies = await page.context().cookies(url.origin);
     expect(cookies).toEqual([
       expect.objectContaining({
@@ -133,7 +134,7 @@ test("sigo start 打印本机地址：不登录看到终端、Spaces、Inbox，�
         secure: false,
       }),
     ]);
-    // Inbox 里有探针（夹具上报 Agent 状态「已完成」）。
+    // Inbox shows the probe (fixture reports agent state "Done").
     if (!hc)
       await expect(
         page
@@ -141,7 +142,7 @@ test("sigo start 打印本机地址：不登录看到终端、Spaces、Inbox，�
           .getByRole("button", { name: /Done 1/ }),
       ).toBeVisible();
 
-    // 打开终端：先只看，探针没收到字节；首次输入即接管，按本页尺寸改 PTY。
+    // Open Terminal: start Observing (probe receives zero bytes); first input takes control and resizes PTY to this page's dimensions.
     await seedTerminalKeyboardCalibration(page, url.origin);
     await page.goto(new URL(await probePath(page), url.origin).href);
     await expect.poll(screen).toContain("KEYS[]");
@@ -151,14 +152,14 @@ test("sigo start 打印本机地址：不登录看到终端、Spaces、Inbox，�
     await page.keyboard.type("A");
     await expect.poll(async () => (await core.probe()).keys).toBe("41");
     await expect.poll(screen).toContain("KEYS[41]");
-    // 接管经数据通道发出（ADR-0028）：测试构建的埋点记下本页发出的接管。
+    // Take control sent over data channel (ADR-0028): test hook records the take-control call from this page.
     const takes = await localTakes(page);
     expect(takes).toHaveLength(1);
     const [grid] = takes;
     await expect.poll(async () => (await core.probe()).grid).toEqual([grid?.cols, grid?.rows]);
     expect(deviceRequests).toEqual([]);
 
-    // 刷新：cookie 仍有效，回到同一终端。
+    // Reload: cookie remains valid and returns to the same Terminal.
     await page.reload();
     await expect.poll(screen).toContain("KEYS[41]");
     await expect(page.getByRole("heading", { name: "Reopen local workbench" })).toHaveCount(0);
@@ -184,7 +185,7 @@ test("Companion 重启后旧 cookie 失效，页面提示重新打开；sigo ope
     await expectWorkbench(page);
     const workbench = page.url();
 
-    // 同一个 token 第二次打开：兑换失败，页面提示重新打开。
+    // Second open with the same token: redemption fails and the page prompts to reopen.
     const reuse = await page.context().browser()!.newContext();
     try {
       const again = await reuse.newPage();
@@ -196,13 +197,13 @@ test("Companion 重启后旧 cookie 失效，页面提示重新打开；sigo ope
       await reuse.close();
     }
 
-    // 停掉 Companion 后 sigo open 说明没在运行。
+    // After stopping Companion, `sigo open` reports it is not running.
     await companion.stop();
     const stopped = runSigo(env, "open", "--print");
     expect(stopped.code).toBe(1);
     expect(stopped.output).toContain("Companion is not running");
 
-    // 同一状态目录重启（端口不同）：旧 cookie 不再被认。
+    // Restart with the same state directory (different port): old cookie is no longer recognized.
     companion = runCompanion(env);
     const restarted = await printedUrl(companion);
     await page.goto(new URL(new URL(workbench).pathname, restarted.origin).href);
@@ -210,7 +211,7 @@ test("Companion 重启后旧 cookie 失效，页面提示重新打开；sigo ope
       timeout: 20_000,
     });
 
-    // sigo open 现签 token：打开后恢复。
+    // `sigo open` signs a fresh token: opening it restores access.
     const opened = runSigo(env, "open", "--print");
     expect(opened.code).toBe(0);
     const href = /^(http:\/\/127\.0\.0\.1:\d+\/\?token=\S+)$/m.exec(opened.output)?.[1];
@@ -244,7 +245,7 @@ test("同一浏览器里两个本机实例（同主机名、不同端口）：�
     await other.goto(urlB.href);
     await expectWorkbench(other);
 
-    // 两个 cookie 都在（cookie 不按端口隔离，名字不同才不会互相覆盖）。
+    // Both cookies coexist (cookies are not isolated by port, so distinct names prevent overwriting each other).
     const names = (await page.context().cookies("http://127.0.0.1")).map(({ name }) => name);
     expect(names.filter((name) => name.startsWith("sigo_local_"))).toHaveLength(2);
 

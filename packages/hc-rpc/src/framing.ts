@@ -30,13 +30,14 @@ export function encodeFrame(channel: number, kind: number, data: Buffer): Buffer
 }
 
 /**
- * framed 事件通道上的字节流按行切成消息：hc 在事件通道上写的是按行的 JSON（每条以换行结尾），突发时一帧里攒多条，
- * 按字节信用切帧时一条也可能跨帧，所以帧边界不是消息边界（控制通道 0 才是一帧一条）。
+ * Splits byte stream on framed event channels into line-delimited messages: hc writes newline-delimited JSON on event channels,
+ * coalescing multiple items into one frame during bursts or splitting one item across frames under byte-credit limits,
+ * so frame boundaries are not message boundaries (only control channel 0 is one message per frame).
  */
 export class JsonLines {
   #rest: Buffer = Buffer.alloc(0);
 
-  /** 收下一帧，返回其中已完整的各行（不含换行、跳过空行）；没收完的留到下一帧。 */
+  /** Push the next frame and return completed lines (without newlines, skipping blank lines); incomplete trailing bytes stay buffered for the next frame. */
   push(chunk: Buffer): Buffer[] {
     const data = this.#rest.length > 0 ? Buffer.concat([this.#rest, chunk]) : chunk;
     const lines: Buffer[] = [];
@@ -90,7 +91,7 @@ export type JsonRpcIncoming =
   | { kind: "error"; id: number; error: CoreRpcError }
   | { kind: "notification"; method: string; params: unknown };
 
-/** 解析 channel 0 上的一条 JSON-RPC 2.0 消息（回复或服务端通知）。 */
+/** Parse a single JSON-RPC 2.0 message on channel 0 (reply or server notification). */
 export function parseJsonRpcMessage(message: Buffer): JsonRpcIncoming {
   const parsed: unknown = JSON.parse(message.toString());
   if (typeof parsed !== "object" || parsed === null) {

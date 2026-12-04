@@ -11,11 +11,11 @@ import type { z } from "zod";
 
 import type { OwnerSession } from "./companion-client.ts";
 
-// 主进程要的环境信息与挂账号都经本机主人 API 问 Companion（ADR-0014）：主进程不读写环境状态目录，
-// 挂账号与本机页面、`sigo login` 是同一个实现，挂上后由 Companion 自己重连中继（不经宿主消息）。
-// 不依赖 Electron，单测直接对一个真实 Companion 跑。
+// Environment info and account linking for the main process go through the Local owner API to Companion (ADR-0014): the main process never reads or writes the environment state directory.
+// Account linking shares the same implementation as the local page and `sigo login`; once linked, Companion reconnects to Relay on its own (without host messages).
+// Independent of Electron; unit tests run directly against a real Companion.
 
-/** 挂账号最多等这么久（Companion 再等账号服务最多 10 秒）。 */
+/** Maximum time to wait for account linking (Companion waits at most 10s for the account Service). */
 const LINK_TIMEOUT_MS = 20_000;
 
 export class CompanionRefused extends Error {
@@ -48,7 +48,7 @@ async function post<T>(
   return parsed.data;
 }
 
-/** 这台电脑的环境（经本机主人会话访问状态目录上在服务的 Companion）。 */
+/** This Computer's Environment (accessed via a Local owner session to the Companion serving the state directory). */
 export class CompanionEnvironment {
   readonly #session: OwnerSession;
   #local: Promise<LocalEnvironment> | undefined;
@@ -57,7 +57,7 @@ export class CompanionEnvironment {
     this.#session = session;
   }
 
-  /** 环境 id 与名字：一个状态目录上不变，拿到一次就缓存；失败不缓存，下次重问。 */
+  /** Environment ID and name: immutable per state directory, cached once fetched; failures are not cached and will be retried next time. */
   local(): Promise<LocalEnvironment> {
     this.#local ??= post(
       this.#session,
@@ -72,12 +72,12 @@ export class CompanionEnvironment {
     return this.#local;
   }
 
-  /** 这台电脑此刻挂着的账号（`linked`）与最近一轮挂账号的结果。 */
+  /** The Account currently linked to this Computer (`linked`) and the result of the latest link attempt. */
   linkStatus(signal: AbortSignal): Promise<AccountLinkStatus> {
     return post(this.#session, ACCOUNT_LINK_STATUS_PATH, {}, accountLinkStatusSchema, signal);
   }
 
-  /** 用桌面账号会话把这台电脑挂到账号；回复时这一轮已结束，挂上了 Companion 已在重连中继。 */
+  /** Link this Computer to the Account using the desktop Account session; by the time this responds, the attempt has finished and Companion is already reconnecting to Relay if linked. */
   link(service: URL, bearer: string): Promise<AccountLinkStatus> {
     return post(
       this.#session,

@@ -1,26 +1,26 @@
-// 终端读屏层（SIGO-188）：画面在 canvas / Worker 里，读屏软件看不到。这里在视图根节点里放一份视觉隐藏的
-// DOM：可见行列表（读屏逐行浏览）和 aria-live 播报区（新输出增量播报）。
+// Terminal screen-reader layer (SIGO-188): rendering lives inside canvas / Worker, invisible to screen readers.
+// This mounts a visually hidden DOM mirror inside the view root: a visible line list (for line-by-line screen-reader navigation) and an aria-live region (for incremental output announcements).
 //
-// 更新不进渲染热路径：视图只在内容、滚动、尺寸变化时调 invalidate()，这里用定时器节流（SYNC_MS）后统一读一次
-// 文字、只改变了的行；播报再按「安静 QUIET_MS 或最长 MAX_WAIT_MS」合并成一条，刷屏时只报行数和最后一行。
-// 隐藏的视图不同步、不播报；重新显示、改尺寸时静默重建基线，不把整屏当新输出读出来。
+// Updates stay off the rendering hot path: the view calls invalidate() only on content, scroll, or resize changes; this layer throttles via a timer (SYNC_MS), reads text once,
+// and updates only changed lines. Announcements coalesce after QUIET_MS of silence or at most MAX_WAIT_MS, summarizing floods as line count plus the last line.
+// Hidden views neither sync nor announce; on re-show or resize, the baseline is rebuilt silently instead of reading the whole screen as new output.
 import type { TerminalModel } from "../model.ts";
 import { newOutput, screenLines, viewportLines } from "./screen-text.ts";
 
-/** 内容变化后多久同步一次 DOM 镜像（节流窗口）。 */
+/** Delay after content changes before syncing the DOM mirror (throttle window). */
 export const SYNC_MS = 100;
-/** 新输出停下多久后播报。 */
+/** Silence period after new output stops before announcing. */
 const QUIET_MS = 150;
-/** 持续输出时最长攒多久必须播报一次。 */
+/** Maximum wait during continuous output before forcing an announcement. */
 const MAX_WAIT_MS = 1000;
-/** 一条播报最多逐行读出的行数与字数；超出改成摘要。 */
+/** Maximum lines and characters to read verbatim in one announcement; beyond this, fall back to a summary. */
 const MAX_LINES = 10;
 const MAX_CHARS = 500;
-/** 摘要里「最后一行」最多读多少字。 */
+/** Maximum characters of the "last line" included in a summary announcement. */
 const MAX_LAST_CHARS = 200;
-/** 播报区保留的最近条数（旧的移除不会被读出，aria-relevant 只含 additions）。 */
+/** Number of recent entries kept in the live region (removing old entries does not re-announce because aria-relevant is additions-only). */
 const KEEP_ANNOUNCEMENTS = 3;
-/** 记下的用户输入（用来去掉回显）最多保留多久、多长。 */
+/** How long and how many characters of typed user input are retained for echo stripping. */
 const TYPED_TTL_MS = 2000;
 const TYPED_MAX = 256;
 
@@ -47,9 +47,9 @@ const VISUALLY_HIDDEN: Partial<CSSStyleDeclaration> = {
   pointerEvents: "none",
 };
 
-/** 只留可打印字符；带控制字符（方向键、Ctrl 组合、粘贴括号）的输入不会原样回显，返回空串。 */
+/** Keep only printable characters; inputs with control characters (arrow keys, Ctrl combos, bracketed paste) do not echo verbatim, so return empty string. */
 function printable(data: string): string {
-  // oxlint-disable-next-line no-control-regex -- 判断的就是控制字符
+  // oxlint-disable-next-line no-control-regex -- intentionally matching control characters
   return /[\u0000-\u001f\u007f]/u.test(data) ? "" : data;
 }
 
@@ -65,7 +65,7 @@ export class ScreenReaderLayer {
   readonly #list: HTMLDivElement;
   readonly #live: HTMLDivElement;
   #rowTexts: string[] = [];
-  /** 上次同步时的屏幕文字与历史长度；null = 下次同步只建基线、不播报。 */
+  /** Screen text and scrollback length from last sync; null = next sync builds baseline silently without announcing. */
   #baseline: { lines: string[]; scrollback: number } | null = null;
   #needsSnapshot = false;
   #visible = true;
@@ -94,10 +94,10 @@ export class ScreenReaderLayer {
     this.invalidate();
   }
 
-  /** 内容、滚动位置或尺寸变了：节流后同步一次。 */
+  /** Content, scroll position, or dimensions changed: sync once after throttle delay. */
   invalidate(frame?: "snapshot"): void {
     if (!this.#visible) return;
-    // 改尺寸时网格会先清空。完整快照到达时即记住重排后的文字，下一个差分仍须播报。
+    // Grid clears first on resize. Capture the reflowed text as soon as the full snapshot arrives so the next diff still announces.
     if (frame === "snapshot" && (!this.#baseline || this.#needsSnapshot)) {
       this.#baseline = this.#screen();
       this.#needsSnapshot = false;
@@ -109,7 +109,7 @@ export class ScreenReaderLayer {
     }, SYNC_MS);
   }
 
-  /** 屏幕整体换了（改尺寸、重建终端状态）：下次同步静默建基线。 */
+  /** Screen was replaced wholesale (resize, terminal state reset): build baseline silently on next sync. */
   reset(): void {
     this.#baseline = null;
     this.#needsSnapshot = true;
@@ -123,13 +123,13 @@ export class ScreenReaderLayer {
       this.reset();
       return;
     }
-    // 看不见的窗格不播报：丢掉攒着的播报，显示时重建基线。
+    // Hidden panes do not announce: drop queued announcements and rebuild baseline when shown again.
     this.#clearTimers();
     this.#pendingChunks = [];
     this.#pendingLines = 0;
   }
 
-  /** 用户打出的字（按键与输入法确认）：回显出来时不再播报，读屏已经读过按键。 */
+  /** Record characters typed by the user (keystrokes and IME commits) so their echo is not announced again (screen reader already spoke the keystrokes). */
   noteTyped(data: string): void {
     const text = printable(data);
     if (!text) return;
@@ -215,7 +215,7 @@ export class ScreenReaderLayer {
     while (this.#live.children.length > KEEP_ANNOUNCEMENTS) this.#live.firstElementChild?.remove();
   }
 
-  /** 去掉开头与用户输入一致的部分（回显）；对不上就不再等这段输入。 */
+  /** Strip leading text matching recent user input (echo); stop matching once it diverges. */
   #stripEcho(chunks: readonly string[]): string[] {
     if (performance.now() - this.#typedAt > TYPED_TTL_MS) this.#typed = "";
     const result: string[] = [];
@@ -224,7 +224,7 @@ export class ScreenReaderLayer {
         result.push(chunk);
         continue;
       }
-      // 行尾空白在读行时去掉了，续写片段可能以提示符后的空格开头（「$」→「$ ls」得到「 ls」）。
+      // Trailing whitespace is stripped when reading lines, so a continuation fragment may start with the space after a prompt ("$" -> "$ ls" yields " ls").
       const body = commonPrefix(chunk, this.#typed) ? chunk : chunk.trimStart();
       const echoed = commonPrefix(body, this.#typed);
       this.#typed = echoed ? this.#typed.slice(echoed) : "";

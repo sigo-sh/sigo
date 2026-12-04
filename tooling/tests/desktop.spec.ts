@@ -16,9 +16,10 @@ const probe = fileURLToPath(new URL("../../docs/prototypes/dual-viewer/probe.py"
 const directViewer = fileURLToPath(new URL("./direct-viewer.py", import.meta.url));
 const hc = process.env.SIGO_TEST_HC;
 
-// 桌面终端走数据通道（ADR-0028，SIGO-289）：画面在本地 VT 里重放，按键、粘贴、尺寸经直达 Companion 的端口。
-// 探针的 keys、grid、pid 断言与改造前相同。
-// 标题写成字面量：设计稿 manifest 的用例登记（design:check）按标题原文查找。
+// Desktop terminals use the data channel (ADR-0028, SIGO-289): frames replay in local VT, while keys, paste, and resize
+// go directly through Companion's port.
+// Probe keys, grid, and pid assertions remain unchanged.
+// Write the title as a literal: design-board manifest case registration (`design:check`) looks it up by exact title text.
 test("desktop discovers local core offline, edits layout and terminal, and restores same program after reopen @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
@@ -87,14 +88,14 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
     ).toEqual({
       require: "undefined",
       local: expect.stringMatching(/^[0-9a-f-]{36}$/),
-      // 桥接口只含原生壳能力与桌面账号会话（ADR-0014）；本机环境 id 来自页面上的本机环境标记。
+      // Bridge exposes only native shell capabilities and desktop Account session (ADR-0014); local Environment ID comes from the page's local Environment marker.
       bridge: [
-        // 账号服务与本机名（SIGO-167）：渲染进程经 Web 的中继客户端打开账号下其他电脑。
+        // Account Service and local device name (SIGO-167): renderer opens other Computers under the Account via Web's Relay client.
         "service",
         "deviceName",
         "titleBar",
         "shortcuts",
-        // 终端数据通道（ADR-0028，SIGO-289）：要一条直达 Companion 的端口或它的回环地址，数据不经主进程。
+        // Terminal data channel (ADR-0028, SIGO-289): needs a direct port or loopback address to Companion; data bypasses the main process.
         "terminalRecords",
         "clipboard",
         "account",
@@ -102,7 +103,7 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
         "cancelSignIn",
         "signOut",
         "environments",
-        // 经中继打开其他电脑的账号材料：只有中继 JWT 与代签 grant，没有 Bearer（SIGO-167）。
+        // Account credentials for opening other Computers via Relay: only Relay JWT and delegated grant, no Bearer token (SIGO-167).
         "relay",
         "addDeviceLogin",
         "onCompanionChange",
@@ -111,7 +112,7 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
         "onAccountChange",
       ].sort(),
     });
-    // MainCards 画板四块：侧栏全高 ｜ 标签栏 44px / 窗格区 / 状态栏 28px。
+    // MainCards board four regions: full-height sidebar | 44px tab bar / pane area / 28px status bar.
     const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
     const box = async (locator: ReturnType<typeof page.locator>) => {
       const found = await locator.boundingBox();
@@ -125,7 +126,7 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
     expect(tabsBox).toMatchObject({ x: 264, y: 0, height: 44, width: viewport.width - 264 });
     expect(statusBox).toMatchObject({ x: 264, height: 28, y: viewport.height - 28 });
     if (process.platform === "darwin") {
-      // hiddenInset：侧栏顶行和标签栏空白处是窗口拖动区，标签栏里的控件不是。
+      // hiddenInset: sidebar top row and blank area of tab bar are window drag regions; controls in the tab bar are not.
       expect(await page.evaluate(() => document.documentElement.dataset.titlebar)).toBe("inset");
       const region = (selector: string) =>
         page
@@ -141,7 +142,7 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
         ),
       ).toEqual({ x: 16, y: 16 });
 
-      // 应用菜单展示当前组合，由页面决定是否消费按键。
+      // Application menu shows current bindings, while the page decides whether to consume the keypress.
       await expect
         .poll(() =>
           app!.evaluate(({ Menu }) =>
@@ -157,24 +158,24 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
         ]);
     }
 
-    // 没有配置账号服务：只在本机使用，不显示登录入口。
+    // No Account Service configured: local-only mode, no sign-in entry shown.
     await expect(page.getByRole("region", { name: "Account" })).toHaveCount(0);
 
-    // 旧的「Sigo / Local core / 头像」顶栏已删：侧栏收在底栏，入口只有三个。
+    // Legacy "Sigo / Local core / Avatar" top bar removed: sidebar collapses into the footer with only three entries.
     await expect(page.getByText("Local core")).toHaveCount(0);
     const footer = page.getByLabel("Footer");
     await expect(footer.getByRole("button", { name: "Add phone" })).toBeVisible();
     await expect(footer.getByRole("link", { name: /Account and devices/ })).toBeVisible();
     await expect(footer.getByRole("link", { name: "Settings" })).toBeVisible();
 
-    // 「添加手机」未登录也能打开，只提示先去登录。
+    // "Add phone" can be opened while signed out and only prompts to sign in first.
     await footer.getByRole("button", { name: "Add phone" }).click();
     const addPhone = page.getByRole("dialog", { name: "Add phone" });
     await expect(addPhone).toContainText("Sign in to your account");
     await addPhone.getByRole("button", { name: "Close" }).click();
     await expect(addPhone).toHaveCount(0);
 
-    // 头像进「账号与设备」，齿轮进设置。
+    // Avatar opens "Account and devices"; gear opens Settings.
     await footer.getByRole("link", { name: /Account and devices/ }).click();
     await expect(page.getByRole("navigation", { name: "Settings" })).toBeVisible();
     await expect(page.getByRole("dialog", { name: "Settings" })).toContainText(
@@ -212,20 +213,20 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
     await expect(sidebar).toBeHidden();
     await page.getByRole("button", { name: "Expand sidebar" }).click();
     await expect(sidebar).toBeVisible();
-    // 终端有焦点时 ⌘B 也生效。
+    // Cmd+B also works while a terminal has focus.
     await page.getByRole("link", { name: "desktop-probe", exact: true }).click();
     await page.getByRole("region", { name: "Terminal screen" }).first().focus();
     await nativeKey(app, "B", ["meta"]);
     await expect(sidebar).toBeHidden();
     await nativeKey(app, "B", ["meta"]);
     await expect(sidebar).toBeVisible();
-    // ⌘, 在终端有焦点时也打开设置。
+    // Cmd+, also opens Settings while a terminal has focus.
     await page.getByRole("region", { name: "Terminal screen" }).first().focus();
     await nativeKey(app, ",", ["meta"]);
     await expect(page.getByRole("region", { name: "Local core" })).toContainText(
       "Connected to local herdr-core",
     );
-    // 设置叠在终端页上，关掉仍在这个终端页（SIGO-125）；再经「全部终端」回到工作台。
+    // Settings overlay sits above the terminal page and closing returns to that same terminal page (SIGO-125); then return to the workbench via "All terminals".
     await page.getByRole("button", { name: "Close settings" }).click();
     await expect(
       page.locator(".terminal-view").getByRole("heading", { name: "desktop-probe" }),
@@ -246,7 +247,7 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
       }),
     ).toBe(413);
 
-    // 新建 Space 的入口归侧栏 `+`（SIGO-101）：先把两个标签写进 core 的布局。
+    // New Space entry moved to sidebar `+` (SIGO-101): first write two Tabs into core's layout.
     const tabOf = (id: string, name: string) => ({
       id,
       name,
@@ -271,7 +272,7 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
     });
     expect(seeded.result).toEqual({ version: 1 });
 
-    // 主区清场：没有调试式控件、终端表格和回复框，窗格区铺满。
+    // Clean main area: no debug controls, terminal table, or reply box; Pane area fills the space.
     for (const gone of ["Layout name", "Terminal for new panes", "Reply draft", "Font size"])
       await expect(page.getByLabel(gone)).toHaveCount(0);
     for (const gone of ["New space", "New tab", "Refresh terminals", "Split right", "Close pane"])
@@ -283,7 +284,7 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
     await expect(outputs).toHaveCount(1, { timeout: 10_000 });
     const panesBox = await box(page.locator(".workbench-panes"));
     const paneFrames = page.locator('[data-slot="pane-card"]:visible');
-    // 单窗格也是卡片（决策 0022，SIGO-155）：四周各留 6px 底色。
+    // Even a single Pane is rendered as a card (ADR-0022, SIGO-155) with 6px ground padding on all four sides.
     const GROUND = 6;
     expect(await box(paneFrames.first())).toEqual({
       x: panesBox.x + GROUND,
@@ -298,14 +299,14 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
       "aria-selected",
       "true",
     );
-    // ⌘D 在焦点窗格旁直接开登录 shell 并取得输入焦点。
+    // Cmd+D opens a login shell directly beside the focused Pane and focuses its input.
     await nativeKey(app, "D", ["meta"]);
     const creating = page.getByRole("dialog", { name: "New terminal" });
     await expect(creating).toHaveCount(0);
     await expect(outputs).toHaveCount(2);
     await expect(paneFrames.last()).toHaveAttribute("data-focused", "true");
     await expect(outputs.last()).toHaveAttribute("data-terminal-input-active", "true");
-    // 在 core 里核对新终端的进程、cwd 和归属。
+    // Verify the new terminal's process, cwd, and ownership in core.
     const secondTab = (await layoutRpc(coreSocket, "doc.get")).result.value.spaces[0].tabs[1];
     expect(secondTab.root.children[0]).toMatchObject({
       type: "row",
@@ -326,10 +327,10 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
     expect(facts.argv.slice(1)).toEqual(["-l"]);
     expect(facts.pid).toBeGreaterThan(0);
     await expect(paneFrames.first()).toHaveAttribute("data-focused", "false");
-    // 两张卡片放在 ground 上，外圈和中间各隔 6px（决策 0022）；焦点卡片表面更亮（surface-card），
-    // 非焦点用 surface-card-dim，内容都不降不透明度（决策 0023）。
+    // Two cards sit on ground with 6px outer and inner gaps (ADR-0022); focused card uses brighter surface-card,
+    // unfocused card uses surface-card-dim without dimming content opacity (ADR-0023).
     const [left, right] = [await box(paneFrames.first()), await box(paneFrames.last())];
-    // 窗格区高宽可能带小数，按设备像素取整后差不到 1px。
+    // Pane area dimensions may be fractional; after device-pixel rounding, difference is under 1px.
     expect(Math.abs(left.height - (panesBox.height - 12))).toBeLessThan(1);
     expect(Math.abs(left.width + right.width - (panesBox.width - 18))).toBeLessThan(1);
     const look = (pane: ReturnType<typeof page.locator>) =>
@@ -352,7 +353,7 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
     await expect.poll(() => look(paneFrames.first())).toEqual({ surface: cardDim, content: "1" });
     await expect.poll(() => look(paneFrames.last())).toEqual({ surface: card, content: "1" });
 
-    // 窗格菜单：展开 / 还原、字号、关闭。
+    // Pane menu: expand / restore, font size, close.
     const menu = async (pane: ReturnType<typeof page.locator>, item: string) => {
       await pane.getByRole("button", { name: "Pane menu" }).click();
       await page.getByRole("menuitem", { name: item }).click();
@@ -361,8 +362,8 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
     await expect(outputs).toHaveCount(1);
     await menu(paneFrames.first(), "Restore split");
     await expect(outputs).toHaveCount(2);
-    // 字号看字格宽度（画布宽 ÷ core 的列数）：这一格打开时已按获得注意接管（ADR-0016），换字号后行列按视口
-    // 重算，画布宽度始终贴着视口，只比画布宽会量不出字号变化。
+    // Measure font size via cell width (canvas width / core columns): this Pane took control on attention when opened (ADR-0016),
+    // and changing font size recomputes cols/rows to fit the viewport, so canvas width stays pinned to the viewport and would not show the font size change.
     const canvas = paneFrames.first().locator("canvas");
     const cellWidth = async () => {
       const grid = await paneFrames.first().locator('[data-slot="pane-grid"]').textContent();
@@ -376,11 +377,11 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
     await page.getByRole("menuitem", { name: "Font size" }).click();
     await page.getByRole("menuitemradio", { name: "18 px" }).click();
     await expect.poll(cellWidth).toBeGreaterThan(before18 * 1.2);
-    // 菜单收起、焦点还给第一格的菜单按钮之后，再点最后一格：否则还焦点落在点击之后，焦点窗格被拉回第一格，
-    // ⌘W 会关错窗格。
+    // Wait until menu closes and focus returns to the first Pane's menu button before clicking the last Pane:
+    // otherwise focus restoration fires after the click, pulling focus back to the first Pane and causing Cmd+W to close the wrong Pane.
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(paneFrames.first().getByRole("button", { name: "Pane menu" })).toBeFocused();
-    // ⌘W 关闭焦点窗格（新建的那格）；终端仍在 core 里运行。
+    // Cmd+W closes the focused Pane (the newly created one); the terminal keeps running in core.
     await paneFrames.last().click();
     await expect(paneFrames.last()).toHaveAttribute("data-focused", "true");
     await expect(paneFrames.first()).toHaveAttribute("data-focused", "false");
@@ -392,14 +393,14 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
     await tabs.getByRole("tab", { name: "Main" }).press("Enter");
     await expect(outputs).toHaveCount(1);
 
-    // G2 标签栏：面包屑是 Space 首字母方块和名字，标签带状态点（探针终端没有 agent 上报，为空闲）。
+    // G2 tab bar: breadcrumb shows Space initial badge and name; Tabs have status dots (probe terminal has no agent report, so Idle).
     const tabBar = page.getByRole("region", { name: "Tab bar" });
     await expect(tabBar.locator('[data-slot="space-breadcrumb"]')).toHaveText("EEngineering/");
     await expect(tabs.getByRole("tab", { name: "Main" })).toHaveAttribute("data-status", "idle");
     await expect(
       tabs.getByRole("tab", { name: "Main" }).locator('[data-slot="status-dot"]'),
     ).toHaveAttribute("data-tone", "idle");
-    // 标签栏 `+` 打开新建终端弹窗，默认放新标签；取消后什么也不建。
+    // Tab bar `+` opens the New terminal dialog defaulting to New tab; cancelling creates nothing.
     await tabBar.getByRole("button", { name: "New terminal" }).click();
     await expect(creating.getByRole("radio", { name: "New tab" })).toHaveAttribute(
       "aria-checked",
@@ -410,19 +411,19 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
     });
     await creating.getByRole("button", { name: "Cancel" }).click();
     await expect(creating).toHaveCount(0);
-    // ⌘⇧D 直接在下方开登录 shell，⌘W 再关闭新窗格。
+    // Cmd+Shift+D opens a login shell directly below; Cmd+W closes the new Pane.
     await nativeKey(app, "D", ["meta", "shift"]);
     await expect(creating).toHaveCount(0);
     await expect(outputs).toHaveCount(2);
     const [upper, lower] = [await box(paneFrames.first()), await box(paneFrames.last())];
     expect(lower.y).toBeGreaterThan(upper.y);
-    // 上下两张卡片：左右各留一圈 6px 卡片间距（决策 0022）。
+    // Top and bottom cards: 6px card gap on both left and right sides (ADR-0022).
     expect(Math.abs(upper.width - (panesBox.width - 12))).toBeLessThan(1);
     await expect(paneFrames.last()).toHaveAttribute("data-focused", "true");
     await expect(outputs.last()).toHaveAttribute("data-terminal-input-active", "true");
     await nativeKey(app, "W", ["meta"]);
     await expect(outputs).toHaveCount(1);
-    // 双击重命名、拖动排序、中键关闭，逐个写回 core 的布局。
+    // Double-click rename, drag reorder, and middle-click close each write back to core's layout.
     const tabNames = async () =>
       (await layoutRpc(coreSocket, "doc.get")).result.value.spaces[0].tabs.map(
         ({ name }: { name: string }) => name,
@@ -469,14 +470,14 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
     await expect(tabs.getByRole("tab")).toHaveText(["Second tab", "主线"]);
     await tabs.getByRole("tab", { name: "主线" }).click({ button: "middle" });
     await expect.poll(tabNames).toEqual(["Second tab"]);
-    // 关掉的是选中的标签：改选它旁边的标签。
+    // Closed Tab was active: selection moves to the adjacent Tab.
     await expect(tabs.getByRole("tab", { name: "Second tab" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
     await expect(outputs).toHaveCount(1);
 
-    // 直接在窗格的终端里输入，探针核对到达程序的字节；第一次输入即隐式接管。
+    // Type directly into the Pane's terminal and check bytes reaching the probe; first input implicitly takes control.
     const before = await readProbe();
     const output = outputs.first();
     await output.press("Enter");
@@ -498,25 +499,25 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
     });
     await cdp.send("Input.insertText", { text: "你好" });
     await cdp.send("Input.dispatchKeyEvent", { ...candidate, type: "keyUp" });
-    // 选字的回车不进终端。
+    // Enter confirming IME candidate selection does not go to the terminal.
     await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd");
     await nativeKey(app, "Enter");
     await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd0d");
     await page.keyboard.press("Control+c");
     await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd0d03");
-    // 方向键：探针没开应用光标模式，发 CSI A（按终端模式编码，SIGO-186）。
+    // Arrow keys: probe has not enabled application cursor mode, so send CSI A (encoded per terminal mode, SIGO-186).
     await page.keyboard.press("ArrowUp");
     await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd0d031b5b41");
-    // 没登记的按键原样进终端（esc、ctrl 组合）；登记过的 ⇧⌘P 被应用消费，不进终端。
+    // Unregistered keys pass through to the terminal (Esc, Ctrl combos); registered Cmd+Shift+P is consumed by the app and does not reach the terminal.
     for (const [key, modifiers] of [
       ["Escape", []],
       ["D", ["control"]],
-      // ⇧⌘P 放最后：面板打开后会接走焦点，之后的按键不再进终端。
+      // Put Cmd+Shift+P last: opening the palette takes focus away, so subsequent keys will no longer reach the terminal.
       ["J", ["control"]],
       ["P", ["meta", "shift"]],
     ] as const)
       await nativeKey(app, key, [...modifiers]);
-    // 登记的 ⇧⌘P 打开命令面板，探针不收到该按键。
+    // Registered Cmd+Shift+P opens the Command palette without reaching the probe.
     const paletteDialog = page.getByRole("dialog", { name: "Command palette" });
     await expect(paletteDialog).toBeVisible();
     await expect(page.getByRole("option", { name: /New terminal/ })).toContainText("⌘T");
@@ -551,13 +552,12 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
       expect((await cliClosed)[0]).toBe(0);
     }
 
-    // ⌘T 打开新建终端弹窗（主进程截获），⌘↵ 在新标签里开命令；新标签被选中，命令在登录 shell 里跑。
+    // Cmd+T opens the New terminal dialog (intercepted by main process); Cmd+Enter runs the command in a new Tab, selecting it and running inside a login shell.
     await nativeKey(app, "T", ["meta"]);
     await expect(creating).toBeVisible();
     await creating
       .getByRole("textbox", { name: "Command" })
-      // 输出自成一行：新标签获得注意即按窗格尺寸接管（ADR-0016），shell 收到 SIGWINCH 会清掉并重画提示符
-      // 所在的那一行，和提示符同一行的输出会被一起抹掉。
+      // Put output on its own line: the new Tab takes control at Pane size on attention (ADR-0016), and shell SIGWINCH clears and redraws the prompt line, wiping any output on that line.
       .fill("printf 'NEW-TAB-%s\\n' \"$HOME\"; exec sh");
     await creating.getByLabel("Task name").fill("新标签任务");
     await nativeKey(app, "Enter", ["meta"]);
@@ -592,7 +592,7 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
     }
     page = await app.firstWindow({ timeout: 10_000 });
     await expect(page.getByRole("tab", { name: "Second tab" })).toBeVisible();
-    // 设置页「通用」里能改本机 core（工作台不再放 core 卡片）。
+    // Local core can be changed in Settings -> General (the workbench no longer shows a core card).
     await page.goto(new URL("/?settings=general", page.url()).href);
     await expect(page.getByRole("region", { name: "Local core" })).toContainText(
       "Connected to local herdr-core",
@@ -603,8 +603,8 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
       .getByRole("link", { name: "desktop-probe", exact: true })
       .click();
     await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible();
-    // 找回的是同一个程序、没有多出输入。窗口有焦点时打开即按本窗格尺寸接管（ADR-0016），PTY 尺寸与窗格
-    // 显示的 core 行列一致；窗口没焦点时不接管，仍是关窗前的尺寸——两种都对，只比对 core 与窗格一致。
+    // Reconnects to the same program with no extra input. When the window is focused on open, it takes control at this Pane's size (ADR-0016)
+    // so PTY size matches the core grid shown in the Pane; when unfocused, it does not take control and keeps the pre-close size -- both are valid, so only assert core matches the Pane.
     await expect.poll(readProbe).toMatchObject({ pid: before.pid, keys: keysWithCli });
     await expect
       .poll(async () => {

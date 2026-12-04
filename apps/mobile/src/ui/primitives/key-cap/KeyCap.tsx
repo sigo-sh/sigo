@@ -1,4 +1,4 @@
-// 终端按键（IOSTerminal 接管态的按键栏）：key 底色，按下或锁定（如 Ctrl 已按住）用 key-active，等宽字体。
+// Terminal keycap (for IOSTerminal control-mode key bar): key fill, key-active when pressed or latched (e.g. Ctrl held), monospace font.
 import { Pressable, Text } from "react-native";
 
 import { hitSlopFor } from "../../foundation/hitTarget.ts";
@@ -6,15 +6,15 @@ import { hitSlopFor } from "../../foundation/hitTarget.ts";
 const KEY_HEIGHT = 36;
 
 interface KeyCapProps {
-  /** 键面字形（esc、⇥、^C …）。 */
+  /** Keycap glyph (esc, tab, ^C, ...). */
   label: string;
-  /** 读屏名；字形本身读不清时必填（如「Tab」「Control」）。 */
+  /** Screen-reader label; required when the glyph alone is ambiguous (e.g. "Tab", "Control"). */
   accessibilityLabel?: string;
-  /** 锁定态：修饰键已按住。 */
+  /** Latched state: modifier key is held. */
   active?: boolean;
   disabled?: boolean;
   onPress?: () => void;
-  /** 按住重复：按下即开始，松开停止。 */
+  /** Press-and-hold repeat: starts on press in, stops on press out. */
   onPressIn?: () => void;
   onPressOut?: () => void;
   testID?: string;

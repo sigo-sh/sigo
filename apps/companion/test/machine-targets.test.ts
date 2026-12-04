@@ -8,8 +8,8 @@ import { createInterface } from "node:readline";
 import { CoreSessions } from "@sigo/environment/server";
 import { expect, test } from "vitest";
 
-// SIGO-200 review L6：同一个远端 core 经多条入口发现时，不能因为断线或没有终端的第一条
-// 就把可用的 connected 条目盖住；最终只保留一条机器目标。
+// SIGO-200 review L6: when the same remote core is discovered via multiple entries, a disconnected or empty first entry
+// must not shadow an available connected entry; only one machine target is kept in the end.
 
 let server: Server | undefined;
 let root: string | undefined;

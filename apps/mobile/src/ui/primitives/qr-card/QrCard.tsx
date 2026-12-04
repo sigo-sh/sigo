@@ -1,18 +1,18 @@
-// 二维码块：白底卡 + 深色码点，可选中心图标。码点与底恒为「近黑 on 纯白」，
-// 不跟主题翻转——扫码器对反色 / 低对比码识别率差。码面对读屏隐身，完整文本由旁边那行念。
+// QR code block: white card + dark modules, optional center icon. Modules and background are always near-black on pure white,
+// never inverted with theme -- scanners have poor recognition on inverted or low-contrast codes. Hidden from screen readers; the adjacent text row reads the full value.
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import QRCodeStyled from "react-native-qrcode-styled";
 
 import { RAD } from "../../foundation/radius.ts";
 
-// 二维码识别约束，不是品牌 / 装饰色。
+// QR recognition constraint, not brand / decorative colors.
 const QR_SURFACE = "#FFFFFF";
 const QR_INK = "#0A0C0D";
 
 export type QrCardSize = "md" | "lg";
 
-/** 码面边长与白块静区（pt）：md = App 内地址卡 · lg = 分享卡。 */
+/** Code side length and white quiet zone (pt): md = in-app address card, lg = share card. */
 const SIZE_METRICS: Record<QrCardSize, { readonly code: number; readonly quietZone: number }> = {
   md: { code: 140, quietZone: 15 },
   lg: { code: 196, quietZone: 12 },
@@ -21,12 +21,12 @@ const SIZE_METRICS: Record<QrCardSize, { readonly code: number; readonly quietZo
 const LOGO_RING = 4;
 
 interface QrCardProps {
-  /** 编进码里的内容（原文，不截断）。 */
+  /** Content encoded into the QR code (raw text, untruncated). */
   readonly value: string;
   readonly size?: QrCardSize;
-  /** 码面中心图标；纠错档 M 下图标连白圈须控制在约 5% 码面内。 */
+  /** Center icon over the code; under error correction level M, icon plus white ring must stay within ~5% of the code area. */
   readonly logo?: ReactNode;
-  /** 只收布局类（外边距 / 对齐 / 定位）。 */
+  /** Layout classes only (margin / alignment / positioning). */
   readonly className?: string;
   readonly testID?: string;
 }

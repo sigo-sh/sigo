@@ -34,7 +34,7 @@ export interface PresentedAction {
   unavailable: string | undefined;
   bindings: readonly string[];
   mode: "Character" | "Physical key" | "Named key" | "Host event" | undefined;
-  /** 焦点动作由终端区直接处理。 */
+  /** Focus actions are handled directly by the terminal area. */
   local: boolean;
   editableScopes?: readonly BindingScope[] | undefined;
   bindingStatus?: string | undefined;

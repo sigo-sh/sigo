@@ -69,7 +69,7 @@ describe("@sigo/environment/client 共享环境流辅助", () => {
     expect(recovered.localCoreDisconnected).toBe(false);
     expect(recovered.recovered).toBe(true);
 
-    // 跳号 delta（期望 3 收到 5）返回 resync
+    // Out-of-order delta (expected 3, received 5) returns resync.
     const gap = reduceEnvironmentStreamEvent(recovered.state, {
       kind: "delta",
       revision: 5,

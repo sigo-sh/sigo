@@ -12,8 +12,9 @@ import {
   readRelayCredential,
 } from "../src/relay-account.ts";
 
-// 桌面渲染进程复用 Web 的中继客户端（SIGO-167）：账号 Bearer 留在主进程，渲染进程只能拿到中继放行用的
-// 短期账号 JWT 和绑定自己设备公钥的一次性 grant。主进程不再持有设备钥，升级时清掉旧的设备钥文件。
+// Desktop renderer reuses Web's Relay client (SIGO-167): the Account Bearer stays in the main
+// process; the renderer only gets a short-lived Account JWT for Relay admission and one-time grants
+// bound to its device public key. The main process no longer holds device keys and deletes legacy key files on upgrade.
 
 const COMPUTER = "0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d";
 const KEY: DeviceKey = {

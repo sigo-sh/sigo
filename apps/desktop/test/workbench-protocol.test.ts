@@ -5,8 +5,10 @@ import { devContentSecurityPolicy } from "../src/dev-workbench.ts";
 import { workbenchHeaders } from "../src/workbench-headers.ts";
 import { serveWorkbenchApi } from "../src/workbench-protocol.ts";
 
-// 桌面协议只把字面的 `/api/…` 原样转给本机 Companion（ADR-0014）：页面与本机浏览器一样走同源 `/api`，协议不认
-// 电脑段、不改写路径；账号下其他电脑由渲染进程经 Web 的中继客户端打开，主进程不开中继连接。
+// Desktop protocol forwards literal `/api/...` requests verbatim to the local Companion (ADR-0014):
+// pages use same-origin `/api` just like a local browser, without parsing computer segments or
+// rewriting paths. Other computers under the account are opened by the renderer via the Web Relay
+// client; the main process does not open Relay connections.
 
 const OTHER = "1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d";
 

@@ -19,15 +19,15 @@ const imageNotice = {
   pathInvalid: "Image uploaded, but the path returned by the remote machine cannot be pasted.",
 };
 
-/** 发起上传前的大小核对（HTTP 与数据通道共用）。 */
+/** Pre-upload size check (shared by HTTP and data channel). */
 export function checkTerminalImageSize(size: number): void {
   if (size > MAX_TERMINAL_IMAGE_BYTES) throw new ImagePasteFailure(imageNotice.tooLarge);
   if (!size) throw new ImagePasteFailure(imageNotice.empty);
 }
 
 /**
- * 数据通道 paste 记录的结果（ADR-0028，SIGO-288）→ 与 HTTP 上传同一组反馈：写入与否按 written / unsent 返回，
- * 上传、格式、路径失败抛 {@link ImagePasteFailure}（文案同 HTTP 路径）。
+ * Result of a data-channel paste record (ADR-0028, SIGO-288) -> maps to the same feedback as HTTP upload:
+ * returns written / unsent depending on whether the path was written; upload, format, or path errors throw {@link ImagePasteFailure} (matching HTTP copy).
  */
 export function terminalImagePasteResult(result: PasteResult): "written" | "unsent" {
   switch (result) {

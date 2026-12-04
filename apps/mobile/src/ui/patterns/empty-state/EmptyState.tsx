@@ -1,5 +1,5 @@
-// 列表空态：图标块 + 可选标题 + 说明 + 可选操作。
-// Sigo 版不引入 Berth 的 IconHero / SwiftUI ContentUnavailableView，双端同一份 JS 版式。
+// List empty state: icon badge + optional title + description + optional action.
+// Sigo does not import Berth's IconHero or SwiftUI ContentUnavailableView; both platforms share one JS layout.
 import { Text, View } from "react-native";
 
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";

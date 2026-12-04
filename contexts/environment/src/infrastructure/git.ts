@@ -1,9 +1,10 @@
 import { execFile } from "node:child_process";
 
-// 环境一侧调用 git 的唯一入口（ADR-0009）：execFile 直接执行、不经 shell，每次都带覆盖项，去掉继承来的 GIT_* 变量，
-// 设超时，失败一律返回 undefined。仓库投影和新建 worktree 共用。
+// Single entrypoint for invoking git on the Environment side (ADR-0009): run directly via execFile without a shell,
+// always pass hardening overrides, strip inherited GIT_* env vars, enforce a timeout, and return undefined on any failure.
+// Shared by repository projection and worktree creation.
 
-/** 每次调用都带的覆盖项：仓库 `.git/config` 归仓库作者控制，不让它借 fsmonitor、hooks、外部 diff、分页器执行命令。 */
+/** Overrides passed on every invocation: repo `.git/config` is controlled by the repo author, so block fsmonitor, hooks, external diff, and pager execution. */
 export const GIT_HARDENING: readonly string[] = [
   "-c",
   "core.fsmonitor=false",
@@ -17,7 +18,7 @@ export const GIT_HARDENING: readonly string[] = [
 
 const MAX_OUTPUT_BYTES = 1024 * 1024;
 
-/** 去掉继承来的 `GIT_*` 变量（可能把命令重定向到别的仓库或开启 trace），再加只读、不提示凭据的开关。 */
+/** Strip inherited `GIT_*` variables (which could redirect commands to another repo or enable tracing) and add non-interactive read-only flags. */
 export function gitEnvironment(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env))
@@ -28,7 +29,7 @@ export function gitEnvironment(): NodeJS.ProcessEnv {
 }
 
 export interface GitRunner {
-  /** 在 cwd 里跑 `git <覆盖项> <args>`，成功时返回 stdout，失败或超时返回 undefined。 */
+  /** Run `git <hardening> <args>` in cwd; returns stdout on success, or undefined on failure or timeout. */
   run(args: readonly string[], cwd: string, timeoutMs?: number): Promise<string | undefined>;
 }
 
@@ -37,7 +38,7 @@ export function gitRunner(git: string, timeoutMs: number): GitRunner {
   return {
     run: (args, cwd, timeout = timeoutMs) =>
       new Promise((done) => {
-        // execFile 直接执行，不经 shell；超时就杀掉。
+        // Run directly with execFile without a shell; kill on timeout.
         const child = execFile(
           git,
           [...GIT_HARDENING, ...args],
@@ -52,7 +53,7 @@ export function gitRunner(git: string, timeoutMs: number): GitRunner {
           },
           (error, stdout) => done(error ? undefined : stdout),
         );
-        // git 不该读 stdin；关掉它，万一有交互也立即拿到 EOF 而不是挂到超时。
+        // git should not read stdin; close it immediately so unexpected prompts get EOF instead of hanging until timeout.
         child.stdin?.end();
       }),
   };

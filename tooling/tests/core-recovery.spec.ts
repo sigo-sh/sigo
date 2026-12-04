@@ -9,12 +9,12 @@ import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// SIGO-257：本机 core 真失联后自动恢复端到端验收：
-// - 冻结无响应与连接关闭/重启分别触发独立探测与立即重连，带上限抖动退避恢复。
-// - 睡眠期间不计入连续失败，唤醒后立即主动复核。
-// - 窗格保留最后一帧并显示最后画面时间，恢复自动附着仍存在的终端；新首帧与输入权就绪前禁止输入，
-//   恢复沿用接管仲裁，不抢走其他设备持有的输入权。
-// - 连接日志区分建连、握手、RPC、心跳、关闭等阶段并记录耗时与恢复结果，排除凭据、终端内容与输入。
+// SIGO-257: End-to-end acceptance for automatic recovery after real local core disconnect:
+// - Frozen/unresponsive core vs connection close/restart trigger independent probing and immediate reconnect respectively, recovering with capped jittered backoff.
+// - Sleep periods do not count toward consecutive failures; waking immediately triggers an active recheck.
+// - Panes keep the last frame and display the last-frame timestamp, and automatically reattach to surviving terminals on recovery;
+//   input is disabled until a new first frame and control authority are ready, and recovery preserves takeover arbitration without stealing input control held by another device.
+// - Connection log distinguishes connect, handshake, RPC, heartbeat, and close stages with durations and recovery outcomes, excluding credentials, terminal content, and input.
 
 const hc = process.env.SIGO_TEST_HC;
 const noService = new URL("http://127.0.0.1:9");
@@ -54,7 +54,7 @@ async function opacity(page: Page, selector: string) {
     .evaluate((element) => getComputedStyle(element).opacity);
 }
 
-/** 真实隔离 core 控制器（支持冻结 SIGSTOP/SIGCONT 与完整停止/重启）。 */
+/** Controller for a real isolated core (supports SIGSTOP/SIGCONT freeze and full stop/restart). */
 function isolatedRealCore(directory: string) {
   const socket = join(directory, "herdr-core", "default.sock");
   const home = join(directory, "core-home");
@@ -154,7 +154,7 @@ test("本机工作台：冻结失联保留最后一帧并拦截输入，连接�
       })
       .toBe(1);
 
-    // 1. 冻结控制通道（连 hello 探活也不回）：确认失联、保留最后一帧、显示最后画面时间、调暗主区。
+    // 1. Freeze the control channel (even hello probes do not reply): confirm disconnect, preserved last frame, last-frame timestamp, and dimmed main area.
     proxy.setFreezeControl(true);
     const lost = page.getByRole("region", { name: "Can't reach local core" });
     await expect(lost).toBeVisible({ timeout: 20_000 });
@@ -165,13 +165,13 @@ test("本机工作台：冻结失联保留最后一帧并拦截输入，连接�
     expect(await opacity(page, ".workspace-tree")).toBe("0.45");
     await expect(pane).toHaveCount(1);
 
-    // 2. 失联期间尝试键盘输入，字节绝不能到达探针。
+    // 2. Attempt keyboard input while unreachable; bytes must never reach the probe.
     const blockedToken = "BLOCKED_LOST";
     await page.keyboard.type(blockedToken);
     await page.waitForTimeout(300);
     expect(countOccurrences((await core.probe()).keys, hex(blockedToken))).toBe(0);
 
-    // 3. 检查结构化连接日志：区分阶段、带耗时，不含终端内容或用户输入。
+    // 3. Check structured connection log: distinguishes stages, includes durations, and omits terminal content or user input.
     await page.getByRole("button", { name: "View connection log" }).click();
     const logDialog = page.getByRole("dialog", { name: "Connection log" });
     const entries = logDialog
@@ -186,7 +186,7 @@ test("本机工作台：冻结失联保留最后一帧并拦截输入，连接�
     await logDialog.getByRole("button", { name: "Close" }).click();
     await expect(logDialog).toHaveCount(0);
 
-    // 4. 解冻恢复：自动重连并附着回原终端，新输入送达探针且进程不变。
+    // 4. Thaw to recover: automatically reconnects and reattaches to the original terminal; new input reaches the probe with unchanged process.
     proxy.setFreezeControl(false);
     await expect(lost).toHaveCount(0, { timeout: 25_000 });
     expect(await opacity(page, ".workspace-tree")).toBe("1");
@@ -204,7 +204,7 @@ test("本机工作台：冻结失联保留最后一帧并拦截输入，连接�
     expect(after.pid).toBe(before.pid);
     expect(countOccurrences(after.keys, hex(blockedToken))).toBe(0);
 
-    // 5. 核对 API 返回的结构化连接日志包含已恢复记录。
+    // 5. Verify the API-returned structured connection log includes a recovered entry.
     const apiLog = (await (await owner("/api/core/log")).json()) as {
       entries: { kind: string; scope?: string; stage?: string; outcome?: string }[];
     };
@@ -253,7 +253,7 @@ test("桌面真实隔离 core：睡眠不计失败与唤醒复核、冻结与重
     await expect(pane).toHaveCount(1, { timeout: 20_000 });
     await expect(output).toContainText("SIGO RECOVERY READY", { timeout: 20_000 });
 
-    // A. 系统睡眠期间冻结 core 超过心跳与探测周期，不计失败、不弹失联横幅；解冻后唤醒立即主动复核。
+    // A. Freeze core past heartbeat and probe intervals during system sleep: no failure counted, no unreachable banner; waking after thaw triggers immediate active recheck.
     await app.evaluate(({ powerMonitor }) => powerMonitor.emit("suspend"));
     await page.waitForTimeout(150);
     core.freeze();
@@ -265,7 +265,7 @@ test("桌面真实隔离 core：睡眠不计失败与唤醒复核、冻结与重
     await page.waitForTimeout(400);
     await expect(lost).toHaveCount(0);
 
-    // B. 真实冻结（SIGSTOP）：经独立探测确认失联、保留最后一帧与最后画面时间、拦截失联期输入。
+    // B. Real freeze (SIGSTOP): confirm disconnect via independent probe, keep last frame and timestamp, and block input while unreachable.
     core.freeze();
     await expect(lost).toBeVisible({ timeout: 20_000 });
     await expect(lost).toContainText(
@@ -286,7 +286,7 @@ test("桌面真实隔离 core：睡眠不计失败与唤醒复核、冻结与重
     await logDialog.getByRole("button", { name: "Close" }).click();
     await expect(logDialog).toHaveCount(0);
 
-    // 解冻后自动恢复附着同一终端，失联期间敲入的内容未到达 PTY，恢复后输入正常回显。
+    // After thawing, automatically recover and reattach to the same terminal; text typed while unreachable never entered the PTY, and post-recovery input echoes normally.
     core.thaw();
     await expect(lost).toHaveCount(0, { timeout: 30_000 });
     expect(await opacity(page, ".workspace-tree")).toBe("1");
@@ -297,7 +297,7 @@ test("桌面真实隔离 core：睡眠不计失败与唤醒复核、冻结与重
     expect(core.readScreen(firstAddr)).not.toContain("SHOULD_NOT_REACH_FROZEN");
     await page.screenshot({ path: join(shots, "desktop-recovery-thawed.png") });
 
-    // C. 真实停止并重启隔离 core（连接关闭立即重连 → 重启恢复）。
+    // C. Real stop and restart of isolated core (connection close triggers immediate reconnect -> restart recovery).
     core.stop();
     await expect(lost).toBeVisible({ timeout: 20_000 });
     core.start();

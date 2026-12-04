@@ -1,7 +1,9 @@
-// 布局引擎（ADR-0028，SIGO-286）：在客户端按布局树为一个标签算窗格卡片与分隔线的几何，React-free。
-// 与原 flex 布局同义：外圈留 gap；row / column 的子节点按权重（没写按 1）分去掉分隔线后的主轴空间，分隔线占 gap
-// 那么宽；窄屏时 row 也竖排（同 styles.css 的 max-width: 680px）；放大一个窗格时只有它，铺满。
-// 所有边落在设备像素格上：卡片（DOM）与画布上的窗格矩形用同一组数，同帧应用时两者逐像素对齐。
+// Layout engine (ADR-0028, SIGO-286): computes pane card and divider geometry for a tab from the
+// layout tree on the client, React-free. Matches the previous flex layout: outer padding of gap; row /
+// column children split main-axis space minus dividers by weight (defaulting to 1), with dividers
+// occupying gap; on narrow screens rows stack vertically (matching styles.css max-width: 680px);
+// when a pane is zoomed, only that pane fills the area. All edges snap to the device pixel grid so
+// DOM cards and canvas pane rects use the exact same coordinates and align pixel-for-pixel in the same frame.
 import type { LayoutNode } from "@sigo/layout/contract";
 
 export interface Rect {
@@ -13,12 +15,12 @@ export interface Rect {
 
 export interface DividerGeometry {
   readonly splitId: string;
-  /** 分隔线左（上）侧子节点的序号。 */
+  /** Index of the child to the left (or top) of the divider. */
   readonly index: number;
-  /** 分隔线两侧沿竖直方向排（column，或窄屏下的 row）。 */
+  /** Children on either side are arranged vertically (column, or row on narrow screens). */
   readonly vertical: boolean;
   readonly rect: Rect;
-  /** 分隔线两侧子节点的主轴尺寸（拖动换算用，同 measureDivider）。 */
+  /** Main-axis size of the children on either side of the divider (for drag conversion, matching measureDivider). */
   readonly before: number;
   readonly after: number;
 }
@@ -28,7 +30,7 @@ export interface TabGeometry {
   readonly dividers: readonly DividerGeometry[];
 }
 
-/** 拖动中的草稿权重：只在这一组的布局权重仍是 `base` 时有效（写回后新快照带来新权重，草稿自然失效）。 */
+/** Draft weights during a drag: valid only while the split's layout weights remain equal to `base` (invalidated once persisted weights arrive). */
 export interface SplitDraft {
   readonly base: readonly number[];
   readonly weights: readonly number[];
@@ -41,13 +43,13 @@ export interface TabLayoutInput {
 }
 
 export interface LayoutArea {
-  /** 窗格区的 CSS 像素尺寸。 */
+  /** CSS pixel dimensions of the pane area. */
   readonly width: number;
   readonly height: number;
-  /** 卡片间距（外圈留边与分隔线宽度）。 */
+  /** Spacing between cards (outer margin and divider width). */
   readonly gap: number;
   readonly dpr: number;
-  /** 窄屏：row 也竖排。 */
+  /** Narrow screen: stack rows vertically too. */
   readonly stackRows?: boolean | undefined;
 }
 
@@ -76,7 +78,7 @@ export function layoutTab(input: TabLayoutInput, area: LayoutArea): TabGeometry 
     const weights = weightsOf(node, input.drafts?.get(node.id));
     const total = weights.reduce((sum, weight) => sum + weight, 0);
     const free = Math.max(0, length - gap * (children.length - 1));
-    // 每个子节点的起止（未取整）：按权重累加，避免取整误差沿着一组子节点累积。
+    // Unrounded start/end for each child: accumulate by weight to avoid rounding drift across siblings.
     let used = 0;
     const edges = children.map((_, index) => {
       const from = start + used + gap * index;
@@ -111,7 +113,7 @@ function rect(x0: number, y0: number, x1: number, y1: number): Rect {
   return { x: x0, y: y0, width: Math.max(0, x1 - x0), height: Math.max(0, y1 - y0) };
 }
 
-/** 这一组的布局权重（没写按 1，同 CSS flex-grow 默认）。 */
+/** Layout weights for this split (defaults to 1 when omitted, matching CSS flex-grow). */
 export function storedWeights(node: LayoutNode): number[] {
   return (node.children ?? []).map((child) => {
     const weight = child.size?.weight;
@@ -140,10 +142,10 @@ function findNode(node: LayoutNode, id: string): LayoutNode | undefined {
   return undefined;
 }
 
-/** 画面四周的留白（终端 host 的 p-2，左右、上下各 8px）。 */
+/** Padding around the viewport (8px on each side from terminal host p-2). */
 const CONTENT_PADDING = 16;
 
-/** 视口内尺寸（clientWidth / clientHeight）→ 行列（同 terminal-session-types 的 preferredGrid）。 */
+/** Viewport inner dimensions (clientWidth / clientHeight) -> cols/rows (matching preferredGrid in terminal-session-types). */
 export function paneGridFor(
   client: { readonly width: number; readonly height: number },
   cell: { readonly width: number; readonly height: number },

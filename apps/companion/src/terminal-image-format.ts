@@ -2,11 +2,12 @@ import { crc32 } from "node:zlib";
 
 import type { TerminalImageType } from "@sigo/terminals/contract";
 
-// 经数据通道粘贴的图片在落盘交付前做格式核对（ADR-0027「大小与格式校验通过后交付」，SIGO-288）。
-// 原终端 Host 用 Rust image crate 整张解码；Host 删除后（ADR-0028）Companion 只做结构核对：签名、分块完整、
-// 宽高非零且不超过像素上限、图像数据存在、结尾完整。不解码像素：交付的是文件，由目标机上的程序自己读。
+// Images pasted over the data channel undergo format validation before being written to disk (ADR-0027, SIGO-288).
+// The former terminal host used the Rust `image` crate for full decoding; after host removal (ADR-0028), Companion
+// checks structure only: signature, intact chunks, non-zero dimensions within pixel limits, image data presence,
+// and intact trailer. Pixels are not decoded since the deliverable is a file read by programs on the target machine.
 
-/** 与原 Host 同一个上限：单张不超过 8192 × 8192，总像素不超过 16 M。 */
+/** Same limit as the former host: max 8192 x 8192 per image and 16M total pixels. */
 const MAX_SIDE = 8192;
 const MAX_PIXELS = 16 * 1024 * 1024;
 
@@ -24,7 +25,7 @@ function ascii(bytes: Uint8Array, start: number, length: number): string {
   return String.fromCharCode(...bytes.subarray(start, start + length));
 }
 
-/** PNG：签名，逐块核对长度与 CRC；首块 IHDR 给宽高，至少一个 IDAT，以空 IEND 恰好结束。 */
+/** PNG: signature, chunk lengths and CRCs; IHDR first with dimensions, at least one IDAT, ending cleanly with empty IEND. */
 function validPng(bytes: Uint8Array): boolean {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.length < 8 || ascii(bytes, 1, 3) !== "PNG" || view.getUint32(4) !== 0x0d0a1a0a)
@@ -52,7 +53,7 @@ function validPng(bytes: Uint8Array): boolean {
   return false;
 }
 
-/** GIF：GIF87a / GIF89a，逻辑屏宽高，至少一帧图像描述（0x2C），以 0x3B 结尾。 */
+/** GIF: GIF87a / GIF89a header, logical screen dimensions, at least one image descriptor (0x2C), ending with 0x3B. */
 function validGif(bytes: Uint8Array): boolean {
   const header = ascii(bytes, 0, 6);
   if (bytes.length < 14 || (header !== "GIF87a" && header !== "GIF89a")) return false;
@@ -62,7 +63,7 @@ function validGif(bytes: Uint8Array): boolean {
   return bytes.includes(0x2c, 13);
 }
 
-/** JPEG：SOI 开头、EOI 结尾，SOF 段给出宽高，之后有扫描段 SOS。 */
+/** JPEG: starts with SOI, ends with EOI, SOF segment specifies dimensions, followed by a scan segment (SOS). */
 function validJpeg(bytes: Uint8Array): boolean {
   if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return false;
   if (bytes[bytes.length - 2] !== 0xff || bytes[bytes.length - 1] !== 0xd9) return false;
@@ -78,7 +79,7 @@ function validJpeg(bytes: Uint8Array): boolean {
     }
     const length = view.getUint16(offset + 2);
     if (length < 2 || offset + 2 + length > bytes.length) return false;
-    // SOF0–SOF15，除去 DHT（C4）、JPG（C8）、DAC（CC）。
+    // SOF0-SOF15, excluding DHT (C4), JPG (C8), and DAC (CC).
     if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
       if (length < 8) return false;
       if (!sizeOk(view.getUint16(offset + 7), view.getUint16(offset + 5))) return false;
@@ -90,7 +91,7 @@ function validJpeg(bytes: Uint8Array): boolean {
   return false;
 }
 
-/** WebP：RIFF 长度与文件一致，首块 VP8 / VP8L / VP8X 给出宽高。 */
+/** WebP: RIFF length matches file length, first chunk VP8 / VP8L / VP8X specifies dimensions. */
 function validWebp(bytes: Uint8Array): boolean {
   if (bytes.length < 30 || ascii(bytes, 0, 4) !== "RIFF" || ascii(bytes, 8, 4) !== "WEBP")
     return false;
@@ -117,7 +118,7 @@ function validWebp(bytes: Uint8Array): boolean {
   return false;
 }
 
-/** 声明的类型与内容结构一致才交付。 */
+/** Deliver only when the declared MIME type matches the structural format. */
 export function validTerminalImage(bytes: Uint8Array, type: TerminalImageType): boolean {
   switch (type) {
     case "image/png":

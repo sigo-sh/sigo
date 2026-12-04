@@ -1,5 +1,5 @@
-// 手机慢动作抽查：人工从高帧率视频里数出「按键压到底」与「字符出现」的帧号，
-// 换算成延迟后和自动工具同终端同刷新率的中位数对比，误差应在一个显示帧以内。
+// Mobile slow-motion spot check: manually count the frame numbers for key bottom-out and glyph appearance from high-fps video,
+// convert to latency, and compare against the automated tool's median at the same terminal and refresh rate; delta should be within one display frame.
 import { z } from "zod";
 
 import { summarizeLatencies } from "./stats.ts";
@@ -26,7 +26,7 @@ export type CalibrationResult = {
   calibration: Calibration;
   slowMotionP50: number;
   toolP50: number;
-  // 慢动作减工具，正值表示工具少算了这么多（面板扫描、像素响应、键盘扫描）
+  // Slow-motion minus tool; positive means the tool undercounted by this amount (panel scan, pixel response, keyboard scan)
   deltaMs: number;
   frameBudgetMs: number;
   withinOneFrame: boolean;

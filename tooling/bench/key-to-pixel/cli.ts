@@ -1,5 +1,5 @@
-// SIGO-177 按键到像素同机对比。从仓库根目录运行，需 macOS、Xcode 命令行工具（swiftc）与 .nvmrc 指定的 Node.js。
-// 运行说明见同目录 README.md。
+// SIGO-177 same-machine key-to-pixel benchmark. Run from the repo root; requires macOS, Xcode Command Line Tools (swiftc), and Node.js per .nvmrc.
+// See README.md in this directory for instructions.
 //
 //   node tooling/bench/key-to-pixel/cli.ts preflight
 //   node tooling/bench/key-to-pixel/cli.ts run --terminal ghostty --font 'Menlo 14'
@@ -31,7 +31,7 @@ const HERE = import.meta.dirname;
 const OUT_DIR = resolve(".scratch/key-to-pixel");
 const RUNS_DIR = join(OUT_DIR, "runs");
 
-// 四个对标终端；Sigo 是 `pnpm dev:desktop` 起的开发版 Electron
+// Four reference terminals; Sigo is the dev Electron build started by `pnpm dev:desktop`
 const TERMINALS: Record<string, { bundleId: string }> = {
   ghostty: { bundleId: "com.mitchellh.ghostty" },
   vscode: { bundleId: "com.microsoft.VSCode" },
@@ -55,7 +55,7 @@ function sh(command: string, args: readonly string[]): string {
   return execFileSync(command, args, { encoding: "utf8" }).trim();
 }
 
-// 按源码哈希缓存编译产物，改了 capture.swift 自动重编
+// Cache compiled helper binary by source hash; rebuilds automatically when capture.swift changes
 async function helperBinary(): Promise<string> {
   const source = join(HERE, "capture.swift");
   const hash = createHash("sha256")
@@ -89,7 +89,7 @@ async function runCommand(argv: string[]): Promise<void> {
     options: {
       terminal: { type: "string" },
       "bundle-id": { type: "string" },
-      // 同一 bundle id 有多个实例时（日常 Electron 与本次起的原型 / 开发版）按进程号指定，SIGO-190
+      // Disambiguate by PID when multiple instances share a bundle ID (daily Electron vs prototype / dev build), SIGO-190
       pid: { type: "string" },
       samples: { type: "string", default: "120" },
       warmup: { type: "string", default: "5" },

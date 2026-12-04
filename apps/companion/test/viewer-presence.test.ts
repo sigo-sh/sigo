@@ -3,8 +3,8 @@ import type { ControlHolder, TerminalControlEvent } from "@sigo/terminals/contra
 import { TerminalControl } from "@sigo/terminals/server";
 import { expect, test } from "vitest";
 
-// 在场投影（SIGO-115）：TerminalControl 按查看流记下谁在看某个终端，随控制事件告诉每条流「除了自己还有谁」，
-// 桌面窗口、本机浏览器与设备都是同一个 Companion 的查看者。这里不接 core：查看流的登记不碰 core。
+// Presence projection (SIGO-115): TerminalControl tracks who is watching each terminal per viewer stream and includes "who else besides yourself" in control events.
+// Desktop windows, local browsers, and remote devices are all viewers of the same Companion. No core connection is needed here: registering viewer streams does not touch core.
 
 const REFERENCE = { environmentId: "env", coreId: "core-a", address: "t1" };
 const PHONE: ControlHolder = { kind: "device", name: "Ada 的 iPhone" };
@@ -40,7 +40,7 @@ test("每条流看到的是别的会话，同一会话的多条流只算一个�
   expect(laptop.last()?.viewers).toEqual([PHONE]);
   expect(laptopAgain.last()?.viewers).toEqual([PHONE]);
 
-  // 在场变化不推进代次：进行中的接管仍按原版本生效。
+  // Presence changes do not advance the generation: in-flight takeovers still apply against the existing generation.
   expect(phone.events.map(({ generation }) => generation)).toEqual(
     phone.events.map(() => phone.events[0]?.generation),
   );
@@ -49,7 +49,7 @@ test("每条流看到的是别的会话，同一会话的多条流只算一个�
   expect(phone.last()?.viewers).toEqual([LAPTOP]);
   stopLaptopAgain();
   expect(phone.last()).not.toHaveProperty("viewers");
-  // 重复关同一条流不会再发事件。
+  // Closing the same stream again does not emit another event.
   const count = phone.events.length;
   stopLaptopAgain();
   expect(phone.events).toHaveLength(count);
@@ -66,7 +66,7 @@ test("只有设备的查看流算「设备在看」，并在打开时报出查�
   const stopPhone = terminals.watch(REFERENCE, "phone-session", phone.publish, PHONE);
   expect(terminals.isObservedByDevice(REFERENCE)).toBe(true);
   expect(terminals.isObservedByDevice({ ...REFERENCE, address: "t2" })).toBe(false);
-  // 本机主人与手机在同一个裁决者下：手机看到「这台电脑」在看。
+  // Local owner and mobile share the same arbiter: the phone sees "this computer" is watching.
   expect(phone.last()?.viewers).toEqual([{ kind: "computer" }]);
   expect(opened).toEqual([{ kind: "computer" }, PHONE]);
 

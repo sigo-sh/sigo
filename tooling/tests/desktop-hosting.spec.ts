@@ -6,23 +6,23 @@ import { expect, test, type ElectronApplication, type Page } from "@playwright/t
 
 import { launchDesktop } from "./desktop-fixture.ts";
 
-// 桌面协议直接托管 web 产物（SIGO-120、ADR-0011）：深层路径重新载入拿到 SPA 壳并在 CSP 下启动，
-// `/api/` 下的未知路径返回 4xx 且不是 HTML，编码过的路径穿越读不到产物目录以外的文件。
-// 期望值来自独立来源：CSP 原文抄自改动前的私有监听，产物目录外的文件取 `apps/web/package.json` 的真实内容。
+// Desktop protocol directly serves web build assets (SIGO-120, ADR-0011): deep-link reload gets the SPA shell and boots under CSP,
+// unknown paths under `/api/` return 4xx and not HTML, and encoded path traversal cannot read files outside the dist directory.
+// Expected values come from independent sources: CSP text copied from the pre-change private listener, and outside-dist file read from real `apps/web/package.json`.
 
 const workbench = "sigo-local://workbench/";
 const apiCsp =
   "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; frame-ancestors 'none'; frame-src 'none'; form-action 'self'";
-// SIGO-289：页面与静态文件另放行数据通道的回环 WebSocket（Companion 不由桌面托管时 worker 直连它），并跨源隔离；
-// `/api/` 回复仍是原来的安全头。
+// SIGO-289: page and static assets also allow loopback WebSocket for the data channel (worker connects directly when Companion is not hosted by desktop) and are cross-origin isolated;
+// `/api/` replies keep the original security headers.
 const csp = `${apiCsp}; connect-src 'self' ws://127.0.0.1:*;`;
-// 产物目录（apps/web/dist）的上一级文件：穿越成功就会读到它。
+// File one level above the dist directory (apps/web/dist): traversal would read it if vulnerable.
 const outside = readFileSync(
   fileURLToPath(new URL("../../apps/web/package.json", import.meta.url)),
   "utf8",
 );
 
-/** 这个进程自己在监听的 TCP 端口（lsof 一行一个 `n<地址>`）；没有时为空数组。 */
+/** TCP ports listened on by this process (one `n<addr>` line per port from lsof); empty array if none. */
 function listeningTcp(pid: number) {
   const result = spawnSync(
     "lsof",
@@ -32,7 +32,7 @@ function listeningTcp(pid: number) {
     },
   );
   if (result.error) throw result.error;
-  // lsof 什么都没找到时退出码是 1、没有输出；其余非零退出是真的出错。
+  // lsof exits with 1 and no output when nothing is found; any other non-zero exit is a real error.
   if (result.status !== 0 && (result.status !== 1 || result.stdout.trim()))
     throw new Error(`lsof failed: ${result.stderr}`);
   return result.stdout.split("\n").filter((line) => line.startsWith("n"));
@@ -48,7 +48,7 @@ test.afterEach(async () => {
   root = undefined;
 });
 
-/** 页面里发一次协议请求，读回状态、类型和响应体。 */
+/** Send a protocol request inside the page and return status, content-type, and response body. */
 function probe(page: Page, path: string, method = "GET") {
   return page.evaluate(
     async ({ path, method }) => {
@@ -67,9 +67,9 @@ function probe(page: Page, path: string, method = "GET") {
 }
 
 /**
- * 记下脚本被 CSP 拦下、脚本加载失败和页面异常：新产物（含外链的 `/assets/shell-*.js`）在桌面 CSP 下要能执行，
- * 预渲染壳与客户端首帧一致（没有 React #418）。样式里的 data: 字体和内联 style 被 `default-src 'self'` 拦下
- * 是改动前就有的（CSP 原文没变），不归协议托管，不算失败。
+ * Record CSP script blocks, script load failures, and page errors: new assets (including external `/assets/shell-*.js`) must run under desktop CSP,
+ * and prerendered shell must match initial client render (no React #418). CSS data: fonts and inline styles blocked by `default-src 'self'`
+ * predate this change (CSP text is unchanged), are unrelated to protocol hosting, and do not count as failures.
  */
 function watchLoadFailures(page: Page) {
   const failures: string[] = [];
@@ -81,7 +81,7 @@ function watchLoadFailures(page: Page) {
   });
   page.on("requestfailed", (request) => {
     const reason = request.failure()?.errorText ?? "";
-    // 测试自己导航走时，还在加载的懒加载块被浏览器中止，不算加载失败。
+    // Aborted lazy chunks when the test itself navigates away do not count as load failures.
     if (request.resourceType() === "script" && reason !== "net::ERR_ABORTED")
       failures.push(`${request.url()} failed to load: ${reason}`);
   });
@@ -103,7 +103,7 @@ test("desktop protocol serves built web assets directly: deep-link reload keeps 
   const page = await app.firstWindow({ timeout: 10_000 });
   const failures = watchLoadFailures(page);
 
-  // 根路径：工作台起来（侧栏在），页面响应带与改动前相同的 CSP 和 nosniff。
+  // Root path: workbench boots (sidebar visible), and response carries the same CSP and nosniff headers as before.
   const home = await page.goto(workbench);
   expect(home?.status()).toBe(200);
   expect(await home?.headerValue("content-security-policy")).toBe(csp);
@@ -114,10 +114,10 @@ test("desktop protocol serves built web assets directly: deep-link reload keeps 
     timeout: 20_000,
   });
 
-  // 主进程不监听任何本机 TCP 端口：工作台 API 由协议 handler 转给 utility process 里 Companion 的 loopback 监听（ADR-0014）。
-  // 托管的 Companion 跑在单独的 utility process 里，不在主进程的 pid 下。
-  // Playwright 启动 Electron 时带 `--inspect=0 --remote-debugging-port=0`：这两个调试端口属于测试夹具，从结果里排除；
-  // 端口号从 Node inspector 的地址和 Chromium 写的 DevToolsActivePort 读出，其余监听一律算失败。
+  // Main process listens on no local TCP ports: workbench API is forwarded by the protocol handler to Companion's loopback listener in the utility process (ADR-0014).
+  // Managed Companion runs in a separate utility process, not under the main process pid.
+  // Playwright launches Electron with `--inspect=0 --remote-debugging-port=0`: exclude these two harness debug ports from results;
+  // read port numbers from Node inspector URL and Chromium's DevToolsActivePort, and fail on any other listening port.
   const main = await app.evaluate(({ app: electronApp }) => {
     const inspector = process.getBuiltinModule("node:inspector").url() ?? "";
     const devtools = process
@@ -134,7 +134,7 @@ test("desktop protocol serves built web assets directly: deep-link reload keeps 
   );
   expect(listening).toEqual([]);
 
-  // 静态资源由协议 handler 直接读文件：JS 类型正确，不再带私有监听（sirv）加的 ETag。
+  // Static assets are served directly by the protocol handler: JS MIME type is correct, without ETag from the previous sirv listener.
   const script = await page.evaluate(
     () => document.querySelector<HTMLScriptElement>('script[type="module"][src^="/assets/"]')?.src,
   );
@@ -144,8 +144,8 @@ test("desktop protocol serves built web assets directly: deep-link reload keeps 
   expect(asset.type).toMatch(/^text\/javascript/);
   expect(asset.etag).toBeNull();
 
-  // 深层路径：产物里没有对应文件，导航和重新载入都拿到 SPA 壳，壳里的脚本在 CSP 下执行、React 挂上根节点。
-  // 用合法格式的环境 id（终端路由 `/computers/<id>/terminals/<core>/<终端>`）：非法 id 会被守卫转回根路径。
+  // Deep paths: no matching file in dist, so navigation and reload receive the SPA shell, its scripts run under CSP, and React mounts #root.
+  // Use a valid-format environment id (terminal route `/computers/<id>/terminals/<core>/<terminal>`): invalid ids are redirected back to root by guards.
   const deep = `${workbench}computers/00000000-0000-4000-8000-000000000000/terminals/core-a/t1`;
   const shell = await page.goto(deep);
   expect(shell?.status()).toBe(200);
@@ -158,14 +158,14 @@ test("desktop protocol serves built web assets directly: deep-link reload keeps 
   await expect
     .poll(() => page.evaluate(() => document.querySelector("#root")?.textContent?.trim() ?? ""))
     .not.toBe("");
-  // 同一份壳回到根路径照常是工作台：根路径转到本机自己的环境工作台 `/computers/<本机环境 id>`。
+  // Same shell navigates back to root as the workbench normally: root redirects to this computer's environment workbench `/computers/<local environment id>`.
   await page.goto(workbench);
   await expect(page).toHaveURL(/\/computers\/[0-9a-f-]{36}$/, { timeout: 20_000 });
   await expect(page.getByRole("complementary", { name: "Sidebar" })).toBeVisible({
     timeout: 20_000,
   });
-  // 环境工作台这条深层路径：直接打开和重新载入都拿到 SPA 壳，显示的是同一台电脑的工作台本身（侧栏、Spaces 段），
-  // 地址不变，不被送回根路径。
+  // Environment workbench deep path: direct open and reload both receive the SPA shell and show this computer's workbench itself (sidebar, Spaces section),
+  // keeping the URL unchanged without redirecting back to root.
   const computer = page.url();
   const opened = await page.goto(computer);
   expect(opened?.status()).toBe(200);
@@ -182,8 +182,8 @@ test("desktop protocol serves built web assets directly: deep-link reload keeps 
   await expect(page.locator('[data-slot="sidebar-spaces"]')).toBeVisible();
   expect(failures).toEqual([]);
 
-  // `/api/` 是保留前缀：未知路径（含非法的电脑段、错误的方法、编码或大写的首段、多余的前导斜杠、另一台电脑的未知接口）
-  // 返回 4xx，响应体不是 HTML 壳，安全头照带。
+  // `/api/` is a reserved prefix: unknown paths (including invalid computer segments, wrong methods, encoded or uppercase first segments, extra leading slashes, unknown endpoints on another computer)
+  // return 4xx with non-HTML body and security headers.
   for (const [path, method] of [
     ["/api/not-a-route", "POST"],
     ["/api/not-a-route", "GET"],
@@ -195,7 +195,7 @@ test("desktop protocol serves built web assets directly: deep-link reload keeps 
     ["/%61pi/not-a-route", "POST"],
     ["/%61pi/terminals", "POST"],
     ["/API/not-a-route", "GET"],
-    // 首段前多一个斜杠（`//api/…`）仍是接口路径，不拿 SPA 壳；写成绝对地址，免得被当成协议相对地址换了主机。
+    // Extra leading slash (`//api/...`) is still an API path and never returns the SPA shell; written as an absolute URL so it is not treated as protocol-relative host change.
     [`${workbench}/api/terminals`, "GET"],
     [`${workbench}/api/terminals`, "POST"],
     [`${workbench}/api/not-a-route`, "GET"],
@@ -209,7 +209,7 @@ test("desktop protocol serves built web assets directly: deep-link reload keeps 
     expect(reply.nosniff, `${method} ${path}`).toBe("nosniff");
   }
 
-  // 带扩展名的缺失文件不回退 SPA 壳：404、不是 HTML、安全头照带。
+  // Missing files with extensions do not fall back to the SPA shell: 404, not HTML, security headers present.
   for (const path of [
     "/assets/missing.js",
     "/assets/missing.css",
@@ -225,7 +225,7 @@ test("desktop protocol serves built web assets directly: deep-link reload keeps 
     expect(reply.nosniff, path).toBe("nosniff");
   }
 
-  // 路径穿越：字面、%2e 点段会被 URL 规范化留在产物目录内；编码过的分隔符被拒绝。都读不到产物外的文件。
+  // Path traversal: literal and %2e dot segments normalize inside dist; encoded separators are rejected. None can read files outside dist.
   for (const path of [
     "/../package.json",
     "/%2e%2e/package.json",

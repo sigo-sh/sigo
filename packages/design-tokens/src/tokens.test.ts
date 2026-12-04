@@ -43,7 +43,7 @@ function color(name: string, mode: Mode): Rgba {
   return value;
 }
 
-/** 承载面落成不透明色：token 面叠在 background 上（面本身可能半透明）；合成面先叠 tint。 */
+/** Resolve a backing surface to an opaque color: composite surface tokens over background (surfaces may be translucent); composite tint first for tinted surfaces. */
 function surfaceColor(surface: Surface, mode: Mode): Rgba | undefined {
   const base = tokenColor("surface-canvas", mode);
   if (!base) return undefined;
@@ -88,7 +88,7 @@ test("关键槽取画板值", () => {
 });
 
 test("卡片方案 token 取 MainCards 画板值，web 与 mobile 都产出", () => {
-  // 期望值抄自 docs/design/README.md「窗格卡片」与 Foundations 画板，不从源码推导。
+  // Expected values copied from docs/design/README.md (pane cards) and Foundations board, not derived from source.
   const expected: Record<string, readonly [dark: string, light: string]> = {
     "surface-ground": ["#0A0A0C", "#EDEDF0"],
     "surface-card-dim": ["#16161B", "#F6F6F8"],
@@ -127,7 +127,7 @@ test("迁移期别名与图表槽不再回到词表", () => {
   );
 });
 
-/** 命名规则（README「命名规则」）：类前缀 surface / fg / line / fill + 用途，或角色色族。 */
+/** Naming rule (README naming rules): category prefix surface / fg / line / fill + role, or role color family. */
 const TOKEN_NAME_RULE =
   /^(?:(?:surface|fg|line|fill)(?:-[a-z0-9]+)*|accent(?:-dim)?|danger|status-(?:attention|active|done|idle)(?:-dim|-ring)?|tile-[1-4])$/;
 
@@ -138,7 +138,7 @@ test("语义色名能看出用途：surface / fg / line / fill 或角色色族",
   );
 });
 
-/** SIGO-132 退役的旧语义名：不回到词表，壳、组件库、画板与测试里也不再出现。 */
+/** Retired legacy semantic names from SIGO-132: must not return to the vocabulary, nor appear in shells, UI libraries, boards, or tests. */
 const RETIRED_NAMES = [
   "accent-dim-foreground",
   "accent-foreground",
@@ -209,8 +209,8 @@ const RETIRED_NAMES = [
 ] as const;
 
 /**
- * 旧名的引用形态：CSS 变量、Tailwind 颜色工具类；mobile 另查调色板键。
- * `fill-` 既是 Tailwind 工具类前缀也是新类前缀，命中现行 token 名（`fill-selected`）的不算旧名。
+ * Reference forms for retired names: CSS variables, Tailwind color utilities; mobile also checks palette keys.
+ * `fill-` is both a Tailwind utility prefix and a new category prefix, so matches against active token names (`fill-selected`) are not flagged.
  */
 function retiredReferences(text: string, mobile: boolean): string[] {
   const names = [...RETIRED_NAMES].sort((a, b) => b.length - a.length).join("|");
@@ -330,7 +330,7 @@ test("web：半透明 fill-2 叠 card 后，次要文字仍达到 4.5:1", () => 
 });
 
 test("web 圆角、布局与密度 token 固定", () => {
-  // 决策 0056：浮起面板 16、卡片 12，内层按同心 −6 派生；气泡 24、方块 22.5%、控件胶囊。
+  // ADR-0056: floating panel 16, card 12, inner tiers derived by concentric -6; bubble 24, tile 22.5%, control capsule.
   assert.deepEqual(WEB_RADIUS, { panel: 16, card: 12, row: 10, inner: 6, bubble: 24 });
   assert.equal(WEB_RADIUS.row, concentricRadius(WEB_RADIUS.panel, CONCENTRIC_INSET));
   assert.equal(WEB_RADIUS.inner, concentricRadius(WEB_RADIUS.card, CONCENTRIC_INSET));
@@ -446,7 +446,7 @@ test("web 源码只用 token 圆角档（决策 0056）", () => {
         if (!allowed.has(name)) offenders.push(`${entry}: ${match[0]}`);
         continue;
       }
-      // 无后缀的 `rounded`：只算类名串里的（前后是引号或空白），排除同名变量（`const rounded =`、`rounded > 0`）。
+      // Suffix-free `rounded`: count only inside class strings (surrounded by quotes or whitespace), excluding variables (`const rounded =`, `rounded > 0`).
       const end = match.index + match[0].length;
       const inClassList =
         /["'`\s!:]/.test(text[match.index - 1] ?? "") && /["'`\s]/.test(text[end] ?? "");

@@ -1,5 +1,5 @@
-// 统一触发候选面板：@ 提及、/ 技能等共用一套列表。只画壳喂进来的选项；
-// 空态、加载态、置灰原因都是纯展示。
+// Unified trigger candidate picker: shared list for @mentions, /skills, etc. Renders only host-provided options;
+// empty state, loading state, and disabled hints are purely presentational.
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
@@ -9,11 +9,11 @@ import { Icon } from "../../primitives/icon/Icon.tsx";
 export interface TriggerPickerOption {
   readonly id: string;
   readonly label: string;
-  /** 右侧一行弱化说明。 */
+  /** Muted one-line hint shown on the right side of the row. */
   readonly hint?: string;
   readonly disabled?: boolean;
   readonly selected?: boolean;
-  /** 行下方额外说明，纯文本。 */
+  /** Optional plain-text note rendered below the row. */
   readonly note?: string;
 }
 

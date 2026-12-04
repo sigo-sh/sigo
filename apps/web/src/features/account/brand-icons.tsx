@@ -1,6 +1,6 @@
 import googleMarkUrl from "../../assets/google-mark.svg?no-inline";
 
-// 登录页用到的标志，取自 WebPair 画板。第三方标志按其品牌规范保留原色，不走主题 token。
+// Brand marks used on the sign-in page, sourced from the WebPair board. Third-party marks keep their official brand colors rather than theme tokens.
 
 export function SigoMark() {
   return (
@@ -34,7 +34,7 @@ export function AppleMark() {
   );
 }
 
-/** Google 的四色 G：品牌规范要求原色，放在独立 SVG 资源里，不进主题 token。 */
+/** Google's four-color G: brand guidelines require original colors, kept in a standalone SVG asset outside theme tokens. */
 export function GoogleMark() {
   return <img src={googleMarkUrl} width={16} height={16} alt="" aria-hidden="true" />;
 }

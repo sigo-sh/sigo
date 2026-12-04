@@ -1,5 +1,5 @@
-// 唯一 import nativewind 的主题文件：`vars()` 把调色板编码成 CSS 变量，挂在 ThemeProvider 根 View 上。
-// 每个平台两档各建一次，切换主题只是换根 View 的 style 引用。
+// The only theme file importing nativewind: `vars()` encodes each palette into CSS variables mounted on ThemeProvider's root View.
+// Built once per platform/theme pair so switching themes only swaps the root View's style reference.
 import { vars } from "nativewind";
 
 import { generatedPalettes } from "./palette.generated.ts";

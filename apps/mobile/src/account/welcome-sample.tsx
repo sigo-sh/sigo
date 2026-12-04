@@ -1,6 +1,6 @@
-// IOSStateEmpty 欢迎页的两张示例摘要卡：只展示登录后这里会出现的条目，不读取账号数据、不可点。
-// 画板把卡标成 aria-hidden 的装饰；这里整体对读屏隐藏，卡上方保留一行「示例」说明，
-// 让人只把它当成登录后的样子，不会误认成真实待办。
+// Two sample summary cards for the IOSStateEmpty welcome screen: previews post-login entries without reading account data or handling taps.
+// The design board marks them aria-hidden decorative elements; hidden from screen readers here with an "Example" caption above
+// so users recognize it as a preview rather than real pending items.
 
 import { Fragment } from "react";
 import { Text, View } from "react-native";
@@ -14,7 +14,7 @@ interface WelcomeSample {
   readonly computer: string;
 }
 
-/** 文案取 IOSStateEmpty 画板，顺序与画板一致。 */
+/** Copy and order match the IOSStateEmpty design board. */
 const WELCOME_SAMPLES: readonly WelcomeSample[] = [
   {
     status: "attention",

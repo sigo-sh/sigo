@@ -1,7 +1,7 @@
-// 自建服务经官方网关（SIGO-83）的服务夹具：两个真实 Worker（Miniflare + 已提交迁移），一个当官方服务
-//（持有假 Expo 与假 APNs 的外发），一个当自建服务（电脑挂在它的账号上）。手机用安装密钥在官方网关领凭据，
-// 凭据随推送登记交给电脑；电脑（真实 Notifications）拿凭据把密封投递和实时活动上报交给官方网关。
-// 断言：带有效凭据能送达；伪造、撤销、App 退出、超限的凭据被拒；官方网关的库里没有明文，也没有凭据原文。
+// Self-hosted service via the official gateway (SIGO-83) test fixture: two real Workers (Miniflare + committed migrations), one acting as the official service
+// (with fake Expo and fake APNs outbound) and one as a self-hosted service (computer linked to its account). The phone uses its installation secret to obtain a credential from the official gateway,
+// passes that credential to the computer during push registration, and the computer (real Notifications) uses it to send sealed deliveries and Live Activity reports through the official gateway.
+// Asserts: valid credentials deliver; forged, revoked, signed-out, and rate-limited credentials are rejected; the official gateway database contains neither plaintext nor raw credentials.
 import {
   createDecipheriv,
   createHash,
@@ -51,7 +51,7 @@ const SECRET_TITLE = "private-agent";
 const SECRET_TAIL = ["$ git push --force", "remote: private-repo"];
 const TOKEN = "ExpoPushToken[self-host-phone]";
 const START_TOKEN = "c3".repeat(32);
-/** 凭据路由每个 IP 每分钟的上限（apps/relay/src/push-gateway.ts）。 */
+/** Per-IP per-minute rate limit for the credential route (apps/relay/src/push-gateway.ts). */
 const PUSH_CREDENTIAL_IP_RATE_LIMIT = 600;
 const apnsKey = generateKeyPairSync("ec", { namedCurve: "P-256" });
 
@@ -70,7 +70,7 @@ interface ApnsCall {
   };
 }
 
-/** 官方服务的外发：假 Expo（send 一律 ok）和假 APNs（核对 provider token 签名）。 */
+/** Official service outbound: fake Expo (send always returns ok) and fake APNs (verifies provider token signature). */
 function fakeProviders() {
   const sent: string[] = [];
   const receipts: string[][] = [];
@@ -222,7 +222,7 @@ function projection() {
   };
 }
 
-/** 官方服务（有 APNs key）和自建服务各起一个；电脑挂在自建服务的账号上。 */
+/** Start one official service (with APNs key) and one self-hosted service; link the computer to the self-hosted account. */
 async function fixture() {
   const official = fakeProviders();
   const port = await freePort();
@@ -238,7 +238,7 @@ async function fixture() {
   });
   cleanup.push(() => officialService.dispose());
 
-  // 自建服务的一切外发都记下来：经凭据的投递不该从这里出去。
+  // Record all outbound requests from the self-hosted service: credentialed deliveries must not leave through here.
   const selfHostedOutbound: string[] = [];
   const selfHostedPort = await freePort();
   const selfHosted = await startService({
@@ -258,7 +258,7 @@ async function fixture() {
   return { official, officialService, selfHosted, selfHostedOutbound, environment };
 }
 
-/** 手机：一个安装号和安装密钥。 */
+/** Phone: an installation ID and installation secret. */
 function phone() {
   return { installation: randomUUID(), secret: randomBytes(32).toString("base64url") };
 }
@@ -313,7 +313,7 @@ function sealedMessage() {
   };
 }
 
-/** 起一台挂在自建服务上的电脑：真实 Notifications，网关配置指向自建服务。 */
+/** Start a computer linked to a self-hosted service: real Notifications with gateway pointed at the self-hosted service. */
 function runComputer(selfHosted: TestService, environment: TestEnvironment, source: InboxSource) {
   const directory = mkdtempSync(join(tmpdir(), "sigo-self-host-"));
   const notifications = new Notifications(directory, {
@@ -381,10 +381,10 @@ test("自建服务的电脑拿凭据经官方网关送达，回执也经凭据�
     message: SECRET_QUESTION,
     tail: SECRET_TAIL,
   });
-  // 自建服务没有经手这条投递（它的网关会收到登记，但不发 Expo）。
+  // The self-hosted service did not handle this delivery (its gateway receives the registration, but never calls Expo).
   expect(selfHostedOutbound.filter((url) => url.startsWith("https://exp.host"))).toEqual([]);
 
-  // 回执经凭据向官方网关查。
+  // Receipts are queried from the official gateway using the credential.
   const content = open(key, data);
   await expect
     .poll(
@@ -398,7 +398,7 @@ test("自建服务的电脑拿凭据经官方网关送达，回执也经凭据�
     .toBe("provider_accepted");
   expect(official.receipts).toHaveLength(1);
 
-  // 官方网关只存哈希、token 和转发记录：整个库里找不到提醒内容，也找不到凭据和安装密钥原文。
+  // The official gateway only stores hashes, tokens, and forwarding records: neither notification content nor raw credentials/installation secrets appear anywhere in its DB.
   const [stored] = await rows(officialService, "push_credentials");
   expect(stored).toEqual({
     registration,
@@ -440,7 +440,7 @@ test("伪造、已撤销、App 退出后和超过限流的凭据都被拒绝", a
       message: sealedMessage(),
     });
 
-  // 伪造：形状对但网关没签发过；形状不对；没有凭据。
+  // Forged: right shape but never issued by gateway; wrong shape; missing credential.
   expect((await send(randomBytes(32).toString("base64url"))).status).toBe(401);
   expect((await send("not-a-credential")).status).toBe(401);
   const anonymous = await officialService.fetch(pushCredentialPath("send"), {
@@ -451,7 +451,7 @@ test("伪造、已撤销、App 退出后和超过限流的凭据都被拒绝", a
   expect(anonymous.status).toBe(401);
   expect(await anonymous.json()).toEqual({ error: "invalid_credential" });
 
-  // 安装密钥不对领不到凭据；别的安装抢不走已签发的登记号。
+  // Wrong installation secret cannot obtain a credential; another installation cannot hijack an already-issued registration.
   const registration = randomUUID();
   const credential = await credentialFor(officialService, owner, registration);
   expect(
@@ -466,7 +466,7 @@ test("伪造、已撤销、App 退出后和超过限流的凭据都被拒绝", a
     ).status,
   ).toBe(401);
   expect((await issue(officialService, phone(), { registration })).status).toBe(409);
-  // 有效凭据能发；只接受占位文案，明文标题不转发。
+  // Valid credential can send; only placeholder copy is accepted, plaintext titles are rejected.
   expect((await send(credential)).status).toBe(200);
   const plaintext = await withCredential(
     officialService,
@@ -479,13 +479,13 @@ test("伪造、已撤销、App 退出后和超过限流的凭据都被拒绝", a
     },
   );
   expect(plaintext.status).toBe(400);
-  // 同一登记再领一次：旧凭据随即失效。
+  // Re-issuing for the same registration immediately invalidates the old credential.
   const rotated = await credentialFor(officialService, owner, registration);
   expect((await send(credential)).status).toBe(401);
   expect((await send(rotated)).status).toBe(200);
   expect(official.sent).toHaveLength(2);
 
-  // 电脑撤销设备：Companion 到官方网关作废这份凭据（按撤销后的推送循环时序断言）。
+  // Computer revokes device: Companion invalidates the credential on the official gateway (asserted per post-revoke push loop timing).
   const { source } = projection();
   const { notifications, trusted } = runComputer(selfHosted, environment, source);
   notifications.register("phone", {
@@ -502,7 +502,7 @@ test("伪造、已撤销、App 退出后和超过限流的凭据都被拒绝", a
   expect(revoked.status).toBe(401);
   expect(await revoked.json()).toEqual({ error: "invalid_credential" });
 
-  // App 退出：删除整个安装，它的所有凭据失效。
+  // App sign-out: deleting the entire installation invalidates all of its credentials.
   const laptop = await credentialFor(officialService, owner, randomUUID());
   const desktop = await credentialFor(officialService, owner, randomUUID());
   expect(
@@ -519,7 +519,7 @@ test("伪造、已撤销、App 退出后和超过限流的凭据都被拒绝", a
     expect.objectContaining({ installation: owner.installation }),
   );
 
-  // 限流按凭据计：本窗口用满后拒绝，另一份凭据不受影响。
+  // Rate limit is per credential: hitting the window limit rejects this credential without affecting another.
   const busy = phone();
   const limited = await credentialFor(officialService, busy, randomUUID());
   const other = await credentialFor(officialService, busy, randomUUID());
@@ -541,7 +541,7 @@ test("自建服务的电脑经凭据上报实时活动：官方网关按安装�
   const owner = phone();
   const registration = randomUUID();
   const displayKey = randomBytes(32);
-  // 手机：用安装密钥登记 push-to-start token（不要官方账号），再为这台电脑领凭据。
+  // Phone: register push-to-start token using the installation secret (no official account needed), then obtain a credential for this computer.
   expect(
     (
       await officialService.fetch(pushInstallationPath(owner.installation, "live-activity"), {
@@ -589,7 +589,7 @@ test("自建服务的电脑经凭据上报实时活动：官方网关按安装�
     expect.objectContaining({ installation: owner.installation, account_id: null }),
   ]);
 
-  // App 退出：实时活动安装和上报随推送安装一起删掉。
+  // App sign-out: Live Activity installation and reports are deleted along with the push installation.
   await officialService.fetch(pushInstallationPath(owner.installation), {
     method: "DELETE",
     headers: { Authorization: `Bearer ${owner.secret}` },
@@ -610,7 +610,7 @@ test("凭据回执报 DeviceNotRegistered 时作废发它时的凭据；换了 t
       message: sealedMessage(),
     });
 
-  // 旧 token 发出一条，手机换了 token 重新领凭据，随后旧 ticket 的回执才报 token 失效。
+  // Send with old token, phone rotates token and gets a new credential, then the old ticket's receipt reports an unregistered token.
   const old = await credentialFor(officialService, owner, registration);
   expect((await send(old)).status).toBe(200);
   const stale = official.tickets.at(-1)!;
@@ -626,7 +626,7 @@ test("凭据回执报 DeviceNotRegistered 时作废发它时的凭据；换了 t
   expect(staleReceipt.status).toBe(200);
   expect((await send(renewed)).status).toBe(200);
 
-  // 当前 token 的回执报失效：凭据作废，之后经它的调用被拒，手机下次打开 App 重新领。
+  // Receipt for the current token reporting unregistered: invalidate credential, reject subsequent calls, and the phone will re-issue on next open.
   const current = official.tickets.at(-1)!;
   official.unregistered.add(current);
   expect(

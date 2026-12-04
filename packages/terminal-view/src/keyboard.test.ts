@@ -16,10 +16,10 @@ async function focused(options: Parameters<typeof mountForTest>[0] = {}) {
   return mounted;
 }
 
-// 按键的字节编码在宿主（SIGO-186，期望见 packages/terminal-vt/src/input.test.ts）；这里测视图这一侧：
-// 打出的字、时间戳、焦点、宿主拦截与粘贴。语义化字段见 input-events.test.ts。
+// Byte encoding of keys lives in the host (SIGO-186, expectations in packages/terminal-vt/src/input.test.ts); here we test the view side:
+// typed text, timestamps, focus, host interception, and paste. Semantic fields are tested in input-events.test.ts.
 
-/** 按下事件里打出的字（功能键、Ctrl 组合为空串）。 */
+/** Typed characters from press events (empty string for function keys and Ctrl chords). */
 function typed(mounted: Mounted) {
   return mounted.rawInputs
     .filter((input) => input.kind === "key" && input.key?.action !== "release")

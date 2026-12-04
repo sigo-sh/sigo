@@ -51,29 +51,29 @@ export {
   isWriteOutcomeUnknown,
 } from "@sigo/hc-rpc";
 
-/** 观察的附加选项。`history`：attach 时请 core 在首画前先重放的主屏历史行数（SIGO-287，本地 VT 用）。 */
+/** Extra observe options. `history`: main-screen history lines requested from core to replay before first paint on attach (SIGO-287, used by local VT). */
 export interface CoreObserveOptions {
   readonly history?: number;
 }
 export type { CoreRunRequest } from "@sigo/hc-rpc";
 
-/** PTY 尺寸，直接沿用 hc-rpc 的线上形状。 */
+/** PTY grid dimensions, directly reusing the wire shape from hc-rpc. */
 export type CoreGrid = Grid;
 
-/** 一个 core 上的共享文档读写，返回值沿用 hc-rpc 的线上回复形状。 */
+/** Shared document read/write on a core; return values reuse the wire reply shape from hc-rpc. */
 export interface CoreDocuments {
   read(name: string): Promise<unknown>;
   write(name: string, version: number, value: object): Promise<CoreDocumentReply>;
 }
 
 /**
- * 一个 `hc machine` 目标：远端 core 的永久身份、本机 core 对它的称呼和连接状态，
- * 加上远程执行能力（远端仓库投影和目录检查用它跑只读 git）。
+ * An `hc machine` target: the remote core's permanent identity, the local core's alias and connection state for it,
+ * plus remote execution capability (used by remote repository projection and directory checks to run read-only git).
  */
 export type CoreMachineTarget = z.infer<typeof coreMachineSchema> & {
-  /** 本机 core 的永久 id：本机 core 重启后远端目标不变，但远程执行要走新 core。 */
+  /** Permanent id of the local core: after a local core restart the remote target remains the same, while remote execution routes through the new core. */
   sourceCoreId: string;
-  /** 该机器目标独立的连接态、目录新鲜度、恢复代次与身份校验结果（SIGO-259）。 */
+  /** Independent connection state, directory freshness, recovery generation, and identity verification result for this machine target (SIGO-259). */
   targetStatus?: MachineTargetStatus;
   exec(
     request: Omit<CoreMachineExecRequest, "on">,
@@ -81,7 +81,7 @@ export type CoreMachineTarget = z.infer<typeof coreMachineSchema> & {
   ): Promise<CoreMachineExecResult>;
 };
 
-/** 由实际观察附着返回的实例和路由。 */
+/** Instance and route returned when an observe attach succeeds. */
 export interface CoreObservationRoute extends CoreAttachedInstance {
   socket: string;
   coreId: string;
@@ -89,16 +89,16 @@ export interface CoreObservationRoute extends CoreAttachedInstance {
   machine?: { hostCoreId: string; name: string };
 }
 
-/** 一个可达 core 的会话入口：目录快照、文档、只读观察和接管。 */
+/** Session entrypoint for a reachable core: directory snapshot, documents, Observing attach, and Take control. */
 export interface CoreSession {
   readonly coreId: string;
-  /** 本机 core 在握手里提供的名称，用于解析远端子 Agent 的父终端引用。 */
+  /** Name advertised by the local core during handshake, used to resolve parent terminal references for remote subagents. */
   readonly coreName?: string | undefined;
-  /** 展示名（本机 core 用 socket 文件名，`hc machine` 用目标名）。 */
+  /** Display name (socket filename for local core, target name for `hc machine`). */
   readonly name: string;
-  /** 是本机 core 时为 undefined；是 `hc machine` 目标时带身份、连接状态和远程执行。 */
+  /** Undefined for a local core; carries identity, connection state, and remote execution for an `hc machine` target. */
   readonly machine?: CoreMachineTarget;
-  /** 共享本机 core 会话的连接状态与目录新鲜度（持久化会话管理时提供）。 */
+  /** Connection state and directory freshness of the shared local core session (provided under persistent session management). */
   readonly status?: LocalCoreStatus;
   readonly directory: unknown;
   documents(signal: AbortSignal): CoreDocuments;
@@ -108,26 +108,26 @@ export interface CoreSession {
     onRoute?: (route: CoreObservationRoute) => void,
     options?: CoreObserveOptions,
   ): ReturnType<typeof observeCore>;
-  /** 单个终端的事实（`terminal.get`，运行中或已结束）；不存在时为 undefined。 */
+  /** Facts for a single terminal (`terminal.get`, live or finished); undefined if not found. */
   terminal(address: string, signal: AbortSignal): Promise<unknown>;
-  /** 起一个新终端，返回新地址（重新运行已退出的程序、新建终端）。 */
+  /** Start a new terminal and return its address (re-running an exited program or opening a new terminal). */
   run(request: CoreRunRequest, signal: AbortSignal): Promise<string>;
-  /** 结束终端并从目录移除；新建终端写布局失败时收回刚开的终端。 */
+  /** Terminate a terminal and remove it from the directory; used to roll back a newly opened terminal if layout write fails. */
   kill(address: string, signal: AbortSignal): Promise<void>;
-  /** 设置或清除标签（`key=` 清除）；停放窗格时清掉共享的 herdr.* 标签。 */
+  /** Set or clear labels (`key=` clears); clears shared herdr.* labels when parking a Pane. */
   label(
     address: string,
     labels: Readonly<Record<string, string>>,
     signal: AbortSignal,
   ): Promise<void>;
-  /** 终端当前屏幕的文字，`lines` 大于 0 时连同屏幕之上这么多行历史（`terminal.read`）；终端不存在时为 undefined。 */
+  /** Current terminal screen text, plus `lines` of history above the screen when greater than 0 (`terminal.read`); undefined if not found. */
   screen(address: string, signal: AbortSignal, lines?: number): Promise<string | undefined>;
   openActive(
     address: string,
     grid: CoreGrid,
     signal: AbortSignal,
   ): ReturnType<typeof openActiveCore>;
-  /** 不经 viewer 输入命名按键或粘贴文本加回车；终端不能输入时抛 `CoreInputUnavailable`。 */
+  /** Send named keys or pasted text + Enter without a viewer; throws `CoreInputUnavailable` if the terminal cannot accept input. */
   input(
     address: string,
     input: { keys: readonly string[] } | { text: string },
@@ -136,13 +136,13 @@ export interface CoreSession {
 }
 
 export interface CoreSessionsOptions extends LocalCoreManagerOptions {
-  /** 是否保持本机 core 的长期 framed RPC 会话（Companion 运行时启用；一次性探测默认关闭）。 */
+  /** Whether to keep long-lived framed RPC sessions to local cores (enabled in Companion runtime; disabled by default for one-shot probes). */
   persistent?: boolean;
-  /** 启用共享实时环境投影时的环境 id（`persistent: true` 且提供时激活单订阅共享投影）。 */
+  /** Environment id for enabling the shared live environment projection (activates single-subscription shared projection when `persistent: true` and provided). */
   environmentId?: string;
-  /** 可选的环境展示名提供器（默认取本机主机名）。 */
+  /** Optional provider for Environment display name (defaults to local hostname). */
   environmentName?: () => string;
-  /** 事件投影配置覆盖（测试可缩短空闲超时与退避）。 */
+  /** Event projection overrides (tests can shorten idle timeout and backoff). */
   projection?: Pick<
     EnvironmentProjectionOptions,
     | "eventIdleTimeoutMs"
@@ -151,14 +151,14 @@ export interface CoreSessionsOptions extends LocalCoreManagerOptions {
     | "supplementaryTimeoutMs"
     | "resolveProgram"
   >;
-  /** 机器目标调度与身份校验配置覆盖（测试可调低频复核周期或监听身份失配）。 */
+  /** Machine target scheduling and identity verification overrides (tests can tune recheck interval or observe identity mismatches). */
   machines?: Pick<
     MachineTargetProjectionOptions,
     "recheckIntervalMs" | "rpcTimeoutMs" | "onIdentityMismatch"
   >;
 }
 
-/** 本机 core 的 `terminal.list` 里本层用得到的部分：终端地址和已添加的机器。 */
+/** Subset of the local core's `terminal.list` used by this layer: terminal addresses and configured machines. */
 const coreTerminalsSchema = z.array(z.looseObject({ address: z.string().min(1) })).max(4096);
 
 function readCoreTargets(directory: unknown): {
@@ -182,8 +182,8 @@ function readCoreTargets(directory: unknown): {
 }
 
 /**
- * 复用已打开的长期 `CoreRpcSession` 执行单次控制 RPC；若调用来自非持久化一次性探测，
- * 则按需建立单次 `CoreRpcSession` 并在结束后立即关闭（统一走 `CoreRpcSession`，零旧短连接代码）。
+ * Reuse an open long-lived `CoreRpcSession` for a single control RPC; for non-persistent one-shot probes,
+ * establish an ephemeral `CoreRpcSession` on demand and close it immediately afterward (unified on `CoreRpcSession`, no legacy short-connection path).
  */
 async function withCoreSession<T>(
   path: string,
@@ -239,8 +239,8 @@ function buildSessionsFromLocals(reachable: readonly ReachableLocal[]): CoreSess
     machine: z.infer<typeof coreMachineSchema>;
     terminals: unknown[];
   };
-  // 同一个远端经多条入口发现：按永久 id 归并；先选 connected 且带终端的那条（可能不是目录里的第一条），
-  // 断线条目不能盖住可用的同 id 目标（SIGO-200 review L6）。
+  // Same remote discovered via multiple routes: deduplicate by permanent id; prefer connected entries with terminals
+  // (which may not be first in the directory) so a disconnected entry cannot shadow a healthy target with the same id (SIGO-200 review L6).
   const candidates: MachineCandidate[] = [];
   let order = 0;
   for (const { path, coreId, directory, rpcSession, status, machineStatuses } of reachable) {
@@ -335,50 +335,50 @@ export class CoreSessions {
         : undefined;
   }
 
-  /** 共享实时环境投影（Companion 持久化模式下可用，供 `/api/environment/stream`、Inbox 与布局复用）。 */
+  /** Shared live environment projection (available in Companion persistent mode; reused by `/api/environment/stream`, Inbox, and layout). */
   get projection(): EnvironmentProjection | undefined {
     return this.#projection;
   }
 
-  /** 机器目标统一调度与永久身份校验投影（SIGO-259）。 */
+  /** Unified machine target scheduling and permanent identity verification projection (SIGO-259). */
   get machines(): MachineTargetProjection | undefined {
     return this.#machines;
   }
 
-  /** 这一刻配置的 socket（去重）；来源是函数时每次重新解析。 */
+  /** Currently configured sockets (deduplicated); re-resolves on each call when sourced from a function. */
   async sockets(): Promise<string[]> {
     return [...new Set(await this.#paths())];
   }
 
-  /** 重置受管长期会话与共享事件投影（例如用户切换本机 core 后，后续请求按新 socket 建连）。 */
+  /** Reset managed long-lived sessions and shared event projection (e.g. after switching local core so subsequent requests connect to the new socket). */
   reset(): void {
     this.#machines?.reset();
     this.#projection?.reset();
     this.#manager?.reset();
   }
 
-  /** 关闭全部受管长期会话与共享事件投影（Companion 停止时调用）。 */
+  /** Close all managed long-lived sessions and shared event projection (called when Companion stops). */
   close(): void {
     this.#machines?.close();
     this.#projection?.close();
     this.#manager?.close();
   }
 
-  /** 接收系统睡眠/唤醒通知：睡眠期间不计连续失败，唤醒后立即主动复核受管本机 core 会话。 */
+  /** Handle system sleep/resume notification: suspend failure counting while sleeping and immediately re-probe managed local core sessions on resume. */
   notifyPower(event: CorePowerEventKind, at?: number): Promise<"suspended" | "probing" | "idle"> {
     if (!this.#manager) return Promise.resolve("idle");
     return this.#manager.notifyPower(event, at);
   }
 
-  /** 查询某个本机 core socket 的受管连接状态摘要。 */
+  /** Query the managed connection status summary for a local core socket. */
   status(path: string): LocalCoreStatus | undefined {
     return this.#manager?.status(path);
   }
 
   /**
-   * 目前可达的目标：每个本机 socket 一个本机 core，加上它经 `hc machine` 连接的远端 core。
-   * 同一个远端 core 经多条入口（多个本机 socket、多个机器名）发现时按永久 id 归并，只保留第一次出现；
-   * 本机 core 优先。`finished`：目录里连已结束的终端一起列出（终端目录投影用）。
+   * Currently reachable targets: one local core per local socket, plus remote cores connected via `hc machine`.
+   * When the same remote core is discovered via multiple routes (multiple local sockets or machine names), deduplicate by permanent id,
+   * keeping the first occurrence; local cores take priority. `finished`: include finished terminals in the directory (for terminal directory projection).
    */
   async list(
     signal?: AbortSignal,
@@ -468,7 +468,7 @@ export class CoreSessions {
   async find(coreId: string, signal: AbortSignal): Promise<CoreSession | undefined> {
     if (this.#projection) {
       const activePaths = await this.sockets();
-      // 优先从共享实时投影定位候选，绝不触发全量 terminal.list。
+      // Prefer locating candidates from the shared live projection; never trigger a full terminal.list.
       const fromViews = (views: ReturnType<EnvironmentProjection["listLocalViews"]>) =>
         buildSessionsFromLocals(
           views.map((view) => ({
@@ -492,7 +492,7 @@ export class CoreSessions {
     if (this.#manager) {
       const activePaths = await this.sockets();
       this.#manager.prune(activePaths);
-      // 优先复用已打开的长期会话，避免布局/终端操作被慢目录读取阻塞。
+      // Prefer reusing open long-lived sessions so layout/terminal operations are not blocked by slow directory reads.
       const openLocal = this.#manager.getOpenByCoreId(activePaths, coreId);
       if (openLocal) {
         const [matched] = buildSessionsFromLocals([
@@ -605,8 +605,9 @@ function localSession(
 }
 
 /**
- * 远端机器的会话：所有终端地址在本层加回 `machine/` 前缀再交给 core，读目录和事件再还原。
- * 文档读写带 `on`；机器目标文档推送经共享事件源失效驱动并辅以低频复核外部写入。
+ * Session for a remote machine: adds the `machine/` prefix to all terminal addresses in this layer before forwarding to core,
+ * and strips it again on directory reads and events. Document reads/writes carry `on`; machine target document push is driven by
+ * shared event-source invalidation supplemented with low-frequency rechecks for external writes.
  */
 function machineSession(
   path: string,

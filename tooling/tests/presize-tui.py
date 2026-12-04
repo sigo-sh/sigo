@@ -1,7 +1,7 @@
-"""预定尺寸验收用的全屏程序（SIGO-299）：画面随 PTY 尺寸排版（四边色框 + 右下角色块），收到 SIGWINCH 后
-停 `delay_ms` 再整屏重画（模拟 TUI 的重画延迟）。每次重画把 PTY 行列与 SIGWINCH 次数写进状态文件。
+"""Fullscreen program for pre-sized acceptance (SIGO-299): lays out the screen according to PTY dimensions (colored border + bottom-right color block),
+waits `delay_ms` after receiving SIGWINCH before redrawing the full screen (simulating TUI redraw delay). Writes PTY cols/rows and SIGWINCH count to the state file on each redraw.
 
-用法：presize-tui.py <状态文件> <R> <G> <B> <delay_ms>
+Usage: presize-tui.py <state_file> <R> <G> <B> <delay_ms>
 """
 
 import json

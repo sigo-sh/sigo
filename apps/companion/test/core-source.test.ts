@@ -11,14 +11,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { startCompanion, type Companion } from "../src/daemon.ts";
 
-// core 来源：显式 HC_SOCKET → 状态目录里保存的选择 → 本机扫描。经 startCompanion 公开入口核对，
-// core 用只回 hello 与 terminal.list 的协议替身，扫描目录指向临时 XDG_RUNTIME_DIR。
+// Core source precedence: explicit HC_SOCKET -> saved selection in state directory -> local scan. Verified via startCompanion public entrypoint;
+// core uses a protocol stub replying only to hello and terminal.list, with scan directory pointed at a temporary XDG_RUNTIME_DIR.
 
 let root: string;
 const servers: Server[] = [];
 const companions: Companion[] = [];
 
-/** 只认 hello 与 terminal.list 的 core 替身；coreId 由测试给定，便于区分是哪个 core。 */
+/** Core stub supporting only hello and terminal.list; coreId is provided by the test to distinguish cores. */
 async function fakeCore(socketPath: string, coreId: string) {
   const server = createServer((socket) => {
     socket.on("error", () => socket.destroy());
@@ -160,7 +160,7 @@ test("给出已扫描的 socket 时只探测这些，不再扫描本机", async 
   ]);
 });
 
-/** 本机主人：像 `sigo open` 一样签 token、换 cookie，之后以本机页面身份 POST。 */
+/** Local owner: sign a token like `sigo open`, redeem a cookie, then POST as the local page. */
 async function ownerApi(stateDirectory: string, companion: Companion) {
   const origin = `http://127.0.0.1:${companion.port}`;
   const credential = readLocalCredential(stateDirectory);
@@ -238,7 +238,7 @@ test("本机主人经 API 改选 core：保存选择，目录改读新 core，�
   expect(logBody.entries.slice(0, selectedIndex).some((entry) => entry.kind === "connected")).toBe(
     true,
   );
-  // 改选后再读目录：连上新 core 另记一条结构化连接记录。
+  // After re-selecting, read directory again: connecting to the new core records another structured connection entry.
   expect(logBody.entries.slice(selectedIndex + 1)).toEqual(
     expect.arrayContaining([
       expect.objectContaining({

@@ -7,8 +7,8 @@ import {
 } from "./settings-links.ts";
 
 /**
- * 工作台里打开设置弹窗的链接，不传分区时打开这个壳的默认分区（桌面「通用」，浏览器「外观」）。
- * 设置叠在当前页面上，关掉就回到原处，不需要另记来处。只能在工作台里用，壳取自 WorkbenchContext。
+ * Link for opening the settings dialog in the workbench; defaults to this shell's default section ("general" on desktop, "appearance" in browser).
+ * Settings overlay the current page and return to the previous place on close, so no origin tracking is needed. Only usable inside the workbench, reading the shell from WorkbenchContext.
  */
 export function useSettingsLink(section?: SettingsSection) {
   const { host, localEnvironmentId } = useWorkbench();

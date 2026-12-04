@@ -12,14 +12,14 @@ import { fourPaneRegions, fourPaneSpace } from "./four-pane-scene.ts";
 import { classifyWorkbench } from "./space-switch-frames.ts";
 import { watchSwitch, summarize, type Stamp } from "./space-switch-timing.ts";
 
-// 用测量进程发送与接收 CDP 回执的区间，给页面的绝对毫秒时钟标界。
+// Bound the page's absolute millisecond clock using the measurement process's CDP send and receive timestamps.
 async function rendererClock(page: Page) {
   const probes = [];
   for (let i = 0; i < 7; i++) {
     const begin = process.hrtime.bigint();
     const stamp = await page.evaluate(() => performance.timeOrigin + performance.now());
     const end = process.hrtime.bigint();
-    // 先转微秒再转 bigint，避免 epoch 纳秒超出 Number 的安全整数范围。
+    // Convert to microseconds first before bigint so epoch nanoseconds do not exceed Number's safe integer range.
     const ns = BigInt(Math.round(stamp * 1000)) * 1000n;
     probes.push({
       low: String(ns - end - 1000n),
@@ -184,7 +184,7 @@ test("四窗格实验路径的窗口呈现和输入时点 @desktop", async () =>
     const startSync = await sampler.synchronize();
     const startRenderer = await rendererClock(page);
     const actions = [];
-    // 首次去 B 和返回 A 单列；余下为同一隔离窗口的连续两轮。
+    // Separate first switch to B and return to A; remaining switches are two consecutive rounds in the same isolated window.
     for (let index = 0; index < 2 + 2 * roundSize; index++) {
       const target = index % 2 ? "AAAA" : "BBBB";
       expect(await geometry()).toEqual(visual);
@@ -407,7 +407,7 @@ test("四窗格实验路径的窗口呈现和输入时点 @desktop", async () =>
       loadAfter: loadavg(),
     });
     console.info("窗口采样", out, rounds);
-    // 冷切必须从完整旧场景直接过渡到完整目标，热切速度不能掩盖第一次交接的中间帧。
+    // Cold switch must transition directly from complete old scene to complete target; warm-switch speed must not mask intermediate frames in the first handoff.
     for (const sample of samples) {
       expect.soft(sample.baseline).toBe(sample.target === "AAAA" ? "目标" : "旧");
     }

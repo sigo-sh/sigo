@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 
 import { runSigo } from "./companion-fixture.ts";
 
-// `sigo` 命令的入口：子命令 login / start / status / devices。不带参数只打印用法，不启动 Companion。
+// Entry point for the `sigo` command: subcommands login / start / status / devices. With no arguments, it only prints usage and does not start Companion.
 
 let root: string;
 let env: NodeJS.ProcessEnv;

@@ -1,7 +1,8 @@
-// 验收（SIGO-187）：一个 GPU 设备画多个窗格——同一宿主（一个 Worker）上的几个窗格各画各的单画布、互不串画，
-// 关掉其中一个后其余照常出新帧。强制关掉 WebGPU 时回退 WebGL2，探针画面与 WebGPU 画的逐格一致。对照是另一个
-// 宿主（另一个 Worker、另一个设备）各自只画一个窗格的截图：串画、资源释放出错会让两边不同；画面本身对不对由
-// render.test 的固定期望负责。
+// Acceptance (SIGO-187): one GPU device renders multiple panes -- panes on the same host (one Worker) each render to
+// their own surface without cross-talk, and closing one leaves the others updating normally. When WebGPU is forced off,
+// WebGL2 fallback renders the probe screen identically cell for cell. Reference screenshots come from separate hosts
+// (separate Worker and device) rendering one pane each: cross-talk or resource-release bugs cause divergence, while
+// per-frame correctness itself is checked by render.test's fixed expectations.
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { page } from "vitest/browser";
 
@@ -21,7 +22,7 @@ import type { Pane } from "./testing/panes.ts";
 const APPEARANCE = { fontFamily: PROBE_FONT, fontSize: 16, cursorBlink: false, theme: PROBE_THEME };
 const ESC = "\x1b[";
 
-/** 第二个窗格的画面：与探针不同的文字与底色，串画时一眼看得出。 */
+/** Second pane screen: distinct text and background from probe so any cross-talk is immediately obvious. */
 function otherScreen(label: string): string {
   const lines = [
     `${ESC}44m pane ${label} ${ESC}0m ${ESC}32mgreen${ESC}0m ${ESC}1;35mbold magenta${ESC}0m`,
@@ -31,7 +32,7 @@ function otherScreen(label: string): string {
   return `${ESC}2J${ESC}H${lines.join("\r\n")}`;
 }
 
-/** otherScreen 读回的文字（去掉 SGR、每行去尾空白）。 */
+/** Text read back from otherScreen (strip SGR and trailing spaces per line). */
 function otherText(label: string): string {
   return otherScreen(label)
     .slice(`${ESC}2J${ESC}H`.length)
@@ -47,7 +48,7 @@ function otherText(label: string): string {
 }
 
 let skip: string | undefined;
-/** 这台机器的 WebGPU 画不画得上画布：开任何画布之前探一次（探测失败会拖垮 GPU 进程，丢掉已有的 WebGL 上下文）。 */
+/** Whether WebGPU can actually present to a canvas on this machine: probe once before creating any canvas (probing failure crashes the GPU process and drops existing WebGL contexts). */
 let presents = false;
 const panes: Pane[] = [];
 const hosts: TerminalRendererHost[] = [];
@@ -63,7 +64,7 @@ afterEach(() => {
   for (const host of hosts.splice(0)) host.dispose();
 });
 
-/** WebGPU 测试里用到的最小接口（tsconfig 没带 WebGPU 类型）。 */
+/** Minimal WebGPU interfaces used in tests (tsconfig omits WebGPU types). */
 interface ProbeGpu {
   requestAdapter(): Promise<{ requestDevice(): Promise<ProbeDevice> } | null>;
   getPreferredCanvasFormat(): string;
@@ -78,8 +79,8 @@ interface ProbeDevice {
 }
 
 /**
- * 这台机器的 WebGPU 能不能画上画布（不只是有适配器）：Linux 无 GPU 时 Chromium 的 SwiftShader 回退适配器
- * 一往画布提交设备就丢失，渲染器那时该回退 WebGL2。
+ * Whether WebGPU can actually present to a canvas on this machine (beyond adapter availability): on headless Linux without a GPU,
+ * Chromium's SwiftShader fallback adapter loses the device on first canvas submit, so the renderer should fall back to WebGL2.
  */
 async function webgpuPresents(): Promise<boolean> {
   const gpu = (navigator as { gpu?: ProbeGpu }).gpu;
@@ -118,7 +119,7 @@ function host(backend: "auto" | "webgl2"): TerminalRendererHost {
   return created;
 }
 
-/** 对照窗格：每个都开在自己的宿主上（独占一个 Worker 与设备）。 */
+/** Reference pane: each opens on its own host (dedicated Worker and device). */
 async function mountReference(screen: string) {
   return mount(host("auto"), screen);
 }
@@ -128,7 +129,7 @@ async function mount(gpu: TerminalRendererHost, screen: string) {
   panes.push(pane);
   pane.write(screen);
   await pane.settle();
-  // Playwright WebKit：新建的 WebGPU 画布在页面第一次截图里恒为白，先空截一张。
+  // Playwright WebKit: the first screenshot of a newly created WebGPU canvas on the page is always white; discard one shot first.
   await shoot(canvasOf(pane));
   return pane;
 }
@@ -156,7 +157,7 @@ describe("一个设备画多个窗格", () => {
       const a = await mount(shared, probeScreen());
       const b = await mount(shared, otherScreen("B"));
       const c = await mount(shared, probeScreen());
-      // 有 WebGPU 适配器时是一个 GPUDevice 画三个窗格；没有 GPU 的机器上回退 WebGL2（每块单画布一个上下文）。
+      // With a WebGPU adapter, one GPUDevice renders all three panes; on GPU-less machines, falls back to WebGL2 (one context per surface).
       expect(await shared.backend).toBe(presents ? "webgpu" : "webgl2");
       expect(shared.panes).toBe(3);
       await expectSame(probeRef, a);
@@ -183,7 +184,7 @@ describe("一个设备画多个窗格", () => {
     const text = await pane.renderer.readText();
     expect(text).toBe(otherText("B"));
     expect(text).toContain("pane B");
-    // 开发埋点按页面元素找窗格：占位画布与装它的容器都认。
+    // Dev instrumentation finds panes by DOM element: accepts both the placeholder canvas and its parent container.
     expect(await readTerminalRendererText(canvasOf(pane))).toBe(text);
     expect(await readTerminalRendererText(pane.host.querySelector("canvas")!.parentElement!)).toBe(
       text,
@@ -206,7 +207,7 @@ describe("WebGL2 回退", () => {
       expect(await fallback.backend).toBe("webgl2");
       await expectSame(reference, pane);
 
-      // 改尺寸（像 PTY 改尺寸：终端先改，视图跟上）：单画布不换画布，只换窗格的裁剪区。
+      // Resize (like PTY resize: terminal resizes first, view follows): surface keeps the same canvas and only updates the pane's clip rect.
       for (const target of [reference, pane]) {
         target.terminal.resize(COLS, ROWS + 2);
         target.view.resize(COLS, ROWS + 2);

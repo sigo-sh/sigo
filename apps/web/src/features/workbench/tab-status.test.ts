@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 
 import { tabStatus } from "./tab-status.ts";
 
-// G2 标签状态点：取标签里所有窗格终端最严重的 Inbox 分组，只认同一环境、同一 core 的终端。
+// G2 Tab status dot: takes the highest-priority Inbox group across all Pane terminals in the Tab, matching only the same Environment and core.
 
 const core = { environmentId: "env", coreId: "core-a" };
 

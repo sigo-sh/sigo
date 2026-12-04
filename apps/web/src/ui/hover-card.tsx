@@ -29,7 +29,7 @@ function HoverCardContent({
         align={align}
         sideOffset={sideOffset}
         className={cn(
-          // hover-card 是「悬停展开的信息卡」，不是菜单 → 走面板档
+          // hover-card is a hover info card, not a menu -> use panel variant
           overlayContentVariants({ variant: "panel" }),
           OVERLAY_ANIMATION_CLASS,
           "w-64 origin-(--radix-hover-card-content-transform-origin)",

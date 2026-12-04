@@ -4,8 +4,9 @@ import { ActivityIndicator, Alert } from "react-native";
 import { Callout, SettingsGroup, SettingsRow } from "../ui/index.ts";
 import { AppleRevokeError, StaleSessionError } from "./account-client.ts";
 
-// App 内删除账号（App Store 审核指南 5.1.1(v)）。没有对应画板：按 IOSSettings 的 inset grouped 风格放在
-// 「我的电脑」底部，确认用系统 Alert 的 destructive 按钮；文案与 Web 的删除账号一致。
+// In-app Account deletion (App Store Review Guideline 5.1.1(v)). No dedicated design board: placed at the
+// bottom of "My computers" using IOSSettings inset-grouped style, confirmed via a destructive system Alert;
+// copy matches Web account deletion.
 
 type Failure = "stale" | "apple" | "failed";
 
@@ -35,7 +36,7 @@ export function DeleteAccountGroup({
   onDelete,
 }: {
   name: string;
-  /** 账号里的电脑数；还没读到时为 undefined。 */
+  /** Number of computers in the Account; undefined while still loading. */
   computers: number | undefined;
   onDelete: () => Promise<void>;
 }) {
@@ -45,7 +46,7 @@ export function DeleteAccountGroup({
   function remove() {
     setPending(true);
     setFailure(undefined);
-    // 成功后账号页整体换成欢迎页，这里不再更新状态。
+    // On success the Account screen switches to the welcome view, so no further state update here.
     onDelete().catch((error: unknown) => {
       setFailure(failureOf(error));
       setPending(false);

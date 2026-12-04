@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
 
-// 当前显示的焦点终端用于 Inbox 高亮。新建 Space 时，用它的 cwd 作为目标机上的启动目录（SIGO-197）。
-// 只有主区那一个 core 有焦点；换 Space、换标签、打开单个终端页都会更新。侧栏和 ⌘K 与主区是兄弟组件，
-// 请求放在模块里，和 pane-requests 一样由主区登记、侧栏读取。
+// The currently focused terminal is used for Inbox highlighting. When creating a Space, its cwd is used as the startup directory on the machine target (SIGO-197).
+// Only the single core in the main area has focus; switching Space, switching tabs, or opening a single terminal page updates it. The sidebar and Cmd+K are siblings of the main area,
+// so the state lives in this module, registered by the main area and read by the sidebar like pane-requests.
 
 export interface FocusedTerminal {
   environmentId: string;
@@ -32,14 +32,14 @@ function same(left: FocusedTerminal | undefined, right: FocusedTerminal | undefi
   );
 }
 
-/** 主区登记或清除焦点终端。 */
+/** Register or clear the focused terminal from the main area. */
 export function publishFocusedTerminal(next: FocusedTerminal | undefined): void {
   if (same(focused, next)) return;
   focused = next;
   notify();
 }
 
-/** 只撤掉自己登记的那一项（换 core、离开终端页时别把别人的覆盖掉）。 */
+/** Clear only the entry registered by the caller (avoid overwriting another caller when switching core or leaving a terminal page). */
 export function clearFocusedTerminal(match: {
   environmentId: string;
   coreId: string;
@@ -53,7 +53,7 @@ export function clearFocusedTerminal(match: {
     publishFocusedTerminal(undefined);
 }
 
-/** 目标机上焦点终端的实际 cwd；不在那台 core 上或读不到 cwd 时为空，由环境退回主目录。 */
+/** Actual cwd of the focused terminal on the machine target; undefined if not on that core or cwd is unavailable, letting the environment fall back to the home directory. */
 export function focusedTerminalCwd(environmentId: string, coreId: string): string | undefined {
   if (focused?.environmentId !== environmentId || focused.coreId !== coreId) return undefined;
   return focused.cwd ?? undefined;
@@ -63,7 +63,7 @@ export function useFocusedTerminalCwd(environmentId: string, coreId: string): st
   return useSyncExternalStore(subscribe, () => focusedTerminalCwd(environmentId, coreId));
 }
 
-/** Inbox 与新建 Space 共用的当前焦点终端。 */
+/** Current focused terminal shared by Inbox and Space creation. */
 export function useFocusedTerminal(): FocusedTerminal | undefined {
   return useSyncExternalStore(subscribe, () => focused);
 }

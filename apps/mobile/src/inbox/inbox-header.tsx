@@ -2,8 +2,8 @@ import { FilterHeader, type FilterHeaderOption } from "../ui/index.ts";
 import type { ComputerInbox } from "./account-inbox-feed.ts";
 import { isOffline, type ComputerFilter } from "./inbox-view.ts";
 
-// Inbox 顶部：按电脑筛选。iOS（IOSInbox）是玻璃胶囊下拉加大标题，Android（AndroidInbox）是 M3
-// top app bar 加一排筛选 chip；两端的差异归组件库 FilterHeader，这里只给一份筛选项。
+// Inbox header: filter by computer. iOS (IOSInbox) uses a glass pill dropdown with large title, Android (AndroidInbox) uses an M3
+// top app bar with filter chips; platform differences live in FilterHeader while this supplies a single options list.
 
 const ALL = "all";
 
@@ -38,7 +38,7 @@ export function InboxHeader({
   inboxes: readonly ComputerInbox[];
   filter: ComputerFilter;
   onFilter: (filter: ComputerFilter) => void;
-  /** 右上角齿轮：打开设置页。 */
+  /** Top-right gear button: opens Settings. */
   onSettings: () => void;
 }) {
   return (

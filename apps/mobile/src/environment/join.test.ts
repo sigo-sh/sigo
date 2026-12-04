@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { type DeviceSigner, type EnvironmentReply } from "./connection.ts";
 import { AccessRefused, ApprovalPending, joinEnvironment } from "./join.ts";
 
-// 接入环境（ADR-0002）：已受信设备凭自己的密钥 /api/connect；不受信时经中继代签一次性 grant，
-// 在加密隧道里连同 `grant` 用途的持钥证明交给环境兑换。环境替身按 Companion 的 HTTP 契约回复。
+// Join environment (ADR-0002): a Trusted device connects with its own key via /api/connect; an untrusted device gets a one-time grant signed via Relay
+// and redeems it inside the encrypted tunnel with a possession proof for the `grant` purpose. The environment stub replies per Companion's HTTP contract.
 
 const CHALLENGE = "c".repeat(43);
 const device: DeviceSigner = {
@@ -40,7 +40,7 @@ function fakeEnvironment(answers: { connect: number; grant?: [number, unknown] }
 
 const signal = new AbortController().signal;
 const PIN = "p".repeat(43);
-// 固定随机数（32 个 0x07 字节），期望的承诺与核对码按 contract 口径用 Python hashlib 独立算出。
+// Fixed nonce (32 bytes of 0x07); expected commitment and verification code were independently computed via Python hashlib per contract.
 const NONCE = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc";
 const COMMITMENT = "fZVxZs-hEgB6ZWqI08SShsuSfggHLa6WmHol2nO-WK4";
 
@@ -81,7 +81,7 @@ describe("joinEnvironment", () => {
       "/api/challenge",
       "/api/grant",
     ]);
-    // 取 grant 挑战前先交承诺，兑换时揭示随机数。
+    // Submit commitment before requesting the grant challenge, then reveal the nonce when redeeming.
     expect(environment.calls[2]?.body).toEqual({ purpose: "grant", commitment: COMMITMENT });
     expect(environment.calls[3]?.body).toMatchObject({
       grant: "the-grant",
@@ -120,7 +120,7 @@ describe("joinEnvironment", () => {
     const expiresAt = 1_800_000_000_000;
     const environment = fakeEnvironment({
       connect: 401,
-      // 环境回的体里即使带了码也不能用（防中间人），这里故意给一个错的。
+      // Even if the environment returns a code in the body, it must not be used (MITM protection); intentionally supply a wrong one here.
       grant: [202, { pending: { expiresAt }, code: "AAAA-AAAA" }],
     });
     const joined = joinEnvironment(environment.post, device, async () => "g", signal, undefined, {

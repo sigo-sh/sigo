@@ -1,10 +1,10 @@
 /**
- * DTCG（Design Tokens Community Group Format Module 2025.10）互通产物 `docs/design-system/tokens.dtcg.json`。
- * 只作输出，不作来源：TS 源里的派生函数、对比度元数据和 absent 原因 DTCG 表达不了。
+ * DTCG (Design Tokens Community Group Format Module 2025.10) interop output `docs/design-system/tokens.dtcg.json`.
+ * Output-only, not a source of truth: derived TS functions, contrast metadata, and absent reasons cannot be expressed in DTCG.
  *
- * 结构：顶层六个 mode 组（`web-dark` …），各含 `color`（`$type: color`）与 `elevation`（`$type: shadow`）。
- * 整值引用 `var(--x)` 写成同 mode 的别名 `{<mode>.color.x}`；`color-mix()` 等派生值落成 sRGB。
- * 该档 absent 的 token 不产出，原因记在 mode 组的 `$extensions["dev.sigo"].absent`。
+ * Structure: six top-level mode groups (`web-dark` ...), each containing `color` (`$type: color`) and `elevation` (`$type: shadow`).
+ * Direct references `var(--x)` are written as same-mode aliases `{<mode>.color.x}`; derived values like `color-mix()` are flattened to sRGB.
+ * Tokens marked absent in a mode are omitted, with their reasons recorded under `$extensions["dev.sigo"].absent` on the mode group.
  */
 import { type TokenEntry, tokenCatalog } from "./catalog.ts";
 import { parseColor, type Rgba } from "./color.ts";
@@ -54,7 +54,7 @@ export function dtcgColor({ r, g, b, alpha }: Rgba): DtcgColor {
   return { colorSpace: "srgb", components, alpha: round(clamp01(alpha), 3), hex };
 }
 
-/** 按顶层逗号切（跳过括号里的逗号）。 */
+/** Split on top-level commas, skipping commas inside parentheses. */
 function splitTopLevel(text: string): string[] {
   const parts: string[] = [];
   let depth = 0;
@@ -80,7 +80,7 @@ function px(raw: string): DtcgDimension {
   return { value: Number(match[1]), unit: "px" };
 }
 
-/** CSS `box-shadow` 串 → DTCG shadow 层数组；`none` 是空数组。 */
+/** CSS `box-shadow` string -> DTCG shadow layer array; `none` yields an empty array. */
 export function dtcgShadow(css: string): DtcgShadowLayer[] {
   if (css.trim() === "none") return [];
   return splitTopLevel(css).map((layer) => {

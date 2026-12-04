@@ -9,14 +9,14 @@ import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environ
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { openTerminalScene } from "./scene-fixture.ts";
 
-// G6a（SIGO-110）：窗格异常态（DeskStatePanes 画板）。
-// - 进程已退出：探针在隔离的真实 core 里以代码 1 退出，窗格写出代码；「重新运行」后新进程的 pid 与旧的不同
-//   （pid 读 `hc get`，独立于界面），布局里的窗格改放新终端（直接读 core 的 herdr-app 文档）。
-//   本机页面（本机主人，ADR-0014）跑；桌面连同一个 Companion API，不再单独跑一遍。
-// - 远端电脑失联：经中继打开电脑，停掉 Companion，窗格里的画面还在（xterm 画布上的文字）并调暗，底部写失联；
-//   重启 Companion 后点「重试」恢复，画面重新连上同一程序。本机页面的 Companion 重启会轮换本机凭据
-//   （要重新 `sigo open`），失联条只对经中继打开的电脑有意义，所以这条留在中继上。
-// 接管提示在 control-holder.spec 里和接管流程一起验。
+// G6a (SIGO-110): Pane error and disconnected states (DeskStatePanes design board).
+// - Process exited: probe exits with code 1 in an isolated real core and the Pane shows the exit code; after "Rerun", the new process has a different PID
+//   (read via `hc get`, independent of UI), and the layout Pane points to the new Terminal (read directly from core's herdr-app doc).
+//   Runs on Local workbench (Local owner, ADR-0014); Desktop shares the Companion API and is not duplicated here.
+// - Remote computer unreachable: open the computer via Relay, stop Companion, and verify the Pane keeps the dimmed last frame (text on xterm canvas) with an unreachable bar;
+//   restart Companion and click "Retry" to recover and reconnect to the same process. Because restarting Local workbench's Companion rotates local credentials
+//   (requiring a fresh `sigo open`), the unreachable bar is only meaningful over Relay and is tested there.
+// Take-control banners are verified alongside the takeover flow in control-holder.spec.
 
 const hc = process.env.SIGO_TEST_HC;
 
@@ -61,7 +61,7 @@ function isolatedCore(root: string, socket: string) {
       ) as { address: string };
       return address;
     },
-    /** core 记的终端事实：状态、退出码、pid。 */
+    /** Terminal facts recorded by core: state, exit code, pid. */
     facts(address: string) {
       return JSON.parse(core("get", address, "--json")) as {
         state: string;
@@ -69,7 +69,7 @@ function isolatedCore(root: string, socket: string) {
         pid: number;
       };
     },
-    /** 目录里的终端地址，连已结束的一起。 */
+    /** Terminal addresses in the directory, including finished ones. */
     addresses() {
       const { terminals } = JSON.parse(core("ls", "--all", "--json")) as {
         terminals: { address: string }[];
@@ -113,7 +113,7 @@ async function writeLayout(socketPath: string, terminal: string) {
   expect(reply.result).toEqual({ version: version + 1 });
 }
 
-/** 布局里 p-exit 窗格现在放的终端。 */
+/** Current terminal placed in pane p-exit in the layout. */
 async function paneTerminal(socketPath: string) {
   const { value } = (await layoutRpc(socketPath, "doc.get")).result as {
     value: { spaces: { tabs: { root: { children: { content: { terminal: string } }[] } }[] }[] };
@@ -121,7 +121,7 @@ async function paneTerminal(socketPath: string) {
   return value.spaces[0]?.tabs[0]?.root.children[0]?.content.terminal;
 }
 
-/** Web 和桌面共用：看着探针以代码 1 退出，写出代码；「重新运行」拉起新进程，窗格接到新终端。 */
+/** Shared between Web and Desktop: watch probe exit with code 1, show code; "Rerun" starts a new process and updates pane to new terminal. */
 async function checkExit(page: Page, core: Core, socket: string, first: string, evidence: string) {
   const pane = page.locator('[data-slot="pane-card"]');
   await expect(pane.locator('[data-slot="pane-grid"]')).toBeVisible({ timeout: 20_000 });
@@ -135,7 +135,7 @@ async function checkExit(page: Page, core: Core, socket: string, first: string, 
     timeout: 15_000,
   });
   expect(core.facts(first)).toMatchObject({ state: "finished", exit_code: 1 });
-  // 退出后：标题栏换成退出图标，不再给控制胶囊，画面留着。
+  // After exit: header switches to exited icon, hides control capsule, and preserves screen.
   await expect(pane.locator('[data-slot="pane-exited"]')).toBeVisible();
   await expect(pane.getByRole("button", { name: "Take control", exact: true })).toHaveCount(0);
   await expect(pane.locator("canvas")).toHaveCount(1);
@@ -147,10 +147,10 @@ async function checkExit(page: Page, core: Core, socket: string, first: string, 
   const after = core.facts(second);
   expect(after.state).toBe("live");
   expect(after.pid).not.toBe(before.pid);
-  // 旧的已结束终端没有窗格再显示它：移出目录，重新运行不让目录累积。
+  // Old finished terminal is no longer shown in any pane: removed from directory so Rerun does not accumulate entries.
   await expect.poll(() => core.addresses()).not.toContain(first);
   expect(core.addresses()).toContain(second);
-  // 窗格接到新终端：退出条消失，恢复查看。
+  // Pane switches to new terminal: exit bar disappears and observation resumes.
   await expect(bar).toHaveCount(0, { timeout: 15_000 });
   await expect(pane.locator("canvas")).toHaveCount(1, { timeout: 15_000 });
   return { first, second, pids: [before.pid, after.pid] };
@@ -202,7 +202,7 @@ test("经中继：远端电脑失联时保留调暗的最后一帧，「重试�
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(linked.remoteHref);
     await linked.confirmDevices(page);
-    // 布局里还没有 Space：从侧栏打开探针，单个终端页同样适用失联条。
+    // No Space in layout yet: open probe from sidebar; single terminal view also shows the unreachable bar.
     await openTerminalScene(page, page.getByRole("link", { name: "lost-probe", exact: true }));
     const viewport = page.getByRole("region", { name: "Terminal screen" });
     const readScreen = () => screen(viewport.locator("canvas"));
@@ -217,7 +217,7 @@ test("经中继：远端电脑失联时保留调暗的最后一帧，「重试�
         timeout: 30_000,
       },
     );
-    // 最后一帧还在（画布上的文字没变），并调暗；断线提示和「重新连接终端」都不出现。
+    // Last frame remains (text on canvas unchanged) and dims; disconnect banner and "Reconnect terminal" do not appear.
     await expect.poll(readScreen).toContain("KEYS[61]");
     await expect(viewport).toHaveAttribute("data-lost", "true");
     await expect(page.getByRole("button", { name: "Reconnect terminal" })).toHaveCount(0);
@@ -225,7 +225,7 @@ test("经中继：远端电脑失联时保留调暗的最后一帧，「重试�
     const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
     await page.screenshot({ path: join(evidence, "computer-lost.png") });
 
-    // 电脑没回来时点「重试」：仍是失联，画面仍在。
+    // Clicking "Retry" while computer is still offline: remains unreachable, screen stays visible.
     await bar.getByRole("button", { name: "Retry" }).click();
     await expect(bar).toBeVisible();
     await expect.poll(readScreen).toContain("KEYS[61]");

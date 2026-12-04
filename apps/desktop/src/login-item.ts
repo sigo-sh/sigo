@@ -5,43 +5,44 @@ import { dirname, join, resolve } from "node:path";
 import { app } from "electron";
 import { z } from "zod";
 
-// 「开机时在后台启动 Sigo」：桌面持有，Companion 不感知（ADR-0006）。
-// 用户没碰过开关时随账号走（登录开、退出关）；用户改过一次后只认用户的选择，存在 userData/login-item.json。
+// "Launch Sigo in background at login": owned by Desktop, invisible to Companion (ADR-0006).
+// Before the user touches the toggle, it follows Account sign-in state (on at sign-in, off at
+// sign-out); once changed by the user, only the user's choice in userData/login-item.json applies.
 
-/** 登录项启动时带的参数：Windows 与 Linux 靠它认出开机启动；macOS 另看 wasOpenedAtLogin。 */
+/** Flag passed when launched as a login item: Windows and Linux use it to detect login launch; macOS also checks wasOpenedAtLogin. */
 export const HIDDEN_LAUNCH_FLAG = "--hidden";
 
 const choiceSchema = z.object({ openAtLogin: z.boolean() });
 
 export type LoginItemState = z.infer<typeof choiceSchema>;
 
-/** 这次启动是不是系统登录时拉起的：是的话不开窗口，只让 Companion 在后台运行。 */
+/** Whether this launch was triggered at system login: if so, skip opening a window and run Companion in the background only. */
 export function launchedAtLogin(argv: readonly string[]): boolean {
   if (argv.includes(HIDDEN_LAUNCH_FLAG)) return true;
   if (process.platform !== "darwin") return false;
   return app.getLoginItemSettings().wasOpenedAtLogin;
 }
 
-/** 未打包时由 Electron 可执行文件加 App 目录启动；打包后只有可执行文件。 */
+/** Unpackaged launches pass the Electron executable plus app directory; packaged builds pass only the executable. */
 function launchCommand(): string[] {
   return process.defaultApp && process.argv[1]
     ? [process.execPath, resolve(process.argv[1])]
     : [process.execPath];
 }
 
-// Linux 上 Electron 不提供登录项：按 XDG autostart 规范写一个 .desktop 文件。
+// On Linux, Electron does not provide login items: write a .desktop file per XDG autostart spec.
 function autostartFile() {
   const config = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
   return join(config, "autostart", "sigo.desktop");
 }
 
-/** Exec 键的参数：先按引号规则转义，再按字符串值规则转义反斜杠，`%` 写成 `%%`。 */
+/** Escapes an Exec key argument: first apply quote escaping, then escape backslashes per string value rules, and write `%` as `%%`. */
 function desktopEntryArgument(value: string) {
   const quoted = `"${value.replaceAll(/["`$\\]/g, (character) => `\\${character}`)}"`;
   return quoted.replaceAll("\\", "\\\\").replaceAll("%", "%%");
 }
 
-/** Windows 读写登录项时要带同一组 path 与 args；macOS 忽略它们。 */
+/** Windows requires matching path and args when reading/writing login items; macOS ignores them. */
 function windowsTarget() {
   const [path, ...args] = launchCommand();
   return { path: path ?? process.execPath, args: [...args, HIDDEN_LAUNCH_FLAG] };
@@ -54,7 +55,7 @@ function readSystem(): boolean {
 
 function writeSystem(openAtLogin: boolean) {
   if (process.platform !== "linux") {
-    // macOS 由 wasOpenedAtLogin 认出开机启动；Windows 靠 args 里的 HIDDEN_LAUNCH_FLAG。
+    // macOS detects login launch via wasOpenedAtLogin; Windows relies on HIDDEN_LAUNCH_FLAG in args.
     app.setLoginItemSettings({ openAtLogin, ...windowsTarget() });
     return;
   }
@@ -72,7 +73,7 @@ function writeSystem(openAtLogin: boolean) {
 }
 
 export interface LoginItemOptions {
-  /** 开关的值被自动改变时调用（随账号走），用于通知窗口刷新。 */
+  /** Called when the toggle changes automatically (following Account state) so the window can refresh. */
   onChange(): void;
 }
 
@@ -88,14 +89,15 @@ export class LoginItem {
     this.#choice = this.#readChoice();
   }
 
-  /** 开关当前的值：以系统登录项为准（用户也可能在系统设置里关掉）。 */
+  /** Current toggle value: system login item is the source of truth (user may also disable it in OS settings). */
   state(): LoginItemState {
     return { openAtLogin: readSystem() };
   }
 
   /**
-   * 用户拨动开关：写系统登录项并记下选择，之后不再随账号改变。值来自渲染进程，不是布尔值时抛稳定的错误，
-   * 不把校验细节经 IPC 交给渲染进程。
+   * User toggled the setting: update system login item and persist choice so it stops following
+   * Account state. Input comes from the renderer; throw a stable error if not boolean without
+   * leaking validation details over IPC.
    */
   set(value: unknown): LoginItemState {
     const parsed = choiceSchema.shape.openAtLogin.safeParse(value);
@@ -108,8 +110,9 @@ export class LoginItem {
   }
 
   /**
-   * 账号状态变化：登录或退出登录时，用户没选过就跟着改。第一次调用只记下当前状态，
-   * 启动时不改系统登录项（用户可能在系统设置里关过）。
+   * Account state changed: on sign-in or sign-out, follow it if the user has not chosen explicitly.
+   * First call only records current state without touching OS settings on startup (user may have
+   * turned it off in OS settings).
    */
   followAccount(signedIn: boolean): void {
     const previous = this.#signedIn;
@@ -124,7 +127,7 @@ export class LoginItem {
       const parsed = choiceSchema.safeParse(JSON.parse(readFileSync(this.#choiceFile, "utf8")));
       return parsed.success ? parsed.data.openAtLogin : undefined;
     } catch {
-      // 没改过开关或文件损坏：按没选过处理，随账号走。
+      // No prior choice or corrupt file: treat as unset so it follows Account state.
       return;
     }
   }

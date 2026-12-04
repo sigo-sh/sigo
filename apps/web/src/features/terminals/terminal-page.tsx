@@ -29,22 +29,22 @@ import { useWorkbench } from "../workbench/workbench-context.ts";
 import { workbenchLink } from "../workbench/workbench-links.ts";
 import { TERMINAL_ROUTE } from "./terminal-links.ts";
 
-// 终端查看页 `/computers/$environmentId/terminals/$coreId/$terminalId` 的页面。侧栏、电脑连接、core 失联与恢复
-// 都归父路由的工作台：工作台把读到的目录和连接回调经 TerminalPageHost 交给这一页，页面只管终端流和输入。
+// Terminal view page `/computers/$environmentId/terminals/$coreId/$terminalId`. Sidebar, computer connection, and core loss/recovery
+// are managed by the parent workbench route: it passes the directory and connection callbacks via TerminalPageHost, while this page handles only the terminal stream and input.
 
 const route = getRouteApi(TERMINAL_ROUTE);
 
-/** 工作台交给终端页的东西。 */
+/** Props provided by the workbench to the terminal page. */
 export interface TerminalPageHost {
-  /** 主区这台电脑的终端目录（失联期间是最后一次读到的）。 */
+  /** Terminal directory of the computer in the main area (last read snapshot during loss). */
   readonly directory: TerminalDirectory;
-  /** core 或电脑断开后恢复的次数：变了就重新挂载，重新连上终端流。 */
+  /** Number of recoveries after core or computer disconnects: changing this remounts and reconnects the terminal stream. */
   readonly recoveries: number;
-  /** 重读这台电脑的终端目录（重新发起一次读取）；读完时 resolve。 */
+  /** Re-read this computer's terminal directory (triggers a fresh fetch); resolves when done. */
   readonly refreshTerminals: () => Promise<unknown>;
-  /** 终端流结束（断线、关闭）时让工作台重读环境。 */
+  /** Notify the workbench to re-read the environment when a terminal stream ends (disconnect or close). */
   readonly onConnectionEnd: () => void;
-  /** 在场的其他查看者（SIGO-115）：标签栏右侧写「iPhone 正在查看」。 */
+  /** Other active observers (SIGO-115): displays e.g. "iPhone observing" on the right side of the tab bar. */
   readonly onViewers: (viewers: readonly ControlHolder[]) => void;
 }
 
@@ -56,7 +56,7 @@ function useTerminalPageHost(): TerminalPageHost {
   return host;
 }
 
-/** 地址指向的终端打不开：链接失效或已不存在。给一个回到这台电脑工作台的入口，不白屏。 */
+/** Targeted terminal cannot be opened: invalid link or no longer exists. Offers a link back to the computer workbench instead of a blank screen. */
 function TerminalUnavailable({ environmentId, reason }: { environmentId: string; reason: string }) {
   return (
     <Card asChild>
@@ -70,7 +70,7 @@ function TerminalUnavailable({ environmentId, reason }: { environmentId: string;
           <Alert variant="destructive">
             <AlertDescription>{reason}</AlertDescription>
           </Alert>
-          {/* 全局 `a` 的强调色压过按钮文字色，链接按钮显式用按钮前景色、去掉下划线。 */}
+          {/* Global `a` accent color overrides button text color; explicitly apply button foreground and remove underline. */}
           <Link
             {...workbenchLink(environmentId)}
             className={cn(
@@ -87,14 +87,15 @@ function TerminalUnavailable({ environmentId, reason }: { environmentId: string;
 }
 
 /**
- * 终端查看页：按路径参数在目录里找这个终端。目录是这台电脑的却找不到时，先请工作台重读一次目录（Web 的终端目录
- * 不轮询，上次读取之后新建的终端不在缓存里）；只有这次重读之后仍然找不到才显示可返回的错误态，重读期间既不报错也不开流。
- * 找到了（或目录属于别的环境、无从判断）就连上终端流；目录里已结束的终端不开流，只显示退出说明。
+ * Terminal view page: looks up the terminal in the directory using route params. If the directory belongs to this computer yet the terminal is missing,
+ * first ask the workbench to re-read the directory (Web terminal directory does not poll, so newly created terminals are absent from cache);
+ * only show the recoverable error state if it is still missing after that re-read, showing neither error nor stream while rechecking.
+ * Once found (or when the directory belongs to another environment and cannot be checked), connect the stream; finished terminals show exit status without opening a stream.
  */
 export function TerminalRoutePage() {
   const { environmentId, coreId, terminalId } = route.useParams();
   const reference = { environmentId, coreId, address: terminalId };
-  // 换一个终端地址就换一份「是否已重读」的状态。
+  // Reset the "rechecked" state whenever the terminal reference changes.
   return <TerminalView key={JSON.stringify(reference)} reference={reference} />;
 }
 
@@ -124,7 +125,7 @@ export function TerminalView({ reference }: { reference: TerminalReference }) {
           retry: () => void refreshTerminals(),
         }
       : undefined;
-  // 打开这个地址之后发起并读完的那次目录重读；没读完之前不下「已不存在」的结论。
+  // Directory re-read triggered after opening this address; do not declare the terminal missing until it completes.
   const [rechecked, setRechecked] = useState(false);
   const recheck = useEffectEvent(() => {
     void refreshTerminals().finally(() => setRechecked(true));
@@ -154,7 +155,7 @@ export function TerminalView({ reference }: { reference: TerminalReference }) {
   return (
     <SingleTerminalStage terminal={address}>
       <TerminalObserver
-        // 断开后恢复：换 key 重新挂载，重新连上终端流。
+        // Reconnect after disconnect: change key to remount and reopen the terminal stream.
         key={`${recoveries}:${machineRecoveries}`}
         reference={reference}
         inboxEntry={disconnected ? undefined : paneEntry(inbox?.entries ?? [], reference)}
@@ -171,7 +172,7 @@ export function TerminalView({ reference }: { reference: TerminalReference }) {
   );
 }
 
-/** 路径参数不合法（例如超长）：同样给回到工作台的入口。 */
+/** Invalid route params (e.g. too long): also provide a way back to the workbench. */
 export function TerminalRouteError() {
   const { environmentId } = useWorkbench();
   return (

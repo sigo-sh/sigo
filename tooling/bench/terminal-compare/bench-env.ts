@@ -1,10 +1,10 @@
-// 基准脚本共享的隔离 core 封装与外部输出 schema（SIGO-318）。
+// Shared isolated core wrapper and external output schemas for benchmark scripts (SIGO-318).
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
 import { z } from "zod";
 
-/** `seq 1 2000000` 在 POSIX 下的确定字节数（1..9(2) + 10..99(3) + ... + 1000000..2000000(8)）。 */
+/** Exact POSIX byte count of `seq 1 2000000` (1..9(2) + 10..99(3) + ... + 1000000..2000000(8)). */
 export const SEQ_2M_BYTES = 14_888_897;
 
 const hcRunResultSchema = z.object({
@@ -18,7 +18,7 @@ export interface IsolatedCoreContext {
   readonly env: Record<string, string>;
 }
 
-/** 构造隔离 core 环境变量与上下文化对象，避免多处透传 (hc, env, root)。 */
+/** Build isolated core environment variables and context object to avoid passing (hc, env, root) everywhere. */
 export function createIsolatedCoreContext(root: string): IsolatedCoreContext {
   const hc = execFileSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).trim();
   const socket = join(root, "herdr-core", "default.sock");
@@ -36,7 +36,7 @@ export function createIsolatedCoreContext(root: string): IsolatedCoreContext {
   return { hc, root, socket, env };
 }
 
-/** 在指定隔离 core 上下文中执行 hc 子命令。 */
+/** Execute an hc subcommand within the specified isolated core context. */
 export function runHc(ctx: IsolatedCoreContext, args: readonly string[]): string {
   return execFileSync(ctx.hc, [...args], {
     env: ctx.env,
@@ -46,7 +46,7 @@ export function runHc(ctx: IsolatedCoreContext, args: readonly string[]): string
   });
 }
 
-/** 在隔离 core 内启动干净的 `zsh -f` 终端并返回经过校验的终端地址。 */
+/** Launch a clean `zsh -f` terminal inside the isolated core and return its validated terminal address. */
 export function spawnCleanShell(ctx: IsolatedCoreContext, name: string): string {
   const raw = runHc(ctx, [
     "run",
@@ -68,7 +68,7 @@ export function spawnCleanShell(ctx: IsolatedCoreContext, name: string): string 
   return parsed.data.address;
 }
 
-/** 构造单窗格（BenchSingle）与上 4 刷屏 + 下 1 交互五窗格（BenchFive）布局文档。 */
+/** Build single-pane (BenchSingle) and five-pane (4 flooding top + 1 interactive bottom, BenchFive) layout documents. */
 export function buildBenchSpaces(mainAddr: string, floodAddrs: readonly string[]) {
   return [
     {

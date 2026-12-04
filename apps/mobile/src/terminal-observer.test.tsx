@@ -116,7 +116,7 @@ function controlEvent(
 const resizeEvent: ObserveEvent = { kind: "resize", cols: 20, rows: 8 };
 const dataEvent: ObserveEvent = { kind: "data", data: new TextEncoder().encode("hello") };
 
-/** 终端页数据通道的替身：事件来自 `events`，接管、输入、改尺寸、图片记在 vi.fn 上。 */
+/** Mock for the terminal screen data channel: events come from `events`; take, input, resize, and image are recorded on vi.fn. */
 const channel = {
   take: vi.fn<TerminalChannel["take"]>(),
   input: vi.fn<TerminalChannel["input"]>(async () => undefined),
@@ -126,7 +126,7 @@ const channel = {
   close: vi.fn<TerminalChannel["close"]>(),
 };
 
-/** 让下一次（或每一次）打开终端得到这些事件。 */
+/** Provide these events for the next (or every) terminal open. */
 function openWith(events: () => AsyncGenerator<ObserveEvent, undefined>) {
   return async (): Promise<TerminalChannel> => ({ ...channel, events: events() });
 }
@@ -270,7 +270,7 @@ async function openTerminal(renderer: Root) {
   await flush();
 }
 
-/** 给终端画布一个可见尺寸，算出 preferredGrid；隐式接管和发送需要它。 */
+/** Give the terminal canvas a visible size to compute preferredGrid; required for implicit take control and sending. */
 function layoutTerminal(renderer: Root) {
   const scroll = renderer.container.queryAll(
     (element) => element.type === "ScrollView" && typeof element.props.onLayout === "function",
@@ -562,7 +562,7 @@ describe("TerminalObserver 断线保帧", () => {
 
     act(() => stream.end());
     await flush();
-    // 断线后菜单仍能读屏，面板仍保留，读屏用户可以核对最后画面。
+    // After disconnecting, the menu can still read screen and the panel stays open so screen-reader users can inspect the last frame.
     expect(toolsMenu(renderer).props.canRead).toBe(true);
     expect(
       renderer.container.queryAll((element) => element.props.accessibilityViewIsModal === true),
@@ -594,7 +594,7 @@ describe("TerminalObserver 断线保帧", () => {
 
     expect(vi.mocked(openTerminalChannel).mock.calls).toHaveLength(1);
     expect(mounts.count).toBe(1);
-    // 仍是可写状态：接管回执没被清掉，不用重新接管。
+    // Still writable: take-control receipt was not cleared, no re-take needed.
     expect(byTestID(renderer, "terminal-composer").props.sendLabel).toBe("Send");
   });
 
@@ -619,7 +619,7 @@ describe("TerminalObserver 断线保帧", () => {
     expect(channel.take).toHaveBeenCalledTimes(1);
     expect(channel.input).not.toHaveBeenCalled();
 
-    // 下一个控制事件不该重新接管、把草稿补发出去。
+    // The next control event should not re-take or send out the queued draft.
     act(() => stream.push(controlEvent("other")));
     await flush();
     expect(channel.take).toHaveBeenCalledTimes(1);
@@ -652,7 +652,7 @@ describe("TerminalObserver 断线保帧", () => {
       stream.push(dataEvent);
     });
     await flush();
-    // 打开、查看本身不接管（手机：发送才隐式接管），挂载按可见挂上。
+    // Opening and viewing alone do not take control (mobile: only sending triggers implicit take control); mounted as visible.
     expect(channel.take).not.toHaveBeenCalled();
     expect(vi.mocked(openTerminalChannel).mock.calls[0]?.[2]).toBe(true);
 
@@ -796,7 +796,7 @@ describe("TerminalObserver SIGO-263 四范围故障与首帧/旧代次门控", (
     await openTerminal(renderer);
     layoutTerminal(renderer);
 
-    // 第一代次正常观察
+    // Normal observation in the first generation
     act(() => {
       first.push(controlEvent("other"));
       first.push(resizeEvent);
@@ -805,11 +805,11 @@ describe("TerminalObserver SIGO-263 四范围故障与首帧/旧代次门控", (
     await flush();
     expect(byTestID(renderer, "terminal-reply-unconfirmed")).toBeDefined();
 
-    // 断流
+    // Stream disconnected
     act(() => first.end());
     await flush();
 
-    // 重连但尚未收到新首帧 data（只收到 control 和 resize）
+    // Reconnected but new first frame data not yet received (only control and resize arrived)
     act(() =>
       renderer.render(
         <Harness
@@ -829,7 +829,7 @@ describe("TerminalObserver SIGO-263 四范围故障与首帧/旧代次门控", (
     });
     await flush();
 
-    // 首帧未就绪：仍阻止发送且原生终端未重挂、replyUnconfirmed 仍保留且未自动重放
+    // First frame not ready: still blocks sending, native terminal not remounted, replyUnconfirmed preserved without auto-replay
     expect(mounts.count).toBe(1);
     const composerBeforeFrame = byTestID(renderer, "terminal-composer");
     expect(composerBeforeFrame.props.ready).toBe(false);
@@ -838,12 +838,12 @@ describe("TerminalObserver SIGO-263 四范围故障与首帧/旧代次门控", (
     expect(channel.take).not.toHaveBeenCalled();
     expect(channel.input).not.toHaveBeenCalled();
 
-    // 新代次首帧到达
+    // New generation's first frame arrived
     act(() => second.push({ kind: "data", data: new TextEncoder().encode("fresh-frame") }));
     await flush();
-    expect(channel.input).not.toHaveBeenCalled(); // 绝不自动重放
+    expect(channel.input).not.toHaveBeenCalled(); // Never auto-replay
 
-    // 首帧就绪后手动发送草稿：隐式接管落在新通道上，输入带新 epoch
+    // Manually send draft after first frame is ready: implicit take control runs on the new channel and input carries the new epoch
     const composerReady = byTestID(renderer, "terminal-composer");
     expect(composerReady.props.ready).toBe(true);
     act(() => (composerReady.props.onSend as () => void)());
@@ -927,7 +927,7 @@ describe("TerminalObserver SIGO-263 四范围故障与首帧/旧代次门控", (
     };
 
     const renderer = createRoot({ textComponentTypes: ["Text"] });
-    // 打开的是 machine-a，同时 machine-b 已经掉线：machine-a 应完全正常
+    // Viewing machine-a while machine-b is already offline: machine-a should work normally
     act(() =>
       renderer.render(
         <Harness
@@ -951,7 +951,7 @@ describe("TerminalObserver SIGO-263 四范围故障与首帧/旧代次门控", (
       renderer.container.queryAll((el) => el.props.testID === "terminal-connection-banner"),
     ).toHaveLength(0);
 
-    // 现在 machine-a 也掉线：显示机器目标横幅并阻止输入
+    // Now machine-a also goes offline: show machine target banner and block input
     act(() =>
       renderer.render(
         <Harness
@@ -972,7 +972,7 @@ describe("TerminalObserver SIGO-263 四范围故障与首帧/旧代次门控", (
     );
     expect(byTestID(renderer, "terminal-composer").props.ready).toBe(false);
 
-    // machine-a 恢复在线：自动重连并等待新首帧
+    // machine-a back online: auto-reconnect and wait for fresh first frame
     act(() =>
       renderer.render(
         <Harness
@@ -1029,7 +1029,7 @@ describe("TerminalObserver SIGO-263 四范围故障与首帧/旧代次门控", (
     await flush();
     expect(mounts.count).toBe(1);
 
-    // 进后台：不卸载原生终端，安全中止流
+    // Enter background: keep native terminal mounted and safely abort the stream
     act(() =>
       renderer.render(
         <Harness
@@ -1043,7 +1043,7 @@ describe("TerminalObserver SIGO-263 四范围故障与首帧/旧代次门控", (
     await flush();
     expect(mounts.count).toBe(1);
 
-    // 回前台：自动重建观察流
+    // Return to foreground: auto-recreate observation stream
     act(() =>
       renderer.render(
         <Harness
@@ -1058,7 +1058,7 @@ describe("TerminalObserver SIGO-263 四范围故障与首帧/旧代次门控", (
     expect(openTerminalChannel).toHaveBeenCalledTimes(2);
     expect(mounts.count).toBe(1);
 
-    // 设备授权被撤销：立即交由拒绝页
+    // Device authorization revoked: immediately hand over to refusal screen
     act(() =>
       renderer.render(
         <Harness
@@ -1185,7 +1185,7 @@ describe("TerminalObserver SIGO-263 四范围故障与首帧/旧代次门控", (
     });
     await flush();
 
-    // 本机 core 失联
+    // Local core unreachable
     act(() =>
       renderer.render(
         <Harness
@@ -1204,7 +1204,7 @@ describe("TerminalObserver SIGO-263 四范围故障与首帧/旧代次门控", (
     );
     expect(byTestID(renderer, "terminal-composer").props.ready).toBe(false);
 
-    // 本机 core 恢复
+    // Local core recovered
     act(() =>
       renderer.render(
         <Harness
@@ -1287,7 +1287,7 @@ describe("图片粘贴的观察生命周期", () => {
 
       const background = scenario === "发出图片记录后退后台";
       const expected = scenario === "接管回执前断线" ? [] : [terminalImageNotice.unknown];
-      // 接管回执后才发图片记录，带回执里的代次。
+      // Send image records only after take-control receipt, carrying the epoch from the receipt.
       expect(channel.pasteImage.mock.calls.map(([epoch]) => epoch)).toEqual(
         scenario === "接管回执前断线" ? [] : [2],
       );

@@ -20,7 +20,7 @@ export function useHomeTabContext(): HomeTabBarProps {
 
 export const HomeTabBottomInsetContext = createContext(0);
 
-/** 原生标签页的安全区已经包含标签栏高度；普通页面与 iPad 侧栏默认不额外留白。 */
+/** Native tab safe area already accounts for tab bar height; regular pages and the iPad sidebar default to no extra inset. */
 export function useHomeTabBottomInset(): number {
   return use(HomeTabBottomInsetContext);
 }

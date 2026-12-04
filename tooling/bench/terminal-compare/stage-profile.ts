@@ -1,9 +1,9 @@
-// 解析 worker 分段计时基准（SIGO-318）：
-// 在真实 @sigo/terminal-vt wasm 运行时上，使用与同机对比完全相同的两个固定载荷
-// （seq 1 2000000 与 ~50 MiB SGR+CJK 文本）以及 4+1 多终端分片调度，精确量出：
-// 1. 单终端纯解析（vt.write）耗时与吞吐（MiB/s）；
-// 2. 每 64 KiB 切片后的读屏 + SAB 拷贝（vt.capture + ScreenWriter.publish）耗时（p50 / p95 / p99）；
-// 3. 4 个终端同时消费 64 KiB 刷屏切片时，第 5 个终端单字节回显在同 worker 内的排队延迟。
+// Parse worker stage timing benchmark (SIGO-318):
+// Runs on the real @sigo/terminal-vt wasm runtime using the exact same two deterministic payloads as the same-machine comparison
+// (seq 1 2000000 and ~50 MiB SGR+CJK text) plus 4+1 multi-terminal round-robin slice scheduling, accurately measuring:
+// 1. Single-terminal pure parse (vt.write) duration and throughput (MiB/s);
+// 2. Screen capture + SAB copy (vt.capture + ScreenWriter.publish) duration per 64 KiB slice (p50 / p95 / p99);
+// 3. Queueing delay in the same worker for a single-byte echo on the 5th terminal while 4 terminals consume 64 KiB flood slices concurrently.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -47,7 +47,7 @@ async function profilePayload(name: string, data: Uint8Array): Promise<PayloadPr
   const vt = runtime.createTerminal(COLS, ROWS, RECENT_SCROLLBACK_LINES);
   const screen = new ScreenWriter(COLS, ROWS);
 
-  // 预热一小段，避免首次 JIT 偏差
+  // Warm up a small slice to avoid cold JIT skew.
   vt.write(data.subarray(0, Math.min(WRITE_SLICE_BYTES, data.byteLength)));
   screen.publish(vt.capture(true), vt.title);
 
@@ -88,7 +88,7 @@ async function profilePayload(name: string, data: Uint8Array): Promise<PayloadPr
   };
 }
 
-/** 模拟 channel/parse worker 的 64 KiB 轮转调度：4 个刷屏终端 + 1 个交互终端回显。 */
+/** Simulate channel/parse worker 64 KiB round-robin scheduling: 4 flooding terminals + 1 interactive terminal echo. */
 async function profileMultiPaneContention(flood: Uint8Array, rounds = 120) {
   const runtime = await createVtRuntime(await loadVtModule());
   const flooders = Array.from({ length: 4 }, () => ({
@@ -103,7 +103,7 @@ async function profileMultiPaneContention(flood: Uint8Array, rounds = 120) {
   const keyByte = new TextEncoder().encode("x");
   const eraseByte = new TextEncoder().encode("\b \b");
 
-  // 预热
+  // Warm up.
   for (const f of flooders) {
     f.vt.write(flood.subarray(0, WRITE_SLICE_BYTES));
     f.screen.publish(f.vt.capture(true), f.vt.title);
@@ -111,7 +111,7 @@ async function profileMultiPaneContention(flood: Uint8Array, rounds = 120) {
   echo.vt.write(keyByte);
   echo.screen.publish(echo.vt.capture(true), echo.vt.title);
 
-  // 同一个 parse worker 内，一轮 pump 轮转处理 4 个刷屏终端各 64 KiB + 第 5 个终端 1 字节
+  // Within the same parse worker, one pump round processes 64 KiB for each of the 4 flooding terminals + 1 byte for the 5th terminal.
   const sameWorkerQueueWaitMs: number[] = [];
   const echoOwnMs: number[] = [];
   for (let i = 0; i < rounds; i += 1) {
@@ -156,7 +156,7 @@ async function main(): Promise<void> {
   try {
     cjkData = new Uint8Array(await readFile(cjkPath));
   } catch (error: unknown) {
-    // 载荷文件尚不存在时按需生成；其他 I/O 错误继续上抛
+    // Generate the payload file on demand if it does not exist yet; rethrow other I/O errors.
     if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
     await writeSgrCjkPayload(cjkPath, DEFAULT_CJK_SGR_BYTES);
     cjkData = new Uint8Array(await readFile(cjkPath));

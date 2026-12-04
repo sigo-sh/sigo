@@ -1,11 +1,11 @@
 /**
- * 画板 token 样式表（`docs/design/sigo-desk.css`、`sigo-ios.css`、`sigo-android.css`）的生成器。
+ * Generator for design board token stylesheets (`docs/design/sigo-desk.css`, `sigo-ios.css`, `sigo-android.css`).
  *
- * 画布里的画板只引用这两份样式表的变量，名字与 web `theme.css` 相同（`--status-attention`、
- * `--fg-muted`、`--elevation-lift` …），值取对应 mode：Desk / Web 画板取 web 档，
- * iOS / iPad 画板取 ios 档，Android 画板取 android 档。absent 的槽不产出。
- * Desk / Web 样式表另带 web 的圆角档位（`--radius-row` …）和字体栈（`--font-sans` / `--font-mono`），
- * 画板圆角和字体也走 token（决策 0055）。
+ * Boards on the canvas reference only variables from these stylesheets, using the same names as web `theme.css` (`--status-attention`,
+ * `--fg-muted`, `--elevation-lift`, ...), with values resolved from the corresponding mode: Desk / Web boards use the web tier,
+ * iOS / iPad boards use the ios tier, and Android boards use the android tier. Absent slots are omitted.
+ * Desk / Web stylesheets also emit web radius tiers (`--radius-row`, ...) and font stacks (`--font-sans` / `--font-mono`),
+ * so board radii and typography also come from tokens (decision 0055).
  */
 import { FONT_MONO, FONT_SANS } from "./css.ts";
 import { resolveTokenValue, type Mode } from "./modes.ts";
@@ -13,7 +13,7 @@ import { ELEVATION, elevationTokenName, webRadiusDeclarations } from "./rules.ts
 import { COLOR_TOKENS, type ColorToken } from "./semantic.ts";
 
 export interface BoardStylesheet {
-  /** 相对仓库根。 */
+  /** Relative to repository root. */
   readonly path: string;
   readonly content: string;
 }
@@ -45,7 +45,7 @@ function declarations(mode: Mode): string[] {
   return [...colors, ...shadows];
 }
 
-/** 与主题无关的形状与字体：只有 Desk / Web 样式表产出，值与 web theme.css 相同。 */
+/** Theme-independent shapes and fonts: emitted only for the Desk / Web stylesheet, matching web theme.css values. */
 function shapeValues(platform: SheetSpec["platform"]): readonly (readonly [string, string])[] {
   if (platform !== "web") return [];
   return [
@@ -59,7 +59,7 @@ function shapeDeclarations(platform: SheetSpec["platform"]): string[] {
   return shapeValues(platform).map(([name, value]) => `  --${name}: ${value};`);
 }
 
-/** Desk / Web 画板样式表额外产出的形状与字体变量名：不是颜色 token，但画板可以引用。 */
+/** Extra shape and font variable names emitted in the Desk / Web board stylesheet: not color tokens, yet referenceable by boards. */
 export function boardShapeNames(): readonly string[] {
   return shapeValues("web").map(([name]) => name);
 }

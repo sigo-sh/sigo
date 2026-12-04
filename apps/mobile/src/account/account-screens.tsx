@@ -18,9 +18,10 @@ import { DeleteAccountGroup } from "./account-deletion.tsx";
 import { computerStatus } from "./computer-status.ts";
 import { useComputers, type Computer } from "./use-computers.ts";
 
-// 账号路径的页面：IOSSettings 的「账号」「电脑」两组、IOSStateNoMachine（「把下载链接发到电脑」
-// 缺下载页，暂不做；右上角设置见 settings/settings-screen.tsx；短码确认入口见 device-confirm.tsx）。
-// 欢迎与登录（IOSStateEmpty）在 welcome-screen.tsx；扫码入口进入 pair-screen.tsx（IOSPair）。
+// Account-route screens: "Account" and "Computers" groups in IOSSettings, and IOSStateNoMachine ("Send download link
+// to computer" is deferred pending a download page; top-right settings live in settings/settings-screen.tsx;
+// device-code confirmation lives in device-confirm.tsx).
+// Welcome and sign-in (IOSStateEmpty) live in welcome-screen.tsx; QR scan enters pair-screen.tsx (IOSPair).
 
 const PHONE_NAME = Platform.OS === "ios" ? "iPhone" : "phone";
 
@@ -96,7 +97,7 @@ export function ComputersScreen({
   name: string;
   email: string;
   onOpen: (computer: Computer) => void;
-  /** 在手机上确认 `sigo login` 的短码。 */
+  /** Confirm the `sigo login` device code on this phone. */
   onConfirmDevice: () => void;
   onSignOut: () => void;
   onDelete: () => Promise<void>;
@@ -104,7 +105,7 @@ export function ComputersScreen({
 }) {
   const { computers, readAt: now, failed, retry } = useComputers(service, onExpired);
   return (
-    // 设置式分组页（IOSSettings）：页面铺 grouped-background，浅色下分组卡片才与底色分开。
+    // Settings-style grouped screen (IOSSettings): fill grouped-background so grouped cards separate from the canvas in light mode.
     <FormScrollView className="bg-surface-grouped" contentContainerClassName="p-4 gap-6">
       {computers?.environments.length !== 0 && (
         <SettingsGroup caption="Account">

@@ -8,8 +8,8 @@ import { expect, test } from "vitest";
 
 import { coreTerminalLauncher, projectSpaceRepositories } from "../src/workbench.ts";
 
-// SIGO-198 review J4：落点不可用的 Space 记进 pending，客户端据此暂不写回顺序；
-// 落点已知但不在 Git 仓库里的 Space 不属于 pending，仍按顶层归组。
+// SIGO-198 review J4: Spaces whose place is unavailable are recorded in pending so clients hold off writing back order;
+// Spaces whose place is known but outside a Git repository are not pending and still group at the top level.
 
 const projection = (path: string): RepositoryProjection => ({
   commonDir: "/repo/.git",
@@ -62,13 +62,13 @@ test("落点未知记 pending；已知不在 Git 的 Space 不算 pending", asyn
         ["t-plain", "/plain"],
       ]),
   };
-  // sp-0：终端有 cwd，在仓库里；sp-1：终端已退出、folder 为空 → pending；
-  // sp-2：终端在非 Git 目录 → 已知不在仓库；sp-3：终端不在目录里但 folder 是工作树 → 用 folder。
+  // sp-0: terminal has cwd in repo; sp-1: terminal exited with empty folder -> pending;
+  // sp-2: terminal in non-Git dir -> known not in repo; sp-3: terminal has no cwd dir but folder is a worktree -> use folder.
   const layout = document(["t-main", "t-gone", "t-plain", "t-gone"]);
   layout.spaces[3]!.folder = "/repo/feature";
   const result = await projectSpaceRepositories(repositories, { coreId: "core-1" }, layout);
   expect(Object.keys(result.repositories).sort()).toEqual(["sp-0", "sp-3"]);
-  // 落点与仓库投影同源：非 Git 目录也有落点，算不出落点的 Space 只进 pending。
+  // Places and repository projections share the same source: non-Git dirs still have a place; only Spaces whose place cannot be resolved go to pending.
   expect(result.places).toEqual({
     "sp-0": "/repo/main",
     "sp-2": "/plain",
@@ -122,7 +122,7 @@ test("新 Space 的 worktree 是明确检出：目录还在才接受，已删目
     );
     expect(await launcher.cwd(undefined, checkout)).toBe(checkout);
     expect(await launcher.cwd(undefined, join(root, "gone"))).toBeUndefined();
-    // 没有 worktree 标识时仍是主目录：组头「＋」的焦点目录不可用要按父票语义回退（SIGO-197）。
+    // Without a worktree identifier, fall back to the home directory: group header "+" fallback when focused dir is unavailable follows parent ticket semantics (SIGO-197).
     expect(await launcher.cwd(undefined, null)).toBe(home);
   } finally {
     rmSync(root, { recursive: true, force: true });

@@ -30,8 +30,9 @@ async function history(m: Mounted) {
 }
 
 /**
- * 发出的鼠标上报：动作、按钮、格子（由网格内像素换算）与修饰键位（ctrl 2、alt 4）。字节由宿主按程序要的
- * 格式编码（SIGO-186，期望见 packages/terminal-vt/src/mouse.test.ts），视图只判断报不报、报什么。
+ * Emitted mouse reports: action, button, cell (converted from pixels within the grid), and modifier bits (ctrl 2, alt 4).
+ * Bytes are encoded by the host in the requested format (SIGO-186, expectations in packages/terminal-vt/src/mouse.test.ts);
+ * the view only decides whether and what to report.
  */
 function reports(m: Mounted) {
   const { width, height } = m.view.cellSize;

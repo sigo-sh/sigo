@@ -4,27 +4,27 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./collapsib
 import { cn } from "./lib/utils.ts";
 
 interface SplitSidebarSection {
-  /** 段标题（折叠按钮的文字）。 */
+  /** Section title (text inside the collapsible trigger). */
   title: React.ReactNode;
-  /** 标题后的附加物：计数角标等。放在折叠按钮里，随按钮一起读出。 */
+  /** Adornment after the title, such as a count badge; rendered inside the trigger so it is announced together. */
   adornment?: React.ReactNode;
-  /** 段头右侧的独立控件（如「全部电脑」筛选）；在折叠按钮之外，单独可聚焦。 */
+  /** Independent control on the right side of the section header (e.g., "All computers" filter); outside the trigger and focusable on its own. */
   action?: React.ReactNode;
   content: React.ReactNode;
-  /** 受控展开；不给时按 `defaultOpen`（默认展开）自管。 */
+  /** Controlled open state; falls back to uncontrolled state via `defaultOpen` (defaults to open). */
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** 收起后仍保留内容（只隐藏）：内容里有快捷键监听等需要一直在的东西时用。 */
+  /** Keep content mounted when collapsed (visually hidden); use when content holds always-active listeners such as keyboard shortcuts. */
   keepMounted?: boolean;
-  /** 段容器的 `data-slot`，供壳层和验收定位。 */
+  /** Section container `data-slot`, used for shell and acceptance targeting. */
   slot?: string;
 }
 
 interface SplitSidebarProps extends Omit<React.ComponentProps<"nav">, "children"> {
-  /** 上段：占满剩余高度。 */
+  /** Top section: fills the remaining height. */
   top: SplitSidebarSection;
-  /** 下段：停在底部，最多占 45% 高度。 */
+  /** Bottom section: anchored at the bottom, up to 45% height. */
   bottom: SplitSidebarSection;
 }
 
@@ -73,7 +73,7 @@ function Section({ section, className }: { section: SplitSidebarSection; classNa
         </CollapsibleTrigger>
         {action}
       </div>
-      {/* 段头固定，只有内容区滚动（MainCards 画板）。 */}
+      {/* Fixed section header; only the content area scrolls (MainCards board). */}
       <CollapsibleContent
         data-slot="split-sidebar-scroll"
         {...(keepMounted && { forceMount: true as const })}
@@ -86,8 +86,9 @@ function Section({ section, className }: { section: SplitSidebarSection; classNa
 }
 
 /**
- * 两段侧栏（MainCards 画板）：上段占满剩余高度，下段停底、最多 45%；两段各自折叠、各自滚动，段头不随内容滚走。
- * web 专用，iPad 侧栏不用本件。
+ * Two-section sidebar (MainCards board): the top section fills remaining height and the bottom
+ * section stays anchored at the bottom (up to 45%); each collapses and scrolls independently while
+ * keeping its header pinned. Web-only; the iPad sidebar does not use this component.
  */
 function SplitSidebar({ top, bottom, className, ...props }: SplitSidebarProps) {
   return (

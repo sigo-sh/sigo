@@ -16,10 +16,10 @@ import { readTerminalTail } from "../infrastructure/core-directory.ts";
 import { readInbox, type ProjectedInbox } from "../infrastructure/core-inbox.ts";
 import type { TerminalControl } from "./terminal-control.ts";
 
-// 快速回复的两个端点（ADR-0007）。核对一律直接读一次 core，不读投影：点开时的核对是唯一保证。
-// 核对和发送之间仍有竞态窗口（core 还没有条件输入），回执里带发送后重读的最新状态。
+// Two Quick reply endpoints (ADR-0007). Verification always reads core once directly instead of the projection: verifying on open is the sole guarantee.
+// A race window remains between verification and send (core has no conditional input yet); the receipt includes the latest state re-read after sending.
 
-/** 快速回复页显示的终端末尾行数。 */
+/** Number of trailing terminal lines shown in the Quick reply view. */
 export const QUICK_REPLY_TAIL_LINES = 12;
 
 export interface QuickReplyContext {
@@ -65,7 +65,7 @@ async function verify(
   return { projected, stale: staleRequest(status, projected, request, control) };
 }
 
-/** `inbox/preview`：请求仍有效时给出终端末尾几行；过期时给出过期说明。 */
+/** `inbox/preview`: returns trailing terminal lines if the request is still current, or stale details otherwise. */
 export async function previewRequest(
   context: QuickReplyContext,
   request: InboxRequest,
@@ -85,8 +85,8 @@ export async function previewRequest(
 }
 
 /**
- * `inbox/reply`：核对请求仍为 current，再以 `holder` 接管并发送；过期时一个字节都不发。
- * 回执带发送后重读的 agent 状态（读不到时为 null）。
+ * `inbox/reply`: verifies the request is still current, then takes control as `holder` and sends input; sends nothing if stale.
+ * Receipt carries the agent state re-read after sending (null if unreadable).
  */
 export async function replyToRequest(
   context: QuickReplyContext,

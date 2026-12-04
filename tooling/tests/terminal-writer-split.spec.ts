@@ -10,8 +10,8 @@ import { launchDesktop } from "./desktop-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { seedTerminalSplit } from "./terminal-split-fixture.ts";
 
-// 尺寸请求由主线程发给解析 worker（ADR-0028）：接管 `take` 或已持有时的 `resize`，按挂载（mountId）区分终端。
-// 记录这些消息以区别页面重复请求与 core 去重。
+// Size requests are sent from the main thread to the parser worker (ADR-0028): `take` on control acquisition or `resize` when held, keyed by mountId.
+// Record these messages to distinguish duplicate page requests from core deduplication.
 async function recordSizes(page: Page) {
   return page.evaluateHandle(() => {
     const sizes: { id: string; cols: number; rows: number }[] = [];
@@ -68,7 +68,7 @@ async function dragWriter(
   let finalId = "";
   let count = 0;
   try {
-    // 连续移动，最后一步立刻读取程序网格，不等停止后的尾缘计时器。
+    // Move continuously and read program grid right after the final step without waiting for the trailing settle timer.
     for (let delta = 4; delta <= 96; delta += 4) {
       await move(delta, 1);
       await page.evaluate(
@@ -83,12 +83,12 @@ async function dragWriter(
       end: await divider.boundingBox(),
     });
     expect((await probe()).grid[axis]).toBeGreaterThan(initial.grid[axis]);
-    // 反向拖回六个整格，按住时核对程序读数和画面里的重绘标记。
+    // Drag back six whole cells and verify program reading and redraw marker on screen while still holding.
     await move(-Math.round(6 * cell), 5);
     await expect.poll(async () => (await probe()).grid[axis]).toBe(initial.grid[axis] - 6);
     const held = await probe();
     await expect.poll(screen).toContain(`GRID[${held.grid.join("x")}]`);
-    // 探针将 X 画在实际 PTY 的最后一行、最后一列；从渲染器读回字符位置。
+    // Probe draws X on the last row and last column of the real PTY; read back character position from the renderer.
     await expect
       .poll(async () => {
         const rows = (await screen()).split("\n");

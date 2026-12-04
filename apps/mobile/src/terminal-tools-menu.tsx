@@ -4,8 +4,9 @@ import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { terminalToolInfo, terminalToolOptions, type TerminalToolKey } from "./terminal-tools.ts";
 import { ChoiceSheet, GlassIconButton, Sheet, Tag, useCopy, useSheet } from "./ui/index.ts";
 
-// 终端页「更多」菜单：读取屏幕文字、平移 / 滚动历史、复制链接和回到 Spaces 收进一个可发现入口；
-// 终端地址、core 和工作目录作为菜单信息行保留，不再常驻终端主体。无障碍能力只换入口，不删除。
+// Terminal "More" menu: consolidates reading screen text, panning/scrolling history, copying the
+// link, and returning to Spaces into a discoverable entry point. Terminal address, core, and
+// working directory remain as info rows instead of cluttering the terminal body; accessibility actions move here rather than being removed.
 
 export interface TerminalToolsMenuProps {
   readonly address: string;
@@ -18,7 +19,7 @@ export interface TerminalToolsMenuProps {
   readonly historyOn: boolean;
   readonly onReadScreen: () => void;
   readonly onToggleHistory: () => void;
-  /** 手机页头：回首页的 Spaces 标签；iPad 侧栏一直可见，不传。 */
+  /** Phone header action to return to the Spaces tab on Home; omitted on iPad where the sidebar stays visible. */
   readonly onSpaces?: (() => void) | undefined;
   readonly testID?: string | undefined;
 }

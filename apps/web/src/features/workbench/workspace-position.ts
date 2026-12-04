@@ -38,7 +38,7 @@ export function useDisplayedPosition(needed: boolean) {
   return useSyncExternalStore(subscribeWorkspacePosition, needed ? workspacePosition : noPosition);
 }
 
-/** 返回用户点击当时已显示的标签和焦点窗格。 */
+/** Returns the displayed Tab and focused Pane at the moment of the user's click. */
 export function workspacePosition(): WorkspacePosition | undefined {
   return position;
 }

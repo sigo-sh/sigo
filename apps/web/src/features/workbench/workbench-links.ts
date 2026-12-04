@@ -1,10 +1,10 @@
 import { z } from "zod";
 
-// 环境工作台 `/computers/$environmentId` 的 search 与应用内链接。侧栏选空间、Inbox、⌘K 和「我的电脑」都用这里
-// 给出的路由参数交给 router 的 `Link` / `navigate`，`service` 由根路由的 retainSearchParams 自动带上。
-// 单个终端是嵌套的子路由（见 ../terminals/terminal-links.ts）。
+// Search schema and in-app links for the Environment workbench `/computers/$environmentId`. Sidebar Space selection, Inbox, Cmd+K,
+// and My computers all pass route params from here to router `Link` / `navigate`, while root retainSearchParams preserves `service`.
+// Standalone terminals are a nested child route (see ../terminals/terminal-links.ts).
 
-/** search 里的 id：地址栏里全数字的值会被 search 解析成数字，先转回字符串再校验。 */
+/** Search ID: all-digit query values are parsed as numbers by search, so coerce back to string before validating. */
 export const searchId = z
   .preprocess(
     (value) => (typeof value === "number" || typeof value === "boolean" ? String(value) : value),
@@ -13,7 +13,7 @@ export const searchId = z
   .optional()
   .catch(undefined);
 
-/** `space` + `core`：主区选中的空间及其所在 core。非法值丢掉，回落到工作台默认页，不白屏。 */
+/** `space` + `core`: active Space in the main area and its core. Drop invalid values and fall back to the default workbench view instead of blanking. */
 export const workbenchSearchSchema = z.object({
   space: searchId,
   core: searchId,
@@ -22,7 +22,7 @@ export type WorkbenchSearch = z.infer<typeof workbenchSearchSchema>;
 
 const WORKBENCH = "/computers/$environmentId" as const;
 
-/** 某台电脑的工作台（不指定空间时由侧栏选第一个）；设置页的返回按钮带回进入设置前的空间。 */
+/** Workbench for a computer (sidebar picks the first Space if omitted); Settings back button preserves the prior Space. */
 export function workbenchLink(
   environmentId: string,
   space?: { core?: string | undefined; space?: string | undefined },
@@ -37,7 +37,7 @@ export function workbenchLink(
   };
 }
 
-/** 某台电脑上的某个空间。 */
+/** Specific Space on a computer. */
 export function spaceLink(environmentId: string, coreId: string, spaceId: string) {
   return { to: WORKBENCH, params: { environmentId }, search: { core: coreId, space: spaceId } };
 }

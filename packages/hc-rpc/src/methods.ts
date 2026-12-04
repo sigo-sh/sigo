@@ -1,7 +1,7 @@
 import { CoreInputUnavailable, CoreProtocolError, CoreRpcError } from "./errors.ts";
 import type { CoreRpcCallOptions, CoreRpcSession } from "./session.ts";
 
-/** `machine.exec` 的一次运行结果：退出码、stdout 与 stderr 的原始字节（线上是 base64）。 */
+/** Result of one `machine.exec` run: exit code and raw stdout/stderr bytes (base64 on the wire). */
 export interface CoreMachineExecResult {
   code: number | null;
   timedOut: boolean;
@@ -14,24 +14,24 @@ export interface CoreMachineExecRequest {
   argv: readonly string[];
   cwd?: string | null;
   env?: Readonly<Record<string, string>>;
-  /** 在另一台已连接机器上运行（`machine.name`）；省略时在本 core 上运行。 */
+  /** Run on another connected machine (`machine.name`); omit to run on this core. */
   on?: string;
-  /** 秒；core 的默认 60，最多 600。 */
+  /** Seconds; core default is 60, max 600. */
   timeoutSeconds?: number;
 }
 
-/** 重新运行时沿用的启动参数，取自已结束终端的 `terminal.get`。 */
+/** Launch parameters preserved for rerun, taken from `terminal.get` of a finished terminal. */
 export interface CoreRunRequest {
   argv: readonly string[];
   cwd: string | null;
-  /** core 明确拒绝启动时可在这个目录再试一次。null 由目标 core 选主目录。 */
+  /** Retry directory if core explicitly refuses to start. null lets the target core choose its home directory. */
   fallbackCwd?: string | null;
   name: string | null;
   labels: Readonly<Record<string, string>>;
   keep: boolean;
   /**
-   * 在另一台已连接机器上起终端（SIGO-200）：给出 `machine.name`，core 返回
-   * `machine/t7` 形式的地址。省略时在本 core 上起。
+   * Launch the terminal on another connected machine (SIGO-200): specify `machine.name`, and core returns
+   * an address like `machine/t7`. Omit to start on this core.
    */
   on?: string;
 }
@@ -52,7 +52,7 @@ function decodeBase64(value: unknown): Buffer {
   return buffer;
 }
 
-/** 在长期会话上读取终端目录（`terminal.list`）。 */
+/** Read the terminal directory on a long-lived session (`terminal.list`). */
 export function readSessionDirectory(
   session: CoreRpcSession,
   options: CoreRpcCallOptions & { finished?: boolean } = {},
@@ -61,7 +61,7 @@ export function readSessionDirectory(
   return session.call("terminal.list", finished ? { all: true } : {}, callOptions);
 }
 
-/** 在长期会话上读取宿主 core 已添加的机器目标状态（`machine.list`）。 */
+/** Read machine targets added to the host core on a long-lived session (`machine.list`). */
 export function readSessionMachines(
   session: CoreRpcSession,
   options: CoreRpcCallOptions = {},
@@ -69,7 +69,7 @@ export function readSessionMachines(
   return session.call("machine.list", {}, options);
 }
 
-/** 在长期会话上执行 `machine.exec`。 */
+/** Execute `machine.exec` on a long-lived session. */
 export async function execSessionProgram(
   session: CoreRpcSession,
   exec: CoreMachineExecRequest,
@@ -105,7 +105,7 @@ export async function execSessionProgram(
   };
 }
 
-/** 在长期会话上读取单个终端事实（`terminal.get`）；不存在时返回 undefined。 */
+/** Read facts for a single terminal on a long-lived session (`terminal.get`); returns undefined if not found. */
 export async function readSessionTerminal(
   session: CoreRpcSession,
   address: string,
@@ -119,7 +119,7 @@ export async function readSessionTerminal(
   }
 }
 
-/** 在长期会话上启动新终端（`terminal.run`）。 */
+/** Launch a new terminal on a long-lived session (`terminal.run`). */
 export async function runSessionTerminal(
   session: CoreRpcSession,
   run: CoreRunRequest,
@@ -170,7 +170,7 @@ export async function runSessionTerminal(
   return result.address;
 }
 
-/** 在长期会话上结束并移除终端（`terminal.kill` + `terminal.rm`）。 */
+/** Terminate and remove a terminal on a long-lived session (`terminal.kill` + `terminal.rm`). */
 export async function killSessionTerminal(
   session: CoreRpcSession,
   address: string,
@@ -186,7 +186,7 @@ export async function killSessionTerminal(
   }
 }
 
-/** 在长期会话上设置或清除终端标签（`terminal.label`）。 */
+/** Set or clear terminal labels on a long-lived session (`terminal.label`). */
 export async function labelSessionTerminal(
   session: CoreRpcSession,
   address: string,
@@ -201,7 +201,7 @@ export async function labelSessionTerminal(
 }
 
 /**
- * 在长期会话上读取终端屏幕文字（`terminal.read`）；`lines` 大于 0 时连同屏幕之上这么多行历史一起读（主屏）。
+ * Read terminal screen text on a long-lived session (`terminal.read`); when `lines` > 0, also includes that many lines of scrollback above the screen (main screen).
  */
 export async function readSessionScreen(
   session: CoreRpcSession,
@@ -227,7 +227,7 @@ export async function readSessionScreen(
   return result.text;
 }
 
-/** 在长期会话上发送命名按键或文本（`terminal.keys` / `terminal.send`）。 */
+/** Send named keys or text on a long-lived session (`terminal.keys` / `terminal.send`). */
 export async function sendSessionInput(
   session: CoreRpcSession,
   address: string,
@@ -259,7 +259,7 @@ export async function sendSessionInput(
   }
 }
 
-/** 在长期会话上读写共享文档（`doc.get` / `doc.set`）。 */
+/** Read or write a shared document on a long-lived session (`doc.get` / `doc.set`). */
 export async function callSessionDocument(
   session: CoreRpcSession,
   method: "doc.get" | "doc.set",

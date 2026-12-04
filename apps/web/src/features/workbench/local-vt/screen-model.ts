@@ -1,7 +1,9 @@
-// 主线程读屏幕 SAB 的终端状态（ADR-0028，SIGO-285）：给终端视图的输入层、指针层与读屏层用。
-// 画面不走这里（渲染 worker 自己读同一块 SAB）；这里只在主线程按需读模式位、光标和可见行文字。
-// 回看历史不在 SAB 里（SIGO-283）：历史行数读 SAB，内容按页向解析 worker 要（HistoryCache，SIGO-287），
-// 视图回看时交给渲染器的历史行从这里取。
+// Reads terminal state from the screen SAB on the main thread (ADR-0028, SIGO-285) for the terminal
+// view's input, pointer, and screen-reader layers. Video frames do not pass through here (the render
+// worker reads the same SAB directly); this only reads mode flags, cursor, and visible row text on
+// demand on the main thread. Scrollback history is not in the SAB (SIGO-283): history line count is
+// read from the SAB, and line contents are fetched paged from the parser worker (HistoryCache, SIGO-287)
+// for the view to hand to the renderer during scrollback.
 import type { ExternalTerminalModel, TerminalCell, TerminalModelColors } from "@sigo/terminal-view";
 import type { KeyModes, MouseModes } from "@sigo/terminal-vt/input";
 import {
@@ -29,7 +31,7 @@ function cubeStep(value: number): number {
   return value === 0 ? 0 : 55 + value * 40;
 }
 
-/** 256 色调色板的 16–255：6×6×6 色立方加 24 级灰（xterm 标准）。 */
+/** 256-color palette entries 16-255: 6x6x6 color cube plus 24-step grayscale (xterm standard). */
 function extendedColor(index: number): number {
   if (index >= 232) {
     const level = 8 + (index - 232) * 10;
@@ -57,10 +59,10 @@ const BLANK_CELL: TerminalCell = {
   grapheme_len: 0,
 };
 
-/** 一个模型最多记住的不同链接目标。 */
+/** Maximum distinct link targets remembered per model. */
 const MAX_LINKS = 4096;
 
-/** SAB 里的宽度（0 窄、1 宽、2 宽字尾格、3 行尾占位）→ 视图的宽度（0 尾格、1 窄、2 宽）。 */
+/** SAB cell width (0 narrow, 1 wide, 2 wide-char trailing cell, 3 EOL placeholder) -> view width (0 trailing, 1 narrow, 2 wide). */
 const WIDTHS = [1, 2, 0, 1] as const;
 
 export class ScreenModel implements ExternalTerminalModel {
@@ -70,16 +72,16 @@ export class ScreenModel implements ExternalTerminalModel {
   #full = true;
   #cols = 1;
   #rows = 1;
-  /** 最近一次读到的 info（ScreenReader 每次读都写进同一个数组）。 */
+  /** Most recently read info (ScreenReader writes into the same array on each read). */
   #lastInfo: Uint32Array = new Uint32Array(32);
-  /** OSC 8 链接目标 ↔ 本模型里的编号（格子 `hyperlink_id`，从 1 起）；同一目标同一编号。 */
+  /** OSC 8 link target <-> ID within this model (cell `hyperlink_id`, 1-based); same target reuses the same ID. */
   readonly #linkIds = new Map<string, number>();
   readonly #links: string[] = [];
   #frame = 0;
-  /** 屏幕缓冲换过几块（帧号随新缓冲从头数）。 */
+  /** Number of screen buffer replacements (frame numbers restart from 0 on each new buffer). */
   #buffers = 0;
   readonly #history: HistoryCache;
-  /** 上次 sync 之后读到过变化（或历史页到了），下一次 sync 报出。 */
+  /** Changes (or arrived history pages) observed since the last sync, reported on the next sync. */
   #unreported = false;
 
   constructor(
@@ -98,11 +100,11 @@ export class ScreenModel implements ExternalTerminalModel {
     this.#read();
   }
 
-  /** 屏幕换了一块 SAB（超出容量、解析 worker 重建）：从整屏读起，历史缓存作废。 */
+  /** Replaces the screen SAB (capacity exceeded, rebuilt by parser worker): reads from a full screen and invalidates history cache. */
   replace(buffer: SharedArrayBuffer): void {
     this.#reader = new ScreenReader(buffer);
     this.#buffers += 1;
-    // 新缓冲的帧号从头数：下一次读一定当作新帧，历史行数跟上。
+    // Frame numbers restart on a new buffer: treat the next read as a new frame and update history length.
     this.#frame = -1;
     this.#full = true;
     this.#history.clear();
@@ -110,20 +112,22 @@ export class ScreenModel implements ExternalTerminalModel {
   }
 
   /**
-   * 这一帧的标识（缓冲序号 + 帧号）：搜索结果带着读取时的帧号，套到画面上前核对还是不是同一帧（SIGO-287）。
+   * Stamp identifying this frame (buffer index + frame number): search results carry the frame read,
+   * so they can be checked against the current frame before applying (SIGO-287).
    */
   screenStamp(): { readonly buffer: number; readonly frame: number } {
     return { buffer: this.#buffers, frame: this.#frame };
   }
 
-  /** 先跟上 SAB（不报变化，留给下一次 sync）：要把别处读到的坐标套到当前画面前用。 */
+  /** Catches up with the SAB without reporting changes (saved for the next sync); used before mapping coordinates from elsewhere onto the current screen. */
   catchUp(): void {
     this.#read();
   }
 
   /**
-   * 读一次 SAB，返回上次调用以来有没有变化（新行、尺寸、光标、历史页到了）。读模式位、光标等成员时也会顺带读 SAB，
-   * 那些读到的变化留到这里一并报出，调用方（每帧跟进画面的循环）不会漏掉刷新。
+   * Reads the SAB once and returns whether anything changed since the last call (new rows, size, cursor,
+   * or arrived history pages). Reading mode flags or cursor also reads the SAB; any changes seen there
+   * are buffered and reported here so the per-frame render loop never misses a refresh.
    */
   sync(): boolean {
     this.#read();
@@ -132,7 +136,7 @@ export class ScreenModel implements ExternalTerminalModel {
     return changed;
   }
 
-  /** 读一次 SAB；写者正在写时什么都不做，下一次再读。 */
+  /** Reads the SAB once; no-ops while the writer is active and tries again on the next call. */
   #read(): void {
     const snapshot = this.#reader.read();
     if (!snapshot) return;
@@ -157,7 +161,7 @@ export class ScreenModel implements ExternalTerminalModel {
     return this.#cols;
   }
 
-  /** 先读一次 SAB（变了的行记进脏行，不丢），再取 info 槽位：按键编码要此刻的模式。 */
+  /** Reads the SAB once (recording dirty rows so nothing is lost), then returns the info slot for key encoding. */
   #info(slot: number): number {
     this.#read();
     return this.#lastInfo[slot] ?? 0;
@@ -167,13 +171,13 @@ export class ScreenModel implements ExternalTerminalModel {
     return this.#info(INFO.kitty);
   }
 
-  /** 按键编码要的终端状态（一次读 SAB，各项同一帧）。 */
+  /** Terminal state for key encoding (reads the SAB once so all fields come from the same frame). */
   keyModes(): KeyModes {
     this.#read();
     return keyModesFromInfo(this.#lastInfo);
   }
 
-  /** 鼠标上报的模式与格式（一次读 SAB）。 */
+  /** Mouse reporting modes and formats (reads the SAB once). */
   mouseModes(): MouseModes {
     this.#read();
     return mouseModesFromInfo(this.#lastInfo, this.#cols, this.#rows);
@@ -198,7 +202,7 @@ export class ScreenModel implements ExternalTerminalModel {
     return extendedColor(index);
   }
 
-  /** 一行打包格子 → 视图的格子（颜色按主题解析）。 */
+  /** Converts packed cells for one row into view cells (colors resolved from theme). */
   #cells(cells: Uint32Array, cols: number, extras: RowExtras) {
     const { graphemes } = extras;
     const foreground = this.#colors.foreground ?? 0xd4d4d4;
@@ -233,14 +237,14 @@ export class ScreenModel implements ExternalTerminalModel {
     return line;
   }
 
-  /** 这一行各列的链接编号（行附加区 kind 2 记录覆盖 x..xEnd）；没有链接时为 undefined。 */
+  /** Per-column hyperlink IDs for this row (row extras kind 2 records cover x..xEnd); undefined when none exist. */
   #rowLinks(links: readonly RowLink[]): number[] | undefined {
     if (!links.length) return undefined;
     const ids: number[] = [];
     for (const { x, xEnd, uri } of links) {
       let id = this.#linkIds.get(uri);
       if (id === undefined && this.#links.length >= MAX_LINKS) {
-        // 终端输出不可信：链接目标太多时从头编号，不让表无限长（旧编号随下一次取行换新）。
+        // Terminal output is untrusted: reset numbering if too many link targets accumulate to bound table size (old IDs refresh on next row fetch).
         this.#links.length = 0;
         this.#linkIds.clear();
       }
@@ -254,7 +258,7 @@ export class ScreenModel implements ExternalTerminalModel {
     return ids;
   }
 
-  /** 格子 `hyperlink_id` 对应的 OSC 8 链接目标（视图按它打开链接；协议白名单由视图把关）。 */
+  /** OSC 8 link target for cell `hyperlink_id` (the view opens it and enforces protocol allowlists). */
   hyperlinkUri(id: number): string | undefined {
     return this.#links[id - 1];
   }
@@ -264,7 +268,7 @@ export class ScreenModel implements ExternalTerminalModel {
     return this.#cells(this.#reader.rowCells(y), this.#cols, this.#reader.rowExtras(y));
   }
 
-  /** 屏幕各行的文字（去行尾空白）。 */
+  /** Text for each screen row (trailing whitespace trimmed). */
   screenText(): string[] {
     this.#read();
     return this.#reader.lines();
@@ -310,12 +314,12 @@ export class ScreenModel implements ExternalTerminalModel {
     return String.fromCodePoint(first, ...extra);
   }
 
-  /** 历史行数（备用屏没有历史，为 0）。 */
+  /** Scrollback line count (0 on the alternate screen, which has no scrollback). */
   getScrollbackLength(): number {
     return this.#lastInfo[INFO.altScreen] ? 0 : this.#history.length;
   }
 
-  /** 第 `offset` 行历史（0 最旧）；还没拉到的行先给空行，到了再整屏重画。 */
+  /** Scrollback row at `offset` (0 is oldest); returns blank cells while fetching and triggers a full redraw on arrival. */
   getScrollbackLine(offset: number): TerminalCell[] | null {
     if (offset < 0 || offset >= this.getScrollbackLength()) return null;
     const line = this.#history.line(offset);
@@ -344,7 +348,7 @@ export class ScreenModel implements ExternalTerminalModel {
     return (TRACKED_MODES as readonly number[]).includes(mode) && this.#mode(mode as TrackedMode);
   }
 
-  // 统一滚动视口（SIGO-195）要的历史行接口：本地历史行号只在末尾追加，视图行号即序号。
+  // History row interface for the unified scroll viewport (SIGO-195): local history only appends at the end, so view row index equals sequence number.
   sequenceOfRow(row: number): number {
     return row;
   }
@@ -353,7 +357,7 @@ export class ScreenModel implements ExternalTerminalModel {
     return sequence;
   }
 
-  /** 第 `offset` 行历史的文字；还没拉到时为 undefined 并发起读取。 */
+  /** Text of scrollback row `offset`; returns undefined and triggers a fetch if not yet loaded. */
   scrollbackText(offset: number): string | undefined {
     if (offset < 0 || offset >= this.getScrollbackLength()) return undefined;
     return this.#history.text(offset);

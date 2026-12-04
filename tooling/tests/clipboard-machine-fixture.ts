@@ -33,7 +33,7 @@ export interface ClipboardMachinePair {
   hostFiles: string;
 }
 
-/** 机器目标使用真正的 core-to-core 协议，经测试专用命令接到第二套隔离环境。 */
+/** Machine target uses the real core-to-core protocol, wired to a second isolated environment via test-only commands. */
 export async function withClipboardMachine(
   hc: string,
   verify: (pair: ClipboardMachinePair) => Promise<void>,
@@ -88,7 +88,7 @@ export async function withClipboardMachine(
   }
 }
 
-/** 扣住一条独立的终端文件 RPC，画面、输入和其他 core 请求继续转发。 */
+/** Hold one independent terminal file RPC while continuing to forward screen updates, input, and other core requests. */
 export async function holdCorePut(
   socket: string,
   actual: string,
@@ -138,7 +138,7 @@ export async function holdCorePut(
   };
 }
 
-/** 扣住一次真实 core 文件分片的处理，其他连接和后续 abort 照常转发。 */
+/** Hold a single real core file chunk request while forwarding other connections and subsequent aborts normally. */
 export async function pauseCoreChunk(socket: string, actual: string, held: () => void) {
   const clients = new Set<Socket>();
   let paused: Socket | undefined;
@@ -146,7 +146,7 @@ export async function pauseCoreChunk(socket: string, actual: string, held: () =>
     const upstream = createConnection(actual);
     clients.add(client);
     client.on("data", (data: Buffer) => {
-      // 扣住之后这条连接上的后续字节一并扣下（一片可能跨几次 data），core 只是等不到这一片，不会读到半条请求。
+      // Once held, also buffer subsequent bytes on this connection (a chunk may span multiple data events) so core simply waits for this chunk without seeing a half-written request.
       if (paused === client) return;
       if (!paused && data.includes('"method":"terminal.put_chunk"')) {
         paused = client;

@@ -1,8 +1,9 @@
 /**
- * web 组件公开接口测试的浏览器替身。
+ * Browser stubs for testing public interfaces of web components.
  *
- * jsdom 缺少 Radix 浮层依赖的几项浏览器 API；这里只补最小行为，不模拟视觉或布局。
- * 测试文件通过 `@testing-library/react` 渲染真实组件，断言角色、焦点、键盘和回调。
+ * jsdom lacks several browser APIs required by Radix overlays; only minimal behavior is polyfilled
+ * here without simulating visuals or layout. Tests render real components via
+ * `@testing-library/react` and assert roles, focus, keyboard navigation, and callbacks.
  */
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
@@ -43,7 +44,7 @@ Element.prototype.hasPointerCapture ??= () => false;
 Element.prototype.setPointerCapture ??= () => undefined;
 Element.prototype.releasePointerCapture ??= () => undefined;
 
-// input-otp 用 elementFromPoint 决定隐藏输入框的聚焦/滚动行为；jsdom 不实现布局。
+// input-otp uses elementFromPoint to manage hidden input focus/scroll behavior; jsdom does not implement layout.
 if (!document.elementFromPoint) {
   document.elementFromPoint = () => null;
 }

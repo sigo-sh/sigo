@@ -10,7 +10,7 @@ export type ServiceProblem = Extract<ServiceProbe, { ok: false }>;
 
 export type AccountState =
   | { kind: "loading" }
-  /** 连不上账号服务，或服务配错（不是 Sigo、地址不一致、没有登录方式）。 */
+  /** Account service unreachable or misconfigured (not Sigo, URL mismatch, or no sign-in providers). */
   | { kind: "unavailable"; problem: ServiceProblem }
   | { kind: "signed_out"; providers: AccountProvider[] }
   | { kind: "signed_in"; name: string; email: string };
@@ -24,7 +24,7 @@ async function readAccountState(service: URL, signal: AbortSignal): Promise<Acco
   return { kind: "signed_out", providers: probe.metadata.providers };
 }
 
-/** 本机的账号会话：读取、登录（系统浏览器）、退出。 */
+/** Local account session: read, sign in (system browser), and sign out. */
 export function useAccount(service: URL) {
   const [state, setState] = useState<AccountState>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -52,13 +52,13 @@ export function useAccount(service: URL) {
     setSignInFailed(false);
     setAccountDeleted(false);
     try {
-      // iOS 上 Apple 走原生授权面板（idToken），其他方式走系统浏览器。
+      // On iOS, Apple uses the native authorization sheet (idToken); other providers use the system browser.
       const signedIn =
         provider === "apple" ? await signInWithApple(service) : await signIn(service, provider);
       setSignInFailed(!signedIn);
       if (signedIn) setAttempt((value) => value + 1);
     } catch (error) {
-      // 系统浏览器、Apple 面板或账号服务失败（都是 Error）：提示「登录没有完成」，由用户重试。
+      // System browser, Apple sheet, or account service failure (all Error instances): show sign-in incomplete and let the user retry.
       if (!(error instanceof Error)) throw error;
       setSignInFailed(true);
     } finally {
@@ -68,7 +68,7 @@ export function useAccount(service: URL) {
 
   async function endSession() {
     try {
-      // 退出自建服务的账号：官方网关上的推送凭据一并作废（SIGO-83）。
+      // Signing out from a self-hosted service also revokes the push credential on the official gateway (SIGO-83).
       await forgetGatewayInstallation(service);
       await signOut(service);
     } finally {
@@ -77,7 +77,7 @@ export function useAccount(service: URL) {
     }
   }
 
-  /** 删除账号；失败时抛出（StaleSessionError / AppleRevokeError / 其他），由界面提示。 */
+  /** Deletes the account; throws on failure (StaleSessionError / AppleRevokeError / other) for UI feedback. */
   async function removeAccount() {
     await deleteAccount(service);
     await forgetGatewayInstallation(service);

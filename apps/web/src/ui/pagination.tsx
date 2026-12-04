@@ -46,7 +46,7 @@ function PaginationLink({ className, isActive, href, onKeyDown, ...props }: Pagi
       onKeyDown={(event) => {
         onKeyDown?.(event);
         if (event.defaultPrevented || event.target !== event.currentTarget) return;
-        // 无 href 时浏览器不会把 <a> 当按钮，补 Enter / Space 激活。
+        // Without href, browsers do not treat <a> as a button; add Enter / Space activation.
         if (!link && (event.key === "Enter" || event.key === " ")) {
           event.preventDefault();
           event.currentTarget.click();
@@ -137,7 +137,7 @@ function Pagination({ total, current, onPageChange, className }: PaginationProps
         </PaginationItem>
         {pages.map((page, i) =>
           page === -1 ? (
-            // oxlint-disable-next-line react/no-array-index-key -- 省略号没有页码，位置就是它的身份。
+            // oxlint-disable-next-line react/no-array-index-key -- Ellipsis has no page number; its position is its identity.
             <PaginationItem key={`ellipsis-${i}`}>
               <PaginationEllipsis />
             </PaginationItem>

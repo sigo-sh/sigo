@@ -1,12 +1,14 @@
-//! wasm 形态：在主线程里用 WebGPU 画页面的 `<canvas>`（ADR-0018/0028，主线程提交）。JS 侧见 `src/worker-core.ts`。
+//! Wasm target: draws page `<canvas>` elements on the main thread with WebGPU (ADR-0018/0028, main-thread submission). See `src/worker-core.ts` on the JS side.
 //!
-//! 一个渲染模块一个 [`WebDevice`]（一个 GPUDevice、一套管线），窗格（[`WebRenderer`]）都开在单画布
-//! （[`WebSurface`]，ADR-0028，SIGO-286）上，画进同一块画布。没有 WebGPU 时回退 WebGL2：GL 上下文跟画布绑定，
-//! 一块单画布一个 GL 上下文（[`WebSurface::create_webgl2`]，SIGO-292），全部窗格与共用图集都在上面。
+//! One [`WebDevice`] per renderer module (one GPUDevice, one pipeline set); panes ([`WebRenderer`]) all open on a
+//! single surface ([`WebSurface`], ADR-0028, SIGO-286) and draw onto the same canvas. Falls back to WebGL2 when WebGPU
+//! is unavailable: the GL context is bound to the canvas, one GL context per surface ([`WebSurface::create_webgl2`],
+//! SIGO-292), hosting all panes and the shared glyph atlas.
 //!
-//! 字形由 Rust 字体栈整形、光栅（[`crate::font`]，SIGO-184：内置 JetBrains Mono + 主线程经 `queryLocalFonts`
-//! 交来的本机字体，几何字形按格子画）；字体栈里没有的字素簇（中日韩、彩色 emoji、读不到字节的本机字体）
-//! 由一块 OffscreenCanvas 2D 用浏览器字体栈光栅，读回后进图集（彩色的进彩色页）。
+//! Glyphs are shaped and rasterized by the Rust font stack ([`crate::font`], SIGO-184: built-in JetBrains Mono +
+//! local fonts passed from the main thread via `queryLocalFonts`; geometric glyphs are drawn per cell); grapheme
+//! clusters missing from the font stack (CJK, color emoji, local fonts whose bytes cannot be read) are rasterized
+//! on an OffscreenCanvas 2D using the browser font stack and read back into the atlas (color ones go to color pages).
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -44,7 +46,7 @@ fn method(target: &JsValue, name: &str) -> Result<Function, JsError> {
         .map_err(|_| js_error(format!("缺少方法 {name}")))
 }
 
-/// 浏览器偏好的画布格式（`navigator.gpu.getPreferredCanvasFormat()`）。
+/// Browser's preferred canvas format (`navigator.gpu.getPreferredCanvasFormat()`).
 fn preferred_format() -> Result<(wgpu::TextureFormat, &'static str), JsError> {
     let navigator = Reflect::get(&js_sys::global(), &"navigator".into()).map_err(js_value_error)?;
     let gpu = Reflect::get(&navigator, &"gpu".into()).map_err(js_value_error)?;
@@ -60,17 +62,18 @@ fn preferred_format() -> Result<(wgpu::TextureFormat, &'static str), JsError> {
     })
 }
 
-/// 一块 WebGPU 画布：自己管 GPUCanvasContext，不用 wgpu 的 Surface——wgpu 每次 configure 都会给画布重设
-/// 宽高，而单画布要求拖窗口、拖分隔线时画布像素尺寸不变（不出现拉伸帧），尺寸只在建画布时定，变大时换一块。
+/// A WebGPU canvas: manages `GPUCanvasContext` directly instead of wgpu's `Surface`--wgpu resets the canvas
+/// width/height on every `configure`, whereas the single-canvas surface requires keeping canvas pixel dimensions
+/// unchanged while dragging windows or split dividers (no stretched frames); size is fixed at creation and replaced when growing.
 ///
-/// 画布是页面里的 `<canvas>`（主线程提交，ADR-0028）。
+/// The canvas is an in-page `<canvas>` (main-thread submission, ADR-0028).
 struct CanvasTarget {
     canvas: JsValue,
     context: JsValue,
     get_current_texture: Function,
 }
 
-/// 画布的像素宽高。
+/// Pixel width and height of the canvas.
 fn canvas_size(canvas: &JsValue) -> (u32, u32) {
     let read = |name: &str| {
         Reflect::get(canvas, &name.into())
@@ -82,7 +85,7 @@ fn canvas_size(canvas: &JsValue) -> (u32, u32) {
 }
 
 impl CanvasTarget {
-    /// premultiplied：单画布在窗格之外透明，露出页面。
+    /// premultiplied: the single canvas is transparent outside panes, showing the page underneath.
     fn new(canvas: JsValue, device: &wgpu::Device, format: &str) -> Result<Self, JsError> {
         let get_context = method(&canvas, "getContext")?;
         let context = get_context
@@ -116,7 +119,7 @@ impl CanvasTarget {
         })
     }
 
-    /// 这一帧的画面纹理，包成 wgpu 纹理。
+    /// Current frame's surface texture wrapped as a wgpu texture.
     fn current(
         &self,
         device: &wgpu::Device,
@@ -161,16 +164,17 @@ struct CanvasRasterizer {
 impl CanvasRasterizer {
     fn new() -> Result<Self, JsValue> {
         let canvas = OffscreenCanvas::new(64, 64)?;
-        // 每个新字形都要读回像素：willReadFrequently 让画布留在 CPU 上，读回不用等 GPU。
+        // Every new glyph reads pixels back: willReadFrequently keeps the canvas on the CPU so readback skips waiting on the GPU.
         let options = Object::new();
         Reflect::set(&options, &"willReadFrequently".into(), &JsValue::TRUE)?;
         let context = canvas
             .get_context_with_context_options("2d", &options)?
             .ok_or_else(|| JsValue::from_str("取不到 2d 上下文"))?
             .dyn_into::<OffscreenCanvasRenderingContext2d>()?;
-        // macOS 上 Chromium 的 canvas 文字默认走 CoreText 笔画加粗；现有渲染器在可见画布上用
-        // `-webkit-font-smoothing: antialiased` 关掉它。离屏画布没有样式，geometricPrecision 得到同样的
-        // 灰阶抗锯齿（实测墨量与 antialiased 逐值相同）；不认这个属性的浏览器忽略它。
+        // Chromium on macOS thickens canvas text via CoreText stroke dilation by default; the existing renderer turns
+        // it off on visible canvases with `-webkit-font-smoothing: antialiased`. Offscreen canvases have no CSS styles,
+        // so geometricPrecision yields the same grayscale antialiasing (measured ink values match antialiased byte-for-byte);
+        // browsers that do not recognize this property ignore it.
         Reflect::set(
             &context,
             &"textRendering".into(),
@@ -187,7 +191,7 @@ impl CanvasRasterizer {
     }
 }
 
-/// 白字画出来的像素是不是彩色的（emoji）：有不透明像素的颜色明显不是白色。
+/// Whether pixels drawn in white are colored (emoji): any opaque pixel whose color is noticeably non-white.
 fn is_colored(rgba: &[u8]) -> bool {
     rgba.as_chunks::<4>().0.iter().any(|pixel| {
         let [r, g, b, a] = *pixel;
@@ -212,7 +216,7 @@ impl Rasterizer for CanvasRasterizer {
         let dpr = f64::from(self.dpr);
         let _ = context.set_transform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
         context.clear_rect(0.0, 0.0, f64::from(w), f64::from(h));
-        // 与 CanvasRenderer 相同：画布按 DPR 缩放，字体按 CSS 像素，基线在格内 baseline 处。
+        // Same as CanvasRenderer: canvas is scaled by DPR, font is in CSS pixels, baseline at cell `baseline`.
         let _ = context.set_transform(dpr, 0.0, 0.0, dpr, 0.0, 0.0);
         let italic = if style.italic() { "italic " } else { "" };
         let bold = if style.bold() { "bold " } else { "" };
@@ -264,18 +268,18 @@ fn install_panic_hook() {
     });
 }
 
-/// 渲染模块的 WebGPU 设备：全部窗格共用设备、队列与管线（SIGO-187）。
+/// WebGPU device for the renderer module: all panes share the device, queue, and pipelines (SIGO-187).
 #[wasm_bindgen]
 pub struct WebDevice {
     shared: GpuShared,
     format_name: &'static str,
-    /// 同批次多画布合并为单次 `queue.submit` 的暂存队列（非批处理态为 None）。
+    /// Staging queue for merging multiple surfaces in the same batch into one `queue.submit` (`None` outside batch mode).
     pending_submits: Rc<RefCell<Option<Vec<wgpu::CommandBuffer>>>>,
 }
 
 #[wasm_bindgen]
 impl WebDevice {
-    /// 建 WebGPU 设备与管线；没有 WebGPU 适配器时拒绝（调用方回退 WebGL2）。
+    /// Create the WebGPU device and pipelines; rejects if no WebGPU adapter is available (caller falls back to WebGL2).
     pub async fn create() -> Result<WebDevice, JsError> {
         install_panic_hook();
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
@@ -291,7 +295,7 @@ impl WebDevice {
         })
     }
 
-    /// 单画布（SIGO-286）：在这个设备上给一块 `<canvas>` 建共用画面，全部窗格画在上面。
+    /// Single canvas (SIGO-286): create a shared surface on this device for a `<canvas>` where all panes draw.
     pub fn surface(&self, canvas: JsValue) -> Result<WebSurface, JsError> {
         let target = CanvasTarget::new(canvas, self.shared.device(), self.format_name)?;
         Ok(WebSurface {
@@ -306,7 +310,7 @@ impl WebDevice {
         })
     }
 
-    /// 开启一次绘制批次：该设备上多个单画布的 `finish()` 将暂存命令缓冲，至 [`Self::end_batch`] 合并提交。
+    /// Start a draw batch: `finish()` on surfaces of this device stages command buffers until [`Self::end_batch`] submits them together.
     #[wasm_bindgen(js_name = beginBatch)]
     pub fn begin_batch(&self) {
         let mut slot = self.pending_submits.borrow_mut();
@@ -315,7 +319,7 @@ impl WebDevice {
         }
     }
 
-    /// 结束绘制批次并一次性提交全部暂存命令缓冲。
+    /// End the draw batch and submit all staged command buffers at once.
     #[wasm_bindgen(js_name = endBatch)]
     pub fn end_batch(&self) {
         if let Some(buffers) = self.pending_submits.borrow_mut().take()
@@ -325,13 +329,13 @@ impl WebDevice {
         }
     }
 
-    /// 取走设备报上来的错误（校验错误、设备丢失）；没有就是 undefined。设备共用，错误归全部窗格。
+    /// Take any error reported by the device (validation error, device lost), or `undefined` if none. Errors apply to all panes sharing the device.
     #[wasm_bindgen(js_name = takeError)]
     pub fn take_error(&self) -> Option<String> {
         self.shared.take_error()
     }
 
-    /// 已提交的 GPU 工作全部完成时兑现（测量每帧真实耗时用）。
+    /// Resolves when all submitted GPU work has finished (used to measure true per-frame duration).
     #[wasm_bindgen(js_name = gpuIdle)]
     pub fn gpu_idle(&self) -> Promise {
         gpu_idle(&self.shared)
@@ -341,12 +345,12 @@ impl WebDevice {
 fn gpu_idle(shared: &GpuShared) -> Promise {
     match shared.queue().as_webgpu() {
         Some(queue) => queue.on_submitted_work_done().unchecked_into(),
-        // WebGL2：提交即同步执行到 GL 命令流，没有可等的完成信号。
+        // WebGL2: submission executes synchronously into the GL command stream with no completion signal to await.
         None => Promise::resolve(&JsValue::UNDEFINED),
     }
 }
 
-/// 一本机字体文件（主线程经 `queryLocalFonts` 读出），渲染模块里登记一次，各窗格共用同一份字节。
+/// A local font file (read on the main thread via `queryLocalFonts`), registered once per renderer module so panes share the same bytes.
 #[wasm_bindgen]
 pub struct LocalFont {
     bytes: Arc<[u8]>,
@@ -366,19 +370,19 @@ impl LocalFont {
     }
 }
 
-/// 单画布上的一个窗格：自己不持有画布，由 [`WebSurface::draw_pane`] 画进共用画面。
+/// A pane on the single canvas: owns no canvas of its own and draws into the shared surface via [`WebSurface::draw_pane`].
 #[wasm_bindgen]
 pub struct WebRenderer {
     gpu: Rc<RefCell<GpuRenderer>>,
     grid: Grid,
     scene: Scene,
-    /// 字形图集、字体栈与浏览器字形光栅：单画布上同一字形度量的窗格共用（SIGO-286）。
+    /// Glyph atlas, font stack, and browser glyph rasterizer: shared by panes with identical glyph metrics on the surface (SIGO-286).
     glyphs: Rc<RefCell<GlyphCache>>,
-    /// 单画布的图集登记表：同一字形度量的窗格共用一份图集。
+    /// Surface's atlas registry: panes with identical glyph metrics share one atlas.
     registry: Rc<RefCell<Registry>>,
-    /// 上次建场景时图集的清空次数：别的窗格清空过图集就整屏重建。
+    /// Atlas reset count when the scene was last built: rebuild the whole screen if another pane cleared the atlas.
     glyph_generation: u64,
-    /// 刚换到另一份图集：下一帧重建字形绑定组。
+    /// Just switched to another atlas: rebuild the glyph bind group on the next frame.
     glyphs_switched: bool,
     theme: Theme,
     metrics: Metrics,
@@ -411,8 +415,9 @@ impl WebRenderer {
 
 #[wasm_bindgen]
 impl WebRenderer {
-    /// 字体与格子度量（CSS 像素，终端视图量的）与 DPR。变了就换到同一度量的共用图集（没有就新建一份）、整屏重画。
-    /// 返回 true 表示换到了一份新建的图集，调用方要给它登记本机字体。
+    /// Font and cell metrics (CSS pixels, measured by the terminal view) and DPR. Switches to a shared atlas matching these
+    /// metrics (creating one if missing) and redraws the full screen on change.
+    /// Returns true if switched to a newly created atlas so the caller knows to register local fonts on it.
     #[wasm_bindgen(js_name = setMetrics)]
     pub fn set_metrics(
         &mut self,
@@ -446,7 +451,7 @@ impl WebRenderer {
         Ok(fresh)
     }
 
-    /// 登记一个本机字体（渲染模块里建一次的 [`LocalFont`]，字节各窗格共用）。不是可用字体时抛错（调用方跳过）。
+    /// Register a local font ([`LocalFont`] created once in the renderer module; bytes are shared across panes). Errors if the font is unusable (caller skips it).
     #[wasm_bindgen(js_name = addFont)]
     pub fn add_font(&mut self, font: &LocalFont) -> Result<(), JsError> {
         let mut glyphs = self.glyphs.borrow_mut();
@@ -459,7 +464,7 @@ impl WebRenderer {
         Ok(())
     }
 
-    /// 去掉全部本机字体（换字体设置时由主线程重新登记）。
+    /// Remove all local fonts (re-registered by the main thread when font settings change).
     #[wasm_bindgen(js_name = clearFonts)]
     pub fn clear_fonts(&mut self) {
         let mut glyphs = self.glyphs.borrow_mut();
@@ -468,8 +473,8 @@ impl WebRenderer {
         self.grid.invalidate();
     }
 
-    /// 主题色（0xRRGGBB）：默认前景、窗格底色、光标色与 16 色调色板。与视图的屏幕模型相同，前景与调色板的
-    /// 0 表示「主题没给」，用默认值（前景 0xcccccc、xterm 16 色）。
+    /// Theme colors (0xRRGGBB): default foreground, pane background, cursor color, and 16-color palette. Like the view's screen model,
+    /// 0 for foreground or palette entries means "not provided by theme" and uses defaults (foreground 0xcccccc, xterm 16 colors).
     #[wasm_bindgen(js_name = setTheme)]
     pub fn set_theme(&mut self, foreground: u32, background: u32, cursor: u32, palette: &[u32]) {
         let mut theme = Theme {
@@ -493,14 +498,14 @@ impl WebRenderer {
         }
     }
 
-    /// 字体加载完成等字形会变的场合：清空图集，整屏重新光栅。
+    /// For events that change glyphs (such as font load completion): clear the atlas and re-rasterize the whole screen.
     #[wasm_bindgen(js_name = resetGlyphs)]
     pub fn reset_glyphs(&mut self) {
         self.glyphs.borrow_mut().atlas.reset();
         self.grid.invalidate();
     }
 
-    /// 光标外观：0 实心块、1 竖线、2 下划线；失焦画空心框。
+    /// Cursor appearance: 0 block, 1 bar, 2 underline; draws a hollow outline when unfocused.
     #[wasm_bindgen(js_name = setCursor)]
     pub fn set_cursor(&mut self, style: u8, focused: bool) {
         let style = match style {
@@ -511,7 +516,7 @@ impl WebRenderer {
         self.cursor = CursorLook { style, focused };
     }
 
-    /// 选区底色与字色（0xRRGGBB，主题的 selectionBackground / selectionForeground）。
+    /// Selection background and foreground colors (0xRRGGBB, theme's selectionBackground / selectionForeground).
     #[wasm_bindgen(js_name = setSelectionColors)]
     pub fn set_selection_colors(&mut self, background: u32, foreground: u32) {
         let colors = SelectionColors {
@@ -524,16 +529,16 @@ impl WebRenderer {
         }
     }
 
-    /// 光标闪烁的亮暗相：只改光标实例，格子不重建（光标实例独立于格子，见 scene.rs）。
+    /// Cursor blink phase (on/off): updates only the cursor instance without rebuilding cells (cursor instance is independent of cells; see scene.rs).
     #[wasm_bindgen(js_name = setCursorBlink)]
     pub fn set_cursor_blink(&mut self, on: bool) {
         self.overlay.cursor_on = on;
     }
 
-    /// 交互图层（SIGO-185，主线程终端视图整份推来）：回看历史（`history_rows` 行，格子编码见
-    /// [`Overlay::set_history`]）、选区 `[起行, 起列, 止行, 止列]`、悬停链接 `[行, 起列, 止列]`、
-    /// 滚动条 `[左, 轨道顶, 轨道高, 滑块顶, 滑块高, 不透明度, 回看中 0/1]`（CSS 像素）与预编辑串
-    /// （编码见 [`Overlay::set_preedit`]）。空数组表示没有这一项。不合规时整份拒绝。
+    /// Interactive overlay (SIGO-185, pushed as a whole from the main-thread terminal view): scrollback history
+    /// (`history_rows` rows; cell encoding in [`Overlay::set_history`]), selection `[start_row, start_col, end_row, end_col]`,
+    /// hovered link `[row, start_col, end_col]`, scrollbar `[left, track_top, track_height, thumb_top, thumb_height, opacity, scrolled 0/1]`
+    /// (CSS pixels), and preedit string (encoding in [`Overlay::set_preedit`]). Empty arrays omit that item. Rejects the whole call on invalid input.
     #[wasm_bindgen(js_name = setOverlay)]
     #[allow(clippy::too_many_arguments)]
     pub fn set_overlay(
@@ -547,7 +552,7 @@ impl WebRenderer {
         preedit: &[u32],
         preedit_text: String,
     ) -> Result<(), JsError> {
-        // 第 5 个数（可省）是矩形选区（SIGO-192）。
+        // Optional 5th element indicates rectangular selection (SIGO-192).
         let span = |start_row, start_col, end_row, end_col, rectangle| Span {
             start_row: clamp_u16(start_row),
             start_col: clamp_u16(start_col),
@@ -603,8 +608,9 @@ impl WebRenderer {
         next.selection = selection;
         next.link = link;
         next.scrollbar = scrollbar;
-        // 历史与选区改的是格子本身的样子，整屏重建；链接、滚动条、预编辑在图层里，每帧都重写。
-        // 历史内容没变（只是亚行滚动、链接、滚动条变了，SIGO-192）时不重建：滚动中多数帧只改着色器里的平移。
+        // History and selection change cell appearance themselves, requiring a full-screen rebuild; link, scrollbar, and preedit
+        // live in the overlay and are rewritten every frame. Skip rebuilding when history content is unchanged (only sub-row
+        // scroll, link, or scrollbar changed, SIGO-192): most scrolling frames only update the shader translation.
         if !next.same_cells(&self.overlay) {
             self.grid.invalidate();
         }
@@ -612,8 +618,8 @@ impl WebRenderer {
         Ok(())
     }
 
-    /// 亚行滚动（SIGO-192）：视口在当前历史之上再往上滚 `pixels` CSS 像素（不足一行；没有顶上那一行时不滚）。
-    /// 在 [`Self::set_overlay`] 之后调。只改着色器里的平移，进出「停在两行之间」时整屏重建。
+    /// Sub-row scroll (SIGO-192): scrolls the viewport upward by `pixels` CSS pixels above the current history (less than one row;
+    /// no-op if there is no row above). Call after [`Self::set_overlay`]. Only updates shader translation; rebuilds screen when entering/leaving between-rows state.
     #[wasm_bindgen(js_name = setScroll)]
     pub fn set_scroll(&mut self, pixels: f32) {
         let before = self.overlay.between_rows();
@@ -624,8 +630,8 @@ impl WebRenderer {
         self.gpu.borrow_mut().set_scroll(self.overlay.scroll());
     }
 
-    /// 搜索匹配（SIGO-192）：每个 `[起行, 起列, 止行, 止列]`（视口坐标），`active` 是当前项下标（负数 = 没有）。
-    /// 匹配改的是格子颜色，变了就整屏重建。不合规时保持原样并报错。
+    /// Search matches (SIGO-192): each `[start_row, start_col, end_row, end_col]` (viewport coords); `active` is current index (negative = none).
+    /// Matches alter cell colors, so changes trigger a full-screen rebuild. Preserves prior state and errors on invalid input.
     #[wasm_bindgen(js_name = setMatches)]
     pub fn set_matches(&mut self, matches: &[u32], active: i32) -> Result<(), JsError> {
         let mut next = self.overlay.clone();
@@ -638,8 +644,8 @@ impl WebRenderer {
         Ok(())
     }
 
-    /// 预测回显（SIGO-191，主线程终端视图随图层推来）：每个字 `[列, 行, 宽度 | 字数 << 16]`、文字拼接，
-    /// `cursor` 为 `[列, 行]`（空 = 不挪光标）。只改图层与光标实例，格子不重建。不合规时保持原样并报错。
+    /// Predictive echo (SIGO-191, pushed from main-thread terminal view with the overlay): each glyph `[col, row, width | len << 16]`,
+    /// concatenated text, and `cursor` as `[col, row]` (empty = leave cursor unchanged). Updates only overlay and cursor instances without rebuilding cells. Preserves prior state and errors on invalid input.
     #[wasm_bindgen(js_name = setPrediction)]
     pub fn set_prediction(
         &mut self,
@@ -657,7 +663,7 @@ impl WebRenderer {
             .map_err(js_error)
     }
 
-    /// 屏幕 SAB 的头部（SIGO-285）：网格尺寸（变了就清空等整屏）、光标、模式位。之后逐行 `applyRow`。
+    /// Screen SAB header (SIGO-285): grid size (clears and awaits full screen on change), cursor, and mode bits. Followed by per-row `applyRow`.
     #[wasm_bindgen(js_name = setScreen)]
     #[allow(clippy::too_many_arguments)]
     pub fn set_screen(
@@ -684,13 +690,13 @@ impl WebRenderer {
         );
     }
 
-    /// 屏幕 SAB 的一行打包格子（cols × 4 个 u32）与这一行的附加区；不合规时抛错。
+    /// One packed row from the screen SAB (cols * 4 u32s) and its extra area; errors on invalid input.
     #[wasm_bindgen(js_name = applyRow)]
     pub fn apply_row(&mut self, y: u16, cells: &[u32], extras: &[u32]) -> Result<(), JsError> {
         crate::packed::apply_packed_row(&mut self.grid, y, cells, extras).map_err(js_error)
     }
 
-    /// 批量写多行打包格子，减少整屏滚动时的 JS → wasm 跨界调用与附加区拷贝；不合规时抛错。
+    /// Batch-write multiple packed rows to reduce JS-to-wasm boundary crossings and extra-area copies during full-screen scrolling; errors on invalid input.
     #[wasm_bindgen(js_name = applyRows)]
     pub fn apply_rows(
         &mut self,
@@ -707,7 +713,7 @@ impl WebRenderer {
         self.grid.cols()
     }
 
-    /// 视口上画的文字（回看时顶部是历史行；每行去尾空白、去末尾空行）：验收与开发埋点读「画上了什么」。
+    /// Text drawn on the viewport (top rows are history when scrolled back; trailing spaces per row and trailing blank rows trimmed): read by acceptance/dev probes to inspect what was drawn.
     pub fn text(&self) -> String {
         self.overlay.viewport_text(&self.grid)
     }
@@ -716,13 +722,14 @@ impl WebRenderer {
         self.grid.rows()
     }
 
-    /// 建这一帧的场景：重建脏行，只上传变了的实例与新字形（不画）。单画布上先给全部窗格建场景，再统一画。
-    /// 返回 true 表示本窗格在建场景期间装满并清空了共用图集（同画布其余窗格须检查 `glyphsStale`）。
+    /// Prepare this frame's scene: rebuild dirty rows and upload only changed instances and newly rasterized glyphs (does not draw).
+    /// On a single surface, prepare all panes before drawing them together.
+    /// Returns true if this pane filled and cleared the shared atlas during preparation (other panes on the surface must check `glyphsStale`).
     pub fn prepare(&mut self) -> bool {
         let mut glyphs = self.glyphs.borrow_mut();
         let before_generation = glyphs.atlas.generation();
         if before_generation != self.glyph_generation {
-            // 共用图集被别的窗格清空过：本窗格的格子引用的槽位已作废。
+            // Shared atlas was cleared by another pane: cell slot references in this pane are now stale.
             self.grid.invalidate();
         }
         let GlyphCache {
@@ -752,26 +759,26 @@ impl WebRenderer {
         after_generation != before_generation
     }
 
-    /// 建场景之后共用图集又被清空过（同一帧里别的窗格装满了图集）：要再建一次。
+    /// Shared atlas was cleared again after scene preparation (another pane filled the atlas in the same frame): must prepare again.
     #[wasm_bindgen(js_name = glyphsStale)]
     pub fn glyphs_stale(&self) -> bool {
         self.glyphs.borrow().atlas.generation() != self.glyph_generation
     }
 
-    /// 取走这个窗格所在设备报上来的错误；没有就是 undefined。
+    /// Take any error reported by this pane's device, or `undefined` if none.
     #[wasm_bindgen(js_name = takeError)]
     pub fn take_error(&self) -> Option<String> {
         self.gpu.borrow().shared().take_error()
     }
 
-    /// 这个窗格所在设备已提交的 GPU 工作全部完成时兑现。
+    /// Resolves when all submitted GPU work on this pane's device has finished.
     #[wasm_bindgen(js_name = gpuIdle)]
     pub fn gpu_idle(&self) -> Promise {
         gpu_idle(self.gpu.borrow().shared())
     }
 }
 
-/// 取 WebGL2 画布这一帧的纹理；画布过期就重新配置、跳过这一帧（返回 None）。
+/// Acquire the current frame texture for a WebGL2 surface; reconfigures and skips this frame (`None`) if outdated.
 fn acquire(
     surface: &wgpu::Surface<'static>,
     config: &wgpu::SurfaceConfiguration,
@@ -789,7 +796,7 @@ fn acquire(
     }
 }
 
-/// 一份字形图集的身份：格子度量、字号与字体设置都相同的窗格才能共用。
+/// Identity of a glyph atlas: only panes with identical cell metrics, font size, and font family share it.
 #[derive(Clone, PartialEq)]
 struct GlyphSetKey {
     metrics: Metrics,
@@ -797,7 +804,7 @@ struct GlyphSetKey {
     font_family: String,
 }
 
-/// 字形图集（CPU 槽位 + GPU 两页纹理）、字体栈与浏览器字形光栅。
+/// Glyph atlas (CPU slots + two GPU texture pages), font stack, and browser glyph rasterizer.
 struct GlyphCache {
     key: Option<GlyphSetKey>,
     atlas: Atlas,
@@ -822,7 +829,7 @@ impl GlyphCache {
         Ok(cache)
     }
 
-    /// 按新的度量与字体设置重配，清空图集。
+    /// Reconfigure for new metrics and font settings, clearing the atlas.
     fn configure(&mut self, key: GlyphSetKey) {
         let raster = &mut self.rasterizer;
         raster.font_size = key.font_size;
@@ -836,14 +843,14 @@ impl GlyphCache {
     }
 }
 
-/// 单画布上的图集登记表：按 [`GlyphSetKey`] 找共用的那份；没有窗格再用的自然释放（弱引用）。
+/// Surface-level atlas registry: looks up the shared atlas by [`GlyphSetKey`]; released automatically via weak refs when no panes use it.
 #[derive(Default)]
 struct Registry {
     caches: Vec<Weak<RefCell<GlyphCache>>>,
 }
 
 impl Registry {
-    /// 这个身份的共用图集；没有就新建一份（第二个值为 true）。
+    /// Shared atlas for this key; creates a new one if missing (second return value is true).
     fn glyphs(
         &mut self,
         key: GlyphSetKey,
@@ -863,39 +870,39 @@ impl Registry {
     }
 }
 
-/// 单画布画到哪里。
+/// Backing target for the single surface.
 enum SurfaceTarget {
-    /// WebGPU：自己管 GPUCanvasContext（premultiplied，窗格之外透明），换尺寸就换画布。
+    /// WebGPU: manages `GPUCanvasContext` directly (premultiplied, transparent outside panes); replaces the canvas on resize.
     Canvas {
         target: CanvasTarget,
         format_name: &'static str,
     },
-    /// WebGL2 回退：一个 GL 上下文画全部窗格，尺寸由 [`WebSurface::resize`] 设定。
+    /// WebGL2 fallback: one GL context draws all panes; size is set via [`WebSurface::resize`].
     Gl {
         surface: wgpu::Surface<'static>,
         config: wgpu::SurfaceConfiguration,
     },
 }
 
-/// 待录制进同一个 RenderPass 的窗格绘制项。
+/// Pending pane draw to be recorded into the shared `RenderPass`.
 struct PendingDraw {
     gpu: Rc<RefCell<GpuRenderer>>,
     clip: [u32; 4],
 }
 
-/// 画到一半的一帧：画面纹理、命令编码器与待合并录制的窗格列表。
+/// Frame in progress: surface texture, command encoder, and list of panes to merge into one pass.
 struct SurfaceFrame {
     view: wgpu::TextureView,
     encoder: wgpu::CommandEncoder,
     size: (u32, u32),
-    /// WebGL2：画完要 present；WebGPU 画布在任务结束时自动上屏。
+    /// WebGL2: must be presented after drawing; WebGPU canvases present automatically when the task yields.
     present: Option<wgpu::SurfaceTexture>,
     draws: Vec<PendingDraw>,
     cleared: bool,
 }
 
 impl SurfaceFrame {
-    /// 把暂存窗格合并录制进单次 RenderPass（首次自动清透明，后续仅极罕见同窗格重复绘制才 Load）。
+    /// Merge pending pane draws into a single `RenderPass` (clears to transparent on first flush; `Load` only in the rare case of a repeated draw of the same pane).
     fn flush(&mut self) {
         let load = if self.cleared {
             wgpu::LoadOp::Load
@@ -924,8 +931,8 @@ impl SurfaceFrame {
         }
     }
 
-    /// 录制当前待绘项并立即提交命令缓冲、换用新编码器：仅同帧重复绘制同一窗格时触发，
-    /// 避免后续 `queue.write_buffer` 在提交前覆写第一次绘制引用的 uniform/backdrop。
+    /// Record pending draws, immediately submit the command buffer, and swap to a fresh encoder: only triggered when
+    /// the same pane is drawn twice in one frame, preventing subsequent `queue.write_buffer` calls from overwriting uniform/backdrop data from the first draw before submission.
     fn submit_partial(&mut self, shared: &GpuShared) {
         self.flush();
         let next = shared
@@ -938,9 +945,11 @@ impl SurfaceFrame {
     }
 }
 
-/// 单画布（ADR-0028，SIGO-286）：主区全部窗格画在同一块画布、同一个 GPU 上下文上，同一字形度量的窗格共用图集。
-/// 一帧：[`Self::begin`] 取帧纹理 → 各窗格先 [`WebRenderer::prepare`]，再 [`Self::draw_pane`] 写入变更的 uniform
-/// 与底色并登记裁剪区 → [`Self::finish`] 在单次 RenderPass 内清成透明并绘制全部窗格、一次提交。
+/// Single-canvas surface (ADR-0028, SIGO-286): all main-area panes draw on the same canvas and GPU context, sharing
+/// atlases among panes with identical glyph metrics.
+/// Frame lifecycle: [`Self::begin`] acquires the frame texture -> each pane calls [`WebRenderer::prepare`], then
+/// [`Self::draw_pane`] writes updated uniforms/backdrop and registers its clip rect -> [`Self::finish`] clears to
+/// transparent and draws all panes in one `RenderPass`, submitting once.
 #[wasm_bindgen]
 pub struct WebSurface {
     shared: GpuShared,
@@ -952,7 +961,7 @@ pub struct WebSurface {
 
 #[wasm_bindgen]
 impl WebSurface {
-    /// WebGL2 回退：在这块 `<canvas>` 上建一个 GL 设备，全部窗格共用这一个上下文。
+    /// WebGL2 fallback: create one GL device on this `<canvas>` shared by all panes.
     #[wasm_bindgen(js_name = createWebgl2)]
     pub async fn create_webgl2(canvas: JsValue) -> Result<WebSurface, JsError> {
         install_panic_hook();
@@ -1001,7 +1010,7 @@ impl WebSurface {
         })
     }
 
-    /// 后端名：`webgpu` 或 `webgl2`。
+    /// Backend name: `webgpu` or `webgl2`.
     pub fn backend(&self) -> String {
         match self.target {
             SurfaceTarget::Canvas { .. } => "webgpu",
@@ -1010,12 +1019,12 @@ impl WebSurface {
         .into()
     }
 
-    /// 在这块画面上开一个窗格（共用设备、管线与图集登记表）。
+    /// Open a pane on this surface (sharing device, pipelines, and atlas registry).
     pub fn pane(&self) -> Result<WebRenderer, JsError> {
         WebRenderer::new(&self.shared, Rc::clone(&self.registry))
     }
 
-    /// 换画布（WebGPU）：画布像素尺寸变了由主线程按新尺寸建好再交过来。
+    /// Swap the canvas (WebGPU): the main thread creates a new canvas at the updated pixel size and passes it in.
     #[wasm_bindgen(js_name = setCanvas)]
     pub fn set_canvas(&mut self, canvas: JsValue) -> Result<(), JsError> {
         match &mut self.target {
@@ -1030,7 +1039,7 @@ impl WebSurface {
         }
     }
 
-    /// 改画布像素尺寸（WebGL2）：重新配置 Surface。
+    /// Change canvas pixel dimensions (WebGL2): reconfigures the `Surface`.
     pub fn resize(&mut self, width: u32, height: u32) -> Result<(), JsError> {
         match &mut self.target {
             SurfaceTarget::Gl { surface, config } => {
@@ -1046,8 +1055,8 @@ impl WebSurface {
         }
     }
 
-    /// 开始一帧：取画面纹理并建命令编码器（清屏合并到 [`Self::finish`] 的唯一 RenderPass）。
-    /// WebGL2 画布过期时返回 false（这一帧跳过，下一帧再画）。
+    /// Begin a frame: acquires the surface texture and creates a command encoder (screen clear is merged into the sole `RenderPass` in [`Self::finish`]).
+    /// Returns false when a WebGL2 surface is outdated (skip this frame and draw on the next).
     pub fn begin(&mut self) -> Result<bool, JsError> {
         let device = self.shared.device();
         let (texture, present) = match &mut self.target {
@@ -1076,8 +1085,8 @@ impl WebSurface {
         Ok(true)
     }
 
-    /// 把一个窗格登记进本帧的裁剪区（`x, y, width, height`，设备像素；超出画面的部分裁掉），格子原点在裁剪区里的
-    /// `origin_x, origin_y`（设备像素）。窗格须已 [`WebRenderer::prepare`]，且开在这块画面上。
+    /// Register a pane in this frame's clip rect (`x, y, width, height` in device pixels, clipped to surface bounds) with
+    /// grid origin at `origin_x, origin_y` (device pixels). The pane must already be prepared via [`WebRenderer::prepare`] and belong to this surface.
     #[wasm_bindgen(js_name = drawPane)]
     #[allow(clippy::too_many_arguments)]
     pub fn draw_pane(
@@ -1108,12 +1117,12 @@ impl WebSurface {
         if clip[2] == 0 || clip[3] == 0 {
             return Ok(());
         }
-        // 裁剪区左上被画面边裁掉时，格子原点跟着平移，画面内的部分仍在原位。
+        // When the top-left of the clip rect is clipped by the surface edge, shift the grid origin so in-bounds content stays in place.
         let origin = [
             origin_x - (x0 - i64::from(x)) as f32,
             origin_y - (y0 - i64::from(y)) as f32,
         ];
-        // 防御：若同一帧内重复绘制同一窗格，须真正提交当前编码器并新建编码器后再覆盖其 uniform/backdrop。
+        // Guard: if the same pane is drawn twice in one frame, submit the current encoder and create a new one before overwriting its uniform/backdrop.
         if frame
             .draws
             .iter()
@@ -1134,7 +1143,7 @@ impl WebSurface {
         Ok(())
     }
 
-    /// 录制合并后的单次 RenderPass 并提交这一帧（WebGPU 批处理态暂存至 `endBatch` 统一提交；WebGL2 立即提交并 present）。
+    /// Record the merged single `RenderPass` and submit this frame (in WebGPU batch mode, stages until `endBatch`; WebGL2 submits and presents immediately).
     pub fn finish(&mut self) {
         let Some(mut frame) = self.frame.take() else {
             return;
@@ -1156,13 +1165,13 @@ impl WebSurface {
         }
     }
 
-    /// 取走设备报上来的错误；没有就是 undefined。
+    /// Take any error reported by the device, or `undefined` if none.
     #[wasm_bindgen(js_name = takeError)]
     pub fn take_error(&self) -> Option<String> {
         self.shared.take_error()
     }
 
-    /// 已提交的 GPU 工作全部完成时兑现。
+    /// Resolves when all submitted GPU work has finished.
     #[wasm_bindgen(js_name = gpuIdle)]
     pub fn gpu_idle(&self) -> Promise {
         gpu_idle(&self.shared)

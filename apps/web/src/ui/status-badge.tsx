@@ -33,13 +33,13 @@ function statusLabel(status: Status) {
 interface StatusDotProps extends Omit<React.ComponentProps<"span">, "children"> {
   status: Status;
   /**
-   * `glyph`：MainCards 画板 Inbox 行首的 14px 状态图形（空心环点 / 进度弧 / 实心勾 / 小圆点）；
-   * `dot`：6px 实心圆点（helper 行）。
+   * `glyph`: 14px status glyph at the start of Inbox rows on the MainCards board (hollow ring dot / progress arc / solid check / small dot);
+   * `dot`: 6px solid dot (helper rows).
    */
   variant?: "glyph" | "dot";
 }
 
-/** 状态图形：纯装饰，读屏靠所在分组或 StatusLabel。 */
+/** Status glyph: purely decorative; screen readers rely on the enclosing group or StatusLabel. */
 function StatusDot({ status, variant = "glyph", className, ...props }: StatusDotProps) {
   if (variant === "dot")
     return (
@@ -108,7 +108,7 @@ interface StatusLabelProps extends React.ComponentProps<"span"> {
   status: Status;
 }
 
-/** 状态文字：默认显示状态中文名，可用 children 换成别的文案（仍按状态着色）。 */
+/** Status text: defaults to the status display label, or custom `children` (still colored by status). */
 function StatusLabel({ status, className, children, ...props }: StatusLabelProps) {
   return (
     <span

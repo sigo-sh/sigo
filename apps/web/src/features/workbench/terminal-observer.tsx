@@ -39,7 +39,7 @@ import type { PanePosition } from "./workspace-position.ts";
 
 export type { TerminalChrome } from "./terminal-session-types.ts";
 
-/** 单机器目标故障范围（SIGO-259）：仅暂停该目标窗格并保留最后一帧，不触发全局失联。 */
+/** Failure scope for a single Machine target (SIGO-259): suspends only that target's Panes and preserves the last frame without triggering global loss. */
 export interface TargetLoss {
   readonly scope: "machine_target";
   readonly name: string;
@@ -52,8 +52,8 @@ export interface TargetLoss {
 }
 
 /**
- * 终端观察窗格：连接与输入经 use-terminal-connection → terminal-session.ts，这里只管 React 状态、焦点与窗格框。
- * 单个终端页与布局窗格共用；`frame` 给定时把标题栏尺寸与控制提示交给调用方。
+ * Terminal observation Pane: connection and input flow through use-terminal-connection -> terminal-session.ts; this handles only React state, focus, and Pane chrome.
+ * Shared by the standalone terminal page and layout Panes; when `frame` is provided, header size and control hints are delegated to the caller.
  */
 export function TerminalObserver({
   reference,
@@ -75,33 +75,33 @@ export function TerminalObserver({
   reference: TerminalReference;
   title: string;
   inboxEntry?: InboxEntry | undefined;
-  /** 终端页标题下的 core 展示名；一台电脑上只有一个 core 时不给。界面不显示 coreId。 */
+  /** Core display name under the terminal page heading; omitted when the Computer has only one core. UI never exposes coreId. */
   coreName?: string | undefined;
   onConnectionEnd: () => void;
-  /** 布局窗格：滚动位置按这个键存在本机；单个终端页没有。 */
+  /** Layout Pane: scroll position is persisted locally under this key; omitted on the standalone terminal page. */
   viewportKey?: string;
-  /** 窗格自己的字号（窗格菜单里调）；没有时跟随外观偏好。 */
+  /** Per-Pane font size (from the Pane menu); falls back to appearance preferences when unset. */
   paneFontSize?: number | undefined;
-  /** 布局窗格把尺寸和控制提示放进自己的标题栏；没有时（单个终端页）放在终端上方一行。 */
+  /** Layout Panes place size and control hints in their own header bar; when omitted (standalone terminal page), rendered on a row above the terminal. */
   frame?: (chrome: TerminalChrome, view: ReactNode) => ReactNode;
   /**
-   * 外层窗格卡片是否焦点（决策 0023）：终端默认底色跟随卡片表面，焦点切换时整卡一起变亮。
-   * 单个终端页没有卡片，不传。
+   * Whether the outer Pane card is focused (decision 0023): terminal background follows card surface so the whole card brightens on focus change.
+   * Omitted on the standalone terminal page, which has no card.
    */
   cardFocused?: boolean;
   /**
-   * 进程已退出（目录里的终端已结束）：不再连接，保留看着它退出时的最后一帧，不显示控制提示和断线提示；
-   * 退出条由窗格给出。
+   * Process exited (terminal ended in directory): stop connecting, keep the last frame visible when it exited, and omit control/disconnect notices;
+   * the Pane provides the exit bar.
    */
   exited?: boolean;
-  /** 焦点请求按共享布局中的窗格位置交给终端。 */
+  /** Focus requests route to the terminal by its Pane position in the shared layout. */
   pane?: PanePosition;
-  /** 在场投影（SIGO-115）：除了本机这一方，此刻还有谁开着这个终端；断开或卸下时报空。 */
+  /** Presence projection (SIGO-115): who else besides this client currently has this terminal open; reports empty on disconnect or unmount. */
   onViewers?: (viewers: readonly ControlHolder[]) => void;
   visible?: boolean;
-  /** 单机器目标故障：仅暂停该窗格并保留最后一帧，不牵连本机和其他目标。 */
+  /** Single Machine target failure: suspend only this Pane and preserve its last frame without affecting local or other targets. */
   targetLoss?: TargetLoss | undefined;
-  /** 由单机器目标恢复触发的重连附着：遵循首帧与输入权门控及接管仲裁。 */
+  /** Reconnect attach triggered by single Machine target recovery: follows first-frame/control gating and takeover arbitration. */
   recovered?: boolean | undefined;
 }) {
   const { environmentId, address } = reference;
@@ -114,23 +114,23 @@ export function TerminalObserver({
   const [status, setStatus] = useState<ViewStatus>("connecting");
   const [attempt, setAttempt] = useState(0);
   const [recoveryGated, setRecoveryGated] = useState(false);
-  // core 实际的行列：来自终端流的 resize 事件，不按本地画布推算。
+  // Actual core cols/rows: from terminal stream resize events, never estimated from local canvas.
   const [grid, setGrid] = useState<TerminalGrid>();
   const [operationError, setOperationError] = useState("");
   const [imageError, setImageError] = useState("");
-  // 别的设备刚输入过：标题栏写「<设备名> 刚输入过」，本机持有输入时再挂一条提示。10 秒或本机输入后收起。
+  // Another device just typed: header shows "<device> just typed", and a takeover banner appears if this device previously held control. Dismissed after 10s or on local input.
   const [notice, setNotice] = useState<TakeoverNotice>();
-  // 本机 core 断开：保留最后一帧（由工作台调暗），不显示本窗格的断线提示。恢复后由上层换 key 重新挂载、重连终端流。
+  // Local core disconnected: keep last frame visible (dimmed by the workbench) and suppress this Pane's disconnect notice. Parent swaps key on recovery to remount and reconnect.
   const coreLink = useCoreLink();
 
   const reportViewers = useEffectEvent((viewers: readonly ControlHolder[]) => onViewers?.(viewers));
 
-  // 视口在画面出来前是隐藏的（聚焦不上），焦点请求留到开始查看后再兑现。
+  // Viewport is hidden before the screen appears (cannot receive focus), so defer focus fulfillment until viewing starts.
   const windowRole = use(WindowSceneRole);
   const visible = paneVisible && windowRole === "active";
-  // 打开远端目标时仍在显示的旧场景（source）：照常绘制，但不算前台可见；隐藏的电脑/core 与隐藏标签一样只挂载不绘制。
+  // Old scene still shown while opening a remote target (source): draw as usual, but not foreground-visible; hidden Computers/cores mount without drawing like hidden Tabs.
   const preparing = paneVisible && windowRole === "source";
-  // 依赖的 core 或机器目标失联（SIGO-257/259）：暂停输入，画面留着最后一帧。
+  // Backing core or Machine target lost (SIGO-257/259): pause input and keep the last frame visible.
   const pausedByLoss = coreLink.lost || Boolean(targetLoss);
   const viewing = status === "viewing";
   useSeenAgent(inboxEntry, viewing && visible && !preparing && !coreLink.computer && !targetLoss);
@@ -224,8 +224,8 @@ export function TerminalObserver({
     unavailableReason: "Type in this terminal first to take control before redrawing.",
   });
 
-  // 环境在重读（终端流断开后经中继重新接入）时，点「重新连接终端」先排队，读完再连：
-  // 否则这次连接还带着已失效的会话，第一次必然打不开（SIGO-97 B12）。
+  // When the Environment is renewing (reconnecting via Relay after stream drop), queue "reconnect terminal" until renewal finishes:
+  // otherwise the attempt still carries the expired session and is guaranteed to fail on the first try (SIGO-97 B12).
   const renewing = useEnvironmentRenewing();
   const [retryQueued, setRetryQueued] = useState(false);
   if (retryQueued && !renewing) {
@@ -252,14 +252,14 @@ export function TerminalObserver({
     retry,
   });
 
-  // 远端电脑失联、单机器目标掉线/身份失配或单窗格断流：保留最后一帧并仅在受影响窗格标出范围，不牵连其他窗格。
-  // 远端电脑断线期间数据通道自己按退避重挂、状态不变（ADR-0028），所以只看电脑是否失联，不看流的状态。
+  // Remote Computer lost, single Machine target offline/identity mismatch, or single Pane stream drop: keep the last frame and mark scope only on affected Panes without involving others.
+  // While a remote Computer is offline, the data channel reattaches with backoff and keeps status unchanged (ADR-0028), so check Computer loss rather than stream status.
   const computer = coreLink.computer;
   const machineLostFrame = Boolean(targetLoss) && !exited;
   const computerLostFrame = Boolean(computer) && status !== "unavailable";
   const lostFrame = machineLostFrame || computerLostFrame;
   const paneScope = resolvePaneStreamScope({ status, pausedByLoss, exited });
-  // 别的设备刚输入过：提示 10 秒后收起；本机再输入也会立刻收起。
+  // Another device just typed: dismiss banner after 10s; typing locally also clears it immediately.
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(undefined), 10_000);
@@ -390,7 +390,7 @@ export function TerminalObserver({
           tabIndex={0}
           {...keyboard.viewportHandlers}
           onClick={(event) => {
-            // 适配后的画布可能比视口小。鼠标点到留白时也把输入交给终端，键盘聚焦视口仍可滚动回看。
+            // Fitted canvas may be smaller than the viewport. Clicking blank space also enters terminal input while keyboard focus on the viewport still allows scrolling back.
             const target = event.target;
             if (
               event.detail > 0 &&
@@ -401,7 +401,7 @@ export function TerminalObserver({
               keyboard.enter();
           }}
         >
-          {/* 链接的 ⌘ / Ctrl + 点击交给视图打开：视图只开白名单协议、不带 opener（故事 25）。 */}
+          {/* Cmd/Ctrl+click on links is handled by the view: it only opens allowlisted protocols without opener (story 25). */}
           <div className="terminal-scroll-content">
             <div className="terminal-scroll-anchor">
               <div ref={host} className="terminal-canvas-host" />

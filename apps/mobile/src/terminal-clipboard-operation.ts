@@ -10,8 +10,9 @@ import type { ChannelControl } from "./terminal-channel.ts";
 import type { ClipboardContent } from "./terminal-system-paste.tsx";
 
 /**
- * 把一张图片粘贴进终端（数据通道的 image 记录，ADR-0027 / ADR-0028）：需要时先接管，开始发送图片记录前调用
- * `onCommit`，之后的中断结果未知。返回路径是否写入；上传、格式、路径失败抛 `ImagePasteFailure`。
+ * Paste an image into the terminal (image records on the data channel, ADR-0027 / ADR-0028): takes control first if needed,
+ * calls `onCommit` before sending image records (after which interruption outcomes are unknown).
+ * Returns whether the path was written; upload, format, or path failures throw `ImagePasteFailure`.
  */
 export type TerminalImagePaste = (
   image: { type: TerminalImageType; data: Uint8Array },
@@ -37,9 +38,9 @@ export function startTerminalClipboard({
 }: {
   lifetime: AbortSignal;
   control: ChannelControl;
-  /** 这条连接能粘贴图片时才有。 */
+  /** Present only when this connection supports image pasting. */
   paste: TerminalImagePaste | undefined;
-  /** 此刻能不能开始粘贴（画面尺寸已知、没有进行中的接管或发送）。 */
+  /** Whether pasting can start right now (frame dimensions known, no take-control or send in flight). */
   ready: () => boolean;
   ownsFeedback: () => boolean;
   report: (message: string) => void;
@@ -75,7 +76,7 @@ export function startTerminalClipboard({
     signal,
     cancel,
     controlChanged(next) {
-      // 本机自己的接管也会推进代次；只有输入权落到别处（别的设备接管、释放）才作废还没提交的粘贴。
+      // Local take control also advances the epoch; only invalidate an uncommitted paste when ownership moves elsewhere (another device takes control or releases).
       if (!committing && next.epoch !== control.epoch && next.owner !== "self") cancel();
     },
     async complete(content) {

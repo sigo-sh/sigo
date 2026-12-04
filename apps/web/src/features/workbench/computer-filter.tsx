@@ -9,8 +9,8 @@ import {
 } from "../../ui/index.ts";
 import type { Computer } from "./computers.ts";
 
-// MainCards 画板 Spaces 段头右侧的「全部电脑」下拉：选项是「全部电脑」和账号下每一台电脑。
-// 选中一台后 Inbox、Spaces 和 ⌘K 只看那台；未登录时不显示（只有本机）。
+// "All computers" dropdown on the right side of the Spaces section header on the MainCards board: options are "All computers" and each computer under the account.
+// Selecting one scopes Inbox, Spaces, and Cmd+K to that computer; hidden when signed out (local computer only).
 
 export function ComputerFilter({
   computers,
@@ -18,7 +18,7 @@ export function ComputerFilter({
   onChange,
 }: {
   computers: readonly Computer[];
-  /** `all` 或某台电脑的环境 id。 */
+  /** `"all"` or a computer's environment id. */
   filter: string;
   onChange: (filter: string) => void;
 }) {

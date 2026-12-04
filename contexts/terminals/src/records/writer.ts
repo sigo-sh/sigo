@@ -1,4 +1,4 @@
-// 记录编码：把 `TerminalRecord` 写成带长度前缀的字节（格式见 format.ts）。
+// Record encoding: serialize `TerminalRecord` into length-prefixed bytes (see format.ts for wire format).
 import type { ControlHolder } from "../control-holder.ts";
 import { terminalImageTypes } from "../image-paste-contract.ts";
 import { terminalReferenceSchema } from "../reference.ts";
@@ -199,7 +199,7 @@ function writeControl(writer: Writer, record: ControlRecord) {
   for (const viewer of record.viewers) writer.holder(viewer);
 }
 
-/** 编码一条记录（带长度前缀）。字段越界或载荷超限时抛 `TerminalRecordError`。 */
+/** Encode a single record (with length prefix). Throws `TerminalRecordError` if fields are out of range or payload is too large. */
 export function encodeTerminalRecord(record: TerminalRecord): Uint8Array<ArrayBuffer> {
   const writer = new Writer();
   writer.u8(TYPE_CODES[record.kind]);
@@ -207,7 +207,7 @@ export function encodeTerminalRecord(record: TerminalRecord): Uint8Array<ArrayBu
   return writer.finish();
 }
 
-/** 把多条记录编码成一段连续字节（一次发送多条）。 */
+/** Encode multiple records into one contiguous byte buffer (to send multiple records at once). */
 export function encodeTerminalRecords(records: readonly TerminalRecord[]): Uint8Array<ArrayBuffer> {
   const encoded = records.map(encodeTerminalRecord);
   const total = new Uint8Array(encoded.reduce((sum, part) => sum + part.length, 0));

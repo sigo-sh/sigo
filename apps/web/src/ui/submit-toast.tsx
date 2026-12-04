@@ -1,13 +1,14 @@
 import { toast } from "sonner";
 
 /**
- * 写操作的「loading → 落地」反馈生命周期原语。
+ * Lifecycle primitive for write-operation "loading -> settled" feedback.
  *
- * 提交瞬间起 `toast.loading`，请求返回时原地（同 toast id）落地成 success / error / warning。
- * 用手动 id 替换而非 `toast.promise`：`run()` resolve 出的“逻辑失败结果”是
- * “promise 成功但业务失败”，`toast.promise` 会误判成功；手动 id 让调用方按结果分支 tone。
+ * Starts `toast.loading` on submit, then updates in place (same toast id) to success / error /
+ * warning when the request settles. Uses manual id replacement instead of `toast.promise` because
+ * a logical failure resolved by `run()` is "promise fulfilled with business failure", which
+ * `toast.promise` would treat as success; manual id lets the caller pick the tone per result.
  *
- * 文案与 i18n 无关：loading 与 resolve().message 由调用方传入已本地化串。
+ * Copy is i18n-agnostic: `loading` and `resolve().message` are passed as localized strings by the caller.
  */
 export type SubmitToastTone = "success" | "error" | "warning";
 
@@ -17,22 +18,23 @@ export interface SubmitToastResolution {
 }
 
 export interface SubmitToastOptions<T> {
-  /** loading 态文案（已本地化）。 */
+  /** Loading-state copy (already localized). */
   readonly loading: string;
-  /** 实际写操作（通常 `mutation.mutateAsync(...)`）。 */
+  /** Actual write operation (usually `mutation.mutateAsync(...)`). */
   readonly run: () => Promise<T>;
-  /** 把成功 resolve 的结果分类成落地 tone + 文案。 */
+  /** Maps a resolved result to its settled tone and message. */
   readonly resolve: (result: T) => SubmitToastResolution;
   /**
-   * 把抛出的异常映射成错误文案（网络 / 认证等）。缺省取 `err.message`。
-   * 返回 `null` = 该异常不展示错误 toast（静默清掉 loading toast）。
+   * Maps a thrown exception (network / auth, etc.) to an error message. Defaults to `err.message`.
+   * Returning `null` suppresses the error toast and silently dismisses the loading toast.
    */
   readonly resolveError?: (err: unknown) => string | null;
 }
 
 /**
- * 跑一次「loading → 落地」反馈。返回 `run()` 的结果（成功）或 `undefined`（抛异常）。
- * `resolve` 判为 error tone 的结果仍会原样返回：逻辑失败不等于抛异常。
+ * Runs one "loading -> settled" feedback cycle. Returns `run()`'s result on fulfillment or
+ * `undefined` if it throws. A result whose `resolve` tone is `"error"` is still returned as-is:
+ * logical failure is not an exception.
  */
 export async function submitToast<T>(options: SubmitToastOptions<T>): Promise<T | undefined> {
   const id = toast.loading(options.loading);

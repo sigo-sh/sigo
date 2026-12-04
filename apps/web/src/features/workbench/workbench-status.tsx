@@ -10,20 +10,20 @@ import { useShortcutHint } from "./shortcuts.ts";
 import { onlineLabel, viewersLabel } from "./viewer-presence.ts";
 import { useWorkbench } from "./workbench-context.ts";
 
-// G7（SIGO-115）：MainCards 画板底部状态栏和标签栏右侧的在场胶囊。
+// G7 (SIGO-115): bottom status bar from the MainCards board and observer presence pill on the right of the tab bar.
 
 /**
- * 状态栏依次是「N 台电脑在线」、焦点终端的「worktree · 分支」、⌘J 和 ⌘K 提示（MainCards 画板）。
- * 在线数取侧栏同一份电脑列表：本机 core 断开或主区那台电脑失联时不算在线。
- * `pnpm dev` 页面在提示前多一段开发实例名（SIGO-161，画板之外的开发标记）。
+ * Status bar shows "N computers online", the focused terminal's "worktree - branch", and Cmd+J / Cmd+K hints (MainCards board).
+ * Online count uses the same computer list as the sidebar: excludes local core loss or a disconnected main computer.
+ * `pnpm dev` prepends a dev instance badge before the shortcut hints (SIGO-161, dev-only outside the board).
  */
 export function WorkbenchStatusBar({
   directory,
   branch,
 }: {
-  /** 主区那台电脑的目录；读不到时为空（侧栏照常列出其他电脑）。 */
+  /** Directory of the main-area computer; undefined when unreadable (sidebar still lists other computers). */
   directory: TerminalDirectory | undefined;
-  /** 焦点终端所在工作树和分支；没有焦点终端或不在仓库里时不写。 */
+  /** Worktree and branch of the focused terminal; omitted when no terminal is focused or outside a repository. */
   branch?: string | undefined;
 }) {
   const { computers } = useComputers(directory);
@@ -71,7 +71,7 @@ export function WorkbenchStatusBar({
   );
 }
 
-/** 标签栏右侧的「iPhone 正在查看」：选中标签里的终端此刻还有谁开着；没人时不占位。 */
+/** "iPhone is observing" pill on the right of the tab bar: lists other devices viewing terminals in the selected tab; renders nothing when empty. */
 export function ViewerPresence({ names }: { names: readonly string[] }) {
   const label = viewersLabel(names);
   if (!label) return null;

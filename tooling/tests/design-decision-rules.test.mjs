@@ -1,5 +1,5 @@
-// 可机检的设计决策规则（SIGO-147）：在临时目录里摆出坏输入和合法写法，用真实 oxlint 跑一遍插件，
-// 按文件、规则数报错条数。纯函数另测判定边界。
+// Machine-checkable design decision rules (SIGO-147): stage bad inputs and valid patterns in a temp directory,
+// run the real oxlint plugin, and verify error counts per file and rule. Pure functions test boundary cases separately.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -152,7 +152,7 @@ export function A() {
 }
 `,
 
-  // ---- 范围外：测试、生成产物、非渲染层
+  // ---- Out of scope: tests, generated artifacts, non-rendering layers
   "apps/web/src/features/out-of-scope.test.tsx": `
 export const A = () => <span className="bg-blue-500 text-status-active">✅</span>;
 `,
@@ -164,7 +164,7 @@ export const A = () => <span className="bg-blue-500">✅</span>;
 `,
 };
 
-/** 文件 → 规则 → 条数。 */
+/** File -> rule -> count. */
 const EXPECTED = {
   "apps/web/src/features/blue-bad.tsx": { "blue-in-progress-only": 3 },
   "apps/mobile/src/inbox/blue-bad.tsx": { "blue-in-progress-only": 2 },
@@ -200,7 +200,7 @@ beforeAll(() => {
       { cwd: workdir, encoding: "utf8" },
     );
   } catch (error) {
-    // 有报错时 oxlint 退出 1，诊断仍在 stdout。
+    // oxlint exits 1 when diagnostics exist; diagnostics remain on stdout.
     output = error.stdout;
   }
   counts = {};

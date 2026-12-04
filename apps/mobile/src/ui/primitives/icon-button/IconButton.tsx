@@ -1,4 +1,4 @@
-// 图标按钮：顶栏与工具区动作用。恒无底（按下才出现 `fill-regular`），激活态只换字色。
+// Icon button for header bars and toolbars. Transparent at rest (`fill-regular` on press); active state changes text color only.
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
@@ -11,10 +11,10 @@ import { Icon } from "../icon/Icon.tsx";
 interface IconButtonBaseProps {
   onPress?: (() => void) | undefined;
   active?: boolean;
-  /** 圆形边长（px），默认 40；不足 44 的触达面由 hitSlop 补。 */
+  /** Circle diameter (px), default 40; hitSlop pads touch targets smaller than 44. */
   size?: number;
   badge?: boolean;
-  /** 图标色档：默认 muted；strong 给主导航 / 返回键。 */
+  /** Icon color tier: default muted; strong for primary navigation / back buttons. */
   tone?: "muted" | "strong";
   accessibilityLabel?: string | undefined;
   testID?: string | undefined;

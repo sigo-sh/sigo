@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import { layoutReadable, showsLayoutError } from "./layout-status.ts";
 
-// SIGO-195 review A4/A5：断线机器不再叠「读不到布局」，也不挂布局推送和轮询。
+// SIGO-195 review A4/A5: disconnected machine targets no longer stack "unable to read layout", nor attach layout push and polling.
 
 test("只有电脑在线且机器在线时才挂布局推送和轮询", () => {
   expect(layoutReadable("online", undefined)).toBe(true);
@@ -20,6 +20,6 @@ test("断线机器只显示连接中断，不叠读不到布局；本机 core �
   expect(
     showsLayoutError({ isError: true, coreLost: false, machine: { state: "disconnected" } }),
   ).toBe(false);
-  // 本机 core 断线已有工作台横幅，不再重复布局条。
+  // Local core disconnect already has a workbench banner; do not repeat the layout bar.
   expect(showsLayoutError({ isError: true, coreLost: true, machine: undefined })).toBe(false);
 });

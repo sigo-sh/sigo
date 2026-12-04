@@ -247,7 +247,7 @@ describe("Companion /api/environment/stream", () => {
     expect(projected?.revision).toBeGreaterThanOrEqual(1);
     expect(projected?.directory.cores[0]?.terminals.map((t) => t.address)).toEqual(["t1"]);
 
-    // 推送新终端 created 与退出 finished 事件。
+    // Push terminal created and finished events.
     core.pushEvent("created", "t2", { address: "t2", name: "runner", state: "live" });
     let nextEvent = (await iter1.next()).value!;
     projected = applyEnvironmentStreamEvent(projected, nextEvent).state;
@@ -262,7 +262,7 @@ describe("Companion /api/environment/stream", () => {
       finishedAt: 12_345,
     });
 
-    // 单独中断事件通道：推送 syncing 状态并保留目录，随后同会话自动重订阅恢复 fresh。
+    // Close only the event channel: emit syncing status while preserving directory, then auto-resubscribe on the same session to recover fresh.
     core.closeEventChannelOnly();
     let syncingEvent: Extract<EnvironmentStreamEvent, { kind: "status" }> | undefined;
     let syncingTerminalCount = 0;
@@ -284,7 +284,7 @@ describe("Companion /api/environment/stream", () => {
     expect(recoveredEvent?.localCore.freshness).toBe("fresh");
     expect(core.stats().framedConnections).toBe(1);
 
-    // 客户端断开并重连：首帧直接收到最新全量快照。
+    // Client disconnects and reconnects: first frame immediately delivers the latest full snapshot.
     abort1.abort();
     await iter1.return(undefined).catch(() => undefined);
 
@@ -339,7 +339,7 @@ describe("Companion /api/environment/stream", () => {
     };
 
     try {
-      // 缺少有效 directory 证明直接拒绝 403。
+      // Missing a valid directory proof is immediately rejected with 403.
       const refused = await handleEnvironmentStream(
         { method: "POST", path: ENVIRONMENT_STREAM_PATH, json: async () => ({}) },
         projection,
@@ -347,7 +347,7 @@ describe("Companion /api/environment/stream", () => {
       );
       expect(refused.status).toBe(403);
 
-      // 合法证明建流：配置极小高水位与积压上限，制造慢消费者落后。
+      // Open stream with a valid proof: set tiny high-water mark and backlog limit to induce a lagging slow consumer.
       const response = await handleEnvironmentStream(
         { method: "POST", path: ENVIRONMENT_STREAM_PATH, json: async () => ({ validProof: true }) },
         projection,
@@ -357,13 +357,13 @@ describe("Companion /api/environment/stream", () => {
       expect(response.status).toBe(200);
       const reader = response.body!.getReader();
 
-      // 暂不读流（让首帧把 desiredSize 压到 <= 0），连续推送多条增量超过 maxPendingEvents。
+      // Pause reading (so the initial frame pushes desiredSize <= 0), then burst deltas beyond maxPendingEvents.
       for (let i = 1; i <= 8; i += 1) {
         core.pushEvent("title", "t1", { title: `burst-${i}` });
       }
       await new Promise((resolve) => setTimeout(resolve, 60));
 
-      // 恢复读取：应收到首帧 initial 快照，紧接着收到服务端折叠补发的 lagged 快照并收敛到 burst-8！
+      // Resume reading: expect the initial snapshot followed by a server-coalesced lagged snapshot converging to burst-8.
       const events: EnvironmentStreamEvent[] = [];
       const decoder = new TextDecoder();
       let buf = "";
@@ -388,7 +388,7 @@ describe("Companion /api/environment/stream", () => {
         "burst-8",
       );
 
-      // 模拟 Access 撤销设备会话：立即中止并结束流！
+      // Simulate Access revoking the device session: abort immediately and close the stream.
       sessionActive = false;
       for (const watcher of watchers) watcher.abort();
       const afterRevoke = await reader.read();

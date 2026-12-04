@@ -2,8 +2,9 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { PresizePlanner } from "./pane-presize.ts";
 
-// 预定尺寸（SIGO-299，对齐 herdr-app 的 fit_hidden_tabs）：窗格行列连续约 1 s 不变才按布局改后台终端的 PTY，
-// 尺寸没变的不重发；先当前标签、再当前 Space、再其余，分批并发。
+// Presizing (SIGO-299, aligned with herdr-app's fit_hidden_tabs): background terminal PTYs are resized
+// to match layout only after pane grids remain unchanged for ~1 s; unchanged sizes are not resent;
+// prioritized by current tab, then current Space, then the rest, in concurrent batches.
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -50,7 +51,7 @@ test("尺寸没变的不重发：重排给出同样的行列不再计时，也�
   plan.note("a", { cols: 80, rows: 24 }, run("a"));
   vi.advanceTimersByTime(5000);
   expect(runs).toEqual(["a 80x24"]);
-  // 变回之前发过的尺寸前又变了一次：只有真正变了的才发。
+  // Changed again before settling back to the previously sent size: only true changes are sent.
   plan.note("a", { cols: 70, rows: 24 }, run("a"));
   plan.note("a", { cols: 80, rows: 24 }, run("a"));
   vi.advanceTimersByTime(5000);

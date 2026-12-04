@@ -27,7 +27,7 @@ import { runDevicesCommand } from "./devices-command.ts";
 import { readInstanceHolder } from "./instance-lock.ts";
 
 const stateDirectory = process.env.SIGO_STATE_DIR || join(homedir(), ".sigo");
-/** 显式的 SIGO_RELAY_ORIGIN；不设时 Companion 用账号链接的服务。 */
+/** Explicit SIGO_RELAY_ORIGIN; when unset, Companion uses the Service from the account link. */
 function configuredRelayOrigin(): URL | undefined {
   const configured = process.env.SIGO_RELAY_ORIGIN;
   if (!configured) return;
@@ -101,7 +101,7 @@ function describeCore(report: CoreReport): string {
   return `Could not connect to core (${source}). Will retry on demand.`;
 }
 
-/** 用系统默认浏览器打开地址；没有图形环境（ssh 到服务器）时打不开也不算失败，地址已经打印。 */
+/** Open URL in the system default browser; failing in headless environments (e.g. over SSH) is non-fatal since the URL is already printed. */
 function openInBrowser(url: URL): void {
   const [command, ...args] =
     process.platform === "darwin"
@@ -115,7 +115,7 @@ function openInBrowser(url: URL): void {
   child.unref();
 }
 
-/** `sigo open`：读本机凭据现签一次性 token，打印并在浏览器里打开本机工作台。 */
+/** `sigo open`: reads local credentials, signs a single-use token, prints it, and opens the Local workbench in a browser. */
 async function openLocalWorkbench(printOnly: boolean): Promise<number> {
   const holder = await readInstanceHolder(stateDirectory);
   const credential = holder && readLocalCredential(stateDirectory);
@@ -147,7 +147,7 @@ const command = process.argv[2];
 if (command === "help" || command === "--help" || command === "-h") {
   console.log(usage);
 } else if (command === undefined) {
-  // 不把无参调用当作 start：常驻服务写错参数时应当失败退出，而不是悄悄起一个 Companion。
+  // Do not treat no-argument invocation as start: mistyped service flags should fail and exit instead of silently starting a Companion.
   console.error(usage);
   process.exitCode = 1;
 } else if (command === "login") {
@@ -187,8 +187,8 @@ if (command === "help" || command === "--help" || command === "-h") {
 } else if (command === "devices") {
   process.exitCode = runDevicesCommand(stateDirectory, process.argv.slice(3));
 } else if (command === "start") {
-  // core 按「HC_SOCKET → 保存的选择 → 本机扫描」取，与桌面同一个来源；
-  // SIGO_CORE_SOCKETS 只在多 core 时追加在 HC_SOCKET 之后，此时 HC_SOCKET 必填。
+  // Resolve core in order: HC_SOCKET -> saved selection -> local scan, matching desktop;
+  // SIGO_CORE_SOCKETS appends extra sockets after HC_SOCKET for multi-core mode, requiring HC_SOCKET to be set.
   const additionalSockets: unknown = JSON.parse(process.env.SIGO_CORE_SOCKETS || "[]");
   if (
     !Array.isArray(additionalSockets) ||
@@ -202,11 +202,11 @@ if (command === "help" || command === "--help" || command === "-h") {
   const coreSockets =
     socketPath && additionalSockets.length ? [socketPath, ...additionalSockets] : undefined;
 
-  // 本机回环端口：本机工作台页面、API 与中继隧道转入，默认由系统分配。
+  // Local loopback port for Local workbench page, APIs, and Relay tunnel; defaults to OS-assigned.
   const port = Number(process.env.SIGO_PORT || 0);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid SIGO_PORT.");
   const relayOrigin = configuredRelayOrigin();
-  // 「稍后提醒」时长（毫秒），默认 1 小时；只为验收时观察到点补推而缩短。
+  // Snooze duration in milliseconds (default 1 hour); shortened only to observe scheduled re-pushes during acceptance.
   const snooze = process.env.SIGO_INBOX_SNOOZE_MS;
   const inboxSnoozeMs = snooze ? Number(snooze) : undefined;
   if (inboxSnoozeMs !== undefined && !(Number.isInteger(inboxSnoozeMs) && inboxSnoozeMs > 0))

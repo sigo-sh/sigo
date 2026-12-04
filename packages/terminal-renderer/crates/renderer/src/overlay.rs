@@ -1,28 +1,40 @@
-//! 交互图层（SIGO-185）：选区高亮、悬停链接下划线、滚动条、光标闪烁、输入法预编辑与回看历史。
+//! Interactive overlay layer (SIGO-185): selection highlight, hovered link underline, scrollbar,
+//! cursor blink, IME preedit, and scrollback history.
 //!
-//! 这些状态归主线程的终端视图（指针层、输入层、滚动位置），每次变化由视图整份推过来；渲染器只负责画。
-//! 画法照现有 CanvasRenderer（ghostty-web 0.4.0）与 terminal-view 的预编辑覆盖层：
+//! This state belongs to the main-thread terminal view (pointer layer, input layer, scroll
+//! position) and is pushed in full by the view on each change; the renderer only draws it.
+//! Rendering matches the existing CanvasRenderer (ghostty-web 0.4.0) and terminal-view's preedit
+//! overlay:
 //!
-//! - 选区：选中格的底换成选区底色、字换成选区字色（与格子本身的颜色无关）。
-//! - 链接：悬停链接所在列画基线下 2px 的 1px 线，颜色 #4A90E2。
-//! - 滚动条：先用窗格底色擦一条竖带，再叠半透明灰的轨道与滑块（回看中滑块更亮）。
-//! - 光标：回看历史时不画；闪烁的暗相不画。
-//! - 预编辑：从光标格起逐字素盖住后面的格子，前景字 + 底部 2px 下划线，输入法选中的分节反色。
-//! - 回看历史：视口顶部 `history_rows` 行是主线程镜像里的历史行（已解析成 RGB），屏幕行整体下移。
-//! - 预测回显（SIGO-191）：本地预测、还没被程序回显的字，前景字 + 底部 1px 细线（预测样式），光标改画在
-//!   最后一个预测字之后；回看中不画。画在预编辑之下。
+//! - Selection: selected cells replace their background with the selection background and text
+//!   with the selection foreground (ignoring the cell's own colors).
+//! - Link: draws a 1px line 2px below the baseline across hovered link columns, in #4A90E2.
+//! - Scrollbar: erases a vertical strip using the pane background, then overlays semi-transparent
+//!   gray track and thumb (thumb is brighter while scrolled back).
+//! - Cursor: hidden while reading scrollback history and during the blink-off phase.
+//! - Preedit: covers cells grapheme-by-grapheme starting from the cursor cell, with foreground text
+//!   + 2px bottom underline; IME-selected clauses use inverted colors.
+//! - Scrollback history: the top `history_rows` viewport rows come from the main-thread mirror's
+//!   history rows (already resolved to RGB), shifting screen rows down.
+//! - Predicted echo (SIGO-191): locally predicted characters not yet echoed by the program, drawn
+//!   with foreground text + 1px bottom thin line (prediction style), moving the cursor after the
+//!   last predicted character; hidden while reading history, and drawn below preedit.
 //!
-//! - 亚行滚动（SIGO-192）：回看时视口可以停在两行之间。`scroll` 是再往上滚的 CSS 像素（不足一行），此时历史多推
-//!   顶上一行（视口第 0 行之上那一行），格子与字形整体下移 `scroll`（着色器里平移，滚动条不动）。
-//! - 选区可以是矩形（SIGO-192，Ghostty 的 Option 拖选）；搜索匹配用 Ghostty 的默认高亮色，当前项另一种颜色。
+//! - Sub-row scrolling (SIGO-192): while reading history, the viewport can rest between two rows.
+//!   `scroll` is the extra upward scroll in CSS pixels (less than one row), in which case history
+//!   pushes one extra row above (the row above viewport row 0), shifting cells and glyphs down by
+//!   `scroll` (translated in the shader; scrollbar stays put).
+//! - Selection can be rectangular (SIGO-192, Ghostty Option-drag); search matches use Ghostty's
+//!   default highlight colors, with a distinct color for the active match.
 //!
-//! 图层实例排在格子与光标之后（后画的盖住先画的），见 [`crate::scene::Scene`]。
+//! Overlay instances are placed after cells and the cursor (later instances draw over earlier
+//! ones); see [`crate::scene::Scene`].
 
 use crate::color::{Paint, Rgb, Theme};
 use crate::grid::{Cell, Color, Grid, TextKey};
 use crate::scene::{Instance, Metrics, flags, pack};
 
-/// 选区（视口坐标，闭区间；起点在终点之前）。`rectangle` 时两端是左上与右下两角（SIGO-192）。
+/// Selection span (viewport coordinates, inclusive; start precedes end). For `rectangle`, endpoints are top-left and bottom-right corners (SIGO-192).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Span {
     pub start_row: u16,
@@ -33,8 +45,9 @@ pub struct Span {
 }
 
 impl Span {
-    /// 与 CanvasRenderer.isInSelection 相同：首行从起列到行尾，末行从行首到止列，中间整行。
-    /// 矩形选区每行取同一段列。
+    /// Matches CanvasRenderer.isInSelection: first row from start_col to row end, last row from
+    /// row start to end_col, full middle rows. Rectangular selection uses the same column range on
+    /// every row.
     pub fn contains(&self, col: u16, row: u16) -> bool {
         if row < self.start_row || row > self.end_row {
             return false;
@@ -60,7 +73,7 @@ impl Span {
     }
 }
 
-/// 悬停的链接：视口里一行上的一段列（闭区间）。
+/// Hovered link: a column range on one viewport row (inclusive).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LinkSpan {
     pub row: u16,
@@ -68,7 +81,7 @@ pub struct LinkSpan {
     pub end_col: u16,
 }
 
-/// 滚动条几何（CSS 像素，与 terminal-view `scrollbarGeometry` 同源）与不透明度。
+/// Scrollbar geometry (CSS pixels, matching terminal-view `scrollbarGeometry`) and opacity.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Scrollbar {
     pub left: f32,
@@ -77,7 +90,7 @@ pub struct Scrollbar {
     pub thumb_top: f32,
     pub thumb_height: f32,
     pub opacity: f32,
-    /// 正在回看（滑块画得更亮）。
+    /// Currently scrolled back (draws the thumb brighter).
     pub scrolled: bool,
 }
 
@@ -88,7 +101,7 @@ pub struct SelectionColors {
 }
 
 impl Default for SelectionColors {
-    /// ghostty-web CanvasRenderer 的默认选区色。
+    /// Default selection colors from ghostty-web CanvasRenderer.
     fn default() -> Self {
         Self {
             background: Rgb(0xd4, 0xd4, 0xd4),
@@ -97,7 +110,7 @@ impl Default for SelectionColors {
     }
 }
 
-/// 预编辑串里的一个字素：视口格坐标、占几格、是否是输入法选中的分节。
+/// One grapheme in the preedit string: viewport cell coordinates, column width, and whether it is an IME-selected clause.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PreeditCell {
     pub col: u16,
@@ -107,7 +120,7 @@ pub struct PreeditCell {
     pub text: TextKey,
 }
 
-/// 一个预测回显的字：屏幕格坐标、占几格。
+/// One predicted-echo character: screen cell coordinates and column width.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PredictedCell {
     pub col: u16,
@@ -116,7 +129,7 @@ pub struct PredictedCell {
     pub text: TextKey,
 }
 
-/// 图层载荷不合规（来自主线程，按外部输入校验）。
+/// Invalid overlay payload (from the main thread, validated as external input).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OverlayError(pub String);
 
@@ -130,9 +143,9 @@ fn error(message: impl Into<String>) -> OverlayError {
     OverlayError(message.into())
 }
 
-/// 链接下划线色（CanvasRenderer 写死的 #4A90E2）。
+/// Link underline color (hardcoded #4A90E2 in CanvasRenderer).
 const LINK_COLOR: Rgb = Rgb(0x4a, 0x90, 0xe2);
-/// 滚动条：竖条宽 8px；擦底带比竖条左宽 2px、共 14px；轨道与滑块是 rgb(128,128,128) 按透明度叠上。
+/// Scrollbar: bar width 8px; erase strip extends 2px left of the bar for 14px total; track and thumb overlay rgb(128,128,128) at their respective alphas.
 const BAR_WIDTH: f32 = 8.0;
 const STRIP_LEFT: f32 = 2.0;
 const STRIP_WIDTH: f32 = BAR_WIDTH + 6.0;
@@ -140,13 +153,13 @@ const BAR_GRAY: f32 = 128.0;
 const TRACK_ALPHA: f32 = 0.1;
 const THUMB_ALPHA: f32 = 0.3;
 const THUMB_ALPHA_SCROLLED: f32 = 0.5;
-/// 预编辑下划线：画在格底的 2px（覆盖层的 `inset 0 -2px 0`）。
+/// Preedit underline: 2px at the bottom of the cell (matches the overlay's `inset 0 -2px 0`).
 const PREEDIT_UNDERLINE: f32 = 2.0;
-/// 预测回显的细线：格底 1px（比预编辑的 2px 细，两者能分清）。
+/// Predicted-echo thin line: 1px at the cell bottom (thinner than preedit's 2px to tell them apart).
 const PREDICTION_UNDERLINE: f32 = 1.0;
 
-/// 搜索匹配的高亮（Ghostty 默认的 `search-background` / `search-foreground`）与当前项
-/// （`search-selected-background` / `search-selected-foreground`）。
+/// Search match highlight (Ghostty defaults `search-background` / `search-foreground`) and active
+/// match (`search-selected-background` / `search-selected-foreground`).
 const MATCH_COLORS: SelectionColors = SelectionColors {
     background: Rgb(0xff, 0xe0, 0x82),
     foreground: Rgb(0, 0, 0),
@@ -155,13 +168,13 @@ const ACTIVE_MATCH_COLORS: SelectionColors = SelectionColors {
     background: Rgb(0xf2, 0xa5, 0x7e),
     foreground: Rgb(0, 0, 0),
 };
-/// 一次最多画的搜索匹配（搜索一次最多回 1000 个，视口里的只是其中一部分）。
+/// Maximum search matches drawn at once (a search returns at most 1000 results; only those in the viewport are shown).
 const MAX_MATCHES: usize = 4096;
 
-/// 固定的图层实例：链接 1 条、滚动条 3 块（擦底、轨道、滑块）。预测回显与预编辑每个字另占 2 个（字格、下划线）。
+/// Fixed overlay instances: 1 for link, 3 for scrollbar (erase strip, track, thumb). Predicted echo and preedit each take 2 more per cell (cell background, underline).
 pub const FIXED_LAYER_INSTANCES: usize = 4;
 
-/// `under` 上叠一层 alpha 的灰，取整到 8 位（Canvas 逐层合成）。
+/// Composites gray with `alpha` over `under`, rounded to 8-bit (layer-by-layer Canvas compositing).
 fn over_gray(under: Rgb, alpha: f32) -> Rgb {
     let mix = |value: u8| (f32::from(value) * (1.0 - alpha) + BAR_GRAY * alpha).round() as u8;
     Rgb(mix(under.0), mix(under.1), mix(under.2))
@@ -178,7 +191,7 @@ fn solid(rect: [f32; 4], color: Rgb, dpr: f32) -> Instance {
     }
 }
 
-/// 不随内容平移的实色块（滚动条）。
+/// Solid quad that does not shift with content translation (scrollbar).
 fn pinned(rect: [f32; 4], color: Rgb, dpr: f32) -> Instance {
     Instance {
         flags: flags::SOLID | flags::PINNED,
@@ -186,7 +199,7 @@ fn pinned(rect: [f32; 4], color: Rgb, dpr: f32) -> Instance {
     }
 }
 
-/// 逐格读 `[u32; 3]` 等定长记录，并按每格声明的字数从文字里切出字素。
+/// Reads fixed-length records (e.g., `[u32; 3]`) cell by cell and slices graphemes from text by each cell's declared char count.
 struct Records<'a> {
     words: &'a [u32],
     chars: std::str::Chars<'a>,
@@ -239,7 +252,7 @@ pub struct Overlay {
     pub link: Option<LinkSpan>,
     pub scrollbar: Option<Scrollbar>,
     pub selection_colors: SelectionColors,
-    /// 光标闪烁的亮相（不闪时恒为 true）。
+    /// Cursor blink-on phase (always true when not blinking).
     pub cursor_on: bool,
     history_rows: u16,
     history_cols: u16,
@@ -247,9 +260,9 @@ pub struct Overlay {
     preedit: Vec<PreeditCell>,
     prediction: Vec<PredictedCell>,
     predicted_cursor: Option<(u16, u16)>,
-    /// 亚行滚动（CSS 像素，不足一行；SIGO-192）。
+    /// Sub-row scroll offset (CSS pixels, less than one row; SIGO-192).
     scroll: f32,
-    /// 搜索匹配（视口坐标）与当前项下标（SIGO-192）。
+    /// Search matches (viewport coordinates) and active match index (SIGO-192).
     matches: Vec<Span>,
     active_match: Option<usize>,
 }
@@ -276,7 +289,7 @@ impl Default for Overlay {
 }
 
 impl Overlay {
-    /// 视口顶部画几行历史（0 = 在底部，不回看）。
+    /// Number of history rows drawn at the top of the viewport (0 = at bottom, not reading history).
     pub fn history_rows(&self) -> u16 {
         self.history_rows
     }
@@ -285,9 +298,11 @@ impl Overlay {
         &self.preedit
     }
 
-    /// 换回看历史：`rows` 行、每行 `grid.cols()` 格，每格 3 个字 `[前景 0xRRGGBB, 底色 0xRRGGBB,
-    /// 样式位 | 宽度 << 8 | 字数 << 16]`，文字按格依次拼在 `text` 里。颜色已由主线程镜像按主题解析；
-    /// 底色 0 与屏幕格的默认底同义（露出窗格表面）。不合规时保持原样并报错。
+    /// Replaces scrollback history: `rows` rows of `grid.cols()` cells each, 3 words per cell
+    /// `[fg 0xRRGGBB, bg 0xRRGGBB, style_bits | width << 8 | char_count << 16]`, with text
+    /// concatenated per cell in `text`. Colors are already theme-resolved by the main-thread
+    /// mirror; bg 0 means default background like screen cells (showing the pane surface). Keeps
+    /// existing state and returns an error on invalid input.
     pub fn set_history(
         &mut self,
         grid: &mut Grid,
@@ -318,7 +333,7 @@ impl Overlay {
         }
         records.finish()?;
         self.history = cells;
-        // 亚行滚动时多一行（视口之上那一行）。
+        // Sub-row scrolling adds one extra row (the row above the viewport).
         self.history_rows = rows.min(grid.rows().saturating_add(1));
         self.history_cols = cols;
         if self.history_rows == 0 {
@@ -327,8 +342,8 @@ impl Overlay {
         Ok(())
     }
 
-    /// 亚行滚动（SIGO-192）：视口再往上滚 `pixels` CSS 像素（夹到 [0, 一行)）。没有历史（顶上那一行）时不滚。
-    /// 先 [`Self::set_history`] 再调。
+    /// Sub-row scroll (SIGO-192): scrolls viewport up by `pixels` CSS pixels (clamped to [0, one row)).
+    /// Does not scroll without history (the row above). Call [`Self::set_history`] first.
     pub fn set_scroll(&mut self, pixels: f32, cell_height: f32) {
         self.scroll = if self.history_rows == 0 || !pixels.is_finite() || pixels <= 0.0 {
             0.0
@@ -337,22 +352,22 @@ impl Overlay {
         };
     }
 
-    /// 当前的亚行滚动（CSS 像素）：格子与字形整体下移这么多。
+    /// Current sub-row scroll (CSS pixels): cells and glyphs shift down by this amount.
     pub fn scroll(&self) -> f32 {
         self.scroll
     }
 
-    /// 正停在两行之间（亚行滚动中，历史第一行是视口之上那一行）。
+    /// Currently resting between two rows (sub-row scroll active; first history row is the row above the viewport).
     pub fn between_rows(&self) -> bool {
         self.above() == 1
     }
 
-    /// 历史第一行是视口之上那一行（亚行滚动中）。
+    /// First history row is the row above the viewport (sub-row scroll active).
     fn above(&self) -> u16 {
         u16::from(self.scroll > 0.0 && self.history_rows > 0)
     }
 
-    /// 视口之上那一行的格子（亚行滚动中才有）；列数对不上时为 None（画空行）。
+    /// Cells of the row above the viewport (only during sub-row scroll); `None` on column mismatch (draws blank row).
     pub fn above_row<'a>(&'a self, grid: &Grid) -> Option<&'a [Cell]> {
         if self.above() == 0 || self.history_cols != grid.cols() {
             return None;
@@ -360,8 +375,9 @@ impl Overlay {
         self.history.get(..usize::from(grid.cols()))
     }
 
-    /// 换搜索匹配（SIGO-192）：每个 4 个字 `[起行, 起列, 止行, 止列]`（视口坐标，闭区间），`active` 是当前项下标。
-    /// 不合规时保持原样并报错。
+    /// Replaces search matches (SIGO-192): 4 words per match `[start_row, start_col, end_row, end_col]`
+    /// (viewport coordinates, inclusive); `active` is the active match index. Keeps existing state
+    /// and returns an error on invalid input.
     pub fn set_matches(
         &mut self,
         words: &[u32],
@@ -388,7 +404,7 @@ impl Overlay {
         Ok(())
     }
 
-    /// 历史内容与选区、匹配都相同（只差亚行滚动、链接、滚动条等每帧重写的部分）：格子不必重建。
+    /// History, selection, and matches match (only per-frame fields like sub-row scroll, link, or scrollbar differ): cells do not need rebuilding.
     pub fn same_cells(&self, other: &Overlay) -> bool {
         self.history_rows == other.history_rows
             && self.history_cols == other.history_cols
@@ -399,8 +415,9 @@ impl Overlay {
             && self.active_match == other.active_match
     }
 
-    /// 换预编辑串：每个字素 3 个字 `[列, 行, 宽度 | 选中 << 8 | 字数 << 16]`（视口格坐标，布局由主线程按
-    /// 预编辑覆盖层的规则排好），文字依次拼在 `text` 里。空数组 = 不在组合中。
+    /// Replaces preedit string: 3 words per grapheme `[col, row, width | selected << 8 | char_count << 16]`
+    /// (viewport cell coordinates, laid out by the main thread per preedit overlay rules), with text
+    /// concatenated in `text`. Empty array = not composing.
     pub fn set_preedit(
         &mut self,
         grid: &mut Grid,
@@ -425,8 +442,9 @@ impl Overlay {
         Ok(())
     }
 
-    /// 换预测回显（SIGO-191）：每个字 3 个字 `[列, 行, 宽度 | 字数 << 16]`（屏幕格坐标），文字依次拼在
-    /// `text` 里；`cursor` 是预测光标（列, 行）。空数组 = 没有预测。不合规时保持原样并报错。
+    /// Replaces predicted echo (SIGO-191): 3 words per char `[col, row, width | char_count << 16]`
+    /// (screen cell coordinates), with text concatenated in `text`; `cursor` is the predicted
+    /// cursor `(col, row)`. Empty array = no prediction. Keeps state and returns an error on invalid input.
     pub fn set_prediction(
         &mut self,
         grid: &mut Grid,
@@ -451,7 +469,7 @@ impl Overlay {
         Ok(())
     }
 
-    /// 要画的预测字（贴底时、落在网格内的）。
+    /// Predicted cells to draw (when at bottom and within the grid).
     pub fn prediction<'s>(&'s self, grid: &Grid) -> impl Iterator<Item = &'s PredictedCell> + 's {
         let (rows, cols) = (grid.rows(), grid.cols());
         let shown = self.history_rows == 0;
@@ -460,7 +478,7 @@ impl Overlay {
             .filter(move |cell| shown && cell.row < rows && cell.col < cols)
     }
 
-    /// 光标画在哪：有预测时在预测光标处（落在网格内才算），否则在网格光标处。
+    /// Where the cursor is drawn: at the predicted cursor when predictions are present (if within the grid), otherwise at the grid cursor.
     pub fn cursor_position(&self, grid: &Grid) -> (u16, u16) {
         let cursor = grid.cursor();
         match self.predicted_cursor {
@@ -473,8 +491,9 @@ impl Overlay {
         }
     }
 
-    /// 视口第 `y` 行的格子：顶部 `history_rows` 行取历史，其余取屏幕第 `y - history_rows` 行。
-    /// 历史是按别的列数推来的（改尺寸与图层更新之间）时返回 `None`（画空行），等下一份图层。
+    /// Cells for viewport row `y`: top `history_rows` come from history, remaining rows come from
+    /// screen row `y - history_rows`. Returns `None` (draws a blank row) when history was pushed
+    /// with a different column count (between resize and overlay update) until the next update.
     pub fn row<'a>(&'a self, grid: &'a Grid, y: u16) -> Option<&'a [Cell]> {
         let above = self.above();
         let visible = self.history_rows - above;
@@ -489,8 +508,9 @@ impl Overlay {
         self.history.get(start..start + cols)
     }
 
-    /// 视口上画的文字（回看时顶部是历史行），写法同 [`Grid::screen_text`]：验收读「画上了什么」（SIGO-187）。
-    /// 贴底时叠上预测回显的字（它们也画在画面上）。
+    /// Text drawn in the viewport (history rows at the top when scrolled back), formatted like
+    /// [`Grid::screen_text`]: used by acceptance tests to read what is drawn (SIGO-187).
+    /// Overlays predicted echo characters when at the bottom (they are also drawn on screen).
     pub fn viewport_text(&self, grid: &Grid) -> String {
         let mut rows: Vec<Vec<Cell>> = (0..grid.rows())
             .map(|y| self.row(grid, y).unwrap_or(&[]).to_vec())
@@ -510,24 +530,24 @@ impl Overlay {
         grid.text_of(rows.iter().map(Vec::as_slice))
     }
 
-    /// 回看中不画光标（与 CanvasRenderer 一致，光标只在视口贴底时画），闪烁暗相也不画。
+    /// Cursor is hidden while reading history (matching CanvasRenderer: only drawn at bottom) and during the blink-off phase.
     pub fn cursor_shown(&self) -> bool {
         self.history_rows == 0 && self.cursor_on
     }
 
-    /// 是否存在选区或搜索匹配（两者都为空时热路径可跳过逐格改色检查）。
+    /// Whether selection or search matches exist (when both are empty, the hot path can skip per-cell restyling).
     #[inline]
     pub fn has_restyle(&self) -> bool {
         self.selection.is_some() || !self.matches.is_empty()
     }
 
-    /// 是否存在预测回显或预编辑字形。
+    /// Whether predicted echo or preedit glyphs exist.
     #[inline]
     pub fn has_overlay_glyphs(&self) -> bool {
         !self.prediction.is_empty() || !self.preedit.is_empty()
     }
 
-    /// 选中的格子换成选区色；搜索匹配换成匹配色（当前项另一种）；其余原样。选区盖过匹配。
+    /// Selected cells use selection colors; search matches use match colors (active match uses a distinct pair); others stay unchanged. Selection overrides matches.
     pub fn restyle(&self, paint: Paint, col: u16, row: u16) -> Paint {
         let colors = match self.selection {
             Some(span) if span.contains(col, row) => Some(self.selection_colors),
@@ -553,12 +573,12 @@ impl Overlay {
         }
     }
 
-    /// 图层实例需要的槽数。
+    /// Number of slots needed for overlay instances.
     pub fn layer_len(&self) -> usize {
         FIXED_LAYER_INSTANCES + (self.prediction.len() + self.preedit.len()) * 2
     }
 
-    /// 预编辑格的字色（选中的分节反色）。
+    /// Text colors for a preedit cell (selected clauses use inverted colors).
     fn preedit_colors(cell: &PreeditCell, theme: &Theme) -> (Rgb, Rgb) {
         if cell.selected {
             (theme.background, theme.foreground)
@@ -567,7 +587,7 @@ impl Overlay {
         }
     }
 
-    /// 要画字的预编辑格与字色（落在网格内的）。字形由场景经字体栈画在图层之上（SIGO-184）。
+    /// Preedit cells and text colors to draw (within the grid). Glyphs are drawn over the overlay layer via the font stack by the scene (SIGO-184).
     pub fn preedit_glyphs<'s>(
         &'s self,
         grid: &Grid,
@@ -580,7 +600,7 @@ impl Overlay {
             .map(move |cell| (cell, Self::preedit_colors(cell, theme).0))
     }
 
-    /// 写图层实例到 `slots`（长度 ≥ [`Self::layer_len`]，多出的清空）。预编辑的字形另见 [`Self::preedit_glyphs`]。
+    /// Writes overlay instances into `slots` (length >= [`Self::layer_len`]; extras are cleared). For preedit glyphs, see [`Self::preedit_glyphs`].
     pub fn build(&self, slots: &mut [Instance], grid: &Grid, theme: &Theme, metrics: Metrics) {
         slots.fill(Instance::default());
         let Metrics {
@@ -613,7 +633,7 @@ impl Overlay {
             } else {
                 THUMB_ALPHA
             };
-            // 滚动条不随亚行滚动平移（PINNED）。
+            // Scrollbar does not shift with sub-row scrolling (PINNED).
             slots[1] = pinned(
                 [bar.left - STRIP_LEFT, 0.0, STRIP_WIDTH, height],
                 theme.background,
@@ -634,7 +654,7 @@ impl Overlay {
         let cols = grid.cols();
         let (predicted, rest) =
             slots[FIXED_LAYER_INSTANCES..].split_at_mut(self.prediction.len() * 2);
-        // 预测回显：字格底盖住格子与原光标，底部细线是预测样式；字形见 [`Self::prediction`]。
+        // Predicted echo: cell background covers underlying cells and original cursor; thin bottom underline marks prediction; see [`Self::prediction`].
         for (cell, pair) in self
             .prediction(grid)
             .zip(predicted.as_chunks_mut::<2>().0.iter_mut())
@@ -663,7 +683,7 @@ impl Overlay {
             let x = f32::from(cell.col) * cell_width;
             let y = f32::from(cell.row) * cell_height;
             let width = cell_width * f32::from(cell.width);
-            // 字格的底：盖住下面的格子与光标；字形画在图层之后（字形实例）。
+            // Cell background: covers underlying cells and cursor; glyphs draw after the overlay layer (glyph instances).
             pair[0] = solid([x, y, width, cell_height], background, dpr);
             pair[1] = solid(
                 [

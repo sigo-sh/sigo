@@ -11,11 +11,12 @@ import { GIT_HARDENING, type GitRunner } from "./git.ts";
 import { parseWorktreeList } from "./repository-projection.ts";
 import { addWorktree, type NewWorktreeRequest, type WorktreeRejection } from "./worktree-add.ts";
 
-// `hc machine` 目标的仓库投影（SIGO-200）：所有 git 与目录检查都经 core 的 `machine.exec` 在目标机上跑，
-// 本机路径不参与判断。远端没有 inotify 式的仓库监听，按请求做短缓存；布局轮询和 WS 断线恢复会重新算。
+// Repository projection for `hc machine` targets (SIGO-200): all git and directory checks run on the target machine via
+// core's `machine.exec`; local paths are never consulted. Without remote inotify watchers, cache briefly per request;
+// layout polling and WS reconnect recovery recompute projections.
 
 const READ_TIMEOUT_SECONDS = 5;
-/** 远端没有 inotify，只能按请求缓存；比布局轮询（5 秒）长，避免每一轮都全量走 ssh（SIGO-195 review C7）。 */
+/** Without remote inotify, cache per request longer than layout polling (5s) to avoid full ssh round-trips every poll (SIGO-195 review C7). */
 const CACHE_TTL_MS = 10_000;
 
 interface CwdEntry {
@@ -38,8 +39,8 @@ function sameRoot(a: string, b: string): boolean {
 }
 
 /**
- * `git worktree list --porcelain` 的换行输出（git 2.34 还不支持 `-z`）：空行分隔每条记录，
- * `prunable` 的工作树目录已经不在，整条丢掉。字段形状和 `parseWorktreeList` 一致。
+ * Line-based output of `git worktree list --porcelain` (git 2.34 lacks `-z`): blank lines separate records,
+ * and `prunable` worktrees whose directories are gone are dropped. Field shape matches `parseWorktreeList`.
  */
 export function parseWorktreeListLines(
   output: string,
@@ -72,7 +73,7 @@ export function parseWorktreeListLines(
   return worktrees;
 }
 
-/** 经 core 在目标机上跑只读 git 的入口；失败、超时或超出输出上限时一律返回 undefined。 */
+/** Entrypoint for running read-only git on a target machine via core; returns undefined on failure, timeout, or truncated output. */
 export class RemoteRepositoryProjector {
   readonly #machine: CoreMachineTarget;
   readonly #cwds = new Map<string, CwdEntry>();
@@ -140,8 +141,9 @@ export class RemoteRepositoryProjector {
   }
 
   /**
-   * 在目标机上跑一个程序。环境变量只补能安全覆盖的几项；目标 core 自身环境里的 `GIT_DIR` 等无法经
-   * `machine.exec` 移除，按可信目标接受（SIGO-200 review L8）。截断或超时的输出不当作完整结果（L9）。
+   * Run a program on the target machine. Inject only safe env overrides; vars like `GIT_DIR` in the target core's
+   * own env cannot be stripped via `machine.exec` and are accepted from the trusted target (SIGO-200 review L8).
+   * Truncated or timed-out output is never treated as a complete result (L9).
    */
   async #exec(
     argv: readonly string[],
@@ -167,7 +169,7 @@ export class RemoteRepositoryProjector {
       if (result.timedOut || result.truncated) return undefined;
       return { code: result.code, stdout: result.stdout };
     } catch {
-      // 取消只结束这一次读取，不向调用方抛错：布局读取按「这次算不出」继续（review M3）。
+      // Cancellation only ends this read without throwing: layout polling treats it as unavailable for this tick (review M3).
       return undefined;
     }
   }
@@ -201,7 +203,7 @@ export class RemoteRepositoryProjector {
     this.#cwds.set(cwd, entry);
     void repository.then(
       () => {
-        // 被取消的读取留在缓存里会让下一个客户端也拿到 undefined：清掉它，下轮重新算。
+        // Leaving an aborted read in cache would return undefined to the next client too; clear it for the next tick.
         if (signal?.aborted && this.#cwds.get(cwd) === entry) this.#cwds.delete(cwd);
       },
       () => {
@@ -238,7 +240,7 @@ export class RemoteRepositoryProjector {
     signal?: AbortSignal,
   ): Promise<RepositoryProjection | undefined> {
     const git = this.#git(signal);
-    // 目标机的 git 可能较旧（实测 Ubuntu 22.04 的 2.34 不认 `-z`）：退回按行解析。
+    // Target machine's git may be older (Ubuntu 22.04 git 2.34 rejects `-z`): fall back to line parsing.
     const listed = await git.run(["worktree", "list", "--porcelain", "-z"], commonDir);
     const plain =
       listed === undefined
@@ -277,7 +279,7 @@ export class RemoteRepositoryProjector {
     return projection.success ? projection.data : undefined;
   }
 
-  /** 单个检出的分支/落后数也按 TTL 缓存：同一仓库多个 Space 时不再各跑一遍 git（SIGO-195 review C7）。 */
+  /** Cache individual checkout branch/behind counts by TTL so multiple Spaces in the same repo skip redundant git calls (SIGO-195 review C7). */
   #checkoutCached(
     projection: RepositoryProjection,
     location: { commonDir: string; top: string },

@@ -18,7 +18,7 @@ import {
   useShortcutTargets,
 } from "./shortcuts.ts";
 
-// jsdom 使用非 Apple 分支，向右拆分为 Ctrl+Shift+O。
+// jsdom takes the non-Apple branch, so split-right is Ctrl+Shift+O.
 
 function SplitRight({ onSplitRight }: { onSplitRight: () => void | false }) {
   useShortcut("split-right", onSplitRight);
@@ -659,7 +659,7 @@ test("桌面布局变更刷新世代，未知布局按键放行，当前菜单�
     expect(fireEvent.keyUp(button, press)).toBe(false);
     expect(toggle).toHaveBeenCalledTimes(1);
 
-    // 按键先证伪：候选表在同一个焦点内可能继续报告 Latin B。
+    // Keystroke refutes first: the candidate layout map may still report Latin B within the same focus.
     expect(fireEvent.keyDown(button, { ...press, key: "И" })).toBe(true);
     expect(fireEvent.keyUp(button, { ...press, key: "И" })).toBe(true);
     await waitFor(() => expect(snapshot()?.confirmed).not.toContain("toggle-sidebar"));
@@ -670,14 +670,14 @@ test("桌面布局变更刷新世代，未知布局按键放行，当前菜单�
       timeout: 2500,
     });
     expect(snapshot()?.confirmed).not.toContain("toggle-sidebar");
-    // 回到 Latin 输入源时，只有吻合的实际按键能重新确认同一张候选表。
+    // Back on the Latin input source, only a matching real keystroke reconfirms the same candidate map.
     expect(fireEvent.keyDown(button, press)).toBe(false);
     expect(fireEvent.keyUp(button, press)).toBe(false);
     await waitFor(() => expect(snapshot()?.confirmed).toContain("toggle-sidebar"));
     const restored = snapshot()!.generation;
 
     readLayout.mockResolvedValue(new Map([["KeyN", "и"]]));
-    // 模拟实现了 EventTarget、但在输入源切换时没有发 layoutchange 的宿主。
+    // Simulate a host that implements EventTarget but emits no layoutchange when the input source changes.
     await waitFor(
       () => {
         expect(snapshot()?.generation).toBeGreaterThan(restored);
@@ -1136,7 +1136,7 @@ test("动作集合变了但这条提示没变时，读提示的组件不重渲�
     useShortcut(id, () => undefined);
     return null;
   }
-  // 同一个元素对象：父级重渲染时 React 跳过它，只剩订阅能让它重渲染。
+  // Identical element reference: React skips it on parent re-render, leaving only its subscription to trigger re-renders.
   const hint = (
     <Profiler id="hint" onRender={() => (renders += 1)}>
       <Hint />
@@ -1151,7 +1151,7 @@ test("动作集合变了但这条提示没变时，读提示的组件不重渲�
     );
     await waitFor(() => expect(renders).toBeGreaterThan(0));
     const before = renders;
-    // 点击切 Space 时工作区一批快捷键换目标：动作集合变了，绑定重算一次。
+    // Switching Spaces changes a batch of workspace shortcut targets: the action set changes and bindings recompute once.
     rerender(
       <>
         {hint}

@@ -6,13 +6,13 @@ import { defaultTransition } from "./presets.ts";
 const loadFeatures = () => import("./features.ts").then(({ motionFeatures }) => motionFeatures);
 
 /**
- * 全站动画根，挂在 app 根上一次（ADR-0010）。
+ * App-wide motion root, mounted once at the app root (ADR-0010).
  *
- * - `LazyMotion strict`：特性包异步加载；误用整包 `motion.*` 组件时直接报错，只能用 `m.*`。
- * - `reducedMotion="user"`：跟随系统「减少动态效果」，位移与缩放跳过，透明度与颜色保留。
- *   桌面 Electron 读的就是 macOS 的这个设置。
- * - `transition`：调用点不写过渡时的默认档位（`base` + `standard`）。
- * - `skipAnimations`：测试里所有动画瞬间到终态，`AnimatePresence` 离场立即卸载。
+ * - `LazyMotion strict`: loads feature bundle asynchronously; throws on accidental use of full `motion.*` components, enforcing `m.*`.
+ * - `reducedMotion="user"`: respects system "Reduce Motion" by skipping translation/scale while keeping opacity and color.
+ *   Desktop Electron reads this macOS setting directly.
+ * - `transition`: default preset when call sites omit a transition (`base` + `standard`).
+ * - `skipAnimations`: snaps all animations to their end state in tests and unmounts `AnimatePresence` exits immediately.
  */
 export function MotionProvider({
   children,

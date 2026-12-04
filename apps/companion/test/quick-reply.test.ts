@@ -14,14 +14,14 @@ import {
 import { previewRequest, replyToRequest, TerminalControl } from "@sigo/terminals/server";
 import { afterEach, expect, test } from "vitest";
 
-// 快速回复的核对与发送经 core 协议替身验证（真实 core 见 tooling/tests/quick-reply.spec.ts）：
-// 请求仍为 current 才发送，且只发白名单按键或粘贴文本；过期时一次输入调用都没有，并给出处理者。
+// Quick reply verification and sending tested against a core protocol stub (real core in tooling/tests/quick-reply.spec.ts):
+// sends only when the request is still current, only allows allowlisted keys or pasted text, makes zero input calls when stale, and reports the handler.
 
 const PHONE = { kind: "device", name: "Ada 的 iPhone" } as const;
 
 class FakeCore {
   readonly server: Server;
-  /** 收到的 terminal.keys / terminal.send 调用，按顺序。 */
+  /** Received terminal.keys / terminal.send calls, in order. */
   readonly inputs: { method: string; params: unknown }[] = [];
   status: { state: string } | null = { state: "blocked" };
   statusMs = 5000;
@@ -127,7 +127,7 @@ test("preview 给出末尾非空行；reply 只发按键白名单与粘贴文本
 
 test("请求已处理或被替代：不发任何输入，处理者只认请求之后的 Sigo 记录", async () => {
   const { core, control, context, request } = await start();
-  // 先经 Sigo 答复（记录时间晚于 blockedAt），之后 agent 空闲。
+  // First reply via Sigo (recorded after blockedAt), then agent goes idle.
   await replyToRequest(context, request, { kind: "key", key: "1" }, PHONE, signal());
   core.inputs.length = 0;
   core.status = { state: "idle" };
@@ -146,7 +146,7 @@ test("请求已处理或被替代：不发任何输入，处理者只认请求�
   });
   await expect(previewRequest(context, request, signal())).resolves.toEqual(handled);
 
-  // 新一轮 blocked：旧请求 superseded；新请求之前的记录对不上，处理者为 null（「已在别处处理」）。
+  // New blocked turn: old request is superseded; records prior to the new request do not match, so handler is null ("handled elsewhere").
   core.status = { state: "blocked" };
   core.statusMs = Date.now() + 60_000;
   await expect(
@@ -158,7 +158,7 @@ test("请求已处理或被替代：不发任何输入，处理者只认请求�
     replyToRequest(context, next, { kind: "key", key: "2" }, PHONE, signal()),
   ).resolves.toMatchObject({ status: "handled", handler: null });
 
-  // 终端结束：terminal_unavailable，记录随终端删除。
+  // Terminal finished: terminal_unavailable, records removed along with the terminal.
   core.live = false;
   await expect(
     replyToRequest(context, request, { kind: "key", key: "2" }, PHONE, signal()),
@@ -185,15 +185,15 @@ test("按键白名单与单行文本之外的输入都被拒绝", () => {
     { kind: "text", text: "\u001b[A" },
     { kind: "text", text: "\u0003" },
     { kind: "text", text: "\u007f" },
-    // C1：U+009B 是单字节 CSI，U+0085 是 NEL。
+    // C1: U+009B is single-byte CSI, U+0085 is NEL.
     { kind: "text", text: "a\u009b2J" },
     { kind: "text", text: "a\u0085b" },
     { kind: "text", text: "\u0080" },
     { kind: "text", text: "\u009f" },
-    // 行 / 段分隔符。
+    // Line / paragraph separators.
     { kind: "text", text: "a\u2028b" },
     { kind: "text", text: "a\u2029b" },
-    // bidi 控制符：嵌入、覆盖、隔离与方向标记。
+    // Bidi controls: embedding, override, isolate, and directional marks.
     { kind: "text", text: "a\u202eb" },
     { kind: "text", text: "a\u202ab" },
     { kind: "text", text: "a\u2066b" },
@@ -213,7 +213,7 @@ test("按键白名单与单行文本之外的输入都被拒绝", () => {
 
 const COMPUTER = { kind: "computer" } as const;
 
-/** 以一条查看流看着请求所在终端，返回它收到的最新控制事件。 */
+/** Watch the request's terminal via an observing stream and return the latest control event received. */
 function watchControl(control: TerminalControl, request: InboxRequest) {
   const events: TerminalControlEvent[] = [];
   const stop = control.watch(request.reference, "session-1", (event) => events.push(event));
@@ -225,7 +225,7 @@ function watchControl(control: TerminalControl, request: InboxRequest) {
 
 test("快速回复送不到时持有者不变：查看者仍看到上一个持有者，也不记新的处理者", async () => {
   const { core, control, request } = await start();
-  // 本机主人先用快速回复接手（各端看到「这台电脑」）。
+  // Local owner takes over first via quick reply (clients see "this computer").
   await expect(
     control.reply(request.reference, COMPUTER, { kind: "key", key: "1" }, signal()),
   ).resolves.toBe("sent");

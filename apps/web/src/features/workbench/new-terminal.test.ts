@@ -286,7 +286,7 @@ describe("可选的电脑", () => {
       ["env-home", "MacBook Pro"],
       ["env-tokyo", "vps-tokyo"],
     ]);
-    // Web 没有电脑列表时用目录里的名字。
+    // Uses the directory name when Web has no computer list.
     expect(dialogComputers(current, []).map(({ name }) => name)).toEqual(["host"]);
   });
 });

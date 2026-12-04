@@ -16,8 +16,8 @@ function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 /**
- * 条目分隔线。Sigo 的 `Separator` 组件在 SIGO-17 落地；这里直接接 Radix 原语，
- * 避免提前占用另一张票的文件，外观与将来的 `Separator` 对齐。
+ * Item separator. Sigo's `Separator` component lands in SIGO-17; wrap the Radix primitive directly here
+ * to avoid touching another ticket's file ahead of time while matching the upcoming `Separator` appearance.
  */
 function ItemSeparator({
   className,

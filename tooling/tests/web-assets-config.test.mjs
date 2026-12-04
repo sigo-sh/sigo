@@ -4,7 +4,7 @@ import { test } from "vitest";
 
 import { stripJsonc, webAssetConfig } from "./web-assets-config.ts";
 
-// 测试夹具托管 Web 产物时读官方站点的 wrangler.jsonc（SIGO-118 C6），不手抄回退规则。
+// When the test fixture serves Web artifacts, read the official site's wrangler.jsonc (SIGO-118 C6) instead of copying fallback rules.
 
 test("夹具读到的回退规则就是官方站点的 SPA 回退", () => {
   assert.deepEqual(webAssetConfig(), { not_found_handling: "single-page-application" });

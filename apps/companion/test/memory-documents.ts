@@ -2,17 +2,17 @@ import type { LayoutDocument } from "@sigo/layout/contract";
 import type { CoreDocuments } from "@sigo/layout/server";
 
 /**
- * 内存里的布局文档，按 core doc.set 的语义比较版本：版本号按写入递增，版本不符回冲突。
- * `beforeWrite` 里排队的改动在下一次写入前抢先落下，模拟读写之间别的设备写入（并发写）。
- * 这里守布局 server 的分支逻辑；hc 线协议见 tooling/tests 里的真实 core 用例。
+ * In-memory layout document comparing versions with core doc.set semantics: version increments per write, returning conflict on mismatch.
+ * Queued changes in `beforeWrite` land preemptively before the next write, simulating concurrent writes from other devices between read and write.
+ * This guards layout server branching logic; hc wire protocol is covered by real-core tests in tooling/tests.
  */
 export interface MemoryDocuments {
   documents: CoreDocuments;
-  /** 下一次写入前抢先落下的改动（并发写），按顺序各用一次。 */
+  /** Preemptive changes applied before the next write (concurrent writes), each consumed once in order. */
   beforeWrite: ((value: LayoutDocument) => LayoutDocument)[];
-  /** 写入成功后才落下的改动（模拟别的客户端在收尾前把终端 split 回来），按顺序各用一次。 */
+  /** Changes applied right after a successful write (simulating another client splitting the terminal back before finalization), each consumed once in order. */
   afterWrite: ((value: LayoutDocument) => LayoutDocument)[];
-  /** 别的设备直接写一版（不经 server），返回新版本号。 */
+  /** Direct write by another device (bypassing server), returning the new version. */
   replace(value: LayoutDocument): number;
   current(): { version: number; value: LayoutDocument };
 }

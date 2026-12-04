@@ -1,6 +1,6 @@
-// 分段控件 —— 互斥切换用（时间区间、订单类型、表单形态）。
-// iOS / Android 共用同一 JS 自绘件：选中态填充 + 分段等宽；平台原生 SwiftUI 分段归 SIGO-20。
-// 读屏语义默认 `radio`（容器 radiogroup、状态 checked）；切整块内容时传 `tab`。
+// Segmented control -- for mutually exclusive choices (time range, order type, form mode).
+// Shared custom JS renderer for iOS and Android: filled active segment + equal-width segments; native SwiftUI segmented control is tracked in SIGO-20.
+// Defaults to `radio` accessibility role (container radiogroup, state checked); pass `tab` when switching whole content blocks.
 import { Pressable, Text, View } from "react-native";
 
 type Option<Value extends string> = Value | { value: Value; label: string };
@@ -9,17 +9,17 @@ interface SegmentedProps<Value extends string> {
   options: readonly Option<Value>[];
   value: Value;
   onChange: (value: Value) => void;
-  /** 紧凑档（Android 自绘件；iOS 系统分段各档同高）。 */
+  /** Compact size (custom JS control; iOS system segmented control has uniform height). */
   small?: boolean;
-  /** 只收布局类（外边距 / flex / 宽度），不得覆盖轨道底色、圆角、内边距。 */
+  /** Layout classes only (margin / flex / width); never override track background, radius, or padding. */
   className?: string;
   /**
-   * a11y 语义，默认 `radio`（选一个参数值，容器 radiogroup、状态 checked）；
-   * 切的是下方整块内容时传 `tab`（容器 tablist、状态 selected）。
+   * A11y role, defaults to `radio` (selecting a parameter value: radiogroup + checked);
+   * pass `tab` when switching an entire content block below (tablist + selected).
    */
   accessibilityRole?: "radio" | "tab";
   /**
-   * 逐档测试锚点前缀：给了就往每个分段挂 `${testID}-${value}`，选中档另加 `-checked-${value}`。
+   * Per-segment test anchor prefix: attaches `${testID}-${value}` to each segment, plus `-checked-${value}` on the active segment.
    */
   testID?: string;
 }
@@ -54,7 +54,7 @@ export function Segmented<Value extends string>({
             testID={testID === undefined ? undefined : `${testID}-${val}`}
             accessibilityRole={accessibilityRole}
             accessibilityState={accessibilityRole === "tab" ? { selected: on } : { checked: on }}
-            // 段高不足 44pt：竖向外扩触区（横向与相邻段相接，不外扩）。
+            // Segment height is under 44pt: expand touch target vertically (horizontal edges meet adjacent segments, so do not expand horizontally).
             hitSlop={SEGMENT_HIT_SLOP}
             onPress={() => onChange(val)}
             className={`flex-1 items-center justify-center rounded-full ${small ? "px-1 py-1.5" : "px-1.5 py-2"} ${on ? "bg-fill-chip" : ""}`}

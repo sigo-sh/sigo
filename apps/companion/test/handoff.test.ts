@@ -7,8 +7,8 @@ import {
 import { HandoffTracker, type ResolveHandoffTitle } from "@sigo/terminals/server";
 import { afterEach, expect, test, vi } from "vitest";
 
-// 接力（ADR-0007）：焦点停留超过 30 秒后离开（锁屏 / 空闲）才产生接力条目；只扫一眼不算；
-// 回到电脑、有设备打开了这个终端或过了 2 小时，条目消失。时间与宿主补发都按电脑时钟。
+// Handoff (ADR-0007): only create a handoff entry after focus dwells > 30s before leaving (screen lock / idle); a quick glance does not count;
+// entry disappears upon returning to the computer, opening the terminal on another device, or after 2 hours. Timing and host replays follow the computer clock.
 
 const SECOND = 1000;
 const HOUR = 3600 * SECOND;
@@ -29,7 +29,7 @@ function tracker(titles: Record<string, string> = { t7: "SIGO-13 收尾", t8: "�
   return created;
 }
 
-/** 等查终端名的 Promise 落定。 */
+/** Wait for the terminal title lookup Promise to settle. */
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 test("焦点停留 30 秒以上后锁屏：产生指向同一终端的接力，2 小时后到期", async () => {
@@ -163,7 +163,7 @@ test("Inbox 来源带上接力；接力变化时 Inbox 流发新快照，客户�
     coreId: "core",
     address: "t7",
   });
-  // 接力不变时没有多余事件；条目增量保留接力。
+  // No redundant events when handoff is unchanged; entry deltas preserve handoff.
   expect(diffInbox(after, after)).toEqual([]);
   const removed = applyInboxEvent(client, {
     kind: "removed",

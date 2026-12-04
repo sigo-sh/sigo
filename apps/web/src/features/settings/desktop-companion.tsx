@@ -6,8 +6,8 @@ import { Alert, AlertDescription, Skeleton } from "../../ui/index.ts";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { useCompanionStatus } from "../environment/use-local-environment.ts";
 
-// 「账号与设备」页的 Companion 状态（桌面与本机浏览器共用）：读本机 Companion 的 `/api/companion`，写明由谁运行。
-// 没有对应画板：沿用设置页的分节标题和「通用」页的行样式。
+// Companion status on the "Account & devices" page (shared by desktop and local browser): reads `/api/companion`
+// from the local Companion and reports who runs it. No dedicated board: reuses Settings section headings and General row styling.
 
 function describe({ host, ...holder }: CompanionStatus): { title: string; detail: string } {
   const { detail } = describeCompanionHolder({ host, ...holder });
@@ -22,12 +22,12 @@ function describe({ host, ...holder }: CompanionStatus): { title: string; detail
   };
 }
 
-/** Companion 状态一节：由桌面托管还是命令行运行；读不到时说明重启中会自动恢复。 */
+/** Companion status section: whether managed by desktop or CLI; explains auto-recovery if unreadable while restarting. */
 export function DesktopCompanion() {
   const companion = useCompanionStatus();
   const desktop = useDesktopBridge();
   const queryClient = useQueryClient();
-  // 桌面：宿主报告 Companion 生命周期变化（重启、被命令行挡住）时重读本机状态。
+  // Desktop: refetch local state when the host reports a Companion lifecycle change (restart or blocked by CLI).
   useEffect(
     () =>
       desktop?.onCompanionChange(() => {

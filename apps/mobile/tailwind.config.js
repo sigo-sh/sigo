@@ -1,16 +1,16 @@
-// NativeWind v4 + Tailwind v3。色值 / 圆角 / 字号档 / 布局间距全部来自 packages/design-tokens 的生成产物：
-// 这里只把 className token 指向 CSS 变量，变量值由 ThemeProvider 的 vars() 打在根 View 上。
+// NativeWind v4 + Tailwind v3. Colors / radii / font sizes / spacing all come from generated outputs in packages/design-tokens:
+// here className tokens only point to CSS variables whose values are applied to the root View by ThemeProvider's vars().
 const plugin = require("tailwindcss/plugin");
 
 const MONO = "JetBrainsMono";
 
-// 字号阶梯按 OS 投影（iOS = Apple text styles，Android = M3 type scale）。NativeWind 按平台各跑一次
-// Tailwind，并在环境变量 NATIVEWIND_OS 里写平台名。
+// Type scale is projected per OS (iOS = Apple text styles, Android = M3 type scale). NativeWind runs Tailwind
+// once per platform and passes the platform name via the NATIVEWIND_OS environment variable.
 const PLATFORM = process.env.NATIVEWIND_OS === "android" ? "android" : "ios";
 
-// sans 用系统字体（iOS SF、Android Roboto），字重类只给 fontWeight。
-// RN 的自定义字体必须把每个字重当独立 family 点名，所以等宽字体逐字重写 fontFamily。
-// oxlint-disable-next-line typescript/unbound-method -- addUtilities 是 Tailwind 插件 API 传入的已绑定回调。
+// Sans uses the system font (SF on iOS, Roboto on Android), so weight classes only set fontWeight.
+// RN custom fonts require naming each weight as a separate fontFamily, so monospace utilities set fontFamily explicitly per weight.
+// oxlint-disable-next-line typescript/unbound-method -- addUtilities is a pre-bound callback passed by the Tailwind plugin API.
 const sigoTypography = plugin(({ addUtilities }) => {
   addUtilities({
     ".font-mono": { fontFamily: `${MONO}_400Regular`, fontWeight: "400" },
@@ -25,8 +25,8 @@ module.exports = {
   content: ["./index.js", "./src/**/*.{js,jsx,ts,tsx}"],
   presets: [require("nativewind/preset")],
   plugins: [sigoTypography],
-  // NativeWind 的 animate-* / transition-* 在 mobile 由 JS 驱动且卸载不取消；本仓动画走
-  // Reanimated 4 原生 CSS animation（见 ui/primitives/skeleton），故关闭这些 core plugin。
+  // NativeWind's animate-* / transition-* are JS-driven on mobile and do not cancel on unmount; animations here use
+  // Reanimated 4 native CSS animations (see ui/primitives/skeleton), so disable these core plugins.
   corePlugins: {
     animation: false,
     transitionProperty: false,

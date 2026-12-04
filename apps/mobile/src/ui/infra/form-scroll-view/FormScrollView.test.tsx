@@ -1,4 +1,4 @@
-// FormScrollView：两端共用契约；iOS 打开原生键盘 inset，其余平台交给窗口 / 壳层。
+// FormScrollView: shared cross-platform contract; iOS enables native keyboard insets while other platforms rely on the window/shell.
 import { act, type ReactElement } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";

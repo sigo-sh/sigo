@@ -99,7 +99,7 @@ describe("SettingsScreen hardware back", () => {
 
     act(() => renderer.unmount());
     expect(handlers).toEqual([parent]);
-    // 设置关掉后，返回交回外层（这里是终端 / 首页）。
+    // After Settings closes, hand back handling passes to the outer layer (terminal / home here).
     expect(dispatchBack()).toBe(true);
     expect(parentBack).toHaveBeenCalledTimes(1);
   });

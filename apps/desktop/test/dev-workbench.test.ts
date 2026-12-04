@@ -5,8 +5,8 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { devContentSecurityPolicy, readDevWorkbench, serveDevPage } from "../src/dev-workbench.ts";
 import { WORKBENCH_HEADERS } from "../src/workbench-headers.ts";
 
-// `pnpm dev:desktop`（SIGO-168）：开发模式只由开发入口的环境变量打开、打包产物一律忽略；
-// 生产 CSP 不含任何 Vite 来源，开发 CSP 只为这一个 Vite 来源放行 HMR；页面请求只转给这个来源。
+// `pnpm dev:desktop` (SIGO-168): dev mode is enabled only via dev runner env vars and ignored in packaged builds;
+// production CSP contains no Vite origin, dev CSP allows HMR only for this Vite origin, and page requests forward only to this origin.
 
 const VITE = "http://127.0.0.1:5173";
 const DEV_ENV = { SIGO_DEV_WEB_ORIGIN: VITE, SIGO_DEV_USER_DATA: "/tmp/sigo-dev-electron" };

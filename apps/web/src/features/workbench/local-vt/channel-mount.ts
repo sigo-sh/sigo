@@ -1,18 +1,18 @@
-// 数据通道 worker 里一个挂载的接管、尺寸与输入排队（ADR-0016 修订，ADR-0028「尺寸本地先定」，SIGO-291）。
+// Per-mount control, size, and input queuing in the data-channel worker (ADR-0016 rev, ADR-0028 "local-first size", SIGO-291).
 //
-// - 接管加 RESIZE 合成一条 take 记录发出，不等回执；本地引擎当场按目标尺寸 reflow，画面不等 PTY。
-// - 接管代次由 Companion 单调分配，这里按 takeId 对账：回执前的输入与图片排队，taken 后按原顺序带新代次发出；
-//   conflict / unavailable 时丢弃（告诉主线程没发出），画面退回 PTY 尺寸。
-// - 每条输入带序号，Companion 逐条回执（SIGO-300）。代次过期或未持有被拒时，被拒那条和之后还没回执的输入
-//   放回队首，请主线程按 ADR-0016 重新接管，回执到后按原顺序重发一次；重发不了或又被拒时告诉主线程没发出。
-// - 本端持有时改尺寸同样本地先定：PTY 回报追上本地尺寸之前，中途回报的旧尺寸不把画面拉回去。
-// - 别人持有时不发尺寸（后台挂着、窗格变化都不算获得注意）；画面跟对方的 PTY 尺寸。
-// - 接管回执 `TAKE_RECEIPT_TIMEOUT_MS` 内没到（Companion 卡住、通道半断）：不再等，排队内容报没发出。
-// - 图片分片与输入同一序号空间、逐片回执（review B6）；被拒时整张图和输入一样放回重发一次。
-// - 解析引擎超内存或崩溃后重建（终端变成空白）：卸下再挂上同一挂载，Companion 重放一屏完整画面；旧流迟到的
-//   输出与 unmounted 不算数，本端原先持有的请主线程重新接管（review B2）。
-// 代次、takeId、序号与切片由 `@sigo/terminals/client` 的 MountUplink 对账（手机共用）。
-// 与传输、解析引擎无关：效果经 ports 交出，单测直接驱动。
+// - Take control + RESIZE is sent as a single take record without waiting for a receipt; local engine reflows to the target size immediately without waiting for PTY.
+// - Control epoch is monotonically assigned by Companion and reconciled here by takeId: input and images before the receipt are queued and sent in order with the new epoch once taken;
+//   on conflict / unavailable, discard them (notify main thread unsent) and revert display to PTY size.
+// - Each input carries a sequence number and Companion acknowledges each one (SIGO-300). On stale epoch or not-held rejection, put the rejected item and any subsequent unacknowledged inputs
+//   back at the head of the queue, ask the main thread to take control again per ADR-0016, and resend once in order after the receipt arrives; if retaking fails or it is rejected again, report unsent.
+// - Resizing while held locally is also local-first: intermediate stale sizes reported before PTY catches up do not pull the display back.
+// - Do not send resize while another holder owns control (background mounting or pane changes do not count as attention); display tracks the holder's PTY size.
+// - If the take receipt does not arrive within `TAKE_RECEIPT_TIMEOUT_MS` (Companion stuck or half-open channel), stop waiting and report queued items unsent.
+// - Image chunks share the input sequence space and are acknowledged per chunk (review B6); when rejected, put the whole image back and resend once like input.
+// - After parse engine OOM or crash rebuild (terminal becomes blank): unmount and remount the same mountId so Companion replays a full screen;
+//   late output and unmounted from the old stream are ignored, and if this client previously held control, ask the main thread to retake (review B2).
+// Epoch, takeId, seq, and chunking are reconciled by MountUplink in `@sigo/terminals/client` (shared with mobile).
+// Independent of transport and parse engine: effects go through ports so unit tests drive this directly.
 import { MountUplink } from "@sigo/terminals/client";
 import type {
   ControlRecord,
@@ -24,13 +24,13 @@ import type {
 
 import type { FromChannel, ToChannel } from "./channel-protocol.ts";
 
-/** 接管发出后等回执的上限：Companion 正常在 openActive（数百毫秒）后回执。 */
+/** Timeout waiting for take receipt after sending take: Companion normally replies after openActive (a few hundred ms). */
 export const TAKE_RECEIPT_TIMEOUT_MS = 5000;
 
 type ImageMessage = Extract<ToChannel, { t: "image" }>;
 /**
- * 排在接管回执之后、或已发出等回执的上行内容：输入字节，或一整张图片（按片发出）。
- * `resent`：被拒后放回来的，再被拒就不重试。
+ * Upstream content queued behind a take receipt or already sent awaiting receipt: input bytes or a whole image (sent in chunks).
+ * `resent`: already put back after rejection; do not retry if rejected again.
  */
 type Sending =
   | { readonly kind: "input"; readonly data: Uint8Array; readonly resent?: true }
@@ -39,7 +39,7 @@ type Sending =
 export interface ChannelMountPorts {
   send(record: UpstreamRecord): void;
   post(message: FromChannel): void;
-  /** 第一次知道尺寸时挂上本地引擎。 */
+  /** Mount the local engine when size is first known. */
   mountEngine(grid: TerminalGrid): void;
   resizeEngine(grid: TerminalGrid): void;
 }
@@ -52,23 +52,23 @@ export class ChannelMount {
   readonly #reference: TerminalReference;
   readonly #ports: ChannelMountPorts;
   readonly #uplink: MountUplink<Sending>;
-  /** 窗格可见（前台标签或场景槽）；后台标签里本机持有的终端租约挂起，控制状态是 none。 */
+  /** Pane is visible (foreground tab or workbench scene slot); in background tabs, local terminal leases are suspended and owner is none. */
   #visible: boolean;
   #owner: ControlRecord["owner"] = "none";
-  /** 等接管回执时排队的内容。 */
+  /** Items queued while waiting for a take receipt. */
   readonly #queue: Sending[] = [];
-  /** 被拒的输入等主线程重新接管（已发 retake，还没收到 take）；期间新输入也排队，保持顺序。 */
+  /** Rejected inputs waiting for the main thread to retake (retake posted, take not yet received); new inputs during this window also queue to preserve order. */
   #awaitingTake = false;
   #takeTimer: ReturnType<typeof setTimeout> | undefined;
-  /** core 回报的 PTY 尺寸。 */
+  /** PTY size reported by core. */
   #pty: TerminalGrid | undefined;
-  /** 本地先定的尺寸：接管或改尺寸已发出，PTY 还没跟上。 */
+  /** Local-first size: take or resize sent, PTY has not caught up yet. */
   #local: TerminalGrid | undefined;
-  /** 本地引擎此刻的网格（未挂上时没有）。 */
+  /** Current local engine grid (undefined before mounting). */
   #drawn: TerminalGrid | undefined;
-  /** 重新挂流中：还没收到旧流卸下的回复。 */
+  /** Stream restart in progress: waiting for unmount reply from the old stream. */
   #restarting = false;
-  /** 重新挂流前本端持有：新流的控制到了就请主线程重新接管。 */
+  /** Held by this client before stream restart: ask main thread to retake once new stream control arrives. */
   #retakeAfterRestart = false;
 
   constructor(
@@ -96,7 +96,7 @@ export class ChannelMount {
     return this.#uplink.pendingTake !== undefined || this.#awaitingTake;
   }
 
-  /** 向 Companion 挂上这个终端。 */
+  /** Mount this terminal on Companion. */
   open() {
     this.#ports.send({
       kind: "mount",
@@ -106,7 +106,7 @@ export class ChannelMount {
     });
   }
 
-  /** 引擎重建后终端是空白的：卸下再挂上同一挂载，Companion 从一屏完整画面重新开始。 */
+  /** Terminal is blank after engine rebuild: unmount and remount the same mountId so Companion restarts from a full screen. */
   restart() {
     this.#restarting = true;
     this.#retakeAfterRestart ||= this.#owner === "self";
@@ -114,12 +114,12 @@ export class ChannelMount {
     this.open();
   }
 
-  /** 这类下行记录现在算不算数：重新挂流期间旧流的输出不写进重建后的引擎。 */
+  /** Whether this kind of downstream record currently counts: ignore old stream output during stream restart into the rebuilt engine. */
   accepts(kind: "output"): boolean {
     return kind === "output" && !this.#restarting;
   }
 
-  /** Companion 卸下了挂载；返回 false 表示这是重新挂流时旧流的回复，挂载照旧在。 */
+  /** Companion unmounted the mount; returns false if this is the old stream's reply during restart and the mount remains active. */
   unmounted(): boolean {
     if (!this.#restarting) return true;
     this.#restarting = false;
@@ -131,7 +131,7 @@ export class ChannelMount {
     this.#ports.send({ kind: "visibility", mountId: this.id, visible });
   }
 
-  /** core 回报的 PTY 尺寸。 */
+  /** PTY size reported by core. */
   size(cols: number, rows: number) {
     this.#pty = { cols, rows };
     if (same(this.#local, this.#pty)) this.#local = undefined;
@@ -157,7 +157,7 @@ export class ChannelMount {
         this.#ports.post({ t: "retake", mountId: this.id });
       }
     }
-    // 别人持有、本端也没有接管在途：画面跟对方的 PTY 尺寸（ADR-0016：尺寸归最近被看着的一端，另一端留白）。
+    // Held by another client with no in-flight take here: display tracks their PTY size (ADR-0016: size follows the most recently attended client, other side pads).
     if (this.#owner === "other" && this.#uplink.pendingTake === undefined) this.#local = undefined;
     this.#apply();
     this.#ports.post({
@@ -172,7 +172,7 @@ export class ChannelMount {
     });
   }
 
-  /** 接管加 RESIZE（不等回执）：本地画面当场按目标尺寸 reflow。 */
+  /** Take control + RESIZE (without waiting for receipt): local display reflows immediately to target size. */
   take(takeId: number, grid: TerminalGrid) {
     this.#awaitingTake = false;
     this.#ports.send(this.#uplink.take(grid, takeId));
@@ -183,8 +183,8 @@ export class ChannelMount {
   }
 
   resize(grid: TerminalGrid) {
-    // 没有输入权时改尺寸要经接管（主线程负责发 take）。后台标签里的窗格例外：本机持有的终端租约挂起，
-    // 尺寸照发，Companion 只认挂起的本端租约（ADR-0016 修订），别人持有时它不写。
+    // Resizing without control requires taking control (main thread sends take). Exception for panes in background tabs: local terminal leases are suspended,
+    // so resize is sent anyway and Companion honors only the suspended local lease (ADR-0016 rev), ignoring it if another client holds control.
     const background = this.#owner === "none" && !this.#visible;
     if ((this.#owner !== "self" && !background) || this.#uplink.pendingTake !== undefined) return;
     this.#ports.send({ kind: "resize", mountId: this.id, epoch: this.#uplink.epoch, ...grid });
@@ -205,28 +205,28 @@ export class ChannelMount {
     const queued = this.#queue.findIndex(
       (item) => item.kind === "image" && item.image.pasteId === pasteId,
     );
-    // 还在排队（等接管回执）：直接丢掉；已经发出：让 Companion 取消尚未提交的那次。
+    // Still queued (waiting for take receipt): drop directly; already sent: tell Companion to cancel the uncommitted paste.
     if (queued >= 0) {
       this.#queue.splice(queued, 1);
       this.#rejectPaste(pasteId);
     } else this.#ports.send({ kind: "paste_cancel", mountId: this.id, pasteId });
   }
 
-  /** Companion 对一条输入或一片图片的回执。 */
+  /** Companion receipt for an input or image chunk. */
   receipt(record: InputReceipt) {
     const answer = this.#uplink.receipt(record);
-    // 已经随前面那条被拒的一起放回队列（或挂载已结束）：这条回执不用再管。
+    // Already put back in queue with an earlier rejected item (or mount already ended): ignore this receipt.
     if (!answer || answer.result === "accepted") return;
     const retry = answer.reason === "stale_epoch" || answer.reason === "not_held";
     if (!retry) {
-      // 写不进、挂载已不在：只这一次算没发出（同一张图的其余分片随之撤回），之后的各等各的回执。
-      // 回执丢失（outcome_unknown，SIGO-260）：可能已写进终端，报结果未知，不重放。
+      // Unwritable or mount gone: only this item is unsent (remaining chunks of the same image are cancelled with it), while others wait for their receipts.
+      // Receipt lost (outcome_unknown, SIGO-260): may already be written to terminal, report outcome unknown without replaying.
       this.#uplink.forget(answer.token);
       if (answer.reason === "outcome_unknown") this.#reportUnknown(answer.token);
       else this.#reportUnsent(answer.token);
       return;
     }
-    // 同一代次上之后发出的也会被拒：一起取回（同一张图的其余分片随之撤回）。
+    // Later items sent in the same epoch will also be rejected: reclaim together (remaining chunks of the same image are cancelled with it).
     const rejected = [answer.token, ...this.#uplink.takeInflight(record.seq)].filter(
       (item, index, all) => all.indexOf(item) === index,
     );
@@ -234,23 +234,23 @@ export class ChannelMount {
     for (const item of rejected)
       if (item.resent) this.#reportUnsent(item);
       else back.push({ ...item, resent: true });
-    // 它们发得比队列里的都早：按原顺序放回队首。
+    // Sent earlier than items already in the queue: unshift back to head in original order.
     this.#queue.unshift(...back);
-    // 已有接管在途：排在它的回执之后；否则请主线程重新接管（它决定能不能接、按什么尺寸接）。
+    // If a take is already in flight, queue behind its receipt; otherwise ask main thread to retake (it decides whether and at what size to take).
     if (back.length && !this.#holding) {
       this.#awaitingTake = true;
       this.#ports.post({ t: "retake", mountId: this.id });
     }
   }
 
-  /** 主线程接管不了（窗格已不可见、挂载正在卸下）：等重发的输入丢弃，告诉主线程没发出。 */
+  /** Main thread cannot retake (pane is hidden or mount is unmounting): discard inputs waiting to resend and notify main thread unsent. */
   dropUnsent() {
     if (!this.#awaitingTake) return;
     this.#awaitingTake = false;
     this.discard();
   }
 
-  /** 接管被拒或超时：排队的内容丢弃，告诉主线程没发出。 */
+  /** Take rejected or timed out: discard queued items and notify main thread unsent. */
   discard() {
     const queued = this.#queue.splice(0);
     this.#uplink.abandonTake();
@@ -260,8 +260,8 @@ export class ChannelMount {
   }
 
   /**
-   * 挂载结束：排队的算没发出；已经发出、还没回执的结果未知（可能已写进终端，SIGO-260），
-   * 报 `unknown` 且不重放。
+   * Mount ended: queued items are unsent; items already sent without receipts have unknown outcome (may have reached terminal, SIGO-260),
+   * report `unknown` and never replay.
    */
   end() {
     this.#reportUnknown(...this.#uplink.takeInflight());
@@ -271,7 +271,7 @@ export class ChannelMount {
   #submit(item: Sending) {
     if (this.#holding) this.#queue.push(item);
     else if (this.#owner === "self") this.#write(item);
-    // 没有输入权也没在接管：不写（主线程先发 take 再发输入）。
+    // Neither holding control nor taking control: do not write (main thread sends take before input).
     else this.#reportUnsent(item);
   }
 
@@ -288,7 +288,7 @@ export class ChannelMount {
     this.#takeTimer = undefined;
   }
 
-  /** 引擎网格 = 本地先定的尺寸，否则 PTY 尺寸；变了就改引擎并告诉主线程（视图跟着改）。 */
+  /** Engine grid = local-first size, otherwise PTY size; update engine and notify main thread on change (view follows). */
   #apply() {
     if (!this.#pty) return;
     const target = this.#local ?? this.#pty;
@@ -299,7 +299,7 @@ export class ChannelMount {
     this.#ports.post({ t: "grid", mountId: this.id, ...target });
   }
 
-  /** 没发出的输入合并成一条 `unsent`，图片各回一条粘贴未写入。 */
+  /** Coalesce unsent inputs into one `unsent` message; reply paste rejected per image. */
   #reportUnsent(...items: Sending[]) {
     let bytes = 0;
     for (const item of items)
@@ -308,7 +308,7 @@ export class ChannelMount {
     if (bytes) this.#ports.post({ t: "unsent", mountId: this.id, bytes });
   }
 
-  /** 已发出、回执丢失的输入合并成一条 `unknown`；图片各回一条粘贴结果未知。 */
+  /** Coalesce in-flight inputs with lost receipts into one `unknown` message; reply paste unknown per image. */
   #reportUnknown(...items: Sending[]) {
     let bytes = 0;
     for (const item of items)
@@ -327,7 +327,7 @@ export class ChannelMount {
     this.#ports.post({ t: "paste", mountId: this.id, pasteId, result: "rejected" });
   }
 
-  /** 按片发出，带此刻的代次；每片等 Companion 回执。 */
+  /** Send in chunks with current epoch; wait for Companion receipt per chunk. */
   #write(item: Sending) {
     const records =
       item.kind === "input"

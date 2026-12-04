@@ -21,7 +21,7 @@ describe("warmFonts", () => {
     expect(host.getAttribute("aria-hidden")).toBe("true");
     expect(host.style.visibility).toBe("hidden");
     const spans = [...host.children];
-    // 2 种字体 × 3 个字号 × 3 个字重。
+    // 2 font families x 3 sizes x 3 weights.
     expect(spans).toHaveLength(18);
     expect(spans.every((span) => span.textContent === WARMUP_TEXT)).toBe(true);
     expect(spans.map((span) => span.className)).toContain("font-sans text-label font-medium");

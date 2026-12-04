@@ -3,10 +3,10 @@ import { sql } from "drizzle-orm";
 import type { AccountsDatabase } from "./auth.ts";
 import { rateLimits } from "./schema.ts";
 
-// 账号服务之外的端点（代签、「我的电脑」）按客户端 IP 限流，计数与 better-auth 同表（rate_limits），
-// key 带 `sigo:` 前缀与桶名，和 better-auth 的「IP + 路径」key 不会重叠。
+// Non-account endpoints (signing proxy, "My computers") are rate-limited by client IP in the shared rate_limits table alongside better-auth;
+// keys use the `sigo:` prefix and bucket name so they never collide with better-auth's "IP + path" keys.
 
-/** 一类端点的限流规则：每个 IP 在 `windowSeconds` 内最多 `max` 次。 */
+/** Rate-limit rule for an endpoint group: at most `max` requests per IP within `windowSeconds`. */
 export interface RateLimitRule {
   bucket: string;
   max: number;
@@ -14,9 +14,9 @@ export interface RateLimitRule {
 }
 
 /**
- * 记一次请求并判断是否仍在限额内。IP 取 Cloudflare 边缘覆盖写入的 cf-connecting-ip（客户端伪造不了）；
- * 没有这个头时（非 Cloudflare 环境）不限流，与 better-auth 的处理一致。
- * 固定窗口：窗口过期后的第一次请求重新计数。一条 upsert 完成，并发请求不会丢计数。
+ * Records one request and checks whether it is still within the limit. Uses cf-connecting-ip written by Cloudflare edge (cannot be spoofed by clients);
+ * when this header is absent (non-Cloudflare environments), rate limiting is skipped to match better-auth.
+ * Fixed window: the first request after the window expires resets the counter. Uses a single upsert so concurrent requests do not lose counts.
  */
 export async function consumeRateLimit(
   db: AccountsDatabase,

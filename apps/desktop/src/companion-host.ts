@@ -8,21 +8,21 @@ import type { CompanionDiagnosticEvent } from "./process-log.ts";
 const STOP_TIMEOUT_MS = 5_000;
 const MAX_RESTART_DELAY_MS = 30_000;
 /**
- * 另一个 Companion 在服务时的兜底重试间隔。平时靠盯住持有者进程，它一退出就接手；
- * 兜底只防进程号被复用导致盯不到退出。
+ * Fallback retry interval while another Companion is serving. Normally we watch the holder process and take over as soon as it exits;
+ * this fallback only guards against PID reuse hiding the exit.
  */
 const EXTERNAL_RETRY_MS = 60_000;
-/** 启动前确认已有 Companion 在服务最多等这么久；超时按没有，自己托管（拿不到锁时子进程会回报持有者）。 */
+/** Max wait before launch to confirm an existing Companion is serving; on timeout treat as none and host our own (if lock fails, child reports the holder). */
 const PROBE_TIMEOUT_MS = 2_000;
 
 /**
- * 在 utility process 里托管 Companion。意外退出时按退避重启；stop() 先请求优雅停止
- * （关闭监听、断开中继、关闭本地存储），超时再强制结束。
- * 状态目录已被另一个 Companion（通常是命令行的 sigo）持有时进入 `external`：桌面作为客户端经本机凭据连它，
- * 不负责它的生命周期；盯住持有者进程，它退出后转入 `restarting` 接手托管，拿到锁后回到 `running`。
- * {@link launch} 先经 `probe` 确认（本机凭据 + loopback），确认在服务就不起子进程；没确认到才起子进程，
- * 子进程拿不到锁时回报持有者，同样进入 `external`。
- * 宿主只管生命周期（ADR-0014）：工作台窗口经 loopback 以本机主人身份访问 Companion，不经宿主消息同步状态。
+ * Hosts Companion inside a utility process. Restarts with backoff on unexpected exit; stop() requests graceful shutdown first
+ * (closing listeners, disconnecting Relay, closing local storage), then force-kills on timeout.
+ * When the state directory is already held by another Companion (typically CLI sigo), enters `external`: desktop connects as a client via local credentials
+ * without owning its lifecycle, watches the holder process, transitions to `restarting` to take over once it exits, and returns to `running` after acquiring the lock.
+ * {@link launch} probes first (local credential + loopback) and skips spawning if one is already serving; otherwise spawns a child,
+ * and if the child fails to acquire the lock it reports the holder and likewise enters `external`.
+ * The host manages lifecycle only (ADR-0014): workbench windows access Companion over loopback as Local owner without syncing state through host messages.
  */
 export class CompanionHost {
   readonly #entry: string;
@@ -33,12 +33,12 @@ export class CompanionHost {
   #restartAttempt = 0;
   #hadUnexpectedExit = false;
   #restartTimer: ReturnType<typeof setTimeout> | undefined;
-  /** 本次启动收到的持有者；子进程退出时据此决定等它退出还是退避重启。 */
+  /** Holder reported on this launch attempt; on child exit, determines whether to wait for that holder or backoff-restart. */
   #heldBy: CompanionHolder | undefined;
-  /** 取消对持有者进程的盯守。 */
+  /** Stop watching the holder process. */
   #unwatchHolder: (() => void) | undefined;
   #state: CompanionHostState = { state: "stopped" };
-  /** 等 Companion 可用的请求（{@link whenServing}）；状态变成可用时一起放行。 */
+  /** Requests waiting for Companion availability ({@link whenServing}); released together when serving becomes true. */
   readonly #waiting = new Set<() => void>();
   readonly #onStateChange: (state: CompanionHostState) => void;
   readonly #onDiagnostic: (event: CompanionDiagnosticEvent) => void;
@@ -47,13 +47,13 @@ export class CompanionHost {
   constructor(
     entry: string,
     options: {
-      /** 托管状态变化时回调（主进程再推给渲染进程和托盘）。 */
+      /** Called when host state changes (main process forwards to renderer and tray). */
       onStateChange?: (state: CompanionHostState) => void;
-      /** 进程退出/重启/恢复的结构化脱敏诊断回调。 */
+      /** Structured redacted diagnostic callback for process exit/restart/recovery. */
       onDiagnostic?: (event: CompanionDiagnosticEvent) => void;
-      /** 状态目录上已在服务的 Companion 的持有者；没有时为 undefined（见 `findServingCompanion`）。 */
+      /** Holder of the Companion already serving the state directory, or undefined if none (see `findServingCompanion`). */
       probe?: (signal: AbortSignal) => Promise<CompanionHolder | undefined>;
-      /** 意外退出后的首次重启退避延迟（毫秒，测试观测用，默认 1000）。 */
+      /** Initial restart backoff delay in ms after unexpected exit (for test observability, default 1000). */
       restartDelayMs?: number;
     },
   ) {
@@ -65,7 +65,7 @@ export class CompanionHost {
     this.#probe = options.probe ?? (() => Promise.resolve(undefined));
   }
 
-  /** 当前托管状态。 */
+  /** Current host state. */
   get state(): CompanionHostState {
     return this.#state;
   }
@@ -86,14 +86,14 @@ export class CompanionHost {
   }
 
   /**
-   * 状态目录上有 Companion 在服务：本宿主托管的在运行，或另一个 Companion（命令行）在服务同一个状态目录，
-   * 工作台经本机凭据连它。
+   * A Companion is serving the state directory: either hosted here and running, or another Companion (CLI) serving the same directory,
+   * to which the workbench connects via local credentials.
    */
   get serving(): boolean {
     return this.#state.state === "running" || this.#state.state === "external";
   }
 
-  /** 等到有 Companion 在服务；`signal` 中止时以它的原因拒绝。重启期间到达的请求在这里排队。 */
+  /** Wait until a Companion is serving; rejects with `signal.reason` on abort. Requests arriving during restart queue here. */
   whenServing(signal: AbortSignal): Promise<void> {
     if (this.serving) return Promise.resolve();
     return new Promise((resolve, reject) => {
@@ -113,8 +113,8 @@ export class CompanionHost {
   }
 
   /**
-   * 启动或复查：已有 Companion 在服务就直接连它（`external`），不起子进程去抢锁；否则自己托管。
-   * 也用于 `external` 时的兜底复查（防进程号复用导致盯不到持有者退出）。
+   * Launch or re-check: if a Companion is already serving, connect to it (`external`) instead of racing for the lock; otherwise host it here.
+   * Also used as the fallback re-check in `external` state (in case PID reuse prevents observing holder exit).
    */
   async launch(): Promise<void> {
     if (this.#stopping || this.#child) return;
@@ -124,7 +124,7 @@ export class CompanionHost {
     else this.start();
   }
 
-  /** 连已在服务的 Companion：不起子进程，盯住持有者，它退出后接手托管。 */
+  /** Attach to an already-serving Companion: skip spawning and watch the holder to take over when it exits. */
   #adopt(holder: CompanionHolder) {
     clearTimeout(this.#restartTimer);
     this.#unwatchHolder?.();
@@ -138,7 +138,7 @@ export class CompanionHost {
     this.#unwatchHolder?.();
     this.#unwatchHolder = undefined;
     this.#heldBy = undefined;
-    // 兜底重试期间保持 external，直到真正启动或换了持有者，免得状态来回闪。
+    // Keep external during fallback retries until actually started or holder changes, avoiding state flicker.
     if (this.#state.state !== "external") this.#setState({ state: "restarting" });
     const child = utilityProcess.fork(this.#entry, [], {
       serviceName: "Sigo Companion",
@@ -159,7 +159,7 @@ export class CompanionHost {
       } else {
         this.#heldBy = message.data.holder;
         this.#setState({ state: "external", holder: message.data.holder });
-        // oxlint-disable-next-line unicorn/require-post-message-target-origin -- UtilityProcess.postMessage 不是 window.postMessage，没有 targetOrigin 参数。
+        // oxlint-disable-next-line unicorn/require-post-message-target-origin -- UtilityProcess.postMessage is not window.postMessage and has no targetOrigin parameter.
         child.postMessage("stop");
       }
     });
@@ -180,7 +180,7 @@ export class CompanionHost {
     });
   }
 
-  // 持有者退出时锁已释放：先转入 restarting（工作台据此在接手后重连终端流），再立即接手托管。
+  // Lock is released when holder exits: switch to restarting first (so workbench reconnects terminal streams after takeover), then start immediately.
   #awaitHolderExit(holder: CompanionHolder) {
     this.#unwatchHolder = watchHolderExit(holder.pid, () => {
       this.#unwatchHolder = undefined;
@@ -194,8 +194,8 @@ export class CompanionHost {
   }
 
   /**
-   * 把一条数据通道端口交给本宿主托管、正在运行的 Companion（SIGO-289），`cookie` 是窗口本机主人会话的 cookie。
-   * 没在托管（命令行的 Companion 在服务、重启中、开发模式）时返回 false，端口不动，由调用方改走回环 WebSocket。
+   * Hand a data channel port to the running Companion hosted by this host (SIGO-289); `cookie` is the window's Local owner session cookie.
+   * Returns false when not hosted here (CLI Companion serving, restarting, or dev mode), leaving the port untouched so the caller falls back to loopback WebSocket.
    */
   openRecords(port: MessagePortMain, cookie: string): boolean {
     const child = this.#child;
@@ -212,12 +212,12 @@ export class CompanionHost {
     this.#setState({ state: "stopped" });
   }
 
-  // 先请求优雅停止，超时再强制结束。
+  // Request graceful stop first, then force-kill on timeout.
   async #halt(): Promise<void> {
     const child = this.#child;
     if (!child) return;
     const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
-    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- UtilityProcess.postMessage 不是 window.postMessage，没有 targetOrigin 参数。
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- UtilityProcess.postMessage is not window.postMessage and has no targetOrigin parameter.
     child.postMessage("stop");
     const timer = setTimeout(() => child.kill(), STOP_TIMEOUT_MS);
     await exited;

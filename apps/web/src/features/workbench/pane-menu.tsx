@@ -30,15 +30,15 @@ import { TERMINAL_FONT_SIZE } from "../settings/appearance.ts";
 import { useShortcutConfiguration } from "./shortcuts.ts";
 import type { PaneFontSize } from "./use-pane-font-size.ts";
 
-// 窗格菜单（路线文档「清场」：展开、字号、关闭从窗格文字按钮移进菜单）。同一组菜单项既是标题栏
-// `⋯` 的下拉菜单，也是窗格的右键菜单。
+// Pane menu (roadmap cleanup: zoom, font size, and close moved from inline text buttons into the menu).
+// The same menu items serve both the title-bar `...` dropdown and the pane context menu.
 
 const PANE_FONT_SIZES = Array.from(
   { length: TERMINAL_FONT_SIZE.max - TERMINAL_FONT_SIZE.min + 1 },
   (_, index) => TERMINAL_FONT_SIZE.min + index,
 );
 
-/** 字号单选里「跟随外观」的值：不存窗格字号，用外观偏好。 */
+/** "Follow appearance" radio option value for pane font size: does not store an override and uses appearance preferences. */
 const FOLLOW_APPEARANCE = "";
 
 export interface PaneMenuProps {
@@ -46,19 +46,19 @@ export interface PaneMenuProps {
   zoomDisabled: boolean;
   onToggleExpand: () => void;
   resize?: { disabled: boolean; onStart: () => void };
-  /** 窗格里有终端时才能调字号。 */
+  /** Font size is adjustable only when the pane contains a terminal. */
   font?: PaneFontSize;
-  /** 能关闭的窗格（终端块）才有「关闭窗格」：移出布局，终端保留运行（SIGO-197）。 */
+  /** Closable panes (terminal blocks) include "Close pane": removes from layout while keeping the terminal running (SIGO-197). */
   close?: { disabled: boolean; onClose: () => void };
-  /** 「结束终端」：移出布局并结束程序（Herdr App 的 pane.close 语义）。 */
+  /** "End terminal": removes from layout and terminates the process (Herdr App's pane.close semantics). */
   end?: { disabled: boolean; onEnd: () => void };
-  /** 主体视图（决策 0028）：`终端 | 对话` 从标题栏收进菜单，和 Herdr App 一样标题栏只留一行。 */
+  /** Main view switcher (ADR-0028): `Terminal | Chat` moved from the title bar into the menu to keep the title bar single-line like Herdr App. */
   view?: PaneMenuView;
 }
 
 export interface PaneMenuView {
   current: "terminal" | "chat";
-  /** 没有对话记录时「对话」置灰，原因写在选项后面（ADR-0012「置灰写原因，不隐藏」）。 */
+  /** When no chat history exists, "Chat" is disabled with the reason shown beside the option (ADR-0012: disable with reason, do not hide). */
   chatAvailable: boolean;
   reason: string;
   onView: (view: "terminal" | "chat") => void;
@@ -189,15 +189,16 @@ function PaneMenuItems({
 }
 
 /**
- * 菜单收起时 Radix 把焦点还给 `⋯`。用户在菜单收起的动画里已经点到别处（另一个窗格的终端）时，
- * 焦点留在那里，不抢回来；用键盘选完菜单项（焦点随菜单一起卸下、落在 body）才还给 `⋯`。
+ * When the menu closes, Radix returns focus to `...`. If the user already clicked elsewhere
+ * (another pane's terminal) during the close animation, keep focus there instead of stealing it
+ * back; return focus to `...` only after keyboard selection (when focus drops to body on unmount).
  */
 function keepFocusElsewhere(event: Event) {
   const active = document.activeElement;
   if (active && active !== document.body) event.preventDefault();
 }
 
-/** 窗格标题栏右侧的 `⋯`。 */
+/** The `...` menu button on the right side of the pane title bar. */
 export function PaneMenuButton(props: PaneMenuProps) {
   return (
     <DropdownMenu>
@@ -215,7 +216,7 @@ export function PaneMenuButton(props: PaneMenuProps) {
   );
 }
 
-/** 在窗格任意处右键打开同一组菜单项。 */
+/** Opens the same menu items on right-click anywhere inside the pane. */
 export function PaneContextMenu({ children, ...props }: PaneMenuProps & { children: ReactNode }) {
   return (
     <ContextMenu>

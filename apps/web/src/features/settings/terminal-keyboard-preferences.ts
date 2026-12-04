@@ -196,7 +196,7 @@ function write(
   if (next.length > maximumPreferencesLength) return "invalid";
   try {
     if (localStorage.getItem(key) !== stored.raw) return "changed";
-    // Web Storage 拒写时保留原值。整份记录只提交一次，避免回写覆盖其他窗口。
+    // Keep the existing value if Web Storage rejects the write. Commit the whole record in one write to avoid overwriting other windows.
     localStorage.setItem(key, next);
   } catch {
     return "unavailable";

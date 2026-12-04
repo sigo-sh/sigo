@@ -13,9 +13,9 @@ import {
   type SQLiteTimestampBuilderInitial,
 } from "drizzle-orm/sqlite-core";
 
-// 推送网关在共享 D1 库里的表：只有推送 token 和转发记录，没有标题、问题文本或终端内容。
-// 两张表都随 EnvironmentLink 级联删除（账号删除、环境解除后网关不再持有它的 token）。
-// 列名显式写 snake_case；isolatedDeclarations 要求导出带显式类型，下面的别名只为缩短这些注解。
+// Push gateway tables in the shared D1 database: only push tokens and forward records, never titles, questions, or terminal content.
+// Both tables cascade-delete with EnvironmentLink (so the gateway drops tokens once an account is deleted or an environment is unlinked).
+// Column names use explicit snake_case; isolatedDeclarations requires explicit export type annotations, which the aliases below keep concise.
 
 type Text<N extends string> = SQLiteTextBuilderInitial<
   N,
@@ -33,7 +33,7 @@ type Table<N extends string, C extends Record<string, ColumnBuilderBase>> = SQLi
 const timestamp = <N extends string>(name: N): Timestamp<N> =>
   integer(name, { mode: "timestamp_ms" });
 
-/** 环境登记到网关的设备推送 token：(环境, 设备) 一行，设备被环境撤销时由 Companion 删除。 */
+/** Device push tokens registered by environments to the gateway: one row per (environment, device); deleted by Companion when revoked. */
 export const pushRegistrations: Table<
   "push_registrations",
   {
@@ -58,9 +58,9 @@ export const pushRegistrations: Table<
 );
 
 /**
- * 转发记录：哪次转发（环境给的 id）发给了哪台设备的哪个 token、Expo 回的 ticket。重放同一 id 即拒绝；
- * 查回执时只认本环境转发过的 ticket，回执报 token 失效时只删仍是这个 token 的登记。
- * 保留 PUSH_FORWARD_RETENTION_MS 后清理。
+ * Forward records: which forward (environment-supplied ID) went to which device/token and its Expo ticket. Replaying the same ID is rejected;
+ * receipt queries only return tickets forwarded by this environment, and invalid-token receipts delete the registration only if it still holds that token.
+ * Cleaned up after PUSH_FORWARD_RETENTION_MS.
  */
 export const pushForwards: Table<
   "push_forwards",
@@ -94,8 +94,8 @@ export const pushForwards: Table<
 type Integer<N extends string> = SQLiteIntegerBuilderInitial<N>;
 
 /**
- * 实时活动：每台电脑最近一次上报的计数和最前一条（按安装号密封的 JSON）。随 EnvironmentLink 级联删除；
- * Companion 停止时删掉自己的一行，超过 LIVE_ACTIVITY_REPORT_TTL_MS 没刷新的不计入。
+ * Live Activity: latest reported counts and leading item (JSON sealed per installation ID) per computer. Cascade-deletes with EnvironmentLink;
+ * Companion deletes its row on stop, and rows unrefreshed past LIVE_ACTIVITY_REPORT_TTL_MS are ignored.
  */
 export const liveActivityReports: Table<
   "live_activity_reports",
@@ -121,11 +121,11 @@ export const liveActivityReports: Table<
 });
 
 /**
- * 实时活动的安装：账号下一台手机一行，存 push-to-start token、当前实时活动的更新 token，
- * 以及网关推送决策要的状态（上次发出的 content-state、看到的最前一条、归零起点）。
- * 账号删除时由 accounts 的删除钩子清掉（notifications 不依赖 accounts 的表）。
- * 登录自建服务的手机没有官方账号：`accountId` 为空，计数来自它的推送凭据上报（SIGO-83），
- * 随推送安装删除。
+ * Live Activity installations: one row per phone under an account, storing push-to-start token, active Live Activity update token,
+ * and gateway decision state (last sent content-state, seen leading item, zeroing start time).
+ * Cleaned up by the accounts delete hook when an account is deleted (notifications does not depend on accounts tables).
+ * Phones on a self-hosted service have no official account: `accountId` is null and counts come from its push credential reports (SIGO-83),
+ * deleted alongside the push installation.
  */
 export const liveActivityInstallations: Table<
   "live_activity_installations",
@@ -160,9 +160,9 @@ export const liveActivityInstallations: Table<
   (table) => [index("live_activity_installations_account_id_idx").on(table.accountId)],
 );
 
-// ---- 自建服务经官方网关（SIGO-83）：只有官方网关用得到这几张表。----
+// ---- Self-hosted services via the official gateway (SIGO-83): these tables are only used by the official gateway. ----
 
-/** 官方 App 的一个推送安装：安装号和安装密钥的 SHA-256。App 退出时整行删除，凭据随之失效。 */
+/** A push installation of the official app: installation ID and SHA-256 of the installation secret. Deleted on app sign-out, invalidating its credentials. */
 export const pushInstallations: Table<
   "push_installations",
   {
@@ -177,8 +177,8 @@ export const pushInstallations: Table<
 });
 
 /**
- * 推送凭据：「App 安装 × 环境」一行，以手机给那台电脑的推送登记号为键。只存凭据的 SHA-256、
- * 推送 token 和限流窗口；随安装级联删除，电脑撤销设备时由 Companion 删除。
+ * Push credentials: one row per (App installation x environment), keyed by the phone's push registration ID for that computer.
+ * Stores only the credential SHA-256, push token, and rate-limit window; cascade-deletes with installation and is deleted by Companion when the computer revokes the device.
  */
 export const pushCredentials: Table<
   "push_credentials",
@@ -212,7 +212,7 @@ export const pushCredentials: Table<
   ],
 );
 
-/** 经凭据的转发记录：与 push_forwards 同义，按凭据（登记号）归属，随凭据删除。 */
+/** Credential-based forward records: same semantics as push_forwards, scoped by credential (registration ID) and deleted with it. */
 export const pushCredentialForwards: Table<
   "push_credential_forwards",
   {
@@ -240,7 +240,7 @@ export const pushCredentialForwards: Table<
   ],
 );
 
-/** 经凭据的实时活动上报：与 live_activity_reports 同义，一份凭据（一台电脑对一台手机）一行。 */
+/** Credential-based Live Activity reports: same semantics as live_activity_reports, one row per credential (one computer to one phone). */
 export const pushCredentialReports: Table<
   "push_credential_reports",
   {

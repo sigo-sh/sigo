@@ -2,8 +2,10 @@ import { describe, expect, test } from "vitest";
 
 import { PaneInsetsMemory, type PaneInsets } from "./pane-insets.ts";
 
-// SIGO-296：从没显示过的后台窗格量不到视口留边，借别的窗格量到的。窗格底部有没有状态条（等你回复、退出码）
-// 留边差一行条的高度：借错了，预定尺寸就差两行，首次点开时当场改尺寸、重排，主区多出中间帧。
+// SIGO-296: background panes that have never been shown cannot measure viewport insets and borrow
+// from other panes. Whether a bottom status bar (waiting for reply, exit code) is shown changes the
+// inset by one bar's height; borrowing the wrong one presizes off by two rows and causes an immediate
+// resize/reflow with an extra intermediate frame on first open.
 
 const plain: PaneInsets = { left: 12, top: 44, right: 12, bottom: 12, originX: 8, originY: 8 };
 const barred: PaneInsets = { ...plain, bottom: 44 };

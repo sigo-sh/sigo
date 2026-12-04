@@ -10,7 +10,7 @@ import type { EnvironmentConnection } from "../environment/connection.ts";
 import { useEnvironmentProjection } from "../environment/environment-projection.ts";
 import type { ComputerAccess } from "../environment/open-computer.ts";
 
-/** 受信设备多久重读一次等待批准请求列表（非目录轮询）。 */
+/** How often a trusted device refreshes pending approval requests (not directory polling). */
 const APPROVAL_REQUESTS_REFRESH_MS = 5_000;
 
 export type ComputerState = ComputerAccess | { kind: "loading" } | { kind: "failed" };
@@ -26,12 +26,12 @@ export interface ComputerAccessSnapshot {
 }
 
 /**
- * 打开一台电脑（SIGO-263）：
- * - 已受信设备订阅 Companion 统一环境投影流 `POST /api/environment/stream`（快照 + 增量），
- *   消除稳态每 5 秒轮询 `/api/terminals`。
- * - 电脑开启「新设备需批准」时停在等待批准页，仅在等待态按 2 秒轮询 `/api/approval`。
- * - 前后台切换（`enabled`）时自动停流省电，回前台或网络恢复（`networkEpoch`）立即重连收新快照。
- * - 设备授权被撤销时立即停流、清空受保护目录并进入 `refused` 状态。
+ * Open a computer (SIGO-263):
+ * - Trusted devices subscribe to the Companion unified environment projection stream `POST /api/environment/stream` (snapshot + deltas),
+ *   eliminating steady-state 5s polling of `/api/terminals`.
+ * - When the computer requires approval for new devices, stays on the pending approval view and polls `/api/approval` every 2s while waiting.
+ * - Background/foreground transitions (`enabled`) pause/resume the stream to save power, reconnecting on foreground or network recovery (`networkEpoch`).
+ * - When device authorization is revoked, immediately stops the stream, clears protected directory data, and enters `refused`.
  */
 export function useComputerAccess(
   connection: EnvironmentConnection,
@@ -63,7 +63,7 @@ export function useComputerAccess(
   };
 }
 
-/** 受信手机：轮询这台电脑上等待批准的请求，批准或拒绝。 */
+/** Trusted phone: polls pending approval requests on this computer to approve or deny. */
 export function useApprovalRequests(connection: EnvironmentConnection, enabled: boolean) {
   const requests = useQuery({
     queryKey: ["approval-requests", connection.id],
@@ -71,13 +71,13 @@ export function useApprovalRequests(connection: EnvironmentConnection, enabled: 
     select: ({ approvals }) => approvals,
     enabled,
     refetchInterval: enabled ? APPROVAL_REQUESTS_REFRESH_MS : false,
-    // 读取失败时保留上次的请求；下一轮再试。
+    // Preserve previous requests on fetch failure and retry next interval.
     retry: false,
   });
   const decision = useMutation({
     mutationFn: ({ deviceId, choice }: { deviceId: string; choice: "approve" | "deny" }) =>
       decideApproval(connection, deviceId, choice, AbortSignal.timeout(15_000)),
-    // 成败都重读请求列表：批准或拒绝后请求消失，失败时以电脑上的实际状态为准。
+    // Refetch regardless of outcome: removes resolved requests or syncs with the computer's actual state on failure.
     onSettled: () => requests.refetch(),
   });
 

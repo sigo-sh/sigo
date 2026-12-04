@@ -1,6 +1,7 @@
-// 布局 intent 接真实 core 的 herdr-app 文档：连隔离的 core（临时 HOME/XDG、显式 HC_SOCKET），确认 doc.get / doc.set
-// 的版本语义和 server 的写回一致——成功写回保留未知字段、读写之间被别人写入时 core 拒绝并回最新快照。
-// 各 intent 的分支逻辑（排序、越界、过期、权重校验）在 apps/companion/test/layout-intents.test.ts。没有 SIGO_TEST_HC 时跳过。
+// Layout intents against a real core's herdr-app document: connect to an isolated core (temporary HOME/XDG, explicit HC_SOCKET)
+// and verify doc.get / doc.set version semantics match server write-backs -- preserving unknown fields on success and having core
+// reject and return the latest snapshot when another writer modifies the document between read and write.
+// Per-intent branch logic (ordering, bounds, staleness, weight validation) lives in apps/companion/test/layout-intents.test.ts. Skipped without SIGO_TEST_HC.
 import { mkdtempSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 
@@ -46,7 +47,7 @@ const seed = {
   futureLayout: { keep: true },
 };
 
-/** CoreDocuments 直接走 core 的 doc.get / doc.set；`beforeWrite` 用来在读写之间插入别的设备的写入。 */
+/** CoreDocuments talks directly to core's doc.get / doc.set; `beforeWrite` injects another device's write between read and write. */
 function coreDocuments(socketPath: string, beforeWrite?: () => Promise<void>): CoreDocuments {
   return {
     read: async (name) => {
@@ -128,7 +129,7 @@ test("真实 core：标签与分隔线 intent 写回 herdr-app，读写之间被
       ],
     });
 
-    // 读到版本 4 后、写入前，别的设备写了一版：core 的 doc.set 拒绝，server 回冲突和最新快照，不覆盖。
+    // After reading version 4 and before writing, another device writes a revision: core's doc.set rejects and server returns conflict + latest snapshot without overwriting.
     const racing = coreDocuments(core.socketPath, async () => {
       const other = structuredClone(written.value);
       other.spaces[0].name = "别的设备改了名";
@@ -191,7 +192,7 @@ test("真实 core：reorder-spaces 写回完整顺序，未知字段和 Space �
       folder: "/repo",
       futureSpace: "keep",
     });
-    // 顺序已经一致：不再写入。
+    // Order already matches: no further write.
     expect(
       await editLayout(
         documents,

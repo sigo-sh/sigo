@@ -1,4 +1,4 @@
-// 云侧推送网关（Worker 内运行，React-free、不依赖 Node 内建模块）。
+// Cloud-side push gateway (runs inside Worker; React-free and free of Node built-in modules).
 export {
   handlePushGateway,
   MAX_PUSH_GATEWAY_BODY,

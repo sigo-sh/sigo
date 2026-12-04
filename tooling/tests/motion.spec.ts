@@ -5,8 +5,8 @@ import { Miniflare } from "miniflare";
 
 import { webAssetConfig } from "./web-assets-config.ts";
 
-// 动效基建（ADR-0010）：只托管 Web 静态构建，不带服务参数打开即「打开 Sigo」页，不需要账号服务。
-// 全局配置按「减少动态效果」跑；这里另验默认偏好下特性包照常懒加载。
+// Motion infrastructure (ADR-0010): hosts only the static Web build; opening without service params shows "Open Sigo" and needs no account service.
+// Global config runs with reduced motion; here we also verify the features bundle lazy-loads under default preferences.
 
 let webHost: Miniflare | undefined;
 let webOrigin = "";
@@ -18,7 +18,7 @@ test.beforeAll(async () => {
     assets: {
       directory: fileURLToPath(new URL("../../apps/web/dist", import.meta.url)),
       binding: "ASSETS",
-      // 与官方站点同一份配置（读 apps/web/wrangler.jsonc）：path 路由对应不到文件时回退 SPA 壳。
+      // Same configuration as the production site (read from apps/web/wrangler.jsonc): fall back to the SPA shell when a path does not match a file.
       assetConfig: webAssetConfig(),
     },
     host: "127.0.0.1",
@@ -30,7 +30,7 @@ test.afterAll(async () => {
   await webHost?.dispose();
 });
 
-/** 打开页面，返回特性包请求的状态码（没请求返回 undefined）和页面异常。 */
+/** Open the page and return the features bundle HTTP status (undefined if not requested) plus any page errors. */
 async function openWorkbench(page: Page) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -45,7 +45,7 @@ async function openWorkbench(page: Page) {
   return { featuresStatus: await features, errors };
 }
 
-/** 在页面上放一个带过渡、循环动画和 spinner 的节点，读计算后的时长。 */
+/** Insert a probe node with a transition, a looping animation, and a spinner, then read their computed durations. */
 function computedTimings(page: Page) {
   return page.evaluate(() => {
     const probe = document.createElement("div");

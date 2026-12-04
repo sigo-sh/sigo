@@ -1,11 +1,11 @@
 import { clsx, type ClassValue } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
 
-// 登记 theme.css 的自定义 token：twMerge 默认只认 Tailwind 内置档。
-// - radius：不认的 `rounded-inner` 不会被后传的 `rounded-capsule` 覆盖。
-// - text：不认的 `text-body` 被当成颜色类，与 `text-fg-muted` 合并时字号被吃掉。
-// - spacing：布局 token（`h-row` / `px-page-x`）与数字档互相覆盖。
-// 清单与 theme.css 的同步由 packages/design-tokens/src/tokens.test.ts 断言。
+// Register custom tokens from theme.css: twMerge only recognizes built-in Tailwind scales by default.
+// - radius: unrecognized `rounded-inner` would not be overridden by a later `rounded-capsule`.
+// - text: unrecognized `text-body` gets treated as a color class and stripped when merged with `text-fg-muted`.
+// - spacing: layout tokens (`h-row` / `px-page-x`) must merge cleanly with numeric scales.
+// Sync with theme.css is asserted by packages/design-tokens/src/tokens.test.ts.
 const twMerge = extendTailwindMerge({
   extend: {
     theme: {

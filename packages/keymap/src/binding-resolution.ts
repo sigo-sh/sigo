@@ -72,7 +72,7 @@ export interface EffectiveShortcutBindings {
   >;
 }
 
-/** 仅用于当前编辑预览的录制事件和布局。配置保存时仍只存 ShortcutOverride。 */
+/** Recorded event and layout used only for live editing preview. Saved configuration still stores only ShortcutOverride. */
 export interface ShortcutObservation {
   readonly action: ShortcutId;
   readonly press: ShortcutPress;
@@ -131,7 +131,7 @@ function defaultBindings(action: ShortcutId, environment: ShortcutBindingEnviron
   return chords.flatMap((chord) => {
     const trigger = chord && triggerFromDefault(chord);
     if (!trigger) return [];
-    // Web 默认表使用 KeyX 标记显示字符，实际匹配沿共享 Web 字符解析。
+    // Web default table uses KeyX notation for display characters; actual matching follows shared Web character resolution.
     const effectiveTrigger: ShortcutTrigger =
       host === "web" && trigger.kind === "physical" && /^Key[A-Z]$/.test(trigger.code)
         ? {
@@ -258,7 +258,7 @@ function possiblePhysicalPageZoom(
     return false;
   const { code } = binding.trigger;
   const mapped = environment.layout?.get(code);
-  // 底键表没有 Shift 字符；相同的符号位置可能在当前布局交付加号。
+  // The base-key map lacks Shift characters; the same symbol position may deliver '+' on the current layout.
   const symbolPosition =
     /^(?:Backquote|Backslash|Bracket(?:Left|Right)|Comma|Digit[0-9]|Equal|Minus|Period|Quote|Semicolon|Slash|Intl(?:Backslash|Ro|Yen)|NumpadAdd)$/.test(
       code,
@@ -495,7 +495,7 @@ export function resolveShortcutBindings(
       if (reason) conflict(binding.action, pass.action, reason);
     }
   }
-  // 可重绑动作没有可执行目标或遇到冲突时，已声明的终端组合交回程序。
+  // When a rebindable action has no executable target or conflicts, declared terminal bindings pass back through to the program.
   terminalPasses.push(
     ...candidates.filter(({ origin, scope }) => origin === "user" && scope === "terminal"),
   );
@@ -583,7 +583,7 @@ export function matchEffectiveShortcut(
     if (binding.origin === "user" && unsafeOverride(press, binding, environment)) return false;
     return matchesBinding(binding, environment, press);
   });
-  // 已有显式绑定按交付字符匹配，优先于根据底键推断的默认。其余双命中仍放行。
+  // Existing explicit bindings matched by delivered character take precedence over defaults inferred from base keys. Other dual matches are still allowed.
   const explicit = matches.some(({ origin }) => origin === "user");
   const eligible = explicit
     ? matches.filter((binding) => !inferredDefault(binding, environment, press))

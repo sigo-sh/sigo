@@ -5,31 +5,31 @@ import type * as React from "react";
 import { cn } from "./lib/utils.ts";
 import { RequestCard, type RequestCardProps } from "./request-card.tsx";
 
-// 对话视图的展示形状：只描述界面要画什么，由调用方从对话记录（ADR-0012 数据层）或 fixture 映射过来。
+// Presentation shape for the chat view: describes only what the UI renders; callers map it from conversation logs (ADR-0012 data layer) or fixtures.
 
-/** 正文片段：字符串是普通文字，`{ code }` 是行内代码（等宽、淡底、`accent` 字）。 */
+/** Body text span: strings are plain text; `{ code }` is inline code (monospace, subtle background, `accent` text). */
 type ChatSpan = string | { code: string };
 
-/** 工具调用行：命令（等宽）、读文件、思考（只写「思考 · N 秒」，决策 0030）。 */
+/** Tool call row: command (monospace), file read, or thinking (renders only "Thinking · N s", decision 0030). */
 interface ChatTool {
   id: string;
   kind: "command" | "file" | "thinking";
   label: string;
-  /** 一句结果摘要；思考没有。 */
+  /** One-line result summary; absent for thinking. */
   summary?: string;
-  /** 已完成：结尾画 `status-done` 圆点。 */
+  /** Completed: draws a `status-done` dot at the end. */
   done?: boolean;
-  /** 展开后显示的原文；没有时展开只翻转箭头。 */
+  /** Raw text shown when expanded; when absent, expanding only flips the chevron. */
   detail?: string;
 }
 
 type ChatEntry =
-  /** 对话切换（`/clear`、resume）处的分隔线：「新对话 · 10:12」。 */
+  /** Separator at conversation switches (`/clear`, resume), e.g., "New chat · 10:12". */
   | { kind: "separator"; id: string; label: string; time: string }
   | { kind: "user"; id: string; text: string }
   | { kind: "agent"; id: string; spans: readonly ChatSpan[] }
   | { kind: "tools"; id: string; tools: readonly ChatTool[] }
-  /** agent 列出的一组已完成条目（票号 + 名字）。 */
+  /** List of completed items reported by the agent (ticket id + title). */
   | {
       kind: "checklist";
       id: string;
@@ -37,27 +37,27 @@ type ChatEntry =
       items: readonly { id: string; label: string }[];
     };
 
-/** 请求卡片的数据；回调由 ChatThread 的 `onKey` / `onTerminal` 给。 */
+/** Data for the Request card; callbacks are supplied by ChatThread's `onKey` / `onTerminal`. */
 type ChatRequest = Omit<RequestCardProps, "onKey" | "onTerminal">;
 
 interface ChatThreadProps {
   entries: readonly ChatEntry[];
-  /** 终端 blocked 时的请求卡片，固定在输入框上方；`requestMode` 由有没有 `options` 决定。 */
+  /** Request card when the terminal is blocked, pinned above the composer; `requestMode` is determined by whether `options` are present. */
   request?: ChatRequest | undefined;
-  /** 发送输入框里的文字（已去掉首尾空白，非空）。发送即接管，送到同一个终端（决策 0012、0032）。 */
+  /** Send text from the composer (trimmed, non-empty). Sending takes control and writes to the same terminal (decisions 0012, 0032). */
   onSend: (text: string) => void;
-  /** 请求卡片上按下的键或选项。 */
+  /** Key or option pressed on the Request card. */
   onKey: (key: string) => void;
-  /** 请求卡片「在终端中处理」：切回终端视图。 */
+  /** Request card "Handle in terminal" action: switches back to the terminal view. */
   onTerminal: () => void;
-  /** 放进 PaneCard 时不画自己的 `surface-card` 表面，跟随卡片。 */
+  /** When embedded inside PaneCard, omit its own `surface-card` background to follow the card. */
   bare?: boolean;
   className?: string;
 }
 
 /**
- * 桌面对话视图（ChatThread 画板，决策 0028–0033）：消息贴底排列，工具调用折叠成一行，
- * 终端等你回复时输入框上方固定请求卡片。只做展示：不读对话记录、不直接写终端，全部经回调交给调用方。
+ * Desktop chat view (ChatThread design board, decisions 0028-0033): messages stick to the bottom, tool calls collapse to one line,
+ * and a Request card is pinned above the composer while the terminal waits for your reply. Presentational only: does not read conversation logs or write to the terminal directly; everything goes through callbacks.
  */
 function ChatThread({
   entries,
@@ -78,7 +78,7 @@ function ChatThread({
       )}
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-auto px-5 pt-4 pb-3.5">
-        {/* mt-auto 让消息贴底，内容超高时仍能滚到最上面。 */}
+        {/* mt-auto pins messages to the bottom while still allowing scrolling to the top when content overflows. */}
         <div className="mt-auto flex flex-col gap-3.5 text-body leading-5">
           {entries.map((entry) => (
             <ChatEntryView key={entry.id} entry={entry} />
@@ -123,8 +123,8 @@ function ChatEntryView({ entry }: { entry: ChatEntry }) {
               span
             ) : (
               <code
-                // 片段没有稳定 id：整条消息只按块追加（决策 0033），不会中间插入，顺序就是身份。
-                // oxlint-disable-next-line react/no-array-index-key -- 片段按块追加，顺序即身份
+                // Spans lack stable ids: an entire message is appended chunk by chunk (decision 0033) with no middle insertions, so order is identity.
+                // oxlint-disable-next-line react/no-array-index-key -- spans are appended in order, so index is identity
                 key={index}
                 className="rounded-inner bg-fill-segment px-1.25 py-px font-mono text-label text-accent"
               >
@@ -201,7 +201,7 @@ function ChatToolRow({ tool }: { tool: ChatTool }) {
   );
 }
 
-/** 输入框（决策 0032）：⏎ 发送、⇧⏎ 换行；输入法组合中按回车只确认候选，不发送。 */
+/** Composer (decision 0032): Enter sends, Shift+Enter inserts a newline; Enter during IME composition only commits candidates without sending. */
 function ChatComposer({ onSend }: { onSend: (text: string) => void }) {
   const [draft, setDraft] = useState("");
   function send() {

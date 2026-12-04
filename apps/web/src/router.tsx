@@ -9,10 +9,10 @@ import { RouteError, RouteNotFound, RoutePending } from "./route-states.tsx";
 import { routeTree } from "./routeTree.gen.ts";
 
 /**
- * 路由上下文（ADR-0014）：两个正交维度，加上页面共用的 `QueryClient`。
- * - `local`：本机环境连接。有，就是直接连这台电脑的 Companion（桌面窗口经主进程、本机浏览器经同源 `/api`），
- *   带本机环境 id（取自页面上的本机环境标记，已校验；桌面壳没有合法标记时为 undefined，守卫转错误态）。托管 Web 没有。
- * - `host`：原生壳（Host）。只有桌面有，是 preload 给出的 bridge，只含原生壳能力。
+ * Router context (ADR-0014): two orthogonal dimensions plus the shared page `QueryClient`.
+ * - `local`: local Environment connection. Present when connected directly to this Computer's Companion (Desktop window via main process, local browser via same-origin `/api`),
+ *   carrying the local Environment id (from the page's local Environment mark, validated; undefined if the Desktop shell lacks a valid mark, causing guards to show an error state). Absent on hosted Web.
+ * - `host`: native shell (Host). Present only on Desktop; the bridge provided by preload containing only native shell capabilities.
  */
 export interface RouterContext {
   local?: LocalEnvironment;
@@ -20,21 +20,21 @@ export interface RouterContext {
   queryClient: QueryClient;
 }
 
-/** 本机环境连接。 */
+/** Local Environment connection. */
 export interface LocalEnvironment {
   readonly environmentId: string | undefined;
 }
 
-/** 路由工厂：应用入口和测试共用；测试注入假 context 与 memory history。 */
+/** Router factory shared by app entrypoint and tests; tests inject a mock context and memory history. */
 export function createAppRouter(context: RouterContext, history?: RouterHistory) {
   return createRouter({
     routeTree,
     context,
     defaultPendingComponent: RoutePending,
-    // 数据一到就换下加载态，不按默认的 500ms 最短展示时长扣住页面。
+    // Replace loading state as soon as data arrives instead of holding the page for the default 500ms minimum.
     defaultPendingMinMs: 0,
     defaultErrorComponent: RouteError,
-    // 未知地址整页显示「找不到这个页面」，不在工作台之类的父路由里半截渲染。
+    // Show full-page Not Found for unknown URLs instead of rendering partially inside a parent route like the workbench.
     notFoundMode: "root",
     defaultNotFoundComponent: RouteNotFound,
     ...(history && { history }),
@@ -42,9 +42,9 @@ export function createAppRouter(context: RouterContext, history?: RouterHistory)
 }
 
 /**
- * 按当前环境识别两个维度，各看各的来源：本机环境连接只看页面上的本机环境标记（Companion 托管的本机页面和桌面
- * 工作台协议托管的页面都带）；Host 只看 preload 给出的 bridge。桌面壳却没有合法标记时本机环境 id 为 undefined，
- * 守卫转错误态。构建期在 Node 里预渲染 SPA 壳时没有 `window`，两者都没有。
+ * Detect the two dimensions from the current environment, each from its own source: local Environment connection checks only the page's local Environment mark
+ * (present on both Companion-served local pages and Desktop workbench protocol pages); Host checks only the preload bridge.
+ * If the Desktop shell lacks a valid mark, the local Environment id is undefined and guards transition to an error state. During build-time SPA shell prerendering in Node without `window`, neither is present.
  */
 export function detectRouterContext(queryClient: QueryClient): RouterContext {
   const host = readDesktopBridge();
@@ -56,7 +56,7 @@ export function detectRouterContext(queryClient: QueryClient): RouterContext {
   return { ...(host && { host }), ...local, queryClient };
 }
 
-/** TanStack Start 的路由入口：启动时创建 `QueryClient`、识别两个维度，再调路由工厂。 */
+/** TanStack Start router entrypoint: creates `QueryClient` on startup, detects both dimensions, and invokes the router factory. */
 export function getRouter() {
   return createAppRouter(detectRouterContext(new QueryClient()));
 }
@@ -67,7 +67,7 @@ declare module "@tanstack/react-router" {
   }
   interface HistoryState {
     tabId?: string;
-    /** 带到 `/login` 的一次性提示；读取时仍按外部输入校验（`readAccountNotice`）。 */
+    /** One-time notice carried to `/login`; still validated as external input on read (`readAccountNotice`). */
     accountNotice?: AccountNotice;
   }
 }

@@ -32,7 +32,7 @@ function instance(pid: number, name: string, startedAt: number): DevInstance {
 
 test("lists registered instances by start time and omits unregistered ones", () => {
   const later = registerInstance(home, instance(process.pid, "b", 2));
-  // 用父进程的 pid 当第二个活着的实例。
+  // Use the parent process pid as a second live instance.
   registerInstance(home, instance(process.ppid, "a", 1));
   expect(listInstances(home).map(({ name }) => name)).toEqual(["a", "b"]);
   later();

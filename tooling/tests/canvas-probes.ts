@@ -1,9 +1,9 @@
 import type { Locator, Page } from "@playwright/test";
 
-/** 区分工作台尚未挂载和已挂载的生产构建缺少画面埋点。 */
+/** Distinguish an unmounted workbench from a mounted production build that lacks screen instrumentation. */
 export async function requireScreenText(page: Page) {
   const missing = "此验收需要测试构建的画面与接管埋点，请先运行 pnpm build:test。";
-  // 生产构建（`pnpm build`）根本不挂 sigoTerminalScreen：等不到就按缺埋点报，不留一个看不出原因的超时。
+  // Production builds (`pnpm build`) never attach sigoTerminalScreen: fail fast as missing instrumentation instead of a mysterious timeout.
   const host = await page
     .waitForFunction(
       () => {
@@ -24,12 +24,12 @@ export async function requireScreenText(page: Page) {
   }
 }
 
-// 性能用例的轻量画布钩子：每次调用 O(1) 或 O(列数)，不像 captureScreen 逐格维护整屏，
-// 免得钩子本身把切换和回显耗时放大。
+// Lightweight canvas hooks for performance tests: O(1) or O(columns) per call rather than captureScreen's full-grid maintenance,
+// avoiding inflating tab-switch and echo latencies in the hook itself.
 
 /**
- * 按画布记「画过探针画面的字」和绘制次数，并累计隐藏树里画布的绘制次数。`KEYS[` 逐格 fillText 画出，
- * 见到 `K` 即认为探针画面已画上。同时把标签保留策略写进本页 localStorage。
+ * Track per-canvas whether probe text has been drawn and total draw calls, plus hidden-tree canvas draws.
+ * `KEYS[` is drawn cell by cell via fillText, so seeing `K` marks the probe screen as painted. Also writes tab retention policy to localStorage.
  */
 export async function markDraws(
   page: Page,
@@ -60,12 +60,12 @@ export const hiddenDraws = (page: Page) =>
   page.evaluate(() => (Reflect.get(window, "__drawCounts") as { hiddenDraws: number }).hiddenDraws);
 
 /**
- * 只跟踪每块画布顶部几行画了什么（探针把 KEYS[…] 从第 0 行画起）：fillText 记横坐标和基线，
- * fillRect / clearRect 盖住某个字的位置时把它删掉。须在 markDraws 之后安装。
+ * Track only what is drawn in the top few rows of each canvas (probe draws `KEYS[...]` starting at row 0):
+ * fillText records x and baseline, while fillRect / clearRect delete covered characters. Must be installed after markDraws.
  */
 export async function markRowZero(page: Page) {
   await page.addInitScript(() => {
-    // 跟踪基线落在顶部 ROW 像素内的字（约前三行：KEYS 行变长后会折行）；擦除按字的实际坐标判断。
+    // Track characters whose baseline falls within the top ROW pixels (~first 3 rows, since long KEYS lines wrap); erase by actual glyph bounds.
     const ROW = 60;
     const rows = new WeakMap<HTMLCanvasElement, Map<number, [number, string]>>();
     const prototype = CanvasRenderingContext2D.prototype;
@@ -96,9 +96,9 @@ export async function markRowZero(page: Page) {
       clearRect.call(this, x, y, w, h);
       erase(this.canvas, x, y, w, h);
     };
-    // Rust 渲染器（SIGO-187 起桌面默认）在 Worker 里画，拦不到 fillText：改读它画上的视口文字（常驻开发埋点
-    // screenText，异步）。这里保持同步接口：返回上一次读回的前三行，并发起下一次读——比 2D 钩子晚约一次 Worker
-    // 往返，性能用例在桌面上的回显耗时因此偏大一点（见 SIGO-187 证据偏差）。
+    // Rust renderer (default on Desktop since SIGO-187) paints inside a Worker where fillText cannot be hooked: read its painted viewport text
+    // instead (via dev instrumentation `screenText`, async). Keep a synchronous interface here by returning the last read top 3 rows and kicking off
+    // the next read -- about one Worker round-trip behind the 2D hook, so Desktop echo latency in perf tests is slightly higher (see SIGO-187 evidence skew).
     const remote = new WeakMap<HTMLCanvasElement, string>();
     const screenText = (canvas: HTMLCanvasElement) => {
       const host: unknown = Reflect.get(window, "sigoTerminalScreen");

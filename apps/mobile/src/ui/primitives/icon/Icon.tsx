@@ -1,5 +1,5 @@
-// 图标单门（Android）：渲染 Ionicons。字形名只收 foundation/iconName 映射表的键。
-// iOS 由 metro 按平台后缀取 Icon.ios.tsx（SF Symbols）。
+// Single icon entrypoint (Android): renders Ionicons. Only accepts keys from the foundation/iconName map.
+// iOS resolves Icon.ios.tsx (SF Symbols) via Metro platform suffix.
 import { Ionicons } from "@expo/vector-icons";
 
 import type { IconProps } from "./iconProps.ts";

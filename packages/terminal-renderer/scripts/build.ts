@@ -1,8 +1,8 @@
-// 构建渲染器 wasm：cargo 编 wasm32-unknown-unknown（release），wasm-bindgen 生成 `--target web` 胶水到 wasm/，
-// Worker 经 package.json 的 `#wasm` 引用它。
+// Build renderer wasm: cargo compiles wasm32-unknown-unknown (release), and wasm-bindgen generates `--target web` glue into wasm/,
+// which the Worker imports via `#wasm` in package.json.
 //
-// 本机缺 cargo、wasm32 目标或 wasm-bindgen 时写一份占位胶水：`init` 直接拒绝，Worker 报「渲染器不可用」，
-// 开关打开也照常用现有渲染器。CI 里缺工具链直接失败，保证门禁真的编过一遍。
+// When cargo, the wasm32 target, or wasm-bindgen is missing locally, write placeholder glue: `init` rejects immediately and the Worker reports renderer unavailable,
+// while the existing renderer continues to work even when the feature flag is enabled. On CI, missing toolchain fails immediately so the gate actually builds it.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

@@ -1,29 +1,29 @@
-// 工作台的选中态（ADR-0028，SIGO-290）：本机终端走本地呈现时，Space / Tab 的选中放在 React 之外的同步 store。
-// 入口（侧栏、Tab 栏、Inbox、命令面板、导航快捷键、浏览器前进后退）都经窗口交接的 `open()`；能就地呈现时，
-// 在同一个处理函数里写这里、命令画布切场景，路由更新跟在后面。侧栏每行、标签栏每个标签只订阅「自己是否选中」。
-// React-free：只是一个带订阅的值，React 一侧用 useSyncExternalStore 读。
+// Workbench selection state (ADR-0028, SIGO-290): for local presentation, Space / Tab selection lives in a synchronous store outside React.
+// Entry points (sidebar, tab bar, Inbox, command palette, navigation shortcuts, browser back/forward) all go through window handoff `open()`;
+// when in-place presentation succeeds, update this store and switch the canvas scene in the same handler, followed by the URL update. Each sidebar row and tab subscribes only to whether it is selected.
+// React-free: a subscribable store read on the React side via useSyncExternalStore.
 import type { WindowWorkspaceTarget } from "./window-scene.ts";
 
-/** 就地呈现后的选择：哪台电脑、哪个 core 的哪个 Space、哪个标签（Space 没有标签时为 undefined）。 */
+/** Selection after in-place presentation: computer, core, Space, and Tab (undefined when the Space has no tabs). */
 export interface WorkbenchChoice {
   readonly environmentId: string;
   readonly coreId: string;
   readonly spaceId: string;
   readonly tabId: string | undefined;
   /**
-   * 新场景里将获得焦点的终端（地址，同一台电脑同一个 core）：Inbox 行在点击这一帧就按它高亮。工作区登记好
-   * 焦点终端后撤掉（`settleFocus`），之后 Inbox 跟随焦点终端。
+   * Terminal that will take focus in the new scene (address on the same computer and core): Inbox rows highlight it on the click frame.
+   * Cleared once the workspace registers the focused terminal (`settleFocus`), after which Inbox follows focused terminal state.
    */
   readonly terminal?: string | undefined;
 }
 
 /**
- * 就地呈现的结果（ADR-0028）：
- * - 目标：已在这个调用栈里切好画面与选中态，返回补全了标签的目标；
- * - `"holding"`：本机终端正在按新尺寸重画（≤150 ms，SIGO-299），画面与选择都不动，重画完由工作区自己再开一次；
- * - `"waiting"`：远程终端的第一屏还没到（全系统唯一的等待），主区保留旧画面，到了由工作区自己再开一次；
- * - `"pending"`：目标所在的工作区还没挂上或布局还没读到，挂上、读到后由工作区 `offer` 再试；
- * - `{ failure }`：目标已删除或工作台连接中断，交接以这句话失败。
+ * Result of in-place presentation (ADR-0028):
+ * - Target: view and selection switched in this call stack, returning the target with its resolved tab;
+ * - `"holding"`: local terminal is redrawing at the new size (<= 150 ms, SIGO-299); view and selection stay put and the workspace reopens once done;
+ * - `"waiting"`: remote terminal's first screen has not arrived (the only wait in the system); keep the previous main view and reopen when ready;
+ * - `"pending"`: target workspace is not mounted or layout is not loaded yet; retry via `offer` once mounted/loaded;
+ * - `{ failure }`: target was deleted or workbench connection dropped; handoff fails with this message.
  */
 export type PresentResult =
   | WindowWorkspaceTarget
@@ -32,7 +32,7 @@ export type PresentResult =
   | "pending"
   | { readonly failure: string };
 
-/** 一个工作区（一台电脑上的一个 core）的就地呈现入口。 */
+/** In-place presentation entry point for one workspace (one core on one computer). */
 export type WorkbenchPresenter = (
   target: WindowWorkspaceTarget,
   focus: "output" | undefined,
@@ -71,7 +71,7 @@ export class WorkbenchSelection {
     this.#notify();
   }
 
-  /** 工作区已登记新场景的焦点终端：Inbox 改跟焦点终端，撤掉点击时带的提示。 */
+  /** Workspace registered the new scene's focused terminal: let Inbox follow focused terminal and clear the click hint. */
   settleFocus(): void {
     const current = this.#choice;
     if (!current?.terminal) return;
@@ -87,8 +87,8 @@ export class WorkbenchSelection {
   }
 
   /**
-   * 挂着的工作区各自登记就地呈现（本机 core 全部常挂，ADR-0028）；返回注销函数。注销的正是被选中的工作区时
-   * 清掉选择，退回按地址显示。
+   * Register in-place presentation for each mounted workspace (all local cores stay mounted, ADR-0028); returns an unregister callback.
+   * Clearing the currently selected workspace resets selection back to URL-driven state.
    */
   register(environmentId: string, coreId: string, presenter: WorkbenchPresenter): () => void {
     const key = presenterKey(environmentId, coreId);
@@ -101,13 +101,13 @@ export class WorkbenchSelection {
     };
   }
 
-  /** 交给目标所在的工作区就地呈现；那个工作区还没挂上时为 `"pending"`。 */
+  /** Hand off to the target workspace for in-place presentation; returns `"pending"` if not mounted yet. */
   present(target: WindowWorkspaceTarget, focus?: "output"): PresentResult {
     const presenter = this.#presenters.get(presenterKey(target.environmentId, target.coreId));
     return presenter ? presenter(target, focus) : "pending";
   }
 
-  /** 就地呈现后的地址更新还没落定：期间地址里的旧 Space 不算新的选择。 */
+  /** URL update after in-place presentation has not settled yet: ignore the stale Space in the URL meanwhile. */
   get navigating(): boolean {
     return this.#navigating > 0;
   }
@@ -131,7 +131,7 @@ interface SpaceKey {
   readonly spaceId: string;
 }
 
-/** 一个 Space 是否被就地呈现选中；没有就地呈现的选择时为 undefined（调用方按地址判断）。 */
+/** Whether a Space is selected by in-place presentation; undefined when none exists (caller checks the URL). */
 export function choiceSelectsSpace(
   choice: WorkbenchChoice | undefined,
   space: SpaceKey,
@@ -144,7 +144,7 @@ export function choiceSelectsSpace(
   );
 }
 
-/** 同一 Space 里的一个标签是否被就地呈现选中；没有就地呈现的选择、或选择不在这个 Space 时为 undefined。 */
+/** Whether a Tab in the same Space is selected by in-place presentation; undefined when no selection exists or it targets another Space. */
 export function choiceSelectsTab(
   choice: WorkbenchChoice | undefined,
   space: SpaceKey,
@@ -160,7 +160,7 @@ interface TerminalKey {
   readonly address: string;
 }
 
-/** Inbox 里一个终端是否是就地呈现后将获得焦点的那个；没有这个提示时为 undefined（调用方按焦点终端判断）。 */
+/** Whether an Inbox terminal is the one that will take focus after in-place presentation; undefined when no hint exists (caller checks focused terminal). */
 export function choiceSelectsTerminal(
   choice: WorkbenchChoice | undefined,
   terminal: TerminalKey,

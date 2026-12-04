@@ -24,7 +24,7 @@ function outputState(): Output {
   return { records: new Set(), paints: 0, resizes: 0 };
 }
 
-// 最长记录 4096 字节。保留未匹配的尾部，以识别跨帧的记录、回显和重绘前缀。
+// Max record length is 4096 bytes. Keep the unmatched tail to recognize cross-frame records, echoes, and redraw prefixes.
 const token = new RegExp(
   String.raw`@([BL])([0-9]{5}):~{${recordBytes - 10}}\r\n|@(BEGIN|END):([BL]):|@E([0-9]{6}):([IL]):e\r\n|\x18\x1b\[!p`,
   "g",
@@ -33,7 +33,7 @@ const token = new RegExp(
 export class ProbeStream {
   firstFrameAt?: number;
   control?: ControlRecord;
-  /** 接管回执：按 takeId 记下的 control 记录。 */
+  /** Take-control receipts: control records keyed by takeId. */
   readonly takes = new Map<number, ControlRecord>();
   readonly mountId: number;
   readonly echoes = new Map<number, { at: number; loaded: boolean }>();
@@ -44,7 +44,7 @@ export class ProbeStream {
   #closed?: { error: unknown };
   readonly done: Promise<void>;
 
-  /** `chunks` 是数据通道的下行字节（不按记录对齐）；只看 `mountId` 这一个挂载。 */
+  /** `chunks` are downstream bytes from the records channel (not record-aligned); only inspects `mountId`. */
   constructor(chunks: AsyncIterable<Uint8Array>, mountId: number) {
     this.mountId = mountId;
     this.done = this.#consume(chunks).then(

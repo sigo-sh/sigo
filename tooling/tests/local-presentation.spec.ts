@@ -6,15 +6,16 @@ import { expect, test, type Page } from "@playwright/test";
 import { captureScreen, evidenceDir, readProbe, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// SIGO-285 Tracer（ADR-0028）：本机回环页面的一个窗格走本地呈现路径——数据通道 worker 直接持有 WebSocket，
-// core 字节进 wasm 版 libghostty-vt，渲染器直接读屏幕 SAB，输入在主线程按 SAB 模式编码后写进数据通道。
-// 真实隔离 core：画面以 Rust 渲染器画上的文字为准（screenText），字节与 PTY 尺寸只信 probe.py。
+// SIGO-285 Tracer (ADR-0028): One pane on the local loopback page uses the local presentation path --
+// the data channel worker owns the WebSocket directly, core bytes feed into wasm libghostty-vt,
+// the renderer reads the screen SAB directly, and input is encoded on the main thread per SAB mode and written to the data channel.
+// Real isolated core: on-screen text is verified via the Rust renderer (screenText); bytes and PTY dimensions trust only probe.py.
 
 test.setTimeout(180_000);
 
 const hc = process.env.SIGO_TEST_HC;
 
-/** 把主线程上新建的 WebSocket 与页面收到的跨源隔离违例都记下来。 */
+/** Record WebSockets created on the main thread and any cross-origin isolation violations seen by the page. */
 async function preparePage(page: Page) {
   await page.addInitScript(() => {
     const opened: string[] = [];
@@ -38,7 +39,7 @@ async function preparePage(page: Page) {
   return problems;
 }
 
-/** 窗格标题栏标出的 core 行列。 */
+/** Core cols and rows shown in the Pane header. */
 async function paneGrid(page: Page): Promise<[number, number] | undefined> {
   const label = await page.locator('[data-slot="pane-grid"]').first().getAttribute("aria-label");
   const [, cols, rows] = /^(\d+) columns, (\d+) rows$/.exec(label ?? "") ?? [];
@@ -53,7 +54,7 @@ async function openTerminal(local: LocalEnvironment, page: Page, name: string) {
   return started;
 }
 
-/** 在页面里按一次键（合成到唯一的输入框），等 Rust 渲染器画上的文字出现 `expected`，返回毫秒。 */
+/** Press a key once in the page (dispatched to the single input element), wait for `expected` in Rust renderer text, and return elapsed ms. */
 function echoLatency(page: Page, key: string, expected: string) {
   return page.evaluate(
     async ([key, expected]) => {
@@ -82,7 +83,7 @@ function echoLatency(page: Page, key: string, expected: string) {
       );
       for (;;) {
         const text = await host.screenText(canvas);
-        // 探针那一行长了会折行：去掉换行再找。
+        // The probe line wraps when long: strip newlines before matching.
         if (text?.replaceAll("\n", "").includes(expected)) return performance.now() - begin;
         if (performance.now() - begin > 5000) throw new Error(`回显没出现：${expected}`);
         await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -121,9 +122,9 @@ test("本机回环页面的一个窗格走本地 VT：画面与 PTY 行列一致
     await openTerminal(local, page, "local-vt");
     await expect.poll(screen).toContain("KEYS[]");
 
-    // 跨源隔离：页面 crossOriginIsolated，没有资源被 COEP 拦下。
+    // Cross-origin isolation: page is crossOriginIsolated and no resources are blocked by COEP.
     expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
-    // 数据通道由 worker 持有：主线程没开过 WebSocket；页面起了通道 worker 与解析 worker。
+    // Data channel owned by worker: main thread opens no WebSockets; page spawns channel and parser workers.
     expect(await page.evaluate(() => Reflect.get(window, "__mainSockets"))).toEqual([]);
     expect(hostChannels).toEqual([]);
     expect(
@@ -133,8 +134,8 @@ test("本机回环页面的一个窗格走本地 VT：画面与 PTY 行列一致
         .join(" "),
     ).toMatch(/channel-worker/);
 
-    // PTY 行列与窗格一致（打开即按本窗格尺寸接管，ADR-0016），没送任何按键。
-    // 窗格标的是 core 回报的行列；同一轮里读两边，且要已经离开 core 原来的尺寸（确实是本窗格接管改出来的）。
+    // PTY cols/rows match the Pane (opened with Take control at this Pane's size, ADR-0016) without sending any keys.
+    // The Pane badge reports core's cols/rows; read both in the same poll and verify it left core's original size (proving this Pane took control).
     await expect
       .poll(async () => {
         const probe = (await readProbe(monitor)).grid;
@@ -146,7 +147,7 @@ test("本机回环页面的一个窗格走本地 VT：画面与 PTY 行列一致
       .toBe(true);
     expect((await readProbe(monitor)).keys).toBe("");
 
-    // 按键（字母、回车、Ctrl+C）、粘贴、输入法确认：字节按顺序到 PTY。
+    // Key presses (letters, Enter, Ctrl+C), paste, and IME composition commit: bytes reach the PTY in order.
     const output = page.getByRole("region", { name: "Terminal screen" });
     await output.press("Enter");
     await page.keyboard.type("ab");
@@ -171,7 +172,7 @@ test("本机回环页面的一个窗格走本地 VT：画面与 PTY 行列一致
     await cdp.send("Input.dispatchKeyEvent", { ...candidateEnter, type: "rawKeyDown" });
     await cdp.send("Input.insertText", { text: "你好" });
     await cdp.send("Input.dispatchKeyEvent", { ...candidateEnter, type: "keyUp" });
-    // 选字的回车不进终端，只有确认的文字进；画面上的回显跟着来（渲染器读 SAB）。
+    // The Enter key selecting the candidate does not enter the Terminal; only the committed text does, followed by echoed screen text (renderer reads SAB).
     await expect
       .poll(async () => (await readProbe(monitor)).keys)
       .toBe("61620d03e7b298e4bda0e5a5bd");
@@ -209,7 +210,7 @@ test("体验读数（不设门槛）：点开到首屏、按键到回显 p50/p95
     const firstScreenMs = Date.now() - started;
     await page.getByRole("region", { name: "Terminal screen" }).press("Enter");
 
-    // 探针把收到的字节一直累积着显示：期望值跨轮次接着拼。
+    // The probe appends every received byte cumulatively: concatenate expected values across rounds.
     let keys = "";
     async function sample(count: number, offset: number) {
       const values: number[] = [];
@@ -220,11 +221,11 @@ test("体验读数（不设门槛）：点开到首屏、按键到回显 p50/p95
       }
       return values;
     }
-    // 先稳住（第一次按键带接管往返），再取样。
+    // Warm up first (the first keypress includes a take-control round trip) before sampling.
     await sample(3, 0);
     const idle = await sample(40, 3);
 
-    // 另一个页面打开刷屏终端（同一 Companion、同一 core；25 MB/s 目标速率），再在本页取样。
+    // Open the flooding Terminal on another page (same Companion, same core; 25 MB/s target rate), then sample on this page.
     await preparePage(flood);
     await local.signIn(flood);
     await flood.goto(local.href);

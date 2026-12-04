@@ -4,8 +4,8 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { tabKey } from "./canvas-stage.ts";
 import { useCanvasStage } from "./use-canvas-stage.ts";
 
-// 单个终端页的单画布舞台（ADR-0028）：和工作台主区同一套舞台与布局引擎，只有一个窗格。终端画在这块画布上，
-// 不再各自一块画布、各自一个 GL 设备（SIGO-295）。
+// Single-canvas stage for a standalone terminal page (ADR-0028): shares the same stage and layout engine as the workbench main area, with only one Pane.
+// The terminal renders on this single canvas instead of creating a separate canvas and GL device per page (SIGO-295).
 
 const PAGE_SPACE = "terminal-page";
 const PAGE_PANE = "terminal-page";
@@ -15,7 +15,7 @@ export function SingleTerminalStage({
   terminal,
   children,
 }: {
-  /** 页面上的终端（地址）：换终端时换一个标签键。 */
+  /** Terminal (address) on this page: switching terminals swaps the tab key. */
   terminal: string;
   children: ReactNode;
 }) {

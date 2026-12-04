@@ -5,7 +5,7 @@ import type { TerminalControlEvent } from "../contract.ts";
 import { TerminalUnavailable } from "../infrastructure/core-directory.ts";
 import { TerminalControl } from "./terminal-control.ts";
 
-// core 连不上、协议不对、终端不在是「不可用」；其余异常是本层的缺陷，必须冒泡，不能被吞成「不可用」。
+// Unreachable core, protocol mismatch, or missing terminal count as "unavailable"; all other exceptions are bugs in this layer and must bubble rather than being swallowed as "unavailable".
 
 const REFERENCE = { environmentId: "env-1", coreId: "core-1", address: "t1" };
 const GRID = { cols: 80, rows: 24 };

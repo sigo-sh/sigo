@@ -9,7 +9,7 @@ export function accessSessionCookie(origin: URL): {
   update(setCookie: string | undefined): string | null | undefined;
 } {
   const secure = origin.protocol === "https:";
-  // Cookie 作用域不含端口。同一主机上的不同环境使用不同名称。
+  // Cookie scope ignores port; distinct Environments on the same host use distinct cookie names.
   const originId = createHash("sha256").update(origin.origin).digest("hex").slice(0, 24);
   const name = `${secure ? "__Host-" : ""}sigo_session_${originId}`;
 

@@ -15,9 +15,10 @@ import { flushPendingMarks, OPEN_QUICK_REPLY } from "./notification-actions.ts";
 import { pushActionIntent } from "./push-actions.ts";
 import { CONFIRM_ACTIONS_IN_APP, decodePush } from "./push-notifications.ts";
 
-// 手机外壳订阅的系统信号：软键盘、前后台切换与推送点按。每个 hook 只管一种来源，并在卸载时退订。
+// System signals subscribed by the mobile shell: soft keyboard, foreground/background transitions, and notification taps.
+// Each hook manages a single signal source and unsubscribes on unmount.
 
-/** 软键盘是否显示。 */
+/** Whether the soft keyboard is visible. */
 export function useKeyboardVisible(): boolean {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
@@ -31,7 +32,7 @@ export function useKeyboardVisible(): boolean {
   return visible;
 }
 
-/** 是否在前台；`resume` 每回到前台一次加一，用来让终端重新连接。 */
+/** Whether the app is in the foreground; `resume` increments on each return to foreground to reconnect terminals. */
 export function useForeground(): { active: boolean; resume: number } {
   const [foreground, setForeground] = useState({
     active: AppState.currentState !== "background" && AppState.currentState !== "inactive",
@@ -49,7 +50,7 @@ export function useForeground(): { active: boolean; resume: number } {
   return foreground;
 }
 
-/** 网络恢复信号：断网后重新连通时递增 `reconnectEpoch`，驱动环境投影流和终端立即重连对齐快照。 */
+/** Network recovery signal: increments `reconnectEpoch` when connectivity returns so projection streams and terminals resync immediately. */
 export function useNetworkReconnect(): { online: boolean; reconnectEpoch: number } {
   const [state, setState] = useState({ online: true, reconnectEpoch: 0 });
   const wasOffline = useRef(false);
@@ -95,13 +96,13 @@ export interface PushInbox {
   service: URL;
   environmentId: string;
   target?: InboxTarget;
-  /** 进这项请求的快速回复页（确认按键、看过期说明），而不是核对后进终端。 */
+  /** Opens the Quick reply view for this request (confirm keys, view expiration reason) instead of jumping straight to the terminal. */
   reply?: InboxRequest;
 }
 
 /**
- * 这次响应要不要由界面打开：点按通知本身、Android 12 以下要进 App 确认的按键和回复。
- * 其余动作由 `notification-actions` 在后台执行。
+ * Whether this notification response should open the UI: tapping the notification itself, or action buttons/replies
+ * that require in-app confirmation below Android 12. Other actions run in the background via `notification-actions`.
  */
 function opensInApp({ actionIdentifier, userText }: NotificationResponse) {
   if (actionIdentifier === DEFAULT_ACTION_IDENTIFIER) return true;
@@ -109,8 +110,8 @@ function opensInApp({ actionIdentifier, userText }: NotificationResponse) {
 }
 
 /**
- * 点按推送：收下系统交来的通知（含冷启动时那条），回到前台后解密，成功交给 `onOpen` 打开待处理事项。
- * `pending` 为 true 时还有没处理完的推送；`failed` 表示最近一条解不开。
+ * Notification tap handling: captures OS-delivered responses (including cold launch), decrypts once foregrounded,
+ * and passes to `onOpen` to open the pending item. `pending` is true while unhandled; `failed` indicates decryption failed.
  */
 export function usePushResponses(active: boolean, onOpen: (inbox: PushInbox) => void) {
   const [response, setResponse] = useState<NotificationResponse>();
@@ -131,7 +132,7 @@ export function usePushResponses(active: boolean, onOpen: (inbox: PushInbox) => 
     return () => subscription.remove();
   }, []);
 
-  // 锁着时没送出去的已读 / 稍后提醒：回到前台补发。
+  // Flush read/snooze marks that could not be sent while locked once back in the foreground.
   useEffect(() => {
     if (active) void flushPendingMarks().catch(() => undefined);
   }, [active]);
@@ -140,7 +141,7 @@ export function usePushResponses(active: boolean, onOpen: (inbox: PushInbox) => 
     if (!active || !response) return;
     let current = true;
     const { data } = response.notification.request.content;
-    // 动作结果的本地通知、或要进 App 确认的动作：进快速回复页。
+    // Local action-result notifications or actions requiring in-app confirmation open the Quick reply view.
     const toQuickReply =
       response.actionIdentifier !== DEFAULT_ACTION_IDENTIFIER || data?.[OPEN_QUICK_REPLY] === true;
     void decodePush(data)
@@ -164,7 +165,7 @@ export function usePushResponses(active: boolean, onOpen: (inbox: PushInbox) => 
     };
   }, [active, response]);
 
-  /** 用户自己选了别的页面：丢掉还没处理的推送与错误提示。 */
+  /** User navigated elsewhere manually: discard any pending notification response and error state. */
   const dismiss = () => {
     setResponse(undefined);
     setFailed(false);

@@ -16,11 +16,11 @@ import { launchDesktop } from "./desktop-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { openRecordsChannel } from "./records-channel.ts";
 
-// SIGO-258：桌面目录改用事件推送端到端验收：
-// 1. 每条本机 core 共享会话维持唯一一条逻辑事件订阅，桌面首帧收带版本快照并按序收增量，稳态无周期性 terminal.list。
-// 2. 事件流单独中断且 core 仍响应时，保留上次目录并自动重订阅，终端画面和输入持续可用，无全局失联横幅。
-// 3. missed 快照与按需补读正确展示已结束终端与退出码，并发更新和删除不被迟到查询覆盖或复活。
-// 4. 终端寻址走共享投影定位候选，实际操作由 core 校验身份与状态。
+// SIGO-258: End-to-end acceptance for event-pushed desktop directory:
+// 1. Each shared local core session maintains a single logical event subscription; desktop receives a versioned initial snapshot followed by ordered deltas, with zero steady-state periodic terminal.list calls.
+// 2. When only the event stream drops while core stays responsive, the previous directory is preserved and resubscribed automatically; terminal view and input stay usable with no global disconnect banner.
+// 3. Missed snapshots and on-demand backfill accurately surface exited terminals and exit codes, and concurrent updates/removals are not overwritten or resurrected by late queries.
+// 4. Terminal addressing resolves candidates via the shared projection, while actual operations are validated by core for identity and state.
 
 const hc = process.env.SIGO_TEST_HC;
 const noService = new URL("http://127.0.0.1:9");
@@ -91,7 +91,7 @@ test("protocol fixture + fault proxy: isolated event stream drop keeps terminal 
     const coreId = cores[0]?.coreId;
     expect(coreId).toBeTruthy();
 
-    // 先完成一次输入接管（稳定终端活动连接），再断言稳态寻址与事件流重订阅不新增控制连接与全量 terminal.list。
+    // Perform one input take-control pass first (stabilizing the active terminal connection), then assert steady-state addressing and event stream resubscription add neither control connections nor full terminal.list calls.
     await pane.locator("canvas").click();
     await page.keyboard.type("INIT");
     await expect
@@ -100,7 +100,7 @@ test("protocol fixture + fault proxy: isolated event stream drop keeps terminal 
       })
       .toBe(1);
 
-    // 确认稳态寻址（/api/layout、/api/terminals）不新增 terminal.list，也不新建 framed 连接。
+    // Verify steady-state addressing (/api/layout, /api/terminals) adds no terminal.list calls and no new framed connections.
     const statsBefore = proxy.stats();
     expect(statsBefore.framedConnections).toBeGreaterThanOrEqual(1);
     const framedBefore = statsBefore.framedConnections;
@@ -111,7 +111,7 @@ test("protocol fixture + fault proxy: isolated event stream drop keeps terminal 
     expect(proxy.stats().methodCounts["terminal.list"] ?? 0).toBe(listBefore);
     expect(proxy.stats().framedConnections).toBe(framedBefore);
 
-    // 打开 /api/environment/stream 验证首帧快照与增量推送。
+    // Open /api/environment/stream to verify the initial snapshot and incremental pushes.
     const streamRes = await owner(ENVIRONMENT_STREAM_PATH);
     expect(streamRes.status).toBe(200);
     const reader = streamRes.body!.getReader();
@@ -139,13 +139,13 @@ test("protocol fixture + fault proxy: isolated event stream drop keeps terminal 
     ).state;
     expect(projected?.localCore.state).toBe("connected");
 
-    // 1. 事件流单独中断（仅关事件 channel，保留 channel 0 与终端通道）：确认共享控制会话仅维持 1 条逻辑事件订阅，
-    //    保留上次目录、标 syncing 并重订阅，终端收发持续可用。
+    // 1. Drop only the event stream (close only the event channel, keeping channel 0 and terminal channel): verify the shared control session maintains only 1 logical event subscription,
+    //    preserves the last directory, marks syncing, and resubscribes while terminal I/O stays live.
     const subsBeforeDrop = proxy.stats().methodCounts["events.subscribe"] ?? 0;
     const closedCount = proxy.closeEventStreams();
     expect(closedCount).toBe(1);
 
-    // 中断与重订阅期间，终端画面与输入持续可用，无全局失联横幅。
+    // During drop and resubscription, terminal view and input remain usable with no global disconnect banner.
     core.update("q");
     await expect(output).toContainText(hex("q"), { timeout: 10_000 });
     const token = "EVLIVE";
@@ -159,7 +159,7 @@ test("protocol fixture + fault proxy: isolated event stream drop keeps terminal 
     await expect(page.getByRole("region", { name: "Can't reach local core" })).toHaveCount(0);
     expect(await opacity(page, ".workspace-tree")).toBe("1");
 
-    // 等待自动重订阅完成并收到 resync 快照（复用同一条控制 framed 连接，不新增 framed 连接）。
+    // Wait for automatic resubscription to finish and receive the resync snapshot (reusing the same control framed connection without opening a new one).
     let sawResync = false;
     for (let i = 0; i < 8 && !sawResync; i += 1) {
       const ev = await readNextEvent();
@@ -172,7 +172,7 @@ test("protocol fixture + fault proxy: isolated event stream drop keeps terminal 
     expect(proxy.stats().framedConnections).toBe(framedBefore);
     expect(proxy.stats().methodCounts["events.subscribe"] ?? 0).toBeGreaterThan(subsBeforeDrop);
 
-    // 2. 注入 missed 快照并扣住随后的 terminal.list 补读，制造并发删除竞态：旧查询绝不能复活已删除终端。
+    // 2. Inject a missed snapshot and hold the subsequent terminal.list backfill to trigger a concurrent removal race: stale queries must never resurrect a removed terminal.
     const created = await coreRpc(core.socketPath, "terminal.run", {
       argv: ["/bin/sh"],
       cwd: "/",
@@ -195,7 +195,7 @@ test("protocol fixture + fault proxy: isolated event stream drop keeps terminal 
     });
     await heldList.held;
 
-    // 在补读尚未返回前并发更新 t7 标题并删除 ephemeral。
+    // Before backfill returns, concurrently update t7's title and remove ephemeral.
     proxy.injectEventNotification({
       seq: 501,
       type: "title",
@@ -229,7 +229,7 @@ test("protocol fixture + fault proxy: isolated event stream drop keeps terminal 
       )
       .toEqual({ hasEphemeral: false, t7Title: "fresh-concurrent-title" });
 
-    // 3. 寻址走投影但实际操作由 core 校验状态：数据通道挂已不存在的终端，core 核验后回 terminal_unavailable。
+    // 3. Addressing uses the projection, while actual operations validate state in core: mounting a nonexistent terminal on the data channel yields terminal_unavailable after core verification.
     const records = await openRecordsChannel(env.origin, owner.cookie);
     records.send({
       kind: "mount",
@@ -287,7 +287,7 @@ test("desktop real isolated core: event-driven directory, zero steady-state term
     const beforeProbe = await core.probe();
     expect(beforeProbe.pid).toBeDefined();
 
-    // 1. 稳态观察 6.5 秒（超过旧 5 秒目录轮询周期）：不新建 framed 连接、无周期性全量 terminal.list、无重复订阅！
+    // 1. Steady-state observation for 6.5s (past the old 5s directory polling interval): no new framed connections, no periodic full terminal.list, no duplicate subscriptions.
     await page.waitForTimeout(800);
     const steadyStartStats = proxy.stats();
     expect(steadyStartStats.framedConnections).toBeGreaterThanOrEqual(1);
@@ -299,7 +299,7 @@ test("desktop real isolated core: event-driven directory, zero steady-state term
     expect(steadyEndStats.methodCounts["terminal.list"] ?? 0).toBe(steadyListStart);
     expect(steadyEndStats.methodCounts["events.subscribe"] ?? 0).toBe(steadySubsStart);
 
-    // 2. 直接在真实隔离 core 上启动并退出一个保留记录的终端（exit 42），将其放进布局验证桌面实时收到退出码！
+    // 2. Start and exit a kept terminal (exit 42) directly on the real isolated core, then place it into the layout to verify desktop receives the exit code in real time.
     const coreEnv = {
       PATH: process.env.PATH ?? "",
       HOME: join(root, "core"),
@@ -330,7 +330,7 @@ test("desktop real isolated core: event-driven directory, zero steady-state term
     ) as { address: string };
     expect(exitedRun.address).toBeTruthy();
 
-    // 把已结束的终端挂到布局第二窗格，断言桌面无需轮询即可展示「进程已退出 · 代码 42」。
+    // Mount the exited terminal into the second pane of the layout and assert desktop displays "code 42" without polling.
     const { version } = (await layoutRpc(core.socketPath, "doc.get")).result as { version: number };
     await layoutRpc(core.socketPath, "doc.set", {
       version,
@@ -361,8 +361,8 @@ test("desktop real isolated core: event-driven directory, zero steady-state term
     await expect(page.getByText(/code 42/)).toBeVisible({ timeout: 15_000 });
     await page.screenshot({ path: join(shots, "desktop-events-finished-terminal.png") });
 
-    // 3. 先激活输入通道，再单独中断真实隔离 core 的事件通道（保留 channel 0 与终端通道）：
-    //    确认共享会话仅维持 1 条逻辑事件订阅；桌面不弹全局失联横幅、不调暗窗格，持续收发探针画面与输入，并在同会话上自动重订阅！
+    // 3. Activate the input channel first, then drop only the event channel of the real isolated core (keeping channel 0 and terminal channel):
+    //    verify the shared session keeps only 1 logical event subscription, desktop shows no global disconnect banner and does not dim panes, probe screen and input continue working, and resubscription happens automatically on the same session.
     await pane.first().locator("canvas").click();
     await page.keyboard.type("PRE");
     await expect
@@ -393,7 +393,7 @@ test("desktop real isolated core: event-driven directory, zero steady-state term
     expect(afterProbe.pid).toBe(beforeProbe.pid);
     expect(countOccurrences(afterProbe.keys, hex(token))).toBe(1);
 
-    // 自动在同会话重订阅恢复，不新建控制 framed 连接。
+    // Automatically resubscribe and recover on the same session without opening a new control framed connection.
     await expect
       .poll(() => proxy!.stats().methodCounts["events.subscribe"] ?? 0, { timeout: 10_000 })
       .toBeGreaterThan(subsBeforeDrop);

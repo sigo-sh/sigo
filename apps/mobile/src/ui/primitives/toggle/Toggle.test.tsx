@@ -51,7 +51,7 @@ describe("Toggle", () => {
     expect(control.props.accessibilityRole).toBe("switch");
     expect(control.props.accessibilityLabel).toBe("确认下单");
     expect(control.props.accessibilityState).toEqual({ checked: true, disabled: false });
-    // 轨道 40×24，触发区补到 44。
+    // Track is 40x24; hitSlop expands the touch target to 44.
     expect(control.props.hitSlop).toBe(10);
 
     await act(async () => renderer.unmount());

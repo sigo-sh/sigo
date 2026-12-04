@@ -1,8 +1,8 @@
-"""数据通道验收的输出程序：PTY 设为 raw（不做 \n→\r\n 等输出处理），等触发文件出现后把一段确定的字节
-（全部 256 个字节值、UTF-8、SGR 转义，约 200 KB）先写进 `<payload>` 文件，再原样写到 stdout，前后带标记。
-测试拿 `<payload>` 文件当 core 输出的独立来源，与数据通道收到的字节逐字节比较。
+"""Output helper for data-channel acceptance: sets PTY to raw (no \n -> \r\n output processing), waits for the trigger file,
+then writes a deterministic byte stream (all 256 byte values, UTF-8, SGR escapes, ~200 KB) to `<payload>` first and then verbatim to stdout with markers.
+The test uses `<payload>` as an independent source of core output to compare byte-for-byte against bytes received over the data channel.
 
-用法：emit-bytes.py <seed> <trigger> <payload>
+Usage: emit-bytes.py <seed> <trigger> <payload>
 """
 
 import os

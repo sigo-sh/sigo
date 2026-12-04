@@ -1,11 +1,11 @@
-// 开关 —— 偏好 / 设置布尔项。
-// iOS / Android 共用同一 JS 自绘件（Sigo 没有 Berth 的 @expo/ui SwiftUI 分支，平台原生件归 SIGO-20）。
-// 开态 = primary 轨道 + primary-foreground 滑块，关态 = switchTrackOff 轨 + switchThumbOff 滑块。
-// 点击触发的 state A→B ⇒ Reanimated 4 CSS transitions；颜色进 style 而非 className。
-// 不支持拖拽切换。
+// Toggle switch for boolean preference / setting items.
+// iOS and Android share the same JS-drawn control (Sigo does not use Berth's @expo/ui SwiftUI branch; platform-native controls are tracked in SIGO-20).
+// On state = primary track + primary-foreground thumb; Off state = switchTrackOff track + switchThumbOff thumb.
+// Tap-triggered state A->B uses Reanimated 4 CSS transitions; colors go in style rather than className.
+// Drag-to-toggle is not supported.
 //
-// 可访问性：纯图形控件没有任何子文本，故本体固定 `switch` 角色 + `accessibilityState.checked`，
-// 可访问名称由调用方注入（设置行的标题文字与开关是两个兄弟元素，名称不会被自动关联）。
+// Accessibility: purely graphical control with no child text, so it uses role `switch` + `accessibilityState.checked`,
+// with the accessible name supplied by the caller (the setting row's title text and switch are siblings, not auto-associated).
 import { useState } from "react";
 import { Pressable } from "react-native";
 import Animated from "react-native-reanimated";
@@ -13,21 +13,21 @@ import Animated from "react-native-reanimated";
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
 import { motionDurations, motionEasings } from "../../foundation/motionTokens.ts";
 
-// 几何全走 style 数值、不走 className 刻度：NativeWind 默认 1rem = 14px，`w-10` 实为 35 而非 40，
-// 位移按常量算就会让滑块冲出轨道。滑块位移 = 轨道内宽 − 滑块当前宽。
+// All geometry uses numeric style values instead of className scales: NativeWind defaults 1rem = 14px, so `w-10` is 35 rather than 40,
+// which would push the thumb past the track if offsets used constants. Thumb offset = inner track width - current thumb width.
 const TRACK_WIDTH = 40;
 const TRACK_HEIGHT = 24;
 const TRACK_PADDING = 2;
 const THUMB_SIZE = 20;
-/** 按住时的滑块宽（iOS 开关按下拉长约 1/3）。 */
+/** Thumb width while pressed (iOS switch thumb stretches by roughly 1/3 on press). */
 const THUMB_PRESSED_WIDTH = 26;
 
 interface ToggleProps {
   on: boolean;
   onChange: (next: boolean) => void;
-  /** 可访问名称 —— 必选：本体零子文本，不传的话读屏只播报「开关」。 */
+  /** Accessible name -- required because the control has no child text; otherwise screen readers only announce "switch". */
   accessibilityLabel: string;
-  /** 不可操作：不派发、半透明、读屏播报 disabled。 */
+  /** Non-interactive: suppresses dispatch, renders semi-transparent, and announces disabled to screen readers. */
   disabled?: boolean;
   testID?: string;
 }
@@ -35,9 +35,9 @@ interface ToggleProps {
 export function Toggle({ on, onChange, accessibilityLabel, disabled, testID }: ToggleProps) {
   const colors = useThemeColors();
   const [pressed, setPressed] = useState(false);
-  // 按住中途被置为 disabled 时 onPressOut 未必送达 ⇒ 拉长态再与 disabled 取一次与。
+  // If disabled becomes true mid-press, onPressOut may not fire, so gate the stretched state on !disabled as well.
   const thumbWidth = pressed && disabled !== true ? THUMB_PRESSED_WIDTH : THUMB_SIZE;
-  // 开态贴右：拉长时右缘不动、向左（轨道中间）长；关态贴左，向右长。
+  // When on, anchored right: stretching expands leftward toward track center; when off, anchored left and expands right.
   const thumbOffset = on ? TRACK_WIDTH - TRACK_PADDING * 2 - thumbWidth : 0;
   const transition = {
     transitionDuration: motionDurations.toggle,
@@ -51,7 +51,7 @@ export function Toggle({ on, onChange, accessibilityLabel, disabled, testID }: T
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ checked: on, disabled: disabled === true }}
       disabled={disabled}
-      // 轨道 40×24 低于 44pt 触控下限，四周补热区（不改视觉尺寸）。
+      // Track is 40x24, below the 44pt touch target minimum; pad hitSlop around it without changing visual size.
       hitSlop={10}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
@@ -69,7 +69,7 @@ export function Toggle({ on, onChange, accessibilityLabel, disabled, testID }: T
           ...transition,
         }}
       >
-        {/* 滑块 testID 带开合态：纯图形控件无文本可断言。 */}
+        {/* Thumb testID includes on/off suffix: purely graphical control has no text to assert on. */}
         <Animated.View
           {...(testID === undefined ? {} : { testID: `${testID}-${on ? "on" : "off"}` })}
           className="rounded-full"

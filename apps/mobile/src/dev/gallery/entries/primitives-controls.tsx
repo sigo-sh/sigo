@@ -1,4 +1,4 @@
-// Gallery：交互原语（按钮、输入、开关、标签页、排序）。
+// Gallery: interactive primitives (buttons, inputs, toggles, tabs, sorting).
 import { useState } from "react";
 import { View } from "react-native";
 

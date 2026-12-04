@@ -39,7 +39,7 @@ const DEFAULT_EVENT_IDLE_TIMEOUT_MS = 45_000;
 const DEFAULT_RESUBSCRIBE_BASE_MS = 250;
 const DEFAULT_RESUBSCRIBE_MAX_MS = 5_000;
 
-/** core 原始终端事实：保留全部未知字段，供目录与 Stage 4 AgentProjection 复用同一份事实来源。 */
+/** Raw terminal facts from core: preserves all unknown fields so directory and Stage 4 AgentProjection share the same source of truth. */
 const coreRawTerminalSchema: z.ZodObject<
   {
     address: z.ZodString;
@@ -139,7 +139,7 @@ const statusEventDataSchema = z.looseObject({
 
 export type EnvironmentDeltaOrigin = "snapshot" | "event" | "missed";
 
-/** 供 Stage 4（SIGO-261 Inbox & 通知）区分历史快照恢复与新变化的终端增量回调负荷。 */
+/** Terminal delta callback payload for Stage 4 (SIGO-261 Inbox & notifications) to distinguish snapshot recovery from new changes. */
 export interface EnvironmentTerminalDelta {
   readonly coreId: string;
   readonly coreName: string | null;
@@ -147,15 +147,15 @@ export interface EnvironmentTerminalDelta {
   readonly generation: number;
   readonly seq: number;
   readonly terminals: ReadonlyMap<string, CoreRawTerminal>;
-  /** 该本机 core 当前已知的机器目标列表（供 AgentProjection 投影远端机器终端与父子关系）。 */
+  /** Machine targets currently known to this local core (used by AgentProjection to project remote terminals and parent-child links). */
   readonly machines?: readonly CoreMachine[];
   readonly changedAddress?: string;
   readonly eventType?: string;
-  /** 本机 core 因切换/清理而移除时为 true，通知下游丢弃该 core 及其路由机器的投影。 */
+  /** True when the local core is removed on switch/cleanup, telling downstream consumers to drop projections for it and its routed machines. */
   readonly removed?: boolean;
 }
 
-/** 供 Stage 4（SIGO-261 LayoutWatchHub）挂载的共享文档失效信号。 */
+/** Shared document invalidation signal mounted by Stage 4 (SIGO-261 LayoutWatchHub). */
 export interface DocInvalidatedEvent {
   readonly coreId: string;
   readonly docName: string;
@@ -211,15 +211,15 @@ export interface EnvironmentProjectionOptions {
   environmentName: () => string;
   paths: () => readonly string[] | Promise<readonly string[]>;
   manager: LocalCoreSessionManager;
-  /** 事件通道空闲超时（毫秒），默认 45000；可由 `SIGO_CORE_EVENT_IDLE_MS` 覆盖。 */
+  /** Event channel idle timeout in ms, default 45000; overridable via `SIGO_CORE_EVENT_IDLE_MS`. */
   eventIdleTimeoutMs?: number;
-  /** 事件流单独中断后重订阅退避基础时长（毫秒），默认 250。 */
+  /** Base backoff delay in ms for resubscribing after an isolated event stream drop, default 250. */
   resubscribeBaseDelayMs?: number;
-  /** 事件流重订阅退避上限（毫秒），默认 5000。 */
+  /** Maximum backoff delay in ms for event stream resubscription, default 5000. */
   resubscribeMaxDelayMs?: number;
-  /** 按需补读（`terminal.list` / `terminal.get`）超时（毫秒），默认 3000。 */
+  /** Timeout in ms for on-demand supplementary reads (`terminal.list` / `terminal.get`), default 3000. */
   supplementaryTimeoutMs?: number;
-  /** 可选程序解析器（由调用方注入，识别终端运行的程序供标签名展示）。 */
+  /** Optional program resolver (injected by caller to identify running programs for Tab labels). */
   resolveProgram?: (
     app: string | null | undefined,
     argv: readonly string[],
@@ -252,9 +252,9 @@ interface ProjectedLocalCore {
   machines: CoreMachine[];
   machineStatuses: Map<string, MachineTargetStatus>;
   blockedMachineNames: Set<string>;
-  /** 收到 `missed` 后等待 `machine.list` 核对永久身份期间为真，防止未验身份的同名新终端覆盖合法快照。 */
+  /** True after receiving `missed` while awaiting `machine.list` identity verification, preventing unverified same-named terminals from overwriting valid snapshots. */
   pendingMachineVerify: boolean;
-  /** 机器目标断线/身份失配前最后一次在线的终端快照（按永久 machine.id 索引），恢复后清空对齐新快照。 */
+  /** Last online terminal snapshot per machine target before disconnect or identity mismatch (keyed by permanent machine.id), cleared once recovered and aligned. */
   staleMachineTerminals: Map<string, CoreRawTerminal[]>;
 }
 
@@ -351,11 +351,13 @@ function sameProjectedTerminal(a: ProjectedTerminal | undefined, b: ProjectedTer
 }
 
 /**
- * 共享本机 core 实时环境投影（SIGO-258）：
- * - 每条本机 core 的共享 `CoreRpcSession` 仅维持**唯一一条**逻辑 `events.subscribe` 订阅（同时接收终端与共享文档事件）。
- * - 首帧快照建立目录索引并按序消费增量；事件流单独中断但控制会话仍活时保留上次目录、标待同步并自动退避重订阅。
- * - `missed` 快照与按需补读通过 `(snapshotGeneration, seq)` 与删除墓碑防止并发更新被旧响应覆盖、删除被旧响应复活。
- * - 为 Stage 4 预留 `subscribeDeltas(origin)`、`onDocInvalidated`、`updateMachines` 干净扩展点。
+ * Shared live environment projection for local cores (SIGO-258):
+ * - Maintains exactly **one** logical `events.subscribe` subscription per local core's shared `CoreRpcSession` (receiving both terminal and shared document events).
+ * - Builds the directory index from the initial snapshot and consumes deltas in order; when the event stream drops while the control session stays alive,
+ *   retains the last directory, marks freshness as syncing, and auto-resubscribes with backoff.
+ * - `missed` snapshots and on-demand supplementary reads use `(snapshotGeneration, seq)` and deletion tombstones so concurrent updates cannot be
+ *   overwritten and deletions cannot be resurrected by stale responses.
+ * - Exposes clean extension points for Stage 4: `subscribeDeltas(origin)`, `onDocInvalidated`, and `updateMachines`.
  */
 export class EnvironmentProjection {
   readonly #environmentId: string;
@@ -408,7 +410,7 @@ export class EnvironmentProjection {
     });
   }
 
-  /** 订阅统一环境投影流事件（供 `/api/environment/stream` 使用）。 */
+  /** Subscribe to unified environment projection stream events (for `/api/environment/stream`). */
   subscribeStream(listener: (event: EnvironmentStreamEvent) => void): () => void {
     this.#streamListeners.add(listener);
     return () => {
@@ -416,7 +418,7 @@ export class EnvironmentProjection {
     };
   }
 
-  /** 订阅带来源标记（`snapshot` / `event` / `missed`）的终端原始事实增量（供 SIGO-261 Inbox & 通知使用）。 */
+  /** Subscribe to origin-tagged (`snapshot` / `event` / `missed`) raw terminal deltas (for SIGO-261 Inbox & notifications). */
   subscribeDeltas(listener: (delta: EnvironmentTerminalDelta) => void): () => void {
     this.#deltaListeners.add(listener);
     return () => {
@@ -424,7 +426,7 @@ export class EnvironmentProjection {
     };
   }
 
-  /** 订阅共享文档失效信号（供 SIGO-261 LayoutWatchHub 挂载，复用同一事件流）。 */
+  /** Subscribe to shared document invalidation signals (mounted by SIGO-261 LayoutWatchHub, reusing the same event stream). */
   onDocInvalidated(listener: (event: DocInvalidatedEvent) => void): () => void {
     this.#docListeners.add(listener);
     return () => {
@@ -432,7 +434,7 @@ export class EnvironmentProjection {
     };
   }
 
-  /** 订阅宿主 core 需要同步机器目标状态的信号（供 `MachineTargetProjection` 统一调度 `machine.list`）。 */
+  /** Subscribe to host core signals requesting machine target status sync (for unified `machine.list` scheduling in `MachineTargetProjection`). */
   onHostSync(listener: (event: HostSyncTriggerEvent) => void): () => void {
     this.#hostSyncListeners.add(listener);
     return () => {
@@ -440,7 +442,7 @@ export class EnvironmentProjection {
     };
   }
 
-  /** 对指定宿主 core 触发一次受保护的终端补读（用于机器目标恢复后对齐新终端快照）。 */
+  /** Trigger a guarded terminal supplementary read on a host core (used to align new terminal snapshots after machine target recovery). */
   async syncHostTerminals(path: string, signal?: AbortSignal): Promise<void> {
     if (this.#closed) return;
     const core = this.#cores.get(path);
@@ -456,7 +458,7 @@ export class EnvironmentProjection {
     );
   }
 
-  /** 机器目标状态合入扩展点（供 SIGO-259 `machine.list` 调度器写入每目标状态、新鲜度与身份拦截表）。 */
+  /** Merge extension point for machine target state (called by SIGO-259 `machine.list` scheduler to write per-target state, freshness, and identity blocklist). */
   updateMachines(
     localCoreId: string,
     machines: readonly CoreMachine[],
@@ -478,8 +480,8 @@ export class EnvironmentProjection {
     const nextStatuses = statuses ? new Map(statuses) : matched.machineStatuses;
     const nextMachines = [...machines];
 
-    // 先对未受身份拦截的旧在线机器做快照备份；若刚收到 missed 正在核对身份，则保留 missed 前的合法快照，
-    // 绝不让同址新 core 的终端覆盖旧目标的断线前备份。
+    // Back up online machine terminals not under identity block first; if `missed` just arrived and identity verification
+    // is pending, keep the pre-missed valid snapshot so terminals from a same-named new core cannot overwrite the old target's backup.
     if (!matched.pendingMachineVerify) {
       this.#snapshotOnlineMachineTerminals(matched, nextBlocked, nextStatuses);
     }
@@ -499,7 +501,7 @@ export class EnvironmentProjection {
     matched.machineStatuses = nextStatuses;
     matched.blockedMachineNames = nextBlocked;
 
-    // 清除身份已验证恢复的机器目标的离线备份；已移除且未锁定的目标也清理备份。
+    // Clear offline backups for machine targets whose identity was verified on recovery, and for targets that were removed without being locked.
     const recoveredSet = new Set(options.recoveredIds ?? []);
     const activeIds = new Set(nextMachines.map((machine) => machine.id));
     for (const id of matched.staleMachineTerminals.keys()) {
@@ -508,7 +510,7 @@ export class EnvironmentProjection {
       }
     }
 
-    // 移除已被身份拦截的 `machine.name/` 前缀的实时终端，绝不把同址新 core 终端留给旧目标。
+    // Remove live terminals with blocked `machine.name/` prefixes so a new core at the same address never leaks terminals to the old target.
     if (nextBlocked.size > 0) {
       for (const address of matched.terminals.keys()) {
         const slash = address.indexOf("/");
@@ -525,7 +527,7 @@ export class EnvironmentProjection {
     }
   }
 
-  /** 读取当前所有已就绪本机 core 的原始终端快照与机器列表（供后加入的 `subscribeDeltas` 消费方同步基线）。 */
+  /** Read raw terminal snapshots and machine lists for all currently ready local cores (for late `subscribeDeltas` consumers to sync baseline). */
   currentDeltas(): EnvironmentTerminalDelta[] {
     const result: EnvironmentTerminalDelta[] = [];
     for (const core of this.#cores.values()) {
@@ -548,7 +550,7 @@ export class EnvironmentProjection {
     return result;
   }
 
-  /** 复用已打开的共享本机 core 控制会话按需补读单个终端（`terminal.get`），不另开短连接。 */
+  /** Reuse the open shared local core control session to read a single terminal on demand (`terminal.get`) without opening a short-lived connection. */
   readTerminal(coreId: string, address: string, signal?: AbortSignal): Promise<unknown> {
     for (const core of this.#cores.values()) {
       if (core.coreId !== coreId) continue;
@@ -573,7 +575,7 @@ export class EnvironmentProjection {
     );
   }
 
-  /** 读取当前最新投影快照；尚未同步过任何 core 时返回 undefined。 */
+  /** Read the latest projection snapshot; returns undefined if no core has synced yet. */
   getSnapshot(): EnvironmentProjectionSnapshot | undefined {
     const readyCores = [...this.#cores.values()].filter((core) => core.ready);
     if (readyCores.length === 0) return undefined;
@@ -587,7 +589,7 @@ export class EnvironmentProjection {
     };
   }
 
-  /** 仅返回当前处于打开会话的本机 core 视图（供 `CoreSessions` 零轮询目录与寻址使用）。 */
+  /** Return views only for local cores with an open session (used by `CoreSessions` for zero-polling directory and addressing). */
   listLocalViews(activePaths: readonly string[]): ProjectedLocalCoreView[] {
     const allowed = new Set(activePaths);
     const views: ProjectedLocalCoreView[] = [];
@@ -612,7 +614,7 @@ export class EnvironmentProjection {
     return views;
   }
 
-  /** 从共享投影快速定位候选终端（不触发 `terminal.list`）。 */
+  /** Quickly locate a candidate terminal from the shared projection (without triggering `terminal.list`). */
   findCandidate(coreId: string, address: string): ProjectedTerminalCandidate | undefined {
     for (const core of this.#cores.values()) {
       if (!core.ready) continue;
@@ -651,12 +653,12 @@ export class EnvironmentProjection {
     return undefined;
   }
 
-  /** 确保当前活跃本机 core 均已建立共享会话与唯一事件订阅，返回可用投影快照。 */
+  /** Ensure all active local cores have established a shared session and single event subscription, returning an available projection snapshot. */
   async ensureReady(signal?: AbortSignal): Promise<EnvironmentProjectionSnapshot> {
     const activePaths = [...new Set(await this.#paths())];
     if (activePaths.length === 0) {
-      // 本机扫描暂时为空（例如 `hc server stop` 删掉 socket 文件）时不销毁已有重连中的核心条目，
-      // 保留会话状态机的自动退避重连与向客户端推送 `reconnecting` 状态的能力；切换来源走 `reset()`。
+      // When local scan is temporarily empty (e.g. `hc server stop` deletes the socket file), keep existing reconnecting core entries
+      // so the session state machine retains automatic backoff reconnect and `reconnecting` status push; source changes go through `reset()`.
       throw new CoreSessionError("connect", "connect_failed", {
         message: "No local core socket is available.",
       });
@@ -694,7 +696,7 @@ export class EnvironmentProjection {
     return snapshot;
   }
 
-  /** 显式强刷目录（用于按需核对 `/api/terminals { refresh: true }`）：执行一次受保护补读并返回投影。 */
+  /** Explicitly force-refresh the directory (used by on-demand `/api/terminals { refresh: true }`): run a guarded supplementary read and return the projection. */
   async refresh(signal?: AbortSignal): Promise<EnvironmentProjectionSnapshot> {
     const activePaths = [...new Set(await this.#paths())];
     if (activePaths.length === 0) {
@@ -751,7 +753,7 @@ export class EnvironmentProjection {
     return snapshot;
   }
 
-  /** 重置全部订阅与投影（切换 core 选择时调用）。 */
+  /** Reset all subscriptions and projections (called when switching core selection). */
   reset(): void {
     const removed: ProjectedLocalCore[] = [];
     for (const core of this.#cores.values()) {
@@ -764,7 +766,7 @@ export class EnvironmentProjection {
     }
   }
 
-  /** 停止投影并释放全部监听器与定时器。 */
+  /** Stop projection and release all listeners and timers. */
   close(): void {
     this.#closed = true;
     this.#unwatchSessionOpened();
@@ -876,13 +878,13 @@ export class EnvironmentProjection {
     ) {
       return;
     }
-    // 重连到新一代次会话：立即在同会话上建立唯一逻辑事件订阅并重同步快照。
+    // Reconnected to a new-generation session: immediately establish the single logical event subscription on it and resync snapshot.
     void this.#startSubscription(
       core,
       event.session,
       event.recovered ? "reconnect" : "initial",
     ).catch(() => {
-      // 失败时在 #startSubscription 内排退避重订阅或交给会话状态机。
+      // Failures schedule backoff resubscribe inside #startSubscription or defer to the session state machine.
     });
   }
 
@@ -935,8 +937,8 @@ export class EnvironmentProjection {
     const run = (async () => {
       let sub: CoreEventSubscription;
       try {
-        // 先不传同步 onEvent/onClose，待首包 snapshot 初始化完 terminals 后再注册并顺序 flush buffered 事件与关闭，
-        // 避免同 chunk 到达的增量事件被下方 terminals.clear() 抹掉或同包 CLOSE 触发 TDZ。
+        // Defer registering synchronous onEvent/onClose until initial snapshot populates terminals, then flush buffered events and close in order;
+        // prevents same-chunk deltas from being wiped by terminals.clear() below or same-chunk CLOSE from hitting a TDZ error.
         sub = await session.subscribeEvents({
           timeoutMs: this.#supplementaryTimeoutMs,
           idleTimeoutMs: this.#eventIdleTimeoutMs,
@@ -953,7 +955,7 @@ export class EnvironmentProjection {
         if (!unsupportedEvents || session.state !== "open" || signal?.aborted) {
           throw subscribeError;
         }
-        // 兼容不支持 events.subscribe 的极简/旧版 core：退回一次 terminal.list 建立初始快照。
+        // Fallback for minimal/legacy cores without events.subscribe: build initial snapshot via a single terminal.list.
         const reply = await readSessionDirectory(session, {
           finished: true,
           timeoutMs: this.#supplementaryTimeoutMs,
@@ -1030,7 +1032,7 @@ export class EnvironmentProjection {
         session.generation,
       );
 
-      // 先同步 manager 新鲜度（抑制前置 status），随后由下方 #emitSnapshot 统一发出。
+      // Sync manager freshness first (suppressing the leading status event) so #emitSnapshot below emits everything uniformly.
       const syncedAt = this.#now();
       this.#suppressStatusEmit = true;
       try {
@@ -1054,18 +1056,18 @@ export class EnvironmentProjection {
         reason: reason === "reconnect" ? "reconnect" : reason === "resync" ? "resync" : "initial",
       });
 
-      // 首包快照落盘后再注册监听：先按序 flush 同 chunk 缓存的事件，再处理同包或后续 CLOSE（无 TDZ）。
+      // Register listeners after initial snapshot lands: flushes same-chunk buffered events in order, then handles same-chunk or later CLOSE (no TDZ).
       sub.onEvent((notification) => this.#handleEventNotification(core, session, notification));
       sub.onClose((error) => this.#handleSubscriptionClosed(core, session, sub, error));
 
-      // 首帧快照后按需补读一次 terminal.list { all: true }，补齐未覆盖的已结束终端与 machines 列表；
-      // 严守 (snapshotGeneration, startSeq) 与删除墓碑，绝不覆盖并发增量或复活已删终端。
+      // After initial snapshot, run one guarded terminal.list { all: true } to fill in finished terminals and machines omitted from initial snapshot;
+      // guarded by (snapshotGeneration, startSeq) and deletion tombstones so concurrent deltas are never overwritten or deleted terminals resurrected.
       if (sub.state === "open") {
         const snapGen = core.snapshotGeneration;
         const startSeq = core.seq;
         void this.#supplementDirectory(core, session, snapGen, startSeq, undefined, false).catch(
           () => {
-            // 补读超时/失败已在 #supplementDirectory 内按非致命降级处理。
+            // Supplementary read timeouts/failures are handled as non-fatal degradation inside #supplementDirectory.
           },
         );
       }
@@ -1110,12 +1112,12 @@ export class EnvironmentProjection {
     if (core.subscription !== subscription) return;
     core.subscription = undefined;
 
-    // 底层控制会话已经关闭（真失联）：交由 LocalCoreSessionManager 重连状态机处理，不在此重复重订阅。
+    // Underlying control session already closed (true disconnect): let LocalCoreSessionManager handle reconnect instead of resubscribing here.
     if (session.state !== "open" || this.#manager.getOpenSession(core.path) !== session) {
       return;
     }
 
-    // 事件流单独中断但控制会话仍打开：保留上次目录快照、标目录待同步（syncing），不判 core 失联。
+    // Event stream dropped alone while control session remains open: retain last directory snapshot and mark syncing without declaring core unreachable.
     this.#emitDiagnostic({
       kind: "degraded",
       scope: "local_core",
@@ -1132,7 +1134,7 @@ export class EnvironmentProjection {
     if (status) core.status = status;
 
     if (error.code === "timeout") {
-      // 事件通道长时间静默：先经统一主动探测确认 core 仍活着；若探测失败，probeNow 会终结会话进入真失联流程。
+      // Event channel idle for too long: verify core is still alive via unified active probe; if probing fails, probeNow terminates the session into true disconnect handling.
       void session
         .probeNow("manual")
         .then(() => {
@@ -1146,7 +1148,7 @@ export class EnvironmentProjection {
           }
         })
         .catch(() => {
-          // probeNow 失败已自动关闭会话并触发 LocalCoreSessionManager 失联与重连。
+          // Failed probeNow closes the session automatically and triggers LocalCoreSessionManager disconnect & reconnect.
         });
       return;
     }
@@ -1182,7 +1184,7 @@ export class EnvironmentProjection {
         return;
       }
       void this.#startSubscription(core, session, "resync").catch(() => {
-        // 失败已在 #startSubscription 内排下一次退避重订阅。
+        // Failures schedule the next backoff resubscribe inside #startSubscription.
       });
     }, delay);
   }
@@ -1239,7 +1241,7 @@ export class EnvironmentProjection {
       return;
     }
 
-    // 严格单调序号过滤：忽略旧于或等于当前 seq 的重复/迟到事件。
+    // Strict monotonic sequence filter: ignore duplicate or late events with seq <= current seq.
     if (notification.seq <= core.seq) return;
     core.seq = notification.seq;
 
@@ -1328,7 +1330,7 @@ export class EnvironmentProjection {
           );
         }
       } else {
-        // 事件指向当前索引里没有的已结束终端：按需补读 terminal.get。
+        // Event refers to a finished terminal missing from the current index: fetch on demand via terminal.get.
         void this.#supplementTerminal(
           core,
           session,
@@ -1422,7 +1424,7 @@ export class EnvironmentProjection {
       return;
     }
 
-    // status / turn / keep / lost 等：保留最新序号并通知下游（如 Inbox）。
+    // status / turn / keep / lost, etc.: keep the latest seq and notify downstream consumers (such as Inbox).
     const existing = core.terminals.get(address);
     if (existing) {
       existing.seq = notification.seq;
@@ -1431,8 +1433,8 @@ export class EnvironmentProjection {
   }
 
   /**
-   * 按需补读 `terminal.list { all: true }`：补齐事件快照未覆盖的已结束终端与机器目标。
-   * 并发增量中的更新和删除受 `(startSnapGen, startSeq)` 与 `deletedSeq` 墓碑保护，绝不被旧响应覆盖或复活。
+   * On-demand supplementary read (`terminal.list { all: true }`): fills in finished terminals and machine targets missed by event snapshots.
+   * Concurrent delta updates and removals are protected by `(startSnapGen, startSeq)` and `deletedSeq` tombstones so stale replies never overwrite or resurrect them.
    */
   async #supplementDirectory(
     core: ProjectedLocalCore,
@@ -1467,7 +1469,7 @@ export class EnvironmentProjection {
       const nextMachines = parseMachines(parsed.data.machines);
       let machinesChanged = false;
       if (this.#hostSyncListeners.size > 0) {
-        // 挂载了机器目标投影器时统一走永久身份校验与状态机，避免裸覆写绕过校验。
+        // When MachineTargetProjection is attached, route through permanent identity verification and state machine instead of raw overwrite.
         this.#emitHostSync({
           path: core.path,
           coreId: core.coreId,
@@ -1486,12 +1488,12 @@ export class EnvironmentProjection {
       for (const raw of parseRawTerminals(parsed.data.terminals ?? [])) {
         if (this.#isBlockedAddress(core, raw.address)) continue;
         seenAddresses.add(raw.address);
-        // 防复活：查询发出之后若收到 removed 事件，绝不能被迟到的补读复活。
+        // Anti-resurrection: if a removed event arrived after this query started, never resurrect it from a stale supplementary read.
         const removedAt = core.deletedSeq.get(raw.address);
         if (removedAt !== undefined && removedAt > startSeq) continue;
 
         const existing = core.terminals.get(raw.address);
-        // 防覆盖：查询发出之后若收到更新事件，保留较新的事件事实，绝不被旧补读覆盖。
+        // Anti-overwrite: if a newer event updated this entry after this query started, keep the newer event fact instead of overwriting with stale read data.
         if (existing && existing.seq > startSeq) continue;
 
         const merged = mergeRawTerminal(existing?.raw, raw);
@@ -1507,8 +1509,8 @@ export class EnvironmentProjection {
         core.terminals.set(raw.address, { raw: merged, seq: existing?.seq ?? startSeq });
       }
 
-      // 清理在全量补读结果中已消失且 seq <= startSeq 的旧终端（机器目标恢复后收敛已退出/删除终端），
-      // 查询发出后由实时事件新建/更新的条目（seq > startSeq）不受影响。
+      // Prune stale terminals missing from the full supplementary read with seq <= startSeq (reconciles exited/removed terminals after machine recovery);
+      // entries created or updated by live events after the query started (seq > startSeq) are preserved.
       for (const [address, existing] of core.terminals.entries()) {
         if (seenAddresses.has(address)) continue;
         if (existing.seq > startSeq) continue;
@@ -1594,7 +1596,8 @@ export class EnvironmentProjection {
   }
 
   /**
-   * 单终端按需补读（`terminal.get`），严格按 `(startSnapGen, startSeq)` 与 `deletedSeq` 防止旧查询覆盖并发更新或复活删除。
+   * Single-terminal on-demand supplementary read (`terminal.get`), strictly guarded by `(startSnapGen, startSeq)` and `deletedSeq`
+   * so stale replies never overwrite concurrent updates or resurrect removals.
    */
   async #supplementTerminal(
     core: ProjectedLocalCore,
@@ -1614,12 +1617,12 @@ export class EnvironmentProjection {
         return;
       }
 
-      // 删除墓碑检查：查询期间已收到 removed 事件，绝不复活。
+      // Deletion tombstone check: if a removed event arrived during the query, never resurrect.
       const removedAt = core.deletedSeq.get(address);
       if (removedAt !== undefined && removedAt > startSeq) return;
 
       const existing = core.terminals.get(address);
-      // 并发更新保护：查询期间若已有更新事件落地，绝不用旧查询结果覆盖。
+      // Concurrent update protection: if a newer event landed during the query, never overwrite with stale query data.
       if (existing && existing.seq > startSeq) return;
 
       if (rawReply === undefined) {
@@ -1638,7 +1641,7 @@ export class EnvironmentProjection {
       this.#emitTerminalUpsert(core, merged);
       this.#emitDelta(core, "event", address, "supplement");
     } catch {
-      // 单终端按需补读失败不破坏主事件流。
+      // Single-terminal supplementary read failure does not disrupt the main event stream.
     }
   }
 
@@ -1863,7 +1866,7 @@ export class EnvironmentProjection {
     core: ProjectedLocalCore,
     reason: DocInvalidatedEvent["reason"],
   ): void {
-    // 刚收到 missed 正在核对永久身份期间暂不发机器布局失效，待 updateMachines 验明身份后再按结果触发。
+    // While verifying permanent identity after `missed`, defer emitting machine layout invalidations until updateMachines confirms identity.
     if (core.pendingMachineVerify) return;
     const notified = new Set<string>([core.coreId]);
     for (const machine of core.machines) {
@@ -1956,7 +1959,7 @@ export class EnvironmentProjection {
             core.staleMachineTerminals.set(machine.id, liveRaw);
           }
         } else {
-          // 断线、身份失配或 missed 后等待永久身份核对期间，保留上次合法快照，绝不混入未验身份的同名终端。
+          // While disconnected, identity-mismatched, or awaiting permanent identity check after missed, retain the last valid snapshot without mixing unverified same-named terminals.
           const cached = core.staleMachineTerminals.get(machine.id) ?? [];
           for (const raw of cached) {
             const localAddr = raw.address.includes("/")

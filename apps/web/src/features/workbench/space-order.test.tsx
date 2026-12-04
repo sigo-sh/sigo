@@ -7,7 +7,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { EnvironmentClient } from "../environment/environment-api.ts";
 import { useSpaceOrdering } from "./space-order.ts";
 
-// SIGO-198 review：顺序写回失败后同一版本要退避重试，落点未知时本帧不写。
+// SIGO-198 review: retry the same version with backoff after writeback failure, and skip writing on frames with unknown locations.
 
 const posts = vi.hoisted(() => [] as { version: number; order: string[] }[]);
 
@@ -81,7 +81,7 @@ test("写回失败后同一版本会退避重试一次，成功后不再连续�
   await waitFor(() => expect(posts).toHaveLength(2), { timeout: 5000 });
   expect(posts[0]).toEqual({ version: 1, order: ["sp-b", "sp-a"] });
   expect(posts[1]).toEqual({ version: 1, order: ["sp-b", "sp-a"] });
-  // 成功后同一版本同一顺序不再重发。
+  // Do not resend the same version and order after success.
   await new Promise((done) => setTimeout(done, 2500));
   expect(posts).toHaveLength(2);
   unmount();
@@ -121,7 +121,7 @@ test("持续可重试失败有上限，不会每 2 秒无限重试（SIGO-195 re
     const { unmount } = renderHook(() => useSpaceOrdering(environment, targets), {
       wrapper: makeWrapper(),
     });
-    // 首次 + 5 次退避重试后放弃。
+    // Initial attempt + 5 backoff retries before giving up.
     for (let index = 0; index < 6; index++) {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(2000);
@@ -150,7 +150,7 @@ test("落点未知时本帧不写，恢复后同一版本重新写（SIGO-198 re
   );
   await new Promise((done) => setTimeout(done, 200));
   expect(posts).toHaveLength(0);
-  // 落点恢复（pending 清空）后，同一版本、同一顺序会重新发出写回。
+  // Once locations recover (pending cleared), the same version and order are written back again.
   rerender({ complete: true });
   await waitFor(() => expect(posts).toHaveLength(1), { timeout: 3000 });
   expect(posts[0]).toEqual({ version: 1, order: ["sp-b", "sp-a"] });

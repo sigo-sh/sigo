@@ -28,13 +28,13 @@ import { useComputerClient } from "./workbench-context.ts";
 import { spaceLink } from "./workbench-links.ts";
 import { WorktreeDialog } from "./worktree-entry.tsx";
 
-// 侧栏 Spaces 段的一个电脑分组（MainCards 画板）：组头是在线点、电脑名、工作树入口和 `+`，下面是这台电脑上各 core 的 Space 合并列表。
-// 登录账号后每台电脑一组（SIGO-112）：远端掉线时组头换成离线点，已读到的 Space 照常列出。
-// SIGO-198：只列共享布局里的真实 Space；关联工作树的 Space 缩进在仓库第一个主检出 Space 下。
+// Computer group in the sidebar Spaces section (MainCards board): header shows online dot, Computer name, worktree entry, and `+`; below is the merged list of Spaces across cores on this Computer.
+// After signing in to an Account, one group per Computer (SIGO-112): when remote goes offline, header switches to an offline dot while already-loaded Spaces remain listed.
+// SIGO-198: only list real Spaces from the shared layout; linked worktree Spaces indent under the repository's first main checkout Space.
 
 type Selection = { coreId: string; spaceId: string };
 
-/** 这台电脑上的一个 core 是否值得继续挂布局推送和轮询：离线电脑、断线机器都不挂。 */
+/** Whether a core on this Computer should keep layout push and polling active: skip offline Computers and disconnected Machine targets. */
 function coreLayoutReadable(
   status: ComputerStatus,
   core: { machine?: { state: string } | undefined },
@@ -42,7 +42,7 @@ function coreLayoutReadable(
   return layoutReadable(status, core.machine);
 }
 
-/** 组头状态点：在线绿、离线灰、等批准琥珀；无法访问也按离线显示，旁边写原因。 */
+/** Group header status dot: green for online, gray for offline, amber for waiting approval; refused also shows offline with a reason alongside. */
 const HEADER: Record<ComputerStatus, { dot: "done" | "idle" | "attention"; label: string }> = {
   online: { dot: "done", label: "Online" },
   offline: { dot: "idle", label: "Offline" },
@@ -55,7 +55,7 @@ export function ComputerSpaces({
   selected,
 }: {
   computer: Computer;
-  /** 默认 Space 由外框算一次后同时喂侧栏和主区，避免两边按不同顺序各选一个（SIGO-195 review A7）。 */
+  /** Default Space computed once by the outer shell and fed to both sidebar and main area so they never pick differently (SIGO-195 review A7). */
   selected: Selection | undefined;
 }) {
   const { environmentId, directory, status } = computer;
@@ -70,14 +70,14 @@ export function ComputerSpaces({
   const queryClient = useQueryClient();
   const createSpace = useCreateSpace();
   const [worktreeOpen, setWorktreeOpen] = useState(false);
-  // 工作树弹窗打开前的焦点：Esc/取消后还回去，和新建终端弹窗一致（SIGO-195 review A3）。
+  // Focus before opening the worktree dialog: restore on Esc/cancel, matching the new-terminal dialog (SIGO-195 review A3).
   const worktreeFocus = useFocusReturn();
-  // 连点两下只发一次：mutation 的 isPending 要等下一次渲染。
+  // Deduplicate rapid double-clicks: mutation isPending waits for the next render.
   const creating = useRef(false);
-  // 同一次手势的 id 保留到成功：响应丢失后用户再点「＋」复用同一个 id，不会建第二个 Space/终端。
+  // Keep the gesture ID until success: if the response is lost and the user clicks `+` again, reuse the same ID so a second Space/terminal is not created.
   const pendingId = useRef<string | undefined>(undefined);
   const pendingUnknown = useRef(false);
-  // 被拒后组头不再自己轮询；用户在这里重试时忘掉等待中的批准（被拒绝的那次），重新读这台电脑的目录、重新接入。
+  // After refusal, the group header stops polling on its own; retrying here clears the refused pending approval, reloads this Computer's directory, and reconnects.
   async function retry() {
     if (client.target.via === "relay") clearWaitingApproval(client.target);
     await reconnectEnvironmentProjection(client, { force: true });
@@ -87,7 +87,7 @@ export function ComputerSpaces({
     cores,
     layouts.map(({ data }) => data),
   );
-  // 归组结果写回共享布局（SIGO-198）：Herdr App 的 space.move 也收敛到同一顺序。
+  // Write grouped order back to shared layout (SIGO-198): Herdr App space.move converges to the same order.
   const order = spaceOrder(spaces);
   useSpaceOrdering(
     client,
@@ -95,8 +95,8 @@ export function ComputerSpaces({
       const view = layouts[index]?.data;
       const target = order.get(core.coreId);
       if (!view?.value || !target) return [];
-      // 落点未知的 Space（终端已退出、folder 也不可用）可能只是暂时读不到 Git：
-      // 这一轮不写回，免得把它错误地移到顶层，等下一次读取再收敛（SIGO-198 review J4）。
+      // Spaces with unknown locations (terminal exited and folder unavailable) may just have temporarily unreadable Git state:
+      // skip writeback this round to avoid wrongly promoting them to top-level; let the next read converge (SIGO-198 review J4).
       const ids = new Set(view.value.spaces.map(({ id }) => id));
       const complete = !view.pendingRepositories?.some((id) => ids.has(id));
       return [
@@ -106,7 +106,7 @@ export function ComputerSpaces({
           current: view.value.spaces.map(({ id }) => id),
           order: target,
           complete,
-          // 离线电脑和断线机器不尝试写回；恢复后 status/machine.state 变化会重新排（SIGO-195 review A6）。
+          // Skip writeback for offline Computers and disconnected Machine targets; re-ordered once status/machine.state recovers (SIGO-195 review A6).
           reachable: coreLayoutReadable(status, core),
         },
       ];
@@ -120,12 +120,12 @@ export function ComputerSpaces({
   const { name } = computer;
   const header = HEADER[status];
   const loaded = Boolean(directory) && layouts.every(({ data }) => data);
-  // `hc machine` 目标（SIGO-200）：同一台机器可能经多条入口发现，目录已按永久 id 归并；
-  // 断线时仍列在这里，组头写明连接状态，恢复后布局轮询会补读最新文档。
+  // `hc machine` targets (SIGO-200): the same remote machine may be discovered via multiple paths, and the directory merges them by permanent ID;
+  // keep listing when disconnected with connection status in the header, and layout polling catches up once reconnected.
   const machines = cores.flatMap((core) => (core.machine ? [core.machine] : []));
   const offlineMachines = machines.filter((machine) => machine.state !== "connected");
-  // 在线但还没有 Space 的机器也要有可见入口：组头 `+` 默认落在本机，空机器上没有 Space 可选（review L7）。
-  // 只有该机器布局真的读到且没有错误时才说「还没有 Space」，避免首读失败时给出会重复建的入口（review M2）。
+  // Online remote machines without any Spaces still need a visible entry: header `+` targets local by default since empty machines have no Space to select (review L7).
+  // Only report "No Spaces yet" when that machine's layout loaded without error so an initial read failure does not offer a duplicate-creating button (review M2).
   const emptyMachines = cores.filter((core, index) => {
     const layout = layouts[index];
     return (
@@ -135,7 +135,7 @@ export function ComputerSpaces({
       !spaces.some((space) => space.coreId === core.coreId)
     );
   });
-  // 组头 `+` 与工作树入口共用「焦点终端 core → 选中 Space core → cores[0]」（SIGO-195 review A2）。
+  // Header `+` and worktree entry share "focused terminal core -> selected Space core -> cores[0]" (SIGO-195 review A2).
   const focus = useFocusedTerminal();
   const targetCoreId = spaceTargetCore({
     directory: directory && { environmentId: directory.environmentId, cores },
@@ -146,7 +146,7 @@ export function ComputerSpaces({
   const targetReachable =
     status === "online" && (!targetMachine || targetMachine.state === "connected");
   const targetCwd = useFocusedTerminalCwd(environmentId, targetCoreId ?? "");
-  // 工作树入口（SIGO-199）同样按目标 core 上的 Space 列检出；焦点在机器终端时不会误用本机仓库。
+  // Worktree entry (SIGO-199) also lists checkouts from a Space on the target core; when focused on a remote machine terminal, never use the local repo by mistake.
   const entrySpace = spaces.find(({ coreId }) => coreId === targetCoreId) ?? shown ?? spaces[0];
   const entryIndex = entrySpace
     ? cores.findIndex(({ coreId }) => coreId === entrySpace.coreId)
@@ -155,11 +155,11 @@ export function ComputerSpaces({
   const entryPending = Boolean(
     entrySpace && entryLayout?.pendingRepositories?.includes(entrySpace.spaceId),
   );
-  // 新建 Space 走布局 intent（F6b）：远端电脑经 Web 的中继客户端发出，由那台电脑的 Access 校验本设备受信后执行；
-  // 等批准、被拒或离线时那台电脑不会接受，组头不给 `+`。
+  // Creating a Space uses a layout intent (F6b): for remote Computers it goes through Web's Relay client and is verified by that Computer's Access for this Trusted device;
+  // when waiting for approval, refused, or offline, that Computer will not accept it, so hide `+` in the header.
   const canCreate = computer.local || status === "online";
 
-  /** 打开工作树入口前记下焦点；Esc/取消时还回去，不让焦点落到 body（SIGO-195 review A3）。 */
+  /** Capture focus before opening the worktree entry; restore on Esc/cancel so focus never falls back to body (SIGO-195 review A3). */
   function openWorktrees() {
     worktreeFocus.capture();
     setWorktreeOpen(true);
@@ -170,13 +170,13 @@ export function ComputerSpaces({
     worktreeFocus.restore();
   }
 
-  /** 进入已有或新建的 Space：焦点跟随新页面，不再还给组头按钮。 */
+  /** Entered an existing or new Space: focus follows the new page instead of returning to the group header button. */
   function enteredWorktrees() {
     setWorktreeOpen(false);
     worktreeFocus.forget();
   }
 
-  /** 一步新建（SIGO-197）：不再先问名字；用时序里的实际 cwd，建好后进入新 Space 并把焦点交给首个终端。 */
+  /** One-step create (SIGO-197): no longer prompts for a name; uses the live cwd from timing, enters the new Space, and focuses its first terminal. */
   function addSpace(coreId: string | undefined, cwd: string | undefined) {
     if (!coreId || creating.current) return;
     creating.current = true;
@@ -222,7 +222,7 @@ export function ComputerSpaces({
       data-status={status}
       className="flex flex-col gap-px"
     >
-      {/* 组头吸顶：Space 多、段内滚动时 `+` 仍在手边。 */}
+      {/* Sticky group header: keeps `+` within reach when scrolling a long list of Spaces. */}
       <div className="sticky top-0 z-10 flex h-5.5 flex-none items-center gap-1.5 bg-surface-ground pr-1 pl-2 text-caption font-medium text-fg-subtle">
         <StatusDot status={header.dot} variant="dot" title={header.label} />
         <span className="sr-only">{header.label}</span>
@@ -353,8 +353,8 @@ export function ComputerSpaces({
 }
 
 /**
- * 侧栏的一行 Space。选中只订阅自己（SIGO-290）：本地呈现就地切换时由窗口的选中态 store 决定，否则按地址里
- * 已显示的 Space；完整交接准备期间底色跟随准备中的选择（ADR-0025 修订）。
+ * Sidebar row for a Space. Subscribes only to its own selection (SIGO-290): driven by the window selection store during in-place local presentation switches,
+ * otherwise by the Space currently shown in the URL; during full handoff preparation, highlight follows the preparing selection (ADR-0025 revision).
  */
 function SpaceRow({
   environmentId,

@@ -1,5 +1,5 @@
-// 设置分组：标题 / HIG 页眉 + 卡片行 + 分组注释。
-// 行末自动标记 last，分隔线由 SettingsRow 内层描边收口。
+// Settings group: title / HIG section caption + card rows + group footer.
+// Automatically marks the last row so SettingsRow handles inner divider borders.
 import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { Text, View, type StyleProp, type ViewStyle } from "react-native";
 

@@ -4,7 +4,7 @@ import { registerPushAll } from "../push-notifications.ts";
 import { Button, Callout, Inset, SectionTitle } from "../ui/index.ts";
 import type { ComputerInbox } from "./account-inbox-feed.ts";
 
-/** 为在线的电脑登记加密提醒（每台电脑各自保存这台手机的推送登记）。 */
+/** Register encrypted notifications for online computers (each computer stores this phone's push registration). */
 export function InboxPushRegistration({
   service,
   inboxes,

@@ -7,9 +7,9 @@ import { EnvironmentError, openInboxItem } from "../environment-api.ts";
 import { AccessRefused } from "../environment/join.ts";
 import { relayConnectionFor } from "../environment/relay.ts";
 
-// Inbox 的请求核对（SIGO-204 起）：点按推送或 blocked 条目时先向那台电脑确认请求仍有效，
-// 仍有效才打开终端。核对可能比用户下一步操作慢；离开时取消，迟到的结果不能再把用户从
-// 刚打开的终端切走（SIGO-202 A5）。
+// Inbox request verification (since SIGO-204): tapping a notification or blocked entry first confirms with that computer that the request is still active
+// before opening the terminal. Verification may lag behind the user's next action; cancel on leave so a late result cannot navigate away
+// from a newly opened terminal (SIGO-202 A5).
 
 const messages = {
   handled: "This request has already been handled.",
@@ -20,8 +20,8 @@ const messages = {
 };
 
 /**
- * 要核对的请求：点按推送带来的，或点开的 blocked 条目。带 `reply` 时不进终端，而是打开这项请求的
- * 快速回复页（锁屏动作过期或结果未知、Android 12 以下进 App 确认按键）。
+ * Request to verify: triggered by tapping a notification or a blocked entry. When `reply` is set, opens Quick reply for this request
+ * instead of the terminal (lock-screen action stale/unconfirmed, or pre-Android 12 entering the app to confirm the key).
  */
 export interface InboxVerification {
   environmentId: string;
@@ -36,7 +36,7 @@ export function verificationFailure(error: unknown) {
   return "Could not verify this request right now. Please try again.";
 }
 
-/** 核对请求：仍有效就打开终端，否则说明原因。离开页面或主动导航时调用 `cancel`。 */
+/** Verify request: open the terminal if still active, otherwise show the reason. Call `cancel` when leaving or navigating elsewhere. */
 export function useVerification(
   service: URL,
   initial: InboxVerification | undefined,
@@ -64,7 +64,7 @@ export function useVerification(
       )
       .finally(() => {
         if (active.current === controller) active.current = undefined;
-        // 期间又发起了新的核对时不要清掉它。
+        // Do not clear if a newer verification started in the meantime.
         if (!signal.aborted)
           setVerifying((current) => (current === verifying ? undefined : current));
       });
@@ -77,7 +77,7 @@ export function useVerification(
       setNotice(undefined);
       setVerifying(next);
     },
-    /** 用户已经打开别的终端 / 快速回复：取消在途核对，迟到的结果不再导航。 */
+    /** User opened another terminal / Quick reply: cancel in-flight verification so a late result does not navigate. */
     cancel() {
       active.current?.abort();
       active.current = undefined;

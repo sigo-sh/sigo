@@ -1,14 +1,14 @@
-// 「盒式输入框」的唯一实现 —— 浮动 label 形态（换代自 placeholder 形态）：
-// 空且未聚焦时 label 居中充当占位，聚焦或有值时缩放上移到框的左上角常驻。
+// Sole implementation of the boxed input field -- floating label variant (replacing placeholder style):
+// centered as a placeholder when empty and unfocused, then scales and lifts to the top-left when focused or non-empty.
 //
-// 四档度量枚举照稿钦定，不开放 height / pad / radius / fontSize 数值 props：
-//   md（默认）= 主档：52(r14) / pad 14 / 值 16 / rest 14 / label 11
-//   sm         = 双列紧凑框：46(r12) / pad 13 / 值 14 / rest 14
-//   ticket     = 票据框：48(r12) / 值 16 / rest 14
-//   auth       = 登录 / onboarding 大框：56(r14) / pad 18 / 值 16 / rest 16
+// Four fixed size presets from the design spec; numeric height / pad / radius / fontSize props are intentionally omitted:
+//   md (default) = primary: 52(r14) / pad 14 / value 16 / rest 14 / label 11
+//   sm           = compact two-column: 46(r12) / pad 13 / value 14 / rest 14
+//   ticket       = ticket box: 48(r12) / value 16 / rest 14
+//   auth         = login / onboarding large box: 56(r14) / pad 18 / value 16 / rest 16
 //
-// 值默认走等宽数字体；`mono={false}` 换普通字体。
-// 动画走 Reanimated 4 的 CSS transitions，动 `transform`（scale + translateY），不改 `fontSize`。
+// Values default to tabular/monospace digits; pass `mono={false}` for regular font.
+// Animated with Reanimated 4 CSS transitions on `transform` (scale + translateY), leaving `fontSize` unchanged.
 import { useState, type ReactNode, type Ref } from "react";
 import { Pressable, Text, View, type TextInputInstance, type TextInputProps } from "react-native";
 import Animated from "react-native-reanimated";
@@ -28,14 +28,14 @@ interface FieldMetrics {
   readonly radius: number;
   readonly pad: number;
   readonly fontSize: number;
-  /** label 未上浮时的字号（充当占位）。 */
+  /** Resting label font size when acting as placeholder. */
   readonly restSize: number;
-  /** label 上浮后的字号 —— 只用来算缩放比，不真的改 fontSize。 */
+  /** Lifted label font size -- used only to compute scale ratio without changing fontSize. */
   readonly labelSize: number;
   readonly gap: number;
 }
 
-/** 字号随平台字号阶梯（useTypeRamp），尺寸档本身两端相同。 */
+/** Font sizes follow the platform type ramp (useTypeRamp); size tiers are identical across platforms. */
 function fieldMetrics(typeRamp: TypeRamp): Record<FieldSize, FieldMetrics> {
   return {
     md: {
@@ -77,24 +77,24 @@ function fieldMetrics(typeRamp: TypeRamp): Record<FieldSize, FieldMetrics> {
   };
 }
 
-/** 值行与 label 行的竖直摆位。 */
+/** Vertical positioning of the value row and label row. */
 function layoutOf(m: FieldMetrics) {
   const valueHeight = m.fontSize * 1.1;
   const bottom = Math.max(3, Math.round((m.height - valueHeight - m.labelSize - m.gap) / 2));
   return {
     valueHeight,
-    /** 值行距框底的内距。 */
+    /** Bottom inset of the value row from the box bottom. */
     bottom,
-    /** label 上浮位移（框中线 → 值行上方那条 label 线）。 */
+    /** Vertical lift of the label (box center -> label line above the value row). */
     lift: bottom + valueHeight + m.gap + m.labelSize / 2 - m.height / 2,
-    /** 上浮后的缩放比 —— 用 transform 表达字号变化，避开文本重排。 */
+    /** Scale ratio when lifted -- expresses size change via transform to avoid text reflow. */
     scale: m.labelSize / m.restSize,
   };
 }
 
 /**
- * 「怎么打字」这一轴 —— 键盘类型 / 自动填充 / 提交键，原样透传给输入本体。
- * 白名单 `Pick`，不是整个 `TextInputProps`：外框度量与配色仍归原语独占。
+ * Input behavior axis -- keyboard type / autofill / submit key, forwarded directly to the underlying input.
+ * Uses an explicit `Pick` allowlist instead of all `TextInputProps` so box metrics and colors stay encapsulated.
  */
 type FieldInputBehavior = Pick<
   TextInputProps,
@@ -114,36 +114,36 @@ type FieldInputBehavior = Pick<
 export interface FieldProps extends FieldInputBehavior {
   value: string;
   onChangeText: (text: string) => void;
-  /** 可见 label（浮动），默认充当读屏可访问名。 */
+  /** Visible floating label; also used as the default accessibility label. */
   label: string;
   editable?: boolean;
   inputMode?: "decimal" | "numeric" | "email";
-  /** 尺寸档（默认 md）。 */
+  /** Size tier (default md). */
   size?: FieldSize;
-  /** 值是否走等宽数字体（默认 true）；邮箱这类非数值内容传 false。 */
+  /** Whether the value uses a monospace digit font (default true); pass false for non-numeric text like email. */
   mono?: boolean;
-  /** 传入则在有值时显示清除 ×。 */
+  /** Shows a clear (x) button when non-empty. */
   onClear?: () => void;
-  /** 清除键的 testID。 */
+  /** testID for the clear button. */
   clearTestID?: string;
   /**
-   * 密文框：自己管遮显和右侧眼睛（显示 / 隐藏）。
-   * 不要再同时传 `secureTextEntry` —— 那个只是裸透传，不带眼睛。
+   * Password input mode: manages masking and the trailing eye toggle (show / hide).
+   * Do not also pass `secureTextEntry`, which only forwards the raw prop without the eye toggle.
    */
   secure?: boolean;
-  /** 右侧纯文本单位。 */
+  /** Trailing plain-text unit label. */
   unit?: string;
-  /** 左附件。 */
+  /** Leading slot content. */
   left?: ReactNode;
-  /** 自定义右附件（覆盖 unit）。 */
+  /** Custom trailing slot content (overrides unit). */
   right?: ReactNode;
-  /** 容器透传（flex 分配 / 外边距）。 */
+  /** Container className pass-through (flex sizing / margins). */
   className?: string;
-  /** 仅在读屏可读名 ≠ 可见 label 时传；默认取 `label`。 */
+  /** Pass only when the screen-reader label differs from the visible label; defaults to `label`. */
   accessibilityLabel?: string;
-  /** 输入本体的 testID。 */
+  /** testID for the underlying input element. */
   testID?: string;
-  /** 接到原生 TextInput，供表单程序化 focus。 */
+  /** Ref forwarded to the native TextInput for programmatic focus. */
   inputRef?: Ref<TextInputInstance>;
   onFocus?: () => void;
   onBlur?: () => void;
@@ -188,12 +188,12 @@ export function Field({
   const doneLabel = numericDoneLabel(inputMode, keyboardType);
   const metrics = fieldMetrics(useTypeRamp())[size];
   const { valueHeight, bottom, lift, scale } = layoutOf(metrics);
-  // 「上浮态」= 聚焦 或 有值。有值时不回落，否则一失焦就又盖住已填内容。
+  // "Lifted" state = focused or non-empty. Stays up when non-empty so blurring does not cover entered text.
   const up = focused || value.length > 0;
 
   const rightNode = right ?? unit;
   const hasRight = rightNode !== undefined || (onClear != null && value.length > 0) || secure;
-  // gap 恒在：清除键出现只该收窄输入宽度，不该让左附件与文字横向跳一下。
+  // Keep gap active so showing the clear button narrows input width without shifting the left slot or text.
   const box = [
     "flex-row items-center bg-fill-regular",
     hasRight || left != null ? (size === "md" ? "gap-2" : "gap-1") : undefined,
@@ -213,7 +213,7 @@ export function Field({
     >
       {left}
       <View className="h-full min-w-0 flex-1">
-        {/* label 层：绝对铺满、竖直居中，缩放锚点钉在左侧中线，故上浮时左边缘不动。 */}
+        {/* Label layer: fills container and centers vertically with left-center origin so the left edge stays fixed when lifted. */}
         <View className="absolute inset-0 items-start justify-center" pointerEvents="none">
           <Animated.Text
             numberOfLines={1}
@@ -230,8 +230,8 @@ export function Field({
             {label}
           </Animated.Text>
         </View>
-        {/* 输入行为档逐个条件透传：别「顺手收成一个 rest 对象再 spread」——那是每帧新对象，
-            React Compiler 的 memo 依赖当场失效。 */}
+        {/* Forward input behavior props individually: do not bundle into a rest object and spread,
+            which creates a new object each frame and invalidates React Compiler memoization. */}
         <Input
           {...(autoCapitalize === undefined ? {} : { autoCapitalize })}
           {...(autoComplete === undefined ? {} : { autoComplete })}
@@ -264,8 +264,8 @@ export function Field({
             setFocused(false);
             onBlur?.();
           }}
-          // 绝对铺满而不是只占值行：整个框高都可点，点上半区也进得了输入；
-          // 文字靠上下内距压到值行上。
+          // Fill the entire box rather than just the value row so tapping the upper half also focuses input;
+          // top/bottom padding aligns text onto the value row.
           className={mono ? "text-fg font-mono-bold" : "font-semibold text-fg"}
           style={{
             position: "absolute",

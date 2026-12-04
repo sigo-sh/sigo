@@ -1,10 +1,10 @@
-// 一个挂载的上行对账（ADR-0016 修订、ADR-0028、SIGO-300）：Web 的数据通道 worker 与手机终端页共用。
+// Uplink reconciliation for a single mount (ADR-0016 rev, ADR-0028, SIGO-300): shared by the web data-channel worker and mobile terminal screen.
 //
-// - 接管按客户端分配的 takeId 对账：只有最新一次接管的回执决定排队内容的去留，更早的回执只更新控制状态。
-// - 代次（epoch）由 Companion 按挂载单调分配，跟着每条控制记录走；输入与图片默认带此刻的代次。
-// - 输入按 ≤64 KiB、图片按 ≤32 KiB 切片，每片一个递增序号（同一序号空间），Companion 逐片回执；
-//   回执按序号找回调用方交来的 token（输入、图片或一次写入）。
-// 只产出记录、不发送：传输、排队与重试策略留在调用方。
+// - Take control reconciles by client-assigned takeId: only the latest take reply decides whether queued inputs stay or drop; earlier replies only update control state.
+// - Epoch is assigned monotonically per mount by Companion and travels with every control record; input and image records carry the current epoch by default.
+// - Input is chunked at <=64 KiB and images at <=32 KiB, each with a monotonic sequence number (same sequence space), receipted per chunk by Companion;
+//   receipts resolve back to the caller-provided token (input, image, or a single write) by sequence number.
+// Produces records only without sending: transport, queueing, and retry policy stay with the caller.
 import {
   MAX_TERMINAL_INPUT_CHUNK_BYTES,
   type ControlRecord,
@@ -23,7 +23,7 @@ export interface UplinkImage {
   readonly bracketed: boolean;
 }
 
-/** 一条接管回执：`latest` 为假时这次接管已被更新的一次取代。 */
+/** Reply for a take request: when `latest` is false, this take was superseded by a newer one. */
 export interface TakeAnswer {
   takeId: number;
   take: Exclude<TakeResult, "none">;
@@ -39,40 +39,40 @@ export class MountUplink<T> {
   #epoch = 0;
   #nextTakeId = 1;
   #nextSeq = 1;
-  /** 发出、还没回执的接管。 */
+  /** In-flight take requests awaiting a reply. */
   readonly #takes = new Set<number>();
   #latestTake: number | undefined;
-  /** 发出、还没回执的切片：序号 → token，按发送顺序。 */
+  /** In-flight chunks awaiting a receipt: seq -> token, in send order. */
   readonly #inflight = new Map<number, T>();
 
   constructor(mountId: number) {
     this.mountId = mountId;
   }
 
-  /** 最近一条控制记录的代次。 */
+  /** Epoch from the most recent control record. */
   get epoch(): number {
     return this.#epoch;
   }
 
-  /** 最新一次还没回执的接管。 */
+  /** Latest in-flight take request awaiting a reply. */
   get pendingTake(): number | undefined {
     return this.#latestTake;
   }
 
-  /** 接管加 RESIZE 合成一条记录；`takeId` 省略时按挂载递增分配。 */
+  /** Combine take control and RESIZE into one record; assigns per-mount `takeId` sequentially if omitted. */
   take(grid: TerminalGrid, takeId: number = this.#nextTakeId++): UpstreamRecord {
     this.#takes.add(takeId);
     this.#latestTake = takeId;
     return { kind: "take", mountId: this.mountId, takeId, cols: grid.cols, rows: grid.rows };
   }
 
-  /** 不再等在途的接管（超时、挂载卸下）：之后到的回执只更新控制状态。 */
+  /** Stop waiting for in-flight take requests (timeout, unmounted): later replies only update control state. */
   abandonTake(): void {
     this.#takes.clear();
     this.#latestTake = undefined;
   }
 
-  /** 收下一条控制记录：更新代次；它回复的是在途接管时给出结果。 */
+  /** Apply a control record: update epoch; returns a result if it answers an in-flight take request. */
   control(record: ControlRecord): TakeAnswer | undefined {
     this.#epoch = record.epoch;
     if (record.takeId === 0 || record.take === "none" || !this.#takes.delete(record.takeId))
@@ -82,7 +82,7 @@ export class MountUplink<T> {
     return { takeId: record.takeId, take: record.take, latest };
   }
 
-  /** 输入切片成 input 记录；每片登记到 `token` 下等回执。 */
+  /** Chunk input into input records; register each chunk under `token` for receipt tracking. */
   input(data: Uint8Array, token: T, epoch: number = this.#epoch): UpstreamRecord[] {
     const records: UpstreamRecord[] = [];
     for (let offset = 0; offset < data.byteLength; offset += MAX_TERMINAL_INPUT_CHUNK_BYTES) {
@@ -93,7 +93,7 @@ export class MountUplink<T> {
     return records;
   }
 
-  /** 图片切片成 image 记录（末片带括号粘贴模式）；每片登记到 `token` 下等回执。 */
+  /** Chunk image into image records (final chunk carries bracketed paste flag); register each chunk under `token` for receipt tracking. */
   image(image: UplinkImage, token: T, epoch: number = this.#epoch): UpstreamRecord[] {
     const { data } = image;
     const records: UpstreamRecord[] = [];
@@ -116,7 +116,7 @@ export class MountUplink<T> {
     return records;
   }
 
-  /** 一条回执对应的发送；已经取回或不认识的序号给 undefined。 */
+  /** Resolve a receipt to its corresponding send; returns undefined if already taken or unknown seq. */
   receipt(record: InputReceipt): UplinkReceipt<T> | undefined {
     const token = this.#inflight.get(record.seq);
     if (token === undefined) return undefined;
@@ -127,8 +127,8 @@ export class MountUplink<T> {
   }
 
   /**
-   * 取回还在途的发送（从序号 `from` 起，省略则全部），按发送顺序、同一 token 只出现一次；之后它们的回执不再认。
-   * 同一代次上被拒那条之后发出的也会被拒，调用方据此一起重发或报没发出。
+   * Reclaim in-flight sends (starting from `from`, or all if omitted) in send order with each token appearing once; their subsequent receipts are ignored.
+   * Any send issued after a rejected one in the same epoch will also be rejected, so callers use this to resend or fail them together.
    */
   takeInflight(from = 0): T[] {
     const tokens: T[] = [];
@@ -140,7 +140,7 @@ export class MountUplink<T> {
     return tokens;
   }
 
-  /** 不再等这次发送其余分片的回执（它已整体算作没发出）。 */
+  /** Stop waiting for receipts of remaining chunks for this send (already treated as unsent overall). */
   forget(token: T): void {
     for (const [seq, item] of this.#inflight) if (item === token) this.#inflight.delete(seq);
   }

@@ -1,4 +1,4 @@
-// Gallery：组合件——提示、加载 / 空 / 错误态、列表行、设置分组、底部动作。
+// Gallery: composite patterns -- notices, loading/empty/error states, list rows, settings groups, bottom actions.
 import { useState } from "react";
 import { Text, View } from "react-native";
 

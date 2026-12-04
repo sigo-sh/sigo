@@ -7,7 +7,7 @@ import { overlayEntries } from "./entries/overlays.tsx";
 import { patternEntries } from "./entries/patterns.tsx";
 import type { GalleryEntry } from "./entry.ts";
 
-// 各分组合并成完整目录：catalog 里每个 id 必须恰有一页，缺一页这里 tsc 报错。
+// Merge all groups into the full registry: every id in catalog must have exactly one page; missing pages fail tsc here.
 export const GALLERY: Record<GalleryId, GalleryEntry> = {
   ...actionEntries,
   ...chatEntries,

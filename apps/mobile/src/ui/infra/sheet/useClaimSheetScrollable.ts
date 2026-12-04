@@ -1,4 +1,4 @@
-// `SheetScrollView` / `SheetFlashList` 共用的登记接线：挂载（且 active）期间把实例登记为原生 sheet 的 scrollable。
+// Shared claim wiring for `SheetScrollView` / `SheetFlashList`: claims the instance as the native sheet's scrollable while mounted (and active).
 import { useLayoutEffect, useRef } from "react";
 
 import { useSheetScope, type SheetScrollable } from "./sheetScope.ts";

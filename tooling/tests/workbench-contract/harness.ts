@@ -1,7 +1,7 @@
-// 工作台 API 契约测试的骨架：一份用例（cases.ts），按「传输 × 身份」参数化运行。
-// 新增一种传输或身份只需写一个 `WorkbenchTransport` 适配器并登记进 workbench-contract.spec.ts，用例不动。
-// 适配器只负责「把一条 POST 交给环境、把 Web `Response` 交回来」（`WorkbenchWire`）和「以什么身份连」
-// （`localOwnerClient` / `trustedDeviceClient`）；状态码、流和探针读数的断言都在用例里。
+// Skeleton for Workbench API contract tests: a single suite of cases (cases.ts), parameterized by transport x identity.
+// To add a transport or identity, just write a `WorkbenchTransport` adapter and register it in workbench-contract.spec.ts without touching cases.
+// The adapter is only responsible for sending a POST to the Environment and returning the Web `Response` (`WorkbenchWire`), plus how to authenticate
+// (`localOwnerClient` / `trustedDeviceClient`); status codes, streams, and probe readings are all asserted in the cases.
 import type { Browser } from "@playwright/test";
 
 import type { ControlHolder } from "../../../contexts/terminals/src/contract.ts";
@@ -10,16 +10,16 @@ import type { TestDevice } from "../environment-client.ts";
 
 export type ContractCore = Awaited<ReturnType<typeof startCore>>;
 
-/** 一次 POST 的原始结果：Web `Response`（流式响应体）与环境下发的 AccessSession 变化。 */
+/** Raw result of one POST: Web `Response` (streaming body) and any AccessSession update issued by the Environment. */
 export interface WireReply {
   response: Response;
-  /** 新的 AccessSession；null 表示清除，undefined 表示没变（本机主人传输恒为 undefined）。 */
+  /** New AccessSession; null clears it, undefined leaves it unchanged (always undefined for Local owner transports). */
   session?: string | null | undefined;
 }
 
 /**
- * 传输：把一条工作台请求（路径、JSON 文本、当前 AccessSession）交给环境。
- * 桌面协议是进程内的 `Request → Response`，loopback 是本机 HTTP（Cookie 带会话），中继是端到端加密隧道。
+ * Transport: delivers a workbench request (path, JSON text, current AccessSession) to the Environment.
+ * Desktop protocol is in-process `Request -> Response`, loopback is local HTTP (session in Cookie), and Relay is an E2E encrypted tunnel.
  */
 export interface WorkbenchWire {
   post(path: string, body: string, session: string | null, signal: AbortSignal): Promise<WireReply>;
@@ -27,53 +27,53 @@ export interface WorkbenchWire {
 
 export interface ContractReply {
   status: number;
-  /** 按 JSON 解析的响应体；空体为 undefined。 */
+  /** Parsed JSON response body; undefined when empty. */
   body: unknown;
-  /** 环境回复的响应头（中继隧道只带状态码与内容类型，其余头不转发）。 */
+  /** Response headers from the Environment (Relay tunnel forwards only status and content-type; other headers are omitted). */
   headers: Headers;
 }
 
-/** 一条 NDJSON 流：非 200 时 `body` 是错误体，`next` 立即结束。 */
+/** An NDJSON stream: on non-200, `body` holds the error payload and `next` finishes immediately. */
 export interface ContractStream {
   status: number;
   body: unknown;
-  /** 下一条事件；流结束时为 undefined，超时抛错。 */
+  /** Next event; undefined at end of stream, throws on timeout. */
   next(timeoutMs?: number): Promise<unknown>;
-  /** 一直读到满足条件的事件并返回它，之前的事件丢弃。 */
+  /** Read until an event matches the predicate and return it, discarding earlier events. */
   until<T>(match: (event: unknown) => event is T, timeoutMs?: number): Promise<T>;
   close(): Promise<void>;
 }
 
-/** 一个已认证的客户端：本机主人（桌面窗口、本机浏览器）或某台受信设备。 */
+/** An authenticated client: Local owner (desktop window, local browser) or a Trusted device. */
 export interface WorkbenchClient {
-  /** 这一方接管后，其他查看者在控制事件里看到的 holder。 */
+  /** The holder seen by other viewers in control events after this side takes control. */
   readonly holder: ControlHolder;
   request(path: string, body?: object): Promise<ContractReply>;
   stream(path: string, body?: object): Promise<ContractStream>;
-  /** 原样发一段请求体文本（不带设备证明），用来验请求体上限这类边界。 */
+  /** Send a raw request body string (without device proof) to test limits such as payload size bounds. */
   requestText(path: string, text: string): Promise<ContractReply>;
-  /** 不带设备证明发一次，只取状态码并丢掉响应体（歧义流由调用方关掉）；受信设备应为 403。 */
+  /** Send once without device proof, read only the status code, and discard the body (ambiguous streams are closed by caller); Trusted devices should receive 403. */
   probe(path: string, body?: object): Promise<number>;
 }
 
-/** 一次运行里的环境：同一个 core 上，按需开出互相独立的客户端。 */
+/** Environment for a single run: spawns independent clients on demand against the same core. */
 export interface ContractEnvironment {
   environmentId: string;
   /**
-   * 开一个新客户端（新窗口、新标签页、新设备），与已开的客户端同时有效。`label` 是设备名。
+   * Open a new client (new window, tab, or device) concurrently valid alongside existing clients. `label` is the device name.
    */
   client(label: string): Promise<WorkbenchClient>;
   stop(): Promise<void>;
 }
 
 export interface TransportContext {
-  /** 本次运行的临时根目录（已存在，状态目录等放在其下）。 */
+  /** Temporary root directory for this run (already exists; state directories etc. live underneath). */
   root: string;
   core: ContractCore;
   browser: Browser;
 }
 
-/** 契约用例的 id：传输适配器按 id 标注偏差。 */
+/** Contract case ID: transport adapters annotate deviations by ID. */
 export type ContractCaseId =
   | "directory"
   | "environment-stream"
@@ -93,19 +93,19 @@ export type ContractCaseId =
   | "device-policy";
 
 export interface WorkbenchTransport {
-  /** 传输名，如「桌面协议」「loopback」「中继」。 */
+  /** Transport name, e.g., desktop protocol, loopback, Relay. */
   name: string;
-  /** 身份名，如「本机主人」「受信设备」。 */
+  /** Identity name, e.g., Local owner, Trusted device. */
   identity: string;
-  /** 这个身份要不要为工作台接口提交设备证明（本机主人由传输层证明，受信设备要签）。 */
+  /** Whether this identity must attach device proof for workbench endpoints (Local owner is proven by transport; Trusted device must sign). */
   proofRequired: boolean;
   /**
-   * 能同时保持两个独立客户端吗；不能时写原因，多客户端用例跳过并带上原因。
+   * Whether two independent clients can stay connected concurrently; otherwise provide the reason and multi-client cases skip with it.
    */
   multiClient: true | string;
   /**
-   * 已知的跨传输行为差异：用例 id → 「偏差说明（后续票号）」。标注的用例按 `test.fail` 运行：
-   * 仍不一致时算通过，一旦被修好就会报「意外通过」，提醒删掉这条标注。
+   * Known cross-transport behavioral differences: case id -> "deviation note (follow-up ticket)". Annotated cases run under `test.fail`:
+   * they pass while still divergent and report an unexpected pass once fixed as a reminder to remove the annotation.
    */
   deviations: Partial<Record<ContractCaseId, string>>;
   start(context: TransportContext): Promise<ContractEnvironment>;
@@ -116,7 +116,7 @@ async function readJson(response: Response): Promise<unknown> {
   return text ? (JSON.parse(text) as unknown) : undefined;
 }
 
-/** 200 的 NDJSON 响应体逐行读。 */
+/** Read a 200 NDJSON response body line by line. */
 function streamOf(
   body: ReadableStream<Uint8Array<ArrayBuffer>>,
   abort: () => void,
@@ -171,7 +171,7 @@ function streamOf(
   };
 }
 
-/** 发请求的公共部分：每条请求一个 AbortController，流关闭时一并中止。 */
+/** Shared request dispatch: one AbortController per request, aborted together when the stream closes. */
 async function send(
   wire: WorkbenchWire,
   path: string,
@@ -198,7 +198,7 @@ async function streamReply(reply: WireReply, abort: () => void): Promise<Contrac
   };
 }
 
-/** 本机主人：传输层已证明身份（桌面靠窗口边界），请求不带会话、不带设备证明。 */
+/** Local owner: transport already proves identity (desktop via window boundary); requests omit session and device proof. */
 export function localOwnerClient(wire: WorkbenchWire, holder: ControlHolder): WorkbenchClient {
   return {
     holder,
@@ -231,7 +231,7 @@ export function localOwnerClient(wire: WorkbenchWire, holder: ControlHolder): Wo
   };
 }
 
-/** 工作台各接口要的设备证明用途（与 Web 的 `workbenchProof` 一致）；不在表里的接口不带证明。 */
+/** Device proof purposes required per workbench endpoint (matches Web's `workbenchProof`); endpoints outside this table require no proof. */
 const PROOF_PURPOSES: Readonly<Record<string, string>> = {
   "/api/terminals": "directory",
   "/api/environment/stream": "directory",
@@ -247,8 +247,8 @@ const PROOF_PURPOSES: Readonly<Record<string, string>> = {
 };
 
 /**
- * 受信设备：带 AccessSession（随回复更新），按接口取挑战、用设备钥签证明。
- * `session` 是设备接入（grant、扫码 ticket）后拿到的会话。
+ * Trusted device: carries AccessSession (updated from replies), fetches a challenge per endpoint, and signs proof with the device key.
+ * `session` is obtained when the device attaches (via grant or QR ticket).
  */
 export function trustedDeviceClient(
   wire: WorkbenchWire,

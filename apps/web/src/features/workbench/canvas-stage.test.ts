@@ -2,8 +2,8 @@ import { describe, expect, test } from "vitest";
 
 import { tabKey } from "./canvas-stage.ts";
 
-// 舞台的标签键（SIGO-282 review A9）：结构化的 Space + 标签，同一对总是同一个键（可作 Map 键、effect 依赖），
-// 读 Space 不靠解析字符串。
+// Stage tab key (SIGO-282 review A9): structured Space + Tab pair; the same pair always returns the same key (usable as Map key or effect dependency),
+// and reading Space does not rely on string parsing.
 describe("tabKey", () => {
   test("同一对 Space 与标签得到同一个键，字段直接可读", () => {
     const key = tabKey("space-1", "tab-1");

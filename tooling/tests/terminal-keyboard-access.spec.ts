@@ -58,13 +58,13 @@ test("Web 未校准也能点一下终端就输入，标题栏只有一行，校�
     const menu = page.getByRole("button", { name: "Pane menu" });
     await waitForScene(page, { until: "interactive", target: page.locator("body") });
 
-    // 对齐 Herdr App：没有底部键盘提示条，标题栏不换行，`终端 | 对话` 在窗格菜单里。
+    // Matches Herdr App: no bottom keyboard hint bar, title bar never wraps, and `Terminal | Chat` lives in the pane menu.
     await expect(page.getByRole("button", { name: "Enter terminal input" })).toHaveCount(0);
     await expect(page.getByRole("group", { name: "View" })).toHaveCount(0);
     const head = page.locator('[data-slot="pane-card-head"]');
     expect(await head.evaluate((element) => getComputedStyle(element).flexWrap)).toBe("nowrap");
 
-    // 未校准退出键也能直接输入：点一下画面就交给终端。
+    // Typing works directly even with an uncalibrated exit key: clicking the screen focuses terminal input.
     const before = await probe();
     await output.locator("canvas").click();
     await expect(input).toBeFocused();
@@ -72,7 +72,7 @@ test("Web 未校准也能点一下终端就输入，标题栏只有一行，校�
     await expect.poll(async () => (await probe()).keys).toBe("61");
     await page.screenshot({ path: join(evidence, "access-web-direct-input.png") });
 
-    // 输出区按 Enter 进入输入，Shift+Enter 直达标题栏里的窗格菜单。
+    // Pressing Enter in the output region enters input; Shift+Enter jumps straight to the pane menu in the title bar.
     await output.focus();
     await expect(output).toBeFocused();
     await page.keyboard.press("Shift+Enter");
@@ -91,7 +91,7 @@ test("Web 未校准也能点一下终端就输入，标题栏只有一行，校�
     await page.keyboard.type("b");
     await expect.poll(async () => (await probe()).keys).toBe("6162");
 
-    // 在快捷键设置里校准退出键后，输入时按它回到输出区。
+    // After calibrating the exit key in shortcut settings, pressing it while typing returns to the output region.
     await page.getByRole("button", { name: "Jump to terminal or Space" }).click();
     await page
       .getByRole("dialog", { name: "Command palette" })
@@ -193,7 +193,7 @@ for (const scenario of ["另一窗口先确认", "原校准区离开"] as const)
         calibration(target).getByRole("button", { name: "Save exit shortcut" });
 
       async function attempt(target: Page, alternate = false) {
-        // 退出键校准入口在快捷键设置里。
+        // Exit key calibration entry lives inside keyboard shortcut settings.
         await target.getByRole("button", { name: "Jump to terminal or Space" }).click();
         await target
           .getByRole("dialog", { name: "Command palette" })
@@ -236,7 +236,7 @@ for (const scenario of ["另一窗口先确认", "原校准区离开"] as const)
       await withPreferenceLock(other, key, async () => {
         await save(page).click();
         await expect.poll(() => preferenceLocks(other, key, "pending")).toBe(1);
-        // 浏览器后退离开校准区（设置弹窗随路由收起），已排队的请求仍在同一文档。
+        // Browser back leaves the calibration dialog (settings dialog closes with route); queued request stays in the same document.
         await page.goBack();
         await expect(calibration(page)).toBeHidden();
         await expect.poll(() => preferenceLocks(other, key, "pending")).toBe(1);
@@ -478,12 +478,12 @@ test("切到另一个标签时，已送达的按键在旧终端收到且只收�
     await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
     await page.keyboard.down("a");
     await expect.poll(async () => (await probe()).keys).toBe("1b5b393775");
-    // 接管走数据通道（ADR-0028），读测试构建的埋点，按终端地址认旧终端。
+    // Take control goes over the data channel (ADR-0028); read test-build instrumentation and identify the old terminal by address.
     await expect.poll(async () => (await localTakes(page)).length).toBeGreaterThan(0);
     const oldTakes = async () =>
       (await localTakes(page)).filter(({ address }) => address === "t7").length;
     const beforeTakes = await oldTakes();
-    // 等主键仍按住时，用标签的公开点击入口切场景，不先靠指针按下把焦点移出终端。
+    // While the primary key is still held, switch scene via the tab's public click handler without moving focus via pointerdown first.
     const nextTab = page.getByRole("tab", { name: "新终端" });
     await nextTab.dispatchEvent("click");
     await expect(nextTab).toHaveAttribute("aria-selected", "true");
@@ -703,7 +703,7 @@ test("别处把相邻窗格移出布局（分栏折叠），焦点留在剩下�
     const [right, other] = core.extraAddresses;
     if (!probeExtra || !right || !other) throw new Error("缺少隔离 core 的相邻 PTY 探针");
     const leaf = (id: string, terminal: string) => ({ id, type: "block", content: { terminal } });
-    // 和 Herdr App 在同一个 core 上结束右侧程序后一样：右窗格被移出，只剩一个子节点的分栏折叠成单个窗格。
+    // Same as when Herdr App exits the right-side program on the same core: right pane is removed and the single-child split collapses into one pane.
     const write = async (version: number, tabRoot: object) =>
       expect(
         (
@@ -736,7 +736,7 @@ test("别处把相邻窗格移出布局（分栏折叠），焦点留在剩下�
     await waitForScene(page, { until: "interactive", target: pane("left") });
     const input = (id: string) => pane(id).getByRole("textbox", { name: "Terminal input" });
 
-    // 左窗格在输入时，右窗格被移出：焦点留在左窗格，下一个按键照常写进它的 PTY。
+    // While typing in the left pane, the right pane is removed: focus stays in the left pane and the next key still writes to its PTY.
     await pane("left").locator("canvas").first().click();
     await expect(input("left")).toBeFocused();
     await page.keyboard.type("a");
@@ -747,7 +747,7 @@ test("别处把相邻窗格移出布局（分栏折叠），焦点留在剩下�
     await page.keyboard.type("b");
     await expect.poll(async () => (await probe()).keys).toBe("6162");
 
-    // 正在输入的窗格自己被移出：焦点交给剩下的窗格，不落到页面上。
+    // When the currently focused pane itself is removed, focus moves to the remaining pane instead of falling onto the page.
     await write(2, split(leaf("other", other)));
     await pane("other").locator("canvas").first().click();
     await expect(input("other")).toBeFocused();

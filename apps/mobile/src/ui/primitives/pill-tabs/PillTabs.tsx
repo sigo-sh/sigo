@@ -1,5 +1,5 @@
-// 胶囊 tab：填充式选中（选中档垫 `fill-regular`，未选中只留灰字）。
-// 子视图切换用 `tab` 语义，参数档位用 `radio` 语义；有轨道底走 Segmented，下划线走 LineTabs。
+// Pill tabs: filled selection (`fill-regular` pill for selected, muted text only for unselected).
+// Use `tab` role for sub-view switching, `radio` for parameter options; use Segmented for tracked pills, LineTabs for underline tabs.
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
@@ -34,7 +34,7 @@ export interface PillTabsOverflow {
 
 interface PillTabsProps<Value extends string> {
   readonly options: readonly PillTabOption<Value>[];
-  /** 可落在 options 外（如值在 overflow 二级选单里），此时没有档位高亮。 */
+  /** May fall outside options (e.g., selected inside an overflow menu), in which case no pill is highlighted. */
   readonly value: string;
   readonly onChange: (value: Value) => void;
   readonly accessibilityRole?: PillTabsRole;

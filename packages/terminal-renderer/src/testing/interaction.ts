@@ -1,7 +1,7 @@
-// 交互图层验收夹具（SIGO-185）：在窗格上派发鼠标与输入法事件，
-// 逐格读截图。坐标只经公开的 cellSize 与上屏元素的位置换算，与 terminal-view 的指针测试夹具同一口径。
+// Interaction layer acceptance fixtures (SIGO-185): dispatch pointer and IME events on a pane and inspect screenshots cell by cell.
+// Coordinates convert solely via public cellSize and the presented screen element's bounds, matching terminal-view's pointer test fixtures.
 /// <reference types="@vitest/browser-playwright" />
-// ↑ 引入 provider 类型，让 cdp() 带上 Playwright CDPSession 的 send 签名。
+// ^ Include provider types so cdp() carries Playwright CDPSession's send signature.
 import { cdp, server } from "vitest/browser";
 
 import { nextFrames } from "./panes.ts";
@@ -9,7 +9,7 @@ import type { Pane, Pixels } from "./panes.ts";
 
 export type Rgb = readonly [number, number, number];
 
-/** 视图上屏的画面元素（装画布的容器）：指针事件挂在它上面。 */
+/** Presented screen element inside the view (container holding the canvas): receives pointer events. */
 export function screenOf(pane: Pane): HTMLElement {
   const screen = pane.host.querySelector("[data-terminal-view]")?.firstElementChild;
   if (!(screen instanceof HTMLElement)) throw new Error("视图里没有画面元素");
@@ -27,7 +27,7 @@ export interface ClientPoint {
   readonly y: number;
 }
 
-/** 格子中心的视口坐标。 */
+/** Viewport coordinates of a cell's center. */
 export function cellPoint(pane: Pane, col: number, row: number): ClientPoint {
   const rect = screenOf(pane).getBoundingClientRect();
   const { width, height } = pane.view.cellSize;
@@ -55,14 +55,14 @@ export function mouseAt(
   );
 }
 
-/** 从格子拖到格子（按下、移动、松开）。 */
+/** Drag from one cell to another (mousedown, mousemove, mouseup). */
 export function drag(pane: Pane, from: [number, number], to: [number, number]): void {
   mouseAt(screenOf(pane), "mousedown", cellPoint(pane, ...from));
   mouseAt(document, "mousemove", cellPoint(pane, ...to), { buttons: 1 });
   mouseAt(document, "mouseup", cellPoint(pane, ...to));
 }
 
-/** 让视图把这一轮状态推出去，再等两边都画完（新渲染器等 GPU 做完）。 */
+/** Let the view flush pending state, then wait for both sides to finish drawing (new renderer awaits GPU completion). */
 export async function settle(...panes: Pane[]): Promise<void> {
   await nextFrames(2);
   for (const pane of panes) await pane.settle();
@@ -82,7 +82,7 @@ export function hexToRgb(hex: string): Rgb {
   return [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff];
 }
 
-/** 截图里某一格的全部像素（截图按上屏元素裁好，格子按网格均分）。 */
+/** All pixels of a cell in the screenshot (screenshot is cropped to the presented element, and cells divide the grid evenly). */
 export function cellPixels(
   image: Pixels,
   grid: { cols: number; rows: number },
@@ -100,7 +100,7 @@ export function cellPixels(
   return pixels;
 }
 
-/** 格内出现最多的像素色（底色）。 */
+/** Most frequent pixel color within the cell (background). */
 export function ground(pixels: readonly Rgb[]): Rgb {
   const counts = new Map<number, number>();
   let best = 0;
@@ -117,7 +117,7 @@ export function ground(pixels: readonly Rgb[]): Rgb {
   return [(best >> 16) & 0xff, (best >> 8) & 0xff, best & 0xff];
 }
 
-/** 整张截图逐格比底色，返回底色差超过 `limit` 的格子。 */
+/** Compare backgrounds cell by cell across the screenshot and return cells whose delta exceeds `limit`. */
 export function groundOffenders(
   left: Pixels,
   right: Pixels,
@@ -136,14 +136,14 @@ export function groundOffenders(
   return offenders;
 }
 
-/** 某一竖列（截图内的设备像素 x）自上而下亮于 `background` 的像素。 */
+/** Pixels along a vertical column (device pixel x in screenshot) brighter than `background` from top to bottom. */
 export function columnBrighter(image: Pixels, x: number, background: Rgb, by: number): boolean[] {
   const rows: boolean[] = [];
   for (let y = 0; y < image.height; y++) rows.push(pixel(image, x, y)[0] > background[0] + by);
   return rows;
 }
 
-// ── 输入法：Chromium 走 CDP 真实组合，WebKit 按 Safari 的事件顺序派发合成事件（同 terminal-view 的夹具）。
+// -- IME: Chromium uses real CDP composition; WebKit dispatches synthetic events in Safari's order (matching terminal-view fixtures).
 
 export const isChromium: boolean = server.browser === "chromium";
 
@@ -196,7 +196,7 @@ export async function compose(text: string): Promise<void> {
   dispatchInput("insertCompositionText", text, true);
 }
 
-/** 选字确认；WebKit 下回车的 keydown 晚于 compositionend 到达（keyCode 229，isComposing=false）。 */
+/** Commit composed text; on WebKit, Enter keydown arrives after compositionend (keyCode 229, isComposing=false). */
 export async function commit(text: string): Promise<void> {
   if (isChromium) {
     await cdp().send("Input.insertText", { text });

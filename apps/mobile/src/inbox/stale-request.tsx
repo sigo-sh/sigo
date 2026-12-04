@@ -7,8 +7,8 @@ import { folderName } from "./inbox-view.ts";
 import { agentNow, ago, describeInput, handlerName, staleCopy } from "./quick-reply-view.ts";
 
 /**
- * 过期提醒（IOSStateStale）：请求已被答复、替代或终端已结束时不再提供回复。能对上 Sigo 的接管记录时
- * 写「已答复 · 设备 · 时间」，对不上时写「已在别处处理」；底部给出 agent 现在的状态。
+ * Stale request screen (IOSStateStale): disables replies once the request is answered, superseded, or the terminal has ended.
+ * Displays "Replied · <device> · <time>" when a Sigo takeover record matches, or "Handled elsewhere" otherwise, with current agent state at the bottom.
  */
 export function StaleRequestPanel({
   stale,
@@ -21,7 +21,7 @@ export function StaleRequestPanel({
   onBack,
 }: {
   stale: StaleRequest;
-  /** 当时的提醒内容（问题文本）。 */
+  /** Prompt content (question text) from the original notification. */
   message: string | null;
   askedAt: number;
   computerName: string;

@@ -17,8 +17,9 @@ import { officialService } from "./service-choice.ts";
 import { sessionStoragePrefix } from "./service-storage.ts";
 import { sessionBearer } from "./session-bearer.ts";
 
-// 手机账号会话（@better-auth/expo）：App 内发起登录，系统浏览器去第三方授权，服务把会话 Set-Cookie
-// 经 `sigo://` 深链交回；expoClient 把 cookie 存进系统安全存储。其他接口统一取其中的会话 token 当 Bearer。
+// Mobile Account session (@better-auth/expo): sign-in starts in the app, the system browser handles third-party
+// authorization, and the Service returns the session Set-Cookie via the `sigo://` deep link; expoClient saves
+// the cookie in system secure storage. Other endpoints read the session token from it as a Bearer token.
 
 function createClient(service: URL) {
   return createAuthClient({
@@ -26,10 +27,10 @@ function createClient(service: URL) {
     plugins: [
       expoClient({
         scheme: MOBILE_SCHEME,
-        // 每台服务的会话分开存，切换服务后切回来仍保持登录。
+        // Store each Service's session separately so switching Services and switching back preserves sign-in.
         storagePrefix: sessionStoragePrefix(service, officialService),
         storage: SecureStore,
-        // 只用作取 cookie 的存储，会话状态由 App 自己按 Bearer 读取。
+        // Used only as cookie storage; the app reads session state directly via Bearer token.
         disableCache: true,
       }),
     ],
@@ -48,14 +49,14 @@ function client(service: URL) {
   return existing;
 }
 
-/** 本机保存的会话 token；未登录时为 undefined。 */
+/** Locally stored session token, or undefined when signed out. */
 export async function readBearer(service: URL): Promise<string | undefined> {
   return sessionBearer(await client(service).getCookie());
 }
 
 /**
- * 打开系统浏览器登录；用户取消或第三方拒绝时返回 false。
- * 浏览器回到 `sigo://auth` 后 expoClient 已把会话存好。
+ * Opens the system browser to sign in; returns false if the user cancels or the provider declines.
+ * After returning to `sigo://auth`, expoClient has already persisted the session.
  */
 export async function signIn(service: URL, provider: AccountProvider): Promise<boolean> {
   await client(service).signIn.social({ provider, callbackURL: "/auth" });
@@ -63,8 +64,9 @@ export async function signIn(service: URL, provider: AccountProvider): Promise<b
 }
 
 /**
- * iOS 原生 Sign in with Apple：系统面板授权后，把 identityToken、授权码和原始 nonce 交给服务换会话
- *（Apple 收到的是 nonce 的 SHA-256）。用户取消时返回 false。响应里的会话 Set-Cookie 由 expoClient 存下。
+ * Native iOS Sign in with Apple: after system sheet authorization, sends identityToken, authorizationCode,
+ * and raw nonce to the Service in exchange for a session (Apple receives SHA-256 of the nonce).
+ * Returns false if cancelled. The response Set-Cookie is persisted by expoClient.
  */
 export async function signInWithApple(service: URL): Promise<boolean> {
   const nonce = randomUUID().replaceAll("-", "") + randomUUID().replaceAll("-", "");
@@ -96,8 +98,8 @@ export async function signInWithApple(service: URL): Promise<boolean> {
 }
 
 /**
- * 扫码登录：兑换「添加手机」二维码里的一次性登录交接凭据，得到同一账号的一条新会话；
- * 响应里的会话 Set-Cookie 由 expoClient 存下。凭据无效、已用过或已过期时返回 false。
+ * QR sign-in: redeems the one-time login handoff token from the "Add phone" QR code to obtain a new session
+ * for the same Account; expoClient persists the response Set-Cookie. Returns false if invalid, used, or expired.
  */
 export async function signInWithAddDeviceLogin(service: URL, token: string): Promise<boolean> {
   const { error } = await client(service).$fetch(`${ADD_DEVICE_LOGIN_PATH}/redeem`, {
@@ -110,15 +112,16 @@ export async function signInWithAddDeviceLogin(service: URL, token: string): Pro
 export { AppleRevokeError, StaleSessionError } from "@sigo/accounts/client";
 
 /**
- * 删除账号（App Store 审核指南 5.1.1(v)）：服务撤销 Apple token、解除全部电脑链接并删除账号数据；
- * 成功响应会清掉会话 cookie，expoClient 随之把本机会话清空。结果未知时不自动重试。
+ * Delete Account (App Store Review Guideline 5.1.1(v)): the Service revokes the Apple token, unlinks all computers,
+ * and deletes Account data. A successful response clears the session cookie, and expoClient clears the local session.
+ * Never retries automatically when the outcome is unknown.
  */
 export async function deleteAccount(service: URL): Promise<void> {
   const { error } = await client(service).$fetch("/delete-user", { method: "POST", body: {} });
   if (error) throw accountDeletionError(error.status, error);
 }
 
-/** 退出账号：服务端注销会话，本机清掉 cookie。会话已失效时同样视为已退出。 */
+/** Sign out: revokes the session on the server and clears the local cookie. Already-expired sessions count as signed out. */
 export async function signOut(service: URL): Promise<void> {
   await client(service).signOut();
 }

@@ -1,7 +1,7 @@
 /**
- * DTCG（Format Module 2025.10）格式校验，覆盖本仓库产出的类型：
- * 每个 token 有 `$type`（自身或继承自组）、值形状符合类型、别名 `{a.b.c}` 指向同类型的 token 且不成环、
- * 名字不含 `{` `}` `.` 也不以 `$` 开头。返回问题清单，空数组即通过。
+ * DTCG (Format Module 2025.10) format validator covering types emitted by this repo:
+ * each token has `$type` (own or inherited from a group), value shape matches its type, aliases `{a.b.c}` point to same-type tokens without cycles,
+ * and names omit `{`, `}`, `.` and leading `$`. Returns a list of issues; empty array means valid.
  */
 
 const SUPPORTED_TYPES = new Set(["color", "dimension", "shadow"]);
@@ -103,7 +103,7 @@ function valueErrors(type: string, value: unknown): string[] {
   return shadowErrors(value);
 }
 
-/** 沿别名链找到最终 token；断链或成环返回错误文本。 */
+/** Follow the alias chain to the terminal token; return an error string on broken link or cycle. */
 function resolveAlias(
   start: FoundToken,
   tokens: ReadonlyMap<string, FoundToken>,

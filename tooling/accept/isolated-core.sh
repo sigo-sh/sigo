@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 #
-# isolated-core.sh — 验收用隔离 core 的唯一入口（up / desktop / down）。
+# isolated-core.sh - Single entry point for an isolated acceptance core (up / desktop / down).
 #
-# 用法（在仓库根目录）：
+# Usage (from the repository root):
 #   ROOT=$(bash tooling/accept/isolated-core.sh up) && . "$ROOT/env.sh"
-#   bash tooling/accept/isolated-core.sh desktop "$ROOT"   # 可选：起桌面工作台，走本机发现
-#   bash tooling/accept/isolated-core.sh down "$ROOT"      # 只清本次 ROOT 的桌面、core 与目录
+#   bash tooling/accept/isolated-core.sh desktop "$ROOT"   # optional: launch desktop workbench using local discovery
+#   bash tooling/accept/isolated-core.sh down "$ROOT"      # clean up only this ROOT's desktop, core, and directory
 #
-# up 建临时 HOME / XDG / SIGO_STATE_DIR，把变量写进 $ROOT/env.sh，启动 core 和探针；
-# 探针的 `hc run` JSON 写在 $ROOT/probe-run.json，旁路 socket 是 $ROOT/probe.sock。
-# stdout 只输出 ROOT 一行，日志走 stderr。任何一步失败立即退出，hc 命令只在
-# HC_SOCKET 已断言落在本次 ROOT 下之后才执行，绝不会连到日常 core。
+# up creates temporary HOME / XDG / SIGO_STATE_DIR, writes vars to $ROOT/env.sh, and starts core and the probe;
+# the probe's `hc run` JSON is written to $ROOT/probe-run.json, with sideband socket at $ROOT/probe.sock.
+# stdout prints only the ROOT line; logs go to stderr. Exits immediately on any failure, and hc commands
+# only run after HC_SOCKET is asserted to reside under this ROOT, never touching the daily core.
 set -euo pipefail
 
 PREFIX=/tmp/sigo-accept.
@@ -18,13 +18,13 @@ PREFIX=/tmp/sigo-accept.
 die() { printf '错误: %s\n' "$*" >&2; exit 1; }
 info() { printf '%s\n' "$*" >&2; }
 
-# 清掉从 herdr 终端或日常 shell 继承、会把 hc 引到别处的变量。
+# Clear variables inherited from a herdr terminal or daily shell that could redirect hc elsewhere.
 scrub() {
   unset HC_SOCKET HC_SESSION HC_TERMINAL_SOCKET HC_TERMINAL_ID HC_SCOPE \
     SIGO_RELAY_ORIGIN SIGO_WEB_ORIGIN SIGO_CORE_SOCKETS || true
 }
 
-# 加载 ROOT 的变量，并断言 HC_SOCKET 属于这个 ROOT。
+# Load variables for ROOT and assert that HC_SOCKET belongs to this ROOT.
 load() {
   local root="$1"
   case "$root" in "$PREFIX"*) ;; *) die "ROOT 必须是 ${PREFIX}*：'$root'" ;; esac
@@ -43,7 +43,7 @@ cmd_up() {
   root=$(mktemp -d "${PREFIX}XXXXXX")
   session="sigo-accept-$(date +%s)"
   mkdir -m 700 "$root/herdr-core"
-  # HC_SOCKET 放在 herdr-core/<session>.sock：显式连接和桌面本机发现都能用。
+  # Place HC_SOCKET at herdr-core/<session>.sock so both explicit connections and desktop local discovery work.
   cat > "$root/env.sh" <<EOF
 export HOME="$root"
 export HC_SESSION="$session"
@@ -71,10 +71,10 @@ cmd_desktop() {
   local desktop
   desktop="$(repo_root)/apps/desktop"
   [ -f "$desktop/dist/main.js" ] || die "先在仓库根目录跑 pnpm build"
-  # 新 worktree 没有 Electron 运行时，首次 require 会下载。
+  # Fresh worktrees lack the Electron runtime; the first require downloads it.
   (cd "$desktop" && node -p "require('electron')" >/dev/null)
   (
-    unset HC_SOCKET # 去掉显式 socket，验证本机发现
+    unset HC_SOCKET # Drop explicit socket to verify local discovery
     cd "$desktop"
     nohup ./node_modules/.bin/electron . --user-data-dir="$root/electron" \
       > "$root/desktop.log" 2>&1 &

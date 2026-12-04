@@ -21,8 +21,8 @@ import {
 import { spaceTabs, type SpaceTabView } from "./space-views.ts";
 import { TerminalTile } from "./terminal-tile.tsx";
 
-// 手机 Space 详情（SIGO-201，IOSSpaces）：按共享布局列出这个 Space 的标签和窗格，
-// 点运行中的窗格导航到与桌面相同的终端地址。手机只浏览和接续，不改布局。
+// Mobile Space detail (SIGO-201, IOSSpaces): lists the Space's tabs and panes from the shared layout;
+// tapping a running pane navigates to the same terminal address as desktop. Mobile only observes and resumes without editing layout.
 
 export function SpaceDetail({
   space,
@@ -42,11 +42,11 @@ export function SpaceDetail({
   layout: LayoutView | undefined;
   loading: boolean;
   failed: boolean;
-  /** 环境级连接/目录同步横幅（环境传输中断、本机 core 失联、目录滞后）。 */
+  /** Environment-level connection or directory sync banner (transport lost, local core unreachable, directory stale). */
   banner?: ComputerConnectionBanner | undefined;
-  /** 当前 Space 所属机器目标故障（仅影响本机器目标，不波及本机与其他目标）。 */
+  /** Machine target failure for this Space's core (affects only this target, not local or other targets). */
   machineIssue?: SpaceMachineIssue | undefined;
-  /** Spaces 可见且在前台；终端页盖住它时不抢 Android 返回。 */
+  /** Spaces is visible and in the foreground; avoids intercepting Android back when covered by a terminal screen. */
   active: boolean;
   onRetry: () => void;
   onBack: () => void;
@@ -56,7 +56,7 @@ export function SpaceDetail({
   const tabs = spaceTabs(layout, space.spaceId, directory, space.coreId);
   const branch = space.repository?.branch;
   const meta = [space.machine?.name, space.core, branch].filter(Boolean).join(" · ");
-  // Android 系统返回先回 Space 列表，不直接退出 App（reviewer N4）。
+  // Android hardware back returns to the Space list instead of exiting the app (reviewer N4).
   useEffect(() => {
     if (!active) return;
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -162,7 +162,7 @@ function TabSection({
   coreId: string;
   onOpenTerminal: (reference: TerminalReference, title: string, place?: TerminalPlace) => void;
 }) {
-  // 同一标签里同一终端可以在两个窗格各出现一次；用出现序号区分，不用数组下标（reviewer N5）。
+  // The same terminal can appear in multiple panes within one tab; key by occurrence index instead of array index (reviewer N5).
   const paneOccurrences = new Map<string, number>();
   return (
     <SettingsGroup caption={tab.name}>

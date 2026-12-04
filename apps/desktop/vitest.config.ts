@@ -1,6 +1,7 @@
 import { defineConfig } from "vitest/config";
 
-// 桌面主进程里不依赖 Electron 的纯逻辑（Electron 接线本身不在单测范围）。
+// Pure logic in the desktop main process without Electron dependencies (Electron wiring itself is
+// out of unit test scope).
 export default defineConfig({
   test: {
     name: "desktop",

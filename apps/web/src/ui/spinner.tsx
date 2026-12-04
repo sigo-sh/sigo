@@ -4,8 +4,8 @@ import type * as React from "react";
 import { cn } from "./lib/utils.ts";
 
 /**
- * 转圈单门。默认装饰性（读屏忽略），随按钮文案一起出现；
- * 独立加载态传 `label`，才挂 `role="status"` 与可访问名。
+ * Loading spinner. Decorative by default (hidden from screen readers) when paired with button text;
+ * pass `label` for standalone loading states to attach `role="status"` and an accessible name.
  */
 function Spinner({ className, label, ...props }: React.ComponentProps<"svg"> & { label?: string }) {
   return (

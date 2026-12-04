@@ -1,5 +1,5 @@
-// 按 key 换内容时淡入：`contentKey` 一变，整棵子树重挂并淡入。
-// 只做 entering、不做 exiting；key 一变子树内本地 state 随之清空。
+// Fade in when content changes by key: whenever `contentKey` changes, the subtree remounts and fades in.
+// Entering animation only, no exiting animation; changing the key resets local state inside the subtree.
 import type { ReactNode } from "react";
 import Animated, { FadeIn } from "react-native-reanimated";
 

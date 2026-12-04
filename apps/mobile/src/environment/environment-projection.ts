@@ -17,9 +17,9 @@ export {
 } from "./environment-projection-store.ts";
 
 /**
- * 订阅一台电脑的统一环境投影流：
- * - `active` 为 false（进后台或页面不可见）时释放保留计数，无其他消费者时立即中止流省电；
- * - `networkEpoch` 递增（网络恢复）时立即唤醒退避重连，对齐最新快照。
+ * Subscribe to the unified environment projection stream for a computer:
+ * - When `active` is false (backgrounded or screen not visible), releases retention and aborts the stream when no other consumers remain to save battery;
+ * - When `networkEpoch` increments (network recovery), immediately wakes backoff retry to sync the latest snapshot.
  */
 export function useEnvironmentProjection(
   connection: EnvironmentConnection,

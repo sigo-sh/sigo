@@ -4,18 +4,18 @@ import type * as React from "react";
 import { cn } from "../lib/utils.ts";
 
 interface FilterBarProps extends Omit<React.ComponentProps<"div">, "onChange"> {
-  /** 当前筛选值（恒有一个选中，再点已选中项不会清空） */
+  /** Current selected filter value (one item is always selected; clicking the active item does not clear it) */
   value: string;
   onValueChange: (value: string) => void;
-  /** 筛选组的无障碍名（「Environment filter」） */
+  /** Accessible name for the filter group (e.g. "Environment filter") */
   "aria-label": string;
-  /** 右侧插槽：搜索框、视图切换 */
+  /** Trailing slot: search input, view toggle */
   end?: React.ReactNode;
 }
 
 /**
- * pill 形单选筛选条：选中 = `--fill-strong`、悬停 = `--fill-faint`，右侧可挂搜索 / 视图切换。
- * 放在 PageHeader 的 `toolbar` 里或页面内容顶部。
+ * Pill-shaped single-select filter bar: active = `--fill-strong`, hover = `--fill-faint`, optional search / view toggle on the right.
+ * Placed inside PageHeader's `toolbar` or at the top of page content.
  */
 function FilterBar({
   value,
@@ -37,7 +37,7 @@ function FilterBar({
         role="radiogroup"
         aria-label={ariaLabel}
         value={value}
-        // radix 单选再点已选中项会回调 ""：筛选条恒有一个选中，丢弃这次回调
+        // Radix single-select emits "" when clicking the active item again; FilterBar always keeps one active, so ignore empty updates.
         onValueChange={(next) => {
           if (next) onValueChange(next);
         }}

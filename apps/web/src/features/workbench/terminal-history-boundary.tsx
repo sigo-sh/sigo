@@ -1,9 +1,11 @@
-// 本地历史顶端的边界提示（ADR-0028「本地历史」，SIGO-301）：herdr-core 只保留有限的历史，挂载时本地已全部重放，
-// 滚到顶端之上没有更早的输出可取。只在视口停在历史顶端时出现，不拦截指针。
-// 两种到顶要分开说：本地历史没被裁过，顶端就是挂载时 core 给的最早一行；已满上限则更早的输出可能被本地裁掉了。
+// Boundary notice at the top of local history (ADR-0028 "Local history", SIGO-301): herdr-core retains finite history,
+// all of which is replayed locally on mount, so there is no earlier output to fetch above the top.
+// Shown only while the viewport is parked at the top of history; does not intercept pointer events.
+// Distinguish the two top states: if local history was not trimmed, the top is the earliest line core provided at mount;
+// if the retention cap was reached, earlier output may have been trimmed locally.
 interface HistoryBoundaryProps {
   readonly atTop: boolean;
-  /** 本地历史行数已到保留上限。 */
+  /** Local history line count reached the retention limit. */
   readonly trimmed: boolean;
 }
 

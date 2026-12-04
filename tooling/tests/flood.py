@@ -1,9 +1,9 @@
-"""后台刷屏负载：先写 HISTORY 行长历史，然后按 RATE 字节/秒持续输出带序号的行。
+"""Background flood load: writes HISTORY lines of history first, then continuously outputs numbered lines at RATE bytes/s.
 
-用法：python3 flood.py <history 行数> <rate 字节/秒> [实际写出字节数的记录文件]。用于 SIGO-174 预热验收的后台负载
-与 SIGO-183 的 100MB/s 刷屏回显验收，不读输入。速率高（≥ 4 MB/s）时改为重复写一块预先生成的 64 KiB 行块
-（逐行格式化跟不上），行号不再递增。给了记录文件时每 0.5 秒覆写一次累计写出的字节数（PTY 跟不上时
-write 会阻塞，实际速率以它为准）。
+Usage: python3 flood.py <history_lines> <rate_bytes_per_sec> [bytes_written_log_file]. Used as background load for SIGO-174 warmup acceptance
+and SIGO-183 100MB/s flood-echo acceptance; does not read input. At high rates (>= 4 MB/s), switches to repeatedly writing a pre-generated 64 KiB block of lines
+(per-line formatting cannot keep up), so line numbers stop incrementing. When a log file is given, overwrites cumulative bytes written every 0.5s
+(when the PTY cannot keep up, write blocks, so actual rate reflects that).
 """
 
 import os

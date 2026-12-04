@@ -13,23 +13,24 @@ import type { ComputerSpace } from "./computer-spaces.ts";
 import type { Computer } from "./computers.ts";
 import { cwdInWorktree, worktreeName } from "./worktree-rows.ts";
 
-// 新建终端弹窗（DeskNewTerminal，ADR-0008）的纯逻辑：可选的落点、运行预设、放置方式，以及拼出 create-terminal intent。
+// Pure logic for the New terminal dialog (DeskNewTerminal, ADR-0008): target selection, run presets, placement, and building the create-terminal intent.
 
-/** 落点所在的电脑：桌面登录账号后可以是账号下任一台在线电脑（F6b），Web 上只有当前这台。 */
+/** Target computer: after signing in on desktop, can be any online computer on the Account (F6b); on Web, only the current computer. */
 export interface TargetComputer {
   environmentId: string;
   name: string;
 }
 
-/** 弹窗里可选的一台电脑：电脑名、core 列表，以及可选的本机 core 会话状态（用于结果未知后的核对）。 */
+/** Computer option in the dialog: name, cores list, and optional local core status (used for reconciliation after unknown outcome). */
 export interface DialogComputer extends TargetComputer {
   cores: TerminalDirectory["cores"];
   coreStatus?: LocalCoreStatus | undefined;
 }
 
 /**
- * 弹窗可选的电脑：主区那台在最前（用它最新的目录），其余是侧栏里在线、读得到目录且有 core 的电脑。
- * 等批准、被拒、离线的电脑不列：那台电脑不会接受本设备的布局 intent。
+ * Computers selectable in the dialog: the main-stage computer first (using its latest directory),
+ * followed by other online computers from the sidebar that have a readable directory and cores.
+ * Computers pending approval, rejected, or offline are omitted since they will not accept layout intents from this device.
  */
 export function dialogComputers(
   current: TerminalDirectory,
@@ -59,25 +60,25 @@ export function dialogComputers(
   ];
 }
 
-/** 「在哪里」的一个选项：某台电脑上某个 Space 的某个工作树；Space 没有所在仓库时只有一项，开在环境用户的主目录。 */
+/** An option under "Where": a worktree of a Space on a computer; if the Space has no repository, a single entry in the Environment user's home directory. */
 export interface TerminalTarget {
-  /** 选项的本地键（电脑、core、Space、工作树），只用于界面。 */
+  /** Local option key (computer, core, Space, worktree) for UI use only. */
   key: string;
   environmentId: string;
-  /** 电脑名，面包屑第一段。 */
+  /** Computer name, first segment of the breadcrumb. */
   computer: string;
   coreId: string;
   spaceId: string;
   spaceName: string;
-  /** 环境给出的工作树标识（仓库投影里的工作树路径）；没有仓库时为 null。 */
+  /** Worktree identifier provided by the Environment (worktree path in the repository projection); null when there is no repository. */
   worktree: string | null;
-  /** 工作树目录名；没有仓库时为空。 */
+  /** Worktree directory name; undefined when there is no repository. */
   worktreeName: string | undefined;
-  /** 工作树当前分支（分离 HEAD 时是短提交号）；没有仓库时为空。 */
+  /** Current branch of the worktree (short commit hash on detached HEAD); undefined when there is no repository. */
   branch: string | undefined;
 }
 
-/** 一台电脑上所有 Space 的落点：有仓库的 Space 每个工作树一项（主工作树在前），没有仓库的 Space 一项。 */
+/** All targets across all Spaces on a computer: one entry per worktree for Spaces with a repository (main worktree first), or one entry for Spaces without one. */
 export function terminalTargets(
   computer: TargetComputer,
   spaces: readonly ComputerSpace[],
@@ -106,7 +107,7 @@ export function terminalTargets(
   });
 }
 
-/** 打开弹窗时所在的位置：主区那台电脑上的 Space，以及焦点窗格终端的 cwd。 */
+/** Location when opening the dialog: Space on the main-stage computer, plus the focused pane terminal's cwd. */
 export interface CurrentPlace {
   environmentId: string;
   coreId: string;
@@ -122,8 +123,9 @@ function samePlace(
 }
 
 /**
- * 弹窗打开时默认的落点：当前 Space 里焦点窗格终端所在的工作树；不在任何工作树里时取该 Space 的第一项
- * （主工作树），没有当前 Space 时取第一项（主区那台电脑排在最前）。
+ * Default target when opening the dialog: the worktree containing the focused pane terminal's cwd
+ * within the current Space; falls back to the first entry in that Space (main worktree) if outside
+ * any worktree, or the first entry overall (main-stage computer first) when there is no current Space.
  */
 export function defaultTarget(
   targets: readonly TerminalTarget[],
@@ -150,7 +152,7 @@ export function isRunPresetId(value: unknown): value is RunPresetId {
   return RUN_PRESETS.some(({ id }) => id === value);
 }
 
-/** 命令框正好是某个预设的命令时，该预设算选中；改成别的文字就是自定义命令，四个都不选。 */
+/** Selects a preset when the command input matches its command verbatim; editing to anything else becomes a custom command with none selected. */
 export function presetOf(command: string): RunPresetId | undefined {
   const trimmed = command.trim();
   return RUN_PRESETS.find((preset) => preset.command === trimmed)?.id;
@@ -158,7 +160,7 @@ export function presetOf(command: string): RunPresetId | undefined {
 
 export type PlacementChoice = "tab" | "right" | "down";
 
-/** 焦点窗格：拆分只作用于主区那台电脑当前 Space 里当前标签的焦点窗格。 */
+/** Focused pane: splitting applies only to the focused pane in the current tab of the current Space on the main-stage computer. */
 export interface FocusedPane {
   environmentId: string;
   coreId: string;
@@ -167,12 +169,12 @@ export interface FocusedPane {
   paneId: string;
 }
 
-/** 选中的落点能不能拆分：落点要是焦点窗格所在的 Space（同一台电脑）。 */
+/** Whether the selected target can be split: target must be in the focused pane's Space (same computer). */
 export function canSplit(target: TerminalTarget | undefined, focused: FocusedPane | undefined) {
   return Boolean(target && focused && samePlace(target, focused));
 }
 
-/** 拼出 create-terminal intent；拆分但焦点窗格不在这个 Space 时返回 undefined。 */
+/** Builds a create-terminal intent; returns undefined when splitting is requested but the focused pane is not in that Space. */
 export function createTerminalIntent({
   id,
   target,
@@ -188,7 +190,7 @@ export function createTerminalIntent({
   focused: FocusedPane | undefined;
   command: string;
   name: string;
-  /** 要新建的 worktree（分支从 target 的工作树的 HEAD 创建）；target 没有仓库时不能新建。 */
+  /** New worktree to create (branched from the target worktree's HEAD); cannot be created when target has no repository. */
   newWorktree?: NewWorktree | undefined;
 }): Extract<LayoutIntent, { kind: "create-terminal" }> | undefined {
   if (newWorktree && target.worktree === null) return undefined;
@@ -216,15 +218,16 @@ export function createTerminalIntent({
   };
 }
 
-/** 新建 worktree 的草稿：名字必填，分支留空时用名字。 */
+/** Draft for a new worktree: name is required; branch defaults to name when left blank. */
 export interface WorktreeDraft {
   name: string;
   branch: string;
 }
 
 /**
- * 草稿能不能发：返回要发的 newWorktree，或者给用户看的问题。名字和分支名的粗筛与线上 schema 同一份规则，
- * 分支名最终由环境用 `git check-ref-format --branch` 定论。
+ * Validates the worktree draft: returns the newWorktree payload to send, or an error message for the
+ * user. Coarse name and branch checks match the online schema; the Environment performs the final
+ * check with `git check-ref-format --branch`.
  */
 export function parseWorktreeDraft(
   draft: WorktreeDraft,
@@ -239,7 +242,7 @@ export function parseWorktreeDraft(
     : { problem: WORKTREE_FAILURES.invalid_branch };
 }
 
-/** 环境拒绝新建终端时的错误码（companion 的 WORKTREE_REJECTIONS）对应的提示。 */
+/** Error messages for rejection codes when the Environment refuses terminal creation (Companion WORKTREE_REJECTIONS). */
 export const WORKTREE_FAILURES = {
   invalid_worktree: "This worktree no longer exists. Choose another one.",
   invalid_worktree_name:
@@ -255,8 +258,8 @@ export function worktreeFailure(code: unknown): string | undefined {
 }
 
 /**
- * 落点所在电脑不让本设备新建终端时的错误码（Companion 的 control_denied、会话失效，以及桌面主进程转发另一台电脑时的
- * 接入失败码）对应的提示。
+ * Error messages when the target computer rejects terminal creation from this device (Companion
+ * control_denied, expired sessions, and desktop main-process forwarding access failures).
  */
 const ACCESS_FAILURES: Readonly<Record<string, string>> = {
   control_denied: "This computer does not allow this device to create terminals.",
@@ -270,7 +273,7 @@ const ACCESS_FAILURES: Readonly<Record<string, string>> = {
   computer_unreachable: "Could not reach this computer. Try again later.",
 };
 
-/** 新建终端被拒时给用户看的提示；未知码返回 undefined（弹窗用通用的「没有建成」）。 */
+/** User-facing error message when terminal creation is rejected; returns undefined for unknown codes (dialog falls back to generic failure copy). */
 export function createFailure(code: unknown): string | undefined {
   if (typeof code !== "string") return undefined;
   return (
@@ -279,7 +282,7 @@ export function createFailure(code: unknown): string | undefined {
   );
 }
 
-/** 写操作发出后丢失回执时保留的待核对创建意图（SIGO-260）。 */
+/** Pending creation intent retained for reconciliation when a write receipt is lost (SIGO-260). */
 export interface PendingTerminalCreation {
   readonly requestSeq: number;
   readonly startedGeneration: number | undefined;
@@ -320,11 +323,12 @@ function findPaneInNode(node: LayoutNode, paneId: string): LayoutNode | undefine
 }
 
 /**
- * 结合恢复后的共享目录与共享布局核对结果未知的创建终端请求（SIGO-260）：
- * 1. 目标 `paneId` 已出现在共享布局中 -> `found_in_layout`（可直接打开，不再重发）；
- * 2. 目标 `core` 共享目录中出现发起前不存在的新终端 -> `found_in_directory`（`terminal.run` 已生效，阻止重复创建）；
- * 3. 连接尚未恢复或未拿到进入结果未知后的新鲜目录快照 -> `checking`；
- * 4. 恢复并同步新目录快照后仍无匹配 -> `not_found`（由用户决定是否重试）。
+ * Reconciles an outcome-unknown create-terminal request against the recovered shared directory and
+ * shared layout (SIGO-260):
+ * 1. Target `paneId` already appears in the shared layout -> `found_in_layout` (can open directly, do not resend);
+ * 2. A terminal not present before the request appears in the target `core` directory -> `found_in_directory` (`terminal.run` succeeded, block duplicate creation);
+ * 3. Connection not yet recovered or no fresh directory snapshot since entering unknown state -> `checking`;
+ * 4. Still no match after reconnecting and syncing a fresh directory snapshot -> `not_found` (user decides whether to retry).
  */
 export function reconcileTerminalCreation(
   pending: PendingTerminalCreation,
@@ -383,7 +387,8 @@ export function reconcileTerminalCreation(
 }
 
 /**
- * 拦截迟到的旧创建回执：只有当前仍是同一请求、未转入结果未知核对且会话代次未推进时才接受回执。
+ * Rejects stale late create receipts: accepts only when still on the same request, not in
+ * outcome-unknown reconciliation, and the session generation has not advanced.
  */
 export function shouldAcceptCreateReceipt(
   activeRequestSeq: number,

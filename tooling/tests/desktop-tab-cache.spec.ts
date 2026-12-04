@@ -68,7 +68,7 @@ test("three visited tabs reuse their live canvases when switching in changed ord
     await page.evaluate(() => document.fonts.ready);
     const records: { target: string; published: number; interactive: number }[] = [];
     const traces: unknown[] = [];
-    // 只清空同一数组，保留已预热的工作台与真实订阅。
+    // Clear only this array while keeping the warmed workbench and live subscriptions intact.
     for (const [index, name] of [
       "BBBB",
       "CCCC",

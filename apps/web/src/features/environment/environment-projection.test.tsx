@@ -215,7 +215,7 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
       </QueryClientProvider>,
     );
 
-    // 等待首条流建立并推入首帧快照。
+    // Wait for the initial stream to open and push the first snapshot frame.
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
@@ -227,7 +227,7 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
     expect(screen.getByTestId("status")).toHaveTextContent("ready");
     expect(screen.getByTestId("terminals")).toHaveTextContent("t1:v1");
 
-    // 推入顺序增量与 syncing 状态。
+    // Push an in-order delta and syncing status.
     await act(async () => {
       streams[0]!.push({
         kind: "delta",
@@ -253,7 +253,7 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
     expect(screen.getByTestId("terminals")).toHaveTextContent("t1:v2");
     expect(screen.getByTestId("freshness")).toHaveTextContent("syncing");
 
-    // 推入跳号增量（revision 9 != 3 + 1）：触发客户端立即重连并接收新快照收敛。
+    // Push a gapped delta (revision 9 != 3 + 1): triggers immediate client reconnect and converges on the new snapshot.
     await act(async () => {
       streams[0]!.push({
         kind: "delta",
@@ -276,7 +276,7 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
     });
     expect(screen.getByTestId("terminals")).toHaveTextContent("t1:resynced,t2:new");
     expect(screen.getByTestId("freshness")).toHaveTextContent("fresh");
-    // 全程没有触发任何 /api/terminals 轮询。
+    // Zero /api/terminals polling requests throughout.
     expect(requestedPaths.every((p) => p === ENVIRONMENT_STREAM_PATH)).toBe(true);
   });
 
@@ -327,7 +327,7 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
     expect(screen.getByTestId("transport")).toHaveTextContent("connected");
     expect(screen.getByTestId("core-unavailable")).toHaveTextContent("true");
 
-    // 切到 Companion 不可达：传输范围变为 companion_unavailable，coreUnavailable 归 false。
+    // Switch to Companion unreachable: transport scope becomes companion_unavailable and coreUnavailable resets to false.
     mode = "network_down";
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 600));
@@ -335,7 +335,7 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
     expect(screen.getByTestId("transport")).toHaveTextContent("companion_unavailable");
     expect(screen.getByTestId("core-unavailable")).toHaveTextContent("false");
 
-    // 恢复连通并推送首帧快照。
+    // Restore connectivity and push the initial snapshot.
     mode = "stream";
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 1_100));
@@ -448,7 +448,7 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
     expect(screen.getByTestId("terminals")).toHaveTextContent("t7:relay-ok");
     expect(requestedPaths.includes("/api/terminals")).toBe(false);
 
-    // 模拟服务端撤销设备并关闭流：客户端立即感知、清除受保护目录并停止静默重试。
+    // Simulate server revoking the device and closing the stream: client detects immediately, clears protected directory, and stops silent retries.
     revoked = true;
     hasSession = false;
     await act(async () => {
@@ -460,7 +460,7 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
     expect(screen.getByTestId("transport")).toHaveTextContent("unauthorized");
     expect(screen.getByTestId("terminals")).toHaveTextContent("");
 
-    // 等待超过退避间隔，确认已停止静默重试。
+    // Wait past the backoff interval to verify silent retries have stopped.
     const requestsAfterRevoke = streamRequests;
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 700));
@@ -524,7 +524,7 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
     });
     expect(streamRequests).toBe(countAfterSignOut);
 
-    // 重新授权后解除退出标记并强制重连：立即恢复投影流并收到新快照。
+    // Clear signed-out flag after re-authorization and force reconnect: resumes projection stream immediately and receives new snapshot.
     await act(async () => {
       clearEnvironmentSignedOut(client);
       await reconnectEnvironmentProjection(client, { force: true });
@@ -586,7 +586,7 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
       expect(loadWaitingApproval(remote)?.code).toBe("123-456");
       expect(paths).not.toContain("/api/grant");
 
-      // 模拟整页刷新：store 重置但 sessionStorage 仍在，重新订阅仍只查 /api/approval 并维持 approval_denied。
+      // Simulate full page reload: store resets while sessionStorage persists; re-subscribing still checks only /api/approval and keeps approval_denied.
       unmount();
       resetEnvironmentProjectionStores();
       render(
@@ -650,7 +650,7 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
       </QueryClientProvider>,
     );
 
-    // 等待第 1 次失败并进入退避，随后立即唤醒进入第 2 次在途建连。
+    // Wait for the 1st failure to enter backoff, then wake immediately to start the 2nd in-flight dial.
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 40));
     });
@@ -661,7 +661,7 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
     });
     expect(streamCalls).toBe(2);
 
-    // 第 2 次建连在途时再次 probe：不得中止本次建连。
+    // Probe again while the 2nd dial is in-flight: must not abort this dial.
     await act(async () => {
       probeEnvironmentProjection(client);
       await new Promise((resolve) => setTimeout(resolve, 30));

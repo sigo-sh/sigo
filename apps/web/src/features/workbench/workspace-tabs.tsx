@@ -29,19 +29,19 @@ import { usePendingTabId } from "./pending-choice.ts";
 import { consumeFocusKey, useShortcut, useShortcutHint } from "./shortcuts.ts";
 import { useTabChosen } from "./use-workbench-selection.ts";
 
-// MainCards 画板标签栏左半（路线文档线 G · G2）：Space 面包屑（首字母方块和名字），后面是带状态点的标签和 `+`。
-// 双击名字就地重命名；标签可关闭、拖动排序或经菜单进入键盘调整。写回布局由调用方发 intent。
+// Left half of the MainCards board tab bar (roadmap track G · G2): Space breadcrumb (monogram tile and name), followed by Tabs with status dots and `+`.
+// Double-click the name to rename inline; Tabs can be closed, reordered by drag, or adjusted via keyboard from the menu. Callers issue layout intents to persist changes.
 
 export interface WorkspaceTab {
   id: string;
-  /** 显示名（tabLabel）。 */
+  /** Display name (tabLabel). */
   name: string;
-  /** 布局里存的名字，没起名时为空；重命名框以它为初值，同 herdr-app。 */
+  /** Name stored in layout, empty if unnamed; used as the initial value of the rename input, matching herdr-app. */
   storedName: string;
   status: InboxGroup;
 }
 
-/** 正在重命名的对象：Space 本身，或其中一个标签。 */
+/** Target currently being renamed: the Space itself, or one of its Tabs. */
 type Editing = { kind: "space" } | { kind: "tab"; id: string; version: number | undefined };
 
 function tabButton(tabId: string) {
@@ -51,7 +51,7 @@ function tabButton(tabId: string) {
   );
 }
 
-/** 拖动标签时 dataTransfer 里的类型，只认本页拖出的标签。 */
+/** dataTransfer MIME type used while dragging a Tab; only accepts Tabs dragged within this page. */
 const TAB_DRAG_TYPE = "application/x-sigo-tab";
 
 export function WorkspaceTabBar({
@@ -72,23 +72,23 @@ export function WorkspaceTabBar({
   space: { name: string; target?: { environmentId: string; coreId: string; spaceId: string } };
   tabs: readonly WorkspaceTab[];
   selectedTabId: string | undefined;
-  /** 布局还没读到或有改动在途时，不接受新的改动。 */
+  /** Reject new edits while layout has not loaded yet or an update is in flight. */
   disabled: boolean;
   layoutVersion: number | undefined;
   movePreview: { from: number; index: number } | undefined;
   moveDisabled: boolean;
   onSelect: (tabId: string) => void;
-  /** 不带 tabId 时重命名 Space。 */
+  /** Renames the Space when `tabId` is omitted. */
   onRename: (target: { tabId?: string }, name: string) => void;
   onClose: (tabId: string) => void;
   onMove: (tabId: string, index: number) => void;
   onStartMove: (tabId: string) => void;
   onNewTerminal: () => void;
 }) {
-  // Web 上 ⌘T 留给浏览器（新开标签页），提示里不写键位。
+  // On Web, Cmd+T is reserved by the browser (new browser tab), so omit the shortcut key from the tooltip.
   const desktop = useDesktopBridge();
   const newTerminalHint = useShortcutHint("new-terminal", Boolean(desktop)) || undefined;
-  // 完整交接准备中的 Tab（ADR-0025 修订）：底色在点击后的下一帧跟随它；aria-selected 仍随画面提交。
+  // Tab pending a full handoff (ADR-0025 revision): active background follows it on the next frame after click; aria-selected still tracks the committed scene.
   const pendingTabId = usePendingTabId(space.target);
   const [editing, setEditing] = useState<Editing | "invalidated">();
   const [dropTarget, setDropTarget] = useState<string>();
@@ -144,7 +144,7 @@ export function WorkspaceTabBar({
   function rename(target: { tabId?: string }, current: string, name: string, restore: boolean) {
     finishEditing(target.tabId, restore);
     const next = name.trim();
-    // 清空名称表示恢复自动命名（SIGO-197）：仍然写回空名，而不是当作没改。
+    // Clearing the name restores auto-naming (SIGO-197): still persist the empty string rather than treating it as unchanged.
     if (next !== current) onRename(target, next);
   }
 
@@ -241,7 +241,7 @@ export function WorkspaceTabBar({
             </TabMenu>
           ),
         )}
-        {/* `+` 打开新建终端弹窗（ADR-0008），默认放新标签。 */}
+        {/* `+` opens the New Terminal dialog (ADR-0008), defaulting to a new Tab. */}
         <button
           type="button"
           aria-label="New terminal"
@@ -258,9 +258,9 @@ export function WorkspaceTabBar({
 }
 
 /**
- * 一个标签按钮。选中底色只订阅自己（SIGO-290）：本地呈现就地切换时由窗口的选中态 store 决定，换标签只重渲染
- * 新旧两个按钮；完整交接准备中时跟随准备中的标签；其余按已提交的选中。
- * 外层 `ContextMenuTrigger asChild` 经 Slot 注入的 ref 与指针、右键处理照样落到 button 上（`trigger`）。
+ * Single Tab button. Active background subscribes only to itself (SIGO-290): local in-place switches are driven by the window selection store
+ * so switching Tabs only re-renders the outgoing and incoming buttons; pending handoffs follow the pending Tab; otherwise tracks the committed selection.
+ * Refs and pointer/context-menu handlers injected via Slot by the outer `ContextMenuTrigger asChild` still land on the button (`trigger`).
  */
 function WorkspaceTabButton({
   tab,
@@ -280,7 +280,7 @@ function WorkspaceTabButton({
   tab: WorkspaceTab;
   space: { environmentId: string; coreId: string; spaceId: string } | undefined;
   committed: boolean;
-  /** 完整交接准备中的标签（只在同一 Space 内换标签时有）。 */
+  /** Tab pending a full handoff (present only when switching Tabs within the same Space). */
   pendingTabId: string | undefined;
   dropTarget: boolean;
   draggable: boolean;
@@ -308,7 +308,7 @@ function WorkspaceTabButton({
       className="flex h-7.5 max-w-55 flex-none cursor-pointer items-center gap-2 rounded-capsule border border-transparent bg-transparent px-3 text-fg-subtle hover:bg-fill-hover data-drop-target:border-line-hair data-selected:border-line-hair data-selected:bg-surface-card data-selected:text-fg"
       onClick={onClick}
       onDoubleClick={onDoubleClick}
-      // 中键按下时浏览器会进入自动滚动，先拦下；松开（auxclick）时关闭标签。
+      // Middle mouse button press triggers browser auto-scroll, so prevent it on mousedown and close the Tab on release (auxclick).
       onMouseDown={(event) => event.button === 1 && event.preventDefault()}
       onAuxClick={(event) => {
         if (event.button !== 1) return;
@@ -372,7 +372,7 @@ function TabMenu({
   );
 }
 
-/** 就地改名：回车或失焦提交，Esc 放弃；输入法组字中的回车不提交。 */
+/** Inline rename: Enter or blur commits, Esc cancels; Enter during IME composition does not commit. */
 function RenameField({
   label,
   value,
@@ -384,7 +384,7 @@ function RenameField({
   onDone: (name: string, restore: boolean) => void;
   onCancel: (restore: boolean) => void;
 }) {
-  // 回车提交后输入框随即卸下，浏览器还会补发一次 blur；只认第一次结束。
+  // After committing on Enter the input unmounts and the browser fires a trailing blur; honor only the first settlement.
   const settled = useRef(false);
   const composing = useRef(false);
   function finish(apply: boolean, name: string, restore: boolean) {

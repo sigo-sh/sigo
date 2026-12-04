@@ -9,8 +9,8 @@ import {
 } from "./remote-connection.ts";
 
 /**
- * 远程环境的 fetch：每个 `/api/*` 请求经中继开一条端到端加密隧道（@sigo/relay/client）。
- * AccessSession 在加密响应头里下发，存在本标签页，不经过中继明文。
+ * Remote environment fetch: opens an end-to-end encrypted tunnel via Relay for each `/api/*` request (@sigo/relay/client).
+ * AccessSession is returned in the encrypted response header and stored in this tab without passing through Relay in plaintext.
  */
 export function createRelayFetch(
   { service, environmentId }: RemoteEnvironment,

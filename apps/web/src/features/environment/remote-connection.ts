@@ -8,25 +8,27 @@ import {
 } from "../account/account-api.ts";
 import { browserDeviceLabel } from "./device-label.ts";
 
-// 远程环境的连接材料，都来自账号服务：环境公钥（核对端到端握手里的环境签名）和账号 JWT（中继放行隧道）。
-// 默认模式下浏览器信任所链接服务给出的环境公钥（ADR-0002「后果」）。
+// Remote environment connection material comes from the Account Service: the Environment public key (to verify the
+// Environment signature in the E2E handshake) and the Account JWT (so Relay admits the tunnel). By default, the browser
+// trusts the Environment public key returned by the linked Service (ADR-0002 "Consequences").
 
 /**
- * 经中继打开电脑时账号这一侧的材料从哪来（SIGO-167）：浏览器用本地保存的 Bearer 直接请求账号服务；
- * 桌面渲染进程没有 Bearer，由主进程经 IPC 代办（只给 JWT 与一次性 grant，见 `host-relay-account.ts`）。
+ * Source of Account-side credentials when opening a computer via Relay (SIGO-167): the browser uses its stored
+ * Bearer token to request the Account Service directly; the desktop renderer has no Bearer token, so the main
+ * process proxies requests over IPC (providing only JWTs and one-time grants; see `host-relay-account.ts`).
  */
 export interface RelayAccount {
-  /** 账号「我的电脑」：名称与环境公钥。 */
+  /** Account "My computers": names and Environment public keys. */
   environments(signal?: AbortSignal): Promise<AccountEnvironments["environments"]>;
-  /** 账号 JWT（15 分钟），中继凭它放行隧道。会话失效时抛 `AccountSessionExpired`。 */
+  /** Account JWT (15 min) used by Relay to admit tunnels. Throws `AccountSessionExpired` if expired. */
   token(signal?: AbortSignal): Promise<string>;
-  /** 为本设备公钥申请一次性 BootstrapGrant。账号不肯签或会话失效时抛 `GrantRefused` / `AccountSessionExpired`。 */
+  /** Requests a one-time BootstrapGrant for this device's public key. Throws `GrantRefused` / `AccountSessionExpired` on refusal or expiry. */
   grant(environmentId: string, key: DeviceKey, signal?: AbortSignal): Promise<string>;
-  /** 兑换 grant 时向那台电脑自报的名称与类型（设备列表与「新设备已连接」里辨认）。 */
+  /** Name and type reported to the target computer when redeeming a grant (shown in device list and "New device connected"). */
   label(): DeviceLabel;
 }
 
-/** 浏览器：所选服务上的账号会话（localStorage 里的 Bearer），设备名按 User-Agent。 */
+/** Browser: Account session on the selected Service (Bearer in localStorage), device name from User-Agent. */
 export function browserRelayAccount(service: URL): RelayAccount {
   return {
     environments: async (signal) => (await readAccountEnvironments(service, signal)).environments,
@@ -37,33 +39,33 @@ export function browserRelayAccount(service: URL): RelayAccount {
   };
 }
 
-/** 经中继打开的电脑：所选服务（账号 + 中继同一个 Worker）上的环境 id。 */
+/** Computer opened via Relay: Environment ID on the selected Service (Account + Relay on the same Worker). */
 export interface RemoteEnvironment {
   readonly service: URL;
   readonly environmentId: string;
 }
 
-/** 经中继的访问会话在本标签页 sessionStorage 里的键（每个环境 API 请求与远程 Host 通道共用）。 */
+/** sessionStorage key in this tab for the Relay AccessSession (shared by Environment API requests and remote Host channels). */
 export function relaySessionKey({ service, environmentId }: RemoteEnvironment): string {
   return `sigo-relay-session:${service.origin}:${environmentId}`;
 }
 
-/** 账号 JWT 15 分钟过期；提前换新，避免隧道握手时恰好过期。 */
+/** Account JWT expires in 15 minutes; refresh early so it does not expire mid-handshake. */
 const TOKEN_REFRESH_MS = 10 * 60 * 1000;
 
-/** 账号里没有这台电脑（已解除或属于别的账号）。 */
+/** Computer is not in the Account (unlinked or belongs to another Account). */
 export class EnvironmentNotInAccountError extends Error {
   override name = "EnvironmentNotInAccountError";
 }
 
 export interface RemoteConnection {
-  /** 账号里登记的这台电脑：名称与环境公钥。 */
+  /** Computer registered in the Account: name and Environment public key. */
   environment(): Promise<{ name: string; publicKey: string }>;
   pin(): Promise<string>;
   credential(): Promise<string>;
-  /** 为本设备公钥申请进这台电脑的一次性 grant。 */
+  /** Requests a one-time grant for this device's public key to access this computer. */
   grant(key: DeviceKey, signal?: AbortSignal): Promise<string>;
-  /** 兑换 grant 时自报的名称与类型。 */
+  /** Name and type reported when redeeming a grant. */
   label(): DeviceLabel;
 }
 
@@ -79,7 +81,7 @@ export function remoteConnection(
       if (!found) throw new EnvironmentNotInAccountError("Environment is not in this account.");
       return { name: found.name, publicKey: found.publicKey };
     });
-    // 失败时不缓存，下次重试重新读取。
+    // Do not cache failures so the next retry fetches again.
     environment.catch(() => {
       environment = undefined;
     });

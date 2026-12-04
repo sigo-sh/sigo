@@ -9,9 +9,10 @@ import { startHoldProxy, type HoldProxy } from "./hold-proxy.ts";
 import { localTakes, startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { openRecordsChannel, pageCookie, referenceFor } from "./records-channel.ts";
 
-// SIGO-300：数据通道的输入回执。另一个查看者接管后、本页还不知道（下行被扣住）时打的字，Companion 以代次过期
-// 拒收；本页收到回执后按 ADR-0016 重新接管，按原顺序重发。真实隔离 core：送达的字节只信探针（probe.py）。
-// 下行用同机代理扣住（数据通道在 worker 里，Playwright 的 WebSocket 路由看不到）。
+// SIGO-300: data-channel input receipt. When another viewer takes control while this page's downstream is held (so it does not
+// know yet), Companion rejects typed characters due to a stale generation; upon receiving the receipt, this page takes control
+// again per ADR-0016 and resends in order. Real isolated core: trust only the probe (probe.py) for delivered bytes.
+// Downstream is held via a same-host proxy (the data channel runs in a worker, invisible to Playwright WebSocket routing).
 
 test.setTimeout(180_000);
 
@@ -62,7 +63,8 @@ test("代次过期时打的字被拒收，重新接管后按序送达：探针�
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     await page.setViewportSize({ width: 1200, height: 800 });
 
-    // 页面经代理打开：扣着时数据通道的下行（回执与控制记录）先存在代理里，放行时按原顺序交给页面。
+    // Page loads through the proxy: while held, data-channel downstream (receipts and control records) buffers in the proxy
+    // and is delivered to the page in order on release.
     proxy = await startHoldProxy(local.origin, TERMINAL_RECORDS_PATH);
     await local.signIn(page);
     await page.goto(local.href.replace(local.origin, proxy.origin));
@@ -72,9 +74,9 @@ test("代次过期时打的字被拒收，重新接管后按序送达：探针�
     await expect.poll(async () => (await core!.probe()).keys).toBe(hex("a"));
     const takesBefore = (await localTakes(page)).length;
 
-    // 另一个查看者接管；本页的下行扣住，页面以为自己仍持有，按旧代次发出 bcd。
+    // Another viewer takes control; this page's downstream is held, so it thinks it still has control and sends "bcd" on the stale generation.
     proxy.hold();
-    // 另一个查看者直连 Companion（不经代理），同一主人会话的另一条数据通道。
+    // Other viewer connects directly to Companion (bypassing proxy) on another data channel of the same Local owner session.
     const other = await openRecordsChannel(local.origin, await pageCookie(page));
     other.send({
       kind: "mount",
@@ -87,16 +89,16 @@ test("代次过期时打的字被拒收，重新接管后按序送达：探针�
     const taken = await other.control(1, 1);
     expect(taken).toMatchObject({ take: "taken", owner: "self" });
     await page.keyboard.type("bcd");
-    // 旧代次的字节没写进去（Companion 拒收，不是延迟写）。
+    // Bytes from the stale generation were not written (rejected by Companion, not merely delayed).
     await page.waitForTimeout(800);
     expect((await core.probe()).keys).toBe(hex("a"));
 
-    // 放行：页面收到控制变化与拒收回执，重新接管一次，按原顺序重发。
+    // Release: page receives the control change and rejection receipt, takes control once more, and resends in original order.
     proxy.release();
     await expect.poll(async () => (await core!.probe()).keys).toBe(hex("abcd"));
     await page.keyboard.type("e");
     await expect.poll(async () => (await core!.probe()).keys).toBe(hex("abcde"));
-    // 重发后不再有多余的字节；只为这次拒收接管了一次；没有「输入没有发出」。
+    // No extra bytes after resending; took control only once for this rejection; no "Input was not sent" banner.
     await page.waitForTimeout(500);
     expect((await core.probe()).keys).toBe(hex("abcde"));
     expect((await localTakes(page)).length - takesBefore).toBe(1);

@@ -17,8 +17,8 @@ import {
 import { AppleRevokeError, deleteAccount, StaleSessionError } from "./account-api.ts";
 import { accountSessionQuery } from "./account-session.ts";
 
-// 删除账号：没有对应画板，按 WebEnvironments 的列表页风格放在「我的电脑」底部，确认用组件库的 AlertDialog。
-// 删号只动云端：电脑上已信任的设备留在环境本机，电脑上会提示「账号已解除」，由用户决定是否撤销。
+// Delete account: no dedicated board; placed at the bottom of "My computers" following WebEnvironments list style, using AlertDialog for confirmation.
+// Account deletion only touches the cloud: trusted devices on computers remain on each local environment, and the computer shows "Account unlinked" for the user to revoke if desired.
 
 function consequence(environments: number | undefined) {
   if (environments === undefined) return "All computers on your account will be unlinked";

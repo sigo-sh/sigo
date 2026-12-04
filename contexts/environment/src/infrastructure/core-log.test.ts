@@ -145,7 +145,7 @@ describe("CoreLog 结构化诊断与敏感信息脱敏", () => {
     expect(serialized).not.toContain("sk-super-secret");
     expect(serialized).not.toContain("top-secret-cookie");
 
-    // 结构化错误码与阶段仍然准确保留。
+    // Structured error codes and stages are still preserved accurately.
     const entries = log.entries();
     expect(entries.some((entry) => entry.stage === "handshake" && entry.code === "timeout")).toBe(
       true,

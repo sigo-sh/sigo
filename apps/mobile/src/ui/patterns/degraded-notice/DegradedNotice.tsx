@@ -1,4 +1,4 @@
-// 降级提示：一行「图标 + 说明 + 重试」，内容照常在，只是有一部分没刷上 / 暂不可用。
+// Degraded notice: a single row with icon, message, and retry action when content is still present but partially stale or unavailable.
 import { Text, View } from "react-native";
 
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";

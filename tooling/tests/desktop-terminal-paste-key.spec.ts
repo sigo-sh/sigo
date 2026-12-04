@@ -39,24 +39,24 @@ for (const enhanced of [false, true]) {
       await nativeKey(app, "Enter");
       await expect(input).toBeFocused();
       await nativeKey(app, "V", ["control"]);
-      // kitty 的事件类型模式分别报告按下和松开，普通模式只收到一个 0x16。
+      // kitty event-types mode reports both press and release; legacy mode receives only 0x16.
       const expected = enhanced ? "\x1b[118;5u\x1b[118;5:3u" : "\x16";
       await expect
         .poll(async () => (await probe()).keys)
         .toBe(before.keys + Buffer.from(expected).toString("hex"));
-      // 透传 Ctrl+V 不改 PTY 尺寸。
+      // Pass-through Ctrl+V does not alter PTY dimensions.
       expect((await probe()).grid).toEqual(before.grid);
       await input.dispatchEvent("compositionstart", { data: "" });
       await nativeKey(app, "V", ["control"]);
       await input.dispatchEvent("compositionend", { data: "" });
-      // 再送一次明确按键，把前一个手势的重复写入或组字期间的误写一并排除。
+      // Send one more explicit keystroke to rule out both duplicate writes from the previous gesture and stray writes during composition.
       await nativeKey(app, "V", ["control"]);
       const expectedKeys = before.keys + Buffer.from(expected.repeat(2)).toString("hex");
       await expect.poll(async () => (await probe()).keys).toBe(expectedKeys);
       const after = await probe();
       expect(after.pid).toBe(before.pid);
-      // 组字期间页面不接 Ctrl+V，按键走浏览器默认动作。Linux 上 Ctrl+V 也是系统粘贴键：
-      // 终端拒收这次粘贴并在终端上方提示，提示条占位会让 PTY 少几行；macOS 的 Ctrl+V 不是粘贴，画面不变。
+      // During IME composition the page does not intercept Ctrl+V, so the key goes to the browser default action. On Linux, Ctrl+V is also the system paste shortcut:
+      // the terminal rejects this paste and shows a hint banner above the terminal, which reduces PTY rows by a few lines; on macOS, Ctrl+V is not paste, so the screen stays unchanged.
       const composingPaste = page.getByText("Finish IME composition first.");
       if (process.platform === "linux") await expect(composingPaste).toBeVisible();
       else {
@@ -105,7 +105,7 @@ test("Does not pass through Ctrl+V when directory is local but host attached via
     const { probe } = first;
     app = await launchDesktop(root, undefined, { env: { HC_SOCKET: undefined } });
     const page = await app.firstWindow();
-    // 侧栏里的这个名称只由第二个 socket 发布，实际按键却到第一个 socket。
+    // This name in the sidebar is published only by the second socket, while actual keystrokes go to the first socket.
     await page.getByRole("link", { name: target, exact: true }).click();
     await expect(page).toHaveURL(/\/terminals\/direct-paste-probe\/t7/);
     const output = page.getByRole("region", { name: "Terminal screen" });

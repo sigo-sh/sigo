@@ -23,15 +23,17 @@ import {
 } from "./environment/connection.ts";
 import { proveDevice } from "./environment/join.ts";
 
-// 手机的终端数据通道（ADR-0028，SIGO-294）：与 Web 同一种二进制记录，经中继端到端加密隧道直达电脑上的本机数据通道。
-// 一个终端页一条通道、一个挂载；字节原样交给原生 expo-libghostty，不经 JSON / base64 编解码。
-// 接管与 RESIZE 合成一条 take 记录，回执按 takeId 对账；输入与改尺寸带回执里的代次（epoch）。每条输入与图片分片
-// 带序号，Companion 逐片回执（SIGO-300）：代次过期等被拒时字节不写，这里以 `InputRejected` 告诉调用方，草稿不丢。
-// takeId、序号与切片由 `@sigo/terminals/client` 的 MountUplink 对账（与 Web 的数据通道 worker 共用）。
+// Mobile terminal data channel (ADR-0028, SIGO-294): uses the same binary records as Web over an end-to-end encrypted Relay tunnel
+// directly to the local data channel on the computer. One channel and one mount per terminal screen; raw bytes go straight to native
+// expo-libghostty without JSON / base64 encoding.
+// Take control and RESIZE share a single take record reconciled by takeId; input and resize carry the epoch from the receipt.
+// Each input and image chunk carries a sequence number and Companion acknowledges each chunk (SIGO-300): when rejected (e.g. stale epoch),
+// bytes are not written and `InputRejected` is raised to the caller while preserving the draft.
+// takeId, sequence numbers, and chunking are reconciled by `MountUplink` from `@sigo/terminals/client` (shared with Web's data channel worker).
 
 const MOUNT_ID = 1;
 
-/** 控制状态：谁持有输入权（别处持有时带 `holder`），以及服务端按挂载单调分配的代次。 */
+/** Control state: who holds input ownership (`holder` when held elsewhere), plus the monotonic epoch assigned per mount by the server. */
 export interface ChannelControl {
   owner: "none" | "self" | "other";
   holder?: ControlHolder;
@@ -44,7 +46,7 @@ export type ChannelEvent =
   | { kind: "resize"; cols: number; rows: number }
   | { kind: "data"; data: Uint8Array };
 
-/** 接管没有成功：`conflict` 是别的设备刚接管（代次已变），`unavailable` 是终端或 core 此刻接不了。 */
+/** Take control failed: `conflict` means another device just took control (epoch changed); `unavailable` means the terminal or core cannot take right now. */
 export class TakeRefused extends Error {
   readonly result: "conflict" | "unavailable";
   constructor(result: "conflict" | "unavailable") {
@@ -53,7 +55,7 @@ export class TakeRefused extends Error {
   }
 }
 
-/** 输入或图片分片被 Companion 拒了，字节没有写进终端（SIGO-300）。 */
+/** Input or image chunk rejected by Companion; bytes were not written to the terminal (SIGO-300). */
 export class InputRejected extends Error {
   readonly reason: InputRejection;
   constructor(reason: InputRejection) {
@@ -62,7 +64,7 @@ export class InputRejected extends Error {
   }
 }
 
-/** 通道已经结束（终端页关闭、隧道断开、Companion 结束通道）。 */
+/** Channel has ended (terminal screen closed, tunnel disconnected, or Companion closed the channel). */
 export class ChannelClosed extends Error {
   constructor() {
     super("Terminal channel closed.");
@@ -76,20 +78,20 @@ export interface TerminalImage {
 }
 
 export interface TerminalChannel {
-  /** 依次产出控制、尺寸与终端字节；通道正常结束时返回，终端失效等按 `EnvironmentError` 抛出。只能读一次。 */
+  /** Yields control, resize, and terminal byte events in order; returns when the channel ends normally, or throws `EnvironmentError` on terminal failure. Single-read only. */
   readonly events: AsyncGenerator<ChannelEvent, ChannelEndReason | undefined>;
-  /** 按 `grid` 接管：回执到达时以新的控制状态兑现，冲突或不可用时以 `TakeRefused` 拒绝。 */
+  /** Take control with `grid`: resolves with the new control state when the receipt arrives, or rejects with `TakeRefused` on conflict/unavailable. */
   take(grid: TerminalGrid): Promise<ChannelControl>;
   /**
-   * 以 `epoch` 写入字节（按单条上限切片，一次发出）。全部切片都写进终端才兑现；任一片被拒以 `InputRejected`
-   * 拒绝（之前的切片可能已写入），通道先关时以 `ChannelClosed` 拒绝（字节可能已到也可能没到）。
+   * Write bytes with `epoch` (chunked to the per-record limit and sent together). Resolves only when all chunks are written to the terminal;
+   * rejects with `InputRejected` if any chunk is rejected (earlier chunks may have been written), or `ChannelClosed` if the channel closes first (bytes may or may not have arrived).
    */
   input(epoch: number, bytes: Uint8Array): Promise<void>;
-  /** 已持有输入权时改尺寸。 */
+  /** Resize while holding input ownership. */
   resize(epoch: number, grid: TerminalGrid): Promise<void>;
-  /** 终端页可见性（后台或被首页盖住时不可见，Companion 据此不让这个挂载接管）。 */
+  /** Terminal screen visibility (not visible when backgrounded or overlaid by home; Companion prevents taking control from hidden mounts). */
   setVisible(visible: boolean): void;
-  /** 以 `epoch` 粘贴一张图片：切片发出，等 Companion 的结果；`signal` 中止时发取消。 */
+  /** Paste an image with `epoch`: sends chunks and waits for Companion's result; sends cancel when `signal` aborts. */
   pasteImage(epoch: number, image: TerminalImage, signal: AbortSignal): Promise<PasteResult>;
   close(): void;
 }
@@ -100,7 +102,7 @@ interface Deferred<T> {
   reject(reason: unknown): void;
 }
 
-/** 等回执的承诺；没人等时（发送已失败、通道已关）被拒也不算未处理。 */
+/** Deferred receipt promise; ignoring rejection avoids unhandled rejections when no one is awaiting (send failed or channel closed). */
 function deferred<T>(): Deferred<T> {
   let resolve!: (value: T) => void;
   let reject!: (reason: unknown) => void;
@@ -127,9 +129,10 @@ function unmountedError(reason: Extract<DownstreamRecord, { kind: "unmounted" }>
 }
 
 /**
- * 打开记录隧道：带 observe 持钥证明。没有 AccessSession（首次打开、冷启动、会话过期）时挑战返回 401 或 Companion
- * 接不上本机数据通道，先接入环境再重试一次；撤权等真正被拒的情况在接入时以 401 / `AccessRefused` 抛出。
- * 取挑战与打开隧道走同一个会话租约（挑战绑定签发时的会话），冷启动时别处同时接入也不会让证明落空。
+ * Open the records tunnel with an observe proof-of-possession. When there is no AccessSession (first open, cold start, or expired session),
+ * the challenge returns 401 or Companion cannot reach the local data channel, so join the environment and retry once;
+ * genuine rejections like revocation throw 401 / `AccessRefused` during join.
+ * Challenge retrieval and tunnel opening share the same session lease (bound to the issuing session) so concurrent joins on cold start do not invalidate the proof.
  */
 async function openTunnel(environment: EnvironmentConnection, signal: AbortSignal) {
   const device = await environment.device();
@@ -168,7 +171,7 @@ export async function openTerminalChannel(
   const body = tunnel.body[Symbol.asyncIterator]();
   let closed = false;
   let nextPasteId = 1;
-  /** 一次写入（输入或一张图片）：切片逐片回执；输入在最后一片写入后兑现，图片等 paste 结果。 */
+  /** Single write (input or one image): chunks acknowledged individually; input resolves after the last chunk is written, image awaits paste result. */
   interface Sending {
     pending: Deferred<void>;
     remaining: number;
@@ -212,7 +215,7 @@ export async function openTerminalChannel(
     });
   }
 
-  /** 按需从隧道读出下一批记录；隧道结束时返回 undefined。 */
+  /** Read the next batch of records from the tunnel on demand; returns undefined when the tunnel ends. */
   const buffered: DownstreamRecord[] = [];
   async function nextRecord(): Promise<DownstreamRecord | undefined> {
     while (!buffered.length) {
@@ -226,9 +229,9 @@ export async function openTerminalChannel(
     return buffered.shift();
   }
 
-  // 不等 hello 再挂载：中继桥接在回 200 之后才开始转发，hello 可能先到先丢（见 SIGO-294 证据）；版本已由子协议定下。
+  // Mount immediately without waiting for hello: the Relay bridge starts forwarding only after returning 200, so hello may arrive early and be dropped (see SIGO-294 evidence); version is fixed by subprotocol.
   try {
-    // 首屏只要当前屏幕：原生终端的回看沿用观察流的行为，不在打开时多拉 core 的近期历史。
+    // Request only the current screen initially: native terminal scrollback follows the observation stream instead of fetching extra recent core history on open.
     await send({ kind: "mount", mountId: MOUNT_ID, visible, reference, screenOnly: true });
   } catch (error) {
     close();
@@ -323,7 +326,7 @@ export async function openTerminalChannel(
         send({ kind: "paste_cancel", mountId: MOUNT_ID, pasteId }).catch(() => undefined);
       };
       pasteSignal.addEventListener("abort", cancel, { once: true });
-      // 分片被拒（代次过期、没有输入权）时以 InputRejected 结束，不再等 paste 结果。
+      // Reject with InputRejected when a chunk is rejected (stale epoch, no input ownership) without waiting for the paste result.
       const chunks: Sending = { pending: deferred<void>(), remaining: 0 };
       chunks.pending.promise.catch((error: unknown) => pending.reject(error));
       try {

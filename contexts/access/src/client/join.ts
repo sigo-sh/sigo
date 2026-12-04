@@ -8,11 +8,13 @@ import {
 } from "../contract.ts";
 import { commitGrant, deviceVerificationCode, type Sha256 } from "./grant.ts";
 
-// 设备一侧接入环境（ADR-0002，React-free）：已受信设备凭自己的密钥 /api/connect；连接被拒时向账号服务申请
-// 一次性 BootstrapGrant，在端到端加密隧道里连同 `grant` 用途的持钥证明兑换。手机和桌面主进程共用，
-// 平台差异（字节走哪条路、签名钥在哪、哈希实现、账号服务）都由调用方传入。
+// Device-side Environment connection (ADR-0002, React-free): TrustedDevices connect via /api/connect
+// using their own key; on rejection, request a one-time BootstrapGrant from the Account Service and
+// redeem it inside the E2EE tunnel alongside a `grant`-purpose proof-of-possession. Shared by mobile
+// and desktop main process; platform differences (transport, key storage, hashing, Account Service)
+// are injected by the caller.
 
-/** 环境以非 2xx 回复；code 是响应体里的稳定错误码（没有时为 undefined）。 */
+/** Environment replied with non-2xx; `code` is the stable error code in the response body (undefined if absent). */
 export class EnvironmentError extends Error {
   override name = "EnvironmentError";
   readonly status: number;
@@ -27,26 +29,26 @@ export class EnvironmentError extends Error {
 
 export interface EnvironmentReply {
   status: number;
-  /** 逐块读响应体；读完或提前结束都会释放连接。 */
+  /** Read response body chunk by chunk; releases the connection when finished or terminated early. */
   chunks(): AsyncGenerator<Uint8Array, void, undefined>;
-  /** 不读响应体时释放连接。 */
+  /** Release the connection without reading the body. */
   discard(): Promise<void>;
 }
 
-/** 环境的 `POST /api/*`：不因状态码抛错，由调用方判断。 */
+/** Environment `POST /api/*`: does not throw on status code; caller inspects the reply. */
 export type EnvironmentPost = (
   path: string,
   body: object,
   signal: AbortSignal,
 ) => Promise<EnvironmentReply>;
 
-/** 本设备的签名钥：公钥以 JWK 出示，签名为 P-256 ECDSA（SHA-256，P1363）。 */
+/** This device's signing key: public key presented as JWK, signature via P-256 ECDSA (SHA-256, P1363). */
 export interface DeviceSigner {
   key: DeviceProof["key"];
   sign(message: Uint8Array): Promise<Uint8Array>;
 }
 
-/** 读完响应体并按 JSON 解析（只给小响应用；终端流走 chunks）。 */
+/** Read the full response body and parse as JSON (for small responses only; Terminal streams use chunks). */
 export async function readJson(reply: EnvironmentReply): Promise<unknown> {
   const parts: Uint8Array[] = [];
   let length = 0;
@@ -64,7 +66,7 @@ export async function readJson(reply: EnvironmentReply): Promise<unknown> {
   return text ? (JSON.parse(text) as unknown) : undefined;
 }
 
-/** 非 2xx 时读出错误码并抛 EnvironmentError；2xx 原样返回。 */
+/** Read error code and throw EnvironmentError on non-2xx; return 2xx as-is. */
 export async function expectOk(reply: EnvironmentReply): Promise<EnvironmentReply> {
   if (reply.status >= 200 && reply.status < 300) return reply;
   let code: string | undefined;
@@ -73,17 +75,17 @@ export async function expectOk(reply: EnvironmentReply): Promise<EnvironmentRepl
     if (typeof body === "object" && body && "error" in body && typeof body.error === "string")
       code = body.error;
   } catch {
-    // 错误体不是 JSON：只按状态码处理。
+    // Error body is not JSON: handle by status code alone.
   }
   throw new EnvironmentError(reply.status, code);
 }
 
 export type AccessRefusal =
-  /** 账号里没有这台电脑，或账号服务不肯为它代签。 */
+  /** Computer is not in the Account, or the Account Service refuses to sign for it. */
   | "not_in_account"
-  /** 环境拒绝了 grant（过期、已用、不属于这台电脑或这台设备）。 */
+  /** Environment rejected the grant (expired, used, or not bound to this Computer or device). */
   | "grant_rejected"
-  /** 这台设备在电脑上被撤销过，账号代签不能恢复。 */
+  /** This device was revoked on the Computer; Account-issued grants cannot restore it. */
   | "device_revoked";
 
 export class AccessRefused extends Error {
@@ -95,15 +97,16 @@ export class AccessRefused extends Error {
   }
 }
 
-/** 等待批准：本设备自己算出的核对码与请求到期时间（毫秒）。 */
+/** Pending approval: device-computed verification code and request expiry (ms). */
 export interface WaitingApproval {
   code: string;
   expiresAt: number;
 }
 
 /**
- * 电脑开了「新设备需批准」：grant 已兑换成 PendingApproval，连接里留着批准后可用的 token。
- * 调用方显示核对码并轮询 `/api/approval`，不要再次 join（会换掉这次请求和码）。
+ * Computer has "New devices require approval" enabled: the grant was redeemed into a
+ * PendingApproval and the connection retains a token usable once approved. Caller should display the
+ * verification code and poll `/api/approval` without re-joining (which would replace this request and code).
  */
 export class ApprovalPending extends Error {
   override name = "ApprovalPending";
@@ -114,20 +117,20 @@ export class ApprovalPending extends Error {
   }
 }
 
-/** 为本设备公钥申请一次性 BootstrapGrant。 */
+/** Request a one-time BootstrapGrant for this device's public key. */
 export type GrantIssuer = (key: DeviceProof["key"], signal: AbortSignal) => Promise<string>;
 
-/** 账号服务拒绝代签或账号会话已失效：两种都按「账号里没有这台电脑」处理。 */
+/** Account Service refused to sign or Account session expired: both map to "Computer not in Account". */
 export type GrantRefusalCheck = (error: unknown) => boolean;
 
 export interface JoinOptions {
   sha256: Sha256;
   issueGrant: GrantIssuer;
-  /** 申请 grant 失败时，这个错误是否表示账号不肯代签（含会话失效）。 */
+  /** Whether an error during grant request means the Account refuses to sign (including expired session). */
   refusesGrant: GrantRefusalCheck;
-  /** 兑换 grant 时自报的名称与类型，只用于电脑上的设备列表辨认。 */
+  /** Self-reported name and kind presented during grant redemption, used only to identify the device on the Computer. */
   label?: DeviceLabel | undefined;
-  /** 经中继接入时核对码要用的环境公钥；没有时需要批准的兑换按 grant 被拒处理。 */
+  /** Environment public key used for the verification code when joining via Relay; when absent, approvals are treated as grant_rejected. */
   pin?: ((signal: AbortSignal) => Promise<string>) | undefined;
 }
 
@@ -137,7 +140,7 @@ function base64url(bytes: Uint8Array) {
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 
-/** 取一个用途的挑战并签名，得到持钥证明。`grant` 用途必须带设备承诺（见 `commitGrant`）。 */
+/** Fetch a challenge for a purpose and sign it to produce a proof-of-possession. `grant` purpose requires a device commitment (see `commitGrant`). */
 export async function proveDevice(
   post: EnvironmentPost,
   device: DeviceSigner,
@@ -154,8 +157,9 @@ export async function proveDevice(
 }
 
 /**
- * 接入环境：已受信设备凭自己的密钥连接；连接被拒时向账号服务申请 grant 并在端到端加密隧道里兑换，
- * 之后这台设备就是受信设备，下次直接连接。需要批准时抛 ApprovalPending，被拒时抛 AccessRefused。
+ * Join an Environment: TrustedDevices connect with their own key; on rejection, request a grant from
+ * the Account Service and redeem it inside the E2EE tunnel, making this device trusted for direct
+ * connection next time. Throws ApprovalPending when approval is needed, or AccessRefused when rejected.
  */
 export async function joinEnvironment(
   post: EnvironmentPost,
@@ -171,14 +175,14 @@ export async function joinEnvironment(
   }
   await connected.discard();
 
-  // 隧道已按账号给出的环境公钥锁定 pin，这时才生成随机数并交承诺，再取 grant 挑战。
+  // Tunnel pin is already locked to the Account-provided Environment public key; only now generate the nonce, submit the commitment, and fetch the grant challenge.
   const handshake = await commitGrant(device.key, options.sha256);
   const proof = await proveDevice(post, device, "grant", signal, handshake.commitment);
   let grant: string;
   try {
     grant = await options.issueGrant(device.key, signal);
   } catch (error) {
-    // 会话失效（已退出或过期）与账号里没有这台电脑一样：回「我的电脑」重新登录或核对。
+    // Expired session (signed out or timed out) is handled the same as Computer missing from Account: return to "My computers" to sign in or check.
     if (options.refusesGrant(error)) throw new AccessRefused("not_in_account");
     throw error;
   }
@@ -208,7 +212,7 @@ export async function joinEnvironment(
     return;
   }
   const { pending } = grantPendingSchema.parse(await readJson(redeemed));
-  // 没有 pin 就算不出可信的码：不显示环境给的码，按 grant 被拒处理。
+  // Cannot compute a trustworthy code without a pin: never show a code from the Environment; treat as grant_rejected.
   if (!options.pin) throw new AccessRefused("grant_rejected");
   const code = await deviceVerificationCode(
     await options.pin(signal),

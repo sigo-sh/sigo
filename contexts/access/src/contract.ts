@@ -2,8 +2,9 @@ import { z } from "zod";
 
 import { deviceKindSchema, deviceLabelSchema, proofSchema, token } from "./contract/proof.ts";
 
-// Access 的线上结构：持钥证明（contract/proof.ts）、grant 兑换、受信设备与 AccessPolicy、批准请求，
-// 核对码（contract/verification.ts）与扫码添加设备（contract/add-device.ts）。
+// Wire shapes for Access: proof-of-possession (contract/proof.ts), grant redemption, TrustedDevices
+// and AccessPolicy, approval requests, verification codes (contract/verification.ts), and QR
+// add-device tickets (contract/add-device.ts).
 
 export {
   challengeRequestSchema,
@@ -28,10 +29,11 @@ export {
 export * from "./contract/add-device.ts";
 
 /**
- * `/api/grant`：设备在端到端加密隧道里出示中继代签的 BootstrapGrant，连同 `grant` 用途的持钥证明、
- * 揭示的承诺随机数 `nonce`，以及可选的设备名称与类型（`device`）。
- * 兑换成功 200 `{ trusted: true }` 并下发 AccessSession；grant 无效、已用过、不属于本环境或不绑定该设备时
- * 403 `invalid_grant`，设备已被本机撤销时 403 `device_revoked`，取不到所链接服务的 JWKS 时 503 `service_unavailable`。
+ * `/api/grant`: a device presents a Relay-signed BootstrapGrant inside the E2EE tunnel, along with
+ * a `grant`-purpose proof-of-possession, the revealed commitment `nonce`, and an optional device name
+ * and kind (`device`). Returns 200 `{ trusted: true }` and issues an AccessSession on success; 403
+ * `invalid_grant` if invalid, reused, for another Environment, or unbound to this device; 403
+ * `device_revoked` if revoked locally; 503 `service_unavailable` if the linked Service's JWKS cannot be fetched.
  */
 export const grantRedemptionSchema: z.ZodObject<{
   challenge: z.ZodString;
@@ -53,7 +55,7 @@ export const grantRedemptionSchema: z.ZodObject<{
 export type GrantRedemption = z.infer<typeof grantRedemptionSchema>;
 export type GrantRejection = "invalid_grant" | "device_revoked" | "service_unavailable";
 const deviceIdSchema = z.string().regex(/^[a-f0-9]{64}$/);
-/** 设备怎么成为受信设备的：经账号代签的 grant（直接信任或经批准），或扫电脑上的添加设备二维码。 */
+/** How a device became trusted: via an Account-issued grant (trusted directly or approved), or by scanning an AddDeviceTicket QR code on the Computer. */
 export const deviceAdditionSchema: z.ZodEnum<{ account: "account"; ticket: "ticket" }> = z.enum([
   "account",
   "ticket",
@@ -61,9 +63,10 @@ export const deviceAdditionSchema: z.ZodEnum<{ account: "account"; ticket: "tick
 export type DeviceAddition = z.infer<typeof deviceAdditionSchema>;
 
 /**
- * 设备列表里的一台受信设备。名称、类型、添加时间在旧库的设备上可能缺失（null）。
- * `confirmed` 为 false 表示经账号自动信任、还没人在环境或受信设备上选「是我」，即「新设备已连接」待处理。
- * `online` 表示它此刻有打开着的终端流或布局请求；最近活跃时间按毫秒时间戳。
+ * A TrustedDevice in the device list. Name, kind, and addedAt may be null on legacy database
+ * entries. `confirmed` false means auto-trusted via Account and awaiting "This was me" on the
+ * Environment or a TrustedDevice ("New device connected"). `online` indicates an open Terminal stream
+ * or layout request; `lastActiveAt` is a millisecond timestamp.
  */
 export const trustedDeviceSchema: z.ZodObject<{
   id: z.ZodString;
@@ -87,9 +90,11 @@ export const trustedDeviceSchema: z.ZodObject<{
 export type TrustedDevice = z.infer<typeof trustedDeviceSchema>;
 
 /**
- * AccessPolicy：环境的新设备策略。`trust` 让账号代签 grant 的新设备直接受信（「新设备已连接」）；
- * `approve` 即「新设备需批准」，新设备先进入 PendingApproval，核对码一致后由本机或受信设备批准。
- * 只存在环境里，只能在本机（`sigo devices approval`）或受信设备（`/api/policy`）上修改。
+ * AccessPolicy: new-device policy for an Environment. `trust` lets new devices with an Account-signed
+ * grant become trusted immediately ("New device connected"); `approve` ("New devices require approval")
+ * puts new devices into PendingApproval until approved locally or by a TrustedDevice after matching
+ * verification codes. Stored only on the Environment and editable only locally (`sigo devices approval`)
+ * or from a TrustedDevice (`/api/policy`).
  */
 export const accessPolicySchema: z.ZodEnum<{ trust: "trust"; approve: "approve" }> = z.enum([
   "trust",
@@ -97,7 +102,7 @@ export const accessPolicySchema: z.ZodEnum<{ trust: "trust"; approve: "approve" 
 ]);
 export type AccessPolicy = z.infer<typeof accessPolicySchema>;
 
-/** 等待批准的新设备：名称与类型由设备自报，`code` 是环境一侧算出的核对码，`expiresAt` 为毫秒时间戳。 */
+/** New device awaiting approval: self-reported name and kind, Environment-computed `code`, and `expiresAt` millisecond timestamp. */
 export const pendingApprovalSchema: z.ZodObject<{
   deviceId: z.ZodString;
   name: z.ZodNullable<z.ZodString>;
@@ -114,8 +119,9 @@ export const pendingApprovalSchema: z.ZodObject<{
 export type PendingApproval = z.infer<typeof pendingApprovalSchema>;
 
 /**
- * `/api/devices`：能访问这台电脑的设备，按接入先后排列；`currentDeviceId` 是发起请求的设备。
- * 同时带上 AccessPolicy 和尚未过期的批准请求，受信设备据此显示开关与「X 请求访问」。
+ * `/api/devices`: devices allowed to access this Computer in connection order; `currentDeviceId` is
+ * the requesting device. Includes AccessPolicy and unexpired approval requests so TrustedDevices can
+ * show the toggle and "X requests access".
  */
 export const trustedDevicesSchema: z.ZodObject<{
   currentDeviceId: z.ZodString;
@@ -142,13 +148,13 @@ export const revokeDeviceSchema: z.ZodObject<{
 }> = proofSchema.extend({
   deviceId: deviceIdSchema,
 });
-/** `/api/devices/confirm`：受信设备对「新设备已连接」选「是我」，请求体形状与撤销相同（`confirm` 用途）。 */
+/** `/api/devices/confirm`: TrustedDevice confirms "This was me" for "New device connected"; same body shape as revoke (`confirm` purpose). */
 export const confirmDeviceSchema: typeof revokeDeviceSchema = revokeDeviceSchema;
 
-/** `/api/approvals/approve`、`/api/approvals/deny`：受信设备批准或拒绝请求，请求体形状与撤销相同。 */
+/** `/api/approvals/approve`, `/api/approvals/deny`: TrustedDevice approves or denies a request; same body shape as revoke. */
 export const decideApprovalSchema: typeof revokeDeviceSchema = revokeDeviceSchema;
 
-/** `/api/policy`：受信设备修改 AccessPolicy（`policy` 用途的持钥证明）。 */
+/** `/api/policy`: TrustedDevice updates AccessPolicy (`policy`-purpose proof-of-possession). */
 export const changePolicySchema: z.ZodObject<{
   challenge: z.ZodString;
   key: z.ZodObject<{
@@ -162,14 +168,14 @@ export const changePolicySchema: z.ZodObject<{
 }> = proofSchema.extend({ policy: accessPolicySchema });
 
 /**
- * `/api/grant` 在「新设备需批准」时的回复：202，加密响应头里下发的会话 token 在批准前不可用，
- * 批准事务把它登记为 AccessSession。
+ * `/api/grant` reply under "New devices require approval": 202, where the session token sent in the
+ * encrypted response header is unusable until the approval transaction registers it as an AccessSession.
  */
 export const grantPendingSchema: z.ZodObject<{
   pending: z.ZodObject<{ expiresAt: z.ZodNumber }>;
 }> = z.object({ pending: z.object({ expiresAt: z.number().int() }) });
 
-/** `/api/approval`：等待批准的设备凭 `/api/grant` 下发的 token 查询状态。 */
+/** `/api/approval`: a device awaiting approval polls status using the token issued by `/api/grant`. */
 export const approvalStatusSchema: z.ZodDiscriminatedUnion<
   [
     z.ZodObject<{ state: z.ZodLiteral<"pending">; expiresAt: z.ZodNumber }>,
@@ -187,8 +193,9 @@ export const approvalStatusSchema: z.ZodDiscriminatedUnion<
 export type ApprovalStatus = z.infer<typeof approvalStatusSchema>;
 
 /**
- * 受信设备的接入与带证明的 Access 端点（经中继隧道进来）。本机主人调用一律 403 `device_only`：
- * 本机主人改用不带证明的 {@link OWNER_ACCESS_PATHS}。
+ * Access endpoints for TrustedDevices and proof-bearing actions (arriving through the Relay tunnel).
+ * Local owner calls always return 403 `device_only`: the Local owner uses the proof-free
+ * {@link OWNER_ACCESS_PATHS} instead.
  */
 export const DEVICE_ACCESS_PATHS: {
   readonly challenge: "/api/challenge";
@@ -218,12 +225,14 @@ export const DEVICE_ACCESS_PATHS: {
   logout: "/api/logout",
 };
 
-// ---- 本机主人管理 Access（ADR-0014）：设备、批准、AccessPolicy 与「添加手机」ticket。----
-// 本机主人（桌面窗口、本机浏览器）已由传输层认证，请求不带设备证明；这组端点只对本机主人开放，
-// 受信设备调用一律 403 `owner_only`（受信设备仍用 `/api/devices`、`/api/policy` 等带证明的端点）。
-// 语义与 `sigo devices` 一致：撤销同一事务删会话与推送登记，批准与受信设备批准同一事务。
+// ---- Local owner Access management (ADR-0014): devices, approvals, AccessPolicy, and "Add phone" tickets. ----
+// The Local owner (desktop window, local browser) is already transport-authenticated, so requests
+// carry no device proof; these endpoints are restricted to the Local owner and return 403 `owner_only`
+// to TrustedDevices (which still use proof-bearing endpoints like `/api/devices` and `/api/policy`).
+// Semantics match `sigo devices`: revoke deletes sessions and push registrations in one transaction,
+// and approve shares the same transaction semantics as TrustedDevice approval.
 
-/** 本机主人的 Access 端点。 */
+/** Local owner Access endpoints. */
 export const OWNER_ACCESS_PATHS: {
   readonly devices: "/api/access/devices";
   readonly confirm: "/api/access/devices/confirm";
@@ -248,10 +257,10 @@ export const OWNER_ACCESS_PATHS: {
   cancelTicket: "/api/access/tickets/cancel",
 };
 
-/** 本机主人 Access 端点的公共前缀：受信设备经隧道调到这里一律 `owner_only`。 */
+/** Common prefix for Local owner Access endpoints: TrustedDevices calling here over the tunnel always get `owner_only`. */
 export const OWNER_ACCESS_PREFIX = "/api/access/";
 
-/** 撤销或拒绝过的设备：账号代签不能让它们再接入，本机主人可以解除。 */
+/** Revoked or denied devices: Account-issued grants cannot re-join them unless the Local owner restores them. */
 export const revokedDeviceSchema: z.ZodObject<{
   id: z.ZodString;
   revokedAt: z.ZodNumber;
@@ -259,8 +268,8 @@ export const revokedDeviceSchema: z.ZodObject<{
 export type RevokedDevice = z.infer<typeof revokedDeviceSchema>;
 
 /**
- * `/api/access/devices`：环境本机看到的全部设备状态（与 `sigo devices` 列出的一致）。
- * 没有「当前设备」：本机主人不是受信设备。`online` 来自 Companion 里打开着的连接。
+ * `/api/access/devices`: full device state visible locally on the Environment (matching `sigo devices`).
+ * No "current device": the Local owner is not a TrustedDevice. `online` comes from open connections in Companion.
  */
 export const ownerDevicesSchema: z.ZodObject<{
   policy: typeof accessPolicySchema;
@@ -276,21 +285,22 @@ export const ownerDevicesSchema: z.ZodObject<{
 export type OwnerDevices = z.infer<typeof ownerDevicesSchema>;
 
 /**
- * 对一台设备或一个批准请求的操作（confirm / revoke / restore / approve / deny）。
- * 设备或请求已不存在、已过期时 404（`unknown_device` / `unknown_request`），成功 200 `{ done: true }`。
+ * Action on a device or approval request (confirm / revoke / restore / approve / deny).
+ * Returns 404 (`unknown_device` / `unknown_request`) if missing or expired, or 200 `{ done: true }` on success.
  */
 export const ownerDeviceActionSchema: z.ZodObject<{ deviceId: z.ZodString }> = z.object({
   deviceId: deviceIdSchema,
 });
 
-/** `/api/access/policy`：本机主人开关「新设备需批准」，回 200 `{ policy }`。 */
+/** `/api/access/policy`: Local owner toggles "New devices require approval"; returns 200 `{ policy }`. */
 export const ownerPolicySchema: z.ZodObject<{ policy: typeof accessPolicySchema }> = z.object({
   policy: accessPolicySchema,
 });
 
 /**
- * `/api/access/tickets/issue`：环境本机签出的 AddDeviceTicket，连同放进二维码的环境身份
- * （环境 id、环境公钥指纹）与电脑名（账号「我的电脑」里没有名字时用它）。
+ * `/api/access/tickets/issue`: AddDeviceTicket issued locally by the Environment, together with the
+ * Environment identity embedded in the QR code (environmentId, Environment public key fingerprint)
+ * and Computer name (used when the Account's "My computers" has no name for it).
  */
 export const issuedTicketSchema: z.ZodObject<{
   ticket: z.ZodString;
@@ -307,5 +317,5 @@ export const issuedTicketSchema: z.ZodObject<{
 });
 export type IssuedTicket = z.infer<typeof issuedTicketSchema>;
 
-/** `/api/access/tickets/status`、`/api/access/tickets/cancel` 的请求体。 */
+/** Request body for `/api/access/tickets/status` and `/api/access/tickets/cancel`. */
 export const ownerTicketSchema: z.ZodObject<{ ticket: z.ZodString }> = z.object({ ticket: token });

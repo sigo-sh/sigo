@@ -8,7 +8,7 @@ import { cleanUp, coreRpc, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey, type Modifier } from "./desktop-keyboard.ts";
 
-// 每收到一次 SIGWINCH 就把当时的行列追加一行，用来数程序实际收到的尺寸变化。
+// Append one line with current cols x rows on each SIGWINCH to count actual size changes received by the process.
 const WINCH_COUNTER = `
 import os, signal, sys
 log = sys.argv[1]
@@ -80,11 +80,11 @@ test("desktop redraw shortcut triggers one row-shrink and restore SIGWINCH cycle
       try {
         return readFileSync(log, "utf8").trim().split("\n").filter(Boolean);
       } catch {
-        // 程序还没收到过尺寸变化，日志尚未创建。
+        // Process has not received any size change yet, so the log file does not exist yet.
         return [];
       }
     };
-    // 打开即接管（ADR-0016）：等本窗格尺寸落定，菜单项可用后再按键。
+    // Opening takes control (ADR-0016): wait for this pane's size to settle and the menu item to enable before pressing keys.
     await expect.poll(() => lines().length).toBeGreaterThan(0);
     await expect
       .poll(() =>
@@ -102,7 +102,7 @@ test("desktop redraw shortcut triggers one row-shrink and restore SIGWINCH cycle
     await nativeKey(app, "R", mods);
 
     await expect.poll(() => lines().slice(before)).toEqual([`${cols}x${rows! - 1}`, settled]);
-    // 重绘不另发尺寸，也不重启程序。
+    // Redraw sends no extra resize and does not restart the process.
     await page.waitForTimeout(500);
     expect(lines().slice(before)).toHaveLength(2);
     await expect(

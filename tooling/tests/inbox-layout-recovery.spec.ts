@@ -17,10 +17,13 @@ import {
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// SIGO-261 端到端验收：
-// 1. Inbox 和布局共用唯一共享事件源（零独立 watchCoreDocument 订阅），missed 与重连后本机和机器目标布局与 Inbox 均收敛。
-// 2. 初始快照、missed 与重连快照恢复同步基线但不重复触发推送提醒；恢复后确认属于新变化的 Agent 事件正常触发提醒。
-// 3. 用两个工作台页面验证 core 文档版本 CAS 检查：较早版本的写入返回 409 且绝不覆盖另一端已经完成的新布局。
+// SIGO-261 E2E acceptance:
+// 1. Inbox and layout share a single event source (zero standalone watchCoreDocument subscriptions); after missed and reconnect,
+//    both local and Machine target layouts and Inbox converge.
+// 2. Initial snapshot, missed, and reconnect snapshot restore the sync baseline without triggering duplicate push alerts;
+//    subsequent Agent events confirmed as genuine new changes trigger alerts normally.
+// 3. Two workbench pages verify core document version CAS checks: a write with a stale version returns 409 and never
+//    overwrites a newer layout already committed by the other client.
 
 type Loose = Record<string, any>;
 
@@ -155,7 +158,7 @@ test("共享事件源恢复：missed 与重连后本机及机器布局与 Inbox 
       },
     });
 
-    // 注册受信设备推送：初始快照里已有的 t7(blocked) 不应被当成新通知推送。
+    // Register Trusted device push: pre-existing t7(blocked) in the initial snapshot must not be pushed as a new alert.
     const device = await createDevice();
     const proved = deviceOn(linked, device, await linked.trust(device));
     const pushKey = randomBytes(32);
@@ -176,19 +179,19 @@ test("共享事件源恢复：missed 与重连后本机及机器布局与 Inbox 
     await expect(rowNamed(page, "机器初始布局")).toBeVisible({ timeout: 20_000 });
     await waitLive(page, "local-probe");
 
-    // 掐掉本机 core 的 /api/layout 轮询，证明本机布局收敛完全由共享事件源推送驱动；
-    // 机器目标不额外占用浏览器 HTTP/1.1 长连接，放行其 /api/layout 读取以验证恢复后双目标收敛。
+    // Block /api/layout polling for the local core to prove local layout convergence is driven solely by the shared event source push;
+    // Machine targets do not hold extra browser HTTP/1.1 persistent connections, so allow their /api/layout reads to verify dual-target convergence after recovery.
     await page.route(/\/api\/layout$/, async (route) => {
       const body = route.request().postDataJSON() as { coreId?: string } | undefined;
       if (body?.coreId === "local-probe") await route.abort();
       else await route.continue();
     });
 
-    // 1. 验证共享事件源：零独立 watchCoreDocument 连接，仅 1 条共享事件订阅。
+    // 1. Verify shared event source: zero dedicated watchCoreDocument connections, only 1 shared event subscription.
     expect(core.dedicatedDocumentSubscribers?.()).toBe(0);
     expect(core.documentSubscribers?.()).toBe(1);
 
-    // 初始快照里的历史 blocked Agent 在 Inbox 可见，但推送为 0。
+    // Historical blocked Agent in the initial snapshot is visible in Inbox, with 0 pushes.
     await expect
       .poll(async () => {
         const res = await proved("/api/inbox", "inbox");
@@ -198,8 +201,8 @@ test("共享事件源恢复：missed 与重连后本机及机器布局与 Inbox 
     await page.waitForTimeout(300);
     expect(pushBodies).toHaveLength(0);
 
-    // 2. 触发 missed：先改本机与机器文档并静默更新 t8 为历史 blocked，再注入 missed。
-    //    验证：本机与机器目标布局不靠轮询即时收敛；Inbox 出现 t8；推送仍为 0（历史快照不触发提醒）。
+    // 2. Trigger missed: first update local and machine documents and silently set t8 to historical blocked, then inject missed.
+    //    Verify: local and Machine target layouts converge immediately without polling; t8 appears in Inbox; pushes remain 0 (historical snapshot does not alert).
     core.writeMachineDocument?.("tx", {
       spaces: [basicSpace("sp-remote", "机器 missed 收敛", "t1", "远端标签")],
     });
@@ -209,7 +212,7 @@ test("共享事件源恢复：missed 与重连后本机及机器布局与 Inbox 
       { createdMs: 1_500, statusMs: 3_000, turn: 1, notify: false },
     );
     const beforeMissed = await readDocument(core.socketPath);
-    // 写入本机文档后，再经 proxy 注入 missed 快照触发全量重同步。
+    // Write local document, then inject a missed snapshot via proxy to trigger full resync.
     await writeDocument(core.socketPath, beforeMissed.version, {
       spaces: [basicSpace("sp-local", "本机 missed 收敛", "t7", "本地标签")],
     });
@@ -265,8 +268,8 @@ test("共享事件源恢复：missed 与重连后本机及机器布局与 Inbox 
     await page.waitForTimeout(300);
     expect(pushBodies).toHaveLength(0);
 
-    // 3. 切断全部核心连接触发自动重连：断线期间改本机与机器布局并静默增加 t9 历史 blocked。
-    //    重连后本机/机器布局与 Inbox 自动收敛，仍零独立文档订阅，且历史快照不发提醒。
+    // 3. Cut all core connections to trigger auto-reconnect: while disconnected, update local and machine layouts and silently add t9 historical blocked.
+    //    After reconnect, local/machine layouts and Inbox converge automatically, still zero dedicated document subscriptions, and historical snapshot sends no alert.
     core.writeMachineDocument?.("tx", {
       spaces: [basicSpace("sp-remote", "机器重连收敛", "t1", "远端标签")],
     });
@@ -298,7 +301,7 @@ test("共享事件源恢复：missed 与重连后本机及机器布局与 Inbox 
     await page.waitForTimeout(300);
     expect(pushBodies).toHaveLength(0);
 
-    // 4. 恢复后发送确认属于新状态变化的 Agent 事件：只为这条新变化发送恰好 1 条加密提醒。
+    // 4. After recovery, emit an Agent event confirmed as a new state change: send exactly 1 encrypted alert for this new change.
     core.reportAgent?.(
       "t8",
       { state: "blocked", app: "codex", kind: "question", msg: "恢复后的新问题" },
@@ -372,7 +375,7 @@ test("两个工作台页面验证 core 文档版本 CAS：较早版本的写入�
     await waitLive(pageA, coreId);
     await waitLive(pageB, coreId);
 
-    // 两个工作台各自持有初始版本；先由工作台 B 写入新布局推进版本。
+    // Both workbenches hold the initial version; workbench B writes a new layout first to advance the version.
     const editB = await pageB.evaluate(
       async ({ id, version }) => {
         const res = await fetch("/api/layout/edit", {
@@ -392,7 +395,7 @@ test("两个工作台页面验证 core 文档版本 CAS：较早版本的写入�
     await expect(rowNamed(pageB, "工作台B新布局")).toBeVisible({ timeout: 10_000 });
     await expect(rowNamed(pageA, "工作台B新布局")).toBeVisible({ timeout: 10_000 });
 
-    // 工作台 A 使用较早版本发起写入：必须被 core 版本检查拒绝（409），返回工作台 B 的最新快照且不覆盖。
+    // Workbench A attempts a write with the stale version: must be rejected by core version check (409), returning workbench B's latest snapshot without overwriting.
     const staleEditA = await pageA.evaluate(
       async ({ id, version }) => {
         const res = await fetch("/api/layout/edit", {
@@ -416,7 +419,7 @@ test("两个工作台页面验证 core 文档版本 CAS：较早版本的写入�
       },
     });
 
-    // 核对 core 文档与两个工作台页面均保持工作台 B 的新布局，未被旧版本覆盖。
+    // Verify core document and both workbench pages retain workbench B's new layout without being overwritten by the stale version.
     const doc = await readDocument(core.socketPath);
     expect(doc.version).toBe(initialVersion + 1);
     expect(doc.value.spaces[0]?.name).toBe("工作台B新布局");

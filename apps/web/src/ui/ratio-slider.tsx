@@ -7,16 +7,16 @@ const MAX = 100;
 export interface RatioSliderProps {
   value: number;
   onChange: (value: number) => void;
-  /** 轨道节点间隔，默认 25%。 */
+  /** Track tick interval; defaults to 25%. */
   trackStep?: number;
   disabled?: boolean;
-  /** 滑块读屏名；缺省 "Percentage"。 */
+  /** Screen-reader label for the slider thumb; defaults to "Percentage". */
   ariaLabel?: string;
 }
 
 /**
- * 百分比滑块：连续拖动（step=1），轨道上按 `trackStep` 打节点圆点，已越过的高亮。
- * 不含下单 / 比例业务规则，`onChange` 只回传 0–100 的整数。
+ * Percentage slider: continuous drag (step=1) with tick dots along the track at `trackStep` intervals, highlighted once passed.
+ * Contains no order/ratio business rules; `onChange` simply emits an integer in 0-100.
  */
 function RatioSlider({
   value,
@@ -34,7 +34,7 @@ function RatioSlider({
 
   return (
     <Slider
-      // Radix root 的高度就是命中带；不设时只有轨道线的 2px，偏离轨道点击会落空。
+      // Radix root height defines the hit target; without it, only the 2px track line is clickable and off-center clicks miss.
       className="h-6"
       min={MIN}
       max={MAX}

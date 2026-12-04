@@ -12,8 +12,8 @@ import {
 } from "./fake-apple.ts";
 import { CookieJar, startService, type TestService } from "./service.ts";
 
-// Seam 1：Sign in with Apple（Web 回调与 iOS 原生 idToken）与删号时撤销 Apple token。
-// Miniflare 跑已构建的 Worker，D1 套用已提交迁移；appleid.apple.com 由替身应答。
+// Seam 1: Sign in with Apple (Web callback and iOS native idToken) and revoking Apple tokens on account deletion.
+// Miniflare runs the built Worker with D1 applying committed migrations; appleid.apple.com is handled by a fake.
 
 const WEB = "https://web.test";
 const APPLE = "https://appleid.apple.com";
@@ -25,8 +25,8 @@ function startAppleService(apple: Apple, bindings: Record<string, string> = {}) 
 }
 
 /**
- * Web 登录：顶层跳到服务 → Apple 授权页 → Apple 以 form_post 跨站 POST 回调（浏览器不带 Lax cookie）
- * → 服务转成同址 GET → 交接页 → 回到 Web。返回 Web 片段里的一次性 token。
+ * Web sign-in: top-level redirect to Service -> Apple authorize page -> Apple cross-site form_post callback (browser omits Lax cookies)
+ * -> Service converts to same-site GET -> handoff page -> back to Web. Returns the one-time token from the Web fragment.
  */
 async function signInOnWeb(service: TestService, apple: Apple) {
   const jar = new CookieJar();
@@ -73,7 +73,7 @@ async function signInOnWeb(service: TestService, apple: Apple) {
   return bearer;
 }
 
-/** iOS App：原生 Sign in with Apple 拿到 identityToken 与授权码，交给服务换会话（expoClient 的 fetch）。 */
+/** iOS App: native Sign in with Apple obtains identityToken and authorization code, then exchanges them with the Service for a session (expoClient fetch). */
 function signInNative(service: TestService, body: Record<string, unknown>) {
   return service.fetch("/api/auth/apple/native-sign-in", {
     method: "POST",
@@ -84,7 +84,7 @@ function signInNative(service: TestService, body: Record<string, unknown>) {
 
 async function nativeCredentials(apple: Apple) {
   const nonce = randomUUID();
-  // App 把原始 nonce 的 SHA-256 交给 Apple，把原始 nonce 交给服务。
+  // App sends SHA-256 of the raw nonce to Apple, and sends the raw nonce to the Service.
   const hashed = createHash("sha256").update(nonce).digest("hex");
   return { nonce, ...(await apple.authorizeNative(hashed)) };
 }
@@ -104,7 +104,7 @@ function deleteAccount(service: TestService, bearer: string) {
   });
 }
 
-/** 深链/响应里的 Set-Cookie 原文中会话 token 的值（expoClient 存的就是它）。 */
+/** Raw session token value from the deep-link/response Set-Cookie header (which is what expoClient stores). */
 function sessionCookie(response: Response) {
   for (const line of response.headers.getSetCookie()) {
     const match = /^(?:__Secure-)?better-auth\.session_token=([^;]+)/.exec(line);
@@ -141,7 +141,7 @@ describe("Sign in with Apple", () => {
     const session = await sessionOf(service, bearer);
     assert.equal(session?.user.email, apple.user.email);
     assert.equal(session?.user.name, "Ada Lovelace");
-    // 服务用 Services ID 换到了 refresh token，删号时据此撤销。
+    // Service obtained the refresh token using Services ID, so revocation on account deletion uses it too.
     assert.deepEqual(
       apple.liveRefreshTokens().map((token) => token.clientId),
       [APPLE_SERVICES_ID],
@@ -215,7 +215,7 @@ describe("Sign in with Apple", () => {
     const d1 = await service.d1();
     const accounts = await d1.prepare("SELECT count(*) AS n FROM accounts").first<{ n: number }>();
     assert.equal(accounts?.n, 0);
-    // 换到却没用上的 refresh token 当场撤销，不在 Apple 那边留下授权。
+    // Immediately revoke any exchanged but unused refresh token so no authorization is left behind on Apple's side.
     assert.deepEqual(apple.liveRefreshTokens(), []);
   });
 

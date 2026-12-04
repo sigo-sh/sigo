@@ -1,4 +1,4 @@
-// preflight 校验、macOS TCC 负责应用追溯与输入法门禁纯逻辑。
+// Pure logic for preflight validation, macOS TCC responsible app tracing, and IME gating.
 import { execFileSync } from "node:child_process";
 
 import { z } from "zod";
@@ -66,7 +66,7 @@ function readProcessFromOs(pid: number): ProcessEntry | null {
     });
     return parsePsLine(out.trim());
   } catch {
-    // 进程已退出或无权限读取父进程信息，停止向上追溯。
+    // The process has exited or we lack permission to read parent process info; stop tracing upward.
     return null;
   }
 }
@@ -80,7 +80,7 @@ function readBundleIdFromApp(appPath: string): string | null {
     ).trim();
     return id.length > 0 ? id : null;
   } catch {
-    // Info.plist 缺失或未声明 CFBundleIdentifier 时只保留路径。
+    // Keep only the path when Info.plist is missing or omits CFBundleIdentifier.
     return null;
   }
 }

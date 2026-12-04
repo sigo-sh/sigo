@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 
-// design:check 的检查项：用临时目录里的假画板、假 manifest 断言通过或失败。
+// Checks for design:check: assert pass/fail using mock design boards and mock manifests in a temporary directory.
 export default defineConfig({
   test: {
     name: "design-harness",

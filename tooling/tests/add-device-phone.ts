@@ -4,8 +4,8 @@ import type { TestService } from "../../apps/relay/test/service.ts";
 import type { AddDevicePort } from "../../contexts/access/src/client.ts";
 import { environmentRequest, type TestDevice } from "./environment-client.ts";
 
-// Node 侧的「手机」：扫码后走 @sigo/access/client 的真实流程（手机 App 用同一份代码）。
-// 账号服务与中继都是本地 Worker；`pinFromService` 模拟被攻破的服务换掉环境公钥。
+// Node-side "phone": after scanning, runs the real @sigo/access/client flow (same code as the mobile app).
+// Both Account Service and Relay are local Workers; `pinFromService` simulates a compromised Service swapping the environment public key.
 
 export interface NodePhoneOptions {
   service: TestService;
@@ -19,7 +19,7 @@ export function nodePhone(options: NodePhoneOptions) {
   const { service, device } = options;
   let bearer: string | undefined;
   let accountToken: string | undefined;
-  /** 实际发给环境的请求路径：公钥不一致时应一条都没有。 */
+  /** Request paths actually sent to the environment: must remain empty on key mismatch. */
   const opened: string[] = [];
   const port: AddDevicePort = {
     async signIn(login) {

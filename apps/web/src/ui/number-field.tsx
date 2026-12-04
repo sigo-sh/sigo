@@ -1,7 +1,7 @@
 /**
- * `NumberField` —— 数字输入井（label + 井 + 可选前后缀）。
+ * `NumberField` -- numeric input field (label + input well + optional prefix/suffix).
  *
- * 编辑规则在 `lib/number-input.ts`，样式在 `lib/field-shell.ts`；本文件只做渲染与接线。
+ * Editing rules live in `lib/number-input.ts`, styling in `lib/field-shell.ts`; this file handles rendering and wiring only.
  */
 import { XIcon } from "lucide-react";
 import { useId, useRef, useState, type ReactNode, type RefCallback } from "react";
@@ -28,16 +28,16 @@ import { cn } from "./lib/utils.ts";
 
 export interface NumberFieldProps extends FieldShellVariants {
   readonly label: string;
-  /** label 的释义；Sigo 先用浏览器原生 title 提示，富 tooltip 留给浮层组件票。 */
+  /** Label tooltip description; uses native browser title for now, with rich tooltip deferred to overlay components. */
   readonly labelTooltip?: ReactNode;
   readonly value: string;
-  /** 返回 `rejectEdit(...)` 表示否决本次编辑；返回 void 表示接纳。 */
+  /** Returning `rejectEdit(...)` rejects the edit; returning void accepts it. */
   readonly onChange: (next: string) => void | NumberInputRejection;
   readonly testid?: string;
   readonly inputRef?: RefCallback<HTMLInputElement> | undefined;
-  /** 外部校验错误。传入后渲染文案并接通 aria-invalid / aria-describedby。 */
+  /** External validation error. Renders message and wires aria-invalid / aria-describedby when provided. */
   readonly error?: string | undefined;
-  /** 无文案的非法态（仅置 aria-invalid + 红边）。有文案一律用 `error`。 */
+  /** Message-less invalid state (sets aria-invalid + red border only). Always use `error` when a message exists. */
   readonly invalid?: boolean;
   readonly placeholder?: string;
   readonly disabled?: boolean;
@@ -54,7 +54,7 @@ export interface NumberFieldProps extends FieldShellVariants {
   readonly onBlur?: () => void;
   readonly suffix?: ReactNode;
   readonly prefix?: ReactNode;
-  /** 根容器样式——仅限布局（宽度 / 外间距）。 */
+  /** Root container styles -- layout only (width / margin). */
   readonly className?: string;
   readonly clearLabel?: string;
   readonly invalidMessage?: string;
@@ -107,7 +107,7 @@ export function NumberField({
   const errorId = `${generatedId}-error`;
   const inputRef = useRef<HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
-  // 记录「在哪个受控值上被否决」，值一变否决即失效。带 seq 供无文案变化的连续否决也能重新播报。
+  // Tracks which controlled value was rejected; invalidates as soon as value changes. Includes seq so consecutive message-less rejections still re-announce.
   const [rejection, setRejection] = useState<{
     atValue: string;
     message?: string | undefined;
@@ -157,12 +157,12 @@ export function NumberField({
       }}
       onBlur={() => {
         setFocused(false);
-        // 失焦精度对齐；纠正函数抛错时保留原值，校验交调用方。
+        // Align precision on blur; keep original value if correct throws and leave validation to caller.
         if (correct && value !== "") {
           try {
             onChange(correct(value));
           } catch {
-            /* 保留原值 */
+            /* Keep original value */
           }
         }
         onBlur?.();
@@ -204,7 +204,7 @@ export function NumberField({
           <LabelText label={label} tooltip={labelTooltip} />
         </FieldLabel>
       )}
-      {/* 井本体的空白按下一律代理给输入框；子元素各走各的。 */}
+      {/* Clicking empty space in the field shell focuses the input; child elements handle their own events. */}
       <div
         data-invalid={isInvalid || undefined}
         data-disabled={disabled || undefined}
@@ -251,7 +251,7 @@ export function NumberField({
             data-testid={testid ? `${testid}-clear` : undefined}
             aria-label={clearLabel}
             className="shrink-0 text-label text-fg-muted transition-colors hover:text-fg"
-            // 抢在 input blur 前触发，避免 blur 的 correct 复活已清空的值。
+            // Fires before input blur so blur's `correct` does not resurrect the cleared value.
             onMouseDown={(e) => {
               e.preventDefault();
               setRejection(null);
@@ -273,7 +273,7 @@ export function NumberField({
   );
 }
 
-/** 后缀分隔竖线。 */
+/** Vertical divider before suffix. */
 export function SuffixDivider() {
   return <span className="h-4 w-px bg-line-input" />;
 }

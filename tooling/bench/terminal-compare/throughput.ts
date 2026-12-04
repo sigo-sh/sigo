@@ -1,6 +1,6 @@
-// 吞吐、多窗格辅助与 CPU 采样 CLI（SIGO-318）。
+// Throughput, multi-pane helper, and CPU sampling CLI (SIGO-318).
 //
-//   node tooling/bench/terminal-compare/throughput.ts prepare --dir <目录>
+//   node tooling/bench/terminal-compare/throughput.ts prepare --dir <dir>
 //   node tooling/bench/terminal-compare/throughput.ts move --pid <PID> --move-to x,y --window 1200x800
 //   node tooling/bench/terminal-compare/throughput.ts run --terminal ghostty|sigo --payload seq|cjk --command "..." --output <json>
 //   node tooling/bench/terminal-compare/throughput.ts cpu --pid <PID> --duration-ms 30000 --output <json>
@@ -66,7 +66,7 @@ async function helperBinary(): Promise<string> {
   return binary;
 }
 
-/** 准备固定载荷文件与执行脚本（含 PTY 退出耗时探针与末尾结束色块）。 */
+/** Prepare deterministic payload files and runner scripts (including PTY exit duration probe and trailing end color bar). */
 async function prepareCommand(argv: string[]): Promise<void> {
   const { values } = parseArgs({
     args: argv,
@@ -90,7 +90,7 @@ async function prepareCommand(argv: string[]): Promise<void> {
   await writeFile(markerPath, endMarkerSequence(6, 80), "utf8");
   await writeFile(ptyLogPath, "", "utf8");
 
-  // 用 python3 记录精确单调时钟，单独量命令写完 PTY 所需时间，与屏幕可见时间对照
+  // Record an accurate monotonic clock with python3 to measure command PTY write completion time separately against screen visibility time.
   const makeRunner = (body: string) =>
     [
       "#!/bin/sh",
@@ -263,7 +263,7 @@ async function runCommand(argv: string[]): Promise<void> {
   if (code !== 0) throw new Error(`采集端退出码 ${code}`);
   if (!env) throw new Error("采集端未输出 env 行");
 
-  // 读取各轮命令自身退出时间（跳过 warmup 轮）
+  // Read each run's own command exit duration (skipping warmup runs).
   const warmup = Number(values.warmup);
   const ptyLines = ptyLogPath
     ? (await readFile(ptyLogPath, "utf8"))

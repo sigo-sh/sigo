@@ -1,6 +1,8 @@
-// 验收（SIGO-185）：渲染器画出终端视图的全部交互效果——选区高亮、链接下划线、可拖动滚动条、回看历史、
-// 光标闪烁、输入法预编辑；中文输入法的候选框锚点与确认回车照旧。SIGO-187 删掉旧渲染器后，期望改为固定值：
-// 颜色取测试主题与默认选区色，墨位取画面内容（哪几格有字），不再与旧渲染器并排比较。
+// Acceptance (SIGO-185): renderer draws all terminal view interaction effects -- selection highlight, link underline,
+// draggable scrollbar, scrollback view, cursor blink, and IME preedit; CJK IME candidate anchor and commit Enter
+// behave as before. After SIGO-187 removed the legacy renderer, expectations are fixed values: colors come from the
+// test theme and default selection color, and ink positions come from screen content (which cells have glyphs),
+// instead of side-by-side comparison with the legacy renderer.
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 
@@ -28,11 +30,11 @@ import type { Pane } from "./testing/panes.ts";
 
 const GRID = { cols: 40, rows: 6 } as const;
 const HISTORY_LINES = 30;
-/** 历史行数：34 行输出、屏幕 6 行。 */
+/** Scrollback line count: 34 lines output, 6 screen rows. */
 const SCROLLBACK = HISTORY_LINES + 4 - 6;
 /**
- * 30 行历史（L0–L29）后接四行内容与提示符。屏幕 6 行：L28、L29、hello world、second line、链接行、「$ 」
- * （光标在第 5 行第 2 列）。
+ * 30 history lines (L0-L29) followed by 4 content lines and a prompt. The 6 screen rows are: L28, L29,
+ * "hello world", "second line", link line, "$ " (cursor at row 5, col 2).
  */
 const SCREEN = [
   ...Array.from({ length: HISTORY_LINES }, (_, index) => `L${index}`),
@@ -42,12 +44,12 @@ const SCREEN = [
   "$ ",
 ].join("\r\n");
 const CURSOR = { col: 2, row: 5 } as const;
-/** 默认选区底色（PROBE_THEME 没给）。 */
+/** Default selection background (omitted by PROBE_THEME). */
 const SELECTION = hexToRgb("#d4d4d4");
 const BACKGROUND = hexToRgb(PROBE_THEME.background);
 const FOREGROUND = hexToRgb(PROBE_THEME.foreground);
 const CURSOR_COLOR = hexToRgb(PROBE_THEME.cursor);
-/** 底色逐值相同，留 2 吸收合成取整（同 render.test）。 */
+/** Exact background match, allowing 2 for compositing rounding (same as render.test). */
 const GROUND_LIMIT = 2;
 
 let skip: string | undefined;
@@ -71,7 +73,8 @@ async function mount(cursorBlink = false): Promise<Pane> {
   panes.push(pane);
   pane.write(SCREEN);
   await settle(pane);
-  // Playwright WebKit：新建的 WebGPU 画布在页面第一次截图里恒为白（之后的截图正常），先空截一张。
+  // Playwright WebKit: the first screenshot of a newly created WebGPU canvas on the page is always white
+  // (subsequent shots work), so discard one shot first.
   await shoot(canvasOf(pane));
   return pane;
 }
@@ -86,13 +89,16 @@ const snap = (pane: Pane) => shoot(canvasOf(pane));
 
 type Shot = Awaited<ReturnType<typeof snap>>;
 
-/** 截图等画面变到预期最多等几轮（每轮两个显示帧再截一张）。按帧数计，不看墙钟：负载高时帧变慢，轮数照旧。 */
+/** Max rounds to wait for screen to match expectation (each round waits 2 display frames before snapping).
+ * Counted in frames rather than wall clock so slower frames under load do not cut off the wait. */
 const PAINT_ATTEMPTS = 30;
 
 /**
- * 反复截图直到 `ready` 成立或用完轮数，返回最后一张，断言照旧写在调用处。WebKit 里 Worker 的 WebGPU 画布在 GPU
- * 做完后何时上屏不定，settle 之后的第一张截图偶尔还是上一帧（SIGO-192 偏差 8），多等固定帧数不能根治；
- * 轮询到画面就绪才是稳定的等待。用完轮数不抛，让调用处的断言给出具体差异。
+ * Repeatedly take screenshots until `ready` returns true or attempts are exhausted, returning the last shot so
+ * assertions stay at the call site. On WebKit, when a Worker's WebGPU canvas presents after GPU completion is
+ * non-deterministic, so the first screenshot after settle occasionally catches the previous frame (SIGO-192 delta 8);
+ * waiting a fixed number of frames is unreliable, whereas polling until ready is stable. Does not throw on exhaustion
+ * so the caller's assertion reports the exact diff.
  */
 async function snapUntil(pane: Pane, ready: (shot: Shot) => boolean): Promise<Shot> {
   let shot = await snap(pane);
@@ -103,7 +109,7 @@ async function snapUntil(pane: Pane, ready: (shot: Shot) => boolean): Promise<Sh
   return shot;
 }
 
-/** 偏蓝的像素只可能来自链接下划线（测试主题的前景、底色都是灰阶，文字里没有蓝）。 */
+/** Bluish pixels can only come from link underlines (test theme foreground and background are grayscale, so text has no blue). */
 function hasUnderline(pixels: readonly Rgb[]) {
   return pixels.some(([r, , b]) => b - r > 40);
 }
@@ -112,13 +118,13 @@ function hasColor(pixels: readonly Rgb[], color: Rgb) {
   return pixels.some((pixel) => distance(pixel, color) <= 40);
 }
 
-/** 格内离底色最远的距离（有没有墨）。 */
+/** Maximum color distance from background within the cell (whether ink is present). */
 function ink(pixels: readonly Rgb[]) {
   const base = ground(pixels);
   return Math.max(...pixels.map((pixel) => distance(pixel, base)));
 }
 
-/** 墨的门槛（同 render.test 的 INK_PRESENT）。 */
+/** Ink threshold (same as INK_PRESENT in render.test). */
 const INK_PRESENT = 48;
 
 describe("选区", () => {
@@ -163,7 +169,7 @@ describe("链接", () => {
     await settle(gpu);
     const underlined = (shot: Shot) =>
       Array.from({ length: GRID.cols }, (_, col) => hasUnderline(cellPixels(shot, GRID, col, 4)));
-    // 「https://example.com/a」在第 4 至 24 列。
+    // "https://example.com/a" spans cols 4 through 24.
     const expected = Array.from({ length: GRID.cols }, (_, col) => col >= 4 && col <= 24);
     const right = await snapUntil(gpu, (shot) =>
       underlined(shot).every((on, col) => on === expected[col]),
@@ -179,7 +185,7 @@ describe("链接", () => {
   });
 });
 
-/** 滚动条竖条（距右边 4px、宽 8px）中线的截图 x。 */
+/** Screenshot x-coordinate at the center of the scrollbar strip (4px from right edge, 8px wide). */
 function stripColumn(pane: Pane, width: number) {
   const rect = screenOf(pane).getBoundingClientRect();
   return Math.round(((rect.width - 8) / rect.width) * width);
@@ -194,7 +200,7 @@ describe("滚动条", () => {
     const strip = (shot: Shot) => columnBrighter(shot, stripColumn(gpu, shot.width), BACKGROUND, 6);
     const shown = (shot: Shot) => strip(shot).filter(Boolean).length > strip(shot).length * 0.9;
     const right = await snapUntil(gpu, shown);
-    // 轨道铺满整个高度（比底色亮），竖条以外（左边 12px 处）照旧是底色。
+    // Track spans the full height (brighter than background); outside the strip (12px to the left) remains background.
     expect(strip(right).filter(Boolean).length).toBeGreaterThan(strip(right).length * 0.9);
     expect(
       columnBrighter(right, stripColumn(gpu, right.width) - 12, BACKGROUND, 6).some(Boolean),
@@ -215,7 +221,7 @@ describe("滚动条", () => {
     await settle(gpu);
     const rect = screenOf(gpu).getBoundingClientRect();
     const x = rect.right - 8;
-    // 贴底时滑块在轨道底部：从底部往上 6px 处按下。
+    // When pinned to the bottom, thumb is at the bottom of the track: press 6px up from the bottom edge.
     const start = { x, y: rect.bottom - 6 };
     const scrollback = gpu.view.getScroll().scrollbackLength;
     expect(scrollback).toBe(SCROLLBACK);
@@ -224,7 +230,7 @@ describe("滚动条", () => {
     mouseAt(document, "mouseup", { x, y: rect.top - 50 });
     expect(gpu.view.getScroll().offset).toBe(scrollback);
     await settle(gpu);
-    // 视口第 0 行是最早的历史「L0」：有墨。
+    // Viewport row 0 shows the earliest history line "L0": has ink.
     const top = await snapUntil(gpu, (shot) => ink(cellPixels(shot, GRID, 0, 0)) > INK_PRESENT);
     expect(ink(cellPixels(top, GRID, 0, 0))).toBeGreaterThan(INK_PRESENT);
 
@@ -250,10 +256,11 @@ describe("回看历史", () => {
           ink(cellPixels(shot, GRID, col, row)) >= INK_PRESENT ? 1 : 0,
         ).join(""),
       );
-    // 回看 4 行：视口是历史 L24–L27 与屏幕下移的 L28、L29，每行三个字；最右两列是回看时出现的滚动条，另看。
+    // Scrolled back 4 lines: viewport shows history L24-L27 and shifted screen lines L28, L29, 3 glyphs per row;
+    // the rightmost 2 columns hold the scrollbar shown during scrollback, checked separately.
     const text = Array.from({ length: GRID.rows }, () => "111".padEnd(GRID.cols - 2, "0"));
-    // 离底部 4 行（历史 28 行）：滑块在轨道下段——上三行没有，最后两行有；第 4 行碰不碰得到滑块（最短 20px）
-    // 取决于本机等宽字体量出的行高，不断言。
+    // 4 lines from bottom (28 history lines): thumb sits on the lower track -- absent in top 3 rows, present in bottom 2;
+    // whether row 4 touches the thumb (min 20px) depends on local monospace line height, so leave it unasserted.
     const thumbAt = (rows: readonly string[]) => rows.map((row) => row.endsWith("11"));
     const lowerTrack = (thumb: readonly boolean[]) =>
       thumb.slice(0, 3).every((on) => !on) && thumb.slice(4).every(Boolean);
@@ -273,7 +280,7 @@ describe("回看历史", () => {
   });
 });
 
-/** 闪烁最多截几张样本；Worker 的闪烁周期是 530ms，样本隔半个周期。 */
+/** Maximum blink samples to capture; Worker blink period is 530ms, spaced by half a period. */
 const BLINK_SAMPLES = 16;
 const BLINK_HALF_PERIOD_MS = 265;
 
@@ -285,15 +292,15 @@ describe("光标", () => {
     await settle(gpu);
     const seen = new Set<string>();
     let reference: Shot | undefined;
-    // 闪烁由 Worker 的 530ms 定时器驱动。按样本数而不是截止时间收：负载高、截图慢时每张样本照样算数，
-    // 不会因为墙钟先到而只截到一两张。样本之间隔半个闪烁周期，避免总落在同一相位。
+    // Blink is driven by the Worker's 530ms timer. Collect by sample count rather than deadline so slow screenshots
+    // under load still count instead of timing out after one or two shots. Space samples by half a period to avoid landing on the same phase.
     for (let sample = 0; sample < BLINK_SAMPLES && seen.size < 2; sample += 1) {
       const shot = await snap(gpu);
       reference ??= shot;
       const cursor = ground(cellPixels(shot, GRID, CURSOR.col, CURSOR.row));
       if (distance(cursor, CURSOR_COLOR) <= 2) seen.add("on");
       if (distance(cursor, BACKGROUND) <= 2) seen.add("off");
-      // 光标格以外的格子底色始终不变。
+      // Backgrounds of all non-cursor cells remain unchanged.
       const others = groundOffenders(reference, shot, GRID, GROUND_LIMIT).filter(
         (entry) => !entry.startsWith(`(${CURSOR.col},${CURSOR.row})`),
       );
@@ -304,7 +311,7 @@ describe("光标", () => {
   });
 });
 
-/** 当前聚焦输入元素相对画面左上角的矩形（候选框锚点）。 */
+/** Bounding rect of the currently focused input element relative to the screen's top-left (candidate anchor). */
 function focusedInputRect(pane: Pane) {
   const origin = screenOf(pane).getBoundingClientRect();
   const input = document.activeElement;
@@ -335,7 +342,7 @@ describe("输入法预编辑", () => {
     gpu.view.focus();
     await compose("中a");
     await settle(gpu);
-    // 「中」盖住第 2–3 列，「a」在第 4 列：都有前景色的字形或下划线；第 5 列不受影响。
+    // The wide CJK character covers cols 2-3 and "a" is at col 4: all have foreground glyphs or underline; col 5 is unaffected.
     const covered = (shot: Shot) =>
       [2, 3, 4, 5].map((col) => hasColor(cellPixels(shot, GRID, col, CURSOR.row), FOREGROUND));
     const right = await snapUntil(gpu, (shot) => covered(shot).join() === "true,true,true,false");
@@ -344,7 +351,7 @@ describe("输入法预编辑", () => {
       const color = ground(cellPixels(right, GRID, col, CURSOR.row));
       expect(distance(color, BACKGROUND), `第 ${col} 列底色`).toBeLessThanOrEqual(GROUND_LIMIT);
     }
-    // 已有内容不被推开：第 4 行的链接行照旧。
+    // Existing content is not pushed down: the link line on row 4 stays intact.
     expect(ink(cellPixels(right, GRID, 0, 4))).toBeGreaterThan(INK_PRESENT);
 
     await commit("中a");
@@ -356,7 +363,7 @@ describe("输入法预编辑", () => {
   });
 });
 
-/** 组合中按下的键：Chromium 经 CDP 发真实按键，WebKit 合成 keyCode 229（同 terminal-view 的 ime-commit）。 */
+/** Key pressed during composition: Chromium sends real key events via CDP; WebKit synthesizes keyCode 229 (same as terminal-view's ime-commit). */
 async function enterDuringComposition() {
   if (!isChromium) return;
   for (const type of ["rawKeyDown", "keyUp"] as const) {
@@ -383,7 +390,7 @@ describe("中文输入法验收（新渲染器）", () => {
     if (skip) return context.skip(skip);
     const gpu = await mount();
     const inputs: { kind: string; data: string }[] = [];
-    // 松开按键的 release 事件不带字节（编码器只在程序要求报事件类型时编码），不算。
+    // Key release events carry no bytes (encoder only emits them when programs request event types); ignore them.
     gpu.view.on("input", (input) => {
       if (input.key?.action !== "release") inputs.push({ kind: input.kind, data: input.data });
     });

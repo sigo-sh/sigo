@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { defaultTransition, presence, transitions } from "./presets.ts";
 
-// 期望值取自 ADR-0010 与 design-tokens 的毫秒刻度（150/200/250/400ms），不重算实现。
+// Expected values come from ADR-0010 and design-tokens millisecond scales (150/200/250/400ms), without recomputing the implementation.
 describe("motion presets", () => {
   it("进场 200ms 软停，离场 150ms 慢起快走", () => {
     expect(transitions.enter).toEqual({ duration: 0.2, ease: [0, 0, 0.58, 1] });

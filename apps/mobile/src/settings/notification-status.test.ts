@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { notificationStatusText } from "./notification-status.ts";
 
-// 枚举值按 expo-notifications 的类型声明（iOS UNAuthorizationStatus / UNShowPreviewsSetting）。
+// Enum values follow expo-notifications type declarations (iOS UNAuthorizationStatus / UNShowPreviewsSetting).
 vi.mock("expo-notifications", () => ({
   getPermissionsAsync: vi.fn(),
   IosAuthorizationStatus: { NOT_DETERMINED: 0, DENIED: 1, AUTHORIZED: 2, PROVISIONAL: 3 },

@@ -1,9 +1,9 @@
-// 引用回复：气泡上方被引用的摘录（ReplyQuote）+ 输入框上方「正在回复」的可取消条。
+// Reply previews: quoted excerpt above a bubble (ReplyQuote) and dismissible "Replying to" bar above the composer.
 import { Pressable, Text, View } from "react-native";
 
 import type { ChatReplyRef } from "./chatTypes.ts";
 
-/** 气泡上方的被引用摘录：目标已撤回 / 没加载到 → 占位文案。 */
+/** Quoted excerpt above a bubble; falls back to placeholder copy when removed or unavailable. */
 export function ReplyQuote({
   reply,
   mine,
@@ -31,7 +31,7 @@ export function ReplyQuote({
   );
 }
 
-/** 输入框上方的「正在回复」条（可取消）。 */
+/** Dismissible "Replying to" banner above the composer. */
 export function ReplyPreview({
   authorName,
   excerpt,
@@ -40,7 +40,7 @@ export function ReplyPreview({
 }: {
   readonly authorName: string;
   readonly excerpt: string | null;
-  /** 固定文案（原位编辑时用「正在编辑」）；给定时替代「正在回复」那一句。 */
+  /** Fixed label (e.g., "Editing" for inline edits); overrides the default "Reply to ..." copy when provided. */
   readonly label?: string;
   readonly onCancel: () => void;
 }) {

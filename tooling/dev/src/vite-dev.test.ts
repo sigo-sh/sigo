@@ -4,8 +4,8 @@ import { afterEach, expect, test } from "vitest";
 
 import { startViteDev } from "./vite-dev.ts";
 
-// `pnpm dev` 页面要跨源隔离（ADR-0028）：SPA 的 HTML 回退（深链接，如 /computers/<id>）同样要带 COOP/COEP/CORP，
-// 否则 `crossOriginIsolated` 为 false、本地终端引擎拿不到 SharedArrayBuffer（SIGO-298）。
+// `pnpm dev` pages require cross-origin isolation (ADR-0028): SPA HTML fallbacks (deep links like /computers/<id>)
+// must also include COOP/COEP/CORP headers, otherwise `crossOriginIsolated` is false and the local terminal engine loses SharedArrayBuffer (SIGO-298).
 
 let close: (() => Promise<void>) | undefined;
 afterEach(async () => {

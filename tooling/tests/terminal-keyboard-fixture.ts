@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 export const calibratedExitKey = "Control+Shift+F12";
 
-/** 预置已校准浏览器偏好，用于验证其他工作台旅程。校准用例走公开界面。 */
+/** Pre-seed calibrated browser preferences for other workbench journeys; calibration tests go through the public UI. */
 export async function seedTerminalKeyboardCalibration(page: Page, origin: string) {
   await page.addInitScript((expectedOrigin) => {
     if (location.origin !== expectedOrigin) return;

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { MAX_TERMINAL_CLIPBOARD_TEXT, terminalClipboardWrite } from "./terminal-clipboard.ts";
 
-// 程序经 OSC 52 写剪贴板（SIGO-193）：只在用户正看着并聚焦这个终端时写，限长；读取从不放行（Host 不应答）。
+// Program OSC 52 clipboard writes (SIGO-193): only allow when the user is viewing and focusing this terminal, within length cap; reads are never allowed (Host does not reply).
 const focused = { paneFocused: true, windowFocused: true, visible: true };
 
 describe("终端写剪贴板的放行规则", () => {

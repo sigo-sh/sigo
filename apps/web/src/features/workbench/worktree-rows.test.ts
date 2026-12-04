@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 
 import { cwdInWorktree, worktreeName, worktreeNameAt } from "./worktree-rows.ts";
 
-// 窗格副标题和「cwd 在哪个工作树」的路径判断。期望值手写在测试里，不从实现重算。
+// Pane subtitle and path matching for which Worktree contains cwd. Expected values are hardcoded in tests rather than recomputed from the implementation.
 
 const main: RepositoryWorktree = { path: "/repo/sigo", branch: "main", head: "1111111" };
 const feature: RepositoryWorktree = { path: "/repo/sigo-feat", branch: "feat/x", head: "2222222" };

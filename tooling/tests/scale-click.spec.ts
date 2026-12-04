@@ -9,12 +9,12 @@ import { startLocalEnvironment, type LocalEnvironment } from "./local-environmen
 import { decodePng } from "./png-pixels.ts";
 import { cdpSampler, type FrameSampler } from "./window-frames.ts";
 
-// SIGO-298：真实数据规模（63 个常挂终端，参照日常 core 实测 `.scratch/sigo-282/real-core-bench`）下的点击读数。
-// 隔离 core：47 个探针（每 150 ms 一个 TICK）、8 个带长历史的慢速刷屏终端、8 个上报 agent 状态的终端（Inbox 行），
-// 分在 6 个 Space、每个 Space 6 个左右标签（单窗格与 2–3 窗格分屏混排）。
-// 每次点击记：点击任务耗时（松开到同一任务跑完）、首变化帧（侧栏、标签栏、主区，CDP 逐帧）、侧栏与主区是否同帧、
-// 主区中间帧；分屏标签首次显示时记各窗格「接管 → PTY 回报新尺寸」的耗时（数据通道按挂载排队，不串行累加）。
-// 耗时长、只在 SIGO_TEST_SCALE=1 时跑；断言按票面验收（SIGO-298）。
+// SIGO-298: Click-latency readings at realistic scale (63 persistently mounted terminals, modeled on daily core measurements in `.scratch/sigo-282/real-core-bench`).
+// Isolated core: 47 probes (one TICK every 150 ms), 8 slow-flood terminals with long history, 8 terminals reporting agent status (Inbox rows),
+// spread across 6 Spaces with ~6 Tabs each (mix of single-pane and 2-3 pane splits).
+// Each click records: click-task duration (pointer release to same-task completion), first-changed frame (sidebar, tab bar, main stage via CDP frames), whether sidebar and main stage update in the same frame,
+// intermediate main-stage frames; on first display of a split Tab, records "Take control -> PTY reports new size" per pane (data channel queues per mount without serializing).
+// Long-running, runs only when SIGO_TEST_SCALE=1; assertions match ticket acceptance criteria (SIGO-298).
 
 test.setTimeout(600_000);
 
@@ -32,7 +32,7 @@ const PROBES = 47;
 const FLOODS = 8;
 const AGENTS = 8;
 const SPACES = ["编辑器", "服务端", "移动端", "工具链", "文档", "实验"];
-/** 每个标签的窗格数，按顺序循环。 */
+/** Pane count per Tab, cycled in order. */
 const TAB_SIZES = [2, 1, 3, 1, 1, 2];
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -42,7 +42,7 @@ interface Scale {
   root: string;
   core: Awaited<ReturnType<typeof startCore>>;
   local: LocalEnvironment;
-  /** 布局：Space → 标签 → 窗格终端地址。 */
+  /** Layout: Space -> Tab -> pane terminal addresses. */
   spaces: { id: string; name: string; tabs: { id: string; name: string; terminals: string[] }[] }[];
   agents: string[];
 }
@@ -55,7 +55,7 @@ async function startScale(): Promise<Scale> {
     floods: Array.from({ length: FLOODS }, (_, index) => ({
       name: `log-${index}`,
       history: 4000,
-      // 慢速输出（约每两秒一行）：有后台流量，又不让主区每帧都在滚、干扰逐帧判定。
+      // Slow output (~1 line every 2s): generates background traffic without scrolling the main stage every frame and interfering with frame-by-frame detection.
       rate: 40,
     })),
   });
@@ -84,7 +84,7 @@ async function startScale(): Promise<Scale> {
     return address;
   });
   const probes = ["t7", ...(core.extraAddresses ?? [])];
-  // 交错排：每个 Space 都有探针、刷屏终端与 agent。
+  // Interleave so every Space contains probes, flood terminals, and agents.
   const pool: string[] = [];
   const floods = [...core.floodAddresses];
   const waiting = [...agents];
@@ -135,7 +135,7 @@ async function startScale(): Promise<Scale> {
   return { root, core, local, spaces, agents };
 }
 
-/** 页面埋点：松开时刻、点击任务结束时刻、选中态写进 DOM、长动画帧、数据通道的接管与尺寸消息。 */
+/** Page instrumentation: release timestamp, click-task completion timestamp, selection written to DOM, LoAF, and data-channel take/size messages. */
 async function instrument(page: Page) {
   await page.addInitScript(() => {
     const w = window as unknown as Record<string, unknown>;
@@ -146,7 +146,7 @@ async function instrument(page: Page) {
         at: performance.timeOrigin + performance.now(),
       };
       releases.push(entry);
-      // 松开、click 与 React 的同步渲染在同一个任务里；排在它后面的消息任务开始时，点击任务已跑完。
+      // Release, click, and synchronous React render run in the same task; when a queued MessageChannel task starts, the click task has finished.
       const channel = new MessageChannel();
       channel.port1.addEventListener("message", () => {
         entry.taskEnd = performance.timeOrigin + performance.now();
@@ -163,7 +163,7 @@ async function instrument(page: Page) {
       },
       true,
     );
-    // 选中态（侧栏行、标签、Inbox 行）与窗格焦点（卡片边框）写进 DOM 的时刻与所在帧号（rAF 计数）。
+    // Timestamp and rAF frame number when selection state (sidebar row, Tab, Inbox row) and Pane focus (card border) are written to DOM.
     let frame = 0;
     const count = () => {
       frame++;
@@ -184,7 +184,7 @@ async function instrument(page: Page) {
     new MutationObserver(() =>
       focuses.push([performance.timeOrigin + performance.now(), frame]),
     ).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-focused"] });
-    // 每帧记一次「单终端页 / 完整交接」的痕迹：地址进了 /terminals/，或有准备中的场景（命令面板的中间帧）。
+    // Record per-frame traces of "single-terminal page / full handoff": URL entered `/terminals/`, or a preparing scene (command palette intermediate frame).
     const handoff: number[] = [];
     w["__handoff"] = handoff;
     const watch = () => {
@@ -211,7 +211,7 @@ async function instrument(page: Page) {
           });
       }).observe({ type: "long-animation-frame", buffered: true });
     } catch {
-      // 不支持 LoAF 的浏览器不记。
+      // Skip on browsers without LoAF support.
     }
     const channel: { at: number; dir: string; t: string; id: number; grid?: string }[] = [];
     w["__ch"] = channel;
@@ -248,29 +248,29 @@ async function instrument(page: Page) {
 interface Reading {
   scenario: string;
   target: string;
-  /** 松开到点击任务跑完（含 React 同步渲染与 layout effect）。 */
+  /** Release to click-task completion (includes synchronous React render and layout effects). */
   clickTaskMs?: number | undefined;
-  /** 松开后 400 ms 内长动画帧的总阻塞时长。 */
+  /** Total blocking duration of long animation frames within 400 ms after release. */
   blockingMs: number;
-  /** 首个变化帧（相对松开）：侧栏、标签栏、主区。 */
+  /** First changed frame (relative to release): sidebar, tab bar, main stage. */
   sideMs?: number | undefined;
   tabMs?: number | undefined;
   stageMs?: number | undefined;
-  /** 主区最终画面的首帧。 */
+  /** First frame showing the final main-stage scene. */
   doneMs?: number | undefined;
-  /** 侧栏（或标签栏）与主区首个变化在同一帧。 */
+  /** Sidebar (or tab bar) and main stage first changed in the same frame. */
   sameFrame: boolean;
-  /** 松开后 900 ms 内重渲染过的标签面板数（测试构建埋点 `sigoPanelCommits`）。 */
+  /** Number of Tab panels re-rendered within 900 ms after release (test-build hook `sigoPanelCommits`). */
   panelCommits: number;
-  /** 松开到选中态 / 窗格焦点写进 DOM（页面内计时）。 */
+  /** Release to selection / Pane focus written to DOM (in-page timing). */
   selectionMs?: number | undefined;
   focusMs?: number | undefined;
-  /** 选中态与窗格焦点在同一帧写进 DOM（rAF 帧号相同；没有焦点变化时为 undefined）。 */
+  /** Selection state and Pane focus written to DOM in the same rAF frame (undefined when focus didn't change). */
   focusSameFrame?: boolean | undefined;
-  /** 松开后 1.5 s 内出现完整交接（单终端页、准备中的场景）痕迹的帧数。 */
+  /** Frames within 1.5 s after release showing full-handoff traces (single-terminal page or preparing scene). */
   handoffFrames: number;
   url: string;
-  /** 本次点击里每个挂载「接管 → PTY 回报该尺寸」的毫秒数。 */
+  /** Milliseconds per mount from Take control to PTY reporting that size in this click. */
   takes: { id: number; grid: string; ms: number | undefined }[];
 }
 
@@ -505,14 +505,14 @@ test("真实规模（63 个常挂终端）：Inbox / Space / Tab / 命令面板�
       .poll(() => page.locator("canvas[data-surface-pane]").count(), { timeout: 60_000 })
       .toBeGreaterThanOrEqual(60);
     await expect(page.locator('[data-slot="inbox-row"]')).toHaveCount(AGENTS, { timeout: 30_000 });
-    // 稳定期：历史灌完、后台常挂。
+    // Settling period: history finished streaming, background mounts steady.
     await page.waitForTimeout(15_000);
     const sampler = cdpSampler(page);
     const readings: Reading[] = [];
     const tabOf = (index: number) =>
       page.getByRole("region", { name: "Tab bar" }).getByRole("tab").nth(index);
 
-    // 1) 分屏标签首次显示：每个窗格接管 + RESIZE，PTY 回报新尺寸的耗时（按挂载排队，不串行累加）。
+    // 1) First display of split Tab: duration per Pane for Take control + RESIZE to PTY reporting new size (queued per mount, not serialized).
     for (const space of scale.spaces.slice(3)) {
       await spaceRow(space.name).click();
       await page.waitForTimeout(600);
@@ -522,12 +522,12 @@ test("真实规模（63 个常挂终端）：Inbox / Space / Tab / 命令面板�
       await page.waitForTimeout(600);
     }
 
-    // 2) Inbox（每行两轮）、Space（两轮）、Tab（两个 Space 各走一遍）。
+    // 2) Inbox (two rounds per row), Space (two rounds), Tab (one pass across two Spaces).
     const inboxRows = page.locator('[data-slot="inbox-row"]');
     for (let round = 0; round < 2; round++)
       for (let index = 0; index < AGENTS; index++)
         readings.push(await click(page, sampler, "inbox", `inbox#${index}`, inboxRows.nth(index)));
-    // 诊断：SIGO_TEST_SCALE_TRACE=1 时录一段 Inbox 点击的性能 trace（含 V8 采样）。
+    // Diagnostic: record a performance trace (with V8 sampling) for Inbox clicks when SIGO_TEST_SCALE_TRACE=1.
     if (process.env.SIGO_TEST_SCALE_TRACE === "1") {
       const browser = page.context().browser()!;
       await browser.startTracing(page, {
@@ -558,7 +558,7 @@ test("真实规模（63 个常挂终端）：Inbox / Space / Tab / 命令面板�
         readings.push(await click(page, sampler, "tab", `${name}#${index}`, tabOf(index)));
     }
 
-    // 3) 同标签切窗格：agent 所在分屏标签里先聚焦另一个窗格，再点它的 Inbox 行。
+    // 3) Switch Pane within the same Tab: focus another Pane in the agent's split Tab first, then click its Inbox row.
     for (const agent of scale.agents) {
       const space = scale.spaces.find(({ tabs }) =>
         tabs.some(({ terminals }) => terminals.length > 1 && terminals.includes(agent)),
@@ -581,7 +581,7 @@ test("真实规模（63 个常挂终端）：Inbox / Space / Tab / 命令面板�
       readings.push(await click(page, sampler, "inbox-same-tab", agent, row));
     }
 
-    // 4) 命令面板选别的 Space 里的终端。
+    // 4) Select a terminal in another Space via command palette.
     for (const query of ["p-20", "log-5", "p-33", "p-9"]) {
       await page
         .getByRole("complementary", { name: "Sidebar" })
@@ -614,14 +614,14 @@ test("真实规模（63 个常挂终端）：Inbox / Space / Tab / 命令面板�
     if (process.env.SIGO_TEST_SCALE_ASSERT === "1") {
       const inbox = summary.find(({ scenario }) => scenario === "inbox");
       expect(inbox?.firstChangeMedian).toBeLessThanOrEqual(42);
-      // 点的就是当前选中项时画面不变，不算。
+      // Exclude clicks on the already-selected item where the screen does not change.
       for (const reading of readings.filter(
         ({ scenario, stageMs, sideMs, tabMs }) =>
           ["inbox", "space", "tab"].includes(scenario) &&
           [stageMs, sideMs, tabMs].some((value) => value !== undefined),
       ))
         expect(reading.sameFrame, `${reading.scenario} ${reading.target} 同帧`).toBe(true);
-      // 同标签切窗格：Inbox 行在鼠标下（悬停底色与选中底色分不开），按 DOM 写入的帧号核对焦点与选中态同帧。
+      // Same-Tab Pane switch: Inbox row stays under cursor (hover fill indistinguishable from selected fill), so verify focus and selection share the same frame via DOM write frame numbers.
       for (const reading of readings.filter(({ scenario }) => scenario === "inbox-same-tab"))
         expect(reading.focusSameFrame, `${reading.target} 焦点与选中同帧`).toBe(true);
       for (const reading of readings.filter(({ scenario }) => scenario === "palette")) {

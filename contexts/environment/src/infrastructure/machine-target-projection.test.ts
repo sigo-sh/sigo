@@ -332,7 +332,7 @@ describe("MachineTargetProjection 共享调度、故障隔离、恢复与永久�
 
     try {
       const initial = await sessions.projection!.ensureReady();
-      // 用首帧初始化客户端视图，确保增量与状态应用一致。
+      // Initialize client view from initial snapshot to verify incremental stream application matches state.
       clientState = {
         revision: initial.revision,
         generation: initial.generation,
@@ -346,7 +346,7 @@ describe("MachineTargetProjection 共享调度、故障隔离、恢复与永久�
         return snap?.machines.length === 2 && core.machineListCalls >= 1;
       });
 
-      // 只维持一条共享控制连接。
+      // Only one shared control connection is maintained.
       expect(core.framedConnections).toBe(1);
       const beforeDrop = sessions.projection!.getSnapshot()!;
       expect(beforeDrop.localCore.state).toBe("connected");
@@ -361,7 +361,7 @@ describe("MachineTargetProjection 共享调度、故障隔离、恢复与永久�
         generation: 1,
       });
 
-      // 1. 切断机器 A，宿主发 missed（不含 alpha/t1）并同步 machine.list。
+      // 1. Disconnect machine A; host emits `missed` (without alpha/t1) and syncs machine.list.
       core.setMachine("alpha", {
         state: "unreachable",
         since_ms: 1_700_000_000_000,
@@ -376,7 +376,7 @@ describe("MachineTargetProjection 共享调度、故障隔离、恢复与永久�
       );
 
       const duringDrop = sessions.projection!.getSnapshot()!;
-      // 本机 core 和机器 B 均保持 connected / fresh，绝不被机器 A 掉线污染。
+      // Local core and machine B stay connected/fresh, unaffected by machine A dropping.
       expect(duringDrop.localCore.state).toBe("connected");
       expect(duringDrop.localCore.freshness).toBe("fresh");
       const alphaDrop = duringDrop.machines.find((m) => m.id === "machine-a")!;
@@ -392,12 +392,12 @@ describe("MachineTargetProjection 共享调度、故障隔离、恢复与永久�
         freshness: "fresh",
         generation: 1,
       });
-      // 机器 A 的断线前终端快照被保留，客户端窗格可保留最后一帧。
+      // Machine A's pre-disconnect Terminal snapshot is preserved so client Panes keep the last frame.
       const alphaCoreDuringDrop = duringDrop.directory.cores.find((c) => c.coreId === "machine-a");
       expect(alphaCoreDuringDrop?.freshness).toBe("stale");
       expect(alphaCoreDuringDrop?.terminals.map((t) => t.address)).toEqual(["t1"]);
 
-      // 断线期间本机和机器 B 继续正常接收实时增量事件。
+      // Local and machine B continue receiving live incremental events during the outage.
       core.localTerminals.push({ address: "t2", name: "local-live", state: "live" });
       core.emitEvent("created", "t2", { address: "t2", name: "local-live", state: "live" });
       core.machines[1]!.terminals.push({ address: "t2", name: "beta-live", state: "live" });
@@ -418,7 +418,7 @@ describe("MachineTargetProjection 共享调度、故障隔离、恢复与永久�
         return Boolean(localAddrs?.includes("t2") && betaAddrs?.includes("t2"));
       });
 
-      // 2. 机器 A 恢复（永久身份 machine-a 一致），且断线期间新增了 t3。
+      // 2. Machine A recovers (same permanent identity machine-a) with new Terminal t3 created while disconnected.
       core.setMachine("alpha", {
         state: "connected",
         since_ms: null,
@@ -445,7 +445,7 @@ describe("MachineTargetProjection 共享调度、故障隔离、恢复与永久�
         freshness: "fresh",
         generation: 2,
       });
-      // 机器 B 的代次未变，证明未受机器 A 恢复影响。
+      // Machine B's generation is unchanged, proving it was isolated from machine A's recovery.
       expect(afterRecover.machines.find((m) => m.id === "machine-b")?.generation).toBe(1);
       expect(clientState?.machines.find((m) => m.id === "machine-a")?.generation).toBe(2);
       expect(
@@ -479,7 +479,7 @@ describe("MachineTargetProjection 共享调度、故障隔离、恢复与永久�
       await sessions.projection!.ensureReady();
       await waitFor(() => sessions.projection!.getSnapshot()?.machines.length === 2);
 
-      // 同址 alpha 被替换成新永久身份 machine-a-new，且新 core 上有 t1 与新终端 t99。
+      // Same-address alpha replaced with new permanent identity machine-a-new, exposing t1 and new Terminal t99.
       core.setMachine("alpha", {
         id: "machine-a-new",
         state: "connected",
@@ -507,16 +507,16 @@ describe("MachineTargetProjection 共享调度、故障隔离、恢复与永久�
         actualId: "machine-a-new",
         why: "Remote machine permanent identity changed; refused to bind the new core at the same address.",
       });
-      // 不会把同址新 core 静默作为可用目标混入目录。
+      // Must not silently mix the new same-address core into the directory as an available target.
       expect(snap.machines.some((m) => m.id === "machine-a-new")).toBe(false);
-      // 旧目标保留失配前的终端快照（alpha-shell），绝不混入新 core 的 t99 或 hijacked-shell。
+      // Old target keeps its pre-mismatch Terminal snapshot (alpha-shell), never mixing in t99 or hijacked-shell.
       const alphaCore = snap.directory.cores.find((c) => c.coreId === "machine-a")!;
       expect(alphaCore.machine?.state).toBe("identity_mismatch");
       expect(alphaCore.terminals.map((t) => ({ address: t.address, name: t.name }))).toEqual([
         { address: "t1", name: "alpha-shell" },
       ]);
 
-      // 来自同址新 core 的增量事件被彻底拦截，不会混入旧目标。
+      // Incremental events from the new same-address core are blocked and never enter the old target.
       core.emitEvent("created", "alpha/t100", {
         address: "alpha/t100",
         name: "should-be-blocked",
@@ -530,7 +530,7 @@ describe("MachineTargetProjection 共享调度、故障隔离、恢复与永久�
           ?.terminals.some((t) => t.address === "t100"),
       ).toBe(false);
 
-      // 通过 CoreSessions 尝试操作旧目标 machine-a：全部抛出 CoreIdentityChangedError，不向同址新 core 发出请求。
+      // Operating on old target machine-a via CoreSessions rejects with CoreIdentityChangedError without hitting the new core.
       const ac = new AbortController();
       const oldSession = await sessions.find("machine-a", ac.signal);
       expect(oldSession).toBeDefined();
@@ -546,13 +546,13 @@ describe("MachineTargetProjection 共享调度、故障隔离、恢复与永久�
       expect(core.docReadOn).toEqual([]);
       expect(core.executedOn).toEqual([]);
 
-      // 另一台正常机器 B 不受影响，照常工作。
+      // Healthy machine B remains unaffected and works normally.
       const betaSession = await sessions.find("machine-b", ac.signal);
       expect(betaSession?.machine?.state).toBe("connected");
       await expect(betaSession!.documents(ac.signal).read("herdr-app")).resolves.toBeDefined();
       expect(core.docReadOn).toEqual(["beta"]);
 
-      // 发出结构化身份失配诊断与回调。
+      // Emits structured identity mismatch diagnostic and callback.
       expect(mismatches).toHaveLength(1);
       expect(mismatches[0]).toMatchObject({
         machineName: "alpha",
@@ -587,7 +587,7 @@ describe("MachineTargetProjection 共享调度、故障隔离、恢复与永久�
 
     try {
       await sessions.projection!.ensureReady();
-      // 首次 machine.list 超时后仅记录 machine_target 降级，不破坏宿主本机 core 会话。
+      // After the first machine.list timeout, only machine_target degradation is logged without disrupting the host local core session.
       await waitFor(() =>
         diagnostics.some(
           (entry) =>
@@ -599,7 +599,7 @@ describe("MachineTargetProjection 共享调度、故障隔离、恢复与永久�
       );
       expect(sessions.projection!.getSnapshot()!.localCore.state).toBe("connected");
 
-      // 在无事件推送下改变 beta 状态，验证低频复核自动调度第二次 machine.list 并同步状态。
+      // Change beta state without event push to verify low-frequency recheck schedules a second machine.list and syncs state.
       core.setMachine("beta", { state: "connecting", since_ms: 1_700_000_000_000 });
       await waitFor(
         () =>
@@ -637,7 +637,7 @@ describe("MachineTargetProjection 共享调度、故障隔离、恢复与永久�
         "machine-b",
       ]);
 
-      // 降级模式下同样拦截同址身份变化。
+      // Fallback mode also blocks same-address identity changes.
       core.setMachine("alpha", { id: "machine-a-changed" });
       await sessions.projection!.refresh();
       expect(

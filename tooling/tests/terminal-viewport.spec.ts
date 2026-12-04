@@ -1,4 +1,4 @@
-// 终端只有一个纵向滚动区域：连续回看历史与当前画面；本地显示模式不改 PTY、不发送输入。
+// Terminal has a single vertical scroll region: scroll continuously through history and current screen; local display modes neither resize PTY nor send input.
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -42,7 +42,7 @@ test("单一滚动区域连续回看历史，新输出保留阅读位置，回�
     const screen = await captureScreen(page);
     await open(local, page);
     await expect.poll(async () => (await localTakes(page)).length).toBe(1);
-    // 先完成首次尺寸确认，再注入内容，避免夹具的 resize 重绘清掉确定的历史。
+    // Complete initial size confirmation before injecting content so the fixture's resize redraw does not clear deterministic history.
     await page.getByRole("textbox", { name: "Terminal input" }).fill("z");
     await expect.poll(screen).toContain("KEYS[7a]");
     core.writeOutput(
@@ -51,7 +51,7 @@ test("单一滚动区域连续回看历史，新输出保留阅读位置，回�
     );
     await expect.poll(screen).toContain("HISTORY-119");
     const output = page.getByRole("region", { name: "Terminal screen" });
-    // 不接管也不送输入：本页经数据通道发出的接管数与 PTY 收到的字节都不变。
+    // Neither takes control nor sends input: both data-channel take counts from this page and bytes received by PTY stay unchanged.
     const mutations = async () => ({
       takes: (await localTakes(page)).length,
       keys: (await core!.probe()).keys,
@@ -82,7 +82,7 @@ test("单一滚动区域连续回看历史，新输出保留阅读位置，回�
     core.writeOutput("\r\nFOLLOWING");
     await expect.poll(screen).toContain("FOLLOWING");
     await expect(page.getByRole("button", { name: "Jump to latest", exact: true })).toHaveCount(0);
-    // 模拟合成器已滚到新增历史而页面仍未处理 scroll 的间隙，直接测视口内的画布位置。
+    // Simulate the gap where the compositor has already scrolled to newly added history before the page handles scroll; measure canvas position inside viewport directly.
     const displacement = await output.evaluate((element) => {
       const content = element.querySelector<HTMLElement>(".terminal-scroll-content")!;
       const canvas = element.querySelector("canvas")!;
@@ -187,7 +187,7 @@ test("查看大画面默认原字号，完整画面固定适配时的比例，�
     await expect.poll(async () => (await read()).grid).toEqual([grid.cols, grid.rows]);
     await expect(page.locator("[data-slot=pane-grid]")).toHaveText(`${grid.cols}×${grid.rows}`);
     const before = await read();
-    // 不接管也不送输入：本页经数据通道发出的接管数与 PTY 收到的字节都不变。
+    // Neither takes control nor sends input: both data-channel take counts from this page and bytes received by PTY stay unchanged.
     const mutations = async () => ({
       takes: (await localTakes(page)).length,
       keys: (await core!.probe()).keys,
@@ -202,7 +202,7 @@ test("查看大画面默认原字号，完整画面固定适配时的比例，�
     await output.evaluate((el) => el.scrollTo(100, 0));
     await expect.poll(() => output.evaluate((el) => el.scrollLeft)).toBe(100);
     await fit.click();
-    // 新网格的画面与浏览器排版分别提交；同一次布局读取必须同时满足两轴完整适配。
+    // New grid screen and browser layout commit separately; a single layout read must satisfy full fit on both axes at once.
     await expect
       .poll(() =>
         output.evaluate((viewport) => {
@@ -236,7 +236,7 @@ test("查看大画面默认原字号，完整画面固定适配时的比例，�
     console.log("本地适配前后探针", before, await read());
     mkdirSync(".scratch/terminal-viewport", { recursive: true });
     await page.screenshot({ path: ".scratch/terminal-viewport/fit.png" });
-    // 查看端重新接管，真实 PTY 与可见网格都换到本端大小后，字格恢复原字号。
+    // Observer takes control again; once real PTY and visible grid switch to this side's size, cells return to actual font size.
     await fit.click();
     await expect(page.getByRole("button", { name: "Actual size", exact: true })).toBeVisible();
     await page.getByRole("textbox", { name: "Terminal input" }).fill("z");
@@ -245,7 +245,7 @@ test("查看大画面默认原字号，完整画面固定适配时的比例，�
     const [cols, rows] = (await read()).grid;
     await expect(page.locator("[data-slot=pane-grid]")).toHaveText(`${cols}×${rows}`);
     await expect(page.getByRole("button", { name: "Actual size", exact: true })).toHaveCount(0);
-    // 网格标签与画面尺寸分别提交（见上方完整适配的说明），以画面按新网格排好为准。
+    // Grid label and screen dimensions commit separately (see full-fit note above); wait for screen to lay out at the new grid.
     await expect
       .poll(async () => Math.abs((await pictureWidth()) / cols - originalWidth / grid.cols))
       .toBeLessThan(0.1);
@@ -398,7 +398,7 @@ test("备用屏恢复主屏的第一下回看留在查看端，不改变输入�
     await expect.poll(historyRange).toBeGreaterThan(1_000);
     const mainRange = await historyRange();
     await other.keyboard.insertText("v");
-    // 查看端仍可平移超出窗格的画面，以主屏的滚动范围区分历史与画面溢出。
+    // Observer can still pan screens wider than the pane; distinguish history from screen overflow by main-screen scroll range.
     await expect.poll(historyRange).toBeLessThan(mainRange / 2);
     await expect.poll(async () => (await probe()).keys).toBe("76");
 
@@ -411,7 +411,7 @@ test("备用屏恢复主屏的第一下回看留在查看端，不改变输入�
     const requests = async () =>
       Promise.all([localTakes(page), localTakes(otherPage)]).then(([a, b]) => [a.length, b.length]);
     const requestsBefore = await requests();
-    // 先暂停画面提交。历史范围随数据立即更新，React 的快捷键可用状态要等下一帧。
+    // Pause screen commits first: history range updates immediately with data, while React shortcut availability waits for the next frame.
     const resumeFrames = await page.evaluateHandle(() => {
       const request = window.requestAnimationFrame;
       const callbacks: FrameRequestCallback[] = [];

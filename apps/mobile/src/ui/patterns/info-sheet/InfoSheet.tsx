@@ -1,4 +1,4 @@
-// 通用「点信息图标 → 说明文字 + 完成」下沉 sheet。
+// Reusable "tap info icon -> explanation text + Done" bottom sheet.
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 
@@ -12,7 +12,7 @@ export interface InfoSheetProps {
   readonly titleTestID?: string | undefined;
   readonly bodyTestID?: string | undefined;
   readonly closeTestID?: string | undefined;
-  /** 关闭按钮文案，默认「完成」。 */
+  /** Close button label; defaults to "Done". */
   readonly closeLabel?: string;
 }
 

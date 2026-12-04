@@ -20,14 +20,15 @@ import {
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 import { openDeviceRecords } from "./records-channel.ts";
 
-// G7（SIGO-115）：查看者在场。环境（Companion）按数据通道上可见的挂载汇总「终端地址 → 谁在看」，
-// 随控制记录下发，每个挂载看到的是除自己以外的查看者。本机工作台（本机主人，桌面窗口同一身份）
-// 在设备那边显示为「这台电脑」（ADR-0014）。
-// 设备在 Node 侧经端到端加密隧道打开数据通道（与 control-holder.spec 同一写法），界面断言标签栏的「<设备名> 正在查看」。
+// G7 (SIGO-115): Viewer presence. Environment (Companion) aggregates "terminal address -> who is observing"
+// from visible mounts on the data channel and delivers it with control records, where each mount sees observers
+// other than itself. Local workbench (Local owner, shared identity with desktop windows) appears to devices as
+// "This computer" (ADR-0014). Devices open data channels in Node via the E2EE tunnel (same pattern as control-holder.spec),
+// and the UI asserts `<device> is observing` in the tab bar.
 
 test.setTimeout(120_000);
 
-/** 从环境的终端目录找到探针 t7 所在 core（真实 core 的 id 不是名字）。 */
+/** Find the core containing probe t7 from the environment's terminal directory (real core ID is not its name). */
 async function probeCore(target: EnvironmentTarget, device: TestDevice, session: string) {
   let coreId: string | undefined;
   await expect(async () => {
@@ -43,7 +44,7 @@ async function probeCore(target: EnvironmentTarget, device: TestDevice, session:
   return coreId!;
 }
 
-/** 经中继打开数据通道挂上 t7，后台记下最近一次控制记录。 */
+/** Open a data channel through Relay, mount t7, and record the latest control record in the background. */
 async function observe(
   target: EnvironmentTarget,
   device: TestDevice,
@@ -90,7 +91,7 @@ test("受信设备在控制记录里看到别的受信设备在看，关掉后�
     const a = await observe(target, phone, phoneSession, coreId);
     expect(a.state.control?.viewers).toEqual([]);
     const b = await observe(target, laptop, laptopSession, coreId);
-    // 同一台设备再开一条流（两个窗格看同一个终端）：别人看到的仍只有它一项。
+    // Same device opens a second stream (two panes viewing the same terminal): others still see only one entry for it.
     const b2 = await observe(target, laptop, laptopSession, coreId);
     try {
       await expect
@@ -99,7 +100,7 @@ test("受信设备在控制记录里看到别的受信设备在看，关掉后�
       expect(b.state.control?.viewers).toEqual([{ kind: "device", name: "Ada 的 iPhone" }]);
       expect(b2.state.control?.viewers).toEqual([{ kind: "device", name: "Ada 的 iPhone" }]);
 
-      // 未受信设备没有会话：连 observe 的挑战都拿不到，自签证明打开数据通道被拒。
+      // Untrusted device has no session: cannot even obtain an observe challenge, and self-signed proof cannot open the data channel.
       const challenged = await environmentRequest(target, "/api/challenge", { purpose: "observe" });
       expect(challenged.status).toBe(401);
       const refused = await openDeviceRecords(
@@ -110,7 +111,7 @@ test("受信设备在控制记录里看到别的受信设备在看，关掉后�
       );
       expect(refused.status).not.toBe(200);
       expect(refused.channel).toBeUndefined();
-      // 借用受信设备的会话、用自己的钥签名：证明对不上，同样打不开。
+      // Borrowing a trusted device's session and signing with its own key: proof mismatch is also rejected.
       const borrowed = await openDeviceRecords(
         target,
         stranger,
@@ -119,8 +120,8 @@ test("受信设备在控制记录里看到别的受信设备在看，关掉后�
       );
       expect(borrowed.status).not.toBe(200);
       expect(borrowed.channel).toBeUndefined();
-      // 被拒的请求没有进在场投影。有序屏障：被拒请求之后再开一条受信流（iPad），手机流上的控制事件按序到达；
-      // 手机看到 iPad 时，被拒请求若改过投影也早已下发过，所以此刻名单里只能有笔记本和 iPad。
+      // Rejected requests do not enter the presence projection. Ordering barrier: open another trusted stream (iPad) after the rejected ones;
+      // control events arrive in order on the phone stream, so by the time the phone sees iPad, any mutation from rejected requests would already have been delivered.
       const c = await observe(target, tablet, tabletSession, coreId);
       const names = () =>
         a.state.control?.viewers
@@ -131,7 +132,7 @@ test("受信设备在控制记录里看到别的受信设备在看，关掉后�
       c.close();
       await expect.poll(names).toEqual(["MacBook Pro"]);
 
-      // 笔记本关掉两条流：手机收到的投影里不再有它。
+      // Laptop closes both streams: it disappears from the projection received by the phone.
       b.close();
       b2.close();
       await expect.poll(() => a.state.control?.viewers).toEqual([]);
@@ -160,7 +161,7 @@ test("本机工作台：手机打开 Space 里的终端后标签栏写「Ada 的
   let linked: LinkedEnvironment | undefined;
   try {
     core = await startCore(join(root, "core"), "presence-web");
-    // 一个 Space、一个标签、左右两个窗格都放 t7：标签栏把两个窗格的查看者合成一项。
+    // One Space, one Tab, left and right panes both showing t7: tab bar merges observers from both panes into one entry.
     const { version } = (await layoutRpc(core.socketPath, "doc.get")).result as { version: number };
     const pane = (id: string) => ({ id, type: "block", content: { terminal: "t7" } });
     await layoutRpc(core.socketPath, "doc.set", {
@@ -186,7 +187,7 @@ test("本机工作台：手机打开 Space 里的终端后标签栏写「Ada 的
     const phone = await createDevice();
     const session = await linked.trust(phone, { name: "Ada 的 iPhone", kind: "phone" });
     await page.setViewportSize({ width: 1440, height: 900 });
-    // 本机工作台：同一个 Companion 的本机页面，本机主人身份。
+    // Local workbench: local page on the same Companion with Local owner identity.
     const workbench = await linked.signInLocal(page);
     await page.goto(workbench);
     await expect(page.locator('[data-slot="pane-card"]')).toHaveCount(2, { timeout: 20_000 });
@@ -194,8 +195,8 @@ test("本机工作台：手机打开 Space 里的终端后标签栏写「Ada 的
     const tabs = page.getByRole("region", { name: "Tab bar" });
     const chip = tabs.locator('[data-slot="viewer-presence"]');
     await expect(chip).toHaveCount(0);
-    // 状态栏：一页只开一台电脑，写「1 台电脑在线」和 ⌘J 提示。命令面板提示只写有效绑定（SIGO-241）：
-    // 浏览器里 ⌘K 留给浏览器（isWebHostKey），命令面板没有键位，只经侧栏「跳转到终端或 Space」打开，不写「命令」。
+    // Status bar: shows "1 computer online" and the Cmd+J hint when one page opens one computer. Command palette hint only lists active bindings (SIGO-241):
+    // in the browser Cmd+K is reserved for the browser (isWebHostKey), so command palette has no keybinding and opens only via sidebar "Jump to terminal or Space", not "Commands".
     const status = page.getByRole("contentinfo", { name: "Status bar" });
     await expect(status.locator('[data-slot="status-online"]')).toHaveText("1 computer online");
     await expect(status).toContainText("Next needs you");
@@ -209,7 +210,7 @@ test("本机工作台：手机打开 Space 里的终端后标签栏写「Ada 的
     );
     try {
       await expect(chip).toHaveText("Ada 的 iPhone is observing", { timeout: 15_000 });
-      // 手机这边看到「这台电脑」在看（本机主人的挂载）。
+      // Phone side sees "This computer" observing (the Local owner's mount).
       await expect
         .poll(() => a.state.control?.viewers, { timeout: 15_000 })
         .toEqual([{ kind: "computer" }]);
@@ -222,7 +223,7 @@ test("本机工作台：手机打开 Space 里的终端后标签栏写「Ada 的
       a.close();
     }
 
-    // 页面卸下挂载（离开这个 Space）时查看者随即释放，手机看到的在场名单里不再有「这台电脑」。
+    // When the page unmounts (leaves this Space), the observer releases immediately and "This computer" disappears from the phone's presence list.
     const b = await observe(
       linked.target,
       phone,
@@ -235,7 +236,7 @@ test("本机工作台：手机打开 Space 里的终端后标签栏写「Ada 的
         .toEqual([{ kind: "computer" }]);
       await page.goto(new URL("/no-such-page", workbench).href);
       await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
-      // 没有别的查看者时控制记录的 viewers 为空。
+      // Control record viewers are empty when no other observer remains.
       await expect.poll(() => b.state.control?.viewers ?? [], { timeout: 15_000 }).toEqual([]);
     } finally {
       b.close();
@@ -250,7 +251,7 @@ test("本机工作台：手机打开 Space 里的终端后标签栏写「Ada 的
   }
 });
 
-// 与本机工作台用例重复的在场断言已并入上面；桌面只留离开终端页后查看者释放（桌面特有路径）。
+// Presence assertions duplicating the local workbench test were merged above; Desktop only keeps releasing the observer after leaving the terminal page (Desktop-specific path).
 test("桌面：渲染进程离开终端页后释放挂载，手机看到的在场名单不再有「这台电脑」 @desktop", async ({
   browser,
 }) => {
@@ -260,7 +261,7 @@ test("桌面：渲染进程离开终端页后释放挂载，手机看到的在�
   let linked: LinkedEnvironment | undefined;
   let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
   try {
-    // 桌面按 XDG_RUNTIME_DIR 扫描本机 core：把 core 放在 `<root>/herdr-core/` 下。
+    // Desktop scans local cores via XDG_RUNTIME_DIR: place core under `<root>/herdr-core/`.
     mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
     core = await startCore(
       join(root, "core"),
@@ -271,7 +272,7 @@ test("桌面：渲染进程离开终端页后释放挂载，手机看到的在�
     const phone = await createDevice();
     const session = await linked.trust(phone, { name: "Ada 的 iPhone", kind: "phone" });
 
-    // 换成桌面托管的 Companion（同一状态目录、同一账号链接），等它重新接入中继。
+    // Swap to the Desktop-managed Companion (same state directory and account link) and wait for it to reconnect to Relay.
     await linked.companion.stop();
     app = await launchDesktop(root, linked.site.service.origin);
     const target = linked.target;
@@ -286,7 +287,7 @@ test("桌面：渲染进程离开终端页后释放挂载，手机看到的在�
       .getByRole("link", { name: "desk-presence", exact: true })
       .press("Enter");
     await expect(window.locator('[data-slot="pane-grid"]')).toBeVisible({ timeout: 20_000 });
-    // SIGO-118 B1：渲染进程离开终端页时，桌面的查看者随即释放，手机看到的在场名单里不再有「这台电脑」。
+    // SIGO-118 B1: When the renderer process leaves the terminal page, Desktop's observer releases immediately and "This computer" disappears from the phone's presence list.
     const b = await observe(target, phone, session, await probeCore(target, phone, session));
     try {
       await expect
@@ -294,7 +295,7 @@ test("桌面：渲染进程离开终端页后释放挂载，手机看到的在�
         .toEqual([{ kind: "computer" }]);
       await window.goto(new URL("/", window.url()).href);
       await expect(window).toHaveURL(/\/computers\/[0-9a-f-]{36}$/, { timeout: 20_000 });
-      // 没有别的查看者时控制记录的 viewers 为空。
+      // Control record viewers are empty when no other observer remains.
       await expect.poll(() => b.state.control?.viewers ?? [], { timeout: 15_000 }).toEqual([]);
     } finally {
       b.close();

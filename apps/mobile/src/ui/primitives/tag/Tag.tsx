@@ -1,5 +1,5 @@
-// 着色徽标：通用状态色（success / warning / destructive / accent / neutral）。
-// success / warning 落 status-done / status-attention；Agent 状态走 StatusBadge。
+// Tinted badge for general status tones (success / warning / destructive / accent / neutral).
+// success / warning map to status-done / status-attention; use StatusBadge for agent states.
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 

@@ -1,12 +1,12 @@
-// 与 expo-libghostty patch 里的 TerminalIMEGeometry.swift 一起编译，按固定用例打印 JSON，
-// 由 ime-geometry.test.mjs 对照手算的期望值。
+// Compiled together with TerminalIMEGeometry.swift from the expo-libghostty patch to print JSON for fixed cases,
+// which ime-geometry.test.mjs compares against hand-calculated expected values.
 #if canImport(CoreGraphics)
     import CoreGraphics
 #endif
 import Foundation
 
-// 光标在第 3 列、第 2 行，格子 8×16pt。Ghostty 的 ime point：x 取格子水平中点
-// (3*8+4=28)，y 取格子底边 (3*16=48)，width 是预编辑串宽度且未除以缩放（这里给 3x 像素）。
+// Cursor at column 3, row 2 with 8x16pt cells. Ghostty's ime point: x is the horizontal midpoint of the cell
+// (3*8+4=28), y is the bottom edge of the cell (3*16=48), and width is the preedit string width not yet divided by scale (3x pixels here).
 func geometry(_ marked: String, ghosttyWidth: Double = 0) -> TerminalIMEGeometry {
     TerminalIMEGeometry(
         imePoint: CGRect(x: 28, y: 48, width: ghosttyWidth, height: 16),
@@ -41,7 +41,7 @@ let geometryCases: [String: Any] = [
     "indexAfterEmoji": geometry("👍a", ghosttyWidth: 72).utf16Index(atX: 41),
 ]
 
-// 硬件键盘按键是否交给系统输入法（中文拼音等组字输入法）。
+// Whether hardware keyboard key presses should be deferred to the system input method (such as Chinese Pinyin composing IMEs).
 func route(_ language: String?, marked: Bool, _ characters: String, control: Bool = false, command: Bool = false) -> Bool {
     TerminalIMEKeyRouting.shouldDeferToInputMethod(
         language: language,

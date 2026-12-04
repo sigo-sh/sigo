@@ -1,4 +1,4 @@
-// accounts context 在共享 D1 库里拥有的表。由 apps/relay 汇总后交给 drizzle-kit 生成迁移。
+// Tables owned by the accounts context in the shared D1 database. Collected by apps/relay for drizzle-kit migration generation.
 export {
   accountIdentities,
   accounts,

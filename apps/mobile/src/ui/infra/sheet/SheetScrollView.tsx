@@ -1,6 +1,6 @@
-// 原生 sheet 内的滚动容器门：短内容 / 表单 / 短列表的唯一滚动容器。
-// 在 `<Sheet>` 里时把自己登记成原生 sheet 的 scrollable——嵌套滚动与下拉关闭交接、auto 高度测量、
-// 键盘弹出时滚到聚焦输入框都靠这一登记。不在原生 sheet 内即普通 ScrollView。
+// Scroll container portal inside a native sheet: the sole scroll container for short content, forms, and short lists.
+// Inside `<Sheet>`, it claims itself as the native sheet's scrollable -- nested scrolling, pull-to-dismiss handoff,
+// auto-height measurement, and scrolling to focused inputs on keyboard open all rely on this claim. Outside a native sheet, it acts as a plain ScrollView.
 import { ScrollView, View, type ScrollViewInstance, type ScrollViewProps } from "react-native";
 
 import { SHEET_HEADER_HEIGHT_PX } from "./nativeSheetMetrics.ts";
@@ -8,7 +8,7 @@ import { useSheetScope } from "./sheetScope.ts";
 import { useClaimSheetScrollable } from "./useClaimSheetScrollable.ts";
 
 export interface SheetScrollViewProps extends ScrollViewProps {
-  /** 紧跟在 `SheetHeader` 后面时传：滚动区上移伸进浮动顶栏底下、内容顶部垫回同高。 */
+  /** Pass when placed immediately after `SheetHeader`: extends the scroll area under the floating header and pads the top by the same height. */
   readonly underHeader?: boolean;
 }
 
@@ -44,7 +44,7 @@ export function SheetScrollView({ underHeader = false, children, ...props }: She
   );
 }
 
-/** style（对象或嵌套数组，后者覆盖前者）里最终生效的数值 `maxHeight`。 */
+/** Effective numeric `maxHeight` from style (object or nested array, later entries override earlier ones). */
 function maxHeightOf(style: ScrollViewProps["style"]): number | undefined {
   if (Array.isArray(style))
     return style.reduce<number | undefined>(

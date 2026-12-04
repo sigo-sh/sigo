@@ -11,36 +11,38 @@ import {
 } from "../environment/environment-api.ts";
 import { browserRelayAccount, type RelayAccount } from "../environment/remote-connection.ts";
 
-// 工作台打开的是哪台电脑：由 `/computers/$environmentId` 的路由参数、router context（本机环境连接与 Host 两个维度）和
-// 根路由校验过的 `service` 求出，经 React context 交给工作台里的组件和 hook。不在模块加载时读地址栏。
+// Which computer the workbench opens: resolved from the `/computers/$environmentId` route param, router context
+// (local environment connection and Host dimensions), and the root-validated `service`, then passed via React context to workbench components and hooks. Never reads the URL bar at module load time.
 
 export interface Workbench {
-  /** 有原生壳（Host）：桌面。 */
+  /** Has a native shell (Host): desktop. */
   readonly host: boolean;
-  /** 主区这台电脑。 */
+  /** The computer shown in the main area. */
   readonly environmentId: string;
-  /** 主区是本机（经本机环境连接直接打开这台电脑的 Companion）；托管 Web 恒为 false。 */
+  /** Whether the main area is local (opening this computer's Companion directly via local environment connection); always false on hosted Web. */
   readonly local: boolean;
-  /** 本机环境连接下本机的环境 id；没有本机环境连接（托管 Web）时为 undefined。 */
+  /** Local environment ID under a local environment connection; undefined when none exists (hosted Web). */
   readonly localEnvironmentId: string | undefined;
-  /** 经中继打开其他电脑的服务：浏览器所选的服务，桌面是所配的账号服务（未配置时 undefined）。 */
+  /** Service used to open other computers via Relay: the browser's selected Service, or desktop's configured account Service (undefined when unconfigured). */
   readonly service: URL | undefined;
-  /** 经中继打开其他电脑时账号材料从哪来：浏览器直接请求账号服务，桌面经主进程代办（SIGO-167）。 */
+  /** Source of account credentials when opening other computers via Relay: browser requests the account Service directly; desktop proxies through the main process (SIGO-167). */
   readonly relayAccount: RelayAccount | undefined;
-  /** 主区这台电脑的环境接口。 */
+  /** Environment client for the main area's computer. */
   readonly client: EnvironmentClient;
 }
 
 /**
- * 求出的工作台按输入缓存（SIGO-296）：它是整棵工作台的 context 值，每次换地址（新的 search、新的 URL 实例）都
- * 给一个新对象，会让所有读它的窗格、侧栏行在点击后整棵重渲染。同一个 Host、同一组本机环境、服务、电脑给同一个对象。
+ * Cache resolved workbenches by inputs (SIGO-296): this is the context value for the entire workbench tree,
+ * so returning a fresh object on every URL change (new search or URL instance) would rerender all panes and sidebar rows on click.
+ * Returns the same object for the same Host, local environment, Service, and computer.
  */
 const NO_HOST = {};
 const resolved = new WeakMap<object, Map<string, Workbench | undefined>>();
 
 /**
- * 按两个维度求出工作台：本机电脑只看本机环境连接，桌面与本机浏览器都走同源 `/api`；其余电脑一律经服务的中继，
- * 用 Web 的中继客户端（桌面与浏览器同一套，ADR-0014）。Host 只决定经中继时的服务与账号材料从哪来。打开别的电脑却没有可用服务时为 undefined（页面提示从服务链接进入）。
+ * Resolve the workbench along two dimensions: the local computer uses only the local environment connection so desktop
+ * and local browser both hit same-origin `/api`; all other computers go through the Service's Relay using the shared Web Relay client (ADR-0014).
+ * Host only determines the Relay Service and credential source. Returns undefined when opening another computer without an available Service (page prompts to enter from a Service link).
  */
 export function resolveWorkbench(route: {
   host: DesktopWorkbench | undefined;
@@ -91,8 +93,8 @@ function buildWorkbench(
 }
 
 /**
- * 路由里求出某台电脑的工作台。桌面没有本机环境 id（装配错误，守卫已转到错误态）
- * 或打开别的电脑却没有服务时为 undefined。
+ * Resolve a computer's workbench in a route. Returns undefined when desktop lacks a local environment ID
+ * (wiring error already redirected by the guard) or when opening another computer without a Service.
  */
 export function workbenchForRoute(
   context: RouterContext,
@@ -106,7 +108,7 @@ export function workbenchForRoute(
 
 export const WorkbenchContext = createContext<Workbench | undefined>(undefined);
 
-/** 当前工作台；只能在 `/computers/$environmentId` 页面里用。 */
+/** Current workbench; only valid inside `/computers/$environmentId`. */
 export function useWorkbench(): Workbench {
   const workbench = use(WorkbenchContext);
   if (!workbench) throw new Error("useWorkbench must be used inside the computer workbench route.");
@@ -116,8 +118,9 @@ export function useWorkbench(): Workbench {
 const perComputer = new WeakMap<Workbench, Map<string, Workbench>>();
 
 /**
- * 主区常挂的某台电脑那一层的工作台（同一身份、换成那台电脑的接口）。按 (工作台, 电脑) 缓存（SIGO-296）：
- * 每层的 context 值在列表里逐个求出，Compiler 不记忆循环里的对象；每次重渲染给新对象会让那层所有窗格跟着重渲染。
+ * Workbench for a mounted computer layer in the main area (same identity, swapped to that computer's client).
+ * Cached by (workbench, computer) (SIGO-296): each layer's context value is computed inside a list loop where
+ * React Compiler cannot memoize objects, so a fresh object per render would rerender every pane in that layer.
  */
 export function computerWorkbench(workbench: Workbench, environmentId: string): Workbench {
   let byId = perComputer.get(workbench);
@@ -134,7 +137,7 @@ export function computerWorkbench(workbench: Workbench, environmentId: string): 
   return layer;
 }
 
-/** 某台电脑的环境接口（侧栏按电脑汇总、终端所在电脑）。 */
+/** Environment client for a given computer (used by sidebar aggregation and terminal host lookups). */
 export function useComputerClient(environmentId: string): EnvironmentClient {
   return computerClient(useWorkbench(), environmentId);
 }

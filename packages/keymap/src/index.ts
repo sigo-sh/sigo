@@ -114,7 +114,7 @@ type DesktopMenuItem =
   | { readonly id: (typeof TERMINAL_VIEW_SHORTCUTS)[number]; readonly menu: "terminal" }
   | { readonly id: NavigationMenuId; readonly menu: "navigation" };
 
-/** 装配到桌面菜单的现有动作。完整默认目录不代表动作已接通。 */
+/** Existing actions wired into the desktop menu. Presence in the default catalog does not imply an action is connected. */
 export const DESKTOP_MENU_ACTIONS: readonly DesktopMenuItem[] = [
   ...desktopMenuBase,
   ...TERMINAL_VIEW_SHORTCUTS.map((id) => ({ id, menu: "terminal" as const })),
@@ -133,7 +133,7 @@ export interface KeyPress {
 
 interface DesktopPress extends KeyPress {
   readonly key: string;
-  /** 宿主校验的无修饰字符。缺失时仅匹配具名键。 */
+  /** Host-verified unshifted character. When absent, only named keys match. */
   readonly character?: string | undefined;
   readonly isComposing?: boolean;
   readonly altGraph?: boolean;
@@ -189,7 +189,7 @@ export function desktopShortcutLayoutConfirmed(
   platform: DesktopPlatform,
   characters: ReadonlySet<string>,
 ): boolean {
-  // 字号符号可由事件本身确认，产字所需的 Shift 不会出现在布局底键表中。
+  // Font-size symbols can be confirmed from the event itself; the Shift required to produce them does not appear in the layout base-key map.
   if (isTerminalFontShortcut(id)) return true;
   const chord = desktopDefaultChords(id, platform)[0];
   const name = chord?.split("+").at(-1);
@@ -230,7 +230,7 @@ export function sidebarActionLabel(collapsed: boolean): string {
 
 export const keyboardLayoutUnconfirmed = "Keyboard layout unconfirmed";
 
-/** 当前布局的有效键名。第一个是主绑定，后续同序为可见别名。 */
+/** Active key labels for the current layout. First is the primary binding; subsequent items in order are visible aliases. */
 export function desktopShortcutBindings(
   id: ShortcutId,
   platform: DesktopPlatform,

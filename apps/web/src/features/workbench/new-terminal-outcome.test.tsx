@@ -124,7 +124,7 @@ describe("NewTerminalDialog 结果未知态、目录核对与迟到旧回执拦�
     await waitFor(() => expect(submitButton).not.toBeDisabled());
     fireEvent.click(submitButton);
 
-    // 进入结果未知核对态（若此时仍处于断线重连态，显示 checking 并禁用提交）
+    // Enters outcome-unknown reconciliation (while still reconnecting, shows checking and disables submit).
     view.rerender(
       <QueryClientProvider client={queryClient}>
         <WorkbenchContext.Provider value={workbench}>
@@ -151,7 +151,7 @@ describe("NewTerminalDialog 结果未知态、目录核对与迟到旧回执拦�
     expect(editCalls).toBe(1);
     expect(screen.getByRole("button", { name: /Create/ })).toBeDisabled();
 
-    // 连接恢复并推送新共享目录快照（含新终端 t8）：自动核对收敛为 found_in_directory，绝不重发创建。
+    // Connection recovers and pushes a fresh shared directory snapshot (including t8): auto-reconciles to found_in_directory and never resends create.
     view.rerender(
       <QueryClientProvider client={queryClient}>
         <WorkbenchContext.Provider value={workbench}>
@@ -259,7 +259,7 @@ describe("NewTerminalDialog 结果未知态、目录核对与迟到旧回执拦�
     fireEvent.click(submitButton);
     await waitFor(() => expect(resolveLateEdit).toBeDefined());
 
-    // 在旧回执返回前，core 会话已断线并恢复到新代次 generation = 2。
+    // Before the old receipt returns, the core session disconnected and recovered at generation = 2.
     view.rerender(
       <QueryClientProvider client={queryClient}>
         <WorkbenchContext.Provider value={workbench}>
@@ -275,7 +275,7 @@ describe("NewTerminalDialog 结果未知态、目录核对与迟到旧回执拦�
       </QueryClientProvider>,
     );
 
-    // 迟到的旧会话回执现在返回 200，必须被拦截，不能触发 onCreated。
+    // Late receipt from the old session now returns 200; must be ignored and never call onCreated.
     resolveLateEdit?.({ snapshot: makeLayout(2), obsolete: false });
     await new Promise((done) => setTimeout(done, 50));
     expect(onCreated).not.toHaveBeenCalled();
@@ -357,7 +357,7 @@ describe("NewTerminalDialog 结果未知态、目录核对与迟到旧回执拦�
     fireEvent.click(submitButton);
     await waitFor(() => expect(rejectWithUnknown).toBeDefined());
 
-    // 模拟 Companion 先一步重连推进到 generation=2 并同步了包含 t8 的新共享目录。
+    // Simulate Companion reconnecting first, advancing to generation=2 and syncing a fresh shared directory with t8.
     view.rerender(
       <QueryClientProvider client={queryClient}>
         <WorkbenchContext.Provider value={workbench}>
@@ -376,7 +376,7 @@ describe("NewTerminalDialog 结果未知态、目录核对与迟到旧回执拦�
       </QueryClientProvider>,
     );
 
-    // 随后 /api/layout/edit 的网络断连/结果未知错误到达，仍必须进入目录核对并确认 t8。
+    // Then the /api/layout/edit network disconnect / outcome-unknown error arrives; must still enter directory reconciliation and confirm t8.
     rejectWithUnknown?.(new TypeError("Failed to fetch"));
     await waitFor(() =>
       expect(

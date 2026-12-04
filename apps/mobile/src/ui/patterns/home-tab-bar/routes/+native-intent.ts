@@ -1,4 +1,4 @@
-/** 首页导航只接收内部标签地址；系统 URL 由应用外壳的扫码、推送和终端深链流程处理。 */
+/** Home navigation accepts only internal tab paths; system URLs are handled by the app shell's QR scan, push, and terminal deep-link flows. */
 export function redirectSystemPath({
   path,
   initial,

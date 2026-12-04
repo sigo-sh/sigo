@@ -9,8 +9,8 @@ import {
   type WaitingApproval,
 } from "./join.ts";
 
-// 打开账号下的一台电脑：已受信直接列终端；电脑开了「新设备需批准」时停在等待页（IOSStateApproval），
-// 凭 grant 下发的 token 轮询 `/api/approval`：批准后同一 token 直接打开，过期换新码，拒绝后停住。
+// Open a computer under the account: Trusted devices list terminals directly; if the computer requires approval for new devices, stop on the waiting screen (IOSStateApproval)
+// and poll `/api/approval` with the token issued by grant: once approved, the same token opens directly; if expired, request a new code; if denied, stop.
 
 export type ComputerRefusal = AccessRefusal | "approval_denied";
 
@@ -32,7 +32,7 @@ async function list(
   }
 }
 
-/** 等待中的 token 丢了（连接缓存被清掉）时返回 undefined：只能重新请求。 */
+/** Pending approval token was lost (connection cache cleared): return undefined so the caller can re-request. */
 async function readStatus(connection: EnvironmentConnection, signal: AbortSignal) {
   try {
     return await readApprovalStatus(connection, signal);
@@ -42,7 +42,7 @@ async function readStatus(connection: EnvironmentConnection, signal: AbortSignal
   }
 }
 
-/** `waiting` 是上一次显示的等待状态；有它时先查批准状态，不重新请求（重新请求会换码）。 */
+/** `waiting` is the previously shown pending state; when present, check approval status first without re-requesting (re-requesting rotates the code). */
 export async function openComputer(
   connection: EnvironmentConnection,
   signal: AbortSignal,
@@ -53,7 +53,7 @@ export async function openComputer(
     if (status.state === "pending")
       return { kind: "waiting", waiting: { ...waiting, expiresAt: status.expiresAt } };
     if (status.state === "denied") return { kind: "refused", reason: "approval_denied" };
-    // approved：同一 token 已是 AccessSession；expired：下面重新 join 换一个新码。
+    // approved: the same token is now an AccessSession; expired: fall through to re-join for a new code.
   }
   return list(connection, signal);
 }

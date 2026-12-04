@@ -1,10 +1,10 @@
-// 列表底「加载更多 · 剩余 N 条」：由用户点按触发，不靠触底自动加载。
+// Bottom-of-list "Load more" button: triggered by user tap, not automatic scroll-to-bottom.
 import { View } from "react-native";
 
 import { Button } from "../../primitives/button/Button.tsx";
 
 interface LoadMoreButtonProps {
-  /** 剩余未展示条数；≤ 0 时不渲染。 */
+  /** Number of remaining hidden items; renders nothing when <= 0. */
   readonly remaining: number;
   readonly onPress: () => void;
   readonly testID?: string | undefined;

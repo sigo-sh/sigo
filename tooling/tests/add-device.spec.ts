@@ -18,10 +18,10 @@ import {
 } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
-// Seam 2：「添加手机」二维码。真实 Companion（`sigo login` 挂到账号）+ 本地 Worker（不涉及终端，不起 core）。
-// ticket 由环境本机签发（与桌面经 Companion 签发同一个本地存储），一次性登录交接凭据由账号服务按所有者会话签发；
-// 扫码一方走 @sigo/access/client 的真实流程（手机 App 用同一份代码），设备钥是不可导出的 P-256。
-// 覆盖：开着「需批准」也一步受信；ticket 只能用一次；5 分钟后失效；服务给的环境公钥与二维码不一致时不连接。
+// Seam 2: "Add phone" QR code. Real Companion (linked to account via `sigo login`) + local Worker (no terminals, no core started).
+// Tickets are issued locally by the environment (same local store as Desktop via Companion), and one-time login handoff tokens are issued by the Account Service using the owner's session;
+// the scanner side runs the real @sigo/access/client flow (shared with the mobile app) with a non-extractable P-256 device key.
+// Covers: one-step trust even with "require approval" on; single-use tickets; 5-minute expiration; refusing to connect when Service public key mismatches the QR code.
 
 test.describe.configure({ mode: "serial" });
 test.setTimeout(90_000);
@@ -31,7 +31,7 @@ let linked: LinkedEnvironment;
 
 test.beforeAll(async ({ browser }) => {
   root = mkdtempSync("/tmp/hb-ad-");
-  // 不涉及终端：core socket 指向不存在的路径。
+  // No terminals involved: point core socket to a nonexistent path.
   linked = await startLinkedEnvironment({ browser, root, coreSocket: join(root, "no-core.sock") });
 });
 
@@ -40,12 +40,12 @@ test.afterAll(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-/** 二维码里的环境公钥指纹：raw P-256 公钥的 SHA-256（base64url），按 SIGO-35 口径独立手写。 */
+/** Environment public key fingerprint in the QR code: SHA-256 (base64url) of raw P-256 public key, computed independently per SIGO-35. */
 function fingerprint(pin: string) {
   return createHash("sha256").update(Buffer.from(pin, "base64url")).digest("base64url");
 }
 
-/** 环境本机签发 AddDeviceTicket（桌面经托管 Companion 调用的同一个 Access）。 */
+/** Environment-local AddDeviceTicket issuance (same Access instance Desktop calls via hosted Companion). */
 function issueTicket() {
   const access = new Access(join(root, "state"));
   try {
@@ -55,7 +55,7 @@ function issueTicket() {
   }
 }
 
-/** 账号服务按所有者会话签发一次性登录交接凭据（桌面持有 Bearer 时的调用）。 */
+/** Account Service issues a one-time login handoff token using the owner's session (called by Desktop with Bearer token). */
 async function issueLogin() {
   const response = await linked.site.service.fetch("/api/auth/add-device-login/issue", {
     method: "POST",
@@ -101,7 +101,7 @@ async function refusal(promise: Promise<unknown>) {
   return "accepted";
 }
 
-/** 设备此后凭自己的密钥直接连接（不需要 grant），能连上即为受信设备。 */
+/** Device later connects directly with its own key (no grant needed); connecting proves it is a Trusted device. */
 async function connects(device: TestDevice) {
   const proof = await proveDevice(linked.target, device, "connect");
   return (await environmentRequest(linked.target, "/api/connect", proof)).status;
@@ -133,11 +133,11 @@ test("二维码只能用一次：第二台设备拿同一张 ticket 被拒，登
   await addDeviceWithCode(code, phone(first).port, AbortSignal.timeout(30_000));
 
   const second = await createDevice();
-  // 登录凭据已被第一台用掉。
+  // Login token was already spent by the first device.
   expect(
     await refusal(addDeviceWithCode(code, phone(second).port, AbortSignal.timeout(30_000))),
   ).toBe("login_rejected");
-  // 换一张新的登录凭据，ticket 仍是旧的。
+  // Even with a fresh login token, the ticket is still the spent one.
   const reused = { ...code, login: await issueLogin() };
   expect(
     await refusal(addDeviceWithCode(reused, phone(second).port, AbortSignal.timeout(30_000))),
@@ -149,7 +149,7 @@ test("5 分钟后二维码失效", async () => {
   const code = await scanCode();
   const db = ticketRows();
   try {
-    // Companion 的时钟不可控：把这张 ticket 的到期时间拨到过去。
+    // Companion's clock cannot be controlled directly: backdate this ticket's expiration into the past.
     db.prepare("UPDATE add_device_tickets SET expires_at = ? WHERE redeemed_at IS NULL").run(
       Date.now() - 1,
     );
@@ -178,7 +178,7 @@ test("服务给的环境公钥与二维码不一致时不连接环境，ticket �
   expect(tampered.opened).toEqual([]);
   expect(await connects(device)).toBe(401);
 
-  // 同一张 ticket 配上新的登录凭据、诚实的服务：仍能兑换，说明刚才没有动到环境。
+  // Same ticket with a fresh login token and an honest Service: still redeems, proving the environment was never touched earlier.
   await addDeviceWithCode(
     { ...code, login: await issueLogin() },
     phone(device).port,

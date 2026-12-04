@@ -13,8 +13,8 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 
 import { startCompanion, type Companion } from "../src/daemon.ts";
 
-// 本机主人认证（SIGO-160，ADR-0014）：只经 startCompanion 与本机监听观察。
-// core socket 指向不存在的路径，不挂账号也不设中继，不会出站；Web 产物用临时目录里的替身壳。
+// Local owner auth (SIGO-160, ADR-0014): observed strictly via startCompanion and local listener.
+// core socket points to a non-existent path with no account or relay configured, so no outbound traffic occurs; web assets use a stub shell in a temp dir.
 
 let root: string;
 let assets: string;
@@ -58,7 +58,7 @@ async function start(stateDirectory = join(root, "state"), extra: { localSecret?
   };
 }
 
-/** 像 `sigo open` 一样：读状态目录里的本机凭据，现签一个 token。 */
+/** Mimics `sigo open`: read the local credential from the state directory and sign a fresh token. */
 function signToken(stateDirectory: string, now?: number) {
   const credential = readLocalCredential(stateDirectory);
   if (!credential) throw new Error("没有本机凭据。");
@@ -129,21 +129,21 @@ test("过期、伪造或格式不对的 token 兑换 403", async () => {
 test("带本机主人 cookie 的请求进到工作台接口；没有 cookie 一律 403", async () => {
   const { stateDirectory, origin } = await start();
   const cookie = await ownerCookie(origin, stateDirectory);
-  // core 不存在：进了接口才会回 503。
+  // core does not exist: reaching the endpoint yields 503.
   const authorized = await terminals(origin, { Cookie: cookie });
   expect(authorized.status).toBe(503);
 
   const anonymous = await terminals(origin, {});
   expect(anonymous.status).toBe(403);
   expect(await anonymous.json()).toEqual({ error: "local_owner_required" });
-  // 设备接入端点也不对本机浏览器开放：受信设备只经中继隧道。
+  // Device enrollment endpoint is also closed to the local browser: trusted devices connect only via Relay tunnel.
   const challenge = await fetch(new URL("/api/challenge", origin), {
     method: "POST",
     headers: { Origin: origin, "Content-Type": "application/json" },
     body: JSON.stringify({ purpose: "ticket" }),
   });
   expect(challenge.status).toBe(403);
-  // 伪造的本机主人 cookie 同样 403。
+  // Forged local owner cookie also gets 403.
   const name = cookie.split("=")[0] ?? "";
   expect((await terminals(origin, { Cookie: `${name}=${"x".repeat(43)}` })).status).toBe(403);
 });
@@ -180,7 +180,7 @@ test("Host 不是回环地址加端口一律 403（DNS rebinding）", async () =
   expect(await withHost(`evil.example:${companion.port}`, "GET")).toBe(403);
   expect(await withHost(`127.0.0.1:${companion.port + 1}`)).toBe(403);
   expect(await withHost("127.0.0.1")).toBe(403);
-  // 回环名的两种写法都放行（Origin 与 Host 同源）。
+  // Both loopback hostname forms are allowed (Origin matches Host).
   expect(await withHost(`localhost:${companion.port}`)).toBe(503);
   expect(await withHost(`127.0.0.1:${companion.port}`, "GET")).toBe(200);
 });
@@ -203,7 +203,7 @@ test("非 GET 的 Origin 不是本机页面一律 403，带着有效 cookie 也�
     body: "{}",
   });
   expect(missing.status).toBe(403);
-  // 兑换端点同样要本机页面来源。
+  // Redeem endpoint also requires local page origin.
   expect(
     (await redeem(origin, signToken(stateDirectory), { Origin: "https://evil.example" })).status,
   ).toBe(403);
@@ -218,9 +218,9 @@ test("Companion 重启后旧 cookie 失效，凭据轮换", async () => {
 
   const second = await start(first.stateDirectory);
   expect(readLocalCredential(second.stateDirectory)?.secret).not.toBe(secret);
-  // 旧 cookie 名不变（同一状态目录），值已不认。
+  // Old cookie name stays the same (same state directory), but value is no longer accepted.
   expect((await terminals(second.origin, { Cookie: cookie })).status).toBe(403);
-  // 旧凭据签的 token 也换不到新 cookie。
+  // Tokens signed with the old credential cannot be redeemed for a new cookie either.
   const stale = issueLocalOwnerToken({ secret: secret ?? "" });
   expect((await redeem(second.origin, stale)).status).toBe(403);
 });
@@ -235,7 +235,7 @@ test("开发入口沿用同一份本机凭据重启 Companion：旧 cookie 仍�
 
   const again = await start(first.stateDirectory, { localSecret });
   expect((await terminals(again.origin, { Cookie: cookie })).status).toBe(503);
-  // 篡改过的会话值不认。
+  // Tampered session values are rejected.
   const [name = "", value = ""] = cookie.split("=");
   const tampered = `${name}=${value.slice(0, -1)}${value.endsWith("A") ? "B" : "A"}`;
   expect((await terminals(again.origin, { Cookie: tampered })).status).toBe(403);
@@ -258,7 +258,7 @@ test("两个状态目录的实例 cookie 名不同，各自认自己的 cookie",
   const cookieA = await ownerCookie(a.origin, a.stateDirectory);
   const cookieB = await ownerCookie(b.origin, b.stateDirectory);
   expect(cookieA.split("=")[0]).not.toBe(cookieB.split("=")[0]);
-  // 浏览器对同主机名会把两个 cookie 一起发给两个端口：各自只认自己的。
+  // Browser sends both cookies for the same hostname to both ports: each instance accepts only its own.
   const both = `${cookieA}; ${cookieB}`;
   expect((await terminals(a.origin, { Cookie: both })).status).toBe(503);
   expect((await terminals(b.origin, { Cookie: both })).status).toBe(503);
@@ -279,7 +279,7 @@ test("页面与 CSP 来自 Web 产物；壳里带本机环境标记", async () =
   expect(script.status).toBe(200);
   expect(await script.text()).toBe("console.log(1)");
   expect((await fetch(new URL("/assets/missing.js", origin))).status).toBe(404);
-  // `/api/` 不是页面：没有本机主人 cookie 的 GET 同样 403，不回退 SPA 壳。
+  // `/api/` is not a page: GET without a local owner cookie also returns 403 without falling back to the SPA shell.
   const api = await fetch(new URL("/api/terminals", origin));
   expect(api.status).toBe(403);
 });

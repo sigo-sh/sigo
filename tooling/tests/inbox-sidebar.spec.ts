@@ -9,20 +9,21 @@ import { launchDesktop } from "./desktop-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { writeProbeSpaces } from "./space-switch-probe-layout.ts";
 
-// SIGO-74：MainCards 画板的侧栏 Inbox。真实隔离 core 里的探针按 stdin 指令上报 OSC 7501，
-// 页面侧栏按四色分组、「已完成 · 空闲」折叠计数、未读加粗、helper 挂父条目，⌘J 依次打开等你处理。
-// 期望顺序与颜色来自独立来源：`hc get` 的 status_ms 与 design-tokens 的 CSS 变量。
-// 浏览器用例打本机工作台（本机主人身份，ADR-0014）；桌面用例只验原生壳能力：⌘J 经主进程菜单截获（nativeKey）。
+// SIGO-74: sidebar Inbox from the MainCards design board. Probes in a real isolated core report OSC 7501 on stdin instructions;
+// the page sidebar groups into four colors, collapses "Done / Idle" with counts, bolds unread items, nests helpers under parent entries,
+// and cycles through "Needs you" entries with Cmd+J.
+// Expected order and colors come from independent sources: `hc get`'s status_ms and design-tokens CSS variables.
+// Browser cases hit the Local workbench (Local owner identity, ADR-0014); Desktop case only checks native shell capability: Cmd+J intercepted via main-process menu (`nativeKey`).
 
 const hc = process.env.SIGO_TEST_HC;
-/** 终端查看页的地址 `/computers/<环境 id>/terminals/<core id>/<终端地址>`（托管 Web 的 search 只剩服务）。 */
+/** Terminal view URL `/computers/<Environment id>/terminals/<core id>/<terminal address>` (hosted Web search only keeps service). */
 const terminalUrl = (address: string) => new RegExp(`/terminals/[^/]+/${address}(\\?|$)`);
 
 type ElectronApp = Awaited<ReturnType<typeof launchDesktop>>;
 type Modifier = "meta" | "control" | "shift" | "alt";
 /**
- * 按真实键盘的路径送一次按键：经主进程 before-input-event（统一键位层在这里截获），再到页面。
- * Playwright 的 page.keyboard 走 CDP，直接进渲染进程，测不到主进程截获。
+ * Sends a key along the real keyboard path: through main-process before-input-event (where the unified keymap intercepts), then to the page.
+ * Playwright's `page.keyboard` goes over CDP directly into the renderer process and cannot test main-process interception.
  */
 async function nativeKey(app: ElectronApp, keyCode: string, modifiers: Modifier[] = []) {
   await app.evaluate(
@@ -52,7 +53,7 @@ for line in sys.stdin:
             check=True, stdout=subprocess.DEVNULL)
 `;
 
-/** design-tokens 里的颜色变量在当前页面算出的颜色。 */
+/** Computed color on the current page for a color variable in design-tokens. */
 function tokenColor(page: Page, token: string) {
   return page.evaluate((name) => {
     const probe = document.createElement("span");
@@ -215,10 +216,10 @@ test("侧栏 Inbox 按四色分组、独立折叠、未读加粗、helper 嵌套
     await expect(done.locator("[data-slot=inbox-title]")).toHaveText(["shipped"]);
     if (process.env.SIGO_EVIDENCE_DIR)
       await page.screenshot({ path: join(process.env.SIGO_EVIDENCE_DIR, "web-inbox-groups.png") });
-    // 未上报的终端不进 Inbox。
+    // Terminals that have not reported do not enter Inbox.
     await expect(sidebar.locator(`[data-inbox-entry*='"${plain}"']`)).toHaveCount(0);
 
-    // 四色走 design-tokens 的 status-* 槽：琥珀、蓝（只用于进行中）、绿、灰。
+    // Four colors map to design-tokens status-* slots: amber, blue (In progress only), green, gray.
     for (const [region, group, token] of [
       [attention, "attention", "status-attention"],
       [active, "active", "status-active"],
@@ -233,7 +234,7 @@ test("侧栏 Inbox 按四色分组、独立折叠、未读加粗、helper 嵌套
     );
     expect(await tokenColor(page, "status-active")).not.toBe(await tokenColor(page, "accent"));
 
-    // 未读标题加粗；打开后变成已读，用次要色。
+    // Unread titles are bold; once opened they become read and use the secondary color.
     const titleOf = (address: string) =>
       sidebar.locator(`[data-inbox-entry*='"${address}"'] [data-slot=inbox-title]`);
     for (const address of [askA, askB, build, helper!, shipped])
@@ -245,7 +246,7 @@ test("侧栏 Inbox 按四色分组、独立折叠、未读加粗、helper 嵌套
     expect(await style(titleOf(askA), "color")).toBe(await tokenColor(page, "fg-muted"));
     expect(await style(titleOf(askB), "fontWeight")).toBe("600");
 
-    // 独立终端页的 ⌘J 从当前终端起走一圈，焦点留在匹配的侧栏条目上。
+    // On a standalone terminal page, Cmd+J cycles starting from the current terminal and leaves focus on the matching sidebar entry.
     const addressLink = await sidebar
       .locator(`[data-inbox-entry*='"${askA}"']`)
       .getAttribute("href");
@@ -320,7 +321,7 @@ test("外部客户端与 Sigo 通过 core 标签共享已完成轮次", async ({
     await expect(shown(idle)).toBeVisible();
     await expect(done).toHaveCount(0);
 
-    // core 也会以 idle 结束一轮：仍按共享的轮次判断是否完成。
+    // core can also end a turn with idle: still checks turn completion using the shared turn counter.
     await report(shipped, "w", "working");
     await report(shipped, "i", "idle");
     await expect(shown(done)).toBeVisible();
@@ -330,7 +331,7 @@ test("外部客户端与 Sigo 通过 core 标签共享已完成轮次", async ({
     await expect.poll(() => get(shipped).labels["herdr.seen"]).toBe(String(firstTurn + 1));
     await expect(shown(idle)).toBeVisible();
 
-    // 前台终端持续可见时，新的一轮结束也自动确认。
+    // When the foreground terminal stays visible, a newly finished turn is also auto-acknowledged.
     await report(shipped, "w", "working");
     await report(shipped, "d", "done");
     await expect.poll(() => get(shipped).labels["herdr.seen"]).toBe(String(firstTurn + 2));
@@ -369,7 +370,7 @@ test("Inbox 标记归环境：两个浏览器（各自的本机会话）看到�
     const later = probe("later");
     const quiet = probe("quiet");
     await writeProbeSpaces(socket, ["ask", "later", "quiet"], [ask, later, quiet]);
-    // 稍后提醒缩短到 8 秒，观察到点后环境把条目放回未读。
+    // Shorten snooze duration to 8s and observe the Environment returning the entry to unread when it expires.
     local = await startLocalEnvironment({
       root,
       coreSocket: socket,
@@ -406,7 +407,7 @@ test("Inbox 标记归环境：两个浏览器（各自的本机会话）看到�
     );
     expect(await weight(sidebarA, ask)).toBe("400");
 
-    // 探针进入新 turn（working 再 blocked，hc 的 turn 加一）：条目自动回到未读。
+    // Probe enters a new turn (working then blocked, hc turn increments by 1): entry automatically becomes unread again.
     const turn = get(ask).turn;
     await report(ask, "w", "working");
     await report(ask, "b", "blocked");
@@ -437,7 +438,7 @@ test("Inbox 标记归环境：两个浏览器（各自的本机会话）看到�
     await expect(sidebarB.getByLabel("3 items need you")).toHaveText("3");
     const db = new DatabaseSync(join(root, "state", "notifications.sqlite"), {
       readOnly: true,
-      // Companion 的推送循环可能正在写：等锁释放，不当作失败。
+      // Companion's push loop may be writing: wait for the lock to clear instead of failing.
       timeout: 5000,
     });
     try {
@@ -520,7 +521,7 @@ test("桌面工作台的侧栏 Inbox 经本机 Companion 读 core，⌘J 打开�
       .poll(() => style(attention.locator("[data-slot=inbox-title]"), "fontWeight"))
       .toBe("400");
 
-    // 终端有焦点时 ⌘J 仍由主进程先截获：跳到下一个等你处理，而不是把按键发给终端。
+    // Even while the terminal is focused, Cmd+J is intercepted first by the main process: jumps to the next Needs you item instead of sending the key to the terminal.
     await report(busy, "b", "blocked");
     await expect(attention.locator("[data-slot=inbox-title]")).toHaveCount(2, { timeout: 15_000 });
     await output.focus();

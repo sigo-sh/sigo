@@ -1,5 +1,6 @@
-// SIGO-285：渲染器直接读解析 worker 的屏幕 SAB（ADR-0028）。屏幕由 @sigo/terminal-vt 的 ScreenWriter 按其公开格式
-// 手写发布（不经 VT 解析），断言 Worker 里 Rust 渲染器画上的文字；之后再发布一帧，不调任何渲染器方法，画面跟着变。
+// SIGO-285: the renderer reads the parser worker's screen SAB directly (ADR-0028).
+// The screen is manually published via @sigo/terminal-vt's ScreenWriter public format (bypassing VT parsing)
+// to assert text rendered by the Rust renderer in the Worker; publishing another frame updates the screen without calling any renderer methods.
 import { ScreenWriter, type PackedFrame } from "@sigo/terminal-vt/screen";
 import { afterEach, beforeAll, expect, test } from "vitest";
 
@@ -22,7 +23,7 @@ afterEach(() => {
 const COLS = 6;
 const ROWS = 2;
 
-/** 一次读屏：每行文字（ASCII），全部行标脏；光标在 (x, y)。 */
+/** Build one screen frame: ASCII text per row, all rows marked dirty, cursor at (x, y). */
 function frame(lines: readonly string[], cursor: [number, number]): PackedFrame {
   const cells = new Uint32Array(COLS * ROWS * 4);
   lines.forEach((line, y) => {
@@ -34,8 +35,8 @@ function frame(lines: readonly string[], cursor: [number, number]): PackedFrame 
   info[1] = ROWS;
   info[4] = cursor[0];
   info[5] = cursor[1];
-  info[6] = 3; // 在视口内且可见
-  info[7] = 1; // 实心块
+  info[6] = 3; // In viewport and visible
+  info[7] = 1; // Solid block
   return {
     cols: COLS,
     rows: ROWS,
@@ -59,7 +60,7 @@ test("挂上屏幕 SAB 后画出其中的文字；写者再发布一帧，画面
   await expect.poll(() => pane.renderer.readText(), { timeout: 2000 }).toBe("hello\nsab ok");
 });
 
-/** 下划线样式（SIGO-288 留下、SIGO-292 补画）：ghostty 样式 bit 13–15，1 单线、2 双线、3 波浪、4 点线、5 虚线。 */
+/** Underline styles (left in SIGO-288, drawn in SIGO-292): ghostty style bits 13-15: 1=single, 2=double, 3=curly, 4=dotted, 5=dashed. */
 const UNDERLINES = { single: 1, double: 2, curly: 3, dotted: 4, dashed: 5 } as const;
 const STYLE_CELLS = 4;
 
@@ -97,7 +98,8 @@ for (const backend of ["auto", "webgl2"] as const)
     await pane.settle();
 
     const viewport = pane.host.querySelector("canvas") ?? pane.host;
-    // WebKit：Worker 里转出去的画布，GPU 做完后何时上屏不定（新画布第一次截图常是空的）：等到有下划线再量。
+    // WebKit: timing of when a Worker-transferred canvas appears on screen after GPU completion is non-deterministic
+    // (the first screenshot of a new canvas is often blank), so poll until underlines appear before measuring.
     const inked = (image: Awaited<ReturnType<typeof shoot>>) =>
       image.data.some(
         (value, at) => at % 4 < 3 && Math.abs(value - (image.data[at % 4] ?? 0)) > 40,
@@ -110,7 +112,7 @@ for (const backend of ["auto", "webgl2"] as const)
       return [0, 1, 2].some((c) => Math.abs((shot.data[at + c] ?? 0) - (background[c] ?? 0)) > 40);
     };
     const cellWidth = shot.width / cols;
-    /** 一段样式里：有墨的像素行（相邻行合成一条带）、每列墨迹所在的行、有墨的列占比。 */
+    /** Measure per style segment: inked pixel rows (adjacent rows merged into bands), top inked row per column, and ratio of inked columns. */
     const measure = (index: number) => {
       const x0 = Math.ceil(index * STYLE_CELLS * cellWidth) + 1;
       const x1 = Math.floor((index + 1) * STYLE_CELLS * cellWidth) - 1;
@@ -134,16 +136,16 @@ for (const backend of ["auto", "webgl2"] as const)
       return { bands, tops: tops.size, coverage: inkedColumns / (x1 - x0) };
     };
     const [single, double, curly, dotted, dashed] = styles.map((_, index) => measure(index));
-    // 单线：一条连续的带。
+    // Single: one continuous band.
     expect(single).toMatchObject({ bands: 1, tops: 1 });
     expect(single?.coverage).toBe(1);
-    // 双线：两条带，列列都有。
+    // Double: two bands across every column.
     expect(double?.bands).toBe(2);
     expect(double?.coverage).toBe(1);
-    // 波浪：列列都有墨，但墨迹顶端随列起伏。
+    // Curly: every column has ink, but top edge oscillates across columns.
     expect(curly?.coverage).toBe(1);
     expect(curly?.tops).toBeGreaterThan(2);
-    // 点线、虚线：同一条带上断断续续；点线比虚线断得多。
+    // Dotted and dashed: broken segments along a single band; dotted has lower coverage than dashed.
     expect(dotted?.bands).toBe(1);
     expect(dashed?.bands).toBe(1);
     expect(dotted?.coverage).toBeGreaterThan(0.3);

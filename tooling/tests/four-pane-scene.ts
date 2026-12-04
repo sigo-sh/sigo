@@ -29,7 +29,7 @@ export function fourPaneSpace(name: string, addresses: string[]) {
   };
 }
 
-/** 色标第二行左端避开光标、滚动条；两代采用同一几何形状。 */
+/** Color-bar second row left edge avoids cursor and scrollbar; both generations share the same geometry. */
 export async function fourPaneRegions(
   page: Page,
   entry: "space" | "tab" = "space",

@@ -1,9 +1,9 @@
 import type { ProgramTable } from "./programs.ts";
 
 /**
- * herdr-app 内置的程序表（`defaults/programs.json`）里认程序要用的部分：shell、解释器，以及每个程序的
- * 显示名和别名（`match`）。照搬原表，不在这里改；升级时从 herdr-app 同一文件重新生成。
- * 来源：https://github.com/herdrdev/herdr-app/blob/be056017fb72d48012b5c2074abab6e370cf9686/defaults/programs.json
+ * Subset of herdr-app's built-in program table (`defaults/programs.json`) used for program identification:
+ * shells, interpreters, and each program's display name and aliases (`match`). Copied verbatim and not edited here; regenerate from the same herdr-app file on upgrade.
+ * Source: https://github.com/herdrdev/herdr-app/blob/be056017fb72d48012b5c2074abab6e370cf9686/defaults/programs.json
  */
 export const HERDR_PROGRAMS: ProgramTable = {
   shells: [

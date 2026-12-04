@@ -1,19 +1,20 @@
 /**
- * 开发悬浮面板的分区登记表（SIGO-176 建的共享骨架）。React-free。
+ * Section registry for the developer HUD overlay (shared skeleton introduced in SIGO-176). React-free.
  *
- * 后续票往面板追加内容只调 `registerDevHudSection`，不另建面板：
+ * Future tickets add content to the panel solely via `registerDevHudSection` without creating separate panels:
  *
  * ```ts
  * registerDevHudSection({
  *   id: "channel",
- *   title: "数据通道",
+ *   title: "Data channel",
  *   order: 0,
- *   rows: () => [{ label: "连接", value: `${channel.open} 条` }],
+ *   rows: () => [{ label: "Connections", value: `${channel.open}` }],
  * });
  * ```
  *
- * 面板打开时每 250ms 调一次各分区的 `rows()`，`rows()` 要便宜、无副作用；面板关闭时从不调用，
- * 登记本身没有开销，所以可以在模块加载或连接建立时直接登记，用返回的函数注销。
+ * When the panel is open, each section's `rows()` is called every 250ms, so `rows()` must be cheap and
+ * side-effect-free. When closed, `rows()` is never called; registration itself has no overhead, so callers
+ * can register at module load or connection setup and unregister with the returned cleanup function.
  */
 
 export interface DevHudRow {
@@ -22,12 +23,12 @@ export interface DevHudRow {
 }
 
 export interface DevHudSection {
-  /** 唯一标识；同 id 再登记会替换旧的。 */
+  /** Unique identifier; re-registering the same id replaces the previous section. */
   readonly id: string;
   readonly title: string;
-  /** 从小到大排；内置分区：按键延迟 10，长帧 20。缺省 100。 */
+  /** Sort ascending; built-in sections: key latency 10, long frames 20. Defaults to 100. */
   readonly order?: number;
-  /** 同一分区内 `label` 不重复。 */
+  /** `label` values must be unique within a section. */
   readonly rows: () => readonly DevHudRow[];
 }
 
@@ -40,7 +41,7 @@ export function registerDevHudSection(section: DevHudSection): () => void {
   };
 }
 
-/** 当前分区按 `order` 排好，每个分区的行当场读出。 */
+/** Sorts current sections by `order` and evaluates each section's rows on demand. */
 export function readDevHudSections() {
   return [...sections.values()]
     .sort((left, right) => (left.order ?? 100) - (right.order ?? 100))

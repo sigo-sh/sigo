@@ -20,15 +20,17 @@ import {
 } from "./environment-client.ts";
 import { scanQrCode } from "./qr-scan.ts";
 
-// SIGO-166：本机浏览器（`sigo start` 的本机工作台页面）以本机主人身份管理这台电脑的设备。页面登录账号、
-// 在页面里把这台电脑挂到账号后：「添加手机」出二维码，Node 侧「手机」扫码后登录并受信；「新设备需批准」开关、
-// 批准（核对码）、撤销、解除撤销都经 Companion 的 `/api/access/*`，结果用环境本机的 `sigo devices` 独立核对。
-// 账号服务与中继是本地 Worker，GitHub 由替身扮演。
+// SIGO-166: A local browser (the local workbench page from `sigo start`) manages devices on this
+// computer as the local owner. After signing in to an Account and linking this computer in-page:
+// "Add phone" shows a QR code, and a Node-side "phone" scans it to sign in and become trusted;
+// the "New-device approval" toggle, verification-code approval, revoke, and restore all go through
+// Companion's `/api/access/*`, verified independently against `sigo devices` on the Environment host.
+// The account service and Relay run as a local Worker, with GitHub mocked by fakeGitHub.
 
 test.setTimeout(180_000);
 
 function companionEnv(root: string, socket: string) {
-  // 首次启动引导由 local-environment.spec 验；这里直接进工作台。
+  // First-run onboarding is verified by local-environment.spec; skip straight to the workbench here.
   skipLocalOnboarding(join(root, "state"));
   return {
     PATH: process.env.PATH,
@@ -134,7 +136,7 @@ test("local browser manages devices: Add phone QR, approval toggle, code approva
       "QR code added",
     );
 
-    // 3. 批准：账号代签的新设备进入待批准，页面上的核对码与设备一侧独立算出的一致。
+    // 3. Approval: an Account-signed grant for a new device enters pending approval, and the page's verification code matches the one computed independently by the device.
     const bearer = await pageBearer(page, service.origin);
     const [environment] = (
       (await (

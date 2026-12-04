@@ -7,9 +7,9 @@ import {
 import { useEffect, useState } from "react";
 import { AppState, Linking, Platform } from "react-native";
 
-// 「等你处理」行：锁屏是否显示问题摘要交给系统（ADR-0007），这里只显示系统当前的授权与预览设置。
+// "Needs you" row: whether to show issue summaries on the lock screen is delegated to the OS (ADR-0007); this only reflects current OS permission and preview settings.
 
-/** 系统通知设置折成一行文字；iOS 带预览设置，Android 只有允许与否。 */
+/** Format OS notification settings into a single status line; iOS includes preview settings, Android only granted status. */
 export function notificationStatusText(permissions: NotificationPermissionsStatus): string {
   const ios = permissions.ios;
   if (ios) {
@@ -26,7 +26,7 @@ export function notificationStatusText(permissions: NotificationPermissionsStatu
   return permissions.canAskAgain ? "Notifications not allowed yet" : "Notifications off";
 }
 
-/** 系统通知状态；回到前台时重读（用户可能刚从系统设置回来）。读到前为 undefined。 */
+/** Current OS notification status; re-read when returning to foreground (user may have just returned from system settings). Undefined until read. */
 export function useNotificationStatus(): string | undefined {
   const [status, setStatus] = useState<string>();
   useEffect(() => {
@@ -37,7 +37,7 @@ export function useNotificationStatus(): string | undefined {
           if (current) setStatus(notificationStatusText(permissions));
         },
         () => {
-          // 读不到系统状态：保留上次的文字。
+          // Failed to read system status: keep the previous text.
         },
       );
     }
@@ -54,8 +54,8 @@ export function useNotificationStatus(): string | undefined {
 }
 
 /**
- * 打开系统里 Sigo 的通知设置。iOS 用 `UIApplicationOpenNotificationSettingsURLString`（iOS 15.4+）直达
- * 通知页；打不开时（或 Android）退回 App 设置页。
+ * Open Sigo's system notification settings. iOS uses `UIApplicationOpenNotificationSettingsURLString` (iOS 15.4+) to jump directly
+ * to notifications; falls back to the app settings page if unsupported (or on Android).
  */
 export async function openNotificationSettings(): Promise<void> {
   if (Platform.OS === "ios") {
@@ -63,7 +63,7 @@ export async function openNotificationSettings(): Promise<void> {
       await Linking.openURL("app-settings:notifications");
       return;
     } catch {
-      // 系统不认这个地址：退回 App 设置页。
+      // URL scheme not recognized by OS: fall back to app settings page.
     }
   }
   await Linking.openSettings();

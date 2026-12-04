@@ -1,19 +1,19 @@
 import { z } from "zod";
 
-/** better-auth 挂载路径；OAuth 回调为 `${ACCOUNT_AUTH_PATH}/callback/<provider>`。 */
+/** Mount path for better-auth; OAuth callbacks live at `${ACCOUNT_AUTH_PATH}/callback/<provider>`. */
 export const ACCOUNT_AUTH_PATH = "/api/auth";
 export const SERVICE_METADATA_PATH = "/.well-known/sigo";
-/** Web 用顶层跳转开始登录，避免跨源 fetch 丢失 OAuth state cookie。 */
+/** Web starts sign-in via top-level navigation so cross-origin fetch does not lose the OAuth state cookie. */
 export const WEB_SIGN_IN_PATH = "/v1/web/sign-in";
-/** 登录完成后，服务把一次性交接 token 放进 Web 地址的片段（#handoff=）交给 Web。 */
+/** After sign-in completes, the service returns a one-time handoff token in the Web URL fragment (`#handoff=`). */
 export const WEB_HANDOFF_PATH = "/v1/web/handoff";
 export const SERVICE_METADATA_VERSION = 1;
-/** Web 登录起点的查询参数：登录完成后落回的页面 origin（本机工作台页面用，缺省为 SIGO_WEB_ORIGIN）。 */
+/** Query parameter at Web sign-in start: page origin to return to after sign-in (used by local workbench pages; defaults to SIGO_WEB_ORIGIN). */
 export const WEB_SIGN_IN_ORIGIN_PARAM = "origin";
 
 /**
- * 回环来源（RFC 8252 §7.3）：`http://127.0.0.1` 或 `http://localhost`，任意端口。本机工作台页面由 Companion
- * 在回环端口上托管（ADR-0014），端口每次可能不同，所以按主机判定、不登记端口。只认规范形式的 origin 字符串。
+ * Loopback origin (RFC 8252 §7.3): `http://127.0.0.1` or `http://localhost` on any port. Local workbench pages are hosted
+ * by Companion on a loopback port (ADR-0014) that may vary per run, so validate by host without pinning a port. Accepts only canonical origin strings.
  */
 export function isLoopbackOrigin(origin: string): boolean {
   let url: URL;
@@ -29,7 +29,7 @@ export function isLoopbackOrigin(origin: string): boolean {
   );
 }
 
-/** 服务接受的浏览器来源：配置的 Web origin（SIGO_WEB_ORIGIN），或回环来源（本机工作台页面）。 */
+/** Browser origins accepted by the service: the configured Web origin (SIGO_WEB_ORIGIN) or loopback origins (local workbench pages). */
 export function isAllowedWebOrigin(webOrigin: string, origin: string | null | undefined): boolean {
   return typeof origin === "string" && (origin === webOrigin || isLoopbackOrigin(origin));
 }
@@ -41,7 +41,7 @@ export const accountProviderSchema: z.ZodEnum<{
 }> = z.enum(["github", "google", "apple"]);
 export type AccountProvider = z.infer<typeof accountProviderSchema>;
 
-/** `/.well-known/sigo`：客户端按它确认服务地址可用、列出登录方式并找到 JWKS。 */
+/** `/.well-known/sigo`: clients use this to confirm a service URL is usable, list sign-in providers, and locate JWKS. */
 export const serviceMetadataSchema: z.ZodObject<{
   service: z.ZodLiteral<"sigo">;
   version: z.ZodNumber;
@@ -53,28 +53,28 @@ export const serviceMetadataSchema: z.ZodObject<{
   version: z.number().int().positive(),
   providers: z.array(accountProviderSchema),
   jwks: z.url(),
-  /** 服务允许登录的 Web origin（SIGO_WEB_ORIGIN）：CORS 与设备码确认页都只认它。 */
+  /** Web origin allowed to sign in to the service (SIGO_WEB_ORIGIN): used exclusively for CORS and the device code verification page. */
   web: z.url(),
 });
 export type ServiceMetadata = z.infer<typeof serviceMetadataSchema>;
 
-/** 切换服务时 `/.well-known/sigo` 的判定结果；失败原因由各端翻成提示文案。 */
+/** Evaluation result for `/.well-known/sigo` when switching services; clients translate failure reasons into UI copy. */
 export type ServiceCheck =
   | { ok: true; metadata: ServiceMetadata }
-  /** 不是 Sigo 服务（404、网页、其他 JSON）。 */
+  /** Not a Sigo service (404, webpage, or unrelated JSON). */
   | { ok: false; reason: "not_sigo" }
-  /** 服务比客户端新，元数据版本不认识。 */
+  /** Service is newer than the client and metadata version is unrecognized. */
   | { ok: false; reason: "unsupported_version" }
-  /** 服务声明的 origin（SIGO_SERVICE_ORIGIN）与填的地址不同：电脑验签和登录回调都会失败。 */
+  /** Service-declared origin (SIGO_SERVICE_ORIGIN) differs from the entered URL: token verification and sign-in callbacks would fail. */
   | { ok: false; reason: "origin_mismatch"; declared: string }
-  /** 服务只允许另一个 Web 登录（SIGO_WEB_ORIGIN）。 */
+  /** Service only allows sign-in from a different Web origin (SIGO_WEB_ORIGIN). */
   | { ok: false; reason: "web_not_allowed"; web: string }
-  /** 服务没配置任何登录方式（缺 OAuth 凭据）。 */
+  /** Service has no sign-in providers configured (missing OAuth credentials). */
   | { ok: false; reason: "no_providers" };
 
 /**
- * 判断 `service` 的元数据能否切换过去。`webOrigin` 是当前网页的 origin；手机、桌面不走 CORS，不传。
- * 元数据是外部输入，这里同时做 schema 校验。
+ * Checks whether `service` metadata allows switching to it. `webOrigin` is the current page's origin; mobile and desktop do not use CORS and omit it.
+ * Metadata is external input, so this also validates it against the schema.
  */
 export function checkServiceMetadata(
   service: URL,
@@ -90,14 +90,14 @@ export function checkServiceMetadata(
   const metadata = parsed.data;
   const declared = new URL(metadata.jwks).origin;
   if (declared !== service.origin) return { ok: false, reason: "origin_mismatch", declared };
-  // 本机工作台页面在回环来源上：服务一律接受回环来源，不看它登记的 Web。
+  // Local workbench pages run on a loopback origin: the service always accepts loopback origins regardless of its registered Web origin.
   if (webOrigin !== undefined && !isAllowedWebOrigin(new URL(metadata.web).origin, webOrigin))
     return { ok: false, reason: "web_not_allowed", web: new URL(metadata.web).origin };
   if (metadata.providers.length === 0) return { ok: false, reason: "no_providers" };
   return { ok: true, metadata };
 }
 
-/** `GET /api/auth/get-session` 中客户端用到的部分；未登录或会话过期时服务返回 null。 */
+/** Subset of `GET /api/auth/get-session` used by clients; returns null when signed out or expired. */
 export const accountSessionSchema: z.ZodNullable<
   z.ZodObject<{
     user: z.ZodObject<{ id: z.ZodString; name: z.ZodString; email: z.ZodString }>;
@@ -111,7 +111,7 @@ export const accountSessionSchema: z.ZodNullable<
   .nullable();
 export type AccountSession = z.infer<typeof accountSessionSchema>;
 
-/** Web 回到首页时片段里携带的登录结果。 */
+/** Sign-in result carried in the URL fragment when Web returns to the home page. */
 export type WebHandoff = { kind: "token"; token: string } | { kind: "error" };
 
 export function readWebHandoff(hash: string): WebHandoff | undefined {
@@ -121,44 +121,44 @@ export function readWebHandoff(hash: string): WebHandoff | undefined {
   if (params.has("handoff") || params.has("error")) return { kind: "error" };
 }
 
-// ---- 手机登录（@better-auth/expo）：系统浏览器登录，服务把会话经 `sigo://` 深链交回 App。----
+// ---- Mobile sign-in (@better-auth/expo): signs in via system browser, and the service hands the session back to the app via `sigo://` deep link. ----
 
-/** 手机 App 的深链 scheme（apps/mobile/app.json 的 `scheme`）。 */
+/** Deep-link scheme of the mobile app (`scheme` in apps/mobile/app.json). */
 export const MOBILE_SCHEME = "sigo";
 /**
- * App 的来源：expoClient 以 `expo-origin` 头报给账号服务（受信来源、登录落点只能在它之下），
- * 开中继隧道时也作为 WebSocket 的 Origin。浏览器网页不可能带这个来源。
+ * App origin: expoClient sends this in the `expo-origin` header to the account service (trusted origin; sign-in landing must stay under it),
+ * and also sends it as the WebSocket Origin when opening Relay tunnels. Web pages cannot spoof this origin.
  */
 export const MOBILE_APP_ORIGIN: string = `${MOBILE_SCHEME}://`;
 
-// ---- 「添加手机」：二维码里的一次性账号登录交接凭据。----
+// ---- "Add phone": one-time account sign-in handoff token embedded in a QR code. ----
 
 /**
- * better-auth 下的路径（前面加 ACCOUNT_AUTH_PATH）：桌面凭 Bearer 会话 `issue` 一张 5 分钟、一次性的凭据，
- * 手机 `redeem` 后得到同一账号的一条新会话（Set-Cookie + set-auth-token），桌面关掉二维码时 `cancel`。
+ * Paths under better-auth (prefixed with ACCOUNT_AUTH_PATH): desktop uses its Bearer session to `issue` a 5-minute one-time token,
+ * phone `redeem`s it for a new session on the same account (Set-Cookie + set-auth-token), and desktop `cancel`s it when closing the QR code.
  */
 export const ADD_DEVICE_LOGIN_PATH = "/add-device-login";
 export const ADD_DEVICE_LOGIN_LIFETIME_MS: number = 5 * 60 * 1000;
 
-/** 登录交接凭据：32 字节随机数的 base64url。 */
+/** Sign-in handoff token: base64url of 32 random bytes. */
 export const addDeviceLoginTokenSchema: z.ZodString = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
-/** `issue` 的响应：凭据与毫秒到期时间。 */
+/** Response from `issue`: token and expiration timestamp in milliseconds. */
 export const addDeviceLoginSchema: z.ZodObject<{
   token: z.ZodString;
   expiresAt: z.ZodNumber;
 }> = z.object({ token: addDeviceLoginTokenSchema, expiresAt: z.number().int() });
 export type AddDeviceLogin = z.infer<typeof addDeviceLoginSchema>;
 
-// ---- 设备码登录（RFC 8628）：`sigo login` 在终端显示短码，用户在 Web 确认页批准。----
+// ---- Device code sign-in (RFC 8628): `sigo login` displays a short code in the terminal and the user approves it on the Web confirmation page. ----
 
-/** `sigo login` 申请设备码时使用的 client_id；服务只接受它。 */
+/** client_id used by `sigo login` when requesting a device code; the service accepts only this value. */
 export const DEVICE_CLIENT_ID = "sigo-cli";
 export const DEVICE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
-/** Web 确认页的查询参数：服务签出的 verification_uri_complete 是 `${Web}/device?service=…&user_code=…`。 */
+/** Query parameter for the Web confirmation page: the service issues verification_uri_complete as `${Web}/device?service=...&user_code=...`. */
 export const DEVICE_USER_CODE_PARAM = "user_code";
 
-/** `POST /api/auth/device/code` 的响应（RFC 8628 §3.2）。 */
+/** Response from `POST /api/auth/device/code` (RFC 8628 §3.2). */
 export const deviceCodeSchema: z.ZodObject<{
   device_code: z.ZodString;
   user_code: z.ZodString;
@@ -176,18 +176,18 @@ export const deviceCodeSchema: z.ZodObject<{
 });
 export type DeviceCode = z.infer<typeof deviceCodeSchema>;
 
-/** `POST /api/auth/device/token` 成功时的响应：独立模式下 access_token 是 Bearer 会话 token。 */
+/** Success response from `POST /api/auth/device/token`: in standalone mode access_token is a Bearer session token. */
 export const deviceTokenSchema: z.ZodObject<{
   access_token: z.ZodString;
   token_type: z.ZodLiteral<"Bearer">;
 }> = z.object({ access_token: z.string().min(1), token_type: z.literal("Bearer") });
 
-/** `POST /api/auth/device/token` 的错误响应（RFC 8628 §3.5）；未知错误码按失败处理。 */
+/** Error response from `POST /api/auth/device/token` (RFC 8628 §3.5); unknown error codes are treated as failures. */
 export const deviceTokenErrorSchema: z.ZodObject<{ error: z.ZodString }> = z.object({
   error: z.string(),
 });
 
-/** `GET /api/auth/device?user_code=` 的响应：短码当前状态，认领账号可见 client_id。 */
+/** Response from `GET /api/auth/device?user_code=`: current status of the short code, showing client_id to the claiming account. */
 export const deviceReviewSchema: z.ZodObject<{
   status: z.ZodEnum<{ pending: "pending"; approved: "approved"; denied: "denied" }>;
   client_id: z.ZodOptional<z.ZodString>;
@@ -197,7 +197,7 @@ export const deviceReviewSchema: z.ZodObject<{
 });
 export type DeviceReview = z.infer<typeof deviceReviewSchema>;
 
-/** 短码在终端里按 `XXXX-XXXX` 显示；Web 输入时容忍空格、连字符和小写。 */
+/** Short code is displayed as `XXXX-XXXX` in terminals; Web input accepts spaces, hyphens, and lowercase. */
 export function formatUserCode(code: string): string {
   return code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
 }
@@ -207,20 +207,20 @@ export function normalizeUserCode(input: string): string | undefined {
   return /^[A-Z0-9]{8}$/.test(code) ? code : undefined;
 }
 
-/** better-auth 端点失败时的响应体：稳定错误码 `code`（文案 `message` 不用于判断）。 */
+/** Failure response body from better-auth endpoints: stable error `code` (`message` copy is not used for branching). */
 export const authErrorSchema: z.ZodObject<{ code: z.ZodString }> = z.object({ code: z.string() });
 
 /**
- * 删除账号（`POST ${ACCOUNT_AUTH_PATH}/delete-user`）要求会话在一天内签发；
- * 过期时 400 且 code 为它，客户端提示重新登录后再删。
+ * Account deletion (`POST ${ACCOUNT_AUTH_PATH}/delete-user`) requires a session issued within one day;
+ * returns 400 with this code when stale so the client prompts the user to sign in again before deleting.
  */
 export const STALE_SESSION_CODE = "SESSION_EXPIRED";
 
-// ---- Sign in with Apple：Web 走 form_post 回调，iOS 原生拿 identityToken 与授权码交给服务。----
+// ---- Sign in with Apple: Web uses form_post callback; iOS native sends identityToken and authorization code to the service. ----
 
 /**
- * iOS 原生 Apple 登录：`POST ${ACCOUNT_AUTH_PATH}${APPLE_NATIVE_SIGN_IN_PATH}`。服务用授权码换 refresh token
- *（删号时撤销），再按 better-auth 的 idToken 登录建会话；响应与 `/sign-in/social` 的 idToken 分支相同。
+ * iOS native Apple sign-in: `POST ${ACCOUNT_AUTH_PATH}${APPLE_NATIVE_SIGN_IN_PATH}`. The service exchanges the authorization code for a refresh token
+ * (revoked on account deletion), then creates a session via better-auth's idToken sign-in; response matches the idToken branch of `/sign-in/social`.
  */
 export const APPLE_NATIVE_SIGN_IN_PATH = "/apple/native-sign-in";
 
@@ -232,52 +232,52 @@ export const appleNativeSignInSchema: z.ZodObject<{
   familyName: z.ZodOptional<z.ZodString>;
 }> = z.object({
   identityToken: z.string().min(1).max(8192),
-  /** App 生成的原始 nonce；交给 Apple 的是它的 SHA-256。 */
+  /** Raw nonce generated by the app; Apple receives its SHA-256 digest. */
   nonce: z.string().min(16).max(128),
   authorizationCode: z.string().min(1).max(1024),
-  // Apple 只在首次授权时给姓名，且不放进 identityToken。
+  // Apple provides the user's name only on first authorization and omits it from identityToken.
   givenName: z.string().max(128).optional(),
   familyName: z.string().max(128).optional(),
 });
 export type AppleNativeSignIn = z.infer<typeof appleNativeSignInSchema>;
 
 /**
- * 删号前撤销 Apple token 失败（Apple 暂时不可用等）：503 且 code 为它，账号保持原样，客户端提示稍后重试。
+ * Revoking Apple tokens failed before account deletion (e.g. Apple temporarily unavailable): 503 with this code; account remains intact and client prompts to retry later.
  */
 export const APPLE_REVOKE_FAILED_CODE = "APPLE_REVOKE_FAILED";
 
-/** `GET /api/auth/token`（Bearer 会话）：签一个账号 JWT（15 分钟），中继凭它放行浏览器隧道。 */
+/** `GET /api/auth/token` (Bearer session): signs an account JWT (15 min) that Relay checks to admit browser tunnels. */
 export const accountTokenSchema: z.ZodObject<{ token: z.ZodString }> = z.object({
   token: z.string().max(4096),
 });
 
-// ---- 桌面登录（@better-auth/electron）：系统浏览器登录，深链带回授权码，桌面主进程用 PKCE verifier 换会话。----
+// ---- Desktop sign-in (@better-auth/electron): signs in via system browser, returns authorization code via deep link, and desktop main process swaps PKCE verifier for a session. ----
 
-/** 桌面 App 在 electron 插件里的 client_id。 */
+/** Desktop app client_id in the electron plugin. */
 export const DESKTOP_CLIENT_ID = "sigo-desktop";
-/** 桌面注册的深链协议（反向域名，electron 插件要求）。 */
+/** Deep-link protocol registered by desktop (reverse-domain format required by the electron plugin). */
 export const DESKTOP_PROTOCOL = "sh.sigo.desktop";
-/** 登录完成后系统浏览器跳回桌面的地址；授权码放在片段 `#token=` 里，不进服务器日志。 */
+/** Address the system browser redirects back to after sign-in; authorization code is placed in fragment `#token=` so it stays out of server logs. */
 export const DESKTOP_CALLBACK_URL: string = `${DESKTOP_PROTOCOL}:/auth/callback`;
-/** 桌面工作台协议：渲染进程页面在 `sigo-local://workbench/` 下（Electron 注册的标准、安全 scheme）。 */
+/** Desktop workbench protocol: renderer pages are served under `sigo-local://workbench/` (standard secure scheme registered by Electron). */
 export const DESKTOP_WORKBENCH_SCHEME = "sigo-local";
 export const DESKTOP_WORKBENCH_HOST = "workbench";
 /**
- * 桌面工作台渲染进程经中继打开账号下其他电脑时 WebSocket 的 Origin（SIGO-167，与手机的 `sigo://` 同理）：
- * 网页带不出这个来源。中继只认这一个规范串，不按 scheme 前缀放行。
+ * WebSocket Origin when the desktop workbench renderer opens another environment under the account through Relay (SIGO-167, symmetric with `sigo://` on mobile):
+ * webpages cannot produce this origin. Relay accepts only this exact canonical string rather than matching by scheme prefix.
  */
 export const DESKTOP_WORKBENCH_ORIGIN: string = `${DESKTOP_WORKBENCH_SCHEME}://${DESKTOP_WORKBENCH_HOST}`;
-/** 桌面在系统浏览器里打开 `${DESKTOP_SIGN_IN_PATH}/<provider>?state=&code_challenge=` 开始登录。 */
+/** Desktop opens `${DESKTOP_SIGN_IN_PATH}/<provider>?state=&code_challenge=` in the system browser to begin sign-in. */
 export const DESKTOP_SIGN_IN_PATH = "/v1/desktop/sign-in";
-/** OAuth 回调后的交接页：读出 electron 插件写在服务域的授权码，深链交给桌面。 */
+/** Handoff page after OAuth callback: reads the authorization code written by the electron plugin on the service origin and deep-links to desktop. */
 export const DESKTOP_HANDOFF_PATH = "/v1/desktop/handoff";
-/** 桌面用授权码 + verifier 换会话：`POST ${ACCOUNT_AUTH_PATH}${DESKTOP_TOKEN_PATH}`。 */
+/** Desktop swaps authorization code + verifier for a session: `POST ${ACCOUNT_AUTH_PATH}${DESKTOP_TOKEN_PATH}`. */
 export const DESKTOP_TOKEN_PATH = "/electron/token";
 
-/** state 与 code_challenge：base64url，长度覆盖 PKCE 的 43 字符 challenge。 */
+/** state and code_challenge: base64url, sized to cover PKCE's 43-char challenge. */
 export const desktopSignInParamSchema: z.ZodString = z.string().regex(/^[A-Za-z0-9_-]{8,128}$/);
 
-/** `POST /api/auth/electron/token` 成功时的响应：token 是 Bearer 会话 token。 */
+/** Success response from `POST /api/auth/electron/token`: token is a Bearer session token. */
 export const desktopTokenSchema: z.ZodObject<{
   token: z.ZodString;
   user: z.ZodObject<{ id: z.ZodString; name: z.ZodString; email: z.ZodString }>;
@@ -286,7 +286,7 @@ export const desktopTokenSchema: z.ZodObject<{
   user: z.object({ id: z.string(), name: z.string(), email: z.string() }),
 });
 
-/** 深链带回的结果：授权码与发起时的 state，或登录失败。 */
+/** Result returned via deep link: authorization code with initial state, or sign-in failure. */
 export type DesktopHandoff = { kind: "code"; code: string; state: string } | { kind: "error" };
 
 const desktopHandoffTokenSchema = z.object({
@@ -295,8 +295,8 @@ const desktopHandoffTokenSchema = z.object({
 });
 
 /**
- * 读深链 `sh.sigo.desktop:/auth/callback#token=<base64url(JSON{identifier,state})>`；
- * 不是桌面回调地址时返回 undefined，格式不对一律按失败处理。
+ * Parses deep link `sh.sigo.desktop:/auth/callback#token=<base64url(JSON{identifier,state})>`;
+ * returns undefined if the link is not a desktop callback URL, and treats any malformed format as a failure.
  */
 export function readDesktopHandoff(link: string): DesktopHandoff | undefined {
   const hashAt = link.indexOf("#");

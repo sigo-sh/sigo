@@ -1,16 +1,16 @@
-// 字形实例（SIGO-184）：每个字形一个四边形，按整数纹素从图集取样（字形位置已取整到设备像素）。
-// 覆盖度页出预乘的 (字色 × a, a)，彩色页本身是预乘 RGBA；管线按预乘 alpha 混合，在 gamma 空间里与底色合成，
-// 与 Canvas 2D 一致（画面格式非 sRGB）。字色的 alpha 是覆盖度乘数（暗淡 = 一半）。
+// Glyph instances (SIGO-184): one quad per glyph, sampled from the atlas at integer texels (glyph positions are rounded to device pixels).
+// The coverage page outputs premultiplied (text_color * a, a), and the color page is already premultiplied RGBA; the pipeline blends with premultiplied alpha in gamma space against the background,
+// matching Canvas 2D (non-sRGB surface format). The text color alpha acts as a coverage multiplier (faint = half).
 
 const COLOR: u32 = 1u;
 
-// `scroll.x`：亚行滚动的下移量（设备像素，SIGO-192），字形随格子一起下移。
+// `scroll.x`: sub-row scroll downward offset (device pixels, SIGO-192); glyphs shift down along with cells.
 struct Uniforms {
     viewport: vec2<f32>,
     underline: vec2<f32>,
     strike: vec2<f32>,
     scroll: vec2<f32>,
-    // 格子原点在视口里的位置（设备像素，SIGO-286 单画布的留白）。
+    // Cell origin position within the viewport (device pixels, padding for single-canvas in SIGO-286).
     origin: vec2<f32>,
     pad: vec2<f32>,
 }

@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 
-// 标识几何：点数、圆内约束、配色，纯 node。
+// Mark geometry: dot counts, circle containment constraints, and color palette, pure Node.
 export default defineConfig({
   test: {
     name: "brand",

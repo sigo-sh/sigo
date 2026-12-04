@@ -9,9 +9,9 @@ import {
 import { AccessRefused } from "../environment/join.ts";
 
 /**
- * 卡内回复的结果：已经送出、已过期（不发送）、核对失败（没发送）、访问失效（确定没发送）、
- * 结果未知（可能已送达，不重发）。核对失败、访问失效和结果未知要分开：只有最后一种需要用户
- * 去终端核对是否重复（SIGO-202 A4）。
+ * Outcome of an inline card reply: sent, stale (not sent), verification failed (not sent), access revoked (definitely not sent),
+ * or unconfirmed (may have been delivered; do not resend). Verification failure, access revocation, and unconfirmed outcomes are distinct:
+ * only the last requires the user to check the terminal for duplicates (SIGO-202 A4).
  */
 export type CardReplyOutcome =
   | { kind: "sent" }
@@ -20,7 +20,7 @@ export type CardReplyOutcome =
   | { kind: "refused" }
   | { kind: "unconfirmed" };
 
-/** 401 / 撤权是「确定没发送」：不该提示用户可能重复，而是说明访问已失效。 */
+/** 401 / revocation means "definitely not sent": inform the user that access is revoked rather than warning about a possible duplicate. */
 function isRefused(error: unknown): boolean {
   return (
     error instanceof AccessRefused ||
@@ -29,8 +29,8 @@ function isRefused(error: unknown): boolean {
 }
 
 /**
- * 核对进行中先不显示提示条动作：用户可能已经点开了别的终端，迟到的核对结果不能再把导航劫持
- * 回去（SIGO-202 A5）。
+ * Suppress banner actions while verification is in progress: the user may have already opened another terminal,
+ * so a late verification result must not hijack navigation back (SIGO-202 A5).
  */
 export function replyNoticeAction(
   verifying: boolean,
@@ -40,9 +40,8 @@ export function replyNoticeAction(
 }
 
 /**
- * 核对后发送一个按键（决策 0036，纯流程）：先走快速回复同一套 `inbox/preview`，请求已过期就不进入
- * `inbox/reply`。发送阶段失败可能已送达，单独报 unconfirmed，不自动重发；访问被拒是确定没发送，
- * 报 refused。
+ * Verify and send a single key (decision 0036, pure flow): runs the same `inbox/preview` check as Quick reply and skips `inbox/reply` if the request is stale.
+ * Failures during the send phase may have been delivered and report `unconfirmed` without auto-retrying; access denial is guaranteed unsent and reports `refused`.
  */
 export async function sendCardReply({
   environment,
@@ -66,7 +65,7 @@ export async function sendCardReply({
   try {
     checked = await preview(environment, request, signal);
   } catch (error) {
-    // 核对没完成，什么都没发送；本就过期 / 撤权要与网络失败分开说。
+    // Verification did not complete, so nothing was sent; distinguish expiration/revocation from network failures.
     return isRefused(error) ? { kind: "refused" } : { kind: "failed" };
   }
   if (signal.aborted || canSend?.() === false) return { kind: "failed" };
@@ -76,7 +75,7 @@ export async function sendCardReply({
     return result.status === "sent" ? { kind: "sent" } : { kind: "stale", stale: result };
   } catch (error) {
     if (error instanceof InboxConnectionChanged) return { kind: "failed" };
-    // 访问被拒是确定没送出；超时、断线才不知道有没有送达，都不自动重发。
+    // Access refusal guarantees nothing was sent; only timeouts/disconnects leave delivery unknown without auto-resending.
     return isRefused(error) ? { kind: "refused" } : { kind: "unconfirmed" };
   }
 }

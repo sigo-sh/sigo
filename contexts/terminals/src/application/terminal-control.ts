@@ -20,7 +20,7 @@ type ActiveViewer = Awaited<ReturnType<Awaited<ReturnType<typeof findLiveTermina
 interface Observer {
   reference: TerminalReference;
   session: string;
-  /** 这条查看流在其他查看者那里显示的身份（在场投影）。 */
+  /** Identity of this observe stream as shown to other viewers (presence projection). */
   viewer: ControlHolder;
   visible: boolean;
   visibilityRevision: number;
@@ -45,7 +45,7 @@ interface TerminalObservers {
   lease?: ControlLease;
 }
 
-/** 一个终端在环境里的位置（不含 environmentId：一个 TerminalControl 只服务一个环境）。 */
+/** Location of a terminal within an environment (omits environmentId since each TerminalControl serves one environment). */
 export interface TerminalTarget {
   coreId: string;
   address: string;
@@ -53,8 +53,8 @@ export interface TerminalTarget {
 
 export interface TerminalControlOptions {
   /**
-   * 有一方打开某个终端的查看流时调用，`viewer` 是它在在场投影里的身份
-   * （Companion 只在设备打开时清掉指向它的接力，本机主人打开不算）。
+   * Called when a party opens an observe stream for a terminal; `viewer` is its identity in the presence projection
+   * (Companion only clears handoffs pointing to it when a device opens it, not when the Local owner does).
    */
   onObserve?: (target: TerminalTarget, viewer: ControlHolder) => void;
 }
@@ -65,10 +65,10 @@ function targetKey({ coreId, address }: TerminalTarget) {
 
 const COMPUTER: ControlHolder = { kind: "computer" };
 
-/** 接管记录只留最近这么多个终端（有界）；更早的按最久未更新先丢。 */
+/** Keep control records only for the most recent terminals (bounded); oldest-updated entries are evicted first. */
 const MAX_CONTROL_RECORDS = 512;
 
-/** 快速回复的输入对应 core 的命名按键或粘贴文本（core 的按键名与白名单同名）。 */
+/** Maps Quick reply input to core named keys or pasted text (core key names match the allowlist). */
 export function coreInputOf(input: QuickReplyInput): { keys: string[] } | { text: string } {
   return input.kind === "key" ? { keys: [input.key] } : { text: input.text };
 }
@@ -76,9 +76,9 @@ export function coreInputOf(input: QuickReplyInput): { keys: string[] } | { text
 export class TerminalControl {
   readonly #observers = new Map<string, Observer>();
   readonly #terminals = new Map<string, TerminalObservers>();
-  /** 不经查看流持有操作权的一方：某台设备用快速回复接管。之后有人经查看流接管就清掉。 */
+  /** Party holding control without an observe stream: a device that took control via Quick reply. Cleared when someone takes control via an observe stream. */
   readonly #replied = new Map<string, ControlHolder>();
-  /** 每个终端最近一次经 Sigo 的接管或输入：谁、何时、快速回复发了什么。 */
+  /** Most recent takeover or input via Sigo per terminal: who, when, and what Quick reply sent. */
   readonly #records = new Map<string, InboxHandler>();
 
   private readonly coreSessions: CoreSessions;
@@ -96,8 +96,8 @@ export class TerminalControl {
   }
 
   /**
-   * 打开一条查看流。`viewer` 是这条流在其他查看者的在场投影里的身份；同一访问会话的多条流只算一个，
-   * 也不出现在自己收到的投影里。
+   * Opens an observe stream. `viewer` is its identity in other viewers' presence projections; multiple streams from the same access session count once
+   * and do not appear in the session's own presence projection.
    */
   watch(
     reference: TerminalReference,
@@ -125,7 +125,7 @@ export class TerminalControl {
       visibilityRevision: 0,
     });
     group.streams.add(streamId);
-    // 新流拿到当前状态；已在看的流的在场投影多了这一方（版本不变，进行中的接管不受影响）。
+    // New stream receives current state; existing streams see this party added to presence (generation unchanged so in-progress takeovers are unaffected).
     this.#publish(group);
     if (visible) this.options.onObserve?.(group.target, viewer);
     return () => {
@@ -139,8 +139,8 @@ export class TerminalControl {
   }
 
   /**
-   * 是否有设备正打开着该终端的查看流（手机退到后台时会关掉查看流）。本机主人（桌面窗口、本机浏览器）
-   * 的查看流不算：推送只看设备，电脑前有没有人由桌面的离开状态决定。
+   * Whether any device currently has an open observe stream on this terminal (mobile closes observe streams when backgrounded).
+   * Streams from the Local owner (desktop window, local browser) are excluded: push notifications depend only on devices, while local presence relies on desktop away state.
    */
   isObservedByDevice(target: TerminalTarget): boolean {
     const group = this.#terminals.get(targetKey(target));
@@ -168,7 +168,7 @@ export class TerminalControl {
     const lease = group.lease;
     if (!visible && lease?.streamId === streamId) {
       if (lease.active) {
-        // 保留 core 的活跃连接以维持 PTY 尺寸，隐藏窗格的旧输入回执立即失效。
+        // Keep the active core connection to preserve PTY dimensions; immediately invalidate stale input receipts on hidden panes.
         lease.suspended = true;
         group.generation = randomUUID();
         this.#publish(group);
@@ -178,7 +178,7 @@ export class TerminalControl {
     return this.#event(group, streamId);
   }
 
-  /** `holder` 是接管方在其他查看者那里显示的身份。接管同时收回快速回复留下的持有。 */
+  /** `holder` is the taking party's identity shown to other viewers. Taking control also reclaims any Quick reply hold. */
   async take(
     session: string,
     reference: ControlVersion,
@@ -186,7 +186,7 @@ export class TerminalControl {
     holder: ControlHolder,
   ): Promise<ControlReceipt | "conflict" | "unavailable"> {
     const observer = this.#authorizedObserver(session, reference);
-    // 正在建立的接管不让；正在建立的预定尺寸（挂起）让给获得注意的接管。
+    // Do not preempt an in-flight takeover; an in-flight presize (suspended) yields to a takeover that gained attention.
     const pending = observer?.group.lease;
     if (!observer || (pending && !pending.active && !pending.suspended)) return "conflict";
     const { group } = observer;
@@ -210,7 +210,7 @@ export class TerminalControl {
       receipt: randomUUID(),
       controller: new AbortController(),
     };
-    // 先推进代次，再跨异步边界建立 active 流。旧流此刻起无法写入。
+    // Advance generation before crossing the async boundary to open the active stream; old streams can no longer write from this point.
     group.generation = randomUUID();
     group.lease = lease;
     previous?.controller.abort();
@@ -223,7 +223,7 @@ export class TerminalControl {
       const active = await core.openActive(terminal.address, grid, signal);
       if (group.lease !== lease) return "conflict";
       lease.active = active;
-      // 接管生效后才收回快速回复的持有：接管失败时它仍在。
+      // Reclaim the Quick reply hold only after takeover succeeds: if takeover fails, it stays intact.
       this.#replied.delete(group.key);
       void active.closed.then(() => this.#release(group, lease));
       this.#record(group.key, { holder, at: Date.now(), input: null });
@@ -238,10 +238,10 @@ export class TerminalControl {
   }
 
   /**
-   * 预定尺寸（SIGO-299，ADR-0016 2026-12-03 修订）：后台挂着的窗格不算获得注意，但本机 core 的常挂终端在窗口
-   * 几何稳定后按本设备的窗格尺寸改 PTY，让程序在看不见的地方重画（与 herdr-app 的 `fit_hidden_tabs` 同构）。
-   * 租约建成即挂起：不收输入、控制状态仍是没人可输入；点开时再接管同尺寸即持有。别的流持有（含挂起）或
-   * 快速回复留下的持有都不抢，回 conflict。
+   * Presize (SIGO-299, ADR-0016 2026-12-03 revision): background panes do not have attention, but once window geometry settles,
+   * always-on local core terminals resize their PTY to this device's pane dimensions so programs redraw in the background (matching herdr-app's `fit_hidden_tabs`).
+   * The lease starts suspended: it accepts no input and control remains unclaimed; opening and taking control at the same size adopts it.
+   * Never preempts another stream's lease (held or suspended) or a Quick reply hold; returns conflict instead.
    */
   async presize(
     session: string,
@@ -261,7 +261,7 @@ export class TerminalControl {
     if (this.#replied.has(group.key)) return "conflict";
     const previous = group.lease;
     if (previous) {
-      // 本流自己挂起的租约：照改尺寸；别人的（持有或挂起）不动。
+      // Own suspended lease: apply resize; do not touch another party's lease (held or suspended).
       if (previous.streamId !== reference.streamId || !previous.active || !previous.suspended)
         return "conflict";
       if (previous.active.send({ kind: "resize", ...grid }))
@@ -276,7 +276,7 @@ export class TerminalControl {
       controller: new AbortController(),
       suspended: true,
     };
-    // 挂起的租约不改控制状态（没人可输入），代次不动，不用通知查看者。
+    // Suspended leases do not change control state (no one can send input), generation stays unchanged, and viewers are not notified.
     group.lease = lease;
     try {
       const { signal } = lease.controller;
@@ -295,7 +295,7 @@ export class TerminalControl {
     }
   }
 
-  /** 以这张回执改 PTY 尺寸（数据通道的 resize 记录）。 */
+  /** Resize the PTY with this receipt (data-channel resize record). */
   resize(
     session: string,
     reference: ControlVersion & ControlReceipt,
@@ -305,8 +305,9 @@ export class TerminalControl {
   }
 
   /**
-   * 本端持有、因标签转到后台而挂起的租约（ADR-0016 修订）：不收输入，PTY 仍按本端的窗格尺寸 resize，
-   * 切回时不用再改尺寸。别人接管后租约换人，这里回 conflict。
+   * Lease held by this client and suspended when the tab moved to the background (ADR-0016 revision): accepts no input,
+   * while the PTY keeps resizing to this client's pane dimensions so switching back needs no resize.
+   * Returns conflict if another party took control and replaced the lease.
    */
   resizeSuspended(
     session: string,
@@ -327,7 +328,7 @@ export class TerminalControl {
     return lease.active.send({ kind: "resize", ...grid }) ? "accepted" : "conflict";
   }
 
-  /** 以这张回执写入原始输入字节（数据通道的输入记录不经 base64，ADR-0028）。 */
+  /** Write raw input bytes with this receipt (data-channel input records bypass base64, ADR-0028). */
   input(
     session: string,
     reference: ControlVersion & ControlReceipt,
@@ -347,7 +348,7 @@ export class TerminalControl {
     try {
       if (!active.send(command)) return "unavailable";
     } catch (error) {
-      // 写已发出但回执丢失（SIGO-260）：结果未知，调用方不得自动重放。
+      // Write sent but receipt lost (SIGO-260): outcome unknown; caller must not retry automatically.
       if (isWriteOutcomeUnknown(error)) return "unknown";
       return "unavailable";
     }
@@ -356,12 +357,12 @@ export class TerminalControl {
     return "accepted";
   }
 
-  /** 这条流以这张回执此刻持有输入权（未挂起）：数据通道收图片分片时核对，不写字节。 */
+  /** Whether this stream currently holds input control with this receipt (not suspended): checked when receiving image chunks on the data channel, writes no bytes. */
   holds(session: string, reference: ControlVersion & ControlReceipt): boolean {
     return this.#heldLease(session, reference) !== undefined;
   }
 
-  /** 这条流以这张回执确实持有输入权（未挂起）时给出终端组与租约。 */
+  /** Returns the terminal group and lease when this stream holds active (non-suspended) input control with this receipt. */
   #heldLease(session: string, reference: ControlVersion & ControlReceipt) {
     const group = this.#authorizedObserver(session, reference)?.group;
     const lease = group?.lease;
@@ -377,9 +378,9 @@ export class TerminalControl {
   }
 
   /**
-   * 快速回复：以 `holder` 接管并把输入直接交给 core（不建 viewer，不改 PTY 尺寸）。输入送达后，
-   * 经本实例持有的操作权被收回，所有查看者转为看到 `holder` 在操作，直到有人重新接管；
-   * 送不到时持有者不变。调用方先核对请求仍有效。
+   * Quick reply: takes control as `holder` and sends input directly to core (without creating a viewer or resizing the PTY).
+   * Once input is delivered, any control held through this instance is released and all viewers see `holder` in control until someone takes control again;
+   * if delivery fails, the current holder is unchanged. Caller must verify the request is still current first.
    */
   async reply(
     reference: TerminalReference,
@@ -407,13 +408,13 @@ export class TerminalControl {
     return "sent";
   }
 
-  /** 请求进入 blocked（`since`）之后经 Sigo 处理它的一方；之前的记录属于更早的请求，不算。 */
+  /** Party that handled the request via Sigo after it entered blocked (`since`); earlier records belong to prior requests and do not count. */
   handlerSince(target: TerminalTarget, since: number): InboxHandler | null {
     const record = this.#records.get(targetKey(target));
     return record && record.at >= since ? record : null;
   }
 
-  /** 只保留仍在的终端的接管记录：终端结束后记录随之删除。 */
+  /** Retain takeover records only for live terminals: records are deleted once terminals finish. */
   retainRecords(live: Iterable<TerminalTarget>): void {
     const keep = new Set([...live].map(targetKey));
     for (const key of this.#records.keys()) if (!keep.has(key)) this.#records.delete(key);
@@ -443,7 +444,7 @@ export class TerminalControl {
       this.#observers.get(streamId)?.publish(this.#event(group, streamId));
   }
 
-  /** 查看这个终端的各方，每个访问会话一项（按打开先后）。 */
+  /** All parties observing this terminal, one entry per access session (in order of opening). */
   #localViewers(group: TerminalObservers, except?: string): Map<string, ControlHolder> {
     const viewers = new Map<string, ControlHolder>();
     for (const streamId of group.streams) {
@@ -461,7 +462,7 @@ export class TerminalControl {
       : this.#control(group, streamId);
   }
 
-  /** 收到事件的这条流以外，还在看这个终端的各方（每个访问会话一项）。 */
+  /** Other parties currently observing this terminal besides the stream receiving this event (one entry per access session). */
   #presence(group: TerminalObservers, streamId: string): ControlHolder[] {
     const session = this.#observers.get(streamId)?.session;
     return [...this.#localViewers(group, session).values()].slice(0, MAX_VIEWERS);
@@ -496,7 +497,7 @@ export class TerminalControl {
   }
 }
 
-/** 终端或它所在的 core 此刻不可用（不在、已结束、连不上、协议错误、超时）；其余异常是缺陷，照常抛出。 */
+/** Terminal or its core is currently unavailable (missing, finished, unreachable, protocol error, timeout); all other errors are bugs and rethrown. */
 function isTerminalUnavailable(error: unknown): boolean {
   return error instanceof TerminalUnavailable || isCoreFailure(error);
 }

@@ -3,12 +3,12 @@ import Foundation
 import Security
 import UserNotifications
 
-// Sigo 的 Notification Service Extension：推送只带占位文案和密封内容（AES-256-GCM，iv | 密文 | tag），
-// 这里在显示前用 App 存在共享钥匙串里的密钥解密，换成问题原文和末尾几行。锁屏是否显示正文交给系统的
-// 「显示预览」设置。格式与 @sigo/notifications/contract 的 pushContentSchema、pushAlertText 保持一致。
+// Sigo's Notification Service Extension: push payloads carry only placeholder copy and sealed content (AES-256-GCM, iv | ciphertext | tag).
+// Before display, decrypt it using the key stored by the app in the shared Keychain and replace with the original prompt and tail lines.
+// Whether body text appears on the Lock Screen is left to the system "Show Previews" setting. Format matches pushContentSchema and pushAlertText in @sigo/notifications/contract.
 
-/// 与 App 的 SecureStore 选项一致：keychainService "sigo.push"（SecureStore 追加 ":no-auth"）、
-/// 访问组即 App Group。改动要与 apps/mobile/src/push-notifications.ts 同步。
+/// Matches the app's SecureStore options: keychainService "sigo.push" (SecureStore appends ":no-auth"),
+/// and access group equal to the App Group. Keep changes in sync with apps/mobile/src/push-notifications.ts.
 private let keychainService = "sigo.push:no-auth"
 private let keychainGroup = "group.sh.sigo.app"
 private let unreadableTitle = "Sigo"
@@ -39,7 +39,7 @@ final class NotificationService: UNNotificationServiceExtension {
     }
     bestAttempt = content
     guard let envelope = Self.envelope(in: content.userInfo) else {
-      // 不是 Sigo 的密封提醒，原样显示。
+      // Not a sealed Sigo notification; display as-is.
       contentHandler(content)
       return
     }
@@ -47,7 +47,7 @@ final class NotificationService: UNNotificationServiceExtension {
       content.title = push.title.isEmpty ? unreadableTitle : push.title
       content.body = Self.body(of: push)
       content.threadIdentifier = push.thread
-      // 只有仍在等你处理的提醒带按键；「已在别处处理」替换原通知时去掉按键。
+      // Only notifications still in Needs you carry action buttons; strip buttons when "Handled elsewhere" replaces the original notification.
       if push.state != "blocked" { content.categoryIdentifier = "" }
       if #available(iOS 15.0, *) {
         switch push.state {
@@ -64,7 +64,7 @@ final class NotificationService: UNNotificationServiceExtension {
   }
 
   override func serviceExtensionTimeWillExpire() {
-    // 没来得及解密：显示明确提示，而不是占位文案。
+    // Timed out before decrypting: show an explicit fallback notice instead of placeholder copy.
     if let contentHandler, let bestAttempt {
       bestAttempt.title = unreadableTitle
       bestAttempt.body = unreadableBody
@@ -72,7 +72,7 @@ final class NotificationService: UNNotificationServiceExtension {
     }
   }
 
-  /// Expo 把推送的 data 放在 userInfo["body"]（也兼容 "data"），可能是字典或 JSON 字符串。
+  /// Expo places push data in userInfo["body"] (also accepting "data"), either as a dictionary or a JSON string.
   static func envelope(in userInfo: [AnyHashable: Any]) -> (registration: String, sealed: String)? {
     for key in ["body", "data"] {
       var value = userInfo[key]

@@ -1,5 +1,5 @@
-// 推送网关的本地服务夹具：真实 Worker（Miniflare + 已提交迁移）里的网关把 Companion 的密封投递
-// 转给假 Expo；同一份投影另起一个直连 Expo 的 Notifications，两条路到达假 Expo 的内容逐项对比。
+// Push gateway local service fixture: the gateway inside a real Worker (Miniflare + committed migrations) forwards Companion's sealed deliveries
+// to a fake Expo; another Notifications instance pointing directly at Expo uses the same projection, and payloads reaching Expo on both paths are compared field by field.
 import { createDecipheriv, randomBytes, randomUUID, sign } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -45,8 +45,8 @@ interface ExpoMessage {
 }
 
 /**
- * 假 Expo Push：记录 send 的原文，回执默认 ok。既能作 Worker 的外发替身，也能作直连的 HTTP 服务。
- * `unavailable` 为 true 时 send 回 503；`unregistered` 里的 ticket 回执报 DeviceNotRegistered。
+ * Fake Expo Push: records raw send payloads, returns ok receipts by default. Works both as a Worker outbound fake and as a direct HTTP server.
+ * When `unavailable` is true, send returns 503; ticket receipts in `unregistered` report DeviceNotRegistered.
  */
 function fakeExpo() {
   const sent: string[] = [];
@@ -170,7 +170,7 @@ function blocked(environmentId: string): InboxEntry {
   };
 }
 
-/** 可控投影：两个 Notifications 读同一份，改条目后同时唤醒。 */
+/** Controllable projection: both Notifications instances read from it and wake up together when entries change. */
 function projection() {
   let inbox: TerminalInbox = { entries: [], fallback: null };
   let resolve = (request: InboxRequest): InboxResolution => ({
@@ -261,7 +261,7 @@ function sealedMessage() {
   };
 }
 
-/** 环境签名的网关请求（Companion 之外直接打网关，验证网关自己的拒绝）。 */
+/** Environment-signed gateway requests (calling the gateway directly outside Companion to verify gateway rejections). */
 async function signedRequest(
   service: TestService,
   environment: TestEnvironment,
@@ -313,7 +313,7 @@ test("经网关到达假 Expo 的投递与直连时一致，撤回也一样；�
   const started = run(gateway, source, gatewayDirectory);
   run(plain, source, directDirectory);
 
-  // 先等网关登记同步完成，再出现等你处理，确保这一条确实经网关发出。
+  // Wait for gateway registration sync before triggering a Needs you entry so this delivery is guaranteed to go through the gateway.
   await expect.poll(async () => (await gatewayRows(service)).registrations.length).toBe(1);
   const entry = blocked(environment.id);
   set([entry]);
@@ -344,7 +344,7 @@ test("经网关到达假 Expo 的投递与直连时一致，撤回也一样；�
     collapse: gatewayVisible.collapseId,
   });
 
-  // 回执：经网关的投递向网关查，网关只转发本环境的 ticket。
+  // Receipts: gateway-routed deliveries query the gateway, which only forwards tickets belonging to this environment.
   await expect
     .poll(
       () =>
@@ -357,8 +357,8 @@ test("经网关到达假 Expo 的投递与直连时一致，撤回也一样；�
     .toBe("provider_accepted");
   expect(viaGateway.receipts).toHaveLength(1);
 
-  // 请求在别处处理：两条路都用同一替换键发「已在别处处理」。上面那次 recordRead 读过网关这条，
-  // 只有直连的会撤回；重新发一条新请求再比较撤回。
+  // Handled elsewhere: both paths send "handled elsewhere" with the same collapse key. Because recordRead above already read the gateway delivery,
+  // only the direct path withdraws; send a fresh request and compare withdrawals on both paths.
   const next = { ...blocked(environment.id), turn: 2 };
   next.request = { ...next.request!, turn: 2 };
   set([next]);
@@ -423,7 +423,7 @@ test("网关存储只有 token 和转发记录，没有标题、问题和终端�
       forwarded_at: expect.any(Number),
     },
   ]);
-  // 整个库（含所有表）里都找不到提醒内容。
+  // Notification content is absent across the entire database (all tables).
   const d1 = await service.d1();
   const tables = await d1
     .prepare(
@@ -460,7 +460,7 @@ test("设备撤销后网关删掉它的 token，不再为它转发；网关拒�
     title: PUSH_PLACEHOLDER.title,
     body: PUSH_PLACEHOLDER.body,
   };
-  // 明文标题不是占位文案：网关不转发。
+  // Plaintext title is not placeholder copy: gateway refuses to forward.
   expect(
     (
       await signedRequest(service, environment, "POST", sendPath, {
@@ -470,14 +470,14 @@ test("设备撤销后网关删掉它的 token，不再为它转发；网关拒�
       })
     ).status,
   ).toBe(400);
-  // 别的环境的钥签的：拒绝。
+  // Signed by another environment's key: rejected.
   const forged = await signedRequest(service, createEnvironment(), "POST", sendPath, {
     id: randomUUID(),
     device: "phone",
     message: sealed,
   });
   expect(forged.status).toBe(401);
-  // 同一转发 id 只转发一次。
+  // Same forward ID is forwarded at most once.
   const id = randomUUID();
   const first = await signedRequest(service, environment, "POST", sendPath, {
     id,
@@ -493,7 +493,7 @@ test("设备撤销后网关删掉它的 token，不再为它转发；网关拒�
   expect(replay.status).toBe(409);
   expect(viaGateway.sent).toHaveLength(1);
 
-  // Access 撤销设备：推送登记随撤销删除（级联），再唤醒推送循环。
+  // Access revokes device: push registration is deleted on revocation (cascade), then wake up the push loop.
   trusted.delete("phone");
   notifications.revoke("phone");
   await expect.poll(async () => (await gatewayRows(service)).registrations.length).toBe(0);
@@ -531,7 +531,7 @@ test("环境解除后网关随 EnvironmentLink 删掉它的登记和转发记录
 test("服务没有网关（切换期的旧版服务）时改为直连 Expo", async () => {
   const direct = fakeExpo();
   const directOrigin = await direct.listen();
-  // 旧版服务：任何网关路径都是没有 JSON 体的 404。
+  // Legacy service: any gateway path returns 404 without a JSON body.
   const old = createServer((_incoming, outgoing) => outgoing.writeHead(404).end());
   old.listen(0, "127.0.0.1");
   await once(old, "listening");
@@ -578,7 +578,7 @@ test("旧 ticket 的回执报 DeviceNotRegistered 时，只删发它时的 token
   );
   expect(sent.status).toBe(200);
   const ticket = only(viaGateway.tickets);
-  // 手机换了 token，环境重新登记；随后旧 ticket 的回执才报 token 失效。
+  // Phone rotates token and environment re-registers; afterwards, the old ticket's receipt reports the old token unregistered.
   expect((await put("ExpoPushToken[new]")).status).toBe(200);
   viaGateway.unregistered.add(ticket);
   const receipts = await signedRequest(
@@ -595,7 +595,7 @@ test("旧 ticket 的回执报 DeviceNotRegistered 时，只删发它时的 token
     expect.objectContaining({ device: "phone", token: "ExpoPushToken[new]" }),
   ]);
 
-  // 回执对应的还是当前 token 时照常删掉。
+  // Receipt for the current token deletes the registration as usual.
   expect(
     (
       await signedRequest(service, environment, "POST", pushGatewayPath(environment.id, "send"), {

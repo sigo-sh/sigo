@@ -1,5 +1,5 @@
-// 状态面板：列表 / 区块「没有行可画」时占住内容位的居中文字。
-// 空态、文案式加载、读失败 + 重试共用；fill 撑满父容器给整屏级。
+// State panel: centered placeholder message when a list or section has no rows to render.
+// Shared by empty states, text loading states, and read failure + retry; `fill` expands to fill the parent for full-screen use.
 import { Text, View } from "react-native";
 
 import { RetryRow } from "../retry-row/RetryRow.tsx";

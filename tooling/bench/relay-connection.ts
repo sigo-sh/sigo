@@ -20,7 +20,7 @@ import { z } from "zod";
 
 import { createDevice } from "../tests/environment-client.ts";
 
-/** 一条终端数据通道（ADR-0028）：下行记录字节（分块不按记录对齐）与上行消息。 */
+/** Terminal records channel (ADR-0028): downstream record bytes (chunks are not record-aligned) and upstream messages. */
 export interface RecordsLink {
   chunks: AsyncIterable<Uint8Array>;
   send(message: Uint8Array<ArrayBuffer>): Promise<void>;
@@ -30,11 +30,11 @@ export interface RecordsLink {
 export interface Connection {
   post: EnvironmentPost;
   proof(purpose: ProofPurpose, signal: AbortSignal): Promise<object>;
-  /** 打开终端数据通道（经中继或本机回环 WebSocket）。 */
+  /** Open the terminal records channel (via Relay or loopback WebSocket). */
   records(signal: AbortSignal): Promise<RecordsLink>;
 }
 
-// Node 的 WebSocket 支持 headers，DOM 构造函数类型只声明了 protocols。
+// Node's WebSocket supports headers; the DOM constructor type only declares protocols.
 const Socket = WebSocket as unknown as new (
   url: URL,
   options: { protocols: string[]; headers: Record<string, string> },
@@ -159,7 +159,7 @@ export async function loopbackClient(
   };
 }
 
-/** 本机回环上的数据通道：以本机主人 cookie 握手，收到的消息排队交给读取方。 */
+/** Loopback records channel: handshakes with the local owner cookie and queues incoming messages for the reader. */
 async function loopbackRecords(
   origin: string,
   cookie: string,

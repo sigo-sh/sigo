@@ -1,4 +1,4 @@
-// 卡片填充面 —— 圆角 + 枚举内边距；整卡可点（onPress）渲染成 Pressable。
+// Card surface -- radius + enumerated padding; renders as Pressable when whole card is tappable (`onPress`).
 import type { ReactNode } from "react";
 import {
   Platform,
@@ -26,7 +26,7 @@ export type CardPadding = keyof typeof CARD_PADDING;
 
 const IOS_INSET_GROUPED_RADIUS = iosMetrics["grouped-radius"];
 
-/** 圆角档：`RAD` 具名档，或 `grouped`（设置分组卡，按平台取值）。 */
+/** Radius preset: named `RAD` preset, or `grouped` (settings group card, resolved per platform). */
 export type CardRadius = keyof typeof RAD | "grouped";
 
 function cardRadius(radius: CardRadius): number {
@@ -36,20 +36,20 @@ function cardRadius(radius: CardRadius): number {
 
 interface CardProps extends Omit<ViewProps, "children" | "style"> {
   children: ReactNode;
-  /** 只收布局类（flex / gap / 外边距 / 尺寸 / overflow），底色、圆角、内边距归本原语。 */
+  /** Accepts layout classes only (flex / gap / margins / size / overflow); surface, radius, and padding belong to this primitive. */
   className?: string;
-  /** 内边距档，默认 `lg`（16）。 */
+  /** Padding preset; defaults to `lg` (16). */
   pad?: CardPadding;
-  /** 圆角档（`RAD` 具名档，不收数值）。默认 `card`。 */
+  /** Radius preset (named `RAD` key only, no raw numbers); defaults to `card`. */
   radius?: CardRadius;
-  /** 选中态（当前账户 / 已选选项）：底色抬到 `fill`。 */
+  /** Selected state (active account / chosen option): elevates surface to `fill`. */
   selected?: boolean;
-  /** 整卡可点：渲染成 Pressable（默认 `accessibilityRole="button"`）。 */
+  /** Makes the whole card tappable: renders as Pressable (defaults to `accessibilityRole="button"`). */
   onPress?: () => void;
   onLongPress?: () => void;
-  /** 不可点且降透明度。 */
+  /** Non-interactive and dimmed opacity. */
   disabled?: boolean;
-  /** 本卡的异步动作在途：按不动、读屏报 busy，但不降透明度。 */
+  /** Async action on this card is in flight: disables presses and reports busy without dimming opacity. */
   loading?: boolean;
   accessibilityRole?: AccessibilityRole;
   accessibilityState?: AccessibilityState;

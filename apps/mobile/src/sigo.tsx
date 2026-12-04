@@ -79,15 +79,15 @@ function TerminalScreen({
   resume: number;
   networkEpoch: number;
   fromInbox: boolean;
-  /** iPad 双栏：页头左对齐、没有返回键。 */
+  /** iPad split layout: left-aligned header with no back button. */
   tablet: boolean;
-  /** 手机横屏且键盘弹出时收起页头。 */
+  /** Hide header in phone landscape when the keyboard is shown. */
   headerHidden: boolean;
   visible: boolean;
   onInbox: () => void;
   onSpaces: () => void;
   onViewing: (viewing: boolean) => void;
-  /** iPad 双栏：终端视图直接收硬件键盘，第一次按键即隐式接管。 */
+  /** iPad split layout: terminal view receives hardware keyboard directly; first keypress triggers implicit take control. */
   keyboardInput: boolean;
 }) {
   const [attempt, setAttempt] = useState(0);
@@ -96,7 +96,7 @@ function TerminalScreen({
   const [replyUnconfirmed, setReplyUnconfirmed] = useState(false);
   const environment = relayConnectionFor(link.service, link.environmentId);
   const projection = useEnvironmentProjection(environment, active && !refusal, networkEpoch);
-  // 终端页按链接挂载；粘贴操作和提示留在终端页，跨断线与前后台切回保留反馈。
+  // Terminal screen mounts per link; paste operations and notices stay on the screen, preserving feedback across disconnects and background switches.
   const latestPaste = useRef<TerminalClipboardOperation | undefined>(undefined);
   const [pasteNotice, setPasteNotice] = useState("");
 
@@ -134,7 +134,7 @@ function TerminalScreen({
 
   return (
     <TerminalObserver
-      // 进后台和重连都不换 key、不卸载：保留原生终端里的最后一帧，直到新代次首帧就绪。
+      // Keep key and mount across backgrounding and reconnects: preserve the last native terminal frame until the new generation's first frame is ready.
       active={active}
       link={link}
       environment={environment}
@@ -160,7 +160,7 @@ function TerminalScreen({
       tablet={tablet}
       headerHidden={headerHidden}
       visible={visible}
-      // 电脑由账号代签接入；被拒时说明原因。
+      // Computers sign in via account delegation; show the reason when refused.
       onAccessRequired={(reason) => setRefusal(reason ?? "grant_rejected")}
       onRetry={() => {
         projection.reconnectNow();
@@ -174,7 +174,7 @@ function TerminalScreen({
 
 const LAST_TERMINAL_LINK = "sigo.last-terminal-link";
 
-/** iPad 双栏右栏里内联的快速回复（宽窗口下 Inbox 长按不弹页）。 */
+/** Inline quick reply inside the iPad split right pane (long-pressing Inbox in wide windows does not open a modal sheet). */
 function InlineReplyPanel({
   service,
   reply,
@@ -211,29 +211,29 @@ function InlineReplyPanel({
 function MobileScreen() {
   const { width, height } = useWindowDimensions();
   const windowLayout = useSplitLayout();
-  /** 登录后才分双栏：欢迎、登录、连不上服务这些页整屏显示。 */
+  /** Enable split layout only after sign-in: welcome, sign-in, and unreachable service screens render full-screen. */
   const [signedIn, setSignedIn] = useState(false);
   const layout = signedIn ? windowLayout : ({ split: false } as const);
   const keyboardVisible = useKeyboardVisible();
   const foreground = useForeground();
   const network = useNetworkReconnect();
-  // RN 没有浏览器的 visibilitychange；把前后台信号交给 React Query，后台不跑 focus 触发的重读（reviewer N7）。
+  // RN lacks browser visibilitychange; forward foreground/background state to React Query so focus-triggered refetches pause in background (reviewer N7).
   useEffect(() => {
     focusManager.setFocused(foreground.active);
   }, [foreground.active]);
   const [link, setLink] = useState<TerminalLink>();
-  /** 打开时已知的终端标题；深链和冷启动恢复没有标题，用地址。 */
+  /** Terminal title known at open time; deep links and cold-start restore lack a title and fall back to address. */
   const [linkTitle, setLinkTitle] = useState<string>();
-  /** 打开时已知的工作目录与电脑名；没有时页头副标题回落地址 · core。 */
+  /** Working directory and computer name known at open time; header subtitle falls back to address · core when absent. */
   const [linkPlace, setLinkPlace] = useState<TerminalPlace>();
-  /** iPad 右栏里内联打开的快速回复。 */
+  /** Inline quick reply open in the iPad right pane. */
   const [inlineReply, setInlineReply] = useState<InlineQuickReply>();
   const [fromInbox, setFromInbox] = useState(false);
   const [viewed, setViewed] = useState<TerminalReference>();
-  /** 打开着终端时，首页（Inbox / Spaces）盖在终端上；终端保持挂载，草稿不丢。 */
+  /** When a terminal is open, home (Inbox / Spaces) overlays it; the terminal stays mounted so drafts are preserved. */
   const [overlay, setOverlay] = useState(false);
   const [tab, setTab] = useState<HomeTab>("inbox");
-  /** 宽窗口（iPad）Spaces 段的展开状态；收起后停止布局轮询（SIGO-195 review A9）。 */
+  /** Expanded state of the Spaces section on wide windows (iPad); collapsing stops layout polling (SIGO-195 review A9). */
   const [spacesOpen, setSpacesOpen] = useState(true);
   const [verification, setVerification] = useState<InboxVerification>();
   const push = usePushResponses(foreground.active, openPush);
@@ -241,12 +241,12 @@ function MobileScreen() {
   const savingLink = useRef(Promise.resolve());
   const serviceChoice = useServiceChoice();
   const service = serviceChoice.service;
-  /** 扫码页：undefined 表示没打开；code 是系统相机经深链带进来的二维码内容。 */
+  /** Pairing screen: undefined when closed; code is the QR payload opened from the system camera via deep link. */
   const [pairing, setPairing] = useState<{ code?: AddDeviceCode }>();
-  /** 扫码添加后直接打开的电脑；nonce 让「我的电脑」重新挂载并打开它。 */
+  /** Computer to open directly after QR pairing; nonce remounts "My computers" to open it. */
   const [paired, setPaired] = useState<{ computer: OpenedComputer; nonce: number }>();
 
-  /** 登录并连接：二维码属于别的服务时先切过去，再登录、核对公钥、兑换 ticket。 */
+  /** Sign in and connect: switch first if the QR belongs to another service, then sign in, verify public key, and redeem the ticket. */
   async function confirmPairing(code: AddDeviceCode) {
     const target = new URL(code.service);
     if (service?.origin !== target.origin) serviceChoice.choose(target);
@@ -267,7 +267,7 @@ function MobileScreen() {
     place?: TerminalPlace,
   ) {
     selected.current = true;
-    // 同 href 复用现有 link 对象：观察流和接管回执不因重开同一终端而重建（SIGO-202 A3）。
+    // Reuse the existing link object when href matches so observation streams and take-control receipts are not recreated on reopening the same terminal (SIGO-202 A3).
     setLink((current) => reuseTerminalLink(current, next));
     setLinkTitle(title);
     setLinkPlace(place);
@@ -276,7 +276,7 @@ function MobileScreen() {
     setOverlay(false);
     setVerification(undefined);
     push.dismiss();
-    // 顺序写入，避免快速打开另一个链接时还原到旧引用。
+    // Write sequentially to avoid restoring a stale reference when opening another link quickly.
     savingLink.current = savingLink.current
       .then(() =>
         next ? setItemAsync(LAST_TERMINAL_LINK, next.href) : deleteItemAsync(LAST_TERMINAL_LINK),
@@ -284,7 +284,7 @@ function MobileScreen() {
       .catch(() => undefined);
   }
 
-  /** 点按推送：切到推送所属的服务，进 Inbox 并先核对那项请求。 */
+  /** Tap notification: switch to the push's service, open Inbox, and verify that request first. */
   function openPush({ service: pushService, environmentId, target, reply }: PushInbox) {
     if (service?.origin !== pushService.origin) serviceChoice.choose(pushService);
     setTab("inbox");
@@ -293,34 +293,34 @@ function MobileScreen() {
   }
 
   function open(input: string, current: URL | undefined = service) {
-    // 锁屏实时活动点开：进 Inbox（开着终端时盖在终端上）。
+    // Tapped from lock-screen Live Activity: open Inbox (overlaying the terminal if one is open).
     if (isInboxLink(input)) {
       selected.current = true;
       setTab("inbox");
       setOverlay(true);
       return;
     }
-    // 系统相机扫到桌面「添加手机」的二维码：打开扫码确认页（服务以二维码为准，确认时再切换）。
+    // System camera scanned desktop "Add phone" QR code: open pairing confirmation (service follows the QR code and switches on confirm).
     const code = readAddDeviceLink(input);
     if (code) {
       selected.current = true;
       setPairing({ code });
       return;
     }
-    // 深链不属于当前服务或不完整时不打开，保持当前页面。
+    // Do not open deep links belonging to another service or incomplete ones; stay on the current screen.
     const parsed = openTerminalLink(input, current);
     if (parsed) selectLink(parsed);
   }
 
   const openIncoming = useEffectEvent(open);
 
-  // 深链：运行中收到的直接打开；冷启动时打开启动链接，没有则恢复上次的终端（点推送启动时让给推送）。
+  // Deep links: open incoming links directly while running; on cold start open initial URL, otherwise restore the last terminal (yielding to initial push if launched from a notification).
   useEffect(() => {
     let current = true;
     const urls = Linking.addEventListener("url", ({ url }) => openIncoming(url));
     const initialPush = getLastNotificationResponse();
     async function restoreLink() {
-      // 中继链接只接受当前服务；启动时服务选择可能还没读完，这里自己读一次。
+      // Relay links only accept the current service; service choice may still be loading at startup, so read it once here.
       const [url, chosen] = await Promise.all([Linking.getInitialURL(), loadServiceChoice()]);
       if (!current || selected.current) return;
       if (url && !initialPush) {
@@ -337,8 +337,8 @@ function MobileScreen() {
     };
   }, []);
 
-  // 手机硬件返回由首页外壳处理：扫码页 → 盖层退回终端 → 终端回 Inbox → 交系统。
-  // 终端页不再注册返回，避免首页盖在它上面时被它吞掉（SIGO-202 A1）。
+  // Hardware back on phones is handled by the home shell: pairing -> close overlay to terminal -> terminal back to Inbox -> OS.
+  // Terminal screen no longer registers back so it cannot swallow presses when home overlays it (SIGO-202 A1).
   useMobileBack({
     enabled: !layout.split,
     pairing: pairing !== undefined,
@@ -361,12 +361,12 @@ function MobileScreen() {
       />
     );
 
-  // 窄窗口：打开着终端时首页（Inbox / Spaces）盖在终端上；双栏时两栏同时可见，没有「盖住」这一说。
+  // Narrow window: when a terminal is open, home (Inbox / Spaces) overlays it; in split layout both panes are visible simultaneously with no overlay.
   const showHome = !link || overlay;
   const terminalVisible = layout.split ? !inlineReply : !overlay;
-  // 双栏里内联回复只盖住终端视图，终端流和输入状态保持；窄窗口被首页盖住时才停流。
+  // In split layout, inline reply only covers the terminal view while keeping stream and input state; narrow windows pause the stream only when covered by home.
   const terminalActive = layout.split || terminalVisible;
-  // Spaces 停靠时展开才可见；窄窗口只在 Spaces 标签盖住终端时轮询（reviewer N7、SIGO-195 review A9）。
+  // In split mode, Spaces polls only when expanded; in narrow windows, only when the Spaces tab overlays the terminal (reviewer N7, SIGO-195 review A9).
   const spacesActive = spacesPollingActive({
     foreground: foreground.active,
     split: layout.split,
@@ -523,7 +523,7 @@ function MobileScreen() {
   );
 }
 
-/** 服务端状态（我的电脑、打开电脑、批准请求）的缓存，与 Web 一样用 React Query。 */
+/** Server state cache (My computers, open computer, approve request), using React Query like Web. */
 const queryClient = new QueryClient();
 
 export function Sigo() {

@@ -13,20 +13,21 @@ import {
   findServingCompanion,
 } from "../src/companion-client.ts";
 
-// 桌面主进程经 loopback 转发给 Companion（ADR-0014）。这里用真实的本机主人认证（LocalOwnerAuth）
-// 起一个最小的「Companion」：`/api/local/session` 兑换 token，`/api/echo` 只认本机主人 cookie，
-// `/api/stream` 是不结束的流。断言转发方看到的回复与服务端看到的连接，不读客户端内部状态。
+// Desktop main process forwards to Companion over loopback (ADR-0014). Here we spin up a minimal
+// "Companion" with real LocalOwnerAuth: `/api/local/session` redeems tokens, `/api/echo` only
+// accepts the Local owner cookie, and `/api/stream` is an open-ended stream. Assertions check the
+// responses seen by the forwarder and connections seen by the server, without reading client internals.
 
 interface FakeCompanion {
   server: Server;
   origin: string;
-  /** 每个已认证请求的会话值（按到达顺序）。 */
+  /** Session value for each authenticated request (in arrival order). */
   sessions: string[];
-  /** 流请求的连接断开次数。 */
+  /** Number of times stream request connections closed. */
   streamsClosed: number;
 }
 
-/** 假 Companion 报告的单实例锁持有者（命令行的 sigo）。 */
+/** Single-instance lock holder reported by the fake Companion (CLI sigo). */
 const HOLDER = { host: "cli", pid: 4242, startedAt: 1_700_000_000_000 };
 
 const cleanups: (() => void)[] = [];
@@ -40,7 +41,7 @@ function stateDirectory() {
   return directory;
 }
 
-/** 在 `port`（0 由系统分配）上起一轮 Companion：新凭据写进状态目录，旧会话全部作废。 */
+/** Start a Companion instance on `port` (0 for OS-assigned): writes fresh credentials to the state directory and invalidates old sessions. */
 async function startFake(directory: string, port = 0): Promise<FakeCompanion> {
   const auth = new LocalOwnerAuth(directory);
   const fake: FakeCompanion = {
@@ -193,7 +194,7 @@ test("启动前确认状态目录上已有 Companion 在服务：凭本机凭据
   expect(await findServingCompanion(directory, signal())).toBeUndefined();
   const fake = await startFake(directory);
   expect(await findServingCompanion(directory, signal())).toEqual(HOLDER);
-  // 停掉后凭据文件还在（上一轮留下的）：连不上，照样算没有。
+  // Credentials file still lingers after stopping (left over from the previous run): unreachable, so still treat as none.
   await stopFake(fake);
   expect(await findServingCompanion(directory, signal())).toBeUndefined();
 });

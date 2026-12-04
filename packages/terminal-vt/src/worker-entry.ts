@@ -1,4 +1,4 @@
-// 浏览器解析 worker 的入口：`new Worker(new URL("@sigo/terminal-vt/worker-entry", import.meta.url), { type: "module" })`。
+// Browser parser worker entrypoint: `new Worker(new URL("@sigo/terminal-vt/worker-entry", import.meta.url), { type: "module" })`.
 import { startVtWorker } from "./worker.ts";
 
 declare const self: DedicatedWorkerGlobalScope;

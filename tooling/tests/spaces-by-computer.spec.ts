@@ -7,10 +7,13 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// F2（SIGO-101）：侧栏 Spaces 按电脑分组。本机工作台连两个隔离 core，两个 core 的 Space 合并在主机名这一组下；
-// 界面上不出现 coreId，只有不同 core 里有同名 Space 时才附 core 名；组头 `+` 新建的 Space 写进所选 core 的布局。
-// Spaces 段最多占侧栏 45%，内容单独滚动、可以折叠。第二个本机页面（另一个本机主人会话）看到同一份布局、
-// 用同一组件再新建一次。桌面与本机浏览器连同一个 Companion API（ADR-0014），这里只打本机工作台。
+// F2 (SIGO-101): Sidebar Spaces grouped by computer. Local workbench connects two isolated cores, and
+// Spaces from both cores are merged under the hostname group; coreId never appears in the UI,
+// and core names are appended only when different cores have Spaces with the same name. A Space created
+// via group header `+` is written to the selected core's layout. The Spaces section takes at most 45%
+// of the sidebar, scrolls independently, and can be collapsed. A second local page (another Local owner
+// session) sees the same layout and creates another Space using the same component. Desktop and local
+// browser connect to the same Companion API (ADR-0014); only the local workbench is tested here.
 
 let local: LocalEnvironment | undefined;
 let root: string | undefined;
@@ -18,7 +21,7 @@ let second: Awaited<ReturnType<Browser["newContext"]>> | undefined;
 const cores: Awaited<ReturnType<typeof startCore>>[] = [];
 
 test.afterEach(async () => {
-  // 逐步收尾：前一步抛错也要停 core、删目录，不留进程。
+  // Clean up step by step: even if an earlier step throws, stop cores and remove directories without leaving processes behind.
   await cleanUp(
     () => second?.close(),
     () => local?.dispose(),
@@ -61,7 +64,7 @@ async function writeLayout(socketPath: string, version: number, spaces: object[]
   expect(reply.result).toEqual({ version: version + 1 });
 }
 
-/** 页面可见文字和可读出的标签（aria-label、title）里有没有出现任何一个 coreId。 */
+/** Check whether any coreId appears in visible page text or accessible labels (aria-label, title). */
 function exposedText(page: Page) {
   return page.evaluate(() =>
     [
@@ -97,7 +100,7 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   );
   cores.push(coreB);
 
-  // core-a 放 sigo、docs 和 20 个填充 Space（撑出滚动），core-b 放 berth：名字都不同。
+  // core-a holds sigo, docs, and 20 filler Spaces (to trigger scrolling); core-b holds berth: all names are distinct.
   const filler = Array.from({ length: 20 }, (_, index) =>
     space(`sp-fill-${index}`, `fill-${String(index).padStart(2, "0")}`),
   );
@@ -116,7 +119,7 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   await local.signIn(window);
   await window.goto(local.href);
 
-  // 本机主人经同源 `/api` 读终端目录（cookie 由浏览器带上），拿到两个 core 的 id。
+  // Local owner reads the terminal directory via same-origin `/api` (browser carries cookie) to get both core IDs.
   const coreIds = await window.evaluate(async () => {
     const response = await fetch("/api/terminals", {
       method: "POST",
@@ -128,7 +131,7 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   });
   expect(coreIds).toHaveLength(2);
 
-  // 两个 core 的 Space 在同一个电脑组下，组头是主机名（与挂账号时的电脑名同源）和在线点。
+  // Spaces from both cores appear under the same computer group; the header shows the hostname (matching the linked computer name) and online dot.
   const spaces = window.locator('[data-slot="sidebar-spaces"]');
   await expect(spaces.locator('[data-slot="computer-spaces"]')).toHaveCount(1);
   const group = spaces.getByRole("region", { name: hostname() });
@@ -137,11 +140,11 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   await expect(spaceRows(group)).toHaveCount(23);
   for (const name of ["sigo", "docs", "berth"])
     await expect(spaceRows(group).filter({ hasText: name })).toHaveCount(1);
-  // 名字都不同：不附 core 名，界面上也没有 coreId。
+  // Distinct names: no core name suffix, and no coreId in the UI.
   await expect(group.locator('[data-slot="space-core"]')).toHaveCount(0);
   for (const coreId of coreIds) expect(await exposedText(window)).not.toContain(coreId);
 
-  // Spaces 段最多占侧栏 45%，Space 多时内容单独滚动，段头不动。
+  // The Spaces section takes at most 45% of the sidebar; when there are many Spaces, content scrolls independently while the section header stays fixed.
   const nav = await window.getByRole("navigation", { name: "Inbox and Spaces" }).boundingBox();
   const section = await spaces.boundingBox();
   expect(nav && section).toBeTruthy();
@@ -155,13 +158,13 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   });
   await expect(spaceRows(group).filter({ hasText: "berth" })).toBeInViewport();
   await expect(spaces.getByRole("button", { name: "Spaces" })).toBeInViewport();
-  // 可以折叠和展开。
+  // Can collapse and expand.
   await spaces.getByRole("button", { name: "Spaces" }).click();
   await expect(spaceRows(spaces)).toHaveCount(0);
   await spaces.getByRole("button", { name: "Spaces" }).click();
   await expect(spaceRows(group)).toHaveCount(23);
 
-  // core-b 的 Space 改名成 sigo：两个同名行各附淡色 core 名，仍不出现 coreId。
+  // Rename core-b's Space to sigo: both same-named rows show muted core names, and coreId still does not appear.
   await writeLayout(coreB.socketPath, 1, [space("sp-berth", "sigo")]);
   const sigoRows = spaceRows(group).filter({ hasText: "sigo" });
   await expect(sigoRows).toHaveCount(2);
@@ -169,9 +172,9 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   await expect(group.locator('[data-slot="space-core"]')).toHaveCount(2);
   for (const coreId of coreIds) expect(await exposedText(window)).not.toContain(coreId);
 
-  // 组头 `+`（SIGO-197 一步新建）：不问名字，落在组内第一个 core（core-a），侧栏出现并选中它。
-  // 名称按主目录自动命名，启动目录写进 folder，首个终端带共享的 herdr.space / herdr.tab 标签。
-  // 主区焦点终端是 core-a 的探针（cwd 是 core-a 的根目录）：按它的实际 cwd 建，名称自动取目录名。
+  // Group header `+` (SIGO-197 one-step create): skips name prompt, lands in the first core in the group (core-a), appears in sidebar, and is selected.
+  // Named automatically from the home directory, with the start directory written to folder, and the first terminal tagged with shared herdr.space / herdr.tab labels.
+  // The main area's focused terminal is core-a's probe (cwd is core-a's root): created from its actual cwd and auto-named from the directory name.
   const focusCwd = realpathSync(join(root, "a"));
   const autoName = basename(focusCwd);
   await group.getByRole("button", { name: "New Space on this computer" }).click();
@@ -186,22 +189,22 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   expect(desktopSpace).toBeDefined();
   expect(desktopSpace?.name).toBeUndefined();
   expect(desktopSpace?.folder).toBe(focusCwd);
-  // 新 Space 的第一个窗格放同时开的新终端（ADR-0008）：主目录里的登录 shell，labels 写共享 Space / 标签 id。
+  // The first pane of the new Space holds a simultaneously opened terminal (ADR-0008): login shell in the directory, with shared Space / Tab IDs in labels.
   const firstPane = JSON.stringify(desktopSpace).match(/"terminal":"(t\d+)"/)?.[1];
   expect(firstPane).toMatch(/^t(?!7$)\d+$/);
-  // 这条用例只跑真实 core：直接问 core 这个终端是否在跑、labels 是否写了共享 id。
+  // This test runs only against a real core: query core directly to verify the terminal is running and labels have the shared IDs.
   if (!coreA.get || !firstPane) throw new Error("需要真实 core 和新终端地址。");
   expect(coreA.get(firstPane)).toMatchObject({
     state: "live",
     labels: { "herdr.space": desktopSpace?.id, "herdr.tab": desktopSpace?.tabs[0]?.id },
   });
   expect((await readLayout(coreB.socketPath)).value.spaces).toHaveLength(1);
-  // 主区换到新 Space：只有一个未命名标签（新 Space 不带标签名，按主窗格的程序显示），不再是 sigo 的「Main」。
+  // Main area switches to the new Space: only one unnamed tab (no tab name on new Space, displays main pane's program), no longer sigo's "Main".
   const tabBar = window.getByRole("region", { name: "Tab bar" });
   await expect(tabBar.getByRole("tab")).toHaveCount(1);
   await expect(tabBar.getByRole("tab", { selected: true })).toBeVisible();
   await expect(tabBar.getByRole("tab", { name: "Main" })).toHaveCount(0);
-  // 稍后重命名：双击面包屑改成本机新建，侧栏跟着变。
+  // Rename later: double-click breadcrumb to rename the Space, and sidebar updates accordingly.
   await tabBar.locator('[data-slot="space-breadcrumb"]').dblclick();
   await window.getByLabel("Space name").fill("本机新建");
   await window.getByLabel("Space name").press("Enter");
@@ -214,7 +217,7 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   ).toMatchObject({ name: "本机新建", folder: focusCwd });
   console.log("本机新建写入 core-a", { version: layoutA.version, space: desktopSpace?.id });
 
-  // 第二个本机页面（另一个 BrowserContext、另一个本机主人会话）：同一组件再验一遍分组、同名附 core 名和 `+`。
+  // Second local page (another BrowserContext, another Local owner session): verify grouping, same-name core suffix, and `+` with the same component.
   second = await browser.newContext();
   const page = await second.newPage();
   await local.signIn(page);
@@ -251,6 +254,6 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
     "网页新建",
   );
   console.log("第二个页面新建写入 core-a", { version: layoutA2.version });
-  // 第一个页面的侧栏也看到第二个页面新建的 Space（同一份布局）。
+  // The first page's sidebar also sees the Space created by the second page (same layout).
   await expect(spaceRows(group).filter({ hasText: "网页新建" })).toHaveCount(1);
 });

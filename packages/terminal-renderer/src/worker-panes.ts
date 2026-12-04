@@ -1,5 +1,5 @@
-// 渲染模块的共用底座：发回窗格使用方的消息，以及每个窗格、每块单画布的状态表。渲染模块跑在主线程（ADR-0028），
-// 消息经 setOutlet 直接回给 client。
+// Shared base for the renderer module: messages sent back to pane consumers, plus state maps for every pane and single surface.
+// Runs on the main thread (ADR-0028); events go directly back to client via setOutlet.
 import type { WebRenderer, WebSurface } from "#wasm";
 
 import type {
@@ -11,48 +11,48 @@ import type {
 } from "./contract.ts";
 import type { PaneScreen } from "./worker-screen.ts";
 
-/** 一个窗格在渲染模块里的状态。 */
+/** State of a pane inside the renderer module. */
 export interface Pane {
   readonly id: number;
   readonly report: boolean;
   renderer: WebRenderer | undefined;
   look: RendererLook | undefined;
-  /** 待应用的交互图层，按收到的顺序。 */
+  /** Queued interactive overlays in arrival order. */
   readonly pending: RendererOverlay[];
-  /** 收到的窗格更新数，含 openOnSurface，跳过文字回读；随 rendered 报回。 */
+  /** Count of pane updates received, including openOnSurface and excluding text reads; reported back with rendered. */
   received: number;
-  /** 上次报回之后从屏幕 SAB 拉了几次、花了多久。 */
+  /** Number of pulls from screen SAB and total pull duration since the last report. */
   applied: number;
   applyMs: number;
   dirty: boolean;
-  /** 是否已完成至少一次 prepare（避免未脏在屏窗格重复 prepare）。 */
+  /** Whether at least one prepare has completed (avoids redundant prepare for clean visible panes). */
   prepared: boolean;
   failed: boolean;
   blinkTimer: ReturnType<typeof setInterval> | undefined;
   blinkOn: boolean;
-  /** 屏幕 SAB 输入（SIGO-285）：格子从它读。 */
+  /** Screen SAB input (SIGO-285): cells are read from it. */
   screen: PaneScreen | undefined;
-  /** 等这一帧画完再回的读文字请求。 */
+  /** Read-text requests waiting for this frame to finish drawing. */
   readonly reads: number[];
-  /** 开在哪块单画布上（SIGO-286）。 */
+  /** ID of the single surface this pane is opened on (SIGO-286). */
   readonly surface: number;
 }
 
-/** 一块单画布（SIGO-286）：主区全部窗格画在它上面。 */
+/** A single surface (SIGO-286): all main-area panes draw on it. */
 export interface Surface {
   readonly id: number;
   readonly backend: RendererBackend;
   target: WebSurface | undefined;
-  /** 画面还没建好时换来的画布或尺寸。 */
+  /** Canvas or size received before the surface target was ready. */
   pendingCanvas: HTMLCanvasElement | undefined;
   pendingSize: { width: number; height: number } | undefined;
-  /** 这一帧要画的窗格，按 layout 给的顺序。 */
+  /** Panes to draw this frame, in the order given by layout. */
   placements: readonly SurfacePlacement[];
-  /** 最近一次 layout 的序号（presented 回报它）。 */
+  /** Sequence number of the latest layout (reported back by presented). */
   seq: number;
-  /** 最近一次已提交上屏的 layout 序号。 */
+  /** Sequence number of the latest layout committed to screen. */
   presentedSeq: number;
-  /** 布局变了，要整块重画。 */
+  /** Layout changed; redraw the entire surface. */
   dirty: boolean;
   failed: boolean;
 }
@@ -62,10 +62,10 @@ export const surfaces: Map<number, Surface> = new Map();
 
 type Outlet = (event: RendererEvent) => void;
 
-/** client 接上之前没有收消息的一方（client 先 setOutlet 再发消息，这里不会丢事件）。 */
+/** No consumer attached before client connects (client calls setOutlet before sending messages so no events are lost). */
 let outlet: Outlet | undefined;
 
-/** client 接上事件的去处。 */
+/** Attach the destination for client events. */
 export function setOutlet(next: Outlet): void {
   outlet = next;
 }

@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createKeyEncoder, type KeyEncoder } from "./input.ts";
 import { loadVtModule, vtWasmPath } from "./node.ts";
 
-// 期望字节都是终端规范里的已知字面量（xterm 传统编码、DECCKM、kitty 键盘协议 CSI u），不由实现推算。
+// Expected bytes are known literals from terminal specs (legacy xterm encoding, DECCKM, kitty keyboard protocol CSI u), not derived from the implementation.
 const available = vtWasmPath() !== undefined || process.env.CI !== undefined;
 let encoder: KeyEncoder;
 

@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { pendingChoice } from "./pending-choice.ts";
 import { WindowSceneHandoff, type WindowWorkspaceTarget } from "./window-scene.ts";
 
-// ADR-0028：所有终端常挂，打开工作区目标就是让目标所在的工作区就地呈现；地址跟在画面后面。
-// 没挂上的工作区（别的电脑、刚出现的 core）留在「正在打开」，挂上后 offer 再试；远程第一屏没到是唯一的等待。
+// ADR-0028: all terminals stay mounted, so opening a workspace target presents it in place and updates the URL afterward.
+// Unmounted workspaces (another computer or a newly appeared core) stay in "opening" until offer retries; waiting on a remote first screen is the only wait.
 
 const target = (spaceId: string, tabId?: string, coreId = "core"): WindowWorkspaceTarget => ({
   kind: "workspace",
@@ -50,7 +50,7 @@ describe("窗口意图的就地呈现", () => {
     });
     expect(scene.snapshot().phase).toBe("opening");
     expect(scene.blocksInput()).toBe(true);
-    // 别的 core 挂上不算
+    // Mounting a different core does not satisfy the target.
     scene.selection.register("env", "core", (wanted) => wanted);
     scene.offer("env", "core");
     expect(scene.snapshot().phase).toBe("opening");
@@ -82,7 +82,7 @@ describe("窗口意图的就地呈现", () => {
     let result: "holding" | { failure: string } = "holding";
     scene.selection.register("env", "core", () => result);
     void scene.open({ resolve: () => target("s1"), choice: target("s1"), navigate });
-    // 重画等待（≤150 ms）里入口也不先切：侧栏与主区等程序重画完同帧切（SIGO-299，ADR-0028「侧栏与主区同帧」）。
+    // Keep entry selection unchanged during redraw hold (<= 150 ms) so sidebar and main area switch in the same frame after redraw (SIGO-299, ADR-0028).
     expect(scene.snapshot().phase).toBe("holding");
     expect(pendingChoice(scene.snapshot())).toBeUndefined();
     expect(scene.blocksInput()).toBe(false);

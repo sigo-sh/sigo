@@ -2,7 +2,7 @@ import { Link, useRouter } from "@tanstack/react-router";
 
 import { Alert, AlertDescription, Button, buttonVariants, cn, Skeleton } from "./ui/index.ts";
 
-// 路由级的默认加载态与错误态（路由工厂里设为默认值）：路由 loader 预取页面数据时显示，各路由可以按需覆盖。
+// Default route-level loading and error states (set as defaults in the route factory): shown while route loaders prefetch page data; routes can override as needed.
 
 export function RoutePending() {
   return (

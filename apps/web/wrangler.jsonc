@@ -1,12 +1,12 @@
 {
-  // 官方 Web 站点：只托管 apps/web/dist 静态资源，与 Relay 分属不同 Worker 与 origin（ADR-0002）。
+  // Official Web site: hosts only apps/web/dist static assets, on a separate Worker and origin from Relay (ADR-0002).
   "name": "sigo-web",
   "send_metrics": false,
   "compatibility_date": "2026-02-01",
   "assets": {
     "directory": "./dist",
-    // path 路由（ADR-0011）：/login、/device 等页面没有对应文件，回退 SPA 壳 index.html。
-    // 代价是缺失的 .wasm 也会回成 HTML：终端 Wasm 由 fetch + WebAssembly.compile 加载，编译失败即报错，不会静默。
+    // Path routing (ADR-0011): pages like /login and /device have no matching file, so fall back to the SPA shell index.html.
+    // Trade-off: missing .wasm files also return HTML; terminal Wasm loads via fetch + WebAssembly.compile, so compilation fails loudly instead of silently.
     "not_found_handling": "single-page-application",
   },
 }

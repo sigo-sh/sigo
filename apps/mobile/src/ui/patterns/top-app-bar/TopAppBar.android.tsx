@@ -1,5 +1,5 @@
-// Android 页面顶栏（AndroidInbox 画板）：Material 3 small top app bar，64dp 高，标题 title-lg（M3 titleLarge 22/28、400），
-// 左右留白 16；有返回时左侧是 48dp 的返回图标，右侧动作同为 48dp 图标按钮。iOS 用大标题，不走这个件。
+// Android top app bar (AndroidInbox board): Material 3 small top app bar, 64dp height, title-lg (M3 titleLarge 22/28, 400 weight),
+// 16dp horizontal padding; 48dp back icon on the left when navigating back, and 48dp icon buttons on the right. iOS uses large titles and skips this component.
 import { Pressable, Text, View } from "react-native";
 
 import { androidMetrics } from "../../../platform/theme/shape.generated.ts";
@@ -44,7 +44,7 @@ export function TopAppBar({
   actions = NO_ACTIONS,
 }: {
   title: string;
-  /** 左侧返回（子页面用）。 */
+  /** Leading back handler (for subpages). */
   onBack?: () => void;
   actions?: readonly HeaderAction[];
 }) {

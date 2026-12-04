@@ -8,18 +8,19 @@ import { cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
-// SIGO-176：开发悬浮面板打开时，本机工作台对每次按键记 key → send → core → echo → paint 五个点位。
-// 在隔离真实 core + 回显探针上打 200 次按键，读 `window.sigoDevHud` 的逐跳分布；同时用画布钩子独立量
-// keydown 到画布出现新 KEYS 的时间，和追踪器的总延迟逐次对照。数值依赖机器负载，只在 SIGO_TEST_PERF=1 跑。
-// 复跑：
+// SIGO-176: when the Dev HUD is open, the Local workbench records five hops per keypress: key -> send -> core -> echo -> paint.
+// Types 200 keys on an isolated real core + echo probe, reads per-hop distributions from `window.sigoDevHud`, and uses a canvas hook
+// to independently measure keydown-to-new-KEYS-on-canvas latency, cross-checking against the tracker's total latency per keypress.
+// Numbers depend on machine load and only run when SIGO_TEST_PERF=1.
+// Rerun:
 //   SIGO_TEST_PERF=1 SIGO_TEST_HC="$(command -v hc)" pnpm exec playwright test \
 //     --config tooling/tests/playwright.config.ts key-latency --project web
-//   WebKit：加 SIGO_TEST_BROWSER_NAME=webkit；Electron：加 SIGO_TEST_DESKTOP=1 --project desktop。
-// 报告写进 SIGO_EVIDENCE_DIR（默认测试根目录）下的 JSON。
+//   WebKit: add SIGO_TEST_BROWSER_NAME=webkit; Electron: add SIGO_TEST_DESKTOP=1 --project desktop.
+// Reports are written as JSON under SIGO_EVIDENCE_DIR (default test root).
 
 const perf = process.env.SIGO_TEST_PERF === "1" && Boolean(process.env.SIGO_TEST_HC);
 const KEYS = Number(process.env.SIGO_TEST_KEYS ?? 200);
-/** 独立计时只看画布顶部约三行（canvas-probes）：探针的 KEYS 串超过这么多次按键就折出去了。 */
+/** Independent timer inspects only the top ~3 lines of the canvas (canvas-probes): the probe's KEYS string wraps past that after this many keys. */
 const INDEPENDENT_KEYS = 100;
 
 const evidence = (root: string, name: string, body: unknown) => {
@@ -43,8 +44,9 @@ interface DevHudReport {
 const block = (id: string, terminal: string) => ({ id, type: "block", content: { terminal } });
 
 /**
- * 一个前台标签放探针；有刷屏终端时每四个一组放进后台标签。`front` 时前台标签里探针下方叠放
- * 一个刷屏终端（后台标签不订阅终端流，后台刷屏压不到主线程，见 SIGO-176 报告）。
+ * One foreground Tab holds the probe; flooding terminals (if any) are grouped four per background Tab. When `front` is true,
+ * one flooding terminal is stacked below the probe in the foreground Tab (background Tabs do not subscribe to terminal streams,
+ * so background flooding cannot load the main thread; see SIGO-176 report).
  */
 async function writeLayout(socketPath: string, floods: readonly string[], front = false) {
   const beside = front ? floods[0] : undefined;
@@ -76,7 +78,7 @@ async function writeLayout(socketPath: string, floods: readonly string[], front 
               root: beside
                 ? {
                     id: "front-root",
-                    // 上下叠放：探针保持整宽，KEYS 串留在第 0 行供独立计时读取。
+                    // Stacked vertically: probe keeps full width so the KEYS string stays on row 0 for the independent timer.
                     type: "column",
                     children: [block("front-pane", "t7"), block("front-flood", beside)],
                   }
@@ -90,19 +92,19 @@ async function writeLayout(socketPath: string, floods: readonly string[], front 
   });
 }
 
-/** 打开开发面板开关（页面加载时读一次）。 */
+/** Enables the Dev HUD switch (read once on page load). */
 const enableHud = (page: Page) =>
   page.addInitScript(() => localStorage.setItem("sigo:dev-hud", "1"));
 
 /**
- * 逐个按键：先挂好独立计时（keydown 的事件时间 → 画布第 0 行出现新的 KEYS），再按键，等追踪器
- * 多出一个样本。返回追踪器报告与独立计时。
+ * Sends keys one by one: arms the independent timer first (keydown event timestamp -> new KEYS appearing on canvas row 0),
+ * presses the key, and waits for the tracker to add one sample. Returns the tracker report and independent timings.
  */
 async function typeAndTrace(
   page: Page,
   count: number,
   probeKeys: () => Promise<string>,
-  /** 面板截图的文件名后缀。 */
+  /** Filename suffix for HUD screenshot. */
   shot: string,
 ) {
   await requireScreenText(page);
@@ -111,7 +113,7 @@ async function typeAndTrace(
   await expect.poll(() => rowZero(canvas), { timeout: 30_000 }).toContain("KEYS[");
   await front.click();
   await expect(page.getByRole("complementary", { name: "Dev HUD" })).toBeVisible();
-  // 点击后接管完成再开始计：第一次按键不该替接管买单（接管本身另有用例）。
+  // Wait until take control finishes after clicking before counting: the first key should not pay for take control (covered by its own test).
   await page.waitForTimeout(500);
   await page.evaluate(() => (Reflect.get(window, "sigoDevHud") as { reset: () => void }).reset());
   let keys = await probeKeys();
@@ -126,8 +128,8 @@ async function typeAndTrace(
         let start = 0;
         const done = new Promise<number>((resolve, reject) => {
           const deadline = performance.now() + 5000;
-          // 每帧在渲染步骤之后（rAF 回调全部跑完再进任务队列的 setTimeout）读画布：
-          // 只在 rAF 里读会排在视图自己的绘制回调之前，固定晚一帧。
+          // Read canvas each frame after the render step (setTimeout queued after all rAF callbacks finish):
+          // reading directly inside rAF runs before the view's own draw callback and is consistently one frame late.
           function check() {
             if (
               start &&
@@ -153,7 +155,7 @@ async function typeAndTrace(
     await page.keyboard.press(char);
     if (timed)
       independent.push(await page.evaluate(() => Reflect.get(window, "__echo") as Promise<number>));
-    // 等追踪器把这次按键记完（core 回执可能晚于画面）。
+    // Wait for the tracker to finish recording this key (core receipt may arrive after paint).
     await expect
       .poll(() =>
         page.evaluate(
@@ -171,12 +173,12 @@ async function typeAndTrace(
     };
     return { ...hud.latency(), longFrames: hud.longFrames() };
   });
-  // 面板截图留证（开发者看到的样子）。
+  // Capture HUD screenshot as evidence (as seen by developers).
   if (process.env.SIGO_EVIDENCE_DIR)
     await page
       .getByRole("complementary", { name: "Dev HUD" })
       .screenshot({ path: join(process.env.SIGO_EVIDENCE_DIR, `dev-hud-${shot}.png`) });
-  /** 独立计时 − 追踪器总延迟：正数表示独立计时更晚（它在渲染步骤之后的任务里读画布）。 */
+  /** Independent timing minus tracker total latency: positive means independent timing is later (it reads the canvas in a task after the render step). */
   const signed = independent.map(
     (value, index) => value - (report.samples[index]?.total ?? Number.NaN),
   );
@@ -186,7 +188,7 @@ async function typeAndTrace(
     summary: report.summary,
     longFrames: report.longFrames,
     paths: [...new Set(report.samples.map(({ path }) => path))],
-    /** 前 INDEPENDENT_KEYS 次按键：独立计时（rAF 轮询画布）及其与追踪器总延迟的逐次差。 */
+    /** First INDEPENDENT_KEYS keypresses: independent timing (rAF canvas polling) and per-key difference vs tracker total latency. */
     independent: {
       keys: independent.length,
       p50: quantile(independent, 0.5),
@@ -206,8 +208,9 @@ function quantile(values: number[], q: number) {
 }
 
 /**
- * `crossCheck`：独立计时与追踪器逐次对照的松紧。前台有刷屏时，渲染步骤之后的任务队列排着刷屏
- * 终端的流事件，独立计时被推迟（恒为正向偏差），只要求追踪器不晚于像素。
+ * `crossCheck`: strictness of per-key comparison between independent timing and tracker. With foreground flooding,
+ * stream events from the flooding terminal queue ahead of the post-render task, delaying the independent timer (always a positive
+ * offset), so we only require the tracker not to be later than the pixels.
  */
 function check(
   report: Awaited<ReturnType<typeof typeAndTrace>>,
@@ -215,10 +218,10 @@ function check(
 ) {
   expect(report.summary.count).toBe(report.keys);
   expect(report.paths).toEqual(["local"]);
-  // 验收：各跳之和与端到端总延迟误差 ≤ 1ms。
+  // Acceptance: sum of hops matches end-to-end total latency within <= 1ms.
   expect(report.summary.maxSumError).toBeLessThanOrEqual(1);
   expect(Object.keys(report.summary.hops).sort()).toEqual(["core", "input", "paint", "uplink"]);
-  // 追踪器的 key → paint 与外部独立计时对得上（独立计时在渲染步骤之后读，略晚于 paint 点位）。
+  // Tracker's key -> paint aligns with the external independent timer (which reads after the render step, slightly later than the paint point).
   expect(report.independent.minSignedDiff).toBeGreaterThanOrEqual(-1);
   if (crossCheck === "strict")
     expect.soft(report.independent.p95DiffFromTrace).toBeLessThanOrEqual(2);

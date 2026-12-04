@@ -1,7 +1,7 @@
 import Foundation
 import UniformTypeIdentifiers
 
-/// 一个手势顺序读取剪贴板表示。取消时释放仍在请求的提供器、协调器和文件句柄。
+/// Sequentially reads clipboard representations for a single gesture. Releases any pending providers, coordinators, and file handles on cancellation.
 final class TerminalPasteReader: @unchecked Sendable {
   typealias Payload = [String: String]
   static let timeout: TimeInterval = 12
@@ -30,7 +30,7 @@ final class TerminalPasteReader: @unchecked Sendable {
       resources.removeAll()
       return pending
     }
-    // 提供器取消可能跨进程。先同步废弃手势，再在读任务之外释放资源。
+    // Provider cancellation may cross process boundaries. Invalidate the gesture synchronously first, then release resources outside the read task.
     if !pending.isEmpty {
       DispatchQueue.global(qos: .userInitiated).async {
         for release in pending.values { release() }
@@ -102,7 +102,7 @@ final class TerminalPasteReader: @unchecked Sendable {
     switch candidate {
     case .bytes(let provider, let type):
       progress = provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { [weak self] url, _ in
-        // 系统只在回调期间保留此临时文件。
+        // The system keeps this temporary file only for the duration of the callback.
         guard let self, !self.isCanceled else { return }
         completed(url.map { self.readFile($0, type: type) } ?? ["kind": "failed"])
       }
@@ -144,7 +144,7 @@ final class TerminalPasteReader: @unchecked Sendable {
       payload = readFile(coordinated, type: nil)
     }
     guard error != nil else { return payload }
-    // 普通可读文件 URL 可能没有协调服务。保留原有读取入口，安全作用域 URL 仍须协调。
+    // Plain readable file URLs may lack a coordination service. Keep the direct read fallback, while security-scoped URLs still require coordination.
     return scoped ? ["kind": "failed"] : readFile(url, type: nil)
   }
 

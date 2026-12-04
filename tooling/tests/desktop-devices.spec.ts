@@ -17,9 +17,9 @@ import {
   type TestDevice,
 } from "./environment-client.ts";
 
-// Seam 2/3：桌面「账号与设备」页（DeskDevices 画板）。桌面 App 登录后托管的 Companion 接入本地 Worker 中继；
-// 新设备由测试直接经中继隧道请账号代签 grant 接入。页面上的「是我」、撤销、批准、拒绝与开关都经主进程交给
-// 本机 Companion 执行；开关只写环境本地（用环境本机 CLI 独立核对），之后的 grant 行为随之改变。
+// Seam 2/3: Desktop "Account and devices" page (DeskDevices board). After desktop sign-in, the managed Companion connects to the local Worker relay;
+// new devices are added by the test over the relay tunnel using account-signed grants. "It's me", revoke, approve, deny, and toggles on the page
+// are routed through the main process to the local Companion; the toggle only writes locally to the environment (verified independently with the local CLI), changing subsequent grant behavior.
 
 let site: AccountSite | undefined;
 let root: string | undefined;
@@ -34,7 +34,7 @@ test.afterEach(async () => {
   root = undefined;
 });
 
-/** Web 登录同一 GitHub 账号，取出它的 Bearer（Web 存在 localStorage）。 */
+/** Sign into Web with the same GitHub account and extract its Bearer token (stored in localStorage by Web). */
 async function webSession(page: Page, github: ReturnType<typeof fakeGitHub>, entry: string) {
   await routeGitHub(page, github);
   await page.goto(entry);
@@ -67,7 +67,7 @@ test("desktop Account and devices: account and computers, new device notice, app
   await signInDesktop(app, window, service, github);
   await expect(window.getByRole("region", { name: "Account" })).toContainText("Ada Lovelace");
 
-  // 设备经中继接入要用账号 Bearer 申请 grant；同一账号在 Web 登录后取得。
+  // Connecting a device via relay requires an account Bearer token to request a grant; obtained after signing into Web with the same account.
   const bearer = await webSession(page, github, site.entry);
   const environments = (await (
     await service.fetch("/v1/account/environments", {

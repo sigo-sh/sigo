@@ -2,8 +2,9 @@ import { describe, expect, test } from "vitest";
 
 import { isApiPath } from "../src/workbench-paths.ts";
 
-// 桌面工作台协议的路径分流（ADR-0011、SIGO-118 B2/B3）：`/api/` 是唯一的非页面前缀，编码写法和多余的斜杠都不能
-// 把接口路径变成页面路径拿到 SPA 壳。
+// Local workbench protocol path routing (ADR-0011, SIGO-118 B2/B3): `/api/` is the only
+// non-page prefix; neither encoded variants nor extra slashes may turn an API path into a page path
+// and receive the SPA shell.
 
 describe("isApiPath", () => {
   test.each([

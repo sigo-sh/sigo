@@ -4,7 +4,8 @@ import type { TerminalPlace } from "../terminal-link.ts";
 import { EmptyState, FormScrollView, SettingsGroup, SettingsRow } from "../ui/index.ts";
 import type { SidebarSearchResult } from "./sidebar-search.ts";
 
-// 侧栏搜索有输入时盖在 Inbox / Spaces 上的结果：终端一组、电脑一组；点终端在右栏打开，点电脑在 Spaces 里打开。
+// Results overlaying Inbox / Spaces when sidebar search has input: one group for Terminals, one for Computers;
+// tapping a terminal opens it in the right pane, tapping a computer opens it in Spaces.
 
 export function SidebarSearchResults({
   result,

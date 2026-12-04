@@ -9,20 +9,20 @@ import {
   type TerminalFont,
 } from "./appearance.ts";
 
-// 终端外观（DeskAppearance「终端」分节）落到终端视图（@sigo/terminal-view）：字体族、配色。
-// 字号直接取偏好里的数字，不需要换算。
+// Terminal appearance (DeskAppearance "Terminal" section) mapped onto the terminal view (@sigo/terminal-view): font family and color scheme.
+// Font size comes directly from preferences as a number without conversion.
 
 interface TerminalFontOption {
   value: TerminalFont;
   label: string;
-  /** 本机字体的 CSS 字体名；随包字体（JetBrains Mono）为 undefined。 */
+  /** CSS font family name for local fonts; undefined for the bundled font (JetBrains Mono). */
   local?: string;
 }
 
 export const TERMINAL_FONTS: readonly TerminalFontOption[] = [
   { value: "jetbrains-mono", label: "JetBrains Mono" },
   { value: "sf-mono", label: "SF Mono", local: "SF Mono" },
-  // 商业字体，不随包。
+  // Commercial font, not bundled.
   { value: "berkeley-mono", label: "Berkeley Mono", local: "Berkeley Mono" },
 ];
 
@@ -32,7 +32,7 @@ function rootFontMono() {
   );
 }
 
-/** 终端字体族：本机字体排在 `--font-mono`（随包 JetBrains Mono 起头）之前，缺字时回落。 */
+/** Terminal font family: local font precedes `--font-mono` (starting with bundled JetBrains Mono), falling back on missing glyphs. */
 export function terminalFontFamily(font: TerminalFont) {
   const local = TERMINAL_FONTS.find(({ value }) => value === font)?.local;
   return local ? `"${local}", ${rootFontMono()}` : rootFontMono();
@@ -42,9 +42,9 @@ const installed = new Map<string, boolean>();
 const PROBE_TEXT = "mmmmmmmmmmlli1WW@#";
 
 /**
- * 本机是否装了某个字体。`document.fonts.check` 对没有 @font-face 的本机字体名一律返回 true，
- * 判断不了是否安装，所以改量字宽：按该字体加三种通用回退分别量，任一宽度和纯回退不同就算已装。
- * 没有 OffscreenCanvas（测试环境）时按未安装处理。
+ * Whether a given font is installed locally. `document.fonts.check` always returns true for local font names without an @font-face,
+ * so measure glyph width instead: combine the font with three generic fallbacks and consider it installed if any width differs from the bare fallback.
+ * Treated as uninstalled when OffscreenCanvas is unavailable (e.g. test environments).
  */
 export function localFontInstalled(name: string): boolean {
   const known = installed.get(name);
@@ -66,25 +66,25 @@ export function localFontInstalled(name: string): boolean {
   return result;
 }
 
-/** 某个字体选项在本机可不可选：随包字体总可选，本机字体要已安装。 */
+/** Whether a font option is selectable on this computer: bundled fonts are always available, local fonts must be installed. */
 export function terminalFontAvailable(font: TerminalFont) {
   const local = TERMINAL_FONTS.find(({ value }) => value === font)?.local;
   return local === undefined || localFontInstalled(local);
 }
 
-/** 配色偏好落到的调色板名（主题改变时用来判断要不要重建终端）。 */
+/** Palette name resolved from color preferences (used to decide whether to recreate the terminal on theme change). */
 export function terminalLook(appearance: Appearance, theme: ResolvedTheme) {
   return terminalPaletteName(appearance.terminalScheme, theme);
 }
 
-/** 终端当前配色（调色板名）：变化时要重连，按新配色重放输出。 */
+/** Current terminal color scheme (palette name): changes require reconnecting to replay output with the new palette. */
 export type TerminalLook = ReturnType<typeof terminalLook>;
 
 export function currentTerminalPalette(appearance: Appearance, theme: ResolvedTheme) {
   return terminalPalette(appearance.terminalScheme, theme);
 }
 
-/** 调色板转成终端视图的主题；光标同前景色，16 色按 ANSI_SLOTS 的顺序对上调色板。 */
+/** Convert a palette into a terminal-view theme; cursor matches foreground and 16 colors map to ANSI_SLOTS in order. */
 export function terminalTheme(palette: TerminalPalette): TerminalTheme {
   return {
     background: palette.background,
@@ -95,8 +95,8 @@ export function terminalTheme(palette: TerminalPalette): TerminalTheme {
 }
 
 /**
- * 终端配色取外观偏好（DeskAppearance「终端 · 配色」）落到的调色板。换配色会清空终端画面，
- * 所以配色或主题变了由 TerminalObserver 重连、按新配色重放输出；字体和字号可以就地改。
+ * Resolve terminal palette from appearance preferences (DeskAppearance "Terminal · Color scheme"). Changing color scheme clears the terminal screen,
+ * so TerminalObserver reconnects and replays output when scheme or theme changes; font family and size can update in place.
  */
 export function currentTerminalLook() {
   const appearance = readAppearance();

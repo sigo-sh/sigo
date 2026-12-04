@@ -7,24 +7,25 @@ import {
   type LoginOutcome,
 } from "@sigo/environment/server";
 
-// 本机主人「挂到账号」：Companion 走与 `sigo login` 同一个实现，挂上后由调用方按新的链接重连中继。两种入口：
-// - 本机页面（SIGO-163）：设备码 → 账号会话 → 用环境身份登记 EnvironmentLink → 退出临时会话；
-// - 桌面主进程：带上桌面 PKCE 登录换来的账号会话，直接登记（会话归桌面，不注销）。
-// 一次只进行一轮，新的一轮替掉旧的。
+// Local owner "Link to account": Companion uses the same implementation as `sigo login` and lets
+// the caller reconnect Relay with the new link once linked. Two entry points:
+// - Local page (SIGO-163): device code -> Account session -> register EnvironmentLink with environment identity -> sign out temporary session;
+// - Desktop main process: passes an Account session from desktop PKCE sign-in and registers directly (session belongs to desktop and is not signed out).
+// Only one round runs at a time; a new round supersedes the previous one.
 
 type Login = NonNullable<AccountLinkStatus["login"]>;
 
 export interface AccountLinkerOptions {
   stateDirectory: string;
-  /** 「我的电脑」里显示的名字，与 `sigo login` 相同（主机名）。 */
+  /** Name shown in "My computers", matching `sigo login` (hostname). */
   name: string;
-  /** Companion 停止时中止进行中的一轮。 */
+  /** Aborts an in-progress round when Companion stops. */
   signal: AbortSignal;
-  /** 挂上了：重连中继。 */
+  /** Linked: reconnect Relay. */
   onLinked(): void;
 }
 
-/** 一次登记最多等账号服务这么久。 */
+/** Maximum wait time for Account service during a single registration. */
 const LINK_TIMEOUT_MS = 10_000;
 
 function finished(login: Pick<Login, "service">, outcome: LoginOutcome | "failed"): Login {
@@ -57,8 +58,9 @@ export class AccountLinker {
   }
 
   /**
-   * 用调用方已有的账号会话登记（桌面主进程）：替掉进行中的一轮，等登记结束后返回状态。
-   * 会话只用这一次，不落盘、不注销。
+   * Register using the caller's existing Account session (desktop main process):
+   * supersedes any in-progress round and returns status once registration finishes.
+   * The session is used only once, never persisted or signed out.
    */
   async link(service: URL, bearer: string): Promise<AccountLinkStatus> {
     const begun = this.#begin();
@@ -82,7 +84,7 @@ export class AccountLinker {
         signal,
       });
     } catch (error: unknown) {
-      // 服务连不上、会话无效或回了不认识的响应：按失败报告，调用方可以重来。
+      // Service unreachable, invalid session, or unrecognized response: report as failed so the caller can retry.
       if (!begun.signal.aborted) console.error(error);
       outcome = "failed";
     }
@@ -91,7 +93,7 @@ export class AccountLinker {
     return this.status();
   }
 
-  /** 开始新的一轮：中止进行中的那轮；返回这一轮的取消信号（Companion 停止时也取消）。 */
+  /** Start a new round: abort the active round and return an AbortSignal (also aborts when Companion stops). */
   #begin(): { round: AbortController; signal: AbortSignal } {
     this.#round?.abort();
     const round = new AbortController();
@@ -99,7 +101,7 @@ export class AccountLinker {
     return { round, signal: AbortSignal.any([this.#options.signal, round.signal]) };
   }
 
-  /** 开始一轮：拿到短码（或这一轮已结束）后返回当前状态，之后在后台等确认。 */
+  /** Start a round: return current status once the user code is received (or the round ends), then wait for confirmation in the background. */
   async start(service: URL): Promise<AccountLinkStatus> {
     const { round, signal } = this.#begin();
     let login: Login = {
@@ -140,7 +142,7 @@ export class AccountLinker {
       },
       (error: unknown) => {
         if (signal.aborted) return;
-        // 服务连不上或回了不认识的响应：页面显示失败，可以重来。
+        // Service unreachable or unrecognized response: show failed on the page so the user can retry.
         console.error(error);
         update(finished(login, "failed"));
       },

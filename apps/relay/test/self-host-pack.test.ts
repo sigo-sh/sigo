@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, describe, test } from "vitest";
 
-// 自建一体包：Deploy to Cloudflare 按钮要求目录自包含。这里从公开入口（打包脚本）生成一次，
-// 断言它与官方 Worker 用同一份 binding / DO 迁移 / D1 迁移，并带齐按钮需要的提示信息。
+// Self-hosted bundle: the Deploy to Cloudflare button requires a self-contained directory. Generate it once from the public entrypoint (packing script),
+// and assert that it uses the same bindings, DO migrations, and D1 migrations as the official Worker, plus all prompt metadata the button needs.
 
 const relay = fileURLToPath(new URL("..", import.meta.url).href);
 let out = "";
@@ -39,7 +39,7 @@ describe("自建一体包", () => {
       (config["migrations"] as { tag: string }[]).map(({ tag }) => tag),
       ["v1", "v2"],
     );
-    // 留空即 fail closed：按钮逐项提示，填错前账号路由不可用。
+    // Empty strings mean fail-closed: the button prompts for each field, and account routes stay disabled until filled.
     assert.deepEqual(config["vars"], { SIGO_WEB_ORIGIN: "", SIGO_SERVICE_ORIGIN: "" });
   });
 

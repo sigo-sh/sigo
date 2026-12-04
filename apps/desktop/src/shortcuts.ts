@@ -48,7 +48,7 @@ function menuItems(
             desktopShortcutBindings(id, platform, snapshot.confirmed.includes(id))
           ).join(" / ")
         : "";
-      // 键位是菜单文字。Electron 的原生 accelerator 会绕过页面实时焦点和组字判断。
+      // Keybindings are display-only menu text; native Electron accelerators would bypass live page focus and IME composition checks.
       return {
         id,
         label: hint ? `${name}  ${hint}` : name,
@@ -59,7 +59,7 @@ function menuItems(
   );
 }
 
-/** 应用菜单：登记的快捷键分在 Sigo / 视图 / 终端三栏，编辑和窗口沿用系统角色。 */
+/** Application menu: registered shortcuts are grouped under Sigo / View / Terminal; Edit and Window use system roles. */
 function installAppMenu(
   snapshot: DesktopShortcutSnapshot | undefined,
   dispatch: (id: DesktopMenuAction) => void,
@@ -110,7 +110,7 @@ function installAppMenu(
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-/** 原生按键正常送入页面；这里仅派发菜单的显式选择。 */
+/** Native key events go straight to the page; this only dispatches explicit menu selections. */
 export function createDesktopShortcutMenu() {
   let target: BrowserWindow | undefined;
   let active: DesktopShortcutSnapshot | undefined;
@@ -142,7 +142,7 @@ export function createDesktopShortcutMenu() {
       const clear = () => {
         if (target === view) render();
       };
-      // 主框架提交新文档时清旧菜单。应用内路由仅更新作用域代次。
+      // Clear stale menus when the main frame commits a new document; in-app routing only bumps scope generation.
       view.webContents.on("did-navigate", clear);
       view.webContents.on("render-process-gone", clear);
       view.once("closed", () => {

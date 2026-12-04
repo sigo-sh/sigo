@@ -26,7 +26,7 @@ const cores = [
 
 const worktree = (path: string, branch: string | null, head: string) => ({ path, branch, head });
 
-/** 仓库投影：主检出 `/r/sigo`，可带一个关联工作树；`checkout` 是 Space 实际所在的检出。 */
+/** Repository projection: primary checkout `/r/sigo` with an optional linked worktree; `checkout` is the Space's actual checkout. */
 function projection({
   commonDir = "/r/sigo/.git",
   checkout = { path: "/r/sigo", branch: "main", head: null, behind: 2, linked: false },
@@ -187,7 +187,7 @@ describe("computerSpaces", () => {
           "sp-gone": "/repos/edgex-web/.worktrees/gone/apps/web",
           "sp-sigo": "/repos/sigo",
           "sp-sigo-wt": "/repos/sigo.worktrees/wt-1/apps/web",
-          // 首终端已经回到 home：不能因为旧 folder 在 worktree 里就继续缩进。
+          // First terminal is already back in home: do not keep indenting just because the old folder was inside a worktree.
           "sp-moved": "/Users/developer",
           "sp-orphan": "/repos/other/.worktrees/gone",
         },
@@ -248,7 +248,7 @@ describe("computerSpaces", () => {
         },
       },
     ]);
-    // 仓库投影仍能纠正有仓库的 Space；没有 places 的非 Git Space 退回 folder。
+    // Repository projection still corrects Spaces with repositories; non-Git Spaces without places fall back to folder.
     expect(rows.map(({ name }) => name)).toEqual(["edgeX-core-app", "plain"]);
   });
 });

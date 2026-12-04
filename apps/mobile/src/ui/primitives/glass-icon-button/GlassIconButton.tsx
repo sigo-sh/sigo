@@ -1,5 +1,5 @@
-// 玻璃圆按钮（Android / iOS < 26 退化）：实底圆形图标按钮，结构与 iOS 26 玻璃版一致。
-// iOS 26+ 由 metro 取 `GlassIconButton.ios.tsx` 的系统玻璃按钮。
+// Glass circle button (Android / iOS < 26 fallback): solid circular icon button matching the iOS 26 glass variant structure.
+// iOS 26+ resolves the system glass button from `GlassIconButton.ios.tsx` via Metro.
 import { Pressable } from "react-native";
 
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
@@ -17,7 +17,7 @@ interface GlassIconButtonProps {
   readonly testID?: string | undefined;
 }
 
-/** 与 iOS 26 系统栏按钮同视觉高度（44）的圆形按钮。 */
+/** Circular button matching the iOS 26 system bar button visual height (44). */
 const SIZE = 44;
 
 export function GlassIconButton({

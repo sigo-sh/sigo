@@ -11,8 +11,8 @@ import type { ShortcutItem } from "./datePickerShared.ts";
 import type { CalendarView } from "./useDatePickerView.ts";
 
 /**
- * 日期格不是通用按钮：选中 / 范围中段 / 今天 / 禁用由 react-day-picker 的 modifiers
- * 组合决定，保留原生 `<button>` 才能完整接收 DayButton 的属性与 ref。
+ * Date cells are not generic buttons: selected / range-middle / today / disabled states are driven by
+ * react-day-picker modifiers, so keep a native `<button>` to forward all DayButton props and ref cleanly.
  */
 export function DatePickerDayButton({
   className,

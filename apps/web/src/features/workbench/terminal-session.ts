@@ -1,5 +1,6 @@
-// 终端观察窗格的连接生命周期：建连接对象，在主区（或单个终端页）的单画布上开渲染器，把终端挂到数据通道上
-// （ADR-0028，local-vt-link.ts），处理可见性与字体变更。本机电脑与经中继的远程电脑同一条路径。
+// Connection lifecycle for terminal observation Panes: create the viewer connection, open a renderer on the main area's (or standalone terminal page's)
+// single canvas, attach the terminal to the data channel (ADR-0028, local-vt-link.ts), and handle visibility and font changes.
+// Local Computers and relayed remote Computers share the exact same path.
 import type { ControlHolder, TerminalGrid, TerminalReference } from "@sigo/terminals/contract";
 import type { Dispatch, SetStateAction } from "react";
 
@@ -26,18 +27,18 @@ export interface TerminalSessionPorts {
   client: EnvironmentClient;
   windowScene: WindowSceneHandoff | undefined;
   reference: TerminalReference;
-  /** 内层画面容器（`[hidden]` 判断与视图挂载用）。 */
+  /** Inner screen container (for `[hidden]` checks and view mounting). */
   host(): HTMLDivElement | null;
-  /** 视图挂上后交给原生滚动视口（SIGO-195）。 */
+  /** Hand off to the native scroll viewport once the view is attached (SIGO-195). */
   attachViewport: AttachTerminalViewport;
-  /** 外层视口（尺寸与滚动位置）。 */
+  /** Outer viewport (size and scroll position). */
   viewport(): HTMLDivElement | null;
   connection: { current: ViewerConnection | null };
   visible(): boolean;
   preparing(): boolean;
-  /** 依赖的 core 或机器目标此刻失联（SIGO-257/259）：暂停输入，画面留着最后一帧。 */
+  /** Backing core or Machine target is currently lost (SIGO-257/259): pause input and keep the last frame visible. */
   coreLost(): boolean;
-  /** 失联恢复后的自动重附着（SIGO-257）：沿用接管仲裁，不抢别的设备持有的输入权。 */
+  /** Automatic reattach after recovery (SIGO-257): uses takeover arbitration without stealing input control held by another device. */
   recovery: boolean;
   fontSize(): number;
   fontFamily(): string;
@@ -46,23 +47,23 @@ export interface TerminalSessionPorts {
   setGrid(grid: TerminalGrid | undefined): void;
   setError: Dispatch<SetStateAction<string>>;
   setNotice: Dispatch<SetStateAction<TakeoverNotice | undefined>>;
-  /** 恢复门控（SIGO-257）：新首帧与本次输入权就绪前为 true。 */
+  /** Recovery gate (SIGO-257): true until the new first frame and current control state are ready. */
   setRecoveryGated?: ((gated: boolean) => void) | undefined;
   reportViewers(viewers: readonly ControlHolder[]): void;
-  /** 每画出一屏新画面时上报（core 失联横幅显示最后一帧的时间）。 */
+  /** Reported whenever a new screen frame is drawn (used by the core-lost banner to show the last frame timestamp). */
   onFrame?: ((at: number) => void) | undefined;
   onConnectionEnd(): void;
 }
 
-/** 活着的连接：可见性、失联暂停与字体变更由窗格驱动，卸载时 dispose。 */
+/** Live session: visibility, loss pause, and font changes are driven by the Pane; disposed on unmount. */
 export interface TerminalSession {
   applyVisibility(): void;
-  /** core 或机器目标失联：撤掉焦点与未提交的输入（输入层按 `coreLost` 暂停）。 */
+  /** Core or Machine target lost: drop focus and uncommitted input (the input layer pauses via `coreLost`). */
   applyCoreLost(): void;
   applyFont(): void;
-  /** 让终端程序整屏重画；没有输入权时返回 false。 */
+  /** Ask the terminal program to Redraw the full screen; returns false if this client does not hold control. */
   redraw(): boolean;
-  /** 此刻能否重绘（持有输入权且可见）。 */
+  /** Whether Redraw is currently allowed (holding control and visible). */
   canRedraw(): boolean;
   dispose(): void;
 }
@@ -93,7 +94,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   connection.current = viewer;
   let releaseRenderer: (() => void) | undefined;
 
-  /** 作废还没提交的输入（组字、待贴的图片）。 */
+  /** Invalidate uncommitted input (IME composition, pending pasted image). */
   function discardInput() {
     viewer.cancelClipboard?.();
     viewer.inputRevision = (viewer.inputRevision ?? 0) + 1;
@@ -105,7 +106,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     discardInput();
   });
   signal.addEventListener("abort", stopInputSuspension, { once: true });
-  // 窗口交接进行中（换电脑、换页面）：撤掉焦点与未提交的输入。
+  // Window handoff in progress (switching Computers or pages): drop focus and uncommitted input.
   const windowScene = ports.windowScene;
   let blocked = windowScene?.blocksInput() ?? false;
   const stopWindow = windowScene?.subscribe(() => {
@@ -142,7 +143,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       endConnection();
       releaseRenderer?.();
     };
-    // 窗格画在所在主区（或单个终端页）的单画布上（SIGO-286）。
+    // Draw the Pane onto the single canvas of its main area (or standalone terminal page, SIGO-286).
     const stage = await canvasStageFor(element);
     if (signal.aborted) return;
     if (!stage) throw new TerminalRendererUnavailable();
@@ -215,7 +216,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     discardInput();
   }
 
-  /** 字体和字号就地改视图；行列由舞台按新字宽重排（布局引擎 onGrid）。 */
+  /** Update font family and size in place on the view; the stage reflows cols/rows to the new cell width (layout engine onGrid). */
   function applyFont() {
     if (connection.current !== viewer) return;
     const terminal = viewer.terminal;
@@ -226,7 +227,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
 
   void observe(hostElement).catch((error: unknown) => {
     if (signal.aborted) return;
-    // 渲染器或跨源隔离不可用：说清原因，不让人以为是电脑离线。
+    // Renderer or cross-origin isolation unavailable: explain why instead of making it look like the Computer is offline.
     if (
       error instanceof TerminalRendererUnavailable ||
       error instanceof TerminalPresentationUnavailable

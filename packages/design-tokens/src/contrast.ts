@@ -1,11 +1,11 @@
 /**
- * 对比度元数据：文字类 token 声明自己画在哪些面、按什么角色量阈值。
- * 通用对比度闸会枚举 mode × token × 承载面断言。
+ * Contrast metadata: text-like tokens declare which surfaces they render on and which role threshold applies.
+ * The general contrast gate asserts across every mode x token x backing surface combination.
  */
 import type { Mode, Platform } from "./modes.ts";
 
 /**
- * WCAG 2.x：正文 4.5:1；大字 / 图标 / 控件边界 3:1。
+ * WCAG 2.x: 4.5:1 for body text; 3:1 for large text / icons / control edges.
  */
 export type ContrastRole = "text" | "large-text" | "icon" | "control-edge" | "disabled";
 
@@ -17,7 +17,7 @@ export const CONTRAST_MIN: Readonly<Record<ContrastRole, number>> = {
   disabled: 3,
 };
 
-/** 承载面：token 名，或「某色按 alpha 叠在某面上」的合成面。 */
+/** Backing surface: a token name, or a composite surface layering a tinted color at alpha over a base surface. */
 export type Surface =
   | string
   | { readonly tint: string; readonly alpha?: number; readonly over: string };

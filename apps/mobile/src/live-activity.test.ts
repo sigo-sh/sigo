@@ -10,7 +10,7 @@ import { expect, test } from "vitest";
 
 import { INBOX_LINK, isInboxLink } from "./inbox/inbox-link.ts";
 
-// 实时活动跨了 TS 契约、主 App 原生模块和 Widget Extension 三处，这里核对它们没有走样。
+// Live Activity spans the TS contract, the main app native module, and the Widget Extension; verify they stay in sync.
 const root = resolve(import.meta.dirname, "..");
 const read = (path: string) => readFileSync(resolve(root, path), "utf8");
 const appAttributes = read("modules/live-activity/ios/SigoActivityAttributes.swift");

@@ -13,19 +13,23 @@ import {
 import { validTerminalImage } from "./terminal-image-format.ts";
 import { terminalImagePathArgument } from "./terminal-image-path.ts";
 
-// 经数据通道的图片粘贴（ADR-0027，执行者按 ADR-0028 从终端 Host 换成客户端加 Companion，SIGO-288）。
+// Image paste over the data channel (ADR-0027; moved from terminal host to client + Companion per ADR-0028, SIGO-288).
 //
-// 客户端把图片切成 ≤32 KiB 的 image 记录发来（同一 pasteId，offset 递增，末片带 last 与此刻的括号粘贴模式）。
-// 这里边收边交给 herdr-core 落盘（本机 core 用分块文件 RPC；`hc machine` 目标收齐后经宿主 core 转发），
-// 不占数据通道的处理队列：上传期间终端按键与画面照常。收齐后核对格式，core 给出目标机路径，按目标平台引用，
-// 末片的输入权代次仍是当前租约时才写进终端（与按键同一条 TerminalControl.input），回 paste 记录。
+// The client slices the image into <= 32 KiB `image` records (same `pasteId`, increasing `offset`, final slice
+// carrying `last` and the current bracketed-paste mode). Companion streams chunks to `herdr-core` as they arrive
+// (chunked file RPC for local core; forwarded through host core once complete for `hc machine` targets) without
+// blocking the data channel queue so typing and output continue uninterrupted. Once complete, Companion validates
+// the format, receives the path on the target machine from core, quotes it for the target platform, writes it to
+// the terminal only if the final slice's input-lease epoch is still current (same `TerminalControl.input` path
+// as keystrokes), and replies with a `paste` record.
 //
-// 取消（ADR-0027）：客户端发 paste_cancel（切换窗格、失焦等）、本挂载收到后续输入、挂载结束或通道结束时，
-// 尚未提交的粘贴一律取消，已开始的落盘交给 core 回收（put_abort），路径不再写入。
+// Cancellation (ADR-0027): on client `paste_cancel` (pane switch, focus loss, etc.), subsequent input on this mount,
+// unmount, or channel close, any uncommitted paste is cancelled, in-flight core transfers are aborted (`put_abort`),
+// and the path is never written.
 
 type ImageRecord = Extract<UpstreamRecord, { kind: "image" }>;
 
-/** 一次落盘：边收边写，`finish` 给出 core 存下的路径（以及前台程序名，Windows 引用要用）。 */
+/** Single landing transfer: streams chunks as they arrive; `finish` returns the saved path (and foreground process name for Windows quoting). */
 export interface ImageLanding {
   chunk(offset: number, data: Buffer): Promise<void>;
   finish(): Promise<{ path: string; foreground?: string | undefined } | undefined>;
@@ -46,10 +50,10 @@ const extensions = {
   "image/webp": "webp",
 } satisfies Record<TerminalImageType, string>;
 
-/** 每个挂载同时进行的粘贴上限；超出的新粘贴直接回「未写入」。 */
+/** Max concurrent pastes per mount; additional pastes immediately reply rejected. */
 const MAX_PASTES_PER_MOUNT = 4;
 
-/** 默认落盘：本机 core 按片写；机器目标在 finish 时整份经宿主 core 转发（有单独时限）。 */
+/** Default landing: local core writes chunk-by-chunk; machine targets forward the full buffer via host core on finish (with its own timeout). */
 export const openImageLanding: OpenImageLanding = async (route, name, total, signal) => {
   const { machine } = route;
   if (machine) {
@@ -89,9 +93,9 @@ export const openImageLanding: OpenImageLanding = async (route, name, total, sig
 
 export interface MountImagePorts {
   readonly open: OpenImageLanding;
-  /** 这个挂载正在查看的 core 实例（第一条观察事件之后才有）。 */
+  /** Core instance currently observed by this mount (available after the first observation event). */
   route(): CoreObservationRoute | undefined;
-  /** 按 `epoch` 代次写入路径字节：代次已不是当前租约、或写不进去时返回 false。 */
+  /** Write path bytes under `epoch`: returns false if `epoch` is no longer the current lease or write fails. */
   write(epoch: number, bytes: Uint8Array): boolean;
   reply(pasteId: number, result: PasteResult): void;
 }
@@ -104,12 +108,12 @@ interface Paste {
   readonly controller: AbortController;
   readonly landing: Promise<ImageLanding>;
   received: number;
-  /** 落盘按片串行；上一片写完才写下一片。 */
+  /** Serialize landing writes per chunk; wait for the previous chunk before writing the next. */
   chain: Promise<void>;
   settled: boolean;
 }
 
-/** 一个挂载上的图片粘贴。 */
+/** Image pastes on a single mount. */
 export class MountImages {
   readonly #ports: MountImagePorts;
   readonly #pastes = new Map<number, Paste>();
@@ -139,13 +143,13 @@ export class MountImages {
     this.#append(current, record);
   }
 
-  /** 客户端取消这一次粘贴。 */
+  /** Client cancelled this paste. */
   cancel(pasteId: number): void {
     const paste = this.#pastes.get(pasteId);
     if (paste) this.#settle(paste, "rejected");
   }
 
-  /** 这次粘贴的分片被拒（代次过期、没有输入权）：撤掉，不回结果（回执已经告诉客户端）。 */
+  /** Chunk of this paste was rejected (stale epoch or no input lease): abort without replying (ack already informed client). */
   drop(pasteId: number): void {
     const paste = this.#pastes.get(pasteId);
     if (!paste) return;
@@ -153,12 +157,12 @@ export class MountImages {
     this.#abort(paste);
   }
 
-  /** 本挂载收到后续输入：尚未提交的粘贴全部取消（用户后来的输入优先）。 */
+  /** Subsequent input arrived on this mount: cancel all uncommitted pastes (newer user input takes precedence). */
   supersede(): void {
     for (const paste of this.#pastes.values()) this.#settle(paste, "rejected");
   }
 
-  /** 挂载或通道结束：取消，不再回复。 */
+  /** Mount or channel ended: cancel without replying. */
   dispose(): void {
     for (const paste of this.#pastes.values()) {
       paste.settled = true;
@@ -174,7 +178,7 @@ export class MountImages {
       record.total,
       controller.signal,
     );
-    // 落盘没开起来时由串行链上的那一步报错收尾；这里只免掉未处理的拒绝。
+    // If opening the landing transfer fails, the serialized chain reports and settles it; suppress unhandled rejection here.
     landing.catch(() => undefined);
     const paste: Paste = {
       id: record.pasteId,
@@ -218,14 +222,14 @@ export class MountImages {
     const argument = terminalImagePathArgument(file.path, file.foreground);
     if (!argument) return this.#settle(paste, "path_invalid");
     const text = bracketed ? `\x1b[200~${argument}\x1b[201~` : argument;
-    // 路径提交前最后一次核对：代次仍是这次粘贴发起时的租约才写（ADR-0027）。
+    // Final check before committing the path: write only if the lease epoch still matches the one when paste started (ADR-0027).
     this.#settle(paste, this.#ports.write(epoch, Buffer.from(text)) ? "done" : "rejected");
   }
 
   #settle(paste: Paste, result: PasteResult) {
     if (paste.settled) return;
     paste.settled = true;
-    // 写入之后不再需要落盘连接；没写入的交给 core 丢弃未完成的传输。
+    // After writing, the landing connection is no longer needed; if unwritten, let core discard the incomplete transfer.
     this.#abort(paste);
     this.#ports.reply(paste.id, result);
   }

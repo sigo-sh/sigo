@@ -1,11 +1,11 @@
-"""测试 PTY 内的程序。按键只从 stdin 接收，旁路 socket 仅用于读取观测值。
+"""Program run inside a test PTY. Keystrokes come only from stdin; the sideband socket is only for reading observed state.
 
-第二个参数是画面模式：`fullscreen` 像 vim 一样进 alt screen 并开 SGR 鼠标上报，用来验收滚轮与点击；
-`link` 在第二行画一个 OSC 8 链接，`keyboard-events` 开启 kitty 按键事件上报。
-`history-keys` 先填历史。stdin 的 e/z 开关增强、v/b 开关备用屏；增强 PageUp 的松开也会退出增强模式。
-`grid` 在 SIGWINCH 后按实际行列在右下角重画 X。
-`search-history` 写入 1004 条带编号的匹配，其中最早一条区分大小写。
-各模式都数收到的 SIGWINCH（读数 `winches`），用来核对一次获得注意只改一次 PTY 尺寸。
+The second argument sets the screen mode: `fullscreen` enters the alt screen like vim and enables SGR mouse reporting to verify wheel and click handling;
+`link` draws an OSC 8 link on the second line; `keyboard-events` enables kitty keyboard event reporting.
+`history-keys` pre-fills scrollback history. stdin e/z toggles kitty enhancement and v/b toggles the alt screen; releasing enhanced PageUp also exits enhancement mode.
+`grid` redraws X at the bottom-right corner using actual rows and columns after SIGWINCH.
+`search-history` writes 1004 numbered matches, with the earliest one case-sensitive.
+All modes count received SIGWINCH signals (`winches`), used to verify that a single attention change resizes the PTY only once.
 """
 
 import base64
@@ -78,10 +78,10 @@ def main():
         suffix = ("\r\n\x1b[48;2;%d;%d;%dm" % rgb).encode() + b" " * 12 + b"\x1b[0m"
 
     if continuous:
-        # 独立色标用于逐帧核对，第三行链接可命中，历史行用于核对回看位置。
+        # Independent color marker for frame-by-frame verification; row 3 link is clickable; history lines verify scrollback position.
         os.write(1, b"".join(f"HISTORY-{i:03d}\r\n".encode() for i in range(400)))
         suffix += b"\r\n\x1b]8;;https://sigo.example/doc\x1b\\docs\x1b]8;;\x1b\\"
-        # 第六行是真实 kitty 图层，压住放置帧时不可把单独的文字画面发布。
+        # Row 6 holds a real kitty graphics layer; when overlaying the placement frame, a text-only frame must not be published separately.
         picture = base64.b64encode(bytes((80, 50 + 42 * (index % 4), 180, 255)) * 2)
         image_row = b"\x1b[6;1H\x1b_Gi=8,p=1,a=T,f=32,s=2,v=1,c=8,r=2,q=2;" + picture + b"\x1b\\"
         if not once:
@@ -103,7 +103,7 @@ def main():
     if redraw:
         def redraw_after_resize(_signal, _frame):
             nonlocal resize_redraws
-            # 模拟先清屏、再分批输出的终端程序。
+            # Simulate a terminal program that clears the screen first and then writes output in batches.
             os.write(1, b"\x1b[2J\x1b[H")
             time.sleep(0.15)
             paint()
@@ -130,7 +130,7 @@ def main():
             ready, _, _ = select.select([0, monitor], [], [], timeout)
             if continuous and time.monotonic() >= next_tick:
                 tick += 1
-                # 后加入的真实查看流也能收到完整图片，使用同一 placement id 替换原放置。
+                # Ensure newly joined live viewers also receive the full image by replacing the placement with the same placement id.
                 content = image_row if not once and tick % 4 == 0 else b""
                 os.write(1, content + f"\x1b[4;1HTICK-{tick:08d}".encode())
                 next_tick = time.monotonic() + 0.15

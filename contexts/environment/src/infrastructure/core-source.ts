@@ -13,11 +13,11 @@ import { CoreSessions } from "./core-sessions.ts";
 import { loadEnvironmentId } from "./environment-identity.ts";
 import { scanLocalCoreSockets } from "./local-core-sockets.ts";
 
-// core 来源：工作台、桌面托管的 Companion 和命令行 Companion 都从这里取 core socket。
-// 顺序是显式 HC_SOCKET → 状态目录里保存的选择 → 本机扫描。保存的 core 不在时不回退到扫描，
-// 由调用方报告「不可达」并让用户改选。
+// Core source: Local workbench, Desktop-managed Companion, and CLI Companion all resolve the core socket here.
+// Order: explicit HC_SOCKET -> saved selection in state directory -> local scan. If a saved core is missing,
+// do not fall back to scanning; let the caller report unreachable and allow the user to choose another.
 
-/** core socket 路径：非空、不超过 `MAX_CORE_SOCKET_PATH` 的绝对路径。外部送来的 socket 都按它收窄。 */
+/** Core socket path: non-empty absolute path within `MAX_CORE_SOCKET_PATH`. External socket inputs are narrowed with this schema. */
 export const coreSocketPathSchema: z.ZodString = z
   .string()
   .min(1)
@@ -45,7 +45,7 @@ function openSelectionDatabase(directory: string): DatabaseSync {
   return database;
 }
 
-/** 保存用户选的 core（桌面「更改」「换一个 socket」）；socket 必须是绝对路径。 */
+/** Save the user's selected core ("Change" / "Switch socket" in Desktop); socket must be an absolute path. */
 export function saveCoreSelection(directory: string, socket: string): void {
   assertSocketPath(socket, "The selected core");
   const database = openSelectionDatabase(directory);
@@ -58,7 +58,7 @@ export function saveCoreSelection(directory: string, socket: string): void {
   }
 }
 
-/** 保存的 core socket；没选过时返回 undefined。读回的值仍按外部输入校验。 */
+/** Saved core socket; returns undefined if none has been selected. Read-back values are still validated as external input. */
 export function loadCoreSelection(directory: string): string | undefined {
   const database = openSelectionDatabase(directory);
   try {
@@ -72,7 +72,7 @@ export function loadCoreSelection(directory: string): string | undefined {
   }
 }
 
-/** 按「HC_SOCKET → 保存的选择 → 本机扫描」取这一刻的 core 来源。HC_SOCKET 不是绝对路径时抛错。 */
+/** Resolve the current core source in order: HC_SOCKET -> saved selection -> local scan. Throws if HC_SOCKET is not an absolute path. */
 export async function resolveCoreSource(directory: string): Promise<CoreSource> {
   const explicit = process.env.HC_SOCKET;
   if (explicit) {
@@ -83,12 +83,12 @@ export async function resolveCoreSource(directory: string): Promise<CoreSource> 
   return { kind: "scanned", sockets: await scanLocalCoreSockets() };
 }
 
-/** 给 `CoreSessions` 用的 socket 来源：每次连接前重新解析，换了选择后下一次连接即生效。 */
+/** Socket source for `CoreSessions`: re-resolves before each connect so a new selection takes effect on the next connection. */
 export function coreSocketSource(directory: string): () => Promise<string[]> {
   return async () => (await resolveCoreSource(directory)).sockets;
 }
 
-/** 检查来源里的 core 是否可达。连不上任何一个时报告 unreachable，不改用别的来源。 */
+/** Check whether cores in the source are reachable. Reports unreachable if none can be reached without falling back to other sources. */
 export async function reportCores(source: CoreSource, signal?: AbortSignal): Promise<CoreReport> {
   try {
     const sessions = await new CoreSessions(source.sockets).list(signal);
@@ -105,8 +105,8 @@ function countTerminals(directory: unknown): number {
 }
 
 /**
- * 「更改」「换一个 socket」里列出的候选：本机扫描结果，逐个探测是否可达。调用方刚扫描过时传入
- * `scanned`（例如 `resolveCoreSource` 给出的 scanned 来源），不再扫第二遍。
+ * Candidates listed under "Change" / "Switch socket": locally scanned sockets probed for reachability.
+ * Pass `scanned` when the caller just scanned (for example, a `scanned` source from `resolveCoreSource`) to avoid scanning twice.
  */
 export async function listCoreCandidates(
   options: { scanned?: readonly string[]; signal?: AbortSignal } = {},

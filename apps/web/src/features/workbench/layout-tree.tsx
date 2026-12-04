@@ -6,10 +6,10 @@ import { canRunShortcut, consumeFocusKey } from "./shortcuts.ts";
 import { MIN_PANE_PIXELS, dragWeights, pairPercent, type DragStart } from "./split-weights.ts";
 import { minimumViewportSize } from "./terminal-viewport.ts";
 
-// 窗格区的布局树：row / column 按 flex 权重分空间，相邻窗格之间是一根可拖动的分隔线。
-// 拖动过程中只改本地草稿，松手才交给 onResize 写回一次（resize-split）。
-// 单画布（SIGO-286，`engine`）：卡片与分隔线的位置改由布局引擎算、直接写到元素上（分支元素不占盒子）；拖动草稿在
-// pointermove 里同步交给引擎，卡片、画布与行列同帧重排。
+// Layout tree for the pane area: row / column split space by flex weight, with a draggable divider between adjacent panes.
+// Only local draft state changes during drag; onResize is committed once on release (resize-split).
+// Single canvas (SIGO-286, `engine`): card and divider positions are computed by the layout engine and written directly to elements (branch elements have no box);
+// drag drafts are forwarded synchronously to the engine in pointermove so cards, canvas, and rows/columns reflow on the same frame.
 
 export interface SplitResize {
   splitId: string;
@@ -38,7 +38,7 @@ export function focusedDivider(node: LayoutNode, paneId: string): DividerTarget 
   );
 }
 
-/** 元素的盒子；布局引擎排版时分支元素不占盒子（display: contents），取子元素的并集。 */
+/** Element bounding box; when laid out by the engine, branch elements have no box (display: contents), so take the union of their children. */
 function boxOf(element: Element): { width: number; height: number } {
   const box = element.getBoundingClientRect();
   if (box.width || box.height || getComputedStyle(element).display !== "contents") return box;
@@ -53,7 +53,7 @@ function boxOf(element: Element): { width: number; height: number } {
   return { width: right - left, height: bottom - top };
 }
 
-/** 读实际主轴。窄屏下 row 也可能纵向排列。 */
+/** Read actual main axis; a row may also stack vertically on narrow screens. */
 export function measureDivider(divider: HTMLElement) {
   const before = divider.previousElementSibling;
   const after = divider.nextElementSibling;
@@ -79,7 +79,7 @@ export function measureDivider(divider: HTMLElement) {
     if (!children.length) return MIN_PANE_PIXELS;
     if (vertical !== getComputedStyle(node).flexDirection.startsWith("column"))
       return Math.max(...children.map(minimum));
-    // 同向嵌套的各子树继续按自己的权重分配，保住最先触到下限的一侧。
+    // Same-axis nested subtrees keep allocating by their own weights, preserving the side that hits its minimum first.
     const total = children.reduce((sum, child) => sum + size(child), 0);
     return (
       size(node) -
@@ -96,7 +96,7 @@ export function measureDivider(divider: HTMLElement) {
   };
 }
 
-/** 单画布的布局引擎与这棵树所在的标签。 */
+/** Single-canvas layout engine and the tab this tree belongs to. */
 export interface TreeEngine {
   stage: CanvasStage;
   tab: TabKey;
@@ -106,7 +106,7 @@ interface TreeProps {
   node: LayoutNode;
   engine?: TreeEngine | undefined;
   expanded: string | undefined;
-  /** 写回不可用（布局没读到、上一次改动未确认）时不让拖。 */
+  /** Disable dragging when write-back is unavailable (layout not loaded or previous edit unconfirmed). */
   resizeDisabled: boolean;
   onResize: (resize: SplitResize) => void;
   onAdjust: (target: DividerTarget, element: HTMLElement) => boolean;
@@ -147,7 +147,7 @@ function LayoutBranch({ hidden, ...props }: TreeProps & { hidden: boolean }) {
   const { node, expanded, resizeDisabled, onResize, onAdjust, preview, engine } = props;
   const children = node.children ?? [];
   const stored = children.map((child) => child.size?.weight ?? 1);
-  // 草稿只在布局里这组权重没变时有效：写回成功后新快照带来新权重，草稿自然失效，不会闪回旧比例。
+  // Draft stays valid only while these weights in layout are unchanged: a new snapshot after write-back brings new weights and invalidates the draft without flashing old ratios.
   const base = JSON.stringify(children.map((child) => [child.id, child.size?.weight ?? null]));
   const [draft, setDraft] = useState<{ base: string; weights: number[] }>();
   const weights = draft?.base === base ? draft.weights : stored;
@@ -208,7 +208,7 @@ function SplitDivider({
 }: {
   index: number;
   engine: (TreeEngine & { splitId: string }) | undefined;
-  /** 分隔线本身的走向：row 里是竖线，column 里是横线。 */
+  /** Divider orientation: vertical line inside a row, horizontal line inside a column. */
   orientation: "vertical" | "horizontal";
   weights: readonly number[];
   disabled: boolean;
@@ -241,7 +241,7 @@ function SplitDivider({
     if (!current) return;
     const pointer = current.vertical ? event.clientY : event.clientX;
     current.latest = dragWeights(current.start, pointer - current.pointer);
-    // 单画布：先同步交给布局引擎（卡片、画布、行列这一帧就改），React 草稿只管读屏的数值。
+    // Single canvas: pass synchronously to the layout engine first (cards, canvas, and rows/columns update this frame); React draft only feeds screen-reader values.
     engine?.stage.setDraft(engine.tab, engine.splitId, current.latest);
     onDraft(current.latest);
   }

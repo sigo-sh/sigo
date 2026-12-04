@@ -1,10 +1,11 @@
 import { z } from "zod";
 
 /**
- * 主线程长帧（SIGO-176）。React-free。
+ * Main-thread long frames (SIGO-176). React-free.
  *
- * 支持 Long Animation Frames API 的引擎（Chromium、Electron）按 LoAF 条目记录并按脚本归因；
- * 不支持的引擎（WebKit）退回 rAF 帧间隔：超过 50ms 的间隔记一次长帧，没有归因。
+ * Engines supporting the Long Animation Frames API (Chromium, Electron) record LoAF entries with script
+ * attribution; unsupported engines (WebKit) fall back to rAF frame gaps: intervals over 50ms count as
+ * a long frame without attribution.
  */
 
 const LONG_FRAME_MS = 50;
@@ -17,7 +18,7 @@ const scriptSchema = z.object({
   duration: z.number(),
 });
 
-// LoAF 条目 `toJSON()` 的形状；浏览器 API 也按外部输入收窄。
+// Shape of a LoAF entry from `toJSON()`; browser APIs are also narrowed as external input.
 const entrySchema = z.object({
   startTime: z.number(),
   duration: z.number(),
@@ -39,7 +40,7 @@ export interface LongFrameSource {
 }
 
 export interface LongFrameSummary {
-  /** 是否有 LoAF；false 时数字来自 rAF 间隔，没有归因。 */
+  /** Whether LoAF is supported; when false, numbers come from rAF gaps without attribution. */
   readonly supported: boolean;
   readonly count: number;
   readonly totalMs: number;
@@ -49,7 +50,7 @@ export interface LongFrameSummary {
 
 export interface LongFrames {
   readonly supported: boolean;
-  /** 记一条 LoAF 条目（`toJSON()` 结果）；形状不对就忽略。 */
+  /** Record a LoAF entry (`toJSON()` output); invalid shapes are ignored. */
   record(entry: unknown): void;
   summary(limit?: number): LongFrameSummary;
   reset(): void;
@@ -119,7 +120,7 @@ export function supportsLongAnimationFrames() {
   );
 }
 
-/** 开始采集，返回停止函数。 */
+/** Starts collecting long frames and returns a stop function. */
 export function observeLongFrames(frames: LongFrames): () => void {
   if (frames.supported) {
     const observer = new PerformanceObserver((list) => {
@@ -128,7 +129,7 @@ export function observeLongFrames(frames: LongFrames): () => void {
     observer.observe({ type: "long-animation-frame", buffered: true });
     return () => observer.disconnect();
   }
-  // 退路：前台时每帧量间隔。后台页 rAF 本来就停，不计。
+  // Fallback: measure per-frame gaps while in the foreground. Background tabs pause rAF and are skipped.
   let last = 0;
   let handle = requestAnimationFrame(function tick(now) {
     if (last && document.visibilityState === "visible" && now - last > LONG_FRAME_MS)

@@ -15,17 +15,19 @@ import {
   type MountQueue,
 } from "./terminal-output-queue.ts";
 
-// 终端数据通道下行输出调度器（SIGO-323）：
-// 1. 短窗口微批合包（≤1 ms 或满 64 KiB），空载首包与交互回显 0 ms 直发。
-// 2. 聚焦/小包优先出队，多挂载竞争时对非聚焦刷屏施加紧凑水位与 4 ms 节拍；
-//    聚焦小包与已扣减中继预算的 immediate 项不受其阻塞。
-// 3. 同一 mountId 严格保序，支持 size/unmounted 前同步 flush、unmount 丢弃与 dispose 清理。
+// Downstream output scheduler for the terminal data channel (SIGO-323):
+// 1. Short-window micro-batching (<= 1 ms or 64 KiB full); idle first packets and interactive echo flush at 0 ms.
+// 2. Prioritizes focused and small packets; applies tight watermarks and 4 ms pacing to competing unfocused bulk
+//    streams without blocking focused small packets or Relay-budgeted `immediate` items.
+// 3. Strictly preserves order per `mountId`, supporting synchronous flush before `size`/`unmounted`, drop on `unmount`,
+//    and cleanup on `dispose`.
 
 const DEFAULT_BATCH_WINDOW_MS = 1;
 const DEFAULT_BURST_IDLE_MS = 4;
 const DEFAULT_MAX_BATCH_BYTES = 256 * 1024;
 const DEFAULT_MOUNT_QUEUE_LIMIT_BYTES = 128 * 1024;
-// 交互小包插队阈值（4 KiB）、多挂载竞争刷屏节拍（4 ms）、输入让路窗（16 ms）与聚焦自刷屏免节流窗（50 ms）。
+// Threshold for interactive small-packet queue-jumping (4 KiB), competing bulk pacing (4 ms),
+// input yield window (16 ms), and focused self-bulk throttle-exemption window (50 ms).
 const INTERACTIVE_BYTES = 4 * 1024;
 const BULK_COMPETING_PACE_MS = 4;
 const INTERACTIVE_YIELD_MS = 16;
@@ -43,7 +45,7 @@ export interface OutputSchedulerOptions {
   mountQueueLimitBytes?: number;
 }
 
-/** 单轮未发出时的等待原因；发出数据时返回 undefined。 */
+/** Reason no flush occurred in a pass; `undefined` when data was sent. */
 interface WaitState {
   readonly blockedByWater: boolean;
   readonly bypassDelayMs: number | undefined;
@@ -58,12 +60,12 @@ export class TerminalOutputScheduler {
   readonly #burstIdleMs: number;
   readonly #mountQueueLimitBytes: number;
   readonly #queues = new Map<number, MountQueue>();
-  /** 已登记挂载对应的底层终端键（同一终端在后台 Space 重复挂载时不互相节流）。 */
+  /** Underlying terminal key for each registered mount (duplicate mounts of the same terminal in background Spaces do not throttle each other). */
   readonly #knownMounts = new Map<number, string>();
   #focusedMountId: number | undefined;
   #focusedLastBulkAt = Number.NEGATIVE_INFINITY;
   #pendingBytes = 0;
-  /** 每次经 send 或 notePending 更新待写字节时递增，避免 drained() 误清零其间新发送的水位。 */
+  /** Incremented whenever pending bytes update via `send` or `notePending`, so `drained()` does not clear newer writes. */
   #pendingSeq = 0;
   #draining = false;
   #disposed = false;
@@ -86,7 +88,7 @@ export class TerminalOutputScheduler {
     this.#knownMounts.set(mountId, terminalKey);
   }
 
-  /** 收到 input / image / 可见 take：标记聚焦挂载，并让其下一次小包回显 0 ms 直发。 */
+  /** On input / image / visible take: mark mount as focused and flush its next small echo at 0 ms. */
   markInteractive(mountId: number, yieldBulk: boolean = true): void {
     this.#focusedMountId = mountId;
     if (yieldBulk) this.#interactiveYieldUntil = Date.now() + INTERACTIVE_YIELD_MS;
@@ -100,13 +102,13 @@ export class TerminalOutputScheduler {
     if (this.#focusedMountId === mountId) this.#focusedMountId = undefined;
   }
 
-  /** 同步控制记录发出后的传输待写字节数。 */
+  /** Sync transport pending byte count after a control record is sent. */
   notePending(pending: number): void {
     this.#pendingBytes = pending;
     this.#pendingSeq += 1;
   }
 
-  /** 投递终端输出字节；积压超上限时返回 Promise 施加背压，同一挂载内严格保序。 */
+  /** Enqueue terminal output bytes; returns a Promise for backpressure above the queue limit, strictly ordered per mount. */
   push(
     mountId: number,
     data: Uint8Array,
@@ -124,7 +126,7 @@ export class TerminalOutputScheduler {
     return waitQueueSpace(queue, signal);
   }
 
-  /** 发 size 或自然结束 unmounted 之前，把该挂载缓冲里的输出立刻按序刷出。 */
+  /** Flush all buffered output for this mount in order immediately before sending `size` or natural `unmounted`. */
   flushMount(mountId: number): void {
     if (this.#disposed) return;
     const queue = this.#queues.get(mountId);
@@ -136,7 +138,7 @@ export class TerminalOutputScheduler {
     this.#clearTimerIfEmpty();
   }
 
-  /** 客户端主动 unmount：丢弃该挂载尚未发出的缓冲并清理焦点。 */
+  /** Client explicitly unmounted: discard unsent buffered output for this mount and clear focus. */
   dropMount(mountId: number): void {
     this.#knownMounts.delete(mountId);
     this.clearFocus(mountId);
@@ -147,7 +149,7 @@ export class TerminalOutputScheduler {
     this.#clearTimerIfEmpty();
   }
 
-  /** 通道结束或断开：取消微批定时器，清空全部缓冲并唤醒等待者。 */
+  /** Channel closed or disconnected: cancel the micro-batch timer, clear all buffers, and wake waiters. */
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
@@ -198,7 +200,7 @@ export class TerminalOutputScheduler {
     const startSeq = this.#pendingSeq;
     void this.#options.drained().then(() => {
       this.#draining = false;
-      // 仅当等待期间未出现新的 send / notePending 更新时归零；若有新写入则保留其最新水位。
+      // Clear pending bytes only if no new `send` or `notePending` occurred while waiting; otherwise keep the latest watermark.
       if (this.#pendingSeq === startSeq) this.#pendingBytes = 0;
       if (!this.#disposed) this.#pump(true);
     });
@@ -212,7 +214,7 @@ export class TerminalOutputScheduler {
   }
 
   #waterLimitFor(queue: MountQueue): number {
-    // 已扣减中继预算的 immediate 项、单挂载独占通道或当前聚焦终端允许使用完整高水位。
+    // Relay-budgeted `immediate` items, exclusive single mounts, and the currently focused terminal may use the full high-water limit.
     if (queue.immediate || this.#isFocusedTerminal(queue.mountId) || this.#knownMounts.size <= 1)
       return this.#options.highWaterBytes;
     return this.#options.bulkHighWaterBytes;
@@ -248,7 +250,7 @@ export class TerminalOutputScheduler {
     return { priority, normal };
   }
 
-  /** 优先出队聚焦/小包挂载；小包可绕过刷屏水位，微批等待独立于刷屏背压。 */
+  /** Dequeue focused and small-packet mounts first; small packets bypass bulk watermarks and micro-batch independently of bulk backpressure. */
   #pumpPriority(
     priority: readonly MountQueue[],
     now: number,
@@ -288,7 +290,7 @@ export class TerminalOutputScheduler {
     );
   }
 
-  /** 轮转取块发送普通/刷屏挂载；已扣减预算的 immediate 项豁免竞争节拍与紧凑水位。 */
+  /** Round-robin chunks from normal/bulk mounts; Relay-budgeted `immediate` items are exempt from competing pacing and tight watermarks. */
   #pumpNormal(
     normal: readonly MountQueue[],
     now: number,
@@ -370,7 +372,7 @@ export class TerminalOutputScheduler {
 
     if (this.#disposed) return;
     if (blockedByWater) this.#waitDrain();
-    // 即使普通刷屏受水位阻塞，只要存在可绕过水位的聚焦小包在微批窗内，仍须武装定时器以免被 drained() 饿死。
+    // Even when normal bulk is blocked by watermarks, keep the timer armed if a focused small packet is in the micro-batch window so `drained()` cannot starve it.
     const timerDelay = blockedByWater ? bypassDelayMs : minDelay(bypassDelayMs, waterDelayMs);
     if (timerDelay !== undefined) this.#armTimer(timerDelay);
     else this.#clearTimerIfEmpty();

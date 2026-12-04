@@ -4,11 +4,11 @@ import type { TerminalDirectory } from "@sigo/terminals/contract";
 import { isDirectoryStale } from "./directory-freshness.ts";
 import type { ViewStatus } from "./terminal-session-types.ts";
 
-// Web 工作台四范围连接状态统一归类（SIGO-262）：
-// 1. 客户端到环境传输（Companion 不可达 / 中继断链 / 授权失效）
-// 2. 本机 core（或远端电脑宿主 core）失联（仅来自 Companion 推送的 localCoreStatus 或 503 core_unavailable）
-// 3. 机器目标掉线 / 身份失配（由 machine-target-status.ts 按目标隔离）
-// 4. 单窗格终端流中断（仅暂停该窗格并保留最后一帧，不牵连其他窗格）
+// Unified classification of the four Web workbench connection scopes (SIGO-262):
+// 1. Client-to-environment transport (Companion unreachable / Relay disconnected / unauthorized)
+// 2. Local core (or remote computer host core) loss (only from Companion-pushed localCoreStatus or 503 core_unavailable)
+// 3. Machine target offline / identity mismatch (isolated per target in machine-target-status.ts)
+// 4. Single-pane terminal stream interruption (pauses only that pane and keeps the last frame without affecting other panes)
 
 export interface ConnectionScopesInput {
   readonly local: boolean;
@@ -20,19 +20,19 @@ export interface ConnectionScopesInput {
 }
 
 export interface ResolvedConnectionScopes {
-  /** 范围 1：客户端到环境传输状态。 */
+  /** Scope 1: client-to-environment transport state. */
   readonly transport: ClientTransportScope;
-  /** 客户端到环境传输是否中断（Companion 不可达或中继断链）。 */
+  /** Whether client-to-environment transport is lost (Companion unreachable or Relay disconnected). */
   readonly transportLost: boolean;
-  /** 范围 2（本机工作台）：Companion 可达但本机 core 失联。 */
+  /** Scope 2 (local workbench): Companion is reachable but the local core is lost. */
   readonly localCoreLost: boolean;
-  /** 范围 2（经中继 Web）：中继与远端 Companion 可达，但远端电脑上的宿主 core 失联。 */
+  /** Scope 2 (Relay Web): Relay and remote Companion are reachable, but the host core on the remote computer is lost. */
   readonly remoteCoreLost: boolean;
-  /** 目录处于待同步（stale/syncing）但会话本身健康，窗格继续可用。 */
+  /** Directory is awaiting sync (stale/syncing) while the session itself is healthy; panes stay usable. */
   readonly directoryStale: boolean;
-  /** 是否应调暗整个主区（仅本机 core 真正失联时，遵守 DeskStateCoreLost）。 */
+  /** Whether to dim the entire main area (only when local core is truly lost, per DeskStateCoreLost). */
   readonly dimMain: boolean;
-  /** 环境层故障是否需要暂停已打开的窗格。 */
+  /** Whether an environment-layer fault requires pausing open panes. */
   readonly pausesPanes: boolean;
 }
 
@@ -49,7 +49,7 @@ export function resolveConnectionScopes(input: ConnectionScopesInput): ResolvedC
   const localCoreLost = local && coreLost;
   const remoteCoreLost = !local && coreLost;
   const directoryStale = !transportLost && !coreLost && isDirectoryStale(directory);
-  // 桌面 Companion 退出时原生 TerminalHost 通道仍存活；本机浏览器 Companion 断链由传输横幅与各自窗格流呈现，不误判为 core 失联。
+  // On desktop when Companion exits, the native TerminalHost channel stays alive; on local browser when Companion disconnects, show the transport banner and per-pane stream state rather than misreporting core loss.
   const pausesPanes = coreLost || (!local && transport === "relay_disconnected");
   return {
     transport,
@@ -62,7 +62,7 @@ export function resolveConnectionScopes(input: ConnectionScopesInput): ResolvedC
   };
 }
 
-/** 范围 4：将单窗格连接状态映射为规范的 `PaneStreamScope`。 */
+/** Scope 4: map a single pane's connection state to the canonical `PaneStreamScope`. */
 export function resolvePaneStreamScope({
   status,
   pausedByLoss,

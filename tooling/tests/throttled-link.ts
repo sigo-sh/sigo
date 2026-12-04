@@ -1,10 +1,10 @@
 import { createServer, connect, type Server, type Socket } from "node:net";
 
-// 模拟链路（SIGO-189 从 relay-host-throttle.spec 抽出，SIGO-191 的预测回显验收共用）。
+// Simulated link (SIGO-189 extracted from relay-host-throttle.spec; shared with SIGO-191 predictive echo acceptance).
 
 /**
- * 模拟链路（TCP 代理）：两个方向各延迟 `oneWayMs`；客户端 → 目标方向（Companion → 中继，即屏幕差分的下行）
- * 另按 `rate` 字节/秒排队发送。记下这个方向每秒实际送出的字节。
+ * Simulated link (TCP proxy): delays both directions by `oneWayMs`; client -> target direction (Companion -> Relay,
+ * i.e. downstream screen diffs) is additionally queued at `rate` bytes/s. Records actual bytes sent per second in that direction.
  */
 export async function startLink(
   target: { host: string; port: number },
@@ -18,7 +18,7 @@ export async function startLink(
     const upstream = connect(target.port, target.host);
     sockets.add(client).add(upstream);
     const pipe = (from: Socket, to: Socket, limited: boolean) => {
-      // 每个方向一条按送达时刻排好的队列，只给队头挂定时器：字节顺序与 TCP 一致（各自挂定时器在亚毫秒级会乱序）。
+      // One queue per direction sorted by delivery time, with a single timer on the head item: preserves TCP byte order (per-chunk timers can reorder at sub-millisecond granularity).
       const queue: { at: number; chunk: Buffer | undefined }[] = [];
       let timer: ReturnType<typeof setTimeout> | undefined;
       const drain = () => {
@@ -58,7 +58,7 @@ export async function startLink(
   if (!address || typeof address === "string") throw new Error("代理没有端口");
   return {
     origin: `http://127.0.0.1:${address.port}`,
-    /** [from, to) 时间窗里这个方向送出的字节与逐秒字节。 */
+    /** Total bytes and per-second bytes sent in this direction within the [from, to) time window. */
     traffic(from: number, to: number) {
       const inWindow = samples.filter(({ at }) => at >= from && at < to);
       const perSecond: number[] = [];

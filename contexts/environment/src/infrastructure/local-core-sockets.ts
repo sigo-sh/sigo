@@ -7,9 +7,9 @@ async function entries(path: string) {
 }
 
 /**
- * 扫描本机 core：XDG 运行目录（Linux 另加 /run/user/<uid>）下的 `herdr-core/*.sock`，
- * 以及 herdr-core 状态目录里的 `<name>/<name>.sock`。设了 HC_SESSION 时只留同名 socket。
- * 不读 HC_SOCKET，也不读保存的选择；按什么顺序取 core 见 `resolveCoreSource`。
+ * Scan local cores: `herdr-core/*.sock` under XDG runtime dirs (plus `/run/user/<uid>` on Linux),
+ * and `<name>/<name>.sock` inside the herdr-core state dir. When HC_SESSION is set, keep only matching sockets.
+ * Does not read HC_SOCKET or saved selection; see `resolveCoreSource` for core resolution order.
  */
 export async function scanLocalCoreSockets(): Promise<string[]> {
   const uid = process.getuid?.();

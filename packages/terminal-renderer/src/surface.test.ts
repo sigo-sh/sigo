@@ -1,7 +1,9 @@
-// 验收（SIGO-286）：单画布——几个窗格画在同一块画布、同一个 GPU 上下文上，各在 layout 给的裁剪区里；layout 之外
-// 的窗格不画，画布在窗格之外透明（露出页面）；换一份 layout 窗格就挪过去。渲染模块只在主线程提交（ADR-0028），
-// WebGPU 与强制 WebGL2 回退同一套断言。屏幕由 @sigo/terminal-vt 的 ScreenWriter 按公开格式手写发布（同 screen.test）；
-// 画上的文字读渲染器，位置与颜色读整页截图的像素。
+// Acceptance (SIGO-286): single surface -- multiple panes render onto the same canvas and GPU context, each inside the
+// clip rect given by layout; panes omitted from layout are not drawn, and the canvas is transparent outside panes
+// (exposing the page); updating layout moves panes immediately. The renderer submits only on the main thread (ADR-0028),
+// and WebGPU shares the exact same assertions as the forced WebGL2 fallback. Screens are manually published via
+// @sigo/terminal-vt's ScreenWriter public format (as in screen.test); text is read from the renderer, while positions
+// and colors are checked from full-page screenshot pixels.
 import { ScreenWriter, type PackedFrame } from "@sigo/terminal-vt/screen";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { page } from "vitest/browser";
@@ -75,7 +77,7 @@ function look(background: number): TerminalRendererLook {
 }
 
 const RED = 0x802020;
-/** 等画面上屏的最长时间。 */
+/** Maximum time to wait for pixels to appear on screen. */
 const PAINT = { timeout: 5000 } as const;
 const BLUE = 0x203080;
 
@@ -93,7 +95,7 @@ function rgbAt(image: Pixels, x: number, y: number, container: Element) {
   );
 }
 
-/** 区域里与底色差得明显的像素数（字迹）。 */
+/** Number of pixels in the region differing noticeably from background (ink). */
 function ink(
   image: Pixels,
   box: { x: number; y: number; width: number; height: number },
@@ -148,7 +150,7 @@ async function mountSurface(backend: "auto" | "webgl2") {
 
 const CONFIGS = [{ backend: "auto" }, { backend: "webgl2" }] as const;
 
-/** 数画布提交：WebGPU 数 `queue.submit`，WebGL2 数绘制调用。 */
+/** Count canvas submissions: `queue.submit` for WebGPU, draw calls for WebGL2. */
 function countDraws() {
   const counter = { count: 0, restore: () => undefined as void };
   const restores: (() => void)[] = [];
@@ -217,31 +219,31 @@ describe.each(CONFIGS)("单画布（$backend）", ({ backend }) => {
         { renderer: b.renderer, clip: clipB, origin },
       ],
     });
-    // 整个文件和别的浏览器测试一起跑时，WebKit 建画面、上屏都可能慢过默认的 1 秒。
+    // When this whole file runs alongside other browser tests, WebKit surface creation and presentation can exceed the default 1s timeout.
     await expect.poll(() => a.renderer.readText(), PAINT).toBe("pane A\nsingle");
     await expect.poll(() => b.renderer.readText(), PAINT).toBe("pane B\nsingle");
     await surface.whenPresented(seq);
     expect(await gpu.backend).toMatch(backend === "auto" ? /^(webgpu|webgl2)$/ : /^webgl2$/);
-    // 只有一块画布：两个窗格的容器里只是透明占位。
+    // Single canvas only: the two pane containers hold transparent placeholders.
     expect(container.querySelectorAll("canvas[data-terminal-surface]")).toHaveLength(1);
 
-    // WebKit：GPU 做完后何时上屏不定（新画布第一次截图常是空的）：等到画面上屏再断言。
+    // WebKit: timing of when a canvas appears on screen after GPU completion is non-deterministic (first shot of a new canvas is often blank); poll until visible.
     await expect
       .poll(async () => near(rgbAt(await shoot(container), 210, 110, container), RED), PAINT)
       .toBe(true);
     let shot = await shoot(container);
-    // 裁剪区右下角（格子之外的留白）是窗格底色；两个窗格之间、裁剪区之外是页面白底。
+    // Bottom-right corner of clip (padding outside cells) shows pane background; between panes and outside clips shows page white.
     expect(near(rgbAt(shot, 210, 110, container), RED)).toBe(true);
     expect(near(rgbAt(shot, 490, 110, container), BLUE)).toBe(true);
     expect(near(rgbAt(shot, 260, 60, container), 0xffffff)).toBe(true);
     expect(near(rgbAt(shot, 210, 150, container), 0xffffff)).toBe(true);
-    // 字确实画上了：A 第一行文字所在的格子（原点之后 6 格 × 1 行）里有不是底色的字迹。
+    // Glyphs actually rendered: non-background ink appears in row 1's cell region (6 cols x 1 row from origin).
     expect(ink(shot, { x: 28, y: 28, width: 60, height: 20 }, container, RED)).toBeGreaterThan(20);
     expect(ink(shot, { x: 308, y: 28, width: 60, height: 20 }, container, BLUE)).toBeGreaterThan(
       20,
     );
 
-    // 只画 B，且挪到左下：A 原来的位置露出白底。
+    // Render only B, moved to bottom-left: A's previous position exposes page white.
     seq = surface.layout({
       width: 600,
       height: 300,
@@ -253,15 +255,16 @@ describe.each(CONFIGS)("单画布（$backend）", ({ backend }) => {
     expect(near(rgbAt(shot, 490, 110, container), 0xffffff)).toBe(true);
     expect(near(rgbAt(shot, 210, 250, container), BLUE)).toBe(true);
 
-    // 不在 layout 里的窗格照常收内容：再发布一帧，读到的是新文字。画上的窗格都没变，画布不重画、不提交
-    // （SIGO-296：后台刷屏的终端每帧都有新行，整块画布跟着重画、上屏）。
+    // Panes outside layout still receive content: publish a frame and read back the updated text. Since visible panes
+    // did not change, the surface neither redraws nor submits (SIGO-296: background streaming panes update every frame
+    // without triggering full-surface redraws and presentations).
     const draws = countDraws();
     try {
       a.writer.publish(frame(["pane A2", "hidden"]), "");
       await expect.poll(() => a.renderer.readText()).toBe("pane A2\nhidden");
       await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 50)));
       expect(draws.count).toBe(0);
-      // 画着的窗格有新内容时照常重画。
+      // Visible panes still redraw normally when updated.
       b.writer.publish(frame(["pane B2", "shown"]), "");
       await expect.poll(() => b.renderer.readText()).toBe("pane B2\nshown");
       expect(draws.count).toBeGreaterThan(0);
@@ -289,12 +292,12 @@ describe.each(CONFIGS)("单画布（$backend）", ({ backend }) => {
       .poll(async () => near(rgbAt(await shoot(container), 210, 110, container), RED), PAINT)
       .toBe(true);
 
-    // 600×300 容器按 256 CSS 像素步进取整到 768×512，不再按 window.screen 过量分配。
+    // 600x300 container rounds up in 256 CSS px steps to 768x512 instead of over-allocating to window.screen.
     const canvas = container.querySelector<HTMLCanvasElement>("canvas[data-terminal-surface]");
     expect(canvas?.style.width).toBe("768px");
     expect(canvas?.style.height).toBe("512px");
 
-    // 同 256 步进内调整容器尺寸不换画布。
+    // Resizing container within the same 256px step reuses the existing canvas.
     seq = surface.layout({
       width: 640,
       height: 320,
@@ -306,7 +309,7 @@ describe.each(CONFIGS)("单画布（$backend）", ({ backend }) => {
     await surface.whenPresented(seq);
     expect(container.querySelector("canvas[data-terminal-surface]")).toBe(canvas);
 
-    // 只更新 A 的文字，B 完全未脏：A 更新、B 完好无黑块残影、窗格之间仍透明露白底。
+    // Update only A's text while B stays completely clean: A updates, B stays intact with no black artifacts, and gap stays transparent white.
     a.writer.publish(frame(["AAAAAAAA", "BBBBBBBB"]), "");
     await expect.poll(() => a.renderer.readText(), PAINT).toBe("AAAAAAAA\nBBBBBBBB");
     await a.renderer.whenRendered(AbortSignal.timeout(5000));
@@ -319,7 +322,7 @@ describe.each(CONFIGS)("单画布（$backend）", ({ backend }) => {
       20,
     );
 
-    // 互换 A、B 位置，并将 A 轻微越界裁切，验证旧位置无残影、新位置清晰无错位。
+    // Swap A and B positions and clip A slightly out of bounds; verify no stale pixels remain and new positions align cleanly.
     seq = surface.layout({
       width: 600,
       height: 300,
@@ -330,14 +333,14 @@ describe.each(CONFIGS)("单画布（$backend）", ({ backend }) => {
     });
     await surface.whenPresented(seq);
     shot = await shoot(container);
-    // 原右侧 B 位置应完全恢复页面白底，无残影。
+    // Previous right-side B region should restore full page white with no ghosting.
     expect(near(rgbAt(shot, 400, 70, container), 0xffffff)).toBe(true);
-    // 新左下 B 位置为蓝底且有字迹。
+    // New bottom-left B region shows blue background with ink.
     expect(near(rgbAt(shot, 210, 240, container), BLUE)).toBe(true);
     expect(ink(shot, { x: 28, y: 158, width: 60, height: 20 }, container, BLUE)).toBeGreaterThan(
       20,
     );
-    // 越界裁切的 A 在 x=0..110 内为红底，x=130 外恢复白底。
+    // Out-of-bounds clipped A is red within x=0..110 and restores white beyond x=130.
     expect(near(rgbAt(shot, 100, 110, container), RED)).toBe(true);
     expect(near(rgbAt(shot, 130, 110, container), 0xffffff)).toBe(true);
   });

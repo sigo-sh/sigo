@@ -1,5 +1,5 @@
-// wasm 版 libghostty-vt 的工具链：锁定的 Ghostty 源码、SIGO-239 搜索补丁、Sigo 的 wasm 扩展、Zig 0.16。
-// 只在构建里用，不进运行时。锁定的 Ghostty 源码缓存在 ~/.cache/sigo/ghostty/<commit>。
+// Toolchain for wasm libghostty-vt: pinned Ghostty source, SIGO-239 search patch, Sigo wasm extension, Zig 0.16.
+// Build-time only, never bundled into runtime. Pinned Ghostty source is cached in ~/.cache/sigo/ghostty/<commit>.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -17,7 +17,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** 包根目录（`packages/terminal-vt`）。 */
+/** Package root (`packages/terminal-vt`). */
 export const packageRoot: string = fileURLToPath(new URL("..", import.meta.url));
 export const searchPatchPath: string = join(
   packageRoot,
@@ -25,7 +25,7 @@ export const searchPatchPath: string = join(
 );
 export const extensionPath: string = join(packageRoot, "zig", "sigo_vt.zig");
 
-/** wasm 扩展接进 lib_vt.zig 的位置：wasm 分配器导出的最后一行之后。 */
+/** Hook point in lib_vt.zig where the wasm extension is attached: right after the last wasm allocator export. */
 const HOOK_AFTER =
   '            @export(&alloc.takeOpaque, .{ .name = "ghostty_wasm_take_opaque" });\n';
 const HOOK = '            _ = @import("sigo_vt.zig");\n';
@@ -37,7 +37,7 @@ export interface GhosttyPin {
   readonly zig: string;
 }
 
-/** `ghostty.json`：与 herdr-core 锁定一致的 Ghostty 提交、源码包校验和、搜索补丁摘要、所需 Zig 版本。 */
+/** `ghostty.json`: Ghostty commit pinned in sync with herdr-core, source tarball checksum, search patch digest, and required Zig version. */
 export function readPin(): GhosttyPin {
   const pin: unknown = JSON.parse(readFileSync(join(packageRoot, "ghostty.json"), "utf8"));
   if (
@@ -65,7 +65,7 @@ export function sha256(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-/** 构建输入的身份：锁定提交、搜索补丁与 wasm 扩展的摘要。wasm.json 记录的发布物必须与它一致。 */
+/** Identity of build inputs: pinned commit, search patch digest, and wasm extension digest. Artifacts recorded in wasm.json must match. */
 export interface BuildInputs {
   readonly ghosttyCommit: string;
   readonly searchExtensionSha256: string;
@@ -89,7 +89,7 @@ function cacheRoot(): string {
   return join(xdg && xdg !== "" ? xdg : join(homedir(), ".cache"), "sigo");
 }
 
-/** 锁定提交的 Ghostty 源码：缓存里没有就下载源码包、核对 sha256、解压并写提交标记。 */
+/** Ghostty source at the pinned commit: download tarball if missing from cache, verify sha256, extract, and write the commit marker. */
 async function ensureGhosttySource(pin: GhosttyPin): Promise<string> {
   const given = process.env.GHOSTTY_SRC;
   if (given) return given;
@@ -122,8 +122,8 @@ async function ensureGhosttySource(pin: GhosttyPin): Promise<string> {
 }
 
 /**
- * 在包内 target/ 下准备一份构建用源码：锁定提交 + 搜索补丁 + wasm 扩展（复制 zig/sigo_vt.zig 并在
- * lib_vt.zig 的 wasm 导出段引用它）。共享缓存只作输入，不改动。
+ * Prepare build source under package target/: pinned commit + search patch + wasm extension (copy zig/sigo_vt.zig and
+ * import it from lib_vt.zig's wasm export block). The shared cache is read-only input.
  */
 export async function prepareSource(inputs: BuildInputs): Promise<string> {
   const pin = readPin();
@@ -141,7 +141,7 @@ export async function prepareSource(inputs: BuildInputs): Promise<string> {
   const staged = join(temporary, "source");
   try {
     cpSync(source, staged, { recursive: true, mode: constants.COPYFILE_FICLONE });
-    // 别把上一次构建的 zig-out / .zig-cache 带进来。
+    // Do not carry over zig-out / .zig-cache from a previous build.
     rmSync(join(staged, "zig-out"), { recursive: true, force: true });
     rmSync(join(staged, ".zig-cache"), { recursive: true, force: true });
     execFileSync("git", ["apply", "--no-index", searchPatchPath], {
@@ -174,12 +174,12 @@ function version(command: string, args: readonly string[]): string | undefined {
       stdio: ["ignore", "pipe", "ignore"],
     }).trim();
   } catch {
-    // 探测：命令不存在或运行失败都按「没有」处理。
+    // Probe: treat missing command or execution failure as unavailable.
     return undefined;
   }
 }
 
-/** 找 Zig：`ZIG` → PATH 上的 `zig` → Homebrew 的 `zig@0.16`。只接受 ghostty.json 要求的主次版本。 */
+/** Find Zig: `ZIG` -> `zig` on PATH -> Homebrew `zig@0.16`. Only accepts the major.minor version required by ghostty.json. */
 export function findZig(): string | undefined {
   const wanted = `${readPin().zig}.`;
   const candidates = [
@@ -195,7 +195,7 @@ export function findZig(): string | undefined {
   return undefined;
 }
 
-/** 编出 wasm（ReleaseSmall，wasm32-freestanding），返回产物字节。 */
+/** Compile wasm (ReleaseSmall, wasm32-freestanding) and return the artifact bytes. */
 export function compileWasm(zig: string, source: string): Uint8Array {
   const prefix = join(packageRoot, "target", "zig-out");
   rmSync(prefix, { recursive: true, force: true });

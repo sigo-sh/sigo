@@ -13,28 +13,28 @@ import {
 } from "@sigo/environment/contract";
 import { z } from "zod";
 
-// 桌面主进程作为本机 Companion 的客户端（ADR-0014）：读状态目录里的本机凭据签一次性 token，
-// 在 `POST /api/local/session` 换成本机主人 cookie，之后经 loopback 转发请求。cookie 只留在主进程，
-// 不交给渲染进程。不依赖 Electron：工作台 API 契约测试以同一个类驱动「桌面协议」传输。
+// Desktop main process acting as a local Companion client (ADR-0014): reads the local credential in the state directory to sign a one-time token,
+// exchanges it at `POST /api/local/session` for a Local owner cookie, and forwards requests over loopback. The cookie stays in the main process
+// and is never given to the renderer. Independent of Electron: workbench API contract tests use this same class to drive the desktop protocol transport.
 //
-// 转发方式在 SIGO-162 实测后选定为 loopback（ADR-0014「桌面协议怎么转发」）：比 MessagePort 每次多约 0.1 ms，
-// 但复用 Companion 唯一一套 HTTP 处理、背压与断开即取消，命令行运行的 Companion 也能同样连上。
+// Loopback forwarding was chosen after SIGO-162 benchmarks (ADR-0014 "How desktop protocols are forwarded"): ~0.1 ms slower per call than MessagePort,
+// but reuses Companion's single HTTP handler, backpressure, and cancel-on-disconnect, and works identically against a CLI-launched Companion.
 
-/** 等 Companion 可用最多这么久；超过按服务不可用回复。 */
+/** Max wait for Companion availability before replying unavailable. */
 const SERVING_TIMEOUT_MS = 15_000;
 
-/** 拒绝回复里的错误码（Companion 的 JSON `{ error }`）。 */
+/** Error code in refusal responses (Companion JSON `{ error }`). */
 const refusalSchema = z.object({ error: z.string() });
 
 /**
- * loopback 专用的连接池：显式 Agent 不走环境变量里的代理（`NODE_USE_ENV_PROXY` 只作用于全局 Agent），
- * 长连接省掉每次按键的建连。
+ * Dedicated connection pool for loopback: an explicit Agent bypasses env proxy variables (`NODE_USE_ENV_PROXY` only applies to the global Agent),
+ * and keep-alive avoids reconnecting on every keystroke.
  */
 const loopbackAgent = new Agent({ keepAlive: true });
 
 /**
- * 经 loopback 发一条请求，回复包成 Web `Response`（流体按需读取）。`signal` 中止或回复流体被取消都销毁连接，
- * Companion 一侧随之看到断开、释放终端流。
+ * Send a request over loopback and wrap the reply as a Web `Response` (body stream read on demand). Aborting `signal` or canceling the body destroys the socket,
+ * so Companion sees the disconnect and releases terminal streams.
  */
 export function loopbackFetch(
   url: URL,
@@ -66,18 +66,18 @@ export function loopbackFetch(
       },
     );
     outgoing.once("error", (error) =>
-      // 复用的空闲长连接已被对端关掉（Companion 刚退出）：请求没有到达，标出来由调用方重试。
+      // Reused idle keep-alive socket was closed by peer (Companion just exited): request never arrived, mark it for caller retry.
       reject(
         outgoing.reusedSocket && isCode(error, "ECONNRESET") ? new StaleConnection(error) : error,
       ),
     );
-    // 按键是一两个字节的小包：关掉 Nagle，不等凑包。
+    // Keystrokes are 1-2 byte packets: disable Nagle so they are not buffered.
     outgoing.setNoDelay(true);
     outgoing.end(init.body);
   });
 }
 
-/** Companion 不可用（没在运行、凭据缺失、连不上）：协议回 503。 */
+/** Companion unavailable (not running, missing credential, or unreachable): protocol returns 503. */
 export class CompanionUnavailable extends Error {
   constructor(cause?: unknown) {
     super("Companion unavailable.", { cause });
@@ -88,13 +88,13 @@ export class CompanionUnavailable extends Error {
 export interface CompanionClientOptions {
   stateDirectory: string;
   /**
-   * 等到状态目录上有 Companion 在服务（桌面里是 `CompanionHost.whenServing`）；重启期间到达的请求在这里排队。
-   * 不设时直接发请求。
+   * Wait until a Companion is serving the state directory (`CompanionHost.whenServing` in desktop); requests arriving during restart queue here.
+   * When unset, requests are sent immediately.
    */
   whenServing?: (signal: AbortSignal) => Promise<void>;
 }
 
-/** 转发的一条请求：路径必须是字面的 `/api/…`，体是原样字节。 */
+/** A forwarded request: path must be a literal `/api/...`, body is raw bytes. */
 export interface CompanionRequest {
   method: string;
   path: string;
@@ -107,7 +107,7 @@ function isCode(error: unknown, code: string) {
   return error instanceof Error && "code" in error && error.code === code;
 }
 
-/** 复用的空闲长连接在发出请求时已断开：请求没有到达 Companion。 */
+/** Reused idle keep-alive connection was closed before sending: request never reached Companion. */
 class StaleConnection extends Error {
   constructor(cause: unknown) {
     super("Stale loopback connection.", { cause });
@@ -116,14 +116,14 @@ class StaleConnection extends Error {
 }
 
 /**
- * 请求没有送达（Companion 刚退出、端口已换、复用的空闲连接已断）：按新凭据重试一次是安全的。
- * 其余连接错误（请求可能已被处理）不重试。
+ * Request was not delivered (Companion just exited, port changed, or reused idle connection broke): retrying once with fresh credentials is safe.
+ * Other connection errors (where the request may have been processed) are not retried.
  */
 function undelivered(error: unknown) {
   return error instanceof StaleConnection || isCode(error, "ECONNREFUSED");
 }
 
-/** 状态目录上的本机 Companion。凭据按需读取并缓存，Companion 重启（凭据轮换、端口变化）后自动换新。 */
+/** Local Companion on the state directory. Credentials are read and cached on demand and automatically refreshed when Companion restarts (credential rotation or port change). */
 export class CompanionClient {
   readonly #stateDirectory: string;
   readonly #whenServing: (signal: AbortSignal) => Promise<void>;
@@ -135,14 +135,14 @@ export class CompanionClient {
   }
 
   /**
-   * 开一个本机主人会话：每个工作台窗口一个（独立的接管范围），主进程自己的上报另用一个。
-   * 会话在 Companion 内存里，重启后失效，下一次请求重新兑换。
+   * Open a Local owner session: one per workbench window (for an independent takeover scope), and a separate one for the main process's own reports.
+   * Sessions live in Companion memory and expire on restart, re-exchanging on the next request.
    */
   session(): OwnerSession {
     return new OwnerSession(this);
   }
 
-  /** 等 Companion 可用后的本机凭据；`fresh` 时丢掉缓存重读（凭据已轮换或端口已换）。 */
+  /** Local credential after Companion becomes available; when `fresh`, drop cache and re-read (credential rotated or port changed). */
   async credential(signal: AbortSignal, fresh = false): Promise<LocalCredential> {
     const waiting = AbortSignal.any([signal, AbortSignal.timeout(SERVING_TIMEOUT_MS)]);
     try {
@@ -153,7 +153,7 @@ export class CompanionClient {
     }
     if (fresh || !this.#credential) {
       const read = readLocalCredential(this.#stateDirectory);
-      // 内容没变（同一轮 Companion）就保留原对象：各会话按对象认 cookie，不必重新兑换、丢掉接管范围。
+      // If unchanged (same Companion run), keep the existing object so sessions match cookies by identity instead of re-exchanging and losing takeover scopes.
       const same =
         read &&
         this.#credential?.secret === read.secret &&
@@ -165,10 +165,10 @@ export class CompanionClient {
   }
 }
 
-/** 一个本机主人会话：持有 cookie，按需兑换，转发请求。 */
+/** A Local owner session: holds cookie, exchanges on demand, and forwards requests. */
 export class OwnerSession {
   readonly #client: CompanionClient;
-  /** 本会话的 cookie 与它对应的凭据；凭据换了 cookie 随之作废。 */
+  /** This session's cookie and its paired credential; if the credential changes, the cookie becomes invalid. */
   #cookie: { credential: LocalCredential; value: string } | undefined;
 
   constructor(client: CompanionClient) {
@@ -176,9 +176,9 @@ export class OwnerSession {
   }
 
   /**
-   * 本会话此刻的 cookie（`名=值`）与 Companion 的 origin：数据通道不经主进程转发（SIGO-289），托管时把 cookie
-   * 随 MessagePort 交给 Companion，未托管时在 worker 的回环 WebSocket 握手里补上，接管范围与本窗口的 HTTP 请求一致。
-   * Companion 重启（凭据或端口已换）时按新凭据重兑一次。
+   * This session's current cookie (`name=value`) and Companion origin: data channels are not forwarded through the main process (SIGO-289);
+   * when hosted, the cookie is passed to Companion alongside the MessagePort, and when unhosted it is attached to the worker's loopback WebSocket handshake,
+   * keeping the takeover scope consistent with this window's HTTP requests. Re-exchanges once with fresh credentials if Companion restarts (credential or port changed).
    */
   async owner(signal: AbortSignal): Promise<{ cookie: string; origin: URL }> {
     for (let attempt = 0; ; attempt++) {
@@ -195,9 +195,9 @@ export class OwnerSession {
   }
 
   /**
-   * 把一条工作台请求转给 Companion，回复（含流体）原样交回；`signal` 中止或调用方取消回复流体都会断开
-   * loopback 连接，Companion 随之释放终端流。Companion 重启后，遇到旧 cookie 或确认请求未送达时，
-   * 重读凭据并用新连接重试一次，避免再取到连接池里尚未清理的旧连接。
+   * Forward a workbench request to Companion and return its response (including streams) verbatim; aborting `signal` or canceling the response stream
+   * closes the loopback socket so Companion releases terminal streams. After a Companion restart, on a stale cookie or confirmed undelivered request,
+   * re-read credentials and retry once on a fresh connection to avoid picking an uncleaned stale socket from the pool.
    */
   async fetch(request: CompanionRequest): Promise<Response> {
     let fresh = false;
@@ -249,7 +249,7 @@ export class OwnerSession {
     );
   }
 
-  /** 本会话在这份凭据下的 cookie；还没有就用一次性 token 兑换。 */
+  /** Cookie for this session under this credential; if missing, exchange a one-time token. */
   async #redeem(
     credential: LocalCredential,
     signal: AbortSignal,
@@ -269,7 +269,7 @@ export class OwnerSession {
     );
     await reply.body?.cancel();
     const value = reply.status === 200 ? reply.headers.getSetCookie()[0]?.split(";")[0] : undefined;
-    // 兑换失败：凭据文件是上一轮 Companion 留下的，或 Companion 正在退出。
+    // Exchange failed: credential file is left over from a previous Companion run, or Companion is exiting.
     if (!value) throw new CompanionUnavailable(new Error(`local session ${reply.status}`));
     this.#cookie = { credential, value };
     return value;
@@ -277,9 +277,9 @@ export class OwnerSession {
 }
 
 /**
- * 状态目录上是否已有 Companion 在服务（通常是命令行先起的 sigo）：凭状态目录里的本机凭据经 loopback 以本机主人身份
- * 读它的状态，回报单实例锁的持有者。凭据缺失、连不上、兑换失败或回复不合格都按没有处理（返回 undefined）。
- * 桌面启动时先问这一次，确认在跑就直接作为客户端连它，不起 utility process 去抢锁。
+ * Check whether a Companion is already serving the state directory (typically CLI-launched sigo): read its status over loopback as Local owner
+ * using the credential in the state directory and return the single-instance lock holder. Missing credential, connect failure, exchange failure,
+ * or invalid response are treated as none (returns undefined). Desktop checks once on startup and attaches as a client rather than spawning a utility process to race for the lock.
  */
 export async function findServingCompanion(
   stateDirectory: string,
@@ -301,7 +301,7 @@ export async function findServingCompanion(
     const status = companionStatusSchema.safeParse(await response.json());
     return status.success ? status.data : undefined;
   } catch {
-    // 没有在服务的 Companion（或上一轮留下的凭据）：由调用方自己托管。
+    // No Companion serving (or stale credential from a previous run): caller will host its own.
     return undefined;
   }
 }

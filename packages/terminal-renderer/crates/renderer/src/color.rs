@@ -1,13 +1,13 @@
-//! 颜色解析：与终端视图的屏幕模型（主线程按主题解析格子颜色）规则一致。
+//! Color resolution: matches the terminal view's screen model (main thread resolves cell colors per theme).
 //!
-//! - 默认前景 → 主题前景；0–15 → 主题调色板；16–255 → xterm 色立方与灰阶；真彩色原样。
-//! - 默认底色解析成 0,0,0，而 0,0,0 的底「不画」，露出主题底色（窗格表面）。显式的纯黑底同样露底——
-//!   这是现有渲染器的行为（ghostty-web 把 0,0,0 当未设置），新渲染器先保持一致，改掉要另开票。
-//! - 反显：底取前景，字取（解析后的）底色；暗淡：字的覆盖度减半。
+//! - Default fg -> theme foreground; 0-15 -> theme palette; 16-255 -> xterm color cube and grayscale ramp; truecolor verbatim.
+//! - Default bg resolves to 0,0,0, and a 0,0,0 bg is not drawn so the theme background (pane surface) shows through. Explicit pure black bg also shows through --
+//!   this matches the existing renderer (ghostty-web treats 0,0,0 as unset); the new renderer keeps parity first, and changing it requires a separate ticket.
+//! - Inverse: bg takes fg and text takes (resolved) bg; faint: halves text coverage.
 
 use crate::grid::{Cell, Color, attrs};
 
-/// 0xRRGGBB 拆开的颜色。
+/// Unpacked 0xRRGGBB color.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rgb(pub u8, pub u8, pub u8);
 
@@ -19,7 +19,7 @@ impl Rgb {
     }
 }
 
-/// 主题没给的槽位用 xterm 默认 16 色（与渲染端镜像 `mirror.ts` 的回退一致）。
+/// Slots omitted by the theme use the xterm default 16 colors (matching the renderer-side mirror `mirror.ts` fallback).
 const DEFAULT_PALETTE: [u32; 16] = [
     0x000000, 0xcd0000, 0x00cd00, 0xcdcd00, 0x0000ee, 0xcd00cd, 0x00cdcd, 0xe5e5e5, 0x7f7f7f,
     0xff0000, 0x00ff00, 0xffff00, 0x5c5cff, 0xff00ff, 0x00ffff, 0xffffff,
@@ -48,7 +48,7 @@ fn cube_step(value: u8) -> u8 {
     if value == 0 { 0 } else { 55 + value * 40 }
 }
 
-/// 256 色的 16–255：6×6×6 色立方加 24 级灰（xterm 标准）。
+/// 256-color indices 16-255: 6x6x6 color cube plus 24-step grayscale (xterm standard).
 fn extended(index: u8) -> Rgb {
     if index >= 232 {
         let level = 8 + (index - 232) * 10;
@@ -72,7 +72,7 @@ impl Theme {
         }
     }
 
-    /// 一格实际画出来的颜色。
+    /// Resolved colors actually painted for a cell.
     pub fn paint(&self, cell: &Cell) -> Paint {
         let fg = self.resolve(cell.fg, self.foreground);
         let bg = self.resolve(cell.bg, Rgb::BLACK);
@@ -101,7 +101,7 @@ impl Theme {
 pub struct Paint {
     pub background: Rgb,
     pub text: Rgb,
-    /// 字形覆盖度乘数（255 = 原样）。
+    /// Glyph coverage multiplier (255 = unchanged).
     pub coverage: u8,
 }
 
@@ -138,7 +138,7 @@ mod tests {
         assert_eq!(text(Color::Default), Rgb::from_u32(0xf0f0f0));
         assert_eq!(text(Color::Palette(1)), Rgb::from_u32(0xff0000));
         assert_eq!(text(Color::Palette(4)), Rgb::from_u32(0x0000ee));
-        // xterm 256 色表的已知值。
+        // Known values from the xterm 256-color table.
         assert_eq!(text(Color::Palette(16)), Rgb::from_u32(0x000000));
         assert_eq!(text(Color::Palette(21)), Rgb::from_u32(0x0000ff));
         assert_eq!(text(Color::Palette(196)), Rgb::from_u32(0xff0000));
@@ -178,7 +178,7 @@ mod tests {
         let theme = theme();
         let inverse = theme.paint(&cell(Color::Palette(1), Color::Default, attrs::INVERSE));
         assert_eq!(inverse.background, Rgb(255, 0, 0));
-        // 现有渲染器：默认底解析成黑，反显后字是黑色。
+        // Existing renderer: default bg resolves to black, so inverse video produces black text.
         assert_eq!(inverse.text, Rgb::BLACK);
         assert_eq!(
             theme

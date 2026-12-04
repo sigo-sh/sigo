@@ -1,4 +1,4 @@
-// 浏览器测试里的 wasm libghostty-vt（@sigo/terminal-vt）：编译一次，测试文件内共用一个运行时与输入编码器。
+// Browser test wasm libghostty-vt (@sigo/terminal-vt): compiled once and shared across the test file with one runtime and input encoders.
 import wasmUrl from "@sigo/terminal-vt/ghostty-vt.wasm?url";
 import { createInputEncoders, type InputEncoders } from "@sigo/terminal-vt/input";
 import { createVtRuntime, type VtRuntime } from "@sigo/terminal-vt/vt";
@@ -10,7 +10,7 @@ interface Vt {
 
 let loaded: Promise<Vt> | undefined;
 
-/** 编译包内的 wasm，建一个运行时（挂测试终端）与一套主线程输入编码器。 */
+/** Compile the bundled wasm and create one runtime (attached to the test terminal) plus main-thread input encoders. */
 export function loadVt(): Promise<Vt> {
   loaded ??= (async () => {
     const response = await fetch(wasmUrl);

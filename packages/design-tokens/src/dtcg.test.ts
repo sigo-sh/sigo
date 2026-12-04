@@ -25,7 +25,7 @@ test("DTCG：六个 mode 组，整值引用写成同档别名，派生色落成 
     Object.keys(doc).filter((key) => !key.startsWith("$")),
     [...MODES],
   );
-  // 期望值抄自 tokens.test.ts「关键槽取画板值」与画板：line-focus 跟随 accent，web 深色次要文字 #A1A1AA。
+  // Expected values copied from tokens.test.ts key-slot board values and board: line-focus follows accent, web dark muted text #A1A1AA.
   assert.equal(doc["web-dark"]?.color?.["line-focus"]?.$value, "{web-dark.color.accent}");
   assert.deepEqual(doc["web-dark"]?.color?.["fg-muted"]?.$value, {
     colorSpace: "srgb",

@@ -1,8 +1,8 @@
 /**
- * `fieldShellVariants` —— 输入框「井」的唯一样式真相源。
+ * `fieldShellVariants` - single source of truth for input "well" styling.
  *
- * 描边凹井：比面板暗一档的底 + 常驻 1px 边 + 聚焦换中性边色（不是蓝色聚焦环）。
- * 颜色只走 `--input-well*` 三槽，不复用 `--secondary` / `--line-input` / `--line-focus`。
+ * Outlined recessed well: a darker background than the panel + persistent 1px border + neutral focus border (not a blue focus ring).
+ * Colors come exclusively from the three `--input-well*` slots rather than reusing `--secondary`, `--line-input`, or `--line-focus`.
  */
 import { cva, type VariantProps } from "class-variance-authority";
 
@@ -15,13 +15,13 @@ export const fieldShellVariants = cva(
   ],
   {
     variants: {
-      /** 高度档：`sm` 行内小框（26px）；`md` 常规字段（36px）；`lg` roomy 字段（44px）。 */
+      /** Height presets: `sm` compact inline (26px); `md` standard field (36px); `lg` roomy field (44px). */
       size: {
         sm: "h-6.5 rounded-capsule",
         md: "h-9 rounded-capsule",
         lg: "h-11 rounded-capsule",
       },
-      /** 横向节奏：`compact` 两列紧凑格；`unit` 右侧让位给单位选择。 */
+      /** Horizontal density: `compact` for tight two-column cells; `unit` leaves space on the right for a unit selector. */
       density: {
         default: "gap-2 px-3",
         compact: "gap-1 px-2",
@@ -38,7 +38,7 @@ export const fieldShellVariants = cva(
 export type FieldShellVariants = VariantProps<typeof fieldShellVariants>;
 
 /**
- * 浮动标签填充井：无外描边、48 高，聚焦提亮一档；label 与值在井内上下两层。
+ * Floating-label filled well: borderless, 48px tall, brightens on focus; label and value stack inside the well.
  */
 export const FLOATING_FIELD_SHELL_CLASS = [
   "bg-fill-regular focus-within:bg-fill-strong box-border flex h-12 w-full min-w-0 cursor-text items-center gap-2 overflow-hidden rounded-capsule px-3 transition-colors",
@@ -52,6 +52,6 @@ export const FLOATING_FIELD_LABEL_UP_CLASS = "translate-y-[calc(-50%-10.5px)] sc
 export const FLOATING_FIELD_INPUT_CLASS =
   "absolute inset-x-0 bottom-[9px] h-4 w-full min-w-0 border-none bg-transparent font-mono text-body-lg leading-4 font-semibold outline-none";
 
-/** 井内后缀触发器（单位下拉）的统一排版。 */
+/** Shared typography for in-well suffix triggers (unit dropdowns). */
 export const FIELD_SUFFIX_TRIGGER_CLASS =
   "text-fg flex shrink-0 items-center gap-1 text-label outline-none disabled:cursor-not-allowed disabled:opacity-50";

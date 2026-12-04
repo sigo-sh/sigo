@@ -4,7 +4,7 @@ import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import type { TestService } from "../../apps/relay/test/service.ts";
 import { routeGitHub, startAccountSite, type AccountSite } from "./account-fixture.ts";
 
-// Web 账号登录：独立托管的 Web 站点 + 本地 Worker（账号服务），GitHub 由替身扮演，不走真实 OAuth。
+// Web account sign-in: standalone hosted Web site + local Worker (Account Service), with a fake GitHub instead of real OAuth.
 
 let site: AccountSite | undefined;
 let service: TestService | undefined;

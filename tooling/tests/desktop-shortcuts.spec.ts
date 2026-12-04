@@ -395,7 +395,7 @@ test("Native sidebar shortcut, menu item, and button share the active action @de
       join(evidence, "desktop-probe.json"),
       JSON.stringify({ before, after: await core.probe() }, null, 2),
     );
-    // 通过浏览器边界模拟布局能力缺失，继续走真实 Electron 按键和菜单路径。
+    // Simulate missing keyboard layout capability across the browser boundary and continue through real Electron key and menu paths.
     await page.addInitScript(() => {
       Object.defineProperty(navigator, "keyboard", { value: undefined });
     });
@@ -413,7 +413,7 @@ test("Native sidebar shortcut, menu item, and button share the active action @de
     await expect(collapse).toHaveAttribute("data-delivered", "true");
     await expect(collapse).toBeVisible();
     if (apple) {
-      // 布局未知时，同一个组合未执行应用动作，增强 PTY 收到完整生命周期。
+      // With layout unknown, this combo performs no app action and the enhanced PTY receives the full key lifecycle.
       await output.focus();
       await nativeKey(app, "Enter");
       await expect(output).toHaveAttribute("data-terminal-input-active", "true");

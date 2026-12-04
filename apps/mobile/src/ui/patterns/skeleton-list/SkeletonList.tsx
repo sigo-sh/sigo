@@ -1,5 +1,5 @@
-// 列表骨架：进度条语义外壳 + 统一脉冲 + N 个槽位。
-// 槽位要么是同形色块，要么是调用方照就绪行逐块排的行骨架。
+// Skeleton list: progressbar semantic wrapper + unified pulse + N slots.
+// Each slot is either a uniform placeholder block or a custom row skeleton matching the ready state.
 import { Fragment, type ReactNode } from "react";
 import { View } from "react-native";
 
@@ -32,7 +32,7 @@ interface SkeletonListBaseProps {
 type SkeletonListProps = SkeletonListBaseProps &
   (
     | {
-        /** 同形色块的尺寸与圆角（`h-[58px] w-full rounded-card`）。 */
+        /** Size and radius for uniform placeholder blocks (`h-[58px] w-full rounded-card`). */
         readonly itemClassName: string;
         readonly renderItem?: never;
       }

@@ -1,6 +1,6 @@
-// 程序请求的鼠标上报（DECSET 9 / 1000 / 1002 / 1003）：本地只判断报不报（按模型的模式位），字节由宿主
-// 按 1006 / 1015 / 1005 / X10 编码（SIGO-186）。按钮号按 xterm：左 0、中 1、右 2、移动时没按键 3、滚轮 64/65。
-// Shift 留给本地选区（按住 Shift 绕过上报）。
+// Program-requested mouse reporting (DECSET 9 / 1000 / 1002 / 1003): locally we only decide whether to report (based on model mode bits),
+// while bytes are encoded by the host in 1006 / 1015 / 1005 / X10 (SIGO-186). Button codes follow xterm: left 0, middle 1, right 2,
+// motion with no button 3, wheel 64/65. Shift is reserved for local selection (holding Shift bypasses reporting).
 import type { TerminalModel } from "../model.ts";
 
 export type MouseTracking = "off" | "x10" | "press" | "drag" | "any";
@@ -32,16 +32,16 @@ export function mouseModes(terminal: TerminalModel): MouseModes {
 
 export interface MouseReport {
   readonly action: "press" | "release" | "move";
-  /** 0 左、1 中、2 右、64 滚轮上、65 滚轮下；移动时为按住的键，没按为 3。 */
+  /** 0 left, 1 middle, 2 right, 64 wheel up, 65 wheel down; held button during motion, or 3 if none. */
   readonly button: number;
-  /** 视口内的列与行，0 起。 */
+  /** Viewport column and row, 0-based. */
   readonly col: number;
   readonly row: number;
   readonly altKey: boolean;
   readonly ctrlKey: boolean;
 }
 
-/** 当前上报模式报不报这类事件（按下 / 松开 / 移动，移动时 `button` 3 表示没按键）。 */
+/** Whether the current reporting mode reports this event kind (press / release / move; `button` 3 means no button pressed on move). */
 export function reportsMouse(
   { tracking }: MouseModes,
   action: MouseReport["action"],

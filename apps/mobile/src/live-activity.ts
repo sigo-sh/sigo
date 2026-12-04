@@ -15,19 +15,19 @@ import { registerLiveActivityWithGateway } from "./push-credential.ts";
 const apnsTokenSchema = z.string().regex(/^[0-9a-f]{32,512}$/);
 const apnsEnvironmentSchema = z.enum(APNS_ENVIRONMENTS);
 
-// 锁屏实时活动（ADR-0007、SIGO-82）：每个账号一个，由服务端网关经 APNs 启动和更新。手机这边：
-// 1. 生成账号层的安装号和只给实时活动用的展示密钥，密钥写进 App Group 文件给 Widget 解密；
-// 2. 推送登记时把（安装号, 展示密钥）交给每台电脑，电脑用它密封最前一条等你处理；
-// 3. 把 push-to-start token、每个实时活动的更新 token 和结束事件登记到服务；登录自建服务时登记到官方网关；
-// 4. 回到前台时再登记一次：网关那边已结束或计数已归零，就在本地结束实时活动（App 没来得及上报更新 token 时
-//    网关发不了 end，锁屏会一直挂着旧计数）。
+// Lock-screen Live Activity (ADR-0007, SIGO-82): one per Account, started and updated by the server gateway via APNs. On mobile:
+// 1. Generate an Account-level installation ID and a Live-Activity-only display key, and write the key to the App Group file for Widget decryption;
+// 2. Include (installation, displayKey) during push registration for each Environment so it can seal the top item needing attention;
+// 3. Register the push-to-start token, per-activity update tokens, and end events with the Service (or official gateway for self-hosted Services);
+// 4. Re-register on foregrounding: if the gateway says it ended or counts reached zero, end the local Live Activity (when the app failed to report an update token in time,
+//    the gateway cannot send end and stale counts would stay on the lock screen).
 
 async function register(
   service: URL,
   installation: string,
   body: LiveActivityInstallation,
 ): Promise<Response | undefined> {
-  // 登录自建服务：登记到官方网关（SIGO-83）。
+  // Self-hosted Service login: register with the official gateway (SIGO-83).
   const viaGateway = await registerLiveActivityWithGateway(service, body);
   if (viaGateway !== undefined) return viaGateway ?? undefined;
   const bearer = await readBearer(service);
@@ -40,8 +40,8 @@ async function register(
 }
 
 /**
- * 读登记回应：网关明确说这台安装已没有进行中的实时活动（已结束或计数已归零）时为 true。
- * 请求失败、回应不认得、旧版服务不回 `active` 都当作不知道，不动本地的实时活动。
+ * Inspect registration response: true when the gateway explicitly reports this installation has no active Live Activity
+ * (ended or counts reached zero). Failures, unrecognized payloads, or legacy Services omitting `active` are treated as unknown and leave local activities untouched.
  */
 export async function endedOnGateway(response: Response): Promise<boolean> {
   if (!response.ok) {
@@ -53,8 +53,8 @@ export async function endedOnGateway(response: Response): Promise<boolean> {
 }
 
 /**
- * 登录后把这台手机的实时活动 token 同步到当前服务：启动时登记现有的 push-to-start token，
- * 之后跟着系统签发的新 token、新实时活动的更新 token 和结束事件。失败只丢这一次，下次事件或打开 App 时补上。
+ * Sync this phone's Live Activity tokens to the active Service after sign-in: registers the current push-to-start token on startup,
+ * then follows new system-issued tokens, per-activity update tokens, and end events. Failures only drop that single attempt and recover on the next event or app launch.
  */
 export function useLiveActivitySync(service: URL | undefined): void {
   useEffect(() => {
@@ -94,7 +94,7 @@ export function useLiveActivitySync(service: URL | undefined): void {
       const token = apnsTokenSchema.safeParse(module.pushToStartToken());
       send(token.success ? { startToken: token.data } : {}, true);
     } catch {
-      // 原生侧出错不影响 App：只是这次拿不到实时活动 token。
+      // Native-side errors do not break the app; we just miss the Live Activity token this time.
     }
     return () => {
       current = false;

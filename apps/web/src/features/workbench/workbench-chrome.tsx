@@ -10,8 +10,8 @@ import { useSettingsLink } from "../settings/use-settings-link.ts";
 import { useShortcutHint } from "./shortcuts.ts";
 import { useWorkbenchOverlays } from "./workbench-overlays.tsx";
 
-// 侧栏框架（MainCards 画板 F1）：顶行的收起按钮、底栏三个入口，以及收起状态的按设备保存。
-// 桌面和 Web 共用；红绿灯由系统画在侧栏顶行，Web 没有，「添加手机」也只由桌面壳传进来。
+// Sidebar chrome (MainCards board F1): top collapse button, three footer entries, and per-device collapsed state persistence.
+// Shared by desktop and Web; desktop has system traffic lights on the top row and the Add phone button from the desktop shell.
 
 const SIDEBAR_COLLAPSED_KEY = "sigo:sidebar-collapsed";
 const SIDEBAR_FOOTER_ITEM =
@@ -21,14 +21,14 @@ function readStoredCollapsed(): boolean {
   try {
     return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true";
   } catch {
-    // 存储被禁用：本次会话按展开处理。
+    // Storage disabled: default to expanded for this session.
     return false;
   }
 }
 
 /**
- * 侧栏是否收起；切换时按设备写进 `localStorage`（`sigo:sidebar-collapsed`），刷新和重启后保持。
- * 桌面渲染器与 Web 各自有自己的 origin / 会话分区，所以同一份 key 就是「按设备」。
+ * Whether the sidebar is collapsed; persisted per device in `localStorage` (`sigo:sidebar-collapsed`) across refreshes and restarts.
+ * Desktop renderer and Web have separate origins/session partitions, so one key is effectively per device.
  */
 export function useSidebarCollapsed() {
   const [collapsed, setCollapsed] = useState(readStoredCollapsed);
@@ -38,13 +38,13 @@ export function useSidebarCollapsed() {
     try {
       localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
     } catch {
-      // 存不下时只是重启后回到展开，不影响本次收起。
+      // If persistence fails, it simply reopens expanded on restart without blocking this collapse.
     }
   }
   return { collapsed, toggle };
 }
 
-/** 侧栏顶行右侧的收起按钮；桌面红绿灯由系统画在同一行的左侧。 */
+/** Collapse button on the right of the sidebar top row; desktop traffic lights sit on the left of the same row. */
 export function SidebarCollapseButton({ onCollapse }: { onCollapse: () => void }) {
   const hint = useShortcutHint("toggle-sidebar");
   const label = sidebarActionLabel(false);
@@ -61,7 +61,7 @@ export function SidebarCollapseButton({ onCollapse }: { onCollapse: () => void }
   );
 }
 
-/** 侧栏收起后出现在标签栏最左侧的展开按钮。 */
+/** Expand button shown at the far left of the tab bar when the sidebar is collapsed. */
 export function SidebarExpandButton({ onExpand }: { onExpand: () => void }) {
   const hint = useShortcutHint("toggle-sidebar");
   const label = sidebarActionLabel(true);
@@ -78,7 +78,7 @@ export function SidebarExpandButton({ onExpand }: { onExpand: () => void }) {
   );
 }
 
-/** 侧栏顶行下方的「跳转到终端或 Space」：点开命令面板（MainCards 画板 F3）。 */
+/** "Jump to terminal or Space" trigger below the sidebar top row: opens the command palette (MainCards board F3). */
 export function SidebarSearchButton({ onOpen }: { onOpen: () => void }) {
   const hint = useShortcutHint("command-palette");
   return (
@@ -100,7 +100,7 @@ export function SidebarSearchButton({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-/** 侧栏隐藏时仍可直接打开命令面板。 */
+/** Opens the command palette directly when the sidebar is hidden. */
 export function ToolbarPaletteButton() {
   const { openPalette } = useWorkbenchOverlays();
   return (
@@ -117,14 +117,14 @@ export function ToolbarPaletteButton() {
   );
 }
 
-/** 侧栏底栏：添加手机（桌面）、账号与设备、设置。 */
+/** Sidebar footer: Add phone (desktop), Account and devices, and Settings. */
 export function WorkbenchFooter({
   noticeCount,
   addPhone,
 }: {
-  /** 未处理的设备通知（新设备待确认、等待批准的请求）数。 */
+  /** Count of pending device notices (unconfirmed new devices and pending approval requests). */
   noticeCount: number;
-  /** 桌面才有「添加手机」。 */
+  /** Only desktop includes "Add phone". */
   addPhone: boolean;
 }) {
   const account = useSettingsLink("account");

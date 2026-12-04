@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { loginEnvironment } from "@sigo/environment/server";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
-// `sigo login` 的协议夹具：本机 HTTP 服务扮演账号服务，按脚本回设备码、轮询、会话与登记。
-// 账号服务（better-auth）限流时回 429 和 X-Retry-After，正文没有 RFC 8628 的 error 字段；CLI 应退避后继续轮询。
+// Protocol fixture for `sigo login`: a local HTTP server acts as the account service, returning scripted device codes, polling, session, and registration.
+// When the account service (better-auth) rate-limits with 429 and X-Retry-After, the body lacks RFC 8628's error field; CLI must back off and keep polling.
 
 let root: string;
 let server: Server | undefined;
@@ -33,7 +33,7 @@ async function drain(request: IncomingMessage) {
   for await (const chunk of request) void chunk;
 }
 
-/** 起一个账号服务替身：`/device/token` 依次回 `tokenReplies`，记下每次轮询的时刻。 */
+/** Start a stub account service: `/device/token` returns `tokenReplies` in order and records each poll timestamp. */
 async function startFakeService(tokenReplies: TokenReply[]) {
   const polls: number[] = [];
   server = createServer((request, response) => {
@@ -99,6 +99,6 @@ test("轮询被限流（429）时按 X-Retry-After 退避后继续，拿到 toke
     account: { id: "account-1", name: "Ada Lovelace", email: "ada@example.test" },
   });
   expect(polls).toHaveLength(3);
-  // 429 之后至少等够服务给的 2 秒才再轮询。
+  // Wait at least the 2 seconds specified by the service after 429 before polling again.
   expect(polls[2]! - polls[1]!).toBeGreaterThanOrEqual(2000);
 });

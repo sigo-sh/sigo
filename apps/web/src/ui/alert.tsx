@@ -26,9 +26,9 @@ const alertVariants = cva(
 
 type AlertProps = React.ComponentProps<"div"> &
   VariantProps<typeof alertVariants> & {
-    /** 传了即显示关闭按钮；调用点负责把状态清掉。 */
+    /** Shows a close button when provided; the call site is responsible for clearing state. */
     onDismiss?: () => void;
-    /** 关闭按钮的可访问名。 */
+    /** Accessible label for the close button. */
     dismissLabel?: string;
   };
 

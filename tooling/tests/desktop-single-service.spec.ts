@@ -13,22 +13,22 @@ import { cleanUp, startCore, type FixtureAgent } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { seedTerminalKeyboardCalibration } from "./terminal-keyboard-fixture.ts";
 
-// SIGO-162：一台电脑一个环境服务（ADR-0014）。桌面窗口经 `sigo-local://` 协议、主进程 loopback 转发连到
-// utility process 里的 Companion，本机浏览器经 Companion 的 loopback 页面连到同一个 Companion：
-// 接管、查看、Inbox 标记只有一个裁决者。Companion 意外退出时宿主退避重启，页面不重载，自动重连回原终端。
-// 断言外部结果：两端界面文字、探针 keys、两端各自经自己的传输读到的 `/api/inbox`。
+// SIGO-162: One Environment service per computer (ADR-0014). The desktop window connects to Companion in the utility process via `sigo-local://`
+// and main-process loopback forwarding, while the local browser connects to the same Companion via its loopback page:
+// a single arbiter handles Take control, Observing, and Inbox marks. On unexpected Companion exit, the host restarts it with backoff and the page reconnects to the same terminal without reloading.
+// Assert external outcomes: UI text on both sides, probe keys, and `/api/inbox` read by each side over its own transport.
 
 test.setTimeout(120_000);
 
 const PROBE = "single-probe";
-/** 夹具 t7 上报的 Agent 状态：Inbox 里出现这一条。 */
+/** Agent state reported by fixture t7 so this entry appears in Inbox. */
 const AGENT: FixtureAgent = { state: "done", createdMs: 1_000, statusMs: 2_000, turn: 1 };
 
 function hex(text: string) {
   return Buffer.from(text).toString("hex");
 }
 
-/** 桌面托管的 Companion（utility process）的进程号。 */
+/** PIDs of desktop-managed Companion utility processes. */
 function companionPids(app: ElectronApplication) {
   return app.evaluate(({ app: electronApp }) =>
     electronApp
@@ -38,7 +38,7 @@ function companionPids(app: ElectronApplication) {
   );
 }
 
-/** 页面经自己的传输读 `/api/inbox` 里探针那一条是否已读（桌面经协议，浏览器经同源 loopback）。 */
+/** Read whether the probe entry in `/api/inbox` is marked read via each page's own transport (protocol for desktop, same-origin loopback for browser). */
 function probeRead(page: Page) {
   return page.evaluate(async () => {
     const response = await fetch("/api/inbox", {
@@ -53,7 +53,7 @@ function probeRead(page: Page) {
   });
 }
 
-/** 打开探针终端页，点进画面后输入一段文字（首次输入即接管）。 */
+/** Open the probe terminal page, focus the screen, and type text (first input takes control). */
 async function typeInto(page: Page, path: string, text: string) {
   if (new URL(page.url()).pathname !== path) {
     await page.evaluate((target) => {
@@ -67,7 +67,7 @@ async function typeInto(page: Page, path: string, text: string) {
   await page.keyboard.type(text);
 }
 
-/** 用 core 夹具起 t7（带 Agent 状态），放在桌面本机扫描的 `$XDG_RUNTIME_DIR/herdr-core/` 下。 */
+/** Start t7 (with Agent state) using the core fixture under `$XDG_RUNTIME_DIR/herdr-core/` scanned locally by desktop. */
 async function startProbeCore(root: string) {
   mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
   return startCore(join(root, "core"), PROBE, join(root, "herdr-core", "default.sock"), {
@@ -75,7 +75,7 @@ async function startProbeCore(root: string) {
   });
 }
 
-/** 桌面窗口里探针终端页的路径（本机环境 id + 夹具 core id）。 */
+/** Path to the probe terminal page inside the desktop window (local environment id + fixture core id). */
 async function probePath(page: Page) {
   let path: string | undefined;
   await expect(async () => {
@@ -116,12 +116,12 @@ test("desktop and local browser share one Companion for control arbitration and 
     const desktop = await app.firstWindow({ timeout: 10_000 });
     const path = await probePath(desktop);
 
-    // 本机浏览器：像 `sigo open` 一样读状态目录里的本机凭据，签一次性 token 打开同一个 Companion 的本机页面。
+    // Local browser: read the local credential from the state dir like `sigo open`, issue a one-time token, and open the same Companion's local page.
     const credential = readLocalCredential(join(root, "state"));
     if (!credential) throw new Error("Desktop-managed Companion did not write a local credential.");
     const page = await context.newPage();
     const localUrl = localWorkbenchUrl(credential, issueLocalOwnerToken(credential));
-    // Web 端先按 SIGO-228 预置退出键校准，否则终端输入不接收按键。
+    // Seed Web exit-key calibration per SIGO-228 first; otherwise terminal input ignores keystrokes.
     await seedTerminalKeyboardCalibration(page, new URL(localUrl.href).origin);
     await page.goto(localUrl.href);
     await expect(page.getByRole("contentinfo", { name: "Status bar" })).toContainText(
@@ -131,7 +131,7 @@ test("desktop and local browser share one Companion for control arbitration and 
       },
     );
 
-    // Inbox 标记只有一个写入者：浏览器标记已读，桌面经协议读到的同一条也已读。
+    // Single writer for Inbox marks: marking read in browser is reflected as read when desktop queries via protocol.
     await expect.poll(() => probeRead(desktop), { timeout: 15_000 }).toBe(false);
     const marked = await page.evaluate(
       async (entry) => {
@@ -148,14 +148,14 @@ test("desktop and local browser share one Companion for control arbitration and 
     await expect.poll(() => probeRead(desktop), { timeout: 15_000 }).toBe(true);
     expect(await probeRead(page)).toBe(true);
 
-    // 先在两端各输入一次：接管在同一个 Companion 里裁决。
-    // 注意输入会把条目从 done 变成 idle，而 idle 在 Inbox 里本来就按已读展示，所以标记验收放在输入之前。
-    // 桌面先输入：接管落在探针上。
+    // Type from each side once: Take control is arbitrated inside the same Companion.
+    // Note that typing transitions the entry from done to idle, and idle is already presented as read in Inbox, so mark verification runs before typing.
+    // Desktop types first: input reaches the probe.
     await typeInto(desktop, path, "D");
     await expect
       .poll(async () => (await core.probe()).keys, { timeout: 15_000 })
       .toContain(hex("D"));
-    // 浏览器再输入：同一个 Companion 收回桌面的输入权，桌面窗格写出「另一个窗格 刚输入过」。
+    // Browser types next: the same Companion revokes desktop's input control, and desktop pane shows "Another pane just typed".
     await typeInto(page, path, "B");
     await expect
       .poll(async () => (await core.probe()).keys, { timeout: 15_000 })
@@ -163,7 +163,7 @@ test("desktop and local browser share one Companion for control arbitration and 
     await expect(desktop.locator('[data-slot="pane-other-input"]')).toHaveText(
       "Another pane just typed",
     );
-    // 桌面接回：浏览器那边同样看到别处输入。
+    // Desktop takes control back: browser similarly sees input from elsewhere.
     await desktop.getByRole("region", { name: "Terminal screen" }).press("Enter");
     await desktop.keyboard.type("C");
     await expect
@@ -182,7 +182,7 @@ test("desktop and local browser share one Companion for control arbitration and 
   }
 });
 
-/** 桌面经协议读到的探针 Inbox 条目身份（标记接口要它）。 */
+/** Probe Inbox entry identity read by desktop over protocol (needed by the mark endpoint). */
 async function desktopInboxIdentity(page: Page) {
   const entry = await page.evaluate(async () => {
     const response = await fetch("/api/inbox", {
@@ -214,7 +214,7 @@ test("killing Companion briefly disconnects then auto-reconnects to the same ter
       .poll(async () => (await core.probe()).keys, { timeout: 15_000 })
       .toContain(hex("1"));
 
-    // 页面状态标记：重载会丢掉它。命令面板里打了一半的查询是页面里的草稿，开着它经历重启。
+    // Page state marker (lost on reload) and half-typed command-palette query as a page draft kept open across restart.
     await desktop.evaluate(() => Reflect.set(window, "sigoRestartMarker", true));
     await desktop.getByRole("button", { name: "Jump to terminal or Space" }).click();
     const palette = desktop.getByRole("combobox");
@@ -224,14 +224,14 @@ test("killing Companion briefly disconnects then auto-reconnects to the same ter
     const [pid] = await companionPids(app);
     if (!pid) throw new Error("No managed Companion process found.");
     process.kill(pid, "SIGKILL");
-    // 宿主退避重启（首次 1 秒）：出现新的 Companion 进程。
+    // Host restarts with backoff (1s initially): a new Companion process appears.
     await expect
       .poll(async () => (await companionPids(app!)).filter((next) => next !== pid), {
         timeout: 20_000,
       })
       .toHaveLength(1);
 
-    // 页面没有重载：标记、打了一半的查询、所在的终端页都在；关掉面板继续输入，输入落到同一个探针。
+    // Page did not reload: marker, half-typed query, and current terminal page remain; closing palette and typing again sends input to the same probe.
     expect(await desktop.evaluate(() => Reflect.get(window, "sigoRestartMarker"))).toBe(true);
     await expect(palette).toHaveValue("single");
     await desktop.keyboard.press("Escape");

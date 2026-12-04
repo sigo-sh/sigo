@@ -1,4 +1,4 @@
-// 记录编解码共用的内部件：类型码、字段上限与越界检查。不经 `/contract` 发布。
+// Shared internals for record encoding/decoding: type codes, field limits, and bounds checks. Not exported via `/contract`.
 import { MAX_TERMINAL_IMAGE_BYTES, TERMINAL_IMAGE_CHUNK_BYTES } from "../image-paste-contract.ts";
 import { TerminalRecordError, type TerminalRecord, type UpstreamRecord } from "./format.ts";
 

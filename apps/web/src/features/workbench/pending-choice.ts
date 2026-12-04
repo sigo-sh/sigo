@@ -9,9 +9,11 @@ import {
 } from "./window-scene.ts";
 
 /**
- * 正在准备的选择（ADR-0025 修订）：入口在点击后的下一帧切换视觉高亮，主区保留旧画面直到新画面提交。
- * `choice` 是用户点的入口（Inbox 是终端，Space/Tab 是工作区），`target` 是解析后的场景目标，可能还没解析出来。
- * 读屏语义（aria-current / aria-pressed / aria-selected）仍随画面提交。
+ * Pending selection (ADR-0025 revision): the sidebar entry switches visual highlight on the next
+ * frame after click while the main stage keeps the old view until the new scene commits. `choice`
+ * is the clicked entry (terminal for Inbox, workspace for Space/Tab); `target` is the resolved
+ * scene target, which may not be resolved yet. Screen-reader semantics (aria-current / aria-pressed /
+ * aria-selected) still follow the committed scene.
  */
 export interface PendingChoice {
   choice: WindowSceneTarget;
@@ -21,7 +23,7 @@ export interface PendingChoice {
 export function pendingChoice(
   state: ReturnType<WindowSceneHandoff["snapshot"]>,
 ): PendingChoice | undefined {
-  // 本机重画等待（`holding`，≤150 ms）不先切入口：侧栏与主区等重画完同帧切（SIGO-299）。
+  // Local redraw wait (`holding`, <= 150 ms) does not pre-switch the sidebar entry: sidebar and main stage switch on the same frame once redraw finishes (SIGO-299).
   if (state.phase !== "opening" || !state.request) return undefined;
   const { intent, target } = state.request;
   const choice = intent.choice ?? target;
@@ -29,22 +31,23 @@ export function pendingChoice(
 }
 
 /**
- * 只订阅准备中的选择推出的那个值（SIGO-296）：场景每次换状态都是新快照，整份订阅会让侧栏每一行、每个标签都在
- * 点击那一刻重渲染；按行取一个原始值，只有高亮真的变了的那几行重渲染。
+ * Subscribes only to the value derived from the pending choice (SIGO-296): each scene state change
+ * creates a new snapshot, so subscribing to the whole snapshot would re-render every sidebar row and
+ * tab on every click. Selecting a primitive per row ensures only rows whose highlight changed re-render.
  */
 function usePendingSelector<T>(select: (pending: PendingChoice | undefined) => T): T {
   const scene = useWindowScene();
   return useSyncExternalStore(scene.subscribe, () => select(pendingChoice(scene.snapshot())));
 }
 
-/** 准备中的工作区：先看解析后的目标，Inbox 还没解析出窗格时为 undefined。 */
+/** Pending workspace: prefers the resolved target; undefined while an Inbox entry has not resolved its pane. */
 function pendingWorkspace(pending: PendingChoice): WindowWorkspaceTarget | undefined {
   if (pending.target?.kind === "workspace") return pending.target;
   if (pending.choice.kind === "workspace") return pending.choice;
   return undefined;
 }
 
-/** Inbox 行的视觉选中：有准备中的选择时只看它选的终端。 */
+/** Visual selection for an Inbox row: matches only the selected terminal while a choice is pending. */
 export function inboxRowSelected(
   pending: PendingChoice | undefined,
   reference: TerminalReference,
@@ -70,7 +73,7 @@ function sameSpace(a: SpaceKey, b: SpaceKey) {
   return a.environmentId === b.environmentId && a.coreId === b.coreId && a.spaceId === b.spaceId;
 }
 
-/** Space 行的视觉选中：目标工作区已知时跟随它，否则保持已显示的选择。 */
+/** Visual selection for a Space row: follows the target workspace when known, otherwise keeps the current selection. */
 export function spaceRowSelected(
   pending: PendingChoice | undefined,
   space: SpaceKey,
@@ -80,7 +83,7 @@ export function spaceRowSelected(
   return workspace ? sameSpace(workspace, space) : current;
 }
 
-/** 标签栏的视觉选中：只有同一 Space 内换 Tab 时提前切换；去别的 Space 时这一栏会整体换掉。 */
+/** Visual selection for the tab bar: switches early only when changing tabs within the same Space (switching Spaces replaces the bar). */
 export function selectedTabFor(
   pending: PendingChoice | undefined,
   space: SpaceKey | undefined,
@@ -91,17 +94,17 @@ export function selectedTabFor(
   return workspace.tabId;
 }
 
-/** Inbox 行的视觉选中，只在这一行的结果变了时重渲染。 */
+/** Visual selection for an Inbox row; re-renders only when this row's result changes. */
 export function useInboxRowSelected(reference: TerminalReference, current: boolean): boolean {
   return usePendingSelector((pending) => inboxRowSelected(pending, reference, current));
 }
 
-/** Space 行的视觉选中，只在这一行的结果变了时重渲染。 */
+/** Visual selection for a Space row; re-renders only when this row's result changes. */
 export function useSpaceRowSelected(space: SpaceKey, current: boolean): boolean {
   return usePendingSelector((pending) => spaceRowSelected(pending, space, current));
 }
 
-/** 标签栏里提前高亮的 Tab（同一 Space 内换 Tab 的准备期间），没有时为 undefined。 */
+/** Tab ID highlighted early in the tab bar (while switching tabs within the same Space), or undefined. */
 export function usePendingTabId(space: SpaceKey | undefined): string | undefined {
   return usePendingSelector((pending) => pending && selectedTabFor(pending, space, undefined));
 }

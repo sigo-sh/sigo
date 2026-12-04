@@ -16,16 +16,16 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { evidenceDir, expectStableVersion, layoutRpc } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// SIGO-198：侧栏只列共享布局里的真实 Space，按各 Space 实际所在的检出归组。
-// 关联工作树 Space 缩进在仓库第一个主检出 Space 下；没有主检出 Space 时留在顶层；磁盘上没有 Space 的工作树不出现；
-// 同名独立仓库、同一仓库的多个主检出 Space、无 Git 的 Space 各按身份处理；终端换目录后重新归组。
-// 归组后的顺序写回共享布局，与 Herdr App 的 space.move 收敛到同一顺序（这里核对文档和重复写入）。
-// 期望值来自独立来源：测试自己用 git 造仓库和关联工作树，终端的 cwd 由 core 给出，布局直接写进 core 的文档。
-// 需要隔离的真实 core（SIGO_TEST_HC）；临时 HOME/XDG、显式 socket，结束时停掉。
+// SIGO-198: Sidebar lists only real Spaces from the shared layout, grouped by each Space's actual checkout.
+// Linked worktree Spaces indent under the repo's first main-checkout Space; when no main-checkout Space exists, they remain top-level; worktrees on disk without a Space do not appear;
+// same-named independent repos, multiple main-checkout Spaces for one repo, and non-Git Spaces are each handled by identity; Spaces regroup when a terminal changes directory.
+// Grouped order is written back to the shared layout and converges with Herdr App's space.move to the same order (checks document state and no-op stability).
+// Expected values come from an independent source: test creates git repos and linked worktrees directly, terminal cwd comes from core, and layout is written directly to core's doc.
+// Requires an isolated real core (SIGO_TEST_HC); temporary HOME/XDG, explicit socket, stopped on cleanup.
 
 const hc = process.env.SIGO_TEST_HC;
 
-/** 本机是否装了某个外部客户端（rodeo / Herdr）；没装时显式 skip 并写原因。 */
+/** Check whether an external client (rodeo / Herdr) is installed locally; skip with a clear reason if missing. */
 function hasCommand(name: string): boolean {
   try {
     execFileSync("sh", ["-c", `command -v ${name}`], { stdio: "ignore" });
@@ -35,7 +35,7 @@ function hasCommand(name: string): boolean {
   }
 }
 
-// 侧栏的无障碍：对 Spaces 段跑 axe（WCAG 2.x A/AA），只认这一段的违规。
+// Sidebar accessibility: run axe (WCAG 2.x A/AA) on the Spaces section and check only violations within it.
 const axeSource = readFileSync(
   createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
   "utf8",
@@ -45,7 +45,7 @@ const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 type AxeViolation = { id: string; nodes: { target: unknown[] }[] };
 
 async function sidebarViolations(page: Page): Promise<AxeViolation[]> {
-  // 工作台页面有 CSP，不能用 addScriptTag 注入内联脚本；evaluate 走运行时求值，不受 script-src 限制。
+  // Workbench page enforces CSP, so addScriptTag cannot inject inline scripts; evaluate runs at runtime without script-src restriction.
   await page.evaluate(axeSource);
   return page.evaluate(async (tags) => {
     const { axe } = window as unknown as {
@@ -90,7 +90,7 @@ function isolatedCore(root: string, socket: string) {
     start() {
       core("server", "start");
     },
-    /** 在指定 cwd 起一个 shell 终端，名字即窗格标题。 */
+    /** Start a shell terminal at the given cwd; its name becomes the Pane title. */
     run(name: string, cwd: string) {
       return (
         JSON.parse(
@@ -110,7 +110,7 @@ function isolatedCore(root: string, socket: string) {
       ).address;
     },
     type(address: string, text: string) {
-      // `hc send` 粘贴文本并回车；`hc keys` 只收按键名。
+      // `hc send` pastes text and presses Enter; `hc keys` only accepts key names.
       core("send", address, text);
     },
     stop() {
@@ -173,7 +173,7 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
   let started = false;
   let local: LocalEnvironment | undefined;
   try {
-    // 仓库 sigo：主检出 + 两个关联工作树（sigo-b 没有 Space）。另一个同名仓库 other/sigo 是独立仓库。
+    // Repo sigo: main checkout + two linked worktrees (sigo-b has no Space). Same-named other/sigo is an independent repo.
     const repo = join(root, "sigo");
     core.git(root, "init", "-q", "-b", "main", repo);
     core.git(repo, "commit", "-q", "--allow-empty", "-m", "first");
@@ -183,7 +183,7 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
     mkdirSync(join(root, "other"));
     core.git(root, "init", "-q", "-b", "trunk", other);
     core.git(other, "commit", "-q", "--allow-empty", "-m", "other");
-    // 只在关联工作树上工作的仓库：没有主检出 Space，它的 Space 应该留在顶层。
+    // Repo worked on only in a linked worktree: no main-checkout Space exists, so its Space should stay top-level.
     const berth = join(root, "berth");
     core.git(root, "init", "-q", "-b", "main", berth);
     core.git(berth, "commit", "-q", "--allow-empty", "-m", "berth");
@@ -206,9 +206,9 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
       space("sp-main2", "sigo-2", [mainSecond]),
       space("sp-other", "sigo-other", [otherShell]),
       space("sp-orphan", "仅有工作树", [orphanShell]),
-      // Git 信息不可用的 Space：终端已不在目录里，folder 也不存在；它仍然是一个可以打开的 Space。
+      // Space without Git info: terminal is no longer in the directory and folder does not exist; it is still an openable Space.
       space("sp-missing", "缺失", ["t-missing"], join(root, "missing-repo")),
-      // 已删 worktree：Git 算不出仓库，但 folder 仍在主检出的 .worktrees 下，应缩进到它下面。
+      // Deleted worktree: Git cannot resolve the repo, but folder is still under the main checkout's .worktrees, so it should indent beneath it.
       space("sp-gone-wt", "已删工作树", ["t-missing"], join(repo, ".worktrees", "gone")),
     ]);
 
@@ -223,8 +223,8 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
         elements.map((element) => element.getAttribute("data-space-id")),
       );
 
-    // 关联工作树 Space 没动位置前先写进文档：[工作树, 笔记, 主检出, 主检出 2, 独立仓库, 缺失, 已删工作树]。
-    // 归组后显示：笔记、sigo-1、缩进的工作树 A、缩进的已删工作树、sigo-2、sigo-other、仅有工作树（顶层）、缺失。
+    // Linked worktree Space was written to the doc out of order first: [worktree, note, main, main2, independent, orphan, missing, deleted-wt].
+    // After grouping: note, sigo-1, indented worktree A, indented deleted worktree, sigo-2, sigo-other, worktree-only (top-level), missing.
     await expect(row(sidebar, "sp-main").locator('[data-slot="space-branch"]')).toHaveText("main", {
       timeout: 20_000,
     });
@@ -242,21 +242,21 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
       ]);
     await expect(row(sidebar, "sp-wt")).toHaveAttribute("data-nested", "true");
     await expect(row(sidebar, "sp-main")).not.toHaveAttribute("data-nested", "true");
-    // worktree 目录已删、Git 算不出仓库时，仍按 folder 路径缩进到主检出下。
+    // When the worktree directory is deleted and Git cannot resolve the repo, it still indents under the main checkout by folder path.
     await expect(row(sidebar, "sp-gone-wt")).toHaveAttribute("data-nested", "true");
-    // 同一仓库的第二个主检出 Space 保持顶层；独立仓库的同名仓库也不互相缩进。
+    // A second main-checkout Space of the same repo stays top-level; independent repos with the same name do not indent under each other.
     await expect(row(sidebar, "sp-main2")).not.toHaveAttribute("data-nested", "true");
     await expect(row(sidebar, "sp-other")).not.toHaveAttribute("data-nested", "true");
-    // 只在关联工作树上工作的仓库没有主检出 Space：它的 Space 留在顶层。
+    // Repo worked on only in a linked worktree has no main-checkout Space: its Space remains top-level.
     await expect(row(sidebar, "sp-orphan")).not.toHaveAttribute("data-nested", "true");
 
-    // 分支和落后数取各自所在的检出，不是主工作树的。
+    // Branch and behind count come from each Space's own checkout, not the main worktree.
     await expect(row(sidebar, "sp-wt").locator('[data-slot="space-branch"]')).toHaveText("feat/a");
     await expect(row(sidebar, "sp-main").locator('[data-slot="space-branch"]')).toHaveText("main");
     await expect(row(sidebar, "sp-other").locator('[data-slot="space-branch"]')).toHaveText(
       "trunk",
     );
-    // 无 Git 的 Space 没有分支；磁盘上没有 Space 的 sigo-b 不出现，也不画 worktree 子行。
+    // Non-Git Spaces have no branch; sigo-b without a Space on disk does not appear, and no worktree sub-rows are drawn.
     await expect(row(sidebar, "sp-note").locator('[data-slot="space-branch"]')).toHaveCount(0);
     await expect(row(sidebar, "sp-missing").locator('[data-slot="space-branch"]')).toHaveCount(0);
     await expect(rows.filter({ hasText: "sigo-b" })).toHaveCount(0);
@@ -264,7 +264,7 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
     await expect(rows).toHaveCount(8);
     await page.screenshot({ path: join(evidence, "space-worktree-groups.png") });
 
-    // 归组顺序写回共享布局：Space 一个不少，顺序与侧栏一致；之后没有新的往返改写。
+    // Grouped order writes back to shared layout: all Spaces preserved in sidebar order, with no subsequent round-trip rewrites.
     await expect
       .poll(async () => (await readDocument(socket)).value.spaces.map(({ id }) => id), {
         timeout: 20_000,
@@ -280,19 +280,19 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
         "sp-missing",
       ]);
     const settled = await readDocument(socket);
-    // 之后没有新的往返改写：版本在至少一个 5 秒轮询周期内不变，不靠固定 sleep 再单次比较。
+    // No subsequent round-trip rewrites: version remains unchanged across at least one 5s poll cycle instead of relying on a single fixed sleep.
     await expectStableVersion(async () => (await readDocument(socket)).version, settled.version);
 
-    // 点关联工作树的 Space：进入它的真实布局，焦点终端是那个工作树里的 shell。
+    // Click the linked worktree Space: opens its actual layout with the shell in that worktree focused.
     await row(sidebar, "sp-wt").click();
     await expect(row(sidebar, "sp-wt")).toHaveAttribute("aria-pressed", "true");
     await expect(pane(page, "wt-shell")).toBeVisible({ timeout: 20_000 });
-    // Git 信息不可用的 Space 仍能打开。
+    // Space without Git info can still be opened.
     await row(sidebar, "sp-missing").click();
     await expect(row(sidebar, "sp-missing")).toHaveAttribute("aria-pressed", "true");
     await expect.poll(() => new URL(page.url()).searchParams.get("space")).toBe("sp-missing");
 
-    // 终端换目录到关联工作树 sigo-b：笔记归组到主检出下，侧栏和共享文档一起更新。
+    // Terminal changes directory to linked worktree sigo-b: note groups under the main checkout, updating both sidebar and shared doc.
     core.type(noteShell, `cd ${join(root, "sigo-b")}`);
     await expect
       .poll(() => row(sidebar, "sp-note").getAttribute("data-nested"), {
@@ -328,7 +328,7 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
       ]);
     await page.screenshot({ path: join(evidence, "space-worktree-groups-regrouped.png") });
 
-    // 另一端（外部客户端）把顺序改回去：Sigo 按最新文档重放归组，收敛回同一顺序，不会覆盖别的字段。
+    // Another client changes the order back: Sigo replays grouping on the latest doc, converges to the same order, and preserves other fields.
     const external = await readDocument(socket);
     const byId = new Map(external.value.spaces.map((item) => [item.id, item]));
     const reset = [
@@ -377,7 +377,7 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
       ]);
     await page.screenshot({ path: join(evidence, "space-worktree-groups-external.png") });
 
-    // 键盘：行是原生按钮，Tab 聚焦后回车打开；关联工作树的行同样可以键盘进入。
+    // Keyboard: rows are native buttons, focusable via Tab and opened with Enter; linked worktree rows are equally keyboard-accessible.
     await row(sidebar, "sp-main").focus();
     await expect(row(sidebar, "sp-main")).toBeFocused();
     await page.keyboard.press("Enter");
@@ -388,17 +388,17 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
     await expect(row(sidebar, "sp-wt")).toHaveAttribute("aria-pressed", "true");
     await expect(pane(page, "wt-shell")).toBeVisible({ timeout: 20_000 });
 
-    // 窄视口：行仍在、关联行仍缩进；Spaces 段没有 axe 的 WCAG A/AA 违规。
-    // 例外：WCAG 2.5.8 目标尺寸（2.5.8 / target-size）对密集行和 20px 的「＋」按钮报尺寸不足，
-    // 这是工作台侧栏既有的紧凑行样式（SIGO-197 及更早），不因本票的归组引入；记进证据的偏差。
+    // Narrow viewport: rows remain visible, linked rows stay indented, and Spaces section has no axe WCAG A/AA violations.
+    // Exception: WCAG 2.5.8 target-size flags dense rows and the 20px `+` button as undersized;
+    // this is pre-existing compact sidebar styling (SIGO-197 and earlier), not introduced by grouping here; recorded as a known deviation in evidence.
     await page.setViewportSize({ width: 760, height: 620 });
     await expect(rows).toHaveCount(8);
     await expect(row(sidebar, "sp-wt")).toBeVisible();
     await expect(row(sidebar, "sp-wt")).toHaveAttribute("data-nested", "true");
     const violations = await sidebarViolations(page);
     expect(violations.filter(({ id }) => id !== "target-size")).toEqual([]);
-    // 只容忍已知的 target-size：Space 行按钮和组头 20px 的「＋」「工作树」两个按钮，节点数不超过「行数 + 2」。
-    // 规则按节点选择器和数量核对，以后同类新回退不会被整体过滤掉（SIGO-198 review J5）。
+    // Tolerate only known target-size hits: Space row buttons and the two 20px group-header buttons ("+" and "worktree"), up to rowCount + 2 nodes.
+    // Checked by selector and count so future regressions aren't filtered out wholesale (SIGO-198 review J5).
     const targetSize = violations
       .filter(({ id }) => id === "target-size")
       .flatMap(({ nodes }) => nodes);
@@ -410,7 +410,7 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
         selectors.every(
           (selector) =>
             /^button\[data-space-id="[^"]+"\]$/.test(selector) ||
-            // 组头两个 20px 按钮只按可访问名认，任何 20px 目标不能靠类名放过（SIGO-199 review K6）。
+            // Identify the two 20px group-header buttons solely by accessible name so no other 20px target slips through by class name (SIGO-199 review K6).
             /^button\[aria-label="(Open or create worktree|New Space on this computer)"\]$/.test(
               selector,
             ),
@@ -484,12 +484,12 @@ test("真实 core：Sigo 与 rodeo 终端共用同一份 herdr-app，归组顺�
       rows.evaluateAll((elements) =>
         elements.map((element) => element.getAttribute("data-space-id")),
       );
-    // Sigo 先按检出归组并写回。
+    // Sigo groups by checkout and writes back first.
     await expect.poll(order, { timeout: 30_000 }).toEqual(["sp-note", "sp-main", "sp-wt"]);
     const settled = await readDocument(socket);
     expect(settled.value.spaces.map(({ id }) => id)).toEqual(["sp-note", "sp-main", "sp-wt"]);
 
-    // rodeo 跑在同一 core 的终端里，读同一份文档；终端内运行需要允许嵌套。
+    // rodeo runs in a terminal on the same core and reads the same doc; nested launch is required inside a terminal.
     mkdirSync(join(root, "rodeo"), { recursive: true });
     writeFileSync(join(root, "rodeo", "config.toml"), "[experimental]\nallow_nested = true\n");
     rodeo = (
@@ -544,7 +544,7 @@ test("真实 core：Sigo 与 rodeo 终端共用同一份 herdr-app，归组顺�
       try {
         core.core("kill", rodeo);
       } catch {
-        // 终端可能已经结束。
+        // Terminal may already have exited.
       }
     }
     try {
@@ -581,14 +581,14 @@ test("真实 Herdr App 单独运行：把同一批 Space 收敛到与 Sigo 相�
     mkdirSync(plain);
     core.start();
     started = true;
-    // 没有终端也能分组：Herdr 和我们一样用 Space 的 folder 作为落点。
+    // Grouping works even without terminals: Herdr uses the Space's folder as its location just like we do.
     await writeSpaces(socket, [
       space("sp-wt", "工作树 A", [], join(root, "sigo-a")),
       space("sp-note", "笔记", [], plain),
       space("sp-main", "sigo-1", [], repo),
     ]);
 
-    // 不打开 Sigo：只让 Herdr App 连同一个隔离 core，看它自己把文档改成什么顺序。
+    // Without opening Sigo: connect only Herdr App to the same isolated core and observe how it reorders the doc on its own.
     herdr = spawn("/Applications/Herdr.app/Contents/MacOS/Herdr", [], {
       env: core.env,
       stdio: ["ignore", "ignore", "ignore"],

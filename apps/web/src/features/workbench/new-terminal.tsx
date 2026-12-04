@@ -53,11 +53,13 @@ import { isApple } from "./shortcuts.ts";
 import { TargetPicker } from "./terminal-target-picker.tsx";
 import { useWorkbench } from "./workbench-context.ts";
 
-// 新建终端弹窗（DeskNewTerminal 画板，ADR-0008）：选落点（电脑 / Space / worktree）、运行什么、任务名、放在哪，
-// ⌘↵ 创建。标签栏 `+`、⌘T、⌘K「新建终端」打开它，可在表单里选择拆分方向。
-// 「或 新建 worktree」让环境先建工作树（G5b），终端开在新工作树里。
-// 桌面登录账号后落点可以选账号下其他在线电脑（F6b）：create-terminal intent 经 Web 的中继客户端发给那台电脑，
-// 由那台电脑的 Access 校验本设备受信后执行；Web 一页只打开一台电脑。
+// New terminal dialog (DeskNewTerminal board, ADR-0008): choose target (computer / Space / worktree),
+// program, task name, and placement; Cmd+Enter creates. Opened via tab bar `+`, Cmd+T, or Cmd+K
+// "New terminal", with split direction selectable in the form.
+// "or New worktree" asks the Environment to create a worktree first (G5b) and opens the terminal in it.
+// When signed in on desktop, targets can include other online computers on the Account (F6b): the
+// create-terminal intent is sent via Web's Relay client and checked by that computer's Access for
+// Trusted device authorization; each Web page opens one computer.
 
 const LAST_RUN_KEY = "sigo:new-terminal:last-run";
 
@@ -66,7 +68,7 @@ function readLastRun(): RunPresetId | undefined {
     const stored = localStorage.getItem(LAST_RUN_KEY);
     return isRunPresetId(stored) ? stored : undefined;
   } catch {
-    // 无痕窗口或禁用存储时读不到，退回默认预设。
+    // Storage may be unavailable in private browsing or restricted contexts; fall back to default preset.
     return undefined;
   }
 }
@@ -75,11 +77,11 @@ function saveLastRun(id: RunPresetId | undefined) {
   try {
     if (id) localStorage.setItem(LAST_RUN_KEY, id);
   } catch {
-    // 记不住上次用过的预设只影响默认选中项。
+    // Failing to persist the last-used preset only affects the default selection.
   }
 }
 
-/** ⌘↵（Windows / Linux 上 Ctrl+↵）创建；输入法组字时的回车不算。 */
+/** Cmd+Enter (Ctrl+Enter on Windows / Linux) submits; ignores Enter during IME composition. */
 function submitOnModEnter(event: KeyboardEvent<HTMLFormElement>) {
   if (
     event.key !== "Enter" ||
@@ -107,11 +109,11 @@ export function NewTerminalDialog({
   onCreated,
   onClose,
 }: {
-  /** 可选的电脑，主区那台在最前。 */
+  /** Selectable computers, with the main-stage computer first. */
   computers: readonly DialogComputer[];
-  /** 打开时所在的 Space 和焦点窗格终端的 cwd：默认落点取它所在的 worktree。 */
+  /** Space and focused pane terminal's cwd on open: defaults target to the matching worktree. */
   current: CurrentPlace | undefined;
-  /** 当前标签的焦点窗格；拆分作用于它。 */
+  /** Focused pane in the current tab; target for splits. */
   focused: FocusedPane | undefined;
   initialPlacement: PlacementChoice;
   onCreated: (created: CreatedTerminal) => void;
@@ -127,7 +129,7 @@ export function NewTerminalDialog({
       layoutQuery(computerClient(workbench, environmentId), coreId),
     ),
   });
-  // 布局查询按电脑、再按 core 平铺；逐台切回各自的 core 段。
+  // Layout queries are flattened by computer then core; slice back into each computer's cores.
   const targets: TerminalTarget[] = [];
   for (let index = 0, offset = 0; index < computers.length; index++) {
     const computer = computers[index];
@@ -146,8 +148,8 @@ export function NewTerminalDialog({
   const [placement, setPlacement] = useState<PlacementChoice>(initialPlacement);
   const splittable = canSplit(target, focused);
   const where: PlacementChoice = splittable ? placement : "tab";
-  // 每次打开弹窗用一个 id：同一次的重试不会开出第二个终端（环境按 id 去重）；
-  // 核对确认未创建后由用户手动发起新一次提交时，重置为新 id。
+  // One ID per dialog open: retries of the same attempt will not create a second terminal (Environment
+  // deduplicates by ID); reset to a new ID only when the user manually retries after confirming not created.
   const [id, setId] = useState(() => crypto.randomUUID());
   const queryClient = useQueryClient();
   const layoutComputer = target?.environmentId ?? computers[0]?.environmentId;
@@ -161,7 +163,7 @@ export function NewTerminalDialog({
   } = useLayout(activeComputerClient, target?.coreId ?? "");
   const checked = presetOf(command);
   const [worktreeDraft, setWorktreeDraft] = useState<WorktreeDraft>();
-  // 落点换到没有仓库的 Space（主目录）时，新建 worktree 不再适用。
+  // New worktree does not apply when switching to a Space without a repository (home directory).
   const drafting = target?.worktree ? worktreeDraft : undefined;
   const [draftProblem, setDraftProblem] = useState("");
   const [rejection, setRejection] = useState<string>();
@@ -201,7 +203,7 @@ export function NewTerminalDialog({
         pendingUnknown.baselineSyncedAt !== undefined &&
         pendingSyncedAt > pendingUnknown.baselineSyncedAt));
 
-  // 进入结果未知态后，主动触发一次只读目录与布局核对（绝不重发创建请求）。
+  // After entering outcome-unknown state, trigger one directory and layout verification query (never resend creation).
   useEffect(() => {
     if (!pendingUnknown || !activeComputerClient) return;
     let cancelled = false;
@@ -212,7 +214,7 @@ export function NewTerminalDialog({
       .invalidateQueries({ queryKey: ["environment", "terminals", identity] })
       .then(async () => {
         if (cancelled) return;
-        // 触发一次显式只读目录核对，处理单次 RPC 超时但控制连接未断的场景。
+        // Trigger an explicit directory refresh query to handle single RPC timeouts when the control link stayed up.
         if (targetClient.target.via === "local") {
           await targetClient.api
             .post("/api/terminals", { json: { refresh: true } })
@@ -241,7 +243,7 @@ export function NewTerminalDialog({
   function submit(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
     if (!target || !layout.data || edit.isPending) return;
-    // 结果未知尚未核对完成，或已从目录/布局确认终端存在时，禁止重复提交创建。
+    // Block duplicate submit while outcome-unknown reconciliation is checking or already confirmed the terminal exists.
     if (
       pendingUnknown &&
       reconciliation &&
@@ -327,7 +329,7 @@ export function NewTerminalDialog({
         },
         onError: async (error) => {
           if (requestSeq !== requestSeqRef.current || hasPendingUnknownRef.current) return;
-          // 断链重连可能先于 504 outcome_unknown 回执推进代次；只要仍是当前请求，结果未知必须进入目录核对。
+          // Reconnect may advance generation before the 504 outcome_unknown receipt arrives; as long as this is still the active request, enter directory reconciliation.
           if (error instanceof LayoutWriteOutcomeUnknown) {
             setManualRecheckDone(false);
             setPendingUnknown(pendingCandidate);
@@ -416,7 +418,7 @@ export function NewTerminalDialog({
         size="lg"
         anchor="top"
         className="gap-0 overflow-hidden p-0"
-        // 焦点由打开方处理：取消时还给打开前的元素，建成后交给新窗格的终端。
+        // Focus is managed by the opener: returns to the opener on cancel, or moves to the new pane's terminal on creation.
         onCloseAutoFocus={keepCloseFocus}
         onEscapeKeyDown={(event) => {
           if (isComposingKey(event)) event.preventDefault();
@@ -428,7 +430,7 @@ export function NewTerminalDialog({
         <DialogDescription className="sr-only">
           Start a new terminal in the selected computer&apos;s core and place it in the layout.
         </DialogDescription>
-        {/* styles.css 给全站 form 设了窄栏网格（不在 Tailwind 层里，类名压不过），这里用行内样式还原成整宽。 */}
+        {/* styles.css applies a narrow column grid to global form elements (outside the Tailwind layer); override inline to restore full width. */}
         <form
           style={{ display: "block", maxWidth: "none", margin: 0 }}
           onSubmit={submit}

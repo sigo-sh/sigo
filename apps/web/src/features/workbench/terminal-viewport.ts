@@ -7,7 +7,7 @@ export type HistoryScrollAction =
   | "scroll-page-down"
   | "scroll-top"
   | "scroll-bottom";
-/** 本地屏幕（`attachScreen`）提供的历史行定位：行号与稳定序号互换、读历史行文字、在缓存历史里找一段文字。 */
+/** History row positioning from the local screen (`attachScreen`): map between row index and stable sequence, read scrollback text, and search cached history. */
 interface HistoryRows {
   sequenceOfRow(row: number): number;
   rowOfSequence(sequence: number): number;
@@ -21,14 +21,14 @@ export type AttachTerminalViewport = (
 ) =>
   | {
       /**
-       * 列数要变（重排）前调：记住正在读的历史文字，返回的回调在新宽度的历史页到了之后把它放回原来的视口行。
-       * 回调返回 true 表示已放回或不必再试（回到最新、用户自己滚开了）；false 表示页还没到，下一帧再试。
+       * Call before cols change (reflow): record the history text currently being read; the returned callback restores it to its viewport row
+       * after the new-width history page arrives. Returning true means restored or no longer needed (returned to latest or scrolled away); false means retry next frame.
        */
       rememberReflow(cols: number): (() => boolean) | undefined;
       commitGrid(original: boolean): void;
-      /** 本地画面跟上了一帧（含历史页到达）：回看中还没记下正在读的文字时补记。 */
+      /** Local screen caught up by one frame (including history page arrival): record reading position if still unrecorded while reviewing. */
       historySynced(): void;
-      /** 窗格刚从隐藏变为可见：同步排版并定位（同一任务里画布就按它的位置画）。 */
+      /** Pane just changed from hidden to visible: lay out and position synchronously so the canvas renders at the right origin in the same task. */
       reveal(): void;
       dispose(): void;
     }
@@ -36,7 +36,7 @@ export type AttachTerminalViewport = (
 
 const terminalViews = new WeakMap<HTMLElement, TerminalView>();
 
-/** 终端至少显示两个整格，按原字号保留内边距及原生滚动条的占位。 */
+/** Show at least two full terminal cells while keeping padding and native scrollbar gutter at original font size. */
 export function minimumViewportSize(viewport: HTMLElement, vertical: boolean): number {
   const terminal = terminalViews.get(viewport);
   if (!terminal) return 0;
@@ -58,20 +58,20 @@ export interface TerminalViewportState {
   canScrollUp: boolean;
   canScrollDown: boolean;
   /**
-   * 已在本地历史最顶上（SIGO-287）：有历史时滚到了顶；没有历史时在顶上又往上滚了一下。
-   * 本地 VT 路径据此显示历史顶端的边界提示（SIGO-301）。
+   * Reached the very top of local history (SIGO-287): scrolled to top when history exists, or scrolled upward at top when none exists.
+   * Local VT path shows the top-of-history boundary notice based on this (SIGO-301).
    */
   atHistoryTop: boolean;
   /**
-   * 本地历史已满上限（SIGO-301）：引擎只在超过上限时裁最旧的行，行数没到上限就一行没裁过，
-   * 顶端是挂载时 core 给的最早一行；到了上限，更早的输出可能已被裁掉。
+   * Local history reached the retention cap (SIGO-301): engine trims oldest lines only past the cap; below the cap nothing was trimmed
+   * and the top is the earliest line core gave at mount; at the cap, earlier output may already be trimmed.
    */
   historyTrimmed: boolean;
 }
 
 /**
- * 把历史和当前屏幕投影到同一个原生滚动区域。只保留一屏 canvas，历史行由终端按需绘制；
- * 缩放、平移都只发生在本地，不调用 resize、不发送输入。PTY 行列仍由接管流程决定。
+ * Projects history and current screen onto a single native scroll region. Keeps only one screen-sized canvas and draws history rows on demand;
+ * zoom and pan stay purely local without calling resize or sending input. PTY cols/rows are still decided by Take control.
  */
 export class TerminalViewport {
   readonly #viewport: HTMLElement;
@@ -97,13 +97,13 @@ export class TerminalViewport {
   #targetTop = 0;
   #pendingHistoryPosition = false;
   #pendingHistoryAnchor: { sequence: number; fraction: number } | undefined;
-  /** 在顶上还往上滚过（没有可滚的历史时也算到顶）。往下滚或回到最新时清掉。 */
+  /** Scrolled upward at the top (counts as at-top even with no scrollable history); cleared on scroll down or return to latest. */
   #pulledTop = false;
-  /** 最近一次排版给滚动内容定的高度。 */
+  /** Height assigned to scroll content on the most recent layout pass. */
   #contentHeight = 0;
   /**
-   * 上次定位时正在读的第一行历史文字（只在回看时记）。重排的通知可能晚于画面换成新宽度（缓存那时已作废），
-   * 所以在旧宽度下随时记好，重排时直接用。
+   * First non-empty history line currently read at last positioning (recorded only while reviewing). Reflow notices may arrive after the screen
+   * switches to the new width (when the old cache is already invalidated), so track continuously at the old width for immediate use on reflow.
    */
   #reading: { text: string; index: number; top: number; cols: number } | undefined;
 
@@ -146,7 +146,7 @@ export class TerminalViewport {
     return this.#original ? undefined : this.#scale;
   }
 
-  /** 重排前记住可见历史文字。新页已到且能唯一匹配时把文字放回原来的视口行。 */
+  /** Record visible history text before reflow. Restores the text to its original viewport row once the new page arrives and uniquely matches. */
   rememberReflow(cols: number): (() => boolean) | undefined {
     const reading = this.#reading;
     if (this.#following || cols === reading?.cols || reading?.cols !== this.#terminal.cols) return;
@@ -169,7 +169,7 @@ export class TerminalViewport {
     };
   }
 
-  /** 回看时记下视口里第一行有字的历史（文字、在视口里的行、滚动位置），供重排后放回。 */
+  /** Record the first non-empty history line in the viewport (text, row offset in viewport, scroll position) while reviewing so reflow can restore it. */
   #rememberReading(): void {
     if (this.#following) {
       this.#reading = undefined;
@@ -189,7 +189,7 @@ export class TerminalViewport {
       this.#reading = { text, index, top, cols: this.#terminal.cols };
       return;
     }
-    // 这一屏的历史页还没到：留着上一次记的（同一宽度下仍可用）。
+    // History page for this screen has not arrived yet: keep the previous record (still valid at the same width).
     if (this.#reading && this.#reading.cols !== this.#terminal.cols) this.#reading = undefined;
   }
 
@@ -202,8 +202,8 @@ export class TerminalViewport {
   }
 
   /**
-   * 窗格刚从隐藏变为可见（就地切场景，SIGO-290）：隐藏时没排过版，滚动位置也被浏览器归零；这里在同一个任务里
-   * 排版并定位，不等下一帧，画布这一帧量到的画面原点就是对的。
+   * Pane just transitioned from hidden to visible (in-place scene switch, SIGO-290): never laid out while hidden and browser reset scrollTop to 0;
+   * lay out and position synchronously in the same task without waiting a frame so canvas measures the right origin immediately.
    */
   reveal(): void {
     if (this.#frame !== undefined) cancelAnimationFrame(this.#frame);
@@ -239,7 +239,7 @@ export class TerminalViewport {
   scrollHistory(action: HistoryScrollAction): false | void {
     const next = this.#historyScrollTarget(action);
     if (next === undefined) return false;
-    // 模式帧已经更新了历史，即使浏览器还没提交位置，下一帧也用刚算出的阅读点。
+    // Mode/frame already updated history, so even if browser has not committed scroll position yet, use the newly computed reading anchor next frame.
     if (this.#frame !== undefined) {
       this.#targetTop = next;
       this.#following = this.#bottom() - next < 1;
@@ -297,8 +297,8 @@ export class TerminalViewport {
   }
 
   /**
-   * 最底的滚动位置，按排版定的内容高度算，不读 scrollHeight：拆分、拖分隔线时窗格先变小，画布宿主要等舞台
-   * 这一帧稍后重排才跟上，这期间 scrollHeight 还按旧尺寸撑着，用它会把停在最底的视口误判成回看。
+   * Bottom scroll position computed from laid-out content height instead of reading scrollHeight: during splits or divider drags the Pane shrinks first
+   * while the canvas host catches up slightly later in the stage pass; scrollHeight still reflects the old size and would misclassify bottom as reviewing.
    */
   #bottom(): number {
     return Math.max(0, this.#contentHeight - this.#viewport.clientHeight);
@@ -320,7 +320,7 @@ export class TerminalViewport {
     const width = terminal.cols * terminal.cellSize.width;
     const height = terminal.rows * terminal.cellSize.height;
     const previousLine = this.#lastLineHeight || this.#lineHeight();
-    // display:none 的保留标签可能由浏览器把 scrollTop 临时归零；使用上次确认过的阅读位置。
+    // Preserved display:none Tabs may have scrollTop temporarily zeroed by the browser; use the last confirmed reading position.
     const previousTop = this.#targetTop;
     const previousHistory = this.#history;
     const { offset, scrollbackLength } = terminal.getScroll();
@@ -337,8 +337,8 @@ export class TerminalViewport {
     const line = this.#lineHeight();
     this.#lastLineHeight = line;
     const historyHeight = this.#history * line;
-    // 本端持有网格（或接管已发出）时，待重排的旧画面从原点裁切；多出的像素不计入“跟随最新”的原生滚动距离。
-    // 网格马上会跟窗格一样大，这时不提供「完整画面」（接管 reflow 前一刻的大网格不算放不下）。
+    // When this client owns the grid (or takeover was sent), clip the pending-reflow old screen from origin so extra pixels do not inflate native scroll distance when following latest.
+    // The grid will match the Pane size immediately, so do not offer "fit screen" (a large pre-reflow grid during takeover does not count as overflowing).
     const clipScreen = this.#original && this.#following && this.#ownsGrid();
     this.#canFit = !clipScreen && this.#fitScale() < 1;
     const screenHeight = clipScreen
@@ -358,7 +358,7 @@ export class TerminalViewport {
       this.#pendingHistoryPosition ||
       (previousHistory !== this.#history && !this.#following)
     ) {
-      // 新输出已由引擎保留阅读锚点；当前屏幕只露一部分时也保持同一位置，不自动追光标。
+      // Engine already preserves the reading anchor on new output; keep the same position even when only part of the screen is visible without chasing cursor.
       this.#targetTop = (previousTop / previousLine) * line;
     } else if (offset !== this.#offset || previousLine !== line) {
       this.#targetTop =
@@ -372,7 +372,7 @@ export class TerminalViewport {
       0,
       Math.min(historyHeight + screenHeight - viewport.clientHeight, this.#targetTop),
     );
-    // 先提交虚拟内容高度，再在下一帧定位；不能拿旧的 scrollHeight 夹断新历史的目标位置。
+    // Commit virtual content height first and position on the next frame; never clamp new history target against stale scrollHeight.
     if (this.#frame !== undefined) return;
     const { clientWidth: laidWidth, clientHeight: laidHeight } = viewport;
     const commit = () => {
@@ -380,14 +380,14 @@ export class TerminalViewport {
         this.#frame = undefined;
         return;
       }
-      // 排版之后、这一帧之前窗格又变了大小（拆分、拖分隔线；rAF 先于 ResizeObserver 回调）：目标位置是按旧尺寸
-      // 算的，直接写会把「跟随最新」误判成回看。按新尺寸重排并当场定位。
+      // Pane resized again between layout and this frame (split or divider drag; rAF ran before ResizeObserver): target was computed for the old size,
+      // so writing it directly would misclassify following-latest as reviewing. Re-layout for the new size and position immediately.
       if (viewport.clientWidth !== laidWidth || viewport.clientHeight !== laidHeight) {
         this.#frame = undefined;
         this.#layout(true);
         return;
       }
-      // 浏览器可能尚未提交新内容的布局；此时写 scrollTop 会被旧范围夹到 0，不能据此改历史偏移。
+      // Browser may not have committed new content layout yet; writing scrollTop now would clamp to 0 against old range and corrupt history offset.
       if (viewport.scrollHeight - viewport.clientHeight + 1 < this.#targetTop) {
         this.#frame = requestAnimationFrame(commit);
         return;
@@ -397,7 +397,7 @@ export class TerminalViewport {
       this.#updateFrame();
     };
     if (immediate || (clipScreen && previousHistory > this.#history)) {
-      // 重排会一次删掉数千像素的历史。在同一轮布局把滚动范围与跟随位置一起交给合成器。
+      // Reflow can drop thousands of pixels of history at once; hand scroll range and follow position to the compositor in the same layout pass.
       commit();
     } else this.#frame = requestAnimationFrame(commit);
   }
@@ -412,8 +412,8 @@ export class TerminalViewport {
     const historyHeight = this.#history * line;
     const offset = Math.max(
       0,
-      // 缩放后的行高常是分数，浏览器又会把 scrollTop 落在整像素；用 round 容掉不足半行的取整误差，
-      // 否则底部差 0.03 行也会被 ceil 放大成回看一整行，画面停在上一行、跟丢新输出。
+      // Scaled line height is often fractional while browser snaps scrollTop to integer pixels; round to absorb sub-half-line rounding error,
+      // otherwise a 0.03-line gap at the bottom gets ceiled into reviewing one full row and loses track of new output.
       Math.min(this.#history, Math.round((historyHeight - viewport.scrollTop) / line)),
     );
     this.#offset = offset;
@@ -454,7 +454,7 @@ export class TerminalViewport {
   };
 
   #onWheel = (event: WheelEvent): void => {
-    // 程序已处理的滚轮绝不再移动本地视口。Shift 始终留给本地平移，不在边界换职责。
+    // Never move the local viewport for wheel events already handled by the program. Shift always stays with local panning without switching roles at boundaries.
     if (event.defaultPrevented || event.ctrlKey) return;
     const viewport = this.#viewport;
     if (!event.shiftKey && !this.#historyScrollBlocked) {

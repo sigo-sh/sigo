@@ -8,18 +8,18 @@ import { startLocalEnvironment, type LocalEnvironment } from "./local-environmen
 import { decodePng } from "./png-pixels.ts";
 import { captureWorkbench } from "./space-switch-frames.ts";
 
-// SIGO-286（ADR-0028）：本机回环页面走本地呈现时，主区一块画布画全部窗格，卡片与分隔线的几何由客户端布局引擎算。
-// 真实隔离 core：每个探针终端第二行画一条独立色标（sceneMarkers），画布上的色标与 DOM 卡片标题的相对位置
-// 在每一帧里都应不变——分隔线拖动、窗口缩放、拆分时任何一帧两者错开就是画布与 DOM 不同帧。PTY 行列只信探针。
-// 渲染只在主线程提交（ADR-0028），页面里没有渲染 Worker。
-// SIGO-292：强制 WebGL2 后端（`sigo:debug:render-backend`）时同一套断言再跑一遍，并数页面与各 Worker 里建过的 GL
-// 上下文：单画布、单上下文，切标签、拆分、缩窗口都不再多建。
+// SIGO-286 (ADR-0028): When loopback pages use local presentation, a single canvas in the main stage renders all Panes, while cards and split dividers are positioned by the client layout engine.
+// Isolated real core: each probe terminal draws a distinct color marker on row 2 (sceneMarkers); the relative offset between the canvas marker and DOM card title
+// must remain invariant in every frame -- any mismatch during divider drag, window resize, or split means canvas and DOM are out of frame sync. PTY cols/rows trust only the probe.
+// Rendering commits only on the main thread (ADR-0028); there is no render Worker in the page.
+// SIGO-292: Run the same assertions again when forcing the WebGL2 backend (`sigo:debug:render-backend`), and count all GL contexts created across the page and Workers:
+// single canvas, single context -- switching Tabs, splitting, or resizing creates no additional contexts.
 
 test.setTimeout(240_000);
 
 const hc = process.env.SIGO_TEST_HC;
 
-// 逐帧采样要真实 GPU 合成：无头 Chromium 默认落软件路径，一帧上百毫秒。
+// Frame-by-frame sampling requires real GPU compositing; headless Chromium falls back to software rendering (~100 ms+ per frame) by default.
 test.use({
   launchOptions: {
     args: [
@@ -42,7 +42,7 @@ const pane = (id: string, terminal: string): Loose => ({
   content: { terminal },
 });
 
-/** 探针色标（probe.py `scene` 模式，序号 0 是 t7，之后按 extraTerminals 顺序）。 */
+/** Probe color marker (probe.py `scene` mode; index 0 is t7, followed by extraTerminals in order). */
 function markerColor(index: number): Rgb {
   return [180, 50 + 42 * (index % 4), 60];
 }
@@ -57,7 +57,7 @@ const BACKGROUND_COLOR = markerColor(3);
 const close = (a: readonly number[], b: Rgb, tolerance = 3) =>
   b.every((value, index) => Math.abs(value - (a[index] ?? 0)) <= tolerance);
 
-/** 一帧里每种色标的外接框（色标是 12 格宽、一行高的纯色块）。 */
+/** Bounding box of each color marker in a frame (markers are 12-cell-wide, 1-row-tall solid blocks). */
 function findMarkers(image: Image, colors: readonly Rgb[]): (Box | undefined)[] {
   const bounds = colors.map(() => ({ x0: Infinity, y0: Infinity, x1: -1, y1: -1, n: 0 }));
   for (let y = 0; y < image.height; y++)
@@ -86,7 +86,7 @@ function findMarkers(image: Image, colors: readonly Rgb[]): (Box | undefined)[] 
   );
 }
 
-/** 色标上方标题栏一带的深色字迹（DOM 画的标题文字）左上角，相对色标。 */
+/** Top-left corner of dark title ink (DOM-rendered title text) in the header above the marker, relative to the marker. */
 function titleInk(image: Image, marker: Box) {
   let left = Infinity;
   let top = Infinity;
@@ -103,12 +103,12 @@ function titleInk(image: Image, marker: Box) {
 
 interface Sampling {
   frames: number;
-  /** 色标位置组合不同的帧数（确实在动，不是全程一个位置的假绿）。 */
+  /** Number of frames with distinct marker positions (proves actual motion rather than a false-green static run). */
   positions: number;
   torn: { frame: number; pane: string; reason: string }[];
 }
 
-/** 逐帧核对：每个窗格的画布色标与 DOM 标题的相对位置等于静止帧的读数（±1 像素）。 */
+/** Verify frame by frame: each Pane's canvas marker and DOM title maintain their settled-frame relative offset (+/- 1 px). */
 function inspectFrames(frames: readonly { png: Buffer }[]): Sampling {
   const colors = PANES.map(({ color }) => color);
   const images = frames.map(({ png }) => decodePng(png));
@@ -144,7 +144,7 @@ function inspectFrames(frames: readonly { png: Buffer }[]): Sampling {
   return { frames: images.length, positions: positions.size, torn };
 }
 
-/** 换场景的逐帧读数：旧场景帧、新场景帧，以及两者都不是的中间帧（空白、两场景混画、色标缺一部分）。 */
+/** Frame-by-frame scene-switch counts: old-scene frames, new-scene frames, and intermediate frames (blank, mixed scenes, or partial markers). */
 function intermediateFrames(frames: readonly { png: Buffer }[]) {
   const colors = [...PANES.map(({ color }) => color), BACKGROUND_COLOR];
   let old = 0;
@@ -161,11 +161,11 @@ function intermediateFrames(frames: readonly { png: Buffer }[]) {
   return { frames: frames.length, old, target, intermediate };
 }
 
-/** 采一段动作期间 Chromium 合成的每一帧（动作完再等画面静止）。 */
+/** Sample every Chromium-composited frame across an action (and wait afterward for the screen to settle). */
 async function sample(page: Page, action: () => Promise<void>) {
   const stop = await captureWorkbench(page);
   try {
-    // 先采到动作前的静止帧，再动。
+    // Capture a settled frame before the action begins.
     await page.waitForTimeout(150);
     await action();
     await page.waitForTimeout(600);
@@ -176,7 +176,7 @@ async function sample(page: Page, action: () => Promise<void>) {
   return stop();
 }
 
-/** 窗格标题栏标出的 core 行列。 */
+/** Core grid dimensions shown in the Pane header. */
 async function paneGrid(page: Page, name: string) {
   const label = await page
     .locator('[data-slot="pane-card"]:visible')
@@ -188,7 +188,7 @@ async function paneGrid(page: Page, name: string) {
   return cols && rows ? [Number(cols), Number(rows)] : undefined;
 }
 
-/** 每个窗格的渲染器画上的文字（含后台标签里不画的窗格）。 */
+/** Rendered text for every Pane (including unrendered Panes in background Tabs). */
 async function screenTexts(page: Page) {
   return page.evaluate(async () => {
     const host = Reflect.get(window, "sigoTerminalScreen") as {
@@ -202,7 +202,7 @@ async function screenTexts(page: Page) {
   });
 }
 
-/** 视口格子原点（四周留白 8px）第二行的左上：色标应在的位置。 */
+/** Top-left of row 2 from the viewport grid origin (8px padding): where the color marker should appear. */
 async function expectedMarkers(page: Page) {
   return page.evaluate(() =>
     Object.fromEntries(
@@ -227,7 +227,7 @@ async function markersOnScreen(page: Page, colors: readonly Rgb[]) {
   return findMarkers(shot, colors).map((box) => box && { x: box.x, y: box.y });
 }
 
-/** 分屏卡片里窗格的字格（占位画布尺寸 ÷ 标题栏标出的行列）。 */
+/** Cell size of a split Pane (placeholder canvas dimensions divided by cols/rows from the header). */
 async function cellSize(page: Page, address: string) {
   return page.evaluate((address) => {
     const viewport = document.querySelector(`.terminal-viewport[data-scene-address="${address}"]`);
@@ -243,7 +243,7 @@ async function cellSize(page: Page, address: string) {
   }, address);
 }
 
-/** 窗格格子区左上角起 `cols` 列、`rows` 行的 CSS 像素框。 */
+/** CSS pixel box covering `cols` columns and `rows` rows from the top-left of the Pane grid area. */
 async function cellBox(
   page: Page,
   viewport: string,
@@ -251,7 +251,7 @@ async function cellBox(
   cols: number,
   rows: number,
 ) {
-  // 单终端页下面常挂着藏起来的工作台层（ADR-0028）：只量露在前面的那块。
+  // A hidden workbench layer stays mounted behind the single-terminal page (ADR-0028): measure only the visible foreground piece.
   const box = await page
     .locator(viewport)
     .locator("canvas[data-surface-pane]")
@@ -269,7 +269,7 @@ async function cellBox(
   };
 }
 
-/** 截图像素分三类：色标、字迹（深色）、底色。两张截图逐像素比类别，返回不一致的比例。 */
+/** Classify screenshot pixels into marker, ink (dark text), or background, and return the pixel-class mismatch ratio between two shots. */
 function inkMismatch(a: Image, b: Image, marker: Rgb) {
   const kind = (pixel: readonly number[]) => {
     if (close(pixel, marker, 24)) return 2;
@@ -284,7 +284,7 @@ function inkMismatch(a: Image, b: Image, marker: Rgb) {
   return { differ, ratio: differ / (width * height), size: [a.width, a.height, b.width, b.height] };
 }
 
-/** 包住 getContext：记下这个全局里每次取到的 GPU 上下文种类（页面用 init 脚本、Worker 用 evaluate 装上）。 */
+/** Wrap getContext to record each GPU context kind requested in this realm (installed via init script on the page and evaluate in Workers). */
 function countGpuContexts() {
   const scope = globalThis as unknown as { sigoGpuContexts?: string[] };
   if (scope.sigoGpuContexts) return;
@@ -311,8 +311,7 @@ function countGpuContexts() {
 }
 
 /**
- * 数 GL 上下文：页面 init 脚本里装计数；每个 Worker 一出现就装，渲染器的 wasm 请求等装好了才放行（上下文都在
- * wasm 起来之后建，计数不会漏）。
+ * Count GL contexts: install counter via page init script and on each Worker as it spawns, holding the renderer wasm request until patched (contexts are created after wasm loads, so none are missed).
  */
 async function watchGpuContexts(page: Page) {
   await page.addInitScript(countGpuContexts);
@@ -403,31 +402,31 @@ for (const backend of BACKENDS) {
       if (backend === "webgl2")
         await expect(stage).toHaveAttribute("data-canvas-backend", "webgl2");
       await expect(page.locator('[data-slot="pane-card"]:visible')).toHaveCount(3);
-      // 三个可见窗格与后台标签的窗格都接上了本地 VT（本机终端常挂，SIGO-290），渲染器读到探针的首屏。
+      // All three visible Panes and the background Tab's Pane connect to local VT (local terminals stay persistently mounted, SIGO-290) and render the probe's first screen.
       await expect
         .poll(async () => (await screenTexts(page)).filter((text) => text?.includes("KEYS[]")))
         .toHaveLength(4);
 
-      // 渲染在主线程提交：页面里只有解析用的 worker，没有渲染 Worker（SIGO-282 A8）。
+      // Rendering commits on the main thread: page has only parse/channel workers and no render Worker (SIGO-282 A8).
       for (const worker of page.workers())
         expect(worker.url(), "页面里只应有本地 VT 的通道与解析 worker").toMatch(
           /\/(channel|parse)-worker-[^/]*\.js$/,
         );
 
-      // 一块画布：主区里除了它只有窗格的透明占位，没有每窗格一块的画布。
+      // Single canvas: main stage holds only one surface canvas plus transparent Pane placeholders, no per-Pane canvas.
       expect(await stage.locator("canvas[data-terminal-surface]").count()).toBe(1);
       expect(
         await stage.locator("canvas:not([data-terminal-surface]):not([data-surface-pane])").count(),
       ).toBe(0);
 
-      // 截图：三个窗格的色标都画在各自视口格子原点的第二行（像素与 DOM 几何对上），后台标签的不画。
+      // Screenshot check: all three Panes draw their markers on row 2 of their viewport grid origins (pixels match DOM geometry), while the background Tab draws nothing.
       const expected = await expectedMarkers(page);
       await expect
         .poll(() => markersOnScreen(page, [...PANES.map(({ color }) => color), BACKGROUND_COLOR]))
         .toEqual([...PANES.map(({ address }) => expected[address]), undefined]);
       await page.screenshot({ path: join(evidence, `single-canvas-${variant}.png`) });
 
-      // 先切到另一个标签看一眼（本设备按窗格尺寸接管 t10），再切回来：t10 成了后台标签里本设备持有的终端。
+      // Briefly switch to the other Tab (this device takes control of t10 at the Pane size), then switch back so t10 becomes a background-Tab terminal held by this device.
       const tabs = page.getByRole("region", { name: "Tab bar" });
       await tabs.getByRole("tab", { name: "后台" }).click();
       await expect(tabs.getByRole("tab", { name: "后台" })).toHaveAttribute(
@@ -454,7 +453,7 @@ for (const backend of BACKENDS) {
 
       const readings: Record<string, Sampling> = {};
 
-      // 拖动左右分屏的分隔线：每一步 DOM 卡片与画布同帧挪。
+      // Drag the divider between left and right split Panes: DOM cards and canvas must move in the same frame at every step.
       let divider: Box | undefined;
       for (const handle of await page.getByRole("separator", { name: "Resize pane" }).all()) {
         const box = await handle.boundingBox();
@@ -473,7 +472,7 @@ for (const backend of BACKENDS) {
       });
       readings.drag = inspectFrames(dragFrames);
 
-      // 缩窗口。
+      // Shrink the window.
       readings.resize = inspectFrames(
         await sample(page, async () => {
           for (let step = 1; step <= 10; step++) {
@@ -483,9 +482,8 @@ for (const backend of BACKENDS) {
         }),
       );
 
-      // 缩完窗口：后台标签里的终端 PTY 行列也跟着变了（不用切过去）。等它变了且稳定 1.5 s（预定尺寸按几何
-      // 稳定 1 s 防抖，SIGO-299）再读：只等「变了」会读到过渡值——负载高时 core 连接重连的横幅短暂压低主区、
-      // 或重连间隙 PTY 回到 core 默认 200x120，都曾被当成终值（SIGO-282 review C1）。
+      // After window resize, the background Tab's terminal PTY cols/rows also update without switching to it. Wait for a change settled for 1.5s (planned resize debounces 1s on geometry settle, SIGO-299)
+      // before reading: waiting only for "any change" could catch transient values -- under heavy load a brief reconnect banner shrinks the main stage, or PTY momentarily reverts to core's default 200x120 during reconnect (SIGO-282 review C1).
       let seen = "";
       let since = 0;
       await expect
@@ -503,13 +501,13 @@ for (const backend of BACKENDS) {
         .toBe(true);
       const backgroundAfter = (await probeBackground()).grid;
 
-      // 向右拆分聚焦的窗格（新建终端）：已有窗格让位与 DOM 同帧。
+      // Split focused Pane right (creates a new terminal): existing Panes yield space in the same frame as DOM.
       await page.getByRole("region", { name: "Terminal screen" }).first().click();
       readings.split = inspectFrames(
         await sample(page, async () => {
           await page.getByRole("button", { name: "Split right" }).click();
           await expect(page.locator('[data-slot="pane-card"]:visible')).toHaveCount(4);
-          // 拆分让被拆的窗格换了父节点、重挂渲染器：等三个色标都回到画布上再收帧。
+          // Splitting reparents the split Pane and remounts its renderer: wait until all three markers return to the canvas before stopping capture.
           await expect
             .poll(async () =>
               (
@@ -523,8 +521,8 @@ for (const backend of BACKENDS) {
         }),
       );
 
-      // 切到后台标签：画布换场景只画它；它的行列就是在后台时已经改好的那份。逐帧数切换中间帧：既不是旧场景
-      // （三个色标、没有后台色标）也不是新场景（只有后台色标）的帧。
+      // Switch to background Tab: canvas swaps scene to draw only it, with the grid already updated while in the background. Count intermediate switch frames: frames that are neither old scene
+      // (3 markers, no background marker) nor new scene (only background marker).
       const switchFrames = await sample(page, async () => {
         await tabs.getByRole("tab", { name: "后台" }).click();
         await expect
@@ -548,10 +546,10 @@ for (const backend of BACKENDS) {
       );
       console.log(`单画布切标签中间帧（${variant}）`, JSON.stringify(switching));
       console.log(`GPU 上下文（${variant}）`, JSON.stringify(contexts));
-      // 切标签没有中间帧（SIGO-292 AC2）：画布与标签树同一个任务里换场景（SIGO-290 就地呈现）。
+      // Tab switch has zero intermediate frames (SIGO-292 AC2): canvas and Tab tree swap scenes in the same task (SIGO-290 in-place presentation).
       expect(switching.intermediate, "切标签的中间帧").toEqual([]);
       expect(switching.target, "切标签后应采到新场景帧").toBeGreaterThan(0);
-      // 强制 WebGL2：整页（含渲染 Worker）只建过一个 GL 上下文，没有 WebGPU 上下文，也没有探测用的临时上下文。
+      // Forced WebGL2: entire page (including render Worker) creates only one GL context, with no WebGPU context and no temporary probe contexts.
       if (backend === "webgl2") expect(contexts).toEqual(["webgl2"]);
       console.log(
         `SIGO-286 逐帧（${variant}）`,
@@ -565,23 +563,22 @@ for (const backend of BACKENDS) {
         ),
       );
       for (const [name, reading] of Object.entries(readings)) {
-        // 拆分是一步到位（前后两个位置），拖动与缩窗口是连续的多个位置。
+        // Split moves in a single step (2 positions: before and after); drag and resize span multiple continuous positions.
         expect(reading.positions, `${name} 期间色标应移动`).toBeGreaterThan(
           name === "split" ? 1 : 2,
         );
-        // 拖动与缩窗口的同帧（SIGO-286 AC2）仍不成立：主线程提交下 CDP 逐帧里每步第一帧画布已到新位置、DOM
-        // 卡片与标题还在旧位置；把画布布局推迟一个 rAF 读数不变（DOM 上屏晚于画布至少一帧，不是画布提交早了）。
-        // 读数写进证据与注解，待定方案（标题栏画进画布等）后再改为断言（SIGO-282 review B4）。
+        // Same-frame sync during drag and resize (SIGO-286 AC2) still does not hold: under main-thread commit, the first CDP frame of each step shows the canvas at the new position while DOM
+        // cards and titles are still at the old position; delaying canvas layout by one rAF leaves the reading unchanged (DOM paints at least one frame later than canvas, not canvas committing early).
+        // Record readings in evidence and annotations until a design (e.g., drawing the titlebar onto the canvas) is chosen before promoting to an assertion (SIGO-282 review B4).
         test.info().annotations.push({
           type: `${variant} ${name} 不同帧`,
           description: JSON.stringify(reading.torn),
         });
       }
 
-      // 截图对照（SIGO-286 AC1）：分屏里每个窗格在单画布上画出的前两行前 6 列（KEYS[] 与色标；再往右窄窗格的
-      // 搜索按钮会盖上来），与同一终端在单独终端页里画出的同一块逐像素按类别（色标 / 字迹 / 底色）比对；卡片底色随
-      // 焦点不同，只比类别。放在最后：单独终端页会接管终端、改它的 PTY 尺寸。分屏的先截（另开的页面在前台时这页
-      // 不再出帧）。
+      // Screenshot comparison (SIGO-286 AC1): compare the first 2 rows and 6 columns rendered by each split Pane on the single canvas (KEYS[] and color marker; further right on narrow Panes
+      // the search button overlaps) pixel-by-pixel by class (marker / ink / background) against the same region of the same terminal in its standalone terminal page; card background differs with focus,
+      // so compare classes only. Run last because the standalone page takes control and changes its PTY size. Capture split first (backgrounded pages stop emitting frames).
       await tabs.getByRole("tab", { name: "分屏" }).click();
       await expect
         .poll(async () =>
@@ -616,7 +613,7 @@ for (const backend of BACKENDS) {
           await expect
             .poll(async () =>
               reference.evaluate(async () => {
-                // 工作台层常挂（藏在 hidden 里）：只看单独终端页自己那块。
+                // Workbench layer stays mounted (hidden under data-layer-hidden): check only the standalone terminal page's own surface.
                 const marker = [
                   ...document.querySelectorAll(".workspace-stage canvas[data-surface-pane]"),
                 ].find((element) => !element.closest("[data-layer-hidden]"));
@@ -630,7 +627,7 @@ for (const backend of BACKENDS) {
           const clip = await cellBox(reference, alone, cell, 6, 2);
           if (!clip) throw new Error(`量不到单独终端页里 ${name} 的格子区`);
           const split = decodePng(png);
-          // 单独终端页的画面上屏可能晚一帧：截到一致再收。
+          // The standalone terminal page may paint one frame later: poll until screenshots match.
           let reading: ReturnType<typeof inkMismatch> | undefined;
           await expect
             .poll(

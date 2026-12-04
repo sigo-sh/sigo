@@ -1,5 +1,5 @@
-// 带底色提示框：风险 / 阻断 / 中性说明共用一份。
-// 输入框下的一行红字走 FieldError；可重试的读失败走 StatePanel / DegradedNotice。
+// Tinted callout box: shared for risk, blocking, and neutral notes.
+// Single-line red validation text under inputs uses FieldError; retryable read failures use StatePanel / DegradedNotice.
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 
@@ -10,7 +10,7 @@ import { Button } from "../../primitives/button/Button.tsx";
 import { IconButton } from "../../primitives/icon-button/IconButton.tsx";
 import { Icon } from "../../primitives/icon/Icon.tsx";
 
-/** tone 一并决定底色、文字色与图标。 */
+/** Tone determines background, text color, and icon together. */
 export type CalloutTone = "destructive" | "warning" | "accent" | "neutral";
 type CalloutSize = "sm" | "md";
 
@@ -77,7 +77,7 @@ type CalloutProps = CalloutDismissProps & {
   readonly size?: CalloutSize;
   readonly icon?: boolean;
   readonly align?: "start" | "center";
-  /** 出现即播报（iOS alert 角色 + Android polite live region）。 */
+  /** Announce on mount (iOS alert role + Android polite live region). */
   readonly alert?: boolean;
   readonly testID?: string;
   readonly className?: string;

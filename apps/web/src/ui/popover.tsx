@@ -24,9 +24,9 @@ function PopoverArrow({ ...props }: React.ComponentProps<typeof PopoverPrimitive
 }
 
 /**
- * 浮层自己截断 wheel 冒泡：Radix Dialog 的 RemoveScroll 在 `document` 上监听，
- * portal 到 body 的可滚列表会被它无条件 `preventDefault`，表现为“滚轮不动”。
- * 在浮层根 stopPropagation 即可，没有弹窗时行为不变。
+ * Stop wheel event bubbling at the overlay root: Radix Dialog's RemoveScroll listens on `document`
+ * and unconditionally calls `preventDefault` on scrollable lists portaled to body, freezing wheel scrolling.
+ * Stopping propagation here fixes it without affecting behavior when no dialog is open.
  */
 function PopoverContent({
   className,

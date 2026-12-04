@@ -10,11 +10,11 @@ import { startLinkedEnvironment } from "./linked-environment.ts";
 import { decodePng } from "./png-pixels.ts";
 import { cdpSampler, type FrameSampler, type SampledFrame } from "./window-frames.ts";
 
-// SIGO-293（ADR-0028「挂载策略」）：经中继打开的远程电脑走本地呈现新路径——中继端到端加密转发同一种二进制记录，
-// 远程 core 的终端按挂载策略挂（当前 Space 全挂、最近访问 8 个、每台电脑 2 MB/s）。真实隔离 core + 本地 Worker
-// （账号 + 中继 + 托管静态站，读 apps/web/dist 与 _headers）+ `sigo login` 挂到账号的真实 Companion。
-// 逐帧（CDP screencast）读切换：已挂载的当帧切换、中间帧为 0；未挂载的切换前主区保持旧画面，第一屏到了当帧切过去。
-// 另验：静态站跨源隔离、流量上限断开最久没看的、断线自动恢复重显最新画面、撤权清画面；记录首屏与回显读数。
+// SIGO-293 (ADR-0028 "Mount policy"): remote computers opened via Relay use the new local presentation path -- Relay forwards the same binary records end-to-end encrypted,
+// and remote core terminals mount per policy (all in active Space, 8 most recently visited, 2 MB/s per computer). Real isolated core + local Worker
+// (Account + Relay + hosted static site reading apps/web/dist and _headers) + real Companion linked to Account via `sigo login`.
+// Inspect switches frame-by-frame (CDP screencast): mounted switches complete on the same frame with 0 intermediate frames; unmounted keeps old frame until first screen arrives and switches on that frame.
+// Also verifies: static site cross-origin isolation, disconnecting least-recently-viewed stream at bandwidth cap, auto-recovery redrawing latest screen after disconnect, and clearing screen on revoke; records first-screen and echo timings.
 //   SIGO_TEST_HC="$(command -v hc)" pnpm exec playwright test \
 //     --config tooling/tests/playwright.config.ts tooling/tests/relay-local-presentation.spec.ts --project web
 
@@ -36,7 +36,7 @@ type Rgb = readonly [number, number, number];
 type Image = ReturnType<typeof decodePng>;
 type Point = { x: number; y: number };
 
-/** 探针色标（probe.py：序号 < 4 偏红，其余偏蓝）；序号 0 是 t7，之后按 extraTerminals 顺序。 */
+/** Probe color markers (probe.py: indices < 4 are reddish, others bluish); index 0 is t7, followed by extraTerminals in order. */
 function markerColor(index: number): Rgb {
   return index < 4 ? [180, 50 + 42 * (index % 4), 60] : [35, 50 + 42 * (index % 4), 190];
 }
@@ -68,12 +68,12 @@ function markersIn(image: Image, left: number): boolean[] {
 
 interface SwitchReading {
   name: string;
-  /** 切换时目标终端是否已挂载（已挂载的当帧切换；未挂载的等第一屏）。 */
+  /** Whether the target terminal was mounted at switch time (mounted switches on the same frame; unmounted waits for first screen). */
   mounted: boolean;
   frames: number;
-  /** 松开到主区首个新场景帧（未挂载时即首屏延迟）。 */
+  /** Delay from release to first new-scene frame in main stage (first-screen latency when unmounted). */
   mainMs: number | undefined;
-  /** 主区中间帧：新旧之外（空白、混画、缺色标），或出现新场景后又回到旧场景。 */
+  /** Intermediate frames in main stage: anything other than old/new (blank, mixed, missing marker), or reverting to old after new appeared. */
   intermediate: number[];
   timeline: string[];
 }
@@ -110,7 +110,7 @@ function inspectSwitch(
   };
 }
 
-/** 在隔离 core 里起一个干净的 bash（提示符固定为 `$ `），量回显用；给了 `script` 时改跑这段脚本。 */
+/** Start a clean bash (fixed `$ ` prompt) in the isolated core for echo measurements; runs `script` instead if provided. */
 function startShell(coreRoot: string, socket: string, script?: { name: string; command: string }) {
   const env = {
     PATH: process.env.PATH,
@@ -151,7 +151,7 @@ const tabOf = (page: Page, name: string) =>
   page.getByRole("region", { name: "Tab bar" }).getByRole("tab", { name });
 
 async function sidebarRight(page: Page) {
-  // 撤权后工作台可能整页换成提示、没有侧栏：不等它出现（boundingBox 会一直等）。
+  // After revoke, the workbench may replace the entire page with a notice without a sidebar: don't wait for it to appear (boundingBox waits forever).
   const sidebar = page.getByRole("complementary", { name: "Sidebar" });
   const box = (await sidebar.count()) ? await sidebar.boundingBox({ timeout: 5000 }) : null;
   return Math.ceil((box?.x ?? 0) + (box?.width ?? 0)) + 2;
@@ -177,7 +177,7 @@ interface RemoteMounts {
   ready: string[];
 }
 
-/** 这台远程电脑挂载策略的状态（测试构建的埋点）。 */
+/** Mount policy state for this remote computer (test-build instrumentation hook). */
 function remoteMounts(page: Page, environmentId: string) {
   return page.evaluate((id) => {
     const hooks = Reflect.get(window, "sigoRemoteMounts") as
@@ -191,7 +191,7 @@ const keyOf = (address: string) => `\u0000${address}`;
 const has = (keys: readonly string[] | undefined, address: string) =>
   !!keys?.some((key) => key.endsWith(keyOf(address)));
 
-/** 主区某个窗格画布（单画布上的占位标记）上画了什么。 */
+/** Text drawn on a main-stage pane canvas (placeholder marker on single canvas). */
 function paneText(page: Page, tab: string) {
   return page.evaluate(async (tabId) => {
     const host = Reflect.get(window, "sigoTerminalScreen") as
@@ -277,12 +277,12 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
         true,
       );
     });
-    // 终端只开数据通道（经中继的 /api/terminal/records 隧道）。
+    // Terminals open only the data channel (Relay /api/terminal/records tunnel).
     await linked.signIn(page);
     await page.goto(linked.remoteHref);
     await linked.confirmDevices(page);
 
-    // 静态站（托管 Web）跨源隔离：_headers 的 COOP same-origin + COEP require-corp + CORP same-origin（SIGO-295）。
+    // Static site (hosted Web) cross-origin isolation: _headers COOP same-origin + COEP require-corp + CORP same-origin (SIGO-295).
     expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
     const headers = (await page.request.get(linked.site.entry)).headers();
     expect(headers["cross-origin-opener-policy"]).toBe("same-origin");
@@ -294,7 +294,7 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
       timeout: 60_000,
     });
     await expect.poll(() => shownScene(page), { timeout: 60_000 }).toBe("a1");
-    // 挂载策略：当前 Space（甲）全挂；乙、丙的终端没看过，不挂。
+    // Mount policy: all terminals in current Space (A) are mounted; untouched terminals in B and C are not mounted.
     await expect
       .poll(async () => {
         const state = await remoteMounts(page, environmentId);
@@ -336,18 +336,18 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
       return reading;
     }
 
-    // 一、当前 Space 里的标签（已挂载）：当帧切换。
+    // 1. Tabs within current Space (already mounted): same-frame switch.
     expect(
       (await switchTo("tab 甲一→甲二", tabOf(page, "甲二"), "a1", "a2", true)).intermediate,
     ).toEqual([]);
     expect(
       (await switchTo("tab 甲二→甲一", tabOf(page, "甲一"), "a2", "a1", true)).intermediate,
     ).toEqual([]);
-    // 二、未挂载的 Space：主区保持旧画面（无空白、无半截画面），第一屏到了当帧切过去。
+    // 2. Unmounted Space: main stage keeps old scene (no blank or partial frame) and switches on the frame when first screen arrives.
     const cold = await switchTo("space 甲→乙（未挂载）", spaceRow(page, "乙"), "a1", "b1", false);
     expect(cold.intermediate).toEqual([]);
     expect(cold.timeline.some((entry) => entry.startsWith("old@"))).toBe(true);
-    // 三、切到乙后乙全挂；回到甲是最近访问，同样当帧切换。
+    // 3. Switching to B mounts all of B; returning to A hits recently-visited mounts and also switches on the same frame.
     expect(
       (await switchTo("tab 乙一→乙二", tabOf(page, "乙二"), "b1", "b2", true)).intermediate,
     ).toEqual([]);
@@ -362,8 +362,8 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
     await switchTo("space 乙→甲", spaceRow(page, "甲"), "b2", "a1", true);
     report.switches = readings;
 
-    // 三之二（C4）：同 Space 换到第一屏未到的标签时，标签栏与地址都留在旧标签，第一屏到了才和主区一起切过去。
-    // 新标签的终端每 10 ms 输出一行，一直不静默，第一屏按 1 s 上限才就绪，点击一定落在等待里。
+    // 3b (C4): when switching within the same Space to a tab whose first screen hasn't arrived yet, both tab bar and URL stay on the old tab until first screen arrives and switches with main stage.
+    // The new tab's terminal prints a line every 10 ms and never goes idle, so first screen settles at the 1s cap and clicks land while waiting.
     const ticker = startShell(coreRoot, socket, {
       name: "ticker",
       command: "while :; do echo tick; sleep 0.01; done",
@@ -397,7 +397,7 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
       await page.waitForTimeout(40);
     }
     report.tabWhileWaiting = waiting;
-    // 等待期间：选中的仍是甲一，地址里的标签也没跟过去（主区还是旧画面）。
+    // While waiting: selected tab is still A1 and URL tabId has not updated (main stage still shows old scene).
     expect(waiting.every((entry) => entry.startsWith("甲一@"))).toBe(true);
     expect(waiting.some((entry) => entry.includes('"a4"'))).toBe(false);
     await expect.poll(tabState, { timeout: 10_000 }).toBe("甲四");
@@ -405,7 +405,7 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
     await tabOf(page, "甲一").click();
     await expect.poll(() => shownScene(page), { timeout: 15_000 }).toBe("a1");
 
-    // 四、回显读数：甲三的 bash，按下到画面出现所打的字（经中继往返，本机 Miniflare）。
+    // 4. Echo readings: key-down to typed char appearing on screen in A3 bash (round-trip via Relay, local Miniflare).
     await tabOf(page, "甲三").click();
     await expect
       .poll(async () => (await paneText(page, "a3"))?.trimEnd().split("\n").at(-1), {
@@ -428,15 +428,15 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
     }
     report.echoMs = { p50: quantile(echo, 0.5), p95: quantile(echo, 0.95), all: echo };
 
-    // 五、流量上限（review B9）：worker 打开中继隧道时声明 2 MB/s，Companion 按它延后转发。看一眼丙（3 MB/s 刷屏）
-    // 再回甲：它留在最近访问里一直挂着（客户端不再按流量断挂载），当前 Space 的终端照常挂着、回显照常。
+    // 5. Bandwidth cap (review B9): worker declares 2 MB/s when opening Relay tunnel and Companion throttles forwarding accordingly. Visit C (3 MB/s flood)
+    // and return to A: C stays mounted in recently-visited (client no longer drops mounts on traffic), while current Space terminals stay mounted with normal echo.
     await spaceRow(page, "丙").click();
     await expect
       .poll(async () => has((await remoteMounts(page, environmentId))?.ready, flood), {
         timeout: 30_000,
       })
       .toBe(true);
-    // 回甲时停在上次的标签甲三（bash，不在 SCENES 色块里）：等它的提示符画出来。
+    // Returning to A lands on the previous tab A3 (bash, without SCENES color markers): wait for its prompt to render.
     await spaceRow(page, "甲").click();
     await expect
       .poll(async () => (await paneText(page, "a3"))?.includes("$ "), { timeout: 10_000 })
@@ -467,7 +467,7 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
       all: floodEcho,
     };
 
-    // 六、断线自动恢复：重启 Companion（数据通道随之断开），画面一直留着，恢复后显示最新画面（TICK 继续走）。
+    // 6. Auto-recovery after disconnect: restart Companion (closing the data channel); screen stays intact and shows the latest content once reconnected (TICK keeps advancing).
     await tabOf(page, "甲一").click();
     await expect.poll(() => shownScene(page)).toBe("a1");
     const tickOf = (text: string | undefined) => Number(/TICK-(\d+)/.exec(text ?? "")?.[1] ?? -1);
@@ -494,13 +494,13 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
     await watch;
     expect(blank).toEqual([]);
 
-    // 七、撤权：在电脑上撤销这台设备，已开的数据通道立即结束，画面清掉。
+    // 7. Revoke: revoke this device on the computer; open data channel closes immediately and screen clears.
     const listed = runDevices(linked.env);
     const device = /^\s*([0-9a-f]{12})\s/m.exec(listed.output)?.[1];
     expect(device, listed.output).toBeTruthy();
     const commandAt = Date.now();
     const revoked = runDevices(linked.env, "revoke", device!);
-    // 命令行进程启动要几百毫秒；撤销在它退出前已提交，从退出时刻量起才是 Companion 推送到清屏的耗时。
+    // CLI process startup takes a few hundred ms; revoke commits before exit, so measure from exit to Companion push clearing the screen.
     const revokedAt = Date.now();
     expect(revoked.code, revoked.output).toBe(0);
     await expect

@@ -4,11 +4,11 @@ import type { ControlHolder } from "@sigo/terminals/contract";
 import { holderName } from "./pane-status.ts";
 import { cwdInWorktree, worktreeName } from "./worktree-rows.ts";
 
-// G7（SIGO-115）：标签栏的「iPhone 正在查看」和状态栏的内容。
-// 在场投影由环境（Companion、桌面宿主）随受信查看流的控制事件下发，每个窗格各自收到「除了自己还有谁在看」；
-// 标签栏把选中标签里各窗格的查看者合在一起。
+// G7 (SIGO-115): tab bar "iPhone is observing" pill and status bar content.
+// Presence projections are delivered by the environment (Companion or desktop host) alongside trusted viewer control events,
+// giving each pane the other observers besides itself; the tab bar combines observers across panes in the selected tab.
 
-/** 选中标签里各窗格的查看者合成一份展示名，按出现先后去重。 */
+/** Merge observer display names across panes in the selected tab, deduplicated in order of appearance. */
 export function viewerNames(
   viewers: Iterable<readonly ControlHolder[]>,
   desktop: boolean,
@@ -33,15 +33,16 @@ export function onlineLabel(count: number): string {
 }
 
 /**
- * 状态栏里焦点终端的「worktree · 分支」：cwd 落在仓库投影的哪个工作树里，写它的目录名和分支
- * （分离 HEAD 时是短提交号）。不在任何工作树里、或没有仓库投影时为空。
+ * Status bar "worktree - branch" label for the focused terminal: matches cwd against repository projection
+ * worktrees and formats the directory name and branch (or short commit hash on detached HEAD).
+ * Returns undefined when outside any worktree or without a repository projection.
  */
 export function focusedBranchLabel(
   projection: RepositoryProjection | undefined,
   cwd: string | null | undefined,
 ): string | undefined {
   if (!projection || !cwd) return undefined;
-  // 嵌套的工作树（主工作树目录里放着链接工作树）取路径最长的那个。
+  // For nested worktrees (a linked worktree inside the main worktree), pick the longest matching path.
   const worktree = projection.worktrees
     .filter(({ path }) => cwdInWorktree(cwd, path))
     .sort((a, b) => b.path.length - a.path.length)[0];

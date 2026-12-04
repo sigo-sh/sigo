@@ -46,7 +46,7 @@ export function isolatedCore(root: string, socket: string) {
         shell: run("route-shell", "/bin/sleep", "300"),
       };
     },
-    /** 页面读过目录之后再起的终端：探针（可上报状态）或马上退出的命令。 */
+    /** Terminal started after the page has read the catalog: probe (can report state) or a command that exits immediately. */
     late(name: string) {
       return run(name, "python3", "-u", join(root, "probe.py"));
     },

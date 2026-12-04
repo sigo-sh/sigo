@@ -2,8 +2,9 @@ import { describe, expect, test } from "vitest";
 
 import { externalLinkTarget } from "../src/external-links.ts";
 
-// 终端里点链接（⌘ / Ctrl + 点击，SIGO-148）：渲染进程的 window.open 一律拒绝开新窗口，
-// 只有网页与邮件链接交给系统浏览器。终端输出不可信，主进程自己再校验一次协议。
+// Links clicked in a Terminal (Cmd/Ctrl + click, SIGO-148): renderer `window.open` is always denied
+// from opening new windows, and only web and mailto links go to the system browser. Terminal output
+// is untrusted, so the main process validates the protocol itself.
 
 describe("externalLinkTarget", () => {
   test.each([

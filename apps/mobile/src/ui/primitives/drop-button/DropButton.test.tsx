@@ -1,4 +1,4 @@
-// 下拉触发钮：给 onPress = 可点按钮（testID / 读屏名透传）；不给 = 纯视觉，作菜单触发件。
+// DropButton: with `onPress` = tappable button (testID / accessibilityLabel passed through); without `onPress` = purely visual menu trigger.
 import { act, type ReactElement } from "react";
 import { createRoot } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";

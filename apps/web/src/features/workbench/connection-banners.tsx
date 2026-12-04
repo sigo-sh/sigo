@@ -5,9 +5,9 @@ import { useEffect, useState } from "react";
 import { Button } from "../../ui/index.ts";
 import type { ReconnectSnapshot } from "./core-link.ts";
 
-// 四范围连接状态的环境层横幅（SIGO-262）：
-// 1. TransportLostBanner：明确标出「客户端到环境传输中断」（Companion 不可达 / 中继断链），不误报为 core 失联；
-// 2. RemoteCoreLostBanner：经中继 Web 下明确标出「远端电脑上的宿主 core 失联」（中继与 Companion 仍连通）。
+// Environment-layer banners for the four connection scopes (SIGO-262):
+// 1. TransportLostBanner: explicitly indicates "client-to-environment transport lost" (Companion unreachable / Relay disconnected) without misreporting core loss;
+// 2. RemoteCoreLostBanner: over Relay Web, explicitly indicates "host core unreachable on remote computer" (Relay and Companion remain connected).
 
 function formatTime(at: number) {
   return new Date(at).toLocaleTimeString("en-US", { hour12: false });

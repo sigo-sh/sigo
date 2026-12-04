@@ -21,8 +21,8 @@ import { Toaster } from "../ui/sonner.tsx";
 import stylesUrl from "../styles.css?url";
 
 /**
- * 根路由的 search：`settings` 打开设置弹窗；`service` 指向用户选的 Sigo 服务（账号 + 中继），只接受 https origin（本机开发放行
- * http://127.0.0.1）。非法值丢掉，回落到官方服务（`selectedService`）；没有官方服务时页面提示从服务链接进入，不白屏。
+ * Root route search params: `settings` opens the Settings modal; `service` points to the user-chosen Sigo Service (Account + Relay), accepting only https origins
+ * (local dev allows http://127.0.0.1). Invalid values are dropped and fall back to the official Service (`selectedService`); without an official Service, the page prompts to enter via a Service link instead of rendering blank.
  */
 const rootSearchSchema = z.object({
   service: z
@@ -30,19 +30,19 @@ const rootSearchSchema = z.object({
     .refine((value) => readRelayOrigin(value) !== undefined)
     .optional()
     .catch(undefined),
-  /** 叠在当前页面上的设置弹窗分区（见 features/settings/settings-links.ts）；不随跳转保留。 */
+  /** Settings modal section overlaid on the current page (see features/settings/settings-links.ts); not retained across navigation. */
   settings: settingsParamSchema,
 });
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   validateSearch: rootSearchSchema,
-  // 应用内所有链接和跳转都带上当前的 `service`，自建服务下不会被切回官方服务。
+  // Preserve the current `service` across all in-app links and navigations so self-hosted Services do not snap back to the official Service.
   search: { middlewares: [retainSearchParams(["service"])] },
   head: () => ({
     meta: [
       { charSet: "UTF-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1.0" },
-      // `pnpm dev`：标题带实例名，多个 worktree 的标签页一眼分清；本机环境标记由开发服务器提供。
+      // `pnpm dev`: include the instance name in the title to distinguish multiple worktree tabs at a glance; the local Environment mark is provided by the dev server.
       { title: devInstance ? `Sigo · ${devInstance.name}` : "Sigo" },
       ...(devLocalEnvironment
         ? [{ name: "sigo-local-environment", content: devLocalEnvironment }]
@@ -50,7 +50,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     ],
     links: [
       { rel: "stylesheet", href: stylesUrl },
-      // 标识小尺寸版（SIGO-275，pnpm brand:generate 导出）：SVG 跟随深浅色，PNG 是不认 SVG 的退路。
+      // Small brand icon variants (SIGO-275, exported via pnpm brand:generate): SVG adapts to light/dark themes; PNG is the fallback when SVG is unsupported.
       { rel: "icon", href: "/favicon-32.png", sizes: "32x32", type: "image/png" },
       { rel: "icon", href: "/favicon-16.png", sizes: "16x16", type: "image/png" },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
@@ -61,17 +61,17 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   component: RootLayout,
 });
 
-/** SPA 壳文档：构建期预渲染成产物根目录的 `index.html`。 */
+/** SPA shell document: prerendered at build time into `index.html` at the bundle root. */
 function RootDocument({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>
-        {/* 首帧外观预置（见 public/appearance-boot.js 文件头）：同步脚本，在 bundle 之前执行。 */}
+        {/* First-frame appearance bootstrap (see public/appearance-boot.js header): synchronous script running before the bundle. */}
         <script src="/appearance-boot.js" />
         <HeadContent />
       </head>
       <body>
-        {/* 样式按 `body > #root` 定位页面头部，保留这一层。 */}
+        {/* Styles target `body > #root` for the page header; keep this wrapper. */}
         <div id="root">{children}</div>
         <Scripts />
       </body>
@@ -80,9 +80,9 @@ function RootDocument({ children }: { children: ReactNode }) {
 }
 
 /**
- * 子路由只在水合之后渲染：预渲染的 SPA 壳里这里是空的，而水合要等 Start 的 hydrate 完成，期间路由可能已经在
- * 客户端加载完子路由，首帧会与壳对不上（React #418，SIGO-120 实测）。`ClientOnly` 让壳和客户端首帧都渲染空，
- * 水合完再挂子路由。
+ * Render child routes only after hydration: this region is empty in the prerendered SPA shell, and hydration waits for Start's hydrate to finish,
+ * during which the router may already load child routes on the client and cause a first-frame mismatch (React #418, observed in SIGO-120).
+ * `ClientOnly` keeps both the shell and the first client frame empty, mounting child routes once hydrated.
  */
 function RootLayout() {
   const { queryClient } = Route.useRouteContext();

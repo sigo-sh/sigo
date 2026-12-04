@@ -6,8 +6,8 @@ import { openTerminalChannel } from "../terminal-channel.ts";
 import type { DeviceSigner, RecordsTunnel } from "./connection.ts";
 import { sessionConnection, type SessionTransport } from "./session-connection.ts";
 
-// 冷启动时 Inbox 流、终端目录与终端数据通道各自发现没有 AccessSession 并接入（SIGO-294 观察）。
-// 环境的挑战绑定签发时的会话：证明必须和取挑战时同一条会话一起出示，期间别的请求换了会话也不能落空。
+// On cold start, the Inbox stream, terminal directory, and terminal data channel each discover the missing AccessSession and join (observed in SIGO-294).
+// Environment challenges bind to the issuing session: proofs must be presented on the same session that issued the challenge, even if another request rotates the session in between.
 
 let tokens = 0;
 function token() {
@@ -15,16 +15,16 @@ function token() {
   return String(tokens).padStart(43, "a");
 }
 
-/** 让出若干宏任务：模拟经中继往返的耗时，使并发请求交错。 */
+/** Yield a few macrotasks to simulate Relay round-trip latency and interleave concurrent requests. */
 async function hop(times = 1) {
   for (let index = 0; index < times; index += 1)
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
 }
 
-/** 环境替身：按 Companion 的规则签发、消费挑战，`/api/connect` 每次建一条新会话（旧会话照旧有效）。 */
+/** Environment stub: issues and consumes challenges per Companion's rules; each `/api/connect` creates a new session (older sessions remain valid). */
 function fakeEnvironment(
   connectDelays: number[] = [],
-  /** 签发挑战之后、回复之前调用。 */
+  /** Called after issuing the challenge and before sending the reply. */
   afterChallenge?: (purpose: string) => Promise<void>,
 ) {
   const sessions = new Set<string>();
@@ -83,7 +83,7 @@ function fakeEnvironment(
         rejected.push(path);
         return reply(401, { error: "invalid_proof" });
       }
-      // 批准、拒绝不读响应体；Inbox 流替身立刻结束，不下发事件。
+      // Approve and deny do not read the response body; the Inbox stream stub ends immediately without emitting events.
       return reply(200, "");
     },
     async openRecords(proof, session) {
@@ -129,7 +129,7 @@ describe("冷启动并发接入", () => {
     const environment = fakeEnvironment([1, 1, 1, 1]);
     const connection = connect(environment.transport);
     const signal = new AbortController().signal;
-    // 替身隧道打开后立刻结束（没有 hello），这里只看握手是否被接受。
+    // The stub tunnel closes immediately after opening (no hello); this test only checks whether the handshake is accepted.
     const channel = openTerminalChannel(
       connection,
       { environmentId: "env", coreId: "core", address: "t1" },
@@ -154,7 +154,7 @@ describe("冷启动并发接入", () => {
   it("取挑战后别处换了会话：证明仍随签发它的会话出示", async () => {
     let rejoin: (() => Promise<void>) | undefined;
     const environment = fakeEnvironment([], async (purpose) => {
-      // 批准请求取到挑战、还没出示证明时，别处（如「重新连接」）重新接入换了会话。
+      // After the approve request obtains its challenge and before it presents its proof, another flow (e.g. "Reconnect") re-joins and rotates the session.
       if (purpose === "approve") await rejoin?.();
     });
     const connection = connect(environment.transport);

@@ -1,6 +1,6 @@
-// 组合期间锁住页面与祖先滚动容器的滚动位置。
-// 浏览器在输入框内容变化时会把插入点滚进可见区；光标格在窄窗格或页面外时，打拼音会让页面或窗格跳走。
-// 组合开始时记下 window 与各祖先的滚动位置，组合期间它们一旦滚动就立刻还原（scroll 事件在绘制前派发，不会闪）。
+// Lock scroll positions of the page and ancestor scroll containers during composition.
+// Browsers scroll the caret into view when input content changes; when the cursor cell is in a narrow pane or off-page, typing pinyin would make the page or pane jump.
+// Record scroll positions of window and ancestors when composition starts, and immediately restore them whenever they scroll during composition (scroll events fire before paint, so no flicker occurs).
 
 interface Saved {
   readonly target: Element | Window;
@@ -44,7 +44,7 @@ export class ScrollGuard {
     this.#element = element;
   }
 
-  /** 组合开始：记下滚动位置并开始守住。 */
+  /** Composition start: record scroll positions and start guarding. */
   lock(): void {
     if (this.#saved) return;
     this.#saved = snapshot(this.#element);
@@ -54,12 +54,12 @@ export class ScrollGuard {
     });
   }
 
-  /** 立即还原（输入框内容刚变化时调用）。 */
+  /** Restore immediately (called right after input content changes). */
   restore(): void {
     if (this.#saved) restore(this.#saved);
   }
 
-  /** 组合结束：停止守住。 */
+  /** Composition end: stop guarding. */
   unlock(): void {
     if (!this.#saved) return;
     this.#saved = null;

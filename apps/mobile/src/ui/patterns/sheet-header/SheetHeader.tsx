@@ -1,7 +1,7 @@
-// sheet 顶栏：标题居中，左右各一个按钮位。
-// 左位：onBack > cancel（取消 ✕）> 默认关闭 ✕。右位：done（确认 ✓）> right > rightIcon。
-// iOS 26+ 按钮走系统玻璃圆；旧系统 / Android 同结构，换成实底圆形图标按钮。
-// 在原生 sheet 内时顶栏发布到原生 header 槽（浮在内容之上），本位只留同高占位。
+// Sheet header: centered title with one action slot on each side.
+// Leading slot: onBack > cancel (X) > default close (X). Trailing slot: done (checkmark) > right > rightIcon.
+// On iOS 26+ buttons use system glass circles; older iOS / Android keep the same structure with solid circular icon buttons.
+// Inside a native sheet, the header is published to the native header slot (floating above content), leaving a same-height spacer here.
 import { useLayoutEffect, type ReactNode } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 

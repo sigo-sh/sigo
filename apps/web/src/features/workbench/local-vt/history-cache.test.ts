@@ -5,7 +5,7 @@ import { HISTORY_PAGE_LINES, HistoryCache, type HistoryPage } from "./history-ca
 
 const COLS = 8;
 
-/** 按行文字打一页（每格只放码位）。 */
+/** Build one page from line texts (stores code point only per cell). */
 function page(start: number, texts: readonly string[], extra: Partial<HistoryPage> = {}) {
   const cells = new Uint32Array(texts.length * COLS * CELL_WORDS);
   texts.forEach((text, row) =>
@@ -31,7 +31,7 @@ function lines(start: number, count: number, prefix = "L") {
   return Array.from({ length: count }, (_, index) => `${prefix}${start + index}`);
 }
 
-/** 记下每次读取，由测试决定何时、以什么回。 */
+/** Record each fetch call so tests control when and what to reply. */
 function harness(trimFrom = 10_000) {
   const calls: { start: number; count: number; reply: (page: HistoryPage) => void }[] = [];
   const arrived = vi.fn();
@@ -57,7 +57,7 @@ describe("本地回看历史缓存", () => {
     expect(arrived).toHaveBeenCalledTimes(1);
     expect(cache.text(130)).toBe("L130");
     expect(cache.text(255)).toBe("L255");
-    // 最后一页按剩余行数要。
+    // Last page requests only the remaining line count.
     cache.text(299);
     expect(calls.at(-1)).toMatchObject({ start: 256, count: 44 });
   });
@@ -95,7 +95,7 @@ describe("本地回看历史缓存", () => {
     calls[1]?.reply(page(0, lines(40, 128)));
     await settle();
     expect(cache.text(0)).toBe("L40");
-    // 没有新输出（只有光标、标题）不算过期。
+    // Without new output (cursor or title only), cache does not go stale.
     cache.observe(256, COLS, false);
     cache.text(0);
     expect(calls).toHaveLength(2);

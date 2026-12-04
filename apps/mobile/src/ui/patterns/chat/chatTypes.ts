@@ -1,5 +1,5 @@
-// 统一聊天界面的结构类型：只重复「界面需要看到的形状」，业务对象按结构传入。
-// 不含资产 / 行情语义；卡片由壳按 kind 注册渲染。
+// Structural view types for the unified chat UI: describes only the shape the UI renders; domain objects are passed structurally.
+// Contains no asset or market semantics; cards are registered and rendered by the host shell by kind.
 export type ChatAction =
   | "copy"
   | "reply"
@@ -85,19 +85,19 @@ export interface ChatTimeMark {
   readonly withDay: boolean;
 }
 
-// ── 消息视图：来源把 wire 类型投影成这个形状，界面不认任何 context 类型。
+// -- Message view: sources project wire types into this shape; the UI stays decoupled from context types.
 export type ChatAuthorKind = "human" | "bot" | "system";
 
 export interface ChatAuthor {
   readonly kind: ChatAuthorKind;
   readonly id: string;
-  /** 来源给的角色（owner / moderator …）；界面只当徽章文字的选择键，不据此判权限。 */
+  /** Role supplied by the source (e.g., owner / moderator); used only as a badge label key, not for permission checks. */
   readonly role?: string;
 }
 
 /**
- * 有序内容块：文字、卡片、附件会交替出现，所以不是「一个正文 + 一张卡」。
- * 卡片的 `payload` 由来源解释，渲染器自己画占位。
+ * Ordered content blocks: text, cards, and attachments may interleave rather than being a single body plus a single card.
+ * Card `payload` is interpreted by the source; the renderer draws a placeholder if unhandled.
  */
 export type ChatContent =
   | { readonly type: "text"; readonly text: RichText }
@@ -105,14 +105,14 @@ export type ChatContent =
   | { readonly type: "attachments"; readonly items: readonly ChatAttachment[] };
 
 /**
- * 本设备上的呈现状态：`sending` 发送中、`failed` 发送失败（可重试）、
- * `rejected` 策略性拒收（终态）、`streaming` 在途生成、`sent` 已落服务端。
+ * Local presentation status: `sending` in flight, `failed` failed to send (retryable),
+ * `rejected` rejected by policy (terminal), `streaming` generating in progress, `sent` persisted on server.
  */
 export type ChatMessageStatus = "sending" | "failed" | "rejected" | "streaming" | "sent";
 
 export interface ChatMessageView {
   readonly id: string;
-  /** 来源内的序号；没有序号的来源与乐观消息 = null。 */
+  /** Source sequence number; null for unsequenced sources and optimistic messages. */
   readonly seq: number | null;
   readonly author: ChatAuthor;
   readonly content: readonly ChatContent[];
@@ -120,9 +120,9 @@ export interface ChatMessageView {
   readonly reactions: readonly ChatReaction[];
   readonly status: ChatMessageStatus;
   readonly edited: boolean;
-  /** 已移除：`author` = 作者撤回，`moderator` = 运营处置；界面画墓碑，不画内容与表情。 */
+  /** Removal reason: `author` = retracted by author, `moderator` = removed by moderator; UI shows a tombstone without content or reactions. */
   readonly removed: "author" | "moderator" | null;
-  /** 待审：`own` = 自己的内容照画并标审核中；`hidden` = 别人的内容折叠成占位。 */
+  /** Moderation hold: `own` = render own content with an under-review marker; `hidden` = collapse others' content to a placeholder. */
   readonly underReview: "own" | "hidden" | null;
   readonly createdAt: string;
 }

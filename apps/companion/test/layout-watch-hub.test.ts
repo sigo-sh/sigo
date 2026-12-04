@@ -4,8 +4,8 @@ import { expect, test } from "vitest";
 
 import { LayoutWatchHub, type SharedDocInvalidationSource } from "../src/layout-watch.ts";
 
-// 布局推送 hub（SIGO-196 review F6 / SIGO-264）：多个窗口/标签页订同一个 core 时共用一条共享事件监听；
-// 逐个关闭消费方，最后一个离开才卸载监听并允许下一次重新订阅。
+// Layout watch hub (SIGO-196 review F6 / SIGO-264): multiple windows/tabs subscribing to the same core share a single event listener;
+// as consumers close one by one, only the last one leaving unsubscribes and allows re-subscribing later.
 
 function fakeSharedSource() {
   let version = 1;
@@ -59,7 +59,7 @@ function fakeSharedSource() {
     core,
     sharedEvents,
     counts: () => ({ opens, aborts }),
-    /** 外部客户端写一版并通过共享事件源发出 doc 失效信号。 */
+    /** External client writes a version and emits a doc invalidation signal through the shared event source. */
     async write() {
       version += 1;
       for (const listener of listeners) {
@@ -107,7 +107,7 @@ test("两个订阅者共用一条共享失效监听，逐个释放后上游才�
   b.close();
   await expect.poll(() => fake.counts().aborts).toBe(1);
 
-  // 全部离开后重新订阅会重新挂接共享监听。
+  // After everyone leaves, subscribing again re-attaches the shared listener.
   const abortC = new AbortController();
   const c = await hub.subscribe(fake.core, abortC.signal);
   expect((await nextWithin(c.snapshots)).value).toMatchObject({ version: 3 });

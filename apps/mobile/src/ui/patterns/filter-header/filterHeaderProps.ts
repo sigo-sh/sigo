@@ -1,17 +1,17 @@
 import type { IconName } from "../../foundation/iconName.ts";
 
-/** 页头筛选的一项。两端共用同一份列表：iOS 是下拉菜单项，Android 是一枚筛选 chip。 */
+/** Single option in the header filter. Shared across platforms: dropdown item on iOS, filter chip on Android. */
 export interface FilterHeaderOption {
   readonly value: string;
-  /** 菜单项与 chip 的文字。 */
+  /** Label for the menu item and chip. */
   readonly label: string;
-  /** iOS 下拉胶囊上显示的短名；缺省用 `label`。 */
+  /** Short label shown in the iOS dropdown capsule; defaults to `label`. */
   readonly triggerLabel?: string;
-  /** Android chip 的测试锚点。 */
+  /** Test anchor for the Android chip. */
   readonly testID?: string;
 }
 
-/** 页头右侧的图标动作（如设置齿轮）：iOS 放进玻璃胶囊，Android 是 top app bar 的动作按钮。 */
+/** Icon action on the right side of the header (e.g. settings gear): glass capsule on iOS, top app bar action on Android. */
 export interface HeaderAction {
   readonly icon: IconName;
   readonly accessibilityLabel: string;
@@ -20,19 +20,19 @@ export interface HeaderAction {
 }
 
 export interface FilterHeaderProps {
-  /** 页面标题：iOS 大标题，Android top app bar 标题。 */
+  /** Page title: large title on iOS, top app bar title on Android. */
   readonly title: string;
-  /** 筛选控件；不传时只显示标题。 */
+  /** Filter control; omit to render only the title. */
   readonly filter?: {
-    /** 筛选的读屏名与菜单标题，如「按电脑筛选」。 */
+    /** Accessibility label and menu title for the filter, e.g. "Filter by computer". */
     readonly label: string;
-    /** 第一项是「全部」：当前值不在列表里时，iOS 胶囊按它显示。 */
+    /** First option is "All": shown in the iOS capsule when the current value is not in the list. */
     readonly options: readonly FilterHeaderOption[];
     readonly value: string;
     readonly onSelect: (value: string) => void;
-    /** iOS 下拉的测试锚点。 */
+    /** Test anchor for the iOS dropdown. */
     readonly testID: string;
   };
-  /** 右侧动作；不传时不显示。 */
+  /** Trailing actions; omitted when not provided. */
   readonly actions?: readonly HeaderAction[];
 }

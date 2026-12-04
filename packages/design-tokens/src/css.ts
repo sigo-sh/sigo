@@ -1,10 +1,10 @@
 import { resolveTokenValue, type Mode } from "./modes.ts";
 /**
- * 从 token 源生成 web 的 CSS 产物（`src/theme.css`）。
+ * Generates the web CSS artifact (`src/theme.css`) from token sources.
  *
- * 结构：`:root`（及局部 `.light`）= light 基准；`.dark` 只覆写与 light 不同的值；
- * `@theme inline` 把 token 桥接成 Tailwind utility（`bg-surface-canvas`、`rounded-card`、
- * `text-body`、`p-panel-p`、`shadow-overlay`）。手写非 token CSS 在 base.css。
+ * Structure: `:root` (and scoped `.light`) = light baseline; `.dark` overrides only values that differ from light;
+ * `@theme inline` bridges tokens into Tailwind utilities (`bg-surface-canvas`, `rounded-card`,
+ * `text-body`, `p-panel-p`, `shadow-overlay`). Hand-written non-token CSS lives in base.css.
  */
 import { MOTION_DURATION, MOTION_EASING } from "./motion.ts";
 import {
@@ -44,13 +44,13 @@ function themeBridge(): string[] {
     ([name, token]) => (token.bridge === false ? [] : [`  --color-${name}: var(--${name});`]),
   );
 
-  // 先清空 Tailwind 默认圆角档，`rounded-<name>` 只认 token 档（决策 0056）。
+  // Clear Tailwind's default radius scale first so `rounded-<name>` only accepts token tiers (ADR-0056).
   const radii = [
     "  --radius-*: initial;",
     ...webRadiusDeclarations().map(({ name, value }) => `  --radius-${name}: ${value};`),
   ];
 
-  // 只桥接 web 有值的阴影；mobile 专用档（floating）不产出 shadow-* 工具类。
+  // Only bridge shadows that have web values; mobile-only tiers (floating) do not emit shadow-* utilities.
   const shadows = Object.entries(ELEVATION).flatMap(([name, values]) =>
     resolveTokenValue(values["web-dark"]) === undefined &&
     resolveTokenValue(values["web-light"]) === undefined
@@ -65,20 +65,20 @@ function themeBridge(): string[] {
   return [...colors, ...radii, ...shadows, ...easings];
 }
 
-/** 等宽字体：终端、命令、代码（画板 JetBrains Mono）；字体文件由壳加载，缺失时落到系统等宽。 */
+/** Monospace font: terminal, commands, code (board: JetBrains Mono); font files are loaded by the shell, falling back to system monospace. */
 export const FONT_MONO =
   '"JetBrains Mono", "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace';
 
 /**
- * 界面字体：macOS 系统字体（SF Pro / 苹方），其他平台回退 Inter（决策 0055）。
- * 代码与终端仍用 `FONT_MONO`。
+ * UI font: macOS system fonts (SF Pro / PingFang SC), falling back to Inter on other platforms (ADR-0055).
+ * Code and terminal still use `FONT_MONO`.
  */
 export const FONT_SANS =
   '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif';
 
 /**
- * 非 inline 的 `@theme`：utility 引用 `var(--…)`，作用域覆写才生效。
- * 布局 spacing 放这里，`[data-density]` 才能改 `min-h-row` 等的实际值。
+ * Non-inline `@theme`: utilities reference `var(--...)` so scoped overrides take effect.
+ * Layout spacing lives here so `[data-density]` can override actual values such as `min-h-row`.
  */
 function themeVariables(): string[] {
   const spacing = Object.entries(WEB_LAYOUT).map(
@@ -112,7 +112,7 @@ export function renderWebThemeCss(): string {
   return [
     HEADER,
     "",
-    // `.light` 让局部（外观页的主题预览卡）在深色根下取浅色值；声明在元素上的变量盖过继承值。
+    // `.light` allows scoped areas (such as theme preview cards on Appearance) to resolve light values under a dark root; element-level variables override inherited ones.
     ":root,",
     ".light {",
     "  color-scheme: light;",

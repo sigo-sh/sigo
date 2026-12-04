@@ -10,14 +10,15 @@ import { Menu, nativeImage, Tray, type NativeImage } from "electron";
 import type { DesktopAccountState } from "./account.ts";
 
 /**
- * 托盘第一行的 Companion 状态。`online` 表示 Companion 在运行且这台电脑挂在账号上（手机能经中继连上）；
- * `local_only` 是 Companion 在运行但没挂上账号（没配置账号服务、挂载失败或配额已满）。
+ * Companion status shown on the first tray row. `online` means Companion is running and this
+ * Environment is linked to the Account (phones can connect via Relay); `local_only` means Companion
+ * is running without an Account link (no Account service configured, link failed, or quota full).
  */
 export type TrayStatus =
   | { kind: "online" | "local_only" | "signed_out" | "restarting" | "stopped" }
   | { kind: "external"; holder: CompanionHolder };
 
-/** 由托管状态和桌面账号状态算出托盘状态。另一个宿主在运行、重启中优先于账号状态。 */
+/** Derives tray status from CompanionHost state and desktop Account state. External holder or restarting takes precedence over Account state. */
 export function trayStatus(host: CompanionHostState, account: DesktopAccountState): TrayStatus {
   switch (host.state) {
     case "external":
@@ -34,7 +35,7 @@ export function trayStatus(host: CompanionHostState, account: DesktopAccountStat
     case "signed_in":
       return { kind: account.link === "linked" ? "online" : "local_only" };
     case "signed_out":
-      // `sigo login` 挂到账号的电脑：桌面没有会话，Companion 照样接入中继。
+      // Environment linked via `sigo login`: Desktop has no session, but Companion still connects to Relay.
       return { kind: account.linked ? "online" : "signed_out" };
     case "signing_in":
       return { kind: "signed_out" };
@@ -58,7 +59,7 @@ function statusLabel(status: TrayStatus): string {
   }
 }
 
-/** 用标识小尺寸版的覆盖率画 BGRA 位图（托盘在 32px 及以下，按定稿用小尺寸版）。 */
+/** Renders a BGRA bitmap from the small mark coverage (tray icons are <= 32px, so use the small mark variant). */
 function glyph(size: number, color: { r: number; g: number; b: number }): Buffer {
   const alpha = markCoverage(smallMarkDots(), size);
   const pixels = Buffer.alloc(size * size * 4);
@@ -71,7 +72,7 @@ function glyph(size: number, color: { r: number; g: number; b: number }): Buffer
   return pixels;
 }
 
-/** 品牌靛蓝（浅色）的 8 位 RGB，来自 design-tokens。 */
+/** 8-bit RGB for brand indigo (light mode), from design-tokens. */
 function brandRgb() {
   const { r, g, b } = parseColor(BRAND_ACCENT.light, () => {
     throw new Error("The brand accent must be a literal color.");
@@ -80,8 +81,9 @@ function brandRgb() {
 }
 
 /**
- * 标识小尺寸版（网点圆 S）。macOS 用黑色模板图标，由系统按菜单栏深浅色着色；
- * 其他平台用品牌靛蓝（`BRAND_ACCENT.light`）。位图在代码里生成，不依赖图片资源。
+ * Small brand mark (dotted circle S). macOS uses a black template image tinted by the system to
+ * match menu bar appearance; other platforms use brand indigo (`BRAND_ACCENT.light`). Bitmap is
+ * generated in code with no image asset dependencies.
  */
 function trayIcon(): NativeImage {
   if (process.platform === "darwin") {
@@ -97,8 +99,10 @@ function trayIcon(): NativeImage {
 }
 
 /**
- * 所有平台的托盘（macOS 菜单栏）：第一行只读显示 Companion 状态，下面是「打开 Sigo」和「退出 Sigo」。
- * 「退出 Sigo」只发起退出；在线时的确认由主进程在 before-quit 里统一处理，和应用菜单、Dock、Cmd+Q 一样。
+ * System tray on all platforms (menu bar on macOS): first row is a disabled status item showing
+ * Companion state, followed by "Open Sigo" and "Quit Sigo".
+ * "Quit Sigo" only initiates quit; online confirmation is handled uniformly in main's before-quit
+ * handler, just like the app menu, Dock, and Cmd+Q.
  */
 export class SigoTray {
   readonly #tray: Tray;
@@ -112,11 +116,11 @@ export class SigoTray {
     this.#status = status;
     this.#label = statusLabel(status);
     this.#render();
-    // macOS 点菜单栏图标弹出菜单；其他平台单击直接找回窗口，右键弹菜单。
+    // On macOS clicking the menu bar icon opens the menu; on other platforms left-click restores the window and right-click opens the menu.
     if (process.platform !== "darwin") this.#tray.on("click", () => actions.open());
   }
 
-  /** 最近一次显示的状态；主进程据此决定退出前是否确认。 */
+  /** Most recently displayed status; main process checks this to decide whether quitting needs confirmation. */
   get status(): TrayStatus {
     return this.#status;
   }

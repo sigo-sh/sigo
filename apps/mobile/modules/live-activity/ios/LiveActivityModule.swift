@@ -2,13 +2,13 @@ import ActivityKit
 import ExpoModulesCore
 import Foundation
 
-// 锁屏实时活动（ADR-0007、SIGO-82）：实时活动由服务端网关经 APNs push-to-start 启动和更新，
-// App 这边只做三件事：把 push-to-start token 和每个实时活动的更新 token 交给 JS（再登记到服务），
-// 实时活动结束时告诉 JS，以及把展示密钥写进 App Group 文件给 Widget Extension 解密最前一条。
-// Widget 渲染时读不到钥匙串（SIGO-73 真机：-25291），所以展示密钥只能放 App Group 文件。
+// Lock Screen Live Activity (ADR-0007, SIGO-82): Live Activities are started and updated by the server gateway via APNs push-to-start.
+// The app does only three things: hand the push-to-start token and each Live Activity update token to JS (to register with the Service),
+// notify JS when a Live Activity ends, and write the display key into an App Group file so the Widget Extension can decrypt the front item.
+// The Widget cannot read the Keychain during rendering (SIGO-73 physical device: -25291), so the display key must live in an App Group file.
 
 private let appGroup = "group.sh.sigo.app"
-/// 与 plugins/live-activity/SigoLiveActivityWidget.swift 读的文件名一致。
+/// Matches the filename read by plugins/live-activity/SigoLiveActivityWidget.swift.
 private let keyFile = "live-activity-key.json"
 
 internal final class LiveActivityException: GenericException<String> {
@@ -24,7 +24,7 @@ private func hex(_ data: Data) -> String {
 public final class LiveActivityModule: Module {
   private var observing = false
   private var tasks: [Task<Void, Never>] = []
-  /// 已在观察更新 token 的实时活动，避免 activityUpdates 与 activities 重复订阅。
+  /// Live Activities whose update tokens are already being observed, avoiding duplicate subscriptions from activityUpdates and activities.
   private var watched = Set<String>()
 
   public func definition() -> ModuleDefinition {
@@ -32,18 +32,18 @@ public final class LiveActivityModule: Module {
 
     Events("onPushToStartToken", "onActivityToken", "onActivityEnded")
 
-    /// push-to-start 需要 iOS 17.2；用户在设置里关掉实时活动时也不支持。
+    /// push-to-start requires iOS 17.2; also unsupported when the user disables Live Activities in Settings.
     Function("isSupported") { () -> Bool in
       guard #available(iOS 17.2, *) else { return false }
       return ActivityAuthorizationInfo().areActivitiesEnabled
     }
 
-    /// 这次构建签名里的 aps-environment：token 只在对应的 APNs 主机有效。
+    /// The aps-environment from this build's signature: tokens are valid only for the matching APNs host.
     Function("apnsEnvironment") { () -> String in
       Self.apnsEnvironment()
     }
 
-    /// 把展示密钥写进 App Group 文件（首次解锁后可读），Widget 锁屏时也能解密。
+    /// Write the display key to the App Group file (readable after first unlock) so the Widget can decrypt even while locked.
     AsyncFunction("writeDisplayKey") { (installation: String, key: String) in
       guard let raw = Data(base64Encoded: key), raw.count == 32 else {
         throw LiveActivityException("invalid key")
@@ -60,19 +60,19 @@ public final class LiveActivityModule: Module {
         options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
-    /// 当前的 push-to-start token（十六进制）；系统还没签发时为 nil。
+    /// Current push-to-start token (hex); nil if the system has not issued one yet.
     Function("pushToStartToken") { () -> String? in
       guard #available(iOS 17.2, *) else { return nil }
       return Activity<SigoActivityAttributes>.pushToStartToken.map(hex)
     }
 
-    /// 开始观察 token 与实时活动生命周期；重复调用不会重复观察。
-    /// 不能叫 startObserving：那是 Expo 事件机制保留的名字，addListener 会带着事件名调用它。
+    /// Start observing tokens and Live Activity lifecycle; repeated calls do not duplicate observers.
+    /// Cannot be named startObserving: that name is reserved by Expo's event system, which invokes it with an event name from addListener.
     Function("observeTokens") {
       self.observeTokens()
     }
 
-    /// 立即结束本机所有 Sigo 实时活动：网关那边已结束或计数已归零，但没有更新 token 发不了 end 时由 App 收尾。
+    /// Immediately end all Sigo Live Activities on this device: cleans up from the app when the gateway has ended or counts reached zero without an update token to send end.
     AsyncFunction("endActivities") { () async in
       guard #available(iOS 17.2, *) else { return }
       for activity in Activity<SigoActivityAttributes>.activities {
@@ -123,7 +123,7 @@ public final class LiveActivityModule: Module {
       })
   }
 
-  /// 从描述文件读 aps-environment：development 是 sandbox；没有描述文件（App Store / TestFlight）是 production。
+  /// Read aps-environment from the provisioning profile: development is sandbox; no profile (App Store / TestFlight) is production.
   static func apnsEnvironment() -> String {
     #if targetEnvironment(simulator)
       return "sandbox"

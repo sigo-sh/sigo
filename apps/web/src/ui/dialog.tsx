@@ -9,16 +9,16 @@ import { cn } from "./lib/utils.ts";
 import { modalStackStore } from "./modal-stack-store.ts";
 import { portalScopeId, usePortalContainer } from "./portal-container.tsx";
 
-// ==================== 宽度档位 ====================
+// ==================== Width Presets ====================
 
 /**
- * 桌面端（≥ sm）弹窗宽度档位；调用点不再传 `max-w-*` / `w-*`。
- * - `sm` 420px：单任务窄弹窗
- * - `default` 480px：表单 / 确认 / 详情
- * - `lg` 560px：内容自带多列
- * - `xl` 720px：宽表格
- * - `palette` 640px：命令面板（DeskPalette）
- * 移动端恒为底部 sheet 撑满宽度，档位不生效。
+ * Desktop (>= sm) dialog width presets; call sites should not pass `max-w-*` or `w-*`.
+ * - `sm` 420px: narrow single-task dialog
+ * - `default` 480px: forms / confirmations / details
+ * - `lg` 560px: multi-column content
+ * - `xl` 720px: wide tables
+ * - `palette` 640px: command palette (DeskPalette)
+ * Mobile always renders as a full-width bottom sheet; presets do not apply.
  */
 type DialogSize = "sm" | "default" | "lg" | "xl" | "palette";
 
@@ -30,7 +30,7 @@ const DIALOG_SIZE_CLASS: Record<DialogSize, string> = {
   palette: "sm:max-w-160",
 };
 
-// ==================== 弹窗栈 ====================
+// ==================== Modal Stack ====================
 
 const useModalStack = (): readonly string[] => {
   return React.useSyncExternalStore(
@@ -40,7 +40,7 @@ const useModalStack = (): readonly string[] => {
   );
 };
 
-// ==================== Dialog 根组件 ====================
+// ==================== Dialog Root ====================
 
 function Dialog({
   closeOnRouteChange = true,
@@ -50,7 +50,7 @@ function Dialog({
   ...props
 }: Omit<React.ComponentProps<typeof DialogPrimitive.Root>, "onOpenChange"> & {
   closeOnRouteChange?: boolean;
-  // Radix 的 onOpenChange 是方法签名，重声明为箭头属性以避开 unbound-method。
+  // Radix's onOpenChange is a method signature; redeclare as an arrow property to avoid unbound-method.
   onOpenChange?: (open: boolean) => void;
 }) {
   const isControlled = openProp !== undefined;
@@ -102,7 +102,7 @@ function DialogClose({ ...props }: React.ComponentProps<typeof DialogPrimitive.C
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
 }
 
-// forwardRef 确保 Presence 能拿到 Overlay 的 DOM ref，正确检测退出动画、延迟卸载。
+// forwardRef ensures Presence can get the Overlay DOM ref to detect exit animations and defer unmounting.
 const DialogOverlay = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Overlay>,
   React.ComponentProps<typeof DialogPrimitive.Overlay>
@@ -128,11 +128,11 @@ type DialogContentProps = React.ComponentProps<typeof DialogPrimitive.Content> &
   zIndex?: number;
   portalContainer?: HTMLElement | null;
   /**
-   * 桌面端垂直锚点。`center`（默认）上下居中；`top` 顶边钉在视口 12vh 处、只向下伸缩，
-   * 内容高度随交互变化的弹窗用它，避免顶部控件跳动。移动端不受影响。
+   * Desktop vertical anchor. `center` (default) centers vertically; `top` pins the top edge at 12vh and grows downward,
+   * useful for dialogs whose content height changes with interaction to prevent top controls from jumping. Ignored on mobile.
    */
   anchor?: "center" | "top";
-  /** 桌面端宽度档位，见 `DIALOG_SIZE_CLASS`。 */
+  /** Desktop width preset; see `DIALOG_SIZE_CLASS`. */
   size?: DialogSize;
 };
 
@@ -172,13 +172,13 @@ const DialogContent = React.forwardRef<
     }
   }
 
-  // 外层封装在弹窗关闭时也可能挂载。跟随 Radix 内容节点入栈，等退场卸载后再出栈。
+  // The outer wrapper may stay mounted while closed. Register on the Radix content node mount and unregister on exit unmount.
   React.useLayoutEffect(() => {
     if (contentNode) return modalStackStore.register(stackKey);
   }, [contentNode, stackKey]);
 
   const isTopmost = stack[stack.length - 1] === stackKey;
-  // 栈顶弹窗坐 `--z-modal`，被压住的下一层退 10；遮罩再退 1。值是 CSS 变量，故用 calc。
+  // Topmost modal sits at `--z-modal`, underlying layer steps back by 10, and overlay steps back by 1. Uses calc for CSS variables.
   let computedZIndex: number | string = "calc(var(--z-modal) - 10)";
   if (isTopmost) {
     computedZIndex = "var(--z-modal)";
@@ -230,11 +230,11 @@ const DialogContent = React.forwardRef<
         ref={setContentRef}
         data-slot="dialog-content"
         className={cn(
-          // 基础样式
+          // Base styles
           "fixed grid w-full gap-3 border border-line-overlay bg-surface-modal p-5 text-fg shadow-lg duration-200 outline-none [&>[data-slot=scroll-area]]:-mx-5 [&>[data-slot=scroll-area]]:px-5",
-          // 移动端：底部弹出
+          // Mobile: slide up from bottom
           "max-sm:inset-x-0 max-sm:bottom-0 max-sm:rounded-t-panel max-sm:data-[state=closed]:animate-out max-sm:data-[state=closed]:fade-out-0 max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:animate-in max-sm:data-[state=open]:fade-in-0 max-sm:data-[state=open]:slide-in-from-bottom",
-          // 桌面端：居中弹出
+          // Desktop: centered dialog
           "sm:left-[50%] sm:translate-x-[-50%] sm:rounded-panel sm:data-[state=closed]:animate-out sm:data-[state=closed]:fade-out-0 sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:animate-in sm:data-[state=open]:fade-in-0 sm:data-[state=open]:zoom-in-95",
           DIALOG_SIZE_CLASS[size],
           anchor === "top" ? "sm:top-[12vh]" : "sm:top-[50%] sm:translate-y-[-50%]",

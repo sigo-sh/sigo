@@ -1,4 +1,4 @@
-/** macOS（含 iPad 外接键盘）上 ⌘ 是打开链接的修饰键，Ctrl + 左键等同右键。 */
+/** On macOS (including iPad with an external keyboard), Cmd is the modifier to open links, and Ctrl + left-click equals right-click. */
 export function isMacPlatform(): boolean {
   return /^(Mac|iPhone|iPad)/.test(navigator.platform);
 }

@@ -1,4 +1,4 @@
-// Gallery 固定数据：不连 core、不连网，时间钉在同一时刻，截图每次一致。
+// Fixed Gallery data: offline and without core; timestamps are pinned for deterministic screenshots.
 import type {
   ChatMessageView,
   ChatReaction,
@@ -8,17 +8,17 @@ import type {
   TriggerPickerOption,
 } from "../../ui/index.ts";
 
-/** 「现在」：2026-11-27 10:30（UTC+8）。日期分隔条、相对时间都按它算。 */
+/** "Now": 2026-11-27 10:30 (UTC+8). Used to compute date dividers and relative timestamps. */
 export const FIXED_NOW = Date.parse("2026-11-27T02:30:00.000Z");
 
 export const noop = (): void => undefined;
 
 export const SPACE_NAMES = ["herdbeat", "sigo-web", "relay", "notes"] as const;
 
-/** 主角 Space：标题、行、卡片都用它。 */
+/** Primary Space used across headings, rows, and cards. */
 export const SPACE = SPACE_NAMES[0];
 
-/** 终端按键条的键名（原文保留）。 */
+/** Key labels for the terminal key bar (kept verbatim). */
 export const KEY_LABELS = ["esc", "ctrl", "tab"] as const;
 
 export const FILTER_OPTIONS = [

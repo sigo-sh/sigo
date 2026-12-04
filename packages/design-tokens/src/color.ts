@@ -1,10 +1,10 @@
 /**
- * 色值求值器：把 token 字面量（hex / rgba / oklch / color-mix / var() / transparent）落成 sRGB，
- * 供对比度闸（`src/tokens.test.ts`）量 WCAG 2 对比度。零依赖；OKLab 公式取 Björn Ottosson 规范
- * （https://bottosson.github.io/posts/oklab/），合成口径同浏览器：alpha 在 gamma 编码的 sRGB 上插值。
+ * Color evaluator: converts token literals (hex / rgba / oklch / color-mix / var() / transparent) to sRGB
+ * for the contrast gate (`src/tokens.test.ts`) to measure WCAG 2 contrast. Zero dependencies; OKLab formula from Bjorn Ottosson's spec
+ * (https://bottosson.github.io/posts/oklab/), compositing matches browsers: alpha interpolates in gamma-encoded sRGB.
  */
 
-/** gamma 编码的 sRGB（0~1，可越界 = 出色域）+ alpha。 */
+/** Gamma-encoded sRGB (0..1; out of bounds = out of gamut) + alpha. */
 export interface Rgba {
   readonly r: number;
   readonly g: number;
@@ -15,12 +15,12 @@ export interface Rgba {
 interface Oklch {
   readonly l: number;
   readonly c: number;
-  /** 角度制。 */
+  /** Degrees. */
   readonly h: number;
   readonly alpha: number;
 }
 
-/** `var(--name)` 的解析回调：返回被引用 token 的字面量。 */
+/** Resolver callback for `var(--name)`: returns the literal value of the referenced token. */
 export type RefResolver = (name: string) => string;
 
 const TRANSPARENT: Rgba = { r: 0, g: 0, b: 0, alpha: 0 };
@@ -57,7 +57,7 @@ function rgbaToOklch({ r, g, b, alpha }: Rgba): Oklch {
   return { l: L, c: Math.hypot(A, B), h: (Math.atan2(B, A) * 180) / Math.PI, alpha };
 }
 
-/** 按顶层逗号切参数（跳过括号内的逗号）。 */
+/** Split arguments on top-level commas (skipping commas inside parentheses). */
 function splitArgs(body: string): string[] {
   const out: string[] = [];
   let depth = 0;
@@ -84,8 +84,8 @@ const parsePercent = (token: string) =>
   token.endsWith("%") ? Number(token.slice(0, -1)) / 100 : Number(token);
 
 /**
- * CSS `color-mix(in oklch, A [p%], B [q%])`：缺省百分比互补；premultiplied alpha 插值，
- * 无彩色一方的色相是 powerless，取另一方（CSS Color 4 §12.4）。
+ * CSS `color-mix(in oklch, A [p%], B [q%])`: omitted percentages are complementary; premultiplied alpha interpolation,
+ * and an achromatic side's hue is powerless so it takes the other side's hue (CSS Color 4 section 12.4).
  */
 function colorMix(body: string, ref: RefResolver): Rgba {
   const [space, ...parts] = splitArgs(body);
@@ -116,7 +116,7 @@ function colorMix(body: string, ref: RefResolver): Rgba {
   });
 }
 
-/** 解析一个 token 字面量。`ref` 解析 `var(--x)`（随作用域重解析的引用）。 */
+/** Parse a token literal. `ref` resolves `var(--x)` (scope-aware re-evaluated references). */
 export function parseColor(raw: string, ref: RefResolver): Rgba {
   const value = raw.trim();
   if (value === "transparent") return TRANSPARENT;
@@ -155,12 +155,12 @@ export function parseColor(raw: string, ref: RefResolver): Rgba {
   throw new Error(`不支持的色值：${value}`);
 }
 
-/** 是否落在 sRGB 色域内（不做 clamp；出域的色各浏览器 gamut mapping 不一）。 */
+/** Whether the color falls within the sRGB gamut (unclamped; out-of-gamut colors differ across browser gamut mapping). */
 export function isInGamut({ r, g, b }: Rgba): boolean {
   return [r, g, b].every((v) => v >= -GAMUT_EPSILON && v <= 1 + GAMUT_EPSILON);
 }
 
-/** 把 `top` 按其 alpha 合成到 `bottom` 上（浏览器口径：gamma sRGB 线性插值）。 */
+/** Composite `top` over `bottom` by its alpha (browser behavior: linear interpolation in gamma sRGB). */
 export function composite(top: Rgba, bottom: Rgba): Rgba {
   const a = top.alpha;
   const mixChannel = (t: number, b: number) => clamp01(t) * a + clamp01(b) * (1 - a);
@@ -172,18 +172,18 @@ export function composite(top: Rgba, bottom: Rgba): Rgba {
   };
 }
 
-/** 以 alpha 覆写颜色本身的不透明度（Tailwind `bg-x/15` 修饰符）。 */
+/** Override the color's own opacity by alpha (Tailwind `bg-x/15` modifier). */
 export function withAlpha(color: Rgba, alpha: number): Rgba {
   return { ...color, alpha: color.alpha * alpha };
 }
 
-/** 相对亮度（WCAG 2）；面阶梯「谁比谁亮」的序关系闸也用它。 */
+/** Relative luminance (WCAG 2); also used by the surface-ladder ordering gate. */
 export function relativeLuminance({ r, g, b }: Rgba): number {
   const [lr, lg, lb] = [r, g, b].map((v) => toLinear(clamp01(v))) as [number, number, number];
   return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
 }
 
-/** WCAG 2 对比度：(较亮 + 0.05) / (较暗 + 0.05)。两个参数都须不透明（先 `composite`）。 */
+/** WCAG 2 contrast ratio: (lighter + 0.05) / (darker + 0.05). Both arguments must be opaque (`composite` first). */
 export function contrastRatio(a: Rgba, b: Rgba): number {
   const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x) as [
     number,

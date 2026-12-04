@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// 本地验收用的 APNs 转发器：本地 workerd（wrangler dev / Miniflare）的外发只有 HTTP/1.1，APNs 只收 HTTP/2。
-// 把本地 Worker 的 APNS_ORIGIN 指到这里（http://127.0.0.1:<端口>），它按 x-sigo-apns-environment
-// 选 sandbox / production 主机，用 HTTP/2 原样转发，并把每条请求的推送类型、priority 和请求体逐行打到
-// stdout（JSON Lines），作为「APNs 请求里只有计数和密文」的证据。不改写任何内容，不持有密钥。
+// Local verification APNs forwarder: local workerd (wrangler dev / Miniflare) only sends HTTP/1.1, while APNs requires HTTP/2.
+// Point the local Worker's APNS_ORIGIN here (http://127.0.0.1:<port>); it selects the sandbox or production host based on
+// x-sigo-apns-environment, forwards verbatim over HTTP/2, and logs each request's pushType, priority, and body as JSON Lines
+// to stdout as evidence that APNs requests contain only counts and ciphertext. Modifies nothing and holds no keys.
 //
-// 用法：node tooling/apns-forwarder/forward.mjs [端口，默认 8790]
+// Usage: node tooling/apns-forwarder/forward.mjs [port, default 8790]
 import { createServer } from "node:http";
 import { connect } from "node:http2";
 

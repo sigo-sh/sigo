@@ -7,16 +7,16 @@ import { installApiProbe } from "./api-probe.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { isolatedCore, space, tab, writeSpaces } from "./workbench-route-fixture.ts";
 
-// SIGO-123：每台电脑的工作台有自己的地址 `/computers/<环境 id>`，选中的空间放在 search 里。
-// - 刷新环境工作台地址，回到同一台电脑、同一个空间；
-// - 前进、后退在空间之间切换不整页重载：环境连接（Inbox 流）和侧栏折叠状态都保留；
-// - Inbox 将已布局的终端打开在所属空间；命令面板仍可直接打开终端页和空间。
-// SIGO-125：单个终端的地址是嵌套路由 `/computers/<环境 id>/terminals/<core id>/<终端地址>`：
-// - 刷新、在另一个浏览器里打开都回到同一个终端；从终端页进设置，返回回到这个终端；
-// - 指向已不存在的终端或 core 时显示可返回工作台的错误态，不白屏、不连终端流。
-// 打本机工作台（`sigo start` 的本机页面，本机主人身份，ADR-0014）：本机也用真实的环境 id 寻址，没有 `?service=`。
-// 桌面窗口加载同一个 Web 壳、连同一个 Companion，不再单独跑一遍。
-// 期望值来自独立来源：直接写 core 的 herdr-app 布局文档，空间 id、core id 由 core 和测试自己给出。
+// SIGO-123: each Computer's workbench has its own URL `/computers/<environmentId>`, with the selected Space in search params.
+// - Reloading the Environment workbench URL returns to the same Computer and the same Space;
+// - Forward/back between Spaces does not do a full page reload: Environment connection (Inbox stream) and sidebar collapse state are preserved;
+// - Inbox opens layout-mapped terminals inside their owning Space; command palette can still open standalone terminal pages and Spaces.
+// SIGO-125: a standalone terminal URL is the nested route `/computers/<environmentId>/terminals/<coreId>/<terminalAddress>`:
+// - Reloading or opening in another browser returns to the same terminal; going to settings from a terminal page and returning lands back on that terminal;
+// - Pointing to a nonexistent terminal or core renders an error state with a link back to the workbench, with no blank screen and no terminal stream connected.
+// Runs against Local workbench (local page of `sigo start`, Local owner identity, ADR-0014): local also addresses by real Environment ID, without `?service=`.
+// Desktop window loads the same Web shell and connects to the same Companion, so it is not duplicated here.
+// Expected values come from independent sources: core's herdr-app layout document is written directly, and Space/core IDs come from core and the test itself.
 
 const hc = process.env.SIGO_TEST_HC;
 
@@ -24,7 +24,7 @@ const sidebarOf = (page: Page) => page.getByRole("complementary", { name: "Sideb
 const spaceRow = (page: Page, name: string) =>
   sidebarOf(page).locator('[data-slot="space-row"]').filter({ hasText: name });
 
-/** 选中的空间：侧栏行按下，主区面包屑是这个空间。 */
+/** Selected Space: sidebar row is pressed and main breadcrumb shows this Space. */
 async function expectSpace(page: Page, name: string) {
   await expect(spaceRow(page, name)).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
   const tabs = page.getByRole("region", { name: "Tab bar" });
@@ -33,7 +33,7 @@ async function expectSpace(page: Page, name: string) {
   });
 }
 
-/** 地址里的工作台位置：path 与 search（顺序无关）。 */
+/** Workbench location in URL: pathname and search params (order-independent). */
 function place(url: string) {
   const parsed = new URL(url);
   return {
@@ -42,7 +42,7 @@ function place(url: string) {
   };
 }
 
-/** 页面没有整页重载：打上的标记还在，导航记录只有最初那一次。 */
+/** Page did not perform a full reload: marker stays intact and only the initial navigation entry exists. */
 async function markDocument(page: Page) {
   await page.evaluate(() => Object.assign(window, { sigoRouteMarker: "kept" }));
 }
@@ -53,7 +53,7 @@ async function sameDocument(page: Page) {
   }));
 }
 
-/** 打开的是这个终端：终端页标题是终端名，地址行是终端地址，画面区域在。 */
+/** Open terminal matches: terminal page heading shows terminal name, code line shows address, screen region is visible. */
 async function expectTerminal(page: Page, name: string, address: string) {
   const view = page.locator(".terminal-view");
   await expect(view.getByRole("heading", { name, exact: true })).toBeVisible({ timeout: 20_000 });
@@ -61,7 +61,7 @@ async function expectTerminal(page: Page, name: string, address: string) {
   await expect(page.getByRole("region", { name: "Terminal screen" })).toBeVisible();
 }
 
-/** 单个终端页挂上后焦点在终端画面里（视口或渲染器的输入框），接着按的键直接进终端。 */
+/** After mounting a standalone terminal page, focus lands inside the terminal screen (viewport or renderer input) so keystrokes go straight to the terminal. */
 async function expectTerminalFocused(page: Page) {
   const output = page.getByRole("region", { name: "Terminal screen" });
   await expect
@@ -79,7 +79,7 @@ async function expectTerminalFocused(page: Page) {
     .toBe("Terminal screen");
 }
 
-/** 指向已不存在的终端或 core：错误态给「返回工作台」，不连终端流；点了回到这台电脑的工作台。 */
+/** Pointing to a nonexistent terminal or core: error state offers "Back to workbench", connects no terminal stream, and clicking returns to this Computer's workbench. */
 async function expectUnavailable(page: Page, evidence?: string) {
   const unavailable = page.locator('[data-slot="terminal-unavailable"]');
   await expect(unavailable.getByRole("alert")).toContainText("Terminal link is no longer valid", {
@@ -125,12 +125,12 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
     const tunnel = await installApiProbe(page);
     await page.goto(local.href);
     const computer = new URL(local.href);
-    // 本机也用真实的环境 id 打开，与账号下其他电脑同一种地址结构（不设 local 特例段）。
+    // Local also opens with a real Environment ID, using the same URL structure as other Computers on an Account (no special local path segment).
     expect(computer.pathname).toMatch(/^\/computers\/[0-9a-f-]{36}$/);
     expect(computer.pathname).toBe(`/computers/${local.environmentId}`);
     await expect(page).toHaveURL(new RegExp(`${computer.pathname}$`), { timeout: 20_000 });
 
-    // 选 beta：地址带上空间和所在 core，仍在这台电脑的工作台下；本机页面没有服务参数。
+    // Select beta: URL includes Space and owning core, still under this Computer's workbench; local page has no service param.
     await spaceRow(page, "beta").click();
     await expectSpace(page, "beta");
     await expect.poll(() => place(page.url()).search).toMatchObject({ space: "sp-beta" });
@@ -139,13 +139,13 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
     expect(beta.search.service).toBeUndefined();
     expect(beta.search.core).toBeTruthy();
 
-    // 刷新：回到同一台电脑、同一个空间。
+    // Reload: returns to the same Computer and the same Space.
     await page.reload();
     await expectSpace(page, "beta");
     expect(place(page.url())).toEqual(beta);
 
-    // 收起侧栏后在空间之间前进、后退：不整页重载（环境连接、侧栏状态都在同一个页面里），
-    // 侧栏保持收起，电脑没有掉线提示。
+    // After collapsing the sidebar, forward/back between Spaces does not do a full page reload (Environment connection and sidebar state stay in the same page),
+    // sidebar stays collapsed, and the Computer shows no offline banner.
     await markDocument(page);
     await spaceRow(page, "alpha").click();
     await expectSpace(page, "alpha");
@@ -154,8 +154,8 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
     await sidebarOf(page).getByRole("button", { name: "Collapse sidebar" }).click();
     const shellFrame = page.locator(".workbench-shell");
     await expect(shellFrame).toHaveAttribute("data-sidebar", "collapsed");
-    // 同一文档里悄悄重连也算断：记下接入电脑（connect、grant，本机页面不该有）、重订 Inbox 流和读账号会话、
-    // 申请 grant 的次数，前进后退之后都不能变多。
+    // Silent reconnects in the same document also count as drops: record Computer attach calls (connect/grant, which local pages should never make), Inbox stream resubscribes, and Account session/grant requests;
+    // none of them may increase across forward/back navigation.
     const reconnects = async () =>
       (await tunnel.requests()).filter(({ path }) =>
         ["/api/connect", "/api/grant", "/api/inbox/stream"].includes(path),
@@ -186,7 +186,7 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
     await page.getByRole("button", { name: "Expand sidebar" }).click();
     await expect(shellFrame).toHaveAttribute("data-sidebar", "expanded");
 
-    // Inbox 使用目标 Space 的地址。
+    // Inbox navigates using the target Space's URL.
     await spaceRow(page, "beta").click();
     report(ask, "b");
     const entry = sidebarOf(page).locator(`[data-inbox-entry*='"${ask}"'][data-slot="inbox-row"]`);
@@ -195,7 +195,7 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
     await expect.poll(() => place(page.url())).toEqual(alpha);
     await expectSpace(page, "alpha");
 
-    // ⌘K 仍打开独立终端页，地址可手动打开。
+    // Cmd+K still opens the standalone terminal page, and the URL can also be opened manually.
     await spaceRow(page, "beta").click();
     await expectSpace(page, "beta");
     await choose(await openPalette(page), "route-ask", /^route-ask/);
@@ -215,7 +215,7 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
     await expectSpace(page, "beta");
     await expect.poll(() => place(page.url())).toEqual(beta);
 
-    // 手动打开这两个地址：落在同一个页面，地址不被改写。
+    // Opening both URLs manually lands on the same page without rewriting the URL.
     await page.goto(
       new URL(`${fromPalette.pathname}?${new URLSearchParams(fromPalette.search)}`, computer).href,
     );
@@ -227,7 +227,7 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
     await expectSpace(page, "beta");
     expect(place(page.url())).toEqual(beta);
 
-    // 终端地址：刷新回到同一个终端；从终端页进设置，返回回到这个终端；另一个浏览器（独立的本机会话）打开落在同一个终端。
+    // Terminal URL: reloading returns to the same terminal; opening settings from the terminal page and returning lands back on it; another browser (separate local session) opens the same terminal.
     const terminalHref = new URL(
       `${fromPalette.pathname}?${new URLSearchParams(fromPalette.search)}`,
       computer,
@@ -241,7 +241,7 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
     await page.getByLabel("Footer").getByRole("link", { name: "Settings" }).click();
     await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Settings" })).toBeVisible();
-    // 设置是叠在当前页上的弹窗（决策 0039）：背后的工作台链接不可达，关掉弹窗即回到这个终端。
+    // Settings is a modal layered over the current page (ADR-0039): workbench links behind it are unreachable, and closing the modal returns to this terminal.
     await page.getByRole("button", { name: "Close settings" }).click();
     await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
     await expectTerminal(page, "route-ask", ask);
@@ -259,7 +259,7 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
       await other.close();
     }
 
-    // 新起的终端还没有窗格：Inbox 没有独立条目，直接链接仍可打开。
+    // Newly started terminal without a Pane yet: Inbox has no standalone entry, and the direct link still opens it.
     const lateAsk = late("route-late");
     report(lateAsk, "b");
     const lateHref = new URL(terminalHref);
@@ -268,7 +268,7 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
     await expectTerminal(page, "route-late", lateAsk);
     await expect(sidebarOf(page).locator(`[data-inbox-entry*='"${lateAsk}"']`)).toHaveCount(0);
 
-    // 目录里已结束的终端：不开终端流、不显示控制条，只写「进程在打开前已退出」。
+    // Terminal already finished in the directory: opens no terminal stream, shows no control bar, and displays only that the process exited before opening.
     const done = exited("route-done");
     await page.goto(
       new URL(
@@ -287,7 +287,7 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
     await expect(doneView.getByText("Read-only")).toHaveCount(0);
     await expect(page.locator('[data-slot="terminal-unavailable"]')).toHaveCount(0);
 
-    // 终端地址指向已不存在的终端或 core：可返回的错误态，「返回工作台」回到这台电脑的工作台（第一个空间）。
+    // Terminal URL pointing to a nonexistent terminal or core: recoverable error state; "Back to workbench" returns to this Computer's workbench (first Space).
     for (const [index, pathname] of [
       `${computer.pathname}/terminals/${coreId}/t99999`,
       `${computer.pathname}/terminals/core-gone/${ask}`,
@@ -301,8 +301,8 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
       expect(place(page.url())).toEqual({ pathname: computer.pathname, search: {} });
     }
 
-    // 地址指向已不存在的空间或 core：侧栏和主区一起回到第一个空间（alpha），只有它按下，
-    // search 里的无效值被换掉（本机页面没有服务参数，search 清空）。
+    // URL pointing to a nonexistent Space or core: sidebar and main area fall back to the first Space (alpha) with only it pressed,
+    // and invalid search params are cleared (local page has no service param, so search becomes empty).
     for (const stale of [
       { ...beta.search, space: "sp-gone" },
       { ...beta.search, core: "core-gone" },
@@ -354,7 +354,7 @@ test("Inbox 跨 Space 显示目标标签的全部窗格，恢复单窗格放大�
     await local.signIn(page);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(local.href);
-    // alpha 记着 Main。跨 Space 从 Inbox 打开时，要选中 Target，并保留同一标签的另一个窗格。
+    // alpha remembers Main. Opening from Inbox across Spaces must select Target while keeping the other Pane in that Tab.
     await expectSpace(page, "alpha");
     await spaceRow(page, "beta").click();
     await expectSpace(page, "beta");
@@ -384,10 +384,10 @@ test("Inbox 跨 Space 显示目标标签的全部窗格，恢复单窗格放大�
     await expect(entry).toHaveAttribute("data-group", "active");
     await expect(entry).toHaveAttribute("aria-current", "true");
 
-    // 当前标签中的副本优先于本 Space 的 Main 和另一 Space；点 Inbox 也会还原分屏。
+    // A copy in the current Tab takes precedence over this Space's Main and another Space; clicking Inbox also restores split panes.
     await spaceRow(page, "gamma").click();
     await expectSpace(page, "gamma");
-    // 当前标签没有匹配窗格时，gamma 的 Main 优先于排在最前面的 alpha。
+    // When the current Tab has no matching Pane, gamma's Main takes precedence over alpha which comes first.
     await page.getByRole("tab", { name: "Other" }).click();
     await expect(page.getByRole("tab", { name: "Other" })).toHaveAttribute("aria-selected", "true");
     await entry.click();

@@ -9,14 +9,16 @@ import { runCompanion, runLogin, skipLocalOnboarding } from "./companion-fixture
 import { captureScreen, cleanUp, startCore } from "./core-fixture.ts";
 import { seedTerminalKeyboardCalibration } from "./terminal-keyboard-fixture.ts";
 
-// SIGO-163：本机工作台页面登录账号，经 Web 的中继客户端打开账号下的其他电脑，并在页面里用设备码把这台电脑
-// 挂到账号。两台电脑都是真实的 `sigo start`（各自的状态目录与 core），账号服务与中继是本地 Worker，
-// GitHub 由替身扮演。断言外部结果：页面可访问名称、账号服务的「我的电脑」、浏览器发出的请求与 WebSocket、探针 keys。
+// SIGO-163: Local workbench page signs in to an Account, opens another computer under that Account
+// via the Web Relay client, and links this computer to the Account using a device code in-page.
+// Both computers run real `sigo start` (separate state dirs and cores), Account Service and Relay run
+// as a local Worker, and GitHub is mocked by fakeGitHub. Assert external outcomes: page accessible names,
+// Service's "My computers", browser requests and WebSockets, and probe keys.
 
 test.setTimeout(180_000);
 
 function companionEnv(root: string, name: string, socket: string, service?: URL) {
-  // 首次启动引导由 local-workbench.spec 验；这里直接进工作台。
+  // First-run onboarding is verified by local-workbench.spec; skip straight to the workbench here.
   skipLocalOnboarding(join(root, name));
   const env: NodeJS.ProcessEnv = {
     PATH: process.env.PATH,
@@ -47,7 +49,7 @@ async function printedUrl(companion: ReturnType<typeof runCompanion>) {
   return url!;
 }
 
-/** 页面里保存的账号 Bearer（与 Web 登录后保存的位置相同）。 */
+/** Account Bearer stored in the page (same key location as after Web sign-in). */
 function pageBearer(page: Page, service: URL) {
   return page.evaluate((key) => localStorage.getItem(key), `sigo-account:${service.origin}`);
 }
@@ -67,7 +69,7 @@ test("local page signs in, opens remote computer over relay, keeps local direct,
   let companionB: ReturnType<typeof runCompanion> | undefined;
   const hosted = await browser.newPage();
   try {
-    // 浏览器对外的连接：本机电脑只该走同源 `/api`，中继 WebSocket 只开向另一台电脑。
+    // Outbound browser connections: local computer must only use same-origin `/api`, and Relay WebSocket must only open to the other computer.
     const sockets: string[] = [];
     page.on("websocket", (socket) => sockets.push(socket.url()));
     const localApi: string[] = [];
@@ -77,7 +79,7 @@ test("local page signs in, opens remote computer over relay, keeps local direct,
         localApi.push(`${url.origin}${url.pathname}`);
     });
 
-    // 1. 打开本机页面（这台电脑还没挂账号，地址带上要用的服务），从「账号与设备」去登录。
+    // 1. Open the local page (this computer is not linked to an Account yet; query includes target Service), then sign in from "Account and devices".
     const url = await printedUrl(companionA);
     url.searchParams.set("service", service.origin);
     await page.goto(url.href);
@@ -138,13 +140,13 @@ test("local page signs in, opens remote computer over relay, keeps local direct,
     await hosted.goto(site.entry);
     await expect(hosted.getByRole("link", { name: /Open/ })).toHaveCount(2, { timeout: 20_000 });
 
-    // 4. 回到本机工作台：侧栏按电脑分组，另一台电脑经中继读到、在线。
+    // 4. Return to the local workbench: sidebar groups Spaces by computer, and the other computer is read via Relay as online.
     await page.goto(new URL(localPath, url.origin).href);
     const groups = page.locator('[data-slot="computer-spaces"]');
     await expect(groups).toHaveCount(2, { timeout: 30_000 });
     await expect(groups.nth(1)).toHaveAttribute("data-status", "online", { timeout: 30_000 });
 
-    // 5. 打开另一台电脑的终端：只看时探针没收到字节，首次输入即接管。
+    // 5. Open a Terminal on the other computer: probe receives no bytes while Observing; first input takes control.
     const screen = await captureScreen(page);
     await seedTerminalKeyboardCalibration(page, url.origin);
     await page.goto(new URL(`/computers/${remoteId}`, url.origin).href);
@@ -157,7 +159,7 @@ test("local page signs in, opens remote computer over relay, keeps local direct,
     await expect.poll(async () => (await remote.probe()).keys).toBe("42");
     expect((await local.probe()).keys).toBe("");
 
-    // 6. 网络核对：本机电脑的目录经同源 `/api/environment/stream` 同步；中继 WebSocket 只开向另一台电脑。
+    // 6. Network check: local computer directory syncs over same-origin `/api/environment/stream`; Relay WebSocket opens only to the other computer.
     expect(localApi).toContain(`${url.origin}/api/environment/stream`);
     expect(sockets.length).toBeGreaterThan(0);
     for (const socket of sockets) {

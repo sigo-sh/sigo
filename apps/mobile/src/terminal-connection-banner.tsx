@@ -8,10 +8,10 @@ import { useThemeColors } from "./platform/theme/useThemeColors.ts";
 import { Button } from "./ui/primitives/button/Button.tsx";
 import { Icon } from "./ui/primitives/icon/Icon.tsx";
 
-/** 终端连接失败的三种来源：断流、打不开、终端本身已不在了。文案不能混用。 */
+/** Three terminal connection failure causes: stream disconnected, failed to open, or terminal itself no longer exists. Copy must remain distinct. */
 export type TerminalConnectionKind = "disconnected" | "failed" | "unavailable";
 
-/** 横幅所需的故障分类描述（对齐 `TerminalConnectionIssue`，`scope` 缺省按单窗格处理）。 */
+/** Failure classification details for the banner (aligned with `TerminalConnectionIssue`; `scope` defaults to single pane). */
 export type TerminalBannerIssue = Pick<
   TerminalConnectionIssue,
   "kind" | "targetName" | "identityMismatch" | "coreUnreachable"
@@ -19,7 +19,7 @@ export type TerminalBannerIssue = Pick<
   readonly scope?: TerminalFailureScope | undefined;
 };
 
-/** 把最后一帧的到达时间写成 24 小时制 HH:MM；画板里的 10:42 只是示例，界面必须用真实时间。 */
+/** Format the last frame arrival time as 24-hour HH:MM; 10:42 in the design board is only an example, and the UI must use the real timestamp. */
 export function lastFrameClock(at: number): string {
   const date = new Date(at);
   return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
@@ -113,10 +113,10 @@ function resolveScopedCopy(issue: TerminalBannerIssue): BannerCopy {
 }
 
 /**
- * 连接中断横幅（IOSStateReconnect / SIGO-263）：
- * - 按四范围区分环境传输中断、本机 core 失联、机器目标掉线/身份失配与单窗格终端流中断；
- * - 断流时保留最后画面并标出真实更新时间；终端失效用单独文案，不冒充普通断线重连；
- * - 恢复后等待新首帧就绪，由用户核对最新画面后再按隐式接管规则发送。
+ * Connection interrupted banner (IOSStateReconnect / SIGO-263):
+ * - Distinguishes four scopes: environment transport loss, local core unreachable, machine target offline/identity mismatch, and single-pane stream interruption;
+ * - Keeps the last frame during interruption with the real update time; unavailable terminals use distinct copy instead of posing as a normal reconnect;
+ * - Waits for a fresh first frame after recovery so the user verifies the latest screen before sending under implicit take-control rules.
  */
 export function TerminalConnectionBanner({
   issue,
@@ -126,15 +126,15 @@ export function TerminalConnectionBanner({
   onRetry,
   onSpaces,
 }: {
-  /** 四范围故障分类、目标名、身份失配与 core 不可达信息。 */
+  /** Four-scope failure classification, target name, identity mismatch, and core reachability info. */
   issue: TerminalBannerIssue;
   lastFrameAt?: number | undefined;
-  /** 已点按重连、正在重新建立连接。按钮转圈，旧画面仍按最后更新时间展示。 */
+  /** Reconnect was tapped and connection is being re-established. Button spins while the old frame remains with its last update time. */
   reconnecting?: boolean | undefined;
-  /** 终端失效已经重查过一次：不再重复提供重试，避免无效动作。 */
+  /** Terminal unavailability was already re-checked once: do not offer another retry to avoid futile actions. */
   retryExhausted?: boolean | undefined;
   onRetry: () => void;
-  /** 终端失效或机器身份失配时优先回 Spaces；iPad 侧栏常驻，不传。 */
+  /** Prefer returning to Spaces when a terminal is unavailable or machine identity mismatches; omitted on iPad where sidebar stays visible. */
   onSpaces?: (() => void) | undefined;
 }) {
   const colors = useThemeColors();

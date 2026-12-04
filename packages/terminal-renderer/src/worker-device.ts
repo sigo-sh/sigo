@@ -1,16 +1,15 @@
-// 渲染模块的后端选择：页面里一个 WebGPU 设备（全部单画布共用）；拿不到适配器（或宿主强制）时回退 WebGL2。
-// GL 上下文跟画布绑定：单画布（SIGO-286/292）一块画布一个 GL 上下文，主区全部窗格与共用图集都在上面。
-// 渲染模块是页面里的单例（主线程提交，ADR-0028），各渲染宿主共用：后端按宿主选（init 带宿主号），画面按建它的
-// 宿主选定的后端建。
+// Renderer backend selection: one WebGPU device per page (shared across all single surfaces); falls back to WebGL2 when no adapter is available (or forced by host).
+// GL context is tied to the canvas: single surface (SIGO-286/292) uses one GL context per canvas, hosting all main-area panes and shared atlases.
+// The renderer module is a page singleton (main-thread commit, ADR-0028) shared across hosts: backends are selected per host (init carries host ID), and surfaces are created with their host's chosen backend.
 import init, { WebDevice, WebSurface } from "#wasm";
 
 import type { RendererBackend, RendererBackendPreference } from "./contract.ts";
 import { messageOf } from "./worker-panes.ts";
 
 let loaded: Promise<unknown> | undefined;
-/** 共用的 WebGPU 设备：第一个不强制 WebGL2 的宿主来选后端时建；拿不到适配器时拒绝（之后的宿主直接回退）。 */
+/** Shared WebGPU device: created when the first host not forcing WebGL2 selects a backend; rejects if no adapter (later hosts fall back directly). */
 let webgpu: Promise<WebDevice> | undefined;
-/** 已就绪的共用 WebGPU 设备同步引用（帧批次合并提交与同步错误检查用）。 */
+/** Synchronous reference to the resolved shared WebGPU device (used for batch submission and sync error checks). */
 let resolvedWebgpu: WebDevice | undefined;
 
 function webgpuDevice(): Promise<WebDevice> {
@@ -26,9 +25,9 @@ function webgpuDevice(): Promise<WebDevice> {
 }
 
 /**
- * 拿到设备不等于画得上画布：Linux 无 GPU 时 Chromium 给的 SwiftShader 回退适配器一往画布上提交，设备就丢失
- * （onSubmittedWorkDone 拒绝「A valid external Instance reference no longer exists」），之后每帧都等不到 GPU
- * 做完。选后端时先在一块 1×1 的探测画布上画一帧并等它做完，画不上就当没有 WebGPU（调用方回退 WebGL2）。
+ * Obtaining a device does not guarantee it can present to a canvas: on Linux without a GPU, Chromium's SwiftShader fallback adapter loses the device
+ * on the first canvas submission (onSubmittedWorkDone rejects with "A valid external Instance reference no longer exists"), causing every subsequent frame
+ * to hang waiting for the GPU. Probe by rendering and awaiting one frame on a 1x1 canvas during backend selection; if presenting fails, treat WebGPU as unavailable (caller falls back to WebGL2).
  */
 async function probePresent(device: WebDevice) {
   const canvas = document.createElement("canvas");
@@ -48,14 +47,14 @@ async function probePresent(device: WebDevice) {
 }
 
 /**
- * 有没有 WebGL2：只看接口在不在，不取上下文（SIGO-292）。取一个 1×1 的探测上下文会让单画布之外多一个 GL 上下文；
- * 接口在但取不到上下文（GPU 被拉黑等）时，建画面那一步失败，窗格照样按渲染器不可用处理。
+ * WebGL2 availability: check only whether the API exists without acquiring a context (SIGO-292). Acquiring a 1x1 probe context would create an extra GL context
+ * outside the single surface; if the API exists but context creation fails (e.g., GPU blocklisted), surface creation will fail and panes still fall back as renderer-unavailable.
  */
 function webgl2Available() {
   return typeof WebGL2RenderingContext !== "undefined";
 }
 
-/** 按宿主的偏好选后端（init 消息）：先试 WebGPU（除非强制 WebGL2），拿不到适配器回退 WebGL2；都不行时拒绝。 */
+/** Select backend based on host preference (init message): try WebGPU first (unless forced WebGL2), fall back to WebGL2 if no adapter; reject if neither works. */
 export async function chooseBackend(
   preference: RendererBackendPreference,
 ): Promise<RendererBackend> {
@@ -73,17 +72,17 @@ export async function chooseBackend(
   return "webgl2";
 }
 
-/** 已经建好（或正在建）的共用 WebGPU 设备；没有时为 undefined。 */
+/** Shared WebGPU device already created (or being created); undefined if none. */
 export function sharedDevice(): Promise<WebDevice> | undefined {
   return webgpu;
 }
 
-/** 已经兑现的共用 WebGPU 设备同步引用；未就绪或走 WebGL2 时为 undefined。 */
+/** Synchronous reference to the resolved shared WebGPU device; undefined if not ready or using WebGL2. */
 export function resolvedSharedDevice(): WebDevice | undefined {
   return resolvedWebgpu;
 }
 
-/** 单画布（SIGO-286）：WebGPU 时开在共用设备上；WebGL2 时这块画布自建一个 GL 设备，全部窗格共用这一个上下文。 */
+/** Single surface (SIGO-286): opened on the shared device for WebGPU; for WebGL2, creates one GL device on this canvas shared by all panes. */
 export async function createSurface(
   canvas: HTMLCanvasElement,
   backend: RendererBackend,

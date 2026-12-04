@@ -85,8 +85,8 @@ describe("TerminalOutputScheduler 边界与公平性（SIGO-323）", () => {
       h.scheduler.registerMount(2, "focus");
       h.scheduler.markInteractive(2, false);
 
-      // 开启背压，给刷屏挂载灌入 2 × 64 KiB：首块发出后触发 4 ms 竞争节拍；推进 5 ms 越过节拍后，
-      // 刷屏挂载第 2 块真正撞上 bulkHighWaterBytes，进入 blockedByWater=true 等待 drained()。
+      // Enable backpressure and feed 2 x 64 KiB to the flooding mount: the first chunk triggers the 4 ms contention tick; after advancing 5 ms past the tick,
+      // the second chunk hits bulkHighWaterBytes and enters blockedByWater=true waiting for drained().
       h.setHoldAck(true);
       void h.scheduler.push(1, new Uint8Array(CHUNK).fill(0x41), controller.signal);
       void h.scheduler.push(1, new Uint8Array(CHUNK).fill(0x42), controller.signal);
@@ -94,16 +94,16 @@ describe("TerminalOutputScheduler 边界与公平性（SIGO-323）", () => {
       expect(h.outputBytes(1)).toBe(CHUNK);
       expect(h.pending).toBeGreaterThanOrEqual(BULK_HIGH_WATER);
 
-      // 聚焦挂载收到第 1 个小包（interactivePending=true，0 ms 直发）后，同毫秒再收到第 2 个小包（进入 1 ms 微批窗）。
+      // After the focused mount receives the 1st small packet (interactivePending=true, sent at 0 ms), it receives a 2nd small packet in the same ms (enters 1 ms micro-batch window).
       expect(h.scheduler.push(2, Uint8Array.of(0x61), controller.signal)).toBeUndefined();
       expect(h.outputHex(2)).toBe("61");
       expect(h.scheduler.push(2, Uint8Array.of(0x62), controller.signal)).toBeUndefined();
       expect(h.outputHex(2)).toBe("61");
 
-      // 不调用 drain()（刷屏仍被高水位阻塞），仅推进微批定时器 2 ms：第 2 个聚焦小包必须按时发出，不被刷屏饿死。
+      // Without calling drain() (flooding mount stays blocked at high water), advance only the 2 ms micro-batch timer: the 2nd focused packet must be sent on time without starvation.
       await vi.advanceTimersByTimeAsync(2);
       expect(h.outputHex(2)).toBe("6162");
-      // 刷屏挂载仍停留在背压水位，未被越权放行。
+      // Flooding mount remains paused at backpressure high water and is not bypassed.
       expect(h.outputBytes(1)).toBe(CHUNK);
       h.scheduler.dispose();
     } finally {
@@ -117,7 +117,7 @@ describe("TerminalOutputScheduler 边界与公平性（SIGO-323）", () => {
     h.scheduler.registerMount(1, "solo");
     h.setHoldAck(true);
 
-    // 单挂载灌入超过 highWaterBytes（1 MiB）的字节，触发 #waitDrain()。
+    // Feed bytes exceeding highWaterBytes (1 MiB) to a single mount to trigger #waitDrain().
     const totalBlocks = 20;
     for (let i = 0; i < totalBlocks; i += 1) {
       void h.scheduler.push(1, new Uint8Array(CHUNK).fill(0x30 + i), controller.signal);
@@ -126,16 +126,16 @@ describe("TerminalOutputScheduler 边界与公平性（SIGO-323）", () => {
     expect(sentBeforeDrain).toBeGreaterThanOrEqual(HIGH_WATER);
     expect(sentBeforeDrain).toBeLessThan(totalBlocks * CHUNK);
 
-    // 模拟传输层先排空（触发 drained() resolve），但在 .then() 微任务运行前同步又写入了超过高水位的控制记录。
+    // Simulate transport draining first (resolving drained()), then synchronously writing control records exceeding high water before the .then() microtask runs.
     h.drain();
     h.setPending(HIGH_WATER + 16 * 1024);
     h.scheduler.notePending(h.pending);
 
     await flushMicrotasks();
-    // 水位未被误清零：调度器不得在当前已有 >1 MiB 待写字节的情况下继续超发。
+    // Watermark was not mistakenly cleared: scheduler must not oversend while >1 MiB of pending bytes already exist.
     expect(h.outputBytes(1)).toBe(sentBeforeDrain);
 
-    // 当后续这批待写字节也真正排空后，剩余输出正常全部发完。
+    // Once this subsequent pending batch also drains, the remaining output finishes sending normally.
     h.setHoldAck(false);
     h.drain();
     await flushMicrotasks();
@@ -155,15 +155,15 @@ describe("TerminalOutputScheduler 边界与公平性（SIGO-323）", () => {
 
       void h.scheduler.push(1, new Uint8Array(CHUNK).fill(0x41), controller.signal);
       void h.scheduler.push(1, new Uint8Array(CHUNK).fill(0x42), controller.signal);
-      // 越过 4 ms 竞争节拍，使刷屏挂载真正挂在 #waitDrain() 上。
+      // Advance past the 4 ms contention tick so the flooding mount actually suspends on #waitDrain().
       await vi.advanceTimersByTimeAsync(5);
       expect(h.outputBytes(1)).toBe(CHUNK);
 
-      // drain 尚未完成时，聚焦小包插队发出并更新 pending。
+      // While drain is still pending, the focused small packet cuts in and updates pending.
       expect(h.scheduler.push(2, Uint8Array.of(0x7a), controller.signal)).toBeUndefined();
       expect(h.outputHex(2)).toBe("7a");
 
-      // 随后传输层真正排空，刷屏剩余块应顺利恢复发出（且不卡死）。
+      // Once the transport actually drains, the remaining flood chunks should resume sending cleanly without stalling.
       h.setHoldAck(false);
       h.drain();
       await flushMicrotasks();
@@ -181,11 +181,11 @@ describe("TerminalOutputScheduler 边界与公平性（SIGO-323）", () => {
       const controller = new AbortController();
       h.scheduler.registerMount(1, "bg");
       h.scheduler.registerMount(2, "focus");
-      // 触发聚焦交互让路窗口（16 ms）与多挂载竞争环境。
+      // Trigger the focused interactive yield window (16 ms) and multi-mount contention environment.
       h.scheduler.markInteractive(2, true);
       h.setHoldAck(true);
 
-      // 非聚焦挂载连续推 3 × 64 KiB 且带 immediate: true：必须绕过 16 ms 让路、4 ms 节拍与 64 KiB 紧凑水位，同步全部发出。
+      // Push 3 x 64 KiB with immediate: true on an unfocused mount: must bypass the 16 ms yield, 4 ms tick, and 64 KiB bulk watermark, sending all synchronously.
       for (let i = 0; i < 3; i += 1) {
         expect(
           h.scheduler.push(1, new Uint8Array(CHUNK).fill(0x50 + i), controller.signal, {
@@ -195,7 +195,7 @@ describe("TerminalOutputScheduler 边界与公平性（SIGO-323）", () => {
       }
       expect(h.outputBytes(1)).toBe(3 * CHUNK);
 
-      // 继续推带 immediate: true 的大块直至超过总 highWaterBytes（1 MiB）：仍必须遵守总高水位背压。
+      // Keep pushing immediate: true chunks until exceeding total highWaterBytes (1 MiB): must still obey total high-water backpressure.
       for (let i = 0; i < 18; i += 1) {
         void h.scheduler.push(1, new Uint8Array(CHUNK).fill(0x60 + i), controller.signal, {
           immediate: true,
@@ -205,7 +205,7 @@ describe("TerminalOutputScheduler 边界与公平性（SIGO-323）", () => {
       expect(sentAtCap).toBeGreaterThanOrEqual(HIGH_WATER);
       expect(sentAtCap).toBeLessThan(21 * CHUNK);
 
-      // 排空后剩余数据全部发出。
+      // Remaining data is all sent after drain.
       h.setHoldAck(false);
       h.drain();
       await flushMicrotasks();

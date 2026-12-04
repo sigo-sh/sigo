@@ -8,8 +8,8 @@ import type {
   CoreLogStage,
 } from "../contract.ts";
 
-// 结构化连接诊断日志（SIGO-257；DeskStateCoreLost 画板「查看连接日志」）：
-// 留在内存里，最多 MAX_ENTRIES 条；严格执行字段白名单与脱敏，绝不记录凭据、token、终端输出或用户输入字节。
+// Structured connection diagnostic log (SIGO-257; "View connection log" on the DeskStateCoreLost board):
+// kept in memory up to MAX_ENTRIES; enforces strict field allowlisting and redaction, never logging credentials, tokens, terminal output, or user input bytes.
 
 const MAX_ENTRIES = 200;
 const MAX_SOCKET_LENGTH = 256;
@@ -48,7 +48,7 @@ function hasControlChar(value: string): boolean {
 function sanitizeSocket(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return "";
-  // 去掉任何查询串、片段或空白后的附加内容，避免意外夹带 token 或参数。
+  // Strip query strings, fragments, and trailing whitespace content to prevent accidentally leaking tokens or arguments.
   const cleaned = trimmed.split(/[?#\s]/, 1)[0] ?? "";
   if (!cleaned || SENSITIVE_PATTERN.test(cleaned) || hasControlChar(cleaned)) {
     return "<redacted>";
@@ -98,11 +98,11 @@ function extractSafeError(error: unknown): {
       return { stage: "connect", code: sanitizeCode(rawCode) };
     }
   }
-  // 绝不读取未知错误的 message，防止底层错误意外夹带凭据、终端输出或用户输入。
+  // Never read unknown error messages so underlying errors cannot leak credentials, terminal output, or user input.
   return { stage: "connect", code: "unknown_error" };
 }
 
-/** 仅保留脱敏后的结构化目标标识（socket 路径），阶段/错误码/重试次数/耗时交由客户端壳按结构化字段格式化展示。 */
+/** Keep only redacted structured target identifiers (socket paths); client shells format stage, error code, retry count, and duration from structured fields. */
 function formatSafeTargetDetail(sockets: readonly string[]): string {
   if (!sockets.length) return "";
   const joined = sockets.join(", ");
@@ -118,7 +118,7 @@ export class CoreLog {
     this.#now = now;
   }
 
-  /** 记录结构化连接诊断事件（严格白名单字段，绝不写入任意文本或敏感数据）。 */
+  /** Record a structured connection diagnostic event (strictly allowlisted fields; never writes arbitrary text or sensitive data). */
   record(input: CoreLogRecordInput): void {
     const sockets = sanitizeSockets(input.sockets);
     const code = sanitizeCode(input.code);
@@ -167,7 +167,7 @@ export class CoreLog {
     }
   }
 
-  /** 读到目录：只在从断开（或刚启动）变为连上时记一条，写明连的是哪些 socket。 */
+  /** Directory read succeeded: record one entry only when transitioning from disconnected (or initial startup) to connected, listing the connected sockets. */
   connected(sockets: readonly string[], terminals: number): void {
     if (this.#entries.at(-1)?.kind === "connected") return;
     this.record({
@@ -181,7 +181,7 @@ export class CoreLog {
     });
   }
 
-  /** 读目录失败：只提取类型化阶段与稳定错误码，绝不把未知错误消息写进日志。 */
+  /** Directory read failed: extract only typed stage and stable error code; never write unknown error messages to the log. */
   unreachable(sockets: readonly string[], error: unknown): void {
     const safe = sockets.length
       ? extractSafeError(error)

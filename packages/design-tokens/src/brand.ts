@@ -1,8 +1,8 @@
 import { WEB } from "./primitives.ts";
 
 /**
- * 品牌标识色 = 语义 `accent` 的 Desk / Web 值（靛蓝）。
- * 给拿不到 CSS 变量的地方取字面量，例如非 macOS 平台的桌面托盘图标（主进程）。
+ * Brand mark color = Desk / Web value of semantic `accent` (indigo).
+ * Literal export for contexts without CSS variables, such as non-macOS desktop tray icons (main process).
  */
 export const BRAND_ACCENT: { readonly light: string; readonly dark: string } = {
   light: WEB.light.accent,

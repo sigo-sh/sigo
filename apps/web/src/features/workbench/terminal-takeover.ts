@@ -1,10 +1,10 @@
-// 接管被拒（HTTP 409）时的提示（SIGO-175）：本地 Host 收到 `take` 就接管、紧跟的按键当场写进 core；
-// 远程 Host 要等租约，被拒时这次输入没有发出。文案必须说清这一点，不诱导用户重复输入。
+// Notice when take control is rejected (HTTP 409, SIGO-175): a local Host takes control on `take` and writes the following keystroke immediately to core;
+// a remote Host waits for a lease, so on rejection this input was not sent. Copy must clarify this without encouraging duplicate typing.
 
 /**
- * 输入权刚被别的设备占用的提示。
+ * Notice shown when input control was just claimed by another device.
  *
- * @param takesBeforeArbitration Host 是否在仲裁前就已写进终端（本机 Host 是，远程 Host 不是）。
+ * @param takesBeforeArbitration Whether the Host already wrote to the terminal before arbitration (true for local Host, false for remote Host).
  */
 export function takeoverConflictMessage(takesBeforeArbitration: boolean | undefined): string {
   return takesBeforeArbitration

@@ -14,10 +14,10 @@ import {
 } from "@sigo/terminals/contract";
 import { z } from "zod";
 
-/** 投影更新来源：区分历史快照恢复（初始/重连/missed）与确认的新增量事件。 */
+/** Origin of a projection update: distinguishes historical snapshot recovery (initial/reconnect/missed) from confirmed incremental events. */
 export type InboxProjectionOrigin = "snapshot" | "event" | "missed";
 
-/** Agent 投影：当前快照与变化通知（由 terminals 的 AgentProjection 提供）。 */
+/** Agent projection: current snapshot and change notifications (provided by terminals' AgentProjection). */
 export interface InboxSource {
   current():
     | {
@@ -29,7 +29,7 @@ export interface InboxSource {
   subscribe(listener: () => void): () => void;
 }
 
-/** 「1 小时后提醒」。 */
+/** "Remind in 1 hour". */
 export const SNOOZE_MS: number = 60 * 60 * 1000;
 
 const rowSchema = z.object({
@@ -49,7 +49,7 @@ function terminalKey({ coreId, address }: { coreId: string; address: string }) {
   return JSON.stringify([coreId, address]);
 }
 
-/** 标记行记下的身份与条目当前身份一致（已读、稍后提醒按它算）。 */
+/** Whether the mark row's recorded identity matches the entry's current identity (used for read and snooze). */
 function sameIdentity(row: MarkRow, entry: InboxEntryIdentity) {
   return (
     row.createdAt === entry.createdAt &&
@@ -60,15 +60,15 @@ function sameIdentity(row: MarkRow, entry: InboxEntryIdentity) {
 }
 
 export interface InboxMarksOptions {
-  /** 稍后提醒的时长，默认 1 小时。 */
+  /** Snooze duration in milliseconds; defaults to 1 hour. */
   snoozeMs?: number;
   now?: () => number;
 }
 
 /**
- * 环境侧的 Inbox 标记（已读、稍后提醒、静音），存在 `notifications.sqlite` 的 `inbox_marks`。
- * 每个终端每种标记最多一行，新标记覆盖旧标记。Companion 是唯一写入者（ADR-0014），本机工作台与受信设备
- * 都经它读写，所以看到同一份标记；写入后直接通知订阅者，不需要发现别的进程写入。
+ * Environment-side Inbox marks (read, snooze, mute), stored in `inbox_marks` inside `notifications.sqlite`.
+ * At most one row per (terminal, mark kind); new marks overwrite prior ones. Companion is the sole writer (ADR-0014),
+ * so both the local workbench and trusted devices read/write through it and see the same marks; writes notify subscribers directly without external process discovery.
  */
 export class InboxMarks {
   readonly #db: DatabaseSync;
@@ -95,7 +95,7 @@ export class InboxMarks {
     `);
   }
 
-  /** 记一次用户操作。已读与稍后提醒记条目身份，静音记终端；稍后提醒的到点时间由环境算，不信客户端时钟。 */
+  /** Record a user mark action. Read and snooze track the entry identity, while mute tracks the terminal; snooze due times are computed by the environment without trusting client clocks. */
   mark(action: InboxMarkAction, entry: InboxEntryIdentity): void {
     const { coreId, address } = entry.reference;
     if (action === "unmute") {
@@ -123,7 +123,7 @@ export class InboxMarks {
     this.#changed();
   }
 
-  /** 给投影里的条目套上标记；只看行与条目，不看时钟（到点由 `settle` 写回）。 */
+  /** Apply stored marks onto projection entries; inspects only rows and entries without checking the clock (due transitions are written back by `settle`). */
   decorate(inbox: TerminalInbox): TerminalInbox {
     const rows = this.#load();
     if (!rows.length) return inbox;
@@ -141,7 +141,7 @@ export class InboxMarks {
     };
   }
 
-  /** 带标记的 Inbox 来源：投影变化或标记变化都通知；投影保留原始 origin，标记变化标为 event。 */
+  /** Inbox source decorated with marks: notifies on either projection or mark changes; preserves projection origin while mark changes report `origin: "event"`. */
   marked(source: InboxSource): InboxSource {
     let fromMarks = false;
     return {
@@ -175,15 +175,15 @@ export class InboxMarks {
     };
   }
 
-  /** 标记变化后调用 listener；返回取消订阅。 */
+  /** Invoke `listener` after mark changes; returns an unsubscribe function. */
   subscribe(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
   }
 
   /**
-   * 按投影收拾标记：到点的稍后提醒，请求仍有效就回到未读并留下「已提醒」，否则丢掉；
-   * 终端已结束（core 在、终端不在）的标记全部删除，静音随之失效。core 断开时不动。
+   * Reconcile marks against the projection: when a snooze is due and its request is still active, return it to unread with `remindedAt`, otherwise drop it;
+   * remove all marks (including mute) once a terminal is gone (core connected, terminal unavailable). Leave untouched while the core is disconnected.
    */
   settle(source: InboxSource): void {
     const projected = source.current();
@@ -216,7 +216,7 @@ export class InboxMarks {
       if (row.kind !== "snooze" || !entry) continue;
       const current = sameIdentity(row, entry);
       if (row.fired ? !current : row.until !== null && row.until <= now && !current) {
-        // 到点时请求已经变了（被处理、换了 turn），或补推之后条目又变了：这次提醒作废。
+        // When due, the request already changed (handled or new turn), or changed after re-alerting: discard this snooze mark.
         remove.run(row.coreId, row.address, "snooze");
         changed = true;
       } else if (!row.fired && row.until !== null && row.until <= now) {
@@ -232,7 +232,7 @@ export class InboxMarks {
   }
 
   /**
-   * 最早一个还没到点的稍后提醒。已过点却没处理的（条目所在 core 断开）不算，等投影变化再收拾。
+   * Earliest pending snooze due timestamp. Already-overdue rows waiting for a disconnected core are excluded until the projection updates.
    */
   nextDue(): number | undefined {
     const now = this.#now();
@@ -243,7 +243,7 @@ export class InboxMarks {
     return due.length ? Math.min(...due) : undefined;
   }
 
-  /** 跟着投影与标记收拾标记，并在最早的稍后提醒到点时醒来。 */
+  /** Reconcile marks whenever the projection or marks change, and wake when the earliest snooze becomes due. */
   async run(source: InboxSource, signal: AbortSignal): Promise<void> {
     let wake = new AbortController();
     const poke = () => wake.abort();

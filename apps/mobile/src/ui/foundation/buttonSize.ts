@@ -1,9 +1,9 @@
-// 按钮三档高（px）= iOS `controlSize` small / regular / large 实测值（ADR-0203 决策 5，源 design-tokens
-// 的 CONTROL_HEIGHTS.mobile）——`Button` / `HoldButton` / `CardButton` 共用同一份。形状一律胶囊（`capsule`）。
+// Three button heights (px) matching iOS `controlSize` small / regular / large (ADR-0203 decision 5,
+// from CONTROL_HEIGHTS.mobile in design-tokens) - shared by `Button` / `HoldButton` / `CardButton`. Shape is always capsule.
 import type { ButtonSize } from "@sigo/design-tokens";
 
 import { controlHeights } from "../../platform/theme/shape.generated.ts";
 
-// `satisfies`：生成物少一档即 tsc 红（词表 = design-tokens 的 ButtonSize，ADR-0331 §5）。
+// `satisfies`: fails tsc if any generated size is missing (vocabulary = design-tokens ButtonSize, ADR-0331 section 5).
 export const BUTTON_SIZE_HEIGHT = controlHeights satisfies Record<ButtonSize, number>;
 export type { ButtonSize };

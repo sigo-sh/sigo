@@ -1,13 +1,13 @@
 import { getItemAsync, setItemAsync } from "expo-secure-store";
 import { useSyncExternalStore } from "react";
 
-// 设置页里存在这台手机上的偏好（SecureStore，与其他本机 key 同库，见存储数据字典）。
-// 值只有 "1" / "0"；没写过或读不到时取默认值。
+// Settings preferences stored on this phone (SecureStore, sharing the store with other local keys; see Storage Data Dictionary).
+// Values are strictly "1" / "0"; falls back to defaults when unset or unreadable.
 
 export interface Preferences {
   /**
-   * 通知组「完成 · 只在离开电脑时提醒」：随推送登记交给每台电脑，由电脑按自己的离开状态过滤。
-   * 本机只留一份，下次登记时带上。默认开。
+   * Notification group "Done - notify only when away from computer": sent with push registration to each computer,
+   * which filters according to its own away state. Stored once locally and attached on next registration. Default true.
    */
   doneOnlyWhenAway: boolean;
 }
@@ -18,7 +18,7 @@ export const PREFERENCE_KEYS = {
 
 const DEFAULTS: Preferences = { doneOnlyWhenAway: true };
 
-/** 存储里的值收窄成开关；其他内容（损坏、旧格式）按默认值处理。 */
+/** Narrow stored value to a boolean toggle; treat anything else (corrupt, legacy format) as the fallback default. */
 export function readFlag(stored: string | null, fallback: boolean): boolean {
   if (stored === "1") return true;
   if (stored === "0") return false;
@@ -40,7 +40,7 @@ async function readStored(): Promise<Preferences> {
   };
 }
 
-/** 读一次存储（之后用内存里的值）；要按偏好做决定的路径先等它，不用读完前的默认值。 */
+/** Read storage once (and use in-memory value afterward); paths making decisions from preferences should await this instead of using pre-load defaults. */
 export async function loadPreferences(): Promise<Preferences> {
   loading ??= readStored().then((stored) => {
     current = stored;
@@ -48,11 +48,11 @@ export async function loadPreferences(): Promise<Preferences> {
     return current;
   });
   await loading;
-  // 读完之后可能又改过：返回内存里的当前值，不是首次读到的那份。
+  // Value may have changed after initial load: return current in-memory state, not the first read snapshot.
   return current;
 }
 
-/** 改一项偏好：先改内存（界面立即反映），再写存储；写失败时内存回到原值并继续抛出。 */
+/** Update a preference: update memory first (UI reflects immediately), then persist; revert memory and rethrow on write failure. */
 export async function setPreference(key: keyof Preferences, value: boolean): Promise<void> {
   await loadPreferences();
   const previous = current[key];
@@ -61,7 +61,7 @@ export async function setPreference(key: keyof Preferences, value: boolean): Pro
   try {
     await setItemAsync(PREFERENCE_KEYS[key], value ? "1" : "0");
   } catch (error) {
-    // 只回滚这一项、且仅当期间没有再被改过，免得盖掉后来的改动。
+    // Roll back only this key and only if unchanged since, so later writes are not overwritten.
     if (current[key] === value) {
       current = { ...current, [key]: previous };
       notify();
@@ -78,7 +78,7 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** 当前偏好；存储读完前是默认值。 */
+/** Current preferences; returns defaults until storage load completes. */
 export function usePreferences(): Preferences {
   return useSyncExternalStore(subscribe, () => current);
 }

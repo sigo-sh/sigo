@@ -1,20 +1,20 @@
-// 程序经 OSC 52 写剪贴板（SIGO-193）的放行规则，React-free。Host 解析 OSC 52 后以剪贴板帧交过来（ADR-0017）；
-// 这里决定写不写：只在用户正看着并聚焦这个终端（窗格输入框有焦点、窗口在前台、窗格可见）时写，后台窗格、
-// 别的窗口里的程序写不进用户的剪贴板。超长内容整段不写（不截断成半截）。读取（OSC 52 `?`）从不放行：Host 不应答。
+// Gate rules for program OSC 52 clipboard writes (SIGO-193), React-free. Host parses OSC 52 and delivers clipboard frames (ADR-0017);
+// this decides whether to write: only allow when the user is viewing and focusing this terminal (pane input focused, window foreground, pane visible),
+// preventing background panes or programs in other windows from writing to the clipboard. Oversized content is dropped whole (never truncated). Reads (OSC 52 `?`) are never allowed: Host does not reply.
 
-/** 单次写入的上限（字符）：与 Host 一侧 1 MiB 的字节上限同量级。 */
+/** Per-write limit (characters): matches the 1 MiB byte cap on the Host side. */
 export const MAX_TERMINAL_CLIPBOARD_TEXT = 1_000_000;
 
 export interface TerminalClipboardContext {
-  /** 这个窗格的终端输入框有焦点。 */
+  /** This pane's terminal input has focus. */
   readonly paneFocused: boolean;
-  /** 窗口在前台（`document.hasFocus()`）。 */
+  /** Window is in the foreground (`document.hasFocus()`). */
   readonly windowFocused: boolean;
-  /** 窗格可见（不是后台保留的隐藏视图）。 */
+  /** Pane is visible (not a hidden view kept alive in the background). */
   readonly visible: boolean;
 }
 
-/** 放行时返回要写的文字，否则 undefined。 */
+/** Returns the text to write when allowed, or undefined otherwise. */
 export function terminalClipboardWrite(
   text: string,
   { paneFocused, windowFocused, visible }: TerminalClipboardContext,

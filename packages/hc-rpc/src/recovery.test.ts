@@ -189,7 +189,7 @@ describe("CoreRpcSession 心跳、主动探测、睡眠与代次", () => {
 
     try {
       expect(session.generation).toBe(3);
-      // 等待至少一次空闲主动探测成功。
+      // Wait for at least one idle active probe to succeed.
       await vi.waitFor(
         () => {
           expect(
@@ -201,7 +201,7 @@ describe("CoreRpcSession 心跳、主动探测、睡眠与代次", () => {
       expect(session.state).toBe("open");
       expect(core.helloCount()).toBeGreaterThanOrEqual(2);
 
-      // 冻结 core 后，持续无活动会经独立探测超时才关闭会话。
+      // Once core is frozen, continued inactivity closes the session only after the independent probe times out.
       core.setFrozen(true);
       const closeError = await session.closed;
       expect(closeError).toBeInstanceOf(CoreSessionError);
@@ -229,19 +229,19 @@ describe("CoreRpcSession 心跳、主动探测、睡眠与代次", () => {
       expect(session.paused).toBe(true);
       core.setFrozen(true);
 
-      // 超过多轮空闲探测周期，睡眠期间不应判定失联。
+      // Across multiple idle-probe intervals while paused for sleep, the session must not be marked lost.
       await new Promise((resolve) => setTimeout(resolve, 180));
       expect(session.state).toBe("open");
       expect(heartbeats).toHaveLength(0);
 
-      // 解冻后唤醒复核应立刻确认存活。
+      // Resume check after unfreezing should immediately confirm liveness.
       core.setFrozen(false);
       await expect(session.resumeHeartbeat({ probe: true })).resolves.toBe(true);
       expect(session.paused).toBe(false);
       expect(session.state).toBe("open");
       expect(heartbeats.at(-1)).toMatchObject({ outcome: "ok", trigger: "wake" });
 
-      // 再次睡眠并在冻结状态下唤醒：唤醒复核立即发现失联。
+      // Pause again and wake while frozen: resume probe immediately detects loss.
       session.pauseHeartbeat();
       core.setFrozen(true);
       await expect(session.resumeHeartbeat({ probe: true })).resolves.toBe(false);

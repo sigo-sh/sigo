@@ -1,15 +1,15 @@
 /**
- * 原料层：三族画板的字面量与拼 CSS 色值的小工具。只被 `semantic` 引用。
+ * Primitives layer: literals from the three board families and helpers for composing CSS colors. Imported only by `semantic`.
  *
- * 值取自 `docs/design/*.dc.html` 顶部 `.t-dark/.t-light` 变量：
- * - `WEB`：Desk / Web / MainCards 画板（desktop 同用）；
- * - `IOS`：IOS / IPad 画板；
- * - `ANDROID`：AndroidInbox 画板（Material 3 tonal）。
- * 同族内的漂移按多数值归一（例如 glass 透明度、DeskAddPhone 的 raised），不另建 token。
- * mobile 产物只认 hex / rgba，所以 ios / android 一律写 sRGB 字面量。
+ * Values come from the `.t-dark/.t-light` variables at the top of `docs/design/*.dc.html`:
+ * - `WEB`: Desk / Web / MainCards boards (shared with desktop);
+ * - `IOS`: IOS / IPad boards;
+ * - `ANDROID`: AndroidInbox board (Material 3 tonal).
+ * Minor drift within a family is normalized to the majority value (e.g. glass opacity, raised in DeskAddPhone) without creating extra tokens.
+ * Mobile artifacts only support hex / rgba, so ios / android always specify sRGB literals.
  */
 
-/** 引用另一个 token（`var(--name)`），随作用域重解析；mobile 生成器按同 mode 展开。 */
+/** Reference another token (`var(--name)`), re-evaluated per scope; the mobile generator expands it in the same mode. */
 export function ref(token: string): string {
   return `var(--${token})`;
 }
@@ -18,12 +18,12 @@ export function mix(base: string, over: string, percent: number): string {
   return `color-mix(in oklch, ${base}, ${over} ${percent}%)`;
 }
 
-/** 前景色半透明洗：叠在任何面上都成立。 */
+/** Semi-transparent foreground wash: works over any surface. */
 export function foregroundWash(percent: number): string {
   return mix("transparent", ref("fg"), percent);
 }
 
-/** 一族一档的画板色。键名沿用画板变量的含义，不带平台名。 */
+/** Board palette for one family. Keys follow the board variable meanings without platform names. */
 export interface FamilyPalette {
   readonly background: string;
   readonly card: string;
@@ -49,7 +49,7 @@ export interface FamilyPalette {
 
 type Schemes<T> = { readonly dark: T; readonly light: T };
 
-/** Desk / Web 画板。 */
+/** Desk / Web boards. */
 export const WEB: Schemes<
   FamilyPalette & {
     readonly sidebar: string;
@@ -119,9 +119,9 @@ export const WEB: Schemes<
 };
 
 /**
- * 窗格卡片方案（MainCards 画板，docs/design/README.md「窗格卡片」）：底色、两档卡片面、分段控件、
- * 等你处理描边。深色明度阶梯步长比浅色大，深色投影看不出来，层级靠面色。
- * 卡片方案是跨端的窗格形态（桌面、Web、iPad 分栏），mobile 同样产出这组值。
+ * Pane-card scheme (MainCards board, docs/design/README.md pane cards): ground, two card surfaces, segmented controls,
+ * and needs-you ring. Dark mode uses larger lightness steps between surfaces than light mode because drop shadows are invisible on dark, so depth relies on surface fills.
+ * The card scheme is a cross-platform pane layout (Desktop, Web, iPad split), so mobile also emits these values.
  */
 export const CARD_SCHEME: Schemes<{
   readonly ground: string;
@@ -146,13 +146,13 @@ export const CARD_SCHEME: Schemes<{
   },
 };
 
-/** iOS 的等你处理描边跟系统橙走（RequestCard `platform=ios`），不用桌面琥珀。 */
+/** iOS needs-you ring follows system orange (RequestCard `platform=ios`) instead of desktop amber. */
 export const IOS_NEEDS_RING: Schemes<string> = {
   dark: "rgba(255,159,10,0.38)",
   light: "rgba(194,65,12,0.28)",
 };
 
-/** iOS / iPad 画板（iOS 27 系统色）。 */
+/** iOS / iPad boards (iOS 27 system colors). */
 export const IOS: Schemes<
   FamilyPalette & {
     readonly groupedBackground: string;
@@ -234,8 +234,8 @@ export const IOS: Schemes<
 };
 
 /**
- * Android 画板（Material 3 tonal，种子 = 品牌靛蓝，不用 Material You 动态取色）。
- * error / on-error 画板没有，取 M3 baseline 的 error 色调。
+ * Android board (Material 3 tonal, seed = brand indigo, not Material You dynamic color).
+ * The board omits error / on-error, so M3 baseline error tones are used.
  */
 export const ANDROID: Schemes<FamilyPalette & { readonly onAccentDim: string }> = {
   dark: {
@@ -286,7 +286,7 @@ export const ANDROID: Schemes<FamilyPalette & { readonly onAccentDim: string }> 
   },
 };
 
-/** 终端画布：三端同值，配色随主题（Main / DeskStatePanes 的 `--term-*`）。 */
+/** Terminal canvas: shared across all three platforms, themed with appearance (Main / DeskStatePanes `--term-*`). */
 export const TERMINAL: Schemes<{
   readonly background: string;
   readonly foreground: string;
@@ -296,7 +296,7 @@ export const TERMINAL: Schemes<{
   light: { background: "#FCFCFD", foreground: "#27272A", dim: "#6B6B75" },
 };
 
-/** ANSI 16 色，顺序同 SGR 30–37 / 90–97。 */
+/** 16 ANSI colors, ordered per SGR 30-37 / 90-97. */
 export type AnsiPalette = readonly [
   black: string,
   red: string,
@@ -324,10 +324,10 @@ export interface TerminalPalette {
 }
 
 /**
- * 桌面终端配色（DeskAppearance「终端 · 配色」）。底、前景、dim 与 ANSI 绿 / 琥珀取画板卡片预览，
- * 其余 ANSI 色按同一明度补齐，过对比度闸（前景、dim 与彩色 ANSI 在本档底上 ≥ 4.5:1）。
- * Sigo 与纸张就是跟随主题的 `TERMINAL` 深 / 浅两档（纸张底取 `TERMINAL.light` 的 #FCFCFD，
- * 画板卡片写 #FBFBFC，差一级，沿用三端已有的终端底）。「跟随主题」不是第四套色，见 `terminalPalette`。
+ * Desktop terminal schemes (DeskAppearance terminal colors). Background, foreground, dim, and ANSI green / amber come from the board card previews;
+ * remaining ANSI colors are filled in at the same luminance to pass the contrast gate (foreground, dim, and chromatic ANSI >= 4.5:1 on each scheme background).
+ * Sigo and Paper match the dark / light tiers of follow-theme `TERMINAL` (Paper uses `TERMINAL.light` #FCFCFD;
+ * the board card wrote #FBFBFC, one step away, so we keep the existing cross-platform terminal background). Follow-theme is not a fourth scheme; see `terminalPalette`.
  */
 export const TERMINAL_SCHEMES: {
   readonly sigo: TerminalPalette;
@@ -406,13 +406,13 @@ export interface Tile {
   readonly foreground: string;
 }
 
-/** Space 首字母方块四色。 */
+/** Four colors for Space initial squares. */
 export type TileSet = readonly [green: Tile, cyan: Tile, pink: Tile, amber: Tile];
 
 /**
- * Space 首字母方块：绿 / 青 / 粉 / 琥珀。
- * 第二色画板 `--tile-e` 用蓝，但蓝只表示「进行中」，按已定决策换成青（新值，过对比度闸）。
- * Android 画板没有粉，按 M3 tonal 补 container / on-container。
+ * Space initial squares: green / cyan / pink / amber.
+ * The board's second `--tile-e` used blue, but blue is reserved for In progress, so per ADR it was replaced with cyan (new value, passes contrast gate).
+ * Android board lacks pink, so M3 tonal container / on-container colors are filled in.
  */
 export const TILES: {
   readonly web: Schemes<TileSet>;
@@ -463,7 +463,7 @@ export const TILES: {
   },
 };
 
-/** mobile 控件填充：Apple systemFill / secondary / tertiary 原值（Android 同用，M3 无对应槽）。 */
+/** Mobile control fills: Apple systemFill / secondary / tertiary raw values (shared with Android since M3 has no direct slot). */
 export const MOBILE_FILLS = {
   light: {
     fill: "rgba(120,120,128,0.2)",
@@ -477,7 +477,7 @@ export const MOBILE_FILLS = {
   },
 } as const;
 
-/** web 控件填充：`foregroundWash` 的百分比，叠在任何面上都成立。 */
+/** Web control fills: `foregroundWash` percentages that work over any surface. */
 export const WEB_FILLS = {
   dark: { fill: 12, fill2: 8, fill3: 4 },
   light: { fill: 8, fill2: 6, fill3: 4 },

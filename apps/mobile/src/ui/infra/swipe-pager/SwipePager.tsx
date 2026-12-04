@@ -1,5 +1,5 @@
-// 填满父容器的横滑页身：页内容自带虚拟化长列表、没有自然高度的那一类。
-// 本组件不画 tab 头；调用方自己调 `useSwipeTabsPager`、拿 `position` 喂指示条，再把 binding 交给本组件。
+// Horizontal swipe pager body filling its parent container: for pages that contain virtualized long lists with no natural height.
+// Does not render tab headers; callers invoke `useSwipeTabsPager`, feed `position` to the indicator bar, and pass the binding here.
 import { useState, type ReactNode, type RefObject } from "react";
 import { View } from "react-native";
 import type PagerView from "react-native-pager-view";
@@ -25,7 +25,7 @@ export function SwipePager<Value extends string>({
   readonly testID?: string;
 }) {
   const { selectedIndex, onPageScroll, onPageSelected } = binding;
-  // `initialPage` 只在首帧生效，之后的切换走 `setPage`；重挂时落回当时选中页。
+  // `initialPage` only applies on the first frame; subsequent switches use `setPage`, and remounts fall back to the selected page.
   const [initialPage] = useState(selectedIndex);
   return (
     <AnimatedPagerView

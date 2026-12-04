@@ -10,10 +10,10 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { startCompanion, type Companion } from "../src/daemon.ts";
 
-// SIGO-256：验证本机 core 的长期 framed 会话与单次目录 RPC 超时隔离。
-// 经 startCompanion 公开 HTTP 入口验证：单次 terminal.list 超过 3 秒时限时保留上次目录快照、
-// 标为待同步（stale）、同会话上的 doc.get 不受阻塞、迟到回复安全丢弃、后续读成功清除待同步；
-// 而 core 真正挂死（目录与独立探活均超时）时正确回 503 并记入连接日志。
+// SIGO-256: Verify timeout isolation between the local core's long-lived framed session and single directory RPCs.
+// Verified via startCompanion's public HTTP boundary: when a single terminal.list exceeds the 3s timeout, the previous directory snapshot is kept
+// and marked stale, doc.get on the same session is unblocked, late replies are safely discarded, and subsequent successful reads clear stale;
+// when core truly hangs (both directory and standalone probe time out), it returns 503 and logs to the connection log.
 
 let root: string;
 let companion: Companion | undefined;
@@ -219,7 +219,7 @@ test("单次目录超时保留上次目录并标待同步，同会话其他 RPC 
   companion = started.companion;
   const api = await ownerApi(state, companion);
 
-  // 首次读目录成功：建立长期 framed 会话，新鲜度为 fresh。
+  // First directory read succeeds: establishes long-lived framed session with freshness = "fresh".
   const first = await api("/api/terminals");
   expect(first.status).toBe(200);
   const firstDirectory = terminalDirectorySchema.parse(first.body);
@@ -234,25 +234,25 @@ test("单次目录超时保留上次目录并标待同步，同会话其他 RPC 
   const framedBefore = core.stats().framedConnections;
   expect(framedBefore).toBe(1);
 
-  // 稳态读目录直接复用共享事件投影，不再额外触发 terminal.list。
+  // Steady-state directory reads reuse the shared event projection without firing extra terminal.list calls.
   const listCallsBeforeSteady = core.stats().listCalls;
   const steady = await api("/api/terminals");
   expect(steady.status).toBe(200);
   expect(core.stats().listCalls).toBe(listCallsBeforeSteady);
 
-  // 扣住下一次显式目录补读（terminal.list），使其超过原 3 秒时限。
+  // Hold the next explicit directory refresh (terminal.list) beyond the 3s timeout.
   const held = core.holdNextList();
   const slowDirectoryPromise = api("/api/terminals", { refresh: true });
   await held.requested;
 
-  // 在 terminal.list 卡住期间，同一长期会话上的 doc.get 应立刻完成，不被阻塞。
+  // While terminal.list is stuck, doc.get on the same long-lived session must finish immediately without blocking.
   const layoutStarted = performance.now();
   const layoutReply = await api("/api/layout", { coreId: "core-slow-1" });
   expect(layoutReply.status).toBe(200);
   expect(performance.now() - layoutStarted).toBeLessThan(1_000);
   expect(core.stats().docCalls).toBeGreaterThanOrEqual(1);
 
-  // 目录请求超过 3 秒超时后，因核心仍存活，返回 200 + 上次缓存目录 + freshness: "stale"。
+  // After the directory request times out at 3s, since core is still alive, return 200 + cached directory + freshness: "stale".
   const slowReply = await slowDirectoryPromise;
   expect(slowReply.status).toBe(200);
   const staleDirectory = terminalDirectorySchema.parse(slowReply.body);
@@ -267,7 +267,7 @@ test("单次目录超时保留上次目录并标待同步，同会话其他 RPC 
     expect.objectContaining({ address: "t1", name: "shell", state: "live" }),
   );
 
-  // 连接日志不应误报 core 失联。
+  // Connection log must not falsely report core as unreachable.
   const logReply = await api("/api/core/log");
   expect(logReply.status).toBe(200);
   expect(
@@ -276,7 +276,7 @@ test("单次目录超时保留上次目录并标待同步，同会话其他 RPC 
     ),
   ).toBe(false);
 
-  // 迟到的 terminal.list 回复到达后被安全丢弃；更新目录后下一次读取成功并清除待同步。
+  // Late terminal.list reply is safely discarded on arrival; after updating directory, next read succeeds and clears stale.
   held.releaseLateReply();
   core.setTerminals([
     { address: "t1", name: "shell", state: "live" },
@@ -292,7 +292,7 @@ test("单次目录超时保留上次目录并标待同步，同会话其他 RPC 
     freshness: "fresh",
   });
   expect(recoveredDirectory.cores[0]?.terminals).toHaveLength(2);
-  // 整个过程只复用一条长期 framed 控制连接（没有因单次 RPC 超时销毁重建）。
+  // The entire sequence reuses a single long-lived framed control connection (not torn down and rebuilt on single RPC timeout).
   expect(core.stats().framedConnections).toBe(framedBefore);
 });
 
@@ -308,7 +308,7 @@ test("core 真正无响应（目录与独立探活均超时）时判为 unreacha
 
   expect((await api("/api/terminals")).status).toBe(200);
 
-  // 模拟 core 进程被 SIGSTOP 冻住：socket 未关但完全不响应（连 hello 也不回），显式补读与探活均超时。
+  // Simulate core process frozen by SIGSTOP: socket remains open but totally unresponsive (not even hello replies); both explicit refresh and probe time out.
   core.setFrozen(true);
   const lost = await api("/api/terminals", { refresh: true });
   expect(lost).toEqual({ status: 503, body: { error: "core_unavailable" } });
@@ -320,7 +320,7 @@ test("core 真正无响应（目录与独立探活均超时）时判为 unreacha
     ),
   ).toBe(true);
 
-  // 解冻后重连并恢复目录。
+  // Reconnect and recover directory after unfreezing.
   core.setFrozen(false);
   const back = await api("/api/terminals");
   expect(back.status).toBe(200);

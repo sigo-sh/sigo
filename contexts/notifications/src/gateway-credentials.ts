@@ -5,20 +5,21 @@ import { z } from "zod";
 import { pushCredentialPath, type GatewayCredential, type LiveActivityReport } from "./contract.ts";
 import type { GatewayReply, PushGatewayClient } from "./push-gateway-client.ts";
 
-// 环境这一侧的推送凭据（ADR-0007、SIGO-83）：登录自建服务的官方 App 在推送登记里附上官方网关签发的凭据，
-// Companion 拿它把密封投递和实时活动上报交给官方网关。凭据作废的三种情形都在这里收口：
-// 设备被撤销或换了登记时到网关删除；网关说凭据无效（App 已退出、已换新凭据）时不再使用。
+// Environment-side push credentials (ADR-0007, SIGO-83): the official app signed into a self-hosted service attaches a gateway-issued credential
+// inside its push registration, and Companion uses it to send sealed deliveries and Live Activity reports to the official gateway.
+// All three credential invalidation paths converge here: delete at the gateway when a device is revoked or re-registered,
+// and stop using a credential when the gateway reports it invalid (app signed out or rotated).
 
-/** 经凭据发出的投递，`deliveries.via` 记为这个前缀加网关 origin。 */
+/** For deliveries sent via a credential, `deliveries.via` stores this prefix followed by the gateway origin. */
 export const CREDENTIAL_VIA_PREFIX = "credential ";
 
-/** 一台设备此刻能走的凭据。 */
+/** Active credential route currently usable for a device. */
 export interface CredentialRoute {
   gateway: URL;
   credential: string;
 }
 
-/** 实时活动心跳：内容没变时多久重报一次（与服务网关的上报一致）。 */
+/** Live Activity heartbeat: how often to re-report unchanged content (matches service gateway reporting). */
 export const LIVE_ACTIVITY_HEARTBEAT_MS: number = 10 * 60 * 1000;
 
 const rowSchema = z.object({
@@ -32,13 +33,13 @@ const rowSchema = z.object({
 export class GatewayCredentials {
   readonly #db: DatabaseSync;
   readonly #client: PushGatewayClient;
-  /** 每份凭据上次成功报出的实时活动内容（不落盘）：相同就只按心跳重报。 */
+  /** Last successfully reported Live Activity content per credential (in-memory only): re-report only on heartbeat if unchanged. */
   readonly #reported = new Map<string, { gateway: string; signature: string; at: number }>();
 
   constructor(db: DatabaseSync, client: PushGatewayClient) {
     this.#db = db;
     this.#client = client;
-    // 不随设备撤销级联删除：留着才知道要去网关作废哪份凭据。
+    // Do not cascade-delete on device revocation: keep rows so we know which credentials must be invalidated at the gateway.
     this.#db.exec(`
       CREATE TABLE IF NOT EXISTS gateway_credentials (
         credential TEXT PRIMARY KEY, device TEXT NOT NULL, gateway TEXT NOT NULL,
@@ -47,7 +48,7 @@ export class GatewayCredentials {
     `);
   }
 
-  /** 设备（重新）登记：之前的凭据都不再用，带了新凭据就记下它。 */
+  /** On device (re-)registration: deactivate prior credentials and record the new one if provided. */
   remember(device: string, registration: string, credential: GatewayCredential | undefined): void {
     this.#db.prepare("UPDATE gateway_credentials SET current = 0 WHERE device = ?").run(device);
     if (!credential) return;
@@ -61,7 +62,7 @@ export class GatewayCredentials {
       .run(credential.credential, device, credential.gateway, registration);
   }
 
-  /** 这台设备（这份登记）此刻能走的凭据；网关被判定为旧版时不走。 */
+  /** Active credential route for this device and registration; skipped if the gateway is marked unsupported. */
   route(device: string, registration: string): CredentialRoute | undefined {
     const row = this.#db
       .prepare(
@@ -92,7 +93,7 @@ export class GatewayCredentials {
       body,
       signal,
     );
-    // 凭据已作废（App 退出、换了新凭据、被撤销）：不再用它，等手机重新登记。
+    // Credential invalidated (app signed out, rotated, or revoked): drop it locally and wait for the phone to re-register.
     if (reply.kind === "error" && reply.error === "invalid_credential")
       this.#forget(route.credential);
     return reply;
@@ -123,8 +124,8 @@ export class GatewayCredentials {
   }
 
   /**
-   * 作废不再用的凭据：设备已不受信或不再有推送登记、换了登记，或已被新凭据替换。网关确认删除，或回答
-   * 凭据本已无效时才从本地删掉；网络失败的留到下一轮。
+   * Invalidate unused credentials: devices no longer trusted or lacking a push registration, changed registrations, or replaced credentials.
+   * Delete locally only after the gateway confirms deletion or reports the credential already invalid; retry network failures on the next pass.
    */
   async sync(
     registrationOf: (device: string) => string | undefined,
@@ -150,8 +151,8 @@ export class GatewayCredentials {
   }
 
   /**
-   * 给每台经凭据推送、登记了展示密钥的手机各报一份实时活动：密文只有它自己的那份。`signature` 是这台电脑
-   * 此刻计数与最前一条的摘要，相同就只按心跳重报。
+   * Report Live Activity per credentialed phone with a registered display key: each receives only its own ciphertext.
+   * `signature` summarizes this computer's current counts and leading item; unchanged entries only re-report on heartbeat.
    */
   async reportLiveActivity(
     recipients: readonly { device: string; registration: string; installation: string }[],
@@ -188,7 +189,7 @@ export class GatewayCredentials {
     }
   }
 
-  /** 最早一份该按心跳重报的时间。 */
+  /** Earliest timestamp at which a credential needs a heartbeat re-report. */
   nextHeartbeat(): number | undefined {
     let next: number | undefined;
     for (const { at } of this.#reported.values())
@@ -196,7 +197,7 @@ export class GatewayCredentials {
     return next;
   }
 
-  /** 推送循环停下时撤掉经凭据报出的计数。尽力而为，过期也会被网关忽略。 */
+  /** Clear credential-reported counts when the push loop stops. Best-effort; stale reports are also ignored by the gateway. */
   async retireLiveActivity(): Promise<void> {
     const reported = [...this.#reported];
     this.#reported.clear();

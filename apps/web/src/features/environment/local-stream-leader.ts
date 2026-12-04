@@ -6,9 +6,9 @@ import {
 } from "@sigo/environment/contract";
 import { z } from "zod";
 
-// 本机浏览器多标签页共享同一条 `/api/environment/stream`（SIGO-262）：
-// 同源下经 `navigator.locks` 选出唯一 Leader 保持 1 条流连接，保护 HTTP/1.1 6 连接池，
-// 并经 `BroadcastChannel` 实时同步状态给所有 Follower，彻底消除 `/api/terminals` 周期轮询。
+// Multiple local browser tabs share a single `/api/environment/stream` (SIGO-262):
+// Elects a single Leader under the same origin via `navigator.locks` to hold 1 stream connection, preserving
+// the HTTP/1.1 6-connection pool, and broadcasts live state to all Followers via `BroadcastChannel` to eliminate `/api/terminals` polling.
 
 const sharedProjectionSchema = z.object({
   revision: z.number().int().positive(),
@@ -58,7 +58,7 @@ export interface LocalStreamCoordinatorCallbacks {
   getCurrentState(): SharedLocalProjectionState | undefined;
 }
 
-/** 当前浏览器环境是否支持同源多标签选主共享流。 */
+/** Whether the current browser environment supports same-origin multi-tab leader election for shared streams. */
 export function supportsLocalStreamCoordinator(): boolean {
   return (
     typeof window !== "undefined" &&
@@ -69,15 +69,15 @@ export function supportsLocalStreamCoordinator(): boolean {
 }
 
 function postChannel(channel: BroadcastChannel, payload: unknown): void {
-  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel 只在同源内广播，只接收一个参数。
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel only broadcasts within the same origin and accepts one argument.
   channel.postMessage(payload);
 }
 
 /**
- * 为本机浏览器的某个 `environmentId` 启动同源单主共享协调：
- * - 取得独占锁的标签页作为 Leader 跑唯一一条 `/api/environment/stream` 并广播状态；
- * - 其余标签页作为 Follower 仅通过 `BroadcastChannel` 接收实时状态，不占用 HTTP/1.1 连接；
- * - Leader 关闭或进入 bfcache（`pagehide`）时立即释放锁，由下一个标签页无感接任。
+ * Starts same-origin single-leader stream coordination for a local browser's `environmentId`:
+ * - The tab holding the exclusive lock acts as Leader, running the single `/api/environment/stream` and broadcasting state;
+ * - Remaining tabs act as Followers, receiving live state only via `BroadcastChannel` without consuming HTTP/1.1 connections;
+ * - When the Leader closes or enters bfcache (`pagehide`), it releases the lock immediately so another tab takes over seamlessly.
  */
 export function startLocalStreamCoordinator(
   environmentId: string,
@@ -114,7 +114,7 @@ export function startLocalStreamCoordinator(
         });
       })
       .catch(() => {
-        // 主动取消锁竞争（卸载或 pagehide）时忽略 AbortError。
+        // Ignore AbortError when lock contention is intentionally cancelled (on unmount or pagehide).
       });
   }
 

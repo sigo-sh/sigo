@@ -17,9 +17,9 @@ import {
   type TestDevice,
 } from "./environment-client.ts";
 
-// Seam 2：真实 Companion（`sigo login` 挂到账号）+ 隔离 core（SIGO_TEST_HC 时为真实 core，否则协议夹具）
-// + 本地 Worker。新设备经账号代签的 grant 接入后，环境本机与受信的 Web 都看到「新设备已连接」；
-// 「不是我，撤销」和 `sigo devices revoke` 都让该设备的会话立即断开，并删除它的推送登记。
+// Seam 2: Real Companion (linked to account via `sigo login`) + isolated core (real core when SIGO_TEST_HC is set, else protocol fixture)
+// + local Worker. After a new device joins via an account-delegated grant, both the local environment and trusted Web see "new device connected";
+// both "Not me, revoke" and `sigo devices revoke` disconnect that device's session immediately and remove its push registration.
 
 test.describe.configure({ mode: "serial" });
 test.setTimeout(90_000);
@@ -41,7 +41,7 @@ async function accountToken(account: TestAccount) {
   return ((await response.json()) as { token: string }).token;
 }
 
-/** 模拟手机或平板：请中继代签 grant，在隧道里连同设备名称与类型出示，拿到 AccessSession。 */
+/** Simulate phone or tablet: request a delegated grant from Relay, present it in the tunnel with device name and kind, and get an AccessSession. */
 async function joinAs(device: TestDevice, label: { name: string; kind: string }) {
   const response = await site.service.fetch(
     `/v1/account/environments/${target.environmentId}/grant`,
@@ -68,7 +68,7 @@ function newDeviceNotice(page: Page, name: string) {
 function pushRegistrations() {
   const db = new DatabaseSync(join(root, "state", "notifications.sqlite"), {
     readOnly: true,
-    // Companion 的推送循环可能正在写：等锁释放，不当作失败。
+    // Companion's push loop may be writing: wait for lock release rather than failing.
     timeout: 5000,
   });
   try {
@@ -79,7 +79,7 @@ function pushRegistrations() {
 }
 
 test.beforeAll(async ({ browser }) => {
-  // 真实 core 的 socket 路径有长度上限，用短的 /tmp 根目录。
+  // Real core socket paths have a length limit, so use a short /tmp root directory.
   root = mkdtempSync("/tmp/hb-nd-");
   core = await startCore(join(root, "core"), "device-probe");
   site = await startAccountSite({ persistRoot: join(root, "service") });
@@ -124,7 +124,7 @@ test.beforeAll(async ({ browser }) => {
   href.pathname = `/computers/${environment.id}`;
   remoteHref = href.href;
 
-  // 第一台受信设备：用账号打开电脑，经 grant 接入。
+  // First trusted device: open the computer via account and join through grant.
   await trusted.goto(remoteHref);
   await expect(trusted.getByRole("link", { name: "device-probe" })).toBeVisible();
 });
@@ -244,9 +244,9 @@ test("sigo devices lists, confirms, and revokes devices; revoking disconnects br
     await expect(other.getByText("revoked on this computer")).toBeVisible();
     expect(runDevices(env).output).toContain("Devices that can access this computer (2):");
 
-    // 其他受信设备不受影响。
+    // Other trusted devices remain unaffected.
     await trusted.getByRole("link", { name: "device-probe" }).click();
-    // 单画布（ADR-0028）：舞台画布之外，窗格里还有自己的占位画布；看终端画面那块。
+    // Single canvas (ADR-0028): besides the stage canvas, the pane has its own placeholder canvas; check the Terminal screen canvas.
     await expect(
       trusted.getByRole("region", { name: "Terminal screen" }).locator("canvas"),
     ).toBeVisible();

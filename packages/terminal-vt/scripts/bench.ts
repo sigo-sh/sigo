@@ -1,26 +1,26 @@
 import { loadVtModule } from "../src/node.ts";
 import { ScreenWriter } from "../src/screen.ts";
 import { createVtRuntime, RECENT_SCROLLBACK_LINES } from "../src/vt.ts";
-// 本地终端引擎吞吐基准（ADR-0028）：与原 perf.test.ts 同一段刷屏流——240×70、两遍共 322 批、约 1 MB。
-// - 解析吞吐：只算写入 wasm 的耗时。
-// - 每批读屏：读屏（wasm 内按行打包脏行）+ 拷进屏幕 SAB，即渲染端每批能看到新画面前解析 worker 做的事。
-// 墙钟读数随机器负载变化，不进 `pnpm check`；质量门里的确定性断言见 src/capture-cost.test.ts（按调用次数与
-// 脏行数）。这里按本机标尺折算门槛并报告是否达标，超标时以非零退出，供专门的基准机或改动引擎时手动跑：
+// Local terminal engine throughput benchmark (ADR-0028): same flood stream as original perf.test.ts -- 240x70, two passes, 322 batches, ~1 MB.
+// - Parse throughput: counts only time spent writing into wasm.
+// - Capture per batch: capture (row-packed dirty rows inside wasm) + copy into screen SAB, i.e., work the parser worker does before renderer sees a new frame.
+// Wall-clock readings vary with machine load, so this is excluded from `pnpm check`; deterministic gate assertions are in src/capture-cost.test.ts (call counts and
+// dirty row counts). Scales thresholds against a local calibration unit and exits non-zero when exceeded, for manual runs on dedicated bench hosts or engine changes:
 //   pnpm --filter @sigo/terminal-vt bench
-// 原型实测见 docs/research/terminal-presentation-p0.md（Node 里解析约 90 MB/s，整行读原始格子每批 p50 0.043 ms）。
+// Prototype measurements are in docs/research/terminal-presentation-p0.md (~90 MB/s parse in Node, row-wise raw cell read p50 0.043 ms/batch).
 import { floodStream } from "../test/streams.ts";
 
 const COLS = 240;
 const ROWS = 70;
 const PASSES = 2;
 /**
- * 按标尺折算的门槛（标尺 1 ms 的机器上：解析不低于 40 MB/s，每批读屏 p95 不超过 0.4 ms）。本机标尺约 2.6 ms
- * 时实测解析约 87 MB/s、读屏 p95 约 0.19 ms，门槛留约 5 倍余量；逐格走 C API 的旧打包（p95 约 4 ms）会失败。
+ * Thresholds scaled by calibration unit (on a 1 ms calibration host: >= 40 MB/s parse, <= 0.4 ms per-batch capture p95). On a ~2.6 ms host
+ * measured ~87 MB/s parse and ~0.19 ms capture p95 (~5x headroom); legacy cell-by-cell C API packing (~4 ms p95) fails.
  */
 const MIN_PARSE_MBPS_PER_UNIT = 40;
 const MAX_READ_P95_MS_PER_UNIT = 0.4;
 
-/** 本机标尺：固定的整数 / 内存工作量，取多轮最快一轮。 */
+/** Local calibration benchmark: fixed integer/memory workload, taking the fastest of multiple rounds. */
 function calibrate(batches = 15): number {
   const buffer = new Uint8Array(256 * 1024);
   for (let index = 0; index < buffer.length; index += 1) buffer[index] = (index * 31) & 0xff;
@@ -70,7 +70,7 @@ async function measure() {
     vt.free();
     return { parse, read };
   };
-  run(); // 预热（JIT、wasm 分配器），不计。
+  run(); // Warmup (JIT, wasm allocator), excluded from measurement.
   const { parse, read } = run();
   const parseMs = parse.reduce((sum, value) => sum + value, 0);
   return {

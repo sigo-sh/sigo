@@ -11,7 +11,7 @@ afterEach(() => {
   mounted = undefined;
 });
 
-/** 浏览器原生菜单弹出前的两步：右键按下，再派发 contextmenu（命中点上的元素）。 */
+/** Two steps before the browser's native context menu opens: right mousedown, then dispatch contextmenu on the element at the hit point. */
 function rightClick(m: Mounted, col: number, row: number) {
   const point = cellPoint(m, col, row);
   mouseAt(canvasOf(m), "mousedown", point, { button: 2 });
@@ -52,7 +52,7 @@ describe("右键菜单", () => {
 
     rightClick(m, 2, 3);
     expect(textarea.style.top).not.toBe(caret.top);
-    // 菜单关闭后用户点回终端。
+    // User clicks back into the terminal after closing the menu.
     mouseAt(canvasOf(m), "mousedown", cellPoint(m, 1, 1));
     mouseAt(canvasOf(m), "mouseup", cellPoint(m, 1, 1));
     await nextFrame();
@@ -77,11 +77,11 @@ describe("右键菜单", () => {
     });
 
     rightClick(m, 15, 4);
-    // 菜单开着时输出照常到达，输入框不被拉回光标格（菜单仍锚在鼠标处）。
+    // Output arrives while the menu is open; the input element stays anchored at the pointer instead of snapping back to the cursor cell.
     await m.write("!");
     await nextFrame();
     expect(caretAt()).not.toEqual({ left: 6 * width, top: 0 });
-    // 菜单关闭（失焦之外的任何关闭方式都一样）：按 Esc 关掉菜单后的第一次按键。
+    // Menu closed (same for any dismissal other than blur): first key press after pressing Esc to close the menu.
     textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true }));
     expect(caretAt()).toEqual({ left: 6 * width, top: 0 });
     expect(textarea.style.position).toBe("absolute");
@@ -126,7 +126,7 @@ describe("右键菜单", () => {
     rightClick(mounted, 1, 1);
     mounted.cleanup();
     mounted = undefined;
-    // 文档上的按下监听若残留，会访问已销毁的视图并抛错。
+    // Any leftover document mousedown listener would access the disposed view and throw.
     expect(() => mouseAt(document.body, "mousedown", { x: 1, y: 1 })).not.toThrow();
   });
 });

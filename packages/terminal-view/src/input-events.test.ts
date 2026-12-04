@@ -6,8 +6,8 @@ import { mountForTest } from "./testing/fixture.ts";
 import type { Mounted } from "./testing/fixture.ts";
 import { canvasOf, cellPoint, click, mouseAt } from "./testing/pointer.ts";
 
-// 语义化输入（SIGO-186）：视图不自己编码，按键与鼠标只说「按了什么」，
-// 由宿主按终端此刻的模式编码。期望值按 W3C KeyboardEvent.code 与修饰键位（shift 1、ctrl 2、alt 4）写。
+// Semantic input (SIGO-186): the view does not encode inputs itself; keys and mouse simply report "what was pressed",
+// and the host encodes them per current terminal modes. Expected values follow W3C KeyboardEvent.code and modifier bitmasks (shift 1, ctrl 2, alt 4).
 
 let mounted: Mounted | undefined;
 afterEach(() => {

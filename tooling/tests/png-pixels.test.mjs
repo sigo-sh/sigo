@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import { decodePng } from "./png-pixels.ts";
 
-// 两张已编码的 3×5 图片按行使用 None、Sub、Up、Average、Paeth。RGBA 的 alpha 每格均不同。
+// Two encoded 3x5 images using None, Sub, Up, Average, and Paeth filters per row; RGBA alpha differs per cell.
 const samples = [
   "iVBORw0KGgoAAAANSUhEUgAAAAMAAAAFCAIAAAAPE8H1AAAAPUlEQVR4nAEyAM3/AAoLDDI8Wvr05wEFQ2OymZxfcXMCJgEKpbsi+9C/A2b0p8JzoeGM3AS7ACCmp1dMf+v2rBYwSaIy7wAAAABJRU5ErkJggg==",
   "iVBORw0KGgoAAAANSUhEUgAAAAMAAAAFCAYAAACAcVaiAAAATElEQVR4nAFBAL7/AAoLDIIyPFqD+vTnhAEFQ2ODspmcAV9xcwECJgEKAaW7IgH70L8BA2b0p0PCc6EB4YzcAQS7ACABpqdXAUx/6wEOdRiJi32p6AAAAABJRU5ErkJggg==",

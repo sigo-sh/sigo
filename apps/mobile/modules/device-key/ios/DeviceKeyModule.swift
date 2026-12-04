@@ -2,9 +2,9 @@ import ExpoModulesCore
 import Foundation
 import Security
 
-// 设备钥：P-256 私钥在 Secure Enclave 里生成并签名，钥串只保存指向它的引用，私钥永不出硬件。
-// iOS 模拟器没有 Secure Enclave，只在模拟器上回退为钥串里的软件钥（level = simulatorKeychain）；
-// 真机拿不到 Secure Enclave 时直接失败，不降级。
+// Device key: P-256 private key is generated and signs inside the Secure Enclave; the Keychain stores only a reference to it, and the private key never leaves hardware.
+// The iOS simulator lacks a Secure Enclave, so only on the simulator does it fall back to a software key in the Keychain (level = simulatorKeychain);
+// on physical devices, fail immediately if the Secure Enclave is unavailable without downgrading.
 
 internal final class DeviceKeyException: GenericException<String> {
   override var reason: String {
@@ -13,7 +13,7 @@ internal final class DeviceKeyException: GenericException<String> {
 }
 
 public final class DeviceKeyModule: Module {
-  /// 「查找或新建」串行执行：同一别名并发调用不会在钥串里留下两把同标签的钥。
+  /// Serialize "find or create" so concurrent calls with the same alias never leave two keys with the same tag in the Keychain.
   private let lock = NSLock()
 
   public func definition() -> ModuleDefinition {
@@ -66,7 +66,7 @@ public final class DeviceKeyModule: Module {
     guard status == errSecSuccess, let item else {
       throw DeviceKeyException("keychain status \(status)")
     }
-    // kSecReturnRef 对 kSecClassKey 恒返回 SecKey。
+    // kSecReturnRef always returns a SecKey for kSecClassKey.
     return (item as! SecKey)
   }
 
@@ -125,7 +125,7 @@ public final class DeviceKeyModule: Module {
     }
   #endif
 
-  /// 公钥、保护层级，以及实际尝试导出私钥的结果。
+  /// Public key, protection level, and result of actually attempting to export the private key.
   private func describe(_ privateKey: SecKey) throws -> [String: Any] {
     guard let publicKey = SecKeyCopyPublicKey(privateKey) else {
       throw DeviceKeyException("missing public key")

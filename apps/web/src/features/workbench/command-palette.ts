@@ -7,9 +7,9 @@ import { agentLabel } from "./pane-status.ts";
 import { spaceTargetCore, type SpaceTargetFocus } from "./space-target.ts";
 import { terminalSpaceKey } from "./terminal-spaces.ts";
 
-// 命令面板的数据（MainCards 画板 F3，DeskPalette）：把当前可见电脑上的终端、Space 和动作摊成可搜索的行。
-// 终端 = Inbox 条目（上报过状态）加普通 live 终端，同一地址只留 Inbox 那条；普通 live 终端没有 cwd，
-// 副标题只写电脑名。结果都标出所在电脑，终端再带 Space 名或 cwd 目录名。
+// Command palette data (MainCards board F3, DeskPalette): flattens terminals, Spaces, and commands on currently visible computers into searchable rows.
+// Terminals = Inbox entries (reported status) plus regular live terminals, deduplicated by address in favor of the Inbox entry;
+// regular live terminals lack cwd, so their subtitle shows only the computer name. Results show their computer, plus Space name or cwd folder name for terminals.
 
 type Directory = TerminalDirectory;
 type Core = Directory["cores"][number];
@@ -20,11 +20,11 @@ export interface PaletteTerminal {
   id: string;
   reference: TerminalReference;
   title: string;
-  /** 「电脑 · Space 名 / 目录名」。 */
+  /** "Computer · Space name / folder name". */
   meta: string;
-  /** Inbox 分组；普通 live 终端没有状态。 */
+  /** Inbox group; regular live terminals have no status. */
   status: InboxGroup | null;
-  /** 首字母方块用的名字：在 Space 里用 Space 名，否则用终端标题。 */
+  /** Name used for the initial-letter tile: Space name if in a Space, otherwise terminal title. */
   tile: string;
   searchText: string;
 }
@@ -36,7 +36,7 @@ export interface PaletteSpace {
   coreId: string;
   spaceId: string;
   name: string;
-  /** 「电脑」或「电脑 · core 名」（只有同名 Space 才带 core）。 */
+  /** "Computer" or "Computer · core name" (core included only when Space names collide). */
   meta: string;
   searchText: string;
 }
@@ -58,7 +58,7 @@ function searchText(parts: readonly (string | undefined)[]) {
     .toLowerCase();
 }
 
-/** 终端行：Inbox 条目在前（按等你处理 > 出错 > 进行中 > 已完成 > 空闲），普通 live 终端补在后面。 */
+/** Terminal rows: Inbox entries first (ordered by Needs you > Error > In progress > Done > Idle), followed by regular live terminals. */
 export function terminalPaletteRows({
   environmentId,
   computer,
@@ -74,7 +74,7 @@ export function terminalPaletteRows({
 }): PaletteTerminal[] {
   const rows: PaletteTerminal[] = [];
   const seen = new Set<string>();
-  // 同一台机器经多条入口发现时，行副标题要带上机器名，同名 Space 才分得清（SIGO-195 review A1）。
+  // When the same machine is discovered via multiple entries, include the machine name in the subtitle so same-named Spaces remain distinguishable (SIGO-195 review A1).
   const machines = new Map(
     cores.flatMap((core) => (core.machine ? [[core.coreId, core.machine.name] as const] : [])),
   );
@@ -135,7 +135,7 @@ export function terminalPaletteRows({
   return rows;
 }
 
-/** Space 行；副标题标出所在电脑，同名 Space 才附 core 名（与侧栏一致）。 */
+/** Space rows; subtitle shows the computer, adding core name only on duplicate Space names (matching the sidebar). */
 export function spacePaletteRows(
   spaces: readonly ComputerSpace[],
   computer: string,
@@ -153,7 +153,7 @@ export function spacePaletteRows(
   }));
 }
 
-/** 查询串按空白拆词，每个词都要出现在行文字里；中文直接按子串匹配。空查询返回全部。 */
+/** Split query by whitespace and require every token in row searchText; CJK matches directly by substring. Empty query returns all rows. */
 export function filterPaletteRows<T extends { searchText: string }>(
   rows: readonly T[],
   query: string,
@@ -164,9 +164,9 @@ export function filterPaletteRows<T extends { searchText: string }>(
 }
 
 /**
- * ⌘K「新建 Space」落在哪台电脑：侧栏筛选到一台时就是那台，「全部电脑」时是本机（Web 上就是打开的这台）。
- * 那台电脑还没读到目录或没有 core 时不能新建。组内和侧栏组头共用 `resolveSpaceCore`：
- * 焦点终端 core → 选中 Space core → 第一个 core（SIGO-195 review A2、SIGO-197 review）。
+ * Target computer for Cmd+K "New Space": the filtered computer if sidebar is filtered to one, otherwise the local computer (the opened one on Web).
+ * Cannot create if that computer has no directory yet or has no core. Shares `resolveSpaceCore` with in-group and sidebar group headers:
+ * focused terminal core -> selected Space core -> first core (SIGO-195 review A2, SIGO-197 review).
  */
 export function newSpaceTarget(
   visible: readonly Pick<Computer, "local" | "directory" | "status">[],
@@ -191,15 +191,15 @@ export function newSpaceTarget(
 }
 
 /**
- * 行标题里要用强调色标出的命中片段（DeskPalette 画板）：查询词里最长的、出现在标题里的那个，取第一处。
- * 没有命中（只匹配到副标题或地址）时 `hit` 为空。
+ * Matched substring to highlight with the accent color in a row title (DeskPalette board): the longest query token appearing in the title, first occurrence.
+ * `hit` is empty when there is no title match (matched only in subtitle or address).
  */
 export function highlightMatch(
   text: string,
   query: string,
 ): { pre: string; hit: string; post: string } {
   const lower = text.toLowerCase();
-  // 个别字符转小写后长度会变，下标对不上原文，这时不标。
+  // Certain characters change length when lowercased, breaking index alignment with the original string; skip highlighting then.
   if (lower.length !== text.length) return { pre: text, hit: "", post: "" };
   const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   let best: { index: number; length: number } | undefined;

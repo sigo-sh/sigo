@@ -6,8 +6,8 @@ import { afterEach, describe, test } from "vitest";
 
 import { startService, type TestService } from "./service.ts";
 
-// 登录页「官方 / 自定义」切换：用户填的地址怎么读，`/.well-known/sigo` 怎么判定能不能用。
-// 元数据都取自真实 Worker（Miniflare），不手写响应。
+// Sign-in page "Official / Custom" switch: how user-entered addresses are parsed and how `/.well-known/sigo` determines usability.
+// Metadata comes from the real Worker (Miniflare), never hand-crafted responses.
 
 describe("服务地址输入", () => {
   test("容忍省略 https:// 与末尾斜杠，统一成 origin", () => {

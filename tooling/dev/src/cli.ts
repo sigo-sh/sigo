@@ -21,10 +21,10 @@ import { registerInstance } from "./instances.ts";
 import { startViteDev } from "./vite-dev.ts";
 import { repositoryRoot } from "./workspace-sources.ts";
 
-// `pnpm dev`（SIGO-161）：连上 core（默认日常 core），起本 worktree 的 Companion（源码改动自动重启）和 Vite（热更新），
-// 以本机主人身份打开浏览器。Ctrl+C 只清理本实例起的东西；日常 core 与共享开发 core 都不停。
+// `pnpm dev` (SIGO-161): connects to a core (daily core by default), starts this worktree's Companion (auto-restarts on source edits) and Vite (HMR),
+// and opens the browser as the Local owner. Ctrl+C cleans up only processes started by this instance; neither the daily core nor the shared dev core is stopped.
 
-/** 在回环地址上试听一下端口；能听就关掉并返回实际端口，被占用时返回 undefined。 */
+/** Probe a port on loopback; closes and returns the bound port if available, or undefined if already in use. */
 function tryPort(port: number): Promise<number | undefined> {
   return new Promise((resolve) => {
     const probe = createServer();
@@ -36,7 +36,7 @@ function tryPort(port: number): Promise<number | undefined> {
   });
 }
 
-/** 第一个可用的回环端口，从 preferred 往上找；都占满时由系统分配。 */
+/** Find the first available loopback port starting from preferred; falls back to an OS-assigned port if all are taken. */
 async function freePort(preferred: number): Promise<number> {
   for (let port = preferred; port < preferred + 100; port++) {
     const free = await tryPort(port);
@@ -54,7 +54,7 @@ function currentBranch(): string {
       encoding: "utf8",
     }).trim();
   } catch {
-    // 不是 git 检出：不影响开发入口。
+    // Not a git checkout: does not affect the dev entrypoint.
     return "unknown";
   }
 }
@@ -123,11 +123,11 @@ async function main(): Promise<number> {
   const home = devHome();
   const instance = basename(repositoryRoot);
   const branch = currentBranch();
-  // 状态目录在 worktree 内（`.scratch/` 已 gitignore）：Access、Inbox 标记、本机凭据各实例独立。
+  // State directory inside the worktree (`.scratch/` is gitignored): Access, Inbox markers, and local credentials are isolated per instance.
   const stateDirectory = join(repositoryRoot, ".scratch/dev/state");
   mkdirSync(stateDirectory, { recursive: true, mode: 0o700 });
 
-  // 桌面跑的是主进程产物：先构建（turbo 缓存命中时很快），失败就不往下起服务。
+  // Desktop runs the built main-process bundle: build first (fast on turbo cache hits) and abort startup if the build fails.
   if (parsed.desktop) buildDesktop();
   const core = await connectCore(parsed.core, home);
   const cleanups: (() => Promise<void> | void)[] = [];
@@ -172,7 +172,7 @@ async function main(): Promise<number> {
     cleanups.push(() => vite.close());
 
     const page = `http://127.0.0.1:${vitePort}/`;
-    // 桌面窗口：客户端连本实例的 Companion，页面取自本实例的 Vite；关掉 App 不影响浏览器与开发服务。
+    // Desktop window: connects to this instance's Companion and loads the page from this instance's Vite; closing the app leaves the browser and dev server running.
     const desktop = parsed.desktop
       ? startDevDesktop({
           webOrigin: `http://127.0.0.1:${vitePort}`,
@@ -180,7 +180,7 @@ async function main(): Promise<number> {
           userData: join(repositoryRoot, ".scratch/dev/electron"),
           coreSocket: core.socket,
           onExit: (code) => {
-            // 本实例收尾时是它自己结束的桌面窗口，不再提示。
+            // Do not print a message when this instance itself closes the desktop window during teardown.
             if (!cleaning)
               console.log(
                 `Desktop window exited (${code ?? "signal"}); dev server is still running.`,
@@ -202,7 +202,7 @@ async function main(): Promise<number> {
       }),
     );
 
-    // 本机主人：Companion 签的一次性 token 原样带到 Vite 地址上，页面兑换成本实例的 cookie。
+    // Local owner: forward the single-use token issued by Companion onto the Vite URL so the page exchanges it for this instance's cookie.
     const token = new URL(ready.localWorkbenchUrl).searchParams.get("token") ?? "";
     const entry = new URL(page);
     entry.searchParams.set("token", token);

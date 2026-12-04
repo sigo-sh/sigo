@@ -1,6 +1,7 @@
-// 浏览器测试夹具：挂终端视图（画面交给本包单画布上的渲染器）、截图读像素。终端状态来自同一线程里的 wasm
-// libghostty-vt（@sigo/terminal-view/testing 的 VtTestTerminal），写进屏幕 SAB，渲染器直接读同一块 SAB（ADR-0028）。
-// 只经公开接口：@sigo/terminal-view 的 mountTerminalView（model / renderer 选项）与本包 client。
+// Browser test fixtures: mount a terminal view (rendering on this package's single-surface renderer) and capture pixel screenshots.
+// Terminal state comes from in-thread wasm libghostty-vt (VtTestTerminal from @sigo/terminal-view/testing), written to the
+// screen SAB that the renderer reads directly (ADR-0028). Uses only public APIs: mountTerminalView (model/renderer options)
+// from @sigo/terminal-view and this package's client.
 import { mountTerminalView } from "@sigo/terminal-view";
 import type { TerminalAppearanceUpdate, TerminalView } from "@sigo/terminal-view";
 import { VtTestTerminal } from "@sigo/terminal-view/testing";
@@ -25,7 +26,7 @@ declare module "vitest" {
   }
 }
 
-/** 测试主题：16 色全给，前景、底色、光标彼此远离。 */
+/** Test theme: all 16 colors defined, with foreground, background, and cursor well separated. */
 export const PROBE_THEME = {
   background: "#101418",
   foreground: "#e8e8e8",
@@ -49,8 +50,8 @@ export const PROBE_THEME = {
 } as const;
 
 /**
- * 测试用终端字体：JetBrains Mono（与渲染器内置字体同一份文件），页面里登记成 @font-face，格子度量与
- * 渲染器的字形同一个字体。
+ * Test terminal font: JetBrains Mono (same file bundled in the renderer), registered via @font-face on the page so
+ * cell metrics match the renderer's glyphs from the exact same font.
  */
 export const PROBE_FONT = '"JetBrains Mono", monospace';
 
@@ -63,7 +64,7 @@ const PROBE_FONT_FILES = [
 
 let probeFonts: Promise<void> | undefined;
 
-/** 在页面里登记并加载 JetBrains Mono 四个样式（只做一次）。 */
+/** Register and load all four JetBrains Mono styles on the page (once). */
 export function loadProbeFonts(): Promise<void> {
   probeFonts ??= (async () => {
     const style = document.createElement("style");
@@ -96,9 +97,9 @@ function decodeBase64(text: string): ArrayBuffer {
 }
 
 /**
- * 跑这组测试的前提：页面跨源隔离（屏幕 SAB）、新渲染器可用（WebGPU 适配器，或回退的 WebGL2，SIGO-187）。
- * 返回不满足的原因（调用方跳过）。CI 上没有跨源隔离直接失败；没有 GPU 的 CI 机器上 WebGPU 拿不到适配器时走
- * WebGL2（软件光栅）照常跑。
+ * Prerequisites for running this test suite: cross-origin isolation (screen SAB) and renderer availability (WebGPU
+ * adapter or WebGL2 fallback, SIGO-187). Returns a skip reason if unmet. On CI, missing cross-origin isolation fails
+ * immediately; headless CI machines without a WebGPU adapter run on WebGL2 (software rasterization) as usual.
  */
 export async function prerequisites(): Promise<string | undefined> {
   if (!crossOriginIsolated) {
@@ -114,46 +115,46 @@ export async function prerequisites(): Promise<string | undefined> {
 }
 
 export interface Pane {
-  /** 终端视图的容器（里面是窗格的占位画布，与格子同尺寸，截图按它裁）。 */
+  /** Container for the terminal view (holds the pane's placeholder canvas sized to the grid; screenshots crop to it). */
   readonly host: HTMLElement;
   readonly view: TerminalView;
   readonly terminal: VtTestTerminal;
   readonly renderer: TerminalRenderer;
-  /** 这个窗格所在的单画布（一个窗格一块）。 */
+  /** Surface hosting this pane (one per pane). */
   readonly surface: TerminalRendererSurface;
-  /** 单画布当前的 `<canvas>`（像素尺寸按 DPR，变大或 DPR 变了会换一块）。 */
+  /** Current `<canvas>` of the surface (pixel dimensions scaled by DPR; replaced when enlarged or when DPR changes). */
   surfaceCanvas(): HTMLCanvasElement;
-  /** 写一段 VT 输出：解析、发布到屏幕 SAB 并 refresh 视图（与工作台收到新帧一样）。 */
+  /** Write VT output: parse, publish to the screen SAB, and refresh the view (just as the workbench receives a new frame). */
   write(text: string): void;
-  /** 等渲染器画完下一帧（GPU 做完），返回这一帧的耗时报告。窗格位置变了先重排单画布。 */
+  /** Wait for the renderer to finish drawing the next frame (GPU completed) and return its timing report. Re-layouts surface if pane moved. */
   settle(): Promise<RenderedEvent>;
   cleanup(): void;
 }
 
-/** 从源码跑的渲染宿主（测试用 worker-core.ts，不经构建产物）。 */
+/** Renderer host running from source (uses worker-core.ts directly instead of built artifacts). */
 export function createTestHost(backend: RendererBackendPreference = "auto"): TerminalRendererHost {
   return createTerminalRendererHost({ backend, loadCore: () => import("../worker-core.ts") });
 }
 
 let sharedTestHost: TerminalRendererHost | undefined;
 
-/** 测试默认共用的宿主（同页面共用一个渲染模块，与工作台一致）。 */
+/** Default shared test host (all tests on the page share one renderer module, matching the workbench). */
 export function testHost(): TerminalRendererHost {
   sharedTestHost ??= createTestHost();
   return sharedTestHost;
 }
 
 /**
- * 挂一个终端视图，画面交给渲染器（WebGPU，或回退 WebGL2）。每个窗格开一块自己的单画布，铺在外层
- * 容器左上角（外层裁掉画布超出的部分）；裁剪区就是视图里占位画布的位置。
+ * Mount a terminal view backed by the renderer (WebGPU or WebGL2 fallback). Each pane gets its own surface positioned
+ * at the top-left of the outer wrapper (which clips overflow); the clip rect matches the placeholder canvas position in the view.
  */
 export async function mountPane(options: {
   cols: number;
   rows: number;
   appearance?: TerminalAppearanceUpdate;
-  /** 开在哪个渲染宿主上；默认测试共用的那个（一个渲染模块、一个 GPU 设备）。 */
+  /** Which renderer host to use; defaults to the shared test host (one renderer module, one GPU device). */
   host?: TerminalRendererHost;
-  /** 挂上之前先写进去的 VT 文本。 */
+  /** Initial VT text written before mounting. */
   initial?: string;
 }): Promise<Pane> {
   await loadProbeFonts();
@@ -184,7 +185,7 @@ export async function mountPane(options: {
     renderer,
   });
   let placed = "";
-  /** 按占位画布当前的位置重排单画布（没变就不发）。 */
+  /** Re-layout the surface to match the placeholder canvas's current position (skipped if unchanged). */
   const place = () => {
     const marker = host.querySelector("canvas[data-surface-pane]");
     if (!marker) return;
@@ -254,8 +255,9 @@ export interface Pixels {
 }
 
 /**
- * 截下元素实际上屏的像素（合成后的结果，WebGPU 画布与 2D 画布同一口径）。截整个视口再按元素位置裁：
- * Playwright WebKit 的元素截图拍不到 WebGPU 画布（恒为白），整页截图能。
+ * Capture the actual presented pixels of an element (composited result, consistent across WebGPU and 2D canvases).
+ * Captures the full viewport and crops by element bounds: Playwright WebKit element screenshots cannot capture
+ * WebGPU canvases (always white), whereas full-page screenshots work.
  */
 export async function shoot(element: Element): Promise<Pixels> {
   const base64 = await page.screenshot({ save: false });
@@ -272,7 +274,7 @@ export async function shoot(element: Element): Promise<Pixels> {
   return { width, height, data: context.getImageData(0, 0, width, height).data };
 }
 
-/** 两张截图并排拼成一张 PNG 写进证据目录；没设 SIGO_EVIDENCE_DIR 就不写。 */
+/** Combine two screenshots side by side into a PNG in the evidence directory; no-op when SIGO_EVIDENCE_DIR is unset. */
 export async function saveSideBySide(name: string, left: Pixels, right: Pixels): Promise<void> {
   const dir = inject("evidenceDir");
   if (!dir) return;

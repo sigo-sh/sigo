@@ -1,23 +1,23 @@
-// 卡内数值网格单元格（3 列）：label 12 sans / value 12 mono semibold。
-// onPress 给了 → 整格即热区；align="right" → 第三列贴卡片右缘。
+// Card numeric grid cell (3 columns): label 12 sans / value 12 mono semibold.
+// Passing onPress makes the whole cell a hit target; align="right" flushes the third column to the card right edge.
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { toneClass, type TextTone } from "../../foundation/toneClass.ts";
 
-/** 值文本的语义色：不传 = 主文字色；`neutral` = 三级弱化色（零值 / 无数据）。 */
+/** Semantic color for the value text: omitted = primary text color; `neutral` = tertiary muted color (zero / no data). */
 export type GridCellTone = TextTone;
 
 interface GridCellProps {
   readonly label: string;
   readonly labelTrailing?: ReactNode;
   readonly value?: string;
-  /** 值本体的复合展示，给了就顶替 `value` 的纯文本渲染。 */
+  /** Composite value node; when provided, replaces plain `value` text rendering. */
   readonly valueNode?: ReactNode;
   readonly tone?: GridCellTone;
   readonly trailing?: ReactNode;
   readonly align?: "left" | "right";
-  /** 整格点击；不给则为纯展示格。 */
+  /** Whole-cell press handler; omitted makes it display-only. */
   readonly onPress?: () => void;
   readonly accessibilityLabel?: string;
   readonly testID?: string;

@@ -10,28 +10,28 @@ interface DataTableColumn<T> {
   header: React.ReactNode;
   cell: (row: T, rowIndex: number) => React.ReactNode;
   /**
-   * 卡片布局里该列的标签。缺省回退 `header`——但 `header` 若是**交互型表头**
-   * （Close All / Cancel All 这类批量动作按钮），回退会把它在每张卡里复制一份。
-   * 这类列必须显式给 `mobileHeader`（纯文本或 `""`）。
+   * Column label in card layout. Defaults to `header` -- however, if `header` is an
+   * interactive header (such as a Close All / Cancel All bulk action button), the fallback
+   * duplicates it on every card. Such columns must explicitly provide `mobileHeader` (plain text or `""`).
    */
   mobileHeader?: React.ReactNode;
-  /** 可折叠卡片：折叠态也露出的关键列（缺省取前 3 个普通列） */
+  /** Collapsible cards: key column kept visible while collapsed (defaults to first 3 regular columns) */
   cardSummary?: boolean;
-  /** 固定列：桌面态首 / 末列横滚时钉住；卡片态上提到卡片头部横排 */
+  /** Sticky column: pinned on horizontal scroll in desktop mode; promoted to card header row in card mode */
   sticky?: boolean;
-  /** 仅卡片态上提到卡片头部（身份列）；桌面表格里仍是普通列，不钉住、不改表头语义 */
+  /** Promoted to card header only (identity column); stays a normal column in desktop table without pinning or changing header semantics */
   cardHeader?: boolean;
-  /** 表头 `<th>` 的附加属性（排序列的 `aria-sort` / `onClick` 走这里） */
+  /** Extra props for header `<th>` (e.g., `aria-sort` / `onClick` for sortable columns) */
   headerProps?: React.ThHTMLAttributes<HTMLTableCellElement>;
-  /** 单元格 `<td>` 的附加属性；卡片态落在 `<dd>` 上 */
+  /** Extra props for cell `<td>`; applied to `<dd>` in card mode */
   cellProps?: (row: T, rowIndex: number) => DataTableCellProps;
-  /** 数字列：表头与单元格右对齐、`font-mono`（Inter + tnum） */
+  /** Numeric column: right-aligns header and cells with `font-mono` (Inter + tnum) */
   numeric?: boolean;
-  /** 列宽等布局类，同时作用于表头与单元格 */
+  /** Layout classes such as column width, applied to both header and cells */
   className?: string;
 }
 
-/** `<td>` 属性 + `data-*`（testid 等）；TS 的 `TdHTMLAttributes` 不含 `data-*`。 */
+/** `<td>` props + `data-*` (e.g. testid); TS `TdHTMLAttributes` omits `data-*`. */
 type DataTableCellProps = React.TdHTMLAttributes<HTMLTableCellElement> & {
   readonly [K in `data-${string}`]?: string | undefined;
 };
@@ -49,10 +49,10 @@ interface DataTableCardCollapse {
 }
 
 interface DataTableVirtualize {
-  /** 行高估值（px），行实测后自动校正 */
+  /** Estimated row height (px); automatically corrected after rows are measured */
   estimateRowHeight?: number;
   overscan?: number;
-  /** 变化时滚回顶部（面板 / tab 重新打开） */
+  /** Scrolls back to top when changed (panel / tab reopened) */
   resetKey?: unknown;
 }
 
@@ -60,36 +60,36 @@ interface DataTableProps<T> extends Omit<React.ComponentProps<"table">, "childre
   columns: readonly DataTableColumn<T>[];
   data: readonly T[];
   getRowKey: (row: T, rowIndex: number) => React.Key;
-  /** `dense`：盘口 / 成交这类密集表（`--row-dense` + `caption`）；缺省：列表页（`--row` + `body`） */
+  /** `dense`: dense tables like order books / trades (`--row-dense` + `caption`); default: list pages (`--row` + `body`) */
   density?: "default" | "dense" | undefined;
-  /** 首末列外边距：`page` 贴 `--page-x`，缺省 `panel` 贴 `--panel-p` */
+  /** First/last column horizontal padding: `page` aligns to `--page-x`, default `panel` aligns to `--panel-p` */
   inset?: "panel" | "page" | undefined;
-  /** 表头吸顶（宿主是滚动容器时） */
+  /** Sticky table header (when host is a scroll container) */
   stickyHeader?: boolean | undefined;
-  /** data 为空时占满整行的内容（一般是 EmptyState） */
+  /** Full-row content shown when data is empty (typically EmptyState) */
   emptyState?: React.ReactNode;
-  /** 行的附加属性（`data-*`、点击整行等）；桌面态落在 `<tr>`、卡片态落在 `<dl>` */
+  /** Extra row props (`data-*`, whole-row click, etc.); applied to `<tr>` in table mode and `<dl>` in card mode */
   getRowProps?: ((row: T, rowIndex: number) => DataTableRowProps) | undefined;
   /**
-   * 表格 / 卡片分支：`auto`（缺省）跟全局 `useIsMobile`（<768px）；`card` / `table` 由宿主按自己的断点强制。
+   * Table / card branch: `auto` (default) follows global `useIsMobile` (<768px); `card` / `table` lets host force its own breakpoint.
    */
   layout?: "auto" | "table" | "card" | undefined;
-  /** 卡片每行的列数（1–10，默认 1：标签 / 值左右排列） */
+  /** Columns per row in card mode (1-10, default 1: label / value arranged side by side) */
   cardColumns?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | undefined;
-  /** 卡片折叠：传入后卡片默认只露 summary 列 + chevron；展开键用行 key（排序后稳定） */
+  /** Card collapse: shows only summary columns + chevron by default; expanded state keyed by row key (stable across sorting) */
   cardCollapse?: DataTableCardCollapse | undefined;
-  /** 卡片底部（折叠时不露），渲染在列之后 */
+  /** Card footer (hidden when collapsed), rendered after columns */
   cardFooter?: ((row: T, rowIndex: number) => React.ReactNode) | undefined;
-  /** 表格 / 卡片列表之后（分页器、加载更多） */
+  /** Content after table / card list (paginator, load more) */
   footer?: React.ReactNode;
-  /** 滚动容器（横滚 + 虚拟化时的竖滚）的 className / ref */
+  /** className / ref for the scroll container (horizontal scroll + vertical scroll when virtualized) */
   containerClassName?: string | undefined;
   containerRef?: React.Ref<HTMLDivElement> | undefined;
-  /** 行附加 className（按行状态着色） */
+  /** Extra row className (for status-based row styling) */
   rowClassName?: (string | ((row: T, rowIndex: number) => string)) | undefined;
-  /** 表头行附加 className */
+  /** Extra header row className */
   headerRowClassName?: string | undefined;
-  /** 行虚拟化（长列表）：滚动容器自身竖滚，容器需有定高 / `max-h`；仅桌面表格态生效 */
+  /** Row virtualization (long lists): scroll container scrolls vertically and requires fixed height / `max-h`; desktop table mode only */
   virtualize?: (DataTableVirtualize | true) | undefined;
 }
 
@@ -98,7 +98,7 @@ const INSET = {
   page: "[&_tr>*:first-child]:pl-page-x [&_tr>*:last-child]:pr-page-x",
 } as const;
 
-// Tailwind 静态扫描，不能字符串拼接
+// Required for Tailwind static scanning; do not concatenate class names dynamically.
 const GRID_COLS: Record<number, string> = {
   1: "grid-cols-1",
   2: "grid-cols-2",
@@ -124,24 +124,24 @@ const COL_SPAN: Record<number, string> = {
   10: "col-span-10",
 };
 
-/** 折叠卡片默认露出的普通列数 */
+/** Default number of regular columns shown in collapsed cards */
 const DEFAULT_CARD_SUMMARY_COUNT = 3;
 
 /**
- * 固定列：`<th>` 钉在首 / 末位，底色不透明；行悬停只叠 background-image
- * （`--fill-faint` 是半透明 fill，底色须保持不透明，固定列才不会透出横滚到下面的内容）。
+ * Sticky columns: `<th>` pinned at start / end with an opaque background; row hover overlays only background-image
+ * (`--fill-faint` is semi-transparent, so the base background must stay opaque to prevent horizontally scrolled content from bleeding through).
  */
 const PIN_COLS =
   "[&_tr_th]:sticky [&_tr_th]:z-1 [&_tr_th]:bg-inherit [&_tbody_tr_th]:bg-surface-card [&_tr_th:first-child]:left-0 [&_tr_th:last-child]:right-0 [@media(hover:hover)]:hover:[&_tbody_tr:hover_th]:bg-[linear-gradient(var(--fill-faint),var(--fill-faint))]";
 
 interface DataTableSortButtonProps extends Omit<React.ComponentProps<"button">, "type"> {
-  /** 当前排序方向；`null` = 该列未参与排序（显示中性图标） */
+  /** Current sort direction; `null` = column is not currently sorted (shows neutral icon) */
   direction: "asc" | "desc" | null;
-  /** 表头对齐：数字列 `end` */
+  /** Header alignment: `end` for numeric columns */
   align?: "start" | "end" | undefined;
 }
 
-/** 排序列的 `aria-sort`：宿主持有 `{ key, direction }`，非当前排序列恒为 `none`。 */
+/** `aria-sort` for sortable columns: host owns `{ key, direction }`; non-active columns are always `none`. */
 export function dataTableAriaSort<K extends string>(
   sort: { readonly key: K; readonly direction: "asc" | "desc" },
   key: K,
@@ -151,8 +151,8 @@ export function dataTableAriaSort<K extends string>(
 }
 
 /**
- * 排序表头按钮：放进列的 `header`，列的 `headerProps` 写 `aria-sort`。宿主拥有排序状态，
- * 这里只负责外观（`caption` muted、激活转前景）与方向图标（`data-sort-direction`）。
+ * Sortable header button: placed in a column's `header`, with `aria-sort` set via `headerProps`.
+ * The host owns sort state; this handles appearance (`caption` muted, foreground when active) and direction icon (`data-sort-direction`).
  */
 function DataTableSortButton({
   direction,
@@ -190,10 +190,11 @@ function assignRef<E>(ref: React.Ref<E> | undefined, node: E | null) {
 }
 
 /**
- * 数据表统一外观：表头 `caption` muted、行高 `--row` / `--row-dense`、行间 `--line-hair`、
- * 悬停 `--fill-faint`、数字列右对齐 `font-mono`。
+ * Unified data table styling: `caption` muted headers, `--row` / `--row-dense` row heights, `--line-hair` dividers,
+ * `--fill-faint` hover, and right-aligned `font-mono` numeric columns.
  *
- * 一份实现覆盖桌面表格、窄屏卡片（含可折叠）、固定列、行虚拟化；排序由宿主经 `headerProps` 接入。
+ * A single implementation covers desktop tables, narrow-screen cards (with collapse), sticky columns, and row virtualization;
+ * sorting is wired by the host via `headerProps`.
  */
 function DataTable<T>({
   columns,
@@ -303,8 +304,8 @@ function DataTableGrid<T>({
 
   const virtualOptions = virtualize === undefined || virtualize === true ? {} : virtualize;
   const virtualized = virtualize !== undefined;
-  // TanStack Virtual 返回不可安全 memo 的函数，本组件不向 memo 子组件透传。
-  // eslint-disable-next-line react-hooks-js/incompatible-library -- 同上
+  // TanStack Virtual returns functions that are unsafe to memoize; this component does not pass them to memoized children.
+  // eslint-disable-next-line react-hooks-js/incompatible-library -- see above
   const virtualizer = useVirtualizer({
     count: virtualized ? data.length : 0,
     getScrollElement: () => parentRef.current,
@@ -455,7 +456,7 @@ type CardsProps<T> = Pick<
   | "className"
 > & { cardColumns: NonNullable<DataTableProps<T>["cardColumns"]> };
 
-/** 窄屏卡片列表：每行一个 `<dl>`，普通列 `标签: 值`，固定列上提到卡片头部横排 */
+/** Narrow-screen card list: one `<dl>` per row, normal columns as `label: value`, sticky columns promoted to card header row */
 function DataTableCards<T>({
   columns,
   data,

@@ -179,13 +179,13 @@ describe("TerminalKeyBar", () => {
     const renderer = render(<TerminalKeyBar onKeys={onKeys} />);
     act(() => (byTestID(renderer, "terminal-key-bar-backspace").props.onPressIn as () => void)());
     expect(onKeys).toHaveBeenCalledTimes(1);
-    // 多指：按下退格后另一个键的 onPress 不能被吞掉。
+    // Multi-touch: pressing another key after holding backspace must not swallow its onPress.
     press(renderer, "terminal-key-bar-tab");
     expect(onKeys).toHaveBeenLastCalledWith([0x09]);
     expect(onKeys).toHaveBeenCalledTimes(2);
     act(() => renderer.unmount());
 
-    // 后台算取消这次按压；回前台后第一个键（非重复键）必须发送。
+    // Backgrounding cancels the press; the first key press (non-repeat) after returning to foreground must fire.
     const background = render(<TerminalKeyBar onKeys={onKeys} />);
     act(() => (byTestID(background, "terminal-key-bar-backspace").props.onPressIn as () => void)());
     expect(onKeys).toHaveBeenCalledTimes(3);

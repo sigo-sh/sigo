@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 const REDRAW = new TextEncoder().encode("\x1b[2J\x1b[Hredraw");
-/** core 改完尺寸紧跟着发的整屏重同步（CAN + DECSTR 开头，实测抓到的前缀），不是程序的重画。 */
+/** Full-screen resync sent by core right after resizing (CAN + DECSTR prefix, captured in practice), not program redraw. */
 const SNAPSHOT = new TextEncoder().encode("\x18\x1b[!p\x1b[?25lsnapshot");
 
 const schedule = (ms: number, run: () => void) => {
@@ -19,13 +19,13 @@ const schedule = (ms: number, run: () => void) => {
   return () => clearTimeout(timer);
 };
 
-// 点击时尺寸仍不一致（兜底）：保留旧画面，等程序按新尺寸重画——PTY 到了目标尺寸之后 core 又转来输出，且停顿 32 ms。
+// Size still mismatches on click (fallback): keep old screen and wait for program redraw at new size -- output from core after PTY reaches target size, quiet for 32 ms.
 
 test("PTY 到目标尺寸、随后的重画输出停下 32 ms 才算画好", async () => {
   const wait = new RedrawWait({ cols: 90, rows: 30 }, schedule);
   let done = false;
   void wait.done.then(() => (done = true));
-  // PTY 还是旧尺寸时的输出不算。
+  // Output while PTY is still at the old size does not count.
   wait.output(REDRAW);
   vi.advanceTimersByTime(100);
   wait.size({ cols: 90, rows: 30 });

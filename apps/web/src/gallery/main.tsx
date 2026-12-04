@@ -5,14 +5,14 @@ import { GALLERY } from "./registry.tsx";
 
 import "../styles.css";
 
-// 组件 Gallery 入口（SIGO-136）：`?entry=<id>&theme=light|dark` 渲染一页，缺参数时列出目录。
-// 只经 gallery.html / vite.gallery.config.ts 构建，生产包不含本目录。
+// Component Gallery entrypoint (SIGO-136): `?entry=<id>&theme=light|dark` renders one page; lists the catalog when parameters are omitted.
+// Built only via gallery.html / vite.gallery.config.ts; production bundles exclude this directory.
 
 const params = new URLSearchParams(window.location.search);
 const theme = GALLERY_THEMES.find((value) => value === params.get("theme")) ?? "light";
 const entry = GALLERY_ENTRIES.find(({ id }) => id === params.get("entry"));
 
-// token 的深色作用域是根元素上的 `.dark`；浮层 Portal 到 body 也跟着换主题。
+// The dark token scope is `.dark` on the root element; overlays portaled to body inherit the theme too.
 document.documentElement.classList.add(theme);
 
 function GalleryIndex() {

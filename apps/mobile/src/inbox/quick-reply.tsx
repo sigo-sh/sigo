@@ -26,10 +26,10 @@ import { KEY_ROWS, keyGlyph, keyLabel } from "./quick-reply-view.ts";
 import { StaleRequestPanel } from "./stale-request.tsx";
 import { useQuickReply } from "./use-quick-reply.ts";
 
-// 快速回复（IOSQuickReply）：Inbox 长按等你处理的条目打开。先看终端末尾几行，再按 1–3、⏎、Esc
-// 或发一段文本；按键不高亮任何选项。发送即由这台设备接管，电脑核对请求仍有效才送达；过期就转到
-// 过期页（IOSStateStale）。下方菜单是无害操作：标记已读、1 小时后提醒、在 Space 中显示、静音。
-// 宽窗口（iPad 双栏）里 `inline`：不弹页，直接铺在右栏，核对、过期页和发送路径不变。
+// Quick reply (IOSQuickReply): opened by long-pressing a Needs you entry in Inbox. Shows the last lines of the terminal, then 1-3, Enter, Esc,
+// or a text reply without highlighting any option. Sending triggers implicit Take control from this device, delivered only after the computer verifies
+// the request is still active; otherwise transitions to Stale request (IOSStateStale). Bottom menu offers non-destructive actions: Mark as read, Remind in 1 hour, Show in Space, Mute.
+// In wide windows (iPad split), `inline` renders inside the right pane without a modal sheet while preserving verification, stale panel, and send flow.
 
 const THIS_DEVICE =
   Platform.OS === "ios" ? (Platform.isPad ? "this iPad" : "this iPhone") : "this phone";
@@ -74,7 +74,7 @@ export function QuickReply({
   onOpenTerminal: () => void;
   onMark: (action: InboxMarkAction) => void;
   onShowInSpaces: () => void;
-  /** 铺在 iPad 右栏里，不用 Modal。 */
+  /** Render inline in the iPad right pane instead of using a Modal. */
   inline?: boolean;
 }) {
   const colors = useThemeColors();
@@ -335,7 +335,7 @@ export function QuickReply({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   scroll: { flexGrow: 1, paddingTop: 36, paddingHorizontal: 12, paddingBottom: 24, gap: 12 },
-  /** 右栏内联：卡片限宽居中，菜单和关闭紧随其后。 */
+  /** Right-pane inline layout: centered width-capped card followed by menu and close button. */
   inline: {
     width: "100%",
     maxWidth: 640,

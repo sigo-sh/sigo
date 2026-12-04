@@ -8,7 +8,7 @@ import { followDesktopSignIn } from "./desktop.ts";
 import { fakeGitHub } from "./fake-github.ts";
 import { startService, type TestService } from "./service.ts";
 
-/** 桌面发起登录时生成的 PKCE 参数（RFC 7636 S256）。 */
+/** PKCE parameters generated when desktop initiates sign-in (RFC 7636 S256). */
 function pkce() {
   const verifier = randomBytes(32).toString("base64url");
   return {
@@ -41,7 +41,7 @@ function exchange(
   });
 }
 
-// Seam 1：桌面登录走 @better-auth/electron 的授权码 + PKCE 交换，深链只带授权码，会话只能由持有 verifier 的桌面换出。
+// Seam 1: desktop sign-in uses @better-auth/electron auth code + PKCE exchange; the deep link carries only the code, and only the desktop holding the verifier can redeem a session.
 describe("桌面登录", () => {
   let service: TestService | undefined;
   afterEach(async () => {
@@ -55,7 +55,7 @@ describe("桌面登录", () => {
     const login = pkce();
     const { deepLink, cookies } = await signInFromDesktop(service, github, login);
     assert.ok(deepLink.startsWith(DESKTOP_CALLBACK_URL + "#"), deepLink);
-    // 交接后系统浏览器里的服务域不留 cookie 会话。
+    // After handoff, the Service origin retains no cookie session in the system browser.
     assert.equal(cookies, "");
 
     const handoff = readDesktopHandoff(deepLink);

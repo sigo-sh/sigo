@@ -6,9 +6,11 @@ import { z } from "zod";
 import type { RelayAccount } from "../environment/remote-connection.ts";
 import { desktopEnvironmentsSchema, type DesktopWorkbench } from "./desktop-workbench.ts";
 
-// 桌面渲染进程经 Web 的中继客户端打开账号下其他电脑（SIGO-167、ADR-0014）：设备钥在本分区的 IndexedDB、
-// 中继隧道由渲染进程自己开；账号 Bearer 留在主进程，这里只经 IPC 取中继放行用的短期 JWT、「我的电脑」列表和
-// 为本设备公钥代签的一次性 grant。IPC 回的值按外部输入校验。
+// Desktop renderer opens other computers on the Account through Web's Relay client (SIGO-167, ADR-0014):
+// the device key lives in this partition's IndexedDB and the renderer opens the Relay tunnel itself. The
+// Account bearer token stays in the main process; IPC only fetches short-lived Relay admission JWTs, the
+// "My computers" list, and one-time grants signed for this device's public key. IPC replies are validated
+// as external input.
 
 const credentialSchema = z.union([z.string().min(1), z.null()]);
 const grantReplySchema = z.union([
@@ -16,7 +18,7 @@ const grantReplySchema = z.union([
   z.object({ refused: z.literal("not_in_account") }),
 ]);
 
-/** 主进程给出的账号服务（preload 参数）；缺省或不是合法的服务 origin 时为 undefined。 */
+/** Account Service provided by the main process (preload argument); undefined when missing or not a valid Service origin. */
 export function readDesktopService(bridge: DesktopWorkbench): URL | undefined {
   return typeof bridge.service === "string" ? readRelayOrigin(bridge.service) : undefined;
 }

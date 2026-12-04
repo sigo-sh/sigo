@@ -40,7 +40,7 @@ test("preflight verifies English & legacy Chinese spec hashes, emits render comm
     assert.match(report, /2 state screenshots: pnpm design:render Board/);
     assert.match(report, /Device & platform availability: unverified/);
 
-    // Also verify legacy Chinese "源码哈希" line in exported specs stays recognized.
+    // Also verify the legacy Chinese source-hash label in exported specs stays recognized.
     writeFileSync(
       join(root, "docs/design/export/Board.spec.md"),
       `- 源码哈希：\`${hash("board")}\`\n| x | dark | \`Board/a.dark.png\` |`,

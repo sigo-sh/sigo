@@ -1,6 +1,6 @@
-// Seam 1 夹具：用 Miniflare 跑已构建的 Worker（apps/relay/dist），绑定一个全新 D1 并套用已提交迁移。
-// 配置从 wrangler.jsonc 读取，测试与部署共用同一份 compatibility 设置和 binding。
-// 外发请求（GitHub OAuth 等）全部经 outbound 替身，测试不依赖网络。
+// Seam 1 fixture: runs the built Worker (apps/relay/dist) in Miniflare bound to a fresh D1 database with committed migrations applied.
+// Config is loaded from wrangler.jsonc so tests and production share the same compatibility settings and bindings.
+// Outbound requests (GitHub OAuth, etc.) go through the outbound fake so tests have no network dependency.
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -13,20 +13,20 @@ import { applyMigrations } from "./d1.ts";
 const workerScript = fileURLToPath(new URL("../dist/index.js", import.meta.url).href);
 const wranglerConfig = fileURLToPath(new URL("../wrangler.jsonc", import.meta.url).href);
 
-/** 测试服务的 better-auth 密钥；只用于测试，签名钥按它加密存库。 */
+/** better-auth secret for the test service; test-only, used to encrypt signing keys in storage. */
 export const TEST_AUTH_SECRET = "sigo-test-secret-0123456789abcdef";
 
 export interface ServiceOptions {
-  /** Worker 对外的 origin；Seam 1 用虚拟 https origin，浏览器测试传真实监听地址。 */
+  /** Public origin of the Worker; Seam 1 uses a synthetic https origin, while browser tests pass the real listen address. */
   origin?: string;
   webOrigin?: string;
-  /** 固定监听端口（浏览器测试需要）；不传则只能用 dispatchFetch。 */
+  /** Fixed listen port (needed for browser tests); omit to use dispatchFetch only. */
   port?: number;
-  /** 拦截 Worker 的所有外发请求，例如 GitHub 的 token 与用户接口。 */
+  /** Intercept all Worker outbound requests, such as GitHub token and user endpoints. */
   outbound?: (request: Request) => Response | Promise<Response>;
-  /** 追加或覆盖 Worker 变量，例如去掉某个登录方式的凭据。 */
+  /** Add or override Worker bindings, e.g. to omit credentials for a sign-in provider. */
   bindings?: Record<string, string>;
-  /** 把 D1 与 DO 落盘到这里；给了才能 `restart()` 并保留数据。 */
+  /** Persist D1 and DO state here; required to support `restart()` with data preserved. */
   persistRoot?: string;
 }
 
@@ -34,26 +34,26 @@ export interface ServiceRequest {
   method?: string;
   headers?: Record<string, string>;
   body?: string;
-  /** 客户端 IP，按 Cloudflare 边缘的方式写进 cf-connecting-ip。 */
+  /** Client IP, sent in cf-connecting-ip as at Cloudflare's edge. */
   ip?: string;
 }
 
 export interface TestService {
   origin: URL;
   webOrigin: string;
-  /** 以指定客户端 IP（cf-connecting-ip）请求 Worker，不跟随重定向。 */
+  /** Send a request to the Worker with the specified client IP (cf-connecting-ip) without following redirects. */
   fetch(path: string, init?: ServiceRequest): Promise<Response>;
   d1(): ReturnType<Miniflare["getD1Database"]>;
   readonly miniflare: Miniflare;
   /**
-   * 模拟中继重启：停掉 workerd 再在同一端口、同一份落盘数据上重新起，所有 WebSocket 都会断开。
-   * `whileDown` 在停机期间执行，用来断言中继不在时的行为。
+   * Simulate a Relay restart: stop workerd and restart on the same port and persisted data, dropping all WebSockets.
+   * `whileDown` runs while stopped to assert behavior when Relay is offline.
    */
   restart(whileDown?: () => Promise<void>): Promise<void>;
   dispose(): Promise<void>;
 }
 
-/** 默认的 OAuth 应用凭据；值本身无意义，只要求非空。 */
+/** Default OAuth app credentials; values are arbitrary, only required to be non-empty. */
 export const TEST_PROVIDER_BINDINGS: Record<string, string> = {
   GITHUB_CLIENT_ID: "test-github-client",
   GITHUB_CLIENT_SECRET: "test-github-secret",
@@ -62,9 +62,9 @@ export const TEST_PROVIDER_BINDINGS: Record<string, string> = {
 };
 
 /**
- * 已构建 Worker 的 Miniflare 选项：binding、compatibility 设置取自 wrangler.jsonc，脚本取 dist。
- * 显式列出单文件模块，避免 Miniflare 静态扫描 better-auth 里的变量动态 import
- *（只在 node:sqlite 分支才执行，Workers 部署不受影响）。Playwright 跨网用例也用它起中继。
+ * Miniflare options for the built Worker: bindings and compatibility settings come from wrangler.jsonc, script comes from dist.
+ * List a single-file module explicitly to avoid Miniflare statically scanning dynamic variable imports inside better-auth
+ * (only executed on the node:sqlite branch; Workers deployment is unaffected). Cross-network Playwright tests also use this to boot Relay.
  */
 export function relayWorkerOptions() {
   const { workerOptions } = unstable_getMiniflareWorkerOptions(wranglerConfig);
@@ -82,7 +82,7 @@ export async function startService(options: ServiceOptions = {}): Promise<TestSe
   const webOrigin = options.webOrigin ?? "https://web.test";
   const config: MiniflareOptions = {
     ...relayWorkerOptions(),
-    // 落盘时库名固定，重启后读回同一份数据。
+    // Use a fixed database name when persisting so restarts read back the same data.
     d1Databases: { DB: options.persistRoot ? "sigo" : randomUUID() },
     bindings: {
       SIGO_SERVICE_ORIGIN: origin.origin,
@@ -113,7 +113,7 @@ export async function startService(options: ServiceOptions = {}): Promise<TestSe
         headers: { ...headers, "cf-connecting-ip": ip },
         redirect: "manual",
       });
-      // 转成 Node 全局 Response，测试里不混用 Miniflare 的 undici 类型。
+      // Convert to Node's global Response so tests do not mix in Miniflare's undici types.
       const body = await response.arrayBuffer();
       return new Response(body.byteLength ? body : null, {
         status: response.status,
@@ -135,7 +135,7 @@ export async function startService(options: ServiceOptions = {}): Promise<TestSe
   };
 }
 
-/** 收集 Set-Cookie，按浏览器的方式回放成 Cookie 请求头。 */
+/** Collect Set-Cookie headers and replay them as a Cookie request header like a browser. */
 export class CookieJar {
   private cookies = new Map<string, string>();
 

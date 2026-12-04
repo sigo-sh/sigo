@@ -22,7 +22,7 @@ import { useLocalProjectionStreams } from "../environment/local-projection-strea
 
 export { parseLayoutView, type LayoutView };
 
-/** 结束目标可能已经变化，必须展示新布局并由用户重新确认。 */
+/** End target may have changed; must display the new layout and require user reconfirmation. */
 export class EndTargetChanged extends Error {
   constructor() {
     super("Layout changed. Select the terminal again and confirm ending it.");
@@ -73,43 +73,43 @@ async function isServerOutcomeUnknown(error: HTTPError): Promise<boolean> {
 }
 
 /**
- * 两份布局视图合并：较旧的版本不覆盖较新的。轮询请求可能先发出、推送先落地，旧响应回来时
- * 不能把已经更新的侧栏/标签栏退回去（ADR-0020「不闪回」）。推送快照不带仓库投影和待定落点时，
- * 沿用上一份读取的结果。
+ * Merge two layout views: older versions never overwrite newer ones. A polling request may start first while push lands first,
+ * so a stale response must not revert an already-updated sidebar/tab bar (ADR-0020 "no flash-back"). When a push snapshot omits
+ * repository projections or pending places, keep the previous read's values.
  */
 export function mergeLayoutView(current: LayoutView | undefined, next: LayoutView): LayoutView {
   if (!current) return next;
   if (current.version > next.version) return current;
   const merged = {
     ...next,
-    // 完整读取（带 repositories）就是这一轮的全部投影：待定落点没给就归一为空，
-    // 否则「先 pending、后来恢复」时缓存里的旧 pending 永远清不掉（SIGO-198 review J6）。
+    // Full read (with repositories) is the complete projection for this round: normalize omitted pendingRepositories to empty,
+    // otherwise stale pending entries would never clear after "pending first, recovered later" (SIGO-198 review J6).
     ...(next.repositories
       ? { pendingRepositories: next.pendingRepositories ?? [] }
       : next.pendingRepositories
         ? {}
         : current.pendingRepositories && { pendingRepositories: current.pendingRepositories }),
-    // 推送快照只带布局：仓库投影沿用上一份读取。
+    // Push snapshot carries layout only: keep repository projections from the previous read.
     ...(next.repositories ? {} : current.repositories && { repositories: current.repositories }),
-    // 落点和主目录随完整读取和推送更新；写入回执没有它们时沿用上一份。
+    // Places and home update on full reads and pushes; keep previous values when write receipts omit them.
     ...(next.places ? {} : current.places && { places: current.places }),
     ...(next.home ? {} : current.home && { home: current.home }),
   };
-  // 和 React Query 默认的 structural sharing 一致：内容没变时保留旧对象，
-  // 空闲轮询和重复回执不会让每个用布局的组件都重算重渲。
+  // Same as React Query's default structural sharing: keep the old object when content is unchanged,
+  // so idle polling and duplicate receipts do not re-compute or re-render every layout consumer.
   return replaceEqualDeep<LayoutView>(current, merged);
 }
 
 /**
- * 一台电脑上一个 core 的布局查询；侧栏按电脑汇总多个 core、多台电脑时用 useQueries 共用同一份缓存。
- * 还没选出电脑或 core（弹窗没有落点）时不请求，免得拿空 coreId 打一次环境。
- * 外部改动由 `useLayoutLive` 的推送即时写回缓存；这里的轮询只是推送断了（旧环境、重连期间）时的兜底，
- * 也顺带刷新随时间变化的仓库投影（分支、落后数）。
+ * Layout query for one core on a computer; the sidebar aggregates multiple cores per computer and shares the same cache via useQueries across computers.
+ * Do not query before a computer or core is selected (no placement in modal) to avoid hitting the environment with an empty coreId.
+ * External changes are written immediately by `useLayoutLive` push; polling here is only a fallback when push breaks (older environments, during reconnect),
+ * and also refreshes time-varying repository projections (branch, behind count).
  */
 export function layoutQuery(
   client: EnvironmentClient | undefined,
   coreId: string,
-  /** 电脑离线、等待批准或机器断线时为 false：不轮询，恢复后调用方重新启用（SIGO-195 review A5）。 */
+  /** False when computer is offline, awaiting approval, or machine target is disconnected: skip polling and re-enable on recovery (SIGO-195 review A5). */
   enabled = true,
 ) {
   return queryOptions({
@@ -128,13 +128,13 @@ export function layoutQuery(
         .json();
       return parseLayoutView(reply);
     },
-    // 轮询响应可能晚于推送到达：旧快照不覆盖新快照。
+    // Polling response may arrive after push: stale snapshot must not overwrite newer snapshot.
     structuralSharing: (current, next) =>
       mergeLayoutView(current as LayoutView | undefined, next as LayoutView),
   });
 }
 
-/** 一台电脑上一个 core 的布局与编辑；还没选出电脑（`computer` 为 undefined）或 core 时不请求。 */
+/** Layout read and edit for one core on a computer; does not query when `computer` is undefined or coreId is empty. */
 export function useLayout(computer: EnvironmentClient | undefined, coreId: string, enabled = true) {
   const client = useQueryClient();
   const query = layoutQuery(computer, coreId, enabled);
@@ -142,7 +142,7 @@ export function useLayout(computer: EnvironmentClient | undefined, coreId: strin
   const layout = useQuery(query);
 
   function publish(snapshot: LayoutSnapshot) {
-    // 写入回执只带布局；仓库投影沿用上次读到的，等下次读取再刷新。
+    // Write receipt carries layout only; keep repository projections from the previous read until the next refresh.
     client.setQueryData<LayoutView>(queryKey, (current) => mergeLayoutView(current, snapshot));
   }
 
@@ -204,7 +204,7 @@ export function useLayout(computer: EnvironmentClient | undefined, coreId: strin
             }
             throw error;
           }
-          // 请求已发出但未收到任何 HTTP 回执（断连、超时、连接重置）：归为结果未知，严禁自动重放。
+          // Request was sent but no HTTP receipt arrived (disconnect, timeout, connection reset): classify as outcome unknown, never auto-replay.
           throw new LayoutWriteOutcomeUnknown();
         }
       }
@@ -217,7 +217,7 @@ export function useLayout(computer: EnvironmentClient | undefined, coreId: strin
     onSettled: () => client.invalidateQueries({ queryKey }),
   });
 
-  /** 布局被环境直接改过（例如重新运行后窗格改放新终端）时立刻重读，不等下一次轮询。 */
+  /** Re-read immediately when layout was modified directly by the environment (e.g. pane replaced with a new terminal after rerun), without waiting for the next poll. */
   function refresh() {
     void client.invalidateQueries({ queryKey });
   }
@@ -225,7 +225,7 @@ export function useLayout(computer: EnvironmentClient | undefined, coreId: strin
   return { layout, edit, refresh };
 }
 
-/** 布局流重连的间隔：先快后慢，最多 10 秒一次；推送断开时查询的兜底轮询继续跑。 */
+/** Layout stream reconnect interval: starts fast then backs off up to 10 s; query fallback polling keeps running while push is down. */
 const LIVE_RETRY_MIN_MS = 500;
 const LIVE_RETRY_MAX_MS = 10_000;
 
@@ -240,14 +240,14 @@ export function useLayoutPushAvailable(client: EnvironmentClient | undefined, co
 }
 
 /**
- * 订阅一台电脑上多个 core 的布局变化（共用单条 `/api/layout/watch` 连接，保护本机浏览器 HTTP/1.1 6 连接池）：
- * - 单 core 时沿用 `{ coreId }` 请求体，兼容旧版 Companion；
- * - 多 core 时合并为 `{ coreIds }` 单流推送，按事件里的 `coreId` 写回各自缓存。
+ * Subscribe to layout changes across multiple cores on a computer (sharing a single `/api/layout/watch` connection to protect the browser's HTTP/1.1 6-connection pool):
+ * - Single core keeps `{ coreId }` payload for older Companion compatibility;
+ * - Multiple cores merge into a `{ coreIds }` single stream and write back to each cache by `coreId`.
  */
 export function useLayoutLiveBatch(
   client: EnvironmentClient | undefined,
   coreIds: readonly string[],
-  /** 电脑离线或机器断线时为 false：不挂推送，恢复后重新挂上（SIGO-195 review A5）。 */
+  /** False when computer is offline or machine target is disconnected: skip push and re-attach on recovery (SIGO-195 review A5). */
   enabled = true,
 ): void {
   const single = useLocalProjectionStreams();
@@ -293,7 +293,7 @@ export function useLayoutLiveBatch(
           json: payload,
           signal: controller.signal,
         });
-        // 旧环境没有这条路由（404）或不支持文档通知（501）：直接退回查询自己的轮询，不再反复重连。
+        // Older environment lacks this route (404) or does not support document notifications (501): fall back to query polling without reconnecting repeatedly.
         if (response.status === 404 || response.status === 501) {
           setAllLive(false);
           return;
@@ -318,7 +318,7 @@ export function useLayoutLiveBatch(
         for await (const event of readLayoutEvents(chunks())) {
           const targetCoreId = event.coreId ?? targets[0];
           if (!targetCoreId || !targetSet.has(targetCoreId)) continue;
-          // 只有真的收到快照才认为流可用；200 后立刻断掉的流仍按失败退避重连。
+          // Consider the stream live only after actually receiving a snapshot; a stream that closes right after 200 still backs off and reconnects as a failure.
           if (!liveTargets.has(targetCoreId)) {
             liveTargets.add(targetCoreId);
             attempt = 0;
@@ -353,21 +353,21 @@ export function useLayoutLiveBatch(
 }
 
 /**
- * 订阅这台电脑上一个 core 的布局变化（SIGO-196）：先收到当前快照，之后外部客户端或另一端写入时
- * 即时写进布局缓存，不用等轮询。断线后自动重连并补读最新文档；旧版 Companion 没有这条路由回 404，
- * 有路由但环境没有文档通知回 501，都退回查询自己的轮询。
+ * Subscribe to layout changes for one core on this computer (SIGO-196): receives the current snapshot first, then writes external or remote edits
+ * into the layout cache immediately without waiting for polling. Automatically reconnects and catches up on disconnect; older Companion without
+ * this route returns 404, and environments with the route but no document notifications return 501, both falling back to query polling.
  */
 export function useLayoutLive(
   client: EnvironmentClient | undefined,
   coreId: string,
-  /** 电脑离线或机器断线时为 false：不挂推送，恢复后重新挂上（SIGO-195 review A5）。 */
+  /** False when computer is offline or machine target is disconnected: skip push and re-attach on recovery (SIGO-195 review A5). */
   enabled = true,
 ) {
   const single = useLocalProjectionStreams();
   const streaming = enabled && (client?.target.via !== "local" || single);
   useLayoutLiveBatch(client, coreId ? [coreId] : [], enabled);
-  /** 收到过至少一条推送快照：页面用它判断推送真的接上了（测试和折叠状态排查可见）。 */
+  /** Received at least one pushed snapshot: pages use this to check whether push is truly connected (for tests and collapsed-state diagnostics). */
   const live = useLayoutPushAvailable(client, coreId);
-  // 停用的 core 不报告「推送已接上」；重新启用时等第一条快照再翻真。
+  // Disabled cores do not report "push connected"; wait for the first snapshot before flipping true on re-enable.
   return streaming && live;
 }

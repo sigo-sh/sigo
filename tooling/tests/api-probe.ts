@@ -1,17 +1,17 @@
 import type { Page } from "@playwright/test";
 import { responseFrame } from "@sigo/relay/contract";
 
-// 页面发往环境的 `/api/*` 请求，两种传输同一套观察与干预：
-// - 经中继：在浏览器的加密边界观察 `{path, body, session}`，并按密文认证标签找到对应的 WebSocket。
-//   可扣住请求、丢掉响应，或读取响应状态并暂缓观察流中的指定帧。
-// - 本机工作台：同源 `fetch("/api/…")`（本机主人 cookie），这里包一层 `window.fetch` 记请求体、扣住或丢掉回复。
-// 能按路径扣住下一条请求，或在环境已经处理请求后丢掉它的回复，模拟回执丢失。
-// 只在测试页面里注入，产品代码没有任何钩子。
+// Same observation and fault-injection hooks for `/api/*` requests from the page to the environment across both transports:
+// - Via Relay: observes `{path, body, session}` at the browser encryption boundary and matches the corresponding WebSocket via ciphertext auth tag.
+//   Can hold requests, drop responses, or read response status and hold specific frames on the stream.
+// - Local workbench: same-origin `fetch("/api/...")` (Local owner cookie); wraps `window.fetch` to record bodies, hold requests, or drop replies.
+// Can hold the next matching request by path, or drop its reply after the environment has processed it to simulate lost acknowledgements.
+// Injected only in test pages; product code has no hooks.
 
 export interface ApiRequestRecord {
   path: string;
   body: unknown;
-  /** 启用中继响应探针时记录的环境状态码。 */
+  /** Environment status code recorded when the Relay response probe is enabled. */
   status?: number;
 }
 
@@ -75,7 +75,7 @@ function probe({
       : new Uint8Array(data);
   }
 
-  // 隧道会在密文前拼接临时公钥，尾部仍是 AES-GCM 的 16 字节认证标签。
+  // The tunnel prepends an ephemeral public key before the ciphertext; the trailing 16 bytes remain the AES-GCM auth tag.
   const frameTag = (data: BufferSource) => String.fromCharCode(...bytesOf(data).subarray(-16));
   function takeAction(path: string, body: string) {
     const index = rules.findIndex(
@@ -118,7 +118,7 @@ function probe({
     const decrypt = crypto.subtle.decrypt.bind(crypto.subtle);
     const encoder = new TextEncoder();
     let emptyResponse = config.relayEmptyResponse;
-    // 在页面正常解密后读取响应状态或暂缓一个帧，保留密文传输与服务端处理。
+    // Read response status or hold a frame after normal decryption, preserving encrypted transport and server-side handling.
     crypto.subtle.decrypt = async (algorithm, key, data) => {
       const plain = await decrypt(algorithm, key, data);
       const buffer = ArrayBuffer.isView(data) ? data.buffer : data;
@@ -168,7 +168,7 @@ function probe({
       return plain;
     };
   }
-  // 本机工作台：同源 `/api/*` 直接 fetch。
+  // Local workbench: same-origin `/api/*` uses direct fetch.
   const nativeFetch = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     const request = new Request(input, init);
@@ -187,7 +187,7 @@ function probe({
     const response = await nativeFetch(request);
     if (action === "hold-reply") await new Promise<void>((resolve) => held.push(resolve));
     if (action !== "lose") return response;
-    // 环境已处理请求：丢掉回复，页面不知道请求是否送达。
+    // Environment already processed the request: discard the reply so the page cannot tell whether it arrived.
     await response.body?.cancel();
     throw new TypeError("Failed to fetch");
   };
@@ -234,7 +234,7 @@ function probe({
           event.data instanceof ArrayBuffer
         )
           incoming.set(event.data, this.#entry);
-        // 环境已处理请求并回了响应头：丢掉它并断开，客户端不知道请求是否送达。
+        // Environment already processed the request and returned response headers: drop it and disconnect so the client cannot tell whether it arrived.
         if (this.#lose && this.#sent) {
           this.#lose = false;
           this.close();
@@ -267,20 +267,20 @@ function probe({
 export async function installApiProbe(page: Page, options: ApiProbeOptions = {}) {
   await page.addInitScript(probe, { options, frames: responseFrame });
   return {
-    /** 已发出的 `/api/*` 请求（可按路径过滤）。 */
+    /** Sent `/api/*` requests (optionally filtered by path). */
     requests: (path?: string) =>
       page.evaluate(
         (filter) =>
           (window.apiProbe?.requests ?? []).filter(({ path }) => !filter || path === filter),
         path,
       ),
-    /** 扣住下一条该路径（且请求体含 match）的请求，直到 release。 */
+    /** Hold the next request matching path (and containing `match` in body) until `release`. */
     hold: (path: string, match?: string) =>
       page.evaluate(([value, text]) => window.apiProbe?.hold(value, text), [path, match] as const),
-    /** 下一条该路径（且请求体含 match）的请求送达环境后丢掉回复。 */
+    /** Deliver the next matching request to the environment, then drop its reply. */
     lose: (path: string, match?: string) =>
       page.evaluate(([value, text]) => window.apiProbe?.lose(value, text), [path, match] as const),
-    /** 本机工作台：请求已完成，暂扣回执让编辑仍处于等待状态。 */
+    /** Local workbench: request completed, hold its reply so the edit remains in pending state. */
     holdReply: (path: string, match?: string) =>
       page.evaluate(([value, text]) => window.apiProbe?.holdReply(value, text), [
         path,
@@ -288,7 +288,7 @@ export async function installApiProbe(page: Page, options: ApiProbeOptions = {})
       ] as const),
     held: () => page.evaluate(() => window.apiProbe?.held() ?? 0),
     release: () => page.evaluate(() => window.apiProbe?.release()),
-    /** 暂缓一个匹配的中继响应帧。提供 data 时匹配数据帧，否则匹配响应头。 */
+    /** Hold one matching Relay response frame. Matches data frames when `data` is provided, otherwise header frames. */
     holdRelayResponse: (gate: RelayResponseGate) =>
       page.evaluate((value) => window.apiProbe?.holdRelayResponse(value), gate),
     heldRelayResponses: () => page.evaluate(() => window.apiProbe?.heldRelayResponses() ?? 0),
@@ -296,7 +296,7 @@ export async function installApiProbe(page: Page, options: ApiProbeOptions = {})
   };
 }
 
-/** 页面在本标签页保存的 AccessSession（Web 存在 sessionStorage）。 */
+/** AccessSession stored by the page in this tab (stored in sessionStorage by Web). */
 export function pageAccessSession(page: Page) {
   return page.evaluate(
     () =>

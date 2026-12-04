@@ -2,7 +2,7 @@ import { nodeTerminals, type LayoutNode } from "@sigo/layout/contract";
 import { shownTitle, tabLabel as label, type TabLabelTerminal } from "@sigo/terminals/contract";
 import { describe, expect, it } from "vitest";
 
-// 期望值来自 herdr-app `defaults/mods/tabs/main.js` 的 `label()` 与 `terminal::shown_title` 的用例。
+// Expected values come from herdr-app `defaults/mods/tabs/main.js` `label()` and `terminal::shown_title` test cases.
 
 const pane = (id: string, terminal?: string): LayoutNode => ({
   id,
@@ -18,7 +18,7 @@ function terminals(...list: TabLabelTerminal[]) {
   return list;
 }
 
-/** 与壳里一样：layout 给出窗格顺序，terminals 算显示名。 */
+/** Same as in the shell: layout supplies Pane order, terminals supplies display names. */
 function tabLabel(
   tab: { name?: string | null; root: LayoutNode },
   list: TabLabelTerminal[],

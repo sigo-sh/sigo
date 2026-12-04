@@ -1,8 +1,8 @@
-//! Sigo 终端渲染器（SIGO-182，ADR-0018）。
+//! Sigo terminal renderer (SIGO-182, ADR-0018).
 //!
-//! 输入是 @sigo/terminal-vt 解析 worker 写的屏幕 SAB（ADR-0028），按行经 [`packed`] 写进 [`grid::Grid`]；[`scene`]
-//! 把脏行换成实例数据（字形经 [`font`] 字体栈整形光栅、[`glyphs`] 摆放，SIGO-184），[`gpu::GpuRenderer`] 用 wgpu 一次实例化绘制整屏。同一份代码两种形态：wasm + WebGPU
-//! （[`web`]，单画布：主线程里画）与原生 Metal（SIGO-190 原型再接）。
+//! Input is the screen SAB written by the @sigo/terminal-vt parser worker (ADR-0028), written row-by-row into [`grid::Grid`] via [`packed`]. [`scene`]
+//! converts dirty rows into instance data (glyphs shaped and rasterized via the [`font`] stack and placed by [`glyphs`], SIGO-184), and [`gpu::GpuRenderer`] draws the entire screen in a single instanced wgpu pass. One codebase, two targets: wasm + WebGPU
+//! ([`web`], single-canvas: rendered on the main thread) and native Metal (to be wired in the SIGO-190 prototype).
 
 pub mod atlas;
 pub mod color;

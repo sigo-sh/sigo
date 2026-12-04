@@ -36,7 +36,7 @@ export function WorkbenchOverlaysProvider({ children }: { children: ReactNode })
   if (palette?.open && !paletteOpen) setPalette({ ...palette, open: false });
   const navigate = useNavigate();
   const targets = useShortcutTargets();
-  // 面板随侧栏挂载。关闭设置前先确认面板确实有入口，等待授权或没有目录时保留设置。
+  // Palette mounts with the sidebar. Confirm the palette trigger is available before closing Settings so Settings stays open while awaiting approval or without a directory.
   const paletteUnavailable = targets.get("command-palette")?.available
     ? undefined
     : "This computer's terminal directory is not available yet";
@@ -67,7 +67,7 @@ export function WorkbenchOverlaysProvider({ children }: { children: ReactNode })
     const { target } = focus;
     returnFocus.current = undefined;
     const active = activeFocus();
-    // 选择重命名等动作时，动作会把焦点交给自己的控件。
+    // When choosing an action like rename, that action moves focus to its own control.
     if (
       active &&
       active !== target &&

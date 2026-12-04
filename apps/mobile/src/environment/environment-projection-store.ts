@@ -18,17 +18,17 @@ import { EnvironmentError, type EnvironmentConnection } from "./connection.ts";
 import { AccessRefused, ApprovalPending, type WaitingApproval } from "./join.ts";
 import type { ComputerRefusal } from "./open-computer.ts";
 
-// 移动端统一环境投影流核心 Store（React-free，SIGO-263）：
-// - 通过中继 E2E 加密通道订阅 Companion 的 `POST /api/environment/stream`（首帧快照 + 增量 delta/status/heartbeat）。
-// - 消费落后或重连时从新快照恢复，消除稳态每 5 秒轮询 `/api/terminals`。
-// - 保留等待设备批准时的 `APPROVAL_POLL_MS` 轮询；设备授权撤销（401/403 或流 EOF 探测被拒）后
-//   立即停流、清空受保护目录并停留在 `refused` 状态，不再重连。
-// - 同一台电脑的 Spaces 页与终端页共享同一个 store 和单条投影流；所有订阅者释放（例如进后台）时
-//   安全中止流节省电量，回前台或网络恢复立即重连对齐最新状态。
+// Mobile unified environment projection stream core Store (React-free, SIGO-263):
+// - Subscribes to Companion's `POST /api/environment/stream` over the Relay E2E encrypted tunnel (initial snapshot + incremental delta/status/heartbeat).
+// - Recovers from a fresh snapshot on lag or reconnect, eliminating steady-state 5s polling of `/api/terminals`.
+// - Keeps `APPROVAL_POLL_MS` polling while waiting for device approval; upon device authorization revocation
+//   (401/403 or stream EOF probe refusal), immediately stops the stream, clears protected directories, and stays in `refused` without reconnecting.
+// - The Spaces screen and terminal screen for the same computer share one store and a single projection stream; when all subscribers release
+//   (e.g. backgrounding), safely aborts the stream to save battery, and immediately reconnects on foregrounding or network recovery.
 
-/** 等待批准时多久查一次状态：批准后要「自动打开」。 */
+/** Poll interval while waiting for approval: auto-opens once approved. */
 export const APPROVAL_POLL_MS = DEFAULT_APPROVAL_POLL_MS;
-/** 流正常结束（EOF）时做一次轻量访问复核的超时，用于及时识别设备撤销。 */
+/** Timeout for lightweight access probe on clean stream EOF to detect device revocation promptly. */
 const ACCESS_PROBE_TIMEOUT_MS = 4_000;
 
 export type MobileEnvironmentPhase = "loading" | "ready" | "waiting" | "refused" | "failed";
@@ -39,7 +39,7 @@ export interface MobileEnvironmentProjectionState {
   readonly waiting: WaitingApproval | undefined;
   readonly refusal: ComputerRefusal | undefined;
   readonly transport: ClientTransportScope;
-  /** Companion 已连通但本机 core 不可用（503 `core_unavailable`），需归因为 `local_core` 并持续退避重连。 */
+  /** Companion is reachable but the local core is unavailable (503 `core_unavailable`); attribute to `local_core` and keep retrying with backoff. */
   readonly coreUnavailable: boolean;
   readonly updatedAt: number;
   readonly disconnectedAt: number | undefined;
@@ -129,8 +129,9 @@ export class MobileEnvironmentProjectionStore {
   getSnapshot = (): MobileEnvironmentProjectionState => this.#state;
 
   /**
-   * 声明一个活跃消费者（例如页面可见且 App 在前台）。
-   * 首个活跃消费者进入时启动投影流；所有消费者离开（如进后台）时立即中止流节省电量，但保留最近快照。
+   * Declare an active consumer (e.g. screen visible and app in foreground).
+   * Starts the projection stream when the first active consumer enters; immediately aborts the stream
+   * to save battery when all consumers leave (e.g. backgrounding), while retaining the latest snapshot.
    */
   retain(): () => void {
     this.#retainers += 1;
@@ -150,7 +151,7 @@ export class MobileEnvironmentProjectionStore {
     };
   }
 
-  /** 网络恢复或用户触发：立即唤醒退避等待并重连对齐快照；已撤销状态不会自动重连。 */
+  /** On network recovery or user trigger: immediately wake backoff wait and reconnect to sync snapshot; refused state never auto-reconnects. */
   reconnectNow(): void {
     if (this.#retainers === 0) return;
     if (this.#state.phase === "refused") return;
@@ -165,7 +166,7 @@ export class MobileEnvironmentProjectionStore {
     }
   }
 
-  /** 用户显式点按「重试」：清空失败/拒绝态并重新建立连接。 */
+  /** Explicit user tap on "Retry": clear failed/refused state and re-establish connection. */
   retry(): void {
     this.#stop();
     this.#forceSnapshotReset = true;
@@ -184,7 +185,7 @@ export class MobileEnvironmentProjectionStore {
     }
   }
 
-  /** 测试或登出清理：立即中止残留流并恢复初始状态。 */
+  /** Test or sign-out cleanup: immediately abort any lingering stream and reset to initial state. */
   dispose(): void {
     this.#retainers = 0;
     this.#stop();
@@ -382,8 +383,8 @@ export class MobileEnvironmentProjectionStore {
             return;
           }
           if (isCoreUnavailableError(error)) {
-            // Companion 已连通但本机 core 尚不可用（503 core_unavailable）：
-            // 归因为 local_core 失联而非中继断链，并继续按退避重连直到恢复。
+            // Companion is reachable but local core is not yet available (503 core_unavailable):
+            // attribute to local_core disconnection rather than Relay drop, and keep retrying with backoff until recovered.
             this.#markCoreUnavailable();
           } else if (this.#state.projection === undefined) {
             this.#setState({
@@ -446,7 +447,7 @@ export class MobileEnvironmentProjectionStore {
 
 const stores = new Map<string, MobileEnvironmentProjectionStore>();
 
-/** 按连接身份（服务 + 环境 id）共享同一个投影 store，Spaces 与终端页复用同一条流。 */
+/** Share a single projection store per connection identity (service + environment ID), reusing one stream across Spaces and terminal views. */
 export function getEnvironmentProjectionStore(
   connection: EnvironmentConnection,
 ): MobileEnvironmentProjectionStore {
@@ -458,7 +459,7 @@ export function getEnvironmentProjectionStore(
   return store;
 }
 
-/** 退出登录或单测清理：释放全部共享投影 store 并中止流。 */
+/** Sign-out or unit test cleanup: dispose all shared projection stores and abort streams. */
 export function resetEnvironmentProjectionStores(): void {
   for (const store of stores.values()) {
     store.dispose();

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-/** 每 30 秒走一次的当前时间：Inbox 行和等你回复条里的「N 分钟」随它刷新。 */
+/** Current timestamp ticking every 30 seconds: Inbox rows and "N min" labels in the Quick reply bar refresh with it. */
 export function useNow(): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {

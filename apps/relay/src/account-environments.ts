@@ -21,8 +21,8 @@ import {
 import type { Database } from "./database.ts";
 import type { EnvironmentStatus } from "./environment-relay.ts";
 
-// 账号下的环境（ACCOUNT_ENVIRONMENTS_PATH）：accounts 认出 Bearer 会话的账号，relay 持有 EnvironmentLink。
-// Companion（`sigo login` 之后）POST 登记；Web「我的电脑」GET 列出。
+// Environments under an Account (ACCOUNT_ENVIRONMENTS_PATH): accounts identifies the Bearer session's account, and relay holds EnvironmentLink.
+// Companion registers via POST (after `sigo login`); Web "My computers" lists them via GET.
 
 const MAX_BODY = 1024;
 
@@ -36,7 +36,7 @@ export async function handleAccountEnvironments(
   config: AccountServiceConfig,
   db: Database,
   statuses: (environmentIds: string[]) => Promise<EnvironmentStatus[]>,
-  /** Account.environmentQuota（`readEnvironmentQuota`）。 */
+  /** Account.environmentQuota (`readEnvironmentQuota`). */
   quota: number,
 ): Promise<Response> {
   const cors = new WebCors(config.webOrigin);
@@ -94,8 +94,8 @@ export async function handleAccountEnvironments(
 }
 
 /**
- * ENVIRONMENT_LINK_STATUS_PATH：环境本机查询自己是否仍挂在账号上。
- * 只给 Companion 用，不开 CORS；回答的是调用方已知的（环境, 账号）是否仍配对。
+ * ENVIRONMENT_LINK_STATUS_PATH: lets an Environment locally query whether it is still linked to an Account.
+ * Companion-only without CORS; answers whether the caller's known (environment, account) pair is still linked.
  */
 export async function handleEnvironmentLinkStatus(
   request: Request,

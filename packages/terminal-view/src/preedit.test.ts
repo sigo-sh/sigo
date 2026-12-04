@@ -11,10 +11,11 @@ afterEach(() => {
   resetSyntheticIme();
 });
 
-// 预编辑串由渲染器画在光标格（交互图层，SIGO-185）：这里读视图推给渲染器的预编辑格子，每个字素
-// [列, 行, 宽度, 输入法选中]。画法（字形、下划线、反色）的像素验收在 @sigo/terminal-renderer 的 interaction.test。
+// Preedit strings are drawn at the cursor cell by the renderer (interactive overlay, SIGO-185): here we inspect the preedit
+// cells pushed by the view to the renderer, where each grapheme is [col, row, width, imeSelected].
+// Pixel acceptance for rendering (glyphs, underlines, inversion) lives in @sigo/terminal-renderer's interaction.test.
 
-/** 光标隐藏（DECTCEM）：预编辑串仍按真实光标定位。 */
+/** Cursor hidden (DECTCEM): preedit string still positions at the real cursor. */
 const HIDE_CURSOR = "\x1b[2J\x1b[H\x1b[?25l";
 
 async function focused(options: Parameters<typeof mountForTest>[0] = {}) {
@@ -24,7 +25,7 @@ async function focused(options: Parameters<typeof mountForTest>[0] = {}) {
   return mounted;
 }
 
-/** 推给渲染器的预编辑格子：[列, 行, 宽度, 选中]；没有预编辑时为空。 */
+/** Preedit cells pushed to the renderer: [col, row, width, selected]; empty when there is no preedit. */
 function preedit(m: Mounted) {
   const cells = m.renderer.layer?.preedit?.cells ?? new Uint32Array(0);
   const out: [number, number, number, boolean][] = [];
@@ -98,7 +99,7 @@ describe("预编辑串画在光标处", () => {
     mounted = await mountForTest();
     const m = mounted;
     await m.write(HIDE_CURSOR);
-    // 宿主放进一个可滚动的窄容器，页面本身也滚动过。
+    // Mount the host inside a narrow scrollable container while the page itself is also scrolled.
     const scroller = document.createElement("div");
     Object.assign(scroller.style, { width: "120px", height: "60px", overflow: "auto" });
     const spacer = document.createElement("div");

@@ -6,8 +6,8 @@ import { expect, test as base, type Locator } from "@playwright/test";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { isolatedCore, space, tab, writeSpaces } from "./workbench-route-fixture.ts";
 
-// ADR-0025 修订：Inbox、Space、Tab 点击后的下一帧切换底色（data-selected），
-// 主区与读屏选中态（aria-*）随窗口交接发布后跟上（SIGO-295 起交接立即发布，不再有观察闸门可扣）。
+// ADR-0025 amendment: Inbox, Space, and Tab update selection background (`data-selected`) on the next frame after click,
+// while the main area and screen-reader selection (`aria-*`) follow once the window handoff publishes (instant since SIGO-295, no observe gate to hold).
 
 interface Scene {
   ask: string;
@@ -58,7 +58,7 @@ const test = base.extend<{ scene: Scene }>({
   },
 });
 
-/** 点击后第二帧读入口状态：下一次可提交的显示帧之内。 */
+/** Read entry state on the second frame after click: within the next committable display frame. */
 function afterTwoFrames(target: Locator, read: string) {
   return target.evaluate(
     (element, selector) =>

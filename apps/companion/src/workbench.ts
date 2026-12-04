@@ -49,23 +49,24 @@ import type { TerminalReruns } from "./terminal-rerun.ts";
 
 export { TerminalReruns } from "./terminal-rerun.ts";
 
-// 工作台接口（终端目录、布局、新建终端、重跑、Inbox 流和标记；终端画面与输入走数据通道，ADR-0028）：输入是一条已解析出路径的请求，
-// 输出是 Web `Response`，流式回复带 `ReadableStream`。Companion 的 HTTP 服务把它写回 Node 响应，
-// 桌面主进程在自定义协议 handler 里直接返回它，不经本机监听（ADR-0011）。
+// Workbench API (terminal directory, layout, new terminal, rerun, Inbox stream, and marks; terminal screen and input
+// travel over the data channel per ADR-0028): input is a request with a parsed path, output is a Web `Response`
+// with `ReadableStream` for streaming replies. Companion's HTTP server writes it back to Node responses, and the
+// Desktop main process returns it directly inside the custom protocol handler without going through the local listener (ADR-0011).
 
 export const MAX_WORKBENCH_BODY_BYTES = 4096;
 
-/** 一条工作台请求：方法、路径（只含 path，不含查询串）和按需读取的 JSON 请求体。 */
+/** Workbench request: method, path (path only, without query string), and lazily read JSON body. */
 export interface WorkbenchRequest {
   method: string;
   path: string;
-  /** 请求体按 JSON 解析的结果；类型不是 `application/json`、超过上限或解析失败时为 undefined。 */
+  /** JSON-parsed request body; undefined if content type is not `application/json`, size exceeds limit, or parsing fails. */
   json: () => Promise<unknown>;
-  /** 请求方已经断开（客户端关掉连接）；流在第一条事件之前就能据此停下。 */
+  /** Caller disconnected (client closed connection); streams can stop before the first event. */
   signal?: AbortSignal;
 }
 
-/** 请求体字节按工作台规则解析：只认 `application/json`，超过上限或不是合法 JSON 时为 undefined。 */
+/** Parse request body bytes per workbench rules: accepts `application/json` only, returns undefined on overflow or invalid JSON. */
 export function parseWorkbenchJson(
   contentType: string | null | undefined,
   body: Uint8Array,
@@ -102,7 +103,7 @@ function ndjson(event: object): Uint8Array {
   return encoder.encode(JSON.stringify(event) + "\n");
 }
 
-/** 布局流的一条快照事件；除布局本身外只带不读 Git 的落点和主目录，仓库投影随下一次读取刷新。 */
+/** Snapshot event for the layout stream: includes layout, non-Git places, and home directory; repository projection refreshes on the next full read. */
 function layoutEvent(
   snapshot: LayoutSnapshot,
   places: Record<string, string> | undefined,
@@ -119,15 +120,15 @@ function layoutEvent(
   );
 }
 
-/** 流的缓冲上限，和 Node 可写流的默认值一致：超过它就等消费方读走（对应原来的 drain）。 */
+/** Stream buffer high-water mark, matching Node writable streams: pauses above this until the consumer drains. */
 const STREAM_HIGH_WATER_BYTES = 16 * 1024;
 
-/** 已排队但消费方还没读走的字节数。 */
+/** Queued bytes not yet read by the consumer. */
 function backlog(sink: ReadableStreamDefaultController<Uint8Array>): number {
   return STREAM_HIGH_WATER_BYTES - (sink.desiredSize ?? 0);
 }
 
-/** 一个目标上的仓库投影：本机用 `RepositoryProjector`，`hc machine` 用远端执行（SIGO-200）。 */
+/** Repository projection for a target: uses `RepositoryProjector` locally and remote execution for `hc machine` (SIGO-200). */
 export interface RepositoryProjectionService {
   project(
     places: readonly string[],
@@ -140,13 +141,13 @@ export interface RepositoryProjectionService {
   ): Promise<{ kind: "added"; path: string } | { kind: "rejected"; reason: WorktreeRejection }>;
 }
 
-/** 一个工作台目标：本机 core 或 `hc machine` 远端；仓库投影按它选执行位置。 */
+/** Workbench target: local core or `hc machine` remote; repository projection chooses where to run based on this. */
 export interface WorkbenchTarget {
   coreId: string;
   machine?: CoreMachineTarget | undefined;
 }
 
-/** 仓库投影的来源：按目标选投影组件，加上该 core 上终端的前台 cwd（地址 → cwd）。 */
+/** Repository projection source: selects projector per target, plus foreground cwds of terminals on that core (`address -> cwd`). */
 export interface WorkbenchRepositories {
   cwds: (coreId: string) => ReadonlyMap<string, string>;
   projectorFor: (target: WorkbenchTarget) => RepositoryProjectionService;
@@ -156,23 +157,23 @@ export interface WorkbenchOptions {
   coreSessions: CoreSessions;
   terminalControl: TerminalControl;
   environmentId: string;
-  /** 重新运行已退出的程序；跨请求共用一个，才能合并同一个终端的并发请求。 */
+  /** Reruns exited programs; shared across requests so concurrent requests for the same terminal coalesce. */
   reruns: TerminalReruns;
-  /** 给了就在布局读取的回复里附上各 Space 的仓库投影（ADR-0009）；桌面主进程和 Companion 都接入。 */
+  /** When provided, attaches per-Space repository projections to layout read replies (ADR-0009); wired by both Desktop main process and Companion. */
   repositories?: WorkbenchRepositories;
-  /** 每个 core 一条布局推送的共享 hub；没有接入时 `/api/layout/watch` 回 501。 */
+  /** Shared hub pushing layout updates once per core; `/api/layout/watch` returns 501 when absent. */
   layoutWatches?: LayoutWatchHub;
-  /** 每次读终端目录的成败（Companion 据此记连接日志）：成功时给出运行中的终端数。 */
+  /** Reports success or failure of each terminal directory read (used by Companion connection logs), with live terminal count on success. */
   onDirectoryRead?: (result: { live: number } | { error: unknown }) => void;
 }
 
-/** 环境用户的登录 shell 和主目录：新建终端包成 `[shell, "-l", "-c", 命令]`，没有仓库的 Space 在主目录里开。 */
+/** Environment user's login shell and home directory: new terminals wrap `[shell, "-l", "-c", command]`, and repo-less Spaces open in home. */
 function loginShell(): string {
   try {
     const { shell } = userInfo();
     if (shell) return shell;
   } catch {
-    // 有的系统账号查不到 passwd 记录，退回环境变量。
+    // Some system accounts have no passwd entry; fall back to environment variables.
   }
   return process.env.SHELL || "/bin/sh";
 }
@@ -184,9 +185,10 @@ const terminalCwdSchema = z.object({
 });
 
 /**
- * 新建终端在某个 core 上的落点（ADR-0008）：工作树标识通常只认这个 Space 所在仓库投影里的工作树；
- * 工作树入口打开一个还没有 Space 的检出时，`space` 为空、`worktree` 是目标机给出的检出目录，
- * 必须核对它现在仍是本机目录，不存在就拒绝，不能退回主目录（SIGO-199 review K2）。
+ * Launch placement for new terminals on a core (ADR-0008): worktree identifiers normally come only from the
+ * Space's repository projection; when opening a checkout that has no Space yet from the worktree entry point,
+ * `space` is null and `worktree` is the target-machine checkout directory, which must be verified to exist as
+ * a local directory and rejected instead of falling back to home if missing (SIGO-199 review K2).
  */
 export function coreTerminalLauncher(
   core: Pick<CoreSession, "run" | "kill" | "terminal" | "machine">,
@@ -196,7 +198,7 @@ export function coreTerminalLauncher(
   home: string = homedir(),
 ): TerminalLauncher {
   const machine = core.machine;
-  /** 目标机上的目录检查：本机直接 stat，`hc machine` 经 core 在远端跑 `test -d`。 */
+  /** Directory check on target machine: `stat` locally, or `test -d` over core for `hc machine`. */
   async function directory(path: string): Promise<boolean> {
     if (!machine) {
       try {
@@ -217,7 +219,7 @@ export function coreTerminalLauncher(
   }
   const target = { coreId, ...(machine && { machine }) };
   const projector = repositories ? repositories.projectorFor(target) : undefined;
-  /** 没有可用目录时的默认落点：本机 core 用登录用户主目录，机器目标交给远端 core（它自己知道主目录）。 */
+  /** Default placement when no directory is available: login user's home for local core, or delegated to remote core (which knows its own home). */
   const fallback = machine ? null : home;
   return {
     async cwd(space, worktree) {
@@ -232,7 +234,7 @@ export function coreTerminalLauncher(
       if (!projection) return worktree === null ? fallback : undefined;
       return projection.worktrees.find(({ path }) => path === worktree)?.path;
     },
-    // 「＋」带上目标机上焦点终端的实际 cwd：仍然核对它是这台机器上的目录，不可用就退回主目录。
+    // "+" carries the focused terminal's actual cwd on the target machine: still verify it is a directory on that machine, falling back to home if unavailable.
     async folder(path) {
       return (await directory(path)) ? path : undefined;
     },
@@ -262,7 +264,7 @@ export function coreTerminalLauncher(
     async run({ argv, cwd, fallbackCwd, targetLoginShell, labels }) {
       const address = await core.run(
         {
-          // 空 argv 请目标 core 选择自己的登录 shell。
+          // Empty argv asks the target core to choose its own login shell.
           argv: machine && targetLoginShell ? [] : argv,
           cwd,
           name: null,
@@ -272,7 +274,7 @@ export function coreTerminalLauncher(
         },
         signal,
       );
-      // 实际启动目录（terminal.get 的 cwd）写进 Space 的 folder；读不到事实时退回请求的目录。
+      // Record the actual launch directory (`terminal.get`'s `cwd`) in the Space's `folder`; fall back to the requested directory if facts cannot be read.
       const facts = await core.terminal(address, signal).catch(() => undefined);
       const actual =
         typeof facts === "object" &&
@@ -283,23 +285,25 @@ export function coreTerminalLauncher(
           : cwd;
       return { address, cwd: actual };
     },
-    // 收回发生在请求已中止（设备断开、会话失效）之后也要做完，不能沿用请求的 signal。
+    // Reclaim must finish even after the caller request aborts (device disconnect, session expiry); do not reuse the request signal.
     kill: (address) => core.kill(address, AbortSignal.timeout(RECLAIM_TIMEOUT_MS)),
   };
 }
 
-/** 收回没放进布局的终端时等 core 的上限；与请求生命周期无关。 */
+/** Timeout waiting on core when reclaiming a terminal that failed to enter the layout; independent of request lifetime. */
 const RECLAIM_TIMEOUT_MS = 10_000;
 
-/** 关窗格/标签后处理终端的时限：结束或清标签都不该拖住布局回执。 */
+/** Timeout for post-close terminal cleanup: ending or clearing labels must not stall the layout receipt. */
 const CLOSE_TIMEOUT_MS = 10_000;
 
 /**
- * 各 Space 的仓库投影和首终端落点，按 Space id 索引；没有仓库的 Space 只出现在 places 里。
- * 每个 Space 取首个有当前目录的终端作为落点，没有时用 Space 的 folder（SIGO-198，与 Herdr App 的 place 一致）；
- * 不再让各窗格投票，关联工作树的 Space 因此能和主检出分开归组。展示名也用同一份 places（SIGO-195）。
- * 落点都不可用的 Space 记进 `pending`：它可能只是终端退出、目录暂时不可读，不能当成「不在 Git 仓库」，
- * 客户端据此暂不把这一轮归组结果写回共享顺序（SIGO-198 review J4）。
+ * Per-Space repository projections and primary terminal places, indexed by Space ID; repo-less Spaces appear
+ * only in `places`. Each Space picks the first terminal with a cwd as its place, or falls back to the Space's
+ * `folder` (SIGO-198, matching Herdr App's `place`); Panes no longer vote, so linked-worktree Spaces group
+ * separately from the main checkout. Display names use the same `places` (SIGO-195).
+ * Spaces with no available place go into `pending`: the terminal may have exited or the directory may be
+ * temporarily unreadable rather than outside Git, so the client avoids persisting this round's grouping to
+ * shared order (SIGO-198 review J4).
  */
 export async function projectSpaceRepositories(
   source: WorkbenchRepositories,
@@ -313,8 +317,7 @@ export async function projectSpaceRepositories(
 }> {
   const terminals = source.cwds(target.coreId);
   const projector = source.projectorFor(target);
-  // 同一轮里多个 Space 落在同一目录时只算一次：远端目标每个落点都要走 ssh，重复请求没有意义
-  // （SIGO-195 review C7）。
+  // Compute each unique place once per round: remote targets go over SSH per place, so duplicate requests are wasteful (SIGO-195 review C7).
   const byPlace = new Map<string, ReturnType<typeof projector.project>>();
   const project = (place: string) => {
     let projection = byPlace.get(place);
@@ -341,7 +344,7 @@ export async function projectSpaceRepositories(
   return { repositories: bySpace, places, pending };
 }
 
-/** 新建终端时工作树被拒的稳定错误码；409 留给布局版本冲突（客户端按 409 读快照重试），这里不用。 */
+/** Stable error codes for worktree rejections on terminal creation; 409 is reserved for layout version conflicts (clients reload snapshot and retry on 409). */
 const WORKTREE_REJECTIONS = {
   worktree: [400, "invalid_worktree"],
   "worktree-name": [400, "invalid_worktree_name"],
@@ -354,17 +357,17 @@ export interface WorkbenchAccess {
   controlScopeId: string;
   relay?: boolean;
   /**
-   * 能否接管这台环境上的终端。新建终端和接管共用这一个判定（ADR-0008：权限等同接管）。
+   * Whether terminals in this Environment may be controlled. Terminal creation and takeover share this check (ADR-0008: permission equals takeover).
    */
   mayControl: () => boolean;
-  /** 这一方接管后，其他查看者看到的接手者。 */
+  /** Holder displayed to other observers when this caller takes control. */
   holder: () => ControlHolder;
   active: () => boolean;
   authorize: (
     purpose: "directory" | "layout-edit" | "layout-read" | "observe",
     body: unknown,
   ) => "invalid_request" | "invalid_proof" | undefined;
-  /** 关注这一方的生命周期（会话失效、换 core、桌面窗口关闭）：结束时中止 controller；返回取消关注。 */
+  /** Watch this caller's lifecycle (session expiry, core switch, desktop window close): aborts `controller` on end; returns unsubscribe. */
   watch: (controller: AbortController) => () => void;
 }
 
@@ -411,7 +414,7 @@ async function listDirectory(
     onDirectoryRead?.({ error });
     return reject(503, "core_unavailable");
   }
-  // 目录里也列已结束的终端（窗格要显示退出码）；连接日志只数运行中的。
+  // Directory includes exited terminals (Panes display exit codes); connection logs count live ones only.
   onDirectoryRead?.({
     live: directory.cores.reduce(
       (sum, core) => sum + core.terminals.filter(({ state }) => state === "live").length,
@@ -461,21 +464,21 @@ async function layout(
               ...snapshot,
               repositories: projected.repositories,
               places: projected.places,
-              // 展示名把主目录显示成 `~`，与 Herdr App 的 folder_name 一致。
+              // Display names render home directory as `~`, matching Herdr App's `folder_name`.
               home: homedir(),
-              // 总是带上（含空数组）：客户端据此清掉上一份读取留下的待定落点。
+              // Always include (even when empty) so the client clears pending places left from the prior read.
               pendingRepositories: projected.pending,
             }
           : snapshot,
       );
     }
     const { intent } = edit.data;
-    // 关窗格/标签：end 结束里面的终端，keep（默认）保留运行并清掉共享标签，免得另一端按遗留标签挂回来。
+    // Closing a Pane or Tab: `end` terminates the terminals inside, while `keep` (default) leaves them running and clears shared labels so other clients do not re-attach them via stale labels.
     const closing =
       intent.kind === "close-pane" || intent.kind === "close-tab"
         ? (intent.disposition ?? "keep")
         : undefined;
-    // 会结束程序的 intent 和新建终端一样要求接管权限（ADR-0008：权限等同接管）。
+    // Intents that terminate processes require control permission, same as creating a terminal (ADR-0008: permission equals takeover).
     if ((intent.kind === "create-terminal" || closing === "end") && !access.mayControl())
       return reject(403, "control_denied");
     let closedTerminals: string[] = [];
@@ -502,7 +505,7 @@ async function layout(
       if (!access.active()) return reject(401, "session_required");
       return send(409, result.snapshot);
     }
-    // 请求方断开也要收尾，但只有写入确实推进了版本才开始。
+    // Run cleanup even if the caller disconnected, but only when the write actually advanced the document version.
     const releaseFailures =
       closing &&
       closedTerminals.length &&
@@ -525,7 +528,7 @@ async function layout(
       ...(releaseFailures.length && { releaseFailures }),
     });
   } catch (error) {
-    // 写操作已发出但回执丢失：优先明确回报 outcome_unknown，不回 401/503，防止调用方误重放。
+    // Write was sent but receipt was lost: prefer reporting `outcome_unknown` explicitly over 401/503 so callers do not mistakenly replay.
     if (isWriteOutcomeUnknown(error)) {
       return send(504, { error: "outcome_unknown", outcomeUnknown: true });
     }
@@ -537,8 +540,9 @@ async function layout(
 }
 
 /**
- * 关掉的窗格/标签里的终端：keep 清掉共享标签（终端继续运行，另一端不按 herdr.* 挂回），end 结束程序。
- * 布局已经写成功；逐项返回收尾失败，不把它误报为布局回滚。
+ * Terminals from a closed Pane or Tab: `keep` clears shared labels (terminals keep running without re-attaching
+ * via `herdr.*`), while `end` terminates the processes. The layout write has already succeeded; report cleanup
+ * failures per terminal rather than misreporting a layout rollback.
  */
 async function releaseClosedTerminals(
   core: Pick<CoreSession, "kill" | "label">,
@@ -547,7 +551,7 @@ async function releaseClosedTerminals(
   readLatest: () => Promise<LayoutSnapshot>,
   committed: LayoutSnapshot,
 ): Promise<LayoutReleaseFailure[]> {
-  // 收尾前再读共享文档，保护刚被另一端放回布局的终端。结束只有在重新读取成功时才能发出。
+  // Re-read the shared document before cleanup to protect terminals just restored by another client. `end` may only be sent if the re-read succeeds.
   const latest = await readLatest().catch(() => undefined);
   const operation = disposition === "end" ? "end" : "label";
   const results = await Promise.all(
@@ -575,10 +579,11 @@ async function releaseClosedTerminals(
 }
 
 /**
- * 布局流（NDJSON，SIGO-196）：先发当前快照，之后 core 的文档通知一到就重读并再发一份。
- * 外部客户端（Herdr App、rodeo）的写入、本环境自己的写入和多端并发都以同一份文档版本为准；
- * 会话失效、窗口关闭或请求方断开时结束，客户端重新订阅后从新快照恢复。慢消费方由流自己的背压
- * 挡住，hub 只保留最新快照，不会为每个客户端堆历史事件。
+ * Layout stream (NDJSON, SIGO-196): emits the current snapshot first, then re-reads and emits another whenever
+ * core notifies of a document change. Writes from external clients (Herdr App, rodeo), this Environment, and
+ * concurrent clients all converge on the same document version; ends on session expiry, window close, or caller
+ * disconnect, and clients recover from a fresh snapshot on resubscribe. Slow consumers are throttled by stream
+ * backpressure, and the hub retains only the latest snapshot without queuing history per client.
  */
 async function watchLayoutStream(
   request: WorkbenchRequest,
@@ -653,7 +658,7 @@ async function watchLayoutStream(
     if (failure) sink.error(failure);
     else sink.close();
   }
-  /** 落点只查终端 cwd 表，不跑 Git；仓库投影仍由完整读取刷新。 */
+  /** Look up places from the terminal cwd table only without running Git; repository projections still refresh on full reads. */
   const event = (snapshot: LayoutSnapshot) =>
     layoutEvent(
       snapshot,
@@ -670,7 +675,7 @@ async function watchLayoutStream(
       },
       async pull(controller) {
         try {
-          // 每个消费方只取最新快照；慢消费方由流自己的背压挡住，不会在 hub 里堆历史事件。
+          // Each consumer reads only the latest snapshot; slow consumers are throttled by stream backpressure without queuing history in the hub.
           const next = await subscription.snapshots.next();
           if (!open) return;
           if (next.done || signal.aborted || !access.active()) return finish();
@@ -692,8 +697,9 @@ async function watchLayoutStream(
 }
 
 /**
- * 多 core 复用单条 `/api/layout/watch` 连接（保护本机浏览器 HTTP/1.1 6 连接池）：
- * 过滤出当前存在且支持推送的 core，合并到同一条 NDJSON 流，每帧带 `coreId` 区分来源。
+ * Multiplex multiple cores onto a single `/api/layout/watch` connection (protects the browser's 6-connection
+ * HTTP/1.1 pool per origin): filters to currently available cores that support push, merges them into one
+ * NDJSON stream, and tags each frame with `coreId`.
  */
 async function watchMultiCoreLayoutStream(
   coreIds: readonly string[],
@@ -708,7 +714,7 @@ async function watchMultiCoreLayoutStream(
       const core = await options.coreSessions.find(coreId, signal);
       if (core) found.push(core);
     } catch {
-      // 单个 core 查找失败时继续尝试其余 core。
+      // Continue trying remaining cores if looking up one core fails.
     }
   }
   if (found.length === 0) {
@@ -794,7 +800,7 @@ async function watchMultiCoreLayoutStream(
                 controller.enqueue(eventFor(entry.coreId, next.value));
               }
             } catch {
-              // 单个 core 订阅结束时退出该泵；全部结束时关闭整条流，客户端自动重连补齐。
+              // Exit this pump when a single core subscription ends; close the whole stream once all end so clients reconnect.
             } finally {
               entry.subscription.close();
               remaining -= 1;
@@ -815,7 +821,7 @@ async function watchMultiCoreLayoutStream(
   return new Response(stream, { status: 200, headers: STREAM_HEADERS });
 }
 
-/** 重新运行已退出的程序：起新终端并让布局里显示旧终端的窗格改显示它，属于布局改动，用 layout-edit 证明。 */
+/** Rerun an exited program: spawns a new terminal and updates layout Panes showing the old one; counts as a layout edit and requires `layout-edit` proof. */
 async function rerun(
   request: WorkbenchRequest,
   options: WorkbenchOptions,
@@ -828,7 +834,7 @@ async function rerun(
     typeof body === "object" && body && "reference" in body ? body.reference : undefined,
   );
   if (!reference.success) return reject(400, "invalid_request");
-  // 重新运行会起一个新程序，和新建终端一样要能接管（ADR-0008：权限等同接管）。
+  // Rerunning starts a new process and requires control permission, same as creating a terminal (ADR-0008: permission equals takeover).
   if (!access.mayControl()) return reject(403, "control_denied");
   try {
     const address = await options.reruns.rerun(reference.data);
@@ -844,12 +850,13 @@ async function rerun(
   }
 }
 
-/** 单条 Inbox 流积压超过这个字节数就断开，客户端重连后从新快照开始。 */
+/** Close an Inbox stream if its backlog exceeds this byte limit; clients restart from a fresh snapshot on reconnect. */
 const MAX_INBOX_BACKLOG_BYTES = 1024 * 1024;
 
 /**
- * Inbox 流（NDJSON）：先发当前快照，再按投影变化发增量。所有 core 都断开、换 core、
- * 会话失效、窗口关闭或消费方积压时结束，客户端重新订阅后从新快照恢复。桌面工作台直连本机 core 时复用。
+ * Inbox stream (NDJSON): emits the current snapshot first, then deltas as the projection changes. Ends when
+ * all cores disconnect, core changes, session expires, window closes, or consumer backlogs; clients recover
+ * from a fresh snapshot on resubscribe. Reused by the Desktop Local workbench when connecting directly to local core.
  */
 export function streamInbox(
   agents: {
@@ -865,13 +872,13 @@ export function streamInbox(
   const { signal } = controller;
   let open = true;
   let release: (() => void) | undefined;
-  // 请求方中止读取（渲染进程放弃 fetch、客户端断开）：即使没触发 cancel 也结束这条流、放掉订阅。
+  // Caller aborted the read (renderer abandoned fetch or client disconnected): end the stream and release subscriptions even if `cancel` never fired.
   const abort = () => controller.abort();
   const stream = new ReadableStream<Uint8Array>(
     {
       start(sink) {
         let previous = first.inbox;
-        // 积压超限时 abort 会同步结束流；之后的写入一律丢弃，不往已结束的流里 enqueue。
+        // On backlog overflow, `abort` synchronously closes the stream; drop subsequent writes instead of enqueueing into a closed stream.
         function write(event: object) {
           if (signal.aborted) return;
           sink.enqueue(ndjson(event));
@@ -901,7 +908,7 @@ export function streamInbox(
           if (!open) return;
           open = false;
           release?.();
-          // 积压未清（原来的 Node 响应需要 drain）时以错误断开，否则正常结束。
+          // Disconnect with an error if backlog remains above the high-water mark (equivalent to Node response needing drain); otherwise close normally.
           if (backlog(sink) >= STREAM_HIGH_WATER_BYTES)
             sink.error(new Error("inbox stream backlog"));
           else sink.close();

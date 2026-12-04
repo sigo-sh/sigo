@@ -5,17 +5,17 @@ import { cn } from "../lib/utils.ts";
 import { RadioGroup } from "../radio-group.tsx";
 
 interface SettingsSectionProps extends Omit<React.ComponentProps<"section">, "title"> {
-  /** 小节标题（`title` 600，h2） */
+  /** Section title (`title` 600, h2) */
   title: React.ReactNode;
-  /** 标题下一句说明 */
+  /** One-line description under the title */
   description?: React.ReactNode;
-  /** 标题行右侧动作 */
+  /** Actions on the right side of the title row */
   actions?: React.ReactNode;
 }
 
 /**
- * 设置类页面的小节：小节标题 + 一个或多个 SettingsGroup。
- * 小节之间由宿主用 `--section-gap` 隔开，这里不自带外边距。
+ * Section for settings pages: section title + one or more SettingsGroups.
+ * Spacing between sections is handled by the host via `--section-gap`; no outer margin here.
  */
 function SettingsSection({
   title,
@@ -47,7 +47,7 @@ function SettingsSection({
   );
 }
 
-/** 分组卡：`--surface-card` 底、`container` 圆角、描边；行间 `--line-hair` 发丝线 */
+/** Grouped card: `--surface-card` background, `container` radius, border; `--line-hair` hairline dividers between rows */
 function SettingsGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -62,20 +62,20 @@ function SettingsGroup({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 interface SettingsRowProps extends React.ComponentProps<"div"> {
-  /** 左侧标签（`body` 500） */
+  /** Left-side label (`body` 500) */
   label: React.ReactNode;
-  /** 标签下的说明（`label` muted） */
+  /** Description below the label (`label` muted) */
   description?: React.ReactNode;
-  /** 行左侧的身份标识。不表达状态。 */
+  /** Leading identity element on the left of the row. Does not express status. */
   leading?: React.ReactNode;
   /**
-   * 右侧控件的 id。给了则标签渲染为 `<label htmlFor>`、说明挂到控件的 `aria-describedby`
-   * （children 是单个控件元素时）；不给则右侧只是展示值。
+   * ID of the right-side control. When set, renders the label as `<label htmlFor>` and attaches
+   * `aria-describedby` for the description (when children is a single control element); when omitted, the right side is display-only.
    */
   htmlFor?: string;
 }
 
-/** 设置行：最小高 `--row-comfy`，左标签 + 说明、右控件 */
+/** Settings row: minimum height `--row-comfy`, label + description on left, control on right */
 function SettingsRow({
   label,
   description,
@@ -86,7 +86,7 @@ function SettingsRow({
   ...props
 }: SettingsRowProps) {
   const descriptionId = React.useId();
-  // 说明只能挂到单个控件元素上；children 是多节点 / 条件片段时原样渲染，不硬塞 Slot（否则 Radix Slot 抛错）
+  // Description can only attach to a single control element; when children has multiple nodes or a fragment, render as-is without Slot (otherwise Radix Slot throws)
   const describes =
     htmlFor !== undefined &&
     description !== undefined &&
@@ -130,13 +130,13 @@ function SettingsRow({
 }
 
 interface SettingsChoiceGroupProps extends React.ComponentProps<typeof RadioGroup> {
-  /** 读屏用的组名，如「主题」。 */
+  /** Screen-reader group name, e.g. "Theme". */
   "aria-label": string;
 }
 
 /**
- * 单选卡组（DeskAppearance 的主题 / 终端配色）：等宽网格。基于 Radix RadioGroup，
- * Tab 进组落在选中卡上，方向键在卡间移动并选中（roving tabindex）。
+ * Radio choice card group (DeskAppearance theme / terminal color scheme): equal-width grid.
+ * Based on Radix RadioGroup; Tab lands on the checked card and arrow keys move and select across cards (roving tabindex).
  */
 function SettingsChoiceGroup({ className, ...props }: SettingsChoiceGroupProps) {
   return (
@@ -149,13 +149,13 @@ function SettingsChoiceGroup({ className, ...props }: SettingsChoiceGroupProps) 
 }
 
 interface SettingsChoiceCardProps extends React.ComponentProps<typeof RadioGroupPrimitive.Item> {
-  /** 卡片上半部的示意图（装饰，读屏只读卡名）。 */
+  /** Illustration in the upper half of the card (decorative; screen readers read only the card label). */
   preview?: React.ReactNode;
 }
 
 /**
- * 单选卡：未选描 `hair`，选中描 `accent` 并外扩 3px `accent-dim` 光晕（box-shadow ring）。
- * 焦点环走 `outline`，与选中光晕分属两个属性，选中且聚焦时两者同时可见。
+ * Choice card: `hair` border when unchecked, `accent` border + 3px `accent-dim` halo (box-shadow ring) when checked.
+ * Focus ring uses `outline`, separate from the checked halo, so both remain visible when focused and checked.
  */
 function SettingsChoiceCard({ preview, className, children, ...props }: SettingsChoiceCardProps) {
   return (

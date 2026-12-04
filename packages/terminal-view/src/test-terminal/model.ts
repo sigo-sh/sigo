@@ -1,6 +1,6 @@
-// 测试用的终端状态（`@sigo/terminal-view/testing`）：读 @sigo/terminal-vt 屏幕 SAB 的 ExternalTerminalModel，
-// 形状同工作台本地呈现路径的屏幕模型（ADR-0028），历史行同步向同一线程里的 VtTerminal 要（测试里没有解析 worker）。
-// 视图与渲染器两个包的浏览器测试共用；只给测试用，不进产品路径。
+// Terminal state for tests (`@sigo/terminal-view/testing`): ExternalTerminalModel reading @sigo/terminal-vt screen SAB,
+// matching the shape of the workbench local rendering path's screen model (ADR-0028), fetching history lines synchronously from
+// VtTerminal on the same thread (no parser worker in tests). Shared by browser tests in view and renderer packages; test-only, not for production paths.
 import type { KeyModes } from "@sigo/terminal-vt/input";
 import {
   CELL_WORDS,
@@ -28,7 +28,7 @@ function cubeStep(value: number): number {
   return value === 0 ? 0 : 55 + value * 40;
 }
 
-/** 256 色调色板的 16–255：6×6×6 色立方加 24 级灰（xterm 标准）。 */
+/** Colors 16-255 of the 256-color palette: 6x6x6 color cube plus 24 grayscale steps (xterm standard). */
 function extendedColor(index: number): number {
   if (index >= 232) {
     const level = 8 + (index - 232) * 10;
@@ -56,10 +56,10 @@ const BLANK_CELL: TerminalCell = {
   grapheme_len: 0,
 };
 
-/** SAB 里的宽度（0 窄、1 宽、2 宽字尾格、3 行尾占位）→ 视图的宽度（0 尾格、1 窄、2 宽）。 */
+/** Width in SAB (0 narrow, 1 wide, 2 wide-char trailing cell, 3 end-of-line spacer) -> view width (0 trailing cell, 1 narrow, 2 wide). */
 const WIDTHS = [1, 2, 0, 1] as const;
 
-/** 同步读历史：第 `start` 行起 `count` 行（0 最旧）。 */
+/** Synchronously read history: `count` lines starting from line `start` (0 is oldest). */
 export type ReadHistory = (start: number, count: number) => VtHistory;
 
 export class VtScreenModel implements ExternalTerminalModel {
@@ -80,14 +80,14 @@ export class VtScreenModel implements ExternalTerminalModel {
     this.#read();
   }
 
-  /** 屏幕换了一块 SAB（超出容量）：从整屏读起。 */
+  /** Screen switched to a new SAB (exceeded capacity): read from the full screen. */
   replace(buffer: SharedArrayBuffer): void {
     this.#reader = new ScreenReader(buffer);
     this.#full = true;
     this.#read();
   }
 
-  /** 读一次 SAB；写者正在写时什么都不做（测试里写读同一线程，不会发生）。 */
+  /** Read the SAB once; no-op while the writer is mid-write (writer and reader share a thread in tests, so this never happens). */
   #read(): void {
     const snapshot = this.#reader.read();
     if (!snapshot) return;
@@ -98,7 +98,7 @@ export class VtScreenModel implements ExternalTerminalModel {
     for (const y of snapshot.changedRows) this.#changed.add(y);
   }
 
-  /** 写者发布了新帧后调用：读进来。 */
+  /** Called after the writer publishes a new frame: read it in. */
   sync(): void {
     this.#read();
   }
@@ -111,7 +111,7 @@ export class VtScreenModel implements ExternalTerminalModel {
     return this.#info[INFO.kitty] ?? 0;
   }
 
-  /** 按键编码要的终端状态（同工作台屏幕模型的 keyModes）。 */
+  /** Terminal state needed for key encoding (matching the workbench screen model's keyModes). */
   keyModes(): KeyModes {
     return keyModesFromInfo(this.#info);
   }
@@ -225,7 +225,7 @@ export class VtScreenModel implements ExternalTerminalModel {
     return String.fromCodePoint(first, ...(this.#reader.rowExtras(row).graphemes.get(col) ?? []));
   }
 
-  /** 历史行数（备用屏没有历史，为 0）。 */
+  /** Number of history rows (0 on the alternate screen, which has no scrollback). */
   getScrollbackLength(): number {
     return (this.#info[INFO.altScreen] ?? 0) !== 0 ? 0 : (this.#info[INFO.scrollback] ?? 0);
   }

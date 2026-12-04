@@ -1,8 +1,9 @@
 const SESSION_COOKIE = /^(?:__Secure-)?better-auth\.session_token$/;
 
 /**
- * 从 expoClient 保存的 cookie（`name=value; …`）里取会话 token。它就是服务端 Set-Cookie 的值（带签名），
- * bearer 插件直接接受，App 调「我的电脑」、代签 grant、换账号 JWT 时统一当 Bearer 用。
+ * Extracts the session token from cookies saved by expoClient (`name=value; ...`).
+ * It is the signed server Set-Cookie value accepted by the bearer plugin, used as
+ * the Bearer token for "My computers", delegated grants, and account JWT exchange.
  */
 export function sessionBearer(cookie: string): string | undefined {
   for (const pair of cookie.split(";")) {

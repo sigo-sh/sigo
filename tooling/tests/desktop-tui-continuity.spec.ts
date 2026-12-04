@@ -172,7 +172,7 @@ for (const entry of [
               .boundingBox({ timeout: 5_000 })
           : sourceBox;
       if (!box) throw new Error("Missing Vim terminal viewport.");
-      // 合成器可能跳过没有像素变化的刷新，给最后一个真实画面留出采集时间。
+      // Compositor may skip refreshes with no pixel changes; allow time to capture the final live frame.
       await page.waitForTimeout(200);
       const frames = await stop();
       const settled = await referenceFrame(page);
@@ -192,7 +192,7 @@ for (const entry of [
       expect(actual.length).toBeGreaterThan(0);
       expect(actual).toEqual(actual.map(() => expected));
       if (entry === "Inbox") {
-        // 重复点击已经在前台的条目时，连一帧冻结画面也不应覆盖实时终端。
+        // Clicking an entry already in the foreground repeatedly must not overlay the live terminal with even a single frozen frame.
         const baseline = await page.evaluate(() => history.length);
         for (let click = 0; click < 3; click++) {
           await target.click();

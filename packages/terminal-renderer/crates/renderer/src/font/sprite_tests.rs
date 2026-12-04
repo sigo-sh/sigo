@@ -1,6 +1,6 @@
 use super::*;
 
-/// 读一张覆盖度图里的一点。
+/// Read one point from a coverage bitmap.
 fn at(image: &[u8], width: u16, x: u16, y: u16) -> u8 {
     image[usize::from(y) * usize::from(width) + usize::from(x)]
 }
@@ -11,7 +11,7 @@ fn draw_ok(c: char, width: u16, height: u16) -> Vec<u8> {
     image
 }
 
-/// 每一行有墨的像素数。
+/// Number of inked pixels in a row.
 fn row_ink(image: &[u8], width: u16, y: u16) -> usize {
     (0..width).filter(|x| at(image, width, *x, y) > 127).count()
 }
@@ -33,7 +33,7 @@ fn ordinary_text_is_not_a_sprite() {
 fn light_horizontal_line_spans_the_whole_cell_so_neighbours_join() {
     let image = draw_ok('─', 9, 18);
     let inked: Vec<u16> = (0..18).filter(|y| row_ink(&image, 9, *y) > 0).collect();
-    // 1px 的线居中，且整行从左边缘画到右边缘。
+    // 1px line is centered and spans the full row from left edge to right edge.
     assert_eq!(inked, [8]);
     assert_eq!(row_ink(&image, 9, 8), 9);
 }
@@ -70,7 +70,7 @@ fn cross_fills_the_centre_and_all_four_edges() {
 #[test]
 fn corner_only_reaches_the_edges_it_names() {
     let image = draw_ok('┌', 9, 18);
-    // 右边与下边有线，左边与上边没有。
+    // Strokes on the right and bottom edges; none on the left or top.
     assert!(at(&image, 9, 8, 8) > 127);
     assert!(at(&image, 9, 4, 17) > 127);
     assert_eq!(at(&image, 9, 0, 8), 0);
@@ -89,7 +89,7 @@ fn double_horizontal_line_is_two_separate_strokes() {
 #[test]
 fn double_corner_keeps_the_outer_stroke_continuous() {
     let image = draw_ok('╔', 18, 36);
-    // 外框：从右边缘沿上边画到左，再往下到底边；内框在外框内侧，中间留空隙。
+    // Outer stroke: from right edge along top to left, then down to bottom; inner stroke sits inside with a gap between.
     let outer_row = (0..36).find(|y| row_ink(&image, 18, *y) > 0).unwrap();
     let outer_col = (0..18)
         .find(|x| column_ink(&image, 18, 36, *x) > 0)
@@ -97,7 +97,7 @@ fn double_corner_keeps_the_outer_stroke_continuous() {
     assert!(at(&image, 18, 17, outer_row) > 127);
     assert!(at(&image, 18, outer_col, 35) > 127);
     assert!(at(&image, 18, outer_col, outer_row) > 127);
-    // 外框内侧紧挨着的是空隙。
+    // Immediately inside the outer stroke is a gap.
     assert_eq!(at(&image, 18, 17, outer_row + 2), 0);
     assert_eq!(at(&image, 18, outer_col + 2, 35), 0);
 }
@@ -158,13 +158,13 @@ fn quadrants_cover_their_corners() {
 #[test]
 fn powerline_arrow_is_a_solid_triangle_pointing_right() {
     let image = draw_ok('\u{e0b0}', 10, 20);
-    // 左边整列都有墨（上下两端是斜边上的抗锯齿），中段满覆盖，尖端在右边中间。
+    // Entire left column is inked (with anti-aliasing on top/bottom diagonal ends), middle is full coverage, and tip is at middle-right.
     assert!((0..20).all(|y| at(&image, 10, 0, y) > 0));
     assert!((3..17).all(|y| at(&image, 10, 0, y) == 255));
     assert!(at(&image, 10, 9, 9) > 0 || at(&image, 10, 9, 10) > 0);
     assert_eq!(at(&image, 10, 9, 0), 0);
     assert_eq!(at(&image, 10, 9, 19), 0);
-    // 上下对称。
+    // Vertically symmetric.
     for y in 0..10 {
         for x in 0..10 {
             let top = i16::from(at(&image, 10, x, y));
@@ -187,7 +187,7 @@ fn powerline_thin_chevron_leaves_the_inside_empty() {
 #[test]
 fn rounded_corner_curves_between_its_two_edges() {
     let image = draw_ok('╭', 18, 36);
-    // 从右边中间到下边中间，左上角是空的。
+    // Connects middle-right to middle-bottom; top-left corner is empty.
     assert!(row_ink(&image, 18, 17) > 0 || row_ink(&image, 18, 18) > 0);
     assert!(at(&image, 18, 17, 17) > 0 || at(&image, 18, 17, 18) > 0);
     assert!(at(&image, 18, 8, 35) > 0 || at(&image, 18, 9, 35) > 0);
@@ -199,7 +199,7 @@ fn rounded_corner_curves_between_its_two_edges() {
 fn braille_draws_one_dot_per_set_bit() {
     let empty = draw_ok('\u{2800}', 10, 20);
     assert!(empty.iter().all(|alpha| *alpha == 0));
-    let first = draw_ok('\u{2801}', 10, 20); // 点 1：左上
+    let first = draw_ok('\u{2801}', 10, 20); // Dot 1: upper-left
     let ink: Vec<(u16, u16)> = (0..20)
         .flat_map(|y| (0..10).map(move |x| (x, y)))
         .filter(|(x, y)| at(&first, 10, *x, *y) > 127)

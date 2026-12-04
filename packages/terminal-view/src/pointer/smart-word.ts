@@ -1,7 +1,7 @@
-// 双击时的「智能选词」（SIGO-192）：Ghostty 的 Surface 在双击落在链接上时，用链接识别的整段代替按词选区
-// （src/Surface.zig 双击分支 + linkAtPin）。默认链接规则是 src/config/url.zig 的正则：带协议的 URL、
-// 绝对 / 点开头的相对路径、带点的裸相对路径（src/config/url.zig）。这里按同一正则逐分支移植。
-// 与 Ghostty 的差别：只看这一行（不跨软换行）；`\w` 只认 ASCII（oniguruma 的 `\w` 认 Unicode 字母）。
+// Smart word selection on double-click (SIGO-192): when a double-click lands on a link, Ghostty's Surface replaces word selection
+// with the recognized link span (src/Surface.zig double-click branch + linkAtPin). Default link rules follow the regexes in
+// src/config/url.zig: scheme URLs, rooted/dot-prefixed relative paths, and dotted bare relative paths. Ported branch-by-branch here.
+// Differences from Ghostty: inspects only this single row (no soft-wrap crossing); `\w` matches ASCII only (oniguruma `\w` matches Unicode letters).
 import type { TerminalModel } from "../model.ts";
 import { cellText, lineAt } from "./cells.ts";
 import type { CellPoint } from "./cells.ts";
@@ -29,7 +29,7 @@ const SMART_PATTERN = new RegExp(
   "g",
 );
 
-/** 一行文字里含第 `col` 个字符的那段 URL / 路径（字符下标即列号）。 */
+/** URL / path span in a line of text containing character index `col` (character index equals column). */
 export function smartRangeInText(
   text: string,
   col: number,
@@ -43,7 +43,7 @@ export function smartRangeInText(
   return null;
 }
 
-/** 某格所在的 URL / 路径的列段；不在其中时为 null。每格映射一个字符，宽字符与多码点字素当不可匹配字符。 */
+/** Column span of the URL / path at a cell, or null if none. Maps each cell to one character; wide chars and multi-codepoint graphemes are treated as non-matching. */
 export function smartRangeAt(
   terminal: TerminalModel,
   point: CellPoint,

@@ -2,8 +2,8 @@ import { expect, test } from "vitest";
 
 import { validTerminalImage } from "../src/terminal-image-format.ts";
 
-// 样本都是 1×1 的真实图片（PNG 同 tooling/tests/clipboard-image-fixture.ts；JPEG 由 macOS sips 从该 PNG 转出；
-// GIF、WebP 是常见的最小合法文件），坏样本按格式规范手改字段。
+// Valid samples are real 1x1 images (PNG matches tooling/tests/clipboard-image-fixture.ts; JPEG was converted from that PNG via macOS sips;
+// GIF and WebP are standard minimal valid files). Corrupt samples have fields manually altered per format specs.
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMQrXj9HwAElgJ4oi6TDwAAAABJRU5ErkJggg==",
   "base64",

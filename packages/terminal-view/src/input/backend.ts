@@ -1,7 +1,7 @@
-// 输入层后端接口（ADR-0013）。视图只认这个接口：唯一焦点元素、按键、粘贴、（SIGO-151 起）组合输入。
-// 当前只有隐藏 textarea 后端；EditContext 等跨浏览器稳定后作为另一个实现接进来。
+// Input backend interface (ADR-0013). The view relies solely on this interface: single focusable element, keys, paste, and (since SIGO-151) composition input.
+// Currently only the hidden textarea backend exists; EditContext etc. can plug in as another implementation once stable across browsers.
 
-/** 光标格在视图根元素内的矩形（CSS 像素）。 */
+/** Bounding rect of the cursor cell inside the view root element (CSS pixels). */
 export interface CaretRect {
   readonly left: number;
   readonly top: number;
@@ -9,51 +9,51 @@ export interface CaretRect {
   readonly height: number;
 }
 
-/** 输入法的预编辑串。selection 是输入法选中的分节（预编辑串内的 UTF-16 下标，start === end 表示只有插入点）。 */
+/** IME preedit string. selection is the highlighted clause inside the preedit string (UTF-16 indices; start === end indicates a caret only). */
 export interface Preedit {
   readonly text: string;
   readonly selectionStart: number;
   readonly selectionEnd: number;
 }
 
-/** 后端把浏览器事件归一后交给视图。返回 true 表示视图已处理（后端据此 preventDefault）。 */
+/** The backend normalizes browser events and hands them to the view. Returning true means the view handled it (backend calls preventDefault accordingly). */
 export interface InputSink {
-  /** 非组合状态下的按键。组合中的按键不进这里。 */
+  /** Key event outside composition. Keys during composition do not enter here. */
   key(event: KeyboardEvent): boolean;
-  /** 已转发按下的松开也可能在组字中送达（kitty 事件类型用）。 */
+  /** Key release for a forwarded press may still arrive during composition (for kitty event types). */
   keyUp?(event: KeyboardEvent): void;
-  /** 剪贴板文本（已取 text/plain）。 */
+  /** Clipboard text (already extracted from text/plain). */
   paste(text: string): void;
-  /** 输入法开始组合。之后的按键属于组合，不进 key。 */
+  /** IME composition started. Subsequent keys belong to composition and do not enter key(). */
   compositionStart(): void;
-  /** 预编辑串变化（含分节选中范围）。 */
+  /** Preedit string updated (including clause selection range). */
   compositionUpdate(preedit: Preedit): void;
-  /** 组合结束（确认或取消）；确认时紧接着同步调用一次 text。 */
+  /** Composition ended (committed or cancelled); when committed, text() is called synchronously immediately after. */
   compositionEnd(): void;
-  /** 确认的文字：输入法提交，或不经按键编码到达的文本（表情面板、听写）。每段只调用一次。 */
+  /** Committed text: from IME commit or text arriving without key encoding (emoji picker, dictation). Called once per segment. */
   text(data: string): void;
 }
 
 export interface InputBackend {
-  /** 唯一可聚焦元素；视图所有聚焦请求都落到它。 */
+  /** Single focusable element; all focus requests on the view land here. */
   readonly element: HTMLElement;
   focus(): void;
   blur(): void;
   cancelComposition?(): void;
   hasFocus(): boolean;
-  /** 由组合事件维护的输入法状态，不依赖键盘事件上可缺失的标志。 */
+  /** IME composition state maintained from composition events, without relying on keyboard event flags that may be missing. */
   isComposing(): boolean;
-  /** 光标格移动、写入、滚动、改尺寸或字号后调用，后端据此摆放自己（候选框锚点）。 */
+  /** Called after cursor cell moves, writes, scrolls, resize, or font-size changes; backend positions itself accordingly (candidate window anchor). */
   placeCaret(rect: CaretRect): void;
-  /** 终端字体变化时调用；输入框字号与终端一致，系统候选框按同样的行高排布。 */
+  /** Called when terminal font changes; input font size matches the terminal so the OS candidate window uses the same line height. */
   setFont(fontFamily: string, fontSize: number): void;
   dispose(): void;
 }
 
 export interface InputBackendOptions {
-  /** 后端元素挂到这里（视图根元素，position: relative）。 */
+  /** Mount the backend element here (view root element, position: relative). */
   parent: HTMLElement;
-  /** 读屏名称。 */
+  /** Accessible label for screen readers. */
   label: string;
   sink: InputSink;
 }

@@ -1,14 +1,14 @@
 import type { OpenRelaySocket } from "@sigo/relay/client";
 
-// 经中继的流量读数（SIGO-294：JSON 观察流切到二进制记录前后同法对比）：只在开发构建里计数并打日志，
-// 发布包不计数。按隧道的首个请求路径分账，另记全部隧道的合计（接管、输入各开隧道的开销也算进去）。
+// Traffic readings over Relay (SIGO-294: before/after comparison when switching the observe stream from JSON to binary records): counted and logged only in dev builds,
+// never in release builds. Accounted per tunnel's first request path, plus totals across all tunnels (including takeover and input tunnel overhead).
 
 export interface RelayTraffic {
-  /** 收到的 WebSocket 字节（密文，含握手与心跳）。 */
+  /** Received WebSocket bytes (ciphertext, including handshake and heartbeats). */
   down: number;
-  /** 发出的 WebSocket 字节。 */
+  /** Sent WebSocket bytes. */
   up: number;
-  /** 开过的隧道数。 */
+  /** Number of opened tunnels. */
   tunnels: number;
 }
 
@@ -22,7 +22,7 @@ function size(data: unknown) {
   return 0;
 }
 
-/** 给某个路径的隧道套上计数；非开发构建原样返回。同一路径再开时从零记（读数对应最近一条隧道）。 */
+/** Wrap a tunnel opener for a path with byte counting; returns the opener unchanged outside dev builds. Resets on reopen (readings reflect the latest tunnel). */
 export function countRelayTraffic(path: string, open: OpenRelaySocket): OpenRelaySocket {
   if (!__DEV__) return open;
   return (url, protocols) => {
@@ -46,7 +46,7 @@ export function countRelayTraffic(path: string, open: OpenRelaySocket): OpenRela
   };
 }
 
-/** 开发构建里打一行读数：`[sigo-metrics] <事件> {…}`，验收从 Metro / 设备日志里取。 */
+/** Log a metric line in dev builds: `[sigo-metrics] <event> {...}`, collected from Metro / device logs during verification. */
 export function logRelayMetric(event: string, path: string, detail: Record<string, number> = {}) {
   if (!__DEV__) return;
   const tunnel = byPath.get(path);

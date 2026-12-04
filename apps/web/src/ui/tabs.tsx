@@ -34,7 +34,7 @@ const tabsListVariants = cva(
         third: "gap-0 rounded-none bg-transparent p-0",
       },
       size: {
-        // sm：紧凑分段控件
+        // sm: compact segmented control
         sm: "[&_[data-slot=tabs-trigger]]:px-2 [&_[data-slot=tabs-trigger]]:py-0.5 [&_[data-slot=tabs-trigger]]:text-caption",
         md: "",
         lg: "",
@@ -89,11 +89,11 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
         "group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-[state=active]:bg-transparent",
         // big variant
         "group-data-[variant=big]/tabs-list:rounded-none group-data-[variant=big]/tabs-list:bg-transparent group-data-[variant=big]/tabs-list:px-0 group-data-[variant=big]/tabs-list:py-0 group-data-[variant=big]/tabs-list:font-medium group-data-[variant=big]/tabs-list:data-[state=active]:bg-transparent group-data-[variant=big]/tabs-list:data-[state=active]:text-fg",
-        // secondary variant：胶囊式分段控件
+        // secondary variant: capsule segmented control
         "group-data-[variant=secondary]/tabs-list:rounded-capsule group-data-[variant=secondary]/tabs-list:border group-data-[variant=secondary]/tabs-list:border-transparent group-data-[variant=secondary]/tabs-list:bg-transparent group-data-[variant=secondary]/tabs-list:px-3 group-data-[variant=secondary]/tabs-list:py-1 group-data-[variant=secondary]/tabs-list:text-body group-data-[variant=secondary]/tabs-list:font-medium group-data-[variant=secondary]/tabs-list:data-[state=active]:border-line group-data-[variant=secondary]/tabs-list:data-[state=active]:bg-surface-canvas group-data-[variant=secondary]/tabs-list:data-[state=active]:text-fg",
-        // third variant：小型分段控件
+        // third variant: small segmented control
         "group-data-[variant=third]/tabs-list:rounded-capsule group-data-[variant=third]/tabs-list:bg-transparent group-data-[variant=third]/tabs-list:px-2 group-data-[variant=third]/tabs-list:py-1 group-data-[variant=third]/tabs-list:text-label group-data-[variant=third]/tabs-list:leading-[18px] group-data-[variant=third]/tabs-list:font-medium group-data-[variant=third]/tabs-list:data-[state=active]:bg-fill-regular group-data-[variant=third]/tabs-list:data-[state=active]:text-fg",
-        // line 指示器
+        // line indicator
         "after:absolute after:bg-fill-primary after:opacity-0 after:transition-opacity group-data-[orientation=horizontal]/tabs:after:inset-x-0 group-data-[orientation=horizontal]/tabs:after:bottom-[-5px] group-data-[orientation=horizontal]/tabs:after:h-0.5 group-data-[orientation=vertical]/tabs:after:inset-y-0 group-data-[orientation=vertical]/tabs:after:-right-1 group-data-[orientation=vertical]/tabs:after:w-0.5 group-data-[variant=line]/tabs-list:data-[state=active]:after:opacity-100",
         className,
       )}

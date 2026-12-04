@@ -26,32 +26,32 @@ import {
   type ServiceCheck,
 } from "./contract.ts";
 
-// 账号服务（与中继同一个 Worker）的 HTTP 客户端：Web、手机、桌面主进程共用（React-free，只用 fetch）。
-// 统一用 Bearer 会话；凡是要会话的请求，没有会话或服务回 401 都抛 AccountSessionExpired，由各端决定回到登录页。
+// HTTP client for the account service (same Worker as Relay): shared by Web, mobile, and desktop main process (React-free, fetch-only).
+// Always uses Bearer session tokens; requests requiring a session throw AccountSessionExpired when missing or on 401 so clients can return to sign-in.
 
-/** 没有账号会话，或会话已失效（过期、被撤销、账号已删除）：回到登录页。 */
+/** Missing account session or session invalidated (expired, revoked, or account deleted): return to sign-in. */
 export class AccountSessionExpired extends Error {
   override name = "AccountSessionExpired";
 }
 
-/** 账号服务不肯为这台电脑代签 grant：账号里没有它（或它属于别的账号）。 */
+/** Account service refused to sign a grant for this environment: it is not in the account (or belongs to another account). */
 export class GrantRefused extends Error {
   override name = "GrantRefused";
 }
 
-/** 会话签发超过一天：服务要求重新登录后才能删号。 */
+/** Session issued over a day ago: the service requires re-authentication before account deletion. */
 export class StaleSessionError extends Error {
   override name = "StaleSessionError";
 }
 
-/** 服务暂时撤销不了 Apple 登录授权：账号没有删除，稍后重试。 */
+/** Service could not revoke Apple sign-in authorization right now: account was not deleted, retry later. */
 export class AppleRevokeError extends Error {
   override name = "AppleRevokeError";
 }
 
 /**
- * 删号失败的响应换成有类型的错误：会话太旧要重新登录、Apple 授权暂时撤销不了，其他都是普通失败。
- * 手机经 better-auth 客户端删号，也用它解读错误。
+ * Maps an account deletion failure response to a typed error: stale session requiring re-auth, temporary Apple revocation failure, or a generic failure.
+ * Mobile deletes accounts via the better-auth client and also uses this to interpret errors.
  */
 export function accountDeletionError(status: number, body: unknown): Error {
   const error = authErrorSchema.safeParse(body);
@@ -62,15 +62,15 @@ export function accountDeletionError(status: number, body: unknown): Error {
   return new Error("Account deletion failed.");
 }
 
-/** 打开或切换服务时的判定：元数据判定之外，还有连不上一种情况。 */
+/** Result of probing a service when opening or switching services: extends ServiceCheck with an unreachable state. */
 export type ServiceProbe = ServiceCheck | { ok: false; reason: "unreachable" };
 
 export interface AccountApiOptions {
-  /** 本机保存的账号会话 token；未登录时为 undefined。 */
+  /** Locally stored account session token, or undefined when signed out. */
   bearer(): string | undefined | Promise<string | undefined>;
-  /** 浏览器页面的 origin：探测服务时要求服务允许它（App 与桌面不传，不走 CORS）。 */
+  /** Browser page origin: requires the service to allow it when probing (omitted on app and desktop, which do not use CORS). */
   webOrigin?: string;
-  /** 浏览器和桌面拒绝跟随重定向（RN 的 fetch 不支持该选项，手机不传）。 */
+  /** Browser and desktop refuse to follow redirects (RN fetch does not support this option, so mobile omits it). */
   redirect?: "error";
   timeoutMs?: number;
 }
@@ -81,7 +81,7 @@ type RequestOptions = Omit<RequestInit, "signal" | "redirect"> & {
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
-/** 一个服务的账号接口。 */
+/** Account API for a single service. */
 export class AccountApi {
   readonly service: URL;
   readonly #options: AccountApiOptions;
@@ -92,8 +92,8 @@ export class AccountApi {
   }
 
   /**
-   * 读 `/.well-known/sigo` 判断服务能否用。网络失败（含 CORS、重定向、超时）都算连不上；
-   * 调用方取消时照常抛出。
+   * Reads `/.well-known/sigo` to check whether the service is usable. Network failures (including CORS, redirects, and timeouts) count as unreachable;
+   * caller aborts still rethrow.
    */
   async probe(signal?: AbortSignal): Promise<ServiceProbe> {
     let response: Response;
@@ -108,7 +108,7 @@ export class AccountApi {
     return checkServiceMetadata(this.service, body, this.#options.webOrigin);
   }
 
-  /** Web 登录交接：用一次性 token 换 Bearer 会话 token；token 失效或已用过时返回 undefined。 */
+  /** Web sign-in handoff: exchanges a one-time token for a Bearer session token; returns undefined if expired or already used. */
   async redeemWebHandoff(token: string, signal?: AbortSignal): Promise<string | undefined> {
     const response = await this.#fetch(this.#auth("/one-time-token/verify"), {
       method: "POST",
@@ -120,7 +120,7 @@ export class AccountApi {
     return response.headers.get("set-auth-token") ?? undefined;
   }
 
-  /** 当前会话的账号；没有会话或会话已失效时为 null。 */
+  /** Current session's account, or null if there is no session or it has expired. */
   async readSession(signal?: AbortSignal): Promise<AccountSession> {
     const token = await this.#options.bearer();
     if (!token) return null;
@@ -133,7 +133,7 @@ export class AccountApi {
     return accountSessionSchema.parse(await response.json());
   }
 
-  /** 「我的电脑」：账号的电脑配额与已挂的环境（含在线状态与环境公钥）。 */
+  /** "My computers": account computer quota and linked environments (including online status and environment public key). */
   async readEnvironments(signal?: AbortSignal): Promise<AccountEnvironments> {
     const response = await this.#authorized(new URL(ACCOUNT_ENVIRONMENTS_PATH, this.service), {
       signal,
@@ -142,14 +142,14 @@ export class AccountApi {
     return accountEnvironmentsSchema.parse(await response.json());
   }
 
-  /** 账号 JWT（15 分钟）：中继凭它放行隧道，只证明账号，不能当 AccessSession 用。 */
+  /** Account JWT (15 minutes): Relay checks it to admit tunnels; proves account identity only and cannot serve as an AccessSession. */
   async readAccountToken(signal?: AbortSignal): Promise<string> {
     const response = await this.#authorized(this.#auth("/token"), { signal });
     if (!response.ok) throw new Error("Account token unavailable.");
     return accountTokenSchema.parse(await response.json()).token;
   }
 
-  /** 为本设备公钥申请一次性 BootstrapGrant（60 秒、只对这台电脑和这把设备钥有效）。 */
+  /** Requests a one-time BootstrapGrant for this device public key (60s, scoped strictly to this environment and device key). */
   async requestBootstrapGrant(
     environmentId: string,
     key: DeviceKey,
@@ -164,7 +164,7 @@ export class AccountApi {
     return bootstrapGrantResponseSchema.parse(await response.json()).grant;
   }
 
-  /** `sigo login` 短码的当前状态；读取即把短码认领到当前账号。短码过期或无效时返回 undefined。 */
+  /** Current status of a `sigo login` short code; reading claims the code for the current account. Returns undefined if expired or invalid. */
   async readDeviceReview(
     userCode: string,
     signal?: AbortSignal,
@@ -177,7 +177,7 @@ export class AccountApi {
     return deviceReviewSchema.parse(await response.json());
   }
 
-  /** 批准或拒绝短码。结果未知时不自动重试，由用户重新操作。 */
+  /** Approves or denies a short code. Does not auto-retry on unknown outcome; the user retries manually. */
   async decideDevice(userCode: string, decision: "approve" | "deny"): Promise<void> {
     const response = await this.#authorized(this.#auth(`/device/${decision}`), {
       method: "POST",
@@ -186,7 +186,7 @@ export class AccountApi {
     if (!response.ok) throw new Error("Device decision failed.");
   }
 
-  /** 「添加手机」：签一张一次性登录交接凭据（5 分钟）。 */
+  /** "Add phone": issues a one-time sign-in handoff token (5 minutes). */
   async issueAddDeviceLogin(signal?: AbortSignal): Promise<AddDeviceLogin> {
     const response = await this.#authorized(this.#auth(ADD_DEVICE_LOGIN_PATH + "/issue"), {
       method: "POST",
@@ -198,7 +198,7 @@ export class AccountApi {
     return body.data;
   }
 
-  /** 作废没用上的登录交接凭据。 */
+  /** Cancels an unused sign-in handoff token. */
   async cancelAddDeviceLogin(token: string, signal?: AbortSignal): Promise<void> {
     const response = await this.#authorized(this.#auth(ADD_DEVICE_LOGIN_PATH + "/cancel"), {
       method: "POST",
@@ -208,7 +208,7 @@ export class AccountApi {
     if (!response.ok) throw new Error("Add-device login cancel failed.");
   }
 
-  /** 在服务上注销会话；没有会话或会话已失效时同样视为已退出。 */
+  /** Signs out the session on the service; missing or already-invalidated sessions also count as signed out. */
   async signOut(signal?: AbortSignal): Promise<void> {
     try {
       const response = await this.#authorized(this.#auth("/sign-out"), {
@@ -223,8 +223,8 @@ export class AccountApi {
   }
 
   /**
-   * 删除账号：服务撤销 Apple token、解除账号下全部电脑的链接，删除会话与登录身份。
-   * 结果未知时不自动重试，由用户重新操作。
+   * Deletes the account: the service revokes Apple tokens, unlinks all environments under the account, and deletes sessions and identities.
+   * Does not auto-retry on unknown outcome; the user retries manually.
    */
   async deleteAccount(): Promise<void> {
     const response = await this.#authorized(this.#auth("/delete-user"), {
@@ -239,7 +239,7 @@ export class AccountApi {
     return new URL(ACCOUNT_AUTH_PATH + path, this.service);
   }
 
-  /** 带会话的请求：没有会话或 401 时抛 AccountSessionExpired。 */
+  /** Authenticated request: throws AccountSessionExpired if there is no session or on 401. */
   async #authorized(url: URL, init: RequestOptions) {
     const token = await this.#options.bearer();
     if (!token) throw new AccountSessionExpired("Account session required.");

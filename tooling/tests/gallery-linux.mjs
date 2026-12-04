@@ -1,14 +1,15 @@
 #!/usr/bin/env node
-// 用 Playwright 官方镜像生成 / 校验 Gallery 的 linux 截图基线（SIGO-144）。
-// 镜像 tag 取自已安装的 @playwright/test 版本，必须与 CI 的 container.image 一致；
-// 固定 linux/amd64，避免 Apple Silicon 与 CI 的 Chromium 栅格化差异。
+// Generate / verify Gallery Linux screenshot baselines using the official Playwright image (SIGO-144).
+// Image tag comes from the installed @playwright/test version and must match CI's container.image;
+// pinned to linux/amd64 to avoid Chromium rasterization differences between Apple Silicon and CI.
 //
-//   pnpm gallery:linux                         # 校验 *-web-linux.png
-//   pnpm gallery:linux --update-snapshots      # 重新生成基线并写回仓库
-//   pnpm gallery:linux --repeat-each=3         # 透传给 playwright 的其他参数
+//   pnpm gallery:linux                         # Verify *-web-linux.png
+//   pnpm gallery:linux --update-snapshots      # Regenerate baselines and write them back to the repo
+//   pnpm gallery:linux --repeat-each=3         # Pass extra arguments through to Playwright
 //
-// 容器里不挂载宿主 node_modules：把工作树（除 .git / node_modules / 产物目录）复制到容器
-// 自己的 /work 再安装依赖，避免 macOS 原生依赖混进 linux 进程；只把生成的 linux 基线拷回仓库。
+// Do not mount host node_modules into the container: copy the worktree (excluding .git / node_modules / build outputs)
+// into the container's own /work and install dependencies there so macOS native deps do not leak into the Linux process;
+// copy only the generated Linux baselines back to the repo.
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";

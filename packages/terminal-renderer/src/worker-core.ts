@@ -1,10 +1,10 @@
-// 渲染模块的消息分派（ADR-0018）：一个页面一个渲染模块、一个 GPU 设备，画全部窗格（SIGO-187）。屏幕 SAB 的新帧
-// （ADR-0028）到达后在下一个绘制批次里读进来并绘制；同一批次里有新内容的窗格一起画、一起提交。没有 WebGPU 时回退
-// WebGL2。主区全部窗格画在同一块单画布上（SIGO-286），见 worker-surfaces.ts。
-// 模块跑在主线程（ADR-0028：主线程提交，与 DOM 同一帧上屏）：client 直接调 `receive`，事件经 setOutlet 回给它。
+// Renderer module message dispatch (ADR-0018): one renderer module and one GPU device per page, drawing all panes (SIGO-187).
+// New screen SAB frames (ADR-0028) are read and rendered in the next draw batch; panes with new content in the same batch draw and submit together.
+// Falls back to WebGL2 when WebGPU is unavailable. All main-area panes draw on the same single surface (SIGO-286), see worker-surfaces.ts.
+// Runs on the main thread (ADR-0028: main-thread commit, presented in the same frame as DOM): client calls `receive` directly and receives events via setOutlet.
 //
-// 本文件管消息分派与窗格生命周期；后端选择见 worker-device.ts，帧节拍与绘制见 worker-frames.ts，
-// 字体登记见 worker-fonts.ts。
+// This file handles message dispatch and pane lifecycle; see worker-device.ts for backend selection, worker-frames.ts for frame pacing and drawing,
+// and worker-fonts.ts for font registration.
 import type { WebRenderer } from "#wasm";
 
 import { rendererRequestSchema } from "./contract.ts";
@@ -26,12 +26,12 @@ import {
 
 const CURSOR_CODES = { block: 0, bar: 1, underline: 2 } as const;
 
-/** 光标闪烁的半周期（与 CanvasRenderer 的 530ms 一致）。 */
+/** Half-period of cursor blink (matches CanvasRenderer's 530ms). */
 const BLINK_INTERVAL_MS = 530;
 
 function applyLook(pane: Pane, target: WebRenderer, next: RendererLook) {
   const familyChanged = pane.look?.fontFamily !== next.fontFamily;
-  // 单画布上换到了一份新建的共用图集（SIGO-286）：也要给它登记本机字体。
+  // Switched to a newly created shared atlas on the single surface (SIGO-286): register local fonts on it too.
   const fresh = target.setMetrics(
     next.cellWidth,
     next.cellHeight,
@@ -46,7 +46,7 @@ function applyLook(pane: Pane, target: WebRenderer, next: RendererLook) {
   if (familyChanged || fresh) registerLocalFonts(target, next.fontFamily);
 }
 
-/** 光标闪烁：只切光标实例的亮暗相再画一帧（格子不重建）。不闪时恒亮。 */
+/** Cursor blink: toggle only the cursor instance's on/off phase and draw a frame (cells are not rebuilt). Steady on when not blinking. */
 function applyBlink(pane: Pane, enabled: boolean) {
   if (enabled === (pane.blinkTimer !== undefined)) return;
   if (pane.blinkTimer !== undefined) clearInterval(pane.blinkTimer);
@@ -88,7 +88,7 @@ async function open(pane: Pane) {
   markDirty(pane);
 }
 
-/** 换上（或卸下）屏幕 SAB：旧的等待循环停下，新的从整屏读起。 */
+/** Attach (or detach) a screen SAB: stop the old wait loop and read the new one from the full screen. */
 function attachScreen(pane: Pane, buffer: SharedArrayBuffer | null) {
   if (pane.screen) pane.screen.stopped = true;
   pane.screen = undefined;
@@ -113,7 +113,7 @@ function close(pane: Pane) {
   panes.delete(pane.id);
   applyBlink(pane, false);
   pane.pending.length = 0;
-  // 释放这个窗格的 GPU 资源（实例缓冲等）；共用设备、画面与图集留给其余窗格。
+  // Release this pane's GPU resources (instance buffers, etc.); shared device, surface, and atlas remain for other panes.
   pane.renderer?.free();
   pane.renderer = undefined;
 }
@@ -164,7 +164,7 @@ function handle(request: RendererRequest) {
       return;
     }
     case "init": {
-      // 一开始就选后端：宿主等后端定了才建单画布（WebGPU 换画布、WebGL2 改尺寸）。
+      // Choose backend upfront: the host waits for backend selection before creating the single surface (WebGPU swaps canvas, WebGL2 resizes).
       const { host } = request;
       chooseBackend(request.backend).then(
         (backend) => post({ kind: "backend", host, backend }),
@@ -205,7 +205,7 @@ function handle(request: RendererRequest) {
   }
 }
 
-/** 收一条消息（client 直接调）。 */
+/** Receive one message (called directly by client). */
 export function receive(data: unknown): void {
   const parsed = rendererRequestSchema.safeParse(data);
   if (!parsed.success) {

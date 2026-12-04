@@ -19,7 +19,7 @@ function control(owner: ControlEvent["owner"], takeId = 0, take: ControlEvent["t
   } as ControlEvent;
 }
 
-/** 一个可见、已排好版的窗格：接管只看 `mount.take` 有没有被调用。 */
+/** A visible, laid-out pane: takeover only checks whether `mount.take` was called. */
 function setup(recovery: boolean) {
   let nextTake = 0;
   const mount = {
@@ -72,13 +72,13 @@ describe("LocalVtAttention 恢复门控（SIGO-257，移植到数据通道）", 
   it("恢复期间别的设备持有输入权时不抢，画面与控制状态到齐后解除门控", () => {
     const { attention, mount, viewer, gated } = setup(true);
     expect(gated).toEqual([true]);
-    // 控制状态未到：获得注意先留着，不接管。
+    // Control state not arrived yet: hold attention claim without taking control.
     attention.claim(true);
     expect(mount.take).not.toHaveBeenCalled();
 
     attention.control(control("other"));
     expect(mount.take).not.toHaveBeenCalled();
-    // 首帧未画出：门控仍在。
+    // First frame not painted yet: still gated.
     expect(gated).toEqual([true]);
 
     viewer.painted = true;
@@ -86,7 +86,7 @@ describe("LocalVtAttention 恢复门控（SIGO-257，移植到数据通道）", 
     expect(mount.take).not.toHaveBeenCalled();
     expect(gated).toEqual([true, false]);
 
-    // 门控解除后用户再输入才接管。
+    // Only take control on user input after the gate opens.
     attention.takeForInput();
     expect(mount.take).toHaveBeenCalledTimes(1);
   });
@@ -99,7 +99,7 @@ describe("LocalVtAttention 恢复门控（SIGO-257，移植到数据通道）", 
 
     attention.control(control("none"));
     expect(mount.take).toHaveBeenCalledExactlyOnceWith(100, 30);
-    // 接管在途：门控不解除。
+    // Takeover in flight: keep gate closed.
     expect(gated).toEqual([true]);
 
     attention.control(control("self", 1, "taken"));

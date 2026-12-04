@@ -8,8 +8,8 @@ import { afterEach, expect, test } from "vitest";
 
 import { acceptWebSocket } from "../src/websocket-server.ts";
 
-// 中继隧道 ↔ 本机数据通道的桥（SIGO-293）：Companion 的数据通道在 WebSocket 打开后立刻发 hello。
-// 桥要先把下行监听挂好，再发响应头；否则响应头加密发出的这段时间里到的 hello 会丢，浏览器一直等不到握手。
+// Bridge between Relay tunnel and local data channel (SIGO-293): Companion's data channel sends hello right after WebSocket opens.
+// The bridge must attach the downstream listener before sending response headers; otherwise hello arriving while headers encrypt/flush is lost and the browser hangs on handshake.
 
 let server: Server | undefined;
 
@@ -19,7 +19,7 @@ afterEach(() => {
   server = undefined;
 });
 
-/** 本机数据通道替身：握手完成就发 `hello`，稍后关闭。 */
+/** Local data channel stub: sends `hello` upon handshake completion, then closes shortly after. */
 async function localChannel(hello: Uint8Array) {
   server = createServer();
   server.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) => {
@@ -47,12 +47,12 @@ test("本机数据通道一打开就发的 hello 不丢：排在 200 响应头�
     cookie: undefined,
     signal: new AbortController().signal,
     async send(kind, content) {
-      // 响应头加密发出要一段时间：这期间 hello 已经到了本机 WebSocket。
+      // Encrypting and sending response headers takes time: hello has already arrived on the local WebSocket during this window.
       if (kind === responseFrame.headers) await new Promise((resolve) => setTimeout(resolve, 30));
       frames.push({ kind, content: [...(content ?? [])] });
     },
     followUps: (async function* () {
-      // 浏览器不发上行。
+      // Browser sends no upstream frames.
     })(),
   });
   expect(frames.map(({ kind }) => kind)).toEqual([

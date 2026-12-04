@@ -1,6 +1,6 @@
-// `react-native-pager-view` 的接线层：点击 → setPage（pager 播动画）、横滑 → onPageSelected
-// 回写 value，指示条读 onPageScroll 喂出来的分数 tab 位。pagerIndex 记着 pager 自己停在哪页，
-// 两向都先对齐它再决定发不发命令，故不会互相回灌成环。
+// Wiring layer for `react-native-pager-view`: tap -> setPage (pager animates), swipe -> onPageSelected
+// writes back value, and the indicator bar reads the fractional tab position fed by onPageScroll. `pagerIndex` tracks
+// where the pager itself rests so both directions reconcile against it before issuing commands, avoiding feedback loops.
 import { useEffect, useRef, type RefObject } from "react";
 import type PagerView from "react-native-pager-view";
 import type {
@@ -11,7 +11,7 @@ import type {
 import { useEvent, useSharedValue, type SharedValue } from "react-native-reanimated";
 
 export interface SwipeTabsPagerBinding {
-  /** 分数 tab 位（`page + offset`）：pager 每帧喂。 */
+  /** Fractional tab position (`page + offset`): fed every frame by the pager. */
   readonly position: SharedValue<number>;
   readonly selectedIndex: number;
   readonly onPageScroll: PagerViewProps["onPageScroll"];
@@ -19,8 +19,8 @@ export interface SwipeTabsPagerBinding {
 }
 
 /**
- * @param values 各页的值，按渲染顺序；选中页由 `values.indexOf(value)` 当场算，存值不存下标。
- * @param pagerRef 挂在 `PagerView` 上的 ref；由调用方持有（ref 从 hook 返回会被 React Compiler 判成 ref 值）。
+ * @param values Page values in render order; selected page is derived on the fly via `values.indexOf(value)`, storing values rather than indices.
+ * @param pagerRef Ref attached to `PagerView`; held by the caller (returning a ref from a hook triggers React Compiler ref-value checks).
  */
 export function useSwipeTabsPager<Value extends string>(
   values: readonly Value[],
@@ -41,8 +41,8 @@ export function useSwipeTabsPager<Value extends string>(
     ["onPageScroll"],
   );
 
-  // 外部 value 变了 → 把 pager 挪过去；横滑自己造成的那次不重复发命令。
-  // 跳数 > 1 走无动画瞬切：挂载窗口只覆盖 ±1，跨页动画会扫过一串空壳。
+  // External value changed -> move pager there; skip issuing a command when the swipe itself caused the change.
+  // Jumps > 1 snap without animation: the mount window only covers +-1, so animating across pages would sweep past unmounted shells.
   useEffect(() => {
     if (pagerIndex.current === selectedIndex) return;
     const distance = Math.abs(selectedIndex - pagerIndex.current);
@@ -64,8 +64,8 @@ export function useSwipeTabsPager<Value extends string>(
   return {
     position,
     selectedIndex,
-    // reanimated 的 useEvent 交给 UI 线程的是扁平负载（没有 nativeEvent 包装），
-    // 与 pager-view 的 DirectEventHandler 签名对不上；跨过去之后字段名仍由 pager-view 类型管着。
+    // Reanimated's useEvent passes a flat payload to the UI thread (without a nativeEvent wrapper),
+    // which does not match pager-view's DirectEventHandler signature; field names after crossing remain governed by pager-view types.
     onPageScroll: onPageScroll as unknown as PagerViewProps["onPageScroll"],
     onPageSelected,
   };

@@ -27,11 +27,11 @@ function publish(single: boolean) {
 }
 
 function announce(channel: BroadcastChannel, leaving: string | null = null) {
-  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel 只在同源内广播，API 只接收消息一个参数。
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel only broadcasts within the same origin and takes a single message argument.
   channel.postMessage(leaving);
 }
 
-/** 每个本机浏览器窗口持有一把标识存活期的锁。多窗口在 HTTP/1.1 同源连接池中给终端画面、控制及输入保留连接。 */
+/** Each local browser window holds a lock identifying its lifetime so multiple windows reserve HTTP/1.1 same-origin pool connections for terminal rendering, control, and input. */
 export function registerLocalWindow() {
   if (!navigator.locks || typeof BroadcastChannel === "undefined") return;
   const channel = new BroadcastChannel(channelName);
@@ -51,7 +51,7 @@ export function registerLocalWindow() {
         : [],
     );
     publish(peers.length === 0);
-    // 浏览器直接关闭标签页时，离开广播可能还没送达。共享锁在对方的存活锁释放后才取得。
+    // Leave broadcast may not have arrived yet when a tab is closed directly; the shared lock resolves only after the peer's lifetime lock is released.
     for (const peer of peers) {
       if (watched.has(peer)) continue;
       watched.add(peer);
@@ -80,7 +80,7 @@ export function registerLocalWindow() {
         );
       })
       .then(() => {
-        // 锁管理器已确认释放。路由卸载后原通道可能已经关闭。
+        // Lock manager confirmed release; the original channel may have closed after route unmount.
         const notification = new BroadcastChannel(channelName);
         announce(notification);
         notification.close();
@@ -91,7 +91,7 @@ export function registerLocalWindow() {
     const { lock, lifetime } = current;
     current = undefined;
     lifetime.abort();
-    // 页面进后退缓存时，已释放的锁回调可被浏览器冻结，先让其他窗口排除这一次存活期。
+    // When a page enters bfcache, the released lock callback may be frozen by the browser; exclude this lifetime upfront for other windows.
     announce(channel, lock);
   }
   channel.addEventListener(

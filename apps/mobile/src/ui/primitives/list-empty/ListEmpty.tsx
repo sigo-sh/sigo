@@ -1,9 +1,9 @@
-// 居中列表空态（无结果 / 分类占位）。页面级空态由后续组合件包 IconHero + 留白。
+// Centered list empty state (no results / category placeholder). Page-level empty states are composed with IconHero + whitespace.
 import { Text, View } from "react-native";
 
 interface ListEmptyProps {
   readonly text: string;
-  /** 默认 `list-empty`；同一屏多处空态时各自给前缀。 */
+  /** Default `list-empty`; provide distinct prefixes when a screen has multiple empty states. */
   readonly testID?: string;
 }
 

@@ -1,5 +1,5 @@
-// 测试账号夹具：直接在 D1 写入账号与会话，并预置固定签名钥，不走 OAuth。
-// 后续票（grant 代签、设备码、Seam 2）用它得到可预测的账号、Bearer 会话和可验签的账号 JWT。
+// Test account fixtures: insert accounts and sessions directly into D1 and seed a static signing key without going through OAuth.
+// Subsequent tests (grant delegation, device codes, Seam 2) use this for predictable accounts, Bearer sessions, and verifiable Account JWTs.
 import { randomBytes, randomUUID } from "node:crypto";
 
 import { symmetricEncrypt } from "better-auth/crypto";
@@ -12,8 +12,8 @@ interface D1Like {
 }
 
 /**
- * 固定的 Ed25519 签名钥，仅供测试。预置到 signing_keys 后，服务签出的账号 JWT 的 kid 与公钥都是已知值，
- * 验签方（中继、Companion 测试）可以直接用 TEST_SIGNING_PUBLIC_JWK 校验，不必先拉 JWKS。
+ * Static Ed25519 signing key for tests only. Once seeded into signing_keys, Account JWTs issued by the Service have a known kid and public key,
+ * so verifiers (Relay, Companion tests) can check them directly with TEST_SIGNING_PUBLIC_JWK without fetching JWKS first.
  */
 export const TEST_SIGNING_KEY_ID = "test-signing-key";
 const privateJwk = {
@@ -33,8 +33,8 @@ export function testSigningPublicKey() {
 }
 
 /**
- * 用固定签名钥直接签 JWT，模拟「服务被攻破或签错」时才会出现的凭据（如给别的账号签的 grant）。
- * 只有先 seedSigningKey 的服务的 JWKS 才认这把钥。
+ * Sign a JWT directly with the static signing key to simulate credentials that only appear if the Service is compromised or mis-signs (e.g., a grant issued for another account).
+ * Only a Service whose signing_keys was seeded via seedSigningKey accepts this key in its JWKS.
  */
 export async function signWithTestKey(payload: JWTPayload, typ: string) {
   return new SignJWT(payload)
@@ -42,7 +42,7 @@ export async function signWithTestKey(payload: JWTPayload, typ: string) {
     .sign(await importJWK({ ...privateJwk, alg: "EdDSA" }, "EdDSA"));
 }
 
-/** 预置固定签名钥；需在服务首次签 JWT 之前调用，否则服务会自己生成一把随机钥。 */
+/** Seed the static signing key; must be called before the Service signs its first JWT, otherwise it generates a random key. */
 export async function seedSigningKey(d1: D1Like, secret = TEST_AUTH_SECRET) {
   const privateKey = JSON.stringify(
     await symmetricEncrypt({ key: secret, data: JSON.stringify(privateJwk) }),
@@ -66,11 +66,11 @@ export interface TestAccount {
   accountId: string;
   name: string;
   email: string;
-  /** Bearer 会话 token：`Authorization: Bearer <token>`。 */
+  /** Bearer session token: `Authorization: Bearer <token>`. */
   sessionToken: string;
 }
 
-/** 建一个账号和一条 Bearer 会话。`expiresInMs` 为负数时得到已过期的会话。 */
+/** Create an account and a Bearer session. Pass a negative `expiresInMs` to get an expired session. */
 export async function createTestAccount(
   d1: D1Like,
   input: { name?: string; email?: string; expiresInMs?: number } = {},
@@ -89,7 +89,7 @@ export async function createTestAccount(
   return { accountId, name, email, sessionToken };
 }
 
-/** 为已有账号再签一条会话，例如模拟另一台设备。 */
+/** Issue an additional session for an existing account, e.g., to simulate another device. */
 export async function createTestSession(
   d1: D1Like,
   accountId: string,

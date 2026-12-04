@@ -42,14 +42,14 @@ export class TunnelSocket {
     if (signal.aborted) this.close();
   }
 
-  /** 识别出逐块确认的上传后，将尚未处理的上行密文限制在一帧的预算内。 */
+  /** After identifying a chunk-acknowledged upload, cap unprocessed uplink ciphertext to a single-frame budget. */
   limitPendingBytes(bytes: number): void {
     this.pendingByteLimit = bytes;
     if (this.pendingBytes > bytes) throw new Error("Too much pending relay data.");
   }
 
   async read(signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
-    // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- frames、closed 由 socket 事件回调在 await 期间修改。
+    // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- frames and closed are modified by socket event callbacks during await.
     while (!this.frames.length && !this.closed && !signal?.aborted) {
       let resume: (() => void) | undefined;
       await new Promise<void>((resolve) => {

@@ -1,20 +1,20 @@
 import { terminalReferenceSchema, type TerminalReference } from "@sigo/terminals/contract";
 import { z } from "zod";
 
-// 终端查看页 `/computers/$environmentId/terminals/$coreId/$terminalId` 的路径参数与应用内链接（ADR-0011）。
-// 工作台、Inbox、命令面板和设置页的返回都用这里给出的路由参数交给 router 的 `Link` / `navigate`；
-// `service` 由根路由的 retainSearchParams 自动带上。末段是终端地址（如 `t7`），不带扩展名，桌面协议才回退到 SPA 壳。
+// Path params and in-app links for the terminal view page `/computers/$environmentId/terminals/$coreId/$terminalId` (ADR-0011).
+// Returns from workbench, Inbox, command palette, and settings pass these route params to the router's `Link` / `navigate`;
+// `service` is preserved automatically by the root route's retainSearchParams. The final segment is the terminal address (e.g. `t7`) with no extension; desktop protocol falls back to the SPA shell.
 
 export const TERMINAL_ROUTE = "/computers/$environmentId/terminals/$coreId/$terminalId" as const;
 
-/** 路径参数：core id 与终端地址，取值约束与 `TerminalReference` 同一份。 */
+/** Path params: core id and terminal address, sharing validation constraints with `TerminalReference`. */
 export const terminalParamsSchema = z.object({
   coreId: terminalReferenceSchema.shape.coreId,
   terminalId: terminalReferenceSchema.shape.address,
 });
 export type TerminalParams = z.infer<typeof terminalParamsSchema>;
 
-/** 某个终端的查看页（在所在电脑的工作台里打开）；空间选择不带过去。 */
+/** View page for a terminal (opened in its computer's workbench); Space selection is not carried over. */
 export function terminalLink(reference: TerminalReference) {
   return {
     to: TERMINAL_ROUTE,
@@ -27,7 +27,7 @@ export function terminalLink(reference: TerminalReference) {
   };
 }
 
-/** 路由参数还原成终端引用；参数不合法时为 undefined。 */
+/** Restore route params into a TerminalReference; returns undefined if invalid. */
 export function terminalFromParams(params: {
   environmentId?: string | undefined;
   coreId?: string | undefined;

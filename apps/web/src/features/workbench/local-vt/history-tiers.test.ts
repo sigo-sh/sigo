@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 
 import { HistoryTiers, RECENT_VISITS } from "./history-tiers.ts";
 
-// 本地历史档位（ADR-0028）：可见与最近访问的终端留 10000 行（recent），其余后台终端 2000 行（background）。
+// Local history tiers (ADR-0028): keep 10000 lines for visible and recently visited terminals (recent), and 2000 lines for other background terminals (background).
 
 test("挂上时：可见的是 recent，后台挂着、从没看过的是 background", () => {
   const tiers = new HistoryTiers();
@@ -16,14 +16,14 @@ test("看过的终端转到后台仍是 recent，直到挤出最近访问的名�
   const tiers = new HistoryTiers();
   tiers.mount(1, true);
   expect([...tiers.visibility(1, false)]).toEqual([]);
-  // 再看 RECENT_VISITS - 1 个终端：1 仍在名额里。
+  // Visit RECENT_VISITS - 1 more terminals: 1 remains within the quota.
   for (let id = 2; id <= RECENT_VISITS; id++) {
     tiers.mount(id, false);
     expect([...tiers.visibility(id, true)]).toEqual([[id, "recent"]]);
     tiers.visibility(id, false);
   }
   expect(tiers.tier(1)).toBe("recent");
-  // 第 RECENT_VISITS + 1 个看过的终端把最久没看的 1 挤出去。
+  // The (RECENT_VISITS + 1)-th visited terminal evicts the least recently viewed terminal 1.
   const last = RECENT_VISITS + 1;
   tiers.mount(last, false);
   expect([...tiers.visibility(last, true)]).toEqual([
@@ -38,7 +38,7 @@ test("可见的终端不受名额限制；卸下后不再计入", () => {
   expect(tiers.tier(1)).toBe("recent");
   tiers.unmount(1);
   expect(tiers.tier(1)).toBeUndefined();
-  // 最近看的那个转到后台仍在名额里；排在名额之外的转到后台就降档。
+  // Most recently viewed terminal stays within the quota when moved to background; one outside the quota is downgraded.
   expect([...tiers.visibility(RECENT_VISITS + 2, false)]).toEqual([]);
   expect([...tiers.visibility(2, false)]).toEqual([[2, "background"]]);
 });

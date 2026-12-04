@@ -152,7 +152,7 @@ export function useTerminalClipboard(
         reportImage(terminalImageNotice.changed);
         return;
       }
-      // 图片经数据通道交给 Companion 落盘，路径按输入权代次写入（SIGO-288，ADR-0027）。
+      // Images are sent over the data channel for Companion to write to disk, and the path is written under the control generation (SIGO-288, ADR-0027).
       const result = await local.pasteImage(content, terminal.pasteMode === "bracketed", signal);
       if (!ownsFeedback()) return;
       if (result === "written") reportImage("");
@@ -220,7 +220,7 @@ export function useTerminalClipboard(
     const element = viewport.current;
     const events = new AbortController();
     const listen = { capture: true, signal: events.signal };
-    // Windows 的普通 Ctrl+V 保留文本语义。显式终端粘贴键和菜单仍可选图片。
+    // Plain Ctrl+V on Windows keeps text semantics; explicit terminal paste keys and menus can still paste images.
     let ctrlPasteKey: "handled" | undefined;
     if (desktop) {
       const windows = /Windows/.test(navigator.userAgent);
@@ -273,7 +273,7 @@ export function useTerminalClipboard(
         }
         const text = event.clipboardData?.getData("text/plain") ?? "";
         const image = clipboardEventImage(event.clipboardData);
-        // 桌面原生事件可能只有文本，复制的文件引用由 Electron 的系统剪贴板读取。
+        // Desktop native events may only include text; copied file references are read from Electron's system clipboard.
         const readNative = !!desktop && !!clipboard && event.isTrusted && !image;
         if (!image && !readNative) return;
         event.preventDefault();

@@ -12,11 +12,12 @@ import { decideDevice, readDeviceReview } from "../account/account-api.ts";
 import { accountEnvironmentsQuery } from "../account/account-session.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 
-// 本机工作台页面「这台电脑」一节（SIGO-163）：把这台电脑挂到当前登录的账号。Companion 走与 `sigo login` 同一个
-// 设备码实现，页面已登录同一个服务，直接在本页批准短码；也可以照常在别的设备上打开确认地址。没有专门画板，
-// 沿用设备码确认页（DeviceConfirm）的短码样式和 Web「账号与设备」的布局。
+// "This computer" section on the Local workbench page (SIGO-163): links this computer to the signed-in Account.
+// Companion uses the same device-code flow as `sigo login`. If the page is signed in to the same Service, the user
+// code can be approved directly here, or confirmed on another device via the confirmation URL. No dedicated design
+// board; follows the DeviceConfirm user-code styling and the Web "Account & devices" layout.
 
-/** 等确认时多久读一次进展。 */
+/** Poll interval while waiting for confirmation. */
 const STATUS_POLL_MS = 1_500;
 
 const failures: Record<string, string> = {
@@ -37,7 +38,7 @@ function useAccountLink(service: URL) {
       const status = accountLinkStatusSchema.parse(
         await client.api.post(ACCOUNT_LINK_STATUS_PATH, { json: {}, signal }).json(),
       );
-      // 刚挂上：「我的电脑」列表（侧栏的其他电脑）随之重读。
+      // Just linked: refetch the "My computers" list (other computers in the sidebar).
       if (status.login?.state === "linked")
         void queryClient.invalidateQueries({
           queryKey: accountEnvironmentsQuery(service).queryKey,
@@ -50,7 +51,7 @@ function useAccountLink(service: URL) {
   });
 }
 
-/** 已挂在本服务上：显示一行说明；挂在别的服务上时也照实写出。 */
+/** Linked to this Service: show a status note; also report accurately if linked to another Service. */
 function Linked({ linked, service }: { linked: { service: string }; service: URL }) {
   return (
     <p className="m-0 text-body-sm text-fg-muted">
@@ -73,7 +74,7 @@ export function LocalAccountLink({ service }: { service: URL }) {
     onSuccess: (next) =>
       queryClient.setQueryData(["account-link", client.target.environmentId], next),
   });
-  // 本页已登录同一个服务：读短码即认领到本账号，再批准。结果未知时不自动重试。
+  // Signed in to the same Service on this page: read user code to claim it for this Account, then approve. Do not auto-retry on unknown outcome.
   const approve = useMutation({
     mutationFn: async (userCode: string) => {
       const review = await readDeviceReview(service, userCode);

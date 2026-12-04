@@ -23,7 +23,7 @@ import {
   type VtTerminal,
 } from "./vt.ts";
 
-// 期望值都是 VT 规范里的已知字面量（序列 → 应有的模式、标志、事件），不由实现推算。
+// Expected values are known literals from VT specs (sequences -> expected modes, flags, events), not derived from the implementation.
 const available = vtWasmPath() !== undefined || process.env.CI !== undefined;
 const encoder = new TextEncoder();
 let runtime: VtRuntime;
@@ -154,7 +154,7 @@ describe.runIf(available)("wasm 版 libghostty-vt", () => {
       vt,
       "Foo one\r\nfoo two\r\nnothing\r\nFOO three\r\nx\r\ny\r\nz\r\nfoo\x1b[1;31mbar\x1b[0m",
     );
-    // 8 行写进 5 行屏幕：前 3 行进了历史，整屏坐标仍从最旧一行算起。
+    // 8 lines written into a 5-row screen: first 3 lines entered scrollback; full coordinates still start at the oldest line.
     const insensitive = vt.search("foo");
     expect(insensitive.total).toBe(4);
     expect(insensitive.matches.map((match) => [match.start, match.end])).toEqual([
@@ -206,7 +206,7 @@ describe.runIf(available)("wasm 版 libghostty-vt", () => {
     expect(decodeColor(cell(5, 1))).toEqual({ kind: "rgb", rgb: 0x010203 });
     expect(decodeColor(cell(5, 2))).toEqual({ kind: "rgb", rgb: 0x040506 });
     expect(decodeColor(cell(6, 1))).toEqual({ kind: "default" });
-    // 擦除带底色：空格子的底色记在格子内容里。
+    // Erasing with background color: the erased cells' background color is stored in the cell data.
     expect(decodeColor(cell(10, 2))).toEqual({ kind: "palette", index: 4 });
     expect(packedLines(frame.cells, frame.extras, frame.cols, 1)).toEqual(["终e\u0301RPT"]);
     vt.free();
@@ -218,7 +218,7 @@ describe.runIf(available)("wasm 版 libghostty-vt", () => {
     vt.capture(true);
     feed(vt, "\x1b[2;1HB");
     const frame = vt.capture();
-    // 改动的第 2 行与光标离开的第 3 行是脏的，其他行不动。
+    // Row 2 was modified and row 3 lost the cursor, so both are dirty; other rows remain clean.
     expect(Array.from(frame.dirty)).toEqual([0, 1, 1, 0, 0, 0]);
     expect(packedLines(frame.cells, frame.extras, 20, 6)[1]).toBe("B");
     expect(vt.capture().dirtyRows).toBe(0);
@@ -239,7 +239,7 @@ describe.runIf(available)("wasm 版 libghostty-vt", () => {
   it("去掉字节上限后 110 列下留满 10000 行历史，读出的最旧到最新连续", () => {
     const vt = terminal(110, 30, RECENT_SCROLLBACK_LINES);
     let text = "";
-    // 每行写满 100 列带色文字，按默认字节上限只留得住几百行。
+    // Fill 100 columns of colored text per line; the default byte limit would retain only a few hundred lines.
     for (let line = 0; line < 12000; line += 1)
       text += `\x1b[3${line % 8}m${String(line).padStart(6, "0")} ${"x".repeat(93)}\x1b[0m\r\n`;
     feed(vt, text);
@@ -251,7 +251,7 @@ describe.runIf(available)("wasm 版 libghostty-vt", () => {
     expect(history.rows).toBe(10000);
     const lines = packedLines(history.cells, history.extras, history.cols, history.rows);
     const numbers = lines.map((line) => Number(line.slice(0, 6)));
-    // 最后一行历史紧挨屏幕第一行，往上逐行递减。
+    // The last scrollback line is directly above the first screen row, decrementing upward.
     expect(numbers.at(-1)).toBe(Number(screenTop?.slice(0, 6)) - 1);
     expect(
       numbers.every((value, index) => index === 0 || value === (numbers[index - 1] ?? 0) + 1),
@@ -267,7 +267,7 @@ describe.runIf(available)("wasm 版 libghostty-vt", () => {
     vt.capture(true);
     feed(vt, "\x1b[1;1HX");
     vt.history(0, 2);
-    // 历史读取用另一份 render_state，屏幕的脏行留给下一次读屏。
+    // Reading scrollback uses a separate render_state, preserving dirty screen rows for the next screen capture.
     const frame = vt.capture();
     expect(frame.dirty[0]).toBe(1);
     expect(packedLines(frame.cells, frame.extras, 20, 4)[0]).toBe("X");

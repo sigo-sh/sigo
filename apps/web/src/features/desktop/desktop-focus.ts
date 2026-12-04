@@ -6,10 +6,13 @@ import { useWorkbench } from "../workbench/workbench-context.ts";
 import type { DesktopWorkbench } from "./desktop-workbench.ts";
 import { useDesktopBridge } from "./use-desktop-bridge.ts";
 
-// 接力（桌面）：工作台作为本机 Companion 的普通客户端，把最后聚焦的终端经 `POST /api/handoff/focus` 报上去
-// （ADR-0014），连同聚焦起点。单个终端页打开即算聚焦；布局里的窗格在获得焦点或被点按时算聚焦。终端视图卸载时，
-// 若它仍是最后聚焦的，报告「没有聚焦」。窗口失焦不改变最后聚焦的终端。Companion 重启后按原起点补报。
-// 只有桌面报告（离开状态也只有桌面知道）；主区看的是另一台电脑时也不报告（接力只说这台电脑上的终端）。
+// Handoff (Desktop): as a regular client of the local Companion, the workbench reports the last focused
+// terminal via `POST /api/handoff/focus` (ADR-0014) along with its focus start timestamp. A standalone
+// terminal page is focused on mount; a pane in a workbench scene is focused on focus or pointer down.
+// When a terminal view unmounts while it is still the last focused one, it reports no focus. Window blur
+// does not clear the last focused terminal. After Companion restarts, focus is re-reported with the
+// original start timestamp. Only Desktop reports focus (only Desktop tracks idle state), and nothing is
+// reported when viewing another computer (handoff only tracks terminals on this computer).
 
 let reported: { key: string; focus: HandoffFocus } | undefined;
 
@@ -18,7 +21,7 @@ function keyOf({ coreId, address }: TerminalReference) {
 }
 
 function send(client: EnvironmentClient, focus: HandoffFocus) {
-  // 报告失败（Companion 正在重启等）不影响查看终端；重启就绪后补报，或下一次聚焦再报。
+  // Reporting failures (e.g., while Companion is restarting) do not affect terminal viewing; focus is re-reported once restart completes or on the next focus event.
   client.api
     .post("/api/handoff/focus", { json: focus })
     .catch((error: unknown) => console.error(error));
@@ -38,7 +41,7 @@ function release(client: EnvironmentClient, reference: TerminalReference) {
   send(client, { terminal: null, since: Date.now() });
 }
 
-/** Companion 重启就绪后，最后聚焦的那个视图按原起点补报（Companion 不记得重启前的焦点）。 */
+/** Re-report the last focused view with its original start time after Companion restarts (Companion does not persist pre-restart focus). */
 function resendAfterRestart(
   desktop: DesktopWorkbench,
   client: EnvironmentClient,
@@ -51,11 +54,11 @@ function resendAfterRestart(
 }
 
 /**
- * 在终端视图上报告桌面焦点；`standalone` 为单个终端页（打开即聚焦）。返回挂到视图根元素上的事件处理器；
- * 不在桌面时为空。
+ * Reports Desktop focus on a terminal view; `standalone` marks a single-terminal page (focused on mount).
+ * Returns event handlers to attach to the view root, or an empty object outside Desktop.
  */
 export function useDesktopFocus(reference: TerminalReference, standalone: boolean) {
-  // 只有桌面主区是本机时才报告焦点；报给主区那台电脑（本机）的 Companion。
+  // Report focus only when Desktop's main area shows the local environment; reports go to the local Companion.
   const desktop = useDesktopBridge();
   const { local, client } = useWorkbench();
   const bridge = local ? desktop : undefined;

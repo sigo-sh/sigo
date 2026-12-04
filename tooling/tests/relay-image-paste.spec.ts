@@ -9,9 +9,9 @@ import { runDevices } from "./companion-fixture.ts";
 import { cleanUp, coreRpc, evidenceDir, startCore } from "./core-fixture.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
-// ADR-0027 图片粘贴经中继（SIGO-300 / SIGO-293）：受信浏览器打开远程电脑，图片切成带 seq 的 image 记录，
-// 走同一条数据通道，经中继端到端加密隧道送到 Companion，再由 core 落盘、把路径作为一次括号粘贴写进 PTY。
-// 真实隔离 core + 本地 Worker（账号 + 中继）+ `sigo login` 挂到账号的真实 Companion。
+// ADR-0027 image paste over Relay (SIGO-300 / SIGO-293): a Trusted device browser opens a remote computer, splits the image into sequenced image records,
+// sends them over the same data channel through the Relay E2E encrypted tunnel to Companion, where core writes the file to disk and writes the path as one bracketed paste into the PTY.
+// Real isolated core + local Worker (Account + Relay) + real Companion linked to the Account via `sigo login`.
 //   SIGO_TEST_HC="$(command -v hc)" pnpm exec playwright test \
 //     --config tooling/tests/playwright.config.ts tooling/tests/relay-image-paste.spec.ts --project web
 
@@ -47,7 +47,7 @@ for (const scenario of ["成功", "撤权"] as const) {
     try {
       const started = await startCore(coreRoot, terminal, undefined, { mode: "bracketed-paste" });
       core = started;
-      // 撤权：扣住 core 的第一片落盘，上传停在中途（core 已建暂存），再在电脑上撤销这台设备。
+      // Revoke: hold core's first chunk write so the upload stalls mid-flight (core has already created the staging file), then revoke this device on the computer.
       if (scenario === "撤权")
         proxy = await pauseCoreChunk(join(root, "forward.sock"), core.socketPath, () => {
           held = true;
@@ -58,7 +58,7 @@ for (const scenario of ["成功", "撤权"] as const) {
         coreSocket: proxy?.socket ?? core.socketPath,
       });
       const input = await enter(page, linked);
-      // 先等一个按键送达：经中继的挂载与接管都已落定，再开始粘贴。
+      // Wait for one keypress to be delivered first: mount and take control over the Relay have both settled before pasting.
       await input.press("z");
       await expect.poll(async () => (await started.probe()).keys).toMatch(/7a$/u);
       const before = await core.probe();
@@ -71,7 +71,7 @@ for (const scenario of ["成功", "撤权"] as const) {
           .poll(async () => (await started.probe()).keys.length)
           .toBeGreaterThan(before.keys.length);
         expectedKeys = (await core.probe()).keys;
-        // 路径只写一次：新增字节恰好是一段括号粘贴，解析出的文件即原图。
+        // Path is written only once: the added bytes are exactly one bracketed paste, and the parsed file matches the original image.
         landedPath = pastedPath(before.keys, expectedKeys);
         expect(readFileSync(landedPath)).toEqual(image);
         await input.press("y");
@@ -100,7 +100,7 @@ for (const scenario of ["成功", "撤权"] as const) {
         if (!device?.[1]) throw new Error("缺少已确认设备");
         expect(runDevices(linked.env, "revoke", device[1]).code).toBe(0);
         await expect(page.getByText("revoked on this computer")).toBeVisible();
-        // 撤权即回收：暂存被丢弃、不落盘，PTY 收不到路径。
+        // Revoke triggers cleanup: the staging file is discarded, nothing is written to disk, and the PTY never receives the path.
         await expect.poll(files).toEqual([]);
         await expect.poll(started.probe).toMatchObject({ pid: before.pid, keys: expectedKeys });
       }

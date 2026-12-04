@@ -1,7 +1,7 @@
-// 锁屏实时活动的本地服务夹具：真实 Worker（Miniflare + 已提交迁移）里的网关汇总两台电脑的上报，
-// 直连假 APNs。一台电脑是真实的 Notifications（密封最前一条），另一台直接发环境签名的上报。
-// 断言：APNs 与网关只看得到计数和密文；启动、更新（priority 10 / 5）、归零 30 分钟结束、到期后由新请求重开；
-// sandbox / production 走各自的主机。
+// Lock-screen Live Activity local service fixture: the gateway inside a real Worker (Miniflare + committed migrations) aggregates reports from two computers
+// and talks directly to a fake APNs. One computer runs real Notifications (sealing the frontmost item); the other sends environment-signed reports directly.
+// Asserts: APNs and gateway only see counts and ciphertext; start, update (priority 10 / 5), end after 30m idle at zero, restart on new request after expiry;
+// sandbox / production route to their respective hosts.
 import {
   createDecipheriv,
   createHash,
@@ -71,7 +71,7 @@ interface ApnsCall {
   };
 }
 
-/** 假 APNs：记录每次请求，并核对 provider token 是用 .p8 对应的公钥签的。 */
+/** Fake APNs: records each request and verifies the provider token was signed with the public key matching the .p8. */
 function fakeApns() {
   const calls: ApnsCall[] = [];
   const gone = new Set<string>();
@@ -229,7 +229,7 @@ async function fixture() {
   return { service, apns, account, laptop, desktop };
 }
 
-/** 起一台真实电脑：Notifications 经网关上报。 */
+/** Start a real computer: Notifications reporting through the gateway. */
 function runComputer(service: TestService, environment: TestEnvironment, source: InboxSource) {
   const directory = mkdtempSync(join(tmpdir(), "sigo-live-activity-"));
   const notifications = new Notifications(directory, {
@@ -319,7 +319,7 @@ test("两台电脑汇总成一个实时活动：只发计数和密文，启动�
     liveActivity: { installation, displayKey: displayKey.toString("base64") },
   });
 
-  // 第一个等你处理：push-to-start，priority 10，sandbox 主机。
+  // First item needing attention: push-to-start, priority 10, sandbox host.
   set([entry(laptop.id, "t1", "blocked")]);
   await expect.poll(() => apns.calls.length).toBe(1);
   const [start] = apns.calls;
@@ -346,7 +346,7 @@ test("两台电脑汇总成一个实时活动：只发计数和密文，启动�
     message: SECRET_QUESTION,
   });
 
-  // 手机拿到这个实时活动的更新 token：马上补发一次当前计数。
+  // Phone receives the Live Activity update token: immediately push an update with current counts.
   expect(
     (
       await putInstallation(service, account, installation, {
@@ -359,7 +359,7 @@ test("两台电脑汇总成一个实时活动：只发计数和密文，启动�
   expect(apns.calls[1]?.token).toBe(ACTIVITY_TOKEN);
   expect(apns.calls[1]?.aps.event).toBe("update");
 
-  // 另一台电脑只有进行中：计数变了但等你处理没变，priority 5。
+  // Other computer only has in-progress items: total counts changed but waiting did not, priority 5.
   const working = { waiting: 0, working: 1, doneToday: 0 };
   const report = (counts: typeof working) =>
     signedRequest(service, desktop, "PUT", pushGatewayPath(desktop.id, "live-activity"), {
@@ -375,7 +375,7 @@ test("两台电脑汇总成一个实时活动：只发计数和密文，启动�
     working: 1,
   });
 
-  // 请求处理完、agent 完成：等你处理变化，priority 10；「今天完成」累计。
+  // Request handled and agent finished: waiting changed so priority 10; "done today" increments.
   set([entry(laptop.id, "t1", "done")]);
   await expect.poll(() => apns.calls.length).toBe(4);
   expect(apns.calls[3]?.headers["apns-priority"]).toBe("10");
@@ -387,7 +387,7 @@ test("两台电脑汇总成一个实时活动：只发计数和密文，启动�
     front: null,
   });
 
-  // 全部归零：不马上结束；归零满 30 分钟后由定时清扫发 end。
+  // All counts hit zero: do not end immediately; scheduled cleanup sends end after 30 minutes at zero.
   expect((await report({ waiting: 0, working: 0, doneToday: 0 })).status).toBe(200);
   await expect.poll(() => apns.calls.length).toBe(5);
   await scheduled(service);
@@ -404,13 +404,13 @@ test("两台电脑汇总成一个实时活动：只发计数和密文，启动�
   expect(end?.token).toBe(ACTIVITY_TOKEN);
   expect(end?.aps["dismissal-date"]).toBeTypeOf("number");
 
-  // 新请求：重新 push-to-start。
+  // New request: trigger push-to-start again.
   set([entry(laptop.id, "t2", "blocked"), entry(laptop.id, "t1", "done")]);
   await expect.poll(() => apns.calls.length).toBe(7);
   expect(apns.calls[6]?.aps.event).toBe("start");
   expect(apns.calls[6]?.token).toBe(START_TOKEN);
 
-  // 8 小时到期：系统已结束它；同一请求还在时不重开，有新请求才重开。
+  // 8-hour expiry: system has already ended it; do not restart while the same request remains, only restart on a new request.
   await putInstallation(service, account, installation, {
     apnsEnvironment: "sandbox",
     activity: { token: ACTIVITY_TOKEN },
@@ -431,7 +431,7 @@ test("两台电脑汇总成一个实时活动：只发计数和密文，启动�
   expect(apns.calls[8]?.aps.event).toBe("start");
   expect(apns.calls[8]?.aps["content-state"].waiting).toBe(2);
 
-  // APNs 请求和网关存下的数据里只有计数和密文。
+  // APNs requests and gateway-stored data contain only counts and ciphertext.
   for (const call of apns.calls) {
     expect(call.raw).not.toContain(SECRET_TITLE);
     expect(call.raw).not.toContain(SECRET_QUESTION.slice(0, 6));
@@ -518,10 +518,10 @@ test("电脑上报的计数：静音不计，稍后提醒中的不算等你处�
 
   set([muted, snoozed, failed, mutedWorking, done]);
   await expect.poll(row).toMatchObject({ waiting: 1, working: 0, done_today: 1 });
-  // 没有登记展示密钥的手机：最前一条没有可用的密文。
+  // Phone without a registered displayKey: frontmost item has no usable ciphertext.
   expect((await row())?.front_sealed).toBe("{}");
 
-  // 同一轮完成又出现一次不重复计；另一个终端完成再加一。
+  // Same completed turn appearing again is not double-counted; another terminal finishing increments by one.
   set([done, entry(laptop.id, "t6", "done")]);
   await expect.poll(row).toMatchObject({ waiting: 0, working: 0, done_today: 2 });
 });
@@ -537,7 +537,7 @@ test("start 和 update 带 stale-date；登记安装的回应告诉 App 网关�
     expect(response.status).toBe(200);
     return response.json();
   };
-  // 还没启动：App 回到前台时据此结束本地残留的实时活动。
+  // Not yet started: when the App returns to foreground, it uses this to end any stale local Live Activity.
   expect(await registered({ startToken: START_TOKEN })).toEqual({
     registered: true,
     active: false,
@@ -554,7 +554,7 @@ test("start 和 update 带 stale-date；登记安装的回应告诉 App 网关�
   });
   set([entry(laptop.id, "t1", "blocked")]);
   await expect.poll(() => apns.calls.length).toBe(1);
-  // App 没上报更新 token 时网关发不了 end：stale-date 让系统把过时的计数标成过期。
+  // Gateway cannot send end if App never reported an update token: stale-date marks outdated counts as stale in the OS.
   const staleAfter = (LIVE_ACTIVITY_REPORT_TTL_MS + LIVE_ACTIVITY_IDLE_END_MS) / 1000;
   const [start] = apns.calls;
   if (!start) throw new Error("Missing start push.");
@@ -571,7 +571,7 @@ test("start 和 update 带 stale-date；登记安装的回应告诉 App 网关�
   expect(update.aps.event).toBe("update");
   expect(update.aps["stale-date"]).toBe(update.aps.timestamp + staleAfter);
 
-  // 计数归零：网关还没发 end，但 App 回到前台时可以先在本地结束。
+  // Counts return to zero: gateway has not sent end yet, so App can end locally when returning to foreground.
   set([]);
   await expect.poll(() => apns.calls.length).toBe(3);
   expect(await registered({})).toEqual({ registered: true, active: false });

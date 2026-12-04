@@ -2,8 +2,10 @@ import { expect, test } from "vitest";
 
 import { recordsHandshakeHeaders } from "../src/records-handshake.ts";
 
-// Companion 不由桌面托管时，页面的数据通道 worker 直连它的回环 WebSocket（SIGO-289）。本机主人 cookie 只在主进程：
-// 握手时由主进程补上 cookie 与 Companion 认的 Origin；只补给工作台发往当前 Companion 数据通道的握手。
+// When Companion is not managed by Desktop, the page's data channel worker connects directly to its
+// loopback WebSocket (SIGO-289). The Local owner cookie stays in the main process: the main process
+// injects the cookie and the Origin recognized by Companion during the handshake, only for handshakes
+// from the workbench to the current Companion data channel.
 
 const owner = { cookie: "sigo_local=abc", origin: new URL("http://127.0.0.1:4100") };
 const page = {

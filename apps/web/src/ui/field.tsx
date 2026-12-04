@@ -196,7 +196,7 @@ function FieldError({
         <ul className="ml-4 flex list-disc flex-col">
           {uniqueErrors.map(
             (error, index) =>
-              // oxlint-disable-next-line react/no-array-index-key -- 错误消息可能重复，列表只读不重排。
+              // oxlint-disable-next-line react/no-array-index-key -- Error messages may repeat and the list is read-only without reordering.
               error?.message && <li key={index}>{error.message}</li>,
           )}
         </ul>

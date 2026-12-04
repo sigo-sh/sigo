@@ -1,6 +1,7 @@
 import { defineConfig } from "tsdown";
 
-// 主进程是 ESM；sandbox preload 只支持 CommonJS，单独输出 preload.cjs。桌面不发布 exports，不产出 .d.ts。
+// The main process is ESM; sandbox preload only supports CommonJS and outputs preload.cjs separately.
+// Desktop does not publish exports or emit .d.ts files.
 const shared = {
   outDir: "dist",
   platform: "node",
@@ -11,7 +12,7 @@ const shared = {
 } as const;
 
 export default defineConfig([
-  // 托管的 Companion 在 utility process 里，单独加载 companion-process.js。
+  // The managed Companion runs in a utility process and loads companion-process.js separately.
   {
     ...shared,
     entry: ["src/main.ts", "src/companion-process.ts"],

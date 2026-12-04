@@ -3,9 +3,9 @@ import { useRouter } from "@tanstack/react-router";
 
 import { Alert, AlertDescription, Button } from "../../ui/index.ts";
 
-// 账号路径的整页状态：地址里没有可用的服务，或读不到账号服务（路由守卫、loader 失败时的错误态）。
+// Full-page states for account routes: no usable service in the URL, or unreachable account service (route guard / loader error state).
 
-/** 没带服务地址、或 `service` 不合法，且构建期没配官方服务：Web 只经账号和中继打开电脑，引导用户从服务的登录链接进入。 */
+/** Missing or invalid `service` param and no official service configured at build time: Web only opens computers via Account and Relay, so guide the user to open Sigo from a service sign-in link. */
 export function MissingService() {
   return (
     <main data-layout="sign-in" className="flex w-full flex-1 flex-col gap-3">

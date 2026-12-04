@@ -3,8 +3,8 @@ import { z } from "zod";
 
 import { serviceKeySchema, type ServiceKey } from "../domain/bootstrap-grant.ts";
 
-// 所链接服务的签名公钥：按 `/.well-known/sigo` 给的 JWKS 地址读取并缓存。
-// 遇到未知 kid（服务轮换了签名钥）时重新读取，同一服务两次读取至少间隔 REFRESH_INTERVAL_MS。
+// Signing public keys of the linked service: fetched from the JWKS URL given by `/.well-known/sigo` and cached.
+// Re-fetches when an unknown kid is seen (key rotation), at most once per REFRESH_INTERVAL_MS per service.
 
 const TIMEOUT_MS = 10_000;
 const REFRESH_INTERVAL_MS = 30_000;
@@ -12,7 +12,7 @@ const MAX_KEYS = 32;
 
 const jwksSchema = z.object({ keys: z.array(z.looseObject({})).max(MAX_KEYS) });
 
-/** 取不到服务的 JWKS（断网、服务异常、元数据不合法）。 */
+/** Failed to fetch the service's JWKS (network error, service error, or invalid metadata). */
 export class ServiceKeysUnavailable extends Error {
   override name = "ServiceKeysUnavailable";
 }
@@ -29,7 +29,7 @@ async function fetchKeys(service: string, signal: AbortSignal): Promise<ServiceK
   );
   if (!metadata.success) throw new ServiceKeysUnavailable("Invalid service metadata.");
   const jwks = new URL(metadata.data.jwks);
-  // 签名钥只信所链接服务自己的 origin，元数据不能把验签转给别处。
+  // Trust signing keys only from the linked service's own origin; metadata cannot delegate verification elsewhere.
   if (jwks.origin !== new URL(service).origin)
     throw new ServiceKeysUnavailable("JWKS must be served by the linked service.");
   const parsed = jwksSchema.safeParse(await getJson(jwks, signal));
@@ -43,7 +43,7 @@ async function fetchKeys(service: string, signal: AbortSignal): Promise<ServiceK
 export class ServiceKeys {
   readonly #cache = new Map<string, { keys: ServiceKey[]; fetchedAt: number }>();
 
-  /** 按 kid 找服务签名公钥；服务里没有这把钥时返回 undefined，取不到 JWKS 时抛 ServiceKeysUnavailable。 */
+  /** Finds the service signing key by kid; returns undefined if absent, or throws ServiceKeysUnavailable if JWKS is unreachable. */
   async find(service: string, kid: string, signal?: AbortSignal): Promise<ServiceKey | undefined> {
     const cached = this.#cache.get(service);
     const hit = cached?.keys.find((key) => key.kid === kid);

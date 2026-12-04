@@ -11,9 +11,9 @@ import { afterEach, expect, test } from "vitest";
 
 import { handleWorkbenchApi, TerminalReruns } from "../src/workbench.ts";
 
-// 重新运行（SIGO-110，SIGO-97 review A2/A7）经 handleWorkbenchApi 打 core 协议替身：
-// 要能接管才放行；旧终端仍在布局才起新终端；换布局时旧终端已不在就收回新终端；同一个旧终端的并发请求
-// 只起一个；换好后旧的已结束记录被移出目录。真实 core 见 tooling/tests/pane-states.spec.ts。
+// Rerun (SIGO-110, SIGO-97 review A2/A7) via handleWorkbenchApi against a core protocol stub:
+// requires takeover permission; only starts a new terminal if the old one is still in the layout; tears down the new terminal if the old one leaves the layout during swap;
+// concurrent requests for the same old terminal start only one; once swapped, the old finished record is removed from the directory. For real core tests, see tooling/tests/pane-states.spec.ts.
 
 const REFERENCE = { environmentId: "env-1", coreId: "core-1", address: "t1" };
 
@@ -31,7 +31,7 @@ class FakeCore {
   layout = { version: 1, value: layoutShowing("t1") as object | null };
   readonly calls: string[] = [];
   #next = 2;
-  /** 下一次 terminal.run 回复前执行（卡住它，或在这时改布局）。 */
+  /** Runs before the next terminal.run reply (to stall it or mutate layout mid-flight). */
   beforeRun: (() => Promise<void>) | undefined;
 
   constructor() {
@@ -173,7 +173,7 @@ test("同一个旧终端的并发请求只起一个新终端，都拿到同一�
   const first = rerun();
   await running;
   const second = rerun();
-  // 第二个请求到达环境之后才放开 run：两个请求确实重叠。
+  // Release run only after the second request reaches the environment so the two requests truly overlap.
   await new Promise((resolve) => setTimeout(resolve, 100));
   release();
   expect(await Promise.all([first, second])).toEqual([
@@ -182,7 +182,7 @@ test("同一个旧终端的并发请求只起一个新终端，都拿到同一�
   ]);
   expect(core.calls.filter((call) => call.startsWith("terminal.run"))).toHaveLength(1);
   expect(core.layout.value).toEqual(layoutShowing("t2"));
-  // 已经换过的旧终端再请求：不在布局里了，不再起新终端。
+  // Another request for the already-replaced old terminal: no longer in layout, so do not start a new terminal.
   expect(await rerun()).toEqual({ status: 404, body: { error: "terminal_unavailable" } });
   expect(core.calls.filter((call) => call.startsWith("terminal.run"))).toHaveLength(1);
 });

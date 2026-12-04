@@ -11,8 +11,8 @@ function Command({ className, ...props }: React.ComponentProps<typeof CommandPri
     <CommandPrimitive
       data-slot="command"
       className={cn(
-        // 根自己画浮层面 ⇒ 行态槽也得在根上抬；装进 variant="bare" 的 PopoverContent 时同值重复，
-        // 装进 CommandDialog 时这是唯一一处。
+        // Root draws its own overlay surface, so row state slots also need lifting here; duplicates the same value when inside variant="bare" PopoverContent,
+        // and serves as the single definition when inside CommandDialog.
         "flex h-full w-full flex-col overflow-hidden rounded-card bg-surface-popover text-fg-on-popover",
         "[--line:var(--line-overlay-divider)]",
         className,
@@ -58,7 +58,7 @@ function CommandInput({
   trailing,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Input> & {
-  /** 输入框右侧的附加物（如 DeskPalette 的搜索范围标签）。 */
+  /** Add-on on the right side of the input (e.g., DeskPalette search scope tag). */
   trailing?: React.ReactNode;
 }) {
   return (
@@ -131,7 +131,7 @@ function CommandItem({ className, ...props }: React.ComponentProps<typeof Comman
     <CommandPrimitive.Item
       data-slot="command-item"
       className={cn(
-        // cmdk 恒渲染 data-selected="false"，存在性选择器会把每行都判成选中，必须写带值形式。
+        // cmdk always renders data-selected="false", so a presence selector would match every row; use an explicit value selector.
         OVERLAY_ITEM_BASE_CLASS,
         "data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-fill-strong data-[selected=true]:text-fg [&_svg:not([class*='size-'])]:size-4",
         className,

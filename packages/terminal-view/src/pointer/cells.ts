@@ -1,10 +1,10 @@
-// 指针层共用的格子读取：行号一律是「绝对行」（回看历史 0..len-1 之后接屏幕行），
-// 不随视口滚动变化；视口行 = 绝对行 - 回看行数 + 视口离底部的行数。
+// Shared cell reading for the pointer layer: row numbers are always "absolute rows" (scrollback 0..len-1 followed by screen rows),
+// invariant to viewport scrolling; viewport row = absolute row - scrollback length + viewport scroll offset from bottom.
 
 import type { TerminalCell, TerminalModel } from "../model.ts";
 
 export interface CellPoint {
-  /** 绝对行。 */
+  /** Absolute row. */
   readonly row: number;
   readonly col: number;
 }
@@ -18,7 +18,7 @@ export function lineAt(terminal: TerminalModel, row: number): TerminalCell[] | n
   return row < scrollback ? terminal.getScrollbackLine(row) : terminal.getLine(row - scrollback);
 }
 
-/** 一格的显示文字；宽字符的占位格（width 0）返回空串，空格子返回空格。 */
+/** Display text of a cell; returns empty string for wide-char continuation cells (width 0) and space for empty cells. */
 export function cellText(
   terminal: TerminalModel,
   row: number,
@@ -36,7 +36,7 @@ export function cellText(
   return String.fromCodePoint(cell.codepoint);
 }
 
-/** [start, end] 闭区间内的文字：每行去掉行尾空白，行间用 \n。 */
+/** Text within the closed [start, end] range: trailing whitespace is trimmed per line, joined with \n. */
 export function readText(terminal: TerminalModel, start: CellPoint, end: CellPoint): string {
   const lines: string[] = [];
   for (let row = start.row; row <= end.row; row++) {

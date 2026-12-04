@@ -6,11 +6,11 @@ import { expect, test, type ElectronApplication, type Page } from "@playwright/t
 import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 
-// SIGO-264：桌面进程隔离验收（真实隔离 core + Electron）。ADR-0028 起终端画面与输入经 Companion 的数据通道
-// （SIGO-295 已删独立的终端 Host 进程），原先「Host 单独退出」一条随 Host 一起删掉。
-// Companion 单独退出：呈现 client_transport（companion_unavailable）横幅，绝不误判为本机 core 失联、
-// 绝不调暗主区；离线期间窗格暂停输入、敲的键不漏进探针；Companion 自动重启后横幅消失，窗格重挂并恢复输入，
-// 真实探针恰好收到恢复后的字节、PID 不变。
+// SIGO-264: Desktop process isolation acceptance (real isolated core + Electron). Since ADR-0028, terminal screen and input use Companion's data channel
+// (SIGO-295 removed the separate Terminal Host process), so the old "Host exits alone" case was removed with Host.
+// Companion exits alone: shows the client_transport (companion_unavailable) banner, never misreports local core lost,
+// and never dims the main area; while offline, panes pause input and typed keys never leak into the probe; once Companion auto-restarts, the banner clears, panes remount and resume input,
+// and the real probe receives only post-recovery bytes with the same PID.
 
 const hc = process.env.SIGO_TEST_HC;
 const noService = new URL("http://127.0.0.1:9");
@@ -99,7 +99,7 @@ test("isolated Companion exit: desktop shows Companion unavailable without dimmi
     await expect(output).toContainText("KEYS[", { timeout: 25_000 });
     expect(await opacity(page, ".workspace-tree")).toBe("1");
 
-    // 1. 正常基线：探针 PID 与首次键盘输入到达真实 PTY。
+    // 1. Baseline: probe PID and initial keyboard input reach the real PTY.
     const initialProbe = await core.probe();
     await enterTerminalInput(page);
     await page.keyboard.type("P1");
@@ -111,7 +111,7 @@ test("isolated Companion exit: desktop shows Companion unavailable without dimmi
     const [companionPidBefore] = await utilityPids(app, "Sigo Companion");
     expect(companionPidBefore).toBeDefined();
 
-    // 2. 单独杀掉 Sigo Companion 子进程（隔离 core 保持运行）。
+    // 2. Kill only the Sigo Companion subprocess (isolated core stays running).
     process.kill(companionPidBefore!, "SIGKILL");
 
     const transportBanner = page.locator(
@@ -121,21 +121,21 @@ test("isolated Companion exit: desktop shows Companion unavailable without dimmi
     await expect(transportBanner).toContainText("Companion connection lost");
     await expect(transportBanner).toContainText("Input is paused");
 
-    // 绝不误判为「连不上本机 core」，绝不调暗主区。
+    // Never misreport as "Can't reach local core" and never dim the main area.
     await expect(page.getByRole("region", { name: "Can't reach local core" })).toHaveCount(0);
     expect(await opacity(page, ".workspace-tree")).toBe("1");
 
-    // 3. Companion 离线期间：数据通道断开，键入不进入探针（不排队、不在恢复后重放）。
+    // 3. While Companion is offline: data channel is disconnected, so typed keys do not reach the probe (no queuing, no replay after recovery).
     const keysWhileDown = (await core.probe()).keys;
     await page.keyboard.type("D2");
     await page.waitForTimeout(500);
     expect((await core.probe()).keys).toBe(keysWhileDown);
 
-    // 此时 Companion 仍处于离线重启窗口内，保留离线期截图证据。
+    // Companion is still within its restart backoff window here; capture offline screenshot evidence.
     await expect(transportBanner).toBeVisible();
     await page.screenshot({ path: join(evidence, "desktop-companion-down.png") });
 
-    // 4. Companion 自动重启回来：横幅自动消失、新 Companion PID 上线、窗格重挂拿到新首帧。
+    // 4. Companion auto-restarts: banner clears automatically, new Companion PID comes up, and panes remount with a fresh initial frame.
     await expect
       .poll(
         async () => {
@@ -151,7 +151,7 @@ test("isolated Companion exit: desktop shows Companion unavailable without dimmi
     core.update("l");
     await expect(output).toContainText(`KEYS[${hex("P1")}`, { timeout: 15_000 });
 
-    // 恢复后再次输入，确认恰好一份到达真实探针、离线时的键入没有重放，PID 全程不变。
+    // Type again after recovery and confirm exactly one copy reaches the real probe, offline keys did not replay, and PID stayed constant throughout.
     await enterTerminalInput(page);
     await page.keyboard.type("R3");
     await expect

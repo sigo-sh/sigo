@@ -17,7 +17,7 @@ import {
   type TerminalReference,
 } from "../contract.ts";
 
-/** core 线上的终端事实（`terminal.list`、`terminal.get`、事件快照共用同一形状）。 */
+/** Terminal facts on the core wire protocol (shared shape across `terminal.list`, `terminal.get`, and event snapshots). */
 export const coreTerminalSchema: z.ZodType<CoreTerminal> = terminalSchema.extend({
   reported: z.boolean().default(false),
   labels: z.record(z.string(), z.string()).optional(),
@@ -55,7 +55,7 @@ export interface CoreTerminal {
   name: string | null;
   title: string;
   state: "live" | "finished";
-  /** 目录/事实里的当前目录；live 优先用 foreground.cwd，已结束终端退回它（SIGO-195 review C3）。 */
+  /** Directory/fact cwd; live terminals prefer foreground.cwd, finished terminals fall back to this (SIGO-195 review C3). */
   cwd?: string | undefined;
   reported: boolean;
   labels?: Record<string, string> | undefined;
@@ -74,22 +74,22 @@ export interface CoreTerminal {
   foreground: { cwd?: string | undefined } | null;
 }
 
-/** 一个 core 当前的终端事实。 */
+/** Current terminal facts for a single core. */
 export interface CoreTerminals {
   coreId: string;
   coreName?: string | undefined;
   terminals: Iterable<CoreTerminal>;
-  /** 这一份共享布局中占有窗格的终端。 */
+  /** Terminals occupying a pane in this shared layout. */
   placed?: ReadonlySet<string>;
   machine?: Pick<CoreMachineTarget, "name" | "host" | "sourceCoreId">;
 }
 
-/** 投影更新来源：区分历史快照恢复（初始/重连/missed）与确认的新增量事件。 */
+/** Origin of a projection update: distinguishes historical snapshot recovery (initial / reconnect / missed) from confirmed new delta events. */
 export type InboxProjectionOrigin = "snapshot" | "event" | "missed";
 
 export interface ProjectedInbox {
   inbox: TerminalInbox;
-  /** 最近一次投影更新的来源；未提供时（简化单测或旧调用方）按实时事件处理。 */
+  /** Origin of the latest projection update; treated as a live event when omitted (simplified unit tests or legacy callers). */
   origin?: InboxProjectionOrigin;
   resolve(target: InboxRequest | TerminalReference): InboxResolution;
 }
@@ -98,7 +98,7 @@ interface Answerable {
   blocked: boolean;
   createdAt: number | undefined;
   current: InboxRequest | null;
-  /** Kept 终端丢了原有前台进程、正等 core 启动替代 shell：终端还在，但没有可回答的请求。 */
+  /** Kept terminal lost its original foreground process and is waiting for core to launch a replacement shell: terminal remains, but no answerable request exists. */
   waiting: boolean;
 }
 
@@ -111,7 +111,7 @@ function seenTurnOf(terminal: CoreTerminal): number | null {
 
 const seenWrites = new WeakMap<CoreSessions, Map<string, Promise<void>>>();
 
-/** 同一终端串行核对并写入，避免 Sigo 并发请求用旧轮次覆盖新轮次。 */
+/** Verify and write sequentially per terminal so concurrent Sigo requests cannot overwrite a newer turn with an older one. */
 export async function markAgentSeen(
   sessions: CoreSessions,
   environmentId: string,
@@ -138,7 +138,7 @@ export async function markAgentSeen(
   }
 }
 
-/** 只确认客户端确实看见的完成轮次。请求和出错的已读另由通知处理。 */
+/** Confirm only completed turns actually seen by a client. Read marks for requests and errors are handled separately by notifications. */
 async function writeSeen(
   sessions: CoreSessions,
   environmentId: string,
@@ -203,9 +203,9 @@ function entryOf(
 }
 
 /**
- * 由 core 事实投影活着的 Agent 和它们的子终端。客户端用窗格归属排出可见列表；
- * 没有任何条目时降级为 live 终端列表。`resolve` 在同一份事实上核对请求是否仍有效；
- * 等待替代 shell 的 Kept 终端核对终端时仍算在（标记不因此丢失），核对请求时不可用。
+ * Project live agents and their child terminals from core facts. Clients use pane placement to order the visible list;
+ * falls back to live terminal list when no entries exist. `resolve` checks against the same facts whether a request is still current;
+ * kept terminals waiting for a replacement shell still count as present (so marks are not lost), while resolving as unavailable for requests.
  */
 export function projectInbox(
   environmentId: string,
@@ -222,7 +222,7 @@ export function projectInbox(
     answerable.set(coreId, byAddress);
     for (const terminal of terminals) {
       if (terminal.state !== "live") continue;
-      // Kept 终端丢失原有前台进程后，等待 core 启动替代 shell：不进 Inbox，但终端仍在。
+      // Kept terminal lost its foreground process and is waiting for core to spawn a replacement shell: excluded from Inbox, yet still live.
       if (!terminal.foreground) {
         byAddress.set(terminal.address, {
           blocked: false,
@@ -313,7 +313,7 @@ function parentReference(
 
 const coreListSchema = z.object({ terminals: z.array(coreTerminalSchema) });
 
-/** 直接读一次 core 目录再投影；点开请求时用它做权威核对，不依赖订阅进度。 */
+/** Read the core directory once and project directly; used for authoritative verification when opening a request, independent of subscription lag. */
 export async function readInbox(
   coreSessions: CoreSessions,
   environmentId: string,

@@ -1,8 +1,8 @@
-// 设备像素比跟踪：画布像素尺寸按 DPR 定，跨屏或缩放时要重定。
+// Device pixel ratio watcher: canvas pixel size depends on DPR and must update when moving across displays or zooming.
 
 /**
- * 跟踪 devicePixelRatio：窗口拖到另一块 DPR 不同的屏幕、或浏览器缩放时，`(resolution: Ndppx)` 媒体查询
- * 不再匹配，回调一次并换成新 DPR 的查询。返回停止跟踪的函数。
+ * Watches devicePixelRatio: when the window moves to a display with a different DPR or the browser zooms,
+ * the `(resolution: Ndppx)` media query stops matching, fires the callback once, and re-subscribes for the new DPR. Returns a stop function.
  */
 export function watchDevicePixelRatio(onChange: (dpr: number) => void): () => void {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};

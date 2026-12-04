@@ -1,12 +1,12 @@
-// GitHub OAuth 替身：作为 Miniflare outboundService 接住 Worker 发往 GitHub 的请求。
-// 只实现 better-auth GitHub provider 用到的三个接口：换 token、读用户、读邮箱。
+// GitHub OAuth fake: acts as a Miniflare outboundService to intercept Worker requests to GitHub.
+// Implements only the three endpoints used by the better-auth GitHub provider: token exchange, user profile, and user emails.
 
 export interface FakeGitHubUser {
   id: number;
   login: string;
   name: string;
   email: string;
-  /** GitHub 是否把主邮箱标为已验证；better-auth 只按已验证邮箱自动关联已有账号。 */
+  /** Whether GitHub marks the primary email as verified; better-auth only auto-links existing accounts by verified email. */
   emailVerified?: boolean;
 }
 
@@ -22,7 +22,7 @@ export const GITHUB_AUTHORIZE_URL = "https://github.com/login/oauth/authorize";
 export function fakeGitHub(user: FakeGitHubUser = DEFAULT_GITHUB_USER) {
   const codes = new Set<string>();
   return {
-    /** 模拟用户在 GitHub 授权页点了同意：签一个授权码。 */
+    /** Simulate user approval on the GitHub authorization page: issue an authorization code. */
     authorize(code = crypto.randomUUID()) {
       codes.add(code);
       return code;

@@ -28,9 +28,9 @@ import {
   type CreationGesture,
 } from "./worktree-entry.ts";
 
-// 工作树入口（SIGO-199）：侧栏电脑组头打开的弹窗，列出当前 Space 实际仓库里的检出。
-// 已有 Space 的检出直接进入那个 Space 和原终端，不再开 shell；还没有 Space 的以该检出目录一步新建 Space。
-// 新建工作树复用环境已有的 addWorktree 路径：先建工作树，再在它的目录里建 Space；失败后重试复用同一个工作树。
+// Worktree entry (SIGO-199): dialog opened from the sidebar computer group header, listing checkouts in the current Space's actual repository.
+// Checkouts with an existing Space open that Space and its original terminal directly without spawning a shell; checkouts without one create a new Space in one step in that directory.
+// Creating a new Worktree reuses Environment's existing addWorktree path: create the Worktree first, then create a Space in its directory; retries after failure reuse the same Worktree.
 
 export function WorktreeDialog({
   computer,
@@ -42,20 +42,20 @@ export function WorktreeDialog({
   onClose,
   onEntered,
 }: {
-  /** 电脑展示名，只在说明里用。 */
+  /** Computer display name, used only in descriptive copy. */
   computer: string;
   client: EnvironmentClient;
-  /** 这台电脑按检出归组后的 Space 行；用来认出哪个检出已经有 Space。 */
+  /** Space rows for this Computer grouped by checkout; used to recognize which checkout already has a Space. */
   spaces: readonly ComputerSpace[];
-  /** 当前 Space；它的仓库决定列出哪些检出。 */
+  /** Current Space; its repository determines which checkouts are listed. */
   space: ComputerSpace;
-  /** 当前 Space 所在 core 的布局；已有 Space 时把焦点交给它的第一个终端。 */
+  /** Layout for the current Space's core; focuses its first terminal when opening an existing Space. */
   layout: LayoutView | undefined;
-  /** 这个 Space 的落点暂时算不出（终端退出、folder 也不可用）：原因不是「不在 Git 仓库」。 */
+  /** Location of this Space cannot be determined yet (terminal exited and folder is unavailable): reason is not "not in a Git repository". */
   pending: boolean;
-  /** Esc、取消或点外面：打开方把焦点还回组头的工作树按钮。 */
+  /** Esc, Cancel, or outside click: opener returns focus to the group header's Worktree button. */
   onClose: () => void;
-  /** 进入了已有或新建的 Space：焦点跟随新页面，不再还给打开方。 */
+  /** Entered an existing or new Space: focus follows the new page instead of returning to the opener. */
   onEntered: () => void;
 }) {
   const openScene = useOpenScene();
@@ -67,8 +67,8 @@ export function WorktreeDialog({
   const createSpace = useCreateSpace();
   const [draft, setDraft] = useState<WorktreeDraft>();
   const [problem, setProblem] = useState("");
-  // 同一次手势的重试复用同一个 id：环境按 id 去重，不会建出第二个 Space 或第二个首个终端；
-  // 换了检出或工作树名字/分支就换新 id，免得响应丢失后改选别的检出却导航回旧 Space（review K5）。
+  // Retries of the same gesture reuse the same id: Environment deduplicates by id so a second Space or duplicate initial terminal is not created;
+  // changing checkout or Worktree name/branch issues a new id so switching checkouts after a lost response does not navigate back to the old Space (review K5).
   const pendingGesture = useRef<CreationGesture | undefined>(undefined);
   const creating = useRef(false);
   const ids = { repository: useId() };
@@ -93,12 +93,12 @@ export function WorktreeDialog({
   function chooseExisting(choice: (typeof choices)[number]) {
     if (creating.current) return;
     if (choice.space) {
-      // 已有 Space：进入布局里原有的标签和终端，不再开 shell。
+      // Existing Space: enter the existing Tab and terminal in the layout without spawning a shell.
       const target = firstPaneOfSpace(layout ?? { version: 0, value: null }, choice.space.spaceId);
       enter({ coreId: choice.space.coreId, spaceId: choice.space.spaceId, ...target });
       return;
     }
-    // 不带 folder：环境按 worktree 核对这个检出仍在，已删目录会拒绝而不是退回主目录（review K2）。
+    // Omit folder: Environment verifies via worktree that this checkout still exists and rejects deleted directories instead of falling back to home (review K2).
     create({ worktree: choice.path }, "Could not create Space. Please try again.");
   }
 
@@ -148,7 +148,7 @@ export function WorktreeDialog({
     if (!base || !draft || createSpace.isPending) return;
     const parsed = parseWorktreeDraft(draft);
     if ("problem" in parsed) return setProblem(parsed.problem);
-    // 工作树已建但终端启动失败时，重试仍从同一个基准检出和同一组名字出发：环境认出已建好的工作树并复用。
+    // If the Worktree was created but terminal startup failed, retries start from the same base checkout and names: Environment recognizes the existing Worktree and reuses it.
     create(
       { cwd: base.path, worktree: base.path, newWorktree: parsed.newWorktree },
       "Could not create worktree Space. Please try again.",
@@ -175,7 +175,7 @@ export function WorktreeDialog({
       <DialogContent
         size="lg"
         anchor="top"
-        // 焦点交给进入的 Space 的终端（或失败后留在弹窗内），不让 Radix 还给已经不存在的触发按钮。
+        // Hand focus to the entered Space's terminal (or keep it inside the dialog on failure) instead of letting Radix return it to the unmounted trigger button.
         onCloseAutoFocus={keepCloseFocus}
       >
         <form style={{ display: "block", maxWidth: "none", margin: 0 }} onSubmit={submit}>
@@ -314,7 +314,7 @@ export function WorktreeDialog({
   );
 }
 
-/** 环境拒绝时给用户看的提示；没有稳定错误码的启动失败也用调用方给的可重试说明。 */
+/** User-facing message when Environment rejects a request; startup failures without a stable error code also use the caller's retryable fallback. */
 async function failureProblem(error: unknown, fallback: string): Promise<string> {
   if (error instanceof HTTPError) {
     const body: unknown = await error.response

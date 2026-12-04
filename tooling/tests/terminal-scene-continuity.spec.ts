@@ -34,7 +34,7 @@ async function measureTarget(page: Page, afterClick?: () => Promise<void>) {
   const viewport = page.locator(".workspace-tree:not([hidden]) .terminal-viewport").first();
   const box = await viewport.boundingBox();
   if (!box) throw new Error("缺少源终端视口");
-  // 取色标左侧，避开末端光标。两个标签各有一个窗格，视口使用同一矩形。
+  // Sample the left side of the color marker to avoid the trailing cursor; both tabs have one pane sharing the same viewport rect.
   const marker = (png: Buffer, color: readonly number[]) => {
     const frame = decodePng(png);
     const rows: number[] = [];
@@ -53,7 +53,7 @@ async function measureTarget(page: Page, afterClick?: () => Promise<void>) {
   await afterClick?.();
   await expect(button).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
-  // CDP 送来真实合成帧的时点可能晚于 DOM 提交和输入交接。
+  // CDP may deliver the actual composited frame slightly after DOM commit and input handoff.
   await page.waitForTimeout(180);
   const frames = await stop();
   const clickAt = Number(await page.locator("html").getAttribute("data-tab-click"));
@@ -171,7 +171,7 @@ for (const [platform, deviceScaleFactor] of [
           "true",
         );
         await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
-        // ADR-0028：地址跟在新画面上屏之后写，不与选中态同帧。
+        // ADR-0028: URL update runs after the new screen paints, not on the same frame as selection state.
         await expect
           .poll(() => page.evaluate(() => [history.length, history.state.tabId]))
           .toEqual([historyBefore + 2, "tab-0"]);

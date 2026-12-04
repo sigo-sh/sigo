@@ -1,7 +1,7 @@
 import type { UserConfig } from "tsdown";
 
-// 库构建：按源码逐文件输出到 dist，`.d.ts` 由 isolatedDeclarations 生成；依赖外部化。wasm 由 scripts/build.ts
-// 在之后放进 dist/ghostty-vt.wasm（clean 只在这一步之前清 dist）。
+// Library build: unbundled file-by-file output to dist with `.d.ts` via isolatedDeclarations and external dependencies.
+// `scripts/build.ts` places `dist/ghostty-vt.wasm` afterward (clean runs before that step).
 const config: UserConfig = {
   entry: ["src/**/*.ts", "!src/**/*.test.ts"],
   outDir: "dist",

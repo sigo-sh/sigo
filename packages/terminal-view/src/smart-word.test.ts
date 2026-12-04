@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { smartRangeInText } from "./pointer/smart-word.ts";
 
-// 用例取自 Ghostty 锁定提交的 src/config/url.zig 测试表（输入与期望原样照抄）。
+// Cases copied verbatim from Ghostty's pinned commit test table in src/config/url.zig (inputs and expectations preserved).
 const CASES: readonly (readonly [input: string, expected: string])[] = [
   ["https://example.com/foo(bar) more", "https://example.com/foo(bar)"],
   ["Link inside (https://example.com) parens", "https://example.com"],
@@ -33,14 +33,14 @@ const CASES: readonly (readonly [input: string, expected: string])[] = [
 describe("双击智能选词（Ghostty 的链接规则）", () => {
   test.each(CASES)("%s → %s", (input, expected) => {
     const start = input.indexOf(expected);
-    // 双击落在期望段的中间。
+    // Double-click lands in the middle of the expected span.
     const range = smartRangeInText(input, start + Math.floor(expected.length / 2));
     expect(range && input.slice(range.startCol, range.endCol + 1)).toBe(expected);
   });
 
   test("不在 URL / 路径上时没有智能选区（照常按词选）", () => {
     expect(smartRangeInText("hello world", 2)).toBeNull();
-    // 两个空格断开路径（Ghostty：「/tmp/test  folder/file.txt」只认 /tmp/test）。
+    // Two spaces break the path (Ghostty: "/tmp/test  folder/file.txt" only matches /tmp/test).
     expect(smartRangeInText("/tmp/foo  bar", 11)).toBeNull();
   });
 });

@@ -1,12 +1,12 @@
-// 第一屏完整画面（ADR-0028「挂载策略」，SIGO-293）：挂上后 Companion 先转发 core 的重放画面（尺寸 + 一串输出），
-// 之后才是新的 PTY 输出。记录里没有「重放结束」的标记，这里按到达节奏判断：第一次知道尺寸或收到输出后开始，
-// 输出停了 `settleMs`（重放是一口气发完的）即算收齐；一直在刷屏时最多等 `capMs`。之后不再判断。
-// 未挂载的远程终端切换时等它（全系统唯一的等待），所以要短：停顿取两帧。
+// Full first-screen frame (ADR-0028 "Mount Policy", SIGO-293): after mounting, Companion first forwards the core replay screen (size + a burst of output),
+// followed by new PTY output. Records have no "replay end" marker, so infer completion from arrival cadence: start after first learning size or receiving output,
+// consider complete when output pauses for `settleMs` (replay is sent in one burst), or wait at most `capMs` under continuous output. Stop checking afterward.
+// Unmounted remote terminal switches wait for this (the only wait in the system), so keep it short: pause is two frames.
 
 export interface FirstScreenPorts {
-  /** 定时器（测试里换成假时钟）；返回取消函数。 */
+  /** Timer scheduler (swapped with fake timers in tests); returns a cancel function. */
   schedule(ms: number, run: () => void): () => void;
-  /** 第一屏收齐（只调一次）。 */
+  /** First screen is complete (called only once). */
   ready(): void;
 }
 
@@ -35,7 +35,7 @@ export class FirstScreen {
     return this.#done;
   }
 
-  /** 知道了 PTY 尺寸或收到一段输出：重放还在来，停顿计时重来。 */
+  /** Learned PTY size or received a chunk of output: replay is still arriving, restart the settle timer. */
   activity(): void {
     if (this.#done) return;
     this.#cancelCap ??= this.#ports.schedule(this.#capMs, () => this.#finish());
@@ -43,7 +43,7 @@ export class FirstScreen {
     this.#cancelSettle = this.#ports.schedule(this.#settleMs, () => this.#finish());
   }
 
-  /** 挂载结束：不再报告。 */
+  /** Mount disposed: stop reporting. */
   dispose(): void {
     this.#done = true;
     this.#clear();

@@ -1,4 +1,4 @@
-// HoldButton：本地长按计时，满时长恰好提交一次；松手 / 禁用取消；loading 收起进度层。
+// HoldButton: local press-and-hold timer, submits once on completion; cancels on release/disabled; hides progress layer while loading.
 import { act, type ReactElement } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

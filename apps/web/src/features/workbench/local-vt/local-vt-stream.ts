@@ -1,6 +1,7 @@
-// 一个本地终端窗格的数据流挂载与视图（ADR-0028）：挂上数据通道，屏幕 SAB 与本地网格都到了再挂终端视图并登记到
-// 舞台；画面一帧一帧跟着 SAB。经中继的远程电脑按挂载策略挂卸（SIGO-293）：断线留着旧画面按退避重挂，重挂后第一屏
-// 收齐才换上；撤权立即结束并清掉画面。挂载的事件按类分给接管（LocalVtAttention）与输入（LocalVtInput）。
+// Stream mounting and view lifecycle for a local terminal pane (ADR-0028): attach to the data channel, mount the terminal view and register
+// with the stage once screen SAB and local grid arrive; frames follow the SAB frame by frame. Remote environments via Relay mount/unmount per
+// policy (SIGO-293): retain the old screen on disconnect and remount with backoff, swapping in the new screen only once the first frame arrives;
+// terminate immediately and clear the screen on revocation. Mount events are routed to takeover (LocalVtAttention) and input (LocalVtInput).
 import type { TerminalRenderer } from "@sigo/terminal-renderer/client";
 import { mountTerminalView, type TerminalView } from "@sigo/terminal-view";
 import type { TerminalGrid } from "@sigo/terminals/contract";
@@ -23,10 +24,10 @@ import type { LocalVtPorts } from "./local-vt-link.ts";
 import { remoteMountKey, type RemoteMountLease } from "./remote-mounts.ts";
 import { ScreenModel } from "./screen-model.ts";
 
-/** 断线后重挂的退避。 */
+/** Backoff for remounting after disconnect. */
 const RETRY_MIN_MS = 500;
 const RETRY_MAX_MS = 8000;
-/** 重排后等新宽度的历史页、把阅读位置放回的上限；之后保持浏览器给的位置。 */
+/** Timeout for restoring scrollback reading position after reflow while waiting for history pages at the new width; keeps browser position afterward. */
 const REFLOW_RESTORE_MS = 2000;
 
 type StreamEvent = Extract<LocalMountEvent, { t: "screen" | "ready" | "unmounted" | "end" }>;
@@ -42,24 +43,24 @@ export class LocalVtStream {
   readonly #parts: StreamParts;
   #attention!: LocalVtAttention;
   #input!: LocalVtInput;
-  /** 挂载策略里这个终端的键。 */
+  /** Terminal key in the mount policy. */
   readonly #address: string;
   readonly #lease: RemoteMountLease | undefined;
   #mount: LocalMount | undefined;
   #model: ScreenModel | undefined;
-  /** core 回报的 PTY 尺寸（标题栏行列）。 */
+  /** PTY size reported by core (header grid). */
   #pty: TerminalGrid | undefined;
-  /** 本地画面的网格（通道 worker 定：接管或改尺寸时本地先定，别人持有时跟 PTY）。 */
+  /** Local screen grid (set by channel worker: set locally on takeover or resize, follows PTY when held by others). */
   #drawn: TerminalGrid | undefined;
-  /** 重挂后新挂载的屏幕：第一屏收齐（ready）前先不换上，主区保留旧画面（SIGO-293）。 */
+  /** New screen after remount: hold off swapping in until first frame arrives (ready), keeping old screen in main area (SIGO-293). */
   #heldScreen: SharedArrayBuffer | undefined;
-  /** 这次挂载的第一屏已收齐（ready 可能早于视图挂上）。 */
+  /** First screen for this mount has arrived (ready may precede view mount). */
   #firstScreen = false;
   #retryTimer: ReturnType<typeof setTimeout> | undefined;
   #retryDelay = RETRY_MIN_MS;
   #released = false;
   #frame = 0;
-  /** 重排后把正在读的历史放回原位（等新宽度的历史页到）：返回 true 即完成；超时放弃。 */
+  /** Restore scrollback reading position after reflow (wait for history pages at new width): returns true when done; drops on timeout. */
   #restoreReflow: { run: () => boolean; until: number } | undefined;
   #detachViewport: ReturnType<AttachTerminalViewport> | undefined;
   #leaveStage: (() => void) | undefined;
@@ -75,7 +76,7 @@ export class LocalVtStream {
     );
   }
 
-  /** 接上接管与输入（三者互相引用，构造后连一次）。 */
+  /** Connect takeover and input (circular references wired once after construction). */
   connect(attention: LocalVtAttention, input: LocalVtInput): void {
     this.#attention = attention;
     this.#input = input;
@@ -97,13 +98,13 @@ export class LocalVtStream {
     return this.#lease;
   }
 
-  /** 前台可见或正在场景槽里准备：都要收画面、画画面。 */
+  /** Visible in foreground or preparing in a scene slot: both need frames received and painted. */
   drawing(): boolean {
     const { viewer } = this.#parts.ports;
     return viewer.visible || !!viewer.preparing;
   }
 
-  /** 本机电脑常挂；远程电脑按挂载策略（正在看的、当前 Space、最近访问）。 */
+  /** Local environment mounts unconditionally; remote environments follow mount policy (currently viewed, current Space, recent). */
   start(): void {
     if (!this.#lease || this.#lease.mounted || this.drawing()) this.attach();
   }
@@ -123,7 +124,7 @@ export class LocalVtStream {
     this.#mount = attached;
   }
 
-  /** 卸下数据流（远程电脑按策略卸下或断线）：画面留着最后一帧，接管状态清掉。 */
+  /** Detach stream (unmounted by policy or disconnected on remote environment): retain last frame and clear takeover state. */
   detach(): void {
     const current = this.#mount;
     this.#mount = undefined;
@@ -133,21 +134,21 @@ export class LocalVtStream {
     current?.dispose();
   }
 
-  /** 第一屏到了且（准备中时）PTY 已是窗格尺寸：告诉挂载策略可以切过去了。 */
+  /** First screen arrived and (when preparing) PTY matches pane size: tell mount policy it is ready to switch. */
   reportReady(): void {
     if (!this.#firstScreen || !this.#parts.ports.viewer.terminal) return;
     if (!this.#attention.settlePrepared()) return;
     this.#parts.ports.remote?.policy.screenReady(this.#address, true);
   }
 
-  /** 释放渲染器（只一次）。 */
+  /** Dispose renderer (once). */
   release(): void {
     if (this.#released) return;
     this.#released = true;
     this.#parts.renderer.dispose();
   }
 
-  /** 窗格卸下：停掉帧循环、离开舞台、卸下数据流。 */
+  /** Pane unmounted: stop frame loop, leave stage, and detach stream. */
   dispose(): void {
     cancelAnimationFrame(this.#frame);
     this.#leaveStage?.();
@@ -157,7 +158,7 @@ export class LocalVtStream {
     this.#lease?.release();
   }
 
-  /** 舞台就地把窗格换到前台：视口同步排好、定位到最新。 */
+  /** Stage switched pane to foreground in place: lay out viewport synchronously and jump to latest. */
   reveal(): void {
     this.#detachViewport?.reveal();
   }
@@ -187,7 +188,7 @@ export class LocalVtStream {
           this.#restoreReflow = { run: restore, until: performance.now() + REFLOW_RESTORE_MS };
         this.#drawn = { cols: event.cols, rows: event.rows };
         this.#parts.ports.viewer.terminal?.resize(event.cols, event.rows);
-        // 本端定网格（持有或接管已发出）：画面就是按本窗格排的，不需要「完整画面」缩放，回到原字号。
+        // Local client determines grid (holds control or takeover sent): screen is laid out for this pane, no "full screen" zoom needed, restore base font size.
         if (this.#attention.ownsGrid()) this.#detachViewport?.commitGrid(true);
         return this.#mountWhenReady();
       }
@@ -205,7 +206,7 @@ export class LocalVtStream {
   #stream(event: StreamEvent) {
     switch (event.t) {
       case "screen":
-        // 远程终端重挂（断线恢复、策略挂回）：已有画面时先留着旧的，第一屏收齐再换（不闪空白、不出半截画面）。
+        // Remote terminal remounting (disconnect recovery or policy remount): keep old screen if already shown and swap once first frame arrives (avoids blank flash or partial frame).
         if (this.#parts.ports.remote && this.#model && this.#parts.ports.viewer.terminal)
           this.#heldScreen = event.buffer;
         else this.#showScreen(event.buffer);
@@ -230,7 +231,7 @@ export class LocalVtStream {
     const { ports } = this.#parts;
     this.#input.settlePastes();
     this.#attention.cancelRedraws();
-    // 远程电脑上挂载数到上限、或被别处卸下：留着画面，稍后按策略重挂。
+    // Remote environment hit mount limit or was unmounted externally: keep screen and remount later per policy.
     if (ports.remote && (reason === "limit" || reason === "unmounted"))
       return this.#reconnectLater();
     if (!ports.viewer.visible) ports.expireHidden();
@@ -244,13 +245,13 @@ export class LocalVtStream {
     const { ports } = this.#parts;
     this.#input.settlePastes();
     if (ports.remote && reason === "access_revoked") {
-      // 撤权立即结束整条通道并清掉画面（ADR-0028）。
+      // Revocation terminates the entire channel immediately and clears the screen (ADR-0028).
       this.#clearScreen();
       ports.setStatus("closed");
       ports.viewer.disconnect();
       return;
     }
-    // 远程电脑断线、Companion 重启、换 core：自动恢复，重挂后重新显示最新画面。
+    // Remote environment disconnected, Companion restarted, or core swapped: auto-recover and show latest screen after remount.
     if (ports.remote) {
       ports.remote.dropped();
       return this.#reconnectLater();
@@ -260,7 +261,7 @@ export class LocalVtStream {
     ports.viewer.disconnect();
   }
 
-  /** 远程电脑断线（不是撤权）：留着旧画面，按退避重挂；重挂后第一屏到了才换上最新画面。 */
+  /** Remote environment disconnected (not revoked): keep old screen and remount with backoff; swap to latest screen once first frame arrives. */
   #reconnectLater() {
     this.detach();
     if (this.#parts.ports.signal.aborted || this.#retryTimer !== undefined) return;
@@ -271,7 +272,7 @@ export class LocalVtStream {
     this.#retryDelay = Math.min(this.#retryDelay * 2, RETRY_MAX_MS);
   }
 
-  /** 撤权：立即结束并清掉画面（不留这台电脑的终端内容）。 */
+  /** Revocation: terminate immediately and clear the screen (leave no terminal content from this environment). */
   #clearScreen() {
     this.detach();
     this.#leaveStage?.();
@@ -291,7 +292,7 @@ export class LocalVtStream {
       windowFocused: document.hasFocus(),
       visible: viewer.visible && !host()?.closest("[hidden]"),
     });
-    // 写失败（浏览器不给权限）不打扰用户：程序那边本来就收不到回执。
+    // Ignore clipboard write failure (browser denied permission) silently: the program receives no ack anyway.
     if (allowed !== undefined) void navigator.clipboard?.writeText(allowed).catch(() => undefined);
   }
 
@@ -304,7 +305,7 @@ export class LocalVtStream {
     this.#parts.renderer.attachScreen(buffer);
   }
 
-  /** 画面一帧一帧跟着 SAB：帧号变了就让视图（输入层、读屏层、光标位置）刷新一次。画面本身由渲染器画。 */
+  /** Follow SAB frame by frame: refresh view (input layer, screen reader, cursor) whenever generation changes; renderer paints the screen itself. */
   #follow = () => {
     if (this.#parts.ports.signal.aborted) return;
     if (this.#model?.sync()) {
@@ -337,16 +338,16 @@ export class LocalVtStream {
         onPresented: (shown) => {
           if (attention.presentedChanged(shown)) this.reveal();
         },
-        // 远程电脑按挂载策略挂卸、点击时等第一屏（SIGO-293），不预定尺寸。
+        // Remote environments mount/unmount per policy and wait for first screen on click (SIGO-293); skip presize.
         ...(!ports.remote && {
           presize: (grid: TerminalGrid) => attention.presize(grid),
           prepare: (signal: AbortSignal) => attention.prepareRedraw(signal),
         }),
       });
     this.#follow();
-    // 挂上前就被点了（等第一屏）：布局引擎给出行列时（followLayout）补上接管。
+    // Clicked before mounting (waiting for first screen): followLayout takes control once layout engine provides the grid.
     this.reportReady();
-    // 窗格挂上时可见（打开终端、切到这个标签）就是获得注意；后台挂着的不算（claim 看可见性）。
+    // Pane visible on mount (opening terminal or switching to this tab) counts as gaining attention; background mounts do not (claim checks visibility).
     attention.claim(true);
   }
 

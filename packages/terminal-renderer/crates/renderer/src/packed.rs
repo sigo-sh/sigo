@@ -1,15 +1,18 @@
-//! 屏幕 SAB 的输入（ADR-0028，SIGO-285）：解析 worker 按行打包的格子（`@sigo/terminal-vt/screen`，格式见该包
-//! `layout.ts`）直接写进 [`Grid`]。每格 4 个 u32：码位、前景、背景、样式；颜色 bit 24–25 是来源
-//! （0 默认、1 调色板、2 真彩色）；样式低 8 位与 [`crate::grid::attrs`] 同值，bit 8–9 是宽度（0 窄、1 宽、
-//! 2 宽字尾格、3 行尾占位），bit 11 表示行附加区有这一格的附加码位。
+//! Screen SAB input (ADR-0028, SIGO-285): parses row-packed cells from the worker
+//! (`@sigo/terminal-vt/screen`, format in `layout.ts`) directly into [`Grid`]. Each cell is 4
+//! u32s: codepoint, fg, bg, style; color bits 24-25 indicate the source (0 default, 1 palette,
+//! 2 truecolor); style low 8 bits match [`crate::grid::attrs`], bits 8-9 are width (0 narrow,
+//! 1 wide, 2 wide spacer tail, 3 end-of-line spacer), and bit 11 indicates extra codepoints for
+//! this cell in the row's extras section.
 //!
-//! 行是外部输入（另一个线程写的共享内存）：长度与行号逐一核对，不合规返回 [`RowError`]。
+//! Rows are external input (shared memory written by another thread): lengths and row indices are
+//! validated individually, returning [`RowError`] on invalid input.
 
 use std::fmt;
 
 use crate::grid::{Cell, Color, Cursor, CursorShape, Grid, TextKey, UnderlineStyle};
 
-/// 打包行不合规。
+/// Invalid packed row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RowError(String);
 
@@ -26,21 +29,21 @@ const EXTRA_WORDS: usize = 256;
 const STYLE_GRAPHEME: u32 = 1 << 11;
 const CURSOR_VISIBLE: u32 = 2;
 
-/// 一次读屏的头部（info 槽位里渲染要用的部分）。
+/// Header for a screen read (the part of the info slot used for rendering).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Screen {
     pub cols: u16,
     pub rows: u16,
     pub cursor_x: u16,
     pub cursor_y: u16,
-    /// `CURSOR` 标志位：1 在视口内、2 可见。
+    /// `CURSOR` flags: 1 in viewport, 2 visible.
     pub cursor_flags: u32,
-    /// 0 竖线、1 实心块、2 下划线、3 空心块。
+    /// 0 bar, 1 solid block, 2 underline, 3 hollow block.
     pub cursor_style: u32,
     pub modes: u32,
 }
 
-/// 按头部改网格尺寸（变了就清空等整屏）、光标与模式位。
+/// Updates grid dimensions from header (clears for full screen on change), cursor, and mode bits.
 pub fn set_screen(grid: &mut Grid, screen: &Screen) {
     let (cols, rows) = (screen.cols.max(1), screen.rows.max(1));
     if cols != grid.cols() || rows != grid.rows() {
@@ -71,7 +74,7 @@ fn color(word: u32) -> Color {
     }
 }
 
-/// 行附加区里第 `x` 格的附加码位（kind 1 记录）。
+/// Extra codepoints for cell `x` in the row's extras section (kind 1 record).
 fn extra_codepoints(extras: &[u32], x: usize) -> &[u32] {
     let used = (extras.first().copied().unwrap_or(0) & 0x3fff_ffff) as usize;
     let end = (1 + used).min(extras.len()).min(EXTRA_WORDS);
@@ -93,7 +96,7 @@ fn extra_codepoints(extras: &[u32], x: usize) -> &[u32] {
     &[]
 }
 
-/// 将一行打包格子原地写进 `grid` 的第 `y` 行（单码点零分配，仅多码点字素簇借用 `scratch`）。
+/// Writes a packed row into row `y` of `grid` in place (zero-allocation for single codepoints; only multi-codepoint grapheme clusters borrow `scratch`).
 fn write_packed_row(grid: &mut Grid, y: u16, cells: &[u32], extras: &[u32], scratch: &mut String) {
     for (x, &[codepoint, fg, bg, style]) in cells.as_chunks::<CELL_WORDS>().0.iter().enumerate() {
         let width = match (style >> 8) & 3 {
@@ -136,7 +139,7 @@ fn write_packed_row(grid: &mut Grid, y: u16, cells: &[u32], extras: &[u32], scra
     grid.mark_row_dirty(y);
 }
 
-/// 写一行打包格子（`cells` 恰好 cols × 4 个 u32，`extras` 是这一行的附加区）。
+/// Writes a packed row (`cells` is exactly `cols * 4` u32s; `extras` is this row's extras section).
 pub fn apply_packed_row(
     grid: &mut Grid,
     y: u16,
@@ -159,13 +162,15 @@ pub fn apply_packed_row(
     Ok(())
 }
 
-/// 批量写多行打包格子：
-/// - `rows`：行号列表（长度为 N）；
-/// - `cells`：N 行紧密拼接的打包格子（共 `N * cols * 4` 个 u32）；
-/// - `extras`：所有带附加区行的紧凑拼接；
-/// - `extra_spans`：空切片表示全部行无附加区；否则长度为 `N * 2`，每行一对 `[offset, len]`。
+/// Batch-writes multiple packed rows:
+/// - `rows`: list of row indices (length N);
+/// - `cells`: N rows of tightly packed cells (`N * cols * 4` u32s total);
+/// - `extras`: compact concatenation of extras sections for all rows that have them;
+/// - `extra_spans`: empty slice if no rows have extras; otherwise length `N * 2` with one
+///   `[offset, len]` pair per row.
 ///
-/// 先整批校验长度与边界，全部合法后原地写入，不合规时保持网格不变并返回错误。
+/// Validates all lengths and bounds up front before writing in place; leaves the grid unchanged and
+/// returns an error if invalid.
 pub fn apply_packed_rows(
     grid: &mut Grid,
     rows: &[u16],

@@ -18,7 +18,7 @@ async function mountWith(text: string | string[]) {
   return mounted;
 }
 
-/** 交给渲染器的交互图层里，这一格在不在悬停链接（下划线由渲染器画）。 */
+/** Whether this cell is within the hovered link in the renderer overlay (underline is drawn by the renderer). */
 function hasUnderline(m: Mounted, col: number, row: number) {
   const link = m.renderer.layer?.link;
   return !!link && link.row === row && col >= link.startCol && col <= link.endCol;
@@ -29,7 +29,7 @@ async function hover(m: Mounted, col: number, row: number) {
   await nextFrame();
 }
 
-/** 按指定平台跑：⌘ / Ctrl 的含义随平台变。 */
+/** Run with a specific platform: Cmd / Ctrl semantics vary by platform. */
 function stubPlatform(platform: string) {
   vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
 }
@@ -47,7 +47,7 @@ describe("普通 URL", () => {
     expect(hasUnderline(m, 3, 0)).toBe(true);
     expect(hasUnderline(m, 23, 0)).toBe(true);
     expect(hasUnderline(m, 1, 0)).toBe(false);
-    // 末尾的逗号不算 URL。
+    // Trailing comma is not part of the URL.
     expect(hasUnderline(m, 24, 0)).toBe(false);
     expect(m.host.querySelector<HTMLElement>("[data-terminal-view]")?.style.cursor).toBe("pointer");
 
@@ -80,7 +80,7 @@ describe("普通 URL", () => {
 
     click(m, 10, 0, { ctrlKey: true });
     expect(open).not.toHaveBeenCalled();
-    // 和右键一样：唯一输入框挪到鼠标下，浏览器随后弹出的原生菜单才有复制 / 粘贴。
+    // Same as right-click: move the single textarea under the cursor so the browser's native context menu offers Copy / Paste.
     const point = cellPoint(m, 10, 0);
     expect(document.elementFromPoint(point.x, point.y)).toBe(textareaOf(m));
     expect(m.view.getSelection()).toBe("");
@@ -90,7 +90,7 @@ describe("普通 URL", () => {
   });
 });
 
-// OSC 8 超链接（SIGO-193）：屏幕 SAB 的行附加区带链接目标，视图按模型的 hyperlink_id 认出整段链接。
+// OSC 8 hyperlinks (SIGO-193): the screen SAB row appendix carries link targets, and the view identifies the full link span by hyperlink_id.
 describe("OSC 8 超链接", () => {
   const link = (uri: string, text: string) => `\x1b]8;;${uri}\x1b\\${text}\x1b]8;;\x1b\\`;
 
@@ -143,7 +143,7 @@ describe("回看历史里的 URL", () => {
     const open = spyOpen();
     m.view.scrollTo(3);
     await nextFrame();
-    // 6 行新输出把第 0 行顶进历史（历史 3 行）；回看 3 行后它回到视口第 0 行。
+    // 6 lines of new output push row 0 into scrollback (3 history rows); scrolling back 3 rows brings it to viewport row 0.
     click(m, 1, 0, { metaKey: true });
     expect(open.mock.calls.map(([url]) => url)).toEqual(["https://old.example/a"]);
   });

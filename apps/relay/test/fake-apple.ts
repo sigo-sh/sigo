@@ -1,6 +1,6 @@
-// Sign in with Apple 替身：作为 Miniflare outboundService 接住 Worker 发往 appleid.apple.com 的请求。
-// 实现 better-auth Apple provider 与 Sigo 自补的撤销用到的接口：JWKS、换 token、撤销 token。
-// client_secret 按 Apple 的规则校验：ES256、kid 为开发者密钥 id、iss 为 Team ID、aud 为 Apple、sub 为 client_id。
+// Sign in with Apple fake: acts as a Miniflare outboundService to intercept Worker requests to appleid.apple.com.
+// Implements the endpoints used by better-auth's Apple provider and Sigo's revocation handler: JWKS, token exchange, and token revocation.
+// Validates client_secret per Apple's rules: ES256, kid matching developer key ID, iss = Team ID, aud = Apple, sub = client_id.
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 
 import { exportJWK, importSPKI, jwtVerify, SignJWT } from "jose";
@@ -8,7 +8,7 @@ import { exportJWK, importSPKI, jwtVerify, SignJWT } from "jose";
 export const APPLE_AUTHORIZE_URL = "https://appleid.apple.com/auth/authorize";
 const APPLE_ISSUER = "https://appleid.apple.com";
 
-/** 测试服务的 Apple 配置：Web 用 Services ID，iOS 原生用 bundle id，二者共用一把开发者密钥。 */
+/** Apple configuration for the test service: Web uses Services ID, iOS native uses bundle ID, sharing one developer key. */
 export const APPLE_SERVICES_ID = "test.sigo.web";
 export const APPLE_BUNDLE_ID = "test.sigo.app";
 export const APPLE_TEAM_ID = "TEAM123456";
@@ -20,7 +20,7 @@ const developerPublicKey = importSPKI(
   "ES256",
 );
 
-/** startService 的 bindings：开启 Apple 登录（开发者私钥是 .p8 的 PKCS#8 PEM）。 */
+/** Bindings for startService to enable Sign in with Apple (developer private key is PKCS#8 PEM from .p8). */
 export const APPLE_BINDINGS: Record<string, string> = {
   APPLE_CLIENT_ID: APPLE_SERVICES_ID,
   APPLE_APP_BUNDLE_IDENTIFIER: APPLE_BUNDLE_ID,
@@ -45,7 +45,7 @@ export interface RevokeCall {
   tokenTypeHint: string | null;
 }
 
-/** 撤销接口的应答方式：正常 200，或模拟 Apple 拒绝/故障。 */
+/** Revocation endpoint response behavior: normal 200, or simulated Apple rejection/outage. */
 export type RevokeBehavior = "ok" | "invalid_grant" | "invalid_client" | "unavailable";
 
 interface Grant {
@@ -53,7 +53,7 @@ interface Grant {
   nonce: string | undefined;
 }
 
-/** Apple 的 id_token 签名钥（RS256）；生成 RSA 钥较慢，所有替身共用一把。 */
+/** Apple id_token signing key (RS256); RSA keygen is slow, so all fakes share one key. */
 const signingKey = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const kid = "apple-test-key";
 
@@ -76,7 +76,7 @@ export function fakeApple(user: FakeAppleUser = DEFAULT_APPLE_USER) {
       .sign(signingKey.privateKey);
   }
 
-  /** 按 Apple 规则校验 client_secret，返回其 sub（client_id）；不合规返回 undefined。 */
+  /** Validate client_secret per Apple's rules and return its sub (client_id), or undefined if invalid. */
   async function clientOf(form: URLSearchParams) {
     const clientId = form.get("client_id");
     const secret = form.get("client_secret");
@@ -101,11 +101,11 @@ export function fakeApple(user: FakeAppleUser = DEFAULT_APPLE_USER) {
     setRevokeBehavior(behavior: RevokeBehavior) {
       revokeBehavior = behavior;
     },
-    /** 之后签的 id_token 不带 email：真机上用户已授权过（例如先在 Web 登录）后，原生 identityToken 可能不含 email。 */
+    /** Omit email from subsequent id_tokens: on real devices, native identityToken may omit email after prior authorization (e.g. Web sign-in). */
     withholdEmail() {
       withholdEmail = true;
     },
-    /** 模拟用户在 Apple 授权页同意（Web）：按授权地址里的 client_id 与 nonce 签授权码。 */
+    /** Simulate user approval on the Apple authorization page (Web): issue an auth code bound to the URL's client_id and nonce. */
     authorize(authorizeUrl: URL) {
       const code = "c" + randomUUID().replaceAll("-", "");
       codes.set(code, {
@@ -114,13 +114,13 @@ export function fakeApple(user: FakeAppleUser = DEFAULT_APPLE_USER) {
       });
       return code;
     },
-    /** 模拟 iOS 原生授权：App 拿到 identityToken 与 authorizationCode（client_id 为 bundle id）。 */
+    /** Simulate iOS native authorization: the app receives an identityToken and authorizationCode (client_id is the bundle ID). */
     async authorizeNative(nonce: string, clientId = APPLE_BUNDLE_ID) {
       const code = "c" + randomUUID().replaceAll("-", "");
       codes.set(code, { clientId, nonce });
       return { identityToken: await idToken(clientId, nonce), authorizationCode: code };
     },
-    /** 给别的 Apple 用户签的 identityToken（换 token 时 sub 对不上）。 */
+    /** Issue an identityToken for a different Apple user (mismatched sub during token exchange). */
     async foreignIdToken(nonce: string) {
       return fakeApple({ sub: "009999.someone-else", email: "eve@example.test" })
         .authorizeNative(nonce)
@@ -166,7 +166,7 @@ export function fakeApple(user: FakeAppleUser = DEFAULT_APPLE_USER) {
       }
       return new Response(null, { status: 404 });
     },
-    /** Apple 那边仍有效的 refresh token（未被撤销），按签发它的 client_id。 */
+    /** Refresh tokens still active (not revoked) on Apple's side, paired with the client_id that issued them. */
     liveRefreshTokens() {
       return [...refreshTokens].map(([token, clientId]) => ({ token, clientId }));
     },

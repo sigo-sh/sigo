@@ -1,8 +1,8 @@
 import { MotionGlobalConfig } from "motion/react";
 
 /**
- * 单元测试里让所有 motion 动画瞬间到终态，`AnimatePresence` 离场立即卸载，断言不用等动画。
- * 只给 `ui/testing/setup.ts` 调用；没套 `MotionProvider` 的组件也生效。
+ * Snaps all motion animations to their end state in unit tests and unmounts `AnimatePresence` exits immediately
+ * so assertions do not wait on animations. Intended only for `ui/testing/setup.ts`; also applies outside `MotionProvider`.
  */
 export function skipAnimationsInTests(): void {
   MotionGlobalConfig.skipAnimations = true;

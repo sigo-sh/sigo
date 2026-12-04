@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 import { markInbox } from "./inbox-api.ts";
 
-/** 前台窗口实际显示的终端，每轮只确认一次；后台标签、被盖住的窗格不确认。 */
+/** Marks a terminal displayed in the foreground window as read once per turn; skips background tabs and occluded Panes. */
 export function useSeenAgent(entry: InboxEntry | undefined, visible: boolean): void {
   const client = useWorkbench();
   const seen = useRef<string>(undefined);

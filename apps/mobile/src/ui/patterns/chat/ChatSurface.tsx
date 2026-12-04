@@ -1,8 +1,8 @@
-// 会话界面外壳：顶部常驻横幅 + 滚动区 + 贴底尾部。尾部绝对贴底，量到的高度交给列表当 insetBottom。
+// Conversation screen shell: persistent top banner + scroll area + bottom-pinned footer. Footer is pinned to the bottom, and its measured height is passed to the list as insetBottom.
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 
-/** 底栏首帧量到之前的占位高度（单行胶囊 + 安全区的量级）。 */
+/** Estimated footer height before the first layout measurement (roughly single-line pill + safe area). */
 const FOOTER_ESTIMATE = 102;
 
 export function ChatSurface({
@@ -12,7 +12,7 @@ export function ChatSurface({
 }: {
   readonly banner?: ReactNode;
   readonly footer: ReactNode;
-  /** 滚动区；参数 = 当前量到的尾部高度（喂给列表的 `insetBottom`）。 */
+  /** Scroll area; argument = currently measured footer height (fed to the list as `insetBottom`). */
   readonly children: (footerHeight: number) => ReactNode;
 }) {
   const [footerHeight, setFooterHeight] = useState(FOOTER_ESTIMATE);

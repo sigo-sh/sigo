@@ -53,7 +53,7 @@ interface Env extends ApnsBindings {
   ENVIRONMENT_RELAY: DurableObjectNamespace<EnvironmentRelay>;
   DB: D1Database;
   SIGO_WEB_ORIGIN: string;
-  // 账号服务（accounts context）：缺密钥或 origin 时账号路由不可用。
+  // Account service (accounts context): account routes are unavailable when secrets or origin are missing.
   BETTER_AUTH_SECRET?: string;
   SIGO_SERVICE_ORIGIN?: string;
   GITHUB_CLIENT_ID?: string;
@@ -66,11 +66,11 @@ interface Env extends ApnsBindings {
   APPLE_KEY_ID?: string;
   APPLE_PRIVATE_KEY?: string;
   SIGO_ENVIRONMENT_QUOTA?: string;
-  // 推送网关转给 Expo Push 时用的 access token（Expo 项目开启增强推送安全时需要）。
+  // Access token passed by the push gateway when forwarding to Expo Push (required when enhanced push security is enabled on the Expo project).
   EXPO_ACCESS_TOKEN?: string;
 }
 
-/** 浏览器凭据换成账号 id：只认账号 JWT，用 JWKS 在本地验签（ADR-0002）。 */
+/** Resolve browser credential to Account ID: only accepts Account JWTs, verified locally against JWKS (ADR-0002). */
 async function browserAccount(
   credential: string | undefined,
   accounts: AccountService | undefined,
@@ -88,16 +88,16 @@ function webSocketProtocols(request: Request) {
   return protocols;
 }
 
-/** 代签：每次打开新电脑才需要一张，正常使用远低于此。 */
+/** Delegated grant signing: only one is needed when opening a new computer, so normal usage stays well below this limit. */
 const GRANT_RATE_LIMIT: RateLimitRule = { bucket: "grant", max: 20, windowSeconds: 60 };
-/** 「我的电脑」列表与 Companion 登记：Web、手机、桌面会轮询列表。 */
+/** "My computers" list and Companion registration: Web, mobile, and desktop poll this list. */
 const ENVIRONMENTS_RATE_LIMIT: RateLimitRule = {
   bucket: "environments",
   max: 120,
   windowSeconds: 60,
 };
 
-/** 同一 IP 超过限额：429，Web 仍能读到错误码。 */
+/** Same IP exceeded quota: 429, while still allowing Web to read the error code. */
 async function rateLimited(
   request: Request,
   accounts: AccountService,
@@ -119,7 +119,7 @@ async function environmentStatuses(env: Env, ids: string[]) {
 }
 
 async function route(request: Request, env: Env): Promise<Response> {
-  // 账号服务与中继同一个 Worker、同一个 D1（ADR-0002/0003）；accounts 拥有的路径先交给它。
+  // Account service and Relay share one Worker and one D1 database (ADR-0002/0003); routes owned by accounts are handled there first.
   const accountConfig = readAccountServiceConfig(env);
   const url = new URL(request.url);
   const db = openDatabase(env.DB);
@@ -166,7 +166,7 @@ async function route(request: Request, env: Env): Promise<Response> {
       );
   }
 
-  // 推送网关：Companion 用环境私钥签名直接调用，不依赖账号会话。
+  // Push gateway: Companion calls directly with a signature from the Environment private key, without an Account session.
   const pushRoute = readPushGatewayPath(url.pathname);
   if (pushRoute)
     return handlePushGatewayRequest(
@@ -178,7 +178,7 @@ async function route(request: Request, env: Env): Promise<Response> {
       readApns(env),
     );
 
-  // 自建服务经官方网关（SIGO-83）：手机用安装密钥领凭据，Companion 拿凭据转发；都不依赖账号会话。
+  // Self-hosted Service via the official gateway (SIGO-83): mobile fetches credentials with an installation key and Companion forwards with them; neither requires an Account session.
   const gatewayOptions = () => ({
     db,
     expoAccessToken: env.EXPO_ACCESS_TOKEN,
@@ -200,8 +200,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   const relay = env.ENVIRONMENT_RELAY.getByName(route.id);
 
   if (route.role === "browser") {
-    // 浏览器只认独立托管的 Web 与回环来源的本机工作台页面；手机 App 以自己的 scheme、桌面工作台渲染进程以
-    // 工作台协议页面的 origin 为来源（网页带不出这两个 Origin）。
+    // Browsers are limited to the hosted Web origin and loopback Local workbench pages; the mobile app uses its own scheme origin and the desktop workbench renderer uses its custom protocol page origin (web pages cannot forge either Origin).
     const origin = request.headers.get("Origin");
     if (
       !isAllowedWebOrigin(webOrigin, origin) &&
@@ -217,7 +216,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     return relay.fetch(request);
   }
 
-  // Companion 与它开的隧道不带共享密钥：Companion 用登记的环境密钥应答挑战，隧道 id 只发给通过挑战的连接。
+  // Companion and the tunnels it opens carry no shared secret: Companion answers the challenge with its registered Environment key, and tunnel IDs are sent only to verified connections.
   if (protocols.length !== 1) return new Response(null, { status: 426 });
   if (route.role === "tunnel") return relay.fetch(request);
 
@@ -232,8 +231,8 @@ async function route(request: Request, env: Env): Promise<Response> {
 }
 
 /**
- * 跨源隔离的托管 Web 页（COEP require-corp，ADR-0028）会拦没有 CORP 的跨源 no-cors 资源。中继回的东西都可能被
- * 页面直接引用，统一标 `Cross-Origin-Resource-Policy: cross-origin`；WebSocket 升级（101）原样返回。
+ * Cross-origin isolated hosted Web pages (COEP require-corp, ADR-0028) block cross-origin no-cors resources lacking CORP.
+ * Anything returned by the Relay may be referenced directly by the page, so tag all responses with `Cross-Origin-Resource-Policy: cross-origin`; WebSocket upgrades (101) are returned as-is.
  */
 function withResourcePolicy(response: Response): Response {
   if (response.status === 101 || response.webSocket) return response;
@@ -251,7 +250,7 @@ export default {
     return withResourcePolicy(await route(request, env));
   },
 
-  /** 定时清扫实时活动：归零 30 分钟结束、8 小时到期、过期上报都不会自己产生请求。 */
+  /** Periodic Live Activity sweep: zeroed activities ending after 30 minutes, 8-hour expirations, and stale reports do not generate requests on their own. */
   async scheduled(_controller, env, context) {
     context.waitUntil(sweepLiveActivities({ db: openDatabase(env.DB), apns: readApns(env) }));
   },

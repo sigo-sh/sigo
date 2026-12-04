@@ -1,5 +1,5 @@
-// 只注册等宽字体 JetBrains Mono 400–700；sans 用系统字体。
-// 加载失败不阻塞启动：字体是纯装饰，回落系统字体继续跑。
+// Only register monospace JetBrains Mono 400-700; sans uses the system font.
+// Load failures do not block startup: fonts are purely decorative and fall back to system fonts.
 import JetBrainsMono_400Regular from "@expo-google-fonts/jetbrains-mono/400Regular/JetBrainsMono_400Regular.ttf";
 import JetBrainsMono_500Medium from "@expo-google-fonts/jetbrains-mono/500Medium/JetBrainsMono_500Medium.ttf";
 import JetBrainsMono_600SemiBold from "@expo-google-fonts/jetbrains-mono/600SemiBold/JetBrainsMono_600SemiBold.ttf";

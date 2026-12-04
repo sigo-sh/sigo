@@ -24,9 +24,10 @@ import {
   type AddPhoneAccountState,
 } from "./add-phone.ts";
 
-// 「添加手机」：DeskAddPhone 画板，桌面与本机浏览器共用。二维码在 add-phone.ts 拼好（环境本机签的
-// AddDeviceTicket + 一次性登录交接），这里只负责画出来、倒计时、过期换新码，以及在手机兑换后显示「已连接」。
-// 关掉对话框即作废还没用上的码。
+// "Add phone": DeskAddPhone board, shared between Desktop and local browser. The QR code is assembled in
+// `add-phone.ts` (local environment-signed AddDeviceTicket + one-time login handoff); this view handles
+// rendering, countdown, refreshing expired codes, and showing "connected" after the phone redeems it.
+// Closing the dialog cancels any unused code.
 
 const PROVIDER_NAMES: Record<AccountProvider, string> = {
   github: "GitHub",
@@ -39,7 +40,7 @@ function remaining(expiresAt: number, now: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-/** 二维码：每个深色模块一个方块，白底留白，深浅色主题下都保持扫码需要的对比度。 */
+/** QR code: one rect per dark module with white padding so contrast stays scannable in light and dark themes. */
 function QrCode({ link }: { link: string }) {
   const { modules } = createQrCode(link, { errorCorrectionLevel: "M" });
   const cells: { x: number; y: number }[] = [];
@@ -98,7 +99,7 @@ function Step({ index, title, children }: { index: number; title: string; childr
   );
 }
 
-/** 每秒走一次的时钟，只在对话框打开期间运行。 */
+/** One-second clock active only while the dialog is open. */
 function useClock() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -141,7 +142,7 @@ function LinkedAddPhoneBody({ account, onDone }: { account: AddPhoneAccount; onD
   const redeemed = status.data?.state === "redeemed" ? status.data.device : undefined;
   const expiresAt = redeemed ? undefined : active?.expiresAt;
 
-  // 码到期就换一张新的（主进程先作废旧的），用户不用自己点刷新。
+  // Issue a new code as soon as it expires (main process cancels the old one first) so the user never has to refresh manually.
   useEffect(() => {
     if (expiresAt === undefined) return;
     const timer = setTimeout(
@@ -256,7 +257,7 @@ function LinkedAddPhoneBody({ account, onDone }: { account: AddPhoneAccount; onD
   );
 }
 
-/** 对话框正文：已登录并挂到账号时出二维码；未登录也能打开，只提示先去登录。 */
+/** Dialog body: shows the QR code when signed in and linked; otherwise prompts to sign in first. */
 function AddPhoneBody({ account, onDone }: { account: AddPhoneAccountState; onDone: () => void }) {
   if (account.kind === "pending")
     return (
@@ -268,7 +269,7 @@ function AddPhoneBody({ account, onDone }: { account: AddPhoneAccountState; onDo
   return <LinkedAddPhoneBody account={account.account} onDone={onDone} />;
 }
 
-/** 添加手机对话框：共用外壳；正文按账号状态决定出二维码还是提示先登录。 */
+/** "Add phone" dialog: shared shell; body shows either the QR code or a sign-in prompt based on Account state. */
 export function AddPhoneDialog({
   open,
   onOpenChange,
@@ -310,7 +311,7 @@ export function AddPhoneDialog({
   );
 }
 
-/** 侧栏底栏的「添加手机」：未登录也能打开，对话框里提示先去账号与设备登录。 */
+/** Sidebar footer "Add phone" button: opens even when signed out; the dialog prompts to sign in under Account and devices. */
 export function AddPhoneFooterButton() {
   const [open, setOpen] = useState(false);
   const stopAddPhone = useStopAddPhone();

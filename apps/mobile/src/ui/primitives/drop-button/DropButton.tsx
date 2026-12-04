@@ -1,5 +1,5 @@
-// 下拉触发钮 —— 32 高、fill-2 底、文案截断 + ⌄。
-// 不给 `onPress` = 纯视觉（作菜单的触发件：点按归菜单，里层不能再有 Pressable）。
+// DropButton -- 32pt height, fill-2 background, truncated label + down chevron.
+// Without `onPress`, renders purely visually (as a menu trigger: taps belong to the menu, so no inner Pressable).
 import { Pressable, Text, View } from "react-native";
 
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
@@ -9,7 +9,7 @@ import { Icon } from "../icon/Icon.tsx";
 
 type DropButtonProps = {
   readonly label: string;
-  /** 在 flex 行里允许收缩（长文案截断），默认不收缩。 */
+  /** Allows shrinking inside a flex row (truncating long labels); does not shrink by default. */
   readonly grow?: boolean;
 } & (
   | {
@@ -17,7 +17,7 @@ type DropButtonProps = {
       readonly testID: string;
       readonly accessibilityLabel: string;
     }
-  /** 纯视觉触发件（套在菜单里，testID / 读屏名归菜单）。 */
+  /** Purely visual trigger (wrapped inside a menu; testID / accessibilityLabel belong on the menu). */
   | {
       readonly onPress?: undefined;
       readonly testID?: undefined;
@@ -25,7 +25,7 @@ type DropButtonProps = {
     }
 );
 
-// 32 高胶囊；< 44 的命中区上下补足。
+// 32pt capsule; vertical hitSlop pads the < 44pt height to a full touch target.
 const DROP_HEIGHT = 32;
 const DROP_SHAPE = capsuleShape(DROP_HEIGHT);
 const DROP_HIT_SLOP = verticalHitSlop(DROP_HEIGHT);

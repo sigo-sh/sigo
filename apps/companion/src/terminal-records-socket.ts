@@ -14,24 +14,25 @@ import {
   upgradeRefusal,
 } from "./websocket-server.ts";
 
-// 本机监听上的终端数据通道入口（SIGO-284）：`GET /api/terminal/records` 升级为 WebSocket，
-// 子协议必须是 `sigo.terminal-records.v1`。调用方与 HTTP API 同一套识别：本机主人凭本机 cookie；
-// 中继隧道转入的受信设备凭 AccessSession cookie，并在查询串 `proof` 里带 `observe` 用途的持钥证明
-// （base64url 编码的 JSON，握手没有请求体）。Host / Origin 按非 GET 请求核对，挡跨站 WebSocket。
+// Terminal data channel entry point on the local listener (SIGO-284): upgrades `GET /api/terminal/records`
+// to WebSocket, requiring subprotocol `sigo.terminal-records.v1`. Caller identification matches the HTTP API:
+// Local owner via local cookie; Trusted device via the Relay tunnel using the AccessSession cookie plus a
+// `proof` query parameter carrying an `observe`-purpose proof-of-possession (base64url-encoded JSON, since
+// WebSocket handshakes have no body). Host / Origin are verified like non-GET requests to block cross-site WebSockets.
 
-/** 一条 WebSocket 消息的上限：可以批量带多条记录，但不无限大。 */
+/** Max size of a single WebSocket message: allows batching multiple records while keeping messages bounded. */
 const MAX_MESSAGE_BYTES = 1024 * 1024;
 
 export interface RecordsUpgradeOptions {
   channels: TerminalDataChannels;
   api: Pick<ApiOptions, "access" | "watchCore" | "origin">;
-  /** 本机监听的 Host / Origin 规则（`loopbackRefusal` 按非 GET 请求调用）。 */
+  /** Host / Origin rules on the local listener (`loopbackRefusal` invoked as a non-GET request). */
   refusal(request: IncomingMessage): string | undefined;
-  /** 识别调用方：中继隧道转入为受信设备，否则看本机主人 cookie；都不是为 undefined。 */
+  /** Identifies the caller: Trusted device if arriving via Relay tunnel, otherwise Local owner cookie; undefined if neither. */
   caller(request: IncomingMessage): ApiCaller | undefined;
 }
 
-/** 本机监听的 `upgrade` 事件入口；不是数据通道的升级一律 404。 */
+/** Local listener `upgrade` handler; non-data-channel upgrades always return 404. */
 export function handleRecordsUpgrade(
   request: IncomingMessage,
   socket: Duplex,
@@ -75,7 +76,7 @@ export function handleRecordsUpgrade(
   });
 }
 
-/** 查询串里的证明：base64url 编码的 JSON；解不开按没有证明处理（由 Access 判 invalid_request）。 */
+/** Proof in query string: base64url-encoded JSON; invalid values are treated as missing (Access returns invalid_request). */
 function readProof(value: string | null): unknown {
   if (!value) return undefined;
   try {

@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-// 终端里跑的是什么程序：与 herdr-app `src/programs.rs` 的 `resolve` 同一套规则（SIGO 标签名对齐 herdr-app）。
-// 先看 agent 自己上报的 `app`，再看终端正在跑的 argv；都按程序表（内置表叠加用户的 programs.json）认。
+// Identify which program is running in a terminal: matches `resolve` in herdr-app `src/programs.rs` (SIGO tab labels align with herdr-app).
+// Checks agent-reported `app` first, then the running argv; both resolve against the program table (built-in table overlaid with user programs.json).
 
-// serde 的 Option 把 null 当没写：这里同样接受 null，再当作缺省。
+// serde's Option treats null as omitted: accept null here too and normalize to omitted.
 const entrySchema = z
   .object({
     name: z.string().nullish(),
@@ -16,7 +16,7 @@ const entrySchema = z
 
 type ProgramEntry = { name?: string; match?: string[] };
 
-/** 程序表（herdr-app `programs.json` 的形状）；用户写的表可能缺字段或写 null。 */
+/** Program table (shape of herdr-app `programs.json`); user-authored tables may omit fields or set null. */
 export interface ProgramTable {
   shells?: string[] | null | undefined;
   interpreters?: string[] | null | undefined;
@@ -32,7 +32,7 @@ interface ParsedProgramTable {
   programs: Record<string, ProgramEntry>;
 }
 
-/** 程序表里认程序要用的字段，未知字段丢弃。 */
+/** Fields from the program table used to identify programs; unknown fields are stripped. */
 export const programTableSchema: z.ZodType<ParsedProgramTable, ProgramTable> = z.object({
   shells: z
     .array(z.string())
@@ -50,7 +50,7 @@ export const programTableSchema: z.ZodType<ParsedProgramTable, ProgramTable> = z
 
 const PROGRAM_TEXT_MAX = 256;
 
-/** 一个终端在界面上的程序：表里的 key、显示名，以及是否由 agent 上报。 */
+/** Program displayed in the UI for a terminal: table key, display name, and whether it was reported by an agent. */
 export const terminalProgramSchema: z.ZodObject<{
   key: z.ZodString;
   name: z.ZodString;
@@ -64,8 +64,8 @@ export const terminalProgramSchema: z.ZodObject<{
 export type TerminalProgram = z.infer<typeof terminalProgramSchema>;
 
 /**
- * 用户的表叠在内置表上：shell 和解释器追加，程序逐项覆盖（同 herdr-app `programs::load`）。
- * 用户表不合法时只用内置表。
+ * Overlay the user's table onto the built-in table: shells and interpreters append, programs override entry-by-entry (matches herdr-app `programs::load`).
+ * Falls back to the built-in table if the user table is invalid.
  */
 export function mergeProgramTables(builtIn: ProgramTable, userTable: unknown): ProgramTable {
   const base = programTableSchema.parse(builtIn);
@@ -85,7 +85,7 @@ export function mergeProgramTables(builtIn: ProgramTable, userTable: unknown): P
   };
 }
 
-/** 可执行文件名：去目录、去开头的 `-`（login shell），去 Windows 的 `.exe`。 */
+/** Executable basename: strip directory, leading `-` (login shell), and trailing `.exe` on Windows. */
 function executableName(word: string): string {
   const last = word.split(/[/\\]/).pop() ?? word;
   const name = last.replace(/^-+/, "");
@@ -94,7 +94,7 @@ function executableName(word: string): string {
 
 const PS_QUOTES = new Set(["'", "‘", "’", "‚", "‛"]);
 
-/** `& 'prog' 'arg 1'`（PowerShell `-Command`）拆回单词；不是这种形状时为 undefined。 */
+/** Split `& 'prog' 'arg 1'` (PowerShell `-Command`) into words; returns undefined if it does not match this form. */
 function powershellWords(line: string): string[] | undefined {
   if (!line.startsWith("& ")) return undefined;
   const chars = Array.from(line.slice(2));
@@ -126,7 +126,7 @@ function powershellWords(line: string): string[] | undefined {
 interface CompiledTable {
   shells: string[];
   interpreters: string[];
-  /** 按 key 排序，与 herdr-app 的 BTreeMap 遍历顺序一致。 */
+  /** Sorted by key to match herdr-app's BTreeMap iteration order. */
   programs: [string, ProgramEntry][];
 }
 
@@ -136,7 +136,7 @@ function findEntry(table: CompiledTable, name: string): [string, ProgramEntry] |
   const byMatch = table.programs.find(([, entry]) =>
     (entry.match ?? []).some((alias) => alias === name || alias.toLowerCase() === lower),
   );
-  // 显式 key 优先，只有通用的 `agent` 让给别名（Cursor 的 CLI 进程就叫 `agent`）。
+  // Explicit key wins, except generic `agent` yields to aliases (Cursor's CLI process is literally named `agent`).
   if (byKey && byMatch && byKey[0] === "agent") return byMatch;
   return byKey ?? byMatch;
 }
@@ -147,7 +147,7 @@ function programShown(
   agent: boolean,
   name?: string,
 ): TerminalProgram {
-  // agent 上报的 app 和命令名都是外部输入：截到线上字段允许的长度，免得一个终端让整份目录解析失败。
+  // Both agent-reported app and command names are external input: truncate to wire field limits so one terminal cannot fail directory parsing.
   const shownName = name ?? entry?.name ?? key;
   return { key: key.slice(0, PROGRAM_TEXT_MAX), name: shownName.slice(0, PROGRAM_TEXT_MAX), agent };
 }
@@ -175,7 +175,7 @@ function resolve(
   }
   const isShell = (word: string) => table.shells.includes(executableName(word));
   const [first = "", flag = "", script = "", command = ""] = argv;
-  // herdr-app 在用户的 shell 里起命令：`zsh -ic '"$@"; exec "$0" -i' zsh <cmd>...`，或 fish 的写法。
+  // herdr-app launches commands inside the user's shell: `zsh -ic '"$@"; exec "$0" -i' zsh <cmd>...`, or fish's form.
   if (
     argv.length > 4 &&
     isShell(first) &&
@@ -184,14 +184,14 @@ function resolve(
     (script.includes('"$@"') || SHELL_WRAPPERS.has(script))
   )
     return resolve(table, undefined, argv.slice(4));
-  // Windows：`pwsh -NoExit -Command "& 'codex' ..."`。
+  // Windows: `pwsh -NoExit -Command "& 'codex' ..."`.
   if (argv.length === 4 && isShell(first) && flag === "-NoExit" && script === "-Command") {
     const words = powershellWords(command);
     if (words) return resolve(table, undefined, words);
   }
   if (argv.length === 0) return programShown("shell", namedEntry(table, "shell"), false);
   const program = executableName(first);
-  // `node .../vite.js dev`、`npx vite`、`uv run pytest`：认得出就显示它们跑的程序。
+  // `node .../vite.js dev`, `npx vite`, `uv run pytest`: show the invoked program when recognized.
   if (table.interpreters.includes(program)) {
     for (const arg of argv.slice(1)) {
       if (arg.startsWith("-")) continue;
@@ -210,15 +210,15 @@ function resolve(
   return programShown("program", namedEntry(table, "program"), false, program);
 }
 
-/** 一个终端在界面上的程序：给 agent 上报的 `app`（没有为 null）和正在跑的 argv。 */
+/** Resolve a terminal's UI program given agent-reported `app` (null if absent) and running argv. */
 export type ProgramResolver = (
   app: string | null | undefined,
   argv: readonly string[],
 ) => TerminalProgram;
 
 /**
- * 按程序表认终端的程序：agent 上报了 `app` 就按它认，否则按正在跑的 argv（调用方传前台进程的 argv，
- * 没有再退回启动命令）。表只解析一次，返回的函数可反复调用。
+ * Identify a terminal's program against the table: use agent-reported `app` if present, otherwise running argv (caller passes foreground process argv,
+ * falling back to the launch command). Parses the table once and returns a reusable resolver.
  */
 export function programResolver(table: ProgramTable): ProgramResolver {
   const parsed = programTableSchema.parse(table);

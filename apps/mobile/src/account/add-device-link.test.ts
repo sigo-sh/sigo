@@ -1,7 +1,7 @@
 import { readAddDeviceLink } from "@sigo/access/contract";
 import { describe, expect, test } from "vitest";
 
-// 扫到的二维码 / 系统相机带进来的深链：只认 `sigo://add?…`，字段不合法就不打开确认页。
+// Scanned QR codes and system-camera deep links: accept only `sigo://add?...` and do not open the confirmation sheet when fields are invalid.
 
 const TOKEN = "A".repeat(43);
 const ENVIRONMENT = "3f1c9a2e-6b7d-4e5f-8a9b-0c1d2e3f4a5b";

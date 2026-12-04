@@ -4,14 +4,14 @@ import { Button } from "../../ui/index.ts";
 import { readDevHudSections } from "./dev-hud-registry.ts";
 import { isDevHudEnabled, resetDevHud } from "./dev-hud-runtime.ts";
 
-/** 面板刷新间隔：够看清分布变化，又不跟按键抢主线程。 */
+/** Panel refresh interval: frequent enough to show distribution changes without competing with keystrokes on the main thread. */
 const REFRESH_MS = 250;
 
 type Snapshot = ReturnType<typeof readDevHudSections>;
 
 /**
- * 开发悬浮面板（SIGO-176）：开关打开时浮在右下角，按登记表列出各分区。
- * 只供开发者看，不在设计稿范围内；开关关闭时什么都不渲染。
+ * Developer HUD overlay (SIGO-176): floats in the bottom-right corner when enabled and renders registered sections.
+ * For developers only, outside the design board scope; renders nothing when disabled.
  */
 export function DevHud() {
   if (!isDevHudEnabled()) return null;

@@ -2,10 +2,11 @@ import { expect, test } from "vitest";
 
 import { serveRecordPort, type RecordPortEnd } from "../src/record-port.ts";
 
-// 托管 Companion 经 MessagePort 直达数据通道 worker（SIGO-289）：端口这一头把记录字节原样交给数据通道，
-// 下行按客户端的确认做背压，任一端关掉就结束通道。
+// Managed Companion talks directly to the data channel worker over MessagePort (SIGO-289): this side
+// hands record bytes verbatim to the data channel, applies downstream backpressure from client acks,
+// and ends the channel when either side closes.
 
-/** Electron MessagePortMain 的替身：记下发出的消息，测试从「客户端」一侧投递消息与关闭。 */
+/** Stub for Electron MessagePortMain: records sent messages and lets tests deliver messages or close from the "client" side. */
 function fakePort() {
   const sent: unknown[] = [];
   const listeners = {

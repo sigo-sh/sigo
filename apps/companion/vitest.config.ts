@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 
-// Companion 的进程内测试：只经 startCompanion 接口，用临时状态目录和 core 协议替身（或不存在的 socket），不连中继。
+// Companion in-process tests: go only through the startCompanion interface with a temp state directory and a core protocol stub (or a nonexistent socket), without connecting to Relay.
 export default defineConfig({
   test: {
     name: "companion",

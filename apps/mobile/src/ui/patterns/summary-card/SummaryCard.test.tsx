@@ -76,7 +76,7 @@ function textContent(value: unknown): string {
   return "";
 }
 
-/** 按渲染顺序列出 Text 文字与占位节点，看出状态点、时长和请求文本落在哪一行。 */
+/** Lists Text strings and placeholder nodes in render order to verify which row holds the status dot, duration, and request text. */
 function layout(platform: MobilePlatform, node: ReactElement = card()) {
   const renderer = render(node, platform);
   const lines: string[] = [];

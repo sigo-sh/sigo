@@ -1,7 +1,7 @@
 import { defineConfig } from "drizzle-kit";
 
-// 只用于生成 SQL；应用迁移交给 `wrangler d1 migrations apply`，本地与自建部署同一路径。
-// SIGO_MIGRATIONS_OUT 仅供 db:check 在临时目录里检测 schema 漂移。
+// Used only to generate SQL; applying migrations is handled by `wrangler d1 migrations apply` across local and self-hosted deployments.
+// SIGO_MIGRATIONS_OUT is used only by db:check to detect schema drift in a temporary directory.
 export default defineConfig({
   dialect: "sqlite",
   schema: "./src/schema.ts",

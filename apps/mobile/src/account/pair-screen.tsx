@@ -10,9 +10,10 @@ import { useThemeColors } from "../platform/theme/useThemeColors.ts";
 import { Button, Callout, hitSlopFor, Icon, type IconName } from "../ui/index.ts";
 import { isOfficial } from "./service-choice.ts";
 
-// IOSPair 画板「扫码登录」：上半是相机取景（App 内扫码），扫到电脑「添加手机」的二维码后，
-// 底部面板写明账号和电脑名，点「登录并连接」一步完成账号登录与设备信任。
-// 系统相机扫码经 `sigo://add?…` 深链进来时直接带着二维码内容打开本页。
+// IOSPair board "Scan to sign in": upper half is the camera viewfinder (in-app scanning); after scanning the
+// computer's "Add phone" QR code, the bottom sheet displays the Account and computer name, and tapping
+// "Sign in and connect" completes Account sign-in and device trust in one step.
+// Deep links from the system camera (`sigo://add?...`) open this screen directly with the QR payload populated.
 
 const PROVIDER_LABELS = { github: "GitHub", google: "Google", apple: "Apple" } as const;
 
@@ -29,7 +30,7 @@ const refusalMessages: Record<AddDeviceRefusal | "failed", string> = {
   failed: "Could not reach the computer or account service. Please try again.",
 };
 
-/** 登录并连接；把结果收成可显示的失败原因（不在组件体里写 try/catch）。 */
+/** Signs in and connects, reducing the outcome to a displayable failure reason (avoiding try/catch in the component body). */
 async function connect(
   code: AddDeviceCode,
   onConfirm: (code: AddDeviceCode) => Promise<void>,
@@ -122,7 +123,7 @@ function ScannedSheet({
   );
 }
 
-/** 相机：请求权限后识别二维码，只接受「添加手机」的链接。 */
+/** Camera: requests permission and scans QR codes, accepting only "Add phone" links. */
 function Camera({
   torch,
   onScanned,
@@ -157,7 +158,7 @@ function Camera({
   );
 }
 
-/** 取景区上的圆形按钮：取景区固定深色，图标用深色档前景，不随 App 主题。 */
+/** Circular button on the viewfinder: the viewfinder is always dark, so icons use the dark foreground palette regardless of app theme. */
 function ViewfinderButton({
   name,
   label,
@@ -185,10 +186,10 @@ export function PairScreen({
   onClose,
   onConfirm,
 }: {
-  /** 经系统相机扫码（深链）进来时已有二维码内容。 */
+  /** QR payload already present when opened via a system-camera deep link. */
   initialCode: AddDeviceCode | undefined;
   onClose: () => void;
-  /** 登录并连接：成功后由调用方离开本页；被拒时抛 AddDeviceRefused。 */
+  /** Signs in and connects; caller leaves this screen on success. Throws AddDeviceRefused if refused. */
   onConfirm: (code: AddDeviceCode) => Promise<void>;
 }) {
   const insets = useSafeAreaInsets();
@@ -198,7 +199,7 @@ export function PairScreen({
   return (
     <View style={styles.root} testID="pair-screen">
       <View style={styles.camera}>
-        {/* 已有二维码内容时停掉相机，避免重复识别。 */}
+        {/* Stop the camera once a QR code is present to avoid duplicate scans. */}
         {!code && <Camera torch={torch} onScanned={setScanned} />}
         <Viewfinder />
         <Text style={styles.hint} className="text-center text-body">
@@ -237,7 +238,7 @@ export function PairScreen({
 
 const CORNER = 44;
 const BUTTON = 44;
-/** 相机取景区始终用深色档（与系统相机一致），不随 App 主题；两端都取 iOS 深色（纯黑底，IOSPair 画板）。 */
+/** Camera viewfinder always uses the dark palette (matching the system camera) regardless of app theme; both platforms use iOS dark (pure black background, IOSPair board). */
 const viewfinder = paletteFor("dark", "ios");
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: viewfinder.surfaceCanvas },

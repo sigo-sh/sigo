@@ -10,12 +10,12 @@ import { machineStatusText } from "@sigo/layout/client";
 
 import type { MobileEnvironmentProjectionState } from "./environment-projection.ts";
 
-// 移动端四范围故障状态判定（SIGO-263）：
-// 1. 环境传输中断（中继断链 / Companion 离线 / 网络中断）
-// 2. 本机 core 失联（来自 Companion 投影的 localCoreStatus）
-// 3. 机器目标掉线 / 身份失配（仅影响该机器目标与属于它的窗格，本机与其他目标继续工作）
-// 4. 单窗格终端流中断（仅影响当前窗格，其余窗格与目录不受影响）
-// 目录滞后（stale / syncing）时保留上次目录并允许已打开终端继续查看与输入。
+// Mobile four-scope failure classification (SIGO-263):
+// 1. Environment transport lost (relay disconnected / Companion offline / network down)
+// 2. Local core unreachable (from Companion projection's localCoreStatus)
+// 3. Machine target offline / identity mismatch (affects only that target and its panes; local and other targets stay usable)
+// 4. Single-pane terminal stream interrupted (affects only that pane; other panes and directory stay usable)
+// When the directory is stale or syncing, keep the previous directory and let open terminals remain observable and interactive.
 
 export type ComputerBannerScope = "transport" | "local_core" | "directory_stale";
 
@@ -46,17 +46,17 @@ export type TerminalPaneStatus =
 export interface TerminalConnectionIssue {
   readonly scope: TerminalFailureScope;
   readonly kind: "disconnected" | "failed" | "unavailable";
-  /** 是否阻断当前窗格输入并调暗最后画面。 */
+  /** Whether to block input on the current pane and dim its last frame. */
   readonly blocking: boolean;
-  /** 机器目标名称（仅 machine_target 有效）。 */
+  /** Machine target name (only set for machine_target scope). */
   readonly targetName?: string;
-  /** 机器目标永久身份失配：绝不自动重连到同址新 core。 */
+  /** Permanent machine target identity mismatch: never auto-reconnect to a different core at the same address. */
   readonly identityMismatch?: boolean;
-  /** 本机 core 不可达（与正在自动重连区分）。 */
+  /** Local core unreachable (distinct from actively auto-reconnecting). */
   readonly coreUnreachable?: boolean;
 }
 
-/** 从环境投影中查找指定 coreId 对应的机器目标状态；本机 core 返回 undefined。 */
+/** Looks up the machine target status for a given coreId in the environment projection; returns undefined for local core. */
 export function findMachineForCore(
   projection: EnvironmentProjectionState | undefined,
   coreId: string,
@@ -89,11 +89,11 @@ export function findMachineForCore(
 }
 
 /**
- * 工作台 / Spaces 列表级状态横幅：
- * - 环境传输中断 → 提示正在重连，保留上次 Space 与终端列表；
- * - 本机 core 失联 → 提示本机 core 失联与重连状态，保留上次目录；
- * - 目录待同步（freshness 为 stale/syncing 且 core 在线）→ 轻量同步提示，不标为失联；
- * - 单台机器目标掉线不在此处升级为整台电脑横幅，仅在该机器目标自己的状态行与 Space 详情提示。
+ * Workbench / Spaces list-level status banner:
+ * - Environment transport lost -> show reconnecting notice and keep the last Spaces and terminal list;
+ * - Local core unreachable -> show local core lost/reconnecting notice and keep the last directory;
+ * - Directory syncing (freshness is stale/syncing while core is online) -> lightweight sync notice without marking offline;
+ * - Single machine target offline does not escalate to a computer-wide banner here; it appears on that target's row and Space detail.
  */
 export function resolveComputerBanner(
   state: Pick<MobileEnvironmentProjectionState, "phase" | "transport" | "projection"> & {
@@ -181,12 +181,12 @@ export function resolveSpaceMachineIssue(
 }
 
 /**
- * 终端观察页的四范围故障判定：
- * - 优先识别 404（终端本身已关闭/移除）；
- * - 若属于故障机器目标，仅隔离暂停该机器目标的窗格；
- * - 若本机 core 失联，标记 local_core；
- * - 若窗格断流/失败：按环境传输是否中断区分 `transport`（环境传输中断）与 `pane`（单窗格中断）；
- * - 目录滞后（stale/syncing）或仅投影流短暂重连但终端观察流仍存活时返回 undefined，允许继续查看与输入。
+ * Four-scope failure classification for the terminal observation screen:
+ * - Recognize 404 first (the terminal itself was closed/removed);
+ * - If belonging to a failing machine target, isolate and pause only that target's panes;
+ * - If the local core is unreachable, classify as local_core;
+ * - If the pane stream disconnected or failed, distinguish `transport` (environment transport down) vs `pane` (single pane down);
+ * - Return undefined when only the directory is stale/syncing or the projection stream is briefly reconnecting while the terminal stream stays alive.
  */
 export function resolveTerminalConnectionIssue({
   transport,

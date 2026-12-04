@@ -25,7 +25,7 @@ export function loadEnvironmentId(directory: string): string {
   }
 }
 
-/** 这台电脑的名字：主机名。挂账号、添加手机和侧栏电脑分组都用这一个来源。 */
+/** Name of this Computer: hostname. Shared source for Account linking, adding a mobile device, and sidebar Computer groups. */
 export function environmentName(): string {
   return hostname().slice(0, 64) || "Sigo";
 }

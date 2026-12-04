@@ -1,8 +1,8 @@
-//! 字形实例（SIGO-184）：一行格子经字体栈换成要画的字形，每个字形一个实例（矩形 + 图集槽位 + 颜色）。
+//! Glyph instances (SIGO-184): a row of cells is converted via the font stack into glyphs to draw, one instance per glyph (rect + atlas slot + color).
 //!
-//! 一行里连续、由同一字体同一样式画的格子合成一段交给 rustybuzz 整形（连字、组合字符）；几何字形按格线
-//! 取整后的格子尺寸画；字体栈里没有的字素簇交给平台光栅器，贴着格子左上角放。字形位置都取整到设备像素
-//! （图集按整数纹素取样，不做亚像素定位）。
+//! Contiguous cells in a row drawn with the same font and style are grouped into a run for rustybuzz shaping (ligatures, combining marks); geometric glyphs are drawn at the grid-snapped
+//! cell dimensions; grapheme clusters missing from the font stack are handed to the platform rasterizer and aligned to the cell's top-left corner. All glyph positions are rounded to device pixels
+//! (the atlas is sampled at integer texels with no subpixel positioning).
 
 use bytemuck::{Pod, Zeroable};
 
@@ -12,7 +12,7 @@ use crate::font::{FaceId, Resolved, ShapedGlyph, Synthesis};
 use crate::grid::{Cell, Grid, TextKey, TextRef, attrs};
 use crate::scene::{Inputs, Metrics, pack};
 
-/// 跨行 / 跨帧复用的字形构建工作区，消除每行重建时的临时 Vec 堆分配。
+/// Scratch workspace reused across rows/frames for glyph building, eliminating per-row temporary Vec heap allocations.
 #[derive(Default)]
 pub struct GlyphScratch {
     paints: Vec<Paint>,
@@ -20,14 +20,14 @@ pub struct GlyphScratch {
     shaped: Vec<ShapedGlyph>,
 }
 
-/// 字形实例标志位（`glyph.wgsl` 里同名常量）。
+/// Glyph instance flag bits (matching constants in `glyph.wgsl`).
 pub mod glyph_flags {
-    /// 槽位在彩色页（预乘 RGBA），否则在覆盖度页。
+    /// Slot is in the color page (premultiplied RGBA); otherwise in the coverage page.
     pub const COLOR: u32 = 1;
 }
 
-/// 一个字形实例：矩形（设备像素 x, y, w, h，可越出格子）、图集槽位（x|y<<16, w|h<<16）、颜色
-/// （覆盖度字形的字色，alpha 是覆盖度乘数；彩色字形只用 alpha）、标志。
+/// A single glyph instance: rectangle (device pixels x, y, w, h; may extend beyond the cell), atlas slot (x | y << 16, w | h << 16), color
+/// (text color for coverage glyphs where alpha is a coverage multiplier; only alpha is used for color glyphs), and flags.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct GlyphInstance {
@@ -37,7 +37,7 @@ pub struct GlyphInstance {
     pub flags: u32,
 }
 
-/// 正在攒的一段元信息（字符缓冲复用 [`GlyphScratch::run_chars`]）。
+/// Metadata for the run currently being accumulated (character buffer reuses [`GlyphScratch::run_chars`]).
 #[derive(Clone, Copy)]
 struct RunMeta {
     face: FaceId,
@@ -45,7 +45,7 @@ struct RunMeta {
     start: usize,
 }
 
-/// 一格的字（字素簇文字取自网格的驻留表）。
+/// Text for a single cell (grapheme cluster text comes from the grid's intern table).
 fn cell_text<'g>(grid: &'g Grid, cell: &Cell, buffer: &'g mut [u8; 4]) -> Option<&'g str> {
     if cell.attrs & attrs::INVISIBLE != 0 {
         return None;
@@ -64,13 +64,13 @@ fn cell_style(cell: &Cell) -> GlyphStyle {
     )
 }
 
-/// 第 `y` 行的基线（设备像素，取整）。
+/// Baseline for row `y` (device pixels, rounded).
 fn baseline(metrics: &Metrics, y: u16) -> f32 {
     (f32::from(y) * metrics.cell_height * metrics.dpr + metrics.baseline * metrics.dpr).round()
 }
 
-/// 重建视口第 `y` 行的字形实例（写进 `out`，先清空）。行取自交互图层（回看时顶部是历史行，SIGO-185），
-/// 颜色经图层换成选区色。图集到了上限返回 [`AtlasFull`]，这一行可能缺字形。
+/// Rebuild glyph instances for viewport row `y` (clears and writes into `out`). Rows come from the interaction overlay (top rows are history rows during scrollback, SIGO-185),
+/// and colors are remapped through the overlay for selection colors. Returns [`AtlasFull`] when the atlas reaches its limit; this row may be missing glyphs.
 pub fn build_row(
     grid: &Grid,
     y: u16,
@@ -82,8 +82,8 @@ pub fn build_row(
     build_cells(grid, row, y, true, inputs, scratch, out)
 }
 
-/// 把一行格子排成第 `y` 行位置上的字形实例（写进 `out`，先清空）；`restyle` 时按视口第 `y` 行套选区 / 匹配色。
-/// 亚行滚动时视口之上那一行（SIGO-192）也用它，排在第 0 行再由场景上移。
+/// Lay out a row of cells as glyph instances at row `y` (clears and writes into `out`); applies selection/match colors for viewport row `y` when `restyle` is set.
+/// Also used for the row just above the viewport during sub-row scrolling (SIGO-192), laid out at row 0 and shifted upward by the scene.
 pub fn build_cells(
     grid: &Grid,
     row: &[Cell],
@@ -121,7 +121,7 @@ pub fn build_cells(
             continue;
         }
         let Some(text) = cell_text(grid, cell, &mut buffer) else {
-            // 连字不跨空格：遇空白立即提交当前词段，避免尾随空白进入整形，也大幅提高刷屏时的词级缓存命中率。
+            // Ligatures do not cross whitespace: flush the current run on whitespace so trailing spaces do not enter shaping and word-level cache hit rates stay high during fast output.
             if let Some(done) = run.take()
                 && let Err(full) = flush(done, baseline, 0, inputs, scratch, out)
             {
@@ -180,7 +180,7 @@ pub fn build_cells(
     failed
 }
 
-/// 单独摆放的一格字（不与邻格整形）。
+/// A single cell placed individually (not shaped with neighboring cells).
 struct Cluster<'t> {
     key: TextKey,
     text: &'t str,
@@ -191,7 +191,7 @@ struct Cluster<'t> {
     cells: u8,
 }
 
-/// 摆放一格不在段里的字：几何字形或平台光栅器画的字素簇，贴着格子左上角。
+/// Place a cell not in a run: a geometric glyph or a grapheme cluster drawn by the platform rasterizer, aligned to the cell's top-left corner.
 fn place_single(
     cluster: &Cluster<'_>,
     resolved: Resolved,
@@ -226,8 +226,8 @@ fn place_single(
                 style: cluster.style,
                 cells: cluster.cells,
             };
-            // 多给一格宽：浏览器字体里的 emoji、符号常比格子宽（如 ❤️ 只占一格），越出的部分照画，
-            // 光栅完再裁掉右边全透明的列，不多占图集。
+            // Add one extra cell width: emojis and symbols in browser fonts are often wider than a single cell (e.g. ❤️ occupies one cell), so overflow is still drawn,
+            // and fully transparent columns on the right are trimmed after rasterization to avoid wasting atlas space.
             let extra = metrics.column_edge(x + cells + 1) - right;
             let slot_width = width.saturating_add(u16::try_from(extra).unwrap_or(0));
             let rasterizer = &mut *inputs.rasterizer;
@@ -245,7 +245,7 @@ fn place_single(
     Ok(())
 }
 
-/// 摆放一格字（交互图层的预编辑串用，SIGO-185）：按与屏幕格子相同的规则解析、整形、光栅，颜色 `paint`。
+/// Place a single cell (used for the interaction overlay's preedit string, SIGO-185): resolves, shapes, and rasterizes with the same rules as screen cells, using color `paint`.
 pub fn place_cell(
     grid: &Grid,
     key: TextKey,
@@ -301,7 +301,7 @@ pub fn place_cell(
     place_single(&cluster, resolved, paint, inputs, out)
 }
 
-/// 裁掉位图右边全透明的列（至少留一列）。
+/// Trim fully transparent columns on the right edge of the bitmap (keeping at least one column).
 fn trim_right(bitmap: Bitmap) -> Bitmap {
     let channels = if bitmap.color { 4 } else { 1 };
     let (width, height) = (usize::from(bitmap.width), usize::from(bitmap.height));
@@ -354,8 +354,8 @@ fn instance(entry: &Entry, x: i32, y: i32, paint: Paint) -> GlyphInstance {
     }
 }
 
-/// 整形一段并摆放字形：每个字形放在自己 cluster 那一格的原点（格线 + 基线），加整形偏移与位图偏移。
-/// `scratch.paints[i]` 是第 `offset + i` 格的颜色。
+/// Shape a run and place its glyphs: each glyph is placed at the origin of its cluster's cell (grid line + baseline), plus shaping and bitmap offsets.
+/// `scratch.paints[i]` is the color for cell `offset + i`.
 fn flush(
     run: RunMeta,
     baseline: f32,

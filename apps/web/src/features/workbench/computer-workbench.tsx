@@ -13,7 +13,7 @@ import { WorkbenchPage } from "./workbench-page.tsx";
 
 const route = getRouteApi("/computers/$environmentId");
 
-/** 电脑主区可以交替挂载，窗口意图和已发布场景的身份贯穿整个工作台路由。 */
+/** Computer main areas may mount alternately; window intent and published scene identity span the entire workbench route. */
 export function ComputerWorkbench() {
   const context = route.useRouteContext();
   const { environmentId } = route.useParams();

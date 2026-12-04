@@ -24,8 +24,8 @@ export {
   StaleSessionError,
 } from "@sigo/accounts/client";
 
-// 账号路径：Web 与服务跨源，统一用 Bearer 会话；token 存在本浏览器的 localStorage，按服务 origin 分开。
-// 请求走共用的 AccountApi；服务说会话已失效（AccountSessionExpired）时丢掉本地 token，下次读账号回到登录页。
+// Account routes: Web and Service are cross-origin and use Bearer sessions; tokens are stored in browser localStorage keyed by service origin.
+// Requests go through the shared AccountApi; when the service reports an expired session (AccountSessionExpired), drop the local token so the next account read returns to sign-in.
 
 function tokenKey(service: URL) {
   return "sigo-account:" + service.origin;
@@ -35,7 +35,7 @@ function loadToken(service: URL) {
   try {
     return localStorage.getItem(tokenKey(service)) ?? undefined;
   } catch {
-    // 隐私模式等禁用存储时按未登录处理。
+    // Treat disabled storage (e.g. private browsing) as signed out.
     return undefined;
   }
 }
@@ -45,7 +45,7 @@ function saveToken(service: URL, token: string | undefined) {
     if (token) localStorage.setItem(tokenKey(service), token);
     else localStorage.removeItem(tokenKey(service));
   } catch {
-    // 存不下时本页仍可用，刷新后需要重新登录。
+    // When storage cannot be written, this page still works, but a reload will require signing in again.
   }
 }
 
@@ -57,7 +57,7 @@ function api(service: URL) {
   });
 }
 
-/** 会话已失效时丢掉本地 token 再抛出，其他错误原样抛出。 */
+/** Drop the local token and rethrow when the session has expired; rethrow other errors as-is. */
 async function withSession<T>(service: URL, run: (api: AccountApi) => Promise<T>): Promise<T> {
   try {
     return await run(api(service));
@@ -68,8 +68,8 @@ async function withSession<T>(service: URL, run: (api: AccountApi) => Promise<T>
 }
 
 /**
- * 顶层跳去第三方登录的地址。本机工作台页面（回环来源）带上自己的 origin，服务登录完成后落回本页；
- * 托管 Web 不带，落回服务配置的 Web。
+ * Top-level URL to start third-party sign-in. Local workbench pages (loopback origin) attach their own
+ * origin so the service returns here after sign-in; hosted Web omits it and returns to the service's configured Web.
  */
 export function signInHref(service: URL, provider: AccountProvider) {
   const url = new URL(`${WEB_SIGN_IN_PATH}/${provider}`, service);
@@ -78,10 +78,10 @@ export function signInHref(service: URL, provider: AccountProvider) {
   return url.href;
 }
 
-/** 切换或打开服务时的判定：在元数据判定之外，还有填错格式和连不上两种情况。 */
+/** Service check result when switching or opening a service: besides metadata checks, covers malformed addresses and unreachable hosts. */
 export type ServiceProbe = AccountServiceProbe | { ok: false; reason: "invalid_address" };
 
-/** 读 `/.well-known/sigo` 判断服务能否给本网页用；调用方取消时照常抛出。 */
+/** Read `/.well-known/sigo` to check whether the service can be used by this web app; throws normally if aborted by the caller. */
 export function probeService(service: URL, signal?: AbortSignal): Promise<ServiceProbe> {
   return api(service).probe(signal);
 }
@@ -89,8 +89,8 @@ export function probeService(service: URL, signal?: AbortSignal): Promise<Servic
 const handoffResults = new Map<string, Promise<boolean>>();
 
 /**
- * 地址片段里的登录结果只处理一次：成功则保存 Bearer，返回登录是否失败。
- * 同一 token 重复调用（路由守卫重跑）拿到同一个结果，一次性 token 不会被兑换两次。
+ * Redeem the sign-in result from the URL hash at most once: stores the Bearer token on success and returns whether sign-in failed.
+ * Repeated calls for the same token (e.g. route guard re-runs) share the same promise so the one-time token is never redeemed twice.
  */
 export function redeemHandoff(service: URL, handoff: WebHandoff): Promise<boolean> {
   if (handoff.kind === "error") return Promise.resolve(true);
@@ -106,7 +106,7 @@ export function redeemHandoff(service: URL, handoff: WebHandoff): Promise<boolea
   return result;
 }
 
-/** 读当前账号会话；未登录、过期或被撤销时丢掉本地 token 并返回 null。 */
+/** Read the current account session; drop the local token and return null if signed out, expired, or revoked. */
 export async function readAccountSession(
   service: URL,
   signal?: AbortSignal,
@@ -121,7 +121,7 @@ export async function signOut(service: URL): Promise<void> {
   saveToken(service, undefined);
 }
 
-/** 账号的电脑配额与已挂的环境（「我的电脑」）。 */
+/** Account computer quota and linked environments ("My computers"). */
 export function readAccountEnvironments(
   service: URL,
   signal?: AbortSignal,
@@ -129,12 +129,12 @@ export function readAccountEnvironments(
   return withSession(service, (account) => account.readEnvironments(signal));
 }
 
-/** 账号 JWT（15 分钟）：中继凭它放行浏览器隧道，只证明账号，不能当 AccessSession 用。 */
+/** Account JWT (15 min): Relay admits browser tunnels with it; it only proves the account and cannot be used as an AccessSession. */
 export function readAccountToken(service: URL, signal?: AbortSignal): Promise<string> {
   return withSession(service, (account) => account.readAccountToken(signal));
 }
 
-/** 为本设备公钥申请一次性 BootstrapGrant（60 秒、只对这台电脑有效）。 */
+/** Request a one-time BootstrapGrant (60s, scoped to this computer) for this device's public key. */
 export function requestBootstrapGrant(
   service: URL,
   environmentId: string,
@@ -146,7 +146,7 @@ export function requestBootstrapGrant(
   );
 }
 
-/** 短码的当前状态；读取时服务把短码认领到当前账号。短码过期或无效时返回 undefined。 */
+/** Current status of the device code; reading claims it under the current account on the service. Returns undefined if expired or invalid. */
 export function readDeviceReview(
   service: URL,
   userCode: string,
@@ -155,7 +155,7 @@ export function readDeviceReview(
   return withSession(service, (account) => account.readDeviceReview(userCode, signal));
 }
 
-/** 批准或拒绝短码。结果未知时不自动重试，由用户在页面上重新操作。 */
+/** Approve or deny the device code. Do not auto-retry when the outcome is unknown; let the user act again on the page. */
 export function decideDevice(
   service: URL,
   userCode: string,
@@ -165,20 +165,20 @@ export function decideDevice(
 }
 
 /**
- * 删除账号：服务解除账号下全部电脑的链接，删除会话与登录身份，然后清掉本地 token。
- * 结果未知时不自动重试，由用户在页面上重新操作。
+ * Delete the account: the service unlinks all computers under the account, removes sessions and sign-in identities, then clears the local token.
+ * Do not auto-retry when the outcome is unknown; let the user act again on the page.
  */
 export async function deleteAccount(service: URL): Promise<void> {
   await withSession(service, (account) => account.deleteAccount());
   saveToken(service, undefined);
 }
 
-/** 「添加手机」：凭本页的账号会话签一张一次性登录交接凭据（5 分钟），放进二维码。 */
+/** "Add phone": issue a one-time sign-in handoff credential (5 min) using this page's account session for the QR code. */
 export function issueAddDeviceLogin(service: URL, signal?: AbortSignal): Promise<AddDeviceLogin> {
   return withSession(service, (account) => account.issueAddDeviceLogin(signal));
 }
 
-/** 关掉二维码或换新码时作废没用上的登录交接凭据。 */
+/** Revoke an unused sign-in handoff credential when closing the QR code or generating a new code. */
 export function cancelAddDeviceLogin(service: URL, token: string): Promise<void> {
   return withSession(service, (account) => account.cancelAddDeviceLogin(token));
 }

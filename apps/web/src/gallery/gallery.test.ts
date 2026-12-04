@@ -4,8 +4,8 @@ import * as ui from "../ui/index.ts";
 import { GALLERY_ENTRIES } from "./catalog.ts";
 import { GALLERY } from "./registry.tsx";
 
-// Gallery 覆盖率（SIGO-136）：组件库公开入口导出的每个组件（大写开头的函数或组件对象）
-// 至少出现在一页的 `covers` 里；新增导出却没进 Gallery 时这里红。
+// Gallery coverage (SIGO-136): every component exported from the UI library's public entrypoint (PascalCase function or component object)
+// must appear in at least one page's `covers`; adding an export without a Gallery entry fails here.
 function exportedComponents() {
   return Object.entries(ui)
     .filter(

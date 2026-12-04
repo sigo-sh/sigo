@@ -1,5 +1,5 @@
-// 列表分组标题（组名 + 计数）：iOS 按 IOSInbox 画板（组名 600 前景色，计数次要色并排），
-// Android 按 AndroidInbox 画板（Material 3 list subheader：「组名 · 计数」一行，500 字重，强调色）。
+// List section header (group label + count): iOS follows the IOSInbox board (600 weight fg label alongside subtle count),
+// Android follows the AndroidInbox board (Material 3 list subheader: "<label> - <count>" single line, 500 weight, accent color).
 import { Text, View } from "react-native";
 
 import { useMobilePlatform } from "../../../platform/theme/themeState.ts";

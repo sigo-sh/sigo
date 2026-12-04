@@ -56,7 +56,7 @@ function gate() {
   return { promise, resolve };
 }
 
-/** 让真实的读取到达 Companion，取到响应后才扣住浏览器的交付。 */
+/** Lets the real read reach Companion and holds browser delivery only after obtaining the response. */
 async function holdLayout(page: Page) {
   const intercepted = gate();
   const release = gate();
@@ -172,8 +172,9 @@ for (const first of ["首读", "推送"] as const) {
   });
 }
 
-// ADR-0028：本机终端全部常挂，Inbox 打开本机目标当帧就地呈现，没有「冷目标」的等待窗口（旧的完整交接已删除）。
-// 这里守住的是呈现之后：外部客户端移动或移除了目标终端，扣住的旧轮询晚到也不能把旧布局（target Space）复活。
+// ADR-0028: local terminals stay mounted, so opening a local target from Inbox renders in-place on the same frame
+// with no "cold target" waiting window (legacy full handoff was removed). What we guard here happens afterward: if an
+// external client moves or removes the target terminal, a delayed old poll cannot resurrect the stale layout (target Space).
 test.describe("就地呈现后布局在外部改变", () => {
   for (const change of ["移动", "移除"] as const) {
     test(`Inbox 打开后外部${change}终端，迟到的轮询不覆盖新布局`, async ({ page, inbox }) => {
@@ -185,7 +186,7 @@ test.describe("就地呈现后布局在外部改变", () => {
       ).toBeFocused();
       const layout = await holdLayout(page);
       try {
-        // 扣住的是外部改动之前取到的布局：放行时它已过期。
+        // Held layout was fetched before the external change: it is stale by the time it is released.
         await layout.intercepted;
         const source = space("source", "Source", shell);
         const spaces = change === "移动" ? [source, space("moved", "Moved", ask)] : [source];
@@ -214,7 +215,7 @@ test("Inbox 条目变化只重画相关窗格，不重渲染常挂的标签面�
 }) => {
   const { ask, entry } = inbox;
   const attentionBar = page.locator('[data-slot="pane-attention"]');
-  // 目标 Space 常挂在后台：它的窗格挂着「等你回复」条（隐藏），状态变了它要跟着撤掉。
+  // Target Space stays mounted in the background: its Pane has a hidden "Needs you" bar that must clear when status changes.
   await expect(attentionBar).toHaveCount(1);
   await expect(entry).toHaveAttribute("data-group", "attention");
   const commits = () =>
@@ -222,7 +223,7 @@ test("Inbox 条目变化只重画相关窗格，不重渲染常挂的标签面�
       const counts = Reflect.get(window, "sigoPanelCommits") as Map<string, number> | undefined;
       return Object.fromEntries(counts ?? []);
     });
-  // 首屏稳定后再取基线：之后只有 Inbox 条目在变。
+  // Take baseline after the initial screen settles: only the Inbox entry changes afterward.
   await page.waitForTimeout(1500);
   const before = await commits();
   expect(Object.keys(before)).toHaveLength(2);

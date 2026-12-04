@@ -59,7 +59,7 @@ const AlertDialogContent = React.forwardRef<
   { className, size = "default", zIndex, portalContainer, style, ...props },
   ref,
 ) {
-  // 层级读 `--z-modal` 刻度；内联 style 天然赢过 className。
+  // Stacking level reads the `--z-modal` scale; inline style naturally wins over className.
   let computedZIndex: number | string = "var(--z-modal)";
   let overlayZIndex: number | string = "calc(var(--z-modal) - 1)";
   if (typeof zIndex === "number") {
@@ -165,7 +165,7 @@ function AlertDialogAction({
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Action> &
   Partial<Pick<React.ComponentProps<typeof Button>, "variant" | "size">>) {
-  // Sigo Button 不提供 asChild，直接把按钮样式给 Radix Action，保住关闭语义。
+  // Sigo Button does not support asChild; pass button styles directly to Radix Action to preserve close semantics.
   return (
     <AlertDialogPrimitive.Action
       data-slot="alert-dialog-action"
@@ -269,7 +269,7 @@ function ConfirmDialog({
   );
 }
 
-/** 命令式确认框；返回用户是否确认。供无法在 JSX 内挂载弹窗的场景使用。 */
+/** Imperative confirmation dialog returning whether the user confirmed. Used where a dialog cannot be mounted in JSX. */
 function confirm(options: ConfirmOptions = {}): Promise<boolean> {
   return new Promise((resolve) => {
     const container = document.createElement("div");

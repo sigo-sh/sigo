@@ -1,27 +1,31 @@
-// 预定本机终端尺寸（SIGO-299，ADR-0016 2026-12-03 修订），对齐 herdr-app 的 `fit_hidden_tabs`：
-// - 布局引擎每次重排把各窗格的行列交给 PresizePlanner；行列连续约 1 s 不变（窗口几何稳定）才按布局预定后台
-//   终端的 PTY 尺寸，让程序在看不见的地方重画，首次点开就是完整的新画面。尺寸没变的不重发——别的客户端
-//   （herdr-app）后来收回了尺寸也不追，等用户点开时再收回，两边不来回抢。
-// - 先当前标签、再当前 Space、再其余，分批并发（Companion 按挂载分队列，SIGO-298）。
-// - awaitTabRedraw 是点击兜底：尺寸仍不一致的终端保留旧画面，等程序按新尺寸重画完（local-vt/redraw-wait.ts）
-//   再一次切过去，上限 150 ms。
-// React-free；定时器经 ports 交入，单测用假时钟。
+// Presizes local terminals (SIGO-299, ADR-0016 2026-12-03 revision), aligned with herdr-app's `fit_hidden_tabs`:
+// - Every layout pass reports each pane's grid to PresizePlanner; once grids stay unchanged for ~1 s
+//   (window geometry settled), background terminal PTY sizes are presized to match layout so programs
+//   redraw off-screen and display cleanly on first open. Unchanged sizes are not resent, and sizes
+//   later reclaimed by another client (herdr-app) are not chased until the user clicks to open, so
+//   clients never tug-of-war.
+// - Prioritizes current tab, then current Space, then the rest in concurrent batches (Companion queues
+//   per mount, SIGO-298).
+// - awaitTabRedraw is the click fallback: terminals whose size still differs hold the previous frame
+//   while waiting for the program to redraw at the new size (local-vt/redraw-wait.ts) before
+//   presenting, capped at 150 ms.
+// React-free; timers are injected via ports for fake-timer unit tests.
 import type { TerminalGrid } from "@sigo/terminals/contract";
 
-/** 窗口几何稳定多久才预定。 */
+/** How long window geometry must stay settled before presizing. */
 export const PRESIZE_SETTLE_MS = 1000;
-/** 每批并发预定的终端数。 */
+/** Number of terminals presized concurrently per batch. */
 export const PRESIZE_BATCH = 8;
-/** 点击兜底的等待上限：到时照常切过去（本地 reflow）。 */
+/** Click fallback wait cap: switch anyway on timeout (local reflow). */
 export const REDRAW_WAIT_MS = 150;
 
 type Schedule = (ms: number, run: () => void) => () => void;
-/** 预定一个终端的尺寸；返回 Promise 时等它回执再发下一批。 */
+/** Schedules a presize for one terminal; if it returns a Promise, the next batch waits for it to settle. */
 export type PresizeRun = (grid: TerminalGrid) => Promise<void> | undefined;
 
 export interface PresizePlannerPorts<K> {
   readonly schedule: Schedule;
-  /** 先后：0 当前标签，1 当前 Space，2 其余。 */
+  /** Priority order: 0 current tab, 1 current Space, 2 others. */
   rank(key: K): number;
   readonly batch?: number;
   readonly settleMs?: number;
@@ -30,24 +34,24 @@ export interface PresizePlannerPorts<K> {
 const same = (a: TerminalGrid | undefined, b: TerminalGrid) =>
   !!a && a.cols === b.cols && a.rows === b.rows;
 
-/** 按窗格键 `K` 预定尺寸（舞台用窗格登记对象本身作键）。 */
+/** Schedules presizes by pane key `K` (stage uses the pane registration object itself as key). */
 export class PresizePlanner<K> {
   readonly #ports: PresizePlannerPorts<K>;
-  /** 行列变了、还没预定的窗格。 */
+  /** Panes whose grid changed and has not yet been presized. */
   readonly #pending = new Map<K, { grid: TerminalGrid; run: PresizeRun }>();
-  /** 每个窗格上次按哪个尺寸预定过。 */
+  /** Last size presized for each pane. */
   readonly #dispatched = new Map<K, TerminalGrid>();
   #cancel: (() => void) | undefined;
-  /** 每次几何变化加一：进行中的一轮看到它变了就停下，等新一轮。 */
+  /** Incremented on every geometry change: an in-flight flush stops if it sees the generation changed. */
   #generation = 0;
-  /** 工作台露在前面：藏起来的那层（单终端页下面常挂的工作台）布局不是这台设备看到的，不预定。 */
+  /** Whether the workbench is visible: when hidden (mounted underneath a single-terminal view), its layout is not active on this device and is not presized. */
   #active = true;
 
   constructor(ports: PresizePlannerPorts<K>) {
     this.#ports = ports;
   }
 
-  /** 布局引擎给出某个窗格的行列（每次重排都给）。 */
+  /** Reports a pane's grid from the layout engine (called on every layout pass). */
   note(key: K, grid: TerminalGrid, run: PresizeRun): void {
     if (!this.#active) return;
     if (same(this.#dispatched.get(key), grid)) {
@@ -68,13 +72,13 @@ export class PresizePlanner<K> {
     });
   }
 
-  /** 窗格撤掉：不再预定，记下的尺寸也丢掉。 */
+  /** Unregisters a pane: cancels pending presizes and drops its remembered size. */
   forget(key: K): void {
     this.#pending.delete(key);
     this.#dispatched.delete(key);
   }
 
-  /** 工作台藏起或露出。藏起时撤掉还没发的预定；露出后由下一次重排重新给行列。 */
+  /** Shows or hides the workbench. Cancels unsent presizes when hidden; the next layout pass re-reports grids when shown. */
   setActive(active: boolean): void {
     if (this.#active === active) return;
     this.#active = active;
@@ -113,8 +117,10 @@ export class PresizePlanner<K> {
 let redrawing: AbortController | undefined;
 
 /**
- * 切到一个标签前要不要等（点击兜底，SIGO-299）：`prepare` 返回 undefined（尺寸都已一致）时返回 false，当帧切换；
- * 否则保留旧画面，等程序重画完或到 150 ms 上限再调 `present`（这时同步切过去），返回 true。再次点击取消上一次。
+ * Decides whether switching to a tab should wait (click fallback, SIGO-299): returns false when
+ * `prepare` returns undefined (all sizes already match) to switch on the same frame; otherwise holds
+ * the previous frame until the program finishes redrawing or the 150 ms cap expires, then calls
+ * `present` (which switches synchronously) and returns true. Clicking again cancels the previous wait.
  */
 export function awaitTabRedraw(
   prepare: (signal: AbortSignal) => Promise<void> | undefined,
@@ -135,7 +141,7 @@ export function awaitTabRedraw(
     if (redrawing !== controller || controller.signal.aborted) return;
     redrawing = undefined;
     present();
-    // 切过去之后撤掉还在等的（到上限时程序还没画完）。
+    // Cancel any remaining waits after switching (when the cap expired before the program finished redrawing).
     controller.abort();
   });
   return true;

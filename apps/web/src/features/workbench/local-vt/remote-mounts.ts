@@ -1,30 +1,30 @@
-// 远程电脑的挂载策略（ADR-0028「挂载策略」，SIGO-293）：本机终端全部常挂；经中继的电脑带宽有限，按这里决定
-// 哪些终端挂着数据流——
-// - 正在看的终端一直挂；
-// - 当前 Space 的终端全挂；
-// - 另按最近访问（看过的先后）保留 `recent` 个（默认 8）。
-// 每台电脑的流量上限（2 MB/s）只在这里声明：数据通道 worker 打开中继隧道时发 budget 记录，Companion 按它延后转发
-// （review B9）。一台电脑一份策略。授权仍由 Companion 按设备身份执行（数据通道的 observe 证明、撤权即结束）；
-// 这里只决定挂不挂。
-// React-free：窗格连接按终端地址领一份 lease，挂载变化经回调通知。
+// Mount policy for remote environments (ADR-0028 "Mount policy", SIGO-293): local terminals stay mounted; Relay environments have
+// limited bandwidth and decide which terminals stay mounted here --
+// - terminals currently viewed stay mounted;
+// - all terminals in the current Space stay mounted;
+// - additionally keep `recent` most recently viewed terminals (default 8).
+// Per-environment traffic limit (2 MB/s) is only declared here: the data channel worker sends a budget record when opening the Relay tunnel,
+// and Companion defers forwarding accordingly (review B9). One policy per environment. Authorization is still enforced by Companion per device
+// identity (observe proof on the data channel, ending immediately on revocation); this module only decides mount state.
+// React-free: pane connections acquire a lease per terminal address and are notified of mount changes via callback.
 
 export const REMOTE_RECENT_MOUNTS = 8;
-/** 每台远程电脑的输出流量上限：经中继的数据通道打开时声明，由 Companion 执行。 */
+/** Output traffic cap per remote environment: declared when opening a Relay data channel and enforced by Companion. */
 export const REMOTE_BUDGET_BYTES_PER_SECOND: number = 2 * 1024 * 1024;
 
 export interface RemoteMountLease {
-  /** 此刻该不该挂数据流。 */
+  /** Whether the data stream should be mounted right now. */
   readonly mounted: boolean;
-  /** 用户看了它（窗格成为前台可见、点到它）：算最近访问，流量断过的也挂回。 */
+  /** User viewed it (pane became foreground-visible or clicked): counts as recently visited and remounts even if traffic-throttled. */
   viewed(): void;
-  /** 窗格是否正在显示；变为可见同时算看了它。 */
+  /** Whether the pane is currently displayed; becoming visible also counts as viewed. */
   setVisible(visible: boolean): void;
   release(): void;
 }
 
 export interface RemoteMountSnapshot {
   readonly mounted: readonly string[];
-  /** 第一屏已在本地的终端。 */
+  /** Terminals whose first screen is already available locally. */
   readonly ready: readonly string[];
 }
 
@@ -36,7 +36,7 @@ interface Entry {
 interface Lease {
   readonly address: string;
   readonly onChange: (mounted: boolean) => void;
-  /** 用户点了它、正等它就绪：按窗格尺寸先接管，程序按新尺寸重画完再算就绪（切过去后不再 reflow 出空白）。 */
+  /** User clicked it and is waiting for readiness: take control at pane size first so redraw completes before switching (avoids blank flash on reflow). */
   readonly onPrepare?: () => void;
   visible: boolean;
 }
@@ -46,7 +46,7 @@ export class RemoteMountPolicy {
   readonly #entries = new Map<string, Entry>();
   #space: ReadonlySet<string> = new Set();
   readonly #spaces = new Map<string, ReadonlySet<string>>();
-  /** 看过的先后：值越大越近。 */
+  /** View order: higher values are more recent. */
   readonly #viewed = new Map<string, number>();
   #sequence = 0;
   readonly #ready = new Set<string>();
@@ -59,7 +59,7 @@ export class RemoteMountPolicy {
     this.#recent = options.recent ?? REMOTE_RECENT_MOUNTS;
   }
 
-  /** 一个窗格连接领一份：同一终端多个窗格共用一份挂载判断。 */
+  /** Acquired per pane connection: multiple panes for the same terminal share one mount decision. */
   lease(
     address: string,
     onChange: (mounted: boolean) => void,
@@ -95,7 +95,7 @@ export class RemoteMountPolicy {
   }
 
   /**
-   * 当前 Space 里的终端（`group` 区分同一台电脑上的不同 core，各自的当前 Space 都算）。
+   * Terminals in the current Space (`group` distinguishes different cores on the same environment; each core's current Space counts).
    */
   setSpace(addresses: ReadonlySet<string>, group = ""): void {
     if (addresses.size) this.#spaces.set(group, addresses);
@@ -106,13 +106,13 @@ export class RemoteMountPolicy {
     this.#settle();
   }
 
-  /** 看了这个终端（也用于切换前先挂上未挂载的目标）。 */
+  /** Mark this terminal as viewed (also used to pre-mount unmounted targets before switching). */
   visit(address: string): void {
     this.#viewed.set(address, ++this.#sequence);
     this.#settle();
   }
 
-  /** 某终端的第一屏完整画面是否已在本地（挂上并收齐重放；卸下或断线后不算）。 */
+  /** Whether a terminal's complete first screen is available locally (mounted and replay finished; false after unmount or disconnect). */
   screenReady(address: string, ready: boolean): void {
     if (ready) this.#ready.add(address);
     else this.#ready.delete(address);
@@ -129,9 +129,9 @@ export class RemoteMountPolicy {
   }
 
   /**
-   * 切到这些终端前等第一屏（全系统唯一的等待）：先算看了它们（未挂载的随即挂上）、请窗格准备（按窗格尺寸接管），
-   * 全部收齐时兑现 true；
-   * `signal` 中止（用户又点了别处）时兑现 false。
+   * Wait for first screens before switching to these terminals (sole wait in the system): mark them viewed (unmounted ones mount immediately),
+   * ask panes to prepare (take control at pane size), and resolve true once all are ready;
+   * resolve false if `signal` aborts (user clicked elsewhere).
    */
   whenReady(addresses: readonly string[], signal: AbortSignal): Promise<boolean> {
     for (const address of addresses) {
@@ -165,7 +165,7 @@ export class RemoteMountPolicy {
     return !!entry && [...entry.leases].some((lease) => lease.visible);
   }
 
-  /** 按最近访问排在前 `recent` 个里的终端（只算还有窗格的）。 */
+  /** Up to `recent` most recently viewed terminals (only counting those that still have panes). */
   #recentSet(): Set<string> {
     const ranked = [...this.#viewed]
       .filter(([address]) => this.#entries.has(address))
@@ -192,16 +192,16 @@ export class RemoteMountPolicy {
   }
 }
 
-/** 策略里一个终端的键：同一台电脑上不同 core 的终端地址可能相同。 */
+/** Key for a terminal in the policy: different cores on the same environment may share terminal addresses. */
 export function remoteMountKey(coreId: string, address: string): string {
   return `${coreId}\u0000${address}`;
 }
 
 const policies = new Map<string, RemoteMountPolicy>();
-/** 验收埋点（只在开发服务器与测试构建里）：e2e 按电脑读挂载与流量状态。 */
+/** Acceptance telemetry (dev server and test builds only): e2e reads mount and traffic state per environment. */
 const snapshots: Record<string, () => RemoteMountSnapshot> = {};
 
-/** 某台远程电脑的挂载策略（按电脑共用一份）。 */
+/** Mount policy for a remote environment (shared per environment). */
 export function remoteMountPolicy(environmentId: string): RemoteMountPolicy {
   let policy = policies.get(environmentId);
   if (!policy) {

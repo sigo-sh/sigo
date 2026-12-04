@@ -10,20 +10,20 @@ import { AccountLoadError } from "../features/account/account-states.tsx";
 import { selectedService } from "../features/account/service-choice.ts";
 import { ComputersHome } from "../features/computers/computers-home.tsx";
 
-// 「我的电脑」：托管 Web 未登录时去登录页。有本机环境连接（桌面、本机浏览器）时没有这一页，直接打开本机的工作台；
-// 本机浏览器登录账号后也落回这里，先兑换登录交接。
+// My computers: hosted Web redirects to sign-in when unauthenticated. With a local Environment connection (Desktop or local browser), this page is skipped and opens the local workbench directly;
+// after signing in from a local browser, flow also lands back here to redeem the sign-in handoff first.
 export const Route = createFileRoute("/")({
   beforeLoad: async ({ context, location, search }) => {
     if (context.local) {
       if (!context.local.environmentId) throw new Error("Missing local environment id.");
-      // 本机工作台页面登录后落回这里（`#handoff=`）：先兑换会话，守卫再跳回登录前的地址。
+      // Local workbench sign-in returns here (`#handoff=`): redeem the session first, then let the guard redirect to the pre-login route.
       if (readWebHandoff(location.hash))
         await requireAccount({
           queryClient: context.queryClient,
           service: selectedService(search),
           location,
         });
-      // 只带上设置弹窗（`/?settings=…` 是打开本机设置的稳定地址），其余 search 不留。
+      // Preserve only the Settings modal (`/?settings=...` is the stable URL for opening local Settings); drop other search params.
       throw redirect({
         to: "/computers/$environmentId",
         params: { environmentId: context.local.environmentId },

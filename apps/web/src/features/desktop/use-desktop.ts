@@ -9,11 +9,11 @@ import {
 } from "./desktop-workbench.ts";
 import { useDesktopBridge } from "./use-desktop-bridge.ts";
 
-// 桌面主进程经 IPC 提供的账号与「我的电脑」。凭据留在主进程；本机设备经 Companion API 管理（devices/owner-devices.ts）。
+// Account and "My computers" exposed by the Desktop main process over IPC. Credentials stay in the main process; local devices are managed via Companion API (`devices/owner-devices.ts`).
 
 const accountKey = ["desktop-account"] as const;
 const environmentsKey = ["desktop-environments"] as const;
-/** 「我的电脑」的在线状态来自中继，Companion 心跳 10 秒一次。 */
+/** Online status for "My computers" comes from the Relay; Companion sends heartbeats every 10 seconds. */
 const ENVIRONMENTS_REFRESH_MS = 10_000;
 
 async function readAccount(desktop: DesktopWorkbench | undefined): Promise<DesktopAccountState> {
@@ -23,7 +23,7 @@ async function readAccount(desktop: DesktopWorkbench | undefined): Promise<Deskt
   return state.data;
 }
 
-/** 桌面账号状态；主进程通知变化时重读。 */
+/** Desktop Account state; re-reads when the main process notifies of changes. */
 export function useDesktopAccount() {
   const desktop = useDesktopBridge();
   const queryClient = useQueryClient();
@@ -55,7 +55,7 @@ async function readEnvironments(desktop: DesktopWorkbench | undefined) {
   return environments.data ?? null;
 }
 
-/** 「我的电脑」：已登录时轮询；会话失效时主进程回到未登录并通知账号变化。 */
+/** "My computers": polled while signed in; on session expiry the main process signs out and notifies of the Account change. */
 export function useDesktopEnvironments(enabled: boolean) {
   const desktop = useDesktopBridge();
   return useQuery({

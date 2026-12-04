@@ -7,8 +7,9 @@ interface UnreadTitleProps extends React.ComponentProps<"span"> {
 }
 
 /**
- * 条目标题：未读加粗、主色；已读常规字重、次要色。未读时在标题后补一段读屏文字「未读」，
- * 放在标题元素之外，标题文本本身保持原样。
+ * Item title: bold in primary color when unread; regular weight in muted color when read.
+ * Appends screen-reader-only "Unread" text outside the title element when unread so the title text
+ * itself remains unchanged.
  */
 function UnreadTitle({ unread, className, ...props }: UnreadTitleProps) {
   return (

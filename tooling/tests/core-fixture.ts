@@ -1,5 +1,5 @@
-// 终端验收共用的 core：设了 SIGO_TEST_HC 时启动隔离的真实 core（临时 HOME/XDG、显式 HC_SOCKET）跑探针，
-// 否则用协议夹具模拟同一个 t7 终端。captureScreen 读 xterm 画到 canvas 上的文字。
+// Shared core for terminal acceptance tests: when SIGO_TEST_HC is set, starts an isolated real core (temporary HOME/XDG, explicit HC_SOCKET) to run the probe;
+// otherwise uses the protocol fixture to simulate the same t7 terminal. captureScreen reads text drawn by xterm onto the canvas.
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -31,7 +31,7 @@ type ProbeMode =
   | "grid"
   | "history-keys"
   | "search-history";
-// 与 probe.py 的 MODES 一致：夹具模式按同样的字节画面。
+// Matches probe.py MODES: fixture modes emit the same byte sequences.
 const PROBE_MODES: Record<ProbeMode, readonly [string, string]> = {
   grid: ["", ""],
   blocked: ["", ""],
@@ -43,20 +43,20 @@ const PROBE_MODES: Record<ProbeMode, readonly [string, string]> = {
   "search-history": ["", ""],
 };
 
-/** 探针读数：真实 core 下来自 probe.py（`pid` 是探针进程）；夹具下 `pid` 为 undefined。`keys` 是收到字节的 hex。 */
+/** Probe reading: comes from probe.py under real core (`pid` is the probe process); `pid` is undefined under fixture. `keys` is hex of received bytes. */
 export interface ProbeReading {
   pid: number | undefined;
   grid: [number, number];
   keys: string;
   tick?: number;
   resizeRedraws?: number;
-  /** 探针收到的 SIGWINCH 次数（真实 core）。 */
+  /** Number of SIGWINCH signals received by the probe (real core). */
   winches?: number;
-  /** 最近 16 次 SIGWINCH 时的 PTY 行列（`列x行`）。 */
+  /** PTY cols x rows (`colsxrows`) at the last 16 SIGWINCH events. */
   winchGrids?: string[];
 }
 
-/** 夹具 t7 上报的 Agent 状态（OSC 7501 的线上事实），让 Inbox 出现一条可标记的条目；真实 core 不支持。 */
+/** Agent state reported by fixture t7 (wire facts of OSC 7501) so Inbox shows a markable entry; unsupported on real core. */
 export interface FixtureAgent {
   state: string;
   createdMs: number;
@@ -64,7 +64,7 @@ export interface FixtureAgent {
   turn: number;
 }
 
-/** 夹具里的一个 `hc machine` 目标：永久 id、本机 core 对它的称呼、连接状态和默认终端。 */
+/** An `hc machine` target in the fixture: persistent id, local core's name for it, connection state, and default terminals. */
 export interface FixtureMachineOption {
   name: string;
   id?: string;
@@ -79,9 +79,9 @@ export interface FixtureMachineOption {
     cols?: number;
     rows?: number;
   }[];
-  /** 目标机上已有的共享布局文档。 */
+  /** Existing shared layout document on the target machine. */
   document?: { version: number; value: unknown };
-  /** `machine.exec` 的结果；远端仓库投影的用例可以把路径映射到本机临时目录。 */
+  /** Result of `machine.exec`; tests for remote repo projection can map paths to a local temp directory. */
   exec?: (request: { argv: readonly string[]; cwd?: string | null; on?: string }) =>
     | { code: number; stdout?: string; stderr?: string }
     | Promise<{
@@ -92,9 +92,9 @@ export interface FixtureMachineOption {
 }
 
 /**
- * `socketPath` 默认是 `<root>/core.sock`；要让桌面本机扫描发现时放到 `<XDG_RUNTIME_DIR>/herdr-core/` 下。
- * `mode` 是探针画面：`fullscreen` 像 vim 一样进 alt screen 并开 SGR 鼠标上报；`link` 在第二行画 OSC 8 链接。
- * `agent` 只对夹具生效：t7 在 Agent 投影里上报该状态。
+ * `socketPath` defaults to `<root>/core.sock`; place it under `<XDG_RUNTIME_DIR>/herdr-core/` for desktop local discovery.
+ * `mode` sets the probe screen: `fullscreen` enters alt screen and enables SGR mouse reporting like vim; `link` draws an OSC 8 link on the second line.
+ * `agent` applies to fixture only: t7 reports that state in the Agent projection.
  */
 export async function startCore(
   root: string,
@@ -112,20 +112,20 @@ export async function startCore(
     machines = [],
   }: {
     mode?: ProbeMode;
-    /** 给每个真实 PTY 的第二行画独立色标，供整窗像素验收。 */
+    /** Draw a distinct color marker on the second line of each real PTY for full-window pixel acceptance tests. */
     sceneMarkers?: boolean | "continuous" | "one-shot" | "resize-redraw";
     agent?: FixtureAgent;
-    /** 额外终端；可给启动目录（真实 core 用 --cwd，夹具写进 terminal.get 的 cwd）。 */
+    /** Extra terminals; can specify startup directory (passed as --cwd on real core, written to terminal.get cwd on fixture). */
     extraTerminals?: readonly (string | { name: string; cwd?: string; argv?: string[] })[];
-    /** 真实 core 在 keep 替换原进程时启动另一个探针，便于独立核对新实例。 */
+    /** Start another probe on real core when keep replaces the original process, for independent verification of the new instance. */
     keepRecoveryProbe?: boolean;
-    /** 只对真实 core 生效：按名字起刷屏终端（flood.py），`history` 行长历史后每秒 `rate` 字节。 */
+    /** Real core only: start flooding terminals by name (flood.py), writing `rate` bytes/sec after `history` lines of scrollback. */
     floods?: readonly { name: string; history: number; rate: number }[];
-    /** 协议夹具可扣住 active 回复，并等待收到对应通道的 CLOSE。 */
+    /** Protocol fixture can hold the active reply and wait for CLOSE on the corresponding channel. */
     delayActiveAttach?: (address: string, closed: Promise<void>) => Promise<void> | undefined;
-    /** 头几次 `terminal.run` 以失败回复（模拟 shell 启动失败）；只对夹具生效。 */
+    /** Fail the first `failRuns` `terminal.run` replies (simulating shell launch failure); fixture only. */
     failRuns?: number;
-    /** 已连接的 `hc machine` 目标（SIGO-200）；只对夹具生效。`state` 可在用例里改动。 */
+    /** Connected `hc machine` targets (SIGO-200); fixture only. `state` can be mutated within tests. */
     machines?: readonly FixtureMachineOption[];
   } = {},
 ) {
@@ -230,7 +230,7 @@ export async function startCore(
         extraAddresses,
         floodAddresses,
         serverStatus: () => run("server", "status", "--json"),
-        /** 刷屏终端 `name` 到此刻实际写进 PTY 的累计字节数（flood.py 每 0.5 秒记一次）。 */
+        /** Cumulative bytes actually written to PTY so far by flooding terminal `name` (flood.py logs every 0.5s). */
         floodBytes: (label: string) => {
           try {
             return Number(readFileSync(join(root, `${label}.bytes`), "utf8"));
@@ -238,7 +238,7 @@ export async function startCore(
             return 0;
           }
         },
-        /** 读第 index 个额外终端的探针（`extraTerminals` 顺序）。 */
+        /** Read the probe of the index-th extra terminal (`extraTerminals` order). */
         probeExtra: (index: number): Promise<ProbeReading> =>
           readProbe(join(root, `p${index}.sock`)),
         monitor,
@@ -246,9 +246,9 @@ export async function startCore(
         writeOutput: undefined,
         runs: undefined,
         update: (value: string) => run("keys", "t7", value),
-        /** 读 t7 探针：pid、PTY 尺寸与收到的按键。 */
+        /** Read t7 probe: pid, PTY dimensions, and received keystrokes. */
         probe: (): Promise<ProbeReading> => readProbe(monitor),
-        /** `hc get --json`：终端在 core 里的状态、labels 等。 */
+        /** `hc get --json`: terminal state, labels, etc. in core. */
         get: (address: string) =>
           JSON.parse(run("get", address, "--json")) as {
             state: string;
@@ -260,9 +260,9 @@ export async function startCore(
             cwd: root,
             stdio: ["pipe", "pipe", "inherit"],
           }),
-        /** 模拟 core 断开订阅（重启 core）：文档保留，订阅连接断开，客户端重连后补读。 */
+        /** Simulate core dropping subscriptions (restarting core): document stays, subscription connections close, and clients resync on reconnect. */
         disconnect: () => run("server", "restart"),
-        /** 真实 core 看不到订阅连接数；只有协议夹具能给出。 */
+        /** Real core does not expose subscriber counts; only the protocol fixture provides them. */
         documentSubscribers: () => undefined,
         dedicatedDocumentSubscribers: () => undefined,
         reportAgent: undefined,
@@ -287,14 +287,14 @@ export async function startCore(
   let keys = "";
   const targetKeys = new Map<string, string>();
   let document = { version: 0, value: null as unknown };
-  // 订阅了共享文档的连接（SIGO-196）：doc.set 之后给它们发 `event`（只带名字和版本，和 core 一致）。
+  // Connections subscribed to shared documents (SIGO-196): send `event` after doc.set (name and version only, matching core).
   type EventSub = { framed: boolean; channel: number | null };
   const docSubscribers = new Map<Socket, EventSub & { docs: readonly string[] }>();
   let seq = 0;
   function docMatches(name: string, pattern: string) {
     return pattern.endsWith("*") ? name.startsWith(pattern.slice(0, -1)) : name === pattern;
   }
-  // 新建终端（terminal.run）开出的终端：地址从 t8 起，画面和 t7 共用同一份夹具输出。
+  // Terminals opened via terminal.run: addresses start at t8 and share the same fixture output as t7.
   type FixtureTerminal = {
     address: string;
     name: string | null;
@@ -313,7 +313,7 @@ export async function startCore(
     name: typeof terminal === "string" ? terminal : terminal.name,
     state: "live",
     ...(typeof terminal !== "string" && terminal.cwd && { cwd: terminal.cwd }),
-    // argv 只对夹具生效：terminal.list 带上它，Companion 据此认程序（标签名）。
+    // argv is fixture-only: terminal.list includes it so Companion identifies the program (tab title).
     ...(typeof terminal !== "string" && terminal.argv && { argv: terminal.argv }),
   }));
   const probeTerminal: FixtureTerminal = { address: "t7", name, state: "live" };
@@ -345,7 +345,7 @@ export async function startCore(
     };
   };
   const runs: FixtureTerminal[] = [];
-  // 地址单调递增：rm 之后不复用旧地址，免得新终端顶替刚回收的那个，掩盖回收断言。
+  // Monotonically increasing addresses: never reuse old addresses after rm, so a new terminal cannot replace a reclaimed one and mask reclamation assertions.
   let nextAddress = 8 + extra.length;
   type FixtureMachine = {
     name: string;
@@ -390,7 +390,7 @@ export async function startCore(
     document: machine.document,
   }));
   let nextMachineAddress = 2;
-  /** 拆开 `machine/t7`：没有前缀是本机终端。 */
+  /** Split `machine/t7`: no prefix means a local terminal. */
   function locate(address: unknown) {
     if (typeof address !== "string") return undefined;
     const slash = address.indexOf("/");
@@ -401,11 +401,11 @@ export async function startCore(
     if (!machine) return undefined;
     return { machine, local: address.slice(slash + 1), address };
   }
-  // 注入的启动失败：用掉一次就恢复，便于验证重试。
+  // Injected launch failures: consumed one at a time and then recovers, to verify retries.
   let failures = failRuns;
   let size = { cols: 80, rows: 24 };
-  // 每条连接上收画面的那个通道：observe 通道；只开了接管通道的连接（Companion 的 active 流）收在接管通道上。
-  // 客户端在同一条连接上先开 observe 通道、接管时再开 active 通道（SIGO-180），通道号按连接递增。
+  // Channel receiving screen frames per connection: observe channel; active-only connections (Companion active stream) receive on the active channel.
+  // Clients open the observe channel first on the same connection and open the active channel on takeover (SIGO-180); channel numbers increment per connection.
   const viewers = new Map<Socket, number>();
   function resizeViewers(grid: typeof size) {
     size = grid;
@@ -422,7 +422,7 @@ export async function startCore(
   function sendEventNotification(socket: Socket, sub: EventSub, payload: object) {
     if (socket.destroyed) return;
     const json = JSON.stringify(payload);
-    // 与真实 hc 一致：独立事件通道是按行的 JSON 字节流，每条以换行结尾；控制通道 0 仍一帧一条。
+    // Matches real hc: dedicated event channels are line-delimited JSON byte streams ending with a newline; control channel 0 stays one message per frame.
     const channel = sub.channel ?? 0;
     socket.write(
       sub.framed
@@ -440,8 +440,8 @@ export async function startCore(
           ...(terminal.finishedAt != null && { finished_ms: terminal.finishedAt }),
         }),
       })),
-      // `hc machine` 的终端也经本机 core 的订阅下发，地址带机器前缀（SIGO-200）；
-      // 远端 core 断开时不列。
+      // `hc machine` terminals are also emitted via the local core's subscription with a machine prefix (SIGO-200);
+      // omitted when the remote core is disconnected.
       ...machineState.flatMap((machine) =>
         machine.state === "connected"
           ? machine.terminals.map((terminal) => ({
@@ -469,9 +469,9 @@ export async function startCore(
       sendEventNotification(subscriber, sub, payload);
     }
   }
-  // 经机器前缀 attach 的连接：目标机断线时要一起断开，客户端的窗格才会显示断线并停止收输入。
+  // Connections attached via machine prefix: close them when the target machine disconnects so the client pane shows disconnected and stops accepting input.
   const machineViewers = new Map<Socket, string>();
-  /** 每条 viewer socket 对应的完整终端地址（本机如 `t7`，机器如 `alpha/t1`），用于定向输出刷新。 */
+  /** Full terminal address per viewer socket (e.g. `t7` locally, `alpha/t1` for a machine), for targeted output refreshes. */
   const viewerAddress = new Map<Socket, string>();
   function formatMachines() {
     return machineState.map((machine) => ({
@@ -481,7 +481,7 @@ export async function startCore(
       since_ms: machine.since,
       why: machine.why,
       host: "fixture-machine",
-      // 夹具不代表任何真实 hc 版本：不要写死当前版本，免得升级 hc 后这条事实跟着漂移。
+      // Fixture does not represent any real hc version: avoid hardcoding the current version so upgrading hc does not drift this fact.
       version: "0.0.0-fixture",
       target: "fixture",
       session: null,
@@ -504,7 +504,7 @@ export async function startCore(
   }
   const fixture = createServer((socket) => {
     sockets.add(socket);
-    // 客户端（例如中继隧道被关掉后的 Companion）可能在回复前断开；写入失败不是夹具的错误。
+    // Clients (e.g. Companion after a relay tunnel closes) may disconnect before a reply; write failure is not a fixture error.
     socket.on("error", () => socket.destroy());
     socket.once("close", () => {
       sockets.delete(socket);
@@ -549,7 +549,7 @@ export async function startCore(
               rows: payload.readUInt16LE(2),
             });
           } else if (kind === 2) {
-            // 客户端关通道（放开接管、退订）。
+            // Client closed a channel (release takeover, unsubscribe).
             activeChannels.delete(channel);
             observeChannels.delete(channel);
             channelAddress.delete(channel);
@@ -566,7 +566,7 @@ export async function startCore(
               socket.write(fixtureFrame(channel, 2, Buffer.alloc(0)));
             }
           } else if (activeChannels.has(channel)) {
-            // 接管通道上的 credit、焦点、显示信息（FACTS，SIGO-193 格子像素）与自动应答：夹具不处理。
+            // Credit, focus, display facts (FACTS, SIGO-193 cell pixels), and auto-responses on the takeover channel: ignored by fixture.
             expect([1, 4, 5, 6]).toContain(kind);
           } else {
             expect(kind).toBe(1);
@@ -578,7 +578,7 @@ export async function startCore(
           const json = JSON.stringify({ jsonrpc: "2.0", id, result });
           socket.write(framed ? fixtureFrame(0, 0, Buffer.from(json)) : json + "\n");
         };
-        // 机器目标不可达时按 core 的方式回 `unavailable`：attach/get/label 都不能继续，客户端据此显示断线。
+        // When a machine target is unreachable, reply `unavailable` like core: attach/get/label cannot proceed and the client shows disconnected.
         const fail = (kind: string) => {
           const json = JSON.stringify({
             jsonrpc: "2.0",
@@ -695,7 +695,7 @@ export async function startCore(
             broadcastTerminalEvent("removed", fullAddress, null);
           }
         } else if (method === "terminal.label") {
-          // 停放窗格清共享标签（SIGO-197）：`key=` 移除，其余设置。
+          // Parked pane clears shared labels (SIGO-197): `key=` removes, others set.
           const located = locate(params.terminal);
           if (located?.machine && located.machine.state !== "connected") {
             fail("unavailable");
@@ -717,8 +717,8 @@ export async function startCore(
           reply({ address: terminal.address, state: terminal.state, labels });
           broadcastTerminalEvent("labels", located?.address ?? terminal.address, { labels });
         } else if (method === "events.subscribe") {
-          // Companion 的共享实时投影与 Agent 投影订阅：支持 framed 独立事件通道（channel >= 1）与 plain 回退。
-          // 只订共享文档的订阅（SIGO-196）按 core 的规则给空终端快照，之后每次 doc.set 再发一条 doc 事件。
+          // Companion's shared live projection and Agent projection subscription: supports framed dedicated event channel (channel >= 1) with plain fallback.
+          // Document-only subscriptions (SIGO-196) return an empty terminal snapshot per core's rule, then emit a doc event on each doc.set.
           const docs = Array.isArray(params.docs) ? (params.docs as string[]) : [];
           const documentOnly = docs.length > 0;
           const eventChannel = framed ? nextChannel++ : null;
@@ -730,7 +730,7 @@ export async function startCore(
             terminals: documentOnly ? [] : snapshotTerminals(),
           });
         } else if (method === "terminal.get") {
-          // 单个终端的事实（重新运行沿用已结束终端的 argv、cwd、名字和 labels）。
+          // Facts for a single terminal (rerun reuses argv, cwd, name, and labels of a finished terminal).
           const located = locate(params.terminal);
           if (located?.machine && located.machine.state !== "connected") {
             fail("unavailable");
@@ -879,7 +879,7 @@ export async function startCore(
           const machineTerminal = attached?.machine
             ? attached.machine.terminals.find(({ address }) => address === attached.local)
             : undefined;
-          // 终端不存在时按 core 的方式回 not_found（客户端会跳过；真实 core 不会回一条看起来成功的 attach）。
+          // Reply `not_found` like core when terminal does not exist (client skips it; real core never returns a seemingly successful attach).
           if (
             attached?.machine
               ? machineTerminal === undefined
@@ -888,10 +888,10 @@ export async function startCore(
             fail("not_found");
             continue;
           }
-          // 经机器转发时远端 core 不理解 resize 通知：回 false、不主动发 RESIZE，观察方自己跟踪尺寸。
+          // When forwarded via a machine, the remote core does not understand resize notifications: reply false, do not send RESIZE, and observers track size themselves.
           const remote = Boolean(attached?.machine);
           const notifications = remote ? false : params.observe;
-          // 只有 observe 通道协商尺寸通知；接管通道（SIGO-180）不带这个字段，等同 false。
+          // Only observe channels negotiate resize notifications; active channels (SIGO-180) omit this field, equivalent to false.
           expect(remote || (params.resize_notifications ?? false) === notifications).toBe(true);
           const channel = nextChannel++;
           if (!params.observe && delayActiveAttach) {
@@ -919,7 +919,7 @@ export async function startCore(
           channelAddress.set(channel, params.terminal);
           if (params.observe) observeChannels.add(channel);
           else activeChannels.add(channel);
-          // 收画面的通道：有 observe 通道就用它，否则用这条接管通道（Companion 的 active 流）。
+          // Channel receiving screen output: use observe channel if present, otherwise this takeover channel (Companion active stream).
           if (params.observe || !viewers.has(socket)) {
             viewers.set(socket, channel);
             viewerAddress.set(socket, params.terminal);
@@ -945,13 +945,13 @@ export async function startCore(
     monitor: undefined,
     direct: undefined,
     get: undefined,
-    /** 夹具收到的 terminal.run（新建终端）；真实 core 用 `hc ls` 核对。 */
+    /** `terminal.run` calls received by the fixture (new terminals); check real core with `hc ls`. */
     runs,
-    /** 模拟 core 断开文档订阅：现有订阅连接关闭，重连后照常收到新快照。 */
+    /** Simulate core dropping document subscriptions: existing subscription connections close, and new snapshots arrive as usual after reconnect. */
     disconnect() {
       for (const subscriber of docSubscribers.keys()) subscriber.destroy();
       docSubscribers.clear();
-      // 通知全量事件订阅方重同步机器目标与终端列表。
+      // Notify full-event subscribers to resync machine targets and terminal list.
       seq += 1;
       const missedPayload = {
         jsonrpc: "2.0",
@@ -962,11 +962,11 @@ export async function startCore(
         sendEventNotification(subscriber, sub, missedPayload);
       }
     },
-    /** 当前到 core 的可接收文档事件的订阅数（共享全量事件订阅与独立文档订阅之和）。 */
+    /** Current number of subscriptions to core capable of receiving document events (sum of shared full-event and dedicated document subscriptions). */
     documentSubscribers: () => docSubscribers.size + terminalSubscribers.size,
-    /** 仅统计独立 `events.subscribe({ docs })` 连接数（SIGO-261 接入共享事件源后应为 0）。 */
+    /** Count only dedicated `events.subscribe({ docs })` connections (should be 0 after SIGO-261 switches to the shared event source). */
     dedicatedDocumentSubscribers: () => docSubscribers.size,
-    /** 更新协议夹具终端的 Agent 状态；`notify !== false` 时同步推送 core 的 `status` 事件（不含 status_ms）。 */
+    /** Update Agent state of a protocol fixture terminal; when `notify !== false`, also pushes core's `status` event (without status_ms). */
     reportAgent(
       address: string,
       status: { state: string; app?: string; kind?: string; msg?: string; title?: string } | null,
@@ -997,7 +997,7 @@ export async function startCore(
       keys += value;
       for (const viewer of viewers.keys()) paint(viewer);
     },
-    /** 改 `hc machine` 目标的连接状态（SIGO-200）：断线、重连和身份冲突的用例用它。 */
+    /** Change connection state of an `hc machine` target (SIGO-200): used by disconnect, reconnect, and identity-conflict tests. */
     setMachineState(name: string, state: string, since: number | null = null) {
       const machine = machineState.find((candidate) => candidate.name === name);
       if (!machine) throw new Error(`Unknown fixture machine: ${name}`);
@@ -1005,7 +1005,7 @@ export async function startCore(
       machine.since = since;
       for (const subscriber of docSubscribers.keys()) subscriber.destroy();
       docSubscribers.clear();
-      // 通知全量事件订阅方重同步机器目标与终端列表。
+      // Notify full-event subscribers to resync machine targets and terminal list.
       seq += 1;
       const missedPayload = {
         jsonrpc: "2.0",
@@ -1015,7 +1015,7 @@ export async function startCore(
       for (const [subscriber, sub] of terminalSubscribers) {
         sendEventNotification(subscriber, sub, missedPayload);
       }
-      // 真实 core 的机器断线会结束转发连接；夹具同样断开该机器的 attach，窗格才会显示断线并停止收输入。
+      // Real core machine disconnect closes forwarded connections; fixture likewise closes attaches for that machine so panes show disconnected and stop accepting input.
       if (state !== "connected") {
         for (const [viewer, target] of machineViewers) {
           if (target !== name) continue;
@@ -1024,7 +1024,7 @@ export async function startCore(
         }
       }
     },
-    /** 变更同址/同名机器目标的永久 id（SIGO-259）：验证身份变化不会把旧目标绑定到同址新 core。 */
+    /** Change persistent id of a same-address/same-name machine target (SIGO-259): verifies identity changes do not bind the old target to a new core at the same address. */
     setMachineIdentity(
       name: string,
       id: string,
@@ -1059,17 +1059,17 @@ export async function startCore(
         sendEventNotification(subscriber, sub, missedPayload);
       }
     },
-    /** 在夹具机器上新增一个终端（用于模拟断线期间远端变化，恢复后对齐快照）。 */
+    /** Add a terminal to a fixture machine (simulates remote changes during disconnect, aligned by snapshot after recovery). */
     addMachineTerminal(name: string, terminal: { address: string; name?: string; cwd?: string }) {
       const machine = machineState.find((candidate) => candidate.name === name);
       if (!machine) throw new Error(`Unknown fixture machine: ${name}`);
       machine.terminals.push(machineTerminal(terminal));
     },
-    /** 定向读取某个终端地址（如 `t7`、`alpha/t1`、`beta/t1`）收到的按键 hex。 */
+    /** Read hex keystrokes received by a specific terminal address (such as `t7`, `alpha/t1`, `beta/t1`). */
     targetProbe(address: string): { keys: string } {
       return { keys: Buffer.from(targetKeys.get(address) ?? "").toString("hex") };
     },
-    /** 只向附着了指定终端地址的 viewer 推送新画面输出。 */
+    /** Push new screen output only to viewers attached to the specified terminal address. */
     writeTargetOutput(address: string, value: string): number {
       let sent = 0;
       for (const [viewer, channel] of viewers) {
@@ -1079,7 +1079,7 @@ export async function startCore(
       }
       return sent;
     },
-    /** 改一个终端的行列：本机终端照 core 的 RESIZE 通知，机器终端只改事实（观察方要自己轮询）。 */
+    /** Change a terminal's cols/rows: local terminals emit core RESIZE notifications, machine terminals only update facts (observers poll on their own). */
     resizeTerminal(address: string, cols: number, rows: number) {
       const located = locate(address);
       const terminal = (located?.machine ? located.machine.terminals : terminals).find(
@@ -1090,7 +1090,7 @@ export async function startCore(
       terminal.rows = rows;
       if (!located?.machine) resizeViewers({ cols, rows });
     },
-    /** 夹具机器上的终端地址（不带机器前缀）。 */
+    /** Terminal addresses on a fixture machine (without machine prefix). */
     machineAddresses(name: string): string[] {
       return (
         machineState
@@ -1098,7 +1098,7 @@ export async function startCore(
           ?.terminals.map(({ address }) => address) ?? []
       );
     },
-    /** 目标机上直接改共享布局（不经过本机 core），用来模拟断线期间远端被别的客户端写入。 */
+    /** Edit shared layout directly on the target machine (bypassing local core) to simulate remote writes by another client while disconnected. */
     writeMachineDocument(name: string, value: unknown): number {
       const machine = machineState.find((candidate) => candidate.name === name);
       if (!machine) throw new Error(`Unknown fixture machine: ${name}`);
@@ -1106,7 +1106,7 @@ export async function startCore(
       machine.document = { version, value };
       return version;
     },
-    /** 夹具记下的 PTY 尺寸与按键，形状同真实探针（没有探针进程，`pid` 为 undefined）。 */
+    /** PTY dimensions and keystrokes recorded by the fixture, matching real probe shape (no probe process, `pid` is undefined). */
     probe: async (): Promise<ProbeReading> => ({
       pid: undefined,
       grid: [size.cols, size.rows],
@@ -1122,8 +1122,8 @@ export async function startCore(
 }
 
 /**
- * 收尾按顺序逐步执行（等价于层层嵌套的 try/finally）：前一步抛错，后面的步骤照样执行，免得 core 或目录泄漏；
- * 全部跑完后抛出第一个错误。
+ * Run cleanup steps sequentially (equivalent to nested try/finally): if an earlier step throws, later steps still run so cores or directories don't leak;
+ * throws the first error after all steps complete.
  */
 export async function cleanUp(...steps: (() => unknown)[]) {
   const errors: unknown[] = [];
@@ -1138,9 +1138,9 @@ export async function cleanUp(...steps: (() => unknown)[]) {
 }
 
 /**
- * 验收截图的默认去处：主检出的 `.scratch/ticket/<票号>/`（gitignore），不写会被 `finally` 删掉的临时根。
- * `SIGO_EVIDENCE_DIR` 覆盖时原样使用。在 worktree 里运行时经 `git rev-parse --git-common-dir` 回到主检出，
- * 免得 worktree 删除后证据一起消失。
+ * Default destination for acceptance screenshots: `.scratch/ticket/<ticket>/` in the main checkout (gitignored), avoiding temp roots deleted by `finally`.
+ * `SIGO_EVIDENCE_DIR` overrides this verbatim. When running in a worktree, resolves back to the main checkout via `git rev-parse --git-common-dir`
+ * so evidence does not disappear when the worktree is removed.
  */
 export function evidenceDir(ticket: string): string {
   if (process.env.SIGO_EVIDENCE_DIR) {
@@ -1156,7 +1156,7 @@ export function evidenceDir(ticket: string): string {
     }).trim();
     if (common) root = dirname(resolve(root, common));
   } catch {
-    // 不在 Git 检出里（例如解压后的评测环境）：退回当前目录。
+    // Not inside a git checkout (e.g. an unpacked evaluation environment): fall back to current directory.
   }
   const directory = join(root, ".scratch", "ticket", ticket);
   mkdirSync(directory, { recursive: true });
@@ -1164,8 +1164,8 @@ export function evidenceDir(ticket: string): string {
 }
 
 /**
- * 断言文档版本在至少一个轮询周期（默认 6 秒，覆盖 5 秒布局轮询）内保持为 `expected`。
- * 版本在窗口内改变时立即失败并报出改动值，不用固定 sleep 再单次比较。
+ * Assert that the document version stays at `expected` for at least one poll cycle (default 6s, covering the 5s layout poll).
+ * Fails immediately with the changed value if modified within the window, instead of sleeping a fixed duration then checking once.
  */
 export async function expectStableVersion(
   readVersion: () => Promise<number>,
@@ -1200,7 +1200,7 @@ export async function readProbe(path: string) {
   };
 }
 
-/** 对 core 发一次 JSON-RPC（例如 `terminal.kill`），返回原始回复（含 `result` 或 `error`）。 */
+/** Send one JSON-RPC request to core (e.g. `terminal.kill`) and return the raw reply (including `result` or `error`). */
 export async function coreRpc(socketPath: string, method: string, params: object = {}) {
   const socket = createConnection(socketPath).setEncoding("utf8");
   try {
@@ -1228,17 +1228,19 @@ export async function coreRpc(socketPath: string, method: string, params: object
 }
 
 /**
- * Playwright 定位用：只选露在前面的元素。工作台按电脑、core 分层常挂（ADR-0028），藏起来的层只用 clip-path
- * 裁掉、照常排版，`:visible` 仍算它可见；层里后台的 Space、标签则是 `hidden`。接在选择器后面两样都排除。
+ * For Playwright locators: select only elements exposed in front. The workbench mounts layers per computer/core (ADR-0028);
+ * hidden layers only clip with clip-path and still lay out, so `:visible` still considers them visible; background Spaces and Tabs inside layers are `hidden`.
+ * Appending this excludes both.
  */
 export const SHOWN = ":not([data-layer-hidden] *):visible";
 
 export async function captureScreen(page: Page) {
   await page.addInitScript(() => {
-    // 按坐标记下画到 canvas 上的每个字；渲染器清行（整行 fillRect 背景）、清屏（整画布 fillRect）
-    // 或 clearRect 时把落在矩形里的字一并删掉，否则旧格子会一直留着，「保留最后一帧」之类的断言会假绿。
-    // 字格另按 y 分行建索引：渲染器整屏重画时每格一次 fillRect，逐格扫全部字格是平方级，
-    // 200×120 的画面重画一次就要卡住页面几秒。
+    // Record every glyph drawn to canvas by coordinates; when the renderer clears a line (full-row background fillRect),
+    // clears the screen (full-canvas fillRect), or calls clearRect, remove glyphs inside that rectangle too,
+    // otherwise stale cells remain and "keep last frame" assertions would false-pass.
+    // Index cells by y row: during full-screen redraw, the renderer calls fillRect once per cell, so scanning all cells per rect is O(N^2)
+    // and redrawing a 200x120 screen would freeze the page for seconds.
     type Cell = [number, number, string];
     type Painted = { cells: Map<string, Cell>; rows: Map<number, Set<string>> };
     const paints = new WeakMap<HTMLCanvasElement, Painted>();
@@ -1306,12 +1308,12 @@ export async function captureScreen(page: Page) {
       erase(this.canvas, x, y, w, h);
     };
   });
-  // 单画布（ADR-0028）下页面有舞台画布和每窗格的占位画布：默认读露在前面的唯一那个窗格的占位画布。
+  // Under single-canvas (ADR-0028), the page has a stage canvas and per-pane placeholder canvases: default to reading the single exposed pane placeholder canvas.
   return (canvas = page.locator(`.terminal-viewport canvas${SHOWN}`)) =>
     canvas
       .evaluate(
         async (canvas) => {
-          // Rust 渲染器（SIGO-187 起桌面默认）在 Worker 里画，拦不到 fillText：改读它画上的视口文字（常驻开发埋点）。
+          // Rust renderer (desktop default since SIGO-187) draws inside a Worker so fillText cannot be intercepted: read viewport text from its debug hook instead (always-on dev hook).
           const host: unknown = Reflect.get(window, "sigoTerminalScreen");
           const screenText =
             host && typeof host === "object" ? Reflect.get(host, "screenText") : undefined;
@@ -1331,7 +1333,7 @@ export async function captureScreen(page: Page) {
       .catch(() => "");
 }
 
-/** 直接读写 core 里的共享布局文档（herdr-app），用来预置或核对布局。 */
+/** Read and write the shared layout document (herdr-app) directly in core to seed or verify layouts. */
 export async function layoutRpc(
   socketPath: string,
   method: "doc.get" | "doc.set",
@@ -1372,7 +1374,7 @@ export async function layoutRpc(
   }
 }
 
-/** 把 startCore 的主探针放入共享布局，使用完整窗格入口验收。 */
+/** Put startCore's main probe into the shared layout to run acceptance through the full pane entry point. */
 export async function seedSinglePaneSpace(socketPath: string) {
   const reply = await layoutRpc(socketPath, "doc.set", {
     version: 0,

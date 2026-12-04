@@ -14,12 +14,12 @@ import { useAccount } from "./use-account.ts";
 import type { Computer } from "./use-computers.ts";
 import { WelcomeScreen } from "./welcome-screen.tsx";
 
-/** 打开着的电脑：列表里点开的，或扫码添加后直接打开的。 */
+/** Opened computer: either tapped from the list or opened directly after scanning a QR code. */
 export type OpenedComputer = Pick<Computer, "id" | "name">;
 
 /**
- * 首页：未登录显示欢迎与登录；登录后是 Inbox / Spaces 两个底部标签。Spaces 是「我的电脑」，
- * 点开在线的电脑列出终端；Inbox 汇总账号下所有电脑的 agent。
+ * Home screen: shows Welcome and sign-in when signed out; when signed in shows Inbox / Spaces bottom tabs.
+ * Spaces shows "My computers" and lists Terminals for an online computer; Inbox aggregates agents across all computers in the Account.
  */
 export function AccountHome({
   service,
@@ -42,31 +42,31 @@ export function AccountHome({
   onSignedIn,
 }: {
   service: URL;
-  /** 宽窗口（iPad 双栏）：首页是侧栏，不是底部标签。 */
+  /** Wide window (iPad split view): Home is a sidebar instead of bottom tabs. */
   split: boolean;
-  /** 侧栏高亮的终端。 */
+  /** Terminal highlighted in the sidebar. */
   selected: TerminalReference | undefined;
   viewed: TerminalReference | undefined;
-  /** 宽窗口下在右栏内联打开快速回复。 */
+  /** Opens Quick reply inline in the right pane on wide windows. */
   onInlineReply: ((reply: InlineQuickReply) => void) | undefined;
-  /** App 在前台。 */
+  /** App is in the foreground. */
   active: boolean;
-  /** Spaces 当前可见且 App 在前台；为 false 时电脑目录投影流和布局停止运行。 */
+  /** Spaces is currently visible and app is foregrounded; when false, Environment directory projection stream and layouts pause. */
   spacesActive: boolean;
-  /** 网络恢复计数：恢复时触发环境投影流立即重连。 */
+  /** Network recovery counter: triggers immediate reconnection of the Environment projection stream upon recovery. */
   networkEpoch?: number | undefined;
-  /** 宽窗口（iPad）Spaces 段的展开状态；由外壳持有，收起后停止轮询（SIGO-195 review A9）。 */
+  /** Expansion state of the Spaces section in wide windows (iPad); held by the shell so polling stops when collapsed (SIGO-195 review A9). */
   spacesOpen: boolean;
   onSpacesOpen: (open: boolean) => void;
   tab: HomeTab;
   onTab: (tab: HomeTab) => void;
-  /** 点按推送带来、要先核对的请求。 */
+  /** Request carried from tapping a push notification that should be verified first. */
   verification: InboxVerification | undefined;
-  /** 扫码添加完成后直接打开的那台电脑。 */
+  /** Computer opened immediately after QR pairing completes. */
   initialComputer?: OpenedComputer | undefined;
   /**
-   * `viaInbox`：从 Inbox 打开，终端页提示先核对请求；`title`：已知的终端标题；
-   * `place`：真实工作目录与电脑名，终端页副标题用。
+   * `viaInbox`: opened from Inbox so the Terminal screen prompts to verify the request first;
+   * `title`: known Terminal title; `place`: real working directory and computer name for the Terminal screen subtitle.
    */
   onOpenTerminal: (
     reference: TerminalReference,
@@ -75,9 +75,9 @@ export function AccountHome({
     place?: TerminalPlace,
   ) => void;
   onChangeService: (service: URL) => void;
-  /** 欢迎页「扫描电脑上的二维码」。 */
+  /** "Scan QR code on computer" action on the welcome screen. */
   onScan: () => void;
-  /** 登录与否变化时告知外壳：未登录（欢迎、加载、连不上）时 iPad 不分双栏，整屏显示。 */
+  /** Notifies the shell when sign-in state changes: while not signed in (welcome, loading, unreachable), iPad renders full-screen instead of split view. */
   onSignedIn: (signedIn: boolean) => void;
 }) {
   const account = useAccount(service);

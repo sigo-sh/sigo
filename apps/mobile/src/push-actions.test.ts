@@ -117,11 +117,11 @@ test("打开 App 时清掉已处理和 Inbox 里已经没有的请求，电脑�
     false,
     false,
   ]);
-  // 同一终端进入新 turn：旧请求不再有效。
+  // Same Terminal enters a new turn: the old Request is no longer active.
   expect(stalePresented(presented.slice(0, 1), [computer([entry(request("t1", 2))])])).toEqual([
     true,
   ]);
-  // 断开时不清（只清掉已处理的）。
+  // Do not clear while disconnected (only clear already-handled ones).
   expect(stalePresented(presented, [computer([], false)])).toEqual([
     false,
     false,

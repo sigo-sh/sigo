@@ -4,9 +4,9 @@ import { Platform, StyleSheet, Text, View } from "react-native";
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
 import { EmptyState, GlassIconButton, IconButton, supportsLiquidGlass } from "../ui/index.ts";
 
-// 终端详情页页头（IOSTerminal / IPadSplit）：返回 Inbox、真实终端标题、工作目录 · 电脑副标题、
-// 更多菜单和「别的设备刚输入过」提示。窗格指示与视图切换依赖 SIGO-201 / ADR-0012，本期不放。
-// 手机页头居中排列；iPad 右栏左对齐、没有返回键（左侧栏一直可见）。
+// Terminal detail header (IOSTerminal / IPadSplit): back to Inbox, real terminal title, working directory · computer subtitle,
+// More menu, and "another device recently typed" notice. Pane indicators and view switching depend on SIGO-201 / ADR-0012 and are omitted here.
+// Phone header is centered; iPad right pane is left-aligned with no back button (left sidebar remains visible).
 
 export type TerminalDetailLayout = "phone" | "tablet";
 
@@ -15,13 +15,13 @@ export interface TerminalDetailHeaderProps {
   readonly title: string;
   readonly subtitle: string;
   readonly onBack?: (() => void) | undefined;
-  /** 右侧「更多」等动作；不传时留同宽占位，保持标题居中。 */
+  /** Trailing actions like "More" on the right; reserves equal width when omitted to keep the title centered. */
   readonly trailing?: ReactNode;
-  /** 页头下方的提示（别的设备刚输入过）。 */
+  /** Notice below the header (another device recently typed). */
   readonly notice?: ReactNode;
 }
 
-/** 返回 Inbox：iOS 26+ 用系统玻璃圆，旧系统和 Android 用实底圆形直箭头。 */
+/** Back to Inbox: system Liquid Glass circle on iOS 26+, solid circular arrow on older iOS and Android. */
 function BackToInbox({ onPress }: { readonly onPress: () => void }) {
   if (supportsLiquidGlass(Platform))
     return (
@@ -79,7 +79,7 @@ export function TerminalDetailHeader({
   );
 }
 
-/** 双栏右栏还没有选终端。 */
+/** No terminal selected yet in the split right pane. */
 export function NoTerminalSelected() {
   return (
     <View style={styles.empty}>

@@ -5,15 +5,15 @@ import { loadVtModule, vtWasmPath } from "./node.ts";
 import { ScreenWriter } from "./screen.ts";
 import { RECENT_SCROLLBACK_LINES, VtRuntime, WRITE_SLICE_BYTES } from "./vt.ts";
 
-// 读屏成本（ADR-0028）：按操作数断言，不看墙钟——负载高、机器慢时结论不变。
-// - 每批读屏只跨一次 wasm 边界打包（capture + info + 三块缓冲的地址），次数与网格大小无关；逐格走 C API 的
-//   旧打包（每格一次调用）会让次数随格子数增长。
-// - 写入按 ≤64 KB 切片，每片一次 `sigo_vt_write`。
-// - 读屏只重打包变过的行：只改一行时脏行数是 1。
-// 吞吐与每批耗时的墙钟读数改在 `pnpm --filter @sigo/terminal-vt bench` 里量（scripts/bench.ts），只报告。
+// Screen-read cost (ADR-0028): assert on operation counts rather than wall-clock time so results stay stable under load.
+// - Each batch crosses the wasm boundary only once for packing (capture + info + 3 buffer pointers), independent of grid size;
+//   the old per-cell C API packing (one call per cell) scaled with cell count.
+// - Writes are sliced into <=64 KB chunks, one `sigo_vt_write` call per slice.
+// - Screen reads only re-pack modified rows: changing one row yields 1 dirty row.
+// Wall-clock throughput and per-batch timing are measured for reporting in `pnpm --filter @sigo/terminal-vt bench` (scripts/bench.ts).
 const available = vtWasmPath() !== undefined || process.env.CI !== undefined;
 
-/** 包一层计数：记下每个 wasm 导出被调用的次数。 */
+/** Wrap exports with call counters to record how many times each wasm export is invoked. */
 function counting(instance: WebAssembly.Instance) {
   const calls = new Map<string, number>();
   const exports: Record<string, unknown> = {};
@@ -77,7 +77,7 @@ describe.runIf(available)("本地终端引擎读屏成本", () => {
   it("只改一行时读屏只重打包这一行", async () => {
     const { runtime } = await countedRuntime();
     const vt = runtime.createTerminal(240, 70);
-    // 光标先停在第 10 行，再在这一行写字：光标所在行之外都不该重打包。
+    // Position cursor on row 10 and write on that row: no other rows should be re-packed.
     vt.write(encoder.encode("\x1b[2J\x1b[10;1H"));
     vt.capture(true);
     vt.write(encoder.encode("hello"));

@@ -8,10 +8,10 @@ import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// SIGO-256：可控故障将一次目录读取（terminal.list）推迟到超过原 3 秒时限：
-// - 工作台保留已有 Space、标签和窗格，目录显示待同步，不弹出全局 core 失联横幅、不调暗窗格。
-// - 超时期间已打开的窗格继续接收新画面并发送输入，探针收到恰好一份输入。
-// - 同一长期 framed 会话上的其他 RPC 照常完成，迟到回复安全丢弃，后续目录读取成功后清除待同步。
+// SIGO-256: A controlled fault delays one directory read (terminal.list) past the original 3s limit:
+// - Workbench keeps existing Spaces, Tabs, and Panes, marks directory as syncing, and shows no global core-unreachable banner or dimmed panes.
+// - During the timeout, open Panes keep receiving new screen updates and sending input, and the probe receives exactly one copy of the input.
+// - Other RPCs on the same persistent framed session complete normally, the late reply is safely discarded, and a subsequent directory read clears syncing.
 
 const hc = process.env.SIGO_TEST_HC;
 const noService = new URL("http://127.0.0.1:9");
@@ -86,21 +86,21 @@ test("本机工作台：目录响应超过 3 秒时保留窗格并标待同步�
     const coreId = cores[0]?.coreId;
     expect(coreId).toBeTruthy();
 
-    // 确认 Companion 正在通过长期 framed 会话与 core 通信。
+    // Confirm Companion is communicating with core over a persistent framed session.
     expect(proxy.stats().framedConnections).toBeGreaterThanOrEqual(1);
 
-    // 注入故障：扣住下一次目录补读（terminal.list）回复，通过事件流重同步触发真实补读并超过原 3 秒时限。
+    // Fault injection: hold the next directory resync (terminal.list) reply and trigger a real resync via event stream closure to exceed the 3s limit.
     const held = proxy.holdMethod("terminal.list");
     expect(proxy.closeEventStreams()).toBeGreaterThanOrEqual(1);
     await held.firstHeld;
 
-    // 同一长期会话上的其他 RPC（doc.get）在 terminal.list 卡住期间应立即可用。
+    // Other RPCs (doc.get) on the same persistent session must remain immediately available while terminal.list is stalled.
     const layoutStart = performance.now();
     const layoutReply = await owner("/api/layout", { coreId });
     expect(layoutReply.status).toBe(200);
     expect(performance.now() - layoutStart).toBeLessThan(1_500);
 
-    // 等待超过 3 秒的单次目录 RPC 超时后，界面显示「待同步」，但无全局 core 失联横幅、窗格不调暗。
+    // After waiting past the 3s single directory RPC timeout, the UI shows "Syncing" with no global core-unreachable banner and undimmed panes.
     const freshness = page.locator('[data-slot="directory-freshness"]');
     await expect(freshness).toContainText("Syncing", { timeout: 15_000 });
     await expect(page.locator('[data-slot="status-directory-freshness"]')).toContainText(
@@ -112,11 +112,11 @@ test("本机工作台：目录响应超过 3 秒时保留窗格并标待同步�
     await expect(pane).toHaveCount(1);
     expect(await opacity(page, ".workspace-tree")).toBe("1");
 
-    // 超时期间窗格继续显示新画面（`hc keys` 接收单个键名）。
+    // During the timeout, the pane continues showing new screen output (`hc keys` takes a single key name).
     core.update("z");
     await expect(output).toContainText(hex("z"), { timeout: 10_000 });
 
-    // 超时期间在窗格输入，探针收到恰好一份字节且进程 pid 不变。
+    // During the timeout, typing in the pane delivers exactly one copy of bytes to the probe with unchanged process pid.
     const token = "SLOWOK";
     await pane.locator("canvas").click();
     await page.keyboard.type(token);
@@ -131,7 +131,7 @@ test("本机工作台：目录响应超过 3 秒时保留窗格并标待同步�
     await expect(output).toContainText(hex(token), { timeout: 10_000 });
     await expect(page.getByRole("region", { name: "Can't reach local core" })).toHaveCount(0);
 
-    // 放行迟到的 terminal.list 回复（应在协议层被安全丢弃），随后显式补读成功并清除待同步。
+    // Release the late terminal.list reply (must be safely discarded at the protocol layer), then an explicit resync succeeds and clears syncing.
     held.release();
     expect((await owner("/api/terminals", { refresh: true })).status).toBe(200);
     await expect(freshness).toHaveCount(0, { timeout: 15_000 });
@@ -163,7 +163,7 @@ test("桌面工作台：目录读取超时期间保住真实隔离 core 终端�
   try {
     core = await startCore(join(root, "core"), "slow-desktop", join(root, "upstream.sock"));
     await seedSpace(core.socketPath);
-    // 故障代理放在桌面本机扫描路径 `$XDG_RUNTIME_DIR/herdr-core/default.sock`，桌面自动发现它。
+    // Place the fault proxy at the desktop local scan path `$XDG_RUNTIME_DIR/herdr-core/default.sock` so desktop auto-discovers it.
     proxy = await startCoreFaultProxy(core.socketPath, join(root, "herdr-core", "default.sock"));
 
     app = await launchDesktop(root, noService);
@@ -181,7 +181,7 @@ test("桌面工作台：目录读取超时期间保住真实隔离 core 终端�
     const beforeProbe = await core.probe();
     expect(beforeProbe.pid).toBeDefined();
 
-    // 扣住目录补读（terminal.list）回复，通过事件流重同步触发超过 3 秒的单次补读超时路径。
+    // Hold the directory resync (terminal.list) reply and trigger the >3s single-resync timeout path via event stream closure.
     const held = proxy.holdMethod("terminal.list");
     expect(proxy.closeEventStreams()).toBeGreaterThanOrEqual(1);
     await held.firstHeld;
@@ -193,7 +193,7 @@ test("桌面工作台：目录读取超时期间保住真实隔离 core 终端�
     await expect(page.getByRole("tab", { name: "主标签" })).toBeVisible();
     expect(await opacity(page, ".workspace-tree")).toBe("1");
 
-    // 超时期间：新画面实时到达，键入输入落到真实探针且恰好一份（`hc keys` 接收单个键名）。
+    // During the timeout: new screen output arrives in real time, and typed input reaches the real probe once (`hc keys` takes a single key name).
     core.update("z");
     await expect(output).toContainText(hex("z"), { timeout: 10_000 });
 
@@ -210,7 +210,7 @@ test("桌面工作台：目录读取超时期间保住真实隔离 core 终端�
     expect(countOccurrences(afterInput.keys, hex(token))).toBe(1);
     await page.screenshot({ path: join(shots, "desktop-slow-directory-stale.png") });
 
-    // 放行迟到回复后，触发一次正常重同步清除待同步状态。
+    // After releasing the late reply, trigger a normal resync to clear the syncing state.
     held.release();
     expect(proxy.closeEventStreams()).toBeGreaterThanOrEqual(1);
     await expect(freshness).toHaveCount(0, { timeout: 15_000 });

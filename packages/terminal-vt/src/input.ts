@@ -1,15 +1,15 @@
-// 主线程按键编码（ADR-0028，SIGO-285）：输入层在主线程把语义化按键编码成写给程序的字节，模式从屏幕 SAB 读
-// （光标键、小键盘应用模式、kitty 键盘标志），不跨线程等待。编码器是 libghostty-vt 的 key encoder（同一份 wasm，
-// 主线程另起一个小实例，不挂终端），沿用原终端 Host 的编码规则（SIGO-295 已删除）。
-// React-free，只用 WebAssembly。
+// Main-thread key encoding (ADR-0028, SIGO-285): the input layer encodes semantic key events into program bytes on the main thread,
+// reading modes from the screen SAB (cursor keys, keypad application mode, kitty keyboard flags) without cross-thread waiting.
+// Uses libghostty-vt's key encoder (a small separate main-thread instance of the same wasm, without a terminal), keeping legacy terminal host encoding rules (SIGO-295 removed).
+// React-free, WebAssembly-only.
 
 import { MOUSE_FUNCTIONS, mouseEncoderFor, type MouseEncoder, type MouseExports } from "./mouse.ts";
 import { bindWasmExports } from "./wasm-exports.ts";
 
 export type { MouseEncoder, MouseInput, MouseModes } from "./mouse.ts";
 
-/** 一次按键（语义化）：W3C `KeyboardEvent.code`、修饰键位（Shift 1、Ctrl 2、Alt 4、Super 8、CapsLock 16、NumLock 32）、
- * 这次按键打出的文字、不按 Shift 时的码点（0 或缺省 = 按美式布局补）。 */
+/** Semantic key input: W3C `KeyboardEvent.code`, modifier bits (Shift 1, Ctrl 2, Alt 4, Super 8, CapsLock 16, NumLock 32),
+ * text produced by the key, and unshifted codepoint (0 or omitted = infer from US layout). */
 export interface KeyInput {
   readonly action: "press" | "repeat" | "release";
   readonly code: string;
@@ -18,30 +18,30 @@ export interface KeyInput {
   readonly unshifted?: number | undefined;
 }
 
-/** 编码要看的终端模式（从屏幕 SAB 的 info 读）。 */
+/** Terminal modes needed for encoding (read from screen SAB info). */
 export interface KeyModes {
-  /** DECCKM（模式 1）。 */
+  /** DECCKM (mode 1). */
   readonly cursorKeys: boolean;
-  /** DECNKM（模式 66）。 */
+  /** DECNKM (mode 66). */
   readonly keypad: boolean;
-  /** 活动屏的 kitty 键盘标志。 */
+  /** Kitty keyboard flags on the active screen. */
   readonly kittyFlags: number;
-  /** xterm modifyOtherKeys 第 2 级（info.keyFlags）；缺省为关。 */
+  /** xterm modifyOtherKeys level 2 (info.keyFlags); defaults to off. */
   readonly modifyOtherKeys2?: boolean;
-  /** DEC 1036（Alt 发 ESC 前缀）；缺省为开（Ghostty 默认）。 */
+  /** DEC 1036 (Alt sends ESC prefix); defaults to on (Ghostty default). */
   readonly altEscPrefix?: boolean;
-  /** DECBKM（模式 67）：Backspace 发 BS（0x08）；缺省为关（发 DEL）。 */
+  /** DECBKM (mode 67): Backspace sends BS (0x08); defaults to off (sends DEL). */
   readonly backarrow?: boolean;
-  /** DEC 1035（NumLock 开时小键盘不走应用模式）；缺省为开（Ghostty 默认）。 */
+  /** DEC 1035 (disable keypad application mode when NumLock is on); defaults to on (Ghostty default). */
   readonly ignoreKeypadWithNumlock?: boolean;
 }
 
 export interface KeyEncoder {
-  /** 按 `modes` 编码一次按键；不产生输出（如传统模式下的松开）时返回空数组。 */
+  /** Encode a key event per `modes`; returns empty array when no output is produced (e.g. key release in legacy mode). */
   encode(input: KeyInput, modes: KeyModes): Uint8Array;
 }
 
-// W3C code，下标 + 1 = GhosttyKey 枚举值（与锁定提交的 include/ghostty/vt/key/event.h 顺序一致，0 是 Unidentified）。
+// W3C code; index + 1 = GhosttyKey enum value (matches include/ghostty/vt/key/event.h at pinned commit; 0 is Unidentified).
 const KEY_CODES: readonly string[] = [
   "Backquote",
   "Backslash",
@@ -239,7 +239,7 @@ const US_PUNCTUATION: Readonly<Record<string, string>> = {
   Tab: "\t",
 };
 
-/** 美式布局下不按 Shift 的码点（与 Ghostty `Key.codepoint()` 同表）；kitty 协议与 Ctrl 组合靠它认出字母键。 */
+/** Unshifted codepoint in US layout (matches Ghostty `Key.codepoint()`); kitty protocol and Ctrl combos rely on it to identify letter keys. */
 export function usCodepoint(code: string): number {
   const punctuation = US_PUNCTUATION[code];
   if (punctuation) return punctuation.charCodeAt(0);
@@ -305,13 +305,13 @@ const FUNCTIONS = [
 
 const textEncoder = new TextEncoder();
 
-/** 主线程的输入编码器：按键与鼠标上报共用一个 wasm 实例。 */
+/** Main-thread input encoders: key and mouse reporting share one wasm instance. */
 export interface InputEncoders {
   readonly keys: KeyEncoder;
   readonly mouse: MouseEncoder;
 }
 
-/** 在主线程起一个只做编码的 wasm 实例（模块由调用方编译，与解析 worker 共用同一份）。 */
+/** Instantiate an encoding-only wasm instance on the main thread (module compiled by caller, shared with the parser worker). */
 export async function createInputEncoders(module: WebAssembly.Module): Promise<InputEncoders> {
   const wasm = bindWasmExports<InputExports>(
     (await WebAssembly.instantiate(module, {})).exports,
@@ -321,7 +321,7 @@ export async function createInputEncoders(module: WebAssembly.Module): Promise<I
   return { keys: keyEncoderFor(wasm, slot), mouse: mouseEncoderFor(wasm, slot) };
 }
 
-/** 只要按键编码时用（与 {@link createInputEncoders} 同一套规则）。 */
+/** Use when only key encoding is needed (same rules as {@link createInputEncoders}). */
 export async function createKeyEncoder(module: WebAssembly.Module): Promise<KeyEncoder> {
   return (await createInputEncoders(module)).keys;
 }
@@ -357,15 +357,15 @@ function keyEncoderFor(wasm: InputExports, slot: number): KeyEncoder {
       setopt(OPT.cursorKeyApplication, modes.cursorKeys ? 1 : 0, 1);
       setopt(OPT.keypadKeyApplication, modes.keypad ? 1 : 0, 1);
       setopt(OPT.ignoreKeypadWithNumlock, modes.ignoreKeypadWithNumlock === false ? 0 : 1, 1);
-      // DEC 1036 默认开（Ghostty 的模式默认值）。
+      // DEC 1036 defaults to on (Ghostty mode default).
       setopt(OPT.altEscPrefix, modes.altEscPrefix === false ? 0 : 1, 1);
       setopt(OPT.modifyOtherKeys2, modes.modifyOtherKeys2 ? 1 : 0, 1);
       setopt(OPT.backarrow, modes.backarrow ? 1 : 0, 1);
       setopt(OPT.kittyFlags, modes.kittyFlags & 0xff, 1);
-      // Option 当 Alt（与原 Host 一致）：浏览器给的 Option 组合文字不传进来，Alt 一律按 ESC 前缀。
+      // Treat Option as Alt (matching legacy host): skip browser-composed Option text so Alt always sends ESC prefix.
       setopt(OPT.optionAsAlt, 1, 4);
       const text = textEncoder.encode(input.text ?? "");
-      // 文字放在暂存区后半段，前半段留给输出。
+      // Place text in the second half of scratch; reserve the first half for output.
       ensure(text.byteLength * 2 + SCRATCH_BYTES);
       const half = scratchBytes >>> 1;
       new Uint8Array(wasm.memory.buffer, scratch + half, text.byteLength).set(text);
@@ -382,7 +382,7 @@ function keyEncoderFor(wasm: InputExports, slot: number): KeyEncoder {
       const result = wasm.ghostty_key_encoder_encode(encoder, event, scratch, half, written);
       const length = new DataView(wasm.memory.buffer).getUint32(written, true);
       wasm.ghostty_key_event_set_utf8(event, 0, 0);
-      // 暂存区一半（≥128 字节）放得下任何按键序列；编不出来就当没有输出。
+      // Half the scratch buffer (>=128 bytes) holds any key sequence; treat encoding failure as no output.
       if (result !== 0) return new Uint8Array(0);
       return new Uint8Array(wasm.memory.buffer, scratch, length).slice();
     },

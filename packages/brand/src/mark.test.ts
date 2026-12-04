@@ -40,7 +40,7 @@ describe("路径与配色", () => {
     expect(dotsPath(mainMarkDots().slice(0, 1))).toBe(
       "M3.60 8.67 a0.07 0.07 0 1 0 0.14 0 a0.07 0.07 0 1 0 -0.14 0 Z",
     );
-    // 期望值是定稿画板 BrandHalftone.dc.html 脚本里 main / small 两条路径的 sha256。
+    // Expected values are the sha256 digests of the main / small paths in the finalized board BrandHalftone.dc.html script.
     expect(sha(dotsPath(mainMarkDots()))).toBe(
       "41f05cc5be622feababa7e1f2dbf7e9461fb7b2a82e37467b73956ccc81c051b",
     );
@@ -58,7 +58,7 @@ describe("路径与配色", () => {
 
 describe("markCoverage", () => {
   it("外环点中心不透明，画布角落透明", () => {
-    // 64 像素画布里 1 单位 = 8/3 像素；0° 外环点圆心 (22.5, 12) 单位 = (60, 32) 像素，半径 2 像素。
+    // In a 64px canvas, 1 unit = 8/3 px; the 0-deg outer ring dot center (22.5, 12) units = (60, 32) px with radius 2 px.
     const alpha = markCoverage(smallMarkDots(), 64);
     expect(alpha).toHaveLength(64 * 64);
     const pixel = (x: number, y: number) => alpha[y * 64 + x];

@@ -13,13 +13,13 @@ import {
 import type { TerminalPlace } from "../terminal-link.ts";
 import type { AccountComputer, ComputerInbox } from "./account-inbox-feed.ts";
 
-// 手机 Inbox 的视图数据：多台电脑的 Inbox 合并成一份分组（分组映射与 helper 归属沿用 terminals 的
-// `arrangeInbox`，各端不自行映射），再按顶部的电脑筛选；以及行内的时长、kind 与说明文字。
+// Mobile Inbox view model: merges Inboxes across computers into one grouped list (reusing `arrangeInbox` from terminals
+// for group mapping and helper nesting so clients do not re-map), filters by top computer selector, and formats row durations, kinds, and captions.
 
-/** 顶部筛选：全部电脑，或只看一台。 */
+/** Top filter: all computers or a single computer. */
 export type ComputerFilter = { kind: "all" } | { kind: "computer"; id: string };
 
-/** 一台电脑的降级说明：没有任何已上报终端，列出 live 终端供直接打开。 */
+/** Degraded fallback for a computer with no agent-reported entries: lists live terminals for direct opening. */
 export interface DegradedComputer {
   computer: AccountComputer;
   terminals: InboxTerminal[];
@@ -29,18 +29,18 @@ export interface AccountInboxView {
   sections: InboxSection[];
   offline: OfflineInbox[];
   unreachable: ComputerInbox[];
-  /** 稍后提醒中的条目：不进分组，收在折叠行里；到点后环境把它放回未读。 */
+  /** Snoozed entries: excluded from groups and tucked into a collapsible row; the environment returns them to unread when due. */
   snoozed: InboxEntry[];
-  /** 条目所属电脑：名字与是否离线（离线时条目保留、标为离线）。 */
+  /** Entry owner computers: name and offline flag (entries remain visible and marked offline when disconnected). */
   computers: ReadonlyMap<string, { name: string; offline: boolean }>;
   degraded: DegradedComputer[];
-  /** 被电脑拒绝、不再自动重连的电脑。 */
+  /** Computers that refused this device and stopped auto-reconnecting. */
   refused: { computer: AccountComputer; reason: string }[];
-  /** 还在等首个快照的在线电脑数；全部电脑都没有数据时界面显示加载中。 */
+  /** Online computers still waiting for their initial snapshot; UI shows loading while no computers have data. */
   loading: number;
-  /** 等你处理的条目数（不受筛选影响，用于底部标签的角标）；静音和稍后提醒中的不算。 */
+  /** Count of Needs you entries (unfiltered, used for bottom tab badge); muted and snoozed entries are excluded. */
   attention: number;
-  /** 顶部「接着看」：筛选范围内在线电脑里最近离开的那台给出的接力；离线电脑的不显示（打不开）。 */
+  /** Top handoff card: most recently left handoff among online computers within the active filter; offline computers are omitted (unreachable). */
   handoff: { handoff: Handoff; computer: AccountComputer } | undefined;
 }
 
@@ -141,7 +141,7 @@ function latestHandoff(
   return latest;
 }
 
-/** 筛选里的电脑已不在账号里时回到全部。 */
+/** Reset filter to all computers if the selected computer is no longer in the account. */
 export function effectiveFilter(
   filter: ComputerFilter,
   inboxes: readonly ComputerInbox[],
@@ -197,12 +197,12 @@ export function kindLabel(entry: InboxEntry): string | undefined {
   return entry.kind ? (KINDS[entry.kind] ?? entry.kind) : "Waiting for reply";
 }
 
-/** 前台程序当前目录的最后一段：core 没有终端到 Space 的映射，与 Web / 桌面侧栏一样用它代替 Space 名。 */
+/** Last path segment of the foreground process cwd: core lacks terminal-to-Space mapping, so mobile mirrors Web/desktop sidebar by using folder name. */
 export function folderName(cwd: string | null): string {
   return cwd?.split("/").findLast(Boolean) ?? "";
 }
 
-/** 核对成功后按终端引用找回 Inbox 条目，页头才能继续用真实标题和目录。 */
+/** Look up the Inbox entry by terminal reference after verification so the header keeps its real title and cwd. */
 export function inboxEntryForReference(
   inboxes: readonly ComputerInbox[],
   reference: TerminalReference,
@@ -216,7 +216,7 @@ export function inboxEntryForReference(
   return undefined;
 }
 
-/** 同上，但找的是没有 Inbox 状态、只列出 title 的降级终端。 */
+/** Same lookup as above, but for degraded terminals that lack Inbox state and only expose a title. */
 export function inboxFallbackForReference(
   inboxes: readonly ComputerInbox[],
   reference: TerminalReference,
@@ -230,7 +230,7 @@ export function inboxFallbackForReference(
   return undefined;
 }
 
-/** 终端页副标题的上下文：工作目录最后一段 + 电脑名；没有目录时不伪造（页头回落地址 · core）。 */
+/** Context for terminal screen subtitle: cwd basename + computer name; omit when cwd is absent rather than faking (header falls back to address · core). */
 export function terminalPlace(
   entry: InboxEntry,
   computerName: string | undefined,
@@ -240,7 +240,7 @@ export function terminalPlace(
   return { folder, ...(computerName ? { computer: computerName } : {}) };
 }
 
-/** 条目的说明行：目录 · helper 数 · 电脑名（离线时注明）。 */
+/** Metadata line for an entry: folder · helper count · computer name (with Offline suffix when applicable). */
 export function entryMeta(
   entry: InboxEntry,
   helpers: number,
@@ -257,12 +257,12 @@ export function entryMeta(
     .join(" · ");
 }
 
-/** 方块代表的 Space：工作目录名，没有时用标题。字母和配色都由它决定。 */
+/** Space represented by the tile: cwd folder name, or title when unavailable; determines both letter and color. */
 export function tileName(entry: InboxEntry): string {
   return folderName(entry.cwd) || entry.title;
 }
 
-/** 行首方块里的字母：取目录名（没有时取标题）的首字符；画板是项目缩写，core 没有项目信息。 */
+/** Leading tile character: first code point of the folder name (or title); design boards use project initials, but core has no project metadata. */
 export function tileLetter(entry: InboxEntry): string {
   const first = tileName(entry).codePointAt(0);
   return first === undefined ? "" : String.fromCodePoint(first).toUpperCase();

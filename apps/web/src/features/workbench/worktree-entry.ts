@@ -1,21 +1,21 @@
 import type { ComputerSpace, SpaceRepository } from "./computer-spaces.ts";
 import { cwdInWorktree, worktreeName } from "./worktree-rows.ts";
 
-// 工作树入口（SIGO-199）：当前 Space 的实际仓库里有哪些检出、哪个检出已经有 Space。
-// 侧栏不再画磁盘工作树子行（ADR-0022），入口按仓库投影的 `worktrees` 列出真实检出：
-// 已有 Space 的直接进入该 Space，不再开 shell；没有 Space 的以该检出目录新建 Space。
+// Worktree entry (SIGO-199): list checkouts in the current Space's actual repository and which checkout already has a Space.
+// The sidebar no longer draws disk worktree child rows (ADR-0022); the entry lists real checkouts from repository projection `worktrees`:
+// checkouts with an existing Space open that Space directly without spawning a shell; checkouts without one create a new Space in that checkout directory.
 
-/** 一个可选检出：路径、展示名、分支，以及落在它上面的 Space。 */
+/** A selectable checkout: path, display name, branch, and any Space residing on it. */
 export interface WorktreeChoice {
-  /** 仓库投影里的工作树路径，也是新建 Space 的 folder 和新建工作树的基准。 */
+  /** Worktree path from repository projection; also the folder for a new Space and the base for a new Worktree. */
   path: string;
-  /** 目录名；主检出也用目录名，另由 `main` 标出。 */
+  /** Directory name; the main checkout also uses its directory name and is marked by `main`. */
   name: string;
-  /** 该检出的分支；分离 HEAD 时是短提交号，读不到时为空。 */
+  /** Branch of this checkout; short commit hash for detached HEAD, or empty if unreadable. */
   branch: string;
-  /** 仓库的主检出（`git worktree list` 的第一个）。 */
+  /** Main checkout of the repository (first entry of `git worktree list`). */
   main: boolean;
-  /** 已经落在这个检出上的 Space；没有时为空。 */
+  /** Existing Space residing on this checkout, or undefined if none. */
   space: ComputerSpace | undefined;
 }
 
@@ -24,9 +24,9 @@ function trimPath(path: string): string {
 }
 
 /**
- * 这个检出上已有的 Space：同一目标 core、仓库投影里 Space 实际所在的检出路径相同。
- * 投影这一轮算不出时（目录暂不可读、git 超时）退回 Space 的 `folder` 判断，避免把它当成没有 Space
- * 又建一个（SIGO-199 review K4）。
+ * Existing Space on this checkout: same target core and matching actual checkout path in repository projection.
+ * When projection cannot be computed in this pass (directory temporarily unreadable or git timeout),
+ * fall back to the Space's `folder` to avoid creating a duplicate Space (SIGO-199 review K4).
  */
 export function spaceAtCheckout(
   spaces: readonly ComputerSpace[],
@@ -41,7 +41,7 @@ export function spaceAtCheckout(
   });
 }
 
-/** 仓库里的全部检出，主检出在前；每个标出已有 Space（按侧栏当前顺序取第一个）。 */
+/** All checkouts in the repository, main checkout first; each marks its existing Space (first in current sidebar order). */
 export function worktreeChoices(
   repository: SpaceRepository | undefined,
   spaces: readonly ComputerSpace[],
@@ -58,8 +58,8 @@ export function worktreeChoices(
 }
 
 /**
- * 新建工作树的基准检出：优先当前 Space 实际所在的检出，它不在工作树列表里时退回主检出。
- * 新建的分支从这个检出的 HEAD 创建，与环境已有的 newWorktree 语义一致。
+ * Base checkout for creating a new Worktree: prefer the current Space's actual checkout, falling back to the main checkout if absent from the list.
+ * The new branch is created from this checkout's HEAD, matching Environment's existing newWorktree semantics.
  */
 export function worktreeBase(
   repository: SpaceRepository | undefined,
@@ -69,7 +69,7 @@ export function worktreeBase(
   return choices.find(({ path }) => trimPath(path) === trimPath(repository.path)) ?? choices[0];
 }
 
-/** 一次工作树手势的创建 id：同一请求内容（检出或工作树名字/分支）的重试复用，换请求就换新 id。 */
+/** Creation id for a Worktree gesture: reused across retries of the same request (checkout or Worktree name/branch), rotated when changed. */
 export interface CreationGesture {
   key: string;
   id: string;
@@ -80,8 +80,8 @@ function gestureKey(request: { path: string; name?: string; branch?: string }): 
 }
 
 /**
- * 请求内容不变时复用上一次的 creation id，内容变了就换新的（SIGO-199 review K5）：
- * 上次其实已经落位只是响应丢失时，用户改选另一个检出也不会用同一个 id 静默导航回旧 Space。
+ * Reuse the previous creation id when the request payload is unchanged, and issue a new one when it changes (SIGO-199 review K5):
+ * if the previous request actually succeeded after a lost response, switching to another checkout will not silently navigate back to the old Space.
  */
 export function gestureCreation(
   previous: CreationGesture | undefined,

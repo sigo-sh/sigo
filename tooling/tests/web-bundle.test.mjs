@@ -7,7 +7,7 @@ import { test } from "vitest";
 
 import { assertShellScriptsExternal } from "../../apps/web/shell-csp-plugin.ts";
 
-// 读 `pnpm build` 产出的 Vite manifest；`pnpm test` 先构建再跑 vitest。
+// Read the Vite manifest produced by `pnpm build`; `pnpm test` builds first and then runs vitest.
 const dist = resolve(cwd(), "apps/web/dist");
 const manifestPath = resolve(dist, ".vite/manifest.json");
 
@@ -29,7 +29,7 @@ test("motion 特性包只经动态 import 加载，不进首屏 chunk", () => {
   assert.ok(entry.dynamicImports?.includes(features), "入口应以动态 import 引用特性包");
   assert.ok(!entry.imports?.includes(features), "特性包不能被入口静态导入");
 
-  // `dragSnapToOrigin` 只出现在 domMax 的拖拽特性里，用来确认特性代码没被打进入口。
+  // `dragSnapToOrigin` only appears in domMax drag features, confirming feature code was not bundled into the entry.
   const entryCode = readFileSync(resolve(dist, entry.file), "utf8");
   const featuresCode = readFileSync(resolve(dist, manifest[features].file), "utf8");
   assert.ok(featuresCode.includes("dragSnapToOrigin"));
@@ -44,7 +44,7 @@ test("生产构建不含组件 Gallery 路由与 fixture（SIGO-136）", () => {
   assert.deepEqual(galleryModules, [], "Gallery 模块进了生产 manifest");
   assert.ok(!existsSync(resolve(dist, "gallery.html")), "生产 dist 里出现 gallery.html");
 
-  // fixture 与 Gallery 页的标记字面量不应出现在任何产物里。
+  // Marker literals from fixture and Gallery pages must not appear in any production asset.
   const markers = ["data-gallery-entry", "2026-11-20T09:30:00+08:00"];
   const textAssets = readdirSync(resolve(dist, "assets")).filter((file) =>
     /\.(?:js|css)$/.test(file),
@@ -59,7 +59,7 @@ test("生产构建不含组件 Gallery 路由与 fixture（SIGO-136）", () => {
 
 test("SPA 壳 index.html 没有内联脚本（CSP 只放行同源 script-src 'self'）", () => {
   const html = readFileSync(resolve(dist, "index.html"), "utf8");
-  // 只按开标签判断（大小写不限）：属性值里带 `>`、单引号属性等写法要么认出 src，要么在这里失败。
+  // Check only opening tags (case-insensitive): forms like `>` inside attribute values or single-quoted attributes either match src or fail here.
   const tags = [...html.matchAll(/<script\b[^>]*>/gi)].map(([tag]) => tag);
   assert.ok(tags.length > 0, "SPA 壳里没有脚本");
   for (const tag of tags) {
@@ -68,7 +68,7 @@ test("SPA 壳 index.html 没有内联脚本（CSP 只放行同源 script-src 'se
     const path = src[1] ?? src[2] ?? src[3] ?? "";
     assert.match(path, /^\/(?!\/)/, `脚本不是同源路径：${tag.slice(0, 80)}`);
     assert.ok(existsSync(resolve(dist, path.slice(1))), `脚本文件不在产物里：${path}`);
-    // 入口模块不能 async：外链的壳脚本要先执行完，否则水合与预渲染的壳对不上（React #418）。
+    // Entry module must not be async: external shell script must finish running first, or hydration will mismatch the prerendered shell (React #418).
     if (/\stype\s*=\s*["']?module\b/i.test(tag))
       assert.doesNotMatch(tag, /\sasync\b/i, `入口模块带 async：${tag.slice(0, 80)}`);
   }

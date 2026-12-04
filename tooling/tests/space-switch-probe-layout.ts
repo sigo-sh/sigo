@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
 
-/** 每个 Space 放一个不同的真实 PTY，输入是否串台由独立探针确认。 */
+/** Place a different real PTY in each Space so an independent probe confirms inputs do not cross. */
 export async function writeProbeSpaces(socket: string, ids: string[], addresses: string[]) {
   expect(addresses).toHaveLength(ids.length);
   const spaces = ids.map((id, index) => ({

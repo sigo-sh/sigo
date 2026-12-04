@@ -1,12 +1,12 @@
-// 渲染器 wasm 构建的工具链：cargo、wasm32-unknown-unknown 目标、与 Cargo.lock 同版本的 wasm-bindgen。
-// 只在构建与 Rust 质量门里用，不进运行时。缺工具链时本机跳过并说明（渲染器不可用），CI 一律失败。
+// Toolchain for renderer wasm build: cargo, wasm32-unknown-unknown target, and wasm-bindgen matching Cargo.lock.
+// Used only in build and Rust quality gate scripts, not at runtime. Skips with a message locally when missing (renderer unavailable); always fails on CI.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** 包根目录（`packages/terminal-renderer`）。 */
+/** Package root directory (`packages/terminal-renderer`). */
 export const packageRoot: string = fileURLToPath(new URL("..", import.meta.url));
 
 export const WASM_TARGET = "wasm32-unknown-unknown";
@@ -22,18 +22,18 @@ function output(command: string, args: readonly string[]): string | undefined {
   }
 }
 
-/** cargo 可用时返回 true。 */
+/** Returns true when cargo is available. */
 export function hasCargo(): boolean {
   return output("cargo", ["--version"]) !== undefined;
 }
 
-/** 当前工具链装了 wasm32-unknown-unknown 的标准库（不依赖 rustup，直接看 sysroot）。 */
+/** Whether the current toolchain has the wasm32-unknown-unknown standard library installed (checks sysroot directly without rustup). */
 export function hasWasmTarget(): boolean {
   const sysroot = output("rustc", ["--print", "sysroot"]);
   return sysroot !== undefined && existsSync(join(sysroot, "lib", "rustlib", WASM_TARGET));
 }
 
-/** Cargo.lock 里锁定的 wasm-bindgen 版本：CLI 必须与它逐字相同，否则生成的胶水和 wasm 对不上。 */
+/** Locked wasm-bindgen version in Cargo.lock: the CLI must match verbatim, otherwise generated glue and wasm will mismatch. */
 export function wasmBindgenVersion(root: string = packageRoot): string {
   const lock = readFileSync(join(root, "Cargo.lock"), "utf8");
   const match = /\[\[package\]\]\nname = "wasm-bindgen"\nversion = "([^"]+)"/.exec(lock);
@@ -51,8 +51,8 @@ function bindgenMatches(command: string, version: string): boolean {
 }
 
 /**
- * 找与锁定版本相同的 wasm-bindgen：`WASM_BINDGEN` → 缓存（`~/.cache/sigo/wasm-bindgen/<版本>`）→ PATH。
- * 都没有时用 cargo 装进缓存（首次约两分钟），装不上返回 undefined。
+ * Finds wasm-bindgen matching the locked version: `WASM_BINDGEN` -> cache (`~/.cache/sigo/wasm-bindgen/<version>`) -> PATH.
+ * If none is found, installs into cache via cargo (~2 minutes on first run); returns undefined if installation fails.
  */
 export function ensureWasmBindgen(version: string = wasmBindgenVersion()): string | undefined {
   const root = join(cacheRoot(), "wasm-bindgen", version);

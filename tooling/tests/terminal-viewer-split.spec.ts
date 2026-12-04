@@ -1,4 +1,4 @@
-// 在查看端实际拖动分隔线，写端独立观察真实 PTY 行列和输入。
+// Drag split dividers on the observing side while the writer independently observes real PTY grid and input.
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -143,7 +143,7 @@ for (const desktop of [false, true]) {
         await local.signIn(writer);
         await writer.goto(local.href);
       }
-      // 写端通过独立终端页持有整屏 PTY；查看端的分屏比例写回不会改变写端视口。
+      // Writer holds full-screen PTY through a standalone terminal route; split ratio writes from the observer do not resize writer's viewport.
       await expect(writer.getByRole("separator").first()).toBeVisible();
       const directory = terminalDirectorySchema.parse(
         await writer.evaluate(async () => {

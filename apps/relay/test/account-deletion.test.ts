@@ -13,7 +13,7 @@ function bearer(token: string) {
   return { Origin: WEB, Authorization: `Bearer ${token}` };
 }
 
-/** Web 上的「删除账号」：better-auth 的 delete-user，Bearer 会话。 */
+/** "Delete account" on Web: better-auth delete-user with Bearer session. */
 function deleteAccount(service: TestService, token: string) {
   return service.fetch("/api/auth/delete-user", {
     method: "POST",
@@ -22,7 +22,7 @@ function deleteAccount(service: TestService, token: string) {
   });
 }
 
-/** 给账号补一条 GitHub 登录身份，模拟真实登录留下的行。 */
+/** Add a GitHub identity row to simulate a real sign-in record. */
 async function addIdentity(service: TestService, account: TestAccount) {
   const now = Date.now();
   await (
@@ -35,7 +35,7 @@ async function addIdentity(service: TestService, account: TestAccount) {
     .run();
 }
 
-/** 账号在各表里剩下的行数；删号是数据删除，只能在库里核对。 */
+/** Remaining row counts for the account across tables; account deletion removes rows, so verify in the DB. */
 async function rowsOf(service: TestService, accountId: string) {
   const d1 = await service.d1();
   const count = async (table: string, column: string) =>
@@ -54,7 +54,7 @@ async function rowsOf(service: TestService, accountId: string) {
   };
 }
 
-/** 申请一个设备码并用账号会话认领它（Web 打开确认页时发生的事）。 */
+/** Request a device code and claim it with an Account session (what happens when Web opens the approval page). */
 async function claimDeviceCode(service: TestService, account: TestAccount) {
   const code = await service.fetch("/api/auth/device/code", {
     method: "POST",
@@ -69,7 +69,7 @@ async function claimDeviceCode(service: TestService, account: TestAccount) {
   return userCode;
 }
 
-// Seam 1：删除账号。Miniflare 跑已构建的 Worker，D1 套用已提交迁移，不 mock 数据库。
+// Seam 1: account deletion. Miniflare runs the built Worker with D1 applying committed migrations, no database mocks.
 describe("删除账号", () => {
   let service: TestService | undefined;
   afterEach(async () => {
@@ -143,7 +143,7 @@ describe("删除账号", () => {
       assert.deepEqual(linked, { status: 401, body: { error: "session_required" } });
       assert.equal((await deleteAccount(service, token)).status, 401);
     }
-    // 设备码确认页：已删账号的会话不能认领或批准短码。
+    // Device code confirmation page: sessions of a deleted account cannot claim or approve short codes.
     const code = await service.fetch("/api/auth/device/code", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

@@ -17,11 +17,11 @@ import {
   trayStatus,
 } from "./desktop-fixture.ts";
 
-// 桌面内置 Companion：登录走 @better-auth/electron（系统浏览器由测试替身走完，GitHub 由夹具扮演），
-// 登录后这台电脑出现在 Web「我的电脑」并在线；关窗后 Companion 仍在线，退出 App 后它停止、电脑转为离线。
-// 托盘（SIGO-69）：第一行显示 Companion 状态；在线时从托盘、应用菜单或 app.quit() 退出都要确认，
-// 取消后 App 与 Companion 照常运行。
-// 托盘菜单由 desktop-tray-probe.cjs 记下，确认框由夹具替身回答，不弹原生对话框。
+// Desktop built-in Companion: sign-in uses @better-auth/electron (system browser handled by test stub, GitHub by fixture),
+// then this computer appears online in Web "My computers"; Companion stays online after window close and stops when the app quits.
+// Tray (SIGO-69): first line shows Companion status; quitting while online via tray, app menu, or app.quit() requires confirmation,
+// and canceling keeps the app and Companion running.
+// Tray menu is recorded by desktop-tray-probe.cjs; confirmation dialogs are answered by a fixture stub without native UI.
 
 let site: AccountSite | undefined;
 let root: string | undefined;
@@ -39,7 +39,7 @@ test.afterEach(async () => {
   root = undefined;
 });
 
-/** 主进程里托管 Companion 的 utility process。 */
+/** Companion utility process hosted by the main process. */
 function companionPids(electron: ElectronApplication) {
   return electron.evaluate(({ app: electronApp }) =>
     electronApp
@@ -86,7 +86,7 @@ test("Desktop sign-in lists computer online in Web, stays online after window cl
   await expect(account).toContainText("Ada Lovelace");
   await expect(account).toContainText("end-to-end encrypted");
 
-  // 同一 GitHub 账号在 Web 登录，「我的电脑」里出现这台桌面且在线。
+  // Sign into Web with the same GitHub account; this desktop appears online in "My computers".
   await routeGitHub(page, github);
   await page.goto(site.entry);
   await page.getByRole("button", { name: "Continue with GitHub" }).click();
@@ -131,7 +131,7 @@ test("Desktop sign-in lists computer online in Web, stays online after window cl
   await page.waitForTimeout(1_000);
   expect(alive(restarted!)).toBe(true);
   expect(await trayStatus(app)).toBe("Online");
-  // macOS 的 Cmd+Q、应用菜单「退出」与 Dock「退出」都是向 NSApp 发 terminate:，也走同一个关口。
+  // macOS Cmd+Q, app menu "Quit", and Dock "Quit" all send terminate: to NSApp and go through the same gate.
   if (process.platform === "darwin") {
     await app.evaluate(({ Menu }) => Menu.sendActionToFirstResponder("terminate:"));
     await expect.poll(async () => (await quitDialogs(app!)).length).toBe(3);
@@ -139,7 +139,7 @@ test("Desktop sign-in lists computer online in Web, stays online after window cl
     expect(alive(restarted!)).toBe(true);
   }
 
-  // 确认退出：App 退出、Companion 停止，Web 上这台电脑转为离线。
+  // Confirm quit: app exits, Companion stops, and this computer turns offline on Web.
   await answerQuitDialog(app, "quit");
   await quitFromTray(app);
   app = undefined;
@@ -153,7 +153,7 @@ test("CLI Companion running first shows external holder in tray, and tray quit s
   root = mkdtempSync("/tmp/hbdc-");
   site = await startAccountSite({ github: fakeGitHub() });
 
-  // 与桌面夹具同一套隔离目录：命令行 Companion 先拿到状态目录。
+  // Same isolated directories as the desktop fixture: CLI Companion acquires the state directory first.
   cli = runCompanion({
     PATH: process.env.PATH,
     HOME: root,
@@ -176,7 +176,7 @@ test("CLI Companion running first shows external holder in tray, and tray quit s
   cli = undefined;
   await expect.poll(() => trayStatus(app!), { timeout: 15_000 }).toBe("Signed out");
 
-  // 不在线：退出不弹确认，直接退出（显式让替身点「取消」，弹了就退不出去）。
+  // Offline: quitting skips confirmation and exits immediately (stub is set to cancel, so a prompt would block exit).
   await answerQuitDialog(app, "cancel");
   await quitFromTray(app);
   app = undefined;

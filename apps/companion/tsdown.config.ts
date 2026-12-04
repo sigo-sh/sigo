@@ -1,7 +1,7 @@
 import type { UserConfig } from "tsdown";
 
-// 库构建：按源码目录逐文件输出到 dist（exports 路径不变）；.d.ts 由 Oxc isolatedDeclarations 生成；
-// 依赖一律外部化，运行时按 exports 解析。
+// Library build: emit per-file from src into dist (preserving exports paths); .d.ts generated via Oxc isolatedDeclarations;
+// externalize all dependencies and resolve them via exports at runtime.
 const config: UserConfig = {
   entry: ["src/**/*.ts", "!src/**/*.test.ts", "!src/**/*.d.ts"],
   outDir: "dist",

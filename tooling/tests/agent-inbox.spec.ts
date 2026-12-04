@@ -16,12 +16,12 @@ import {
   type LocalOwnerFetch,
 } from "./local-environment.ts";
 
-// Inbox 流对照真实隔离 core：探针按 stdin 指令上报 OSC 7501，每一步 Inbox 流里的条目都与 `hc get`
-// 逐字段一致；未上报终端只出现在降级列表；子终端带父引用；core 重启后从新快照恢复。
-// 环境是 `sigo start` 的本机工作台，Node 侧以本机主人身份（本机凭据换 cookie，ADR-0014）读 Inbox；
-// 受信设备经中继读 Inbox 的同一套接口由工作台契约测试（workbench-contract）覆盖。
+// Inbox stream against a real isolated core: probe reports OSC 7501 via stdin commands, and at every step Inbox stream entries
+// match `hc get` field by field; unreported terminals appear only in the fallback list; child terminals carry parent references; and state recovers from a fresh snapshot after core restart.
+// Environment is `sigo start` Local workbench; Node reads Inbox as Local owner (exchanging local credential for cookie, ADR-0014);
+// Trusted device access to the same Inbox endpoints via Relay is covered by workbench-contract tests.
 
-/** 领域模型第 0 节的分组表（独立于实现的期望来源）。 */
+/** Group mapping table from Section 0 of the domain model (independent source of expectations). */
 const GROUPS: Record<string, string> = {
   blocked: "attention",
   error: "attention",
@@ -70,7 +70,7 @@ interface CoreTerminal {
   foreground: { cwd: string } | null;
 }
 
-/** 按 ticket 字段口径从 `hc get` 写出期望条目。 */
+/** Build expected entry from `hc get` matching ticket field semantics. */
 function expectedEntry(coreId: string, terminal: CoreTerminal) {
   const reference = { environmentId: expect.any(String), coreId, address: terminal.address };
   const status = terminal.status;
@@ -101,7 +101,7 @@ function expectedEntry(coreId: string, terminal: CoreTerminal) {
   };
 }
 
-/** 后台读一条 Inbox 流（按行的 JSON），随时可取最新的 Inbox。 */
+/** Follow an Inbox stream (NDJSON) in the background so the latest Inbox can be inspected at any time. */
 async function followInbox(owner: LocalOwnerFetch) {
   const controller = new AbortController();
   const response = await owner("/api/inbox/stream", {}, controller.signal);
@@ -124,7 +124,7 @@ async function followInbox(owner: LocalOwnerFetch) {
         }
       }
     } catch {
-      // 流被关闭或断开；由 ended 标出。
+      // Stream closed or disconnected; signaled via `ended`.
     } finally {
       state.ended = true;
     }
@@ -177,7 +177,7 @@ test("Inbox 流随探针五种状态与 hc get 逐字段一致，并在 core 重
     await expect.poll(async () => (await owner("/api/inbox")).status).toBe(200);
     let follower = await followInbox(owner);
 
-    // 没有任何已上报终端：降级为 live 终端列表，两个都在。
+    // No reported terminals yet: falls back to the live terminal list containing both terminals.
     await expect
       .poll(() => follower.state.inbox?.fallback?.map(({ title }) => title).sort())
       .toEqual(["plain", "probe"]);
@@ -186,7 +186,7 @@ test("Inbox 流随探针五种状态与 hc get 逐字段一致，并在 core 重
 
     const entryOf = (address: string) =>
       follower.state.inbox?.entries.find((entry) => entry.reference.address === address);
-    /** 每次重读 `hc get`，直到流里的条目与它逐字段一致。 */
+    /** Re-read `hc get` until the stream entry matches it field by field. */
     const matchesCore = async (address: string, present = true) => {
       if (present) await expect.poll(() => entryOf(address), { timeout: 10_000 }).toBeDefined();
       await expect(() => {
@@ -217,14 +217,14 @@ test("Inbox 流随探针五种状态与 hc get 逐字段一致，并在 core 重
           kind: "question",
           message: "要继续推送吗？",
         });
-      // agent 类型随每条上报：这一条没带 app 时条目不显示 agent 名。
+      // Agent type comes from each report: when a report omits `app`, the entry shows no agent name.
       else expect(expected).toMatchObject({ agent: null });
       expect(follower.state.inbox?.fallback).toBeNull();
-      // 未上报的终端始终不进 Inbox。
+      // Unreported terminals never enter the Inbox.
       expect(entryOf(plain)).toBeUndefined();
     }
 
-    // 探针带父终端启动的子终端：条目带父引用，与 hc get 一致。
+    // Child terminal started with the probe as parent: entry carries parent reference matching `hc get`.
     core("keys", probe, "c", "enter");
     let helper: string | undefined;
     await expect
@@ -241,7 +241,7 @@ test("Inbox 流随探针五种状态与 hc get 逐字段一致，并在 core 重
     await matchesCore(helper!);
     expect((entryOf(helper!) as InboxEntry).parent?.address).toBe(probe);
 
-    // core 计划内重启（程序保留）：订阅被打断，流结束；重新订阅后从新快照恢复同样的条目。
+    // Planned core restart (processes preserved): subscription breaks and stream ends; resubscribing recovers identical entries from the fresh snapshot.
     core("server", "restart");
     await expect.poll(() => follower.state.ended, { timeout: 20_000 }).toBe(true);
     follower.close();
@@ -254,7 +254,7 @@ test("Inbox 流随探针五种状态与 hc get 逐字段一致，并在 core 重
       )
       .toBe(200);
     follower = await followInbox(owner);
-    // 探针是 error（等你处理），helper 是 working（进行中）：分组顺序固定。
+    // Probe is in error ("Needs you") and helper is in working ("In progress"): group ordering is deterministic.
     await expect(() =>
       expect(follower.state.inbox?.entries).toEqual([
         expectedEntry(coreId, get(probe)),
@@ -262,14 +262,14 @@ test("Inbox 流随探针五种状态与 hc get 逐字段一致，并在 core 重
       ]),
     ).toPass({ timeout: 10_000 });
 
-    // 探针退出：条目离开 Inbox；流在重连后的这条订阅上继续增量。
+    // Probe exits: entry leaves Inbox, and stream keeps receiving deltas on the reconnected subscription.
     core("keys", probe, "x", "enter");
     await expect.poll(() => get(probe).state, { timeout: 15_000 }).toBe("finished");
     await expect.poll(() => entryOf(probe)).toBeUndefined();
-    // helper 是否随父终端结束由 core 决定；条目与 hc get 保持一致。
+    // Whether helper exits with its parent is decided by core; the entry stays consistent with `hc get`.
     await matchesCore(helper!, false);
 
-    // core 停止再启动：旧终端全部结束，新快照里只有新探针，不残留旧条目。
+    // Core stop and start: all old terminals finish, and the new snapshot contains only the new probe with no stale entries.
     core("server", "stop");
     coreStarted = false;
     await expect.poll(() => follower.state.ended, { timeout: 20_000 }).toBe(true);

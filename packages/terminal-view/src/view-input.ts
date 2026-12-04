@@ -1,5 +1,5 @@
-// 输入层接线（ADR-0013、SIGO-151 / SIGO-186 / SIGO-193）：按键、松开、粘贴、输入法组合与焦点上报都经唯一
-// 隐藏输入框收发；视图只说按了什么（语义化事件），字节由宿主编码。
+// Input layer wiring (ADR-0013, SIGO-151 / SIGO-186 / SIGO-193): key press, release, paste, IME composition, and focus reporting flow through the single
+// hidden input box; the view reports only what was pressed (semantic events), while the host encodes bytes.
 import type { Preedit, CreateInputBackend, InputBackend } from "./input/backend.ts";
 import {
   isNativeOptionText,
@@ -40,7 +40,7 @@ function canEditLine(event: KeyboardEvent, side: ReturnType<typeof optionSide>):
 }
 
 export interface InputHost {
-  /** 宿主先看按键：返回 false 时视图不处理这次按键，事件照常冒泡给宿主。 */
+  /** Host key pre-check: returning false lets the view ignore this key event so it bubbles normally to the host. */
   readonly shouldHandleKey: ((event: KeyboardEvent) => boolean) | undefined;
   readonly allowHostKey: ((event: KeyboardEvent) => boolean) | undefined;
   readonly legacyEdit: TerminalViewOptions["legacyEdit"];
@@ -48,22 +48,22 @@ export interface InputHost {
   readonly optionKey: TerminalViewOptions["optionKey"];
   readonly optionSideObserved: TerminalViewOptions["optionSideObserved"];
   legacyEditingAvailable(): boolean;
-  /** 终端是否开了 bracketed paste。 */
+  /** Whether bracketed paste is enabled on the terminal. */
   bracketedPaste(): boolean;
   reportsAllKeys(): boolean;
-  /** 是否停在回看历史里（组合开始前要回到底部）。 */
+  /** Whether scrolled back into history (must return to bottom before composition starts). */
   scrolledBack(): boolean;
-  /** 停掉滚动缓动并回到底部。 */
+  /** Stop scroll easing and return to bottom. */
   returnToBottom(): void;
-  /** 重新按光标格摆放输入框。 */
+  /** Reposition the input box at the cursor cell. */
   placeCaret(): void;
-  /** 交互图层要重推（预编辑串出现、变化、撤下）。 */
+  /** Interaction overlay needs re-push (preedit appeared, changed, or cleared). */
   overlayChanged(): void;
   emitInput(input: TerminalInput): void;
   rejectPaste(reason: TerminalPasteFailure): void;
-  /** 终端得到 / 失去焦点（DEC 1004 上报用）。 */
+  /** Terminal gained / lost focus (used for DEC 1004 reporting). */
   emitFocus(focused: boolean): void;
-  /** 输入框焦点变了（光标画实心还是空心）。 */
+  /** Input box focus changed (solid vs hollow cursor). */
   focusChanged(focused: boolean): void;
 }
 
@@ -94,14 +94,14 @@ interface PressedKey {
 export class ViewInput {
   readonly #host: InputHost;
   readonly #backend: InputBackend;
-  /** 已发出 press 的按键（按物理键），松开时据此补 release。 */
+  /** Keys whose press was emitted (keyed by physical code) so a matching release can be emitted on keyup. */
   readonly #pressed = new Map<string, PressedKey>();
   readonly #optionPressed = new Map<"left" | "right", boolean>();
   #optionBaselineKnown = false;
-  /** 组合中的预编辑串；不在组合中为 null。 */
+  /** Preedit string during composition; null when not composing. */
   #preedit: Preedit | null = null;
   #focused = false;
-  /** 上次报出的「终端得到焦点」（输入框聚焦且窗口在前台）。 */
+  /** Last reported "terminal gained focus" state (input box focused and window in foreground). */
   #reportedFocus = false;
   #enabled = true;
   #visible = true;
@@ -163,7 +163,7 @@ export class ViewInput {
     return this.#host.bracketedPaste() ? "bracketed" : "plain";
   }
 
-  /** 以用户粘贴的方式送出文本，按终端模式决定是否加 bracketed paste。 */
+  /** Submit text as a user paste, wrapping in bracketed paste based on terminal mode. */
   paste(text: string): "submitted" | TerminalPasteFailure {
     const mode = this.pasteMode;
     const blocked = this.pasteBlocked;
@@ -174,7 +174,7 @@ export class ViewInput {
     }
     let data = text;
     if (mode === "bracketed") {
-      // 删除结束标记后，切口两侧还可能拼出一个。清理两轮后仍有完整标记就拒绝，避免反复扫描。
+      // Removing an end marker can rejoin surrounding text into another marker; reject if a complete marker remains after two passes to avoid repeated scanning.
       const cleaned = text.replaceAll(PASTE_END, "").replaceAll(PASTE_END, "");
       if (cleaned.includes(PASTE_END)) {
         this.#host.rejectPaste("unsafe-paste");
@@ -240,7 +240,7 @@ export class ViewInput {
     if (!this.#visible) return;
     const base = { code, mods: 0 };
     if (this.#pressed.has(code)) {
-      // 物理方向键已交给程序时，滚轮只连发，松开仍由物理按键负责。
+      // When the physical arrow key is already owned by the program, wheel only repeats; physical keyup still owns release.
       this.#host.emitInput({ kind: "wheel", data: "", key: { ...base, action: "repeat" } });
       return;
     }
@@ -253,8 +253,8 @@ export class ViewInput {
   }
 
   /**
-   * 输入框跟随真实光标（程序隐藏光标时也一样）；预编辑串由渲染器画在光标格（图层）。
-   * 指针层准备右键菜单时它自己摆输入框，这里让路。
+   * Keep input box aligned with the real cursor (even when cursor is hidden by the program); renderer draws preedit at cursor cell (overlay).
+   * Step aside when the pointer layer positions the input box for a context menu.
    */
   followCursor(
     cursor: { readonly x: number; readonly y: number },
@@ -286,7 +286,7 @@ export class ViewInput {
     this.#backend.dispose();
   }
 
-  /** 异步剪贴板读取后，把原按键作为一次完整的按下与松开交给宿主。 */
+  /** After an async clipboard read completes, deliver the original key as a complete press and release to the host. */
   tapKey(event: KeyboardEvent): void {
     if (!this.#active || !this.hasFocus() || this.isComposing()) return;
     const key = keyEventOf(event, "press", true, false);
@@ -295,7 +295,7 @@ export class ViewInput {
     this.#emitRelease(key, key.mods);
   }
 
-  /** 按键（SIGO-186）：只说按了什么，`data` 是这次按键打出的字（供提示），字节由宿主编码。 */
+  /** Key press (SIGO-186): reports only what was pressed (`data` is the text produced for hints), while the host encodes bytes. */
   #handleKey(event: KeyboardEvent): boolean {
     if (!this.#active) return false;
     const side = optionSide(event);
@@ -338,7 +338,7 @@ export class ViewInput {
 
   #observeOptionBaseline(event: KeyboardEvent) {
     if (event.altKey || event.getModifierState("AltGraph")) return;
-    // 回焦时可能还有旧视图收到的 Option。等见到聚合 Alt 已松开，才确认两侧的起点。
+    // Refocusing may still have Option held from an older view; wait until aggregate Alt is released before establishing side baseline.
     this.#optionPressed.clear();
     this.#optionBaselineKnown = true;
   }
@@ -386,7 +386,7 @@ export class ViewInput {
     this.#host.emitInput({ kind: "key", data, key, at: event.timeStamp });
   }
 
-  /** 松开已发出 press 的按键：补一次 release（宿主只在程序要求报事件类型时编码出字节）。 */
+  /** Release a pressed key: emit a release event (host encodes bytes only when the program requests event types). */
   #handleKeyUp(event: KeyboardEvent) {
     const side = optionSide(event);
     if (side) {
@@ -402,7 +402,7 @@ export class ViewInput {
   }
 
   #releasePressed = () => {
-    // 失焦后物理松开可能不会再送达；结束当前视图已经发出的已知物理键。
+    // Physical keyup may never arrive after blur; close any known physical keys already emitted by this view.
     for (const { key, latestMods } of this.#pressed.values()) this.#emitRelease(key, latestMods);
     this.#pressed.clear();
     this.#optionPressed.clear();
@@ -433,7 +433,7 @@ export class ViewInput {
       this.cancelComposition();
       return;
     }
-    // 在回看历史里开始组合：先回到底部，让候选框和预编辑串贴住真实光标，而不是视口里的旧位置。
+    // Starting composition while scrolled back: jump to bottom so candidate window and preedit track the real cursor rather than a stale viewport position.
     if (this.#host.scrolledBack()) this.#host.returnToBottom();
     this.#preedit = { text: "", selectionStart: 0, selectionEnd: 0 };
     this.#host.placeCaret();
@@ -462,7 +462,7 @@ export class ViewInput {
     this.#host.focusChanged(focused);
   };
 
-  /** 焦点上报（SIGO-193）：输入框聚焦且窗口在前台算得到焦点；切窗口时输入框也会收到 focus / blur。 */
+  /** Focus reporting (SIGO-193): focus requires input box focus and foreground window; switching windows also triggers focus/blur on the input box. */
   #onFocusReport = () => {
     const focused = this.#backend.hasFocus() && document.hasFocus();
     if (focused === this.#reportedFocus) return;

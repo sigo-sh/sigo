@@ -22,7 +22,7 @@ const environmentSchema = z.object({
   GITHUB_CLIENT_SECRET: optional,
   GOOGLE_CLIENT_ID: optional,
   GOOGLE_CLIENT_SECRET: optional,
-  // Sign in with Apple：Services ID（Web）、App bundle id（iOS 原生）、Team ID、开发者密钥 id 与 .p8 私钥。
+  // Sign in with Apple: Services ID (Web), App bundle id (iOS native), Team ID, developer key id, and .p8 private key.
   APPLE_CLIENT_ID: optional,
   APPLE_APP_BUNDLE_IDENTIFIER: optional,
   APPLE_TEAM_ID: optional,
@@ -34,7 +34,7 @@ function provider(clientId: string | undefined, clientSecret: string | undefined
   return clientId && clientSecret ? { clientId, clientSecret } : undefined;
 }
 
-/** Apple 的五项缺一不可：Web 与 iOS 共用一个账号身份，任一端不能用就整体不提供。 */
+/** All five Apple fields are required together: Web and iOS share one account identity, so omit Apple entirely if either side cannot function. */
 function apple(value: z.infer<typeof environmentSchema>): AppleConfig | undefined {
   const {
     APPLE_CLIENT_ID: servicesId,
@@ -48,8 +48,8 @@ function apple(value: z.infer<typeof environmentSchema>): AppleConfig | undefine
 }
 
 /**
- * 从 Worker 变量读取账号服务配置。缺少密钥或 origin 时返回 undefined，账号路由整体不可用（fail closed）；
- * 某个登录方式缺凭据时只是不提供该方式。
+ * Reads account service config from Worker bindings. Returns undefined when the secret or origin is missing (fail closed for account routes);
+ * missing credentials for an individual provider simply omit that sign-in method.
  */
 export function readAccountServiceConfig(env: unknown): AccountServiceConfig | undefined {
   const parsed = environmentSchema.safeParse(env);

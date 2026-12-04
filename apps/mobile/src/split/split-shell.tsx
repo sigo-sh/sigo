@@ -4,8 +4,10 @@ import { StyleSheet, View } from "react-native";
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
 import type { SplitLayout } from "./split-layout.ts";
 
-// 双栏壳（IPadSplit）：左栏 Inbox / Spaces，右栏终端详情。窄窗口只显示其中一栏，等于手机的页面切换。
-// 两栏在两种布局下都占同一个树位置，跨断点切换时不重新挂载：选中的终端、草稿和接管状态都留在原组件里。
+// Split shell (IPadSplit): Inbox / Spaces in the left pane, terminal detail in the right pane.
+// Narrow windows show only one pane, matching phone page switching.
+// Both panes stay at the same tree positions across both layouts so breakpoint transitions do not remount:
+// selected terminal, draft, and take-control state remain in the original components.
 
 export function SplitShell({
   layout,
@@ -14,7 +16,7 @@ export function SplitShell({
   detail,
 }: {
   layout: SplitLayout;
-  /** 窄窗口时显示左栏（首页）而不是右栏（终端）；双栏时两栏都显示。 */
+  /** On narrow windows, show the left pane (home) instead of the right pane (terminal); in split layout both are shown. */
   showSidebar: boolean;
   sidebar: ReactNode;
   detail: ReactNode;

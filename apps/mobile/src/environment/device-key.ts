@@ -3,8 +3,8 @@ import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
 import { DeviceKeyNative, type NativeDeviceKey } from "../../modules/device-key/index.ts";
 import type { DeviceSigner } from "./connection.ts";
 
-// 设备钥（ADR-0002）：P-256 私钥在 iOS Secure Enclave / Android Keystore（优先 StrongBox）里生成，
-// 不可导出；签名在硬件里完成，JS 只拿到公钥和签名。每个作用域（服务与环境，即每台电脑）一把。
+// Device key (ADR-0002): P-256 private keys are generated in iOS Secure Enclave / Android Keystore (StrongBox preferred)
+// and are non-exportable; signing happens in hardware and JS only receives the public key and signatures. One key per scope (service and environment, i.e., per computer).
 
 const LEVELS = new Set<string>([
   "secureEnclave",
@@ -30,12 +30,12 @@ function toBase64(bytes: Uint8Array) {
   return btoa(binary);
 }
 
-/** 硬件钥别名：每个作用域一个。 */
+/** Hardware key alias: one per scope. */
 async function aliasFor(scope: string) {
   return `sigo.device.${await digestStringAsync(CryptoDigestAlgorithm.SHA256, scope)}`;
 }
 
-/** 读一个 DER INTEGER，返回 32 字节定长大端值。 */
+/** Read a DER INTEGER and return a fixed 32-byte big-endian value. */
 function readInteger(der: Uint8Array, offset: number): [Uint8Array, number] {
   const length = der[offset + 1];
   if (der[offset] !== 0x02 || length === undefined || length < 1 || length > 33)
@@ -49,7 +49,7 @@ function readInteger(der: Uint8Array, offset: number): [Uint8Array, number] {
   return [fixed, offset + 2 + length];
 }
 
-/** 原生签名是 X9.62 DER（SEQUENCE { r, s }）；Access 与 WebCrypto 要 r‖s（P1363）。 */
+/** Native signatures use X9.62 DER (SEQUENCE { r, s }); Access and WebCrypto expect r||s (P1363). */
 function derToP1363(der: Uint8Array) {
   if (der[0] !== 0x30 || der[1] !== der.length - 2) throw new Error("Invalid device key signature");
   const [r, next] = readInteger(der, 2);
@@ -62,8 +62,8 @@ function derToP1363(der: Uint8Array) {
 }
 
 /**
- * 原生边界的返回值：未压缩 P-256 公钥、已知层级、私钥不可导出，否则失败关闭。
- * 唯一例外是 iOS 模拟器：没有 Secure Enclave，原生侧回退到钥串里的软件钥（真机不回退）。
+ * Validate native boundary return value: uncompressed P-256 public key, known level, non-exportable private key; otherwise fail closed.
+ * The only exception is the iOS simulator: without Secure Enclave, native falls back to a keychain software key (real devices never fall back).
  */
 function signer(alias: string, native: NativeDeviceKey): DeviceSigner {
   const publicKey = fromBase64(native.publicKey);
@@ -83,14 +83,14 @@ function signer(alias: string, native: NativeDeviceKey): DeviceSigner {
   };
 }
 
-/** 读某个作用域（服务与环境）的设备钥；没有时返回 undefined，不新建。 */
+/** Read the device key for a scope (service and environment); returns undefined if absent without creating one. */
 export async function loadDevice(scope: string): Promise<DeviceSigner | undefined> {
   const alias = await aliasFor(scope);
   const existing = await DeviceKeyNative.getKey(alias);
   return existing ? signer(alias, existing) : undefined;
 }
 
-/** 读或新建设备钥。密钥生成即持久：回执丢失时仍能以同一台已登记的设备重试。 */
+/** Read or create the device key. Key generation is immediately persisted so retries after a lost receipt still use the same registered device. */
 export async function loadOrCreateDevice(scope: string): Promise<DeviceSigner> {
   const existing = await loadDevice(scope);
   if (existing) return existing;

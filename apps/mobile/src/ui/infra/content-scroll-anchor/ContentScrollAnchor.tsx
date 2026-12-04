@@ -1,5 +1,5 @@
-// 屏的主滚动容器锚：Berth 的 iOS 实现依赖自家 native-stack 原生模块；
-// Sigo 没有该模块，两端原样渲染子树。接导航栈后只在 `.ios.tsx` 补原生登记，调用点不变。
+// Anchor for the screen's primary scroll container: Berth's iOS implementation depended on its own native-stack module;
+// Sigo does not have that module, so both platforms render children as-is. Add native registration only in `.ios.tsx` once integrated; callers stay unchanged.
 import type { ReactNode } from "react";
 
 export function ContentScrollAnchor({ children }: { readonly children: ReactNode }) {

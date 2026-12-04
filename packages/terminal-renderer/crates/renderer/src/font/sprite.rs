@@ -1,16 +1,16 @@
-//! 几何字形（SIGO-184）：方框线（U+2500–257F）、块元素（U+2580–259F）、Powerline 分隔符（U+E0B0–E0BF）与
-//! 盲文（U+2800–28FF）按格子的设备像素尺寸直接画成覆盖度，不取字体的字形。字体里的这些字形按字体自己的
-//! 度量画，常常和格子差一两个像素，TUI 边框就会断线；按格子画能保证相邻格首尾相接。
+//! Geometric glyphs (SIGO-184): box drawing (U+2500-257F), block elements (U+2580-259F), Powerline separators (U+E0B0-E0BF), and
+//! Braille (U+2800-28FF) are drawn directly as coverage at the cell's device-pixel size instead of using font glyphs. Font glyphs for these
+//! use the font's own metrics and often miss the cell by 1-2px, breaking TUI borders; drawing to cell bounds guarantees adjacent cells join cleanly.
 //!
-//! 线宽：细线 max(1, round(格宽/8))（1x 约 1px、2x 约 2px），粗线两倍；双线是两条细线夹一条同宽的空隙。
-//! 线条居中的位置与 [`super`] 之外的下划线无关，只保证同一种线在相邻格对齐。
+//! Stroke width: light is max(1, round(cell_width / 8)) (~1px at 1x, ~2px at 2x), heavy is 2x; double is two light strokes separated by an equal-width gap.
+//! Centered stroke positions are independent of underlines outside [`super`] and only guarantee that strokes of the same kind align across adjacent cells.
 
-/// 这个字符按几何图形画。
+/// Returns true if this character is drawn as a geometric sprite.
 pub fn is_sprite(c: char) -> bool {
     matches!(c, '\u{2500}'..='\u{259f}' | '\u{2800}'..='\u{28ff}' | '\u{e0b0}'..='\u{e0bf}')
 }
 
-/// 画一个几何字形：返回 `width × height` 的覆盖度（行优先）；不是几何字形返回 `None`。
+/// Draw a geometric glyph: returns row-major `width x height` coverage, or `None` if not a geometric glyph.
 pub fn draw(c: char, width: u16, height: u16) -> Option<Vec<u8>> {
     if !is_sprite(c) || width == 0 || height == 0 {
         return None;
@@ -49,12 +49,12 @@ impl Canvas {
         self.height as f32
     }
 
-    /// 细线宽度（设备像素）。
+    /// Light stroke width (device pixels).
     fn light(&self) -> i32 {
         ((self.width as f32 / 8.0).round() as i32).max(1)
     }
 
-    /// 矩形 [x0, x1) × [y0, y1) 设为 `alpha`（裁到画布内）。
+    /// Set rectangle `[x0, x1) x [y0, y1)` to `alpha` (clipped to the canvas).
     fn set_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, alpha: u8) {
         let (x0, x1) = (x0.clamp(0, self.width), x1.clamp(0, self.width));
         let (y0, y1) = (y0.clamp(0, self.height), y1.clamp(0, self.height));
@@ -68,7 +68,7 @@ impl Canvas {
         self.set_rect(x0, y0, x1, y1, 255);
     }
 
-    /// 按形状函数填充：每像素 4×4 超采样得到抗锯齿覆盖度，与已有内容取较大值。
+    /// Fill by shape predicate: 4x4 supersampling per pixel for anti-aliased coverage, keeping the max with existing values.
     fn fill_shape(&mut self, inside: impl Fn(f32, f32) -> bool) {
         const SAMPLES: i32 = 4;
         for y in 0..self.height {
@@ -92,9 +92,9 @@ impl Canvas {
     }
 }
 
-// ---------- 方框线 ----------
+// ---------- Box drawing ----------
 
-/// 一个方向上的线：无、细、粗、双。
+/// Stroke on one side: none, light, heavy, or double.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Line {
     None,
@@ -105,11 +105,11 @@ enum Line {
 
 use Line::{Double as D, Heavy as H, Light as L, None as N};
 
-/// U+2500–254B 与 U+2550–256C、U+2574–257F 的四个方向（上、右、下、左）。虚线、圆角、斜线另画。
+/// Four directions (up, right, down, left) for U+2500-254B, U+2550-256C, and U+2574-257F. Dashes, arcs, and diagonals are drawn separately.
 fn box_lines(code: u32) -> Option<[Line; 4]> {
     const TABLE: [[Line; 4]; 0x80] = {
         let mut table = [[N, N, N, N]; 0x80];
-        // 上、右、下、左
+        // up, right, down, left
         table[0x00] = [N, L, N, L];
         table[0x01] = [N, H, N, H];
         table[0x02] = [L, N, L, N];
@@ -228,7 +228,7 @@ fn box_lines(code: u32) -> Option<[Line; 4]> {
 fn box_drawing(canvas: &mut Canvas, code: u32) {
     let light = canvas.light();
     match code {
-        // 虚线：┄┅┆┇ 三段、┈┉┊┋ 四段、╌╍╎╏ 两段。
+        // Dashed lines: 3 segments for ┄┅┆┇, 4 for ┈┉┊┋, 2 for ╌╍╎╏.
         0x2504..=0x250b | 0x254c..=0x254f => {
             let (count, offset) = match code {
                 0x2504..=0x2507 => (3, code - 0x2504),
@@ -242,7 +242,7 @@ fn box_drawing(canvas: &mut Canvas, code: u32) {
         0x2571..=0x2573 => {
             let (w, h, half) = (canvas.w(), canvas.h(), light as f32 / 2.0);
             let length = (w * w + h * h).sqrt();
-            // 到对角线的距离（点到直线）：╱ 连右上与左下，╲ 连左上与右下。
+            // Distance to the diagonal (point-to-line): ╱ connects top-right to bottom-left, ╲ connects top-left to bottom-right.
             let rising = move |x: f32, y: f32| (h * x + w * y - w * h).abs() / length <= half;
             let falling = move |x: f32, y: f32| (h * x - w * y).abs() / length <= half;
             match code {
@@ -268,12 +268,12 @@ fn thickness(line: Line, light: i32) -> i32 {
     }
 }
 
-/// 四个方向的线从格子边缘画到中心并在中心相接。双线先画成三倍宽的实线再挖出中间的空隙，最后补画单线
-/// （单线穿过双线的空隙，例如 ╒ 的竖线连到上面那条横线）。
+/// Draw strokes from each cell edge to the center where they meet. Double lines are drawn as triple-width solid strokes first, then carved out in the middle, and single lines are overlaid last
+/// (so a single line passes through a double line's gap, e.g. the vertical stroke of ╒ connects to the upper horizontal stroke).
 fn lines_with_junction(canvas: &mut Canvas, lines: [Line; 4], light: i32) {
     let (width, height) = (canvas.width, canvas.height);
     let [up, right, down, left] = lines;
-    // 竖线在中心占的宽度、横线在中心占的高度：横线要伸进这一段才和竖线接上。
+    // Center span width for vertical strokes and height for horizontal strokes: strokes extend into this region to join cleanly.
     let vertical = thickness(up, light).max(thickness(down, light));
     let horizontal = thickness(left, light).max(thickness(right, light));
     let band = |extent: i32, size: i32| ((extent - size) / 2, (extent - size) / 2 + size);
@@ -314,7 +314,7 @@ fn lines_with_junction(canvas: &mut Canvas, lines: [Line; 4], light: i32) {
     }
 }
 
-/// 虚线：`count` 段等长，段间留空隙，每段居中在自己那一份里（相邻格的虚线节奏连续）。
+/// Dashed line: `count` equal segments separated by gaps, each centered in its slice (keeps dash rhythm continuous across adjacent cells).
 fn dashes(canvas: &mut Canvas, count: i32, size: i32, vertical: bool) {
     let extent = if vertical { canvas.h() } else { canvas.w() };
     let across = if vertical {
@@ -336,7 +336,7 @@ fn dashes(canvas: &mut Canvas, count: i32, size: i32, vertical: bool) {
     }
 }
 
-/// 圆角 ╭╮╯╰：四分之一圆弧连接两条半线，半径取格宽与格高较小者的一半。
+/// Rounded corners ╭╮╯╰: a quarter-circle arc joins two half-lines, with radius equal to half of the smaller cell dimension.
 fn arc(canvas: &mut Canvas, code: u32, light: i32) {
     let (width, height) = (canvas.width, canvas.height);
     let x0 = (width - light) / 2;
@@ -344,7 +344,7 @@ fn arc(canvas: &mut Canvas, code: u32, light: i32) {
     let xc = x0 as f32 + light as f32 / 2.0;
     let yc = y0 as f32 + light as f32 / 2.0;
     let radius = (canvas.w().min(canvas.h()) / 2.0).max(1.0);
-    // 圆心朝着两条线伸出去的方向偏 radius。
+    // Offset the circle center by radius in the direction the two strokes extend.
     let (sx, sy): (f32, f32) = match code {
         0x256d => (1.0, 1.0),
         0x256e => (-1.0, 1.0),
@@ -355,13 +355,13 @@ fn arc(canvas: &mut Canvas, code: u32, light: i32) {
     let half = light as f32 / 2.0;
     canvas.fill_shape(|x, y| {
         let (dx, dy) = (x - ox, y - oy);
-        // 只取朝格子中心那一象限的弧。
+        // Keep only the quadrant of the arc facing the cell center.
         if dx * sx > 0.0 || dy * sy > 0.0 {
             return false;
         }
         ((dx * dx + dy * dy).sqrt() - radius).abs() <= half
     });
-    // 弧两端到格子边缘的直线。
+    // Straight segments from the arc endpoints to the cell edges.
     let horizontal_from = (ox.round() as i32).clamp(0, width);
     if sx > 0.0 {
         canvas.fill_rect(horizontal_from, y0, width, y0 + light);
@@ -376,11 +376,11 @@ fn arc(canvas: &mut Canvas, code: u32, light: i32) {
     }
 }
 
-// ---------- 块元素 ----------
+// ---------- Block elements ----------
 
 fn block(canvas: &mut Canvas, code: u32) {
     let (width, height) = (canvas.width, canvas.height);
-    // 下 k/8 从 height - round(height·k/8) 起，上半块与下半块正好互补（奇数高度也不重叠、不留缝）。
+    // Lower k/8 starts at height - round(height * k / 8), so upper and lower halves complement each other without overlap or gaps even at odd heights.
     let lower = |k: i32| height - (height as f32 * k as f32 / 8.0).round() as i32;
     let left = |k: i32| (width as f32 * k as f32 / 8.0).round() as i32;
     let (mid_x, mid_y) = (left(4), lower(4));
@@ -396,7 +396,7 @@ fn block(canvas: &mut Canvas, code: u32) {
         0x2594 => canvas.fill_rect(0, 0, width, height - lower(1)),
         0x2595 => canvas.fill_rect(width - left(1), 0, width, height),
         _ => {
-            // 象限：左上、右上、左下、右下。
+            // Quadrants: upper-left, upper-right, lower-left, lower-right.
             let [ul, ur, ll, lr] = match code {
                 0x2596 => [false, false, true, false],
                 0x2597 => [false, false, false, true],
@@ -425,9 +425,9 @@ fn block(canvas: &mut Canvas, code: u32) {
     }
 }
 
-// ---------- 盲文 ----------
+// ---------- Braille ----------
 
-/// 两列四行八个点：位 0–2 左列上三行、位 3–5 右列上三行、位 6/7 左右列最下一行。
+/// Eight dots in 2 columns x 4 rows: bits 0-2 in top 3 rows of left column, bits 3-5 in top 3 rows of right column, bits 6/7 in bottom row of left/right columns.
 fn braille(canvas: &mut Canvas, bits: u8) {
     const DOTS: [(f32, f32); 8] = [
         (0.0, 0.0),
@@ -457,14 +457,14 @@ fn powerline(canvas: &mut Canvas, code: u32) {
     let (w, h) = (canvas.w(), canvas.h());
     let half = canvas.light() as f32 / 2.0;
     let middle = h / 2.0;
-    // 到线段 (x0,y0)–(x1,y1) 的距离不超过半线宽。
+    // Distance to segment (x0, y0)-(x1, y1) within half stroke width.
     let near = move |x: f32, y: f32, (x0, y0): (f32, f32), (x1, y1): (f32, f32)| {
         let (dx, dy) = (x1 - x0, y1 - y0);
         let t = (((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
         let (px, py) = (x0 + t * dx - x, y0 + t * dy - y);
         (px * px + py * py).sqrt() <= half
     };
-    // 椭圆 (x-cx)²/rx² + (y-middle)²/ry² 的归一化半径。
+    // Normalized radius of ellipse (x - cx)^2 / rx^2 + (y - middle)^2 / ry^2.
     let ellipse = move |x: f32, y: f32, cx: f32| {
         (((x - cx) / w).powi(2) + ((y - middle) / middle).powi(2)).sqrt()
     };

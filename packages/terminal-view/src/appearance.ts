@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-// 外观是外部输入（偏好存储、设计 token），进视图前显式校验；类型一律由 schema 推导。
-// 颜色只收 #rgb / #rrggbb：Ghostty wasm 只认这两种（外加 rgb()，我们不开放），其他写法会被静默当成「默认色」。
+// Appearance is external input (preference storage, design tokens), explicitly validated before entering the view; types are derived from schemas.
+// Colors only accept #rgb / #rrggbb: Ghostty wasm only recognizes these two (plus rgb(), which we do not expose), and silently treats other formats as default color.
 
-/** 16 色 ANSI 槽位，按 SGR 30–37、90–97 的顺序；schema、wasm 调色板和调用方的主题都按它排。 */
+/** 16 ANSI color slots in SGR 30-37, 90-97 order; shared by schema, wasm palette, and caller themes. */
 export const ANSI_SLOTS = [
   "black",
   "red",
@@ -35,12 +35,12 @@ const BASE_SLOTS = [
 ] as const;
 type ThemeSlot = (typeof BASE_SLOTS)[number] | AnsiSlot;
 
-// 包开了 isolatedDeclarations：导出类型引用的 schema 要写明 zod 类型（同 contexts/*/contract.ts 的做法）。
+// Package has isolatedDeclarations enabled: exported type-referenced schemas require explicit Zod annotations (same pattern as contexts/*/contract.ts).
 const color: z.ZodString = z
   .string()
   .regex(/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i, "Color must be #rgb or #rrggbb");
 
-// 键只收已知槽位（未知键报错），每个槽位都可省略；未给的槽位取 ghostty-web 默认值。
+// Keys accept only known slots (unknown keys fail validation), each slot is optional; omitted slots fall back to ghostty-web defaults.
 const themeSchema: z.ZodRecord<z.ZodEnum<{ [K in ThemeSlot]: K }> & z.core.$partial, z.ZodString> =
   z.partialRecord(z.enum([...BASE_SLOTS, ...ANSI_SLOTS]), color);
 
@@ -55,7 +55,7 @@ const appearanceSchema: z.ZodObject<
   z.core.$strict
 > = z.strictObject({
   fontFamily: z.string().trim().min(1),
-  // CSS 像素。
+  // CSS pixels.
   fontSize: z.number().finite().min(4).max(128),
   cursorStyle: z.enum(["block", "bar", "underline"]),
   cursorBlink: z.boolean(),
@@ -68,11 +68,11 @@ const updateSchema: z.ZodObject<
   z.core.$strict
 > = appearanceSchema.partial();
 
-/** 终端配色。 */
+/** Terminal color theme. */
 export type TerminalTheme = Readonly<z.infer<typeof themeSchema>>;
 export type CursorStyle = TerminalAppearance["cursorStyle"];
 export type TerminalAppearance = Readonly<z.infer<typeof appearanceSchema>>;
-/** 部分更新：只改给出的字段（值为 undefined 也算没给）；`theme` 整体替换。 */
+/** Partial update: changes only the provided fields (explicit undefined counts as omitted); `theme` replaces wholesale. */
 export type TerminalAppearanceUpdate = Readonly<z.infer<typeof updateSchema>>;
 
 export const DEFAULT_APPEARANCE: TerminalAppearance = {
@@ -83,7 +83,7 @@ export const DEFAULT_APPEARANCE: TerminalAppearance = {
   theme: {},
 };
 
-/** 外观输入不合法时抛出；`issues` 是 zod 给的字段路径与原因，便于调用方定位偏好里的坏值。 */
+/** Thrown when appearance input is invalid; `issues` lists Zod field paths and reasons so callers can locate bad preference values. */
 export class InvalidTerminalAppearance extends Error {
   readonly issues: readonly string[];
 
@@ -94,7 +94,7 @@ export class InvalidTerminalAppearance extends Error {
   }
 }
 
-/** 校验一次部分更新并合并到当前外观上；没给的字段沿用 `base`。 */
+/** Validate a partial update and merge it onto the current appearance; omitted fields keep `base` values. */
 export function applyAppearanceUpdate(
   base: TerminalAppearance,
   input: unknown,
@@ -115,7 +115,7 @@ export function applyAppearanceUpdate(
   };
 }
 
-/** 校验单个终端颜色；窗格换默认底色时用，规则与主题里的颜色一致。 */
+/** Validate a single terminal color; used when changing a pane's default background with the same rules as theme colors. */
 export function parseThemeColor(value: unknown): string {
   const result = color.safeParse(value);
   if (!result.success) {
@@ -126,7 +126,7 @@ export function parseThemeColor(value: unknown): string {
   return result.data;
 }
 
-/** 颜色转成 Ghostty wasm 的建终端配置（0xRRGGBB，0 表示默认）。 */
+/** Convert color string to Ghostty wasm terminal config integer (0xRRGGBB, 0 means default). */
 export function wasmColor(value: string | undefined): number {
   if (!value) return 0;
   let hex = value.slice(1);

@@ -1,6 +1,6 @@
-// 虚拟化列表单门：`apps/mobile` 唯一的列表原语出口。
-// NativeWind 只给核心 RN 组件预注册 className→style 映射，FlashList 不在此列，故补注册一次；
-// 注册与出口绑在同一个模块，拿到组件必然先跑过注册。
+// Single gateway for virtualized lists: the only list primitive export in `apps/mobile`.
+// NativeWind pre-registers className->style mappings only for core RN components, not FlashList, so we register it once here;
+// co-locating registration with the export guarantees callers always run it before using the component.
 import { FlashList as BareFlashList } from "@shopify/flash-list";
 import { remapProps } from "nativewind";
 

@@ -1,7 +1,7 @@
-// 标签按钮 —— on/off 态，筛选 / 快捷选项用。
-// 三个槽：`media`（左侧媒体）· `leftIcon` / `rightIcon`（颜色随 on 态，调用点不选色）。
-// 带 ⌄ 的筛选胶囊 = `rightIcon="chevron-down"`，别再另写一份 FilterChip。
-// `variant`：`filter`（默认，小圆角 on/off 底色）· `suggestion`（卡面整圆大胶囊 + 正文档）。
+// Chip button -- on/off states for filters and quick suggestions.
+// Three slots: `media` (leading media), `leftIcon` / `rightIcon` (colored by on-state, never caller-chosen).
+// A filter pill with a down chevron uses `rightIcon="chevron-down"` instead of a separate FilterChip component.
+// `variant`: `filter` (default, compact rounded on/off fill) or `suggestion` (card-surface pill with body text).
 import type { ReactNode } from "react";
 import { Pressable, Text } from "react-native";
 
@@ -13,14 +13,14 @@ import { Icon } from "../icon/Icon.tsx";
 type ChipVariant = "filter" | "suggestion";
 
 interface ChipShape {
-  /** 外框（圆角 / 竖向内边距）；水平内边距按有无 media 另给。 */
+  /** Outer box classes (radius / vertical padding); horizontal padding varies depending on whether `media` is present. */
   readonly box: string;
   readonly pad: string;
   readonly fill: (active: boolean) => string;
   readonly text: (active: boolean) => string;
 }
 
-// 胶囊；filter 档约 27 高，上下补到 44 命中区。
+// Capsule shape; filter height is ~27pt, vertically padded via hitSlop to a 44pt hit target.
 const CHIP_HIT_SLOP = verticalHitSlop(27);
 
 const VARIANTS: Record<ChipVariant, ChipShape> = {
@@ -40,28 +40,28 @@ const VARIANTS: Record<ChipVariant, ChipShape> = {
 
 interface ChipProps {
   children: ReactNode;
-  /** 外观：筛选胶囊（默认）/ 聊天起手提示。 */
+  /** Visual style: filter pill (default) or chat starter suggestion. */
   variant?: ChipVariant;
   on?: boolean;
   onPress?: () => void;
   testID?: string;
-  /** 左侧媒体；有媒体时左内边距收窄、媒体与文字一行排开。 */
+  /** Leading media; narrows left padding and aligns inline with text. */
   media?: ReactNode;
-  /** 文字左侧小图标。 */
+  /** Small icon before the label. */
   leftIcon?: IconName;
-  /** 文字右侧小图标（下拉筛选的 ⌄）。 */
+  /** Small icon after the label (e.g. down chevron for dropdown filters). */
   rightIcon?: IconName;
-  /** 置灰且不可点。 */
+  /** Dimmed and non-interactive. */
   disabled?: boolean;
-  /** 在 flex 行里等分撑满，文字居中；默认贴内容宽。 */
+  /** Expands equally in a flex row with centered text; defaults to content width. */
   fill?: boolean;
   /**
-   * 读屏语义：默认 `button`（选中态报 `selected`）；勾选型开关传 `checkbox`，`on` 报成 `checked`。
+   * Accessibility role: defaults to `button` (reports `selected` state); pass `checkbox` for toggle chips so `on` reports as `checked`.
    */
   role?: "button" | "checkbox";
-  /** 读屏名；可见文字是「当前值」而非轴名时必传，再配 `accessibilityValue`。 */
+  /** Accessibility label; required when visible text shows the current value rather than the axis name, paired with `accessibilityValue`. */
   accessibilityLabel?: string;
-  /** 读屏值（下拉筛选的当前值）。 */
+  /** Accessibility value (current value for dropdown filters). */
   accessibilityValue?: { readonly text: string };
 }
 

@@ -1,10 +1,10 @@
-// 视图循环与可见性（ADR-0015 / SIGO-192）：把重画排到下一帧，每帧先推进滚动缓动再画；
-// 隐藏时停帧，显示时重画。
+// View loop and visibility (ADR-0015 / SIGO-192): schedule redraws on the next frame, advancing scroll easing before drawing each frame;
+// pause frames when hidden and redraw when shown.
 export interface LoopHooks {
   disposed(): boolean;
-  /** 每帧推进滚动缓动。 */
+  /** Advance scroll easing each frame. */
   step(now: number): void;
-  /** 每帧把输入框与交互图层推到渲染器。 */
+  /** Push input box and interaction layers to the renderer each frame. */
   draw(): void;
   setReaderVisible(visible: boolean): void;
 }
@@ -22,7 +22,7 @@ export class ViewLoop {
     return this.#visible;
   }
 
-  /** 排一帧重画；隐藏、已排上或已销毁时什么也不做。 */
+  /** Schedule a redraw frame; no-op when hidden, already scheduled, or disposed. */
   request(): void {
     if (!this.#visible || this.#handle !== undefined || this.#hooks.disposed()) return;
     this.#handle = requestAnimationFrame((now) => {

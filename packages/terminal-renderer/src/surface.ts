@@ -1,12 +1,14 @@
-// 单画布的主线程一侧（ADR-0028，SIGO-286）：主区全部窗格画在同一块画布、同一个 GPU 上下文上，渲染模块在主线程
-// 提交（与 DOM 同一帧上屏）。
-// - 画布：一块 `<canvas>` 铺在调用方给的容器左上角，pointer-events: none，窗格之外透明。像素尺寸按容器尺寸向上取整到
-//   256 CSS 像素定，只在变大或 DPR 变了时换（WebGPU 换画布、WebGL2 改尺寸）：拖分隔线与缩小窗口时画布从不改尺寸，
-//   既避免拉伸帧，也不按整块显示器过量分配纹理像素。
-// - 布局：调用方（工作台的布局引擎）每次重排整份给出这一帧要画的窗格与位置，渲染模块收到即画；不在其中的窗格照常
-//   收内容、不画。
-// - 窗格：每个窗格一个渲染器（满足 @sigo/terminal-view 的 ExternalTerminalRenderer），attach 时不建画布，只在容器里
-//   放一块透明的占位画布（与格子同尺寸，供页面按元素找窗格、截图裁切）。内容直接读屏幕 SAB（ADR-0028）。
+// Main-thread side of the single surface (ADR-0028, SIGO-286): all main-area panes draw onto one canvas and one GPU
+// context, with the renderer submitting on the main thread (composited in the same frame as the DOM).
+// - Canvas: a single `<canvas>` spans the top-left of the caller's container with `pointer-events: none`, transparent
+//   outside panes. Pixel size rounds container dimensions up to 256 CSS px steps and only updates when growing or when
+//   DPR changes (new canvas on WebGPU, resize on WebGL2): dragging dividers or shrinking the window never resizes the
+//   canvas, avoiding stretched frames and avoiding over-allocating texture pixels for the full monitor.
+// - Layout: on every reflow, the caller (workbench layout engine) provides the full list of panes and placements for the
+//   frame, and the renderer draws them immediately; omitted panes still receive content without being drawn.
+// - Panes: each pane gets a renderer (implementing @sigo/terminal-view's ExternalTerminalRenderer) that creates no canvas
+//   on attach, placing only a transparent placeholder canvas sized to the grid for DOM lookup and screenshot cropping.
+//   Content is read directly from the screen SAB (ADR-0028).
 import { HEADER } from "@sigo/terminal-vt/screen";
 
 import { registerAttached } from "./attached.ts";
@@ -27,7 +29,7 @@ import type {
 } from "./contract.ts";
 import { watchDevicePixelRatio } from "./dpr.ts";
 
-/** CSS 像素矩形（相对单画布的容器）。 */
+/** CSS pixel rectangle relative to the surface container. */
 export interface SurfaceRect {
   readonly x: number;
   readonly y: number;
@@ -35,7 +37,7 @@ export interface SurfaceRect {
   readonly height: number;
 }
 
-/** 一个窗格这一帧画在哪：裁剪区（窗格视口），格子原点相对裁剪区的位置（CSS 像素）。 */
+/** Placement of one pane for this frame: clip rect (pane viewport) and grid origin relative to clip (CSS px). */
 export interface SurfacePane {
   readonly renderer: TerminalRenderer;
   readonly clip: SurfaceRect;
@@ -43,25 +45,25 @@ export interface SurfacePane {
 }
 
 export interface SurfaceLayout {
-  /** 容器的 CSS 尺寸（画布至少这么大）。 */
+  /** Container CSS dimensions (the canvas covers at least this size). */
   readonly width: number;
   readonly height: number;
   readonly panes: readonly SurfacePane[];
 }
 
 export interface TerminalRendererSurface {
-  /** 画布放进容器（容器要是定位元素）。只能调一次。 */
+  /** Attach the surface canvas into a container (must be positioned). May only be called once. */
   attach(container: HTMLElement): void;
-  /** 在这块画面上开一个窗格的渲染器。 */
+  /** Create a pane renderer backed by this surface. */
   createRenderer(options?: TerminalRendererOptions): TerminalRenderer;
-  /** 整份给出这一帧要画的窗格与位置，渲染模块收到即画；返回这次布局的序号。 */
+  /** Provide the complete set of panes and placements for this frame; returns the layout sequence number. */
   layout(frame: SurfaceLayout): number;
-  /** 画面画完序号 ≥ seq 的布局时兑现（带这一帧的绘制耗时）；画面释放时拒绝。 */
+  /** Resolves when a frame with layout seq >= `seq` finishes drawing (with frame draw time); rejects if the surface is disposed. */
   whenPresented(seq: number): Promise<{ seq: number; drawMs: number }>;
   dispose(): void;
 }
 
-/** 画布 CSS 尺寸取整的粒度：容器变大一点不换画布。 */
+/** Step granularity for rounding canvas CSS dimensions so slight container growth avoids reallocating the canvas. */
 const CANVAS_STEP = 256;
 
 export interface SurfaceWiring {
@@ -83,7 +85,7 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
   const { surface } = wiring;
   let container: HTMLElement | undefined;
   let canvas: HTMLCanvasElement | undefined;
-  /** 画布当前的 CSS 尺寸与 DPR（像素 = CSS × DPR）。 */
+  /** Current canvas CSS dimensions and DPR (pixel size = CSS * DPR). */
   let size: { width: number; height: number; dpr: number } | undefined;
   let backend: RendererBackend | undefined;
   let opened = false;
@@ -115,7 +117,7 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
     }
   });
 
-  /** 新建一块画布挂进容器，交给渲染模块。 */
+  /** Create a fresh canvas in the container and hand it to the renderer. */
   function freshCanvas(width: number, height: number, dpr: number) {
     const next = document.createElement("canvas");
     next.width = Math.round(width * dpr);
@@ -136,7 +138,7 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
     return next;
   }
 
-  /** 画布至少要盖住容器：变大或 DPR 变了才换。 */
+  /** Ensure the canvas covers the container; only recreate/resize when growing or when DPR changes. */
   function ensureCanvas(width: number, height: number) {
     if (!container || !backend || disposed) return;
     const dpr = window.devicePixelRatio || 1;
@@ -156,7 +158,7 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
       opened = true;
       for (const request of queued.splice(0)) wiring.post(request);
     } else if (backend === "webgl2") {
-      // GL 上下文跟画布绑定：不换画布，改像素尺寸（CSS 尺寸跟着改）。
+      // GL context is bound to the canvas: resize pixels (and CSS size) instead of replacing the canvas.
       Object.assign(canvas.style, { width: `${next.width}px`, height: `${next.height}px` });
       send({
         kind: "surfaceResize",
@@ -178,7 +180,7 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
     for (const { renderer, clip, origin } of frame.panes) {
       const pane = ids.get(renderer);
       if (pane === undefined) continue;
-      // 边按设备像素取整：与布局引擎给 DOM 卡片的边一致。
+      // Round edges to device pixels to match the edges the layout engine gives DOM cards.
       const x0 = Math.round(clip.x * dpr);
       const y0 = Math.round(clip.y * dpr);
       const x1 = Math.round((clip.x + clip.width) * dpr);
@@ -249,7 +251,7 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
   };
 }
 
-/** status 兑现之前的占位。 */
+/** Placeholder before `status` resolves. */
 function ignoreStatus(_status: TerminalRendererStatus) {}
 
 interface SurfacePaneWiring {
@@ -263,7 +265,7 @@ interface SurfacePaneWiring {
   unregister(): void;
 }
 
-/** 单画布上的一个窗格：没有自己的画布，外观、图层与屏幕 SAB 都带窗格号交给渲染模块。 */
+/** A pane on the shared surface: has no canvas of its own; appearance, overlay, and screen SAB are passed with its pane ID. */
 function openSurfacePane(wiring: SurfacePaneWiring): TerminalRenderer {
   const { pane, options } = wiring;
   let container: HTMLElement | undefined;
@@ -274,14 +276,14 @@ function openSurfacePane(wiring: SurfacePaneWiring): TerminalRenderer {
   let disposed = false;
   let failure: Error | undefined;
   let sent = 0;
-  /** 挂着的屏幕 SAB（读帧号用：whenRendered 要等到这一帧画上）。 */
+  /** Attached screen SAB (for frame counter so whenRendered waits until this frame is painted). */
   let screenWords: Int32Array | undefined;
   let lastRendered: RenderedEvent | undefined;
   let nextRead = 0;
   const reads = new Map<number, (text: string) => void>();
   const waiters: {
     target: number;
-    /** 要画上的屏幕 SAB 帧号；没挂屏幕时 -1。 */
+    /** Screen SAB frame number to wait for; -1 when no screen is attached. */
     screen: number;
     detach(): void;
     resolve(event: RenderedEvent): void;
@@ -378,8 +380,9 @@ function openSurfacePane(wiring: SurfacePaneWiring): TerminalRenderer {
       if (container || disposed) throw new Error("渲染器已接过容器");
       container = target;
       registerAttached(target, renderer);
-      // 占位画布：透明、与格子同尺寸。页面按元素找窗格（读屏文字、截图裁切）、样式按「视口里有画布」显示视口。
-      // 用 opacity 而不是 visibility：占位仍算「可见」、能接指针（与原来每窗格一块画布时一样，SIGO-295）。
+      // Placeholder canvas: transparent and sized to the grid. Pages locate panes by DOM element (for readText and screenshot
+      // cropping), and styles reveal the viewport based on "canvas present in viewport". Use opacity rather than visibility
+      // so the placeholder remains "visible" and receives pointer events (matching the earlier per-pane canvas behavior, SIGO-295).
       marker = document.createElement("canvas");
       marker.width = 1;
       marker.height = 1;

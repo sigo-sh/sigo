@@ -1,4 +1,4 @@
-// 导航栏标题胶囊（Android / iOS < 26 退化）：44 高无底 Pressable，结构与 iOS 玻璃版一致。
+// Navigation bar title capsule (Android / iOS < 26 fallback): 44pt transparent Pressable matching the iOS glass layout.
 import type { ReactNode } from "react";
 import { Pressable } from "react-native";
 
@@ -6,7 +6,7 @@ interface HeaderCapsuleButtonProps {
   readonly accessibilityLabel: string;
   readonly onPress: () => void;
   readonly testID?: string;
-  /** 横排、垂直居中的纯视觉内容；不要在里面再放 Pressable。 */
+  /** Horizontal, vertically centered visual content; do not nest another Pressable inside. */
   readonly children: ReactNode;
 }
 

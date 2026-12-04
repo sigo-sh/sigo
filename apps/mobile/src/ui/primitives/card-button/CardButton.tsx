@@ -1,5 +1,5 @@
-// 卡内动作按钮：fill-2 填充、700 字重、次要文字色；`tone="destructive"` 为破坏性动作红字。
-// 两档 `size`：md = 卡底满宽动作行（放在 flex-row 容器里均分宽）· sm = 卡头小按钮。
+// In-card action button: fill-2 background, 700 weight, muted text color; `tone="destructive"` renders in danger color.
+// Two `size` options: md = full-width bottom action row (split evenly inside a flex-row container); sm = small card-header button.
 import { Pressable, Text } from "react-native";
 
 import type { ThemePalette } from "../../../platform/theme/palette.ts";
@@ -12,22 +12,22 @@ import { Icon } from "../icon/Icon.tsx";
 import { OnFillSpinner } from "../spinner/Spinner.tsx";
 
 export type CardButtonSize = "md" | "sm";
-/** 不传 = 次要文字色；`destructive` = 删除 / 终止类动作。 */
+/** Omitted = muted text color; `destructive` = delete / terminate actions. */
 export type CardButtonTone = "destructive";
 
 interface CardButtonProps {
-  /** 可见文案；在途进度直接写进来。 */
+  /** Visible label; include in-flight progress text directly. */
   readonly label: string;
-  /** 文案左侧 16px 图标，颜色跟 tone。 */
+  /** Leading 16px icon before label; color follows tone. */
   readonly icon?: IconName;
   readonly onPress: () => void;
   readonly size?: CardButtonSize;
   readonly tone?: CardButtonTone;
   readonly disabled?: boolean;
-  /** 异步动作在途：文案前加一颗转圈、按不动、读屏报 busy。 */
+  /** Async action in flight: shows spinner before label, disables presses, reports busy to screen readers. */
   readonly loading?: boolean;
   readonly testID?: string;
-  /** 读屏名 ≠ 可见文案时才传。 */
+  /** Pass only when the screen reader label differs from the visible label. */
   readonly accessibilityLabel?: string;
 }
 

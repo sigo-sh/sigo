@@ -1,4 +1,4 @@
-// TimePicker —— iOS 原生 compact UIDatePicker（time），Android 退化成「时间胶囊 + 系统对话框」。
+// TimePicker: native compact UIDatePicker (time) on iOS, falling back to a time pill + system dialog on Android.
 import { act, createElement } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,7 +24,7 @@ vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({ fillPrimary: "#f2f2f2" }),
 }));
 
-// 本地时区 09:30 —— 断言只看时分，与机器时区无关
+// Local timezone 09:30 -- assertions only check hours and minutes, independent of machine timezone.
 const NINE_THIRTY = new Date(2026, 9, 26, 9, 30);
 const TEN_FIFTEEN = new Date(2026, 9, 26, 10, 15);
 

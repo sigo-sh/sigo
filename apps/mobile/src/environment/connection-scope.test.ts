@@ -195,7 +195,7 @@ describe("connection-scope four-scope failure classification", () => {
   });
 
   it("classifies terminal failures across transport, local core, remote machine, and single pane", () => {
-    // 1. 环境传输中断导致窗格断流
+    // 1. Environment transport interrupted, causing the pane stream to disconnect
     expect(
       resolveTerminalConnectionIssue({
         transport: "reconnecting",
@@ -209,7 +209,7 @@ describe("connection-scope four-scope failure classification", () => {
       blocking: true,
     });
 
-    // 2. 本机 core 失联
+    // 2. Local core unreachable
     expect(
       resolveTerminalConnectionIssue({
         transport: "connected",
@@ -223,7 +223,7 @@ describe("connection-scope four-scope failure classification", () => {
       blocking: true,
     });
 
-    // 3. 机器目标掉线：只阻断该机器窗格
+    // 3. Machine target offline: blocks only that machine's panes
     expect(
       resolveTerminalConnectionIssue({
         transport: "connected",
@@ -238,7 +238,7 @@ describe("connection-scope four-scope failure classification", () => {
       targetName: "beta",
     });
 
-    // 3b. 机器目标身份失配：标记 identityMismatch
+    // 3b. Machine target identity mismatch: marks identityMismatch
     expect(
       resolveTerminalConnectionIssue({
         transport: "connected",
@@ -254,7 +254,7 @@ describe("connection-scope four-scope failure classification", () => {
       identityMismatch: true,
     });
 
-    // 4. 单窗格断流（环境传输、本机 core、机器目标均正常）
+    // 4. Single pane stream interrupted (environment transport, local core, and machine target are all healthy)
     expect(
       resolveTerminalConnectionIssue({
         transport: "connected",

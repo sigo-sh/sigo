@@ -1,23 +1,23 @@
 import { useEffect, useEffectEvent } from "react";
 import { BackHandler } from "react-native";
 
-// 手机 Android 硬件返回（SIGO-202 A1）：终端的返回处理不能放在终端页里——手机打开终端后，首页
-// Inbox / Spaces 只是盖在终端上，终端页一直挂载，它注册的返回处理会在首页盖层上把返回吃掉。
-// 这里放在知道盖层的首页外壳，按最上层可见页决定：扫码页 > 盖层退回终端 > 终端回 Inbox > 交系统。
-// Spaces 详情和设置页自己注册返回处理；它们后挂载，React Native 会先交给它们，这里不再重复判断。
+// Mobile Android hardware back button (SIGO-202 A1): Terminal back handling cannot live inside the Terminal screen --
+// after opening a Terminal on phone, Home (Inbox / Spaces) overlays the Terminal while the Terminal stays mounted, so its handler would swallow back presses on Home.
+// Place it in the overlay-aware Home shell instead, deciding by top-most visible screen: pairing > overlay back to Terminal > Terminal back to Inbox > system.
+// Space detail and settings screens register their own back handlers; because they mount later, React Native invokes them first without duplicating checks here.
 
 export type MobileBackTarget = "close-pairing" | "close-overlay" | "open-inbox" | "system";
 
 export interface MobileBackState {
-  /** 扫码确认页打开。 */
+  /** Pairing confirmation screen is open. */
   pairing: boolean;
-  /** 有打开着的终端；首页可能盖在它上面，也可能没有终端（冷启动直接进首页）。 */
+  /** A Terminal is open; Home may overlay it, or no Terminal is open (cold launch directly to Home). */
   hasTerminal: boolean;
-  /** 首页（Inbox / Spaces）盖在终端上。 */
+  /** Home (Inbox / Spaces) overlays the Terminal. */
   overlay: boolean;
 }
 
-/** 一次硬件返回该去哪；`system` 表示不消费，交给系统退出 App。 */
+/** Where a hardware back press should go; `system` leaves it unconsumed so the OS exits the app. */
 export function mobileBackTarget({
   pairing,
   hasTerminal,
@@ -30,9 +30,9 @@ export function mobileBackTarget({
 }
 
 /**
- * 注册手机硬件返回。`enabled=false`（iPad 双栏）时不注册，与原行为一致。
- * 返回处理只注册一次，读最新的盖层 / 终端状态；这样盖层变化不会把它重新排到后挂载的
- * Spaces 详情、设置页之后，那些页面的返回仍优先。
+ * Register mobile hardware back handling. Skipped when `enabled=false` (iPad two-column layout), matching prior behavior.
+ * Registered once while reading the latest overlay/Terminal state so overlay changes do not re-order it behind
+ * later-mounted Space detail or settings screens, keeping their back handlers higher priority.
  */
 export function useMobileBack({
   enabled,

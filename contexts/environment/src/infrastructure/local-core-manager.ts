@@ -46,25 +46,25 @@ export interface LocalCoreStatusChangedEvent {
 }
 
 export interface LocalCoreManagerOptions {
-  /** 目录读取（`terminal.list`）的单次 RPC 超时，默认沿用 3000ms。 */
+  /** Single RPC timeout for directory read (`terminal.list`), defaults to 3000ms. */
   directoryTimeoutMs?: number;
-  /** 持续无活动触发独立主动探测的周期（毫秒），默认 15000ms。 */
+  /** Inactivity duration before triggering an independent active probe (ms), defaults to 15000ms. */
   idleHeartbeatMs?: number;
-  /** 独立主动探测超时（毫秒），默认 2000ms。 */
+  /** Independent active probe timeout (ms), defaults to 2000ms. */
   probeTimeoutMs?: number;
-  /** 重连指数退避基础时长（毫秒），默认 1000ms。 */
+  /** Exponential backoff base delay for reconnects (ms), defaults to 1000ms. */
   reconnectBaseDelayMs?: number;
-  /** 重连指数退避上限（毫秒），默认 30000ms。 */
+  /** Exponential backoff cap for reconnects (ms), defaults to 30000ms. */
   reconnectMaxDelayMs?: number;
-  /** 重连退避抖动比例（0 ~ 1），默认 0.25。 */
+  /** Reconnect backoff jitter ratio (0 to 1), defaults to 0.25. */
   reconnectJitterRatio?: number;
-  /** 可注入随机源（单测用）。 */
+  /** Injectable PRNG (for unit tests). */
   random?: () => number;
-  /** 可注入时钟（单测用）。 */
+  /** Injectable clock (for unit tests). */
   now?: () => number;
-  /** 结构化连接诊断回调（Companion 接到 `CoreLog.record`）。 */
+  /** Structured connection diagnostic callback (wired by Companion to `CoreLog.record`). */
   onDiagnostic?: (event: CoreLogRecordInput) => void;
-  /** 重连或探测发现 `core.id` 永久身份变化时的通知回调。 */
+  /** Notification callback when reconnect or probe detects a permanent `core.id` change. */
   onIdentityChanged?: (event: CoreIdentityChangedEvent) => void;
 }
 
@@ -114,13 +114,14 @@ function readEnvPositiveInt(name: string): number | undefined {
 }
 
 /**
- * 本机 core 的长期控制会话与自动恢复状态机（SIGO-256 / SIGO-257）：
- * - 每个本机 core socket 维持一条长期 framed `CoreRpcSession`。
- * - 统一心跳与主动探测状态机（已收敛 SIGO-256 的一次性 `probeCoreAlive` 过渡物）：
- *   单次业务 RPC 超时保留缓存目录并标 `stale`；持续无活动先做独立主动探测，探测失败才确认失联。
- * - 连接关闭立即进入带上限、带随机抖动的指数退避重连，记录 `attempt` 与 `nextRetryAt`。
- * - 系统睡眠期间暂停心跳与退避计时、不计入连续失败；唤醒后立即主动复核并无惩罚恢复。
- * - 重连严格核对 `core.id` 永久身份并推进代次（`generation`），拒绝旧代次的回复与事件。
+ * Long-lived local core control session and automatic recovery state machine (SIGO-256 / SIGO-257):
+ * - Maintains one long-lived framed `CoreRpcSession` per local core socket.
+ * - Unified heartbeat and active probe state machine (superseding SIGO-256's interim `probeCoreAlive`):
+ *   a single business RPC timeout keeps the cached directory and marks `stale`; prolonged inactivity runs an
+ *   independent active probe, confirming unreachable only if the probe fails.
+ * - Connection close immediately enters capped exponential backoff reconnect with random jitter, tracking `attempt` and `nextRetryAt`.
+ * - Pauses heartbeats and backoff timers during system suspend without counting consecutive failures; probes immediately on resume without penalty.
+ * - Strictly verifies permanent `core.id` identity on reconnect and advances `generation`, rejecting replies and events from prior generations.
  */
 export class LocalCoreSessionManager {
   readonly #entries = new Map<string, ManagedCoreEntry>();
@@ -169,7 +170,7 @@ export class LocalCoreSessionManager {
     return this.#suspended;
   }
 
-  /** 订阅本机 core 控制会话建立/重连恢复事件（供共享 `EnvironmentProjection` 挂载单条逻辑事件订阅）。 */
+  /** Subscribe to local core control session open/reconnect recovery events (used by shared `EnvironmentProjection` to attach a single logical event subscription). */
   onSessionOpened(listener: (event: LocalCoreSessionOpenedEvent) => void): () => void {
     this.#sessionOpenedListeners.add(listener);
     return () => {
@@ -177,7 +178,7 @@ export class LocalCoreSessionManager {
     };
   }
 
-  /** 订阅本机 core 会话状态与目录新鲜度变化（供共享 `EnvironmentProjection` 推送状态事件）。 */
+  /** Subscribe to local core session state and directory freshness changes (used by shared `EnvironmentProjection` to push status events). */
   onStatusChanged(listener: (event: LocalCoreStatusChangedEvent) => void): () => void {
     this.#statusChangedListeners.add(listener);
     return () => {
@@ -185,7 +186,7 @@ export class LocalCoreSessionManager {
     };
   }
 
-  /** 确保某个本机 core socket 已建立长期 `CoreRpcSession`（不发起 `terminal.list`）。 */
+  /** Ensure a long-lived `CoreRpcSession` is established for a local core socket (without calling `terminal.list`). */
   async ensureConnected(
     path: string,
     signal?: AbortSignal,
@@ -195,13 +196,13 @@ export class LocalCoreSessionManager {
     return { session, status: this.#toStatus(entry) };
   }
 
-  /** 读取某个 socket 当前打开着的长期会话（不触发建连）。 */
+  /** Get the currently open long-lived session for a socket without triggering a connection. */
   getOpenSession(path: string): CoreRpcSession | undefined {
     const entry = this.#entries.get(path);
     return entry?.session && entry.session.state === "open" ? entry.session : undefined;
   }
 
-  /** 按永久 `coreId` 查找已打开的长期会话（用于共享投影寻址，不依赖 `terminal.list` 缓存）。 */
+  /** Find an open long-lived session by permanent `coreId` (for shared projection addressing without relying on `terminal.list` cache). */
   getOpenSessionByCoreId(
     activePaths: readonly string[],
     coreId: string,
@@ -216,7 +217,7 @@ export class LocalCoreSessionManager {
     return undefined;
   }
 
-  /** 由共享事件投影同步目录新鲜度、最近同步时间与非致命事件流/补读降级状态。 */
+  /** Sync directory freshness, last sync time, and non-fatal stream/backfill degradation state from shared event projection. */
   updateProjectionFreshness(
     path: string,
     freshness: DirectoryFreshness,
@@ -243,13 +244,13 @@ export class LocalCoreSessionManager {
     return status;
   }
 
-  /** 读取某个 socket 当前的受管会话状态摘要。 */
+  /** Read the current managed session status summary for a socket. */
   status(path: string): LocalCoreStatus | undefined {
     const entry = this.#entries.get(path);
     return entry ? this.#toStatus(entry) : undefined;
   }
 
-  /** 列出全部受管 socket 的状态摘要。 */
+  /** List status summaries for all managed sockets. */
   statuses(): ReadonlyMap<string, LocalCoreStatus> {
     const result = new Map<string, LocalCoreStatus>();
     for (const [path, entry] of this.#entries) {
@@ -258,7 +259,7 @@ export class LocalCoreSessionManager {
     return result;
   }
 
-  /** 移除不再属于当前来源列表的旧 socket 会话。 */
+  /** Remove old socket sessions no longer present in the active source list. */
   prune(activePaths: readonly string[]): void {
     const keep = new Set(activePaths);
     for (const [path, entry] of this.#entries) {
@@ -272,9 +273,9 @@ export class LocalCoreSessionManager {
   }
 
   /**
-   * 接收桌面主进程上报的系统睡眠/唤醒事件：
-   * - `suspend`：暂停所有心跳与退避计时器，不计入连续失败。
-   * - `resume`：清除睡眠退避惩罚，立即主动复核全部受管本机 core 会话。
+   * Handle system suspend/resume power events reported by the desktop main process:
+   * - `suspend`: pause all heartbeats and backoff timers without counting consecutive failures.
+   * - `resume`: clear sleep backoff penalties and immediately probe all managed local core sessions.
    */
   async notifyPower(
     event: CorePowerEventKind,
@@ -322,7 +323,7 @@ export class LocalCoreSessionManager {
           const alive = await session.resumeHeartbeat({ probe: true });
           if (alive || entry.identityLocked || this.#suspended || this.#closed) return;
         }
-        // 唤醒时会话已断或探测失败：清零睡眠前的失败惩罚并立即复核重连。
+        // Session already disconnected or probe failed on wake: clear pre-sleep failure penalty and immediately recheck/reconnect.
         this.#clearReconnectTimer(entry);
         entry.attempt = 0;
         entry.nextRetryAt = null;
@@ -333,7 +334,7 @@ export class LocalCoreSessionManager {
     return "probing";
   }
 
-  /** 获取某个 socket 上已建立且仍存活的长期会话与最新缓存快照（不额外发起 `terminal.list`）。 */
+  /** Get an open, live long-lived session and latest cached snapshot for a socket without issuing `terminal.list`. */
   getOpenByCoreId(
     activePaths: readonly string[],
     coreId: string,
@@ -357,7 +358,7 @@ export class LocalCoreSessionManager {
     return undefined;
   }
 
-  /** 按当前活跃 socket 列出已打开且有缓存的本地会话（用于查找远端机器目标而不阻塞在慢目录上）。 */
+  /** List open local sessions with cached snapshots across active sockets (used to find remote Machine targets without blocking on slow directories). */
   listOpenSnapshots(activePaths: readonly string[]): ManagedDirectorySnapshot[] {
     const allowed = new Set(activePaths);
     const snapshots: ManagedDirectorySnapshot[] = [];
@@ -380,8 +381,9 @@ export class LocalCoreSessionManager {
   }
 
   /**
-   * 经长期会话读取单个本机 core 的目录。
-   * 单次 `terminal.list` 超时/业务暂败但核心经统一心跳/主动探测确认仍活时，返回缓存快照与 `freshness: "stale"`。
+   * Read a single local core's directory via its long-lived session.
+   * On a single `terminal.list` timeout or transient RPC failure when heartbeat/active probe confirms the core is still
+   * alive, returns the cached snapshot with `freshness: "stale"`.
    */
   async readDirectory(
     path: string,
@@ -398,7 +400,7 @@ export class LocalCoreSessionManager {
         timeoutMs: this.#directoryTimeoutMs,
         ...(options.signal && { signal: options.signal }),
       });
-      // 拒绝旧代次回复：若调用期间会话已被新代次替换，不得覆盖新状态。
+      // Reject replies from superseded generations so a newer session cannot be overwritten.
       if (entry.session !== session || entry.generation !== sessionGeneration) {
         throw new CoreSessionError("stream", "closed", {
           method: "terminal.list",
@@ -478,7 +480,7 @@ export class LocalCoreSessionManager {
         }
       }
 
-      // 非单次 RPC 暂败或统一主动探测已确认失联：回收坏会话并按状态机进入重连。
+      // Non-transient RPC failure or active probe confirmed unreachable: reclaim broken session and enter reconnect state machine.
       if (session.state === "open" && !transientRpcFailure) {
         session.close("Directory read failed on core session.");
       }
@@ -501,13 +503,13 @@ export class LocalCoreSessionManager {
     }
   }
 
-  /** 主动关闭所有受管会话（Companion 停止时调用）。 */
+  /** Actively close all managed sessions (called when Companion stops). */
   close(): void {
     this.#closed = true;
     this.reset();
   }
 
-  /** 清空现有会话与身份锁定，允许后续按新来源重新建连（切换 core 选择时调用）。 */
+  /** Clear existing sessions and identity locks so future connections can re-establish from new sources (called on core selection switch). */
   reset(): void {
     const closing: CoreRpcSession[] = [];
     for (const entry of this.#entries.values()) {
@@ -684,7 +686,7 @@ export class LocalCoreSessionManager {
     sinceAt: number,
     signal?: AbortSignal,
   ): Promise<boolean> {
-    // 慢 RPC 期间同一会话已有其他回复或通知，证明 core 进程仍存活。
+    // Other replies or notifications on the same session during a slow RPC prove the core process is still alive.
     if (session.lastActivityAt > sinceAt && session.state === "open") {
       return true;
     }
@@ -699,7 +701,7 @@ export class LocalCoreSessionManager {
 
   #handleHeartbeat(entry: ManagedCoreEntry, event: CoreHeartbeatEvent): void {
     if (this.#closed || this.#entries.get(entry.path) !== entry) return;
-    // 拒绝旧代次心跳事件。
+    // Reject heartbeat events from prior generations.
     if (event.generation !== entry.generation) return;
 
     if (event.outcome === "ok") {
@@ -747,7 +749,7 @@ export class LocalCoreSessionManager {
     session: CoreRpcSession,
     closeError: CoreSessionError,
   ): void {
-    // 拒绝旧代次会话的关闭回调。
+    // Reject close callbacks from prior session generations.
     if (entry.session !== session) return;
     entry.session = undefined;
     if (this.#closed || this.#entries.get(entry.path) !== entry) return;
@@ -781,7 +783,7 @@ export class LocalCoreSessionManager {
     }
 
     if (this.#suspended) {
-      // 睡眠期间连接断开不计入连续失败、不排退避，等系统唤醒时立即复核。
+      // Disconnects during suspend do not count as consecutive failures or schedule backoff; recheck immediately on wake.
       entry.state = "reconnecting";
       entry.nextRetryAt = null;
       this.#emitStatusChanged(entry);
@@ -855,7 +857,7 @@ export class LocalCoreSessionManager {
     try {
       await this.#ensureSession(entry);
     } catch {
-      // 失败状态、诊断日志与下一次退避已在 #ensureSession 中统一处理。
+      // Failure state, diagnostics, and next backoff are handled uniformly in #ensureSession.
     }
   }
 

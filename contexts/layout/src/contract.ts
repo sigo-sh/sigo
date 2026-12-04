@@ -46,7 +46,7 @@ const tab = z.looseObject({ id, name: z.string().nullish(), root: nodeSchema });
 const space = z.looseObject({
   id,
   name: z.string().nullish(),
-  /** 终端实际启动目录（SIGO-197）：首终端目录不可用时，其它客户端按它显示自动名称、推断所在检出。 */
+  /** Actual Terminal launch directory (SIGO-197): when the first Terminal's directory is unavailable, other clients use this for auto-naming and inferring the checkout. */
   folder: z.string().nullish(),
   tabs: z.array(tab),
 });
@@ -77,7 +77,7 @@ const documentShape: z.ZodObject<
 > = z.looseObject({ spaces: z.array(space) });
 export type LayoutDocument = z.infer<typeof documentShape>;
 const layoutDocumentSchema = z.custom<LayoutDocument>(
-  // 验证可识别的结构，写回时保留 core 原有的 JSON 属性。
+  // Validate recognizable structure while preserving any extra JSON properties from core on write-back.
   (value) => documentShape.safeParse(value).success,
 );
 
@@ -135,10 +135,10 @@ type SplitTarget = {
   direction: typeof direction;
 };
 const splitTarget: SplitTarget = { ...paneTarget, direction };
-/** 客户端给出的启动目录（目标机上的绝对路径）；环境核对可用后才用它，否则退回主目录。 */
+/** Launch directory provided by the client (absolute path on target machine); environment uses it if valid, otherwise falls back to home. */
 const folder = z.string().trim().min(1).max(4096);
 
-/** 新终端放在哪：新 Space、某个 Space 的新标签，或拆分某个窗格（ADR-0008）。 */
+/** Where to place the new Terminal: a new Space, a new Tab in a Space, or a split of a Pane (ADR-0008). */
 type TerminalPlacementSchema = z.ZodDiscriminatedUnion<
   [
     z.ZodObject<{
@@ -158,12 +158,12 @@ type TerminalPlacementSchema = z.ZodDiscriminatedUnion<
   "kind"
 >;
 export const terminalPlacementSchema: TerminalPlacementSchema = z.discriminatedUnion("kind", [
-  // 新 Space 的名字可以不给：不给（或以后清空）就按首个终端当前所在的检出/目录自动命名（SIGO-197）。
-  // folder 是「＋」时目标机上焦点终端的实际 cwd；不给或不可用时环境退回主目录。
+  // Name for a new Space is optional: if omitted (or cleared later), auto-name from the first Terminal's checkout/directory (SIGO-197).
+  // `folder` is the actual cwd of the focused Terminal on the target machine when clicking "+"; falls back to home if omitted or invalid.
   z.object({ kind: z.literal("space"), name: name.optional(), folder: folder.optional() }),
   z.object({ kind: z.literal("tab"), spaceId: id }),
   z.object({ ...splitTarget, kind: z.literal("split") }),
-  // 独立的放置方式让旧版环境拒绝请求，避免忽略目录继承后在别处启动。
+  // Separate placement kind so older environments reject the request instead of ignoring directory inheritance and starting elsewhere.
   z.object({
     ...splitTarget,
     kind: z.literal("split-current-directory"),
@@ -172,7 +172,7 @@ export const terminalPlacementSchema: TerminalPlacementSchema = z.discriminatedU
 ]);
 export type TerminalPlacement = z.infer<typeof terminalPlacementSchema>;
 
-/** 运行什么：只开登录 shell，或在登录 shell 里跑一条命令（agent 预设只是命令文本的预填）。 */
+/** What to launch: a login shell only, or a command inside a login shell (agent presets simply prefill the command text). */
 type TerminalLaunchSchema = z.ZodDiscriminatedUnion<
   [
     z.ZodObject<{ kind: z.ZodLiteral<"shell"> }>,
@@ -190,12 +190,12 @@ export const terminalLaunchSchema: TerminalLaunchSchema = z.discriminatedUnion("
 ]);
 export type TerminalLaunch = z.infer<typeof terminalLaunchSchema>;
 
-/** 新建 worktree 的名字：沿用 core 终端名的字符集（ADR-0008），只能是目录名的一段，不含 `.`、`/`。 */
+/** Name for a new worktree: reuses core Terminal name charset (ADR-0008); single directory segment without `.` or `/`. */
 export const worktreeNameSchema: z.ZodString = z.string().regex(/^[a-z0-9_-]{1,32}$/);
 
 /**
- * 新建 worktree 的分支名：这里只挡掉明显不行的（以 `-` 开头会被当成选项、`@{` 会被 git 展开成别的分支、
- * 空白和控制字符）；环境再用 `git check-ref-format --branch` 定论。
+ * Branch name for a new worktree: rejects obviously invalid names here (leading `-` looks like an option, `@{` expands
+ * in git, whitespace and control chars); environment runs `git check-ref-format --branch` as the final check.
  */
 export const worktreeBranchSchema: z.ZodString = z
   .string()
@@ -203,7 +203,7 @@ export const worktreeBranchSchema: z.ZodString = z
   .max(255)
   .regex(/^(?!-)(?!.*@\{)[^\s\p{Cc}]+$/u);
 
-/** 新建 worktree（ADR-0008）：在 Space 所在仓库旁 `<仓库名>.worktrees/<name>` 建工作树，分支从所选工作树的 HEAD 创建。 */
+/** Create a worktree (ADR-0008): placed at `<repo-name>.worktrees/<name>` next to the Space's repo, branching from the selected worktree's HEAD. */
 type NewWorktreeSchema = z.ZodObject<{ name: z.ZodString; branch: z.ZodString }>;
 export const newWorktreeSchema: NewWorktreeSchema = z.object({
   name: worktreeNameSchema,
@@ -229,7 +229,7 @@ type SplitPaneIntentSchema = z.ZodObject<{
   tabId: z.ZodString;
   kind: z.ZodLiteral<"split-pane">;
 }>;
-/** 关掉窗格或标签后里面的终端怎么处理：keep 保留运行（默认，清掉共享标签防止被另一端挂回），end 结束。 */
+/** What to do with Terminals inside a closed Pane or Tab: `keep` leaves them running (default; clears shared labels to prevent reattach), `end` terminates them. */
 const closeDisposition = z.enum(["keep", "end"]).optional();
 
 type ClosePaneIntentSchema = z.ZodObject<{
@@ -245,7 +245,7 @@ type CloseTabIntentSchema = z.ZodObject<{
   kind: z.ZodLiteral<"close-tab">;
   disposition: z.ZodOptional<z.ZodEnum<{ keep: "keep"; end: "end" }>>;
 }>;
-/** 重命名可以清空（SIGO-197）：空名表示恢复按首个终端位置自动命名。 */
+/** Rename allows clearing (SIGO-197): an empty name restores auto-naming from the first Terminal's location. */
 const renameName = z.string().trim().max(100);
 
 type RenameIntentSchema = z.ZodObject<{
@@ -268,7 +268,7 @@ type ResizeSplitIntentSchema = z.ZodObject<{
   splitId: z.ZodString;
   sizes: z.ZodArray<SplitSizeSchema>;
 }>;
-/** 侧栏按检出归组后的完整 Space 顺序（SIGO-198）；id 集合必须和当前文档完全一致，否则按过期处理。 */
+/** Full Space order in the sidebar after checkout grouping (SIGO-198); ID set must match the current document or it is treated as obsolete. */
 type ReorderSpacesIntentSchema = z.ZodObject<{
   kind: z.ZodLiteral<"reorder-spaces">;
   order: z.ZodArray<z.ZodString>;
@@ -288,10 +288,10 @@ type LayoutIntentSchema = z.ZodDiscriminatedUnion<
 >;
 
 export const layoutIntentSchema: LayoutIntentSchema = z.discriminatedUnion("kind", [
-  // 新建终端（ADR-0008）：环境先经 core run 开终端，再按 placement 写布局；写布局失败就 kill 刚开的终端。
-  // worktree 是环境给出的工作树标识（仓库投影里的工作树），由环境解析成 cwd；Space 没有所在仓库时为 null，用主目录。
-  // newWorktree 给了就先在该仓库新建工作树（分支从 worktree 指的工作树的 HEAD 创建），终端开在新工作树里。
-  // name 是任务名：写进终端 labels、窗格标题，放新标签时也作标签名。
+  // Create Terminal (ADR-0008): environment runs the Terminal via core first, then writes layout by placement (kills it if layout write fails).
+  // `worktree` is a worktree identifier from repository projection, resolved to cwd by environment; null when Space is not in a repo (uses home).
+  // When `newWorktree` is provided, create that worktree first (branching from `worktree`'s HEAD) and launch the Terminal inside it.
+  // `name` is the task name: written to Terminal labels, Pane title, and Tab name when placed in a new Tab.
   z.object({
     kind: z.literal("create-terminal"),
     id: creationId,
@@ -301,7 +301,7 @@ export const layoutIntentSchema: LayoutIntentSchema = z.discriminatedUnion("kind
     newWorktree: newWorktreeSchema.optional(),
     name: name.optional(),
   }),
-  // 把一个已有终端放进焦点窗格旁边的新窗格。
+  // Place an existing Terminal into a new Pane beside the focused Pane.
   z.object({
     kind: z.literal("split-pane"),
     ...paneTarget,
@@ -311,12 +311,12 @@ export const layoutIntentSchema: LayoutIntentSchema = z.discriminatedUnion("kind
   }),
   z.object({ kind: z.literal("close-pane"), ...paneTarget, disposition: closeDisposition }),
   z.object({ kind: z.literal("close-tab"), ...tabTarget, disposition: closeDisposition }),
-  // 重命名 Space（不带 tabId）或其中的标签（带 tabId），两者共用一个 intent。空名恢复自动命名。
+  // Rename a Space (no tabId) or a Tab within it (with tabId) using one intent; empty name restores auto-naming.
   z.object({ kind: z.literal("rename"), spaceId: id, tabId: id.optional(), name: renameName }),
-  // 把标签挪到同一 Space 里的第 index 位（从 0 起，超出时放到最后）。
+  // Move a Tab to index within the same Space (0-based; clamped to the end if out of bounds).
   z.object({ kind: z.literal("move-tab"), ...tabTarget, index: z.number().int().nonnegative() }),
-  // 拖动分隔线松手后写回一组窗格的权重：splitId 是 row/column 节点，sizes 按顺序列出它的全部子节点。
-  // 子节点和发起拖动时对不上（被别的设备拆分、关闭或换序）时按过期处理，不写入。
+  // Persist Pane weights after dragging a divider: `splitId` is the row/column node and `sizes` lists all children in order.
+  // Treated as obsolete without writing if children changed concurrently (split, closed, or reordered by another device).
   z.object({
     kind: z.literal("resize-split"),
     ...tabTarget,
@@ -326,20 +326,20 @@ export const layoutIntentSchema: LayoutIntentSchema = z.discriminatedUnion("kind
       .min(2)
       .max(64),
   }),
-  // 按检出归组后的 Space 顺序写回共享文档（SIGO-198）：与 Herdr App 的 space.move 收敛到同一顺序。
-  // 只重排已有的 Space，不增删；id 集合和文档对不上（另一端刚新建或关闭）时按过期处理，不写。
+  // Write back Space order grouped by checkout to the shared document (SIGO-198), converging with Herdr App's `space.move`.
+  // Reorders existing Spaces only; treated as obsolete without writing if the ID set changed concurrently.
   z.object({ kind: z.literal("reorder-spaces"), order: z.array(id).max(1024) }),
 ]);
 export type LayoutIntent = z.infer<typeof layoutIntentSchema>;
 
-/** 环境认得的 intent 种类。 */
+/** Intent kinds recognized by the environment. */
 export const layoutIntentKinds: readonly LayoutIntent["kind"][] = layoutIntentSchema.options.map(
   (option) => option.shape.kind.value,
 );
 
 /**
- * 请求体里的 intent 种类不认得（例如 SIGO-111 起删掉的 `create-space` / `create-tab`）。环境据此回
- * `unsupported_intent`，和形状不对的 `invalid_request` 区分开，旧客户端能看出是协议变了（ADR-0008）。
+ * True when the intent kind in the body is unrecognized (such as `create-space` / `create-tab` removed in SIGO-111).
+ * Environment replies with `unsupported_intent` to distinguish protocol changes from malformed `invalid_request` (ADR-0008).
  */
 export function isUnsupportedIntent(body: unknown): boolean {
   const kind = z.object({ intent: z.object({ kind: z.string() }) }).safeParse(body);
@@ -349,7 +349,7 @@ export function isUnsupportedIntent(body: unknown): boolean {
 export const layoutTargetSchema: z.ZodObject<{
   coreId: z.ZodString;
 }> = z.object({ coreId: id });
-/** `/api/layout/watch` 订阅目标：兼容单 core（`coreId`）与多 core 复用单条连接（`coreIds`）。 */
+/** `/api/layout/watch` subscription target: supports a single core (`coreId`) or multiplexing multiple cores (`coreIds`). */
 export const layoutWatchTargetSchema: z.ZodUnion<
   readonly [z.ZodObject<{ coreId: z.ZodString }>, z.ZodObject<{ coreIds: z.ZodArray<z.ZodString> }>]
 > = z.union([layoutTargetSchema, z.object({ coreIds: z.array(id).min(1).max(64) })]);
@@ -421,9 +421,9 @@ export const layoutReceiptSchema: z.ZodObject<{
 });
 
 /**
- * 布局变化流的一条事件（`/api/layout/watch`，NDJSON）：订阅和重连时先给当前快照，之后文档版本变化各给一次。
- * 除布局本身外只带不读 Git 的轻量信息：各 Space 的首终端落点和用户主目录，用于和完整读取一致地起名；
- * 仓库投影仍随下一次完整读取刷新（ADR-0017）。
+ * One event on the layout watch stream (`/api/layout/watch`, NDJSON): sends the current snapshot on subscribe and reconnect,
+ * then emits on each document version change. Includes only lightweight non-git info alongside the layout (first Terminal
+ * places and user home dir) for consistent naming; repository projections refresh on the next full read (ADR-0017).
  */
 type LayoutStreamEventSchema = z.ZodObject<{
   kind: z.ZodLiteral<"snapshot">;
@@ -441,10 +441,10 @@ export const layoutStreamEventSchema: LayoutStreamEventSchema = z.object({
 });
 export type LayoutStreamEvent = z.infer<typeof layoutStreamEventSchema>;
 
-/** 布局流单条事件的上限：布局文档本身最大 1 MiB，留出包装的余量。 */
+/** Maximum size of a single layout stream event: document cap is 1 MiB, leaving room for envelope fields. */
 const MAX_LAYOUT_EVENT_LENGTH = 2 * 1024 * 1024;
 
-/** 按行读布局流；一条事件超上限或最后一行不完整就报错，由客户端重连后从新快照开始。 */
+/** Read layout events line by line; throws if an event exceeds the limit or trails off incomplete so the client reconnects with a fresh snapshot. */
 export async function* readLayoutEvents(
   chunks: AsyncIterable<string>,
 ): AsyncGenerator<LayoutStreamEvent> {
@@ -465,21 +465,21 @@ export async function* readLayoutEvents(
 
 export interface TerminalSpace {
   spaceId: string;
-  /** Space 展示名；布局里没起名时按首个终端的实际位置、再按它在布局里的序号补「Space N」。 */
+  /** Space display name; when unnamed in layout, falls back to first Terminal's location, then "Space N" by layout index. */
   name: string;
 }
 
-/** Space 展示名的来源：Git 检出根、首个终端落点和目标机用户主目录。 */
+/** Sources for Space display name: git checkout root, first Terminal place, and target machine user home dir. */
 export interface SpaceNameSources {
-  /** Space 所在检出的根目录；有仓库投影时优先用它，worktree 的目录名才不会被子目录顶替。 */
+  /** Space checkout root; preferred when repository projection is present so worktree names aren't masked by subdirectories. */
   checkoutPath?: string | null | undefined;
-  /** 首个有 cwd 的终端落点；没有仓库时用它，和 Herdr App 的 place 一致。 */
+  /** Place of the first Terminal with a cwd; used when no repo is present, matching Herdr App's place. */
   place?: string | null | undefined;
-  /** 目标机用户主目录；只用于把主目录显示成 `~`（Herdr App 的 folder_name）。 */
+  /** Target machine user home dir; used solely to display home as `~` (matching Herdr App's `folder_name`). */
   home?: string | null | undefined;
 }
 
-/** 一个文件夹的展示名：最后一段；主目录显示 `~`（与 Herdr App 的 folder_name 一致）。 */
+/** Display name for a folder: final path segment, or `~` for the home directory (matching Herdr App's `folder_name`). */
 export function folderName(
   path: string | null | undefined,
   home?: string | null,
@@ -494,8 +494,8 @@ export function folderName(
 }
 
 /**
- * Space 的展示名：显式名称 > 检出/首终端落点目录名 > Space folder 目录名 > 「Space N」。
- * 与 Herdr App 的 `space_name()` 一致：首终端换目录后名称跟着它，而不是停在创建时的 folder。
+ * Space display name: explicit name > checkout/first Terminal place folder > Space folder > "Space N".
+ * Matches Herdr App's `space_name()`: follows the first Terminal's cwd rather than staying on the initial folder.
  */
 export function spaceDisplayName(
   space: { name?: string | null | undefined; folder?: string | null | undefined },
@@ -507,8 +507,8 @@ export function spaceDisplayName(
 }
 
 /**
- * Space 的落点：布局顺序里第一个有 cwd 的终端，没有时用 Space 的 folder（首个终端的实际启动目录）。
- * 仓库投影和展示名共用这一处，名字和分支不会来自两个不同的目录（ADR-0019）。
+ * Space place: the first Terminal with a cwd in layout order, or the Space's `folder` (first Terminal's initial dir).
+ * Shared by repository projection and display naming so name and branch never come from different directories (ADR-0019).
  */
 export function spacePlace(
   space: LayoutDocument["spaces"][number],
@@ -522,7 +522,7 @@ export function spacePlace(
   return typeof folder === "string" && folder.trim() ? folder.trim() : undefined;
 }
 
-/** 一份布局里各 Space 的落点，按 Space id 索引；算不出落点的 Space 不出现。 */
+/** Places of all Spaces in a layout, indexed by Space ID; Spaces with no resolvable place are omitted. */
 export function spacePlaces(
   document: LayoutDocument | null | undefined,
   cwds: ReadonlyMap<string, string>,
@@ -541,12 +541,12 @@ function containsTerminal(node: LayoutNode, terminal: string): boolean {
   return node.type === "block" && node.content?.terminal === terminal;
 }
 
-/** 按 Space 和它在布局里的序号起名；调用方传入与侧栏相同的 `spaceName()`。 */
+/** Compute a display name from a Space and its layout index; callers pass the same `spaceName()` used by the sidebar. */
 export type SpaceNameOf = (space: LayoutDocument["spaces"][number], index: number) => string;
 
 /**
- * 终端所属的 Space：按布局文档顺序取第一个出现的位置。
- * 终端不在任何窗格里（或布局还没读到时）返回 undefined，调用方退回其它副标题。
+ * Space owning a Terminal: first occurrence in layout document order.
+ * Returns undefined when the Terminal is not in any Pane (or layout hasn't loaded), letting callers fall back to another subtitle.
  */
 export function spaceOfTerminal(
   document: LayoutDocument | null | undefined,
@@ -568,14 +568,14 @@ function collectTerminals(node: LayoutNode, into: string[]): void {
   else if (node.type === "block" && node.content?.terminal) into.push(node.content.terminal);
 }
 
-/** 一个窗格树里的终端，按布局顺序，一个窗格一项（同一终端放进两个窗格就出现两次）。 */
+/** Terminals in a Pane tree in layout order, one entry per Pane (a Terminal in two Panes appears twice). */
 export function nodeTerminals(node: LayoutNode): string[] {
   const terminals: string[] = [];
   collectTerminals(node, terminals);
   return terminals;
 }
 
-/** Space 各标签里每个窗格放的终端，按布局顺序，一个窗格一项（同一终端放进两个窗格就出现两次）。 */
+/** Terminals across all Panes in all Tabs of a Space in layout order, one entry per Pane (a Terminal in two Panes appears twice). */
 export function paneTerminals(space: LayoutDocument["spaces"][number]): string[] {
   const terminals: string[] = [];
   for (const { root } of space.tabs) {

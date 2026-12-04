@@ -13,9 +13,10 @@ import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
 import { createDevice } from "./environment-client.ts";
 import { scanQrCode as scan } from "./qr-scan.ts";
 
-// Seam 2/3：桌面「添加手机」（DeskAddPhone 画板）。桌面登录后点「添加手机」，测试像手机相机一样
-// 解码页面上画出的二维码（jsQR 读像素，不读页面里的链接文本），再用 Node 侧「手机」走 @sigo/access/client
-// 的真实流程。对话框随之显示「已连接」；开着「新设备需批准」也不用核对码；同一张码第二次扫被拒。
+// Seam 2/3: Desktop "Add phone" (DeskAddPhone board). After desktop sign-in and clicking "Add phone",
+// the test decodes the rendered QR code like a phone camera (jsQR reads pixels, not link text on the page),
+// then runs the real @sigo/access/client flow from a Node "phone". The dialog shows "connected",
+// bypasses the verification code even when "Approve new devices" is on, and rejects a second scan of the same code.
 
 let site: AccountSite | undefined;
 let root: string | undefined;

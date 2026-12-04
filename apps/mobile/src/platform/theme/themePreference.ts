@@ -1,9 +1,9 @@
-/** mobile 的渲染主题。Sigo 默认深色工作台；系统给 light 时跟随。 */
+/** Rendered theme for mobile. Sigo defaults to the dark workbench and follows OS light mode when active. */
 export type ResolvedTheme = "dark" | "light";
 
 /**
- * OS appearance → 渲染主题。RN `useColorScheme()` 返回 null（未挂原生模块 / 首帧）时回落 dark，
- * 与 Sigo 现有工作台一致，避免先白闪再变暗。
+ * OS appearance -> rendered theme. Falls back to dark when RN `useColorScheme()` returns null
+ * (native module unmounted or first frame), matching the existing Sigo workbench and avoiding a white flash.
  */
 export function resolveTheme(scheme: "dark" | "light" | null | undefined): ResolvedTheme {
   return scheme === "light" ? "light" : "dark";

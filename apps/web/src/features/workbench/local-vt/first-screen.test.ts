@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { FirstScreen } from "./first-screen.ts";
 
-// 第一屏收齐的判断（SIGO-293）：重放一口气到达后停顿 32 ms 即算收齐；一直刷屏最多等 1 s；只报一次。
+// First-screen completion check (SIGO-293): consider complete 32 ms after the replay burst pauses; wait at most 1 s during continuous output; report only once.
 
 let ready = 0;
 let screen: FirstScreen;
@@ -37,7 +37,7 @@ test("重放连续到达时等它停下 32 ms 才算收齐", () => {
   vi.advanceTimersByTime(1);
   expect(ready).toBe(1);
   expect(screen.done).toBe(true);
-  // 之后的输出是新的 PTY 输出，不再报告。
+  // Subsequent output is new PTY output and should not report again.
   screen.activity();
   vi.advanceTimersByTime(100);
   expect(ready).toBe(1);

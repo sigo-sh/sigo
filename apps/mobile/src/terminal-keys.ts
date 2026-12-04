@@ -1,11 +1,11 @@
-// iPad 硬件键盘直接打进终端（expo-libghostty 原生收键）时的字节修正。
+// Byte normalization when typing directly into the terminal on an iPad hardware keyboard (expo-libghostty native key handling).
 //
-// UIKit 交给 ghostty 的 ctrl 组合键字符已经是控制字符（ctrl-c 的 characters 是 U+0003），ghostty 再按
-// 「带 ctrl 的未知键」编码成 CSI-u：ctrl-c 发出 `ESC [ 3 ; 5 u`，ctrl-a 发出 `ESC [ 1 ; 5 u`。远端程序
-// 没有开 kitty 键盘协议时读不懂，要还原成传统的单字节控制字符（0x03、0x01）。只改「码位 < 0x20、修饰
-// 只有 ctrl（5）」这一种，且排除 Tab（9）、Enter（13）、Escape（27）：kitty 协议里它们本身就是这几个
-// 键码，ghostty 只在远端开了 kitty 键盘协议时才对 ctrl+Tab / ctrl+Enter / ctrl+Esc 发 CSI-u，还原会丢掉
-// ctrl。其他序列原样保留。
+// Characters passed by UIKit to ghostty for ctrl chords are already control characters (ctrl-c has characters U+0003),
+// which ghostty re-encodes as "unknown key with ctrl" in CSI-u: ctrl-c emits `ESC [ 3 ; 5 u`, ctrl-a emits `ESC [ 1 ; 5 u`.
+// Remote programs without kitty keyboard protocol enabled cannot parse this, so restore them to legacy single-byte control characters (0x03, 0x01).
+// Only rewrite cases where codepoint < 0x20 and modifier is ctrl-only (5), excluding Tab (9), Enter (13), and Escape (27):
+// in kitty protocol those share the same keycodes, and ghostty only emits CSI-u for ctrl+Tab / ctrl+Enter / ctrl+Esc when kitty keyboard protocol is active;
+// rewriting them would drop ctrl. All other sequences are left untouched.
 
 const ESC = 0x1b;
 const LEFT_BRACKET = 0x5b; // [
@@ -14,10 +14,10 @@ const CTRL = 0x35; // 5
 const U = 0x75; // u
 const DIGIT_0 = 0x30;
 const DIGIT_9 = 0x39;
-/** kitty 协议里 Tab、Enter、Escape 的键码与控制字符同值，这三种 CSI-u 是真正的功能键组合。 */
+/** In kitty protocol, Tab, Enter, and Escape keycodes match their control-character values, so these three CSI-u forms are genuine functional chords. */
 const FUNCTIONAL_KEYS: ReadonlySet<number> = new Set([0x09, 0x0d, 0x1b]);
 
-/** 在 `offset` 处读 `ESC [ n ; 5 u`（n 一到两位、0 < n < 32，不含 9、13、27）：命中时返回控制字符与序列长度。 */
+/** Read `ESC [ n ; 5 u` at `offset` (one or two digits for n, 0 < n < 32, excluding 9, 13, 27): returns control byte and sequence length on match. */
 function ctrlChord(
   bytes: readonly number[],
   offset: number,
@@ -37,7 +37,7 @@ function ctrlChord(
   return { byte: value, length: cursor + 3 - offset };
 }
 
-/** 把 ghostty 误编码的 ctrl 组合键（`ESC [ n ; 5 u`，n < 32，Tab/Enter/Esc 除外）还原成单字节控制字符。 */
+/** Restore ghostty-misencoded ctrl chords (`ESC [ n ; 5 u`, n < 32 except Tab/Enter/Esc) back to single-byte control characters. */
 export function legacyControlKeys(bytes: readonly number[]): number[] {
   const out: number[] = [];
   let offset = 0;

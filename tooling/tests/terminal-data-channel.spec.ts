@@ -18,19 +18,19 @@ import {
 import { cleanUp, coreRpc, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// SIGO-284：Companion 本机二进制 WebSocket 数据通道（ADR-0028）。`sigo start` 起真实 Companion，
-// Node 侧以本机主人身份打开 `/api/terminal/records`，断言线上记录与 PTY 的外部结果：
-// - 握手的鉴权（cookie、Origin、子协议），协议夹具即可；
-// - 一条通道挂多个终端，收到的终端字节与程序写进 PTY 的字节逐字节一致（真实 core，emit-bytes.py 自己落盘的副本是独立来源）；
-// - 接管+RESIZE 一条记录后，输入记录按顺序写进 PTY（真实 core，probe.py 的 keys 与 grid）。
-// 受信设备的 observe 证明与撤权立即结束在 apps/companion/test/terminal-data-channel.test.ts（真实 Access）。
+// SIGO-284: Companion local binary WebSocket data channel (ADR-0028). `sigo start` launches a real Companion,
+// and Node opens `/api/terminal/records` as Local owner to assert wire records and external PTY results:
+// - Handshake auth (cookie, Origin, subprotocol) works with the protocol fixture;
+// - Multiple terminals mounted on one channel match bytes written by programs to PTY byte-for-byte (real core; emit-bytes.py's own file copy is the independent ground truth);
+// - After one take+RESIZE record, input records are written to PTY in order (real core; probe.py's keys and grid).
+// Trusted device observe proof and immediate close on revocation are covered in apps/companion/test/terminal-data-channel.test.ts (real Access).
 
 test.setTimeout(120_000);
 
 const hc = process.env.SIGO_TEST_HC;
 const emitter = fileURLToPath(new URL("./emit-bytes.py", import.meta.url));
 
-/** 像 `sigo open` 一样兑换一个本机主人 cookie。 */
+/** Redeem a Local owner cookie like `sigo open`. */
 async function ownerCookie(local: LocalEnvironment) {
   const credential = readLocalCredential(String(local.env.SIGO_STATE_DIR));
   if (!credential) throw new Error("没有本机凭据。");
@@ -44,7 +44,7 @@ async function ownerCookie(local: LocalEnvironment) {
   return cookie;
 }
 
-/** 发一个 WebSocket 升级请求，只看握手结果（101 或错误状态与错误码）。 */
+/** Send a WebSocket upgrade request and check only the handshake result (101 or error status and code). */
 function upgrade(origin: string, headers: Record<string, string>) {
   return new Promise<{ status: number; error?: string; protocol?: string }>((resolve, reject) => {
     const request = httpRequest(new URL(TERMINAL_RECORDS_PATH, origin), {
@@ -80,11 +80,11 @@ function upgrade(origin: string, headers: Record<string, string>) {
   });
 }
 
-/** Node 侧的数据通道客户端：收下行记录，按挂载拼终端字节。 */
+/** Node-side data channel client: receives downstream records and concatenates terminal bytes per mount. */
 async function openChannel(origin: string, cookie: string) {
   const url = new URL(TERMINAL_RECORDS_PATH, origin);
   url.protocol = "ws:";
-  // Node 的 WebSocket（undici）允许带额外请求头：本机主人 cookie 与本机页面来源。
+  // Node's WebSocket (undici) accepts extra request headers: Local owner cookie and local page Origin.
   const socket = new WebSocket(url, {
     protocols: [TERMINAL_RECORDS_PROTOCOL],
     headers: { Cookie: cookie, Origin: origin },
@@ -219,10 +219,10 @@ test("一条通道挂三个终端（真实 core）：每个终端收到的字节
       const payload = readFileSync(join(root, `payload-${seed}`));
       expect(payload.length).toBeGreaterThan(150_000);
       expect(received.subarray(begin, received.indexOf("<<END>>")).equals(payload)).toBe(true);
-      // 另一个输出程序的字节没有混进来。
+      // Bytes from the other emitter did not bleed into this mount.
       expect(received.includes(`seed${3 - seed}-`)).toBe(false);
     }
-    // 大块输出按单条上限切成多条记录。
+    // Large output chunks are split into multiple records within the per-record size cap.
     const sizes = channel.records.flatMap((record) =>
       record.kind === "output" && record.mountId === 11 ? [record.data.length] : [],
     );
@@ -249,7 +249,7 @@ test("接管+RESIZE 一条记录后输入记录按顺序写进 PTY（真实 core
     channel.send({
       kind: "mount",
       mountId: 1,
-      // 可见挂载的接管才是获得注意；后台挂载的接管只预定尺寸（SIGO-299）。
+      // Only taking control on a visible mount counts as attention; taking control on a background mount only reserves dimensions (SIGO-299).
       visible: true,
       reference: { environmentId: local.environmentId, coreId, address: "t7" },
     });
@@ -267,7 +267,7 @@ test("接管+RESIZE 一条记录后输入记录按顺序写进 PTY（真实 core
     );
     if (taken?.kind !== "control") throw new Error("没有接管回执。");
 
-    // 40 条输入记录一次发出：ASCII、中文（多字节跨记录）、控制字符。
+    // 40 input records sent at once: ASCII, multi-byte CJK across records, and control characters.
     const pieces = Array.from({ length: 40 }, (_, index) =>
       Buffer.from(index % 3 === 0 ? `你${index}` : index % 3 === 1 ? `k${index}` : "\x03"),
     );
@@ -291,7 +291,7 @@ test("接管+RESIZE 一条记录后输入记录按顺序写进 PTY（真实 core
   }
 });
 
-/** 本机主人读终端目录，取唯一 core 的 id。 */
+/** Local owner reads the terminal directory and picks the single core's ID. */
 async function coreDirectory(local: LocalEnvironment) {
   const owner = await local.owner();
   const directory = (await (await owner("/api/terminals")).json()) as {

@@ -6,26 +6,26 @@ import { z } from "zod";
 import { parseJson } from "./http.ts";
 import { accountIdentities } from "./schema.ts";
 
-// Sign in with Apple 中 better-auth 没覆盖的部分：
-// - client_secret：Apple 要求用开发者密钥（.p8）签 ES256 JWT，最长 6 个月；这里每次用到时现签，不存长期 secret。
-// - iOS 原生登录：App 拿到的 identityToken 只能证明身份，服务还要用授权码换 refresh token，删号时才能撤销。
-// - 删号撤销：App Store 审核指南 5.1.1(v) 要求删号时调用 Apple 的 /auth/revoke。
+// Sign in with Apple pieces not covered by better-auth:
+// - client_secret: Apple requires an ES256 JWT signed with the developer key (.p8), valid up to 6 months; signed on demand here instead of storing a long-lived secret.
+// - iOS native sign-in: the app's identityToken proves identity only; the service also exchanges the authorization code for a refresh token so it can be revoked on account deletion.
+// - Account deletion revocation: App Store Review Guideline 5.1.1(v) requires calling Apple's /auth/revoke when deleting an account.
 
 const APPLE_ORIGIN = "https://appleid.apple.com";
 const APPLE_TOKEN_URL = `${APPLE_ORIGIN}/auth/token`;
 const APPLE_REVOKE_URL = `${APPLE_ORIGIN}/auth/revoke`;
-/** 现签的 client_secret 只在本次请求里用，有效期取短。 */
+/** Freshly signed client_secret is used only for the current request, so keep TTL short. */
 const CLIENT_SECRET_TTL_SECONDS = 600;
 const TIMEOUT_MS = 10_000;
 
 export interface AppleConfig {
-  /** Web 登录用的 Services ID（better-auth 的 clientId）。 */
+  /** Services ID for Web sign-in (better-auth clientId). */
   servicesId: string;
-  /** iOS App 的 bundle id：原生 identityToken 的 aud，也是原生授权码换 token 时的 client_id。 */
+  /** iOS App bundle id: aud of the native identityToken and client_id when exchanging the native authorization code. */
   bundleId: string;
   teamId: string;
   keyId: string;
-  /** 开发者密钥 .p8 的 PKCS#8 PEM。 */
+  /** PKCS#8 PEM of the developer key (.p8). */
   privateKey: string;
 }
 
@@ -50,8 +50,8 @@ function pemBody(pem: string) {
 }
 
 /**
- * Apple 的 client_secret：ES256 JWT，iss = Team ID，sub = client_id，aud = Apple，kid = 开发者密钥 id。
- * WebCrypto 的 ECDSA 签名本就是 JWS 要求的 r||s 格式。
+ * Apple client_secret: ES256 JWT with iss = Team ID, sub = client_id, aud = Apple, kid = developer key id.
+ * WebCrypto ECDSA signatures are already in the r||s format required by JWS.
  */
 export async function appleClientSecret(config: AppleConfig, clientId: string): Promise<string> {
   const key = await crypto.subtle.importKey(
@@ -79,7 +79,7 @@ export async function appleClientSecret(config: AppleConfig, clientId: string): 
 
 const jwtClaimsSchema = z.looseObject({ sub: z.string().min(1), aud: z.string().min(1) });
 
-/** 读 JWT 的 sub 与 aud，不验签：只用于 TLS 直连 Apple 拿到的 token，或已由 better-auth 验过签的 token。 */
+/** Reads JWT sub and aud without signature verification: used only for tokens received directly from Apple over TLS or already verified by better-auth. */
 function readClaims(token: string) {
   const payload = token.split(".")[1];
   if (!payload) return;
@@ -103,7 +103,7 @@ const tokenResponseSchema = z.object({
   id_token: z.string().min(1),
 });
 
-/** 用 iOS 原生授权码换 Apple token（client_id 为 bundle id）；失败返回 undefined。 */
+/** Exchanges an iOS native authorization code for Apple tokens (client_id is bundle id); returns undefined on failure. */
 async function exchangeNativeCode(config: AppleConfig, code: string) {
   const response = await fetch(APPLE_TOKEN_URL, {
     method: "POST",
@@ -124,7 +124,7 @@ async function exchangeNativeCode(config: AppleConfig, code: string) {
   return { refreshToken: parsed.data.refresh_token, sub: claims.sub };
 }
 
-/** `POST /api/auth/apple/native-sign-in` 的请求体（contract 里的 appleNativeSignInSchema）。 */
+/** Request body for `POST /api/auth/apple/native-sign-in` (`appleNativeSignInSchema` in contract). */
 export interface NativeSignIn {
   identityToken: string;
   nonce: string;
@@ -134,9 +134,9 @@ export interface NativeSignIn {
 }
 
 /**
- * iOS 原生登录：先用授权码换 refresh token 并核对它与 identityToken 是同一 Apple 用户，
- * 再交给 better-auth 的 idToken 登录（验签、aud、nonce），成功后把 refresh token 加密存进该登录身份。
- * 任一步失败都不留下会话。
+ * iOS native sign-in: first exchanges the authorization code for a refresh token and verifies it belongs to the same Apple user as identityToken,
+ * then hands off to better-auth's idToken sign-in (verifies signature, aud, nonce), and encrypts and stores the refresh token on that identity.
+ * Leaves no session behind if any step fails.
  */
 export async function signInNatively(
   config: AppleConfig,
@@ -177,18 +177,18 @@ export async function signInNatively(
   return new Response(text, response);
 }
 
-/** 换到却没用上的 refresh token 当场撤销，不在 Apple 那边留下授权。 */
+/** Immediately revokes an exchanged refresh token that was not used so no grant remains on Apple's side. */
 async function discard(config: AppleConfig, refreshToken: string) {
   try {
     await revoke(config, config.bundleId, refreshToken, "refresh_token");
   } catch {
-    // 尽力而为：登录已经失败，撤销不成只会让这个 token 在 Apple 那边闲置。
+    // Best-effort: sign-in has already failed; failing to revoke only leaves this token unused on Apple's side.
   }
 }
 
 const signInResponseSchema = z.object({ token: z.string().min(1) });
 
-/** 把原生登录换到的 refresh token 写进对应的 Apple 登录身份（与 better-auth 同样按密钥加密）。 */
+/** Stores the refresh token obtained from native sign-in on the matching Apple identity (encrypted with the same secret as better-auth). */
 export async function storeAppleRefreshToken(
   db: Database,
   secret: string,
@@ -208,7 +208,7 @@ export async function storeAppleRefreshToken(
   return updated.length > 0;
 }
 
-/** Apple 撤销失败：账号保持原样，客户端提示稍后重试。 */
+/** Apple revocation failed: account remains intact and the client prompts the user to retry later. */
 export class AppleRevokeFailed extends Error {
   override name = "AppleRevokeFailed";
 }
@@ -216,9 +216,9 @@ export class AppleRevokeFailed extends Error {
 const revokeErrorSchema = z.object({ error: z.string() });
 
 /**
- * 删号前撤销该账号全部 Apple 登录身份的 token。client_id 取自存下的 id_token 的 aud
- *（Web 登录是 Services ID，原生登录是 bundle id），撤销时用同一个 client 的 secret。
- * token 已失效（用户已在 Apple ID 设置里停用）视为已撤销；其他失败抛 AppleRevokeFailed，删号中止。
+ * Revokes tokens for all Apple identities of the account before deletion. client_id comes from the stored id_token aud
+ * (Services ID for Web sign-in, bundle id for native sign-in), and the corresponding client's secret is used to revoke.
+ * An already-invalid token (user disabled it in Apple ID settings) counts as revoked; other failures throw AppleRevokeFailed and abort deletion.
  */
 export async function revokeAppleTokens(
   db: Database,
@@ -242,7 +242,7 @@ export async function revokeAppleTokens(
   for (const identity of identities) {
     const stored = identity.refreshToken ?? identity.accessToken;
     if (!stored) continue;
-    // 有 Apple 身份却没配置 Apple：撤销不了，不能悄悄删号。
+    // Apple identity exists but Apple is not configured: cannot revoke, so do not silently delete the account.
     if (!config) throw new AppleRevokeFailed("Apple is not configured.");
     const clientId = identity.idToken ? readClaims(identity.idToken)?.aud : undefined;
     if (clientId !== config.servicesId && clientId !== config.bundleId)
@@ -253,8 +253,8 @@ export async function revokeAppleTokens(
 }
 
 /**
- * 调 Apple 的 /auth/revoke。Apple 回 invalid_grant 表示 token 已失效，视为已撤销；
- * 网络错误或其他失败抛 AppleRevokeFailed。
+ * Calls Apple's /auth/revoke. Apple returning invalid_grant means the token is already invalid and counts as revoked;
+ * network errors or other failures throw AppleRevokeFailed.
  */
 async function revoke(
   config: AppleConfig,

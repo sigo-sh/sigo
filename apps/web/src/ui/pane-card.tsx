@@ -4,43 +4,44 @@ import type * as React from "react";
 import { cn } from "./lib/utils.ts";
 import { StatusDot, type Status } from "./status-badge.tsx";
 
-/** 卡片状态：Inbox 的四个分组，加上进程已退出。 */
+/** Card status: the four Inbox groups plus exited process. */
 type PaneCardStatus = Status | "exited";
 
-/** 卡片主体：终端画布或对话视图（决策 0028，切换只换主体）。 */
+/** Card body: terminal canvas or chat view (decision 0028; switching replaces body only). */
 type PaneCardView = "terminal" | "chat";
 
 interface PaneCardProps extends Omit<React.ComponentProps<"section">, "title"> {
-  /** 状态图标；`attention` 时外加一圈 `status-attention-ring`，`exited` 时图标换红叉、标题变 `fg-muted`。 */
+  /** Status icon; `attention` adds a `status-attention-ring`, `exited` swaps to a red cross and `fg-muted` title. */
   status: PaneCardStatus;
-  /** 焦点卡片：`surface-card` + `elevation-lift`；非焦点 `surface-card-dim` + `elevation-rest`，内容不降不透明度。 */
+  /** Focused card: `surface-card` + `elevation-lift`; unfocused: `surface-card-dim` + `elevation-rest` without dimming content opacity. */
   focused: boolean;
   title: string;
-  /** 副标题 `agent · worktree`；失联时是电脑名。空串不画。 */
+  /** Subtitle `agent · worktree`, or computer name when offline. Omitted when empty. */
   meta?: string;
-  /** 电脑失联：图标换空心圆、标题变 `fg-muted`、`aria-label` 加「，电脑失联」。主体调暗由外层 `data-core="lost"` 样式做。 */
+  /** Computer offline: hollow circle icon, `fg-muted` title, appends ", computer offline" to `aria-label`. Body dimming is handled by outer `data-core="lost"` styles. */
   offline?: boolean;
-  /** 头部右侧：控制状态等短提示；和标题挤在同一行，不换行。 */
+  /** Header right: short status hints such as control state; stays on the same line as title without wrapping. */
   actions?: React.ReactNode;
-  /** 头部下方整宽的提示条（`TakeoverBanner`）。 */
+  /** Full-width notice bar below header (`TakeoverBanner`). */
   notice?: React.ReactNode;
-  /** 底部条，三选一：等你回复条、退出条、失联条。对话视图里请求卡片取代等你回复条，调用方此时不传它。 */
+  /** Footer bar, one of: needs-you reply bar, exited bar, or offline bar. In chat view, request card replaces the reply bar so caller omits it. */
   footer?: React.ReactNode;
-  /** 头部最右侧的窗格菜单；`终端 | 对话` 切换也在菜单里。 */
+  /** Header far-right pane menu; also contains the `Terminal | Chat` view toggle. */
   menu?: React.ReactNode;
-  /** 当前主体，默认终端。 */
+  /** Active body view; defaults to terminal. */
   view?: PaneCardView | undefined;
-  /** 有对话记录可看；false 时主体留在终端。 */
+  /** Whether chat history is available; when false, body stays on terminal. */
   chatAvailable?: boolean;
-  /** 对话视图主体，一般是 `<ChatThread bare />`；`view="chat"` 且 `chatAvailable` 时换掉终端主体。 */
+  /** Chat view body, typically `<ChatThread bare />`; replaces terminal body when `view="chat"` and `chatAvailable`. */
   chat?: React.ReactNode;
 }
 
 /**
- * 工作台窗格卡片（PaneCard 画板，决策 0021–0027）：圆角 10、1px 环（阴影 token 自带，不占布局），焦点靠表面和阴影区分，
- * 非焦点内容不降不透明度；等你处理加琥珀描边。32px 头部只有一行（对齐 Herdr App）：状态图标、标题、副标题、
- * 弹性空白、`actions`、菜单；窄卡片里先截副标题再截标题，不换行，终端主体始终拿到整卡高度。
- * 当前表面另以 `--pane-card-surface` 暴露给主体，终端拿它当默认底色，焦点切换时整卡一起变亮（决策 0023）。
+ * Workbench pane card (PaneCard board, decisions 0021-0027): 10px radius, 1px ring (from shadow token without affecting layout),
+ * focus distinguished by surface and shadow without reducing unfocused content opacity; amber outline when needs-you.
+ * Single-line 32px header (aligned with Herdr App): status icon, title, subtitle, flex spacer, `actions`, menu.
+ * Narrow cards truncate subtitle before title without wrapping, so the terminal body always receives full height.
+ * Exposes `--pane-card-surface` to the body as the default terminal background so the entire card brightens together on focus (decision 0023).
  */
 function PaneCard({
   status,
@@ -64,7 +65,7 @@ function PaneCard({
   const muted = exited || offline;
   const label = `${title} terminal${exited ? ", process exited" : ""}${offline ? ", computer offline" : ""}`;
   return (
-    // 先展开外来属性：作为右键菜单等触发器（asChild）时，自己的 data-slot 不被覆盖。
+    // Spread incoming props first so our data-slot is not overwritten when used as a context-menu trigger (asChild).
     <section
       {...props}
       aria-label={label}
@@ -100,7 +101,7 @@ function PaneCard({
               {title}
             </span>
             {meta && (
-              // 副标题先让位：窄卡片里先截副标题，标题最后才截。
+              // Subtitle yields first: narrow cards truncate subtitle before title.
               <span data-slot="pane-subtitle" className="min-w-0 truncate text-fg-subtle">
                 {meta}
               </span>
@@ -115,7 +116,7 @@ function PaneCard({
         )}
       </header>
       {notice}
-      {/* 切到对话时终端主体卸载而不是 display:none：隐藏的画布会量到 0×0，进而把 PTY 尺寸改小。 */}
+      {/* Unmount terminal body instead of display:none when switching to chat: a hidden canvas measures 0x0 and shrinks the PTY size. */}
       {!showChat && (
         <div data-slot="pane-card-content" className="min-h-0 flex-1 p-3">
           {children}

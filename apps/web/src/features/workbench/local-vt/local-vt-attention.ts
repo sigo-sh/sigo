@@ -1,10 +1,10 @@
-// 一个本地终端窗格的接管与尺寸（ADR-0016 修订，SIGO-291/299）：
-// - 获得注意（窗格变为可见、挂上时可见、窗口回到前台、舞台就地切过来）才按本窗格尺寸发「接管 + RESIZE」，不等回执；
-//   后台挂着、窗格尺寸变化、别处接手都不算获得注意，两端不来回抢尺寸。
-// - 本端持有时 PTY 跟着布局引擎给的行列走；后台终端几何稳定后由舞台预定尺寸（presize：租约挂起、不收输入）。
-// - 点开前尺寸仍不一致时由舞台的 prepare 兜底：改尺寸并等程序重画完（`redrawn`）。
-// - 被接走的一端重新获得注意时先撤提示条、等窗格重排，再一次接管到位。
-// 只管接管状态与尺寸请求；数据流挂载与输入由 local-vt-stream / local-vt-input 负责。
+// Takeover and sizing for a local terminal pane (ADR-0016 revision, SIGO-291/299):
+// - Only gaining attention (pane becoming visible, visible on mount, window foregrounded, stage presenting in place) sends "takeover + RESIZE" at this pane's size without waiting for ack;
+//   background mounts, pane resizes, or another client taking control do not count as gaining attention, avoiding ping-pong resizing.
+// - When this client holds control, the PTY follows the grid from the layout engine; for background terminals after geometry settles, the stage presizes them (presize: suspended lease, no input).
+// - When size still mismatches on click, stage prepare handles fallback: resize and wait for program redraw completion (`redrawn`).
+// - When the displaced side regains attention, it clears the banner, waits for pane relayout, and takes control once cleanly.
+// Handles only takeover state and resize requests; stream mounting and input are handled by local-vt-stream / local-vt-input.
 import type { ControlHolder, TerminalGrid } from "@sigo/terminals/contract";
 import type { Dispatch, SetStateAction } from "react";
 
@@ -17,9 +17,9 @@ import {
 } from "../terminal-session-types.ts";
 import type { LocalMount, LocalMountEvent } from "./local-channel.ts";
 
-/** 重新获得注意时最多等提示条撤掉这么多帧，之后照常接管。 */
+/** Max frames to wait for the banner to dismiss when regaining attention before taking control anyway. */
 const BANNER_WAIT_FRAMES = 6;
-/** 重绘时缩小的尺寸留多久再改回：程序要先读到缩小后的尺寸。 */
+/** How long to hold the shrunk size during redraw before restoring: the program needs to observe the shrunk size first. */
 const REDRAW_RESTORE_MS = 100;
 
 type ControlEvent = Extract<LocalMountEvent, { t: "control" }>;
@@ -33,17 +33,17 @@ export interface AttentionPorts {
   readonly setError: Dispatch<SetStateAction<string>>;
   readonly setNotice: Dispatch<SetStateAction<TakeoverNotice | undefined>>;
   readonly reportViewers: (viewers: readonly ControlHolder[]) => void;
-  /** 失联恢复后的自动重附着（SIGO-257）：首次获得注意时别的设备持有就不接管。 */
+  /** Auto-reattach after disconnect recovery (SIGO-257): yield on first attention if another device holds control. */
   readonly recovery?: boolean | undefined;
-  /** 恢复门控：新首帧与本次输入权就绪前为 true。 */
+  /** Recovery gate: true until both the new first frame and current input ownership are ready. */
   readonly setRecoveryGated?: ((gated: boolean) => void) | undefined;
-  /** 此刻的数据流挂载（远程电脑卸下、断线重挂期间没有）。 */
+  /** Current stream mount (absent while a remote environment is unmounted or reconnecting). */
   readonly mount: () => LocalMount | undefined;
-  /** core 回报的 PTY 尺寸。 */
+  /** PTY size reported by core. */
   readonly pty: () => TerminalGrid | undefined;
-  /** 本地画面此刻的网格。 */
+  /** Current grid of the local screen. */
   readonly drawn: () => TerminalGrid | undefined;
-  /** 准备中的接管没成：第一屏按现有画面就绪。 */
+  /** Pending takeover during prepare failed: treat first screen as ready using the existing screen. */
   readonly reportReady: () => void;
 }
 
@@ -54,37 +54,37 @@ export class LocalVtAttention {
   readonly #ports: AttentionPorts;
   #owner: "none" | "self" | "other" = "none";
   #takingId: number | undefined;
-  /** 本机最近确实拿到过输入权（别处接手时才挂提示条）。 */
+  /** This client recently held input ownership (show banner only when another client takes control). */
   #held = false;
-  /** 等回执的预定尺寸（后台挂载的接管，SIGO-299）。 */
+  /** Pending presize awaiting ack (background mount takeover, SIGO-299). */
   #presizeId: number | undefined;
   #settlePresize: (() => void) | undefined;
-  /** 预定尺寸拿到了本端挂起的租约：之后几何再变照改尺寸（Companion 只认挂起的本端租约）。 */
+  /** Presize acquired a suspended lease for this client: resize directly on later geometry changes (Companion only honors our suspended lease). */
   #presized = false;
-  /** 最近一次按布局请求的 PTY 尺寸：同一尺寸不重复发。 */
+  /** Most recent PTY size requested per layout: skip duplicate sends for the same grid. */
   #requested: TerminalGrid | undefined;
-  /** 布局引擎上次给的行列（单画布）。 */
+  /** Last grid provided by the layout engine (single canvas). */
   #laidOut: TerminalGrid | undefined;
-  /** 获得注意时还接不了管（视图没挂、视口没排好版）：等排好版再接。 */
+  /** Attention gained before takeover was possible (view unmounted or viewport not laid out yet): take control once laid out. */
   #attending = false;
-  /** 舞台就地把窗格换到了前台（`onPresented`），React 的可见性还没跟上。 */
+  /** Stage switched this pane to the foreground in place (`onPresented`) before React visibility caught up. */
   #presented = false;
-  /** 被接走时挂了提示条（本端之前持有）：重新获得注意时先撤提示条。 */
+  /** Banner shown when displaced (previously held by this client): dismiss banner first on regaining attention. */
   #bannered = false;
-  /** 等提示条撤掉、窗格重新排版的那一帧。 */
+  /** Frame waiting for banner dismissal and pane relayout. */
   #unbanner: number | undefined;
-  /** 用户点了它、正等第一屏（SIGO-293）：已按窗格尺寸接管，PTY 跟上且重画收齐才算就绪。 */
+  /** User clicked it and is waiting for the first screen (SIGO-293): took control at pane size; ready once PTY catches up and redraw completes. */
   #preparing = false;
-  /** 点击兜底：等程序按新尺寸重画完（通道 worker 回 `redrawn`）。 */
+  /** Click fallback: waiting for program redraw at new size (`redrawn` from channel worker). */
   readonly #redraws = new Set<() => void>();
-  /** 程序收到 SIGWINCH 会不会重画（通道 worker 按尺寸变化后有没有出字学到的，SIGO-296）；还不知道时为 undefined。 */
+  /** Whether the program redraws on SIGWINCH (learned by the channel worker from whether output follows size changes, SIGO-296); undefined while unknown. */
   #programRedraws: boolean | undefined;
   /**
-   * 恢复门控（SIGO-257）：失联恢复后的自动重附着，新首帧、控制状态与本次输入权都就绪前为 true。
-   * 期间首次获得注意沿用接管仲裁：别的设备持有就不接管（只有用户再输入才接管）。
+   * Recovery gate (SIGO-257): true during auto-reattach after disconnect recovery until the new first frame, control state, and input ownership are ready.
+   * First attention claim during this period follows takeover arbitration: yield if another device holds control (only user input takes control).
    */
   #recovering: boolean;
-  /** 这次挂载已收到过控制状态。 */
+  /** Control state has been received at least once on this mount. */
   #controlled = false;
 
   constructor(ports: AttentionPorts) {
@@ -93,7 +93,7 @@ export class LocalVtAttention {
     if (this.#recovering) ports.setRecoveryGated?.(true);
   }
 
-  /** 恢复门控：画面已出来、控制状态已知、没有接管在途时解除。 */
+  /** Recovery gate: release once screen is painted, control state is known, and no takeover is in flight. */
   #settleRecovery() {
     if (!this.#recovering) return;
     if (!this.#ports.viewer.painted || !this.#controlled || this.#takingId !== undefined) return;
@@ -105,28 +105,28 @@ export class LocalVtAttention {
     return this.#presented;
   }
 
-  /** 本端持有输入权且没有接管在途。 */
+  /** This client holds input ownership with no takeover in flight. */
   ownsInput(): boolean {
     return this.#owner === "self" && this.#takingId === undefined;
   }
 
-  /** 本端定网格：持有输入权，或接管已发出（画面已按窗格尺寸本地 reflow）。 */
+  /** This client determines the grid: holds input ownership or has sent a takeover (screen locally reflowed to pane size). */
   ownsGrid(): boolean {
     return this.#owner === "self" || this.#takingId !== undefined;
   }
 
-  /** 本端的接管还在等回执。 */
+  /** Takeover from this client is still awaiting ack. */
   get taking(): boolean {
     return this.#takingId !== undefined;
   }
 
-  /** 窗格此刻对用户可见（React 可见性，或舞台已就地切过来）。 */
+  /** Pane is currently visible to the user (React visibility or presented in place by the stage). */
   #shown(): boolean {
     const { viewer, host } = this.#ports;
     return (viewer.visible || this.#presented) && !host()?.closest("[hidden]");
   }
 
-  /** 按窗格算接管的目标行列：布局引擎给的优先，单终端页按视口量。 */
+  /** Compute target grid for the pane: prefer layout engine grid, or measure viewport on standalone terminal pages. */
   #target(): TerminalGrid | undefined {
     const container = this.#ports.viewport();
     const view = this.#ports.viewer.terminal;
@@ -144,7 +144,7 @@ export class LocalVtAttention {
     mount?.resize(target.cols, target.rows);
   }
 
-  /** 数据流卸下：接管状态清掉。 */
+  /** Stream detached: clear takeover state. */
   reset(): void {
     this.#takingId = undefined;
     this.#owner = "none";
@@ -167,8 +167,8 @@ export class LocalVtAttention {
   }
 
   /**
-   * 等第一屏期间就按窗格尺寸接管（用户点了它就是获得注意）：程序收到 SIGWINCH 的重画在切过去之前画完，
-   * 切过去那一帧就是新尺寸的完整画面。
+   * Take control at pane size while waiting for the first screen (user clicked it, counting as attention):
+   * SIGWINCH redraw finishes before switching, so the first displayed frame is already complete at the new size.
    */
   prepare(): void {
     this.#preparing = true;
@@ -178,13 +178,13 @@ export class LocalVtAttention {
     if (this.#owner === "self") {
       if (!sameGrid(this.#ports.pty(), target)) this.#resize(mount, target);
     } else if (this.#takingId === undefined) {
-      // 用户点了它就是获得注意：先报可见（后台挂载的接管只预定尺寸，SIGO-299）。
+      // User clicked it, which counts as gaining attention: report visible first (background mount takeover only presizes, SIGO-299).
       mount.setVisible(true);
       this.#take(mount, target);
     }
   }
 
-  /** 第一屏到了以后能不能算就绪：准备中时要等 PTY 是窗格尺寸。 */
+  /** Whether the screen can be considered ready once the first frame arrives: while preparing, wait for PTY to match pane size. */
   settlePrepared(): boolean {
     const target = this.#laidOut;
     if (this.#preparing && target && !sameGrid(this.#ports.pty(), target)) return false;
@@ -192,7 +192,7 @@ export class LocalVtAttention {
     return true;
   }
 
-  /** 控制状态变了（含接管与预定尺寸的回执）。 */
+  /** Control state changed (including takeover and presize acks). */
   control(event: ControlEvent): void {
     this.#owner = event.owner;
     const firstControl = !this.#controlled;
@@ -213,7 +213,7 @@ export class LocalVtAttention {
       this.#presized = false;
     }
     if (viewer.visible) reportViewers(event.viewers);
-    // 恢复期间第一份控制状态到了：之前留着的获得注意按仲裁兑现。
+    // First control state arrived during recovery: fulfill any held attention claim per arbitration.
     if (firstControl && this.#recovering && this.#attending) this.claim(true);
     this.#settleRecovery();
   }
@@ -222,9 +222,9 @@ export class LocalVtAttention {
     this.#presizeId = undefined;
     this.#settlePresize?.();
     if (event.take === "taken") this.#presized = true;
-    // 没预定成（别的设备持有）：尺寸不会跟上，点击兜底不再等。
+    // Presize failed (another device holds control): size will not catch up, stop waiting in click fallback.
     else if (this.#takingId === undefined) this.cancelRedraws();
-    // 等回执期间被点开：补上获得注意的接管。
+    // Clicked while waiting for ack: follow up with attention-based takeover.
     if (this.#ports.viewer.visible || this.#presented) this.claim(true);
   }
 
@@ -233,7 +233,7 @@ export class LocalVtAttention {
     if (event.take !== "conflict" && event.take !== "unavailable") return;
     this.cancelRedraws();
     this.#ports.setError("Another device just took control. Type again to take control back.");
-    // 等第一屏时的接管没成：不再等新尺寸，按现有画面就绪。
+    // Takeover while waiting for the first screen failed: stop waiting for the new size and report ready with the existing screen.
     if (this.#preparing) {
       this.#preparing = false;
       this.#ports.reportReady();
@@ -241,8 +241,8 @@ export class LocalVtAttention {
   }
 
   /**
-   * 舞台就地切场景（SIGO-290）：窗格换到前台就是获得注意，在点击的同一任务里按布局引擎给的行列接管（本地画面
-   * 当场 reflow，不等 PTY）。返回 true 时调用方把视口同步排好、定位到最新。
+   * Stage switches scenes in place (SIGO-290): pane moving to foreground counts as gaining attention, taking control at layout grid
+   * in the same click task (local screen reflows immediately without waiting for PTY). Returns true so caller lays out viewport and scrolls to latest.
    */
   presentedChanged(shown: boolean): boolean {
     this.#presented = shown;
@@ -256,15 +256,15 @@ export class LocalVtAttention {
     return true;
   }
 
-  /** 窗格藏起来：不再在前台，撤掉还没兑现的那次接管。变为可见时由调用方在挂上数据流后 `claim(true)`。 */
+  /** Pane hidden: no longer in foreground, cancel any unfulfilled takeover. Caller calls `claim(true)` on becoming visible after mounting stream. */
   hidden(): void {
     this.#presented = false;
     this.#attending = false;
   }
 
   /**
-   * 布局引擎给出窗格行列（单画布，每次重排）：本机持有输入权时 PTY 当场跟着窗格尺寸。后台标签的终端不跟每次
-   * 重排，几何稳定后由舞台预定；别人持有时不动，等获得注意再接管。
+   * Layout engine reports pane grid (single canvas, every relayout): resize PTY immediately when this client holds control.
+   * Background tab terminals skip per-relayout updates and are presized by the stage after geometry settles; terminals held by others wait for attention.
    */
   followLayout(next: TerminalGrid): void {
     const first = this.#laidOut === undefined;
@@ -281,8 +281,9 @@ export class LocalVtAttention {
   }
 
   /**
-   * 几何稳定后预定后台终端的 PTY 尺寸（SIGO-299）：本机持有过的（租约挂起）直接改尺寸；没人持有的发后台挂载的
-   * 接管。前台的按注意接管；别的设备持有的不抢；PTY 已是这个尺寸的不发。返回 Promise 时等回执。
+   * Presize a background terminal's PTY after geometry settles (SIGO-299): if previously held by us (suspended lease), resize directly;
+   * if unheld, send a background mount takeover. Foreground panes take control on attention; terminals held by other devices are left alone;
+   * skip if PTY already matches. Returns a Promise when waiting for an ack.
    */
   presize(target: TerminalGrid): Promise<void> | undefined {
     const mount = this.#ports.mount();
@@ -304,17 +305,18 @@ export class LocalVtAttention {
   }
 
   /**
-   * 点开前的兜底（SIGO-299）：尺寸仍不一致时按布局改尺寸，等程序按新尺寸重画完；上限由调用方给，到时照常切过去。
+   * Click fallback before switching (SIGO-299): when size still mismatches, resize per layout and wait for program redraw completion;
+   * caller sets the upper timeout and switches regardless once expired.
    */
   prepareRedraw(signal: AbortSignal): Promise<void> | undefined {
     const mount = this.#ports.mount();
     const target = this.#laidOut;
     if (!mount || !target || !this.#ports.viewer.terminal) return undefined;
-    // 程序不重画（静态输出）：等不来新画面，当帧切过去，本地 reflow 就是最终画面；尺寸由获得注意的接管去改。
+    // Program does not redraw (static output): no new frame will arrive, switch immediately using local reflow; attention takeover updates size.
     if (this.#programRedraws === false) return undefined;
     if (sameGrid(this.#ports.pty(), target) && this.#presizeId === undefined) return undefined;
     if (this.#owner === "other") {
-      // 别的设备持有：用户点了它就是获得注意（ADR-0016），先报可见再接管；回执前画面在后台按新尺寸重画。
+      // Held by another device: user clicking it counts as gaining attention (ADR-0016), report visible before takeover; screen redraws in background before ack.
       if (this.#takingId === undefined) this.#takeOnClick(mount, target, signal);
     } else if (this.#presizeId === undefined) void this.presize(target);
     mount.redraw(target.cols, target.rows);
@@ -328,7 +330,7 @@ export class LocalVtAttention {
     });
   }
 
-  /** 通道 worker 学到程序收到 SIGWINCH 会不会重画（SIGO-296）。 */
+  /** Channel worker learned whether the program redraws on SIGWINCH (SIGO-296). */
   programRedraws(redraws: boolean): void {
     this.#programRedraws = redraws;
   }
@@ -339,7 +341,7 @@ export class LocalVtAttention {
     signal.addEventListener(
       "abort",
       () => {
-        // 又点了别处、没切过来：撤回可见，租约随之挂起。
+        // User clicked elsewhere before switching in: retract visibility so the lease suspends.
         const { viewer } = this.#ports;
         if (!viewer.visible && !this.#presented && this.#ports.mount() === mount)
           mount.setVisible(false);
@@ -348,7 +350,7 @@ export class LocalVtAttention {
     );
   }
 
-  /** 按本端尺寸接管（ADR-0016）：窗格可见、页面有注意力、画面已出来；不等回执。 */
+  /** Take control at our size (ADR-0016): pane visible, page has attention, screen painted; does not wait for ack. */
   claim(force = false): void {
     if (!this.#shown() || !hasAttention()) {
       this.#attending = false;
@@ -357,7 +359,7 @@ export class LocalVtAttention {
     }
     if (this.#takingId !== undefined) return;
     if (this.#recovering) {
-      // 恢复期间先等第一份控制状态；别的设备持有时不抢（SIGO-257），用户再输入才接管。
+      // Wait for first control state during recovery; yield if another device holds control (SIGO-257), taking control only on later input.
       if (!this.#controlled) {
         if (force) this.#attending = true;
         return;
@@ -369,7 +371,7 @@ export class LocalVtAttention {
       }
     }
     if (this.#unbanner !== undefined) {
-      // 正等提示条撤掉：这期间的尺寸变化不按旧高度接管。
+      // Waiting for banner dismissal: ignore resize events during this window so we do not take control at the old height.
       if (force) this.#attending = true;
       return;
     }
@@ -381,7 +383,7 @@ export class LocalVtAttention {
     const view = this.#ports.viewer.terminal;
     const width = view?.cellSize.width;
     if (!container || !view || !width || container.clientWidth < 16 + 4 * width) {
-      // 视图或视口还没就绪：这次获得注意留到排好版再接管。
+      // View or viewport not ready yet: hold this attention claim until layout completes.
       if (force) this.#attending = true;
       return;
     }
@@ -393,23 +395,23 @@ export class LocalVtAttention {
   #claimGrid(force: boolean, target: TerminalGrid) {
     const mount = this.#ports.mount();
     if (this.#owner === "self") {
-      // 已持有输入权：窗格变了（或重新获得注意）就按本端尺寸改 PTY（外部客户端可能改走过尺寸）。
+      // Already hold input ownership: resize PTY to our grid on pane change or regaining attention (an external client may have changed it).
       const differs = !sameGrid(target, this.#ports.pty());
       if (force || (differs && !sameGrid(this.#requested, target))) this.#resize(mount, target);
       return;
     }
-    // 别人持有或无人持有：只在获得注意时接管；后台挂着、窗格尺寸变化、别处接手都不算（ADR-0016）。
+    // Held by another or unheld: take control only on gaining attention; background mounts, pane resizes, or another client taking over do not qualify (ADR-0016).
     if (force && mount) this.#take(mount, target);
   }
 
-  /** 窗格尺寸变了（ResizeObserver）：只有挂着的那次获得注意会因此接管。 */
+  /** Pane resized (ResizeObserver): only a pending attention claim triggers takeover here. */
   resized(): void {
     this.claim(this.#attending);
   }
 
   /**
-   * 被接走的一端重新获得注意：提示条还挂着时窗格偏矮，先撤提示条，等它从页面上撤掉（最多几帧）、按撤掉后的窗格
-   * 重排，再接管一次到位（程序只收到一次 SIGWINCH）。
+   * Displaced client regains attention: pane is shorter while banner is shown, so dismiss banner first, wait for removal (a few frames max),
+   * relayout at the restored pane height, and take control once cleanly (program sees only one SIGWINCH).
    */
   #dropBanner() {
     this.#bannered = false;
@@ -418,7 +420,7 @@ export class LocalVtAttention {
     let frames = 0;
     const settle = () => {
       frames += 1;
-      // 提示条在窗格卡片里、终端视图外面：按窗格（单终端页按终端视图）找。
+      // Banner sits inside the pane card, outside the terminal view: look up by pane (or terminal view on standalone pages).
       const viewport = this.#ports.viewport();
       const pane = viewport?.closest("[data-layout-pane]") ?? viewport?.closest(".terminal-view");
       if (pane?.querySelector('[data-slot="pane-takeover"]') && frames < BANNER_WAIT_FRAMES) {
@@ -426,14 +428,14 @@ export class LocalVtAttention {
         return;
       }
       this.#unbanner = undefined;
-      // 舞台重排给出新行列（followLayout 在 attending 时接管）；没有舞台的单终端页按视口量。
+      // Stage relayout provides the new grid (followLayout takes control while attending); standalone pages without stage measure viewport.
       this.#ports.stage?.relayout();
       if (this.#attending) this.claim(true);
     };
     this.#unbanner = requestAnimationFrame(settle);
   }
 
-  /** 没有输入权时先接管（接管 + RESIZE 一条记录）；之后的输入与图片在通道 worker 里排到回执之后。 */
+  /** Take control before sending input when lacking ownership (single takeover + RESIZE record); later input and images queue behind the ack in the channel worker. */
   takeForInput(): void {
     const mount = this.#ports.mount();
     if (this.ownsInput() || this.#takingId !== undefined || !mount) return;
@@ -442,8 +444,8 @@ export class LocalVtAttention {
   }
 
   /**
-   * 输入因代次过期或未持有被拒（SIGO-300）：那是用户有意的输入，按 ADR-0016 重新接管，worker 在回执后按原顺序重发。
-   * 窗格已不可见（切走了）时不为它抢输入权：丢弃并提示没发出。
+   * Input rejected due to stale epoch or non-ownership (SIGO-300): that was intentional user input, so re-take control per ADR-0016
+   * and let the worker resend in order after the ack. If the pane is no longer visible (switched away), do not steal control: drop input and notify.
    */
   retake(): void {
     const mount = this.#ports.mount();
@@ -453,7 +455,7 @@ export class LocalVtAttention {
       mount.dropUnsent();
       return;
     }
-    // 获得注意的接管先报可见（不可见挂载上的接管只预定尺寸、不收输入，SIGO-299）。
+    // Attention-based takeover must report visible first (takeover on an invisible mount only presizes without accepting input, SIGO-299).
     mount.setVisible(true);
     this.#take(mount, target);
   }
@@ -462,7 +464,7 @@ export class LocalVtAttention {
     return this.#ports.viewer.visible && this.ownsInput() && !!this.#ports.pty();
   }
 
-  /** 尺寸不变时内核不发 SIGWINCH：行数临时减一，稍后改回，程序两次读到尺寸变化后整屏重画。 */
+  /** Kernel skips SIGWINCH when size is unchanged: temporarily decrement rows by 1 and restore shortly so the program sees two size changes and redraws the full screen. */
   redraw(): boolean {
     const current = this.#ports.pty();
     const mount = this.#ports.mount();
@@ -473,7 +475,7 @@ export class LocalVtAttention {
     };
     this.#resize(mount, shrunk);
     setTimeout(() => {
-      // 等待期间窗格改了目标尺寸（已按新尺寸发过）或连接结束，就不再改回。
+      // Skip restore if target grid changed (already sent new size) or connection ended while waiting.
       const now = this.#ports.mount();
       if (this.#ports.signal.aborted || this.#requested !== shrunk || !now) return;
       this.#resize(now, current);

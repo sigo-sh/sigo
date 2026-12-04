@@ -4,8 +4,8 @@ import { mountForTest, nextFrame } from "./testing/fixture.ts";
 import type { Mounted } from "./testing/fixture.ts";
 import type { TerminalSearchOutcome, TerminalSearchState } from "./view-api.ts";
 
-// SIGO-192：回看搜索交给宿主执行（测试里是同一线程的 libghostty-vt search），结果高亮交给渲染器。5 行终端写 30 行
-// （line-00..line-29），line-00..line-24 进历史（25 行），屏幕是 line-25..29。
+// SIGO-192: scrollback search is executed by the host (same-thread libghostty-vt search in tests), and result highlighting is handled by the renderer.
+// Writing 30 lines (line-00..line-29) into a 5-row terminal puts line-00..line-24 into scrollback (25 rows), leaving line-25..29 on screen.
 
 let mounted: Mounted | undefined;
 afterEach(() => {
@@ -27,7 +27,7 @@ describe("回看搜索", () => {
   test("搜到历史与屏幕里的匹配：当前项是最新的，在屏幕上就不滚，视口里的匹配交给渲染器高亮", async () => {
     const m = await filled();
     const state = await m.view.search("LINE-2");
-    // line-20..29：ASCII 不分大小写。
+    // line-20..29: ASCII case-insensitive.
     expect(state).toMatchObject({
       query: "LINE-2",
       total: 10,
@@ -36,7 +36,7 @@ describe("回看搜索", () => {
     });
     expect(m.view.getScroll().offset).toBe(0);
     await nextFrame();
-    // 屏幕是 line-25..29（视口第 0..4 行），全是匹配；当前项 line-29 在第 4 行。
+    // Screen shows line-25..29 (viewport rows 0..4), all matching; active match line-29 is on row 4.
     const matches = m.renderer.layer?.matches;
     expect(matches && [...matches.spans]).toEqual([
       4, 0, 4, 5, 3, 0, 3, 5, 2, 0, 2, 5, 1, 0, 1, 5, 0, 0, 0, 5,
@@ -47,12 +47,12 @@ describe("回看搜索", () => {
   test("换到历史里的匹配时滚过去，放在视口中间；首尾循环", async () => {
     const m = await filled();
     await m.view.search("line-02");
-    // 只有一个匹配，在历史第 2 行：想把它放在视口中间（第 2 行）要回看 25 行，正好到历史顶端。
+    // Single match at history row 2: centering it in the viewport (row 2) requires scrolling back 25 rows, reaching the top of history.
     expect(m.view.getScroll().offset).toBe(25);
     await nextFrame();
     expect(m.renderer.layer?.matches).toEqual({ spans: Uint32Array.of(2, 0, 2, 6), active: 0 });
 
-    // 历史第 10 行：回看 17 行时视口顶是第 8 行，它落在视口第 2 行。
+    // History row 10: scrolling back 17 rows places row 8 at viewport top, so it lands on viewport row 2.
     await m.view.search("line-10");
     expect(m.view.getScroll().offset).toBe(17);
 

@@ -19,10 +19,10 @@ import {
 const RETRY_MIN_MS = 250;
 const RETRY_MAX_MS = 5000;
 
-/** 这些事件不影响 Inbox 字段，不必补读。 */
+/** These events do not affect Inbox fields and do not need a follow-up read. */
 const IGNORED_EVENTS = new Set(["doc", "size"]);
 
-/** 这些增量事件已由共享投影携带最新字段，无需额外发 terminal.get。 */
+/** These delta events already carry up-to-date fields from the shared projection and need no extra terminal.get. */
 const DIRECT_DELTA_EVENTS = new Set([
   "title",
   "labels",
@@ -36,7 +36,7 @@ const DIRECT_DELTA_EVENTS = new Set([
 function wait(ms: number | undefined, signal: AbortSignal, wake?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     const signals = wake ? [signal, wake] : [signal];
-    // 等待开始前已经被叫醒（例如解析 socket 期间有人 refresh）：已 abort 的 signal 不会再触发事件。
+    // Already woken before waiting began (e.g. refresh called while resolving socket): an already-aborted signal will not fire again.
     if (signals.some(({ aborted }) => aborted)) return resolve();
     const timer = ms === undefined ? undefined : setTimeout(done, ms);
     function done() {
@@ -92,7 +92,7 @@ function parseRawTerminal(raw: CoreRawTerminal): CoreTerminal | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
-/** 合并增量/补读终端事实：保留已补读出的更完整 Agent 状态字段，同时合入最新目录/标签/前台字段。 */
+/** Merge delta/backfilled terminal facts: preserve richer backfilled agent status fields while merging the latest directory, label, and foreground fields. */
 function mergeTerminalFacts(
   existing: CoreTerminal | undefined,
   incoming: CoreTerminal,
@@ -116,10 +116,10 @@ function mergeTerminalFacts(
 }
 
 /**
- * Agent 投影：直接订阅 `EnvironmentProjection` 共享事件源（SIGO-261 / SIGO-264），零额外 `events.subscribe` 连接、
- * 零稳态 5 秒 `terminal.list` 轮询。
- * 收到 `missed` 或重连时整体换成新快照并标明 `origin`（`"snapshot"` / `"missed"` / `"event"`），
- * 事件里缺的字段（如 `status_ms`）经共享会话按需补读 `terminal.get` 且严格防覆盖与防复活。
+ * Agent projection: subscribes directly to the shared `EnvironmentProjection` event source (SIGO-261 / SIGO-264),
+ * with zero extra `events.subscribe` connections and zero steady-state 5s `terminal.list` polling.
+ * Replaces with a fresh snapshot marked with `origin` (`"snapshot"` / `"missed"` / `"event"`) on `missed` or reconnect,
+ * and lazily backfills missing event fields (such as `status_ms`) via `terminal.get` on the shared session with strict stale-overwrite and resurrection guards.
  */
 export class AgentProjection {
   readonly #coreSessions: CoreSessions;
@@ -142,15 +142,15 @@ export class AgentProjection {
     this.#watchPlacements = watchPlacements;
   }
 
-  /** 当前投影；还没有任何 core 连上时为 undefined。 */
+  /** Current projection; undefined until at least one core connects. */
   current(): ProjectedInbox | undefined {
     return this.#projected;
   }
 
   /**
-   * 这个 core 上各终端的 cwd（地址 → cwd），仓库投影按它推出 Space 所在仓库。
-   * live 优先用前台 cwd；没有前台进程和已结束的终端退回目录/事实里的 `cwd`（SIGO-195 review C3）：
-   * Herdr/rodeo 建的 Space 没有 folder，终端退出后仍要能算出落点，否则整个 core 的排序写回一直停摆。
+   * Working directories per terminal on this core (address -> cwd); repository projection uses this to infer the Space's repo.
+   * Live terminals prefer foreground cwd; terminals without a foreground process and finished terminals fall back to directory/fact `cwd` (SIGO-195 review C3):
+   * Spaces created by Herdr/rodeo have no folder, so placement must still resolve after the terminal exits or core order writebacks stall indefinitely.
    */
   cwds(coreId: string): ReadonlyMap<string, string> {
     const cwds = new Map<string, string>();
@@ -165,7 +165,7 @@ export class AgentProjection {
     return cwds;
   }
 
-  /** 投影每次变化后调用 listener；返回取消订阅。 */
+  /** Invoke listener whenever the projection changes; returns an unsubscribe function. */
   subscribe(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => {
@@ -173,7 +173,7 @@ export class AgentProjection {
     };
   }
 
-  /** 立即重新解析 socket 来源（例如换了 core）。 */
+  /** Re-resolve the socket source immediately (e.g. after switching core). */
   refresh(): void {
     this.#rescan.abort();
   }
@@ -217,14 +217,14 @@ export class AgentProjection {
             continue;
           }
         }
-        // 共享事件源已就绪：零稳态轮询，仅在外部调用 refresh()（如换 core）或停止时唤醒。
+        // Shared event source is ready: zero steady-state polling, waking only on external refresh() (e.g. core switch) or stop.
         await wait(undefined, signal, wake);
         if (wake.aborted && !signal.aborted) {
           delay = RETRY_MIN_MS;
           try {
             await projection.ensureReady(signal);
           } catch {
-            // 新来源暂时不可达时回到退避重试循环。
+            // Re-enter backoff retry loop if the new source is temporarily unreachable.
           }
         }
       }
@@ -305,7 +305,7 @@ export class AgentProjection {
       }
     }
 
-    // status / turn / keep / lost 等：经共享会话按需补读 terminal.get（补齐 status_ms 等字段）。
+    // status / turn / keep / lost, etc.: lazily backfill terminal.get via the shared session (to fill status_ms and similar fields).
     host.dirty.set(address, { generation: host.generation, seq: delta.seq });
     void this.#drainDirty(projection, host, signal);
   }
@@ -372,7 +372,7 @@ export class AgentProjection {
         try {
           raw = await projection.readTerminal(host.localCoreId, address, localSignal);
         } catch {
-          // 单终端补读失败绝不杀掉共享事件订阅；保留现有投影等待下次事件或重同步收敛。
+          // A single-terminal backfill failure must never kill the shared event subscription; keep the current projection and wait for the next event or resync.
           continue;
         }
         if (
@@ -382,7 +382,7 @@ export class AgentProjection {
         ) {
           continue;
         }
-        // 删除墓碑与并发序号检查：防止迟到的 terminal.get 复活已删终端或覆盖更新事件。
+        // Tombstone and concurrent sequence checks: prevent late terminal.get replies from resurrecting deleted terminals or overwriting newer events.
         const tombstone = host.deletedSeq.get(address);
         if (tombstone !== undefined && tombstone > ticket.seq) continue;
         const existing = host.terminals.get(address);
@@ -529,12 +529,12 @@ export class AgentProjection {
           const core = this.#cores.get(key);
           if (core) {
             core.placed = next;
-            // 布局窗格归属变化只更新 detached 展示，不属于新 Agent 状态事件。
+            // Layout pane placement changes only update detached display and are not new agent state events.
             this.#publish("snapshot");
           }
         }
       } catch {
-        // 布局归属监听结束不影响终端事实投影。
+        // Stopping the placement watcher does not affect terminal fact projection.
       }
     })();
     return watcher.placed;

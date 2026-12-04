@@ -89,10 +89,10 @@ interface TerminalSurface {
   viewportText(): Promise<string>;
 }
 
-/** 手里正在进行的请求：接管、调整尺寸或发送。 */
+/** In-flight operation: taking control, resizing, or sending. */
 type Operation = "take" | "resize" | "send";
 
-/** 经数据通道发出的写入：终端字节或已持有输入权时的改尺寸。 */
+/** Outbound data-channel write: terminal bytes or resize while holding input control. */
 type ChannelCommand = { kind: "data"; bytes: Uint8Array } | ({ kind: "resize" } & TerminalGrid);
 
 interface Viewer {
@@ -101,23 +101,23 @@ interface Viewer {
   streamId?: string;
   firstFrameReceived: boolean;
   cancelClipboard?: () => void;
-  /** 这个终端页的数据通道（ADR-0028），打开后才有。 */
+  /** Data channel for this terminal view (ADR-0028), populated once open. */
   channel?: TerminalChannel;
   control?: ChannelControl;
-  /** 本页接管回执里的代次；写入带它，与控制状态的代次一致才算持有输入权。 */
+  /** Epoch from this view's take-control ack; attached to writes and must match control state to hold input control. */
   heldEpoch?: number;
   targetGrid?: TerminalGrid;
   preferredGrid?: TerminalGrid;
   pending?: Operation;
-  /** 接管生效后要发送一次的草稿。 */
+  /** Draft queued to send once take-control succeeds. */
   resend?: string;
-  /** 硬件键盘直接打进终端、还没发出去的字节（按序合并，一次只发一个请求）。 */
+  /** Unsent bytes typed directly on a hardware keyboard into the terminal (coalesced in order, one request at a time). */
   keys?: number[];
-  /** 本机最近一次确实拿到过输入权；别处接管时中间那条「无人操作」不清掉它。 */
+  /** Whether this device recently held input control; not cleared by an intermediate "unowned" state when another device takes control. */
   inputHeld?: boolean;
-  /** 开发构建的首屏与发送读数。 */
+  /** First-frame and send latency telemetry in dev builds. */
   meter?: TerminalMeter;
-  /** 最近一次点「发送回复」的时刻（读数从点按算起，含隐式接管）。 */
+  /** Timestamp of the latest "Send" tap (measured from tap, including implicit take-control). */
   draftAt?: number;
 }
 
@@ -130,7 +130,7 @@ function writable(viewer: Viewer) {
   );
 }
 
-/** 两次控制事件里的接手方是不是同一方。 */
+/** Whether two control events refer to the same holder. */
 function sameHolder(left: ControlHolder | undefined, right: ControlHolder | undefined) {
   return JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
 }
@@ -184,15 +184,15 @@ export function TerminalObserver({
 }: {
   link: TerminalLink;
   environment: EnvironmentConnection;
-  /** 来自共享环境投影流的连接与四范围状态；未传时仅按单窗格观察流判定。 */
+  /** Connection and four-scope status from the shared Environment projection stream; falls back to the single-pane observing stream when omitted. */
   environmentState?: MobileEnvironmentProjectionState | undefined;
-  /** 当前页面是否在前台可见；为 false 时安全中止观察流省电，保持原生视图挂载并保留最后画面。 */
+  /** Whether this view is visible in the foreground; when false, aborts the observing stream to save power while keeping the native view mounted with the last frame. */
   active?: boolean | undefined;
-  /** 已知的终端标题；没有时页面用地址兜底。 */
+  /** Known terminal title; falls back to the terminal address when absent. */
   title: string;
-  /** 真实工作目录和电脑名；没有时副标题回落地址 · core。 */
+  /** Actual working directory and computer name; subtitle falls back to address and core when absent. */
   place?: TerminalPlace | undefined;
-  /** 从 Inbox 打开时的核对提示。 */
+  /** Verification hint shown when opened from Inbox. */
   hint?: string | undefined;
   draft: string;
   setDraft: Dispatch<SetStateAction<string>>;
@@ -204,24 +204,25 @@ export function TerminalObserver({
     pasteNotice: string;
     setPasteNotice: (message: string) => void;
   };
-  /** 环境不再接受本设备：带拒绝原因；没有原因（只有 401）时按「凭据未被接受」处理。 */
+  /** Environment no longer accepts this device: includes refusal reason; treated as "credentials not accepted" when only 401 is given. */
   onAccessRequired: (reason?: AccessRefusal) => void;
   onViewing?: ((viewing: boolean) => void) | undefined;
-  /** 用户点按「重连」；本组件保持挂载，不重置原生画面，只重新建立观察流。 */
+  /** User tapped "Reconnect"; keeps this component mounted and preserves the native frame while re-establishing the observing stream. */
   onRetry: () => void;
-  /** 每次用户重连加一，触发观察流重连；不换 key，旧画面留在原生视图里。 */
+  /** Incremented on each user reconnect to trigger stream reattachment without changing key, keeping the previous frame in the native view. */
   reconnectToken?: number | undefined;
-  /** 手机页头「返回 Inbox」：首页盖回终端上方，终端保持挂载。 */
+  /** Phone header "Back to Inbox": covers the terminal with Home while keeping the terminal mounted. */
   onInbox?: (() => void) | undefined;
-  /** 手机「更多」菜单里的「回到 Spaces」；iPad 侧栏一直可见，不传。 */
+  /** Phone "More" menu action "Back to Spaces"; omitted on iPad where the sidebar stays visible. */
   onSpaces?: (() => void) | undefined;
-  /** iPad 右栏：页头左对齐、没有返回键。 */
+  /** iPad right pane: left-aligned header with no back button. */
   tablet?: boolean;
-  /** 手机横屏且键盘弹出时收起页头，给终端留高度。 */
+  /** Collapse the header in phone landscape while the keyboard is open to preserve terminal height. */
   headerHidden?: boolean;
   /**
-   * 接管后终端视图直接收键（iPad 双栏）：原生 expo-libghostty 把硬件键盘（含 ctrl / alt）和点按终端
-   * 弹出的键盘编码成终端字节，经同一条接管通道发出。手机仍只用回复草稿。
+   * Direct key input in the terminal view after taking control (iPad split view): native expo-libghostty encodes
+   * hardware keyboard events (including ctrl/alt) and tap-triggered software keyboard input into terminal bytes over
+   * the same control channel. Phones still use only the reply composer.
    */
   keyboardInput?: boolean;
   visible?: boolean;
@@ -250,25 +251,25 @@ export function TerminalObserver({
     holder?: ControlHolder | undefined;
     writable: boolean;
   }>();
-  /** 别的设备刚输入过：顶部提示 10 秒。 */
+  /** Another device just typed: top notice shown for 10s. */
   const [otherInput, setOtherInput] = useState<{ holder?: ControlHolder | undefined }>();
-  /** 本设备持有输入时被别的设备输入：底部提示条 10 秒，本机再发送后收起。 */
+  /** Another device typed while this device held control: bottom banner shown for 10s or until this device sends again. */
   const [lost, setLost] = useState<{ holder?: ControlHolder | undefined }>();
   const [operation, setOperation] = useState<Operation>();
   const [operationError, setOperationError] = useState("");
-  /** 回复被 Companion 拒了（输入权在发送途中转走，SIGO-300）：草稿留着，标「未发送」并给重试。 */
+  /** Reply rejected by Companion (control moved mid-send, SIGO-300): keep the draft, mark "Unsent", and offer Retry. */
   const [draftRejected, setDraftRejected] = useState(false);
   const [preferredGrid, setPreferredGrid] = useState<TerminalGrid>();
   const [scrollHistory, setScrollHistory] = useState(false);
   const [keysExpanded, setKeysExpanded] = useState(false);
   const [terminalModes, setTerminalModes] = useState<TerminalModes>(DEFAULT_TERMINAL_MODES);
   const modeTracker = useRef(createTerminalModeTracker());
-  /** 最近一帧真实到达时间；断线时冻结成界面上的「最后画面」时间，不用示例值。 */
+  /** Arrival timestamp of the latest real frame; frozen on disconnect as the displayed "Last frame" time without placeholder values. */
   const lastFrameAtRef = useRef<number>(undefined);
   const [lastFrameAt, setLastFrameAt] = useState<number>();
-  /** 流正常结束但访问可能已被撤销：先做一次轻量接入探测，再决定是断线还是拒绝。 */
+  /** Stream ended cleanly while access may have been revoked: run a lightweight join probe before deciding between disconnected and refused. */
   const [connectionProbe, setConnectionProbe] = useState(false);
-  /** 终端失效后允许用户重查一次；第二次仍失效就不再提供无效的重试按钮。 */
+  /** Allow one manual re-check after a terminal becomes unavailable; hide the futile Retry button if it fails a second time. */
   const unavailableTries = useRef(0);
   const [retryExhausted, setRetryExhausted] = useState(false);
   const failed = status !== "connecting" && status !== "observing";
@@ -291,14 +292,14 @@ export function TerminalObserver({
   const prevUpstreamBlocked = useRef(false);
   const lastEnvRecoveries = useRef(environmentState?.recoveries ?? 0);
 
-  // 上游故障进入阻塞态时冻结最后一帧到达时间，供横幅显示真实 HH:MM。
+  // Freeze the last-frame timestamp when an upstream issue becomes blocking so the banner shows the real HH:MM.
   useEffect(() => {
     if (upstreamBlocked && lastFrameAtRef.current !== undefined) {
       setLastFrameAt(lastFrameAtRef.current);
     }
   }, [upstreamBlocked]);
 
-  // 设备授权被撤销时立即交由拒绝页并终止观察，不允许继续操作或读取。
+  // Route immediately to the refusal screen and stop observing when device access is revoked; forbid further input or reads.
   useEffect(() => {
     if (environmentState?.phase !== "refused") return;
     const reason =
@@ -306,7 +307,7 @@ export function TerminalObserver({
     accessRequired(reason);
   }, [environmentState?.phase, environmentState?.refusal]);
 
-  // 上游故障（本机 core 失联、机器目标掉线或环境传输中断）恢复时，保持原生视图不重挂并自动重附着。
+  // When an upstream fault (local core unreachable, Machine target offline, or Environment transport drop) recovers, auto-reattach without remounting the native view.
   useEffect(() => {
     const wasBlocked = prevUpstreamBlocked.current;
     prevUpstreamBlocked.current = upstreamBlocked;
@@ -320,7 +321,7 @@ export function TerminalObserver({
     }
   }, [active, environmentState?.recoveries, identityMismatch, status, upstreamBlocked]);
 
-  // 断线 / 失效后仍保留最后一帧：已打开的文字面板不强制收起，菜单也还能读取（SIGO-202 A6）。
+  // Keep the last frame after disconnect/unavailable: do not force-close an open screen-text panel and keep menu read available (SIGO-202 A6).
   const readingText = screenText !== undefined;
   const viewing = status === "observing" && !inputBlocked && !readingText;
   const reportViewing = useEffectEvent((value: boolean) => onViewing?.(value));
@@ -363,7 +364,7 @@ export function TerminalObserver({
   }
 
   function receiveControl(connection: Viewer, event: ChannelControl) {
-    // 拒绝已换掉或已中止的观察的迟到控制消息（SIGO-257）。
+    // Ignore late control events from a superseded or aborted observing attempt (SIGO-257).
     if (viewer.current !== connection || connection.signal.aborted) return;
     const previous = connection.control;
     const hadInput =
@@ -382,7 +383,7 @@ export function TerminalObserver({
     if (changed) {
       setOtherInput({ holder: event.holder });
       if (hadInput) {
-        // 被别的设备输入：旧回执作废，草稿留在输入框里，再发送即切回本机。
+        // Another device typed: invalidate stale send intent, keep draft in the composer, and switch back to this device on next send.
         delete connection.resend;
         setLost({ holder: event.holder });
         setOperationError("");
@@ -402,7 +403,7 @@ export function TerminalObserver({
     }
   }
 
-  /** 有等待发送的草稿就发出去；没输入权时先隐式接管。发送期间只留一份，最新草稿覆盖旧的。 */
+  /** Send the pending draft if any; implicitly take control first if needed. Only one pending draft is kept; newer drafts overwrite older ones. */
   function continueReply(connection: Viewer) {
     const reply = connection.resend;
     if (
@@ -416,7 +417,7 @@ export function TerminalObserver({
     if (!writable(connection)) {
       void takeControl().then((taken) => {
         if (taken) {
-          // 接管期间按下的键先发完，再发排队的草稿。
+          // Flush keys pressed during take-control before sending the queued draft.
           continueKeys(connection);
           continueReply(connection);
         } else {
@@ -432,15 +433,15 @@ export function TerminalObserver({
   }
 
   /**
-   * 隐式接管失败的统一出口：没送到的按键和排队草稿一起丢掉，不留在下一次控制事件里补发
-   * （SIGO-202 A2）。让用户核对画面后重新按。
+   * Single exit when implicit take-control fails: discard undelivered keys and queued draft so they never
+   * replay on a future control event (SIGO-202 A2). Let the user inspect the screen and re-enter input.
    */
   function abandonQueuedInput(connection: Viewer) {
     delete connection.keys;
     delete connection.resend;
   }
 
-  /** 发送草稿：只在正常观察且新首帧已就绪时手动触发；断线 / 重连 / 上游故障期间不发送，也不自动重放。 */
+  /** Send draft: only triggered manually while observing with a fresh first frame; never sends or auto-replays during disconnect, reconnect, or upstream faults. */
   function sendDraft() {
     const connection = viewer.current;
     if (
@@ -460,7 +461,7 @@ export function TerminalObserver({
     continueReply(connection);
   }
 
-  /** 隐式接管：接管与 RESIZE 合成一条记录，等回执（按 takeId 对账）；回执前按下的键和草稿在本页排队。 */
+  /** Implicit take-control: combines take-control and RESIZE into one record and awaits ack (reconciled by takeId); keys and draft pressed before ack queue locally. */
   async function takeControl(showOperation = true): Promise<boolean> {
     const connection = viewer.current;
     if (
@@ -531,7 +532,7 @@ export function TerminalObserver({
       setReplyUnconfirmed(true);
     }
     try {
-      // 输入等 Companion 的回执（SIGO-300）：写进终端才算发出；代次过期等被拒时字节没写，走下面的 InputRejected。
+      // Wait for Companion input ack (SIGO-300): only confirmed once written to the terminal; rejected writes (e.g. stale epoch) wrote zero bytes and hit InputRejected below.
       if (command.kind === "data") await channel.input(epoch, command.bytes);
       else await channel.resize(epoch, command);
       if (viewer.current !== connection || connection.signal.aborted) return;
@@ -548,9 +549,9 @@ export function TerminalObserver({
       if (viewer.current !== connection || connection.signal.aborted) return;
       delete connection.heldEpoch;
       syncControl(connection);
-      // outcome_unknown（SIGO-260）：字节可能已写进终端，按下面「结果未知」处理，不当作没发出。
+      // outcome_unknown (SIGO-260): bytes may already have reached the terminal; fall through to the unknown-outcome path instead of treating as unsent.
       if (error instanceof InputRejected && error.reason !== "outcome_unknown") {
-        // 确定没写进终端：回复草稿留着（被清空了就放回去），标「未发送」给重试；按键丢掉队列让用户重按。
+        // Guaranteed not written to the terminal: keep the draft (restore if cleared), mark "Unsent" with Retry, and drop queued keys for manual retry.
         if (submittedDraft !== undefined) {
           setReplyUnconfirmed(false);
           setDraft((current) => current || submittedDraft);
@@ -580,7 +581,7 @@ export function TerminalObserver({
       delete connection.pending;
       if (viewer.current === connection && !connection.signal.aborted) {
         if (!fromKeys) setOperation(undefined);
-        // 发送期间按下的键接着发；没有输入权时先接管。按键发完再发排队的草稿。
+        // Continue sending keys pressed mid-flight (taking control first if needed), then flush any queued draft.
         continueKeys(connection);
         continueReply(connection);
       }
@@ -588,12 +589,12 @@ export function TerminalObserver({
   }
 
   const controlChanged = useEffectEvent(receiveControl);
-  // 观察流只跟终端地址走：同一个终端重开时外壳可能传新的 link 对象，不能因此重连、
-  // 清掉接管回执和进行中的发送（SIGO-202 A3）。
+  // Observing stream tracks only the terminal address: reopening the same terminal may pass a new link object,
+  // which must not trigger a reconnect or drop the take-control ack and in-flight send (SIGO-202 A3).
   const currentReference = useEffectEvent(() => link.reference);
   const currentVisible = useEffectEvent(() => visible);
 
-  // 终端页被首页盖住或回到前台：告诉 Companion 这个挂载可不可见（不可见的挂载不接管，ADR-0016 修订）。
+  // Terminal view covered by Home or returned to foreground: report visibility to Companion (invisible mounts do not take control, ADR-0016 amendment).
   useEffect(() => {
     viewer.current?.channel?.setVisible(visible);
   }, [visible]);
@@ -627,16 +628,16 @@ export function TerminalObserver({
     return () => clearTimeout(timer);
   }, [lost]);
 
-  /** 原生终端视图收到的按键字节：排队按序发出；第一次按键即隐式接管，回执到了再送。 */
+  /** Key bytes from the native terminal view: queue and send in order; the first key implicitly takes control and waits for ack. */
   function sendKeys(base64: string) {
     const connection = viewer.current;
-    // 断线 / 重连 / 首帧未就绪 / 上游故障期间旧画面只用来核对，不接受输入，也不缓存到恢复后重放。
+    // While disconnected, reconnecting, awaiting the first frame, or blocked upstream, the stale frame is for inspection only: reject input and never buffer for replay.
     if (inputBlocked || !connection || !connection.firstFrameReceived) return;
     const bytes = legacyControlKeys(Array.from(atob(base64), (char) => char.charCodeAt(0)));
     enqueueKeys(connection, bytes);
   }
 
-  /** 可展开按键栏的字节：只在本机看着终端且首帧就绪时入队；断线、后台或失败态直接丢弃，不缓存重放。 */
+  /** Bytes from the expandable key bar: enqueue only while actively viewing in foreground with first frame ready; drop immediately when disconnected, backgrounded, or failed. */
   function sendPanelKeys(bytes: readonly number[]) {
     const connection = viewer.current;
     if (
@@ -659,14 +660,14 @@ export function TerminalObserver({
       return;
     clipboard.current?.cancel();
     const queued = [...(connection.keys ?? []), ...bytes];
-    // 单次请求上限；持续按住也不会无限攒着。
+    // Per-request byte cap so holding down a key cannot buffer unboundedly.
     connection.keys = queued.slice(0, MAX_TERMINAL_INPUT_BYTES);
     setLost(undefined);
     setOtherInput(undefined);
     continueKeys(connection);
   }
 
-  /** 有输入权就按序发；没有则先接管，接管成功后接着发。失败即丢弃队列，不自动重放。 */
+  /** Flush queued keys in order if holding control, or take control first then flush; discard the queue on failure without auto-replay. */
   function continueKeys(connection: Viewer) {
     if (!connection.keys?.length || connection.pending) return;
     if (connection.signal.aborted || !connection.firstFrameReceived || inputBlocked) {
@@ -730,7 +731,7 @@ export function TerminalObserver({
     viewer.current = connection;
     const appState = AppState.addEventListener("change", (state) => {
       if (state !== "active") {
-        // 失焦 / 后台：停止发送，丢掉还没送出的按键，不缓存到回前台再重放。
+        // Unfocused / backgrounded: stop sending and drop unsent keys instead of buffering until foreground return.
         delete connection.keys;
         delete connection.resend;
         setKeysExpanded(false);
@@ -768,7 +769,7 @@ export function TerminalObserver({
     async function connect() {
       modeTracker.current.reset();
       setTerminalModes(DEFAULT_TERMINAL_MODES);
-      // 用户重连时旧画面留在原生视图里；状态切回 connecting，控制权和发送保持禁用。
+      // On user reconnect, preserve the previous frame in the native view while resetting status to connecting and disabling control/send.
       setStatus("connecting");
       setObservedGrid(undefined);
       setControl(undefined);
@@ -794,13 +795,13 @@ export function TerminalObserver({
             sized = true;
           } else if (event.kind === "data") {
             if (!sized) throw new Error("Environment has not sent terminal size yet.");
-            // 原生视图按 base64 收字节（跨桥只能传字符串）。
+            // Native view receives terminal bytes as base64 (bridge passes strings only).
             const data = fromByteArray(event.data);
             if (modeTracker.current.consume(atob(data)))
               setTerminalModes(modeTracker.current.state);
             const surface = terminal.current;
             if (!surface) return;
-            // 保持字节顺序，单次跨桥写入最多 48 KiB。
+            // Preserve byte order and cap each bridge write at 48 KiB.
             for (let offset = 0; offset < data.length; offset += 65536) {
               if (signal.aborted || viewer.current !== connection) return;
               await surface.write(data.slice(offset, offset + 65536));
@@ -827,7 +828,7 @@ export function TerminalObserver({
         setOperation(undefined);
         setLastFrameAt(lastFrameAtRef.current);
         setStatus("disconnected");
-        // 撤权时 Companion 只正常关流，看不到 401；带证明再接入一次，只有真正被拒才交给拒绝页。
+        // Companion closes the stream cleanly on revocation without a 401; re-probe join with credentials and route to the refusal screen only on actual denial.
         setConnectionProbe(true);
         try {
           await environment.join(AbortSignal.any([signal, AbortSignal.timeout(4_000)]));
@@ -841,7 +842,7 @@ export function TerminalObserver({
             accessRequired(cause.reason);
             return;
           }
-          // 网络类失败仍是断线，保持 disconnected 状态。
+          // Network failures remain disconnects; keep the disconnected state.
         } finally {
           if (!signal.aborted && viewer.current === connection) setConnectionProbe(false);
         }
@@ -862,7 +863,7 @@ export function TerminalObserver({
           accessRequired(cause.reason);
           return;
         }
-        // 404 是终端本身已不在；有旧画面的网络 / 中继故障按断线处理，只有首次就连不上才用「无法打开」。
+        // 404 means the terminal is gone; network/Relay errors with a prior frame count as disconnected, using "failed" only when initial connect fails.
         if (cause instanceof EnvironmentError && cause.status === 404) {
           unavailableTries.current += 1;
           setRetryExhausted(unavailableTries.current > 1);
@@ -912,7 +913,7 @@ export function TerminalObserver({
     const revision = draftRevision.current;
     const selection = draftSelection.current;
     const channel = connection.channel;
-    /** 图片经数据通道的 image 记录粘贴：没有输入权时先隐式接管，记录带回执里的代次。 */
+    /** Paste image over a data-channel image record: implicitly take control first if needed and attach the ack epoch. */
     const pasteImage: TerminalImagePaste = async (image, pasteSignal, onCommit) => {
       if (!writable(connection) && !(await takeControl(false)))
         throw new ImagePasteFailure(terminalImageNotice.changed);
@@ -930,7 +931,7 @@ export function TerminalObserver({
         return terminalImagePasteResult(result);
       } catch (error) {
         if (!(error instanceof InputRejected)) throw error;
-        // 分片被拒（输入权已转走）：与输入被拒同样放下代次，下次粘贴或发送先重新接管。
+        // Chunk rejected (control moved elsewhere): drop held epoch just like InputRejected so the next paste or send re-takes control.
         delete connection.heldEpoch;
         syncControl(connection);
         return "unsent";
@@ -947,7 +948,7 @@ export function TerminalObserver({
       ownsFeedback: () => isCurrentPaste(paste),
       report: setPasteNotice,
       onText(text) {
-        // 系统提供器读取期间若草稿已编辑，保留用户后来写入的内容。
+        // Keep the user's edits if the draft changed while the system clipboard provider was reading.
         if (draftRevision.current !== revision) return;
         const inserted = insertClipboardText(draft, selection, text);
         draftRevision.current += 1;
@@ -973,8 +974,8 @@ export function TerminalObserver({
   }
 
   const sendDisabled = inputBlocked;
-  // 可编辑输入栏只在正常观察、重连中有草稿时才出现；终端失效时不再摆一个能编辑的输入框
-  // （SIGO-202 A7）。有草稿就把草稿留成只读，说明不会重放。
+  // Editable composer shows only while observing or reconnecting with a draft; never show an editable input
+  // when the terminal is unavailable (SIGO-202 A7). Keep any existing draft read-only and note it will not replay.
   const unavailable = status === "unavailable";
   const bannerVisible =
     !connectionProbe && (failed || reconnecting || Boolean(connectionIssue?.blocking));
@@ -1055,7 +1056,7 @@ export function TerminalObserver({
         importantForAccessibility={readingText ? "no-hide-descendants" : "auto"}
       >
         {headerHidden ? (
-          // 横屏 + 键盘只收标题和返回，保留「更多」，读取屏幕文字 / 历史 / 复制仍可达。
+          // Landscape + keyboard collapses title and back button while keeping "More" so screen text, history, and copy stay reachable.
           <View style={[styles.compactHeader, { backgroundColor: colors.surfaceTerminal }]}>
             {toolsMenu}
           </View>
@@ -1138,7 +1139,7 @@ export function TerminalObserver({
             </Callout>
           </View>
         )}
-        {/* 固定 key：横幅、错误条等条件兄弟节点出现时，原生终端不能被 React 重新挂载，否则最后一帧会丢。 */}
+        {/* Fixed key: conditional sibling banners/alerts must not cause React to remount the native terminal and lose the last frame. */}
         <View key="terminal-frame" style={styles.terminalFrame}>
           <View style={[styles.terminalPane, { backgroundColor: colors.surfaceTerminal }]}>
             <TerminalViewportScroll
@@ -1150,10 +1151,10 @@ export function TerminalObserver({
             >
               <ScrollView nestedScrollEnabled scrollEnabled={!scrollHistory}>
                 <NativeTerminal
-                  // 断线 / 重连时旧画面只用于核对，不接受输入；iPad 硬件键盘同样收起。
+                  // While disconnected or reconnecting, the stale frame is inspection-only and rejects input, including iPad hardware keyboard.
                   readOnly={!keyboardInput || sendDisabled}
                   onInput={({ nativeEvent }) => sendKeys(nativeEvent.data)}
-                  // 终端配色随主题：terminal-* token，dark / light 切换时原生视图就地换色。
+                  // Terminal palette follows theme via terminal-* tokens so dark/light switches recolor the native view in place.
                   theme={{
                     background: colors.surfaceTerminal,
                     foreground: colors.fgTerminal,
@@ -1180,7 +1181,7 @@ export function TerminalObserver({
               </ScrollView>
             </TerminalViewportScroll>
             {lastFrameAt !== undefined && sendDisabled && (
-              // 原生终端是 Metal surface，别对容器加 opacity（会不绘制）；用同色半透明遮罩调暗。
+              // Native terminal is a Metal surface: do not apply opacity to its container (prevents rendering); dim with a matching translucent scrim.
               <View
                 pointerEvents="none"
                 style={[StyleSheet.absoluteFill, styles.frameScrim]}

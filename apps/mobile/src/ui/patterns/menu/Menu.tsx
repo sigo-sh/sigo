@@ -1,6 +1,6 @@
-// pull-down 菜单（Android / 非 iOS 退化）：点触发件开 ChoiceSheet，选中即关，
-// onSelect 在原生关闭完成后才落（回调里可以再开别的 sheet）。
-// 触发件只放纯视觉，不要在里面再放 Pressable。
+// Pull-down menu (Android / non-iOS fallback): tapping the trigger opens ChoiceSheet and closes on selection;
+// onSelect fires only after the native sheet finishes dismissing (so callbacks can safely open another sheet).
+// Keep the trigger purely visual; do not nest another Pressable inside it.
 import type { ReactElement } from "react";
 import { Pressable } from "react-native";
 
@@ -8,7 +8,7 @@ import { Sheet } from "../../infra/sheet/Sheet.tsx";
 import { useSheet } from "../../infra/sheet/useSheet.ts";
 import { ChoiceSheet, type ChoiceOption } from "../choice-sheet/ChoiceSheet.tsx";
 
-/** 菜单项：只有标签——系统菜单行装不下 ChoiceSheet 那种说明句。 */
+/** Menu item: label only -- system menu rows cannot fit ChoiceSheet-style descriptions. */
 export type MenuOption<T extends string> = Pick<ChoiceOption<T>, "value" | "label" | "testID">;
 
 export interface MenuProps<T extends string> {

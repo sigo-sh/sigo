@@ -1,4 +1,4 @@
-// 菜单里会出现的操作：`retry` 走气泡下的状态行，不进菜单。
+// Actions shown in the message context menu (`retry` lives in the status row below the bubble instead).
 import type { ChatAction } from "./chatTypes.ts";
 
 export const CHAT_MENU_ACTIONS: readonly ChatAction[] = [

@@ -1,14 +1,16 @@
 import { LOCAL_FONT_MAX_BYTES } from "./contract.ts";
 import type { RendererLocalFont } from "./contract.ts";
 
-// 本机字体（SIGO-184）：渲染器的字体栈用 Rust 整形、光栅，要拿到字体文件的字节。Chromium 的
-// `queryLocalFonts` 能读本机字体，但要「本地字体」权限：这里只在权限已经是 granted 时读，不主动弹授权框；
-// 读不到（WebKit 没有这个接口、没授权）时，渲染模块用内置 JetBrains Mono，用户选的本机字体交给浏览器字体栈画。
+// Local fonts (SIGO-184): the renderer's font stack uses Rust for shaping and rasterization and needs font file bytes.
+// Chromium's `queryLocalFonts` can read local fonts, but requires the "local-fonts" permission: we only read when
+// permission is already granted without prompting; when unavailable (WebKit lacks the API or permission is denied),
+// the renderer uses the built-in JetBrains Mono and leaves user-selected local fonts to the browser font stack.
 //
-// 读哪些：CSS 字体族列表里第一个族（用户选的字体，随包 / 通用族名除外）的各个样式，加一套 Nerd Font 图标
-// 字体（优先 Symbols Nerd Font Mono）当回退。中日韩与 emoji 字体动辄几十上百 MB，不读，交给浏览器字体栈。
+// Which fonts to read: all styles of the first family in the CSS font-family list (excluding bundled and generic families),
+// plus one Nerd Font icon font (preferring Symbols Nerd Font Mono) as fallback. CJK and emoji fonts can be tens or hundreds
+// of MB, so we skip reading them and leave them to the browser font stack.
 
-/** 把 CSS font-family 列表拆成族名（去引号、去空白、小写比较）。 */
+/** Split a CSS font-family list into normalized family names (unquoted, trimmed, lowercased). */
 export function fontFamilies(fontFamily: string): string[] {
   return fontFamily
     .split(",")
@@ -21,7 +23,7 @@ export function fontFamilies(fontFamily: string): string[] {
     .filter(Boolean);
 }
 
-/** `queryLocalFonts` 返回的一项里用到的部分。 */
+/** Subset of fields used from a `queryLocalFonts` entry. */
 export interface LocalFontCandidate {
   readonly family: string;
   readonly style: string;
@@ -29,7 +31,7 @@ export interface LocalFontCandidate {
   blob(): Promise<Blob>;
 }
 
-/** 内置字体（或通用族名）能画的族：不用去读本机字体。 */
+/** Built-in fonts and generic family names that do not require reading local fonts. */
 const BUILTIN_FAMILIES = new Set([
   "jetbrains mono",
   "jetbrains mono variable",
@@ -41,12 +43,12 @@ const BUILTIN_FAMILIES = new Set([
   "-apple-system",
 ]);
 
-/** 一套字体最多读这么多个样式（常规、粗、斜、粗斜）。 */
+/** Maximum styles to read per font family (regular, bold, italic, bold italic). */
 const STYLES_PER_FAMILY = 4;
-/** 一次交给渲染模块的字节总量上限。 */
+/** Total byte limit passed to the renderer module in a single load. */
 const TOTAL_MAX_BYTES = 64 * 1024 * 1024;
 
-/** 样式名（"Bold Italic"、"SemiBold"、"Oblique"…）换成 1 粗体、2 斜体位；Light / Thin 这类细体返回 undefined（不用）。 */
+/** Map style names ("Bold Italic", "SemiBold", "Oblique", ...) to bit flags (1=bold, 2=italic); return undefined for intermediate/thin weights like Light or Thin. */
 export function styleBits(style: string): number | undefined {
   const name = style.toLowerCase();
   const italic = /italic|oblique/.test(name) ? 2 : 0;
@@ -55,13 +57,13 @@ export function styleBits(style: string): number | undefined {
       name,
     )
   ) {
-    // 只取常规与粗体两档，与终端的粗体属性一一对应。
+    // Take only regular and bold weights to map 1:1 to terminal bold attributes.
     return undefined;
   }
   return (/bold/.test(name) ? 1 : 0) | italic;
 }
 
-/** 从候选里挑要读的字体（纯函数）：主字体族的四个样式，加一套 Nerd Font 回退的常规体。 */
+/** Pick fonts to read from candidates (pure): four styles of the primary family plus regular style of one Nerd Font fallback. */
 export function chooseLocalFonts<T extends LocalFontCandidate>(
   candidates: readonly T[],
   fontFamily: string,
@@ -99,12 +101,12 @@ async function permitted(): Promise<boolean> {
     });
     return status.state === "granted";
   } catch {
-    // 不认识这个权限名的浏览器：当作没有授权。
+    // Browsers that do not recognize this permission name are treated as not granted.
     return false;
   }
 }
 
-/** 读本机字体文件；没有接口、没有授权或读失败时返回空数组（渲染模块照常用内置字体）。 */
+/** Read local font files; return an empty array if the API is missing, permission is not granted, or reading fails (renderer still uses built-in fonts). */
 export async function readLocalFonts(fontFamily: string): Promise<RendererLocalFont[]> {
   const query = (window as unknown as LocalFontsWindow).queryLocalFonts;
   if (typeof query !== "function" || !(await permitted())) return [];
@@ -112,7 +114,7 @@ export async function readLocalFonts(fontFamily: string): Promise<RendererLocalF
   try {
     candidates = await query.call(window);
   } catch {
-    // 用户撤销了授权等：按没有本机字体处理。
+    // User revoked permission, etc.: treat as no local fonts available.
     return [];
   }
   const out: RendererLocalFont[] = [];
@@ -129,7 +131,7 @@ export async function readLocalFonts(fontFamily: string): Promise<RendererLocalF
       total += blob.size;
       out.push({ family, style, data: await blob.arrayBuffer() });
     } catch {
-      // 个别字体读不出来：跳过，其余照常。
+      // Individual font unreadable: skip it and continue with the rest.
     }
   }
   return out;

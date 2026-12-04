@@ -1,4 +1,4 @@
-// 浏览器测试里的 wasm libghostty-vt（@sigo/terminal-vt）：编译一次，测试文件内共用一个运行时。
+// Wasm libghostty-vt (@sigo/terminal-vt) for browser tests: compiled once and shared across the test file.
 import wasmUrl from "@sigo/terminal-vt/ghostty-vt.wasm?url";
 import { createVtRuntime, type VtRuntime } from "@sigo/terminal-vt/vt";
 
@@ -8,7 +8,7 @@ interface Vt {
 
 let loaded: Promise<Vt> | undefined;
 
-/** 编译包内的 wasm，建一个运行时（挂测试终端）。 */
+/** Compile the bundled wasm and create a runtime for test terminals. */
 export function loadVt(): Promise<Vt> {
   loaded ??= (async () => {
     const response = await fetch(wasmUrl);

@@ -1,9 +1,10 @@
-// 渲染进程请求打开的链接（终端里 ⌘ / Ctrl + 点击，SIGO-148）。窗口一律不开，网页与邮件链接交给系统浏览器。
-// 纯函数，单测覆盖；Electron 接线在 main.ts。
+// Links the renderer requests to open (Cmd/Ctrl + click in a Terminal, SIGO-148). New windows are
+// never opened; web and mailto links are handed off to the system browser. Pure function, unit-tested;
+// Electron wiring lives in main.ts.
 
 const EXTERNAL_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 
-/** 能交给系统浏览器的链接返回规范化地址；其他协议或不合法的地址返回 undefined。 */
+/** Returns the normalized URL if it can be opened in the system browser; returns undefined for unsupported protocols or invalid URLs. */
 export function externalLinkTarget(url: string): string | undefined {
   if (!URL.canParse(url)) return undefined;
   const parsed = new URL(url);

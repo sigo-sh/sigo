@@ -6,8 +6,8 @@ import type { Mounted } from "./testing/fixture.ts";
 import { compose, resetSyntheticIme } from "./testing/ime.ts";
 import { mouseAt } from "./testing/pointer.ts";
 
-// 外部渲染器（SIGO-182，ADR-0018）：视图把一个按网格铺好的容器交给渲染器，自己不再绘制，只在外观、尺寸、焦点
-// 变化时推一次外观。期望值来自测试主题与 mountForTest 的外观字面量，不由视图代码推导。
+// External renderer (SIGO-182, ADR-0018): the view hands a grid-sized container to the renderer without drawing itself,
+// pushing appearance only when appearance, size, or focus changes. Expected values come from the test theme and mountForTest literals, not derived from view code.
 
 let mounted: Mounted | undefined;
 afterEach(() => {
@@ -22,7 +22,7 @@ async function mountWithRenderer(model = new FakeScreenModel()) {
   return { renderer, mounted, model };
 }
 
-/** 外部渲染器的容器（指针坐标按它换算，与平时的画布同位置）。 */
+/** External renderer container (pointer coordinates convert relative to it, matching the normal canvas position). */
 function screenOf(renderer: RecordingRenderer): HTMLElement {
   if (!renderer.container) throw new Error("渲染器没有拿到容器");
   return renderer.container;
@@ -33,7 +33,7 @@ describe("外部渲染器", () => {
     const { renderer, mounted: view } = await mountWithRenderer();
     expect(renderer.container).toBeDefined();
     expect(view.host.contains(renderer.container ?? null)).toBe(true);
-    // 画布由渲染器在容器里建；视图自己的 2D 画布不上屏。
+    // The canvas is created inside the container by the renderer; the view's own 2D canvas is not mounted.
     expect(view.host.querySelector("canvas")).toBeNull();
     const { width, height } = view.view.cellSize;
     expect(renderer.container?.style.width).toBe(`${20 * width}px`);
@@ -81,7 +81,7 @@ describe("外部渲染器", () => {
     const normal = view.view.cellSize;
     view.view.setAppearance({ fontSize: 24 });
     const larger = view.view.cellSize;
-    // 16px → 24px：等宽字体的格宽、行高约放大 1.5 倍（取整到像素，留余量）。
+    // 16px -> 24px: monospace cell width and height scale by ~1.5x (rounded to pixels, with tolerance).
     expect(larger.width / normal.width).toBeGreaterThan(1.3);
     expect(larger.width / normal.width).toBeLessThan(1.7);
     expect(larger.height / normal.height).toBeGreaterThan(1.3);
@@ -111,8 +111,8 @@ describe("外部渲染器", () => {
   });
 });
 
-// 交互图层（SIGO-185）：选区、链接、滚动条、预编辑与回看历史的状态仍归视图（指针层、输入层），画面交给外部
-// 渲染器；视图每次变化后把整份图层推给它。期望值来自操作的格子坐标与测试字面量。
+// Interactive overlay (SIGO-185): selection, link, scrollbar, preedit, and scrollback state still belong to the view (pointer/input layers), while drawing goes to the external
+// renderer; the view pushes the whole overlay after every change. Expected values come from cell coordinates of actions and test literals.
 describe("外部渲染器的交互图层", () => {
   test("新一帧移动光标后，refresh 当场把输入框挪到新光标格（不等下一帧）", async () => {
     const { model, mounted: view } = await mountWithRenderer();
@@ -161,11 +161,11 @@ describe("外部渲染器的交互图层", () => {
     view.view.scrollTo(3);
     await nextFrame();
     const layer = renderer.layer;
-    // 视口顶部 3 行是历史，每格 3 个字；历史行是替身的第 0 行（「R」，红字）。
+    // Top 3 rows of viewport are scrollback, 3 words per cell; history rows come from fake row 0 ("R", red).
     expect(layer?.history?.rows).toBe(3);
     expect(layer?.history?.cells.length).toBe(3 * 20 * 3);
     expect(layer?.history?.cells[0]).toBe(0xff0000);
-    // 第一格：无样式、1 格宽、1 个字。
+    // First cell: no flags, width 1, 1 code point.
     expect(layer?.history?.cells[2]).toBe((1 << 8) | (1 << 16));
     expect(layer?.history?.text).toBe("RRR");
     expect(layer?.scrollbar).toMatchObject({ opacity: 1, scrolled: true });
@@ -181,7 +181,7 @@ describe("外部渲染器的交互图层", () => {
     view.view.focus();
     await compose("中a");
     await nextFrame();
-    // 每个字素 [列, 行, 宽度 | 选中 << 8 | 字数 << 16]：「中」从 (3, 1) 起占 2 格，「a」在 (5, 1)。
+    // Each grapheme [col, row, width | selected << 8 | count << 16]: wide CJK char occupies 2 cells from (3, 1), "a" is at (5, 1).
     expect(Array.from(renderer.layer?.preedit?.cells ?? [])).toEqual([
       3,
       1,
@@ -191,7 +191,7 @@ describe("外部渲染器的交互图层", () => {
       1 | (1 << 16),
     ]);
     expect(renderer.layer?.preedit?.text).toBe("中a");
-    // 画面里不再有 DOM 预编辑覆盖层的格子（由渲染器画）。
+    // No DOM preedit overlay cells remain in the view (drawn by the renderer).
     expect(view.host.querySelectorAll("[aria-hidden] span")).toHaveLength(0);
   });
 
@@ -206,7 +206,7 @@ describe("外部渲染器的交互图层", () => {
       ],
       cursor: { col: 6, row: 2 },
     });
-    // 每个字 [列, 行, 宽度 | 字数 << 16]，与预编辑同一套编码。
+    // Each char [col, row, width | count << 16], same encoding as preedit.
     expect(Array.from(renderer.layer?.prediction?.cells ?? [])).toEqual([
       4,
       2,

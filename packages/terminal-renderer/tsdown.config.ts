@@ -1,8 +1,8 @@
 import type { UserConfig } from "tsdown";
 
-// 库构建：逐文件输出到 dist；渲染模块 dist/worker-core.js 由 client.js 动态 import，使用方的 Vite 把它连同
-// `#wasm`（wasm-bindgen 生成的胶水与 .wasm）拆成按需加载的块。
-// wasm 由 scripts/build.ts 在之后生成到 wasm/（tsdown 的 clean 只清 dist）。
+// Library build: emit per-file to dist; renderer module dist/worker-core.js is dynamically imported by client.js, and consumer Vite splits it along with
+// `#wasm` (wasm-bindgen glue and .wasm) into on-demand chunks.
+// wasm is generated afterward into wasm/ by scripts/build.ts (tsdown's clean only cleans dist).
 const config: UserConfig = {
   entry: ["src/**/*.ts", "!src/**/*.test.ts", "!src/testing/**", "!src/**/*.d.ts"],
   outDir: "dist",
@@ -10,7 +10,7 @@ const config: UserConfig = {
   platform: "neutral",
   unbundle: true,
   dts: true,
-  // `#wasm` 留给使用方按 package.json imports 解析：胶水里 `new URL("…_bg.wasm", import.meta.url)` 要与 .wasm 同目录。
+  // Leave `#wasm` for consumers to resolve via package.json imports: glue's `new URL("..._bg.wasm", import.meta.url)` must sit alongside .wasm.
   deps: { neverBundle: [/^[^./]/] },
   fixedExtension: false,
   clean: true,

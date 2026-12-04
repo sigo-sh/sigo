@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createLatencyTracer } from "./latency-trace.ts";
 
-// 期望值都是手算的字面量：按键 100ms，离开渲染端 101.5，进 core 103，回显 108，画出 116。
+// Expected values are hand-calculated literals: key at 100ms, leaves renderer at 101.5, enters core at 103, echo at 108, painted at 116.
 describe("按键延迟追踪", () => {
   it("本机路径：一次按键给出四跳耗时，四跳之和等于端到端总延迟", () => {
     const tracer = createLatencyTracer({ enabled: true });
@@ -52,7 +52,7 @@ describe("按键延迟追踪", () => {
     const queued = tracer.begin(left, 2);
     expect(tracer.echo(right, 3)).toEqual([]);
     expect(tracer.echo(left, 4)).toEqual([first]);
-    // 第二次回显不再归给第一次按键。
+    // The second echo must no longer be attributed to the first keystroke.
     tracer.mark(queued, "send", 5);
     expect(tracer.echo(left, 7)).toEqual([queued]);
   });
@@ -80,7 +80,7 @@ describe("按键延迟追踪", () => {
   it("分布按最近的样本给 p50 / p95 / p99，并报告各跳之和与总延迟的最大误差", () => {
     const tracer = createLatencyTracer({ enabled: true });
     const pane = {};
-    // 100 次按键，paint 一跳依次为 1..100ms，其余各跳 1ms。
+    // 100 keystrokes: paint hop is 1..100ms in sequence, all other hops are 1ms.
     for (let index = 1; index <= 100; index += 1) {
       const start = index * 1000;
       const trace = tracer.begin(pane, start);

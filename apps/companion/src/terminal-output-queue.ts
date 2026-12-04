@@ -10,11 +10,11 @@ export interface MountQueue {
   readonly chunks: Uint8Array[];
   offset: number;
   bytes: number;
-  /** 上次为该挂载发出输出的时间戳（ms，用 Date.now 以兼容 fake timers）。 */
+  /** Timestamp of the last output flush for this mount (ms, using Date.now for fake timer compatibility). */
   lastFlushAt: number;
-  /** 刚收到用户交互（input / image / 可见 take）：下一次小包输出强制 0 ms 直发。 */
+  /** Recent user interaction (input / image / visible take): forces 0 ms direct flush on the next small output chunk. */
   interactivePending: boolean;
-  /** 显式要求立即发（如经中继的 budget 流控模式）。 */
+  /** Explicitly requires immediate delivery (e.g., Relay budget rate-limiting mode). */
   immediate: boolean;
   readonly waiters: Waiter[];
 }
@@ -32,14 +32,14 @@ export function createMountQueue(mountId: number, interactivePending: boolean): 
   };
 }
 
-/** 取两个可选等待时长的较小值。 */
+/** Return the smaller of two optional wait durations. */
 export function minDelay(a: number | undefined, b: number | undefined): number | undefined {
   if (a === undefined) return b;
   if (b === undefined) return a;
   return Math.min(a, b);
 }
 
-/** 等待本挂载队列积压降到上限以下（或中止信号触发）。 */
+/** Wait until queued bytes for this mount drop below the limit (or the abort signal fires). */
 export function waitQueueSpace(queue: MountQueue, signal: AbortSignal): Promise<void> {
   return new Promise<void>((resolve) => {
     const done = () => {
@@ -57,7 +57,7 @@ export function waitQueueSpace(queue: MountQueue, signal: AbortSignal): Promise<
   });
 }
 
-/** 队列空间恢复或强制清理时唤醒全部等待者。 */
+/** Wake all waiters when queue space frees up or during forced cleanup. */
 export function releaseWaiters(queue: MountQueue, force: boolean, limitBytes: number): void {
   if (queue.waiters.length === 0) return;
   if (!force && queue.bytes >= limitBytes) return;
@@ -67,7 +67,7 @@ export function releaseWaiters(queue: MountQueue, force: boolean, limitBytes: nu
   }
 }
 
-/** 丢弃队列全部未发字节并唤醒全部等待者。 */
+/** Drop all unsent bytes in the queue and wake all waiters. */
 export function clearMountQueue(queue: MountQueue, limitBytes: number): void {
   queue.chunks.length = 0;
   queue.offset = 0;
@@ -75,7 +75,7 @@ export function clearMountQueue(queue: MountQueue, limitBytes: number): void {
   releaseWaiters(queue, true, limitBytes);
 }
 
-/** 从挂载队列取出最多 `limit` 字节追加到记录数组，返回实际取出的字节数。 */
+/** Take up to `limit` bytes from the mount queue and append to `records`, returning bytes actually taken. */
 export function takeRecords(
   queue: MountQueue,
   records: DownstreamRecord[],
@@ -95,7 +95,7 @@ export function takeRecords(
   return taken;
 }
 
-/** 从挂载队列头部取出至多 `maxBytes` 字节；单块足够时零拷贝切片，多块时合并成连续缓冲。 */
+/** Take up to `maxBytes` from the head of the mount queue; zero-copy slice when one chunk suffices, otherwise merges chunks. */
 export function takeChunk(queue: MountQueue, maxBytes: number): Uint8Array {
   const first = queue.chunks[0];
   if (!first) return new Uint8Array(0);

@@ -1,9 +1,9 @@
-// SIGO-259 机器目标单点故障隔离、自动恢复与永久身份校验验收：
-// 1. 宿主 core 共享会话路由机器状态（machine.list）与事件，沿用宿主环境授权；
-// 2. 隔离多目标场景（本机 + 机器 A + 机器 B）切断机器 A，只有机器 A 失联并暂停窗格，
-//    本机和机器 B 继续更新画面并接收探针输入；
-// 3. 机器 A 恢复后对齐新快照并自动重附着原终端；同址返回不同永久 id 时标为 identity_mismatch，
-//    绝不将旧目标绑定到同址新 core。
+// SIGO-259 Machine target single-point fault isolation, automatic recovery, and permanent identity verification:
+// 1. Host core shared session routes machine state (machine.list) and events using the host Environment's authorization;
+// 2. In an isolated multi-target setup (local + machine A + machine B), disconnecting machine A isolates only machine A
+//    and pauses its Pane, while local and machine B continue painting frames and accepting probe input;
+// 3. When machine A recovers, it reconciles to the new snapshot and automatically reattaches to the original Terminal;
+//    if the same address returns a different permanent ID, it is marked identity_mismatch and never binds the old target to a new core at that address.
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -82,7 +82,7 @@ async function openEnvironmentStreamCollector(
         events.push(event);
       }
     } catch {
-      // 主动中止收集时忽略流关闭异常。
+      // Ignore stream close errors when aborting collection intentionally.
     }
   })();
 
@@ -104,8 +104,8 @@ async function openEnvironmentStreamCollector(
 }
 
 /**
- * 全部 core 常挂成叠层（ADR-0028，电脑层里再按 core 分层）：只看不在任何后台层里的元素，
- * 后台层里其他目标的失联标记不算本页显示的。
+ * All cores stay mounted as stacked layers (ADR-0028, layered by core inside the computer layer):
+ * only inspect elements not inside any background layer, so lost markers on other targets in hidden layers do not count as shown.
  */
 function shown(page: Page, selector: string) {
   return page.locator(`${selector}:not([data-layer-hidden] *)`);
@@ -153,12 +153,12 @@ test("隔离多目标场景：切断机器 A 只隔离自身，本机与机器 B
   const ctxB = await browser.newContext();
 
   try {
-    // 等待共享环境投影流推齐本机 + 机器 A + 机器 B。
+    // Wait for shared Environment projection stream to deliver local + machine A + machine B.
     await expect
       .poll(() => stream.latestSnapshot()?.machines.length ?? 0, { timeout: 10_000 })
       .toBe(2);
 
-    // 三个独立上下文并发打开机器 A、本机、机器 B（各自独立连接池，避免同源 HTTP/1.1 连接上限互相阻塞）。
+    // Open machine A, local, and machine B concurrently in three separate contexts (separate connection pools avoid same-origin HTTP/1.1 connection limits).
     const pageA = await ctxA.newPage();
     const pageLocal = await ctxLocal.newPage();
     const pageB = await ctxB.newPage();
@@ -189,7 +189,7 @@ test("隔离多目标场景：切断机器 A 只隔离自身，本机与机器 B
     const paneB = pageB.getByRole("region", { name: "beta-shell terminal" });
     await waitForScene(pageB, { until: "painted", target: paneB, read: screenB, text: "KEYS[" });
 
-    // 断线前先证明机器 A 输入通路正常。
+    // Prove machine A's input path works before disconnect.
     const viewportA = pageA.getByRole("region", { name: "Terminal screen" });
     await viewportA.click();
     await viewportA.press("Enter");
@@ -199,7 +199,7 @@ test("隔离多目标场景：切断机器 A 只隔离自身，本机与机器 B
       .toContain("61");
     const alphaKeysBeforeDrop = core.targetProbe?.("alpha/t1").keys ?? "";
 
-    // 1. 切断机器 A，验证共享投影状态隔离。
+    // 1. Disconnect machine A and verify shared projection state isolation.
     core.setMachineState?.("alpha", "unreachable", Date.now() - 120_000);
 
     await expect
@@ -218,14 +218,14 @@ test("隔离多目标场景：切断机器 A 只隔离自身，本机与机器 B
       state: "connected",
       freshness: "fresh",
     });
-    // 机器 A 保留断线前终端目录，避免窗格卸载丢失最后一帧。
+    // Machine A preserves its pre-disconnect Terminal directory so the Pane does not unmount and lose its last frame.
     expect(
       dropSnap.directory.cores
         .find((c) => c.coreId === "machine-a")
         ?.terminals.map((t) => t.address),
     ).toEqual(["t1"]);
 
-    // 2. 机器 A 页面仅自身失联并暂停窗格，保留最后一帧，不弹全局失联横幅。
+    // 2. Machine A's page shows only its own lost state and pauses its Pane, keeping the last frame without showing a global lost banner.
     await expect(
       pageA.locator(
         '[data-slot="machine-disconnected"][data-target="alpha"][data-state="unreachable"]',
@@ -239,13 +239,13 @@ test("隔离多目标场景：切断机器 A 只隔离自身，本机与机器 B
     await expect(pageA.locator('.terminal-viewport[data-lost="true"]')).toBeVisible();
     await expect(pageA.locator('[data-slot="desktop-core-lost"]')).toHaveCount(0);
 
-    // 断线期间尝试向机器 A 输入：绝不进入 alpha 探针。
+    // Attempt input to machine A while disconnected: must never reach alpha's probe.
     await pageA.keyboard.type("z");
     await expect
       .poll(() => core.targetProbe?.("alpha/t1").keys ?? "", { timeout: 1_000, intervals: [100] })
       .toBe(alphaKeysBeforeDrop);
 
-    // 3. 本机页全程在线、无全局失联横幅、不调暗，继续更新画面并接收探针输入。
+    // 3. Local page stays online throughout with no global lost banner or dimming, continuing frame updates and probe input.
     await expect(pageLocal.locator('[data-slot="desktop-core-lost"]')).toHaveCount(0);
     await expect(shown(pageLocal, '[data-slot="machine-disconnected"]')).toHaveCount(0);
     await expect(shown(pageLocal, '.terminal-viewport[data-lost="true"]')).toHaveCount(0);
@@ -264,7 +264,7 @@ test("隔离多目标场景：切断机器 A 只隔离自身，本机与机器 B
       .poll(() => core.targetProbe?.("t7").keys ?? "", { timeout: 10_000 })
       .toContain("4c");
 
-    // 4. 机器 B 页全程在线、无失联横幅、不调暗，继续更新画面并接收探针输入。
+    // 4. Machine B page stays online throughout with no lost banner or dimming, continuing frame updates and probe input.
     await expect(pageB.locator('[data-slot="desktop-core-lost"]')).toHaveCount(0);
     await expect(shown(pageB, '[data-slot="machine-disconnected"]')).toHaveCount(0);
     await expect(shown(pageB, '.terminal-viewport[data-lost="true"]')).toHaveCount(0);
@@ -283,14 +283,14 @@ test("隔离多目标场景：切断机器 A 只隔离自身，本机与机器 B
       .poll(() => core.targetProbe?.("beta/t1").keys ?? "", { timeout: 10_000 })
       .toContain("42");
 
-    // 5. 机器 A 断线期间新增终端 t2 且布局更新；随后以原永久身份恢复。
+    // 5. While machine A is offline, Terminal t2 is added and layout updates; it then recovers with its original permanent identity.
     core.addMachineTerminal?.("alpha", { address: "t2", name: "alpha-extra", cwd: "/srv/alpha" });
     core.writeMachineDocument?.("alpha", {
       spaces: [space("sp-alpha", "机器A-恢复", "t1", "/srv/alpha")],
     });
     core.setMachineState?.("alpha", "connected", null);
 
-    // 共享投影对齐新快照，仅机器 A 的恢复代次递增到 2，机器 B 代次仍为 1。
+    // Shared projection aligns to the new snapshot: only machine A's recovery generation increments to 2, while machine B stays at 1.
     await expect
       .poll(
         () => {
@@ -308,7 +308,7 @@ test("隔离多目标场景：切断机器 A 只隔离自身，本机与机器 B
       .toBe(true);
     expect(stream.latestSnapshot()!.machines.find((m) => m.id === "machine-b")?.generation).toBe(1);
 
-    // 机器 A 页面自动清除失联提示、更新 Space 名、重新附着原终端 t1 并恢复画面更新与探针输入。
+    // Machine A's page automatically clears the lost notice, updates the Space name, reattaches to original Terminal t1, and resumes frame updates and probe input.
     await expect(pageA.locator('[data-slot="machine-disconnected"]')).toHaveCount(0, {
       timeout: 15_000,
     });
@@ -389,7 +389,7 @@ test("同址/同名机器目标永久身份变化时标为 identity_mismatch，�
       .toContain("61");
     const alphaKeysBeforeMismatch = core.targetProbe?.("alpha/t1").keys ?? "";
 
-    // 同址 alpha 换成不同永久 id（machine-a-new）且带有同名 t1 和新终端 t9。
+    // Same address alpha switches to a different permanent ID (machine-a-new) with an identically named t1 and a new Terminal t9.
     core.setMachineIdentity?.("alpha", "machine-a-new", {
       state: "connected",
       terminals: [
@@ -398,7 +398,7 @@ test("同址/同名机器目标永久身份变化时标为 identity_mismatch，�
       ],
     });
 
-    // 共享投影标出 identity_mismatch，绝不混入新 core 终端或绑定新 id。
+    // Shared projection marks identity_mismatch and never mixes in the new core's Terminals or binds the new ID.
     await expect
       .poll(() => stream.latestSnapshot()?.machines.find((m) => m.id === "machine-a")?.state, {
         timeout: 10_000,
@@ -418,7 +418,7 @@ test("同址/同名机器目标永久身份变化时标为 identity_mismatch，�
         ?.terminals.map((t) => ({ address: t.address, name: t.name })),
     ).toEqual([{ address: "t1", name: "alpha-shell" }]);
 
-    // 侧栏、主区与窗格明确标出身份变化，且不提供误导性的重试按钮。
+    // Sidebar, main area, and Pane explicitly indicate the identity change without offering a misleading Retry button.
     await expect(
       page.locator(
         '[data-slot="space-machine-status"][data-target="alpha"][data-state="identity_mismatch"]',
@@ -435,13 +435,13 @@ test("同址/同名机器目标永久身份变化时标为 identity_mismatch，�
     await expect(lostBar).toContainText("will not bind to a new core at the same address");
     await expect(lostBar.getByRole("button", { name: "Retry" })).toHaveCount(0);
 
-    // 尝试输入按键：绝不送达同址新 core 的 alpha/t1 探针。
+    // Attempt keystrokes: must never reach the new core's alpha/t1 probe at the same address.
     await page.keyboard.type("Q");
     await expect
       .poll(() => core.targetProbe?.("alpha/t1").keys ?? "", { timeout: 1_000, intervals: [100] })
       .toBe(alphaKeysBeforeMismatch);
 
-    // 切到正常的机器 B：完全不受影响，继续更新画面并接收探针输入。
+    // Switch to healthy machine B: completely unaffected, continuing frame updates and probe input.
     await rowNamed(page, "机器B").click();
     const paneB = page.getByRole("region", { name: "beta-shell terminal" });
     await waitForScene(page, { until: "painted", target: paneB, read: screen, text: "KEYS[" });

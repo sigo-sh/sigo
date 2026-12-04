@@ -1,14 +1,15 @@
-// 每个终端一块 SharedArrayBuffer：解析 worker 写，渲染端读（ADR-0028）。React-free，只用 Atomics。
+// One SharedArrayBuffer per terminal: parser worker writes, renderer reads (ADR-0028). React-free, Atomics-only.
 //
-// 布局（Int32 / Uint32 word）：
-//   [0, HEADER_WORDS)          头部：魔数、序号锁、帧号、容量、info（光标 / 模式位 / kitty 标志 / 历史行数）、标题长度
-//   [TITLE_BASE, +TITLE_WORDS) 标题 UTF-8（最多 TITLE_BYTES 字节）
-//   [rowFrames, +capRows)      每行最后一次写入时的帧号（行脏位：大于读者上次看到的帧号即为脏）
-//   [cells, +capRows×capCols×4) 格子，行跨度按 capCols；格式见 layout.ts
-//   [extras, +capRows×EXTRA_WORDS) 行附加区（多码位字素、超链接）
+// Layout (Int32 / Uint32 words):
+//   [0, HEADER_WORDS)            Header: magic, sequence lock, frame number, capacity, info (cursor / mode bits / kitty flags / scrollback lines), title length
+//   [TITLE_BASE, +TITLE_WORDS)   Title UTF-8 (up to TITLE_BYTES bytes)
+//   [rowFrames, +capRows)        Frame number when each row was last written (row dirty state: > reader's last seen frame means dirty)
+//   [cells, +capRows*capCols*4)  Cells with stride capCols; format in layout.ts
+//   [extras, +capRows*EXTRA_WORDS) Row extras (multi-codepoint graphemes, hyperlinks)
 //
-// 一致性用序号锁：写者先把 SEQ 加成奇数，写完再加成偶数；读者在两次读到同一个偶数之间拷走的内容才算数，
-// 否则这一帧放弃、下一帧重读。行帧号只增不减，读者不清脏位，不会丢更新。
+// Consistency uses a seqlock: writer increments SEQ to odd before writing and to even after; reader only keeps data copied
+// between two matching even reads, otherwise drops the frame and re-reads next frame. Row frame numbers only increase,
+// and the reader never clears dirty bits, so updates are never lost.
 
 import {
   CELL_WORDS,
@@ -29,7 +30,7 @@ export const TITLE_BYTES = 1024;
 const TITLE_WORDS = TITLE_BYTES / 4;
 const TITLE_BASE = HEADER_WORDS;
 
-/** 头部槽位。 */
+/** Header slots. */
 export const HEADER = {
   magic: 0,
   seq: 1,
@@ -37,7 +38,7 @@ export const HEADER = {
   capCols: 3,
   capRows: 4,
   titleLength: 5,
-  /** info 从这里开始，长 INFO_WORDS（槽位见 layout.ts 的 INFO）。 */
+  /** info starts here, length INFO_WORDS (slots defined by INFO in layout.ts). */
   info: 8,
 } as const;
 
@@ -55,7 +56,7 @@ function regions(capCols: number, capRows: number): Regions {
   return { rowFrames, cells, extras, words: extras + capRows * EXTRA_WORDS };
 }
 
-/** 能装下 `cols × rows` 的屏幕缓冲字节数。 */
+/** Byte length of a screen buffer that can hold `cols * rows`. */
 export function screenBytes(capCols: number, capRows: number): number {
   return regions(capCols, capRows).words * 4;
 }
@@ -63,7 +64,7 @@ export function screenBytes(capCols: number, capRows: number): number {
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-/** 一次读屏里写者需要的部分（与 VtFrame 同形，避免依赖 wasm 封装）。 */
+/** Subset of a screen capture needed by the writer (same shape as VtFrame without depending on the wasm wrapper). */
 export interface PackedFrame {
   readonly cols: number;
   readonly rows: number;
@@ -73,7 +74,7 @@ export interface PackedFrame {
   readonly dirty: Uint8Array;
 }
 
-/** 解析 worker 一侧：把读屏结果写进 SAB。 */
+/** Parser worker side: writes captured screen state into the SAB. */
 export class ScreenWriter {
   readonly buffer: SharedArrayBuffer;
   readonly capCols: number;
@@ -99,17 +100,17 @@ export class ScreenWriter {
     return cols <= this.capCols && rows <= this.capRows;
   }
 
-  /** 最近一次发布的帧号（没发布过为 0）。 */
+  /** Most recently published frame number (0 if never published). */
   get frame(): number {
     return this.#words[HEADER.frame] ?? 0;
   }
 
-  /** 最近一次发布时的历史行数。 */
+  /** Scrollback line count at the most recent publish. */
   get scrollback(): number {
     return this.#words[HEADER.info + INFO.scrollback] ?? 0;
   }
 
-  /** 写入一次读屏：脏行、info、标题。返回新的帧号。 */
+  /** Write one capture: dirty rows, info, and title. Returns the new frame number. */
   publish(frame: PackedFrame, title: string): number {
     if (!this.fits(frame.cols, frame.rows))
       throw new Error("Screen exceeds SAB capacity; allocate a larger buffer first.");
@@ -139,13 +140,13 @@ export class ScreenWriter {
     }
     Atomics.store(this.#seq, HEADER.frame, next);
     Atomics.add(this.#seq, HEADER.seq, 1);
-    // 叫醒在帧号上 `Atomics.waitAsync` 的读者（渲染 worker，SIGO-285），不必轮询。
+    // Wake readers awaiting the frame number with `Atomics.waitAsync` (render worker, SIGO-285) without polling.
     Atomics.notify(this.#seq, HEADER.frame);
     return next;
   }
 }
 
-/** 读者拷出的一致快照。`changedRows` 是自上次读以来重写过的行。 */
+/** Consistent snapshot copied by a reader. `changedRows` lists rows rewritten since the last read. */
 export interface ScreenSnapshot {
   readonly frame: number;
   readonly cols: number;
@@ -156,8 +157,8 @@ export interface ScreenSnapshot {
 }
 
 /**
- * 渲染端一侧：持有一份本地副本，`read()` 只拷帧号变了的行。写者正在写或读的过程中被改写时返回 undefined，
- * 调用方下一帧重读。副本行跨度按 cols（不是 capCols）。
+ * Renderer side: holds a local copy and `read()` only copies rows whose frame number changed. Returns undefined if
+ * the writer is mid-write or overwrote during the read, so the caller retries next frame. Local row stride is cols (not capCols).
  */
 export class ScreenReader {
   readonly buffer: SharedArrayBuffer;
@@ -225,12 +226,12 @@ export class ScreenReader {
     return { frame, cols, rows, info: this.#info, title, changedRows: changed };
   }
 
-  /** 本地副本里第 `y` 行的格子（cols × 4 个 u32）。 */
+  /** Row `y` cells in the local copy (cols * 4 u32s). */
   rowCells(y: number): Uint32Array {
     return this.#cells.subarray(y * this.#cols * CELL_WORDS, (y + 1) * this.#cols * CELL_WORDS);
   }
 
-  /** 本地副本里第 `y` 行的附加区原始 word（EXTRA_WORDS 个 u32；交给渲染器逐行解）。 */
+  /** Raw extra words for row `y` in the local copy (EXTRA_WORDS u32s; decoded per row by the renderer). */
   rowExtraWords(y: number): Uint32Array {
     return this.#extras.subarray(y * EXTRA_WORDS, (y + 1) * EXTRA_WORDS);
   }
@@ -239,7 +240,7 @@ export class ScreenReader {
     return decodeExtras(this.#extras, y * EXTRA_WORDS);
   }
 
-  /** 本地副本的文字，每行一项（复制、读屏与测试用）。 */
+  /** Text of the local copy, one string per row (for copy, screen reads, and tests). */
   lines(): string[] {
     const lines: string[] = [];
     for (let y = 0; y < this.#rows; y += 1)

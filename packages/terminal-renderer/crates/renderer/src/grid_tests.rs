@@ -1,4 +1,4 @@
-// 网格的脏行与读文字：输入按 @sigo/terminal-vt 打包格子的格式手写（test_screen.rs），经 packed.rs 写进网格。
+// Grid dirty rows and text reading: inputs are hand-written in the @sigo/terminal-vt packed-cell format (test_screen.rs) and written to the grid via packed.rs.
 use super::*;
 use crate::test_screen::{DEFAULT, Screen};
 
@@ -20,7 +20,7 @@ fn later_reads_mark_only_changed_rows_and_cursor_rows_dirty() {
         .line(2, &[(0, DEFAULT, DEFAULT, &[(1, "x"), (1, "👍🏽")])])
         .apply(&mut grid);
     assert!(!grid.needs_full());
-    // 第 2 行有内容变化；光标从第 0 行移到第 3 行，两行都要重画；第 1 行不动。
+    // Row 2 has content changes; the cursor moved from row 0 to row 3, so both rows need redraw; row 1 is unchanged.
     assert_eq!(
         (0..4).map(|y| grid.is_dirty(y)).collect::<Vec<_>>(),
         [true, false, true, true]
@@ -32,7 +32,7 @@ fn later_reads_mark_only_changed_rows_and_cursor_rows_dirty() {
 
 #[test]
 fn screen_text_reads_rows_like_terminal_read() {
-    // 与 `hc read` 同写法：每行去尾空白、宽字符尾格不重复、去掉末尾空行。
+    // Same format as `hc read`: trim trailing spaces per row, skip wide-character trailing cells, and drop trailing blank lines.
     let mut grid = Grid::new(1, 1);
     Screen::new(4, 4)
         .cursor((0, 0, 0b011), 0)

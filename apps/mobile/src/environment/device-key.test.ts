@@ -3,9 +3,9 @@ import { createHash, createPublicKey, verify } from "node:crypto";
 import { p256 } from "@noble/curves/nist.js";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-// 设备钥（ADR-0002）：私钥在 Secure Enclave / Android Keystore 生成且不出硬件，JS 只拿到公钥和签名。
-// 原生模块按平台行为做替身：按别名持久保存密钥，签名输出 X9.62 DER（SecKey 与 SHA256withECDSA 的格式）。
-// 签名用 node:crypto 以出示的 JWK 独立验签（P1363），与 Access 的验签方式一致。
+// Device key (ADR-0002): private keys are generated in Secure Enclave / Android Keystore and never leave hardware; JS only receives the public key and signatures.
+// The native module acts as a stub matching platform behavior: keys are persisted by alias and signatures use X9.62 DER (SecKey and SHA256withECDSA format).
+// Signatures are verified independently with node:crypto using the presented JWK (P1363), matching Access verification.
 
 const native = vi.hoisted(() => ({
   keys: new Map<string, Uint8Array>(),
@@ -61,7 +61,7 @@ beforeEach(() => {
 describe("硬件设备钥", () => {
   test("新建的设备钥签名是 P1363 格式，能用出示的公钥验过", async () => {
     const device = await loadOrCreateDevice(SCOPE);
-    // 多签几次，覆盖 DER 里 r/s 带前导 0x00 或短于 32 字节的情况。
+    // Sign multiple times to cover DER encodings where r/s have leading 0x00 or fewer than 32 bytes.
     for (let index = 0; index < 64; index += 1) {
       const message = new TextEncoder().encode(`sigo-proof connect ${index}`);
       const signature = await device.sign(message);

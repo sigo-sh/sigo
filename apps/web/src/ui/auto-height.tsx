@@ -8,14 +8,13 @@ interface AutoHeightProps {
 }
 
 /**
- * 子内容高度变化时平滑过渡外框高度，替代一帧硬切。
+ * Smoothly transitions outer container height when child content height changes, instead of snapping in a single frame.
  *
- * ResizeObserver 量内层真实高度，写成外框的数值 height，由 CSS transition 插值：
- * - 首次量到值时外框从 `auto` 变 px——`auto` 不可插值，故首帧直接定高、不做进场动画；
- * - 此后恒为 px → px，内容换挡那一帧外框仍钉在旧高度，不会先撑开再缩回。
+ * ResizeObserver measures the inner element's true height and writes a numeric `height` on the outer box for CSS transition interpolation:
+ * - On first measurement, the outer box changes from `auto` to px -- `auto` cannot be interpolated, so the first frame sets height directly without an entrance animation.
+ * - Thereafter it is always px -> px, so on the frame content switches height the outer box stays pinned to the old height instead of expanding first and snapping back.
  *
- * 外框恒 `overflow: hidden` 防过渡期内容溢出；内层 `p-1` / 外框 `-m-1` 给子元素
- * focus ring 留 4px 不被裁。
+ * The outer box always sets `overflow: hidden` to clip overflow during transitions; inner `p-1` / outer `-m-1` reserves 4px so child focus rings are not clipped.
  */
 export function AutoHeight({ children, className }: AutoHeightProps) {
   const [inner, setInner] = React.useState<HTMLDivElement | null>(null);

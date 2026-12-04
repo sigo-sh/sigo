@@ -2,12 +2,12 @@ import { z } from "zod";
 
 import type { PushGatewayError } from "../contract.ts";
 
-// 网关转发 Expo Push 与回 JSON 的共用部分：环境签名的网关（handler.ts）、推送凭据（credentials.ts）和实时活动（live-activity.ts）都用。
+// Shared Expo Push forwarding and JSON response helpers used by the environment-signed gateway (handler.ts), push credentials (credentials.ts), and Live Activity (live-activity.ts).
 
 const EXPO_PUSH = "https://exp.host/--/api/v2/push/";
 const EXPO_TIMEOUT_MS = 5000;
 
-/** Expo Push 的 ticket / 回执。 */
+/** Expo Push ticket / receipt. */
 export interface ExpoTicket {
   status: "ok" | "error";
   id?: string | undefined;
@@ -53,7 +53,7 @@ export async function expo(
       ...(accessToken && { Authorization: `Bearer ${accessToken}` }),
     },
     body: JSON.stringify(body),
-    // Workers 不支持 redirect: "error"；manual 下 3xx 不是 ok，按失败处理。
+    // Workers do not support redirect: "error"; with "manual", 3xx is not ok and fails below.
     redirect: "manual",
     signal: AbortSignal.timeout(EXPO_TIMEOUT_MS),
   });

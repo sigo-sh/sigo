@@ -1,24 +1,24 @@
-// 原生 sheet 的度量单点。
+// Single source of metrics for native sheets.
 import { iosMetrics } from "../../../platform/theme/shape.generated.ts";
 
-/** body 底部视觉间距（pt）：原生 insetAdjustment 已把底安全区计入 sheet 高，这里只留呼吸间距。 */
+/** Visual bottom spacing for body (pt): native insetAdjustment already includes the bottom safe area in sheet height, so this only adds breathing room. */
 export const SHEET_CONTENT_BOTTOM_PX = 8;
 
 /**
- * sheet 顶栏高（pt）：上 12 + 按钮位 44 + 下 8。顶栏浮在原生 header 槽里（absolute，内容从它底下滚过），
- * body 里原位留同高占位、紧跟顶栏的滚动区伸进它底下。
+ * Sheet header height (pt): top 12 + bar button 44 + bottom 8. The header floats in the native header slot
+ * (absolute, content scrolls underneath); body reserves matching spacer height and a scroll view immediately following extends underneath.
  */
 export const SHEET_HEADER_HEIGHT_PX = 12 + iosMetrics["bar-button"] + 8;
 
-/** content 档 sheet 内列表封顶（屏高比例）。 */
+/** Max list height inside a content-detent sheet (fraction of window height). */
 export function sheetBodyListMaxHeight(windowHeight: number): number {
   return Math.round(windowHeight * 0.7);
 }
 
-/** 原生 large 档顶边与状态栏安全区之间的系统留缝上限（pt）。 */
+/** Upper bound (pt) for system gap between a native large-detent top edge and the status bar safe area. */
 const NATIVE_SHEET_COVER_SLACK_PX = 24;
 
-/** sheet 是否按实际位置盖满背后页面（position = TrueSheet onPositionChange 的屏坐标顶边）。 */
+/** Whether the sheet covers the underlying screen at its actual position (position = screen-coordinate top edge from TrueSheet onPositionChange). */
 export function nativeSheetCoversScreen(position: number, topInset: number): boolean {
   return position <= topInset + NATIVE_SHEET_COVER_SLACK_PX;
 }

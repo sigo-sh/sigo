@@ -23,7 +23,7 @@ export const windowFrameSchema = z.object({
 });
 type WindowFrame = z.infer<typeof windowFrameSchema>;
 
-/** 静止帧可以没有 PNG，完整帧缺图或编码主动丢弃则必须记录。 */
+/** Static frames may omit PNGs, while complete frames missing an image or frames explicitly discarded on encode must be recorded. */
 export function incompleteCapture(frame: WindowFrame) {
   return (
     frame.discarded === true ||
@@ -46,7 +46,7 @@ const protocol = z.discriminatedUnion("type", [
   z.object({ type: z.literal("stopped") }),
 ]);
 
-/** 采样器只接受本轮 Electron 给出的 PID 和原生窗口号，所有原始时间点保留在 ndjson。 */
+/** The sampler only accepts the PID and native window ID provided by Electron for this run; all raw timestamps are kept in ndjson. */
 export function startWindowCapture(
   binary: string,
   pid: number,

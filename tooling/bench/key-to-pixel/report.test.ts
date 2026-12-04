@@ -51,7 +51,7 @@ describe("renderReport", () => {
   });
 
   it("慢动作抽查与自动工具中位数相差 1 帧以内判为一致", () => {
-    // 工具 p50 = 50 ms；240fps 下 12 帧 = 50 ms、14 帧 ≈ 58.3 ms，中位数 12 帧 = 50 ms
+    // Tool p50 = 50 ms; at 240 fps, 12 frames = 50 ms and 14 frames ~= 58.3 ms, so median 12 frames = 50 ms.
     const latencies = Array.from({ length: 100 }, (_, i) => i + 1);
     const calibration = {
       terminal: "ghostty",
@@ -69,7 +69,7 @@ describe("renderReport", () => {
 
   it("差距超过 1 帧时标为超差，并提示写明偏差来源", () => {
     const latencies = Array.from({ length: 100 }, (_, i) => i + 1);
-    // 中位数 20 帧 / 240fps ≈ 83.3 ms，比工具 p50 多 33.3 ms，超过 60Hz 的 16.7 ms
+    // Median 20 frames / 240 fps ~= 83.3 ms, 33.3 ms higher than tool p50 and exceeding the 16.7 ms budget at 60 Hz.
     const calibration = {
       terminal: "ghostty",
       refreshHz: 60,

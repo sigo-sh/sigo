@@ -10,12 +10,12 @@ import {
 
 import { elapsedSpan, formatElapsedSpan } from "./inbox-view.ts";
 
-// 快速回复页（IOSQuickReply）与过期页（IOSStateStale）的文案。按键只是字面的键，不推断 TUI 选项含义。
+// Copy for Quick reply (IOSQuickReply) and Stale request (IOSStateStale). Keys are literal keystrokes without inferring TUI option meanings.
 
-/** 摘要卡和快速回复页都只展示 1–3、回车、esc，不推断 TUI 选项。 */
+/** Both summary cards and Quick reply show only 1-3, Enter, and Esc without inferring TUI options. */
 export const CARD_REPLY_KEYS: readonly QuickReplyKey[] = ["1", "2", "3", "enter", "esc"];
 
-/** 快速回复页按画板将五键放在同一行。 */
+/** Quick reply lays out all five keys in a single row per the design board. */
 export const KEY_ROWS: readonly (readonly QuickReplyKey[])[] = [CARD_REPLY_KEYS];
 
 export function keyGlyph(key: QuickReplyKey): string {

@@ -3,12 +3,12 @@ import { mkdirSync, rmSync } from "node:fs";
 import { createConnection, createServer, type Socket } from "node:net";
 import { dirname } from "node:path";
 
-// SIGO-255 共享隔离故障夹具（SIGO-256 建立，供 Stage 2~6 复用）：
-// 在真实隔离 `hc` socket 或协议夹具 socket 前置一条透明 Unix Socket 故障代理：
-// - 自动跟踪每条连接的 plain / framed 模式切换（`hello` 协商 `framed: true` 后切换 9 字节帧头）。
-// - 终端数据通道（`channel >= 1`）零延迟直通，保证真实终端画面和探针输入不受影响。
-// - 控制通道（`channel === 0` 或 plain JSON-RPC）按方法名注入可控故障：扣住回复（验证单 RPC 超时与迟到丢弃）、
-//   延迟回复、丢弃回执（预留给 SIGO-260）、主动断链（预留给 SIGO-257）。
+// SIGO-255 shared isolated fault fixture (created in SIGO-256, reused by Stages 2-6):
+// Places a transparent Unix socket fault proxy in front of a real isolated `hc` socket or protocol fixture socket:
+// - Automatically tracks plain / framed mode switching per connection (`hello` negotiating `framed: true` switches to 9-byte frame headers).
+// - Terminal data channels (`channel >= 1`) pass through with zero delay so real terminal screens and probe input are unaffected.
+// - Control channel (`channel === 0` or plain JSON-RPC) injects controllable faults by method name: holding replies (to verify per-RPC timeouts and late-reply drops),
+//   delaying replies, dropping receipts (reserved for SIGO-260), and actively closing connections (reserved for SIGO-257).
 
 const HEADER_BYTES = 9;
 const DATA_KIND = 0;
@@ -54,18 +54,18 @@ export interface CoreFaultProxyStats {
 
 export interface CoreFaultProxy {
   readonly socketPath: string;
-  /** 扣住下一次指定 RPC 方法的回复，直到调用 `release()` 才作为迟到回复放行。 */
+  /** Hold the next reply for the specified RPC method until `release()` releases it as a late reply. */
   holdNextReply(method: string): {
     readonly held: Promise<void>;
     release(): void;
   };
-  /** 持续扣住指定 RPC 方法的所有回复，直到调用 `release()` 统一作为迟到回复放行并恢复正常。 */
+  /** Continuously hold all replies for the specified RPC method until `release()` releases them as late replies and restores normal forwarding. */
   holdMethod(method: string): {
     readonly firstHeld: Promise<void>;
     heldCount(): number;
     release(): void;
   };
-  /** 延迟下一次指定 RPC 方法的回复 `delayMs` 毫秒后放行。 */
+  /** Delay the next reply for the specified RPC method by `delayMs` milliseconds before forwarding. */
   delayNextReply(
     method: string,
     delayMs: number,
@@ -73,21 +73,21 @@ export interface CoreFaultProxy {
     readonly started: Promise<void>;
     readonly delivered: Promise<void>;
   };
-  /** 丢弃下一次指定 RPC 方法的回复（用于写操作回执丢失场景）。 */
+  /** Drop the next reply for the specified RPC method (for write receipt loss scenarios). */
   dropNextReply(method: string): Promise<void>;
-  /** 冻结/解冻全部控制通道回复（含 hello 握手），用于模拟无响应冻结故障。 */
+  /** Freeze/unfreeze all control channel replies (including hello handshake) to simulate an unresponsive freeze fault. */
   setFreezeControl(frozen: boolean): void;
-  /** 覆盖 hello 握手回复里的 `core.id`（用于验证重连身份变化检测）。 */
+  /** Override `core.id` in the hello handshake reply (to verify reconnect identity-change detection). */
   overrideCoreId(coreId: string | undefined): void;
-  /** 主动关闭当前所有经代理的连接（用于验证断链重连）。 */
+  /** Actively close all current proxied connections (to verify disconnect reconnect). */
   closeAllConnections(): void;
-  /** 仅关闭当前所有 framed 事件订阅通道（发 CLOSE 帧），保留 channel 0 控制 RPC 与终端通道。 */
+  /** Close only all currently active framed event subscription channels (sends CLOSE frame), keeping channel 0 control RPCs and terminal channels intact. */
   closeEventStreams(): number;
-  /** 仅关闭指定终端地址的 terminal.attach 通道连接（不影响其他窗格与共享控制/事件会话）。 */
+  /** Close only terminal.attach channel connections for the given terminal address (without affecting other panes or the shared control/event session). */
   closeTerminalStreams(address: string): number;
-  /** 向当前活跃的事件订阅通道注入一条 `missed` 快照通知（用于测试 missed 重同步与并发补读竞态）。 */
+  /** Inject a `missed` snapshot notification into currently active event subscription channels (to test missed resync and concurrent resync races). */
   injectMissedSnapshot(params: { seq: number; terminals: unknown[] }): number;
-  /** 向当前活跃的事件订阅通道注入一条 `event` 增量通知。 */
+  /** Inject an `event` delta notification into currently active event subscription channels. */
   injectEventNotification(params: {
     seq: number;
     type: string;
@@ -244,8 +244,8 @@ export async function startCoreFaultProxy(
         pendingMethods.delete(id);
       }
 
-      // hello 握手回复若协商为 framed: true，则在发给客户端前先切换双侧解析状态，
-      // 确保客户端收到回复后立即发出的第一帧就能按 framed 解析。
+      // If the hello handshake reply negotiates framed: true, switch parser state on both sides before sending to the client,
+      // ensuring the client's very first post-handshake frame is parsed as framed.
       if (method === "hello") {
         const result = msg?.["result"];
         const negotiatedFramed =
@@ -400,7 +400,7 @@ export async function startCoreFaultProxy(
                 }
               }
             }
-            // 非 0 通道（终端输出/resize/close 与事件推送）零延迟直通。
+            // Non-zero channels (terminal output/resize/close and event pushes) pass through with zero delay.
             sendToClient(raw);
           }
         } else {
@@ -531,7 +531,7 @@ export async function startCoreFaultProxy(
       return closedCount;
     },
     injectMissedSnapshot(params) {
-      // hc 的事件通道是按行的 JSON 字节流：注入的一条也以换行结尾。
+      // hc's event channel is a line-delimited JSON byte stream: injected messages must also end with a newline.
       const payload = Buffer.from(
         `${JSON.stringify({ jsonrpc: "2.0", method: "missed", params })}\n`,
       );
@@ -544,7 +544,7 @@ export async function startCoreFaultProxy(
       return count;
     },
     injectEventNotification(params) {
-      // hc 的事件通道是按行的 JSON 字节流：注入的一条也以换行结尾。
+      // hc's event channel is a line-delimited JSON byte stream: injected messages must also end with a newline.
       const payload = Buffer.from(
         `${JSON.stringify({ jsonrpc: "2.0", method: "event", params })}\n`,
       );
@@ -565,7 +565,7 @@ export async function startCoreFaultProxy(
       for (const socket of sockets) {
         if (!socket.destroyed) activeClients.add(socket);
       }
-      // 每条客户端连接在 sockets 集合里对应 client + upstream 两端。
+      // Each client connection corresponds to a client + upstream pair in the sockets set.
       const activeConnections = Math.floor(activeClients.size / 2);
       const activeControlConnections = Math.max(0, activeConnections - terminalClients.size);
       return {

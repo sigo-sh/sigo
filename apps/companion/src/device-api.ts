@@ -15,11 +15,12 @@ import type { ApiRoute, DeviceContext, DeviceHandler } from "./api-context.ts";
 import { readJson, reject, send } from "./http-io.ts";
 import type { WorkbenchAccess } from "./workbench.ts";
 
-// 受信设备的接入与带证明的 Access 端点（经中继隧道进来，ADR-0014）：挑战、grant 与 ticket 兑换、批准状态、
-// 「新设备需批准」开关、批准与拒绝、重连、设备列表、「是我」、撤销与退出。本机主人调这些一律 403 `device_only`，
-// 改用不带证明的 `/api/access/*`。
+// Trusted device onboarding and proof-bearing Access endpoints (via Relay tunnel, ADR-0014):
+// challenge, grant and ticket redemption, approval status, "require approval for new devices" toggle,
+// approve/deny, reconnect, device list, "That's me", revoke, and sign out. Local owner calls to these
+// always return 403 `device_only` and should use the proof-free `/api/access/*` endpoints instead.
 
-/** 已有会话的受信设备：没有会话或会话已失效时 401。 */
+/** Trusted device with an active session: returns 401 if missing or expired. */
 function withSession(
   run: (context: DeviceContext & { session: string }) => Promise<void>,
 ): DeviceHandler {
@@ -56,7 +57,7 @@ const grant: DeviceHandler = async ({ request, response, options, session, setSe
   if (typeof result === "string") return reject(response, 403, result);
   if (session) options.access.disconnect(session);
   if ("pending" in result) {
-    // 「新设备需批准」：token 先交给设备，批准事务才把它登记为 AccessSession。
+    // "Require approval for new devices": hand the token to the device first; approval registers it as an AccessSession.
     setSession(result.pending.session, SESSION_LIFETIME_SECONDS);
     return send(response, 202, { pending: { expiresAt: result.pending.expiresAt } });
   }
@@ -145,7 +146,7 @@ const logout: DeviceHandler = async ({ response, options, session, setSession })
   return send(response, 200, { disconnected: true });
 };
 
-/** 受信设备接入与 Access 端点的路由。 */
+/** Routes for Trusted device onboarding and Access endpoints. */
 export const DEVICE_ROUTES: Readonly<Record<string, ApiRoute>> = {
   [DEVICE_ACCESS_PATHS.challenge]: { device: challenge },
   [DEVICE_ACCESS_PATHS.grant]: { device: grant },
@@ -161,7 +162,7 @@ export const DEVICE_ROUTES: Readonly<Record<string, ApiRoute>> = {
   [DEVICE_ACCESS_PATHS.logout]: { device: logout },
 };
 
-/** 受信设备的工作台访问：会话与证明由 Access 核对，接管显示设备名，会话失效或换 core 时结束流。 */
+/** Trusted device workbench access: Access verifies session and proof, Take control displays device name, and streams end on session expiry or core switch. */
 export function deviceAccess({
   options,
   session,

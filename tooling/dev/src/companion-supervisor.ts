@@ -9,8 +9,8 @@ import {
 } from "./companion-protocol.ts";
 import { repositoryRoot } from "./workspace-sources.ts";
 
-// 开发入口的 Companion：子进程直接跑源码；Companion 或 contexts / packages 的源码一变就整个重起，
-// 端口与本机凭据沿用第一次的，页面的 cookie 和 Vite 代理都不用变，前端按断线重连回到原终端。
+// Companion for the dev entrypoint: runs directly from source in a child process; restarts whenever Companion, contexts, or packages sources change,
+// reusing the first port and local credential so page cookies and the Vite proxy stay valid and the frontend reconnects to the original terminal.
 
 const CHILD = join(import.meta.dirname, "companion-child.ts");
 const HOOKS = join(import.meta.dirname, "source-hooks.ts");
@@ -19,7 +19,7 @@ const STOP_TIMEOUT_MS = 5_000;
 
 export type CompanionReady = Extract<CompanionReport, { kind: "ready" }>;
 
-/** 改了会影响 Companion 的源码目录：Companion 自己，以及全部 contexts / packages 的 src。 */
+/** Source directories whose edits affect Companion: Companion itself plus src/ in all contexts and packages. */
 function watchedDirectories(root: string): string[] {
   const directories = [join(root, "apps/companion/src")];
   for (const tier of ["contexts", "packages"])
@@ -46,7 +46,7 @@ export class DevCompanion {
     this.#config = { ...config };
   }
 
-  /** 第一次启动；就绪后开始监视源码。 */
+  /** Initial start; begins watching source files once ready. */
   async start(): Promise<CompanionReady> {
     const ready = await this.#spawn();
     this.#config.port = ready.port;
@@ -68,7 +68,7 @@ export class DevCompanion {
     }, RESTART_DEBOUNCE_MS);
   }
 
-  /** 停掉当前子进程再按同一份配置起一个新的；起不来时打印原因，等下一次改动。 */
+  /** Stop the current child process and spawn a new one with the same config; logs the reason on failure and waits for the next change. */
   restart(): Promise<void> {
     this.#restarting ??= (async () => {
       await this.#kill();
@@ -124,7 +124,7 @@ export class DevCompanion {
     clearTimeout(timer);
   }
 
-  /** 停止监视并停掉子进程。 */
+  /** Stop watching and shut down the child process. */
   async stop(): Promise<void> {
     this.#stopped = true;
     clearTimeout(this.#timer);

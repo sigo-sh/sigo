@@ -3,8 +3,8 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 import { PUSH_ACTION } from "./push-actions.ts";
 
-// 锁屏通知动作的后台执行：锁着时记下的已读 / 稍后提醒、回复失败时换成的本地通知。
-// 原生边界（钥匙串、通知、中继）都换成替身，只验这个模块自己的排队与兜底逻辑。
+// Background execution for lock-screen notification actions: queued read/snooze marks when locked, and local notices when replies fail.
+// Native boundaries (keychain, notifications, Relay) are mocked so only this module's queuing and fallback logic is tested.
 
 const store = new Map<string, string>();
 const listeners: ((response: NotificationResponse) => void)[] = [];
@@ -97,7 +97,7 @@ test("补发期间新记下的已读不会被补发结束时的写回覆盖", as
 
   const flushing = flushPendingMarks();
   await vi.waitFor(() => expect(markInboxEntry).toHaveBeenCalledTimes(1));
-  // 补发 a 还没结束时，锁屏上又点了 b 的「标记已读」，发不出去，记进队列。
+  // While flushing a, tapping "Mark as read" on b from the lock screen cannot send yet and gets queued.
   respond("b", PUSH_ACTION.read);
   await vi.waitFor(() => expect(markInboxEntry).toHaveBeenCalledTimes(2));
   await new Promise((resolve) => setTimeout(resolve, 0));

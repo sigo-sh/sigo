@@ -1,8 +1,8 @@
-// 帧检测：从一次按键前后的画面变化序列里找出字符出现的时刻。
-// 每一帧的 changedPixels 是该帧测量区域相对按键前基线帧变化的像素数（由采集端算好）。
+// Frame detection: find the moment a glyph appears from the pre/post-keypress frame change sequence.
+// Each frame's changedPixels is the count of pixels changed in the ROI relative to the pre-key baseline (computed by the capturer).
 
 export type CapturedFrame = {
-  // 帧上屏时刻，纳秒，和 keyDownAt 同一时钟（mach 绝对时间换算）
+  // Frame presentation timestamp in ns, same clock as keyDownAt (derived from mach absolute time)
   at: number;
   changedPixels: number;
 };
@@ -13,7 +13,7 @@ export type KeySample = {
 };
 
 export type DetectOptions = {
-  // 低于该像素数的变化视为噪声（抗锯齿抖动、合成器色彩微差）
+  // Changes below this pixel count are treated as noise (antialiasing jitter, compositor color variance)
   minChangedPixels: number;
   timeoutMs: number;
 };
@@ -21,7 +21,7 @@ export type DetectOptions = {
 export type Detection =
   | { kind: "hit"; latencyMs: number }
   | { kind: "miss" }
-  // 按键前画面已偏离基线，无法归因到这次按键
+  // Screen already diverged from baseline before keyDown, cannot attribute to this keypress
   | { kind: "unstable" };
 
 const NS_PER_MS = 1_000_000;

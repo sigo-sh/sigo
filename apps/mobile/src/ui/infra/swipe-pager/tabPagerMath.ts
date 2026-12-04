@@ -1,15 +1,15 @@
-// SwipeTabs / SwipePager 的 pager 几何 — React-free 纯函数，可单测。
-// 都是布局 px：pager 不会被内容撑开，高度得由外面按分数 tab 位给。
+// Pager geometry for SwipeTabs / SwipePager -- React-free pure functions, unit-testable.
+// All values are layout px: the pager is not sized by its content, so height must be driven externally by fractional tab position.
 
 /**
- * 还没量到高度时给 pager 的兜底高，不能是 0：0 高的 pager 会把页子树全量成 0，
- * 页高只能由页实测高喂回来 ⇒ 从 0 起步的环永远解不开。
+ * Fallback height for the pager before measurements arrive; cannot be 0: a 0-height pager measures page subtrees as 0,
+ * and page height can only come back from measured pages, creating an unbreakable 0-height cycle.
  */
 const BOOTSTRAP_HEIGHT = 1;
 
 /**
- * 分数 tab 位 → 裁剪窗该有的高度：相邻两页实测高之间线性插值。
- * `0` 视作还没量到——退回另一页的高度；两页都没量到给 BOOTSTRAP_HEIGHT。
+ * Fractional tab position -> clip window height: linear interpolation between the two adjacent measured page heights.
+ * `0` means not yet measured -- falls back to the other page's height, or BOOTSTRAP_HEIGHT if neither is measured.
  */
 export function pageHeightAtPosition(heights: readonly number[], position: number): number {
   "worklet";
@@ -25,8 +25,8 @@ export function pageHeightAtPosition(heights: readonly number[], position: numbe
 }
 
 /**
- * pager 自己这只盒子该有多高：所有量到的页里最高的那个。
- * 与插值高分工：插值高给外层裁剪窗（每帧变），本函数给 pager 盒（横滑期间恒定）。
+ * Height for the pager box itself: the tallest among all measured pages.
+ * Split of responsibility with interpolated height: the outer clip window gets the interpolated height (changes every frame), while the pager box gets this height (constant during swipe).
  */
 export function pagerBoxHeight(heights: readonly number[]): number {
   let tallest = BOOTSTRAP_HEIGHT;
@@ -36,7 +36,7 @@ export function pagerBoxHeight(heights: readonly number[]): number {
   return tallest;
 }
 
-/** 该页此刻要不要挂内容：选中页左右各一页 = 一次横滑最多能露出来的范围。 */
+/** Whether this page should mount content right now: selected page plus one on each side = max range visible in a single swipe. */
 export function isPageMounted(index: number, selectedIndex: number): boolean {
   return Math.abs(index - selectedIndex) <= 1;
 }

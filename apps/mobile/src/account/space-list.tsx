@@ -29,9 +29,9 @@ import {
 } from "./space-views.ts";
 import { TerminalTile } from "./terminal-tile.tsx";
 
-// 手机 Spaces 的列表（SIGO-201，IOSSpaces）：只列共享布局里的真实 Space，
-// 关联工作树 Space 缩进在仓库第一个主检出 Space 下；点开 Space 进详情看标签和窗格。
-// 手机只浏览和接续：这里没有新建、改名、删除或排序，也不写布局。
+// Mobile Spaces list (SIGO-201, IOSSpaces): lists only real Spaces from the shared layout,
+// with linked worktree Spaces indented under the repo's primary checkout Space; tap a Space to view its tabs and panes.
+// Mobile only observes and resumes: no create, rename, delete, reorder, or layout writes here.
 
 export function SpaceList({
   directory,
@@ -48,17 +48,17 @@ export function SpaceList({
   onOpenTerminal,
 }: {
   directory: TerminalDirectory;
-  /** 与 directory.cores 同序的布局。 */
+  /** Layouts aligned with directory.cores order. */
   layouts: (LayoutView | undefined)[];
   loading: boolean;
   failed: boolean;
-  /** 读取失败的 core：机器目标用它更新自己的状态行，不触发全局失败条（reviewer N2）。 */
+  /** Core IDs whose layout fetch failed: machine targets update their own status row without triggering the global failure banner (reviewer N2). */
   failedCoreIds: ReadonlySet<string>;
-  /** 环境级四范围连接与目录新鲜度横幅（区分环境传输中断、本机 core 失联、目录滞后）。 */
+  /** Environment-level four-scope connection and directory freshness banner (transport lost, local core unreachable, directory stale). */
   banner?: ComputerConnectionBanner | undefined;
-  /** 电脑目录重读失败：断线期间保留上次的列表并说明正在重连。 */
+  /** Computer directory refresh failed: keep the previous list while reconnecting. */
   reconnecting?: boolean;
-  /** 打开着的 Space 被另一端关掉后的短暂提示（reviewer N1）。 */
+  /** Brief notice shown when an open Space was closed on another device (reviewer N1). */
   notice?: string | undefined;
   onRetry: () => void;
   approvals?: ReactNode;
@@ -302,7 +302,7 @@ function SpaceRow({
   );
 }
 
-/** 标签的窗格小地图：每个标签一格，格子数按窗格数；只是布局摘要，点整行进详情。 */
+/** Tab pane minimap: one badge per tab with cells proportional to pane count; layout summary only, tapping the row opens detail. */
 function TabMap({ layout, spaceId }: { layout: LayoutView | undefined; spaceId: string }) {
   const colors = useThemeColors();
   const space = layoutSpace(layout, spaceId);

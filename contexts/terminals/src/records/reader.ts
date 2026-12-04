@@ -1,4 +1,4 @@
-// 记录解码：整段解码与字节流上的增量解码（格式见 format.ts）。失败一律抛 `TerminalRecordError`。
+// Record decoding: whole-buffer decoding and incremental stream decoding (see format.ts for wire format). All failures throw `TerminalRecordError`.
 import { controlHolderSchema, type ControlHolder } from "../control-holder.ts";
 import { TERMINAL_IMAGE_CHUNK_BYTES, terminalImageTypes } from "../image-paste-contract.ts";
 import { terminalReferenceSchema } from "../reference.ts";
@@ -101,7 +101,7 @@ class Reader {
     if (!holder.success) outOfRange("holder name");
     return holder.data;
   }
-  /** 剩下的全部字节，按载荷上限检查（复制出来，不引用调用方的缓冲区）。 */
+  /** Remaining bytes, checked against the payload cap (copied out without referencing the caller's buffer). */
   rest(max: number, name: string): Uint8Array {
     const data = this.#take(this.#bytes.length - this.#offset).slice();
     checkBytes(data, max, name);
@@ -262,7 +262,7 @@ const DOWNSTREAM_CODES: ReadonlySet<number> = new Set([
   0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49,
 ]);
 
-/** 解码一条上行记录的正文（类型 + 字段，不含长度前缀）。 */
+/** Decode the body of a single upstream record (type + fields, without length prefix). */
 export function decodeUpstreamRecord(body: Uint8Array): UpstreamRecord {
   const reader = new Reader(body);
   const code = reader.u8();
@@ -272,7 +272,7 @@ export function decodeUpstreamRecord(body: Uint8Array): UpstreamRecord {
   return record;
 }
 
-/** 解码一条下行记录的正文（类型 + 字段，不含长度前缀）。 */
+/** Decode the body of a single downstream record (type + fields, without length prefix). */
 export function decodeDownstreamRecord(body: Uint8Array): DownstreamRecord {
   const reader = new Reader(body);
   const code = reader.u8();
@@ -294,8 +294,8 @@ function readLength(bytes: Uint8Array, offset: number): number {
 }
 
 /**
- * 解码一段完整的记录（一个 WebSocket 消息、一次 MessagePort 投递）：必须恰好由整条记录组成，
- * 任何一条失败整段失败，不交出前面已解出的记录。
+ * Decode a complete record batch (a WebSocket message or MessagePort delivery): must consist solely of whole records;
+ * if any record fails, the whole batch fails without yielding earlier decoded records.
  */
 export function decodeTerminalRecords(bytes: Uint8Array, direction: "up"): UpstreamRecord[];
 export function decodeTerminalRecords(bytes: Uint8Array, direction: "down"): DownstreamRecord[];
@@ -313,8 +313,8 @@ export function decodeTerminalRecords(
 }
 
 /**
- * 字节流上的增量解码（中继、管道）：记录可以拆在任意位置；`finish()` 时还有残余即截断。
- * 一次失败后不再接受输入。`decode` 是 `decodeUpstreamRecord` 或 `decodeDownstreamRecord`。
+ * Incremental decoding over a byte stream (relay, pipes): records may split at any boundary; leftover bytes at `finish()` mean truncation.
+ * Refuses further input after a failure. `decode` is `decodeUpstreamRecord` or `decodeDownstreamRecord`.
  */
 export class TerminalRecordReader<T extends TerminalRecord> {
   readonly #decode: (body: Uint8Array) => T;

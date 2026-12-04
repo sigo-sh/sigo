@@ -1,12 +1,12 @@
-// 构建 wasm 版 libghostty-vt，放到 dist/ghostty-vt.wasm（SIGO-283，ADR-0028）。
+// Build wasm libghostty-vt to dist/ghostty-vt.wasm (SIGO-283, ADR-0028).
 //
-// 装了 Zig 0.16：下载（缓存）锁定的 Ghostty 源码，打搜索补丁、接入 zig/sigo_vt.zig，ReleaseSmall 编出 wasm，
-// 并核对 sha256 与 wasm.json 一致（同一输入必须编出同一字节，CI 据此校验可复现）。
-// 没装（或设了 SIGO_TERMINAL_VT_PREBUILT=1）：按 wasm.json 下载发布物并校验 sha256；拿不到就提示引擎不可用。
-// CI 里缺 Zig、清单过期或摘要不符都直接失败。
+// With Zig 0.16 installed: download (and cache) the pinned Ghostty source, apply the search patch, wire zig/sigo_vt.zig, compile wasm with ReleaseSmall,
+// and verify sha256 matches wasm.json (same inputs must produce identical bytes, checked in CI for reproducibility).
+// Without Zig (or with SIGO_TERMINAL_VT_PREBUILT=1): download the release artifact per wasm.json and verify sha256; report engine unavailable if missing.
+// In CI, missing Zig, stale manifest, or digest mismatch all fail immediately.
 //
-// `--update`：把当前构建输入与产物摘要写回 wasm.json（改了 sigo_vt.zig、补丁或锁定提交之后）。
-// `--asset <目录>`：另存一份发布物 `<目录>/ghostty-vt.wasm` 并打印 sha256（发布工作流用）。
+// `--update`: write current build inputs and artifact digest back to wasm.json (after modifying sigo_vt.zig, patches, or pinned commit).
+// `--asset <dir>`: save an extra release artifact `<dir>/ghostty-vt.wasm` and print sha256 (used by release workflow).
 import { join, resolve } from "node:path";
 
 import {

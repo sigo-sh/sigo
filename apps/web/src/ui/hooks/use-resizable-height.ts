@@ -1,28 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 
 interface UseResizableHeightOptions {
-  /** 默认高度（支持数字或百分比字符串，如 400 或 "60%"） */
+  /** Default height (number in px or percentage string such as 400 or "60%"). */
   defaultHeight: number | string;
-  /** 最小高度 */
+  /** Minimum height. */
   minHeight?: number;
-  /** 最大高度 */
+  /** Maximum height. */
   maxHeight?: number;
-  /** 已记忆的高度（`741px` / `60%`）；`null` / 缺省 = 用 `defaultHeight`。记忆归调用方持有。 */
+  /** Persisted height (`741px` / `60%`); `null` / omitted falls back to `defaultHeight`. Persistence is owned by the caller. */
   value?: string | null;
-  /** 拖拽松手时回写新高度，调用方据此持久化 */
+  /** Called on drag release with the committed height so the caller can persist it. */
   onValueCommit?: (value: string) => void;
-  /** 是否按百分比存储（窗口缩放时自适应） */
+  /** Whether to store as a percentage so it adapts when the window resizes. */
   usePercentage?: boolean;
 }
 
 interface UseResizableHeightReturn {
-  /** 当前容器高度 */
+  /** Current container height. */
   height: string;
-  /** 是否正在拖拽 */
+  /** Whether dragging is active. */
   isDragging: boolean;
-  /** 容器引用 */
+  /** Container ref. */
   containerRef: React.RefObject<HTMLDivElement | null>;
-  /** 拖拽手柄的 onMouseDown 事件处理器 */
+  /** onMouseDown handler for the drag handle. */
   handleMouseDown: (e: React.MouseEvent) => void;
 }
 
@@ -51,10 +51,10 @@ function normalizeHeight(value: string | number, minHeight: number, maxHeight: n
 }
 
 /**
- * 可调整高度的拖拽 Hook。
+ * Drag-to-resize height hook.
  *
- * 高度记忆归调用方：`value` 是已记忆值，拖拽松手时通过 `onValueCommit` 回写；
- * 拖动过程只改本地 pending，松手后回到受控值。
+ * Height persistence is owned by the caller: `value` is the persisted value and `onValueCommit` writes back on release;
+ * during dragging only local pending state updates, reverting to the controlled value after release.
  */
 export const useResizableHeight = (
   options: UseResizableHeightOptions,
@@ -72,7 +72,7 @@ export const useResizableHeight = (
   const [dragStartY, setDragStartY] = useState(0);
   const [dragStartHeight, setDragStartHeight] = useState(0);
   const [dragHeight, setDragHeight] = useState<number | null>(null);
-  // 拖拽中尚未提交的高度；松手交给 `onValueCommit` 后清空，回到受控 `value`。
+  // Uncommitted height while dragging; cleared after handing off to `onValueCommit` on release to return to controlled `value`.
   const [pendingValue, setPendingValue] = useState<string | null>(null);
   const heightValue = pendingValue ?? normalizeHeight(value ?? defaultHeight, minHeight, maxHeight);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -98,17 +98,17 @@ export const useResizableHeight = (
     return trimmedValue;
   })();
 
-  // 处理拖拽状态变化
+  // Handle dragging cursor state.
   useEffect(() => {
     document.body.style.cursor = isDragging ? "row-resize" : "default";
   }, [isDragging]);
 
-  // 处理鼠标移动和释放事件
+  // Handle mousemove and mouseup events.
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       if (!isDragging || !containerRef.current) return;
 
-      // 往下拖拽（e.clientY 增大）时，高度增加
+      // Dragging downward (increasing e.clientY) increases height.
       const deltaY = e.clientY - dragStartY;
       const newHeight = Math.max(minHeight, Math.min(maxHeight, dragStartHeight + deltaY));
       setDragHeight(newHeight);
@@ -133,14 +133,14 @@ export const useResizableHeight = (
         onValueCommit?.(pendingValue);
       }
       setPendingValue(null);
-      // 恢复 iframe 的指针事件
+      // Restore iframe pointer events.
       document.querySelectorAll("iframe").forEach((iframe) => {
         iframe.style.pointerEvents = "auto";
       });
     };
 
     if (isDragging) {
-      // 禁用 iframe 的指针事件，避免干扰拖拽
+      // Disable iframe pointer events so they do not interfere with dragging.
       document.querySelectorAll("iframe").forEach((iframe) => {
         iframe.style.pointerEvents = "none";
       });
@@ -151,7 +151,7 @@ export const useResizableHeight = (
     return () => {
       document.removeEventListener("mousemove", handleMouseMove);
       document.removeEventListener("mouseup", handleMouseUp);
-      // 清理时恢复 iframe 的指针事件
+      // Restore iframe pointer events on cleanup.
       document.querySelectorAll("iframe").forEach((iframe) => {
         iframe.style.pointerEvents = "auto";
       });
@@ -173,7 +173,7 @@ export const useResizableHeight = (
     setIsDragging(true);
     setDragStartY(e.clientY);
     setDragStartHeight(startHeight);
-    // 先钉在当前渲染高度，避免从 defaultHeight 跳变（flex-1 默认态尤其明显）。
+    // Lock to the current rendered height first to prevent jumping from defaultHeight (especially noticeable in flex-1 default state).
     setDragHeight(startHeight);
   };
 

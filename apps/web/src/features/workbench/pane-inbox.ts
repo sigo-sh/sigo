@@ -3,14 +3,15 @@ import { createContext, use, useSyncExternalStore } from "react";
 
 import { paneAttention, paneEntry } from "./pane-status.ts";
 
-// 窗格读自己终端的 Inbox 条目（SIGO-298 偏差 3）：全部标签常挂（ADR-0028），Inbox 数组整体当 props 传下去时，
-// 任何一条变化都会让全部标签面板重渲染。这里把条目放进工作区自己的 store，每个窗格只订阅自己终端那一份；
-// 没变的窗格拿到同一个对象，不重渲染。
+// Per-terminal Inbox entry subscription for panes (SIGO-298 deviation 3): all tabs stay mounted
+// (ADR-0028), so passing the whole Inbox array as props would re-render every tab panel on any entry
+// change. Keeping entries in a workspace store lets each pane subscribe only to its own terminal;
+// unchanged panes receive the identical object reference and skip re-rendering.
 
 export interface PaneInboxState {
-  /** 窗格终端在 Inbox 里的条目；没上报过状态的终端没有条目。 */
+  /** Inbox entry for this pane's terminal; undefined if the terminal has never reported status. */
   readonly entry: InboxEntry | undefined;
-  /** 等你回复条：终端在等你处理时的进入时间与「还有 N 个在等你」。 */
+  /** Attention bar data: timestamp when the terminal started waiting for reply, and count of other waiting agents. */
   readonly attention: { since: number | null; others: number } | undefined;
 }
 
@@ -28,7 +29,7 @@ function sameState(a: PaneInboxState, b: PaneInboxState) {
   );
 }
 
-/** 一个工作区的 Inbox 条目，按终端给出窗格要的那一份（React-free）。 */
+/** Workspace Inbox entries keyed per terminal for panes (React-free). */
 export class PaneInbox {
   #entries: readonly InboxEntry[] = [];
   #states = new Map<string, PaneInboxState>();
@@ -41,7 +42,7 @@ export class PaneInbox {
     };
   };
 
-  /** 换上新的条目：读过的终端各自重算，没变的保留原对象。 */
+  /** Applies updated entries: recomputes subscribed terminals and keeps the same state object if unchanged. */
   set(entries: readonly InboxEntry[]): void {
     if (entries === this.#entries) return;
     this.#entries = entries;
@@ -76,7 +77,7 @@ export const PaneInboxContext = createContext<PaneInbox | undefined>(undefined);
 
 const EMPTY = new PaneInbox();
 
-/** 窗格终端的 Inbox 条目：只在这一份变化时重渲染。 */
+/** Inbox entry for a pane's terminal; re-renders only when this slice changes. */
 export function usePaneInbox(reference: TerminalReference): PaneInboxState {
   const inbox = use(PaneInboxContext) ?? EMPTY;
   return useSyncExternalStore(inbox.subscribe, () => inbox.read(reference));

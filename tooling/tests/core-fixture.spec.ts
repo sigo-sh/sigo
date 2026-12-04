@@ -1,5 +1,5 @@
-// 守共用夹具本身：captureScreen 清行、清屏后旧字必须消失，否则「保留最后一帧」类断言会假绿；
-// cleanUp 前一步抛错时后面的收尾照样执行；协议夹具的终端地址单调递增，rm 之后不复用，否则「已被回收」类断言会被新终端顶上。
+// Guard the shared fixture itself: after captureScreen clears a line or screen, old text must disappear, otherwise "keep last frame" assertions would false-pass;
+// when cleanUp throws in an earlier step, subsequent cleanup steps still run; protocol fixture terminal addresses increase monotonically and are not reused after rm, otherwise "reclaimed" assertions could collide with a new terminal.
 import { mkdtempSync, rmSync } from "node:fs";
 import { createConnection } from "node:net";
 import { join } from "node:path";
@@ -8,7 +8,7 @@ import { expect, test } from "@playwright/test";
 
 import { captureScreen, cleanUp, startCore } from "./core-fixture.ts";
 
-/** 对夹具发一条换行分隔的 JSON-RPC，回完整回复（含 `result` 或 `error`）。 */
+/** Send one newline-delimited JSON-RPC request to the fixture and return the full reply (with `result` or `error`). */
 async function rpcReply(socketPath: string, method: string, params: object) {
   const socket = createConnection(socketPath).setEncoding("utf8");
   try {
@@ -25,7 +25,7 @@ async function rpcReply(socketPath: string, method: string, params: object) {
   }
 }
 
-/** 对夹具发一条换行分隔的 JSON-RPC，回 result。 */
+/** Send one newline-delimited JSON-RPC request to the fixture and return result. */
 async function rpc(socketPath: string, method: string, params: object) {
   return (await rpcReply(socketPath, method, params)).result;
 }
@@ -87,9 +87,9 @@ test("协议夹具：机器 unreachable 时 attach/get/label/run 都回 unavaila
 
 test("captureScreen：被背景覆盖或清掉的格子不再算画面", async ({ page }) => {
   const capture = await captureScreen(page);
-  // 默认读工作台窗格的占位画布；这里是裸页面上的唯一画布。
+  // Defaults to reading the placeholder canvas of a workbench pane; here it is the only canvas on a bare page.
   const screen = () => capture(page.locator("canvas"));
-  // 钩子是 init script，要经一次导航才装上。
+  // The hook is an init script and requires a navigation to be installed.
   await page.goto("data:text/html,<canvas width=400 height=100></canvas>");
   type Op = ["fillText", string, number, number] | ["fillRect" | "clearRect", ...number[]];
   const draw = (...ops: Op[]) =>
@@ -104,14 +104,14 @@ test("captureScreen：被背景覆盖或清掉的格子不再算画面", async (
   await draw(["fillText", "A", 0, 15], ["fillText", "B", 10, 15], ["fillText", "C", 0, 35]);
   await expect.poll(screen).toBe("ABC");
 
-  // 渲染器清一行：整行背景 fillRect 盖住第一行。
+  // Renderer clears a line: a full-row background fillRect covers the first line.
   await draw(["fillRect", 0, 0, 400, 20]);
   await expect.poll(screen).toBe("C");
 
   await draw(["fillText", "D", 0, 15], ["clearRect", 0, 20, 400, 20]);
   await expect.poll(screen).toBe("D");
 
-  // 整画布清屏。
+  // Clear the entire canvas.
   await draw(["fillRect", 0, 0, 400, 100]);
   await expect.poll(screen).toBe("");
 });

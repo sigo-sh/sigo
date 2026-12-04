@@ -1,5 +1,5 @@
-// Spaces 何时该轮询（SIGO-195 review A9）：除 App 在前台外，停靠的 Spaces 还要真的展开；
-// 手机宽窗口收起 Spaces 后不该继续每 5 秒重读布局。窄窗口仍以 Spaces 标签是否盖住终端为准。
+// When Spaces polling should run (SIGO-195 review A9): besides being in the foreground, docked Spaces must be expanded;
+// stop re-reading layouts every 5s once Spaces is collapsed on wide screens. Narrow screens still check whether the Spaces tab covers the terminal.
 
 export function spacesPollingActive({
   foreground,
@@ -9,12 +9,12 @@ export function spacesPollingActive({
   showHome,
 }: {
   foreground: boolean;
-  /** 宽窗口双栏（iPad）。 */
+  /** Two-column split layout on wide screens (iPad). */
   split: boolean;
-  /** 宽窗口下 Spaces 段是否展开。 */
+  /** Whether the Spaces section is expanded on wide screens. */
   spacesOpen: boolean;
   tab: "inbox" | "spaces";
-  /** 窄窗口：首页是否盖住终端。 */
+  /** Narrow screens: whether home overlays the terminal. */
   showHome: boolean;
 }): boolean {
   const visible = split ? spacesOpen : tab === "spaces" && showHome;

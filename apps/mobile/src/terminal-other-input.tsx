@@ -4,15 +4,16 @@ import { Text, View } from "react-native";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
 import { GlassBackdrop, Icon, RAD } from "./ui/index.ts";
 
-/** 接手者在手机上的称呼：桌面工作台是「这台电脑」，未命名的设备是「另一台设备」。 */
+/** Mobile display label for the current holder: "This computer" for the desktop workbench, or "Another device" when unnamed. */
 export function holderLabel(holder: ControlHolder | undefined): string {
   if (holder?.kind === "computer") return "This computer";
   return holder?.name || "Another device";
 }
 
 /**
- * 别处输入提示（IOSStateLostControl）：本设备持有输入时被别的设备输入，说明是谁、画面按谁的尺寸排版；
- * 没发出去的内容留在输入框里，再发送即切回这台设备。10 秒或本机再发送后收起。
+ * Other-input notice (IOSStateLostControl): shown when another device types while this device
+ * holds control, indicating who typed and whose size drives the layout. Unsent text stays in the
+ * composer; sending switches control back to this device. Dismissed after 10s or on next send.
  */
 export function TerminalOtherInput({ holder }: { holder: ControlHolder | undefined }) {
   const colors = useThemeColors();

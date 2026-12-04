@@ -3,8 +3,8 @@ import { Text, View } from "react-native";
 import { Button } from "../ui/index.ts";
 
 /**
- * 连不上的电脑（IOSStateOffline）：Inbox 顶部一张卡片，空心圆点 + 「某电脑 连不上」+ 原因，右侧「重试」。
- * 卡片底色是 card-plain token（浅色是白底页面上的灰卡，深色取它的 dark mode 档），圆点用 status-idle 描边。
+ * Unreachable computer banner (IOSStateOffline): top card in Inbox with hollow dot + "<computer> unreachable" + reason, and "Retry" on the right.
+ * Uses the card-plain surface token (gray card on white background in light mode, matching dark tier in dark mode) with status-idle stroke for the dot.
  */
 export function ComputerUnreachable({
   name,

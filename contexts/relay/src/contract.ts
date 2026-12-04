@@ -65,8 +65,8 @@ export function readRelayOrigin(value: string | null | undefined): URL | undefin
 }
 
 /**
- * 登录页里用户填的服务地址：可省略 `https://`，可带末尾斜杠；其余规则同 readRelayOrigin
- * （只收 https，本机开发可用 http://127.0.0.1，不带路径、查询、片段或账号密码）。返回只含 origin 的 URL。
+ * Service address entered by the user on the sign-in page: `https://` may be omitted and a trailing slash is allowed;
+ * all other rules match readRelayOrigin (https only, or http://127.0.0.1 for local dev, with no path, query, fragment, or credentials). Returns an origin-only URL.
  */
 export function readServiceAddress(input: string): URL | undefined {
   const value = input.trim();
@@ -84,32 +84,32 @@ export function relayEnvironmentPath(id: string) {
   return `/v1/environments/${id}`;
 }
 
-// ---- Companion 接入 EnvironmentRelay：环境私钥签中继下发的一次性挑战，不再用共享 connector 密钥。----
-// 升级请求：`/v1/environments/<id>/companion?key=<环境公钥>`，子协议只有 RELAY_PROTOCOL。
-// 中继 → Companion：`challenge <nonce>`；Companion → 中继：`proof <签名>`；中继 → Companion：`ready`。
-// 之后 Companion 按心跳上报到中继的往返时间：`latency <毫秒>`。签名错误时中继以 1008 关闭连接。
+// ---- Companion connecting to EnvironmentRelay: the environment private key signs a one-time challenge issued by the Relay instead of using a shared connector secret. ----
+// Upgrade request: `/v1/environments/<id>/companion?key=<environment public key>`, subprotocol is only RELAY_PROTOCOL.
+// Relay -> Companion: `challenge <nonce>`; Companion -> Relay: `proof <signature>`; Relay -> Companion: `ready`.
+// Afterwards Companion reports round-trip time to the Relay on heartbeats: `latency <ms>`. Relay closes with 1008 on invalid signature.
 
 export const RELAY_CHALLENGE = "challenge ";
 export const RELAY_PROOF = "proof ";
 export const RELAY_READY = "ready";
 export const RELAY_LATENCY = "latency ";
-/** 上报延迟的上限；超出按非法帧处理。 */
+/** Upper bound for reported latency; anything higher is treated as an invalid frame. */
 export const MAX_RELAY_LATENCY_MS = 60_000;
 
-/** 挑战签名内容：ECDSA P-256、SHA-256、P1363。绑定环境与中继下发的 nonce，签名不能换环境或重放。 */
+/** Challenge signature payload: ECDSA P-256, SHA-256, P1363. Binds the environment and Relay-issued nonce so signatures cannot be reused across environments or replayed. */
 export function companionChallengeMessage(environmentId: string, nonce: string): string {
   return `Sigo relay v1 companion\0${environmentId}\0${nonce}`;
 }
 
-// ---- 环境签名的 HTTP 请求：Companion 不经中继直接调服务（如推送网关）时，用环境私钥签请求。----
-// `Authorization: Sigo-Environment <毫秒时间戳>.<签名>`；签名覆盖方法、路径（含环境 id）、时间戳和请求体摘要，
-// 服务用 EnvironmentLink 登记的公钥验签，时间戳超出窗口即拒绝。
+// ---- Environment-signed HTTP requests: when Companion calls a service directly without going through the Relay (e.g. push gateway), it signs the request with the environment private key. ----
+// `Authorization: Sigo-Environment <ms timestamp>.<signature>`; signature covers method, path (including environment id), timestamp, and body digest.
+// The service verifies using the public key registered in EnvironmentLink and rejects timestamps outside the allowed window.
 
 export const ENVIRONMENT_REQUEST_SCHEME = "Sigo-Environment";
-/** 签名时间与服务时间允许的最大偏差。 */
+/** Maximum allowed skew between signature timestamp and server time. */
 export const ENVIRONMENT_REQUEST_MAX_SKEW_MS: number = 5 * 60_000;
 
-/** 请求签名内容：ECDSA P-256、SHA-256、P1363。`bodyDigest` 是请求体 SHA-256 的 base64url（空体也算）。 */
+/** Request signature payload: ECDSA P-256, SHA-256, P1363. `bodyDigest` is base64url of the request body SHA-256 (empty body included). */
 export function environmentRequestMessage(request: {
   method: string;
   path: string;
@@ -119,7 +119,7 @@ export function environmentRequestMessage(request: {
   return `Sigo environment request v1\0${request.method}\0${request.path}\0${request.timestamp}\0${request.bodyDigest}`;
 }
 
-/** 账号 JWT（compact JWS）的外形检查；验签由账号服务用 JWKS 完成。 */
+/** Shape check for an account JWT (compact JWS); signature verification is performed by the Account Service using JWKS. */
 export function isAccountToken(value: unknown): value is string {
   return (
     typeof value === "string" &&
@@ -128,14 +128,14 @@ export function isAccountToken(value: unknown): value is string {
   );
 }
 
-// ---- 账号下的环境（EnvironmentLink）：Companion 用账号会话登记，Web 按账号列出。----
+// ---- Environments under an account (EnvironmentLink): Companion registers using an account session; Web lists them by account. ----
 
 export const ACCOUNT_ENVIRONMENTS_PATH = "/v1/account/environments";
 export const MAX_ENVIRONMENT_NAME = 64;
 
 /**
- * 登记 EnvironmentLink 时的持钥证明内容：环境私钥（ECDSA P-256、SHA-256、P1363）对它签名。
- * 绑定服务、账号和环境，证明不能拿去别的账号或别的环境重放。
+ * Proof of key possession payload when registering an EnvironmentLink: signed by the environment private key (ECDSA P-256, SHA-256, P1363).
+ * Binds service, account, and environment so the proof cannot be replayed against another account or environment.
  */
 export function environmentLinkMessage(
   serviceOrigin: string,
@@ -145,7 +145,7 @@ export function environmentLinkMessage(
   return `Sigo environment link v1\0${serviceOrigin}\0${accountId}\0${environmentId}`;
 }
 
-/** `POST ACCOUNT_ENVIRONMENTS_PATH`（Bearer 账号会话）的请求体。 */
+/** Request body for `POST ACCOUNT_ENVIRONMENTS_PATH` (Bearer account session). */
 export const environmentLinkRequestSchema: z.ZodObject<{
   environmentId: z.ZodString;
   publicKey: z.ZodString;
@@ -155,20 +155,20 @@ export const environmentLinkRequestSchema: z.ZodObject<{
   environmentId: z.string().regex(uuid),
   publicKey: z.string().regex(/^[A-Za-z0-9_-]{87}$/),
   name: z.string().trim().min(1).max(MAX_ENVIRONMENT_NAME),
-  // 64 字节 P1363 签名的 base64url。
+  // base64url of a 64-byte P1363 signature.
   proof: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
 });
 export type EnvironmentLinkRequest = z.infer<typeof environmentLinkRequestSchema>;
 
-/** 登记成功：200 `{ environmentId }`。 */
+/** Registration succeeded: 200 `{ environmentId }`. */
 export const environmentLinkedSchema: z.ZodObject<{ environmentId: z.ZodString }> = z.object({
   environmentId: z.string(),
 });
 
 /**
- * 登记失败的稳定错误码：`session_required`（401）、`invalid_request` / `invalid_proof`（400）、
- * `quota_reached`（403，带账号的电脑配额）、`environment_taken`（409，环境已属于其他账号或换了密钥）、
- * `rate_limited`（429，同一 IP 请求过于频繁；GET 列表同样适用）。
+ * Stable error codes for failed registration: `session_required` (401), `invalid_request` / `invalid_proof` (400),
+ * `quota_reached` (403, includes the account's environment quota), `environment_taken` (409, environment already belongs to another account or changed keys),
+ * `rate_limited` (429, too many requests from the same IP; also applies to GET list).
  */
 export const environmentLinkErrorSchema: z.ZodDiscriminatedUnion<
   [
@@ -199,10 +199,10 @@ export const environmentLinkErrorSchema: z.ZodDiscriminatedUnion<
 export type EnvironmentLinkError = z.infer<typeof environmentLinkErrorSchema>;
 
 /**
- * `GET ACCOUNT_ENVIRONMENTS_PATH`：账号的电脑配额与已挂的环境（按挂上时间排序）。
- * `online` 表示 Companion 此刻接在中继上；`latencyMs` 是 Companion 到中继的往返时间（离线时为 null）；
- * `lastSeenAt` 是最近一次在中继上在线的时间（从未接入为 null）。
- * `publicKey` 是登记的环境公钥：设备打开环境时用它核对端到端握手里的环境签名（默认信任所链接的服务）。
+ * `GET ACCOUNT_ENVIRONMENTS_PATH`: the account's environment quota and linked environments (ordered by link time).
+ * `online` indicates Companion is currently connected to the Relay; `latencyMs` is Companion-to-Relay round-trip time (null when offline);
+ * `lastSeenAt` is the most recent time seen online on the Relay (null if never connected).
+ * `publicKey` is the registered environment public key: devices use it to verify the environment signature in the end-to-end handshake (implicitly trusting the linked Service).
  */
 export const accountEnvironmentsSchema: z.ZodObject<{
   quota: z.ZodNumber;
@@ -234,9 +234,9 @@ export const accountEnvironmentsSchema: z.ZodObject<{
 export type AccountEnvironments = z.infer<typeof accountEnvironmentsSchema>;
 
 /**
- * 环境本机查询自己是否仍挂在账号上（`sigo status`、Companion 启动时）。
- * 账号删除或解除链接后得到 `linked: false`，环境提示「账号已解除」。
- * 只回答调用方已知的环境与账号是否仍配对，不透露环境属于谁；无需凭据，链接解除后环境也无从证明身份。
+ * Local environment status check to see if it is still linked to its account (`sigo status`, Companion startup).
+ * Returns `linked: false` after account deletion or unlinking, and the environment reports that the account link was removed.
+ * Only answers whether the caller-known environment and account remain paired without revealing ownership; unauthenticated, since an unlinked environment can no longer prove identity.
  */
 export const ENVIRONMENT_LINK_STATUS_PATH = "/v1/environment-link";
 
@@ -249,18 +249,18 @@ export const environmentLinkStatusRequestSchema: z.ZodObject<{
 });
 export type EnvironmentLinkStatusRequest = z.infer<typeof environmentLinkStatusRequestSchema>;
 
-/** 200 `{ linked }`；请求体不合法时 400 `{ error: "invalid_request" }`。 */
+/** 200 `{ linked }`; returns 400 `{ error: "invalid_request" }` on invalid request body. */
 export const environmentLinkStatusSchema: z.ZodObject<{ linked: z.ZodBoolean }> = z.object({
   linked: z.boolean(),
 });
 export type EnvironmentLinkStatus = z.infer<typeof environmentLinkStatusSchema>;
 
-// ---- BootstrapGrant：中继为账号会话代签、绑定设备公钥、只对一个环境有效的一次性凭据（ADR-0002）。----
-// 设备 POST `bootstrapGrantPath(环境 id)`（Bearer 账号会话，body `{ key: 设备公钥 JWK }`），
-// 只有会话账号就是 EnvironmentLink 的所属账号时才签发，否则 404 `unknown_environment`（不透露环境归属）。
-// grant 是服务签名钥（JWKS 公开）签的 JWT：header `typ` 为 BOOTSTRAP_GRANT_TYPE；`iss` 服务 origin、
-// `sub` 账号 id、`aud` 环境 id、`cnf.jkt` 设备公钥的 RFC 7638 指纹、`jti` 随机、`exp - iat` 为 60 秒。
-// 设备在端到端加密隧道里把 grant 连同持钥证明交给环境（`/api/grant`），Access 验签并只兑换一次。
+// ---- BootstrapGrant: a one-time credential signed by the Relay on behalf of an account session, bound to a device public key and valid for a single environment (ADR-0002). ----
+// A device POSTs `bootstrapGrantPath(environmentId)` (Bearer account session, body `{ key: device public key JWK }`).
+// Issued only when the session account owns the EnvironmentLink; otherwise 404 `unknown_environment` (without leaking environment ownership).
+// The grant is a JWT signed by the Service signing key (published via JWKS): header `typ` is BOOTSTRAP_GRANT_TYPE; `iss` is Service origin,
+// `sub` is account id, `aud` is environment id, `cnf.jkt` is the RFC 7638 thumbprint of the device public key, `jti` is random, and `exp - iat` is 60 seconds.
+// The device sends the grant along with proof of key possession to the environment inside an end-to-end encrypted tunnel (`/api/grant`); Access verifies and redeems it once.
 
 export const BOOTSTRAP_GRANT_TYPE = "sigo-grant+jwt";
 export const BOOTSTRAP_GRANT_LIFETIME_SECONDS = 60;
@@ -269,7 +269,7 @@ export function bootstrapGrantPath(environmentId: string): string {
   return `${ACCOUNT_ENVIRONMENTS_PATH}/${environmentId}/grant`;
 }
 
-/** `bootstrapGrantPath` 里的环境 id；路径不符时返回 undefined。 */
+/** Extracts the environment id from `bootstrapGrantPath`; returns undefined if the path does not match. */
 export function readBootstrapGrantPath(pathname: string): string | undefined {
   const prefix = ACCOUNT_ENVIRONMENTS_PATH + "/";
   if (!pathname.startsWith(prefix) || !pathname.endsWith("/grant")) return;
@@ -279,7 +279,7 @@ export function readBootstrapGrantPath(pathname: string): string | undefined {
 
 const coordinate = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
-/** 设备公钥：ECDSA P-256 公钥 JWK（与 Access 设备证明里的 key 同形）。 */
+/** Device public key: ECDSA P-256 public key JWK (matching the `key` shape in Access device proofs). */
 export const deviceKeySchema: z.ZodObject<{
   kty: z.ZodLiteral<"EC">;
   crv: z.ZodLiteral<"P-256">;
@@ -288,7 +288,7 @@ export const deviceKeySchema: z.ZodObject<{
 }> = z.object({ kty: z.literal("EC"), crv: z.literal("P-256"), x: coordinate, y: coordinate });
 export type DeviceKey = z.infer<typeof deviceKeySchema>;
 
-/** RFC 7638 指纹的哈希输入（必需成员按字典序、无空白）；SHA-256 后 base64url 即 `cnf.jkt`。 */
+/** Hash input for RFC 7638 thumbprint (required members in lexicographical order, no whitespace); SHA-256 then base64url yields `cnf.jkt`. */
 export function deviceKeyThumbprintInput(key: DeviceKey): string {
   return `{"crv":"${key.crv}","kty":"${key.kty}","x":"${key.x}","y":"${key.y}"}`;
 }
@@ -298,20 +298,20 @@ export const bootstrapGrantRequestSchema: z.ZodObject<{
 }> = z.object({ key: deviceKeySchema });
 export type BootstrapGrantRequest = z.infer<typeof bootstrapGrantRequestSchema>;
 
-/** 200 `{ grant }`。 */
+/** 200 `{ grant }`. */
 export const bootstrapGrantResponseSchema: z.ZodObject<{ grant: z.ZodString }> = z.object({
   grant: z.string().max(4096),
 });
 
 /**
- * 失败：`session_required`（401）、`invalid_request`（400）、`unknown_environment`（404）、
- * `rate_limited`（429，同一 IP 代签过于频繁）。
+ * Failure codes: `session_required` (401), `invalid_request` (400), `unknown_environment` (404),
+ * `rate_limited` (429, too many grant requests from the same IP).
  */
 export type BootstrapGrantError = {
   error: "session_required" | "invalid_request" | "unknown_environment" | "rate_limited";
 };
 
-/** grant 的声明；`aud` 只能是单个环境 id。 */
+/** Grant claims; `aud` can only be a single environment id. */
 export const bootstrapGrantClaimsSchema: z.ZodObject<{
   iss: z.ZodString;
   sub: z.ZodString;

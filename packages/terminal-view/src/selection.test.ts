@@ -44,7 +44,7 @@ describe("选区", () => {
 
     expect(m.view.getSelection()).toBe("world\nsecond");
     expect(events).toEqual(["world\nsecond"]);
-    // 高亮由渲染器画：交给它的图层带视口坐标的选区，外观带主题的选区底色。
+    // Highlighting is drawn by the renderer: its overlay carries selection in viewport coordinates and its look carries the theme's selection background.
     expect(m.renderer.layer?.selection).toEqual({
       startRow: 0,
       startCol: 6,

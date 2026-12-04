@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 
 import { TerminalHistoryBoundary } from "./terminal-history-boundary.tsx";
 
-// SIGO-301：到顶有两种，本地历史没被裁时说最早，已满上限时说更早的输出已超出保留范围。
+// SIGO-301: two top states -- untrimmed local history shows earliest output; hitting the cap states earlier output exceeded retention.
 
 test("hidden when not at top", () => {
   render(<TerminalHistoryBoundary atTop={false} trimmed={false} />);

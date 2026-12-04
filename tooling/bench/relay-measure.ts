@@ -21,20 +21,20 @@ function statistics(samples: readonly number[]) {
   };
 }
 
-/** 每条数据通道只挂这一个终端。 */
+/** Only this single terminal is mounted per records channel. */
 const MOUNT_ID = 1;
 
 async function openTerminal(open: OpenClient, name: string, first: boolean, signal: AbortSignal) {
   const startedAt = performance.now();
   const close = new AbortController();
   const active = AbortSignal.any([signal, close.signal]);
-  // 首帧限时，首帧后保留同一条流继续测量输入和输出。
+  // Enforce a timeout for the first frame, then keep the same stream to measure input and output.
   const timeout = setTimeout(() => close.abort(new Error("首帧等待超时。")), 2 * timeoutMs);
   let stream: ProbeStream | undefined;
   try {
     const connection = await open(active, first);
     const reference = await findProbe(connection, name, active);
-    // 终端数据通道（ADR-0028）：挂载只要当前屏幕（不带 core 历史），与原观察流的首屏一致。
+    // Terminal records channel (ADR-0028): mount only the current screen (without core history), matching the original Observe stream's initial screen.
     const link = await connection.records(active);
     active.addEventListener("abort", () => link.close(), { once: true });
     stream = new ProbeStream(link.chunks, MOUNT_ID);
@@ -67,7 +67,7 @@ async function openTerminal(open: OpenClient, name: string, first: boolean, sign
   }
 }
 
-/** 接管加 RESIZE 合成一条 take 记录；回执带上新的 epoch，之后按它写输入记录。 */
+/** Take control plus RESIZE combined into a single take record; the receipt carries the new epoch used for subsequent input records. */
 async function takeControl(link: RecordsLink, stream: ProbeStream, signal: AbortSignal) {
   await stream.wait(() => stream.control, signal);
   const takeId = 1;
@@ -143,7 +143,7 @@ async function measureOutput(
   let echoFailure: string | undefined;
   const samples: number[] = [];
   try {
-    // 先等探针确认阶段，再单独启动输出。瞬间积压丢弃行时，仍能观测后续重绘与缺块。
+    // Wait for the probe to confirm the phase before starting output, so subsequent redraws and missing blocks can still be observed if a sudden backlog drops lines.
     const prepare = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
     await Promise.all([
       send(phase.toLowerCase(), prepare),

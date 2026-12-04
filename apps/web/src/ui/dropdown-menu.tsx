@@ -83,7 +83,7 @@ function DropdownMenuItem({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Item> & {
   inset?: boolean;
   variant?: "default" | "destructive";
-  /** 传了（true / false）即单选行：常驻行尾对勾槽，true 时出勾；不传 = 普通动作行。 */
+  /** When set (true / false), renders as a selectable row with a trailing check slot; when omitted, renders as a plain action row. */
   selected?: boolean;
 }) {
   const selectable = selected !== undefined;
@@ -102,7 +102,7 @@ function DropdownMenuItem({
       {...props}
     >
       {selectable
-        ? // asChild 时经 Slottable 把对勾塞进子元素内部（如 Link）；Slot 只在直接 children 数组里认。
+        ? // With asChild, inject the checkmark inside the child (e.g. Link) via Slottable; Slot only inspects direct array children.
           [
             <Slot.Slottable key="content">{children}</Slot.Slottable>,
             selected && (
@@ -127,7 +127,7 @@ function DropdownMenuCheckboxItem({
   indicator,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem> & {
-  /** 自定义 indicator 渲染器；不传则用默认 CheckIcon（仅 checked 时渲染）。 */
+  /** Custom indicator renderer; defaults to CheckIcon (rendered only when checked). */
   indicator?: (state: { checked: boolean | "indeterminate" | undefined }) => React.ReactNode;
 }) {
   return (

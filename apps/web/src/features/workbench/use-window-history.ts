@@ -47,7 +47,7 @@ function readAddress(router: ReturnType<typeof createAppRouter>, location: Locat
   return { environmentId, service, target, tabId, settings: parsed.search.settings };
 }
 
-/** 空间链接可能只指明电脑。按侧栏相同的投影顺序定位默认 Space。 */
+/** A Space link may specify only a computer. Pick the default Space using the same projection order as the sidebar. */
 async function resolveAddress(
   context: RouterContext,
   address: NonNullable<ReturnType<typeof readAddress>>,
@@ -71,7 +71,7 @@ async function resolveAddress(
   const layout = await cache.ensureQueryData(layoutQuery(workbench.client, core.coreId));
   signal.throwIfAborted();
   const space = defaultSpaceSelection(computerSpaces([core], [layout]), core.coreId);
-  // 没有 Space 的工作台也要能从终端页返回：交接空目标，由外壳渲染空状态。
+  // A workbench with no Spaces must still be able to return from a terminal page: hand off an empty target so the shell renders the empty state.
   if (!space) return { kind: "empty", environmentId, coreId: core.coreId } as const;
   return {
     kind: "workspace",
@@ -85,7 +85,7 @@ function sameAddress(left: Location, right: Location) {
   return left.href === right.href && left.state.tabId === right.state.tabId;
 }
 
-/** history 先于路由组件收到浏览器事件；在这一调用栈冻结旧场景，后一次 POP 可以立即取消前一次。 */
+/** history receives browser events before route components; freeze the old scene in this call stack so a later POP can immediately cancel an earlier one. */
 export function useWindowHistory(scene: WindowSceneHandoff) {
   const router = useRouter();
   const [initial] = useState(() => readAddress(router, router.history.location)?.target);
@@ -104,7 +104,7 @@ export function useWindowHistory(scene: WindowSceneHandoff) {
       const { phase } = scene.snapshot();
       const displayed = scene.displayed();
       const target = next.target;
-      // 就地呈现（ADR-0028）后写的地址：画面已经是它，不再按地址打开一次。
+      // URL written after in-place presentation (ADR-0028): the scene is already displayed, so do not reopen from the URL.
       if (
         phase === "idle" &&
         displayed &&
@@ -114,7 +114,7 @@ export function useWindowHistory(scene: WindowSceneHandoff) {
         committed = location;
         return;
       }
-      // 打开或关闭设置只叠加浮层；返回一个尚在准备时离开的源地址也不需要重新取样。
+      // Opening or closing Settings only toggles an overlay; returning to a source URL left mid-preparation also needs no resampling.
       const samePlace =
         previous.environmentId === next.environmentId &&
         (previous.target && target
@@ -157,7 +157,7 @@ export function useWindowHistory(scene: WindowSceneHandoff) {
               tabId: position.tabId,
             }
           : undefined);
-      // 初次授权、无 Space 和失效链接没有已发布场景。失效地址不能充当需要保留的来源。
+      // Initial authorization, missing Spaces, and broken links have no published scene; a broken URL cannot serve as a preserved source.
       if (!source) {
         scene.reset();
         committed = location;
@@ -210,7 +210,7 @@ export function useWindowHistory(scene: WindowSceneHandoff) {
             address.target.coreId !== position.coreId))
       )
         return;
-      // 首次打开共享链接时记住实际展示的标签，之后返回这条记录仍能恢复同一个标签。
+      // Record the displayed tab on first visit to a shared link so navigating back to this history entry restores the same tab.
       router.history.replace(location.href, { ...location.state, tabId: position.tabId });
     }
     rememberTab();

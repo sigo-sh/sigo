@@ -17,29 +17,29 @@ const browserName = (process.env.SIGO_TEST_BROWSER_NAME ?? "chromium") as
   | "webkit"
   | "firefox";
 
-// 终端由 Rust 渲染器在 Worker 里画（ADR-0018）。无头 Chromium 默认没有 GPU 适配器，渲染器落到软件 WebGL2，
-// 一帧上百毫秒，真实 core 用例并行时间歇超时（SIGO-192）；与渲染器门禁相同，开 WebGPU，macOS 上走 Metal。
-// 只对 Chromium 生效（WebKit 无头本来就有 WebGPU，也不认这些开关）。
+// Terminals are drawn by the Rust renderer inside a Worker (ADR-0018). Headless Chromium lacks a GPU adapter by default and falls back to software WebGL2,
+// taking >100 ms per frame and causing intermittent timeouts in parallel real-core tests (SIGO-192); matching the renderer gate, enable WebGPU (Metal on macOS).
+// Applies only to Chromium (headless WebKit already supports WebGPU and rejects these flags).
 const chromiumGpuArgs = [
   "--enable-unsafe-webgpu",
   ...(process.platform === "darwin" ? ["--use-angle=metal"] : []),
 ];
 
-// Electron 用例都打 @desktop 标签，单独一个 project 串行跑：一台机器只有一份系统键盘焦点，
-// 并行的桌面窗口会互相抢焦点，原生按键落到别的窗口。其余用例照常并行。
+// Electron tests are tagged @desktop and run serially in their own project: a machine has only one system keyboard focus,
+// so parallel desktop windows steal focus and deliver native keypresses to the wrong window. Other tests run in parallel as usual.
 export default defineConfig({
-  // 本机重跑时可限制并发，减少时序验收与其他浏览器争用资源。
+  // Optional worker limit for local reruns to reduce timing contention with other browsers.
   ...(workers && { workers }),
   ...(retries !== undefined && { retries }),
   ...(checkReport && { reporter: [["list"], ["json"]] }),
   testDir: ".",
   testMatch: "*.spec.ts",
-  // 全部按系统「减少动态效果」跑：CSS 与 motion 动画都压掉，断言不等动画（ADR-0010）。
-  // 默认偏好的路径由 motion.spec.ts 单独覆盖；Electron 不吃这项，由 desktop-fixture 的启动开关补上。
+  // Run all tests with reduced motion: suppress CSS and motion animations so assertions do not wait on animations (ADR-0010).
+  // Default motion preferences are covered separately in motion.spec.ts; Electron ignores this and uses a launch switch in desktop-fixture.
   use: {
     reducedMotion: "reduce",
     ...(process.env.SIGO_TEST_BROWSER && { channel: process.env.SIGO_TEST_BROWSER }),
-    // 换浏览器引擎（例如 webkit）复跑同一批用例；默认 chromium。
+    // Switch browser engine (e.g. webkit) to rerun the same suite; defaults to chromium.
     browserName,
     ...(browserName === "chromium" && { launchOptions: { args: chromiumGpuArgs } }),
   },
@@ -47,6 +47,6 @@ export default defineConfig({
     { name: "web", grepInvert: /@desktop/ },
     { name: "desktop", grep: /@desktop/, workers: 1 },
   ],
-  // 组件 Gallery 静态站（SIGO-136）：整轮只构建、起一次，gallery.spec.ts 共用。
+  // Component Gallery static site (SIGO-136): built and started once per run, shared with gallery.spec.ts.
   webServer: [galleryServer],
 });

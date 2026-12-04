@@ -1,5 +1,6 @@
-// 终端页「更多」菜单的动作与信息行（纯函数，不进 React）：读取屏幕文字、平移 / 滚动历史、
-// 复制链接和回到 Spaces 收进一个可发现入口；地址、core 和工作目录作为菜单信息保留。
+// Actions and info rows for the terminal "More" menu (pure functions, React-free): consolidates
+// reading screen text, panning/scrolling history, copying the link, and returning to Spaces;
+// address, core, and working directory remain as menu info.
 
 export type TerminalToolKey = "read" | "history" | "copy" | "spaces";
 
@@ -8,7 +9,7 @@ export interface TerminalToolOption {
   readonly label: string;
 }
 
-/** 当前可用的终端工具：连接中 / 失败时不列读取和历史，菜单里仍有地址、core 和复制。 */
+/** Currently available terminal tools: omits screen read and history while connecting or failed, while keeping address, core, and copy. */
 export function terminalToolOptions({
   canRead,
   canToggleHistory,

@@ -4,8 +4,8 @@ import { describe, expect, test } from "vitest";
 
 import { terminalSpaceKey, terminalSpaceNames } from "./terminal-spaces.ts";
 
-// F4：终端 → Space 映射。一个终端地址只在 core 内唯一，多个 core 各查自己的布局；
-// 同一终端出现在多个 Space 的窗格里时取布局顺序里的第一个。
+// F4: terminal -> Space mapping. A terminal address is only unique within a core, so each core resolves against its own layout;
+// if the same terminal appears in Panes across multiple Spaces, pick the first one in layout order.
 
 function pane(id: string, terminal: string): LayoutNode {
   return { id, type: "block", content: { terminal } };

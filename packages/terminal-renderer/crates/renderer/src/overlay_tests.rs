@@ -1,6 +1,7 @@
-// 交互图层：场景按图层画选区、链接下划线、滚动条、光标闪烁、预编辑和回看历史。
-// 期望值来自现有 CanvasRenderer 的画法（ghostty-web 0.4.0 renderCellBackground / renderCellText /
-// renderScrollbar / renderCursor）与 terminal-view 的预编辑覆盖层，不按实现重算。
+// Interactive overlay layer: scene draws selection, link underline, scrollbar, cursor blink, preedit,
+// and scrollback history by layer. Expected values follow CanvasRenderer (ghostty-web 0.4.0
+// renderCellBackground / renderCellText / renderScrollbar / renderCursor) and terminal-view's
+// preedit overlay rather than recomputing from the implementation.
 use super::*;
 use crate::atlas::{Atlas, Bitmap, GlyphStyle, Rasterizer};
 use crate::color::{Rgb, Theme};
@@ -40,7 +41,7 @@ const METRICS: Metrics = Metrics {
     dpr: 1.0,
 };
 
-/// 3 列 2 行：第 0 行「abc」，第 1 行空；光标在 (1, 1)。
+/// 3 cols x 2 rows: row 0 is "abc", row 1 is empty; cursor at (1, 1).
 fn grid() -> Grid {
     let mut grid = Grid::new(1, 1);
     let screen = Screen::new(3, 2)
@@ -71,7 +72,7 @@ fn render(grid: &mut Grid, overlay: &Overlay) -> Scene {
     scene
 }
 
-/// 场景末尾的图层实例里有画面的那些（标志非 0）。
+/// Non-empty overlay instances at the end of the scene (flags != 0).
 fn layer(scene: &Scene) -> Vec<Instance> {
     let cells = 3 * 2 + CURSOR_INSTANCES;
     scene.instances()[cells..]
@@ -92,7 +93,7 @@ fn cursor(scene: &Scene) -> Vec<Instance> {
 #[test]
 fn selected_cells_use_the_selection_colors() {
     let mut grid = grid();
-    // 跨行选区：第 0 行第 1 列起，到第 1 行第 0 列止。
+    // Cross-row selection: from row 0 col 1 to row 1 col 0.
     let overlay = Overlay {
         selection_colors: SelectionColors {
             background: Rgb(0xd4, 0xd4, 0xd4),
@@ -129,7 +130,7 @@ fn hovered_link_is_underlined_in_the_link_color() {
         ..Overlay::default()
     };
     let scene = render(&mut grid, &overlay);
-    // 基线下 2px 的 1px 线，CanvasRenderer 的 #4A90E2，盖住第 1–2 列。
+    // 1px line 2px below the baseline in CanvasRenderer's #4A90E2, covering cols 1-2.
     assert_eq!(
         layer(&scene),
         [Instance {
@@ -159,7 +160,7 @@ fn scrollbar_erases_a_strip_then_draws_track_and_thumb() {
     };
     let scene = render(&mut grid, &overlay);
     let rects: Vec<_> = layer(&scene).iter().map(|instance| instance.rect).collect();
-    // 擦底条：竖条左 2px 起、宽 14px、通高；轨道 8px 宽；滑块同宽。
+    // Erase strip: starts 2px left of the bar, 14px wide, full height; track 8px wide; thumb same width.
     assert_eq!(
         rects,
         [
@@ -169,8 +170,8 @@ fn scrollbar_erases_a_strip_then_draws_track_and_thumb() {
         ]
     );
     let colors: Vec<_> = layer(&scene).iter().map(|instance| instance.fg).collect();
-    // 底 #101010（16）上叠 rgba(128,128,128,0.1)：16×0.9 + 128×0.1 = 27.2 → 0x1b；
-    // 再叠 0.3：27×0.7 + 128×0.3 = 57.3 → 0x39（Canvas 逐层合成，每层取整到 8 位）。
+    // Over #101010 (16), composite rgba(128,128,128,0.1): 16*0.9 + 128*0.1 = 27.2 -> 0x1b;
+    // then composite 0.3: 27*0.7 + 128*0.3 = 57.3 -> 0x39 (Canvas layer-by-layer compositing, rounded to 8-bit per layer).
     assert_eq!(
         colors,
         [
@@ -218,7 +219,7 @@ fn blink_off_hides_only_the_cursor() {
 fn history_rows_push_the_screen_down_and_hide_the_cursor() {
     let mut grid = grid();
     let mut overlay = Overlay::default();
-    // 一行历史「xy」+ 尾格空白：红字、反显。
+    // One history row "xy" + trailing blank cell: red text, inverse.
     let meta = |width: u32, chars: u32| u32::from(attrs::INVERSE) | width << 8 | chars << 16;
     overlay
         .set_history(
@@ -240,10 +241,10 @@ fn history_rows_push_the_screen_down_and_hide_the_cursor() {
         .unwrap();
     let scene = render(&mut grid, &overlay);
     let cells = scene.instances();
-    // 视口第 0 行是历史：反显后底是红、字露底。
+    // Viewport row 0 is history: after inverse, background is red and text shows through.
     assert_eq!(cells[0].bg, pack(Rgb(0xff, 0, 0), 255));
-    // 屏幕第 0 行下移到视口第 1 行；屏幕第 1 行被挤出视口。字形跟着行走：视口第 0 行是历史的 x、y，
-    // 第 1 行是屏幕的 a、b、c。
+    // Screen row 0 shifts down to viewport row 1; screen row 1 is pushed out of viewport. Glyphs
+    // follow rows: viewport row 0 has history x, y; row 1 has screen a, b, c.
     assert_eq!(cells[3].rect[1], 20.0);
     let rows_of_glyphs: Vec<bool> = scene
         .glyphs()
@@ -258,13 +259,13 @@ fn history_rows_push_the_screen_down_and_hide_the_cursor() {
 fn bad_history_payloads_are_rejected() {
     let mut grid = grid();
     let mut overlay = Overlay::default();
-    // 格数不是 行数 × 列数。
+    // Cell count does not match rows * cols.
     assert!(
         overlay
             .set_history(&mut grid, 1, &[0, 0, 1 << 8], "")
             .is_err()
     );
-    // 文字比各格声明的字数短。
+    // Text is shorter than the sum of declared char counts.
     assert!(
         overlay
             .set_history(
@@ -275,7 +276,7 @@ fn bad_history_payloads_are_rejected() {
             )
             .is_err()
     );
-    // 宽度超过 2。
+    // Width exceeds 2.
     assert!(
         overlay
             .set_history(
@@ -293,7 +294,7 @@ fn bad_history_payloads_are_rejected() {
 fn preedit_cells_cover_the_cursor_cells_with_text_underline_and_selection() {
     let mut grid = grid();
     let mut overlay = Overlay::default();
-    // 「中」占 2 格从光标 (1, 1) 起；「a」被输入法选中，折到下一行之外不画（行越界的格被丢弃）。
+    // The 2-cell CJK character takes 2 cols starting at cursor (1, 1); IME-selected "a" wraps past the bottom row and is not drawn (out-of-bounds rows are dropped).
     overlay
         .set_preedit(
             &mut grid,
@@ -303,11 +304,11 @@ fn preedit_cells_cover_the_cursor_cells_with_text_underline_and_selection() {
         .unwrap();
     let scene = render(&mut grid, &overlay);
     let layer = layer(&scene);
-    // 第一格：底是终端底色、字是前景、底部 2px 前景色下划线。
+    // First cell: terminal background, foreground text, 2px foreground underline at bottom.
     assert_eq!(layer[0].rect, [10.0, 20.0, 20.0, 20.0]);
     assert_eq!(layer[0].flags, flags::SOLID);
     assert_eq!(layer[0].fg, pack(Rgb(0x10, 0x10, 0x10), 255));
-    // 字形画在图层之上（SIGO-184 起字形另成一组实例），前景色，贴着字格左上角。
+    // Glyphs draw over the overlay layer (separate glyph instance group since SIGO-184), foreground color, aligned to cell top-left.
     let glyphs = scene.overlay_glyphs();
     assert_eq!(glyphs.len(), 1);
     assert_eq!(glyphs[0].rect[..2], [10.0, 20.0]);
@@ -316,7 +317,7 @@ fn preedit_cells_cover_the_cursor_cells_with_text_underline_and_selection() {
     assert_eq!(layer[1].fg, pack(Rgb(0xf0, 0xf0, 0xf0), 255));
     assert_eq!(layer.len(), 2);
 
-    // 选中的分节反色：底是前景、字与下划线是底色。
+    // Selected clause uses inverted colors: foreground background, background color for text and underline.
     let mut grid = self::grid();
     overlay
         .set_preedit(&mut grid, &[0, 0, 1 | 1 << 8 | 1 << 16], "a")
@@ -351,7 +352,7 @@ fn layer_capacity_grows_without_disturbing_the_cells() {
 
 #[test]
 fn viewport_text_reads_history_on_top_then_screen() {
-    // 回看一行：视口 = 历史「xy」+ 屏幕第 0 行「abc」（屏幕第 1 行被挤出视口）；贴底时就是屏幕文字。
+    // Scrolled back 1 row: viewport = history "xy" + screen row 0 "abc" (screen row 1 pushed out); at bottom, it is screen text.
     let mut grid = grid();
     let mut overlay = Overlay::default();
     assert_eq!(overlay.viewport_text(&grid), "abc");
@@ -369,7 +370,7 @@ fn viewport_text_reads_history_on_top_then_screen() {
 
 #[test]
 fn predicted_echo_draws_text_with_a_thin_underline_and_moves_the_cursor() {
-    // 光标在 (1, 1)；预测「x」落在光标格，预测光标挪到 (2, 1)。
+    // Cursor at (1, 1); predicted "x" lands on the cursor cell, moving the predicted cursor to (2, 1).
     let mut grid = grid();
     let mut overlay = Overlay::default();
     overlay
@@ -377,7 +378,7 @@ fn predicted_echo_draws_text_with_a_thin_underline_and_moves_the_cursor() {
         .unwrap();
     let scene = render(&mut grid, &overlay);
     let layer = layer(&scene);
-    // 字格底是终端底色（盖住下面的格子与原光标），底部 1px 前景色细线。
+    // Cell background uses terminal background (covering underlying cells and original cursor), with a 1px foreground thin line at bottom.
     assert_eq!(layer[0].rect, [10.0, 20.0, 10.0, 20.0]);
     assert_eq!(layer[0].fg, pack(Rgb(0x10, 0x10, 0x10), 255));
     assert_eq!(layer[1].rect, [10.0, 39.0, 10.0, 1.0]);
@@ -385,15 +386,15 @@ fn predicted_echo_draws_text_with_a_thin_underline_and_moves_the_cursor() {
     assert_eq!(layer.len(), 2);
     let glyphs = scene.overlay_glyphs();
     assert_eq!(glyphs.len(), 1);
-    // 字形落在预测格里（字体栈的字形按基线摆，纵向只看落在这一行内）。
+    // Glyph lands inside the predicted cell (font stack aligns glyphs to baseline; vertically only check it stays within the row).
     assert_eq!(glyphs[0].rect[0], 10.0);
     assert!((20.0..40.0).contains(&glyphs[0].rect[1]));
     assert_eq!(glyphs[0].color, pack(Rgb(0xf0, 0xf0, 0xf0), 255));
-    // 光标画在预测光标处（实心块，未聚焦时是空心框；这里只看左上角）。
+    // Cursor draws at the predicted cursor (solid block, hollow box when unfocused; check only top-left here).
     let cursor = cursor(&scene);
     assert!(!cursor.is_empty());
     assert_eq!(cursor[0].rect[..2], [20.0, 20.0]);
-    // 「画上了什么」带着预测字。
+    // Rendered viewport text includes predicted characters.
     assert_eq!(overlay.viewport_text(&grid), "abc\n x");
 }
 
@@ -450,9 +451,9 @@ fn bad_prediction_payloads_are_rejected() {
     );
 }
 
-// —— SIGO-192：亚行平滑滚动、矩形选区、搜索高亮 ——
+// -- SIGO-192: sub-row smooth scrolling, rectangular selection, search highlights --
 
-/// 一行历史：两格各一个字，前景红（底默认）。
+/// One history row: one char in each of the first two cells, red foreground (default background).
 fn history_line(text: &str) -> (Vec<u32>, String) {
     let meta = |chars: u32| 1 << 8 | chars << 16;
     let mut words = Vec::new();
@@ -481,7 +482,7 @@ fn history(lines: &[&str]) -> (Vec<u32>, String) {
 fn partial_row_scroll_draws_the_row_above_and_reports_the_shift() {
     let mut grid = grid();
     let mut overlay = Overlay::default();
-    // 视口回看一行又往上滚了 5px：顶上多推一行（「pq」），视口第 0 行是历史「xy」，第 1 行是屏幕第 0 行。
+    // Scrolled back 1 row plus 5px up: pushes an extra row above ("pq"), viewport row 0 is history "xy", row 1 is screen row 0.
     let (words, text) = history(&["pq", "xy"]);
     overlay.set_history(&mut grid, 2, &words, &text).unwrap();
     overlay.set_scroll(5.0, METRICS.cell_height);
@@ -490,9 +491,9 @@ fn partial_row_scroll_draws_the_row_above_and_reports_the_shift() {
     let cells = scene.instances();
     assert_eq!(cells[0].rect[1], 0.0);
     assert_eq!(cells[3].rect[1], 20.0);
-    // 视口第 1 行是屏幕的 abc，第 0 行是历史 xy（3 个字形在第 0 行之上的那一行之外）。
+    // Viewport row 1 is screen "abc", row 0 is history "xy" (3 glyphs, excluding the row above row 0).
     assert_eq!(overlay.viewport_text(&grid), "xy\nabc");
-    // 顶上那一行画在视口之上一格（整体下移 5px 后露出底部 5px）。
+    // The row above is drawn one cell above the viewport (exposing its bottom 5px after shifting down 5px).
     let above = &cells[scene.above_range()];
     assert_eq!(above.len(), 3);
     assert!(
@@ -513,7 +514,7 @@ fn partial_row_scroll_draws_the_row_above_and_reports_the_shift() {
 fn partial_row_scroll_at_the_bottom_keeps_the_screen_in_place() {
     let mut grid = grid();
     let mut overlay = Overlay::default();
-    // 刚从底部往上滚了 8px：只多推顶上那一行，屏幕两行原位。
+    // Just scrolled up 8px from the bottom: only pushes the row above; both screen rows stay in place.
     let (words, text) = history(&["pq"]);
     overlay.set_history(&mut grid, 1, &words, &text).unwrap();
     overlay.set_scroll(8.0, METRICS.cell_height);
@@ -529,7 +530,7 @@ fn scroll_is_clamped_below_one_row_and_dropped_without_history() {
     let mut grid = grid();
     let mut overlay = Overlay::default();
     overlay.set_scroll(25.0, METRICS.cell_height);
-    // 没有顶上那一行可画：不滚。
+    // No row above to draw: does not scroll.
     assert_eq!(overlay.scroll(), 0.0);
     let (words, text) = history(&["pq"]);
     overlay.set_history(&mut grid, 1, &words, &text).unwrap();
@@ -586,7 +587,7 @@ fn rectangle_selection_highlights_the_same_columns_on_every_row() {
 fn search_matches_use_ghostty_highlight_colors_and_the_active_one_stands_out() {
     let mut grid = grid();
     let mut overlay = Overlay::default();
-    // 两个匹配：第 0 行第 0 列、第 0 行第 2 列；第二个是当前项。
+    // Two matches: row 0 col 0, row 0 col 2; the second is the active match.
     overlay
         .set_matches(&[0, 0, 0, 0, 0, 2, 0, 2], Some(1))
         .unwrap();

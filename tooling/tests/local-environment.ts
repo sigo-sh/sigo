@@ -6,13 +6,13 @@ import { issueLocalOwnerToken, readLocalCredential } from "../../contexts/access
 import { runCompanion, skipLocalOnboarding } from "./companion-fixture.ts";
 import { seedTerminalKeyboardCalibration } from "./terminal-keyboard-fixture.ts";
 
-// 本机工作台上的环境（ADR-0014）：`sigo start` 起的真实 Companion，不挂账号、不连中继。
-// 浏览器以本机主人身份进入：像 `sigo open` 一样读状态目录里的本机凭据签一次性 token，
-// 在 `/api/local/session` 换成 HttpOnly cookie 放进页面所在的 BrowserContext，然后直接打开工作台地址。
-// 观察、接管、Spaces、Inbox、命令面板、窗格、布局这类以浏览器为主的场景默认用它；
-// 账号、中继、受信设备的场景用 `linked-environment.ts`。
+// Environment on the local workbench (ADR-0014): a real Companion started by `sigo start`, unlinked from any Account or Relay.
+// The browser enters as the local owner: like `sigo open`, it reads the local credential from the state directory
+// to sign a one-time token, exchanges it at `/api/local/session` for an HttpOnly cookie in the page's BrowserContext,
+// and opens the workbench URL directly. Use this by default for browser-centric tests (Observing, Take control,
+// Spaces, Inbox, command palette, Panes, layouts); use `linked-environment.ts` for Account, Relay, and Trusted device tests.
 
-/** 本页经数据通道发出的接管（测试构建的埋点 `sigoLocalTakes`），按发出顺序。 */
+/** Take-control calls sent over the data channel from this page (`sigoLocalTakes` test hook), in send order. */
 export async function localTakes(
   page: Page,
 ): Promise<{ address: string; cols: number; rows: number }[]> {
@@ -22,7 +22,7 @@ export async function localTakes(
   });
 }
 
-/** 本页预定尺寸（SIGO-299，后台挂载的接管）的埋点 `sigoLocalPresizes`，按发出顺序。 */
+/** Presize calls (SIGO-299, take-control on background mount) recorded by `sigoLocalPresizes`, in send order. */
 export async function localPresizes(
   page: Page,
 ): Promise<{ address: string; cols: number; rows: number }[]> {
@@ -33,42 +33,42 @@ export async function localPresizes(
 }
 
 export interface LocalEnvironmentOptions {
-  /** 测试根目录：Companion 状态放在 `<root>/state`，HOME 指到这里。 */
+  /** Test root directory: Companion state is placed in `<root>/state`, and HOME points here. */
   root: string;
-  /** Companion 的 HC_SOCKET。 */
+  /** Companion HC_SOCKET. */
   coreSocket: string;
-  /** 额外的 core socket（SIGO_CORE_SOCKETS）。 */
+  /** Additional core sockets (SIGO_CORE_SOCKETS). */
   coreSockets?: string[];
-  /** 透传给 Companion 的额外环境变量。 */
+  /** Extra environment variables passed through to Companion. */
   env?: NodeJS.ProcessEnv;
   /**
-   * 首次启动：不预置「引导已走完」，打开本机页面先出现首次启动引导（DeskCoreMissing）。默认跳过，
-   * 只验工作台的用例直接进工作台；引导本身由 local-environment.spec 验。
+   * First launch: skip pre-seeding onboarding completion so the local page opens on first-run onboarding (DeskCoreMissing).
+   * Skipped by default so workbench-only tests enter the workbench directly; onboarding itself is tested in local-environment.spec.
    */
   firstLaunch?: boolean;
-  /** 校准流程用例从真实初始偏好开始。 */
+  /** Start calibration tests from real initial preferences. */
   uncalibratedKeyboard?: boolean;
 }
 
 export interface LocalEnvironment {
-  /** Companion 与 CLI 共用的环境变量（含状态目录）。 */
+  /** Environment variables shared by Companion and CLI (including the state directory). */
   env: NodeJS.ProcessEnv;
   companion: ReturnType<typeof runCompanion>;
-  /** 本机监听（本机工作台页面与同源 `/api`）。 */
+  /** Local listener origin (local workbench page and same-origin `/api`). */
   origin: string;
   environmentId: string;
-  /** 这台电脑的工作台地址 `/computers/<环境 id>`（绝对地址）。 */
+  /** Workbench URL for this computer `/computers/<environmentId>` (absolute URL). */
   href: string;
-  /** 让页面所在的 BrowserContext 以本机主人身份登录（打开 href 前调用；一个 context 一个接管范围）。 */
+  /** Sign the page's BrowserContext in as the local owner (call before opening href; one take-control scope per context). */
   signIn(page: Page): Promise<void>;
-  /** Node 侧的本机主人：兑换一个新会话，返回带 cookie 与 Origin 直接打本机监听的 POST。 */
+  /** Node-side local owner: redeems a new session and returns a POST helper with cookie and Origin targeting the local listener directly. */
   owner(): Promise<LocalOwnerFetch>;
   dispose(): Promise<void>;
 }
 
 /**
- * 给 BrowserContext 兑换一个本机主人 cookie。每次兑换是一个新会话，也就是一个独立的接管范围：
- * 两个「设备」各用自己的 BrowserContext。`stateDirectory` 是 Companion 的 `SIGO_STATE_DIR`。
+ * Redeem a local-owner cookie for a BrowserContext. Each redemption creates a new session, i.e. an independent
+ * take-control scope: two "devices" each use their own BrowserContext. `stateDirectory` is Companion's `SIGO_STATE_DIR`.
  */
 export async function signInLocalOwner(
   context: BrowserContext,
@@ -84,19 +84,20 @@ export async function signInLocalOwner(
   if (response.status() !== 200) throw new Error(`本机 token 兑换失败：${response.status()}`);
 }
 
-/** Node 侧本机主人的请求：`POST <path>`，JSON 请求体（默认 `{}`），回 Web `Response`（流体原样）。 */
+/** Node-side local owner request: `POST <path>`, JSON body (default `{}`), returns Web `Response` (raw stream). */
 export type LocalOwnerFetch = ((
   path: string,
   body?: unknown,
   signal?: AbortSignal,
 ) => Promise<Response>) & {
-  /** 这个会话的 cookie（打开数据通道 `/api/terminal/records` 时带上）。 */
+  /** Session cookie (attach when opening the `/api/terminal/records` data channel). */
   readonly cookie: string;
 };
 
 /**
- * Node 侧的本机主人客户端：像 `sigo open` 一样读本机凭据签一次性 token，换成 cookie 后直接打本机监听
- * （与契约测试 loopback 传输同一写法）。每次调用兑换一个新会话。
+ * Node-side local owner client: like `sigo open`, reads the local credential, signs a one-time token,
+ * exchanges it for a cookie, and sends requests directly to the local listener (matching contract loopback transport).
+ * Each call redeems a fresh session.
  */
 export async function localOwnerFetch(
   stateDirectory: string,
@@ -122,7 +123,7 @@ export async function localOwnerFetch(
   return Object.assign(post, { cookie });
 }
 
-/** 本机页面 SPA 壳里标记的本机环境 id（`<meta name="sigo-local-environment">`）。 */
+/** Local Environment ID embedded in the local page SPA shell (`<meta name="sigo-local-environment">`). */
 export async function readLocalEnvironmentId(origin: string) {
   const html = await (await fetch(new URL("/", origin))).text();
   const id = /<meta name="sigo-local-environment" content="([^"]+)"/.exec(html)?.[1];
@@ -136,8 +137,8 @@ export async function startLocalEnvironment(
   const { root } = options;
   const stateDirectory = join(root, "state");
   if (!options.firstLaunch) skipLocalOnboarding(stateDirectory);
-  // 与 linked-environment 同一份环境（继承测试进程的 SHELL、LANG 等，新建终端的登录 shell 要用），
-  // 只把 HOME、状态目录和 core 指到本次根目录；不挂账号、不连中继。
+  // Same environment as linked-environment (inherits test process SHELL, LANG, etc. needed by login shells in new Terminals),
+  // overriding only HOME, state directory, and core to point at this run's root; unlinked from Account and Relay.
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     ...options.env,

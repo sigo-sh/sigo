@@ -9,11 +9,12 @@ import { pinnedRelayConnection } from "../environment/relay.ts";
 import { accountApi, AccountSessionExpired } from "./account-api.ts";
 import { signInWithAddDeviceLogin } from "./account-client.ts";
 
-// 扫「添加手机」二维码：手机这一侧的平台能力接到共用流程（@sigo/access/client）上。
-// 登录交接经 expoClient 存下会话；环境公钥先与二维码里的指纹核对，一致后才用它建中继连接、兑换 ticket。
-// 设备钥与平常打开这台电脑时同一把（作用域 `relay:<服务>|<环境>`），之后直接凭它连接。
+// Scanning the "Add phone" QR code: connects phone-side platform capabilities to the shared flow (@sigo/access/client).
+// The login handoff saves the session via expoClient; the Environment public key is checked against the QR fingerprint first,
+// and only after matching is it used to establish the Relay connection and redeem the ticket.
+// Uses the same device key as normal computer access (scope `relay:<service>|<environment>`), then connects with it directly.
 
-/** 按二维码登录并信任本机；成功后这台电脑的连接已换成核对过公钥的那条。被拒时抛 AddDeviceRefused。 */
+/** Signs in via the QR code and trusts this device; afterwards the computer connection uses the key-pinned connection. Throws AddDeviceRefused if refused. */
 export async function addThisPhone(code: AddDeviceCode, signal: AbortSignal): Promise<void> {
   const service = new URL(code.service);
   const scope = `relay:${service.origin}|${code.environmentId}`;
@@ -26,7 +27,7 @@ export async function addThisPhone(code: AddDeviceCode, signal: AbortSignal): Pr
         const { environments } = await accountApi(service).readEnvironments(keySignal);
         return environments.find(({ id }) => id === code.environmentId)?.publicKey;
       } catch (error) {
-        // 刚兑换的会话不在了：按账号里没有这台电脑处理。
+        // Just-redeemed session is gone: treat as computer not in Account.
         if (error instanceof AccountSessionExpired) return undefined;
         throw error;
       }

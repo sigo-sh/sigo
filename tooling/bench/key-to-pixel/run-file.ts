@@ -1,5 +1,5 @@
-// 一轮测量的落盘格式：采集端原始帧序列加上该轮的环境元数据。
-// 原始数据保留，检测阈值调整后可直接重算报告，不必重测。
+// On-disk format for a measurement run: raw captured frame sequence plus environment metadata.
+// Raw data is preserved so reports can be recomputed after threshold tuning without re-measuring.
 import { z } from "zod";
 
 const frameSchema = z.object({

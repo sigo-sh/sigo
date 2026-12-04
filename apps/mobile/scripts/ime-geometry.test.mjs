@@ -6,9 +6,10 @@ import { dirname, join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-// iOS 终端输入法（SIGO-150）：候选框几何与硬件键盘按键路由在 expo-libghostty patch 的
-// Swift 文件里，这里用 swiftc 把它们和固定用例一起编译运行，对照手算的期望值。
-// 几何用例的格子 8×16pt，光标在第 3 列、第 2 行，所以光标格的左上角是 (24, 32)。
+// iOS terminal IME (SIGO-150): candidate-window geometry and hardware keyboard key routing live in the
+// patched Swift files in expo-libghostty. Compile and run them with fixed test cases via swiftc and compare
+// against hand-calculated expectations.
+// Geometry cases use an 8x16pt cell with cursor at column 3, row 2, so the cursor cell top-left is (24, 32).
 const require = createRequire(import.meta.url);
 const libghostty = dirname(require.resolve("expo-libghostty/package.json"));
 const sharedDir = join(libghostty, "ios/vendor/GhosttyTerminal/Platform/Shared");
@@ -23,7 +24,7 @@ let results;
 beforeAll(() => {
   workDir = mkdtempSync(join(tmpdir(), "sigo-ime-geometry-"));
   const binary = join(workDir, "ime-geometry");
-  // 用例文件名必须是 main.swift，swiftc 才允许它带顶层代码。
+  // Fixture filename must be main.swift so swiftc allows top-level code.
   execFileSync("swiftc", ["-o", binary, ...swiftSources, casesSource], {
     stdio: "pipe",
   });

@@ -1,12 +1,12 @@
-// SIGO-262 Web 接入统一连接状态与恢复端到端验收：
-// 1. 本机浏览器订阅 /api/environment/stream（带版本快照 + 后续增量 + 稳态零 /api/terminals 轮询）；
-//    目录落后时窗格继续收发且无全局失联横幅；双窗格中单窗格断流只暂停该窗格并保留最后一帧，
-//    另一窗格继续工作，恢复时验证新首帧与取得输入权后才重新开放中断窗格输入（探针精确字节）。
-// 2. 经中继的受信 Web 客户端订阅 /api/environment/stream（沿用端到端加密，中继帧无明文泄漏），
-//    区分环境传输中断（Companion 停机/重启）与远端电脑宿主 core 失联（中继正常但 core 冻结/恢复）。
-// 3. 经中继 Web 的机器目标掉线隔离与恢复：仅该机器目标暂停，本机与其他目标继续收发。
-// 4. 撤销 Access 会话后服务端立即结束 /api/environment/stream 订阅，旧会话无法继续读取受保护目录，
-//    客户端立即识别授权失效、清除受保护目录并停止静默重试。
+// SIGO-262 Web access unified connection status and recovery E2E acceptance:
+// 1. Local browser subscribes to /api/environment/stream (versioned snapshot + incremental deltas + zero steady-state /api/terminals polling);
+//    when directory lags, panes keep exchanging I/O with no global disconnect banner; dropping one pane's stream in a dual-pane layout pauses only that pane while keeping its last frame,
+//    the other pane keeps working, and recovery gates input on the interrupted pane until a new first frame arrives and input control is acquired (verified via exact probe bytes).
+// 2. Trusted Web client via Relay subscribes to /api/environment/stream (preserving E2EE with zero plaintext leakage in Relay frames),
+//    distinguishing environment transport interruption (Companion stop/restart) from remote computer host core loss (Relay intact while core freezes/recovers).
+// 3. Machine target drop isolation and recovery on relayed Web: only that Machine target pauses while local and other targets keep exchanging I/O.
+// 4. Revoking the Access session immediately terminates the /api/environment/stream subscription, old sessions can no longer read protected directories,
+//    and the client immediately detects authorization invalidation, clears the protected directory, and stops silent retries.
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -117,8 +117,8 @@ async function readProbePid(core: Awaited<ReturnType<typeof startCore>>) {
 }
 
 /**
- * 全部 core 常挂成叠层（ADR-0028，电脑层里再按 core 分层）：只看不在任何后台层里的元素，
- * 后台层里其他目标的失联标记不算本页显示的。
+ * All cores are kept mounted as stacked layers (ADR-0028, layered per core inside computer layers): check only elements
+ * outside any background layer so loss indicators for other targets in hidden layers do not count as shown on this page.
  */
 function shown(page: Page, selector: string) {
   return page.locator(`${selector}:not([data-layer-hidden] *)`);
@@ -169,7 +169,7 @@ test("本机浏览器：统一环境投影流无周期轮询、目录落后窗�
 
     const beforePid = await readProbePid(core);
 
-    // 1. 验证本机浏览器订阅 /api/environment/stream，且超过旧 5 秒轮询周期后零 /api/terminals 轮询。
+    // 1. Verify local browser subscribes to /api/environment/stream with zero /api/terminals polling beyond the old 5s interval.
     await expect
       .poll(async () => (await probe.requests(ENVIRONMENT_STREAM_PATH)).length, { timeout: 10_000 })
       .toBeGreaterThanOrEqual(1);
@@ -179,7 +179,7 @@ test("本机浏览器：统一环境投影流无周期轮询、目录落后窗�
     expect((await probe.requests("/api/terminals")).length).toBe(terminalListBefore);
     expect(proxy.stats().methodCounts["terminal.list"] ?? 0).toBe(coreListBefore);
 
-    // 2. 验证增量推送：在 core 中新建并结束一个终端，无需轮询即在投影中反映；先确认窗格 1 正常收发。
+    // 2. Verify incremental push: creating/closing a terminal in core reflects in the projection without polling; first confirm pane 1 I/O works normally.
     const primaryViewport = primaryPane.getByRole("region", { name: "Terminal screen" });
     await primaryViewport.click();
     await primaryViewport.press("Enter");
@@ -190,7 +190,7 @@ test("本机浏览器：统一环境投影流无周期轮询、目录落后窗�
       })
       .toBe(1);
 
-    // 3. 制造目录落后（单独关闭 core 事件流 channel）：窗格继续更新画面与精确收发输入，无全局失联横幅。
+    // 3. Induce directory lag (close only the core event stream channel): panes continue updating screen and exchanging exact input with no global disconnect banner.
     const closedEvents = proxy.closeEventStreams();
     expect(closedEvents).toBe(1);
     await expect(page.locator('[data-slot="desktop-core-lost"]')).toHaveCount(0);
@@ -207,12 +207,12 @@ test("本机浏览器：统一环境投影流无周期轮询、目录落后窗�
       })
       .toBe(1);
 
-    // 4. 制造单窗格终端流中断（仅切断窗格 1 t7 的 terminal.attach 通道，不触碰窗格 2 与共享控制/环境流）：
+    // 4. Induce single-pane terminal stream interruption (cut only pane 1 t7's terminal.attach channel without touching pane 2 or shared control/environment streams):
     const envStreamBeforePaneDrop = (await probe.requests(ENVIRONMENT_STREAM_PATH)).length;
     const droppedStreams = proxy.closeTerminalStreams("t7");
     expect(droppedStreams).toBeGreaterThanOrEqual(1);
 
-    // 仅窗格 1 显示单窗格断流提示且保留画布（最后一帧），窗格 2 与环境流完全不受影响。
+    // Only pane 1 shows the single-pane stream-lost notice while keeping its canvas (last frame); pane 2 and the environment stream remain completely unaffected.
     await expect(
       primaryPane.locator('[data-slot="pane-stream-lost"][data-scope="pane_stream"]'),
     ).toBeVisible({ timeout: 10_000 });
@@ -223,20 +223,20 @@ test("本机浏览器：统一环境投影流无周期轮询、目录落后窗�
     );
     await expect(page.locator('[data-slot="desktop-core-lost"]')).toHaveCount(0);
     await expect(page.locator('[data-slot="transport-lost-banner"]')).toHaveCount(0);
-    // 环境流未被单窗格断流打断。
+    // Environment stream was not interrupted by the single-pane stream drop.
     expect((await probe.requests(ENVIRONMENT_STREAM_PATH)).length).toBe(envStreamBeforePaneDrop);
 
-    // 5. 单窗格恢复输入门控验证（数据通道，ADR-0028）：断流期间键入绝不进入探针；点「重新连接终端」后
-    // 等新首帧与输入权就绪、门控解除再输入，探针恰好收到一份。接管回执期间的门控由 local-vt-attention 单测覆盖
-    // （数据通道是 WebSocket 记录流，这里不再扣 HTTP 接管请求）。
-    // 断流时画面盖着断流层（点不进去），焦点仍在原窗格：直接键入。
+    // 5. Verify single-pane recovery input gating (data channel, ADR-0028): typing during stream drop never reaches the probe; after clicking "Reconnect terminal",
+    // wait for a new first frame, input control readiness, and gate release before typing so the probe receives exactly one copy. Gating during take-control ack is covered by local-vt-attention unit tests
+    // (the data channel is a WebSocket record stream, so no HTTP take-control request is intercepted here).
+    // During stream drop the screen is covered by the drop overlay (cannot click through) and focus remains on the original pane: type directly.
     const keysBeforeGate = await readProbeKeys(core);
     await page.keyboard.type("GATEBLOCK");
     await page.waitForTimeout(300);
     expect(await readProbeKeys(core)).toBe(keysBeforeGate);
     await primaryPane.getByRole("button", { name: "Reconnect terminal" }).click();
 
-    // 等待新首帧与输入权均就绪、门控解除后再输入：探针恰好收到一份。
+    // Wait until both the new first frame and input control are ready and gating clears before typing: probe receives exactly one copy.
     await expect(primaryPane.locator('[data-slot="pane-stream-lost"]')).toHaveCount(0, {
       timeout: 10_000,
     });
@@ -254,7 +254,7 @@ test("本机浏览器：统一环境投影流无周期轮询、目录落后窗�
         timeout: 10_000,
       })
       .toBe(1);
-    // 断流期间的键入不会在重连后被重放。
+    // Keystrokes typed during the stream drop are not replayed after reconnection.
     expect(countOccurrences(await readProbeKeys(core), hex("GATEBLOCK"))).toBe(0);
     expect(await readProbePid(core)).toBe(beforePid);
   } finally {
@@ -287,7 +287,7 @@ test("经中继受信 Web：端到端加密环境流无明文泄漏，区分传�
     const probe = await installApiProbe(page);
     const screen = await captureScreen(page);
 
-    // 仅读监听浏览器与中继之间的全部 WebSocket 帧，验证端到端加密无明文泄漏（不干扰连接生命周期）。
+    // Passively inspect all WebSocket frames between browser and Relay to verify E2EE with zero plaintext leakage (without interfering with connection lifecycle).
     const relayFrames: Buffer[] = [];
     page.on("websocket", (ws) => {
       ws.on("framesent", ({ payload }) => {
@@ -308,7 +308,7 @@ test("经中继受信 Web：端到端加密环境流无明文泄漏，区分传�
 
     const beforePid = await readProbePid(core);
 
-    // 1. 确认经中继订阅了 /api/environment/stream，无周期性 /api/terminals 轮询，且中继帧无明文泄漏。
+    // 1. Verify /api/environment/stream is subscribed via Relay with zero periodic /api/terminals polling and zero plaintext leakage in Relay frames.
     await expect
       .poll(async () => (await probe.requests(ENVIRONMENT_STREAM_PATH)).length, { timeout: 10_000 })
       .toBeGreaterThanOrEqual(1);
@@ -324,7 +324,7 @@ test("经中继受信 Web：端到端加密环境流无明文泄漏，区分传�
       expect(captured.indexOf(plaintext)).toBe(-1);
     }
 
-    // 确认经中继输入通路正常。
+    // Verify input path works normally via Relay.
     const viewport = pane.getByRole("region", { name: "Terminal screen" });
     await viewport.click();
     await viewport.press("Enter");
@@ -335,8 +335,8 @@ test("经中继受信 Web：端到端加密环境流无明文泄漏，区分传�
       })
       .toBe(1);
 
-    // 2. 远端电脑宿主 core 失联（中继与 Companion 仍连通，冻结并断开 Companion->core 连接）：
-    //    经中继 Web 应标出 local_core 失联（而非 client_transport 中继中断），恢复后自动重附着。
+    // 2. Remote computer host core loss (Relay and Companion stay connected while freezing and dropping Companion->core):
+    //    Relayed Web should indicate local_core loss (not client_transport Relay disconnect) and automatically reattach after recovery.
     proxy.setFreezeControl(true);
     proxy.closeAllConnections();
 
@@ -368,7 +368,7 @@ test("经中继受信 Web：端到端加密环境流无明文泄漏，区分传�
       })
       .toBe(1);
 
-    // 3. 环境传输中断（停止远端 Companion）：应标出 client_transport（relay_disconnected），重启后恢复。
+    // 3. Environment transport interruption (stop remote Companion): should indicate client_transport (relay_disconnected) and recover after restart.
     await linked.companion.stop();
     await expect(
       page.locator(
@@ -504,7 +504,7 @@ test("经中继受信 Web：机器目标掉线仅隔离该目标，本机与另�
       await expect(paneB).toBeVisible({ timeout: 15_000 });
       await waitForScene(pageB, { until: "painted", target: paneB, read: screenB, text: "KEYS[" });
 
-      // 切断机器 A：仅机器 A 显示 machine_target 失联，机器 B 继续正常收发。
+      // Cut machine A: only machine A shows machine_target loss, while machine B keeps exchanging I/O normally.
       core.setMachineState?.("alpha", "unreachable", Date.now() - 60_000);
       await expect(
         pageA.locator(
@@ -532,12 +532,12 @@ test("经中继受信 Web：机器目标掉线仅隔离该目标，本机与另�
         .poll(() => core!.targetProbe?.("beta/t1").keys ?? "", { timeout: 10_000 })
         .toContain(hex("M"));
 
-      // 恢复机器 A：等待经中继 Web 自动重附着并渲染出新首帧后再验证输入恢复。
+      // Recover machine A: wait for relayed Web to automatically reattach and render a new first frame before verifying input recovery.
       core.setMachineState?.("alpha", "connected", null);
       await expect(pageA.locator('[data-slot="pane-lost-bar"]')).toHaveCount(0, {
         timeout: 15_000,
       });
-      // 窗格按恢复代次重挂（ADR-0028 数据通道）：写给旧挂载的输出不会出现在新画面上，边写边等新画面画出来。
+      // Panes remount by recovery generation (ADR-0028 data channel): output written to the old mount does not appear on the new screen, so write while waiting for the new screen to paint.
       await pageA.bringToFront();
       const canvasA = paneA.getByRole("region", { name: "Terminal screen" }).locator("canvas");
       await expect
@@ -551,7 +551,7 @@ test("经中继受信 Web：机器目标掉线仅隔离该目标，本机与另�
         .toContain("RELAY_ALPHA_BACK");
       const viewportA = pageA.getByRole("region", { name: "Terminal screen" });
       await viewportA.click();
-      // 等待经中继的 takeScreen 完成、本次输入权就绪并解除恢复门控后再验证恰好一份输入送达。
+      // Wait for relayed takeScreen to complete, input control to become ready, and recovery gating to clear before verifying exactly one input arrives.
       await expect(viewportA).not.toHaveAttribute("data-recovery-gated", "true", {
         timeout: 10_000,
       });
@@ -587,8 +587,8 @@ test("撤销 Access 会话后立即结束 /api/environment/stream 订阅，客�
     await seedSinglePaneSpace(core.socketPath, "t7");
     linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
 
-    // 1. 协议层验证：Node 侧受信设备打开经中继加密的 /api/environment/stream，收到首帧快照；
-    //    随后撤销该设备会话，流立即结束且旧会话再请求 /api/environment/stream 与 /api/terminals 均被 401 拒绝。
+    // 1. Protocol layer: Node-side trusted device opens encrypted /api/environment/stream via Relay and receives the initial snapshot;
+    //    revoking that device's session immediately terminates the stream, and subsequent requests to /api/environment/stream or /api/terminals with the old session fail with 401.
     const nodeDevice = await createDevice();
     const nodeSession = await linked.trust(nodeDevice, { name: "Node Probe", kind: "browser" });
     const dirProof = await proveDevice(linked.target, nodeDevice, "directory", nodeSession);
@@ -604,7 +604,7 @@ test("撤销 Access 会话后立即结束 /api/environment/stream 订阅，客�
     );
     expect(firstNodeEvent.kind).toBe("snapshot");
 
-    // 2. 浏览器层验证：受信 Web 客户端停在工作台目录页订阅 /api/environment/stream。
+    // 2. Browser layer: trusted Web client stays on the workbench directory page subscribed to /api/environment/stream.
     const ctx = await browser.newContext();
     try {
       const page = await ctx.newPage();
@@ -624,7 +624,7 @@ test("撤销 Access 会话后立即结束 /api/environment/stream 订阅，客�
       const browserSession = (await pageAccessSession(page)) ?? null;
       expect(browserSession).toBeTruthy();
 
-      // 撤销全部受信设备（含 Node Probe 与浏览器设备）。
+      // Revoke all trusted devices (including Node Probe and the browser device).
       const listed = runDevices(linked.env);
       expect(listed.code, listed.output).toBe(0);
       const deviceIds = [...listed.output.matchAll(/^\s*([0-9a-f]{12})\s/gm)]
@@ -636,7 +636,7 @@ test("撤销 Access 会话后立即结束 /api/environment/stream 订阅，客�
         expect(revoked.code, revoked.output).toBe(0);
       }
 
-      // Node 侧正在消费的 /api/environment/stream 必须立即结束（不挂起等待下一次心跳）。
+      // The active /api/environment/stream consumed on the Node side must terminate immediately (without hanging until the next heartbeat).
       const endOfStream = await Promise.race([
         (async () => {
           while (true) {
@@ -648,7 +648,7 @@ test("撤销 Access 会话后立即结束 /api/environment/stream 订阅，客�
       ]);
       expect(endOfStream).toBe("ended");
 
-      // 被撤销的 AccessSession 不能再读取 /api/environment/stream 或 /api/terminals。
+      // Revoked AccessSession can no longer read /api/environment/stream or /api/terminals.
       expect(
         (await environmentRequest(linked.target, ENVIRONMENT_STREAM_PATH, {}, nodeSession)).status,
       ).toBe(401);
@@ -660,7 +660,7 @@ test("撤销 Access 会话后立即结束 /api/environment/stream 订阅，客�
           .status,
       ).toBe(401);
 
-      // 受信 Web 浏览器立即识别授权失效、清除受保护目录并停止静默重试。
+      // Trusted Web browser immediately detects authorization invalidation, clears the protected directory, and stops silent retries.
       await expect(page.getByRole("heading", { name: "Could not open this computer" })).toBeVisible(
         {
           timeout: 15_000,

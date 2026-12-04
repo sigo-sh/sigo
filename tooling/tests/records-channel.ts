@@ -15,20 +15,20 @@ import {
 } from "../../contexts/terminals/src/contract.ts";
 import { proveDevice, type EnvironmentTarget, type TestDevice } from "./environment-client.ts";
 
-// Node 侧的终端数据通道客户端（ADR-0028，`/api/terminal/records`）：验收里扮演「另一个查看者」，
-// 经真实 Companion 挂终端、接管、输入（SIGO-295 起接管只走这条通道）。
+// Node-side terminal data channel client (ADR-0028, `/api/terminal/records`): acts as "another viewer" in acceptance tests,
+// mounting terminals, taking control, and sending input through the real Companion (since SIGO-295, take control goes exclusively over this channel).
 
 export interface RecordsChannel {
   records: DownstreamRecord[];
   send(...upstream: UpstreamRecord[]): void;
-  /** 某个挂载收到的终端字节。 */
+  /** Terminal bytes received for a given mount. */
   output(mountId: number): Buffer;
-  /** 等某个挂载的某次接管回执。 */
+  /** Wait for a specific take-control reply for a given mount. */
   control(mountId: number, takeId: number, timeout?: number): Promise<ControlRecord>;
   close(): void;
 }
 
-/** 记录收发的公共部分：传输只管字节，记录的编解码与等回执在这里。 */
+/** Shared record I/O wrapper: transport handles raw bytes while record codec and reply waiting live here. */
 function recordsClient(transport: {
   send(bytes: Uint8Array): void;
   close(): void;
@@ -78,7 +78,7 @@ function recordsClient(transport: {
   };
 }
 
-/** 以 `cookie` 的身份打开 `origin` 上的数据通道（Node 的 WebSocket 允许带 Cookie 与 Origin 请求头）。 */
+/** Open the data channel on `origin` using `cookie` (Node's WebSocket supports Cookie and Origin headers). */
 export async function openRecordsChannel(origin: string, cookie: string): Promise<RecordsChannel> {
   const url = new URL(TERMINAL_RECORDS_PATH, origin);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
@@ -102,8 +102,8 @@ export async function openRecordsChannel(origin: string, cookie: string): Promis
 }
 
 /**
- * 受信设备经中继打开远程电脑的数据通道（与 Web 的数据通道 worker 同一条隧道，SIGO-293）：每次现签 observe 证明。
- * 打不开时返回响应状态（未受信、撤权等），打开时 status 为 200。`proof` 给出时不现签，原样用它（构造被拒场景）。
+ * Open a remote computer's data channel through the Relay as a Trusted device (same tunnel as the Web data channel worker, SIGO-293): signs a fresh observe proof each time.
+ * Returns the response status when opening fails (untrusted, revoked, etc.), and status 200 when opened. If `proof` is provided, use it verbatim without signing (for rejection scenarios).
  */
 export async function openDeviceRecords(
   target: EnvironmentTarget,
@@ -149,13 +149,13 @@ export async function openDeviceRecords(
     try {
       for await (const chunk of tunnel.body) client.receive(chunk);
     } catch {
-      // 隧道关闭或断开。
+      // Tunnel closed or disconnected.
     }
   })();
   return { status: 200, channel: client };
 }
 
-/** 页面所在 BrowserContext 对页面来源的 cookie（本机主人会话）。 */
+/** Page's BrowserContext cookies for the page origin (Local owner session). */
 export async function pageCookie(page: Page): Promise<string> {
   const origin = new URL(page.url()).origin;
   return (await page.context().cookies(origin))
@@ -163,7 +163,7 @@ export async function pageCookie(page: Page): Promise<string> {
     .join("; ");
 }
 
-/** 经页面同源的终端目录把地址换成完整引用。 */
+/** Resolve a terminal address to a full reference via the same-origin terminal directory. */
 export async function referenceFor(page: Page, address: string): Promise<TerminalReference> {
   const body: unknown = await page.evaluate(async () => {
     const response = await fetch("/api/terminals", {
@@ -183,8 +183,8 @@ export async function referenceFor(page: Page, address: string): Promise<Termina
 }
 
 /**
- * 以页面同一会话另开一条数据通道，挂上终端并按 75×23 接管：验证前台失权。返回接管结果与通道，
- * 用完 `close()`（相当于这个查看者离开）。
+ * Open a second data channel with the page's session, mount the terminal, and take control at 75x23 to verify foreground loss of control.
+ * Returns the control reply and channel; call `close()` when done (equivalent to that viewer leaving).
  */
 export async function takeFromOtherViewer(
   page: Page,
@@ -206,8 +206,8 @@ export async function takeFromOtherViewer(
 }
 
 /**
- * 以页面同一会话另开一条数据通道，后台挂上终端（不可见、不接管）盯着输入权：`current()` 给最近一条控制记录的
- * 持有方与代次（epoch 按这条挂载单调递增，输入权代次每变一次加一）。用完 `close()`。
+ * Open a second data channel with the page's session and mount the terminal in the background (not visible, no take control) to watch input ownership: `current()` returns
+ * the holder and epoch of the latest control record (epoch increments monotonically per mount by 1 on each ownership change). Call `close()` when done.
  */
 export async function watchControl(page: Page, address: string) {
   const reference = await referenceFor(page, address);

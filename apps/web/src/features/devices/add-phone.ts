@@ -21,11 +21,13 @@ import { requireLocalClient, useLocalClient } from "../environment/use-local-env
 import { WorkbenchContext } from "../workbench/workbench-context.ts";
 import { useRefreshOwnerDevices } from "./owner-devices.ts";
 
-// 「添加手机」（DeskAddPhone 画板）：二维码 = 环境本机签的 AddDeviceTicket（本机主人经 Companion API 要）
-// + 账号服务签的一次性登录交接凭据。账号会话在哪里，登录交接就由谁签：桌面在主进程（Host），本机浏览器在本页。
-// 同一时间只有一张码：换新码、关掉对话框都会作废上一张的 ticket 与登录凭据。
+// "Add phone" (DeskAddPhone board): QR code = local environment-signed AddDeviceTicket (requested by the
+// Local owner via Companion API) + one-time login handoff credential signed by the Account Service.
+// Whichever side holds the Account session signs the handoff: main process (Host) on Desktop, or this
+// page in the local browser. Only one code is active at a time: issuing a new code or closing the dialog
+// cancels the previous ticket and login credential.
 
-/** 放进二维码的账号部分：一次性登录交接凭据，连同服务与账号显示名。 */
+/** Account portion embedded in the QR code: one-time login handoff token with Service and Account display name. */
 export const addPhoneLoginSchema = z.object({
   service: z.string(),
   account: z.string(),
@@ -35,24 +37,24 @@ export const addPhoneLoginSchema = z.object({
 });
 export type AddPhoneLogin = z.infer<typeof addPhoneLoginSchema>;
 
-/** 签登录交接凭据的一方，以及对话框上显示的账号。 */
+/** Signer of login handoff tokens and Account info shown in the dialog. */
 export interface AddPhoneAccount {
   display: { name: string; email: string; provider: AccountProvider | undefined; server: string };
-  /** 签一张登录交接凭据；会话已失效等签不出时为 undefined。 */
+  /** Issues a login handoff token; returns undefined when unavailable (e.g., session expired). */
   issueLogin(): Promise<AddPhoneLogin | undefined>;
   cancelLogin(token: string): Promise<void>;
-  /** 账号里的电脑（「账号里的 N 台电脑」与这台电脑在账号里的名字）；读不到时为 undefined。 */
+  /** Computers on the Account ("N computers on account" and this computer's Account name); undefined if unreadable. */
   computers(): Promise<{ id: string; name: string }[] | undefined>;
 }
 
-/** 能不能出码：没登录、这台电脑没挂到这个账号，或已就绪。 */
+/** Whether a code can be issued: signed out, this computer not linked to the Account, or ready. */
 export type AddPhoneAccountState =
   | { kind: "pending" }
   | { kind: "signed_out" }
   | { kind: "unlinked" }
   | { kind: "ready"; account: AddPhoneAccount };
 
-/** 窗口看到的二维码：链接与毫秒到期时间（取 ticket 与登录凭据中较早的一个）。 */
+/** QR code shown in the window: link and expiration timestamp in ms (earlier of ticket and login credential). */
 export type AddPhoneCode = { link: string; expiresAt: number } | { unavailable: "signed_out" };
 
 function desktopAccount(
@@ -82,10 +84,10 @@ function desktopAccount(
   };
 }
 
-/** 未选服务时的占位（查询不启用）。 */
+/** Placeholder when no Service is selected (query stays disabled). */
 const EMPTY = new URL("about:blank");
 
-/** 账号状态：桌面读主进程，本机浏览器读本页登录的账号，且这台电脑要在该账号的「我的电脑」里。 */
+/** Account state: Desktop reads from main process; local browser reads the page session and checks this computer is in "My computers". */
 export function useAddPhoneAccount(): AddPhoneAccountState {
   const desktop = useDesktopBridge();
   const workbench = use(WorkbenchContext);
@@ -118,7 +120,7 @@ export function useAddPhoneAccount(): AddPhoneAccountState {
   };
 }
 
-/** 签出的一张码：作废时要用到的 ticket、登录凭据与签它的双方。 */
+/** An issued code: the ticket, login token, and both issuers needed for cancellation. */
 interface IssuedCode {
   client: EnvironmentClient;
   account: AddPhoneAccount;
@@ -133,13 +135,14 @@ async function issueTicket(client: EnvironmentClient) {
 }
 
 /**
- * 一个应用实例（QueryClient）里的「添加手机」码：同一时间只有一张，换新码、关掉对话框都会作废上一张。
- * 签码、查状态、作废分别在对话框和命令面板里调用，经同一个 QueryClient 拿到同一份状态。
+ * "Add phone" code per app instance (QueryClient): only one active at a time; issuing a new code or
+ * closing the dialog cancels the previous one. Issuing, polling status, and canceling are called from
+ * the dialog and command palette and share state via the same QueryClient.
  */
 class AddPhoneCodes {
   #current: IssuedCode | undefined;
 
-  /** 作废当前这张码（尽力而为：ticket 与登录凭据 5 分钟后也会自然失效）。 */
+  /** Cancels the active code (best-effort: ticket and login token also expire naturally after 5 minutes). */
   async stop(): Promise<void> {
     const code = this.#current;
     this.#current = undefined;
@@ -150,13 +153,13 @@ class AddPhoneCodes {
     ]);
   }
 
-  /** 签一张新码（先作废上一张）。两边有一边签不出时，作废另一边已签好的部分。 */
+  /** Issues a new code (canceling the previous one first). If either side fails, cancels the other half that succeeded. */
   async start(client: EnvironmentClient, account: AddPhoneAccount): Promise<AddPhoneCode> {
     await this.stop();
     const [issued, login, computers] = await Promise.allSettled([
       issueTicket(client),
       account.issueLogin(),
-      // 只用于手机确认页的「账号里的 N 台电脑」与电脑名，读不到就不显示数字。
+      // Used only for "N computers on account" and computer name on the phone confirmation page; omitted if unreadable.
       account.computers(),
     ]);
     const ticket = issued.status === "fulfilled" ? issued.value : undefined;
@@ -191,7 +194,7 @@ class AddPhoneCodes {
     };
   }
 
-  /** 当前这张码有没有被兑换；没有码时为 null。 */
+  /** Whether the current code has been redeemed; null when no code is active. */
   async status(): Promise<TicketStatus | null> {
     const code = this.#current;
     if (!code) return null;
@@ -203,7 +206,7 @@ class AddPhoneCodes {
   }
 }
 
-/** 每个 QueryClient（应用实例）一份；QueryClient 被回收时随之回收。 */
+/** One instance per QueryClient (app instance); garbage-collected when the QueryClient is collected. */
 const codesByQueryClient = new WeakMap<QueryClient, AddPhoneCodes>();
 
 function addPhoneCodes(queryClient: QueryClient): AddPhoneCodes {
@@ -216,12 +219,13 @@ function addPhoneCodes(queryClient: QueryClient): AddPhoneCodes {
 }
 
 const addPhoneKey = ["add-phone"] as const;
-/** 等待扫码时多久查一次这张码有没有被兑换。 */
+/** How often to poll whether the active code has been redeemed while waiting for scan. */
 const ADD_PHONE_STATUS_MS = 2_000;
 
 /**
- * 「添加手机」对话框打开期间的二维码：打开时签一张码，`attempt` 变化（过期刷新、再添加一台）时换新码，
- * 关掉时由调用方 stop。码本身不缓存、不重试：每张都是一次性的。
+ * QR code while the "Add phone" dialog is open: issues a code on open, refreshes when `attempt` changes
+ * (expiry refresh or "Add another"), and is stopped by the caller on close. Codes are not cached or
+ * retried since each is single-use.
  */
 export function useAddPhoneCode(attempt: number, account: AddPhoneAccount) {
   const client = useLocalClient();
@@ -239,7 +243,7 @@ export function useAddPhoneCode(attempt: number, account: AddPhoneAccount) {
   });
 }
 
-/** 当前二维码的状态：等待中轮询，兑换后（「已连接」）或过期后停止；兑换后设备列表随之重读。 */
+/** Status of the active QR code: polls while waiting, stops once redeemed ("connected") or expired, and refreshes devices on redemption. */
 export function useAddPhoneStatus(attempt: number, enabled: boolean) {
   const refreshDevices = useRefreshOwnerDevices();
   const codes = addPhoneCodes(useQueryClient());
@@ -260,7 +264,7 @@ export function useAddPhoneStatus(attempt: number, enabled: boolean) {
   });
 }
 
-/** 关掉对话框：作废还没被兑换的码。 */
+/** Closes the dialog: cancels any unredeemed code. */
 export function useStopAddPhone(): () => void {
   const queryClient = useQueryClient();
   return () => {

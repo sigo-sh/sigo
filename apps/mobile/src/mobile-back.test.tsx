@@ -56,7 +56,7 @@ function Probe({
   return null;
 }
 
-/** 模拟 React Native 的返回分发：后注册的页面先拿到，返回 true 即消费。 */
+/** Simulate React Native back dispatch: the most recently registered screen receives it first and consumes it by returning true. */
 function dispatchBack(): boolean {
   for (const entry of handlers.toReversed()) {
     if (entry.active && entry.handler()) return true;
@@ -140,12 +140,12 @@ describe("useMobileBack", () => {
     );
     expect(handlers).toHaveLength(1);
 
-    // 模拟后打开的设置页 / Spaces 详情：它们自己注册返回处理。
+    // Simulate later-opened settings / Space detail screens: they register their own back handlers.
     const childBack = vi.fn(() => true);
     const child = { handler: childBack, active: true };
     handlers.push(child);
 
-    // 盖层状态变化（例如返回后又打开终端）不应把外壳的返回排到后面。
+    // Overlay state changes (e.g., returning and reopening a Terminal) must not re-order the shell back handler behind child screens.
     act(() =>
       renderer.render(
         <Probe overlay={false} onCloseOverlay={onCloseOverlay} onOpenInbox={onOpenInbox} />,
@@ -157,7 +157,7 @@ describe("useMobileBack", () => {
     expect(onOpenInbox).not.toHaveBeenCalled();
     expect(onCloseOverlay).not.toHaveBeenCalled();
 
-    // 设置页关掉后，外壳的返回接着生效。
+    // Once the settings screen closes, the shell back handler takes effect again.
     handlers.splice(handlers.indexOf(child), 1);
     expect(dispatchBack()).toBe(true);
     expect(onOpenInbox).toHaveBeenCalledTimes(1);

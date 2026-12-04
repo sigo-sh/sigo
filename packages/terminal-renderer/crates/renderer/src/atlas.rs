@@ -1,15 +1,15 @@
-//! 字形图集（SIGO-184）：两页——单通道覆盖度（字体字形、几何字形）与预乘 RGBA（彩色 emoji）；货架式装箱，
-//! 按需增长（边长翻倍到上限，GPU 侧把旧内容拷进新纹理），到了上限装不下就整页回收（清空后由场景按当前屏幕
-//! 重新光栅，只留下还在用的字形）。
+//! Glyph atlas (SIGO-184): two pages -- single-channel coverage (font glyphs, geometric sprites) and premultiplied RGBA (color emoji); shelf packing,
+//! grows on demand (side length doubles up to max_size; GPU copies old contents into the new texture), and evicts the entire page when full at the cap
+//! (cleared and re-rasterized by the scene for the current screen, retaining only glyphs still in use).
 //!
-//! 字形可以比格子大（斜体伸出、连字、宽字形）：槽位按位图实际大小分配，位置由 [`Entry`] 的偏移给出，
-//! 场景按偏移摆放，不再按格子裁剪。
+//! Glyphs can exceed a cell (italic overhang, ligatures, wide glyphs): slots are allocated by actual bitmap dimensions, offsets are given by [`Entry`],
+//! and the scene positions them by offset rather than clipping to the cell.
 
 use rustc_hash::FxHashMap as HashMap;
 
 use crate::grid::TextKey;
 
-/// 粗体 / 斜体。
+/// Bold / italic.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct GlyphStyle(pub u8);
 
@@ -26,7 +26,7 @@ impl GlyphStyle {
     }
 }
 
-/// 图集里的一块（设备像素）。
+/// A region inside the atlas (in device pixels).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Slot {
     pub x: u16,
@@ -35,21 +35,21 @@ pub struct Slot {
     pub height: u16,
 }
 
-/// 一张光栅好的位图。`left`/`top` 是左上角的位置：字体字形相对基线上的原点（`top` 向上为正），
-/// 几何字形与平台字形相对格子左上角（都是 0）。
+/// A rasterized bitmap. `left`/`top` give the top-left position: font glyphs are relative to the baseline origin (`top` positive upward),
+/// while geometric sprites and platform glyphs are relative to the cell top-left (both 0).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Bitmap {
     pub width: u16,
     pub height: u16,
     pub left: i16,
     pub top: i16,
-    /// 预乘 RGBA；否则单通道覆盖度。
+    /// Premultiplied RGBA; otherwise single-channel coverage.
     pub color: bool,
     pub data: Vec<u8>,
 }
 
-/// 平台光栅器：画字体栈里没有的字素簇（wasm 上用浏览器字体栈画中日韩、彩色 emoji）。
-/// 位图就是 `width × height`（一格或两格）大小，贴着格子左上角放；全透明返回 `None`。
+/// Platform rasterizer: draws grapheme clusters absent from the font stack (on wasm, uses the browser font stack for CJK and color emoji).
+/// The bitmap is sized `width x height` (one or two cells) placed flush at the cell top-left; returns `None` when fully transparent.
 pub trait Rasterizer {
     fn rasterize(
         &mut self,
@@ -60,18 +60,18 @@ pub trait Rasterizer {
     ) -> Option<Bitmap>;
 }
 
-/// 图集里的字形是哪一个。
+/// Identifies a glyph inside the atlas.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum GlyphKey {
-    /// 字体栈里的字形（字体、字形号、合成粗 / 斜位）。
+    /// Glyph from the font stack (face, glyph ID, synthetic bold/italic flags).
     Face {
         face: u16,
         glyph: u16,
         synthesis: u8,
     },
-    /// 几何字形，按格子的设备像素尺寸画。
+    /// Geometric sprite drawn at cell device-pixel dimensions.
     Sprite { c: char, width: u16, height: u16 },
-    /// 平台光栅器画的字素簇。
+    /// Grapheme cluster drawn by the platform rasterizer.
     Platform {
         text: TextKey,
         style: GlyphStyle,
@@ -79,7 +79,7 @@ pub enum GlyphKey {
     },
 }
 
-/// 图集里的一个字形。
+/// An entry in the atlas.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub slot: Slot,
@@ -88,18 +88,18 @@ pub struct Entry {
     pub top: i16,
 }
 
-/// 待上传到 GPU 纹理的槽位。
+/// Slot pending upload to a GPU texture.
 pub struct Upload {
     pub color: bool,
     pub slot: Slot,
     pub data: Vec<u8>,
 }
 
-/// 图集到了上限还装不下：调用方 [`Atlas::reset`] 后整屏重建。
+/// Atlas cannot fit the glyph even at max size: caller calls [`Atlas::reset`] and rebuilds the screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AtlasFull;
 
-/// 一页：方形，货架式装箱。
+/// One square page using shelf packing.
 #[derive(Clone, Copy, Debug)]
 struct Page {
     size: u16,
@@ -118,7 +118,7 @@ impl Page {
         }
     }
 
-    /// 分一块；放不下时不改装箱状态（页翻倍后从同一位置接着装，旧货架右边新长出的空间也能用上）。
+    /// Allocates a slot; leaves packing state untouched if it does not fit (after doubling the page, packing resumes from the same cursor so newly exposed space to the right of old shelves can still be used).
     fn allocate(&mut self, width: u16, height: u16) -> Option<Slot> {
         if width > self.size || height > self.size {
             return None;
@@ -146,23 +146,23 @@ impl Page {
 }
 
 pub struct Atlas {
-    /// [覆盖度页, 彩色页]。
+    /// [coverage page, color page].
     pages: [Page; 2],
     max_size: u16,
-    /// `None` = 全透明（空格等），不占槽位。
+    /// `None` = fully transparent (space, etc.), occupies no slot.
     glyphs: HashMap<GlyphKey, Option<Entry>>,
     uploads: Vec<Upload>,
-    /// 清空过几次：共用图集的窗格据此知道自己的格子引用了已作废的槽位（SIGO-286）。
+    /// Reset count: panes sharing the atlas use this to detect when their cells reference invalidated slots (SIGO-286).
     generation: u64,
 }
 
 impl Atlas {
-    /// 清空次数（每次 [`Self::reset`] 加一）。
+    /// Number of resets (incremented on each [`Self::reset`]).
     pub fn generation(&self) -> u64 {
         self.generation
     }
 
-    /// 两页都从 `initial` 边长开始，按需翻倍到 `max_size`。
+    /// Both pages start at side length `initial`, doubling on demand up to `max_size`.
     pub fn new(initial: u16, max_size: u16) -> Self {
         let initial = initial.clamp(1, max_size.max(1));
         Self {
@@ -174,12 +174,12 @@ impl Atlas {
         }
     }
 
-    /// 某一页当前的边长（GPU 侧据此建 / 扩纹理）。
+    /// Current side length of a page (used by the GPU side to create/resize textures).
     pub fn page_size(&self, color: bool) -> u16 {
         self.pages[usize::from(color)].size
     }
 
-    /// 清空全部字形（换字体、字号、DPR，或装满之后回收）；页的边长保持，不缩小。
+    /// Clears all glyphs (on font, size, or DPR change, or full-page eviction); page side lengths are kept without shrinking.
     pub fn reset(&mut self) {
         for page in &mut self.pages {
             *page = Page::new(page.size);
@@ -193,12 +193,12 @@ impl Atlas {
         std::mem::take(&mut self.uploads)
     }
 
-    /// 已经在图集里的字形：`Some(None)` 是已知全透明，`None` 是还没光栅过。
+    /// Looks up a glyph already in the atlas: `Some(None)` means known transparent; `None` means not yet rasterized.
     pub fn get(&self, key: &GlyphKey) -> Option<Option<Entry>> {
         self.glyphs.get(key).copied()
     }
 
-    /// 放进一个光栅好的字形（`None` 记成全透明），排队上传。页满了先翻倍，到上限还装不下返回 [`AtlasFull`]。
+    /// Inserts a rasterized glyph (`None` recorded as transparent) and queues upload. Doubles the page if full; returns [`AtlasFull`] if still too large at the cap.
     pub fn insert(
         &mut self,
         key: GlyphKey,
@@ -296,7 +296,7 @@ mod tests {
             .unwrap();
         assert!(!mono.color);
         assert!(emoji.color);
-        // 两页各自从左上角装起。
+        // Both pages start packing from their top-left corner independently.
         assert_eq!((emoji.slot.x, emoji.slot.y), (0, 0));
         let uploads = atlas.take_uploads();
         assert_eq!(uploads[1].data.len(), 16 * 16 * 4);
@@ -327,7 +327,7 @@ mod tests {
             atlas.insert(sprite('z'), bitmap(16, 16, false)),
             Err(AtlasFull)
         );
-        // 比整页还大的位图永远放不下。
+        // A bitmap larger than the whole page can never fit.
         assert_eq!(
             atlas.insert(sprite('y'), bitmap(40, 8, false)),
             Err(AtlasFull)

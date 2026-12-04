@@ -3,7 +3,7 @@ import { decodePng } from "../../tests/png-pixels.ts";
 type Box = { x: number; y: number; width: number; height: number };
 export type SceneRegions = Record<string, Box>;
 
-/** 标题文字只比较两代之间确实改变的像素。两种模板都不匹配时标坏帧。 */
+/** Title text only compares pixels that actually changed between the two generations. Mark as a bad frame when neither template matches. */
 export function classifyWorkbench(
   old: Buffer,
   target: Buffer,
@@ -33,7 +33,7 @@ export function classifyWorkbench(
       if (!oldColor || !targetColor) throw new Error("探针色标缺失：" + name);
       const oldRgb = channels(oldColor);
       const targetRgb = channels(targetColor);
-      // 冻结画布与实时画布经过不同的合成路径，实拍只见到单通道相差 1。
+      // Frozen and live canvases go through different compositing paths; captures only showed a 1-unit per-channel difference.
       const tolerance = 1;
       if (distance(oldRgb, targetRgb) <= 2 * tolerance)
         throw new Error("探针色标的容差重叠：" + name);

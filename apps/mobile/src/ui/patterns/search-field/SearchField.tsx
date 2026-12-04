@@ -1,12 +1,12 @@
-// 「搜索输入框」的唯一实现。与盒式输入框同构：外框度量 / 槽位编排在这里一份，输入本体是 `Input`。
+// Canonical SearchField implementation. Mirrors boxed inputs: outer metrics and slot layout live here, while the input itself is `Input`.
 //
-// 为什么搜索框是另一个原语而不是盒式件的一档：盒式件的浮动 label 会占住输入位，
-// 与「左放大镜 + 即时过滤」的搜索语义打架。
+// Why search is a separate primitive rather than a boxed-field variant: a boxed field's floating label occupies the input area
+// and conflicts with the "leading magnifying glass + live filtering" search pattern.
 //
-// 契约上比盒式件更窄：
-//   - `placeholder` 同时充当读屏可访问名（搜索框无可见 label），调用方不必写第二遍文案；
-//   - 清除 × 由本件自己接到 `onChangeText("")`，不开 `onClear` 槽；
-//   - `autoCorrect` / `accessibilityRole="search"` 内部钉死。
+// Narrower contract than boxed fields:
+//   - `placeholder` also serves as the accessibility label (no visible label), so callers do not repeat the string;
+//   - the clear button calls `onChangeText("")` directly without an `onClear` prop;
+//   - `autoCorrect` and `accessibilityRole="search"` are fixed internally.
 import type { ReactNode } from "react";
 import { Pressable, View, type TextInputProps } from "react-native";
 
@@ -16,27 +16,27 @@ import { capsuleShape } from "../../foundation/radius.ts";
 import { Icon } from "../../primitives/icon/Icon.tsx";
 import { Input } from "../../primitives/input/Input.tsx";
 
-// 44pt 搜索框：胶囊，高度与圆角同源。
+// 44pt search box: capsule shape with height and radius from the same metric.
 const SEARCH_BOX_SHAPE = capsuleShape(iosMetrics["search-field"]);
 
 export interface SearchFieldProps {
   value: string;
   onChangeText: (text: string) => void;
-  /** 提示语；同时充当读屏可访问名。 */
+  /** Placeholder text; also used as the accessibility label. */
   placeholder: string;
-  /** 容器透传（flex 分配 / 外边距）。 */
+  /** Container classes passed through (flex sizing / outer margins). */
   className?: string;
-  /** 输入本体的 testID。 */
+  /** testID for the underlying input. */
   testID?: string;
-  /** 清除键的 testID。 */
+  /** testID for the clear button. */
   clearTestID?: string;
-  /** 默认 none。 */
+  /** Defaults to "none". */
   autoCapitalize?: TextInputProps["autoCapitalize"];
   returnKeyType?: TextInputProps["returnKeyType"];
   onSubmitEditing?: () => void;
-  /** 框内最右的附件；出不出由调用方裁决，本件只负责摆位。 */
+  /** Optional trailing element inside the box; the caller controls visibility, and this component handles placement. */
   trailing?: ReactNode;
-  /** 挂载即聚焦弹键盘；常驻在列表头的搜索框别开。 */
+  /** Focus and open keyboard on mount; leave off for persistent list-header search fields. */
   autoFocus?: boolean;
 }
 
@@ -55,7 +55,7 @@ export function SearchField({
 }: SearchFieldProps) {
   const colors = useThemeColors();
 
-  // gap 与内距恒定：清除键出现只该占掉输入的宽度，不该让放大镜与文字横向跳。
+  // Keep gap and padding constant: showing the clear button should only shrink the input width, not shift the icon or text horizontally.
   const box = ["flex-row items-center gap-[9px] bg-fill-regular px-[13px]", className]
     .filter(Boolean)
     .join(" ");

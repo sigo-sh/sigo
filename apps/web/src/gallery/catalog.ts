@@ -1,13 +1,13 @@
-// 组件 Gallery 目录（SIGO-136）：每条是一页，渲染组件库某一组件的全部状态。
-// 本文件 React-free，Playwright（tooling/tests/gallery.spec.ts）直接读它枚举页面；
-// 页面内容在 registry.tsx，按 id 一一对应（缺页或多页 tsc 报错）。
+// Component Gallery catalog (SIGO-136): each entry is a page rendering all states of a UI library component.
+// This file is React-free; Playwright (tooling/tests/gallery.spec.ts) reads it directly to enumerate pages;
+// page implementations live in registry.tsx and match by id 1-to-1 (missing or extra pages fail tsc).
 
 export const GALLERY_THEMES = ["light", "dark"] as const;
 export type GalleryTheme = (typeof GALLERY_THEMES)[number];
 
 /**
- * `open`：浮层没有受控 `open`（右键菜单、日期选择器），截图前由 Playwright 打开：
- * `click` 点 `[data-gallery-trigger]` 里的第一个按钮，`contextmenu` 右键 `[data-gallery-trigger]` 本身。
+ * `open`: for overlays without a controlled `open` prop (context menu, date picker), opened by Playwright before taking screenshots:
+ * `click` clicks the first button inside `[data-gallery-trigger]`, and `contextmenu` right-clicks `[data-gallery-trigger]` itself.
  */
 export interface GalleryEntryMeta {
   readonly id: string;
@@ -103,7 +103,7 @@ export const GALLERY_ENTRIES = [
 
 export type GalleryId = (typeof GALLERY_ENTRIES)[number]["id"];
 
-/** Gallery 页地址（相对站点根）。 */
+/** Gallery page URL (relative to site root). */
 export function galleryPath(id: GalleryId, theme: GalleryTheme): string {
   return `/gallery.html?entry=${id}&theme=${theme}`;
 }

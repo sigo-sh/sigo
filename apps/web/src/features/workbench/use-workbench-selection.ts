@@ -1,5 +1,5 @@
-// 工作台选中态 store 的 React 读法（SIGO-290）：侧栏每行、标签栏每个标签、Inbox 每行只订阅「自己是否选中」，
-// 选择变了只重渲染选中与取消选中的两行。
+// React selectors for the workbench selection store (SIGO-290): each sidebar row, tab, and Inbox row subscribes
+// only to whether it is selected, so a selection change rerenders only the newly selected and deselected rows.
 import { useSyncExternalStore } from "react";
 
 import { useWindowScene } from "./window-scene.ts";
@@ -15,17 +15,17 @@ interface SpaceKey {
   readonly spaceId: string;
 }
 
-/** 这个 Space 是否选中：有就地呈现的选择时按它，否则按调用方给的（地址里已显示的）。 */
+/** Whether this Space is selected: follow the in-place selection if present, otherwise use the caller's fallback (already shown in the URL). */
 export function useSpaceChosen(space: SpaceKey, fallback: boolean): boolean {
   const { selection } = useWindowScene();
-  // 回退值也放进快照：选择从无到有、没落到这一行时结果不变，这一行不重渲染（SIGO-296）。
+  // Include the fallback in the snapshot: when selection moves from none to another row, the result stays equal and this row does not rerender (SIGO-296).
   return useSyncExternalStore(
     selection.subscribe,
     () => choiceSelectsSpace(selection.choice(), space) ?? fallback,
   );
 }
 
-/** 这个标签是否选中（只在选择落在它所在的 Space 时由 store 决定，否则按调用方给的）。 */
+/** Whether this Tab is selected (driven by the store only when selection is in its Space; otherwise uses the caller's fallback). */
 export function useTabChosen(
   space: SpaceKey | undefined,
   tabId: string,
@@ -38,7 +38,7 @@ export function useTabChosen(
   );
 }
 
-/** Inbox 里这个终端是否高亮：就地呈现刚选了它所在的场景时按 store，工作区登记焦点后按调用方给的。 */
+/** Whether this terminal is highlighted in Inbox: uses the store right after in-place selection, then follows the caller's fallback once the workspace settles focus. */
 export function useTerminalChosen(
   terminal: { readonly environmentId: string; readonly coreId: string; readonly address: string },
   fallback: boolean,

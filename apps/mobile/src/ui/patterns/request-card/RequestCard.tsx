@@ -1,16 +1,16 @@
-// iOS 请求卡片（RequestCard 画板 platform=ios，决策 0031、0034）：终端 blocked 时固定在对话输入框上方，
-// 琥珀底和细描边只表示等你处理。按键与选项都是 44 命中区，任何模式都不推断、不高亮选项。
+// iOS RequestCard (RequestCard board platform=ios, decisions 0031, 0034): pinned above the chat composer when a terminal is blocked;
+// amber background and thin border only indicate it needs attention. Keys and options all have 44pt hit targets; no mode infers or highlights an option.
 import { Pressable, Text, View } from "react-native";
 
 import { waitedLabel } from "./waitedLabel.ts";
 
-/** core 给出的一条请求选项：`key` 是要送进终端的按键（`1`、`2`…），`text` 是选项原文。 */
+/** Request option provided by core: `key` is the key sent to the terminal (`1`, `2`, ...), and `text` is the option text. */
 export interface RequestOption {
   readonly key: string;
   readonly text: string;
 }
 
-/** 按键模式的一排键：`key` 交给 `onKey`，`glyph` 是键面，`label` 是读屏名。 */
+/** Key row in key mode: `key` is passed to `onKey`, `glyph` is the keycap label, and `label` is the accessibility label. */
 const REQUEST_KEYS = [
   { key: "1", glyph: "1", label: "Send key 1" },
   { key: "2", glyph: "2", label: "Send key 2" },
@@ -20,21 +20,21 @@ const REQUEST_KEYS = [
 ] as const;
 
 export interface RequestCardProps {
-  /** 开始等你的时刻（毫秒时间戳）；「等你回复 · N 分钟」在组件里按 `now` 算。 */
+  /** Timestamp (ms) when waiting started; elapsed wait time is computed in the component from `now`. */
   readonly waitedSince: number | null;
-  /** 当前时刻，由调用方的时钟给出，组件保持纯渲染。 */
+  /** Current timestamp provided by the caller's clock so the component stays pure. */
   readonly now: number;
-  /** 问题文本（`status.msg`）。 */
+  /** Question text (`status.msg`). */
   readonly question: string;
-  /** 除这一个以外还在等你的终端数；0 时不画「还有 N 个」。 */
+  /** Number of other terminals still waiting for you; hides the "N more" link when 0. */
   readonly others: number;
-  /** core 给出的选项；传了就是选项模式（整行按钮），不传是按键模式（`1`–`3`、`⏎`、`esc`）。 */
+  /** Options from core; renders option mode (full-width rows) when provided, or key mode (`1`-`3`, Enter, `esc`) otherwise. */
   readonly options?: readonly RequestOption[] | undefined;
-  /** 按下一个键或选项：参数是要送进终端的按键名（`1`、`enter`、`escape`，或选项的 `key`）。 */
+  /** Called when a key or option is pressed with the key name to send to the terminal (`1`, `enter`, `escape`, or the option `key`). */
   readonly onKey: (key: string) => void;
-  /** 「在终端处理」：切到终端页。 */
+  /** "Handle in terminal": switch to the terminal view. */
   readonly onTerminal: () => void;
-  /** 「还有 N 个」：跳回 Inbox。 */
+  /** "N more": jump back to Inbox. */
   readonly onInbox: () => void;
 }
 

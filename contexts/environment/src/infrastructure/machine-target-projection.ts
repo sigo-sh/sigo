@@ -19,7 +19,7 @@ import type { CoreLogRecordInput } from "./core-log.ts";
 import type { EnvironmentProjection } from "./environment-projection.ts";
 import type { LocalCoreSessionManager } from "./local-core-manager.ts";
 
-/** 低频复核机器目标状态的默认周期（毫秒）：仅在宿主 core 会话打开时运行。 */
+/** Default low-frequency recheck interval (ms) for Machine target states; runs only while the host core session is open. */
 export const DEFAULT_MACHINE_RECHECK_MS = 30_000;
 
 export type MachineSyncReason =
@@ -43,9 +43,9 @@ export interface MachineIdentityMismatchEvent {
 export interface MachineTargetProjectionOptions {
   manager: LocalCoreSessionManager;
   projection: EnvironmentProjection;
-  /** 低频复核周期（毫秒），默认 30000；设为 0 关闭定时复核。可由 `SIGO_MACHINE_RECHECK_MS` 覆盖。 */
+  /** Low-frequency recheck interval (ms), default 30000; 0 disables scheduled rechecks. Overridable via `SIGO_MACHINE_RECHECK_MS`. */
   recheckIntervalMs?: number;
-  /** 单次 `machine.list` RPC 超时（毫秒），默认 3000。 */
+  /** Single `machine.list` RPC timeout (ms), default 3000. */
   rpcTimeoutMs?: number;
   now?: () => number;
   onDiagnostic?: (event: CoreLogRecordInput) => void;
@@ -72,7 +72,7 @@ interface TrackedMachine {
   expectedId: string | undefined;
   actualId: string | undefined;
   lastMachine: CoreMachine;
-  /** 同一永久 id 的全部合法入口（按发现顺序），供目录投影结合终端数择优归并。 */
+  /** All valid entries sharing this permanent ID (in discovery order), for directory projection to pick by terminal count. */
   entries: CoreMachine[];
 }
 
@@ -84,11 +84,11 @@ interface HostSchedule {
   inflight: Promise<void> | undefined;
   queuedReason: MachineSyncReason | undefined;
   recheckTimer: ReturnType<typeof setInterval> | undefined;
-  /** 本宿主 core 上已确认过的 `machine.name -> permanentId` 永久身份绑定。 */
+  /** Confirmed `machine.name -> permanentId` permanent identity bindings on this host core. */
   nameBindings: Map<string, string>;
-  /** 按永久 `machine.id` 索引的受管机器目标状态。 */
+  /** Managed Machine target states indexed by permanent `machine.id`. */
   trackedById: Map<string, TrackedMachine>;
-  /** 发生永久身份失配而被拦截的 `machine.name` 集合（禁止混入旧目标目录与事件）。 */
+  /** Blocked `machine.name` set due to permanent identity mismatch (excluded from old target directory and events). */
   blockedNames: Set<string>;
 }
 
@@ -159,12 +159,13 @@ function toProjectedCoreMachine(record: TrackedMachine): CoreMachine {
 }
 
 /**
- * 机器目标共享调度与永久身份校验投影（SIGO-259）：
- * - 通过宿主本机 core 的共享 `CoreRpcSession` 统一调度 `machine.list`（初始化、重同步、`missed`、
- *   恢复与低频复核共享同一在途合并调度器）。
- * - 严格维护每台机器目标的独立连接态、新鲜度与恢复代次，单目标故障绝不污染宿主本机 core 或其他正常目标。
- * - 按 `(宿主 core, machine.name)` 核对永久 `machine.id`：同址/同名返回不同永久身份时，
- *   立即将旧目标锁定为 `identity_mismatch` 并阻断该前缀事件与终端路由，绝不绑定到同址新 core。
+ * Machine target shared scheduler and permanent identity verification projection (SIGO-259):
+ * - Schedules `machine.list` through the host local core's shared `CoreRpcSession` (coalescing initial, resync,
+ *   `missed`, recovery, and low-frequency rechecks in flight).
+ * - Maintains isolated connection state, freshness, and recovery generation per Machine target so single-target
+ *   failures never pollute the host local core or other healthy targets.
+ * - Verifies permanent `machine.id` per `(host core, machine.name)`: when the same address/name returns a different
+ *   permanent ID, locks the old target as `identity_mismatch`, blocks its prefix events and Terminal routing, and never binds to the new core.
  */
 export class MachineTargetProjection {
   readonly #manager: LocalCoreSessionManager;
@@ -210,12 +211,12 @@ export class MachineTargetProjection {
         return;
       }
       void this.syncHost(event.path, event.reason).catch(() => {
-        // 调度内部已按单目标/机器列表非致命降级处理。
+        // Scheduler already handles single-target / machine-list non-fatal degradation internally.
       });
     });
   }
 
-  /** 对指定宿主本机 core 调度一次 `machine.list`（同宿主在途合并，避免并发洪峰）。 */
+  /** Schedule one `machine.list` on the specified host local core (coalesced in flight per host to avoid bursts). */
   async syncHost(
     path: string,
     reason: MachineSyncReason,
@@ -231,7 +232,7 @@ export class MachineTargetProjection {
     }
 
     if (host.inflight) {
-      // 在途合并：记住一次待补跑原因，等当前请求完成后再对齐一次最新状态。
+      // In-flight coalescing: remember one queued reason to realign state once the current request finishes.
       host.queuedReason = reason;
       await host.inflight;
       return this.statusesForHost(path);
@@ -256,8 +257,8 @@ export class MachineTargetProjection {
   }
 
   /**
-   * 兼容不支持 `machine.list` 的旧版 core 或 `terminal.list` 补读结果：
-   * 经过同一套永久身份校验与单目标状态机合入共享投影。
+   * Compatibility path for older cores lacking `machine.list` or `terminal.list` backfill results:
+   * merges into the shared projection through the same permanent identity check and per-target state machine.
    */
   reconcileFallback(
     path: string,
@@ -270,14 +271,14 @@ export class MachineTargetProjection {
     return this.#reconcile(host, machines, "resync");
   }
 
-  /** 读取某个宿主 core 当前投影出的全部机器目标状态。 */
+  /** Read all currently projected Machine target statuses for a host core. */
   statusesForHost(path: string): MachineTargetStatus[] {
     const host = this.#hosts.get(path);
     if (!host) return [];
     return [...host.trackedById.values()].map((record) => toMachineStatus(host.coreId, record));
   }
 
-  /** 读取全部宿主 core 当前投影出的机器目标状态。 */
+  /** Read all currently projected Machine target statuses across all host cores. */
   allStatuses(): MachineTargetStatus[] {
     const result: MachineTargetStatus[] = [];
     for (const host of this.#hosts.values()) {
@@ -288,7 +289,7 @@ export class MachineTargetProjection {
     return result;
   }
 
-  /** 清空全部宿主调度、定时器与身份绑定（切换 core 选择时调用）。 */
+  /** Clear all host schedules, timers, and identity bindings (called when switching core selection). */
   reset(): void {
     for (const host of this.#hosts.values()) {
       this.#stopRecheckTimer(host);
@@ -296,7 +297,7 @@ export class MachineTargetProjection {
     this.#hosts.clear();
   }
 
-  /** 停止调度器并释放全部监听器与定时器。 */
+  /** Stop scheduler and release all listeners and timers. */
   close(): void {
     this.#closed = true;
     this.#unwatchStatus();
@@ -308,7 +309,7 @@ export class MachineTargetProjection {
     const existing = this.#hosts.get(path);
     if (existing) {
       if (existing.coreId !== session.coreId) {
-        // 宿主本机 core 换了永久身份（显式重置后）：重新建表。
+        // Host local core changed permanent identity (after explicit reset): rebuild table.
         this.#stopRecheckTimer(existing);
         this.#hosts.delete(path);
       } else {
@@ -407,7 +408,7 @@ export class MachineTargetProjection {
         host.supportsMachineList = false;
         return;
       }
-      // `machine.list` 单次失败绝不把宿主本机 core 标为失联，仅把受管机器目标标为目录待同步（stale）。
+      // A single `machine.list` failure never marks the host local core unreachable; only mark managed Machine targets stale.
       if (session.state === "open") {
         const durationMs =
           error instanceof CoreSessionError && error.durationMs !== undefined
@@ -458,7 +459,7 @@ export class MachineTargetProjection {
       (machine) => machine.name.length > 0 && !machine.name.includes("/"),
     );
 
-    // 同一永久 id 经多条入口发现时先选出代表入口（connected 优先于非 connected）。
+    // When the same permanent ID appears via multiple entries, pick a representative (connected preferred).
     const groupedById = new Map<string, CoreMachine[]>();
     const mismatchedNames = new Set<string>();
     const mismatchEvents: MachineIdentityMismatchEvent[] = [];
@@ -466,7 +467,7 @@ export class MachineTargetProjection {
     for (const machine of valid) {
       const boundId = host.nameBindings.get(machine.name);
       if (boundId !== undefined && boundId !== machine.id) {
-        // 永久身份校验失败：同址/同名机器目标返回了不同的永久 id，拒绝把旧目标绑定到新 core。
+        // Permanent identity verification failed: same-address/name Machine target returned a different permanent ID; refuse to bind old target to new core.
         mismatchedNames.add(machine.name);
         host.blockedNames.add(machine.name);
         const existing = host.trackedById.get(boundId);
@@ -514,7 +515,7 @@ export class MachineTargetProjection {
 
     for (const [id, entries] of groupedById) {
       seenIds.add(id);
-      // 同一永久 id 多入口归并：优先选择 connected 的入口，保留声明顺序。
+      // Coalesce multiple entries sharing the same permanent ID: prefer a connected entry while preserving declaration order.
       const chosen = entries.find((item) => item.state === "connected") ?? entries[0]!;
       for (const entry of entries) {
         host.nameBindings.set(entry.name, id);
@@ -549,7 +550,7 @@ export class MachineTargetProjection {
         continue;
       }
 
-      // 若该旧目标的同址入口刚刚发生身份失配且没有其他健康入口，则保持锁定，不得恢复。
+      // Keep the old target locked if its same-address entry just hit identity mismatch and no healthy entry exists; never recover it.
       if (existing.identityLocked && mismatchedNames.has(existing.name)) {
         continue;
       }
@@ -605,7 +606,7 @@ export class MachineTargetProjection {
       }
     }
 
-    // 清理已被宿主彻底移除且未处于身份锁定的机器目标；处于身份失配锁定的目标继续保留并明示失配。
+    // Prune Machine targets fully removed by the host unless locked for identity mismatch; locked targets stay visible with mismatch reason.
     for (const [id, record] of host.trackedById) {
       if (seenIds.has(id) || record.identityLocked) continue;
       host.trackedById.delete(id);
@@ -623,8 +624,8 @@ export class MachineTargetProjection {
       this.#onIdentityMismatch?.(event);
     }
 
-    // 机器目标恢复且身份校验通过时，如果触发来源不是已经伴随快照同步的 initial/missed，
-    // 请求 EnvironmentProjection 做一次受保护补读以对齐恢复后的最新终端快照。
+    // When a Machine target recovers and passes identity verification, ask EnvironmentProjection for a guarded
+    // backfill to align latest Terminal snapshot unless triggered by `initial` or `missed` (which already include snapshots).
     if (recoveredIds.length > 0 && reason !== "initial" && reason !== "missed") {
       void this.#projection.syncHostTerminals(host.path).catch(() => undefined);
     }

@@ -4,8 +4,8 @@ import { createTestAccount } from "../../apps/relay/test/accounts.ts";
 import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { routeGitHub, signInAs, startAccountSite, type AccountSite } from "./account-fixture.ts";
 
-// 账号路径的 path 路由（ADR-0011）：认证守卫带去登录再回原地址、`service` 在应用内链接上保留、非法 `service` 不白屏。
-// 测试构建没有注入官方服务，本地 Worker 就是「自建服务」。
+// Path routing for account flows (ADR-0011): auth guard redirects to sign-in and returns, `service` persists across in-app links,
+// and an invalid `service` shows an error instead of a blank screen. Test builds inject no official service, so the local Worker acts as self-hosted.
 
 let site: AccountSite | undefined;
 
@@ -14,7 +14,7 @@ test.afterEach(async () => {
   site = undefined;
 });
 
-/** 确认页地址：服务签出的形状（`/device?service=…&user_code=…`）。短码不存在，确认页会说明它已失效。 */
+/** Verification page URL in the shape issued by the Service (`/device?service=...&user_code=...`). Missing code makes it report expired. */
 function deviceUrl(started: AccountSite, userCode: string) {
   const url = new URL("/device", started.webOrigin);
   url.searchParams.set("service", started.service.origin.origin);

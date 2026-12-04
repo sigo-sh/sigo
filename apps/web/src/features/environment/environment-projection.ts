@@ -34,7 +34,7 @@ import {
   type WaitingApproval,
 } from "./remote-access.ts";
 
-/** 最后一个订阅方卸载后保留连接的时间，避免重渲染/路由切换引发无谓断流。 */
+/** Grace period after the last subscriber unmounts to keep the stream open across re-renders/route transitions. */
 const RELEASE_MS = 2_000;
 
 export type EnvironmentProjectionStatus =
@@ -119,12 +119,12 @@ export function isEnvironmentSignedOut(client: EnvironmentClient): boolean {
   return signedOut.has(environmentKey(client.target));
 }
 
-/** 渲染期纯只读快照读取：不创建或修改外部 store。 */
+/** Pure read-only snapshot getter for render: must not create or mutate external stores. */
 function readStoreState(client: EnvironmentClient): EnvironmentProjectionStoreState {
   return stores.get(environmentKey(client.target))?.state ?? INITIAL_STATE;
 }
 
-/** 同步已有 store 的 client/host 绑定（仅在 subscribe/effect 中调用，绝不在渲染期调用）。 */
+/** Syncs client/host bindings on an existing store (called only inside subscribe/effect, never during render). */
 function syncStoreBinding(client: EnvironmentClient, host: boolean): void {
   const existing = stores.get(environmentKey(client.target));
   if (!existing) return;
@@ -272,7 +272,7 @@ async function resolveRelayAccess(
       };
     }
     if (status.state === "denied") {
-      // 保留本标签页的等待记录，刷新后仍查 `/api/approval` 并展示「已拒绝」，避免回退到 `/api/grant` 误报 `device_revoked`。
+      // Keep this tab's pending approval record so a refresh still queries `/api/approval` and shows `approval_denied` instead of falling back to `/api/grant` and misreporting `device_revoked`.
       return { kind: "refused", reason: "approval_denied" };
     }
     clearWaitingApproval(remote);
@@ -463,7 +463,7 @@ async function followProjection(store: ProjectionStore, signal: AbortSignal): Pr
             attempt = 0;
             continue;
           }
-          // 换会话过程中遇到临时网络失败，落回下方统一传输退避。
+          // Transient network failure while renewing the session; fall back to unified transport backoff below.
           failure = outcome.error;
         }
       }
@@ -518,7 +518,7 @@ async function followProjection(store: ProjectionStore, signal: AbortSignal): Pr
 
     if (signal.aborted) return;
     if (resyncImmediate || streamClosedCleanly) {
-      // 消费跳号或服务端干净结束流（含 Access 撤销）：立即重连以立刻收敛或识别授权失效。
+      // Sequence gap or clean server close (including Access revocation): reconnect immediately to converge or detect authorization loss.
       attempt = 0;
       continue;
     }
@@ -587,7 +587,7 @@ function startStoreLoop(store: ProjectionStore): void {
   if (store.controller || store.coordinator) return;
   const { client, host } = store;
 
-  // 本机浏览器多标签页使用同源独占锁 + BroadcastChannel 共享唯一一条流，保护 HTTP/1.1 6 连接池。
+  // Multiple local browser tabs share a single stream via a same-origin exclusive lock + BroadcastChannel to protect the HTTP/1.1 6-connection pool.
   if (!host && client.target.via === "local" && supportsLocalStreamCoordinator()) {
     store.coordinator = startLocalStreamCoordinator(client.target.environmentId, {
       onBecomeLeader(leaderSignal) {
@@ -706,14 +706,14 @@ function subscribeProjection(
   };
 }
 
-/** 读取已缓存的实时环境投影（供路由/场景预热在不发起 `/api/terminals` 的情况下复用）。 */
+/** Reads the cached live Environment projection (reused by route/scene prewarming without calling `/api/terminals`). */
 export function getCachedEnvironmentProjection(
   client: EnvironmentClient,
 ): EnvironmentProjectionState | undefined {
   return stores.get(environmentKey(client.target))?.state.projection;
 }
 
-/** 标记电脑已由用户主动退出：立即终止环境投影流、清空受保护目录并停止自动重连。 */
+/** Marks the computer as explicitly signed out by the user: stops the Environment projection stream, clears protected directory data, and halts auto-reconnect. */
 export function markEnvironmentSignedOut(client: EnvironmentClient): void {
   const identity = environmentKey(client.target);
   signedOut.add(identity);
@@ -736,7 +736,7 @@ export function markEnvironmentSignedOut(client: EnvironmentClient): void {
   }));
 }
 
-/** 解除退出标记并把投影置回连接中，等外部授权完成后再启动统一环境投影流。 */
+/** Clears the signed-out mark and resets the projection to connecting until external authorization completes and restarts the stream. */
 export function clearEnvironmentSignedOut(client: EnvironmentClient): void {
   const identity = environmentKey(client.target);
   signedOut.delete(identity);
@@ -753,9 +753,9 @@ export function clearEnvironmentSignedOut(client: EnvironmentClient): void {
 }
 
 /**
- * 显式触发重连/复核（用户点「立即重连」/「重试」或侧栏被拒后重试）：
- * - 本机 core 失联时先通知 Companion 主动复核；
- * - 若流已因被拒/授权失效停下，则重启订阅循环。
+ * Explicitly triggers reconnect/recheck (user clicked "Reconnect now" / "Retry" or retried in the sidebar after refusal):
+ * - When the local core is disconnected, notifies Companion to recheck first;
+ * - If the stream stopped due to refusal/unauthorized state, restarts the subscription loop.
  */
 export async function reconnectEnvironmentProjection(
   client: EnvironmentClient,
@@ -789,9 +789,9 @@ export async function reconnectEnvironmentProjection(
 }
 
 /**
- * 单窗格终端流结束时的非破坏性探测：
- * - 只有环境流本身已处于断开/等待退避态时才唤醒重连；
- * - 仅唤醒退避休眠，不打断已在进行中的建连请求；环境流健康连通时绝不掐断完好的 `/api/environment/stream`。
+ * Non-destructive probe when a single-pane terminal stream ends:
+ * - Only wakes reconnect when the Environment stream itself is disconnected or waiting in backoff;
+ * - Only wakes backoff sleep without aborting an in-flight dial; never interrupts a healthy `/api/environment/stream`.
  */
 export function probeEnvironmentProjection(client: EnvironmentClient): void {
   const store = stores.get(environmentKey(client.target));
@@ -803,7 +803,7 @@ export function probeEnvironmentProjection(client: EnvironmentClient): void {
   }
 }
 
-/** 是否有任意远程环境正在换取新 AccessSession（供终端重连按钮排队）。 */
+/** Whether any remote Environment is renewing its AccessSession (used to queue terminal reconnect actions). */
 export function useAnyEnvironmentRenewing(): boolean {
   return (
     useSyncExternalStore(
@@ -819,8 +819,8 @@ export function useAnyEnvironmentRenewing(): boolean {
 }
 
 /**
- * 订阅统一环境投影流（`/api/environment/stream`）并将最新状态同步到 React Query 缓存。
- * 桌面、本机浏览器与经中继的受信 Web 客户端均走此入口，不再做周期性 `/api/terminals` 轮询。
+ * Subscribes to the unified Environment projection stream (`/api/environment/stream`) and syncs updates to the React Query cache.
+ * Desktop, local browser, and Relay-connected Trusted device Web clients all use this entry point instead of periodic `/api/terminals` polling.
  */
 export function useEnvironmentProjection(
   client: EnvironmentClient | undefined,
@@ -883,11 +883,11 @@ export function useEnvironmentProjection(
   return state;
 }
 
-/** 批量订阅多台电脑的统一环境投影流（供侧栏与主区共享同一份流，零重复连接与轮询）。 */
+/** Subscribes to unified Environment projection streams for multiple computers so sidebar and main pane share one stream with zero duplicate connections or polling. */
 export function useEnvironmentProjections(
   entries: readonly { client: EnvironmentClient; host: boolean; enabled: boolean }[],
 ): readonly EnvironmentProjectionStoreState[] {
-  // 订阅标量版本号，确保 useSyncExternalStore 的 getSnapshot 纯只读且引用恒等，不修改任何外部 Map。
+  // Subscribe to a scalar version number so useSyncExternalStore's getSnapshot is strictly read-only with referential stability and mutates no external Map.
   useSyncExternalStore(
     (listener) => {
       const stops = entries
@@ -910,7 +910,7 @@ export function useEnvironmentProjections(
   return entries.map(({ client, enabled }) => (enabled ? readStoreState(client) : INITIAL_STATE));
 }
 
-/** 仅用于单测：清空所有模块级投影 store 并中止残留流。 */
+/** For unit tests only: clears all module-level projection stores and aborts any remaining streams. */
 export function resetEnvironmentProjectionStores(): void {
   for (const store of stores.values()) {
     if (store.releaseTimer) clearTimeout(store.releaseTimer);

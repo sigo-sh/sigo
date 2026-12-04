@@ -7,10 +7,10 @@ import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { startAccountSite, type AccountSite } from "./account-fixture.ts";
 import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
 
-// 「通用」设置里的「开机时在后台启动 Sigo」（SIGO-65）：用户没碰过开关时随账号走（登录开、退出关），
-// 手动改过之后以用户为准；开机启动时只在后台运行 Companion，不打开窗口。
-// 写入值用 Electron 的 getLoginItemSettings() 读回（夹具把系统登录项换成内存替身，不改这台机器）；Linux 上桌面
-// 写的是 XDG autostart 条目（夹具把 XDG_CONFIG_HOME 指到隔离目录），按条目在不在读回。
+// "Start Sigo in the background at login" in General settings (SIGO-65): follows account state when untouched (on at sign-in, off at sign-out),
+// respects manual overrides afterwards, and runs only Companion in the background on login launch without opening a window.
+// Read back via Electron's getLoginItemSettings() (fixture stubs system login items in memory without changing the host); on Linux, desktop
+// writes an XDG autostart entry (fixture points XDG_CONFIG_HOME to an isolated dir), read back by file existence.
 
 let site: AccountSite | undefined;
 let root: string | undefined;
@@ -58,7 +58,7 @@ test("start at login follows account state by default (on at sign-in, off at sig
   const electron = app;
   expect(await openAtLogin(electron)).toBe(false);
 
-  // 登录后默认开启；「通用」页的开关显示同一个值。
+  // Enabled by default after sign-in; General settings switch reflects the same value.
   await signInDesktop(electron, window, service, github);
   await expect(window.getByRole("region", { name: "Account" })).toContainText("Ada Lovelace");
   await expect.poll(() => openAtLogin(electron)).toBe(true);
@@ -66,11 +66,11 @@ test("start at login follows account state by default (on at sign-in, off at sig
   const loginSwitch = window.getByRole("switch", { name: "Start Sigo in the background at login" });
   await expect(loginSwitch).toBeChecked();
 
-  // 退出登录后默认关闭。
+  // Disabled by default after sign-out.
   await signOut(window);
   await expect.poll(() => openAtLogin(electron)).toBe(false);
 
-  // 再登录又开启；用户手动关闭后，退出再登录仍是关闭。
+  // Re-enables on sign-in again; once manually disabled, remains off after sign-out and sign-in.
   await window.goto(workbench);
   await signInDesktop(electron, window, service, github);
   await expect.poll(() => openAtLogin(electron)).toBe(true);
@@ -84,7 +84,7 @@ test("start at login follows account state by default (on at sign-in, off at sig
   await expect(window.getByRole("region", { name: "Account" })).toContainText("Ada Lovelace");
   expect(await openAtLogin(electron)).toBe(false);
 
-  // 手动打开后退出登录，仍是开启。
+  // After manually turning on and signing out, stays enabled.
   await window.goto(`${workbench}?settings=general`);
   await loginSwitch.click();
   await expect(loginSwitch).toBeChecked();
@@ -92,7 +92,7 @@ test("start at login follows account state by default (on at sign-in, off at sig
   await signOut(window);
   expect(await openAtLogin(electron)).toBe(true);
 
-  // 渲染进程送来非布尔值：主进程回一个稳定的错误，不把校验细节经 IPC 带回，登录项不变。
+  // Renderer sends a non-boolean value: main process returns a stable error without leaking validation details over IPC, and login item stays unchanged.
   const rejected = await window.evaluate(() =>
     Reflect.get(window, "desktopWorkbench")
       .loginItem.set("yes")
@@ -115,10 +115,10 @@ test("start at login runs Companion in the background without opening a window u
   root = mkdtempSync("/tmp/hbdl-");
   site = await startAccountSite({ github: fakeGitHub() });
 
-  // 登录项启动时带 --hidden（Windows 与 Linux 的登录项参数；macOS 另看 wasOpenedAtLogin）。
+  // Login-item launch passes --hidden (Windows and Linux login item args; macOS also checks wasOpenedAtLogin).
   app = await launchDesktop(root, site.service.origin, { args: ["--hidden"] });
   const electron = app;
-  // 主进程在同一轮里注册 activate 并决定是否开窗：监听器出现即启动完成。
+  // Main process registers activate and decides whether to open a window in the same tick: listener presence indicates startup finished.
   await expect
     .poll(
       () => electron.evaluate(({ app: electronApp }) => electronApp.listenerCount("activate") > 0),

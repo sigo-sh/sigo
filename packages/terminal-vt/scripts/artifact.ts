@@ -1,4 +1,4 @@
-// wasm 发布物清单（wasm.json）与预编译下载。只在构建脚本里用，不进运行时。
+// wasm artifact manifest (wasm.json) and prebuilt download. Used only in build scripts, never at runtime.
 import {
   existsSync,
   mkdirSync,
@@ -13,8 +13,8 @@ import { dirname, join } from "node:path";
 import { sha256, type BuildInputs } from "./toolchain.ts";
 
 /**
- * wasm.json：一次发布（GitHub Release tag）的 wasm 摘要，以及编它时的构建输入身份。
- * 由 `.github/workflows/terminal-vt-wasm.yml` 产出并发布；本地 `node scripts/build.ts --update` 改写。
+ * wasm.json: wasm digest for a release (GitHub Release tag) and the build input identity used to compile it.
+ * Produced and published by `.github/workflows/terminal-vt-wasm.yml`; updated locally via `node scripts/build.ts --update`.
  */
 export interface WasmManifest extends BuildInputs {
   readonly release: string;
@@ -53,7 +53,7 @@ export function writeManifest(root: string, manifest: WasmManifest): void {
   writeFileSync(join(root, "wasm.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
-/** 清单记录的构建输入与当前源码不一致时给出原因。 */
+/** Return the reason if manifest build inputs do not match the current source. */
 export function staleReason(manifest: WasmManifest, inputs: BuildInputs): string | undefined {
   if (manifest.ghosttyCommit !== inputs.ghosttyCommit)
     return `wasm.json 的 Ghostty ${manifest.ghosttyCommit.slice(0, 8)} 与锁定的 ${inputs.ghosttyCommit.slice(0, 8)} 不一致`;
@@ -64,7 +64,7 @@ export function staleReason(manifest: WasmManifest, inputs: BuildInputs): string
   return undefined;
 }
 
-/** 产物必须带 Sigo 扩展与搜索补丁的导出，且不需要任何导入（解析 worker 里没有宿主函数）。 */
+/** Artifact must export Sigo extension and search patch symbols and require no imports (parser worker provides no host functions). */
 export function verifyWasm(bytes: Uint8Array): string | undefined {
   let module: WebAssembly.Module;
   try {
@@ -85,7 +85,7 @@ export function verifyWasm(bytes: Uint8Array): string | undefined {
   return undefined;
 }
 
-/** 原子写入：先写临时文件再改名。 */
+/** Atomic write: write to a temporary file then rename. */
 export function publish(bytes: Uint8Array, destination: string): void {
   const parent = dirname(destination);
   mkdirSync(parent, { recursive: true });
@@ -99,14 +99,14 @@ export function publish(bytes: Uint8Array, destination: string): void {
   }
 }
 
-/** 默认发布处：仓库的 GitHub Releases，路径为 `<base>/<release>/ghostty-vt.wasm`。 */
+/** Default release location: repository GitHub Releases at `<base>/<release>/ghostty-vt.wasm`. */
 export const DEFAULT_PREBUILD_BASE = "https://github.com/sigo-sh/sigo/releases/download";
 
 export type PrebuildResult =
   | { readonly kind: "cached" | "downloaded"; readonly bytes: Uint8Array }
   | { readonly kind: "missing"; readonly reason: string };
 
-/** 按清单取预编译 wasm：缓存摘要相符就用，否则下载并核对 sha256。`base` 可以是 http(s) 地址或本地目录。 */
+/** Fetch prebuilt wasm per manifest: use cache if digest matches, otherwise download and verify sha256. `base` can be an http(s) URL or local directory. */
 export async function fetchPrebuild(
   root: string,
   manifest: WasmManifest,

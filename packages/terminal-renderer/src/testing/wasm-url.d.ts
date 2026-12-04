@@ -1,4 +1,4 @@
-// Vite 的 `?url` 导入（测试夹具取 ghostty-vt.wasm 的地址）。
+// Vite `?url` import (test fixtures resolve the ghostty-vt.wasm URL).
 declare module "*?url" {
   const url: string;
   export default url;

@@ -1,6 +1,6 @@
-// 外部渲染器的交互图层（SIGO-185）：把视图持有的选区、悬停链接、滚动条、预编辑与回看位置整理成
-// `ExternalRendererOverlay`。编码见 model.ts 的说明；Rust 侧解码在
-// packages/terminal-renderer/crates/renderer/src/overlay.rs，两边改一边要同步另一边。
+// Interactive overlay for external renderers (SIGO-185): packs view-owned selection, hovered link, scrollbar, preedit, and scrollback position into
+// `ExternalRendererOverlay`. See model.ts for encoding; Rust decoding lives in
+// packages/terminal-renderer/crates/renderer/src/overlay.rs - keep both sides in sync when changing either.
 import type { Preedit } from "./input/backend.ts";
 import { layoutPreedit } from "./input/preedit-layout.ts";
 import type {
@@ -22,15 +22,15 @@ export interface OverlayInput {
   readonly cellHeight: number;
   readonly selection: ViewportSelection | null;
   readonly link: ViewportLink | null;
-  /** 滚动条这一帧的不透明度（0 不画）。 */
+  /** Scrollbar opacity for this frame (0 skips drawing). */
   readonly scrollbarOpacity: number;
-  /** 组合中的预编辑串与光标格；不在组合中为 null。 */
+  /** Active IME preedit string and cursor cell; null when not composing. */
   readonly preedit: { readonly value: Preedit; readonly col: number; readonly row: number } | null;
-  /** 本地预测回显（SIGO-191）；回看中不画。 */
+  /** Local predictive echo (SIGO-191); omitted while scrolled back. */
   readonly prediction?: TerminalPrediction | null;
-  /** 亚行滚动（SIGO-192）：在 `offset` 之上再往上滚的行数（0 ≤ fraction < 1）。 */
+  /** Sub-row scroll (SIGO-192): fractional rows scrolled upward beyond `offset` (0 <= fraction < 1). */
   readonly fraction?: number;
-  /** 视口里的搜索匹配（SIGO-192，已换成视口坐标）。 */
+  /** Search matches within the viewport (SIGO-192, already converted to viewport coordinates). */
   readonly matches?: { readonly spans: Uint32Array; readonly active: number } | null;
 }
 
@@ -38,7 +38,7 @@ function rgb(r: number, g: number, b: number): number {
   return ((r & 0xff) << 16) | ((g & 0xff) << 8) | (b & 0xff);
 }
 
-/** 一格历史的文字：宽字符尾格与空白格没有文字。 */
+/** Text of one history cell: trailing cell of a wide character and empty cells carry no text. */
 function historyText(terminal: TerminalModel, line: number, col: number, cell: TerminalCell) {
   if (cell.width === 0 || cell.codepoint === 0) return "";
   if (cell.grapheme_len > 0) return terminal.getScrollbackGraphemeString(line, col);
@@ -51,14 +51,14 @@ function codePoints(text: string): number {
   return count;
 }
 
-/** 停在两行之间（亚行滚动）：多推视口之上那一行。 */
+/** Resting between two rows (sub-row scroll): push one extra row above the viewport. */
 function between(input: OverlayInput): boolean {
   return (input.fraction ?? 0) > 0;
 }
 
 /**
- * 视口顶部 `rows` 行历史（与 CanvasRenderer 相同：第 t 行是历史第 `长度 - offset + t` 行）。亚行滚动时（SIGO-192）
- * 顶上多一行：视口第 0 行之上那一行。
+ * Top `rows` of scrollback in the viewport (matches CanvasRenderer: row t is history row `length - offset + t`). With sub-row scroll (SIGO-192),
+ * includes one extra row above viewport row 0.
  */
 function packHistory(input: OverlayInput): ExternalRendererOverlay["history"] {
   const above = between(input) ? 1 : 0;
@@ -75,7 +75,7 @@ function packHistory(input: OverlayInput): ExternalRendererOverlay["history"] {
       const index = (row * cols + col) * 3;
       const cell = source?.[col];
       if (!cell) {
-        // 缺的行（模型还在拉取）与列数对不上的尾巴画空白格。
+        // Draw blank cells for missing rows (still being fetched by model) and mismatched trailing columns.
         cells[index + 2] = 1 << 8;
         continue;
       }
@@ -109,7 +109,7 @@ function packPreedit(input: OverlayInput): ExternalRendererOverlay["preedit"] {
   return { cells, text };
 }
 
-/** 预测字按格编码 `[列, 行, 宽度 | 字数 << 16]`（宿主只预测窄字符，宽度恒为 1）。 */
+/** Encode predicted characters per cell `[col, row, width | charCount << 16]` (host only predicts narrow chars, width is always 1). */
 function packPrediction(
   input: OverlayInput,
 ): NonNullable<ExternalRendererOverlay["prediction"]> | null {
@@ -150,7 +150,7 @@ export function buildOverlay(input: OverlayInput): ExternalRendererOverlay {
   return {
     history: packHistory(input),
     selection: input.selection && { ...input.selection },
-    // 悬停记录在滚动之后才清掉：越出视口的那一下不画。
+    // Hover state is cleared after scroll: skip drawing if it has scrolled out of the viewport.
     link:
       input.link && input.link.row >= 0 && input.link.row < input.rows ? { ...input.link } : null,
     scrollbar: scrollbar(input),
@@ -180,7 +180,7 @@ function sameFields<T extends object>(a: T | null, b: T | null): boolean {
   return (Object.keys(a) as (keyof T)[]).every((key) => a[key] === b[key]);
 }
 
-/** 两份图层画出来是否一样（没变就不发，免得每帧多一条消息）。 */
+/** Whether two overlays produce the same visual output (skip sending if unchanged to avoid an extra message per frame). */
 export function sameOverlay(a: ExternalRendererOverlay, b: ExternalRendererOverlay): boolean {
   return (
     a.history?.rows === b.history?.rows &&

@@ -10,9 +10,9 @@ import { captureScreen, readProbe, startCore } from "./core-fixture.ts";
 import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
 import { seedTerminalKeyboardCalibration } from "./terminal-keyboard-fixture.ts";
 
-// 持久化的 core 选择：桌面本机扫描到两个隔离 core，在「更改」里选一个后，工作台只列这个 core 的终端，
-// 托管的 Companion 经中继给 Web 看到的也是它（接管后探针读到同一个进程收到按键）。重启 App 选择仍在；
-// 选中的 core 停掉后进入「连不上本机 core」，用「换一个 socket」改选另一个。
+// Persisted core choice: desktop scans two isolated cores locally; after picking one in "Change", the workbench lists only that core's terminals,
+// and managed Companion exposes only it to Web via relay (after taking control, the probe confirms keystrokes hit that same process). Choice persists across restart;
+// stopping the selected core enters "Can't reach local core", allowing switching to the other socket via "Use another socket".
 
 let site: AccountSite | undefined;
 let root: string | undefined;
@@ -29,7 +29,7 @@ test.afterEach(async () => {
   root = undefined;
 });
 
-/** 主进程里托管 Companion 的 utility process。 */
+/** Companion utility process hosted by the main process. */
 function companionPids(electron: ElectronApplication) {
   return electron.evaluate(({ app: electronApp }) =>
     electronApp
@@ -101,8 +101,8 @@ test("desktop core switch updates workbench and managed Companion and persists a
   await expect(terminalLink(page, "core-b")).toBeVisible({ timeout: 20_000 });
   await expect(terminalLink(page, "core-a")).toHaveCount(0);
 
-  // 接管 core-b 的终端发一个按键：真实 core 下由探针核对收到按键的进程（pid）就是 core-b 里的那个。
-  // Companion 仍是换 core 前的同一个进程。
+  // Take control of core-b's terminal and send a keystroke: with a real core, the probe verifies the receiving pid is in core-b.
+  // Companion remains the exact same process as before switching cores.
   const before = coreB.monitor ? await readProbe(coreB.monitor) : undefined;
   await terminalLink(page, "core-b").click();
   await page.getByRole("region", { name: "Terminal screen" }).press("Enter");
@@ -117,7 +117,7 @@ test("desktop core switch updates workbench and managed Companion and persists a
   }
   expect(await companionPids(app)).toEqual([companionBefore]);
 
-  // 重启 App：选择保存在状态目录里，仍然只列 core-b。
+  // Restart app: choice is saved in the state directory and still lists only core-b.
   await app.close();
   app = await launchDesktop(root, site.service.origin);
   window = await app.firstWindow({ timeout: 10_000 });

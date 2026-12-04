@@ -13,9 +13,10 @@ import { devHome } from "./dev-core.ts";
 import { listInstances, type DevInstance } from "./instances.ts";
 import { repositoryRoot } from "./workspace-sources.ts";
 
-// `pnpm dev:open` / `pnpm dev:api`：对当前 worktree 正在运行的开发实例做本机主人访问。
-// 开发实例的 Companion 会重启，浏览器里的 cookie 可能失效；这里按状态目录里的本机凭据现签一次性 token，
-// 不再让 agent 手写 HMAC 或猜 cookie。`--print` 只打印地址，适合人工复制或脚本读取。
+// `pnpm dev:open` / `pnpm dev:api`: Local owner access to the running dev instance in the current worktree.
+// Dev instance Companions restart frequently, invalidating browser cookies; this signs a fresh one-time token from the
+// local credential in the state directory so agents do not hand-craft HMACs or guess cookies.
+// `--print` prints the URL only for manual copying or script consumption.
 
 const STATE_DIRECTORY = join(repositoryRoot, ".scratch/dev/state");
 

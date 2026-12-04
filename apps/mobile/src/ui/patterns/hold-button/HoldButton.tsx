@@ -1,8 +1,8 @@
-// 长按确认按钮 —— 外观即 `Button`，按住期间叠一层填充从左推进到满，满时长恰好提交一次。
-// 只管手势、计时与视觉：按下开始计时，松手 / 手指滑走 / 置为禁用即取消；
-// 满时长调 `onConfirm`，之后松手不会再触发。计时口径收在本件里，无 onPress：单击不会提交。
-// `loading`（提交在途）透传给 `Button`：转圈 + 按不动，进度层收起。
-// 🔒 胶囊裁切只挂在进度层自己的裁剪窗上，外层不裁：否则 Button 的 hitSlop 会失效。
+// Hold-to-confirm button: looks like `Button`, fills a progress overlay from left to right while held, and submits once when complete.
+// Handles only gesture, timer, and visuals: starts timing on press-in, cancels on release / drag-out / disabled;
+// invokes `onConfirm` when full duration elapses, and releasing afterwards does not re-trigger. No onPress: single tap never submits.
+// `loading` (in-flight submit) forwards to `Button`: shows spinner, disables press, and hides the progress layer.
+// Capsule clipping is attached only to the progress layer's clip wrapper, not the outer container, or Button's hitSlop would break.
 import { useEffect, useEffectEvent, useState, type ComponentProps } from "react";
 import { View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -12,10 +12,10 @@ import { motionEasings } from "../../foundation/motionTokens.ts";
 import { capsule } from "../../foundation/radius.ts";
 import { Button } from "../../primitives/button/Button.tsx";
 
-/** 长按确认时长（ms）；调用方可用 `duration` 覆盖。 */
+/** Hold duration in ms before confirming; callers can override with `duration`. */
 const HOLD_DURATION_MS = 900;
 
-/** 进度层底色跟着按钮前景色走，保证在任意变体上都看得见。 */
+/** Progress overlay tint tracks each button variant's foreground color for contrast. */
 const PROGRESS_TINT = {
   accent: "bg-fg-on-accent/25",
   primary: "bg-fg-on-primary/25",
@@ -30,9 +30,9 @@ type HoldButtonProps = Omit<
   ComponentProps<typeof Button>,
   "onPress" | "onPressIn" | "onPressOut"
 > & {
-  /** 按住满时长后提交一次。 */
+  /** Invoked once after holding for the full duration. */
   readonly onConfirm: () => void;
-  /** 长按确认时长（ms），默认 900。 */
+  /** Hold duration to confirm (ms), defaults to 900. */
   readonly duration?: number;
 };
 

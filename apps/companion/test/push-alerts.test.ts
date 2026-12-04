@@ -30,8 +30,8 @@ import {
 } from "@sigo/terminals/contract";
 import { afterEach, expect, test } from "vitest";
 
-// 推送分级、去重、前台查看时不推送与密封内容上限：Notifications 读一份可控的投影，
-// 发往本地 Expo Push 假服务；断言假服务收到的明文和设备解密后的内容。
+// Push priority tiers, deduplication, foreground-viewing suppression, and sealed payload limits: Notifications reads a controllable projection
+// and posts to a fake local Expo Push server; asserts on plaintext sent to the fake service and decrypted content on the device.
 
 const cleanup: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -135,7 +135,7 @@ function blocked(address: string, message: string, createdAt = 1, turn = 1): Inb
   });
 }
 
-/** 可控的 Agent 投影：改条目后通知推送循环。`resolve` 默认所有请求都仍有效。 */
+/** Controllable Agent projection: notifies the push loop on entry changes. `resolve` defaults all requests to current. */
 function projection() {
   let inbox: TerminalInbox = { entries: [], fallback: null };
   let origin: InboxProjectionOrigin | undefined;
@@ -174,9 +174,9 @@ async function startPush(
   options: {
     tail?: string[];
     platform?: "ios" | "android";
-    /** 登记里的「只在离开电脑时提醒」；不传时不带这个字段（旧版 App）。 */
+    /** "Only notify when away from computer" preference in registration; omitted when unset (legacy App). */
     doneOnlyWhenAway?: boolean;
-    /** 电脑初始是否没人在用；默认离开，其余用例不受这项偏好影响。 */
+    /** Whether the computer is initially unattended; defaults to away so other tests are unaffected. */
     away?: boolean;
   } = {},
 ) {
@@ -222,7 +222,7 @@ test("假服务收到的明文只有占位文案，密封内容可解出标题�
   await expect.poll(() => expo.raw.length).toBe(1);
   const [raw] = expo.raw;
   const [message] = expo.messages();
-  // 密封内容是随机 base64，可能碰巧含「t1」；明文检查只看密封内容以外的部分。
+  // Sealed payload is random base64 and could happen to contain "t1"; plaintext check inspects only everything outside sealed.
   const plain = raw!.replace(message!.data.sealed, "");
   for (const text of [secret, "agent-t1", "git push", "private-repo", "t1"])
     expect(plain).not.toContain(text);
@@ -255,7 +255,7 @@ test("error 用 active、done 用 passive，同一 turn 只推一次，同一终
   set([entry("t2", { group: "attention", state: "error", message: "构建失败" })]);
   set([entry("t2", { group: "done", state: "done", message: "审查 MR 769 完成" })]);
   await expect.poll(() => expo.raw.length).toBe(2);
-  // 同一 turn 再次进入 done / error 不重复。
+  // Re-entering done / error on the same turn does not duplicate.
   set([entry("t2", { group: "attention", state: "error" })]);
   set([entry("t2", { group: "done", state: "done" })]);
   set([entry("t2", { group: "done", state: "done", turn: 2 })]);
@@ -268,7 +268,7 @@ test("error 用 active、done 用 passive，同一 turn 只推一次，同一终
     ["passive", "normal"],
     ["passive", "normal"],
   ]);
-  // 没有未读的等你处理：角标为 0。
+  // No unread "Needs you" entries: badge is 0.
   expect(messages.map(({ badge }) => badge)).toEqual([0, 0, 0]);
   const contents = messages.map(({ data }) => open(key, data));
   expect(contents.map(({ state }) => state)).toEqual(["error", "done", "done"]);
@@ -282,11 +282,11 @@ test("有设备在前台查看该终端时不推送；查看结束后新请求�
   viewing.add("t3");
   set([blocked("t3", "第一次请求", 1, 1)]);
   set([blocked("t3", "第一次请求", 1, 1), entry("t4", { state: "done", group: "done" })]);
-  // t4 没人在看，照常推送；t3 被压下。
+  // Nobody is viewing t4 so it pushes normally; t3 is suppressed.
   await expect.poll(() => expo.raw.length).toBe(1);
   expect(open(key, expo.messages()[0]!.data).state).toBe("done");
   viewing.delete("t3");
-  // 同一请求在查看期间已被看到，结束查看后不补推。
+  // Same request was already seen while viewing; do not push retroactively after closing view.
   set([blocked("t3", "第一次请求", 1, 1)]);
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(expo.raw).toHaveLength(1);
@@ -294,7 +294,7 @@ test("有设备在前台查看该终端时不推送；查看结束后新请求�
   await expect.poll(() => expo.raw.length).toBe(2);
   const second = expo.messages()[1]!;
   expect(open(key, second.data)).toMatchObject({ state: "blocked", message: "第二次请求" });
-  // 被压下的那条不计入未读角标。
+  // Suppressed entry does not count toward the unread badge.
   expect(second.badge).toBe(1);
   expect(notifications.open("phone", open(key, second.data).deliveryId)).toMatchObject({ turn: 2 });
 });
@@ -302,12 +302,12 @@ test("有设备在前台查看该终端时不推送；查看结束后新请求�
 test("只在离开电脑时提醒：电脑有人在用时 done 不推、之后也不补推，离开后的 done 照常推", async () => {
   const { expo, key, set, presence } = await startPush({ doneOnlyWhenAway: true, away: false });
   set([entry("t21", { group: "done", state: "done", turn: 1 }), blocked("t22", "仍要等你")]);
-  // 等你处理不受这项偏好影响。
+  // "Needs you" is unaffected by this preference.
   await expect.poll(() => expo.raw.length).toBe(1);
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(expo.raw).toHaveLength(1);
   expect(open(key, expo.messages()[0]!.data).state).toBe("blocked");
-  // 离开后：在场时完成的那一轮不补推，离开后完成的新一轮照常推。
+  // After leaving: the turn completed while present is not pushed retroactively; a new turn completed after leaving pushes normally.
   presence.away = true;
   set([entry("t21", { group: "done", state: "done", turn: 1 }), blocked("t22", "仍要等你")]);
   await new Promise((resolve) => setTimeout(resolve, 200));
@@ -382,7 +382,7 @@ test("超长内容先截掉末尾几行，再截问题文本，密封后不超�
     request: null,
     collapse: null,
   });
-  // 只丢最早的几行，保留离问题最近的末尾行。
+  // Keep only the latest tail lines closest to the question, dropping the earliest ones.
   expect(kept.message).toBe("短问题");
   expect(kept.tail.length).toBeGreaterThan(0);
   expect(kept.tail.at(-1)).toBe(`5:${longLine}`);
@@ -396,7 +396,7 @@ test("静音的终端不推送、不计入角标；取消静音后新请求照�
   await expect.poll(() => expo.raw.length).toBe(1);
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(expo.raw).toHaveLength(1);
-  // 角标只算没静音的 t11。
+  // Badge only counts unmuted t11.
   expect(expo.messages()[0]!.badge).toBe(1);
   set([blocked("t10", "新问题", 1, 2), blocked("t11", "另一个")]);
   await expect.poll(() => expo.raw.length).toBe(2);
@@ -423,11 +423,11 @@ test("稍后提醒到点后补推一次；同一次到点不重复，请求已�
   const ask = blocked("t15", "要继续吗？");
   set([ask]);
   await expect.poll(() => expo.raw.length).toBe(1);
-  // 稍后提醒中：不推。
+  // While snoozed: do not push.
   set([{ ...ask, mark: { ...NO_INBOX_MARK, snoozedUntil: Date.now() + 60_000 } }]);
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(expo.raw).toHaveLength(1);
-  // 到点、请求仍有效：补推一次，角标算上它。
+  // Due and request is still current: push once and include it in badge count.
   const reminded = { ...ask, mark: { ...NO_INBOX_MARK, remindedAt: 123_456 } };
   set([reminded]);
   await expect.poll(() => expo.raw.length).toBe(2);
@@ -437,7 +437,7 @@ test("稍后提醒到点后补推一次；同一次到点不重复，请求已�
   const second = expo.messages()[1]!;
   expect(second.badge).toBe(1);
   expect(open(key, second.data)).toMatchObject({ state: "blocked", message: "要继续吗？" });
-  // 期间请求被处理：环境丢掉了这次提醒（remindedAt 清空），之后不再补推。
+  // Request was handled meanwhile: environment dropped the reminder (remindedAt cleared), so no retroactive push happens.
   set([entry("t15", { state: "working", group: "active", turn: 2 })]);
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(expo.raw).toHaveLength(2);
@@ -450,7 +450,7 @@ test("点开出错 / 已完成提醒：终端仍在就进终端，不记已处�
   const { deliveryId } = open(key, expo.messages()[0]!.data);
   const target = notifications.open("phone", deliveryId);
   expect(target).toEqual(reference("t16"));
-  // 终端已不再 blocked（核对器给 handled），出错提醒照样进终端。
+  // Terminal is no longer blocked (resolver returns handled); error alert still opens the terminal.
   const handled = (): InboxResolution => ({ status: "handled" });
   const resolution = resolveAlert(target!, handled);
   expect(resolution).toEqual({ status: "current", reference: reference("t16") });
@@ -478,7 +478,7 @@ test("点开等你处理提醒：请求已被处理照实返回 handled 并记�
 test("SIGO-76 前的旧登记：迁移后不推，重新登记后只推迁移之后的出错 / 已完成", async () => {
   const expo = await fakeExpo();
   const directory = mkdtempSync(join(tmpdir(), "sigo-push-legacy-"));
-  // 迁移前的表结构：没有 platform / registered_at / alert。
+  // Pre-migration schema: lacks platform / registered_at / alert columns.
   const legacy = new DatabaseSync(join(directory, "notifications.sqlite"));
   legacy.exec(`
     CREATE TABLE registrations (
@@ -500,7 +500,7 @@ test("SIGO-76 前的旧登记：迁移后不推，重新登记后只推迁移之
   legacy.close();
   const migratedAt = Date.now();
   const notifications = new Notifications(directory, { expoOrigin: expo.origin });
-  // SIGO-93 的列：旧登记补成「只在离开电脑时提醒」开。
+  // Column added in SIGO-93: legacy registrations default to "only notify when away from computer" enabled.
   const migrated = new DatabaseSync(join(directory, "notifications.sqlite"));
   expect(migrated.prepare("SELECT done_only_when_away AS value FROM registrations").get()).toEqual({
     value: 1,
@@ -520,7 +520,7 @@ test("SIGO-76 前的旧登记：迁移后不推，重新登记后只推迁移之
     notifications.close();
     rmSync(directory, { recursive: true, force: true });
   });
-  // 升级前就在的出错、升级后才出的错：旧登记不知道平台，什么都不推。
+  // Errors present before upgrade and errors occurring after upgrade: legacy registration lacks platform so nothing pushes.
   const before = migratedAt - 60_000;
   const after = Date.now() + 1;
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -531,8 +531,8 @@ test("SIGO-76 前的旧登记：迁移后不推，重新登记后只推迁移之
   ]);
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(expo.raw).toHaveLength(0);
-  // 重新登记（平台变 android）：登记时间仍是迁移时刻，
-  // 迁移之前的出错不补推，迁移之后的已完成和等你处理照常推。
+  // Re-registering (now android): registration time stays at migration time;
+  // pre-migration errors do not push retroactively, while post-migration done and "Needs you" push normally.
   notifications.register("phone", {
     registration,
     encryptionKey: key.toString("base64"),
@@ -543,7 +543,7 @@ test("SIGO-76 前的旧登记：迁移后不推，重新登记后只推迁移之
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(expo.raw).toHaveLength(2);
   const messages = expo.messages();
-  // Android 形状：只有 data。
+  // Android shape: data only.
   expect(messages.map(({ title }) => title)).toEqual([undefined, undefined]);
   expect(messages.map(({ data }) => open(key, data).state).sort()).toEqual(["blocked", "done"]);
 });
@@ -558,7 +558,7 @@ test("等你处理带通知类别和替换键，密封内容带请求身份；�
   const done = messages.find(({ data }) => open(key, data).state === "done")!;
   expect(asked.categoryId).toBe("sigo.request");
   expect(asked.collapseId).toMatch(/^[\w-]{32}$/);
-  // 替换键不透明：不含地址或请求时间。
+  // Collapse key is opaque: contains neither address nor request timestamp.
   expect(asked.collapseId).not.toContain("t21");
   expect(open(key, asked.data)).toMatchObject({ request: ask.request, collapse: asked.collapseId });
   expect(done.categoryId).toBeUndefined();
@@ -572,12 +572,12 @@ test("请求被别处处理后，用同一替换键发一条「已在别处处�
   set([ask]);
   await expect.poll(() => expo.raw.length).toBe(1);
   const original = expo.messages()[0]!;
-  // 稍后提醒到点的补推与原提醒共用替换键。
+  // Snooze-due reminder shares the collapse key with the original alert.
   const reminded = { ...ask, mark: { ...NO_INBOX_MARK, remindedAt: 42 } };
   set([reminded]);
   await expect.poll(() => expo.raw.length).toBe(2);
   expect(expo.messages()[1]!.collapseId).toBe(original.collapseId);
-  // core 暂时不可用：不撤回。
+  // core temporarily unavailable: do not withdraw.
   set([reminded], () => ({ status: "core_unavailable" }));
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(expo.raw).toHaveLength(2);
@@ -593,7 +593,7 @@ test("请求被别处处理后，用同一替换键发一条「已在别处处�
     body: "New notification. Open Sigo to view.",
     mutableContent: true,
     interruptionLevel: "passive",
-    // 低优先级会被 iOS 延后或丢弃，原通知就替换不掉。
+    // Low priority can be deferred or dropped by iOS, failing to replace the original alert.
     priority: "high",
     collapseId: original.collapseId,
     badge: 0,
@@ -654,13 +654,13 @@ test("初始快照、重连快照与 missed 恢复不重发历史提醒，后续
     message: "历史出错",
     turn: 1,
   });
-  // 1. 初始快照：同步基线但不发送推送。
+  // 1. Initial snapshot: sync baseline without sending pushes.
   set([histInitial, histError], undefined, "snapshot");
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(expo.raw).toHaveLength(0);
 
-  // 2. missed 恢复带回新出现的历史 blocked 条目，随后同一 tick 紧接着一个无关终端触发 event：
-  //    两个历史快照条目都绝不推送，只有确认的新 event 推送。
+  // 2. missed recovery brings a new historical blocked entry, followed on the same tick by an unrelated terminal event:
+  //    neither historical snapshot entry pushes; only the confirmed new event pushes.
   const histMissed = blocked("t32", "missed期间历史问题", 1, 1);
   const freshEvent = blocked("t33", "真实新事件问题", 1, 1);
   set([histInitial, histError, histMissed], undefined, "missed");
@@ -674,8 +674,8 @@ test("初始快照、重连快照与 missed 恢复不重发历史提醒，后续
     message: "真实新事件问题",
   });
 
-  // 3. 重连快照带回历史条目 + 已推送的 t33 已被处理：
-  //    历史条目 t34 不触发新提醒，已发出的 t33 正常撤回（「已在别处处理」）。
+  // 3. Reconnect snapshot brings a historical entry + already-pushed t33 is now handled:
+  //    historical entry t34 triggers no new alert, while previously sent t33 withdraws normally ("Handled elsewhere").
   const histReconnect = blocked("t34", "重连快照里的历史问题", 1, 1);
   set(
     [histInitial, histMissed, histReconnect],
@@ -693,7 +693,7 @@ test("初始快照、重连快照与 missed 恢复不重发历史提醒，后续
     request: freshEvent.request,
   });
 
-  // 4. 原快照里的终端 t30 发生真实的新一轮状态变化（origin === "event"）：正常推送。
+  // 4. Terminal t30 from the initial snapshot enters a real new turn (origin === "event"): pushes normally.
   const nextTurn = blocked("t30", "新 turn 问题", 1, 2);
   set([nextTurn, histMissed, histReconnect], undefined, "event");
   await expect.poll(() => expo.raw.length).toBe(3);
@@ -741,7 +741,7 @@ test("经 InboxMarks 包装后快照不重复提醒，稍后提醒到点仍正�
   await new Promise((resolve) => setTimeout(resolve, 150));
   expect(expo.raw).toHaveLength(0);
 
-  // 用户在 Inbox 里对它点「稍后提醒」，到点后 settle 触发补推。
+  // User clicks snooze in Inbox; once due, settle triggers the reminder push.
   marks.mark("snooze", existing);
   now += 200;
   marks.settle(proj.source);
@@ -759,8 +759,8 @@ test("实时 event 到达后、未发送前插队 snapshot 不吞掉新实时提
   await new Promise((resolve) => setTimeout(resolve, 150));
   expect(expo.raw).toHaveLength(0);
 
-  // 同一个 tick 内：先来实时 event（t51 新阻塞），在 #pass 异步进入 #sendPending 前，
-  // 布局变动或补读插队发出 snapshot（携带 hist、t51 以及一个仅在 snapshot 中出现的新历史条目 t52）。
+  // Within the same tick: a real-time event arrives first (t51 newly blocked), and before #pass enters #sendPending asynchronously,
+  // a layout change or catch-up read cuts in with a snapshot (carrying hist, t51, and a snapshot-only historical entry t52).
   const fresh = blocked("t51", "实时新提醒", 1, 1);
   const lateHist = blocked("t52", "插队快照里的历史条目", 1, 1);
   set([hist, fresh], undefined, "event");

@@ -11,9 +11,9 @@ import { engineText } from "../test/text.ts";
 import { loadVtModule, vtWasmPath } from "./node.ts";
 import { createVtRuntime, RECENT_SCROLLBACK_LINES } from "./vt.ts";
 
-// 期望值来自真实 herdr-core：同一段字节灌进隔离 core 后 `hc read --lines` 的文字（core 与本引擎锁定同一个
-// Ghostty 提交）。设了 SIGO_TEST_HC 时现场跑 core 对照，并核对记录的期望值仍与 core 一致；
-// SIGO_VT_FIXTURE_UPDATE=1 时把现场读数写回 test/fixtures。没设时只与记录的期望值对照。
+// Expected values come from real herdr-core: `hc read --lines` text after feeding the same bytes into an isolated core (pinned to the same Ghostty commit).
+// When SIGO_TEST_HC is set, compare live against the isolated core and verify recorded fixtures still match;
+// when SIGO_VT_FIXTURE_UPDATE=1, write live readings back to test/fixtures. Otherwise compare against recorded fixtures only.
 const hc = process.env.SIGO_TEST_HC;
 const update = process.env.SIGO_VT_FIXTURE_UPDATE === "1";
 const available = vtWasmPath() !== undefined || process.env.CI !== undefined;
@@ -32,7 +32,7 @@ type Fixture = z.infer<typeof fixtureSchema>;
 
 const encoder = new TextEncoder();
 const CASES = {
-  // 默认网格是 core 新终端的 200×120。
+  // Default grid is 200x120 for a new core terminal.
   features: () => encoder.encode(featureStream()),
   flood: () => encoder.encode(floodStream(200, 120, 400).join("")),
 } as const;
@@ -77,7 +77,7 @@ describe.runIf(available)("引擎屏幕与历史的文字与真实 core 一致",
       const core = readThroughCore(hc ?? "hc", bytes, RECENT_SCROLLBACK_LINES + 200);
       const expected = core.text.split("\n");
       const lines = (await engineRead(bytes, core.cols, core.rows)).split("\n");
-      // core 的历史上限比本地小时只给了它留着的行：比对末尾同样多的行。
+      // If core's scrollback cap is smaller than local, it returned only the lines it retained: compare the trailing matching lines.
       expect(core.complete ? lines : lines.slice(-expected.length)).toEqual(expected);
       const live = summarize(core.text, core.cols, core.rows, core.complete, core.version);
       if (update) writeFileSync(fixturePath(name), `${JSON.stringify(live, null, 2)}\n`);

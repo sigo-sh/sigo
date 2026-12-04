@@ -10,7 +10,7 @@ afterEach(() => {
   mounted = undefined;
 });
 
-/** 交给渲染器的画面容器的 CSS 尺寸（视图按网格与格子铺）。 */
+/** CSS dimensions of the screen container handed to the renderer (the view lays out by grid and cells). */
 function canvasSize(host: HTMLElement) {
   const screen = host.querySelector("[data-terminal-view] > div");
   if (!screen) throw new Error("视图里没有画面容器");
@@ -50,7 +50,7 @@ describe("行列与外观", () => {
     mounted = await mountForTest({ appearance: { fontFamily: "monospace", fontSize: 16 } });
     const { view } = mounted;
     const mono = view.cellSize.width;
-    // serif 是比例字体，「M」比等宽字体宽，格宽按「M」量。
+    // serif is proportional, so "M" is wider than in monospace; cell width is measured by "M".
     view.setAppearance({ fontFamily: "serif" });
     expect(view.cellSize.width).not.toBe(mono);
   });

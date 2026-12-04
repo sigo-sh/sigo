@@ -9,18 +9,18 @@ import { localTakes, startLocalEnvironment, type LocalEnvironment } from "./loca
 import { decodePng } from "./png-pixels.ts";
 import { openTerminalScene, terminalCanvas } from "./scene-fixture.ts";
 
-// 终端外观（SIGO-94，DeskAppearance「终端」分节）：字号、配色由外观偏好 `sigo:appearance` 决定，
-// 另一个同源窗口（桌面设置页）改了偏好，经 storage 事件同步到正在看的终端。
-// - 只读时改字号只缩放本地画面，电脑上的 PTY 尺寸不变；接管后改字号按新字宽重算行列并发尺寸。
-// - 四档配色的底和前景等于 design-tokens 的终端调色板（期望值取 token 源，不读实现）。
-// 尺寸以 core 一侧为准：设了 SIGO_TEST_HC 时是真实探针的 grid，协议夹具下是夹具记下的 PTY 尺寸。
-// 打本机页面（本机主人，ADR-0014）：外观偏好是浏览器本地状态，与怎么连到电脑无关。
+// Terminal appearance (SIGO-94, DeskAppearance "Terminal" section): font size and color scheme come from `sigo:appearance`,
+// and changing preferences in another same-origin window (Desktop settings) syncs to the viewed terminal via storage events.
+// - While observing, changing font size only scales the local view without changing PTY size on the computer; after taking control, changing font size recalculates columns/rows from the new cell width and sends a resize.
+// - Background and foreground of all four schemes match the terminal palettes in design-tokens (expected values read from token source, not implementation).
+// Dimensions use the core side as ground truth: real probe grid when SIGO_TEST_HC is set, or fixture-recorded PTY size under the protocol fixture.
+// Uses the local page (Local owner, ADR-0014): appearance preferences are browser-local state independent of how the computer is connected.
 
 test.setTimeout(120_000);
 
 const KEY = "sigo:appearance";
 
-/** 同源设置窗口只负责改外观。打开工作台首页会创建另一个终端观察者并参与接管。 */
+/** Same-origin settings window only updates appearance; opening the workbench home would create another terminal observer and contend for control. */
 async function settingsWindow(page: Page, origin: string) {
   const settings = await page.context().newPage();
   const href = new URL("/appearance-fixture", origin).href;
@@ -31,7 +31,7 @@ async function settingsWindow(page: Page, origin: string) {
   return settings;
 }
 
-/** 在同源的另一个窗口里改外观偏好，正在看终端的页面经 storage 事件收到。 */
+/** Update appearance preferences in another same-origin window so the terminal page receives them via storage events. */
 async function setAppearance(settings: Page, value: Record<string, unknown>) {
   await settings.evaluate(([key, json]) => localStorage.setItem(key, json), [
     KEY,
@@ -39,13 +39,12 @@ async function setAppearance(settings: Page, value: Record<string, unknown>) {
   ] as const);
 }
 
-/** 记下 canvas 上画字时用过的填充色（Ghostty 用 2D canvas 画字，默认色文字即前景色）。 */
 /**
- * 终端画布的像素（截图解码）。SIGO-189 起浏览器里的终端也由 Rust 渲染器在 Worker 里画（OffscreenCanvas），
- * 页面拿不到 2D 上下文，只能从截图读颜色。
+ * Decoded pixels of the terminal canvas (from screenshot). Since SIGO-189 the browser terminal is also drawn
+ * by the Rust renderer inside a Worker (OffscreenCanvas), so the page has no 2D context and colors must be read from screenshots.
  */
 async function canvasPixels(page: Page) {
-  // 换配色会重连、换一块新画布：截到一半画布被换掉时按「还没画好」处理，交给外面的 poll 重试。
+  // Changing color scheme reconnects and swaps in a new canvas: if caught mid-swap, treat as not yet painted and let the outer poll retry.
   const png = await terminalCanvas(page)
     .screenshot({ timeout: 2000 })
     .catch(() => undefined);
@@ -55,13 +54,13 @@ async function canvasPixels(page: Page) {
 const hex = ([r, g, b]: readonly [number, number, number]) =>
   `#${[r, g, b].map((value) => value.toString(16).padStart(2, "0")).join("")}`;
 
-/** 终端画布右下角一个像素的颜色（留白处就是终端底色）。 */
+/** Color of a pixel near the bottom-right corner of the terminal canvas (empty margin equals terminal background). */
 async function canvasCorner(page: Page) {
   const pixels = await canvasPixels(page);
   return pixels ? hex(pixels.at(pixels.width - 2, pixels.height - 2)) : "";
 }
 
-/** 画布上有没有前景色的像素（字形笔画中心；抗锯齿边缘是混色，取容差 6）。 */
+/** Whether any pixel on the canvas matches the foreground color (stroke centers; anti-aliased edges blend, so allow tolerance 6). */
 async function hasColor(page: Page, color: string) {
   const target = [1, 3, 5].map((start) => Number.parseInt(color.slice(start, start + 2), 16));
   const pixels = await canvasPixels(page);
@@ -90,7 +89,7 @@ test("打开即按当前字宽接管，改字号不用先输入就按新字宽�
     core = await startCore(join(root, "core"), "appearance-probe");
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     const screen = await captureScreen(page);
-    // 尺寸经数据通道交给 Companion（ADR-0028），PTY 尺寸以夹具 / 探针为准。
+    // Dimensions are sent to Companion over the data channel (ADR-0028); PTY size is verified from the fixture / probe.
     const terminal = core;
     const grid = async () => (await terminal.probe()).grid;
 
@@ -98,7 +97,7 @@ test("打开即按当前字宽接管，改字号不用先输入就按新字宽�
     await expect.poll(screen).toContain("KEYS[");
     const settings = await settingsWindow(page, local.origin);
 
-    // 打开即接管（ADR-0016）：接管请求带着按 14px 字宽算出的尺寸，没有送出按键。
+    // Takes control on open (ADR-0016): take request carries dimensions computed at 14px cell width without sending any keystrokes.
     await expect.poll(async () => (await localTakes(page)).length).toBe(1);
     const taken = (await localTakes(page)).at(-1);
     if (!taken) throw new Error("未捕获接管。");
@@ -106,13 +105,13 @@ test("打开即按当前字宽接管，改字号不用先输入就按新字宽�
     await expect.poll(grid).toEqual([opened.cols, opened.rows]);
     expect((await terminal.probe()).keys).toBe("");
 
-    // 14 → 18：字变宽，列数变少，PTY 跟着改。
+    // 14 -> 18: wider cells mean fewer columns, and PTY resizes accordingly.
     await setAppearance(settings, { terminalFontSize: 18 });
     await expect.poll(async () => (await grid())[0] < opened.cols).toBe(true);
     const [largeCols, largeRows] = await grid();
     const large = { cols: largeCols, rows: largeRows };
 
-    // 18 → 14：列数变多。
+    // 18 -> 14: column count increases.
     await setAppearance(settings, { terminalFontSize: 14 });
     await expect.poll(async () => (await grid())[0] > large.cols).toBe(true);
     if (core.monitor) {

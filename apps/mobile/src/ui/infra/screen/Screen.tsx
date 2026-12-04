@@ -1,9 +1,9 @@
-// 屏根容器：声明屏型并铺底色。Sigo 没有 ThemeScope / 原生透明头，
-// plain / chat 用 background，grouped 用 grouped-background（iOS 设置式灰底，Android 回落 background）。
+// Screen root container: declares screen surface and paints its background. Sigo has no ThemeScope or native transparent header;
+// `plain` / `chat` use background, and `grouped` uses grouped-background (iOS settings gray, falling back to background on Android).
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
-/** `plain` / `chat` = 工作台背景；`grouped` = 设置分组的灰底（grouped-background）。 */
+/** `plain` / `chat` = workbench canvas background; `grouped` = settings grouped gray background (grouped-background). */
 export type ScreenSurface = "plain" | "grouped" | "chat";
 
 export function Screen({
@@ -15,7 +15,7 @@ export function Screen({
   readonly surface: ScreenSurface;
   readonly className?: string;
   readonly testID?: string;
-  /** Berth API 兼容字段；Sigo 没有原生透明头，忽略。 */
+  /** Berth API compatibility prop; ignored because Sigo has no native transparent header. */
   readonly underHeader?: boolean;
   readonly children: ReactNode;
 }) {

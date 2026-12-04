@@ -6,8 +6,8 @@ import { afterEach, describe, test } from "vitest";
 import { createTestAccount, seedSigningKey, type TestAccount } from "./accounts.ts";
 import { startService, type TestService } from "./service.ts";
 
-// Seam 1：Companion 用环境私钥签中继下发的挑战接入 EnvironmentRelay；「我的电脑」据此显示在线、延迟和上次在线。
-// 浏览器侧用账号 JWT（JWKS 本地验签）接入同一环境。全部经 Worker 的 fetch 入口，D1 套已提交迁移。
+// Seam 1: Companion connects to EnvironmentRelay by signing the Relay challenge with the environment private key; "My computers" shows online status, latency, and last seen from this.
+// The browser connects to the same environment with an account JWT (verified locally via JWKS). All requests go through the Worker fetch entrypoint against D1 with committed migrations.
 
 const WEB = "https://web.test";
 const RELAY_PROTOCOL = "sigo-v1";
@@ -29,7 +29,7 @@ function createEnvironment(): TestEnvironment {
   return { id: randomUUID(), publicKey: raw.toString("base64url"), signingKey: privateKey };
 }
 
-/** 挂到账号：直接写 environment_links，等同 `sigo login` 完成后的状态（登记流程由 SIGO-37 的测试覆盖）。 */
+/** Link to account: insert directly into environment_links, matching the post-`sigo login` state (linking flow is covered by SIGO-37 tests). */
 async function linkTo(service: TestService, account: TestAccount, environment: TestEnvironment) {
   await (
     await service.d1()
@@ -41,7 +41,7 @@ async function linkTo(service: TestService, account: TestAccount, environment: T
     .run();
 }
 
-/** 挑战签名内容按规格写成字面量，不复用实现。 */
+/** Challenge signature payload written as a literal per spec rather than reusing the implementation. */
 function answer(environment: TestEnvironment, nonce: string, signer = environment.signingKey) {
   return sign("sha256", Buffer.from(`Sigo relay v1 companion\0${environment.id}\0${nonce}`), {
     key: signer,
@@ -103,7 +103,7 @@ function companionPath(environment: TestEnvironment, key = environment.publicKey
   return `/v1/environments/${environment.id}/companion?key=${key}`;
 }
 
-/** 完整接入：读挑战、签名、等中继确认。 */
+/** Full connect: read challenge, sign it, and wait for Relay confirmation. */
 async function connect(service: TestService, environment: TestEnvironment) {
   const { status, socket } = await openSocket(service, companionPath(environment), [
     RELAY_PROTOCOL,
@@ -180,7 +180,7 @@ describe("Companion 用环境密钥接入中继", () => {
     assert.equal(online?.online, true);
     assert.equal(typeof online?.latencyMs, "number");
 
-    // Companion 按心跳上报到中继的往返时间。
+    // Companion reports round-trip latency to Relay on heartbeats.
     socket.send("latency 37");
     const reported = await eventually(
       () => listed(service!, account),
@@ -229,7 +229,7 @@ describe("Companion 用环境密钥接入中继", () => {
     assert.equal(unlinked.status, 404);
 
     await linkTo(service, account, environment);
-    // 同一环境 id 换了一把新钥（例如状态目录被重建）：不能凭新钥重链。
+    // Same environment ID with a new key (e.g. recreated state directory): cannot reconnect with the new key.
     const replaced = createEnvironment();
     const rekeyed = await openSocket(
       service,
@@ -274,7 +274,7 @@ describe("浏览器用账号 JWT 接入环境", () => {
     const ownerJwt = await accountJwt(service, owner);
     const opened = await openSocket(service, path, [RELAY_PROTOCOL, ownerJwt]);
     assert.equal(opened.status, 101);
-    // 中继把隧道 id 交给 Companion，由它再连 /tunnel/<id>。
+    // Relay passes the tunnel ID to Companion, which then connects to /tunnel/<id>.
     assert.match(await companion.next(), /^[0-9a-f-]{36}$/);
 
     const stranger = await openSocket(service, path, [
@@ -282,7 +282,7 @@ describe("浏览器用账号 JWT 接入环境", () => {
       await accountJwt(service, other),
     ]);
     assert.equal(stranger.status, 403);
-    // 改签名中段的一个字符：末尾字符只有高 2 位有效，改它可能不改变签名字节（偶发假通过）。
+    // Mutate a character in the middle of the signature: the trailing character only uses the top 2 bits, so changing it may leave signature bytes unchanged (causing sporadic false passes).
     const at = ownerJwt.length - 20;
     const forged =
       ownerJwt.slice(0, at) + (ownerJwt[at] === "A" ? "B" : "A") + ownerJwt.slice(at + 1);

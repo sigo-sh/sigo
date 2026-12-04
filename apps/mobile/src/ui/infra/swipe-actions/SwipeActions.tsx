@@ -1,6 +1,6 @@
-// 列表行滑动动作底座：左滑露出右侧等宽动作键（图标 + 文字，tone 底色）；
-// `leadingActions` 是镜像的右滑动作。点键先收回行再回调。
-// 滑动只是快捷路径：同样的动作应在别处也能到，读屏用户不依赖手势。
+// Base swipe-action row for lists: swiping left reveals equal-width right action buttons (icon + label, tone background);
+// `leadingActions` mirrors this for swiping right. Pressing an action closes the row before invoking its callback.
+// Swiping is only a shortcut: the same actions must remain reachable elsewhere so screen-reader users do not depend on gestures.
 import type { ReactNode } from "react";
 import { Pressable, Text } from "react-native";
 import ReanimatedSwipeable, {
@@ -19,8 +19,8 @@ export interface SwipeAction<K extends string> {
   readonly label: string;
   readonly icon: IconName;
   /**
-   * `accent` = 常规（品牌强调色底），`warning` = 注意，`destructive` = 破坏性；`neutral` = 中性灰底（如「已读」），
-   * `primary` = 强调色底（如「1 小时后」）。
+   * `accent` = standard (brand accent background), `warning` = attention, `destructive` = destructive,
+   * `neutral` = neutral gray background (e.g. "Mark read"), `primary` = primary fill background (e.g. "In 1 hour").
    */
   readonly tone: "accent" | "warning" | "destructive" | "neutral" | "primary";
   readonly onPress: () => void;
@@ -50,13 +50,13 @@ export function SwipeActions<K extends string>({
   surface,
   children,
 }: {
-  /** 左滑露出（右对齐、从左到右排列；最右 = 离手指最远，放破坏性动作）。 */
+  /** Revealed on swipe left (right-aligned, left to right; rightmost is farthest from finger, for destructive actions). */
   readonly actions: ReadonlyArray<SwipeAction<K>>;
-  /** 右滑露出（左对齐、从左到右排列）。不传 = 只允许左滑。 */
+  /** Revealed on swipe right (left-aligned, left to right). Omit to allow swipe left only. */
   readonly leadingActions?: ReadonlyArray<SwipeAction<K>>;
-  /** 根落 `testID`，动作键 = `${testID}-${key}`。 */
+  /** Root gets `testID`, action buttons get `${testID}-${key}`. */
   readonly testID: string;
-  /** 可滑动前景在侧栏上盖住未露出的动作，行间也使用侧栏底色。 */
+  /** Swipeable foreground covers unrevealed actions on the sidebar, and also uses the sidebar background between rows. */
   readonly surface?: "sidebar";
   readonly children: ReactNode;
 }) {

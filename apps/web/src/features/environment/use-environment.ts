@@ -32,7 +32,7 @@ import {
   type WaitingApproval,
 } from "./remote-access.ts";
 
-/** 等待批准时多久查一次状态（用于 `devices` 视图单次读取或历史导航兜底）。 */
+/** Poll interval while waiting for approval (for single `devices` view reads or navigation fallback). */
 const APPROVAL_POLL_MS = 2_000;
 
 async function readEnvironment(
@@ -62,8 +62,8 @@ async function waitingForApproval(client: EnvironmentClient, waiting: WaitingApp
 }
 
 /**
- * 远程环境按需单次读取（用于设置页 `/api/devices` 与路由/场景一次性兜底）：
- * 目录实时同步统一由 `/api/environment/stream` 驱动，不再周期轮询 `/api/terminals`。
+ * On-demand single read for a remote Environment (used for `/api/devices` in Settings and one-shot route/scene fallback):
+ * live directory sync is driven by `/api/environment/stream` rather than periodic `/api/terminals` polling.
  */
 export async function readRemoteEnvironment(
   client: EnvironmentClient,
@@ -105,8 +105,8 @@ export async function readRemoteEnvironment(
 }
 
 /**
- * 环境正在重读或经中继换取新 AccessSession：终端重连按钮等它完成后再连，
- * 避免带着旧会话触发一次必然失败的 401（SIGO-97 B12）。
+ * Environment is refetching or exchanging a new AccessSession via Relay: terminal reconnect waits for it to finish
+ * to avoid triggering a guaranteed 401 with a stale session (SIGO-97 B12).
  */
 export function useEnvironmentRenewing(): boolean {
   const fetching = useIsFetching({ queryKey: ["environment"] }) > 0;
@@ -125,7 +125,7 @@ async function readLocalEnvironment(client: EnvironmentClient, signal: AbortSign
   }
 }
 
-/** 工作台读到的环境状态；「已退出」只由退出操作写入。 */
+/** Environment state read by the workbench; `disconnected` is only written by the sign-out action. */
 type EnvironmentState =
   | Awaited<ReturnType<typeof readRemoteEnvironment>>
   | Awaited<ReturnType<typeof readLocalEnvironment>>
@@ -137,9 +137,9 @@ function useEnvironmentKey(view: "terminals" | "devices") {
 }
 
 /**
- * 读这台电脑的环境状态（目录、等待批准、被拒或已退出）。
- * 终端目录视图（桌面、本机浏览器、经中继 Web）全量订阅 Companion 的 `/api/environment/stream`，
- * 去掉旧的周期性 `/api/terminals` 轮询，并同时暴露传输范围与退避进度。
+ * Reads this computer's Environment state (directory, waiting approval, refused, or disconnected).
+ * The terminal directory view (desktop, local browser, and Relay Web) subscribes to Companion's `/api/environment/stream`,
+ * replacing periodic `/api/terminals` polling while exposing transport scope and backoff progress.
  */
 export function useEnvironmentQuery(view: "terminals" | "devices") {
   const { client: computer, host } = useWorkbench();
@@ -248,7 +248,7 @@ export function environmentQuery(
   });
 }
 
-/** 「重新连接」与「退出这台电脑」：操作状态属于发起它的页面，换电脑时随页面一起重置。 */
+/** Reconnect and disconnect actions for this computer: mutation state belongs to the initiating page and resets when switching computers. */
 export function useEnvironmentActions(view: "terminals" | "devices") {
   const client = useQueryClient();
   const { client: computer } = useWorkbench();

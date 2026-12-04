@@ -1,6 +1,6 @@
-// 同级面板型 tab 的横滑壳：LineTabs 作头、react-native-pager-view 作身，内容自撑高。
-// 高度分两层不能合并：外层裁剪窗跟手变高，里层 pager 盒在整段横滑期间恒高；
-// pager frame 一变会打断 iOS 正在进行的拖拽，导致横滑完全不切页。
+// Swipeable sibling-panel tab shell: LineTabs header + react-native-pager-view body, auto-sized to content height.
+// The two height layers cannot be merged: the outer clipping view animates smoothly with swipe progress while the inner pager box stays constant height during swiping;
+// changing the pager frame mid-swipe interrupts iOS dragging and prevents page switching.
 import { useRef, useState, type ReactNode } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
 import type PagerView from "react-native-pager-view";
@@ -21,7 +21,7 @@ const CLIP_STYLE = { overflow: "hidden" } as const;
 export interface SwipeTabSpec<Value extends string> {
   readonly value: Value;
   readonly label: string;
-  /** 选中本 tab 时贴在 tab 行右端的附属控件。 */
+  /** Accessory control pinned to the trailing edge of the tab bar when this tab is selected. */
   readonly right?: ReactNode;
   readonly render: () => ReactNode;
 }

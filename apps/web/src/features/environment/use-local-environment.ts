@@ -22,13 +22,14 @@ import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { WorkbenchContext } from "../workbench/workbench-context.ts";
 import { computerClient, type EnvironmentClient } from "./environment-api.ts";
 
-// 本机环境的运行状态（SIGO-165，ADR-0014）：core 选择、连接日志、Companion 状态与首次启动引导。
-// 都是本机 Companion 的本机主人接口：桌面经协议转发、本机浏览器经同源 `/api`，两边同一份实现。
-// 没有本机环境连接（托管 Web）时不可用，查询不发出。
+// Local Environment runtime status (SIGO-165, ADR-0014): core selection, connection log, Companion status, and onboarding.
+// All use the local Companion's Local owner API: desktop forwards via protocol and local browser uses same-origin `/api`
+// with a shared implementation. Unavailable without a local environment connection (hosted Web), so queries stay disabled.
 
 /**
- * 本机 Companion 的本机主人接口：有本机环境连接（桌面、本机浏览器）时是本机 Companion；托管 Web 或不在工作台、
- * 设置页里（电脑取自 WorkbenchContext）时为 undefined。本机运行状态、设备管理与「添加手机」共用。
+ * Local owner API for the local Companion: returns the local Companion when a local environment connection exists
+ * (desktop or local browser), or undefined on hosted Web or outside the workbench/settings (computer comes from
+ * WorkbenchContext). Shared by local runtime status, device management, and "Add phone".
  */
 export function useLocalClient(): EnvironmentClient | undefined {
   const workbench = use(WorkbenchContext);
@@ -38,7 +39,7 @@ export function useLocalClient(): EnvironmentClient | undefined {
     : undefined;
 }
 
-/** 查询与操作里取本机接口：没有本机环境连接时抛错（调用方的查询本应在这种情况下不启用）。 */
+/** Retrieves the local client inside queries and mutations; throws if no local environment connection exists (caller queries should be disabled in that case). */
 export function requireLocalClient(client: EnvironmentClient | undefined): EnvironmentClient {
   if (!client) throw new Error("No local environment connection.");
   return client;
@@ -51,14 +52,14 @@ async function post(client: EnvironmentClient | undefined, path: string, signal?
   return reply;
 }
 
-/** 本机运行状态的各个视图（查询键的最后一段）。 */
+/** Local runtime status views (final segment of the query key). */
 type LocalView = "core" | "core-log" | "companion" | "onboarding";
 
 function localKey(client: EnvironmentClient | undefined, view: LocalView) {
   return ["local-environment", client?.target.environmentId, view] as const;
 }
 
-/** 当前 core 来源与本机候选（「更改」「换一个 socket」用）。 */
+/** Current core source and local candidates (used by "Change" and "Switch socket"). */
 export function useLocalCore() {
   const client = useLocalClient();
   return useQuery({
@@ -71,8 +72,8 @@ export function useLocalCore() {
 }
 
 /**
- * 保存 core 选择。选中后 Companion 已切到新 core、结束了连向旧 core 的流：整页重新载入，工作台按新 core 重来。
- * explicit / not_found 时留在对话框里提示，并重读候选。
+ * Saves core selection. Once selected, Companion switches to the new core and closes the stream to the old core, so
+ * reload the page to restart the workbench on the new core. On explicit / not_found, stay in the dialog and refetch candidates.
  */
 export function useSelectCore() {
   const client = useLocalClient();
@@ -93,7 +94,7 @@ export function useSelectCore() {
 
 const processLogSchema = z.array(coreLogEntrySchema);
 
-/** 按时间戳升序合并 Companion `/api/core/log` 与桌面主进程（Companion/TerminalHost）诊断日志。 */
+/** Merges Companion `/api/core/log` and desktop main-process (Companion/TerminalHost) diagnostic logs in ascending timestamp order. */
 export function mergeDiagnosticLogs(
   companionEntries: readonly CoreLogEntry[],
   processEntries: readonly CoreLogEntry[],
@@ -103,7 +104,7 @@ export function mergeDiagnosticLogs(
   return [...companionEntries, ...processEntries].sort((a, b) => a.at - b.at);
 }
 
-/** 连接日志：对话框打开时读，开着时每秒重读，跟上自动重连的结果；桌面壳额外合并 Companion/TerminalHost 主进程日志。 */
+/** Connection log: fetched when the dialog opens and polled every second while open to follow reconnect progress; desktop also merges Companion/TerminalHost main-process logs. */
 export function useCoreLog(open: boolean) {
   const client = useLocalClient();
   const bridge = useDesktopBridge();
@@ -124,7 +125,7 @@ export function useCoreLog(open: boolean) {
       ]);
       const companionEntries = companionResult.status === "fulfilled" ? companionResult.value : [];
       const processEntries = processResult.status === "fulfilled" ? processResult.value : [];
-      // Companion 不可达时若桌面主进程已有退出/重启诊断日志仍正常展示；两者都失败才报错。
+      // Still show exit/restart diagnostic logs from the desktop main process when Companion is unreachable; only error if both fail.
       if (companionResult.status === "rejected" && processEntries.length === 0) {
         throw companionResult.reason;
       }
@@ -137,7 +138,7 @@ export function useCoreLog(open: boolean) {
   });
 }
 
-/** 正在服务这台电脑的 Companion 由谁运行；读不到时（重启中、已停止）为错误。 */
+/** Who is running the Companion serving this computer; errors when unreadable (restarting or stopped). */
 export function useCompanionStatus() {
   const client = useLocalClient();
   return useQuery({
@@ -149,7 +150,7 @@ export function useCompanionStatus() {
   });
 }
 
-/** 首次启动引导还要不要显示（完成标记在环境里，桌面与本机浏览器共用）。 */
+/** Whether onboarding should still be shown (completion flag is stored in the Environment and shared by desktop and local browser). */
 export function useOnboarding() {
   const client = useLocalClient();
   return useQuery({
@@ -162,7 +163,7 @@ export function useOnboarding() {
   });
 }
 
-/** 走完首次启动引导：环境记下后进工作台。 */
+/** Completes onboarding: recorded by the Environment before entering the workbench. */
 export function useCompleteOnboarding() {
   const client = useLocalClient();
   const queryClient = useQueryClient();

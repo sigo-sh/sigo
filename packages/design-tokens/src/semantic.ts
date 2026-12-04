@@ -1,18 +1,18 @@
 /**
- * 语义层：语义 token × mode。token 名 = web 的 CSS 变量名 `--<name>`，
- * mobile 同名的 camelCase 键由生成器机械投影。
+ * Semantic layer: semantic tokens x mode. Token name = web CSS variable `--<name>`,
+ * and mobile's camelCase key is mechanically projected by the generator.
  *
- * 语义名只讲用途，不带平台名；平台差异只写在 mode 值里（web / ios / android × dark / light）。
- * 值来自 `docs/design` 三族画板，见 `primitives.ts`。
+ * Semantic names describe purpose only, with no platform name; platform differences live only in mode values (web / ios / android x dark / light).
+ * Values come from the three board families in `docs/design`; see `primitives.ts`.
  *
- * 命名规则：名字 = 类前缀 + 用途 [+ 变体]，web、mobile、画板共用这一套。
- * - `surface-*`：承载内容的面（canvas、ground、card、modal、popover、terminal、glass …）。
- * - `fg` / `fg-*`：文字与图标；`fg-on-<填充>` 是画在该填充上的前景（`fg-on-accent`、`fg-on-tile-1`）。
- * - `line` / `line-*`：边线、分隔线、描边与焦点环（`line-hair`、`line-focus`、`line-well`）。
- * - `fill-*`：控件底、选中与悬停、半透明填充、遮罩（`fill-regular`、`fill-selected`、`fill-scrim`）。
- * - 角色色族，族名即用途：`accent`（品牌与交互）、`status-<attention|active|done|idle>`（agent 状态）、
- *   `danger`（删除与出错）、`tile-<n>`（Space 首字母方块）。`-dim` 是该色的淡染底，`-ring` 是该色的描边。
- * 新增 token 先归类再取名；`tokens.test.ts` 的命名闸会拦不合规则的名字和已退役的旧名。
+ * Naming rule: name = category prefix + role [+ variant], shared across web, mobile, and boards.
+ * - `surface-*`: surfaces carrying content (canvas, ground, card, modal, popover, terminal, glass ...).
+ * - `fg` / `fg-*`: text and icons; `fg-on-<fill>` is foreground drawn over that fill (`fg-on-accent`, `fg-on-tile-1`).
+ * - `line` / `line-*`: borders, dividers, strokes, and focus rings (`line-hair`, `line-focus`, `line-well`).
+ * - `fill-*`: control fills, selection and hover, translucent fills, scrims (`fill-regular`, `fill-selected`, `fill-scrim`).
+ * - Role color families, where the family name is the purpose: `accent` (brand and interaction), `status-<attention|active|done|idle>` (agent states),
+ *   `danger` (destructive actions and errors), `tile-<n>` (Space initial squares). `-dim` is a tinted wash of the color; `-ring` is its outline stroke.
+ * Classify new tokens before naming them; the naming gate in `tokens.test.ts` blocks non-conforming and retired names.
  */
 import type { ContrastRequirement } from "./contrast.ts";
 import { absent, type Absent, type ModeValues, type TokenValue } from "./modes.ts";
@@ -33,14 +33,14 @@ import {
 } from "./primitives.ts";
 
 export interface ColorToken {
-  /** 用途说明（英文），随生成产物进入设计系统清单。 */
+  /** Usage description (English), emitted into the design system catalog. */
   readonly usage: string;
   readonly values: ModeValues;
-  /** web 有值时默认桥接成 Tailwind `--color-<name>`；只做局部槽覆写的写 `false`。 */
+  /** Bridged by default to Tailwind `--color-<name>` when present on web; set `false` for local slot overrides only. */
   readonly bridge?: false;
-  /** 文字 / 图标类槽声明自己画在哪些面上，通用对比度闸逐 mode 断言。`fg` / `fg-*` 必填。 */
+  /** Text / icon slots declare which surfaces they render on; the contrast gate asserts per mode. Required for `fg` / `fg-*`. */
   readonly contrast?: ContrastRequirement;
-  /** 什么时候不用（英文）；不写时 token 参考按类前缀给默认说法，容易混用的槽在这里写明。 */
+  /** When not to use (English); omitted tokens get a default by category prefix in the token reference, while easily confused slots specify it here. */
   readonly avoid?: string;
 }
 
@@ -55,7 +55,7 @@ const NOT_ON_MOBILE: Pair = [
   absent("UI surface does not exist on mobile (desktop-only)"),
 ];
 
-/** 六档并排：web / ios / android 各一对 [dark, light]。 */
+/** Six modes side by side: one [dark, light] pair each for web / ios / android. */
 function modes(web: Pair, ios: Pair, android: Pair): ModeValues {
   return {
     "web-dark": web[0],
@@ -67,12 +67,12 @@ function modes(web: Pair, ios: Pair, android: Pair): ModeValues {
   };
 }
 
-/** 三端同值。 */
+/** Shared across all three platforms. */
 function same(dark: string, light: string = dark): ModeValues {
   return modes([dark, light], [dark, light], [dark, light]);
 }
 
-/** 三族画板里同一个键。 */
+/** Same key across all three board families. */
 function family(key: keyof FamilyPalette): ModeValues {
   return modes(
     [WEB.dark[key], WEB.light[key]],
@@ -81,12 +81,12 @@ function family(key: keyof FamilyPalette): ModeValues {
   );
 }
 
-/** web 独有槽：mobile 不产出。 */
+/** Web-only slot: omitted on mobile. */
 function webOnly(dark: string, light: string = dark): ModeValues {
   return modes([dark, light], NOT_ON_MOBILE, NOT_ON_MOBILE);
 }
 
-/** iOS 独有槽。 */
+/** iOS-only slot. */
 function iosOnly(dark: string, light: string, android: Absent = NOT_ON_ANDROID): ModeValues {
   return modes([NOT_ON_WEB, NOT_ON_WEB], [dark, light], [android, android]);
 }
@@ -123,13 +123,13 @@ function tileForeground(index: 0 | 1 | 2 | 3): ColorToken {
   };
 }
 
-/** 状态色（等你处理 / 进行中 / 已完成）：圆点、图标与短标签，3:1。 */
+/** Status colors (Needs you / In progress / Done): dots, icons, and short labels, 3:1. */
 const STATUS_CONTRAST: ContrastRequirement = {
   on: ["surface-canvas", "surface-card", "surface-ground", "surface-card-dim"],
   role: "icon",
 };
 
-/** Bot 头像网点色（决策 0052）：三端同值，只画网点，不当状态色。 */
+/** Bot avatar halftone dot colors (ADR-0052): shared across all three platforms, used only for dots, never as status colors. */
 function botDots(name: string, dark: string, light: string): ColorToken {
   return {
     usage: `Bot avatar halftone dots, ${name} accent (decision 0052).`,
@@ -139,7 +139,7 @@ function botDots(name: string, dark: string, light: string): ColorToken {
   };
 }
 
-/** 语义色 token 名，也是 web 的 CSS 变量名 `--<name>`。 */
+/** Semantic color token names, also the web CSS variable names `--<name>`. */
 export type ColorTokenName =
   | "surface-canvas"
   | "surface-grouped"
@@ -230,7 +230,7 @@ export type ColorTokenName =
   | "fill-switch-thumb";
 
 export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
-  // —— 面 ——
+  // -- Surfaces --
   "surface-canvas": {
     usage:
       "Page canvas, the lowest surface. Web is near-black / white; iOS is pure black / white; Android is the M3 surface.",
@@ -325,12 +325,12 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
     ),
   },
 
-  // —— 文字与线 ——
+  // -- Text and lines --
   "fg-muted": {
     usage: "Secondary text: labels, column headers, timestamps.",
     values: family("muted"),
-    // surface-ground 不进通用闸：iOS 浅色次要文字在 MainCards 的 ground 上只有 4.36:1，mobile 还没有画在 ground 上的界面；
-    // web 的 surface-ground 配对由「web 卡片方案」单测断言。
+    // surface-ground is excluded from the general gate: iOS light secondary text on MainCards ground is only 4.36:1 and mobile has no screen drawn on ground yet;
+    // the web surface-ground pairing is asserted by the web card-scheme unit test.
     contrast: {
       on: ["surface-canvas", "surface-card", "surface-card-dim", "fill-segment-on"],
       role: "text",
@@ -382,7 +382,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
     values: webOnly(WEB.dark.hover, WEB.light.hover),
   },
 
-  // —— 动作与强调 ——
+  // -- Actions and emphasis --
   "fill-primary": {
     usage:
       "Primary button fill. Web is the neutral high-contrast --btn; iOS and Android use the accent.",
@@ -536,7 +536,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
     values: family("scrim"),
   },
 
-  // —— iOS 材质与键帽 ——
+  // -- iOS materials and keycaps --
   "surface-glass": {
     usage:
       "Translucent fallback for floating bars below iOS 26 (iOS 26+ uses the native glassEffect).",
@@ -567,7 +567,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
     ),
   },
 
-  // —— 终端画布 ——
+  // -- Terminal canvas --
   "surface-terminal": {
     usage: "Terminal canvas. Follows the theme.",
     values: same(TERMINAL.dark.background, TERMINAL.light.background),
@@ -583,7 +583,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
     contrast: { on: ["surface-terminal"], role: "text" },
   },
 
-  // —— Space 首字母方块 ——
+  // -- Space initial squares --
   "tile-1": tileFill(0),
   "fg-on-tile-1": tileForeground(0),
   "tile-2": tileFill(1),
@@ -593,14 +593,14 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   "tile-4": tileFill(3),
   "fg-on-tile-4": tileForeground(3),
 
-  // —— Bot 头像网点（决策 0052）：每个 Bot 一种点缀色，避开状态色与靛蓝 ——
+  // -- Bot avatar halftone dots (ADR-0052): one accent color per Bot, avoiding status colors and indigo --
   "fg-bot-1": botDots("violet", "#B39DFF", "#6D4ED8"),
   "fg-bot-2": botDots("teal", "#4FD1C5", "#0F766E"),
   "fg-bot-3": botDots("rose", "#F472B6", "#BE185D"),
   "fg-bot-4": botDots("olive", "#B5C46A", "#5B6B1A"),
   "fg-bot-5": botDots("slate", "#AEB6C4", "#4B5563"),
 
-  // —— 控件 ——
+  // -- Controls --
   "line-well": {
     usage: "Input-well border at rest: foreground at 11% alpha.",
     values: same(foregroundWash(11)),

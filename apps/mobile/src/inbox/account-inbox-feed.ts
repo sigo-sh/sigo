@@ -1,9 +1,9 @@
 import type { TerminalInbox } from "@sigo/terminals/contract";
 
-// 账号下每台电脑各订阅一条 Inbox 流，在手机上合并（SIGO-75）。本文件只管订阅生命周期与每台电脑的最后状态，
-// 不含 React：界面经 `subscribe` / `snapshot` 接入（useSyncExternalStore）。
+// Subscribe to one Inbox stream per computer under the account and merge them on mobile (SIGO-75). This file manages only subscription lifecycle and per-computer state,
+// with no React: UI subscribes via `subscribe` / `snapshot` (useSyncExternalStore).
 
-/** 账号服务「我的电脑」里的一台电脑。 */
+/** A computer listed under "My computers" in the account service. */
 export interface AccountComputer {
   id: string;
   name: string;
@@ -12,34 +12,34 @@ export interface AccountComputer {
 }
 
 /**
- * 一台电脑在手机 Inbox 里的状态。`inbox` 是最后收到的 Inbox；电脑离线或流断开时保留，
- * `connected` 变为 false，界面据此把它的条目标成离线，恢复后新快照直接替换。
+ * State of a computer in the mobile Inbox. `inbox` is the last received Inbox; preserved when the computer goes offline or the stream drops
+ * while `connected` becomes false so the UI marks its entries offline until a new snapshot replaces it on recovery.
  */
 export interface ComputerInbox {
   computer: AccountComputer;
   inbox: TerminalInbox | undefined;
   connected: boolean;
-  /** 订阅失败。只有本机曾连接这条流并观察到断开时，才有断连时间。 */
+  /** Subscription failure. `disconnectedAt` is set only if this device was connected to this stream and observed the disconnect. */
   failure?: { disconnectedAt: number | null } | undefined;
-  /** 电脑拒绝这台手机（不在账号里、已撤销、需批准被拒）：不再自动重连，界面显示原因。 */
+  /** The computer refused this phone (not in account, revoked, or approval denied): stop auto-reconnecting and display the reason in the UI. */
   refused: string | undefined;
 }
 
-/** 订阅一台电脑的 Inbox 流；流正常结束或抛错都视为断开。 */
+/** Subscribe to one computer's Inbox stream; either a clean stream end or a thrown error counts as a disconnect. */
 export type FollowInbox = (
   environmentId: string,
   signal: AbortSignal,
 ) => AsyncIterable<TerminalInbox>;
 
-/** 把错误翻成「不再重连」的原因；返回 undefined 表示可以稍后重连。 */
+/** Map an error to a "stop reconnecting" reason; return undefined if reconnecting later is allowed. */
 export type RefusalOf = (error: unknown) => string | undefined;
 
-/** 流断开后重新订阅的间隔。 */
+/** Delay before re-subscribing after a stream disconnect. */
 export const RESUBSCRIBE_MS = 3000;
 
 interface Subscription {
   state: ComputerInbox;
-  /** 运行中的订阅；电脑离线、被拒或已移出账号时为 undefined。 */
+  /** Active subscription; undefined when the computer is offline, refused, or removed from the account. */
   controller: AbortController | undefined;
   token: symbol | undefined;
 }
@@ -51,7 +51,7 @@ export class AccountInboxFeed {
   readonly #subscriptions = new Map<string, Subscription>();
   readonly #listeners = new Set<() => void>();
   #snapshot: readonly ComputerInbox[] = [];
-  /** 暂停时（App 在后台、首页未挂载）不保持任何流，条目保留并标为断开。 */
+  /** While suspended (app backgrounded or home unmounted), keep no streams open; retain entries marked as disconnected. */
   #suspended = true;
 
   constructor(follow: FollowInbox, refusalOf: RefusalOf, retryMs = RESUBSCRIBE_MS) {
@@ -61,8 +61,8 @@ export class AccountInboxFeed {
   }
 
   /**
-   * 按账号的电脑列表对齐订阅：在线的电脑开始订阅（已在订阅的不动），离线的停掉但保留最后的 Inbox，
-   * 移出账号的连同条目一起删掉。列表顺序即界面里电脑的顺序。
+   * Align subscriptions with the account's computer list: subscribe to online computers (leave existing subscriptions untouched),
+   * stop offline ones while preserving their last Inbox, and delete removed computers along with their entries. List order matches the UI computer order.
    */
   sync(computers: readonly AccountComputer[]): void {
     const ids = new Set(computers.map(({ id }) => id));
@@ -93,7 +93,7 @@ export class AccountInboxFeed {
     this.#publish();
   }
 
-  /** 被拒的电脑重新尝试（例如用户在电脑上恢复了这台手机）。 */
+  /** Retry a refused computer (e.g., after the user re-authorizes this phone on the computer). */
   retry(environmentId: string): void {
     const subscription = this.#subscriptions.get(environmentId);
     if (
@@ -109,14 +109,14 @@ export class AccountInboxFeed {
     this.#publish();
   }
 
-  /** 开始保持在线电脑的流（App 回到前台）。 */
+  /** Resume keeping streams open for online computers (app returned to foreground). */
   resume(): void {
     if (!this.#suspended) return;
     this.#suspended = false;
     this.sync([...this.#subscriptions.values()].map(({ state }) => state.computer));
   }
 
-  /** 停掉所有流（App 进入后台）；最后的条目保留，标为断开，恢复后新快照替换。 */
+  /** Stop all streams (app backgrounded); retain last entries marked disconnected until replaced by a new snapshot on resume. */
   suspend(): void {
     this.#suspended = true;
     for (const subscription of this.#subscriptions.values()) {
@@ -136,7 +136,7 @@ export class AccountInboxFeed {
 
   snapshot = (): readonly ComputerInbox[] => this.#snapshot;
 
-  /** 一次已连上的 Inbox 流身份。重新连上后的操作必须由用户重新触发。 */
+  /** Identity of a connected Inbox stream. Actions triggered after reconnecting must be initiated anew by the user. */
   connectionToken(environmentId: string): symbol | undefined {
     const subscription = this.#subscriptions.get(environmentId);
     return subscription?.state.connected ? subscription.token : undefined;

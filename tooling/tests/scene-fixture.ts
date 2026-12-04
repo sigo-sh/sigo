@@ -9,7 +9,7 @@ type SceneStage =
   | { until: "address"; url: string }
   | { until: "interactive"; target: Locator; url?: string };
 
-/** 画布可见、地址提交和校尺完成各有独立的验收条件。 */
+/** Canvas visibility, URL commit, and sizing each have separate acceptance conditions. */
 export async function waitForScene(page: Page, stage: SceneStage) {
   if ("url" in stage && stage.url) await expect(page).toHaveURL(stage.url);
   if (stage.until === "painted") {
@@ -18,7 +18,7 @@ export async function waitForScene(page: Page, stage: SceneStage) {
     await expect.poll(() => stage.read(canvas)).toContain(stage.text);
   }
   if (stage.until === "interactive") {
-    // 全量套件并行时终端解析与软件渲染都在排队，等交接收口比单跑慢；交接自身有 10 s 失败期限。
+    // Terminal parsing and software rendering queue up when the full suite runs in parallel, so handoff takes longer than a solo run; handoff itself has a 10s timeout.
     await expect(terminalCanvas(stage.target)).toBeVisible({ timeout: 15_000 });
     await expect(
       page.locator("[data-scene-handoff], .workspace-tree[data-scene-sizing]"),

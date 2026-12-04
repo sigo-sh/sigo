@@ -37,8 +37,9 @@ interface Options {
   environmentId: string;
   identity: { publicKey: string; signingKey: CryptoKey };
   /**
-   * Companion 的本机监听。`tunnelKey` 随每条转入请求放在 `X-Sigo-Tunnel` 头里：Companion 凭它把请求认作
-   * 受信设备路径（会话与证明由 Access 核对），其余本机直连只认本机主人（ADR-0014）。
+   * Companion's local listener. `tunnelKey` is attached in `X-Sigo-Tunnel` on every forwarded request so Companion
+   * recognizes it as the Trusted device path (sessions and proofs are verified by Access); direct local connections
+   * only trust the Local owner (ADR-0014).
    */
   local: { port: number; origin: URL; tunnelKey: string };
 }
@@ -47,8 +48,8 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
 /**
- * 解析隧道里的请求。请求体超过上限时返回 `too_large`，由隧道回 413（与本机监听、桌面协议一致）；
- * 其余形状不对的请求抛错，直接关掉隧道。
+ * Parse a tunnel request. Returns `too_large` if the body exceeds the limit so the tunnel responds with 413
+ * (matching the local listener and desktop protocol); throws on any other malformed request to close the tunnel.
  */
 function readRequest(plaintext: Uint8Array<ArrayBuffer>): TunnelRequest | "too_large" {
   const raw: unknown = JSON.parse(decoder.decode(plaintext));
@@ -57,8 +58,8 @@ function readRequest(plaintext: Uint8Array<ArrayBuffer>): TunnelRequest | "too_l
     !raw ||
     !("path" in raw) ||
     typeof raw.path !== "string" ||
-    // 最多三段小写路径（如 `/api/account/link/status`、`/api/access/devices/revoke`）：本机主人专用端点也要能
-    // 走到 Companion，由它按身份回 403 `owner_only`，而不是在隧道里直接断开。
+    // Up to three lowercase path segments (e.g. `/api/account/link/status`, `/api/access/devices/revoke`):
+    // Local owner-only endpoints must still reach Companion so it returns 403 `owner_only` by identity rather than dropping in the tunnel.
     !/^\/api\/[a-z]+(?:\/[a-z]+){0,2}$/.test(raw.path) ||
     !("body" in raw) ||
     typeof raw.body !== "string" ||
@@ -104,7 +105,7 @@ function encodeBase64Url(bytes: ArrayBuffer) {
   return Buffer.from(bytes).toString("base64url");
 }
 
-/** 用环境私钥应答中继的挑战（ECDSA P-256、SHA-256；WebCrypto 输出即 P1363）。 */
+/** Answer Relay's challenge with the Environment private key (ECDSA P-256, SHA-256; WebCrypto outputs P1363). */
 async function answerChallenge(
   environmentId: string,
   nonce: string,
@@ -121,10 +122,10 @@ async function answerChallenge(
 const HEARTBEAT_MS = 10_000;
 
 function ignore() {
-  // 占位：Promise 构造器会同步替换掉它。
+  // Placeholder: overwritten synchronously by the Promise executor.
 }
 
-/** 等中继确认挑战：resolve 于 `ready`，reject 于连接关闭。 */
+/** Wait for Relay to confirm the challenge: resolves on `ready`, rejects on connection close. */
 function deferred() {
   let resolve: () => void = ignore;
   let reject: (reason: Error) => void = ignore;
@@ -136,8 +137,9 @@ function deferred() {
 }
 
 /**
- * Companion 出站接入中继：环境私钥应答挑战证明身份（不再用共享 connector 密钥），之后按心跳上报往返时间，
- * 并为中继转来的每个隧道 id 开一条端到端加密的隧道。中继断开或重启后按退避自动重连。
+ * Companion outbound connector to Relay: answers the challenge with the Environment private key (replacing shared
+ * connector secrets), reports round-trip latency on heartbeats, and opens an end-to-end encrypted tunnel per Relay
+ * tunnel ID. Automatically reconnects with backoff after Relay disconnects or restarts.
  */
 export async function runRelayConnector(options: Options, signal: AbortSignal): Promise<void> {
   const { relay, environmentId, identity, local } = options;
@@ -188,7 +190,7 @@ export async function runRelayConnector(options: Options, signal: AbortSignal): 
       }
       const cookie = accessCookie.forRequest(apiRequest.session);
       if (apiRequest.path === RELAY_RECORDS_PATH) {
-        // 终端数据通道（SIGO-293）：接到本机数据通道 WebSocket，搬运记录直到任一头结束。
+        // Terminal data channel (SIGO-293): attach to the local data-channel WebSocket and bridge records until either side closes.
         const heartbeat = setInterval(() => {
           void send(responseFrame.heartbeat).catch(() => disconnected.abort());
         }, TUNNEL_HEARTBEAT_MS);
@@ -218,13 +220,13 @@ export async function runRelayConnector(options: Options, signal: AbortSignal): 
       };
       await send(responseFrame.headers, encoder.encode(JSON.stringify(header)));
 
-      // 普通接口没有后续请求（只有数据通道用，见上）：浏览器在这条隧道上再发什么都按协议错误关隧道。
+      // Regular endpoints have no follow-up requests (only the data channel uses them, above); any extra browser message closes the tunnel as a protocol error.
       void tunnel
         .read(connected)
         .then(() => disconnected.abort())
         .catch(() => disconnected.abort());
 
-      // 空闲时仍证明数据通道可达。所有帧共用顺序计数器。
+      // Keep proving the data path is reachable while idle. All frames share the sequence counter.
       const heartbeat = setInterval(() => {
         void send(responseFrame.heartbeat).catch(() => disconnected.abort());
       }, TUNNEL_HEARTBEAT_MS);
@@ -301,7 +303,7 @@ export async function runRelayConnector(options: Options, signal: AbortSignal): 
         .catch(() => undefined)
         .finally(() => tunnels.delete(data));
     });
-    // 未等到 ready 就断开时 accepted 会 reject；先挂上处理，避免未处理的拒绝。
+    // `accepted` rejects if the connection drops before `ready`; attach a handler early to avoid unhandled rejections.
     accepted.promise.catch(() => undefined);
     try {
       const handshake = AbortSignal.any([connected, AbortSignal.timeout(TUNNEL_TIMEOUT_MS)]);
@@ -321,7 +323,7 @@ export async function runRelayConnector(options: Options, signal: AbortSignal): 
         await delay(HEARTBEAT_MS, undefined, { signal: connected });
       }
     } catch {
-      // 中继重连独立于 Companion 的本地监听。
+      // Relay reconnection is independent of Companion's local listener.
     } finally {
       disconnected.abort();
       socket.close();

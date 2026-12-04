@@ -12,19 +12,19 @@ afterEach(() => {
   mounted = undefined;
 });
 
-// 滚动条在画面右侧：距右边 4px、宽 8px 的竖条（几何见 pointer/scrollbar.ts，与指针层命中检测同一套）。
-// 画法归渲染器，这里读视图推给它的交互图层里的滚动条（位置、不透明度）。
+// Scrollbar on the right side of the screen: vertical strip 4px from the right edge, 8px wide (geometry in pointer/scrollbar.ts, shared with pointer hit-testing).
+// Drawing belongs to the renderer; here we read the scrollbar overlay (position, opacity) pushed to it by the view.
 function stripX(m: Mounted) {
   return canvasOf(m).getBoundingClientRect().right - 8;
 }
 
-/** 滚动条现在看得见吗（图层里有滚动条且不透明度大于 0）。 */
+/** Whether the scrollbar is currently visible (present in overlay with opacity > 0). */
 function stripVisible(m: Mounted) {
   const bar = m.renderer.layer?.scrollbar;
   return !!bar && bar.opacity > 0;
 }
 
-/** 滑块中心（视口坐标）。 */
+/** Thumb center (viewport coordinates). */
 function thumbCenter(m: Mounted): ClientPoint {
   const bar = m.renderer.layer?.scrollbar;
   if (!bar) throw new Error("图层里没有滚动条");

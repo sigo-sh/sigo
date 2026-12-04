@@ -1,12 +1,12 @@
 /**
- * 把语义色 token 在某个 mode 下落成 sRGB，供对比度闸与面阶梯闸使用。
- * `var(--x)` 按同 mode 重解析。默认读 `COLOR_TOKENS`；闸的单测可传入构造的词表。
+ * Resolve semantic color tokens to sRGB for a given mode, used by the contrast and surface-ladder gates.
+ * `var(--x)` re-resolves in the same mode. Reads `COLOR_TOKENS` by default; unit tests for gates can pass a synthetic table.
  */
 import { parseColor, type Rgba } from "./color.ts";
 import { resolveTokenValue, type Mode } from "./modes.ts";
 import { COLOR_TOKENS, type ColorToken } from "./semantic.ts";
 
-/** 按名字查的色 token 词表。 */
+/** Color token lookup table keyed by name. */
 export type ColorTokenTable = Readonly<Record<string, ColorToken>>;
 
 const DEFAULT_TABLE: ColorTokenTable = COLOR_TOKENS;
@@ -17,7 +17,7 @@ function tokenOf(name: string, table: ColorTokenTable): ColorToken {
   return token;
 }
 
-/** 该 mode 下 token 的字面量；absent 返回 undefined。 */
+/** Literal value of the token in this mode; absent returns undefined. */
 export function tokenLiteral(
   name: string,
   mode: Mode,
@@ -26,7 +26,7 @@ export function tokenLiteral(
   return resolveTokenValue(tokenOf(name, table).values[mode]);
 }
 
-/** 该 mode 下 token 的颜色；absent（或引用链上有 absent）返回 undefined。 */
+/** Resolved color of the token in this mode; returns undefined if absent (or if its reference chain hits an absent token). */
 export function tokenColor(
   name: string,
   mode: Mode,

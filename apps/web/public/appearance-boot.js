@@ -1,7 +1,8 @@
-// 首帧外观预置：bundle 执行前先按存下的偏好设好根元素的 `.dark` 与 `data-density`，
-// 系统是深色时首帧不闪白。这是 `src/appearance.ts` 规则的一份刻意重复：bundle 是 module 脚本，
-// 要等解析完才执行；Web（public/_headers）和桌面的 CSP 都是 `script-src 'self'`，内联脚本会被拦，
-// 所以放成同源的普通阻塞脚本。键名、取值、默认值改动时两处一起改；bundle 启动后由 appearance.ts 接管。
+// First-paint appearance preset: sets `.dark` and `data-density` on the root element from stored preferences before the bundle executes,
+// preventing a flash of light theme when the system is in dark mode. This deliberately duplicates the logic in `src/appearance.ts`:
+// the bundle is a module script that runs only after parsing, and both Web (`public/_headers`) and desktop use CSP `script-src 'self'`,
+// which blocks inline scripts, so this is loaded as a same-origin classic blocking script. Keep keys, values, and defaults in sync with appearance.ts;
+// once the bundle boots, appearance.ts takes over.
 (function () {
   var theme = "system";
   var density = "comfortable";
@@ -12,7 +13,7 @@
       if (stored.density === "compact") density = "compact";
     }
   } catch {
-    // 存储不可用或不是 JSON：按默认外观（跟随系统、舒适），与 appearance.ts 一致。
+    // Storage unavailable or invalid JSON: fall back to defaults (system theme, comfortable density), matching appearance.ts.
   }
   var root = document.documentElement;
   var systemLight =

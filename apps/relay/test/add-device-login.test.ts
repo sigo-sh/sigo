@@ -5,8 +5,8 @@ import { afterEach, describe, test } from "vitest";
 import { createTestAccount } from "./accounts.ts";
 import { startService, type TestService } from "./service.ts";
 
-// Seam 1：「添加手机」二维码里的一次性账号登录交接凭据。桌面凭自己的 Bearer 会话签发，
-// 手机兑换后得到一条属于同一账号的新会话（不是桌面那条），凭据 5 分钟内有效、只能兑换一次，桌面可提前作废。
+// Seam 1: one-time Account sign-in handoff credential embedded in the "Add phone" QR code. Desktop issues it using its own Bearer session;
+// mobile redeems it for a new session on the same Account (distinct from desktop's), valid for 5 minutes, single-use, and cancellable early by desktop.
 
 const APP = "sigo://";
 
@@ -77,7 +77,7 @@ describe("添加手机的一次性登录交接", () => {
     assert.equal(await sessionAccount(service, bearer), owner.accountId);
 
     assert.equal((await redeem(service, token)).status, 401);
-    // 桌面的会话不受影响。
+    // Desktop's session remains unaffected.
     assert.equal(await sessionAccount(service, owner.sessionToken), owner.accountId);
   });
 

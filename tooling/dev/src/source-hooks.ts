@@ -3,8 +3,8 @@ import { pathToFileURL } from "node:url";
 
 import { readWorkspacePackages, workspaceSource } from "./workspace-sources.ts";
 
-// `node --import ./tooling/dev/src/source-hooks.ts …`：开发入口与 Companion 子进程把 `@sigo/*`
-// 解析到本 worktree 的源码（见 workspace-sources.ts），由 Node 的类型擦除直接运行。
+// `node --import ./tooling/dev/src/source-hooks.ts ...`: resolves `@sigo/*` for dev entrypoints and Companion subprocesses
+// to this worktree's source files (see workspace-sources.ts), running directly via Node type stripping.
 const packages = readWorkspacePackages();
 
 registerHooks({

@@ -1,4 +1,4 @@
-/** 终端焦点动作的宿主、作用域与精确键位。Web 候选须先由本地校准确认。 */
+/** Host, scope, and exact bindings for terminal focus actions. Web candidates must be confirmed by local calibration first. */
 export const WEB_TERMINAL_EXIT_CANDIDATES = ["F12", "F9"] as const;
 export type WebTerminalExit = (typeof WEB_TERMINAL_EXIT_CANDIDATES)[number];
 export const DESKTOP_TERMINAL_EXIT = "Escape";

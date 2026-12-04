@@ -19,15 +19,15 @@ import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environ
 import { openDeviceRecords } from "./records-channel.ts";
 import { openTerminalScene } from "./scene-fixture.ts";
 
-// SIGO-72：另一方接管终端时，经中继查看的设备从控制记录里知道是谁接走的。
-// 受信设备接管带它在环境里的显示名；本机主人（本机工作台页面，桌面窗口同一身份，ADR-0014）接管显示为「这台电脑」。
-// 设备在 Node 侧经端到端加密隧道打开数据通道（ADR-0028），探针字节从终端输出的 KEYS[...] 读（协议夹具与真实 hc 探针同形）。
+// SIGO-72: When another party takes control of a terminal, devices viewing via Relay learn who took it from control records.
+// A Trusted device taking control carries its display name in the Environment; the Local owner (Local workbench page, sharing identity with the desktop window, ADR-0014) displays as "This computer".
+// Devices open a data channel on the Node side via an end-to-end encrypted tunnel (ADR-0028); probe bytes are read from KEYS[...] in terminal output (protocol fixture matches real hc probe format).
 
 test.setTimeout(120_000);
 
 const GRID = { cols: 80, rows: 24 };
 
-/** 从环境的终端目录找到探针 t7 所在 core（真实 core 的 id 不是名字）。 */
+/** Find the core hosting probe t7 from the Environment's terminal directory (real core IDs are not names). */
 async function probeCore(target: EnvironmentTarget, device: TestDevice, session: string) {
   let coreId: string | undefined;
   await expect(async () => {
@@ -43,7 +43,7 @@ async function probeCore(target: EnvironmentTarget, device: TestDevice, session:
   return coreId!;
 }
 
-/** 经中继打开数据通道挂上探针，后台读控制记录和画面里探针收到的字节。 */
+/** Open a data channel via Relay and mount the probe; read control records and probe-received bytes in the background. */
 async function observe(
   target: EnvironmentTarget,
   device: TestDevice,
@@ -74,7 +74,7 @@ async function observe(
   let nextSeq = 1;
   return {
     state,
-    /** 按 GRID 接管，等回执；返回这次接管的代次（输入要带上）。 */
+    /** Take control at GRID dimensions and wait for receipt; return the epoch of this takeover (must be included in input). */
     async take() {
       takeId += 1;
       records.send({ kind: "take", mountId, takeId, ...GRID });
@@ -82,7 +82,7 @@ async function observe(
       expect(control).toMatchObject({ take: "taken", owner: "self" });
       return control.epoch;
     },
-    /** 带某个接管代次发输入；代次已过期时 Companion 不写并回执被拒（PTY 收不到）。 */
+    /** Send input with a takeover epoch; when the epoch is stale, Companion drops it and replies with rejection (PTY never receives it). */
     send(epoch: number, text: string) {
       records.send({ kind: "input", mountId, epoch, seq: nextSeq++, data: Buffer.from(text) });
     },
@@ -109,7 +109,7 @@ test("受信设备接管带显示名；被接走后旧回执不再送达，接�
       expect(a.state.control).toMatchObject({ owner: "none" });
       expect(a.state.control).not.toHaveProperty("holder");
 
-      // A 接管并发出一段输入。
+      // A takes control and sends input.
       const first = await a.take();
       await expect
         .poll(() => b.state.control)
@@ -120,7 +120,7 @@ test("受信设备接管带显示名；被接走后旧回执不再送达，接�
       a.send(first, "a");
       await expect.poll(() => a.state.keys).toBe("61");
 
-      // B 接管：A 收到带 B 显示名的控制事件，A 的旧回执不再送达（「继续只读」）。
+      // B takes control: A receives a control event with B's display name, and A's stale receipt stops delivering ("Keep observing").
       await b.take();
       await expect
         .poll(() => a.state.control)
@@ -128,10 +128,10 @@ test("受信设备接管带显示名；被接走后旧回执不再送达，接�
           owner: "other",
           holder: { kind: "device", name: "MacBook Pro" },
         });
-      // 旧代次的输入被丢掉：下面的有序屏障确认这几个字节没进 PTY。
+      // Input from the stale epoch is dropped: the ordered barrier below confirms these bytes never entered the PTY.
       a.send(first, "lost\r");
 
-      // A「接回来并发送」：接管后发一次草稿，探针收到的字节正好是这段文本。
+      // A "Take control and send": take control then send the draft once; the probe receives the exact text bytes.
       const again = await a.take();
       await expect
         .poll(() => b.state.control)
@@ -142,8 +142,8 @@ test("受信设备接管带显示名；被接走后旧回执不再送达，接�
       a.send(again, "继续\r");
       const draft = Buffer.from("继续\r").toString("hex");
       await expect.poll(() => a.state.keys).toBe("61" + draft);
-      // 有序屏障：同一条控制代次再发一个字节。PTY 按序收到输入，屏障字节出现时，草稿若重复送达必然排在它前面，
-      // 所以两边画面上的字节必须正好是「草稿一次 + 屏障」。
+      // Ordered barrier: send one more byte on the same control epoch. PTY receives input in order; when the barrier byte appears,
+      // any duplicate draft delivery would precede it, so both screens must show "draft once + barrier".
       a.send(again, ".");
       await expect.poll(() => a.state.keys).toBe("61" + draft + "2e");
       await expect.poll(() => b.state.keys).toBe("61" + draft + "2e");
@@ -173,9 +173,9 @@ test("本机工作台标题栏写出刚输入设备的显示名和行列，继�
     linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
     const phone = await createDevice();
     const session = await linked.trust(phone, { name: "Ada 的 iPhone", kind: "phone" });
-    // 本机浏览器的按键经数据通道交给 Companion（ADR-0028），送到 core 的字节以夹具 / 探针为准。
+    // Keystrokes in the local browser go through the data channel to Companion (ADR-0028); bytes delivered to core are verified by the fixture/probe.
     const probe = core;
-    // 本机工作台：同一个 Companion 的本机页面，本机主人身份（与桌面窗口一样，持有者是「这台电脑」）。
+    // Local workbench: local page of the same Companion, Local owner identity (same as desktop window, holder is "This computer").
     await page.goto(await linked.signInLocal(page));
     await openTerminalScene(page, page.getByRole("link", { name: "pill-probe" }));
     await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible();
@@ -188,14 +188,14 @@ test("本机工作台标题栏写出刚输入设备的显示名和行列，继�
       await probeCore(linked.target, phone, session),
     );
     try {
-      // 手机输入：标题栏写「Ada 的 iPhone 刚输入过」，尺寸跟着手机定下的行列。
+      // Phone types: header shows "<name> just typed", and dimensions follow the cols/rows set by the phone.
       const receipt = await a.take();
       await expect(page.locator('[data-slot="pane-other-input"]')).toHaveText(
         "Ada 的 iPhone just typed",
       );
       await expect(page.locator('[data-slot="pane-grid"]')).toHaveText(`${GRID.cols}×${GRID.rows}`);
 
-      // 本机第一次按键即接回：手机看到被「这台电脑」接走，旧回执不再送达。
+      // First local keystroke takes control back: phone sees takeover by "This computer", and its stale receipt stops delivering.
       const output = page.getByRole("region", { name: "Terminal screen" });
       await output.press("Enter");
       await page.keyboard.type("x");
@@ -204,10 +204,10 @@ test("本机工作台标题栏写出刚输入设备的显示名和行列，继�
         .poll(() => a.state.control, { timeout: 15_000 })
         .toMatchObject({ owner: "other", holder: { kind: "computer" } });
       a.send(receipt, "x");
-      // 等浏览器这一键真的写进 core（`x` = 78），再让手机接走。
+      // Wait for that browser keystroke (`x` = 78) to actually reach core before letting the phone take control.
       await expect.poll(async () => (await probe.probe()).keys, { timeout: 15_000 }).toBe("78");
 
-      // G6a（SIGO-110）：浏览器在输入时被手机接走，标题栏下出现提示；没有「接回来」按钮。
+      // G6a (SIGO-110): browser is taken over by phone while typing; a banner appears below the header with no "Take control" button.
       const banner = page.locator('[data-slot="pane-takeover"]');
       await expect(banner).toHaveCount(0);
       const phoneAgain = await a.take();
@@ -216,7 +216,7 @@ test("本机工作台标题栏写出刚输入设备的显示名和行列，继�
         "The view now lays out at the other device's size; type here to switch back to this computer's size.",
       );
       await expect(banner.getByRole("button")).toHaveCount(0);
-      // 在这里继续输入就切回本机尺寸，提示收起。
+      // Continuing to type here switches back to this computer's size and dismisses the banner.
       await output.press("Enter");
       await page.keyboard.type("y");
       await expect(banner).toHaveCount(0);
@@ -224,10 +224,10 @@ test("本机工作台标题栏写出刚输入设备的显示名和行列，继�
         .poll(() => a.state.control, { timeout: 15_000 })
         .toMatchObject({ owner: "other", holder: { kind: "computer" } });
       a.send(phoneAgain, "x");
-      // 手机再输入：字节送达，本机标题栏又写出手机的显示名与它定下的行列。
+      // Phone types again: bytes are delivered, and the local header shows the phone's display name and dimensions again.
       const third = await a.take();
       a.send(third, "y");
-      // 两次旧代次的 `x` 都没进 PTY：浏览器的 x、y 与手机的 y，按序各一次。
+      // Neither stale-epoch `x` entered the PTY: browser's x, y and phone's y, each once in order.
       await expect.poll(async () => (await probe.probe()).keys, { timeout: 15_000 }).toBe("787979");
       await expect.poll(() => a.state.keys).toBe("787979");
       await expect(page.locator('[data-slot="pane-other-input"]')).toHaveText(

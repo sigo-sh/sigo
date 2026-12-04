@@ -1,4 +1,4 @@
-// 屏幕 SAB 的打包行（SIGO-283 `@sigo/terminal-vt/screen` 的格式）按 layout.ts 的约定手写字面量，独立于解析 worker。
+// Screen SAB packed rows (SIGO-283 `@sigo/terminal-vt/screen` format) hand-written per layout.ts conventions, independent of the parser worker.
 use super::*;
 use crate::grid::{
     Cell, Color, Cursor, CursorShape, Grid, TextKey, TextRef, UnderlineStyle, attrs,
@@ -51,7 +51,7 @@ fn screen_resizes_grid_and_sets_cursor() {
             shape: CursorShape::Block
         }
     );
-    // 光标不在视口（flags 没有 visible 位）时不画。
+    // Cursor is not drawn when outside the viewport (flags lacks the visible bit).
     set_screen(
         &mut grid,
         &Screen {
@@ -129,7 +129,7 @@ fn packed_row_joins_grapheme_extras() {
         cell('x' as u32, 0, 0, 0),
     ]);
     let mut extras = no_extras();
-    // 一条字素记录：kind 1、长度 1，覆盖 x=0，附加码位 U+1F3FD。
+    // One grapheme record: kind 1, len 1, covering x=0, extra codepoint U+1F3FD.
     extras[0] = 3;
     extras[1] = (1 << 24) | 1;
     extras[2] = 0;
@@ -161,7 +161,7 @@ fn packed_row_rejects_wrong_length_and_out_of_range_row() {
 
 #[test]
 fn packed_row_carries_underline_style() {
-    // 样式 bit 13–15 是下划线样式（ghostty：1 单线、2 双线、3 波浪、4 点线、5 虚线），任意样式时 bit 2 置位。
+    // Style bits 13-15 are underline style (ghostty: 1 single, 2 double, 3 curly, 4 dotted, 5 dashed); bit 2 is set for any style.
     let mut grid = Grid::new(1, 1);
     set_screen(
         &mut grid,
@@ -203,7 +203,7 @@ fn packed_rows_batch_applies_selected_rows_with_optional_extras() {
         },
     );
     grid.clear_dirty();
-    // 批量只写第 0 行和第 2 行，第 1 行保持干净空白。
+    // Batch writes only row 0 and row 2, keeping row 1 clean and blank.
     let mut cells = Vec::new();
     cells.extend(row(&[
         cell('A' as u32, PALETTE | 2, 0, 0),
@@ -215,7 +215,7 @@ fn packed_rows_batch_applies_selected_rows_with_optional_extras() {
         cell(0, 0, 0, SPACER_TAIL),
         cell('!' as u32, 0, 0, 0),
     ]));
-    // 第 0 行无附加区（len=0），第 2 行有一条多码点字素附加记录。
+    // Row 0 has no extras (len=0); row 2 has one multi-codepoint grapheme extra record.
     let extras = [3u32, (1 << 24) | 1, 0, 0x1F3FD];
     let extra_spans = [0u32, 0, 0, 4];
     apply_packed_rows(&mut grid, &[0, 2], &cells, &extras, &extra_spans).unwrap();
@@ -224,7 +224,7 @@ fn packed_rows_batch_applies_selected_rows_with_optional_extras() {
     assert!(grid.is_dirty(2));
     assert_eq!(grid.screen_text(), "AB\n\n👍🏽!");
 
-    // 全部行都无附加区时，extras 和 extra_spans 均可传空切片。
+    // When no rows have extras, both extras and extra_spans can be passed as empty slices.
     grid.clear_dirty();
     let plain = row(&[
         cell('x' as u32, 0, 0, 0),
@@ -253,12 +253,12 @@ fn packed_rows_batch_rejects_invalid_lengths_and_spans() {
         },
     );
     let one_row = row(&[cell('a' as u32, 0, 0, 0), cell('b' as u32, 0, 0, 0)]);
-    // cells 长度不足两行
+    // cells length is shorter than two rows
     assert!(apply_packed_rows(&mut grid, &[0, 1], &one_row, &[], &[]).is_err());
-    // 行号越界
+    // Row index out of bounds
     assert!(apply_packed_rows(&mut grid, &[2], &one_row, &[], &[]).is_err());
-    // extra_spans 长度既不是 0 也不是 rows.len() * 2
+    // extra_spans length is neither 0 nor rows.len() * 2
     assert!(apply_packed_rows(&mut grid, &[0], &one_row, &[], &[0]).is_err());
-    // extra_spans 区间越出 extras
+    // extra_spans range exceeds extras
     assert!(apply_packed_rows(&mut grid, &[0], &one_row, &[0, 0], &[1, 3]).is_err());
 }

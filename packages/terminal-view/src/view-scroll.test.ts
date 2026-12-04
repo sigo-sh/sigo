@@ -2,8 +2,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { ScrollPosition } from "./view-scroll.ts";
 
-// 按行 / 按页滚轮的缓动（SIGO-192）：时间由调用方给的帧时间戳推进，这里直接喂时间戳，不等真实的显示帧，
-// 负载高、帧变慢时结论不变。视图层（smooth-scroll.test.ts）只验终态。
+// Line / page wheel easing (SIGO-192): time advances via caller-supplied frame timestamps fed directly here instead of waiting for real display frames,
+// so behavior under heavy load or slow frames remains deterministic. The view layer (smooth-scroll.test.ts) checks only the final state.
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -43,7 +43,7 @@ describe("滚动缓动", () => {
     expect(seen.every((value, index) => index === 0 || value >= (seen[index - 1] ?? 0))).toBe(true);
     expect(scroll.offset).toBe(3);
     expect(scroll.fraction).toBe(0);
-    // 落到目标后不再要帧。
+    // Stop requesting frames once the target is reached.
     const before = renders();
     scroll.step(now + 16);
     expect(renders()).toBe(before);

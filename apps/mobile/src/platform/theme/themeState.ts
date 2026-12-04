@@ -2,16 +2,16 @@ import { createContext, use } from "react";
 
 import type { ResolvedTheme } from "./themePreference.ts";
 
-/** 调色板与字号阶梯按平台各出一份（token mode 的 platform 维）。 */
+/** Palettes and type ramps are generated per platform (the platform dimension of token modes). */
 export type MobilePlatform = "ios" | "android";
 
 /**
- * 当前渲染主题的发布态。默认 dark = Sigo 工作台；`ThemeProvider` 用 OS appearance 覆盖它。
- * 这里刻意没有持久化 / 选择界面：当前 App 没有主题设置入口，最小状态即可。
+ * Published state for the active rendered theme. Defaults to dark = Sigo workbench; `ThemeProvider` overrides it from OS appearance.
+ * Intentionally has no persistence or selector UI: the app currently has no theme setting, so minimal state suffices.
  */
 export const ThemeContext = createContext<ResolvedTheme>("dark");
 
-/** 当前平台；`ThemeProvider` 按 `Platform.OS` 覆盖。组件不判断平台，只经调色板取值。 */
+/** Active platform; `ThemeProvider` overrides this from `Platform.OS`. Components read from the palette instead of branching on platform. */
 export const PlatformContext = createContext<MobilePlatform>("ios");
 
 export function useResolvedTheme(): ResolvedTheme {

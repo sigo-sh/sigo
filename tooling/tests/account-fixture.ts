@@ -8,7 +8,7 @@ import { fakeGitHub, GITHUB_AUTHORIZE_URL } from "../../apps/relay/test/fake-git
 import { startService, type TestService } from "../../apps/relay/test/service.ts";
 import { webAssetConfig } from "./web-assets-config.ts";
 
-// 账号路径的浏览器夹具：独立托管的 Web 站点 + 本地 Worker（账号服务），GitHub 由替身扮演，不走真实 OAuth。
+// Browser fixture for account routes: standalone hosted Web site + local Worker (Account Service), with a fake GitHub instead of real OAuth.
 
 async function freePort() {
   const server = createServer();
@@ -20,15 +20,16 @@ async function freePort() {
 }
 
 /**
- * 模拟用户在 GitHub 授权页点「授权」或「取消」。Playwright 不拦截重定向链里的后续请求，
- * 所以在服务的登录入口处取到它的响应（含 OAuth state cookie），把去 GitHub 的跳转直接改写成回调。
+ * Simulate the user clicking "Authorize" or "Cancel" on GitHub's consent page. Playwright does not intercept
+ * subsequent requests in a redirect chain, so this intercepts the Service's sign-in entrypoint, captures its
+ * response (including the OAuth state cookie), and rewrites the GitHub redirect directly to the callback.
  */
 export async function routeGitHub(
   page: Page,
   github: ReturnType<typeof fakeGitHub>,
   approve = true,
 ) {
-  // 本机工作台页面登录时起点带 `?origin=`（落回本机页面），一并拦下。
+  // Local workbench sign-in carries `?origin=` (to return to the local page); intercept that too.
   await page.route(/\/v1\/web\/sign-in\/github(?:\?.*)?$/, async (route) => {
     const response = await route.fetch({ maxRedirects: 0 });
     const authorize = new URL(response.headers()["location"] ?? "");
@@ -39,13 +40,13 @@ export async function routeGitHub(
     else callback.searchParams.set("error", "access_denied");
     await route.fulfill({ response, headers: { ...response.headers(), location: callback.href } });
   });
-  // 兜底：任何真实 GitHub 请求都视为测试失误。
+  // Fallback: treat any real request to GitHub as a test bug.
   await page.route("https://github.com/**", (route) => route.abort());
 }
 
 /**
- * 在 127.0.0.1 的空闲端口上起一个账号服务（「自建服务」）。`declaredOrigin` 模拟把
- * SIGO_SERVICE_ORIGIN 配成别的地址；返回实际可访问的地址 `address`。
+ * Start an Account Service ("self-hosted service") on a free port on 127.0.0.1. `declaredOrigin` simulates
+ * configuring SIGO_SERVICE_ORIGIN to a different address; returns the actual reachable `address`.
  */
 export async function startLocalService(options: {
   webOrigin: string;
@@ -69,9 +70,9 @@ export async function startLocalService(options: {
 
 export interface AccountSite {
   service: TestService;
-  /** 静态托管的 Web origin。 */
+  /** Static hosted Web origin. */
   webOrigin: string;
-  /** Web 入口（「我的电脑」，未登录时去登录页）：`${Web}/?service=<服务 origin>`。 */
+  /** Web entry ("My computers", or sign-in when unauthenticated): `${Web}/?service=<service origin>`. */
   entry: string;
   dispose(): Promise<void>;
 }
@@ -89,7 +90,7 @@ export async function startAccountSite(
     assets: {
       directory: fileURLToPath(new URL("../../apps/web/dist", import.meta.url)),
       binding: "ASSETS",
-      // 与官方站点同一份配置（读 apps/web/wrangler.jsonc）：path 路由对应不到文件时回退 SPA 壳。
+      // Same config as the official site (reads apps/web/wrangler.jsonc): fall back to SPA shell when a path matches no asset.
       assetConfig: webAssetConfig(),
     },
     host: "127.0.0.1",
@@ -109,7 +110,7 @@ export async function startAccountSite(
   };
 }
 
-/** 让页面以指定账号会话打开：把 Bearer 预置进 localStorage（与 Web 登录后保存的位置相同）。 */
+/** Open pages signed into the given account session by seeding the Bearer token into localStorage (same key as Web sign-in). */
 export async function signInAs(page: Page, service: TestService, sessionToken: string) {
   await page.addInitScript(([key, token]) => localStorage.setItem(key, token), [
     `sigo-account:${service.origin.origin}`,

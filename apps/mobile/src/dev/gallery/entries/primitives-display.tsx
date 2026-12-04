@@ -1,4 +1,4 @@
-// Gallery：展示原语（卡片、行、状态、骨架、二维码）。
+// Gallery: display primitives (cards, rows, status indicators, skeletons, QR codes).
 import { useState } from "react";
 import { Text, View } from "react-native";
 

@@ -1,10 +1,10 @@
-// 功能自持 sheet 的请求生命周期——React-free，原生 sheet 经 SheetDriver 注入。
+// Request lifecycle for a feature-owned sheet -- React-free, with the native sheet injected via SheetDriver.
 //
-// 一个 SheetController 对应一只功能内声明的 <Sheet>；每次 present() 是一个请求，结果恰好结算一次：
-//   · confirmed：功能调 confirm(value)；cancelled：取消键 / 遮罩 / 下拉 / 返回键 / 让位 / 卸载；
-//   · failed：原生呈现抛错；declined：本 sheet 已有被接纳的请求在跑，新请求被明确谢绝。
-// 结算时机 = 原生关闭完成（didDismiss 或 dismiss() 落定）：调用方在结果里接下一张 sheet 时，当前这张已真正离场。
-// 关闭中再次 present() 排队，等原生关闭完成后接续呈现。
+// One SheetController corresponds to one feature-declared <Sheet>; each present() is a request that settles exactly once:
+//   - confirmed: feature calls confirm(value); cancelled: cancel button / backdrop / swipe-down / back button / yield / unmount;
+//   - failed: native presentation throws; declined: this sheet already has an accepted request running, so the new request is explicitly declined.
+// Settlement timing = native dismissal finished (didDismiss or dismiss() settled): when the caller presents the next sheet on outcome, the current one has already left.
+// Calling present() again while dismissing queues the request and presents after native dismissal completes.
 import {
   acquirePresentationSlot,
   reportSheetPresence,
@@ -18,15 +18,15 @@ export type SheetOutcome<T> =
   | { readonly status: "declined" };
 
 export interface SheetController<T> {
-  /** 呈现并返回本次请求的结果；永不 reject。 */
+  /** Present and return the outcome of this request; never rejects. */
   readonly present: () => Promise<SheetOutcome<T>>;
-  /** 以 value 确认本次请求并关闭（结果在关闭完成后结算）。无在场请求时无操作。 */
+  /** Confirm this request with value and dismiss (outcome settles after dismissal completes). No-op if no active request. */
   readonly confirm: (value: T) => void;
-  /** 取消本次请求并关闭。无在场请求时无操作。 */
+  /** Cancel this request and dismiss. No-op if no active request. */
   readonly cancel: () => void;
 }
 
-/** 原生 sheet 的最小驱动面（生产 = TrueSheet 实例）。 */
+/** Minimal driver surface for a native sheet (production = TrueSheet instance). */
 export interface SheetDriver {
   readonly present: () => Promise<void>;
   readonly dismiss: () => Promise<void>;
@@ -53,7 +53,7 @@ const CANCELLED = { status: "cancelled" } as const;
 
 const sessions = new WeakMap<object, SheetSession<never>>();
 
-/** 控制器 → 会话（只给 `<Sheet>` 用，不进 ui 入口）。 */
+/** Controller -> session (internal to `<Sheet>`, not exported from ui entrypoint). */
 export function sessionOf<T>(controller: SheetController<T>): SheetSession<T> {
   const session = sessions.get(controller);
   if (session === undefined) throw new Error("Sheet controller must come from useSheet()");
@@ -69,9 +69,9 @@ export class SheetSession<T> {
   private slot: PresentationSlot | null = null;
   private covering = false;
   private dismissEventSeen = false;
-  /** 已由 dismiss() 落定结算、其 didDismiss 事件尚未到达的次数（到达即吞掉）。 */
+  /** Count of requests already settled by dismiss() whose didDismiss event has not yet arrived (swallowed on arrival). */
   private staleDismissEvents = 0;
-  /** 每次呈现 +1：`<Sheet>` 用作错误边界的 key，崩过的 body 下次打开重新挂载。 */
+  /** Increments on each presentation: `<Sheet>` uses it as the error boundary key so a crashed body remounts on next open. */
   private presentations = 0;
   private readonly listeners = new Set<() => void>();
 
@@ -85,7 +85,7 @@ export class SheetSession<T> {
     sessions.set(this.controller, this as unknown as SheetSession<never>);
   }
 
-  /** `<Sheet>` 挂载时绑定原生驱动与叠放父层；返回解绑（卸载 = 结算未决请求为取消）。 */
+  /** Bind the native driver and stack parent when `<Sheet>` mounts; returns unbind (unmount settles pending requests as cancelled). */
   attach(binding: Binding): () => void {
     this.binding = binding;
     return () => {
@@ -104,7 +104,7 @@ export class SheetSession<T> {
     return () => this.listeners.delete(listener);
   }
 
-  /** 带开场准备的请求；`prepare` 只在本请求被接纳并轮到它呈现时调用一次。 */
+  /** Request with setup callback; `prepare` is called once when this request is accepted and about to present. */
   request(prepare: (() => void) | undefined): Promise<SheetOutcome<T>> {
     return new Promise((resolve) => {
       const request: Request<T> = { resolve, prepare, settled: false };
@@ -180,7 +180,7 @@ export class SheetSession<T> {
     binding.driver.dismiss().then(done, done);
   }
 
-  /** 让位：互不相关的 sheet 要呈现 / 整栈收起，本 sheet 按取消关闭。 */
+  /** Yield: an unrelated sheet is presenting or the stack is dismissing; close this sheet as cancelled. */
   private release = () => {
     const queued = this.queued;
     this.queued = null;

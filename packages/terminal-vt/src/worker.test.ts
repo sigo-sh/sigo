@@ -11,7 +11,7 @@ const available = vtWasmPath() !== undefined || process.env.CI !== undefined;
 const encoder = new TextEncoder();
 let module: WebAssembly.Module;
 
-/** 内存 WorkerScope：同步驱动 startVtWorker，便于观测同步发布、帧号变化与优先级调度。 */
+/** In-memory WorkerScope: drives startVtWorker synchronously to observe sync publishing, frame numbers, and priority scheduling. */
 function createMemoryWorker() {
   let onMessage: ((message: unknown) => void) | undefined;
   const posted: FromWorker[] = [];
@@ -69,7 +69,7 @@ describe.runIf(available)("解析 worker 调度与积压发布节制（SIGO-323�
     const before = screen.read();
     if (!before) throw new Error("未读到初始画面");
 
-    // 同步投递单键回显，不 await 任何宏任务/微任务，SAB 当场已更新。
+    // Deliver single-key echo synchronously without awaiting any macrotask or microtask; SAB is updated immediately.
     worker.deliver({ t: "write", id: "a", bytes: encoder.encode("x") });
     const after = screen.read();
     if (!after) throw new Error("未读到更新画面");
@@ -86,7 +86,7 @@ describe.runIf(available)("解析 worker 调度与积压发布节制（SIGO-323�
     const initial = screen.read();
     if (!initial) throw new Error("未读到初始画面");
 
-    // 连续压入 16 个 64 KiB 切片（1 MiB）加末尾标记行：中间不应每个 64 KiB 切片都 publish 一次。
+    // Push 16 consecutive 64 KiB slices (1 MiB) plus an end marker: should not publish once per 64 KiB slice in between.
     const slice = encoder
       .encode(`${"A".repeat(60)}\r\n`.repeat(Math.ceil(WRITE_SLICE_BYTES / 62)))
       .subarray(0, WRITE_SLICE_BYTES);
@@ -98,10 +98,10 @@ describe.runIf(available)("解析 worker 调度与积压发布节制（SIGO-323�
     const afterFlood = screen.read();
     if (!afterFlood) throw new Error("未读到刷屏后画面");
     expect(screen.lines().some((line) => line.includes("END-MARKER"))).toBe(true);
-    // 16+ 切片的连续积压，SAB 发布次数远低于 16 次（节制冗余发布）。
+    // With a 16+ slice backlog, SAB publish count stays well below 16 (throttles redundant publishes).
     expect(afterFlood.frame - initial.frame).toBeLessThan(10);
 
-    // DEC 2026 同步输出压住发布，超时后放行，关闭后恢复。
+    // DEC 2026 synchronized output holds publishing, releases after timeout, and resumes when disabled.
     const beforeSync = afterFlood.frame;
     worker.deliver({ t: "write", id: "a", bytes: encoder.encode("\x1b[?2026h\r\nHELD-LINE") });
     await worker.request((req) => ({ t: "flush", req }));
@@ -137,19 +137,19 @@ describe.runIf(available)("解析 worker 调度与积压发布节制（SIGO-323�
     floodScreen.read();
     focusScreen.read();
 
-    // 先往 flood 灌 2 MiB 积压（含末尾标记 FLOOD-END），再往 focus 写单字节回显。
+    // Queue a 2 MiB backlog into flood first (with trailing FLOOD-END), then write a single-byte echo to focus.
     const chunk = encoder.encode(`${"F".repeat(58)}\r\n`.repeat(1100));
     for (let i = 0; i < 32; i += 1) worker.deliver({ t: "write", id: "flood", bytes: chunk });
     worker.deliver({ t: "write", id: "flood", bytes: encoder.encode("\r\nFLOOD-END") });
     worker.deliver({ t: "write", id: "focus", bytes: encoder.encode("Z") });
 
-    // focus 应在 flood 远未排空（还没看到 FLOOD-END）前就已立刻发布 "Z"。
+    // focus should publish "Z" immediately long before flood drains (before FLOOD-END appears).
     focusScreen.read();
     floodScreen.read();
     expect(focusScreen.lines()[0]).toBe("Z");
     expect(floodScreen.lines().some((line) => line.includes("FLOOD-END"))).toBe(false);
 
-    // 最终 flush 后 flood 的全部内容也完整到位。
+    // After the final flush, all of flood's content arrives intact.
     await worker.request((req) => ({ t: "flush", req }));
     floodScreen.read();
     expect(floodScreen.lines().some((line) => line.includes("FLOOD-END"))).toBe(true);
@@ -162,10 +162,10 @@ describe.runIf(available)("解析 worker 调度与积压发布节制（SIGO-323�
         calls.push({ message, transfer });
       },
       listen() {
-        // 纯路由断言无需回复
+        // Pure routing assertion; no reply needed.
       },
       terminate() {
-        // 无需释放
+        // No cleanup needed.
       },
     });
     const engine = createTerminalEngine({ module, spawn, workers: 2 });
@@ -185,7 +185,7 @@ describe.runIf(available)("解析 worker 调度与积压发布节制（SIGO-323�
       await Promise.resolve();
       expect(calls.at(-1)?.transfer).toEqual([ownBuf.buffer]);
 
-      // subarray 视图不转移整个底层 buffer，避免误伤同缓冲其他切片。
+      // Do not transfer the entire backing buffer for a subarray view, avoiding breaking sibling slices.
       const parent = new Uint8Array(16);
       const view = parent.subarray(4, 8);
       engine.write("t1", view, { transfer: true });
@@ -198,7 +198,7 @@ describe.runIf(available)("解析 worker 调度与积压发布节制（SIGO-323�
 
   it("early 回放期间同步快路径触发内存溢出后立即中止，不执行后续写入也不重复上报 overflow", async () => {
     const worker = createMemoryWorker();
-    // 在 init 完成前先入队 mount 与两条小包 write（都会进入 early 队列，init 后同步回放）。
+    // Enqueue mount and two small writes before init completes (both enter the early queue and replay synchronously after init).
     worker.deliver({ t: "init", module, memoryLimitBytes: 1 });
     worker.deliver({ t: "mount", id: "a", cols: 40, rows: 6, scrollback: 100 });
     worker.deliver({ t: "write", id: "a", bytes: encoder.encode("FIRST") });
@@ -207,7 +207,7 @@ describe.runIf(available)("解析 worker 调度与积压发布节制（SIGO-323�
     await expect.poll(() => worker.posted.some((m) => m.t === "overflow")).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 10));
 
-    // 只上报一次 overflow，且第二条写入（SECOND）已被中止未发布到屏幕。
+    // Only one overflow is reported, and the second write (SECOND) is aborted before publishing to the screen.
     const overflows = worker.posted.filter((m) => m.t === "overflow");
     expect(overflows).toHaveLength(1);
     const buffer = worker.screens.get("a");

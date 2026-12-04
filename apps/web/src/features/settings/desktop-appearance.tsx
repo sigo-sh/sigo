@@ -20,8 +20,8 @@ import {
 } from "./appearance.ts";
 import { TerminalAppearance } from "./desktop-terminal-appearance.tsx";
 
-// 桌面「外观」设置页：DeskAppearance 画板。主题（跟随系统 / 深色 / 浅色）、终端（字体、字号、
-// 配色，见 desktop-terminal-appearance.tsx）、布局密度、侧栏已完成折叠。
+// Desktop "Appearance" settings page (DeskAppearance board): theme (Follow system / Dark / Light), terminal
+// (font, font size, color scheme; see desktop-terminal-appearance.tsx), layout density, and sidebar done collapse.
 
 const THEMES: { value: ThemePreference; label: string }[] = [
   { value: "system", label: "Follow system" },
@@ -34,7 +34,7 @@ const DENSITIES: { value: Density; label: string }[] = [
   { value: "compact", label: "Compact" },
 ];
 
-/** 一种主题下的工作台缩略：侧栏条加两行强调色线；`.dark` / `.light` 作用域取该主题的 token。 */
+/** Workbench thumbnail for a theme: sidebar strip plus two accent bars; `.dark` / `.light` scope supplies the theme's tokens. */
 function ThemeScene({ scheme, className }: { scheme: ResolvedTheme; className?: string }) {
   return (
     <span className={cn(scheme, "flex bg-surface-canvas", className)}>
@@ -57,7 +57,7 @@ function ThemePreview({ theme }: { theme: ThemePreference }) {
   );
 }
 
-/** 设置页小节：画板的小节标题是 body 600，与「账号与设备」页一致。 */
+/** Settings section: board uses body 600 section headings, matching the "Account & devices" page. */
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="flex flex-col gap-2.5">

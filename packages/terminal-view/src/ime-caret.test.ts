@@ -65,7 +65,7 @@ describe("组合期间输入框贴住光标格", () => {
     await compose("ni");
     await nextFrame();
     expect(m.view.getScroll().offset).toBe(0);
-    // 最后一行「L29」写在第 5 行（下标 4），光标在它之后。
+    // Last line "L29" is written on row 5 (index 4); the cursor sits right after it.
     expect(focusedInputRect(m)).toEqual(cellRect(m, 3, 4));
   });
 
@@ -76,7 +76,7 @@ describe("组合期间输入框贴住光标格", () => {
     m.view.setAppearance({ fontSize: 24 });
     await nextFrame();
     expect(focusedInputRect(m)).toEqual(cellRect(m, 4, 0));
-    // 输入框字号与终端一致，系统候选框按同样的行高排在光标格下沿。
+    // Input font size matches the terminal so the OS candidate window aligns below the cursor cell at the same line height.
     const input = document.activeElement;
     if (!(input instanceof HTMLElement)) throw new Error("没有聚焦的输入元素");
     expect(getComputedStyle(input).fontSize).toBe("24px");

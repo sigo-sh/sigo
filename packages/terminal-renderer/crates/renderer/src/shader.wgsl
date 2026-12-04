@@ -1,23 +1,23 @@
-// 每格一个实例：一个四边形同时画底色、字形（图集覆盖度）、下划线与删除线；光标是 SOLID 实例。
-// 混色在 gamma 空间里做（mix(底, 字, 覆盖度)），与 Canvas 2D 的合成一致；画布格式取非 sRGB。
+// One instance per cell: a single quad draws background, glyph (atlas coverage), underline, and strikethrough; cursor uses SOLID instances.
+// Blending is done in gamma space (mix(bg, fg, coverage)), matching Canvas 2D compositing; the canvas format is non-sRGB.
 
 const GLYPH: u32 = 1u;
 const SOLID: u32 = 2u;
 const UNDERLINE: u32 = 4u;
 const STRIKE: u32 = 8u;
-// 不随亚行滚动平移（滚动条，SIGO-192）。
+// Do not translate with sub-row scrolling (scrollbar, SIGO-192).
 const PINNED: u32 = 16u;
-// 下划线样式（bit 8–10，ghostty 同值）：0/1 单线、2 双线、3 波浪、4 点线、5 虚线。
+// Underline style (bits 8-10, matching ghostty values): 0/1 single, 2 double, 3 curly, 4 dotted, 5 dashed.
 const UNDERLINE_STYLE_SHIFT: u32 = 8u;
 const TAU: f32 = 6.2831853;
 
-// `scroll.x`：亚行滚动的下移量（设备像素，SIGO-192）；`scroll.y` 未用。
+// `scroll.x`: sub-row scroll downward offset (device pixels, SIGO-192); `scroll.y` is unused.
 struct Uniforms {
     viewport: vec2<f32>,
     underline: vec2<f32>,
     strike: vec2<f32>,
     scroll: vec2<f32>,
-    // 格子原点在视口里的位置（设备像素，SIGO-286 单画布的留白）。
+    // Cell grid origin in the viewport (device pixels, padding for SIGO-286 single canvas).
     origin: vec2<f32>,
     pad: vec2<f32>,
 }
@@ -56,34 +56,34 @@ fn vs_main(@builtin(vertex_index) index: u32, instance: Instance) -> Varyings {
     return out;
 }
 
-/// 像素行 [row, row+1) 与带 [band.x, band.y) 的重叠比例：1px 线落在半像素上时与 Canvas 一样分到两行。
+/// Overlap ratio between pixel row [row, row+1) and band [band.x, band.y): a 1px line at a half-pixel splits across two rows like Canvas.
 fn band_coverage(row: f32, band: vec2<f32>) -> f32 {
     return clamp(min(row + 1.0, band.y) - max(row, band.x), 0.0, 1.0);
 }
 
-/// 下划线在这个像素上的覆盖度：`row` 是格内像素行，`x` 是画布像素列（点线、虚线、波浪按它排，相邻格接得上）。
+/// Underline coverage at this pixel: `row` is the cell-local pixel row, `x` is the canvas pixel column (dotted, dashed, and curly patterns align to it so adjacent cells connect seamlessly).
 fn underline_coverage(row: f32, x: f32, style: u32) -> f32 {
     let band = u.underline;
     let thickness = max(band.y - band.x, 1.0);
     if style == 2u {
-        // 双线：原位一条，上方隔两线宽再一条（往下会出格；线落在半像素上会糊成两行，隔一线宽会连成一片）。
+        // Double: one line in place, another two line-widths above (going downward would clip outside the cell; a half-pixel line blurs across two rows and a 1-width gap would merge into a solid block).
         let upper = band - vec2<f32>(3.0 * thickness);
         return max(band_coverage(row, band), band_coverage(row, upper));
     }
     if style == 3u {
-        // 波浪：以原线为中心上下摆一线宽，一个周期八线宽；按像素中心到曲线的竖向距离抗锯齿。
+        // Curly: oscillates one line-width above and below the base line with an 8-width period; antialiased by vertical distance from pixel center to curve.
         let center = (band.x + band.y) * 0.5;
         let wave = center + thickness * sin(x / (8.0 * thickness) * TAU);
         let distance = abs(row + 0.5 - wave);
         return clamp(thickness * 0.5 + 0.5 - distance, 0.0, 1.0);
     }
     if style == 4u {
-        // 点线：一线宽的点、一线宽的空。
+        // Dotted: one line-width dot, one line-width gap.
         let on = fract(floor(x / thickness) * 0.5) < 0.25;
         return select(0.0, band_coverage(row, band), on);
     }
     if style == 5u {
-        // 虚线：三线宽的段、两线宽的空。
+        // Dashed: three line-widths dash, two line-widths gap.
         let on = fract(x / (5.0 * thickness)) < 0.6;
         return select(0.0, band_coverage(row, band), on);
     }

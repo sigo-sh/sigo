@@ -17,16 +17,17 @@ import {
 import { isOfficial, officialService } from "./account/service-choice.ts";
 import { liveActivityKey } from "./live-activity-key.ts";
 
-// 自建服务经官方网关（ADR-0007、SIGO-83）：只有官方持有 sh.sigo.app 的 APNs key，登录自建服务时，
-// 官方 App 在官方网关登记一个推送安装，为每台电脑领一份推送凭据，随推送登记交给电脑。
-// 安装号在支持实时活动的 iPhone 上就是实时活动的安装号（Widget 按它找展示密钥），其他设备单独生成；
-// 安装密钥只在本机，网关只存它的哈希。
+// Custom service via official gateway (ADR-0007, SIGO-83): only the official app holds the APNs key for sh.sigo.app.
+// When signed in to a custom service, the official app registers a push installation on the official gateway and obtains
+// a push credential per computer, passing it along with the push registration to that computer.
+// On iPhones supporting Live Activities, the installation ID is the Live Activity installation ID (the Widget uses it
+// to locate the display key); other devices generate one separately. The installation secret stays on-device; the gateway stores only its hash.
 
 const storage = { keychainAccessible: AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 const INSTALLATION_SLOT = "sigo.push-installation";
 const secretSlot = (installation: string) => `sigo.push-installation-secret.${installation}`;
 
-/** 此刻该经官方网关推送的服务：登录的是自建服务、构建里有官方服务时为官方服务。 */
+/** Service that currently routes push through the official gateway: when signed in to a custom service and the build includes the official service. */
 function gatewayFor(service: URL): URL | undefined {
   if (!officialService || isOfficial(service)) return;
   return officialService;
@@ -80,8 +81,9 @@ async function call(
 }
 
 /**
- * 给一份推送登记（一台电脑）领官方网关凭据。登录官方服务、构建里没有官方服务或领取失败时为 undefined：
- * 推送照常登记，电脑按原来的路发（自建服务的网关或直连 Expo）。
+ * Obtain an official gateway credential for a push registration (one computer).
+ * Returns undefined when signed in to the official service, when no official service is configured in this build,
+ * or when issuance fails: push still registers, and the computer sends via its original path (custom gateway or direct Expo).
  */
 export async function gatewayCredentialFor(
   service: URL,
@@ -116,8 +118,9 @@ export async function gatewayCredentialFor(
 }
 
 /**
- * 登录自建服务时，实时活动 token 登记到官方网关（用安装密钥，不要账号会话）。返回 undefined 表示这个服务
- * 不走官方网关，调用方按原来的账号会话登记到服务本身；null 表示走官方网关但还没有安装密钥。
+ * When signed in to a custom service, register the Live Activity token with the official gateway (using the installation secret, not the account session).
+ * Returns undefined if this service does not route through the official gateway so the caller registers to the service via account session;
+ * returns null if it uses the official gateway but no installation secret exists yet.
  */
 export async function registerLiveActivityWithGateway(
   service: URL,
@@ -131,8 +134,9 @@ export async function registerLiveActivityWithGateway(
 }
 
 /**
- * 退出自建服务的账号：删除官方网关上的推送安装，所有电脑手里的凭据随之失效；本机换一把新的安装密钥。
- * 失败不挡退出（凭据只能把密封提醒发到这台手机，下次登记时会换新）。
+ * Sign out of a custom service account: delete the push installation on the official gateway so credentials held by all computers
+ * become invalid, and rotate the local installation secret on this device.
+ * Failure does not block sign-out (credentials can only send sealed reminders to this phone and will be replaced on next registration).
  */
 export async function forgetGatewayInstallation(service: URL): Promise<void> {
   const gateway = gatewayFor(service);
@@ -150,6 +154,6 @@ export async function forgetGatewayInstallation(service: URL): Promise<void> {
     await response.body?.cancel();
     if (response.ok) await deleteItemAsync(secretSlot(own.id), storage);
   } catch {
-    // 官方网关暂时连不上：凭据留到下次登记时由新凭据替换。
+    // Official gateway temporarily unreachable: credential remains until replaced by a new one on next registration.
   }
 }

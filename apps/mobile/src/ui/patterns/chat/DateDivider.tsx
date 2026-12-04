@@ -1,4 +1,4 @@
-// 日期分隔：居中一行小字，插在线程分隔标出的那条消息之前。
+// Date divider: centered small text line inserted before the message marked as a thread boundary.
 import { Text } from "react-native";
 
 import type { ChatTimeMark } from "./chatTypes.ts";

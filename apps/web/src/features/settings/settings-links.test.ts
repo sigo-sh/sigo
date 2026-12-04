@@ -7,7 +7,7 @@ import {
   settingsSections,
 } from "./settings-links.ts";
 
-// 各壳能看到哪些设置分区、默认打开哪个：桌面（Host + 本机）、本机浏览器（本机）、托管 Web（都没有）。
+// Which settings sections each shell exposes and which opens by default: desktop (Host + local), local browser (local), and hosted Web (neither).
 
 const desktop = { host: true, local: true };
 const localBrowser = { host: false, local: true };
