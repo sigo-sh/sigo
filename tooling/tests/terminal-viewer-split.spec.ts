@@ -168,14 +168,14 @@ for (const desktop of [false, true]) {
       await expect.poll(async () => (await probe()).keys).toBe("71");
       const before = await probe();
       const sample = viewer.locator('[data-layout-pane="sample"]');
-      const horizontal = viewer.locator('[data-layout-split="rows"] > [role="separator"]');
+      const horizontal = viewer.locator('[role="separator"][data-layout-split="rows"]');
       const canvas = sample.locator("canvas").first();
       const output = sample.getByRole("region", { name: "Terminal screen" });
       const fit = sample.getByRole("button", { name: "Fit view", exact: true });
       const original = sample.getByRole("button", { name: "Actual size", exact: true });
       await expect(fit).toBeVisible();
       const originalPicture = await picture(canvas);
-      const vertical = viewer.locator('[data-layout-split="columns"] > [role="separator"]');
+      const vertical = viewer.locator('[role="separator"][data-layout-split="columns"]');
       await requireScreenText(viewer);
       const readScreen = await captureScreen(viewer);
       await output.evaluate((el) => {

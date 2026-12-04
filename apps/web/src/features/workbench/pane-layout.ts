@@ -6,6 +6,8 @@
 // DOM cards and canvas pane rects use the exact same coordinates and align pixel-for-pixel in the same frame.
 import type { LayoutNode } from "@sigo/layout/contract";
 
+import { MIN_PANE_PIXELS } from "./split-weights.ts";
+
 export interface Rect {
   readonly x: number;
   readonly y: number;
@@ -107,6 +109,65 @@ export function layoutTab(input: TabLayoutInput, area: LayoutArea): TabGeometry 
   if (expanded) panes.set(expanded.id, rect(inner.x, inner.y, x1, y1));
   else place(input.root, inner.x, inner.y, x1, y1);
   return { panes, dividers };
+}
+
+/** 一根分隔线起拖时两侧子树沿主轴的下限。 */
+export interface DividerMinimums {
+  readonly minBefore: number;
+  readonly minAfter: number;
+}
+
+/**
+ * 拆分 `splitId` 的第 `index` 根分隔线两侧子树沿主轴（`vertical`）的下限，按引擎几何算（不读 DOM 结构）。窗格的下限由
+ * `leafMinimum(窗格, 主轴尺寸)` 给；异向的子树取各子树下限的最大值，同向嵌套的子树继续按自己的权重分配，保住最先
+ * 触到下限的一侧。`stackRows` 同 `layoutTab`（窄屏下 row 也竖排）。
+ */
+export function dividerMinimums(
+  root: LayoutNode,
+  target: { readonly splitId: string; readonly index: number },
+  geometry: TabGeometry,
+  axis: { readonly vertical: boolean; readonly stackRows?: boolean | undefined },
+  leafMinimum: (pane: string, size: number) => number,
+): DividerMinimums | undefined {
+  const { vertical, stackRows } = axis;
+  const children = findNode(root, target.splitId)?.children ?? [];
+  const before = children[target.index];
+  const after = children[target.index + 1];
+  if (!before || !after) return undefined;
+  /** 子树里窗格沿主轴占的范围（窗格矩形的并集）。 */
+  function extent(node: LayoutNode): number {
+    let from = Infinity;
+    let to = -Infinity;
+    for (const pane of leaves(node)) {
+      const box = geometry.panes.get(pane);
+      if (!box) continue;
+      from = Math.min(from, vertical ? box.y : box.x);
+      to = Math.max(to, vertical ? box.y + box.height : box.x + box.width);
+    }
+    return to > from ? to - from : 0;
+  }
+  function minimum(node: LayoutNode): number {
+    if (node.type !== "row" && node.type !== "column") {
+      const size = extent(node);
+      return size ? leafMinimum(node.id, size) : MIN_PANE_PIXELS;
+    }
+    const nested = (node.children ?? []).filter((child) => extent(child) > 0);
+    if (!nested.length) return MIN_PANE_PIXELS;
+    const along = node.type === "column" || !!stackRows;
+    if (along !== vertical) return Math.max(...nested.map(minimum));
+    const total = nested.reduce((sum, child) => sum + extent(child), 0);
+    return (
+      extent(node) -
+      total +
+      total * Math.max(...nested.map((child) => minimum(child) / extent(child)))
+    );
+  }
+  return { minBefore: minimum(before), minAfter: minimum(after) };
+}
+
+function leaves(node: LayoutNode): string[] {
+  if (node.type === "row" || node.type === "column") return (node.children ?? []).flatMap(leaves);
+  return [node.id];
 }
 
 function rect(x0: number, y0: number, x1: number, y1: number): Rect {

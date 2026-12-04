@@ -22,6 +22,7 @@ import {
   type PaneInsets,
 } from "./pane-insets.ts";
 import {
+  dividerMinimums,
   layoutTab,
   paneGridFor,
   storedWeights,
@@ -31,7 +32,8 @@ import {
   type TabGeometry,
 } from "./pane-layout.ts";
 import { PresizePlanner, type PresizeRun } from "./pane-presize.ts";
-import { MIN_PANE_PIXELS, type DragStart } from "./split-weights.ts";
+import { MIN_PANE_PIXELS } from "./split-weights.ts";
+import { minimumViewportSize } from "./terminal-viewport.ts";
 
 /** Input provided to the stage for one tab. */
 export interface StageTab {
@@ -90,6 +92,16 @@ interface TabState extends Omit<StageTab, "presented"> {
   readonly drafts: Map<string, SplitDraft>;
   geometry: TabGeometry | undefined;
   gap: number;
+}
+
+/** Actual main-axis sizes and lower bounds on both sides of a divider (CSS pixels). */
+export interface DividerMeasure {
+  /** Both sides are arranged vertically (a column, or a stacked row on narrow screens). */
+  readonly vertical: boolean;
+  readonly before: number;
+  readonly after: number;
+  readonly minBefore: number;
+  readonly minAfter: number;
 }
 
 /** Readings from one relayout pass (for per-frame sampling and dev instrumentation). */
@@ -182,6 +194,8 @@ export class CanvasStage {
   /** Most recently measured cell metrics (all panes share the same font size setting). */
   #typicalCell: { width: number; height: number } | undefined;
   #size = { width: 0, height: 0 };
+  /** Whether the previous relayout was narrow (rows also stack vertically). */
+  #stackRows = false;
   #seq = 0;
   #disposed = false;
   readonly #presize = new PresizePlanner<StagePane>({
@@ -303,31 +317,35 @@ export class CanvasStage {
     this.relayout();
   }
 
-  /** Sizes and lower bounds on both sides of the divider at drag start (engine geometry, no DOM read). */
-  dragStart(
-    tab: TabKey,
-    splitId: string,
-    index: number,
-  ): (DragStart & { vertical: boolean }) | undefined {
+  /**
+   * Sizes and lower bounds on both sides of a divider (shared by pointer drag and keyboard resize):
+   * sizes come from engine geometry, and lower bounds are computed from the minimum cell grid each
+   * pane viewport in either subtree can hold (pane card insets plus two whole cells), without DOM nesting.
+   */
+  measureDivider(tab: TabKey, splitId: string, index: number): DividerMeasure | undefined {
     const state = this.#tabs.get(tab);
-    const node = state && findNode(state.root, splitId);
-    const divider = state?.geometry?.dividers.find(
+    const geometry = state?.geometry;
+    const divider = geometry?.dividers.find(
       (item) => item.splitId === splitId && item.index === index,
     );
-    if (!state || !node || !divider) return undefined;
-    const draft = state.drafts.get(splitId);
-    const stored = storedWeights(node);
-    const weights =
-      draft && draft.base.every((weight, at) => weight === stored[at]) ? draft.weights : stored;
-    return {
-      vertical: divider.vertical,
-      index,
-      weights,
-      before: divider.before,
-      after: divider.after,
-      minBefore: MIN_PANE_PIXELS,
-      minAfter: MIN_PANE_PIXELS,
-    };
+    if (!state || !geometry || !divider) return undefined;
+    const { vertical } = divider;
+    const minimums = dividerMinimums(
+      state.root,
+      { splitId, index },
+      geometry,
+      { vertical, stackRows: this.#stackRows },
+      (pane, size) => {
+        const viewport = this.#leaves
+          .get(tab, pane)
+          ?.querySelector<HTMLElement>(".terminal-viewport");
+        const box = viewport?.getBoundingClientRect();
+        const inner = box && (vertical ? box.height : box.width);
+        if (!viewport || !inner) return MIN_PANE_PIXELS;
+        return Math.max(MIN_PANE_PIXELS, size - inner + minimumViewportSize(viewport, vertical));
+      },
+    );
+    return minimums && { vertical, before: divider.before, after: divider.after, ...minimums };
   }
 
   registerLeaf(tab: TabKey, pane: string, element: HTMLElement | null): void {
@@ -430,6 +448,7 @@ export class CanvasStage {
     }
     const dpr = window.devicePixelRatio || 1;
     const stackRows = window.matchMedia?.(NARROW).matches ?? false;
+    this.#stackRows = stackRows;
     const area = { ...this.#size, dpr, stackRows };
     // Measure viewport position inside its card and cell origin using the previous layout pass (only relative offsets matter, independent of the card positions written below).
     if (measure) for (const entry of this.#panes.values()) this.#measure(entry);

@@ -48,7 +48,7 @@ async function dragWriter(
     z.object({ version: z.number() }).parse((await layoutRpc(socket, "doc.get")).result).version;
   const initialVersion = await version();
   const divider = page.locator(
-    `[data-layout-split="${vertical ? "columns" : "rows"}"] > [role="separator"]`,
+    `[role="separator"][data-layout-split="${vertical ? "columns" : "rows"}"]`,
   );
   await expect(divider).not.toHaveAttribute("aria-disabled", "true");
   const line = await divider.boundingBox();

@@ -1,7 +1,7 @@
 import type { LayoutNode } from "@sigo/layout/contract";
 import { describe, expect, it } from "vitest";
 
-import { layoutTab, paneGridFor } from "./pane-layout.ts";
+import { dividerMinimums, layoutTab, paneGridFor } from "./pane-layout.ts";
 
 const block = (id: string, weight?: number): LayoutNode => ({
   id,
@@ -118,6 +118,78 @@ describe("布局引擎：按布局树算窗格卡片与分隔线的几何（与�
       expect(rect.width).toBeGreaterThanOrEqual(0);
       expect(rect.height).toBeGreaterThanOrEqual(0);
     }
+  });
+});
+
+describe("分隔线两侧的下限：按引擎几何与每个窗格的下限算，不读 DOM 嵌套（SIGO-339）", () => {
+  const floors: Record<string, number> = { a: 120, b: 120, c: 30 };
+  const floor = (pane: string) => floors[pane] ?? 0;
+
+  it("两侧都是窗格：各取窗格自己的下限，窗格下限按主轴尺寸给", () => {
+    const root = row("r", [block("a"), block("b")]);
+    const geometry = layoutTab({ root }, { width: 412, height: 300, gap: 6, dpr: 1 });
+    const sizes: [string, number][] = [];
+    const result = dividerMinimums(
+      root,
+      { splitId: "r", index: 0 },
+      geometry,
+      { vertical: false },
+      (pane, size) => {
+        sizes.push([pane, size]);
+        return pane === "a" ? 120 : 150;
+      },
+    );
+    expect(result).toEqual({ minBefore: 120, minAfter: 150 });
+    // 内容区 400 宽，分隔线 6，两侧各 197。
+    expect(sizes).toEqual([
+      ["a", 197],
+      ["b", 197],
+    ]);
+  });
+
+  it("同向嵌套：子树按自己的权重分，保住最先触到下限的那个窗格", () => {
+    const root = row("r", [block("a"), row("s", [block("b"), block("c")])]);
+    const geometry = layoutTab({ root }, { width: 412, height: 300, gap: 6, dpr: 2 });
+    // 右侧子树 197 宽，去掉内层分隔线 6 余 191，b、c 各 95.5；b 要 120，整组要放大到 191 × 120 / 95.5 = 240，加回分隔线 246。
+    expect(
+      dividerMinimums(root, { splitId: "r", index: 0 }, geometry, { vertical: false }, floor),
+    ).toEqual({ minBefore: 120, minAfter: 246 });
+  });
+
+  it("异向嵌套：子树取各窗格下限的最大值", () => {
+    const root = row("r", [block("a"), column("s", [block("b"), block("c")])]);
+    const geometry = layoutTab({ root }, { width: 412, height: 300, gap: 6, dpr: 1 });
+    expect(
+      dividerMinimums(root, { splitId: "r", index: 0 }, geometry, { vertical: false }, floor),
+    ).toEqual({ minBefore: 120, minAfter: 120 });
+  });
+
+  it("窄屏下 row 竖排：按高度算，内层 row 与主轴同向", () => {
+    const root = row("r", [block("a"), row("s", [block("b"), block("c")])]);
+    const geometry = layoutTab(
+      { root },
+      { width: 400, height: 412, gap: 6, dpr: 2, stackRows: true },
+    );
+    expect(
+      dividerMinimums(
+        root,
+        { splitId: "r", index: 0 },
+        geometry,
+        { vertical: true, stackRows: true },
+        floor,
+      ),
+    ).toEqual({ minBefore: 120, minAfter: 246 });
+  });
+
+  it("拆分或分隔线不在布局里时没有读数", () => {
+    const root = row("r", [block("a"), block("b")]);
+    const geometry = layoutTab({ root }, { width: 412, height: 300, gap: 6, dpr: 1 });
+    expect(
+      dividerMinimums(root, { splitId: "r", index: 1 }, geometry, { vertical: false }, floor),
+    ).toBeUndefined();
+    expect(
+      dividerMinimums(root, { splitId: "x", index: 0 }, geometry, { vertical: false }, floor),
+    ).toBeUndefined();
   });
 });
 

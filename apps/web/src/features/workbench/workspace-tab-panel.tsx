@@ -178,54 +178,57 @@ export const WorkspaceTabPanel = memo(function WorkspaceTabPanel({
       data-scene-tab={tab.id}
       data-scene-layout={layoutVersion}
       data-panes={paneDensity(paneIds(root).length)}
-      data-engine-layout={stage ? "" : undefined}
+      data-engine-layout=""
     >
-      <LayoutTree
-        node={root}
-        engine={stage && { stage, tab: key }}
-        expanded={expanded}
-        resizeDisabled={disabled}
-        preview={splitPreview}
-        onAdjust={(target, element) => adjustable && actions.adjust(target, element)}
-        onResize={(change) => actions.resizeSplit(spaceId, tab.id, change)}
-        renderPane={(node) => {
-          const address = node.type === "block" ? node.content?.terminal : undefined;
-          const viewportKey = `sigo:viewport:${JSON.stringify([environmentId, coreId, tab.id, node.id, address])}`;
-          return (
-            <WorkspacePane
-              // Local core or this machine target recovered after disconnect: rotate key to remount and reconnect the Pane to the terminal stream.
-              key={`${viewportKey}:${recoveries}:${machineRecoveries}`}
-              viewportKey={viewportKey}
-              node={node}
-              reference={{ environmentId, coreId, address: address ?? "" }}
-              entry={terminals.find((item) => item.address === address)}
-              machineTarget={machine && { machine, recoveries: machineRecoveries }}
-              repository={repository}
-              focused={focused === node.id}
-              pane={{ spaceId, tabId: tab.id, paneId: node.id }}
-              expanded={expanded === node.id}
-              zoomDisabled={!canZoom}
-              resize={
-                visible && !expanded
-                  ? {
-                      disabled: !adjustable || !focusedDivider(root, node.id),
-                      onStart: () => actions.startResize(root, node.id),
-                    }
-                  : undefined
-              }
-              visible={live}
-              onFocus={() => actions.focus(node.id)}
-              onToggleExpand={() => actions.toggleZoom(node.id)}
-              closeDisabled={disabled}
-              onClose={() => actions.close(node.id)}
-              onEnd={() => actions.end(node.id)}
-              refreshTerminals={actions.refreshTerminals}
-              refreshLayout={actions.refreshLayout}
-              onViewers={(viewers) => actions.viewers(node.id, viewers)}
-            />
-          );
-        }}
-      />
+      {/* Render panes only once the stage is ready (SIGO-339): the stage is created in the same synchronous commit after mounting the main region, before the first frame; panes mount directly in the flat engine-laid-out structure without mounting under another layout first. */}
+      {stage && (
+        <LayoutTree
+          root={root}
+          engine={{ stage, tab: key }}
+          expanded={expanded}
+          resizeDisabled={disabled}
+          preview={splitPreview}
+          onAdjust={(target, element) => adjustable && actions.adjust(target, element)}
+          onResize={(change) => actions.resizeSplit(spaceId, tab.id, change)}
+          renderPane={(node) => {
+            const address = node.type === "block" ? node.content?.terminal : undefined;
+            const viewportKey = `sigo:viewport:${JSON.stringify([environmentId, coreId, tab.id, node.id, address])}`;
+            return (
+              <WorkspacePane
+                // Local core or this machine target recovered after disconnect: rotate key to remount and reconnect the Pane to the terminal stream.
+                key={`${viewportKey}:${recoveries}:${machineRecoveries}`}
+                viewportKey={viewportKey}
+                node={node}
+                reference={{ environmentId, coreId, address: address ?? "" }}
+                entry={terminals.find((item) => item.address === address)}
+                machineTarget={machine && { machine, recoveries: machineRecoveries }}
+                repository={repository}
+                focused={focused === node.id}
+                pane={{ spaceId, tabId: tab.id, paneId: node.id }}
+                expanded={expanded === node.id}
+                zoomDisabled={!canZoom}
+                resize={
+                  visible && !expanded
+                    ? {
+                        disabled: !adjustable || !focusedDivider(root, node.id),
+                        onStart: () => actions.startResize(root, node.id),
+                      }
+                    : undefined
+                }
+                visible={live}
+                onFocus={() => actions.focus(node.id)}
+                onToggleExpand={() => actions.toggleZoom(node.id)}
+                closeDisabled={disabled}
+                onClose={() => actions.close(node.id)}
+                onEnd={() => actions.end(node.id)}
+                refreshTerminals={actions.refreshTerminals}
+                refreshLayout={actions.refreshLayout}
+                onViewers={(viewers) => actions.viewers(node.id, viewers)}
+              />
+            );
+          }}
+        />
+      )}
     </div>
   );
 });

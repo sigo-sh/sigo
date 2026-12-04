@@ -247,39 +247,26 @@
 .workspace-tree[hidden] {
   display: none;
 }
-.layout-branch {
-  display: flex;
-  align-items: stretch;
-}
-.layout-branch[hidden],
-.layout-leaf[hidden] {
-  display: none;
-}
-.layout-column {
-  flex-direction: column;
-}
-.layout-branch,
+/* 窗格卡片与分隔线平铺在标签面板下（SIGO-339），位置与尺寸由布局引擎写在元素上。 */
 .layout-leaf {
-  flex: 1 1 0;
+  position: absolute;
+  display: flex;
   min-width: 0;
   min-height: 0;
 }
-.layout-leaf {
-  display: flex;
+.layout-leaf[hidden] {
+  display: none;
 }
-/* Dividers match the card gap width with a hit area extending 4px to each side; on hover, drag, or keyboard focus, an accent line appears down the center of the gap. */
+/* Dividers match the card gap width with a hit area extending 4px to each side; on hover, drag, or keyboard focus, an accent line appears down the center of the gap.
+   Dividers inside a column are horizontal (on narrow screens rows also stack vertically, see media query below). */
 .layout-divider {
-  position: relative;
+  position: absolute;
   z-index: 2;
-  flex: none;
-  width: var(--pane-gap);
   cursor: col-resize;
   touch-action: none;
   outline: none;
 }
-.layout-column > .layout-divider {
-  width: auto;
-  height: var(--pane-gap);
+.layout-divider[data-split="column"] {
   cursor: row-resize;
 }
 .layout-divider::before {
@@ -287,7 +274,7 @@
   position: absolute;
   inset: 0 -4px;
 }
-.layout-column > .layout-divider::before {
+.layout-divider[data-split="column"]::before {
   inset: -4px 0;
 }
 .layout-divider::after,
@@ -304,8 +291,8 @@
   opacity: 0;
   transition: opacity 120ms;
 }
-.layout-column > .layout-divider::after,
-.layout-column > .layout-divider > .layout-divider-preview {
+.layout-divider[data-split="column"]::after,
+.layout-divider[data-split="column"] > .layout-divider-preview {
   inset: calc(50% - 1px) 0;
 }
 .layout-divider:hover::after,
@@ -319,8 +306,8 @@
 .layout-divider[aria-disabled="true"]::after {
   opacity: 0;
 }
-/* Single canvas (SIGO-286): card and divider positions are computed by the layout engine and written onto elements (including outer margin); branch elements take no box.
-   Pane surfaces render onto one canvas in the main area, layered over cards (transparent outside panes, ignores pointer events). */
+/* Single canvas (SIGO-286): card and divider positions are computed by the layout engine and written onto elements (including outer margin);
+   pane surfaces render onto one canvas in the main area, layered over cards (transparent outside panes, ignores pointer events). */
 .workspace-stage[data-canvas-stage] {
   overflow: clip;
 }
@@ -329,12 +316,6 @@
 }
 .workspace-tree[data-engine-layout]:not([hidden]) {
   display: block;
-}
-.workspace-tree[data-engine-layout] .layout-branch:not([hidden]) {
-  display: contents;
-}
-.workspace-tree[data-engine-layout] :is(.layout-leaf, .layout-divider) {
-  position: absolute;
 }
 /* The canvas (z-index 1, first child of main area) must sit above card backgrounds and below z-indexed overlays inside cards (search bar, history boundary hint,
    jump-to-bottom): cards cannot create their own stacking context, so z-1 on the focused card does not apply here (cards never overlap, differing only in shadow order). */
@@ -378,7 +359,6 @@
     &,
     &
       :is(
-        .layout-branch,
         .layout-leaf,
         .layout-pane,
         [data-slot="pane-card-content"],
@@ -393,19 +373,14 @@
       min-height: var(--spacing-row);
     }
   }
-  .layout-row {
-    flex-direction: column;
-  }
-  .layout-row > .layout-divider {
-    width: auto;
-    height: var(--pane-gap);
+  .layout-divider[data-split="row"] {
     cursor: row-resize;
   }
-  .layout-row > .layout-divider::before {
+  .layout-divider[data-split="row"]::before {
     inset: -4px 0;
   }
-  .layout-row > .layout-divider::after,
-  .layout-row > .layout-divider > .layout-divider-preview {
+  .layout-divider[data-split="row"]::after,
+  .layout-divider[data-split="row"] > .layout-divider-preview {
     inset: calc(50% - 1px) 0;
   }
 }

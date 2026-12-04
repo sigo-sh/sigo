@@ -11,7 +11,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../../ui/index.ts";
-import { type DividerTarget, type SplitResize, measureDivider } from "./layout-tree.tsx";
+import type { DividerMeasure } from "./canvas-stage.ts";
+import type { DividerTarget, SplitResize } from "./layout-tree.tsx";
 import { pausePaneInput } from "./pane-requests.ts";
 import { consumeFocusKey, retainFocusKey } from "./shortcuts.ts";
 import { dragWeights, MIN_PANE_PIXELS, pairPercent, type DragStart } from "./split-weights.ts";
@@ -69,12 +70,14 @@ function editedIntent(
     return { kind: "resize-split", spaceId, tabId: selectedTabId, ...preview };
 }
 
+/** 分隔线两侧的尺寸与下限（布局引擎几何，见 `CanvasStage.measureDivider`）；分隔线不在当前布局里时 undefined。 */
+export type MeasureDivider = (target: DividerTarget) => DividerMeasure | undefined;
+
 function resizeGeometryChanged(
-  divider: HTMLElement | undefined,
+  now: DividerMeasure | undefined,
   start: DragStart,
   vertical: boolean,
 ): boolean {
-  const now = divider?.isConnected ? measureDivider(divider) : undefined;
   return (
     !now ||
     now.vertical !== vertical ||
@@ -100,6 +103,7 @@ export function useWorkspaceAdjustment({
   focused,
   version,
   blocked,
+  measure,
   submit,
 }: {
   spaceId: string | undefined;
@@ -107,6 +111,7 @@ export function useWorkspaceAdjustment({
   focused: string | undefined;
   version: number | undefined;
   blocked: boolean;
+  measure: MeasureDivider;
   submit: (intent: LayoutIntent, version: number) => boolean;
 }) {
   const [adjustment, setAdjustment] = useState<Adjustment | Invalidated>();
@@ -123,6 +128,8 @@ export function useWorkspaceAdjustment({
   const draft = current?.draft;
   const resizeStart = draft?.kind === "resize-split" ? draft.start : undefined;
   const resizeVertical = draft?.kind === "resize-split" ? draft.vertical : undefined;
+  const resizeTarget = draft?.kind === "resize-split" ? draft.target : undefined;
+  const measureNow = useEffectEvent(measure);
 
   useLayoutEffect(() => {
     if (adjustment === "layout-changed") toast.error("Layout changed. Start the adjustment again.");
@@ -130,10 +137,10 @@ export function useWorkspaceAdjustment({
       toast.error("Pane size changed. Start the adjustment again.");
   }, [adjustment]);
   useLayoutEffect(() => {
-    const divider = focusReturn.current?.fallback;
-    if (!divider || !resizeStart || resizeVertical === undefined) return;
+    const panel = focusReturn.current?.fallback?.closest(".workspace-tree");
+    if (!panel || !resizeTarget || !resizeStart || resizeVertical === undefined) return;
     const check = () => {
-      if (!resizeGeometryChanged(divider, resizeStart, resizeVertical)) return;
+      if (!resizeGeometryChanged(measureNow(resizeTarget), resizeStart, resizeVertical)) return;
       setAdjustment((state) =>
         typeof state === "object" &&
         state.draft.kind === "resize-split" &&
@@ -142,17 +149,16 @@ export function useWorkspaceAdjustment({
           : state,
       );
     };
+    // 卡片的位置与尺寸由布局引擎写在窗格元素上：任何一张卡片的盒子变了都重新核对这根分隔线两侧的几何。
     const observer = new ResizeObserver(check);
-    const parent = divider.parentElement;
-    if (parent) observer.observe(parent);
-    for (const sibling of [divider.previousElementSibling, divider.nextElementSibling])
-      if (sibling) observer.observe(sibling);
+    observer.observe(panel);
+    for (const leaf of panel.querySelectorAll("[data-layout-pane]")) observer.observe(leaf);
     window.addEventListener("resize", check);
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", check);
     };
-  }, [resizeStart, resizeVertical]);
+  }, [resizeTarget, resizeStart, resizeVertical]);
   const abandonFocus = useEffectEvent(() => {
     const previous = focusReturn.current;
     if (!previous) return;
@@ -202,10 +208,10 @@ export function useWorkspaceAdjustment({
     const children = branch?.children;
     if (!children?.[target.index + 1]) return false;
     const divider = visiblePanel()?.querySelector<HTMLElement>(
-      `[data-layout-split="${CSS.escape(target.splitId)}"] > [data-divider-index="${target.index}"]`,
+      `.layout-divider[data-layout-split="${CSS.escape(target.splitId)}"][data-divider-index="${target.index}"]`,
     );
     if (!divider || (opener && opener !== divider)) return false;
-    const measured = measureDivider(divider);
+    const measured = measure(target);
     if (!measured || measured.before + measured.after <= measured.minBefore + measured.minAfter)
       return false;
     const { vertical } = measured;
@@ -216,9 +222,9 @@ export function useWorkspaceAdjustment({
         vertical,
         children,
         start: {
+          ...measured,
           index: target.index,
           weights: children.map((child) => child.size?.weight ?? 1),
-          ...measured,
         },
         offset: 0,
       },
@@ -250,7 +256,7 @@ export function useWorkspaceAdjustment({
     const { draft, version } = current;
     if (
       draft.kind === "resize-split" &&
-      resizeGeometryChanged(focusReturn.current?.fallback, draft.start, draft.vertical)
+      resizeGeometryChanged(measure(draft.target), draft.start, draft.vertical)
     ) {
       setAdjustment("geometry-changed");
       return;

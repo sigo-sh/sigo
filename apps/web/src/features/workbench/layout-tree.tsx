@@ -3,13 +3,15 @@ import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode
 
 import type { CanvasStage, TabKey } from "./canvas-stage.ts";
 import { canRunShortcut, consumeFocusKey } from "./shortcuts.ts";
-import { MIN_PANE_PIXELS, dragWeights, pairPercent, type DragStart } from "./split-weights.ts";
-import { minimumViewportSize } from "./terminal-viewport.ts";
+import { dragWeights, pairPercent, type DragStart } from "./split-weights.ts";
 
 // Layout tree for the pane area: row / column split space by flex weight, with a draggable divider between adjacent panes.
 // Only local draft state changes during drag; onResize is committed once on release (resize-split).
-// Single canvas (SIGO-286, `engine`): card and divider positions are computed by the layout engine and written directly to elements (branch elements have no box);
-// drag drafts are forwarded synchronously to the engine in pointermove so cards, canvas, and rows/columns reflow on the same frame.
+// Flat rendering (SIGO-339): cards and dividers are direct children of the tab panel, keyed by pane id or split id plus following child id,
+// with positions computed by the single-canvas layout engine and written onto elements (SIGO-286). The tree only determines this flat list
+// (depth-first, preserving screen-reader and Tab order) without nested DOM: collapsing, splitting, or removing a nested cell keeps other panes
+// under the same parent so React never remounts them (preserving terminal connections, local VT mounts, canvas bindings, and focus).
+// Drag drafts are forwarded synchronously to the engine in pointermove so cards, canvas, and rows/columns reflow on the same frame.
 
 export interface SplitResize {
   splitId: string;
@@ -38,64 +40,6 @@ export function focusedDivider(node: LayoutNode, paneId: string): DividerTarget 
   );
 }
 
-/** Element bounding box; when laid out by the engine, branch elements have no box (display: contents), so take the union of their children. */
-function boxOf(element: Element): { width: number; height: number } {
-  const box = element.getBoundingClientRect();
-  if (box.width || box.height || getComputedStyle(element).display !== "contents") return box;
-  const boxes = Array.from(element.children, (child) => child.getBoundingClientRect()).filter(
-    (child) => child.width || child.height,
-  );
-  if (!boxes.length) return box;
-  const left = Math.min(...boxes.map((child) => child.left));
-  const top = Math.min(...boxes.map((child) => child.top));
-  const right = Math.max(...boxes.map((child) => child.right));
-  const bottom = Math.max(...boxes.map((child) => child.bottom));
-  return { width: right - left, height: bottom - top };
-}
-
-/** Read actual main axis; a row may also stack vertically on narrow screens. */
-export function measureDivider(divider: HTMLElement) {
-  const before = divider.previousElementSibling;
-  const after = divider.nextElementSibling;
-  const parent = divider.parentElement;
-  if (!before || !after || !parent) return undefined;
-  const vertical = getComputedStyle(parent).flexDirection.startsWith("column");
-  const size = (element: Element) => {
-    const box = boxOf(element);
-    return vertical ? box.height : box.width;
-  };
-  function minimum(node: Element): number {
-    if (node.classList.contains("layout-leaf")) {
-      const viewport = node.querySelector<HTMLElement>(".terminal-viewport");
-      if (!viewport || !size(viewport)) return MIN_PANE_PIXELS;
-      return Math.max(
-        MIN_PANE_PIXELS,
-        size(node) - size(viewport) + minimumViewportSize(viewport, vertical),
-      );
-    }
-    const children = Array.from(node.children).filter(
-      (child) => child.matches(".layout-branch, .layout-leaf") && size(child) > 0,
-    );
-    if (!children.length) return MIN_PANE_PIXELS;
-    if (vertical !== getComputedStyle(node).flexDirection.startsWith("column"))
-      return Math.max(...children.map(minimum));
-    // Same-axis nested subtrees keep allocating by their own weights, preserving the side that hits its minimum first.
-    const total = children.reduce((sum, child) => sum + size(child), 0);
-    return (
-      size(node) -
-      total +
-      total * Math.max(...children.map((child) => minimum(child) / size(child)))
-    );
-  }
-  return {
-    vertical,
-    before: size(before),
-    after: size(after),
-    minBefore: minimum(before),
-    minAfter: minimum(after),
-  };
-}
-
 /** Single-canvas layout engine and the tab this tree belongs to. */
 export interface TreeEngine {
   stage: CanvasStage;
@@ -103,8 +47,8 @@ export interface TreeEngine {
 }
 
 interface TreeProps {
-  node: LayoutNode;
-  engine?: TreeEngine | undefined;
+  root: LayoutNode;
+  engine: TreeEngine;
   expanded: string | undefined;
   /** Disable dragging when write-back is unavailable (layout not loaded or previous edit unconfirmed). */
   resizeDisabled: boolean;
@@ -114,91 +58,104 @@ interface TreeProps {
   renderPane: (node: LayoutNode) => ReactNode;
 }
 
-export function LayoutTree(props: TreeProps) {
-  const { node, expanded, renderPane, engine } = props;
-  const hidden = !!expanded && !containsPane(node, expanded);
-  if (node.type === "row" || node.type === "column")
-    return <LayoutBranch {...props} hidden={hidden} />;
-  return (
-    <div
-      ref={
-        engine &&
-        ((element) => {
-          engine.stage.registerLeaf(engine.tab, node.id, element);
-          return () => engine.stage.registerLeaf(engine.tab, node.id, null);
-        })
-      }
-      className="layout-leaf"
-      data-layout-pane={node.id}
-      tabIndex={-1}
-      hidden={hidden}
-      style={grow(node.size?.weight)}
-    >
-      {renderPane(node)}
-    </div>
-  );
+/** Draft weights for the split currently being dragged: valid only while the stored weights are unchanged (a post-commit snapshot invalidates the draft without flashing old ratios). */
+interface Draft {
+  splitId: string;
+  base: string;
+  weights: number[];
 }
 
-function grow(weight: number | undefined) {
-  return typeof weight === "number" && weight > 0 ? { flexGrow: weight } : undefined;
-}
+/** Flattened sequence of layout tree items (depth-first): panes and dividers between adjacent siblings. */
+type TreeItem =
+  | { kind: "pane"; node: LayoutNode }
+  | { kind: "divider"; split: LayoutNode; index: number; next: string };
 
-function LayoutBranch({ hidden, ...props }: TreeProps & { hidden: boolean }) {
-  const { node, expanded, resizeDisabled, onResize, onAdjust, preview, engine } = props;
-  const children = node.children ?? [];
-  const stored = children.map((child) => child.size?.weight ?? 1);
-  // Draft stays valid only while these weights in layout are unchanged: a new snapshot after write-back brings new weights and invalidates the draft without flashing old ratios.
-  const base = JSON.stringify(children.map((child) => [child.id, child.size?.weight ?? null]));
-  const [draft, setDraft] = useState<{ base: string; weights: number[] }>();
-  const weights = draft?.base === base ? draft.weights : stored;
-
-  function commit(next: readonly number[]) {
-    if (next.every((weight, index) => weight === stored[index])) return;
-    onResize({
-      splitId: node.id,
-      sizes: children.map((child, index) => ({ id: child.id, weight: next[index] ?? 1 })),
-    });
+function flatten(node: LayoutNode, items: TreeItem[] = []): TreeItem[] {
+  if (node.type !== "row" && node.type !== "column") {
+    items.push({ kind: "pane", node });
+    return items;
   }
+  (node.children ?? []).forEach((child, index) => {
+    if (index > 0) items.push({ kind: "divider", split: node, index: index - 1, next: child.id });
+    flatten(child, items);
+  });
+  return items;
+}
 
-  return (
-    <div
-      className={`layout-branch layout-${node.type}`}
-      data-layout-split={node.id}
-      hidden={hidden}
-      style={grow(node.size?.weight)}
-    >
-      {children.map((child, index) => {
-        const weight = weights[index];
-        const sized: LayoutNode =
-          weight === undefined ? child : { ...child, size: { ...child.size, weight } };
-        return [
-          index > 0 && !expanded && (
-            <SplitDivider
-              key={`divider:${child.id}`}
-              index={index - 1}
-              engine={engine && { ...engine, splitId: node.id }}
-              orientation={node.type === "row" ? "vertical" : "horizontal"}
-              weights={weights}
-              disabled={resizeDisabled}
-              preview={
-                preview?.splitId === node.id && preview.index === index - 1 ? preview : undefined
-              }
-              onAdjust={(element) => onAdjust({ splitId: node.id, index: index - 1 }, element)}
-              onDraft={(next) => setDraft({ base, weights: next })}
-              onCommit={commit}
-            />
-          ),
-          <LayoutTree key={child.id} {...props} node={sized} />,
-        ];
-      })}
-    </div>
+/** Identity key for a split's stored weights: once layout weights change (new snapshot after write-back), any older draft no longer applies. */
+function weightsBase(split: LayoutNode): string {
+  return JSON.stringify(
+    (split.children ?? []).map((child) => [child.id, child.size?.weight ?? null]),
   );
+}
+
+export function LayoutTree({
+  root,
+  engine,
+  expanded,
+  resizeDisabled,
+  onResize,
+  onAdjust,
+  preview,
+  renderPane,
+}: TreeProps) {
+  const [draft, setDraft] = useState<Draft>();
+  return flatten(root).map((item) => {
+    if (item.kind === "pane") {
+      const { node } = item;
+      return (
+        <div
+          key={`pane:${node.id}`}
+          ref={(element) => {
+            engine.stage.registerLeaf(engine.tab, node.id, element);
+            return () => engine.stage.registerLeaf(engine.tab, node.id, null);
+          }}
+          className="layout-leaf"
+          data-layout-pane={node.id}
+          tabIndex={-1}
+          hidden={!!expanded && expanded !== node.id}
+        >
+          {renderPane(node)}
+        </div>
+      );
+    }
+    // 放大时只有那个窗格，分隔线不出现。
+    if (expanded) return null;
+    const { split, index } = item;
+    const splitId = split.id;
+    const children = split.children ?? [];
+    const stored = children.map((child) => child.size?.weight ?? 1);
+    const base = weightsBase(split);
+    const weights = draft?.splitId === splitId && draft.base === base ? draft.weights : stored;
+    return (
+      <SplitDivider
+        key={`divider:${splitId}:${item.next}`}
+        splitId={splitId}
+        split={split.type === "row" ? "row" : "column"}
+        index={index}
+        engine={engine}
+        weights={weights}
+        disabled={resizeDisabled}
+        preview={preview?.splitId === splitId && preview.index === index ? preview : undefined}
+        onAdjust={(element) => onAdjust({ splitId, index }, element)}
+        onDraft={(next) => setDraft({ splitId, base, weights: next })}
+        onCommit={(next) => {
+          if (next.every((weight, at) => weight === stored[at])) return;
+          onResize({
+            splitId,
+            sizes: children.map((child, at) => ({ id: child.id, weight: next[at] ?? 1 })),
+          });
+        }}
+      />
+    );
+  });
 }
 
 function SplitDivider({
+  splitId,
+  split,
   index,
   engine,
-  orientation,
   weights,
   disabled,
   preview,
@@ -206,10 +163,11 @@ function SplitDivider({
   onDraft,
   onCommit,
 }: {
+  splitId: string;
+  /** Direction of the owning split: vertical bar inside a row, horizontal bar inside a column (rows stack vertically on narrow screens via CSS). */
+  split: "row" | "column";
   index: number;
-  engine: (TreeEngine & { splitId: string }) | undefined;
-  /** Divider orientation: vertical line inside a row, horizontal line inside a column. */
-  orientation: "vertical" | "horizontal";
+  engine: TreeEngine;
   weights: readonly number[];
   disabled: boolean;
   preview: SplitPreview | undefined;
@@ -222,15 +180,13 @@ function SplitDivider({
   );
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     if (disabled || event.button !== 0) return;
-    const measured = engine
-      ? engine.stage.dragStart(engine.tab, engine.splitId, index)
-      : measureDivider(event.currentTarget);
+    const measured = engine.stage.measureDivider(engine.tab, splitId, index);
     if (!measured) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = {
       vertical: measured.vertical,
-      start: { index, weights, ...measured },
+      start: { ...measured, index, weights },
       pointer: measured.vertical ? event.clientY : event.clientX,
       latest: [...weights],
     };
@@ -242,7 +198,7 @@ function SplitDivider({
     const pointer = current.vertical ? event.clientY : event.clientX;
     current.latest = dragWeights(current.start, pointer - current.pointer);
     // Single canvas: pass synchronously to the layout engine first (cards, canvas, and rows/columns update this frame); React draft only feeds screen-reader values.
-    engine?.stage.setDraft(engine.tab, engine.splitId, current.latest);
+    engine.stage.setDraft(engine.tab, splitId, current.latest);
     onDraft(current.latest);
   }
 
@@ -271,18 +227,17 @@ function SplitDivider({
 
   return (
     <div
-      ref={
-        engine &&
-        ((element) => {
-          engine.stage.registerDivider(engine.tab, engine.splitId, index, element);
-          return () => engine.stage.registerDivider(engine.tab, engine.splitId, index, null);
-        })
-      }
+      ref={(element) => {
+        engine.stage.registerDivider(engine.tab, splitId, index, element);
+        return () => engine.stage.registerDivider(engine.tab, splitId, index, null);
+      }}
       className="layout-divider"
+      data-layout-split={splitId}
+      data-split={split}
       data-divider-index={index}
       role="separator"
       aria-label="Resize pane"
-      aria-orientation={orientation}
+      aria-orientation={split === "row" ? "vertical" : "horizontal"}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={pairPercent(weights, index)}

@@ -422,7 +422,7 @@ function CoreWorkspace({
   // Single canvas (ADR-0028, SIGO-286): one canvas in the main region with layout computed by the client layout engine.
   const [stageElement, setStageElement] = useState<HTMLDivElement | null>(null);
   const stage = useCanvasStage(stageElement);
-  // When an external layout change unmounts the focused Pane (split collapses after removing a neighbor, or the focused Pane itself is removed), hand focus to the remaining focused Pane.
+  // When an external layout change removes the focused Pane, hand focus to the remaining focused Pane.
   // While a local layout change is in flight (splits arrange focus after their receipt) or a focus destination is already queued (pendingPaneFocus), let them take over first.
   usePaneFocusRecovery(
     stageElement,
@@ -999,6 +999,10 @@ function CoreWorkspace({
     focused,
     version: layout.data?.version,
     blocked: adjustmentBlocked,
+    measure: (target) =>
+      stage && space && tab
+        ? stage.measureDivider(tabKey(space.id, tab.id), target.splitId, target.index)
+        : undefined,
     submit: (intent, version) =>
       (intent.kind === "move-tab"
         ? moveTab(intent.tabId, intent.index, version)

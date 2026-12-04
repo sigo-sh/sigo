@@ -1,10 +1,11 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 
 // When layout is changed elsewhere (Herdr App closes a pane after a program exits, or another device
-// closes a pane), the focused element may unmount with its pane: removing an adjacent pane collapses
-// a split so the remaining pane reparents and remounts, or the focused pane itself is removed. The
+// closes a pane) and the focused pane itself is removed, the focused element unmounts with it so the
 // browser drops focus to body and keys stop reaching any terminal. Consistent with Herdr App, focus
-// goes to the current focused pane in layout, keeping input active if it was active before.
+// goes to the current focused pane in layout, keeping input active if it was active before. Removing
+// a neighbor or collapsing a split no longer unmounts remaining panes (flat pane rendering, SIGO-339),
+// so this only handles removal of the focused pane itself.
 
 interface HeldFocus {
   spaceId: string;
@@ -52,7 +53,7 @@ export function usePaneFocusRecovery(
     if (previous.spaceId !== current?.spaceId || previous.tabId !== current.tabId) return;
     restore(previous.input);
   });
-  // Verify after each commit: unmounting happens during commit, and remounted panes are already connected here.
+  // Verify after each commit: unmounting happens during commit, and the pane taking over focus is already connected here.
   useLayoutEffect(() => {
     recover();
   });

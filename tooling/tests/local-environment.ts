@@ -32,6 +32,14 @@ export async function localPresizes(
   });
 }
 
+/** 本页经数据通道挂上的终端（测试构建的埋点 `sigoLocalMounts`，SIGO-339），按挂载顺序。 */
+export async function localMounts(page: Page): Promise<{ address: string; mountId: number }[]> {
+  return page.evaluate(() => {
+    const mounts: unknown = Reflect.get(globalThis, "sigoLocalMounts");
+    return Array.isArray(mounts) ? structuredClone(mounts) : [];
+  });
+}
+
 export interface LocalEnvironmentOptions {
   /** Test root directory: Companion state is placed in `<root>/state`, and HOME points here. */
   root: string;
