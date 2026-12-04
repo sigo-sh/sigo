@@ -198,9 +198,13 @@ function peer() {
   const reader = new TerminalRecordReader(decodeDownstreamRecord);
   const records: DownstreamRecord[] = [];
   const ended: string[] = [];
+  let resolveClosed: (reason: string) => void = () => undefined;
+  const closed = new Promise<string>((resolve) => (resolveClosed = resolve));
   return {
     records,
     ended,
+    /** 通道关闭时兑现为结束原因；等事件，不推进（可能是假的）时钟。 */
+    closed,
     transport: {
       send(bytes: Uint8Array) {
         records.push(...reader.push(bytes));
@@ -209,6 +213,7 @@ function peer() {
       drained: () => Promise.resolve(),
       close(reason: string) {
         ended.push(reason);
+        resolveClosed(reason);
       },
     },
     /** Terminal bytes received by a mount (concatenated, hex). */
@@ -841,11 +846,14 @@ test("受信设备出示 observe 证明才能打开；撤权时已开通道立�
   }
 });
 
-test("另一个进程（sigo devices revoke）撤销设备：已开通道在 100 ms 内以 access_revoked 结束", async () => {
+test("另一个进程（sigo devices revoke）撤销设备：已开通道靠文件通知以 access_revoked 结束，不靠轮询", async () => {
   const { channels } = fakeCore({ t1: [Uint8Array.of(0x41)] });
   const device = await trustedDevice();
   // CLI opens the same state directory in its own process to revoke; Companion's Access does not receive an in-process callback.
   const cli = new Access(device.root);
+  // 开通道前冻结定时器：轮询实现永远不会触发，只有文件系统通知能结束通道。不量墙钟，负载下也成立。
+  // 撤销后等关闭事件而不是 expect.poll（poll 在假时钟下会推进定时器，轮询实现也能过）。
+  vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
   try {
     const workbench = deviceWorkbenchAccess(device.access, device.session);
     expect(channels.authorize(workbench, device.observeProof())).toBeUndefined();
@@ -854,11 +862,11 @@ test("另一个进程（sigo devices revoke）撤销设备：已开通道在 100
     send(channel, { kind: "mount", mountId: 1, visible: true, reference: reference("t1") });
     await expect.poll(() => client.output(1)).toBe("41");
 
-    const revokedAt = performance.now();
     cli.revokeLocalDevice(device.deviceId);
-    await expect.poll(() => client.ended, { interval: 5 }).toEqual(["access_revoked"]);
-    expect(performance.now() - revokedAt).toBeLessThan(100);
+    await expect(client.closed).resolves.toBe("access_revoked");
+    expect(client.ended).toEqual(["access_revoked"]);
   } finally {
+    vi.useRealTimers();
     cli.close();
     device.access.close();
   }

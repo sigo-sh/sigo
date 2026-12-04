@@ -458,9 +458,10 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
       expect(duringSync?.directory.cores[0]?.terminals.length).toBeGreaterThanOrEqual(2);
 
       // Wait for backoff auto-resubscribe to finish: reuses the same framed connection and freshness returns to fresh.
+      // Wait for the resubscribe call itself before waiting for fresh (checking fresh alone could match the pre-resubscribe state).
+      await expect.poll(() => core.stats().subscribeCalls).toBe(2);
       await expect.poll(() => projection.getSnapshot()?.localCore.freshness).toBe("fresh");
       expect(core.stats().framedConnections).toBe(1);
-      expect(core.stats().subscribeCalls).toBe(2);
       const recovered = projection.getSnapshot()!;
       expect(recovered.localCore.state).toBe("connected");
       expect(recovered.localCore.freshness).toBe("fresh");

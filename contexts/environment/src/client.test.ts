@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import {
   computeEnvironmentStreamRetryDelay,
@@ -47,12 +47,18 @@ describe("@sigo/environment/client 共享环境流辅助", () => {
   });
 
   test("pauseWithWake 在 wake 触发时提前结束等待", async () => {
-    const controller = new AbortController();
-    const wake = new AbortController();
-    const startedAt = Date.now();
-    setTimeout(() => wake.abort(), 20);
-    await pauseWithWake(5_000, controller.signal, wake.signal);
-    expect(Date.now() - startedAt).toBeLessThan(500);
+    // 假定时器不推进：5 秒的等待只可能被 wake 提前结束；没被唤醒就一直挂着，由用例时限判红。
+    vi.useFakeTimers();
+    try {
+      const controller = new AbortController();
+      const wake = new AbortController();
+      const paused = pauseWithWake(5_000, controller.signal, wake.signal);
+      wake.abort();
+      await paused;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("reduceEnvironmentStreamEvent 统一判定恢复跃迁、本机 core 失联态与跳号重同步", () => {

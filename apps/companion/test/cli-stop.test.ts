@@ -99,12 +99,8 @@ test("中继不回应关闭握手时 sigo start 收到 SIGTERM 仍及时退出",
   await expect.poll(() => output, { timeout: 10_000 }).toMatch(/Listening at /);
 
   const exited = once(started, "exit");
-  const stopping = performance.now();
   started.kill("SIGTERM");
-  const timedOut = new Promise<"timed out">((resolve) => {
-    setTimeout(() => resolve("timed out"), 5_000).unref();
-  });
-  expect(await Promise.race([exited.then(() => "exited" as const), timedOut])).toBe("exited");
-  expect(performance.now() - stopping).toBeLessThan(5_000);
+  // 挂着等关闭握手时进程永远不退出，由测试超时兜住；不量墙钟，负载下也不误报。
+  await exited;
   expect(started.exitCode).toBe(0);
 });

@@ -243,13 +243,15 @@ test("单次目录超时保留上次目录并标待同步，同会话其他 RPC 
   // Hold the next explicit directory refresh (terminal.list) beyond the 3s timeout.
   const held = core.holdNextList();
   const slowDirectoryPromise = api("/api/terminals", { refresh: true });
+  let slowDirectorySettled = false;
+  void slowDirectoryPromise.finally(() => (slowDirectorySettled = true));
   await held.requested;
 
-  // While terminal.list is stuck, doc.get on the same long-lived session must finish immediately without blocking.
-  const layoutStarted = performance.now();
+  // While terminal.list is stuck, doc.get on the same long-lived session must finish without blocking: it returns
+  // before the stalled directory refresh (which waits for the 3s timeout). Comparing order rather than wall clock holds under load.
   const layoutReply = await api("/api/layout", { coreId: "core-slow-1" });
   expect(layoutReply.status).toBe(200);
-  expect(performance.now() - layoutStarted).toBeLessThan(1_000);
+  expect(slowDirectorySettled).toBe(false);
   expect(core.stats().docCalls).toBeGreaterThanOrEqual(1);
 
   // After the directory request times out at 3s, since core is still alive, return 200 + cached directory + freshness: "stale".

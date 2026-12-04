@@ -94,11 +94,13 @@ test("本机工作台：目录响应超过 3 秒时保留窗格并标待同步�
     expect(proxy.closeEventStreams()).toBeGreaterThanOrEqual(1);
     await held.firstHeld;
 
-    // Other RPCs (doc.get) on the same persistent session must remain immediately available while terminal.list is stalled.
-    const layoutStart = performance.now();
+    // Other RPCs (doc.get) on the same persistent session must remain immediately available while terminal.list is stalled:
+    // it returns before the 3s directory refresh timeout, before the UI enters "Syncing". Comparing order instead of wall clock holds under load.
     const layoutReply = await owner("/api/layout", { coreId });
     expect(layoutReply.status).toBe(200);
-    expect(performance.now() - layoutStart).toBeLessThan(1_500);
+    expect(
+      await page.locator('[data-slot="directory-freshness"]', { hasText: "待同步" }).count(),
+    ).toBe(0);
 
     // After waiting past the 3s single directory RPC timeout, the UI shows "Syncing" with no global core-unreachable banner and undimmed panes.
     const freshness = page.locator('[data-slot="directory-freshness"]');

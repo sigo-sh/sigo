@@ -111,13 +111,17 @@ test("core 不回复时 stop() 中止进行中的请求并及时返回", async (
   const post = localClient(companion.port);
   const token = companion.localWorkbenchUrl().searchParams.get("token");
   expect((await post("/api/local/session", { token })).status).toBe(200);
-  const layout = post("/api/layout", { coreId: "silent-core" }).catch(() => undefined);
-  await documentRequested;
-
-  const started = performance.now();
-  await companion.stop();
-  companion = undefined;
-  // core RPC has a 3-second timeout; stopping must finish well before that instead of waiting for the request to time out.
-  expect(performance.now() - started).toBeLessThan(1_000);
-  await layout;
+  // core RPC has a 3-second timeout; stopping must actively abort the request instead of waiting for it to time out.
+  // Freezing timers before sending the request ensures the timeout never fires, so an implementation that waits for
+  // timeout will hang (caught by the test timeout) without measuring wall clock under load.
+  vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
+  try {
+    const layout = post("/api/layout", { coreId: "silent-core" }).catch(() => undefined);
+    await documentRequested;
+    await companion.stop();
+    companion = undefined;
+    await layout;
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -60,10 +60,14 @@ describe("添加手机的一次性登录交接", () => {
   test("兑换得到同一账号的新会话（带会话 cookie），5 分钟有效，第二次兑换被拒", async () => {
     service = await startService();
     const owner = await createTestAccount(await service.d1(), { name: "ada" });
+    // 签发时刻落在请求前后两次读钟之间：有效期按这两端夹住，不假定请求本身耗时多短（负载下可达数秒）。
     const before = Date.now();
     const { token, expiresAt } = await issued(service, owner.sessionToken);
-    const minutes = (expiresAt - before) / 60_000;
-    assert.ok(minutes > 4.9 && minutes <= 5.01, `有效期 ${minutes} 分钟`);
+    const after = Date.now();
+    assert.ok(
+      expiresAt >= before + 5 * 60_000 && expiresAt <= after + 5 * 60_000,
+      `有效期终点 ${expiresAt} 不在 [${before}, ${after}] + 5 分钟内`,
+    );
 
     const redeemed = await redeem(service, token);
     assert.equal(redeemed.status, 200);

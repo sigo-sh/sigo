@@ -29,6 +29,40 @@ function start(events: EngineEvent[] = [], options: Partial<EngineOptions> = {})
   return engine;
 }
 
+/**
+ * 解析 worker 跑在本线程、发布间隔按给定时钟算的引擎：「隔了多久」由测试给定，不靠墙钟等出来，负载下也不抖。
+ */
+function startOnClock(now: () => number): TerminalEngine {
+  return start([], {
+    spawn: () => {
+      let handler: ((message: unknown) => void) | undefined;
+      let toEngine: ((message: unknown) => void) | undefined;
+      startVtWorker(
+        {
+          postMessage: (message, transfer) => {
+            const copy = structuredClone(message, { transfer: transfer ?? [] });
+            queueMicrotask(() => toEngine?.(copy));
+          },
+          onMessage: (next) => {
+            handler = next;
+          },
+        },
+        { now },
+      );
+      return {
+        postMessage: (message, transfer) => {
+          const copy = structuredClone(message, { transfer: transfer ?? [] });
+          queueMicrotask(() => handler?.(copy));
+        },
+        listen: (next) => {
+          toEngine = next;
+        },
+        terminate: () => {},
+      };
+    },
+  });
+}
+
 function reader(target: TerminalEngine, id: string): ScreenReader {
   const buffer = target.screen(id);
   if (!buffer) throw new Error(`${id} 还没有屏幕缓冲`);
@@ -82,22 +116,23 @@ describe.runIf(available)("本地终端引擎（解析 worker 池）", () => {
   });
 
   it("连续输出按发布间隔合并成少数几帧，flush 后画面完整（SIGO-296）", async () => {
-    const target = start();
+    let clock = 0;
+    const target = startOnClock(() => clock);
     target.mount("a", { cols: 40, rows: 6 });
     await target.flush();
     const screen = reader(target, "a");
     const before = read(screen).frame;
     // During floods, core forwards data in PTY-read chunks (a few KB) spaced fractions of a millisecond apart; publishing every chunk
-    // would make the parser worker re-read the screen and wake the main thread repeatedly. Here 200 chunks spread over ~60 ms coalesce into at most a dozen frames.
-    const begin = performance.now();
+    // would make the parser worker re-read the screen and wake the main thread repeatedly. Here 200 chunks spread across 60 ms on a fake clock (0.3 ms each) coalesce into at most a dozen frames.
+    const spread = 200 * 0.3;
     for (let line = 0; line < 200; line += 1) {
       target.write("a", encoder.encode(`line ${line}\r\n`));
-      const until = performance.now() + 0.3;
-      while (performance.now() < until) {
-        // Busy wait to simulate chunked arrival over the data channel.
-      }
+      clock += 0.3;
+      // Yield so the worker pump (MessageChannel macrotask) can process this chunk. Missing a turn only coalesces more,
+      // and the assertion is an upper bound so load only weakens it rather than flaking; the fake clock decouples interval expiry from wall time.
+      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setImmediate(resolve));
     }
-    const spread = performance.now() - begin;
     await target.flush();
     const after = read(screen);
     expect(after.frame - before).toBeLessThanOrEqual(Math.ceil(spread / PUBLISH_INTERVAL_MS) + 3);
@@ -147,34 +182,7 @@ describe.runIf(available)("本地终端引擎（解析 worker 池）", () => {
   it("安静之后的一段输出不等 flush 立即发布，间隔内的合并到间隔末尾（回显不排在合并间隔后面）", async () => {
     // 假时钟：worker 在本线程里跑，发布间隔按假时钟算。「安静了多久」由测试给定，不靠墙钟等出来，负载下也不抖。
     let clock = 0;
-    const target = start([], {
-      spawn: () => {
-        let handler: ((message: unknown) => void) | undefined;
-        let toEngine: ((message: unknown) => void) | undefined;
-        startVtWorker(
-          {
-            postMessage: (message, transfer) => {
-              const copy = structuredClone(message, { transfer: transfer ?? [] });
-              queueMicrotask(() => toEngine?.(copy));
-            },
-            onMessage: (next) => {
-              handler = next;
-            },
-          },
-          { now: () => clock },
-        );
-        return {
-          postMessage: (message, transfer) => {
-            const copy = structuredClone(message, { transfer: transfer ?? [] });
-            queueMicrotask(() => handler?.(copy));
-          },
-          listen: (next) => {
-            toEngine = next;
-          },
-          terminate: () => {},
-        };
-      },
-    });
+    const target = startOnClock(() => clock);
     target.mount("a", { cols: 40, rows: 6 });
     await target.flush();
     const words = new Int32Array(target.screen("a") ?? new SharedArrayBuffer(4));
