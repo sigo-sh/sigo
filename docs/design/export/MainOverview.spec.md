@@ -3,7 +3,7 @@
 # Desktop · Workbench · Summary cards (MainOverview)
 
 - Source: [MainOverview.dc.html](../MainOverview.dc.html)
-- Source hash: `sha256:441547bcbf947c00`
+- Source hash: `sha256:861210bf553a2b02`
 - Page title: Sigo Workbench · Summary cards
 - Group: Desktop / Web
 - Preview size: 1440 × 900

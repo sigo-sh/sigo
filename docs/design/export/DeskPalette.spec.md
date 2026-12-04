@@ -3,7 +3,7 @@
 # Desktop · ⌘K command palette (DeskPalette)
 
 - Source: [DeskPalette.dc.html](../DeskPalette.dc.html)
-- Source hash: `sha256:8bc1a1b2b8e23982`
+- Source hash: `sha256:61c06c037ebda94b`
 - Page title: Sigo · Command palette
 - Group: Desktop / Web
 - Preview size: 1440 × 900

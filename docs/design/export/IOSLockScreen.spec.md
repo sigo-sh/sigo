@@ -3,7 +3,7 @@
 # iOS · Lock screen notifications and live activity (IOSLockScreen)
 
 - Source: [IOSLockScreen.dc.html](../IOSLockScreen.dc.html)
-- Source hash: `sha256:ccd9ec29e7f548de`
+- Source hash: `sha256:9ed6393751cb2c00`
 - Page title: Sigo iOS lock screen notifications
 - Group: iOS
 - Preview size: 390 × 844

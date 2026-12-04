@@ -3,7 +3,7 @@
 # Desktop · Add phone (DeskAddPhone)
 
 - Source: [DeskAddPhone.dc.html](../DeskAddPhone.dc.html)
-- Source hash: `sha256:17f931fe87ceaaa7`
+- Source hash: `sha256:3d9f40ec1f7e1862`
 - Page title: Sigo add phone
 - Group: Desktop / Web
 - Preview size: 1440 × 900

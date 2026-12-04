@@ -3,7 +3,7 @@
 # iOS · Terminal (IOSTerminal)
 
 - Source: [IOSTerminal.dc.html](../IOSTerminal.dc.html)
-- Source hash: `sha256:ad140cc2e2a005f4`
+- Source hash: `sha256:e929b782f2bdfdce`
 - Page title: Sigo iOS Terminal
 - Group: iOS
 - Preview size: 390 × 844

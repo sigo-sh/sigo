@@ -3,7 +3,7 @@
 # Component · DeskSettingsNav settings nav (DeskSettingsNav)
 
 - Source: [DeskSettingsNav.dc.html](../DeskSettingsNav.dc.html)
-- Source hash: `sha256:d2b048363da4b10e`
+- Source hash: `sha256:3bc8e48a03d3e1e5`
 - Page title: Component · Settings nav
 - Group: Shared components
 - Preview size: 208 × 200

@@ -3,7 +3,7 @@
 # Brand · Sigo mark nebula color version (BrandColor)
 
 - Source: [BrandColor.dc.html](../BrandColor.dc.html)
-- Source hash: `sha256:104ee0a4bd67c1d3`
+- Source hash: `sha256:3dc62d1e64377a6d`
 - Page title: Sigo mark · Nebula color version
 - Group: Brand
 - Preview size: 1440 × 1180

@@ -3,7 +3,7 @@
 # Desktop · New terminal (DeskNewTerminal)
 
 - Source: [DeskNewTerminal.dc.html](../DeskNewTerminal.dc.html)
-- Source hash: `sha256:7312c73e8acf594f`
+- Source hash: `sha256:a660a6bc819363dc`
 - Page title: Sigo · New terminal
 - Group: Desktop / Web
 - Preview size: 1440 × 900

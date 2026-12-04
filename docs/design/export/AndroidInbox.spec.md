@@ -3,7 +3,7 @@
 # Android · Inbox (AndroidInbox)
 
 - Source: [AndroidInbox.dc.html](../AndroidInbox.dc.html)
-- Source hash: `sha256:90766ce4c8809118`
+- Source hash: `sha256:ac4523ec81e061d7`
 - Page title: Sigo Android Inbox
 - Group: iPad / Android
 - Preview size: 412 × 915

@@ -3,7 +3,7 @@
 # Desktop · Workbench · Insert file (MainInsertFile)
 
 - Source: [MainInsertFile.dc.html](../MainInsertFile.dc.html)
-- Source hash: `sha256:df6479cb89546b3b`
+- Source hash: `sha256:c85e913160fb8aa1`
 - Page title: Sigo Workbench · Insert file
 - Group: Desktop / Web
 - Preview size: 1440 × 900

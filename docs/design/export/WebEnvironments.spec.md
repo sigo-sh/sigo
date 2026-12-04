@@ -3,7 +3,7 @@
 # Web · My computers (WebEnvironments)
 
 - Source: [WebEnvironments.dc.html](../WebEnvironments.dc.html)
-- Source hash: `sha256:c84ee4733c1ca481`
+- Source hash: `sha256:522936daf558b676`
 - Page title: Sigo environments
 - Group: Desktop / Web
 - Preview size: 1440 × 900

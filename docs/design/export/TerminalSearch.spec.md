@@ -3,7 +3,7 @@
 # Web · Terminal search (TerminalSearch)
 
 - Source: [TerminalSearch.dc.html](../TerminalSearch.dc.html)
-- Source hash: `sha256:1732b99119a07e73`
+- Source hash: `sha256:02f262dceb08b3c8`
 - Page title: Web · Terminal search
 - Group: Desktop / Web
 - Preview size: 720 × 360

@@ -3,7 +3,7 @@
 # iPad · Split view (IPadSplit)
 
 - Source: [IPadSplit.dc.html](../IPadSplit.dc.html)
-- Source hash: `sha256:18725c455da1117c`
+- Source hash: `sha256:e68dd60c886abd24`
 - Page title: Sigo iPad split view
 - Group: iPad / Android
 - Preview size: 1180 × 820

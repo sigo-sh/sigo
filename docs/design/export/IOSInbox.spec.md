@@ -3,7 +3,7 @@
 # iOS · Inbox (IOSInbox)
 
 - Source: [IOSInbox.dc.html](../IOSInbox.dc.html)
-- Source hash: `sha256:57fbc1a4b248f29e`
+- Source hash: `sha256:99690047596b8ae5`
 - Page title: Sigo iOS Inbox
 - Group: iOS
 - Preview size: 390 × 844
