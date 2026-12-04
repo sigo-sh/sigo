@@ -131,9 +131,12 @@ export interface Pane {
   cleanup(): void;
 }
 
-/** Renderer host running from source (uses worker-core.ts directly instead of built artifacts). */
+/** Renderer host running from source (uses core.ts directly instead of built artifacts). */
 export function createTestHost(backend: RendererBackendPreference = "auto"): TerminalRendererHost {
-  return createTerminalRendererHost({ backend, loadCore: () => import("../worker-core.ts") });
+  return createTerminalRendererHost({
+    backend,
+    loadCore: () => import("../core.ts").then((module) => module.renderer),
+  });
 }
 
 let sharedTestHost: TerminalRendererHost | undefined;

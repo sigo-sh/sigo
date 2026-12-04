@@ -6,6 +6,7 @@
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 
+import { setBlinkTimers } from "./core.ts";
 import {
   cellPixels,
   cellPoint,
@@ -27,7 +28,6 @@ import {
 import type { Rgb } from "./testing/interaction.ts";
 import { PROBE_THEME, mountPane, nextFrames, prerequisites, shoot } from "./testing/panes.ts";
 import type { Pane } from "./testing/panes.ts";
-import { setBlinkTimers } from "./worker-core.ts";
 
 const GRID = { cols: 40, rows: 6 } as const;
 const HISTORY_LINES = 30;

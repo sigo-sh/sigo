@@ -9,7 +9,7 @@ import type {
   RendererOverlay,
   SurfacePlacement,
 } from "./contract.ts";
-import type { PaneScreen } from "./worker-screen.ts";
+import type { PaneScreen } from "./screen-source.ts";
 
 /** State of a pane inside the renderer module. */
 export interface Pane {

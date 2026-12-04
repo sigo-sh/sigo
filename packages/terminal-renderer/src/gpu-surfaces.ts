@@ -1,13 +1,13 @@
 // Single-surface lifecycle (ADR-0028, SIGO-286): create surface, swap canvas / resize, receive layout, close surface.
-// Frame rendering is handled by drawSurface in worker-frames.ts. Layout (which panes to draw and where) is provided wholesale and drawn immediately on receipt
+// Frame rendering is handled by drawSurface in frames.ts. Layout (which panes to draw and where) is provided wholesale and drawn immediately on receipt
 // without waiting for rAF, so panes reflow in the same frame as DOM titlebars.
 import type { WebSurface } from "#wasm";
 
 import type { RendererBackend, SurfacePlacement } from "./contract.ts";
-import { createSurface } from "./worker-device.ts";
-import { drawNow, markSurfaceDirty } from "./worker-frames.ts";
-import { messageOf, surfaces } from "./worker-panes.ts";
-import type { Surface } from "./worker-panes.ts";
+import { createSurface } from "./device.ts";
+import { drawNow, markSurfaceDirty } from "./frames.ts";
+import { messageOf, surfaces } from "./state.ts";
+import type { Surface } from "./state.ts";
 
 const ready = new Map<number, Promise<WebSurface | undefined>>();
 

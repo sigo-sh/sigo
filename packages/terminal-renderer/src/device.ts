@@ -4,7 +4,7 @@
 import init, { WebDevice, WebSurface } from "#wasm";
 
 import type { RendererBackend, RendererBackendPreference } from "./contract.ts";
-import { messageOf } from "./worker-panes.ts";
+import { messageOf } from "./state.ts";
 
 let loaded: Promise<unknown> | undefined;
 /** Shared WebGPU device: created when the first host not forcing WebGL2 selects a backend; rejects if no adapter (later hosts fall back directly). */

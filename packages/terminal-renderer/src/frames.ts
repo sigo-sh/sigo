@@ -3,10 +3,10 @@
 import type { WebDevice, WebRenderer, WebSurface } from "#wasm";
 
 import type { RendererOverlay } from "./contract.ts";
-import { resolvedSharedDevice, sharedDevice } from "./worker-device.ts";
-import { fail, messageOf, panes, post, surfaces } from "./worker-panes.ts";
-import type { Pane, Surface } from "./worker-panes.ts";
-import { pullScreen, screenChanged } from "./worker-screen.ts";
+import { resolvedSharedDevice, sharedDevice } from "./device.ts";
+import { pullScreen, screenChanged } from "./screen-source.ts";
+import { fail, messageOf, panes, post, surfaces } from "./state.ts";
+import type { Pane, Surface } from "./state.ts";
 
 /**
  * When elapsed time since the last draw exceeds this threshold (one 120Hz frame), new content draws immediately (next macrotask to coalesce messages in the same batch) without waiting for rAF:

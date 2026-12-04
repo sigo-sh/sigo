@@ -1,4 +1,4 @@
-//! Wasm target: draws page `<canvas>` elements on the main thread with WebGPU (ADR-0018/0028, main-thread submission). See `src/worker-core.ts` on the JS side.
+//! Wasm target: draws page `<canvas>` elements on the main thread with WebGPU (ADR-0018/0028, main-thread submission). See `src/core.ts` on the JS side.
 //!
 //! One [`WebDevice`] per renderer module (one GPUDevice, one pipeline set); panes ([`WebRenderer`]) all open on a
 //! single surface ([`WebSurface`], ADR-0028, SIGO-286) and draw onto the same canvas. Falls back to WebGL2 when WebGPU

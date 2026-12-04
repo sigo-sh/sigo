@@ -1,4 +1,4 @@
-// Main-thread side (React-free): the renderer host manages one renderer module and its messages; the module runs on the main thread (ADR-0028: main-thread submission so the single canvas
+// Main-thread side (React-free): the renderer host manages one renderer module and calls it directly; the module runs on the main thread (ADR-0028: main-thread submission so the single canvas
 // presents in the same frame as DOM; parsing remains in the parser worker).
 // All panes in the main area render onto the single canvas opened by the host (surface.ts); each pane's renderer satisfies @sigo/terminal-view's
 // `ExternalTerminalRenderer` (attach / configure / overlay / release) and is passed to the terminal view by the caller. Pane content reads directly from the parser
@@ -8,13 +8,12 @@
 // and client-types.ts for public types.
 import type { PaneSink } from "./attached.ts";
 import type {
+  CoreCommand,
   RendererCore,
   TerminalRendererHost,
   TerminalRendererHostOptions,
 } from "./client-types.ts";
-import { rendererEventSchema } from "./contract.ts";
-import type { RendererBackend, RendererRequest } from "./contract.ts";
-import type { RendererEvent } from "./contract.ts";
+import type { RendererBackend, RendererEvent } from "./contract.ts";
 import { readLocalFonts } from "./local-fonts.ts";
 import { openSurface } from "./surface.ts";
 
@@ -32,6 +31,7 @@ export type {
   TerminalRendererSurface,
 } from "./surface.ts";
 export type {
+  CoreCommand,
   RendererCore,
   RenderedEvent,
   TerminalRenderer,
@@ -46,7 +46,7 @@ export { watchDevicePixelRatio } from "./dpr.ts";
 export { readTerminalRendererText } from "./attached.ts";
 
 function defaultCore(): Promise<RendererCore> {
-  return import("./worker-core.ts");
+  return import("./core.ts").then((module) => module.renderer);
 }
 
 // The renderer module is a page singleton (main-thread submission, ADR-0028): renderer hosts share its pane and surface tables, so pane and surface IDs
@@ -71,10 +71,7 @@ interface HostRoute {
 }
 
 /** Dispatches events from the renderer module (scheduled in a microtask to avoid re-entering the module's call stack). */
-function dispatch(data: unknown) {
-  const parsed = rendererEventSchema.safeParse(data);
-  if (!parsed.success) return;
-  const message = parsed.data;
+function dispatch(message: RendererEvent) {
   switch (message.kind) {
     case "presented":
       presentedListeners.get(message.surface)?.(message);
@@ -110,8 +107,8 @@ export function createTerminalRendererHost(
   const id = nextHost;
   nextHost += 1;
   let core: RendererCore | undefined;
-  /** Messages queued before the renderer module finishes loading. */
-  const queued: RendererRequest[] = [];
+  /** Calls queued before the renderer module finishes loading. */
+  const queued: CoreCommand[] = [];
   let disposed = false;
   /** Panes and surfaces opened by this host (closed together inside the renderer module when the host is disposed). */
   const sinks = new Map<number, PaneSink>();
@@ -128,19 +125,19 @@ export function createTerminalRendererHost(
   };
   hostRoutes.set(id, { settleBackend, broadcast });
 
-  const post = (request: RendererRequest) => {
+  const run = (command: CoreCommand) => {
     if (disposed) return;
-    if (core) core.receive(request);
-    else queued.push(request);
+    if (core) command(core);
+    else queued.push(command);
   };
 
-  post({ kind: "init", host: id, backend: options.backend ?? "auto" });
+  run((target) => target.init(id, options.backend ?? "auto"));
   void (options.loadCore ?? defaultCore)().then(
     (loaded) => {
       if (disposed) return;
-      loaded.setOutlet((data) => queueMicrotask(() => dispatch(data)));
+      loaded.setOutlet((event) => queueMicrotask(() => dispatch(event)));
       core = loaded;
-      for (const request of queued.splice(0)) loaded.receive(request);
+      for (const command of queued.splice(0)) command(loaded);
     },
     (error: unknown) => {
       settleBackend(undefined);
@@ -157,7 +154,7 @@ export function createTerminalRendererHost(
     localFontFamilies.add(family);
     const fonts = await readLocalFonts(family);
     if (disposed || !fonts.length) return;
-    post({ kind: "localFonts", family, fonts });
+    run((target) => target.storeLocalFonts(family, fonts));
   };
 
   const host: TerminalRendererHost = {
@@ -173,12 +170,10 @@ export function createTerminalRendererHost(
       return openSurface({
         surface,
         backend,
-        post(request) {
-          if (request.kind === "surfaceClose") {
-            surfaces.delete(surface);
-            presentedListeners.delete(surface);
-          }
-          post(request);
+        run,
+        closed() {
+          surfaces.delete(surface);
+          presentedListeners.delete(surface);
         },
         nextPane() {
           const pane = nextPane;
@@ -200,8 +195,8 @@ export function createTerminalRendererHost(
     dispose() {
       if (disposed) return;
       // The renderer module is shared page-wide: close any panes and surfaces still open on this host so none leak to other hosts.
-      for (const pane of sinks.keys()) post({ kind: "close", pane });
-      for (const surface of surfaces) post({ kind: "surfaceClose", surface });
+      for (const pane of sinks.keys()) run((target) => target.closePane(pane));
+      for (const surface of surfaces) run((target) => target.closeSurface(surface));
       disposed = true;
       broadcast({ kind: "unavailable", reason: "渲染器已释放" });
       for (const pane of sinks.keys()) paneSinks.delete(pane);

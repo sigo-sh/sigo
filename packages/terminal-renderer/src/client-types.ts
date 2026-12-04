@@ -4,8 +4,10 @@ import type {
   RendererBackend,
   RendererBackendPreference,
   RendererEvent,
+  RendererLocalFont,
   RendererLook,
   RendererOverlay,
+  SurfacePlacement,
 } from "./contract.ts";
 import type { TerminalRendererSurface } from "./surface.ts";
 
@@ -39,18 +41,37 @@ export interface TerminalRendererOptions {
 export interface TerminalRendererHostOptions {
   /** Select backend: auto (default) tries WebGPU first and falls back to WebGL2 if no adapter is available; webgl2 forces fallback (testing/troubleshooting). */
   readonly backend?: RendererBackendPreference;
-  /** Loads the renderer module; defaults to the bundled worker-core.js. Passed explicitly when tests run from source. */
+  /** Loads the renderer module; defaults to the bundled core.js. Passed explicitly when tests run from source. */
   readonly loadCore?: () => Promise<RendererCore>;
 }
 
 /**
- * Entrypoint of the renderer module (worker-core): runs on the main thread and is called directly by client (ADR-0028: main-thread submission so the single canvas presents in the same frame as DOM;
- * parsing remains in the parser worker).
+ * The renderer module (core.ts `renderer`): runs on the main thread and is called directly by the host (ADR-0028: main-thread submission so the single canvas presents in the same frame as DOM;
+ * parsing remains in the parser worker). IDs are page-unique; unknown pane or surface IDs are ignored.
  */
 export interface RendererCore {
-  receive(data: unknown): void;
-  setOutlet(outlet: (event: unknown) => void): void;
+  /** Destination for events; set before any other call so none are lost. */
+  setOutlet(outlet: (event: RendererEvent) => void): void;
+  /** Select the backend for a host; answers with a `backend` (or host-level `unavailable`) event. */
+  init(host: number, preference: RendererBackendPreference): void;
+  openSurface(surface: number, canvas: HTMLCanvasElement, backend: RendererBackend): void;
+  swapSurfaceCanvas(surface: number, canvas: HTMLCanvasElement): void;
+  resizeSurface(surface: number, width: number, height: number): void;
+  layoutSurface(surface: number, seq: number, placements: readonly SurfacePlacement[]): void;
+  closeSurface(surface: number): void;
+  openPane(pane: number, surface: number, report: boolean): void;
+  setLook(pane: number, look: RendererLook): void;
+  /** Attach (or detach with null) the parser worker's screen SAB. */
+  attachScreen(pane: number, buffer: SharedArrayBuffer | null): void;
+  pushOverlay(pane: number, overlay: RendererOverlay): void;
+  closePane(pane: number): void;
+  /** Read the text drawn on a pane; answers with a `text` event carrying `readId`. */
+  readText(pane: number, readId: number): void;
+  storeLocalFonts(family: string, fonts: readonly RendererLocalFont[]): void;
 }
+
+/** One call into the renderer module; queued by the host until the module has loaded. */
+export type CoreCommand = (core: RendererCore) => void;
 
 export interface TerminalRenderer {
   /** Places a transparent placeholder canvas (matching cell dimensions) in the container; content renders on the single canvas. May be called only once. */

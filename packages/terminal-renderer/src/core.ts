@@ -1,20 +1,17 @@
-// Renderer module message dispatch (ADR-0018): one renderer module and one GPU device per page, drawing all panes (SIGO-187).
+// Renderer module entry (ADR-0018): one renderer module and one GPU device per page, drawing all panes (SIGO-187).
 // New screen SAB frames (ADR-0028) are read and rendered in the next draw batch; panes with new content in the same batch draw and submit together.
-// Falls back to WebGL2 when WebGPU is unavailable. All main-area panes draw on the same single surface (SIGO-286), see worker-surfaces.ts.
-// Runs on the main thread (ADR-0028: main-thread commit, presented in the same frame as DOM): client calls `receive` directly and receives events via setOutlet.
+// Falls back to WebGL2 when WebGPU is unavailable. All main-area panes draw on the same single surface (SIGO-286), see gpu-surfaces.ts.
+// Runs on the main thread (ADR-0028: main-thread commit, presented in the same frame as DOM): the host calls the `renderer` methods directly and receives events via setOutlet.
 //
-// This file handles message dispatch and pane lifecycle; see worker-device.ts for backend selection, worker-frames.ts for frame pacing and drawing,
-// and worker-fonts.ts for font registration.
+// This file exposes the module methods and handles pane lifecycle; see device.ts for backend selection, frames.ts for frame pacing and drawing,
+// and font-registry.ts for font registration.
 import type { WebRenderer } from "#wasm";
 
-import { rendererRequestSchema } from "./contract.ts";
-import type { RendererLook, RendererRequest } from "./contract.ts";
-import { chooseBackend } from "./worker-device.ts";
-import { registerLocalFonts, storeLocalFonts } from "./worker-fonts.ts";
-import { answerReads, markDirty, nextFrame } from "./worker-frames.ts";
-import { fail, messageOf, panes, post, surfaces } from "./worker-panes.ts";
-import type { Pane } from "./worker-panes.ts";
-import { openScreen, watchScreen } from "./worker-screen.ts";
+import type { RendererCore } from "./client-types.ts";
+import type { RendererLook } from "./contract.ts";
+import { chooseBackend } from "./device.ts";
+import { registerLocalFonts, storeLocalFonts } from "./font-registry.ts";
+import { answerReads, markDirty, nextFrame } from "./frames.ts";
 import {
   closeSurface,
   layoutSurface,
@@ -22,7 +19,10 @@ import {
   resizeSurface,
   surfaceReady,
   swapSurfaceCanvas,
-} from "./worker-surfaces.ts";
+} from "./gpu-surfaces.ts";
+import { openScreen, watchScreen } from "./screen-source.ts";
+import { fail, messageOf, panes, post, setOutlet, surfaces } from "./state.ts";
+import type { Pane } from "./state.ts";
 
 const CURSOR_CODES = { block: 0, bar: 1, underline: 2 } as const;
 
@@ -161,79 +161,63 @@ function newPane(id: number, report: boolean, surface: number): Pane {
   };
 }
 
-function handle(request: RendererRequest) {
-  switch (request.kind) {
-    case "surface":
-      openSurface(request.surface, request.canvas, request.backend);
-      return;
-    case "surfaceCanvas":
-      swapSurfaceCanvas(request.surface, request.canvas);
-      return;
-    case "surfaceResize":
-      resizeSurface(request.surface, request.width, request.height);
-      return;
-    case "layout":
-      layoutSurface(request.surface, request.seq, request.panes);
-      return;
-    case "surfaceClose":
-      closeSurface(request.surface);
-      return;
-    case "openOnSurface": {
-      if (panes.has(request.pane) || !surfaces.has(request.surface)) return;
-      const pane = newPane(request.pane, request.report, request.surface);
-      panes.set(pane.id, pane);
-      void open(pane);
-      return;
-    }
-    case "init": {
-      // Choose backend upfront: the host waits for backend selection before creating the single surface (WebGPU swaps canvas, WebGL2 resizes).
-      const { host } = request;
-      chooseBackend(request.backend).then(
-        (backend) => post({ kind: "backend", host, backend }),
-        (error: unknown) => post({ kind: "unavailable", host, reason: messageOf(error) }),
-      );
-      return;
-    }
-    case "localFonts":
-      storeLocalFonts(request.family, request.fonts);
-      return;
-  }
-  const pane = panes.get(request.pane);
-  if (!pane) return;
-  if (request.kind === "read") {
-    pane.reads.push(request.id);
-    if (!pane.dirty) answerReads(pane);
-    return;
-  }
-  pane.received += 1;
-  switch (request.kind) {
-    case "look":
-      if (pane.renderer) applyLook(pane, pane.renderer, request.look);
-      pane.look = request.look;
-      applyBlink(pane, request.look.cursorBlink);
-      markDirty(pane);
-      return;
-    case "screen":
-      attachScreen(pane, request.buffer);
-      markDirty(pane);
-      return;
-    case "overlay":
-      pane.pending.push(request.overlay);
-      markDirty(pane);
-      return;
-    case "close":
-      close(pane);
-      return;
-  }
+/** Look up a live pane and count one more update for it (text reads are not counted). */
+function updated(id: number): Pane | undefined {
+  const pane = panes.get(id);
+  if (pane) pane.received += 1;
+  return pane;
 }
 
-/** Receive one message (called directly by client). */
-export function receive(data: unknown): void {
-  const parsed = rendererRequestSchema.safeParse(data);
-  if (!parsed.success) {
-    post({ kind: "error", message: `渲染模块收到不合规消息：${parsed.error.message}` });
-    return;
-  }
-  handle(parsed.data);
-}
-export { setOutlet } from "./worker-panes.ts";
+/** The renderer module, called directly by the host (client.ts) on the main thread. */
+export const renderer: RendererCore = {
+  setOutlet,
+  init(host, preference) {
+    // Choose backend upfront: the host waits for backend selection before creating the single surface (WebGPU swaps canvas, WebGL2 resizes).
+    chooseBackend(preference).then(
+      (backend) => post({ kind: "backend", host, backend }),
+      (error: unknown) => post({ kind: "unavailable", host, reason: messageOf(error) }),
+    );
+  },
+  openSurface,
+  swapSurfaceCanvas,
+  resizeSurface,
+  layoutSurface,
+  closeSurface,
+  openPane(id, surface, report) {
+    if (panes.has(id) || !surfaces.has(surface)) return;
+    const pane = newPane(id, report, surface);
+    panes.set(pane.id, pane);
+    void open(pane);
+  },
+  setLook(id, look) {
+    const pane = updated(id);
+    if (!pane) return;
+    if (pane.renderer) applyLook(pane, pane.renderer, look);
+    pane.look = look;
+    applyBlink(pane, look.cursorBlink);
+    markDirty(pane);
+  },
+  attachScreen(id, buffer) {
+    const pane = updated(id);
+    if (!pane) return;
+    attachScreen(pane, buffer);
+    markDirty(pane);
+  },
+  pushOverlay(id, overlay) {
+    const pane = updated(id);
+    if (!pane) return;
+    pane.pending.push(overlay);
+    markDirty(pane);
+  },
+  closePane(id) {
+    const pane = updated(id);
+    if (pane) close(pane);
+  },
+  readText(id, readId) {
+    const pane = panes.get(id);
+    if (!pane) return;
+    pane.reads.push(readId);
+    if (!pane.dirty) answerReads(pane);
+  },
+  storeLocalFonts,
+};

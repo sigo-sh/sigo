@@ -1,6 +1,6 @@
 import type { UserConfig } from "tsdown";
 
-// Library build: emit per-file to dist; renderer module dist/worker-core.js is dynamically imported by client.js, and consumer Vite splits it along with
+// Library build: emit per-file to dist; renderer module dist/core.js is dynamically imported by client.js, and consumer Vite splits it along with
 // `#wasm` (wasm-bindgen glue and .wasm) into on-demand chunks.
 // wasm is generated afterward into wasm/ by scripts/build.ts (tsdown's clean only cleans dist).
 const config: UserConfig = {

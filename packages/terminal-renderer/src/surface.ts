@@ -14,6 +14,7 @@ import { HEADER } from "@sigo/terminal-vt/screen";
 import { registerAttached } from "./attached.ts";
 import type { PaneSink } from "./attached.ts";
 import type {
+  CoreCommand,
   RenderedEvent,
   TerminalRenderer,
   TerminalRendererEvent,
@@ -21,12 +22,7 @@ import type {
   TerminalRendererOptions,
   TerminalRendererStatus,
 } from "./client-types.ts";
-import type {
-  RendererBackend,
-  RendererEvent,
-  RendererRequest,
-  SurfacePlacement,
-} from "./contract.ts";
+import type { RendererBackend, RendererEvent, SurfacePlacement } from "./contract.ts";
 import { watchDevicePixelRatio } from "./dpr.ts";
 
 /** CSS pixel rectangle relative to the surface container. */
@@ -69,7 +65,10 @@ const CANVAS_STEP = 256;
 export interface SurfaceWiring {
   readonly surface: number;
   readonly backend: Promise<RendererBackend | undefined>;
-  post(request: RendererRequest): void;
+  /** Call into the renderer module (queued by the host until it has loaded). */
+  run(command: CoreCommand): void;
+  /** The surface was closed: the host drops its routing. */
+  closed(): void;
   nextPane(): number;
   loadLocalFonts(family: string): Promise<void>;
   register(pane: number, sink: PaneSink): void;
@@ -93,7 +92,7 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
   let seq = 0;
   let presented = 0;
   let latest: SurfaceLayout | undefined;
-  const queued: RendererRequest[] = [];
+  const queued: CoreCommand[] = [];
   const waiters: {
     seq: number;
     resolve(value: { seq: number; drawMs: number }): void;
@@ -101,10 +100,10 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
   }[] = [];
   const ids = new WeakMap<TerminalRenderer, number>();
 
-  const send = (request: RendererRequest) => {
+  const send = (command: CoreCommand) => {
     if (disposed) return;
-    if (opened) wiring.post(request);
-    else queued.push(request);
+    if (opened) wiring.run(command);
+    else queued.push(command);
   };
 
   wiring.onPresented((event) => {
@@ -140,7 +139,8 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
 
   /** Ensure the canvas covers the container; only recreate/resize when growing or when DPR changes. */
   function ensureCanvas(width: number, height: number) {
-    if (!container || !backend || disposed) return;
+    const chosen = backend;
+    if (!container || !chosen || disposed) return;
     const dpr = window.devicePixelRatio || 1;
     const wanted = {
       width: roundUp(width),
@@ -154,21 +154,18 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
     };
     if (!canvas) {
       const target = freshCanvas(next.width, next.height, dpr);
-      wiring.post({ kind: "surface", surface, canvas: target, backend });
+      wiring.run((core) => core.openSurface(surface, target, chosen));
       opened = true;
-      for (const request of queued.splice(0)) wiring.post(request);
-    } else if (backend === "webgl2") {
+      for (const command of queued.splice(0)) wiring.run(command);
+    } else if (chosen === "webgl2") {
       // GL context is bound to the canvas: resize pixels (and CSS size) instead of replacing the canvas.
       Object.assign(canvas.style, { width: `${next.width}px`, height: `${next.height}px` });
-      send({
-        kind: "surfaceResize",
-        surface,
-        width: Math.round(next.width * dpr),
-        height: Math.round(next.height * dpr),
-      });
+      const width = Math.round(next.width * dpr);
+      const height = Math.round(next.height * dpr);
+      send((core) => core.resizeSurface(surface, width, height));
     } else {
       const target = freshCanvas(next.width, next.height, dpr);
-      send({ kind: "surfaceCanvas", surface, canvas: target });
+      send((core) => core.swapSurfaceCanvas(surface, target));
     }
     size = next;
   }
@@ -195,7 +192,8 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
         originY: Math.round(origin.y * dpr),
       });
     }
-    send({ kind: "layout", surface, seq, panes });
+    const layoutSeq = seq;
+    send((core) => core.layoutSurface(surface, layoutSeq, panes));
   }
 
   void wiring.backend.then((chosen) => {
@@ -241,7 +239,8 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
     },
     dispose() {
       if (disposed) return;
-      if (opened) wiring.post({ kind: "surfaceClose", surface });
+      if (opened) wiring.run((core) => core.closeSurface(surface));
+      wiring.closed();
       disposed = true;
       stopWatchingDpr();
       canvas?.remove();
@@ -259,7 +258,7 @@ interface SurfacePaneWiring {
   readonly surface: number;
   readonly options: TerminalRendererOptions;
   readonly backend: Promise<RendererBackend | undefined>;
-  send(request: RendererRequest): void;
+  send(command: CoreCommand): void;
   loadLocalFonts(family: string): Promise<void>;
   register(sink: PaneSink): void;
   unregister(): void;
@@ -294,12 +293,13 @@ function openSurfacePane(wiring: SurfacePaneWiring): TerminalRenderer {
     settle = resolve;
   });
 
-  const send = (request: RendererRequest) => {
+  /** Send one pane update to the module; every update except text reads is counted for `whenRendered`. */
+  const send = (command: CoreCommand, counted = true) => {
     if (disposed) return;
-    if (request.kind !== "read") sent += 1;
-    wiring.send(request);
+    if (counted) sent += 1;
+    wiring.send(command);
   };
-  send({ kind: "openOnSurface", pane, surface: wiring.surface, report: options.report ?? false });
+  send((core) => core.openPane(pane, wiring.surface, options.report ?? false));
 
   const settleWaiters = () => {
     for (let index = waiters.length - 1; index >= 0; index -= 1) {
@@ -366,7 +366,7 @@ function openSurfacePane(wiring: SurfacePaneWiring): TerminalRenderer {
     }
     appliedLook = look;
     const { cols: _cols, rows: _rows, ...rest } = look;
-    send({ kind: "look", pane, look: rest });
+    send((core) => core.setLook(pane, rest));
   };
 
   let stopWatchingDpr: (() => void) | undefined;
@@ -396,11 +396,11 @@ function openSurfacePane(wiring: SurfacePaneWiring): TerminalRenderer {
     },
     configure,
     overlay(state) {
-      send({ kind: "overlay", pane, overlay: state });
+      send((core) => core.pushOverlay(pane, state));
     },
     attachScreen(buffer) {
       screenWords = buffer ? new Int32Array(buffer) : undefined;
-      send({ kind: "screen", pane, buffer });
+      send((core) => core.attachScreen(pane, buffer));
     },
     get appearance() {
       return appliedLook;
@@ -435,12 +435,12 @@ function openSurfacePane(wiring: SurfacePaneWiring): TerminalRenderer {
       nextRead += 1;
       return new Promise<string>((resolve) => {
         reads.set(id, resolve);
-        send({ kind: "read", pane, id });
+        send((core) => core.readText(pane, id), false);
       });
     },
     dispose() {
       if (disposed) return;
-      send({ kind: "close", pane });
+      send((core) => core.closePane(pane));
       disposed = true;
       wiring.unregister();
       stopWatchingDpr?.();

@@ -3,8 +3,8 @@ import { LocalFont } from "#wasm";
 import type { WebRenderer } from "#wasm";
 
 import type { RendererLocalFont } from "./contract.ts";
-import { markDirty } from "./worker-frames.ts";
-import { panes } from "./worker-panes.ts";
+import { markDirty } from "./frames.ts";
+import { panes } from "./state.ts";
 
 /** Registered local fonts (keyed by font family list from settings); panes with the same family share the same bytes. */
 const localFonts = new Map<string, LocalFont[]>();

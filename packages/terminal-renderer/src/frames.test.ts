@@ -6,15 +6,15 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { WebDevice, WebRenderer, WebSurface } from "#wasm";
 
 import type { RendererBackend } from "./contract.ts";
-import { drawNow, markDirty, markSurfaceDirty } from "./worker-frames.ts";
-import { panes, setOutlet, surfaces } from "./worker-panes.ts";
-import type { Pane, Surface } from "./worker-panes.ts";
-import { openScreen, pullScreen, watchScreen } from "./worker-screen.ts";
+import { drawNow, markDirty, markSurfaceDirty } from "./frames.ts";
+import { openScreen, pullScreen, watchScreen } from "./screen-source.ts";
+import { panes, setOutlet, surfaces } from "./state.ts";
+import type { Pane, Surface } from "./state.ts";
 
 let mockSharedDevice: WebDevice | undefined;
 
-vi.mock("./worker-device.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./worker-device.ts")>();
+vi.mock("./device.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./device.ts")>();
   return {
     ...actual,
     resolvedSharedDevice: () => mockSharedDevice ?? actual.resolvedSharedDevice(),
