@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { expect, test, type ElectronApplication } from "@playwright/test";
 
 import { startCoreFaultProxy, type CoreFaultProxy } from "./core-fault-fixture.ts";
 import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
@@ -45,13 +45,6 @@ async function seedSpace(socketPath: string, address = "t7") {
   };
   const reply = await layoutRpc(socketPath, "doc.set", { version, value });
   expect(reply.result).toEqual({ version: version + 1 });
-}
-
-async function opacity(page: Page, selector: string) {
-  return page
-    .locator(selector)
-    .first()
-    .evaluate((element) => getComputedStyle(element).opacity);
 }
 
 /** Controller for a real isolated core (supports SIGSTOP/SIGCONT freeze and full stop/restart). */
@@ -162,7 +155,7 @@ test("本机工作台：冻结失联保留最后一帧并拦截输入，连接�
       "Below is the view from before the disconnect; input is disabled.",
     );
     await expect(lost).toContainText(/Last frame captured at \d{2}:\d{2}:\d{2}/);
-    expect(await opacity(page, ".workspace-tree")).toBe("0.45");
+    await expect(page.locator(".workspace-tree").first()).toHaveCSS("opacity", "0.45");
     await expect(pane).toHaveCount(1);
 
     // 2. Attempt keyboard input while unreachable; bytes must never reach the probe.
@@ -189,7 +182,7 @@ test("本机工作台：冻结失联保留最后一帧并拦截输入，连接�
     // 4. Thaw to recover: automatically reconnects and reattaches to the original terminal; new input reaches the probe with unchanged process.
     proxy.setFreezeControl(false);
     await expect(lost).toHaveCount(0, { timeout: 25_000 });
-    expect(await opacity(page, ".workspace-tree")).toBe("1");
+    await expect(page.locator(".workspace-tree").first()).toHaveCSS("opacity", "1");
     await expect(output).toContainText("KEYS[", { timeout: 20_000 });
 
     const backToken = "BACK2";
@@ -272,7 +265,7 @@ test("桌面真实隔离 core：睡眠不计失败与唤醒复核、冻结与重
       "Below is the view from before the disconnect; input is disabled.",
     );
     await expect(lost).toContainText(/Last frame captured at \d{2}:\d{2}:\d{2}/);
-    expect(await opacity(page, ".workspace-tree")).toBe("0.45");
+    await expect(page.locator(".workspace-tree").first()).toHaveCSS("opacity", "0.45");
 
     await page.keyboard.type("SHOULD_NOT_REACH_FROZEN\n");
     await page.getByRole("button", { name: "View connection log" }).click();
@@ -289,7 +282,7 @@ test("桌面真实隔离 core：睡眠不计失败与唤醒复核、冻结与重
     // After thawing, automatically recover and reattach to the same terminal; text typed while unreachable never entered the PTY, and post-recovery input echoes normally.
     core.thaw();
     await expect(lost).toHaveCount(0, { timeout: 30_000 });
-    expect(await opacity(page, ".workspace-tree")).toBe("1");
+    await expect(page.locator(".workspace-tree").first()).toHaveCSS("opacity", "1");
     await expect(output).toContainText("SIGO RECOVERY READY", { timeout: 20_000 });
     await pane.locator("canvas").click();
     await page.keyboard.type("AFTER_THAW_OK\n");
