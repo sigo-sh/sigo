@@ -36,7 +36,7 @@ vi.mock("./push-notifications.ts", () => ({
   registerPushCategories: async () => undefined,
 }));
 
-const { markInboxEntry } = await import("./environment-api.ts");
+const { markInboxEntry, replyInboxRequest } = await import("./environment-api.ts");
 const { decryptPush } = await import("./push-notifications.ts");
 const { scheduleNotificationAsync } = await import("expo-notifications");
 const { flushPendingMarks, listenNotificationActions } = await import("./notification-actions.ts");
@@ -76,6 +76,7 @@ function pending() {
 beforeEach(() => {
   store.clear();
   vi.mocked(markInboxEntry).mockReset();
+  vi.mocked(replyInboxRequest).mockReset();
   vi.mocked(decryptPush).mockReset();
   vi.mocked(scheduleNotificationAsync).mockClear();
 });
@@ -105,12 +106,36 @@ test("补发期间新记下的已读不会被补发结束时的写回覆盖", as
   await vi.waitFor(() => expect(pending()).toEqual([{ envelope: envelope("b"), action: "read" }]));
 });
 
-test("回复时解不开通知，同样换成「没能确认是否送达」的本地通知，标题用占位文案", async () => {
-  vi.mocked(decryptPush).mockRejectedValue(new Error("找不到此通知的设备密钥。"));
+test("schedules an unconfirmed local notice with placeholder title when decryption fails during reply", async () => {
+  vi.mocked(decryptPush).mockRejectedValue(
+    new Error("Device key for this notification was not found."),
+  );
   respond("c", PUSH_ACTION.key1);
   await vi.waitFor(() => expect(scheduleNotificationAsync).toHaveBeenCalledTimes(1));
   expect(vi.mocked(scheduleNotificationAsync).mock.calls[0]?.[0]).toMatchObject({
-    content: { title: "Sigo", body: "没能确认是否送达。点开核对这项请求。" },
+    content: {
+      title: "Sigo",
+      body: "Could not confirm delivery. Tap to check this request.",
+    },
+    trigger: null,
+  });
+});
+
+test("schedules a stale-request local notice when background reply reports the request is no longer active", async () => {
+  vi.mocked(decryptPush).mockResolvedValue(decrypted("d"));
+  vi.mocked(replyInboxRequest).mockResolvedValue({
+    status: "handled",
+    handler: null,
+    agent: null,
+  });
+  respond("d", PUSH_ACTION.key1);
+  await vi.waitFor(() => expect(scheduleNotificationAsync).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(scheduleNotificationAsync).mock.calls[0]?.[0]).toMatchObject({
+    identifier: "collapse-d",
+    content: {
+      title: "agent",
+      body: "Not sent: this request is stale. Tap to see who handled it.",
+    },
     trigger: null,
   });
 });

@@ -102,7 +102,9 @@ export function MessageRow({
           testID="chat-message-removed"
           className="max-w-[80%] rounded-card border border-dashed border-line-hair px-3 py-2"
         >
-          <Text className="text-body italic text-fg-subtle">{labels?.removed ?? "消息已撤回"}</Text>
+          <Text className="text-body italic text-fg-subtle">
+            {labels?.removed ?? "Message removed"}
+          </Text>
         </View>
         {footer}
       </View>
@@ -147,7 +149,7 @@ export function MessageRow({
             <Pressable
               key={blockKeys[index]}
               accessibilityRole="button"
-              accessibilityLabel="消息操作"
+              accessibilityLabel="Message actions"
               delayLongPress={350}
               onLongPress={() => onOpenActions(message)}
             >
@@ -160,7 +162,7 @@ export function MessageRow({
           return (
             <Bubble key={blockKeys[index]} mine={mine}>
               <Text className="text-title italic text-fg-subtle">
-                {labels?.hidden ?? "此消息正在审核中。"}
+                {labels?.hidden ?? "This message is under review."}
               </Text>
             </Bubble>
           );
@@ -186,7 +188,7 @@ export function MessageRow({
           <Pressable
             key={blockKeys[index]}
             accessibilityRole="button"
-            accessibilityLabel="消息操作"
+            accessibilityLabel="Message actions"
             delayLongPress={350}
             onLongPress={() => onOpenActions(message)}
           >
@@ -197,7 +199,7 @@ export function MessageRow({
       {hidden && lastTextIndex < 0 && (
         <Bubble mine={mine}>
           <Text className="text-title italic text-fg-subtle">
-            {labels?.hidden ?? "此消息正在审核中。"}
+            {labels?.hidden ?? "This message is under review."}
           </Text>
         </Bubble>
       )}
@@ -215,7 +217,7 @@ export function MessageRow({
               ? [
                   {
                     key: "reply",
-                    label: "回复",
+                    label: "Reply",
                     icon: "arrow-undo-outline",
                     tone: "accent",
                     onPress: () => onAction("reply"),
@@ -237,7 +239,7 @@ export function MessageRow({
       <View className={`flex-row items-center gap-2 ${mine ? "flex-row-reverse" : ""}`}>
         {message.edited && (
           <Text testID="chat-message-edited" className="text-caption text-fg-subtle">
-            已编辑
+            Edited
           </Text>
         )}
         {canRetry && (
@@ -247,12 +249,12 @@ export function MessageRow({
             size="small"
             onPress={() => onAction("retry")}
           >
-            未发送，点按重试
+            Not sent, tap to retry
           </Button>
         )}
         {message.status === "rejected" && labels?.rejected !== null && (
           <Text testID="chat-message-rejected" className="text-caption text-danger">
-            {labels?.rejected ?? "未送达，此消息无法发送。"}
+            {labels?.rejected ?? "Not delivered. This message could not be sent."}
           </Text>
         )}
         {meta}

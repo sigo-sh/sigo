@@ -22,25 +22,25 @@ export const SPACE = SPACE_NAMES[0];
 export const KEY_LABELS = ["esc", "ctrl", "tab"] as const;
 
 export const FILTER_OPTIONS = [
-  { value: "all", label: "全部" },
-  { value: "attention", label: "等你处理" },
-  { value: "active", label: "进行中" },
-  { value: "done", label: "已完成" },
+  { value: "all", label: "All" },
+  { value: "attention", label: "Needs you" },
+  { value: "active", label: "In progress" },
+  { value: "done", label: "Done" },
 ] as const;
 
 export type FilterValue = (typeof FILTER_OPTIONS)[number]["value"];
 
 export const MENU_OPTIONS = [
-  { value: "recent", label: "最近活动" },
-  { value: "name", label: "名称" },
-  { value: "status", label: "状态" },
+  { value: "recent", label: "Recent activity" },
+  { value: "name", label: "Name" },
+  { value: "status", label: "Status" },
 ] as const;
 
 export type MenuValue = (typeof MENU_OPTIONS)[number]["value"];
 
 export const QR_VALUE = "sigo://add-device?code=GALLERY-FIXTURE-0001";
 
-export const REQUEST_TEXT = "claude 想运行 pnpm check，需要你批准。";
+export const REQUEST_TEXT = "claude wants to run pnpm check and needs your approval.";
 
 const paragraph = (text: string): RichBlock => ({
   kind: "paragraph",
@@ -48,36 +48,36 @@ const paragraph = (text: string): RichBlock => ({
 });
 
 export const RICH_TEXT: readonly RichBlock[] = [
-  { kind: "heading", inlines: [{ kind: "text", text: "本轮改动" }] },
+  { kind: "heading", inlines: [{ kind: "text", text: "Changes in this round" }] },
   {
     kind: "paragraph",
     inlines: [
-      { kind: "text", text: "已经把 " },
+      { kind: "text", text: "Connected " },
       { kind: "bold", text: "Gallery" },
-      { kind: "text", text: " 接到开发构建，详情见 " },
+      { kind: "text", text: " to dev builds; see " },
       {
         kind: "entity",
-        text: "设计稿索引",
-        entity: { kind: "link", start: 0, end: 5, href: "https://example.com/design" },
+        text: "Design Index",
+        entity: { kind: "link", start: 0, end: 12, href: "https://example.com/design" },
       },
-      { kind: "text", text: "。" },
+      { kind: "text", text: "." },
     ],
   },
   {
     kind: "list",
     ordered: true,
     items: [
-      { marker: "1", inlines: [{ kind: "text", text: "组件 × 状态" }] },
-      { marker: "2", inlines: [{ kind: "text", text: "深浅两套主题" }] },
+      { marker: "1", inlines: [{ kind: "text", text: "Component × state" }] },
+      { marker: "2", inlines: [{ kind: "text", text: "Light and dark themes" }] },
     ],
   },
   {
     kind: "table",
     align: ["left", "right"],
-    header: [[{ kind: "text", text: "平台" }], [{ kind: "text", text: "状态" }]],
+    header: [[{ kind: "text", text: "Platform" }], [{ kind: "text", text: "Status" }]],
     rows: [
-      [[{ kind: "text", text: "iOS" }], [{ kind: "text", text: "已验" }]],
-      [[{ kind: "text", text: "Android" }], [{ kind: "text", text: "未验" }]],
+      [[{ kind: "text", text: "iOS" }], [{ kind: "text", text: "Verified" }]],
+      [[{ kind: "text", text: "Android" }], [{ kind: "text", text: "Unverified" }]],
     ],
   },
 ];
@@ -90,7 +90,7 @@ export const REACTIONS: readonly ChatReaction[] = [
 export const REPLY_REF: ChatReplyRef = {
   id: "m-1",
   authorId: "claude",
-  excerpt: "需要你批准 pnpm check。",
+  excerpt: "Approval needed for pnpm check.",
   removed: false,
 };
 
@@ -118,7 +118,7 @@ function message(overrides: Partial<ChatMessageView> & Pick<ChatMessageView, "id
     id: overrides.id,
     seq: 1,
     author: { kind: "bot", id: "claude" },
-    content: [{ type: "text", text: [paragraph("测试已经全部通过。")] }],
+    content: [{ type: "text", text: [paragraph("All tests passed.")] }],
     replyTo: null,
     reactions: [],
     status: "sent",
@@ -135,7 +135,7 @@ export const MESSAGES = {
   mine: message({
     id: "m-mine",
     author: { kind: "human", id: "me" },
-    content: [{ type: "text", text: [paragraph("好的，继续推进。")] }],
+    content: [{ type: "text", text: [paragraph("Sounds good, keep going.")] }],
     replyTo: REPLY_REF,
   }),
   rich: message({ id: "m-rich", content: [{ type: "text", text: RICH_TEXT }] }),
@@ -143,13 +143,13 @@ export const MESSAGES = {
     id: "m-sending",
     author: { kind: "human", id: "me" },
     status: "sending",
-    content: [{ type: "text", text: [paragraph("发送中的消息。")] }],
+    content: [{ type: "text", text: [paragraph("Sending message.")] }],
   }),
   failed: message({
     id: "m-failed",
     author: { kind: "human", id: "me" },
     status: "failed",
-    content: [{ type: "text", text: [paragraph("这条没发出去。")] }],
+    content: [{ type: "text", text: [paragraph("This message failed to send.")] }],
   }),
   streaming: message({ id: "m-streaming", status: "streaming", edited: true }),
   removed: message({ id: "m-removed", removed: "author" }),
@@ -160,23 +160,27 @@ export const MESSAGES = {
 } as const satisfies Record<string, ChatMessageView>;
 
 export const TRIGGER_OPTIONS: readonly TriggerPickerOption[] = [
-  { id: "claude", label: "claude", hint: "当前 agent", selected: true },
-  { id: "codex", label: "codex", hint: "备用 agent" },
-  { id: "shell", label: "shell", hint: "不可用", disabled: true, note: "core 离线" },
+  { id: "claude", label: "claude", hint: "Current agent", selected: true },
+  { id: "codex", label: "codex", hint: "Backup agent" },
+  { id: "shell", label: "shell", hint: "Unavailable", disabled: true, note: "Core offline" },
 ];
 
-/** 对话视图（IOSChat 画板）的默认消息：文案取自画板。 */
+/** Default chat entries for the IOSChat board. */
 export const CHAT_THREAD_ENTRIES = [
-  { kind: "separator", id: "sep", label: "新对话", time: "10:12" },
+  { kind: "separator", id: "sep", label: "New chat", time: "10:12" },
   {
     kind: "user",
     id: "u1",
-    text: "把 SIGO-13 收尾：合入剩下的子票，跑 check，然后在 Multica 勾验收。",
+    text: "Wrap up SIGO-13: merge remaining tickets, run check, and verify acceptance.",
   },
   {
     kind: "agent",
     id: "a1",
-    spans: ["SIGO-22 已合入集成分支 ", { code: "5a993123" }, "，两路 review 并行中。"],
+    spans: [
+      "Merged SIGO-22 into the integration branch ",
+      { code: "5a993123" },
+      "; two review passes in progress.",
+    ],
   },
   {
     kind: "tools",
@@ -189,29 +193,29 @@ export const CHAT_THREAD_ENTRIES = [
         summary: "412 passed · 0 failed",
         done: true,
       },
-      { id: "read", kind: "file", label: "读取", summary: "acceptance.md" },
-      { id: "think", kind: "thinking", label: "思考 · 12 秒" },
+      { id: "read", kind: "file", label: "Read", summary: "acceptance.md" },
+      { id: "think", kind: "thinking", label: "Thinking · 12s" },
     ],
   },
   {
     kind: "agent",
     id: "a2",
     spans: [
-      "四张子票都已完成。准备在 Multica 勾选 SIGO-13 验收；Android 只验到配对页，只读 / 接管 / 输入未在真机实测。",
+      "All four sub-tickets are done. Ready to check off SIGO-13 acceptance; Android was verified up to pairing, while observing / take control / input were not tested on device.",
     ],
   },
 ] as const;
 
-/** 请求卡片（RequestCard 画板）：等了 4 分钟、还有 1 个在等你。 */
+/** Request card fixture (RequestCard board): waited 4 min with 1 more waiting. */
 export const CHAT_REQUEST = {
   waitedSince: FIXED_NOW - 4 * 60_000,
   now: FIXED_NOW,
-  question: "把它们记为「未验证项」并推进 done 吗？",
+  question: 'Mark them as "unverified items" and advance to done?',
   others: 1,
 } as const;
 
 export const CHAT_REQUEST_OPTIONS = [
-  { key: "1", text: "记为未验证，推进 done" },
-  { key: "2", text: "先等我在 Android 上测完" },
-  { key: "3", text: "其他回复…" },
+  { key: "1", text: "Mark as unverified, advance to done" },
+  { key: "2", text: "Wait for me to finish testing on Android" },
+  { key: "3", text: "Other reply…" },
 ] as const;

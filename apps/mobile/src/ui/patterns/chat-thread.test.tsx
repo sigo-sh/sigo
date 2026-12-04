@@ -91,17 +91,17 @@ describe("RequestCard（iOS）", () => {
       />,
     );
     const card = byTestID(renderer, "request-card");
-    expect(card.props.accessibilityLabel).toBe("等你回复");
-    expect(textOf(card)).toContain("等你回复 · 4 分钟");
-    expect(textOf(byTestID(renderer, "request-card-inbox"))).toBe("还有 1 个");
+    expect(card.props.accessibilityLabel).toBe("Waiting for reply");
+    expect(textOf(card)).toContain("Waiting for reply · 4 min");
+    expect(textOf(byTestID(renderer, "request-card-inbox"))).toBe("1 more");
 
     const keys = all(renderer, (props) => String(props.testID).startsWith("request-card-key-"));
     expect(keys.map((key) => key.props.accessibilityLabel)).toEqual([
-      "发送按键 1",
-      "发送按键 2",
-      "发送按键 3",
-      "发送回车",
-      "发送 esc",
+      "Send key 1",
+      "Send key 2",
+      "Send key 3",
+      "Send Enter",
+      "Send Esc",
     ]);
     for (const key of keys) expect(String(key.props.className)).toContain("h-[44px]");
     act(() => byTestID(renderer, "request-card-key-escape").props.onPress());
@@ -126,7 +126,7 @@ describe("RequestCard（iOS）", () => {
         onInbox={vi.fn()}
       />,
     );
-    expect(textOf(byTestID(renderer, "request-card"))).toContain("等你回复 · 刚刚");
+    expect(textOf(byTestID(renderer, "request-card"))).toContain("Waiting for reply · just now");
     expect(all(renderer, (props) => props.testID === "request-card-inbox")).toHaveLength(0);
     expect(all(renderer, (props) => props.testID === "request-card-terminal")).toHaveLength(0);
     const option = byTestID(renderer, "request-card-option-2");
@@ -165,7 +165,7 @@ describe("ChatThread（IOSChat）", () => {
     expect(textOf(messages)).toContain("把 SIGO-13 收尾");
     expect(textOf(messages)).toContain("已合入 5a993123。");
     const tool = byTestID(renderer, "chat-thread-tool-check");
-    expect(tool.props.accessibilityLabel).toBe("pnpm check，412 passed，已完成");
+    expect(tool.props.accessibilityLabel).toBe("pnpm check, 412 passed, Done");
     expect(tool.props.accessibilityState).toEqual({ expanded: false });
     expect(textOf(messages)).not.toContain("lint ✓");
     act(() => tool.props.onPress());
@@ -186,7 +186,7 @@ describe("ChatThread（IOSChat）", () => {
     expect(onKey).toHaveBeenCalledWith("1");
 
     const input = byTestID(renderer, "chat-thread-composer-input");
-    expect(input.props.placeholder).toBe("给 claude 发消息");
+    expect(input.props.placeholder).toBe("Message claude");
     act(() => input.props.onChangeText("  跑一下 check  "));
     act(() => byTestID(renderer, "chat-thread-composer-send").props.onPress());
     expect(onSend).toHaveBeenCalledExactlyOnceWith("跑一下 check");

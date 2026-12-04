@@ -36,12 +36,12 @@ export function pushActions(confirmInApp: boolean) {
     { identifier: PUSH_ACTION.enter, buttonTitle: "⏎", options: guarded },
     {
       identifier: PUSH_ACTION.reply,
-      buttonTitle: "回复…",
-      textInput: { submitButtonTitle: "发送", placeholder: "回复…" },
+      buttonTitle: "Reply…",
+      textInput: { submitButtonTitle: "Send", placeholder: "Reply…" },
       options: guarded,
     },
-    { identifier: PUSH_ACTION.read, buttonTitle: "标记已读", options: harmless },
-    { identifier: PUSH_ACTION.snooze, buttonTitle: "1 小时后提醒", options: harmless },
+    { identifier: PUSH_ACTION.read, buttonTitle: "Mark as read", options: harmless },
+    { identifier: PUSH_ACTION.snooze, buttonTitle: "Remind in 1 hour", options: harmless },
   ];
 }
 

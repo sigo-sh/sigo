@@ -37,7 +37,7 @@ import {
 } from "../fixtures.ts";
 import type { GalleryEntry } from "../gallery-types.ts";
 
-const LONG_SUMMARY_TITLE = `${SPACE} · 整理终端验收记录并核对摘要卡的长标题截断`;
+const LONG_SUMMARY_TITLE = `${SPACE} · Organize terminal verification notes and verify summary card truncation`;
 
 const CALLOUT_TONES = ["destructive", "warning", "accent", "neutral"] as const;
 
@@ -45,24 +45,24 @@ function SettingsDemo() {
   const [push, setPush] = useState(true);
   const [sort, setSort] = useState<MenuValue>("recent");
   return (
-    <SettingsGroup title="通知" footer="设置只保存在本设备。">
+    <SettingsGroup title="Notifications" footer="Settings are stored only on this device.">
       <SettingsRow
-        label="推送提醒"
-        sub="有终端等你处理时提醒"
-        control={<Toggle on={push} onChange={setPush} accessibilityLabel="推送提醒" />}
+        label="Push notifications"
+        sub="Notify when a terminal needs you"
+        control={<Toggle on={push} onChange={setPush} accessibilityLabel="Push notifications" />}
       />
       <SettingsRow
-        label="排序"
+        label="Sort"
         menu={{
-          title: "排序",
+          title: "Sort",
           options: MENU_OPTIONS,
           value: sort,
           onSelect: setSort,
           testID: "gallery-settings-menu",
         }}
       />
-      <SettingsRow label="服务地址" value="relay.example.com" chevron dot onPress={noop} />
-      <SettingsRow label="退出登录" destructive onPress={noop} last />
+      <SettingsRow label="Service URL" value="relay.example.com" chevron dot onPress={noop} />
+      <SettingsRow label="Sign out" destructive onPress={noop} last />
     </SettingsGroup>
   );
 }
@@ -74,22 +74,22 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
       ...CALLOUT_TONES.map((tone) => ({
         label: `tone=${tone}`,
         render: () => (
-          <Callout tone={tone} title="电脑离线">
-            重新连上后会自动恢复终端。
+          <Callout tone={tone} title="Computer offline">
+            Terminals reconnect automatically once it comes back online.
           </Callout>
         ),
       })),
       {
-        label: "动作 + 关闭 + size=sm",
+        label: "Action + dismiss + size=sm",
         render: () => (
           <Callout
             tone="accent"
             size="sm"
-            action={{ label: "重试", onPress: noop }}
+            action={{ label: "Retry", onPress: noop }}
             onDismiss={noop}
-            dismissLabel="关闭"
+            dismissLabel="Close"
           >
-            有 1 条请求等你处理。
+            1 request needs you.
           </Callout>
         ),
       },
@@ -100,16 +100,16 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
     states: [
       {
         label: "neutral",
-        render: () => <StatePanel testID="gallery-state" message="还没有打开的终端。" />,
+        render: () => <StatePanel testID="gallery-state" message="No open terminals yet." />,
       },
       {
-        label: "destructive + 重试",
+        label: "destructive + retry",
         render: () => (
           <StatePanel
             testID="gallery-state-error"
             tone="destructive"
-            title="连不上电脑"
-            message="检查电脑是否在线。"
+            title="Unable to reach computer"
+            message="Check whether the computer is online."
             onRetry={noop}
             size="sm"
           />
@@ -126,19 +126,19 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
           <ErrorCard
             testID="gallery-error-card"
             variant="card"
-            message="加载失败"
-            hint="网络已断开。"
+            message="Failed to load"
+            hint="Network disconnected."
             onRetry={noop}
           />
         ),
       },
       {
-        label: "variant=plain，重试中",
+        label: "variant=plain, retrying",
         render: () => (
           <ErrorCard
             testID="gallery-error-plain"
             variant="plain"
-            message="加载失败"
+            message="Failed to load"
             onRetry={noop}
             isRetrying
           />
@@ -150,19 +150,22 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
     component: "DegradedNotice",
     states: [
       {
-        label: "无重试",
+        label: "No retry",
         render: () => (
-          <DegradedNotice testID="gallery-degraded" message="中继较慢，画面可能延迟。" />
+          <DegradedNotice
+            testID="gallery-degraded"
+            message="Relay is slow; display may be delayed."
+          />
         ),
       },
       {
-        label: "可重试",
+        label: "With retry",
         render: () => (
           <DegradedNotice
             testID="gallery-degraded-retry"
-            message="部分数据没加载出来。"
+            message="Some data failed to load."
             onRetry={noop}
-            retryLabel="重试"
+            retryLabel="Retry"
           />
         ),
       },
@@ -171,29 +174,29 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
   {
     component: "RetryRow",
     states: [
-      { label: "默认", render: () => <RetryRow onRetry={noop} /> },
-      { label: "重试中", render: () => <RetryRow onRetry={noop} isRetrying /> },
+      { label: "Default", render: () => <RetryRow onRetry={noop} /> },
+      { label: "Retrying", render: () => <RetryRow onRetry={noop} isRetrying /> },
     ],
   },
   {
     component: "LoadingPanel",
-    states: [{ label: "带文案", render: () => <LoadingPanel label="正在打开终端…" /> }],
+    states: [{ label: "With label", render: () => <LoadingPanel label="Opening terminal…" /> }],
   },
   {
     component: "EmptyState",
     states: [
       {
-        label: "无动作",
-        render: () => <EmptyState icon="file-tray-outline" text="没有等你处理的事。" />,
+        label: "No action",
+        render: () => <EmptyState icon="file-tray-outline" text="Nothing needs you right now." />,
       },
       {
-        label: "标题 + 动作",
+        label: "Title + action",
         render: () => (
           <EmptyState
             icon="laptop-outline"
-            title="还没有电脑"
-            text="在电脑上登录同一账号后，这里会出现它。"
-            action={{ label: "了解怎么连接", onPress: noop }}
+            title="No computers yet"
+            text="Sign in with the same account on your computer and it will appear here."
+            action={{ label: "Learn how to connect", onPress: noop }}
           />
         ),
       },
@@ -207,7 +210,7 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
         render: () => (
           <SkeletonList
             count={3}
-            accessibilityLabel="加载中"
+            accessibilityLabel="Loading"
             itemClassName="h-[58px] w-full rounded-card"
           />
         ),
@@ -216,21 +219,23 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
   },
   {
     component: "LoadMoreButton",
-    states: [{ label: "剩余 12", render: () => <LoadMoreButton remaining={12} onPress={noop} /> }],
+    states: [
+      { label: "12 remaining", render: () => <LoadMoreButton remaining={12} onPress={noop} /> },
+    ],
   },
   {
     component: "SettingsGroup",
-    states: [{ label: "分组 + 页脚", render: () => <SettingsDemo /> }],
+    states: [{ label: "Group + footer", render: () => <SettingsDemo /> }],
   },
   {
     component: "SettingsRow",
     states: [
       {
-        label: "值 / 箭头 / 危险",
+        label: "Value / chevron / destructive",
         render: () => (
           <View>
-            <SettingsRow label="字体大小" value="14" chevron onPress={noop} />
-            <SettingsRow label="删除设备" destructive onPress={noop} last />
+            <SettingsRow label="Font size" value="14" chevron onPress={noop} />
+            <SettingsRow label="Remove device" destructive onPress={noop} last />
           </View>
         ),
       },
@@ -240,21 +245,21 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
     component: "ActionCard",
     states: [
       {
-        label: "可用 / 禁用",
+        label: "Enabled / disabled",
         render: () => (
           <View className="gap-2">
             <ActionCard
-              eyebrow="下一步"
-              title="添加这台手机"
-              action="开始"
+              eyebrow="Next step"
+              title="Add this phone"
+              action="Start"
               icon="phone-portrait-outline"
               disabled={false}
               onPress={noop}
             />
             <ActionCard
-              eyebrow="需要电脑在线"
-              title="新建终端"
-              action="新建"
+              eyebrow="Requires computer online"
+              title="New terminal"
+              action="New"
               icon="add"
               disabled
               onPress={noop}
@@ -268,7 +273,7 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
     component: "ListItem",
     states: [
       {
-        label: "默认 / selected / dimmed",
+        label: "Default / selected / dimmed",
         render: () => (
           <View>
             <ListItem leading={<SpaceTile letter="H" tone={1} />} onPress={noop}>
@@ -287,13 +292,15 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
   },
   {
     component: "ListSectionHeader",
-    states: [{ label: "带计数", render: () => <ListSectionHeader label="等你处理" count={2} /> }],
+    states: [
+      { label: "With count", render: () => <ListSectionHeader label="Needs you" count={2} /> },
+    ],
   },
   {
     component: "SummaryCard",
     states: [
       {
-        label: "等你处理 · 长标题、多行问题与卡内回复按键",
+        label: "Needs you · long title, multi-line prompt, and inline reply keys",
         render: () => (
           <SummaryCard
             leading={<SpaceTile letter="H" tone={1} />}
@@ -304,15 +311,15 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
               </UnreadTitle>
             }
             status={<StatusDot status="attention" />}
-            time="4 分钟"
-            request={`${REQUEST_TEXT} 这会检查格式、类型、Rust 和单测。需要现在运行，并把结果补进验收记录吗？`}
-            tag={<Tag tone="warning">要权限</Tag>}
+            time="4 min"
+            request={`${REQUEST_TEXT} This checks formatting, types, Rust, and unit tests. Run now and attach the results?`}
+            tag={<Tag tone="warning">Permission</Tag>}
             meta="sigo · MacBook Pro"
             onPress={noop}
-            accessibilityLabel={`${LONG_SUMMARY_TITLE}，未读，等你处理，4 分钟`}
+            accessibilityLabel={`${LONG_SUMMARY_TITLE}, Unread, Needs you, 4 min`}
             replyKeys={["1", "2", "3", "⏎", "esc"].map((glyph) => ({
               glyph,
-              label: `发送 ${glyph === "⏎" ? "回车" : glyph}`,
+              label: `Send ${glyph === "⏎" ? "Enter" : glyph}`,
               wide: glyph === "esc",
               onPress: noop,
             }))}
@@ -320,7 +327,7 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
         ),
       },
       {
-        label: "进行中",
+        label: "In progress",
         render: () => (
           <SummaryCard
             leading={<SpaceTile letter="E" tone={2} />}
@@ -330,16 +337,16 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
               </UnreadTitle>
             }
             status={<StatusDot status="active" />}
-            time="6 分钟"
-            request="正在看 src/auth/session.ts 的过期判断，已经发现 2 处可疑写法。"
+            time="6 min"
+            request="Reviewing expiration checks in src/auth/session.ts; found 2 suspicious spots."
             meta="edgex-web · MacBook Pro"
             onPress={noop}
-            accessibilityLabel={`${SPACE_NAMES[1]}，进行中`}
+            accessibilityLabel={`${SPACE_NAMES[1]}, In progress`}
           />
         ),
       },
       {
-        label: "侧栏选中 / 未选中离线",
+        label: "Sidebar selected / unselected offline",
         render: () => (
           <View>
             <SummaryCard
@@ -352,11 +359,11 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
                 </UnreadTitle>
               }
               status={<StatusDot status="done" />}
-              time="昨天"
+              time="Yesterday"
               request={null}
               meta="vps-tokyo"
               onPress={noop}
-              accessibilityLabel={`${SPACE_NAMES[2]}，已完成`}
+              accessibilityLabel={`${SPACE_NAMES[2]}, Done`}
             />
             <SummaryCard
               variant="sidebar"
@@ -370,10 +377,10 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
               }
               status={<StatusDot status="idle" />}
               time=""
-              request="离线前正在跑测试。"
-              meta="MacBook Pro · 离线"
+              request="Running tests before going offline."
+              meta="MacBook Pro · Offline"
               onPress={noop}
-              accessibilityLabel={`${SPACE_NAMES[3]}，空闲，离线`}
+              accessibilityLabel={`${SPACE_NAMES[3]}, Idle, Offline`}
             />
           </View>
         ),
@@ -387,9 +394,9 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
       render: () => (
         <BottomActionBar variant={variant}>
           <Button variant="secondary" onPress={noop}>
-            稍后
+            Later
           </Button>
-          <Button onPress={noop}>批准</Button>
+          <Button onPress={noop}>Approve</Button>
         </BottomActionBar>
       ),
     })),
@@ -398,10 +405,10 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
     component: "HoldButton",
     states: [
       {
-        label: "按住确认",
+        label: "Hold to confirm",
         render: () => (
           <HoldButton variant="destructive" onConfirm={noop}>
-            按住删除
+            Hold to delete
           </HoldButton>
         ),
       },

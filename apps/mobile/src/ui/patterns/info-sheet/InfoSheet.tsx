@@ -23,7 +23,7 @@ export function InfoSheet({
   titleTestID,
   bodyTestID,
   closeTestID,
-  closeLabel = "完成",
+  closeLabel = "Done",
 }: InfoSheetProps) {
   return (
     <View>

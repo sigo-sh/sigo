@@ -76,7 +76,7 @@ function SheetHeaderBar({
     leading = (
       <BarButton
         icon="close"
-        accessibilityLabel="关闭"
+        accessibilityLabel="Close"
         onPress={() => sheet?.cancel()}
         testID="sheet-header-close"
       />

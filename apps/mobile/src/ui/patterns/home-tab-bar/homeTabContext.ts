@@ -14,7 +14,7 @@ export const HomeTabContext = createContext<HomeTabBarProps | undefined>(undefin
 
 export function useHomeTabContext(): HomeTabBarProps {
   const context = use(HomeTabContext);
-  if (!context) throw new Error("首页路由必须位于 HomeTabBar 内");
+  if (!context) throw new Error("Home routes must be rendered inside HomeTabBar");
   return context;
 }
 

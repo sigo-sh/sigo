@@ -108,7 +108,7 @@ describe("反馈状态族", () => {
     const retry = byTestID(renderer.container, "terminal-error-retry");
     expect(retry.props.disabled).toBe(true);
     expect(byTestID(renderer.container, "terminal-error-retry-status").props.children).toBe(
-      "正在重试…",
+      "Retrying…",
     );
     await act(async () => renderer.unmount());
   });

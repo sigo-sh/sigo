@@ -35,7 +35,7 @@ function FieldDemo({ initial, secure }: { initial: string; secure?: boolean }) {
   const [value, setValue] = useState(initial);
   return (
     <Field
-      label={secure === true ? "访问口令" : "服务地址"}
+      label={secure === true ? "Access token" : "Service URL"}
       value={value}
       onChangeText={setValue}
       onClear={() => setValue("")}
@@ -46,19 +46,19 @@ function FieldDemo({ initial, secure }: { initial: string; secure?: boolean }) {
 
 function SearchFieldDemo({ initial }: { initial: string }) {
   const [value, setValue] = useState(initial);
-  return <SearchField value={value} onChangeText={setValue} placeholder="搜索终端" />;
+  return <SearchField value={value} onChangeText={setValue} placeholder="Search terminals" />;
 }
 
 function TextareaDemo({ variant }: { variant: "box" | "grouped" }) {
-  const [value, setValue] = useState("先跑一遍 pnpm check。");
+  const [value, setValue] = useState("Run pnpm check first.");
   return (
     <TextareaField
-      label="快速回复"
+      label="Quick reply"
       value={value}
       onChangeText={setValue}
       maxLength={200}
       variant={variant}
-      footer="回复会直接写进终端。"
+      footer="Replies are written directly to the terminal."
     />
   );
 }
@@ -67,14 +67,14 @@ function MenuDemo() {
   const [value, setValue] = useState<MenuValue>("recent");
   return (
     <Menu
-      title="排序"
+      title="Sort"
       options={MENU_OPTIONS}
       value={value}
       onSelect={setValue}
       testID="gallery-menu"
     >
       <Button variant="secondary" size="small" rightIcon="chevron-down">
-        排序
+        Sort
       </Button>
     </Menu>
   );
@@ -84,10 +84,10 @@ function ChoiceSheetDemo() {
   const [value, setValue] = useState<FilterValue>("attention");
   return (
     <ChoiceSheet
-      title="筛选"
+      title="Filter"
       options={[
         ...FILTER_OPTIONS,
-        { value: "idle" as FilterValue, label: "清空筛选", tone: "destructive" as const },
+        { value: "idle" as FilterValue, label: "Clear filter", tone: "destructive" as const },
       ]}
       value={value}
       onSelect={setValue}
@@ -102,13 +102,13 @@ function FilterHeaderDemo() {
     <FilterHeader
       title="Inbox"
       filter={{
-        label: "筛选",
+        label: "Filter",
         options: FILTER_OPTIONS,
         value,
         onSelect: setValue,
         testID: "gallery-filter",
       }}
-      actions={[{ icon: "search", accessibilityLabel: "搜索", onPress: noop }]}
+      actions={[{ icon: "search", accessibilityLabel: "Search", onPress: noop }]}
     />
   );
 }
@@ -126,14 +126,16 @@ function HomeTabBarDemo() {
             label: "Inbox",
             icon: { sf: "tray.fill", md: "inbox" },
             badge: 3,
-            badgeLabel: "3 个等你处理",
+            badgeLabel: "3 need you",
           },
           { key: "spaces", label: "Spaces", icon: { sf: "square.stack.fill", md: "view_agenda" } },
         ]}
         selected={selected}
         onSelect={setSelected}
-        inbox={<Text className="p-4 text-body text-fg">Inbox · 原生玻璃标签栏 · 3 个等你处理</Text>}
-        spaces={<Text className="p-4 text-body text-fg">Spaces · 原生标签页</Text>}
+        inbox={
+          <Text className="p-4 text-body text-fg">Inbox · Native glass tab bar · 3 need you</Text>
+        }
+        spaces={<Text className="p-4 text-body text-fg">Spaces · Native tab</Text>}
       />
     </View>
   );
@@ -164,16 +166,16 @@ export const patternNavigationEntries: readonly GalleryEntry[] = [
   {
     component: "Field",
     states: [
-      { label: "空", render: () => <FieldDemo initial="" /> },
-      { label: "已填 + 清除", render: () => <FieldDemo initial="https://relay.example.com" /> },
+      { label: "Empty", render: () => <FieldDemo initial="" /> },
+      { label: "Filled + clear", render: () => <FieldDemo initial="https://relay.example.com" /> },
       { label: "secure", render: () => <FieldDemo initial="gallery-secret" secure /> },
     ],
   },
   {
     component: "SearchField",
     states: [
-      { label: "空", render: () => <SearchFieldDemo initial="" /> },
-      { label: "有关键词", render: () => <SearchFieldDemo initial="herdbeat" /> },
+      { label: "Empty", render: () => <SearchFieldDemo initial="" /> },
+      { label: "With query", render: () => <SearchFieldDemo initial="herdbeat" /> },
     ],
   },
   {
@@ -187,44 +189,44 @@ export const patternNavigationEntries: readonly GalleryEntry[] = [
     component: "ActionMenu",
     states: [
       {
-        label: "点按展开",
+        label: "Tap to expand",
         render: () => (
           <ActionMenu
-            title="终端操作"
+            title="Terminal actions"
             actions={[
-              { key: "rename", label: "重命名" },
-              { key: "copy", label: "复制链接", systemImage: "doc.on.doc" },
-              { key: "close", label: "关闭终端", tone: "destructive" },
+              { key: "rename", label: "Rename" },
+              { key: "copy", label: "Copy link", systemImage: "doc.on.doc" },
+              { key: "close", label: "End terminal", tone: "destructive" },
             ]}
             onAction={noop}
             testID="gallery-action-menu"
           >
             <Button variant="secondary" size="small" leftIcon="ellipsis-horizontal">
-              操作
+              Actions
             </Button>
           </ActionMenu>
         ),
       },
     ],
   },
-  { component: "Menu", states: [{ label: "单选", render: () => <MenuDemo /> }] },
+  { component: "Menu", states: [{ label: "Single choice", render: () => <MenuDemo /> }] },
   {
     component: "ContextMenu",
     states: [
       {
-        label: "长按展开",
+        label: "Long-press to expand",
         render: () => (
           <ContextMenu
             title={SPACE}
             actions={[
-              { key: "open", label: "打开" },
-              { key: "remove", label: "移除", tone: "destructive" },
+              { key: "open", label: "Open" },
+              { key: "remove", label: "Remove", tone: "destructive" },
             ]}
             onAction={noop}
             testID="gallery-context-menu"
           >
             <View className="rounded-card bg-surface-card p-4">
-              <Text className="text-body text-fg">长按这张卡片</Text>
+              <Text className="text-body text-fg">Long-press this card</Text>
             </View>
           </ContextMenu>
         ),
@@ -233,17 +235,19 @@ export const patternNavigationEntries: readonly GalleryEntry[] = [
   },
   {
     component: "ChoiceSheet",
-    states: [{ label: "内联渲染（选中 + 危险项）", render: () => <ChoiceSheetDemo /> }],
+    states: [
+      { label: "Inline render (selected + destructive)", render: () => <ChoiceSheetDemo /> },
+    ],
   },
   {
     component: "InfoSheet",
     states: [
       {
-        label: "内联渲染",
+        label: "Inline render",
         render: () => (
           <InfoSheet
-            title="什么是中继"
-            description="中继只转发端到端加密的数据，看不到终端内容。"
+            title="What is a relay?"
+            description="The relay only forwards end-to-end encrypted traffic and cannot see terminal contents."
             onClose={noop}
           />
         ),
@@ -253,25 +257,25 @@ export const patternNavigationEntries: readonly GalleryEntry[] = [
   {
     component: "SheetHeader",
     states: [
-      { label: "标题 + 关闭", render: () => <SheetHeader title="添加电脑" close /> },
+      { label: "Title + close", render: () => <SheetHeader title="Add computer" close /> },
       {
-        label: "返回 + 完成（禁用）",
+        label: "Back + done (disabled)",
         render: () => (
           <SheetHeader
-            title="服务地址"
+            title="Service URL"
             onBack={noop}
-            done={{ label: "完成", onPress: noop }}
+            done={{ label: "Done", onPress: noop }}
             doneDisabled
           />
         ),
       },
       {
-        label: "取消 + 完成",
+        label: "Cancel + done",
         render: () => (
           <SheetHeader
-            title="重命名"
-            cancel={{ label: "取消", onPress: noop }}
-            done={{ label: "完成", onPress: noop }}
+            title="Rename"
+            cancel={{ label: "Cancel", onPress: noop }}
+            done={{ label: "Done", onPress: noop }}
           />
         ),
       },
@@ -279,31 +283,31 @@ export const patternNavigationEntries: readonly GalleryEntry[] = [
   },
   {
     component: "BackButton",
-    states: [{ label: "默认", render: () => <BackButton onPress={noop} /> }],
+    states: [{ label: "Default", render: () => <BackButton onPress={noop} /> }],
   },
   {
     component: "Header",
     states: [
-      { label: "标题", render: () => <Header title="我的电脑" /> },
+      { label: "Title", render: () => <Header title="My computers" /> },
       {
-        label: "large + 右侧图标",
+        label: "large + trailing icon",
         render: () => (
           <Header
             title="Inbox"
             large
-            rightIcons={[{ name: "search", accessibilityLabel: "搜索", onPress: noop }]}
+            rightIcons={[{ name: "search", accessibilityLabel: "Search", onPress: noop }]}
           />
         ),
       },
       {
-        label: "返回 + 右侧文字 + 副标题",
+        label: "Back + trailing label + subtitle",
         render: () => (
           <Header
             title={SPACE}
             left={<BackButton onPress={noop} />}
-            rightLabel="完成"
+            rightLabel="Done"
             onRightLabelPress={noop}
-            sub={<Text className="text-caption text-fg-muted">MacBook Pro · 在线</Text>}
+            sub={<Text className="text-caption text-fg-muted">MacBook Pro · Online</Text>}
             border
           />
         ),
@@ -312,32 +316,35 @@ export const patternNavigationEntries: readonly GalleryEntry[] = [
   },
   {
     component: "FilterHeader",
-    states: [{ label: "筛选 + 动作", render: () => <FilterHeaderDemo /> }],
+    states: [{ label: "Filter + actions", render: () => <FilterHeaderDemo /> }],
   },
   {
     component: "TopAppBar",
     states: [
-      { label: "标题", render: () => <TopAppBar title="设置" /> },
+      { label: "Title", render: () => <TopAppBar title="Settings" /> },
       {
-        label: "返回 + 动作",
+        label: "Back + actions",
         render: () => (
           <TopAppBar
             title={SPACE}
             onBack={noop}
-            actions={[{ icon: "ellipsis-vertical", accessibilityLabel: "更多", onPress: noop }]}
+            actions={[{ icon: "ellipsis-vertical", accessibilityLabel: "More", onPress: noop }]}
           />
         ),
       },
     ],
   },
-  { component: "HomeTabBar", states: [{ label: "带角标", render: () => <HomeTabBarDemo /> }] },
-  { component: "SwipeTabs", states: [{ label: "四页横滑", render: () => <SwipeTabsDemo /> }] },
+  { component: "HomeTabBar", states: [{ label: "With badge", render: () => <HomeTabBarDemo /> }] },
+  {
+    component: "SwipeTabs",
+    states: [{ label: "Four swipeable pages", render: () => <SwipeTabsDemo /> }],
+  },
   {
     component: "TerminalKeyBar",
     states: [
-      { label: "第 1 页 + 方向 + 回车", render: () => <TerminalKeyBar onKeys={noop} /> },
+      { label: "Page 1 + arrows + Enter", render: () => <TerminalKeyBar onKeys={noop} /> },
       {
-        label: "第 2 页 + Ctrl 锁定",
+        label: "Page 2 + Ctrl locked",
         render: () => (
           <TerminalKeyBar
             initialPage={1}
@@ -347,7 +354,7 @@ export const patternNavigationEntries: readonly GalleryEntry[] = [
         ),
       },
       {
-        label: "第 3 页 + Alt 锁定",
+        label: "Page 3 + Alt locked",
         render: () => (
           <TerminalKeyBar
             initialPage={2}

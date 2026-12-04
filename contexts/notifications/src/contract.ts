@@ -69,11 +69,14 @@ export const PUSH_PLACEHOLDER_BODIES = [
   "New notification. Open Sigo to view.",
   "有新提醒，打开应用查看。",
 ] as const;
-export const PUSH_PLACEHOLDER = { title: "Sigo", body: "有新提醒，打开应用查看。" } as const;
-/** 设备解不开密封内容时显示的提示。 */
+export const PUSH_PLACEHOLDER: {
+  readonly title: "Sigo";
+  readonly body: "New notification. Open Sigo to view.";
+} = { title: "Sigo", body: PUSH_PLACEHOLDER_BODIES[0] };
+/** Fallback copy shown when the device cannot decrypt the sealed push payload. */
 export const PUSH_UNREADABLE = {
   title: "Sigo",
-  body: "无法解密这条提醒，打开 Sigo 重新登记提醒。",
+  body: "Unable to decrypt this notification. Open Sigo to re-enable notifications.",
 } as const;
 
 /** 密封内容的状态：三档提醒之外，`handled` 是请求被别处处理后替换原通知用的那条。 */
@@ -116,10 +119,10 @@ export const pushContentSchema: z.ZodType<PushContent> = z.object({
 });
 
 const STATE_LABELS: Record<PushContentState, string> = {
-  blocked: "等你处理",
-  error: "出错了",
-  done: "已完成",
-  handled: "已在别处处理",
+  blocked: "Needs you",
+  error: "Error",
+  done: "Done",
+  handled: "Handled elsewhere",
 };
 
 /** 解密后显示的标题和正文；iOS 扩展里的 Swift 实现与此保持同一格式。 */

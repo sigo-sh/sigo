@@ -224,8 +224,11 @@ export function planLiveActivity(row: InstallationRow, summary: Summary, now: nu
             "stale-date": staleDate,
             "attributes-type": LIVE_ACTIVITY_ATTRIBUTES_TYPE,
             attributes: { installation: row.installation },
-            // push-to-start 必须带 alert，否则 APNs 接受但设备不启动；文案只有计数。
-            alert: { title: "Sigo", body: `${state.waiting} 项等你处理` },
+            // push-to-start requires an alert or APNs accepts it without starting; copy carries only counts.
+            alert: {
+              title: "Sigo",
+              body: state.waiting === 1 ? "1 item needs you" : `${state.waiting} items need you`,
+            },
             "input-push-token": 1,
           },
         },

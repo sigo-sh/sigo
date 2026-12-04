@@ -36,10 +36,10 @@ const REPEAT_DELAY = 350;
 const REPEAT_INTERVAL = 70;
 
 const ARROW_ACTIONS: readonly { name: TerminalArrowDirection; label: string }[] = [
-  { name: "up", label: "上方向键" },
-  { name: "down", label: "下方向键" },
-  { name: "left", label: "左方向键" },
-  { name: "right", label: "右方向键" },
+  { name: "up", label: "Up arrow" },
+  { name: "down", label: "Down arrow" },
+  { name: "left", label: "Left arrow" },
+  { name: "right", label: "Right arrow" },
 ];
 
 function arrowAt(x: number, y: number): TerminalArrowDirection | undefined {
@@ -229,7 +229,7 @@ export function TerminalKeyBar({
     <View testID={testID} className="flex-row items-center gap-[8px]">
       <View
         accessibilityRole="toolbar"
-        accessibilityLabel={`终端按键，第 ${page + 1} 页，共 ${TERMINAL_KEY_PAGES.length} 页`}
+        accessibilityLabel={`Terminal keys, page ${page + 1} of ${TERMINAL_KEY_PAGES.length}`}
         className="h-[84px] min-w-0 flex-1 justify-center gap-[4px] rounded-full border-[0.5px] border-line-glass px-[8px]"
       >
         <GlassBackdrop shape="capsule" />
@@ -256,8 +256,8 @@ export function TerminalKeyBar({
             testID={`${testID}-arrows`}
             accessible
             accessibilityRole="button"
-            accessibilityLabel="方向键"
-            accessibilityHint="点按边缘或按住拖动，发送上、下、左、右方向键"
+            accessibilityLabel="Arrow keys"
+            accessibilityHint="Tap an edge or hold and drag to send up, down, left, or right arrow keys"
             accessibilityState={{ disabled }}
             accessibilityActions={ARROW_ACTIONS.map(({ name, label }) => ({
               name,
@@ -293,7 +293,7 @@ export function TerminalKeyBar({
         <Pressable
           testID={`${testID}-page`}
           accessibilityRole="button"
-          accessibilityLabel={`终端按键第 ${page + 1} 页，共 ${TERMINAL_KEY_PAGES.length} 页，点按切换到第 ${nextPage + 1} 页`}
+          accessibilityLabel={`Terminal keys page ${page + 1} of ${TERMINAL_KEY_PAGES.length}, tap to switch to page ${nextPage + 1}`}
           onPress={() => changePage(nextPage)}
           className="h-[44px] flex-row items-center justify-center gap-[6px]"
         >
@@ -311,7 +311,7 @@ export function TerminalKeyBar({
       <Pressable
         testID={`${testID}-enter`}
         accessibilityRole="button"
-        accessibilityLabel="回车"
+        accessibilityLabel="Enter"
         accessibilityState={{ disabled }}
         disabled={disabled}
         onPress={() => sendKey(TERMINAL_ENTER_KEY)}

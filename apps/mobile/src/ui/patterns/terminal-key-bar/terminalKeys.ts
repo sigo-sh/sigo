@@ -43,34 +43,39 @@ export const TERMINAL_KEY_PAGES: readonly TerminalKeyPage[] = [
   {
     id: "common",
     keys: [
-      { id: "escape", glyph: "esc", label: "发送 esc", bytes: [ESC] },
-      { id: "control", glyph: "ctrl", label: "Ctrl 修饰键", bytes: [], modifier: "ctrl" },
-      { id: "alternate", glyph: "alt", label: "Alt 修饰键", bytes: [], modifier: "alt" },
-      { id: "tab", glyph: "tab", label: "发送 Tab", bytes: [0x09] },
-      { id: "shift-tab", glyph: "⇧tab", label: "发送 Shift Tab", bytes: [ESC, LEFT_BRACKET, 0x5a] },
-      { id: "backspace", glyph: "del", label: "发送退格", bytes: [0x7f], repeat: true },
+      { id: "escape", glyph: "esc", label: "Send Esc", bytes: [ESC] },
+      { id: "control", glyph: "ctrl", label: "Ctrl modifier", bytes: [], modifier: "ctrl" },
+      { id: "alternate", glyph: "alt", label: "Alt modifier", bytes: [], modifier: "alt" },
+      { id: "tab", glyph: "tab", label: "Send Tab", bytes: [0x09] },
+      {
+        id: "shift-tab",
+        glyph: "⇧tab",
+        label: "Send Shift Tab",
+        bytes: [ESC, LEFT_BRACKET, 0x5a],
+      },
+      { id: "backspace", glyph: "del", label: "Send Backspace", bytes: [0x7f], repeat: true },
     ],
   },
   {
     id: "control",
     keys: [
-      { id: "ctrl-c", glyph: "⌃C", label: "发送 Control C", bytes: [0x03], control: true },
-      { id: "ctrl-d", glyph: "⌃D", label: "发送 Control D", bytes: [0x04], control: true },
-      { id: "ctrl-z", glyph: "⌃Z", label: "发送 Control Z", bytes: [0x1a], control: true },
-      { id: "ctrl-l", glyph: "⌃L", label: "发送 Control L", bytes: [0x0c], control: true },
-      { id: "ctrl-r", glyph: "⌃R", label: "发送 Control R", bytes: [0x12], control: true },
-      { id: "ctrl-u", glyph: "⌃U", label: "发送 Control U", bytes: [0x15], control: true },
+      { id: "ctrl-c", glyph: "⌃C", label: "Send Control C", bytes: [0x03], control: true },
+      { id: "ctrl-d", glyph: "⌃D", label: "Send Control D", bytes: [0x04], control: true },
+      { id: "ctrl-z", glyph: "⌃Z", label: "Send Control Z", bytes: [0x1a], control: true },
+      { id: "ctrl-l", glyph: "⌃L", label: "Send Control L", bytes: [0x0c], control: true },
+      { id: "ctrl-r", glyph: "⌃R", label: "Send Control R", bytes: [0x12], control: true },
+      { id: "ctrl-u", glyph: "⌃U", label: "Send Control U", bytes: [0x15], control: true },
     ],
   },
   {
     id: "symbols",
     keys: [
-      { id: "pipe", glyph: "|", label: "发送 |", bytes: [0x7c] },
-      { id: "tilde", glyph: "~", label: "发送 ~", bytes: [0x7e] },
-      { id: "slash", glyph: "/", label: "发送 /", bytes: [0x2f] },
-      { id: "dash", glyph: "-", label: "发送 -", bytes: [0x2d] },
-      { id: "underscore", glyph: "_", label: "发送 _", bytes: [0x5f] },
-      { id: "backslash", glyph: "\\", label: "发送 \\", bytes: [0x5c] },
+      { id: "pipe", glyph: "|", label: "Send |", bytes: [0x7c] },
+      { id: "tilde", glyph: "~", label: "Send ~", bytes: [0x7e] },
+      { id: "slash", glyph: "/", label: "Send /", bytes: [0x2f] },
+      { id: "dash", glyph: "-", label: "Send -", bytes: [0x2d] },
+      { id: "underscore", glyph: "_", label: "Send _", bytes: [0x5f] },
+      { id: "backslash", glyph: "\\", label: "Send \\", bytes: [0x5c] },
     ],
   },
 ];
@@ -82,7 +87,7 @@ export const TERMINAL_ARROW_DEFAULTS = ["up", "down", "left", "right"] as const;
 export const TERMINAL_ENTER_KEY: TerminalKeyDefinition = {
   id: "enter",
   glyph: "⏎",
-  label: "回车",
+  label: "Enter",
   bytes: [0x0d],
 };
 

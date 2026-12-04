@@ -168,7 +168,7 @@ export function SummaryCard({
           {hasReplyKeys && (
             <View
               accessibilityRole="toolbar"
-              accessibilityLabel="回复按键"
+              accessibilityLabel="Reply keys"
               style={styles.common.keys}
               testID={replyKeysTestID}
             >

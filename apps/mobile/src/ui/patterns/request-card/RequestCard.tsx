@@ -12,11 +12,11 @@ export interface RequestOption {
 
 /** 按键模式的一排键：`key` 交给 `onKey`，`glyph` 是键面，`label` 是读屏名。 */
 const REQUEST_KEYS = [
-  { key: "1", glyph: "1", label: "发送按键 1" },
-  { key: "2", glyph: "2", label: "发送按键 2" },
-  { key: "3", glyph: "3", label: "发送按键 3" },
-  { key: "enter", glyph: "⏎", label: "发送回车" },
-  { key: "escape", glyph: "esc", label: "发送 esc" },
+  { key: "1", glyph: "1", label: "Send key 1" },
+  { key: "2", glyph: "2", label: "Send key 2" },
+  { key: "3", glyph: "3", label: "Send key 3" },
+  { key: "enter", glyph: "⏎", label: "Send Enter" },
+  { key: "escape", glyph: "esc", label: "Send Esc" },
 ] as const;
 
 export interface RequestCardProps {
@@ -52,7 +52,7 @@ export function RequestCard({
   return (
     <View
       testID="request-card"
-      accessibilityLabel="等你回复"
+      accessibilityLabel="Waiting for reply"
       className="gap-[8px] rounded-grouped border-[0.5px] border-status-attention-ring bg-status-attention-dim px-[14px] pb-[14px] pt-[12px]"
     >
       <View className="flex-row items-center gap-[6px]">
@@ -64,7 +64,7 @@ export function RequestCard({
           <View className="h-[5px] w-[5px] rounded-full bg-status-attention" />
         </View>
         <Text className="flex-1 text-label font-semibold text-status-attention">
-          {waited ? `等你回复 · ${waited}` : "等你回复"}
+          {waited ? `Waiting for reply · ${waited}` : "Waiting for reply"}
         </Text>
         {others > 0 && (
           <Pressable
@@ -73,7 +73,7 @@ export function RequestCard({
             onPress={onInbox}
             hitSlop={12}
           >
-            <Text className="text-label text-fg-muted">还有 {others} 个</Text>
+            <Text className="text-label text-fg-muted">{others} more</Text>
           </Pressable>
         )}
       </View>
@@ -117,7 +117,7 @@ export function RequestCard({
             onPress={onTerminal}
             className="h-[44px] justify-center px-[2px]"
           >
-            <Text className="text-body font-medium text-accent">在终端处理</Text>
+            <Text className="text-body font-medium text-accent">Handle in terminal</Text>
           </Pressable>
         </View>
       )}

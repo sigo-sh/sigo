@@ -5,8 +5,11 @@ import { describe, expect, test } from "vitest";
 import {
   PUSH_PLACEHOLDER,
   PUSH_PLACEHOLDER_BODIES,
+  PUSH_UNREADABLE,
+  pushAlertText,
   pushGatewaySendSchema,
   sealedPushMessageSchema,
+  type PushContent,
 } from "./contract.ts";
 
 function baseMessage() {
@@ -27,8 +30,10 @@ describe("sealedPushMessageSchema placeholder compatibility", () => {
       "New notification. Open Sigo to view.",
       "有新提醒，打开应用查看。",
     ]);
-    // Companion still emits the legacy placeholder in Stage 1 until the switchover ticket.
-    expect(PUSH_PLACEHOLDER.body).toBe("有新提醒，打开应用查看。");
+    expect(PUSH_PLACEHOLDER).toEqual({
+      title: "Sigo",
+      body: "New notification. Open Sigo to view.",
+    });
 
     for (const body of ["New notification. Open Sigo to view.", "有新提醒，打开应用查看。"]) {
       const parsed = sealedPushMessageSchema.safeParse({ ...baseMessage(), body });
@@ -59,5 +64,44 @@ describe("sealedPushMessageSchema placeholder compatibility", () => {
         body: "New notification. Open Sigo to view.",
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("pushAlertText and unreadable copy", () => {
+  const baseContent: Omit<PushContent, "state" | "message"> = {
+    deliveryId: randomUUID(),
+    title: "claude",
+    tail: [],
+    thread: "t1",
+    request: null,
+    collapse: null,
+  };
+
+  test("formats English fallback labels for each push state", () => {
+    expect(pushAlertText({ ...baseContent, state: "blocked", message: null })).toEqual({
+      title: "claude",
+      body: "Needs you",
+    });
+    expect(pushAlertText({ ...baseContent, state: "error", message: "   " })).toEqual({
+      title: "claude",
+      body: "Error",
+    });
+    expect(pushAlertText({ ...baseContent, state: "done", message: null })).toEqual({
+      title: "claude",
+      body: "Done",
+    });
+    expect(
+      pushAlertText({ ...baseContent, state: "handled", message: "ignored", tail: ["ignored"] }),
+    ).toEqual({
+      title: "claude",
+      body: "Handled elsewhere",
+    });
+  });
+
+  test("uses English unreadable fallback copy", () => {
+    expect(PUSH_UNREADABLE).toEqual({
+      title: "Sigo",
+      body: "Unable to decrypt this notification. Open Sigo to re-enable notifications.",
+    });
   });
 });

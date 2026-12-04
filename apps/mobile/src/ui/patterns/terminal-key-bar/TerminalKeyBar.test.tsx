@@ -97,7 +97,7 @@ describe("TerminalKeyBar", () => {
 
     press(renderer, "terminal-key-bar-page");
     expect(byTestID(renderer, "terminal-key-bar-page").props.accessibilityLabel).toBe(
-      "终端按键第 1 页，共 3 页，点按切换到第 2 页",
+      "Terminal keys page 1 of 3, tap to switch to page 2",
     );
 
     act(() => renderer.unmount());
@@ -212,14 +212,14 @@ describe("TerminalKeyBar", () => {
     const second = render(<TerminalKeyBar initialPage={1} onKeys={vi.fn()} />);
     expect(byTestID(second, "terminal-key-bar-ctrl-c")).toBeDefined();
     expect(byTestID(second, "terminal-key-bar-page").props.accessibilityLabel).toBe(
-      "终端按键第 2 页，共 3 页，点按切换到第 3 页",
+      "Terminal keys page 2 of 3, tap to switch to page 3",
     );
     act(() => second.unmount());
 
     const third = render(<TerminalKeyBar initialPage={2} onKeys={vi.fn()} />);
     expect(byTestID(third, "terminal-key-bar-pipe")).toBeDefined();
     expect(byTestID(third, "terminal-key-bar-page").props.accessibilityLabel).toBe(
-      "终端按键第 3 页，共 3 页，点按切换到第 1 页",
+      "Terminal keys page 3 of 3, tap to switch to page 1",
     );
     act(() => third.unmount());
 

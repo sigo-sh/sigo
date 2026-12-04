@@ -63,15 +63,16 @@ private struct LockScreenView: View {
     VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 8) {
         Image(systemName: "waveform.path.ecg.rectangle.fill").foregroundStyle(.primary)
-        Text("Sigo · \(state.computers) 台电脑").font(.footnote.weight(.semibold))
+        Text(state.computers == 1 ? "Sigo · 1 computer" : "Sigo · \(state.computers) computers")
+          .font(.footnote.weight(.semibold))
           .foregroundStyle(.secondary)
         Spacer()
-        Text("实时").font(.footnote).foregroundStyle(.tertiary)
+        Text("Live").font(.footnote).foregroundStyle(.tertiary)
       }
       HStack(spacing: 8) {
-        Count(value: state.waiting, label: "等你处理", color: .orange)
-        Count(value: state.working, label: "进行中", color: .blue)
-        Count(value: state.doneToday, label: "今天完成", color: .green)
+        Count(value: state.waiting, label: "Needs you", color: .orange)
+        Count(value: state.working, label: "In progress", color: .blue)
+        Count(value: state.doneToday, label: "Done today", color: .green)
       }
       if let front {
         VStack(alignment: .leading, spacing: 2) {
@@ -101,17 +102,17 @@ struct SigoLiveActivityWidget: Widget {
         context.state.front, installation: context.attributes.installation)
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
-          Count(value: context.state.waiting, label: "等你处理", color: .orange)
+          Count(value: context.state.waiting, label: "Needs you", color: .orange)
         }
         DynamicIslandExpandedRegion(.center) {
-          Count(value: context.state.working, label: "进行中", color: .blue)
+          Count(value: context.state.working, label: "In progress", color: .blue)
         }
         DynamicIslandExpandedRegion(.trailing) {
-          Count(value: context.state.doneToday, label: "今天完成", color: .green)
+          Count(value: context.state.doneToday, label: "Done today", color: .green)
         }
         DynamicIslandExpandedRegion(.bottom) {
           if let front {
-            Text(front.message.map { "\(front.title)：\($0)" } ?? front.title)
+            Text(front.message.map { "\(front.title): \($0)" } ?? front.title)
               .font(.footnote).lineLimit(2)
           }
         }

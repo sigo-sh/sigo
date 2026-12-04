@@ -284,7 +284,7 @@ export function Field({
         <Pressable
           {...(clearTestID === undefined ? {} : { testID: clearTestID })}
           accessibilityRole="button"
-          accessibilityLabel="清除"
+          accessibilityLabel="Clear"
           hitSlop={8}
           onPress={onClear}
         >
@@ -299,7 +299,7 @@ export function Field({
       {secure && (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={revealed ? "隐藏" : "显示"}
+          accessibilityLabel={revealed ? "Hide" : "Show"}
           hitSlop={8}
           onPress={() => setRevealed((current) => !current)}
           className="-mr-[4px] p-[4px]"

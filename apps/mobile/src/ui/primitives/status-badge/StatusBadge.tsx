@@ -17,12 +17,12 @@ const STATUS_TOKEN = {
   { readonly color: ThemeColorKey; readonly bg: string; readonly text: string }
 >;
 
-/** 状态名（组名与读屏文案共用）。 */
+/** Canonical agent status labels (shared by group headers and screen readers). */
 export const STATUS_LABEL: Record<Status, string> = {
-  attention: "等你处理",
-  active: "进行中",
-  done: "已完成",
-  idle: "空闲",
+  attention: "Needs you",
+  active: "In progress",
+  done: "Done",
+  idle: "Idle",
 };
 
 /** 状态对应的调色板键：需要 imperative 取色（SVG、原生控件）时用 `colors[statusColor(s)]`。 */

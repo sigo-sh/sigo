@@ -44,7 +44,7 @@ export function ActionCard({
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={`${eyebrow}，${title}，${action}`}
+      accessibilityLabel={`${eyebrow}, ${title}, ${action}`}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}

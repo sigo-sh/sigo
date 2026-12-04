@@ -27,26 +27,28 @@ import {
 import { FILTER_OPTIONS, noop, SPACE, SPACE_NAMES, type FilterValue } from "../fixtures.ts";
 import type { GalleryEntry } from "../gallery-types.ts";
 
-const LIST_ITEMS = Array.from({ length: 30 }, (_, index) => `终端 ${index + 1}`);
+const LIST_ITEMS = Array.from({ length: 30 }, (_, index) => `Terminal ${index + 1}`);
 
 function SheetDemo({ size }: { size: "content" | "large" }) {
   const sheet = useSheet();
   return (
     <>
       <Button variant="secondary" onPress={() => void sheet.present()}>
-        {size === "large" ? "打开长列表 sheet" : "打开内容 sheet"}
+        {size === "large" ? "Open long-list sheet" : "Open content sheet"}
       </Button>
       <Sheet controller={sheet} size={size} testID={`gallery-sheet-${size}`}>
-        <SheetHeader title={size === "large" ? "全部终端" : "添加电脑"} close />
+        <SheetHeader title={size === "large" ? "All terminals" : "Add computer"} close />
         {size === "large" ? (
           <SheetFlashList
             data={LIST_ITEMS}
-            renderItem={({ item }) => <Row label={item} value="在线" divider inset />}
+            renderItem={({ item }) => <Row label={item} value="Online" divider inset />}
           />
         ) : (
           <SheetScrollView underHeader contentContainerClassName="gap-2 p-4">
-            <Text className="text-body text-fg">在电脑上登录同一账号后，这里会出现它。</Text>
-            <Button onPress={() => sheet.cancel()}>知道了</Button>
+            <Text className="text-body text-fg">
+              Sign in with the same account on your computer and it will appear here.
+            </Text>
+            <Button onPress={() => sheet.cancel()}>Got it</Button>
           </SheetScrollView>
         )}
       </Sheet>
@@ -90,9 +92,9 @@ function PullRefreshDemo() {
           <PullRefreshControl refreshing={refreshing} onRefresh={() => setRefreshing(true)} />
         }
       >
-        <Text className="p-4 text-body text-fg-muted">在这里下拉刷新。</Text>
+        <Text className="p-4 text-body text-fg-muted">Pull down here to refresh.</Text>
         <Button size="small" variant="secondary" onPress={() => setRefreshing(false)}>
-          结束刷新
+          Stop refreshing
         </Button>
       </ScrollView>
     </View>
@@ -121,11 +123,11 @@ export const infraEntries: readonly GalleryEntry[] = [
     component: "SheetScrollView",
     states: [
       {
-        label: "sheet 外即普通 ScrollView",
+        label: "Plain ScrollView outside sheet",
         render: () => (
           <SheetScrollView style={{ maxHeight: 80 }}>
             {SPACE_NAMES.map((name) => (
-              <Row key={name} label={name} value="在线" />
+              <Row key={name} label={name} value="Online" />
             ))}
           </SheetScrollView>
         ),
@@ -136,12 +138,12 @@ export const infraEntries: readonly GalleryEntry[] = [
     component: "SheetFlashList",
     states: [
       {
-        label: "sheet 外即普通 FlashList",
+        label: "Plain FlashList outside sheet",
         render: () => (
           <View className="h-[120px]">
             <SheetFlashList
               data={LIST_ITEMS}
-              renderItem={({ item }) => <Row label={item} value="在线" />}
+              renderItem={({ item }) => <Row label={item} value="Online" />}
             />
           </View>
         ),
@@ -152,12 +154,12 @@ export const infraEntries: readonly GalleryEntry[] = [
     component: "FlashList",
     states: [
       {
-        label: "30 行虚拟列表",
+        label: "30-row virtualized list",
         render: () => (
           <View className="h-[160px]">
             <FlashList
               data={LIST_ITEMS}
-              renderItem={({ item }) => <Row label={item} value="空闲" divider />}
+              renderItem={({ item }) => <Row label={item} value="Idle" divider />}
             />
           </View>
         ),
@@ -168,13 +170,15 @@ export const infraEntries: readonly GalleryEntry[] = [
     component: "FormScrollView",
     states: [
       {
-        label: "表单滚动容器",
+        label: "Form scroll container",
         render: () => (
           <View className="h-[100px]">
             <FormScrollView contentContainerClassName="gap-2 p-2">
-              <Text className="text-body text-fg">键盘弹出时滚到聚焦的输入框。</Text>
+              <Text className="text-body text-fg">
+                Scrolls to the focused input when the keyboard opens.
+              </Text>
               <Button variant="secondary" onPress={noop}>
-                保存
+                Save
               </Button>
             </FormScrollView>
           </View>
@@ -186,10 +190,12 @@ export const infraEntries: readonly GalleryEntry[] = [
     component: "ContentScrollAnchor",
     states: [
       {
-        label: "直通子树",
+        label: "Pass-through subtree",
         render: () => (
           <ContentScrollAnchor>
-            <Text className="text-body text-fg-muted">主滚动容器锚（当前原样渲染）。</Text>
+            <Text className="text-body text-fg-muted">
+              Primary scroll container anchor (currently pass-through).
+            </Text>
           </ContentScrollAnchor>
         ),
       },
@@ -199,10 +205,12 @@ export const infraEntries: readonly GalleryEntry[] = [
     component: "DrawerEdgeHost",
     states: [
       {
-        label: "直通子树",
+        label: "Pass-through subtree",
         render: () => (
           <DrawerEdgeHost enabled onEdgePan={noop}>
-            <Text className="text-body text-fg-muted">抽屉边缘手势门（当前原样渲染）。</Text>
+            <Text className="text-body text-fg-muted">
+              Drawer edge gesture gate (currently pass-through).
+            </Text>
           </DrawerEdgeHost>
         ),
       },
@@ -217,13 +225,13 @@ export const infraEntries: readonly GalleryEntry[] = [
   },
   {
     component: "SwipePager",
-    states: [{ label: "和 LineTabs 联动", render: () => <SwipePagerDemo /> }],
+    states: [{ label: "Linked with LineTabs", render: () => <SwipePagerDemo /> }],
   },
   {
     component: "SwipeActions",
     states: [
       {
-        label: "侧栏底色与左右滑动作",
+        label: "Sidebar surface with leading and trailing swipe actions",
         render: () => (
           <SwipeActions
             testID="gallery-swipe"
@@ -231,24 +239,24 @@ export const infraEntries: readonly GalleryEntry[] = [
             actions={[
               {
                 key: "archive",
-                label: "归档",
+                label: "Archive",
                 icon: "folder-open-outline",
                 tone: "neutral",
                 onPress: noop,
               },
               {
                 key: "delete",
-                label: "删除",
+                label: "Delete",
                 icon: "trash-outline",
                 tone: "destructive",
                 onPress: noop,
               },
             ]}
             leadingActions={[
-              { key: "read", label: "已读", icon: "checkmark", tone: "accent", onPress: noop },
+              { key: "read", label: "Read", icon: "checkmark", tone: "accent", onPress: noop },
             ]}
           >
-            <Row label={SPACE} value="左右滑动" />
+            <Row label={SPACE} value="Swipe left or right" />
           </SwipeActions>
         ),
       },
@@ -256,6 +264,6 @@ export const infraEntries: readonly GalleryEntry[] = [
   },
   {
     component: "PullRefreshControl",
-    states: [{ label: "受控刷新", render: () => <PullRefreshDemo /> }],
+    states: [{ label: "Controlled refresh", render: () => <PullRefreshDemo /> }],
   },
 ];

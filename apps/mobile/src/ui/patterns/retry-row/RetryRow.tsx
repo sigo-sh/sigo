@@ -26,7 +26,7 @@ export function RetryRow({
           accessibilityLiveRegion="polite"
           className="text-label text-fg-subtle"
         >
-          正在重试…
+          Retrying…
         </Text>
       ) : null}
       <Button
@@ -37,7 +37,7 @@ export function RetryRow({
         variant="secondary"
         size="regular"
       >
-        重试
+        Retry
       </Button>
     </View>
   );

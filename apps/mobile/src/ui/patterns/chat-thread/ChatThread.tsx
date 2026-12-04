@@ -60,14 +60,16 @@ export function ChatThread({
           <ChatComposer
             value={draft}
             onChangeText={setDraft}
-            placeholder="给 claude 发消息"
+            placeholder="Message claude"
             onSend={send}
             onStop={() => undefined}
             busy={false}
             ready
-            sendLabel="发送"
-            stopLabel="停止"
-            {...(onAttach && { onPickUpload: { label: "附加图片或粘贴截图", onPress: onAttach } })}
+            sendLabel="Send"
+            stopLabel="Stop"
+            {...(onAttach && {
+              onPickUpload: { label: "Attach image or paste screenshot", onPress: onAttach },
+            })}
             testID="chat-thread-composer"
           />
         </View>
@@ -95,7 +97,7 @@ function ChatViewSwitch({ onTerminal }: { onTerminal: () => void }) {
       <View
         testID="chat-thread-view-switch"
         accessibilityRole="tablist"
-        accessibilityLabel="视图"
+        accessibilityLabel="View"
         className="h-[34px] flex-row rounded-full border-[0.5px] border-line-glass p-[2px]"
       >
         <GlassBackdrop shape="capsule" />
@@ -106,7 +108,7 @@ function ChatViewSwitch({ onTerminal }: { onTerminal: () => void }) {
           onPress={onTerminal}
           className="h-[28px] w-[68px] items-center justify-center rounded-full"
         >
-          <Text className="text-label font-medium text-fg-muted">终端</Text>
+          <Text className="text-label font-medium text-fg-muted">Terminal</Text>
         </Pressable>
         <View
           testID="chat-thread-view-chat"
@@ -114,7 +116,7 @@ function ChatViewSwitch({ onTerminal }: { onTerminal: () => void }) {
           accessibilityState={{ selected: true }}
           className="h-[28px] w-[68px] items-center justify-center rounded-full bg-fill-selected"
         >
-          <Text className="text-label font-semibold text-fg">对话</Text>
+          <Text className="text-label font-semibold text-fg">Chat</Text>
         </View>
       </View>
     </View>
@@ -201,9 +203,9 @@ function ChatToolRow({ tool }: { tool: ChatTool }) {
         testID={`chat-thread-tool-${tool.id}`}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        accessibilityLabel={[tool.label, tool.summary, tool.done ? "已完成" : undefined]
+        accessibilityLabel={[tool.label, tool.summary, tool.done ? "Done" : undefined]
           .filter(Boolean)
-          .join("，")}
+          .join(", ")}
         onPress={() => setExpanded(!expanded)}
         className="h-[40px] flex-row items-center gap-[9px] rounded-lg px-[8px] active:bg-fill-key"
       >

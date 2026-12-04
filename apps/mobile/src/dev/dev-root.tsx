@@ -43,7 +43,7 @@ export function DevRoot() {
     const urls = Linking.addEventListener("url", ({ url }) => {
       if (isGalleryLink(url)) setGallery(true);
     });
-    DevSettings.addMenuItem("组件 Gallery", () => setGallery(true));
+    DevSettings.addMenuItem("Component Gallery", () => setGallery(true));
     return () => {
       current = false;
       urls.remove();

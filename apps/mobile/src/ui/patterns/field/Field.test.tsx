@@ -199,7 +199,7 @@ describe("Field", () => {
         />,
       );
       const [clear] = filled.container.queryAll((element) => element.props.testID === "clear");
-      expect(clear?.props.accessibilityLabel).toBe("清除");
+      expect(clear?.props.accessibilityLabel).toBe("Clear");
       await act(async () => clear?.props.onPress());
       expect(onClear).toHaveBeenCalledOnce();
       await act(async () => filled.unmount());
@@ -212,12 +212,12 @@ describe("Field", () => {
       expect(getInput(renderer.container).props.secureTextEntry).toBe(true);
 
       const [toggle] = renderer.container.queryAll(
-        (element) => element.props.accessibilityLabel === "显示",
+        (element) => element.props.accessibilityLabel === "Show",
       );
       await act(async () => toggle?.props.onPress());
       expect(getInput(renderer.container).props.secureTextEntry).toBe(false);
       expect(
-        renderer.container.queryAll((element) => element.props.accessibilityLabel === "隐藏"),
+        renderer.container.queryAll((element) => element.props.accessibilityLabel === "Hide"),
       ).toHaveLength(1);
       await act(async () => renderer.unmount());
     });
@@ -237,7 +237,7 @@ describe("Field", () => {
       expect(input.props.keyboardType).toBe("decimal-pad");
       expect(input.props.returnKeyType).toBe("done");
       expect(input.props.maxLength).toBe(10);
-      expect(input.props.inputAccessoryViewButtonLabel).toBe("完成");
+      expect(input.props.inputAccessoryViewButtonLabel).toBe("Done");
       await act(async () => renderer.unmount());
     });
   });

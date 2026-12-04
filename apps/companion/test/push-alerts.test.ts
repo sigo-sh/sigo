@@ -228,7 +228,7 @@ test("假服务收到的明文只有占位文案，密封内容可解出标题�
     expect(plain).not.toContain(text);
   expect(message).toMatchObject({
     title: "Sigo",
-    body: "有新提醒，打开应用查看。",
+    body: "New notification. Open Sigo to view.",
     mutableContent: true,
     interruptionLevel: "time-sensitive",
     priority: "high",
@@ -274,7 +274,7 @@ test("error 用 active、done 用 passive，同一 turn 只推一次，同一终
   expect(contents.map(({ state }) => state)).toEqual(["error", "done", "done"]);
   expect(new Set(contents.map(({ thread }) => thread)).size).toBe(1);
   expect(pushAlertText(contents[0]!).body).toBe("构建失败");
-  expect(pushAlertText(contents[2]!).body).toBe("已完成");
+  expect(pushAlertText(contents[2]!).body).toBe("Done");
 });
 
 test("有设备在前台查看该终端时不推送；查看结束后新请求照常推送", async () => {
@@ -590,7 +590,7 @@ test("请求被别处处理后，用同一替换键发一条「已在别处处�
   const withdrawn = expo.messages()[2]!;
   expect(withdrawn).toMatchObject({
     title: "Sigo",
-    body: "有新提醒，打开应用查看。",
+    body: "New notification. Open Sigo to view.",
     mutableContent: true,
     interruptionLevel: "passive",
     // 低优先级会被 iOS 延后或丢弃，原通知就替换不掉。
@@ -601,7 +601,7 @@ test("请求被别处处理后，用同一替换键发一条「已在别处处�
   expect(withdrawn.categoryId).toBeUndefined();
   const content = open(key, withdrawn.data);
   expect(content).toMatchObject({ state: "handled", title: "agent-t23", request: ask.request });
-  expect(pushAlertText(content)).toEqual({ title: "agent-t23", body: "已在别处处理" });
+  expect(pushAlertText(content)).toEqual({ title: "agent-t23", body: "Handled elsewhere" });
   expect(withdrawn.data.sealed).not.toContain("t23");
 });
 

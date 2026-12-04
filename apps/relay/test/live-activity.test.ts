@@ -330,6 +330,7 @@ test("两台电脑汇总成一个实时活动：只发计数和密文，启动�
   expect(start?.headers["apns-topic"]).toBe("sh.sigo.app.push-type.liveactivity");
   expect(start?.headers["apns-priority"]).toBe("10");
   expect(start?.aps.event).toBe("start");
+  expect(start?.aps.alert).toEqual({ title: "Sigo", body: "1 item needs you" });
   expect(start?.aps["attributes-type"]).toBe("SigoActivityAttributes");
   expect(start?.aps.attributes).toEqual({ installation });
   const state = start.aps["content-state"];

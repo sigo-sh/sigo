@@ -96,9 +96,9 @@ export async function registerPushCategories(): Promise<void> {
 export async function enablePush(service: URL, environmentId: string, signal: AbortSignal) {
   if (Platform.OS === "android") {
     await setNotificationChannelAsync("inbox", {
-      name: "待处理事项",
+      name: "Inbox",
       importance: AndroidImportance.HIGH,
-      // 锁屏上只显示「Sigo」和占位，解锁后才显示问题原文。
+      // Show only "Sigo" and placeholder on lock screen; reveal prompt text after unlock.
       lockscreenVisibility: AndroidNotificationVisibility.PRIVATE,
     });
     await registerTaskAsync(PUSH_TASK);
@@ -108,10 +108,10 @@ export async function enablePush(service: URL, environmentId: string, signal: Ab
   if (!permissions.granted && !(await requestPermissionsAsync()).granted) return "denied";
   await registerPushCategories();
 
-  if (signal.aborted) throw new Error("已取消登记。");
+  if (signal.aborted) throw new Error("Registration canceled.");
   const projectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
   const { data: token } = await getExpoPushTokenAsync(projectId ? { projectId } : {});
-  if (signal.aborted) throw new Error("已取消登记。");
+  if (signal.aborted) throw new Error("Registration canceled.");
   const computer: PushComputer = { service: service.origin, environmentId };
   const digest = await digestStringAsync(CryptoDigestAlgorithm.SHA256, JSON.stringify(computer));
   const idSlot = `sigo.push-registration.${digest}`;
@@ -183,7 +183,7 @@ export async function decryptPush(data: unknown) {
     getItemAsync(keySlot(registration), pushKeyStorage),
   ]);
   const computer = readComputer(stored);
-  if (!computer || !key) throw new Error("找不到此通知的设备密钥。");
+  if (!computer || !key) throw new Error("Device key for this notification was not found.");
   const plaintext = await aesDecryptAsync(
     AESSealedData.fromCombined(sealed),
     // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- import() 是 expo-crypto 的官方静态工厂，返回真实实例。

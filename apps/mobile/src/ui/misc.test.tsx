@@ -104,7 +104,7 @@ describe("列表 / 释义 / 顶栏", () => {
 
     const next = render(<LoadMoreButton remaining={12} onPress={() => undefined} />);
     expect(next.container.queryAll((element) => element.type === "Text")[0]?.props.children).toBe(
-      "加载更多 · 剩余 12 条",
+      "Load more · 12 remaining",
     );
     await act(async () => next.unmount());
   });
@@ -115,7 +115,7 @@ describe("列表 / 释义 / 顶栏", () => {
       <InfoSheet title="只读模式" description="接管后才能发送输入。" onClose={onClose} />,
     );
     const done = renderer.container.queryAll(
-      (element) => element.props.accessibilityLabel === "完成",
+      (element) => element.props.accessibilityLabel === "Done",
     )[0];
     act(() => (done?.props.onPress as () => void)());
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -144,7 +144,7 @@ describe("列表 / 释义 / 顶栏", () => {
     expect(done.props.disabled).toBe(true);
     expect(
       renderer.container.queryAll(
-        (element) => element.props.accessibilityLabel === "关闭" && element.props.disabled,
+        (element) => element.props.accessibilityLabel === "Close" && element.props.disabled,
       ),
     ).toHaveLength(0);
     await act(async () => renderer.unmount());
@@ -154,7 +154,7 @@ describe("列表 / 释义 / 顶栏", () => {
     const onPress = vi.fn();
     const renderer = render(<BackButton onPress={onPress} testID="back" />);
     const back = byTestID(renderer.container, "back");
-    expect(back.props.accessibilityLabel).toBe("返回");
+    expect(back.props.accessibilityLabel).toBe("Back");
     act(() => (back.props.onPress as () => void)());
     expect(onPress).toHaveBeenCalledTimes(1);
     await act(async () => renderer.unmount());

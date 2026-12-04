@@ -20,7 +20,7 @@ export function ReplyQuote({
     >
       {reply.removed || reply.excerpt === null ? (
         <Text className="text-caption italic text-fg-subtle">
-          {unavailableLabel ?? "消息不可用"}
+          {unavailableLabel ?? "Message unavailable"}
         </Text>
       ) : (
         <Text numberOfLines={2} className="text-caption text-fg-subtle">
@@ -47,10 +47,10 @@ export function ReplyPreview({
   const preview =
     label ??
     (excerpt === null
-      ? "消息不可用"
+      ? "Message unavailable"
       : authorName === ""
         ? excerpt
-        : `回复 ${authorName}：${excerpt}`);
+        : `Reply to ${authorName}: ${excerpt}`);
   return (
     <View
       testID="chat-reply-preview"
@@ -62,11 +62,11 @@ export function ReplyPreview({
       <Pressable
         testID="chat-reply-cancel"
         accessibilityRole="button"
-        accessibilityLabel="取消回复"
+        accessibilityLabel="Cancel reply"
         onPress={onCancel}
         className="px-1"
       >
-        <Text className="text-label text-accent">取消</Text>
+        <Text className="text-label text-accent">Cancel</Text>
       </Pressable>
     </View>
   );

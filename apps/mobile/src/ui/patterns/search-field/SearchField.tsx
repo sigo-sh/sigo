@@ -81,7 +81,7 @@ export function SearchField({
         <Pressable
           {...(clearTestID === undefined ? {} : { testID: clearTestID })}
           accessibilityRole="button"
-          accessibilityLabel="清除搜索"
+          accessibilityLabel="Clear search"
           hitSlop={8}
           onPress={() => onChangeText("")}
         >

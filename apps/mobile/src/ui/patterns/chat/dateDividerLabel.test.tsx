@@ -11,20 +11,20 @@ describe("dateDividerLabel", () => {
   it("当天 → 今天，前一天 → 昨天", () => {
     const iso = (date: Date) => date.toISOString();
     expect(dateDividerLabel({ iso: iso(local(2026, 11, 24, 8)), withDay: true, now: NOW })).toBe(
-      "今天",
+      "Today",
     );
     expect(dateDividerLabel({ iso: iso(local(2026, 11, 23, 23)), withDay: true, now: NOW })).toBe(
-      "昨天",
+      "Yesterday",
     );
   });
 
-  it("同年更早 → 月日；跨年 → 年月日", () => {
+  it("earlier in same year formats en-US month/day; prior year includes year", () => {
     expect(
       dateDividerLabel({ iso: local(2026, 11, 1, 8).toISOString(), withDay: true, now: NOW }),
-    ).toContain("11");
+    ).toBe("November 1");
     expect(
       dateDividerLabel({ iso: local(2025, 11, 1, 8).toISOString(), withDay: true, now: NOW }),
-    ).toContain("2025");
+    ).toBe("November 1, 2025");
   });
 
   it("withDay=false 只给本机时区的时间；非法 iso → 空串", () => {

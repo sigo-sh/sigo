@@ -79,7 +79,7 @@ describe("首页原生标签导航", () => {
     expect(bar?.props.minimizeBehavior).toBe("never");
     expect(bar?.props.disableTransparentOnScrollEdge).toBe(true);
     const triggers = root.container.queryAll((node) => node.type === "NativeTabTrigger");
-    expect(triggers[0]?.props.accessibilityLabel).toBe("Inbox，102 个等你处理");
+    expect(triggers[0]?.props.accessibilityLabel).toBe("Inbox, 102 个等你处理");
     expect(
       root.container.queryAll((node) => node.type === "NativeTabBadge")[0]?.props.children,
     ).toBe("99+");

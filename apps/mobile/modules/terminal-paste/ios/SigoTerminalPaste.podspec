@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
   s.name           = 'SigoTerminalPaste'
   s.version        = '0.1.0'
-  s.summary        = 'Sigo 终端系统粘贴'
+  s.summary        = 'Sigo terminal system paste'
   s.description    = s.summary
   s.license        = 'UNLICENSED'
   s.author         = 'Sigo'

@@ -2,8 +2,8 @@
 import type { ReactNode } from "react";
 import { Text, type StyleProp, type TextStyle } from "react-native";
 
-/** 未读读屏片段；拼进所在行的 accessibilityLabel。 */
-export const UNREAD_LABEL = "未读";
+/** Screen-reader snippet for unread rows; joined into the row's accessibilityLabel. */
+export const UNREAD_LABEL = "Unread";
 
 /** 未读时返回「未读」，否则空串；调用点 `filter(Boolean)` 后拼接。 */
 export function unreadLabel(unread: boolean): string {

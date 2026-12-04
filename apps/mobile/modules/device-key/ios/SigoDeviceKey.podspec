@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
   s.name           = 'SigoDeviceKey'
   s.version        = '0.1.0'
-  s.summary        = 'Sigo 设备钥：Secure Enclave 中的不可导出 P-256 签名钥'
+  s.summary        = 'Sigo device key: non-exportable P-256 signing key in Secure Enclave'
   s.description    = s.summary
   s.license        = 'UNLICENSED'
   s.author         = 'Sigo'

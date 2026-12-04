@@ -70,7 +70,7 @@ describe("Input", () => {
       />,
     );
 
-    expect(getInput(renderer.container).props.inputAccessoryViewButtonLabel).toBe("完成");
+    expect(getInput(renderer.container).props.inputAccessoryViewButtonLabel).toBe("Done");
     await act(async () => renderer.unmount());
   });
 

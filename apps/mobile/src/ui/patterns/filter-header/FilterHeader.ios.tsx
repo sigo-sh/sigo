@@ -24,7 +24,7 @@ export function FilterHeader({ title, filter, actions = NO_ACTIONS }: FilterHead
             <Menu
               title={filter.label}
               testID={filter.testID}
-              accessibilityLabel={`${filter.label}，当前${currentLabel}`}
+              accessibilityLabel={`${filter.label}, ${currentLabel}`}
               value={filter.value}
               options={filter.options.map(({ value, label }) => ({ value, label }))}
               onSelect={filter.onSelect}

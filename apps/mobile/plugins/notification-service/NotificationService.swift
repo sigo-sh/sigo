@@ -12,7 +12,8 @@ import UserNotifications
 private let keychainService = "sigo.push:no-auth"
 private let keychainGroup = "group.sh.sigo.app"
 private let unreadableTitle = "Sigo"
-private let unreadableBody = "无法解密这条提醒，打开 Sigo 重新登记提醒。"
+private let unreadableBody =
+  "Unable to decrypt this notification. Open Sigo to re-enable notifications."
 
 struct PushContent: Decodable {
   let deliveryId: String
@@ -124,7 +125,9 @@ final class NotificationService: UNNotificationServiceExtension {
   }
 
   static func body(of push: PushContent) -> String {
-    let labels = ["blocked": "等你处理", "error": "出错了", "done": "已完成", "handled": "已在别处处理"]
+    let labels = [
+      "blocked": "Needs you", "error": "Error", "done": "Done", "handled": "Handled elsewhere",
+    ]
     if push.state == "handled" { return labels["handled"]! }
     let message = push.message?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     let headline = message.isEmpty ? (labels[push.state] ?? "") : message

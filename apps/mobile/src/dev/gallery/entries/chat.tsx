@@ -53,7 +53,7 @@ const REGISTRY: ChatCardRegistry = {
       </View>
     ),
   },
-  fallback: (kind) => <Text className="text-caption text-fg-muted">{`未知卡片：${kind}`}</Text>,
+  fallback: (kind) => <Text className="text-caption text-fg-muted">{`Unknown card: ${kind}`}</Text>,
 };
 
 function WithRegistry({ children }: { children: ReactNode }) {
@@ -84,13 +84,13 @@ function ComposerDemo({
     <ChatComposer
       value={value}
       onChangeText={setValue}
-      placeholder="回复 claude"
+      placeholder="Reply to claude"
       onSend={() => setValue("")}
       onStop={noop}
       busy={busy}
       ready
-      sendLabel="发送"
-      stopLabel="停止"
+      sendLabel="Send"
+      stopLabel="Stop"
       placement="inline"
       testID="gallery-composer"
       {...(locked === true && { locked })}
@@ -105,7 +105,7 @@ function ComposerAttachmentDemo() {
     <ChatComposer
       value={value}
       onChangeText={setValue}
-      placeholder="回复 claude"
+      placeholder="Reply to claude"
       onSend={noop}
       onStop={noop}
       busy={false}
@@ -114,13 +114,13 @@ function ComposerAttachmentDemo() {
       attachment={{
         fileName: "screenshot.png",
         detail: "1.2 MB",
-        note: "附件超过上限",
+        note: "Attachment exceeds size limit",
         invalid: true,
         onRemove: noop,
       }}
-      onPickUpload={{ label: "添加附件", onPress: noop }}
-      sendLabel="发送"
-      stopLabel="停止"
+      onPickUpload={{ label: "Add attachment", onPress: noop }}
+      sendLabel="Send"
+      stopLabel="Stop"
       placement="inline"
       testID="gallery-composer-attachment"
     />
@@ -128,25 +128,25 @@ function ComposerAttachmentDemo() {
 }
 
 function TerminalComposerDemo() {
-  const [value, setValue] = useState("继续");
+  const [value, setValue] = useState("Continue");
   const [expanded, setExpanded] = useState(true);
   return (
     <ChatComposer
       value={value}
       onChangeText={setValue}
-      placeholder="回复"
+      placeholder="Reply"
       onSend={noop}
       onStop={noop}
       busy={false}
       ready
       leadingAction={
-        <GlassIconButton name="clipboard-outline" accessibilityLabel="粘贴" onPress={noop} />
+        <GlassIconButton name="clipboard-outline" accessibilityLabel="Paste" onPress={noop} />
       }
       keysExpanded={expanded}
       onToggleKeys={() => setExpanded((current) => !current)}
       header={expanded ? <TerminalKeyBar onKeys={noop} /> : undefined}
-      sendLabel="发送"
-      stopLabel="停止"
+      sendLabel="Send"
+      stopLabel="Stop"
       placement="inline"
       testID="gallery-composer-terminal"
     />
@@ -163,7 +163,7 @@ export const chatEntries: readonly GalleryEntry[] = [
     component: "RequestCard",
     states: [
       ...REQUEST_MODES.map(({ mode, options }) => ({
-        label: `platform=ios，requestMode=${mode}`,
+        label: `platform=ios, requestMode=${mode}`,
         render: () => (
           <RequestCard
             {...CHAT_REQUEST}
@@ -175,7 +175,7 @@ export const chatEntries: readonly GalleryEntry[] = [
         ),
       })),
       {
-        label: "只剩这一个、刚开始等（others=0）",
+        label: "Only request, just started waiting (others=0)",
         render: () => (
           <RequestCard
             {...CHAT_REQUEST}
@@ -209,7 +209,7 @@ export const chatEntries: readonly GalleryEntry[] = [
         ),
       })),
       {
-        label: "没有请求时只有消息和输入框",
+        label: "Messages and composer only (no request)",
         render: () => (
           <View className="h-[520px]">
             <ChatThread
@@ -232,13 +232,13 @@ export const chatEntries: readonly GalleryEntry[] = [
         render: () => (
           <View className="gap-2">
             <Bubble mine>
-              <Text className="text-body text-fg-on-primary">我的消息</Text>
+              <Text className="text-body text-fg-on-primary">My message</Text>
             </Bubble>
             <Bubble mine={false}>
-              <Text className="text-body text-fg">对方的消息</Text>
+              <Text className="text-body text-fg">Their message</Text>
             </Bubble>
             <Bubble mine={false} dimmed italic>
-              <Text className="text-body text-fg-muted">消息已撤回</Text>
+              <Text className="text-body text-fg-muted">Message removed</Text>
             </Bubble>
           </View>
         ),
@@ -249,7 +249,7 @@ export const chatEntries: readonly GalleryEntry[] = [
     component: "RichText",
     states: [
       {
-        label: "标题 / 粗体 / 链接 / 列表 / 表格",
+        label: "Heading / bold / link / list / table",
         render: () => <RichText text={RICH_TEXT} onOpenEntity={noop} />,
       },
     ],
@@ -257,9 +257,9 @@ export const chatEntries: readonly GalleryEntry[] = [
   {
     component: "MessageRow",
     states: [
-      { label: "对方 + 反应", render: () => <Row message={MESSAGES.theirs} mine={false} /> },
-      { label: "我的 + 引用", render: () => <Row message={MESSAGES.mine} mine /> },
-      { label: "富文本", render: () => <Row message={MESSAGES.rich} mine={false} /> },
+      { label: "Theirs + reactions", render: () => <Row message={MESSAGES.theirs} mine={false} /> },
+      { label: "Mine + quote", render: () => <Row message={MESSAGES.mine} mine /> },
+      { label: "Rich text", render: () => <Row message={MESSAGES.rich} mine={false} /> },
       { label: "status=sending", render: () => <Row message={MESSAGES.sending} mine /> },
       { label: "status=failed", render: () => <Row message={MESSAGES.failed} mine /> },
       {
@@ -267,14 +267,14 @@ export const chatEntries: readonly GalleryEntry[] = [
         render: () => <Row message={MESSAGES.streaming} mine={false} />,
       },
       { label: "removed", render: () => <Row message={MESSAGES.removed} mine={false} /> },
-      { label: "卡片内容", render: () => <Row message={MESSAGES.card} mine={false} /> },
+      { label: "Card content", render: () => <Row message={MESSAGES.card} mine={false} /> },
     ],
   },
   {
     component: "ChatCardRegistryProvider",
     states: [
       {
-        label: "注册请求卡",
+        label: "Registered request card",
         render: () => (
           <WithRegistry>
             <CardSlot kind="request" payload={null} />
@@ -287,7 +287,7 @@ export const chatEntries: readonly GalleryEntry[] = [
     component: "CardSlot",
     states: [
       {
-        label: "已注册 / 未注册回落",
+        label: "Registered / fallback",
         render: () => (
           <WithRegistry>
             <View className="gap-2">
@@ -302,19 +302,22 @@ export const chatEntries: readonly GalleryEntry[] = [
   {
     component: "DateDivider",
     states: [
-      { label: "今天", render: () => <DateDivider mark={TIME_MARK_TODAY} now={FIXED_NOW} /> },
-      { label: "带日期", render: () => <DateDivider mark={TIME_MARK_EARLIER} now={FIXED_NOW} /> },
+      { label: "Today", render: () => <DateDivider mark={TIME_MARK_TODAY} now={FIXED_NOW} /> },
+      {
+        label: "With date",
+        render: () => <DateDivider mark={TIME_MARK_EARLIER} now={FIXED_NOW} />,
+      },
     ],
   },
   {
     component: "ReactionBar",
     states: [
       {
-        label: "可点",
+        label: "Interactive",
         render: () => <ReactionBar reactions={REACTIONS} readOnly={false} onReact={noop} />,
       },
       {
-        label: "只读",
+        label: "Non-interactive",
         render: () => <ReactionBar reactions={REACTIONS} readOnly onReact={noop} />,
       },
     ],
@@ -322,10 +325,12 @@ export const chatEntries: readonly GalleryEntry[] = [
   {
     component: "ReplyQuote",
     states: [
-      { label: "原文", render: () => <ReplyQuote reply={REPLY_REF} mine={false} /> },
+      { label: "Original", render: () => <ReplyQuote reply={REPLY_REF} mine={false} /> },
       {
-        label: "原文已删",
-        render: () => <ReplyQuote reply={REMOVED_REPLY_REF} mine unavailableLabel="原消息已删除" />,
+        label: "Deleted original",
+        render: () => (
+          <ReplyQuote reply={REMOVED_REPLY_REF} mine unavailableLabel="Original message deleted" />
+        ),
       },
     ],
   },
@@ -333,12 +338,12 @@ export const chatEntries: readonly GalleryEntry[] = [
     component: "ReplyPreview",
     states: [
       {
-        label: "回复中",
+        label: "Replying",
         render: () => (
           <ReplyPreview
             authorName="claude"
             excerpt={REPLY_REF.excerpt}
-            label="回复"
+            label="Reply"
             onCancel={noop}
           />
         ),
@@ -349,13 +354,13 @@ export const chatEntries: readonly GalleryEntry[] = [
     component: "MessageActions",
     states: [
       {
-        label: "动作 + 快捷反应",
+        label: "Actions + quick reactions",
         render: () => (
           <MessageActions
             actions={ACTIONS}
             reactions={REACTIONS}
             quickReactions={["👍", "🎉", "👀"]}
-            labels={{ remove: "删除" }}
+            labels={{ remove: "Delete" }}
             onAction={noop}
             onReact={noop}
             onClose={noop}
@@ -368,29 +373,29 @@ export const chatEntries: readonly GalleryEntry[] = [
     component: "TriggerPicker",
     states: [
       {
-        label: "选中 / 禁用",
+        label: "Selected / disabled",
         render: () => (
           <TriggerPicker
             testID="gallery-trigger"
-            title="交给谁"
+            title="Assign to"
             options={TRIGGER_OPTIONS}
             onPick={noop}
           />
         ),
       },
       {
-        label: "加载中",
+        label: "Loading",
         render: () => (
           <TriggerPicker testID="gallery-trigger-loading" options={[]} loading onPick={noop} />
         ),
       },
       {
-        label: "空",
+        label: "Empty",
         render: () => (
           <TriggerPicker
             testID="gallery-trigger-empty"
             options={[]}
-            emptyText="没有可用的 agent。"
+            emptyText="No available agents."
             onPick={noop}
           />
         ),
@@ -400,20 +405,20 @@ export const chatEntries: readonly GalleryEntry[] = [
   {
     component: "ChatComposer",
     states: [
-      { label: "空", render: () => <ComposerDemo busy={false} initial="" /> },
-      { label: "有草稿", render: () => <ComposerDemo busy={false} initial="继续" /> },
-      { label: "busy（可停止）", render: () => <ComposerDemo busy initial="" /> },
+      { label: "Empty", render: () => <ComposerDemo busy={false} initial="" /> },
+      { label: "With draft", render: () => <ComposerDemo busy={false} initial="Continue" /> },
+      { label: "busy (stoppable)", render: () => <ComposerDemo busy initial="" /> },
       { label: "locked", render: () => <ComposerDemo busy={false} initial="" locked /> },
-      { label: "附件无效", render: () => <ComposerAttachmentDemo /> },
-      { label: "终端按键入口 + 按键栏", render: () => <TerminalComposerDemo /> },
-      { label: "发送中", render: () => <ComposerDemo busy={false} initial="继续" sending /> },
+      { label: "Invalid attachment", render: () => <ComposerAttachmentDemo /> },
+      { label: "Terminal key toggle + key bar", render: () => <TerminalComposerDemo /> },
+      { label: "Sending", render: () => <ComposerDemo busy={false} initial="Continue" sending /> },
     ],
   },
   {
     component: "ChatSurface",
     states: [
       {
-        label: "消息区 + 底部输入",
+        label: "Messages + bottom composer",
         render: () => (
           <View className="h-[320px]">
             <WithRegistry>

@@ -10,7 +10,7 @@ export const SORT_ARROW_ICON: Readonly<Record<SortDirection, IconName>> = {
   desc: "arrow-down",
 };
 
-/** 方向的读屏名。 */
+/** Accessibility label for sort direction. */
 export function sortDirectionLabel(direction: SortDirection): string {
-  return direction === "asc" ? "升序" : "降序";
+  return direction === "asc" ? "Ascending" : "Descending";
 }

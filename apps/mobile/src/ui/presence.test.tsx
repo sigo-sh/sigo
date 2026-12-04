@@ -130,7 +130,7 @@ describe("useConfirmDestructive", () => {
     ];
     expect(title).toBe("删除设备？");
     expect(message).toBe("撤销后需要重新配对。");
-    expect(buttons.map((button) => button.text)).toEqual(["取消", "删除设备", "删除并断开"]);
+    expect(buttons.map((button) => button.text)).toEqual(["Cancel", "删除设备", "删除并断开"]);
 
     act(() => buttons[1]?.onPress?.());
     act(() => buttons[2]?.onPress?.());
@@ -165,7 +165,7 @@ describe("useConfirmDestructive", () => {
     ];
     expect(options).toMatchObject({
       message: "此操作不可撤销。",
-      options: ["删除", "取消"],
+      options: ["删除", "Cancel"],
       destructiveButtonIndex: 0,
       cancelButtonIndex: 1,
       userInterfaceStyle: "dark",

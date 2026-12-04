@@ -16,7 +16,7 @@ export function BackButton({ onPress, testID }: BackButtonProps) {
     return (
       <GlassIconButton
         name="arrow-back"
-        accessibilityLabel="返回"
+        accessibilityLabel="Back"
         onPress={onPress}
         testID={testID}
       />
@@ -26,7 +26,7 @@ export function BackButton({ onPress, testID }: BackButtonProps) {
       name="arrow-back"
       tone="strong"
       size={36}
-      accessibilityLabel="返回"
+      accessibilityLabel="Back"
       onPress={onPress}
       testID={testID}
     />

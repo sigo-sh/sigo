@@ -43,7 +43,7 @@ function ToggleDemo({ initial, disabled }: { initial: boolean; disabled?: boolea
     <Toggle
       on={on}
       onChange={setOn}
-      accessibilityLabel="通知"
+      accessibilityLabel="Notifications"
       {...(disabled === true && { disabled })}
     />
   );
@@ -68,7 +68,7 @@ function SortControlDemo() {
   const [direction, setDirection] = useState<SortDirection>("desc");
   return (
     <SortControl
-      label="最近活动"
+      label="Recent activity"
       direction={direction}
       onPressLabel={noop}
       onToggleDirection={() => setDirection((current) => (current === "asc" ? "desc" : "asc"))}
@@ -83,7 +83,7 @@ function TimePickerDemo() {
     <TimePicker
       value={value}
       onChange={setValue}
-      accessibilityLabel="提醒时间"
+      accessibilityLabel="Reminder time"
       minuteInterval={5}
     />
   );
@@ -93,8 +93,8 @@ function InputDemo({ initial, editable }: { initial: string; editable: boolean }
   const [value, setValue] = useState(initial);
   return (
     <Input
-      accessibilityLabel="电脑名称"
-      placeholder="给这台电脑起个名字"
+      accessibilityLabel="Computer name"
+      placeholder="Name this computer"
       value={value}
       onChangeText={setValue}
       editable={editable}
@@ -122,7 +122,7 @@ export const primitiveControlEntries: readonly GalleryEntry[] = [
         label: `variant=${variant}`,
         render: () => (
           <Button variant={variant} onPress={noop}>
-            继续
+            Continue
           </Button>
         ),
       })),
@@ -131,22 +131,27 @@ export const primitiveControlEntries: readonly GalleryEntry[] = [
         render: () => (
           <View className="gap-2">
             <Button size="small" variant="secondary" onPress={noop}>
-              小号
+              Small
             </Button>
             <Button size="regular" variant="secondary" onPress={noop}>
-              常规
+              Regular
             </Button>
             <Button size="large" variant="secondary" onPress={noop}>
-              大号
+              Large
             </Button>
           </View>
         ),
       },
       {
-        label: "图标 + 副标题",
+        label: "Icons + subtitle",
         render: () => (
-          <Button leftIcon="add" rightIcon="chevron-forward" sub="需要电脑在线" onPress={noop}>
-            新建终端
+          <Button
+            leftIcon="add"
+            rightIcon="chevron-forward"
+            sub="Requires computer online"
+            onPress={noop}
+          >
+            New terminal
           </Button>
         ),
       },
@@ -155,10 +160,10 @@ export const primitiveControlEntries: readonly GalleryEntry[] = [
         render: () => (
           <View className="gap-2">
             <Button disabled onPress={noop}>
-              不可用
+              Unavailable
             </Button>
             <Button loading onPress={noop}>
-              提交中
+              Submitting
             </Button>
           </View>
         ),
@@ -168,23 +173,31 @@ export const primitiveControlEntries: readonly GalleryEntry[] = [
   {
     component: "CardButton",
     states: [
-      { label: "size=md", render: () => <CardButton label="添加电脑" icon="add" onPress={noop} /> },
+      {
+        label: "size=md",
+        render: () => <CardButton label="Add computer" icon="add" onPress={noop} />,
+      },
       {
         label: "size=sm",
-        render: () => <CardButton label="复制链接" icon="copy-outline" size="sm" onPress={noop} />,
+        render: () => <CardButton label="Copy link" icon="copy-outline" size="sm" onPress={noop} />,
       },
       {
         label: "tone=destructive",
         render: () => (
-          <CardButton label="删除设备" icon="trash-outline" tone="destructive" onPress={noop} />
+          <CardButton
+            label="Remove device"
+            icon="trash-outline"
+            tone="destructive"
+            onPress={noop}
+          />
         ),
       },
       {
         label: "disabled / loading",
         render: () => (
           <View className="gap-2">
-            <CardButton label="不可用" onPress={noop} disabled />
-            <CardButton label="处理中" onPress={noop} loading />
+            <CardButton label="Unavailable" onPress={noop} disabled />
+            <CardButton label="Working" onPress={noop} loading />
           </View>
         ),
       },
@@ -210,27 +223,27 @@ export const primitiveControlEntries: readonly GalleryEntry[] = [
     component: "Chip",
     states: [
       {
-        label: "variant=filter，on / off",
+        label: "variant=filter, on / off",
         render: () => (
           <View className="flex-row flex-wrap gap-2">
             <Chip on onPress={noop}>
-              等你处理
+              Needs you
             </Chip>
             <Chip on={false} onPress={noop}>
-              已完成
+              Done
             </Chip>
           </View>
         ),
       },
       {
-        label: "variant=suggestion + 图标",
+        label: "variant=suggestion + icon",
         render: () => (
           <View className="flex-row flex-wrap gap-2">
             <Chip variant="suggestion" leftIcon="flash-outline" onPress={noop}>
-              批准
+              Approve
             </Chip>
             <Chip variant="suggestion" rightIcon="chevron-down" onPress={noop}>
-              更多
+              More
             </Chip>
           </View>
         ),
@@ -239,7 +252,7 @@ export const primitiveControlEntries: readonly GalleryEntry[] = [
         label: "disabled",
         render: () => (
           <Chip disabled onPress={noop}>
-            不可用
+            Unavailable
           </Chip>
         ),
       },
@@ -249,21 +262,21 @@ export const primitiveControlEntries: readonly GalleryEntry[] = [
     component: "DropButton",
     states: [
       {
-        label: "默认 / grow 截断",
+        label: "Default / grow truncation",
         render: () => (
           <View className="flex-row gap-2">
             <DropButton
-              label="全部"
+              label="All"
               onPress={noop}
               testID="gallery-drop"
-              accessibilityLabel="筛选"
+              accessibilityLabel="Filter"
             />
             <DropButton
-              label="一个很长很长很长很长的筛选条件"
+              label="A very long filter label that truncates cleanly"
               grow
               onPress={noop}
               testID="gallery-drop-grow"
-              accessibilityLabel="筛选"
+              accessibilityLabel="Filter"
             />
           </View>
         ),
@@ -277,14 +290,14 @@ export const primitiveControlEntries: readonly GalleryEntry[] = [
         label: "variant=glass / prominent / disabled",
         render: () => (
           <View className="flex-row gap-3">
-            <GlassIconButton name="close" accessibilityLabel="关闭" onPress={noop} />
+            <GlassIconButton name="close" accessibilityLabel="Close" onPress={noop} />
             <GlassIconButton
               name="arrow-up"
               variant="prominent"
-              accessibilityLabel="发送"
+              accessibilityLabel="Send"
               onPress={noop}
             />
-            <GlassIconButton name="add" accessibilityLabel="新建" onPress={noop} disabled />
+            <GlassIconButton name="add" accessibilityLabel="New" onPress={noop} disabled />
           </View>
         ),
       },
@@ -294,9 +307,9 @@ export const primitiveControlEntries: readonly GalleryEntry[] = [
     component: "HeaderCapsuleButton",
     states: [
       {
-        label: "默认",
+        label: "Default",
         render: () => (
-          <HeaderCapsuleButton accessibilityLabel="选择电脑" onPress={noop}>
+          <HeaderCapsuleButton accessibilityLabel="Select computer" onPress={noop}>
             <Button variant="link" size="small" onPress={noop}>
               MacBook Pro
             </Button>
@@ -312,34 +325,39 @@ export const primitiveControlEntries: readonly GalleryEntry[] = [
         label: "tone × active × badge × disabled",
         render: () => (
           <View className="flex-row gap-3">
-            <IconButton name="search" accessibilityLabel="搜索" onPress={noop} />
+            <IconButton name="search" accessibilityLabel="Search" onPress={noop} />
             <IconButton
               name="options-outline"
               tone="strong"
-              accessibilityLabel="筛选"
+              accessibilityLabel="Filter"
               onPress={noop}
             />
-            <IconButton name="notifications-outline" active badge accessibilityLabel="通知" />
-            <IconButton name="trash-outline" disabled accessibilityLabel="删除" onPress={noop} />
+            <IconButton
+              name="notifications-outline"
+              active
+              badge
+              accessibilityLabel="Notifications"
+            />
+            <IconButton name="trash-outline" disabled accessibilityLabel="Delete" onPress={noop} />
           </View>
         ),
       },
     ],
   },
-  { component: "Icon", states: [{ label: "字形 × 语义色", render: () => <IconDemo /> }] },
+  { component: "Icon", states: [{ label: "Glyphs × semantic tones", render: () => <IconDemo /> }] },
   {
     component: "Input",
     states: [
-      { label: "空（占位）", render: () => <InputDemo initial="" editable /> },
-      { label: "已填", render: () => <InputDemo initial="MacBook Pro" editable /> },
-      { label: "不可编辑", render: () => <InputDemo initial="MacBook Pro" editable={false} /> },
+      { label: "Empty (placeholder)", render: () => <InputDemo initial="" editable /> },
+      { label: "Filled", render: () => <InputDemo initial="MacBook Pro" editable /> },
+      { label: "Non-editable", render: () => <InputDemo initial="MacBook Pro" editable={false} /> },
     ],
   },
   {
     component: "KeyCap",
     states: [
       {
-        label: "默认 / active / disabled",
+        label: "Default / active / disabled",
         render: () => (
           <View className="flex-row gap-2">
             <KeyCap label={KEY_LABELS[0]} onPress={noop} />
@@ -368,22 +386,25 @@ export const primitiveControlEntries: readonly GalleryEntry[] = [
   {
     component: "Segmented",
     states: [
-      { label: "常规", render: () => <SegmentedDemo small={false} /> },
+      { label: "Regular", render: () => <SegmentedDemo small={false} /> },
       { label: "small", render: () => <SegmentedDemo small /> },
     ],
   },
-  { component: "SortControl", states: [{ label: "可切方向", render: () => <SortControlDemo /> }] },
+  {
+    component: "SortControl",
+    states: [{ label: "Toggleable direction", render: () => <SortControlDemo /> }],
+  },
   {
     component: "SortHeader",
     states: [
       {
-        label: "asc / desc / 未排序",
+        label: "asc / desc / unsorted",
         render: () => (
           <View className="flex-row justify-between">
-            <SortHeader label="名称" direction="asc" onPress={noop} testID="gallery-sort-asc" />
-            <SortHeader label="时间" direction="desc" onPress={noop} testID="gallery-sort-desc" />
+            <SortHeader label="Name" direction="asc" onPress={noop} testID="gallery-sort-asc" />
+            <SortHeader label="Time" direction="desc" onPress={noop} testID="gallery-sort-desc" />
             <SortHeader
-              label="状态"
+              label="Status"
               direction={null}
               size="xs"
               align="end"
@@ -397,7 +418,7 @@ export const primitiveControlEntries: readonly GalleryEntry[] = [
   },
   {
     component: "TimePicker",
-    states: [{ label: "22:30，5 分钟档", render: () => <TimePickerDemo /> }],
+    states: [{ label: "22:30, 5-min step", render: () => <TimePickerDemo /> }],
   },
   {
     component: "Toggle",

@@ -120,7 +120,7 @@ describe("DateDivider", () => {
         now={NOW}
       />,
     );
-    expect(textOf(byTestID(renderer, "chat-date-divider"))).toBe("今天");
+    expect(textOf(byTestID(renderer, "chat-date-divider"))).toBe("Today");
   });
 });
 
@@ -135,7 +135,7 @@ describe("ReactionBar", () => {
       />,
     );
     const reaction = byTestID(renderer, "chat-reaction-👍");
-    expect(reaction.props.accessibilityLabel).toBe("用 👍 回应");
+    expect(reaction.props.accessibilityLabel).toBe("React with 👍");
     expect(reaction.props.accessibilityState).toMatchObject({ selected: true });
     act(() => (reaction.props.onPress as () => void)());
     expect(onReact).toHaveBeenCalledWith("👍");
@@ -155,7 +155,7 @@ describe("TriggerPicker", () => {
   it("加载态 / 空态 / 选项点按与选中标记", () => {
     const onPick = vi.fn();
     const loading = render(<TriggerPicker testID="picker" options={[]} loading onPick={onPick} />);
-    expect(textOf(byTestID(loading, "picker-loading"))).toBe("加载中…");
+    expect(textOf(byTestID(loading, "picker-loading"))).toBe("Loading…");
 
     const empty = render(
       <TriggerPicker testID="picker" options={[]} emptyText="没有匹配项" onPick={onPick} />,
@@ -181,13 +181,13 @@ describe("ReplyPreview / ReplyQuote", () => {
     const renderer = render(
       <ReplyQuote reply={{ id: null, authorId: "u", excerpt: null, removed: true }} mine={false} />,
     );
-    expect(textOf(byTestID(renderer, "chat-reply-quote"))).toBe("消息不可用");
+    expect(textOf(byTestID(renderer, "chat-reply-quote"))).toBe("Message unavailable");
   });
 
   it("回复条显示作者与摘录，取消回调", () => {
     const onCancel = vi.fn();
     const renderer = render(<ReplyPreview authorName="Alice" excerpt="你好" onCancel={onCancel} />);
-    expect(textOf(byTestID(renderer, "chat-reply-preview"))).toContain("回复 Alice：你好");
+    expect(textOf(byTestID(renderer, "chat-reply-preview"))).toContain("Reply to Alice: 你好");
     act(() => (byTestID(renderer, "chat-reply-cancel").props.onPress as () => void)());
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
@@ -373,7 +373,7 @@ describe("ChatComposer", () => {
       />,
     );
     const keys = byTestID(renderer, "composer-keys");
-    expect(keys.props.accessibilityLabel).toBe("显示终端按键");
+    expect(keys.props.accessibilityLabel).toBe("Show terminal keys");
     expect(keys.props.accessibilityState).toMatchObject({ expanded: false });
     act(() => (keys.props.onPress as () => void)());
     expect(onToggleKeys).toHaveBeenCalledTimes(1);
@@ -397,9 +397,9 @@ describe("ChatComposer", () => {
         />,
       ),
     );
-    expect(byTestID(renderer, "composer-keys").props.accessibilityLabel).toBe("收起终端按键");
+    expect(byTestID(renderer, "composer-keys").props.accessibilityLabel).toBe("Hide terminal keys");
     const send = byTestID(renderer, "composer-send");
-    expect(send.props.accessibilityLabel).toBe("正在发送");
+    expect(send.props.accessibilityLabel).toBe("Sending");
     expect(send.props.accessibilityState).toMatchObject({ disabled: true });
     expect(send.props.disabled).toBe(true);
     expect(onSend).not.toHaveBeenCalled();
@@ -547,7 +547,7 @@ describe("MessageRow", () => {
     expect(byTestID(renderer, "chat-message-m1").props.className).toContain("items-end");
     expect(textOf(byTestID(renderer, "chat-bubble"))).toBe("你好");
     const longPress = renderer.container.queryAll(
-      (element) => element.props.accessibilityLabel === "消息操作",
+      (element) => element.props.accessibilityLabel === "Message actions",
     );
     expect(longPress).toHaveLength(1);
     act(() => (longPress[0]?.props.onLongPress as () => void)());
@@ -565,9 +565,11 @@ describe("MessageRow", () => {
       />,
     );
     expect(
-      onlyRetry.container.queryAll((element) => element.props.accessibilityLabel === "消息操作"),
+      onlyRetry.container.queryAll(
+        (element) => element.props.accessibilityLabel === "Message actions",
+      ),
     ).toHaveLength(0);
-    expect(textOf(byTestID(onlyRetry, "chat-message-retry"))).toBe("未发送，点按重试");
+    expect(textOf(byTestID(onlyRetry, "chat-message-retry"))).toBe("Not sent, tap to retry");
 
     const rejected = render(
       <MessageRow
@@ -578,7 +580,9 @@ describe("MessageRow", () => {
         onReact={vi.fn()}
       />,
     );
-    expect(textOf(byTestID(rejected, "chat-message-rejected"))).toBe("未送达，此消息无法发送。");
+    expect(textOf(byTestID(rejected, "chat-message-rejected"))).toBe(
+      "Not delivered. This message could not be sent.",
+    );
 
     const removed = render(
       <MessageRow
@@ -589,7 +593,7 @@ describe("MessageRow", () => {
         onReact={vi.fn()}
       />,
     );
-    expect(textOf(byTestID(removed, "chat-message-removed"))).toBe("消息已撤回");
+    expect(textOf(byTestID(removed, "chat-message-removed"))).toBe("Message removed");
 
     const hidden = render(
       <MessageRow
@@ -601,7 +605,9 @@ describe("MessageRow", () => {
       />,
     );
     expect(
-      hidden.container.queryAll((element) => element.children.includes("此消息正在审核中。")),
+      hidden.container.queryAll((element) =>
+        element.children.includes("This message is under review."),
+      ),
     ).toHaveLength(1);
   });
 });

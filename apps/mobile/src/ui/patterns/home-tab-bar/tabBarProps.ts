@@ -26,5 +26,5 @@ export function badgeText(count: number): string {
 export function tabAccessibilityLabel(item: TabBarItem<string>): string {
   const count = item.badge ?? 0;
   if (count === 0) return item.label;
-  return `${item.label}，${item.badgeLabel ?? badgeText(count)}`;
+  return `${item.label}, ${item.badgeLabel ?? badgeText(count)}`;
 }

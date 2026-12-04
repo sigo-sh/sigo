@@ -53,7 +53,7 @@ export function TopAppBar({
       style={{ height: BAR_HEIGHT }}
       className={`flex-row items-center gap-1 ${onBack ? "pl-1" : "pl-4"} ${actions.length ? "pr-1" : "pr-4"}`}
     >
-      {onBack && <BarIcon icon="arrow-back" accessibilityLabel="返回" onPress={onBack} />}
+      {onBack && <BarIcon icon="arrow-back" accessibilityLabel="Back" onPress={onBack} />}
       <Text
         accessibilityRole="header"
         numberOfLines={1}

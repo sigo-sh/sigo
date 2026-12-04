@@ -6,7 +6,7 @@ describe("sortDirection", () => {
   it("升降序各对应上下箭头与读屏名", () => {
     expect(SORT_ARROW_ICON.asc).toBe("arrow-up");
     expect(SORT_ARROW_ICON.desc).toBe("arrow-down");
-    expect(sortDirectionLabel("asc")).toBe("升序");
-    expect(sortDirectionLabel("desc")).toBe("降序");
+    expect(sortDirectionLabel("asc")).toBe("Ascending");
+    expect(sortDirectionLabel("desc")).toBe("Descending");
   });
 });

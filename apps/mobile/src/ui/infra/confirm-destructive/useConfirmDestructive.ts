@@ -20,7 +20,7 @@ export interface ConfirmDestructiveRequest {
 
 export function useConfirmDestructive(): (request: ConfirmDestructiveRequest) => void {
   const theme = useResolvedTheme();
-  return ({ message, title, confirmLabel, onConfirm, alternative, cancelLabel = "取消" }) => {
+  return ({ message, title, confirmLabel, onConfirm, alternative, cancelLabel = "Cancel" }) => {
     if (Platform.OS === "ios") {
       const options =
         alternative === undefined

@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
   s.name           = 'SigoLiveActivity'
   s.version        = '0.1.0'
-  s.summary        = 'Sigo 锁屏实时活动：push-to-start 与更新 token、展示密钥'
+  s.summary        = 'Sigo lock-screen Live Activity: push-to-start/update tokens and display key'
   s.description    = s.summary
   s.license        = 'UNLICENSED'
   s.author         = 'Sigo'

@@ -71,7 +71,7 @@ describe("SearchField", () => {
     );
     const clear = queryClear(filled.container);
     if (clear === undefined) throw new Error("Missing clear control");
-    expect(clear.props.accessibilityLabel).toBe("清除搜索");
+    expect(clear.props.accessibilityLabel).toBe("Clear search");
     await act(async () => clear.props.onPress());
     expect(onChangeText).toHaveBeenCalledWith("");
     await act(async () => filled.unmount());

@@ -114,7 +114,7 @@ export function ChatComposer({
   onToggleKeys,
   keysExpanded = false,
   sending = false,
-  sendingLabel = "正在发送",
+  sendingLabel = "Sending",
   autoCapitalize,
   autoCorrect,
   fadeColor,
@@ -173,7 +173,7 @@ export function ChatComposer({
             <Pressable
               testID={`${testID}-upload-remove`}
               accessibilityRole="button"
-              accessibilityLabel={`移除 ${attachment.fileName}`}
+              accessibilityLabel={`Remove ${attachment.fileName}`}
               onPress={attachment.onRemove}
               className="h-[28px] w-[28px] shrink-0 items-center justify-center"
             >
@@ -228,7 +228,7 @@ export function ChatComposer({
             <Pressable
               testID={`${testID}-keys`}
               accessibilityRole="button"
-              accessibilityLabel={keysExpanded ? "收起终端按键" : "显示终端按键"}
+              accessibilityLabel={keysExpanded ? "Hide terminal keys" : "Show terminal keys"}
               accessibilityState={{ expanded: keysExpanded, disabled: readOnlyDraft }}
               disabled={readOnlyDraft}
               onPress={onToggleKeys}

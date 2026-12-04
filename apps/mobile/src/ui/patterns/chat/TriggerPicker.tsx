@@ -45,7 +45,7 @@ export function TriggerPicker({
         {title !== undefined && <Text className="text-caption text-fg-subtle">{title}</Text>}
         {loading ? (
           <Text testID={`${testID}-loading`} className="text-label text-fg-subtle">
-            加载中…
+            Loading…
           </Text>
         ) : options.length === 0 ? (
           <Text testID={`${testID}-empty`} className="text-label text-fg-subtle">

@@ -157,7 +157,7 @@ async function notifyOutcome(
   });
 }
 
-const UNCONFIRMED = "没能确认是否送达。点开核对这项请求。";
+const UNCONFIRMED = "Could not confirm delivery. Tap to check this request.";
 
 async function reply(envelope: unknown, input: Parameters<typeof replyInboxRequest>[2]) {
   let decrypted;
@@ -182,7 +182,7 @@ async function reply(envelope: unknown, input: Parameters<typeof replyInboxReque
     await notifyOutcome(
       envelope,
       content.title,
-      "没有发送：这项请求已过期。点开查看谁处理了它。",
+      "Not sent: this request is stale. Tap to see who handled it.",
       content.collapse,
     );
   } catch {

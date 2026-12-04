@@ -14,7 +14,7 @@
       "bundleIdentifier": "sh.sigo.app",
       "supportsTablet": true,
       "infoPlist": {
-        "NSLocalNetworkUsageDescription": "连接局域网内的 Sigo 环境。"
+        "NSLocalNetworkUsageDescription": "Connect to Sigo environments on your local network."
       },
       "usesAppleSignIn": true
     },
@@ -45,7 +45,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "扫描电脑上「添加手机」的二维码。",
+          "cameraPermission": "Scan the Add phone QR code on your computer.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }

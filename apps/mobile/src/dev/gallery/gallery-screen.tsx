@@ -18,19 +18,19 @@ import type { GalleryEntry, GalleryGroup, GalleryState } from "./gallery-types.t
 export const GALLERY_SCREEN_TEST_ID = "sigo-dev-gallery-screen";
 
 export const GALLERY_GROUPS: readonly GalleryGroup[] = [
-  { key: "controls", label: "原语·交互", entries: primitiveControlEntries },
-  { key: "display", label: "原语·展示", entries: primitiveDisplayEntries },
-  { key: "navigation", label: "组合·导航", entries: patternNavigationEntries },
-  { key: "feedback", label: "组合·反馈", entries: patternFeedbackEntries },
-  { key: "chat", label: "聊天", entries: chatEntries },
-  { key: "infra", label: "底座", entries: infraEntries },
+  { key: "controls", label: "Primitives · Controls", entries: primitiveControlEntries },
+  { key: "display", label: "Primitives · Display", entries: primitiveDisplayEntries },
+  { key: "navigation", label: "Patterns · Navigation", entries: patternNavigationEntries },
+  { key: "feedback", label: "Patterns · Feedback", entries: patternFeedbackEntries },
+  { key: "chat", label: "Chat", entries: chatEntries },
+  { key: "infra", label: "Infra", entries: infraEntries },
 ];
 
 type Scheme = "dark" | "light";
 
 const SCHEME_OPTIONS = [
-  { value: "dark", label: "深色" },
-  { value: "light", label: "浅色" },
+  { value: "dark", label: "Dark" },
+  { value: "light", label: "Light" },
 ] as const;
 
 /** 单个状态渲染失败时就地显示错误，不让一个组件拖垮整屏；开发构建仍会弹红框。 */
@@ -48,7 +48,7 @@ class StateBoundary extends Component<
     if (this.state.error === null) return this.props.children;
     return (
       <Text testID={`gallery-error-${this.props.id}`} className="text-caption text-danger">
-        {`渲染失败：${this.state.error}`}
+        {`Render failed: ${this.state.error}`}
       </Text>
     );
   }
@@ -95,8 +95,8 @@ export function GalleryScreen({ onClose }: { readonly onClose: () => void }) {
     <SafeAreaView testID={GALLERY_SCREEN_TEST_ID} edges={["top"]} style={styles.fill}>
       <View className="gap-3 border-b border-line-hair px-4 pb-3">
         <View className="flex-row items-center justify-between">
-          <Text className="text-headline font-semibold text-fg">组件 Gallery</Text>
-          <IconButton name="close" accessibilityLabel="关闭 Gallery" onPress={onClose} />
+          <Text className="text-headline font-semibold text-fg">Component Gallery</Text>
+          <IconButton name="close" accessibilityLabel="Close Gallery" onPress={onClose} />
         </View>
         <Segmented
           options={SCHEME_OPTIONS}

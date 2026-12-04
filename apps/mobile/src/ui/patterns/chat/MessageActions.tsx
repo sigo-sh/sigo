@@ -88,14 +88,14 @@ export function MessageActions({
     onReact(emoji);
   };
   const namedReactions: Readonly<Record<string, string>> = {
-    "👍": "赞",
-    "❤️": "喜欢",
-    "😂": "哈哈",
-    "😮": "哇",
-    "😢": "难过",
-    "🙏": "感谢",
+    "👍": "Thumbs up",
+    "❤️": "Heart",
+    "😂": "Laugh",
+    "😮": "Surprised",
+    "😢": "Sad",
+    "🙏": "Thanks",
   };
-  const reactionLabel = (emoji: string) => namedReactions[emoji] ?? `用 ${emoji} 回应`;
+  const reactionLabel = (emoji: string) => namedReactions[emoji] ?? `React with ${emoji}`;
   const activeOf = (emoji: string) =>
     reactions.some((reaction) => reaction.emoji === emoji && reaction.mine);
   const close = () => {
@@ -106,7 +106,7 @@ export function MessageActions({
   return (
     <View testID="chat-message-actions" className="gap-4">
       <Text accessibilityRole="header" className="text-center text-title font-semibold text-fg">
-        消息
+        Message
       </Text>
       <View className="gap-4 px-gutter pb-6">
         {has("discard") ? (
@@ -114,7 +114,7 @@ export function MessageActions({
             <ActionRow
               testID="chat-action-discard"
               icon="trash-outline"
-              label="删除"
+              label="Delete"
               tone="destructive"
               onPress={() => run("discard")}
             />
@@ -144,7 +144,7 @@ export function MessageActions({
                 <Pressable
                   testID="chat-more-reactions"
                   accessibilityRole="button"
-                  accessibilityLabel="更多表情"
+                  accessibilityLabel="More reactions"
                   accessibilityState={{ expanded: moreOpen }}
                   onPress={() => setMoreOpen((value) => !value)}
                   className="h-[44px] w-[44px] items-center justify-center rounded-full bg-fill-regular"
@@ -157,7 +157,7 @@ export function MessageActions({
               <TextInput
                 ref={emojiInput}
                 testID="chat-emoji-input"
-                accessibilityLabel="更多表情"
+                accessibilityLabel="More reactions"
                 placeholderTextColor={colors.fgSubtle}
                 selectionColor={colors.fillPrimary}
                 value={emojiDraft}
@@ -174,7 +174,7 @@ export function MessageActions({
                 <ActionRow
                   testID="chat-action-copy"
                   icon="copy-outline"
-                  label="复制"
+                  label="Copy"
                   onPress={() => run("copy")}
                 />
               )}
@@ -182,7 +182,7 @@ export function MessageActions({
                 <ActionRow
                   testID="chat-action-save-skill"
                   icon="sparkles-outline"
-                  label={labels?.saveSkill ?? "存为技能"}
+                  label={labels?.saveSkill ?? "Save as skill"}
                   onPress={() => run("save-skill")}
                 />
               )}
@@ -190,7 +190,7 @@ export function MessageActions({
                 <ActionRow
                   testID="chat-action-reply"
                   icon="arrow-undo-outline"
-                  label="回复"
+                  label="Reply"
                   onPress={() => run("reply")}
                 />
               )}
@@ -198,7 +198,7 @@ export function MessageActions({
                 <ActionRow
                   testID="chat-action-edit"
                   icon="create-outline"
-                  label="编辑"
+                  label="Edit"
                   onPress={() => run("edit")}
                 />
               )}
@@ -206,7 +206,7 @@ export function MessageActions({
                 <ActionRow
                   testID="chat-action-remove"
                   icon="trash-outline"
-                  label={labels?.remove ?? "撤回…"}
+                  label={labels?.remove ?? "Remove…"}
                   tone="destructive"
                   onPress={() => run("remove")}
                 />
@@ -215,7 +215,7 @@ export function MessageActions({
                 <ActionRow
                   testID="chat-action-report"
                   icon="alert-circle-outline"
-                  label="举报…"
+                  label="Report…"
                   tone="destructive"
                   onPress={() => run("report")}
                 />
@@ -224,7 +224,7 @@ export function MessageActions({
                 <ActionRow
                   testID="chat-action-report-author"
                   icon="person-circle-outline"
-                  label={labels?.reportAuthor ?? "举报发送者…"}
+                  label={labels?.reportAuthor ?? "Report author…"}
                   tone="destructive"
                   onPress={() => run("report-author")}
                 />

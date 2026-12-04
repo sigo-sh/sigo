@@ -188,8 +188,8 @@ describe("排序原语", () => {
     );
     const trigger = byTestID(renderer, "sort-trigger");
     const direction = byTestID(renderer, "sort-direction");
-    expect(trigger.props.accessibilityLabel).toBe("按 名称 排序");
-    expect(direction.props.accessibilityLabel).toBe("降序");
+    expect(trigger.props.accessibilityLabel).toBe("Sort by 名称");
+    expect(direction.props.accessibilityLabel).toBe("Descending");
     act(() => (trigger.props.onPress as () => void)());
     act(() => (direction.props.onPress as () => void)());
     expect(label).toHaveBeenCalledTimes(1);
@@ -203,7 +203,7 @@ describe("排序原语", () => {
     );
     const activeNode = byTestID(active, "h-name");
     expect(activeNode.props.accessibilityState).toMatchObject({ selected: true });
-    expect(activeNode.props.accessibilityValue).toEqual({ text: "升序" });
+    expect(activeNode.props.accessibilityValue).toEqual({ text: "Ascending" });
     act(() => (activeNode.props.onPress as () => void)());
     expect(onPress).toHaveBeenCalledTimes(1);
 

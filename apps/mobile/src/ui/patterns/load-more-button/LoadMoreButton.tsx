@@ -15,7 +15,7 @@ export function LoadMoreButton({ remaining, onPress, testID }: LoadMoreButtonPro
   return (
     <View className="mt-2.5">
       <Button full size="regular" variant="secondary" testID={testID} onPress={onPress}>
-        {`加载更多 · 剩余 ${remaining} 条`}
+        {`Load more · ${remaining} remaining`}
       </Button>
     </View>
   );

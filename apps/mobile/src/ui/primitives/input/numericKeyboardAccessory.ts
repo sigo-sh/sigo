@@ -23,5 +23,5 @@ export function numericDoneLabel(
 ): string | undefined {
   const isNumberPad =
     NUMBER_PAD_INPUT_MODES.has(inputMode) || NUMBER_PAD_KEYBOARD_TYPES.has(keyboardType);
-  return isNumberPad ? "完成" : undefined;
+  return isNumberPad ? "Done" : undefined;
 }

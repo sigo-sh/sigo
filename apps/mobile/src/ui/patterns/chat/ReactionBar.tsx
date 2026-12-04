@@ -20,7 +20,7 @@ export function ReactionBar({
           key={reaction.emoji}
           testID={`chat-reaction-${reaction.emoji}`}
           accessibilityRole="button"
-          accessibilityLabel={`用 ${reaction.emoji} 回应`}
+          accessibilityLabel={`React with ${reaction.emoji}`}
           accessibilityState={{ selected: reaction.mine }}
           disabled={readOnly}
           onPress={() => onReact(reaction.emoji)}

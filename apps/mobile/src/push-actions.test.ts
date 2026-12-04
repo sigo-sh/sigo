@@ -60,15 +60,15 @@ test("按键和回复要解锁才执行；已读和稍后提醒不用，也不�
     "1",
     "2",
     "⏎",
-    "回复…",
-    "标记已读",
-    "1 小时后提醒",
+    "Reply…",
+    "Mark as read",
+    "Remind in 1 hour",
   ]);
   for (const action of actions.slice(0, 4))
     expect(action.options).toEqual({ isAuthenticationRequired: true, opensAppToForeground: false });
   for (const action of actions.slice(4))
     expect(action.options).toEqual({ opensAppToForeground: false });
-  expect(actions[3]!.textInput).toBeDefined();
+  expect(actions[3]!.textInput).toEqual({ submitButtonTitle: "Send", placeholder: "Reply…" });
 });
 
 test("Android 12 以下：按键和回复打开 App 确认，已读和稍后提醒仍在后台执行", () => {

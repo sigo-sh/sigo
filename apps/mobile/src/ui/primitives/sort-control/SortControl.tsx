@@ -34,7 +34,7 @@ export function SortControl({
       <Pressable
         testID={`${testID}-trigger`}
         accessibilityRole="button"
-        accessibilityLabel={`按 ${label} 排序`}
+        accessibilityLabel={`Sort by ${label}`}
         hitSlop={8}
         onPress={onPressLabel}
       >

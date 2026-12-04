@@ -44,7 +44,13 @@ describe("StatusBadge", () => {
       }
   });
 
-  it("状态点和状态名用各自的 status-* 类，状态名取中文", async () => {
+  it("uses canonical English status labels with matching status-* classes", async () => {
+    expect(STATUS_LABEL).toEqual({
+      attention: "Needs you",
+      active: "In progress",
+      done: "Done",
+      idle: "Idle",
+    });
     for (const status of STATUSES) {
       const renderer = render(
         <>

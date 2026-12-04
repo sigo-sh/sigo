@@ -16,7 +16,7 @@ export function LoadingPanel({ testID, label, fill = false }: LoadingPanelProps)
       testID={testID}
       accessible
       accessibilityRole="progressbar"
-      accessibilityLabel={label ?? "正在加载…"}
+      accessibilityLabel={label ?? "Loading…"}
       accessibilityState={{ busy: true }}
       className={`items-center gap-2 ${fill ? "flex-1 justify-center px-8" : "px-4 py-10"}`}
     >
