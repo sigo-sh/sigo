@@ -664,8 +664,8 @@ test("凭据路由在查凭据之前按 IP 限流：同一 IP 超过上限被拒
       },
       body: JSON.stringify({ id: randomUUID(), message: sealedMessage() }),
     });
-  // 先真发几次（伪造凭据都是 401，计数在涨），再把这个 IP 的计数直接拨到上限前一次，代替再发几百次请求：
-  // 逐次发满上限在负载下本身就会超出用例时限。拨数只动计数，窗口起点仍是真实请求记下的时刻。
+  // Send a few real requests first (forged credentials return 401 and increment the counter), then bump this IP's counter to one below the limit
+  // instead of sending hundreds of requests (which can exceed the test timeout under load). Only the count changes; the window start stays real.
   const statuses = new Set<number>();
   for (let index = 0; index < 3; index += 1) statuses.add((await attempt("203.0.113.9")).status);
   const d1 = await officialService.d1();
@@ -674,7 +674,7 @@ test("凭据路由在查凭据之前按 IP 限流：同一 IP 超过上限被拒
     .bind(PUSH_CREDENTIAL_IP_RATE_LIMIT - 1, "sigo:push-credential:203.0.113.9")
     .run();
   expect(seeded.meta.changes).toBe(1);
-  // 第 600 次仍放行（走到查凭据，401），第 601 次被拦。
+  // Request #600 is still allowed (reaches credential lookup -> 401); request #601 is rate-limited.
   statuses.add((await attempt("203.0.113.9")).status);
   expect([...statuses]).toEqual([401]);
   const limited = await attempt("203.0.113.9");

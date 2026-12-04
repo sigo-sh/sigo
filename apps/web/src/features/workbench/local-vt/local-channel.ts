@@ -132,7 +132,7 @@ async function createLocalChannel(): Promise<LocalChannel> {
   const takes: { address: string; cols: number; rows: number }[] = [];
   /** Presizes (SIGO-299) tracked separately so takeover counts are unaffected. */
   const presizes: { address: string; cols: number; rows: number }[] = [];
-  /** 挂载（SIGO-339）：窗格重新挂载会再挂一次同一个终端，验收按它核对布局改动没有让其余窗格重挂。 */
+  /** Mounts (SIGO-339): remounting a pane mounts the same terminal again; E2E checks this to ensure layout edits do not remount untouched panes. */
   const mounts: { address: string; mountId: number }[] = [];
   if (import.meta.env.DEV || import.meta.env.VITE_SIGO_TEST_HOOKS === "1") {
     Reflect.set(globalThis, "sigoLocalTakes", takes);

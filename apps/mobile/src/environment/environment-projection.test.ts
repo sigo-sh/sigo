@@ -141,8 +141,8 @@ function fakeConnection(overrides: Partial<EnvironmentConnection> = {}): Environ
 }
 
 /**
- * 按条件等（轮询），不按固定时长：条件成立就返回。默认 1 秒上限在负载下会先到（SIGO-307），上限只作挂死兜底，
- * 放在用例时限（15 秒）之内，让它先失败并报出最后一次的断言。
+ * Poll until the condition holds instead of sleeping a fixed duration. The default 1s cap trips early under load (SIGO-307);
+ * keep this cap strictly as a hang guard inside the 15s test timeout so it fails first with the latest assertion.
  */
 const UNTIL = { timeout: 12_000, interval: 5 } as const;
 

@@ -1019,8 +1019,8 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     });
 
     const desktopPanes = page.getByRole("region", { name: "Terminal screen" });
-    // 窗格数到 3 不等于电脑已铺好重放后的版本 3：先等出现「上下拆分」的那一列（第一个窗格下方有同列窗格），
-    // 再等两帧之间位置不再变，才把它记作基准，后面比较手机操作有没有改到电脑布局。
+    // Seeing 3 panes does not mean desktop has finished laying out replayed version 3: wait until the vertically stacked column appears
+    // (a pane below the first pane in the same column) and positions stop changing across two frames before recording the baseline.
     await expect
       .poll(async () => {
         const boxes = await paneBoxes(desktopPanes);

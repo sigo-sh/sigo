@@ -100,7 +100,7 @@ test("主检出的分支、工作树、落后数正确，切分支、上游新�
     checkout: { path: feature, branch: "feat/x", head: null, behind: null, linked: true },
   });
 
-  // 监听通知本身：project() 每次现读，看到落后数变了不代表文件监听的通知已经发出，两者谁先谁后不定。
+  // Wait on the watch notification itself: project() reads on demand, so seeing the behind count change does not prove the file-watcher notification has fired yet.
   let notify!: () => void;
   const notified = new Promise<void>((resolve) => (notify = resolve));
   projector.subscribe(() => notify());

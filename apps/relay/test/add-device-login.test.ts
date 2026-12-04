@@ -60,7 +60,7 @@ describe("添加手机的一次性登录交接", () => {
   test("兑换得到同一账号的新会话（带会话 cookie），5 分钟有效，第二次兑换被拒", async () => {
     service = await startService();
     const owner = await createTestAccount(await service.d1(), { name: "ada" });
-    // 签发时刻落在请求前后两次读钟之间：有效期按这两端夹住，不假定请求本身耗时多短（负载下可达数秒）。
+    // Issuance falls between the two clock readings around the request: bracket expiresAt by both ends without assuming the request is fast (it can take seconds under load).
     const before = Date.now();
     const { token, expiresAt } = await issued(service, owner.sessionToken);
     const after = Date.now();

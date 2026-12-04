@@ -16,8 +16,8 @@ function holder() {
   return { child, pid: child.pid };
 }
 
-// 轮询节拍用假定时器推进：「下一拍就回调」「之后不再回调」都是确定的步骤，不靠真实等待和墙钟耗时。
-// 子进程的启动与退出仍是真的（libuv 事件，不受假定时器影响）。
+// Advance polling ticks with fake timers: "fires on next tick" and "stops firing afterward" are deterministic steps without real waits or wall-clock bounds.
+// Child process spawn and exit remain real (libuv events, unaffected by fake timers).
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 });

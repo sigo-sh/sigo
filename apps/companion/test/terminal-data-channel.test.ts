@@ -203,7 +203,7 @@ function peer() {
   return {
     records,
     ended,
-    /** 通道关闭时兑现为结束原因；等事件，不推进（可能是假的）时钟。 */
+    /** Resolves with the close reason when the channel closes; waits on the event without advancing a (possibly fake) clock. */
     closed,
     transport: {
       send(bytes: Uint8Array) {
@@ -851,8 +851,8 @@ test("另一个进程（sigo devices revoke）撤销设备：已开通道靠文�
   const device = await trustedDevice();
   // CLI opens the same state directory in its own process to revoke; Companion's Access does not receive an in-process callback.
   const cli = new Access(device.root);
-  // 开通道前冻结定时器：轮询实现永远不会触发，只有文件系统通知能结束通道。不量墙钟，负载下也成立。
-  // 撤销后等关闭事件而不是 expect.poll（poll 在假时钟下会推进定时器，轮询实现也能过）。
+  // Freeze timers before opening the channel: polling implementations never fire, so only filesystem notifications can close the channel. Avoids wall-clock bounds under load.
+  // Wait on the close event after revoke rather than expect.poll (poll advances timers under fake clocks, which would let polling pass).
   vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
   try {
     const workbench = deviceWorkbenchAccess(device.access, device.session);

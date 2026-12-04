@@ -70,7 +70,7 @@ function editedIntent(
     return { kind: "resize-split", spaceId, tabId: selectedTabId, ...preview };
 }
 
-/** 分隔线两侧的尺寸与下限（布局引擎几何，见 `CanvasStage.measureDivider`）；分隔线不在当前布局里时 undefined。 */
+/** Sizes and lower bounds on both sides of a divider (engine geometry, see `CanvasStage.measureDivider`); undefined if absent from current layout. */
 export type MeasureDivider = (target: DividerTarget) => DividerMeasure | undefined;
 
 function resizeGeometryChanged(
@@ -149,7 +149,7 @@ export function useWorkspaceAdjustment({
           : state,
       );
     };
-    // 卡片的位置与尺寸由布局引擎写在窗格元素上：任何一张卡片的盒子变了都重新核对这根分隔线两侧的几何。
+    // Card positions and sizes are written onto pane elements by the layout engine: re-check divider geometry whenever any card box changes.
     const observer = new ResizeObserver(check);
     observer.observe(panel);
     for (const leaf of panel.querySelectorAll("[data-layout-pane]")) observer.observe(leaf);

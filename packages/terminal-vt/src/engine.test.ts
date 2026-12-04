@@ -30,7 +30,8 @@ function start(events: EngineEvent[] = [], options: Partial<EngineOptions> = {})
 }
 
 /**
- * 解析 worker 跑在本线程、发布间隔按给定时钟算的引擎：「隔了多久」由测试给定，不靠墙钟等出来，负载下也不抖。
+ * Engine whose parser worker runs on this thread using a supplied clock for publish intervals:
+ * elapsed time is controlled by the test instead of real wall-clock waits, avoiding jitter under load.
  */
 function startOnClock(now: () => number): TerminalEngine {
   return start([], {
@@ -180,27 +181,27 @@ describe.runIf(available)("本地终端引擎（解析 worker 池）", () => {
   });
 
   it("安静之后的一段输出不等 flush 立即发布，间隔内的合并到间隔末尾（回显不排在合并间隔后面）", async () => {
-    // 假时钟：worker 在本线程里跑，发布间隔按假时钟算。「安静了多久」由测试给定，不靠墙钟等出来，负载下也不抖。
+    // Fake clock: worker runs on this thread and computes publish intervals from the fake clock, decoupling quiet periods from wall time under load.
     let clock = 0;
     const target = startOnClock(() => clock);
     target.mount("a", { cols: 40, rows: 6 });
     await target.flush();
     const words = new Int32Array(target.screen("a") ?? new SharedArrayBuffer(4));
     const screen = reader(target, "a");
-    /** 写一段输出，等屏幕 SAB 的帧号变（事件驱动，不设时限；挂死由用例时限兜底）。 */
+    /** Write output and wait for the screen SAB frame counter to change (event-driven, no custom timeout; hangs are caught by the test timeout). */
     const published = async (text: string) => {
       const frame = Atomics.load(words, HEADER.frame);
       target.write("a", encoder.encode(text));
       return Atomics.waitAsync(words, HEADER.frame, frame).value;
     };
 
-    // 距上次发布已过间隔：立即发布，不等 flush、不等定时器。
+    // Past the interval since last publish: publishes immediately without waiting for flush or timers.
     clock += PUBLISH_INTERVAL_MS * 10;
     expect(await published("x")).toBe("ok");
     read(screen);
     expect(screen.lines()[0]).toBe("x");
 
-    // 间隔内（假时钟没走）：先不发布；时钟越过间隔后由末尾的补发布发出。
+    // Within the interval (fake clock unchanged): hold off publishing until the trailing publish fires once the clock passes the interval.
     const frame = Atomics.load(words, HEADER.frame);
     target.write("a", encoder.encode("y"));
     await new Promise((resolve) => setTimeout(resolve, 20));

@@ -279,7 +279,7 @@ describe("LocalCoreSessionManager 自动恢复状态机", () => {
       // Suspend again while core restarts; on resume, recheck immediately and reconnect without sleep penalty.
       await manager.notifyPower("suspend", Date.now());
       core.closeAllConnections();
-      // 等会话关闭被处理（睡眠期间断开记为 reconnecting、不排退避），不按固定时长。
+      // Wait for session close handling (disconnect during sleep is recorded as reconnecting with no backoff), not a fixed duration.
       await waitFor(() => manager.status(socketPath)?.state === "reconnecting");
       expect(manager.status(socketPath)?.attempt).toBe(0);
       expect(manager.status(socketPath)?.nextRetryAt).toBeNull();

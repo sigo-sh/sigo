@@ -51,7 +51,7 @@ function capacity(value: number): number {
   return Math.ceil((value * 5) / 4 / 8) * 8;
 }
 
-/** 合并间隔用的时钟；测试注入假时钟，把「间隔已过」变成确定的前提而不是靠墙钟等出来。 */
+/** Clock used for coalescing intervals; tests inject a fake clock so interval expiry is deterministic rather than wall-clock timed. */
 export interface PublishClock {
   now(): number;
 }

@@ -134,8 +134,8 @@ describe("新输出播报", () => {
   test("用户打的字回显出来不再播报，回车后的输出照常播报", async () => {
     const m = await mountWithPrompt();
     const said = recordAnnouncements(m.host);
-    // 打字记忆有 2 秒时效（按 performance.now 计）。负载下敲键本身就可能超过 2 秒，冻住这只钟，
-    // 让回显判定只看先后、不看墙钟；定时器照常走真时间。
+    // Typing echo memory has a 2s TTL (measured via performance.now). Under load, keystrokes alone can exceed 2s;
+    // freeze performance.now so echo detection depends only on ordering rather than wall clock, while timers stay real.
     vi.useFakeTimers({ toFake: ["performance"] });
     try {
       m.view.focus();

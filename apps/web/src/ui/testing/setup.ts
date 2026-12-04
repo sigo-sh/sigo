@@ -13,9 +13,9 @@ import { skipAnimationsInTests } from "../motion/testing.ts";
 
 skipAnimationsInTests();
 
-// findBy* / waitFor 按条件等（DOM 变化或轮询），条件成立就返回。默认 1 秒的上限是比用例时限（15 秒，见
-// vitest.config.ts）更短的第二个墙钟，负载下先到就误红（SIGO-307）；上限只作挂死兜底，放在用例时限之内，
-// 让它先失败并报出最后一次的断言。
+// findBy* / waitFor wait on conditions (DOM mutations or polling) and return immediately once satisfied.
+// The default 1s cap acts as a shorter second wall clock under the 15s test timeout (see vitest.config.ts) and flakes under load (SIGO-307);
+// keep it strictly as a hang guard inside the test timeout so it fails first with the latest assertion.
 configure({ asyncUtilTimeout: 12_000 });
 
 afterEach(() => {

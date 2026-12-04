@@ -167,8 +167,8 @@ function makeRelayClient(mockFetch: typeof fetch, id = "env-relay-1"): Environme
 }
 
 /**
- * 负向等待：过一段时间确认「什么都没再发生」。负载下定时器晚到只会让它变弱（少等了几次本不该有的重试），
- * 不会误红；正向的状态等待一律用 `waitFor` 按条件等，不按固定时长。
+ * Negative wait: pause briefly to verify nothing further happened. Delayed timers under load only weaken the check
+ * without flaking; positive state waits always use condition-based `waitFor` rather than fixed durations.
  */
 async function idle(ms: number) {
   await act(async () => {

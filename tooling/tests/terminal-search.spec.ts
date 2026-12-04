@@ -78,7 +78,7 @@ test("browser searches current terminal, wraps matches, and restores input focus
 
     await output.press("Enter");
     await expect(input).toBeFocused();
-    // 先等 PTY 尺寸定到窗格（离开 core 初始的 80×24），否则基准可能早于首次定尺寸。
+    // Wait for the PTY to settle to the pane size (leaving core's initial 80x24) so the baseline is not taken before first resize.
     const { probe: readGrid } = core;
     await expect.poll(async () => (await readGrid()).grid).not.toEqual([80, 24]);
     const before = await core.probe();
@@ -185,7 +185,7 @@ test("desktop native find shortcut opens search once and restores terminal focus
     await output.focus();
     await nativeKey(app, "Enter");
     await expect(input).toBeFocused();
-    // 先等 PTY 尺寸定到窗格（离开 core 初始的 80×24），否则基准可能早于首次定尺寸。
+    // Wait for the PTY to settle to the pane size (leaving core's initial 80x24) so the baseline is not taken before first resize.
     const { probe: readGrid } = core;
     await expect.poll(async () => (await readGrid()).grid).not.toEqual([80, 24]);
     const before = await core.probe();
@@ -249,7 +249,7 @@ test("local VT: returns all 1004 matches, wraps around ends, and scrolls active 
     const { output, query, search } = terminal(page);
     await expect(output.locator("canvas")).toBeVisible();
     expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
-    // 先等 PTY 尺寸定到窗格（离开 core 初始的 80×24），否则基准可能早于首次定尺寸。
+    // Wait for the PTY to settle to the pane size (leaving core's initial 80x24) so the baseline is not taken before first resize.
     const { probe: readGrid } = core;
     await expect.poll(async () => (await readGrid()).grid).not.toEqual([80, 24]);
     const before = await core.probe();

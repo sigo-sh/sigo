@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { remoteMountKey, remoteMountPolicy } from "./local-vt/remote-mounts.ts";
 import { awaitRemoteTab } from "./use-remote-mounts.ts";
 
-// 远程第一屏的等待（ADR-0028，SIGO-293）属于这次打开意图：用户等待期间又打开了别处，迟到的第一屏与等待到时
-// 都不能再把画面切过去（SIGO-305）。
+// Waiting for a remote first screen (ADR-0028, SIGO-293) belongs to that open intent: if the user opens
+// somewhere else meanwhile, neither a late first screen nor a timeout may switch the view (SIGO-305).
 
 const pane = (terminal: string): LayoutNode => ({
   id: `p-${terminal}`,

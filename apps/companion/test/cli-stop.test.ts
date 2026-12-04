@@ -100,7 +100,7 @@ test("中继不回应关闭握手时 sigo start 收到 SIGTERM 仍及时退出",
 
   const exited = once(started, "exit");
   started.kill("SIGTERM");
-  // 挂着等关闭握手时进程永远不退出，由测试超时兜住；不量墙钟，负载下也不误报。
+  // If it hangs waiting on the close handshake, the process never exits and the test timeout catches it; avoids wall-clock bounds under load.
   await exited;
   expect(started.exitCode).toBe(0);
 });

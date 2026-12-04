@@ -1,10 +1,10 @@
 import type { Page } from "@playwright/test";
 
-// 数据通道闸门（ADR-0028）：在页面主线程与数据通道 worker 之间扣住远程电脑的消息，固定「等第一屏」期间的时序。
-// 被扣住的只是消息的交付时刻，放行后原样送达；画面与字节仍经真实中继从隔离 PTY 来。
-// - `link`：主线程回给 worker 的中继隧道材料（`{t:"link", link:{kind:"relay"}}`）。扣住时远程电脑的数据通道还没开，
-//   远端 PTY 收不到挂载、接管与输入。
-// - `ready`：worker 报给主线程的「第一屏已收齐」（只扣远程挂载的）。扣住时接管与改尺寸已发到远端，主区仍在等。
+// Data channel gate (ADR-0028): holds remote-computer messages between the page main thread and data channel worker to pin first-screen wait timing.
+// Only message delivery timing is held; once released, messages arrive verbatim and frames/bytes still flow through the real Relay from the isolated PTY.
+// - `link`: relay tunnel material sent from main thread to worker (`{t:"link", link:{kind:"relay"}}`). While held, the remote data channel is not open yet,
+//   so the remote PTY receives no mount, take-control, or input.
+// - `ready`: "first screen complete" notice from worker to main thread (held for remote mounts only). While held, take-control and resize have reached remote while the main area waits.
 
 export type ChannelGateKind = "link" | "ready";
 
@@ -24,8 +24,8 @@ declare global {
 }
 
 /**
- * 必须在 `page.goto` 之前安装：数据通道 worker 在第一个终端挂载时创建。`holding` 里的闸门从页面一开始就扣着
- * （直接打开远程终端地址时，页面还没机会调 `hold`）。
+ * Must be installed before `page.goto`: the data channel worker is created on the first terminal mount.
+ * Gates listed in `holding` start held from initial page load (when navigating directly to a remote terminal URL before the page can call `hold`).
  */
 export async function installChannelGate(page: Page, holding: readonly ChannelGateKind[] = []) {
   await page.addInitScript((initial: readonly ChannelGateKind[]) => {
@@ -33,7 +33,7 @@ export async function installChannelGate(page: Page, holding: readonly ChannelGa
       holding: { link: initial.includes("link"), ready: initial.includes("ready") },
       held: { link: [], ready: [] },
     };
-    /** 经中继的电脑（收到过中继隧道材料的 route）与挂在它们上面的挂载。 */
+    /** Relayed computers (routes that received relay tunnel material) and mounts attached to them. */
     const relayRoutes = new Set<string>();
     const mountRoutes = new Map<number, string>();
     const NativeWorker = Worker;

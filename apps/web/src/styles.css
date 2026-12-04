@@ -247,7 +247,7 @@
 .workspace-tree[hidden] {
   display: none;
 }
-/* 窗格卡片与分隔线平铺在标签面板下（SIGO-339），位置与尺寸由布局引擎写在元素上。 */
+/* Pane cards and dividers render flat under the tab panel (SIGO-339), with positions and sizes written onto elements by the layout engine. */
 .layout-leaf {
   position: absolute;
   display: flex;

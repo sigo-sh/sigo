@@ -119,7 +119,7 @@ export function LayoutTree({
         </div>
       );
     }
-    // 放大时只有那个窗格，分隔线不出现。
+    // While zoomed, only the expanded pane is visible and dividers are hidden.
     if (expanded) return null;
     const { split, index } = item;
     const splitId = split.id;

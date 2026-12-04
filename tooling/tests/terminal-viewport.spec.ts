@@ -430,7 +430,7 @@ test("备用屏恢复主屏的第一下回看留在查看端，不改变输入�
     try {
       await other.keyboard.insertText("b");
       await expect.poll(async () => (await probe()).keys).toBe("7662");
-      // 另一端（画面照常提交）已画出恢复的主屏历史：同一 core 的下行也已到了查看端的解析 worker。
+      // The other end (committing frames normally) has rendered the restored primary-screen history, so downstream bytes from the same core have reached the viewer's parser worker.
       await expect.poll(otherRange).toBeGreaterThan(mainRange / 2);
       await expect(input).toBeFocused();
       await input.evaluate((element) => {
@@ -454,7 +454,7 @@ test("备用屏恢复主屏的第一下回看留在查看端，不改变输入�
       await resumeFrames.evaluate((resume) => resume());
       await resumeFrames.dispose();
     }
-    // 画面恢复提交后：回看期间的新输出进了历史（范围变大），阅读位置留在回看里。
+    // After screen commits resume: output written during scrollback enters history (range grows) while the reading position stays in scrollback.
     await expect.poll(historyRange).toBeGreaterThan(reviewRange);
     await expect
       .poll(async () => ({

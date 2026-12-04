@@ -428,7 +428,7 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
     const streamEvents: EnvironmentStreamEvent[] = [];
     const docInvalidations: DocInvalidatedEvent[] = [];
     const deltas: EnvironmentTerminalDelta[] = [];
-    // 事件通道断开期间的「syncing」只持续到退避重订阅为止：在状态事件发出的那一刻记下快照，不靠按时长去碰。
+    // The "syncing" state while the event channel is closed lasts only until backoff resubscribe completes: capture the snapshot right when the status event fires instead of timing a sleep.
     let duringSync: ReturnType<typeof projection.getSnapshot> | undefined;
     projection.subscribeStream((event) => {
       streamEvents.push(event);
@@ -744,7 +744,7 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
         title: "fresh",
         state: "live",
       });
-      // 等实时事件先合进目录，再放行迟到的补读。
+      // Wait for live events to merge into the directory before releasing the delayed backfill.
       await expect
         .poll(() =>
           projection

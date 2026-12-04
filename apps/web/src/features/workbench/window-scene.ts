@@ -310,9 +310,10 @@ export class WindowSceneHandoff {
   }
 
   /**
-   * 打开失败：留在原场景，焦点还给它的焦点窗格（原来在输入的继续输入）。经「正在打开」再失败时原场景从 source
-   * 回到 active 也会还焦点；这里补上当场失败（目标电脑已断线、已撤权）那条路径，两条一致。焦点已被用户挪到别处
-   * （不在 body、也不是发起时的元素）时不抢。
+   * Open failed: stay on the source scene and return focus to its focused pane (keeping input active if it was active).
+   * Failing after entering "opening" already restores focus when the source scene transitions back to active; this covers
+   * immediate failure (target computer offline or revoked) so both paths match. Do not steal focus if the user already moved
+   * it elsewhere (neither on body nor on the element that initiated the open).
    */
   #returnFocus() {
     if (typeof document === "undefined") return;

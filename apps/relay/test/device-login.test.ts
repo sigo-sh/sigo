@@ -8,7 +8,7 @@ import { startService, type TestService } from "./service.ts";
 const WEB = "https://web.test";
 const CLIENT_ID = "sigo-cli";
 const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
-/** `/device/token` 每个 IP 每 4 秒的上限（contexts/accounts/src/infrastructure/auth.ts 的 customRules）。 */
+/** Per-IP 4-second cap for `/device/token` (see customRules in contexts/accounts/src/infrastructure/auth.ts). */
 const DEVICE_TOKEN_RATE_LIMIT = 10;
 
 interface DeviceCode {

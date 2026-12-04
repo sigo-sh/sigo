@@ -621,10 +621,10 @@ test("新建 Space 目标 core 变化使旧原生命令过期，离线时不可�
 });
 
 test("桌面布局变更刷新世代，未知布局按键放行，当前菜单命令仍可达且只执行一次", async () => {
-  // 布局每秒轮询一次：记下这个 1 秒轮询的回调，测试里手动走一拍，不靠真实等 1 秒（真实定时器照常挂着，
-  // 多跑几次刷新不影响断言）。其余 setInterval（waitFor 自己的轮询）不受影响。
+  // Keyboard layout polls every 1s: record that 1s polling callback and trigger it manually in the test instead of
+  // waiting 1s in real time (the real timer still runs; extra refreshes do not affect assertions). Other setInterval calls (like waitFor's own polling) stay untouched.
   const polls: (() => void)[] = [];
-  // jsdom 里 window 就是 globalThis：产品代码的 window.setInterval 走的是同一个属性。
+  // In jsdom window is globalThis, so window.setInterval in production code resolves to this same property.
   const realSetInterval = globalThis.setInterval;
   const interval = vi
     .spyOn(globalThis, "setInterval")

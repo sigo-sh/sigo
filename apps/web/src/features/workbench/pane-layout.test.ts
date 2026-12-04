@@ -140,7 +140,7 @@ describe("分隔线两侧的下限：按引擎几何与每个窗格的下限算�
       },
     );
     expect(result).toEqual({ minBefore: 120, minAfter: 150 });
-    // 内容区 400 宽，分隔线 6，两侧各 197。
+    // Content width is 400 with a 6px divider, leaving 197px on each side.
     expect(sizes).toEqual([
       ["a", 197],
       ["b", 197],
@@ -150,7 +150,7 @@ describe("分隔线两侧的下限：按引擎几何与每个窗格的下限算�
   it("同向嵌套：子树按自己的权重分，保住最先触到下限的那个窗格", () => {
     const root = row("r", [block("a"), row("s", [block("b"), block("c")])]);
     const geometry = layoutTab({ root }, { width: 412, height: 300, gap: 6, dpr: 2 });
-    // 右侧子树 197 宽，去掉内层分隔线 6 余 191，b、c 各 95.5；b 要 120，整组要放大到 191 × 120 / 95.5 = 240，加回分隔线 246。
+    // Right subtree is 197px wide; minus the 6px inner divider leaves 191px (95.5px each for b and c); b needs 120px, so the group scales to 191 * 120 / 95.5 = 240, plus the 6px divider = 246.
     expect(
       dividerMinimums(root, { splitId: "r", index: 0 }, geometry, { vertical: false }, floor),
     ).toEqual({ minBefore: 120, minAfter: 246 });

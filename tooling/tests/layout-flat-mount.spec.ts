@@ -1,7 +1,7 @@
-// 窗格叶子平铺渲染（SIGO-339）：别处改布局（Herdr App 结束程序后移走窗格、另一台设备关窗格或拆分）时，
-// 分栏折叠、拆分、嵌套分栏移走一格都只增删变了的窗格，其余窗格不重新挂载：卡片元素还是原来那个、终端没有再挂
-// 一次（数据通道的挂载埋点 `sigoLocalMounts`），焦点留在原来的输入框，下一个按键照常写进 PTY。
-// 默认用协议夹具；设了 SIGO_TEST_HC 时同一用例跑真实隔离 core（探针只核对 t7 的按键）。
+// Flat pane leaf rendering (SIGO-339): when layout changes elsewhere (Herdr App removes a pane after a program exits, or another device closes/splits a pane),
+// collapsing a split, splitting, or removing a cell from a nested split only adds/removes changed panes without remounting remaining ones:
+// card elements keep identity, terminals are not mounted again (data channel mount hook `sigoLocalMounts`), focus stays in the original input, and the next key reaches the PTY.
+// Uses the protocol fixture by default; when SIGO_TEST_HC is set, the same test runs against a real isolated core (probe verifies t7 keystrokes).
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -20,7 +20,7 @@ const split = (id: string, type: "row" | "column", children: Node[]): Node => ({
   children,
 });
 
-/** 给当前的卡片元素与输入框做记号：重新挂载的元素是新对象，不带记号。 */
+/** Tag the current card elements and inputs: remounted elements are new instances without tags. */
 async function mark(page: Page, paneIds: readonly string[]) {
   await page.evaluate((ids) => {
     for (const id of ids) {
@@ -33,7 +33,7 @@ async function mark(page: Page, paneIds: readonly string[]) {
   }, paneIds);
 }
 
-/** 各窗格的卡片与输入框是否还是做记号时那一个。 */
+/** Check whether each pane's card and input are still the exact elements tagged earlier. */
 async function marked(page: Page, paneIds: readonly string[]) {
   return page.evaluate(
     (ids) =>
@@ -98,7 +98,7 @@ test("分栏折叠、拆分、嵌套分栏移走一格时，其余窗格不重�
     const leftMounts = await mountCount(page, "t7");
     expect(leftMounts).toBeGreaterThan(0);
 
-    // 分栏折叠：右窗格被移出，只剩一个子节点的分栏折叠成单个窗格，左窗格从分栏里换到根上。
+    // Split collapse: right pane is removed, collapsing the single-child split into a single pane and promoting left pane to root.
     await write(leaf("left", "t7"));
     await expect(pane("right")).toHaveCount(0);
     expect(await marked(page, ["left"])).toEqual([true]);
@@ -107,7 +107,7 @@ test("分栏折叠、拆分、嵌套分栏移走一格时，其余窗格不重�
     await page.keyboard.type("b");
     await expect.poll(async () => (await probe()).keys).toBe("6162");
 
-    // 拆分：左窗格从根上换进新的分栏，旁边出现一组嵌套分栏。
+    // Split: left pane moves from root into a new split alongside a nested split.
     await write(
       split("outer", "column", [
         leaf("left", "t7"),
@@ -122,7 +122,7 @@ test("分栏折叠、拆分、嵌套分栏移走一格时，其余窗格不重�
     await page.keyboard.type("c");
     await expect.poll(async () => (await probe()).keys).toBe("616263");
 
-    // 嵌套分栏移走一格：内层分栏折叠，中间窗格换到外层分栏里；左窗格和中间窗格都不重挂。
+    // Remove one cell from a nested split: inner split collapses and mid pane moves into the outer split; neither left nor mid remounts.
     await mark(page, ["mid"]);
     const midMounts = await mountCount(page, mid);
     expect(midMounts).toBeGreaterThan(0);

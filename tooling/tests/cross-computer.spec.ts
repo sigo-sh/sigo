@@ -742,7 +742,7 @@ test.describe("桌面汇总账号下的电脑", () => {
         "需要隔离 core；桌面需要 Electron",
       );
       test.setTimeout(120_000);
-      // SIGO-344 修复后删除：远程电脑那层在后台不绘制，切到前台后画布晚 1–2 帧才画出（标题、侧栏已切过去）。
+      // Remove after SIGO-344 is fixed: the remote computer layer does not paint in the background, so after switching to front the canvas trails title/sidebar by 1-2 frames.
       test.fail(!desktop, "SIGO-344：跨电脑第一次打开时主区有 1–2 帧空白中间帧");
       const { local, localRoot, remote, service, github } = await twoComputers(page, {
         probes: true,
@@ -788,11 +788,11 @@ test.describe("桌面汇总账号下的电脑", () => {
       const gate = await holdRemoteLink(channel);
       const paletteEntry = entry === "Web 命令面板";
       if (paletteEntry) {
-        // Web 上命令面板没有键位（浏览器占着 ⌘K），从标签栏的入口打开。
+        // Web has no keybinding for the command palette (the browser owns Cmd+K), so open it via the tab bar button.
         await window.getByRole("button", { name: "Jump to terminal or Space" }).click();
         const palette = window.getByRole("dialog", { name: "Command palette" });
         await palette.getByRole("combobox").fill("beta");
-        // 键盘移到「beta」Space 行（命中「beta」的还有终端行与动作行，顺序不在本用例范围）。
+        // Move keyboard selection to the "beta" Space row (terminal and action rows also match "beta", and their order is outside this test's scope).
         const selected = palette.locator('[aria-selected="true"]');
         await expect(palette.locator('[data-value$=":sp-beta"]')).toHaveCount(1);
         for (let step = 0; step < 20; step += 1) {
@@ -971,7 +971,7 @@ test.describe("桌面汇总账号下的电脑", () => {
   test("终端快捷键与远端直达、跨电脑前进后退与失败重试共用窗口交接", async ({ page }) => {
     test.skip(!hc, "需要隔离 core");
     test.setTimeout(150_000);
-    // SIGO-344 修复后删除：⌘J 打开远程单终端页时不等第一屏，地址立刻改、主区先出「正在打开…」。
+    // Remove after SIGO-344 is fixed: Cmd+J opening a remote single-terminal page skips waiting for the first screen, updates the URL immediately, and flashes "Opening...".
     test.fail(true, "SIGO-344：单终端页打开未挂载的远程终端时不等第一屏");
     const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
     const channel = await installChannelGate(page);
@@ -1201,9 +1201,9 @@ test.describe("桌面汇总账号下的电脑", () => {
     const id = /^\s*([0-9a-f]{12})\s/m.exec(runDevices(remote.env).output)?.[1];
     if (!id) throw new Error("隔离目标没有登记测试浏览器");
     expect(runDevices(remote.env, "revoke", id).code).toBe(0);
-    // 撤权立即结束这台电脑的数据通道：后台挂着的第一屏作废。
+    // Revocation immediately closes this computer's data channel, invalidating its background-mounted first screen.
     await expect.poll(mounts, { timeout: 20_000 }).toMatchObject({ ready: false });
-    // 再点同一入口：这台电脑已拒绝访问，打开以失败收场，留在原场景，焦点回到原来的终端输入。
+    // Click the same entry again: this computer now refuses access, so the open fails, stays on the source scene, and restores focus to the original terminal input.
     await target.click();
     await expect(page.getByRole("alert").filter({ hasText: "重试" })).toBeVisible({
       timeout: 20_000,
@@ -1212,8 +1212,8 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(page.getByRole("textbox", { name: "Terminal input" }).first()).toBeFocused();
     await page.keyboard.press("a");
     await expect.poll(async () => (await readProbe(join(localRoot, "scene.sock"))).keys).toBe("61");
-    // 撤权后远端 PTY 没收到输入，也没被本浏览器改尺寸。数据流断开时 core 自己把 PTY 退回默认 200x120
-    // （core 侧行为，见 take-in-channel.spec），不算客户端改的。
+    // After revocation, the remote PTY received no input and was not resized by this browser. Resetting to default 200x120
+    // on stream disconnect is core-side behavior (see take-in-channel.spec), not a client resize.
     const after = await readProbe(remoteSocket);
     expect(taken.keys).toBe("");
     expect(after.keys).toBe("");
@@ -1267,7 +1267,7 @@ test.describe("桌面汇总账号下的电脑", () => {
         const front = page.locator('[data-scene-role="active"] .terminal-viewport canvas').first();
         const source = await front.elementHandle();
         const remoteKeys = async () => (await readProbe(join(remote.root, "scene.sock"))).keys;
-        // 扣住远端的「第一屏已收齐」：接管与改尺寸已经随数据通道发到远端，主区还在等。
+        // Hold the remote "first screen complete" notice: take-control and resize have already gone to remote over the data channel while the main area waits.
         await channel.ready.hold();
         await row("beta-agent").click();
         await expect.poll(channel.ready.held).toBeGreaterThan(0);

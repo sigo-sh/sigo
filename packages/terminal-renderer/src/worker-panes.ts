@@ -28,7 +28,7 @@ export interface Pane {
   /** Whether at least one prepare has completed (avoids redundant prepare for clean visible panes). */
   prepared: boolean;
   failed: boolean;
-  /** 停掉光标闪烁节拍；不闪时为 undefined。 */
+  /** Stops the cursor blink cadence; undefined when not blinking. */
   stopBlink: (() => void) | undefined;
   blinkOn: boolean;
   /** Screen SAB input (SIGO-285): cells are read from it. */

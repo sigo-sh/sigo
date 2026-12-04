@@ -47,7 +47,7 @@ describe("@sigo/environment/client 共享环境流辅助", () => {
   });
 
   test("pauseWithWake 在 wake 触发时提前结束等待", async () => {
-    // 假定时器不推进：5 秒的等待只可能被 wake 提前结束；没被唤醒就一直挂着，由用例时限判红。
+    // Fake timers are never advanced: the 5s wait can only finish early via wake; if wake fails to fire, it hangs until the test timeout fails it.
     vi.useFakeTimers();
     try {
       const controller = new AbortController();

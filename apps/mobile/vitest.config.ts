@@ -18,8 +18,8 @@ export default defineConfig({
   },
   test: {
     name: "mobile",
-    // 用例时限只作挂死兜底（SIGO-307）：组件与投影用例不按墙钟断言，两份质量门并行时 CPU 被分走，
-    // 与 web 和浏览器 project 同取 15 秒。条件等待的上限（各文件的 UNTIL）放在它之内。
+    // Test timeout acts strictly as a hang guard (SIGO-307): component and projection tests never assert wall-clock bounds,
+    // and parallel quality gates contend for CPU; match the 15s timeout used by web and browser projects, with UNTIL caps inside it.
     testTimeout: 15_000,
     environment: "node",
     setupFiles: ["./src/test/setup.ts"],

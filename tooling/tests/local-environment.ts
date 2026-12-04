@@ -32,7 +32,7 @@ export async function localPresizes(
   });
 }
 
-/** 本页经数据通道挂上的终端（测试构建的埋点 `sigoLocalMounts`，SIGO-339），按挂载顺序。 */
+/** Terminals mounted over the data channel on this page (test-build hook `sigoLocalMounts`, SIGO-339), in mount order. */
 export async function localMounts(page: Page): Promise<{ address: string; mountId: number }[]> {
   return page.evaluate(() => {
     const mounts: unknown = Reflect.get(globalThis, "sigoLocalMounts");

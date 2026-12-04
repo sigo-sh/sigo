@@ -299,8 +299,8 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
                   ? request
                   : undefined
               }
-              // 按订阅到的状态算（不调 blocksInput()）：React Compiler 会把对稳定对象的方法调用按对象缓存，失败后
-              // 原场景会卡在 source（不收输入、焦点还不回去）。
+              // Derive from subscribed state (do not call blocksInput()): React Compiler caches method calls on a stable
+              // object reference, which would leave the source scene stuck in "source" after failure (blocking input and focus).
               role={front ? (state.phase === "opening" ? "source" : "active") : "hidden"}
               sidebar={Boolean(sidebar)}
               routed={id === environmentId}

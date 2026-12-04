@@ -170,8 +170,8 @@ async function ownerApi(stateDirectory: string, started: Companion) {
 }
 
 /**
- * 反复调用 `read` 直到 `done` 成立，返回那一次的结果。不设自己的时限：条件成立就返回，状态始终不到时由
- * 用例时限兜底失败。
+ * Repeatedly call `read` until `done` holds, returning that result. No custom timeout: returns as soon as
+ * the condition holds, and relies on the test timeout if the state is never reached.
  */
 async function until<T>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> {
   for (;;) {
@@ -209,10 +209,11 @@ afterEach(async () => {
 });
 
 test("POST /api/core/power 支持休眠暂停不计失败与唤醒立即复核，并校验参数", async () => {
-  // 探活超时用产品默认值（不像其他用例缩到 120 ms）：本例不靠探活超时推进，缩短的超时只会在负载下把
-  // 假 core 的正常回复判成超时、提前误报失联。心跳间隔仍是 90 ms，休眠前心跳照常在跑。
-  // 心跳若没在休眠时暂停，冻住期间发出的探活被吞掉，唤醒复核会共用这一轮挂起的探活、超时后重连推进代次，
-  // 下面的代次断言变红。
+  // Use the production default probe timeout (not shortened to 120 ms like other tests): this test does not
+  // rely on probe timeouts to advance, and a shortened timeout would falsely treat normal fake-core replies
+  // as unreachable under load. The heartbeat interval remains 90 ms so heartbeats still run before suspend.
+  // If heartbeats were not paused during suspend, a swallowed probe would be shared by the wake re-check,
+  // timing out and reconnecting to bump the generation, which fails the generation assertion below.
   vi.stubEnv("SIGO_CORE_PROBE_TIMEOUT_MS", undefined);
   const socketPath = join(root, "core.sock");
   const core = await startFakeRecoveryCore(socketPath, "core-power-comp");
@@ -287,7 +288,7 @@ test("core 关闭与重启后自动恢复推进代次，连接日志结构化记
   ]);
   await core.restart();
 
-  // 退避重连恢复后目录回来（按状态等：负载下退避定时器晚到也只是多等几轮）。
+  // Directory returns after backoff reconnect recovers (wait on state: delayed backoff timers under load only add extra polls).
   const back = await until(
     () => api("/api/terminals"),
     (reply) => reply.status === 200,

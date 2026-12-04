@@ -125,7 +125,7 @@ async function start({ mayControl = true } = {}) {
     terminalControl: new TerminalControl(coreSessions, "env-1"),
     reruns: new TerminalReruns(coreSessions, "env-1"),
   };
-  // 记下请求走到「换终端」这一步的次数：并发用例按它等第二个请求真的到了，不按固定时长。
+  // Count requests reaching rerun so the concurrency test waits for the second request to actually arrive rather than sleeping a fixed duration.
   let arrivals = 0;
   const original = options.reruns.rerun.bind(options.reruns);
   options.reruns.rerun = (reference) => {

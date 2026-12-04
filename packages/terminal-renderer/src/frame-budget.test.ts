@@ -1,10 +1,10 @@
-// 渲染器每帧工作量回退门禁（SIGO-307）：按操作数与帧数断言，不看墙钟，随 `pnpm check` 与 CI 一起跑。
-// 每帧耗时的墙钟基线（perf.test.ts）随机器负载与 GPU 争用波动，只在本机 `pnpm perf` 里比；渲染器每帧耗时
-// 的回退来自「每帧多做了活」，这里量的就是做活的次数：
-// - 流式输出：每写一段输出，渲染器恰好画一帧，这一帧只从屏幕 SAB 拉一次（帧号变了才拉）；
-// - 回看平滑滚动：只改亚行平移，屏幕 SAB 没变，所以滚动的每一帧都不拉 SAB（不重建格子）；
-// - 四个窗格同批刷屏：每个窗格每段输出各画一帧、各拉一次。
-// 故意劣化的演示见票 SIGO-307 证据：让 `pullContent` 不看 `screenChanged` 每帧都拉，滚动用例变红。
+// Renderer per-frame work regression gate (SIGO-307): asserts by operation and frame counts without wall-clock checks, running in `pnpm check` and CI.
+// Wall-clock per-frame baselines (perf.test.ts) fluctuate with machine load and GPU contention and run only locally via `pnpm perf`;
+// per-frame regressions come from doing extra work per frame, which we count directly here:
+// - Streaming output: each output chunk draws exactly one frame and pulls from the screen SAB once (only when the frame number changes);
+// - Smooth scrollback: only updates sub-row translation while the screen SAB is unchanged, so scrolling frames perform zero SAB pulls (no cell rebuilds);
+// - Four panes streaming together: each pane draws one frame and pulls once per chunk.
+// See SIGO-307 evidence for an intentional regression demo: ignoring `screenChanged` in `pullContent` pulls every frame and fails the scroll test.
 import { afterEach, beforeAll, describe, expect, inject, test } from "vitest";
 import { page } from "vitest/browser";
 
@@ -16,7 +16,7 @@ const LARGE = { cols: 240, rows: 70 } as const;
 const SMALL = { cols: 80, rows: 24 } as const;
 const STREAM_CHUNKS = 40;
 const SCROLL_FRAMES = 40;
-/** 每次滚轮滚的行数（不整除：多数帧停在两行之间）。 */
+/** Rows scrolled per wheel step (non-integer so most frames land between two rows). */
 const SCROLL_STEP_ROWS = 0.37;
 const HIDE_CURSOR = "\x1b[2J\x1b[H\x1b[?25l";
 
@@ -27,7 +27,7 @@ const panes: Pane[] = [];
 beforeAll(async () => {
   await page.viewport(2600, 1400);
   skip = await prerequisites();
-  // 这组是 CI 上的渲染器每帧工作量门禁：CI 上没有可用后端就整组跳过等于门禁消失，直接失败。
+  // This suite is the CI renderer per-frame work gate: skipping on CI when no backend is available would silently drop the gate, so fail directly.
   if (skip && inject("ci")) throw new Error(`CI 上渲染器每帧工作量门禁跑不起来：${skip}`);
   let seed = 0;
   stream = Array.from({ length: STREAM_CHUNKS }, () => {
@@ -47,7 +47,7 @@ async function mount(size: { cols: number; rows: number }) {
   return pane;
 }
 
-/** 写入后的 `frames` 之和与逐帧读数。 */
+/** Total `frames` drawn and per-frame pull counts after writing chunks. */
 async function drawChunks(pane: Pane, chunks: readonly string[]) {
   const pulls: number[] = [];
   for (const chunk of chunks) {
@@ -95,7 +95,7 @@ describe("渲染器每帧工作量", () => {
       await nextFrames(1);
       pulls.push((await pane.settle()).frames);
     }
-    // 历史不够长则滚动没走起来，下面的 0 就不说明问题。
+    // Without enough history to actually scroll, zero pulls below would prove nothing.
     expect(pane.view.getScroll().offset).toBeGreaterThan(SCROLL_FRAMES * SCROLL_STEP_ROWS * 0.5);
     expect(pulls).toEqual(pulls.map(() => 0));
   });

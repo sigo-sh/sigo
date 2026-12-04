@@ -111,16 +111,18 @@ export function layoutTab(input: TabLayoutInput, area: LayoutArea): TabGeometry 
   return { panes, dividers };
 }
 
-/** 一根分隔线起拖时两侧子树沿主轴的下限。 */
+/** Main-axis lower bounds for both subtrees flanking a divider when resizing starts. */
 export interface DividerMinimums {
   readonly minBefore: number;
   readonly minAfter: number;
 }
 
 /**
- * 拆分 `splitId` 的第 `index` 根分隔线两侧子树沿主轴（`vertical`）的下限，按引擎几何算（不读 DOM 结构）。窗格的下限由
- * `leafMinimum(窗格, 主轴尺寸)` 给；异向的子树取各子树下限的最大值，同向嵌套的子树继续按自己的权重分配，保住最先
- * 触到下限的一侧。`stackRows` 同 `layoutTab`（窄屏下 row 也竖排）。
+ * Main-axis (`vertical`) lower bounds for both subtrees of divider `index` in split `splitId`, computed
+ * from engine geometry without reading DOM nesting. Leaf floors come from `leafMinimum(pane, mainAxisSize)`;
+ * cross-axis subtrees take the max of their children's minimums, while same-axis nested subtrees preserve
+ * their own weights to protect whichever side hits its minimum first. `stackRows` matches `layoutTab`
+ * (rows also stack vertically on narrow screens).
  */
 export function dividerMinimums(
   root: LayoutNode,
@@ -134,7 +136,7 @@ export function dividerMinimums(
   const before = children[target.index];
   const after = children[target.index + 1];
   if (!before || !after) return undefined;
-  /** 子树里窗格沿主轴占的范围（窗格矩形的并集）。 */
+  /** Main-axis span covered by panes in a subtree (union of pane rects). */
   function extent(node: LayoutNode): number {
     let from = Infinity;
     let to = -Infinity;
