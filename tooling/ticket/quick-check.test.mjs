@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 
 import { test } from "vitest";
 
+import { checkProof, quickCheckProof, readQuickRecord } from "./check.mjs";
+import { workingTree } from "./git.mjs";
 import { runQuickCheck } from "./quick-check.mjs";
 
 test("快档独立运行时申请并释放共享锁，失败也释放", () => {
@@ -64,6 +66,58 @@ process.exitCode = runQuickCheck(cwd, { held: false, run() {
     assert.equal(lines[0].replace(":开始", ""), lines[1].replace(":结束", ""));
     assert.equal(lines[2].replace(":开始", ""), lines[3].replace(":结束", ""));
     assert.notEqual(lines[0], lines[2]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+function initGitRepo() {
+  const root = mkdtempSync(join(tmpdir(), "sigo-quick-proof-"));
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: root });
+  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: root });
+  execFileSync("git", ["config", "user.name", "test"], { cwd: root });
+  execFileSync("git", ["config", "commit.gpgsign", "false"], { cwd: root });
+  writeFileSync(join(root, "README.md"), "hello\n");
+  execFileSync("git", ["add", "-A"], { cwd: root });
+  execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: root });
+  return root;
+}
+
+test("快档通过后按 tree hash 写独立记录，不冒充全量 check:full 凭据", () => {
+  const root = initGitRepo();
+  try {
+    const tree = workingTree(root);
+    assert.equal(runQuickCheck(root, { held: false, run: () => 0 }), 0);
+    const record = readQuickRecord(root, tree);
+    assert.equal(record?.ok, true);
+    assert.equal(record?.tree, tree);
+    assert.equal(quickCheckProof(root).ok, true);
+    assert.equal(checkProof(root).ok, false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("快档失败记录为未通过，工作区漂移时不写记录", () => {
+  const root = initGitRepo();
+  try {
+    const tree = workingTree(root);
+    assert.equal(
+      runQuickCheck(root, {
+        held: false,
+        run: (cwd) => {
+          writeFileSync(join(cwd, "drifted.txt"), "x\n");
+          return 0;
+        },
+      }),
+      0,
+    );
+    assert.equal(readQuickRecord(root, tree), null);
+
+    rmSync(join(root, "drifted.txt"));
+    assert.equal(runQuickCheck(root, { held: false, run: () => 1 }), 1);
+    assert.equal(readQuickRecord(root, tree)?.ok, false);
+    assert.equal(quickCheckProof(root).ok, false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

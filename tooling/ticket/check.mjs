@@ -1,6 +1,6 @@
-// pnpm check:full 记录：按工作区内容的 tree hash 存，证明「这份代码树跑过整份质量门（含全量 Playwright）且全绿」。
-// 日常开发用的 `pnpm check` 是不含 Playwright 的快档，不排队、不写记录；close / land 只认这里的记录。
-// 记录在 <git common dir>/sigo-check/<tree>.json，所有 worktree 共用；同一份 tree 在哪个检出跑过都算数。
+// pnpm check:full / pnpm check 记录：按工作区内容的 tree hash 存，所有 worktree 共用 <git common dir>/sigo-check/。
+// - <tree>.json：整份质量门（pnpm check:full，含全量 Playwright）记录，close（最终 done）只认这份。
+// - quick-<tree>.json：快档（pnpm check，不含 Playwright）记录，供 close --in-review 与 land 复用，不冒充全量凭据。
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
@@ -25,16 +25,32 @@ export function recordPath(cwd, tree) {
   return join(commonDir(cwd), "sigo-check", `${tree}.json`);
 }
 
+export function quickRecordPath(cwd, tree) {
+  return join(commonDir(cwd), "sigo-check", `quick-${tree}.json`);
+}
+
 export function readRecord(cwd, tree) {
   const file = recordPath(cwd, tree);
   return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
 }
 
-function writeRecord(cwd, record) {
-  const file = recordPath(cwd, record.tree);
+export function readQuickRecord(cwd, tree) {
+  const file = quickRecordPath(cwd, tree);
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
+}
+
+function writeJsonRecord(file, record) {
   mkdirSync(join(file, ".."), { recursive: true });
   writeFileSync(`${file}.tmp`, `${JSON.stringify(record, null, 2)}\n`);
   renameSync(`${file}.tmp`, file);
+}
+
+function writeRecord(cwd, record) {
+  writeJsonRecord(recordPath(cwd, record.tree), record);
+}
+
+export function writeQuickRecord(cwd, record) {
+  writeJsonRecord(quickRecordPath(cwd, record.tree), record);
 }
 
 /**
@@ -161,22 +177,34 @@ function defaultRun(cwd) {
   }
 }
 
-/**
- * ref（默认 HEAD）的代码树有没有绿的 check 记录。只看 HEAD 时还要求工作区干净。
- * @returns {{ok: true, record: object} | {ok: false, reason: string}}
- */
-export function checkProof(cwd, ref = "HEAD") {
+function proofFor(cwd, ref, { read, label }) {
   if (ref === "HEAD") {
     const dirty = dirtyPaths(cwd);
     if (dirty.length > 0) return { ok: false, reason: `工作区不干净：${listPaths(dirty)}` };
   }
   const tree = headTree(cwd, ref);
-  const record = readRecord(cwd, tree);
-  if (!record) return { ok: false, reason: `${ref} 的代码树没跑过 pnpm check:full` };
+  const record = read(cwd, tree);
+  if (!record) return { ok: false, reason: `${ref} 的代码树没跑过 ${label}` };
   if (!record.ok)
     return {
       ok: false,
-      reason: `${ref} 的代码树 pnpm check:full 失败（退出码 ${record.exitCode}）`,
+      reason: `${ref} 的代码树 ${label} 失败（退出码 ${record.exitCode}）`,
     };
   return { ok: true, record };
+}
+
+/**
+ * ref（默认 HEAD）的代码树有没有绿的全量 check:full 记录。只看 HEAD 时还要求工作区干净。
+ * @returns {{ok: true, record: object} | {ok: false, reason: string}}
+ */
+export function checkProof(cwd, ref = "HEAD") {
+  return proofFor(cwd, ref, { read: readRecord, label: "pnpm check:full" });
+}
+
+/**
+ * ref（默认 HEAD）的代码树有没有绿的快档 check 记录。与全量记录独立，绝不用于最终 done。
+ * @returns {{ok: true, record: object} | {ok: false, reason: string}}
+ */
+export function quickCheckProof(cwd, ref = "HEAD") {
+  return proofFor(cwd, ref, { read: readQuickRecord, label: "pnpm check" });
 }

@@ -15,11 +15,14 @@ SIGO-177。同一台 Mac、同一套方法，测 Ghostty、VS Code 终端、herd
 ## 前置
 
 1. macOS，已装 Xcode 命令行工具（`swiftc`）与仓库 `.nvmrc` 指定的 Node.js。
-2. 给运行命令的终端（或宿主进程）授予「屏幕与系统音频录制」和「辅助功能」权限：系统设置 → 隐私与安全性。授权后重启该终端。先检查：
+2. 给运行命令的终端（或宿主进程）授予「屏幕与系统音频录制」和「辅助功能」权限：系统设置 → 隐私与安全性。授权后重启该终端。先检查（缺权限时会沿父进程链报出实际负责的 `.app` 路径与 Bundle ID；加 `--prompt` 可主动触发授权弹窗）：
 
    ```sh
    node tooling/bench/key-to-pixel/cli.ts preflight
+   node tooling/bench/key-to-pixel/cli.ts preflight --prompt
    ```
+
+   同时 `preflight` 会汇报当前 macOS 输入法（`inputSourceId` / `isAsciiLayout`）。`run` 默认要求英文/ASCII 键盘布局，避免中文输入法候选窗污染采样；如确需在非 ASCII 输入法下运行，显式加 `--allow-ime`。
 
 3. 四个终端统一设置，并都停在一个干净 shell 的提示符（建议在终端里先跑 `env -i HOME=$HOME TERM=xterm-256color zsh -f`，提示符最短、不跑插件）：
 
@@ -52,7 +55,7 @@ node tooling/bench/key-to-pixel/cli.ts report --calibration .scratch/key-to-pixe
 # 报告写到 .scratch/key-to-pixel/report.md
 ```
 
-`--bundle-id` 可以指定其他应用；Sigo 打包版不是 `com.github.Electron` 时用它覆盖。
+`--bundle-id` 可以指定其他应用；Sigo 打包版不是 `com.github.Electron` 时用它覆盖。采样过程中会实时检查样本健康：预热后前 5 个样本中出现 ≥ 3 次未命中/不稳定，或连续 2 次样本间隔超过 2.5s（疑似 `waitQuiet` 超时）会立即早停，并打印前 2 个样本帧摘要与 `--roi` 排查提示。
 
 ## 慢动作校准
 

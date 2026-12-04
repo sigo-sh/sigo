@@ -16,6 +16,14 @@ import { z } from "zod";
 
 import { parseCalibrations, type Calibration } from "./calibration.ts";
 import type { DetectOptions } from "./detect.ts";
+import { createSampleHealthMonitor } from "./health.ts";
+import {
+  detectResponsibleApp,
+  imeGateError,
+  permissionHints,
+  preflightSchema,
+  type PreflightResult,
+} from "./preflight.ts";
 import { renderReport, type ReportEnv } from "./report.ts";
 import { parseRunFile, sampleSchema, type RunFile } from "./run-file.ts";
 
@@ -32,13 +40,6 @@ const TERMINALS: Record<string, { bundleId: string }> = {
 };
 
 const DEFAULT_DETECT: DetectOptions = { minChangedPixels: 20, timeoutMs: 500 };
-
-const preflightSchema = z.object({
-  type: z.literal("preflight"),
-  screenCapture: z.boolean(),
-  accessibility: z.boolean(),
-  postEvents: z.boolean(),
-});
 
 const envLineSchema = z.object({
   type: z.literal("env"),
@@ -70,23 +71,16 @@ async function helperBinary(): Promise<string> {
   return binary;
 }
 
-async function preflight(): Promise<z.infer<typeof preflightSchema>> {
-  const parsed = preflightSchema.safeParse(
-    JSON.parse(sh(await helperBinary(), ["--preflight"])) as unknown,
-  );
+async function preflight(prompt = false): Promise<PreflightResult> {
+  const args = prompt ? ["--preflight", "--prompt"] : ["--preflight"];
+  const parsed = preflightSchema.safeParse(JSON.parse(sh(await helperBinary(), args)) as unknown);
   if (!parsed.success) throw new Error("采集端 preflight 输出格式不对");
   return parsed.data;
 }
 
-function permissionHint(p: z.infer<typeof preflightSchema>): string[] {
-  const hints: string[] = [];
-  if (!p.screenCapture)
-    hints.push(
-      "缺屏幕录制权限：系统设置 → 隐私与安全性 → 屏幕与系统音频录制，勾上运行本命令的终端",
-    );
-  if (!p.accessibility || !p.postEvents)
-    hints.push("缺辅助功能权限：系统设置 → 隐私与安全性 → 辅助功能，勾上运行本命令的终端");
-  return hints;
+function collectPermissionHints(p: PreflightResult): string[] {
+  if (p.screenCapture && p.accessibility && p.postEvents) return [];
+  return permissionHints(p, detectResponsibleApp());
 }
 
 async function runCommand(argv: string[]): Promise<void> {
@@ -104,6 +98,7 @@ async function runCommand(argv: string[]): Promise<void> {
       "title-inset": { type: "string" },
       font: { type: "string", default: "未记录" },
       "app-version": { type: "string" },
+      "allow-ime": { type: "boolean", default: false },
       output: { type: "string" },
     },
   });
@@ -116,8 +111,10 @@ async function runCommand(argv: string[]): Promise<void> {
     );
 
   const permissions = await preflight();
-  const hints = permissionHint(permissions);
+  const hints = collectPermissionHints(permissions);
   if (hints.length > 0) throw new Error(hints.join("\n"));
+  const imeError = imeGateError(permissions, values["allow-ime"]);
+  if (imeError) throw new Error(imeError);
 
   const helperArgs = [
     ...(values.pid ? ["--pid", values.pid] : ["--bundle-id", bundleId ?? ""]),
@@ -136,6 +133,8 @@ async function runCommand(argv: string[]): Promise<void> {
   const child = spawn(await helperBinary(), helperArgs, { stdio: ["ignore", "pipe", "inherit"] });
   let env: z.infer<typeof envLineSchema> | undefined;
   const samples: RunFile["samples"] = [];
+  const health = createSampleHealthMonitor(DEFAULT_DETECT);
+  let earlyAbort: string | null = null;
   for await (const line of createInterface({ input: child.stdout })) {
     const raw = JSON.parse(line) as unknown;
     const asEnv = envLineSchema.safeParse(raw);
@@ -147,9 +146,30 @@ async function runCommand(argv: string[]): Promise<void> {
     if (!asSample.success) throw new Error(`采集端输出了无法识别的行：${line.slice(0, 120)}`);
     const { type: _type, ...sample } = asSample.data;
     samples.push(sample);
+    const failure = health.push(sample);
+    if (failure) {
+      earlyAbort = failure;
+      child.kill("SIGTERM");
+      break;
+    }
     if (sample.index % 20 === 0) console.error(`  样本 ${sample.index}`);
   }
-  const code = await new Promise<number | null>((r) => child.on("close", r));
+  const code = await new Promise<number | null>((resolveClose) => {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      resolveClose(child.exitCode);
+      return;
+    }
+    const timer = earlyAbort
+      ? setTimeout(() => {
+          child.kill("SIGKILL");
+        }, 2000)
+      : null;
+    child.once("close", (exitCode) => {
+      if (timer) clearTimeout(timer);
+      resolveClose(exitCode);
+    });
+  });
+  if (earlyAbort) throw new Error(earlyAbort);
   if (code !== 0) throw new Error(`采集端退出码 ${code}`);
   if (!env) throw new Error("采集端没有输出环境行");
 
@@ -219,13 +239,22 @@ async function reportCommand(argv: string[]): Promise<void> {
 async function main(): Promise<void> {
   const [command, ...rest] = process.argv.slice(2);
   if (command === "preflight") {
-    const p = await preflight();
+    const { values } = parseArgs({
+      args: rest,
+      options: {
+        prompt: { type: "boolean", default: false },
+      },
+    });
+    const p = await preflight(values.prompt);
     console.log(JSON.stringify(p));
-    for (const hint of permissionHint(p)) console.error(hint);
-    process.exitCode = permissionHint(p).length > 0 ? 1 : 0;
+    const hints = collectPermissionHints(p);
+    for (const hint of hints) console.error(hint);
+    const imeWarn = imeGateError(p, false);
+    if (imeWarn) console.error(`提示：${imeWarn}`);
+    process.exitCode = hints.length > 0 ? 1 : 0;
   } else if (command === "run") await runCommand(rest);
   else if (command === "report") await reportCommand(rest);
-  else throw new Error("用法：cli.ts preflight | run --terminal <名> | report");
+  else throw new Error("用法：cli.ts preflight [--prompt] | run --terminal <名> | report");
 }
 
 try {

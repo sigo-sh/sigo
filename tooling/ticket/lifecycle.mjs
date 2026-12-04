@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 
 import { auditTicket, formatAudit } from "./audit.mjs";
-import { checkProof } from "./check.mjs";
+import { checkProof, quickCheckProof } from "./check.mjs";
 import {
   checkEvidence,
   evidenceTemplate,
@@ -244,8 +244,9 @@ export function close(
     );
   }
 
-  // 中间放行只跑快档；不生成全量通过记录，最终 done 仍检查原有全量凭据。
-  if (quickReview) {
+  // 中间放行只跑快档；已有同 tree 绿色快档记录时直接复用，dry-run 不触发真实检查；最终 done 仍要求全量凭据。
+  const quickProof = quickReview ? quickCheckProof(dir) : { ok: false, reason: "" };
+  if (quickReview && !quickProof.ok && !tracker.dryRun) {
     const before = headSha(dir);
     if (!fastCheck(dir)) throw new Blocked("pnpm check 未通过，不能中间放行");
     if (headSha(dir) !== before || dirtyPaths(dir).length > 0)
@@ -273,6 +274,12 @@ export function close(
 
   const lines = [
     `${id} → ${status}${commits[0] ? `（${commits[0].sha}）` : ""}`,
+    ...(quickReview && quickProof.ok
+      ? [`复用 pnpm check 记录（tree ${quickProof.record.tree.slice(0, 10)}）`]
+      : []),
+    ...(quickReview && !quickProof.ok && tracker.dryRun
+      ? ["未命中 pnpm check 缓存（正式收尾时将运行 pnpm check）"]
+      : []),
     ...formatPlaywrightSummary(proof.ok ? proof.record.playwright : undefined),
   ];
   if (parent && hasState(dir, parent)) {
@@ -371,7 +378,7 @@ export function land(id, { cwd, branch: given, fastCheck: check = runFastCheck }
   const dirty = dirtyPaths(root);
   if (dirty.length > 0) throw new Blocked(`主检出不干净：${listPaths(dirty)}`);
   const proof = checkProof(root, branch);
-  if (!proof.ok) {
+  if (!proof.ok && !quickCheckProof(root, branch).ok) {
     // 只认 pnpm check:full 的记录太严：没有记录时在票分支的检出上跑快档 pnpm check，绿也放行。
     const dir = worktreeOf(root, branch) ?? root;
     if (!check(dir)) throw new Blocked(`${proof.reason}，pnpm check 也未通过；先在票分支上跑绿`);

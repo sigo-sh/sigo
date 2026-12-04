@@ -21,6 +21,7 @@ import ScreenCaptureKit
 
 struct Options {
   var preflight = false
+  var prompt = false
   var bundleId = ""
   // 指定进程（同一 bundle id 有多个实例时，如日常 Electron 与本次起的 Electron；SIGO-190）
   var pid: pid_t? = nil
@@ -57,6 +58,7 @@ func parseOptions() -> Options {
   while let a = args.next() {
     switch a {
     case "--preflight": o.preflight = true
+    case "--prompt": o.prompt = true
     case "--bundle-id": o.bundleId = next(a)
     case "--pid": o.pid = pid_t(int(a))
     case "--samples": o.samples = int(a)
@@ -247,14 +249,44 @@ func waitQuiet(_ sink: FrameSink, settleMs: Int, since: UInt64 = 0) async {
   }
 }
 
+func currentInputSource() -> (id: String, isAsciiLayout: Bool) {
+  guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else {
+    return ("unknown", false)
+  }
+  let id =
+    TISGetInputSourceProperty(source, kTISPropertyInputSourceID)
+    .map { Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String }
+    ?? "unknown"
+  let type =
+    TISGetInputSourceProperty(source, kTISPropertyInputSourceType)
+    .map { Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String }
+  let ascii =
+    TISGetInputSourceProperty(source, kTISPropertyInputSourceIsASCIICapable)
+    .map { CFBooleanGetValue(Unmanaged<CFBoolean>.fromOpaque($0).takeUnretainedValue()) }
+    ?? false
+  let isLayout = type == (kTISTypeKeyboardLayout as String)
+  return (id, isLayout && ascii)
+}
+
 @main
 struct Capture {
   static func main() async {
     let o = parseOptions()
     if o.preflight {
+      if o.prompt {
+        _ = CGRequestScreenCaptureAccess()
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
+        _ = CGRequestPostEventAccess()
+      }
+      let inputSource = currentInputSource()
       emit([
-        "type": "preflight", "screenCapture": CGPreflightScreenCaptureAccess(),
-        "accessibility": AXIsProcessTrusted(), "postEvents": CGPreflightPostEventAccess(),
+        "type": "preflight",
+        "screenCapture": CGPreflightScreenCaptureAccess(),
+        "accessibility": AXIsProcessTrusted(),
+        "postEvents": CGPreflightPostEventAccess(),
+        "inputSourceId": inputSource.id,
+        "isAsciiLayout": inputSource.isAsciiLayout,
       ])
       return
     }

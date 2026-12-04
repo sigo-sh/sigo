@@ -15,10 +15,11 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, test, vi } from "vitest";
 
-import { checkProof, runCheck } from "./check.mjs";
+import { checkProof, quickCheckProof, runCheck } from "./check.mjs";
 import { dirtyPaths } from "./git.mjs";
 import { Blocked, cleanup, close, evidencePath, land, resolveBranch, start } from "./lifecycle.mjs";
 import { hasState, loadState, saveState } from "./pipeline/state.mjs";
+import { runQuickCheck } from "./quick-check.mjs";
 
 // 每个用例同步起多个真实 git 子进程（worktree、commit、check 记录），整套并发跑时会超过默认 5s。
 vi.setConfig({ testTimeout: 30_000 });
@@ -295,6 +296,82 @@ test("close --in-review：快档失败或检查期间代码变化，都不能写
   );
   assert.deepEqual(tracker.writes, [["status", "SIGO-1", "in_progress"]]);
   assert.equal(checkProof(dir).ok, false);
+});
+
+test("close --in-review：同 tree 已有绿色快档记录时直接复用；改动后失效；done 仍拒认快档", () => {
+  const tracker = fakeTracker([issue(1)]);
+  const dir = startTicket(tracker, "SIGO-1");
+  writeFileSync(join(dir, "feature.txt"), "feature\n");
+  run(dir, ["add", "feature.txt"]);
+  run(dir, ["commit", "-q", "-m", "feat: feature (SIGO-1)"]);
+  fillEvidence(dir, "SIGO-1");
+
+  assert.equal(runQuickCheck(dir, { held: false, run: () => 0 }), 0);
+  assert.equal(quickCheckProof(dir).ok, true);
+
+  let checks = 0;
+  const result = close("SIGO-1", {
+    cwd: dir,
+    tracker,
+    processes: noProcesses,
+    inReview: true,
+    fastCheck: () => {
+      checks++;
+      return true;
+    },
+  });
+  assert.equal(result.exitCode, 0, result.text);
+  assert.equal(checks, 0);
+  assert.match(result.text, /复用 pnpm check 记录/);
+  assert.equal(tracker.issues.get("SIGO-1").status, "in_review");
+
+  // 最终 done 依然必须跑 pnpm check:full，不接受快档缓存。
+  assert.throws(
+    () => close("SIGO-1", { cwd: dir, tracker, processes: noProcesses }),
+    /没跑过 pnpm check:full/,
+  );
+
+  // 新提交改变 tree 后，旧快档记录不再命中。
+  writeFileSync(join(dir, "feature.txt"), "feature-v2\n");
+  run(dir, ["add", "feature.txt"]);
+  run(dir, ["commit", "-q", "-m", "feat: feature v2 (SIGO-1)"]);
+  close("SIGO-1", {
+    cwd: dir,
+    tracker,
+    processes: noProcesses,
+    inReview: true,
+    fastCheck: () => {
+      checks++;
+      return true;
+    },
+  });
+  assert.equal(checks, 1);
+});
+
+test("close --in-review --dry-run：无缓存时不触发 fastCheck，只报告将执行的动作", () => {
+  const tracker = fakeTracker([issue(1)]);
+  const dir = startTicket(tracker, "SIGO-1");
+  writeFileSync(join(dir, "feature.txt"), "feature\n");
+  run(dir, ["add", "feature.txt"]);
+  run(dir, ["commit", "-q", "-m", "feat: feature (SIGO-1)"]);
+  fillEvidence(dir, "SIGO-1");
+
+  tracker.dryRun = true;
+  let checks = 0;
+  const result = close("SIGO-1", {
+    cwd: dir,
+    tracker,
+    processes: noProcesses,
+    inReview: true,
+    fastCheck: () => {
+      checks++;
+      return true;
+    },
+  });
+  assert.equal(result.exitCode, 0, result.text);
+  assert.equal(checks, 0);
+  assert.match(result.text, /未命中 pnpm check 缓存/);
+  assert.match(result.text, /dry-run/);
 });
 
 test("父票的提交只带子票号也算本票提交，复核通过", () => {
