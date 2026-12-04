@@ -56,12 +56,17 @@ export function useTerminalClipboard(
     );
   }
 
-  async function copy(text: string) {
-    if (!clipboard) return report(clipboardFailure("copy", !!desktop, "unavailable"));
+  // Implicit copy-on-select ignores clipboard write failures (e.g., non-HTTPS origins without navigator.clipboard or denied browser permissions); explicit copy still surfaces an actionable error.
+  async function copy(text: string, mode: "explicit" | "implicit") {
+    if (!clipboard) {
+      if (mode === "explicit") report(clipboardFailure("copy", !!desktop, "unavailable"));
+      return;
+    }
     try {
       await clipboard.writeText(text);
     } catch {
-      report(clipboardFailure("copy", !!desktop, "failed"));
+      // Ignore rejected writes from implicit copy-on-select; report only explicit user copy attempts.
+      if (mode === "explicit") report(clipboardFailure("copy", !!desktop, "failed"));
     }
   }
 
@@ -175,7 +180,7 @@ export function useTerminalClipboard(
       if (!usable(viewer) || viewer.terminal.isComposing()) return false;
       const text = viewer.terminal.getSelection();
       if (!text) return false;
-      void copy(text);
+      void copy(text, "explicit");
     },
     {
       registered: active,
@@ -215,7 +220,7 @@ export function useTerminalClipboard(
         viewer.terminal === view &&
         readTerminalAutoCopy(desktop ? "desktop" : "web")
       )
-        void copy(text);
+        void copy(text, "implicit");
     });
     const element = viewport.current;
     const events = new AbortController();

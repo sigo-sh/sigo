@@ -93,6 +93,65 @@ test("合成粘贴经真实 PTY 只发一份纯文本，剔除伪造的结束标
   });
 });
 
+async function readSelection(input: ReturnType<Page["getByRole"]>) {
+  return input.evaluate((element) => {
+    const clipboardData = new DataTransfer();
+    element.dispatchEvent(new ClipboardEvent("copy", { clipboardData, cancelable: true }));
+    return clipboardData.getData("text/plain");
+  });
+}
+
+async function selectProbeColumns(
+  page: Page,
+  elements: Awaited<ReturnType<typeof enterClipboardProbe>>,
+  probe: Awaited<ReturnType<typeof startCore>>["probe"],
+  startCol: number,
+) {
+  const { grid } = await probe();
+  const canvas = elements.output.locator("canvas").first();
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error("Terminal canvas has not finished layout.");
+  const col = box.width / grid[0];
+  const y = box.y + (0.5 * box.height) / grid[1];
+  await page.mouse.click(box.x + 11.5 * col, y);
+  await expect.poll(() => readSelection(elements.input)).toBe("");
+  await page.mouse.move(box.x + (startCol + 0.2) * col, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 3.8 * col, y, { steps: 4 });
+  await page.mouse.up();
+}
+
+async function denyClipboardPermissions(page: Page, origin: string) {
+  await page.route(
+    (url) => url.origin === origin,
+    async (route) => {
+      if (route.request().resourceType() !== "document") return route.continue();
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        headers: {
+          ...response.headers(),
+          "permissions-policy": "clipboard-read=(), clipboard-write=()",
+        },
+      });
+    },
+  );
+}
+
+async function toggleAutoCopy(page: Page, expected: boolean) {
+  await page.getByRole("button", { name: "Jump to terminal or Space" }).click();
+  await page
+    .getByRole("dialog", { name: "Command palette" })
+    .getByRole("button", { name: "Keyboard shortcuts" })
+    .click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  const toggle = settings.getByRole("switch", { name: "Copy on select" });
+  await toggle.click();
+  await expect(toggle).toBeChecked({ checked: expected });
+  await settings.getByRole("button", { name: "Close settings" }).click();
+  await expect(settings).toBeHidden();
+}
+
 test("真实工作台拖选只在打开自动复制时写一次正确的选区", async ({ page }) => {
   test.skip(!hc, "需要隔离的真实 hc");
   await page.addInitScript(() => {
@@ -108,56 +167,60 @@ test("真实工作台拖选只在打开自动复制时写一次正确的选区",
     });
   });
   await withClipboardProbe(page, async (local, probe) => {
-    const { output, input } = await enterClipboardProbe(page, local);
+    const elements = await enterClipboardProbe(page, local);
     const writes = () => page.evaluate(() => Reflect.get(window, "sigo233TestClipboardWrites"));
-    const selection = () =>
-      input.evaluate((element) => {
-        const clipboardData = new DataTransfer();
-        element.dispatchEvent(new ClipboardEvent("copy", { clipboardData, cancelable: true }));
-        return clipboardData.getData("text/plain");
-      });
-    async function selectProbeText(from: number) {
-      const { grid } = await probe();
-      const canvas = output.locator("canvas").first();
-      const box = await canvas.boundingBox();
-      if (!box) throw new Error("终端画布尚未完成布局。");
-      const col = box.width / grid[0];
-      const y = box.y + (0.5 * box.height) / grid[1];
-      await page.mouse.click(box.x + 11.5 * col, y);
-      await expect.poll(selection).toBe("");
-      await page.mouse.move(box.x + (from + 0.2) * col, y);
-      await page.mouse.down();
-      await page.mouse.move(box.x + 3.8 * col, y, { steps: 4 });
-      await page.mouse.up();
-    }
-    async function toggleAutoCopy(expected: boolean) {
-      await page.getByRole("button", { name: "Jump to terminal or Space" }).click();
-      await page
-        .getByRole("dialog", { name: "Command palette" })
-        .getByRole("button", { name: "Keyboard shortcuts" })
-        .click();
-      const settings = page.getByRole("dialog", { name: "Settings" });
-      const toggle = settings.getByRole("switch", { name: "Copy on select" });
-      await toggle.click();
-      await expect(toggle).toBeChecked({ checked: expected });
-      await settings.getByRole("button", { name: "Close settings" }).click();
-      await expect(settings).toBeHidden();
-    }
 
-    await selectProbeText(0);
-    await expect.poll(selection).toBe("KEYS");
+    await selectProbeColumns(page, elements, probe, 0);
+    await expect.poll(() => readSelection(elements.input)).toBe("KEYS");
     expect(await writes()).toEqual([]);
 
-    await toggleAutoCopy(true);
-    await selectProbeText(1);
-    await expect.poll(selection).toBe("EYS");
+    await toggleAutoCopy(page, true);
+    await selectProbeColumns(page, elements, probe, 1);
+    await expect.poll(() => readSelection(elements.input)).toBe("EYS");
     await expect.poll(writes).toEqual(["EYS"]);
 
-    await toggleAutoCopy(false);
-    await selectProbeText(2);
-    await expect.poll(selection).toBe("YS");
+    await toggleAutoCopy(page, false);
+    await selectProbeColumns(page, elements, probe, 2);
+    await expect.poll(() => readSelection(elements.input)).toBe("YS");
     expect(await writes()).toEqual(["EYS"]);
     expect((await probe()).keys).toBe("");
+  });
+});
+
+test("silently ignores denied clipboard writes on copy-on-select while explicit copy reports failure", async ({
+  page,
+}) => {
+  test.skip(!hc, "Requires an isolated real hc");
+  test.skip(
+    test.info().project.use.browserName !== "chromium",
+    "Uses Chromium Permissions Policy to deny clipboard writes.",
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await withClipboardProbe(page, async (local, probe) => {
+    await denyClipboardPermissions(page, local.origin);
+    const elements = await enterClipboardProbe(page, local);
+    await toggleAutoCopy(page, true);
+
+    await selectProbeColumns(page, elements, probe, 0);
+    await expect.poll(() => readSelection(elements.input)).toBe("KEYS");
+    // Confirm the browser actually denies clipboard writes and let pending clipboard rejections settle before asserting silence.
+    expect(
+      await page.evaluate(async () => {
+        try {
+          await navigator.clipboard.writeText("probe");
+          return "allowed";
+        } catch {
+          return "denied";
+        }
+      }),
+    ).toBe("denied");
+    const copyAlert = page.getByRole("alert").filter({ hasText: "Could not copy" });
+    await expect(copyAlert).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Jump to terminal or Space" }).click();
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await palette.getByRole("option", { name: /^Copy/ }).click();
+    await expect(copyAlert).toContainText("Try the terminal context menu to copy");
   });
 });
 
@@ -169,20 +232,7 @@ test("浏览器拒绝主动读取剪贴板时提示系统粘贴入口", async ({
   );
   await page.setViewportSize({ width: 1440, height: 900 });
   await withClipboardProbe(page, async (local, probe) => {
-    await page.route(
-      (url) => url.origin === local.origin,
-      async (route) => {
-        if (route.request().resourceType() !== "document") return route.continue();
-        const response = await route.fetch();
-        await route.fulfill({
-          response,
-          headers: {
-            ...response.headers(),
-            "permissions-policy": "clipboard-read=(), clipboard-write=()",
-          },
-        });
-      },
-    );
+    await denyClipboardPermissions(page, local.origin);
     await enterClipboardProbe(page, local);
     const before = await probe();
     await page.getByRole("button", { name: "Jump to terminal or Space" }).click();
