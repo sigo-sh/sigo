@@ -1055,18 +1055,11 @@ type StreamEvent =
   | { kind: "data"; data: Uint8Array }
   | { kind: "resize"; cols: number; rows: number };
 
-/** 可按步推进事件的 core 替身：精确控制每个终端何时产生 data / resize / 结束。 */
+/** 可按步推进事件的 core 替身：支持同一终端多个观察者各自独立收到推送事件。 */
 function pushCore(addresses: readonly string[]) {
-  const queues = new Map<string, StreamEvent[]>();
-  const waiters = new Map<string, () => void>();
+  const subscribers = new Map<string, Set<{ queue: StreamEvent[]; wake?: () => void }>>();
   const closed = new Set<string>();
-  for (const address of addresses) queues.set(address, []);
-
-  const wake = (address: string) => {
-    const resolve = waiters.get(address);
-    waiters.delete(address);
-    resolve?.();
-  };
+  for (const address of addresses) subscribers.set(address, new Set());
 
   const core: CoreSession = {
     coreId: "core-1",
@@ -1075,26 +1068,33 @@ function pushCore(addresses: readonly string[]) {
     async *observe(address, signal, onRoute) {
       onRoute?.({ socket: "/core.sock", coreId: "core-1", address, pid: 41, createdMs: 7 });
       yield { kind: "resize", cols: 80, rows: 24 };
-      const queue = queues.get(address);
-      if (!queue) return;
-      while (!signal.aborted) {
-        const next = queue.shift();
-        if (next) {
-          yield next;
-          continue;
-        }
-        if (closed.has(address)) return;
-        await new Promise<void>((resolve) => {
-          const onAbort = () => {
-            waiters.delete(address);
-            resolve();
-          };
-          waiters.set(address, () => {
-            signal.removeEventListener("abort", onAbort);
-            resolve();
+      const group = subscribers.get(address);
+      if (!group) return;
+      const sub: { queue: StreamEvent[]; wake?: () => void } = { queue: [] };
+      group.add(sub);
+      try {
+        while (!signal.aborted) {
+          const next = sub.queue.shift();
+          if (next) {
+            yield next;
+            continue;
+          }
+          if (closed.has(address)) return;
+          await new Promise<void>((resolve) => {
+            const onAbort = () => {
+              delete sub.wake;
+              resolve();
+            };
+            sub.wake = () => {
+              delete sub.wake;
+              signal.removeEventListener("abort", onAbort);
+              resolve();
+            };
+            signal.addEventListener("abort", onAbort, { once: true });
           });
-          signal.addEventListener("abort", onAbort, { once: true });
-        });
+        }
+      } finally {
+        group.delete(sub);
       }
     },
     async openActive(_address, _grid, signal) {
@@ -1122,12 +1122,14 @@ function pushCore(addresses: readonly string[]) {
   const terminalControl = new TerminalControl(coreSessions, ENVIRONMENT);
   return {
     push(address: string, event: StreamEvent) {
-      queues.get(address)?.push(event);
-      wake(address);
+      for (const sub of subscribers.get(address) ?? []) {
+        sub.queue.push(event);
+        sub.wake?.();
+      }
     },
     end(address: string) {
       closed.add(address);
-      wake(address);
+      for (const sub of subscribers.get(address) ?? []) sub.wake?.();
     },
     channels: new TerminalDataChannels({
       coreSessions,
@@ -1379,6 +1381,31 @@ test("刷屏与聚焦大输出同时因高水位等待 drained() 时，恢复后
     .filter((record) => record.kind === "output");
   expect(afterDrainOutputs[0]?.mountId).toBe(2);
   expect(afterDrainOutputs.some((record) => record.mountId === 1)).toBe(true);
+});
+
+test("同一底层终端同时存在聚焦挂载与后台挂载时，后台挂载不触发竞争节拍以免反压 core（SIGO-323）", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  try {
+    const core = pushCore(["t1"]);
+    const client = meteredPeer();
+    const channel = core.channels.open(ownerAccess(), client.transport);
+    send(
+      channel,
+      { kind: "mount", mountId: 1, visible: true, reference: reference("t1") },
+      { kind: "mount", mountId: 2, visible: false, reference: reference("t1") },
+    );
+    await flushMicrotasks();
+    send(channel, { kind: "take", mountId: 1, takeId: 1, cols: 80, rows: 24 });
+    await flushMicrotasks();
+    // 后台挂载连续灌入 4 × 64 KiB：因与聚焦挂载同属底层终端 t1，不进入竞争节拍等待，无需推进定时器即全部刷出。
+    const block = new Uint8Array(MAX_TERMINAL_OUTPUT_CHUNK_BYTES).fill(0x58);
+    for (let i = 0; i < 4; i += 1) core.push("t1", { kind: "data", data: block });
+    await flushMicrotasks(64);
+    expect(client.output(1).length / 2).toBe(4 * MAX_TERMINAL_OUTPUT_CHUNK_BYTES);
+    expect(client.output(2).length / 2).toBe(4 * MAX_TERMINAL_OUTPUT_CHUNK_BYTES);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("控制记录与生命周期保序（SIGO-323）：size 前先刷出缓冲；unmount 丢弃未发缓冲；close/end 清定时器不再发送", async () => {

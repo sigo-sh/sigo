@@ -37,8 +37,8 @@ import type { WorkbenchAccess } from "./workbench.ts";
 const MAX_MOUNTS = 512;
 /** 待写字节超过这个值时，终端输出暂停转发，等传输层排空。 */
 const HIGH_WATER_BYTES = 1024 * 1024;
-/** 多挂载竞争时非聚焦刷屏流的高水位：避免把单条通道灌满导致聚焦回显排队（SIGO-323）。 */
-const BULK_HIGH_WATER_BYTES = 128 * 1024;
+/** 多挂载竞争时非聚焦刷屏流的高水位：限制通道内积压至单块 64 KiB，避免阻塞聚焦回显（SIGO-323）。 */
+const BULK_HIGH_WATER_BYTES = 64 * 1024;
 /** 待写字节超过这个值（控制记录不受背压，仍可能堆积）：以 backlog 结束，客户端重连后重新挂载。 */
 const MAX_BACKLOG_BYTES = 16 * 1024 * 1024;
 
@@ -443,7 +443,10 @@ class DataChannel implements OpenChannel {
       ...pendingWatch(),
     };
     this.#mounts.set(id, mount);
-    this.#outputScheduler.registerMount(id);
+    this.#outputScheduler.registerMount(
+      id,
+      `${reference.environmentId}\0${reference.coreId}\0${reference.address}`,
+    );
     void this.#run(mount);
   }
 
@@ -581,7 +584,7 @@ class DataChannel implements OpenChannel {
       mount.lease = { ...presized, epoch: mount.epoch };
       return reply("taken");
     }
-    this.#outputScheduler.markInteractive(mount.id);
+    this.#outputScheduler.markInteractive(mount.id, false);
     const result = await this.#options.terminalControl.take(
       this.#access.controlScopeId,
       // 设为可见可能推进代次，按此刻的代次接管。

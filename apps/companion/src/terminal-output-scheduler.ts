@@ -20,9 +20,15 @@ const DEFAULT_BURST_IDLE_MS = 4;
 /** 单次传输合包最大原始输出字节数（4 × 64 KiB），降低 MessagePort / WebSocket 帧频次。 */
 const DEFAULT_MAX_BATCH_BYTES = 256 * 1024;
 /** 单挂载待发队列背压上限，避免无限提前预读 core 流。 */
-const DEFAULT_MOUNT_QUEUE_LIMIT_BYTES = 256 * 1024;
+const DEFAULT_MOUNT_QUEUE_LIMIT_BYTES = 128 * 1024;
 /** 判定为「小包交互回显」的字节阈值：允许在刷屏背压期插队直发。 */
 const INTERACTIVE_BYTES = 4 * 1024;
+/** 多挂载竞争下非聚焦刷屏流的发包节拍（ms）：保持 60fps 流畅刷新（~16 MiB/s），避免打满单线程事件循环阻塞聚焦输入与回显。 */
+const BULK_COMPETING_PACE_MS = 4;
+/** 聚焦挂载刚收到输入后为回显让路的最长窗口（ms）：回显到达即刻提前结束让路。 */
+const INTERACTIVE_YIELD_MS = 16;
+/** 聚焦挂载在此窗口内刚发过满块（64 KiB）输出时视为正在自刷屏，不对同通道其他挂载施加竞争节拍。 */
+const FOCUSED_BULK_WINDOW_MS = 50;
 
 export interface OutputSchedulerOptions {
   /** 发出编码后的字节，返回传输层此刻待写字节数。 */
@@ -67,12 +73,17 @@ export class TerminalOutputScheduler {
   readonly #burstIdleMs: number;
   readonly #mountQueueLimitBytes: number;
   readonly #queues = new Map<number, MountQueue>();
-  readonly #knownMounts = new Set<number>();
+  /** 已登记的挂载及其对应的底层终端键（同一终端在后台 Space 重复挂载时不互相节流）。 */
+  readonly #knownMounts = new Map<number, string>();
   #focusedMountId: number | undefined;
+  #focusedLastBulkAt = Number.NEGATIVE_INFINITY;
   #pendingBytes = 0;
   #draining = false;
   #disposed = false;
   #batchTimer: ReturnType<typeof setTimeout> | undefined;
+  #batchTimerAt = Number.POSITIVE_INFINITY;
+  #bulkResumeAt = 0;
+  #interactiveYieldUntil = 0;
   #roundRobinCursor = 0;
 
   constructor(options: OutputSchedulerOptions) {
@@ -84,14 +95,15 @@ export class TerminalOutputScheduler {
     this.#mountQueueLimitBytes = options.mountQueueLimitBytes ?? DEFAULT_MOUNT_QUEUE_LIMIT_BYTES;
   }
 
-  /** 登记挂载，便于判断通道是否存在多挂载竞争。 */
-  registerMount(mountId: number): void {
-    this.#knownMounts.add(mountId);
+  /** 登记挂载，便于判断通道是否存在多挂载竞争以及是否指向同一底层终端。 */
+  registerMount(mountId: number, terminalKey: string = String(mountId)): void {
+    this.#knownMounts.set(mountId, terminalKey);
   }
 
   /** 收到 input / image / 可见 take：标记聚焦挂载，并让其下一次小包回显 0 ms 直发。 */
-  markInteractive(mountId: number): void {
+  markInteractive(mountId: number, yieldBulk: boolean = true): void {
     this.#focusedMountId = mountId;
+    if (yieldBulk) this.#interactiveYieldUntil = Date.now() + INTERACTIVE_YIELD_MS;
     const queue = this.#queues.get(mountId);
     if (queue) {
       queue.interactivePending = true;
@@ -236,14 +248,21 @@ export class TerminalOutputScheduler {
     if (this.#batchTimer === undefined) return;
     clearTimeout(this.#batchTimer);
     this.#batchTimer = undefined;
+    this.#batchTimerAt = Number.POSITIVE_INFINITY;
   }
 
-  #armTimer(): void {
-    if (this.#batchTimer !== undefined || this.#disposed) return;
+  #armTimer(delayMs: number = this.#batchWindowMs): void {
+    if (this.#disposed) return;
+    const wait = Math.max(1, Math.ceil(delayMs));
+    const targetAt = Date.now() + wait;
+    if (this.#batchTimer !== undefined && this.#batchTimerAt <= targetAt) return;
+    this.#clearTimer();
+    this.#batchTimerAt = targetAt;
     this.#batchTimer = setTimeout(() => {
       this.#batchTimer = undefined;
+      this.#batchTimerAt = Number.POSITIVE_INFINITY;
       if (!this.#disposed) this.#pump(true);
-    }, this.#batchWindowMs);
+    }, wait);
   }
 
   #waitDrain(): void {
@@ -279,16 +298,23 @@ export class TerminalOutputScheduler {
   }
 
   #waterLimitFor(queue: MountQueue): number {
-    // 单挂载独占通道或当前聚焦挂载允许使用完整高水位以跑满吞吐；多挂载竞争下非聚焦刷屏受紧凑水位约束。
-    if (queue.mountId === this.#focusedMountId || this.#knownMounts.size <= 1)
+    // 单挂载独占通道、当前聚焦挂载，或与聚焦挂载观察同一底层终端的后台挂载允许使用完整高水位以跑满吞吐。
+    if (this.#isFocusedTerminal(queue.mountId) || this.#knownMounts.size <= 1)
       return this.#options.highWaterBytes;
     return this.#options.bulkHighWaterBytes;
+  }
+
+  #isFocusedTerminal(mountId: number): boolean {
+    if (this.#focusedMountId === undefined) return false;
+    if (mountId === this.#focusedMountId) return true;
+    const focusedKey = this.#knownMounts.get(this.#focusedMountId);
+    return focusedKey !== undefined && focusedKey === this.#knownMounts.get(mountId);
   }
 
   #pump(timerFired: boolean): void {
     if (this.#disposed) return;
     let blockedByWater = false;
-    let waitingBatch = false;
+    let waitingDelayMs: number | undefined;
 
     while (!this.#disposed) {
       const now = Date.now();
@@ -314,11 +340,14 @@ export class TerminalOutputScheduler {
       // 优先检查聚焦/小包交互挂载：小包允许绕过普通刷屏水位插队直发，不被 drained() 饿死。
       let sent = false;
       blockedByWater = false;
-      waitingBatch = false;
+      waitingDelayMs = undefined;
 
       for (const queue of priority) {
         if (!this.#isReadyToSend(queue, now, timerFired, true)) {
-          waitingBatch = true;
+          waitingDelayMs =
+            waitingDelayMs === undefined
+              ? this.#batchWindowMs
+              : Math.min(waitingDelayMs, this.#batchWindowMs);
           continue;
         }
         const canBypassWater = queue.bytes <= INTERACTIVE_BYTES;
@@ -326,15 +355,36 @@ export class TerminalOutputScheduler {
           blockedByWater = true;
           continue;
         }
+        const bytesBefore = queue.bytes;
         this.#sendFromQueue(queue, now, canBypassWater ? queue.bytes : this.#maxBatchBytes);
+        if (queue.mountId === this.#focusedMountId) {
+          this.#interactiveYieldUntil = 0;
+          if (bytesBefore >= this.#maxChunkBytes) this.#focusedLastBulkAt = now;
+        }
         sent = true;
         break;
       }
       if (sent) continue;
 
       if (normal.length > 0) {
+        const focusedStreamingBulk = now - this.#focusedLastBulkAt < FOCUSED_BULK_WINDOW_MS;
+        const hasDifferentMount = normal.some((queue) => !this.#isFocusedTerminal(queue.mountId));
+        const competingWithFocus =
+          this.#focusedMountId !== undefined &&
+          this.#knownMounts.size > 1 &&
+          hasDifferentMount &&
+          !focusedStreamingBulk;
+        const bulkHoldUntil = competingWithFocus
+          ? Math.max(this.#bulkResumeAt, this.#interactiveYieldUntil)
+          : 0;
+        if (bulkHoldUntil > now) {
+          const remain = bulkHoldUntil - now;
+          waitingDelayMs = waitingDelayMs === undefined ? remain : Math.min(waitingDelayMs, remain);
+          break;
+        }
+
         const start = this.#roundRobinCursor % normal.length;
-        const multiBulk = normal.length > 1 || this.#knownMounts.size > 1;
+        const multiBulk = competingWithFocus && (normal.length > 1 || this.#knownMounts.size > 1);
         const batchCap = multiBulk
           ? Math.min(this.#maxBatchBytes, this.#options.bulkHighWaterBytes)
           : this.#maxBatchBytes;
@@ -347,7 +397,10 @@ export class TerminalOutputScheduler {
           const queue = normal[index];
           if (!queue) continue;
           if (!this.#isReadyToSend(queue, now, timerFired, false)) {
-            waitingBatch = true;
+            waitingDelayMs =
+              waitingDelayMs === undefined
+                ? this.#batchWindowMs
+                : Math.min(waitingDelayMs, this.#batchWindowMs);
             continue;
           }
           if (this.#pendingBytes + batchBytes >= this.#waterLimitFor(queue)) {
@@ -370,6 +423,7 @@ export class TerminalOutputScheduler {
         if (records.length > 0) {
           this.#roundRobinCursor = (start + 1) % normal.length;
           this.#transmit(records);
+          if (competingWithFocus) this.#bulkResumeAt = now + BULK_COMPETING_PACE_MS;
           for (const queue of touched) {
             queue.lastFlushAt = now;
             if (queue.bytes === 0) queue.immediate = false;
@@ -385,7 +439,7 @@ export class TerminalOutputScheduler {
 
     if (this.#disposed) return;
     if (blockedByWater) this.#waitDrain();
-    if (waitingBatch && !blockedByWater) this.#armTimer();
+    if (waitingDelayMs !== undefined && !blockedByWater) this.#armTimer(waitingDelayMs);
     else if (!this.#hasBuffered()) this.#clearTimer();
   }
 
