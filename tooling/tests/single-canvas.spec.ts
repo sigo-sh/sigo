@@ -161,6 +161,44 @@ function intermediateFrames(frames: readonly { png: Buffer }[]) {
   return { frames: frames.length, old, target, intermediate };
 }
 
+/** Box of the visible Pane card that hosts none of the probe terminals (the Pane a split just created). */
+async function newPaneBox(page: Page): Promise<Box> {
+  const names = PANES.map(({ name }) => name);
+  const boxes = await page
+    .locator('[data-slot="pane-card"]:visible')
+    .evaluateAll((cards, names) => {
+      return cards
+        .filter((card) => !names.some((name) => card.textContent?.includes(name)))
+        .map((card) => {
+          const { x, y, width, height } = card.getBoundingClientRect();
+          return { x, y, width, height };
+        });
+    }, names);
+  const [box, ...rest] = boxes;
+  if (!box || rest.length) throw new Error(`应恰有一个新窗格卡片，实际 ${boxes.length} 个`);
+  return box;
+}
+
+/** Fraction of pixels inside `box` that differ (any channel > 24) between the first and settled frames. */
+function regionChange(frames: readonly { png: Buffer }[], box: Box) {
+  const first = frames.at(0);
+  const last = frames.at(-1);
+  if (!first || !last) throw new Error("没有采到帧");
+  const [a, b] = [decodePng(first.png), decodePng(last.png)];
+  const x0 = Math.max(0, Math.round(box.x));
+  const y0 = Math.max(0, Math.round(box.y));
+  const x1 = Math.min(a.width, b.width, Math.round(box.x + box.width));
+  const y1 = Math.min(a.height, b.height, Math.round(box.y + box.height));
+  let differ = 0;
+  for (let y = y0; y < y1; y++)
+    for (let x = x0; x < x1; x++) {
+      const [p, q] = [a.at(x, y), b.at(x, y)];
+      if (p.some((value, index) => Math.abs(value - (q[index] ?? 0)) > 24)) differ += 1;
+    }
+  const area = Math.max(1, (x1 - x0) * (y1 - y0));
+  return differ / area;
+}
+
 /** Sample every Chromium-composited frame across an action (and wait afterward for the screen to settle). */
 async function sample(page: Page, action: () => Promise<void>) {
   const stop = await captureWorkbench(page);
@@ -501,30 +539,32 @@ for (const backend of BACKENDS) {
         .toBe(true);
       const backgroundAfter = (await probeBackground()).grid;
 
-      // Split focused Pane right (creates a new terminal): existing Panes yield space in the same frame as DOM.
+      // Split the focused Pane right (creates a new terminal). The new split nests inside the focused Pane's slot, so no existing grid origin moves,
+      // and flat Pane rendering (SIGO-339) keeps every existing Pane mounted: each frame must still show all three markers at their settled spots.
       await page.getByRole("region", { name: "Terminal screen" }).first().click();
       await page
         .locator('[data-slot="pane-card"]:visible')
         .first()
         .getByRole("button", { name: "Pane menu" })
         .click();
-      readings.split = inspectFrames(
-        await sample(page, async () => {
-          await page.getByRole("menuitem", { name: "Split right" }).click();
-          await expect(page.locator('[data-slot="pane-card"]:visible')).toHaveCount(4);
-          // Splitting reparents the split Pane and remounts its renderer: wait until all three markers return to the canvas before stopping capture.
-          await expect
-            .poll(async () =>
-              (
-                await markersOnScreen(
-                  page,
-                  PANES.map(({ color }) => color),
-                )
-              ).every(Boolean),
-            )
-            .toBe(true);
-        }),
-      );
+      const splitFrames = await sample(page, async () => {
+        await page.getByRole("menuitem", { name: "Split right" }).click();
+        await expect(page.locator('[data-slot="pane-card"]:visible')).toHaveCount(4);
+        await expect
+          .poll(async () =>
+            (
+              await markersOnScreen(
+                page,
+                PANES.map(({ color }) => color),
+              )
+            ).every(Boolean),
+          )
+          .toBe(true);
+      });
+      readings.split = inspectFrames(splitFrames);
+      // Guard against a static capture: the new Pane's card must be absent from the first frame and drawn by the settled frame.
+      const newCard = await newPaneBox(page);
+      const splitChange = regionChange(splitFrames, newCard);
 
       // Switch to background Tab: canvas swaps scene to draw only it, with the grid already updated while in the background. Count intermediate switch frames: frames that are neither old scene
       // (3 markers, no background marker) nor new scene (only background marker).
@@ -567,11 +607,17 @@ for (const backend of BACKENDS) {
           ),
         ),
       );
+      console.log(`SIGO-349 拆分新窗格区域变化（${variant}）`, JSON.stringify(splitChange));
+      // Split (SIGO-349): existing markers never leave the canvas and never move, titles stay attached in every frame, and the capture spans the split.
+      // Before SIGO-339 the split Pane remounted and its marker vanished for 2 frames; that blank was the only "movement" the old assertion saw.
+      expect(readings.split.positions, "split 期间已有窗格的色标不应移动").toBe(1);
+      expect(readings.split.torn, "split 期间每帧色标与标题都应在").toEqual([]);
+      // The new card mostly shares the terminal background it replaces; its header and borders change ~5% of its box, a static capture changes none.
+      expect(splitChange, "split 采样应覆盖拆分前后（新窗格区域应变化）").toBeGreaterThan(0.02);
       for (const [name, reading] of Object.entries(readings)) {
-        // Split moves in a single step (2 positions: before and after); drag and resize span multiple continuous positions.
-        expect(reading.positions, `${name} 期间色标应移动`).toBeGreaterThan(
-          name === "split" ? 1 : 2,
-        );
+        if (name === "split") continue;
+        // Drag and resize span multiple continuous positions.
+        expect(reading.positions, `${name} 期间色标应移动`).toBeGreaterThan(2);
         // Same-frame sync during drag and resize (SIGO-286 AC2) still does not hold: under main-thread commit, the first CDP frame of each step shows the canvas at the new position while DOM
         // cards and titles are still at the old position; delaying canvas layout by one rAF leaves the reading unchanged (DOM paints at least one frame later than canvas, not canvas committing early).
         // Record readings in evidence and annotations until a design (e.g., drawing the titlebar onto the canvas) is chosen before promoting to an assertion (SIGO-282 review B4).
