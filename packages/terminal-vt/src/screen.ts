@@ -6,10 +6,12 @@
 //   [rowFrames, +capRows)        Frame number when each row was last written (row dirty state: > reader's last seen frame means dirty)
 //   [cells, +capRows*capCols*4)  Cells with stride capCols; format in layout.ts
 //   [extras, +capRows*EXTRA_WORDS) Row extras (multi-codepoint graphemes, hyperlinks)
+//   [placements, +MAX_PLACEMENTS*PLACEMENT_WORDS) Kitty image placements of the published frame (SIGO-304; count in HEADER.placements)
 //
 // Consistency uses a seqlock: writer increments SEQ to odd before writing and to even after; reader only keeps data copied
 // between two matching even reads, otherwise drops the frame and re-reads next frame. Row frame numbers only increase,
-// and the reader never clears dirty bits, so updates are never lost.
+// and the reader never clears dirty bits, so updates are never lost. Placements are written whole under the same lock, so they always
+// match the rows of the frame they were read with (images move with the text on the same frame).
 
 import {
   CELL_WORDS,
@@ -17,6 +19,8 @@ import {
   EXTRA_WORDS,
   INFO,
   INFO_WORDS,
+  MAX_PLACEMENTS,
+  PLACEMENT_WORDS,
   decodeExtras,
   rowText,
   type RowExtras,
@@ -24,7 +28,7 @@ import {
 
 export { EXTRA_USED_MASK };
 
-export const SCREEN_MAGIC = 0x5347_5631; // 'SGV1'
+export const SCREEN_MAGIC = 0x5347_5632; // 'SGV2'
 export const HEADER_WORDS = 64;
 export const TITLE_BYTES = 1024;
 const TITLE_WORDS = TITLE_BYTES / 4;
@@ -38,6 +42,8 @@ export const HEADER = {
   capCols: 3,
   capRows: 4,
   titleLength: 5,
+  /** Number of kitty placements in the placements region. */
+  placements: 6,
   /** info starts here, length INFO_WORDS (slots defined by INFO in layout.ts). */
   info: 8,
 } as const;
@@ -46,6 +52,7 @@ interface Regions {
   readonly rowFrames: number;
   readonly cells: number;
   readonly extras: number;
+  readonly placements: number;
   readonly words: number;
 }
 
@@ -53,7 +60,14 @@ function regions(capCols: number, capRows: number): Regions {
   const rowFrames = TITLE_BASE + TITLE_WORDS;
   const cells = rowFrames + capRows;
   const extras = cells + capRows * capCols * CELL_WORDS;
-  return { rowFrames, cells, extras, words: extras + capRows * EXTRA_WORDS };
+  const placements = extras + capRows * EXTRA_WORDS;
+  return {
+    rowFrames,
+    cells,
+    extras,
+    placements,
+    words: placements + MAX_PLACEMENTS * PLACEMENT_WORDS,
+  };
 }
 
 /** Byte length of a screen buffer that can hold `cols * rows`. */
@@ -62,6 +76,7 @@ export function screenBytes(capCols: number, capRows: number): number {
 }
 
 const encoder = new TextEncoder();
+const NO_PLACEMENTS = new Uint32Array(0);
 const decoder = new TextDecoder();
 
 /** Subset of a screen capture needed by the writer (same shape as VtFrame without depending on the wasm wrapper). */
@@ -72,6 +87,8 @@ export interface PackedFrame {
   readonly cells: Uint32Array;
   readonly extras: Uint32Array;
   readonly dirty: Uint8Array;
+  /** Packed kitty placements (whole set, layout.ts `PLACEMENT`); length is a multiple of PLACEMENT_WORDS. Absent means none. */
+  readonly placements?: Uint32Array | undefined;
 }
 
 /** Parser worker side: writes captured screen state into the SAB. */
@@ -115,7 +132,7 @@ export class ScreenWriter {
     if (!this.fits(frame.cols, frame.rows))
       throw new Error("Screen exceeds SAB capacity; allocate a larger buffer first.");
     const words = this.#words;
-    const { rowFrames, cells, extras } = this.#regions;
+    const { rowFrames, cells, extras, placements } = this.#regions;
     Atomics.add(this.#seq, HEADER.seq, 1);
     const next = (words[HEADER.frame] ?? 0) + 1;
     const rowWords = frame.cols * CELL_WORDS;
@@ -132,6 +149,10 @@ export class ScreenWriter {
       words[rowFrames + y] = next;
     }
     words.set(frame.info.subarray(0, INFO_WORDS), HEADER.info);
+    const packed = frame.placements ?? NO_PLACEMENTS;
+    const placed = Math.min(Math.floor(packed.length / PLACEMENT_WORDS), MAX_PLACEMENTS);
+    words.set(packed.subarray(0, placed * PLACEMENT_WORDS), placements);
+    words[HEADER.placements] = placed;
     if (title !== this.#title) {
       this.#title = title;
       const bytes = encoder.encode(title).subarray(0, TITLE_BYTES);
@@ -154,6 +175,8 @@ export interface ScreenSnapshot {
   readonly info: Uint32Array;
   readonly title: string;
   readonly changedRows: readonly number[];
+  /** Kitty placements of this frame (copied; count x PLACEMENT_WORDS u32s, layout.ts `PLACEMENT`). */
+  readonly placements: Uint32Array;
 }
 
 /**
@@ -199,7 +222,7 @@ export class ScreenReader {
     const cols = Math.min(info[INFO.cols] ?? 0, this.#capCols);
     const rows = Math.min(info[INFO.rows] ?? 0, this.#capRows);
     const resized = cols !== this.#cols || rows !== this.#rows;
-    const { rowFrames, cells, extras } = this.#regions;
+    const { rowFrames, cells, extras, placements } = this.#regions;
     const changed: number[] = [];
     const nextCells = resized ? new Uint32Array(this.#cells.length) : this.#cells;
     const nextExtras = resized ? new Uint32Array(this.#extras.length) : this.#extras;
@@ -213,6 +236,8 @@ export class ScreenReader {
       );
       changed.push(y);
     }
+    const placed = Math.min(words[HEADER.placements] ?? 0, MAX_PLACEMENTS);
+    const placementWords = words.slice(placements, placements + placed * PLACEMENT_WORDS);
     const titleLength = Math.min(words[HEADER.titleLength] ?? 0, TITLE_BYTES);
     const title = decoder.decode(new Uint8Array(this.buffer, TITLE_BASE * 4, titleLength).slice());
     if (Atomics.load(this.#seq, HEADER.seq) !== before) return undefined;
@@ -223,7 +248,15 @@ export class ScreenReader {
     this.#seen = frame;
     this.#info.set(info);
     this.#title = title;
-    return { frame, cols, rows, info: this.#info, title, changedRows: changed };
+    return {
+      frame,
+      cols,
+      rows,
+      info: this.#info,
+      title,
+      changedRows: changed,
+      placements: placementWords,
+    };
   }
 
   /** Row `y` cells in the local copy (cols * 4 u32s). */

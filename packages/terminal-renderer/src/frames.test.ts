@@ -127,6 +127,7 @@ function makePane(id: number, surface: number, renderer: WebRenderer, report = f
     screen: undefined,
     reads: [],
     surface,
+    kittyImages: [],
   };
 }
 

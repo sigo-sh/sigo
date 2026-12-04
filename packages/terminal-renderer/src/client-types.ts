@@ -1,3 +1,5 @@
+import type { KittyImagePixels } from "@sigo/terminal-vt/engine";
+
 // Public types for the renderer client: pane renderer, renderer host, and their options and events. Re-exported verbatim by client.ts.
 // All panes render onto a single canvas (SIGO-286); see surface.ts.
 import type {
@@ -82,6 +84,8 @@ export interface RendererCore {
   /** Attach (or detach with null) the parser worker's screen SAB. */
   attachScreen(pane: number, buffer: SharedArrayBuffer | null): void;
   pushOverlay(pane: number, overlay: RendererOverlay): void;
+  /** Pixels of a kitty image placed on the attached screen (SIGO-304); drawn where the screen's placements put it. */
+  putKittyImage(pane: number, image: KittyImagePixels): void;
   closePane(pane: number): void;
   /** Read the text drawn on a pane; answers with a `text` event carrying `readId`. */
   readText(pane: number, readId: number): void;
@@ -102,6 +106,8 @@ export interface TerminalRenderer {
    * or pass null to detach.
    */
   attachScreen(buffer: SharedArrayBuffer | null): void;
+  /** Pixels of a kitty image from the parser worker (SIGO-304); attaching a new screen drops earlier pixels. */
+  putKittyImage(image: KittyImagePixels): void;
   /** Resolves to ready once the renderer module creates this pane on the single canvas; resolves to unavailable if neither WebGPU nor WebGL2 is available or wasm is not built. */
   readonly status: Promise<TerminalRendererStatus>;
   /**

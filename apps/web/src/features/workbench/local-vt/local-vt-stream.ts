@@ -64,6 +64,8 @@ export class LocalVtStream {
   #restoreReflow: { run: () => boolean; until: number } | undefined;
   #detachViewport: ReturnType<AttachTerminalViewport> | undefined;
   #leaveStage: (() => void) | undefined;
+  /** Device-pixel cell size last sent to this mount's local VT (SIGO-304); reset per mount. */
+  #cellSent: { width: number; height: number } | undefined;
 
   constructor(parts: StreamParts) {
     this.#parts = parts;
@@ -117,6 +119,7 @@ export class LocalVtStream {
     clearTimeout(this.#retryTimer);
     this.#retryTimer = undefined;
     this.#firstScreen = false;
+    this.#cellSent = undefined;
     const attached: LocalMount = this.#parts.channel.mount(
       this.#parts.ports.reference,
       this.drawing(),
@@ -204,6 +207,10 @@ export class LocalVtStream {
         return this.#input.pasted(event.pasteId, event.result);
       case "clipboard":
         return this.#clipboard(event.text);
+      case "kittyImage": {
+        const { t: _t, mountId: _mountId, ...image } = event;
+        return this.#parts.renderer.putKittyImage(image);
+      }
     }
   }
 
@@ -310,8 +317,21 @@ export class LocalVtStream {
   }
 
   /** Follow SAB frame by frame: refresh view (input layer, screen reader, cursor) whenever generation changes; renderer paints the screen itself. */
+  /** Keep the local VT's cell size equal to the renderer's device-pixel cell, so kitty images size and place like the text (SIGO-304). */
+  #syncCell() {
+    const look = this.#parts.renderer.appearance;
+    const mount = this.#mount;
+    if (!look || !mount) return;
+    const width = Math.round(look.cellWidth * look.dpr);
+    const height = Math.round(look.cellHeight * look.dpr);
+    if (this.#cellSent?.width === width && this.#cellSent.height === height) return;
+    this.#cellSent = { width, height };
+    mount.setCellSize(width, height);
+  }
+
   #follow = () => {
     if (this.#parts.ports.signal.aborted) return;
+    this.#syncCell();
     if (this.#model?.sync()) {
       this.#parts.ports.viewer.terminal?.refresh();
       this.#parts.ports.onFrame?.(Date.now());

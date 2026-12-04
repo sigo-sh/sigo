@@ -8,6 +8,7 @@ import {
   EXTRA_WORDS,
   INFO,
   INFO_WORDS,
+  PLACEMENT_WORDS,
   decodeExtras,
   rawRowText,
   type CursorStyle,
@@ -30,7 +31,16 @@ interface VtExports {
   sigo_vt_free(term: number): void;
   sigo_vt_set_scrollback(term: number, lines: number): void;
   sigo_vt_write(term: number, ptr: number, len: number): void;
-  sigo_vt_resize(term: number, cols: number, rows: number): number;
+  sigo_vt_resize(
+    term: number,
+    cols: number,
+    rows: number,
+    cellWidth: number,
+    cellHeight: number,
+  ): number;
+  sigo_vt_placements(term: number): number;
+  sigo_vt_image(term: number, id: number, maxSide: number, maxBytes: number): number;
+  sigo_vt_image_info(term: number): number;
   sigo_vt_info(term: number): number;
   sigo_vt_events(term: number): number;
   sigo_vt_events_len(term: number): number;
@@ -64,7 +74,29 @@ const FUNCTIONS = [
   "sigo_vt_capture",
   "sigo_vt_history",
   "sigo_vt_search",
+  "sigo_vt_placements",
+  "sigo_vt_image",
+  "sigo_vt_image_info",
 ] as const;
+
+/** Largest exported kitty image side (device pixels); larger images are subsampled by an integer step (WebGL2 guarantees 4096). */
+export const IMAGE_MAX_SIDE = 4096;
+/** Largest exported kitty image (RGBA bytes); larger images are subsampled by an integer step. */
+export const IMAGE_MAX_BYTES: number = 16 * 1024 * 1024;
+
+/**
+ * Pixels of one kitty image (copied, safe to retain): 8-bit RGBA, straight alpha, `width` x `height`. `imageWidth` x `imageHeight`
+ * is the original size that placement source rects refer to (larger when subsampled). `generation` is the low 32 bits of the image stamp.
+ */
+export interface VtImage {
+  readonly id: number;
+  readonly generation: number;
+  readonly width: number;
+  readonly height: number;
+  readonly imageWidth: number;
+  readonly imageHeight: number;
+  readonly rgba: Uint8Array<ArrayBuffer>;
+}
 
 /** Program actions requested via VT. Clipboard only accepts text written by OSC 52; reads are always rejected. */
 export type VtEvent =
@@ -98,6 +130,8 @@ export interface VtFrame {
   readonly cells: Uint32Array;
   readonly extras: Uint32Array;
   readonly dirty: Uint8Array;
+  /** Packed kitty placements (`info[INFO.placements]` x PLACEMENT_WORDS u32s, layout.ts `PLACEMENT`). */
+  readonly placements: Uint32Array;
 }
 
 /** Packed scrollback rows (copied, safe to retain): `rows` rows x `cols` columns, same format as screen. */
@@ -141,6 +175,7 @@ export type StampedHistory = VtHistory & ScreenStamp;
 export type StampedSearch = SearchResult & ScreenStamp;
 
 const encoder = new TextEncoder();
+const NO_PLACEMENTS = new Uint32Array(0);
 const decoder = new TextDecoder();
 const CLIPBOARD_TARGETS = ["standard", "selection", "primary"] as const;
 
@@ -167,8 +202,12 @@ export class VtRuntime {
   ): VtTerminal {
     const handle = this.#x.sigo_vt_new(clampSize(cols), clampSize(rows), scrollback);
     if (handle === 0) throw new Error("Insufficient wasm memory to create terminal.");
-    const terminal = new VtTerminal(this.#x, this.#scratch, handle, () =>
-      this.#terminals.delete(terminal),
+    const terminal = new VtTerminal(
+      this.#x,
+      this.#scratch,
+      handle,
+      () => this.#terminals.delete(terminal),
+      { cols: clampSize(cols), rows: clampSize(rows) },
     );
     this.#terminals.add(terminal);
     return terminal;
@@ -189,18 +228,34 @@ function clampSize(value: number): number {
   return Math.max(1, Math.min(0xffff, Math.floor(value)));
 }
 
+function clampPixels(value: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.min(0xffff, Math.round(value))) : 0;
+}
+
 export class VtTerminal {
   readonly #x: VtExports;
   readonly #scratch: number;
   readonly #release: () => void;
   #handle: number;
   #title = "";
+  #cols: number;
+  #rows: number;
+  #cellWidth = 0;
+  #cellHeight = 0;
 
-  constructor(x: VtExports, scratch: number, handle: number, release: () => void) {
+  constructor(
+    x: VtExports,
+    scratch: number,
+    handle: number,
+    release: () => void,
+    size: { readonly cols: number; readonly rows: number },
+  ) {
     this.#x = x;
     this.#scratch = scratch;
     this.#handle = handle;
     this.#release = release;
+    this.#cols = size.cols;
+    this.#rows = size.rows;
   }
 
   #live(): number {
@@ -219,7 +274,43 @@ export class VtTerminal {
   }
 
   resize(cols: number, rows: number): void {
-    this.#x.sigo_vt_resize(this.#live(), clampSize(cols), clampSize(rows));
+    this.#cols = clampSize(cols);
+    this.#rows = clampSize(rows);
+    this.#applySize();
+  }
+
+  /** Cell size in device pixels (0 = unknown): kitty placements convert between pixels and cells with it (SIGO-304). */
+  setCellSize(width: number, height: number): void {
+    const nextWidth = clampPixels(width);
+    const nextHeight = clampPixels(height);
+    if (nextWidth === this.#cellWidth && nextHeight === this.#cellHeight) return;
+    this.#cellWidth = nextWidth;
+    this.#cellHeight = nextHeight;
+    this.#applySize();
+  }
+
+  #applySize(): void {
+    this.#x.sigo_vt_resize(this.#live(), this.#cols, this.#rows, this.#cellWidth, this.#cellHeight);
+  }
+
+  /** Pixels of kitty image `id` on the active screen (undefined when it no longer exists). */
+  image(id: number): VtImage | undefined {
+    const handle = this.#live();
+    const pointer = this.#x.sigo_vt_image(handle, id >>> 0, IMAGE_MAX_SIDE, IMAGE_MAX_BYTES);
+    if (pointer === 0) return undefined;
+    const buffer = this.#x.memory.buffer;
+    const meta = new Uint32Array(buffer, this.#x.sigo_vt_image_info(handle), 5);
+    const width = meta[0] ?? 0;
+    const height = meta[1] ?? 0;
+    return {
+      id: id >>> 0,
+      width,
+      height,
+      imageWidth: meta[2] ?? 0,
+      imageHeight: meta[3] ?? 0,
+      generation: meta[4] ?? 0,
+      rgba: new Uint8Array(buffer, pointer, width * height * 4).slice(),
+    };
   }
 
   /** Retain up to roughly `lines` scrollback lines (trimmed by page, slightly more in practice); byte limit is always disabled. */
@@ -236,6 +327,7 @@ export class VtTerminal {
     const info = new Uint32Array(buffer, this.#x.sigo_vt_info(handle), INFO_WORDS);
     const cols = info[INFO.cols] ?? 0;
     const rows = info[INFO.rows] ?? 0;
+    const placed = info[INFO.placements] ?? 0;
     return {
       cols,
       rows,
@@ -249,6 +341,11 @@ export class VtTerminal {
       ),
       extras: new Uint32Array(buffer, this.#x.sigo_vt_buffer(handle, 1, 0), rows * EXTRA_WORDS),
       dirty: new Uint8Array(buffer, this.#x.sigo_vt_buffer(handle, 2, 0), rows),
+      // Skip the pointer call when nothing is placed: the common case keeps one fixed set of calls per capture.
+      placements:
+        placed > 0
+          ? new Uint32Array(buffer, this.#x.sigo_vt_placements(handle), placed * PLACEMENT_WORDS)
+          : NO_PLACEMENTS,
     };
   }
 

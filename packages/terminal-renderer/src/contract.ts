@@ -87,6 +87,8 @@ export interface RendererOverlay {
   readonly prediction?: Prediction | null | undefined;
   /** SIGO-192: sub-row scroll offset (CSS pixels, less than one row). */
   readonly scroll?: number | undefined;
+  /** SIGO-304: whole lines scrolled back into history (kitty images move with the text). Defaults to 0. */
+  readonly offset?: number | undefined;
   readonly matches?: Matches | null | undefined;
 }
 

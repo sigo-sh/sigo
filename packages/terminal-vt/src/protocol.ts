@@ -16,6 +16,8 @@ export type ToWorker =
   | { readonly t: "unmount"; readonly id: string }
   | { readonly t: "write"; readonly id: string; readonly bytes: Uint8Array }
   | { readonly t: "resize"; readonly id: string; readonly cols: number; readonly rows: number }
+  /** Cell size in device pixels (0 = unknown) for kitty placement geometry (SIGO-304). */
+  | { readonly t: "cell"; readonly id: string; readonly width: number; readonly height: number }
   | { readonly t: "scrollback"; readonly id: string; readonly lines: number }
   | {
       readonly t: "history";
@@ -38,10 +40,27 @@ export type ToWorker =
 
 export type ClipboardTarget = "standard" | "selection" | "primary";
 
+/**
+ * Pixels of a kitty image referenced by a published placement (SIGO-304), sent once per image generation while it stays placed.
+ * `frame` is the SAB frame that first referenced it: a reader may drop cached pixels that its snapshot no longer references only
+ * once that snapshot's frame is at least `frame`.
+ */
+export interface KittyImagePixels {
+  readonly image: number;
+  readonly generation: number;
+  readonly frame: number;
+  readonly width: number;
+  readonly height: number;
+  readonly imageWidth: number;
+  readonly imageHeight: number;
+  readonly rgba: Uint8Array<ArrayBuffer>;
+}
+
 export type FromWorker =
   | { readonly t: "ready" }
   | { readonly t: "screen"; readonly id: string; readonly buffer: SharedArrayBuffer }
   | { readonly t: "bell"; readonly id: string }
+  | ({ readonly t: "image"; readonly id: string } & KittyImagePixels)
   | { readonly t: "title"; readonly id: string; readonly title: string }
   | {
       readonly t: "clipboard";
@@ -64,6 +83,8 @@ const id = z.string().min(1).max(256);
 const size = z.number().int().min(1).max(0xffff);
 const request = z.number().int().nonnegative();
 const count = z.number().int().nonnegative();
+const u32 = z.number().int().min(0).max(0xffff_ffff);
+const pixels = z.number().int().min(0).max(0xffff);
 
 const toWorkerSchema: z.ZodType<ToWorker> = z.discriminatedUnion("t", [
   z.object({
@@ -75,6 +96,7 @@ const toWorkerSchema: z.ZodType<ToWorker> = z.discriminatedUnion("t", [
   z.object({ t: z.literal("unmount"), id }),
   z.object({ t: z.literal("write"), id, bytes: z.instanceof(Uint8Array) }),
   z.object({ t: z.literal("resize"), id, cols: size, rows: size }),
+  z.object({ t: z.literal("cell"), id, width: pixels, height: pixels }),
   z.object({ t: z.literal("scrollback"), id, lines: count }),
   z.object({ t: z.literal("history"), id, req: request, start: count, count }),
   z.object({
@@ -94,6 +116,22 @@ const fromWorkerSchema: z.ZodType<FromWorker> = z.discriminatedUnion("t", [
   z.object({ t: z.literal("ready") }),
   z.object({ t: z.literal("screen"), id, buffer: z.instanceof(SharedArrayBuffer) }),
   z.object({ t: z.literal("bell"), id }),
+  z
+    .object({
+      t: z.literal("image"),
+      id,
+      image: u32,
+      generation: u32,
+      frame: count,
+      width: size,
+      height: size,
+      imageWidth: u32,
+      imageHeight: u32,
+      rgba: z.custom<Uint8Array<ArrayBuffer>>(
+        (value) => value instanceof Uint8Array && value.buffer instanceof ArrayBuffer,
+      ),
+    })
+    .refine((value) => value.rgba.byteLength === value.width * value.height * 4, "image size"),
   z.object({ t: z.literal("title"), id, title: z.string() }),
   z.object({
     t: z.literal("clipboard"),

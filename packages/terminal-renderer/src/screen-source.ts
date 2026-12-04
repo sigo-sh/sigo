@@ -15,6 +15,8 @@ export interface PaneScreen {
   stopped: boolean;
   /** Pause waitAsync once marked dirty; call this callback after pulling screen to resume watching the next frame. */
   resume: (() => void) | undefined;
+  /** Kitty placements last handed to wasm (SIGO-304). */
+  placements: Uint32Array;
 }
 
 /** info slot indices (must match @sigo/terminal-vt layout.ts INFO). */
@@ -46,6 +48,12 @@ function activeExtras(words: Uint32Array): Uint32Array {
   return words.subarray(0, Math.min(1 + used, words.length));
 }
 
+function sameWords(a: Uint32Array, b: Uint32Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index += 1) if (a[index] !== b[index]) return false;
+  return true;
+}
+
 export function openScreen(buffer: SharedArrayBuffer): PaneScreen {
   return {
     reader: new ScreenReader(buffer),
@@ -53,6 +61,7 @@ export function openScreen(buffer: SharedArrayBuffer): PaneScreen {
     applied: -1,
     stopped: false,
     resume: undefined,
+    placements: EMPTY_U32,
   };
 }
 
@@ -117,6 +126,13 @@ export function pullScreen(screen: PaneScreen, target: WebRenderer): boolean {
       extraOffset > 0 ? batchExtras.subarray(0, extraOffset) : EMPTY_U32,
       extraOffset > 0 ? batchExtraSpans.subarray(0, count * 2) : EMPTY_U32,
     );
+  }
+  // Kitty placements belong to the same frame as the rows (same seqlock), so images move with the text (SIGO-304).
+  const placements = snapshot.placements;
+  if (placements.length > 0 || screen.placements.length > 0) {
+    if (!sameWords(placements, screen.placements))
+      target.setKittyPlacements(placements, snapshot.frame);
+    screen.placements = placements;
   }
   screen.applied = snapshot.frame;
   return true;

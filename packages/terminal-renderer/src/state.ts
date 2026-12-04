@@ -1,3 +1,5 @@
+import type { KittyImagePixels } from "@sigo/terminal-vt/engine";
+
 // Shared base for the renderer module: messages sent back to pane consumers, plus state maps for every pane and single surface.
 // Runs on the main thread (ADR-0028); events go directly back to client via setOutlet.
 import type { WebRenderer, WebSurface } from "#wasm";
@@ -38,6 +40,8 @@ export interface Pane {
   readonly reads: number[];
   /** ID of the single surface this pane is opened on (SIGO-286). */
   readonly surface: number;
+  /** Kitty image pixels received before the pane's renderer opened (SIGO-304). */
+  readonly kittyImages: KittyImagePixels[];
 }
 
 /** A single surface (SIGO-286): all main-area panes draw on it. */

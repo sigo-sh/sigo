@@ -1,6 +1,6 @@
 // Parser worker: hosts multiple terminals in one wasm instance, feeds bytes, captures screens into each terminal's SAB, and forwards events (ADR-0028).
 // Platform-independent: browser Worker and Node worker_threads both connect via WorkerScope.
-import { INFO, modeBit } from "./layout.ts";
+import { INFO, PLACEMENT, PLACEMENT_WORDS, modeBit } from "./layout.ts";
 import { parseToWorker, type FromWorker, type ToWorker } from "./protocol.ts";
 import { ScreenWriter } from "./screen.ts";
 import {
@@ -44,6 +44,19 @@ interface Mounted {
   needsFull: boolean;
   /** Timestamp of the last publish (`clock.now()`); coalescing interval is measured from here. */
   publishedAt: number;
+  /** Kitty images whose pixels were sent, by image id -> generation; pruned to the placed set on every publish (SIGO-304). */
+  readonly images: Map<number, number>;
+}
+
+/** Image id -> generation referenced by packed placements. */
+function placedImages(placements: Uint32Array): Map<number, number> {
+  const placed = new Map<number, number>();
+  for (let base = 0; base + PLACEMENT_WORDS <= placements.length; base += PLACEMENT_WORDS)
+    placed.set(
+      placements[base + PLACEMENT.image] ?? 0,
+      placements[base + PLACEMENT.generation] ?? 0,
+    );
+  return placed;
 }
 
 /** Pad screen buffer capacity relative to grid size so small window resizes avoid reallocating the SAB. */
@@ -116,6 +129,8 @@ export function startVtWorker(scope: WorkerScope, clock: PublishClock = performa
     } else entry.heldSince = undefined;
     if (!entry.screen.fits(frame.cols, frame.rows)) {
       entry.screen = new ScreenWriter(capacity(frame.cols), capacity(frame.rows));
+      // The reader drops kitty pixels with the old SAB: resend them with the new one.
+      entry.images.clear();
       post({ t: "screen", id, buffer: entry.screen.buffer });
       publish(id, entry, true, stampPublishTime);
       return;
@@ -127,12 +142,40 @@ export function startVtWorker(scope: WorkerScope, clock: PublishClock = performa
     }
     entry.needsFull = false;
     const events = entry.vt.takeEvents();
-    entry.screen.publish(frame, entry.vt.title);
+    const placed = placedImages(frame.placements);
+    const published = entry.screen.publish(frame, entry.vt.title);
     if (stampPublishTime) entry.publishedAt = clock.now();
+    sendImages(id, entry, placed, published);
     for (const event of events) {
       if (event.kind === "bell") post({ t: "bell", id });
       else if (event.kind === "title") post({ t: "title", id, title: event.title });
       else post({ t: "clipboard", id, target: event.target, text: event.text });
+    }
+  }
+
+  /** Send pixels for placed images the reader does not have yet; forget images no longer placed so a later placement resends them. */
+  function sendImages(id: string, entry: Mounted, placed: Map<number, number>, frame: number) {
+    for (const image of entry.images.keys()) if (!placed.has(image)) entry.images.delete(image);
+    for (const [image, generation] of placed) {
+      if (entry.images.get(image) === generation) continue;
+      const pixels = entry.vt.image(image);
+      if (!pixels || pixels.width === 0 || pixels.height === 0) continue;
+      entry.images.set(image, pixels.generation);
+      post(
+        {
+          t: "image",
+          id,
+          image,
+          generation: pixels.generation,
+          frame,
+          width: pixels.width,
+          height: pixels.height,
+          imageWidth: pixels.imageWidth,
+          imageHeight: pixels.imageHeight,
+          rgba: pixels.rgba,
+        },
+        [pixels.rgba.buffer],
+      );
     }
   }
 
@@ -274,6 +317,7 @@ export function startVtWorker(scope: WorkerScope, clock: PublishClock = performa
           heldSince: undefined,
           needsFull: false,
           publishedAt: Number.NEGATIVE_INFINITY,
+          images: new Map(),
         };
         terminals.set(message.id, entry);
         post({ t: "screen", id: message.id, buffer: screen.buffer });
@@ -315,6 +359,14 @@ export function startVtWorker(scope: WorkerScope, clock: PublishClock = performa
         const entry = terminals.get(message.id);
         if (!entry) return;
         entry.vt.resize(message.cols, message.rows);
+        entry.dirty = true;
+        publish(message.id, entry);
+        return;
+      }
+      case "cell": {
+        const entry = terminals.get(message.id);
+        if (!entry) return;
+        entry.vt.setCellSize(message.width, message.height);
         entry.dirty = true;
         publish(message.id, entry);
         return;

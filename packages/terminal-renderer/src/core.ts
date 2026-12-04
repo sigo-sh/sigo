@@ -1,3 +1,5 @@
+import type { KittyImagePixels } from "@sigo/terminal-vt/engine";
+
 // Renderer module entry (ADR-0018): one renderer module and one GPU device per page, drawing all panes (SIGO-187).
 // New screen SAB frames (ADR-0028) are read and rendered in the next draw batch; panes with new content in the same batch draw and submit together.
 // Falls back to WebGL2 when WebGPU is unavailable. All main-area panes draw on the same single surface (SIGO-286), see gpu-surfaces.ts.
@@ -108,14 +110,29 @@ async function open(pane: Pane) {
     pane.look = look;
   }
   renderer.setCursorBlink(pane.blinkOn);
+  for (const image of pane.kittyImages.splice(0)) putKittyImage(renderer, image);
   post({ kind: "ready", pane: pane.id });
   markDirty(pane);
+}
+
+function putKittyImage(target: WebRenderer, image: KittyImagePixels) {
+  target.setKittyImage(
+    image.image,
+    image.generation,
+    image.frame,
+    image.width,
+    image.height,
+    image.rgba,
+  );
 }
 
 /** Attach (or detach) a screen SAB: stop the old wait loop and read the new one from the full screen. */
 function attachScreen(pane: Pane, buffer: SharedArrayBuffer | null) {
   if (pane.screen) pane.screen.stopped = true;
   pane.screen = undefined;
+  // Kitty pixels belong to the previous SAB's frames; the parser worker resends them for the new one (SIGO-304).
+  pane.kittyImages.length = 0;
+  pane.renderer?.clearKitty();
   if (!buffer) return;
   try {
     const screen = openScreen(buffer);
@@ -160,6 +177,7 @@ function newPane(id: number, report: boolean, surface: number): Pane {
     screen: undefined,
     reads: [],
     surface,
+    kittyImages: [],
   };
 }
 
@@ -205,6 +223,13 @@ export const renderer: RendererCore = {
     const pane = updated(id);
     if (!pane) return;
     attachScreen(pane, buffer);
+    markDirty(pane);
+  },
+  putKittyImage(id, image) {
+    const pane = updated(id);
+    if (!pane) return;
+    if (pane.renderer) putKittyImage(pane.renderer, image);
+    else pane.kittyImages.push(image);
     markDirty(pane);
   },
   pushOverlay(id, overlay) {

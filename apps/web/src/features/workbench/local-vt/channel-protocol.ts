@@ -17,6 +17,7 @@ const size = z.number().int().min(1).max(0xffff);
 const bytes = z.instanceof(Uint8Array);
 const request = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
 const count = z.number().int().min(0).max(0xffff_ffff);
+const pixels = z.number().int().min(0).max(0xffff);
 /** Screen SAB frame corresponding to the result (SIGO-287): frame counter, history line count of that frame, and whether sync-output holds publishing. */
 const stamp = { frame: count, scrollback: count, held: z.boolean() };
 const point = z.strictObject({ x: count, y: count });
@@ -74,6 +75,8 @@ export const toChannelSchema = z.discriminatedUnion("t", [
   /** Take control + RESIZE (without waiting for receipt); subsequent input queues in worker until epoch confirmation. */
   z.strictObject({ t: z.literal("take"), mountId, takeId: mountId, cols: size, rows: size }),
   z.strictObject({ t: z.literal("resize"), mountId, cols: size, rows: size }),
+  /** Cell size in device pixels for kitty image geometry in the local VT (SIGO-304); not sent to Companion. */
+  z.strictObject({ t: z.literal("cell"), mountId, width: pixels, height: pixels }),
   /** Click fallback (SIGO-299): reply `redrawn` once the program finishes redrawing at this size (output pauses after PTY reaches this size). */
   z.strictObject({ t: z.literal("redraw"), mountId, cols: size, rows: size }),
   /** Input bytes already encoded on the main thread (keys, paste, IME-committed text). */
@@ -126,6 +129,26 @@ export const fromChannelSchema = z.discriminatedUnion("t", [
     mountId,
     buffer: z.custom<SharedArrayBuffer>((value) => value instanceof SharedArrayBuffer),
   }),
+  /**
+   * Pixels of a kitty image placed on this mount's screen (SIGO-304, transferred): straight-alpha RGBA. `frame` is the screen SAB
+   * frame that first referenced it; the renderer prunes by it.
+   */
+  z
+    .strictObject({
+      t: z.literal("kittyImage"),
+      mountId,
+      image: count,
+      generation: count,
+      frame: count,
+      width: size,
+      height: size,
+      imageWidth: count,
+      imageHeight: count,
+      rgba: z.custom<Uint8Array<ArrayBuffer>>(
+        (value) => value instanceof Uint8Array && value.buffer instanceof ArrayBuffer,
+      ),
+    })
+    .refine((value) => value.rgba.byteLength === value.width * value.height * 4, "image size"),
   /** PTY size reported by core (header cols/rows). */
   z.strictObject({ t: z.literal("size"), mountId, cols: size, rows: size }),
   /**

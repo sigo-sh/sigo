@@ -5,6 +5,7 @@
 //! One device draws multiple panes (SIGO-187): [`GpuShared`] holds the device, queue, two pipelines, and error slot, created once; each pane has a
 //! [`GpuRenderer`] holding only its own uniforms, instance buffers, and atlas textures. When a pane is dropped, those are released while the device and pipelines remain for other panes.
 //! Pane title bars are drawn as chrome images ([`crate::gpu_images`], SIGO-303) in the same pass, after the panes.
+//! Kitty images ([`crate::gpu_kitty`], SIGO-304) draw inside each pane: `z < 0` after cell backgrounds, `z >= 0` after the text.
 
 use std::fmt;
 use std::sync::{Arc, Mutex};
@@ -13,6 +14,7 @@ use crate::atlas::Atlas;
 use crate::color::Rgb;
 use crate::gpu_glyphs::{GlyphPages, GlyphPass, GlyphPipeline, Layer};
 use crate::gpu_images::{GpuImage, ImagePipeline};
+use crate::gpu_kitty::{ImageStamp, KittyLayer, KittyPipeline};
 use crate::scene::{Instance, Metrics, Scene, Update};
 use crate::scene::{
     flags::{PINNED, SOLID},
@@ -99,6 +101,8 @@ pub struct GpuShared {
     glyphs: GlyphPipeline,
     /// Chrome images (pane title bars, SIGO-303).
     images: ImagePipeline,
+    /// Kitty graphics placements (SIGO-304).
+    kitty: KittyPipeline,
     /// First uncaptured error reported by the device (validation error, device lost, etc.), taken and reported by the caller.
     error: Arc<Mutex<Option<String>>>,
 }
@@ -124,6 +128,8 @@ pub struct GpuRenderer {
     /// Last uniforms and backdrop instance written to the GPU (skips `queue.write_buffer` when unchanged).
     last_uniforms: Option<Uniforms>,
     last_backdrop: Option<Instance>,
+    /// Kitty images of this pane (SIGO-304).
+    kitty: KittyLayer,
 }
 
 /// Request a high-performance adapter and device. WebGPU and native do not bind to a surface (each target manages its own canvas); WebGL2 adapters
@@ -220,6 +226,7 @@ impl GpuShared {
         });
         let glyphs = GlyphPipeline::new(&device, format);
         let images = ImagePipeline::new(&device, format);
+        let kitty = KittyPipeline::new(&device, format);
         Self {
             device,
             queue,
@@ -228,6 +235,7 @@ impl GpuShared {
             bind_layout,
             glyphs,
             images,
+            kitty,
             error,
         }
     }
@@ -298,6 +306,7 @@ impl GpuRenderer {
         let glyphs = GlyphPass::new(device, &shared.glyphs, &uniforms, pages);
         let instances = Self::instance_buffer(device, 1);
         let backdrop = Self::instance_buffer(device, 1);
+        let kitty = KittyLayer::new(device, &shared.kitty);
         Self {
             shared: shared.clone(),
             uniforms,
@@ -312,6 +321,7 @@ impl GpuRenderer {
             scroll: 0.0,
             last_uniforms: None,
             last_backdrop: None,
+            kitty,
         }
     }
 
@@ -378,6 +388,50 @@ impl GpuRenderer {
         }
     }
 
+    /// Store kitty image pixels (straight-alpha RGBA) for image `id` (SIGO-304).
+    pub fn set_kitty_image(
+        &mut self,
+        id: u32,
+        stamp: ImageStamp,
+        width: u32,
+        height: u32,
+        rgba: &[u8],
+    ) {
+        self.kitty.set_image(
+            &self.shared.device,
+            &self.shared.queue,
+            id,
+            stamp,
+            width,
+            height,
+            rgba,
+        );
+    }
+
+    /// Kitty placements of SAB frame `frame` (packed words, SIGO-304).
+    pub fn set_kitty_placements(&mut self, words: &[u32], frame: u32) {
+        self.kitty.set_placements(words, frame);
+    }
+
+    /// Drop all kitty images of this pane (SIGO-304).
+    pub fn clear_kitty(&mut self) {
+        self.kitty.clear();
+    }
+
+    /// Lines the view is scrolled back into history (kitty placements follow the text, SIGO-304).
+    pub fn set_kitty_offset(&mut self, offset: i32) {
+        self.kitty.set_offset(offset);
+    }
+
+    /// Rebuild kitty placement geometry if anything changed; `metrics_changed` forces it.
+    pub fn upload_kitty(&mut self, metrics: &Metrics, metrics_changed: bool) {
+        if metrics_changed {
+            self.kitty.invalidate();
+        }
+        self.kitty
+            .upload(&self.shared.device, &self.shared.queue, metrics);
+    }
+
     /// Sub-row scroll (SIGO-192): shifts cells and glyphs down by `pixels` CSS pixels (scrollbar stays put), taking effect on the next draw.
     pub fn set_scroll(&mut self, pixels: f32) {
         self.scroll = pixels;
@@ -404,6 +458,11 @@ impl GpuRenderer {
                 .write_buffer(&self.uniforms, 0, bytemuck::bytes_of(&uniforms));
             self.last_uniforms = Some(uniforms);
         }
+        self.kitty.prepare(
+            &self.shared.queue,
+            viewport,
+            [uniforms.origin[0], uniforms.origin[1] + uniforms.scroll[0]],
+        );
         let backdrop = backdrop_instance(viewport, origin, background);
         if self.last_backdrop != Some(backdrop) {
             self.shared
@@ -414,7 +473,8 @@ impl GpuRenderer {
         true
     }
 
-    /// Record this pane into the caller's active single-canvas RenderPass: backdrop -> cells -> above-viewport row -> glyphs -> cursor & overlay -> overlay glyphs.
+    /// Record this pane into the caller's active single-canvas RenderPass: backdrop -> cells -> above-viewport row -> kitty images below text
+    /// -> glyphs -> cursor & overlay -> overlay glyphs -> kitty images above text.
     pub fn record_pane(&self, pass: &mut wgpu::RenderPass<'_>, clip: [u32; 4]) {
         let [x, y, width, height] = clip;
         if width == 0 || height == 0 {
@@ -440,6 +500,9 @@ impl GpuRenderer {
                 pass.draw(0..4, above);
             }
         }
+        if !self.kitty.is_empty() {
+            self.kitty.record(pass, false);
+        }
         self.glyphs.draw(pass, Layer::Cells);
         if !overlay.is_empty() {
             pass.set_pipeline(&self.shared.pipeline);
@@ -448,6 +511,9 @@ impl GpuRenderer {
             pass.draw(0..4, overlay);
         }
         self.glyphs.draw(pass, Layer::Overlay);
+        if !self.kitty.is_empty() {
+            self.kitty.record(pass, true);
+        }
     }
 }
 

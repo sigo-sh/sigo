@@ -1,4 +1,4 @@
-// Toolchain for wasm libghostty-vt: pinned Ghostty source, SIGO-239 search patch, Sigo wasm extension, Zig 0.16.
+// Toolchain for wasm libghostty-vt: pinned Ghostty source, SIGO-239 search patch, SIGO-304 kitty graphics patch, Sigo wasm extension, Zig 0.16.
 // Build-time only, never bundled into runtime. Pinned Ghostty source is cached in ~/.cache/sigo/ghostty/<commit>.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -23,6 +23,11 @@ export const searchPatchPath: string = join(
   packageRoot,
   "../../patches/ghostty-search-case-sensitive.patch",
 );
+/** Keeps kitty graphics in the freestanding (wasm) build (SIGO-304, ADR-0028). */
+export const kittyPatchPath: string = join(
+  packageRoot,
+  "../../patches/ghostty-wasm-kitty-graphics.patch",
+);
 export const extensionPath: string = join(packageRoot, "zig", "sigo_vt.zig");
 
 /** Hook point in lib_vt.zig where the wasm extension is attached: right after the last wasm allocator export. */
@@ -34,6 +39,7 @@ export interface GhosttyPin {
   readonly commit: string;
   readonly sha256: string;
   readonly searchExtensionSha256: string;
+  readonly kittyExtensionSha256: string;
   readonly zig: string;
 }
 
@@ -50,13 +56,21 @@ export function readPin(): GhosttyPin {
       typeof pin.searchExtensionSha256 === "string" &&
       /^[0-9a-f]{64}$/.test(pin.searchExtensionSha256)
     ) ||
+    !(
+      "kittyExtensionSha256" in pin &&
+      typeof pin.kittyExtensionSha256 === "string" &&
+      /^[0-9a-f]{64}$/.test(pin.kittyExtensionSha256)
+    ) ||
     !("zig" in pin && typeof pin.zig === "string")
   )
-    throw new Error("ghostty.json 需要 commit、源码与搜索扩展的 SHA-256，以及 Zig 版本。");
+    throw new Error(
+      "ghostty.json 需要 commit、源码、搜索扩展与 kitty 图片扩展的 SHA-256，以及 Zig 版本。",
+    );
   return {
     commit: pin.commit,
     sha256: pin.sha256,
     searchExtensionSha256: pin.searchExtensionSha256,
+    kittyExtensionSha256: pin.kittyExtensionSha256,
     zig: pin.zig,
   };
 }
@@ -65,10 +79,11 @@ export function sha256(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-/** Identity of build inputs: pinned commit, search patch digest, and wasm extension digest. Artifacts recorded in wasm.json must match. */
+/** Identity of build inputs: pinned commit, search and kitty graphics patch digests, and wasm extension digest. Artifacts recorded in wasm.json must match. */
 export interface BuildInputs {
   readonly ghosttyCommit: string;
   readonly searchExtensionSha256: string;
+  readonly kittyExtensionSha256: string;
   readonly wasmExtensionSha256: string;
 }
 
@@ -77,9 +92,13 @@ export function buildInputs(): BuildInputs {
   const search = sha256(readFileSync(searchPatchPath));
   if (search !== pin.searchExtensionSha256)
     throw new Error("Ghostty 搜索补丁 SHA-256 与 ghostty.json 的锁定值不符。");
+  const kitty = sha256(readFileSync(kittyPatchPath));
+  if (kitty !== pin.kittyExtensionSha256)
+    throw new Error("Ghostty kitty 图片补丁 SHA-256 与 ghostty.json 的锁定值不符。");
   return {
     ghosttyCommit: pin.commit,
     searchExtensionSha256: search,
+    kittyExtensionSha256: kitty,
     wasmExtensionSha256: sha256(readFileSync(extensionPath)),
   };
 }
@@ -122,7 +141,7 @@ async function ensureGhosttySource(pin: GhosttyPin): Promise<string> {
 }
 
 /**
- * Prepare build source under package target/: pinned commit + search patch + wasm extension (copy zig/sigo_vt.zig and
+ * Prepare build source under package target/: pinned commit + search and kitty graphics patches + wasm extension (copy zig/sigo_vt.zig and
  * import it from lib_vt.zig's wasm export block). The shared cache is read-only input.
  */
 export async function prepareSource(inputs: BuildInputs): Promise<string> {
@@ -131,7 +150,7 @@ export async function prepareSource(inputs: BuildInputs): Promise<string> {
   if (readFileSync(join(source, ".sigo-ghostty-commit"), "utf8").trim() !== pin.commit)
     throw new Error("Ghostty 源码提交标记与锁定值不符。");
   const root = join(packageRoot, "target", "ghostty-source");
-  const id = `${pin.commit.slice(0, 12)}-${inputs.searchExtensionSha256.slice(0, 12)}-${inputs.wasmExtensionSha256.slice(0, 12)}`;
+  const id = `${pin.commit.slice(0, 12)}-${inputs.searchExtensionSha256.slice(0, 12)}-${inputs.kittyExtensionSha256.slice(0, 12)}-${inputs.wasmExtensionSha256.slice(0, 12)}`;
   const output = join(root, id);
   const marker = ".sigo-wasm-inputs";
   if (existsSync(join(output, marker))) return output;
@@ -144,11 +163,12 @@ export async function prepareSource(inputs: BuildInputs): Promise<string> {
     // Do not carry over zig-out / .zig-cache from a previous build.
     rmSync(join(staged, "zig-out"), { recursive: true, force: true });
     rmSync(join(staged, ".zig-cache"), { recursive: true, force: true });
-    execFileSync("git", ["apply", "--no-index", searchPatchPath], {
-      cwd: staged,
-      env: { ...process.env, GIT_CEILING_DIRECTORIES: dirname(staged) },
-      stdio: "inherit",
-    });
+    for (const patch of [searchPatchPath, kittyPatchPath])
+      execFileSync("git", ["apply", "--no-index", patch], {
+        cwd: staged,
+        env: { ...process.env, GIT_CEILING_DIRECTORIES: dirname(staged) },
+        stdio: "inherit",
+      });
     cpSync(extensionPath, join(staged, "src", "sigo_vt.zig"));
     const libVt = join(staged, "src", "lib_vt.zig");
     const text = readFileSync(libVt, "utf8");

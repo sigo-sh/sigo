@@ -62,6 +62,21 @@ export class WebRenderer {
   ): void;
   /** Sub-row scroll (SIGO-192): call after setOverlay, in CSS pixels. */
   setScroll(pixels: number): void;
+  /** Kitty image pixels (straight-alpha RGBA) for image `id` (SIGO-304). */
+  setKittyImage(
+    id: number,
+    generation: number,
+    frame: number,
+    width: number,
+    height: number,
+    rgba: Uint8Array,
+  ): void;
+  /** Kitty placements read with screen SAB frame `frame`. */
+  setKittyPlacements(words: Uint32Array, frame: number): void;
+  /** Lines the view is scrolled back into history. */
+  setKittyOffset(offset: number): void;
+  /** Drop every kitty image texture and placement (screen SAB replaced). */
+  clearKitty(): void;
   /** Search matches (SIGO-192): each `[startRow, startCol, endRow, endCol]`, `active` is current index (-1 = none). */
   setMatches(spans: Uint32Array, active: number): void;
   /** Predictive echo (SIGO-191): cell encoding matches preedit, `cursor` is `[col, row]` or empty; throws on invalid input. */

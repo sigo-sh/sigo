@@ -3,7 +3,11 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/patches/ghostty-search-case-sensitive.patch"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/patches/ghostty-search-case-sensitive.patch",
+        "$TURBO_ROOT$/patches/ghostty-wasm-kitty-graphics.patch"
+      ],
       "outputs": ["dist/**"],
       "env": ["SIGO_TERMINAL_VT_PREBUILT", "SIGO_TERMINAL_VT_PREBUILD_BASE"],
       "passThroughEnv": ["ZIG", "GHOSTTY_SRC", "CI", "XDG_CACHE_HOME"]

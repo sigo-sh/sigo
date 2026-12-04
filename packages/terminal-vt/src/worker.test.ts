@@ -217,3 +217,51 @@ describe.runIf(available)("解析 worker 调度与积压发布节制（SIGO-323�
     expect(screen.lines()[0]).toBe("FIRST");
   });
 });
+
+describe.runIf(available)("kitty image placements and pixels (SIGO-304)", () => {
+  beforeAll(async () => {
+    module = await loadVtModule();
+  });
+
+  const pixel = Buffer.from([10, 20, 30, 255]).toString("base64");
+  const place = (id: number) => encoder.encode(`\x1b_Ga=T,f=32,s=1,v=1,i=${id},q=2;${pixel}\x1b\\`);
+
+  it("publishes placements with the frame and sends pixels once per placed image", async () => {
+    const worker = await initMemoryWorker();
+    worker.deliver({ t: "mount", id: "a", cols: 20, rows: 5, scrollback: 100 });
+    worker.deliver({ t: "cell", id: "a", width: 8, height: 16 });
+    const buffer = worker.screens.get("a");
+    if (!buffer) throw new Error("no screen SAB");
+    const screen = new ScreenReader(buffer);
+
+    const flush = () => worker.request((req) => ({ t: "flush", req }));
+    worker.deliver({ t: "write", id: "a", bytes: place(11) });
+    await flush();
+    const snapshot = screen.read();
+    expect(snapshot?.placements.length).toBe(16);
+    expect(snapshot?.placements[0]).toBe(11);
+    const images = () => worker.posted.filter((message) => message.t === "image");
+    expect(images()).toHaveLength(1);
+    expect(images()[0]).toMatchObject({
+      id: "a",
+      image: 11,
+      frame: snapshot?.frame,
+      width: 1,
+      height: 1,
+    });
+    expect(Array.from((images()[0] as { rgba: Uint8Array }).rgba)).toEqual([10, 20, 30, 255]);
+
+    // Text output republishes the same placement without resending pixels.
+    worker.deliver({ t: "write", id: "a", bytes: encoder.encode("text") });
+    await flush();
+    expect(images()).toHaveLength(1);
+
+    // Deleting forgets the image, so placing the same id again sends the new pixels.
+    worker.deliver({ t: "write", id: "a", bytes: encoder.encode("\x1b_Ga=d,d=A,q=2\x1b\\") });
+    await flush();
+    expect(screen.read()?.placements.length).toBe(0);
+    worker.deliver({ t: "write", id: "a", bytes: place(11) });
+    await flush();
+    expect(images()).toHaveLength(2);
+  });
+});

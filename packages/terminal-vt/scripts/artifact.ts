@@ -31,19 +31,24 @@ export function readManifest(root: string): WasmManifest {
     !("release" in raw && typeof raw.release === "string") ||
     !("ghosttyCommit" in raw && typeof raw.ghosttyCommit === "string") ||
     !("searchExtensionSha256" in raw && typeof raw.searchExtensionSha256 === "string") ||
+    !("kittyExtensionSha256" in raw && typeof raw.kittyExtensionSha256 === "string") ||
     !("wasmExtensionSha256" in raw && typeof raw.wasmExtensionSha256 === "string") ||
     !("sha256" in raw && typeof raw.sha256 === "string") ||
-    ![raw.searchExtensionSha256, raw.wasmExtensionSha256, raw.sha256].every((value) =>
-      HEX64.test(value),
-    )
+    ![
+      raw.searchExtensionSha256,
+      raw.kittyExtensionSha256,
+      raw.wasmExtensionSha256,
+      raw.sha256,
+    ].every((value) => HEX64.test(value))
   )
     throw new Error(
-      "wasm.json 需要 release、ghosttyCommit 与 searchExtensionSha256 / wasmExtensionSha256 / sha256。",
+      "wasm.json 需要 release、ghosttyCommit 与 searchExtensionSha256 / kittyExtensionSha256 / wasmExtensionSha256 / sha256。",
     );
   return {
     release: raw.release,
     ghosttyCommit: raw.ghosttyCommit,
     searchExtensionSha256: raw.searchExtensionSha256,
+    kittyExtensionSha256: raw.kittyExtensionSha256,
     wasmExtensionSha256: raw.wasmExtensionSha256,
     sha256: raw.sha256,
   };
@@ -59,6 +64,8 @@ export function staleReason(manifest: WasmManifest, inputs: BuildInputs): string
     return `wasm.json 的 Ghostty ${manifest.ghosttyCommit.slice(0, 8)} 与锁定的 ${inputs.ghosttyCommit.slice(0, 8)} 不一致`;
   if (manifest.searchExtensionSha256 !== inputs.searchExtensionSha256)
     return "wasm.json 的搜索补丁摘要与当前补丁不一致";
+  if (manifest.kittyExtensionSha256 !== inputs.kittyExtensionSha256)
+    return "wasm.json 的 kitty 图片补丁摘要与当前补丁不一致";
   if (manifest.wasmExtensionSha256 !== inputs.wasmExtensionSha256)
     return "wasm.json 的 wasm 扩展摘要与 zig/sigo_vt.zig 不一致";
   return undefined;

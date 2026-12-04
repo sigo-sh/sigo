@@ -67,6 +67,8 @@ const mountRoutes = new Map<number, string>();
  */
 const firstScreens = new Map<number, FirstScreen>();
 const ptySizes = new Map<number, { cols: number; rows: number }>();
+/** Cell size in device pixels per mount (SIGO-304), applied when the engine mounts the terminal. */
+const cells = new Map<number, { width: number; height: number }>();
 /** Click fallback: mounts waiting for program to finish redrawing at new size (SIGO-299). */
 const redraws = new Map<number, RedrawWait>();
 /** Whether each mount's program redraws on SIGWINCH (SIGO-296): click fallback decides whether to wait based on this. */
@@ -120,9 +122,8 @@ function watchRedraw(mountId: number, grid: { cols: number; rows: number }) {
     });
   });
 }
-function post(message: FromChannel) {
-  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Worker.postMessage has no targetOrigin
-  scope.postMessage(message);
+function post(message: FromChannel, transfer: Transferable[] = []) {
+  scope.postMessage(message, transfer);
 }
 
 function routeOf(key: string): Route {
@@ -205,6 +206,7 @@ function forget(id: number) {
   firstScreens.get(id)?.dispose();
   firstScreens.delete(id);
   ptySizes.delete(id);
+  cells.delete(id);
   forgetWinch(id);
   tiers.unmount(id);
   const redraw = redraws.get(id);
@@ -347,6 +349,10 @@ function handle(message: ToChannel) {
           else if (event.kind === "clipboard" && event.target === "standard")
             post({ t: "clipboard", mountId: Number(event.id), text: event.text });
           else if (event.kind === "remount") for (const id of event.ids) restart(Number(id));
+          else if (event.kind === "image") {
+            const { kind: _kind, id, ...pixels } = event;
+            post({ t: "kittyImage", mountId: Number(id), ...pixels }, [pixels.rgba.buffer]);
+          }
         },
       });
       for (const { route, record } of early.splice(0)) receive(route, record);
@@ -367,6 +373,8 @@ function handle(message: ToChannel) {
           post,
           mountEngine: (grid) => {
             engine?.mount(id, { ...grid, history: tiers.tier(mountId) ?? "recent" });
+            const cell = cells.get(mountId);
+            if (cell) engine?.setCellSize(id, cell.width, cell.height);
             if (focusedMountId === mountId) engine?.setPriority(id);
           },
           resizeEngine: (grid) => engine?.resize(id, grid.cols, grid.rows),
@@ -407,6 +415,12 @@ function handle(message: ToChannel) {
     }
     case "resize":
       mounts.get(message.mountId)?.resize({ cols: message.cols, rows: message.rows });
+      return;
+    case "cell":
+      if (!mounts.has(message.mountId)) return;
+      cells.set(message.mountId, { width: message.width, height: message.height });
+      if (mounts.get(message.mountId)?.engineMounted)
+        engine?.setCellSize(String(message.mountId), message.width, message.height);
       return;
     case "redraw":
       if (mounts.has(message.mountId))

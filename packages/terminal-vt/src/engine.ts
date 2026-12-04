@@ -2,6 +2,7 @@
 // scrollback reads, search, and events. React-free; platform differences (how workers are spawned) are provided via `spawn`.
 import {
   parseFromWorker,
+  type KittyImagePixels,
   parseHistory,
   parseSearchResult,
   parseStats,
@@ -17,6 +18,8 @@ import {
 } from "./vt.ts";
 
 /** Main-thread worker port: adapted separately by browser Worker and Node worker_threads. */
+export type { KittyImagePixels } from "./protocol.ts";
+
 export interface WorkerPort {
   postMessage(message: ToWorker, transfer?: Transferable[]): void;
   listen(handler: (message: unknown) => void): void;
@@ -31,6 +34,8 @@ export type EngineEvent =
   | { readonly kind: "screen"; readonly id: string; readonly buffer: SharedArrayBuffer }
   | { readonly kind: "title"; readonly id: string; readonly title: string }
   | { readonly kind: "bell"; readonly id: string }
+  /** Pixels of a kitty image placed on this terminal's screen (SIGO-304); see `KittyImagePixels` for cache pruning. */
+  | ({ readonly kind: "image"; readonly id: string } & KittyImagePixels)
   | {
       readonly kind: "clipboard";
       readonly id: string;
@@ -93,6 +98,9 @@ interface TerminalState {
   rows: number;
   history: HistoryTier;
   buffer: SharedArrayBuffer | undefined;
+  /** Cell size in device pixels (0 = unknown), resent after a worker rebuild. */
+  cellWidth: number;
+  cellHeight: number;
 }
 
 function scrollbackOf(tier: HistoryTier): number {
@@ -170,6 +178,12 @@ export class TerminalEngine {
         this.#emit({ kind: "screen", id: message.id, buffer: message.buffer });
         return;
       }
+      case "image": {
+        if (this.#terminals.get(message.id)?.slot !== slot) return;
+        const { t: _t, ...pixels } = message;
+        this.#emit({ kind: "image", ...pixels });
+        return;
+      }
       case "title":
       case "bell":
       case "clipboard": {
@@ -224,6 +238,13 @@ export class TerminalEngine {
         rows: state.rows,
         scrollback: scrollbackOf(state.history),
       });
+      if (state.cellWidth > 0 || state.cellHeight > 0)
+        send(slot.port, {
+          t: "cell",
+          id,
+          width: state.cellWidth,
+          height: state.cellHeight,
+        });
     }
     if (this.#prioritySlot === slot && this.#priorityId !== undefined)
       send(slot.port, { t: "priority", id: this.#priorityId });
@@ -307,8 +328,20 @@ export class TerminalEngine {
         candidate.ids.size < best.ids.size ? candidate : best,
       );
     slot.ids.add(id);
-    this.#terminals.set(id, { slot, cols, rows, history, buffer: undefined });
+    const cellWidth = existing?.cellWidth ?? 0;
+    const cellHeight = existing?.cellHeight ?? 0;
+    this.#terminals.set(id, {
+      slot,
+      cols,
+      rows,
+      history,
+      buffer: undefined,
+      cellWidth,
+      cellHeight,
+    });
     send(slot.port, { t: "mount", id, cols, rows, scrollback: scrollbackOf(history) });
+    if (cellWidth > 0 || cellHeight > 0)
+      send(slot.port, { t: "cell", id, width: cellWidth, height: cellHeight });
   }
 
   unmount(id: string): void {
@@ -361,6 +394,19 @@ export class TerminalEngine {
     state.cols = cols;
     state.rows = rows;
     send(state.slot.port, { t: "resize", id, cols, rows });
+  }
+
+  /** Cell size in device pixels (0 = unknown): kitty placements convert between image pixels and cells with it (SIGO-304). */
+  setCellSize(id: string, width: number, height: number): void {
+    const state = this.#terminals.get(id);
+    if (!state) return;
+    const nextWidth = Math.max(0, Math.min(0xffff, Math.round(width) || 0));
+    const nextHeight = Math.max(0, Math.min(0xffff, Math.round(height) || 0));
+    if (state.cellWidth === nextWidth && state.cellHeight === nextHeight) return;
+    this.#drainWrites();
+    state.cellWidth = nextWidth;
+    state.cellHeight = nextHeight;
+    send(state.slot.port, { t: "cell", id, width: nextWidth, height: nextHeight });
   }
 
   setHistory(id: string, tier: HistoryTier): void {

@@ -60,6 +60,7 @@ function applyOverlay(target: WebRenderer, overlay: RendererOverlay) {
   );
   // Sub-row scroll and search matches (SIGO-192): one entry point each, reset/clear when absent.
   target.setScroll(overlay.scroll ?? 0);
+  target.setKittyOffset(overlay.offset ?? 0);
   target.setMatches(overlay.matches?.spans ?? NONE, overlay.matches?.active ?? -1);
   // Predictive echo (SIGO-191): separate entry point, clear when absent.
   const prediction = overlay.prediction;

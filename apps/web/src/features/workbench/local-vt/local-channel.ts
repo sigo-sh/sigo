@@ -54,6 +54,8 @@ export interface LocalMount {
   /** Click fallback (SIGO-299): emits a `redrawn` event once the program finishes redrawing at this size. */
   redraw(cols: number, rows: number): void;
   resize(cols: number, rows: number): void;
+  /** Cell size in device pixels for kitty image geometry in the local VT (SIGO-304). */
+  setCellSize(width: number, height: number): void;
   setVisible(visible: boolean): void;
   /** Notify local channel and parse worker when pane gains focus to boost scheduling priority for this mount (SIGO-323). */
   focus(): void;
@@ -226,6 +228,7 @@ async function createLocalChannel(): Promise<LocalChannel> {
           return takeId;
         },
         resize: (cols, rows) => post({ t: "resize", mountId: id, cols, rows }),
+        setCellSize: (width, height) => post({ t: "cell", mountId: id, width, height }),
         redraw: (cols, rows) => post({ t: "redraw", mountId: id, cols, rows }),
         setVisible: (next) => post({ t: "visibility", mountId: id, visible: next }),
         focus: () => post({ t: "focus", mountId: id }),

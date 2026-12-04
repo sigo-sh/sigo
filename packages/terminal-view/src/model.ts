@@ -105,6 +105,8 @@ export interface ExternalRendererLook {
  *   (viewport coordinates, closed interval), and `active` is the active match index (-1 = active match is outside viewport).
  *   Optional (defaults to null).
  * - `selection.rectangle` (SIGO-192): rectangular selection (endpoints are top-left and bottom-right corners).
+ * - `offset` (SIGO-304): whole lines scrolled back into history; screen row r shows on viewport row r + offset, and kitty
+ *   images packed with the screen move by the same amount. Optional (defaults to 0).
  * - `prediction` (SIGO-191): locally predicted echo text, 3 words each `[col, row, width | codeUnits << 16]` (screen cell
  *   coordinates) plus predicted cursor; the renderer draws with prediction style (text + thin underline) and draws the
  *   cursor at `cursor`. Not pushed while scrolled back. Optional (defaults to null).
@@ -137,6 +139,7 @@ export interface ExternalRendererOverlay {
     readonly scrolled: boolean;
   } | null;
   readonly preedit: { readonly cells: Uint32Array; readonly text: string } | null;
+  readonly offset?: number;
   readonly prediction?: {
     readonly cells: Uint32Array;
     readonly text: string;

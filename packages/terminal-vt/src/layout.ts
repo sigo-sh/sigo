@@ -24,6 +24,8 @@ export const INFO = {
   historyCols: 13,
   /** Non-DEC mode state needed for key encoding; bits defined in {@link KEY_FLAGS}. */
   keyFlags: 14,
+  /** Number of kitty image placements packed with this capture (SIGO-304). */
+  placements: 15,
 } as const;
 
 /** Bits in info.keyFlags. */
@@ -186,4 +188,81 @@ export function rawRowText(
       for (const extra of extras.graphemes.get(x) ?? []) text += String.fromCodePoint(extra);
   }
   return text;
+}
+
+/** Most kitty image placements packed per capture (SIGO-304); beyond this, the ones closest to the screen bottom are kept. */
+export const MAX_PLACEMENTS = 64;
+/** u32 words per packed kitty placement. */
+export const PLACEMENT_WORDS = 16;
+
+/**
+ * Packed kitty placement fields (must match zig/sigo_vt.zig `Placement`). `col` / `row` / `z` are i32 stored as u32; `row` is relative to the
+ * first screen row (negative once scrolled into history). Pixel fields are device pixels at the cell size given with the VT resize.
+ * `sourceX..sourceHeight` are in original image pixels (`imageWidth` x `imageHeight`).
+ */
+export const PLACEMENT = {
+  image: 0,
+  generation: 1,
+  col: 2,
+  row: 3,
+  xOffset: 4,
+  yOffset: 5,
+  width: 6,
+  height: 7,
+  sourceX: 8,
+  sourceY: 9,
+  sourceWidth: 10,
+  sourceHeight: 11,
+  z: 12,
+  gridRows: 13,
+  imageWidth: 14,
+  imageHeight: 15,
+} as const;
+
+/** One decoded kitty placement (see {@link PLACEMENT}). */
+export interface KittyPlacement {
+  readonly image: number;
+  readonly generation: number;
+  readonly col: number;
+  readonly row: number;
+  readonly xOffset: number;
+  readonly yOffset: number;
+  readonly width: number;
+  readonly height: number;
+  readonly sourceX: number;
+  readonly sourceY: number;
+  readonly sourceWidth: number;
+  readonly sourceHeight: number;
+  readonly z: number;
+  readonly gridRows: number;
+  readonly imageWidth: number;
+  readonly imageHeight: number;
+}
+
+/** Decode `count` packed placements starting at `offset`. */
+export function decodePlacements(words: Uint32Array, count: number, offset = 0): KittyPlacement[] {
+  const placements: KittyPlacement[] = [];
+  for (let index = 0; index < Math.min(count, MAX_PLACEMENTS); index += 1) {
+    const base = offset + index * PLACEMENT_WORDS;
+    const word = (field: number) => words[base + field] ?? 0;
+    placements.push({
+      image: word(PLACEMENT.image),
+      generation: word(PLACEMENT.generation),
+      col: word(PLACEMENT.col) | 0,
+      row: word(PLACEMENT.row) | 0,
+      xOffset: word(PLACEMENT.xOffset),
+      yOffset: word(PLACEMENT.yOffset),
+      width: word(PLACEMENT.width),
+      height: word(PLACEMENT.height),
+      sourceX: word(PLACEMENT.sourceX),
+      sourceY: word(PLACEMENT.sourceY),
+      sourceWidth: word(PLACEMENT.sourceWidth),
+      sourceHeight: word(PLACEMENT.sourceHeight),
+      z: word(PLACEMENT.z) | 0,
+      gridRows: word(PLACEMENT.gridRows),
+      imageWidth: word(PLACEMENT.imageWidth),
+      imageHeight: word(PLACEMENT.imageHeight),
+    });
+  }
+  return placements;
 }

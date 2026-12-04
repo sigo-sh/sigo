@@ -457,6 +457,9 @@ function openSurfacePane(wiring: SurfacePaneWiring): TerminalRenderer {
       screenWords = buffer ? new Int32Array(buffer) : undefined;
       send((core) => core.attachScreen(pane, buffer));
     },
+    putKittyImage(image) {
+      send((core) => core.putKittyImage(pane, image));
+    },
     get appearance() {
       return appliedLook;
     },

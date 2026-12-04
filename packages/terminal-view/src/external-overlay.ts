@@ -157,6 +157,7 @@ export function buildOverlay(input: OverlayInput): ExternalRendererOverlay {
     preedit: packPreedit(input),
     prediction: packPrediction(input),
     scroll: between(input) ? (input.fraction ?? 0) * input.cellHeight : 0,
+    offset: input.offset,
     matches: input.matches ?? null,
   };
 }
@@ -192,6 +193,7 @@ export function sameOverlay(a: ExternalRendererOverlay, b: ExternalRendererOverl
     sameFields(a.link, b.link) &&
     sameFields(a.scrollbar, b.scrollbar) &&
     (a.scroll ?? 0) === (b.scroll ?? 0) &&
+    (a.offset ?? 0) === (b.offset ?? 0) &&
     sameMatches(a.matches ?? null, b.matches ?? null)
   );
 }

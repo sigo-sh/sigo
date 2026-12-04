@@ -26,6 +26,7 @@ use crate::font::{FontStack, premultiply};
 use crate::gpu::{GpuRenderer, GpuShared, request_device};
 use crate::gpu_glyphs::GlyphPages;
 use crate::gpu_images::{GpuImage, ImageDraw};
+use crate::gpu_kitty::ImageStamp;
 use crate::grid::Grid;
 use crate::overlay::{LinkSpan, Overlay, Scrollbar, SelectionColors, Span};
 use crate::scene::{CursorLook, CursorStyle, Inputs, Metrics, Scene};
@@ -392,6 +393,8 @@ pub struct WebRenderer {
     metrics: Metrics,
     cursor: CursorLook,
     overlay: Overlay,
+    /// Metrics the kitty placement geometry was last built with (SIGO-304).
+    kitty_metrics: Option<Metrics>,
 }
 
 impl WebRenderer {
@@ -413,6 +416,7 @@ impl WebRenderer {
             metrics: Metrics::default(),
             cursor: CursorLook::default(),
             overlay: Overlay::default(),
+            kitty_metrics: None,
         })
     }
 }
@@ -758,9 +762,51 @@ impl WebRenderer {
         let mut gpu = self.gpu.borrow_mut();
         gpu.upload_glyphs(pages, atlas, std::mem::take(&mut self.glyphs_switched));
         gpu.upload_instances(&self.scene, &update);
+        let metrics_changed = self.kitty_metrics != Some(self.metrics);
+        self.kitty_metrics = Some(self.metrics);
+        gpu.upload_kitty(&self.metrics, metrics_changed);
         let after_generation = atlas.generation();
         self.glyph_generation = after_generation;
         after_generation != before_generation
+    }
+
+    /// Pixels of kitty image `id` (8-bit straight-alpha RGBA, `width` x `height`; SIGO-304). `generation` and `frame` come from the
+    /// parser worker: placements draw only with matching pixels, and pixels sent for `frame` survive placements read for older frames.
+    #[wasm_bindgen(js_name = setKittyImage)]
+    pub fn set_kitty_image(
+        &mut self,
+        id: u32,
+        generation: u32,
+        frame: u32,
+        width: u32,
+        height: u32,
+        rgba: &[u8],
+    ) {
+        self.gpu.borrow_mut().set_kitty_image(
+            id,
+            ImageStamp { generation, frame },
+            width,
+            height,
+            rgba,
+        );
+    }
+
+    /// Kitty placements read with screen SAB frame `frame` (packed words, layout in `gpu_kitty`).
+    #[wasm_bindgen(js_name = setKittyPlacements)]
+    pub fn set_kitty_placements(&mut self, words: &[u32], frame: u32) {
+        self.gpu.borrow_mut().set_kitty_placements(words, frame);
+    }
+
+    /// Drop every kitty image texture and placement (screen SAB replaced).
+    #[wasm_bindgen(js_name = clearKitty)]
+    pub fn clear_kitty(&mut self) {
+        self.gpu.borrow_mut().clear_kitty();
+    }
+
+    /// Lines the view is scrolled back into history: kitty placements move with the text.
+    #[wasm_bindgen(js_name = setKittyOffset)]
+    pub fn set_kitty_offset(&mut self, offset: i32) {
+        self.gpu.borrow_mut().set_kitty_offset(offset);
     }
 
     /// Shared atlas was cleared again after scene preparation (another pane filled the atlas in the same frame): must prepare again.
