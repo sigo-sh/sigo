@@ -426,7 +426,8 @@
 }
 
 /* DeskShell board has four regions: sidebar (264px, full height) | tab bar 52px / pane area / status bar 30px. On narrow viewports the sidebar stacks on top.
-   The shell sits directly on the ground; sidebar, tab bar, and status bar draw no background or dividers; only panes are cards (decisions 0021, 0055, 0058). */
+   The shell sits directly on the ground; sidebar, tab bar, and status bar draw no background or dividers; only panes are cards (decisions 0021, 0055, 0058).
+   DeskShell sidebar track transition (ADR-0010 Addendum): expanding uses moderate (250ms), collapsing uses faster base (200ms). */
 .workbench-shell {
   display: grid;
   grid-template-columns: 264px minmax(0, 1fr);
@@ -437,6 +438,7 @@
     "sidebar status";
   height: 100dvh;
   background: var(--surface-ground);
+  transition: grid-template-columns var(--duration-moderate) var(--ease-emphasized);
 }
 .window-scene-slot {
   display: contents;
@@ -475,11 +477,23 @@
 }
 .workbench-sidebar {
   grid-area: sidebar;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  justify-content: flex-end;
+  font-size: 13px;
+  line-height: 18px;
+}
+/* Fixed-width inner track anchored to the sidebar's right edge so collapsing slides the panel cleanly out the left window edge without wrapping content. */
+.workbench-sidebar-inner {
+  width: 264px;
+  flex: none;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  font-size: 13px;
-  line-height: 18px;
+  opacity: 1;
+  transition: opacity var(--duration-moderate) var(--ease-enter);
 }
 /* Sidebar top row matches tab bar height (52px): desktop traffic lights sit on the left, collapse and new-terminal buttons on the right. */
 .workbench-titlebar {
@@ -490,13 +504,26 @@
   justify-content: flex-end;
   gap: 4px;
   padding: 0 12px 0 18px;
+  opacity: 1;
+  transition: opacity var(--duration-base) var(--ease-enter);
 }
-/* Collapse sidebar: hide the entire column so the main area fills the width; the expand button moves to the far left of the tab bar (see Workbench). */
+/* Collapse sidebar: animate column to 0px so the main area fills the width; exit is faster than enter (ADR-0010). */
 .workbench-shell[data-sidebar="collapsed"] {
-  grid-template-columns: 0 minmax(0, 1fr);
+  grid-template-columns: 0px minmax(0, 1fr);
+  transition-duration: var(--duration-base);
 }
-.workbench-shell[data-sidebar="collapsed"] .workbench-sidebar {
-  display: none;
+.workbench-shell[data-sidebar="collapsed"] .workbench-sidebar-inner {
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-exit);
+}
+/* Fade sidebar header controls faster on collapse so they clear before passing beneath macOS traffic lights. */
+.workbench-shell[data-sidebar="collapsed"] .workbench-titlebar {
+  opacity: 0;
+  transition: opacity var(--duration-instant) var(--ease-exit);
+}
+/* Once settled collapsed, hide from rendering and hit-testing while keeping InboxPanel and live watchers mounted. */
+.workbench-shell[data-sidebar-phase="collapsed"] .workbench-sidebar {
+  visibility: hidden;
 }
 .workbench-tabs {
   grid-area: tabs;
@@ -506,6 +533,49 @@
   gap: 6px;
   padding: 0 10px 0 12px;
   font-size: 13px;
+  transition: padding-left var(--duration-moderate) var(--ease-emphasized);
+}
+.workbench-shell[data-sidebar="collapsed"] .workbench-tabs {
+  transition-duration: var(--duration-base);
+}
+/* Collapsed-only tab-bar controls (expand button, Space breadcrumb) reveal in lockstep with the sidebar track so tabs move monotonically without a frame-0 back-jump. */
+.workbench-tabs-reveal {
+  display: grid;
+  grid-template-columns: 1fr;
+  flex: none;
+  opacity: 1;
+  margin-right: 0;
+  transition:
+    grid-template-columns var(--duration-base) var(--ease-emphasized),
+    opacity var(--duration-fast) var(--ease-enter),
+    margin-right var(--duration-base) var(--ease-emphasized);
+}
+.workbench-tabs-reveal-inner {
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  padding: 2px;
+  margin: -2px;
+}
+.workbench-shell[data-sidebar-phase="collapsing"] .workbench-tabs-reveal[data-reveal="in"] {
+  @starting-style {
+    grid-template-columns: 0fr;
+    opacity: 0;
+    margin-right: -6px;
+  }
+}
+.workbench-tabs-reveal[data-reveal="out"] {
+  grid-template-columns: 0fr;
+  opacity: 0;
+  margin-right: -6px;
+  pointer-events: none;
+  transition:
+    grid-template-columns var(--duration-moderate) var(--ease-emphasized),
+    opacity var(--duration-fast) var(--ease-exit),
+    margin-right var(--duration-moderate) var(--ease-emphasized);
 }
 /* Selected tab and pane switch in the same commit; inherited colors on child elements must also take effect on that frame. */
 .workbench-tabs [role="tab"],
@@ -532,7 +602,11 @@
   margin-top: auto;
 }
 .workbench-shell[data-core="lost"] {
-  & :is(.workspace-tree, .workbench-tabs > :not(button)) {
+  &
+    :is(
+      .workspace-tree,
+      .workbench-tabs > :not(button, [data-slot="sidebar-expand-slot"], [data-reveal="out"])
+    ) {
     opacity: 0.45;
     filter: saturate(0);
     pointer-events: none;
@@ -560,9 +634,21 @@
       "tabs"
       "panes"
       "status";
+    transition: none;
   }
   .workbench-sidebar {
     max-height: 50dvh;
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+  .workbench-sidebar-inner {
+    width: auto;
+    flex: 1;
+    transition: none;
+  }
+  .workbench-tabs,
+  .workbench-tabs-reveal {
+    transition: none;
   }
   :root:not([data-titlebar="inset"]) .workbench-titlebar {
     display: none;
@@ -575,6 +661,9 @@
       "panes"
       "status";
   }
+  .workbench-shell[data-sidebar="collapsed"] .workbench-sidebar {
+    display: none;
+  }
 }
 
 /* macOS desktop window has no system title bar (hiddenInset): the sidebar top row, empty tab bar space, and top header drag the window,
@@ -586,6 +675,7 @@
   /* Electron still registers clipped background tab bars whose drag regions would cover foreground buttons. */
   &
     :is(.workbench-titlebar, .workbench-tabs, body > #root > header, .window-drag):not(
+      [data-sidebar="collapsed"] .workbench-titlebar,
       [data-scene-role="hidden"] *,
       [data-layer-hidden] *
     ) {

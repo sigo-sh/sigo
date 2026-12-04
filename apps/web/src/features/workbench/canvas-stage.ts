@@ -228,6 +228,7 @@ export class CanvasStage {
   #stackRows = false;
   #seq = 0;
   #disposed = false;
+  #gridDeferred = false;
   readonly #presize = new PresizePlanner<StagePane>({
     schedule(ms, run) {
       const timer = setTimeout(run, ms);
@@ -379,6 +380,16 @@ export class CanvasStage {
   setActive(active: boolean): void {
     this.#presize.setActive(active);
     if (active) this.relayout();
+  }
+
+  /**
+   * Defer reporting PTY grid changes while the shell sidebar animates (ADR-0010 Addendum): cards and canvas keep repositioning every frame,
+   * while foreground terminals receive one final resize when the transition settles instead of a per-frame SIGWINCH burst.
+   */
+  setGridDeferred(deferred: boolean): void {
+    if (this.#gridDeferred === deferred) return;
+    this.#gridDeferred = deferred;
+    if (!deferred) this.relayout(true);
   }
 
   /** Divider drag draft: synchronously relayout (cards, canvas, and grids update in the same pointermove). */
@@ -578,6 +589,7 @@ export class CanvasStage {
         // computing grids first so the take-control target is ready immediately on first display (SIGO-290).
         const cell = entry.lastCell ?? this.#typicalCell;
         if (!cell) continue;
+        if (this.#gridDeferred) continue;
         const grid = paneGridFor(clip, cell);
         entry.onGrid(grid);
         if (entry.presize) this.#presize.note(entry, grid, entry.presize);

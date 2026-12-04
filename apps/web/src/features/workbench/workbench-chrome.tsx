@@ -10,6 +10,7 @@ import { accountSessionQuery } from "../account/account-session.ts";
 import { useDesktopAccount } from "../desktop/use-desktop.ts";
 import { AddPhoneFooterButton } from "../devices/desktop-add-phone.tsx";
 import { useSettingsLink } from "../settings/use-settings-link.ts";
+import { TabBarReveal, useSidebarPhase } from "./desk-shell.tsx";
 import { runShortcut, useShortcutHint, useShortcutTargets } from "./shortcuts.ts";
 import { useWorkbench } from "./workbench-context.ts";
 import { useWorkbenchOverlays } from "./workbench-overlays.tsx";
@@ -55,6 +56,7 @@ export function SidebarCollapseButton({ onCollapse }: { onCollapse: () => void }
   return (
     <button
       type="button"
+      data-sidebar-collapse=""
       aria-label={label}
       title={hint ? `${label} ${hint}` : label}
       onClick={onCollapse}
@@ -93,6 +95,7 @@ export function SidebarExpandButton({ onExpand }: { onExpand: () => void }) {
   return (
     <button
       type="button"
+      data-sidebar-expand=""
       aria-label={label}
       title={hint ? `${label} ${hint}` : label}
       onClick={onExpand}
@@ -139,6 +142,27 @@ export function ToolbarPaletteButton() {
     >
       <Search aria-hidden="true" className="size-3.75" />
     </button>
+  );
+}
+
+/**
+ * Leading tab-bar controls shown when the sidebar is collapsed (expand button plus Web command-palette trigger).
+ * Stays mounted through the expanding transition so tabs glide monotonically without a frame-0 back-jump, then unmounts once settled.
+ */
+export function CollapsedTabLeading({
+  onExpand,
+  showPalette,
+}: {
+  onExpand: () => void;
+  showPalette: boolean;
+}) {
+  const phase = useSidebarPhase();
+  if (phase === "expanded") return null;
+  return (
+    <TabBarReveal exiting={phase === "expanding"} slot="sidebar-expand-slot">
+      <SidebarExpandButton onExpand={onExpand} />
+      {showPalette && <ToolbarPaletteButton />}
+    </TabBarReveal>
   );
 }
 

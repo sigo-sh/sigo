@@ -8,6 +8,7 @@ import {
 import { useLayoutEffect, useState } from "react";
 
 import { CanvasStage } from "./canvas-stage.ts";
+import { useSidebarTransitioning } from "./desk-shell.tsx";
 
 /**
  * Test and troubleshooting override to force the rendering backend (SIGO-292, ADR-0028): when set to `webgl2` in localStorage,
@@ -73,6 +74,7 @@ export async function canvasStageFor(element: Element): Promise<CanvasStage | un
  */
 export function useCanvasStage(host: HTMLDivElement | null): CanvasStage | undefined {
   const [stage, setStage] = useState<CanvasStage>();
+  const sidebarTransitioning = useSidebarTransitioning();
   useLayoutEffect(() => {
     if (!host) return;
     const renderer = createTerminalRendererHost({ backend: renderBackend() });
@@ -93,5 +95,8 @@ export function useCanvasStage(host: HTMLDivElement | null): CanvasStage | undef
       setStage(undefined);
     };
   }, [host]);
+  useLayoutEffect(() => {
+    stage?.setGridDeferred(sidebarTransitioning);
+  }, [stage, sidebarTransitioning]);
   return stage;
 }

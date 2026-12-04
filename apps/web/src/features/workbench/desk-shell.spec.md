@@ -31,6 +31,14 @@ Full-window shell for the Desktop / Web workbench: sidebar (Inbox / Spaces), tab
 
 `bots` controls the sidebar Bots section (decisions 0051 / 0054): `off` shows the pre-bots shell; the other four render the flat Bots section above Spaces, bot task rows in Inbox, and the bottom-left account row. `focus` selects the focused demo pane; `claudeView` switches the claude card view; `requestMode` passes through to the chat request card. When `sidebarCollapsed` is true, the sidebar hides and the top bar shows window controls (desktop), expand button, and the current Space name (omitted from the top bar when expanded per decision 0055).
 
+## Motion
+
+- On wide viewports (`>720px`), toggling `sidebarCollapsed` animates the sidebar grid column between `264px` and `0px` (`--duration-moderate` `250ms` expand, `--duration-base` `200ms` collapse, `--ease-emphasized`; ADR-0010 Addendum), synchronized with desktop traffic-light `padding-left` clearance and collapsed tab-bar leading controls so tabs glide monotonically without jumping or crossing behind traffic lights.
+- The sidebar inner track stays fixed at `264px` anchored to the moving right edge so content slides cleanly out the left window edge without wrapping; sidebar header controls fade out faster (`--duration-instant`) to clear before passing beneath macOS traffic lights.
+- Initial mount in a persisted collapsed state settles immediately with no animation; `prefers-reduced-motion: reduce` collapses transition durations to `0.01ms` via `reduced-motion.css`; narrow stacked viewports (`<=720px`) toggle instantaneously.
+- While the sidebar column is transitioning, `CanvasStage` keeps updating pane card bounds and canvas layout every frame while deferring foreground PTY grid resizes until `transitionend`, avoiding per-frame `SIGWINCH` bursts.
+- On collapse, the sidebar becomes `inert` and `aria-hidden="true"` immediately (transferring focus to the expand button if focus was inside the sidebar, without disturbing terminal focus) and gains `visibility: hidden` once settled while staying mounted for `⌘J` and live layout watchers.
+
 ## Props mapping
 
 | Board              | Code                                 | Notes                                                                             |

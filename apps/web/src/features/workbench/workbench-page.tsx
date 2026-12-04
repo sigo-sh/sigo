@@ -68,11 +68,7 @@ import {
   type WindowSceneRequest,
   type WindowSceneTarget,
 } from "./window-scene.ts";
-import {
-  SidebarExpandButton,
-  ToolbarPaletteButton,
-  useSidebarCollapsed,
-} from "./workbench-chrome.tsx";
+import { CollapsedTabLeading, useSidebarCollapsed } from "./workbench-chrome.tsx";
 import { WorkbenchContext, computerWorkbench, useWorkbench } from "./workbench-context.ts";
 import { workbenchLink, workbenchSearchSchema, type WorkbenchSearch } from "./workbench-links.ts";
 import { WorkbenchSidebar } from "./workbench-sidebar.tsx";
@@ -282,13 +278,8 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
       onCollapse={toggleSidebar}
     />
   );
-  // When the sidebar is collapsed, place the expand button at the far left of the tab bar (plus a palette fallback on Web where Cmd+K is browser-reserved).
-  const leading = sidebarCollapsed ? (
-    <>
-      <SidebarExpandButton onExpand={toggleSidebar} />
-      {!desktop && <ToolbarPaletteButton />}
-    </>
-  ) : null;
+  // When the sidebar is collapsed (or still expanding out of collapsed), render the expand button at the far left of the tab bar (plus a palette fallback on Web where Cmd+K is browser-reserved).
+  const leading = <CollapsedTabLeading onExpand={toggleSidebar} showPalette={!desktop} />;
   // Render the same outer wrapper with or without a sidebar so the main area keeps its tree position and does not remount when the sidebar appears.
   return (
     <DeskShell sidebar={sidebar} sidebarCollapsed={sidebarCollapsed} dimMain={frameScopes.dimMain}>

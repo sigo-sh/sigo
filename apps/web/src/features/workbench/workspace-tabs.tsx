@@ -24,6 +24,7 @@ import {
   statusLabel,
 } from "../../ui/index.ts";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
+import { TabBarReveal, useSidebarPhase } from "./desk-shell.tsx";
 import { returnFocus } from "./focus-return.ts";
 import { usePendingTabId } from "./pending-choice.ts";
 import { consumeFocusKey, useShortcut, useShortcutHint } from "./shortcuts.ts";
@@ -90,6 +91,7 @@ export function WorkspaceTabBar({
 }) {
   // On Web, Cmd+T is reserved by the browser (new browser tab), so omit the shortcut key from the tooltip.
   const desktop = useDesktopBridge();
+  const sidebarPhase = useSidebarPhase();
   const newTerminalHint = useShortcutHint("new-terminal", Boolean(desktop)) || undefined;
   // Tab pending a full handoff (ADR-0025 revision): active background follows it on the next frame after click; aria-selected still tracks the committed scene.
   const pendingTabId = usePendingTabId(space.target);
@@ -166,40 +168,45 @@ export function WorkspaceTabBar({
     if (from >= 0 && from !== index) onMove(tabId, index);
   }
 
+  const renderSpace = showSpace || sidebarPhase === "expanding";
+  const spaceExiting = !showSpace && sidebarPhase === "expanding";
+
   return (
     <>
-      {showSpace && (
-        <ContextMenu>
-          <ContextMenuTrigger asChild>
-            <span
-              data-slot="space-breadcrumb"
-              className="flex flex-none items-center gap-2 pr-2 pl-1 text-body-lg font-semibold text-fg"
-            >
-              <SpaceTile name={space.name} size="sm" />
-              {activeEditing?.kind === "space" ? (
-                <RenameField
-                  label="Space name"
-                  value={space.name}
-                  onDone={(name, restore) => rename({}, space.name, name, restore)}
-                  onCancel={() => setEditing(undefined)}
-                />
-              ) : (
-                <span
-                  title="Double-click to rename Space"
-                  onDoubleClick={() => !disabled && setEditing({ kind: "space" })}
-                >
-                  {space.name}
-                </span>
-              )}
-            </span>
-          </ContextMenuTrigger>
-          <ContextMenuContent>
-            <ContextMenuItem disabled={disabled} onSelect={() => setEditing({ kind: "space" })}>
-              <Pencil aria-hidden="true" />
-              Rename Space
-            </ContextMenuItem>
-          </ContextMenuContent>
-        </ContextMenu>
+      {renderSpace && (
+        <TabBarReveal exiting={spaceExiting}>
+          <ContextMenu>
+            <ContextMenuTrigger asChild>
+              <span
+                data-slot="space-breadcrumb"
+                className="flex flex-none items-center gap-2 pr-2 pl-1 text-body-lg font-semibold text-fg"
+              >
+                <SpaceTile name={space.name} size="sm" />
+                {activeEditing?.kind === "space" ? (
+                  <RenameField
+                    label="Space name"
+                    value={space.name}
+                    onDone={(name, restore) => rename({}, space.name, name, restore)}
+                    onCancel={() => setEditing(undefined)}
+                  />
+                ) : (
+                  <span
+                    title="Double-click to rename Space"
+                    onDoubleClick={() => !disabled && setEditing({ kind: "space" })}
+                  >
+                    {space.name}
+                  </span>
+                )}
+              </span>
+            </ContextMenuTrigger>
+            <ContextMenuContent>
+              <ContextMenuItem disabled={disabled} onSelect={() => setEditing({ kind: "space" })}>
+                <Pencil aria-hidden="true" />
+                Rename Space
+              </ContextMenuItem>
+            </ContextMenuContent>
+          </ContextMenu>
+        </TabBarReveal>
       )}
       <div
         role="tablist"

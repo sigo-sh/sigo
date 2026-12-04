@@ -127,92 +127,98 @@ export function WorkbenchSidebar({
     else return openPalette();
   });
   return (
-    <aside className="workbench-sidebar" aria-label="Sidebar">
-      {/* Top 52px row: desktop traffic lights sit on the left, collapse and new-terminal buttons on the right; empty space drags the window. */}
-      <div className="workbench-titlebar">
-        <SidebarCollapseButton onCollapse={onCollapse} />
-        <SidebarNewTerminalButton />
-      </div>
-      <SidebarSearchButton onOpen={() => openPalette()} />
-      {visible.map(({ environmentId, directory: shown, status }) => (
-        <ComputerLayoutLive
-          key={environmentId}
-          environmentId={environmentId}
-          cores={shown?.cores ?? []}
-          status={status}
-        />
-      ))}
-      <SplitSidebar
-        aria-label="Inbox and Spaces"
-        top={{
-          slot: "sidebar-spaces",
-          title: "Spaces",
-          // Hide computer filter when signed out because only the local computer exists.
-          action: signedIn && (
-            <ComputerFilter computers={computers} filter={filter} onChange={setFilter} />
-          ),
-          content: visible.some(({ directory: shown, local }) => shown || !local) ? (
-            visible.map((computer, index) => (
-              <ComputerSpaces
-                key={computer.environmentId}
-                computer={computer}
-                inboxEntries={inboxes[index]?.inbox?.entries ?? []}
-                selected={
-                  computer.environmentId === selectedSpace?.environmentId
-                    ? selectedSpace
-                    : undefined
-                }
+    <aside
+      className="workbench-sidebar"
+      aria-label="Sidebar"
+      aria-hidden={sidebarCollapsed || undefined}
+    >
+      <div className="workbench-sidebar-inner">
+        {/* Top 52px row: desktop traffic lights sit on the left, collapse and new-terminal buttons on the right; empty space drags the window. */}
+        <div className="workbench-titlebar">
+          <SidebarCollapseButton onCollapse={onCollapse} />
+          <SidebarNewTerminalButton />
+        </div>
+        <SidebarSearchButton onOpen={() => openPalette()} />
+        {visible.map(({ environmentId, directory: shown, status }) => (
+          <ComputerLayoutLive
+            key={environmentId}
+            environmentId={environmentId}
+            cores={shown?.cores ?? []}
+            status={status}
+          />
+        ))}
+        <SplitSidebar
+          aria-label="Inbox and Spaces"
+          top={{
+            slot: "sidebar-spaces",
+            title: "Spaces",
+            // Hide computer filter when signed out because only the local computer exists.
+            action: signedIn && (
+              <ComputerFilter computers={computers} filter={filter} onChange={setFilter} />
+            ),
+            content: visible.some(({ directory: shown, local }) => shown || !local) ? (
+              visible.map((computer, index) => (
+                <ComputerSpaces
+                  key={computer.environmentId}
+                  computer={computer}
+                  inboxEntries={inboxes[index]?.inbox?.entries ?? []}
+                  selected={
+                    computer.environmentId === selectedSpace?.environmentId
+                      ? selectedSpace
+                      : undefined
+                  }
+                />
+              ))
+            ) : (
+              <p className="m-0 px-2 text-body-sm text-fg-subtle">
+                No available core on this computer.
+              </p>
+            ),
+          }}
+          bottom={{
+            slot: "sidebar-inbox",
+            title: "Inbox",
+            adornment: !inboxOpen && <InboxBadge state={inbox} />,
+            action: nextHint && (
+              <kbd
+                title="Next needs you"
+                className="mr-1.5 inline-flex h-4.5 flex-none items-center rounded-capsule bg-fill-regular px-1.75 font-sans text-caption text-fg-subtle"
+              >
+                {nextHint}
+              </kbd>
+            ),
+            open: inboxOpen,
+            onOpenChange: setInboxOpen,
+            // The Cmd+J handler lives in Inbox and must stay mounted while collapsed.
+            keepMounted: true,
+            content: (
+              <InboxPanel
+                state={inbox}
+                current={current}
+                sidebarCollapsed={sidebarCollapsed}
+                spaceNames={spaceNames}
+                onReveal={() => setInboxOpen(true)}
               />
-            ))
-          ) : (
-            <p className="m-0 px-2 text-body-sm text-fg-subtle">
-              No available core on this computer.
-            </p>
-          ),
-        }}
-        bottom={{
-          slot: "sidebar-inbox",
-          title: "Inbox",
-          adornment: !inboxOpen && <InboxBadge state={inbox} />,
-          action: nextHint && (
-            <kbd
-              title="Next needs you"
-              className="mr-1.5 inline-flex h-4.5 flex-none items-center rounded-capsule bg-fill-regular px-1.75 font-sans text-caption text-fg-subtle"
-            >
-              {nextHint}
-            </kbd>
-          ),
-          open: inboxOpen,
-          onOpenChange: setInboxOpen,
-          // The Cmd+J handler lives in Inbox and must stay mounted while collapsed.
-          keepMounted: true,
-          content: (
-            <InboxPanel
-              state={inbox}
-              current={current}
-              sidebarCollapsed={sidebarCollapsed}
-              spaceNames={spaceNames}
-              onReveal={() => setInboxOpen(true)}
-            />
-          ),
-        }}
-      />
-      <WorkbenchFooter {...chrome} />
-      <CommandPalette
-        open={paletteOpen && !settingsOpen}
-        generation={paletteGeneration}
-        onOpenChange={closePalette}
-        computers={visible}
-        scope={scope}
-        filtered={visible.length !== computers.length}
-        entries={inbox.inbox?.entries ?? []}
-        spaceNames={spaceNames}
-        selectedSpace={
-          selectedSpace && directory
-            ? { environmentId: directory.environmentId, coreId: selectedSpace.coreId }
-            : undefined
-        }
-      />
+            ),
+          }}
+        />
+        <WorkbenchFooter {...chrome} />
+        <CommandPalette
+          open={paletteOpen && !settingsOpen}
+          generation={paletteGeneration}
+          onOpenChange={closePalette}
+          computers={visible}
+          scope={scope}
+          filtered={visible.length !== computers.length}
+          entries={inbox.inbox?.entries ?? []}
+          spaceNames={spaceNames}
+          selectedSpace={
+            selectedSpace && directory
+              ? { environmentId: directory.environmentId, coreId: selectedSpace.coreId }
+              : undefined
+          }
+        />
+      </div>
     </aside>
   );
 }

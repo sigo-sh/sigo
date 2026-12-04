@@ -451,3 +451,96 @@ test("Inbox 跨 Space 显示目标标签的全部窗格，恢复单窗格放大�
     }
   }
 });
+
+test("DeskShell sidebar animates collapse and expand under default motion and settles cleanly", async ({
+  page,
+}) => {
+  test.skip(!hc, "Real core binary not provided (SIGO_TEST_HC)");
+  test.setTimeout(90_000);
+  const root = mkdtempSync("/tmp/sigo-sidebar-motion-");
+  const socket = join(root, "hc.sock");
+  const { start, stop } = isolatedCore(root, socket);
+  let local: LocalEnvironment | undefined;
+  let started = false;
+  try {
+    const { shell: terminal } = start();
+    started = true;
+    await writeSpaces(socket, [space("sp-alpha", "alpha", terminal)]);
+    local = await startLocalEnvironment({ root, coreSocket: socket });
+    await local.signIn(page);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto(local.href);
+    await expectSpace(page, "alpha");
+
+    const shell = page.locator(".workbench-shell");
+    const sidebar = sidebarOf(page);
+    const breadcrumb = page.locator('[data-slot="space-breadcrumb"]');
+
+    // Expanded initial state: settled with no animation and token-driven expand transition timings.
+    await expect(shell).toHaveAttribute("data-sidebar", "expanded");
+    await expect(shell).toHaveAttribute("data-sidebar-phase", "expanded");
+    await expect(breadcrumb).toHaveCount(0);
+    expect(
+      await shell.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return {
+          property: style.transitionProperty,
+          duration: style.transitionDuration,
+          timing: style.transitionTimingFunction,
+        };
+      }),
+    ).toEqual({
+      property: "grid-template-columns",
+      duration: "0.25s",
+      timing: "cubic-bezier(0.22, 0.7, 0.24, 1)",
+    });
+
+    // Collapsing uses the faster exit duration (200ms), settles hidden, reveals Space breadcrumb, and hands focus to Expand.
+    const collapseButton = sidebar.getByRole("button", { name: "Collapse sidebar" });
+    await collapseButton.click();
+    await expect(shell).toHaveAttribute("data-sidebar", "collapsed");
+    expect(await shell.evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0.2s");
+    await expect(shell).toHaveAttribute("data-sidebar-phase", "collapsed");
+    await expect(sidebar).toBeHidden();
+    const expandButton = page.getByRole("button", { name: "Expand sidebar" });
+    await expect(expandButton).toBeVisible();
+    await expect(expandButton).toBeFocused();
+    await expect(breadcrumb).toContainText("alpha");
+
+    // Reloading while collapsed starts directly in settled collapsed state without playing an animation.
+    await page.reload();
+    await expect(shell).toHaveAttribute("data-sidebar", "collapsed");
+    await expect(shell).toHaveAttribute("data-sidebar-phase", "collapsed");
+    await expect(sidebar).toBeHidden();
+
+    // Expanding animates back to 264px, unmounts Space breadcrumb once settled, and hands focus back to Collapse.
+    await page.getByRole("button", { name: "Expand sidebar" }).click();
+    await expect(shell).toHaveAttribute("data-sidebar", "expanded");
+    await expect(shell).toHaveAttribute("data-sidebar-phase", "expanded");
+    await expect(sidebar).toBeVisible();
+    await expect(collapseButton).toBeFocused();
+    await expect(breadcrumb).toHaveCount(0);
+    expect(await sidebar.evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBe(264);
+
+    // Reduced motion compresses transitions to 0.01ms and still settles cleanly.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    expect(await shell.evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("1e-05s");
+    await collapseButton.click();
+    await expect(shell).toHaveAttribute("data-sidebar-phase", "collapsed");
+    await expect(sidebar).toBeHidden();
+    await page.getByRole("button", { name: "Expand sidebar" }).click();
+    await expect(shell).toHaveAttribute("data-sidebar-phase", "expanded");
+    await expect(sidebar).toBeVisible();
+  } finally {
+    try {
+      await local?.dispose();
+    } finally {
+      try {
+        if (started) stop();
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+  }
+});

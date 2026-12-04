@@ -53,3 +53,13 @@ Pin to major version `^14`; review Motion's CHANGELOG and [React upgrade guide](
 - Do not migrate Radix, `sonner`, or `vaul` animations to `motion`.
 - Do not introduce `motion` on mobile.
 - Do not adopt React's `ViewTransition` (`AnimateView`) until a design board requires it.
+
+## Addendum (2026-12-04): DeskShell sidebar track transition exception
+
+Expanding and collapsing the wide-screen (`>720px`) `DeskShell` sidebar (`264px ↔ 0px`) is an explicit exception to keeping layout transitions inside `motion`:
+
+- **Adopted**: CSS `transition` on `.workbench-shell`'s `grid-template-columns` (`264px` ↔ `0px`) synchronized with `.workbench-tabs`'s `padding-left` (`12px` ↔ `84px` for macOS traffic lights) and the collapsed-only leading slot reveal, using `@sigo/design-tokens` (`--duration-moderate` `250ms` enter, `--duration-base` `200ms` exit, `--ease-emphasized`). An inner fixed-width `264px` wrapper anchored to the sidebar's right edge slides cleanly out the left edge without wrapping content. During the transition, `CanvasStage` continues repositioning pane cards and the single canvas every frame while deferring foreground PTY `resize()` calls until `transitionend` (with a token-derived fallback timer) so TUI programs and remote Relay sessions receive a single clean `SIGWINCH` on settle.
+- **Rejected — compositor-only overlay (`transform` + end-of-animation snap)**: leaves the main terminal stage width stale until the animation ends, causing a visible jump on pane cards at completion.
+- **Rejected — `motion` FLIP (`layout`)**: scales intermediate WebGPU/WebGL2 terminal canvases and pane cards during reflow and forces layout-correction wrappers throughout the workbench tree.
+
+This exception applies only to the `DeskShell` sidebar track. Other conditional UI mount/unmount and shared-element animations continue to follow the table above.
