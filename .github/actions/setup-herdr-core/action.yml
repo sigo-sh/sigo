@@ -1,0 +1,29 @@
+name: Set up isolated herdr-core
+description: >-
+  Installs the pinned herdr-core release used by real-core Playwright specs, verifies its sha256,
+  and exports SIGO_TEST_HC for later steps. Specs start their own isolated cores from this binary.
+outputs:
+  path:
+    description: Absolute path of the installed herdr-core binary.
+    value: ${{ steps.install.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - id: install
+      shell: bash
+      env:
+        # Single pin for every CI job that runs real-core regressions.
+        HC_VERSION: "0.1.22"
+        HC_SHA256: 3054ec3992ce80c5715d721caa9dcefa6056721d15dc113f4750afce763ba5df
+      run: |
+        set -euo pipefail
+        core_dir="$RUNNER_TEMP/sigo-test-core"
+        mkdir -p "$core_dir"
+        archive="$core_dir/herdr-core.tar.gz"
+        curl --fail --silent --show-error --location --retry 3 \
+          "https://releases.herdr.dev/core/$HC_VERSION/herdr-core-linux-x86_64.tar.gz" -o "$archive"
+        printf '%s  %s\n' "$HC_SHA256" "$archive" | sha256sum --check
+        tar -xzf "$archive" -C "$core_dir" herdr-core
+        test "$("$core_dir/herdr-core" --version)" = "hc $HC_VERSION"
+        printf 'SIGO_TEST_HC=%s/herdr-core\n' "$core_dir" >> "$GITHUB_ENV"
+        printf 'path=%s/herdr-core\n' "$core_dir" >> "$GITHUB_OUTPUT"
