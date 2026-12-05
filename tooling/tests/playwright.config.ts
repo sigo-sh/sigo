@@ -12,6 +12,12 @@ const retries =
 
 const checkReport = process.env.SIGO_CHECK_PLAYWRIGHT_REPORT;
 
+// CI keeps a Playwright trace for every failed test so hosted-only failures can be classified from the
+// uploaded test-results artifact (SIGO-382). Locally tracing stays off unless SIGO_TEST_TRACE asks for a mode.
+const trace = z
+  .enum(["off", "on", "retain-on-failure", "on-first-retry"])
+  .parse(process.env.SIGO_TEST_TRACE ?? (process.env.CI ? "retain-on-failure" : "off"));
+
 const browserName = (process.env.SIGO_TEST_BROWSER_NAME ?? "chromium") as
   | "chromium"
   | "webkit"
@@ -44,6 +50,7 @@ export default defineConfig({
   // Default motion preferences are covered separately in motion.spec.ts; Electron ignores this and uses a launch switch in desktop-fixture.
   use: {
     reducedMotion: "reduce",
+    trace,
     ...(process.env.SIGO_TEST_BROWSER && { channel: process.env.SIGO_TEST_BROWSER }),
     // Switch browser engine (e.g. webkit) to rerun the same suite; defaults to chromium.
     browserName,
