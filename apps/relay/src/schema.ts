@@ -4,3 +4,4 @@
 export * from "@sigo/relay/schema";
 export * from "@sigo/accounts/schema";
 export * from "@sigo/notifications/schema";
+export * from "@sigo/cloud-environments/schema";

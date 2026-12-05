@@ -44,6 +44,7 @@ export interface TestService {
   /** Send a request to the Worker with the specified client IP (cf-connecting-ip) without following redirects. */
   fetch(path: string, init?: ServiceRequest): Promise<Response>;
   d1(): ReturnType<Miniflare["getD1Database"]>;
+  r2(): ReturnType<Miniflare["getR2Bucket"]>;
   readonly miniflare: Miniflare;
   /**
    * Simulate a Relay restart: stop workerd and restart on the same port and persisted data, dropping all WebSockets.
@@ -82,8 +83,9 @@ export async function startService(options: ServiceOptions = {}): Promise<TestSe
   const webOrigin = options.webOrigin ?? "https://web.test";
   const config: MiniflareOptions = {
     ...relayWorkerOptions(),
-    // Use a fixed database name when persisting so restarts read back the same data.
+    // Use fixed database and bucket names when persisting so restarts read back the same data.
     d1Databases: { DB: options.persistRoot ? "sigo" : randomUUID() },
+    r2Buckets: { CLOUD_STORAGE: options.persistRoot ? "sigo-cloud" : randomUUID() },
     bindings: {
       SIGO_SERVICE_ORIGIN: origin.origin,
       SIGO_WEB_ORIGIN: webOrigin,
@@ -97,6 +99,7 @@ export async function startService(options: ServiceOptions = {}): Promise<TestSe
     ...(options.port !== undefined && { host: "127.0.0.1", port: options.port }),
     ...(options.persistRoot && {
       d1Persist: `${options.persistRoot}/d1`,
+      r2Persist: `${options.persistRoot}/r2`,
       durableObjectsPersist: `${options.persistRoot}/do`,
     }),
   };
@@ -121,6 +124,7 @@ export async function startService(options: ServiceOptions = {}): Promise<TestSe
       });
     },
     d1: () => miniflare.getD1Database("DB"),
+    r2: () => miniflare.getR2Bucket("CLOUD_STORAGE"),
     get miniflare() {
       return miniflare;
     },

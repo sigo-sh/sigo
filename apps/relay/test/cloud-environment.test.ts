@@ -1,0 +1,389 @@
+import assert from "node:assert/strict";
+import { createHash, sign } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { sha256Hex } from "@sigo/cloud-environments/contract";
+import { afterEach, describe, test } from "vitest";
+
+import { createTestAccount } from "./accounts.ts";
+import { createEnvironment, link, type TestEnvironment } from "./environments.ts";
+import { startService, type TestService } from "./service.ts";
+
+function signEnvRequest(
+  environment: TestEnvironment,
+  method: string,
+  path: string,
+  body: string,
+  timestamp = Date.now(),
+): string {
+  const bodyDigest = createHash("sha256").update(body).digest("base64url");
+  const message = `Sigo environment request v1\0${method}\0${path}\0${timestamp}\0${bodyDigest}`;
+  const signature = sign("sha256", Buffer.from(message), {
+    key: environment.signingKey,
+    dsaEncoding: "ieee-p1363",
+  }).toString("base64url");
+  return `Sigo-Environment ${timestamp}.${signature}`;
+}
+
+async function waitFor<T>(
+  read: () => Promise<T>,
+  accept: (value: T) => boolean,
+  timeoutMs = 5_000,
+): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  let value = await read();
+  while (!accept(value) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    value = await read();
+  }
+  return value;
+}
+
+describe("CloudEnvironmentDO lifecycle, CloudRuntimeLedger, and zero-wake snapshots", () => {
+  let service: TestService | undefined;
+  let persistDir: string | undefined;
+
+  afterEach(async () => {
+    await service?.dispose();
+    service = undefined;
+    if (persistDir) {
+      rmSync(persistDir, { recursive: true, force: true });
+      persistDir = undefined;
+    }
+  });
+
+  test("coalesces concurrent boots, persists R2 DirectoryBackup on hibernate, and wakes on DO onWake alarm", async () => {
+    service = await startService();
+    const account = await createTestAccount(await service.d1());
+    const env = createEnvironment();
+    assert.equal((await link(service, account, env, "cloud-dev")).status, 200);
+
+    const authHeaders = {
+      Authorization: `Bearer ${account.sessionToken}`,
+      "Content-Type": "application/json",
+    };
+
+    const created = await service.fetch("/v1/cloud/environments", {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ environmentId: env.id, name: "cloud-dev" }),
+    });
+    assert.equal(created.status, 201);
+    const createdBody = (await created.json()) as { state: string };
+    assert.equal(createdBody.state, "hibernated");
+
+    // Concurrent wake requests coalesce onto one container instance.
+    const [wake1, wake2] = await Promise.all([
+      service.fetch(`/v1/cloud/environments/${env.id}/wake`, {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({ reason: "browser" }),
+      }),
+      service.fetch(`/v1/cloud/environments/${env.id}/wake`, {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({ reason: "webhook" }),
+      }),
+    ]);
+    assert.equal(wake1.status, 200);
+    assert.equal(wake2.status, 200);
+    const w1 = (await wake1.json()) as { state: string; containerInstanceId: string };
+    const w2 = (await wake2.json()) as { state: string; containerInstanceId: string };
+    assert.equal(w1.state, "running");
+    assert.equal(w2.state, "running");
+    assert.equal(w1.containerInstanceId, w2.containerInstanceId);
+
+    // Hibernate with scheduled onWake alarm and idempotent runtime settlement.
+    const wakeAt = Date.now() + 180;
+    const hibRes = await service.fetch(`/v1/cloud/environments/${env.id}/hibernate`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({
+        nextWakeAt: wakeAt,
+        runtimeSecondsDelta: 42,
+        settlementId: "settle-hib-42",
+      }),
+    });
+    assert.equal(hibRes.status, 200);
+    const hib = (await hibRes.json()) as {
+      state: string;
+      activeBackupKey: string | null;
+      nextWakeAt: number | null;
+    };
+    assert.equal(hib.state, "hibernated");
+    assert.ok(hib.activeBackupKey);
+    assert.equal(hib.nextWakeAt, wakeAt);
+
+    // Verify R2 DirectoryBackup object was actually written to CLOUD_STORAGE.
+    const r2 = await service.r2();
+    const backupObj = await r2.get(hib.activeBackupKey);
+    assert.ok(backupObj);
+    const backupJson = JSON.parse(await backupObj.text()) as { format: string; instanceId: string };
+    assert.equal(backupJson.format, "sigo-directory-backup-v1");
+    assert.equal(backupJson.instanceId, w1.containerInstanceId);
+
+    // Real Miniflare DO alarm fires at `wakeAt` and wakes the container automatically.
+    const wokenByAlarm = await waitFor(
+      async () => {
+        const res = await service!.fetch(`/v1/cloud/environments/${env.id}`, {
+          headers: { Authorization: `Bearer ${account.sessionToken}` },
+        });
+        return (await res.json()) as { state: string; containerInstanceId: string | null };
+      },
+      (status) => status.state === "running",
+    );
+    assert.equal(wokenByAlarm.state, "running");
+    assert.ok(wokenByAlarm.containerInstanceId);
+    assert.notEqual(wokenByAlarm.containerInstanceId, w1.containerInstanceId);
+
+    // Verify usage recorded exactly 42 seconds.
+    const usageRes = await service.fetch("/v1/cloud/usage", {
+      headers: { Authorization: `Bearer ${account.sessionToken}` },
+    });
+    assert.equal(usageRes.status, 200);
+    const usage = (await usageRes.json()) as { usedSeconds: number };
+    assert.equal(usage.usedSeconds, 42);
+  });
+
+  test("survives DO restart/eviction without losing running state or backup history", async () => {
+    persistDir = mkdtempSync(join(tmpdir(), "sigo-cloud-evict-"));
+    service = await startService({ persistRoot: persistDir });
+    const account = await createTestAccount(await service.d1());
+    const env = createEnvironment();
+    assert.equal((await link(service, account, env, "cloud-persist")).status, 200);
+
+    const authHeaders = {
+      Authorization: `Bearer ${account.sessionToken}`,
+      "Content-Type": "application/json",
+    };
+
+    await service.fetch("/v1/cloud/environments", {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ environmentId: env.id, name: "cloud-persist" }),
+    });
+    const wakeRes = await service.fetch(`/v1/cloud/environments/${env.id}/wake`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({}),
+    });
+    const before = (await wakeRes.json()) as { state: string; containerInstanceId: string };
+    assert.equal(before.state, "running");
+
+    // Simulate full Worker / DO eviction and cold restart with persisted storage.
+    await service.restart();
+
+    const afterRes = await service.fetch(`/v1/cloud/environments/${env.id}`, {
+      headers: { Authorization: `Bearer ${account.sessionToken}` },
+    });
+    assert.equal(afterRes.status, 200);
+    const after = (await afterRes.json()) as { state: string; containerInstanceId: string };
+    assert.equal(after.state, "running");
+    assert.equal(after.containerInstanceId, before.containerInstanceId);
+
+    // Calling wake again reuses the existing running container without starting a duplicate.
+    const secondWake = await service.fetch(`/v1/cloud/environments/${env.id}/wake`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({}),
+    });
+    const afterWake = (await secondWake.json()) as { containerInstanceId: string };
+    assert.equal(afterWake.containerInstanceId, before.containerInstanceId);
+  });
+
+  test("meters idempotently, reports 80% warning, locks at 100%, and serves snapshots & migration export without waking", async () => {
+    service = await startService();
+    const account = await createTestAccount(await service.d1());
+    const env = createEnvironment();
+    assert.equal((await link(service, account, env, "cloud-quota")).status, 200);
+
+    const authHeaders = {
+      Authorization: `Bearer ${account.sessionToken}`,
+      "Content-Type": "application/json",
+    };
+
+    // Configure a 100-second trial bucket for deterministic quota testing.
+    const planRes = await service.fetch("/v1/cloud/plan", {
+      method: "PUT",
+      headers: authHeaders,
+      body: JSON.stringify({ plan: "trial", monthlyLimitSeconds: 100 }),
+    });
+    assert.equal(planRes.status, 200);
+
+    await service.fetch("/v1/cloud/environments", {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ environmentId: env.id, name: "cloud-quota" }),
+    });
+    const wakeRes = await service.fetch(`/v1/cloud/environments/${env.id}/wake`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({}),
+    });
+    assert.equal(wakeRes.status, 200);
+
+    // Upload encrypted BotPresenceSnapshot and R2 EncryptedBotReadSnapshot while running.
+    const presencePath = `/v1/environments/${env.id}/bot-presence`;
+    const presenceCiphertext = Buffer.from("OPAQUE_PRESENCE_CIPHERTEXT_V1").toString("base64url");
+    const presenceBody = JSON.stringify({
+      snapshotSeq: 1,
+      keyId: "env-key-1",
+      ciphertext: presenceCiphertext,
+      updatedAt: Date.now(),
+    });
+    const putPresence = await service.fetch(presencePath, {
+      method: "PUT",
+      headers: {
+        Authorization: signEnvRequest(env, "PUT", presencePath, presenceBody),
+        "Content-Type": "application/json",
+      },
+      body: presenceBody,
+    });
+    assert.equal(putPresence.status, 200);
+
+    // Replaying stale snapshotSeq=1 is rejected with 409 stale_snapshot.
+    const replayPresence = await service.fetch(presencePath, {
+      method: "PUT",
+      headers: {
+        Authorization: signEnvRequest(env, "PUT", presencePath, presenceBody),
+        "Content-Type": "application/json",
+      },
+      body: presenceBody,
+    });
+    assert.equal(replayPresence.status, 409);
+
+    const readPath = `/v1/environments/${env.id}/bots/bot-main/read-snapshot`;
+    const readCiphertext = Buffer.from("OPAQUE_READ_SNAPSHOT_BLOB_V1").toString("base64url");
+    const readHash = await sha256Hex(readCiphertext);
+    const badHashBody = JSON.stringify({
+      snapshotSeq: 1,
+      contentHash: "0".repeat(64),
+      ciphertext: readCiphertext,
+      updatedAt: Date.now(),
+    });
+    const badHashRes = await service.fetch(readPath, {
+      method: "PUT",
+      headers: {
+        Authorization: signEnvRequest(env, "PUT", readPath, badHashBody),
+        "Content-Type": "application/json",
+      },
+      body: badHashBody,
+    });
+    assert.equal(badHashRes.status, 400);
+
+    const readBody = JSON.stringify({
+      snapshotSeq: 1,
+      contentHash: readHash,
+      ciphertext: readCiphertext,
+      updatedAt: Date.now(),
+    });
+    const putRead = await service.fetch(readPath, {
+      method: "PUT",
+      headers: {
+        Authorization: signEnvRequest(env, "PUT", readPath, readBody),
+        "Content-Type": "application/json",
+      },
+      body: readBody,
+    });
+    assert.equal(putRead.status, 200);
+
+    // Meter 80 seconds -> hits 80% warning, still running.
+    const hb80 = await service.fetch(`/v1/cloud/environments/${env.id}/heartbeat`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ runtimeSecondsDelta: 80, settlementId: "settle-80" }),
+    });
+    assert.equal(hb80.status, 200);
+    const hb80Body = (await hb80.json()) as {
+      warning80: boolean;
+      quotaExhausted: boolean;
+      status: { state: string };
+    };
+    assert.equal(hb80Body.warning80, true);
+    assert.equal(hb80Body.quotaExhausted, false);
+    assert.equal(hb80Body.status.state, "running");
+
+    // Replaying settlementId "settle-80" is idempotent and does not consume additional quota.
+    const hb80Dup = await service.fetch(`/v1/cloud/environments/${env.id}/heartbeat`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ runtimeSecondsDelta: 80, settlementId: "settle-80" }),
+    });
+    assert.equal(hb80Dup.status, 200);
+    const usageAt80 = (await (
+      await service.fetch("/v1/cloud/usage", {
+        headers: { Authorization: `Bearer ${account.sessionToken}` },
+      })
+    ).json()) as { usedSeconds: number; warning80: boolean; exhausted: boolean };
+    assert.equal(usageAt80.usedSeconds, 80);
+    assert.equal(usageAt80.warning80, true);
+    assert.equal(usageAt80.exhausted, false);
+
+    // Meter 25 more seconds -> crosses 100% exhaustion: flushes backup, stops container, locks quota.
+    const hb105 = await service.fetch(`/v1/cloud/environments/${env.id}/heartbeat`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ runtimeSecondsDelta: 25, settlementId: "settle-105" }),
+    });
+    assert.equal(hb105.status, 200);
+    const hb105Body = (await hb105.json()) as {
+      quotaExhausted: boolean;
+      status: { state: string; activeBackupKey: string | null; quotaExhausted: boolean };
+    };
+    assert.equal(hb105Body.quotaExhausted, true);
+    assert.equal(hb105Body.status.state, "hibernated");
+    assert.equal(hb105Body.status.quotaExhausted, true);
+    assert.ok(hb105Body.status.activeBackupKey);
+
+    // Waking is now blocked with HTTP 402 quota_exhausted.
+    const blockedWake = await service.fetch(`/v1/cloud/environments/${env.id}/wake`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ reason: "browser" }),
+    });
+    assert.equal(blockedWake.status, 402);
+
+    // Zero-wake reads still succeed while Hibernated AND 100% quota-locked!
+    const gotPresence = await service.fetch(presencePath, {
+      headers: { Authorization: `Bearer ${account.sessionToken}` },
+    });
+    assert.equal(gotPresence.status, 200);
+    const presenceData = (await gotPresence.json()) as {
+      ciphertext: string;
+      queuedCount: number;
+      cloudState: string;
+      quotaExhausted: boolean;
+    };
+    assert.equal(presenceData.ciphertext, presenceCiphertext);
+    assert.equal(presenceData.queuedCount, 0);
+    assert.equal(presenceData.cloudState, "hibernated");
+    assert.equal(presenceData.quotaExhausted, true);
+
+    const gotRead = await service.fetch(readPath, {
+      headers: { Authorization: `Bearer ${account.sessionToken}` },
+    });
+    assert.equal(gotRead.status, 200);
+    const readData = (await gotRead.json()) as { ciphertext: string; contentHash: string };
+    assert.equal(readData.ciphertext, readCiphertext);
+    assert.equal(readData.contentHash, readHash);
+
+    // Migration export (R2 DirectoryBackup download) remains unlocked at 100% quota exhaustion!
+    const exportRes = await service.fetch(`/v1/cloud/environments/${env.id}/migration-export`, {
+      headers: { Authorization: `Bearer ${account.sessionToken}` },
+    });
+    assert.equal(exportRes.status, 200);
+    assert.equal(exportRes.headers.get("X-Sigo-Backup-Key"), hb105Body.status.activeBackupKey);
+    const exportBytes = new Uint8Array(await exportRes.arrayBuffer());
+    assert.ok(exportBytes.byteLength > 0);
+
+    // Confirm container remained hibernated throughout all zero-wake reads.
+    const finalStatus = (await (
+      await service.fetch(`/v1/cloud/environments/${env.id}`, {
+        headers: { Authorization: `Bearer ${account.sessionToken}` },
+      })
+    ).json()) as { state: string };
+    assert.equal(finalStatus.state, "hibernated");
+  });
+});
