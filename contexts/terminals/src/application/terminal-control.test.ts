@@ -51,6 +51,18 @@ describe("TerminalControl 只把 core 故障当成不可用", () => {
     await expect(control.presize("s1", version, GRID, ME)).rejects.toThrow(TypeError);
   });
 
+  test("presize yields while another stream shows the terminal and reaches core once it is hidden (SIGO-364)", async () => {
+    const control = new TerminalControl(failingCore(new TypeError("boom")), "env-1");
+    let other: TerminalControlEvent | undefined;
+    control.watch(REFERENCE, "s2", (next) => (other ??= next), ME, true);
+    let event: TerminalControlEvent | undefined;
+    control.watch(REFERENCE, "s1", (next) => (event = next), ME, false);
+    const version = { streamId: event!.streamId, generation: event!.generation };
+    await expect(control.presize("s1", version, GRID, ME)).resolves.toBe("conflict");
+    control.setVisibility("s2", other!.streamId, 1, false);
+    await expect(control.presize("s1", version, GRID, ME)).rejects.toThrow(TypeError);
+  });
+
   test("快速回复遇到程序缺陷时抛出，core 故障才回 unavailable", async () => {
     const signal = AbortSignal.timeout(1000);
     const broken = new TerminalControl(failingCore(new TypeError("boom")), "env-1");

@@ -101,6 +101,8 @@ export class TerminalViewport {
   #pulledTop = false;
   /** Height assigned to scroll content on the most recent layout pass. */
   #contentHeight = 0;
+  /** Viewport size the most recent layout pass computed for (SIGO-364). */
+  #laidSize = { width: 0, height: 0 };
   /**
    * First non-empty history line currently read at last positioning (recorded only while reviewing). Reflow notices may arrive after the screen
    * switches to the new width (when the old cache is already invalidated), so track continuously at the old width for immediate use on reflow.
@@ -315,6 +317,7 @@ export class TerminalViewport {
   #layout(immediate = false): void {
     const viewport = this.#viewport;
     if (!viewport.clientWidth || !viewport.clientHeight) return;
+    this.#laidSize = { width: viewport.clientWidth, height: viewport.clientHeight };
     const terminal = this.#terminal;
     const padding = this.#padding();
     const width = terminal.cols * terminal.cellSize.width;
@@ -450,6 +453,18 @@ export class TerminalViewport {
 
   #onScroll = (): void => {
     if (this.#frame !== undefined) return;
+    const viewport = this.#viewport;
+    // Scroll events arrive a frame after the scrollTop write that caused them. If the pane resized in between (divider drag, split) and the
+    // ResizeObserver has not laid out yet, the position was written for the old size: reading it against the new size would turn following
+    // latest into reviewing and leave the view short of the bottom (SIGO-364). Lay out for the new size first, as `commit` does.
+    if (
+      this.#following &&
+      (viewport.clientWidth !== this.#laidSize.width ||
+        viewport.clientHeight !== this.#laidSize.height)
+    ) {
+      this.#layout(true);
+      return;
+    }
     this.#updateFrame();
   };
 

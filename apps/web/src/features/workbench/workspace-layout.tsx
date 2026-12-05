@@ -323,7 +323,11 @@ function CoreWorkspace({
   const selectedTab =
     space &&
     (selection.spaceId === space.id ? selection.tabId : selection.remembered.get(space.id));
-  const tab = space?.tabs.find(({ id }) => id === selectedTab) ?? space?.tabs[0];
+  const chosenTab = space?.tabs.find(({ id }) => id === selectedTab);
+  const tab = chosenTab ?? space?.tabs[0];
+  // Pin the Tab shown by default (SIGO-364): otherwise another device reordering Tabs moves this window to whichever Tab is now first,
+  // and the Tab left behind turns into a background Tab whose terminals get presized while other devices still show them.
+  if (space && tab && !chosenTab) select({ spaceId: space.id, tabId: tab.id });
   const pushAvailable = useLayoutPushAvailable(client, core.coreId);
   // When query transport fails, an active push stream with a received snapshot may still update layout; permission and protocol errors continue to block handoffs.
   const layoutUnavailable =
@@ -1017,13 +1021,11 @@ function CoreWorkspace({
   });
   function moveTab(tabId: string, index: number, previewVersion?: number) {
     if (!space || !tab) return false;
-    if (
-      submit({ kind: "move-tab", spaceId: space.id, tabId, index }, undefined, previewVersion) ===
+    // The shown Tab is already pinned at render, so reordering keeps it selected.
+    return (
+      submit({ kind: "move-tab", spaceId: space.id, tabId, index }, undefined, previewVersion) !==
       false
-    )
-      return false;
-    // On initial open, the first Tab may only be implicitly selected; pin the prior selection before reordering.
-    select({ spaceId: space.id, tabId: tab.id });
+    );
   }
   const moveBlocked = adjustmentBlocked || !tab || namedTabs.length < 2;
   const divider = tab && focused && !expanded ? focusedDivider(tab.root, focused) : undefined;

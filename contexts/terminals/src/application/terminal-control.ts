@@ -244,7 +244,7 @@ export class TerminalControl {
    * Presize (SIGO-299, ADR-0016 2026-12-03 revision): background panes do not have attention, but once window geometry settles,
    * always-on local core terminals resize their PTY to this device's pane dimensions so programs redraw in the background (matching herdr-app's `fit_hidden_tabs`).
    * The lease starts suspended: it accepts no input and control remains unclaimed; opening and taking control at the same size adopts it.
-   * Never preempts another stream's lease (held or suspended) or a Quick reply hold; returns conflict instead.
+   * Never preempts another stream's lease (held or suspended), a Quick reply hold, or a terminal another stream shows (SIGO-364); returns conflict instead.
    */
   async presize(
     session: string,
@@ -272,6 +272,7 @@ export class TerminalControl {
       this.#release(group, previous);
       return "unavailable";
     }
+    if (this.#shownElsewhere(group, reference.streamId)) return "conflict";
     const lease: ControlLease = {
       streamId: reference.streamId,
       holder,
@@ -296,6 +297,17 @@ export class TerminalControl {
       if (!isTerminalUnavailable(error)) throw error;
       return "unavailable";
     }
+  }
+
+  /**
+   * Another stream shows this terminal right now (SIGO-364): a viewer that has not taken control still reads the PTY at its current size,
+   * so a hidden pane elsewhere must not presize it under them. Only gaining attention (take) may change the size of a terminal someone is watching.
+   */
+  #shownElsewhere(group: TerminalObservers, streamId: string): boolean {
+    for (const other of group.streams) {
+      if (other !== streamId && this.#observers.get(other)?.visible) return true;
+    }
+    return false;
   }
 
   /** Resize the PTY with this receipt (data-channel resize record). */
