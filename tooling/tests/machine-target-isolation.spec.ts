@@ -115,6 +115,9 @@ test("隔离多目标场景：切断机器 A 只隔离自身，本机与机器 B
   browser,
 }) => {
   test.skip(Boolean(process.env.SIGO_TEST_HC), "机器目标只在协议夹具里预置。");
+  // Three browser contexts each drive a live terminal. Linux CI has no GPU, so Chromium renders all three with
+  // SwiftShader WebGL2: page loads and clicks take seconds each and the case needs ~25-30s there versus ~3s with a GPU.
+  test.setTimeout(90_000);
   root = mkdtempSync("/tmp/hbds-machine-isolation-");
 
   const core = await startCore(join(root, "core-host"), "probe-host", join(root, "core.sock"), {
