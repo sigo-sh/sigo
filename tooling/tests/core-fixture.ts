@@ -407,14 +407,25 @@ export async function startCore(
   // Channel receiving screen frames per connection: observe channel; active-only connections (Companion active stream) receive on the active channel.
   // Clients open the observe channel first on the same connection and open the active channel on takeover (SIGO-180); channel numbers increment per connection.
   const viewers = new Map<Socket, number>();
-  function resizeViewers(grid: typeof size) {
+  /** Last PTY grid per terminal address: each address is its own PTY, like separate terminals in core. */
+  const grids = new Map<string, typeof size>();
+  /**
+   * Resize one terminal's PTY: only that terminal's viewers get the RESIZE notification, and the probe redraws only when the grid
+   * actually changed (a same-size TIOCSWINSZ raises no SIGWINCH). Repainting every viewer on any resize let one page's late
+   * takeover or pane resize clear output another terminal had just been sent, which slow software-rendered runners hit (SIGO-357).
+   */
+  function resizeViewers(address: string, grid: typeof size) {
+    const previous = grids.get(address) ?? size;
+    const changed = previous.cols !== grid.cols || previous.rows !== grid.rows;
+    grids.set(address, grid);
     size = grid;
     const payload = Buffer.alloc(4);
     payload.writeUInt16LE(grid.cols);
     payload.writeUInt16LE(grid.rows, 2);
     for (const [viewer, channel] of viewers) {
+      if (viewerAddress.get(viewer) !== address) continue;
       viewer.write(fixtureFrame(channel, 3, payload));
-      paint(viewer);
+      if (changed) paint(viewer);
     }
   }
   const sockets = new Set<Socket>();
@@ -544,10 +555,13 @@ export async function startCore(
             if (addr) targetKeys.set(addr, (targetKeys.get(addr) ?? "") + text);
             for (const viewer of viewers.keys()) paint(viewer);
           } else if (activeChannels.has(channel) && kind === 3) {
-            resizeViewers({
-              cols: payload.readUInt16LE(),
-              rows: payload.readUInt16LE(2),
-            });
+            const addr = channelAddress.get(channel);
+            if (addr) {
+              resizeViewers(addr, {
+                cols: payload.readUInt16LE(),
+                rows: payload.readUInt16LE(2),
+              });
+            }
           } else if (kind === 2) {
             // Client closed a channel (release takeover, unsubscribe).
             activeChannels.delete(channel);
@@ -920,16 +934,20 @@ export async function startCore(
           if (params.observe) observeChannels.add(channel);
           else activeChannels.add(channel);
           // Channel receiving screen output: use observe channel if present, otherwise this takeover channel (Companion active stream).
-          if (params.observe || !viewers.has(socket)) {
+          // Only a channel that becomes this connection's screen stream gets the initial screen: a takeover on a connection that
+          // already observes leaves the observe stream alone, as core does, instead of clearing output already on screen.
+          const streams = params.observe || !viewers.has(socket);
+          if (streams) {
             viewers.set(socket, channel);
             viewerAddress.set(socket, params.terminal);
           }
-          if (!params.observe) resizeViewers({ cols: params.cols, rows: params.rows });
+          if (!params.observe)
+            resizeViewers(params.terminal, { cols: params.cols, rows: params.rows });
           grid.writeUInt16LE(size.cols);
           grid.writeUInt16LE(size.rows, 2);
           if (params.observe && !remote) socket.write(fixtureFrame(channel, 3, grid));
           if (attached?.machine) machineViewers.set(socket, attached.machine.name);
-          paint(socket);
+          if (streams) paint(socket);
         }
       }
     });
@@ -1088,7 +1106,7 @@ export async function startCore(
       if (!terminal) throw new Error(`Unknown fixture terminal: ${address}`);
       terminal.cols = cols;
       terminal.rows = rows;
-      if (!located?.machine) resizeViewers({ cols, rows });
+      if (!located?.machine) resizeViewers(address, { cols, rows });
     },
     /** Terminal addresses on a fixture machine (without machine prefix). */
     machineAddresses(name: string): string[] {
