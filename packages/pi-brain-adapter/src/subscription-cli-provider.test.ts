@@ -502,4 +502,145 @@ console.log(JSON.stringify({
       await adapter.close();
     }
   });
+
+  it("invokes codex exec --json / resume, agy --output-format stream-json --print, and reports Claude auth errors cleanly", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sigo-cli-real-wire-"));
+    dirs.push(dir);
+    const engineDbPath = join(dir, "pi-engine.sqlite");
+
+    const fakeCodex = join(dir, "fake-codex.mjs");
+    writeFileSync(
+      fakeCodex,
+      `#!/usr/bin/env node
+import { readFileSync } from "node:fs";
+const args = process.argv.slice(2);
+const stdin = readFileSync(0, "utf8");
+if (args[0] !== "exec" || !args.includes("--json") || !args.includes("--skip-git-repo-check")) {
+  console.error("Invalid codex exec args:", args.join(" "));
+  process.exit(2);
+}
+if (args.includes("--model")) {
+  console.error("Placeholder modelId must be omitted for ChatGPT accounts");
+  process.exit(3);
+}
+const isResume = args[1] === "resume";
+const threadId = isResume ? args[args.length - 2] : "codex_thread_live_1";
+console.log(JSON.stringify({ type: "thread.started", thread_id: threadId }));
+console.log(JSON.stringify({ type: "turn.started" }));
+console.log(JSON.stringify({
+  type: "item.completed",
+  item: { id: "item_0", type: "agent_message", text: \`codex(\${isResume ? "resume:" + threadId : "seed"}):\${stdin.trim().slice(-12)}\` },
+}));
+console.log(JSON.stringify({ type: "turn.completed", usage: { input_tokens: 10, output_tokens: 4 } }));
+`,
+      { mode: 0o755 },
+    );
+
+    const fakeAgy = join(dir, "fake-agy.mjs");
+    writeFileSync(
+      fakeAgy,
+      `#!/usr/bin/env node
+const args = process.argv.slice(2);
+const printArg = args.find((a) => a.startsWith("--print="));
+if (!printArg || !args.includes("--output-format") || !args.includes("stream-json")) {
+  console.error("Invalid agy args:", args.join(" "));
+  process.exit(2);
+}
+const convIdx = args.indexOf("--conversation");
+const convId = convIdx >= 0 ? args[convIdx + 1] : "agy_conv_live_1";
+console.log(JSON.stringify({ event: "init", conversation_id: convId }));
+console.log(JSON.stringify({
+  event: "step_update",
+  step_update: { step_type: "agent_response", text_delta: \`agy(\${convIdx >= 0 ? "resume:" + convId : "seed"})\` },
+}));
+console.log(JSON.stringify({
+  event: "result",
+  result: { conversation_id: convId, status: "SUCCESS", response: "fallback", usage: { input_tokens: 8, output_tokens: 3 } },
+}));
+`,
+      { mode: 0o755 },
+    );
+
+    const fakeClaudeAuthErr = join(dir, "fake-claude-auth.mjs");
+    writeFileSync(
+      fakeClaudeAuthErr,
+      `#!/usr/bin/env node
+console.log(JSON.stringify({
+  type: "result",
+  is_error: true,
+  result: "Not logged in · Please run /login",
+  session_id: "claude_err_1",
+}));
+`,
+      { mode: 0o755 },
+    );
+
+    const subprocess = createNodeCliSubprocessPort({
+      binaries: {
+        "codex-app-server": fakeCodex,
+        "antigravity-acp": fakeAgy,
+        "claude-agent-sdk": fakeClaudeAuthErr,
+      },
+    });
+    const registry = createBrainProviderRegistry();
+    registry.registerCliSubscriptionProviders({ subprocess });
+
+    const adapter = await createPiBrainAdapter({
+      engineDbPath,
+      providerRegistry: registry,
+    });
+
+    try {
+      await adapter.ensureBotSession("bot_codex_wire", {
+        model: { provider: "codex-app-server", modelId: "gpt-5-codex" },
+      });
+      const c1 = await (
+        await adapter.submitEvent({
+          botId: "bot_codex_wire",
+          operationId: "cw-1",
+          content: "hello codex!",
+        })
+      ).wait();
+      expect(c1).toMatchObject({
+        status: "done",
+        answerText: expect.stringContaining("codex(seed):"),
+      });
+      const c2 = await (
+        await adapter.submitEvent({
+          botId: "bot_codex_wire",
+          operationId: "cw-2",
+          content: "follow up!!",
+        })
+      ).wait();
+      expect(c2).toMatchObject({
+        status: "done",
+        answerText: expect.stringContaining("codex(resume:codex_thread_live_1):"),
+      });
+
+      await adapter.ensureBotSession("bot_agy_wire", {
+        model: { provider: "antigravity-acp", modelId: "antigravity-pro" },
+      });
+      const a1 = await (
+        await adapter.submitEvent({ botId: "bot_agy_wire", operationId: "aw-1", content: "hi" })
+      ).wait();
+      expect(a1).toMatchObject({ status: "done", answerText: "agy(seed)" });
+      const a2 = await (
+        await adapter.submitEvent({ botId: "bot_agy_wire", operationId: "aw-2", content: "next" })
+      ).wait();
+      expect(a2).toMatchObject({ status: "done", answerText: "agy(resume:agy_conv_live_1)" });
+
+      await adapter.ensureBotSession("bot_claude_auth", {
+        model: { provider: "claude-agent-sdk", modelId: "claude-sonnet-4-5" },
+      });
+      const errOut = await (
+        await adapter.submitEvent({ botId: "bot_claude_auth", operationId: "cl-1", content: "hi" })
+      ).wait();
+      expect(errOut).toMatchObject({
+        status: "unanswered",
+        detail: expect.stringContaining("Not logged in"),
+      });
+    } finally {
+      await adapter.close();
+    }
+  });
 });

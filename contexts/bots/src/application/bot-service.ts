@@ -839,32 +839,117 @@ export function createBotService(options: BotServiceOptions): BotService {
           }
         } else {
           finalStatus = outcome.reason === "aborted" ? "aborted" : "unanswered";
-          options.store.settleTurn(turnId, finalStatus, finishedAt);
-          const bot = options.store.getBot(botId);
-          if (bot) {
+          const failureDetail =
+            finalStatus === "unanswered" && outcome.reason !== "superseded"
+              ? (outcome.detail ?? outcome.reason ?? "Model provider returned no response")
+              : undefined;
+          let errorItem: BotConversationItem | undefined;
+          let latestBot = options.store.getBot(botId);
+          options.store.sqlite.transaction((tx) => {
+            if (failureDetail) {
+              const errorText = `Could not generate a reply: ${failureDetail}`;
+              const appended = options.store.appendItem(
+                botId,
+                {
+                  kind: "assistant_message",
+                  id: `item_${randomUUID().slice(0, 12)}`,
+                  turnId,
+                  text: errorText,
+                  durationMs: Math.max(0, finishedAt - tracker.startedAt),
+                  createdAt: finishedAt,
+                },
+                {
+                  preview: truncatePreview(errorText),
+                  activityAt: finishedAt,
+                },
+                tx,
+              );
+              errorItem = appended.item;
+              latestBot = appended.bot;
+            }
+            options.store.settleTurn(turnId, finalStatus, finishedAt, tx);
+          });
+          if (errorItem) {
+            emit({
+              kind: "conversation_item",
+              revision: nextRev(),
+              botId,
+              item: errorItem,
+            });
+          }
+          if (latestBot) {
             emit({
               kind: "turn_finished",
               revision: nextRev(),
               botId,
               turnId,
               status: finalStatus,
-              bot,
+              bot: latestBot,
             });
+            if (errorItem) {
+              emit({
+                kind: "bots_updated",
+                revision: nextRev(),
+                bots: listBots(),
+              });
+            }
           }
         }
-      } catch {
+      } catch (error: unknown) {
         const finishedAt = clock();
-        options.store.settleTurn(turnId, "unanswered", finishedAt);
-        const bot = options.store.getBot(botId);
-        if (bot && !closed) {
+        const reason = error instanceof Error ? error.message : String(error);
+        let errorItem: BotConversationItem | undefined;
+        let latestBot = options.store.getBot(botId);
+        if (!closed && latestBot) {
+          options.store.sqlite.transaction((tx) => {
+            const errorText = `Could not generate a reply: ${reason}`;
+            const appended = options.store.appendItem(
+              botId,
+              {
+                kind: "assistant_message",
+                id: `item_${randomUUID().slice(0, 12)}`,
+                turnId,
+                text: errorText,
+                durationMs: Math.max(0, finishedAt - tracker.startedAt),
+                createdAt: finishedAt,
+              },
+              {
+                preview: truncatePreview(errorText),
+                activityAt: finishedAt,
+              },
+              tx,
+            );
+            errorItem = appended.item;
+            latestBot = appended.bot;
+            options.store.settleTurn(turnId, "unanswered", finishedAt, tx);
+          });
+        } else {
+          options.store.settleTurn(turnId, "unanswered", finishedAt);
+        }
+        if (latestBot && !closed) {
+          if (errorItem) {
+            emit({
+              kind: "conversation_item",
+              revision: nextRev(),
+              botId,
+              item: errorItem,
+            });
+          }
           emit({
             kind: "turn_finished",
             revision: nextRev(),
             botId,
             turnId,
             status: "unanswered",
-            bot,
+            bot: latestBot,
           });
+          if (errorItem) {
+            emit({
+              kind: "bots_updated",
+              revision: nextRev(),
+              bots: listBots(),
+            });
+          }
         }
       } finally {
         tracker.handles.delete(handle);

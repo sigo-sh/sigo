@@ -523,4 +523,78 @@ describe("@sigo/bots server vertical slice", () => {
       /incomplete NDJSON/,
     );
   });
+
+  test("surfaces failed unanswered brain turns as a visible error message in the conversation", async () => {
+    const dir = createTempDir();
+    const sqlite = openNodeSqliteStore(join(dir, "bots.sqlite"));
+    runNamespaceMigrations(sqlite, [BOT_MIGRATIONS]);
+    const files = createBotFileStore(join(dir, "bots"));
+    const store = createBotStore(sqlite, files);
+    const failingEngine: BrainEnginePort = {
+      async ensureBotSession() {
+        return { rebuiltFromSeed: false };
+      },
+      async configureBotSession() {},
+      async deleteBotSession() {},
+      async submitEvent(req) {
+        return {
+          submissionId: "sub-err-1",
+          operationId: req.operationId,
+          async wait() {
+            return {
+              status: "unanswered",
+              reason: "model_error",
+              detail: "Not logged in · Please run /login",
+            };
+          },
+          async abort() {
+            return "aborted";
+          },
+        };
+      },
+      async deliverSignal() {
+        return "not_found";
+      },
+      async compact() {
+        return { status: "skipped", reason: "noop" };
+      },
+      async close() {},
+    };
+
+    const service = createBotService({
+      environmentId: "env-local-1",
+      environmentName: "MacBook Pro",
+      store,
+      files,
+      engine: failingEngine,
+      model: { provider: "claude-agent-sdk", modelId: "claude-sonnet-4-6" },
+    });
+
+    try {
+      const created = await service.createBot({
+        name: "AuthBot",
+        preset: "blank",
+        avatar: { seed: 1, tone: 1 },
+      });
+      await service.sendMessage({
+        botId: created.bot.id,
+        text: "Hello?",
+        operationId: "op-err-1",
+      });
+      await expect
+        .poll(() => {
+          const items = service.getBot(created.bot.id)?.items ?? [];
+          return items.some(
+            (i) =>
+              i.kind === "assistant_message" &&
+              i.text.includes("Could not generate a reply") &&
+              i.text.includes("/login"),
+          );
+        })
+        .toBe(true);
+    } finally {
+      await service.close();
+      sqlite.close();
+    }
+  });
 });

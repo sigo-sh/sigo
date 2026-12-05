@@ -140,9 +140,30 @@ function formatPromptPayload(request: CliSubprocessRequest): string {
   return parts.join("\n\n");
 }
 
+function isDefaultModelPlaceholder(adapter: SubscriptionCliAdapterKind, modelId: string): boolean {
+  const normalized = modelId.trim().toLowerCase();
+  if (!normalized || normalized === "default") return true;
+  if (
+    adapter === "codex-app-server" &&
+    (normalized === "gpt-5-codex" || normalized === "codex-mini")
+  ) {
+    return true;
+  }
+  if (
+    adapter === "antigravity-acp" &&
+    (normalized === "antigravity-default" ||
+      normalized === "antigravity-pro" ||
+      normalized === "antigravity-flash")
+  ) {
+    return true;
+  }
+  return false;
+}
+
 function buildCliArgs(request: CliSubprocessRequest, mcpConfigPath?: string): string[] {
   const prompt = formatPromptPayload(request);
   const disallowed = request.disabledNativeTools.join(",");
+  const includeModel = !isDefaultModelPlaceholder(request.adapter, request.modelId);
 
   if (request.adapter === "claude-agent-sdk") {
     const args = [
@@ -154,25 +175,46 @@ function buildCliArgs(request: CliSubprocessRequest, mcpConfigPath?: string): st
       "",
       "--disallowedTools",
       disallowed,
-      "--model",
-      request.modelId,
     ];
+    if (includeModel) {
+      args.push("--model", request.modelId);
+    }
     if (mcpConfigPath) {
       args.push("--strict-mcp-config", "--mcp-config", mcpConfigPath);
     }
     if (request.mode === "delta" && request.cliSessionId) {
       args.push("--resume", request.cliSessionId);
     }
-    args.push(prompt);
     return args;
   }
 
   if (request.adapter === "codex-app-server") {
-    return ["app-server", "--sandbox", "read-only", "--model", request.modelId];
+    if (request.mode === "delta" && request.cliSessionId) {
+      const args = ["exec", "resume", "--json", "--skip-git-repo-check"];
+      if (includeModel) {
+        args.push("--model", request.modelId);
+      }
+      args.push(request.cliSessionId, "-");
+      return args;
+    }
+    const args = ["exec", "--json", "--skip-git-repo-check", "--sandbox", "read-only"];
+    if (includeModel) {
+      args.push("--model", request.modelId);
+    }
+    args.push("-");
+    return args;
   }
 
-  // antigravity-acp
-  return ["--acp", "--model", request.modelId];
+  // antigravity-acp (`agy --output-format stream-json --print=<prompt>`)
+  const args = ["--output-format", "stream-json"];
+  if (request.mode === "delta" && request.cliSessionId) {
+    args.push("--conversation", request.cliSessionId);
+  }
+  if (includeModel) {
+    args.push("--model", request.modelId);
+  }
+  args.push(`--print=${prompt}`);
+  return args;
 }
 
 function toPlainRecord(value: unknown): Record<string, unknown> | undefined {
@@ -197,9 +239,58 @@ function isQuotaText(text: string): boolean {
   );
 }
 
+function isAuthText(text: string): boolean {
+  return /not logged in|please run \/login|authentication_failed|unauthorized|invalid api key/i.test(
+    text,
+  );
+}
+
+function extractClaudeAssistantText(obj: Record<string, unknown>): string | undefined {
+  if (typeof obj["text"] === "string") return obj["text"];
+  const message = toPlainRecord(obj["message"]);
+  if (!message) return undefined;
+  const content = message["content"];
+  if (!Array.isArray(content)) return undefined;
+  const parts: string[] = [];
+  for (const block of content) {
+    const record = toPlainRecord(block);
+    if (record?.["type"] === "text" && typeof record["text"] === "string") {
+      parts.push(record["text"]);
+    }
+  }
+  return parts.length > 0 ? parts.join("") : undefined;
+}
+
+function parseUsageObject(raw: unknown): CliSubprocessUsage | undefined {
+  const u = toPlainRecord(raw);
+  if (!u) return undefined;
+  const input = typeof u["input_tokens"] === "number" ? u["input_tokens"] : 0;
+  const output = typeof u["output_tokens"] === "number" ? u["output_tokens"] : 0;
+  const cacheRead =
+    typeof u["cached_input_tokens"] === "number"
+      ? u["cached_input_tokens"]
+      : typeof u["cache_read_tokens"] === "number"
+        ? u["cache_read_tokens"]
+        : typeof u["cache_read_input_tokens"] === "number"
+          ? u["cache_read_input_tokens"]
+          : undefined;
+  const cacheWrite =
+    typeof u["cache_write_input_tokens"] === "number"
+      ? u["cache_write_input_tokens"]
+      : typeof u["cache_creation_input_tokens"] === "number"
+        ? u["cache_creation_input_tokens"]
+        : undefined;
+  return {
+    input,
+    output,
+    ...(cacheRead !== undefined && { cacheRead }),
+    ...(cacheWrite !== undefined && { cacheWrite }),
+  };
+}
+
 /**
  * Production Node.js `CliSubprocessPort` invoking local personal subscription CLIs
- * (`claude`, `codex app-server`, `agy --acp`) with native shell/file tools explicitly disabled.
+ * (`claude`, `codex exec`, `agy --print`) with native shell/file tools restricted on the Bot brain path.
  */
 export function createNodeCliSubprocessPort(
   options: NodeCliSubprocessPortOptions = {},
@@ -218,6 +309,7 @@ export function createNodeCliSubprocessPort(
         });
       }
 
+      const prompt = formatPromptPayload(request);
       const args = buildCliArgs(request, mcpBridge?.configPath);
 
       const child = spawn(binary, args, {
@@ -248,35 +340,15 @@ export function createNodeCliSubprocessPort(
         stderrChunks.push(chunk.toString("utf8"));
       });
 
-      if (request.adapter !== "claude-agent-sdk") {
-        // Send structured JSON-RPC envelope on stdin for app-server / ACP transports.
-        const envelope = JSON.stringify({
-          jsonrpc: "2.0",
-          id: 1,
-          method: request.mode === "seed" ? "session/seed" : "session/turn",
-          params: {
-            botId: request.botId,
-            compactionEpoch: request.compactionEpoch,
-            cliSessionId: request.cliSessionId,
-            systemPrompt: request.mode === "seed" ? request.systemPrompt : undefined,
-            messages: request.messages,
-            tools: request.tools,
-            disabledNativeTools: request.disabledNativeTools,
-            ...(mcpBridge !== undefined && {
-              mcpBridge: {
-                url: mcpBridge.url,
-                token: mcpBridge.token,
-                configPath: mcpBridge.configPath,
-              },
-            }),
-          },
-        });
-        child.stdin.write(`${envelope}\n`);
+      if (request.adapter === "claude-agent-sdk" || request.adapter === "codex-app-server") {
+        // Deliver prompt over stdin so flags like `--tools ""` or `--sandbox` never swallow positional text.
+        child.stdin.write(`${prompt}\n`);
       }
       child.stdin.end();
 
       let capturedSessionId = request.cliSessionId;
-      let sawDone = false;
+      let terminalEvent: CliSubprocessEvent | undefined;
+      let emittedText = false;
       const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
 
       try {
@@ -284,6 +356,7 @@ export function createNodeCliSubprocessPort(
           const obj = parseJsonLine(line);
           if (!obj) {
             if (line.trim().length > 0) {
+              emittedText = true;
               yield { kind: "text_delta", delta: line };
             }
             continue;
@@ -294,17 +367,139 @@ export function createNodeCliSubprocessPort(
               ? obj["session_id"]
               : typeof obj["cliSessionId"] === "string"
                 ? obj["cliSessionId"]
-                : undefined;
+                : typeof obj["thread_id"] === "string"
+                  ? obj["thread_id"]
+                  : typeof obj["conversation_id"] === "string"
+                    ? obj["conversation_id"]
+                    : undefined;
           if (sessionId && sessionId !== capturedSessionId) {
             capturedSessionId = sessionId;
             yield { kind: "session", cliSessionId: sessionId };
           }
 
+          // Antigravity (`agy --output-format stream-json`) envelope format: `{ event: ... }`.
+          const agyEvent = typeof obj["event"] === "string" ? obj["event"] : undefined;
+          if (agyEvent === "step_update") {
+            const step = toPlainRecord(obj["step_update"]);
+            if (
+              step?.["step_type"] === "agent_response" &&
+              typeof step["text_delta"] === "string"
+            ) {
+              if (step["text_delta"].length > 0) {
+                emittedText = true;
+                yield { kind: "text_delta", delta: step["text_delta"] };
+              }
+            }
+            continue;
+          }
+          if (agyEvent === "result") {
+            const res = toPlainRecord(obj["result"]);
+            const resConvId =
+              typeof res?.["conversation_id"] === "string" ? res["conversation_id"] : undefined;
+            if (resConvId && resConvId !== capturedSessionId) {
+              capturedSessionId = resConvId;
+              yield { kind: "session", cliSessionId: resConvId };
+            }
+            const status = typeof res?.["status"] === "string" ? res["status"] : "SUCCESS";
+            if (status !== "SUCCESS") {
+              const msg =
+                typeof res?.["error"] === "string"
+                  ? res["error"]
+                  : typeof res?.["response"] === "string"
+                    ? res["response"]
+                    : `Antigravity CLI failed (${status})`;
+              terminalEvent = {
+                kind: "error",
+                code: isQuotaText(msg)
+                  ? "quota_exhausted"
+                  : isAuthText(msg)
+                    ? "auth_failed"
+                    : "process_error",
+                message: msg,
+              };
+              continue;
+            }
+            if (
+              !emittedText &&
+              typeof res?.["response"] === "string" &&
+              res["response"].length > 0
+            ) {
+              emittedText = true;
+              yield { kind: "text_delta", delta: res["response"] };
+            }
+            const usage = parseUsageObject(res?.["usage"]);
+            terminalEvent = {
+              kind: "done",
+              ...(capturedSessionId !== undefined && { cliSessionId: capturedSessionId }),
+              stopReason: "stop",
+              ...(usage !== undefined && { usage }),
+            };
+            continue;
+          }
+          if (agyEvent === "init") {
+            continue;
+          }
+
           const eventType = typeof obj["type"] === "string" ? obj["type"] : undefined;
+          if (
+            eventType === "system" ||
+            eventType === "thread.started" ||
+            eventType === "turn.started"
+          ) {
+            continue;
+          }
           if (eventType === "text_delta" && typeof obj["delta"] === "string") {
+            emittedText = true;
             yield { kind: "text_delta", delta: obj["delta"] };
-          } else if (eventType === "assistant" && typeof obj["text"] === "string") {
-            yield { kind: "text_delta", delta: obj["text"] };
+          } else if (eventType === "assistant") {
+            if (obj["is_api_error_message"] === true || typeof obj["error"] === "string") {
+              const msg =
+                extractClaudeAssistantText(obj) ??
+                (typeof obj["error"] === "string" ? obj["error"] : "CLI assistant error");
+              terminalEvent = {
+                kind: "error",
+                code: isQuotaText(msg)
+                  ? "quota_exhausted"
+                  : isAuthText(msg)
+                    ? "auth_failed"
+                    : "process_error",
+                message: msg,
+              };
+              continue;
+            }
+            const assistantText = extractClaudeAssistantText(obj);
+            if (assistantText && assistantText.length > 0) {
+              emittedText = true;
+              yield { kind: "text_delta", delta: assistantText };
+            }
+          } else if (eventType === "item.completed") {
+            // Codex (`codex exec --json`) item completion event.
+            const item = toPlainRecord(obj["item"]);
+            if (item?.["type"] === "agent_message" && typeof item["text"] === "string") {
+              emittedText = true;
+              yield { kind: "text_delta", delta: item["text"] };
+            }
+          } else if (eventType === "turn.completed") {
+            const usage = parseUsageObject(obj["usage"]);
+            terminalEvent = {
+              kind: "done",
+              ...(capturedSessionId !== undefined && { cliSessionId: capturedSessionId }),
+              stopReason: "stop",
+              ...(usage !== undefined && { usage }),
+            };
+          } else if (eventType === "turn.failed") {
+            const errObj = toPlainRecord(obj["error"]);
+            const msg =
+              typeof errObj?.["message"] === "string" ? errObj["message"] : "Codex turn failed";
+            terminalEvent = {
+              kind: "error",
+              code: isQuotaText(msg)
+                ? "quota_exhausted"
+                : isAuthText(msg)
+                  ? "auth_failed"
+                  : "process_error",
+              message: msg,
+            };
           } else if (
             eventType === "tool_call" &&
             typeof obj["id"] === "string" &&
@@ -314,26 +509,47 @@ export function createNodeCliSubprocessPort(
             const argsObj = toPlainRecord(rawArgs) ?? {};
             yield { kind: "tool_call", id: obj["id"], name: obj["name"], arguments: argsObj };
           } else if (eventType === "result" && typeof obj["result"] === "string") {
-            yield { kind: "text_delta", delta: obj["result"] };
-            sawDone = true;
-            yield {
+            if (obj["is_error"] === true) {
+              const msg = obj["result"] || "CLI provider error";
+              terminalEvent = {
+                kind: "error",
+                code: isQuotaText(msg)
+                  ? "quota_exhausted"
+                  : isAuthText(msg)
+                    ? "auth_failed"
+                    : "process_error",
+                message: msg,
+              };
+              continue;
+            }
+            if (!emittedText && obj["result"].length > 0) {
+              emittedText = true;
+              yield { kind: "text_delta", delta: obj["result"] };
+            }
+            const usage = parseUsageObject(obj["usage"]);
+            terminalEvent = {
               kind: "done",
               ...(capturedSessionId !== undefined && { cliSessionId: capturedSessionId }),
               stopReason: "stop",
+              ...(usage !== undefined && { usage }),
             };
           } else if (eventType === "error") {
             const msg = typeof obj["message"] === "string" ? obj["message"] : "CLI provider error";
             const resetsAt = typeof obj["resetsAt"] === "number" ? obj["resetsAt"] : undefined;
-            yield {
+            terminalEvent = {
               kind: "error",
-              code: isQuotaText(msg) ? "quota_exhausted" : "process_error",
+              code: isQuotaText(msg)
+                ? "quota_exhausted"
+                : isAuthText(msg)
+                  ? "auth_failed"
+                  : "process_error",
               message: msg,
               ...(resetsAt !== undefined && { resetsAt }),
             };
-            sawDone = true;
           }
         }
 
+        // Wait for the CLI process to exit and release its session/thread lock before emitting the terminal event.
         const exitCode = await new Promise<number | null>((resolve) => {
           if (child.exitCode !== null) resolve(child.exitCode);
           else child.once("close", (code) => resolve(code));
@@ -344,22 +560,29 @@ export function createNodeCliSubprocessPort(
           return;
         }
 
-        if (!sawDone) {
-          if (exitCode && exitCode !== 0) {
-            const stderr = stderrChunks.join("").trim() || `CLI exited with code ${exitCode}`;
-            yield {
-              kind: "error",
-              code: isQuotaText(stderr) ? "quota_exhausted" : "process_error",
-              message: stderr,
-            };
-            return;
-          }
-          yield {
-            kind: "done",
-            ...(capturedSessionId !== undefined && { cliSessionId: capturedSessionId }),
-            stopReason: "stop",
-          };
+        if (terminalEvent) {
+          yield terminalEvent;
+          return;
         }
+
+        if (exitCode && exitCode !== 0) {
+          const stderr = stderrChunks.join("").trim() || `CLI exited with code ${exitCode}`;
+          yield {
+            kind: "error",
+            code: isQuotaText(stderr)
+              ? "quota_exhausted"
+              : isAuthText(stderr)
+                ? "auth_failed"
+                : "process_error",
+            message: stderr,
+          };
+          return;
+        }
+        yield {
+          kind: "done",
+          ...(capturedSessionId !== undefined && { cliSessionId: capturedSessionId }),
+          stopReason: "stop",
+        };
       } finally {
         request.signal?.removeEventListener("abort", onAbort);
         lines.close();
