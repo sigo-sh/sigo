@@ -92,6 +92,14 @@ function send(port: WorkerPort, message: ToWorker) {
   port.postMessage(message);
 }
 
+function writeMessage(
+  id: string,
+  bytes: Uint8Array,
+  traces: readonly OutputTrace[] | undefined,
+): ToWorker {
+  return traces ? { t: "write", id, bytes, traces } : { t: "write", id, bytes };
+}
+
 export const DEFAULT_MEMORY_LIMIT_BYTES: number = 512 * 1024 * 1024;
 
 interface Pending {
@@ -140,7 +148,7 @@ export class TerminalEngine {
    */
   readonly #writes = new Map<
     string,
-    { bytes: Uint8Array; transfer: boolean; traces: readonly number[] | undefined }[]
+    { bytes: Uint8Array; transfer: boolean; traces?: readonly number[] }[]
   >();
   #writesQueued = false;
   #priorityId: string | undefined;
@@ -291,7 +299,7 @@ export class TerminalEngine {
         if (!first) continue;
         const { bytes, transfer } = first;
         const traces = first.traces?.map((id) => ({ id, end: bytes.length }));
-        const message = { t: "write", id, bytes, ...(traces && { traces }) } as const;
+        const message = writeMessage(id, bytes, traces);
         if (
           transfer &&
           bytes.buffer instanceof ArrayBuffer &&
@@ -316,9 +324,7 @@ export class TerminalEngine {
           if (part.traces)
             for (const trace of part.traces) (traces ??= []).push({ id: trace, end: offset });
         }
-        state.slot.port.postMessage({ t: "write", id, bytes, ...(traces && { traces }) }, [
-          bytes.buffer,
-        ]);
+        state.slot.port.postMessage(writeMessage(id, bytes, traces), [bytes.buffer]);
       }
     }
     this.#writes.clear();
@@ -413,7 +419,9 @@ export class TerminalEngine {
    */
   write(id: string, bytes: Uint8Array, options?: WriteOptions): void {
     if (!this.#terminals.has(id) || bytes.byteLength === 0) return;
-    const entry = { bytes, transfer: options?.transfer === true, traces: options?.traces };
+    const transfer = options?.transfer === true;
+    const traces = options?.traces;
+    const entry = traces ? { bytes, transfer, traces } : { bytes, transfer };
     const parts = this.#writes.get(id);
     if (parts) parts.push(entry);
     else this.#writes.set(id, [entry]);

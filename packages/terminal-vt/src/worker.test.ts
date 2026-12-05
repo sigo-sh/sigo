@@ -184,6 +184,7 @@ describe.runIf(available)("解析 worker 调度与积压发布节制（SIGO-323�
       engine.write("t1", ownBuf, { transfer: true });
       await Promise.resolve();
       expect(calls.at(-1)?.transfer).toEqual([ownBuf.buffer]);
+      expect(calls.at(-1)?.message).toStrictEqual({ t: "write", id: "t1", bytes: ownBuf });
 
       // Do not transfer the entire backing buffer for a subarray view, avoiding breaking sibling slices.
       const parent = new Uint8Array(16);
@@ -191,6 +192,30 @@ describe.runIf(available)("解析 worker 调度与积压发布节制（SIGO-323�
       engine.write("t1", view, { transfer: true });
       await Promise.resolve();
       expect(calls.at(-1)?.transfer).toBeUndefined();
+
+      const tagged = new Uint8Array([7, 8]);
+      engine.write("t1", tagged, { transfer: true, traces: [42] });
+      await Promise.resolve();
+      expect(calls.at(-1)).toStrictEqual({
+        message: { t: "write", id: "t1", bytes: tagged, traces: [{ id: 42, end: 2 }] },
+        transfer: [tagged.buffer],
+      });
+
+      engine.write("t1", new Uint8Array([1, 2]));
+      engine.write("t1", new Uint8Array([3]), { traces: [43] });
+      engine.write("t1", new Uint8Array([4, 5]), { traces: [44, 45] });
+      engine.write("t1", new Uint8Array([6]));
+      await Promise.resolve();
+      expect(calls.at(-1)?.message).toStrictEqual({
+        t: "write",
+        id: "t1",
+        bytes: new Uint8Array([1, 2, 3, 4, 5, 6]),
+        traces: [
+          { id: 43, end: 3 },
+          { id: 44, end: 5 },
+          { id: 45, end: 5 },
+        ],
+      });
     } finally {
       engine.dispose();
     }

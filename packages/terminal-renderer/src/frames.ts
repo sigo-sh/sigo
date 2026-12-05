@@ -79,7 +79,6 @@ interface Drawn {
   readonly frames: number;
   readonly applyMs: number;
   readonly renderMs: number;
-  readonly presented: boolean;
 }
 
 /** Read changed rows from screen SAB, then apply queued overlays in arrival order (overlays match the grid dimensions at that moment). */
@@ -110,7 +109,7 @@ function pullContent(pane: Pane, target: WebRenderer) {
 }
 
 /** Frame finished drawing: snapshot metrics needed for the receipt and reset accumulators. */
-function drawnItem(pane: Pane, renderMs: number, presented: boolean): Drawn {
+function drawnItem(pane: Pane, renderMs: number): Drawn {
   const drawn = {
     pane,
     seq: pane.received,
@@ -118,7 +117,6 @@ function drawnItem(pane: Pane, renderMs: number, presented: boolean): Drawn {
     frames: pane.applied,
     applyMs: pane.applyMs,
     renderMs,
-    presented,
   };
   pane.applied = 0;
   pane.applyMs = 0;
@@ -248,15 +246,16 @@ function drawSurface(
   dirtyPanes: readonly Pane[],
   surfaceDirty: boolean,
   drawn: Drawn[],
-) {
+  presentations: Drawn[] | undefined,
+): Drawn[] | undefined {
   const target = surface.target;
-  if (!target || surface.failed) return;
+  if (!target || surface.failed) return presentations;
   const begin = performance.now();
   const placedIds = new Set(surface.placements.map((placement) => placement.pane));
   const dirtySet = new Set(dirtyPanes);
   const { prepared, placedPrepared } = prepareSurfacePanes(surface, placedIds, dirtySet);
   const needPresent = surfaceDirty || surface.presentedSeq < surface.seq || placedPrepared;
-  if (needPresent && !presentSurface(surface, target, placedIds, dirtySet)) return;
+  if (needPresent && !presentSurface(surface, target, placedIds, dirtySet)) return presentations;
 
   const renderMs = performance.now() - begin;
   const settled = new Set<Pane>(prepared);
@@ -275,12 +274,14 @@ function drawSurface(
   }
   for (const pane of settled) {
     if (!pane.renderer || pane.failed) continue;
-    drawn.push(
-      drawnItem(pane, renderMs, !!pane.presentation && needPresent && placedIds.has(pane.id)),
-    );
+    const item = drawnItem(pane, renderMs);
+    drawn.push(item);
+    if (pane.presentation && needPresent && placedIds.has(pane.id))
+      (presentations ??= []).push(item);
   }
   if (needPresent)
     post({ kind: "presented", surface: surface.id, seq: surface.seq, drawMs: renderMs });
+  return presentations;
 }
 
 /** One draw batch: draw all single surfaces with new content (shared WebGPU device merges into one submit), then settle errors and timings. */
@@ -289,6 +290,7 @@ function drawAll() {
   const begin = performance.now();
   lastDraw = begin;
   const drawn: Drawn[] = [];
+  let presentations: Drawn[] | undefined;
   const onSurfaces = new Map<number, Pane[]>();
   const answered: Pane[] = [];
   for (const pane of panes.values()) {
@@ -307,16 +309,16 @@ function drawAll() {
       if (!surface.dirty && !dirtyPanes.length && surface.presentedSeq >= surface.seq) continue;
       const surfaceDirty = surface.dirty;
       surface.dirty = false;
-      drawSurface(surface, dirtyPanes, surfaceDirty, drawn);
+      presentations = drawSurface(surface, dirtyPanes, surfaceDirty, drawn, presentations);
     }
   } finally {
     device?.endBatch();
   }
-  for (const item of drawn) {
-    if (!item.presented) continue;
-    const target = item.pane.renderer;
-    if (target) item.pane.presentation?.(item.screen, () => target.text());
-  }
+  if (presentations)
+    for (const item of presentations) {
+      const target = item.pane.renderer;
+      if (target) item.pane.presentation?.(item.screen, () => target.text());
+    }
   for (const pane of answered) answerReads(pane);
   if (!drawn.length) return;
   if (drawn.some((item) => item.pane.report)) void settleBatch(drawn, begin);

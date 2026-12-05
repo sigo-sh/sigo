@@ -41,6 +41,7 @@ interface ChannelScope {
 }
 
 const scope = globalThis as unknown as ChannelScope;
+const TRANSFER_OUTPUT = { transfer: true } as const;
 
 /**
  * Transport for one computer (SIGO-293): one for local computer (loopback WebSocket or port), one tunnel per computer via Relay.
@@ -298,10 +299,11 @@ function receive(key: string, record: DownstreamRecord) {
         const traces = mount.traceOutput();
         redraws.get(record.mountId)?.output(record.data);
         winches.get(record.mountId)?.output(record.data);
-        engine.write(String(record.mountId), record.data, {
-          transfer: true,
-          ...(traces && { traces }),
-        });
+        engine.write(
+          String(record.mountId),
+          record.data,
+          traces ? { transfer: true, traces } : TRANSFER_OUTPUT,
+        );
         watchFirstScreen(record.mountId);
       }
       return;
