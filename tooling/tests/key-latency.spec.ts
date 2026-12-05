@@ -7,6 +7,7 @@ import { markRowZero, requireScreenText, rowZero } from "./canvas-probes.ts";
 import { cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import { PERF_LANE_SKIP, perfLane } from "./perf-lane.ts";
 
 // SIGO-176: when the Dev HUD is open, the Local workbench records five hops per keypress: key -> send -> core -> echo -> paint.
 // Types 200 keys on an isolated real core + echo probe, reads per-hop distributions from `window.sigoDevHud`, and uses a canvas hook
@@ -18,7 +19,7 @@ import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environ
 //   WebKit: add SIGO_TEST_BROWSER_NAME=webkit; Electron: add SIGO_TEST_DESKTOP=1 --project desktop.
 // Reports are written as JSON under SIGO_EVIDENCE_DIR (default test root).
 
-const perf = process.env.SIGO_TEST_PERF === "1" && Boolean(process.env.SIGO_TEST_HC);
+const hc = Boolean(process.env.SIGO_TEST_HC);
 const KEYS = Number(process.env.SIGO_TEST_KEYS ?? 200);
 /** Independent timer inspects only the top ~3 lines of the canvas (canvas-probes): the probe's KEYS string wraps past that after this many keys. */
 const INDEPENDENT_KEYS = 100;
@@ -227,8 +228,9 @@ function check(
     expect.soft(report.independent.p95DiffFromTrace).toBeLessThanOrEqual(2);
 }
 
-test.describe("按键端到端延迟追踪 @key-latency", () => {
-  test.skip(!perf, "性能验收：需要 SIGO_TEST_PERF=1 与 SIGO_TEST_HC。");
+test.describe("按键端到端延迟追踪 @key-latency @perf", () => {
+  test.skip(!hc, "Requires SIGO_TEST_HC for a real PTY echo round trip.");
+  test.skip(!perfLane, PERF_LANE_SKIP);
 
   const LOADS = { idle: "空闲", flood: "后台刷屏", "front-flood": "前台叠放刷屏" } as const;
   for (const load of ["idle", "flood", "front-flood"] as const) {

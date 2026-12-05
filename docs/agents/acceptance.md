@@ -141,6 +141,23 @@ Always distinguish between:
 
 If real core was not run, explicitly state "fixture-only verification".
 
+### Perf Lane
+
+Wall-clock budgets (echo p95, click-to-frame) and per-frame sampling assertions (CDP screencast frames: same-frame switches, no intermediate or torn frames) depend on the machine's GPU and CPU, and hosted CI runners miss them even when behavior is correct. They live in the perf lane (`tooling/tests/perf-lane.ts`):
+
+- A spec with budgets runs in two variants from the same body via `LANES`: `· functional` always runs, including in CI's `e2e-real-core`, and keeps every functional assertion; `@perf` adds the budget assertions and calls `requirePerfLane`, which skips it with `PERF_LANE_SKIP` unless `SIGO_TEST_PERF=1`.
+- A spec that is only measurements (for example `key-latency.spec.ts`) skips with `PERF_LANE_SKIP` as a whole and carries `@perf` in its title.
+- `tooling/check/real-core-skips.mjs` fails CI when a skip reason mentions perf without being exactly `PERF_LANE_SKIP`, so new budgets cannot hide behind ad-hoc gates. Never move a functional assertion into the perf lane to get CI green.
+
+Run the perf lane before landing changes to rendering, scene switching, presentation, or input latency, on an idle machine with a real GPU and the isolated core harness above:
+
+```sh
+SIGO_TEST_PERF=1 SIGO_TEST_HC="$(command -v hc)" pnpm exec playwright test \
+  --config tooling/tests/playwright.config.ts --project=web --grep @perf
+```
+
+Record the result as evidence; a perf-lane run that was skipped is unverified, not passed.
+
 ### Unit Coverage vs. Real-Core Space Specs
 
 Pure space-layout logic is already covered under default `pnpm check` Vitest suites without `SIGO_TEST_HC`:
