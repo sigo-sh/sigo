@@ -99,6 +99,13 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm build:test
       - run: pnpm exec playwright test --config tooling/tests/playwright.config.ts --project=web
+      # Failed tests keep a trace under test-results/ (playwright.config.ts); upload it for diagnosis.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-results
+          path: test-results/
+          if-no-files-found: ignore
   e2e-real-core:
     # Web project with SIGO_TEST_HC: real-core specs run, fixture-only specs skip themselves.
     # Sharded by spec file to keep each runner under 15 minutes; the guard script fails the shard
