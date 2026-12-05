@@ -3,13 +3,24 @@ import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 
 import {
+  botArchivePageAad,
+  botMigrationBundleAad,
+  botPresenceSnapshotAad,
+  botReadArchivePagePath,
+  botReadSnapshotAad,
   buildOAuthCallbackRedirect,
+  decryptE2eJson,
+  encryptE2eJson,
   generateIngressKeyPair,
+  generateSnapshotKey,
   isIngressPublicKey,
+  migrationStagePath,
   openWebhookPayload,
   readBotPresenceSnapshotPath,
+  readBotReadArchivePagePath,
   readBotReadSnapshotPath,
   readCloudEnvironmentPath,
+  readMigrationStagePath,
   readWebhookIngressToken,
   readWebhookRoutePath,
   sealWebhookPayload,
@@ -211,5 +222,73 @@ describe("stateless OAuth callback redirector", () => {
       }),
     });
     assert.deepEqual(rejected, { ok: false, error: "invalid_redirect" });
+  });
+});
+
+describe("E2E snapshot and migration bundle encryption", () => {
+  test("encrypts and decrypts JSON payloads with AES-256-GCM and AAD binding", async () => {
+    const key = generateSnapshotKey();
+    const envId = "44444444-4444-4444-8444-444444444444";
+    const aad = botReadSnapshotAad(envId, "bot_iris", 3);
+    const payload = {
+      bot: { id: "bot_iris", name: "Iris" },
+      secretConversation: "TOP_SECRET_BOT_CONVERSATION_XYZ",
+    };
+
+    const ciphertext = await encryptE2eJson({
+      keyBase64Url: key.keyBase64Url,
+      aad,
+      payload,
+    });
+    assert.doesNotMatch(ciphertext, /TOP_SECRET_BOT_CONVERSATION_XYZ/);
+    assert.doesNotMatch(ciphertext, /bot_iris/);
+
+    const decrypted = await decryptE2eJson({
+      keyBase64Url: key.keyBase64Url,
+      aad,
+      ciphertext,
+    });
+    assert.deepEqual(decrypted, payload);
+
+    // Wrong key or mismatched AAD must fail closed.
+    const otherKey = generateSnapshotKey();
+    await assert.rejects(() =>
+      decryptE2eJson({ keyBase64Url: otherKey.keyBase64Url, aad, ciphertext }),
+    );
+    await assert.rejects(() =>
+      decryptE2eJson({
+        keyBase64Url: key.keyBase64Url,
+        aad: botReadSnapshotAad(envId, "bot_iris", 4),
+        ciphertext,
+      }),
+    );
+    assert.notEqual(
+      botPresenceSnapshotAad(envId, 1),
+      botArchivePageAad(envId, "bot_iris", "page-1-50"),
+    );
+    assert.match(
+      botMigrationBundleAad("11111111-1111-4111-8111-111111111111", envId, envId, "bot_iris"),
+      /migration/,
+    );
+  });
+
+  test("parses R2 archive page and migration staging paths", () => {
+    const envId = "44444444-4444-4444-8444-444444444444";
+    const archivePath = botReadArchivePagePath(envId, "bot_iris", "page-1-40");
+    assert.deepEqual(readBotReadArchivePagePath(archivePath), {
+      environmentId: envId,
+      botId: "bot_iris",
+      pageId: "page-1-40",
+    });
+    assert.equal(
+      readBotReadArchivePagePath(
+        `/v1/environments/${envId}/bots/bot_iris/read-snapshot/pages/bad/slash`,
+      ),
+      undefined,
+    );
+
+    const migrationId = "66666666-6666-4666-8666-666666666666";
+    assert.equal(readMigrationStagePath(migrationStagePath(migrationId)), migrationId);
+    assert.equal(readMigrationStagePath("/v1/cloud/migrations/not-a-uuid"), undefined);
   });
 });

@@ -386,4 +386,91 @@ describe("CloudEnvironmentDO lifecycle, CloudRuntimeLedger, and zero-wake snapsh
     ).json()) as { state: string };
     assert.equal(finalStatus.state, "hibernated");
   });
+
+  test("serves generational R2 cold-archive pages with zero wake and stages E2E migration ciphertext in R2", async () => {
+    service = await startService();
+    const account = await createTestAccount(await service.d1());
+    const env = createEnvironment();
+    assert.equal((await link(service, account, env, "cloud-archive")).status, 200);
+
+    const authHeaders = {
+      Authorization: `Bearer ${account.sessionToken}`,
+      "Content-Type": "application/json",
+    };
+
+    await service.fetch("/v1/cloud/environments", {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ environmentId: env.id, name: "cloud-archive" }),
+    });
+
+    // Upload generational cold-archive page while Cloud environment is hibernated.
+    const pagePath = `/v1/environments/${env.id}/bots/bot_alpha/read-snapshot/pages/page-1-50`;
+    const pageCipher = Buffer.from("OPAQUE_ARCHIVE_PAGE_1_50").toString("base64url");
+    const pageHash = await sha256Hex(pageCipher);
+    const pageBody = JSON.stringify({
+      contentHash: pageHash,
+      ciphertext: pageCipher,
+      updatedAt: Date.now(),
+    });
+    const putPage = await service.fetch(pagePath, {
+      method: "PUT",
+      headers: {
+        Authorization: signEnvRequest(env, "PUT", pagePath, pageBody),
+        "Content-Type": "application/json",
+      },
+      body: pageBody,
+    });
+    assert.equal(putPage.status, 200);
+
+    // Reading the archive page succeeds with ZERO container wake.
+    const getPage = await service.fetch(pagePath, {
+      headers: { Authorization: `Bearer ${account.sessionToken}` },
+    });
+    assert.equal(getPage.status, 200);
+    const pageData = (await getPage.json()) as {
+      pageId: string;
+      ciphertext: string;
+      contentHash: string;
+    };
+    assert.equal(pageData.pageId, "page-1-50");
+    assert.equal(pageData.ciphertext, pageCipher);
+    assert.equal(pageData.contentHash, pageHash);
+
+    const status = (await (
+      await service.fetch(`/v1/cloud/environments/${env.id}`, {
+        headers: { Authorization: `Bearer ${account.sessionToken}` },
+      })
+    ).json()) as { state: string };
+    assert.equal(status.state, "hibernated");
+
+    // Stage, fetch, and delete E2E migration bundle ciphertext in R2.
+    const migrationId = "77777777-7777-4777-8777-777777777777";
+    const stageCipher = Buffer.from("OPAQUE_MIGRATION_BUNDLE_CIPHERTEXT").toString("base64url");
+    const stageHash = await sha256Hex(stageCipher);
+    const putStage = await service.fetch(`/v1/cloud/migrations/${migrationId}`, {
+      method: "PUT",
+      headers: authHeaders,
+      body: JSON.stringify({ contentHash: stageHash, ciphertext: stageCipher }),
+    });
+    assert.equal(putStage.status, 200);
+
+    const getStage = await service.fetch(`/v1/cloud/migrations/${migrationId}`, {
+      headers: { Authorization: `Bearer ${account.sessionToken}` },
+    });
+    assert.equal(getStage.status, 200);
+    const staged = (await getStage.json()) as { ciphertext: string; contentHash: string };
+    assert.equal(staged.ciphertext, stageCipher);
+    assert.equal(staged.contentHash, stageHash);
+
+    const delStage = await service.fetch(`/v1/cloud/migrations/${migrationId}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${account.sessionToken}` },
+    });
+    assert.equal(delStage.status, 200);
+    const afterDel = await service.fetch(`/v1/cloud/migrations/${migrationId}`, {
+      headers: { Authorization: `Bearer ${account.sessionToken}` },
+    });
+    assert.equal(afterDel.status, 404);
+  });
 });

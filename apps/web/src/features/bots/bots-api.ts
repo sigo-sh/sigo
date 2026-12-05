@@ -20,8 +20,10 @@ import {
   type BotApiTransport,
 } from "@sigo/bots/client";
 import type {
+  BotConversationItem,
   BotDecisionAnswer,
   BotDocumentKind,
+  BotReadArchivePageRef,
   BotStreamEvent,
   BotSummary,
   BotTaskInboxEntry,
@@ -36,9 +38,17 @@ import {
   initialBotConversationViewState,
   type BotConversationViewState,
 } from "@sigo/bots/headless";
+import type { CloudEnvironmentState } from "@sigo/cloud-environments/contract";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import {
+  fetchDecryptedArchivePage,
+  fetchDecryptedBotPresence,
+  fetchDecryptedBotReadSnapshot,
+  syncEnvironmentSnapshotKey,
+  useCloudUsage,
+} from "../cloud/cloud-api.ts";
 import {
   environmentKey,
   workbenchProof,
@@ -153,32 +163,128 @@ async function runBotStreamLoop(
   }
 }
 
+export interface EnvironmentBotPresenceMeta {
+  readonly environmentId: string;
+  readonly computerName: string;
+  readonly offline: boolean;
+  readonly queuedCount: number;
+  readonly isCloud: boolean;
+  readonly cloudState?: CloudEnvironmentState | undefined;
+  readonly quotaExhausted: boolean;
+}
+
+export interface AccountBotEnvironmentInput {
+  readonly environmentId: string;
+  readonly name?: string | undefined;
+  readonly offline?: boolean | undefined;
+  readonly isCloud?: boolean | undefined;
+  readonly cloudState?: CloudEnvironmentState | undefined;
+  readonly quotaExhausted?: boolean | undefined;
+}
+
 /**
  * Subscribe to Bots across all visible computers (flat account-level list per Decision 0051).
- * Streams live updates from each online computer so read/unread bold state and timestamps stay synced across devices.
+ * Streams live updates from online computers and reads E2E-encrypted `BotPresenceSnapshot`s
+ * with ZERO container wakes for offline local computers and Hibernated/quota-exhausted Cloud environments.
  */
-export function useAccountBots(environmentIds: readonly string[]) {
+export function useAccountBots(
+  environmentIds: readonly string[],
+  envMeta?: readonly AccountBotEnvironmentInput[],
+) {
   const workbench = useWorkbench();
   const queryClient = useQueryClient();
+  const cloudUsage = useCloudUsage();
+  const cloudById = new Map(
+    (cloudUsage.data?.environments ?? []).map((env) => [env.environmentId, env]),
+  );
+  const metaById = new Map((envMeta ?? []).map((item) => [item.environmentId, item]));
   const clients = environmentIds.map((id) => computerClient(workbench, id));
 
-  const queries = useQueries({
-    queries: clients.map((client) => ({
-      queryKey: botsListQueryKey(client),
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        listBots(createWebBotTransport(client), signal),
-      staleTime: 10_000,
-      retry: false,
-    })),
+  const resolvedEnvs = environmentIds.map((id) => {
+    const meta = metaById.get(id);
+    const cloudEnv = cloudById.get(id);
+    const isCloud = Boolean(meta?.isCloud || cloudEnv);
+    const cloudState = meta?.cloudState ?? cloudEnv?.state;
+    const quotaExhausted = Boolean(meta?.quotaExhausted || (isCloud && cloudUsage.data?.exhausted));
+    const avoidWake =
+      Boolean(meta?.offline) ||
+      quotaExhausted ||
+      (isCloud && cloudState !== undefined && cloudState !== "running");
+    return {
+      environmentId: id,
+      computerName: meta?.name ?? cloudEnv?.name ?? "This computer",
+      isCloud,
+      cloudState,
+      quotaExhausted,
+      avoidWake,
+    };
   });
 
-  const idsKey = environmentIds.join("\n");
+  const queries = useQueries({
+    queries: clients.map((client, index) => {
+      const info = resolvedEnvs[index]!;
+      return {
+        queryKey: [...botsListQueryKey(client), info.avoidWake ? "snapshot" : "live"] as const,
+        queryFn: async ({ signal }: { signal: AbortSignal }) => {
+          if (info.avoidWake) {
+            const snap = await fetchDecryptedBotPresence(workbench, info.environmentId);
+            return {
+              environmentId: info.environmentId,
+              revision: 0,
+              bots: snap?.plaintext?.bots ?? [],
+              queuedCount: snap?.queuedCount ?? 0,
+              fromSnapshot: true,
+              computerName: snap?.plaintext?.environmentName ?? info.computerName,
+            };
+          }
+          try {
+            const live = await listBots(createWebBotTransport(client), signal);
+            void syncEnvironmentSnapshotKey(client);
+            return {
+              ...live,
+              queuedCount: 0,
+              fromSnapshot: false,
+              computerName: info.computerName,
+            };
+          } catch {
+            const snap = await fetchDecryptedBotPresence(workbench, info.environmentId);
+            if (snap?.plaintext) {
+              return {
+                environmentId: info.environmentId,
+                revision: 0,
+                bots: snap.plaintext.bots,
+                queuedCount: snap.queuedCount,
+                fromSnapshot: true,
+                computerName: snap.plaintext.environmentName || info.computerName,
+              };
+            }
+            return {
+              environmentId: info.environmentId,
+              revision: 0,
+              bots: [] as readonly BotSummary[],
+              queuedCount: snap?.queuedCount ?? 0,
+              fromSnapshot: true,
+              computerName: info.computerName,
+            };
+          }
+        },
+        staleTime: 10_000,
+        retry: false,
+      };
+    }),
+  });
+
+  const liveStreamKey = resolvedEnvs
+    .filter((env) => !env.avoidWake)
+    .map((env) => env.environmentId)
+    .join("\n");
   useEffect(() => {
-    if (clients.length === 0) return;
+    const liveClients = clients.filter((_, idx) => !resolvedEnvs[idx]?.avoidWake);
+    if (liveClients.length === 0) return;
     const controller = new AbortController();
-    for (const client of clients) {
+    for (const client of liveClients) {
       const transport = createWebBotTransport(client);
-      const listKey = botsListQueryKey(client);
+      const listKey = [...botsListQueryKey(client), "live"] as const;
       void runBotStreamLoop(transport, undefined, controller.signal, (event) => {
         if (controller.signal.aborted) return;
         if (event.kind === "snapshot") {
@@ -186,6 +292,8 @@ export function useAccountBots(environmentIds: readonly string[]) {
             environmentId: event.environmentId,
             revision: event.revision,
             bots: event.bots,
+            queuedCount: 0,
+            fromSnapshot: false,
           });
           void queryClient.invalidateQueries({ queryKey: botInboxQueryKey(client) });
         } else if (
@@ -198,12 +306,20 @@ export function useAccountBots(environmentIds: readonly string[]) {
               listKey,
               (
                 prev:
-                  | { environmentId: string; revision: number; bots: readonly BotSummary[] }
+                  | {
+                      environmentId: string;
+                      revision: number;
+                      bots: readonly BotSummary[];
+                      queuedCount?: number;
+                      fromSnapshot?: boolean;
+                    }
                   | undefined,
               ) => ({
                 environmentId: prev?.environmentId ?? client.target.environmentId,
                 revision: event.revision,
                 bots: event.bots,
+                queuedCount: 0,
+                fromSnapshot: false,
               }),
             );
           }
@@ -212,19 +328,32 @@ export function useAccountBots(environmentIds: readonly string[]) {
       });
     }
     return () => controller.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on stable environmentIds string
-  }, [idsKey, queryClient]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on live environmentIds only (zero wake on offline/hibernated/exhausted)
+  }, [liveStreamKey, queryClient]);
 
   const bots: BotSummary[] = [];
-  for (const query of queries) {
-    if (query.data?.bots) {
-      bots.push(...query.data.bots);
+  const presenceByEnv = new Map<string, EnvironmentBotPresenceMeta>();
+  queries.forEach((query, index) => {
+    const info = resolvedEnvs[index]!;
+    const data = query.data;
+    if (data?.bots) {
+      bots.push(...data.bots);
     }
-  }
+    presenceByEnv.set(info.environmentId, {
+      environmentId: info.environmentId,
+      computerName: data?.computerName ?? info.computerName,
+      offline: info.avoidWake || Boolean(data?.fromSnapshot),
+      queuedCount: data?.queuedCount ?? 0,
+      isCloud: info.isCloud,
+      ...(info.cloudState !== undefined && { cloudState: info.cloudState }),
+      quotaExhausted: info.quotaExhausted,
+    });
+  });
   bots.sort((a, b) => b.lastActivityAt - a.lastActivityAt || b.createdAt - a.createdAt);
 
   return {
     bots,
+    presenceByEnv,
     isLoading: queries.length > 0 && queries.every((q) => q.isPending),
   };
 }
@@ -235,16 +364,27 @@ export function useAccountBots(environmentIds: readonly string[]) {
  */
 export function useAccountBotInbox(environmentIds: readonly string[]) {
   const workbench = useWorkbench();
+  const cloudUsage = useCloudUsage();
+  const cloudById = new Map(
+    (cloudUsage.data?.environments ?? []).map((env) => [env.environmentId, env]),
+  );
   const clients = environmentIds.map((id) => computerClient(workbench, id));
 
   const queries = useQueries({
-    queries: clients.map((client) => ({
-      queryKey: botInboxQueryKey(client),
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        listBotInbox(createWebBotTransport(client), signal),
-      staleTime: 5_000,
-      retry: false,
-    })),
+    queries: clients.map((client) => {
+      const cloudEnv = cloudById.get(client.target.environmentId);
+      const avoidWake =
+        cloudEnv !== undefined &&
+        (cloudEnv.state !== "running" || Boolean(cloudUsage.data?.exhausted));
+      return {
+        queryKey: botInboxQueryKey(client),
+        queryFn: ({ signal }: { signal: AbortSignal }) =>
+          listBotInbox(createWebBotTransport(client), signal),
+        enabled: !avoidWake,
+        staleTime: 5_000,
+        retry: false,
+      };
+    }),
   });
 
   const entries: BotTaskInboxEntry[] = [];
@@ -392,16 +532,22 @@ export function useBotInboxActions() {
   return { markTaskRead, answerCard, replyCard, openPreview, fetchProofDiff };
 }
 
-/** Create a new Bot on the target computer and update its Bots list cache immediately. */
+/** Create a new Bot on the target computer (or an overridden environment ID) and update its Bots list cache immediately. */
 export function useCreateBotMutation(environmentId: string) {
   const workbench = useWorkbench();
   const queryClient = useQueryClient();
-  const client = computerClient(workbench, environmentId);
-  const transport = createWebBotTransport(client);
 
   return useMutation({
-    mutationFn: (request: CreateBotRequest) => createBot(transport, request),
-    onSuccess(created) {
+    mutationFn: (
+      request: CreateBotRequest & { readonly targetEnvironmentId?: string | undefined },
+    ) => {
+      const { targetEnvironmentId, ...payload } = request;
+      const client = computerClient(workbench, targetEnvironmentId ?? environmentId);
+      return createBot(createWebBotTransport(client), payload);
+    },
+    onSuccess(created, vars) {
+      const targetId = vars.targetEnvironmentId ?? created.bot.environmentId ?? environmentId;
+      const client = computerClient(workbench, targetId);
       const detail: GetBotResponse = {
         bot: created.bot,
         items: created.items,
@@ -412,43 +558,133 @@ export function useCreateBotMutation(environmentId: string) {
         proofs: [],
         activeTurn: null,
       };
-      queryClient.setQueryData(botDetailQueryKey(client, created.bot.id), detail);
+      queryClient.setQueryData([...botDetailQueryKey(client, created.bot.id), "live"], detail);
       void queryClient.invalidateQueries({ queryKey: botsListQueryKey(client) });
     },
   });
 }
 
 /**
- * Live Bot conversation hook: loads initial detail, streams live deltas/items/memory receipts via `/api/bots/stream`,
- * and exposes mutations for messaging, read-state syncing, pause/resume, SOUL/MEMORY editing, and Bot deletion.
+ * Live + zero-wake Bot conversation hook: loads initial detail, streams live deltas/items/memory receipts via `/api/bots/stream`,
+ * or loads & decrypts `EncryptedBotReadSnapshot` + generational R2 cold-archive pages with ZERO container wake when
+ * the owning computer is offline or the Cloud environment is `Hibernated` or quota-exhausted.
  */
-export function useBotConversation(environmentId: string, botId: string) {
+export function useBotConversation(
+  environmentId: string,
+  botId: string,
+  options?: { readonly avoidWake?: boolean | undefined },
+) {
   const workbench = useWorkbench();
   const queryClient = useQueryClient();
   const client = computerClient(workbench, environmentId);
   const transport = createWebBotTransport(client);
   const detailKey = botDetailQueryKey(client, botId);
   const listKey = botsListQueryKey(client);
+  const avoidWake = Boolean(options?.avoidWake);
+
+  const [snapshotMeta, setSnapshotMeta] = useState<{
+    readonly key: string;
+    readonly source: "live" | "snapshot";
+    readonly archivePages: readonly BotReadArchivePageRef[];
+    readonly loadedPageIds: readonly string[];
+    readonly earlierItems: readonly BotConversationItem[];
+    readonly offlineComputerName?: string | undefined;
+    readonly offlineQueuedCount: number;
+  }>({
+    key: `${environmentId}:${botId}`,
+    source: avoidWake ? "snapshot" : "live",
+    archivePages: [],
+    loadedPageIds: [],
+    earlierItems: [],
+    offlineQueuedCount: 0,
+  });
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+
+  const currentKey = `${environmentId}:${botId}`;
+  const activeMeta =
+    snapshotMeta.key === currentKey
+      ? snapshotMeta
+      : {
+          key: currentKey,
+          source: avoidWake ? ("snapshot" as const) : ("live" as const),
+          archivePages: [] as readonly BotReadArchivePageRef[],
+          loadedPageIds: [] as readonly string[],
+          earlierItems: [] as readonly BotConversationItem[],
+          offlineComputerName: undefined,
+          offlineQueuedCount: 0,
+        };
+
+  const loadSnapshot = async (): Promise<GetBotResponse> => {
+    const [snap, presence] = await Promise.all([
+      fetchDecryptedBotReadSnapshot(workbench, environmentId, botId),
+      fetchDecryptedBotPresence(workbench, environmentId).catch(() => null),
+    ]);
+    if (!snap) {
+      throw new Error("Offline read snapshot is not available for this Bot.");
+    }
+    setSnapshotMeta({
+      key: currentKey,
+      source: "snapshot",
+      archivePages: snap.archivePages,
+      loadedPageIds: [],
+      earlierItems: [],
+      offlineComputerName: presence?.plaintext?.environmentName,
+      offlineQueuedCount: presence?.queuedCount ?? 0,
+    });
+    return {
+      bot: snap.bot,
+      items: snap.items,
+      documents: snap.documents,
+      tasks: snap.tasks,
+      decisionCards: snap.decisionCards,
+      delegatedAnswers: [],
+      proofs: snap.proofs,
+      activeTurn: null,
+    };
+  };
 
   const query = useQuery({
-    queryKey: detailKey,
-    queryFn: ({ signal }) => getBot(transport, botId, signal),
+    queryKey: [...detailKey, avoidWake ? "snapshot" : "live"] as const,
+    queryFn: async ({ signal }): Promise<GetBotResponse> => {
+      if (avoidWake) {
+        return loadSnapshot();
+      }
+      try {
+        const live = await getBot(transport, botId, signal);
+        void syncEnvironmentSnapshotKey(client);
+        setSnapshotMeta({
+          key: currentKey,
+          source: "live",
+          archivePages: [],
+          loadedPageIds: [],
+          earlierItems: [],
+          offlineQueuedCount: 0,
+        });
+        return live;
+      } catch (error) {
+        try {
+          return await loadSnapshot();
+        } catch {
+          throw error;
+        }
+      }
+    },
     retry: false,
   });
 
-  const currentKey = `${environmentId}:${botId}`;
   const [streamRecord, setStreamRecord] = useState<
     { readonly key: string; readonly state: BotConversationViewState } | undefined
   >(undefined);
   const streamState = streamRecord?.key === currentKey ? streamRecord.state : undefined;
 
   useEffect(() => {
+    if (avoidWake) return;
     const controller = new AbortController();
     void runBotStreamLoop(transport, botId, controller.signal, (event) => {
       if (controller.signal.aborted) return;
       if (event.kind === "bots_updated") {
         queryClient.setQueryData(
-          listKey,
+          [...listKey, "live"],
           (
             prev:
               | { environmentId: string; revision: number; bots: readonly BotSummary[] }
@@ -457,6 +693,8 @@ export function useBotConversation(environmentId: string, botId: string) {
             environmentId: prev?.environmentId ?? environmentId,
             revision: event.revision,
             bots: event.bots,
+            queuedCount: 0,
+            fromSnapshot: false,
           }),
         );
       }
@@ -464,15 +702,59 @@ export function useBotConversation(environmentId: string, botId: string) {
         const base =
           prev?.key === currentKey
             ? prev.state
-            : initialBotConversationViewState(queryClient.getQueryData(detailKey));
+            : initialBotConversationViewState(queryClient.getQueryData([...detailKey, "live"]));
         return { key: currentKey, state: applyBotConversationEvent(base, botId, event) };
       });
     });
     return () => controller.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- resubscribe only when environmentId or botId changes
-  }, [environmentId, botId, queryClient]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- resubscribe only when environmentId, botId, or avoidWake changes
+  }, [environmentId, botId, avoidWake, queryClient]);
 
-  const view: BotConversationViewState = streamState ?? initialBotConversationViewState(query.data);
+  const baseView: BotConversationViewState =
+    streamState ?? initialBotConversationViewState(query.data);
+  const view: BotConversationViewState =
+    activeMeta.earlierItems.length > 0
+      ? {
+          ...baseView,
+          items: [
+            ...activeMeta.earlierItems,
+            ...baseView.items.filter(
+              (item) => !activeMeta.earlierItems.some((earlier) => earlier.id === item.id),
+            ),
+          ],
+        }
+      : baseView;
+
+  const unloadedPages = activeMeta.archivePages.filter(
+    (page) => !activeMeta.loadedPageIds.includes(page.pageId),
+  );
+  const hasEarlierMessages = unloadedPages.length > 0;
+
+  async function loadEarlierMessages(): Promise<void> {
+    if (loadingEarlier || unloadedPages.length === 0) return;
+    const nextPage = unloadedPages[unloadedPages.length - 1]!;
+    setLoadingEarlier(true);
+    try {
+      const decrypted = await fetchDecryptedArchivePage(
+        workbench,
+        environmentId,
+        botId,
+        nextPage.pageId,
+      );
+      if (!decrypted) return;
+      setSnapshotMeta((prev) => {
+        const cur = prev.key === currentKey ? prev : activeMeta;
+        const merged = [...decrypted.items, ...cur.earlierItems].sort((a, b) => a.seq - b.seq);
+        return {
+          ...cur,
+          loadedPageIds: [...cur.loadedPageIds, nextPage.pageId],
+          earlierItems: merged,
+        };
+      });
+    } finally {
+      setLoadingEarlier(false);
+    }
+  }
 
   const sendMessageMutation = useMutation({
     mutationFn: (text: string) =>
@@ -694,6 +976,12 @@ export function useBotConversation(environmentId: string, botId: string) {
     view,
     isLoading: query.isPending && !streamState,
     isError: query.isError && !streamState,
+    readOnlySource: activeMeta.source,
+    offlineComputerName: activeMeta.offlineComputerName,
+    offlineQueuedCount: activeMeta.offlineQueuedCount,
+    hasEarlierMessages,
+    loadingEarlier,
+    loadEarlierMessages,
     sendMessage: sendMessageMutation,
     markRead: markReadMutation,
     updateBot: updateBotMutation,

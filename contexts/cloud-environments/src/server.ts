@@ -39,8 +39,10 @@ export {
 export {
   getBotPresenceSnapshot,
   getBotReadSnapshotMeta,
+  migrationStageR2Key,
   putBotPresenceSnapshot,
   putBotReadSnapshotMeta,
+  readArchivePageR2Key,
   readSnapshotR2Key,
   type StoredPresenceSnapshot,
   type StoredReadSnapshotMeta,

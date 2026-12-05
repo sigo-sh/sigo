@@ -2920,9 +2920,18 @@
         "env": "localOffline|quotaExhausted"
       },
       "platform": "desktop",
-      "target": {},
-      "status": "not-started",
-      "deviations": []
+      "target": {
+        "component": "apps/web/src/features/bots/bot-chat-view.tsx#BotChatView"
+      },
+      "fixture": "e2e:tooling/tests/cloud-workbench.spec.ts#renders Plan and usage states, Spaces cloud status, DeskBotNew cloud auto-provision & lock, 80% notice, zero-wake offline/quota browsing, and Bot migration UI",
+      "status": "implemented",
+      "deviations": [
+        {
+          "what": "Offline strip CTA uses full label 'Move to cloud environment' and quota lock card CTA uses plural 'View plans'",
+          "why": "Matches SIGO-379 acceptance criteria wording verbatim while keeping capsule button geometry and --accent primary hierarchy",
+          "ticket": "SIGO-379"
+        }
+      ]
     },
     {
       "board": "DeskBotChat",
@@ -3015,8 +3024,11 @@
         "platform": "desktop|web"
       },
       "platform": "desktop",
-      "target": {},
-      "status": "not-started",
+      "target": {
+        "component": "apps/web/src/features/settings/settings-dialog.tsx#DeskSettingsNav"
+      },
+      "fixture": "e2e:tooling/tests/cloud-workbench.spec.ts#local-only users never see unsolicited cloud upgrade prompts",
+      "status": "implemented",
       "deviations": []
     },
     {
@@ -3026,9 +3038,18 @@
         "plan": "freeTrial|pro|quotaExhausted"
       },
       "platform": "desktop",
-      "target": {},
-      "status": "not-started",
-      "deviations": []
+      "target": {
+        "component": "apps/web/src/features/settings/plan-and-usage.tsx#PlanAndUsagePanel"
+      },
+      "fixture": "e2e:tooling/tests/cloud-workbench.spec.ts#renders Plan and usage states, Spaces cloud status, DeskBotNew cloud auto-provision & lock, 80% notice, zero-wake offline/quota browsing, and Bot migration UI",
+      "status": "implemented",
+      "deviations": [
+        {
+          "what": "Plan description hour limits reflect the live Relay monthly limit (e.g. 10 hours trial / 100 hours Pro) rather than static board sample numbers (5h / 200h)",
+          "why": "CloudRuntimeLedger DEFAULT_PLAN_LIMITS_SECONDS is the single source of truth for plan limits",
+          "ticket": "SIGO-379"
+        }
+      ]
     },
     {
       "board": "DeskPlanUsage",
@@ -3037,8 +3058,11 @@
         "plan": "pro"
       },
       "platform": "web",
-      "target": {},
-      "status": "not-started",
+      "target": {
+        "component": "apps/web/src/features/settings/plan-and-usage.tsx#PlanAndUsagePanel"
+      },
+      "fixture": "e2e:tooling/tests/cloud-workbench.spec.ts#renders Plan and usage states, Spaces cloud status, DeskBotNew cloud auto-provision & lock, 80% notice, zero-wake offline/quota browsing, and Bot migration UI",
+      "status": "implemented",
       "deviations": []
     },
     {

@@ -16,9 +16,11 @@ import {
   CLOUD_USAGE_PATH,
   OAUTH_CALLBACK_PATH,
   readBotPresenceSnapshotPath,
+  readBotReadArchivePagePath,
   readBotReadSnapshotPath,
   readCloudEnvironmentPath,
   readEnvironmentWebhookMailboxPath,
+  readMigrationStagePath,
   readWebhookIngressToken,
   readWebhookRoutePath,
   WEBHOOK_ROUTES_PATH,
@@ -49,8 +51,10 @@ import { handleAccountEnvironments, handleEnvironmentLinkStatus } from "./accoun
 import { handleBootstrapGrant } from "./bootstrap-grant.ts";
 import {
   handleBotPresenceSnapshot,
+  handleBotReadArchivePage,
   handleBotReadSnapshot,
   handleCloudEnvironmentAction,
+  handleCloudMigrationStage,
   handleCloudPlan,
   handleCloudUsage,
   handleCreateCloudEnvironment,
@@ -180,6 +184,12 @@ async function route(request: Request, env: Env): Promise<Response> {
         beforeDeleteAccount: async (accountId) => {
           await forgetLiveActivityAccount(db, accountId);
           const r2Keys = await forgetCloudAccount(db, accountId);
+          const listedMigrations = await env.CLOUD_STORAGE.list({
+            prefix: `migrations/${accountId}/`,
+          });
+          for (const obj of listedMigrations.objects) {
+            r2Keys.push(obj.key);
+          }
           if (r2Keys.length > 0) {
             await env.CLOUD_STORAGE.delete(r2Keys);
           }
@@ -231,6 +241,10 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (url.pathname === CLOUD_ENVIRONMENTS_PATH) {
       return handleCreateCloudEnvironment(request, accounts, accountConfig, cloudDeps);
     }
+    const migrationId = readMigrationStagePath(url.pathname);
+    if (migrationId) {
+      return handleCloudMigrationStage(request, migrationId, accounts, accountConfig, cloudDeps);
+    }
     const webhookAction = readWebhookRoutePath(url.pathname);
     if (webhookAction) {
       return handleWebhookRouteAction(request, webhookAction, accounts, accountConfig, cloudDeps);
@@ -248,6 +262,18 @@ async function route(request: Request, env: Env): Promise<Response> {
   const presenceEnvId = readBotPresenceSnapshotPath(url.pathname);
   if (presenceEnvId) {
     return handleBotPresenceSnapshot(request, presenceEnvId, accounts, accountConfig, cloudDeps);
+  }
+  const readArchiveRoute = readBotReadArchivePagePath(url.pathname);
+  if (readArchiveRoute) {
+    return handleBotReadArchivePage(
+      request,
+      readArchiveRoute.environmentId,
+      readArchiveRoute.botId,
+      readArchiveRoute.pageId,
+      accounts,
+      accountConfig,
+      cloudDeps,
+    );
   }
   const readSnapshotRoute = readBotReadSnapshotPath(url.pathname);
   if (readSnapshotRoute) {

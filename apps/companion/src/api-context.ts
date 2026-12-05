@@ -12,6 +12,7 @@ import type { SkillService } from "@sigo/skills/server";
 import type { TerminalTarget } from "@sigo/terminals/server";
 
 import type { AccountLinker } from "./account-link.ts";
+import type { BotSnapshotPublisher } from "./bot-snapshots.ts";
 import type { LivePreviewBroker } from "./live-preview.ts";
 import type { Onboarding } from "./onboarding.ts";
 import type { OwnerAccessOptions } from "./owner-access.ts";
@@ -60,6 +61,8 @@ export interface ApiOptions extends WorkbenchOptions {
   modelAccess: ModelAccessService;
   /** Standing Routines service (`Schedule`, deterministic hysteresis `Condition`, and sealed `Webhook` triggers). */
   routines: RoutineService;
+  /** End-to-end encrypted zero-wake presence & read snapshot publisher (ADR-0030, SIGO-379). */
+  botSnapshots: BotSnapshotPublisher;
 }
 
 /** Local owner: session exchanged with local credentials by the local browser or desktop main process; full permissions, shown as "This computer" when taking control. */
@@ -110,6 +113,7 @@ export interface ApiRoute {
   owner?: OwnerHandler;
   device?: DeviceHandler;
   otherCaller?: "refuse" | "unknown";
+  maxBodyBytes?: number;
 }
 
 /** Local owner's workbench access: requires no device proof, shows "This computer" on Take control, and closes streams when the session ends (Companion stops) or core changes. */

@@ -68,6 +68,7 @@ const loginItemChannels = {
 const relayChannels = {
   credential: "relay-credential",
   grant: "relay-grant",
+  cloudRequest: "cloud-request",
 } as const;
 
 /** Name Desktop reports when enrolling as a device on other Environments: this computer's hostname (same source as in "My computers"). */
@@ -382,6 +383,17 @@ async function start() {
   ipcMain.handle(relayChannels.grant, (event, environmentId: unknown, key: unknown) => {
     assertWorkbench(event);
     return issueRelayGrant(account, environmentId, key);
+  });
+  const cloudRequestSchema = z.object({
+    method: z.enum(["GET", "POST", "PUT", "DELETE"]),
+    path: z.string().min(1),
+    body: z.string().optional(),
+  });
+  ipcMain.handle(relayChannels.cloudRequest, (event, raw: unknown) => {
+    assertWorkbench(event);
+    const parsed = cloudRequestSchema.safeParse(raw);
+    if (!parsed.success) return undefined;
+    return account.cloudRequest(parsed.data);
   });
   // One-time login handoff credential for "Add phone": the Account session stays in the main process (Host capability), while tickets are requested from Companion via API by the window.
   // Returns undefined when signed out or when this Environment is not linked to an Account.

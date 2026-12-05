@@ -98,6 +98,7 @@ import { AccountLinker } from "./account-link.ts";
 import { ownerAccess } from "./api-context.ts";
 import { createBotPushSource } from "./bot-push-alerts.ts";
 import { createBotRunSupervisor } from "./bot-run-supervisor.ts";
+import { createBotSnapshotPublisher } from "./bot-snapshots.ts";
 import {
   createConnectorAwareBotResponder,
   createConnectorGuardrailBridge,
@@ -188,6 +189,13 @@ export interface CompanionOptions {
   };
   /** Optional `@sigo/routines` overrides for integration tests (clock, repo probes, push spy). */
   routines?: CompanionRoutinesTestOptions | undefined;
+  /** Optional zero-wake encrypted snapshot publisher overrides (pagination window sizes for tests). */
+  snapshots?: {
+    readonly hotWindowSize?: number | undefined;
+    readonly archivePageSize?: number | undefined;
+    readonly debounceMs?: number | undefined;
+    readonly fetchFn?: typeof globalThis.fetch | undefined;
+  };
 }
 
 export interface Companion {
@@ -201,6 +209,12 @@ export interface Companion {
   environmentId: string;
   /** Earliest scheduled wake timestamp across Pi engine, Routines, and quota windows (for `CloudEnvironmentDO` alarms). */
   getNextScheduledWakeAt(): number | null;
+  /** Immediately encrypt and publish Bot presence + read snapshots (and R2 archive pages) to Relay. */
+  publishBotSnapshotsNow(): Promise<{
+    readonly published: boolean;
+    readonly presenceSeq: number | null;
+    readonly botsPublished: number;
+  }>;
   /**
    * Open a Terminal data channel as Local owner over an in-process transport (SIGO-289: MessagePort direct to the client data-channel worker in desktop host).
    * `cookie` is the Local owner session cookie (`name=value`, matching HTTP calls over loopback from this window for consistent control scope);
@@ -750,6 +764,27 @@ async function runCompanion(
       routinesRuntime.scrubUserMessage(msg.text, skillsBridge.preprocessUserMessage(msg)),
   });
   botsRef = bots;
+  const botSnapshots = createBotSnapshotPublisher({
+    stateDirectory,
+    environmentId,
+    environmentName: environmentName(),
+    bots,
+    relayOrigin: () => relayOrigin(),
+    signEnvironmentMessage: (message) => signEnvironmentMessage(identity.signingKey, message),
+    ...(options.snapshots?.hotWindowSize !== undefined && {
+      hotWindowSize: options.snapshots.hotWindowSize,
+    }),
+    ...(options.snapshots?.archivePageSize !== undefined && {
+      archivePageSize: options.snapshots.archivePageSize,
+    }),
+    ...(options.snapshots?.debounceMs !== undefined && {
+      debounceMs: options.snapshots.debounceMs,
+    }),
+    ...(options.snapshots?.fetchFn !== undefined && {
+      fetchFn: options.snapshots.fetchFn,
+    }),
+  });
+  const stopBotSnapshots = botSnapshots.start();
   const unsubConnectorGuardrails = connectorGuardrailBridge.attachBotEvents(bots, botBrainEngine);
   const livePreview = createLivePreviewBroker();
   // Inbox list, Inbox stream, and push notifications all read from the marked projection.
@@ -921,6 +956,7 @@ async function runCompanion(
         connectors,
         modelAccess,
         routines,
+        botSnapshots,
       }),
       response,
     );
@@ -970,6 +1006,8 @@ async function runCompanion(
       runningRoutines,
     ]);
     unsubConnectorGuardrails();
+    stopBotSnapshots();
+    await botSnapshots.publishAllNow().catch(() => undefined);
     await bots.close();
     livePreview.close();
     modelAccess.close();
@@ -1031,7 +1069,10 @@ async function runCompanion(
         environmentId,
         identity,
         local: { port, origin, tunnelKey },
-        onReady: (sendFrame) => routinesRuntime.onRelayReady(sendFrame),
+        onReady: (sendFrame) => {
+          routinesRuntime.onRelayReady(sendFrame);
+          botSnapshots.schedulePublish();
+        },
         onControlFrame: (frame, sendFrame) => routinesRuntime.onRelayControlFrame(frame, sendFrame),
       },
       signal,
@@ -1077,6 +1118,7 @@ async function runCompanion(
       ].filter((value): value is number => typeof value === "number" && Number.isFinite(value));
       return candidates.length > 0 ? Math.min(...candidates) : null;
     },
+    publishBotSnapshotsNow: () => botSnapshots.publishAllNow(),
     openLocalRecords(cookie, transport) {
       if (shutdown.signal.aborted) return undefined;
       const caller = localOwnerCaller(cookie);

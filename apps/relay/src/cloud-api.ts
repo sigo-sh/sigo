@@ -6,6 +6,7 @@ import {
 } from "@sigo/accounts/server";
 import {
   botPresenceSnapshotUploadSchema,
+  botReadArchivePageUploadSchema,
   botReadSnapshotUploadSchema,
   cloudHeartbeatRequestSchema,
   cloudHibernateRequestSchema,
@@ -13,20 +14,25 @@ import {
   createCloudEnvironmentRequestSchema,
   MAX_PRESENCE_SNAPSHOT_BYTES,
   MAX_READ_SNAPSHOT_BYTES,
+  migrationStageUploadSchema,
   sha256Hex,
   updateCloudPlanRequestSchema,
   type BotPresenceSnapshotResponse,
+  type BotReadArchivePageResponse,
   type BotReadSnapshotResponse,
   type CloudEnvironmentRoute,
+  type MigrationStageResponse,
 } from "@sigo/cloud-environments/contract";
 import {
   findCloudEnvironment,
   getBotPresenceSnapshot,
   getBotReadSnapshotMeta,
   getCloudUsage,
+  migrationStageR2Key,
   provisionCloudEnvironment,
   putBotPresenceSnapshot,
   putBotReadSnapshotMeta,
+  readArchivePageR2Key,
   readSnapshotR2Key,
   setAccountPlan,
 } from "@sigo/cloud-environments/server";
@@ -482,6 +488,164 @@ export async function handleBotReadSnapshot(
     ciphertext,
     byteLength: meta.byteLength,
     updatedAt: meta.updatedAt,
+  };
+  return jsonResponse(body, 200, headers);
+}
+
+/**
+ * `PUT` / `GET /v1/environments/:id/bots/:botId/read-snapshot/pages/:pageId`:
+ * Generational R2 cold-archive pages for older Bot conversation history.
+ * - `PUT` (Companion, environment-signed): stores opaque ciphertext page in R2.
+ * - `GET` (Trusted device, Account Bearer): fetches encrypted page directly from R2 with ZERO wake.
+ */
+export async function handleBotReadArchivePage(
+  request: Request,
+  environmentId: string,
+  botId: string,
+  pageId: string,
+  accounts: AccountService | undefined,
+  config: AccountServiceConfig | undefined,
+  deps: CloudApiDeps,
+): Promise<Response> {
+  const cors = config ? new WebCors(config.webOrigin) : undefined;
+  const headers = cors ? cors.headers(request) : {};
+  if (request.method === "OPTIONS" && cors) {
+    return cors.preflight(request, {
+      methods: "GET, PUT",
+      headers: "Authorization, Content-Type",
+    });
+  }
+
+  const r2Key = readArchivePageR2Key(environmentId, botId, pageId);
+
+  if (request.method === "PUT") {
+    const rawBody = await readBoundedText(request, MAX_READ_SNAPSHOT_BODY);
+    if (rawBody === undefined) return jsonResponse({ error: "payload_too_large" }, 413, headers);
+    const link = await verifySignedEnvironment(request, environmentId, deps.db, rawBody);
+    if (!link) return jsonResponse({ error: "invalid_signature" }, 401, headers);
+
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(rawBody);
+    } catch {
+      return jsonResponse({ error: "invalid_request" }, 400, headers);
+    }
+    const parsed = botReadArchivePageUploadSchema.safeParse(parsedJson);
+    if (!parsed.success) return jsonResponse({ error: "invalid_request" }, 400, headers);
+
+    const computedHash = await sha256Hex(parsed.data.ciphertext);
+    if (computedHash !== parsed.data.contentHash) {
+      return jsonResponse({ error: "hash_mismatch" }, 400, headers);
+    }
+
+    const bytes = new TextEncoder().encode(parsed.data.ciphertext);
+    if (bytes.byteLength > MAX_READ_SNAPSHOT_BYTES) {
+      return jsonResponse({ error: "payload_too_large" }, 413, headers);
+    }
+
+    await deps.storage.put(r2Key, bytes, {
+      httpMetadata: { contentType: "application/octet-stream" },
+      customMetadata: {
+        contentHash: parsed.data.contentHash,
+        updatedAt: String(parsed.data.updatedAt),
+      },
+    });
+    return jsonResponse({ pageId, byteLength: bytes.byteLength }, 200, headers);
+  }
+
+  if (request.method !== "GET") return new Response(null, { status: 405, headers });
+  const accountId = accounts ? await accounts.authenticate(request) : undefined;
+  if (!accountId) return jsonResponse({ error: "session_required" }, 401, headers);
+  const link = await findEnvironmentLink(deps.db, environmentId);
+  if (!link || link.accountId !== accountId) {
+    return jsonResponse({ error: "unknown_environment" }, 404, headers);
+  }
+
+  const object = await deps.storage.get(r2Key);
+  if (!object) return jsonResponse({ error: "snapshot_not_found" }, 404, headers);
+  const ciphertext = await object.text();
+  const contentHash = object.customMetadata?.["contentHash"] ?? (await sha256Hex(ciphertext));
+
+  const body: BotReadArchivePageResponse = {
+    environmentId,
+    botId,
+    pageId,
+    contentHash,
+    ciphertext,
+    byteLength: object.size,
+  };
+  return jsonResponse(body, 200, headers);
+}
+
+/**
+ * `PUT` / `GET` / `DELETE /v1/cloud/migrations/:migrationId`:
+ * End-to-end encrypted R2 staging for Local <-> Cloud `BotMigrationBundle` transfers.
+ * `apps/relay` verifies only account ownership and ciphertext SHA-256 integrity; zero plaintext ever enters R2 or D1.
+ */
+export async function handleCloudMigrationStage(
+  request: Request,
+  migrationId: string,
+  accounts: AccountService,
+  config: AccountServiceConfig,
+  deps: CloudApiDeps,
+): Promise<Response> {
+  const cors = new WebCors(config.webOrigin);
+  const headers = cors.headers(request);
+  if (request.method === "OPTIONS") {
+    return cors.preflight(request, {
+      methods: "GET, PUT, DELETE",
+      headers: "Authorization, Content-Type",
+    });
+  }
+  const accountId = await accounts.authenticate(request);
+  if (!accountId) return jsonResponse({ error: "session_required" }, 401, headers);
+
+  const r2Key = migrationStageR2Key(accountId, migrationId);
+
+  if (request.method === "PUT") {
+    const rawBody = await readBoundedText(request, MAX_READ_SNAPSHOT_BODY);
+    if (rawBody === undefined) return jsonResponse({ error: "payload_too_large" }, 413, headers);
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(rawBody);
+    } catch {
+      return jsonResponse({ error: "invalid_request" }, 400, headers);
+    }
+    const parsed = migrationStageUploadSchema.safeParse(parsedJson);
+    if (!parsed.success) return jsonResponse({ error: "invalid_request" }, 400, headers);
+
+    const computedHash = await sha256Hex(parsed.data.ciphertext);
+    if (computedHash !== parsed.data.contentHash) {
+      return jsonResponse({ error: "hash_mismatch" }, 400, headers);
+    }
+
+    const bytes = new TextEncoder().encode(parsed.data.ciphertext);
+    if (bytes.byteLength > MAX_READ_SNAPSHOT_BYTES) {
+      return jsonResponse({ error: "payload_too_large" }, 413, headers);
+    }
+
+    await deps.storage.put(r2Key, bytes, {
+      httpMetadata: { contentType: "application/octet-stream" },
+      customMetadata: { contentHash: parsed.data.contentHash },
+    });
+    return jsonResponse({ migrationId, byteLength: bytes.byteLength }, 200, headers);
+  }
+
+  if (request.method === "DELETE") {
+    await deps.storage.delete(r2Key);
+    return jsonResponse({ deleted: true }, 200, headers);
+  }
+
+  if (request.method !== "GET") return new Response(null, { status: 405, headers });
+  const object = await deps.storage.get(r2Key);
+  if (!object) return jsonResponse({ error: "migration_not_found" }, 404, headers);
+  const ciphertext = await object.text();
+  const contentHash = object.customMetadata?.["contentHash"] ?? (await sha256Hex(ciphertext));
+  const body: MigrationStageResponse = {
+    migrationId,
+    contentHash,
+    ciphertext,
+    byteLength: object.size,
   };
   return jsonResponse(body, 200, headers);
 }

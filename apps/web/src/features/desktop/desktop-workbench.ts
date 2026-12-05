@@ -54,6 +54,14 @@ export interface DesktopWorkbench {
     credential(): Promise<unknown>;
     grant(environmentId: string, key: DeviceKey): Promise<unknown>;
   };
+  /** Account-authenticated Cloud/Snapshot/Webhook request proxy (Account bearer never leaves main process). */
+  cloud?: {
+    request(input: {
+      readonly method: "GET" | "POST" | "PUT" | "DELETE";
+      readonly path: string;
+      readonly body?: string | undefined;
+    }): Promise<unknown>;
+  };
   /**
    * One-time login handoff credential for "Add phone" (along with Service and Account display name); undefined
    * when signed out or when this computer is not linked to the Account. The ticket is requested from

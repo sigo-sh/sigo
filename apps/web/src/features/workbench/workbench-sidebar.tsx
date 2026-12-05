@@ -123,7 +123,17 @@ export function WorkbenchSidebar({
   const visible = visibleComputers(computers, signedIn ? filter : "all");
   const visibleEnvIds = visible.map(({ environmentId }) => environmentId);
   const inboxes = useInboxes(visibleEnvIds);
-  const { bots } = useAccountBots(visibleEnvIds);
+  const { bots, presenceByEnv } = useAccountBots(
+    visibleEnvIds,
+    visible.map((computer) => ({
+      environmentId: computer.environmentId,
+      name: computer.name,
+      offline: computer.status === "offline",
+      isCloud: computer.isCloud,
+      cloudState: computer.cloudState,
+      quotaExhausted: computer.quotaExhausted,
+    })),
+  );
   const { entries: botInboxTasks } = useAccountBotInbox(visibleEnvIds);
   const inbox = mergeInboxes(visible, inboxes);
   const hasQueueItems =
@@ -138,7 +148,9 @@ export function WorkbenchSidebar({
   const [newBotOpen, setNewBotOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
   const { hidden: botsHidden, hide: hideBots, show: showBots } = useBotsSidebarHidden();
-  const newBotTarget = visible.find(({ local }) => local) ??
+  const onlineLocalComputer = visible.find((c) => !c.isCloud && c.status === "online");
+  const newBotTarget = onlineLocalComputer ??
+    visible.find(({ local }) => local) ??
     visible[0] ?? { environmentId: workbench.environmentId, name: "This computer" };
   const { paletteOpen, paletteGeneration, openPalette, closePalette } = useWorkbenchOverlays();
   const settingsOpen = useSearch({ strict: false, select: (search) => !!search.settings });
@@ -174,6 +186,7 @@ export function WorkbenchSidebar({
               ? undefined
               : buildBotsSidebarSection({
                   bots,
+                  presenceByEnv,
                   selectedBotId,
                   open: botsOpen,
                   onOpenChange: setBotsOpen,
@@ -275,6 +288,7 @@ export function WorkbenchSidebar({
           onOpenChange={setNewBotOpen}
           environmentId={newBotTarget.environmentId}
           computerName={newBotTarget.name}
+          localOnline={Boolean(onlineLocalComputer)}
           onCreated={showBots}
         />
         <QueueModeDialog

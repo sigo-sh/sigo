@@ -26,6 +26,7 @@ import {
 } from "../../ui/index.ts";
 import { BotChatView } from "../bots/bot-chat-view.tsx";
 import { BOT_ROUTE, botFromParams } from "../bots/bot-links.ts";
+import { useCloudUsage } from "../cloud/cloud-api.ts";
 import { DesktopCoreLost, DesktopCoreLostFooter } from "../desktop/desktop-core-lost.tsx";
 import { DesktopWelcome } from "../desktop/desktop-welcome.tsx";
 import { useCompanionPresence } from "../desktop/use-companion-restarts.ts";
@@ -145,14 +146,23 @@ function useInvalidSpaceRedirect(
 function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   const { host, client, local, localEnvironmentId, environmentId } = useWorkbench();
   const desktop = host;
-  const environment = useEnvironmentQuery("terminals");
+  const current = useCurrentTerminal();
+  const currentBot = useCurrentBot();
+  const cloudUsage = useCloudUsage();
+  const currentCloudEnv = cloudUsage.data?.environments.find(
+    (env) => env.environmentId === environmentId,
+  );
+  // Zero-wake rule (ADR-0030): browsing a Bot on a Hibernated or quota-exhausted Cloud environment must not open a live Relay stream.
+  const avoidWakeFrame =
+    currentBot.page &&
+    currentCloudEnv !== undefined &&
+    (currentCloudEnv.state !== "running" || Boolean(cloudUsage.data?.exhausted));
+  const environment = useEnvironmentQuery("terminals", !avoidWakeFrame);
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
   useShortcut("toggle-sidebar", toggleSidebar, { sidebarCollapsed });
   const windowScene = useWindowScene();
   const state = useSyncExternalStore(windowScene.subscribe, windowScene.snapshot);
   const request = state.request;
-  const current = useCurrentTerminal();
-  const currentBot = useCurrentBot();
   const workbench = useWorkbench();
   // Environment query retains prior data when the computer is unreachable (disconnect or local core lost), so "had directory" matches what the main area shows.
   const data = environment.data;
@@ -409,8 +419,14 @@ function ComputerSlot({
 }) {
   const root = useRef<HTMLDivElement>(null);
   const scene = useWindowScene();
-  const environment = useEnvironmentQuery("terminals");
-  const { client } = useWorkbench();
+  const { client, environmentId: slotEnvId } = useWorkbench();
+  const cloudUsage = useCloudUsage();
+  const slotCloudEnv = cloudUsage.data?.environments.find((env) => env.environmentId === slotEnvId);
+  const avoidWakeSlot =
+    bot.page &&
+    slotCloudEnv !== undefined &&
+    (slotCloudEnv.state !== "running" || Boolean(cloudUsage.data?.exhausted));
+  const environment = useEnvironmentQuery("terminals", !avoidWakeSlot);
   const trusted = environment.data?.kind === "directory" || environment.data?.kind === "devices";
   const newDevices = useNewDevices(trusted && client.target.via === "relay");
   const refused = Boolean(environment.data && !trusted);

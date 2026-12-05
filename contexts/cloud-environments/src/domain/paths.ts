@@ -7,10 +7,15 @@ export const WEBHOOK_ROUTES_PATH = "/v1/webhooks/routes";
 export const WEBHOOK_INGRESS_PREFIX = "/wh/";
 
 const BOT_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
+const ARCHIVE_PAGE_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 const WEBHOOK_TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
 
 export function isBotId(value: unknown): value is string {
   return typeof value === "string" && BOT_ID_PATTERN.test(value);
+}
+
+export function isArchivePageId(value: unknown): value is string {
+  return typeof value === "string" && ARCHIVE_PAGE_ID_PATTERN.test(value);
 }
 
 export function cloudEnvironmentPath(environmentId: string): string {
@@ -151,4 +156,45 @@ export function readBotReadSnapshotPath(
   const botId = parts[5];
   if (!isRelayId(environmentId) || !isBotId(botId)) return;
   return { environmentId, botId };
+}
+
+export function botReadArchivePagePath(
+  environmentId: string,
+  botId: string,
+  pageId: string,
+): string {
+  return `/v1/environments/${environmentId}/bots/${botId}/read-snapshot/pages/${pageId}`;
+}
+
+export function readBotReadArchivePagePath(
+  pathname: string,
+): { environmentId: string; botId: string; pageId: string } | undefined {
+  const parts = pathname.split("/");
+  if (
+    parts.length !== 9 ||
+    parts[1] !== "v1" ||
+    parts[2] !== "environments" ||
+    parts[4] !== "bots" ||
+    parts[6] !== "read-snapshot" ||
+    parts[7] !== "pages"
+  ) {
+    return;
+  }
+  const environmentId = parts[3];
+  const botId = parts[5];
+  const pageId = parts[8];
+  if (!isRelayId(environmentId) || !isBotId(botId) || !isArchivePageId(pageId)) return;
+  return { environmentId, botId, pageId };
+}
+
+export const CLOUD_MIGRATIONS_PREFIX = "/v1/cloud/migrations/";
+
+export function migrationStagePath(migrationId: string): string {
+  return `${CLOUD_MIGRATIONS_PREFIX}${migrationId}`;
+}
+
+export function readMigrationStagePath(pathname: string): string | undefined {
+  if (!pathname.startsWith(CLOUD_MIGRATIONS_PREFIX)) return;
+  const migrationId = pathname.slice(CLOUD_MIGRATIONS_PREFIX.length);
+  return isRelayId(migrationId) ? migrationId : undefined;
 }

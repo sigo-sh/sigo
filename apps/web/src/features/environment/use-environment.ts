@@ -148,13 +148,13 @@ function useEnvironmentKey(view: "terminals" | "devices") {
  * The terminal directory view (desktop, local browser, and Relay Web) subscribes to Companion's `/api/environment/stream`,
  * replacing periodic `/api/terminals` polling while exposing transport scope and backoff progress.
  */
-export function useEnvironmentQuery(view: "terminals" | "devices") {
+export function useEnvironmentQuery(view: "terminals" | "devices", enabled = true) {
   const { client: computer, host } = useWorkbench();
   const useStream = view === "terminals";
-  const stream = useEnvironmentProjection(computer, host, useStream);
+  const stream = useEnvironmentProjection(computer, host, enabled && useStream);
   const query = useQuery({
     ...environmentQuery(computer, host, view),
-    enabled: !useStream,
+    enabled: enabled && !useStream,
   });
 
   if (!useStream) {

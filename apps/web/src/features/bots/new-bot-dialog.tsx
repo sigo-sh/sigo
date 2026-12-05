@@ -7,10 +7,11 @@ import {
   type BotPresetId,
   type BotRuntimeTarget,
 } from "@sigo/bots/contract";
+import { resolveNewBotRuntimeChoice } from "@sigo/cloud-environments/headless";
 import type { CodingCliChoice } from "@sigo/model-access/contract";
 import { buildDetectedAgentOptions, defaultAgentOptionId } from "@sigo/model-access/headless";
-import { useNavigate } from "@tanstack/react-router";
-import { Cloud, Download, Laptop, RotateCw, X } from "lucide-react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { Cloud, Download, Laptop, Lock, RotateCw, X } from "lucide-react";
 import { useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 
 import {
@@ -24,6 +25,8 @@ import {
   DialogTitle,
   toast,
 } from "../../ui/index.ts";
+import { useCloudUsage, useProvisionCloudEnvironment } from "../cloud/cloud-api.ts";
+import { settingsLink } from "../settings/settings-links.ts";
 import { isApple } from "../workbench/shortcuts.ts";
 import { botLink } from "./bot-links.ts";
 import { useCreateBotMutation } from "./bots-api.ts";
@@ -51,20 +54,28 @@ export function NewBotDialog({
   onOpenChange,
   environmentId,
   computerName,
+  localOnline = true,
   onCreated,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   environmentId: string;
   computerName: string;
+  localOnline?: boolean | undefined;
   onCreated?: () => void;
 }) {
   const initialPreset = getBotPreset("issue-to-pr");
+  const cloudUsage = useCloudUsage();
+  const provisionCloud = useProvisionCloudEnvironment();
+  const runtimeChoice = resolveNewBotRuntimeChoice({
+    hasOnlineLocal: localOnline,
+    cloudUsage: cloudUsage.data,
+  });
   const [preset, setPreset] = useState<BotPresetId>(initialPreset.id);
   const [name, setName] = useState(initialPreset.defaultName);
   const [responsibility, setResponsibility] = useState(initialPreset.defaultResponsibility);
   const [avatar, setAvatar] = useState<BotAvatar>(initialPreset.defaultAvatar);
-  const [runtime, setRuntime] = useState<BotRuntimeTarget>("local");
+  const [runtime, setRuntime] = useState<BotRuntimeTarget>(runtimeChoice.defaultRuntime);
   const [selectedAgentChoice, setSelectedAgentChoice] = useState<CodingCliChoice | null>(null);
   const [agentExpanded, setAgentExpanded] = useState(false);
   const [imports, setImports] = useState<ImportedFiles>({});
@@ -85,7 +96,7 @@ export function NewBotDialog({
       setName(def.defaultName);
       setResponsibility(def.defaultResponsibility);
       setAvatar(def.defaultAvatar);
-      setRuntime("local");
+      setRuntime(runtimeChoice.defaultRuntime);
       setSelectedAgentChoice(null);
       setAgentExpanded(false);
       setImports({});
@@ -94,6 +105,7 @@ export function NewBotDialog({
 
   const navigate = useNavigate();
   const createBot = useCreateBotMutation(environmentId);
+  const submitting = createBot.isPending || provisionCloud.isPending;
 
   function selectPreset(nextId: BotPresetId) {
     const def = getBotPreset(nextId);
@@ -133,10 +145,29 @@ export function NewBotDialog({
     event.target.value = "";
   }
 
-  function submit() {
+  async function submit() {
     const trimmedName = name.trim();
-    if (!trimmedName || createBot.isPending) return;
+    if (!trimmedName || submitting) return;
+    if (runtime === "cloud" && runtimeChoice.cloudLocked) {
+      toast.error("Cloud hours used up. Upgrade to Pro or choose Local.");
+      return;
+    }
     const hasImports = Boolean(imports.soul || imports.memory || imports.agents);
+    let targetEnvironmentId: string | undefined;
+    if (runtime === "cloud" && cloudUsage.signedIn) {
+      const existingCloud = cloudUsage.data?.environments[0];
+      if (existingCloud) {
+        targetEnvironmentId = existingCloud.environmentId;
+      } else {
+        try {
+          const provisioned = await provisionCloud.mutateAsync({ name: "Cloud environment" });
+          targetEnvironmentId = provisioned.environmentId;
+        } catch {
+          toast.error("Could not provision a cloud environment. Please try again.");
+          return;
+        }
+      }
+    }
     createBot.mutate(
       {
         name: trimmedName,
@@ -146,6 +177,7 @@ export function NewBotDialog({
         runtime,
         agentDriver: toBotAgentDriver(activeAgentChoice),
         ...(hasImports && { imports }),
+        ...(targetEnvironmentId !== undefined && { targetEnvironmentId }),
       },
       {
         onSuccess(created) {
@@ -167,7 +199,7 @@ export function NewBotDialog({
       !event.nativeEvent.isComposing
     ) {
       event.preventDefault();
-      submit();
+      void submit();
     }
   }
 
@@ -297,7 +329,9 @@ export function NewBotDialog({
                   Pauses when the computer sleeps or goes offline; resumes when it returns
                 </span>
                 <span className="text-label text-fg-subtle">
-                  {computerName} online · free forever
+                  {localOnline
+                    ? `${computerName} online · free forever`
+                    : `${computerName} offline · free forever`}
                 </span>
               </button>
 
@@ -305,26 +339,53 @@ export function NewBotDialog({
                 type="button"
                 role="radio"
                 aria-checked={runtime === "cloud"}
+                disabled={runtimeChoice.cloudLocked}
+                data-slot="bot-runtime-cloud-option"
+                data-exhausted={runtimeChoice.cloudLocked ? "true" : "false"}
                 onClick={() => setRuntime("cloud")}
                 className={cn(
-                  "flex cursor-pointer flex-col gap-0.5 rounded-card border-0 px-3.5 py-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-line-focus",
+                  "flex cursor-pointer flex-col gap-0.5 rounded-card border-0 px-3.5 py-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-line-focus disabled:cursor-default disabled:opacity-60",
                   runtime === "cloud"
                     ? "bg-fill-selected text-fg ring-2 ring-accent"
                     : "bg-fill-regular text-fg hover:bg-fill-hover",
                 )}
               >
                 <span className="flex items-center gap-2">
-                  <Cloud aria-hidden="true" className="size-3.5 flex-none" />
+                  {runtimeChoice.cloudLocked ? (
+                    <Lock aria-hidden="true" className="size-3.5 flex-none text-fg-muted" />
+                  ) : (
+                    <Cloud aria-hidden="true" className="size-3.5 flex-none" />
+                  )}
                   <span className="flex-1 text-body font-semibold">Cloud environment</span>
                 </span>
                 <span className="text-label text-fg-muted">
                   Runs 24/7, keeps working with the computer closed
                 </span>
-                <span className="text-label text-fg-subtle">
-                  Synced via your Sigo Cloud environment
+                <span data-slot="bot-runtime-cloud-quota" className="text-label text-fg-subtle">
+                  {runtimeChoice.cloudNote}
                 </span>
               </button>
             </div>
+            {runtimeChoice.cloudLocked && (
+              <div
+                data-slot="new-bot-cloud-exhausted"
+                className="flex items-center justify-between gap-2 rounded-card bg-fill-regular px-3.5 py-2 text-label text-fg-muted"
+              >
+                <span>
+                  {cloudUsage.data?.plan === "trial" || cloudUsage.data?.trialEnded
+                    ? "Cloud trial hours used up."
+                    : "Monthly cloud hours used up."}
+                </span>
+                <Link
+                  {...settingsLink("plan")}
+                  onClick={() => onOpenChange(false)}
+                  data-slot="new-bot-upgrade-link"
+                  className="font-semibold text-accent! no-underline hover:underline"
+                >
+                  Upgrade to Pro
+                </Link>
+              </div>
+            )}
           </div>
 
           {/* Agent row (collapsed by default, auto-detected from host environment, Change expands) */}
@@ -437,10 +498,12 @@ export function NewBotDialog({
             type="button"
             variant="accent"
             size="small"
-            disabled={!name.trim() || createBot.isPending}
-            onClick={submit}
+            disabled={
+              !name.trim() || submitting || (runtime === "cloud" && runtimeChoice.cloudLocked)
+            }
+            onClick={() => void submit()}
           >
-            <span>{createBot.isPending ? "Creating…" : "Create"}</span>
+            <span>{submitting ? "Creating…" : "Create"}</span>
             <kbd className="font-sans text-caption font-normal opacity-75">
               {isApple ? "⌘⏎" : "Ctrl+⏎"}
             </kbd>

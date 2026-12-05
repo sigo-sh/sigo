@@ -192,7 +192,7 @@ export type NewConversationItemInput =
   | {
       readonly kind: "system_notice";
       readonly id: string;
-      readonly code: "created" | "paused" | "resumed";
+      readonly code: "created" | "paused" | "resumed" | "migrated";
       readonly text: string;
       readonly createdAt: number;
     }
@@ -262,6 +262,7 @@ export interface BotStore {
 
   listBots(executor?: SqliteExecutor): BotSummary[];
   getBot(botId: string, executor?: SqliteExecutor): BotSummary | undefined;
+  getNextTaskNumber(botId: string, executor?: SqliteExecutor): number;
   insertBot(input: InsertBotInput, executor?: SqliteExecutor): BotSummary;
   deleteBot(botId: string, executor?: SqliteExecutor): boolean;
 
@@ -350,6 +351,11 @@ export function createBotStore(sqlite: SqliteStore, files: BotFileStore): BotSto
   function getBot(botId: string, executor?: SqliteExecutor): BotSummary | undefined {
     const row = execOf(executor).get("SELECT * FROM bot_bots WHERE id = ?", botId);
     return row ? mapBotRow(row) : undefined;
+  }
+
+  function getNextTaskNumber(botId: string, executor?: SqliteExecutor): number {
+    const row = execOf(executor).get("SELECT next_task_number FROM bot_bots WHERE id = ?", botId);
+    return Math.max(1, Number(row?.["next_task_number"] ?? 1));
   }
 
   function insertBot(input: InsertBotInput, executor?: SqliteExecutor): BotSummary {
@@ -811,6 +817,7 @@ export function createBotStore(sqlite: SqliteStore, files: BotFileStore): BotSto
     recoverySeed,
     listBots,
     getBot,
+    getNextTaskNumber,
     insertBot,
     deleteBot,
     listItems,

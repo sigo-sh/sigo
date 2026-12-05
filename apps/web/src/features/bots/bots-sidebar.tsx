@@ -15,11 +15,35 @@ import {
 } from "../../ui/index.ts";
 import { useNow } from "../workbench/use-now.ts";
 import { botLink } from "./bot-links.ts";
+import type { EnvironmentBotPresenceMeta } from "./bots-api.ts";
 
-function BotRow({ bot, selected, now }: { bot: BotSummary; selected: boolean; now: number }) {
-  const isPaused = bot.status === "paused" || bot.status === "quota_exhausted";
+function BotRow({
+  bot,
+  selected,
+  now,
+  presence,
+}: {
+  bot: BotSummary;
+  selected: boolean;
+  now: number;
+  presence?: EnvironmentBotPresenceMeta | undefined;
+}) {
+  const isQuotaExhausted =
+    bot.status === "quota_exhausted" ||
+    Boolean(bot.runtime === "cloud" && presence?.quotaExhausted);
+  const isLocalOffline = bot.runtime === "local" && Boolean(presence?.offline) && !isQuotaExhausted;
+  const isPaused = bot.status === "paused" || isQuotaExhausted;
+  const isMuted = isPaused || isLocalOffline;
   const unread = bot.unread && !selected;
-  const preview = bot.lastMessagePreview || (isPaused ? "Paused" : "Ready");
+  const computerName = presence?.computerName || "Computer";
+  const queuedCount = presence?.queuedCount ?? 0;
+  const tooltip = isQuotaExhausted
+    ? "Paused · cloud time used up"
+    : isLocalOffline
+      ? queuedCount > 0
+        ? `${computerName} offline · ${queuedCount} queued`
+        : `${computerName} offline`
+      : bot.lastMessagePreview || (isPaused ? "Paused" : "Ready");
   const timeLabel = formatBotRelativeTime(bot.lastActivityAt, now);
 
   return (
@@ -27,28 +51,35 @@ function BotRow({ bot, selected, now }: { bot: BotSummary; selected: boolean; no
       {...botLink(bot.environmentId, bot.id)}
       data-slot="bot-row"
       data-bot-id={bot.id}
-      data-status={bot.status}
+      data-status={isQuotaExhausted ? "quota_exhausted" : isLocalOffline ? "offline" : bot.status}
       data-unread={unread ? "true" : "false"}
       aria-current={selected ? "page" : undefined}
-      aria-label={`${bot.name}${isPaused ? ", paused" : ""}${unread ? ", unread" : ""}`}
-      aria-description={preview}
-      title={preview}
+      aria-label={`${bot.name}${isQuotaExhausted ? ", paused, cloud time used up" : isLocalOffline ? `, ${computerName} offline` : isPaused ? ", paused" : ""}${unread ? ", unread" : ""}`}
+      aria-description={tooltip}
+      title={tooltip}
       className={cn(
         "flex h-8.5 items-center gap-2.5 rounded-row px-2 text-body-lg no-underline! transition-colors outline-none focus-visible:ring-2 focus-visible:ring-line-focus",
         selected
           ? "bg-fill-selected text-fg!"
-          : isPaused
+          : isMuted
             ? "text-fg-muted! hover:bg-fill-hover"
             : "text-fg! hover:bg-fill-hover",
       )}
     >
-      <BotAvatar seed={bot.avatar.seed} tone={bot.avatar.tone} size="sm" muted={isPaused} />
+      <BotAvatar seed={bot.avatar.seed} tone={bot.avatar.tone} size="sm" muted={isMuted} />
       <UnreadTitle
         unread={unread}
         className={cn("min-w-0 flex-1 truncate", selected && "font-semibold")}
       >
         {bot.name}
       </UnreadTitle>
+      {isLocalOffline && (
+        <span
+          aria-hidden="true"
+          data-slot="bot-offline-dot"
+          className="size-1.5 flex-none rounded-capsule border border-fg-subtle"
+        />
+      )}
       {isPaused && (
         <Pause
           aria-label="Paused"
@@ -73,10 +104,12 @@ function BotRow({ bot, selected, now }: { bot: BotSummary; selected: boolean; no
 /** Content inside the sidebar `Bots` section (DeskShell `bots` axis, Decision 0051). */
 export function BotsSidebarContent({
   bots,
+  presenceByEnv,
   selectedBotId,
   onNewBot,
 }: {
   bots: readonly BotSummary[];
+  presenceByEnv?: ReadonlyMap<string, EnvironmentBotPresenceMeta> | undefined;
   selectedBotId: string | undefined;
   onNewBot: () => void;
 }) {
@@ -115,7 +148,13 @@ export function BotsSidebarContent({
   return (
     <div className="flex flex-col gap-0.5">
       {visible.map((bot) => (
-        <BotRow key={bot.id} bot={bot} selected={bot.id === selectedBotId} now={now} />
+        <BotRow
+          key={bot.id}
+          bot={bot}
+          selected={bot.id === selectedBotId}
+          now={now}
+          presence={presenceByEnv?.get(bot.environmentId)}
+        />
       ))}
       {pausedFolded.length > 0 && (
         <>
@@ -133,7 +172,13 @@ export function BotsSidebarContent({
           </button>
           {pausedExpanded &&
             pausedFolded.map((bot) => (
-              <BotRow key={bot.id} bot={bot} selected={bot.id === selectedBotId} now={now} />
+              <BotRow
+                key={bot.id}
+                bot={bot}
+                selected={bot.id === selectedBotId}
+                now={now}
+                presence={presenceByEnv?.get(bot.environmentId)}
+              />
             ))}
         </>
       )}
@@ -144,6 +189,7 @@ export function BotsSidebarContent({
 /** Build the collapsible `SplitSidebarSection` descriptor for the sidebar `Bots` section. */
 export function buildBotsSidebarSection({
   bots,
+  presenceByEnv,
   selectedBotId,
   open,
   onOpenChange,
@@ -151,6 +197,7 @@ export function buildBotsSidebarSection({
   onHide,
 }: {
   bots: readonly BotSummary[];
+  presenceByEnv?: ReadonlyMap<string, EnvironmentBotPresenceMeta> | undefined;
   selectedBotId: string | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -183,6 +230,13 @@ export function buildBotsSidebarSection({
         <Plus aria-hidden="true" className="size-3.5" />
       </button>
     ),
-    content: <BotsSidebarContent bots={bots} selectedBotId={selectedBotId} onNewBot={onNewBot} />,
+    content: (
+      <BotsSidebarContent
+        bots={bots}
+        presenceByEnv={presenceByEnv}
+        selectedBotId={selectedBotId}
+        onNewBot={onNewBot}
+      />
+    ),
   };
 }

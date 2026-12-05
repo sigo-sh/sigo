@@ -17,6 +17,7 @@ import {
 import type {
   BotDecisionAnswer,
   BotDocumentKind,
+  BotReadArchivePageRef,
   GetProofDiffResponse,
   OpenLivePreviewResponse,
   UpdateBotPolicyRequest,
@@ -33,6 +34,12 @@ import { useEffect, useMemo, useState } from "react";
 import { createMobileBotTransport } from "../environment-api.ts";
 import { mobileDeviceLabel } from "../environment/device-label.ts";
 import { relayConnectionFor } from "../environment/relay.ts";
+import {
+  fetchMobileDecryptedArchivePage,
+  fetchMobileDecryptedPresence,
+  fetchMobileDecryptedReadSnapshot,
+  syncMobileSnapshotKey,
+} from "./cloud-snapshots.ts";
 
 export interface BotConversationActions {
   readonly state: BotConversationViewState;
@@ -41,6 +48,12 @@ export interface BotConversationActions {
   readonly sending: boolean;
   readonly answeringCardId: string | null;
   readonly previewBusy: boolean;
+  readonly readOnlySource?: "live" | "snapshot" | undefined;
+  readonly queuedEvents?: number | undefined;
+  readonly quotaExhausted?: boolean | undefined;
+  readonly hasEarlierMessages?: boolean | undefined;
+  readonly loadingEarlier?: boolean | undefined;
+  readonly loadEarlierMessages?: (() => Promise<void>) | undefined;
   readonly sendMessage: (text: string) => Promise<void>;
   readonly answerCard: (
     cardId: string,
@@ -58,19 +71,21 @@ export interface BotConversationActions {
 }
 
 /**
- * Live streaming mobile BotConversation hook backed by `@sigo/bots/client` (`streamBots`) and `@sigo/bots/headless`.
- * Automatically reconnects on foreground resume or transient Relay interruptions.
+ * Live streaming + zero-wake mobile BotConversation hook backed by `@sigo/bots/client` (`streamBots`),
+ * `@sigo/bots/headless`, and E2E-encrypted R2 read snapshots / cold-archive pages when offline, hibernated, or quota-exhausted.
  */
 export function useBotConversation({
   service,
   environmentId,
   botId,
   active,
+  avoidWake = false,
 }: {
   readonly service: URL;
   readonly environmentId: string;
   readonly botId: string;
   readonly active: boolean;
+  readonly avoidWake?: boolean | undefined;
 }): BotConversationActions {
   const [state, setState] = useState<BotConversationViewState>(() =>
     initialBotConversationViewState(),
@@ -80,6 +95,14 @@ export function useBotConversation({
   const [sending, setSending] = useState(false);
   const [answeringCardId, setAnsweringCardId] = useState<string | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
+  const [readOnlySource, setReadOnlySource] = useState<"live" | "snapshot">(
+    avoidWake ? "snapshot" : "live",
+  );
+  const [queuedEvents, setQueuedEvents] = useState(0);
+  const [quotaExhausted, setQuotaExhausted] = useState(false);
+  const [archivePages, setArchivePages] = useState<readonly BotReadArchivePageRef[]>([]);
+  const [loadedPageIds, setLoadedPageIds] = useState<readonly string[]>([]);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
 
   const transport = useMemo(
     () => createMobileBotTransport(relayConnectionFor(service, environmentId)),
@@ -90,7 +113,50 @@ export function useBotConversation({
     if (!active) return;
     const controller = new AbortController();
 
+    async function loadZeroWakeSnapshot(): Promise<boolean> {
+      try {
+        const [snap, presence] = await Promise.all([
+          fetchMobileDecryptedReadSnapshot(service, environmentId, botId),
+          fetchMobileDecryptedPresence(service, environmentId),
+        ]);
+        if (controller.signal.aborted || !snap) return false;
+        setState(
+          initialBotConversationViewState({
+            bot: snap.bot,
+            items: snap.items,
+            documents: snap.documents,
+            tasks: snap.tasks,
+            decisionCards: snap.decisionCards,
+            delegatedAnswers: snap.delegatedAnswers,
+            proofs: snap.proofs,
+            activeTurn: null,
+          }),
+        );
+        setReadOnlySource("snapshot");
+        setArchivePages(snap.archivePages);
+        setLoadedPageIds([]);
+        setQueuedEvents(presence?.queuedCount ?? 0);
+        setQuotaExhausted(
+          Boolean(presence?.quotaExhausted) || snap.bot.status === "quota_exhausted",
+        );
+        setLoading(false);
+        setError(null);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
     async function connectLoop() {
+      if (avoidWake) {
+        const loaded = await loadZeroWakeSnapshot();
+        if (!loaded && !controller.signal.aborted) {
+          setError("Offline snapshot unavailable.");
+          setLoading(false);
+        }
+        return;
+      }
+
       let attempt = 0;
       while (!controller.signal.aborted) {
         try {
@@ -98,8 +164,13 @@ export function useBotConversation({
             const initial = await getBot(transport, botId, controller.signal);
             if (!controller.signal.aborted) {
               setState(initialBotConversationViewState(initial));
+              setReadOnlySource("live");
+              setArchivePages([]);
+              setLoadedPageIds([]);
+              setQuotaExhausted(initial.bot.status === "quota_exhausted");
               setLoading(false);
               setError(null);
+              void syncMobileSnapshotKey(environmentId, transport);
             }
           }
           await streamBots(transport, {
@@ -108,6 +179,7 @@ export function useBotConversation({
             onEvent: (event) => {
               if (controller.signal.aborted) return;
               setState((current) => applyBotConversationEvent(current, botId, event));
+              setReadOnlySource("live");
               setLoading(false);
               setError(null);
             },
@@ -116,8 +188,11 @@ export function useBotConversation({
         } catch {
           if (controller.signal.aborted) break;
           attempt += 1;
-          setError("Connection paused. Reconnecting…");
-          setLoading(false);
+          const loadedSnap = await loadZeroWakeSnapshot();
+          if (!loadedSnap && !controller.signal.aborted) {
+            setError("Connection paused. Reconnecting…");
+            setLoading(false);
+          }
           const delayMs = Math.min(8000, 1000 * attempt);
           await new Promise<void>((resolve) => {
             const timer = setTimeout(resolve, delayMs);
@@ -138,18 +213,48 @@ export function useBotConversation({
     return () => {
       controller.abort();
     };
-  }, [transport, botId, active]);
+  }, [service, environmentId, transport, botId, active, avoidWake]);
 
-  // Mark conversation read whenever new messages arrive while visible.
+  // Mark conversation read whenever new messages arrive while visible (skip on zero-wake snapshot reads).
   const hasBot = state.bot !== undefined;
   const latestSeq = state.bot?.lastMessageSeq ?? 0;
   const readSeq = state.bot?.readSeq ?? 0;
   useEffect(() => {
-    if (!active || !hasBot || latestSeq <= readSeq) return;
+    if (!active || !hasBot || readOnlySource === "snapshot" || avoidWake || latestSeq <= readSeq) {
+      return;
+    }
     void markBotRead(transport, botId, latestSeq, AbortSignal.timeout(10_000)).catch(
       () => undefined,
     );
-  }, [active, hasBot, transport, botId, latestSeq, readSeq]);
+  }, [active, hasBot, readOnlySource, avoidWake, transport, botId, latestSeq, readSeq]);
+
+  const unloadedPages = archivePages.filter((page) => !loadedPageIds.includes(page.pageId));
+
+  async function loadEarlierMessages(): Promise<void> {
+    if (loadingEarlier || unloadedPages.length === 0) return;
+    const nextPage = unloadedPages[unloadedPages.length - 1]!;
+    setLoadingEarlier(true);
+    try {
+      const decrypted = await fetchMobileDecryptedArchivePage(
+        service,
+        environmentId,
+        botId,
+        nextPage.pageId,
+      );
+      if (!decrypted) return;
+      setLoadedPageIds((prev) => [...prev, nextPage.pageId]);
+      setState((current) => {
+        const existingIds = new Set(current.items.map((item) => item.id));
+        const merged = [
+          ...decrypted.items.filter((item) => !existingIds.has(item.id)),
+          ...current.items,
+        ].sort((a, b) => a.seq - b.seq);
+        return { ...current, items: merged };
+      });
+    } finally {
+      setLoadingEarlier(false);
+    }
+  }
 
   return {
     state,
@@ -158,6 +263,12 @@ export function useBotConversation({
     sending,
     answeringCardId,
     previewBusy,
+    readOnlySource,
+    queuedEvents,
+    quotaExhausted,
+    hasEarlierMessages: unloadedPages.length > 0,
+    loadingEarlier,
+    loadEarlierMessages,
     async sendMessage(text) {
       const trimmed = text.trim();
       if (!trimmed) return;

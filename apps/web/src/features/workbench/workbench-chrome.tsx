@@ -1,3 +1,4 @@
+import { shouldShowPlanBadge } from "@sigo/cloud-environments/headless";
 import { sidebarActionLabel } from "@sigo/keymap";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -7,6 +8,7 @@ import { useState } from "react";
 import { cn } from "../../ui/index.ts";
 import { AccountIcon } from "../account/account-chrome.tsx";
 import { accountSessionQuery } from "../account/account-session.ts";
+import { useCloudUsage } from "../cloud/cloud-api.ts";
 import { useDesktopAccount } from "../desktop/use-desktop.ts";
 import { AddPhoneFooterButton } from "../devices/desktop-add-phone.tsx";
 import { useSettingsLink } from "../settings/use-settings-link.ts";
@@ -198,9 +200,15 @@ export function WorkbenchFooter({
   addPhone: boolean;
 }) {
   const account = useSettingsLink("account");
+  const plan = useSettingsLink("plan");
   const settings = useSettingsLink();
   const desktop = useWorkbench().host;
   const accountName = useFooterAccountName();
+  const cloudUsage = useCloudUsage();
+  const planBadge = shouldShowPlanBadge({
+    signedIn: cloudUsage.signedIn,
+    cloudUsage: cloudUsage.data,
+  });
   const accountLabel = noticeCount
     ? `Account and devices, ${noticeCount} pending ${noticeCount === 1 ? "device notice" : "device notices"}`
     : "Account and devices";
@@ -214,27 +222,40 @@ export function WorkbenchFooter({
     >
       {accountName ? (
         <>
-          <Link
-            {...account}
-            aria-label={accountLabel}
-            title="Account and devices"
-            className="relative flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-row px-1.5 text-fg! no-underline hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
-          >
-            <span
-              aria-hidden="true"
-              className="grid size-7.5 flex-none place-items-center rounded-capsule bg-fill-strong text-body font-semibold text-fg"
+          <div className="flex min-w-0 flex-1 items-center gap-1">
+            <Link
+              {...account}
+              aria-label={accountLabel}
+              title="Account and devices"
+              className="relative flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-row px-1.5 text-fg! no-underline hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
             >
-              {initial}
-            </span>
-            <span className="min-w-0 truncate text-body-lg font-semibold">{accountName}</span>
-            {noticeCount > 0 && (
               <span
                 aria-hidden="true"
-                data-slot="notice-dot"
-                className="absolute top-1.5 left-7 size-2 rounded-capsule bg-status-attention"
-              />
+                className="grid size-7.5 flex-none place-items-center rounded-capsule bg-fill-strong text-body font-semibold text-fg"
+              >
+                {initial}
+              </span>
+              <span className="min-w-0 truncate text-body-lg font-semibold">{accountName}</span>
+              {noticeCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  data-slot="notice-dot"
+                  className="absolute top-1.5 left-7 size-2 rounded-capsule bg-status-attention"
+                />
+              )}
+            </Link>
+            {planBadge && (
+              <Link
+                {...plan}
+                data-slot="account-plan-badge"
+                aria-label={`Plan and usage (${planBadge})`}
+                title="Plan and usage"
+                className="inline-flex h-5 flex-none items-center rounded-capsule bg-fill-strong px-2 text-caption font-semibold text-fg-muted! no-underline transition-colors hover:bg-fill-hover hover:text-fg! focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
+              >
+                {planBadge}
+              </Link>
             )}
-          </Link>
+          </div>
           {addPhone && <AddPhoneFooterButton iconOnly />}
         </>
       ) : (

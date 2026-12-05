@@ -8,8 +8,11 @@ import {
   type BotAgentDriver,
   type BotAvatar as BotAvatarModel,
   type BotPresetId,
+  type BotRuntimeTarget,
   type CreateBotRequest,
 } from "@sigo/bots/contract";
+import type { CloudUsageSummary } from "@sigo/cloud-environments/contract";
+import { resolveNewBotRuntimeChoice } from "@sigo/cloud-environments/headless";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -35,23 +38,33 @@ function initialAvatarForCount(count: number): BotAvatarModel {
 export function NewBotModal({
   visible,
   computers,
+  cloudUsage,
   existingCount,
   onClose,
+  onProvisionCloud,
   onCreate,
 }: {
   readonly visible: boolean;
   readonly computers: readonly AccountComputer[];
+  readonly cloudUsage?: CloudUsageSummary | undefined;
   readonly existingCount: number;
   readonly onClose: () => void;
+  readonly onProvisionCloud?: (() => Promise<string>) | undefined;
   readonly onCreate: (environmentId: string, request: CreateBotRequest) => Promise<void>;
 }) {
   const colors = useThemeColors();
-  const onlineComputers = computers.filter((item) => item.online);
+  const cloudEnvIds = new Set((cloudUsage?.environments ?? []).map((env) => env.environmentId));
+  const onlineLocalComputers = computers.filter((item) => item.online && !cloudEnvIds.has(item.id));
+  const runtimeChoice = resolveNewBotRuntimeChoice({
+    hasOnlineLocal: onlineLocalComputers.length > 0,
+    cloudUsage,
+  });
   const [preset, setPreset] = useState<BotPresetId>("issue-to-pr");
   const [avatar, setAvatar] = useState<BotAvatarModel>(() => initialAvatarForCount(existingCount));
   const [name, setName] = useState("Iris");
   const [responsibility, setResponsibility] = useState("");
-  const [environmentId, setEnvironmentId] = useState<string>(onlineComputers[0]?.id ?? "");
+  const [runtime, setRuntime] = useState<BotRuntimeTarget>(runtimeChoice.defaultRuntime);
+  const [environmentId, setEnvironmentId] = useState<string>(onlineLocalComputers[0]?.id ?? "");
   const [agentDriver, setAgentDriver] = useState<BotAgentDriver>("claude-code");
   const [agentExpanded, setAgentExpanded] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -59,9 +72,16 @@ export function NewBotModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const selectedEnvId = onlineComputers.some((item) => item.id === environmentId)
+  const selectedLocalEnvId = onlineLocalComputers.some((item) => item.id === environmentId)
     ? environmentId
-    : (onlineComputers[0]?.id ?? "");
+    : (onlineLocalComputers[0]?.id ?? "");
+  const canUseCloud =
+    !runtimeChoice.cloudLocked &&
+    Boolean((cloudUsage?.environments.length ?? 0) > 0 || onProvisionCloud);
+  const canSubmit =
+    Boolean(name.trim()) &&
+    !submitting &&
+    (runtime === "cloud" ? canUseCloud : Boolean(selectedLocalEnvId));
 
   function selectPreset(id: BotPresetId) {
     setPreset(id);
@@ -73,23 +93,32 @@ export function NewBotModal({
 
   async function submit() {
     const trimmedName = name.trim();
-    if (!trimmedName || !selectedEnvId || submitting) return;
+    if (!trimmedName || !canSubmit) return;
     setSubmitting(true);
     setError(null);
     try {
+      let targetEnvId = selectedLocalEnvId;
+      if (runtime === "cloud") {
+        const existingCloudId = cloudUsage?.environments[0]?.environmentId;
+        targetEnvId = existingCloudId ?? (onProvisionCloud ? await onProvisionCloud() : "");
+      }
+      if (!targetEnvId) {
+        setError("No target environment is available right now.");
+        return;
+      }
       const request: CreateBotRequest = {
         name: trimmedName,
         preset,
         avatar,
-        runtime: "local",
+        runtime,
         agentDriver,
         ...(responsibility.trim().length > 0 && { responsibility: responsibility.trim() }),
         ...(importText.trim().length > 0 && { imports: { soul: importText.trim() } }),
       };
-      await onCreate(selectedEnvId, request);
+      await onCreate(targetEnvId, request);
       onClose();
     } catch {
-      setError("Could not create Bot right now. Check that your computer is online and try again.");
+      setError("Could not create Bot right now. Check your connection and try again.");
     } finally {
       setSubmitting(false);
     }
@@ -129,9 +158,11 @@ export function NewBotModal({
             </Callout>
           )}
 
-          {onlineComputers.length === 0 && (
+          {onlineLocalComputers.length === 0 && !canUseCloud && (
             <Callout tone="warning" testID="new-bot-no-computer">
-              No online computer is connected right now. Bring a computer online to create a Bot.
+              {runtimeChoice.cloudLocked
+                ? "Cloud hours used up. Upgrade to Pro or bring a local computer online."
+                : "No online computer is connected right now. Bring a computer online to create a Bot."}
             </Callout>
           )}
 
@@ -194,15 +225,51 @@ export function NewBotModal({
             />
           </View>
 
-          {/* Target computer */}
-          {onlineComputers.length > 0 && (
-            <View className="gap-2 rounded-card bg-surface-card p-3.5">
-              <Text className="text-label text-fg-subtle">Computer</Text>
-              <View className="flex-row flex-wrap gap-2">
-                {onlineComputers.map((computer) => (
+          {/* Runtime environment selector: Local vs Cloud (Decision 0054) */}
+          <View
+            className="gap-2 rounded-card bg-surface-card p-3.5"
+            testID="new-bot-runtime-section"
+          >
+            <Text className="text-label text-fg-subtle">Runs on</Text>
+            <View className="flex-row flex-wrap gap-2">
+              <Chip
+                on={runtime === "local"}
+                testID="new-bot-runtime-local"
+                onPress={() => setRuntime("local")}
+              >
+                Local
+              </Chip>
+              <Chip
+                on={runtime === "cloud"}
+                testID="new-bot-runtime-cloud"
+                onPress={() => {
+                  if (!runtimeChoice.cloudLocked) setRuntime("cloud");
+                }}
+              >
+                Cloud environment
+              </Chip>
+            </View>
+            <Text testID="new-bot-runtime-note" className="text-caption text-fg-subtle">
+              {runtime === "cloud"
+                ? runtimeChoice.cloudNote
+                : onlineLocalComputers.length > 0
+                  ? "Free forever · pauses when this computer sleeps or goes offline"
+                  : "Local computers are currently offline"}
+            </Text>
+            {runtimeChoice.cloudLocked && (
+              <Text
+                testID="new-bot-cloud-upgrade-note"
+                className="text-caption font-semibold text-accent"
+              >
+                Upgrade to Pro in Settings → Plan and usage to add cloud hours.
+              </Text>
+            )}
+            {runtime === "local" && onlineLocalComputers.length > 0 && (
+              <View className="flex-row flex-wrap gap-2 pt-1">
+                {onlineLocalComputers.map((computer) => (
                   <Chip
                     key={computer.id}
-                    on={selectedEnvId === computer.id}
+                    on={selectedLocalEnvId === computer.id}
                     testID={`new-bot-env-${computer.id}`}
                     onPress={() => setEnvironmentId(computer.id)}
                   >
@@ -210,8 +277,8 @@ export function NewBotModal({
                   </Chip>
                 ))}
               </View>
-            </View>
-          )}
+            )}
+          </View>
 
           {/* Collapsed Agent selector */}
           <View className="gap-2 rounded-card bg-surface-card p-3.5">
@@ -269,7 +336,7 @@ export function NewBotModal({
             variant="primary"
             full
             testID="new-bot-submit"
-            disabled={!name.trim() || !selectedEnvId || submitting}
+            disabled={!canSubmit}
             onPress={() => void submit()}
           >
             {submitting ? "Creating…" : "Create Bot"}

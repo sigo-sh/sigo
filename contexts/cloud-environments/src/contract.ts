@@ -64,6 +64,7 @@ const sha256HexPattern = /^[0-9a-f]{64}$/;
 const environmentKeyPattern = /^[A-Za-z0-9_-]{87}$/;
 const base64UrlPattern = /^[A-Za-z0-9_-]+$/;
 const botIdPattern = /^[A-Za-z0-9._-]{1,128}$/;
+const archivePageIdPattern = /^[A-Za-z0-9._-]{1,64}$/;
 
 export const cloudEnvironmentStateSchema: z.ZodEnum<{
   running: "running";
@@ -319,6 +320,79 @@ export const botReadSnapshotResponseSchema: z.ZodObject<{
 });
 export type BotReadSnapshotResponse = z.infer<typeof botReadSnapshotResponseSchema>;
 
+export const archivePageRefSchema: z.ZodObject<{
+  pageId: z.ZodString;
+  fromSeq: z.ZodNumber;
+  toSeq: z.ZodNumber;
+  itemCount: z.ZodNumber;
+  contentHash: z.ZodString;
+}> = z.object({
+  pageId: z.string().regex(archivePageIdPattern),
+  fromSeq: z.number().int().positive(),
+  toSeq: z.number().int().positive(),
+  itemCount: z.number().int().positive(),
+  contentHash: z.string().regex(sha256HexPattern),
+});
+export type ArchivePageRef = z.infer<typeof archivePageRefSchema>;
+
+export const botReadArchivePageUploadSchema: z.ZodObject<{
+  contentHash: z.ZodString;
+  ciphertext: z.ZodString;
+  updatedAt: z.ZodNumber;
+}> = z.object({
+  contentHash: z.string().regex(sha256HexPattern),
+  ciphertext: z
+    .string()
+    .min(16)
+    .max(Math.ceil((MAX_READ_SNAPSHOT_BYTES * 4) / 3) + 4)
+    .regex(base64UrlPattern),
+  updatedAt: z.number().int().nonnegative(),
+});
+export type BotReadArchivePageUpload = z.infer<typeof botReadArchivePageUploadSchema>;
+
+export const botReadArchivePageResponseSchema: z.ZodObject<{
+  environmentId: z.ZodString;
+  botId: z.ZodString;
+  pageId: z.ZodString;
+  contentHash: z.ZodString;
+  ciphertext: z.ZodString;
+  byteLength: z.ZodNumber;
+}> = z.object({
+  environmentId: z.string().regex(uuidPattern),
+  botId: z.string().regex(botIdPattern),
+  pageId: z.string().regex(archivePageIdPattern),
+  contentHash: z.string().regex(sha256HexPattern),
+  ciphertext: z.string(),
+  byteLength: z.number().int().nonnegative(),
+});
+export type BotReadArchivePageResponse = z.infer<typeof botReadArchivePageResponseSchema>;
+
+export const migrationStageUploadSchema: z.ZodObject<{
+  contentHash: z.ZodString;
+  ciphertext: z.ZodString;
+}> = z.object({
+  contentHash: z.string().regex(sha256HexPattern),
+  ciphertext: z
+    .string()
+    .min(16)
+    .max(Math.ceil((MAX_READ_SNAPSHOT_BYTES * 4) / 3) + 4)
+    .regex(base64UrlPattern),
+});
+export type MigrationStageUpload = z.infer<typeof migrationStageUploadSchema>;
+
+export const migrationStageResponseSchema: z.ZodObject<{
+  migrationId: z.ZodString;
+  contentHash: z.ZodString;
+  ciphertext: z.ZodString;
+  byteLength: z.ZodNumber;
+}> = z.object({
+  migrationId: z.string().regex(uuidPattern),
+  contentHash: z.string().regex(sha256HexPattern),
+  ciphertext: z.string(),
+  byteLength: z.number().int().nonnegative(),
+});
+export type MigrationStageResponse = z.infer<typeof migrationStageResponseSchema>;
+
 export {
   buildOAuthCallbackRedirect,
   OAUTH_CALLBACK_PATH,
@@ -327,8 +401,10 @@ export {
 } from "./domain/oauth-redirect.ts";
 export {
   botPresenceSnapshotPath,
+  botReadArchivePagePath,
   botReadSnapshotPath,
   CLOUD_ENVIRONMENTS_PATH,
+  CLOUD_MIGRATIONS_PREFIX,
   CLOUD_PLAN_PATH,
   CLOUD_USAGE_PATH,
   cloudEnvironmentHeartbeatPath,
@@ -338,11 +414,15 @@ export {
   cloudEnvironmentWakePath,
   environmentWebhookAckPath,
   environmentWebhookMailboxPath,
+  isArchivePageId,
   isBotId,
+  migrationStagePath,
   readBotPresenceSnapshotPath,
+  readBotReadArchivePagePath,
   readBotReadSnapshotPath,
   readCloudEnvironmentPath,
   readEnvironmentWebhookMailboxPath,
+  readMigrationStagePath,
   readWebhookIngressToken,
   readWebhookRoutePath,
   WEBHOOK_INGRESS_PREFIX,
@@ -369,5 +449,17 @@ export {
   type SealedWebhookBox,
   type WebhookPlaintextEnvelope,
 } from "./domain/sealed-box.ts";
+export {
+  botArchivePageAad,
+  botMigrationBundleAad,
+  botPresenceSnapshotAad,
+  botReadSnapshotAad,
+  decryptE2eJson,
+  encryptE2eJson,
+  generateSnapshotKey,
+  SNAPSHOT_KEY_PATTERN,
+  snapshotKeyMaterialSchema,
+  type SnapshotKeyMaterial,
+} from "./domain/snapshot-crypto.ts";
 
 export type { SealedWebhookBox as SealedWebhookCiphertext };

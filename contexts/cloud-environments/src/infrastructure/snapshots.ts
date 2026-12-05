@@ -31,6 +31,14 @@ export function readSnapshotR2Key(
   return `read-snapshots/${environmentId}/${botId}/seq-${snapshotSeq}.enc`;
 }
 
+export function readArchivePageR2Key(environmentId: string, botId: string, pageId: string): string {
+  return `read-snapshots/${environmentId}/${botId}/archive/${pageId}.enc`;
+}
+
+export function migrationStageR2Key(accountId: string, migrationId: string): string {
+  return `migrations/${accountId}/${migrationId}.enc`;
+}
+
 function readSnapshotRowId(environmentId: string, botId: string): string {
   return `${environmentId}:${botId}`;
 }

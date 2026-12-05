@@ -344,12 +344,18 @@ export function HomeTabs({
       <NewBotModal
         visible={newBotOpen}
         computers={computers?.environments ?? []}
+        cloudUsage={accountBots.cloudUsage}
         existingCount={accountBots.entries.length}
         onClose={() => setNewBotOpen(false)}
+        onProvisionCloud={() => accountBots.provisionCloudEnvironment()}
         onCreate={async (environmentId, request) => {
           const created = await accountBots.createBotOnEnvironment(environmentId, request);
           const computer = computers?.environments.find((item) => item.id === environmentId);
-          openBot({ environmentId, botId: created.id }, computer?.name ?? "Computer", true);
+          openBot(
+            { environmentId, botId: created.id },
+            computer?.name ?? "Cloud environment",
+            true,
+          );
         }}
       />
       {inspectingCard?.pendingCard && (

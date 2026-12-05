@@ -11,14 +11,19 @@ import {
   type BotSummary,
   type BotTask,
 } from "@sigo/bots/contract";
+import type { CloudUsageSummary } from "@sigo/cloud-environments/contract";
+import { remainingQuotaPercent } from "@sigo/cloud-environments/headless";
 import {
   ArrowLeft,
+  ArrowRightLeft,
   CheckCircle2,
   ChevronRight,
   Circle,
+  Cloud,
   FileText,
   GitPullRequest,
   Image,
+  Laptop,
   Lock,
   Pause,
   Play,
@@ -156,6 +161,9 @@ export function BotHomePanel({
   onTogglePause,
   onUpdateAutonomy,
   onDelete,
+  onOpenMigration,
+  cloudUsage,
+  offlineInfo,
   triggersAndAutomationsSlot,
   connectedServicesSlot,
 }: {
@@ -178,6 +186,9 @@ export function BotHomePanel({
   onTogglePause: () => void;
   onUpdateAutonomy: (level: BotAutonomyLevel) => void;
   onDelete: () => void;
+  onOpenMigration?: ((direction: "to_cloud" | "to_local") => void) | undefined;
+  cloudUsage?: CloudUsageSummary | undefined;
+  offlineInfo?: { readonly computerName: string; readonly queuedCount: number } | undefined;
   triggersAndAutomationsSlot?: ReactNode | undefined;
   connectedServicesSlot?: ReactNode | undefined;
 }) {
@@ -189,17 +200,28 @@ export function BotHomePanel({
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const now = useNow();
 
-  const isPaused = bot.status === "paused";
+  const isQuotaExhausted =
+    bot.status === "quota_exhausted" || Boolean(bot.runtime === "cloud" && cloudUsage?.exhausted);
+  const isPaused = bot.status === "paused" || isQuotaExhausted;
   const envLabel = bot.runtime === "cloud" ? "cloud environment" : "local environment";
-  const statusLine = isPaused
-    ? "Paused"
-    : bot.inProgressCount > 0
-      ? `${bot.inProgressCount} ${bot.inProgressCount === 1 ? "task" : "tasks"} in progress · ${envLabel}`
-      : bot.needsYouCount > 0
-        ? `${bot.needsYouCount} waiting on you · ${envLabel}`
-        : bot.runtime === "cloud"
-          ? "Cloud environment"
-          : "Local environment";
+  const statusLine = isQuotaExhausted
+    ? "Paused · cloud time used up"
+    : offlineInfo
+      ? offlineInfo.queuedCount > 0
+        ? `${offlineInfo.computerName} offline · ${offlineInfo.queuedCount} ${offlineInfo.queuedCount === 1 ? "event" : "events"} queued`
+        : `${offlineInfo.computerName} offline`
+      : isPaused
+        ? "Paused"
+        : bot.inProgressCount > 0
+          ? `${bot.inProgressCount} ${bot.inProgressCount === 1 ? "task" : "tasks"} in progress · ${envLabel}`
+          : bot.needsYouCount > 0
+            ? `${bot.needsYouCount} waiting on you · ${envLabel}`
+            : bot.runtime === "cloud"
+              ? "Cloud environment"
+              : "Local environment";
+  const showWarning80 =
+    bot.runtime === "cloud" && Boolean(cloudUsage?.warning80) && !isQuotaExhausted;
+  const remainingPct = cloudUsage ? remainingQuotaPercent(cloudUsage) : 0;
 
   const groups = groupBotTasksForHome(tasks);
   const pendingKindByTaskId = new Map<string, BotDecisionCardView["kind"]>();
@@ -314,9 +336,21 @@ export function BotHomePanel({
 
       {/* Bot identity header */}
       <div className="flex flex-col items-center gap-1.5 px-5 pb-4">
-        <BotAvatar seed={bot.avatar.seed} tone={bot.avatar.tone} size="lg" muted={isPaused} />
+        <BotAvatar
+          seed={bot.avatar.seed}
+          tone={bot.avatar.tone}
+          size="lg"
+          muted={isPaused || Boolean(offlineInfo)}
+        />
         <h2 className="m-0 mt-0.5 text-title font-bold text-fg">{bot.name}</h2>
-        <span className="text-body text-fg-muted">{statusLine}</span>
+        <span data-slot="bot-home-status" className="text-body text-fg-muted">
+          {statusLine}
+        </span>
+        {showWarning80 && (
+          <span data-slot="bot-home-quota-notice" className="text-label text-fg-subtle">
+            {remainingPct}% cloud time left this month
+          </span>
+        )}
 
         {!settingsOpen && !editingKind && (
           <div
@@ -426,6 +460,41 @@ export function BotHomePanel({
             </section>
 
             <BotModelSettingsSection environmentId={environmentId} botId={bot.id} />
+
+            {onOpenMigration && (
+              <section
+                aria-label="Runtime environment"
+                data-slot="bot-runtime-settings"
+                className="flex flex-col gap-1.5"
+              >
+                <h3 className="m-0 px-1 text-body font-bold text-fg">Runtime environment</h3>
+                <div className="overflow-hidden rounded-card bg-fill-regular">
+                  <div className="flex min-h-11 items-center gap-2.5 px-3 py-2 text-body text-fg">
+                    {bot.runtime === "cloud" ? (
+                      <Cloud aria-hidden="true" className="size-4 flex-none text-fg-muted" />
+                    ) : (
+                      <Laptop aria-hidden="true" className="size-4 flex-none text-fg-muted" />
+                    )}
+                    <span className="min-w-0 flex-1 truncate">
+                      {bot.runtime === "cloud" ? "Cloud environment" : "Local environment"}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    data-slot="bot-settings-migrate-button"
+                    onClick={() =>
+                      onOpenMigration(bot.runtime === "cloud" ? "to_local" : "to_cloud")
+                    }
+                    className="flex h-11 w-full cursor-pointer items-center gap-2.5 border-0 border-t border-line-hair bg-transparent px-3 text-left text-body text-fg transition-colors outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus"
+                  >
+                    <ArrowRightLeft aria-hidden="true" className="size-4 flex-none text-fg-muted" />
+                    <span className="flex-1">
+                      {bot.runtime === "cloud" ? "Move back to local" : "Move to cloud environment"}
+                    </span>
+                  </button>
+                </div>
+              </section>
+            )}
 
             <section aria-label="Bot settings" className="flex flex-col gap-1.5">
               <h3 className="m-0 px-1 text-body font-bold text-fg">Bot settings</h3>

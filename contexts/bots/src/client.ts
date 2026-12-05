@@ -2,19 +2,23 @@ import {
   BOT_API_PATHS,
   answerDecisionCardResponseSchema,
   botInboxResponseSchema,
+  botSnapshotKeyResponseSchema,
   botStreamEventSchema,
   correctDelegatedAnswerResponseSchema,
   createBotResponseSchema,
   createBotTaskResponseSchema,
   deleteBotResponseSchema,
+  exportBotMigrationResponseSchema,
   getBotDocumentResponseSchema,
   getBotResponseSchema,
   getProofDiffResponseSchema,
+  importBotMigrationResponseSchema,
   listBotTasksResponseSchema,
   listBotsResponseSchema,
   listDeliveryProofsResponseSchema,
   markBotReadResponseSchema,
   openLivePreviewResponseSchema,
+  publishBotSnapshotsResponseSchema,
   replyDecisionCardResponseSchema,
   saveBotDocumentResponseSchema,
   sendBotMessageResponseSchema,
@@ -26,6 +30,7 @@ import {
   type AnswerDecisionCardResponse,
   type BotDocumentKind,
   type BotInboxResponse,
+  type BotSnapshotKeyResponse,
   type BotStreamEvent,
   type CorrectDelegatedAnswerRequest,
   type CorrectDelegatedAnswerResponse,
@@ -34,16 +39,21 @@ import {
   type CreateBotTaskRequest,
   type CreateBotTaskResponse,
   type DeleteBotResponse,
+  type ExportBotMigrationRequest,
+  type ExportBotMigrationResponse,
   type GetBotDocumentResponse,
   type GetBotResponse,
   type GetProofDiffRequest,
   type GetProofDiffResponse,
+  type ImportBotMigrationRequest,
+  type ImportBotMigrationResponse,
   type ListBotTasksResponse,
   type ListBotsResponse,
   type ListDeliveryProofsResponse,
   type MarkBotReadResponse,
   type OpenLivePreviewRequest,
   type OpenLivePreviewResponse,
+  type PublishBotSnapshotsResponse,
   type ReplyDecisionCardRequest,
   type ReplyDecisionCardResponse,
   type SaveBotDocumentResponse,
@@ -405,6 +415,70 @@ export async function wakeLivePreview(
 ): Promise<OpenLivePreviewResponse> {
   const raw = await transport.postJson(BOT_API_PATHS.wakePreview, { botId, proofId }, signal);
   return openLivePreviewResponseSchema.parse(raw);
+}
+
+/** Fetches the environment's E2E snapshot decryption key over the authenticated Companion channel. */
+export async function getBotSnapshotKey(
+  transport: BotApiTransport,
+  signal?: AbortSignal,
+): Promise<BotSnapshotKeyResponse> {
+  const raw = await transport.postJson(BOT_API_PATHS.snapshotKey, {}, signal);
+  return botSnapshotKeyResponseSchema.parse(raw);
+}
+
+/** Triggers an immediate encrypted snapshot flush (used before hibernation or in tests). */
+export async function publishBotSnapshots(
+  transport: BotApiTransport,
+  signal?: AbortSignal,
+): Promise<PublishBotSnapshotsResponse> {
+  const raw = await transport.postJson(BOT_API_PATHS.publishSnapshots, {}, signal);
+  return publishBotSnapshotsResponseSchema.parse(raw);
+}
+
+/** Exports a Bot into an E2E-encrypted migration bundle (checking/handling active tasks per policy). */
+export async function exportBotMigration(
+  transport: BotApiTransport,
+  request: ExportBotMigrationRequest,
+  signal?: AbortSignal,
+): Promise<ExportBotMigrationResponse> {
+  const raw = await transport.postJson(
+    BOT_API_PATHS.exportMigration,
+    {
+      botId: request.botId,
+      targetEnvironmentId: request.targetEnvironmentId,
+      targetRuntime: request.targetRuntime,
+      ...(request.activeTaskMode !== undefined && { activeTaskMode: request.activeTaskMode }),
+      ...(request.checkOnly !== undefined && { checkOnly: request.checkOnly }),
+      ...(request.migrationId !== undefined && { migrationId: request.migrationId }),
+      ...(request.encryptionKeyBase64Url !== undefined && {
+        encryptionKeyBase64Url: request.encryptionKeyBase64Url,
+      }),
+    },
+    signal,
+  );
+  return exportBotMigrationResponseSchema.parse(raw);
+}
+
+/** Imports an E2E-encrypted Bot migration bundle atomically into the destination environment. */
+export async function importBotMigration(
+  transport: BotApiTransport,
+  request: ImportBotMigrationRequest,
+  signal?: AbortSignal,
+): Promise<ImportBotMigrationResponse> {
+  const raw = await transport.postJson(
+    BOT_API_PATHS.importMigration,
+    {
+      migrationId: request.migrationId,
+      botId: request.botId,
+      sourceEnvironmentId: request.sourceEnvironmentId,
+      targetRuntime: request.targetRuntime,
+      ciphertext: request.ciphertext,
+      contentHash: request.contentHash,
+      keyBase64Url: request.keyBase64Url,
+    },
+    signal,
+  );
+  return importBotMigrationResponseSchema.parse(raw);
 }
 
 /**

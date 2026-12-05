@@ -39,6 +39,7 @@ vi.mock("../ui/index.ts", async () => {
     Button,
     useSheet,
     Icon: host("Icon"),
+    Chip: host("Chip"),
     GlassIconButton: host("GlassIconButton"),
     SwipeActions: host("SwipeActions"),
     Callout: host("Callout"),
@@ -148,6 +149,7 @@ vi.mock("./use-bot-conversation.ts", () => ({
 
 const { BotsListScreen, BotsSidebarSection } = await import("./bots-list-screen.tsx");
 const { BotChatScreen } = await import("./bot-chat-screen.tsx");
+const { NewBotModal } = await import("./new-bot-sheet.tsx");
 const { buildLivePreviewRedeemUrl } = await import("./live-preview-sheet.tsx");
 
 function byTestId(root: ReturnType<typeof createRoot>, id: string) {
@@ -394,5 +396,136 @@ describe("BotChatScreen (IOSBotChat)", () => {
       expiresAt: 999999,
     });
     expect(url).toBe("https://relay.example/preview/redeem?grant=tok_secret_once");
+  });
+
+  it("renders zero-wake quota lock card and Load earlier messages while keeping history viewable", async () => {
+    const loadEarlierMessages = vi.fn(async () => undefined);
+    const onViewPlans = vi.fn();
+    const onMoveBackToLocal = vi.fn();
+    mockConvState.current = {
+      state: {
+        bot: sampleBot("bot-cloud", {
+          name: "Iris",
+          runtime: "cloud",
+          status: "quota_exhausted",
+        }),
+        items: [
+          {
+            id: "m1",
+            botId: "bot-cloud",
+            turnId: "turn-1",
+            seq: 1,
+            kind: "assistant_message",
+            text: "Historical reply remains viewable while quota-locked.",
+            createdAt: 1_000,
+          },
+        ],
+        documents: [],
+        tasks: [],
+        decisionCards: [],
+        delegatedAnswers: [],
+        proofs: [],
+        activeTurn: null,
+        deleted: false,
+      },
+      loading: false,
+      error: null,
+      sending: false,
+      answeringCardId: null,
+      previewBusy: false,
+      readOnlySource: "snapshot",
+      quotaExhausted: true,
+      hasEarlierMessages: true,
+      loadingEarlier: false,
+      loadEarlierMessages,
+      sendMessage: vi.fn(async () => undefined),
+      answerCard: vi.fn(),
+      replyCard: vi.fn(async () => undefined),
+      correctDelegated: vi.fn(async () => undefined),
+      updateBotAction: vi.fn(async () => undefined),
+      updatePolicy: vi.fn(async () => undefined),
+      saveDocument: vi.fn(async () => undefined),
+      removeBot: vi.fn(async () => undefined),
+      openPreview: vi.fn(),
+      fetchDiff: vi.fn(),
+    };
+
+    const root = createRoot();
+    act(() => {
+      root.render(
+        <BotChatScreen
+          service={new URL("https://relay.example")}
+          environmentId="env-cloud-1"
+          environmentName="cloud-1"
+          online={false}
+          quotaExhausted
+          resetDateLabel="Jan 1"
+          botId="bot-cloud"
+          active
+          now={2_000}
+          onOpenTerminal={vi.fn()}
+          onViewPlans={onViewPlans}
+          onMoveBackToLocal={onMoveBackToLocal}
+        />,
+      );
+    });
+
+    expect(byTestId(root, "bot-msg-assistant-1")).toBeDefined();
+    expect(byTestId(root, "bot-chat-quota-lock-card")).toBeDefined();
+    expect(root.container.queryAll((n) => n.props.testID === "bot-chat-input")).toHaveLength(0);
+
+    await act(async () => {
+      await byTestId(root, "bot-load-earlier").props.onPress();
+    });
+    expect(loadEarlierMessages).toHaveBeenCalledTimes(1);
+
+    act(() => byTestId(root, "bot-chat-view-plans").props.onPress());
+    act(() => byTestId(root, "bot-chat-move-local").props.onPress());
+    expect(onViewPlans).toHaveBeenCalledTimes(1);
+    expect(onMoveBackToLocal).toHaveBeenCalledTimes(1);
+    act(() => root.unmount());
+  });
+
+  it("defaults NewBotModal to Cloud and auto-provisions when all local computers are offline", async () => {
+    const onProvisionCloud = vi.fn(async () => "cloud-auto-1");
+    const onCreate = vi.fn(async () => undefined);
+    const root = createRoot();
+    act(() => {
+      root.render(
+        <NewBotModal
+          visible
+          computers={[{ id: "local-1", name: "MacBook Pro", online: false }]}
+          cloudUsage={{
+            accountId: "acct_1",
+            month: "2026-12",
+            plan: "trial",
+            limitSeconds: 18_000,
+            usedSeconds: 0,
+            remainingSeconds: 18_000,
+            usageRatio: 0,
+            warning80: false,
+            exhausted: false,
+            trialEnded: false,
+            resetsAt: "2027-01-01T00:00:00.000Z",
+            environments: [],
+          }}
+          existingCount={0}
+          onClose={vi.fn()}
+          onProvisionCloud={onProvisionCloud}
+          onCreate={onCreate}
+        />,
+      );
+    });
+
+    expect(byTestId(root, "new-bot-runtime-cloud").props.on).toBe(true);
+    await act(async () => {
+      await byTestId(root, "new-bot-submit").props.onPress();
+    });
+    expect(onProvisionCloud).toHaveBeenCalledTimes(1);
+    expect(onCreate).toHaveBeenCalledWith(
+      "cloud-auto-1",
+      expect.objectContaining({ runtime: "cloud" }),
+    );
+    act(() => root.unmount());
   });
 });

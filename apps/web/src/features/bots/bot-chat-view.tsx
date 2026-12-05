@@ -8,14 +8,17 @@ import {
   type BotProofMedia,
   type BotTerminalRef,
 } from "@sigo/bots/contract";
+import { formatQuotaResetDate } from "@sigo/cloud-environments/headless";
 import { applySlashSkillSelection, slashSuggestionsForDraft } from "@sigo/skills/headless";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
+  ArrowRightLeft,
   BookMarked,
   Check,
   CheckCircle2,
   ChevronRight,
   Copy,
+  Lock,
   MessageSquareReply,
   PanelRight,
   Pause,
@@ -35,18 +38,21 @@ import {
   Skeleton,
   toast,
 } from "../../ui/index.ts";
+import { useCloudUsage } from "../cloud/cloud-api.ts";
 import { ConnectServicesCardBody } from "../connectors/connect-services-card-body.tsx";
 import { ConnectedServicesSection } from "../connectors/connected-services-section.tsx";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { AutomationCardBody } from "../routines/automation-card-body.tsx";
 import { useBotRoutines } from "../routines/routines-api.ts";
 import { TriggersAndAutomationsSection } from "../routines/triggers-and-automations-section.tsx";
+import { settingsLink } from "../settings/settings-links.ts";
 import { useBotSkills } from "../skills/skills-api.ts";
 import { SlashSkillMenu } from "../skills/slash-skill-menu.tsx";
 import { terminalLink } from "../terminals/terminal-links.ts";
 import { useNow } from "../workbench/use-now.ts";
 import { workbenchLink } from "../workbench/workbench-links.ts";
 import { BotHomePanel } from "./bot-home-panel.tsx";
+import { BotMigrationDialog } from "./bot-migration-dialog.tsx";
 import {
   BotProofDiffDialog,
   BotProofMediaDialog,
@@ -235,6 +241,11 @@ function ActivitySummaryRow({
                     aria-hidden="true"
                     className="mt-0.5 size-3.5 flex-none text-accent"
                   />
+                ) : entry.kind === "migration_receipt" ? (
+                  <ArrowRightLeft
+                    aria-hidden="true"
+                    className="mt-0.5 size-3.5 flex-none text-accent"
+                  />
                 ) : (
                   <Wrench aria-hidden="true" className="mt-0.5 size-3.5 flex-none text-fg-subtle" />
                 )}
@@ -254,7 +265,111 @@ function ActivitySummaryRow({
 }
 
 /**
- * Single continuous Bot conversation view (DeskBotChat board, Decisions 0050, 0051, 0055).
+ * Offline strip rendered directly above the composer when a local Bot's computer is offline (DeskBotChat `env=localOffline`).
+ */
+export function BotOfflineStrip({
+  computerName,
+  queuedCount,
+  onMoveToCloud,
+}: {
+  readonly computerName: string;
+  readonly queuedCount: number;
+  readonly onMoveToCloud: () => void;
+}) {
+  const queuedPhrase =
+    queuedCount > 0
+      ? `${computerName} offline · ${queuedCount} ${queuedCount === 1 ? "event" : "events"} queued; resumes when back online`
+      : `${computerName} offline; resumes when back online`;
+  return (
+    <div
+      role="status"
+      data-slot="bot-offline-strip"
+      className="flex min-h-10 items-center gap-2.5 rounded-capsule bg-fill-regular py-1.5 pr-1.5 pl-3.5 text-label text-fg-muted"
+    >
+      <span
+        aria-hidden="true"
+        className="size-1.5 flex-none rounded-capsule border border-fg-subtle"
+      />
+      <span className="min-w-0 flex-1">{queuedPhrase}</span>
+      <button
+        type="button"
+        data-slot="bot-move-to-cloud-button"
+        onClick={onMoveToCloud}
+        className="h-7 flex-none cursor-pointer rounded-capsule border-0 bg-surface-popover px-3.5 text-label font-semibold text-fg shadow-rest ring-1 ring-line-hair transition-colors outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus"
+      >
+        Move to cloud environment
+      </button>
+    </div>
+  );
+}
+
+/**
+ * 100% monthly quota / trial-ended lock card replacing the composer while keeping history, tasks,
+ * delivery evidence, and terminals viewable (DeskBotChat `env=quotaExhausted`, Decision 0054).
+ */
+export function BotQuotaLockCard({
+  botName,
+  trialEnded,
+  resetDateLabel,
+  onViewPlans,
+  onMoveBackToLocal,
+}: {
+  readonly botName: string;
+  readonly trialEnded: boolean;
+  readonly resetDateLabel?: string | undefined;
+  readonly onViewPlans: () => void;
+  readonly onMoveBackToLocal: () => void;
+}) {
+  const title = trialEnded
+    ? `Free trial has ended; ${botName} paused`
+    : `Monthly cloud time used up; ${botName} paused`;
+  const body = trialEnded
+    ? "New events are queued until you upgrade. History, tasks, delivery evidence and terminals stay viewable."
+    : `New events are queued${resetDateLabel ? ` and resume on ${resetDateLabel}` : ""}. History, tasks, delivery evidence and terminals stay viewable.`;
+  return (
+    <section
+      aria-label={`${botName} paused`}
+      data-slot="bot-quota-lock-card"
+      className="flex flex-col gap-3 rounded-card bg-surface-popover p-4.5 shadow-rest ring-1 ring-line-hair"
+    >
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden="true"
+          className="grid size-8 flex-none place-items-center rounded-capsule bg-fill-regular text-fg-muted"
+        >
+          <Lock className="size-4" />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-body-lg font-semibold text-fg">{title}</span>
+          <span className="text-body text-fg-muted">{body}</span>
+        </div>
+      </div>
+      <div className="flex justify-end gap-2">
+        <Button
+          type="button"
+          size="small"
+          variant="secondary"
+          data-slot="bot-view-plans-button"
+          onClick={onViewPlans}
+        >
+          View plans
+        </Button>
+        <Button
+          type="button"
+          size="small"
+          variant="accent"
+          data-slot="bot-move-to-local-button"
+          onClick={onMoveBackToLocal}
+        >
+          Move back to local
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Single continuous Bot conversation view (DeskBotChat board, Decisions 0050, 0051, 0054, 0055).
  * Floating top Bot name capsule toggles the collapsible right-hand Bot home panel.
  */
 export function BotChatView({
@@ -269,7 +384,11 @@ export function BotChatView({
 }) {
   const navigate = useNavigate();
   const desktopBridge = useDesktopBridge();
+  const cloudUsage = useCloudUsage();
   const [homeOpen, setHomeOpen] = useState(false);
+  const [migrationDirection, setMigrationDirection] = useState<"to_cloud" | "to_local" | null>(
+    null,
+  );
   const [replyingToCard, setReplyingToCard] = useState<BotDecisionCardView | null>(null);
   const [diffViewer, setDiffViewer] = useState<
     | {
@@ -299,6 +418,10 @@ export function BotChatView({
   const scrollRef = useRef<HTMLDivElement>(null);
   const now = useNow();
 
+  const cloudEnv = cloudUsage.data?.environments.find((env) => env.environmentId === environmentId);
+  const avoidWake =
+    cloudEnv !== undefined && (cloudEnv.state !== "running" || Boolean(cloudUsage.data?.exhausted));
+
   const { skills } = useBotSkills(environmentId, botId);
   const { claimProposalUrl, invalidate: invalidateRoutines } = useBotRoutines(environmentId, botId);
   const slashSuggestions = slashSuggestionsForDraft(composerDraft, skills);
@@ -307,6 +430,12 @@ export function BotChatView({
     view,
     isLoading,
     isError,
+    readOnlySource,
+    offlineComputerName,
+    offlineQueuedCount,
+    hasEarlierMessages,
+    loadingEarlier,
+    loadEarlierMessages,
     sendMessage,
     markRead,
     updateBot,
@@ -318,23 +447,23 @@ export function BotChatView({
     updatePolicy,
     openPreview,
     fetchProofDiff,
-  } = useBotConversation(environmentId, botId);
+  } = useBotConversation(environmentId, botId, { avoidWake });
 
   const { bot, items, documents, tasks, decisionCards, proofs, activeTurn, deleted } = view;
   const cardsById = new Map(decisionCards.map((card) => [card.id, card]));
   const proofsById = new Map(proofs.map((proof) => [proof.id, proof]));
 
-  // Sync multi-device read boundary automatically while viewing this conversation.
+  // Sync multi-device read boundary automatically while viewing this conversation (skipped on zero-wake snapshot reads).
   const lastMarkedRef = useRef<{ botId: string; seq: number }>({ botId: "", seq: 0 });
   const botUnread = bot?.unread ?? false;
   const latestSeq = bot?.lastMessageSeq ?? 0;
   useEffect(() => {
-    if (!bot || !botUnread) return;
+    if (!bot || !botUnread || readOnlySource === "snapshot" || avoidWake) return;
     if (lastMarkedRef.current.botId === bot.id && latestSeq <= lastMarkedRef.current.seq) return;
     lastMarkedRef.current = { botId: bot.id, seq: latestSeq };
     markRead.mutate(latestSeq);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once per unread seq boundary
-  }, [bot?.id, botUnread, latestSeq]);
+  }, [bot?.id, botUnread, latestSeq, readOnlySource, avoidWake]);
 
   // Keep latest message / streaming reply in view.
   const scrollSignal = `${items.length}:${activeTurn?.partialText.length ?? 0}`;
@@ -377,8 +506,29 @@ export function BotChatView({
     );
   }
 
+  const isQuotaExhausted =
+    bot.status === "quota_exhausted" ||
+    Boolean((bot.runtime === "cloud" || cloudEnv) && cloudUsage.data?.exhausted);
+  const isLocalOffline =
+    !isQuotaExhausted && bot.runtime === "local" && readOnlySource === "snapshot";
+  const isCloudHibernated =
+    !isQuotaExhausted && cloudEnv !== undefined && cloudEnv.state === "hibernated";
   const isPaused = bot.status === "paused";
-  const pillNote = isPaused ? "Paused" : bot.runtime === "cloud" ? "Cloud environment" : "Local";
+  const pillNote = isQuotaExhausted
+    ? "Cloud environment · paused"
+    : isLocalOffline
+      ? "Local · offline"
+      : isCloudHibernated
+        ? "Cloud environment · hibernated"
+        : isPaused
+          ? "Paused"
+          : bot.runtime === "cloud"
+            ? "Cloud environment"
+            : "Local";
+  const computerName = offlineComputerName || cloudEnv?.name || "This computer";
+  const resetDateLabel = cloudUsage.data
+    ? formatQuotaResetDate(cloudUsage.data.resetsAt)
+    : undefined;
 
   function handleOpenTerminal(terminal: BotTerminalRef) {
     void navigate(
@@ -665,6 +815,20 @@ export function BotChatView({
         {/* Scrollable message stream (max-width 680px = 170 spacing units) */}
         <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-auto">
           <div className="mx-auto mt-auto flex w-full max-w-170 flex-col gap-4 px-8 pt-4 pb-4">
+            {hasEarlierMessages && (
+              <div className="flex justify-center">
+                <Button
+                  type="button"
+                  size="small"
+                  variant="secondary"
+                  disabled={loadingEarlier}
+                  data-slot="bot-load-earlier-button"
+                  onClick={() => void loadEarlierMessages()}
+                >
+                  {loadingEarlier ? "Loading earlier messages…" : "Load earlier messages"}
+                </Button>
+              </div>
+            )}
             {items.map((item) => {
               if (item.kind === "system_notice") {
                 return (
@@ -867,7 +1031,15 @@ export function BotChatView({
             </div>
           )}
 
-          {isPaused ? (
+          {isQuotaExhausted ? (
+            <BotQuotaLockCard
+              botName={bot.name}
+              trialEnded={Boolean(cloudUsage.data?.trialEnded) || cloudUsage.data?.plan === "trial"}
+              resetDateLabel={resetDateLabel}
+              onViewPlans={() => void navigate(settingsLink("plan"))}
+              onMoveBackToLocal={() => setMigrationDirection("to_local")}
+            />
+          ) : isPaused ? (
             <section
               aria-label={`${bot.name} paused`}
               className="flex items-center justify-between gap-3 rounded-card bg-surface-popover px-4.5 py-3.5 shadow-rest ring-1 ring-line-hair"
@@ -894,7 +1066,14 @@ export function BotChatView({
               </Button>
             </section>
           ) : (
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-2">
+              {isLocalOffline && (
+                <BotOfflineStrip
+                  computerName={computerName}
+                  queuedCount={offlineQueuedCount}
+                  onMoveToCloud={() => setMigrationDirection("to_cloud")}
+                />
+              )}
               <SlashSkillMenu
                 suggestions={slashSuggestions}
                 onSelect={(skill) =>
@@ -940,6 +1119,11 @@ export function BotChatView({
           onTogglePause={handleTogglePause}
           onUpdateAutonomy={handleUpdateAutonomy}
           onDelete={handleDelete}
+          onOpenMigration={(direction) => setMigrationDirection(direction)}
+          cloudUsage={cloudUsage.data}
+          offlineInfo={
+            isLocalOffline ? { computerName, queuedCount: offlineQueuedCount } : undefined
+          }
           triggersAndAutomationsSlot={
             <TriggersAndAutomationsSection environmentId={environmentId} botId={bot.id} />
           }
@@ -948,6 +1132,16 @@ export function BotChatView({
           }
         />
       )}
+
+      <BotMigrationDialog
+        open={migrationDirection !== null}
+        onOpenChange={(open) => {
+          if (!open) setMigrationDirection(null);
+        }}
+        bot={bot}
+        sourceEnvironmentId={environmentId}
+        direction={migrationDirection ?? (bot.runtime === "cloud" ? "to_local" : "to_cloud")}
+      />
 
       <BotProofDiffDialog
         open={diffViewer !== undefined}
