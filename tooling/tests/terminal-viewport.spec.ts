@@ -180,12 +180,13 @@ test("查看大画面默认原字号，完整画面固定适配时的比例，�
     const fit = page.getByRole("button", { name: "Fit view", exact: true });
     await expect(fit).toBeVisible();
     const output = page.getByRole("region", { name: "Terminal screen" });
+    const gridLabel = page.locator("[data-slot=pane-grid]");
     const read = () => (core?.monitor ? readProbe(core.monitor) : core!.probe());
     const latest = (await localTakes(other)).at(-1);
     if (!latest) throw new Error("没有接管。");
     const grid = { cols: latest.cols, rows: latest.rows };
     await expect.poll(async () => (await read()).grid).toEqual([grid.cols, grid.rows]);
-    await expect(page.locator("[data-slot=pane-grid]")).toHaveText(`${grid.cols}×${grid.rows}`);
+    await expect(gridLabel).toHaveText(`${grid.cols}×${grid.rows}`);
     const before = await read();
     // Neither takes control nor sends input: both data-channel take counts from this page and bytes received by PTY stay unchanged.
     const mutations = async () => ({
@@ -241,14 +242,21 @@ test("查看大画面默认原字号，完整画面固定适配时的比例，�
     await expect(page.getByRole("button", { name: "Actual size", exact: true })).toBeVisible();
     await page.getByRole("textbox", { name: "Terminal input" }).fill("z");
     await expect.poll(async () => (await read()).keys).toContain("7a");
-    await expect.poll(async () => (await read()).grid[0]).toBeLessThan(grid.cols);
-    const [cols, rows] = (await read()).grid;
-    await expect(page.locator("[data-slot=pane-grid]")).toHaveText(`${cols}×${rows}`);
     await expect(page.getByRole("button", { name: "Actual size", exact: true })).toHaveCount(0);
-    // Grid label and screen dimensions commit separately (see full-fit note above); wait for screen to lay out at the new grid.
+    // A takeover can shrink the columns before the final row count arrives. Read the current grid
+    // on each poll so the label and actual-size cells are checked against the same dimensions.
     await expect
-      .poll(async () => Math.abs((await pictureWidth()) / cols - originalWidth / grid.cols))
-      .toBeLessThan(0.1);
+      .poll(async () => {
+        const [cols, rows] = (await read()).grid;
+        const labels = await gridLabel.allTextContents();
+        return {
+          columnsShrank: cols < grid.cols,
+          labelMatches: labels.length === 1 && labels[0] === `${cols}×${rows}`,
+          cellWidthMatches:
+            Math.abs((await pictureWidth()) / cols - originalWidth / grid.cols) < 0.1,
+        };
+      })
+      .toEqual({ columnsShrank: true, labelMatches: true, cellWidthMatches: true });
   } finally {
     await other?.close();
     await local?.dispose();
