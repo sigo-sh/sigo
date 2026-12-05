@@ -1,12 +1,14 @@
 import type { LayoutIntent } from "@sigo/layout/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { HTTPError } from "ky";
 import ky from "ky";
 import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import type { EnvironmentClient } from "../environment/environment-api.ts";
 import {
+  directCreateErrorMessage,
   layoutQuery,
   EndTargetChanged,
   LayoutPreviewChanged,
@@ -512,4 +514,34 @@ test("useLayoutLiveBatch 多 core 复用单条 /api/layout/watch 流并按 coreI
   expect(queryClient.getQueryData(["layout", "env-batch", "core-a"])).toMatchObject({ version: 2 });
   expect(queryClient.getQueryData(["layout", "env-batch", "core-b"])).toMatchObject({ version: 5 });
   unmount();
+});
+
+test("directCreateErrorMessage maps direct new-tab errors without falling back to a dialog", () => {
+  const httpError = (status: number) =>
+    new HTTPError(new Response(null, { status }), new Request("http://local/api/layout/edit"), {
+      method: "POST",
+      headers: new Headers(),
+    } as never);
+
+  expect(directCreateErrorMessage("tab", httpError(400))).toEqual({
+    message: "This computer's Sigo version does not support direct new tabs.",
+    outcomeUnknown: false,
+  });
+  expect(directCreateErrorMessage("tab", httpError(403))).toEqual({
+    message: "This computer does not allow this device to create terminals.",
+    outcomeUnknown: false,
+  });
+  expect(directCreateErrorMessage("tab", new LayoutWriteUnsent())).toEqual({
+    message: "New tab request was not sent. Check your connection and try again.",
+    outcomeUnknown: false,
+  });
+  expect(directCreateErrorMessage("tab", new LayoutWriteOutcomeUnknown())).toEqual({
+    message:
+      "New tab outcome unknown. Check the shared directory and current layout before creating another tab.",
+    outcomeUnknown: true,
+  });
+  expect(directCreateErrorMessage("tab", new Error("boom"))).toEqual({
+    message: "Could not confirm whether the tab was created. Check the current layout.",
+    outcomeUnknown: false,
+  });
 });

@@ -70,7 +70,7 @@ export function WorkspaceTabBar({
   onClose,
   onMove,
   onStartMove,
-  onNewTerminal,
+  onNewTab,
 }: {
   space: { name: string; target?: { environmentId: string; coreId: string; spaceId: string } };
   /** Show Space tile and name on the left of the tab bar (only when the sidebar is collapsed, decision 0055). */
@@ -88,12 +88,12 @@ export function WorkspaceTabBar({
   onClose: (tabId: string) => void;
   onMove: (tabId: string, index: number) => void;
   onStartMove: (tabId: string) => void;
-  onNewTerminal: () => void;
+  onNewTab: () => void;
 }) {
   // On Web, Cmd+T is reserved by the browser (new browser tab), so omit the shortcut key from the tooltip.
   const desktop = useDesktopBridge();
   const sidebarPhase = useSidebarPhase();
-  const newTerminalHint = useShortcutHint("new-terminal", Boolean(desktop)) || undefined;
+  const newTabHint = useShortcutHint("new-tab", Boolean(desktop)) || undefined;
   // Tab pending a full handoff (ADR-0025 revision): active background follows it on the next frame after click; aria-selected still tracks the committed scene.
   const pendingTabId = usePendingTabId(space.target);
   const [editing, setEditing] = useState<Editing | "invalidated">();
@@ -260,9 +260,9 @@ export function WorkspaceTabBar({
       <button
         type="button"
         aria-label="New tab"
-        title={newTerminalHint ? `New tab ${newTerminalHint}` : "New tab"}
+        title={newTabHint ? `New tab ${newTabHint}` : "New tab"}
         disabled={disabled}
-        onClick={onNewTerminal}
+        onClick={onNewTab}
         className="grid size-7 flex-none cursor-pointer place-items-center rounded-capsule border-0 bg-transparent text-fg-muted hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-50"
       >
         <Plus aria-hidden="true" className="size-3.5" />

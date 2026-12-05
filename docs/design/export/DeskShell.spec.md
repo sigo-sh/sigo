@@ -3,7 +3,7 @@
 # Component · DeskShell desktop shell (DeskShell)
 
 - Source: [DeskShell.dc.html](../DeskShell.dc.html)
-- Source hash: `sha256:b5ed223e33d04df7`
+- Source hash: `sha256:ff7ea6394ed03656`
 - Page title: Component · Desktop shell
 - Group: Shared components
 - Preview size: 1440 × 900
@@ -144,7 +144,7 @@ Only semantic elements, control flow (if / each) and component references are ke
     - if `{{isDesktop}}`
     - button aria-label=“Collapse sidebar” type=“button”
       - svg
-    - button aria-label=“New terminal” type=“button” title=“New terminal ⌘T”
+    - button aria-label=“New terminal” type=“button” title=“New terminal”
       - svg
     - button aria-label=“Jump to terminal or Space” type=“button”
       - svg
@@ -308,7 +308,6 @@ Only semantic elements, control flow (if / each) and component references are ke
 
 - “Collapse sidebar”
 - “New terminal”
-- “New terminal ⌘T”
 - “Jump to terminal or Space”
 - “Search”
 - “⌘K”

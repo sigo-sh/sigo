@@ -5,6 +5,7 @@ import {
   layoutIds,
   layoutSnapshotSchema,
   layoutVersionSchema,
+  paneTerminals,
   type LayoutDocument,
   type LayoutEdit,
   type LayoutIntent,
@@ -26,7 +27,13 @@ export interface CoreDocuments {
 
 export type EditResult =
   | { kind: "conflict"; snapshot: LayoutSnapshot }
-  | { kind: "settled"; snapshot: LayoutSnapshot; obsolete: boolean; createdPaneId?: string };
+  | {
+      kind: "settled";
+      snapshot: LayoutSnapshot;
+      obsolete: boolean;
+      createdTabId?: string;
+      createdPaneId?: string;
+    };
 
 export async function readLayout(documents: CoreDocuments): Promise<LayoutSnapshot> {
   return layoutSnapshotSchema.parse(await documents.read(DOCUMENT));
@@ -156,6 +163,13 @@ function placementTarget(document: LayoutDocument, { placement }: CreateTerminal
   const space = document.spaces.find(({ id }) => id === placement.spaceId);
   if (!space) return undefined;
   if (placement.kind === "tab") return { space };
+  if (placement.kind === "tab-current-directory") {
+    const sourceTerminal =
+      placement.terminal !== null && paneTerminals(space).includes(placement.terminal)
+        ? placement.terminal
+        : null;
+    return { space, sourceTerminal };
+  }
   const tab = space.tabs.find(({ id }) => id === placement.tabId);
   const pane = tab && findPane(tab.root, ({ id }) => id === placement.paneId);
   if (!pane) return undefined;
@@ -189,7 +203,7 @@ function placeTerminal(
         },
       ],
     };
-  if (placement.kind === "tab") {
+  if (placement.kind === "tab" || placement.kind === "tab-current-directory") {
     const space = document.spaces.find(({ id }) => id === placement.spaceId);
     if (!space) return undefined;
     const tab = newTab(tabId, paneId, address, name, name);
@@ -315,9 +329,11 @@ export interface TerminalLauncher {
   cwd(space: Space | undefined, worktree: string | null): Promise<string | null | undefined>;
   /** Client-provided starting directory for a new Space (usually the focused terminal's cwd); return undefined to fall back to home. */
   folder?(folder: string): Promise<string | undefined>;
-  /** Read the current directory of a source terminal on the same core for direct-split inheritance when available. */
+  /** Read the current directory of a source terminal on the same core for direct-split or direct-tab inheritance when available. */
   terminalCwd?(address: string): Promise<string | undefined>;
-  /** Target machine's user home directory, used as a directory fallback for direct splits. */
+  /** Resolve a Space's directory or repository checkout as a fallback for direct new tabs when the source terminal cwd is unavailable. */
+  spaceCwd?(space: Space): Promise<string | undefined>;
+  /** Target machine's user home directory, used as a directory fallback for direct splits and direct tabs. */
   homeDirectory?(): Promise<string | undefined>;
   /**
    * Create a new worktree in the repository owning `base` (already validated by `cwd`) and return its cwd.
@@ -387,21 +403,27 @@ export async function createTerminal(
   const target = placementTarget(document, intent);
   if (!target) return { kind: "settled", snapshot, obsolete: true };
   const { placement } = intent;
-  const inherit = placement.kind === "split-current-directory";
+  const inherit =
+    placement.kind === "split-current-directory" || placement.kind === "tab-current-directory";
   if (inherit && (intent.worktree !== null || intent.newWorktree))
     return { kind: "rejected", reason: "worktree" };
-  // A new Space may carry a starting folder. Direct splits locate the source terminal from the target layout and fall back to the target machine's home directory.
+  // A new Space may carry a starting folder. Direct splits inherit the source terminal's cwd (falling back to home);
+  // direct tabs inherit the source terminal's cwd, falling back to the Space's checkout/folder and then home.
   const requested =
     placement.kind === "space" && placement.folder
       ? await launcher.folder?.(placement.folder)
       : inherit && target.sourceTerminal
         ? await launcher.terminalCwd?.(target.sourceTerminal)
         : undefined;
-  const splitHome = inherit
+  const spaceFallback =
+    placement.kind === "tab-current-directory" && !requested && target.space
+      ? await launcher.spaceCwd?.(target.space)
+      : undefined;
+  const homeFallback = inherit
     ? await (launcher.homeDirectory ? launcher.homeDirectory() : launcher.cwd(undefined, null))
     : undefined;
   let cwd = inherit
-    ? (requested ?? splitHome)
+    ? (requested ?? spaceFallback ?? homeFallback)
     : (requested ?? (await launcher.cwd(target.space, intent.worktree)));
   if (cwd === undefined) {
     if (inherit) throw new Error("Unable to read the remote machine's home directory.");
@@ -418,11 +440,15 @@ export async function createTerminal(
   const { spaceId, tabId } = layoutIds(intent);
   const targetSpaceId = intent.placement.kind === "space" ? spaceId : intent.placement.spaceId;
   const targetTabId =
-    placement.kind === "space" || placement.kind === "tab" ? tabId : placement.tabId;
+    placement.kind === "space" ||
+    placement.kind === "tab" ||
+    placement.kind === "tab-current-directory"
+      ? tabId
+      : placement.tabId;
   const started = await launcher.run({
     argv: terminalArgv(shell, intent.run),
     cwd,
-    ...(splitHome !== undefined && splitHome !== cwd && { fallbackCwd: splitHome }),
+    ...(homeFallback !== undefined && homeFallback !== cwd && { fallbackCwd: homeFallback }),
     ...(inherit && intent.run.kind === "shell" && { targetLoginShell: true }),
     labels: {
       // Herdr App / rodeo recognize these shared labels: place into the matching herdr.tab, or create a new Tab in that Space if missing.
@@ -473,18 +499,25 @@ async function placeWithRetry(
     // it is already placed, so do not reclaim it and do not append a duplicate (SIGO-197).
     if (layoutShowsTerminal(latest.value, address)) {
       const { placement } = intent;
+      const space =
+        placement.kind === "split-current-directory" || placement.kind === "tab-current-directory"
+          ? latest.value?.spaces.find(({ id }) => id === placement.spaceId)
+          : undefined;
       const tab =
         placement.kind === "split-current-directory"
-          ? latest.value?.spaces
-              .find(({ id }) => id === placement.spaceId)
-              ?.tabs.find(({ id }) => id === placement.tabId)
-          : undefined;
+          ? space?.tabs.find(({ id }) => id === placement.tabId)
+          : placement.kind === "tab-current-directory"
+            ? space?.tabs.find(({ root }) =>
+                findPane(root, ({ content }) => content?.terminal === address),
+              )
+            : undefined;
       const pane = tab && findPane(tab.root, ({ content }) => content?.terminal === address);
       return {
         result: {
           kind: "settled",
           snapshot: latest,
           obsolete: false,
+          ...(placement.kind === "tab-current-directory" && tab && { createdTabId: tab.id }),
           ...(pane && { createdPaneId: pane.id }),
         },
         placed: true,

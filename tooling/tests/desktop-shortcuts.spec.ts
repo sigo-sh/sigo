@@ -206,19 +206,6 @@ test("Desktop new tab and split shortcuts use workbench creation flow @desktop",
           }),
         ),
       ).terminals.length;
-    const beforeTab = countTerminals();
-    await nativeKey(app, "T", apple ? ["meta"] : ["control", "shift"]);
-    await expect(dialog.getByRole("radio", { name: "New tab" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    expect(countTerminals()).toBe(beforeTab);
-    await dialog.getByRole("radio", { name: /shell/ }).click();
-    await dialog.getByRole("button", { name: /Create/ }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(page.getByRole("tablist").getByRole("tab")).toHaveCount(2);
-    await expect.poll(countTerminals).toBe(beforeTab + 1);
-    await page.getByRole("tab", { name: "Main", exact: true }).click();
     const moved = await coreRpc(socket, "terminal.send", {
       terminal: source,
       text: `cd ${cwd}`,
@@ -229,6 +216,20 @@ test("Desktop new tab and split shortcuts use workbench creation flow @desktop",
     await expect
       .poll(() => coreRpc(socket, "terminal.get", { terminal: source }))
       .toMatchObject({ result: { cwd: root, foreground: { cwd } } });
+    const beforeTab = countTerminals();
+    await nativeKey(app, "T", apple ? ["meta"] : ["control", "shift"]);
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("tablist").getByRole("tab")).toHaveCount(2);
+    await expect.poll(countTerminals).toBe(beforeTab + 1);
+    await expect(outputs.first()).toHaveAttribute("data-terminal-input-active", "true");
+    const afterTabSnapshot = (await layoutRpc(socket, "doc.get")).result;
+    const directTabTerminal: unknown =
+      afterTabSnapshot.value.spaces[0].tabs[1].root.children[0].content.terminal;
+    expect(typeof directTabTerminal).toBe("string");
+    await expect
+      .poll(() => coreRpc(socket, "terminal.get", { terminal: String(directTabTerminal) }))
+      .toMatchObject({ result: { cwd } });
+    await page.getByRole("tab", { name: "Main", exact: true }).click();
     for (const direction of ["右侧拆分", "下方拆分"] as const) {
       await nativeKey(
         app,

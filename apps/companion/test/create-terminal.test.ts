@@ -200,6 +200,239 @@ describe("create-terminal 接布局文档", () => {
     expect(runs).toEqual([{ argv: [], cwd: "/home/remote" }]);
   });
 
+  test("direct new tab inherits focused terminal cwd, falls back to space checkout or folder, then home", async () => {
+    const root = mkdtempSync(join(tmpdir(), "sigo-direct-tab-"));
+    const projector = new RepositoryProjector();
+    try {
+      const repo = realpathSync(mkdirSync(join(root, "repo"), { recursive: true })!);
+      const sub = join(repo, "packages", "web");
+      mkdirSync(sub, { recursive: true });
+      const home = join(root, "home");
+      mkdirSync(home);
+      execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
+      execFileSync("git", ["config", "user.email", "test@sigo.sh"], { cwd: repo });
+      execFileSync("git", ["config", "user.name", "Sigo Test"], { cwd: repo });
+      execFileSync("git", ["commit", "--allow-empty", "-q", "-m", "init"], { cwd: repo });
+
+      let terminalReply: { cwd?: string; foreground?: { cwd?: string } } | undefined = {
+        cwd: repo,
+        foreground: { cwd: sub },
+      };
+      const runs: { argv: readonly string[]; cwd: string | null }[] = [];
+      const repositories = {
+        projectorFor: () => projector,
+        cwds: () => new Map([["t7", repo]]),
+      };
+      const launcher = coreTerminalLauncher(
+        {
+          terminal: async (address) => (address === "t7" ? terminalReply : undefined),
+          run: async ({ argv, cwd }) => {
+            runs.push({ argv, cwd });
+            return `t${100 + runs.length}`;
+          },
+          kill: async () => {},
+        },
+        repositories,
+        "core",
+        AbortSignal.timeout(10_000),
+        home,
+      );
+
+      const layout = memoryDocuments({
+        spaces: [
+          {
+            id: "sp-a",
+            name: "sigo",
+            folder: repo,
+            tabs: [
+              {
+                id: "tb-1",
+                root: {
+                  id: "tb-1",
+                  type: "row",
+                  children: [{ id: "p-1", type: "block", content: { terminal: "t7" } }],
+                },
+              },
+            ],
+          },
+        ],
+      });
+
+      const first = create(1, {
+        placement: { kind: "tab-current-directory", spaceId: "sp-a", terminal: "t7" },
+        run: { kind: "shell" },
+        worktree: null,
+      });
+      const firstResult = await createTerminal(layout.documents, launcher, SHELL, first);
+      expect(firstResult).toMatchObject({ kind: "settled", obsolete: false });
+
+      // Focused terminal cwd unavailable -> falls back to the Space's repository checkout.
+      terminalReply = undefined;
+      await createTerminal(
+        layout.documents,
+        launcher,
+        SHELL,
+        create(2, {
+          placement: { kind: "tab-current-directory", spaceId: "sp-a", terminal: "t7" },
+          run: { kind: "shell" },
+          worktree: null,
+        }),
+      );
+
+      // Non-repo Space with missing folder and no focused terminal -> falls back to home.
+      const nonRepo = memoryDocuments({
+        spaces: [
+          {
+            id: "sp-b",
+            name: "plain",
+            folder: join(root, "deleted"),
+            tabs: [
+              {
+                id: "tb-2",
+                root: {
+                  id: "tb-2",
+                  type: "row",
+                  children: [{ id: "p-2", type: "block", content: { terminal: "t8" } }],
+                },
+              },
+            ],
+          },
+        ],
+      });
+      await createTerminal(
+        nonRepo.documents,
+        launcher,
+        SHELL,
+        create(1, {
+          placement: { kind: "tab-current-directory", spaceId: "sp-b", terminal: null },
+          run: { kind: "shell" },
+          worktree: null,
+        }),
+      );
+
+      expect(runs).toEqual([
+        { argv: [SHELL, "-l"], cwd: sub },
+        { argv: [SHELL, "-l"], cwd: repo },
+        { argv: [SHELL, "-l"], cwd: home },
+      ]);
+      const tabs = (layout.current().value as Loose).spaces[0].tabs;
+      expect(tabs.map(({ id }: { id: string }) => id)).toEqual([
+        "tb-1",
+        layoutIds(first.intent).tabId,
+        expect.any(String),
+      ]);
+      expect(tabs[1].name).toBeUndefined();
+    } finally {
+      projector.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("direct new tab rejects worktree and uses target login shell on machine target", async () => {
+    const runs: { argv: readonly string[]; cwd: string | null }[] = [];
+    const launcher = coreTerminalLauncher(
+      {
+        machine: {
+          id: "remote-core",
+          name: "remote",
+          state: "connected",
+          sourceCoreId: "core",
+          since_ms: null,
+          why: null,
+          host: null,
+          version: null,
+          exec: async ({ argv }) => {
+            expect(argv).toEqual(["printenv", "HOME"]);
+            return {
+              code: 0,
+              timedOut: false,
+              truncated: false,
+              stdout: Buffer.from("/home/remote\n"),
+              stderr: Buffer.alloc(0),
+            };
+          },
+        },
+        terminal: async () => undefined,
+        run: async ({ argv, cwd }) => {
+          runs.push({ argv, cwd });
+          return "t101";
+        },
+        kill: async () => {},
+      },
+      undefined,
+      "remote-core",
+      AbortSignal.timeout(10_000),
+      "/local/home",
+    );
+    const { documents } = setup();
+    const rejected = await createTerminal(
+      documents,
+      launcher,
+      SHELL,
+      create(1, {
+        placement: { kind: "tab-current-directory", spaceId: "sp-a", terminal: "t7" },
+        run: { kind: "shell" },
+        worktree: "/repo",
+      }),
+    );
+    expect(rejected).toEqual({ kind: "rejected", reason: "worktree" });
+
+    await createTerminal(
+      documents,
+      launcher,
+      SHELL,
+      create(1, {
+        placement: { kind: "tab-current-directory", spaceId: "sp-a", terminal: "t7" },
+        run: { kind: "shell" },
+        worktree: null,
+      }),
+    );
+    expect(runs).toEqual([{ argv: [], cwd: "/home/remote" }]);
+  });
+
+  test("direct new tab returns adopted tab and pane ids when external client mounts first", async () => {
+    const layout = memoryDocuments(seed);
+    layout.beforeWrite.push((value) => ({
+      ...value,
+      spaces: value.spaces.map((space) =>
+        space.id === "sp-a"
+          ? {
+              ...space,
+              tabs: [
+                ...space.tabs,
+                {
+                  id: "tb-adopted",
+                  root: {
+                    id: "tb-adopted",
+                    type: "row",
+                    children: [{ id: "p-adopted", type: "block", content: { terminal: "t101" } }],
+                  },
+                },
+              ],
+            }
+          : space,
+      ),
+    }));
+    const { launcher, kills } = fakeLauncher(() => "/home");
+    const result = await createTerminal(
+      layout.documents,
+      launcher,
+      SHELL,
+      create(1, {
+        placement: { kind: "tab-current-directory", spaceId: "sp-a", terminal: "t7" },
+        run: { kind: "shell" },
+        worktree: null,
+      }),
+    );
+    expect(result).toMatchObject({
+      kind: "settled",
+      obsolete: false,
+      createdTabId: "tb-adopted",
+      createdPaneId: "p-adopted",
+    });
+    expect(kills).toEqual([]);
+  });
+
   test("新标签：登录 shell 包住命令，labels 带 Space 和任务名，标签名和窗格标题是任务名", async () => {
     const { launcher, runs, kills } = fakeLauncher();
     const { documents, document } = setup();

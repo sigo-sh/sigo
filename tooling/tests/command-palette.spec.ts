@@ -884,10 +884,7 @@ test("本机页面：明确拒绝新建 Space 时提示未创建且不启动终�
         if (button instanceof HTMLButtonElement) button.click();
       });
     expect(requests).toBe(1);
-    await page
-      .getByRole("region", { name: "Tab bar" })
-      .getByRole("button", { name: "New tab" })
-      .click();
+    await page.getByRole("button", { name: "New terminal" }).click();
     const dialog = page.getByRole("dialog", { name: "New terminal" });
     await expect(dialog).toBeVisible();
     await page.evaluate(() => {

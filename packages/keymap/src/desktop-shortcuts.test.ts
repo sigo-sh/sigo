@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import {
   DESKTOP_DEFAULTS,
+  DESKTOP_MENU_ACTIONS,
   SHORTCUT_ACTIONS,
   desktopShortcutBindings,
   keyboardLayoutUnconfirmed,
@@ -15,7 +16,8 @@ import {
 test("桌面三平台逐项声明父规格的默认组合、别名与作用域", () => {
   expect(DESKTOP_DEFAULTS).toEqual({
     "new-space": ["workbench", "Meta+n", "Ctrl+Shift+n", "Ctrl+Shift+n"],
-    "new-terminal": ["space", "Meta+t", "Ctrl+Shift+t", "Ctrl+Shift+t"],
+    "new-tab": ["space", "Meta+t", "Ctrl+Shift+t", "Ctrl+Shift+t"],
+    "new-terminal": ["space", "", "", ""],
     "split-right": ["tab", "Meta+d", "Ctrl+Shift+o", "Ctrl+Shift+o"],
     "split-down": ["tab", "Meta+Shift+d", "Ctrl+Shift+e", "Ctrl+Shift+e"],
     "close-pane": ["pane", "Meta+w", "Ctrl+Shift+w", "Ctrl+Shift+w"],
@@ -123,6 +125,18 @@ test("shortcut action, scope, sidebar, space, and numpad labels are all English"
   );
   expect(shortcutChordLabel("Meta+NumpadAdd", "macos")).toBe("⌘Numpad +");
   expect(shortcutChordLabel("Ctrl+Shift+NumpadSubtract", "linux")).toBe("Ctrl+Shift+Numpad -");
+  expect(SHORTCUT_ACTIONS["new-tab"]).toEqual([
+    "New tab",
+    "Current Space",
+    "Requires an available Space",
+  ]);
+  expect(SHORTCUT_ACTIONS["new-terminal"]).toEqual([
+    "New terminal",
+    "Current Space",
+    "Requires an available Space",
+  ]);
+  expect(DESKTOP_MENU_ACTIONS).toContainEqual({ id: "new-tab", menu: "terminal" });
+  expect(DESKTOP_MENU_ACTIONS).toContainEqual({ id: "new-terminal", menu: "terminal" });
   expect(SHORTCUT_ACTIONS["close-pane"][0]).toBe("Close pane (keep running)");
   expect(SHORTCUT_ACTIONS["close-tab"][0]).toBe("Close tab (keep running)");
   expect(SHORTCUT_ACTIONS["end-terminal"][0]).toBe("End terminal");

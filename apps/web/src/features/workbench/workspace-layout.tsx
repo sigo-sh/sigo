@@ -41,11 +41,11 @@ import { useCoreLink } from "./core-link.ts";
 import { captureFocus, returnFocus } from "./focus-return.ts";
 import { clearFocusedTerminal, publishFocusedTerminal } from "./focused-terminal.ts";
 import {
+  directCreateErrorMessage,
   EndTargetChanged,
   LayoutPreviewChanged,
   layoutQuery,
   LayoutWriteOutcomeUnknown,
-  LayoutWriteUnsent,
   useLayout,
   useLayoutPushAvailable,
 } from "./layout-api.ts";
@@ -100,6 +100,13 @@ import { WorkspaceTabBar } from "./workspace-tabs.tsx";
 
 type Core = TerminalDirectory["cores"][number];
 type TabSelection = { spaceId: string; tabId?: string };
+
+function directCreateKind(intent: LayoutIntent | undefined): "split" | "tab" | undefined {
+  if (intent?.kind !== "create-terminal") return undefined;
+  if (intent.placement.kind === "split-current-directory") return "split";
+  if (intent.placement.kind === "tab-current-directory") return "tab";
+  return undefined;
+}
 
 export function Workspace({
   directory,
@@ -298,7 +305,7 @@ function CoreWorkspace({
   const [focusedPane, focusPane] = useState<string>();
   // Presence projection (SIGO-115): other viewers received per Pane, keyed by paneId; the Tab bar merges those in the selected Tab.
   const [paneViewers, setPaneViewers] = useState<Record<string, readonly ControlHolder[]>>({});
-  // New terminal dialog (ADR-0008): opened via `+`, Cmd+T, or Cmd+K, defaulting to a new Tab.
+  // New terminal dialog (ADR-0008): opened via sidebar `+`, Command Palette, or Desktop menu.
   const [creating, setCreating] = useState(false);
   const [ending, setEnding] = useState<{
     spaceId: string;
@@ -336,12 +343,7 @@ function CoreWorkspace({
   const disabled = layoutEditBlocked !== undefined;
   const editedIntent = edit.variables?.intent;
   const showEditError =
-    edit.isError &&
-    !edit.variables?.preview &&
-    !(
-      editedIntent?.kind === "create-terminal" &&
-      editedIntent.placement.kind === "split-current-directory"
-    );
+    edit.isError && !edit.variables?.preview && directCreateKind(editedIntent) === undefined;
   const zoomable = !!tab && paneIds(tab.root).length > 1;
   const expanded =
     zoom &&
@@ -595,7 +597,7 @@ function CoreWorkspace({
 
   function submit(
     intent: LayoutIntent,
-    onApplied?: (createdPaneId?: string) => void,
+    onApplied?: (created?: { tabId?: string; paneId?: string }) => void,
     previewVersion?: number,
   ) {
     if (
@@ -605,8 +607,7 @@ function CoreWorkspace({
       (previewVersion !== undefined && previewVersion !== layout.data.version)
     )
       return false;
-    const directSplit =
-      intent.kind === "create-terminal" && intent.placement.kind === "split-current-directory";
+    const directKind = directCreateKind(intent);
     submitting.current = true;
     edit.mutate(
       {
@@ -615,37 +616,27 @@ function CoreWorkspace({
         ...(previewVersion !== undefined && { preview: true }),
       },
       {
-        onSuccess: ({ obsolete, createdPaneId }) => {
+        onSuccess: ({ obsolete, createdTabId, createdPaneId }) => {
           if (obsolete) {
-            if (directSplit) toast.error("The pane to split changed. Please try again.");
+            if (directKind === "split") toast.error("The pane to split changed. Please try again.");
+            else if (directKind === "tab") toast.error("Target Space is no longer available.");
             else if (previewVersion !== undefined)
               toast.error("Layout target is no longer there. Start the adjustment again.");
             return;
           }
-          onApplied?.(createdPaneId);
+          onApplied?.({
+            ...(createdTabId && { tabId: createdTabId }),
+            ...(createdPaneId && { paneId: createdPaneId }),
+          });
         },
         onError: (error) => {
-          if (directSplit) {
-            if (error instanceof LayoutWriteOutcomeUnknown) {
-              toast.error(
-                "Split outcome unknown. Check the shared directory and current layout before splitting again.",
-              );
+          if (directKind) {
+            const failure = directCreateErrorMessage(directKind, error);
+            toast.error(failure.message);
+            if (failure.outcomeUnknown) {
               refreshTerminals();
               refreshLayout();
-              return;
             }
-            if (error instanceof LayoutWriteUnsent) {
-              toast.error("Split request was not sent. Check your connection and try again.");
-              return;
-            }
-            const status = error instanceof HTTPError ? error.response.status : undefined;
-            toast.error(
-              status === 400
-                ? "This computer's Sigo version does not support direct splitting."
-                : status === 403
-                  ? "This computer does not allow this device to create terminals."
-                  : "Could not confirm whether the split succeeded. Check the current layout.",
-            );
             return;
           }
           if (previewVersion === undefined) return;
@@ -743,8 +734,8 @@ function CoreWorkspace({
         run: { kind: "shell" },
         worktree: null,
       },
-      (createdPaneId) => {
-        const paneId = createdPaneId ?? layoutIds({ id }).paneId;
+      (created) => {
+        const paneId = created?.paneId ?? layoutIds({ id }).paneId;
         const current = workspacePosition();
         const active = captureFocus();
         if (
@@ -869,17 +860,63 @@ function CoreWorkspace({
   const spaceTarget = space && JSON.stringify([environmentId, core.coreId, space.id]);
   const paneTarget = tab && JSON.stringify([spaceTarget, tab.id, focused]);
   const createBlocked = space ? layoutEditBlocked : "No active Space";
-  function openNewTab() {
+  /** Create a new Tab directly in the current Space, launching a login shell in the focused terminal's cwd (falling back to Space checkout/folder, then home). */
+  function createNewTab(): void | false {
+    if (createBlocked || !space || submitting.current) return false;
+    const opener = captureFocus();
+    const originTabId = tab?.id;
+    const id = crypto.randomUUID();
+    return submit(
+      {
+        kind: "create-terminal",
+        id,
+        placement: {
+          kind: "tab-current-directory",
+          spaceId: space.id,
+          terminal: focusedNode?.type === "block" ? (focusedNode.content?.terminal ?? null) : null,
+        },
+        run: { kind: "shell" },
+        worktree: null,
+      },
+      (created) => {
+        refreshTerminals();
+        const ids = layoutIds({ id });
+        const tabId = created?.tabId ?? ids.tabId;
+        const paneId = created?.paneId ?? ids.paneId;
+        const current = workspacePosition();
+        const active = captureFocus();
+        if (
+          (active && active !== opener) ||
+          current?.environmentId !== environmentId ||
+          current.coreId !== core.coreId ||
+          current.spaceId !== space.id ||
+          (originTabId !== undefined && current.tabId !== originTabId)
+        )
+          return;
+        openWorkspace({
+          kind: "workspace",
+          environmentId,
+          coreId: core.coreId,
+          spaceId: space.id,
+          tabId,
+          paneId,
+        });
+      },
+    );
+  }
+  function openNewTerminal() {
     if (createBlocked || submitting.current) return false;
     creatingOpener.current = captureFocus();
     setCreating(true);
   }
-  useShortcut("new-terminal", openNewTab, {
+  const spaceActionTarget = {
     available: !createBlocked,
     ...(spaceTarget && { target: spaceTarget }),
     ...(spaceName && { targetLabel: spaceName }),
     ...(createBlocked && { unavailableReason: createBlocked }),
-  });
+  };
+  useShortcut("new-tab", createNewTab, spaceActionTarget);
+  useShortcut("new-terminal", openNewTerminal, spaceActionTarget);
   const splitTarget = { available: canSplit, ...(paneTarget && { target: paneTarget }) };
   const canZoom = !zoomBlocked && zoomable;
   function toggleZoom(paneId: string) {
@@ -1062,7 +1099,7 @@ function CoreWorkspace({
       onClose={closeTab}
       onMove={moveTab}
       onStartMove={(tabId) => adjustment.move(tabId, namedTabs)}
-      onNewTerminal={openNewTab}
+      onNewTab={createNewTab}
     />
   );
   const focusedAddress = focusedNode?.content?.terminal;

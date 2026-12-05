@@ -31,7 +31,8 @@ type PlatformDefaults = readonly [
 // Each column is declared independently. Commas separate chords for the same action; an empty column means no default binding.
 export const DESKTOP_DEFAULTS = {
   "new-space": ["workbench", "Meta+n", "Ctrl+Shift+n", "Ctrl+Shift+n"],
-  "new-terminal": ["space", "Meta+t", "Ctrl+Shift+t", "Ctrl+Shift+t"],
+  "new-tab": ["space", "Meta+t", "Ctrl+Shift+t", "Ctrl+Shift+t"],
+  "new-terminal": ["space", "", "", ""],
   "split-right": ["tab", "Meta+d", "Ctrl+Shift+o", "Ctrl+Shift+o"],
   "split-down": ["tab", "Meta+Shift+d", "Ctrl+Shift+e", "Ctrl+Shift+e"],
   "close-pane": ["pane", "Meta+w", "Ctrl+Shift+w", "Ctrl+Shift+w"],

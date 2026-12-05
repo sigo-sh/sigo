@@ -178,10 +178,7 @@ test("local workbench: creates worktree when opening terminal without adding dis
     ).toHaveText("main", { timeout: 20_000 });
     await expect(worktreeRows(sidebar)).toHaveCount(0);
 
-    await page
-      .getByRole("region", { name: "Tab bar" })
-      .getByRole("button", { name: "New tab" })
-      .click();
+    await page.getByRole("button", { name: "New terminal" }).click();
     const dialog = page.getByRole("dialog", { name: "New terminal" });
     await fillNewWorktree(dialog, "sigo-23", "web/sigo-23");
     await page.screenshot({ path: join(evidence, "local-new-worktree-dialog.png") });
@@ -198,10 +195,7 @@ test("local workbench: creates worktree when opening terminal without adding dis
     await page.screenshot({ path: join(evidence, "local-new-worktree-created.png") });
 
     // Open again with an existing branch name: environment rejects it, dialog shows an alert, and no directory is created.
-    await page
-      .getByRole("region", { name: "Tab bar" })
-      .getByRole("button", { name: "New tab" })
-      .click();
+    await page.getByRole("button", { name: "New terminal" }).click();
     await expect(dialog).toBeVisible();
     // Default target follows the focused pane, which is already the new worktree: branch creates from its HEAD.
     await fillNewWorktree(dialog, "dup", "web/sigo-23", "sigo-23 (web/sigo-23)");

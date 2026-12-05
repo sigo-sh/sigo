@@ -407,8 +407,8 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
     await expect(
       tabs.getByRole("tab", { name: "Main" }).locator('[data-slot="status-dot"]'),
     ).toHaveAttribute("data-tone", "idle");
-    // Tab bar `+` opens the New terminal dialog defaulting to New tab; cancelling creates nothing.
-    await tabBar.getByRole("button", { name: "New tab" }).click();
+    // Sidebar `+` opens the New terminal dialog defaulting to New tab; cancelling creates nothing.
+    await page.getByRole("button", { name: "New terminal" }).click();
     await expect(creating.getByRole("radio", { name: "New tab" })).toHaveAttribute(
       "aria-checked",
       "true",

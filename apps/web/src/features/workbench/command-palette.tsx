@@ -53,7 +53,7 @@ import {
 // Cmd+K command palette (MainCards board F3 / DeskPalette): shared by the sidebar search trigger and Cmd+K.
 // Searches terminals (Inbox entries plus regular live terminals) and Spaces on visible computers, plus actions like New terminal, New Space, Settings, and Add phone.
 // "Visible computers" follows the sidebar's "All computers" filter (SIGO-112); the pill on the right of the input shows the current scope.
-// "New terminal" is the same action as Cmd+T, delegating to the main area to open DeskNewTerminal; omitted when no Cmd+T handler is wired.
+// "New tab" directly creates a login-shell tab in the current Space (same as Cmd+T); "New terminal" opens DeskNewTerminal.
 // Pressing Cmd+Enter (Ctrl+Enter on Windows/Linux) on a terminal row opens it to the right of the main area's focused pane (split-pane), limited to the main area's core.
 import { useActionPresentation, type PresentedAction } from "./use-action-presentation.ts";
 import { useOpenScene } from "./use-open-scene.ts";
@@ -341,6 +341,7 @@ export function CommandPalette({
 
   function chooseShortcut(id: ShortcutId) {
     if (
+      id === "new-tab" ||
       id === "rename-tab" ||
       id === "move-tab" ||
       id === "resize-split" ||

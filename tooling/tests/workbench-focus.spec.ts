@@ -199,14 +199,29 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     await expect(rightPane).toHaveAttribute("data-focused", "true");
     await expect(leftPane).not.toHaveAttribute("data-focused", "true");
 
-    // B1: opening from Tab bar `+` and cancelling returns focus to `+`, not body.
-    const plus = tabBar.getByRole("button", { name: "New tab" });
-    await plus.focus();
-    await plus.press("Enter");
+    // B1: opening New terminal from sidebar `+` and cancelling returns focus to `+`, not body.
+    const newTerminalButton = page.getByRole("button", { name: "New terminal" });
+    await newTerminalButton.focus();
+    await newTerminalButton.press("Enter");
     await expect(newTerminal).toBeVisible();
     await newTerminal.getByRole("button", { name: "Cancel" }).click();
     await expect(newTerminal).toHaveCount(0);
-    await expect(plus).toBeFocused();
+    await expect(newTerminalButton).toBeFocused();
+
+    // Direct new tab from Tab bar `+`: opens no dialog, appends and selects a new tab, and focuses its terminal.
+    const tabList = page.getByRole("tablist", { name: "Focus Space tabs" });
+    const tabsBeforeDirect = await tabList.getByRole("tab").count();
+    await tabBar.getByRole("button", { name: "New tab" }).click();
+    await expect(newTerminal).toHaveCount(0);
+    await expect(tabList.getByRole("tab")).toHaveCount(tabsBeforeDirect + 1, { timeout: 20_000 });
+    await expect(tabList.getByRole("tab").last()).toHaveAttribute("aria-selected", "true", {
+      timeout: 20_000,
+    });
+    const directTabPane = page.locator('[data-slot="pane-card"][data-focused="true"]:visible');
+    await expect.poll(() => focusInside(directTabPane), { timeout: 20_000 }).toBe(true);
+    // Switch back to the original split tab for the remaining focus assertions.
+    await tabList.getByRole("tab").first().click();
+    await expect(rightPane).toBeVisible();
 
     const paletteTrigger = page.getByRole("button", { name: "Jump to terminal or Space" });
     // B1: when opened from the command palette (the opener element is the palette input, which unmounts with the palette), Esc returns focus to the focused Pane's (right) terminal.
@@ -264,7 +279,7 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     await expect.poll(() => focusInside(extraPane)).toBe(true);
 
     // B1: after creation, the new Pane's terminal receives DOM focus (not body, and not the opener element).
-    await plus.click();
+    await newTerminalButton.click();
     await expect(newTerminal).toBeVisible();
     await newTerminal.getByRole("radio", { name: /shell/ }).click();
     await newTerminal.getByLabel("Task name").fill("焦点任务");
@@ -340,6 +355,33 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     ).toHaveAttribute("aria-selected", "true", { timeout: 20_000 });
     const standalonePane = paneByTitle(page, "终端页任务");
     await expect.poll(() => focusInside(standalonePane), { timeout: 20_000 }).toBe(true);
+
+    // Direct new tab on the standalone terminal page: creates a new tab in this terminal's Space without opening a dialog and switches to it with focus.
+    const tabsBeforeStandaloneDirect = await page
+      .getByRole("tablist", { name: "Focus Space tabs" })
+      .getByRole("tab")
+      .count();
+    await page.goto(
+      new URL(`${workbenchUrl.pathname}/terminals/${core}/${left}`, workbenchUrl).href,
+    );
+    await expect(page).toHaveURL(/\/terminals\/[^/]+\/[^/?]+(\?|$)/, { timeout: 20_000 });
+    await expect(page.getByRole("heading", { name: "focus-left" })).toBeVisible({
+      timeout: 20_000,
+    });
+    await paletteTrigger.press("Enter");
+    await palette.getByPlaceholder("Search terminals, Spaces, or commands").fill("New tab");
+    await palette.getByRole("option", { name: /^New tab/ }).click();
+    await expect(newTerminal).toHaveCount(0);
+    await expect(
+      page.getByRole("tablist", { name: "Focus Space tabs" }).getByRole("tab"),
+    ).toHaveCount(tabsBeforeStandaloneDirect + 1, { timeout: 20_000 });
+    await expect(
+      page.getByRole("tablist", { name: "Focus Space tabs" }).getByRole("tab").last(),
+    ).toHaveAttribute("aria-selected", "true", { timeout: 20_000 });
+    const standaloneDirectPane = page.locator(
+      '[data-slot="pane-card"][data-focused="true"]:visible',
+    );
+    await expect.poll(() => focusInside(standaloneDirectPane), { timeout: 20_000 }).toBe(true);
     await page.screenshot({
       path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "local-workbench-focus.png"),
     });

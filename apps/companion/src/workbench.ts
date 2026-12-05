@@ -245,6 +245,22 @@ export function coreTerminalLauncher(
       const cwd = facts.data?.foreground?.cwd ?? facts.data?.cwd;
       return cwd && (await directory(cwd)) ? cwd : undefined;
     },
+    async spaceCwd(space) {
+      if (repositories) {
+        const projected = await projectSpaceRepositories(
+          repositories,
+          target,
+          { spaces: [space] },
+          signal,
+        );
+        const checkout = projected.repositories[space.id]?.checkout.path;
+        if (checkout && (await directory(checkout))) return checkout;
+        const place = projected.places[space.id];
+        if (place && (await directory(place))) return place;
+      }
+      const folder = typeof space.folder === "string" ? space.folder.trim() : "";
+      return folder && (await directory(folder)) ? folder : undefined;
+    },
     async homeDirectory() {
       if (!machine) return home;
       const result = await machine
@@ -524,6 +540,7 @@ async function layout(
     return send(200, {
       snapshot: result.snapshot,
       obsolete: result.obsolete,
+      ...(result.createdTabId && { createdTabId: result.createdTabId }),
       ...(result.createdPaneId && { createdPaneId: result.createdPaneId }),
       ...(releaseFailures.length && { releaseFailures }),
     });

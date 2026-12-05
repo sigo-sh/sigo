@@ -15,6 +15,7 @@ export const SHORTCUT_ACTIONS: Readonly<
   Record<ShortcutId, readonly [label: string, target: string, condition: string]>
 > = {
   "new-space": ["New Space", "Current computer", "Requires an available core"],
+  "new-tab": ["New tab", "Current Space", "Requires an available Space"],
   "new-terminal": ["New terminal", "Current Space", "Requires an available Space"],
   "split-right": ["Split right", "Current pane", "Requires an editable terminal pane"],
   "split-down": ["Split down", "Current pane", "Requires an editable terminal pane"],

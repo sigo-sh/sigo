@@ -516,10 +516,7 @@ test.describe("Web 经 Companion 的仓库投影", () => {
     await page.screenshot({ path: join(evidence, "web-space-repository.png") });
 
     // New terminal: open a shell in beta's worktree feat/x and verify cwd in core.
-    await page
-      .getByRole("region", { name: "Tab bar" })
-      .getByRole("button", { name: "New tab" })
-      .click();
+    await page.getByRole("button", { name: "New terminal" }).click();
     const dialog = page.getByRole("dialog", { name: "New terminal" });
     await dialog.getByRole("button", { name: "Where" }).click();
     await page

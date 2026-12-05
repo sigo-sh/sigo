@@ -337,10 +337,10 @@ Deviations are recorded in one place only, in the manifest, and each carries a t
 
 ### Desktop · New terminal (DeskNewTerminal)
 
-- The new-tab shortcut opens a dialog; on creation failure the reason shows in the dialog and input is kept. Toolbar and shortcut are split directly; opens a login shell in the source terminal's directory; on success focus moves to the new pane. Reason: The board only describes the default state and does not draw the shortcut entry or failure state (SIGO-235 · Desktop)
+- New tab (Cmd+T / tab bar +) and splits (toolbar and shortcut) directly open a login shell in the source terminal's directory (direct tabs fall back to the Space checkout/folder, then home); on success focus moves to the new pane. Sidebar +, Command Palette, and Desktop menu open the New terminal dialog; on creation failure the reason shows in the dialog and input is kept. Reason: The board only describes the default state and does not draw the shortcut entry or failure state (SIGO-235 · Desktop)
 - 0055 new look not implemented. Reason: The board has changed to macOS native style per decision 0055 (inset grouped sections, system font; radius tiers and capsule controls landed in the component library per decision 0056); code still has the old look (SIGO-314 · Desktop, Web)
 - The sidebar Bots section, Bot task rows in Inbox, and the bottom-left account row are not implemented. Reason: The embedded DeskShell defaults to bots=populated (the design shows Bots by default); the code does not yet have Bots functionality (SIGO-309 · Desktop, Web)
-- Shortcuts in the toolbar and terminal input are split directly; opens a login shell in the source terminal's directory; on success focus moves to the new pane. When choosing command and worktree in the dialog, creation failure shows the reason in the dialog and keeps input. Reason: The board only describes the default state and does not draw the shortcut entry or failure state (SIGO-235 · Web)
+- Tab bar + and split shortcuts/toolbar buttons directly open a login shell in the source terminal's directory (direct tabs fall back to the Space checkout/folder, then home); on success focus moves to the new pane. When choosing command and worktree in the New terminal dialog (opened from sidebar + or Command Palette), creation failure shows the reason in the dialog and keeps input. Reason: The board only describes the default state and does not draw the shortcut entry or failure state (SIGO-235 · Web)
 
 ### Desktop · Appearance settings (DeskAppearance)
 

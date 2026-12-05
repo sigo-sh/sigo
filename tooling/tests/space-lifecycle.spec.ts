@@ -509,7 +509,7 @@ test("两个标签的 Space：关标签 A（保留运行）只清 A 的终端标
   await expect(tabBar.getByRole("tab")).toHaveCount(1, { timeout: 20_000 });
 
   // Create a new terminal in a second Tab.
-  await tabBar.getByRole("button", { name: "New tab" }).click();
+  await page.getByRole("button", { name: "New terminal" }).click();
   const dialog = page.getByRole("dialog", { name: "New terminal" });
   await dialog.getByRole("radio", { name: /shell/ }).click();
   await dialog.getByLabel("Task name").fill("B");

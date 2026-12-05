@@ -65,6 +65,46 @@ export class LayoutWriteUnsent extends Error {
   }
 }
 
+const DIRECT_CREATE_ERROR_COPY = {
+  split: {
+    outcomeUnknown:
+      "Split outcome unknown. Check the shared directory and current layout before splitting again.",
+    unsent: "Split request was not sent. Check your connection and try again.",
+    unsupported: "This computer's Sigo version does not support direct splitting.",
+    fallback: "Could not confirm whether the split succeeded. Check the current layout.",
+  },
+  tab: {
+    outcomeUnknown:
+      "New tab outcome unknown. Check the shared directory and current layout before creating another tab.",
+    unsent: "New tab request was not sent. Check your connection and try again.",
+    unsupported: "This computer's Sigo version does not support direct new tabs.",
+    fallback: "Could not confirm whether the tab was created. Check the current layout.",
+  },
+} as const;
+
+/** User-facing error text for direct terminal creation (direct split or direct new tab). */
+export function directCreateErrorMessage(
+  kind: "split" | "tab",
+  error: unknown,
+): { message: string; outcomeUnknown: boolean } {
+  const copy = DIRECT_CREATE_ERROR_COPY[kind];
+  if (error instanceof LayoutWriteOutcomeUnknown) {
+    return { message: copy.outcomeUnknown, outcomeUnknown: true };
+  }
+  if (error instanceof LayoutWriteUnsent) {
+    return { message: copy.unsent, outcomeUnknown: false };
+  }
+  const status = error instanceof HTTPError ? error.response.status : undefined;
+  if (status === 400) return { message: copy.unsupported, outcomeUnknown: false };
+  if (status === 403) {
+    return {
+      message: "This computer does not allow this device to create terminals.",
+      outcomeUnknown: false,
+    };
+  }
+  return { message: copy.fallback, outcomeUnknown: false };
+}
+
 async function isServerOutcomeUnknown(error: HTTPError): Promise<boolean> {
   if (error.response.status === 504 || error.response.status === 502) return true;
   const body: unknown = await error.response

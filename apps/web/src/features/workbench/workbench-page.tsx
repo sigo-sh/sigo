@@ -894,8 +894,14 @@ function ComputerMain({
                 </main>
                 {shown && footer}
               </div>
-              {/* Standalone terminal pages have no pane stage: Cmd+T and Cmd+K "New terminal" open the new-terminal dialog from here. */}
-              {shown && <StandaloneNewTerminal directory={directory} reference={reference} />}
+              {/* Standalone terminal pages have no pane stage: Cmd+T ("New tab") and "New terminal" are handled here. */}
+              {shown && (
+                <StandaloneNewTerminal
+                  directory={directory}
+                  reference={reference}
+                  refreshTerminals={environment.refetch}
+                />
+              )}
             </WorkbenchLayer>
           );
         })}

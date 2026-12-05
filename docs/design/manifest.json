@@ -1063,7 +1063,7 @@
       "status": "implemented",
       "deviations": [
         {
-          "what": "The new-tab shortcut opens a dialog; on creation failure the reason shows in the dialog and input is kept. Toolbar and shortcut are split directly; opens a login shell in the source terminal's directory; on success focus moves to the new pane",
+          "what": "New tab (Cmd+T / tab bar +) and splits (toolbar and shortcut) directly open a login shell in the source terminal's directory (direct tabs fall back to the Space checkout/folder, then home); on success focus moves to the new pane. Sidebar +, Command Palette, and Desktop menu open the New terminal dialog; on creation failure the reason shows in the dialog and input is kept",
           "why": "The board only describes the default state and does not draw the shortcut entry or failure state",
           "ticket": "SIGO-235"
         },
@@ -1090,7 +1090,7 @@
       "status": "implemented",
       "deviations": [
         {
-          "what": "Shortcuts in the toolbar and terminal input are split directly; opens a login shell in the source terminal's directory; on success focus moves to the new pane. When choosing command and worktree in the dialog, creation failure shows the reason in the dialog and keeps input",
+          "what": "Tab bar + and split shortcuts/toolbar buttons directly open a login shell in the source terminal's directory (direct tabs fall back to the Space checkout/folder, then home); on success focus moves to the new pane. When choosing command and worktree in the New terminal dialog (opened from sidebar + or Command Palette), creation failure shows the reason in the dialog and keeps input",
           "why": "The board only describes the default state and does not draw the shortcut entry or failure state",
           "ticket": "SIGO-235"
         },

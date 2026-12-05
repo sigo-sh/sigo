@@ -118,7 +118,7 @@ export function useActionPresentation(): PresentedAction[] {
               : action?.available
                 ? undefined
                 : (action?.unavailableReason ??
-                  (id === "new-terminal" && !action
+                  ((id === "new-tab" || id === "new-terminal") && !action
                     ? "No active Space"
                     : action || nativeKeys
                       ? condition

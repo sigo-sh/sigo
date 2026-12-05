@@ -147,6 +147,11 @@ type TerminalPlacementSchema = z.ZodDiscriminatedUnion<
       folder: z.ZodOptional<z.ZodString>;
     }>,
     z.ZodObject<{ kind: z.ZodLiteral<"tab">; spaceId: z.ZodString }>,
+    z.ZodObject<{
+      kind: z.ZodLiteral<"tab-current-directory">;
+      spaceId: z.ZodString;
+      terminal: z.ZodNullable<z.ZodString>;
+    }>,
     z.ZodObject<SplitTarget & { kind: z.ZodLiteral<"split"> }>,
     z.ZodObject<
       SplitTarget & {
@@ -162,6 +167,12 @@ export const terminalPlacementSchema: TerminalPlacementSchema = z.discriminatedU
   // `folder` is the actual cwd of the focused Terminal on the target machine when clicking "+"; falls back to home if omitted or invalid.
   z.object({ kind: z.literal("space"), name: name.optional(), folder: folder.optional() }),
   z.object({ kind: z.literal("tab"), spaceId: id }),
+  // Separate placement kind so older environments reject direct tab creation cleanly instead of ignoring directory inheritance.
+  z.object({
+    kind: z.literal("tab-current-directory"),
+    spaceId: id,
+    terminal: terminal.nullable(),
+  }),
   z.object({ ...splitTarget, kind: z.literal("split") }),
   // Separate placement kind so older environments reject the request instead of ignoring directory inheritance and starting elsewhere.
   z.object({
@@ -411,11 +422,13 @@ export const layoutReceiptSchema: z.ZodObject<{
     >;
   }>;
   obsolete: z.ZodBoolean;
+  createdTabId: z.ZodOptional<z.ZodString>;
   createdPaneId: z.ZodOptional<z.ZodString>;
   releaseFailures: z.ZodOptional<z.ZodArray<typeof layoutReleaseFailureSchema>>;
 }> = z.object({
   snapshot: layoutSnapshotSchema,
   obsolete: z.boolean(),
+  createdTabId: id.optional(),
   createdPaneId: id.optional(),
   releaseFailures: z.array(layoutReleaseFailureSchema).optional(),
 });

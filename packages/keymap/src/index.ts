@@ -86,6 +86,7 @@ const desktopMenuBase = [
   { id: "command-palette", menu: "view" },
   { id: "toggle-sidebar", menu: "view" },
   { id: "new-space", menu: "terminal" },
+  { id: "new-tab", menu: "terminal" },
   { id: "new-terminal", menu: "terminal" },
   { id: "split-right", menu: "terminal" },
   { id: "split-down", menu: "terminal" },
