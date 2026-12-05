@@ -540,7 +540,8 @@ test("DeskShell sidebar animates collapse and expand under default motion and se
     await expect(sidebar).toBeVisible();
     await expect(collapseButton).toBeFocused();
     await expect(breadcrumb).toHaveCount(0);
-    expect(await sidebar.evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBe(264);
+    // The phase fallback can settle before Chromium renders the final grid width.
+    await expect.poll(() => sidebar.evaluate((el) => el.getBoundingClientRect().width)).toBe(264);
 
     // Reduced motion compresses transitions to 0.01ms and still settles cleanly.
     await page.emulateMedia({ reducedMotion: "reduce" });
