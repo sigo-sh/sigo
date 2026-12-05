@@ -17,6 +17,7 @@ import {
   Harness,
   hook,
   type JsonObject,
+  ProviderDoc,
   section,
   type Wake,
 } from "@earendil-works/pi-durable";
@@ -28,6 +29,7 @@ import type {
   BrainBotConfig,
   BrainBotInspection,
   BrainEnginePort,
+  BrainModelRef,
   BrainParkedToolInfo,
   BrainPromptSection,
   BrainSignalRequest,
@@ -43,6 +45,10 @@ import type {
   ToolIdempotencyPort,
 } from "@sigo/bot-tooling";
 
+import {
+  type BrainProviderRegistryHandle,
+  resolveProviderRegistryBinding,
+} from "./brain-provider-registry.ts";
 import {
   type ConstraintCandidateExtractor,
   defaultExtractConstraintCandidates,
@@ -105,8 +111,12 @@ const SigoParkedToolsDoc = defineDoc<{
 export interface PiBrainAdapterOptions {
   /** Absolute path to the isolated disposable `pi-engine.sqlite` file. */
   readonly engineDbPath: string;
-  /** Deterministic faux provider handle (or future real provider factory). */
-  readonly provider: FauxBrainProviderHandle;
+  /** Deterministic faux provider handle (for unit tests; mutually exclusive with `providerRegistry`). */
+  readonly provider?: FauxBrainProviderHandle;
+  /** Multi-provider registry supporting BYOK, custom HTTPS, and personal subscription CLI adapters. */
+  readonly providerRegistry?: BrainProviderRegistryHandle;
+  /** Optional dynamic model resolver overriding per-Bot model selection from `@sigo/model-access` slots. */
+  readonly resolveBotModel?: (botId: string, defaultModel: BrainModelRef) => BrainModelRef;
   /** Optional BotToolPack registry whose tools are exposed to Bot brains. */
   readonly toolPacks?: BotToolPackRegistry;
   /** Optional CapabilityGate evaluated before executing tools. */
@@ -283,15 +293,33 @@ export async function createPiBrainAdapter(
   mkdirSync(dirname(options.engineDbPath), { recursive: true });
 
   const clock = options.now ?? (() => Date.now());
-  const models: Models = resolveFauxModels(options.provider);
+  const registryBinding = options.providerRegistry
+    ? resolveProviderRegistryBinding(options.providerRegistry)
+    : undefined;
+  const models: Models = registryBinding
+    ? registryBinding.models
+    : options.provider
+      ? resolveFauxModels(options.provider)
+      : (() => {
+          throw new Error("createPiBrainAdapter requires either `provider` or `providerRegistry`.");
+        })();
   const registry = createRegistry();
 
   // In-memory lookup maps hydrated on open and kept in sync with `SigoBotRegistryDoc` / `SigoBotMetaDoc`.
   const botToConversationId = new Map<string, ConversationId>();
   const conversationToBotId = new Map<number, string>();
+  const providerSessionToBotId = new Map<string, string>();
+  const botCompactionEpochs = new Map<string, number>();
   const taintedConversations = new Set<number>();
   const lastMirrorByBot = new Map<string, CompactionMirrorRecord>();
   let harnessRef: Harness | undefined;
+
+  registryBinding?.setSessionScopeResolver((sessionId) => {
+    const botId =
+      (sessionId ? providerSessionToBotId.get(sessionId) : undefined) ?? sessionId ?? "default";
+    const compactionEpoch = botCompactionEpochs.get(botId) ?? 0;
+    return { botId, compactionEpoch };
+  });
 
   const coreExtension = defineExtension({
     name: "sigo.core",
@@ -351,7 +379,9 @@ export async function createPiBrainAdapter(
           };
 
           lastMirrorByBot.set(botId, mirror);
+          botCompactionEpochs.set(botId, nextEpoch);
           options.compactionMirror?.save(mirror);
+          await registryBinding?.invalidateBotCliSessions(botId, nextEpoch);
 
           return { kind: "summary", summary };
         },
@@ -451,6 +481,9 @@ export async function createPiBrainAdapter(
       if (typedId !== undefined) {
         botToConversationId.set(botId, typedId);
         conversationToBotId.set(Number(typedId), botId);
+        botCompactionEpochs.set(botId, record.compactionEpoch);
+        const providerDoc = await tx.doc(ProviderDoc, typedId);
+        providerSessionToBotId.set(providerDoc.sessionId, botId);
         const meta = await tx.doc(SigoBotMetaDoc, typedId);
         if (meta.tainted) taintedConversations.add(Number(typedId));
       }
@@ -492,9 +525,10 @@ export async function createPiBrainAdapter(
     config: BrainBotConfig,
     sectionsOverride?: readonly BrainPromptSection[],
   ): Promise<void> {
+    const resolvedModel = options.resolveBotModel?.(botId, config.model) ?? config.model;
     await conversation.configure(
       {
-        model: { provider: config.model.provider, modelId: config.model.modelId },
+        model: { provider: resolvedModel.provider, modelId: resolvedModel.modelId },
         extensions: resolveExtensions(config),
         ...(config.instructions !== undefined && { instructions: config.instructions }),
         ...(config.maxTurns !== undefined && { maxTurns: config.maxTurns }),
@@ -544,11 +578,15 @@ export async function createPiBrainAdapter(
       }
       const mergedSections = mergePromptSections(seedSections, config.sections ?? []);
 
+      const resolvedModel = options.resolveBotModel?.(botId, config.model) ?? config.model;
+      let createdProviderSessionId: string | undefined;
+      const initialEpoch = seed?.compactionMirror?.compactionEpoch ?? 0;
+
       const conversation = await harness.createConversation(
         {
           ownership: { kind: "ownerless" },
           agent: {
-            model: { provider: config.model.provider, modelId: config.model.modelId },
+            model: { provider: resolvedModel.provider, modelId: resolvedModel.modelId },
             extensions: resolveExtensions(config),
             ...(config.instructions !== undefined && { instructions: config.instructions }),
             ...(config.maxTurns !== undefined && { maxTurns: config.maxTurns }),
@@ -560,8 +598,10 @@ export async function createPiBrainAdapter(
             const botRegistry = await tx.doc(SigoBotRegistryDoc);
             botRegistry.bots[botId] = {
               conversationId: Number(conversationId),
-              compactionEpoch: seed?.compactionMirror?.compactionEpoch ?? 0,
+              compactionEpoch: initialEpoch,
             };
+            const providerDoc = await tx.doc(ProviderDoc, conversationId);
+            createdProviderSessionId = providerDoc.sessionId;
             const meta = await tx.doc(SigoBotMetaDoc, conversationId);
             meta.botId = botId;
             meta.sections = mergedSections.map((item) => ({
@@ -576,6 +616,10 @@ export async function createPiBrainAdapter(
 
       botToConversationId.set(botId, conversation.id);
       conversationToBotId.set(Number(conversation.id), botId);
+      botCompactionEpochs.set(botId, initialEpoch);
+      if (createdProviderSessionId) {
+        providerSessionToBotId.set(createdProviderSessionId, botId);
+      }
 
       // Replay post-compaction normalized messages into the rebuilt Pi conversation as context entries.
       if (seed && seed.recentMessages.length > 0) {
@@ -629,6 +673,11 @@ export async function createPiBrainAdapter(
         taintedConversations.delete(Number(existingId));
       }
       lastMirrorByBot.delete(botId);
+      botCompactionEpochs.delete(botId);
+      for (const [sessionId, ownerBotId] of providerSessionToBotId.entries()) {
+        if (ownerBotId === botId) providerSessionToBotId.delete(sessionId);
+      }
+      await registryBinding?.invalidateBotCliSessions(botId);
       await harness.commit(async (tx) => {
         const botRegistry = await tx.doc(SigoBotRegistryDoc);
         delete botRegistry.bots[botId];

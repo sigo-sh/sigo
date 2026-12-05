@@ -4,6 +4,7 @@ import type { Access } from "@sigo/access/server";
 import type { BotService } from "@sigo/bots/server";
 import type { CompanionStatus } from "@sigo/environment/contract";
 import type { CoreChoice, CoreLog } from "@sigo/environment/server";
+import type { ModelAccessService } from "@sigo/model-access/server";
 import type { InboxMarks, InboxSource, Notifications } from "@sigo/notifications/server";
 import type { TerminalTarget } from "@sigo/terminals/server";
 
@@ -45,6 +46,8 @@ export interface ApiOptions extends WorkbenchOptions {
   issueTicket: OwnerAccessOptions["issueTicket"];
   /** Authoritative Bot domain service backed by `bots.sqlite`, `SOUL.md`/`MEMORY.md`, and `BrainEnginePort`. */
   bots: BotService;
+  /** Environment-scoped model credentials, CLI detection, slots, and quota window service (`@sigo/model-access`). */
+  modelAccess: ModelAccessService;
 }
 
 /** Local owner: session exchanged with local credentials by the local browser or desktop main process; full permissions, shown as "This computer" when taking control. */

@@ -40,10 +40,21 @@ import {
   type CoreReport,
   type CoreSource,
 } from "@sigo/environment/server";
+import { cliKindForBrainAdapter, subscriptionKeyForCli } from "@sigo/model-access/contract";
+import {
+  MODEL_ACCESS_MIGRATIONS,
+  createModelAccessService,
+  type CliProbePort,
+  type HostLookupFn,
+  type ModelAccessService,
+  type QuotaTimerScheduler,
+} from "@sigo/model-access/server";
 import { InboxMarks, Notifications, PUSH_REGISTRATION_CASCADE } from "@sigo/notifications/server";
 import {
+  createBrainProviderRegistry,
   createFauxBrainProvider,
   createPiBrainAdapter,
+  type CliSubprocessPort,
   type FauxBrainProviderHandle,
 } from "@sigo/pi-brain-adapter";
 import { readRelayOrigin } from "@sigo/relay/contract";
@@ -73,6 +84,13 @@ import {
   readPageOrigins,
   TUNNEL_HEADER,
 } from "./loopback.ts";
+import {
+  findBotsUsingSubscription,
+  resolveBotBrainModelRef,
+  resumeCoalescedQuotaBatches,
+  suspendTasksForQuotaWindow,
+  syncCredentialsIntoBrainRegistry,
+} from "./model-access-runtime.ts";
 import { Onboarding } from "./onboarding.ts";
 import {
   TerminalDataChannels,
@@ -119,6 +137,18 @@ export interface CompanionOptions {
   inboxSnoozeMs?: number;
   /** Optional deterministic Bot brain provider injected by integration tests (defaults to local faux responder). */
   botBrainProvider?: FauxBrainProviderHandle;
+  /** Optional `@sigo/model-access` & CLI brain provider overrides for integration tests. */
+  modelAccess?: {
+    readonly cliProbe?: CliProbePort | undefined;
+    readonly cliSubprocess?: CliSubprocessPort | undefined;
+    readonly fetchFn?: typeof globalThis.fetch | undefined;
+    readonly lookupHost?: HostLookupFn | undefined;
+    readonly allowLoopbackForTests?: boolean | undefined;
+    readonly hostedConfigured?: boolean | undefined;
+    readonly masterKey?: Uint8Array | undefined;
+    readonly timerScheduler?: QuotaTimerScheduler | undefined;
+    readonly now?: (() => number) | undefined;
+  };
 }
 
 export interface Companion {
@@ -337,15 +367,91 @@ async function runCompanion(
   });
   // Bot runtime composition root (ADR-0030, ADR-0031): shared authoritative `bots.sqlite` + disposable `pi-engine.sqlite`.
   const botsSqlite = openNodeSqliteStore(join(stateDirectory, "bots.sqlite"), { privateDir: true });
-  runNamespaceMigrations(botsSqlite, [BOT_MIGRATIONS]);
+  runNamespaceMigrations(botsSqlite, [BOT_MIGRATIONS, MODEL_ACCESS_MIGRATIONS]);
   const botFiles = createBotFileStore(join(stateDirectory, "bots"));
   const botStore = createBotStore(botsSqlite, botFiles);
   let botsRef: BotService | undefined;
+  let modelAccessRef: ModelAccessService | undefined;
+  const providerRegistry = createBrainProviderRegistry();
+
+  const modelAccess = createModelAccessService({
+    sqlite: botsSqlite,
+    environmentId,
+    stateDirectory,
+    ...(options.modelAccess?.masterKey !== undefined && {
+      masterKey: options.modelAccess.masterKey,
+    }),
+    ...(options.modelAccess?.cliProbe !== undefined && {
+      cliProbe: options.modelAccess.cliProbe,
+    }),
+    ...(options.modelAccess?.fetchFn !== undefined && {
+      fetchFn: options.modelAccess.fetchFn,
+    }),
+    ...(options.modelAccess?.lookupHost !== undefined && {
+      lookupHost: options.modelAccess.lookupHost,
+    }),
+    ...(options.modelAccess?.allowLoopbackForTests !== undefined && {
+      allowLoopbackForTests: options.modelAccess.allowLoopbackForTests,
+    }),
+    ...(options.modelAccess?.hostedConfigured !== undefined && {
+      hostedConfigured: options.modelAccess.hostedConfigured,
+    }),
+    ...(options.modelAccess?.timerScheduler !== undefined && {
+      timerScheduler: options.modelAccess.timerScheduler,
+    }),
+    ...(options.modelAccess?.now !== undefined && { now: options.modelAccess.now }),
+    onCredentialsChanged: () => {
+      syncCredentialsIntoBrainRegistry(modelAccess, providerRegistry, options.modelAccess?.fetchFn);
+    },
+    onQuotaExhausted: async (window) => {
+      if (!botsRef) return;
+      await suspendTasksForQuotaWindow(
+        window,
+        botsRef,
+        modelAccess,
+        options.modelAccess?.now?.() ?? Date.now(),
+      );
+    },
+    onQuotaResume: async (batches) => {
+      if (!botsRef) return;
+      await resumeCoalescedQuotaBatches(
+        batches,
+        botsRef,
+        options.modelAccess?.now?.() ?? Date.now(),
+      );
+    },
+  });
+  modelAccessRef = modelAccess;
+  await modelAccess.detectCliAgents();
+  syncCredentialsIntoBrainRegistry(modelAccess, providerRegistry, options.modelAccess?.fetchFn);
+
   const botRunSupervisor = createBotRunSupervisor({
     environmentId,
     coreSessions,
     projection: sharedProjection,
     getBots: () => botsRef,
+    onRunQuotaExhausted: async (event) => {
+      const botsService = botsRef;
+      const ma = modelAccessRef;
+      if (!botsService || !ma) return;
+      const affectedBotIds = findBotsUsingSubscription(botsService, ma, event.subscriptionKey, [
+        event.botId,
+      ]);
+      ma.reportQuotaExhausted({
+        subscriptionKey: event.subscriptionKey,
+        ...(event.resetsAt !== undefined && { resetsAt: event.resetsAt }),
+        reason: event.reason,
+        affectedBotIds,
+      });
+      ma.enqueueQuotaEvent({
+        subscriptionKey: event.subscriptionKey,
+        botId: event.botId,
+        taskId: event.taskId,
+        source: "run_quota_exhausted",
+        entityKey: `task:${event.taskId}`,
+        payload: { runId: event.runId, reason: event.reason },
+      });
+    },
   });
   const botToolPacks = createBotToolPackRegistry();
   botToolPacks.register(
@@ -374,9 +480,51 @@ async function runCompanion(
       tokensPerSecond: 160,
       defaultResponder: createDefaultBotResponder(),
     });
+  providerRegistry.registerFauxProvider(botProvider);
+  providerRegistry.registerCliSubscriptionProviders({
+    ...(options.modelAccess?.cliSubprocess !== undefined && {
+      subprocess: options.modelAccess.cliSubprocess,
+    }),
+    onQuotaExhausted: (evt) => {
+      const botsService = botsRef;
+      if (
+        evt.provider === "claude-agent-sdk" ||
+        evt.provider === "codex-app-server" ||
+        evt.provider === "antigravity-acp"
+      ) {
+        const cliKind = cliKindForBrainAdapter(evt.provider);
+        const subscriptionKey = subscriptionKeyForCli(cliKind);
+        const affectedBotIds = botsService
+          ? findBotsUsingSubscription(
+              botsService,
+              modelAccess,
+              subscriptionKey,
+              evt.botId ? [evt.botId] : [],
+            )
+          : evt.botId
+            ? [evt.botId]
+            : [];
+        modelAccess.reportQuotaExhausted({
+          subscriptionKey,
+          ...(evt.resetsAt !== undefined && { resetsAt: evt.resetsAt }),
+          reason: evt.message,
+          affectedBotIds,
+        });
+      }
+    },
+  });
   const botBrainEngine = await createPiBrainAdapter({
     engineDbPath: join(stateDirectory, "pi-engine.sqlite"),
-    provider: botProvider,
+    providerRegistry,
+    resolveBotModel: (botId, defaultModel) =>
+      resolveBotBrainModelRef({
+        botId,
+        defaultModel,
+        modelAccess,
+        registry: providerRegistry,
+        explicitTestProvider: options.botBrainProvider !== undefined,
+        hasLiveCliSubprocess: options.modelAccess?.cliSubprocess !== undefined,
+      }),
     toolPacks: botToolPacks,
     capabilityGate: botCapabilityGate,
     toolIdempotency: botStore.toolIdempotency,
@@ -553,6 +701,7 @@ async function runCompanion(
         onDirectoryRead: logDirectoryRead,
         issueTicket,
         bots,
+        modelAccess,
       }),
       response,
     );
@@ -593,6 +742,7 @@ async function runCompanion(
     // In-flight API calls may still inspect Access sessions after the socket closes.
     await Promise.allSettled([...pendingApi, notifying, marking, projecting, supervisingBotRuns]);
     await bots.close();
+    modelAccess.close();
     await botBrainEngine.close();
     botsSqlite.close();
     notifications.close();
