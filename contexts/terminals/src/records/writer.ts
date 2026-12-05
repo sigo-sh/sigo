@@ -4,6 +4,7 @@ import { terminalImageTypes } from "../image-paste-contract.ts";
 import { terminalReferenceSchema } from "../reference.ts";
 import {
   checkBytes,
+  checkCell,
   checkGrid,
   checkId,
   codeOf,
@@ -21,6 +22,7 @@ import {
   MAX_TERMINAL_INPUT_CHUNK_BYTES,
   MAX_TERMINAL_OUTPUT_CHUNK_BYTES,
   MAX_TERMINAL_RECORD_BYTES,
+  MAX_TERMINAL_REPLY_BYTES,
   PASTE_RESULTS,
   TAKE_RESULTS,
   TerminalRecordError,
@@ -137,6 +139,19 @@ function writeFields(writer: Writer, record: TerminalRecord) {
       checkId(record.epoch, "epoch");
       checkId(record.seq, "seq");
       checkBytes(record.data, MAX_TERMINAL_INPUT_CHUNK_BYTES, "input");
+      writer.u32(record.epoch);
+      writer.u32(record.seq);
+      writer.bytes(record.data);
+      return;
+    case "cell":
+      checkCell(record.width, record.height);
+      writer.u16(record.width);
+      writer.u16(record.height);
+      return;
+    case "reply":
+      checkId(record.epoch, "epoch");
+      checkId(record.seq, "seq");
+      checkBytes(record.data, MAX_TERMINAL_REPLY_BYTES, "reply");
       writer.u32(record.epoch);
       writer.u32(record.seq);
       writer.bytes(record.data);

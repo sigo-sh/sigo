@@ -21,6 +21,12 @@ import type { TerminalReference } from "../reference.ts";
 //   0x08 paste_cancel mountId u32, pasteId u32 -- cancel an uncommitted image paste (pane switch, blur, etc., ADR-0027)
 //   0x09 budget      bytesPerSecond u32 (0 = unlimited) -- channel-level (no mountId): client declares the output rate cap for this channel,
 //                    and Companion defers forwarding terminal output accordingly (2 MB/s for relayed computers, ADR-0028 "Mount policy")
+//   0x0a cell        mountId u32, width u16, height u16 (1..65535 each) -- revision 2: this pane's cell size in device pixels; Companion
+//                    reports it to core as FACTS on the mount's active stream (only while this mount holds a lease) so core can answer
+//                    pixel-size queries (CSI 14/16 t) (SIGO-353)
+//   0x0b reply       mountId u32, epoch u32, seq u32 (same sequence space as input), bytes (1..4 KiB) -- revision 2: the local VT's answer
+//                    to a program query (kitty graphics `ESC _ G ... ESC \` only), written to core as automatic input; receipted like input,
+//                    never replayed (SIGO-353)
 // Downstream:
 //   0x41 hello       version u16, maxRecordBytes u32 -- first record after the channel opens
 //   0x42 mounted     mountId u32
@@ -37,8 +43,20 @@ import type { TerminalReference } from "../reference.ts";
 //                    2 input control not held by this client, 3 cannot write to terminal, 4 mount no longer exists, 5 write issued but outcome unknown) -- exactly one receipt
 //                    per input and per image chunk (SIGO-300, SIGO-260)
 
-export const TERMINAL_RECORDS_VERSION = 1;
-/** WebSocket subprotocol: handshake fails (426) on version mismatch rather than negotiating in-band. */
+/**
+ * Record-set revision Companion announces in `hello` (SIGO-353). Revisions only add record types; framing never changes within a subprotocol.
+ * A client sends records introduced by revision N only after `hello.version >= N`, and Companion accepts every revision up to its own,
+ * so old clients on a new Companion and new clients on an old Companion both keep the channel (an unknown type still closes it).
+ * - 1: initial set (0x01-0x09 up, 0x41-0x49 down).
+ * - 2: upstream `cell` (0x0a) and `reply` (0x0b).
+ */
+export const TERMINAL_RECORDS_VERSION = 2;
+/** First revision that accepts upstream `cell` and `reply` records (SIGO-353). */
+export const TERMINAL_RECORDS_REPLY_VERSION = 2;
+/**
+ * WebSocket subprotocol: names the framing (length-prefixed records), not the record set. The handshake fails (426) on a framing mismatch;
+ * additive record types are negotiated in-band through `hello.version` instead, so this string stays `.v1`.
+ */
 export const TERMINAL_RECORDS_PROTOCOL = "sigo.terminal-records.v1";
 /** Data channel on Companion's local listener (WebSocket upgrade). */
 export const TERMINAL_RECORDS_PATH = "/api/terminal/records";
@@ -55,6 +73,8 @@ export const TERMINAL_HISTORY_LINES: Readonly<{ recent: number; background: numb
 /** Max byte size per terminal output or input record (ADR-0028: writes are chunked at <=64 KB). */
 export const MAX_TERMINAL_OUTPUT_CHUNK_BYTES: number = 64 * 1024;
 export const MAX_TERMINAL_INPUT_CHUNK_BYTES: number = 64 * 1024;
+/** Max byte size of one `reply` record: kitty graphics answers are encoded into a 1 KiB buffer by the VT, with headroom. */
+export const MAX_TERMINAL_REPLY_BYTES: number = 4 * 1024;
 /** Max encoded record length (value of the length field): largest byte payload plus fixed-field headroom. */
 export const MAX_TERMINAL_RECORD_BYTES: number = 64 * 1024 + 64;
 
@@ -159,7 +179,14 @@ export type UpstreamRecord =
       data: Uint8Array;
     }
   | { kind: "paste_cancel"; mountId: number; pasteId: number }
-  | { kind: "budget"; bytesPerSecond: number };
+  | { kind: "budget"; bytesPerSecond: number }
+  /** Revision 2: cell size in device pixels for core's pixel-size answers (FACTS); sent only after `hello.version >= 2`. */
+  | { kind: "cell"; mountId: number; width: number; height: number }
+  /**
+   * Revision 2: the local VT's answer to a program query (kitty graphics only), sent only while holding input control and after `hello.version >= 2`.
+   * Shares the input sequence space and receives an `input_receipt`; a rejected reply is dropped, never replayed after a retake.
+   */
+  | { kind: "reply"; mountId: number; epoch: number; seq: number; data: Uint8Array };
 
 export type ControlRecord = {
   kind: "control";

@@ -36,6 +36,11 @@ export type EngineEvent =
   | { readonly kind: "bell"; readonly id: string }
   /** Pixels of a kitty image placed on this terminal's screen (SIGO-304); see `KittyImagePixels` for cache pruning. */
   | ({ readonly kind: "image"; readonly id: string } & KittyImagePixels)
+  /**
+   * The VT answered a program query (SIGO-353, kitty graphics `ESC _ G ... ESC \\` only). Callers forward it upstream only while holding input
+   * control; an observer's answers are dropped.
+   */
+  | { readonly kind: "answer"; readonly id: string; readonly data: Uint8Array<ArrayBuffer> }
   | {
       readonly kind: "clipboard";
       readonly id: string;
@@ -184,6 +189,10 @@ export class TerminalEngine {
         this.#emit({ kind: "image", ...pixels });
         return;
       }
+      case "answer":
+        if (this.#terminals.get(message.id)?.slot !== slot) return;
+        this.#emit({ kind: "answer", id: message.id, data: message.data });
+        return;
       case "title":
       case "bell":
       case "clipboard": {

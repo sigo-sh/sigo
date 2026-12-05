@@ -3,7 +3,8 @@
 //! - 按行打包导出屏幕：每格 4 个 u32（码位、前景、背景、样式），每行一段附加区（多码位字素、超链接），
 //!   逐格读取留在 wasm 内部，JS 一次拷走脏行，避免逐格跨边界。
 //! - 回调（响铃、标题、OSC 52 写剪贴板）写进本终端的事件缓冲，JS 写完后取走。
-//! - 不装 write_pty：查询序列（DA、DSR 等）的应答由 core 负责，本地 VT 的应答丢弃。
+//! - write_pty keeps only kitty graphics answers (`ESC _ G ... ESC \`, SIGO-353) in a per-terminal answer buffer that JS drains after
+//!   every write; core answers every other query (DA, DSR, sizes), so all other local answers are dropped.
 //! - 历史读取与搜索也在这里完成坐标换算，JS 只收打包好的结果。
 //! - kitty 图片（SIGO-304）：只收直接传输，PNG 由 wuffs 在 wasm 里解码；每次读屏顺带打包放置（见下），像素按需取。
 //!
@@ -37,6 +38,10 @@ const WRAP_BIT: u32 = 0x4000_0000;
 const MAX_URI: usize = 2048;
 const MAX_EVENTS: usize = 4 << 20;
 const MAX_CLIPBOARD: usize = 1 << 20;
+/// Largest single kitty answer kept (the library encodes them into a 1 KiB buffer).
+const MAX_ANSWER: usize = 4 << 10;
+/// Pending answer bytes per terminal before newer answers are dropped (JS drains after every write).
+const MAX_ANSWERS: usize = 64 << 10;
 
 /// 每个终端的 kitty 图片存储上限（字节）；超出时库按 LRU 淘汰未放置的图片。
 const KITTY_STORAGE_LIMIT: u64 = 64 << 20;
@@ -160,6 +165,9 @@ const Term = struct {
     scrollback: u32 = 0,
     events: []u8 = &.{},
     events_len: usize = 0,
+    /// Kitty graphics answers since the last drain: repeated `u32 LE length + bytes`.
+    answers: []u8 = &.{},
+    answers_len: usize = 0,
     info: [INFO_LEN]u32 = [_]u32{0} ** INFO_LEN,
     uri: [MAX_URI]u8 = undefined,
     prev_uri: [MAX_URI]u8 = undefined,
@@ -182,11 +190,37 @@ const Term = struct {
         @memcpy(at[6 .. 6 + payload.len], payload);
         self.events_len = need;
     }
+
+    fn pushAnswer(self: *Term, data: []const u8) void {
+        const need = self.answers_len + 4 + data.len;
+        if (need > MAX_ANSWERS) return;
+        if (need > self.answers.len) {
+            const grown = @max(need, self.answers.len * 2, 256);
+            const next = alloc.realloc(self.answers, grown) catch return;
+            self.answers = next;
+        }
+        const at = self.answers[self.answers_len..];
+        std.mem.writeInt(u32, at[0..4], @intCast(data.len), .little);
+        @memcpy(at[4 .. 4 + data.len], data);
+        self.answers_len = need;
+    }
 };
 
 fn termOf(userdata: ?*anyopaque) ?*Term {
     const ptr = userdata orelse return null;
     return @ptrCast(@alignCast(ptr));
+}
+
+/// Whether `data` is one complete kitty graphics answer: `ESC _ G ... ESC \`.
+fn isKittyAnswer(data: []const u8) bool {
+    return data.len >= 5 and data.len <= MAX_ANSWER and
+        std.mem.startsWith(u8, data, "\x1b_G") and std.mem.endsWith(u8, data, "\x1b\\");
+}
+
+fn onWritePty(_: c.terminal.Terminal, userdata: ?*anyopaque, ptr: [*]const u8, len: usize) callconv(.c) void {
+    const t = termOf(userdata) orelse return;
+    const data = ptr[0..len];
+    if (isKittyAnswer(data)) t.pushAnswer(data);
 }
 
 fn onBell(_: c.terminal.Terminal, userdata: ?*anyopaque) callconv(.c) void {
@@ -252,6 +286,7 @@ export fn sigo_vt_new(cols: u16, rows: u16, scrollback: u32) ?*Term {
         return null;
     }
     _ = c.terminal.set(t.raw, .userdata, @ptrCast(t));
+    _ = c.terminal.set(t.raw, .write_pty, @ptrCast(&onWritePty));
     _ = c.terminal.set(t.raw, .bell, @ptrCast(&onBell));
     _ = c.terminal.set(t.raw, .title_changed, @ptrCast(&onTitle));
     _ = c.terminal.set(t.raw, .clipboard_write, @ptrCast(&onClipboardWrite));
@@ -271,6 +306,7 @@ export fn sigo_vt_free(t: *Term) void {
     t.screen.deinit();
     t.history.deinit();
     if (t.events.len > 0) alloc.free(t.events);
+    if (t.answers.len > 0) alloc.free(t.answers);
     if (t.pixels.len > 0) alloc.free(t.pixels);
     alloc.destroy(t);
 }
@@ -322,6 +358,18 @@ export fn sigo_vt_events_len(t: *Term) usize {
 
 export fn sigo_vt_events_clear(t: *Term) void {
     t.events_len = 0;
+}
+
+export fn sigo_vt_answers(t: *Term) [*]u8 {
+    return t.answers.ptr;
+}
+
+export fn sigo_vt_answers_len(t: *Term) usize {
+    return t.answers_len;
+}
+
+export fn sigo_vt_answers_clear(t: *Term) void {
+    t.answers_len = 0;
 }
 
 /// 0 格子、1 行附加区、2 行脏位（每行 1 字节）。`history` 为真时取历史读取的缓冲。

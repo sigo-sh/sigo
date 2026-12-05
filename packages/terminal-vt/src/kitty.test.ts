@@ -135,4 +135,28 @@ describe.skipIf(!available)("kitty graphics", () => {
     expect(image).toMatchObject({ width: 2050, height: 1, imageWidth: 4100, imageHeight: 1 });
     vt.free();
   });
+
+  it("keeps kitty query answers for upstream and drops every other local answer (SIGO-353)", () => {
+    const vt = terminal();
+    const decoder = new TextDecoder();
+    // kitten icat's support probe: a 1x1 RGB query with an id; the kitty protocol answers `i=31;OK`.
+    feed(vt, apc("i=31,s=1,v=1,a=q,t=d,f=24", "AAAA"));
+    expect(vt.takeAnswers().map((answer) => decoder.decode(answer))).toEqual([
+      "\x1b_Gi=31;OK\x1b\\",
+    ]);
+    // Drained: nothing is answered twice.
+    expect(vt.takeAnswers()).toEqual([]);
+    // Core answers DA1, DSR, and pixel-size queries itself, so the local VT keeps none of those.
+    feed(vt, "\x1b[c\x1b[6n\x1b[14t\x1b[16t\x1b[?7$p");
+    expect(vt.takeAnswers()).toEqual([]);
+    // q=2 asks for no answer at all; a failing transmission without quiet mode answers with an error.
+    feed(vt, apc("a=T,f=32,s=2,v=2,i=7,q=2", base64(RGBA_2X2)));
+    expect(vt.takeAnswers()).toEqual([]);
+    feed(vt, apc("a=T,f=32,s=9,v=9,i=8", base64(RGBA_2X2)));
+    const [error, ...rest] = vt.takeAnswers().map((answer) => decoder.decode(answer));
+    expect(rest).toEqual([]);
+    expect(error?.startsWith("\x1b_Gi=8;E")).toBe(true);
+    expect(error?.endsWith("\x1b\\")).toBe(true);
+    vt.free();
+  });
 });

@@ -10,8 +10,8 @@ import { decodePng } from "./png-pixels.ts";
 
 // SIGO-304 (ADR-0028): a kitty graphics image written into a real isolated-core PTY draws on the local presentation path
 // (local VT stores and places it, the single canvas paints it) and stays attached to its text when output scrolls the
-// screen and when the viewport scrolls back. The shell prints the APC bytes with printf; real `kitten icat` needs the
-// protocol work in SIGO-353 (cell pixel facts and replies), so it is out of scope here.
+// screen and when the viewport scrolls back. The shell prints the APC bytes with printf; real `kitten icat` with its
+// queries and answers is covered by kitty-replies.spec.ts (SIGO-353).
 
 test.setTimeout(180_000);
 

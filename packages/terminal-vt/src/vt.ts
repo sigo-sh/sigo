@@ -45,6 +45,9 @@ interface VtExports {
   sigo_vt_events(term: number): number;
   sigo_vt_events_len(term: number): number;
   sigo_vt_events_clear(term: number): void;
+  sigo_vt_answers(term: number): number;
+  sigo_vt_answers_len(term: number): number;
+  sigo_vt_answers_clear(term: number): void;
   sigo_vt_buffer(term: number, which: number, history: number): number;
   sigo_vt_capture(term: number, full: number): number;
   sigo_vt_history(term: number, start: number, count: number): number;
@@ -70,6 +73,9 @@ const FUNCTIONS = [
   "sigo_vt_events",
   "sigo_vt_events_len",
   "sigo_vt_events_clear",
+  "sigo_vt_answers",
+  "sigo_vt_answers_len",
+  "sigo_vt_answers_clear",
   "sigo_vt_buffer",
   "sigo_vt_capture",
   "sigo_vt_history",
@@ -380,6 +386,30 @@ export class VtTerminal {
         });
     }
     return events;
+  }
+
+  /**
+   * Drain the VT's answers to program queries since the last call (SIGO-353): only complete kitty graphics answers (`ESC _ G ... ESC \\`)
+   * are kept by the wasm side, in write order. Each answer is copied out and safe to retain.
+   */
+  takeAnswers(): Uint8Array<ArrayBuffer>[] {
+    const handle = this.#live();
+    const length = this.#x.sigo_vt_answers_len(handle);
+    if (length === 0) return [];
+    const bytes = new Uint8Array(
+      this.#x.memory.buffer,
+      this.#x.sigo_vt_answers(handle),
+      length,
+    ).slice();
+    this.#x.sigo_vt_answers_clear(handle);
+    const view = new DataView(bytes.buffer);
+    const answers: Uint8Array<ArrayBuffer>[] = [];
+    for (let at = 0; at + 4 <= length;) {
+      const size = view.getUint32(at, true);
+      answers.push(bytes.slice(at + 4, at + 4 + size));
+      at += 4 + size;
+    }
+    return answers;
   }
 
   /** Title set by OSC 0/2 (updated with events; empty string if unset). */

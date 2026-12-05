@@ -8,7 +8,7 @@ import {
   LOCAL_TOKEN_TTL_MS,
   readLocalCredential,
 } from "@sigo/access/server";
-import { decodeTerminalRecords } from "@sigo/terminals/contract";
+import { decodeTerminalRecords, TERMINAL_RECORDS_VERSION } from "@sigo/terminals/contract";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
 import { startCompanion, type Companion } from "../src/daemon.ts";
@@ -322,7 +322,7 @@ test("进程内数据通道（桌面托管经 MessagePort）：本机主人 cook
   const channel = companion.openLocalRecords(cookie, transport);
   expect(channel).toBeDefined();
   const [hello] = decodeTerminalRecords(sent[0] ?? new Uint8Array(), "down");
-  expect(hello).toMatchObject({ kind: "hello", version: 1 });
+  expect(hello).toMatchObject({ kind: "hello", version: TERMINAL_RECORDS_VERSION });
   channel?.close();
 
   await companion.stop();

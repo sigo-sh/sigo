@@ -189,13 +189,19 @@ export function startVtWorker(scope: WorkerScope, clock: PublishClock = performa
       publish(id, entry);
   }
 
+  /** Feed bytes and forward any query answers they produced right away (SIGO-353): a program waits on them, so they skip frame coalescing. */
+  function write(id: string, entry: Mounted, bytes: Uint8Array) {
+    entry.vt.write(bytes);
+    for (const data of entry.vt.takeAnswers()) post({ t: "answer", id, data }, [data.buffer]);
+  }
+
   /** Feed up to `budget` bytes of backlog to a terminal. */
-  function feed(entry: Mounted, budget: number) {
+  function feed(id: string, entry: Mounted, budget: number) {
     while (budget > 0 && entry.queue.length > 0) {
       const head = entry.queue[0];
       if (!head) break;
       const part = head.byteLength <= budget ? head : head.subarray(0, budget);
-      entry.vt.write(part);
+      write(id, entry, part);
       budget -= part.byteLength;
       entry.queued -= part.byteLength;
       if (part === head) entry.queue.shift();
@@ -225,7 +231,7 @@ export function startVtWorker(scope: WorkerScope, clock: PublishClock = performa
       [smallEntries, false],
     ] as const) {
       for (const [id, entry] of group) {
-        feed(entry, WRITE_SLICE_BYTES);
+        feed(id, entry, WRITE_SLICE_BYTES);
         maybePublish(id, entry, isPriority);
         if (entry.queue.length > 0) pending = true;
       }
@@ -237,7 +243,7 @@ export function startVtWorker(scope: WorkerScope, clock: PublishClock = performa
     for (const [id, entry] of bulkEntries) {
       const startedAt = performance.now();
       for (let slice = 0; slice < maxSlices && entry.queue.length > 0; slice += 1) {
-        feed(entry, WRITE_SLICE_BYTES);
+        feed(id, entry, WRITE_SLICE_BYTES);
         if (slice + 1 < maxSlices && performance.now() - startedAt >= PUMP_SLICE_BUDGET_MS) break;
       }
       maybePublish(id, entry, false);
@@ -342,7 +348,7 @@ export function startVtWorker(scope: WorkerScope, clock: PublishClock = performa
           message.bytes.byteLength <= IMMEDIATE_WRITE_BYTES &&
           (!scheduled || message.id === priorityId)
         ) {
-          entry.vt.write(message.bytes);
+          write(message.id, entry, message.bytes);
           entry.dirty = true;
           const wait = entry.publishedAt + PUBLISH_INTERVAL_MS - clock.now();
           if (message.id === priorityId || wait <= 0) publish(message.id, entry);
@@ -378,7 +384,7 @@ export function startVtWorker(scope: WorkerScope, clock: PublishClock = performa
         return reply(message.req, () => {
           const entry = mounted(message.id);
           // Feed and publish previously delivered bytes first: reading history consumes terminal dirty flags, and results must align with the same SAB frame.
-          feed(entry, entry.queued);
+          feed(message.id, entry, entry.queued);
           publish(message.id, entry);
           return { ...entry.vt.history(message.start, message.count), ...stamp(entry) };
         });
@@ -386,7 +392,7 @@ export function startVtWorker(scope: WorkerScope, clock: PublishClock = performa
         return reply(message.req, () => {
           const entry = mounted(message.id);
           // Matches cover all previously delivered bytes; coordinates reflect current terminal state, so publish first for the caller to align with the same frame (SIGO-287).
-          feed(entry, entry.queued);
+          feed(message.id, entry, entry.queued);
           publish(message.id, entry);
           return {
             ...entry.vt.search(message.needle, {
