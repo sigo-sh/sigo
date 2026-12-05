@@ -31,6 +31,12 @@ const chromiumGpuArgs = [
   ...(process.platform === "darwin" ? ["--use-angle=metal"] : []),
 ];
 
+const softwareWebGl =
+  process.env.SIGO_TEST_SOFTWARE_WEBGL === "1" &&
+  process.platform === "linux" &&
+  browserName === "chromium" &&
+  !process.env.SIGO_TEST_HC;
+
 // Electron tests are tagged @desktop and run serially in their own project: a machine has only one system keyboard focus,
 // so parallel desktop windows steal focus and deliver native keypresses to the wrong window. Other tests run in parallel as usual.
 export default defineConfig({
@@ -51,7 +57,23 @@ export default defineConfig({
     ...(browserName === "chromium" && { launchOptions: { args: chromiumGpuArgs } }),
   },
   projects: [
-    { name: "web", grepInvert: /@desktop/ },
+    {
+      name: "web",
+      grepInvert: /@desktop/,
+      // The software WebGPU adapter can lose its device on first presentation (SIGO-389).
+      // Opt this lane into Chromium's SwiftShader WebGL fallback without enabling unsafe WebGPU.
+      ...(softwareWebGl && {
+        use: {
+          launchOptions: {
+            args: [
+              "--use-gl=angle",
+              "--use-angle=swiftshader-webgl",
+              "--enable-unsafe-swiftshader",
+            ],
+          },
+        },
+      }),
+    },
     { name: "desktop", grep: /@desktop/, workers: 1 },
   ],
   // Component Gallery static site (SIGO-136): built and started once per run, shared with gallery.spec.ts.

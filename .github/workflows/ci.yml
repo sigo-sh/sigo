@@ -99,6 +99,8 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm build:test
       - run: pnpm exec playwright test --config tooling/tests/playwright.config.ts --project=web
+        env:
+          SIGO_TEST_SOFTWARE_WEBGL: "1"
       # Failed tests keep a trace under test-results/ (playwright.config.ts); upload it for diagnosis.
       - uses: actions/upload-artifact@v4
         if: failure()
