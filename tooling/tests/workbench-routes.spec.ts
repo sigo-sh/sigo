@@ -284,9 +284,6 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
     lateHref.pathname = lateHref.pathname.replace(/[^/]+$/, lateAsk);
     await page.goto(lateHref.href);
     await expectTerminal(page, "route-late", lateAsk);
-    await expect
-      .poll(async () => (await localMounts(page)).map(({ address }) => address))
-      .toContain(lateAsk);
     await expect(sidebarOf(page).locator(`[data-inbox-entry*='"${lateAsk}"']`)).toHaveCount(0);
 
     // Terminal already finished in the directory: opens no terminal stream, shows no control bar, and displays only that the process exited before opening.
@@ -307,8 +304,20 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
     // The retained workbench and standalone stage can allocate canvases independently of this view.
     await expect(doneView.locator("[data-terminal-view]")).toHaveCount(0);
     await expect(doneView.getByRole("button")).toHaveCount(0);
-    expect((await localMounts(page)).map(({ address }) => address)).not.toContain(done);
     await expect(page.locator('[data-slot="terminal-unavailable"]')).toHaveCount(0);
+
+    // Read the append-only mount log after the exited view has unmounted and a live stream is ready in the same document.
+    await markDocument(page);
+    await choose(await openPalette(page), "route-late", /^route-late/);
+    await expectTerminal(page, "route-late", lateAsk);
+    await expect(doneView).toHaveCount(0);
+    await expect(
+      page.getByRole("region", { name: "route-late", exact: true }).locator("[data-terminal-view]"),
+    ).toBeVisible();
+    expect(await sameDocument(page)).toEqual({ marker: "kept", navigations: 1 });
+    const mountedAddresses = (await localMounts(page)).map(({ address }) => address);
+    expect(mountedAddresses).toContain(lateAsk);
+    expect(mountedAddresses).not.toContain(done);
 
     // Terminal URL pointing to a nonexistent terminal or core: recoverable error state; "Back to workbench" returns to this Computer's workbench (first Space).
     for (const [index, pathname] of [
