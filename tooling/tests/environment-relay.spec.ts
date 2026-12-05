@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
 import { createTestAccount } from "../../apps/relay/test/accounts.ts";
+import { normalizeComputerName } from "../../contexts/environment/src/contract.ts";
 import { signInAs, startAccountSite, type AccountSite } from "./account-fixture.ts";
 import { runCompanion, runLogin } from "./companion-fixture.ts";
 
@@ -53,7 +54,7 @@ test("挂到账号的电脑用环境密钥连中继：在线带延迟、停掉�
   const result = await login.exit;
   expect(result.code, result.output).toBe(0);
 
-  const row = page.getByRole("listitem", { name: hostname() });
+  const row = page.getByRole("listitem", { name: normalizeComputerName(hostname()) });
   await page.goto(site.entry);
   await expect(row).toContainText("Offline");
 

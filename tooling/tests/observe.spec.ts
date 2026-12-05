@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 
 import { expect, test as base, type Locator, type Page } from "@playwright/test";
 
+import { normalizeComputerName } from "../../contexts/environment/src/contract.ts";
 import { signInAs } from "./account-fixture.ts";
 import { installApiProbe, pageAccessSession } from "./api-probe.ts";
 import {
@@ -1266,7 +1267,10 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
 
     // Sign in -> My computers -> Open: new device joins via a Relay-delegated grant.
     await page.goto(site.entry);
-    await page.getByRole("listitem", { name: hostname() }).getByRole("link").click();
+    await page
+      .getByRole("listitem", { name: normalizeComputerName(hostname()) })
+      .getByRole("link")
+      .click();
     await page.getByRole("link", { name: "relay-probe" }).click();
     await expect.poll(remoteScreen).toContain("KEYS[]");
     expect(grantRequests).toBe(1);

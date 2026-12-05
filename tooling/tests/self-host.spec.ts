@@ -6,6 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import type { TestService } from "../../apps/relay/test/service.ts";
+import { normalizeComputerName } from "../../contexts/environment/src/contract.ts";
 import {
   routeGitHub,
   startAccountSite,
@@ -171,7 +172,9 @@ test("switching to a self-hosted service signs in, lists the computer, and opens
   home.searchParams.set("service", own.address.origin);
   // "My computers" refreshes periodically and automatically becomes openable once the computer connects to the Relay.
   await page.goto(home.href);
-  const computer = page.getByRole("listitem", { name: hostname() }).getByRole("link");
+  const computer = page
+    .getByRole("listitem", { name: normalizeComputerName(hostname()) })
+    .getByRole("link");
   await expect(computer).toBeVisible({ timeout: 20_000 });
   await computer.click();
   await page.getByRole("link", { name: "self-host-probe" }).click();

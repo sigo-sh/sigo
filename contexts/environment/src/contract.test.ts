@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { coreDisplayName, describeCompanionHolder } from "./contract.ts";
+import { coreDisplayName, describeCompanionHolder, normalizeComputerName } from "./contract.ts";
 
 describe("describeCompanionHolder", () => {
   test("formats desktop and CLI holders in English with an en-US 24-hour timestamp", () => {
@@ -28,5 +28,19 @@ describe("coreDisplayName", () => {
   test("labels default.sock as Default core and preserves custom socket names", () => {
     expect(coreDisplayName("/run/user/1000/herdr-core/default.sock")).toBe("Default core");
     expect(coreDisplayName("/tmp/herdr-core/dev-core.sock")).toBe("dev-core");
+  });
+});
+
+describe("normalizeComputerName", () => {
+  test("keeps short hostnames and falls back for an empty one", () => {
+    expect(normalizeComputerName("my-mac")).toBe("my-mac");
+    expect(normalizeComputerName("")).toBe("Sigo");
+  });
+
+  test("truncates a hostname longer than 64 characters (GitHub macOS runner is 67)", () => {
+    const long = "runner-".concat("x".repeat(60));
+    expect(long).toHaveLength(67);
+    expect(normalizeComputerName(long)).toBe(long.slice(0, 64));
+    expect(normalizeComputerName(long)).toHaveLength(64);
   });
 });

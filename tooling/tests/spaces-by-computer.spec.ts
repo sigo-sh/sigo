@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
+import { normalizeComputerName } from "../../contexts/environment/src/contract.ts";
 import { cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
@@ -134,8 +135,8 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   // Spaces from both cores appear under the same computer group; the header shows the hostname (matching the linked computer name) and online dot.
   const spaces = window.locator('[data-slot="sidebar-spaces"]');
   await expect(spaces.locator('[data-slot="computer-spaces"]')).toHaveCount(1);
-  const group = spaces.getByRole("region", { name: hostname() });
-  await expect(group.getByText(hostname(), { exact: true })).toBeVisible();
+  const group = spaces.getByRole("region", { name: normalizeComputerName(hostname()) });
+  await expect(group.getByText(normalizeComputerName(hostname()), { exact: true })).toBeVisible();
   await expect(group.locator('[data-slot="status-dot"]')).toHaveAttribute("title", "Online");
   await expect(spaceRows(group)).toHaveCount(23);
   for (const name of ["sigo", "docs", "berth"])
@@ -225,7 +226,7 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   await page.goto(local.href);
   const webGroup = page
     .locator('[data-slot="sidebar-spaces"]')
-    .getByRole("region", { name: hostname() });
+    .getByRole("region", { name: normalizeComputerName(hostname()) });
   await expect(page.locator('[data-slot="computer-spaces"]')).toHaveCount(1, { timeout: 20_000 });
   await expect(spaceRows(webGroup)).toHaveCount(24, { timeout: 20_000 });
   await expect(

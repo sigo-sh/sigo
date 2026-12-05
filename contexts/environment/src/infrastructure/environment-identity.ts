@@ -4,6 +4,8 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+import { normalizeComputerName } from "../contract.ts";
+
 export function loadEnvironmentId(directory: string): string {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   if ((statSync(directory).mode & 0o077) !== 0)
@@ -27,5 +29,5 @@ export function loadEnvironmentId(directory: string): string {
 
 /** Name of this Computer: hostname. Shared source for Account linking, adding a mobile device, and sidebar Computer groups. */
 export function environmentName(): string {
-  return hostname().slice(0, 64) || "Sigo";
+  return normalizeComputerName(hostname());
 }

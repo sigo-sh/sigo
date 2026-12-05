@@ -293,6 +293,14 @@ export const accountLinkStatusSchema: z.ZodObject<{
 });
 export type AccountLinkStatus = z.infer<typeof accountLinkStatusSchema>;
 
+/** Longest Computer name the Environment identity keeps; longer hostnames are truncated. */
+export const COMPUTER_NAME_MAX_LENGTH = 64;
+
+/** Normalizes a raw hostname into the Computer name shown in "My computers" (truncated, never empty). */
+export function normalizeComputerName(rawHostname: string): string {
+  return rawHostname.slice(0, COMPUTER_NAME_MAX_LENGTH) || "Sigo";
+}
+
 /**
  * `POST /api/environment`: this Computer's Environment id and name (hostname shown in "My computers"). Local owner only:
  * Desktop main process uses this to tag the workbench page with the local Environment and highlight itself in "My computers",
