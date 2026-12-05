@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@sigo/bot-tooling": "workspace:*",
+    "@sigo/cloud-environments": "workspace:*",
     "@sigo/relay": "workspace:*",
     "@sigo/sqlite-store": "workspace:*",
     "zod": "^4.6.7"

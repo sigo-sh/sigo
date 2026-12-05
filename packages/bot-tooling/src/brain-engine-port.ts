@@ -82,6 +82,8 @@ export interface BotRecoverySeedPort {
 /** Configuration applied when ensuring or updating a Bot's brain session. */
 export interface BrainBotConfig {
   readonly model: BrainModelRef;
+  /** Optional model slot hint (`"brain"` or `"routineCheap"`) forwarded to dynamic slot resolvers. */
+  readonly modelSlot?: "brain" | "routineCheap" | undefined;
   readonly instructions?: string;
   readonly sections?: readonly BrainPromptSection[];
   readonly toolPackNames?: readonly string[];

@@ -100,6 +100,13 @@ export interface BotTaskOrchestratorDeps {
     readonly text: string;
     readonly operationId: string;
   }) => Promise<void>;
+  readonly beforeDecisionSettled?: (
+    card: BotDecisionCardView,
+    answer: BotDecisionAnswer,
+  ) =>
+    | Promise<{ readonly ok: true } | { readonly ok: false; readonly staleReason: string }>
+    | { readonly ok: true }
+    | { readonly ok: false; readonly staleReason: string };
   readonly onDecisionSettled?: (
     card: BotDecisionCardView,
     answer: BotDecisionAnswer,
@@ -930,6 +937,28 @@ export function createBotTaskOrchestrator(deps: BotTaskOrchestratorDeps): BotTas
   ): Promise<AnswerDecisionCardResponse> {
     const timestamp = deps.now();
     const answeredBy = input.deviceLabel?.trim() || actorLabel;
+
+    if (deps.beforeDecisionSettled) {
+      const preflight = deps.decisionStore.get(input.cardId);
+      if (
+        preflight &&
+        preflight.scopeId === input.botId &&
+        preflight.status === "pending" &&
+        preflight.version === input.expectedVersion
+      ) {
+        const preflightView = toDecisionCardView(preflight, staleReasons);
+        const check = await deps.beforeDecisionSettled(preflightView, input.answer);
+        if (!check.ok) {
+          const staleCard = expireDecisionCard(input.botId, input.cardId, check.staleReason);
+          return {
+            ok: false,
+            reason: "conflict",
+            detail: check.staleReason,
+            ...(staleCard !== undefined && { card: staleCard }),
+          };
+        }
+      }
+    }
 
     const txResult = deps.store.sqlite.transaction((tx) => {
       const existing = deps.decisionStore.get(input.cardId, tx);

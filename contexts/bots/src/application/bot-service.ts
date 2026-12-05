@@ -7,6 +7,7 @@ import {
   type BrainModelRef,
   type BrainPromptSection,
   type BrainSubmissionHandle,
+  type CompactionMirrorRecord,
 } from "@sigo/bot-tooling";
 import {
   createDecisionCardStore,
@@ -90,8 +91,28 @@ export class BotServiceError extends Error {
 
 export interface PreprocessedUserMessage {
   readonly content: string;
+  /** Optional redacted display text persisted into `BotConversation` instead of raw input (e.g., webhook token scrubbing). */
+  readonly displayText?: string | undefined;
   readonly tainted?: boolean | undefined;
   readonly taintSource?: string | undefined;
+}
+
+export interface ExecuteSystemTurnRequest {
+  readonly botId: string;
+  readonly operationId: string;
+  readonly promptText: string;
+  readonly activitySummary?: string | undefined;
+  readonly modelSlot?: "brain" | "routineCheap" | undefined;
+  readonly promptSectionsOverride?: readonly BrainPromptSection[] | undefined;
+  readonly tainted?: boolean | undefined;
+  readonly taintSource?: string | undefined;
+}
+
+export interface ExecuteSystemTurnResponse {
+  readonly executed: boolean;
+  readonly turnId?: string | undefined;
+  readonly outputText?: string | undefined;
+  readonly reason?: string | undefined;
 }
 
 export interface BotServiceOptions {
@@ -110,6 +131,14 @@ export interface BotServiceOptions {
   readonly onBotCreated?: (bot: BotSummary) => Promise<void> | void;
   /** Optional lifecycle hook invoked after a Bot is deleted (e.g., clean up skill bindings). */
   readonly onBotDeleted?: (botId: string) => Promise<void> | void;
+  /** Optional pre-settlement validation hook (e.g., optimistic CAS for Routine proposals on SettingsCard). */
+  readonly beforeDecisionSettled?: (
+    card: BotDecisionCardView,
+    answer: BotDecisionAnswer,
+  ) =>
+    | Promise<{ readonly ok: true } | { readonly ok: false; readonly staleReason: string }>
+    | { readonly ok: true }
+    | { readonly ok: false; readonly staleReason: string };
   /** Optional hook invoked after a DecisionCard settles (e.g., deliver Pi ToolPark wake signal). */
   readonly onDecisionSettled?: (
     card: BotDecisionCardView,
@@ -170,6 +199,12 @@ export interface BotService {
   markTurnTainted(botId: string): void;
   /** Return the currently running turn ID for taint/version provenance. */
   getActiveTurnId(botId: string): string | undefined;
+  /** Execute a system/routine-triggered turn using optional narrow prompt sections and model slot, appending outputs into the single BotConversation. */
+  executeSystemTurn(input: ExecuteSystemTurnRequest): Promise<ExecuteSystemTurnResponse>;
+  /** Returns true when this Bot currently has an in-flight turn. */
+  isBotBusy(botId: string): boolean;
+  /** Returns the latest mirrored rolling compaction summary and verified ConstraintLedger for this Bot. */
+  getCompactionMirror(botId: string): CompactionMirrorRecord | undefined;
   /** Refresh a Bot's brain prompt sections (e.g., after Skills or catalog changes). */
   refreshBotPrompt(botId: string): Promise<void>;
   listTasks(botId?: string): BotTask[];
@@ -462,6 +497,9 @@ export function createBotService(options: BotServiceOptions): BotService {
     nextRev,
     emit,
     listBots: () => options.store.listBots(),
+    ...(options.beforeDecisionSettled !== undefined && {
+      beforeDecisionSettled: options.beforeDecisionSettled,
+    }),
     ...(options.onDecisionSettled !== undefined && {
       onDecisionSettled: options.onDecisionSettled,
     }),
@@ -869,6 +907,7 @@ export function createBotService(options: BotServiceOptions): BotService {
     const turnId = `turn_${randomUUID().slice(0, 12)}`;
 
     let submissionContent = input.text;
+    let displayText = input.text;
     let isTainted = false;
     let taintSource: string | undefined;
 
@@ -885,6 +924,9 @@ export function createBotService(options: BotServiceOptions): BotService {
       });
       if (processed) {
         submissionContent = processed.content;
+        if (processed.displayText !== undefined) {
+          displayText = processed.displayText;
+        }
         isTainted = processed.tainted === true;
         taintSource = processed.taintSource;
       }
@@ -914,12 +956,12 @@ export function createBotService(options: BotServiceOptions): BotService {
           kind: "user_message",
           id: `item_${randomUUID().slice(0, 12)}`,
           turnId,
-          text: input.text,
+          text: displayText,
           ...(steered && { steered: true }),
           createdAt: timestamp,
         },
         {
-          preview: truncatePreview(input.text),
+          preview: truncatePreview(displayText),
           markRead: true,
           activityAt: timestamp,
         },
@@ -1098,6 +1140,110 @@ export function createBotService(options: BotServiceOptions): BotService {
     return activeTurns.get(botId)?.turnId ?? options.store.getRunningTurn(botId)?.id;
   }
 
+  function isBotBusy(botId: string): boolean {
+    return activeTurns.has(botId) || options.store.getRunningTurn(botId) !== undefined;
+  }
+
+  function getCompactionMirror(botId: string): CompactionMirrorRecord | undefined {
+    return options.store.compactionMirror.getLatest(botId);
+  }
+
+  async function executeSystemTurn(
+    input: ExecuteSystemTurnRequest,
+  ): Promise<ExecuteSystemTurnResponse> {
+    const bot = options.store.getBot(input.botId);
+    if (!bot) return { executed: false, reason: "bot_not_found" };
+    if (bot.status !== "active") return { executed: false, reason: "bot_paused" };
+
+    const existing = options.store.getTurnByOperationId(input.operationId);
+    if (existing) {
+      const existingReply = options.store.findItemByTurnAndKind(
+        input.botId,
+        existing.id,
+        "assistant_message",
+      );
+      return {
+        executed: true,
+        turnId: existing.id,
+        ...(existingReply?.kind === "assistant_message" && { outputText: existingReply.text }),
+      };
+    }
+
+    const timestamp = clock();
+    const turnId = `turn_${randomUUID().slice(0, 12)}`;
+    const isTainted = input.tainted === true;
+
+    options.store.insertTurn({
+      id: turnId,
+      botId: input.botId,
+      operationId: input.operationId,
+      kind: "system",
+      tainted: isTainted,
+      startedAt: timestamp,
+    });
+
+    const baseConfig = buildBrainConfig(bot);
+    const routineConfig: BrainBotConfig = {
+      ...baseConfig,
+      ...(input.modelSlot !== undefined && { modelSlot: input.modelSlot }),
+      ...(input.promptSectionsOverride !== undefined && {
+        sections: input.promptSectionsOverride,
+      }),
+    };
+    await options.engine.ensureBotSession(input.botId, routineConfig);
+
+    const tracker = await ensureTracker(input.botId, turnId, timestamp);
+    if (input.activitySummary) {
+      tracker.activities.push({
+        kind: "tool_activity",
+        id: `sys_${randomUUID().slice(0, 12)}`,
+        toolName: "routine",
+        summary: input.activitySummary,
+        createdAt: timestamp,
+      });
+    }
+
+    const handle = await options.engine.submitEvent({
+      botId: input.botId,
+      operationId: input.operationId,
+      content: input.promptText,
+      whenBusy: "followUp",
+      metadata: {
+        turnId,
+        source: "routine",
+        tainted: isTainted,
+        ...(input.taintSource !== undefined && { taintSource: input.taintSource }),
+      },
+    });
+
+    trackSettlement(input.botId, turnId, tracker, handle);
+    const outcome = await handle.wait();
+    await waitForTurnIdle(input.botId);
+
+    // Restore normal interactive Bot brain configuration after narrow routine turn completes.
+    const latestBot = options.store.getBot(input.botId);
+    if (latestBot && !closed) {
+      await options.engine
+        .configureBotSession(input.botId, buildBrainConfig(latestBot))
+        .catch(() => {
+          // Best-effort restore; next interactive turn calls ensureBotSession anyway.
+        });
+    }
+
+    if (outcome.status === "done") {
+      return {
+        executed: true,
+        turnId,
+        outputText: outcome.answerText,
+      };
+    }
+    return {
+      executed: false,
+      turnId,
+      reason: outcome.reason,
+    };
+  }
+
   async function refreshBotPrompt(botId: string): Promise<void> {
     const bot = options.store.getBot(botId);
     if (!bot) return;
@@ -1200,6 +1346,9 @@ export function createBotService(options: BotServiceOptions): BotService {
     recordActivityEntry,
     markTurnTainted,
     getActiveTurnId,
+    executeSystemTurn,
+    isBotBusy,
+    getCompactionMirror,
     refreshBotPrompt,
     listTasks: (botId) => orchestrator.listTasks(botId),
     listDecisionCards: (botId) => orchestrator.listDecisionCards(botId),

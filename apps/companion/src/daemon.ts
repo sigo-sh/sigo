@@ -71,6 +71,11 @@ import {
 } from "@sigo/pi-brain-adapter";
 import { readRelayOrigin } from "@sigo/relay/contract";
 import {
+  createRoutinesToolPack,
+  ROUTINE_MIGRATIONS,
+  ROUTINES_TOOL_PACK_NAME,
+} from "@sigo/routines/server";
+import {
   createSkillFileStore,
   createSkillService,
   createSkillsToolPack,
@@ -117,6 +122,11 @@ import {
   syncCredentialsIntoBrainRegistry,
 } from "./model-access-runtime.ts";
 import { Onboarding } from "./onboarding.ts";
+import {
+  createRoutineAwareBotResponder,
+  createRoutinesRuntime,
+  type CompanionRoutinesTestOptions,
+} from "./routines-runtime.ts";
 import { createSkillsBotBridge } from "./skills-api.ts";
 import {
   TerminalDataChannels,
@@ -175,6 +185,8 @@ export interface CompanionOptions {
     readonly timerScheduler?: QuotaTimerScheduler | undefined;
     readonly now?: (() => number) | undefined;
   };
+  /** Optional `@sigo/routines` overrides for integration tests (clock, repo probes, push spy). */
+  routines?: CompanionRoutinesTestOptions | undefined;
 }
 
 export interface Companion {
@@ -186,6 +198,8 @@ export interface Companion {
   core(signal?: AbortSignal): Promise<CoreReport>;
   /** Environment ID of this computer. */
   environmentId: string;
+  /** Earliest scheduled wake timestamp across Pi engine, Routines, and quota windows (for `CloudEnvironmentDO` alarms). */
+  getNextScheduledWakeAt(): number | null;
   /**
    * Open a Terminal data channel as Local owner over an in-process transport (SIGO-289: MessagePort direct to the client data-channel worker in desktop host).
    * `cookie` is the Local owner session cookie (`name=value`, matching HTTP calls over loopback from this window for consistent control scope);
@@ -398,6 +412,7 @@ async function runCompanion(
     SKILL_MIGRATIONS,
     CONNECTOR_MIGRATIONS,
     MODEL_ACCESS_MIGRATIONS,
+    ROUTINE_MIGRATIONS,
   ]);
   const botFiles = createBotFileStore(join(stateDirectory, "bots"));
   const botStore = createBotStore(botsSqlite, botFiles);
@@ -512,6 +527,19 @@ async function runCompanion(
       });
     },
   });
+  const routinesRuntime = createRoutinesRuntime({
+    sqlite: botsSqlite,
+    stateDirectory,
+    environmentId,
+    getBots: () => botsRef,
+    skills,
+    connectors,
+    modelAccess,
+    relayOrigin: () => relayOrigin(),
+    signEnvironmentMessage: (message) => signEnvironmentMessage(identity.signingKey, message),
+    testOptions: options.routines,
+  });
+  const routines = routinesRuntime.service;
   const botToolPacks = createBotToolPackRegistry();
   botToolPacks.register(
     createBotCoreToolPack({
@@ -551,6 +579,7 @@ async function runCompanion(
       },
     }),
   );
+  botToolPacks.register(createRoutinesToolPack(routines));
   // CapabilityGate parks are routed once through `onGateDecisionParked` so connector and skill guardrails never open duplicate DecisionCards.
   const botCapabilityGate = createCapabilityGate([
     createConnectorCapabilityGateRule({
@@ -585,7 +614,9 @@ async function runCompanion(
     options.botBrainProvider ??
     createFauxBrainProvider({
       tokensPerSecond: 160,
-      defaultResponder: createConnectorAwareBotResponder(createDefaultBotResponder()),
+      defaultResponder: createRoutineAwareBotResponder(
+        createConnectorAwareBotResponder(createDefaultBotResponder()),
+      ),
     });
   providerRegistry.registerFauxProvider(botProvider);
   providerRegistry.registerCliSubscriptionProviders({
@@ -623,10 +654,11 @@ async function runCompanion(
   const botBrainEngine = await createPiBrainAdapter({
     engineDbPath: join(stateDirectory, "pi-engine.sqlite"),
     providerRegistry,
-    resolveBotModel: (botId, defaultModel) =>
+    resolveBotModel: (botId, defaultModel, slot) =>
       resolveBotBrainModelRef({
         botId,
         defaultModel,
+        ...(slot !== undefined && { slot }),
         modelAccess,
         registry: providerRegistry,
         explicitTestProvider: options.botBrainProvider !== undefined,
@@ -695,13 +727,26 @@ async function runCompanion(
     files: botFiles,
     engine: botBrainEngine,
     model: botProvider.modelRef,
-    toolPackNames: [BOT_CORE_TOOL_PACK_NAME, SKILLS_TOOL_PACK_NAME, CONNECTOR_TOOL_PACK_NAME],
+    toolPackNames: [
+      BOT_CORE_TOOL_PACK_NAME,
+      SKILLS_TOOL_PACK_NAME,
+      CONNECTOR_TOOL_PACK_NAME,
+      ROUTINES_TOOL_PACK_NAME,
+    ],
     runPort: botRunSupervisor,
     getPromptSections: (bot) => skillsBridge.getPromptSections(bot),
     onBotCreated: (bot) => skillsBridge.onBotCreated(bot),
-    onBotDeleted: (botId) => skillsBridge.onBotDeleted(botId),
-    onDecisionSettled: (card, answer) => skillsBridge.onDecisionSettled(card, answer),
-    preprocessUserMessage: (msg) => skillsBridge.preprocessUserMessage(msg),
+    onBotDeleted: async (botId) => {
+      skillsBridge.onBotDeleted(botId);
+      await routines.deleteRoutinesForBot(botId);
+    },
+    beforeDecisionSettled: (card, answer) => routinesRuntime.beforeDecisionSettled(card, answer),
+    onDecisionSettled: async (card, answer) => {
+      routinesRuntime.onDecisionSettled(card, answer);
+      await skillsBridge.onDecisionSettled(card, answer);
+    },
+    preprocessUserMessage: (msg) =>
+      routinesRuntime.scrubUserMessage(msg.text, skillsBridge.preprocessUserMessage(msg)),
   });
   botsRef = bots;
   const unsubConnectorGuardrails = connectorGuardrailBridge.attachBotEvents(bots, botBrainEngine);
@@ -874,6 +919,7 @@ async function runCompanion(
         skills,
         connectors,
         modelAccess,
+        routines,
       }),
       response,
     );
@@ -898,6 +944,7 @@ async function runCompanion(
   );
   const projecting = agents.run(shutdown.signal);
   const supervisingBotRuns = botRunSupervisor.start(shutdown.signal);
+  const runningRoutines = routinesRuntime.startScheduler(shutdown.signal);
   const marking = marks.run(agents, shutdown.signal);
   const notifying = notifications.run(
     inbox,
@@ -912,7 +959,14 @@ async function runCompanion(
   );
   const closed = new Promise<void>((resolve) => server.once("close", resolve)).then(async () => {
     // In-flight API calls may still inspect Access sessions after the socket closes.
-    await Promise.allSettled([...pendingApi, notifying, marking, projecting, supervisingBotRuns]);
+    await Promise.allSettled([
+      ...pendingApi,
+      notifying,
+      marking,
+      projecting,
+      supervisingBotRuns,
+      runningRoutines,
+    ]);
     unsubConnectorGuardrails();
     await bots.close();
     livePreview.close();
@@ -970,7 +1024,14 @@ async function runCompanion(
     relay = current;
     const signal = AbortSignal.any([shutdown.signal, current.signal]);
     void runRelayConnector(
-      { relay: target, environmentId, identity, local: { port, origin, tunnelKey } },
+      {
+        relay: target,
+        environmentId,
+        identity,
+        local: { port, origin, tunnelKey },
+        onReady: (sendFrame) => routinesRuntime.onRelayReady(sendFrame),
+        onControlFrame: (frame, sendFrame) => routinesRuntime.onRelayControlFrame(frame, sendFrame),
+      },
       signal,
     ).catch((error: unknown) => {
       if (!signal.aborted) console.error(error);
@@ -1006,6 +1067,14 @@ async function runCompanion(
     localWorkbenchUrl: () => localWorkbenchUrl(credential, localOwner.issueToken()),
     core: async (signal) => reportCores(await coreSource(), signal),
     environmentId,
+    getNextScheduledWakeAt() {
+      const candidates = [
+        botBrainEngine.getWakeState().nextWakeAt,
+        routines.getNextScheduledWakeAt(),
+        modelAccess.getNextWakeAt(),
+      ].filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+      return candidates.length > 0 ? Math.min(...candidates) : null;
+    },
     openLocalRecords(cookie, transport) {
       if (shutdown.signal.aborted) return undefined;
       const caller = localOwnerCaller(cookie);

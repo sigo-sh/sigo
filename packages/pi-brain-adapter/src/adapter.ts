@@ -121,7 +121,11 @@ export interface PiBrainAdapterOptions {
   /** Multi-provider registry supporting BYOK, custom HTTPS, and personal subscription CLI adapters. */
   readonly providerRegistry?: BrainProviderRegistryHandle;
   /** Optional dynamic model resolver overriding per-Bot model selection from `@sigo/model-access` slots. */
-  readonly resolveBotModel?: (botId: string, defaultModel: BrainModelRef) => BrainModelRef;
+  readonly resolveBotModel?: (
+    botId: string,
+    defaultModel: BrainModelRef,
+    slot?: "brain" | "routineCheap",
+  ) => BrainModelRef;
   /** Optional BotToolPack registry whose tools are exposed to Bot brains. */
   readonly toolPacks?: BotToolPackRegistry;
   /** Optional CapabilityGate evaluated before executing tools. */
@@ -541,7 +545,8 @@ export async function createPiBrainAdapter(
     config: BrainBotConfig,
     sectionsOverride?: readonly BrainPromptSection[],
   ): Promise<void> {
-    const resolvedModel = options.resolveBotModel?.(botId, config.model) ?? config.model;
+    const resolvedModel =
+      options.resolveBotModel?.(botId, config.model, config.modelSlot) ?? config.model;
     await conversation.configure(
       {
         model: { provider: resolvedModel.provider, modelId: resolvedModel.modelId },
@@ -594,7 +599,8 @@ export async function createPiBrainAdapter(
       }
       const mergedSections = mergePromptSections(seedSections, config.sections ?? []);
 
-      const resolvedModel = options.resolveBotModel?.(botId, config.model) ?? config.model;
+      const resolvedModel =
+        options.resolveBotModel?.(botId, config.model, config.modelSlot) ?? config.model;
       let createdProviderSessionId: string | undefined;
       const initialEpoch = seed?.compactionMirror?.compactionEpoch ?? 0;
 

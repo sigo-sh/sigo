@@ -24,6 +24,7 @@
     "@sigo/layout": "workspace:*",
     "@sigo/model-access": "workspace:*",
     "@sigo/relay": "workspace:*",
+    "@sigo/routines": "workspace:*",
     "@sigo/skills": "workspace:*",
     "@sigo/terminal-renderer": "workspace:*",
     "@sigo/terminal-view": "workspace:*",

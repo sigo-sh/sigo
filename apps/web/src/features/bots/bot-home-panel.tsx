@@ -156,6 +156,7 @@ export function BotHomePanel({
   onTogglePause,
   onUpdateAutonomy,
   onDelete,
+  triggersAndAutomationsSlot,
   connectedServicesSlot,
 }: {
   environmentId: string;
@@ -177,6 +178,7 @@ export function BotHomePanel({
   onTogglePause: () => void;
   onUpdateAutonomy: (level: BotAutonomyLevel) => void;
   onDelete: () => void;
+  triggersAndAutomationsSlot?: ReactNode | undefined;
   connectedServicesSlot?: ReactNode | undefined;
 }) {
   const [tab, setTab] = useState<HomeTab>(() => (tasks.length > 0 ? "tasks" : "materials"));
@@ -354,6 +356,7 @@ export function BotHomePanel({
       <div className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-auto px-4 pb-4">
         {settingsOpen ? (
           <div className="flex flex-col gap-4">
+            {triggersAndAutomationsSlot}
             {connectedServicesSlot}
 
             <section aria-label="Autonomy level" className="flex flex-col gap-1.5">
