@@ -16,6 +16,8 @@ export const TYPE_CODES: Readonly<Record<TerminalRecord["kind"], number>> = {
   image: 0x07,
   paste_cancel: 0x08,
   budget: 0x09,
+  cell: 0x0a,
+  reply: 0x0b,
   hello: 0x41,
   mounted: 0x42,
   unmounted: 0x43,
@@ -27,7 +29,7 @@ export const TYPE_CODES: Readonly<Record<TerminalRecord["kind"], number>> = {
   input_receipt: 0x49,
 };
 
-export const UPSTREAM_CODES: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+export const UPSTREAM_CODES: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
 
 export function outOfRange(detail: string): never {
   throw new TerminalRecordError("out_of_range", detail);
@@ -40,6 +42,12 @@ export function checkId(value: number, name: string, min = 1): void {
 export function checkGrid(cols: number, rows: number): void {
   for (const value of [cols, rows])
     if (!Number.isInteger(value) || value < 1 || value > 0xffff) outOfRange("grid");
+}
+
+/** Cell size in device pixels: both sides 1..65535 (an unknown size is simply not sent). */
+export function checkCell(width: number, height: number): void {
+  for (const value of [width, height])
+    if (!Number.isInteger(value) || value < 1 || value > 0xffff) outOfRange("cell");
 }
 
 export function checkBytes(data: Uint8Array, max: number, name: string): void {

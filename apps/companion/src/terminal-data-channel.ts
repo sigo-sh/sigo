@@ -96,6 +96,8 @@ interface Mount {
   lease?: Lease;
   /** Core instance currently being observed (image landing checks this stays the same instance). */
   route?: CoreObservationRoute;
+  /** Cell size in device pixels last declared by the client (revision 2 `cell`); reported to core whenever this mount holds a lease (SIGO-353). */
+  cell?: { width: number; height: number };
   images?: MountImages;
   /** Resolves once the control projection is ready (first control event) or the mount ends; early takes wait for it (review B8). */
   watching: Promise<void>;
@@ -269,8 +271,10 @@ class DataChannel implements OpenChannel {
       return this.#mount(record.mountId, record.reference, record.visible, record.screenOnly);
     const mount = this.#mounts.get(record.mountId);
     if (!mount) {
-      // Late records on an unmounted or ended mount: tell the client it is gone without closing the channel; input and image chunks still receive receipts.
-      if (record.kind === "input" || record.kind === "image")
+      // A late cell size changes nothing and needs no answer.
+      if (record.kind === "cell") return;
+      // Late records on an unmounted or ended mount: tell the client it is gone without closing the channel; input, image chunks, and replies still receive receipts.
+      if (record.kind === "input" || record.kind === "image" || record.kind === "reply")
         this.#rejectInput(record, "unmounted");
       this.#send({ kind: "unmounted", mountId: record.mountId, reason: "unmounted" });
       return;
@@ -325,7 +329,53 @@ class DataChannel implements OpenChannel {
       case "paste_cancel":
         mount.images?.cancel(record.pasteId);
         return;
+      case "cell":
+        mount.cell = { width: record.width, height: record.height };
+        this.#facts(mount);
+        return;
+      case "reply":
+        this.#reply(mount, record);
+        return;
     }
+  }
+
+  /** Report the mount's cell pixels to core on its lease's active stream (SIGO-353); no lease or no cell yet means nothing to send. */
+  #facts(mount: Mount) {
+    const { lease, streamId, cell } = mount;
+    if (!lease || !streamId || !cell) return;
+    this.#options.terminalControl.facts(
+      this.#access.controlScopeId,
+      { streamId, receipt: lease.receipt },
+      cell,
+    );
+  }
+
+  /**
+   * Program query answer from the client's local VT (SIGO-353): written to core as automatic input only while this mount holds input control at
+   * the record's epoch, so observers, suspended background leases, and a previous holder after a handoff are all rejected. Exactly one receipt;
+   * it neither marks the mount interactive nor supersedes image pastes, since no person typed it.
+   */
+  #reply(mount: Mount, record: Extract<UpstreamRecord, { kind: "reply" }>) {
+    const rejection = this.#holdRejection(mount, record.epoch);
+    if (rejection) return this.#rejectInput(record, rejection);
+    const { lease, streamId } = mount;
+    if (!lease || !streamId) return this.#rejectInput(record, "not_held");
+    const result = this.#options.terminalControl.answer(
+      this.#access.controlScopeId,
+      { streamId, ...lease },
+      record.data,
+    );
+    if (result === "accepted")
+      this.#send({ kind: "input_receipt", mountId: mount.id, seq: record.seq, result: "accepted" });
+    else
+      this.#rejectInput(
+        record,
+        result === "conflict"
+          ? "not_held"
+          : result === "unknown"
+            ? "outcome_unknown"
+            : "unavailable",
+      );
   }
 
   /**
@@ -588,6 +638,7 @@ class DataChannel implements OpenChannel {
       if (typeof presized === "string") return reply(presized);
       if (presized.generation !== mount.generation) return reply("conflict");
       mount.lease = { ...presized, epoch: mount.epoch };
+      this.#facts(mount);
       return reply("taken");
     }
     this.#outputScheduler.markInteractive(mount.id, false);
@@ -601,6 +652,7 @@ class DataChannel implements OpenChannel {
     if (typeof result === "string") return reply(result);
     if (result.generation !== mount.generation) return reply("conflict");
     mount.lease = { ...result, epoch: mount.epoch };
+    this.#facts(mount);
     reply("taken");
   }
 }

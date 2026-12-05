@@ -265,3 +265,35 @@ describe.runIf(available)("kitty image placements and pixels (SIGO-304)", () => 
     expect(images()).toHaveLength(2);
   });
 });
+
+describe.runIf(available)("kitty query answers (SIGO-353)", () => {
+  beforeAll(async () => {
+    module = await loadVtModule();
+  });
+
+  it("posts each kitty answer right after the write that produced it, on both the immediate and the queued path", async () => {
+    const worker = await initMemoryWorker();
+    worker.deliver({ t: "mount", id: "a", cols: 20, rows: 5, scrollback: 100 });
+    const decoder = new TextDecoder();
+    const answers = () =>
+      worker.posted.flatMap((message) =>
+        message.t === "answer" ? [`${message.id}:${decoder.decode(message.data)}`] : [],
+      );
+    // Small idle write: parsed synchronously, so the answer is posted before any flush.
+    worker.deliver({
+      t: "write",
+      id: "a",
+      bytes: encoder.encode("\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[c"),
+    });
+    expect(answers()).toEqual(["a:\x1b_Gi=31;OK\x1b\\"]);
+    // A large write goes through the backlog: the answer arrives once it is fed, still exactly once.
+    const filler = "x".repeat(8 * 1024);
+    worker.deliver({
+      t: "write",
+      id: "a",
+      bytes: encoder.encode(`${filler}\x1b_Gi=32,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\`),
+    });
+    await worker.request((req) => ({ t: "flush", req }));
+    expect(answers()).toEqual(["a:\x1b_Gi=31;OK\x1b\\", "a:\x1b_Gi=32;OK\x1b\\"]);
+  });
+});

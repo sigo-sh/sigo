@@ -4,9 +4,12 @@
 // - Epoch is assigned monotonically per mount by Companion and travels with every control record; input and image records carry the current epoch by default.
 // - Input is chunked at <=64 KiB and images at <=32 KiB, each with a monotonic sequence number (same sequence space), receipted per chunk by Companion;
 //   receipts resolve back to the caller-provided token (input, image, or a single write) by sequence number.
+// - Program query replies (SIGO-353, kitty graphics only) share the input sequence space and are receipted, but are never chunked or replayed:
+//   an answer is meaningful only to the query it followed, so a rejected reply is dropped by the caller.
 // Produces records only without sending: transport, queueing, and retry policy stay with the caller.
 import {
   MAX_TERMINAL_INPUT_CHUNK_BYTES,
+  MAX_TERMINAL_REPLY_BYTES,
   type ControlRecord,
   type InputRejection,
   type InputReceipt,
@@ -91,6 +94,15 @@ export class MountUplink<T> {
       records.push({ kind: "input", mountId: this.mountId, epoch, seq, data: chunk });
     }
     return records;
+  }
+
+  /**
+   * One reply record for a program query answer (SIGO-353), tracked under `token` for its receipt. Returns undefined for an empty or oversized
+   * answer (kitty answers fit in 1 KiB; anything larger is not a kitty answer and is not sent).
+   */
+  reply(data: Uint8Array, token: T, epoch: number = this.#epoch): UpstreamRecord | undefined {
+    if (data.byteLength === 0 || data.byteLength > MAX_TERMINAL_REPLY_BYTES) return undefined;
+    return { kind: "reply", mountId: this.mountId, epoch, seq: this.#track(token), data };
   }
 
   /** Chunk image into image records (final chunk carries bracketed paste flag); register each chunk under `token` for receipt tracking. */

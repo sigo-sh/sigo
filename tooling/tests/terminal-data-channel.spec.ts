@@ -11,6 +11,7 @@ import {
   encodeTerminalRecords,
   TERMINAL_RECORDS_PATH,
   TERMINAL_RECORDS_PROTOCOL,
+  TERMINAL_RECORDS_VERSION,
   TerminalRecordReader,
   type DownstreamRecord,
   type UpstreamRecord,
@@ -149,7 +150,7 @@ test("数据通道握手：没有本机主人 cookie、跨站 Origin、子协议
       .poll(() => channel.records[0])
       .toEqual({
         kind: "hello",
-        version: 1,
+        version: TERMINAL_RECORDS_VERSION,
         maxRecordBytes: 65600,
       });
     channel.close();

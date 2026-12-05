@@ -70,7 +70,7 @@ Added read-only `select` (wrapping libghostty-vt's multi-click, half-cell drag, 
 Opt-in via `extras: true`:
 
 - **OSC 8**: hyperlink run sections appended to snapshot/delta/history frames (flags bit1/bit2), resolving `isOpenableUri` links before text-URL detection.
-- **Kitty graphics**: placement frames (kind 5) and RGBA image frames (kind 6, downsampled if >3 MiB, 128 MiB/terminal store, direct transmission only), forwarding only `ESC _ G … ESC \` query replies via `AUTOMATIC_INPUT` and rendering via DOM canvases in `terminal-view/src/images.ts`. `cell{id, width, height}` reported device cell pixels to Host and core (`FACTS`) for `CSI 14/16 t`.
+- **Kitty graphics**: placement frames (kind 5) and RGBA image frames (kind 6, downsampled if >3 MiB, 128 MiB/terminal store, direct transmission only), forwarding only `ESC _ G … ESC \` query replies via `AUTOMATIC_INPUT` and rendering via DOM canvases in `terminal-view/src/images.ts`. `cell{id, width, height}` reported device cell pixels to Host and core (`FACTS`) for `CSI 14/16 t`. _(2026-12-05, SIGO-353: Host and this chain were removed in SIGO-295; the reply and cell-pixel chain is rebuilt on the records channel, takeover-only, in [ADR-0028](./0028-local-terminal-presentation.md).)_
 - **OSC 52**: clipboard write frames (kind 7, ≤1 MiB, dropped while paused, applied only when the pane's textarea is focused in the foreground); reads were strictly blocked.
 - **Focus reporting**: forwarded `focus` to core (`CSI I` / `CSI O` under DEC 1004) only while holding control.
 

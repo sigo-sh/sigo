@@ -97,7 +97,7 @@ export {
 } from "./methods.ts";
 
 const RPC_TIMEOUT_MS = 3000;
-const { DATA, CREDIT, CLOSE, RESIZE } = FRAME_KIND;
+const { DATA, CREDIT, CLOSE, RESIZE, FACTS, AUTOMATIC_INPUT } = FRAME_KIND;
 
 async function helloFramed(socket: Socket, reader: CoreReader): Promise<string> {
   socket.write(encodeJsonRpcRequest(1, "hello", { generation: 1, framed: true }) + "\n");
@@ -326,7 +326,15 @@ export type CoreObserveEvent =
 
 /** PTY dimensions: columns and rows. */
 export type Grid = { cols: number; rows: number };
-export type ViewerCommand = { kind: "data"; data: Uint8Array } | ({ kind: "resize" } & Grid);
+/**
+ * Commands on an active (takeover) stream. `automatic` is a terminal's answer to a program query (SIGO-353): sent as AUTOMATIC_INPUT when
+ * the attach reported `automatic_input`, otherwise as DATA. `facts` reports the viewer's cell size in device pixels (FACTS frame).
+ */
+export type ViewerCommand =
+  | { kind: "data"; data: Uint8Array }
+  | { kind: "automatic"; data: Uint8Array }
+  | ({ kind: "resize" } & Grid)
+  | { kind: "facts"; cell: CellPixels };
 export type SendViewerCommand = (command: ViewerCommand) => boolean;
 
 export interface CoreAttachedInstance {
@@ -360,6 +368,9 @@ export function observeCore(
     options?.history,
   );
 }
+
+/** Viewer cell size in device pixels: `[width, height]` (core `Display.cell`). */
+export type CellPixels = readonly [number, number];
 
 export async function openActiveCore(
   path: string,
@@ -539,11 +550,25 @@ async function* readViewer(
       lastGrid = attachedGrid;
       yield { kind: "resize", cols: attachedGrid.cols, rows: attachedGrid.rows };
     }
+    // Core accepts AUTOMATIC_INPUT on this path only when the whole attach path says so; otherwise answers go as DATA (core schema).
+    const automaticInput = "automatic_input" in result && result.automatic_input === true;
     active?.onReady((command) => {
       if (signal.aborted || !socket.writable || socket.writableLength > 65536) return false;
       try {
         if (command.kind === "data") {
           socket.write(encodeFrame(channel, DATA, Buffer.from(command.data)));
+        } else if (command.kind === "automatic") {
+          socket.write(
+            encodeFrame(
+              channel,
+              automaticInput ? AUTOMATIC_INPUT : DATA,
+              Buffer.from(command.data),
+            ),
+          );
+        } else if (command.kind === "facts") {
+          socket.write(
+            encodeFrame(channel, FACTS, Buffer.from(JSON.stringify({ cell: command.cell }))),
+          );
         } else {
           // After taking control our rows/cols are already applied; record them alongside sending to core so the next poll does not re-emit the old size.
           lastGrid = { cols: command.cols, rows: command.rows };
@@ -553,9 +578,14 @@ async function* readViewer(
           socket.write(encodeFrame(channel, RESIZE, size));
         }
       } catch (error) {
+        const input = command.kind === "data" || command.kind === "automatic";
         throw new CoreSessionError("stream", "closed", {
-          method: command.kind === "data" ? "terminal.input" : "terminal.resize",
-          outcomeUnknown: command.kind === "data",
+          method: input
+            ? "terminal.input"
+            : command.kind === "facts"
+              ? "terminal.facts"
+              : "terminal.resize",
+          outcomeUnknown: input,
           cause: error,
         });
       }

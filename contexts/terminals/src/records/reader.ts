@@ -4,6 +4,7 @@ import { TERMINAL_IMAGE_CHUNK_BYTES, terminalImageTypes } from "../image-paste-c
 import { terminalReferenceSchema } from "../reference.ts";
 import {
   checkBytes,
+  checkCell,
   checkGrid,
   checkImage,
   MAX_RECORD_VIEWERS,
@@ -19,6 +20,7 @@ import {
   MAX_TERMINAL_INPUT_CHUNK_BYTES,
   MAX_TERMINAL_OUTPUT_CHUNK_BYTES,
   MAX_TERMINAL_RECORD_BYTES,
+  MAX_TERMINAL_REPLY_BYTES,
   PASTE_RESULTS,
   TAKE_RESULTS,
   TerminalRecordError,
@@ -168,6 +170,23 @@ function readUpstream(code: number, reader: Reader): UpstreamRecord {
     }
     case 0x08:
       return { kind: "paste_cancel", mountId, pasteId: reader.id("pasteId") };
+    case 0x0a: {
+      const width = reader.u16();
+      const height = reader.u16();
+      checkCell(width, height);
+      return { kind: "cell", mountId, width, height };
+    }
+    case 0x0b: {
+      const epoch = reader.id("epoch");
+      const seq = reader.id("seq");
+      return {
+        kind: "reply",
+        mountId,
+        epoch,
+        seq,
+        data: reader.rest(MAX_TERMINAL_REPLY_BYTES, "reply"),
+      };
+    }
     default: {
       const pasteId = reader.id("pasteId");
       const epoch = reader.id("epoch");

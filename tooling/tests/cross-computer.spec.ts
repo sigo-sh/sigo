@@ -9,7 +9,7 @@ import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { routeGitHub, startAccountSite, type AccountSite } from "./account-fixture.ts";
 import { installChannelGate, type ChannelGate } from "./channel-gate.ts";
 import { runCompanion, runDevices, runLogin } from "./companion-fixture.ts";
-import { cleanUp, layoutRpc, readProbe } from "./core-fixture.ts";
+import { captureScreen, cleanUp, evidenceDir, layoutRpc, readProbe } from "./core-fixture.ts";
 import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
 import {
@@ -20,6 +20,7 @@ import {
   randomToken,
   type TestDevice,
 } from "./environment-client.ts";
+import { kitten, kittyProbe, magentaArea, magentaPng } from "./kitty-fixture.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { captureWorkbench, classifyWorkbench } from "./space-switch-frames.ts";
@@ -586,7 +587,7 @@ test.describe("桌面汇总账号下的电脑", () => {
    */
   async function twoComputers(
     page: Page,
-    options: { approval?: boolean; probes?: boolean; tabHistory?: boolean } = {},
+    options: { approval?: boolean; probes?: boolean; tabHistory?: boolean; shell?: boolean } = {},
   ) {
     root = realpathSync(mkdtempSync("/tmp/sigo-cross-desktop-"));
     const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
@@ -638,7 +639,8 @@ test.describe("桌面汇总账号下的电脑", () => {
       space(
         "sp-beta",
         "beta",
-        betaAgent,
+        // `shell`: Space beta holds one plain shell instead of the agent (SIGO-353 types programs into it).
+        options.shell ? remoteCore.run("beta-shell", repo, "env", "PS1=$ ", "/bin/sh") : betaAgent,
         options.probes ? remoteCore.run("beta-side", repo, ...agent(remoteRoot, 5)) : undefined,
       ),
     ]);
@@ -1184,6 +1186,58 @@ test.describe("桌面汇总账号下的电脑", () => {
       await expect(page.locator("[data-scene-handoff]")).toHaveCount(0);
     });
   }
+
+  test("另一台电脑经中继：持有的终端 kitty 查询恰好应答一次、窗口像素来自格子 FACTS，kitten icat 画出图片 (SIGO-353)", async ({
+    page,
+  }) => {
+    test.skip(!hc, "需要隔离 core");
+    test.setTimeout(120_000);
+    const { local, localRoot, remote, service } = await twoComputers(page, { shell: true });
+    const screen = await captureScreen(page);
+    await openBrowser(page, localRoot, local.socket, service.origin);
+    for (const [, id] of runDevices(remote.env).output.matchAll(
+      /^\s*([0-9a-f]{12})\s.*New device, unconfirmed$/gm,
+    ))
+      if (id) expect(runDevices(remote.env, "confirm", id).code).toBe(0);
+    const beta = spaceRow(page.locator('[data-slot="sidebar-spaces"]'), "beta");
+    await expect(beta).toBeVisible({ timeout: 30_000 });
+    await beta.click();
+    const title = page.getByRole("region", { name: "Tab bar" }).getByRole("tablist");
+    await expect(title).toHaveAttribute("aria-label", "beta tabs", { timeout: 20_000 });
+    // The beta shell's own pane (the stage keeps other computers' panes mounted off screen).
+    const shell = page.locator('[data-slot="pane-card"]').filter({ hasText: "beta-shell" });
+    const text = () => screen(shell.locator(".terminal-viewport canvas:visible"));
+    await expect.poll(text, { timeout: 20_000 }).toContain("$");
+    const type = async (command: string) => {
+      await shell.getByRole("region", { name: "Terminal screen" }).click();
+      await page.keyboard.type(command);
+      await page.keyboard.press("Enter");
+    };
+
+    // The first key takes control of the remote shell over Relay; the probe's kitty query is answered once by this browser's VT,
+    // and the remote core answers CSI 14 t from the cell pixels this browser reported.
+    await type(`python3 -u ${kittyProbe} 1.5; stty size`);
+    await expect
+      .poll(text, { timeout: 20_000 })
+      .toMatch(/kitty-answers=\d+ window=\S+\s*\n\s*\d+ \d+/);
+    const probed = /kitty-answers=(\d+) window=(\d+)x(\d+)\s*\n\s*(\d+) (\d+)/.exec(await text());
+    const [, answers, width, height, rows, cols] = probed ?? [];
+    expect(answers, await text()).toBe("1");
+    expect(Number(width)).toBeGreaterThan(0);
+    expect(Number(height)).toBeGreaterThan(0);
+
+    test.skip(!kitten, "kitty 的 kitten 不在：只验证了查询应答与像素尺寸");
+    const image = join(remote.root, "magenta.png");
+    writeFileSync(image, magentaPng(96));
+    const size = `--use-window-size ${cols},${rows},${width},${height}`;
+    await type(`${kitten} icat ${size} --detect-support; echo detect=$?`);
+    await expect.poll(text, { timeout: 20_000 }).toMatch(/detect=\d/);
+    expect(await text()).toContain("detect=0");
+    await type(`clear; ${kitten} icat ${size} --align left ${image}; echo AFTER`);
+    await expect.poll(text, { timeout: 20_000 }).toContain("AFTER");
+    await expect.poll(() => magentaArea(page), { timeout: 20_000 }).toBeDefined();
+    await page.screenshot({ path: join(evidenceDir("SIGO-353"), "kitten-icat-relay.png") });
+  });
 
   test("另一台电脑看过的终端常挂在后台；撤权后挂载与画面释放，点同一入口不能再呈现它", async ({
     page,

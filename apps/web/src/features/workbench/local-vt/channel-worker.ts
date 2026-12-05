@@ -51,6 +51,8 @@ interface Route {
   link: RecordLink | "requested" | undefined;
   open: boolean;
   readonly outbox: UpstreamRecord[];
+  /** Record-set revision from this channel's `hello` (SIGO-353): records added by later revisions are sent only once it is known. */
+  revision: number | undefined;
 }
 
 let engine: TerminalEngine | undefined;
@@ -129,7 +131,7 @@ function post(message: FromChannel, transfer: Transferable[] = []) {
 function routeOf(key: string): Route {
   let route = routes.get(key);
   if (!route) {
-    route = { key, link: undefined, open: false, outbox: [] };
+    route = { key, link: undefined, open: false, outbox: [], revision: undefined };
     routes.set(key, route);
   }
   return route;
@@ -234,6 +236,7 @@ function restart(id: number) {
 /** Transport closed: end all mounts on this transport and notify main thread (future mounts will reopen the channel). */
 function closed(route: Route) {
   route.open = false;
+  route.revision = undefined;
   route.outbox.length = 0;
   for (const [id, key] of mountRoutes) if (key === route.key) forget(id);
   post({ t: "end", route: route.key, reason: "closed" });
@@ -265,7 +268,11 @@ function receive(key: string, record: DownstreamRecord) {
     return;
   }
   switch (record.kind) {
-    case "hello":
+    case "hello": {
+      routeOf(key).revision = record.version;
+      for (const [id, routeKey] of mountRoutes) if (routeKey === key) mounts.get(id)?.negotiated();
+      return;
+    }
     case "mounted":
       return;
     case "paste":
@@ -348,6 +355,7 @@ function handle(message: ToChannel) {
             post({ t: "screen", mountId: Number(event.id), buffer: event.buffer });
           else if (event.kind === "clipboard" && event.target === "standard")
             post({ t: "clipboard", mountId: Number(event.id), text: event.text });
+          else if (event.kind === "answer") mounts.get(Number(event.id))?.answer(event.data);
           else if (event.kind === "remount") for (const id of event.ids) restart(Number(id));
           else if (event.kind === "image") {
             const { kind: _kind, id, ...pixels } = event;
@@ -378,6 +386,7 @@ function handle(message: ToChannel) {
             if (focusedMountId === mountId) engine?.setPriority(id);
           },
           resizeEngine: (grid) => engine?.resize(id, grid.cols, grid.rows),
+          revision: () => routes.get(key)?.revision,
         },
       );
       mounts.set(mountId, mount);
@@ -416,12 +425,15 @@ function handle(message: ToChannel) {
     case "resize":
       mounts.get(message.mountId)?.resize({ cols: message.cols, rows: message.rows });
       return;
-    case "cell":
-      if (!mounts.has(message.mountId)) return;
+    case "cell": {
+      const mount = mounts.get(message.mountId);
+      if (!mount) return;
       cells.set(message.mountId, { width: message.width, height: message.height });
-      if (mounts.get(message.mountId)?.engineMounted)
+      if (mount.engineMounted)
         engine?.setCellSize(String(message.mountId), message.width, message.height);
+      mount.setCell(message.width, message.height);
       return;
+    }
     case "redraw":
       if (mounts.has(message.mountId))
         watchRedraw(message.mountId, { cols: message.cols, rows: message.rows });

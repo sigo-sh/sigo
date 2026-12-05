@@ -68,6 +68,8 @@ export type FromWorker =
       readonly target: ClipboardTarget;
       readonly text: string;
     }
+  /** The VT answered a program query (SIGO-353, kitty graphics only); posted right after the write that produced it. */
+  | { readonly t: "answer"; readonly id: string; readonly data: Uint8Array<ArrayBuffer> }
   | { readonly t: "reply"; readonly req: number; readonly value: unknown }
   | { readonly t: "failed"; readonly req: number; readonly reason: string }
   /** Wasm memory exceeded the limit: worker stops processing and waits for main-thread recreation. */
@@ -138,6 +140,13 @@ const fromWorkerSchema: z.ZodType<FromWorker> = z.discriminatedUnion("t", [
     id,
     target: z.enum(["standard", "selection", "primary"]),
     text: z.string(),
+  }),
+  z.object({
+    t: z.literal("answer"),
+    id,
+    data: z.custom<Uint8Array<ArrayBuffer>>(
+      (value) => value instanceof Uint8Array && value.buffer instanceof ArrayBuffer,
+    ),
   }),
   z.object({ t: z.literal("reply"), req: request, value: z.unknown() }),
   z.object({ t: z.literal("failed"), req: request, reason: z.string() }),

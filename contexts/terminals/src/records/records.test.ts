@@ -7,6 +7,9 @@ import {
   MAX_TERMINAL_INPUT_CHUNK_BYTES,
   MAX_TERMINAL_OUTPUT_CHUNK_BYTES,
   MAX_TERMINAL_RECORD_BYTES,
+  MAX_TERMINAL_REPLY_BYTES,
+  TERMINAL_RECORDS_REPLY_VERSION,
+  TERMINAL_RECORDS_VERSION,
   TerminalRecordError,
   TerminalRecordReader,
   decodeDownstreamRecord,
@@ -55,10 +58,19 @@ const upstream: UpstreamRecord[] = [
   { kind: "paste_cancel", mountId: 1, pasteId: 5 },
   { kind: "budget", bytesPerSecond: 2 * 1024 * 1024 },
   { kind: "budget", bytesPerSecond: 0 },
+  { kind: "cell", mountId: 1, width: 18, height: 36 },
+  {
+    kind: "reply",
+    mountId: 1,
+    epoch: 3,
+    seq: 14,
+    data: new TextEncoder().encode("\x1b_Gi=31;OK\x1b\\"),
+  },
 ];
 
 const downstream: DownstreamRecord[] = [
   { kind: "hello", version: 1, maxRecordBytes: MAX_TERMINAL_RECORD_BYTES },
+  { kind: "hello", version: TERMINAL_RECORDS_VERSION, maxRecordBytes: MAX_TERMINAL_RECORD_BYTES },
   { kind: "mounted", mountId: 4 },
   { kind: "unmounted", mountId: 4, reason: "terminal_ended" },
   { kind: "output", mountId: 4, data: Uint8Array.from({ length: 256 }, (_, index) => index) },
@@ -185,6 +197,25 @@ describe("往返编解码", () => {
     ).toBe(wire("0a000000 47 02000000 07000000 04"));
   });
 
+  test("revision 2 records match the documented wire layout (SIGO-353)", () => {
+    // cell 0x0a: mountId u32, width u16, height u16.
+    expect(hex(encodeTerminalRecord({ kind: "cell", mountId: 2, width: 18, height: 36 }))).toBe(
+      wire("09000000 0a 02000000 1200 2400"),
+    );
+    // reply 0x0b: mountId u32, epoch u32, seq u32 (input sequence space), bytes.
+    expect(
+      hex(
+        encodeTerminalRecord({
+          kind: "reply",
+          mountId: 2,
+          epoch: 3,
+          seq: 7,
+          data: Uint8Array.of(0x1b, 0x5f, 0x47),
+        }),
+      ),
+    ).toBe(wire("10000000 0b 02000000 03000000 07000000 1b5f47"));
+  });
+
   test("流式读取：记录被拆在任意位置也能拼回", () => {
     const wire = encodeTerminalRecords(downstream);
     const reader = new TerminalRecordReader(decodeDownstreamRecord);
@@ -193,6 +224,20 @@ describe("往返编解码", () => {
       got.push(...reader.push(wire.subarray(offset, offset + 7)));
     reader.finish();
     expect(got).toEqual(downstream);
+  });
+});
+
+describe("record-set revisions (SIGO-353)", () => {
+  test("revision 2 only adds upstream types: every revision-1 record keeps its bytes", () => {
+    expect(TERMINAL_RECORDS_VERSION).toBeGreaterThanOrEqual(TERMINAL_RECORDS_REPLY_VERSION);
+    expect(TERMINAL_RECORDS_REPLY_VERSION).toBe(2);
+    // A revision-1 client reads the revision-2 hello: the decoder accepts any version >= 1 and old clients ignore the value.
+    const hello = encodeTerminalRecord({
+      kind: "hello",
+      version: TERMINAL_RECORDS_VERSION,
+      maxRecordBytes: MAX_TERMINAL_RECORD_BYTES,
+    });
+    expect(hex(hello)).toBe(wire("07000000 41 0200 40000100"));
   });
 });
 
@@ -275,7 +320,27 @@ describe("非法输入一律失败，不跳过继续", () => {
     expect(failure(() => decodeTerminalRecords(input, "down"))).toBe("unknown_type");
   });
 
+  test("a reply larger than its cap fails on both sides (SIGO-353)", () => {
+    const record = {
+      kind: "reply",
+      mountId: 1,
+      epoch: 1,
+      seq: 1,
+      data: new Uint8Array(MAX_TERMINAL_REPLY_BYTES + 1),
+    } as const;
+    expect(failure(() => encodeTerminalRecord(record))).toBe("too_large");
+    const length = 13 + record.data.length;
+    const raw = new Uint8Array(4 + length);
+    const view = new DataView(raw.buffer);
+    view.setUint32(0, length, true);
+    raw.set([0x0b, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4);
+    expect(failure(() => decodeTerminalRecords(raw, "up"))).toBe("too_large");
+  });
+
   test.each([
+    ["cell width 0", "up", "09000000 0a 01000000 0000 2400"],
+    ["empty reply", "up", "0d000000 0b 01000000 01000000 01000000"],
+    ["reply seq 0", "up", "0e000000 0b 01000000 01000000 00000000 1b"],
     ["mountId 为 0", "up", "05000000 02 00000000"],
     ["尺寸为 0 列", "down", "09000000 45 01000000 0000 1800"],
     [

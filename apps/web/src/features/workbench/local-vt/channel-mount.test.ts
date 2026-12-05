@@ -11,15 +11,17 @@ import type { FromChannel } from "./channel-protocol.ts";
 const other: ControlHolder = { kind: "device", name: "手机" };
 const REFERENCE = { environmentId: "env-1", coreId: "core-1", address: "t7" };
 
-function setup() {
+function setup(options: { revision?: number | undefined } = { revision: 2 }) {
   const sent: UpstreamRecord[] = [];
   const posted: FromChannel[] = [];
   const engine: { cols: number; rows: number }[] = [];
+  const channel = { revision: options.revision };
   const mount = new ChannelMount(7, true, REFERENCE, {
     send: (record) => sent.push(record),
     post: (message) => posted.push(message),
     mountEngine: (grid) => engine.push(grid),
     resizeEngine: (grid) => engine.push(grid),
+    revision: () => channel.revision,
   });
   const control = (
     owner: "none" | "self" | "other",
@@ -50,7 +52,7 @@ function setup() {
       record.kind === "input" ? [`${record.epoch}:${new TextDecoder().decode(record.data)}`] : [],
     );
   const grids = () => posted.flatMap((m) => (m.t === "grid" ? [[m.cols, m.rows]] : []));
-  return { mount, sent, posted, engine, control, receipt, seqs, inputs, grids };
+  return { mount, sent, posted, engine, control, receipt, seqs, inputs, grids, channel };
 }
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -376,4 +378,93 @@ test("引擎重建时本端没持有：重新挂流后不请求接管", () => {
   mount.unmounted();
   control("other", 1);
   expect(posted.filter((m) => m.t === "retake")).toEqual([]);
+});
+
+const KITTY_OK = bytes("\x1b_Gi=31;OK\x1b\\");
+const answers = (sent: UpstreamRecord[]) =>
+  sent.flatMap((record) => (record.kind === "reply" ? [`${record.epoch}:${record.seq}`] : []));
+
+test("query answers (SIGO-353): only the holder sends them; observers, a pending take, and another holder drop them", () => {
+  const { mount, sent, control, receipt } = setup();
+  mount.size(80, 24);
+  control("none", 1);
+  mount.answer(KITTY_OK);
+  control("other", 2);
+  mount.answer(KITTY_OK);
+  expect(answers(sent)).toEqual([]);
+
+  // A take is in flight: the answer belongs to output this client saw before holding, so it is not sent (and not queued).
+  mount.take(1, { cols: 80, rows: 24 });
+  mount.answer(KITTY_OK);
+  control("self", 3, { takeId: 1, take: "taken" });
+  expect(answers(sent)).toEqual([]);
+
+  mount.answer(KITTY_OK);
+  expect(answers(sent)).toEqual(["3:1"]);
+  receipt(1);
+  // Lost control again: later answers are dropped.
+  control("other", 4);
+  mount.answer(KITTY_OK);
+  expect(answers(sent)).toEqual(["3:1"]);
+});
+
+test("query answers across a handoff (SIGO-353): a rejected answer is dropped, never resent, and never triggers a retake; queued input still is", () => {
+  const { mount, sent, posted, control, receipt, inputs } = setup();
+  mount.size(80, 24);
+  control("other", 1);
+  mount.take(1, { cols: 80, rows: 24 });
+  control("self", 2, { takeId: 1, take: "taken" });
+  mount.answer(KITTY_OK);
+  mount.input(bytes("a"));
+  expect(answers(sent)).toEqual(["2:1"]);
+  expect(inputs()).toEqual(["2:a"]);
+
+  // Another client took over before both arrived: the answer is rejected and dropped; the input is put back and a retake is requested.
+  receipt(1, "stale_epoch");
+  expect(posted.filter((message) => message.t === "retake")).toEqual([]);
+  receipt(2, "stale_epoch");
+  expect(posted.filter((message) => message.t === "retake")).toHaveLength(1);
+  control("other", 3);
+  mount.take(2, { cols: 80, rows: 24 });
+  control("self", 4, { takeId: 2, take: "taken" });
+  expect(inputs()).toEqual(["2:a", "4:a"]);
+  expect(answers(sent)).toEqual(["2:1"]);
+  // Neither the dropped answer nor an unknown outcome reaches the user as unsent or unknown input.
+  mount.answer(KITTY_OK);
+  mount.end();
+  expect(posted.filter((message) => message.t === "unsent" || message.t === "unknown")).toEqual([
+    { t: "unknown", mountId: 7, bytes: 1 },
+  ]);
+});
+
+test("query answers and cell pixels wait for a revision-2 Companion (SIGO-353): an old Companion never sees records it would reject", () => {
+  const { mount, sent, control, channel } = setup({ revision: undefined });
+  mount.open();
+  mount.setCell(18, 36);
+  mount.size(80, 24);
+  mount.take(1, { cols: 80, rows: 24 });
+  control("self", 1, { takeId: 1, take: "taken" });
+  mount.answer(KITTY_OK);
+  // hello from a revision-1 Companion.
+  channel.revision = 1;
+  mount.negotiated();
+  mount.answer(KITTY_OK);
+  expect(sent.filter((record) => record.kind === "cell" || record.kind === "reply")).toEqual([]);
+
+  // The same client on a revision-2 Companion: cell pixels go once per value and again for a fresh stream.
+  channel.revision = 2;
+  mount.negotiated();
+  mount.setCell(18, 36);
+  mount.answer(KITTY_OK);
+  mount.setCell(20, 40);
+  mount.open();
+  expect(
+    sent.flatMap((record) =>
+      record.kind === "cell"
+        ? [`${record.width}x${record.height}`]
+        : record.kind === "reply"
+          ? ["reply"]
+          : [],
+    ),
+  ).toEqual(["18x36", "reply", "20x40", "20x40"]);
 });

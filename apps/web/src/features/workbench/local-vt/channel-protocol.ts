@@ -75,7 +75,10 @@ export const toChannelSchema = z.discriminatedUnion("t", [
   /** Take control + RESIZE (without waiting for receipt); subsequent input queues in worker until epoch confirmation. */
   z.strictObject({ t: z.literal("take"), mountId, takeId: mountId, cols: size, rows: size }),
   z.strictObject({ t: z.literal("resize"), mountId, cols: size, rows: size }),
-  /** Cell size in device pixels for kitty image geometry in the local VT (SIGO-304); not sent to Companion. */
+  /**
+   * Cell size in device pixels for kitty image geometry in the local VT (SIGO-304); also sent to Companion as a `cell` record so core can answer
+   * pixel-size queries while this client holds the terminal (SIGO-353).
+   */
   z.strictObject({ t: z.literal("cell"), mountId, width: pixels, height: pixels }),
   /** Click fallback (SIGO-299): reply `redrawn` once the program finishes redrawing at this size (output pauses after PTY reaches this size). */
   z.strictObject({ t: z.literal("redraw"), mountId, cols: size, rows: size }),

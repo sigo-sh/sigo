@@ -11,15 +11,20 @@
 // - Image chunks share the input sequence space and are acknowledged per chunk (review B6); when rejected, put the whole image back and resend once like input.
 // - After parse engine OOM or crash rebuild (terminal becomes blank): unmount and remount the same mountId so Companion replays a full screen;
 //   late output and unmounted from the old stream are ignored, and if this client previously held control, ask the main thread to retake (review B2).
+// - Program query answers from the local VT (SIGO-353, kitty graphics only) go upstream only while this client holds input control (owner self, no take
+//   or retake pending) and only on a Companion that announced record revision 2; observers drop them. They share the input sequence space and are
+//   receipted, but a rejected or unknown answer is dropped, never replayed: it belongs to the query it followed, and the new holder answers later queries.
+// - Cell pixels go to Companion as a `cell` record (revision 2) whenever they change or the mount (re)opens; Companion reports them to core only under a lease.
 // Epoch, takeId, seq, and chunking are reconciled by MountUplink in `@sigo/terminals/client` (shared with mobile).
 // Independent of transport and parse engine: effects go through ports so unit tests drive this directly.
 import { MountUplink } from "@sigo/terminals/client";
-import type {
-  ControlRecord,
-  InputReceipt,
-  TerminalGrid,
-  TerminalReference,
-  UpstreamRecord,
+import {
+  TERMINAL_RECORDS_REPLY_VERSION,
+  type ControlRecord,
+  type InputReceipt,
+  type TerminalGrid,
+  type TerminalReference,
+  type UpstreamRecord,
 } from "@sigo/terminals/contract";
 
 import type { FromChannel, ToChannel } from "./channel-protocol.ts";
@@ -35,6 +40,9 @@ type ImageMessage = Extract<ToChannel, { t: "image" }>;
 type Sending =
   | { readonly kind: "input"; readonly data: Uint8Array; readonly resent?: true }
   | { readonly kind: "image"; readonly image: ImageMessage; readonly resent?: true };
+/** An answer awaiting its receipt (SIGO-353): tracked only so its receipt resolves; never queued, resent, or reported. */
+type Answer = { readonly kind: "answer" };
+type Tracked = Sending | Answer;
 
 export interface ChannelMountPorts {
   send(record: UpstreamRecord): void;
@@ -42,6 +50,8 @@ export interface ChannelMountPorts {
   /** Mount the local engine when size is first known. */
   mountEngine(grid: TerminalGrid): void;
   resizeEngine(grid: TerminalGrid): void;
+  /** Record-set revision this mount's Companion announced in `hello` (undefined until it arrives, SIGO-353). */
+  revision(): number | undefined;
 }
 
 const same = (a: TerminalGrid | undefined, b: TerminalGrid | undefined) =>
@@ -51,7 +61,7 @@ export class ChannelMount {
   readonly id: number;
   readonly #reference: TerminalReference;
   readonly #ports: ChannelMountPorts;
-  readonly #uplink: MountUplink<Sending>;
+  readonly #uplink: MountUplink<Tracked>;
   /** Pane is visible (foreground tab or workbench scene slot); in background tabs, local terminal leases are suspended and owner is none. */
   #visible: boolean;
   #owner: ControlRecord["owner"] = "none";
@@ -70,6 +80,9 @@ export class ChannelMount {
   #restarting = false;
   /** Held by this client before stream restart: ask main thread to retake once new stream control arrives. */
   #retakeAfterRestart = false;
+  /** Cell size in device pixels from the renderer, and the value last sent to Companion on the current stream. */
+  #cell: { width: number; height: number } | undefined;
+  #sentCell: { width: number; height: number } | undefined;
 
   constructor(
     id: number,
@@ -96,7 +109,7 @@ export class ChannelMount {
     return this.#uplink.pendingTake !== undefined || this.#awaitingTake;
   }
 
-  /** Mount this terminal on Companion. */
+  /** Mount this terminal on Companion (a fresh stream on Companion knows no cell size yet, so it is sent again). */
   open() {
     this.#ports.send({
       kind: "mount",
@@ -104,6 +117,41 @@ export class ChannelMount {
       visible: this.#visible,
       reference: this.#reference,
     });
+    this.#sentCell = undefined;
+    this.#sendCell();
+  }
+
+  /** Companion's `hello` arrived on this mount's channel: send what its revision accepts. */
+  negotiated() {
+    this.#sendCell();
+  }
+
+  /** Renderer cell size in device pixels (SIGO-304); reported to Companion for core's pixel-size answers (SIGO-353). */
+  setCell(width: number, height: number) {
+    this.#cell = { width, height };
+    this.#sendCell();
+  }
+
+  /**
+   * The local VT answered a program query (SIGO-353). Sent only while this client holds input control with no take pending, on a revision-2
+   * Companion; otherwise dropped (observers never answer). Not retried on rejection.
+   */
+  answer(data: Uint8Array) {
+    if (!this.#accepts() || this.#owner !== "self" || this.#holding || this.#restarting) return;
+    const record = this.#uplink.reply(data, { kind: "answer" });
+    if (record) this.#ports.send(record);
+  }
+
+  #accepts(): boolean {
+    return (this.#ports.revision() ?? 0) >= TERMINAL_RECORDS_REPLY_VERSION;
+  }
+
+  #sendCell() {
+    const cell = this.#cell;
+    if (!cell || cell.width < 1 || cell.height < 1 || !this.#accepts()) return;
+    if (this.#sentCell?.width === cell.width && this.#sentCell.height === cell.height) return;
+    this.#sentCell = cell;
+    this.#ports.send({ kind: "cell", mountId: this.id, width: cell.width, height: cell.height });
   }
 
   /** Terminal is blank after engine rebuild: unmount and remount the same mountId so Companion restarts from a full screen. */
@@ -216,7 +264,8 @@ export class ChannelMount {
   receipt(record: InputReceipt) {
     const answer = this.#uplink.receipt(record);
     // Already put back in queue with an earlier rejected item (or mount already ended): ignore this receipt.
-    if (!answer || answer.result === "accepted") return;
+    // A query answer's receipt only settles it: a rejected answer is dropped, never resent (SIGO-353).
+    if (!answer || answer.result === "accepted" || answer.token.kind === "answer") return;
     const retry = answer.reason === "stale_epoch" || answer.reason === "not_held";
     if (!retry) {
       // Unwritable or mount gone: only this item is unsent (remaining chunks of the same image are cancelled with it), while others wait for their receipts.
@@ -227,7 +276,7 @@ export class ChannelMount {
       return;
     }
     // Later items sent in the same epoch will also be rejected: reclaim together (remaining chunks of the same image are cancelled with it).
-    const rejected = [answer.token, ...this.#uplink.takeInflight(record.seq)].filter(
+    const rejected = [answer.token, ...sendings(this.#uplink.takeInflight(record.seq))].filter(
       (item, index, all) => all.indexOf(item) === index,
     );
     const back: Sending[] = [];
@@ -264,7 +313,7 @@ export class ChannelMount {
    * report `unknown` and never replay.
    */
   end() {
-    this.#reportUnknown(...this.#uplink.takeInflight());
+    this.#reportUnknown(...sendings(this.#uplink.takeInflight()));
     this.discard();
   }
 
@@ -335,4 +384,9 @@ export class ChannelMount {
         : this.#uplink.image(item.image, item);
     for (const record of records) this.#ports.send(record);
   }
+}
+
+/** Drop answers from reclaimed in-flight tokens: they are neither resent nor reported to the user (SIGO-353). */
+function sendings(tokens: Tracked[]): Sending[] {
+  return tokens.filter((token): token is Sending => token.kind !== "answer");
 }

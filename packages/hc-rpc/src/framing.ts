@@ -10,6 +10,11 @@ export const FRAME_KIND = {
   CREDIT: 1,
   CLOSE: 2,
   RESIZE: 3,
+  FOCUS: 4,
+  /** Viewer display facts as JSON (`{"cell":[w,h]}` cell pixels); core answers pixel-size queries from them (SIGO-353). */
+  FACTS: 5,
+  /** Terminal-generated answers to program queries; not counted as human activity. Use only when attach reported `automatic_input`. */
+  AUTOMATIC_INPUT: 6,
 } as const;
 
 export type FrameKind = (typeof FRAME_KIND)[keyof typeof FRAME_KIND];

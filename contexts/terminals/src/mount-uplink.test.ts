@@ -144,4 +144,28 @@ describe("MountUplink：Web worker 与手机共用的上行对账", () => {
     ).toBeUndefined();
     expect(uplink.takeInflight()).toEqual(["next"]);
   });
+
+  test("a query reply is one record in the input sequence space with the current epoch (SIGO-353)", () => {
+    const uplink = new MountUplink<string>(3);
+    uplink.control(control(4));
+    uplink.input(Uint8Array.of(1), "key");
+    const reply = uplink.reply(Uint8Array.of(0x1b, 0x5f, 0x47), "reply");
+    expect(reply).toMatchObject({ kind: "reply", mountId: 3, epoch: 4, seq: 2 });
+    expect(
+      uplink.receipt({
+        kind: "input_receipt",
+        mountId: 3,
+        seq: 2,
+        result: "rejected",
+        reason: "stale_epoch",
+      }),
+    ).toEqual({ token: "reply", result: "rejected", reason: "stale_epoch" });
+  });
+
+  test("empty or oversized replies produce no record and consume no sequence number (SIGO-353)", () => {
+    const uplink = new MountUplink<string>(3);
+    expect(uplink.reply(new Uint8Array(0), "empty")).toBeUndefined();
+    expect(uplink.reply(new Uint8Array(4 * 1024 + 1), "big")).toBeUndefined();
+    expect(uplink.input(Uint8Array.of(1), "key")[0]).toMatchObject({ seq: 1 });
+  });
 });

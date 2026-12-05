@@ -340,10 +340,50 @@ export class TerminalControl {
     return this.#send(session, reference, { kind: "data", data });
   }
 
+  /**
+   * Write the local VT's answer to a program query (SIGO-353, kitty graphics) with this receipt: same lease rules as input, sent to core as
+   * automatic input and not recorded as a human takeover or reply. Observers and suspended leases get `conflict`, so they never answer.
+   */
+  answer(
+    session: string,
+    reference: ControlVersion & ControlReceipt,
+    data: Uint8Array,
+  ): "accepted" | "conflict" | "unavailable" | "unknown" {
+    return this.#send(session, reference, { kind: "automatic", data });
+  }
+
+  /**
+   * Report this stream's cell size in device pixels to core (FACTS, SIGO-353) on the active stream its lease opened, suspended or not:
+   * core answers pixel-size queries from the active viewer's facts. Returns conflict when this stream holds no lease with this receipt.
+   */
+  facts(
+    session: string,
+    reference: { streamId: string; receipt: string },
+    cell: { width: number; height: number },
+  ): "accepted" | "conflict" | "unavailable" {
+    const observer = this.#observers.get(reference.streamId);
+    const lease = observer?.group.lease;
+    if (
+      !observer ||
+      observer.session !== session ||
+      !lease?.active ||
+      lease.streamId !== reference.streamId ||
+      lease.receipt !== reference.receipt
+    )
+      return "conflict";
+    try {
+      return lease.active.send({ kind: "facts", cell: [cell.width, cell.height] })
+        ? "accepted"
+        : "unavailable";
+    } catch {
+      return "unavailable";
+    }
+  }
+
   #send(
     session: string,
     reference: ControlVersion & ControlReceipt,
-    command: { kind: "data"; data: Uint8Array } | ({ kind: "resize" } & TerminalGrid),
+    command: { kind: "data" | "automatic"; data: Uint8Array } | ({ kind: "resize" } & TerminalGrid),
   ): "accepted" | "conflict" | "unavailable" | "unknown" {
     const held = this.#heldLease(session, reference);
     if (!held) return "conflict";
