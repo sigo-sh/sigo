@@ -180,12 +180,11 @@ test.describe("经中继读另一台电脑的布局", () => {
   let root: string | undefined;
 
   test.afterEach(async () => {
-    // Stepwise cleanup: stop core and remove dir even if an earlier step throws.
     await cleanUp(
       () => linked?.dispose(),
       () => core?.stop(),
-      () => root && rmSync(root, { recursive: true, force: true }),
     );
+    if (root) rmSync(root, { recursive: true, force: true });
     linked = undefined;
     core = undefined;
     root = undefined;
@@ -285,12 +284,11 @@ test.describe("经中继对另一台电脑新建 Space 和终端", () => {
   let root: string | undefined;
 
   test.afterEach(async () => {
-    // Stepwise cleanup: stop core and remove dir even if an earlier step throws.
     await cleanUp(
       () => linked?.dispose(),
       () => core?.stop(),
-      () => root && rmSync(root, { recursive: true, force: true }),
     );
+    if (root) rmSync(root, { recursive: true, force: true });
     linked = undefined;
     core = undefined;
     root = undefined;
@@ -459,12 +457,11 @@ test.describe("Web 经 Companion 的仓库投影", () => {
   let root: string | undefined;
 
   test.afterEach(async () => {
-    // Stepwise cleanup: stop core and remove dir even if an earlier step throws.
     await cleanUp(
       () => linked?.dispose(),
       () => core?.stop(),
-      () => root && rmSync(root, { recursive: true, force: true }),
     );
+    if (root) rmSync(root, { recursive: true, force: true });
     linked = undefined;
     core = undefined;
     root = undefined;
@@ -571,18 +568,21 @@ test.describe("桌面汇总账号下的电脑", () => {
   let root: string | undefined;
   let app: ElectronApplication | undefined;
   let companion: ReturnType<typeof runCompanion> | undefined;
+  let browserLocal: LocalEnvironment | undefined;
   const cores: ReturnType<typeof isolatedCore>[] = [];
 
   test.afterEach(async () => {
-    // Stepwise cleanup: stop Companion, core, and remove dir even if an earlier step throws.
+    // Attempt every stop and preserve the state directory if any exit cannot be confirmed (SIGO-381).
     await cleanUp(
       () => app?.close(),
+      () => browserLocal?.dispose(),
       () => companion?.stop(),
       () => site?.dispose(),
       ...cores.splice(0).map((core) => () => core.stop()),
-      () => root && rmSync(root, { recursive: true, force: true }),
     );
+    if (root) rmSync(root, { recursive: true, force: true });
     app = undefined;
+    browserLocal = undefined;
     companion = undefined;
     site = undefined;
     root = undefined;
@@ -695,11 +695,6 @@ test.describe("桌面汇总账号下的电脑", () => {
     };
   }
 
-  let browserLocal: LocalEnvironment | undefined;
-  test.afterEach(async () => {
-    await browserLocal?.dispose();
-    browserLocal = undefined;
-  });
   async function openBrowser(page: Page, localRoot: string, coreSocket: string, service: URL) {
     browserLocal = await startLocalEnvironment({
       root: localRoot,

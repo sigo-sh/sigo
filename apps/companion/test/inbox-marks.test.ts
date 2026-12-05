@@ -207,3 +207,60 @@ test("run：到点自己醒来，不需要投影变化", async () => {
   shutdown.abort();
   await running;
 });
+
+test("run: a failing storage write is reported and contained instead of rejecting (SIGO-381)", async () => {
+  const errors: unknown[] = [];
+  const { directory, marks } = open({ snoozeMs: 60_000 });
+  const failing = new InboxMarks(directory, "env", { onError: (error) => errors.push(error) });
+  cleanup.push(() => failing.close());
+  const { source, set } = projection();
+  set([entry("t1")]);
+  marks.mark("read", entry("t1"));
+  const shutdown = new AbortController();
+  cleanup.push(() => shutdown.abort());
+  let settled = false;
+  const running = failing.run(source, shutdown.signal).finally(() => {
+    settled = true;
+  });
+  // Simulate the state directory's database failing underneath the loop (e.g. removed during teardown).
+  const db = new DatabaseSync(join(directory, "notifications.sqlite"));
+  cleanup.push(() => db.close());
+  db.exec("DROP TABLE inbox_marks");
+  set([]);
+  await expect.poll(() => errors.length).toBeGreaterThan(0);
+  expect(String(errors[0])).toMatch(/no such table/);
+  // The loop keeps waiting for the next change and retries rather than crashing the host process.
+  set([entry("t2")]);
+  await expect.poll(() => errors.length).toBeGreaterThan(1);
+  expect(settled).toBe(false);
+  shutdown.abort();
+  await expect(running).resolves.toBeUndefined();
+});
+
+test("run: close() ends the loop without touching the closed database (SIGO-381)", async () => {
+  const errors: unknown[] = [];
+  const directory = mkdtempSync(join(tmpdir(), "sigo-marks-"));
+  cleanup.push(() => rmSync(directory, { recursive: true, force: true }));
+  const marks = new InboxMarks(directory, "env", { onError: (error) => errors.push(error) });
+  const { source, set } = projection();
+  set([entry("t1")]);
+  const running = marks.run(source, new AbortController().signal);
+  marks.mark("snooze", entry("t1"));
+  marks.close();
+  marks.close();
+  await expect(running).resolves.toBeUndefined();
+  // Late projection changes after close no longer reach the database.
+  set([]);
+  marks.settle(source);
+  expect(errors).toEqual([]);
+});
+
+test("run: an unexpected projection failure rejects the loop", async () => {
+  const { marks } = open();
+  const { source } = projection();
+  const failure = new Error("Projection failed");
+  source.current = () => {
+    throw failure;
+  };
+  await expect(marks.run(source, new AbortController().signal)).rejects.toBe(failure);
+});

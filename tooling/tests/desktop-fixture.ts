@@ -8,6 +8,7 @@ import { followDesktopSignIn } from "../../apps/relay/test/desktop.ts";
 import type { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import type { TestService } from "../../apps/relay/test/service.ts";
 import { skipLocalOnboarding } from "./companion-fixture.ts";
+import { waitForProcessesExit } from "./core-fixture.ts";
 
 // Desktop app fixture: launches Electron with isolated HOME/XDG/state directories, stubs the system browser, and delivers sign-in deep links directly.
 
@@ -120,11 +121,22 @@ export async function launchDesktop(
   app.on("window", (window) => void reduceMotion(window));
   await Promise.all(app.windows().map(reduceMotion));
   // Quitting while online requires confirmation (intercepted by before-quit), and Playwright's close() goes through app.quit():
-  // allow the stub to choose "quit" before closing so the default cancel does not hang close(). Ignore if app has already exited.
+  // allow the stub to choose "quit" before closing so the default cancel does not hang close().
+  // close() resolves once the main process is gone, but child processes (the utility-process Companion writing into the state
+  // directory) may still be exiting: wait for all of them so callers can remove the directory safely (SIGO-381).
   const close = app.close.bind(app);
   app.close = async () => {
-    await answerQuitDialog(app, "quit").catch(() => undefined);
-    await close();
+    let pids: number[];
+    try {
+      await answerQuitDialog(app, "quit");
+      pids = await app.evaluate(({ app: electronApp }) =>
+        electronApp.getAppMetrics().map(({ pid }) => pid),
+      );
+    } finally {
+      // Attempt to close even when the process list cannot be captured. Let that failure block state deletion.
+      await close();
+    }
+    await waitForProcessesExit(pids, "desktop process");
   };
   return app;
 }
