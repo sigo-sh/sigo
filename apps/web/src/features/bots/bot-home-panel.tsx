@@ -38,6 +38,7 @@ import {
   StatusDot,
 } from "../../ui/index.ts";
 import { useNow } from "../workbench/use-now.ts";
+import { BotModelSettingsSection } from "./bot-model-settings.tsx";
 
 type HomeTab = "tasks" | "materials";
 
@@ -116,6 +117,7 @@ function TaskRow({
  * (autonomy level, non-delegable guardrails, pause/resume, delete confirmation).
  */
 export function BotHomePanel({
+  environmentId,
   bot,
   tasks,
   documents,
@@ -131,6 +133,7 @@ export function BotHomePanel({
   onDelete,
   connectedServicesSlot,
 }: {
+  environmentId: string;
   bot: BotSummary;
   tasks: readonly BotTask[];
   documents: readonly BotDocument[];
@@ -345,6 +348,8 @@ export function BotHomePanel({
                 ))}
               </div>
             </section>
+
+            <BotModelSettingsSection environmentId={environmentId} botId={bot.id} />
 
             <section aria-label="Bot settings" className="flex flex-col gap-1.5">
               <h3 className="m-0 px-1 text-body font-bold text-fg">Bot settings</h3>

@@ -16,6 +16,7 @@ import { CONNECTOR_ROUTES } from "./connectors-api.ts";
 import { DEVICE_ROUTES, deviceAccess } from "./device-api.ts";
 import { readJson, reject, send, workbenchRequest, writeResponse } from "./http-io.ts";
 import { INBOX_ROUTES } from "./inbox-api.ts";
+import { MODEL_ACCESS_ROUTES } from "./model-access-api.ts";
 import { OWNER_ROUTES } from "./owner-api.ts";
 import { handleWorkbenchApi, MAX_WORKBENCH_BODY_BYTES } from "./workbench.ts";
 
@@ -32,6 +33,7 @@ const API_ROUTES: Readonly<Record<string, ApiRoute>> = {
   ...INBOX_ROUTES,
   ...BOT_ROUTES,
   ...CONNECTOR_ROUTES,
+  ...MODEL_ACCESS_ROUTES,
 };
 
 /**

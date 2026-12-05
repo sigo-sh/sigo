@@ -26,6 +26,7 @@
     "@sigo/connectors": "workspace:*",
     "@sigo/environment": "workspace:*",
     "@sigo/layout": "workspace:*",
+    "@sigo/model-access": "workspace:*",
     "@sigo/notifications": "workspace:*",
     "@sigo/pi-brain-adapter": "workspace:*",
     "@sigo/relay": "workspace:*",
