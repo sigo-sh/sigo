@@ -806,6 +806,7 @@ export function BotChatView({
 
       {homeOpen && (
         <BotHomePanel
+          environmentId={environmentId}
           bot={bot}
           tasks={tasks}
           decisionCards={decisionCards}
