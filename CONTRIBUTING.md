@@ -69,11 +69,14 @@ pnpm exec playwright test --config tooling/tests/playwright.config.ts tooling/te
 # Run real-core acceptance tests against an isolated herdr-core instance
 SIGO_TEST_HC="$(command -v hc)" pnpm test
 
+# Perf lane: per-frame and latency budgets that CI skips (run before landing rendering, switching, or input-latency changes)
+SIGO_TEST_PERF=1 SIGO_TEST_HC="$(command -v hc)" pnpm exec playwright test --config tooling/tests/playwright.config.ts --project=web --grep @perf
+
 # Reproduce the full local gate (fast gate + full Playwright E2E suite)
 pnpm check:full
 ```
 
-For day-to-day work, run `pnpm check` plus the Playwright specs relevant to your change; CI runs the full Web E2E suite (against fixtures and against a real isolated core), Desktop, and Gallery regression suites automatically.
+For day-to-day work, run `pnpm check` plus the Playwright specs relevant to your change; CI runs the full Web E2E suite (against fixtures and against a real isolated core), Desktop, and Gallery regression suites automatically. CI skips the perf lane (`@perf`): hosted runners cannot hold per-frame and latency budgets, so run it locally on an idle machine when your change touches rendering, switching, or input latency.
 
 ## Coding standards
 
