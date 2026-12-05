@@ -39,6 +39,10 @@ export function migrationStageR2Key(accountId: string, migrationId: string): str
   return `migrations/${accountId}/${migrationId}.enc`;
 }
 
+export function botMigrationSnapshotR2Key(environmentId: string, botId: string): string {
+  return `migration-snapshots/${environmentId}/${botId}.enc`;
+}
+
 function readSnapshotRowId(environmentId: string, botId: string): string {
   return `${environmentId}:${botId}`;
 }

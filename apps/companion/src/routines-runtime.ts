@@ -175,6 +175,14 @@ export function createRoutinesRuntime(deps: {
   readonly modelAccess: ModelAccessService;
   readonly relayOrigin: () => URL | undefined;
   readonly signEnvironmentMessage: (message: string) => Promise<string>;
+  readonly onRoutineHitNotification?: (input: {
+    readonly botId: string;
+    readonly routine: RoutineSummary;
+    readonly triggerSummary: string;
+    readonly outputText: string;
+    readonly turnId?: string | undefined;
+  }) => void;
+  readonly onBotMuteChanged?: ((botId: string, muted: boolean) => void) | undefined;
   readonly testOptions?: CompanionRoutinesTestOptions | undefined;
 }): RoutinesRuntime {
   const clock = deps.testOptions?.now ?? (() => Date.now());
@@ -339,9 +347,11 @@ export function createRoutinesRuntime(deps: {
         });
       },
       onNotifyRoutineHit(input) {
+        deps.onRoutineHitNotification?.(input);
         deps.testOptions?.onRoutineNotification?.(input);
       },
     },
+    ...(deps.onBotMuteChanged !== undefined && { onBotMuteChanged: deps.onBotMuteChanged }),
     onOpenAutomationSettingCard({ botId, proposalId, payload }) {
       const bots = deps.getBots();
       if (!bots) return undefined;

@@ -24,10 +24,16 @@ import {
 } from "@sigo/bots/contract";
 import {
   botArchivePageAad,
+  botMigrationSnapshotAad,
   botPresenceSnapshotAad,
   botReadSnapshotAad,
   decryptE2eJson,
 } from "@sigo/cloud-environments/contract";
+import {
+  connectConnectorToken,
+  listConnectors,
+  type ConnectorApiTransport,
+} from "@sigo/connectors/client";
 import { createRoutine, listRoutines, type RoutineApiTransport } from "@sigo/routines/client";
 import { listSkills, saveSkill, type SkillApiTransport } from "@sigo/skills/client";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
@@ -133,8 +139,9 @@ async function startCompanionWithOwner(options: {
   };
   const skillTransport: SkillApiTransport = { postJson };
   const routineTransport: RoutineApiTransport = { postJson };
+  const connectorTransport: ConnectorApiTransport = { postJson };
 
-  return { companion, origin, botTransport, skillTransport, routineTransport };
+  return { companion, origin, botTransport, skillTransport, routineTransport, connectorTransport };
 }
 
 describe("Companion E2E zero-wake snapshots & Local <-> Cloud Bot migration", () => {
@@ -243,6 +250,81 @@ describe("Companion E2E zero-wake snapshots & Local <-> Cloud Bot migration", ()
     );
     expect(decryptedPage.items.length).toBe(firstPageRef.itemCount);
     expect(decryptedPage.fromSeq).toBe(1);
+
+    // Zero-wake E2E migration snapshot was also uploaded with zero plaintext!
+    const migSnapPath = `PUT /v1/environments/${local.companion.environmentId}/bots/${created.bot.id}/migration-snapshot`;
+    const rawMigSnap = received.get(migSnapPath);
+    expect(rawMigSnap).toBeDefined();
+    const migUpload = JSON.parse(rawMigSnap!) as { snapshotSeq: number; ciphertext: string };
+    const decryptedMig = (await decryptE2eJson({
+      keyBase64Url: snapshotKey.keyBase64Url,
+      aad: botMigrationSnapshotAad(
+        local.companion.environmentId,
+        created.bot.id,
+        migUpload.snapshotSeq,
+      ),
+      ciphertext: migUpload.ciphertext,
+    })) as { version: number; core: { bot: { id: string; name: string } } };
+    expect(decryptedMig.version).toBe(1);
+    expect(decryptedMig.core.bot.id).toBe(created.bot.id);
+    expect(decryptedMig.core.bot.name).toBe("Iris");
+  });
+
+  test("Companion cloud reporter sends signed heartbeats with nextWakeAt and triggers snapshot flush + hibernate on quota exhaustion", async () => {
+    const requests: Array<{ method: string; url: string; body: Record<string, unknown> }> = [];
+    const relayStub = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        const raw = Buffer.concat(chunks).toString("utf8");
+        const parsed = raw.trim() ? (JSON.parse(raw) as Record<string, unknown>) : {};
+        requests.push({ method: req.method ?? "GET", url: req.url ?? "/", body: parsed });
+        if ((req.url ?? "").endsWith("/heartbeat")) {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ warning80: true, quotaExhausted: true }));
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: true }));
+      });
+    });
+    stubServers.push(relayStub);
+    await new Promise<void>((resolve) => relayStub.listen(0, "127.0.0.1", () => resolve()));
+    const addr = relayStub.address();
+    if (!addr || typeof addr === "string") throw new Error("Expected TCP address.");
+    const relayOrigin = new URL(`http://127.0.0.1:${addr.port}`);
+
+    let quotaCallbackFired = false;
+    const stateDirectory = join(root, "state-cloud-reporter");
+    const started = await startCompanion({
+      host: "cli",
+      stateDirectory,
+      coreSockets: [join(root, "missing-core.sock")],
+      port: 0,
+      webAssets: assets,
+      relayOrigin,
+      cloudReporter: {
+        enabled: true,
+        intervalMs: 60_000,
+        onQuotaExhausted: () => {
+          quotaCallbackFired = true;
+        },
+      },
+    });
+    if (started.kind !== "started") throw new Error("Expected started companion.");
+    running.push(started.companion);
+
+    const hbResult = await started.companion.reportCloudHeartbeatNow(45);
+    expect(hbResult.sent).toBe(true);
+    expect(hbResult.quotaExhausted).toBe(true);
+    expect(quotaCallbackFired).toBe(true);
+
+    const heartbeatReq = requests.find((r) => r.url.endsWith("/heartbeat"));
+    const hibernateReq = requests.find((r) => r.url.endsWith("/hibernate"));
+    expect(heartbeatReq?.body["runtimeSecondsDelta"]).toBe(45);
+    expect(heartbeatReq?.body).toHaveProperty("nextWakeAt");
+    expect(hibernateReq).toBeDefined();
+    expect(hibernateReq?.body).toHaveProperty("nextWakeAt");
   });
 
   test("migrates Bot E2E-encrypted between Local and Cloud Companions, preserving pending acceptance, Skills, Routines, SOUL/MEMORY, and returning webhook repoint targets", async () => {
@@ -289,6 +371,29 @@ describe("Companion E2E zero-wake snapshots & Local <-> Cloud Bot migration", ()
       trigger: { kind: "webhook" },
     });
     expect(routineCreated.oneTimeWebhookUrl).toContain("/wh/wh_");
+
+    // Connect a GitHub token on the source environment bound to this Bot (credentials are NEVER migrated,
+    // so destination must create a credential-free `reauth_required` placeholder + `disabled` grant!).
+    const fakeGithub = createServer((req, res) => {
+      if (req.url === "/user") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ id: 9001, login: "octocat" }));
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    stubServers.push(fakeGithub);
+    await new Promise<void>((resolve) => fakeGithub.listen(0, "127.0.0.1", () => resolve()));
+    const ghAddr = fakeGithub.address();
+    if (!ghAddr || typeof ghAddr === "string") throw new Error("Expected fake GitHub address.");
+    await connectConnectorToken(local.connectorTransport, {
+      connectorId: "github",
+      token: "ghp_source_only_secret_token",
+      apiBaseUrlOverride: `http://127.0.0.1:${ghAddr.port}`,
+      botId,
+      grantLevel: "write",
+    });
 
     // Create 1 active in_progress task AND 1 task pending acceptance (needs_you with Delivery proof).
     const runningTask = await createBotTask(local.botTransport, {
@@ -391,5 +496,18 @@ describe("Companion E2E zero-wake snapshots & Local <-> Cloud Bot migration", ()
 
     const destRoutines = await listRoutines(cloud.routineTransport, { botId });
     expect(destRoutines.routines.some((r) => r.name === "Sentry webhook")).toBe(true);
+
+    // Migrated connector grants must NOT transfer secrets; destination creates a `reauth_required`
+    // placeholder connection and binds an `off` grant until re-authorized!
+    const destConnectors = await listConnectors(cloud.connectorTransport, { botId });
+    const migratedConn = destConnectors.connections.find(
+      (c) => c.connectorId === "github" && c.externalAccountId === "github:9001",
+    );
+    expect(migratedConn).toBeDefined();
+    expect(migratedConn?.status).toBe("reauth_required");
+    const migratedGrant = destConnectors.grants.find(
+      (g) => g.botId === botId && g.connectionId === migratedConn?.id,
+    );
+    expect(migratedGrant?.level).toBe("off");
   });
 });

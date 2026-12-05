@@ -29,7 +29,7 @@ import {
   type BotConversationViewState,
 } from "@sigo/bots/headless";
 import { randomUUID } from "expo-crypto";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { createMobileBotTransport } from "../environment-api.ts";
 import { mobileDeviceLabel } from "../environment/device-label.ts";
@@ -104,14 +104,12 @@ export function useBotConversation({
   const [loadedPageIds, setLoadedPageIds] = useState<readonly string[]>([]);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
 
-  const transport = useMemo(
-    () => createMobileBotTransport(relayConnectionFor(service, environmentId)),
-    [service, environmentId],
-  );
+  const transport = createMobileBotTransport(relayConnectionFor(service, environmentId));
 
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController();
+    const effectTransport = createMobileBotTransport(relayConnectionFor(service, environmentId));
 
     async function loadZeroWakeSnapshot(): Promise<boolean> {
       try {
@@ -161,7 +159,7 @@ export function useBotConversation({
       while (!controller.signal.aborted) {
         try {
           if (attempt === 0) {
-            const initial = await getBot(transport, botId, controller.signal);
+            const initial = await getBot(effectTransport, botId, controller.signal);
             if (!controller.signal.aborted) {
               setState(initialBotConversationViewState(initial));
               setReadOnlySource("live");
@@ -170,10 +168,10 @@ export function useBotConversation({
               setQuotaExhausted(initial.bot.status === "quota_exhausted");
               setLoading(false);
               setError(null);
-              void syncMobileSnapshotKey(environmentId, transport);
+              void syncMobileSnapshotKey(environmentId, effectTransport);
             }
           }
-          await streamBots(transport, {
+          await streamBots(effectTransport, {
             botId,
             signal: controller.signal,
             onEvent: (event) => {
@@ -213,7 +211,7 @@ export function useBotConversation({
     return () => {
       controller.abort();
     };
-  }, [service, environmentId, transport, botId, active, avoidWake]);
+  }, [service, environmentId, botId, active, avoidWake]);
 
   // Mark conversation read whenever new messages arrive while visible (skip on zero-wake snapshot reads).
   const hasBot = state.bot !== undefined;
@@ -223,10 +221,21 @@ export function useBotConversation({
     if (!active || !hasBot || readOnlySource === "snapshot" || avoidWake || latestSeq <= readSeq) {
       return;
     }
-    void markBotRead(transport, botId, latestSeq, AbortSignal.timeout(10_000)).catch(
+    const readTransport = createMobileBotTransport(relayConnectionFor(service, environmentId));
+    void markBotRead(readTransport, botId, latestSeq, AbortSignal.timeout(10_000)).catch(
       () => undefined,
     );
-  }, [active, hasBot, readOnlySource, avoidWake, transport, botId, latestSeq, readSeq]);
+  }, [
+    active,
+    hasBot,
+    readOnlySource,
+    avoidWake,
+    service,
+    environmentId,
+    botId,
+    latestSeq,
+    readSeq,
+  ]);
 
   const unloadedPages = archivePages.filter((page) => !loadedPageIds.includes(page.pageId));
 

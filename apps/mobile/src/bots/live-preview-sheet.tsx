@@ -7,6 +7,7 @@ import type {
   GetProofDiffResponse,
   OpenLivePreviewResponse,
 } from "@sigo/bots/contract";
+import { environmentPreviewPath } from "@sigo/cloud-environments/contract";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -16,9 +17,17 @@ import { Button, Callout, Icon, LoadingPanel } from "../ui/index.ts";
 
 export type ActiveLivePreviewGrant = Extract<OpenLivePreviewResponse, { readonly ok: true }>;
 
-/** Builds the authenticated redeem URL on the active service origin for in-app WebView grant redemption. */
-export function buildLivePreviewRedeemUrl(service: URL, grant: ActiveLivePreviewGrant): string {
-  const path = grant.redeemPath.startsWith("/") ? grant.redeemPath : `/${grant.redeemPath}`;
+/** Builds the authenticated Relay-tunneled redeem URL on the active service origin for in-app WebView grant redemption. */
+export function buildLivePreviewRedeemUrl(
+  service: URL,
+  grant: ActiveLivePreviewGrant,
+  environmentId?: string,
+): string {
+  const path = environmentId
+    ? environmentPreviewPath(environmentId, grant.redeemPath)
+    : grant.redeemPath.startsWith("/")
+      ? grant.redeemPath
+      : `/${grant.redeemPath}`;
   const url = new URL(path, service.origin);
   if (!url.searchParams.has("grant")) {
     url.searchParams.set("grant", grant.grantToken);
@@ -28,10 +37,12 @@ export function buildLivePreviewRedeemUrl(service: URL, grant: ActiveLivePreview
 
 export function LivePreviewModal({
   service,
+  environmentId,
   grant,
   onClose,
 }: {
   readonly service: URL;
+  readonly environmentId?: string | undefined;
   readonly grant: ActiveLivePreviewGrant | undefined;
   readonly onClose: () => void;
 }) {
@@ -40,7 +51,7 @@ export function LivePreviewModal({
   const [loadError, setLoadError] = useState(false);
 
   if (!grant) return null;
-  const redeemUrl = buildLivePreviewRedeemUrl(service, grant);
+  const redeemUrl = buildLivePreviewRedeemUrl(service, grant, environmentId);
 
   return (
     <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
@@ -179,7 +190,7 @@ export function ProofDiffModal({
                     {file.binary
                       ? "Binary file changed."
                       : file.oversized
-                        ? "Diff omitted because file exceeds read-only preview limit."
+                        ? "Diff omitted because file exceeds preview size limit."
                         : (file.diff ?? "No textual diff hunks available.")}
                   </Text>
                 </View>

@@ -188,6 +188,7 @@ export interface RoutineServiceOptions {
     readonly cardId: string;
     readonly staleReason: string;
   }) => void;
+  readonly onBotMuteChanged?: ((botId: string, muted: boolean) => void) | undefined;
   readonly now?: (() => number) | undefined;
 }
 
@@ -204,6 +205,14 @@ export type ApplyProposalResult =
       readonly reason: "not_found" | "stale";
       readonly staleReason: string;
     };
+
+export interface PreparedBotRoutinesImport {
+  readonly bundle: BotRoutinesMigrationBundle;
+  readonly generatedKeysByRoutineId: ReadonlyMap<
+    string,
+    { readonly ingressPublicKey: string; readonly ingressPrivateKeyPkcs8Base64: string }
+  >;
+}
 
 export interface ImportBotRoutinesResult {
   readonly importedCount: number;
@@ -279,6 +288,16 @@ export interface RoutineService {
 
   /** Export all Routines + webhook route metadata for Stage 6 (`SIGO-379` `BotMigrationBundle`). */
   exportBotRoutines(botId: string): BotRoutinesMigrationBundle;
+  /** Pre-generate destination X25519 keys asynchronously so the subsequent SQLite write can join a single sync transaction. */
+  prepareBotRoutinesImport(bundle: BotRoutinesMigrationBundle): Promise<PreparedBotRoutinesImport>;
+  /** Synchronously apply a prepared Routine migration bundle inside an existing or standalone SQLite transaction. */
+  applyPreparedBotRoutinesImport(
+    prepared: PreparedBotRoutinesImport,
+    options?: {
+      readonly targetBotId?: string | undefined;
+      readonly tx?: SqliteExecutor | undefined;
+    },
+  ): ImportBotRoutinesResult;
   /** Import Routines + regenerate destination X25519 ingress keys for Stage 6 (`SIGO-379` `BotMigrationBundle`). */
   importBotRoutines(
     bundle: BotRoutinesMigrationBundle,
@@ -345,6 +364,27 @@ function initialNextRunAt(
   return null;
 }
 
+async function prepareBotRoutinesImport(
+  bundle: BotRoutinesMigrationBundle,
+): Promise<PreparedBotRoutinesImport> {
+  // Pre-generate destination X25519 key pairs outside the synchronous SQLite transaction.
+  const generatedKeysByRoutineId = new Map<
+    string,
+    { readonly ingressPublicKey: string; readonly ingressPrivateKeyPkcs8Base64: string }
+  >();
+  for (const entry of bundle.routines) {
+    if (entry.webhookRoute) {
+      const keyPair = await generateIngressKeyPair();
+      const pkcs8 = await crypto.subtle.exportKey("pkcs8", keyPair.privateKey);
+      generatedKeysByRoutineId.set(entry.id, {
+        ingressPublicKey: keyPair.publicKey,
+        ingressPrivateKeyPkcs8Base64: Buffer.from(pkcs8).toString("base64"),
+      });
+    }
+  }
+  return { bundle, generatedKeysByRoutineId };
+}
+
 /** Construct the authoritative `@sigo/routines` application service. */
 export function createRoutineService(options: RoutineServiceOptions): RoutineService {
   const { store, execution } = options;
@@ -377,7 +417,9 @@ export function createRoutineService(options: RoutineServiceOptions): RoutineSer
   }
 
   function setBotNotificationsMuted(botId: string, muted: boolean): boolean {
-    return store.setBotMuted(botId, muted, clock());
+    const next = store.setBotMuted(botId, muted, clock());
+    options.onBotMuteChanged?.(botId, next);
+    return next;
   }
 
   async function executeRoutineHit(input: {
@@ -1662,32 +1704,16 @@ export function createRoutineService(options: RoutineServiceOptions): RoutineSer
     };
   }
 
-  async function importBotRoutines(
-    bundle: BotRoutinesMigrationBundle,
+  function applyPreparedBotRoutinesImport(
+    prepared: PreparedBotRoutinesImport,
     importOptions?: {
       readonly targetBotId?: string | undefined;
       readonly tx?: SqliteExecutor | undefined;
     },
-  ): Promise<ImportBotRoutinesResult> {
+  ): ImportBotRoutinesResult {
+    const { bundle, generatedKeysByRoutineId } = prepared;
     const now = clock();
     const botId = importOptions?.targetBotId ?? bundle.botId;
-
-    // Pre-generate destination X25519 key pairs outside the synchronous SQLite transaction.
-    const generatedKeysByRoutineId = new Map<
-      string,
-      { readonly ingressPublicKey: string; readonly ingressPrivateKeyPkcs8Base64: string }
-    >();
-    for (const entry of bundle.routines) {
-      if (entry.webhookRoute) {
-        const keyPair = await generateIngressKeyPair();
-        const pkcs8 = await crypto.subtle.exportKey("pkcs8", keyPair.privateKey);
-        generatedKeysByRoutineId.set(entry.id, {
-          ingressPublicKey: keyPair.publicKey,
-          ingressPrivateKeyPkcs8Base64: Buffer.from(pkcs8).toString("base64"),
-        });
-      }
-    }
-
     const webhookRoutesToRepoint: RepointWebhookTarget[] = [];
 
     const applyImport = (tx: SqliteExecutor) => {
@@ -1770,6 +1796,17 @@ export function createRoutineService(options: RoutineServiceOptions): RoutineSer
     };
   }
 
+  async function importBotRoutines(
+    bundle: BotRoutinesMigrationBundle,
+    importOptions?: {
+      readonly targetBotId?: string | undefined;
+      readonly tx?: SqliteExecutor | undefined;
+    },
+  ): Promise<ImportBotRoutinesResult> {
+    const prepared = await prepareBotRoutinesImport(bundle);
+    return applyPreparedBotRoutinesImport(prepared, importOptions);
+  }
+
   return {
     store,
     environmentId: store.environmentId,
@@ -1799,6 +1836,8 @@ export function createRoutineService(options: RoutineServiceOptions): RoutineSer
     rejectProposalByCardId,
     claimProposalWebhookUrl,
     exportBotRoutines,
+    prepareBotRoutinesImport,
+    applyPreparedBotRoutinesImport,
     importBotRoutines,
   };
 }

@@ -96,7 +96,7 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
   },
   // Authenticated Live Preview: opens a separate isolated BrowserWindow redeeming a one-time Companion grant (Decision 0050).
   livePreview: {
-    open: (input: { title: string; grantToken: string }): Promise<void> =>
+    open: (input: { title: string; grantToken: string; redeemUrl?: string }): Promise<void> =>
       electron.ipcRenderer.invoke("desktop-open-live-preview", input),
   },
   onAccountChange: (listener: () => void): (() => void) => {

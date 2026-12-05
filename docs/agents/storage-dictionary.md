@@ -266,6 +266,7 @@ Local-owner credential ([ADR-0014](../adr/0014-one-environment-service-per-compu
 ### Cookies
 
 - `sigo_local_<instanceId>` → local-owner session (`Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`; loopback HTTP, no `Secure`). `instanceId` is the first 24 hex chars of SHA-256 of the real state directory path (`localOwnerCookieName`) so parallel local instances do not collide on `127.0.0.1`.
+- `sigo_preview_<sessionId>` → ephemeral authenticated Live Preview session (`HttpOnly; SameSite=Lax; Path=/preview/app/<sessionId>/; Max-Age=900` on Companion's dedicated isolated loopback preview origin, or `Path=/v1/environments/<environmentId>/preview/app/<sessionId>/; Secure` when proxied through Relay HTTPS). Exchanged from a single-use 256-bit grant token by `live-preview.ts` and validated with constant-time SHA-256 digest comparison.
 - `sidebar_state` → `true` / `false` (`path=/; max-age=604800`), non-secret UI preference written by `SidebarProvider`.
 
 ## Mobile SecureStore
@@ -305,7 +306,7 @@ Native module `SigoDeviceKey` (`apps/mobile/modules/device-key`), alias `sigo.de
 ## Out of Scope
 
 - **`herdr-core`**: terminals, agent status, turns, parent/child links, screen bytes, transcripts, and `herdr-app` layout documents belong to core.
-- **Unimplemented cloud models**: `PresenceSnapshot` and cloud `Delivery` in the domain model are target designs with no current D1 tables.
+- **Unimplemented cloud models**: `BotPresenceSnapshot` (`bot_presence_snapshots`), `EncryptedBotReadSnapshot` (`bot_read_snapshots` + R2), and `CloudRuntimeLedger` (`account_plans`, `cloud_runtime_ledger`, `cloud_environments`) are implemented in D1/R2; cloud push `Delivery` auditing remains a target design with no dedicated D1 table.
 - **External services & runtime config**: `BETTER_AUTH_SECRET`, OAuth secrets, Expo/APNs/FCM, browser profiles, and OS caches.
 - **Wire contracts**: `/contract` Zod schemas constrain wire payloads rather than SQLite columns; review both independently when changing either.
 

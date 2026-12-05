@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { IncomingMessage, ServerResponse } from "node:http";
+import type { ServerResponse } from "node:http";
 
-import { proofSchema } from "@sigo/access/contract";
 import {
   BOT_API_PATHS,
   botCoreMigrationDataSchema,
@@ -27,14 +26,9 @@ import { skillBundleSchema } from "@sigo/skills/contract";
 import type { SkillsMigrationBundle } from "@sigo/skills/server";
 import { z } from "zod";
 
-import type {
-  ApiOptions,
-  ApiRoute,
-  DeviceContext,
-  DeviceHandler,
-  OwnerHandler,
-} from "./api-context.ts";
-import { readJson, reject, send } from "./http-io.ts";
+import type { ApiOptions, ApiRoute } from "./api-context.ts";
+import { createBotScopeRoute } from "./bot-route-auth.ts";
+import { reject, send } from "./http-io.ts";
 
 const botMigrationGrantRecordSchema: z.ZodType<BotMigrationGrantRecord> = z.object({
   connectionId: z.string().min(1),
@@ -68,39 +62,18 @@ const botMigrationBundleSchema = z.object({
   connectorGrants: z.array(botMigrationGrantRecordSchema),
 });
 
-type BotMigrationBundle = z.infer<typeof botMigrationBundleSchema>;
-
-type BotMigrationAction = (
-  request: IncomingMessage,
-  response: ServerResponse,
-  options: ApiOptions,
-  body: unknown,
-) => Promise<void>;
+export interface BotMigrationBundle {
+  readonly version: 1;
+  readonly sourceEnvironmentId: string;
+  readonly sourceEnvironmentName: string;
+  readonly exportedAt: number;
+  readonly core: z.infer<typeof botCoreMigrationDataSchema>;
+  readonly skills: SkillsMigrationBundle;
+  readonly routines: z.infer<typeof botRoutinesMigrationBundleSchema>;
+  readonly connectorGrants: BotMigrationGrantRecord[];
+}
 
 const MAX_BOT_MIGRATION_BODY_BYTES = 16 * 1024 * 1024;
-
-function botMigrationRoute(action: BotMigrationAction, maxBodyBytes?: number): ApiRoute {
-  const owner: OwnerHandler = async ({ request, response, options }) => {
-    const body = await readJson(request, maxBodyBytes);
-    return action(request, response, options, body);
-  };
-
-  const device: DeviceHandler = async (context: DeviceContext) => {
-    const { request, response, options, session } = context;
-    if (!session || !options.access.hasSession(session)) {
-      return reject(response, 401, "session_required");
-    }
-    const body = await readJson(request, maxBodyBytes);
-    const proof = proofSchema.safeParse(body);
-    if (!proof.success) return reject(response, 400, "invalid_request");
-    if (!options.access.authorizeSession("bots", session, proof.data)) {
-      return reject(response, 403, "invalid_proof");
-    }
-    return action(request, response, options, body);
-  };
-
-  return { owner, device, ...(maxBodyBytes !== undefined && { maxBodyBytes }) };
-}
 
 async function handleGetSnapshotKey(response: ServerResponse, options: ApiOptions): Promise<void> {
   return send(response, 200, {
@@ -253,14 +226,29 @@ async function handleImportMigration(
     return reject(response, 400, "invalid_bundle");
   }
 
-  const importedBot = options.bots.importBotCoreData(bundle.core, {
-    runtime: targetRuntime,
-    sourceEnvironmentName: bundle.sourceEnvironmentName,
-  });
-  const importedSkills = options.skills.importMigrationBundle(bundle.skills, botId);
-  const importedRoutines = await options.routines.importBotRoutines(bundle.routines, {
-    targetBotId: botId,
-  });
+  // Pre-generate destination X25519 routine keys outside SQLite, then import bots, skills,
+  // connector grants, and routines atomically in a single SQLite transaction.
+  const preparedRoutines = await options.routines.prepareBotRoutinesImport(bundle.routines);
+  const { importedBot, importedSkills, importedRoutines } = options.runBotMigrationTransaction(
+    (tx) => {
+      const bot = options.bots.importBotCoreData(bundle.core, {
+        runtime: targetRuntime,
+        sourceEnvironmentName: bundle.sourceEnvironmentName,
+        tx,
+      });
+      const skillsResult = options.skills.importMigrationBundle(bundle.skills, botId, tx);
+      options.connectors.importBotGrants(botId, bundle.connectorGrants, tx);
+      const routinesResult = options.routines.applyPreparedBotRoutinesImport(preparedRoutines, {
+        targetBotId: botId,
+        tx,
+      });
+      return {
+        importedBot: bot,
+        importedSkills: skillsResult,
+        importedRoutines: routinesResult,
+      };
+    },
+  );
   await options.bots.finalizeImportedBot(botId);
   options.botSnapshots.schedulePublish();
 
@@ -276,17 +264,17 @@ async function handleImportMigration(
 
 /** Companion routes for E2E snapshot keys, snapshot publishing, and Local <-> Cloud Bot migration (SIGO-379). */
 export const BOT_MIGRATION_AND_SNAPSHOT_ROUTES: Readonly<Record<string, ApiRoute>> = {
-  [BOT_API_PATHS.snapshotKey]: botMigrationRoute((_req, res, options) =>
+  [BOT_API_PATHS.snapshotKey]: createBotScopeRoute((_req, res, options) =>
     handleGetSnapshotKey(res, options),
   ),
-  [BOT_API_PATHS.publishSnapshots]: botMigrationRoute((_req, res, options) =>
+  [BOT_API_PATHS.publishSnapshots]: createBotScopeRoute((_req, res, options) =>
     handlePublishSnapshots(res, options),
   ),
-  [BOT_API_PATHS.exportMigration]: botMigrationRoute((_req, res, options, body) =>
+  [BOT_API_PATHS.exportMigration]: createBotScopeRoute((_req, res, options, body) =>
     handleExportMigration(res, options, body),
   ),
-  [BOT_API_PATHS.importMigration]: botMigrationRoute(
+  [BOT_API_PATHS.importMigration]: createBotScopeRoute(
     (_req, res, options, body) => handleImportMigration(res, options, body),
-    MAX_BOT_MIGRATION_BODY_BYTES,
+    { maxBodyBytes: MAX_BOT_MIGRATION_BODY_BYTES },
   ),
 };

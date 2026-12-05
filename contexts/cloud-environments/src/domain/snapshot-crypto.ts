@@ -58,6 +58,14 @@ export function botMigrationBundleAad(
   return `Sigo bot-migration-bundle v1\0${migrationId}\0${sourceEnvironmentId}\0${targetEnvironmentId}\0${botId}`;
 }
 
+export function botMigrationSnapshotAad(
+  environmentId: string,
+  botId: string,
+  snapshotSeq: number,
+): string {
+  return `Sigo bot-migration-snapshot v1\0${environmentId}\0${botId}\0${snapshotSeq}`;
+}
+
 async function importAesKey(
   keyBase64Url: string,
   usage: "encrypt" | "decrypt",

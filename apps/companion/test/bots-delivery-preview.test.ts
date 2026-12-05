@@ -50,7 +50,15 @@ afterEach(async () => {
 async function startUpstreamPreviewServer(): Promise<string> {
   const server = createServer((req, res) => {
     if (req.url === "/pay") {
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      // Deliberately return hostile security headers to verify Companion strips and overwrites them!
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "public, max-age=86400",
+        "Referrer-Policy": "unsafe-url",
+        "X-Content-Type-Options": "invalid",
+        "Content-Security-Policy": "default-src * 'unsafe-inline'",
+        "Set-Cookie": "evil_upstream=1; Path=/",
+      });
       res.end("<!doctype html><html><body><h1>Live Preview Pay 41</h1></body></html>");
       return;
     }
@@ -235,20 +243,33 @@ describe("Companion Delivery evidence API & authenticated Live Preview proxy (SI
     });
     expect(asleepRes).toMatchObject({ ok: false, reason: "asleep" });
 
-    // Waking preview transitions state to `ready` and issues one-time grant.
+    // Waking preview transitions state to `ready` and issues one-time grant bound to dedicated isolated loopback origin.
     const wokenRes = await wakeLivePreview(transport, bot.id, asleepDelivery.proof.id);
     expect(wokenRes.ok).toBe(true);
     if (!wokenRes.ok) throw new Error("Expected woken preview grant");
     expect(wokenRes.state).toBe("ready");
+    const previewOrigin = wokenRes.previewOrigin;
+    expect(previewOrigin).toBeTruthy();
+    expect(previewOrigin).not.toBe(origin);
 
-    // Verify forged / missing grant is rejected (403, zero unauthenticated access).
-    const badRedeem = await fetch(`${origin}/preview/redeem?grant=forged-token`, {
+    // Companion's main workbench origin MUST bounce /preview/redeem to the isolated preview origin without setting cookies,
+    // and MUST refuse /preview/app/* directly with 403!
+    const bounceRes = await fetch(`${origin}${wokenRes.redeemPath}`, { redirect: "manual" });
+    expect(bounceRes.status).toBe(302);
+    expect(bounceRes.headers.get("set-cookie")).toBeNull();
+    expect(bounceRes.headers.get("location")).toBe(`${previewOrigin}${wokenRes.redeemPath}`);
+
+    const mainOriginAppRes = await fetch(`${origin}/preview/app/0123456789abcdef01234567/pay`);
+    expect(mainOriginAppRes.status).toBe(403);
+
+    // Verify forged / missing grant is rejected on isolated origin (403, zero unauthenticated access).
+    const badRedeem = await fetch(`${previewOrigin}/preview/redeem?grant=forged-token`, {
       redirect: "manual",
     });
     expect(badRedeem.status).toBe(403);
 
-    // Redeem one-time grant -> 302 redirect to /preview/app/<sessionId>/pay with HttpOnly session cookie.
-    const redeemRes = await fetch(`${origin}${wokenRes.redeemPath}`, { redirect: "manual" });
+    // Redeem one-time grant on isolated origin -> 302 redirect to /preview/app/<sessionId>/pay with HttpOnly session cookie.
+    const redeemRes = await fetch(`${previewOrigin}${wokenRes.redeemPath}`, { redirect: "manual" });
     expect(redeemRes.status).toBe(302);
     const location = redeemRes.headers.get("location");
     const previewCookie = redeemRes.headers.get("set-cookie")?.split(";")[0];
@@ -256,19 +277,25 @@ describe("Companion Delivery evidence API & authenticated Live Preview proxy (SI
     expect(previewCookie).toMatch(/^sigo_preview_/);
 
     // Replaying the same one-time grant fails closed (403)!
-    const replayRes = await fetch(`${origin}${wokenRes.redeemPath}`, { redirect: "manual" });
+    const replayRes = await fetch(`${previewOrigin}${wokenRes.redeemPath}`, { redirect: "manual" });
     expect(replayRes.status).toBe(403);
 
     // Hitting the proxied preview URL WITHOUT the session cookie fails closed (401)!
-    const unauthPreview = await fetch(`${origin}${location}`);
+    const unauthPreview = await fetch(`${previewOrigin}${location}`);
     expect(unauthPreview.status).toBe(401);
 
-    // Hitting the proxied preview URL WITH the authenticated cookie serves the upstream page!
-    const authPreview = await fetch(`${origin}${location}`, {
+    // Hitting the proxied preview URL WITH the authenticated cookie serves the upstream page
+    // AND enforces strict security headers that upstream can NEVER overwrite!
+    const authPreview = await fetch(`${previewOrigin}${location}`, {
       headers: { Cookie: previewCookie! },
     });
     expect(authPreview.status).toBe(200);
     expect(authPreview.headers.get("x-sigo-live-preview")).toBe("authenticated");
+    expect(authPreview.headers.get("cache-control")).toBe("no-store");
+    expect(authPreview.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(authPreview.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(authPreview.headers.get("content-security-policy")).toContain("sandbox");
+    expect(authPreview.headers.get("set-cookie")).toBeNull();
     expect(await authPreview.text()).toContain("Live Preview Pay 41");
 
     // 3. Reject non-loopback preview target URLs (fail-closed SSRF protection).

@@ -1,6 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-import { proofSchema } from "@sigo/access/contract";
 import {
   BOT_API_PATHS,
   answerDecisionCardRequestSchema,
@@ -22,16 +21,12 @@ import {
   type BotStreamEvent,
 } from "@sigo/bots/contract";
 import { BotServiceError, type BotService } from "@sigo/bots/server";
+import { ModelAccessError } from "@sigo/model-access/server";
 
-import type {
-  ApiOptions,
-  ApiRoute,
-  DeviceContext,
-  DeviceHandler,
-  OwnerHandler,
-} from "./api-context.ts";
+import type { ApiOptions, ApiRoute } from "./api-context.ts";
+import { createBotScopeRoute } from "./bot-route-auth.ts";
 import { maybeOpenOnboardingConnectorsCard } from "./connectors-api.ts";
-import { readJson, reject, send, writeResponse } from "./http-io.ts";
+import { reject, send, writeResponse } from "./http-io.ts";
 
 const STREAM_HEADERS = {
   "Content-Type": "application/x-ndjson",
@@ -50,9 +45,28 @@ function encodeEvent(event: BotStreamEvent): Uint8Array {
 
 function handleBotError(response: ServerResponse, error: unknown): void {
   if (error instanceof BotServiceError) {
-    if (error.code === "bot_not_found") return reject(response, 404, error.code);
+    if (error.code === "bot_not_found" || error.code === "task_not_found") {
+      return reject(response, 404, error.code);
+    }
     if (error.code === "bot_paused") return reject(response, 409, error.code);
     return reject(response, 400, error.code);
+  }
+  if (error instanceof ModelAccessError) {
+    const status =
+      error.error.kind === "auth_failed"
+        ? 401
+        : error.error.kind === "quota_exhausted" || error.error.kind === "rate_limited"
+          ? 429
+          : error.error.kind === "circuit_open" ||
+              error.error.kind === "cli_unavailable" ||
+              error.error.kind === "transient"
+            ? 503
+            : 400;
+    return send(response, status, {
+      error: error.error.code,
+      message: error.error.message,
+      normalizedError: error.error,
+    });
   }
   throw error;
 }
@@ -396,92 +410,58 @@ async function handleBotInbox(response: ServerResponse, options: ApiOptions): Pr
   });
 }
 
-type BotAction = (
-  request: IncomingMessage,
-  response: ServerResponse,
-  options: ApiOptions,
-  body: unknown,
-  access: {
-    active(): boolean;
-    watch(controller: AbortController): () => void;
-    actorLabel: string;
-  },
-) => Promise<void>;
-
-function botRoute(action: BotAction): ApiRoute {
-  const owner: OwnerHandler = async ({ request, response, options, access }) => {
-    const body = await readJson(request);
-    return action(request, response, options, body, { ...access, actorLabel: "This computer" });
-  };
-
-  const device: DeviceHandler = async (context: DeviceContext) => {
-    const { request, response, options, session } = context;
-    if (!session || !options.access.hasSession(session)) {
-      return reject(response, 401, "session_required");
-    }
-    const body = await readJson(request);
-    const proof = proofSchema.safeParse(body);
-    if (!proof.success) return reject(response, 400, "invalid_request");
-    if (!options.access.authorizeSession("bots", session, proof.data)) {
-      return reject(response, 403, "invalid_proof");
-    }
-    const actorLabel = options.access.sessionDeviceName(session) ?? "Another device";
-    return action(request, response, options, body, {
-      active: () => options.access.hasSession(session),
-      watch(controller) {
-        return options.access.watchAccessSession(session, controller);
-      },
-      actorLabel,
-    });
-  };
-
-  return { owner, device };
-}
-
 /** Routes for Bot management, single continuous conversation, tasks, decisions, delegated answers, and NDJSON streaming. */
 export const BOT_ROUTES: Readonly<Record<string, ApiRoute>> = {
-  [BOT_API_PATHS.list]: botRoute((_req, res, options) => handleList(res, options)),
-  [BOT_API_PATHS.create]: botRoute((_req, res, options, body) => handleCreate(res, options, body)),
-  [BOT_API_PATHS.get]: botRoute((_req, res, options, body) => handleGet(res, options, body)),
-  [BOT_API_PATHS.message]: botRoute((_req, res, options, body) =>
+  [BOT_API_PATHS.list]: createBotScopeRoute((_req, res, options) => handleList(res, options)),
+  [BOT_API_PATHS.create]: createBotScopeRoute((_req, res, options, body) =>
+    handleCreate(res, options, body),
+  ),
+  [BOT_API_PATHS.get]: createBotScopeRoute((_req, res, options, body) =>
+    handleGet(res, options, body),
+  ),
+  [BOT_API_PATHS.message]: createBotScopeRoute((_req, res, options, body) =>
     handleMessage(res, options, body),
   ),
-  [BOT_API_PATHS.stream]: botRoute(async (req, res, options, body, access) => {
+  [BOT_API_PATHS.stream]: createBotScopeRoute(async (req, res, options, body, access) => {
     const parsed = botStreamRequestSchema.safeParse(body ?? {});
     if (!parsed.success) return reject(res, 400, "invalid_request");
     return writeResponse(res, streamBotEvents(req, options.bots, parsed.data.botId, access));
   }),
-  [BOT_API_PATHS.markRead]: botRoute((_req, res, options, body) =>
+  [BOT_API_PATHS.markRead]: createBotScopeRoute((_req, res, options, body) =>
     handleMarkRead(res, options, body),
   ),
-  [BOT_API_PATHS.update]: botRoute((_req, res, options, body) => handleUpdate(res, options, body)),
-  [BOT_API_PATHS.getDocument]: botRoute((_req, res, options, body) =>
+  [BOT_API_PATHS.update]: createBotScopeRoute((_req, res, options, body) =>
+    handleUpdate(res, options, body),
+  ),
+  [BOT_API_PATHS.getDocument]: createBotScopeRoute((_req, res, options, body) =>
     handleGetDocument(res, options, body),
   ),
-  [BOT_API_PATHS.saveDocument]: botRoute((_req, res, options, body) =>
+  [BOT_API_PATHS.saveDocument]: createBotScopeRoute((_req, res, options, body) =>
     handleSaveDocument(res, options, body),
   ),
-  [BOT_API_PATHS.delete]: botRoute((_req, res, options, body) => handleDelete(res, options, body)),
-  [BOT_API_PATHS.listTasks]: botRoute((_req, res, options, body) =>
+  [BOT_API_PATHS.delete]: createBotScopeRoute((_req, res, options, body) =>
+    handleDelete(res, options, body),
+  ),
+  [BOT_API_PATHS.listTasks]: createBotScopeRoute((_req, res, options, body) =>
     handleListTasks(res, options, body),
   ),
-  [BOT_API_PATHS.createTask]: botRoute((_req, res, options, body) =>
+  [BOT_API_PATHS.createTask]: createBotScopeRoute((_req, res, options, body) =>
     handleCreateTask(res, options, body),
   ),
-  [BOT_API_PATHS.updateTask]: botRoute((_req, res, options, body) =>
+  [BOT_API_PATHS.updateTask]: createBotScopeRoute((_req, res, options, body) =>
     handleUpdateTask(res, options, body),
   ),
-  [BOT_API_PATHS.answerDecision]: botRoute((_req, res, options, body, access) =>
+  [BOT_API_PATHS.answerDecision]: createBotScopeRoute((_req, res, options, body, access) =>
     handleAnswerDecision(res, options, body, access.actorLabel),
   ),
-  [BOT_API_PATHS.replyDecision]: botRoute((_req, res, options, body) =>
+  [BOT_API_PATHS.replyDecision]: createBotScopeRoute((_req, res, options, body) =>
     handleReplyDecision(res, options, body),
   ),
-  [BOT_API_PATHS.correctDelegated]: botRoute((_req, res, options, body) =>
+  [BOT_API_PATHS.correctDelegated]: createBotScopeRoute((_req, res, options, body) =>
     handleCorrectDelegated(res, options, body),
   ),
-  [BOT_API_PATHS.updatePolicy]: botRoute((_req, res, options, body) =>
+  [BOT_API_PATHS.updatePolicy]: createBotScopeRoute((_req, res, options, body) =>
     handleUpdatePolicy(res, options, body),
   ),
-  [BOT_API_PATHS.inbox]: botRoute((_req, res, options) => handleBotInbox(res, options)),
+  [BOT_API_PATHS.inbox]: createBotScopeRoute((_req, res, options) => handleBotInbox(res, options)),
 };

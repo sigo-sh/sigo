@@ -20,6 +20,7 @@ import { launchAuthenticatedPreview } from "../bots/live-preview-launch.ts";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { terminalLink } from "../terminals/terminal-links.ts";
 import { useNow } from "../workbench/use-now.ts";
+import { useWorkbench } from "../workbench/workbench-context.ts";
 
 type QueueItem =
   | { readonly kind: "bot_task"; readonly id: string; readonly entry: BotTaskInboxEntry }
@@ -61,6 +62,7 @@ function QueueModeDialogContent({
   onClose: () => void;
 }) {
   const navigate = useNavigate();
+  const workbench = useWorkbench();
   const desktopBridge = useDesktopBridge();
   const now = useNow();
   const { answerCard, replyCard, openPreview, fetchProofDiff } = useBotInboxActions();
@@ -245,7 +247,7 @@ function QueueModeDialogContent({
       .catch(() => {
         setDiffViewer((current) =>
           current?.proofId === proofId
-            ? { ...current, loading: false, error: "Could not load read-only diff. Please retry." }
+            ? { ...current, loading: false, error: "Could not load diff. Please retry." }
             : current,
         );
       });
@@ -266,7 +268,12 @@ function QueueModeDialogContent({
       {
         onSuccess(res) {
           if (res.ok) {
-            void launchAuthenticatedPreview({ bridge: desktopBridge, grant: res }).catch(() => {
+            void launchAuthenticatedPreview({
+              bridge: desktopBridge,
+              grant: res,
+              environmentId: item.entry.environmentId,
+              workbench,
+            }).catch(() => {
               toast.error("Could not open Live Preview.");
             });
           } else {

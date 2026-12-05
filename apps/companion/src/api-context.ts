@@ -9,6 +9,7 @@ import type { ModelAccessService } from "@sigo/model-access/server";
 import type { InboxMarks, InboxSource, Notifications } from "@sigo/notifications/server";
 import type { RoutineService } from "@sigo/routines/server";
 import type { SkillService } from "@sigo/skills/server";
+import type { SqliteExecutor } from "@sigo/sqlite-store";
 import type { TerminalTarget } from "@sigo/terminals/server";
 
 import type { AccountLinker } from "./account-link.ts";
@@ -63,6 +64,8 @@ export interface ApiOptions extends WorkbenchOptions {
   routines: RoutineService;
   /** End-to-end encrypted zero-wake presence & read snapshot publisher (ADR-0030, SIGO-379). */
   botSnapshots: BotSnapshotPublisher;
+  /** Runs multi-context Bot migration writes atomically inside a single `bots.sqlite` transaction. */
+  runBotMigrationTransaction: <T>(fn: (tx: SqliteExecutor) => T) => T;
 }
 
 /** Local owner: session exchanged with local credentials by the local browser or desktop main process; full permissions, shown as "This computer" when taking control. */

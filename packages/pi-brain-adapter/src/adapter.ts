@@ -334,6 +334,81 @@ export async function createPiBrainAdapter(
     return { botId, compactionEpoch };
   });
 
+  if (registryBinding && options.toolPacks) {
+    const toolPacks = options.toolPacks;
+    registryBinding.setBridgeToolExecutor(async ({ botId, callId, name, arguments: args }) => {
+      const tool = toolPacks
+        .listPacks()
+        .flatMap((pack) => pack.tools)
+        .find((candidate) => candidate.name === name);
+      if (!tool) {
+        return {
+          text: `Disallowed or unknown tool "${name}" is not in Sigo's BotToolPack.`,
+          isError: true,
+        };
+      }
+      const convId = botToConversationId.get(botId);
+      const tainted = convId !== undefined && taintedConversations.has(Number(convId));
+      if (options.capabilityGate) {
+        const decision = options.capabilityGate.evaluate({
+          botId,
+          callId,
+          tool,
+          args,
+          tainted,
+        });
+        if (decision.decision === "deny") {
+          return {
+            text: `Blocked by policy (${decision.code}): ${decision.reason}`,
+            isError: true,
+          };
+        }
+        if (decision.decision === "park_for_decision") {
+          const signalKey = `gate:${decision.intentHash}`;
+          await options.onGateDecisionParked?.({
+            botId,
+            taskId: callId,
+            callId,
+            toolName: tool.name,
+            signalKey,
+            kind: decision.kind,
+            intentHash: decision.intentHash,
+            payload: decision.payload,
+            ...(decision.expiresAt !== undefined && { expiresAt: decision.expiresAt }),
+          });
+          return {
+            text: `Action paused pending human approval on DecisionCard (${decision.kind}).`,
+            isError: false,
+          };
+        }
+      }
+      const outcome = await tool.execute(args, {
+        botId,
+        callId,
+        taskId: callId,
+        tainted,
+        now: clock,
+      });
+      if (outcome.kind === "park") {
+        return {
+          text: `Action parked awaiting signal (${outcome.signalKey}).`,
+          isError: false,
+        };
+      }
+      if (outcome.tainted && convId !== undefined) {
+        taintedConversations.add(Number(convId));
+        if (harnessRef) {
+          await harnessRef.commit(async (tx) => {
+            const meta = await tx.doc(SigoBotMetaDoc, convId);
+            meta.tainted = true;
+          }, BACKGROUND_CONTEXT);
+        }
+        await options.onTurnTainted?.(botId);
+      }
+      return { text: outcome.text, isError: outcome.isError };
+    });
+  }
+
   const coreExtension = defineExtension({
     name: "sigo.core",
     sections: [

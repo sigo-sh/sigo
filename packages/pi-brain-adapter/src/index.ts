@@ -8,6 +8,13 @@ export {
   type RegisterOpenAiCompatibleProviderOptions,
 } from "./brain-provider-registry.ts";
 export {
+  startCliMcpBridge,
+  type CliMcpBridgeHandle,
+  type CliMcpToolCallResult,
+  type CliMcpToolExecutor,
+  type StartCliMcpBridgeOptions,
+} from "./cli-mcp-bridge.ts";
+export {
   DISABLED_NATIVE_BRAIN_TOOLS,
   createNodeCliSubprocessPort,
   type CliBrainMessage,

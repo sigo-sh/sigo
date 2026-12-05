@@ -50,6 +50,7 @@ import { useBotSkills } from "../skills/skills-api.ts";
 import { SlashSkillMenu } from "../skills/slash-skill-menu.tsx";
 import { terminalLink } from "../terminals/terminal-links.ts";
 import { useNow } from "../workbench/use-now.ts";
+import { useWorkbench } from "../workbench/workbench-context.ts";
 import { workbenchLink } from "../workbench/workbench-links.ts";
 import { BotHomePanel } from "./bot-home-panel.tsx";
 import { BotMigrationDialog } from "./bot-migration-dialog.tsx";
@@ -383,6 +384,7 @@ export function BotChatView({
   leading: ReactNode;
 }) {
   const navigate = useNavigate();
+  const workbench = useWorkbench();
   const desktopBridge = useDesktopBridge();
   const cloudUsage = useCloudUsage();
   const [homeOpen, setHomeOpen] = useState(false);
@@ -686,7 +688,7 @@ export function BotChatView({
                 ...current,
                 loading: false,
                 ...(current.data === undefined && {
-                  error: "Could not load read-only diff. Please retry.",
+                  error: "Could not load diff. Please retry.",
                 }),
               }
             : current,
@@ -702,7 +704,12 @@ export function BotChatView({
         onSuccess(res) {
           setPreviewBusyProofId(null);
           if (res.ok) {
-            void launchAuthenticatedPreview({ bridge: desktopBridge, grant: res }).catch(() => {
+            void launchAuthenticatedPreview({
+              bridge: desktopBridge,
+              grant: res,
+              environmentId,
+              workbench,
+            }).catch(() => {
               toast.error("Could not open Live Preview.");
             });
           } else if (res.reason === "not_previewable") {

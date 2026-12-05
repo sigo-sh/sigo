@@ -198,3 +198,54 @@ export function readMigrationStagePath(pathname: string): string | undefined {
   const migrationId = pathname.slice(CLOUD_MIGRATIONS_PREFIX.length);
   return isRelayId(migrationId) ? migrationId : undefined;
 }
+
+export function botMigrationSnapshotPath(environmentId: string, botId: string): string {
+  return `/v1/environments/${environmentId}/bots/${botId}/migration-snapshot`;
+}
+
+export function readBotMigrationSnapshotPath(
+  pathname: string,
+): { environmentId: string; botId: string } | undefined {
+  const parts = pathname.split("/");
+  if (
+    parts.length !== 7 ||
+    parts[1] !== "v1" ||
+    parts[2] !== "environments" ||
+    parts[4] !== "bots" ||
+    parts[6] !== "migration-snapshot"
+  ) {
+    return;
+  }
+  const environmentId = parts[3];
+  const botId = parts[5];
+  if (!isRelayId(environmentId) || !isBotId(botId)) return;
+  return { environmentId, botId };
+}
+
+export function environmentPreviewPath(environmentId: string, previewSubPath: string): string {
+  const normalized = previewSubPath.startsWith("/preview/")
+    ? previewSubPath
+    : previewSubPath.startsWith("/")
+      ? `/preview${previewSubPath}`
+      : `/preview/${previewSubPath}`;
+  return `/v1/environments/${environmentId}${normalized}`;
+}
+
+export function readEnvironmentPreviewPath(
+  pathname: string,
+): { environmentId: string; previewPath: string } | undefined {
+  const parts = pathname.split("/");
+  if (
+    parts.length < 6 ||
+    parts[1] !== "v1" ||
+    parts[2] !== "environments" ||
+    parts[4] !== "preview"
+  ) {
+    return;
+  }
+  const environmentId = parts[3];
+  if (!isRelayId(environmentId)) return;
+  const previewSub = parts.slice(5).join("/");
+  if (previewSub !== "redeem" && !previewSub.startsWith("app/")) return;
+  return { environmentId, previewPath: `/preview/${previewSub}` };
+}

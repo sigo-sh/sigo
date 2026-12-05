@@ -361,6 +361,7 @@ export function HomeTabs({
       {inspectingCard?.pendingCard && (
         <BotDecisionScreen
           service={service}
+          environmentId={inspectingCard.environmentId}
           botName={inspectingCard.botName}
           card={inspectingCard.pendingCard}
           moreCount={Math.max(0, attention - 1)}

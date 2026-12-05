@@ -92,7 +92,7 @@ export function BotProofDiffDialog({
               <span className="truncate">{data?.title ?? "Delivery changes"}</span>
             </DialogTitle>
             <DialogDescription className="m-0 flex items-center gap-2.5 text-label text-fg-subtle">
-              <span>Read-only diff</span>
+              <span>View-only diff</span>
               {data && (
                 <>
                   <span>
@@ -123,7 +123,7 @@ export function BotProofDiffDialog({
           </div>
         ) : loading && files.length === 0 ? (
           <div className="flex flex-1 items-center justify-center p-6 text-body text-fg-subtle">
-            Loading read-only diff…
+            Loading diff…
           </div>
         ) : files.length === 0 ? (
           <div className="flex flex-1 items-center justify-center p-6 text-body text-fg-subtle">
@@ -180,7 +180,7 @@ export function BotProofDiffDialog({
                       data-slot="proof-diff-binary-note"
                       className="m-0 rounded-inner bg-surface-card-dim p-4 text-body text-fg-muted ring-1 ring-line-hair"
                     >
-                      Binary file is not previewed in read-only diff view.
+                      Binary file is not shown in the diff viewer.
                     </p>
                   ) : activeFile.oversized ? (
                     <p

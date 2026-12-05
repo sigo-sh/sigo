@@ -1,3 +1,5 @@
+import type { SqliteExecutor } from "@sigo/sqlite-store";
+
 import {
   formatSkillMarkdown,
   getOfficialSkill,
@@ -148,6 +150,7 @@ export interface SkillService {
   importMigrationBundle(
     bundle: SkillsMigrationBundle,
     targetBotId?: string,
+    tx?: SqliteExecutor,
   ): { readonly importedCount: number; readonly boundCount: number };
 }
 
@@ -910,12 +913,13 @@ export function createSkillService(options: SkillServiceOptions): SkillService {
   function importMigrationBundle(
     bundle: SkillsMigrationBundle,
     targetBotId?: string,
+    externalTx?: SqliteExecutor,
   ): { readonly importedCount: number; readonly boundCount: number } {
     const timestamp = clock();
     const importedSkills: StoredSkillRow[] = [];
     let boundCount = 0;
 
-    options.store.sqlite.transaction((tx) => {
+    const runImport = (tx: SqliteExecutor) => {
       const idBySlug = new Map<string, string>();
       for (const item of bundle.bundles) {
         if (isOfficialSkillSlug(item.slug)) continue;
@@ -955,7 +959,13 @@ export function createSkillService(options: SkillServiceOptions): SkillService {
           boundCount += 1;
         }
       }
-    });
+    };
+
+    if (externalTx) {
+      runImport(externalTx);
+    } else {
+      options.store.sqlite.transaction(runImport);
+    }
 
     for (const skill of importedSkills) {
       syncStoredSkillToDisk(skill);

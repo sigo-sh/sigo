@@ -203,7 +203,7 @@ export function BotHomePanel({
   const isQuotaExhausted =
     bot.status === "quota_exhausted" || Boolean(bot.runtime === "cloud" && cloudUsage?.exhausted);
   const isPaused = bot.status === "paused" || isQuotaExhausted;
-  const envLabel = bot.runtime === "cloud" ? "cloud environment" : "local environment";
+  const envLabel = bot.runtime === "cloud" ? "cloud environment" : "this computer";
   const statusLine = isQuotaExhausted
     ? "Paused · cloud time used up"
     : offlineInfo
@@ -218,7 +218,7 @@ export function BotHomePanel({
             ? `${bot.needsYouCount} waiting on you · ${envLabel}`
             : bot.runtime === "cloud"
               ? "Cloud environment"
-              : "Local environment";
+              : "This computer";
   const showWarning80 =
     bot.runtime === "cloud" && Boolean(cloudUsage?.warning80) && !isQuotaExhausted;
   const remainingPct = cloudUsage ? remainingQuotaPercent(cloudUsage) : 0;
@@ -476,7 +476,7 @@ export function BotHomePanel({
                       <Laptop aria-hidden="true" className="size-4 flex-none text-fg-muted" />
                     )}
                     <span className="min-w-0 flex-1 truncate">
-                      {bot.runtime === "cloud" ? "Cloud environment" : "Local environment"}
+                      {bot.runtime === "cloud" ? "Cloud environment" : "This computer"}
                     </span>
                   </div>
                   <button

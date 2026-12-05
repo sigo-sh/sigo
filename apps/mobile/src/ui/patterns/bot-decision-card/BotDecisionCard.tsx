@@ -231,7 +231,7 @@ function DeliveryEvidence({
                 (card.payload.previewState === "unavailable"
                   ? "No web preview available for this change"
                   : card.payload.previewState === "asleep"
-                    ? "Environment idle; wakes on demand"
+                    ? "Computer idle; wakes on demand"
                     : "End-to-end encrypted, opens only on your trusted devices")}
             </Text>
           </View>

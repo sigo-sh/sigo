@@ -423,14 +423,36 @@ async function start() {
   const livePreviewRequestSchema = z.object({
     title: z.string().trim().min(1).max(200),
     grantToken: z.string().min(16).max(512),
+    redeemUrl: z.string().url().max(2048).optional(),
   });
   ipcMain.handle("desktop-open-live-preview", (event, raw: unknown) => {
     assertWorkbench(event);
     const parsed = livePreviewRequestSchema.parse(raw);
-    const credential = readLocalCredential(stateDirectory);
-    if (!credential) throw new Error("Companion unavailable for Live Preview.");
-    const previewOrigin = credential.origin.origin;
-    const redeemUrl = `${previewOrigin}/preview/redeem?grant=${encodeURIComponent(parsed.grantToken)}`;
+    let redeemUrl: string;
+    let allowedOrigin: string;
+    let allowedPrefix: string;
+    if (parsed.redeemUrl) {
+      const target = new URL(parsed.redeemUrl);
+      const isLoopback =
+        target.protocol === "http:" &&
+        (target.hostname === "127.0.0.1" || target.hostname === "localhost") &&
+        target.pathname === "/preview/redeem";
+      const isRelayPreview =
+        (target.protocol === "https:" || target.protocol === "http:") &&
+        /^\/v1\/environments\/[^/]+\/preview\/redeem$/.test(target.pathname);
+      if (!isLoopback && !isRelayPreview) {
+        throw new Error("Invalid Live Preview redeem URL.");
+      }
+      redeemUrl = target.href;
+      allowedOrigin = target.origin;
+      allowedPrefix = isLoopback ? "/preview/" : target.pathname.replace(/\/redeem$/, "/");
+    } else {
+      const credential = readLocalCredential(stateDirectory);
+      if (!credential) throw new Error("Companion unavailable for Live Preview.");
+      allowedOrigin = credential.origin.origin;
+      allowedPrefix = "/preview/";
+      redeemUrl = `${allowedOrigin}/preview/redeem?grant=${encodeURIComponent(parsed.grantToken)}`;
+    }
     const previewSession = session.fromPartition(`live-preview-${randomUUID()}`, { cache: false });
     const previewWindow = new BrowserWindow({
       title: parsed.title,
@@ -450,11 +472,19 @@ async function start() {
     });
     previewWindow.webContents.on("will-navigate", (navEvent, url) => {
       const parsedNav = URL.parse(url);
-      if (
-        !parsedNav ||
-        parsedNav.origin !== previewOrigin ||
-        !parsedNav.pathname.startsWith("/preview/")
-      ) {
+      if (!parsedNav) {
+        navEvent.preventDefault();
+        return;
+      }
+      const matchesAllowed =
+        parsedNav.origin === allowedOrigin && parsedNav.pathname.startsWith(allowedPrefix);
+      // Companion's main loopback origin redirects `/preview/redeem` to its dedicated isolated loopback preview origin.
+      const matchesIsolatedLoopback =
+        allowedPrefix === "/preview/" &&
+        parsedNav.protocol === "http:" &&
+        parsedNav.hostname === "127.0.0.1" &&
+        parsedNav.pathname.startsWith("/preview/");
+      if (!matchesAllowed && !matchesIsolatedLoopback) {
         navEvent.preventDefault();
       }
     });

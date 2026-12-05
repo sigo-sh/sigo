@@ -1,6 +1,5 @@
-import type { IncomingMessage, ServerResponse } from "node:http";
+import type { ServerResponse } from "node:http";
 
-import { proofSchema } from "@sigo/access/contract";
 import {
   BOT_API_PATHS,
   getProofDiffRequestSchema,
@@ -11,22 +10,16 @@ import {
 } from "@sigo/bots/contract";
 import { BotServiceError } from "@sigo/bots/server";
 
-import type {
-  ApiOptions,
-  ApiRoute,
-  DeviceContext,
-  DeviceHandler,
-  OwnerHandler,
-} from "./api-context.ts";
-import { readJson, reject, send } from "./http-io.ts";
+import type { ApiOptions, ApiRoute } from "./api-context.ts";
+import { createBotScopeRoute } from "./bot-route-auth.ts";
+import { reject, send } from "./http-io.ts";
 
 function handleDeliveryError(response: ServerResponse, error: unknown): void {
   if (error instanceof BotServiceError) {
-    if (error.code === "bot_not_found") return reject(response, 404, error.code);
+    if (error.code === "bot_not_found" || error.code === "task_not_found") {
+      return reject(response, 404, error.code);
+    }
     return reject(response, 400, error.code);
-  }
-  if (error instanceof Error && error.message.includes("not found")) {
-    return reject(response, 404, "not_found");
   }
   throw error;
 }
@@ -168,57 +161,26 @@ async function handleOpenOrWakePreview(
     state: "ready",
     grantToken: grant.grantToken,
     redeemPath: grant.redeemPath,
+    ...(grant.previewOrigin !== undefined && { previewOrigin: grant.previewOrigin }),
     expiresAt: grant.expiresAt,
   });
 }
 
-type DeliveryAction = (
-  request: IncomingMessage,
-  response: ServerResponse,
-  options: ApiOptions,
-  body: unknown,
-  actorId: string,
-) => Promise<void>;
-
-function deliveryRoute(action: DeliveryAction): ApiRoute {
-  const owner: OwnerHandler = async ({ request, response, options, caller }) => {
-    const body = await readJson(request);
-    return action(request, response, options, body, `owner:${caller.session}`);
-  };
-
-  const device: DeviceHandler = async (context: DeviceContext) => {
-    const { request, response, options, session } = context;
-    if (!session || !options.access.hasSession(session)) {
-      return reject(response, 401, "session_required");
-    }
-    const body = await readJson(request);
-    const proof = proofSchema.safeParse(body);
-    if (!proof.success) return reject(response, 400, "invalid_request");
-    if (!options.access.authorizeSession("bots", session, proof.data)) {
-      return reject(response, 403, "invalid_proof");
-    }
-    const deviceLabel = options.access.sessionDeviceName(session) ?? "trusted-device";
-    return action(request, response, options, body, `device:${deviceLabel}`);
-  };
-
-  return { owner, device };
-}
-
-/** Dedicated Companion routes for Delivery evidence (`Proof`), read-only diffs, and authenticated Live Previews (SIGO-373). */
+/** Dedicated Companion routes for Delivery evidence (`Proof`), view-only diffs, and authenticated Live Previews (SIGO-373). */
 export const BOT_DELIVERY_ROUTES: Readonly<Record<string, ApiRoute>> = {
-  [BOT_API_PATHS.submitDelivery]: deliveryRoute((_req, res, options, body) =>
+  [BOT_API_PATHS.submitDelivery]: createBotScopeRoute((_req, res, options, body) =>
     handleSubmitDelivery(res, options, body),
   ),
-  [BOT_API_PATHS.listProofs]: deliveryRoute((_req, res, options, body) =>
+  [BOT_API_PATHS.listProofs]: createBotScopeRoute((_req, res, options, body) =>
     handleListProofs(res, options, body),
   ),
-  [BOT_API_PATHS.getProofDiff]: deliveryRoute((_req, res, options, body) =>
+  [BOT_API_PATHS.getProofDiff]: createBotScopeRoute((_req, res, options, body) =>
     handleGetProofDiff(res, options, body),
   ),
-  [BOT_API_PATHS.openPreview]: deliveryRoute((_req, res, options, body, actorId) =>
-    handleOpenOrWakePreview(res, options, body, actorId, false),
+  [BOT_API_PATHS.openPreview]: createBotScopeRoute((_req, res, options, body, access) =>
+    handleOpenOrWakePreview(res, options, body, access.actorId, false),
   ),
-  [BOT_API_PATHS.wakePreview]: deliveryRoute((_req, res, options, body, actorId) =>
-    handleOpenOrWakePreview(res, options, body, actorId, true),
+  [BOT_API_PATHS.wakePreview]: createBotScopeRoute((_req, res, options, body, access) =>
+    handleOpenOrWakePreview(res, options, body, access.actorId, true),
   ),
 };

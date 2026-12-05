@@ -9,7 +9,7 @@ import { Cloud, Laptop, Lock } from "lucide-react";
 
 import { Button, cn, StatusDot, toast } from "../../ui/index.ts";
 import { useAccountBots } from "../bots/bots-api.ts";
-import { useCloudUsage, useUpdateCloudPlan } from "../cloud/cloud-api.ts";
+import { useCloudUsage } from "../cloud/cloud-api.ts";
 
 /** Pure view props for `PlanAndUsageView` (shared by the Settings modal and unit/Gallery tests). */
 export interface PlanAndUsageViewProps {
@@ -252,10 +252,9 @@ export function PlanAndUsageView({
   );
 }
 
-/** Connected Settings -> `Plan and usage` panel backed by `useCloudUsage` and `useUpdateCloudPlan`. */
+/** Connected Settings -> `Plan and usage` panel backed by `useCloudUsage` (read-only billing guidance per Decision 0054). */
 export function PlanAndUsagePanel() {
   const { signedIn, data: usage, isPending } = useCloudUsage();
-  const updatePlan = useUpdateCloudPlan();
   const cloudEnvIds = (usage?.environments ?? []).map((env) => env.environmentId);
   const { bots } = useAccountBots(cloudEnvIds);
 
@@ -272,36 +271,18 @@ export function PlanAndUsagePanel() {
       signedIn={signedIn}
       loading={isPending}
       botsByEnvironment={botsByEnvironment}
-      updatingPlan={updatePlan.isPending}
       onUpgradeToPro={() => {
-        updatePlan.mutate(
-          { plan: "pro" },
-          {
-            onSuccess() {
-              toast.success("Upgraded to Pro (200 cloud hours / month).");
-            },
-            onError() {
-              toast.error("Could not update plan. Please try again.");
-            },
-          },
+        toast.info(
+          "Pro plan (100 cloud hours / month) is managed through your Sigo account billing portal. Local computers remain free forever.",
         );
       }}
       onBuyMoreHours={() => {
-        const nextLimit = (usage?.limitSeconds ?? 720_000) + 180_000;
-        updatePlan.mutate(
-          { plan: "pro", monthlyLimitSeconds: nextLimit },
-          {
-            onSuccess() {
-              toast.success("Added 50 cloud hours for this month.");
-            },
-            onError() {
-              toast.error("Could not add cloud hours. Please try again.");
-            },
-          },
+        toast.info(
+          "Additional cloud hours are managed through your Sigo account billing portal, or move a Bot back to this computer anytime.",
         );
       }}
       onManageSubscription={() => {
-        toast.info("Subscription is active on your Sigo account.");
+        toast.info("Subscription billing is managed through your Sigo account.");
       }}
     />
   );

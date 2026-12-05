@@ -6,6 +6,35 @@ import type {
   BotPushAlert,
   BotPushSource,
 } from "@sigo/notifications/server";
+import type { RoutineSummary } from "@sigo/routines/contract";
+
+const MAX_RETAINED_ROUTINE_ALERTS = 100;
+
+export interface RoutineHitNotificationInput {
+  readonly botId: string;
+  readonly routine: RoutineSummary;
+  readonly triggerSummary: string;
+  readonly outputText: string;
+  readonly turnId?: string | undefined;
+}
+
+export interface BotPushSourceOptions {
+  /** Returns true when push notifications are muted for this Bot (conversation execution continues). */
+  readonly isBotMuted?: ((botId: string) => boolean) | undefined;
+  readonly now?: (() => number) | undefined;
+}
+
+export interface BotPushSourceHandle extends BotPushSource {
+  /** Enqueue a Routine hit push alert into the encrypted push pipeline, honoring Bot mute and Routine cooldown. */
+  notifyRoutineHit(input: RoutineHitNotificationInput): boolean;
+  /** Wake the push loop after per-Bot mute preferences change. */
+  notifyMuteChanged(): void;
+}
+
+interface StoredRoutineAlert {
+  readonly alert: BotPushAlert;
+  readonly readSeqAtCreation: number;
+}
 
 function isPushableKind(kind: BotDecisionCardView["kind"]): kind is BotPushCategory {
   return kind === "guardrail" || kind === "delivery" || kind === "error" || kind === "question";
@@ -42,18 +71,84 @@ function formatBotAlertTail(card: BotDecisionCardView): readonly string[] {
 }
 
 /**
- * Bridges `BotService` DecisionCards and task counts into `Notifications` so Companion delivers
- * end-to-end encrypted Bot alerts across all four categories and drives iOS Live Activities (SIGO-378).
+ * Bridges `BotService` DecisionCards, Routine hit notifications, and task counts into `Notifications`
+ * so Companion delivers end-to-end encrypted Bot alerts across all four categories and drives iOS Live Activities (SIGO-378).
+ * Honors per-Bot `notificationsMuted` and Routine push `Cooldown` while allowing conversation execution to continue.
  */
-export function createBotPushSource(bots: BotService): BotPushSource {
+export function createBotPushSource(
+  bots: BotService,
+  options: BotPushSourceOptions = {},
+): BotPushSourceHandle {
+  const clock = options.now ?? (() => Date.now());
+  const isMuted = options.isBotMuted ?? (() => false);
+  const routineAlerts: StoredRoutineAlert[] = [];
+  const lastRoutinePushAt = new Map<string, number>();
+  const extraListeners = new Set<() => void>();
+
+  function emitWake(): void {
+    for (const listener of extraListeners) {
+      try {
+        listener();
+      } catch {
+        // Isolate subscriber failures so other listeners still run.
+      }
+    }
+  }
+
+  function notifyRoutineHit(input: RoutineHitNotificationInput): boolean {
+    if (isMuted(input.botId)) return false;
+    const bot = bots.getBot(input.botId)?.bot;
+    if (!bot) return false;
+
+    const now = clock();
+    const cooldownMs = Math.max(0, input.routine.cooldownMs);
+    const lastSent = lastRoutinePushAt.get(input.routine.id);
+    if (cooldownMs > 0 && lastSent !== undefined && now - lastSent < cooldownMs) {
+      return false;
+    }
+    lastRoutinePushAt.set(input.routine.id, now);
+
+    const token = input.turnId ?? String(now);
+    const cardId = `routine:${input.routine.id}:${token}`;
+    const alert: BotPushAlert = {
+      key: `bot:${bots.environmentId}:${bot.id}:${cardId}`,
+      category: "delivery",
+      environmentId: bots.environmentId,
+      botId: bot.id,
+      botName: bot.name,
+      cardId,
+      cardVersion: 1,
+      title: bot.name,
+      message: `${input.routine.name} · ${input.triggerSummary}`,
+      tail: [input.outputText.trim() || "Routine completed."],
+      createdAt: now,
+      resolved: false,
+    };
+    routineAlerts.push({ alert, readSeqAtCreation: bot.readSeq });
+    if (routineAlerts.length > MAX_RETAINED_ROUTINE_ALERTS) {
+      routineAlerts.splice(0, routineAlerts.length - MAX_RETAINED_ROUTINE_ALERTS);
+    }
+    emitWake();
+    return true;
+  }
+
+  function notifyMuteChanged(): void {
+    emitWake();
+  }
+
   return {
+    notifyRoutineHit,
+    notifyMuteChanged,
+
     listAlerts(): readonly BotPushAlert[] {
       const alerts: BotPushAlert[] = [];
-      for (const bot of bots.listBots()) {
+      const botById = new Map(bots.listBots().map((b) => [b.id, b]));
+      for (const bot of botById.values()) {
+        const muted = isMuted(bot.id);
         for (const card of bots.listDecisionCards(bot.id)) {
           if (!isPushableKind(card.kind)) continue;
           const category: BotPushCategory = card.kind;
-          const options =
+          const optionsList =
             card.kind === "question"
               ? card.payload.options.slice(0, 3).map((option) => ({
                   key: option.key,
@@ -73,12 +168,23 @@ export function createBotPushSource(bots: BotService): BotPushSource {
             title: bot.name,
             message: formatBotAlertSubtitle(card),
             tail: formatBotAlertTail(card),
-            ...(options !== undefined && options.length > 0 && { options }),
+            ...(optionsList !== undefined && optionsList.length > 0 && { options: optionsList }),
             createdAt: card.createdAt,
-            resolved: card.status !== "pending",
+            resolved: muted || card.status !== "pending",
           });
         }
       }
+
+      for (const entry of routineAlerts) {
+        const bot = botById.get(entry.alert.botId);
+        const resolved =
+          !bot || isMuted(entry.alert.botId) || bot.readSeq > entry.readSeqAtCreation;
+        alerts.push({
+          ...entry.alert,
+          resolved,
+        });
+      }
+
       return alerts;
     },
 
@@ -112,7 +218,8 @@ export function createBotPushSource(bots: BotService): BotPushSource {
     },
 
     subscribe(listener: () => void): () => void {
-      return bots.subscribe((event) => {
+      extraListeners.add(listener);
+      const unsubBots = bots.subscribe((event) => {
         if (
           event.kind === "decision_card_updated" ||
           event.kind === "task_updated" ||
@@ -122,6 +229,10 @@ export function createBotPushSource(bots: BotService): BotPushSource {
           listener();
         }
       });
+      return () => {
+        extraListeners.delete(listener);
+        unsubBots();
+      };
     },
   };
 }

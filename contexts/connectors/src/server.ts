@@ -5,6 +5,7 @@ export {
   type ConnectorService,
   type ConnectorServiceErrorCode,
   type ConnectorServiceOptions,
+  type ImportBotGrantsResult,
   type OpenConnectorGuardrailInput,
 } from "./application/connector-service.ts";
 export {

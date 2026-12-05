@@ -386,16 +386,27 @@ describe("BotChatScreen (IOSBotChat)", () => {
   });
 
   it("builds authenticated in-app Live Preview redeem URLs preserving single-use grant tokens", () => {
-    const url = buildLivePreviewRedeemUrl(new URL("https://relay.example"), {
-      ok: true,
+    const grant = {
+      ok: true as const,
       proofId: "proof-41",
       title: "Live preview · pay page",
-      state: "ready",
+      state: "ready" as const,
       grantToken: "tok_secret_once",
       redeemPath: "/preview/redeem?grant=tok_secret_once",
       expiresAt: 999999,
-    });
-    expect(url).toBe("https://relay.example/preview/redeem?grant=tok_secret_once");
+    };
+    expect(buildLivePreviewRedeemUrl(new URL("https://relay.example"), grant)).toBe(
+      "https://relay.example/preview/redeem?grant=tok_secret_once",
+    );
+    expect(
+      buildLivePreviewRedeemUrl(
+        new URL("https://relay.example"),
+        grant,
+        "11111111-1111-4111-8111-111111111111",
+      ),
+    ).toBe(
+      "https://relay.example/v1/environments/11111111-1111-4111-8111-111111111111/preview/redeem?grant=tok_secret_once",
+    );
   });
 
   it("renders zero-wake quota lock card and Load earlier messages while keeping history viewable", async () => {

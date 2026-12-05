@@ -49,6 +49,7 @@ import {
   syncEnvironmentSnapshotKey,
   useCloudUsage,
 } from "../cloud/cloud-api.ts";
+import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import {
   environmentKey,
   workbenchProof,
@@ -192,6 +193,7 @@ export function useAccountBots(
   envMeta?: readonly AccountBotEnvironmentInput[],
 ) {
   const workbench = useWorkbench();
+  const desktopBridge = useDesktopBridge();
   const queryClient = useQueryClient();
   const cloudUsage = useCloudUsage();
   const cloudById = new Map(
@@ -227,7 +229,11 @@ export function useAccountBots(
         queryKey: [...botsListQueryKey(client), info.avoidWake ? "snapshot" : "live"] as const,
         queryFn: async ({ signal }: { signal: AbortSignal }) => {
           if (info.avoidWake) {
-            const snap = await fetchDecryptedBotPresence(workbench, info.environmentId);
+            const snap = await fetchDecryptedBotPresence(
+              workbench,
+              info.environmentId,
+              desktopBridge,
+            );
             return {
               environmentId: info.environmentId,
               revision: 0,
@@ -247,7 +253,11 @@ export function useAccountBots(
               computerName: info.computerName,
             };
           } catch {
-            const snap = await fetchDecryptedBotPresence(workbench, info.environmentId);
+            const snap = await fetchDecryptedBotPresence(
+              workbench,
+              info.environmentId,
+              desktopBridge,
+            );
             if (snap?.plaintext) {
               return {
                 environmentId: info.environmentId,
@@ -577,6 +587,7 @@ export function useBotConversation(
   const workbench = useWorkbench();
   const queryClient = useQueryClient();
   const client = computerClient(workbench, environmentId);
+  const desktopBridge = useDesktopBridge();
   const transport = createWebBotTransport(client);
   const detailKey = botDetailQueryKey(client, botId);
   const listKey = botsListQueryKey(client);
@@ -616,8 +627,8 @@ export function useBotConversation(
 
   const loadSnapshot = async (): Promise<GetBotResponse> => {
     const [snap, presence] = await Promise.all([
-      fetchDecryptedBotReadSnapshot(workbench, environmentId, botId),
-      fetchDecryptedBotPresence(workbench, environmentId).catch(() => null),
+      fetchDecryptedBotReadSnapshot(workbench, environmentId, botId, desktopBridge),
+      fetchDecryptedBotPresence(workbench, environmentId, desktopBridge).catch(() => null),
     ]);
     if (!snap) {
       throw new Error("Offline read snapshot is not available for this Bot.");
@@ -740,6 +751,7 @@ export function useBotConversation(
         environmentId,
         botId,
         nextPage.pageId,
+        desktopBridge,
       );
       if (!decrypted) return;
       setSnapshotMeta((prev) => {

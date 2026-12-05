@@ -149,7 +149,7 @@ function SkillInspector({
             {detail.sourceKind === "official"
               ? `Official skill v${detail.officialVersion ?? "1.0.0"}`
               : detail.sourceKind === "workspace"
-                ? "Read-only repository skill"
+                ? "Repository skill (view-only)"
                 : detail.tainted
                   ? `Untrusted · v${detail.activeVersionNumber} (${detail.taintSource ?? "tainted"})`
                   : `Custom skill · v${detail.activeVersionNumber}`}

@@ -1,4 +1,4 @@
-import type { BrainModelRef } from "@sigo/bot-tooling";
+import { wrapUntrustedContent, type BrainModelRef } from "@sigo/bot-tooling";
 import type { BotService } from "@sigo/bots/server";
 import {
   brainAdapterForCliKind,
@@ -9,6 +9,7 @@ import {
 } from "@sigo/model-access/contract";
 import {
   isQuotaExhaustionMessage,
+  ModelAccessError,
   parseQuotaResetTimestamp,
   type ModelAccessService,
 } from "@sigo/model-access/server";
@@ -112,11 +113,8 @@ export function resolveBotBrainModelRef(options: {
   if (target.mode === "byok_api" || target.mode === "custom_https") {
     const resolution = modelAccess.resolveSlot(slot, botId);
     if (!resolution.ok) {
-      // Never silently fall back across billing modes: point at missing provider ID so the turn fails clearly.
-      return {
-        provider: `unavailable:${target.mode}`,
-        modelId: target.modelId,
-      };
+      // Never silently fall back across billing modes: surface explicit NormalizedModelError.
+      throw new ModelAccessError(resolution.error);
     }
     const credId = resolution.credential?.id ?? target.credentialId;
     if (credId) {
@@ -125,7 +123,14 @@ export function resolveBotBrainModelRef(options: {
         return { provider: providerId, modelId: resolution.credential?.modelId ?? target.modelId };
       }
     }
-    return { provider: `unavailable:${target.mode}`, modelId: target.modelId };
+    throw new ModelAccessError({
+      kind: "credential_missing",
+      code: "credential_provider_missing",
+      message: `Configured ${target.mode} credential is not registered in the live brain provider registry.`,
+      retryable: false,
+      billingMode: target.mode,
+      detail: "Re-save your model credential in Settings -> Model access.",
+    });
   }
 
   if (target.mode === "subscription_cli") {
@@ -138,10 +143,21 @@ export function resolveBotBrainModelRef(options: {
       return defaultModel;
     }
     const resolution = modelAccess.resolveSlot(slot, botId);
-    if (resolution.ok && registry.hasProvider(adapterId)) {
+    if (!resolution.ok) {
+      // Never silently fall back to faux/default when subscription_cli is explicitly configured.
+      throw new ModelAccessError(resolution.error);
+    }
+    if (registry.hasProvider(adapterId)) {
       return { provider: adapterId, modelId: target.modelId };
     }
-    return defaultModel;
+    throw new ModelAccessError({
+      kind: "cli_unavailable",
+      code: "cli_runner_unavailable",
+      message: `Subscription CLI adapter "${adapterId}" is not available to run "${target.modelId}".`,
+      retryable: false,
+      billingMode: "subscription_cli",
+      detail: `Verify that the ${cliKind} CLI is installed and signed in, or select another model access mode.`,
+    });
   }
 
   return defaultModel;
@@ -208,16 +224,17 @@ export async function suspendTasksForQuotaWindow(
   }
 }
 
-/** Format a consolidated resume prompt summarizing coalesced events for a single `BotTurn`. */
+/** Format a consolidated resume prompt summarizing coalesced events with untrusted data isolation for a single `BotTurn`. */
 export function formatConsolidatedQuotaWakeMessage(batch: ConsolidatedWakeBatch): string {
   const lines: string[] = [
     `Subscription quota window (${batch.subscriptionKey}) has reset. Resuming with ${batch.totalEventCount} coalesced ${batch.totalEventCount === 1 ? "event" : "events"}:`,
   ];
   for (const event of batch.events) {
     const countSuffix = event.eventCount > 1 ? ` (×${event.eventCount}, latest payload)` : "";
-    lines.push(
-      `- [${event.source}] ${event.entityKey}${countSuffix}: ${JSON.stringify(event.latestPayload)}`,
-    );
+    const wrappedPayload = wrapUntrustedContent(JSON.stringify(event.latestPayload), {
+      source: `quota-resume:${event.source}:${event.entityKey}`,
+    });
+    lines.push(`- [${event.source}] ${event.entityKey}${countSuffix}:\n${wrappedPayload.wrapped}`);
   }
   return lines.join("\n");
 }
@@ -225,6 +242,8 @@ export function formatConsolidatedQuotaWakeMessage(batch: ConsolidatedWakeBatch)
 /**
  * On quota reset, resume `Waiting (quota)` tasks and wake at most ONE consolidated `BotTurn`
  * per coalesced target `(botId, routineId | taskId)` (ADR-0032).
+ * Always passes `untrustedSource` so resumed turns are marked tainted and cannot silently mutate
+ * `MEMORY.md`, overwrite trusted skills, or run unapproved `external_send` actions.
  */
 export async function resumeCoalescedQuotaBatches(
   batches: readonly ConsolidatedWakeBatch[],
@@ -260,6 +279,7 @@ export async function resumeCoalescedQuotaBatches(
         botId: batch.botId,
         text: formatConsolidatedQuotaWakeMessage(batch),
         operationId: `quota_resume_${batch.subscriptionKey}_${batch.targetKey}_${batch.resumedAt}`,
+        untrustedSource: `quota_resume:${batch.subscriptionKey}:${batch.targetKey}`,
       })
       .catch(() => {
         // Best-effort resume; bot may have been paused or deleted before wake fired.

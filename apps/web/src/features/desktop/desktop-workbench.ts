@@ -82,7 +82,11 @@ export interface DesktopWorkbench {
   onLoginItemChange(listener: () => void): () => void;
   /** Authenticated Live Preview window (Decision 0050): opens an isolated separate BrowserWindow with a one-time Companion grant. */
   livePreview?: {
-    open(input: { readonly title: string; readonly grantToken: string }): Promise<void>;
+    open(input: {
+      readonly title: string;
+      readonly grantToken: string;
+      readonly redeemUrl?: string | undefined;
+    }): Promise<void>;
   };
   /** Invoked when the main-process Account state changes; returns an unsubscribe function. */
   onAccountChange(listener: () => void): () => void;

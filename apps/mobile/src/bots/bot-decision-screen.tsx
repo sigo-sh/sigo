@@ -38,6 +38,7 @@ function cardHeaderSubtitle(card: BotDecisionCardView): string {
 
 export function BotDecisionScreen({
   service,
+  environmentId,
   botName,
   card,
   moreCount = 0,
@@ -52,6 +53,7 @@ export function BotDecisionScreen({
   onFetchDiff,
 }: {
   readonly service: URL;
+  readonly environmentId?: string | undefined;
   readonly botName: string;
   readonly card: BotDecisionCardView;
   readonly moreCount?: number | undefined;
@@ -145,7 +147,7 @@ export function BotDecisionScreen({
       setDiffState({
         visible: true,
         loading: false,
-        error: "Could not load read-only diff. Please retry.",
+        error: "Could not load diff. Please retry.",
       });
     }
   }
@@ -235,6 +237,7 @@ export function BotDecisionScreen({
 
         <LivePreviewModal
           service={service}
+          environmentId={environmentId}
           grant={activePreview}
           onClose={() => setActivePreview(undefined)}
         />

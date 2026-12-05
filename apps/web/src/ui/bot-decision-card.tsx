@@ -559,7 +559,7 @@ export function BotDecisionCard({
                     (card.payload.previewState === "unavailable"
                       ? "No runnable web service for this change"
                       : card.payload.previewState === "asleep"
-                        ? "Environment idle; wakes on demand"
+                        ? "Computer idle; wakes on demand"
                         : "End-to-end encrypted, opens only on your trusted devices")}
                 </span>
               </span>

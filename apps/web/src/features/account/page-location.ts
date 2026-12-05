@@ -30,3 +30,19 @@ export function takeSearchParam(name: string): string | null {
   window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
   return value;
 }
+
+/**
+ * Consume the URL hash fragment (`#...`) and strip it immediately via `history.replaceState`
+ * so short-lived OAuth codes never remain in browser history or screenshots.
+ */
+export function takeHashFragment(): string {
+  const rawHash = window.location.hash;
+  if (rawHash) {
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${window.location.pathname}${window.location.search}`,
+    );
+  }
+  return rawHash;
+}

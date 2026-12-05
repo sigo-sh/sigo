@@ -1,4 +1,8 @@
+import { execFile } from "node:child_process";
+import { mkdirSync, rmSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
+import { promisify } from "node:util";
 
 import type { BotAgentDriver, BotTerminalRef } from "@sigo/bots/contract";
 import type {
@@ -67,8 +71,97 @@ function mergeFreshTerminalFact(base: CoreRawTerminal, fresh: unknown): CoreRawT
   };
 }
 
+const execFileAsync = promisify(execFile);
 const CORE_RPC_TIMEOUT_MS = 15_000;
 const DURATION_CHECK_INTERVAL_MS = 5_000;
+const GIT_WORKTREE_TIMEOUT_MS = 15_000;
+
+interface ActiveWorktreeEntry {
+  readonly botId: string;
+  readonly runId: string;
+  readonly repoRoot: string;
+  readonly worktreePath: string;
+}
+
+function sanitizePathSegment(value: string): string {
+  return value.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80) || "run";
+}
+
+async function runGitCommand(cwd: string, args: readonly string[]): Promise<string> {
+  const { stdout } = await execFileAsync("git", ["-C", cwd, ...args], {
+    timeout: GIT_WORKTREE_TIMEOUT_MS,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+  });
+  return stdout.trim();
+}
+
+async function prepareIsolatedWorktree(input: {
+  readonly stateDirectory: string;
+  readonly botId: string;
+  readonly runId: string;
+  readonly cwd: string;
+  readonly branch?: string | undefined;
+}): Promise<{
+  readonly runCwd: string;
+  readonly entry?: ActiveWorktreeEntry | undefined;
+}> {
+  let repoRoot: string;
+  try {
+    repoRoot = await runGitCommand(input.cwd, ["rev-parse", "--show-toplevel"]);
+    if (!repoRoot) return { runCwd: input.cwd };
+    await runGitCommand(repoRoot, ["rev-parse", "--verify", "HEAD"]);
+  } catch {
+    // Not inside a git repository or unborn repository without commits: fall back cleanly to `input.cwd`.
+    return { runCwd: input.cwd };
+  }
+
+  const worktreePath = join(
+    input.stateDirectory,
+    "bot-worktrees",
+    sanitizePathSegment(input.botId),
+    sanitizePathSegment(input.runId),
+  );
+  mkdirSync(dirname(worktreePath), { recursive: true, mode: 0o700 });
+
+  let ref = "HEAD";
+  if (input.branch?.trim()) {
+    try {
+      await runGitCommand(repoRoot, ["rev-parse", "--verify", input.branch.trim()]);
+      ref = input.branch.trim();
+    } catch {
+      ref = "HEAD";
+    }
+  }
+
+  try {
+    await runGitCommand(repoRoot, ["worktree", "add", "--detach", worktreePath, ref]);
+  } catch {
+    rmSync(worktreePath, { recursive: true, force: true });
+    return { runCwd: input.cwd };
+  }
+
+  const relSubdir = relative(resolve(repoRoot), resolve(input.cwd));
+  const runCwd =
+    relSubdir && !relSubdir.startsWith("..") ? join(worktreePath, relSubdir) : worktreePath;
+  return {
+    runCwd,
+    entry: {
+      botId: input.botId,
+      runId: input.runId,
+      repoRoot,
+      worktreePath,
+    },
+  };
+}
+
+async function removeIsolatedWorktree(entry: ActiveWorktreeEntry): Promise<void> {
+  try {
+    await runGitCommand(entry.repoRoot, ["worktree", "remove", "--force", entry.worktreePath]);
+  } catch {
+    // Worktree may already have been pruned or repo moved; remove directory best-effort below.
+  }
+  rmSync(entry.worktreePath, { recursive: true, force: true });
+}
 
 function defaultLoginShell(): string {
   try {
@@ -113,6 +206,7 @@ function readTerminalStatus(raw: CoreRawTerminal): {
 
 export interface BotRunSupervisorOptions {
   readonly environmentId: string;
+  readonly stateDirectory?: string | undefined;
   readonly coreSessions: CoreSessions;
   readonly projection: EnvironmentProjection;
   readonly getBots: () => BotService | undefined;
@@ -141,13 +235,52 @@ export interface BotRunSupervisorOptions {
  */
 export interface BotRunSupervisor extends BotRunPort {
   start(signal: AbortSignal): Promise<void>;
+  /** Remove any isolated Git worktrees created for a Bot (invoked on Bot deletion). */
+  cleanupBotWorktrees(botId: string): Promise<void>;
 }
 
 export function createBotRunSupervisor(options: BotRunSupervisorOptions): BotRunSupervisor {
   // Serialize terminal event handling per `(coreId, address)` so concurrent deltas
   // for the same blocked prompt never double-answer or race `lastPromptKey`.
   const terminalQueues = new Map<string, Promise<void>>();
+  const worktreesByTerminal = new Map<string, ActiveWorktreeEntry>();
+  const worktreesByBot = new Map<string, Set<ActiveWorktreeEntry>>();
   const durationIntervalMs = options.durationCheckIntervalMs ?? DURATION_CHECK_INTERVAL_MS;
+
+  function trackWorktree(terminalKey: string, entry: ActiveWorktreeEntry): void {
+    worktreesByTerminal.set(terminalKey, entry);
+    let set = worktreesByBot.get(entry.botId);
+    if (!set) {
+      set = new Set();
+      worktreesByBot.set(entry.botId, set);
+    }
+    set.add(entry);
+  }
+
+  async function releaseTerminalWorktree(terminalKey: string): Promise<void> {
+    const entry = worktreesByTerminal.get(terminalKey);
+    if (!entry) return;
+    worktreesByTerminal.delete(terminalKey);
+    worktreesByBot.get(entry.botId)?.delete(entry);
+    await removeIsolatedWorktree(entry);
+  }
+
+  async function cleanupBotWorktrees(botId: string): Promise<void> {
+    const entries = worktreesByBot.get(botId);
+    if (entries) {
+      worktreesByBot.delete(botId);
+      for (const [key, entry] of worktreesByTerminal) {
+        if (entry.botId === botId) worktreesByTerminal.delete(key);
+      }
+      await Promise.allSettled([...entries].map((entry) => removeIsolatedWorktree(entry)));
+    }
+    if (options.stateDirectory) {
+      rmSync(join(options.stateDirectory, "bot-worktrees", sanitizePathSegment(botId)), {
+        recursive: true,
+        force: true,
+      });
+    }
+  }
 
   async function pickLocalCore(signal: AbortSignal) {
     const cores = await options.coreSessions.list(signal, { refresh: true });
@@ -161,7 +294,18 @@ export function createBotRunSupervisor(options: BotRunSupervisorOptions): BotRun
     const core = await pickLocalCore(signal);
     const shell = defaultLoginShell();
     const command = input.command ?? defaultCommandForDriver(input.agentDriver, input.title);
-    const cwd = input.cwd?.trim() || homedir();
+    const requestedCwd = input.cwd?.trim() || homedir();
+    const isolated =
+      options.stateDirectory && input.cwd?.trim()
+        ? await prepareIsolatedWorktree({
+            stateDirectory: options.stateDirectory,
+            botId: input.botId,
+            runId: input.runId,
+            cwd: requestedCwd,
+            branch: input.branch,
+          })
+        : { runCwd: requestedCwd };
+    const cwd = isolated.runCwd;
     const skillMount = options.mountSkillsForRun?.({
       botId: input.botId,
       runId: input.runId,
@@ -184,21 +328,33 @@ export function createBotRunSupervisor(options: BotRunSupervisorOptions): BotRun
       }),
     };
 
-    const address = await core.run(
-      {
-        argv: [shell, "-l", "-c", shellCommand],
-        cwd,
-        name: null,
-        labels,
-        keep: true,
-      },
-      signal,
-    );
+    let address: string;
+    try {
+      address = await core.run(
+        {
+          argv: [shell, "-l", "-c", shellCommand],
+          cwd,
+          name: null,
+          labels,
+          keep: true,
+        },
+        signal,
+      );
+    } catch (error) {
+      if (isolated.entry) {
+        await removeIsolatedWorktree(isolated.entry);
+      }
+      throw error;
+    }
+
+    if (isolated.entry) {
+      trackWorktree(`${core.coreId}\u0000${address}`, isolated.entry);
+    }
 
     return {
       coreId: core.coreId,
       terminalAddress: address,
-      worktreePath: cwd,
+      worktreePath: isolated.entry?.worktreePath ?? cwd,
       ...(input.branch !== undefined && { branch: input.branch }),
       command,
     };
@@ -225,10 +381,13 @@ export function createBotRunSupervisor(options: BotRunSupervisorOptions): BotRun
     const signal = AbortSignal.timeout(CORE_RPC_TIMEOUT_MS);
     try {
       const core = await options.coreSessions.find(terminal.coreId, signal);
-      if (!core) return;
-      await core.kill(terminal.address, signal);
+      if (core) {
+        await core.kill(terminal.address, signal);
+      }
     } catch {
       // Terminal may already have exited before cancellation.
+    } finally {
+      await releaseTerminalWorktree(`${terminal.coreId}\u0000${terminal.address}`);
     }
   }
 
@@ -415,5 +574,6 @@ export function createBotRunSupervisor(options: BotRunSupervisorOptions): BotRun
     stopRun,
     readRunTail,
     start,
+    cleanupBotWorktrees,
   };
 }

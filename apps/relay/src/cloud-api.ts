@@ -5,9 +5,11 @@ import {
   type AccountServiceConfig,
 } from "@sigo/accounts/server";
 import {
+  botMigrationSnapshotUploadSchema,
   botPresenceSnapshotUploadSchema,
   botReadArchivePageUploadSchema,
   botReadSnapshotUploadSchema,
+  CLOUD_ADMIN_SECRET_HEADER,
   cloudHeartbeatRequestSchema,
   cloudHibernateRequestSchema,
   cloudWakeRequestSchema,
@@ -17,6 +19,7 @@ import {
   migrationStageUploadSchema,
   sha256Hex,
   updateCloudPlanRequestSchema,
+  type BotMigrationSnapshotResponse,
   type BotPresenceSnapshotResponse,
   type BotReadArchivePageResponse,
   type BotReadSnapshotResponse,
@@ -24,6 +27,7 @@ import {
   type MigrationStageResponse,
 } from "@sigo/cloud-environments/contract";
 import {
+  botMigrationSnapshotR2Key,
   findCloudEnvironment,
   getBotPresenceSnapshot,
   getBotReadSnapshotMeta,
@@ -127,21 +131,51 @@ export async function handleCloudUsage(
   return jsonResponse(summary, 200, headers);
 }
 
-/** `PUT /v1/cloud/plan`: updates account plan and monthly runtime allowance (trial/pro/free). */
+async function timingSafeSecretMatch(provided: string, expected: string): Promise<boolean> {
+  const encoder = new TextEncoder();
+  const [hashA, hashB] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(provided)),
+    crypto.subtle.digest("SHA-256", encoder.encode(expected)),
+  ]);
+  const bytesA = new Uint8Array(hashA);
+  const bytesB = new Uint8Array(hashB);
+  let diff = 0;
+  for (let i = 0; i < bytesA.length; i += 1) {
+    diff |= (bytesA[i] ?? 0) ^ (bytesB[i] ?? 0);
+  }
+  return diff === 0;
+}
+
+/** `PUT /v1/cloud/plan`: billing/admin-only update for account plan and monthly runtime allowance (fails closed with 403 without `SIGO_CLOUD_ADMIN_SECRET`). */
 export async function handleCloudPlan(
   request: Request,
   accounts: AccountService,
   config: AccountServiceConfig,
   db: Database,
+  cloudAdminSecret: string | undefined,
 ): Promise<Response> {
   const cors = new WebCors(config.webOrigin);
   const headers = cors.headers(request);
   if (request.method === "OPTIONS") {
-    return cors.preflight(request, { methods: "PUT", headers: "Authorization, Content-Type" });
+    return cors.preflight(request, {
+      methods: "PUT",
+      headers: `Authorization, Content-Type, ${CLOUD_ADMIN_SECRET_HEADER}`,
+    });
   }
   if (request.method !== "PUT") return new Response(null, { status: 405, headers });
   const accountId = await accounts.authenticate(request);
   if (!accountId) return jsonResponse({ error: "session_required" }, 401, headers);
+
+  const expectedSecret = cloudAdminSecret?.trim();
+  const providedSecret = request.headers.get(CLOUD_ADMIN_SECRET_HEADER)?.trim();
+  if (
+    !expectedSecret ||
+    !providedSecret ||
+    !(await timingSafeSecretMatch(providedSecret, expectedSecret))
+  ) {
+    return jsonResponse({ error: "billing_admin_required" }, 403, headers);
+  }
+
   const parsed = updateCloudPlanRequestSchema.safeParse(
     await readJsonBody(request, MAX_CONTROL_BODY),
   );
@@ -646,6 +680,97 @@ export async function handleCloudMigrationStage(
     contentHash,
     ciphertext,
     byteLength: object.size,
+  };
+  return jsonResponse(body, 200, headers);
+}
+
+/**
+ * `PUT` / `GET /v1/environments/:id/bots/:botId/migration-snapshot`:
+ * Zero-wake E2E-encrypted per-Bot migration snapshot stored in R2 so offline, hibernated,
+ * or 100% quota-exhausted Bots can still migrate cleanly without waking the source container.
+ */
+export async function handleBotMigrationSnapshot(
+  request: Request,
+  environmentId: string,
+  botId: string,
+  accounts: AccountService | undefined,
+  config: AccountServiceConfig | undefined,
+  deps: CloudApiDeps,
+): Promise<Response> {
+  const cors = config ? new WebCors(config.webOrigin) : undefined;
+  const headers = cors ? cors.headers(request) : {};
+  if (request.method === "OPTIONS" && cors) {
+    return cors.preflight(request, {
+      methods: "GET, PUT",
+      headers: "Authorization, Content-Type",
+    });
+  }
+
+  const r2Key = botMigrationSnapshotR2Key(environmentId, botId);
+
+  if (request.method === "PUT") {
+    const rawBody = await readBoundedText(request, MAX_READ_SNAPSHOT_BODY);
+    if (rawBody === undefined) return jsonResponse({ error: "payload_too_large" }, 413, headers);
+    const link = await verifySignedEnvironment(request, environmentId, deps.db, rawBody);
+    if (!link) return jsonResponse({ error: "invalid_signature" }, 401, headers);
+
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(rawBody);
+    } catch {
+      return jsonResponse({ error: "invalid_request" }, 400, headers);
+    }
+    const parsed = botMigrationSnapshotUploadSchema.safeParse(parsedJson);
+    if (!parsed.success) return jsonResponse({ error: "invalid_request" }, 400, headers);
+
+    const computedHash = await sha256Hex(parsed.data.ciphertext);
+    if (computedHash !== parsed.data.contentHash) {
+      return jsonResponse({ error: "hash_mismatch" }, 400, headers);
+    }
+
+    const bytes = new TextEncoder().encode(parsed.data.ciphertext);
+    if (bytes.byteLength > MAX_READ_SNAPSHOT_BYTES) {
+      return jsonResponse({ error: "payload_too_large" }, 413, headers);
+    }
+
+    await deps.storage.put(r2Key, bytes, {
+      httpMetadata: { contentType: "application/octet-stream" },
+      customMetadata: {
+        snapshotSeq: String(parsed.data.snapshotSeq),
+        contentHash: parsed.data.contentHash,
+        updatedAt: String(parsed.data.updatedAt),
+      },
+    });
+    return jsonResponse(
+      { snapshotSeq: parsed.data.snapshotSeq, byteLength: bytes.byteLength },
+      200,
+      headers,
+    );
+  }
+
+  if (request.method !== "GET") return new Response(null, { status: 405, headers });
+  const accountId = accounts ? await accounts.authenticate(request) : undefined;
+  if (!accountId) return jsonResponse({ error: "session_required" }, 401, headers);
+  const link = await findEnvironmentLink(deps.db, environmentId);
+  if (!link || link.accountId !== accountId) {
+    return jsonResponse({ error: "unknown_environment" }, 404, headers);
+  }
+
+  const object = await deps.storage.get(r2Key);
+  if (!object) return jsonResponse({ error: "snapshot_not_found" }, 404, headers);
+  const ciphertext = await object.text();
+  const snapshotSeq = Number.parseInt(object.customMetadata?.["snapshotSeq"] ?? "1", 10) || 1;
+  const contentHash = object.customMetadata?.["contentHash"] ?? (await sha256Hex(ciphertext));
+  const updatedAt = Number.parseInt(object.customMetadata?.["updatedAt"] ?? "0", 10) || 0;
+
+  const body: BotMigrationSnapshotResponse = {
+    environmentId,
+    botId,
+    snapshotSeq,
+    contentHash,
+    ciphertext,
+    byteLength: object.size,
+    updatedAt,
   };
   return jsonResponse(body, 200, headers);
 }

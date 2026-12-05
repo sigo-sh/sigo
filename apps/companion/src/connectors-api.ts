@@ -1,7 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-import { proofSchema } from "@sigo/access/contract";
 import type { BrainEnginePort, CapabilityGate } from "@sigo/bot-tooling";
 import type { BotSummary } from "@sigo/bots/contract";
 import type {
@@ -28,14 +27,9 @@ import {
 } from "@sigo/connectors/contract";
 import { ConnectorServiceError, type OpenConnectorGuardrailInput } from "@sigo/connectors/server";
 
-import type {
-  ApiOptions,
-  ApiRoute,
-  DeviceContext,
-  DeviceHandler,
-  OwnerHandler,
-} from "./api-context.ts";
-import { readJson, reject, send } from "./http-io.ts";
+import type { ApiOptions, ApiRoute } from "./api-context.ts";
+import { createBotScopeRoute } from "./bot-route-auth.ts";
+import { reject, send } from "./http-io.ts";
 
 function handleConnectorError(response: ServerResponse, error: unknown): void {
   if (error instanceof ConnectorServiceError) {
@@ -48,36 +42,18 @@ function handleConnectorError(response: ServerResponse, error: unknown): void {
   throw error;
 }
 
-type ConnectorAction = (
-  request: IncomingMessage,
-  response: ServerResponse,
-  options: ApiOptions,
-  body: unknown,
-  actorLabel: string,
-) => Promise<void>;
-
-function connectorRoute(action: ConnectorAction): ApiRoute {
-  const owner: OwnerHandler = async ({ request, response, options }) => {
-    const body = await readJson(request);
-    return action(request, response, options, body, "This computer");
-  };
-
-  const device: DeviceHandler = async (context: DeviceContext) => {
-    const { request, response, options, session } = context;
-    if (!session || !options.access.hasSession(session)) {
-      return reject(response, 401, "session_required");
-    }
-    const body = await readJson(request);
-    const proof = proofSchema.safeParse(body);
-    if (!proof.success) return reject(response, 400, "invalid_request");
-    if (!options.access.authorizeSession("bots", session, proof.data)) {
-      return reject(response, 403, "invalid_proof");
-    }
-    const actorLabel = options.access.sessionDeviceName(session) ?? "Another device";
-    return action(request, response, options, body, actorLabel);
-  };
-
-  return { owner, device };
+function connectorRoute(
+  action: (
+    request: IncomingMessage,
+    response: ServerResponse,
+    options: ApiOptions,
+    body: unknown,
+    actorLabel: string,
+  ) => Promise<void>,
+): ApiRoute {
+  return createBotScopeRoute((request, response, options, body, access) =>
+    action(request, response, options, body, access.actorLabel),
+  );
 }
 
 /** Companion API routes for `@sigo/connectors` (`Connected services`, PKCE OAuth, grants, and frozen-manifest MCP). */

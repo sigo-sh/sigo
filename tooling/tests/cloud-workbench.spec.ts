@@ -6,6 +6,7 @@ import { expect, test } from "@playwright/test";
 
 import { createTestAccount } from "../../apps/relay/test/accounts.ts";
 import { createEnvironment, link } from "../../apps/relay/test/environments.ts";
+import { TEST_CLOUD_ADMIN_SECRET } from "../../apps/relay/test/service.ts";
 import {
   botPresenceSnapshotPlaintextSchema,
   botReadArchivePagePlaintextSchema,
@@ -19,6 +20,7 @@ import {
   botReadArchivePagePath,
   botReadSnapshotAad,
   botReadSnapshotPath,
+  CLOUD_ADMIN_SECRET_HEADER,
   encryptE2eJson,
   generateSnapshotKey,
   sha256Hex,
@@ -97,7 +99,10 @@ test.describe("Cloud environment workbench, Plan and usage, zero-wake browsing, 
 
     try {
       localEnv = await startLocalEnvironment({ root, coreSocket: core.socketPath });
-      const { service } = await startLocalService({ webOrigin: localEnv.origin });
+      const { service } = await startLocalService({
+        webOrigin: localEnv.origin,
+        bindings: { SIGO_CLOUD_ADMIN_SECRET: TEST_CLOUD_ADMIN_SECRET },
+      });
       serviceDispose = () => service.dispose();
 
       const account = await createTestAccount(await service.d1());
@@ -492,8 +497,23 @@ test.describe("Cloud environment workbench, Plan and usage, zero-wake browsing, 
         await page.screenshot({ path: join(reviewOut, "DeskPlanUsage--freeTrial.png") });
       }
 
-      // 4. Upgrade to Pro (via real Relay PUT /v1/cloud/plan) & record 81% usage -> verify `pro` state!
-      await planPanel.locator('[data-slot="plan-action-button"]').click();
+      // 4. Verify non-admin client PUT /v1/cloud/plan fails closed (403) and apply Pro plan via server billing/admin secret!
+      const unauthPlanRes = await service.fetch("/v1/cloud/plan", {
+        method: "PUT",
+        headers: authHeaders,
+        body: JSON.stringify({ plan: "pro" }),
+      });
+      expect(unauthPlanRes.status).toBe(403);
+      const adminPlanRes = await service.fetch("/v1/cloud/plan", {
+        method: "PUT",
+        headers: {
+          ...authHeaders,
+          [CLOUD_ADMIN_SECRET_HEADER]: TEST_CLOUD_ADMIN_SECRET,
+        },
+        body: JSON.stringify({ plan: "pro" }),
+      });
+      expect(adminPlanRes.status).toBe(200);
+      await page.reload({ waitUntil: "domcontentloaded" });
       await expect(planPanel).toHaveAttribute("data-plan-state", "pro");
 
       async function recordUsageSeconds(totalSeconds: number, prefix: string) {

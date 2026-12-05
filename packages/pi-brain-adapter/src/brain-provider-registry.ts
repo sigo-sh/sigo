@@ -3,6 +3,7 @@ import * as anthropicMessagesApi from "@earendil-works/pi-ai/api/anthropic-messa
 import * as openaiCompletionsApi from "@earendil-works/pi-ai/api/openai-completions";
 import { createModels, createProvider, hasApi } from "@earendil-works/pi-ai/models";
 
+import type { CliMcpToolExecutor } from "./cli-mcp-bridge.ts";
 import {
   createNodeCliSubprocessPort,
   type CliSubprocessPort,
@@ -72,6 +73,7 @@ export interface BrainProviderRegistryHandle {
 interface InternalRegistryBinding {
   readonly models: MutableModels;
   setSessionScopeResolver(resolver: SessionScopeResolver): void;
+  setBridgeToolExecutor(executor: CliMcpToolExecutor | undefined): void;
   invalidateBotCliSessions(botId: string, keepEpoch?: number): Promise<void>;
 }
 
@@ -81,6 +83,7 @@ const registryBindings = new WeakMap<BrainProviderRegistryHandle, InternalRegist
 export function resolveProviderRegistryBinding(handle: BrainProviderRegistryHandle): {
   readonly models: Models;
   setSessionScopeResolver(resolver: SessionScopeResolver): void;
+  setBridgeToolExecutor(executor: CliMcpToolExecutor | undefined): void;
   invalidateBotCliSessions(botId: string, keepEpoch?: number): Promise<void>;
 } {
   const binding = registryBindings.get(handle);
@@ -118,8 +121,15 @@ export function createBrainProviderRegistry(): BrainProviderRegistryHandle {
   const cliControllers = new Map<SubscriptionCliAdapterKind, SubscriptionCliProviderController>();
 
   let scopeResolver: SessionScopeResolver = defaultScopeResolver;
+  let bridgeToolExecutor: CliMcpToolExecutor | undefined;
 
   const dynamicScopeResolver: SessionScopeResolver = (sessionId) => scopeResolver(sessionId);
+  const dynamicBridgeToolExecutor: CliMcpToolExecutor = async (input) => {
+    if (!bridgeToolExecutor) {
+      return { text: `Tool "${input.name}" is unavailable on this runtime.`, isError: true };
+    }
+    return bridgeToolExecutor(input);
+  };
 
   const handle: BrainProviderRegistryHandle = {
     registerFauxProvider(fauxHandle: FauxBrainProviderHandle): void {
@@ -165,6 +175,7 @@ export function createBrainProviderRegistry(): BrainProviderRegistryHandle {
           subprocess,
           defaultModels: spec.defaultModels,
           resolveSessionScope: dynamicScopeResolver,
+          executeBridgeTool: dynamicBridgeToolExecutor,
           ...(options.mcpBridgeSocketPath !== undefined && {
             mcpBridgeSocketPath: options.mcpBridgeSocketPath,
           }),
@@ -311,6 +322,9 @@ export function createBrainProviderRegistry(): BrainProviderRegistryHandle {
     models,
     setSessionScopeResolver(resolver) {
       scopeResolver = resolver;
+    },
+    setBridgeToolExecutor(executor) {
+      bridgeToolExecutor = executor;
     },
     invalidateBotCliSessions: (botId, keepEpoch) =>
       handle.invalidateBotCliSessions(botId, keepEpoch),

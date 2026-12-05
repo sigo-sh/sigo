@@ -16,6 +16,9 @@ const wranglerConfig = fileURLToPath(new URL("../wrangler.jsonc", import.meta.ur
 /** better-auth secret for the test service; test-only, used to encrypt signing keys in storage. */
 export const TEST_AUTH_SECRET = "sigo-test-secret-0123456789abcdef";
 
+/** Billing/admin secret for tests that explicitly exercise `PUT /v1/cloud/plan`. */
+export const TEST_CLOUD_ADMIN_SECRET = "sigo-test-cloud-admin-secret-0123456789";
+
 export interface ServiceOptions {
   /** Public origin of the Worker; Seam 1 uses a synthetic https origin, while browser tests pass the real listen address. */
   origin?: string;

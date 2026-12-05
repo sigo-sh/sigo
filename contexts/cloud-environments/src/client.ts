@@ -1,10 +1,13 @@
 import {
+  botMigrationSnapshotPath,
+  botMigrationSnapshotResponseSchema,
   botPresenceSnapshotPath,
   botPresenceSnapshotResponseSchema,
   botReadArchivePagePath,
   botReadArchivePageResponseSchema,
   botReadSnapshotPath,
   botReadSnapshotResponseSchema,
+  CLOUD_ADMIN_SECRET_HEADER,
   CLOUD_ENVIRONMENTS_PATH,
   CLOUD_PLAN_PATH,
   CLOUD_USAGE_PATH,
@@ -15,6 +18,7 @@ import {
   migrationStagePath,
   migrationStageResponseSchema,
   webhookRouteRepointPath,
+  type BotMigrationSnapshotResponse,
   type BotPresenceSnapshotResponse,
   type BotReadArchivePageResponse,
   type BotReadSnapshotResponse,
@@ -173,9 +177,28 @@ export async function fetchBotReadArchivePage(
   return botReadArchivePageResponseSchema.parse(await response.json());
 }
 
-/** Updates the signed-in account's cloud plan tier. */
-export async function updateCloudPlan(
+/** Fetches a zero-wake E2E-encrypted Bot migration snapshot from R2 (works when offline, hibernated, or quota-exhausted). */
+export async function fetchBotMigrationSnapshot(
   options: CloudClientOptions,
+  environmentId: string,
+  botId: string,
+): Promise<BotMigrationSnapshotResponse | null> {
+  const response = await resolveFetch(options.fetch)(
+    new URL(botMigrationSnapshotPath(environmentId, botId), options.serviceOrigin),
+    {
+      headers: { Authorization: `Bearer ${options.bearerToken}` },
+    },
+  );
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw new Error(`Failed to fetch Bot migration snapshot (${response.status}).`);
+  }
+  return botMigrationSnapshotResponseSchema.parse(await response.json());
+}
+
+/** Updates the signed-in account's cloud plan tier (requires server-side billing/admin secret). */
+export async function updateCloudPlan(
+  options: CloudClientOptions & { readonly adminSecret?: string | undefined },
   input: {
     readonly plan: CloudPlanTier;
     readonly monthlyLimitSeconds?: number | undefined;
@@ -189,6 +212,9 @@ export async function updateCloudPlan(
       headers: {
         Authorization: `Bearer ${options.bearerToken}`,
         "Content-Type": "application/json",
+        ...(options.adminSecret !== undefined && {
+          [CLOUD_ADMIN_SECRET_HEADER]: options.adminSecret,
+        }),
       },
       body: JSON.stringify(input),
     },

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID, sign } from "node:crypto";
 
 import {
+  CLOUD_ADMIN_SECRET_HEADER,
   generateIngressKeyPair,
   MAX_WEBHOOK_PAYLOAD_BYTES,
   openWebhookPayload,
@@ -14,7 +15,7 @@ import { afterEach, describe, test } from "vitest";
 
 import { createTestAccount } from "./accounts.ts";
 import { createEnvironment, link, type TestEnvironment } from "./environments.ts";
-import { startService, type TestService } from "./service.ts";
+import { startService, TEST_CLOUD_ADMIN_SECRET, type TestService } from "./service.ts";
 
 const WEB = "https://web.test";
 const RELAY_PROTOCOL = "sigo-v1";
@@ -303,7 +304,9 @@ describe("SealedWebhookMailbox ingress, zero-plaintext invariant, migration repo
   });
 
   test("queues webhooks without waking when Cloud environment quota is 100% exhausted, and enforces payload size/unknown rejections", async () => {
-    service = await startService();
+    service = await startService({
+      bindings: { SIGO_CLOUD_ADMIN_SECRET: TEST_CLOUD_ADMIN_SECRET },
+    });
     const account = await createTestAccount(await service.d1());
     const env = createEnvironment();
     assert.equal((await link(service, account, env, "cloud-locked")).status, 200);
@@ -314,11 +317,15 @@ describe("SealedWebhookMailbox ingress, zero-plaintext invariant, migration repo
     };
 
     // Free plan (0s cloud limit) -> immediately quota-exhausted.
-    await service.fetch("/v1/cloud/plan", {
+    const planRes = await service.fetch("/v1/cloud/plan", {
       method: "PUT",
-      headers: authHeaders,
+      headers: {
+        ...authHeaders,
+        [CLOUD_ADMIN_SECRET_HEADER]: TEST_CLOUD_ADMIN_SECRET,
+      },
       body: JSON.stringify({ plan: "free", monthlyLimitSeconds: 0 }),
     });
+    assert.equal(planRes.status, 200);
     await service.fetch("/v1/cloud/environments", {
       method: "POST",
       headers: authHeaders,

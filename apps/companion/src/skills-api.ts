@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
 
-import { proofSchema } from "@sigo/access/contract";
 import {
   wrapUntrustedContent,
   type BrainEnginePort,
@@ -30,14 +29,9 @@ import {
 import { SkillServiceError, type SkillSavedReceipt, type SkillService } from "@sigo/skills/server";
 import { z } from "zod";
 
-import type {
-  ApiOptions,
-  ApiRoute,
-  DeviceContext,
-  DeviceHandler,
-  OwnerHandler,
-} from "./api-context.ts";
-import { readJson, reject, send } from "./http-io.ts";
+import type { ApiOptions, ApiRoute } from "./api-context.ts";
+import { createBotScopeRoute } from "./bot-route-auth.ts";
+import { reject, send } from "./http-io.ts";
 
 function handleSkillError(response: ServerResponse, error: unknown): void {
   if (error instanceof SkillServiceError) {
@@ -64,29 +58,10 @@ async function refreshAffectedBots(options: ApiOptions, botId?: string): Promise
   }
 }
 
-type SkillAction = (response: ServerResponse, options: ApiOptions, body: unknown) => Promise<void>;
-
-function skillRoute(action: SkillAction): ApiRoute {
-  const owner: OwnerHandler = async ({ request, response, options }) => {
-    const body = await readJson(request);
-    return action(response, options, body);
-  };
-
-  const device: DeviceHandler = async (context: DeviceContext) => {
-    const { request, response, options, session } = context;
-    if (!session || !options.access.hasSession(session)) {
-      return reject(response, 401, "session_required");
-    }
-    const body = await readJson(request);
-    const proof = proofSchema.safeParse(body);
-    if (!proof.success) return reject(response, 400, "invalid_request");
-    if (!options.access.authorizeSession("bots", session, proof.data)) {
-      return reject(response, 403, "invalid_proof");
-    }
-    return action(response, options, body);
-  };
-
-  return { owner, device };
+function skillRoute(
+  action: (response: ServerResponse, options: ApiOptions, body: unknown) => Promise<void>,
+): ApiRoute {
+  return createBotScopeRoute((_req, response, options, body) => action(response, options, body));
 }
 
 /** Routes for `@sigo/skills`: Official skills, SKILL.md sync, fork, import/export, workspace discovery, and cascade revocation. */

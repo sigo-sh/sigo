@@ -23,6 +23,11 @@ import {
   type BotService,
 } from "@sigo/bots/server";
 import {
+  previewProxyRequestSchema,
+  RELAY_PREVIEW_REQUEST,
+  RELAY_PREVIEW_RESPONSE,
+} from "@sigo/cloud-environments/contract";
+import {
   CONNECTOR_MIGRATIONS,
   CONNECTOR_TOOL_PACK_NAME,
   createConnectorCapabilityGateRule,
@@ -96,9 +101,14 @@ import {
 
 import { AccountLinker } from "./account-link.ts";
 import { ownerAccess } from "./api-context.ts";
-import { createBotPushSource } from "./bot-push-alerts.ts";
+import { createBotPushSource, type BotPushSourceHandle } from "./bot-push-alerts.ts";
 import { createBotRunSupervisor } from "./bot-run-supervisor.ts";
 import { createBotSnapshotPublisher } from "./bot-snapshots.ts";
+import {
+  createCloudReporter,
+  type CloudHeartbeatReportResult,
+  type CloudReporter,
+} from "./cloud-reporter.ts";
 import {
   createConnectorAwareBotResponder,
   createConnectorGuardrailBridge,
@@ -196,11 +206,21 @@ export interface CompanionOptions {
     readonly debounceMs?: number | undefined;
     readonly fetchFn?: typeof globalThis.fetch | undefined;
   };
+  /** Optional CloudEnvironmentDO lifecycle reporter config (auto-enabled when `SIGO_CLOUD_ENVIRONMENT=1`). */
+  cloudReporter?: {
+    readonly enabled?: boolean | undefined;
+    readonly intervalMs?: number | undefined;
+    readonly fetchFn?: typeof globalThis.fetch | undefined;
+    readonly now?: (() => number) | undefined;
+    readonly onQuotaExhausted?: (() => Promise<void> | void) | undefined;
+  };
 }
 
 export interface Companion {
   /** Actual listening port. */
   port: number;
+  /** Isolated loopback origin serving authenticated Live Previews (`http://127.0.0.1:<ephemeralPort>`). */
+  livePreviewOrigin(): string | undefined;
   /** Local workbench URL with a freshly signed single-use token (same as printed by `sigo start` and used by `sigo open`). */
   localWorkbenchUrl(): URL;
   /** Which core source is active and whether it is reachable; reports unreachable without falling back to scan if a saved core is missing. */
@@ -209,6 +229,10 @@ export interface Companion {
   environmentId: string;
   /** Earliest scheduled wake timestamp across Pi engine, Routines, and quota windows (for `CloudEnvironmentDO` alarms). */
   getNextScheduledWakeAt(): number | null;
+  /** Trigger an immediate signed `/heartbeat` report to `CloudEnvironmentDO` when cloud reporting is enabled. */
+  reportCloudHeartbeatNow(runtimeSecondsDelta?: number): Promise<CloudHeartbeatReportResult>;
+  /** Trigger an immediate signed `/hibernate` report with `nextWakeAt` to `CloudEnvironmentDO` when cloud reporting is enabled. */
+  reportCloudHibernateNow(): Promise<boolean>;
   /** Immediately encrypt and publish Bot presence + read snapshots (and R2 archive pages) to Relay. */
   publishBotSnapshotsNow(): Promise<{
     readonly published: boolean;
@@ -515,6 +539,7 @@ async function runCompanion(
   syncCredentialsIntoBrainRegistry(modelAccess, providerRegistry, options.modelAccess?.fetchFn);
   const botRunSupervisor = createBotRunSupervisor({
     environmentId,
+    stateDirectory,
     coreSessions,
     projection: sharedProjection,
     getBots: () => botsRef,
@@ -542,6 +567,7 @@ async function runCompanion(
       });
     },
   });
+  let botPushSourceRef: BotPushSourceHandle | undefined;
   const routinesRuntime = createRoutinesRuntime({
     sqlite: botsSqlite,
     stateDirectory,
@@ -552,6 +578,12 @@ async function runCompanion(
     modelAccess,
     relayOrigin: () => relayOrigin(),
     signEnvironmentMessage: (message) => signEnvironmentMessage(identity.signingKey, message),
+    onRoutineHitNotification: (input) => {
+      botPushSourceRef?.notifyRoutineHit(input);
+    },
+    onBotMuteChanged: () => {
+      botPushSourceRef?.notifyMuteChanged();
+    },
     testOptions: options.routines,
   });
   const routines = routinesRuntime.service;
@@ -754,6 +786,7 @@ async function runCompanion(
     onBotDeleted: async (botId) => {
       skillsBridge.onBotDeleted(botId);
       await routines.deleteRoutinesForBot(botId);
+      await botRunSupervisor.cleanupBotWorktrees(botId);
     },
     beforeDecisionSettled: (card, answer) => routinesRuntime.beforeDecisionSettled(card, answer),
     onDecisionSettled: async (card, answer) => {
@@ -769,6 +802,9 @@ async function runCompanion(
     environmentId,
     environmentName: environmentName(),
     bots,
+    skills,
+    routines,
+    connectors,
     relayOrigin: () => relayOrigin(),
     signEnvironmentMessage: (message) => signEnvironmentMessage(identity.signingKey, message),
     ...(options.snapshots?.hotWindowSize !== undefined && {
@@ -787,6 +823,11 @@ async function runCompanion(
   const stopBotSnapshots = botSnapshots.start();
   const unsubConnectorGuardrails = connectorGuardrailBridge.attachBotEvents(bots, botBrainEngine);
   const livePreview = createLivePreviewBroker();
+  const botPushSource = createBotPushSource(bots, {
+    isBotMuted: (botId) => routines.isBotNotificationsMuted(botId),
+    ...(options.routines?.now !== undefined && { now: options.routines.now }),
+  });
+  botPushSourceRef = botPushSource;
   // Inbox list, Inbox stream, and push notifications all read from the marked projection.
   const inbox = marks.marked(agents);
   // Inbox list and Inbox stream also include handoff entries; push notifications ignore handoff.
@@ -904,7 +945,7 @@ async function runCompanion(
         return refuse(response, 405, "method_not_allowed");
       }
       if (path.startsWith("/preview/")) {
-        track(livePreview.handleHttp(request, response), response);
+        track(livePreview.handleMainOriginHttp(request, response), response);
         return;
       }
       const pathname = new URL(path, origin).pathname;
@@ -957,6 +998,7 @@ async function runCompanion(
         modelAccess,
         routines,
         botSnapshots,
+        runBotMigrationTransaction: (fn) => botsSqlite.transaction(fn),
       }),
       response,
     );
@@ -979,9 +1021,43 @@ async function runCompanion(
           : localCaller(upgrade),
     }),
   );
+  function computeNextScheduledWakeAt(): number | null {
+    const candidates = [
+      botBrainEngine.getWakeState().nextWakeAt,
+      routines.getNextScheduledWakeAt(),
+      modelAccess.getNextWakeAt(),
+    ].filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+    return candidates.length > 0 ? Math.min(...candidates) : null;
+  }
+
+  const cloudReporterEnabled =
+    options.cloudReporter?.enabled ?? process.env["SIGO_CLOUD_ENVIRONMENT"] === "1";
+  const cloudReporter: CloudReporter | undefined = cloudReporterEnabled
+    ? createCloudReporter({
+        environmentId,
+        relayOrigin: () => relayOrigin(),
+        signEnvironmentMessage: (message) => signEnvironmentMessage(identity.signingKey, message),
+        getNextScheduledWakeAt: computeNextScheduledWakeAt,
+        onQuotaExhausted: async () => {
+          await botSnapshots.publishAllNow().catch(() => undefined);
+          await options.cloudReporter?.onQuotaExhausted?.();
+        },
+        ...(options.cloudReporter?.intervalMs !== undefined && {
+          intervalMs: options.cloudReporter.intervalMs,
+        }),
+        ...(options.cloudReporter?.fetchFn !== undefined && {
+          fetchFn: options.cloudReporter.fetchFn,
+        }),
+        ...(options.cloudReporter?.now !== undefined && {
+          now: options.cloudReporter.now,
+        }),
+      })
+    : undefined;
+
   const projecting = agents.run(shutdown.signal);
   const supervisingBotRuns = botRunSupervisor.start(shutdown.signal);
   const runningRoutines = routinesRuntime.startScheduler(shutdown.signal);
+  const reportingCloud = cloudReporter?.start(shutdown.signal) ?? Promise.resolve();
   const marking = marks.run(agents, shutdown.signal);
   const notifying = notifications.run(
     inbox,
@@ -991,7 +1067,7 @@ async function runCompanion(
       away: () => desktopAway !== false,
       tail: (reference, lines, signal) =>
         readTerminalTail(coreSessions, environmentId, reference, lines, signal),
-      bots: createBotPushSource(bots),
+      bots: botPushSource,
     },
     shutdown.signal,
   );
@@ -1004,10 +1080,12 @@ async function runCompanion(
       projecting,
       supervisingBotRuns,
       runningRoutines,
+      reportingCloud,
     ]);
     unsubConnectorGuardrails();
     stopBotSnapshots();
     await botSnapshots.publishAllNow().catch(() => undefined);
+    await cloudReporter?.reportHibernateNow().catch(() => false);
     await bots.close();
     livePreview.close();
     modelAccess.close();
@@ -1038,6 +1116,7 @@ async function runCompanion(
 
   try {
     port = await listenLoopback(server, options.port);
+    await livePreview.startIsolatedServer();
   } catch (error) {
     await stop().catch(() => undefined);
     throw error;
@@ -1073,7 +1152,38 @@ async function runCompanion(
           routinesRuntime.onRelayReady(sendFrame);
           botSnapshots.schedulePublish();
         },
-        onControlFrame: (frame, sendFrame) => routinesRuntime.onRelayControlFrame(frame, sendFrame),
+        onControlFrame: (frame, sendFrame) => {
+          if (frame.startsWith(RELAY_PREVIEW_REQUEST)) {
+            const rawJson = frame.slice(RELAY_PREVIEW_REQUEST.length);
+            let parsedJson: unknown;
+            try {
+              parsedJson = JSON.parse(rawJson);
+            } catch {
+              return true;
+            }
+            const parsed = previewProxyRequestSchema.safeParse(parsedJson);
+            if (!parsed.success) return true;
+            void livePreview
+              .handleTunneledRequest(parsed.data)
+              .then((res) => {
+                sendFrame(`${RELAY_PREVIEW_RESPONSE}${JSON.stringify(res)}`);
+              })
+              .catch(() => {
+                sendFrame(
+                  `${RELAY_PREVIEW_RESPONSE}${JSON.stringify({
+                    requestId: parsed.data.requestId,
+                    status: 502,
+                    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+                    bodyBase64: Buffer.from(
+                      JSON.stringify({ error: "preview_proxy_failed" }),
+                    ).toString("base64"),
+                  })}`,
+                );
+              });
+            return true;
+          }
+          return routinesRuntime.onRelayControlFrame(frame, sendFrame);
+        },
       },
       signal,
     ).catch((error: unknown) => {
@@ -1107,17 +1217,17 @@ async function runCompanion(
 
   return {
     port,
+    livePreviewOrigin: () => livePreview.isolatedOrigin(),
     localWorkbenchUrl: () => localWorkbenchUrl(credential, localOwner.issueToken()),
     core: async (signal) => reportCores(await coreSource(), signal),
     environmentId,
-    getNextScheduledWakeAt() {
-      const candidates = [
-        botBrainEngine.getWakeState().nextWakeAt,
-        routines.getNextScheduledWakeAt(),
-        modelAccess.getNextWakeAt(),
-      ].filter((value): value is number => typeof value === "number" && Number.isFinite(value));
-      return candidates.length > 0 ? Math.min(...candidates) : null;
-    },
+    getNextScheduledWakeAt: computeNextScheduledWakeAt,
+    reportCloudHeartbeatNow: (delta) =>
+      cloudReporter
+        ? cloudReporter.reportHeartbeatNow(delta)
+        : Promise.resolve({ sent: false, quotaExhausted: false, warning80: false }),
+    reportCloudHibernateNow: () =>
+      cloudReporter ? cloudReporter.reportHibernateNow() : Promise.resolve(false),
     publishBotSnapshotsNow: () => botSnapshots.publishAllNow(),
     openLocalRecords(cookie, transport) {
       if (shutdown.signal.aborted) return undefined;

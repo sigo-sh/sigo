@@ -8,6 +8,7 @@ import { expect, test } from "@playwright/test";
 
 import { startCompanion, type Companion } from "../../apps/companion/src/daemon.ts";
 import { createTestAccount } from "../../apps/relay/test/accounts.ts";
+import { TEST_CLOUD_ADMIN_SECRET } from "../../apps/relay/test/service.ts";
 import {
   createBot,
   createBotTask,
@@ -186,7 +187,10 @@ test.describe("Companion + Miniflare Relay CloudEnvironmentDO integration (SIGO-
 
   test("enforces zero plaintext in Relay D1/R2, zero container wakes on hibernated & quota-exhausted reads (including R2 cold archive pages), and full E2E encrypted Local <-> Cloud migration with atomic webhook repointing", async () => {
     const root = mkdtempSync(join(tmpdir(), "sigo-cloud-int-"));
-    const { service } = await startLocalService({ webOrigin: "http://127.0.0.1:5173" });
+    const { service } = await startLocalService({
+      webOrigin: "http://127.0.0.1:5173",
+      bindings: { SIGO_CLOUD_ADMIN_SECRET: TEST_CLOUD_ADMIN_SECRET },
+    });
     let localComp: CompanionHarness | undefined;
     let cloudComp: CompanionHarness | undefined;
 
@@ -268,7 +272,10 @@ test.describe("Companion + Miniflare Relay CloudEnvironmentDO integration (SIGO-
       const snapKey = await getBotSnapshotKey(cloudComp.botTransport);
 
       // Exhaust 100% monthly cloud quota while cloud-1 remains Hibernated!
-      await updateCloudPlan(cloudOptions, { plan: "trial", monthlyLimitSeconds: 60 });
+      await updateCloudPlan(
+        { ...cloudOptions, adminSecret: TEST_CLOUD_ADMIN_SECRET },
+        { plan: "trial", monthlyLimitSeconds: 60 },
+      );
       const exhaustRes = await service.fetch(
         `/v1/cloud/environments/${cloudComp.environmentId}/heartbeat`,
         {
@@ -380,7 +387,10 @@ test.describe("Companion + Miniflare Relay CloudEnvironmentDO integration (SIGO-
 
       // ---- Part 2: E2E Encrypted Local -> Cloud Migration + Atomic Webhook Repointing ----
       // Upgrade plan so Cloud is active for receiving migrated Bot & webhooks.
-      await updateCloudPlan(cloudOptions, { plan: "pro", monthlyLimitSeconds: 720_000 });
+      await updateCloudPlan(
+        { ...cloudOptions, adminSecret: TEST_CLOUD_ADMIN_SECRET },
+        { plan: "pro", monthlyLimitSeconds: 720_000 },
+      );
 
       const localBotCreated = await createBot(localComp.botTransport, {
         name: "SentryBot",

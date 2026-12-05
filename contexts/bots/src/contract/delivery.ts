@@ -253,6 +253,7 @@ export type OpenLivePreviewResponse =
       readonly grantToken: string;
       /** Same-origin Companion redemption path (`/preview/redeem?grant=...`). */
       readonly redeemPath: string;
+      readonly previewOrigin?: string | undefined;
       readonly expiresAt: number;
     }
   | {
@@ -275,6 +276,7 @@ export const openLivePreviewResponseSchema: z.ZodType<OpenLivePreviewResponse> =
       state: z.literal("ready"),
       grantToken: z.string().min(16).max(512),
       redeemPath: z.string().min(1).max(1024),
+      previewOrigin: z.string().url().max(256).optional(),
       expiresAt: z.number().int(),
     }),
     z.object({

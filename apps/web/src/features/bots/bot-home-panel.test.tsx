@@ -271,11 +271,11 @@ describe("BotHomePanel Tasks & Materials tabs (SIGO-373)", () => {
       />,
     );
 
-    expect(screen.getByText("Read-only diff")).toBeDefined();
+    expect(screen.getByText("View-only diff")).toBeDefined();
     expect(screen.getByText("+onPointerUp={pay}")).toBeDefined();
 
     fireEvent.click(screen.getByRole("button", { name: /assets\/logo\.png/i }));
-    expect(screen.getByText(/Binary file is not previewed/i)).toBeDefined();
+    expect(screen.getByText(/Binary file is not shown in the diff viewer/i)).toBeDefined();
 
     fireEvent.click(screen.getByRole("button", { name: /dist\/bundle\.js/i }));
     expect(screen.getByText(/File diff is oversized/i)).toBeDefined();

@@ -1,7 +1,12 @@
 import {
+  previewProxyResponseSchema,
+  RELAY_PREVIEW_REQUEST,
+  RELAY_PREVIEW_RESPONSE,
   RELAY_WEBHOOK_ACK,
   RELAY_WEBHOOK_DELIVER,
   RELAY_WEBHOOK_DRAIN,
+  type PreviewProxyRequest,
+  type PreviewProxyResponse,
   type SealedWebhookDelivery,
 } from "@sigo/cloud-environments/contract";
 import { SealedWebhookMailbox } from "@sigo/cloud-environments/server";
@@ -91,6 +96,13 @@ export interface EnvironmentStatus {
  */
 export class EnvironmentRelay extends DurableObject<object> {
   private mailboxInstance: SealedWebhookMailbox | null = null;
+  private readonly pendingPreviews = new Map<
+    string,
+    {
+      readonly resolve: (value: PreviewProxyResponse | null) => void;
+      readonly timer: ReturnType<typeof setTimeout>;
+    }
+  >();
 
   constructor(ctx: DurableObjectState, env: object) {
     super(ctx, env);
@@ -193,6 +205,37 @@ export class EnvironmentRelay extends DurableObject<object> {
     return this.mailbox().purgeRoute(routeId);
   }
 
+  /** Forward an authenticated Live Preview HTTP request over the active Companion control socket. */
+  async proxyPreview(
+    input: Omit<PreviewProxyRequest, "requestId">,
+  ): Promise<PreviewProxyResponse | null> {
+    const companion = this.companion();
+    if (!companion) return null;
+    const requestId = crypto.randomUUID();
+    const payload: PreviewProxyRequest = {
+      requestId,
+      method: input.method,
+      path: input.path,
+      ...(input.cookie !== undefined && { cookie: input.cookie }),
+      ...(input.accept !== undefined && { accept: input.accept }),
+    };
+
+    return new Promise<PreviewProxyResponse | null>((resolve) => {
+      const timer = setTimeout(() => {
+        this.pendingPreviews.delete(requestId);
+        resolve(null);
+      }, 15_000);
+      this.pendingPreviews.set(requestId, { resolve, timer });
+      try {
+        companion[0].send(RELAY_PREVIEW_REQUEST + JSON.stringify(payload));
+      } catch {
+        clearTimeout(timer);
+        this.pendingPreviews.delete(requestId);
+        resolve(null);
+      }
+    });
+  }
+
   async fetch(request: Request) {
     const route = matchRoute(new URL(request.url));
     if (!route) return new Response(null, { status: 404 });
@@ -265,6 +308,23 @@ export class EnvironmentRelay extends DurableObject<object> {
       }
       if (message === RELAY_WEBHOOK_DRAIN) {
         this.deliverPendingToCompanion(socket);
+        return;
+      }
+      if (typeof message === "string" && message.startsWith(RELAY_PREVIEW_RESPONSE)) {
+        const rawJson = message.slice(RELAY_PREVIEW_RESPONSE.length);
+        let parsedJson: unknown;
+        try {
+          parsedJson = JSON.parse(rawJson);
+        } catch {
+          return;
+        }
+        const parsed = previewProxyResponseSchema.safeParse(parsedJson);
+        if (!parsed.success) return;
+        const pending = this.pendingPreviews.get(parsed.data.requestId);
+        if (!pending) return;
+        clearTimeout(pending.timer);
+        this.pendingPreviews.delete(parsed.data.requestId);
+        pending.resolve(parsed.data);
         return;
       }
       const latency =

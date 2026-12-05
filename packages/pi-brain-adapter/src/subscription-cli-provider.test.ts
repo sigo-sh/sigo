@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +13,7 @@ import {
   type BrainQuotaExhaustedEvent,
 } from "./brain-provider-registry.ts";
 import {
+  createNodeCliSubprocessPort,
   DISABLED_NATIVE_BRAIN_TOOLS,
   type CliSubprocessEvent,
   type CliSubprocessPort,
@@ -373,6 +374,130 @@ describe("personal subscription CLI brain providers & multi-provider registry", 
       });
       const outcome = await sub.wait();
       expect(outcome).toMatchObject({ status: "done", answerText: "Hello from stub" });
+    } finally {
+      await adapter.close();
+    }
+  });
+
+  it("bridges real Sigo BotToolPack tools to CLI subprocesses over the loopback MCP server and uses valid CLI flags", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sigo-cli-mcp-bridge-"));
+    dirs.push(dir);
+    const engineDbPath = join(dir, "pi-engine.sqlite");
+
+    // Fake CLI script simulating Claude Code reading `--strict-mcp-config --mcp-config <path> --tools ""`
+    // and calling the real Sigo loopback MCP bridge (`initialize`, `tools/list`, `tools/call`).
+    const fakeCliScript = join(dir, "fake-claude.mjs");
+    writeFileSync(
+      fakeCliScript,
+      `#!/usr/bin/env node
+import { readFileSync } from "node:fs";
+
+const args = process.argv.slice(2);
+if (!args.includes("--strict-mcp-config")) {
+  console.error("Missing --strict-mcp-config");
+  process.exit(2);
+}
+const toolsIdx = args.indexOf("--tools");
+if (toolsIdx < 0 || args[toolsIdx + 1] !== "") {
+  console.error("Expected --tools ''");
+  process.exit(3);
+}
+if (args.includes("--disable-native-tools") || args.includes("--session")) {
+  console.error("Nonexistent CLI flag passed");
+  process.exit(4);
+}
+const cfgIdx = args.indexOf("--mcp-config");
+if (cfgIdx < 0 || !args[cfgIdx + 1]) {
+  console.error("Missing --mcp-config path");
+  process.exit(5);
+}
+const cfg = JSON.parse(readFileSync(args[cfgIdx + 1], "utf8"));
+const server = cfg.mcpServers.sigo;
+const rpc = async (id, method, params = {}) => {
+  const res = await fetch(server.url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...server.headers },
+    body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+  });
+  return res.json();
+};
+
+const init = await rpc(1, "initialize");
+const listed = await rpc(2, "tools/list");
+const allowedCall = await rpc(3, "tools/call", {
+  name: "sigo_echo_bridge",
+  arguments: { note: "hello-mcp" },
+});
+const deniedCall = await rpc(4, "tools/call", {
+  name: "Bash",
+  arguments: { command: "rm -rf /" },
+});
+
+const toolText = allowedCall.result?.content?.[0]?.text ?? "";
+const deniedCode = deniedCall.error?.code ?? 0;
+const toolNames = (listed.result?.tools ?? []).map((t) => t.name).join(",");
+console.log(JSON.stringify({
+  type: "result",
+  session_id: "claude_mcp_sess_1",
+  result: \`init=\${init.result.serverInfo.name};tools=\${toolNames};call=\${toolText};denied=\${deniedCode}\`,
+}));
+`,
+      { mode: 0o755 },
+    );
+
+    const invokedInputs: string[] = [];
+    const packs = createBotToolPackRegistry();
+    packs.register(
+      defineBotToolPack({
+        name: "test-bridge",
+        description: "Test bridge tools",
+        tools: [
+          defineBotTool({
+            name: "sigo_echo_bridge",
+            description: "Echo a note through Sigo",
+            effect: "read",
+            inputSchema: z.object({ note: z.string() }),
+            async execute(input) {
+              invokedInputs.push(input.note);
+              return { kind: "result", text: `BRIDGE_OK:${input.note}` };
+            },
+          }),
+        ],
+      }),
+    );
+
+    const subprocess = createNodeCliSubprocessPort({
+      binaries: { "claude-agent-sdk": fakeCliScript },
+    });
+    const registry = createBrainProviderRegistry();
+    registry.registerCliSubscriptionProviders({ subprocess });
+
+    const adapter = await createPiBrainAdapter({
+      engineDbPath,
+      providerRegistry: registry,
+      toolPacks: packs,
+    });
+
+    try {
+      await adapter.ensureBotSession("bot_mcp_bridge", {
+        model: { provider: "claude-agent-sdk", modelId: "claude-sonnet-4-5" },
+        toolPackNames: ["test-bridge"],
+      });
+      const handle = await adapter.submitEvent({
+        botId: "bot_mcp_bridge",
+        operationId: "op-mcp-bridge-1",
+        content: "Call bridge tool",
+      });
+      const outcome = await handle.wait();
+      expect(outcome).toMatchObject({
+        status: "done",
+        answerText: expect.stringContaining("init=sigo-bot-tools"),
+      });
+      const answerText = outcome.status === "done" ? outcome.answerText : "";
+      expect(answerText).toContain("tools=sigo_echo_bridge");
+      expect(answerText).toContain("call=BRIDGE_OK:hello-mcp");
+      expect(answerText).toContain("denied=-32601");
+      expect(invokedInputs).toEqual(["hello-mcp"]);
     } finally {
       await adapter.close();
     }

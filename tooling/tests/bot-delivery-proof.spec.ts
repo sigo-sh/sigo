@@ -299,7 +299,7 @@ test.describe("Delivery evidence (Proof), authenticated Live Preview, and merge 
         .click();
       const diffDialog = pageA.locator('[data-slot="bot-proof-diff-dialog"]');
       await expect(diffDialog).toBeVisible();
-      await expect(diffDialog).toContainText("Read-only diff");
+      await expect(diffDialog).toContainText("View-only diff");
       await expect(diffDialog.locator('[data-slot="proof-diff-content"]')).toContainText(
         "+onPointerUp={handlePay}",
       );
@@ -325,6 +325,8 @@ test.describe("Delivery evidence (Proof), authenticated Live Preview, and merge 
       });
       const previewAppUrl = previewTab.url();
       expect(previewAppUrl).toContain("/preview/app/");
+      // Dedicated isolated loopback preview origin MUST differ from Companion's workbench origin!
+      expect(new URL(previewAppUrl).origin).not.toBe(new URL(localEnv.href).origin);
 
       // Unauthenticated request (no preview session cookie) to the exact same URL MUST fail closed with 401!
       const unauthRes = await fetch(previewAppUrl);

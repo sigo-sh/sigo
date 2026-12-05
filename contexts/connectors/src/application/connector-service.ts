@@ -103,6 +103,12 @@ export interface ConnectorServiceOptions {
     | undefined;
 }
 
+export interface ImportBotGrantsResult {
+  readonly importedCount: number;
+  readonly boundToExistingCount: number;
+  readonly pendingReauthCount: number;
+}
+
 /** Application service for `@sigo/connectors` inside Companion (ADR-0030 / ADR-0031). */
 export interface ConnectorService {
   readonly environmentId: string;
@@ -121,6 +127,16 @@ export interface ConnectorService {
   disconnectConnection(connectionId: string): DisconnectConnectorResponse | undefined;
   setGrant(input: SetConnectionGrantRequest, tx?: SqliteExecutor): SetConnectionGrantResponse;
   exportBotGrants(botId: string): BotMigrationGrantRecord[];
+  /**
+   * Import migrated connector grants for a Bot without ever transferring credentials:
+   * - If a matching active connection exists on this environment (`connectorId`, `kind`, `externalAccountId`), binds the grant directly.
+   * - Otherwise creates a credential-free `reauth_required` placeholder connection and binds a `disabled` grant until re-authorized.
+   */
+  importBotGrants(
+    botId: string,
+    grants: readonly BotMigrationGrantRecord[],
+    tx?: SqliteExecutor,
+  ): ImportBotGrantsResult;
   inspectMcpServer(input: InspectMcpServerRequest): Promise<InspectMcpServerResponse>;
   saveMcpServer(input: SaveMcpServerRequest, approvedBy: string): Promise<SaveMcpServerResponse>;
   refreshMcpServer(connectionId: string): Promise<RefreshMcpServerResponse>;
@@ -488,6 +504,95 @@ export function createConnectorService(options: ConnectorServiceOptions): Connec
 
   function exportBotGrants(botId: string): BotMigrationGrantRecord[] {
     return store.exportBotGrants(botId);
+  }
+
+  function importBotGrants(
+    botId: string,
+    grants: readonly BotMigrationGrantRecord[],
+    externalTx?: SqliteExecutor,
+  ): ImportBotGrantsResult {
+    const now = clock();
+    let importedCount = 0;
+    let boundToExistingCount = 0;
+    let pendingReauthCount = 0;
+
+    const run = (tx: SqliteExecutor) => {
+      for (const record of grants) {
+        const existing = store.findConnectionByAccount(
+          record.connectorId,
+          record.externalAccountId,
+          tx,
+        );
+        if (existing && existing.kind === record.kind && existing.status === "active") {
+          store.setGrant(
+            {
+              botId,
+              connectionId: existing.id,
+              level: record.level,
+              ownWriteAuto: record.ownWriteAuto,
+              now,
+            },
+            tx,
+          );
+          importedCount += 1;
+          boundToExistingCount += 1;
+          continue;
+        }
+
+        // Never migrate tokens/credentials across environments: create or reuse a `reauth_required`
+        // placeholder connection and bind a `disabled` grant until the owner re-authorizes here.
+        const manifest =
+          record.kind === "first_party" ? getConnectorManifest(record.connectorId) : undefined;
+        const apiBaseUrl =
+          record.kind === "mcp"
+            ? record.externalAccountId
+            : (manifest?.defaultApiBaseUrl ?? "https://api.invalid");
+        const displayName =
+          record.kind === "first_party" && manifest
+            ? `${manifest.name} (${record.externalAccountLabel})`
+            : record.externalAccountLabel || record.connectorId;
+        const placeholder =
+          existing && existing.kind === record.kind
+            ? existing
+            : store.upsertConnection(
+                {
+                  connectorId: record.connectorId,
+                  kind: record.kind,
+                  displayName,
+                  externalAccountId: record.externalAccountId,
+                  externalAccountLabel: record.externalAccountLabel,
+                  apiBaseUrl,
+                  ...(record.kind === "mcp" && { mcpServerUrl: record.externalAccountId }),
+                  scopes: [],
+                  status: "reauth_required",
+                  lastError: "Re-authorize this service on this computer to resume access.",
+                  now,
+                },
+                tx,
+              ).connection;
+
+        store.setGrant(
+          {
+            botId,
+            connectionId: placeholder.id,
+            level: "off",
+            ownWriteAuto: record.ownWriteAuto,
+            now,
+          },
+          tx,
+        );
+        importedCount += 1;
+        pendingReauthCount += 1;
+      }
+    };
+
+    if (externalTx) {
+      run(externalTx);
+    } else {
+      store.sqlite.transaction(run);
+    }
+
+    return { importedCount, boundToExistingCount, pendingReauthCount };
   }
 
   async function inspectMcpServer(
@@ -1007,6 +1112,7 @@ export function createConnectorService(options: ConnectorServiceOptions): Connec
     disconnectConnection,
     setGrant,
     exportBotGrants,
+    importBotGrants,
     inspectMcpServer,
     saveMcpServer,
     refreshMcpServer,

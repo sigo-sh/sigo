@@ -14,11 +14,14 @@ import {
   CLOUD_ENVIRONMENTS_PATH,
   CLOUD_PLAN_PATH,
   CLOUD_USAGE_PATH,
+  environmentPreviewPath,
   OAUTH_CALLBACK_PATH,
+  readBotMigrationSnapshotPath,
   readBotPresenceSnapshotPath,
   readBotReadArchivePagePath,
   readBotReadSnapshotPath,
   readCloudEnvironmentPath,
+  readEnvironmentPreviewPath,
   readEnvironmentWebhookMailboxPath,
   readMigrationStagePath,
   readWebhookIngressToken,
@@ -50,6 +53,7 @@ import {
 import { handleAccountEnvironments, handleEnvironmentLinkStatus } from "./account-environments.ts";
 import { handleBootstrapGrant } from "./bootstrap-grant.ts";
 import {
+  handleBotMigrationSnapshot,
   handleBotPresenceSnapshot,
   handleBotReadArchivePage,
   handleBotReadSnapshot,
@@ -105,6 +109,8 @@ interface Env extends ApnsBindings {
   SIGO_ENVIRONMENT_QUOTA?: string;
   // Access token passed by the push gateway when forwarding to Expo Push (required when enhanced push security is enabled on the Expo project).
   EXPO_ACCESS_TOKEN?: string;
+  // Server-side billing/admin secret required to call `PUT /v1/cloud/plan` (fails closed with 403 when unset).
+  SIGO_CLOUD_ADMIN_SECRET?: string;
 }
 
 /** Resolve browser credential to Account ID: only accepts Account JWTs, verified locally against JWKS (ADR-0002). */
@@ -236,7 +242,7 @@ async function route(request: Request, env: Env): Promise<Response> {
       return handleCloudUsage(request, accounts, accountConfig, db);
     }
     if (url.pathname === CLOUD_PLAN_PATH) {
-      return handleCloudPlan(request, accounts, accountConfig, db);
+      return handleCloudPlan(request, accounts, accountConfig, db, env.SIGO_CLOUD_ADMIN_SECRET);
     }
     if (url.pathname === CLOUD_ENVIRONMENTS_PATH) {
       return handleCreateCloudEnvironment(request, accounts, accountConfig, cloudDeps);
@@ -285,6 +291,21 @@ async function route(request: Request, env: Env): Promise<Response> {
       accountConfig,
       cloudDeps,
     );
+  }
+  const migrationSnapshotRoute = readBotMigrationSnapshotPath(url.pathname);
+  if (migrationSnapshotRoute) {
+    return handleBotMigrationSnapshot(
+      request,
+      migrationSnapshotRoute.environmentId,
+      migrationSnapshotRoute.botId,
+      accounts,
+      accountConfig,
+      cloudDeps,
+    );
+  }
+  const previewRoute = readEnvironmentPreviewPath(url.pathname);
+  if (previewRoute) {
+    return handleEnvironmentPreviewProxy(request, url, previewRoute, env, db);
   }
   const mailboxRoute = readEnvironmentWebhookMailboxPath(url.pathname);
   if (mailboxRoute) {
@@ -353,6 +374,100 @@ async function route(request: Request, env: Env): Promise<Response> {
   const headers = new Headers(request.headers);
   headers.set(ENVIRONMENT_KEY_HEADER, link.publicKey);
   return relay.fetch(new Request(request, { headers }));
+}
+
+const PREVIEW_SANDBOX_CSP =
+  "sandbox allow-scripts allow-forms allow-popups allow-downloads; frame-ancestors 'none'";
+
+function decodeBase64Bytes(base64: string): Uint8Array {
+  if (!base64) return new Uint8Array();
+  const binary = atob(base64);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    out[i] = binary.charCodeAt(i);
+  }
+  return out;
+}
+
+/**
+ * Proxies authenticated remote Web & Mobile Live Preview requests (`/v1/environments/:id/preview/redeem`
+ * and `/v1/environments/:id/preview/app/*`) over the environment's Companion control socket.
+ * Rewrites `Location` and `Set-Cookie` paths under `/v1/environments/:id/preview/*` and enforces
+ * `CSP: sandbox` so proxied preview content can never access Relay origin state.
+ */
+async function handleEnvironmentPreviewProxy(
+  request: Request,
+  url: URL,
+  previewRoute: { readonly environmentId: string; readonly previewPath: string },
+  env: Env,
+  db: ReturnType<typeof openDatabase>,
+): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return Response.json(
+      { error: "method_not_allowed" },
+      { status: 405, headers: { Allow: "GET, HEAD", "Cache-Control": "no-store" } },
+    );
+  }
+  const link = await findEnvironmentLink(db, previewRoute.environmentId);
+  if (!link) {
+    return Response.json(
+      { error: "unknown_environment" },
+      { status: 404, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const cookieHeader = request.headers.get("Cookie") ?? undefined;
+  const acceptHeader = request.headers.get("Accept") ?? undefined;
+  const proxied = await env.ENVIRONMENT_RELAY.getByName(previewRoute.environmentId).proxyPreview({
+    method: request.method,
+    path: `${previewRoute.previewPath}${url.search}`,
+    ...(cookieHeader !== undefined && { cookie: cookieHeader }),
+    ...(acceptHeader !== undefined && { accept: acceptHeader }),
+  });
+
+  if (!proxied) {
+    return Response.json(
+      { error: "environment_offline" },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const outHeaders = new Headers();
+  const isHttps = url.protocol === "https:";
+  for (const [key, value] of Object.entries(proxied.headers)) {
+    const lower = key.toLowerCase();
+    if (lower === "location" && value.startsWith("/preview/")) {
+      outHeaders.set("Location", environmentPreviewPath(previewRoute.environmentId, value));
+      continue;
+    }
+    if (lower === "set-cookie") {
+      const rewrittenPath = value.replace(
+        /Path=\/preview\/app\//i,
+        `Path=/v1/environments/${previewRoute.environmentId}/preview/app/`,
+      );
+      outHeaders.set(
+        "Set-Cookie",
+        isHttps && !/;\s*Secure\b/i.test(rewrittenPath)
+          ? `${rewrittenPath}; Secure`
+          : rewrittenPath,
+      );
+      continue;
+    }
+    outHeaders.set(key, value);
+  }
+  // Always enforce Relay-side security headers after copying proxied headers.
+  outHeaders.set("Cache-Control", "no-store");
+  outHeaders.set("Referrer-Policy", "no-referrer");
+  outHeaders.set("X-Content-Type-Options", "nosniff");
+  if (previewRoute.previewPath.startsWith("/preview/app/")) {
+    outHeaders.set("Content-Security-Policy", PREVIEW_SANDBOX_CSP);
+  }
+
+  const body = request.method === "HEAD" ? null : decodeBase64Bytes(proxied.bodyBase64);
+  return new Response(body, {
+    status: proxied.status,
+    headers: outHeaders,
+  });
 }
 
 /**

@@ -129,4 +129,138 @@ describe("createBotPushSource (SIGO-378)", () => {
     expect(live.running).toBe(1);
     expect(live.waiting).toBe(1);
   });
+
+  test("delivers routine hit pushes honoring Cooldown and suppresses all Bot alerts when notificationsMuted is enabled", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sigo-bot-push-mute-"));
+    cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+
+    const sqlite = openNodeSqliteStore(join(dir, "bots.sqlite"), { privateDir: true });
+    cleanup.push(() => sqlite.close());
+    runNamespaceMigrations(sqlite, [BOT_MIGRATIONS]);
+
+    const files = createBotFileStore(join(dir, "bots"));
+    const store = createBotStore(sqlite, files);
+    const provider = createFauxBrainProvider({
+      tokensPerSecond: 1000,
+      defaultResponder: createDefaultBotResponder(),
+    });
+    const registry = createBrainProviderRegistry();
+    registry.registerFauxProvider(provider);
+    const engine = await createPiBrainAdapter({
+      engineDbPath: join(dir, "pi-engine.sqlite"),
+      providerRegistry: registry,
+      toolIdempotency: store.toolIdempotency,
+      compactionMirror: store.compactionMirror,
+      recoverySeed: store.recoverySeed,
+    });
+    cleanup.push(() => engine.close());
+
+    const bots = createBotService({
+      environmentId: "env-mac",
+      environmentName: "MacBook Pro",
+      store,
+      files,
+      engine,
+      model: provider.modelRef,
+      toolPackNames: [],
+    });
+    cleanup.push(() => bots.close());
+
+    const created = await bots.createBot({
+      name: "Nova",
+      preset: "blank",
+      avatar: { seed: 2, tone: 2 },
+    });
+    const botId = created.bot.id;
+
+    let muted = false;
+    let now = 1_700_000_000_000;
+    const source = createBotPushSource(bots, {
+      isBotMuted: (id) => id === botId && muted,
+      now: () => now,
+    });
+
+    const routineSummary = {
+      id: "rtn_1",
+      environmentId: "env-mac",
+      botId,
+      name: "Hourly CI watch",
+      instructions: "Check CI",
+      trigger: {
+        kind: "schedule" as const,
+        scheduleKind: "interval" as const,
+        intervalMs: 3_600_000,
+      },
+      modelSlot: "routineCheap" as const,
+      enabled: true,
+      version: 1,
+      cooldownMs: 60_000,
+      nextRunAt: now + 3_600_000,
+      lastFiredAt: now,
+      lastNotifiedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    // First routine hit emits push alert; second within 60s cooldown is suppressed.
+    expect(
+      source.notifyRoutineHit({
+        botId,
+        routine: routineSummary,
+        triggerSummary: "CI red on main",
+        outputText: "Build failed on lint step",
+        turnId: "turn_1",
+      }),
+    ).toBe(true);
+    now += 10_000;
+    expect(
+      source.notifyRoutineHit({
+        botId,
+        routine: routineSummary,
+        triggerSummary: "CI still red",
+        outputText: "Still failing",
+        turnId: "turn_2",
+      }),
+    ).toBe(false);
+
+    // Advance past cooldown -> allowed.
+    now += 60_000;
+    expect(
+      source.notifyRoutineHit({
+        botId,
+        routine: routineSummary,
+        triggerSummary: "CI recovered",
+        outputText: "All checks green",
+        turnId: "turn_3",
+      }),
+    ).toBe(true);
+
+    // Open a guardrail card too, then toggle mute -> all alerts become resolved (suppressed).
+    bots.openDecisionCard({
+      botId,
+      kind: "guardrail",
+      payload: {
+        title: "Deploy prod",
+        ruleId: "prod_deploy",
+        ruleLabel: "Requires approval",
+        actionCommand: "deploy --prod",
+      },
+    });
+    expect(source.listAlerts().filter((a) => !a.resolved)).toHaveLength(3);
+
+    muted = true;
+    source.notifyMuteChanged();
+    expect(source.listAlerts().filter((a) => !a.resolved)).toHaveLength(0);
+    // Routine hit while muted returns false without enqueueing push.
+    now += 120_000;
+    expect(
+      source.notifyRoutineHit({
+        botId,
+        routine: routineSummary,
+        triggerSummary: "Muted hit",
+        outputText: "Should not push",
+        turnId: "turn_4",
+      }),
+    ).toBe(false);
+  });
 });

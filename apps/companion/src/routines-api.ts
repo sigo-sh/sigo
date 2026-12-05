@@ -1,6 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-import { proofSchema } from "@sigo/access/contract";
 import {
   checkConditionsRequestSchema,
   claimProposalWebhookUrlRequestSchema,
@@ -17,14 +16,9 @@ import {
 } from "@sigo/routines/contract";
 import { RoutineServiceError } from "@sigo/routines/server";
 
-import type {
-  ApiOptions,
-  ApiRoute,
-  DeviceContext,
-  DeviceHandler,
-  OwnerHandler,
-} from "./api-context.ts";
-import { readJson, reject, send } from "./http-io.ts";
+import type { ApiOptions, ApiRoute } from "./api-context.ts";
+import { createBotScopeRoute } from "./bot-route-auth.ts";
+import { reject, send } from "./http-io.ts";
 
 function handleRoutineError(response: ServerResponse, error: unknown): void {
   if (error instanceof RoutineServiceError) {
@@ -39,34 +33,17 @@ function handleRoutineError(response: ServerResponse, error: unknown): void {
   throw error;
 }
 
-type RoutineAction = (
-  request: IncomingMessage,
-  response: ServerResponse,
-  options: ApiOptions,
-  body: unknown,
-) => Promise<void>;
-
-function routineRoute(action: RoutineAction): ApiRoute {
-  const owner: OwnerHandler = async ({ request, response, options }) => {
-    const body = await readJson(request);
-    return action(request, response, options, body);
-  };
-
-  const device: DeviceHandler = async (context: DeviceContext) => {
-    const { request, response, options, session } = context;
-    if (!session || !options.access.hasSession(session)) {
-      return reject(response, 401, "session_required");
-    }
-    const body = await readJson(request);
-    const proof = proofSchema.safeParse(body);
-    if (!proof.success) return reject(response, 400, "invalid_request");
-    if (!options.access.authorizeSession("bots", session, proof.data)) {
-      return reject(response, 403, "invalid_proof");
-    }
-    return action(request, response, options, body);
-  };
-
-  return { owner, device };
+function routineRoute(
+  action: (
+    request: IncomingMessage,
+    response: ServerResponse,
+    options: ApiOptions,
+    body: unknown,
+  ) => Promise<void>,
+): ApiRoute {
+  return createBotScopeRoute((request, response, options, body) =>
+    action(request, response, options, body),
+  );
 }
 
 /** Companion API routes for `@sigo/routines` (`Triggers and automations`, Schedule, Condition, and Webhook). */

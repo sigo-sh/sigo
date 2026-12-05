@@ -1,6 +1,12 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 
+import {
+  startCliMcpBridge,
+  type CliMcpBridgeHandle,
+  type CliMcpToolExecutor,
+} from "./cli-mcp-bridge.ts";
+
 /** Supported personal subscription CLI brain adapters quarantined in `@sigo/pi-brain-adapter` (ADR-0032). */
 export type SubscriptionCliAdapterKind =
   | "claude-agent-sdk"
@@ -56,6 +62,7 @@ export interface CliSubprocessRequest {
   readonly tools: readonly CliBrainToolDefinition[];
   readonly disabledNativeTools: readonly string[];
   readonly mcpBridgeSocketPath?: string | undefined;
+  readonly executeTool?: CliMcpToolExecutor | undefined;
   readonly signal?: AbortSignal | undefined;
 }
 
@@ -102,6 +109,7 @@ export interface CliSubprocessPort {
 export interface NodeCliSubprocessPortOptions {
   readonly binaries?: Partial<Record<SubscriptionCliAdapterKind, string>> | undefined;
   readonly cwd?: string | undefined;
+  readonly executeTool?: CliMcpToolExecutor | undefined;
 }
 
 function defaultBinaryForAdapter(adapter: SubscriptionCliAdapterKind): string {
@@ -132,7 +140,7 @@ function formatPromptPayload(request: CliSubprocessRequest): string {
   return parts.join("\n\n");
 }
 
-function buildCliArgs(request: CliSubprocessRequest): string[] {
+function buildCliArgs(request: CliSubprocessRequest, mcpConfigPath?: string): string[] {
   const prompt = formatPromptPayload(request);
   const disallowed = request.disabledNativeTools.join(",");
 
@@ -142,11 +150,16 @@ function buildCliArgs(request: CliSubprocessRequest): string[] {
       "--output-format",
       "stream-json",
       "--verbose",
+      "--tools",
+      "",
       "--disallowedTools",
       disallowed,
       "--model",
       request.modelId,
     ];
+    if (mcpConfigPath) {
+      args.push("--strict-mcp-config", "--mcp-config", mcpConfigPath);
+    }
     if (request.mode === "delta" && request.cliSessionId) {
       args.push("--resume", request.cliSessionId);
     }
@@ -155,27 +168,11 @@ function buildCliArgs(request: CliSubprocessRequest): string[] {
   }
 
   if (request.adapter === "codex-app-server") {
-    const args = [
-      "app-server",
-      "--sandbox",
-      "read-only",
-      "--disable-native-tools",
-      disallowed,
-      "--model",
-      request.modelId,
-    ];
-    if (request.mode === "delta" && request.cliSessionId) {
-      args.push("--session", request.cliSessionId);
-    }
-    return args;
+    return ["app-server", "--sandbox", "read-only", "--model", request.modelId];
   }
 
   // antigravity-acp
-  const args = ["--acp", "--disable-native-tools", disallowed, "--model", request.modelId];
-  if (request.mode === "delta" && request.cliSessionId) {
-    args.push("--session", request.cliSessionId);
-  }
-  return args;
+  return ["--acp", "--model", request.modelId];
 }
 
 function toPlainRecord(value: unknown): Record<string, unknown> | undefined {
@@ -211,7 +208,17 @@ export function createNodeCliSubprocessPort(
     async *invoke(request: CliSubprocessRequest): AsyncIterable<CliSubprocessEvent> {
       const binary =
         options.binaries?.[request.adapter] ?? defaultBinaryForAdapter(request.adapter);
-      const args = buildCliArgs(request);
+      const toolExecutor = request.executeTool ?? options.executeTool;
+      let mcpBridge: CliMcpBridgeHandle | undefined;
+      if (request.tools.length > 0 && toolExecutor) {
+        mcpBridge = await startCliMcpBridge({
+          botId: request.botId,
+          tools: request.tools,
+          executeTool: toolExecutor,
+        });
+      }
+
+      const args = buildCliArgs(request, mcpBridge?.configPath);
 
       const child = spawn(binary, args, {
         cwd: options.cwd,
@@ -222,6 +229,11 @@ export function createNodeCliSubprocessPort(
           SIGO_DISABLED_TOOLS: request.disabledNativeTools.join(","),
           ...(request.mcpBridgeSocketPath !== undefined && {
             SIGO_MCP_SOCKET: request.mcpBridgeSocketPath,
+          }),
+          ...(mcpBridge !== undefined && {
+            SIGO_MCP_URL: mcpBridge.url,
+            SIGO_MCP_TOKEN: mcpBridge.token,
+            SIGO_MCP_CONFIG: mcpBridge.configPath,
           }),
         },
       });
@@ -250,6 +262,13 @@ export function createNodeCliSubprocessPort(
             messages: request.messages,
             tools: request.tools,
             disabledNativeTools: request.disabledNativeTools,
+            ...(mcpBridge !== undefined && {
+              mcpBridge: {
+                url: mcpBridge.url,
+                token: mcpBridge.token,
+                configPath: mcpBridge.configPath,
+              },
+            }),
           },
         });
         child.stdin.write(`${envelope}\n`);
@@ -344,6 +363,7 @@ export function createNodeCliSubprocessPort(
       } finally {
         request.signal?.removeEventListener("abort", onAbort);
         lines.close();
+        await mcpBridge?.close();
       }
     },
   };

@@ -17,6 +17,7 @@ import { createProvider, type Provider } from "@earendil-works/pi-ai/models";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai/utils/event-stream";
 import { contentText, getSystemMessageText } from "@earendil-works/pi-ai/utils/text";
 
+import type { CliMcpToolExecutor } from "./cli-mcp-bridge.ts";
 import {
   DISABLED_NATIVE_BRAIN_TOOLS,
   type CliBrainMessage,
@@ -61,6 +62,7 @@ export interface CreateSubscriptionCliProviderOptions {
     readonly maxTokens?: number | undefined;
   }[];
   readonly resolveSessionScope: SessionScopeResolver;
+  readonly executeBridgeTool?: CliMcpToolExecutor | undefined;
   readonly mcpBridgeSocketPath?: string | undefined;
   readonly onQuotaExhausted?: ((event: CliQuotaExhaustedEvent) => void) | undefined;
 }
@@ -309,6 +311,9 @@ export function createSubscriptionCliProvider(
           disabledNativeTools: DISABLED_NATIVE_BRAIN_TOOLS,
           ...(options.mcpBridgeSocketPath !== undefined && {
             mcpBridgeSocketPath: options.mcpBridgeSocketPath,
+          }),
+          ...(options.executeBridgeTool !== undefined && {
+            executeTool: options.executeBridgeTool,
           }),
           ...(streamOptions?.signal !== undefined && { signal: streamOptions.signal }),
         })) {

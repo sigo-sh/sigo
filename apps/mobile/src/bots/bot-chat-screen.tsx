@@ -327,7 +327,7 @@ export function BotChatScreen({
       setDiffState({
         visible: true,
         loading: false,
-        error: "Could not load read-only diff. Please try again.",
+        error: "Could not load diff. Please try again.",
       });
     }
   }
@@ -842,6 +842,7 @@ export function BotChatScreen({
 
       <LivePreviewModal
         service={service}
+        environmentId={environmentId}
         grant={activePreview}
         onClose={() => setActivePreview(undefined)}
       />

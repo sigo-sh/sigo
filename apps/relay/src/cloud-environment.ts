@@ -29,11 +29,15 @@ const IDENTITY_ACCOUNT_KEY = "cloud:identity:accountId";
 const SIMULATED_INSTANCE_KEY = "cloud:sim:instanceId";
 const SIMULATED_RESTORED_KEY = "cloud:sim:restoredBackupKey";
 const SIMULATED_START_COUNT_KEY = "cloud:sim:startCount";
+const SIMULATED_BACKUP_PAYLOAD_KEY = "cloud:sim:backupPayload";
 
 interface CloudflareContainerLike {
   readonly running: boolean;
   start(): void | Promise<void>;
   destroy(error?: unknown): Promise<void>;
+  exportBackup?(): Promise<Uint8Array>;
+  restoreBackup?(payload: Uint8Array): Promise<void>;
+  fetch?(request: Request): Promise<Response>;
 }
 
 function readCloudflareContainer(ctx: DurableObjectState): CloudflareContainerLike | undefined {
@@ -51,6 +55,16 @@ function readCloudflareContainer(ctx: DurableObjectState): CloudflareContainerLi
   ) {
     const startFn = candidate.start;
     const destroyFn = candidate.destroy;
+    const exportBackupFn =
+      "exportBackup" in candidate && typeof candidate.exportBackup === "function"
+        ? candidate.exportBackup
+        : undefined;
+    const restoreBackupFn =
+      "restoreBackup" in candidate && typeof candidate.restoreBackup === "function"
+        ? candidate.restoreBackup
+        : undefined;
+    const fetchFn =
+      "fetch" in candidate && typeof candidate.fetch === "function" ? candidate.fetch : undefined;
     return {
       get running(): boolean {
         return Boolean(candidate.running);
@@ -62,6 +76,28 @@ function readCloudflareContainer(ctx: DurableObjectState): CloudflareContainerLi
       destroy(error?: unknown): Promise<void> {
         return Promise.resolve(Reflect.apply(destroyFn, candidate, [error])).then(() => undefined);
       },
+      ...(exportBackupFn !== undefined && {
+        async exportBackup(): Promise<Uint8Array> {
+          const raw: unknown = await Promise.resolve(Reflect.apply(exportBackupFn, candidate, []));
+          if (raw instanceof Uint8Array) return raw;
+          if (raw instanceof ArrayBuffer) return new Uint8Array(raw);
+          throw new Error("Container exportBackup returned invalid payload.");
+        },
+      }),
+      ...(restoreBackupFn !== undefined && {
+        async restoreBackup(payload: Uint8Array): Promise<void> {
+          await Promise.resolve(Reflect.apply(restoreBackupFn, candidate, [payload]));
+        },
+      }),
+      ...(fetchFn !== undefined && {
+        async fetch(request: Request): Promise<Response> {
+          const res: unknown = await Promise.resolve(Reflect.apply(fetchFn, candidate, [request]));
+          if (!(res instanceof Response)) {
+            throw new Error("Container fetch returned invalid Response.");
+          }
+          return res;
+        },
+      }),
     };
   }
   return undefined;
@@ -101,6 +137,7 @@ function createContainerMachine(ctx: DurableObjectState): ContainerMachinePort {
       await ctx.storage.put(SIMULATED_INSTANCE_KEY, instanceId);
       if (input.backupKey && input.backupPayload) {
         await ctx.storage.put(SIMULATED_RESTORED_KEY, input.backupKey);
+        await restorePayload(instanceId, input.backupPayload);
       }
       return { instanceId };
     },
@@ -124,6 +161,29 @@ function createContainerMachine(ctx: DurableObjectState): ContainerMachinePort {
     },
 
     async createDirectoryBackup(instanceId: string): Promise<ContainerBackupResult> {
+      if (cfContainer?.exportBackup) {
+        return { payload: await cfContainer.exportBackup() };
+      }
+      if (cfContainer?.fetch) {
+        const res = await cfContainer.fetch(
+          new Request("http://container/_sigo/backup", { method: "GET" }),
+        );
+        if (!res.ok) {
+          throw new Error(`Container backup export failed with HTTP ${res.status}.`);
+        }
+        return { payload: new Uint8Array(await res.arrayBuffer()) };
+      }
+      const existingPayload = await ctx.storage.get<ArrayBuffer | Uint8Array>(
+        SIMULATED_BACKUP_PAYLOAD_KEY,
+      );
+      if (existingPayload) {
+        return {
+          payload:
+            existingPayload instanceof Uint8Array
+              ? existingPayload
+              : new Uint8Array(existingPayload),
+        };
+      }
       const restoredFrom = (await ctx.storage.get<string>(SIMULATED_RESTORED_KEY)) ?? null;
       const metadata = JSON.stringify({
         format: "sigo-directory-backup-v1",
@@ -134,10 +194,33 @@ function createContainerMachine(ctx: DurableObjectState): ContainerMachinePort {
       return { payload: new TextEncoder().encode(metadata) };
     },
 
-    async restoreDirectoryBackup(_instanceId: string, _payload: Uint8Array): Promise<void> {
-      // Restored during container start before Companion boots.
+    async restoreDirectoryBackup(instanceId: string, payload: Uint8Array): Promise<void> {
+      await restorePayload(instanceId, payload);
     },
   };
+
+  async function restorePayload(_instanceId: string, payload: Uint8Array): Promise<void> {
+    if (cfContainer?.restoreBackup) {
+      await cfContainer.restoreBackup(payload);
+      return;
+    }
+    if (cfContainer?.fetch) {
+      const body = new Uint8Array(payload.byteLength);
+      body.set(payload);
+      const res = await cfContainer.fetch(
+        new Request("http://container/_sigo/backup", {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body,
+        }),
+      );
+      if (!res.ok) {
+        throw new Error(`Container backup restore failed with HTTP ${res.status}.`);
+      }
+      return;
+    }
+    await ctx.storage.put(SIMULATED_BACKUP_PAYLOAD_KEY, payload);
+  }
 }
 
 function createR2BackupPort(bucket: R2Bucket): DirectoryBackupPort {

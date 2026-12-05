@@ -70,6 +70,7 @@ import {
   type BotRunRow,
   type BotTaskStore,
 } from "../infrastructure/bot-task-store.ts";
+import { BotServiceError, type BotServiceErrorCode } from "./bot-error.ts";
 import type { BotRunPort } from "./bot-run-port.ts";
 import {
   createBotTaskOrchestrator,
@@ -79,18 +80,7 @@ import {
 } from "./bot-task-orchestrator.ts";
 import { BOT_CORE_TOOL_PACK_NAME } from "./bot-tools.ts";
 
-export type BotServiceErrorCode = "bot_not_found" | "bot_paused" | "invalid_request";
-
-/** Typed domain error surfaced by `BotService` for stable HTTP error mapping. */
-export class BotServiceError extends Error {
-  readonly code: BotServiceErrorCode;
-
-  constructor(code: BotServiceErrorCode, message: string) {
-    super(message);
-    this.name = "BotServiceError";
-    this.code = code;
-  }
-}
+export { BotServiceError, type BotServiceErrorCode };
 
 export interface PreprocessedUserMessage {
   readonly content: string;
@@ -695,7 +685,9 @@ export function createBotService(options: BotServiceOptions): BotService {
     });
 
     await options.onBotCreated?.(bot);
-    await options.engine.ensureBotSession(botId, buildBrainConfig(bot));
+    await options.engine.ensureBotSession(botId, buildBrainConfig(bot)).catch(() => {
+      // Model/CLI may not be ready yet; sendMessage validates and ensures the session before running turns.
+    });
 
     emit({
       kind: "bots_updated",
@@ -1089,7 +1081,9 @@ export function createBotService(options: BotServiceOptions): BotService {
     const updated = options.store.recordDocumentSaved(botId, kind, "user", timestamp, noteCount);
     if (!updated) return undefined;
 
-    await options.engine.ensureBotSession(botId, buildBrainConfig(updated));
+    await options.engine.ensureBotSession(botId, buildBrainConfig(updated)).catch(() => {
+      // Best-effort prompt refresh; sendMessage validates and ensures the session before running turns.
+    });
 
     const documents = buildDocuments(updated);
     const doc = documents.find((item) => item.kind === kind);
@@ -1643,7 +1637,9 @@ export function createBotService(options: BotServiceOptions): BotService {
   async function finalizeImportedBot(botId: string): Promise<void> {
     const bot = options.store.getBot(botId);
     if (!bot) return;
-    await options.engine.ensureBotSession(botId, buildBrainConfig(bot));
+    await options.engine.ensureBotSession(botId, buildBrainConfig(bot)).catch(() => {
+      // Destination environment may not have the configured CLI/model ready yet; sendMessage validates before running turns.
+    });
     emit({
       kind: "bots_updated",
       revision: nextRev(),

@@ -4,12 +4,18 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { sha256Hex } from "@sigo/cloud-environments/contract";
+import {
+  CLOUD_ADMIN_SECRET_HEADER,
+  RELAY_PREVIEW_REQUEST,
+  RELAY_PREVIEW_RESPONSE,
+  sha256Hex,
+} from "@sigo/cloud-environments/contract";
+import { RELAY_PROTOCOL } from "@sigo/relay/contract";
 import { afterEach, describe, test } from "vitest";
 
 import { createTestAccount } from "./accounts.ts";
 import { createEnvironment, link, type TestEnvironment } from "./environments.ts";
-import { startService, type TestService } from "./service.ts";
+import { startService, TEST_CLOUD_ADMIN_SECRET, type TestService } from "./service.ts";
 
 function signEnvRequest(
   environment: TestEnvironment,
@@ -193,8 +199,66 @@ describe("CloudEnvironmentDO lifecycle, CloudRuntimeLedger, and zero-wake snapsh
     assert.equal(afterWake.containerInstanceId, before.containerInstanceId);
   });
 
-  test("meters idempotently, reports 80% warning, locks at 100%, and serves snapshots & migration export without waking", async () => {
+  test("fails closed with 403 on PUT /v1/cloud/plan when admin secret is unset, missing, or invalid", async () => {
     service = await startService();
+    const accountUnset = await createTestAccount(await service.d1());
+    const unsetRes = await service.fetch("/v1/cloud/plan", {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${accountUnset.sessionToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ plan: "pro", monthlyLimitSeconds: 999_999 }),
+    });
+    assert.equal(unsetRes.status, 403);
+    assert.deepEqual(await unsetRes.json(), { error: "billing_admin_required" });
+    await service.dispose();
+    service = undefined;
+
+    service = await startService({
+      bindings: { SIGO_CLOUD_ADMIN_SECRET: TEST_CLOUD_ADMIN_SECRET },
+    });
+    const account = await createTestAccount(await service.d1());
+    const missingHeader = await service.fetch("/v1/cloud/plan", {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${account.sessionToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ plan: "pro" }),
+    });
+    assert.equal(missingHeader.status, 403);
+
+    const wrongHeader = await service.fetch("/v1/cloud/plan", {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${account.sessionToken}`,
+        "Content-Type": "application/json",
+        [CLOUD_ADMIN_SECRET_HEADER]: "wrong-secret",
+      },
+      body: JSON.stringify({ plan: "pro" }),
+    });
+    assert.equal(wrongHeader.status, 403);
+
+    const validRes = await service.fetch("/v1/cloud/plan", {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${account.sessionToken}`,
+        "Content-Type": "application/json",
+        [CLOUD_ADMIN_SECRET_HEADER]: TEST_CLOUD_ADMIN_SECRET,
+      },
+      body: JSON.stringify({ plan: "pro", monthlyLimitSeconds: 360_000 }),
+    });
+    assert.equal(validRes.status, 200);
+    const summary = (await validRes.json()) as { plan: string; limitSeconds: number };
+    assert.equal(summary.plan, "pro");
+    assert.equal(summary.limitSeconds, 360_000);
+  });
+
+  test("meters idempotently, reports 80% warning, locks at 100%, and serves snapshots & migration export without waking", async () => {
+    service = await startService({
+      bindings: { SIGO_CLOUD_ADMIN_SECRET: TEST_CLOUD_ADMIN_SECRET },
+    });
     const account = await createTestAccount(await service.d1());
     const env = createEnvironment();
     assert.equal((await link(service, account, env, "cloud-quota")).status, 200);
@@ -207,7 +271,10 @@ describe("CloudEnvironmentDO lifecycle, CloudRuntimeLedger, and zero-wake snapsh
     // Configure a 100-second trial bucket for deterministic quota testing.
     const planRes = await service.fetch("/v1/cloud/plan", {
       method: "PUT",
-      headers: authHeaders,
+      headers: {
+        ...authHeaders,
+        [CLOUD_ADMIN_SECRET_HEADER]: TEST_CLOUD_ADMIN_SECRET,
+      },
       body: JSON.stringify({ plan: "trial", monthlyLimitSeconds: 100 }),
     });
     assert.equal(planRes.status, 200);
@@ -472,5 +539,149 @@ describe("CloudEnvironmentDO lifecycle, CloudRuntimeLedger, and zero-wake snapsh
       headers: { Authorization: `Bearer ${account.sessionToken}` },
     });
     assert.equal(afterDel.status, 404);
+
+    // Zero-wake per-Bot E2E migration snapshot remains readable while Hibernated / offline.
+    const migSnapPath = `/v1/environments/${env.id}/bots/bot_offline_mig/migration-snapshot`;
+    const migCipher = Buffer.from("OPAQUE_OFFLINE_MIGRATION_SNAPSHOT_V1").toString("base64url");
+    const migHash = await sha256Hex(migCipher);
+    const migBody = JSON.stringify({
+      snapshotSeq: 4,
+      contentHash: migHash,
+      ciphertext: migCipher,
+      updatedAt: Date.now(),
+    });
+    const putMigSnap = await service.fetch(migSnapPath, {
+      method: "PUT",
+      headers: {
+        Authorization: signEnvRequest(env, "PUT", migSnapPath, migBody),
+        "Content-Type": "application/json",
+      },
+      body: migBody,
+    });
+    assert.equal(putMigSnap.status, 200);
+
+    const getMigSnap = await service.fetch(migSnapPath, {
+      headers: { Authorization: `Bearer ${account.sessionToken}` },
+    });
+    assert.equal(getMigSnap.status, 200);
+    const migSnapData = (await getMigSnap.json()) as {
+      snapshotSeq: number;
+      ciphertext: string;
+      contentHash: string;
+    };
+    assert.equal(migSnapData.snapshotSeq, 4);
+    assert.equal(migSnapData.ciphertext, migCipher);
+    assert.equal(migSnapData.contentHash, migHash);
+  });
+
+  test("proxies remote Live Preview requests through EnvironmentRelay with rewritten cookie/location paths and CSP sandbox", async () => {
+    service = await startService();
+    const account = await createTestAccount(await service.d1());
+    const env = createEnvironment();
+    assert.equal((await link(service, account, env, "remote-preview")).status, 200);
+
+    // Offline environment returns 503.
+    const offlineRes = await service.fetch(
+      `/v1/environments/${env.id}/preview/redeem?grant=tok_1234567890123456`,
+    );
+    assert.equal(offlineRes.status, 503);
+
+    // Connect a Companion control WebSocket that answers RELAY_PREVIEW_REQUEST frames.
+    const wsRes = await service.miniflare.dispatchFetch(
+      new URL(
+        `/v1/environments/${env.id}/companion?key=${encodeURIComponent(env.publicKey)}`,
+        service.origin,
+      ).href,
+      {
+        headers: {
+          Upgrade: "websocket",
+          "Sec-WebSocket-Protocol": RELAY_PROTOCOL,
+          Origin: service.webOrigin,
+        },
+      },
+    );
+    assert.equal(wsRes.status, 101);
+    const companion = wsRes.webSocket;
+    assert.ok(companion);
+
+    const ready = new Promise<void>((resolve) => {
+      companion.addEventListener("message", (event) => {
+        const text = typeof event.data === "string" ? event.data : "";
+        if (text.startsWith("challenge ")) {
+          const nonce = text.slice("challenge ".length);
+          const sig = sign("sha256", Buffer.from(`Sigo relay v1 companion\0${env.id}\0${nonce}`), {
+            key: env.signingKey,
+            dsaEncoding: "ieee-p1363",
+          }).toString("base64url");
+          companion.send(`proof ${sig}`);
+        } else if (text === "ready") {
+          resolve();
+        } else if (text.startsWith(RELAY_PREVIEW_REQUEST)) {
+          const req = JSON.parse(text.slice(RELAY_PREVIEW_REQUEST.length)) as {
+            requestId: string;
+            path: string;
+          };
+          if (req.path.startsWith("/preview/redeem")) {
+            companion.send(
+              RELAY_PREVIEW_RESPONSE +
+                JSON.stringify({
+                  requestId: req.requestId,
+                  status: 302,
+                  headers: {
+                    Location: "/preview/app/aabbccddeeff001122334455/pay",
+                    "Set-Cookie":
+                      "sigo_preview_aabbccddeeff001122334455=secret_val; HttpOnly; SameSite=Lax; Path=/preview/app/aabbccddeeff001122334455/; Max-Age=900",
+                  },
+                  bodyBase64: "",
+                }),
+            );
+          } else {
+            companion.send(
+              RELAY_PREVIEW_RESPONSE +
+                JSON.stringify({
+                  requestId: req.requestId,
+                  status: 200,
+                  headers: {
+                    "Content-Type": "text/html; charset=utf-8",
+                    "Cache-Control": "public, max-age=3600",
+                  },
+                  bodyBase64: Buffer.from("<h1>Remote Tunneled Preview</h1>").toString("base64"),
+                }),
+            );
+          }
+        }
+      });
+    });
+    companion.accept();
+    await ready;
+
+    // 1. Redeem rewrites Location and Set-Cookie Path under /v1/environments/:id/preview/ with Secure flag.
+    const redeemRes = await service.fetch(
+      `/v1/environments/${env.id}/preview/redeem?grant=tok_1234567890123456`,
+    );
+    assert.equal(redeemRes.status, 302);
+    assert.equal(
+      redeemRes.headers.get("location"),
+      `/v1/environments/${env.id}/preview/app/aabbccddeeff001122334455/pay`,
+    );
+    const setCookie = redeemRes.headers.get("set-cookie") ?? "";
+    assert.ok(
+      setCookie.includes(`Path=/v1/environments/${env.id}/preview/app/aabbccddeeff001122334455/`),
+    );
+    assert.ok(setCookie.includes("Secure"));
+
+    // 2. Proxied preview enforces CSP sandbox and no-store regardless of upstream headers.
+    const appRes = await service.fetch(
+      `/v1/environments/${env.id}/preview/app/aabbccddeeff001122334455/pay`,
+      { headers: { Cookie: setCookie.split(";")[0] ?? "" } },
+    );
+    assert.equal(appRes.status, 200);
+    assert.equal(appRes.headers.get("cache-control"), "no-store");
+    assert.equal(appRes.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(appRes.headers.get("x-content-type-options"), "nosniff");
+    assert.ok(appRes.headers.get("content-security-policy")?.includes("sandbox"));
+    assert.ok((await appRes.text()).includes("Remote Tunneled Preview"));
+
+    companion.close();
   });
 });

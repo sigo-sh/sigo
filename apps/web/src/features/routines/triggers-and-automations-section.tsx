@@ -622,7 +622,7 @@ export function TriggersAndAutomationsSection({
                       onChange={(event) =>
                         setForm({ ...form, connectorToolName: event.target.value })
                       }
-                      aria-label="Read-only connector tool"
+                      aria-label="View-only connector tool"
                       placeholder="github_list_issues"
                       className="h-7 min-w-0 flex-1 rounded-capsule border-0 bg-surface-popover px-2.5 font-mono text-caption text-fg ring-1 ring-line-hair"
                     />

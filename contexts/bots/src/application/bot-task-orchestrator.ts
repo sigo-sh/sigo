@@ -55,6 +55,7 @@ import type { BotProofStore } from "../infrastructure/bot-proof-store.ts";
 import type { BotStore } from "../infrastructure/bot-store.ts";
 import type { BotRunRow, BotTaskStore } from "../infrastructure/bot-task-store.ts";
 import { captureWorktreeDiff } from "../infrastructure/git-diff-capture.ts";
+import { BotServiceError } from "./bot-error.ts";
 import type { BotRunPort } from "./bot-run-port.ts";
 
 export interface OpenDecisionCardInput {
@@ -319,10 +320,13 @@ export function createBotTaskOrchestrator(deps: BotTaskOrchestratorDeps): BotTas
 
   function submitDeliveryProof(input: SubmitDeliveryProofRequest): SubmitDeliveryProofResponse {
     const bot = deps.store.getBot(input.botId);
-    if (!bot) throw new Error(`Bot "${input.botId}" not found.`);
+    if (!bot) throw new BotServiceError("bot_not_found", `Bot "${input.botId}" not found.`);
     const task = deps.taskStore.getTask(input.taskId);
     if (!task || task.botId !== input.botId) {
-      throw new Error(`Task "${input.taskId}" not found for Bot "${input.botId}".`);
+      throw new BotServiceError(
+        "task_not_found",
+        `Task "${input.taskId}" not found for Bot "${input.botId}".`,
+      );
     }
 
     const timestamp = deps.now();

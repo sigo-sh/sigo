@@ -104,7 +104,9 @@ export function MobileQueueScreen({
   const [skippedIds, setSkippedIds] = useState<readonly string[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [activePreview, setActivePreview] = useState<ActiveLivePreviewGrant | undefined>(undefined);
+  const [activePreview, setActivePreview] = useState<
+    { readonly environmentId: string; readonly grant: ActiveLivePreviewGrant } | undefined
+  >(undefined);
   const [diffState, setDiffState] = useState<{
     readonly visible: boolean;
     readonly loading: boolean;
@@ -293,8 +295,12 @@ export function MobileQueueScreen({
                             : undefined;
                         if (!proofId) return;
                         void onOpenBotPreview(current.entry, proofId, false).then((res) => {
-                          if (res.ok) setActivePreview(res);
-                          else setNotice(res.note ?? "Live preview is not ready.");
+                          if (res.ok) {
+                            setActivePreview({
+                              environmentId: current.entry.environmentId,
+                              grant: res,
+                            });
+                          } else setNotice(res.note ?? "Live preview is not ready.");
                         });
                       },
                       onWakePreview: () => {
@@ -304,8 +310,12 @@ export function MobileQueueScreen({
                             : undefined;
                         if (!proofId) return;
                         void onOpenBotPreview(current.entry, proofId, true).then((res) => {
-                          if (res.ok) setActivePreview(res);
-                          else setNotice(res.note ?? "Live preview is not ready.");
+                          if (res.ok) {
+                            setActivePreview({
+                              environmentId: current.entry.environmentId,
+                              grant: res,
+                            });
+                          } else setNotice(res.note ?? "Live preview is not ready.");
                         });
                       },
                     })}
@@ -336,7 +346,7 @@ export function MobileQueueScreen({
                             setDiffState({
                               visible: true,
                               loading: false,
-                              error: "Could not load read-only diff.",
+                              error: "Could not load diff.",
                             }),
                           );
                       },
@@ -406,7 +416,8 @@ export function MobileQueueScreen({
 
         <LivePreviewModal
           service={service}
-          grant={activePreview}
+          environmentId={activePreview?.environmentId}
+          grant={activePreview?.grant}
           onClose={() => setActivePreview(undefined)}
         />
         <ProofDiffModal

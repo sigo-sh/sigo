@@ -4,6 +4,7 @@ export {
   type ApplyProposalResult,
   type ConnectorConditionPort,
   type ImportBotRoutinesResult,
+  type PreparedBotRoutinesImport,
   type RelayWebhookRegistryPort,
   type RepositoryConditionPort,
   type RoutineContextSnapshot,

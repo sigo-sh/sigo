@@ -13,6 +13,8 @@ import type {
 import type { BotService } from "@sigo/bots/server";
 import {
   botArchivePageAad,
+  botMigrationSnapshotAad,
+  botMigrationSnapshotPath,
   botPresenceSnapshotAad,
   botPresenceSnapshotPath,
   botReadArchivePagePath,
@@ -24,7 +26,12 @@ import {
   snapshotKeyMaterialSchema,
   type SnapshotKeyMaterial,
 } from "@sigo/cloud-environments/contract";
+import type { ConnectorService } from "@sigo/connectors/server";
 import { ENVIRONMENT_REQUEST_SCHEME, environmentRequestMessage } from "@sigo/relay/contract";
+import type { RoutineService } from "@sigo/routines/server";
+import type { SkillService } from "@sigo/skills/server";
+
+import type { BotMigrationBundle } from "./bot-migration-api.ts";
 
 const SNAPSHOT_KEY_FILE = "snapshot-key.json";
 const DEFAULT_HOT_WINDOW_SIZE = 80;
@@ -36,6 +43,9 @@ export interface BotSnapshotPublisherOptions {
   readonly environmentId: string;
   readonly environmentName: string;
   readonly bots: BotService;
+  readonly skills?: SkillService | undefined;
+  readonly routines?: RoutineService | undefined;
+  readonly connectors?: ConnectorService | undefined;
   readonly relayOrigin: () => URL | undefined;
   readonly signEnvironmentMessage: (message: string) => Promise<string>;
   readonly hotWindowSize?: number | undefined;
@@ -282,7 +292,7 @@ export function createBotSnapshotPublisher(
       payload: snapshotPayload,
     });
     const contentHash = await sha256Hex(ciphertext);
-    return signedPut(
+    const readOk = await signedPut(
       botReadSnapshotPath(options.environmentId, botId),
       JSON.stringify({
         snapshotSeq: nextSeq,
@@ -291,6 +301,41 @@ export function createBotSnapshotPublisher(
         updatedAt,
       }),
     );
+
+    // Also publish an E2E-encrypted Bot migration snapshot so offline, hibernated, or 100%
+    // quota-exhausted Bots can still migrate cleanly to another environment with zero wake.
+    if (options.skills && options.routines && options.connectors) {
+      const core = options.bots.exportBotCoreData(botId);
+      if (core) {
+        const migrationBundle: BotMigrationBundle = {
+          version: 1,
+          sourceEnvironmentId: options.environmentId,
+          sourceEnvironmentName: options.environmentName || "This computer",
+          exportedAt: updatedAt,
+          core,
+          skills: options.skills.exportMigrationBundle(botId),
+          routines: options.routines.exportBotRoutines(botId),
+          connectorGrants: options.connectors.exportBotGrants(botId),
+        };
+        const migCiphertext = await encryptE2eJson({
+          keyBase64Url: key.keyBase64Url,
+          aad: botMigrationSnapshotAad(options.environmentId, botId, nextSeq),
+          payload: migrationBundle,
+        });
+        const migHash = await sha256Hex(migCiphertext);
+        await signedPut(
+          botMigrationSnapshotPath(options.environmentId, botId),
+          JSON.stringify({
+            snapshotSeq: nextSeq,
+            contentHash: migHash,
+            ciphertext: migCiphertext,
+            updatedAt,
+          }),
+        ).catch(() => false);
+      }
+    }
+
+    return readOk;
   }
 
   async function publishAllNow(): Promise<PublishBotSnapshotsResponse> {

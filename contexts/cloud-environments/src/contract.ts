@@ -59,6 +59,13 @@ export const RELAY_WEBHOOK_DELIVER = "webhook:deliver ";
 export const RELAY_WEBHOOK_ACK = "webhook:ack ";
 export const RELAY_WEBHOOK_DRAIN = "webhook:drain";
 
+// WebSocket control frames for authenticated remote Live Preview tunneling over `RelayConnector`.
+export const RELAY_PREVIEW_REQUEST = "preview:req ";
+export const RELAY_PREVIEW_RESPONSE = "preview:res ";
+
+/** Header carrying the billing/admin secret required for `PUT /v1/cloud/plan`. */
+export const CLOUD_ADMIN_SECRET_HEADER = "X-Sigo-Cloud-Admin-Secret";
+
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const sha256HexPattern = /^[0-9a-f]{64}$/;
 const environmentKeyPattern = /^[A-Za-z0-9_-]{87}$/;
@@ -393,6 +400,70 @@ export const migrationStageResponseSchema: z.ZodObject<{
 });
 export type MigrationStageResponse = z.infer<typeof migrationStageResponseSchema>;
 
+export const botMigrationSnapshotUploadSchema: z.ZodObject<{
+  snapshotSeq: z.ZodNumber;
+  contentHash: z.ZodString;
+  ciphertext: z.ZodString;
+  updatedAt: z.ZodNumber;
+}> = z.object({
+  snapshotSeq: z.number().int().positive(),
+  contentHash: z.string().regex(sha256HexPattern),
+  ciphertext: z
+    .string()
+    .min(16)
+    .max(Math.ceil((MAX_READ_SNAPSHOT_BYTES * 4) / 3) + 4)
+    .regex(base64UrlPattern),
+  updatedAt: z.number().int().nonnegative(),
+});
+export type BotMigrationSnapshotUpload = z.infer<typeof botMigrationSnapshotUploadSchema>;
+
+export const botMigrationSnapshotResponseSchema: z.ZodObject<{
+  environmentId: z.ZodString;
+  botId: z.ZodString;
+  snapshotSeq: z.ZodNumber;
+  contentHash: z.ZodString;
+  ciphertext: z.ZodString;
+  byteLength: z.ZodNumber;
+  updatedAt: z.ZodNumber;
+}> = z.object({
+  environmentId: z.string().regex(uuidPattern),
+  botId: z.string().regex(botIdPattern),
+  snapshotSeq: z.number().int().positive(),
+  contentHash: z.string().regex(sha256HexPattern),
+  ciphertext: z.string(),
+  byteLength: z.number().int().nonnegative(),
+  updatedAt: z.number().int().nonnegative(),
+});
+export type BotMigrationSnapshotResponse = z.infer<typeof botMigrationSnapshotResponseSchema>;
+
+export const previewProxyRequestSchema: z.ZodObject<{
+  requestId: z.ZodString;
+  method: z.ZodEnum<{ GET: "GET"; HEAD: "HEAD" }>;
+  path: z.ZodString;
+  cookie: z.ZodOptional<z.ZodString>;
+  accept: z.ZodOptional<z.ZodString>;
+}> = z.object({
+  requestId: z.string().min(1).max(128),
+  method: z.enum(["GET", "HEAD"]),
+  path: z.string().min(1).max(2048),
+  cookie: z.string().max(8192).optional(),
+  accept: z.string().max(1024).optional(),
+});
+export type PreviewProxyRequest = z.infer<typeof previewProxyRequestSchema>;
+
+export const previewProxyResponseSchema: z.ZodObject<{
+  requestId: z.ZodString;
+  status: z.ZodNumber;
+  headers: z.ZodRecord<z.ZodString, z.ZodString>;
+  bodyBase64: z.ZodString;
+}> = z.object({
+  requestId: z.string().min(1).max(128),
+  status: z.number().int().min(100).max(599),
+  headers: z.record(z.string(), z.string()),
+  bodyBase64: z.string(),
+});
+export type PreviewProxyResponse = z.infer<typeof previewProxyResponseSchema>;
+
 export {
   buildOAuthCallbackRedirect,
   OAUTH_CALLBACK_PATH,
@@ -400,6 +471,7 @@ export {
   type OAuthCallbackRedirectResult,
 } from "./domain/oauth-redirect.ts";
 export {
+  botMigrationSnapshotPath,
   botPresenceSnapshotPath,
   botReadArchivePagePath,
   botReadSnapshotPath,
@@ -412,15 +484,18 @@ export {
   cloudEnvironmentMigrationExportPath,
   cloudEnvironmentPath,
   cloudEnvironmentWakePath,
+  environmentPreviewPath,
   environmentWebhookAckPath,
   environmentWebhookMailboxPath,
   isArchivePageId,
   isBotId,
   migrationStagePath,
+  readBotMigrationSnapshotPath,
   readBotPresenceSnapshotPath,
   readBotReadArchivePagePath,
   readBotReadSnapshotPath,
   readCloudEnvironmentPath,
+  readEnvironmentPreviewPath,
   readEnvironmentWebhookMailboxPath,
   readMigrationStagePath,
   readWebhookIngressToken,
@@ -452,6 +527,7 @@ export {
 export {
   botArchivePageAad,
   botMigrationBundleAad,
+  botMigrationSnapshotAad,
   botPresenceSnapshotAad,
   botReadSnapshotAad,
   decryptE2eJson,

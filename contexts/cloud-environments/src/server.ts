@@ -37,6 +37,7 @@ export {
   SealedWebhookMailbox,
 } from "./infrastructure/sealed-webhook-mailbox.ts";
 export {
+  botMigrationSnapshotR2Key,
   getBotPresenceSnapshot,
   getBotReadSnapshotMeta,
   migrationStageR2Key,
