@@ -369,10 +369,10 @@ test("等待提交期间布局变化或离开编辑时保留原配置和后续�
     await page.addInitScript(() => {
       const keyboard = new EventTarget();
       let mapped = "y";
-      let holdPoll = false;
+      let holdRead = false;
       Object.defineProperty(keyboard, "getLayoutMap", {
         value: async () => {
-          if (holdPoll) {
+          if (holdRead) {
             document.documentElement.dataset.testKeyboardLayout = "pending";
             await new Promise<void>((release) =>
               window.addEventListener("sigo-test-release-layout", () => release(), { once: true }),
@@ -387,10 +387,12 @@ test("等待提交期间布局变化或离开编辑时保留原配置和后续�
         keyboard.dispatchEvent(new Event("layoutchange"));
       });
       window.addEventListener("sigo-test-hold-layout", () => {
-        holdPoll = true;
+        holdRead = true;
+        // An explicit layout change invalidates the mapping before the browser can return it.
+        keyboard.dispatchEvent(new Event("layoutchange"));
       });
       window.addEventListener("sigo-test-release-layout", () => {
-        holdPoll = false;
+        holdRead = false;
       });
     });
     await page.goto(new URL("?settings=keyboard", local.href).href);

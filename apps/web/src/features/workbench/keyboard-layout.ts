@@ -55,23 +55,31 @@ export function subscribeKeyboardLayout(listener: () => void): () => void {
     const source = keyboardLayoutSource();
     let disposed = false;
     let request = 0;
+    let reading = false;
     const publish = (next: Layout) => {
       current = next;
       for (const callback of listeners) callback();
     };
+    // Start, focus and layoutchange invalidate the layout until their read settles.
+    // A periodic check keeps the confirmed layout usable until its result arrives.
     const refresh = (invalidate: boolean) => {
       const generation = ++request;
-      pending = source !== undefined;
-      if (invalidate) publish(undefined);
+      reading = source !== undefined;
+      if (invalidate) {
+        pending = reading;
+        publish(undefined);
+      }
       void source?.read().then(
         (next) => {
           if (!disposed && request === generation) {
+            reading = false;
             pending = false;
             publish(next);
           }
         },
         () => {
           if (!disposed && request === generation) {
+            reading = false;
             pending = false;
             publish(undefined);
           }
@@ -81,7 +89,7 @@ export function subscribeKeyboardLayout(listener: () => void): () => void {
     const changed = () => refresh(true);
     const timer = source
       ? window.setInterval(() => {
-          if (document.hasFocus() && !document.hidden) refresh(false);
+          if (!reading && document.hasFocus() && !document.hidden) refresh(false);
         }, 1000)
       : undefined;
     source?.changes?.addEventListener("layoutchange", changed);

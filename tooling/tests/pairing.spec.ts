@@ -1,12 +1,10 @@
-import { execFileSync } from "node:child_process";
-import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createServer } from "node:net";
 import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
 import { pageAccessSession } from "./api-probe.ts";
+import { cleanUp, startCore } from "./core-fixture.ts";
 import { createDevice, environmentRequest, proveDevice } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
@@ -20,76 +18,15 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
 }) => {
   test.setTimeout(90_000);
   const root = mkdtempSync("/tmp/hb-pair-");
-  const socketPath = join(root, "core.sock");
-  const terminal = {
-    address: "t1",
-    name: "sigo-directory-probe",
-    title: "",
-    state: "live",
-    // Terminals with a foreground process enter the Inbox fallback list: the sidebar acts as the entry point to open them.
-    foreground: { cwd: "/" },
-  };
-  // In CI, reproduce hc's wire protocol over a Unix socket; locally, optionally switch to a real isolated core.
-  const hc = process.env.SIGO_TEST_HC;
-  const fixture = createServer((socket) => {
-    let pending = "";
-    socket.setEncoding("utf8");
-    socket.on("data", (chunk: string) => {
-      pending += chunk;
-      for (let newline = pending.indexOf("\n"); newline >= 0; newline = pending.indexOf("\n")) {
-        const { id, method } = JSON.parse(pending.slice(0, newline));
-        pending = pending.slice(newline + 1);
-        const result =
-          method === "hello"
-            ? { core: { id: "fixture-core" }, generation: 1 }
-            : method === "events.subscribe"
-              ? // Subscription for the Inbox projection: send the snapshot and keep the connection open without further events.
-                { channel: null, seq: 0, terminals: [terminal] }
-              : { terminals: [terminal] };
-        socket.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n");
-      }
-    });
-  });
-  const coreEnv: NodeJS.ProcessEnv = {
-    ...process.env,
-    HOME: root,
-    HC_SESSION: "sigo-test",
-    HC_SOCKET: socketPath,
-    XDG_RUNTIME_DIR: root,
-    XDG_CONFIG_HOME: root,
-    XDG_STATE_HOME: root,
-    XDG_DATA_HOME: root,
-    XDG_CACHE_HOME: root,
-  };
-  delete coreEnv.HC_TERMINAL_ID;
-  const runCore = (...args: string[]) =>
-    execFileSync(hc ?? "hc", args, { env: coreEnv, cwd: root, encoding: "utf8", timeout: 10_000 });
-  const other = await browser.newContext();
+  const name = "sigo-directory-probe";
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let other: Awaited<ReturnType<typeof browser.newContext>> | undefined;
   let linked: LinkedEnvironment | undefined;
-  let coreStarted = false;
   try {
-    if (hc) {
-      runCore("server", "start");
-      coreStarted = true;
-      const { address } = JSON.parse(
-        runCore(
-          "run",
-          "--bg",
-          "--no-parent",
-          "--no-notify",
-          "--name",
-          terminal.name,
-          "/bin/sleep",
-          "60",
-        ),
-      );
-      terminal.address = address;
-    } else {
-      fixture.listen(socketPath);
-      await once(fixture, "listening");
-    }
-
-    linked = await startLinkedEnvironment({ browser, root, coreSocket: socketPath });
+    // The shared core fixture owns socket errors and disconnects during Companion shutdown.
+    core = await startCore(join(root, "core"), name);
+    other = await browser.newContext();
+    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
     const { target } = linked;
 
     // Companion local listener (ADR-0014): the page is the Local workbench, and direct local API calls require the Local owner cookie;
@@ -134,13 +71,13 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
     await linked.signIn(page);
     await page.goto(linked.remoteHref);
     // The sidebar lists this computer's terminals, linking to their addresses.
-    await expect(page.getByRole("link", { name: terminal.name, exact: true })).toHaveAttribute(
+    await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute(
       "href",
-      new RegExp(`/terminals/[^/]+/${terminal.address}\\?`),
+      /\/terminals\/[^/]+\/t7\?/,
     );
     expect(grants).toBe(1);
     await page.reload();
-    await expect(page.getByRole("link", { name: terminal.name, exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
     expect(grants).toBe(1);
 
     // Having this browser's AccessSession is still not enough: session-scoped requests also require a device-key signature.
@@ -167,7 +104,7 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
       pathname: opened.pathname,
       search: Object.fromEntries(opened.searchParams),
     });
-    await expect(anonymous.getByRole("link", { name: terminal.name, exact: true })).toHaveCount(0);
+    await expect(anonymous.getByRole("link", { name, exact: true })).toHaveCount(0);
 
     // After signing out, the session is invalidated; reconnecting uses the device key directly without requesting a new grant.
     await page.getByRole("link", { name: /Account and devices/ }).click();
@@ -182,16 +119,18 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
     expect(challenge.status).toBe(401);
     // After sign-out, settings close and the workbench offers "Reconnect"; once reconnected, the sidebar lists terminals directly.
     await page.getByRole("button", { name: "Reconnect" }).click();
-    await expect(page.getByRole("link", { name: terminal.name, exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
     expect(grants).toBe(1);
   } finally {
-    await other.close();
-    await linked?.dispose();
-    if (fixture.listening) {
-      fixture.close();
-      await once(fixture, "close");
-    }
-    if (coreStarted) runCore("server", "stop");
-    rmSync(root, { recursive: true, force: true });
+    await cleanUp(
+      () => other?.close(),
+      async () => {
+        await cleanUp(
+          () => linked?.dispose(),
+          () => core?.stop(),
+        );
+        rmSync(root, { recursive: true, force: true });
+      },
+    );
   }
 });
