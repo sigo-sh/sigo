@@ -13,6 +13,7 @@ import {
   requireGuardrailForExternalSendRule,
 } from "@sigo/bot-tooling";
 import {
+  BOT_CORE_TOOL_PACK_NAME,
   BOT_MIGRATIONS,
   createBotCoreToolPack,
   createBotFileStore,
@@ -21,6 +22,17 @@ import {
   createDefaultBotResponder,
   type BotService,
 } from "@sigo/bots/server";
+import {
+  CONNECTOR_MIGRATIONS,
+  CONNECTOR_TOOL_PACK_NAME,
+  createConnectorCapabilityGateRule,
+  createConnectorService,
+  createConnectorStore,
+  createConnectorToolPack,
+  createConnectorVault,
+  findFirstPartyConnectorTool,
+  loadOrCreateVaultMasterKey,
+} from "@sigo/connectors/server";
 import type { CompanionHolder, CompanionHostKind } from "@sigo/environment/contract";
 import {
   checkAccountLink,
@@ -61,6 +73,10 @@ import {
 import { AccountLinker } from "./account-link.ts";
 import { ownerAccess } from "./api-context.ts";
 import { createBotRunSupervisor } from "./bot-run-supervisor.ts";
+import {
+  createConnectorAwareBotResponder,
+  createConnectorGuardrailBridge,
+} from "./connectors-api.ts";
 import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
 import { handleApi, handleLocalSession, type ApiCaller, type LocalRuntime } from "./http.ts";
 import { acquireInstanceLock, type InstanceLock } from "./instance-lock.ts";
@@ -337,10 +353,24 @@ async function runCompanion(
   });
   // Bot runtime composition root (ADR-0030, ADR-0031): shared authoritative `bots.sqlite` + disposable `pi-engine.sqlite`.
   const botsSqlite = openNodeSqliteStore(join(stateDirectory, "bots.sqlite"), { privateDir: true });
-  runNamespaceMigrations(botsSqlite, [BOT_MIGRATIONS]);
+  runNamespaceMigrations(botsSqlite, [BOT_MIGRATIONS, CONNECTOR_MIGRATIONS]);
   const botFiles = createBotFileStore(join(stateDirectory, "bots"));
   const botStore = createBotStore(botsSqlite, botFiles);
   let botsRef: BotService | undefined;
+  const connectorGuardrailBridge = createConnectorGuardrailBridge({
+    getBots: () => botsRef,
+  });
+  const connectorVault = createConnectorVault(loadOrCreateVaultMasterKey(stateDirectory));
+  const connectorStore = createConnectorStore({
+    sqlite: botsSqlite,
+    vault: connectorVault,
+    environmentId,
+  });
+  const connectors = createConnectorService({
+    store: connectorStore,
+    defaultRelayOrigin: () => relayOrigin()?.origin,
+    onOpenGuardrailDecision: connectorGuardrailBridge.openGuardrailDecision,
+  });
   const botRunSupervisor = createBotRunSupervisor({
     environmentId,
     coreSessions,
@@ -364,15 +394,55 @@ async function runCompanion(
       },
     }),
   );
-  const botCapabilityGate = createCapabilityGate([
-    blockTaintedWritesRule(),
-    requireGuardrailForExternalSendRule(),
-  ]);
+  botToolPacks.register(
+    createConnectorToolPack({
+      service: connectors,
+      onOpenConnectServicesCard: ({ botId, payload }) => {
+        const opened = botsRef?.openDecisionCard({
+          botId,
+          kind: "setting",
+          payload,
+        });
+        return opened ? { cardId: opened.card.id } : undefined;
+      },
+    }),
+  );
+  const botCapabilityGate = connectorGuardrailBridge.wrapCapabilityGate(
+    createCapabilityGate([
+      createConnectorCapabilityGateRule({
+        resolveConnection(botId, toolName, args) {
+          const explicitConnId =
+            args !== null &&
+            typeof args === "object" &&
+            "connectionId" in args &&
+            typeof args.connectionId === "string"
+              ? args.connectionId
+              : undefined;
+          if (toolName === "mcp_call_tool") {
+            if (!explicitConnId) return undefined;
+            const connection = connectors.getConnection(explicitConnId);
+            if (!connection) return undefined;
+            return { connection, grant: connectorStore.getGrant(botId, connection.id) };
+          }
+          const found = findFirstPartyConnectorTool(toolName);
+          if (!found) return undefined;
+          if (explicitConnId) {
+            const connection = connectors.getConnection(explicitConnId);
+            if (!connection) return undefined;
+            return { connection, grant: connectorStore.getGrant(botId, connection.id) };
+          }
+          return connectors.findBotConnectionForConnector(botId, found.manifest.id);
+        },
+      }),
+      blockTaintedWritesRule(),
+      requireGuardrailForExternalSendRule(),
+    ]),
+  );
   const botProvider =
     options.botBrainProvider ??
     createFauxBrainProvider({
       tokensPerSecond: 160,
-      defaultResponder: createDefaultBotResponder(),
+      defaultResponder: createConnectorAwareBotResponder(createDefaultBotResponder()),
     });
   const botBrainEngine = await createPiBrainAdapter({
     engineDbPath: join(stateDirectory, "pi-engine.sqlite"),
@@ -390,9 +460,11 @@ async function runCompanion(
     files: botFiles,
     engine: botBrainEngine,
     model: botProvider.modelRef,
+    toolPackNames: [BOT_CORE_TOOL_PACK_NAME, CONNECTOR_TOOL_PACK_NAME],
     runPort: botRunSupervisor,
   });
   botsRef = bots;
+  const unsubConnectorGuardrails = connectorGuardrailBridge.attachBotEvents(bots, botBrainEngine);
   // Inbox list, Inbox stream, and push notifications all read from the marked projection.
   const inbox = marks.marked(agents);
   // Inbox list and Inbox stream also include handoff entries; push notifications ignore handoff.
@@ -553,6 +625,7 @@ async function runCompanion(
         onDirectoryRead: logDirectoryRead,
         issueTicket,
         bots,
+        connectors,
       }),
       response,
     );
@@ -592,6 +665,7 @@ async function runCompanion(
   const closed = new Promise<void>((resolve) => server.once("close", resolve)).then(async () => {
     // In-flight API calls may still inspect Access sessions after the socket closes.
     await Promise.allSettled([...pendingApi, notifying, marking, projecting, supervisingBotRuns]);
+    unsubConnectorGuardrails();
     await bots.close();
     await botBrainEngine.close();
     botsSqlite.close();

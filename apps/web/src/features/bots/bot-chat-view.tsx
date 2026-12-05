@@ -31,6 +31,8 @@ import {
   Skeleton,
   toast,
 } from "../../ui/index.ts";
+import { ConnectServicesCardBody } from "../connectors/connect-services-card-body.tsx";
+import { ConnectedServicesSection } from "../connectors/connected-services-section.tsx";
 import { terminalLink } from "../terminals/terminal-links.ts";
 import { useNow } from "../workbench/use-now.ts";
 import { workbenchLink } from "../workbench/workbench-links.ts";
@@ -545,6 +547,15 @@ export function BotChatView({
                 if (!card) return null;
                 const terminal = terminalRefForCard(card);
                 const relTime = formatBotRelativeTime(card.settledAt ?? card.createdAt, now);
+                const settingContent =
+                  card.kind === "setting" && card.payload.settingKind === "connect" ? (
+                    <ConnectServicesCardBody
+                      environmentId={environmentId}
+                      botId={bot.id}
+                      details={card.payload.details}
+                      disabled={card.status !== "pending"}
+                    />
+                  ) : undefined;
                 return (
                   <BotDecisionCard
                     key={item.id}
@@ -556,6 +567,7 @@ export function BotChatView({
                     onStartReply={() => setReplyingToCard(card)}
                     onReply={(text) => replyDecision.mutate({ cardId: card.id, text })}
                     {...(terminal && { onOpenTerminal: () => handleOpenTerminal(terminal) })}
+                    {...(settingContent !== undefined && { settingContent })}
                   />
                 );
               }
@@ -701,6 +713,9 @@ export function BotChatView({
           onTogglePause={handleTogglePause}
           onUpdateAutonomy={handleUpdateAutonomy}
           onDelete={handleDelete}
+          connectedServicesSlot={
+            <ConnectedServicesSection environmentId={environmentId} botId={bot.id} />
+          }
         />
       )}
     </div>

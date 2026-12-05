@@ -603,7 +603,7 @@ export function createBotTaskStore(sqlite: SqliteStore, environmentId: string): 
       botId,
     );
     const pendingCardRow = ex.get(
-      "SELECT COUNT(*) AS count FROM bot_decision_cards WHERE scope_id = ? AND status = 'pending'",
+      "SELECT COUNT(*) AS count FROM bot_decision_cards WHERE scope_id = ? AND status = 'pending' AND kind != 'setting'",
       botId,
     );
     const progressRow = ex.get(
