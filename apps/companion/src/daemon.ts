@@ -181,6 +181,11 @@ function listenLoopback(listener: Server, requestedPort: number) {
   });
 }
 
+// Report background failures while keeping the Companion process alive (SIGO-381).
+function backgroundFailed(loop: string, error: unknown) {
+  console.error(`${loop} failed:`, error);
+}
+
 async function runCompanion(
   options: CompanionOptions,
   environmentId: string,
@@ -324,10 +329,6 @@ async function runCompanion(
   });
   const pendingApi = new Set<Promise<void>>();
   const shutdown = new AbortController();
-  // Report background failures while keeping the Companion process alive (SIGO-381).
-  function backgroundFailed(loop: string, error: unknown) {
-    console.error(`${loop} failed:`, error);
-  }
   // Requests with open core streams; aborted together on core switch or shutdown.
   const coreStreams = new Set<AbortController>();
   function watchCore(controller: AbortController) {
