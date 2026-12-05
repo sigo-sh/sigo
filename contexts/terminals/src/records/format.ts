@@ -27,6 +27,7 @@ import type { TerminalReference } from "../reference.ts";
 //   0x0b reply       mountId u32, epoch u32, seq u32 (same sequence space as input), bytes (1..4 KiB) -- revision 2: the local VT's answer
 //                    to a program query (kitty graphics `ESC _ G ... ESC \` only), written to core as automatic input; receipted like input,
 //                    never replayed (SIGO-353)
+//   0x0c traced input: same fields as 0x06, requests a timestamped receipt (revision 3, local Dev HUD).
 // Downstream:
 //   0x41 hello       version u16, maxRecordBytes u32 -- first record after the channel opens
 //   0x42 mounted     mountId u32
@@ -42,6 +43,7 @@ import type { TerminalReference } from "../reference.ts";
 //   0x49 input_receipt mountId u32, seq u32, result u8 (1 accepted, 2 rejected), reason u8 (0 when accepted; rejected: 1 stale epoch,
 //                    2 input control not held by this client, 3 cannot write to terminal, 4 mount no longer exists, 5 write issued but outcome unknown) -- exactly one receipt
 //                    per input and per image chunk (SIGO-300, SIGO-260)
+//   0x4a timestamped receipt: same fields as accepted 0x49, followed by core socket write time in epoch ms (f64).
 
 /**
  * Record-set revision Companion announces in `hello` (SIGO-353). Revisions only add record types; framing never changes within a subprotocol.
@@ -49,8 +51,10 @@ import type { TerminalReference } from "../reference.ts";
  * so old clients on a new Companion and new clients on an old Companion both keep the channel (an unknown type still closes it).
  * - 1: initial set (0x01-0x09 up, 0x41-0x49 down).
  * - 2: upstream `cell` (0x0a) and `reply` (0x0b).
+ * - 3: opt-in local input timing (0x0c upstream, 0x4a downstream).
  */
-export const TERMINAL_RECORDS_VERSION = 2;
+export const TERMINAL_RECORDS_VERSION = 3;
+export const TERMINAL_RECORDS_TRACE_VERSION = 3;
 /** First revision that accepts upstream `cell` and `reply` records (SIGO-353). */
 export const TERMINAL_RECORDS_REPLY_VERSION = 2;
 /**
@@ -146,7 +150,7 @@ export type InputRejection = (typeof INPUT_REJECTIONS)[number];
 
 /** Receipt for a single input record. */
 export type InputReceipt = { kind: "input_receipt"; mountId: number; seq: number } & (
-  | { result: "accepted" }
+  | { result: "accepted"; writtenAt?: number }
   | { result: "rejected"; reason: InputRejection }
 );
 
@@ -163,7 +167,7 @@ export type UpstreamRecord =
   | { kind: "visibility"; mountId: number; visible: boolean }
   | { kind: "take"; mountId: number; takeId: number; cols: number; rows: number }
   | { kind: "resize"; mountId: number; epoch: number; cols: number; rows: number }
-  | { kind: "input"; mountId: number; epoch: number; seq: number; data: Uint8Array }
+  | { kind: "input"; mountId: number; epoch: number; seq: number; data: Uint8Array; trace?: true }
   | {
       kind: "image";
       mountId: number;

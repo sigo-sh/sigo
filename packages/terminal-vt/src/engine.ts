@@ -10,6 +10,8 @@ import {
   type ToWorker,
   type WorkerStats,
 } from "./protocol.ts";
+/** Main-thread worker port: adapted separately by browser Worker and Node worker_threads. */
+import type { OutputTrace } from "./protocol.ts";
 import {
   BACKGROUND_SCROLLBACK_LINES,
   RECENT_SCROLLBACK_LINES,
@@ -17,7 +19,6 @@ import {
   type StampedSearch,
 } from "./vt.ts";
 
-/** Main-thread worker port: adapted separately by browser Worker and Node worker_threads. */
 export type { KittyImagePixels } from "./protocol.ts";
 
 export interface WorkerPort {
@@ -32,6 +33,12 @@ export type HistoryTier = "recent" | "background";
 export type EngineEvent =
   /** Screen switched to a new SAB for this terminal (after mount, grid capacity overflow, or rebuild). Old buffer stops updating. */
   | { readonly kind: "screen"; readonly id: string; readonly buffer: SharedArrayBuffer }
+  | {
+      readonly kind: "tracedFrame";
+      readonly id: string;
+      readonly frame: number;
+      readonly traces: readonly number[];
+    }
   | { readonly kind: "title"; readonly id: string; readonly title: string }
   | { readonly kind: "bell"; readonly id: string }
   /** Pixels of a kitty image placed on this terminal's screen (SIGO-304); see `KittyImagePixels` for cache pruning. */
@@ -78,6 +85,7 @@ export interface MountOptions {
 export interface WriteOptions {
   /** Transfer exclusive ArrayBuffer zero-copy when the caller will not reuse these bytes, avoiding structured clone across workers. */
   readonly transfer?: boolean;
+  readonly traces?: readonly number[];
 }
 
 function send(port: WorkerPort, message: ToWorker) {
@@ -130,7 +138,10 @@ export class TerminalEngine {
    * a dozen output chunks for the same terminal, and posting each individually would flood workers with 10k+ messages/sec.
    * Coalesced into one message per terminal at microtask end; other operations flush queued writes first to preserve ordering.
    */
-  readonly #writes = new Map<string, { bytes: Uint8Array; transfer: boolean }[]>();
+  readonly #writes = new Map<
+    string,
+    { bytes: Uint8Array; transfer: boolean; traces: readonly number[] | undefined }[]
+  >();
   #writesQueued = false;
   #priorityId: string | undefined;
   #prioritySlot: Slot | undefined;
@@ -189,6 +200,15 @@ export class TerminalEngine {
         this.#emit({ kind: "image", ...pixels });
         return;
       }
+      case "tracedFrame":
+        if (this.#terminals.get(message.id)?.slot === slot)
+          this.#emit({
+            kind: "tracedFrame",
+            id: message.id,
+            frame: message.frame,
+            traces: message.traces,
+          });
+        return;
       case "answer":
         if (this.#terminals.get(message.id)?.slot !== slot) return;
         this.#emit({ kind: "answer", id: message.id, data: message.data });
@@ -270,15 +290,17 @@ export class TerminalEngine {
         const first = parts[0];
         if (!first) continue;
         const { bytes, transfer } = first;
+        const traces = first.traces?.map((id) => ({ id, end: bytes.length }));
+        const message = { t: "write", id, bytes, ...(traces && { traces }) } as const;
         if (
           transfer &&
           bytes.buffer instanceof ArrayBuffer &&
           bytes.byteOffset === 0 &&
           bytes.byteLength === bytes.buffer.byteLength
         ) {
-          state.slot.port.postMessage({ t: "write", id, bytes }, [bytes.buffer]);
+          state.slot.port.postMessage(message, [bytes.buffer]);
         } else {
-          send(state.slot.port, { t: "write", id, bytes });
+          send(state.slot.port, message);
         }
         continue;
       }
@@ -287,11 +309,16 @@ export class TerminalEngine {
           parts.reduce((total, part) => total + part.bytes.byteLength, 0),
         );
         let offset = 0;
+        let traces: OutputTrace[] | undefined;
         for (const part of parts) {
           bytes.set(part.bytes, offset);
           offset += part.bytes.byteLength;
+          if (part.traces)
+            for (const trace of part.traces) (traces ??= []).push({ id: trace, end: offset });
         }
-        state.slot.port.postMessage({ t: "write", id, bytes }, [bytes.buffer]);
+        state.slot.port.postMessage({ t: "write", id, bytes, ...(traces && { traces }) }, [
+          bytes.buffer,
+        ]);
       }
     }
     this.#writes.clear();
@@ -386,7 +413,7 @@ export class TerminalEngine {
    */
   write(id: string, bytes: Uint8Array, options?: WriteOptions): void {
     if (!this.#terminals.has(id) || bytes.byteLength === 0) return;
-    const entry = { bytes, transfer: options?.transfer === true };
+    const entry = { bytes, transfer: options?.transfer === true, traces: options?.traces };
     const parts = this.#writes.get(id);
     if (parts) parts.push(entry);
     else this.#writes.set(id, [entry]);

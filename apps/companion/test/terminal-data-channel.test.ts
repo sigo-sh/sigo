@@ -71,6 +71,8 @@ function fakeLanding(path = "/tmp/core 终端/sigo-clipboard.png") {
 }
 
 /** Core stub: two running terminals t1 and t2, each emitting size first then bytes from `outputs`; records written commands after takeover. */
+const DIAGNOSTIC_WRITE_TIME = 1770000000000.5;
+
 function fakeCore(
   outputs: Record<string, Uint8Array[]>,
   openImageLanding?: OpenImageLanding,
@@ -137,6 +139,7 @@ function fakeCore(
                   ? `facts ${command.cell.join("x")}`
                   : `resize ${command.cols}x${command.rows}`,
           });
+          if (command.kind === "data") command.onWritten?.(DIAGNOSTIC_WRITE_TIME);
           return true;
         },
         closed: new Promise<undefined>((resolve) =>
@@ -1632,3 +1635,59 @@ test("控制记录与生命周期保序（SIGO-323）：size 前先刷出缓冲�
     vi.useRealTimers();
   }
 });
+
+test.each([false, true])(
+  "only opted-in local human input gets a core write timestamp (Relay: %s)",
+  async (relay) => {
+    const { channels, written } = fakeCore({ t1: [] });
+    const client = peer();
+    const access = ownerAccess();
+    const channel = channels.open({ ...access, relay }, client.transport);
+    try {
+      send(channel, { kind: "mount", mountId: 1, visible: true, reference: reference("t1") });
+      await expect
+        .poll(() => client.records.some((record) => record.kind === "control"))
+        .toBe(true);
+      send(channel, { kind: "take", mountId: 1, takeId: 1, cols: 80, rows: 24 });
+      const taken = () =>
+        client.records.find((record) => record.kind === "control" && record.takeId === 1);
+      await expect.poll(taken).toMatchObject({ owner: "self", take: "taken" });
+      const control = taken();
+      if (control?.kind !== "control") throw new Error("Missing takeover receipt.");
+      const { epoch } = control;
+      send(
+        channel,
+        { kind: "input", mountId: 1, epoch, seq: 1, data: Uint8Array.of(0x61) },
+        { kind: "input", mountId: 1, epoch, seq: 2, data: Uint8Array.of(0x62), trace: true },
+        {
+          kind: "reply",
+          mountId: 1,
+          epoch,
+          seq: 3,
+          data: new TextEncoder().encode("\x1b_Gi=1;OK\x1b\\"),
+        },
+      );
+      await expect
+        .poll(() => client.records.filter((record) => record.kind === "input_receipt"))
+        .toEqual([
+          { kind: "input_receipt", mountId: 1, seq: 1, result: "accepted" },
+          {
+            kind: "input_receipt",
+            mountId: 1,
+            seq: 2,
+            result: "accepted",
+            ...(!relay && { writtenAt: DIAGNOSTIC_WRITE_TIME }),
+          },
+          { kind: "input_receipt", mountId: 1, seq: 3, result: "accepted" },
+        ]);
+      expect(written.map(({ command }) => command)).toEqual([
+        "resize 80x24",
+        "data 61",
+        "data 62",
+        "automatic 1b5f47693d313b4f4b1b5c",
+      ]);
+    } finally {
+      access.end();
+    }
+  },
+);

@@ -348,8 +348,9 @@ export class TerminalControl {
     session: string,
     reference: ControlVersion & ControlReceipt,
     data: Uint8Array,
+    onWritten?: (at: number) => void,
   ): "accepted" | "conflict" | "unavailable" | "unknown" {
-    return this.#send(session, reference, { kind: "data", data });
+    return this.#send(session, reference, { kind: "data", data, ...(onWritten && { onWritten }) });
   }
 
   /**
@@ -395,7 +396,7 @@ export class TerminalControl {
   #send(
     session: string,
     reference: ControlVersion & ControlReceipt,
-    command: { kind: "data" | "automatic"; data: Uint8Array } | ({ kind: "resize" } & TerminalGrid),
+    command: Parameters<ActiveViewer["send"]>[0],
   ): "accepted" | "conflict" | "unavailable" | "unknown" {
     const held = this.#heldLease(session, reference);
     if (!held) return "conflict";

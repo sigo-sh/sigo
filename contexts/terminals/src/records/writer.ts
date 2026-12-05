@@ -46,6 +46,12 @@ class Writer {
     new DataView(part.buffer).setUint32(0, value, true);
     this.#push(part);
   }
+  time(value: number) {
+    if (!Number.isFinite(value) || value <= 0) outOfRange("write time");
+    const part = new Uint8Array(8);
+    new DataView(part.buffer).setFloat64(0, value, true);
+    this.#push(part);
+  }
   str(value: string) {
     const encoded = new TextEncoder().encode(value);
     if (encoded.length > MAX_STRING_BYTES) outOfRange("string");
@@ -165,6 +171,8 @@ function writeFields(writer: Writer, record: TerminalRecord) {
           ? 0
           : codeOf(INPUT_REJECTIONS, record.reason, "input rejection") + 1,
       );
+      if (record.result === "accepted" && record.writtenAt !== undefined)
+        writer.time(record.writtenAt);
       return;
     case "output":
       checkBytes(record.data, MAX_TERMINAL_OUTPUT_CHUNK_BYTES, "output");
@@ -217,7 +225,14 @@ function writeControl(writer: Writer, record: ControlRecord) {
 /** Encode a single record (with length prefix). Throws `TerminalRecordError` if fields are out of range or payload is too large. */
 export function encodeTerminalRecord(record: TerminalRecord): Uint8Array<ArrayBuffer> {
   const writer = new Writer();
-  writer.u8(TYPE_CODES[record.kind]);
+  if (record.kind === "input" && record.trace) writer.u8(0x0c);
+  else if (
+    record.kind === "input_receipt" &&
+    record.result === "accepted" &&
+    record.writtenAt !== undefined
+  )
+    writer.u8(0x4a);
+  else writer.u8(TYPE_CODES[record.kind]);
   writeFields(writer, record);
   return writer.finish();
 }

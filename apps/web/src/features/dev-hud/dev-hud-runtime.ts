@@ -18,11 +18,11 @@ import { createLongFrames, observeLongFrames, supportsLongAnimationFrames } from
 export const DEV_HUD_SWITCH_KEY = "sigo:dev-hud";
 
 const HOP_LABELS: readonly (readonly [LatencyHop, string])[] = [
-  ["input", "input key→send"],
-  ["uplink", "uplink send→core"],
-  ["core", "core core→echo"],
-  ["round-trip", "round-trip send→echo"],
-  ["paint", "paint echo→paint"],
+  ["input", "input key to channel send"],
+  ["uplink", "uplink send to core socket write"],
+  ["core", "core socket write to next output"],
+  ["round-trip", "round-trip send to next output"],
+  ["paint", "paint next output to frame submit"],
 ];
 
 const disabledTracer = createLatencyTracer({ enabled: false });
@@ -77,7 +77,8 @@ export function startDevHud() {
           const distribution = summary.hops[hop];
           if (distribution) rows.push({ label, value: format(distribution) });
         }
-        if (summary.count) rows.push({ label: "Total key→paint", value: format(summary.total) });
+        if (summary.count)
+          rows.push({ label: "Total key to frame submit", value: format(summary.total) });
         return rows;
       },
     }),

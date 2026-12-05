@@ -46,7 +46,7 @@ export type {
   TerminalRendererStatus,
 } from "./client-types.ts";
 export { watchDevicePixelRatio } from "./dpr.ts";
-export { readTerminalRendererText } from "./attached.ts";
+export { observeTerminalRendererText, readTerminalRendererText } from "./attached.ts";
 
 function defaultCore(): Promise<RendererCore> {
   return import("./core.ts").then((module) => module.renderer);

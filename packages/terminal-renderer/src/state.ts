@@ -4,6 +4,7 @@ import type { KittyImagePixels } from "@sigo/terminal-vt/engine";
 // Runs on the main thread (ADR-0028); events go directly back to client via setOutlet.
 import type { WebRenderer, WebSurface } from "#wasm";
 
+import type { PresentationObserver } from "./client-types.ts";
 import type {
   RendererBackend,
   RendererEvent,
@@ -38,6 +39,7 @@ export interface Pane {
   screen: PaneScreen | undefined;
   /** Read-text requests waiting for this frame to finish drawing. */
   readonly reads: number[];
+  presentation?: PresentationObserver | undefined;
   /** ID of the single surface this pane is opened on (SIGO-286). */
   readonly surface: number;
   /** Kitty image pixels received before the pane's renderer opened (SIGO-304). */

@@ -2,18 +2,18 @@
  * End-to-end key latency tracer (SIGO-176, SIGO-175 P0). React-free.
  *
  * Each keystroke gets a trace ID and records timestamps at fixed hops along the pipeline (named in
- * `LATENCY_POINTS`). All times use the renderer `performance.now()` timebase; core-side timestamps are
- * converted from wall-clock time by the caller. When disabled, `begin` returns undefined and all other
+ * `LATENCY_POINTS`). All times use the renderer `performance.now()` timebase; cross-process timestamps are
+ * converted from epoch-relative monotonic time by the caller. When disabled, `begin` returns undefined and all other
  * calls with undefined are no-ops, adding only a single branch on the hot path.
  */
 
 /**
  * Trace points in pipeline order:
  * - `key`: keydown event occurred (DOM keydown `timeStamp`).
- * - `send`: input left the renderer (written to the terminal data channel).
- * - `core`: input handed to core (after Companion writes bytes to the core socket).
- * - `echo`: first output after this keystroke arrived back in the renderer (output record received on data channel).
- * - `paint`: frame carrying that output finished painting (after renderer commits in rAF).
+ * - `send`: the data channel worker sent the input record.
+ * - `core`: the active core socket accepted the write on Companion. PTY receipt is independent.
+ * - `echo`: first following output record reached the data channel worker (a proxy for echo).
+ * - `paint`: first visible frame containing that output was submitted by the renderer.
  */
 export const LATENCY_POINTS = ["key", "send", "core", "echo", "paint"] as const;
 export type LatencyPoint = (typeof LATENCY_POINTS)[number];
@@ -37,7 +37,7 @@ const ALL_HOPS: readonly LatencyHop[] = ["input", "uplink", "core", "round-trip"
 
 export interface LatencySample {
   readonly id: number;
-  /** `local`: core timestamp available; `relay`: unavailable (records only total and round-trip over Relay). */
+  /** The channel route. Older local Companions and Relay use round-trip when no core socket timestamp is available. */
   readonly path: "local" | "relay";
   readonly points: Readonly<Partial<Record<LatencyPoint, number>>>;
   readonly hops: Readonly<Partial<Record<LatencyHop, number>>>;
@@ -62,9 +62,9 @@ export interface LatencySummary {
 export interface LatencyTracer {
   readonly enabled: boolean;
   /** Starts a keystroke trace; `scope` is the pane connection handling this input, used to attribute echoes. */
-  begin(scope: object, key: number): number | undefined;
-  mark(trace: number | undefined, point: "send", at: number): void;
-  /** Input receipt arrived: `at` is when core received the input, or undefined when unavailable (Relay path). */
+  begin(scope: object, key: number, local?: boolean): number | undefined;
+  mark(trace: number | undefined, point: "send" | "echo", at: number): void;
+  /** Input receipt arrived: `at` is when the core socket accepted the write, or undefined when unavailable (Relay path). */
   settleCore(trace: number | undefined, at: number | undefined): void;
   /** Input was not sent (lost control or request failed): drop this trace. */
   abandon(trace: number | undefined): void;
@@ -79,6 +79,7 @@ export interface LatencyTracer {
 interface OpenTrace {
   readonly id: number;
   readonly scope: object;
+  readonly local: boolean | undefined;
   readonly points: Partial<Record<LatencyPoint, number>>;
   /** Input receipt arrived (whether or not a core timestamp was included). */
   coreSettled: boolean;
@@ -108,9 +109,10 @@ export function createLatencyTracer({
     const { points } = trace;
     if (!trace.coreSettled || points.paint === undefined || points.key === undefined) return;
     open.delete(trace.id);
-    const path = points.core === undefined ? "relay" : "local";
+    const timed = points.core !== undefined;
+    const path = (trace.local ?? timed) ? "local" : "relay";
     const hops: Partial<Record<LatencyHop, number>> = {};
-    for (const hop of path === "local" ? LOCAL_HOPS : RELAY_HOPS) {
+    for (const hop of timed ? LOCAL_HOPS : RELAY_HOPS) {
       const [from, to] = LATENCY_HOPS[hop];
       const start = points[from];
       const end = points[to];
@@ -137,10 +139,10 @@ export function createLatencyTracer({
 
   return {
     enabled,
-    begin(scope, key) {
+    begin(scope, key, local) {
       expire(key);
       const id = nextId++;
-      open.set(id, { id, scope, points: { key }, coreSettled: false });
+      open.set(id, { id, scope, local, points: { key }, coreSettled: false });
       return id;
     },
     mark(trace, point, at) {

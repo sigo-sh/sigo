@@ -390,13 +390,25 @@ class DataChannel implements OpenChannel {
     const { lease, streamId } = mount;
     if (!lease || !streamId) return this.#rejectInput(record, "not_held");
     if (lease.epoch !== record.epoch) return this.#rejectInput(record, "stale_epoch");
+    let writtenAt: number | undefined;
     const result = this.#options.terminalControl.input(
       this.#access.controlScopeId,
       { streamId, ...lease },
       record.data,
+      record.trace && !this.#access.relay
+        ? (at) => {
+            writtenAt = at;
+          }
+        : undefined,
     );
     if (result === "accepted")
-      this.#send({ kind: "input_receipt", mountId: mount.id, seq: record.seq, result: "accepted" });
+      this.#send({
+        kind: "input_receipt",
+        mountId: mount.id,
+        seq: record.seq,
+        result: "accepted",
+        ...(writtenAt !== undefined && { writtenAt }),
+      });
     // conflict: lease is no longer held here or is suspended (moved to background, or another client took over before the epoch reached here).
     // unknown: bytes were handed to core, but the confirmation was lost (SIGO-260); client warns outcome unknown without replaying.
     else

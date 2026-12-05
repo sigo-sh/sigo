@@ -377,6 +377,8 @@ function openSurfacePane(wiring: SurfacePaneWiring): TerminalRenderer {
   };
   send((core) => core.openPane(pane, wiring.surface, options.report ?? false));
 
+  let observers: Set<Parameters<TerminalRenderer["observePresented"]>[0]> | undefined;
+
   const settleWaiters = () => {
     for (let index = waiters.length - 1; index >= 0; index -= 1) {
       const waiter = waiters[index];
@@ -507,6 +509,22 @@ function openSurfacePane(wiring: SurfacePaneWiring): TerminalRenderer {
         waiters.push(waiter);
         settleWaiters();
       });
+    },
+    observePresented(observer) {
+      const listeners = (observers ??= new Set());
+      listeners.add(observer);
+      if (listeners.size === 1)
+        send(
+          (core) =>
+            core.observePresented(pane, (frame, read) => {
+              for (const listener of listeners) listener(frame, read);
+            }),
+          false,
+        );
+      return () => {
+        listeners.delete(observer);
+        if (!listeners.size) send((core) => core.observePresented(pane, undefined), false);
+      };
     },
     readText() {
       if (disposed || failure) return Promise.resolve("");

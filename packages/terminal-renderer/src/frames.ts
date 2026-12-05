@@ -79,6 +79,7 @@ interface Drawn {
   readonly frames: number;
   readonly applyMs: number;
   readonly renderMs: number;
+  readonly presented: boolean;
 }
 
 /** Read changed rows from screen SAB, then apply queued overlays in arrival order (overlays match the grid dimensions at that moment). */
@@ -109,7 +110,7 @@ function pullContent(pane: Pane, target: WebRenderer) {
 }
 
 /** Frame finished drawing: snapshot metrics needed for the receipt and reset accumulators. */
-function drawnItem(pane: Pane, renderMs: number): Drawn {
+function drawnItem(pane: Pane, renderMs: number, presented: boolean): Drawn {
   const drawn = {
     pane,
     seq: pane.received,
@@ -117,6 +118,7 @@ function drawnItem(pane: Pane, renderMs: number): Drawn {
     frames: pane.applied,
     applyMs: pane.applyMs,
     renderMs,
+    presented,
   };
   pane.applied = 0;
   pane.applyMs = 0;
@@ -261,12 +263,22 @@ function drawSurface(
   if (surfaceDirty) {
     for (const placement of surface.placements) {
       const pane = panes.get(placement.pane);
-      if (pane?.report && pane.renderer && !pane.failed && pane.surface === surface.id)
+      if (
+        pane &&
+        (pane.report || pane.presentation) &&
+        pane.renderer &&
+        !pane.failed &&
+        pane.surface === surface.id
+      )
         settled.add(pane);
     }
   }
-  for (const pane of settled)
-    if (pane.renderer && !pane.failed) drawn.push(drawnItem(pane, renderMs));
+  for (const pane of settled) {
+    if (!pane.renderer || pane.failed) continue;
+    drawn.push(
+      drawnItem(pane, renderMs, !!pane.presentation && needPresent && placedIds.has(pane.id)),
+    );
+  }
   if (needPresent)
     post({ kind: "presented", surface: surface.id, seq: surface.seq, drawMs: renderMs });
 }
@@ -299,6 +311,11 @@ function drawAll() {
     }
   } finally {
     device?.endBatch();
+  }
+  for (const item of drawn) {
+    if (!item.presented) continue;
+    const target = item.pane.renderer;
+    if (target) item.pane.presentation?.(item.screen, () => target.text());
   }
   for (const pane of answered) answerReads(pane);
   if (!drawn.length) return;

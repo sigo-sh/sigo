@@ -42,6 +42,7 @@ const upstream: UpstreamRecord[] = [
     seq: 12,
     data: Uint8Array.of(0x41, 0x0d, 0xe4, 0xbd, 0xa0),
   },
+  { kind: "input", mountId: 1, epoch: 3, seq: 14, data: Uint8Array.of(0x61), trace: true },
   {
     kind: "image",
     mountId: 1,
@@ -98,6 +99,7 @@ const downstream: DownstreamRecord[] = [
   { kind: "paste", mountId: 4, pasteId: 5, result: "unsupported" },
   { kind: "paste", mountId: 4, pasteId: 6, result: "path_invalid" },
   { kind: "input_receipt", mountId: 4, seq: 12, result: "accepted" },
+  { kind: "input_receipt", mountId: 4, seq: 13, result: "accepted", writtenAt: 1770000000000.5 },
   { kind: "input_receipt", mountId: 4, seq: 13, result: "rejected", reason: "stale_epoch" },
   { kind: "input_receipt", mountId: 4, seq: 14, result: "rejected", reason: "unmounted" },
   { kind: "end", reason: "access_revoked" },
@@ -234,7 +236,7 @@ describe("record-set revisions (SIGO-353)", () => {
     // A revision-1 client reads the revision-2 hello: the decoder accepts any version >= 1 and old clients ignore the value.
     const hello = encodeTerminalRecord({
       kind: "hello",
-      version: TERMINAL_RECORDS_VERSION,
+      version: TERMINAL_RECORDS_REPLY_VERSION,
       maxRecordBytes: MAX_TERMINAL_RECORD_BYTES,
     });
     expect(hex(hello)).toBe(wire("07000000 41 0200 40000100"));

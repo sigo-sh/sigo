@@ -468,3 +468,46 @@ test("query answers and cell pixels wait for a revision-2 Companion (SIGO-353): 
     ),
   ).toEqual(["18x36", "reply", "20x40", "20x40"]);
 });
+
+test.each([
+  { revision: 3, local: true, timed: true },
+  { revision: 2, local: true, timed: false },
+  { revision: undefined, local: true, timed: false },
+  { revision: 3, local: undefined, timed: false },
+] as const)(
+  "Dev HUD sends timestamp requests only on compatible local channels ($revision, $local)",
+  ({ revision, local, timed }) => {
+    const { mount, control, sent, posted } = setup({ revision });
+    control("self", 1);
+    mount.input(bytes("a"));
+    expect(sent.at(-1)).toEqual({ kind: "input", mountId: 7, epoch: 1, seq: 1, data: bytes("a") });
+    expect(posted.some(({ t }) => t === "traceSent")).toBe(false);
+    expect(mount.traceOutput()).toBeUndefined();
+
+    mount.input(bytes("b"), 42, local);
+    expect(sent.at(-1)).toEqual({
+      kind: "input",
+      mountId: 7,
+      epoch: 1,
+      seq: 2,
+      data: bytes("b"),
+      ...(timed && { trace: true }),
+    });
+    expect(mount.traceOutput()).toEqual([42]);
+    expect(mount.traceOutput()).toBeUndefined();
+    const writtenAt = 1770000000000.5;
+    mount.receipt({
+      kind: "input_receipt",
+      mountId: 7,
+      seq: 2,
+      result: "accepted",
+      ...(timed && { writtenAt }),
+    });
+    expect(posted).toContainEqual({
+      t: "traceReceipt",
+      mountId: 7,
+      trace: 42,
+      at: timed ? writtenAt : undefined,
+    });
+  },
+);

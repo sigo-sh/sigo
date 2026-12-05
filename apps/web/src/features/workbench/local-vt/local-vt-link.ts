@@ -79,7 +79,6 @@ export async function observeLocalVt(
   if (ports.signal.aborted) return () => renderer.dispose();
   if (ports.remote) routeRemote(channel, ports.reference.environmentId, ports.remote.link);
   const stream = new LocalVtStream({ element, renderer, channel, ports });
-  registerTerminalScreen(element, () => stream.model);
   const attention = new LocalVtAttention({
     ...ports,
     mount: () => stream.mount,
@@ -87,6 +86,11 @@ export async function observeLocalVt(
     drawn: () => stream.drawn,
     reportReady: () => stream.reportReady(),
   });
+  registerTerminalScreen(
+    element,
+    () => stream.model,
+    () => attention.ownsInput(),
+  );
   const input = new LocalVtInput({
     element,
     channel,
@@ -96,6 +100,7 @@ export async function observeLocalVt(
     model: () => stream.model,
     setError: ports.setError,
     paused: () => ports.inputPaused?.() ?? false,
+    local: !ports.remote,
   });
   stream.connect(attention, input);
   const stopAttention = listenForAttention(ports, attention);

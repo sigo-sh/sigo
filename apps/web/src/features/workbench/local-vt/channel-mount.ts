@@ -20,6 +20,7 @@
 import { MountUplink } from "@sigo/terminals/client";
 import {
   TERMINAL_RECORDS_REPLY_VERSION,
+  TERMINAL_RECORDS_TRACE_VERSION,
   type ControlRecord,
   type InputReceipt,
   type TerminalGrid,
@@ -38,7 +39,13 @@ type ImageMessage = Extract<ToChannel, { t: "image" }>;
  * `resent`: already put back after rejection; do not retry if rejected again.
  */
 type Sending =
-  | { readonly kind: "input"; readonly data: Uint8Array; readonly resent?: true }
+  | {
+      readonly kind: "input";
+      readonly data: Uint8Array;
+      readonly resent?: true;
+      readonly trace?: number;
+      readonly local?: true;
+    }
   | { readonly kind: "image"; readonly image: ImageMessage; readonly resent?: true };
 /** An answer awaiting its receipt (SIGO-353): tracked only so its receipt resolves; never queued, resent, or reported. */
 type Answer = { readonly kind: "answer" };
@@ -83,6 +90,8 @@ export class ChannelMount {
   /** Cell size in device pixels from the renderer, and the value last sent to Companion on the current stream. */
   #cell: { width: number; height: number } | undefined;
   #sentCell: { width: number; height: number } | undefined;
+  /** Outstanding traces waiting for the first output record after their send. */
+  #traceEchoes: Map<number, number> | undefined;
 
   constructor(
     id: number,
@@ -240,9 +249,35 @@ export class ChannelMount {
     this.#apply();
   }
 
-  input(data: Uint8Array) {
+  input(data: Uint8Array, trace?: number, local?: true) {
     if (data.byteLength === 0) return;
-    this.#submit({ kind: "input", data });
+    this.#submit({
+      kind: "input",
+      data,
+      ...(trace !== undefined && { trace }),
+      ...(local && { local }),
+    });
+  }
+
+  /** First following output on this mount, a proxy for echo on a general terminal stream. */
+  traceOutput(): number[] | undefined {
+    if (!this.#traceEchoes?.size) return undefined;
+    const at = performance.timeOrigin + performance.now();
+    const traces: number[] = [];
+    for (const [trace, sent] of this.#traceEchoes) {
+      if (at - sent > 5000) this.#dropTrace(trace);
+      else {
+        this.#ports.post({ t: "traceEcho", mountId: this.id, trace, at });
+        traces.push(trace);
+      }
+    }
+    this.#traceEchoes.clear();
+    return traces.length ? traces : undefined;
+  }
+
+  #dropTrace(trace: number) {
+    this.#traceEchoes?.delete(trace);
+    this.#ports.post({ t: "traceDropped", mountId: this.id, trace });
   }
 
   image(image: ImageMessage) {
@@ -265,7 +300,15 @@ export class ChannelMount {
     const answer = this.#uplink.receipt(record);
     // Already put back in queue with an earlier rejected item (or mount already ended): ignore this receipt.
     // A query answer's receipt only settles it: a rejected answer is dropped, never resent (SIGO-353).
-    if (!answer || answer.result === "accepted" || answer.token.kind === "answer") return;
+    if (!answer || answer.token.kind === "answer") return;
+    const { token } = answer;
+    const trace = token.kind === "input" ? token.trace : undefined;
+    if (answer.result === "accepted") {
+      if (trace !== undefined && !token.resent && record.result === "accepted")
+        this.#ports.post({ t: "traceReceipt", mountId: this.id, trace, at: record.writtenAt });
+      return;
+    }
+    if (trace !== undefined) this.#dropTrace(trace);
     const retry = answer.reason === "stale_epoch" || answer.reason === "not_held";
     if (!retry) {
       // Unwritable or mount gone: only this item is unsent (remaining chunks of the same image are cancelled with it), while others wait for their receipts.
@@ -282,7 +325,11 @@ export class ChannelMount {
     const back: Sending[] = [];
     for (const item of rejected)
       if (item.resent) this.#reportUnsent(item);
-      else back.push({ ...item, resent: true });
+      else {
+        if (item.kind === "input" && item.trace !== undefined && item.trace !== trace)
+          this.#dropTrace(item.trace);
+        back.push({ ...item, resent: true });
+      }
     // Sent earlier than items already in the queue: unshift back to head in original order.
     this.#queue.unshift(...back);
     // If a take is already in flight, queue behind its receipt; otherwise ask main thread to retake (it decides whether and at what size to take).
@@ -352,8 +399,10 @@ export class ChannelMount {
   #reportUnsent(...items: Sending[]) {
     let bytes = 0;
     for (const item of items)
-      if (item.kind === "input") bytes += item.data.byteLength;
-      else this.#rejectPaste(item.image.pasteId);
+      if (item.kind === "input") {
+        if (item.trace !== undefined) this.#dropTrace(item.trace);
+        bytes += item.data.byteLength;
+      } else this.#rejectPaste(item.image.pasteId);
     if (bytes) this.#ports.post({ t: "unsent", mountId: this.id, bytes });
   }
 
@@ -361,8 +410,10 @@ export class ChannelMount {
   #reportUnknown(...items: Sending[]) {
     let bytes = 0;
     for (const item of items)
-      if (item.kind === "input") bytes += item.data.byteLength;
-      else
+      if (item.kind === "input") {
+        if (item.trace !== undefined) this.#dropTrace(item.trace);
+        bytes += item.data.byteLength;
+      } else
         this.#ports.post({
           t: "paste",
           mountId: this.id,
@@ -382,7 +433,24 @@ export class ChannelMount {
       item.kind === "input"
         ? this.#uplink.input(item.data, item)
         : this.#uplink.image(item.image, item);
-    for (const record of records) this.#ports.send(record);
+    for (const record of records) {
+      if (
+        record.kind === "input" &&
+        item.kind === "input" &&
+        item.trace !== undefined &&
+        !item.resent &&
+        records.length === 1
+      ) {
+        const waiting = (this.#traceEchoes ??= new Map());
+        if (item.local && (this.#ports.revision() ?? 0) >= TERMINAL_RECORDS_TRACE_VERSION)
+          record.trace = true;
+        const at = performance.timeOrigin + performance.now();
+        this.#ports.send(record);
+        for (const [trace, sent] of waiting) if (at - sent > 5000) this.#dropTrace(trace);
+        waiting.set(item.trace, at);
+        this.#ports.post({ t: "traceSent", mountId: this.id, trace: item.trace, at });
+      } else this.#ports.send(record);
+    }
   }
 }
 

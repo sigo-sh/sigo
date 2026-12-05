@@ -292,17 +292,20 @@ function receive(key: string, record: DownstreamRecord) {
     case "end":
       post({ t: "end", route: key, reason: record.reason });
       return;
-    case "output":
-      if (
-        mounts.get(record.mountId)?.engineMounted &&
-        mounts.get(record.mountId)?.accepts("output")
-      ) {
+    case "output": {
+      const mount = mounts.get(record.mountId);
+      if (mount?.engineMounted && mount.accepts("output")) {
+        const traces = mount.traceOutput();
         redraws.get(record.mountId)?.output(record.data);
         winches.get(record.mountId)?.output(record.data);
-        engine.write(String(record.mountId), record.data, { transfer: true });
+        engine.write(String(record.mountId), record.data, {
+          transfer: true,
+          ...(traces && { traces }),
+        });
         watchFirstScreen(record.mountId);
       }
       return;
+    }
     case "size": {
       const mount = mounts.get(record.mountId);
       if (!mount) return;
@@ -365,7 +368,11 @@ function handle(message: ToChannel) {
             post({ t: "clipboard", mountId: Number(event.id), text: event.text });
           else if (event.kind === "answer") mounts.get(Number(event.id))?.answer(event.data);
           else if (event.kind === "remount") for (const id of event.ids) restart(Number(id));
-          else if (event.kind === "image") {
+          else if (event.kind === "tracedFrame") {
+            const mountId = Number(event.id);
+            if (mounts.has(mountId))
+              post({ t: "tracedFrame", mountId, frame: event.frame, traces: event.traces });
+          } else if (event.kind === "image") {
             const { kind: _kind, id, ...pixels } = event;
             post({ t: "kittyImage", mountId: Number(id), ...pixels }, [pixels.rgba.buffer]);
           }
@@ -451,7 +458,7 @@ function handle(message: ToChannel) {
       const mount = mounts.get(message.mountId);
       if (mount) {
         prioritize(message.mountId);
-        mount.input(message.data);
+        mount.input(message.data, message.trace, message.local);
       }
       return;
     }

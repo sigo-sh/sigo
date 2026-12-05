@@ -331,7 +331,7 @@ export type Grid = { cols: number; rows: number };
  * the attach reported `automatic_input`, otherwise as DATA. `facts` reports the viewer's cell size in device pixels (FACTS frame).
  */
 export type ViewerCommand =
-  | { kind: "data"; data: Uint8Array }
+  | { kind: "data"; data: Uint8Array; onWritten?: (epochMs: number) => void }
   | { kind: "automatic"; data: Uint8Array }
   | ({ kind: "resize" } & Grid)
   | { kind: "facts"; cell: CellPixels };
@@ -589,6 +589,8 @@ async function* readViewer(
           cause: error,
         });
       }
+      // Diagnostic timestamp at the successful socket.write boundary, before any caller bookkeeping.
+      if (command.kind === "data") command.onWritten?.(performance.timeOrigin + performance.now());
       return true;
     });
 

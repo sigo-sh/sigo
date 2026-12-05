@@ -89,8 +89,12 @@ export interface RendererCore {
   closePane(pane: number): void;
   /** Read the text drawn on a pane; answers with a `text` event carrying `readId`. */
   readText(pane: number, readId: number): void;
+  observePresented(pane: number, observer: PresentationObserver | undefined): void;
   storeLocalFonts(family: string, fonts: readonly RendererLocalFont[]): void;
 }
+
+/** Called after the visible pane's frame is submitted. Read the submitted text synchronously inside the callback if needed. */
+export type PresentationObserver = (frame: number, readText: () => string) => void;
 
 /** One call into the renderer module; queued by the host until the module has loaded. */
 export type CoreCommand = (core: RendererCore) => void;
@@ -119,6 +123,7 @@ export interface TerminalRenderer {
   readonly appearance?: TerminalRendererLook | undefined;
   /** Reads screen text drawn on this pane (trailing spaces per line and trailing blank lines stripped; waits if a draw is pending). For acceptance tests and dev instrumentation. */
   readText(): Promise<string>;
+  observePresented(observer: PresentationObserver): () => void;
   dispose(): void;
 }
 

@@ -60,7 +60,7 @@ export interface LocalMount {
   /** Notify local channel and parse worker when pane gains focus to boost scheduling priority for this mount (SIGO-323). */
   focus(): void;
   /** Pre-encoded input bytes; queued behind the takeover ack in the worker when lacking input ownership. */
-  input(data: Uint8Array): void;
+  input(data: Uint8Array, trace?: { id: number; local: boolean }): void;
   /** Reply to `retake`: unable to take control right now, drop rejected input (worker responds with `unsent`). */
   dropUnsent(): void;
   /** Hand a whole image to the channel (on the same queue as input); returns pasteId, with result arriving as a `paste` event. */
@@ -234,9 +234,17 @@ async function createLocalChannel(): Promise<LocalChannel> {
         redraw: (cols, rows) => post({ t: "redraw", mountId: id, cols, rows }),
         setVisible: (next) => post({ t: "visibility", mountId: id, visible: next }),
         focus: () => post({ t: "focus", mountId: id }),
-        input(data) {
+        input(data, trace) {
           const copy = data.slice();
-          post({ t: "input", mountId: id, data: copy }, [copy.buffer]);
+          post(
+            {
+              t: "input",
+              mountId: id,
+              data: copy,
+              ...(trace && { trace: trace.id, ...(trace.local && { local: true }) }),
+            },
+            [copy.buffer],
+          );
         },
         dropUnsent: () => post({ t: "dropUnsent", mountId: id }),
         pasteImage(type, bracketed, data) {

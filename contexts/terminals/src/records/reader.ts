@@ -61,6 +61,13 @@ class Reader {
     this.#offset += 4;
     return value;
   }
+  time(): number {
+    this.#need(8);
+    const value = this.#view.getFloat64(this.#offset, true);
+    this.#offset += 8;
+    if (!Number.isFinite(value) || value <= 0) outOfRange("write time");
+    return value;
+  }
   id(name: string, min = 1): number {
     const value = this.u32();
     if (value < min) outOfRange(name);
@@ -157,7 +164,8 @@ function readUpstream(code: number, reader: Reader): UpstreamRecord {
       const epoch = reader.id("epoch");
       return { kind: "resize", mountId, epoch, ...reader.grid() };
     }
-    case 0x06: {
+    case 0x06:
+    case 0x0c: {
       const epoch = reader.id("epoch");
       const seq = reader.id("seq");
       return {
@@ -166,6 +174,7 @@ function readUpstream(code: number, reader: Reader): UpstreamRecord {
         epoch,
         seq,
         data: reader.rest(MAX_TERMINAL_INPUT_CHUNK_BYTES, "input"),
+        ...(code === 0x0c && { trace: true }),
       };
     }
     case 0x08:
@@ -237,7 +246,8 @@ function readDownstream(code: number, reader: Reader): DownstreamRecord {
     case 0x46:
       return readControl(mountId, reader);
     case 0x49:
-      return readInputReceipt(mountId, reader);
+    case 0x4a:
+      return readInputReceipt(mountId, reader, code === 0x4a);
     default: {
       const pasteId = reader.id("pasteId");
       return {
@@ -250,14 +260,20 @@ function readDownstream(code: number, reader: Reader): DownstreamRecord {
   }
 }
 
-function readInputReceipt(mountId: number, reader: Reader): InputReceipt {
+function readInputReceipt(mountId: number, reader: Reader, timed: boolean): InputReceipt {
   const seq = reader.id("seq");
   const result = reader.u8();
   const reason = reader.u8();
   if (result === 1 && reason === 0)
-    return { kind: "input_receipt", mountId, seq, result: "accepted" };
+    return {
+      kind: "input_receipt",
+      mountId,
+      seq,
+      result: "accepted",
+      ...(timed && { writtenAt: reader.time() }),
+    };
   const rejection = INPUT_REJECTIONS[reason - 1];
-  if (result !== 2 || rejection === undefined) outOfRange("input receipt");
+  if (timed || result !== 2 || rejection === undefined) outOfRange("input receipt");
   return { kind: "input_receipt", mountId, seq, result: "rejected", reason: rejection };
 }
 
@@ -278,7 +294,7 @@ function readControl(mountId: number, reader: Reader): ControlRecord {
 }
 
 const DOWNSTREAM_CODES: ReadonlySet<number> = new Set([
-  0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49,
+  0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a,
 ]);
 
 /** Decode the body of a single upstream record (type + fields, without length prefix). */

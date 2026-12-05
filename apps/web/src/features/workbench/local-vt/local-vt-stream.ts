@@ -6,11 +6,13 @@ import type { TerminalRenderer } from "@sigo/terminal-renderer/client";
 import { mountTerminalView, type TerminalView } from "@sigo/terminal-view";
 import type { TerminalGrid } from "@sigo/terminals/contract";
 
+import { isDevHudEnabled, latencyTracer } from "../../dev-hud/dev-hud-runtime.ts";
 import { currentTerminalLook } from "../../settings/terminal-appearance.ts";
 import { isForwardedHostKey, terminalKeyPolicy } from "../shortcuts.ts";
 import { terminalClipboardWrite } from "../terminal-clipboard.ts";
 import { cardSurface } from "../terminal-session-types.ts";
 import type { AttachTerminalViewport } from "../terminal-viewport.ts";
+import { LatencyPresentation } from "./latency-presentation.ts";
 import {
   LocalQueryFailed,
   type LocalChannel,
@@ -41,6 +43,7 @@ export interface StreamParts {
 
 export class LocalVtStream {
   readonly #parts: StreamParts;
+  readonly #latency: LatencyPresentation | undefined;
   #attention!: LocalVtAttention;
   #input!: LocalVtInput;
   /** Terminal key in the mount policy. */
@@ -69,6 +72,8 @@ export class LocalVtStream {
 
   constructor(parts: StreamParts) {
     this.#parts = parts;
+    if (isDevHudEnabled())
+      this.#latency = new LatencyPresentation(parts.renderer, parts.ports.signal);
     const { reference } = parts.ports;
     this.#address = remoteMountKey(reference.coreId, reference.address);
   }
@@ -136,6 +141,7 @@ export class LocalVtStream {
     const current = this.#mount;
     this.#mount = undefined;
     this.#heldScreen = undefined;
+    this.#latency?.reset();
     this.#attention.reset();
     this.#parts.ports.remote?.policy.screenReady(this.#address, false);
     current?.dispose();
@@ -200,6 +206,20 @@ export class LocalVtStream {
         if (this.#attention.ownsGrid()) this.#detachViewport?.commitGrid(true);
         return this.#mountWhenReady();
       }
+      case "traceSent":
+        return latencyTracer().mark(event.trace, "send", event.at - performance.timeOrigin);
+      case "traceReceipt":
+        return latencyTracer().settleCore(
+          event.trace,
+          event.at === undefined ? undefined : event.at - performance.timeOrigin,
+        );
+      case "traceDropped":
+        return latencyTracer().abandon(event.trace);
+      case "traceEcho":
+        return latencyTracer().mark(event.trace, "echo", event.at - performance.timeOrigin);
+      case "tracedFrame":
+        if (!this.#heldScreen) this.#latency?.published(event.frame, event.traces);
+        return;
       case "unsent":
         return this.#parts.ports.setError("Input was not sent.");
       case "unknown":
@@ -309,6 +329,7 @@ export class LocalVtStream {
   }
 
   #showScreen(buffer: SharedArrayBuffer) {
+    this.#latency?.reset();
     if (this.#model) this.#model.replace(buffer);
     else
       this.#model = new ScreenModel(buffer, (start, count) =>

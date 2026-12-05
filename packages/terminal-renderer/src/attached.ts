@@ -10,9 +10,20 @@ const attached = new WeakMap<Element, TerminalRenderer>();
  * Persistent dev instrumentation (exposed on window by the workbench): acceptance tests read screen content without intercepting 2D canvas fillText.
  */
 export function readTerminalRendererText(element: Element): Promise<string | undefined> {
-  const renderer =
-    attached.get(element) ?? (element.parentElement && attached.get(element.parentElement));
+  const renderer = rendererFor(element);
   return renderer ? renderer.readText() : Promise.resolve(undefined);
+}
+
+function rendererFor(element: Element) {
+  return attached.get(element) ?? (element.parentElement && attached.get(element.parentElement));
+}
+
+/** Observe submitted pane text for dev tools. The renderer does not extract text without a listener. */
+export function observeTerminalRendererText(
+  element: Element,
+  observer: (text: string) => void,
+): (() => void) | undefined {
+  return rendererFor(element)?.observePresented((_frame, read) => observer(read()));
 }
 
 /** Registers the renderer on its container (called when a single-canvas pane attaches, SIGO-286). */

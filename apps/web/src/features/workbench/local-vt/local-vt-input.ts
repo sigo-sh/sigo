@@ -13,6 +13,7 @@ import {
 import { terminalImageTypeSchema, type PasteResult } from "@sigo/terminals/contract";
 import type { Dispatch, SetStateAction } from "react";
 
+import { isDevHudEnabled, latencyTracer } from "../../dev-hud/dev-hud-runtime.ts";
 import type { ViewerConnection } from "../terminal-session-types.ts";
 import type { LocalChannel, LocalMount } from "./local-channel.ts";
 import type { LocalVtAttention } from "./local-vt-attention.ts";
@@ -41,6 +42,7 @@ export interface InputPorts {
   readonly setError: Dispatch<SetStateAction<string>>;
   /** Backing core or machine target disconnected (SIGO-257/259): block all input except key releases and skip takeover. */
   readonly paused: () => boolean;
+  readonly local: boolean;
 }
 
 export class LocalVtInput {
@@ -69,7 +71,7 @@ export class LocalVtInput {
     // Subsequent key presses, text, or pastes take priority: cancel any unsubmitted image paste (ADR-0027). Releases excluded (paste shortcut release follows paste).
     if ((kind === "key" && key?.action !== "release") || kind === "text" || kind === "paste")
       this.#ports.viewer.cancelClipboard?.();
-    if (key) return this.#key(key, model);
+    if (key) return this.#key(key, model, input.at);
     // Pasted text (already bracketed per DEC 2004) and IME-committed text: write raw UTF-8.
     this.write(encoder.encode(input.data));
   };
@@ -81,7 +83,7 @@ export class LocalVtInput {
     if (bytes.byteLength) this.#ports.mount()?.input(bytes);
   }
 
-  #key(key: NonNullable<TerminalInput["key"]>, model: ScreenModel) {
+  #key(key: NonNullable<TerminalInput["key"]>, model: ScreenModel, at?: number) {
     const { attention, channel } = this.#ports;
     // Without input ownership, key releases and repeats are not new intentional input: do not take control or send (repeats of an old key must not steal control back after another client took over).
     // While our own takeover is still awaiting ack, queue as usual: press is already queued after the ack, so release must follow.
@@ -91,7 +93,10 @@ export class LocalVtInput {
       key.legacyEdit && modes.kittyFlags === 0 && key.action !== "release"
         ? LEGACY_EDIT_BYTES[key.legacyEdit]
         : undefined;
-    this.write(legacy ? encoder.encode(legacy) : channel.keys.encode(key, modes));
+    this.write(
+      legacy ? encoder.encode(legacy) : channel.keys.encode(key, modes),
+      key.action === "release" ? undefined : at,
+    );
   }
 
   /** Focus change: notify the local channel first to boost parse priority (SIGO-323); report focus sequence if DEC 1004 is enabled and we hold control. */
@@ -101,11 +106,15 @@ export class LocalVtInput {
       this.write(encoder.encode(focused ? "\x1b[I" : "\x1b[O"));
   }
 
-  write(bytes: Uint8Array): void {
+  write(bytes: Uint8Array, at?: number): void {
     const mount = this.#ports.mount();
     if (!bytes.byteLength || !mount) return;
     this.#ports.attention.takeForInput();
-    mount.input(bytes);
+    const trace =
+      at !== undefined && isDevHudEnabled()
+        ? latencyTracer().begin(mount, at, this.#ports.local)
+        : undefined;
+    mount.input(bytes, trace === undefined ? undefined : { id: trace, local: this.#ports.local });
   }
 
   /**

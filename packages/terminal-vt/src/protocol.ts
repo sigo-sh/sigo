@@ -14,7 +14,13 @@ export type ToWorker =
       readonly scrollback: number;
     }
   | { readonly t: "unmount"; readonly id: string }
-  | { readonly t: "write"; readonly id: string; readonly bytes: Uint8Array }
+  | {
+      readonly t: "write";
+      readonly id: string;
+      readonly bytes: Uint8Array;
+      /** Optional diagnostics: trace IDs at the end of their output records (byte offsets from the start of this write). */
+      readonly traces?: readonly OutputTrace[] | undefined;
+    }
   | { readonly t: "resize"; readonly id: string; readonly cols: number; readonly rows: number }
   /** Cell size in device pixels (0 = unknown) for kitty placement geometry (SIGO-304). */
   | { readonly t: "cell"; readonly id: string; readonly width: number; readonly height: number }
@@ -56,8 +62,19 @@ export interface KittyImagePixels {
   readonly rgba: Uint8Array<ArrayBuffer>;
 }
 
+export interface OutputTrace {
+  readonly id: number;
+  readonly end: number;
+}
+
 export type FromWorker =
   | { readonly t: "ready" }
+  | {
+      readonly t: "tracedFrame";
+      readonly id: string;
+      readonly frame: number;
+      readonly traces: readonly number[];
+    }
   | { readonly t: "screen"; readonly id: string; readonly buffer: SharedArrayBuffer }
   | { readonly t: "bell"; readonly id: string }
   | ({ readonly t: "image"; readonly id: string } & KittyImagePixels)
@@ -96,7 +113,14 @@ const toWorkerSchema: z.ZodType<ToWorker> = z.discriminatedUnion("t", [
   }),
   z.object({ t: z.literal("mount"), id, cols: size, rows: size, scrollback: count }),
   z.object({ t: z.literal("unmount"), id }),
-  z.object({ t: z.literal("write"), id, bytes: z.instanceof(Uint8Array) }),
+  z
+    .object({
+      t: z.literal("write"),
+      id,
+      bytes: z.instanceof(Uint8Array),
+      traces: z.array(z.object({ id: request, end: z.number().int().positive() })).optional(),
+    })
+    .refine((write) => write.traces?.every(({ end }) => end <= write.bytes.length) ?? true),
   z.object({ t: z.literal("resize"), id, cols: size, rows: size }),
   z.object({ t: z.literal("cell"), id, width: pixels, height: pixels }),
   z.object({ t: z.literal("scrollback"), id, lines: count }),
@@ -116,6 +140,7 @@ const toWorkerSchema: z.ZodType<ToWorker> = z.discriminatedUnion("t", [
 
 const fromWorkerSchema: z.ZodType<FromWorker> = z.discriminatedUnion("t", [
   z.object({ t: z.literal("ready") }),
+  z.object({ t: z.literal("tracedFrame"), id, frame: count, traces: z.array(request) }),
   z.object({ t: z.literal("screen"), id, buffer: z.instanceof(SharedArrayBuffer) }),
   z.object({ t: z.literal("bell"), id }),
   z

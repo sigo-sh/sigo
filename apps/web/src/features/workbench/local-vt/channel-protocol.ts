@@ -84,7 +84,13 @@ export const toChannelSchema = z.discriminatedUnion("t", [
   /** Click fallback (SIGO-299): reply `redrawn` once the program finishes redrawing at this size (output pauses after PTY reaches this size). */
   z.strictObject({ t: z.literal("redraw"), mountId, cols: size, rows: size }),
   /** Input bytes already encoded on the main thread (keys, paste, IME-committed text). */
-  z.strictObject({ t: z.literal("input"), mountId, data: bytes }),
+  z.strictObject({
+    t: z.literal("input"),
+    mountId,
+    data: bytes,
+    trace: mountId.optional(),
+    local: z.literal(true).optional(),
+  }),
   /**
    * Whole image (ADR-0027, SIGO-288): worker splits into image records, ordered in the same queue as input with the sending epoch;
    * `bracketed` is DEC 2004 read on the main thread at this moment.
@@ -179,6 +185,21 @@ export const fromChannelSchema = z.discriminatedUnion("t", [
   z.strictObject({ t: z.literal("unsent"), mountId, bytes: z.number().int().min(0) }),
   /** Input sent but receipt lost (in flight at unmount, or Companion reported lost receipt): outcome unknown, do not replay (SIGO-260). */
   z.strictObject({ t: z.literal("unknown"), mountId, bytes: z.number().int().min(0) }),
+  z.strictObject({ t: z.literal("traceSent"), mountId, trace: mountId, at: z.number() }),
+  z.strictObject({
+    t: z.literal("traceReceipt"),
+    mountId,
+    trace: mountId,
+    at: z.number().optional(),
+  }),
+  z.strictObject({ t: z.literal("traceDropped"), mountId, trace: mountId }),
+  z.strictObject({ t: z.literal("traceEcho"), mountId, trace: mountId, at: z.number() }),
+  z.strictObject({
+    t: z.literal("tracedFrame"),
+    mountId,
+    frame: count,
+    traces: z.array(mountId).readonly(),
+  }),
   z.strictObject({ t: z.literal("unmounted"), mountId, reason: z.enum(UNMOUNT_REASONS) }),
   z.strictObject({ t: z.literal("clipboard"), mountId, text: z.string() }),
   /** Image paste result (Companion paste record; queued rejections are replied directly by worker as rejected). */

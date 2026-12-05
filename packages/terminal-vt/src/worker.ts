@@ -37,6 +37,9 @@ interface Mounted {
   screen: ScreenWriter;
   readonly queue: Uint8Array[];
   queued: number;
+  /** Diagnostics only: marks waiting for their bytes to be parsed, then for a frame to be published. */
+  traceWrites?: { id: number; remaining: number }[] | undefined;
+  traces?: number[] | undefined;
   dirty: boolean;
   /** Timestamp when synchronized output began; undefined when inactive. */
   heldSince: number | undefined;
@@ -145,6 +148,10 @@ export function startVtWorker(scope: WorkerScope, clock: PublishClock = performa
     const placed = placedImages(frame.placements);
     const published = entry.screen.publish(frame, entry.vt.title);
     if (stampPublishTime) entry.publishedAt = clock.now();
+    if (entry.traces) {
+      post({ t: "tracedFrame", id, frame: published, traces: entry.traces });
+      entry.traces = undefined;
+    }
     sendImages(id, entry, placed, published);
     for (const event of events) {
       if (event.kind === "bell") post({ t: "bell", id });
@@ -192,6 +199,16 @@ export function startVtWorker(scope: WorkerScope, clock: PublishClock = performa
   /** Feed bytes and forward any query answers they produced right away (SIGO-353): a program waits on them, so they skip frame coalescing. */
   function write(id: string, entry: Mounted, bytes: Uint8Array) {
     entry.vt.write(bytes);
+    if (entry.traceWrites) {
+      for (const mark of entry.traceWrites) mark.remaining -= bytes.length;
+      let ready = entry.traceWrites[0];
+      while (ready && ready.remaining <= 0) {
+        (entry.traces ??= []).push(ready.id);
+        entry.traceWrites.shift();
+        ready = entry.traceWrites[0];
+      }
+      if (entry.traceWrites.length === 0) entry.traceWrites = undefined;
+    }
     for (const data of entry.vt.takeAnswers()) post({ t: "answer", id, data }, [data.buffer]);
   }
 
@@ -341,6 +358,9 @@ export function startVtWorker(scope: WorkerScope, clock: PublishClock = performa
       case "write": {
         const entry = terminals.get(message.id);
         if (!entry || message.bytes.byteLength === 0) return;
+        if (message.traces)
+          for (const { id, end } of message.traces)
+            (entry.traceWrites ??= []).push({ id, remaining: entry.queued + end });
         // Parse and publish small echo packets synchronously for idle or focused terminals, avoiding extra macrotask hops and flood queuing;
         // small packets arriving for unfocused terminals within the publish interval still coalesce per PUBLISH_INTERVAL_MS.
         if (

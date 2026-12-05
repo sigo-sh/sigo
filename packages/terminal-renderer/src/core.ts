@@ -205,6 +205,10 @@ export const renderer: RendererCore = {
   closeSurface,
   setSurfaceImage,
   dropSurfaceImage,
+  observePresented(id, observer) {
+    const pane = panes.get(id);
+    if (pane) pane.presentation = observer;
+  },
   openPane(id, surface, report) {
     if (panes.has(id) || !surfaces.has(surface)) return;
     const pane = newPane(id, report, surface);
