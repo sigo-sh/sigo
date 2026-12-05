@@ -172,6 +172,7 @@ describe("BotHomePanel Tasks & Materials tabs (SIGO-373)", () => {
 
     render(
       <BotHomePanel
+        environmentId="env_test"
         bot={sampleBot}
         tasks={tasks}
         decisionCards={[deliveryCard]}
