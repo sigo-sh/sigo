@@ -1145,13 +1145,21 @@ export async function startCore(
 export async function stopCoreAndWait(exec: (...args: string[]) => string) {
   const { pid } = JSON.parse(exec("server", "status", "--json")) as { pid?: number };
   exec("server", "stop");
-  if (pid === undefined) return;
+  if (pid !== undefined) await waitForProcessesExit([pid], "core");
+}
+
+/**
+ * Wait until every listed process is gone (shared by core and desktop teardown, SIGO-381). Stop requests and
+ * close() calls can return before a process finishes exiting; removing its state directory right after races its last
+ * SQLite writes (ENOTEMPTY from rmSync, `disk I/O error` in the process).
+ */
+export async function waitForProcessesExit(pids: readonly number[], label: string) {
   await expect
-    .poll(() => processAlive(pid), {
-      message: `core ${pid} still running after stop`,
+    .poll(() => pids.filter(processAlive), {
+      message: `${label} PIDs still running after stop`,
       timeout: 15_000,
     })
-    .toBe(false);
+    .toEqual([]);
 }
 
 function processAlive(pid: number) {

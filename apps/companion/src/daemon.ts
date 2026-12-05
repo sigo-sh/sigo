@@ -310,6 +310,7 @@ async function runCompanion(
   };
   const marks = new InboxMarks(stateDirectory, environmentId, {
     ...(options.inboxSnoozeMs !== undefined && { snoozeMs: options.inboxSnoozeMs }),
+    onError: (error) => backgroundFailed("Inbox marks", error),
   });
   // Inbox list, Inbox stream, and push notifications all read from the marked projection.
   const inbox = marks.marked(agents);
@@ -323,6 +324,10 @@ async function runCompanion(
   });
   const pendingApi = new Set<Promise<void>>();
   const shutdown = new AbortController();
+  // Report background failures while keeping the Companion process alive (SIGO-381).
+  function backgroundFailed(loop: string, error: unknown) {
+    console.error(`${loop} failed:`, error);
+  }
   // Requests with open core streams; aborted together on core switch or shutdown.
   const coreStreams = new Set<AbortController>();
   function watchCore(controller: AbortController) {
@@ -492,19 +497,25 @@ async function runCompanion(
           : localCaller(upgrade),
     }),
   );
-  const projecting = agents.run(shutdown.signal);
-  const marking = marks.run(agents, shutdown.signal);
-  const notifying = notifications.run(
-    inbox,
-    () => access.trustedDeviceIds(),
-    {
-      viewing: (reference) => terminalControl.isObservedByDevice(reference),
-      away: () => desktopAway !== false,
-      tail: (reference, lines, signal) =>
-        readTerminalTail(coreSessions, environmentId, reference, lines, signal),
-    },
-    shutdown.signal,
-  );
+  const projecting = agents
+    .run(shutdown.signal)
+    .catch((error: unknown) => backgroundFailed("Agent projection", error));
+  const marking = marks
+    .run(agents, shutdown.signal)
+    .catch((error: unknown) => backgroundFailed("Inbox marks loop", error));
+  const notifying = notifications
+    .run(
+      inbox,
+      () => access.trustedDeviceIds(),
+      {
+        viewing: (reference) => terminalControl.isObservedByDevice(reference),
+        away: () => desktopAway !== false,
+        tail: (reference, lines, signal) =>
+          readTerminalTail(coreSessions, environmentId, reference, lines, signal),
+      },
+      shutdown.signal,
+    )
+    .catch((error: unknown) => backgroundFailed("Push notifications", error));
   const closed = new Promise<void>((resolve) => server.once("close", resolve)).then(async () => {
     // In-flight API calls may still inspect Access sessions after the socket closes.
     await Promise.allSettled([...pendingApi, notifying, marking, projecting]);

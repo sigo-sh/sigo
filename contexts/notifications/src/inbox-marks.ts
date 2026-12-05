@@ -63,6 +63,8 @@ export interface InboxMarksOptions {
   /** Snooze duration in milliseconds; defaults to 1 hour. */
   snoozeMs?: number;
   now?: () => number;
+  /** Reports SQLite failures from the background `run` loop before it waits for the next change. */
+  onError?: (error: unknown) => void;
 }
 
 /**
@@ -75,13 +77,17 @@ export class InboxMarks {
   readonly #environmentId: string;
   readonly #snoozeMs: number;
   readonly #now: () => number;
+  readonly #onError: (error: unknown) => void;
   readonly #listeners = new Set<() => void>();
   #rows: MarkRow[] | undefined;
+  /** Aborted by `close()`: wakes and ends a running `run` loop. */
+  readonly #closing = new AbortController();
 
   constructor(directory: string, environmentId: string, options: InboxMarksOptions = {}) {
     this.#environmentId = environmentId;
     this.#snoozeMs = options.snoozeMs ?? SNOOZE_MS;
     this.#now = options.now ?? Date.now;
+    this.#onError = options.onError ?? (() => undefined);
     this.#db = new DatabaseSync(join(directory, "notifications.sqlite"));
     this.#db.exec(`
       PRAGMA busy_timeout = 5000;
@@ -186,6 +192,7 @@ export class InboxMarks {
    * remove all marks (including mute) once a terminal is gone (core connected, terminal unavailable). Leave untouched while the core is disconnected.
    */
   settle(source: InboxSource): void {
+    if (this.#closing.signal.aborted) return;
     const projected = source.current();
     if (!projected) return;
     const now = this.#now();
@@ -243,8 +250,13 @@ export class InboxMarks {
     return due.length ? Math.min(...due) : undefined;
   }
 
-  /** Reconcile marks whenever the projection or marks change, and wake when the earliest snooze becomes due. */
-  async run(source: InboxSource, signal: AbortSignal): Promise<void> {
+  /**
+   * Reconcile marks whenever the projection or marks change, and wake when the earliest snooze becomes due.
+   * Report SQLite failures through `onError` and retry on the next change.
+   * Stop reconciling when `shutdown` aborts or the store closes.
+   */
+  async run(source: InboxSource, shutdown: AbortSignal): Promise<void> {
+    const signal = AbortSignal.any([shutdown, this.#closing.signal]);
     let wake = new AbortController();
     const poke = () => wake.abort();
     const offSource = source.subscribe(poke);
@@ -252,8 +264,18 @@ export class InboxMarks {
     try {
       while (!signal.aborted) {
         wake = new AbortController();
-        this.settle(source);
-        const due = this.nextDue();
+        let due: number | undefined;
+        try {
+          this.settle(source);
+          due = this.nextDue();
+        } catch (error) {
+          if (!(error instanceof Error && "code" in error && error.code === "ERR_SQLITE_ERROR")) {
+            throw error;
+          }
+          if (signal.aborted) break;
+          this.#rows = undefined;
+          this.#onError(error);
+        }
         await sleep(due === undefined ? undefined : due - this.#now() + 1, signal, wake.signal);
       }
     } finally {
@@ -262,7 +284,10 @@ export class InboxMarks {
     }
   }
 
+  /** Close the database; idempotent. A running `run` loop exits on its next wake without further writes. */
   close(): void {
+    if (this.#closing.signal.aborted) return;
+    this.#closing.abort();
     this.#listeners.clear();
     this.#db.close();
   }
