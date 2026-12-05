@@ -446,6 +446,33 @@ async function watchGpuContexts(page: Page) {
   };
 }
 
+/**
+ * Record the visible DOM pane title opacities in the same task the stage hands title bars to the canvas (`data-canvas-chrome` appears), before any
+ * frame renders. Reading them later through a CDP round trip can land after a frame has advanced a running transition, hiding a DOM ink that fades
+ * instead of switching (SIGO-366: under Reduce Motion every property transitions for 0.01ms, so a late canvas switch read in the same frame still
+ * showed opacity 1 on hosted macOS CI).
+ */
+function recordChromeHandover() {
+  const scope = globalThis as unknown as { sigoChromeHandover?: string[] };
+  new MutationObserver((records, observer) => {
+    for (const record of records) {
+      const stage = record.target;
+      if (!(stage instanceof HTMLElement) || !stage.hasAttribute("data-canvas-chrome")) continue;
+      observer.disconnect();
+      scope.sigoChromeHandover = [
+        ...stage.querySelectorAll<HTMLElement>('[data-slot="pane-card"] [data-slot="pane-title"]'),
+      ]
+        .filter((title) => title.checkVisibility())
+        .map((title) => getComputedStyle(title).opacity);
+      return;
+    }
+  }).observe(document, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["data-canvas-chrome"],
+  });
+}
+
 const BACKENDS = ["auto", "webgl2"] as const;
 
 for (const backend of BACKENDS) {
@@ -496,6 +523,7 @@ for (const backend of BACKENDS) {
       expect(reply.result).toEqual({ version: 1 });
       local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
       const gpuContexts = await watchGpuContexts(page);
+      await page.addInitScript(recordChromeHandover);
       await page.addInitScript((backend) => {
         localStorage.setItem("sigo:debug:render-backend", backend);
       }, backend);
@@ -530,6 +558,13 @@ for (const backend of BACKENDS) {
 
       // Title bars come from the canvas (SIGO-303): once it shows them, the DOM title text is transparent, so the title ink sampled below is the canvas copy.
       await expect(stage).toHaveAttribute("data-canvas-chrome", "");
+      // The switch is atomic: in the very task the canvas takes the title bars over, the DOM title ink is already transparent (no frame shows both).
+      expect(
+        await page.evaluate(
+          () => (globalThis as unknown as { sigoChromeHandover?: string[] }).sigoChromeHandover,
+        ),
+        "DOM titles must already be transparent in the task the canvas takes the title bars over",
+      ).toEqual(["0", "0", "0"]);
       expect(
         await page
           .locator('[data-slot="pane-card"]:visible [data-slot="pane-title"]')
