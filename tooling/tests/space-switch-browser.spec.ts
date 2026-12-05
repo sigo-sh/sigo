@@ -29,6 +29,9 @@ test("浏览器实验切换后，侧栏、历史、焦点与真实 PTY 指向同
     const input = (id: string) =>
       page.locator(`.workspace-tree[data-scene-space="${id}"]:not([inert]):not([hidden]) textarea`);
     const row = (id: string) => page.locator(`[data-slot=space-row][data-space-id="${id}"]`);
+    const bravoLink = await row("BBBB").getAttribute("href");
+    if (!bravoLink) throw new Error("Space BBBB is missing its history destination");
+    const bravoHref = new URL(bravoLink, local.href).href;
     const probes = () => Promise.all([core!.probe(), core!.probeExtra!(0)]);
     const snapshots = [];
     for (const [i, id] of ["AAAA", "BBBB", "AAAA", "BBBB"].entries()) {
@@ -54,6 +57,8 @@ test("浏览器实验切换后，侧栏、历史、焦点与真实 PTY 指向同
       const stages = await page.evaluate(() => Reflect.get(window, "switchStamps") as Stamp[]);
       if (i > 0)
         expect(stages.filter((s) => s.phase === "published").map((s) => s.target)).toEqual([id]);
+      // The scene can receive input before its URL is committed. Wait for the history entry before traversing it.
+      await expect(page).toHaveURL(id === "AAAA" ? local.href : bravoHref);
       snapshots.push({ id, url: page.url(), probes: await probes(), stages });
     }
     await page.screenshot({ path: join(out, "工作台.png") });

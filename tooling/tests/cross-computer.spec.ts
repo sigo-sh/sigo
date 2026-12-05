@@ -1064,7 +1064,14 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect.poll(async () => (await readProbe(localSocket)).keys).toBe("61");
     expect((await readProbe(socket)).keys).toBe("7265");
 
+    const remoteStatus = page
+      .locator('[data-slot="computer-spaces"]')
+      .filter({ hasText: "beta" })
+      .locator('[data-slot="status-dot"]')
+      .first();
     await companion?.stop();
+    // The retained remote scene can still open until the browser sees the disconnect.
+    await expect(remoteStatus).toHaveAttribute("title", "Offline", { timeout: 45_000 });
     await page.goForward();
     const failure = page.getByRole("alert").filter({ hasText: "Retry" });
     await expect(failure).toBeVisible({ timeout: 20_000 });
@@ -1072,13 +1079,6 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(title).toHaveAttribute("aria-label", "alpha tabs");
     await expect(input).toBeFocused();
     expect(await page.evaluate(() => history.length)).toBe(count);
-    const remoteStatus = page
-      .locator('[data-slot="computer-spaces"]')
-      .filter({ hasText: "beta" })
-      .locator('[data-slot="status-dot"]')
-      .first();
-    // Wait for the Account to confirm this disconnect so a stale "Online" status before reconnect is not mistaken for a new Relay session.
-    await expect(remoteStatus).toHaveAttribute("title", "Offline", { timeout: 45_000 });
     companion = runCompanion(remote.env);
     await companion.origin;
     await expect(remoteStatus).toHaveAttribute("title", "Online", { timeout: 45_000 });
